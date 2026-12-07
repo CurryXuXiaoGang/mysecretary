@@ -1,0 +1,215 @@
+# 技术架构与部署架构
+
+> 概览文档。每项能力的需求与行为以 `openspec/specs/` 为准，运维细节以 [`deploy/README.md`](../deploy/README.md) 为准。
+
+## 1. 技术栈
+
+| 层 | 选型 |
+|---|---|
+| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts / speech_to_text（语音）、webview_flutter（协议页）、tobias（支付宝 SDK，仅 Android） |
+| 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
+| AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude |
+| 数据 | PostgreSQL（云端 RDS 16） |
+| 外部服务 | AWS SES（验证码邮件）、支付宝开放平台（`alipay-sdk`） |
+| 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets |
+| 部署 | bash 脚本 + CloudFormation（两个栈）、Docker |
+| 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
+
+## 2. 系统总览
+
+```mermaid
+flowchart LR
+  subgraph Phone["手机"]
+    App["Flutter App"]
+    Cal["系统日历"]
+    Pay["支付宝 App"]
+  end
+  subgraph AWS["AWS ap-southeast-1"]
+    ALB["ALB"]
+    API["NestJS 后端<br/>(Fargate)"]
+    DB[("RDS PostgreSQL")]
+    SES["SES"]
+  end
+  LLM["DeepSeek / Claude"]
+  Alipay["支付宝开放平台"]
+
+  App -- "REST + SSE" --> ALB --> API
+  API --> DB
+  API -- "工具调用" --> LLM
+  API -- "验证码邮件" --> SES
+  App -- "写入日程" --> Cal
+  App -- "拉起支付" --> Pay
+  Alipay -- "异步通知" --> ALB
+  API -- "下单 / 查询 / 退款" --> Alipay
+```
+
+几条贯穿全局的约定（都写在 `openspec/config.yaml`）：
+
+- 所有接口都在 `/api` 前缀下，只有给负载均衡器用的 `GET /health` 留在根路径。
+- 默认所有接口要登录（全局 `JwtAuthGuard`），只有注册登录、协议文本、健康检查、支付宝回调这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
+- 所有按用户的查询都带 `user_id`，不得越权。
+- 点数以「毫点」整数存储（1 点 = 1000 毫点），入账和扣点都靠数据库条件更新保证恰好一次，不依赖 Redis。
+- 配置只读 `backend/config.yaml`（不提交，模板是 `config.example.yaml`）；云端的 `config.yaml` 在容器启动时现场生成。
+
+## 3. 后端模块
+
+`backend/src/` 下按能力分模块，`AppModule` 把它们装配起来：
+
+| 模块 | 职责 |
+|---|---|
+| `auth` | 邮箱验证码、注册、登录、刷新令牌、重置密码、暴力破解锁定、JWT 策略 |
+| `email` | 发信抽象：`mock`（验证码打到日志）和 `ses` 两种实现，按 `email.provider` 选 |
+| `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
+| `chat` | SSE 聊天接口、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
+| `tasks` | 年/月/周/日四级任务的只读查询（写入只走聊天） |
+| `batch-compute` | 夜间排期 Agent，写批量运行日志 |
+| `calendar-sync` | 记录客户端同步系统日历的结果 |
+| `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
+| `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
+| `health` | 存活检测，不依赖数据库和任何外部服务 |
+| `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
+
+REST 接口一览（均在 `/api` 下，除标注外都要登录）：
+
+| 分组 | 接口 |
+|---|---|
+| 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外） |
+| 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
+| 聊天 | `POST /chat/messages`（SSE）、`GET /chat/messages?before_id=&limit=` |
+| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id` |
+| 日历同步 | `POST /calendar-sync/ack` |
+| 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
+| 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
+| 运维 | `GET /health`（根路径，无前缀） |
+
+## 4. 登录与会话
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant API as 后端
+  participant Mail as SES
+
+  App->>API: POST /auth/email/send-code {email, purpose}
+  API->>Mail: 发送 6 位验证码（库里只存 HMAC，不存明文）
+  App->>API: POST /auth/register {email, code, password}
+  API-->>App: accessToken（2 小时）+ refreshToken（30 天）+ 赠 50 点
+  App->>API: 带 Bearer accessToken 访问接口
+  API-->>App: 401（令牌过期）
+  App->>API: POST /auth/refresh（客户端只刷新一次，并发请求共用结果）
+  API-->>App: 新的一对令牌
+```
+
+- 验证码：同一邮箱 60 秒内只能发一次，每小时最多 5 次，每个码最多试错 5 次，只有最新的码有效且只能用一次；请求重置码不会泄露账号是否存在。
+- 登录失败有统一的提示，连续失败会临时锁定；重置密码或账号状态变化后，旧令牌立即失效。
+- 令牌存在 `flutter_secure_storage`；刷新令牌轮换后客户端会保存新的那个。
+
+## 5. 支付流程（支付宝 App 支付）
+
+接入过程、官方文档对照和踩过的坑见 [支付宝集成](alipay-integration.md)。
+
+```mermaid
+sequenceDiagram
+  participant App
+  participant API as 后端
+  participant Alipay as 支付宝
+
+  App->>API: POST /billing/alipay/orders {packageId}
+  Note over API: 价格、点数全由服务端按套餐决定
+  API->>Alipay: 签名生成支付串
+  API-->>App: orderStr
+  App->>Alipay: 通过支付宝 App 付款
+  Alipay->>API: POST /billing/alipay/notify（异步通知）
+  Note over API: 验签 + 核对收款方、金额、订单
+  API->>API: 订单置已付 + 点数入账（同一事务，恰好一次）
+  API-->>Alipay: success
+  App->>API: GET /billing/alipay/orders/:id（轮询确认）
+```
+
+- **只认支付宝服务器的验签通知**（或后端主动向支付宝查询的结果），App 自己报告的「成功」不算数。
+- 兜底：每分钟向支付宝查询超过 1 分钟还没结果的订单；订单 30 分钟未付款就先让支付宝关闭交易再关闭本地订单。
+- 退款：用户在充值页对符合条件的订单（两个月内、点数一点没用）申请，系统先扣点再向支付宝全额退款；失败会把点数加回，结果不确定时订单停在「退款中」由后台每分钟重试。支付宝商家平台手动全额退款时，`TRADE_CLOSED` 通知也会自动扣回点数。
+- 开发模式（`app.mode: dev_test`）：下单后直接标记已付并入账，不联系支付宝。
+
+## 6. 前端结构
+
+```
+frontend/lib/
+├── main.dart             路由、主题；路由守卫：未登录去登录页，协议有新版本去重新确认页
+├── config/app_config.dart  apiBaseUrl（可用 --dart-define 覆盖）、alipaySandbox
+├── pages/                login / register / forgot_password / onboarding / chat / calendar /
+│                         task_detail / billing / settings / about / legal
+├── providers/            Riverpod：auth、chat、calendar、billing、legal
+├── services/             api_service（dio、SSE、令牌与 401 刷新）、billing_api、
+│                         calendar_service（写系统日历）、alipay_payment、legal_service
+├── models/               user、task、chat_message、credit_*、order_record ...
+└── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、avatar
+```
+
+聊天页是主界面：发消息后以 SSE 读取 `text`、`tool_result`、`done`、`error` 四类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
+
+## 7. 部署架构（AWS）
+
+### 7.1 拓扑
+
+```mermaid
+flowchart TB
+  User["手机 App"] -- "HTTPS 443" --> ALB
+  Alipay["支付宝"] -- "POST notify" --> ALB
+  subgraph VPC["默认 VPC · ap-southeast-1"]
+    ALB["ALB（2 个可用区）<br/>80 跳 443 · ACM 证书"]
+    Task["Fargate 任务 × 1<br/>ARM64 · 0.5 vCPU / 1 GB"]
+    RDS[("RDS PostgreSQL 16<br/>db.t4g.micro · 私网 · 加密<br/>7 天备份 · 删除保护")]
+    ALB -- "安全组：只放行 ALB" --> Task
+    Task -- "安全组：只放行任务" --> RDS
+  end
+  Task --> SM["Secrets Manager × 3<br/>数据库 / JWT / 个人配置"]
+  Task --> SES["SES<br/>域名身份 + DKIM + DMARC"]
+  Task --> CW["CloudWatch Logs（保留 14 天）<br/>+ 告警 → SNS → 邮件"]
+  ECR["ECR 镜像仓库"] -.-> Task
+  R53["Route 53"] -.-> ALB
+```
+
+- **没有 NAT 网关**：任务放在有公网 IP 的子网里（为了能访问 DeepSeek、SES、支付宝），但安全组不开放任何入口，所以公网 IP 本身没有用，也省下 NAT 的月费。
+- **ALB 只用两个可用区**（AWS 的硬性下限），任务也只放在这两个可用区里。
+- **单任务**：夜间排期没有多实例互斥，所以服务只跑一个任务；发版的瞬间新旧各一个。
+- **数据库在私网**，本机连不上；所有碰数据库的运维操作（初始化、跑 SQL、列用户）都通过「一次性 Fargate 任务」完成，再把日志取回来。
+- 任务角色权限很小：只能用指定的 SES 身份和发件地址发信。
+
+### 7.2 两个 CloudFormation 栈
+
+| 栈 | 模板 | 内容 | 变化频率 |
+|---|---|---|---|
+| `mysecretary-base` | `deploy/cfn/base.yaml` | ECR、安全组、RDS、数据库和 JWT 密钥、ACM 证书、ALB 与监听器、ALB 日志桶、Route 53 记录、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
+| `mysecretary-app` | `deploy/cfn/app.yaml` | 日志组、任务定义、两个 IAM 角色、ECS 服务、两条日志告警（支付宝连不上、退款异常） | 每次发版 |
+
+### 7.3 配置怎么进到容器
+
+```mermaid
+flowchart LR
+  A["deploy/secrets.local.yaml<br/>（你的个人配置）"] -- "deploy.sh secrets" --> SM1["Secrets Manager<br/>mysecretary/app-config"]
+  SM1 --> E
+  SM2["数据库密钥 / JWT 密钥<br/>（CloudFormation 自动生成）"] --> E
+  E["entrypoint.js<br/>容器启动时拼出 /app/config.yaml"] --> N["node dist/main"]
+```
+
+密钥不进镜像、模板和仓库。`entrypoint.js` 会强制写入 `app.env=production`、`app.mode=production`、`llm.provider=deepseek`、`email.provider=ses`，并检查 DeepSeek key 和支付宝五项是否填好，缺哪一项就在日志里只点名那一项然后退出。数据库连接串在这里拼出，带 `sslmode=verify-full`（镜像内置 RDS 根证书）和 `timezone=Asia/Shanghai`。
+
+### 7.4 发版与回滚
+
+```mermaid
+flowchart LR
+  B["build linux/arm64 镜像"] --> P["推送 ECR<br/>标签 = git 短 SHA"]
+  P --> U["更新 app 栈"]
+  U --> R["ECS 滚动发布<br/>新任务通过 /health 才替换旧任务"]
+  R -- "起不来" --> RB["断路器自动回滚<br/>脚本非 0 退出"]
+  R -- "稳定" --> OK["完成"]
+```
+
+工作区有未提交改动时标签是 `<sha>-dirty-<哈希>`，哈希只覆盖会进镜像的文件，所以改文档、改部署脚本不会触发重发。
+
+### 7.5 监控与费用
+
+- 日志：`aws logs tail /ecs/mysecretary --since 30m --follow`。
+- 告警（邮件）：连不上支付宝、退款失败或卡住；月度预算（实际超 80% 或预测超 100%）。
+- 费用约 **71 美元/月**（ALB 约 18、公网 IPv4 约 11、Fargate 约 18、RDS 约 21、密钥约 1）。不用时 `deploy/teardown.sh` 可停掉全部费用。明细见 [`deploy/README.md`](../deploy/README.md)。

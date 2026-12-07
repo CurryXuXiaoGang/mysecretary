@@ -1,0 +1,61 @@
+class ChatMessage {
+  final String id;
+  final String userId;
+  final int role; // 1=user, 2=assistant
+  final String content;
+  final int inputType; // 1=文字, 2=语音转文字
+  final bool isProactiveGreeting;
+  final List<String>? relatedTaskIds;
+  final bool countedInQuota;
+  final DateTime createdAt;
+
+  const ChatMessage({
+    required this.id,
+    required this.userId,
+    required this.role,
+    required this.content,
+    required this.inputType,
+    required this.isProactiveGreeting,
+    this.relatedTaskIds,
+    required this.countedInQuota,
+    required this.createdAt,
+  });
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
+        id: json['id'] as String,
+        userId: json['userId'] as String? ?? json['user_id'] as String? ?? '',
+        role: json['role'] as int,
+        content: json['content'] as String,
+        inputType: json['inputType'] as int? ?? json['input_type'] as int? ?? 1,
+        isProactiveGreeting: json['isProactiveGreeting'] as bool? ?? json['is_proactive_greeting'] as bool? ?? false,
+        relatedTaskIds: (json['relatedTaskIds'] as List<dynamic>? ?? json['related_task_ids'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList(),
+        countedInQuota: json['countedInQuota'] as bool? ?? json['counted_in_quota'] as bool? ?? false,
+        createdAt: (DateTime.tryParse(json['createdAt'] as String? ?? json['created_at'] as String? ?? '') ?? DateTime.now()).toLocal(),
+      );
+
+  bool get isUser => role == 1;
+  bool get isAssistant => role == 2;
+
+  // 用于 SSE 流式拼接时使用
+  ChatMessage copyWith({String? content}) => ChatMessage(
+        id: id,
+        userId: userId,
+        role: role,
+        content: content ?? this.content,
+        inputType: inputType,
+        isProactiveGreeting: isProactiveGreeting,
+        relatedTaskIds: relatedTaskIds,
+        countedInQuota: countedInQuota,
+        createdAt: createdAt,
+      );
+}
+
+// 用于 SSE 流式响应的临时消息（还未写库）
+class StreamingMessage {
+  final String content;
+  final bool isDone;
+
+  const StreamingMessage({required this.content, required this.isDone});
+}

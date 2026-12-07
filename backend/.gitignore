@@ -1,0 +1,29 @@
+# compiled output
+/dist
+/node_modules
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+
+# IDE
+.idea
+.project
+.settings
+.vscode/*
+!.vscode/extensions.json
+
+# Config (contains secrets)
+config.yaml
+
+# Tests
+/coverage
+/.nyc_output
+
+# Build tools
+.env
+.env.*

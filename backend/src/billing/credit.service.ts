@@ -1,0 +1,106 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, DataSource, EntityManager } from 'typeorm';
+import { UserCredits } from './entities/user-credits.entity';
+import { CreditTransaction } from './entities/credit-transaction.entity';
+
+const TOKENS_PER_POINT = 4500;
+
+@Injectable()
+export class CreditService {
+  constructor(
+    @InjectRepository(UserCredits)
+    private readonly creditsRepo: Repository<UserCredits>,
+    @InjectRepository(CreditTransaction)
+    private readonly txRepo: Repository<CreditTransaction>,
+    private readonly dataSource: DataSource,
+  ) {}
+
+  async hasBalance(userId: string): Promise<boolean> {
+    const rec = await this.creditsRepo.findOne({ where: { userId } });
+    return !!rec && Number(rec.balance) > 0;
+  }
+
+  async consume(userId: string, outputTokens: number): Promise<void> {
+    const points = Math.ceil(outputTokens / TOKENS_PER_POINT);
+    const delta = points * 1000; // 毫点
+    await this.dataSource.transaction(async (em) => {
+      const result = await em.query(
+        `UPDATE user_credits SET balance = balance - $1, updated_at = NOW()
+         WHERE user_id = $2 AND balance >= $1
+         RETURNING balance`,
+        [delta, userId],
+      );
+      if (!result[0] || result[0].length === 0) {
+        throw new Error('INSUFFICIENT_CREDITS');
+      }
+      const balanceAfter = result[0][0].balance;
+      await em.save(CreditTransaction, {
+        userId,
+        deltaMilliPoints: -delta,
+        reason: 'consume',
+        outputTokens,
+        balanceAfter: Number(balanceAfter),
+      });
+    });
+  }
+
+  // 传入 manager 时加入调用方的事务（调用方负责提交或回滚），否则自己开一个事务
+  async topUp(
+    userId: string,
+    points: number,
+    reason: 'purchase' | 'gift_new_user',
+    orderId?: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.applyDelta(userId, points * 1000, reason, orderId, manager);
+  }
+
+  // 退款扣回点数。已经花掉的部分也照扣，余额可以变成负数（之后充值先抵扣）
+  async refund(userId: string, points: number, orderId: string, manager?: EntityManager): Promise<void> {
+    await this.applyDelta(userId, -points * 1000, 'refund', orderId, manager);
+  }
+
+  // 退款被支付宝拒绝时，把之前扣掉的点数加回来（留一条冲回流水，不删除原来的退款流水）
+  async reverseRefund(userId: string, points: number, orderId: string, manager?: EntityManager): Promise<void> {
+    await this.applyDelta(userId, points * 1000, 'refund_reversal', orderId, manager);
+  }
+
+  private async applyDelta(
+    userId: string,
+    delta: number,
+    reason: 'purchase' | 'gift_new_user' | 'refund' | 'refund_reversal',
+    orderId?: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const apply = async (em: EntityManager) => {
+      await em.query(
+        `INSERT INTO user_credits (user_id, balance) VALUES ($1, $2)
+         ON CONFLICT (user_id) DO UPDATE SET balance = user_credits.balance + $2, updated_at = NOW()`,
+        [userId, delta],
+      );
+      const rec = await em.findOne(UserCredits, { where: { userId } });
+      await em.save(CreditTransaction, {
+        userId,
+        deltaMilliPoints: delta,
+        reason,
+        relatedOrderId: orderId ?? null,
+        balanceAfter: Number(rec!.balance),
+      });
+    };
+    if (manager) await apply(manager);
+    else await this.dataSource.transaction(apply);
+  }
+
+  async initNewUser(userId: string): Promise<void> {
+    const exists = await this.creditsRepo.findOne({ where: { userId } });
+    if (exists) return;
+    await this.topUp(userId, 50, 'gift_new_user');
+  }
+
+  async getBalance(userId: string): Promise<{ balance: number; estimatedReplies: number }> {
+    const rec = await this.creditsRepo.findOne({ where: { userId } });
+    const balance = rec ? Math.floor(Number(rec.balance) / 1000) : 0;
+    return { balance, estimatedReplies: Math.floor(balance / 2) };
+  }
+}

@@ -1,0 +1,87 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ScheduleModule } from '@nestjs/schedule';
+import * as yaml from 'js-yaml';
+import * as fs from 'fs';
+import * as path from 'path';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { ChatModule } from './chat/chat.module';
+import { TasksModule } from './tasks/tasks.module';
+import { CalendarSyncModule } from './calendar-sync/calendar-sync.module';
+import { BillingModule } from './billing/billing.module';
+import { BatchComputeModule } from './batch-compute/batch-compute.module';
+import { LegalModule } from './legal/legal.module';
+import { LegalDocument } from './legal/entities/legal-document.entity';
+import { User } from './users/entities/user.entity';
+import { VerificationCode } from './auth/entities/verification-code.entity';
+import { Task } from './tasks/entities/task.entity';
+import { ChatMessage } from './chat/entities/chat-message.entity';
+import { CreditPackage } from './billing/entities/credit-package.entity';
+import { PurchaseOrder } from './billing/entities/purchase-order.entity';
+import { QuotaUsageLog } from './billing/entities/quota-usage-log.entity';
+import { UserCredits } from './billing/entities/user-credits.entity';
+import { CreditTransaction } from './billing/entities/credit-transaction.entity';
+import { BatchComputeLog } from './batch-compute/entities/batch-compute-log.entity';
+import { CalendarSyncAck } from './calendar-sync/entities/calendar-sync-ack.entity';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { HealthController } from './health/health.controller';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [
+        () => {
+          const configPath = path.join(process.cwd(), 'config.yaml');
+          if (fs.existsSync(configPath)) {
+            return yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+          }
+          return {};
+        },
+      ],
+    }),
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      useFactory: (configService: ConfigService) => ({
+        type: 'postgres',
+        url: configService.get<string>('database.url'),
+        entities: [
+          User,
+          VerificationCode,
+          Task,
+          ChatMessage,
+          CreditPackage,
+          PurchaseOrder,
+          QuotaUsageLog,
+          UserCredits,
+          CreditTransaction,
+          BatchComputeLog,
+          CalendarSyncAck,
+          LegalDocument,
+        ],
+        synchronize: configService.get<string>('app.env') !== 'production',
+        logging: configService.get<string>('app.env') === 'development',
+      }),
+      inject: [ConfigService],
+    }),
+    ScheduleModule.forRoot(),
+    AuthModule,
+    UsersModule,
+    ChatModule,
+    TasksModule,
+    CalendarSyncModule,
+    BillingModule,
+    BatchComputeModule,
+    LegalModule,
+    TypeOrmModule.forFeature([User]),
+  ],
+  controllers: [HealthController],
+  providers: [
+    JwtAuthGuard,
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+  ],
+})
+export class AppModule {}

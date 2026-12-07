@@ -1,0 +1,124 @@
+import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vitest';
+import request from 'supertest';
+import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { setupApp } from '../app.setup';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { User } from './entities/user.entity';
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
+import { AccountPurgeService } from './account-purge.service';
+import { PURGE_ENTITIES } from './testing/purge-entities';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
+
+describe.skipIf(!ds)('DELETE /users/me（真实登录守卫，线上同款 HTTP 配置）', () => {
+  let app: NestExpressApplication;
+  let baseUrl: string;
+  let purge: AccountPurgeService;
+  let tokenFor: (id: string) => string;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [JwtModule.register({})],
+      controllers: [UsersController],
+      providers: [
+        UsersService,
+        AccountPurgeService,
+        { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
+        { provide: DataSource, useValue: ds },
+        { provide: getRepositoryToken(User), useValue: ds!.getRepository(User) },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    setupApp(app);
+    await app.listen(0);
+    baseUrl = await app.getUrl();
+    purge = moduleRef.get(AccountPurgeService);
+    const jwt = moduleRef.get(JwtService);
+    tokenFor = (id) => jwt.sign({ sub: id }, { secret: 'default-secret' });
+  });
+  afterAll(async () => {
+    await app?.close();
+    await destroyTestDataSource(ds);
+  });
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await ds!.query('TRUNCATE auth_verification_codes, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, users RESTART IDENTITY CASCADE');
+  });
+
+  async function seed(email: string): Promise<string> {
+    const rows = await ds!.query(`INSERT INTO users (email, password_hash, nickname, user_prompt_habit) VALUES ($1, 'h', '昵称', '习惯') RETURNING id`, [email]);
+    const id = String(rows[0].id);
+    await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 1, '你好')`, [id]);
+    await ds!.query(`INSERT INTO tasks (user_id, level, title, period_start, period_end, source) VALUES ($1, 4, '任务', '2026-12-03', '2026-12-03', 1)`, [id]);
+    return id;
+  }
+  const messages = async (id: string) => Number((await ds!.query('SELECT count(*)::int AS n FROM chat_messages WHERE user_id = $1', [id]))[0].n);
+  const del = (token?: string) => request(baseUrl).delete('/api/users/me').set(token ? { Authorization: `Bearer ${token}` } : {});
+
+  it('注销成功：返回新的提示，个人数据被清除，账号变成已注销', async () => {
+    const id = await seed('a@example.com');
+
+    const res = await del(tokenFor(id));
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true, message: '账户已注销，个人数据已清除' });
+    expect(await messages(id)).toBe(0);
+    const user = (await ds!.query('SELECT status, email, nickname, user_prompt_habit FROM users WHERE id = $1', [id]))[0];
+    expect(user).toEqual({ status: 2, email: null, nickname: null, user_prompt_habit: null });
+  });
+
+  it('注销之后同一个令牌立即失效', async () => {
+    const id = await seed('a@example.com');
+    const token = tokenFor(id);
+    expect((await request(baseUrl).get('/api/users/me').set({ Authorization: `Bearer ${token}` })).status).toBe(200);
+
+    await del(token);
+
+    expect((await request(baseUrl).get('/api/users/me').set({ Authorization: `Bearer ${token}` })).status).toBe(401);
+  });
+
+  it('不带令牌：401，什么都不清除', async () => {
+    const id = await seed('a@example.com');
+
+    expect((await del()).status).toBe(401);
+
+    expect(await messages(id)).toBe(1);
+    expect((await ds!.query('SELECT status FROM users WHERE id = $1', [id]))[0].status).toBe(1);
+  });
+
+  it('只清除自己的数据，不影响别的用户', async () => {
+    const a = await seed('a@example.com');
+    const b = await seed('b@example.com');
+
+    await del(tokenFor(a));
+
+    expect(await messages(b)).toBe(1);
+    expect((await ds!.query('SELECT status, email FROM users WHERE id = $1', [b]))[0]).toEqual({ status: 1, email: 'b@example.com' });
+  });
+
+  it('清除失败时返回错误，账号和数据保持原样，令牌仍然有效，可以重试', async () => {
+    const id = await seed('a@example.com');
+    const token = tokenFor(id);
+    vi.spyOn(purge, 'purgeUser').mockRejectedValueOnce(new Error('db down'));
+
+    const failed = await del(token);
+
+    expect(failed.status).toBe(500);
+    expect(await messages(id)).toBe(1);
+    expect((await request(baseUrl).get('/api/users/me').set({ Authorization: `Bearer ${token}` })).status).toBe(200);
+
+    expect((await del(token)).status).toBe(200);
+    expect(await messages(id)).toBe(0);
+  });
+});

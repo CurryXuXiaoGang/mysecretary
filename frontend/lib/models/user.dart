@@ -1,0 +1,65 @@
+class AppUser {
+  final String id;
+  final String? nickname;
+  final String? avatarUrl;
+  final String timezone;
+  final bool voiceReplyEnabled;
+  final String nightSummaryTime;
+  final String morningGreetingTime;
+  final String sleepStartTime;
+  final String sleepEndTime;
+  final String workStartTime;
+  final String workEndTime;
+
+  const AppUser({
+    required this.id,
+    this.nickname,
+    this.avatarUrl,
+    required this.timezone,
+    required this.voiceReplyEnabled,
+    required this.nightSummaryTime,
+    required this.morningGreetingTime,
+    required this.sleepStartTime,
+    required this.sleepEndTime,
+    required this.workStartTime,
+    required this.workEndTime,
+  });
+
+  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
+        id: json['id'] as String,
+        nickname: json['nickname'] as String?,
+        avatarUrl: json['avatarUrl'] as String?,
+        timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
+        voiceReplyEnabled: json['voiceReplyEnabled'] as bool? ?? true,
+        nightSummaryTime: json['nightSummaryTime'] as String? ?? '21:00:00',
+        morningGreetingTime: json['morningGreetingTime'] as String? ?? '07:00:00',
+        sleepStartTime: json['sleepStartTime'] as String? ?? '23:00',
+        sleepEndTime: json['sleepEndTime'] as String? ?? '07:00',
+        workStartTime: json['workStartTime'] as String? ?? '09:00',
+        workEndTime: json['workEndTime'] as String? ?? '18:00',
+      );
+
+  AppUser copyWith({
+    String? timezone,
+    bool? voiceReplyEnabled,
+    String? nightSummaryTime,
+    String? morningGreetingTime,
+    String? sleepStartTime,
+    String? sleepEndTime,
+    String? workStartTime,
+    String? workEndTime,
+  }) =>
+      AppUser(
+        id: id,
+        nickname: nickname,
+        avatarUrl: avatarUrl,
+        timezone: timezone ?? this.timezone,
+        voiceReplyEnabled: voiceReplyEnabled ?? this.voiceReplyEnabled,
+        nightSummaryTime: nightSummaryTime ?? this.nightSummaryTime,
+        morningGreetingTime: morningGreetingTime ?? this.morningGreetingTime,
+        sleepStartTime: sleepStartTime ?? this.sleepStartTime,
+        sleepEndTime: sleepEndTime ?? this.sleepEndTime,
+        workStartTime: workStartTime ?? this.workStartTime,
+        workEndTime: workEndTime ?? this.workEndTime,
+      );
+}

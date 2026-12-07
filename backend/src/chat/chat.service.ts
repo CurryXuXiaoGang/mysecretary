@@ -1,0 +1,125 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, LessThan } from 'typeorm';
+import { ChatMessage } from './entities/chat-message.entity';
+import { LlmService } from './llm.service';
+import { QuotaService } from './quota.service';
+import { User } from '../users/entities/user.entity';
+
+@Injectable()
+export class ChatService {
+  constructor(
+    @InjectRepository(ChatMessage)
+    private readonly msgRepo: Repository<ChatMessage>,
+    private readonly llmService: LlmService,
+    private readonly quotaService: QuotaService,
+  ) {}
+
+  async *handleMessage(
+    user: User,
+    content: string,
+    inputType: number,
+  ): AsyncGenerator<string> {
+    // 发送前检查余额（余额不足抛 402）
+    await this.quotaService.preCheck(user.id, user.timezone);
+
+    // 保存用户消息
+    const userMsg = await this.msgRepo.save(
+      this.msgRepo.create({
+        userId: user.id,
+        role: 1,
+        content,
+        inputType,
+        countedInQuota: true,
+      }),
+    );
+
+    // 取最近一个月的聊天历史作为上下文
+    const oneMonthAgo = new Date();
+    oneMonthAgo.setMonth(oneMonthAgo.getMonth() - 1);
+    const history = await this.msgRepo.find({
+      where: { userId: user.id, createdAt: LessThan(new Date()) },
+      order: { createdAt: 'DESC' },
+      take: 40,
+    });
+    const historyFormatted = history
+      .reverse()
+      .filter((m) => m.id !== userMsg.id)
+      .map((m) => ({ role: m.role === 1 ? 'user' as const : 'assistant' as const, content: m.content }));
+
+    // 收集完整的 AI 响应
+    let assistantContent = '';
+    const taskIds: string[] = [];
+    let outputTokens = 0;
+
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted)) {
+      // 解析 SSE chunk 以收集 assistant 内容和 token 数
+      if (chunk.startsWith('data: ')) {
+        try {
+          const data = JSON.parse(chunk.slice(6));
+          if (data.type === 'text') assistantContent += data.content;
+          if (data.type === 'tool_result') {
+            try {
+              const result = JSON.parse(data.result);
+              if (result.taskId) taskIds.push(result.taskId);
+            } catch { /* ignore */ }
+          }
+          if (data.type === 'done') {
+            outputTokens = data.outputTokens ?? 0;
+            // 先存库，再发 done — 确保前端收到 done 后刷新历史时消息已在 DB 中
+            const tokensToCharge = outputTokens > 0
+              ? outputTokens
+              : Math.ceil(assistantContent.length / 2);
+            try { await this.quotaService.consumeAfterReply(user.id, tokensToCharge); } catch (e) { console.error('consumeAfterReply failed', e); }
+            try {
+              await this.msgRepo.save(
+                this.msgRepo.create({
+                  userId: user.id,
+                  role: 2,
+                  content: assistantContent,
+                  inputType: 1,
+                  countedInQuota: false,
+                  relatedTaskIds: taskIds.length > 0 ? taskIds : null,
+                  sourceMessageId: userMsg.id,
+                } as Partial<ChatMessage> & { sourceMessageId?: string }),
+              );
+            } catch (e) { console.error('save message failed', e); }
+            yield chunk;
+            return;
+          }
+        } catch { /* ignore */ }
+      }
+      yield chunk;
+    }
+  }
+
+  async getHistory(userId: string, beforeId: string, limit: number) {
+    const query = this.msgRepo.createQueryBuilder('m')
+      .where('m.user_id = :userId', { userId })
+      .orderBy('m.created_at', 'DESC')
+      .take(limit);
+
+    if (beforeId) {
+      const pivot = await this.msgRepo.findOne({ where: { id: beforeId } });
+      if (pivot) {
+        query.andWhere('m.created_at < :pivotTime', { pivotTime: pivot.createdAt });
+      }
+    }
+
+    const messages = await query.getMany();
+    return messages.reverse();
+  }
+
+  async saveProactiveGreeting(userId: string, content: string): Promise<ChatMessage> {
+    return this.msgRepo.save(
+      this.msgRepo.create({
+        userId,
+        role: 2,
+        content,
+        inputType: 1,
+        isProactiveGreeting: true,
+        countedInQuota: false,
+      }),
+    );
+  }
+}
