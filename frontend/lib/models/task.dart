@@ -1,0 +1,116 @@
+class Task {
+  final String id;
+  final String userId;
+  final String? parentId;
+  final int level; // 1=年, 2=月, 3=周, 4=日
+  final String title;
+  final String? description;
+  final String periodStart;
+  final String periodEnd;
+  final String? startTime;
+  final String? endTime;
+  final int? estimatedDurationMin;
+  final int status; // 1=未完成/进行中, 2=已完成, 3=已取消
+  final int source; // 1=聊天创建, 2=拆解生成, 3=批量计算
+  final bool syncedToSystemCalendar;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  const Task({
+    required this.id,
+    required this.userId,
+    this.parentId,
+    required this.level,
+    required this.title,
+    this.description,
+    required this.periodStart,
+    required this.periodEnd,
+    this.startTime,
+    this.endTime,
+    this.estimatedDurationMin,
+    required this.status,
+    required this.source,
+    required this.syncedToSystemCalendar,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  factory Task.fromJson(Map<String, dynamic> json) => Task(
+        id: json['id'] as String,
+        userId: json['userId'] as String? ?? json['user_id'] as String? ?? '',
+        parentId: json['parentId'] as String? ?? json['parent_id'] as String?,
+        level: json['level'] as int,
+        title: json['title'] as String,
+        description: json['description'] as String?,
+        periodStart: json['periodStart'] as String? ?? json['period_start'] as String? ?? '',
+        periodEnd: json['periodEnd'] as String? ?? json['period_end'] as String? ?? '',
+        startTime: json['startTime'] as String? ?? json['start_time'] as String?,
+        endTime: json['endTime'] as String? ?? json['end_time'] as String?,
+        estimatedDurationMin: json['estimatedDurationMin'] as int? ?? json['estimated_duration_min'] as int?,
+        status: json['status'] as int? ?? 1,
+        source: json['source'] as int? ?? 1,
+        syncedToSystemCalendar: json['syncedToSystemCalendar'] as bool? ?? json['synced_to_system_calendar'] as bool? ?? false,
+        createdAt: DateTime.tryParse(json['createdAt'] as String? ?? json['created_at'] as String? ?? '') ?? DateTime.now(),
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? json['updated_at'] as String? ?? '') ?? DateTime.now(),
+      );
+
+  String get levelName {
+    switch (level) {
+      case 1: return '年';
+      case 2: return '月';
+      case 3: return '周';
+      case 4: return '日';
+      default: return '未知';
+    }
+  }
+
+  bool get isCompleted => status == 2;
+  bool get isCancelled => status == 3;
+
+  // Returns a human-readable status accurate to the minute.
+  String get displayStatus {
+    if (status == 2) return '已完成';
+    if (status == 3) return '已取消';
+
+    final now = DateTime.now();
+    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    // Build start/end DateTime if we have time info on this date
+    DateTime? taskStart;
+    DateTime? taskEnd;
+    if (startTime != null && periodStart.isNotEmpty) {
+      final sp = startTime!.split(':');
+      final dp = periodStart.split('-');
+      if (sp.length >= 2 && dp.length == 3) {
+        taskStart = DateTime(
+          int.parse(dp[0]), int.parse(dp[1]), int.parse(dp[2]),
+          int.parse(sp[0]), int.parse(sp[1]),
+        );
+      }
+    }
+    if (endTime != null && periodStart.isNotEmpty) {
+      final ep = endTime!.split(':');
+      final dp = periodStart.split('-');
+      if (ep.length >= 2 && dp.length == 3) {
+        taskEnd = DateTime(
+          int.parse(dp[0]), int.parse(dp[1]), int.parse(dp[2]),
+          int.parse(ep[0]), int.parse(ep[1]),
+        );
+      }
+    }
+
+    if (taskStart != null && taskEnd != null) {
+      if (now.isAfter(taskStart) && now.isBefore(taskEnd)) return '进行中';
+      if (now.isAfter(taskEnd)) return '未确认';
+      return '未开始'; // now is before taskStart
+    }
+
+    // No precise time — fall back to date-level comparison
+    final startDate = DateTime.tryParse(periodStart);
+    final endDate = DateTime.tryParse(periodEnd);
+    final todayDate = DateTime(now.year, now.month, now.day);
+    if (startDate != null && startDate.isAfter(todayDate)) return '未开始';
+    if (endDate != null && endDate.isBefore(todayDate)) return '未确认';
+    return '进行中';
+  }
+}

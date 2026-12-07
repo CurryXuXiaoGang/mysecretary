@@ -1,0 +1,148 @@
+# 我的秘书（MySecretary）
+
+一个用说话就能管日程的 AI 私人秘书 App。你只管用自然语言说「今年要健身 50 次」「明天下午三点开会」「刚送完娃回来」，秘书会把年、月、周、日四级任务逐级拆好、排进日历、自动同步到手机系统日历，并在每天凌晨替你把接下来 30 天重新排一遍。
+
+聊天是唯一的编辑入口，日历页只读：不用学任何表单，也不会有「手动改了一半又被 AI 覆盖」的困扰。
+
+## 下载安装（Android）
+
+| 文件 | 版本 | 大小 | 系统要求 |
+|---|---|---|---|
+| [`mysecretary.apk`](https://github.com/CurryXuXiaoGang/mysecretary/releases/latest/download/mysecretary.apk)（[Releases 页面](https://github.com/CurryXuXiaoGang/mysecretary/releases/latest)） | 1.0.0 | 约 54 MB | Android 8.0（API 26）及以上 |
+
+- 安装包发布在 GitHub Releases，不放在仓库里（避免每个版本都让 git 历史多出 54 MB）。
+- 包名 `com.curryxu.mysecretary`，已用发布密钥签名，直接安装即可（需要允许「安装未知来源应用」）。
+- SHA-256：`8aa936a9792b8838fdb16b61d79b6e4b2a7441264eb1fdf1eb889a0dfb2fa67c`，下载后可用 `shasum -a 256 mysecretary.apk` 核对。
+- 这个安装包连接的是作者自己部署的云端 `https://mysecretary.curryxu.com/api`，是个人运营的服务，不承诺长期可用。想连自己的后端，请按 [本地开发](docs/local-development.md) 或 [AWS 部署](docs/aws-deployment.md) 自己构建安装包。
+- 首次使用：用邮箱注册（会收到验证码邮件），注册即赠 50 点数。
+
+## 功能
+
+**对话排期**
+- 用自然语言新增、修改、删除、完成任务，秘书真正调用工具改数据库后才会说「排好了」，不会只在嘴上答应（见 [Agent 架构](docs/agent-architecture.md)）。
+- 年 / 月 / 周 / 日四级任务：说一个年目标或月目标，秘书自动拆成最近 30 天的日级任务，并估好每件事要多久。
+- 语义理解：说「送娃」能对上「送小孩上学」；说「刚送完娃回来」会自动把对应任务标记完成。
+- 记得你的习惯：作息、饮食、接送孩子等信息会被记下，之后排期会参考；可在设置页随时查看、清除。
+- 排期避开你设置的睡眠时段，自动任务避开工作时段。
+
+**每晚自动排期**
+- 每天 02:00（Asia/Shanghai）为所有活跃用户批量生成未来 30 天的日程，只写系统生成的任务，不会覆盖你手动安排的任何一条。
+- 02:00–05:00 聊天暂停，提示「系统正在为你计算今日安排」。
+
+**日历与系统集成**
+- 月视图打点、日程详情、任务到上级目标的完整链路。
+- 打开 App 或每次对话结束后，把今天起 30 天内有具体时间的日程写进手机系统日历（先删旧再写新，不会重复）。
+- 语音：iOS 支持按住说话；Android 引导使用键盘自带的麦克风；秘书的回复可以语音朗读，随时可关。
+- 主动问候：晨间、日间进展、晚间总结三种，由 App 本地生成，不调用大模型、不扣点数。
+
+**账号与计费**
+- 邮箱 + 密码登录，注册与找回密码都用邮箱验证码；有暴力破解锁定、刷新令牌、改密后旧登录立即失效。
+- 点数计费：按每次回复的输出量扣点，注册赠送 50 点；4 档充值套餐，Android 用支付宝 App 支付，付款由服务端验签后才入账。
+- 自助退款：付款后两个月内、该笔点数一点没用，可在充值页一键原路退回。
+- 账号注销：立即清除个人数据，订单与流水匿名保留。
+- 用户协议、隐私政策版本化，后端发布新版本后 App 会要求重新确认。
+
+**暂未接入**
+- 机器人底盘、机械臂、摄像头控制：源码保留在 `backend/src/robot|arm|camera`，今后放到独立容器，目前不向模型开放。
+- iOS：工程在仓库里，但支付宝入口提示「暂未开放」，苹果内购只保留了代码，官方只提供 Android 安装包。
+
+## 架构一览
+
+```mermaid
+flowchart LR
+  App["Flutter App<br/>(Android / iOS)"] -- "HTTPS + SSE" --> ALB["AWS ALB"]
+  ALB --> API["NestJS 后端<br/>ECS Fargate"]
+  API --> DB[("PostgreSQL<br/>RDS")]
+  API -- "工具调用" --> LLM["DeepSeek / Claude"]
+  API -- "验证码邮件" --> SES["AWS SES"]
+  Alipay["支付宝"] -- "异步通知" --> ALB
+  App -- "拉起支付" --> Alipay
+```
+
+后端是一个 NestJS 单体：聊天 Agent（LangChain.js 工具调用）和夜间排期 Agent（LangGraph.js 三节点流程）共用同一个模型；数据放 PostgreSQL；云端用 CloudFormation + bash 脚本部署到 AWS 新加坡区。详见 [技术与部署架构](docs/architecture.md)。
+
+## 支付宝集成
+
+充值走**支付宝 App 支付**（Android），是用支付宝官方的 [`alipay-aipay`](https://aipay.alipay.com) skill 接进来的：skill 负责产品选型、接口契约、沙箱和商家开通，服务端、客户端的业务代码是按自己的规则写的。官方文档参考：[支付宝开放平台文档中心](https://opendocs.alipay.com/common/0j01km)、[AI 移动应用收款接入指南](https://aipay.alipay.com/docs/vibe-pay/mobile-app-pay/app-pay-integration-guide-new.md)。
+
+接入过程：
+
+1. **选型**：Vibe Pay · AI 移动应用收款（`alipay.trade.app.pay`），个人支付宝账号，只做 Android。
+2. **定应用标识**：先定包名 `com.curryxu.mysecretary` 并建发布密钥库，支付宝登记应用要用包名和签名 MD5，之后改包名就是新应用。
+3. **服务端**（NestJS + `alipay-sdk`）：价格只由服务端按套餐决定；点数只在验签通知或服务端查单确认付款后入账，同一订单恰好入账一次；每分钟对账兜底通知丢失。
+4. **客户端**（Flutter + `tobias`）：拉起支付宝后只当提示，一律向服务端确认结果。
+5. **沙箱联调**：skill 的快速沙箱 + 沙箱版支付宝，覆盖付款、取消、结果未知和漏通知。
+6. **商家开通上线**：通过 skill 签约 App 支付、创建应用并提审，换成正式配置，真实付一笔小额验证。
+7. **退款**：用户可在 App 内整单自助退款，商家后台全额退款也会自动扣回点数。
+
+完整过程、官方要点对照和踩过的坑见 [docs/alipay-integration.md](docs/alipay-integration.md)。
+
+## 文档
+
+| 想了解 | 看这里 |
+|---|---|
+| 怎么用 alipay-aipay skill 接入支付宝、踩过的坑 | [docs/alipay-integration.md](docs/alipay-integration.md) |
+| 整体技术架构、模块划分、部署架构、支付与登录流程 | [docs/architecture.md](docs/architecture.md) |
+| 秘书是怎么「动手」的：工具、系统提示词、防编造护栏、夜间排期 | [docs/agent-architecture.md](docs/agent-architecture.md) |
+| 12 张表、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
+| 在自己电脑上跑起后端和 App、自己打 APK | [docs/local-development.md](docs/local-development.md) |
+| 部署到自己的 AWS 账号 | [docs/aws-deployment.md](docs/aws-deployment.md) |
+| 所有配置文件和参数速查（要建哪些文件、填什么） | [docs/configuration.md](docs/configuration.md) |
+| 需求与设计的权威来源（每项能力的规格） | [openspec/specs/](openspec/specs/) |
+| 运维手册 | [backend/SETUP.md](backend/SETUP.md)、[frontend/SETUP.md](frontend/SETUP.md)、[deploy/README.md](deploy/README.md) |
+
+需求、行为与设计决策以 `openspec/` 为准；`docs/` 只做概览和上手指引，两者不一致时以 `openspec/` 和代码为准。
+
+## 仓库结构
+
+```
+mysecretary/
+├── backend/                   NestJS 后端（TypeScript）
+│   ├── src/                   auth / users / chat / tasks / billing / batch-compute / ...
+│   ├── migrations/            生产库手工执行的 SQL
+│   ├── config.example.yaml    配置模板（复制为 config.yaml）
+│   └── Dockerfile
+├── frontend/                  Flutter App（Android + iOS 同一套代码）
+│   └── lib/                   pages / providers / services / models
+├── deploy/                    AWS 部署：bash 脚本 + CloudFormation 模板
+│   ├── cfn/                   base.yaml（有状态）/ app.yaml（应用）
+│   └── tests/                 部署脚本的离线测试
+├── openspec/                  需求与设计（规格、已归档的变更）
+└── docs/                      本 README 引用的概览文档
+```
+
+## 快速开始
+
+**只想试用**：装上面的 APK，注册即可。
+
+**在本机跑一遍**（后端 + App，不花钱，充值直接到账，验证码打在日志里）：
+
+```bash
+createdb mysecretary
+cd backend && cp config.example.yaml config.yaml    # 填 jwt.secret、database.url、deepseek.api_key
+npm install --legacy-peer-deps && npm run start:dev
+```
+
+完整步骤、App 怎么连本机后端见 [docs/local-development.md](docs/local-development.md)。
+
+**部署到自己的 AWS**（约 20 分钟，约 71 美元/月）：
+
+```bash
+cp deploy/deploy.example.env deploy/deploy.local.env        # 填邮箱、域名等
+cp deploy/secrets.example.yaml deploy/secrets.local.yaml    # 填 DeepSeek key 和支付宝配置
+deploy/deploy.sh all
+```
+
+前置条件、要改哪些配置、支付宝怎么申请见 [docs/aws-deployment.md](docs/aws-deployment.md)。
+
+## 测试
+
+```bash
+cd backend && npm test          # 后端（需要 Node 24；部分用例连本机 PostgreSQL，连不上会跳过）
+cd frontend && flutter test     # 前端
+deploy/tests/run.sh             # 部署脚本（用假的 aws/docker 命令，不碰真实 AWS）
+```
+
+## 许可证
+
+本项目以 [MIT 许可证](LICENSE) 发布。

@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# 桩测试的公共函数：把假的 aws / docker 放到 PATH 最前面，记录每一次调用，按测试需要返回预设输出。
+# 这些测试不会接触真实的 AWS，也不需要凭证。
+
+TESTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 由 source 本文件的各个测试使用
+# shellcheck disable=SC2034
+DEPLOY_DIR="$(cd "$TESTS_DIR/.." && pwd)"
+
+PASSES=0
+FAILS=0
+FAILED_THIS=0
+OUT=""
+RC=0
+
+# 任何会改动资源的调用：aws 的写操作、cloudformation deploy、docker 构建/推送/登录
+MUTATING_RE='^aws [a-z0-9]+ (create-|update-|delete-|put-|modify-|register-|deregister-|run-|start-|stop-|restore-|tag-|untag-|enable-|disable-|send-|import-|upload-|batch-|set-|deploy( |$))|^docker (build|push|login)'
+
+setup_stubs() {
+  TEST_TMP="$(mktemp -d)"
+  STUB_DIR="$TEST_TMP/stub"
+  mkdir -p "$STUB_DIR/bin" "$STUB_DIR/responses"
+  STUB_LOG="$STUB_DIR/calls.log"
+  : >"$STUB_LOG"
+  export STUB_DIR STUB_LOG TEST_TMP
+  unset AWS_REGION AWS_DEFAULT_REGION AWS_PROFILE DESIRED_COUNT DEPLOY_REPO_ROOT
+  unset STUB_AWS_VERSION STUB_DOCKER_INFO_RC STUB_STACK_STATUS STUB_TASK_EXIT STUB_CURL_CODE
+
+  cat >"$STUB_DIR/bin/aws" <<'EOF'
+#!/usr/bin/env bash
+echo "aws $*" >>"$STUB_LOG"
+if [ "${1:-}" = "--version" ]; then
+  echo "${STUB_AWS_VERSION:-aws-cli/2.17.0 Python/3.12.0 Darwin/25.4.0 exe/x86_64}"
+  exit 0
+fi
+key="${1:-}_${2:-}"
+counter="$STUB_DIR/count_$key"
+n=$(($(cat "$counter" 2>/dev/null || echo 0) + 1))
+echo "$n" >"$counter"
+STUB_CALL_N="$n"
+script="$STUB_DIR/responses/$key.sh"
+if [ -f "$script" ]; then
+  # shellcheck disable=SC1090
+  . "$script"
+  exit 0
+fi
+if [ "$key" = "sts_get-caller-identity" ]; then echo 123456789012; fi
+exit 0
+EOF
+  cat >"$STUB_DIR/bin/docker" <<'EOF'
+#!/usr/bin/env bash
+echo "docker $*" >>"$STUB_LOG"
+if [ "${1:-}" = "info" ]; then exit "${STUB_DOCKER_INFO_RC:-0}"; fi
+cat >/dev/null 2>&1 <&0 || true
+exit 0
+EOF
+  cat >"$STUB_DIR/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >>"$STUB_LOG"
+printf '%s' "${STUB_CURL_CODE:-200}"
+EOF
+  chmod +x "$STUB_DIR/bin/aws" "$STUB_DIR/bin/docker" "$STUB_DIR/bin/curl"
+}
+
+teardown_stubs() {
+  rm -rf "$TEST_TMP"
+}
+
+# stub 服务_操作 <<'EOF' ... EOF —— 定义这条 aws 命令的响应（脚本会被 source 进桩里，可用 $* 判断参数、$STUB_CALL_N 判断第几次调用）
+stub() {
+  cat >"$STUB_DIR/responses/$1.sh"
+}
+
+write_env() {
+  printf '%s\n' "$@" >"$TEST_TMP/deploy.local.env"
+}
+
+# 一个"一切正常、栈都已就绪"的环境，测试按需覆盖其中的某几条
+stub_happy_environment() {
+  write_env 'BUDGET_EMAIL=me@example.com' 'SES_SANDBOX_RECIPIENTS=a@example.com'
+  stub cloudformation_describe-stacks <<'EOF'
+case "$*" in
+  *StackStatus*) echo "${STUB_STACK_STATUS:-CREATE_COMPLETE}" ;;
+  *ParameterKey*DbEngineVersion*) echo 16.4 ;;
+  *ParameterKey*ImageTag*) echo abc12345 ;;
+  *OutputKey*ClusterName*) echo mysecretary ;;
+  *OutputKey*TaskSecurityGroupId*) echo sg-0123 ;;
+  *OutputKey*RepositoryUri*) echo 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/mysecretary-backend ;;
+  *OutputKey*TaskDefinitionArn*) echo arn:aws:ecs:ap-southeast-1:123456789012:task-definition/mysecretary-backend:7 ;;
+  *OutputKey*Url*) echo https://mysecretary.curryxu.com ;;
+  *) echo None ;;
+esac
+EOF
+  stub route53_list-hosted-zones-by-name <<'EOF'
+printf '/hostedzone/Z0TEST\tcurryxu.com.\n'
+EOF
+  stub rds_describe-db-engine-versions <<'EOF'
+printf '16.1\t16.4\t16.10\t16.9\n'
+EOF
+  stub ec2_describe-vpcs <<'EOF'
+echo vpc-0abc
+EOF
+  stub ec2_describe-subnets <<'EOF'
+printf 'subnet-a\tsubnet-b\tsubnet-c\n'
+EOF
+  stub secretsmanager_describe-secret <<'EOF'
+case "$*" in
+  *DeletedDate*) echo None ;;
+  *) echo arn:aws:secretsmanager:ap-southeast-1:123456789012:secret:mysecretary/app-config-AbCdEf ;;
+esac
+EOF
+  stub sesv2_get-account <<'EOF'
+printf 'False\tNone\n'
+EOF
+  stub ecr_describe-images <<'EOF'
+echo '{}'
+EOF
+  stub ecs_describe-task-definition <<'EOF'
+echo arn:aws:ecs:ap-southeast-1:123456789012:task-definition/mysecretary-backend:7
+EOF
+  stub ecs_describe-services <<'EOF'
+case "$*" in
+  *deployments*) printf 'PRIMARY\tCOMPLETED\tarn:aws:ecs:ap-southeast-1:123456789012:task-definition/mysecretary-backend:7\n' ;;
+  *runningCount*) printf '1\t1\n' ;;
+esac
+EOF
+  stub ecs_run-task <<'EOF'
+printf 'arn:aws:ecs:ap-southeast-1:123456789012:task/mysecretary/0123456789abcdef\tNone\n'
+EOF
+  stub ecs_describe-tasks <<'EOF'
+case "$*" in
+  *exitCode*) echo "${STUB_TASK_EXIT:-0}" ;;
+  *stoppedReason*) echo "Essential container in task exited" ;;
+esac
+EOF
+  stub logs_get-log-events <<'EOF'
+echo "[task] ok"
+EOF
+}
+
+# 在临时的 git 仓库里准备一个已提交的工作区，打印路径
+make_git_repo() {
+  local dir="$TEST_TMP/repo"
+  mkdir -p "$dir"
+  git -C "$dir" init -q
+  git -C "$dir" config user.email t@example.com
+  git -C "$dir" config user.name t
+  printf 'hello\n' >"$dir/file.txt"
+  mkdir -p "$dir/backend/src"
+  printf 'export const x = 1;\n' >"$dir/backend/src/app.ts"
+  git -C "$dir" add file.txt backend/src/app.ts
+  git -C "$dir" commit -q -m init
+  printf '%s\n' "$dir"
+}
+
+# run 命令 [参数...] → 结果在 $OUT（合并后的输出）和 $RC（退出码）；标准输入取自 $RUN_STDIN（默认空）
+run() {
+  OUT="$(printf '%s' "${RUN_STDIN:-}" | env PATH="$STUB_DIR/bin:$PATH" DEPLOY_ENV_FILE="$TEST_TMP/deploy.local.env" \
+    POLL_INTERVAL=0 LOG_WAIT_INTERVAL=0 "$@" 2>&1)" && RC=0 || RC=$?
+}
+
+fail() {
+  FAILED_THIS=1
+  printf '    断言失败 [%s]：%s\n' "${CURRENT_TEST:-?}" "$*"
+}
+
+assert_rc() { # 描述 期望退出码
+  [ "$RC" -eq "$2" ] || fail "$1：期望退出码 $2，实际 $RC。输出：$OUT"
+}
+assert_rc_nonzero() {
+  [ "$RC" -ne 0 ] || fail "$1：期望非 0 退出，实际 0。输出：$OUT"
+}
+assert_out_contains() { # 描述 文本
+  printf '%s' "$OUT" | grep -qF -- "$2" || fail "$1：输出里没有「$2」。输出：$OUT"
+}
+assert_out_not_contains() {
+  if printf '%s' "$OUT" | grep -qF -- "$2"; then fail "$1：输出里不该出现「$2」。输出：$OUT"; fi
+}
+assert_called() { # 描述 正则
+  grep -qE -- "$2" "$STUB_LOG" || fail "$1：没有调用 /$2/。调用记录：$(cat "$STUB_LOG")"
+}
+assert_not_called() {
+  if grep -qE -- "$2" "$STUB_LOG"; then fail "$1：不该调用 /$2/。调用记录：$(cat "$STUB_LOG")"; fi
+}
+assert_call_count() { # 描述 正则 次数
+  local n
+  n="$(grep -cE -- "$2" "$STUB_LOG" || true)"
+  [ "$n" -eq "$3" ] || fail "$1：/$2/ 期望 $3 次，实际 $n 次。调用记录：$(cat "$STUB_LOG")"
+}
+assert_no_mutation() {
+  if grep -qE -- "$MUTATING_RE" "$STUB_LOG"; then
+    fail "$1：不该改动任何资源，但调用了：$(grep -E -- "$MUTATING_RE" "$STUB_LOG")"
+  fi
+}
+assert_before() { # 描述 先发生的正则 后发生的正则
+  local a b
+  a="$(grep -nE -- "$2" "$STUB_LOG" | head -n 1 | cut -d: -f1)"
+  b="$(grep -nE -- "$3" "$STUB_LOG" | head -n 1 | cut -d: -f1)"
+  if [ -z "$a" ] || [ -z "$b" ] || [ "$a" -ge "$b" ]; then
+    fail "$1：期望 /$2/ 先于 /$3/（位置 ${a:-无} / ${b:-无}）。调用记录：$(cat "$STUB_LOG")"
+  fi
+}
+assert_eq() { # 描述 期望 实际
+  [ "$2" = "$3" ] || fail "$1：期望「$2」，实际「$3」"
+}
+
+run_tests() {
+  local fn
+  for fn in $(declare -F | awk '{print $3}' | grep '^test_'); do
+    setup_stubs
+    CURRENT_TEST="$fn"
+    FAILED_THIS=0
+    "$fn"
+    teardown_stubs
+    if [ "$FAILED_THIS" = 0 ]; then
+      echo "  PASS $fn"
+      PASSES=$((PASSES + 1))
+    else
+      echo "  FAIL $fn"
+      FAILS=$((FAILS + 1))
+    fi
+  done
+  echo "$(basename "$0")：$PASSES 通过，$FAILS 失败"
+  [ "$FAILS" -eq 0 ]
+}

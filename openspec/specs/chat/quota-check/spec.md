@@ -1,0 +1,56 @@
+## Purpose
+
+在每次 AI 消息发送前验证用户的点数余额是否充足，并确保余额检查失败时客户端收到类型化的流事件而非未处理的异常，从而可靠地触发点数不足的 UI 提示。
+
+## Requirements
+
+### Requirement: 发送前余额检查
+
+系统 SHALL 在将消息转发给 AI 前检查用户点数余额是否大于零，此阶段 SHALL NOT 扣除任何点数。
+
+#### Scenario: 余额充足允许发送
+
+WHEN 用户发送消息且点数余额大于零
+THEN 系统 SHALL 在不预扣点数的情况下允许消息转发给 AI。
+
+#### Scenario: 余额为零阻止发送
+
+WHEN 用户发送消息且点数余额为零
+THEN 系统 SHALL 立即拒绝请求，返回 HTTP 402 和错误码 INSUFFICIENT_CREDITS，AI SHALL NOT 被调用。
+
+### Requirement: 回复后点数扣减
+
+系统 SHALL 在 AI 回复完成后，按照公式 ⌈output_tokens / 4500⌉（最少 1 点数）从用户余额中扣减与 output_tokens 成比例的点数。
+
+#### Scenario: 正常回复后扣减
+
+WHEN AI 回复完成时 output_tokens 为 3000，用户余额为 199 点数
+THEN 系统 SHALL 扣减 1 点数，余额变为 198 点数。
+
+#### Scenario: output_tokens 为零不扣减
+
+WHEN output_tokens 为零或不可用，且字符长度兜底值也为零
+THEN 系统 SHALL NOT 扣减任何点数。
+
+### Requirement: 批量计算维护窗口限制
+
+系统 SHALL 在用户配置时区的 02:00–05:00 批量计算维护窗口内阻止所有消息发送，不论点数余额是否充足。
+
+#### Scenario: 维护窗口内消息被阻止
+
+WHEN 用户在维护窗口内发送消息
+THEN 系统 SHALL 以适当的维护提示拒绝请求，SHALL NOT 扣减任何点数。
+
+### Requirement: 点数不足错误以流事件形式下发
+
+当发送前余额检查因余额为零而拒绝消息时，客户端 SHALL 以流事件 `{type: 'error', code: 'INSUFFICIENT_CREDITS'}` 的形式收到该错误，而非未处理的 HTTP 异常，从而可靠地触发点数不足 UI（横幅、提示）。
+
+#### Scenario: 402 响应转换为流错误事件
+
+WHEN 服务端对消息发送请求返回 HTTP 402
+THEN 客户端流 SHALL 产出恰好一个事件 `{type: 'error', code: 'INSUFFICIENT_CREDITS'}`，然后正常终止，不抛出异常。
+
+#### Scenario: 发送尝试后出现点数不足横幅
+
+WHEN 用户在余额为零时发送消息
+THEN 流终止后点数不足横幅 SHALL 出现在聊天 UI 中。

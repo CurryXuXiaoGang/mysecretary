@@ -1,0 +1,67 @@
+name: mysecretary
+description: 智能日程助手 - 私人秘书 APP
+
+publish_to: 'none'
+version: 1.0.0+2
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # 状态管理
+  flutter_riverpod: ^2.5.1
+  riverpod_annotation: ^2.3.5
+
+  # 路由
+  go_router: ^14.1.4
+
+  # 网络请求 + SSE
+  dio: ^5.5.0
+  dio_smart_retry: ^6.0.0
+
+  # 本地存储
+  flutter_secure_storage: ^9.2.2
+  shared_preferences: ^2.3.1
+
+  # 日历组件
+  table_calendar: ^3.1.1
+
+  # 本地 TTS（语音播报）
+  flutter_tts: ^4.0.2
+
+  # 系统语音识别
+  speech_to_text: ^7.0.0
+
+  # 系统日历写入
+  device_calendar: ^4.3.2
+
+  # 权限管理
+  permission_handler: ^11.3.1
+
+  # 协议 WebView 展示
+  webview_flutter: ^4.10.0
+
+  # 工具
+  intl: ^0.19.0
+  http: ^1.2.1
+
+  # 支付宝 App 支付（仅 Android 启用）
+  tobias: ^6.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  build_runner: ^2.4.11
+  riverpod_generator: ^2.4.0
+  custom_lint: ^0.6.4
+  riverpod_lint: ^2.3.10
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+    - assets/icons/

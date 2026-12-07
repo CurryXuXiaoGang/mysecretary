@@ -1,0 +1,87 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  ManyToOne,
+  OneToMany,
+  JoinColumn,
+  Index,
+} from 'typeorm';
+import { User } from '../../users/entities/user.entity';
+
+@Entity('tasks')
+@Index(['userId', 'level', 'periodStart', 'periodEnd'])
+@Index(['parentId'])
+export class Task {
+  @PrimaryGeneratedColumn('increment', { type: 'bigint' })
+  id: string;
+
+  @Column({ name: 'user_id', type: 'bigint' })
+  userId: string;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'user_id' })
+  user: User;
+
+  @Column({ name: 'parent_id', type: 'bigint', nullable: true })
+  parentId: string | null;
+
+  @ManyToOne(() => Task, { nullable: true })
+  @JoinColumn({ name: 'parent_id' })
+  parent: Task;
+
+  @OneToMany(() => Task, (task) => task.parent)
+  children: Task[];
+
+  // 1=年, 2=月, 3=周, 4=日
+  @Column({ type: 'smallint' })
+  level: number;
+
+  @Column({ type: 'varchar', length: 255 })
+  title: string;
+
+  @Column({ type: 'text', nullable: true })
+  description: string;
+
+  @Column({ name: 'period_start', type: 'date' })
+  periodStart: string;
+
+  @Column({ name: 'period_end', type: 'date' })
+  periodEnd: string;
+
+  // 仅日级别使用
+  @Column({ name: 'start_time', type: 'time', nullable: true })
+  startTime: string | null;
+
+  @Column({ name: 'end_time', type: 'time', nullable: true })
+  endTime: string | null;
+
+  @Column({ name: 'estimated_duration_min', type: 'int', nullable: true })
+  estimatedDurationMin: number | null;
+
+  // 1=未开始/进行中, 2=已完成, 3=已取消/已放弃
+  @Column({ type: 'smallint', default: 1 })
+  status: number;
+
+  // 1=用户聊天直接创建, 2=由上级任务拆解生成, 3=系统批量计算调整
+  @Column({ type: 'smallint' })
+  source: number;
+
+  @Column({ name: 'source_message_id', type: 'bigint', nullable: true })
+  sourceMessageId: string | null;
+
+  // 仅日级别使用
+  @Column({ name: 'synced_to_system_calendar', type: 'boolean', default: false })
+  syncedToSystemCalendar: boolean;
+
+  @Column({ name: 'last_synced_at', type: 'timestamptz', nullable: true })
+  lastSyncedAt: Date | null;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

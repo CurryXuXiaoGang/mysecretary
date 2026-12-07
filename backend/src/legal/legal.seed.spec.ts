@@ -1,0 +1,166 @@
+import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
+import { DataSource } from 'typeorm';
+import { LegalDocument } from './entities/legal-document.entity';
+import { LegalSeed, LEGAL_CURRENT_VERSION } from './legal.seed';
+import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const ds: DataSource | null = await createTestDataSource([LegalDocument]);
+
+describe.skipIf(!ds)('LegalSeed', () => {
+  const docs = () => ds!.getRepository(LegalDocument);
+  const seedFile = (type: string) => fs.readFileSync(path.join(__dirname, 'seeds', `${type}.html`), 'utf8');
+  const run = () => new LegalSeed(docs()).onModuleInit();
+  const activeOf = (type: 'terms' | 'privacy') => docs().find({ where: { type, isActive: true } });
+
+  afterAll(async () => {
+    await destroyTestDataSource(ds);
+  });
+
+  beforeEach(async () => {
+    await ds!.query('TRUNCATE legal_documents RESTART IDENTITY');
+  });
+
+  it('seeds both documents at the current version when the table is empty', async () => {
+    await run();
+
+    for (const type of ['terms', 'privacy'] as const) {
+      const active = await activeOf(type);
+      expect(active).toHaveLength(1);
+      expect(active[0].version).toBe(LEGAL_CURRENT_VERSION);
+      expect(active[0].htmlContent).toBe(seedFile(type));
+    }
+    expect(await docs().count()).toBe(2);
+  });
+
+  it('upgrades an existing database: old version is kept but deactivated, new version becomes the only active one', async () => {
+    await docs().save([
+      docs().create({ type: 'terms', version: '2026-10-17', htmlContent: 'OLD TERMS (wechat)', isActive: true }),
+      docs().create({ type: 'privacy', version: '2026-10-17', htmlContent: 'OLD PRIVACY (wechat)', isActive: true }),
+    ]);
+
+    await run();
+
+    for (const type of ['terms', 'privacy'] as const) {
+      const active = await activeOf(type);
+      expect(active).toHaveLength(1);
+      expect(active[0].version).toBe(LEGAL_CURRENT_VERSION);
+      expect(active[0].htmlContent).toBe(seedFile(type));
+      const old = await docs().findOneByOrFail({ type, version: '2026-10-17' });
+      expect(old.isActive).toBe(false);
+      expect(old.htmlContent).toContain('OLD');
+    }
+    expect(await docs().count()).toBe(4);
+  });
+
+  it('does not write anything when the current version is already active', async () => {
+    await run();
+    await run();
+    await run();
+    expect(await docs().count()).toBe(2);
+  });
+
+  it('upgrades only the type whose active version is out of date', async () => {
+    await docs().save([
+      docs().create({ type: 'terms', version: LEGAL_CURRENT_VERSION, htmlContent: 'KEEP ME', isActive: true }),
+      docs().create({ type: 'privacy', version: '2026-10-17', htmlContent: 'OLD PRIVACY', isActive: true }),
+    ]);
+
+    await run();
+
+    expect((await activeOf('terms'))[0].htmlContent).toBe('KEEP ME');
+    expect((await activeOf('privacy'))[0].version).toBe(LEGAL_CURRENT_VERSION);
+    expect(await docs().count()).toBe(3);
+  });
+});
+
+describe('legal seed content', () => {
+  const read = (name: string) => fs.readFileSync(path.join(__dirname, 'seeds', name), 'utf8');
+
+  it('no longer describes WeChat as the login method', () => {
+    for (const name of ['terms.html', 'privacy.html']) {
+      const html = read(name);
+      expect(html).not.toContain('微信授权登录');
+      expect(html).not.toContain('unionid');
+      expect(html).not.toContain('openid');
+    }
+  });
+
+  it('describes email registration and the password hash', () => {
+    expect(read('terms.html')).toContain('邮箱注册');
+    expect(read('privacy.html')).toContain('邮箱地址');
+    expect(read('privacy.html')).toContain('加盐哈希');
+  });
+
+  it('says truthfully that data is stored in Singapore, outside mainland China, and no longer claims a domestic Aliyun data center', () => {
+    for (const name of ['privacy.html', 'terms.html']) {
+      const html = read(name);
+      expect(html).toContain('新加坡的亚马逊云科技');
+      expect(html).toContain('位于中华人民共和国境外');
+      expect(html).not.toContain('境内的阿里云');
+      expect(html).not.toContain('阿里云');
+    }
+  });
+
+  it('gives the cross-border notice: recipient, purpose, method, data types, how to exercise rights, and what continuing means', () => {
+    const html = read('privacy.html');
+    const start = html.indexOf('个人信息出境说明');
+    expect(start).toBeGreaterThan(-1);
+    const section = html.slice(start, html.indexOf('</p>', start));
+    for (const part of ['境外接收方', '处理目的', '处理方式', '涉及的个人信息', '行使', '同意上述个人信息出境']) {
+      expect(section).toContain(part);
+    }
+  });
+
+  it('lists every third party that processes personal information', () => {
+    const html = read('privacy.html');
+    const start = html.indexOf('委托下列第三方处理您的个人信息');
+    const end = html.indexOf('各第三方的个人信息处理规则');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const section = html.slice(start, end);
+
+    expect(section).toContain('<table>');
+    for (const party of ['亚马逊云科技', 'DeepSeek', 'Amazon SES', '支付宝', 'Apple']) {
+      expect(section).toContain(party);
+    }
+  });
+
+  it('names Alipay as the payment provider and no longer mentions WeChat Pay anywhere', () => {
+    for (const name of ['terms.html', 'privacy.html']) {
+      const html = read(name);
+      expect(html).toContain('支付宝');
+      expect(html).not.toContain('微信');
+      expect(html).not.toContain('财付通');
+    }
+  });
+
+  it('states what changed in this version, so users re-confirming know why', () => {
+    for (const name of ['terms.html', 'privacy.html']) {
+      expect(read(name)).toContain('本次更新（V1.2）的主要变化');
+    }
+    expect(read('terms.html')).toContain('见第五条第（五）项');
+  });
+
+  // 退款规则和 App 里公示的规则、后端的判定必须一致：整笔一点没用、两个月内、赠送不可退、先用赠送再按时间先后
+  it('terms: the refund clause matches what the app actually does (whole order, nothing consumed, within two months, gift excluded, consumption order)', () => {
+    const html = read('terms.html');
+    const start = html.indexOf('（五）退款');
+    expect(start).toBeGreaterThan(-1);
+    const clause = html.slice(start, html.indexOf('</p>', start));
+
+    for (const part of ['已消耗的点数不予退还', '付款后两个月内', '一点都尚未被消耗', '该笔订单的实际支付金额', '原路退回您的支付宝账户', '注册赠送的点数不可退款', '不计入可退款金额', '先使用赠送点数，再按充值时间由早到晚使用', '最迟不超过15个工作日']) {
+      expect(clause, part).toContain(part);
+    }
+  });
+
+  it('terms: the old partial-refund promise is gone (it would contradict whole-order refunds)', () => {
+    const html = read('terms.html');
+    expect(html).not.toContain('就尚未消耗的充值点数申请退款');
+    expect(html).not.toContain('按比例相应扣减');
+    expect(html).not.toContain('15个工作日内完成审核');
+  });
+});

@@ -1,0 +1,258 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: mysecretary 后端的应用层（经常变动）：日志组、任务定义、权限角色、ECS 服务。依赖 mysecretary-base 栈的输出
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: mysecretary
+  ImageTag:
+    Type: String
+    Description: 要发布的镜像标签（git 短 SHA，工作区有改动时带 -dirty 后缀）
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: 任务运行的子网（默认 VPC 的公有子网）
+  AppConfigSecretArn:
+    Type: String
+    Description: 存放你的配置 YAML（含 DeepSeek key）的 Secret 的完整 ARN，由 deploy 脚本上传后传入
+  ContainerPort:
+    Type: Number
+    Default: 3000
+  Cpu:
+    Type: String
+    Default: '512'
+  Memory:
+    Type: String
+    Default: '1024'
+  DesiredCount:
+    Type: Number
+    Default: 1
+  DbSslMode:
+    Type: String
+    Default: verify-full
+    AllowedValues: [verify-full, no-verify]
+    Description: 连接 RDS 的 TLS 校验强度；verify-full 连不上时才降级到 no-verify
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/${ProjectName}'
+      RetentionInDays: 14
+
+  # 后端连续连不上支付宝网关时会打一行 ALIPAY_OUTBOUND_DOWN（见 alipay.service.ts）。
+  # 曾经有一个服务任务到支付宝的网络不通了 5 个多小时没人发现；这里把那一行变成一封邮件。
+  OutboundDownMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '"ALIPAY_OUTBOUND_DOWN"'
+      MetricTransformations:
+        - MetricNamespace: !Ref ProjectName
+          MetricName: AlipayOutboundDown
+          MetricValue: '1'
+          DefaultValue: 0
+
+  # 后端一直断着时每 10 分钟打一次，所以看最近 15 分钟（3 个 5 分钟）里有没有出现：断着就一直是"告警"，只发一封邮件
+  OutboundDownAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-alipay-outbound-down'
+      AlarmDescription: 后端连不上支付宝网关。主动查单和关单会失败，付款只能靠支付宝的异步通知入账。换一个服务任务（deploy/restart.sh）通常就能恢复。
+      Namespace: !Ref ProjectName
+      MetricName: AlipayOutboundDown
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+      OKActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+
+  # 用户自助退款出了问题时后端会打两种日志（见 order-refund.service.ts）：
+  #   ALIPAY_REFUND_FAILED 支付宝拒绝了退款（最常见：你的支付宝账户余额不够退），点数已经加回，用户看到「暂时无法退款」
+  #   ALIPAY_REFUND_STUCK  退款中超过一小时还没了结，需要人工看一下
+  # 两种都变成一封邮件，不用等用户来反馈。
+  RefundProblemMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '?"ALIPAY_REFUND_FAILED" ?"ALIPAY_REFUND_STUCK"'
+      MetricTransformations:
+        - MetricNamespace: !Ref ProjectName
+          MetricName: AlipayRefundProblem
+          MetricValue: '1'
+          DefaultValue: 0
+
+  RefundProblemAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-alipay-refund-problem'
+      AlarmDescription: 用户的退款没有成功（支付宝拒绝了退款，或退款中超过一小时）。最常见的原因是支付宝账户余额不够，先给账户充值；日志里搜 ALIPAY_REFUND_FAILED 或 ALIPAY_REFUND_STUCK 能看到订单号。
+      Namespace: !Ref ProjectName
+      MetricName: AlipayRefundProblem
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+      OKActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+
+  # 执行角色：ECS 代你拉镜像、写日志、读取注入给容器的三个 Secret，且只能读这三个
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy'
+      Policies:
+        - PolicyName: read-app-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-JwtSecretArn'
+                  - !Ref AppConfigSecretArn
+
+  # 任务角色：容器里的程序自己的权限，只允许用 curryxu.com 这个发信身份、且只能用指定发件地址发信
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: send-verification-email
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ses:SendEmail
+                Resource:
+                  Fn::ImportValue: !Sub '${ProjectName}-base-SesIdentityArn'
+                Condition:
+                  StringEquals:
+                    ses:FromAddress:
+                      Fn::ImportValue: !Sub '${ProjectName}-base-SesFromAddress'
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${ProjectName}-backend'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !Ref Cpu
+      Memory: !Ref Memory
+      RuntimePlatform:
+        CpuArchitecture: ARM64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: backend
+          Image: !Sub
+            - '${RepositoryUri}:${ImageTag}'
+            - RepositoryUri:
+                Fn::ImportValue: !Sub '${ProjectName}-base-RepositoryUri'
+          Essential: true
+          StopTimeout: 30
+          PortMappings:
+            - ContainerPort: !Ref ContainerPort
+              Protocol: tcp
+          Environment:
+            - { Name: TZ, Value: Asia/Shanghai }
+            - Name: DB_HOST
+              Value:
+                Fn::ImportValue: !Sub '${ProjectName}-base-DbEndpoint'
+            - { Name: DB_PORT, Value: '5432' }
+            - { Name: DB_NAME, Value: mysecretary }
+            - { Name: DB_SSLMODE, Value: !Ref DbSslMode }
+            - { Name: SES_REGION, Value: !Ref 'AWS::Region' }
+            - Name: SES_FROM_ADDRESS
+              Value:
+                Fn::ImportValue: !Sub '${ProjectName}-base-SesFromAddress'
+          Secrets:
+            - Name: DB_USER
+              ValueFrom: !Sub
+                - '${Arn}:username::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub
+                - '${Arn}:password::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+            - Name: JWT_SECRET
+              ValueFrom: !Sub
+                - '${Arn}:secret::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-JwtSecretArn'
+            - Name: APP_CONFIG_YAML
+              ValueFrom: !Ref AppConfigSecretArn
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref 'AWS::Region'
+              awslogs-stream-prefix: backend
+
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      ServiceName: !Sub '${ProjectName}-backend'
+      Cluster:
+        Fn::ImportValue: !Sub '${ProjectName}-base-ClusterName'
+      TaskDefinition: !Ref TaskDefinition
+      LaunchType: FARGATE
+      DesiredCount: !Ref DesiredCount
+      HealthCheckGracePeriodSeconds: 60
+      DeploymentConfiguration:
+        MinimumHealthyPercent: 100
+        MaximumPercent: 200
+        DeploymentCircuitBreaker:
+          Enable: true
+          Rollback: true
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: ENABLED
+          SecurityGroups:
+            - Fn::ImportValue: !Sub '${ProjectName}-base-TaskSecurityGroupId'
+          # 只用负载均衡器所在的那两个可用区（和 base.yaml 里 ALB 的 Select [0]、[1] 保持一致），
+          # 否则任务落到第三个可用区会被 ALB 判为不健康，白白多等几分钟
+          Subnets:
+            - !Select [0, !Ref SubnetIds]
+            - !Select [1, !Ref SubnetIds]
+      LoadBalancers:
+        - ContainerName: backend
+          ContainerPort: !Ref ContainerPort
+          TargetGroupArn:
+            Fn::ImportValue: !Sub '${ProjectName}-base-TargetGroupArn'
+      PropagateTags: SERVICE
+      EnableECSManagedTags: true
+
+Outputs:
+  ServiceName:
+    Value: !GetAtt Service.Name
+  TaskDefinitionArn:
+    Value: !Ref TaskDefinition
+  ImageTag:
+    Value: !Ref ImageTag
