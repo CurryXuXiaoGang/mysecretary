@@ -1,0 +1,18 @@
+# 白名单：先全部排除，再只放行构建镜像需要的文件
+*
+
+!backend/package.json
+!backend/package-lock.json
+!backend/tsconfig.json
+!backend/tsconfig.build.json
+!backend/nest-cli.json
+!backend/src/
+!deploy/docker/
+
+# 放行的目录里仍然不要的东西（后面的规则覆盖前面的）
+**/*.spec.ts
+**/*.test.js
+**/node_modules
+**/*.tsbuildinfo
+**/config.yaml
+**/.env

@@ -1,0 +1,66 @@
+# Backend
+backend/node_modules/
+backend/dist/
+backend/config.yaml
+backend/.env
+
+# Frontend
+frontend/.dart_tool/
+frontend/build/
+frontend/.flutter-plugins
+frontend/.flutter-plugins-dependencies
+frontend/pubspec.lock
+
+# iOS
+frontend/ios/Pods/
+frontend/ios/.symlinks/
+frontend/ios/Flutter/Flutter.framework
+frontend/ios/Flutter/Flutter.podspec
+frontend/ios/Runner.xcworkspace/xcuserdata/
+frontend/ios/Runner/GoogleService-Info.plist
+
+# Android
+frontend/android/.gradle/
+frontend/android/local.properties
+frontend/android/key.properties
+frontend/android/app/google-services.json
+
+# 安装包不进仓库，发布到 GitHub Releases
+*.apk
+
+# macOS
+.DS_Store
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Logs
+*.log
+
+# Secrets / keys
+*.pem
+*.p8
+*.key
+
+# AWS 部署的本地配置与密钥（模板见 deploy/*.example.*）
+deploy/secrets.local.yaml
+deploy/deploy.local.env
+
+# 支付宝 AI 付接入技能（第三方文件，约 3 MB，含来源标记；随时可用同一条命令重装）
+.claude/skills/alipay-aipay/
+
+# 支付宝沙箱资料（含私钥和买家账号）
+/.alipay-sandbox.json
+
+# 补充：常见的环境变量文件、签名库和证书（本仓库目前没有这些文件，防止以后误提交）
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision

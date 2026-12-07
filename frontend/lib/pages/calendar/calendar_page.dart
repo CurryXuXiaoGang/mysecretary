@@ -1,0 +1,364 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:table_calendar/table_calendar.dart';
+import '../../providers/calendar_provider.dart';
+import '../../models/task.dart';
+import '../../theme/app_theme.dart';
+
+class CalendarPage extends ConsumerStatefulWidget {
+  const CalendarPage({super.key});
+
+  @override
+  ConsumerState<CalendarPage> createState() => _CalendarPageState();
+}
+
+class _CalendarPageState extends ConsumerState<CalendarPage> {
+  DateTime _focusedDay = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(calendarProvider.notifier).init();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(calendarProvider);
+    final now = DateTime.now();
+    final selected = state.selectedDate;
+    final c = context.colors;
+
+    String headerText;
+    if (isSameDay(selected, now)) {
+      headerText = '今天';
+    } else {
+      headerText = '${selected.month}月${selected.day}日';
+    }
+
+    final taskCount = state.selectedDateTasks.length;
+    final completedCount = state.selectedDateTasks.where((t) => t.isCompleted).length;
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            expandedHeight: 76,
+            pinned: true,
+            flexibleSpace: FlexibleSpaceBar(
+              background: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${now.year}年${now.month}月',
+                            style: AppText.caption.copyWith(color: c.textWeak),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '我的日历',
+                            style: AppText.title.copyWith(color: c.textPrimary),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: c.primarySoft,
+                          borderRadius: AppRadius.full,
+                        ),
+                        child: Row(children: [
+                          Icon(Icons.calendar_today_rounded, size: 14, color: c.primary),
+                          const SizedBox(width: 6),
+                          Text(
+                            '${now.month}月${now.day}日',
+                            style: AppText.captionStrong.copyWith(color: c.primary),
+                          ),
+                        ]),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          SliverToBoxAdapter(
+            child: Column(
+              children: [
+                // Calendar card
+                Card(
+                  margin: const EdgeInsets.all(16),
+                  child: TableCalendar<Task>(
+                    firstDay: DateTime.now().subtract(const Duration(days: 365)),
+                    lastDay: DateTime.now().add(const Duration(days: 365)),
+                    focusedDay: _focusedDay,
+                    selectedDayPredicate: (day) => isSameDay(day, state.selectedDate),
+                    calendarFormat: CalendarFormat.month,
+                    availableCalendarFormats: const {CalendarFormat.month: '月'},
+                    onDaySelected: (selected, focused) {
+                      setState(() => _focusedDay = focused);
+                      ref.read(calendarProvider.notifier).selectDate(selected);
+                    },
+                    onPageChanged: (focusedDay) {
+                      setState(() => _focusedDay = focusedDay);
+                      ref.read(calendarProvider.notifier).loadMonthMarks(month: focusedDay);
+                    },
+                    eventLoader: (day) {
+                      final dateStr = '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+                      final count = state.calendarMarks[dateStr] ?? 0;
+                      return List.generate(count > 3 ? 3 : count, (_) => Task(
+                        id: '', userId: '', level: 4, title: '',
+                        periodStart: dateStr, periodEnd: dateStr,
+                        status: 1, source: 1, syncedToSystemCalendar: false,
+                        createdAt: DateTime.now(), updatedAt: DateTime.now(),
+                      ));
+                    },
+                    headerStyle: HeaderStyle(
+                      formatButtonVisible: false,
+                      titleCentered: true,
+                      titleTextStyle: AppText.heading.copyWith(color: c.textPrimary),
+                      leftChevronIcon: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(color: c.subtle, shape: BoxShape.circle),
+                        child: Icon(Icons.chevron_left_rounded, size: 20, color: c.textSecondary),
+                      ),
+                      rightChevronIcon: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(color: c.subtle, shape: BoxShape.circle),
+                        child: Icon(Icons.chevron_right_rounded, size: 20, color: c.textSecondary),
+                      ),
+                    ),
+                    daysOfWeekStyle: DaysOfWeekStyle(
+                      weekdayStyle: AppText.captionStrong.copyWith(color: c.textWeak),
+                      weekendStyle: AppText.captionStrong.copyWith(color: c.textWeak),
+                    ),
+                    calendarStyle: CalendarStyle(
+                      outsideDaysVisible: false,
+                      selectedDecoration: BoxDecoration(
+                        color: c.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      todayDecoration: BoxDecoration(
+                        color: c.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      todayTextStyle: AppText.bodyStrong.copyWith(color: c.primary),
+                      selectedTextStyle: AppText.bodyStrong.copyWith(color: c.onPrimary),
+                      weekendTextStyle: AppText.body.copyWith(color: c.textWeak),
+                      markerDecoration: BoxDecoration(
+                        color: c.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      markersMaxCount: 3,
+                      markerSize: 5,
+                      markerMargin: const EdgeInsets.symmetric(horizontal: 1),
+                      cellMargin: const EdgeInsets.all(4),
+                    ),
+                  ),
+                ),
+
+                // Selected day summary bar
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(headerText, style: AppText.heading.copyWith(color: c.textPrimary)),
+                            if (taskCount > 0)
+                              Text('$completedCount / $taskCount 项已完成',
+                                  style: AppText.caption.copyWith(color: c.textWeak)),
+                          ],
+                        ),
+                      ),
+                      if (taskCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: taskCount == completedCount ? c.successSoft : c.primarySoft,
+                            borderRadius: AppRadius.full,
+                          ),
+                          child: Text(
+                            taskCount == completedCount ? '全部完成' : '$taskCount 项安排',
+                            style: AppText.captionStrong.copyWith(
+                              color: taskCount == completedCount ? c.success : c.primary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+            ),
+          ),
+
+          // Task list
+          if (state.isLoading)
+            const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
+          else if (state.selectedDateTasks.isEmpty)
+            SliverFillRemaining(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: c.primarySoft,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.event_available_rounded, size: 36, color: c.primary),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('暂无安排', style: AppText.heading.copyWith(color: c.textPrimary)),
+                    const SizedBox(height: 6),
+                    Text('通过聊天添加任务', style: AppText.caption.copyWith(color: c.textWeak)),
+                  ],
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (ctx, i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _TaskCard(task: state.selectedDateTasks[i]),
+                  ),
+                  childCount: state.selectedDateTasks.length,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TaskCard extends StatelessWidget {
+  final Task task;
+  const _TaskCard({required this.task});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final isDone = task.isCompleted;
+    final displayStatus = task.displayStatus;
+    final isFuture = displayStatus == '未开始';
+    final isUnconfirmed = displayStatus == '未确认';
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push('/task/${task.id}'),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: isDone ? c.success : c.primary,
+                  borderRadius: AppRadius.full,
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Status dot
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: isDone
+                      ? c.successSoft
+                      : isUnconfirmed
+                          ? c.warningSoft
+                          : isFuture
+                              ? c.subtle
+                              : c.primarySoft,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isDone
+                      ? Icons.check_rounded
+                      : isUnconfirmed
+                          ? Icons.help_outline_rounded
+                          : isFuture
+                              ? Icons.schedule_rounded
+                              : Icons.play_arrow_rounded,
+                  size: 16,
+                  color: isDone
+                      ? c.success
+                      : isUnconfirmed
+                          ? c.warning
+                          : isFuture
+                              ? c.textWeak
+                              : c.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.title,
+                      style: AppText.bodyStrong.copyWith(
+                        color: isDone ? c.textWeak : c.textPrimary,
+                        decoration: isDone ? TextDecoration.lineThrough : null,
+                        decorationColor: c.textWeak,
+                      ),
+                    ),
+                    if (task.startTime != null) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Icon(Icons.access_time_rounded, size: 12, color: c.textWeak),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${task.startTime}${task.endTime != null ? ' - ${task.endTime}' : ''}',
+                            style: AppText.caption.copyWith(color: c.textWeak),
+                          ),
+                          if (task.estimatedDurationMin != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: c.primarySoft,
+                                borderRadius: AppRadius.sm,
+                              ),
+                              child: Text(
+                                '约${task.estimatedDurationMin}分钟',
+                                style: AppText.micro.copyWith(color: c.primary),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: c.disabled, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

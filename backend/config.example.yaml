@@ -1,0 +1,112 @@
+# ============================================================
+# 智能日程助手 APP - 后端配置文件模板
+# 使用方法：将此文件复制为 config.yaml，然后填入真实的 key 和配置
+# config.yaml 已被加入 .gitignore，不会被提交到代码仓库
+# ============================================================
+
+# ---- 应用基础配置 ----
+app:
+  port: 3000
+  env: development  # development | production
+  # 运行模式（不写时按 production 处理）：
+  #   dev_test   - 开发模式：充值订单创建后直接到账（不走真实支付，不联系支付宝），可使用 email.provider=mock
+  #   production - 生产模式：走真实的支付宝支付流程，必须配置下面的 alipay；
+  #                email.provider 必须是 ses，设为 mock 会拒绝启动
+  mode: dev_test  # dev_test | production
+
+# ---- JWT 鉴权 ----
+jwt:
+  # 自行生成的随机字符串，建议 32 位以上
+  # 生成命令: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  secret: "YOUR_JWT_SECRET_HERE"
+  access_token_expires_in: "2h"
+  refresh_token_expires_in: "30d"
+
+# ---- 数据库（阿里云 RDS PostgreSQL）----
+database:
+  # 格式: postgresql://用户名:密码@主机:端口/数据库名
+  # 在阿里云 RDS 控制台 -> 数据库连接 获取
+  url: "postgresql://postgres:password@localhost:5432/mysecretary"
+
+# ---- Redis（阿里云 Redis）----
+redis:
+  # 格式: redis://:密码@主机:端口/0
+  # 在阿里云 Redis 控制台获取
+  url: "redis://localhost:6379"
+
+# ============================================================
+# LLM 配置 - 选择使用 DeepSeek 还是 Claude
+# ============================================================
+llm:
+  # LLM 提供商：deepseek | claude
+  # deepseek - 成本更低，适合国内部署，使用 OpenAI 兼容接口
+  # claude   - Anthropic Claude，能力更强，适合对话质量要求高的场景
+  provider: deepseek
+
+# ---- DeepSeek API（llm.provider = deepseek 时使用）----
+# 获取地址: https://platform.deepseek.com/api_keys
+deepseek:
+  api_key: "YOUR_DEEPSEEK_API_KEY"
+  base_url: "https://api.deepseek.com/v1"
+  model: "deepseek-chat"  # 或 deepseek-reasoner
+
+# ---- Claude API（llm.provider = claude 时使用）----
+# 获取地址: https://console.anthropic.com/settings/keys
+claude:
+  api_key: "YOUR_CLAUDE_API_KEY"
+  # 可选：自定义 Anthropic 兼容 endpoint（企业内网代理等场景）
+  # 留空或删除此行则使用 Anthropic 官方地址
+  base_url: ""
+  # 推荐模型：
+  #   claude-sonnet-4-6   - 平衡性能与成本，推荐日常使用
+  #   claude-opus-4-7     - 最强能力，成本较高
+  #   claude-haiku-4-5-20251001 - 最快最便宜，适合简单对话
+  model: "claude-sonnet-4-6"
+
+# ---- 邮件（注册 / 重置密码的验证码）----
+email:
+  # mock - 不发真实邮件，只把验证码打到后端日志（开发、联调用；app.mode=production 时禁止）
+  # ses  - 通过 AWS SES 发送
+  provider: mock
+
+# ---- AWS SES（email.provider=ses 时使用）----
+# 凭证不写在这里，走 AWS 默认凭证链：环境变量 AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY、
+# AWS_PROFILE 或实例角色。需要 ses:SendEmail 权限。
+# 新 SES 账号默认在沙盒，只能发给已验证的收件地址；面向真实用户前需申请生产权限。
+aws_ses:
+  region: "us-east-1"
+  # 已在 SES 中验证的发件地址或域名下的地址
+  from_address: "no-reply@your-domain.com"
+
+# ---- 支付宝 App 支付（Android 端充值）----
+# 生产模式下下面五项都必填，缺任何一项后端启动失败并点名缺哪一项；开发模式（dev_test）可以不填。
+# 沙箱联调和正式上线用同一套键，只是值不同。
+alipay:
+  # 应用 ID（16 位数字，建议加引号）
+  app_id: "YOUR_ALIPAY_APP_ID"
+  # 应用私钥：PKCS#1 或 PKCS#8 都可以；写成单行 Base64（不带 -----BEGIN----- 头尾）或带头尾的多行 PEM 都行
+  app_private_key: "YOUR_ALIPAY_APP_PRIVATE_KEY"
+  # 支付宝公钥（注意不是"应用公钥"）：在开放平台的应用设置里，上传应用公钥后换取
+  alipay_public_key: "YOUR_ALIPAY_PUBLIC_KEY"
+  # 商户 PID（2088 开头的 16 位数字，建议加引号）；用来核对通知确实是付给我们的
+  seller_id: "YOUR_ALIPAY_SELLER_ID"
+  # 支付宝服务器回调的地址，必须是公网可访问的 https 地址
+  notify_url: "https://your-domain.com/api/billing/alipay/notify"
+  # 网关：不写就是正式环境；沙箱联调时取消下面这行的注释
+  # gateway: "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+
+# ---- iOS Apple IAP 验证 ----
+# 在 App Store Connect -> App -> In-App Purchases 获取共享密钥
+apple_iap:
+  # App 专用共享密钥（用于验证 receipt）
+  shared_secret: "YOUR_APPLE_IAP_SHARED_SECRET"
+  # 验证环境: sandbox | production
+  environment: "sandbox"
+
+# ---- 每晚批量计算配置 ----
+batch_compute:
+  # 批量计算窗口（cron 表达式，默认凌晨2点开始）
+  cron_start: "0 2 * * *"
+  # 批量计算窗口结束时间（小时，24小时制），窗口内聊天功能暂停
+  window_start_hour: 2
+  window_end_hour: 5

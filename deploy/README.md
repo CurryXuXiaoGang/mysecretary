@@ -1,0 +1,235 @@
+# 把后端部署到 AWS
+
+全部用 bash 脚本 + CloudFormation，可以反复运行：每一步都先检查现状，已经是目标状态就什么都不做。
+
+- 地址：`https://mysecretary.curryxu.com`（区域 `ap-southeast-1` 新加坡）。所有接口都在 `/api` 下，App 的基础地址是 `https://mysecretary.curryxu.com/api`；只有给负载均衡器用的 `/health` 留在根路径
+- 当前云端的运行方式：`app.env=production`（不自动改表结构）、`app.mode=production`（走真实的支付宝支付，付款成功才加点数）、DeepSeek、邮件走 SES、进程时区 `Asia/Shanghai`
+- 机器人 / 机械臂 / 摄像头功能没有部署（代码保留在 `backend/src/robot|arm|camera`，今后放到单独的容器）
+
+## 结构
+
+```
+ 手机 App --HTTPS--> ALB (2 个可用区, 80 跳 443, ACM 证书)
+                       |
+                       v  只放行 ALB 的流量
+                   Fargate 任务 x1 (ARM64, 0.5 vCPU / 1 GB)  --> SES 发验证码邮件
+                       |
+                       v  只放行任务的流量
+                   RDS PostgreSQL 16 (db.t4g.micro, 私网, 加密, 7 天备份, 删除保护)
+
+ 两个 CloudFormation 栈：
+   mysecretary-base  有状态、很少变：ECR、安全组、RDS、密钥、证书、ALB、DNS、SES 域名身份、集群、预算
+   mysecretary-app   经常变：日志组、任务定义、角色、ECS 服务
+```
+
+## 前置条件
+
+1. AWS CLI v2、Docker Desktop（要在运行）、`git`，本机已 `aws configure`（需要管理员权限）。
+2. 域名 `curryxu.com` 已在 Route 53 里有托管区。
+3. 复制两个示例文件并填写（都被 `.gitignore` 忽略，不会进入仓库）：
+   - `deploy/deploy.example.env` → `deploy/deploy.local.env`：预算告警邮箱、预算上限、SES 沙盒收件人、期望的 AWS 账号
+   - `deploy/secrets.example.yaml` → `deploy/secrets.local.yaml`：要填 `deepseek.api_key` 和 `alipay` 的五项（缺一项容器就起不来，见下面的"支付（支付宝）"）
+
+## 第一次部署
+
+```bash
+deploy/deploy.sh all
+```
+
+按顺序做：基础栈 → 上传个人配置 → 申请 SES 生产权限 → 构建并推送镜像 → 初始化数据库 → 启动服务，结束时打印地址、栈状态、SES 状态和下一步。第一次约 20 分钟（RDS 和证书最慢），之后重复运行只要几分钟。
+
+**为什么顺序是这样：** 后端启动时会读数据库（协议文本种子），空库会让进程起不来；建表要用一次性任务，它依赖应用栈里的任务定义。所以首次部署先用 0 个任务发布一次、建好表、再把任务数设为 1。
+
+## 日常发版
+
+```bash
+deploy/release.sh
+```
+
+构建 `linux/arm64` 镜像 → 推送（标签已存在就跳过）→ 滚动更新（新任务通过 `/health` 后才替换旧任务）→ 等稳定。新版本起不来时断路器会自动回滚到上一版，脚本以非 0 退出并说明。
+
+镜像标签是 git 短 SHA；工作区有未提交的改动时是 `<sha>-dirty-<哈希>`，哈希只覆盖会进入镜像的文件（`backend/`、`deploy/docker/`、`.dockerignore`），所以改文档、改部署脚本不会触发重新发布。
+
+## 其他命令
+
+| 命令 | 作用 |
+|---|---|
+| `deploy/deploy.sh status` 或 `deploy/status.sh` | 各栈状态、当前镜像、任务数、SES 申请状态、`/health` |
+| `deploy/deploy.sh infra` | 只更新基础栈（改了 `cfn/base.yaml` 之后） |
+| `deploy/deploy.sh secrets` | 只上传个人配置（改了 `secrets.local.yaml` 之后）；容器启动时才读配置，上传后要再运行 `restart.sh` 才会生效 |
+| `deploy/restart.sh` | 不换镜像，滚动重启服务；新任务起不来会自动回滚并以非 0 退出 |
+| `deploy/deploy.sh ses` | 只处理 SES 申请和沙盒收件人（已申请过不会重复提交） |
+| `deploy/admin-list-users.sh` | 列出已注册的用户：邮箱、状态、创建时间（不含密码哈希） |
+| `deploy/admin-run-sql.sh 文件.sql` | 在生产库上执行 SQL 文件，输出打印到本机；文件不能超过约 5 KB |
+| `deploy/db-init.sh` | 初始化表结构（已初始化会明确说"跳过"） |
+| `deploy/teardown.sh` | 删除本项目的全部资源，见下文 |
+
+数据库在私网里，本机连不上，上面所有碰数据库的命令都是通过"一次性 Fargate 任务"在 AWS 里执行，再把日志取回来打印。生产环境不会自动改表结构，之后的表结构变更靠 `admin-run-sql.sh` 执行手写的 SQL。
+
+## 看日志
+
+```bash
+aws logs tail /ecs/mysecretary --since 30m --follow
+```
+
+日志保留 14 天。
+
+## 销毁
+
+```bash
+deploy/teardown.sh
+```
+
+必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删应用栈、基础栈、三个密钥和沙盒收件人身份。**不会**删域名 `curryxu.com` 和它的托管区。
+
+## 费用
+
+按 2026-12-01 新加坡区的按需价格，约 **71 美元/月**：
+
+| 项目 | 月费 |
+|---|---|
+| ALB（$0.0252/小时） | 18.4 |
+| ALB 流量（几乎没有） | 约 1 |
+| 公网 IPv4：ALB 2 个 + 任务 1 个（每个 $0.005/小时） | 10.9 |
+| Fargate ARM 0.5 vCPU / 1 GB | 18.0 |
+| RDS db.t4g.micro | 18.3 |
+| RDS 存储 20 GB gp3 | 2.8 |
+| 3 个 Secrets Manager 密钥 | 1.2 |
+
+没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在 `deploy.local.env` 的 `BUDGET_LIMIT_USD`，实际花费超过 80% 或预测超过 100% 时发邮件。不用的时候运行 `teardown.sh` 可以停掉全部费用。
+
+## SES 发信
+
+- 发件人 `no-reply@curryxu.com`，域名已配置 DKIM 和 DMARC。
+- 生产权限由 `deploy/ses-access.sh` 提交一次（类型 TRANSACTIONAL，网站 `https://github.com/CurryXuXiaoGang`，用途描述在 `deploy/ses/use-case.txt`）。已申请、审核中、已拒绝都不会重复提交，只打印状态。
+- 还在沙盒时，只有 `SES_SANDBOX_RECIPIENTS` 里的邮箱（需要点 AWS 发来的确认链接）能收到验证码。
+
+## 支付（支付宝）
+
+云端永远以生产计费模式运行：App 下单后由后端向支付宝要一个签好名的支付串，用户在支付宝里付款，**只有支付宝服务器发来的、验签通过的异步通知**（或后端主动向支付宝查询的结果）才会给用户加点数；App 自己说"付成功了"不算数。
+
+**配置项**（都写在 `deploy/secrets.local.yaml` 的 `alipay:` 下，模板见 `deploy/secrets.example.yaml`）：
+
+| 项 | 说明 |
+|---|---|
+| `app_id` | 应用 ID，16 位数字，要加引号 |
+| `app_private_key` | 应用私钥，PKCS#1 / PKCS#8 都行，单行 Base64 或带头尾的 PEM |
+| `alipay_public_key` | 支付宝公钥（不是应用公钥） |
+| `seller_id` | 商户 PID，2088 开头，要加引号；通知里的收款方必须等于它 |
+| `notify_url` | `https://mysecretary.curryxu.com/api/billing/alipay/notify` |
+| `gateway`（可选） | 不写 = 正式环境；沙箱见下 |
+
+五项必填项缺任何一个、或还是 `YOUR_` 开头的占位符，容器启动时就会退出，日志里只写缺的是哪一项（比如 `alipay.seller_id`），不会出现密钥内容。密钥本身填错（比如私钥无法签名）时，后端启动自检同样会拒绝启动，并且只点名配置项。
+
+**改完配置怎么生效：**
+
+```bash
+deploy/deploy.sh secrets   # 上传 secrets.local.yaml
+deploy/restart.sh          # 容器启动时才读配置，所以要滚动重启
+```
+
+**沙箱与正式环境切换**：沙箱用的是另一套 `app_id`、私钥、支付宝公钥、`seller_id`，再加上 `gateway: https://openapi-sandbox.dl.alipaydev.com/gateway.do`；切回正式环境就换回正式那一套并删掉 `gateway` 这一行。每次切换都是上面两条命令。没有"同时支持两个环境"，一次只能是其中一个。
+
+**通知地址**：支付宝服务器会 POST 到 `notify_url`。这个接口不需要登录，靠验签保护；后端处理完才回纯文本 `success`，签名或订单信息对不上回 `fail`（支付宝会在之后大约一天里按递增的间隔重发）。所以防火墙 / 安全组必须允许公网访问 ALB 的 443（现状就是如此）。通知没送到也没关系：后端每分钟会主动向支付宝查询超过 1 分钟还没付款结果的订单，超过 30 分钟未付款的订单会先让支付宝关闭交易再关闭本地订单。
+
+**查还没有结果的订单**（`deploy/admin-run-sql.sh` 的参数是一个 SQL 文件，输出每行一条 JSON）：
+
+```bash
+cat > /tmp/alipay-pending.sql <<'SQL'
+SELECT o.id, u.email, o.channel_order_id AS out_trade_no, o.amount_cents, o.credit_count AS points, o.created_at, o.expires_at
+FROM purchase_orders o JOIN users u ON u.id = o.user_id
+WHERE o.channel = 'alipay' AND o.status = 1
+ORDER BY o.created_at;
+SQL
+deploy/admin-run-sql.sh /tmp/alipay-pending.sql
+```
+
+订单状态：1 待支付、2 已付款（点数已入账）、3 已关闭、4 已退款、5 退款中（用户在 App 里申请了退款：点数已扣，等支付宝确认）。要看最近已付款的订单，把 `o.status = 1` 换成 `o.status = 2`，并把排序换成 `ORDER BY o.paid_at DESC LIMIT 20`，再加上 `o.trade_no` 这一列方便和支付宝后台对账。
+
+**退款**：
+
+**用户自助退款（App 里）**：充值页的「充值记录」里每笔订单会显示能不能退。规则是：付款后两个月内、这笔订单的点数一点没用（点数先用赠送的，再按付款时间由早到晚用），才能整笔退。用户点「申请退款」，系统先扣点数、再向支付宝发起全额退款，成功后几秒内钱就退回用户的原支付宝账户，不需要你做任何事。
+
+两种异常（都会发告警邮件，见下面的告警）：
+- **支付宝拒绝退款**（最常见：**你的支付宝账户余额不够退**）：点数自动加回，订单恢复为已付款，用户看到「暂时无法退款，请稍后再试」，日志里有 `ALIPAY_REFUND_FAILED`（带订单号和支付宝的错误码）。处理：给支付宝账户补足余额，让用户再点一次。
+- **结果不确定**（超时等）：订单停在「退款中」（状态 5），点数保持已扣，后台每分钟用同一个退款请求号重试，一般一两分钟内自己了结。超过一小时还没了结，日志里会有 `ALIPAY_REFUND_STUCK`（带订单号）。**退款中的订单不要在支付宝后台手动再退一次，也不要用下面的手动 SQL**，先看日志。要列出退款中的订单：
+
+```bash
+cat > /tmp/alipay-refunding.sql <<'SQL'
+SELECT o.id, u.id AS user_id, o.amount_cents, o.credit_count, o.paid_at, o.updated_at
+FROM purchase_orders o JOIN users u ON u.id = o.user_id
+WHERE o.channel = 'alipay' AND o.status = 5
+ORDER BY o.updated_at;
+SQL
+deploy/admin-run-sql.sh /tmp/alipay-refunding.sql
+```
+
+**退款告警**：告警 `mysecretary-alipay-refund-problem` 在日志里出现 `ALIPAY_REFUND_FAILED` 或 `ALIPAY_REFUND_STUCK` 时发邮件到告警主题（和「连不上支付宝」告警用同一个邮箱订阅）。
+
+**你在支付宝后台手动退款（不经过 App）**：
+
+**全额退款不用做别的**：在[支付宝商家平台](https://b.alipay.com)里对那笔交易**全额**退款（退款金额 = 用户当时付的金额）就行。支付宝会给我们发 `TRADE_CLOSED` 通知，后端验签后自动把订单标成已退款、从用户余额里扣掉该订单的点数、记一条 `refund` 流水（只扣一次，重发通知不会重复扣）。日志里能看到 `通知确认全额退款 ... order=<订单id> ... 本次扣回=true`。用户已经把点数花掉的话，照样全扣，余额会变成负数（以后充值先抵扣）。
+
+**下面两种情况需要手动**（先在商家平台退款，再按步骤扣点数）：
+
+- **部分退款**：该扣多少由你决定，后端不会动账，只在日志里写一条 `ALIPAY_PARTIAL_REFUND`（带订单号）。
+- **通知没送达**：全额退款后订单还显示已付款（状态 2）、余额没变——比如退款发生在服务停着的时候，支付宝重发约一天后放弃。
+
+手动步骤：
+
+1. 在支付宝商家平台里对那笔交易退款。
+2. 用上面的"最近已付款订单"查询找到订单 `id`，把下面文件里的 `123` 换成它，然后执行。它在一个事务里把订单标成已退款、从用户余额里扣掉该订单的点数、并记一条 `refund` 流水（和自动路径做的事一样，所以两者可以混用，谁先做谁生效，另一个什么都不改）：
+
+```bash
+cat > /tmp/alipay-refund.sql <<'SQL'
+BEGIN;
+WITH refunded AS (
+  UPDATE purchase_orders SET status = 4, updated_at = now()
+  WHERE id = 123 AND channel = 'alipay' AND status = 2
+  RETURNING id, user_id::text AS user_id, credit_count * 1000 AS milli_points
+), deducted AS (
+  UPDATE user_credits uc SET balance = uc.balance - r.milli_points, updated_at = now()
+  FROM refunded r WHERE uc.user_id = r.user_id
+  RETURNING uc.user_id, uc.balance AS balance_after
+)
+INSERT INTO credit_transactions (user_id, delta_milli_points, reason, related_order_id, balance_after)
+SELECT d.user_id, -r.milli_points, 'refund', r.id::text, d.balance_after
+FROM deducted d JOIN refunded r ON r.user_id = d.user_id
+RETURNING user_id, delta_milli_points, balance_after;
+COMMIT;
+SQL
+deploy/admin-run-sql.sh /tmp/alipay-refund.sql
+```
+
+一次处理多笔时，对每个订单号各执行一遍。输出里看到 `INSERT 1` 才算做成了；`INSERT 0` 说明订单号不对，或这笔订单已经不是"已付款"（比如自动扣回已经做过了），什么都没有改。同一个订单重复执行也是 `INSERT 0`，不会重复扣。部分退款不要用上面这个文件（它会把订单整单标成已退款并扣满点数）；按你决定的点数，在一个事务里扣 `user_credits.balance` 并插入一条 `refund` 流水，订单状态保持已付款。
+
+**第一次上线支付功能前**要先在生产库执行一次迁移（生产不会自动改表结构），它可以重复执行：
+
+```bash
+deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
+deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql   # 4 个套餐的最终点数和价格
+```
+
+## 重要的细节
+
+- **数据库时区**：RDS 默认是 UTC。入口脚本拼出的连接串带了 `options=-c timezone=Asia/Shanghai`，所以每个连接都用北京时间，`timestamp`（不带时区）列的 `now()` 默认值才不会比实际时间早 8 小时。
+- **证书校验**：后端用 `sslmode=verify-full` 连 RDS，镜像里内置了 RDS 的根证书包。如果哪天连不上，可以在 `deploy.local.env` 里设 `DB_SSLMODE=no-verify`，再 `deploy/release.sh`。
+- **失败的首次创建**：`ROLLBACK_COMPLETE` / `CREATE_FAILED` 的栈脚本会先删除再重建；`ROLLBACK_FAILED`（数据库删除保护让回滚删不掉）会先关保护再删；`DELETE_FAILED`、`UPDATE_ROLLBACK_FAILED` 可能发生在有数据的栈上，脚本不会自动处理，只给提示。
+- **栈删除后同名密钥**：CloudFormation 删掉的密钥会进入删除等待期，期间无法重建同名密钥。`infra.sh` 首次创建前会强制清理，`teardown.sh` 也直接强制删除。
+- **任务只放在 ALB 所在的两个可用区**：ALB 只开两个可用区（省一个公网 IPv4 的钱），所以 `app.yaml` 里的 ECS 服务也只用同样的前两个子网。曾经让服务用满三个子网，任务落到第三个可用区时 ALB 报 "Target is in an Availability Zone that is not enabled for the load balancer"，被判不健康并被替换，每次发版多等好几分钟。
+- **单任务**：夜间批处理任务只能跑一份，所以服务只有一个任务；发版的瞬间会短暂有两个（新旧各一个）。
+
+## 常见问题
+
+- **Docker 构建时连不上 Docker Hub**：Dockerfile 的基础镜像用的是 ECR Public 上的官方镜像（`public.ecr.aws/docker/library/node`），不依赖 Docker Hub。
+- **`aws` 命令报 `SSL: UNEXPECTED_EOF_WHILE_READING`**：网络对某些 AWS 端点做了拦截或解密（公司网络常见）。换一个网络（手机热点）重试。
+- **本机 `curl` 看到的证书签发者不是 Amazon**：公司网络对 HTTPS 做了解密再重新签发，不是线上证书有问题。可以用 `aws acm describe-certificate` 看真实证书。
+- **脚本说"工作区有未提交的改动"**：只是提醒这个镜像标签带 `dirty`，无法对应到某一次干净的提交，不影响部署。
+
+## 测试脚本
+
+```bash
+deploy/tests/run.sh
+```
+
+用假的 `aws` / `docker` 命令（放在 `PATH` 最前面并记录每次调用）验证脚本的各个分支：前置检查、栈的各种状态、SES 申请只提交一次、密钥处理、镜像标签、销毁保护、首次部署的顺序。不会接触真实的 AWS，也不需要凭证。

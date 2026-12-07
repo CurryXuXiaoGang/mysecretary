@@ -1,0 +1,165 @@
+# Agent 架构
+
+「我的秘书」里有两个会调用大模型的 Agent，共用同一个模型实例（`LlmService.llm`）：
+
+| | 聊天 Agent | 夜间排期 Agent |
+|---|---|---|
+| 触发 | 用户发一条消息 | 每天 02:00 定时任务 |
+| 框架 | LangChain.js 工具调用循环 | LangGraph.js `StateGraph`（3 个节点） |
+| 工具 | 7 个，直接读写任务表 | 没有工具，让模型输出 JSON，代码负责写库 |
+| 代码 | `backend/src/chat/llm.service.ts` | `backend/src/batch-compute/batch-compute.service.ts` |
+| 规格 | `openspec/specs/chat/`、`openspec/specs/task/` | `openspec/specs/planning/nightly-batch` |
+
+## 1. 模型与提供商
+
+`llm.provider` 决定用谁，启动时 API Key 还是占位符就直接报错退出：
+
+| `llm.provider` | 适配 | 默认模型 | 备注 |
+|---|---|---|---|
+| `deepseek`（默认；云端固定用它） | `ChatOpenAI`（OpenAI 兼容接口） | `deepseek-chat` | `deepseek.base_url` 可改 |
+| `claude` | `ChatAnthropic` | `claude-sonnet-4-6` | 可配 `claude.base_url` 走代理；`maxTokens` 4096 |
+
+两者都是流式模式、`temperature` 0.3。工具以 `zod` 声明参数，LangChain 负责转成各家的函数调用格式，所以换提供商不用改工具。
+
+## 2. 聊天 Agent
+
+### 2.1 一次对话的完整链路
+
+```mermaid
+sequenceDiagram
+  participant App as Flutter App
+  participant C as ChatController
+  participant S as ChatService
+  participant Q as QuotaService
+  participant L as LlmService
+  participant M as 大模型
+  participant DB as PostgreSQL
+
+  App->>C: POST /api/chat/messages {content}
+  C-->>App: SSE 响应头 + 每 2 秒一次心跳
+  C->>S: handleMessage(user, content)
+  S->>Q: preCheck（02:00-05:00 窗口？余额 > 0？）
+  Q-->>S: 通过（否则 403 / 402，以 error 事件下发）
+  S->>DB: 保存用户消息，取最近 40 条历史
+  S->>L: streamChat(user, content, history)
+  loop 最多 10 轮
+    L->>M: 系统提示 + 最近 20 条历史 + 本轮消息 + 已有工具结果
+    M-->>L: 文字 和/或 工具调用
+    L-->>App: data: {type:"text"}
+    L->>DB: 执行工具（按 user_id 隔离）
+    L-->>App: data: {type:"tool_result"}
+  end
+  L-->>S: done {outputTokens}
+  S->>DB: 按输出量扣点，保存助手消息
+  S-->>App: data: {type:"done"}
+```
+
+要点：
+
+- **每轮「模型回复完成」后才下发一个 `text` 事件**（用的是 `invoke`，不是逐 token 流），所以工具调用前的过渡文字也会显示。每轮之间靠心跳保持连接，云端实测一次回复可以撑到 220 秒。
+- **SSE 事件**只有四种：`text`、`tool_result`（工具名 + 结果，图像数据不下发）、`done`（带 `outputTokens`）、`error`（余额不足是 `code: insufficient_credits`，维护窗口和其他失败带 `message`）。
+- **上下文**：数据库取最近 40 条消息（不含当前这条），只把最近 20 条交给模型。更早的信息靠「习惯」机制保留，见 2.4。
+- **工具轮次上限 10**，用完仍想继续调工具就直接结束这次回复。
+- **扣点在 `done` 时一次完成**：按最终回复的 `outputTokens` 计算（取不到时按字数估算）。公式和账本见 [数据库设计](database.md) 的点数部分与 `openspec/specs/billing/credit-account`。
+- 助手消息存库之后才发 `done`，这样客户端收到 `done` 马上刷新历史时，消息一定已经在库里。
+
+### 2.2 工具目录
+
+每次请求都会为当前用户现建一份工具（`buildTools(user)`，闭包里捕获 `userId`），所有读写都带 `user_id`，模型没有办法越权看别人的任务。
+
+| 工具 | 作用 | 关键参数 |
+|---|---|---|
+| `query_tasks` | 查任务。故意设计成「拉一整月，让模型自己语义匹配」，不做标题关键字过滤 | `level`、`period_start`、`period_end` |
+| `create_task` | 新建任意层级任务 | `level`(1年 2月 3周 4日)、`title`、`period_start/end`、`parent_id`、`start_time/end_time`、`estimated_duration_min` |
+| `update_task` | 改标题、时间、状态（1进行中 2已完成 3已取消）等 | `task_id` + 要改的字段 |
+| `delete_task` | 删除；未完成的下级级联删除，已完成的下级保留并解除挂载作为历史 | `task_id` |
+| `decompose_task` | 把年/月/周目标批量拆成日级子任务（最多 30 条） | `parent_task_id`、`sub_tasks[]` |
+| `sync_calendar` | 告知用户日历会自动同步（真正的写入由 App 完成，后端不碰手机日历） | 无 |
+| `update_user_habit` | 把用户透露的作息、饮食、家庭安排等追加到用户档案，限定使用时机，普通排期不触发 | `content` |
+
+机器人底盘、机械臂、摄像头三个工具（`control_robot`、`control_arm`、`capture_image`）的代码在 `llm.service.ts` 里被注释掉，今后机器人放进独立容器再接回；现在模型看不到它们，也就不会承诺做不到的事。
+
+### 2.3 系统提示词
+
+`buildSystemPrompt(user)` 每次请求现拼，包含：
+
+- **人设与语气**：私人秘书，简短口语，像发微信。
+- **现场信息**：按 `user.timezone` 换算的当前日期时间、睡眠时段、工作时段、（如有）用户习惯文本。
+- **处理任务的规则**：先 `query_tasks` 看当天已有安排再创建，避免冲突；时间自己估，不要问用户；年/月/周目标立刻拆成日级任务，最近 30 天全部建好再汇报；固定日程（「每天 9-10 点上课」）逐日创建，不擅自加复习、预习之类的配套任务；凡是增删改完成任务，**这一轮必须真的调用工具**。
+- **语义匹配**：查任务拉足够宽的日期范围，用理解而不是关键字匹配（「开组会」对「周例会」）。
+- **主动推断完成**：「刚做完 X」「X 搞定了」「X 回来了」直接查任务、标记完成、一句话告知，不问确认。
+- **固定汇报格式**：第一行一句话，每条任务一行 `· 名称 · 时间`，只在有真实冲突或缺信息时才追问。客户端靠这个 `·` 分隔符渲染任务卡片。
+- **禁止项**：不出现 ID、JSON、API 等技术词；不用表格、Markdown 标题和加粗；不说「正在查询」；不加「您看合适吗」之类的废话结尾。
+
+### 2.4 习惯记忆
+
+模型调用 `update_user_habit` 时，内容以换行追加到 `users.user_prompt_habit`，不覆盖历史；下一次对话起这段文字会出现在系统提示的「用户个人信息」一节。用户在设置页可以查看和清除，清除后系统提示里就不再有它。这是超出 20 条历史窗口之外，让秘书「记得你」的唯一长期记忆。
+
+### 2.5 防「嘴上办好」护栏
+
+大模型有时没调用任何工具，却回复「已经帮你排好了」。如果直接放行，用户会以为日程建好了，实际一条没有。`streamChat` 里加了一道检查：
+
+```mermaid
+flowchart TD
+  R["模型返回回复（没有工具调用）"] --> A{"这一轮成功调用过工具？"}
+  A -- 是 --> OK["正常下发"]
+  A -- 否 --> B{"回复在声称已办好？<br/>claimsTaskChange 正则"}
+  B -- 否 --> OK
+  B -- 是 --> C{"已纠正过一次？"}
+  C -- 否 --> D["丢弃这条回复，不下发、不存库<br/>追加一条系统纠正提示，让模型重来"]
+  D --> R
+  C -- 是 --> E["下发固定话术：<br/>这次我没有真的操作成功，你的任务还没有变化。"]
+```
+
+- 「声称办好」由一组正则判断：`排好了`、`已经为你创建`、`都写进了日历`、`删了`，以及汇报格式 `· 名称 · 09:00` 都算。
+- 工具返回里带 `error` 字段（比如父任务不存在）不算成功。
+- 只纠正一次；纠正后仍不动手，就如实告诉用户没有成功，宁可让用户重说一遍。
+- 聊天记录里以前出现过「排好了」不能当作这次也排好了，每次都必须重新调用，这条规则同时写在系统提示里。
+
+对应规格：`openspec/specs/chat/llm-tools` 的「声称办好必须有工具调用支撑」。
+
+### 2.6 如何新增一个工具
+
+1. 在 `buildTools` 里用 `tool(async (args) => ..., { name, description, schema: z.object({...}) })` 定义，函数里只通过 `userId` 访问数据，返回 JSON 字符串；失败时返回带 `error` 字段的 JSON。
+2. 把它加进 `buildTools` 末尾返回的数组。
+3. 需要时在系统提示词里写清楚什么时候该用。
+4. 先在 `openspec/` 里写变更（`openspec/specs/chat/llm-tools`），再写实现和测试（`llm.service*.spec.ts`）。
+
+## 3. 夜间排期 Agent
+
+每天 02:00（容器时区 `Asia/Shanghai`）由 `@Cron('0 2 * * *')` 触发，对所有 `status = 1` 的用户**逐个独立**运行一个 LangGraph 流程；某个用户失败只记日志，不影响其他人。
+
+```mermaid
+flowchart LR
+  S(["开始"]) --> F["fetchData<br/>读目标和已有日程"]
+  F --> G["generateSchedule<br/>让模型出 JSON 排期"]
+  G --> W["writeTasks<br/>过滤、去重、写库"]
+  W --> E(["结束"])
+```
+
+| 节点 | 做什么 |
+|---|---|
+| `fetchData` | 读该用户所有未完成的年/月/周目标（`level` 1–3、`status = 1`），以及今天起 30 天内已有的日级任务 |
+| `generateSchedule` | 没有目标就跳过。否则把目标和「用户手动安排的日程（`source = 1`）」交给模型，要求只输出日级任务的 JSON 数组；系统提示里写明避开睡眠时段、自动任务避开工作时段、不要某天排太满、不得改动手动日程 |
+| `writeTasks` | 逐条校验：与用户手动日程**时间重叠的直接丢弃**（代码里的硬保护，不信任模型自觉）；同一天已有同名系统任务就更新时间，否则新建，`source = 3` |
+
+每个用户跑完都会在 `batch_compute_logs` 写一行：状态、新增和更新数量、错误信息、耗时。
+
+**窗口保护**：`batch_compute.window_start_hour`–`window_end_hour`（默认 2–5 点）内聊天会被 `QuotaService.preCheck` 拒绝，避免批量排期和用户同时改同一批任务。
+
+**为什么云端只跑一个任务**：这个定时任务没有分布式锁，多个实例会各排一遍。所以 Fargate 服务固定 1 个任务，见 [技术与部署架构](architecture.md)。
+
+## 4. 其他定时任务
+
+虽然不是 Agent，但同在后端进程里（`@nestjs/schedule`），排查问题时常会遇到：
+
+| 时间 | 任务 |
+|---|---|
+| 每分钟 | 向支付宝查询还没结果的订单；重试「退款中」的订单 |
+| 02:00 | 夜间排期 |
+| 03:00 | 删除超过保留期的邮箱验证码记录 |
+| 04:00 | 补扫已注销账号遗留的个人数据 |
+
+## 5. 机器人（暂未接入）
+
+`backend/src/robot`、`arm`、`camera` 保留了机器人底盘（ZeroMQ REQ，默认连 `tcp://localhost:5556`，航位推算）、机械臂（`tcp://localhost:5557`，关节角度控制）和摄像头（拍照后以图像内容交给模型「看」）的服务和单元测试，规格在 `openspec/specs/robot/control`。`zeromq` 已移到 `devDependencies`，生产镜像里没有它，后端启动不依赖任何机器人原生库。

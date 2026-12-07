@@ -1,0 +1,139 @@
+## Purpose
+
+描述用户发送一条聊天消息、服务端通过 SSE 流式返回 AI 回复的完整链路：端点协议、帧格式与类型约定、流终止与错误规范、消息持久化内容、历史记录分页拉取方式，以及客户端依赖的流解析与渲染行为。服务对象为安卓/iOS Flutter 客户端的普通注册用户。额度扣减与余额校验由 openspec/specs/chat/quota-check 和 openspec/specs/billing/credit-account 单独规定，本规范不重复。
+
+## ADDED Requirements
+
+### Requirement: 发送消息端点与 SSE 帧格式
+
+客户端 SHALL 向 `POST /chat/messages` 提交 `{content: string, inputType?: number}`（content 最长 500 字符，inputType 1=文字 2=语音转文字，缺省为 1），服务端 SHALL 以 `Content-Type: text/event-stream` 响应，并按以下四种帧类型推送数据：
+
+- `{type: "text", content: string}` — AI 文本片段，客户端累加展示
+- `{type: "tool_result", tool: string, result: string}` — 工具调用结果（图像工具当前已停用，结果占位字符串为 `[已拍摄照片]`）
+- `{type: "done", outputTokens: number}` — 流结束，携带输出 token 数
+- `{type: "error", message?: string, code?: string}` — 错误终止
+
+每帧遵循 SSE 规范：`data: <JSON>\n\n`。
+
+#### Scenario: 正常文本回复流
+
+- **WHEN** 用户发送一条余额充足的消息
+- **THEN** 服务端 SHALL 先后推送一个或多个 `type: "text"` 帧，最后推送一个 `type: "done"` 帧，然后关闭流
+
+#### Scenario: 包含工具调用的回复
+
+- **WHEN** 模型在回复过程中调用了工具
+- **THEN** 服务端 SHALL 在工具执行后推送 `type: "tool_result"` 帧，之后继续推送 `type: "text"` 帧，直至以 `type: "done"` 结束
+
+---
+
+### Requirement: 心跳保活
+
+服务端 SHALL 在 SSE 连接建立后，每隔 2 秒向响应流写入一条 SSE 注释行（`: \n\n`），直至流关闭，以防止 ngrok 或移动端 HTTP 客户端因静默超时断连。
+
+#### Scenario: 长时间等待工具结果
+
+- **WHEN** 工具执行耗时超过 2 秒而尚未返回结果
+- **THEN** 服务端 SHALL 在此期间持续发送心跳注释，客户端不应因静默超时断开连接
+
+---
+
+### Requirement: 流终止与错误规范
+
+流 SHALL 在且仅在以下情形之一时终止：（1）模型返回无工具调用的文本响应（正常终止，推送 `type: "done"`）；（2）工具轮次达到上限（见 llm-tools 规范，推送 `type: "done"` 且 outputTokens 为 0）；（3）发生错误（推送 `type: "error"` 后关闭）。服务端 MUST 在 `finally` 块中调用 `res.end()` 确保流总被关闭。
+
+#### Scenario: 余额不足错误
+
+- **WHEN** 预检余额为零，服务端抛出 HTTP 402
+- **THEN** 服务端 SHALL 推送 `{type: "error", code: "insufficient_credits"}` 然后关闭流；客户端 SHALL 将 errorCode 设为 `insufficient_credits` 并显示余额不足横幅
+
+#### Scenario: 通用 LLM 错误
+
+- **WHEN** LLM 调用抛出非 402 异常
+- **THEN** 服务端 SHALL 推送 `{type: "error", message: "LLM 服务调用失败，请稍后重试"}` 然后关闭流
+
+#### Scenario: 权限异常
+
+- **WHEN** 服务端抛出 ForbiddenException
+- **THEN** 服务端 SHALL 推送 `{type: "error", message: <异常消息>}` 然后关闭流
+
+---
+
+### Requirement: 消息持久化
+
+用户消息和助手消息 SHALL 分别持久化到 `chat_messages` 表，字段如下：
+
+| 字段 | 用户消息 | 助手消息 |
+|------|---------|---------|
+| role | 1 | 2 |
+| content | 请求中的 content | 完整 AI 回复文本 |
+| inputType | 请求中的 inputType（1 或 2） | 固定为 1 |
+| countedInQuota | true | false |
+| isProactiveGreeting | false | false |
+| relatedTaskIds | 无（null） | 本次对话中被创建/修改任务的 ID 列表（JSONB），无任务时为 null |
+
+用户消息 MUST 在调用 LLM 之前保存；助手消息 MUST 在 `type: "done"` 帧发送之前保存，确保客户端收到 `done` 后刷新历史时消息已入库。
+
+#### Scenario: 助手消息包含任务 ID
+
+- **WHEN** 本轮对话中工具结果包含 `taskId` 字段
+- **THEN** 助手消息的 `relatedTaskIds` SHALL 包含该 taskId
+
+#### Scenario: 主动问候消息的持久化
+
+- **WHEN** 服务端通过 `saveProactiveGreeting` 保存主动问候消息
+- **THEN** 该消息的 `isProactiveGreeting` SHALL 为 true，`countedInQuota` SHALL 为 false
+
+---
+
+### Requirement: 历史记录分页查询
+
+`GET /chat/messages` SHALL 支持游标分页：参数 `before_id`（消息 ID，可选）和 `limit`（整数，默认 20）。若指定 `before_id`，系统 SHALL 只返回该消息创建时间之前的记录。结果 SHALL 以 `createdAt` 升序排列（服务端降序查询后 reverse）。每次请求 MUST 只返回属于当前认证用户的消息。
+
+#### Scenario: 首次加载历史
+
+- **WHEN** 客户端不传 `before_id` 发起请求
+- **THEN** 服务端 SHALL 返回最近 20 条消息，按时间升序排列
+
+#### Scenario: 上拉加载更多
+
+- **WHEN** 客户端传入当前最早消息的 ID 作为 `before_id`
+- **THEN** 服务端 SHALL 返回该消息之前的最多 20 条消息，按时间升序排列；若返回数量少于 20，客户端 SHALL 判定没有更多历史
+
+#### Scenario: 用户隔离
+
+- **WHEN** 两个不同用户各自查询历史
+- **THEN** 每个用户 SHALL 只看到自己的消息，不能看到另一个用户的消息
+
+---
+
+### Requirement: 客户端流解析与渲染
+
+客户端 SHALL 以 `text/event-stream` 格式消费 SSE 流，使用 UTF-8 解码后按 `\n\n` 切帧，解析 `data: ` 前缀后的 JSON。客户端 SHALL：
+
+- 收到 `type: "text"` 时将内容累加到 `streamingContent`，实时渲染流式气泡（带光标 `▌`）
+- 收到 `type: "done"` 时停止流式状态，刷新完整历史，触发 TTS 朗读（如已开启）
+- 收到 `type: "error"` 时停止流式状态，根据 `code` 字段决定是否显示余额不足横幅
+
+在 `done` 或 `error` 之前，客户端 MUST 维持乐观渲染的用户消息气泡（临时 ID）；收到 `done` 后通过刷新历史替换为持久化的真实消息。
+
+#### Scenario: 实时流式展示
+
+- **WHEN** 服务端持续推送 `type: "text"` 帧
+- **THEN** 客户端 SHALL 将每帧内容追加到气泡文本，气泡末尾显示 `▌` 光标
+
+#### Scenario: 完成后刷新历史
+
+- **WHEN** 收到 `type: "done"` 帧
+- **THEN** 客户端 SHALL 调用 `loadHistory(refresh: true)` 拉取最新历史，并将 accumulated 文本暂存为 `pendingSpeech` 供 TTS 播报
+
+---
+
+### Requirement: 上下文窗口
+
+系统 MUST 从数据库中拉取当前用户最近 40 条消息，然后取其中最近 20 条作为发送给模型的历史上下文（不含当前新消息），按时间升序排列。
+
+#### Scenario: 超过 20 条历史时截断
+
+- **WHEN** 用户历史消息超过 20 条
+- **THEN** 仅最近 20 条历史消息 SHALL 随本次消息一起发送给模型，更早的消息 SHALL 不出现在上下文中

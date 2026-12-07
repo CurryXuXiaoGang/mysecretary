@@ -1,0 +1,176 @@
+import { Test } from '@nestjs/testing';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { ConfigService } from '@nestjs/config';
+import { AIMessageChunk, HumanMessage } from '@langchain/core/messages';
+import { LlmService, claimsTaskChange } from './llm.service';
+import { TasksService } from '../tasks/tasks.service';
+import { UsersService } from '../users/users.service';
+
+describe('claimsTaskChange（回复里是不是在声称任务已经办好）', () => {
+  it.each([
+    '12月练表达能力排好了，8次每次1小时：',
+    '排好了，都写进日程了，手机日历会自动同步。',
+    '任务都建好了，你刷新APP看看',
+    '跑100km的任务和10条跑步安排都删了。',
+    '改好了，12月31条读书全挪到20:30-20:45。',
+    '好的，送娃记完了✓',
+    '已经帮你安排了每周三下午的例会',
+    '都已经写入日程了',
+    '创建好了',
+    '记好了：\n· 开会 · 15:00-16:00',
+    '9月2日到30日：\n· 9月2日 · 19:00-20:00\n· 9月5日 · 19:00-20:00',
+  ])('命中：%s', (text) => {
+    expect(claimsTaskChange(text)).toBe(true);
+  });
+
+  it.each([
+    '你好，有什么要安排的？',
+    '这个我不清楚，我只管帮你排日程。有啥要安排的？',
+    '早上好，今天有啥安排？',
+    '我这边只能把任务同步到手机系统日历，APP里的日历显示我控制不了。',
+    '这周三下午你有空吗？',
+    '不客气',
+    '',
+  ])('不命中：%s', (text) => {
+    expect(claimsTaskChange(text)).toBe(false);
+  });
+});
+
+describe('LlmService.streamChat：没有真的动手就不能说办好了', () => {
+  let service: LlmService;
+  let tasks: { createTask: ReturnType<typeof vi.fn>; getTaskById: ReturnType<typeof vi.fn>; getMonthTasks: ReturnType<typeof vi.fn> };
+  let invokeCalls: unknown[][];
+  let script: Array<() => AIMessageChunk>;
+
+  const reply = (content: string, tokens = 7) => () => {
+    const m = new AIMessageChunk({ content });
+    (m as unknown as { usage_metadata: unknown }).usage_metadata = { output_tokens: tokens, input_tokens: 0, total_tokens: tokens };
+    return m;
+  };
+  const callTool = (name: string, args: Record<string, unknown>, content = '') => () => new AIMessageChunk({ content, tool_calls: [{ name, args, id: `call-${name}`, type: 'tool_call' }] });
+
+  const user = { id: '3', timezone: 'Asia/Shanghai', sleepStartTime: '23:00', sleepEndTime: '07:00', workStartTime: '09:00', workEndTime: '18:00', userPromptHabit: null } as never;
+  const createArgs = { level: 4, title: '练表达', period_start: '2026-12-04', period_end: '2026-12-04', start_time: '20:00', end_time: '21:00' };
+
+  beforeEach(async () => {
+    tasks = {
+      createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
+      getTaskById: vi.fn(async () => null),
+      getMonthTasks: vi.fn(async () => []),
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        LlmService,
+        { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
+        { provide: TasksService, useValue: tasks },
+        { provide: UsersService, useValue: {} },
+      ],
+    }).compile();
+    service = module.get(LlmService);
+    invokeCalls = [];
+    script = [];
+    // 假模型：按剧本一轮一轮回答，并记下每一轮收到的消息
+    (service as unknown as { llm: unknown }).llm = {
+      bindTools: () => ({
+        invoke: async (messages: unknown[]) => {
+          invokeCalls.push([...messages]);
+          const next = script.shift();
+          if (!next) throw new Error('剧本用完了，模型被多调用了一次');
+          return next();
+        },
+      }),
+    };
+  });
+
+  async function run(message: string, history: Array<{ role: 'user' | 'assistant'; content: string }> = []) {
+    const frames: Array<Record<string, unknown>> = [];
+    for await (const raw of service.streamChat(user, message, history)) frames.push(JSON.parse(raw.replace(/^data: /, '').trim()));
+    const text = frames.filter((f) => f.type === 'text').map((f) => f.content).join('');
+    return { frames, text };
+  }
+  const lastMessageText = (call: unknown[]) => String((call[call.length - 1] as { content: unknown }).content);
+
+  it('普通对话：只调用一次模型，原样回复，不触发纠正', async () => {
+    script = [reply('你好，有什么要安排的？')];
+    const { frames, text } = await run('你好');
+    expect(text).toBe('你好，有什么要安排的？');
+    expect(invokeCalls).toHaveLength(1);
+    expect(frames[frames.length - 1]).toMatchObject({ type: 'done', outputTokens: 7 });
+  });
+
+  it('没调用工具就说排好了：这条回复不发出，模型被要求先动手；模型随后调用建任务工具，只发出真正的回复', async () => {
+    script = [reply('12月练表达能力排好了，8次每次1小时：\n· 12月4日 · 20:00-21:00'), callTool('create_task', createArgs), reply('排好了：\n· 12月4日 · 20:00-21:00')];
+
+    const { frames, text } = await run('帮我计划一下练表达', [{ role: 'assistant', content: '12月跑30km排好了' }]);
+
+    expect(tasks.createTask).toHaveBeenCalledTimes(1);
+    expect(text).toBe('排好了：\n· 12月4日 · 20:00-21:00');
+    expect(text).not.toContain('8次每次1小时');
+    expect(frames.some((f) => f.type === 'tool_result' && f.tool === 'create_task')).toBe(true);
+    expect(frames[frames.length - 1]).toMatchObject({ type: 'done' });
+    // 第二次调用模型时，最后一条是纠正提示，点名了要用的工具
+    const reminder = lastMessageText(invokeCalls[1]);
+    expect(invokeCalls[1][invokeCalls[1].length - 1]).toBeInstanceOf(HumanMessage);
+    expect(reminder).toContain('没有调用任何工具');
+    for (const name of ['create_task', 'decompose_task', 'update_task', 'delete_task', 'query_tasks']) expect(reminder).toContain(name);
+  });
+
+  it('纠正之后模型仍然不动手：如实告诉用户没有成功，不创建任何任务，不发出编造的成功', async () => {
+    script = [reply('排好了，都写进日程了'), reply('已经排好了，刷新看看')];
+
+    const { frames, text } = await run('帮我安排一下');
+
+    expect(tasks.createTask).not.toHaveBeenCalled();
+    expect(text).toContain('没有真的操作成功');
+    expect(text).toContain('再说一遍');
+    expect(text).not.toContain('排好了');
+    expect(frames[frames.length - 1]).toMatchObject({ type: 'done' });
+    expect(invokeCalls).toHaveLength(2); // 只纠正一次
+  });
+
+  it('调用了建任务工具并成功，然后说排好了：不触发纠正', async () => {
+    script = [callTool('create_task', createArgs), reply('排好了：\n· 12月4日 · 20:00-21:00')];
+    const { text } = await run('帮我安排一下');
+    expect(text).toBe('排好了：\n· 12月4日 · 20:00-21:00');
+    expect(invokeCalls).toHaveLength(2);
+    expect(tasks.createTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('只调用了查询工具，然后列出日程清单：不触发纠正', async () => {
+    script = [callTool('query_tasks', { period_start: '2026-12-02', period_end: '2026-12-02' }), reply('今天2件事：\n· 开会 · 15:00-16:00\n· 健身 · 19:00-20:00')];
+    const { text } = await run('今天有什么安排');
+    expect(text).toContain('开会');
+    expect(invokeCalls).toHaveLength(2);
+  });
+
+  it('没调用任何工具却直接贴出日程清单：按声称办好处理，被拦住', async () => {
+    script = [reply('今天2件事：\n· 开会 · 15:00-16:00\n· 健身 · 19:00-20:00'), callTool('query_tasks', { period_start: '2026-12-02', period_end: '2026-12-02' }), reply('今天没有安排')];
+    const { text } = await run('今天有什么安排');
+    expect(text).toBe('今天没有安排');
+    expect(invokeCalls).toHaveLength(3);
+  });
+
+  it('调用建任务工具但失败了，随后还说排好了：被拦住，不发出假成功', async () => {
+    tasks.createTask.mockRejectedValue(new Error('db down'));
+    script = [callTool('create_task', createArgs), reply('排好了，都写进日程了'), reply('还是排好了')];
+
+    const { text } = await run('帮我安排一下');
+
+    expect(text).not.toContain('排好了');
+    expect(text).toContain('没有真的操作成功');
+  });
+
+  it('父任务不存在导致拆解工具返回错误，随后说排好了：同样被拦住', async () => {
+    script = [callTool('decompose_task', { parent_task_id: '999', sub_tasks: [{ title: '跑步', date: '2026-12-04' }] }), reply('排好了'), reply('排好了')];
+    const { text } = await run('帮我安排一下');
+    expect(text).toContain('没有真的操作成功');
+    expect(tasks.createTask).not.toHaveBeenCalled();
+  });
+
+  it('提示词里有硬规则：只有工具成功之后才能说办好，每次都要重新调用工具', () => {
+    const prompt = service.buildSystemPrompt(user);
+    expect(prompt).toContain('必须真的调用');
+    expect(prompt).toContain('工具返回成功之后才能说');
+    expect(prompt).toContain('每次都要重新调用工具');
+  });
+});

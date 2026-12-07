@@ -1,0 +1,128 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
+import 'auth_widgets.dart';
+
+class LoginPage extends ConsumerStatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  ConsumerState<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends ConsumerState<LoginPage> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _login() async {
+    if (_isLoading) return;
+    if (!isValidEmail(_email.text)) {
+      showAuthSnack(context, '请输入正确的邮箱地址');
+      return;
+    }
+    if (_password.text.isEmpty) {
+      showAuthSnack(context, '请输入密码');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _isLoading = true);
+    final isNew = await ref.read(authProvider.notifier).login(_email.text.trim(), _password.text);
+    if (!mounted) return;
+    setState(() => _isLoading = false);
+
+    final auth = ref.read(authProvider);
+    if (auth.isLoggedIn) {
+      context.go(isNew ? '/onboarding' : '/chat');
+    } else {
+      showAuthSnack(context, auth.error ?? '登录失败，请重试');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AuthScaffold(
+      children: [
+        Icon(Icons.assistant, size: 72, color: c.primary),
+        const SizedBox(height: 16),
+        Text(
+          '我的秘书',
+          textAlign: TextAlign.center,
+          style: AppText.display.copyWith(color: c.textPrimary),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '用自然语言管理你的任务与日程',
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: c.textSecondary),
+        ),
+        const SizedBox(height: 40),
+        TextField(
+          key: const Key('login_email'),
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          textInputAction: TextInputAction.next,
+          autocorrect: false,
+          onChanged: (_) => setState(() {}),
+          decoration: authInputDecoration(label: '邮箱', icon: Icons.mail_outline),
+        ),
+        const SizedBox(height: 16),
+        PasswordField(
+          key: const Key('login_password'),
+          controller: _password,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => setState(() {}),
+          onSubmitted: (_) => _login(),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 52,
+          child: ElevatedButton(
+            key: const Key('login_submit'),
+            onPressed: _isLoading ? null : _login,
+            child: _isLoading
+                ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
+                : const Text('登录'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              key: const Key('go_register'),
+              onPressed: _isLoading ? null : () => context.push('/register'),
+              child: const Text('注册新账号'),
+            ),
+            TextButton(
+              key: const Key('go_forgot_password'),
+              onPressed: _isLoading ? null : () => context.push('/forgot-password'),
+              child: Text('忘记密码？', style: TextStyle(color: c.textWeak)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text.rich(
+          TextSpan(
+            style: AppText.caption.copyWith(color: c.textWeak),
+            children: [
+              const TextSpan(text: '登录即表示你已阅读并同意'),
+              ...legalLinkSpans(context),
+            ],
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+}

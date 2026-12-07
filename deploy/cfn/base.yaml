@@ -1,0 +1,407 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: mysecretary 后端的基础设施（有状态、很少变动）：镜像仓库、网络安全组、数据库、密钥、证书、负载均衡、DNS、发信域名、集群、预算告警
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: mysecretary
+  DomainName:
+    Type: String
+    Default: mysecretary.curryxu.com
+    Description: 后端对外的完整域名
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: 已有的 curryxu.com 托管区（脚本查出后传入）
+  HostedZoneName:
+    Type: String
+    Default: curryxu.com
+    Description: 托管区的域名，同时也是 SES 发信域名
+  SesFromAddress:
+    Type: String
+    Default: no-reply@curryxu.com
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: 默认 VPC 的公有子网（至少两个可用区）
+  ContainerPort:
+    Type: Number
+    Default: 3000
+  DbEngineVersion:
+    Type: String
+    Description: PostgreSQL 16 的具体小版本（脚本用 describe-db-engine-versions 查出当前可用的默认版本）
+  DbInstanceClass:
+    Type: String
+    Default: db.t4g.micro
+  DbAllocatedStorage:
+    Type: Number
+    Default: 20
+  BudgetEmail:
+    Type: String
+    Description: 预算告警收件邮箱
+  BudgetLimitUsd:
+    Type: Number
+    Default: 70
+
+Mappings:
+  # 负载均衡器写访问日志用的是各区域固定的 AWS 账号（只列了我们用的区域；换区域要在这里加一行）
+  ElbLogDelivery:
+    ap-southeast-1:
+      AccountId: '114774131450'
+
+Resources:
+  # ---------------- 镜像仓库 ----------------
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub '${ProjectName}-backend'
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"只保留最近 10 个镜像","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+
+  # ---------------- 安全组：公网 -> ALB -> 任务 -> 数据库，逐级只放行上一级 ----------------
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Load balancer - allow public 80 and 443
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIpv6: '::/0' }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: '::/0' }
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Backend tasks - app port from the load balancer only (tasks have a public IP but no open inbound)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: !Ref ContainerPort
+          ToPort: !Ref ContainerPort
+          SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Database - 5432 from backend tasks only
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref TaskSecurityGroup
+
+  # ---------------- 密钥：由 CloudFormation 生成并保存，更新栈时不会变 ----------------
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${ProjectName}/db'
+      Description: Database account (generated once, deliberately not rotated - rotation would break the connection settings)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  JwtSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${ProjectName}/jwt'
+      Description: JWT signing key, also used as the HMAC key for verification codes
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: secret
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  # ---------------- 数据库 ----------------
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: !Sub '${ProjectName} database subnet group'
+      SubnetIds: !Ref SubnetIds
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: !Sub '${ProjectName}-db'
+      Engine: postgres
+      EngineVersion: !Ref DbEngineVersion
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: !Ref DbAllocatedStorage
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: mysecretary
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:password}}'
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups:
+        - !Ref DbSecurityGroup
+      PubliclyAccessible: false
+      MultiAZ: false
+      BackupRetentionPeriod: 7
+      DeletionProtection: true
+      AutoMinorVersionUpgrade: true
+      CopyTagsToSnapshot: true
+      PreferredMaintenanceWindow: sun:19:00-sun:20:00
+
+  # ---------------- 证书：DNS 验证记录由 CloudFormation 自动写进托管区，并等到签发完成 ----------------
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !Ref DomainName
+          HostedZoneId: !Ref HostedZoneId
+
+  # ---------------- 负载均衡访问日志与告警 ----------------
+  # 用来分清"支付宝的通知有没有到负载均衡器"：曾经付款后点数晚到了 14 分钟，服务日志里却一条通知记录都没有。
+  # 只保留 30 天；删除栈之前 teardown.sh 会先清空这个桶（有内容的桶 CloudFormation 删不掉）。
+  AlbLogsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${ProjectName}-alb-logs-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - { Id: expire-after-30-days, Status: Enabled, ExpirationInDays: 30 }
+
+  AlbLogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AlbLogsBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowLoadBalancerToWriteLogs
+            Effect: Allow
+            Principal:
+              AWS: !Sub
+                - 'arn:${AWS::Partition}:iam::${ElbAccountId}:root'
+                - ElbAccountId: !FindInMap [ElbLogDelivery, !Ref 'AWS::Region', AccountId]
+            Action: s3:PutObject
+            Resource: !Sub '${AlbLogsBucket.Arn}/alb/AWSLogs/${AWS::AccountId}/*'
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt AlbLogsBucket.Arn
+              - !Sub '${AlbLogsBucket.Arn}/*'
+            Condition:
+              Bool: { 'aws:SecureTransport': 'false' }
+
+  # 告警邮件发到预算告警的同一个邮箱。第一次创建后 AWS 会发一封订阅确认邮件，点一下确认链接才会收到告警。
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub '${ProjectName}-alerts'
+      Subscription:
+        - { Protocol: email, Endpoint: !Ref BudgetEmail }
+
+  # ---------------- 负载均衡 ----------------
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DependsOn: AlbLogsBucketPolicy  # 负载均衡器开日志时会校验桶的权限，所以桶策略必须先存在
+    Properties:
+      Name: !Sub '${ProjectName}-alb'
+      Type: application
+      Scheme: internet-facing
+      SecurityGroups:
+        - !Ref AlbSecurityGroup
+      # ALB 至少要两个可用区（AWS 的硬性要求）；每个可用区占一个公网 IPv4（$0.005/小时），所以只用两个
+      Subnets:
+        - !Select [0, !Ref SubnetIds]
+        - !Select [1, !Ref SubnetIds]
+      LoadBalancerAttributes:
+        - { Key: idle_timeout.timeout_seconds, Value: '120' }
+        - { Key: access_logs.s3.enabled, Value: 'true' }
+        - { Key: access_logs.s3.bucket, Value: !Ref AlbLogsBucket }
+        - { Key: access_logs.s3.prefix, Value: alb }
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub '${ProjectName}-tg'
+      TargetType: ip
+      Protocol: HTTP
+      Port: !Ref ContainerPort
+      VpcId: !Ref VpcId
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /health
+      Matcher:
+        HttpCode: '200'
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+
+  HttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 443
+      Protocol: HTTPS
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      Certificates:
+        - CertificateArn: !Ref Certificate
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  HttpListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig:
+            Protocol: HTTPS
+            Port: '443'
+            StatusCode: HTTP_301
+
+  # ---------------- DNS：域名 -> ALB ----------------
+  DnsRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt LoadBalancer.DNSName
+        HostedZoneId: !GetAtt LoadBalancer.CanonicalHostedZoneID
+        EvaluateTargetHealth: true
+
+  # ---------------- 发信：SES 域名身份 + DKIM + DMARC ----------------
+  SesIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref HostedZoneName
+      DkimAttributes:
+        SigningEnabled: true
+
+  DkimRecord1:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !GetAtt SesIdentity.DkimDNSTokenName1
+      Type: CNAME
+      TTL: '300'
+      ResourceRecords: [!GetAtt SesIdentity.DkimDNSTokenValue1]
+
+  DkimRecord2:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !GetAtt SesIdentity.DkimDNSTokenName2
+      Type: CNAME
+      TTL: '300'
+      ResourceRecords: [!GetAtt SesIdentity.DkimDNSTokenValue2]
+
+  DkimRecord3:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !GetAtt SesIdentity.DkimDNSTokenName3
+      Type: CNAME
+      TTL: '300'
+      ResourceRecords: [!GetAtt SesIdentity.DkimDNSTokenValue3]
+
+  DmarcRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Sub '_dmarc.${HostedZoneName}'
+      Type: TXT
+      TTL: '300'
+      ResourceRecords:
+        - '"v=DMARC1; p=none"'
+
+  # ---------------- 集群 ----------------
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Ref ProjectName
+
+  # ---------------- 费用告警 ----------------
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub '${ProjectName}-monthly'
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref BudgetLimitUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - { SubscriptionType: EMAIL, Address: !Ref BudgetEmail }
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - { SubscriptionType: EMAIL, Address: !Ref BudgetEmail }
+
+Outputs:
+  AlbLogsBucketName:
+    Value: !Ref AlbLogsBucket
+  AlertTopicArn:
+    Value: !Ref AlertTopic
+    Export: { Name: !Sub '${ProjectName}-base-AlertTopicArn' }
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+    Export: { Name: !Sub '${ProjectName}-base-RepositoryUri' }
+  ClusterName:
+    Value: !Ref Cluster
+    Export: { Name: !Sub '${ProjectName}-base-ClusterName' }
+  TargetGroupArn:
+    Value: !Ref TargetGroup
+    Export: { Name: !Sub '${ProjectName}-base-TargetGroupArn' }
+  TaskSecurityGroupId:
+    Value: !Ref TaskSecurityGroup
+    Export: { Name: !Sub '${ProjectName}-base-TaskSecurityGroupId' }
+  DbEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+    Export: { Name: !Sub '${ProjectName}-base-DbEndpoint' }
+  DbSecretArn:
+    Value: !Ref DbSecret
+    Export: { Name: !Sub '${ProjectName}-base-DbSecretArn' }
+  JwtSecretArn:
+    Value: !Ref JwtSecret
+    Export: { Name: !Sub '${ProjectName}-base-JwtSecretArn' }
+  SesIdentityArn:
+    Value: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${HostedZoneName}'
+    Export: { Name: !Sub '${ProjectName}-base-SesIdentityArn' }
+  SesFromAddress:
+    Value: !Ref SesFromAddress
+    Export: { Name: !Sub '${ProjectName}-base-SesFromAddress' }
+  Url:
+    Value: !Sub 'https://${DomainName}'

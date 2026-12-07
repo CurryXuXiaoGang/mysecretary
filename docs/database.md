@@ -1,0 +1,156 @@
+# 数据库设计
+
+PostgreSQL，共 12 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+
+## 1. 关系图
+
+```mermaid
+erDiagram
+  users ||--o{ tasks : "拥有"
+  tasks ||--o{ tasks : "parent_id 上下级"
+  users ||--o{ chat_messages : "拥有"
+  users ||--o{ purchase_orders : "下单"
+  credit_packages ||--o{ purchase_orders : "package_id 可空"
+  users ||--o| user_credits : "余额"
+  users ||--o{ credit_transactions : "流水"
+  purchase_orders ||--o{ credit_transactions : "related_order_id"
+  users ||--o{ batch_compute_logs : "夜间排期记录"
+  users ||--o{ calendar_sync_acks : "日历同步记录"
+```
+
+`auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束。
+
+## 2. 用户与登录
+
+### `users`
+
+| 字段 | 说明 |
+|---|---|
+| `id` | bigint 自增主键 |
+| `email` | 规范化（去空格、小写）后的邮箱，唯一；旧账号为 NULL |
+| `password_hash` | 密码哈希；旧账号为 NULL |
+| `password_updated_at` | 重置密码的时间，签发时间早于它的令牌一律作废 |
+| `failed_login_count`、`locked_until` | 连续登录失败计数与临时锁定截止时间 |
+| `nickname`、`avatar_url` | 资料 |
+| `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
+| `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
+| `work_start_time`/`work_end_time` | 工作时段，默认 09:00–18:00，自动任务避开 |
+| `morning_greeting_time`、`night_summary_time` | 晨间问候 07:00、晚间总结 21:00 的触发时间 |
+| `voice_reply_enabled` | 是否朗读助手回复 |
+| `user_prompt_habit` | 助手记住的习惯文本（多行追加），注入系统提示词 |
+| `terms_version`、`terms_agreed_at` | 已同意的协议版本和时间 |
+| `status` | 1 正常、2 已注销、3 已封禁 |
+| `wechat_unionid`、`wechat_openid` | 历史遗留：微信登录已移除，旧账号保留，新账号为 NULL |
+
+### `auth_verification_codes`
+
+注册和重置密码共用的邮箱验证码。`code_hash` 是 HMAC-SHA256，库里不存明文；`attempts` 记录试错次数；`consumed_at` 表示已使用或已被新码取代；`purpose` 是 `register` 或 `reset_password`。索引：`(email, purpose, created_at)`。每天 03:00 删除超过 24 小时的记录。
+
+## 3. 任务与对话
+
+### `tasks`
+
+年/月/周/日四级任务用同一张表，靠 `parent_id` 自引用串成树。
+
+| 字段 | 说明 |
+|---|---|
+| `user_id`、`parent_id` | 所属用户、上级任务（日级可为空） |
+| `level` | 1 年、2 月、3 周、4 日 |
+| `title`、`description` | 标题、详细描述 |
+| `period_start`、`period_end` | 覆盖的起止日期（`date`）；日级两者相同 |
+| `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
+| `status` | 1 未完成、2 已完成、3 已取消 |
+| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只更新非 1 的任务 |
+| `source_message_id` | 来自哪条聊天消息 |
+| `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
+
+索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
+
+### `chat_messages`
+
+| 字段 | 说明 |
+|---|---|
+| `role` | 1 用户、2 助手 |
+| `content` | 消息正文 |
+| `input_type` | 1 文字、2 语音转文字 |
+| `related_task_ids` | jsonb，这条助手回复涉及的任务编号 |
+| `is_proactive_greeting` | 主动问候标记 |
+| `counted_in_quota` | 是否计入额度 |
+
+索引：`(user_id, created_at)`。
+
+## 4. 点数与支付
+
+点数以「毫点」整数存储（1 点 = 1000 毫点）。扣点公式 `⌈output_tokens / 4500⌉` 点，注册赠送 50 点；入账和扣点都用单条条件更新保证恰好一次，余额不会被并发请求扣成负数（退款扣回除外，退款允许余额变负，之后充值先抵扣）。
+
+### `credit_packages`
+
+充值套餐，App 通过 `GET /api/billing/packages` 读取，价格和点数以这张表为准。`code` 唯一（`starter`、`standard`、`premium`、`professional`）；`credit_count` 点数；`price_android_cents`、`price_ios_cents` 价格（分）；`billing_type`（1 包月、2 单次）；`is_active` 下架开关；`sort_order` 排序。套餐数据由迁移脚本灌入，不是应用启动时灌的，见第 6 节。
+
+### `purchase_orders`
+
+| 字段 | 说明 |
+|---|---|
+| `user_id`、`package_id` | 谁买的、买的哪个套餐（可空） |
+| `platform`、`channel` | `ios` / `android`；`apple_iap` / `alipay` |
+| `channel_order_id` | 支付宝的商户订单号 `out_trade_no`（苹果是交易号） |
+| `trade_no` | 支付宝交易号，付款确认后写入，唯一 |
+| `idempotency_key` | 幂等键，唯一，防止重复入账 |
+| `status` | 1 待支付、2 已付款（点数已入账）、3 已关闭、4 已退款、5 退款中（点数已扣，等支付宝确认） |
+| `amount_cents`、`credit_count` | 下单时的金额（分）和点数，之后改价不影响已有订单 |
+| `paid_at`、`expires_at` | 付款时间；未付款订单的失效时间（30 分钟） |
+| `raw_receipt` | 苹果内购原始凭据；账号注销时清空 |
+
+### `user_credits`
+
+每个用户一行：`user_id` 唯一、`balance` 毫点（bigint）。
+
+### `credit_transactions`
+
+不可变的流水账本，每次余额变动一行。
+
+| 字段 | 说明 |
+|---|---|
+| `delta_milli_points` | 变化量，正为入账、负为扣减 |
+| `reason` | `purchase`、`consume`、`gift_new_user`、`refund`、`refund_reversal`（退款被支付宝拒绝时加回） |
+| `related_order_id` | 关联订单（购买、退款用） |
+| `output_tokens` | 消费流水记录当次输出量 |
+| `balance_after` | 变动后的余额快照 |
+
+唯一部分索引 `uq_credit_tx_purchase_order`：每个订单最多一条 `purchase` 流水，是「恰好一次入账」在数据库层面的第二道保险。
+
+### `quota_usage_logs`
+
+历史遗留（按次数计费时代的每日免费额度记录）。实体仍在，当前代码不再写入；账号注销时会清掉它。
+
+## 5. 夜间排期、日历与协议
+
+| 表 | 说明 |
+|---|---|
+| `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
+| `calendar_sync_acks` | 客户端同步系统日历后的确认：`sync_date`、`task_count`、`status`（1 成功、2 失败） |
+| `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`；后端启动时把 `backend/src/legal/seeds/*.html` 灌入并发布新版本 |
+
+## 6. 表结构怎么管理
+
+| 环境 | 做法 |
+|---|---|
+| 本地开发（`app.env` 非 `production`） | TypeORM `synchronize: true`，启动时自动建表、改表 |
+| 云端首次部署 | `deploy/db-init.sh`（部署脚本会自动调用）：只有库里还没有 `users` 表时才按实体建表，已有就跳过，绝不对有数据的库再 `synchronize` |
+| 云端之后的变更 | `app.env=production` 时 `synchronize` 关闭，表结构变更靠手写、可重复执行的 SQL：`deploy/admin-run-sql.sh 文件.sql` |
+
+`backend/migrations/` 下的脚本都可以重复执行：
+
+| 文件 | 作用 | 什么时候执行 |
+|---|---|---|
+| `2026-11-30-email-password-login.sql` | 给 `users` 加邮箱、密码、锁定列，新建 `auth_verification_codes` | 只有把旧的微信登录版本的库升级时才需要；全新部署用不到 |
+| `2026-12-01-alipay-orders.sql` | `purchase_orders` 增加渠道、交易号、付款与失效时间，放宽 `package_id`，加唯一索引，并灌入套餐 | **全新部署后必须执行**（套餐表靠它灌数据） |
+| `2026-12-02-alipay-package-pricing.sql` | 把 4 个套餐改成最终的点数和价格 | 紧接上一个执行 |
+
+本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
+
+## 7. 账号注销时数据怎么处理
+
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。
+
+**保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

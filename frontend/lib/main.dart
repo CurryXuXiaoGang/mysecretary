@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'services/api_service.dart';
+import 'services/legal_service.dart';
+import 'providers/auth_provider.dart';
+import 'providers/billing_provider.dart';
+import 'providers/legal_provider.dart';
+import 'pages/login/login_page.dart';
+import 'pages/login/register_page.dart';
+import 'pages/login/forgot_password_page.dart';
+import 'pages/onboarding/onboarding_page.dart';
+import 'pages/chat/chat_page.dart';
+import 'pages/calendar/calendar_page.dart';
+import 'pages/settings/settings_page.dart';
+import 'pages/billing/billing_page.dart';
+import 'pages/calendar/task_detail_page.dart';
+import 'pages/about/about_page.dart';
+import 'pages/legal/legal_page.dart';
+import 'pages/legal/legal_reconfirm_page.dart';
+import 'widgets/main_scaffold.dart';
+import 'theme/app_theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final container = ProviderContainer();
+  ApiService().init(onSessionExpired: () => container.read(authProvider.notifier).sessionExpired());
+
+  // 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
+  // token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页
+  await container.read(authProvider.notifier).checkAuth();
+  if (container.read(authProvider).isLoggedIn) {
+    container.read(billingProvider.notifier).load();
+    container.read(legalProvider.notifier).fetchVersion();
+  }
+
+  runApp(UncontrolledProviderScope(container: container, child: const MySecretaryApp()));
+}
+
+class MySecretaryApp extends ConsumerWidget {
+  final String initialLocation;
+
+  const MySecretaryApp({super.key, this.initialLocation = '/chat'});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 登录态从"已登录"变成"未登录"（比如会话在别处被撤销）时让路由重新判断一次；
+    // 否则要等下一次页面跳转，用户才会被带回登录页。
+    final authLoggedOut = ValueNotifier<int>(0);
+
+    // Pre-warm billing and legal version data as soon as user is logged in.
+    ref.listen(authProvider, (prev, next) {
+      if (next.isLoggedIn && !(prev?.isLoggedIn ?? false)) {
+        ref.read(billingProvider.notifier).load();
+        ref.read(legalProvider.notifier).fetchVersion();
+      }
+      if (!next.isLoggedIn && (prev?.isLoggedIn ?? false)) {
+        authLoggedOut.value++;
+      }
+    });
+
+    final router = GoRouter(
+      refreshListenable: authLoggedOut,
+      initialLocation: initialLocation,
+      redirect: (context, state) async {
+        final authState = ref.read(authProvider);
+        final loc = state.uri.path;
+        if (!authState.isLoggedIn) {
+          // 未登录也要能打开登录、注册、找回密码和两份协议
+          const publicPaths = {'/login', '/register', '/forgot-password', '/legal/terms', '/legal/privacy'};
+          return publicPaths.contains(loc) ? null : '/login';
+        }
+
+        // Allow legal pages through without version check to avoid loops.
+        if (loc.startsWith('/legal') || loc == '/onboarding') return null;
+
+        // Compare both versions from SharedPreferences so the check is
+        // immune to the async fetchVersion() not having resolved yet.
+        final legalService = LegalService();
+        final latestKnown = await legalService.getLatestKnownTermsVersion();
+        final localAgreed = await legalService.getLocalAgreedVersion();
+        if (latestKnown != null && localAgreed != latestKnown) {
+          return '/legal/reconfirm';
+        }
+
+        return null;
+      },
+      routes: [
+        GoRoute(
+          path: '/login',
+          builder: (ctx, state) => const LoginPage(),
+        ),
+        GoRoute(
+          path: '/register',
+          builder: (ctx, state) => const RegisterPage(),
+        ),
+        GoRoute(
+          path: '/forgot-password',
+          builder: (ctx, state) => const ForgotPasswordPage(),
+        ),
+        GoRoute(
+          path: '/onboarding',
+          builder: (ctx, state) => const OnboardingPage(),
+        ),
+        ShellRoute(
+          builder: (ctx, state, child) => MainScaffold(child: child),
+          routes: [
+            GoRoute(
+              path: '/chat',
+              builder: (ctx, state) => const ChatPage(),
+            ),
+            GoRoute(
+              path: '/calendar',
+              builder: (ctx, state) => const CalendarPage(),
+            ),
+            GoRoute(
+              path: '/settings',
+              builder: (ctx, state) => const SettingsPage(),
+            ),
+          ],
+        ),
+        GoRoute(
+          path: '/billing',
+          builder: (ctx, state) => const BillingPage(),
+        ),
+        GoRoute(
+          path: '/task/:id',
+          builder: (ctx, state) => TaskDetailPage(taskId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/about',
+          builder: (ctx, state) => const AboutPage(),
+        ),
+        GoRoute(
+          path: '/legal/terms',
+          builder: (ctx, state) => const LegalPage(type: LegalType.terms),
+        ),
+        GoRoute(
+          path: '/legal/privacy',
+          builder: (ctx, state) => const LegalPage(type: LegalType.privacy),
+        ),
+        GoRoute(
+          path: '/legal/reconfirm',
+          builder: (ctx, state) => const LegalReconfirmPage(),
+        ),
+      ],
+    );
+
+    return MaterialApp.router(
+      title: '我的秘书',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
+      routerConfig: router,
+    );
+  }
+}

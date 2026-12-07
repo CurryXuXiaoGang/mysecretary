@@ -1,0 +1,80 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  Query,
+  UseGuards,
+  Res,
+  ForbiddenException,
+  HttpException,
+} from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { Response } from 'express';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { ChatService } from './chat.service';
+import { User } from '../users/entities/user.entity';
+import { IsString, MaxLength } from 'class-validator';
+
+class SendMessageDto {
+  @IsString()
+  @MaxLength(500, { message: '内容太长，请精简或分成几条说' })
+  content: string;
+
+  // 1=文字, 2=语音转文字
+  inputType?: number;
+}
+
+@ApiTags('聊天')
+@ApiBearerAuth()
+@Controller('chat')
+export class ChatController {
+  constructor(private readonly chatService: ChatService) {}
+
+  @Post('messages')
+  @ApiOperation({ summary: '发送消息（SSE 流式响应）' })
+  async sendMessage(
+    @CurrentUser() user: User,
+    @Body() dto: SendMessageDto,
+    @Res() res: Response,
+  ) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    // 每 2 秒发一次 SSE 心跳注释，防止 ngrok / 移动端 HTTP 客户端因静默超时断连
+    const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': \n\n'); }, 2000);
+
+    try {
+      for await (const chunk of this.chatService.handleMessage(user, dto.content, dto.inputType || 1)) {
+        res.write(chunk);
+      }
+    } catch (err) {
+      if (err instanceof ForbiddenException) {
+        res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
+      } else if (err instanceof HttpException && err.getStatus() === 402) {
+        const body = err.getResponse() as any;
+        const code = (typeof body === 'object' ? body.code : null) ?? 'INSUFFICIENT_CREDITS';
+        res.write(`data: ${JSON.stringify({ type: 'error', code: code.toLowerCase() })}\n\n`);
+      } else {
+        console.error('[Chat] LLM error:', err);
+        res.write(`data: ${JSON.stringify({ type: 'error', message: 'LLM 服务调用失败，请稍后重试' })}\n\n`);
+      }
+    } finally {
+      clearInterval(heartbeat);
+      res.end();
+    }
+  }
+
+  @Get('messages')
+  @ApiOperation({ summary: '分页拉取历史消息' })
+  async getMessages(
+    @CurrentUser() user: User,
+    @Query('before_id') beforeId: string,
+    @Query('limit') limit: string,
+  ) {
+    return this.chatService.getHistory(user.id, beforeId, parseInt(limit) || 20);
+  }
+}
