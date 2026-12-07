@@ -1,0 +1,14 @@
+import { User } from '../entities/user.entity';
+import { CreditPackage } from '../../billing/entities/credit-package.entity';
+import { PurchaseOrder } from '../../billing/entities/purchase-order.entity';
+import { CreditTransaction } from '../../billing/entities/credit-transaction.entity';
+import { UserCredits } from '../../billing/entities/user-credits.entity';
+import { QuotaUsageLog } from '../../billing/entities/quota-usage-log.entity';
+import { ChatMessage } from '../../chat/entities/chat-message.entity';
+import { Task } from '../../tasks/entities/task.entity';
+import { CalendarSyncAck } from '../../calendar-sync/entities/calendar-sync-ack.entity';
+import { BatchComputeLog } from '../../batch-compute/entities/batch-compute-log.entity';
+import { VerificationCode } from '../../auth/entities/verification-code.entity';
+
+// 注销清除涉及的全部表对应的实体，测试库用它们建表
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, CalendarSyncAck, BatchComputeLog, VerificationCode];

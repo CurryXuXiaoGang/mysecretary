@@ -1,0 +1,87 @@
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+  OneToMany,
+} from 'typeorm';
+
+@Entity('users')
+export class User {
+  @PrimaryGeneratedColumn('increment', { type: 'bigint' })
+  id: string;
+
+  // 微信登录已移除；旧账号保留这两列，新账号为 NULL
+  @Column({ name: 'wechat_unionid', type: 'varchar', length: 64, unique: true, nullable: true })
+  wechatUnionid: string | null;
+
+  @Column({ name: 'wechat_openid', type: 'varchar', length: 64, nullable: true })
+  wechatOpenid: string | null;
+
+  // 存规范化（trim + 小写）后的邮箱；旧账号为 NULL
+  @Column({ type: 'varchar', length: 254, unique: true, nullable: true })
+  email: string | null;
+
+  @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true })
+  passwordHash: string | null;
+
+  // 重置密码的时间；签发时间早于它的 token 一律作废
+  @Column({ name: 'password_updated_at', type: 'timestamptz', nullable: true })
+  passwordUpdatedAt: Date | null;
+
+  @Column({ name: 'failed_login_count', type: 'smallint', default: 0 })
+  failedLoginCount: number;
+
+  @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
+  lockedUntil: Date | null;
+
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  nickname: string;
+
+  @Column({ name: 'avatar_url', type: 'varchar', length: 255, nullable: true })
+  avatarUrl: string;
+
+  @Column({ type: 'varchar', length: 64, default: 'Asia/Shanghai' })
+  timezone: string;
+
+  @Column({ name: 'night_summary_time', type: 'time', default: '21:00:00' })
+  nightSummaryTime: string;
+
+  @Column({ name: 'morning_greeting_time', type: 'time', default: '07:00:00' })
+  morningGreetingTime: string;
+
+  @Column({ name: 'voice_reply_enabled', type: 'boolean', default: true })
+  voiceReplyEnabled: boolean;
+
+  @Column({ name: 'sleep_start_time', type: 'time', default: '23:00' })
+  sleepStartTime: string;
+
+  @Column({ name: 'sleep_end_time', type: 'time', default: '07:00' })
+  sleepEndTime: string;
+
+  @Column({ name: 'work_start_time', type: 'time', default: '09:00' })
+  workStartTime: string;
+
+  @Column({ name: 'work_end_time', type: 'time', default: '18:00' })
+  workEndTime: string;
+
+  @Column({ name: 'user_prompt_habit', type: 'text', nullable: true })
+  userPromptHabit: string | null;
+
+  @Column({ name: 'terms_version', type: 'varchar', length: 20, nullable: true })
+  termsVersion: string | null;
+
+  @Column({ name: 'terms_agreed_at', type: 'timestamptz', nullable: true })
+  termsAgreedAt: Date | null;
+
+  // 1 = 正常, 2 = 已注销, 3 = 已封禁
+  @Column({ type: 'smallint', default: 1 })
+  status: number;
+
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt: Date;
+
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt: Date;
+}

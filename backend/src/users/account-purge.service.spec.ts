@@ -1,0 +1,216 @@
+import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
+import { DataSource } from 'typeorm';
+import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { PURGE_ENTITIES } from './testing/purge-entities';
+import { AccountPurgeService } from './account-purge.service';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
+
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs'] as const;
+const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
+
+describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
+  let service: AccountPurgeService;
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await ds!.query(
+      'TRUNCATE auth_verification_codes, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, users RESTART IDENTITY CASCADE',
+    );
+    service = new AccountPurgeService(ds!);
+  });
+  afterAll(async () => {
+    await destroyTestDataSource(ds);
+  });
+
+  // 一个什么个人数据都有的用户
+  async function seedUser(email: string, opts: { status?: number } = {}): Promise<string> {
+    const rows = await ds!.query(
+      `INSERT INTO users (email, password_hash, nickname, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status)
+       VALUES ($1, 'hash', '小明', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3) RETURNING id`,
+      [email, `unionid-${email}`, opts.status ?? 1],
+    );
+    const id = String(rows[0].id);
+    const msg = await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 1, '我想学钢琴'), ($1, 2, '好的') RETURNING id`, [id]);
+    const parent = await ds!.query(
+      `INSERT INTO tasks (user_id, level, title, period_start, period_end, source) VALUES ($1, 2, '练琴月', '2026-12-01', '2026-12-31', 1) RETURNING id`,
+      [id],
+    );
+    await ds!.query(
+      `INSERT INTO tasks (user_id, parent_id, level, title, period_start, period_end, source) VALUES ($1, $2, 4, '练琴', '2026-12-03', '2026-12-03', 1), ($1, $2, 4, '练琴2', '2026-12-04', '2026-12-04', 3)`,
+      [id, parent[0].id],
+    );
+    await ds!.query(`INSERT INTO calendar_sync_acks (user_id, sync_date, task_count, status) VALUES ($1, '2026-12-03', 2, 1)`, [id]);
+    await ds!.query(`INSERT INTO batch_compute_logs (user_id, run_date, window_start, window_end, status) VALUES ($1, '2026-12-03', '2026-12-03', '2027-01-02', 1)`, [id]);
+    await ds!.query(`INSERT INTO quota_usage_logs (user_id, chat_message_id, source) VALUES ($1, $2, 'credit')`, [id, msg[0].id]);
+    await ds!.query(`INSERT INTO auth_verification_codes (email, purpose, code_hash, expires_at) VALUES ($1, 'reset_password', 'h', now() + interval '10 minutes')`, [email]);
+    await ds!.query(
+      `INSERT INTO purchase_orders (user_id, platform, channel, channel_order_id, trade_no, idempotency_key, status, amount_cents, credit_count, raw_receipt)
+       VALUES ($1, 'android', 'alipay', $2, $3, $2, 2, 500, 500, 'RAW-RECEIPT-WITH-APPLE-DATA')`,
+      [id, `ap-${email}`, `trade-${email}`],
+    );
+    await ds!.query(`INSERT INTO credit_transactions (user_id, delta_milli_points, reason, balance_after) VALUES ($1, 500000, 'purchase', 500000)`, [id]);
+    await ds!.query(`INSERT INTO user_credits (user_id, balance) VALUES ($1, 321000)`, [id]);
+    return id;
+  }
+
+  const count = async (table: string, userId: string) => Number((await ds!.query(`SELECT count(*)::int AS n FROM ${table} WHERE user_id = $1`, [userId]))[0].n);
+  const codeCount = async (email: string) => Number((await ds!.query(`SELECT count(*)::int AS n FROM auth_verification_codes WHERE email = $1`, [email]))[0].n);
+  const userRow = async (id: string) => (await ds!.query('SELECT * FROM users WHERE id = $1', [id]))[0];
+  const snapshot = async (userId: string, email: string) => ({
+    tables: await Promise.all([...PERSONAL_TABLES, ...KEPT_TABLES].map((t) => count(t, userId))),
+    codes: await codeCount(email),
+    user: await userRow(userId),
+  });
+
+  describe('purgeUser', () => {
+    it('把用户标成已注销，清掉所有个人数据表和该邮箱的验证码', async () => {
+      const id = await seedUser('a@example.com');
+
+      await service.purgeUser(id);
+
+      for (const table of PERSONAL_TABLES) expect(await count(table, id), table).toBe(0);
+      expect(await codeCount('a@example.com')).toBe(0);
+      expect((await userRow(id)).status).toBe(2);
+    });
+
+    it('清空账号上的邮箱、密码摘要、昵称、头像、习惯文本和微信标识，但保留不含身份的偏好和同意记录', async () => {
+      const id = await seedUser('a@example.com');
+
+      await service.purgeUser(id);
+
+      const user = await userRow(id);
+      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null });
+      expect(user).toMatchObject({ timezone: 'America/New_York', terms_version: '2026-12-02' });
+    });
+
+    it('保留充值订单、点数流水和点数余额，只清掉订单上的原始凭据', async () => {
+      const id = await seedUser('a@example.com');
+
+      await service.purgeUser(id);
+
+      for (const table of KEPT_TABLES) expect(await count(table, id), table).toBe(1);
+      const order = (await ds!.query('SELECT trade_no, amount_cents, credit_count, status, raw_receipt FROM purchase_orders WHERE user_id = $1', [id]))[0];
+      expect(order).toMatchObject({ trade_no: 'trade-a@example.com', amount_cents: 500, credit_count: 500, status: 2, raw_receipt: null });
+      expect(Number((await ds!.query('SELECT balance FROM user_credits WHERE user_id = $1', [id]))[0].balance)).toBe(321000);
+    });
+
+    it('不动其他用户的任何数据', async () => {
+      const a = await seedUser('a@example.com');
+      const b = await seedUser('b@example.com');
+      const before = await snapshot(b, 'b@example.com');
+
+      await service.purgeUser(a);
+
+      expect(await snapshot(b, 'b@example.com')).toEqual(before);
+      expect(before.tables.every((n) => n > 0)).toBe(true);
+    });
+
+    it('不动已封禁（status=3）的账号', async () => {
+      const a = await seedUser('a@example.com');
+      const banned = await seedUser('banned@example.com', { status: 3 });
+      const before = await snapshot(banned, 'banned@example.com');
+
+      await service.purgeUser(a);
+
+      expect(await snapshot(banned, 'banned@example.com')).toEqual(before);
+    });
+
+    it('释放邮箱：同一个邮箱可以重新注册成全新的账号，新账号看不到旧数据', async () => {
+      const old = await seedUser('a@example.com');
+      await service.purgeUser(old);
+
+      const created = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'new-hash') RETURNING id`);
+
+      expect(String(created[0].id)).not.toBe(old);
+      for (const table of PERSONAL_TABLES) expect(await count(table, String(created[0].id)), table).toBe(0);
+    });
+
+    it('重复执行没有副作用，也不报错', async () => {
+      const id = await seedUser('a@example.com');
+      await service.purgeUser(id);
+      const after = await snapshot(id, 'a@example.com');
+
+      await service.purgeUser(id);
+
+      expect(await snapshot(id, 'a@example.com')).toEqual(after);
+    });
+
+    it('用户不存在时什么都不做', async () => {
+      await expect(service.purgeUser('99999')).resolves.toBeUndefined();
+    });
+
+    it('清除途中任何一步失败，整体回滚：账号和所有数据保持注销前的样子', async () => {
+      const id = await seedUser('a@example.com');
+      const before = await snapshot(id, 'a@example.com');
+      await ds!.query('ALTER TABLE quota_usage_logs RENAME TO quota_usage_logs_moved');
+
+      try {
+        await expect(service.purgeUser(id)).rejects.toThrow();
+      } finally {
+        await ds!.query('ALTER TABLE quota_usage_logs_moved RENAME TO quota_usage_logs');
+      }
+
+      expect(await snapshot(id, 'a@example.com')).toEqual(before);
+      expect((await userRow(id)).status).toBe(1);
+      expect((await userRow(id)).email).toBe('a@example.com');
+    });
+  });
+
+  describe('purgeDeactivated（每晚补扫）', () => {
+    it('清掉本次改动上线前就已注销、但数据还在的旧账号，保留它的订单和流水', async () => {
+      const legacy = await seedUser('legacy@example.com', { status: 2 });
+
+      const result = await service.purgeDeactivated();
+
+      for (const table of PERSONAL_TABLES) expect(await count(table, legacy), table).toBe(0);
+      expect(await codeCount('legacy@example.com')).toBe(0);
+      expect(await userRow(legacy)).toMatchObject({ email: null, password_hash: null, nickname: null, user_prompt_habit: null, status: 2 });
+      for (const table of KEPT_TABLES) expect(await count(table, legacy), table).toBe(1);
+      expect(result.affectedRows).toBeGreaterThan(0);
+    });
+
+    it('清掉注销之后才写进来的残留数据（比如注销时还在生成的最后一条回复）', async () => {
+      const id = await seedUser('a@example.com');
+      await service.purgeUser(id);
+      await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 2, '迟到的回复')`, [id]);
+
+      await service.purgeDeactivated();
+
+      expect(await count('chat_messages', id)).toBe(0);
+    });
+
+    it('不动正常账号和已封禁账号', async () => {
+      const active = await seedUser('active@example.com');
+      const banned = await seedUser('banned@example.com', { status: 3 });
+      await seedUser('legacy@example.com', { status: 2 });
+      const before = [await snapshot(active, 'active@example.com'), await snapshot(banned, 'banned@example.com')];
+
+      await service.purgeDeactivated();
+
+      expect([await snapshot(active, 'active@example.com'), await snapshot(banned, 'banned@example.com')]).toEqual(before);
+    });
+
+    it('没有可清除的数据时什么都不改，返回 0，也不报错', async () => {
+      const id = await seedUser('a@example.com');
+      await service.purgeUser(id);
+      await service.purgeDeactivated();
+
+      const again = await service.purgeDeactivated();
+
+      expect(again.affectedRows).toBe(0);
+    });
+
+    it('每天 04:00 由定时任务调用', () => {
+      const options = Reflect.getMetadata('SCHEDULE_CRON_OPTIONS', AccountPurgeService.prototype.sweepDeactivated);
+      expect(options.cronTime).toBe('0 4 * * *');
+    });
+
+    it('定时任务出错时只记日志，不会让进程崩溃', async () => {
+      vi.spyOn(service, 'purgeDeactivated').mockRejectedValueOnce(new Error('db down'));
+      await expect(service.sweepDeactivated()).resolves.toBeUndefined();
+    });
+  });
+});

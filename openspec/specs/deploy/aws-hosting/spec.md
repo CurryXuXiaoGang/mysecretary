@@ -1,0 +1,150 @@
+## Purpose
+
+定义后端在 AWS 上部署后必须满足的行为要求：在专属域名上提供可访问的安全 HTTPS 端点、隔离的数据库、不将密钥暴露于制品之外、真实的邮件投递，以及新版本的安全上线流程。
+
+## Requirements
+
+### Requirement: 项目域名上的 HTTPS 端点
+
+部署后的后端 SHALL 在 `https://mysecretary.curryxu.com` 可访问，且证书须由公众信任的机构签发并仅对该域名有效。对同一域名的 HTTP 请求 SHALL 被重定向到 HTTPS。
+
+#### Scenario: HTTPS 请求成功
+
+WHEN 客户端请求 `https://mysecretary.curryxu.com/health`
+THEN TLS 握手 SHALL 以该域名的受信证书成功完成，且响应 SHALL 为 HTTP 200。
+
+#### Scenario: HTTP 被重定向
+
+WHEN 客户端请求 `http://mysecretary.curryxu.com/health`
+THEN 响应 SHALL 是跳转到同一路径的 HTTPS 链接，且 SHALL NOT 以明文 HTTP 返回应用的响应。
+
+### Requirement: 流式聊天回复能穿越负载均衡器
+
+流式聊天回复 SHALL 通过公共端点以增量方式下发，且在服务器仍在发送数据或心跳包期间 SHALL NOT 被截断。
+
+#### Scenario: 长时流式回复
+
+WHEN 聊天回复的流式传输持续超过两分钟，且期间有周期性心跳包
+THEN 连接 SHALL 保持打开直至回复结束，且客户端 SHALL 接收到最终的 `done` 事件。
+
+### Requirement: 网络隔离
+
+数据库 SHALL NOT 可从公共互联网访问，且 SHALL 仅接受来自后端服务的连接。后端任务 SHALL 仅接受来自负载均衡器的入站流量。
+
+#### Scenario: 从互联网访问数据库
+
+WHEN 公共互联网上的客户端尝试连接到数据库端点
+THEN 连接 SHALL 失败。
+
+#### Scenario: 任务绕过负载均衡器
+
+WHEN 公共互联网上的客户端直接连接到后端任务地址的应用端口
+THEN 连接 SHALL 失败。
+
+### Requirement: 密钥不出现在镜像、模板和代码仓库中
+
+API 密钥、JWT 签名密钥、数据库密码以及支付应用私钥 SHALL 仅存储在平台的 Secrets Manager 中。它们 SHALL NOT 出现在容器镜像、基础设施模板、模板参数、命令行参数，或任何被 git 跟踪的文件中。
+
+#### Scenario: 镜像内容
+
+WHEN 检查已构建的容器镜像
+THEN 其 SHALL NOT 包含 `config.yaml` 或任何含有密钥值的文件。
+
+#### Scenario: 代码仓库内容
+
+WHEN 在代码仓库和基础设施模板中搜索 DeepSeek API 密钥、JWT 密钥、数据库密码以及 Alipay 应用私钥
+THEN SHALL 找不到任何匹配。
+
+### Requirement: 配置在容器启动时组装
+
+容器 SHALL 在启动时从密钥存储和非敏感配置中构建 `config.yaml`，且不改变应用加载配置的方式。如果缺少必要配置项，容器 SHALL 以报错信息退出并指出缺失的配置项，且 SHALL NOT 报告为健康状态。在生产计费模式下，支付配置项（应用 ID、应用私钥、Alipay 公钥、卖家 ID、通知 URL）均为必要配置项。
+
+#### Scenario: 缺少必要配置项
+
+WHEN 新任务在未配置模型提供商 API 密钥的情况下启动
+THEN 该任务 SHALL 以包含该配置项名称的错误信息退出，且之前正在运行的版本 SHALL 继续提供服务。
+
+#### Scenario: 缺少支付配置项
+
+WHEN 新任务在生产计费模式下缺少某个支付配置项时启动
+THEN 该任务 SHALL 以包含该配置项名称的错误信息退出，且不打印任何密钥值，之前正在运行的版本 SHALL 继续提供服务。
+
+### Requirement: 云端运行时配置
+
+部署后的后端 SHALL 以禁用 schema 自动同步、生产计费模式（仅在支付提供商确认付款后授予点数）、DeepSeek 作为模型提供商、SES 作为邮件提供商以及进程时区设为 `Asia/Shanghai` 的配置运行。
+
+#### Scenario: schema 永不自动修改
+
+WHEN 后端在实体定义发生变更后对生产数据库启动
+THEN SHALL NOT 自动创建、修改或删除任何表或列。
+
+#### Scenario: 立即充值点数
+
+WHEN 支付提供商确认一笔 10 元订单的付款
+THEN 用户余额 SHALL 在确认被应答前增加 1000 点数。
+
+#### Scenario: 未付款订单不授予点数
+
+WHEN 注册用户创建一笔 10 元充值订单但未付款
+THEN 用户余额 SHALL 保持不变。
+
+#### Scenario: 数据库时间戳与北京时间一致
+
+WHEN 后端向某张表插入一行，该表的时间戳列（不含时区）以数据库 `now()` 为默认值
+THEN 存储的时钟值 SHALL 为北京时间，与后端进程所在时区一致，尽管托管数据库自身的默认时区为 UTC。
+
+#### Scenario: 定时任务使用北京时间
+
+WHEN 夜间批处理任务被调度为 02:00 执行
+THEN 其 SHALL 在 Asia/Shanghai 的 02:00 运行，而非 UTC 的 02:00。
+
+### Requirement: 通过 SES 实现真实邮件投递
+
+验证码邮件 SHALL 通过云端邮件服务从 `no-reply@curryxu.com` 发送。发送域名 SHALL 发布 DKIM 记录和 DMARC 记录。在账户仍处于邮件服务沙箱阶段，只有在该沙箱中经过验证的收件人 SHALL 能收到邮件；在获得生产访问权限后，任意收件人 SHALL 均可收到。
+
+#### Scenario: 验证码成功投递至已验证收件人
+
+WHEN 用户以已在发送账户中验证过的邮箱地址注册
+THEN 验证码邮件 SHALL 被投递至该地址。
+
+#### Scenario: 发件人身份验证记录
+
+WHEN 在部署后检查 `curryxu.com` 的 DNS 记录
+THEN DKIM CNAME 记录和 DMARC TXT 记录 SHALL 存在。
+
+### Requirement: 安全上线与自动回滚
+
+新版本 SHALL 仅在新任务通过健康检查后才替换正在运行的版本。如果新任务未能进入健康状态，部署 SHALL 自动回滚到上一版本，且上一版本 SHALL 在整个过程中持续提供服务。
+
+#### Scenario: 有问题的发布
+
+WHEN 部署了一个任务始终无法进入健康状态的版本
+THEN 服务 SHALL 在不中断的情况下恢复到上一个任务定义，且部署 SHALL 被报告为失败。
+
+### Requirement: 单一运行任务
+
+在非部署期间，SHALL 有且仅有一个后端任务在运行，以确保定时任务（如夜间批处理）只执行一次。
+
+#### Scenario: 稳定状态
+
+WHEN 没有部署正在进行
+THEN 服务 SHALL 有且仅有一个运行中的任务。
+
+### Requirement: 运维安全措施
+
+应用日志 SHALL 保留 14 天。数据库 SHALL 启用 7 天自动备份并开启删除保护。SHALL 配置月度费用预算告警，以邮件方式通知账户所有者。
+
+#### Scenario: 日志保留期
+
+WHEN 检查日志组的保留配置
+THEN 其 SHALL 为 14 天。
+
+#### Scenario: 数据库保护
+
+WHEN 检查数据库实例的配置
+THEN 备份 SHALL 保留 7 天，且删除保护 SHALL 已启用。
+
+#### Scenario: 预算告警
+
+WHEN 预测月度费用超过已配置的阈值
+THEN 账户所有者 SHALL 收到邮件通知。

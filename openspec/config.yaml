@@ -1,0 +1,45 @@
+schema: spec-driven
+
+# 项目背景：创建任何 OpenSpec 文档前，AI 都会读到这里。只写已核实的事实，过期或不确定的不要写。
+context: |
+  产品：「我的秘书」（智能日程助手），面向个人用户的 AI 私人秘书 App。
+    - 用户用自然语言描述想做的事，LLM 把年/月/周/日四级任务逐级拆解成具体日程。
+    - 聊天是唯一的数据编辑入口；日历页只读。
+    - 服务端每晚（02:00 上海时区）批量排期，用户打开 App 时才把当天日程同步到系统日历；不做任何推送。
+    - 计费按点数：按回复的输出 token 扣点，注册赠点，套餐充值（Android 用支付宝 App 支付；iOS 保留苹果内购代码，支付宝入口显示"暂未开放"）。
+
+  技术栈：
+    - 后端 backend/：NestJS + TypeScript、TypeORM + PostgreSQL、LangChain.js（工具调用）+ LangGraph.js（夜间批量）、
+      DeepSeek（默认）或 Claude（配置 llm.provider 切换）、AWS SES 发验证码邮件、alipay-sdk、SSE 流式回复、vitest 测试。
+    - 前端 frontend/：Flutter（iOS 和 Android 同一套代码）、Riverpod 状态管理、go_router、dio、flutter_secure_storage 存令牌。
+    - 云端 deploy/：AWS 新加坡区域，ECS Fargate + ALB + RDS，CloudFormation，域名 mysecretary.curryxu.com。
+    - 界面：底部三个标签（聊天、日历、我的）；样式集中在 frontend/lib/theme/app_theme.dart（颜色 AppColors、字号 AppText、圆角 AppRadius），
+      页面一律通过 context.colors 等取值，不写裸色值。浅色：主色 #4F6AF0、页面背景 #F7F8F8、卡片白底加 1px 细边框、圆角 12；
+      深色：页面背景 #0F1011、主色 #8296F7，跟随手机系统的深浅色自动切换，没有手动开关。新增页面先对照现有页面保持一致。
+
+  约定：
+    - 所有接口都在 /api 前缀下，只有 /health 在根路径（给负载均衡器检查用）。
+    - 默认全部接口要登录；只有登录注册相关、协议文本、健康检查、支付宝通知这几处用 @Public() 豁免。
+    - 所有按用户的数据查询都必须带 user_id，不得越权。
+    - 点数以"毫点"整数存储（1 点 = 1000 毫点）；入账和扣点都用数据库条件更新保证恰好一次，不依赖 Redis。
+    - 配置在 backend/config.yaml（不提交，只提交 config.example.yaml）；云端配置在 AWS Secrets Manager；密钥、私钥不进仓库、镜像或日志。
+    - 生产环境数据库不自动改表结构，改表用 backend/migrations/ 下可重复执行的 SQL，并写进 deploy/README.md。
+    - 文档分工：需求、设计、决策只写在 openspec/ 里，以它为准。运维手册三份：backend/SETUP.md、frontend/SETUP.md、deploy/README.md。
+      根目录 README.md 和 docs/（architecture、agent-architecture、database、alipay-integration、local-development、aws-deployment、configuration）
+      是给新用户看的概览和上手指引，只描述现状、不立规矩；改了工具、表结构、配置项或部署步骤要同步更新它们，和 openspec 或代码冲突时以后者为准。
+
+  语言：所有文档一律用中文。OpenSpec 要求的英文关键词保持不变：### Requirement:、#### Scenario:、SHALL/MUST、WHEN/THEN。
+
+rules:
+  proposal:
+    - 全部用中文书写，二级标题按模板保留（Why、What Changes、Capabilities、Impact）。
+    - 提案要写清楚「为什么现在做」和「不做什么」。
+  specs:
+    - 全部用中文书写；### Requirement:、#### Scenario:、SHALL/MUST、WHEN/THEN 保持英文。
+    - 每条要求的正文必须含 SHALL 或 MUST，每条要求至少一个场景。
+    - 只描述可观察的行为（用户、接口、数据库能看到的），不写类名、函数名和库选型。
+    - 写已有功能的规格之前先读现在的代码，数字、时间、限制都要对照代码核实。
+  design:
+    - 全部用中文书写；决策要写明原因和放弃的方案；与旧文档或旧设计不一致的地方单独列出。
+  tasks:
+    - 全部用中文书写；每个任务写明如何验证。

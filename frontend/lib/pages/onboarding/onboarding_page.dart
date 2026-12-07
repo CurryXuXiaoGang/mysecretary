@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/legal_service.dart';
+import '../../theme/app_theme.dart';
+
+class OnboardingPage extends ConsumerStatefulWidget {
+  const OnboardingPage({super.key});
+
+  @override
+  ConsumerState<OnboardingPage> createState() => _OnboardingPageState();
+}
+
+class _OnboardingPageState extends ConsumerState<OnboardingPage> {
+  int _step = 0;
+  String _timezone = 'Asia/Shanghai';
+  String _morningGreetingTime = '07:00';
+  String _nightSummaryTime = '21:00';
+  String _sleepStart = '23:00';
+  String _sleepEnd = '07:00';
+  String _workStart = '09:00';
+  String _workEnd = '18:00';
+  bool _calendarPermissionGranted = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('基础设置'),
+        automaticallyImplyLeading: false,
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LinearProgressIndicator(value: (_step + 1) / 4),
+              const SizedBox(height: 32),
+              Expanded(child: _buildStep()),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 24),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _next,
+                    child: Text(_step < 3 ? '下一步' : '完成设置'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStep() {
+    switch (_step) {
+      case 0:
+        return _buildTimezoneStep();
+      case 1:
+        return _buildGreetingStep();
+      case 2:
+        return _buildScheduleStep();
+      case 3:
+        return _buildCalendarPermStep();
+      default:
+        return const SizedBox();
+    }
+  }
+
+  Widget _buildTimezoneStep() {
+    final c = context.colors;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('确认时区', style: AppText.title.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 8),
+          Text('确保你的日程安排时间准确', style: AppText.body.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 32),
+          _timezoneTile('亚洲/上海（中国标准时间）', 'Asia/Shanghai'),
+          _timezoneTile('亚洲/香港', 'Asia/Hong_Kong'),
+        ],
+      ),
+    );
+  }
+
+  Widget _timezoneTile(String label, String value) {
+    return RadioListTile<String>(
+      title: Text(label),
+      value: value,
+      groupValue: _timezone,
+      onChanged: (v) => setState(() => _timezone = v!),
+      contentPadding: EdgeInsets.zero,
+    );
+  }
+
+  Widget _buildGreetingStep() {
+    final c = context.colors;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('设置问候时间', style: AppText.title.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 8),
+          Text('助手会在合适的时间主动为你打招呼', style: AppText.body.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 32),
+          _timePicker('晨间问候阈值（最早触发时间）', _morningGreetingTime, (v) => setState(() => _morningGreetingTime = v)),
+          const SizedBox(height: 16),
+          _timePicker('晚间总结时段（开始时间）', _nightSummaryTime, (v) => setState(() => _nightSummaryTime = v)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScheduleStep() {
+    final c = context.colors;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('设置时间段', style: AppText.title.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 8),
+          Text('自动排期时将默认避开这两个时段（除非你明确指定）', style: AppText.body.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 32),
+          Text('睡眠时段', style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: _timePicker('开始', _sleepStart, (v) => setState(() => _sleepStart = v))),
+              const SizedBox(width: 16),
+              Expanded(child: _timePicker('结束', _sleepEnd, (v) => setState(() => _sleepEnd = v))),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text('工作时段', style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: _timePicker('开始', _workStart, (v) => setState(() => _workStart = v))),
+              const SizedBox(width: 16),
+              Expanded(child: _timePicker('结束', _workEnd, (v) => setState(() => _workEnd = v))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timePicker(String label, String value, ValueChanged<String> onChanged) {
+    final c = context.colors;
+    return InkWell(
+      onTap: () async {
+        final parts = value.split(':');
+        final time = await showTimePicker(
+          context: context,
+          initialTime: TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1])),
+        );
+        if (time != null) {
+          onChanged('${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}');
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: c.card,
+          border: Border.all(color: c.border),
+          borderRadius: AppRadius.md,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: AppText.body.copyWith(color: c.textWeak)),
+            Text(value, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCalendarPermStep() {
+    final c = context.colors;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('开启日历同步', style: AppText.title.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 8),
+          Text('每天打开 App 时，自动将当天任务同步到系统日历，无需手动设置', style: AppText.body.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 32),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: c.primarySoft,
+              borderRadius: AppRadius.md,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.calendar_month, color: c.primary, size: 32),
+                const SizedBox(height: 12),
+                Text('系统日历写入权限', style: AppText.heading.copyWith(color: c.textPrimary)),
+                const SizedBox(height: 4),
+                Text('仅用于写入当天任务，不会读取你的其他日历内容', style: AppText.body.copyWith(color: c.textSecondary)),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _calendarPermissionGranted ? null : _requestCalendarPermission,
+                    child: Text(_calendarPermissionGranted ? '已授权 ✓' : '授权日历权限'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text('你可以稍后在"我的"页面重新开启此权限', style: AppText.caption.copyWith(color: c.textWeak)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _requestCalendarPermission() async {
+    final status = await Permission.calendarWriteOnly.request();
+    setState(() => _calendarPermissionGranted = status.isGranted);
+  }
+
+  Future<void> _next() async {
+    if (_step < 3) {
+      setState(() => _step++);
+    } else {
+      await ref.read(authProvider.notifier).updateSettings({
+        'timezone': _timezone,
+        'morningGreetingTime': _morningGreetingTime,
+        'nightSummaryTime': _nightSummaryTime,
+        'sleepStartTime': _sleepStart,
+        'sleepEndTime': _sleepEnd,
+        'workStartTime': _workStart,
+        'workEndTime': _workEnd,
+      });
+      // Record legal agreement for new users completing onboarding.
+      try {
+        final legalService = LegalService();
+        final versionData = await legalService.fetchVersion();
+        final version = versionData['termsVersion'] as String?;
+        if (version != null) {
+          await legalService.agreeToTerms(version);
+        }
+      } catch (_) {
+        // Non-fatal: user can confirm on next open if this fails.
+      }
+      if (mounted) context.go('/chat');
+    }
+  }
+}

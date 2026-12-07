@@ -1,0 +1,123 @@
+# 配置速查
+
+要建哪些文件、每个文件填什么、哪些命令会用到它们。三种场景互相独立：
+
+| 场景 | 要建的文件 | 步骤文档 |
+|---|---|---|
+| 只装 APK 试用 | 无 | [README](../README.md) |
+| 本机开发 | `backend/config.yaml` | [本地开发](local-development.md) |
+| 自己打 APK | `frontend/android/key.properties` + 构建参数 | [本地开发](local-development.md) 第 4 节 |
+| 部署到 AWS | `deploy/deploy.local.env`、`deploy/secrets.local.yaml` | [AWS 部署](aws-deployment.md) |
+
+下表里的文件都已被 `.gitignore` 忽略，不会进仓库，仓库里只有它们的模板。
+
+## 1. 文件总表
+
+| 文件 | 怎么来 | 谁读它 | 什么时候需要 |
+|---|---|---|---|
+| `backend/config.yaml` | `cp backend/config.example.yaml backend/config.yaml` | 后端启动时读（从当前工作目录找，所以要在 `backend/` 下启动） | 本机开发 |
+| `frontend/android/key.properties` | 手写，内容见下 | Gradle 打正式包时读 | `flutter build apk --release` |
+| 你的密钥库 `.jks` | `keytool -genkey ...` | 由 `key.properties` 指向 | 同上，务必备份 |
+| `deploy/deploy.local.env` | `cp deploy/deploy.example.env deploy/deploy.local.env` | 所有 `deploy/*.sh` | 部署到 AWS |
+| `deploy/secrets.local.yaml` | `cp deploy/secrets.example.yaml deploy/secrets.local.yaml` | `deploy/secrets.sh`（上传到 Secrets Manager） | 部署到 AWS |
+| 云端的 `/app/config.yaml` | **不用手写**：容器启动时由 `deploy/docker/entrypoint.js` 拼出 | 后端 | 云端自动 |
+
+## 2. `backend/config.yaml`
+
+「本地」指本机开发，「云端」指 AWS。云端不读你本地这份文件，而是由 `secrets.local.yaml` 加部署注入的值拼成，表里标「云端固定」的项写了也会被覆盖。
+
+| 配置项 | 本地 | 云端 | 说明 |
+|---|---|---|---|
+| `app.port` | 3000 | 3000 | 监听端口 |
+| `app.env` | `development` | 固定 `production` | `development` 时自动建表改表并打印 SQL；`production` 时不自动改表 |
+| `app.mode` | `dev_test` | 固定 `production` | `dev_test`：充值直接到账、不联系支付宝、允许 `email.provider: mock`。`production`：走真实支付宝，必须配 `alipay`，邮件必须是 `ses`。**不写时按 `production` 处理** |
+| `jwt.secret` | **必改** | 部署自动生成 | 随机串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`；后端不会检查它是不是占位符 |
+| `jwt.access_token_expires_in` | `2h` | `2h` | 访问令牌有效期 |
+| `jwt.refresh_token_expires_in` | `30d` | `30d` | 刷新令牌有效期 |
+| `database.url` | `postgresql://用户:密码@localhost:5432/mysecretary` | 部署拼出 | |
+| `llm.provider` | `deepseek` 或 `claude` | 固定 `deepseek` | |
+| `deepseek.api_key` | **必填**（选 deepseek 时） | 来自 `secrets.local.yaml` | 还是占位符 `YOUR_DEEPSEEK_API_KEY` 时后端启动失败 |
+| `deepseek.base_url`、`deepseek.model` | 默认 `https://api.deepseek.com/v1`、`deepseek-chat` | 同左 | 可改成其他 OpenAI 兼容接口或 `deepseek-reasoner` |
+| `claude.api_key` | **必填**（选 claude 时） | 不支持 | 占位符时启动失败 |
+| `claude.base_url`、`claude.model` | 空（官方地址）、`claude-sonnet-4-6` | | 可走 Anthropic 兼容代理 |
+| `email.provider` | `mock` | 固定 `ses` | `mock`：验证码只打在后端日志。`app.mode: production` 时设为 `mock` 会拒绝启动 |
+| `aws_ses.region`、`aws_ses.from_address` | 仅 `ses` 时需要 | 部署注入 | 凭证不写在这里，走 AWS 默认凭证链（环境变量 `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`、`AWS_PROFILE` 或实例角色），需要 `ses:SendEmail` 权限 |
+| `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | `dev_test` 下不用 | **五项必填** | 获取方法见 [AWS 部署](aws-deployment.md) 第 2 步；缺一项后端拒绝启动并点名缺哪项 |
+| `alipay.gateway` | 不写 | 不写 | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
+| `batch_compute.window_start_hour`、`window_end_hour` | 默认 2、5 | 默认 2、5 | 聊天暂停的窗口（小时，含起不含止）；两个值相同等于关掉它 |
+| `apple_iap.*` | 用不到 | 用不到 | 苹果内购保留了代码，目前未开放 |
+| `redis.url` | 用不到 | 用不到 | 历史遗留，代码不读它，可以不装 Redis |
+| `batch_compute.cron_start` | 不生效 | 不生效 | 夜间排期的时间目前写死在代码里（每天 02:00），改它没有用 |
+
+## 3. 前端：构建参数与签名
+
+**`--dart-define`**（`flutter run` 和 `flutter build` 都能带）：
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `API_BASE_URL` | `https://mysecretary.curryxu.com/api` | 后端地址，**含 `/api` 前缀**。连本机、连你自己的云端都用它 |
+| `ALIPAY_SANDBOX` | `false` | 设为 `true` 时支付 SDK 连支付宝沙箱；正式包绝不能加 |
+
+**`frontend/android/key.properties`**（打正式 APK 必需，没有它构建出的 APK 没有签名，装不上）：
+
+```properties
+storeFile=/绝对路径/你的密钥库.jks
+storePassword=……
+keyAlias=……
+keyPassword=……
+```
+
+## 4. `deploy/deploy.local.env`
+
+被每个部署脚本 `source`。
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `BUDGET_EMAIL` | 无，**必填** | 预算告警、SES 申请的联系邮箱 |
+| `SES_SANDBOX_RECIPIENTS` | 空 | SES 还在沙盒时能收到验证码的邮箱，逗号分隔；每个都要点 AWS 发来的确认链接 |
+| `DOMAIN_NAME` | `mysecretary.curryxu.com`（作者的） | **改成你的**。后端地址 |
+| `HOSTED_ZONE_NAME` | `curryxu.com`（作者的） | **改成你的**。Route 53 里的托管区域名；同时是 SES 发信身份 |
+| `SES_FROM_ADDRESS` | `no-reply@curryxu.com`（作者的） | **改成你的**。必须在 `HOSTED_ZONE_NAME` 之下 |
+| `SES_WEBSITE_URL` | 作者的主页 | **改成你的**。SES 生产权限申请里填的网站 |
+| `BUDGET_LIMIT_USD` | 70 | 月预算（美元） |
+| `EXPECTED_ACCOUNT_ID` | 空 | 非空时，凭证不属于这个账号就拒绝运行 |
+| `SECRETS_FILE` | `deploy/secrets.local.yaml` | 个人配置文件路径 |
+| `DB_SSLMODE` | `verify-full` | 连 RDS 的 TLS 校验强度，真连不上才改成 `no-verify` |
+| `PROJECT_NAME` | `mysecretary` | 所有资源的名字前缀，一般不用改 |
+| `AWS_REGION` | `ap-southeast-1` | 固定，设成别的脚本会拒绝 |
+
+## 5. `deploy/secrets.local.yaml`
+
+整个文件原样上传到 Secrets Manager 的 `mysecretary/app-config`，容器启动时读出来和部署注入的值合并。
+
+| 键 | 必填 | 说明 |
+|---|---|---|
+| `deepseek.api_key` | 是 | 云端固定用 DeepSeek |
+| `deepseek.model`、`deepseek.base_url` | 否 | 默认 `deepseek-chat` |
+| `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
+| `alipay.gateway` | 否 | 沙箱才写 |
+| `jwt.*` 等 | 否 | 可以覆盖开发期设置；`jwt.secret` 由部署注入，写了也被覆盖 |
+
+改了这个文件后：
+
+```bash
+deploy/deploy.sh secrets   # 上传
+deploy/restart.sh          # 容器启动时才读配置，所以要滚动重启
+```
+
+## 6. 命令速查
+
+| 目的 | 命令 |
+|---|---|
+| 启动后端（开发） | `cd backend && npm install --legacy-peer-deps && npm run start:dev` |
+| 后端生产模式 | `npm run build && npm run start:prod` |
+| 后端测试 | `npm test`（Node 24） |
+| 灌入本地套餐 | `psql "<database.url>" -f backend/migrations/2026-12-01-alipay-orders.sql`，再执行 `2026-12-02-alipay-package-pricing.sql` |
+| 运行 App 连本机 | `flutter run --dart-define=API_BASE_URL=http://localhost:3000/api` |
+| 打正式 APK | `flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api` |
+| 首次部署到 AWS | `deploy/deploy.sh all` |
+| 灌入云端套餐 | `deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql`，再执行 `2026-12-02-alipay-package-pricing.sql` |
+| 发版 | `deploy/release.sh` |
+| 改了个人配置 | `deploy/deploy.sh secrets && deploy/restart.sh` |
+| 看状态 / 日志 | `deploy/status.sh`、`aws logs tail /ecs/mysecretary --since 30m --follow` |
+| 销毁 | `deploy/teardown.sh` |

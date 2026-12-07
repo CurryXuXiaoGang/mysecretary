@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../models/chat_message.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/avatar_widget.dart';
+
+class MessageBubble extends ConsumerWidget {
+  final ChatMessage message;
+  final bool isStreaming;
+
+  const MessageBubble({
+    super.key,
+    required this.message,
+    this.isStreaming = false,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isUser = message.isUser;
+    final c = context.colors;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        mainAxisAlignment: isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!isUser) ...[
+            const AiAvatar(size: 32, fontSize: 22),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isUser ? c.primary : c.card,
+                border: isUser ? null : Border.all(color: c.border),
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(AppRadius.lgValue),
+                  topRight: const Radius.circular(AppRadius.lgValue),
+                  bottomLeft: Radius.circular(isUser ? AppRadius.lgValue : AppRadius.smValue),
+                  bottomRight: Radius.circular(isUser ? AppRadius.smValue : AppRadius.lgValue),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (message.isProactiveGreeting) ...[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.wb_sunny_outlined, size: 14, color: isUser ? c.onPrimaryWeak : c.warning),
+                        const SizedBox(width: 4),
+                        Text(
+                          '智能问候',
+                          style: AppText.micro.copyWith(color: isUser ? c.onPrimaryWeak : c.warning),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  _buildContent(context, isUser),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatTime(message.createdAt),
+                    style: AppText.micro.copyWith(
+                      color: isUser ? c.onPrimaryWeak : c.textWeak,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (isUser) ...[
+            const SizedBox(width: 8),
+            const UserAvatar(size: 32, fontSize: 22),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContent(BuildContext context, bool isUser) {
+    final c = context.colors;
+    final content = message.content + (isStreaming ? '▌' : '');
+    if (isUser) {
+      return Text(
+        content,
+        style: AppText.body.copyWith(color: c.onPrimary),
+      );
+    }
+
+    final lines = content.split('\n');
+    final widgets = <Widget>[];
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (line.trimLeft().startsWith('·')) {
+        widgets.add(_buildTaskLine(context, line));
+        // 条目之间间距小一点
+        if (i < lines.length - 1 && lines[i + 1].trimLeft().startsWith('·')) {
+          widgets.add(const SizedBox(height: 2));
+        } else {
+          widgets.add(const SizedBox(height: 6));
+        }
+      } else if (line.trim().isEmpty) {
+        if (widgets.isNotEmpty) widgets.add(const SizedBox(height: 4));
+      } else {
+        widgets.add(Text(
+          line,
+          style: AppText.body.copyWith(color: c.textPrimary),
+        ));
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: widgets,
+    );
+  }
+
+  Widget _buildTaskLine(BuildContext context, String line) {
+    final c = context.colors;
+    // 格式: · 任务名 · 时间  或  · 任务名
+    final clean = line.trimLeft().substring(1).trim(); // 去掉开头的 ·
+    final parts = clean.split('·');
+    final title = parts.isNotEmpty ? parts[0].trim() : clean;
+    final time = parts.length >= 2 ? parts[1].trim() : null;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: AppRadius.sm,
+        border: Border(
+          left: BorderSide(color: c.primary, width: 3),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: AppText.body.copyWith(color: c.textPrimary, fontWeight: FontWeight.w500),
+            ),
+          ),
+          if (time != null) ...[
+            const SizedBox(width: 8),
+            Text(
+              time,
+              style: AppText.captionStrong.copyWith(color: c.primary),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _formatTime(DateTime dt) {
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(local.year, local.month, local.day);
+    final timeStr = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    if (msgDay == today) return timeStr;
+    final yesterday = today.subtract(const Duration(days: 1));
+    if (msgDay == yesterday) return '昨天 $timeStr';
+    if (local.year == now.year) return '${local.month}月${local.day}日 $timeStr';
+    return '${local.year}年${local.month}月${local.day}日 $timeStr';
+  }
+}

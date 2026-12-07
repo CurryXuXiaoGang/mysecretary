@@ -1,0 +1,27 @@
+import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+
+// main.ts 和集成测试共用，保证测试跑的就是线上的 HTTP 配置
+export function setupApp(app: NestExpressApplication): void {
+  // 所有接口都在 /api 下（https://mysecretary.curryxu.com/api/...）。/health 例外：它只给负载均衡器和 ECS 做
+  // 存活检查，直接打到容器上，留在根路径，这样新旧版本都能通过检查，发布顺序不会造成中断
+  app.setGlobalPrefix('api', { exclude: ['health'] });
+
+  // 经过 ngrok / Nginx 一跳，按 X-Forwarded-For 取真实客户端 IP（登录限流依赖）
+  app.set('trust proxy', 1);
+
+  app.enableCors({
+    origin: '*',
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    preflightContinue: false,
+    optionsSuccessStatus: 204,
+  });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    }),
+  );
+}

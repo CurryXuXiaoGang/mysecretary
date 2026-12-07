@@ -1,0 +1,60 @@
+import { Controller, Get, Patch, Delete, Body, UseGuards, HttpCode } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { UsersService, UpdateSettingsDto } from './users.service';
+import { User } from './entities/user.entity';
+
+@ApiTags('用户')
+@ApiBearerAuth()
+@Controller('users')
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  @Get('me')
+  @ApiOperation({ summary: '获取当前用户信息' })
+  getMe(@CurrentUser() user: User) {
+    return {
+      id: user.id,
+      nickname: user.nickname,
+      avatarUrl: user.avatarUrl,
+      timezone: user.timezone,
+      voiceReplyEnabled: user.voiceReplyEnabled,
+      nightSummaryTime: user.nightSummaryTime,
+      morningGreetingTime: user.morningGreetingTime,
+      sleepStartTime: user.sleepStartTime,
+      sleepEndTime: user.sleepEndTime,
+      workStartTime: user.workStartTime,
+      workEndTime: user.workEndTime,
+      createdAt: user.createdAt,
+    };
+  }
+
+  @Patch('me/settings')
+  @ApiOperation({ summary: '更新用户设置' })
+  async updateSettings(@CurrentUser() user: User, @Body() dto: UpdateSettingsDto) {
+    const updated = await this.usersService.updateSettings(user.id, dto);
+    return { success: true, user: updated };
+  }
+
+  @Get('me/habit')
+  @ApiOperation({ summary: '查看助手记住的习惯' })
+  async getHabit(@CurrentUser() user: User) {
+    return { habit: await this.usersService.getPromptHabit(user.id) };
+  }
+
+  @Delete('me/habit')
+  @HttpCode(200)
+  @ApiOperation({ summary: '清除助手记住的习惯' })
+  async clearHabit(@CurrentUser() user: User) {
+    await this.usersService.clearPromptHabit(user.id);
+    return { success: true };
+  }
+
+  @Delete('me')
+  @HttpCode(200)
+  @ApiOperation({ summary: '注销账户' })
+  async deactivate(@CurrentUser() user: User) {
+    await this.usersService.deactivate(user.id);
+    return { success: true, message: '账户已注销，个人数据已清除' };
+  }
+}

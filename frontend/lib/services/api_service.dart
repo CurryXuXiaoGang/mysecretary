@@ -1,0 +1,315 @@
+import 'dart:convert';
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../config/app_config.dart';
+import '../models/task.dart';
+import '../models/chat_message.dart';
+import '../models/user.dart';
+import '../models/credit_balance.dart';
+import '../models/credit_package.dart';
+import '../models/alipay_order.dart';
+import '../models/order_record.dart';
+import 'billing_api.dart';
+
+class ApiService implements BillingApi {
+  static final ApiService _instance = ApiService._internal();
+  factory ApiService() => _instance;
+  ApiService._internal();
+
+  final _storage = const FlutterSecureStorage();
+  late Dio _dio;
+  HttpClientAdapter? _adapter;
+  void Function()? _on402;
+  void Function()? _onSessionExpired;
+
+  // onSessionExpired：刷新 token 被后端明确拒绝（过期、改密、账号失效）时调用，用来把界面带回登录页
+  // httpClientAdapter 只给测试用：让测试假装服务端
+  void init({void Function()? on402, void Function()? onSessionExpired, HttpClientAdapter? httpClientAdapter}) {
+    _on402 = on402;
+    _onSessionExpired = onSessionExpired;
+    _adapter = httpClientAdapter;
+    _dio = Dio(BaseOptions(
+      baseUrl: AppConfig.apiBaseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+      headers: {'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1'},
+    ));
+
+    if (_adapter != null) _dio.httpClientAdapter = _adapter!;
+
+    _dio.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final token = await _storage.read(key: 'access_token');
+        if (token != null) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+        return handler.next(options);
+      },
+      onError: (e, handler) async {
+        // /auth/* 的 401 是"邮箱或密码错误"之类的业务错误，不是 token 过期，不能触发刷新
+        if (e.response?.statusCode == 401 && !e.requestOptions.path.startsWith('/auth/')) {
+          final refreshed = await _refreshToken();
+          if (refreshed) {
+            final token = await _storage.read(key: 'access_token');
+            e.requestOptions.headers['Authorization'] = 'Bearer $token';
+            final resp = await _dio.fetch(e.requestOptions);
+            return handler.resolve(resp);
+          }
+        }
+        if (e.response?.statusCode == 402) {
+          _on402?.call();
+        }
+        return handler.next(e);
+      },
+    ));
+  }
+
+  Future<bool> _refreshToken() async {
+    final refreshToken = await _storage.read(key: 'refresh_token');
+    if (refreshToken == null) return false;
+    try {
+      final refreshDio = Dio();
+      if (_adapter != null) refreshDio.httpClientAdapter = _adapter!;
+      final resp = await refreshDio.post(
+        '${AppConfig.apiBaseUrl}/auth/refresh',
+        data: {'refreshToken': refreshToken},
+      );
+      await _storage.write(key: 'access_token', value: resp.data['accessToken']);
+      // 服务端每次刷新都会换发新的刷新令牌（有效期重新算 30 天），不保存的话活跃用户 30 天后也会被踢下线。
+      // 只在拿到非空值时才写：secure storage 写入 null 会把本地旧令牌删掉。
+      final newRefreshToken = resp.data['refreshToken'];
+      if (newRefreshToken is String && newRefreshToken.isNotEmpty) {
+        await _storage.write(key: 'refresh_token', value: newRefreshToken);
+      }
+      return true;
+    } on DioException catch (e) {
+      // 只有后端明确拒绝（401）才算会话失效；断网、超时这类错误不清 token、也不踢下线
+      if (e.response?.statusCode == 401) {
+        await logout();
+        _onSessionExpired?.call();
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> saveTokens(String accessToken, String refreshToken) async {
+    await _storage.write(key: 'access_token', value: accessToken);
+    await _storage.write(key: 'refresh_token', value: refreshToken);
+  }
+
+  Future<void> logout() async {
+    await _storage.deleteAll();
+  }
+
+  Future<bool> hasValidToken() async {
+    final token = await _storage.read(key: 'access_token');
+    return token != null;
+  }
+
+  // ---- Auth ----
+
+  // purpose: 'register' | 'reset_password'；返回多少秒后才能再次发送
+  Future<int> sendEmailCode(String email, String purpose) async {
+    final resp = await _dio.post('/auth/email/send-code', data: {'email': email, 'purpose': purpose});
+    return (resp.data as Map<String, dynamic>)['resendAfterSeconds'] as int? ?? 60;
+  }
+
+  Future<Map<String, dynamic>> register(String email, String code, String password) async {
+    final resp = await _dio.post('/auth/register', data: {'email': email, 'code': code, 'password': password});
+    return resp.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    final resp = await _dio.post('/auth/login', data: {'email': email, 'password': password});
+    return resp.data as Map<String, dynamic>;
+  }
+
+  Future<void> resetPassword(String email, String code, String newPassword) async {
+    await _dio.post('/auth/password/reset', data: {'email': email, 'code': code, 'newPassword': newPassword});
+  }
+
+  // ---- Users ----
+
+  Future<AppUser> getMe() async {
+    final resp = await _dio.get('/users/me');
+    return AppUser.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  Future<void> updateSettings(Map<String, dynamic> settings) async {
+    await _dio.patch('/users/me/settings', data: settings);
+  }
+
+  // 助手记住的习惯文字（没有就是空字符串）
+  Future<String> getHabit() async {
+    final resp = await _dio.get('/users/me/habit');
+    return (resp.data as Map<String, dynamic>)['habit'] as String? ?? '';
+  }
+
+  Future<void> clearHabit() async {
+    await _dio.delete('/users/me/habit');
+  }
+
+  Future<void> deleteAccount() async {
+    await _dio.delete('/users/me');
+  }
+
+  // ---- Tasks ----
+
+  Future<List<Task>> getTodayTasks() async {
+    final resp = await _dio.get('/tasks/today');
+    final data = resp.data as Map<String, dynamic>;
+    final tasks = data['tasks'] as List<dynamic>;
+    return tasks.map((t) => Task.fromJson(t as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<Task>> getUpcomingTasks() async {
+    final resp = await _dio.get('/tasks/upcoming');
+    final data = resp.data as Map<String, dynamic>;
+    final tasks = data['tasks'] as List<dynamic>;
+    return tasks.map((t) => Task.fromJson(t as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<Task>> getTasksByDate(String date) async {
+    final resp = await _dio.get('/tasks', queryParameters: {'date': date});
+    final data = resp.data as Map<String, dynamic>;
+    final tasks = data['tasks'] as List<dynamic>;
+    return tasks.map((t) => Task.fromJson(t as Map<String, dynamic>)).toList();
+  }
+
+  Future<Map<String, int>> getCalendarMarks(String month) async {
+    final resp = await _dio.get('/tasks/calendar-marks', queryParameters: {'month': month});
+    final data = resp.data as Map<String, dynamic>;
+    final marks = data['marks'] as Map<String, dynamic>;
+    return marks.map((k, v) => MapEntry(k, v as int));
+  }
+
+  Future<Map<String, dynamic>> getTaskDetail(String taskId) async {
+    final resp = await _dio.get('/tasks/$taskId');
+    return resp.data as Map<String, dynamic>;
+  }
+
+  // ---- Chat ----
+
+  Future<List<ChatMessage>> getChatHistory({String? beforeId, int limit = 20}) async {
+    final params = <String, dynamic>{'limit': limit};
+    if (beforeId != null) params['before_id'] = beforeId;
+    final resp = await _dio.get('/chat/messages', queryParameters: params);
+    final data = resp.data as List<dynamic>;
+    return data.map((m) => ChatMessage.fromJson(m as Map<String, dynamic>)).toList();
+  }
+
+  Stream<Map<String, dynamic>> sendMessage(String content, {int inputType = 1}) async* {
+    final token = await _storage.read(key: 'access_token');
+    final client = Dio(BaseOptions(
+      baseUrl: AppConfig.apiBaseUrl,
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'ngrok-skip-browser-warning': '1',
+      },
+      responseType: ResponseType.stream,
+      validateStatus: (status) => status != null && status < 400,
+    ));
+
+    try {
+      final response = await client.post(
+        '/chat/messages',
+        data: {'content': content, 'inputType': inputType},
+      );
+
+      final stream = response.data.stream as Stream<List<int>>;
+      String buffer = '';
+      await for (final chunk in stream) {
+        buffer += utf8.decode(chunk);
+        while (buffer.contains('\n\n')) {
+          final idx = buffer.indexOf('\n\n');
+          final line = buffer.substring(0, idx).trim();
+          buffer = buffer.substring(idx + 2);
+          if (line.startsWith('data: ')) {
+            try {
+              final data = jsonDecode(line.substring(6)) as Map<String, dynamic>;
+              yield data;
+            } catch (_) {}
+          }
+        }
+      }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 402) {
+        yield {'type': 'error', 'code': 'insufficient_credits'};
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  // ---- Calendar Sync ----
+
+  Future<void> reportCalendarSyncAck(String syncDate, int taskCount, int status) async {
+    await _dio.post('/calendar-sync/ack', data: {
+      'syncDate': syncDate,
+      'taskCount': taskCount,
+      'status': status,
+    });
+  }
+
+  // ---- Billing ----
+
+  @override
+  Future<CreditBalance> getBalance() async {
+    final resp = await _dio.get('/billing/quota');
+    return CreditBalance.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<List<CreditPackage>> getPackages() async {
+    final resp = await _dio.get('/billing/packages');
+    return (resp.data as List).map((e) => CreditPackage.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  @override
+  Future<AlipayOrder> createAlipayOrder({required String packageCode}) async {
+    final resp = await _dio.post('/billing/alipay/orders', data: {'packageCode': packageCode});
+    return AlipayOrder.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<AlipayOrderStatus> getAlipayOrder(String orderId) async {
+    final resp = await _dio.get('/billing/alipay/orders/$orderId');
+    return AlipayOrderStatus.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  @override
+  Future<List<OrderRecord>> getOrders() async {
+    final resp = await _dio.get('/billing/orders');
+    final orders = (resp.data as Map<String, dynamic>)['orders'] as List;
+    return orders.map((e) => OrderRecord.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  @override
+  Future<RefundResult> refundOrder(String orderId) async {
+    final resp = await _dio.post('/billing/orders/$orderId/refund');
+    return RefundResult.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> verifyIap(String receiptData, String productId) async {
+    final resp = await _dio.post('/billing/iap/verify', data: {
+      'receiptData': receiptData,
+      'productId': productId,
+    });
+    return resp.data as Map<String, dynamic>;
+  }
+
+  // ---- Legal ----
+
+  Future<Map<String, dynamic>> legalGet(String path) async {
+    final resp = await _dio.get(path);
+    return resp.data as Map<String, dynamic>;
+  }
+
+  Future<void> legalAgree(String version) async {
+    await _dio.post('/legal/agree', data: {'version': version});
+  }
+}
