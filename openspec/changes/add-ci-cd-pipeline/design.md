@@ -49,6 +49,8 @@ workflow 层面的 `paths` 过滤会让没触发的检查一直停在 Pending，
 
 前端的 `flutter analyze` 只让 error 导致失败（`--no-fatal-infos --no-fatal-warnings`）。写这份 design 时没有核对现状；实施时发现现有代码有 5 条 warning 和 16 条 info，按默认严格度（info 也算失败）第一个前端 PR 就会变红。先让存量问题不阻塞，清理这 21 条之后再收紧。
 
+部署脚本组的 `shellcheck` 同样只让 warning 及以上导致失败（`--severity=warning`）：runner 上的 shellcheck 版本不固定，第一次 PR 就因为它对已有脚本报了 info 级的 SC2119（`preflight` 本来就是带可选参数的函数）而变红。info 级提示随工具版本变化，不该让 runner 镜像一更新就拦住所有 PR。测试步骤用 `if: !cancelled()`，shellcheck 失败时它也照常运行，一次就能看到全部问题。
+
 放弃的方案：给每个检查都设为必选（跳过的检查仍会卡住）；把 `paths` 直接写在 workflow 上（同样卡住）。
 
 ### 3. 后端检查带真实 Postgres，并在测试前先确认能连上

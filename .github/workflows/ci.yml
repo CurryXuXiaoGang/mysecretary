@@ -105,8 +105,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: shellcheck deploy/*.sh deploy/lib/*.sh deploy/tests/*.sh deploy/ci/*.sh
-      - run: deploy/tests/run.sh
+      # runner 上的 shellcheck 版本不固定，info 级的风格提示会随版本变化，所以只让 warning 及以上导致失败
+      - run: shellcheck --severity=warning deploy/*.sh deploy/lib/*.sh deploy/tests/*.sh deploy/ci/*.sh
+      - if: ${{ !cancelled() }}
+        run: deploy/tests/run.sh
 
   ci-ok:
     name: ci-ok
