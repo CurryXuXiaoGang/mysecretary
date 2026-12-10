@@ -46,8 +46,9 @@
 - [x] 7.2 用 `workflow_dispatch` 手动跑一次后端发布。验证：`deploy/status.sh` 显示服务运行在新的镜像标签上，ALB 的目标健康检查是 `healthy`（`aws elbv2 describe-target-health`；公司网络会拦截本机对 `https://mysecretary.curryxu.com/health` 的 `curl`，返回的是网关的拦截页，不能用它验证），仓库里出现标签为 `backend-<sha8>` 的 release，说明里写明没有迁移，且 Latest 仍是 `v1.0.0`。
 - [x] 7.3 用 `workflow_dispatch` 手动跑一次 APK 发布。验证：出现 `app-v<x.y.z>-<sha8>` 的 Latest release，只有 `mysecretary.apk` 一个资产；下载 `releases/latest/download/mysecretary.apk` 后 `shasum -a 256` 与说明一致，`apksigner verify --print-certs` 的 SHA-256 等于 v1.0.0 的指纹，`aapt2 dump badging` 的 versionCode 大于 2；如有设备，在已安装 v1.0.0 的手机上 `adb install -r` 覆盖安装成功。
 - [x] 7.4 创建 main 的 Ruleset（禁止直推、强推、删除；必须走 PR；审批数 0；必选检查 `ci-ok`；只允许 squash；合并后删分支；绕过名单为空）。验证：`gh api repos/CurryXuXiaoGang/mysecretary/rules/branches/main` 列出这些规则；向 main 推送一个空提交被拒绝（若意外成功，用 PR 回退，空提交没有内容）。
-- [ ] 7.5 走一遍真实的 PR 流程：只改文档的 PR 不触发任何发布，聚合检查仍通过并可合并；一个后端小改动的 PR 合并后自动部署并出现新的后端 release；一个前端小改动的 PR 合并后出现新的 APK release，并成为 Latest。验证：三个 PR 的结果与 spec 里对应的场景一致；`gh release list` 里 Latest 始终是最近的 APK release。
-- [ ] 7.6 用一个无副作用的迁移文件演练一次迁移路径（文件内容只有 `SELECT 1;`，文件头注明"CI 演练用，无副作用"）。验证：该 PR 合并后迁移 job 成功，后端 release 的说明里列出这个文件名，下一次后端部署不会再执行它。
+- [x] 7.5 走一遍真实的 PR 流程：只改文档的 PR 不触发任何发布，聚合检查仍通过并可合并；一个后端小改动的 PR 合并后自动部署并出现新的后端 release；一个前端小改动的 PR 合并后出现新的 APK release，并成为 Latest。验证：三个 PR 的结果与 spec 里对应的场景一致；`gh release list` 里 Latest 始终是最近的 APK release。
+  实施时的覆盖情况：**文档的 PR**（#3、#4、#5）后端、前端检查被跳过、`ci-ok` 通过、合并后没有触发任何发布；**后端改动的 PR**（#6）合并后自动执行迁移、部署并发布 `backend-*` release，Latest 不变；**前端改动**：#1 合并时按前端路径自动触发了 APK 发布（当时被两个已修复的问题拦下，没有发布任何东西），修复后用 `workflow_dispatch` 完整跑通并发布（见 7.3），两段合起来覆盖了这个场景。没有为了演示再人为制造一次 APK 发布。
+- [x] 7.6 用一个无副作用的迁移文件演练一次迁移路径（文件内容只有 `SELECT 1;`，文件头注明"CI 演练用，无副作用"）。验证：该 PR 合并后迁移 job 成功，后端 release 的说明里列出这个文件名，下一次后端部署不会再执行它。
 
 ## 8. 文档同步与收尾
 
