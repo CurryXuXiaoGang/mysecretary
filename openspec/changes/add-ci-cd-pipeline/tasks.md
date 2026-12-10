@@ -7,7 +7,7 @@
 ## 2. AWS 与 GitHub 凭证配置（一次性，由我用本机已登录的 `aws` 和 `gh` 执行，你只审阅权限策略）
 
 - [x] 2.1 从 `deploy/cfn/app.yaml` 和 `deploy/*.sh`、`deploy/lib/common.sh` 实际调用的 AWS 命令推导部署角色的最小权限策略，写成可审阅的 JSON 文件放在 `deploy/ci/` 下，资源按 `mysecretary-*` 名称前缀限定。把权限策略和 2.2 的信任策略全文贴给你，**等你明确同意之后才进入 2.2**。验证：每条权限在文件旁的说明里都对应到一个脚本命令或模板资源；你已明确同意。
-- [x] 2.2 （在你同意 2.1 之后）由我用本机已登录的 `aws` 创建 GitHub OIDC 身份提供商和部署角色，并附上 2.1 的策略；信任策略限定受众，且 `sub` 为 `repo:CurryXuXiaoGang/mysecretary:environment:production`。验证：`aws iam get-role` 显示的信任策略里有这个 `sub` 条件；`aws iam list-attached-role-policies`（或内联策略）里只有 2.1 的策略；`aws iam list-open-id-connect-providers` 里出现 GitHub 的提供商。
+- [x] 2.2 （在你同意 2.1 之后）由我用本机已登录的 `aws` 创建 GitHub OIDC 身份提供商和部署角色，并附上 2.1 的策略；信任策略限定受众，且 `sub` 为 `repo:CurryXuXiaoGang@363370841/mysecretary@1487132900:environment:production`（仓库用的是不可变主体声明，带账号和仓库 ID；最初写成按名字的格式，第一次真实发布时被 AWS 拒绝才发现，见 design 决策 12）。验证：`aws iam get-role` 显示的信任策略里有这个 `sub` 条件；`aws iam list-attached-role-policies`（或内联策略）里只有 2.1 的策略；`aws iam list-open-id-connect-providers` 里出现 GitHub 的提供商。
 - [x] 2.3 由我用本机已登录的 `gh`（`CurryXuXiaoGang` 账号）创建 `production` Environment，部署分支限定为 `main`，写入 secrets（`AWS_ROLE_ARN`、`EXPECTED_ACCOUNT_ID`、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`）和变量（`ANDROID_CERT_SHA256`）。密钥库和三个值直接从 `~/.android-keystores/mysecretary/` 下的文件经管道写入 GitHub，不显示在输出里，也不经过我的对话；`EXPECTED_ACCOUNT_ID` 由 `aws sts get-caller-identity` 取得。验证：`gh api repos/CurryXuXiaoGang/mysecretary/environments/production` 显示部署分支策略仅 `main`；`gh secret list --env production` 列出上述 6 项；`gh variable list --env production` 有 `ANDROID_CERT_SHA256`；仓库级别的 `gh secret list` 为空。
 
 ## 3. 仓库内的准备改动
@@ -42,10 +42,10 @@
 
 ## 7. 合并、开启保护与端到端验证
 
-- [ ] 7.1 把以上所有改动通过一个 PR 合并到 main（此时保护还没开）。验证：PR 页面上 `ci-ok` 出现并通过；合并后 main 上有三个 workflow 文件。
-- [ ] 7.2 用 `workflow_dispatch` 手动跑一次后端发布。验证：`deploy/status.sh` 显示服务运行在新的镜像标签上，`curl -s -o /dev/null -w '%{http_code}' https://mysecretary.curryxu.com/health` 返回 200，仓库里出现标签为 `backend-<sha8>` 的 release，说明里写明没有迁移，且 Latest 仍是 `v1.0.0`。
-- [ ] 7.3 用 `workflow_dispatch` 手动跑一次 APK 发布。验证：出现 `app-v<x.y.z>-<sha8>` 的 Latest release，只有 `mysecretary.apk` 一个资产；下载 `releases/latest/download/mysecretary.apk` 后 `shasum -a 256` 与说明一致，`apksigner verify --print-certs` 的 SHA-256 等于 v1.0.0 的指纹，`aapt2 dump badging` 的 versionCode 大于 2；如有设备，在已安装 v1.0.0 的手机上 `adb install -r` 覆盖安装成功。
-- [ ] 7.4 创建 main 的 Ruleset（禁止直推、强推、删除；必须走 PR；审批数 0；必选检查 `ci-ok`；只允许 squash；合并后删分支；绕过名单为空）。验证：`gh api repos/CurryXuXiaoGang/mysecretary/rules/branches/main` 列出这些规则；向 main 推送一个空提交被拒绝（若意外成功，用 PR 回退，空提交没有内容）。
+- [x] 7.1 把以上所有改动通过一个 PR 合并到 main（此时保护还没开）。验证：PR 页面上 `ci-ok` 出现并通过；合并后 main 上有三个 workflow 文件。
+- [ ] 7.2 用 `workflow_dispatch` 手动跑一次后端发布。验证：`deploy/status.sh` 显示服务运行在新的镜像标签上，ALB 的目标健康检查是 `healthy`（`aws elbv2 describe-target-health`；公司网络会拦截本机对 `https://mysecretary.curryxu.com/health` 的 `curl`，返回的是网关的拦截页，不能用它验证），仓库里出现标签为 `backend-<sha8>` 的 release，说明里写明没有迁移，且 Latest 仍是 `v1.0.0`。
+- [x] 7.3 用 `workflow_dispatch` 手动跑一次 APK 发布。验证：出现 `app-v<x.y.z>-<sha8>` 的 Latest release，只有 `mysecretary.apk` 一个资产；下载 `releases/latest/download/mysecretary.apk` 后 `shasum -a 256` 与说明一致，`apksigner verify --print-certs` 的 SHA-256 等于 v1.0.0 的指纹，`aapt2 dump badging` 的 versionCode 大于 2；如有设备，在已安装 v1.0.0 的手机上 `adb install -r` 覆盖安装成功。
+- [x] 7.4 创建 main 的 Ruleset（禁止直推、强推、删除；必须走 PR；审批数 0；必选检查 `ci-ok`；只允许 squash；合并后删分支；绕过名单为空）。验证：`gh api repos/CurryXuXiaoGang/mysecretary/rules/branches/main` 列出这些规则；向 main 推送一个空提交被拒绝（若意外成功，用 PR 回退，空提交没有内容）。
 - [ ] 7.5 走一遍真实的 PR 流程：只改文档的 PR 不触发任何发布，聚合检查仍通过并可合并；一个后端小改动的 PR 合并后自动部署并出现新的后端 release；一个前端小改动的 PR 合并后出现新的 APK release，并成为 Latest。验证：三个 PR 的结果与 spec 里对应的场景一致；`gh release list` 里 Latest 始终是最近的 APK release。
 - [ ] 7.6 用一个无副作用的迁移文件演练一次迁移路径（文件内容只有 `SELECT 1;`，文件头注明"CI 演练用，无副作用"）。验证：该 PR 合并后迁移 job 成功，后端 release 的说明里列出这个文件名，下一次后端部署不会再执行它。
 
