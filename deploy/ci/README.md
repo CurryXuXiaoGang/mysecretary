@@ -8,7 +8,7 @@ GitHub Actions 通过 OIDC 扮演一个 AWS 角色（`mysecretary-github-deploy`
 
 ## 权限从哪来
 
-这些权限不是估出来的：核对依据是 2026-12-02 一次真实发版时你的账号在 CloudTrail 里的 API 调用记录（含 CloudFormation 代你发出的调用），再加上脚本里的命令。
+这些权限不是估出来的：核对依据是 2026-12-02 一次真实发版时你的账号在 CloudTrail 里的 API 调用记录（含 CloudFormation 代你发出的调用），再加上脚本里的命令。**查 CloudTrail 要同时看 `ap-southeast-1` 和 `us-east-1`**：IAM 是全局服务，它的事件只记录在 `us-east-1`；第一次只查了 `ap-southeast-1`，漏掉了 4 个只读 IAM 调用，第一次真实发布因此被拒绝。
 
 | 语句 | 动作 | 来源 |
 |---|---|---|
@@ -17,6 +17,7 @@ GitHub Actions 通过 OIDC 扮演一个 AWS 角色（`mysecretary-github-deploy`
 | `EcsTaskDefinitionsAndReads` | 注册和注销任务定义、读集群和部署状态 | CloudFormation 更新任务定义时代发的调用（CloudTrail） |
 | `EcsUpdateBackendService` | 更新并读取后端服务 | CloudFormation 更新服务；`ecs wait services-stable`、`describe-services` |
 | `EcsRunOneOffTask`、`EcsDescribeTasks` | 在 `mysecretary` 集群里运行一次性任务并等它结束 | `common.sh` 的 `run_oneoff_task`（`admin-run-sql.sh` 用它执行迁移） |
+| `ReadAppStackRolesForStackUpdate` | 只读应用栈的两个角色（`GetRole`、`GetRolePolicy`、`ListAttachedRolePolicies`、`ListRolePolicies`） | CloudFormation 替换任务定义时要解析执行角色的 ARN，代发的 4 个只读 IAM 调用（CloudTrail，在 `us-east-1`）。没有它，更新会在任何新任务启动之前失败并回滚 |
 | `PassTaskRolesToEcsOnly` | 把应用栈的两个任务角色交给 ECS | 注册任务定义和运行任务时必需，只能传给 `ecs-tasks.amazonaws.com` |
 | `ReadNetworkForStackUpdate` | 读 VPC、子网、安全组、负载均衡器目标组 | `lookup_network`；CloudTrail 里 CloudFormation 代发的只读调用 |
 | `ReadOneOffTaskLogs` | 读一次性任务的日志 | `run_oneoff_task` 的 `logs get-log-events` |
@@ -24,7 +25,7 @@ GitHub Actions 通过 OIDC 扮演一个 AWS 角色（`mysecretary-github-deploy`
 
 ## 故意不给的权限
 
-- **任何 IAM 写操作**（创建角色、改角色策略、改信任关系、挂托管策略）：一次正常发版（换镜像标签）用不到。给了就等于这个角色能给自己提权，所以不给。
+- **任何 IAM 写操作**（创建角色、改角色策略、改信任关系、挂托管策略）：一次正常发版（换镜像标签）用不到。给了就等于这个角色能给自己提权，所以不给。唯一的 IAM 权限是上表里对应用栈两个角色的 4 个只读动作，和只能把这两个角色传给 ECS 的 `PassRole`。
 - **读取密钥内容**（`GetSecretValue`）：应用密钥只给运行中的容器，CI 只确认它存在。
 - **删栈、改基础栈**（`DeleteStack`、对 `mysecretary-base` 的任何变更）、**创建或删除服务**、**RDS、Route 53、SES、S3**。
 - **新增或修改告警、日志组、指标过滤器**：这些资源在 `deploy/cfn/app.yaml` 里，改它们时 CloudFormation 会需要额外权限。

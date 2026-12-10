@@ -132,7 +132,8 @@ squash 合并后的 main 和 PR 检查时的基底可能不同（决策 1 没开
 - GitHub 里只存 `AWS_ROLE_ARN`、`EXPECTED_ACCOUNT_ID`（后端用），`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`（APK 用），都放在 `production` Environment，且该 Environment 的部署分支限定为 `main`。
 - AWS 角色信任策略：身份提供商是 GitHub OIDC，条件限定受众，且 `sub` 为 `repo:CurryXuXiaoGang@363370841/mysecretary@1487132900:environment:production`（用了 Environment 之后 `sub` 里是 Environment 名，而不是分支名）。
   `sub` 里带账号和仓库的数字 ID，是因为这个仓库的 OIDC 主体声明是不可变格式（`gh api repos/<仓库>/actions/oidc/customization/sub` 里 `use_immutable_subject` 为 true）。最初按名字写成 `repo:CurryXuXiaoGang/mysecretary:…`，第一次真实发布时 AWS 拒绝扮演角色，才发现格式不对。用 ID 比用名字更安全：仓库改名、转让，或别人抢注同名仓库，都不会让信任关系漂移。再加上 Environment 本身只允许 `main`，所以实际只有 main 上的发布任务能扮演它。
-- 角色权限用自定义策略，按资源名限定。依据是 2026-12-02 一次真实发版在 CloudTrail 里的 API 调用（含 CloudFormation 代发的）加上脚本里的命令，模板在 `deploy/ci/`：推送 ECR 镜像、更新应用栈、注册任务定义、更新服务、运行一次性任务、读 VPC/子网/目标组、读一次性任务日志、查应用配置密钥是否存在，以及只能传给 `ecs-tasks.amazonaws.com` 的 `iam:PassRole`。
+- 角色权限用自定义策略，按资源名限定。依据是 2026-12-02 一次真实发版在 CloudTrail 里的 API 调用（含 CloudFormation 代发的）加上脚本里的命令，模板在 `deploy/ci/`：推送 ECR 镜像、更新应用栈、注册任务定义、更新服务、运行一次性任务、读 VPC/子网/目标组、读一次性任务日志、查应用配置密钥是否存在，只能传给 `ecs-tasks.amazonaws.com` 的 `iam:PassRole`，以及对应用栈两个角色的 4 个**只读** IAM 动作（`GetRole`、`GetRolePolicy`、`ListAttachedRolePolicies`、`ListRolePolicies`）：CloudFormation 替换任务定义时要解析执行角色的 ARN。
+  最后这一项是第一次真实发布被拒绝后才补上的：IAM 是全局服务，它的事件只记录在 `us-east-1`，最初只查了 `ap-southeast-1` 的 CloudTrail，漏掉了。以后核对权限必须同时查这两个区域。
   **故意不含任何 IAM 写操作**（创建角色、改角色策略和信任关系、挂托管策略）：一次换镜像标签的常规发版用不到它，给了就等于这个角色能给自己提权；也不含读密钥内容、删栈、改基础栈、创建或删除服务。这是实施时对原先"含 IAM 创建和传递"的修改。代价是：PR 改了 `app.yaml` 里的角色、告警或日志组时，自动部署会因 AccessDenied 失败并自动回滚，改用本机管理员凭证运行一次 `deploy/release.sh`。
   放弃的方案：给 IAM 写权限再加权限边界（要改 `app.yaml`，超出本变更）。用 AWS 策略模拟器验证了 54 条放行和拒绝断言，其中包括 IAM 写操作、读密钥内容、对基础栈的变更都被拒绝。
 - workflow 默认令牌权限为只读（顶层 `permissions: contents: read`），只有创建 release 的 job 声明 `contents: write`，取得 AWS 凭证的 job 声明 `id-token: write`。
