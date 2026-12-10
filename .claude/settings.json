@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(nvm use *)",
+      "Bash(source ~/.nvm/nvm.sh)",
+      "Bash(openspec validate *)",
+      "Bash(export PATH=\"$HOME/.nvm/versions/node/v24.16.0/bin:$PATH\")",
+      "Bash(openspec instructions *)",
+      "Bash(openspec status *)",
+      "Bash(openspec list *)",
+      "Bash(shasum *)",
+      "Bash(adb devices *)",
+      "Bash(dig +short *)",
+      "Bash(export PATH=$HOME/.nvm/versions/node/v24.16.0/bin:$PATH)",
+      "Bash(aws logs filter-log-events *)",
+      "Bash(aws sesv2 get-account *)",
+      "Bash(aws sesv2 get-email-identity *)",
+      "Bash(aws logs tail *)",
+      "Bash(unzip -p *)",
+      "Bash(adb reverse --list)",
+      "Bash(openspec --version)",
+      "Bash(aws --version)",
+      "Bash(unzip -l *)",
+      "Bash(unzip -tq *)"
+    ]
+  }
+}
