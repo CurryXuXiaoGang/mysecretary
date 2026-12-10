@@ -24,7 +24,7 @@ setup_stubs() {
   : >"$STUB_LOG"
   export STUB_DIR STUB_LOG TEST_TMP
   unset AWS_REGION AWS_DEFAULT_REGION AWS_PROFILE DESIRED_COUNT DEPLOY_REPO_ROOT
-  unset STUB_AWS_VERSION STUB_DOCKER_INFO_RC STUB_STACK_STATUS STUB_TASK_EXIT STUB_CURL_CODE
+  unset STUB_AWS_VERSION STUB_DOCKER_INFO_RC STUB_STACK_STATUS STUB_TASK_EXIT STUB_CURL_CODE STUB_GH_VIEW_RC STUB_GH_RC
 
   cat >"$STUB_DIR/bin/aws" <<'EOF'
 #!/usr/bin/env bash
@@ -59,7 +59,19 @@ EOF
 echo "curl $*" >>"$STUB_LOG"
 printf '%s' "${STUB_CURL_CODE:-200}"
 EOF
-  chmod +x "$STUB_DIR/bin/aws" "$STUB_DIR/bin/docker" "$STUB_DIR/bin/curl"
+  # gh：记录调用，把 --notes-file 的内容留在 $STUB_DIR/notes.txt；"release view"默认表示 release 不存在（退出 1）
+  cat >"$STUB_DIR/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >>"$STUB_LOG"
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "--notes-file" ]; then cp "$a" "$STUB_DIR/notes.txt"; fi
+  prev="$a"
+done
+if [ "${1:-}" = "release" ] && [ "${2:-}" = "view" ]; then exit "${STUB_GH_VIEW_RC:-1}"; fi
+exit "${STUB_GH_RC:-0}"
+EOF
+  chmod +x "$STUB_DIR/bin/aws" "$STUB_DIR/bin/docker" "$STUB_DIR/bin/curl" "$STUB_DIR/bin/gh"
 }
 
 teardown_stubs() {
@@ -151,6 +163,14 @@ make_git_repo() {
   git -C "$dir" add file.txt backend/src/app.ts
   git -C "$dir" commit -q -m init
   printf '%s\n' "$dir"
+}
+
+# 在 $REPO（调用方设置成 make_git_repo 的返回值）里提交一个文件：commit_file 路径 内容 [提交说明]
+commit_file() {
+  mkdir -p "$REPO/$(dirname "$1")"
+  printf '%s\n' "$2" >"$REPO/$1"
+  git -C "$REPO" add "$1"
+  git -C "$REPO" commit -q -m "${3:-change}"
 }
 
 # run 命令 [参数...] → 结果在 $OUT（合并后的输出）和 $RC（退出码）；标准输入取自 $RUN_STDIN（默认空）

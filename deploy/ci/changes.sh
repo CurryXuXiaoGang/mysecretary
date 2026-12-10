@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# 判断一个 PR 改动了哪几组，每行输出一个 key=true|false，可以直接追加到 $GITHUB_OUTPUT。
+# 用法：changes.sh <基准提交> <PR 提交>（三点比较，只看 PR 自己的改动）
+# 改了 .github/ 时三组全跑，因为无法判断这次改动影响哪一组。
+set -euo pipefail
+
+base="${1:?用法：changes.sh <基准提交> <PR 提交>}"
+head="${2:?用法：changes.sh <基准提交> <PR 提交>}"
+
+changed="$(git diff --name-only "${base}...${head}")"
+
+backend=false
+frontend=false
+deploy_scripts=false
+while IFS= read -r path; do
+  [ -n "$path" ] || continue
+  case "$path" in
+    .github/*)
+      backend=true
+      frontend=true
+      deploy_scripts=true
+      ;;
+    backend/* | .dockerignore) backend=true ;;
+    deploy/docker/*)
+      backend=true
+      deploy_scripts=true
+      ;;
+    deploy/*) deploy_scripts=true ;;
+    frontend/*) frontend=true ;;
+  esac
+done <<<"$changed"
+
+printf 'backend=%s\nfrontend=%s\ndeploy_scripts=%s\n' "$backend" "$frontend" "$deploy_scripts"
