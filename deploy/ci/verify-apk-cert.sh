@@ -22,15 +22,19 @@ if ! out="$("$apksigner" verify --print-certs "$apk" 2>&1)"; then
   exit 1
 fi
 
-actual="$(printf '%s\n' "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
-if [ -z "$actual" ]; then
+# 不同版本的 apksigner 输出格式不同："Signer #1 certificate SHA-256 digest: …" 或 "V2 Signer: certificate SHA-256 digest: …"
+digests="$(printf '%s\n' "$out" | sed -n -E 's/^.*certificate SHA-256 digest: ([0-9A-Fa-f:]+).*$/\1/p')"
+if [ -z "$digests" ]; then
   echo "没能从 apksigner 的输出里读到证书指纹：${out}" >&2
   exit 1
 fi
 
-actual_norm="$(normalize "$actual")"
-if [ "$actual_norm" != "$expected_norm" ]; then
-  echo "签名证书指纹不符：期望 ${expected_norm}，实际 ${actual_norm}。" >&2
-  exit 1
-fi
-echo "签名证书指纹一致：${actual_norm}"
+# 输出里有多个签名者（v1/v2/v3）时，每一个都必须是预期的证书
+while IFS= read -r digest; do
+  actual_norm="$(normalize "$digest")"
+  if [ "$actual_norm" != "$expected_norm" ]; then
+    echo "签名证书指纹不符：期望 ${expected_norm}，实际 ${actual_norm}。" >&2
+    exit 1
+  fi
+done <<<"$digests"
+echo "签名证书指纹一致：${expected_norm}"

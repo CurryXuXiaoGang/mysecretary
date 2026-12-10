@@ -16,6 +16,17 @@ case "${STUB_APKSIGNER_MODE:-signed}" in
     echo "Signer #1 certificate SHA-256 digest: ${STUB_FINGERPRINT}"
     echo "Signer #1 certificate SHA-1 digest: 7add69230cb26240ffa8c01644bf19c0bdee4da4"
     ;;
+  v2format)
+    # 另一个版本的 apksigner（GitHub runner 上的）用的格式
+    echo "V2 Signer: certificate DN: CN=mysecretary, OU=Mobile"
+    echo "V2 Signer: certificate SHA-256 digest: ${STUB_FINGERPRINT}"
+    echo "V2 Signer: certificate SHA-1 digest: 7add69230cb26240ffa8c01644bf19c0bdee4da4"
+    echo "V2 Signer: certificate MD5 digest: c79017484c03f3af551f5033e9abb036"
+    ;;
+  twosigners)
+    echo "V1 Signer: certificate SHA-256 digest: ${STUB_FINGERPRINT}"
+    echo "V2 Signer: certificate SHA-256 digest: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    ;;
   unsigned)
     echo "DOES NOT VERIFY"
     echo "ERROR: Missing META-INF/MANIFEST.MF"
@@ -47,6 +58,19 @@ test_expected_fingerprint_may_use_colons_and_upper_case() {
   stub_apksigner
   verify "2A:34:69:04:32:DF:AF:2E:3B:53:90:1A:23:AB:1D:36:11:87:C6:0F:71:D1:5B:A2:08:93:22:3E:8A:C4:F1:C6"
   assert_rc "keytool 的写法也认" 0
+}
+
+test_the_v2_signer_output_format_is_understood() {
+  stub_apksigner
+  verify "$FINGERPRINT" STUB_APKSIGNER_MODE=v2format
+  assert_rc "GitHub runner 上的 apksigner 格式也认" 0
+}
+
+test_every_signer_must_match_not_just_the_first() {
+  stub_apksigner
+  verify "$FINGERPRINT" STUB_APKSIGNER_MODE=twosigners
+  assert_rc_nonzero "第二个签名者的证书不对时失败"
+  assert_out_contains "说明原因" "指纹不符"
 }
 
 test_a_different_fingerprint_fails() {
