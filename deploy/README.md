@@ -67,7 +67,7 @@ deploy/deploy.sh all
 
 - GitHub 里没有任何长期 AWS 访问密钥。流水线通过 OIDC 扮演 AWS 角色 `mysecretary-github-deploy`，信任策略只接受本仓库 `production` Environment 的任务，并且用账号和仓库的数字 ID 标识仓库（不可变主体声明），所以仓库改名或转让不会让信任关系漂移。权限清单和理由见 [`deploy/ci/README.md`](ci/README.md)。
 - `production` Environment（部署分支只允许 `main`）里的 secrets：`AWS_ROLE_ARN`、`EXPECTED_ACCOUNT_ID`、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；变量：`ANDROID_CERT_SHA256`（证书指纹，不是密钥）。
-- 这个角色故意**没有** IAM 写权限，也不能读密钥内容、删栈、改基础栈。如果一个 PR 改了 `deploy/cfn/app.yaml` 里的角色、告警或日志组，自动部署会因 AccessDenied 失败并自动回滚，线上不受影响；这时用本机的管理员凭证运行一次 `deploy/release.sh`。
+- 这个角色故意**没有** IAM 写权限（只有对应用栈两个角色的只读和 `PassRole`），也不能读密钥内容、删栈、改基础栈。如果一个 PR 改了 `deploy/cfn/app.yaml` 里的角色、告警或日志组，自动部署会因 AccessDenied 失败并自动回滚，线上不受影响；这时用本机的管理员凭证运行一次 `deploy/release.sh`。
 - GitHub secret 写入后读不出来，不能当备份。签名密钥库在本机的 `~/.android-keystores/mysecretary/`，见 [`frontend/SETUP.md`](../frontend/SETUP.md)。
 
 ### 回滚
