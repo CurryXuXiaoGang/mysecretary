@@ -100,6 +100,20 @@
       }
     },
     {
+      "Sid": "ReadAppStackRolesForStackUpdate",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:GetRolePolicy",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListRolePolicies"
+      ],
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/mysecretary-app-ExecutionRole-*",
+        "arn:aws:iam::__ACCOUNT_ID__:role/mysecretary-app-TaskRole-*"
+      ]
+    },
+    {
       "Sid": "ReadNetworkForStackUpdate",
       "Effect": "Allow",
       "Action": [
