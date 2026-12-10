@@ -3,7 +3,7 @@
 GitHub Actions 通过 OIDC 扮演一个 AWS 角色（`mysecretary-github-deploy`）来发布后端，它没有长期访问密钥。需求见 `openspec/specs/deploy/ci-credentials`，设计见 `openspec/changes/add-ci-cd-pipeline/design.md` 决策 12。
 
 - `github-deploy-policy.template.json`：角色的权限策略模板。
-- `github-deploy-trust.template.json`：角色的信任策略模板，只接受本仓库 `production` Environment 的任务。
+- `github-deploy-trust.template.json`：角色的信任策略模板，只接受本仓库 `production` Environment 的任务。`sub` 条件里带账号和仓库的数字 ID（`CurryXuXiaoGang@363370841/mysecretary@1487132900`），因为这个仓库用的是 GitHub 的不可变主体声明；按名字写会被 AWS 拒绝。换仓库或转让时用 `gh api repos/<仓库>/actions/oidc/customization/sub` 查看实际的前缀。
 - 模板里的 `__ACCOUNT_ID__` 和 `__REGION__` 在创建角色时替换。账号 ID 不写进仓库：`sed -e "s/__ACCOUNT_ID__/<账号ID>/g" -e "s/__REGION__/ap-southeast-1/g" <模板>`。
 
 ## 权限从哪来
