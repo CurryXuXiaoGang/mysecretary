@@ -1,6 +1,6 @@
 # 部署到 AWS
 
-把后端部署到你自己的 AWS 账号：一条命令，约 20 分钟，之后每次发版一条命令。全部是 bash + CloudFormation，可以反复运行（每一步先检查现状，已经是目标状态就什么都不做）。架构图和资源清单见 [技术与部署架构](architecture.md)；日常运维、退款、费用明细、故障排查见 [`deploy/README.md`](../deploy/README.md)，这里只讲「从零到上线」。
+把后端部署到你自己的 AWS 账号：一条命令，约 20 分钟，之后每次发版一条命令（本仓库已经配好了 GitHub Actions：合并到 main 后后端改动会自动部署，见 [`deploy/README.md`](../deploy/README.md)「日常发版」；下面讲的是第一次从零部署，以及不用流水线时怎么发版）。全部是 bash + CloudFormation，可以反复运行（每一步先检查现状，已经是目标状态就什么都不做）。架构图和资源清单见 [技术与部署架构](architecture.md)；日常运维、退款、费用明细、故障排查见 [`deploy/README.md`](../deploy/README.md)，这里只讲「从零到上线」。
 
 > 部署脚本的默认值（域名 `mysecretary.curryxu.com` 等）是作者自己的。**你必须在 `deploy.local.env` 里改成自己的**，见第 3 步。
 
@@ -109,7 +109,7 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 ```
 
-输出里没有报错就好，两个脚本都可以重复执行。生产库的 SQL 一律用 `admin-run-sql.sh`（数据库在私网里，它通过一次性 Fargate 任务执行，文件不能超过约 5 KB）。
+输出里没有报错就好，两个脚本都可以重复执行。这是新建环境时的一次性步骤；之后新增的迁移文件，配了 GitHub Actions 的话会在合并后自动执行。生产库的 SQL 一律用 `admin-run-sql.sh`（数据库在私网里，它通过一次性 Fargate 任务执行，文件不能超过约 5 KB）。
 
 ### 验证
 
@@ -136,7 +136,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 
 | 命令 | 作用 |
 |---|---|
-| `deploy/release.sh` | 发版：构建 arm64 镜像 → 推送 → 滚动更新（新任务通过 `/health` 才替换旧任务）；新版本起不来会自动回滚并以非 0 退出 |
+| `deploy/release.sh` | 发版：构建 arm64 镜像 → 推送 → 滚动更新（新任务通过 `/health` 才替换旧任务）；新版本起不来会自动回滚并以非 0 退出。本仓库的 GitHub Actions 合并到 main 后会自动运行它，本机运行用于首次部署和应急 |
 | `deploy/deploy.sh secrets` + `deploy/restart.sh` | 改了 `secrets.local.yaml` 后上传并滚动重启（容器启动时才读配置） |
 | `deploy/deploy.sh infra` | 改了 `cfn/base.yaml` 后只更新基础栈 |
 | `deploy/status.sh` | 查看状态 |

@@ -33,7 +33,7 @@ cp config.example.yaml config.yaml
 
 启动时 TypeORM 会自动在开发模式下创建表（`synchronize: true`）。
 
-`app.env: production` 时 `synchronize` 是关闭的，表结构变更要手工执行 `migrations/` 下的 SQL。
+`app.env: production` 时 `synchronize` 是关闭的，表结构变更靠 `migrations/` 下的 SQL：线上由合并到 main 后的流水线自动执行新增的文件（约定和限制见 `deploy/README.md`「日常发版」→「数据库迁移」），本地开发库按下面的命令手工执行。
 邮箱登录对应的是 `migrations/2026-11-30-email-password-login.sql`（只放宽和新增，不删除旧数据）。
 
 充值套餐（入门 / 标准 / 高级 / 专业，价格和点数以数据库为准，App 从 `GET /api/billing/packages` 读取）由迁移文件灌入。**开发库第一次启动后**执行一次（可以重复执行；注意第二个文件每次都会把 4 个套餐的名称、点数、价格和排序写成文件里的值，你手动改过的这几项会被覆盖，只有上下架开关 `is_active` 保留。要改价就改这个文件，再重新执行）：
@@ -70,7 +70,7 @@ npm run build && npm run start:prod
 
 ```bash
 deploy/deploy.sh all    # 第一次部署（约 20 分钟）
-deploy/release.sh       # 之后每次发版
+deploy/release.sh       # 之后每次发版（本仓库合并到 main 后由 GitHub Actions 自动运行，本机运行用于应急）
 ```
 
 前置条件、各个命令、销毁、费用和常见问题见 [`deploy/README.md`](../deploy/README.md)。云端用的配置不是这里的 `config.yaml`：容器启动时由 `deploy/docker/entrypoint.js` 用 Secrets Manager 里的值现场生成，生成时强制 `app.env=production`、`app.mode=production`（走真实的支付宝支付）、`llm.provider=deepseek`、`email.provider=ses`，并要求 `alipay` 的五项配置都填好。

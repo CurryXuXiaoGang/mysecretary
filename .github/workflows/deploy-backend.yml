@@ -1,0 +1,148 @@
+name: Deploy backend
+
+# 合并到 main 且改动了后端相关路径时，依次：测试 → 执行新增的迁移 → 部署到 AWS → 发布 release。
+# 迁移和部署作业使用 production Environment，它只允许 main 分支，所以只能从 main 运行。
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/src/**'
+      - 'backend/package.json'
+      - 'backend/package-lock.json'
+      - 'backend/tsconfig.json'
+      - 'backend/tsconfig.build.json'
+      - 'backend/nest-cli.json'
+      - 'backend/Dockerfile'
+      - 'backend/migrations/**'
+      - 'deploy/docker/**'
+      - '.dockerignore'
+      - 'deploy/cfn/app.yaml'
+      - '!**/*.spec.ts'
+      - '!**/*.test.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 一次只部署一个，后到的排队；不取消进行中的部署
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-1
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mysecretary_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: 确认有 psql 客户端
+        run: command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - run: npm ci --legacy-peer-deps
+      - name: 单元测试（带真实 Postgres，数据库测试被跳过也算失败）
+        run: bash ../deploy/ci/run-backend-tests.sh
+      - run: npm run build
+
+  migrate:
+    name: migrate
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      EXPECTED_ACCOUNT_ID: ${{ secrets.EXPECTED_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: 执行上一次成功发布之后新增的迁移
+        run: |
+          migrations="$(bash deploy/ci/migrations-to-run.sh)"
+          if [ -z "$migrations" ]; then
+            echo "没有新的迁移。"
+            exit 0
+          fi
+          while IFS= read -r file; do
+            echo "执行迁移 ${file}"
+            bash deploy/admin-run-sql.sh "$file"
+          done <<<"$migrations"
+
+  deploy:
+    name: deploy
+    needs: migrate
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      EXPECTED_ACCOUNT_ID: ${{ secrets.EXPECTED_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: 确认工作区是干净的（否则镜像标签会带 dirty）
+        run: test -z "$(git status --porcelain)"
+      - name: 构建、推送并滚动发布
+        run: bash deploy/release.sh
+
+  release:
+    name: release
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 发布后端 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IMAGE_TAG="$(git rev-parse --short=8 HEAD)"
+          MIGRATIONS="$(bash deploy/ci/migrations-to-run.sh)"
+          export IMAGE_TAG MIGRATIONS
+          bash deploy/ci/backend-release.sh

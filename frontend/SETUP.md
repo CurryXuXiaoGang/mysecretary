@@ -37,6 +37,16 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 3. 构建：`flutter build apk --release`。
 4. 支付宝开放平台里登记的是这把密钥库的签名 MD5，**换密钥库就要重新登记**，否则正式包拉不起支付。密钥库要妥善备份，丢了就没法给已安装的用户更新。
 
+### CI 自动打包
+
+合并到 main 且改动了前端相关路径时，`.github/workflows/release-android.yml` 会自动构建并发布 APK，不需要在本机打包上传（触发条件和回滚见 [`deploy/README.md`](../deploy/README.md)「日常发版」）。
+
+- **签名用的是同一把密钥库**：它的 base64 和三个值存在 GitHub 的 `production` Environment 里（只允许 `main` 使用），构建时还原到临时文件、写出 `key.properties`，构建后立即删除。发布前会校验 APK 的证书指纹等于变量 `ANDROID_CERT_SHA256`，用错密钥库会直接失败，不会发出装不上的包。
+- **版本号**：versionName 取自 `pubspec.yaml` 里 `version:` 的 `x.y.z`，要发新的大版本、小版本时手动改它；versionCode 由构建时间推导（自 2026-01-01 起的分钟数），所以 CI 的包总是比旧包大，能覆盖安装。`+N` 在 CI 里不再起作用（本机 `flutter build apk` 仍然用它）。
+- **正式环境**：构建不带 `--dart-define=ALIPAY_SANDBOX`，也不覆盖后端地址，连云端正式后端、走真实支付。
+- **依赖和工具链**：按提交进仓库的 `pubspec.lock` 安装（`flutter pub get --enforce-lockfile`），Flutter 版本固定为 3.47.2（写在 `.github/workflows/ci.yml` 和 `release-android.yml` 里）。升级 Flutter 或依赖时，同时改这两个 workflow 并提交新的 `pubspec.lock`。
+- 本机打包流程不变，上面的 1 到 4 仍然适用。
+
 ## 5. 权限
 
 ### Android（`android/app/src/main/AndroidManifest.xml`）

@@ -42,6 +42,42 @@ deploy/deploy.sh all
 
 ## 日常发版
 
+默认由 GitHub Actions 自动发版：PR 通过检查（`ci-ok`）合并到 main 之后，按改动的路径触发。
+
+| 改动了 | workflow | 做什么 |
+|---|---|---|
+| 后端相关：`backend/src`、`backend/package*.json`、`backend/tsconfig*.json`、`backend/nest-cli.json`、`backend/Dockerfile`、`backend/migrations`、`deploy/docker`、`.dockerignore`、`deploy/cfn/app.yaml`（不含 `*.spec.ts`、`*.test.js`） | `deploy-backend.yml` | 测试 → 执行新增的迁移 → `deploy/release.sh` 部署 → 发布 `backend-<镜像标签>` release（不占 Latest） |
+| 前端相关：`frontend/lib`、`frontend/android`、`frontend/assets`、`frontend/pubspec.yaml`、`frontend/pubspec.lock` | `release-android.yml` | 测试 → 构建并签名 APK → 校验签名证书指纹 → 发布 `app-v<版本>-<SHA>` release（占 Latest，资产固定叫 `mysecretary.apk`） |
+
+两个 workflow 也可以在 Actions 页面手动运行（`workflow_dispatch`），但只有在 main 上才能成功：迁移、部署和 APK 构建用的 `production` Environment 只允许 main。PR 上的检查在 `ci.yml`，必选的检查只有一个 `ci-ok`。
+
+**不会自动发布的**：基础栈 `deploy/cfn/base.yaml`（数据库、负载均衡器、证书、DNS）和个人配置 `secrets.local.yaml`，仍然手动运行 `deploy/deploy.sh infra` / `deploy/deploy.sh secrets`。
+
+### 数据库迁移
+
+合并后的后端流水线会在发布新镜像**之前**，按文件名顺序执行"上一次成功的后端发布之后新增的" `backend/migrations/*.sql`，不需要人工批准（把关点是 PR review）。任何一个失败就中止，不发新镜像，线上继续跑旧版本。约定：
+
+- **只做增量**（加列、加表、加索引，新列可为空或有默认值）。迁移先于新代码上线，这段时间里旧代码还在服务；发布失败回滚到旧代码后也是如此，所以不能删列、改类型。要删就分两次发版：先发不再使用它的代码，下一次再删。
+- **改旧迁移文件不会重跑**，要改就新增一个文件。
+- **文件不能超过约 5 KB**（`admin-run-sql.sh` 的上限）。超了流水线会在执行任何迁移之前失败，并指出文件名。
+- **必须可重复执行**（`IF NOT EXISTS`、`ON CONFLICT`）：上一次部署失败时，下一次会把它遗留的迁移一并重跑。
+- 第一次自动部署（还没有任何 `backend-*` release）不执行任何已有迁移：它们都已经手工执行过，其中有的（如套餐定价）重跑会重置数据。
+
+### CI 用的凭证
+
+- GitHub 里没有任何长期 AWS 访问密钥。流水线通过 OIDC 扮演 AWS 角色 `mysecretary-github-deploy`，信任策略只接受本仓库 `production` Environment 的任务。权限清单和理由见 [`deploy/ci/README.md`](ci/README.md)。
+- `production` Environment（部署分支只允许 `main`）里的 secrets：`AWS_ROLE_ARN`、`EXPECTED_ACCOUNT_ID`、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；变量：`ANDROID_CERT_SHA256`（证书指纹，不是密钥）。
+- 这个角色故意**没有** IAM 写权限，也不能读密钥内容、删栈、改基础栈。如果一个 PR 改了 `deploy/cfn/app.yaml` 里的角色、告警或日志组，自动部署会因 AccessDenied 失败并自动回滚，线上不受影响；这时用本机的管理员凭证运行一次 `deploy/release.sh`。
+- GitHub secret 写入后读不出来，不能当备份。签名密钥库在本机的 `~/.android-keystores/mysecretary/`，见 [`frontend/SETUP.md`](../frontend/SETUP.md)。
+
+### 回滚
+
+- 线上的后端出了问题：用 PR 回退有问题的提交，合并后流水线重新构建并部署。新版本起不来时，断路器本来就会自动回滚。
+- 流水线本身出了问题：先在 Actions 里停用对应 workflow；紧急时在仓库的 Ruleset 里临时加一个绕过人，修复后撤掉。
+- 发错了 APK：合并一个修复提交，流水线会发新版本（versionCode 更大）；必要时手动删除那条 release，Latest 会回到上一条。
+
+### 本机发版（首次部署和应急）
+
 ```bash
 deploy/release.sh
 ```
@@ -203,7 +239,7 @@ deploy/admin-run-sql.sh /tmp/alipay-refund.sql
 
 一次处理多笔时，对每个订单号各执行一遍。输出里看到 `INSERT 1` 才算做成了；`INSERT 0` 说明订单号不对，或这笔订单已经不是"已付款"（比如自动扣回已经做过了），什么都没有改。同一个订单重复执行也是 `INSERT 0`，不会重复扣。部分退款不要用上面这个文件（它会把订单整单标成已退款并扣满点数）；按你决定的点数，在一个事务里扣 `user_credits.balance` 并插入一条 `refund` 流水，订单状态保持已付款。
 
-**第一次上线支付功能前**要先在生产库执行一次迁移（生产不会自动改表结构），它可以重复执行：
+**第一次上线支付功能前**要先在生产库执行一次迁移（生产不会自动改表结构），它可以重复执行。下面这两个是历史迁移，线上早已手工执行过；新建一个环境时才需要再手工执行一次。今后新增的迁移由流水线执行，见上面的「数据库迁移」：
 
 ```bash
 deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
@@ -232,4 +268,4 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 deploy/tests/run.sh
 ```
 
-用假的 `aws` / `docker` 命令（放在 `PATH` 最前面并记录每次调用）验证脚本的各个分支：前置检查、栈的各种状态、SES 申请只提交一次、密钥处理、镜像标签、销毁保护、首次部署的顺序。不会接触真实的 AWS，也不需要凭证。
+用假的 `aws` / `docker` / `gh` 命令（放在 `PATH` 最前面并记录每次调用）验证脚本的各个分支：前置检查、栈的各种状态、SES 申请只提交一次、密钥处理、镜像标签、销毁保护、首次部署的顺序，以及 `deploy/ci/` 下流水线脚本（判断改动路径、聚合检查、迁移范围、版本号、签名指纹、release 说明）。不会接触真实的 AWS 或 GitHub，也不需要凭证。PR 上的 `ci.yml` 会在改了 `deploy/` 时自动跑这一套，并对这些脚本做 shellcheck。

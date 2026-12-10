@@ -6,13 +6,13 @@
 
 ## 下载安装（Android）
 
-| 文件 | 版本 | 大小 | 系统要求 |
-|---|---|---|---|
-| [`mysecretary.apk`](https://github.com/CurryXuXiaoGang/mysecretary/releases/latest/download/mysecretary.apk)（[Releases 页面](https://github.com/CurryXuXiaoGang/mysecretary/releases/latest)） | 1.0.0 | 约 54 MB | Android 8.0（API 26）及以上 |
+| 文件 | 系统要求 |
+|---|---|
+| [`mysecretary.apk`](https://github.com/CurryXuXiaoGang/mysecretary/releases/latest/download/mysecretary.apk)（[Releases 页面](https://github.com/CurryXuXiaoGang/mysecretary/releases/latest)） | Android 8.0（API 26）及以上 |
 
-- 安装包发布在 GitHub Releases，不放在仓库里（避免每个版本都让 git 历史多出 54 MB）。
+- 安装包发布在 GitHub Releases，不放在仓库里（避免每个版本都让 git 历史变大）；每次前端改动合并后由流水线自动构建并发布，上面的链接始终指向最新的一个。
 - 包名 `com.curryxu.mysecretary`，已用发布密钥签名，直接安装即可（需要允许「安装未知来源应用」）。
-- SHA-256：`8aa936a9792b8838fdb16b61d79b6e4b2a7441264eb1fdf1eb889a0dfb2fa67c`，下载后可用 `shasum -a 256 mysecretary.apk` 核对。
+- 版本号、大小和 SHA-256 写在每个 release 的说明里，下载后可用 `shasum -a 256 mysecretary.apk` 核对。
 - 这个安装包连接的是作者自己部署的云端 `https://mysecretary.curryxu.com/api`，是个人运营的服务，不承诺长期可用。想连自己的后端，请按 [本地开发](docs/local-development.md) 或 [AWS 部署](docs/aws-deployment.md) 自己构建安装包。
 - 首次使用：用邮箱注册（会收到验证码邮件），注册即赠 50 点数。
 
@@ -99,7 +99,7 @@ flowchart LR
 mysecretary/
 ├── backend/                   NestJS 后端（TypeScript）
 │   ├── src/                   auth / users / chat / tasks / billing / batch-compute / ...
-│   ├── migrations/            生产库手工执行的 SQL
+│   ├── migrations/            生产库的迁移 SQL（合并后由流水线自动执行新增的文件）
 │   ├── config.example.yaml    配置模板（复制为 config.yaml）
 │   └── Dockerfile
 ├── frontend/                  Flutter App（Android + iOS 同一套代码）
