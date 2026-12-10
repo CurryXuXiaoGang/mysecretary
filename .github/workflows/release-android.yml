@@ -94,7 +94,16 @@ jobs:
         env:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
-        run: flutter build apk --release --build-name "$VERSION_NAME" --build-number "$VERSION_CODE"
+        # Gradle 从 Maven Central 下载依赖时会被共享 runner 的 IP 偶发限流（429），最多重试 3 次
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release --build-name "$VERSION_NAME" --build-number "$VERSION_CODE"; then
+              exit 0
+            fi
+            echo "第 ${attempt} 次构建失败，60 秒后重试"
+            sleep 60
+          done
+          exit 1
       - name: 校验签名证书指纹
         env:
           EXPECTED_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
