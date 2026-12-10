@@ -114,6 +114,25 @@
       ]
     },
     {
+      "Sid": "EcsTagsForStackUpdate",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:TagResource",
+        "ecs:UntagResource",
+        "ecs:ListTagsForResource"
+      ],
+      "Resource": [
+        "arn:aws:ecs:__REGION__:__ACCOUNT_ID__:task-definition/mysecretary-backend:*",
+        "arn:aws:ecs:__REGION__:__ACCOUNT_ID__:service/mysecretary/mysecretary-backend"
+      ]
+    },
+    {
+      "Sid": "EcsStopServiceDeployment",
+      "Effect": "Allow",
+      "Action": "ecs:StopServiceDeployment",
+      "Resource": "arn:aws:ecs:__REGION__:__ACCOUNT_ID__:service-deployment/mysecretary/mysecretary-backend/*"
+    },
+    {
       "Sid": "ReadNetworkForStackUpdate",
       "Effect": "Allow",
       "Action": [
