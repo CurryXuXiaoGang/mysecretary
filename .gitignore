@@ -9,7 +9,6 @@ frontend/.dart_tool/
 frontend/build/
 frontend/.flutter-plugins
 frontend/.flutter-plugins-dependencies
-frontend/pubspec.lock
 
 # iOS
 frontend/ios/Pods/
