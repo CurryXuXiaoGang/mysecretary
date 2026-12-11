@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
+import { handleEvent, decodeLogsPayload, buildRuntime } from './index.mjs';
+import { memoryStore, fakeGithub } from './test-helpers.mjs';
+
+const T0 = Date.parse('2026-12-11T03:00:00.000Z');
+
+const SECRET_TEXT = 'send failed to=alice@example.com order 2021000000000000';
+
+function logsEvent(messages, overrides = {}) {
+  const payload = {
+    messageType: 'DATA_MESSAGE',
+    logGroup: '/ecs/mysecretary',
+    logStream: 'backend/backend/abc',
+    logEvents: messages.map((m, i) => ({ id: String(i), timestamp: T0 + i, message: m })),
+    ...overrides,
+  };
+  return { awslogs: { data: gzipSync(JSON.stringify(payload)).toString('base64') } };
+}
+
+const errorLine = (message) => JSON.stringify({ level: 'error', context: 'Ctx', message, stack: `Error: ${message}\n    at Foo.bar (/app/dist/x.js:1:1)` });
+
+function runtime() {
+  const logs = [];
+  const notices = [];
+  return {
+    logs,
+    notices,
+    github: fakeGithub(),
+    store: memoryStore(),
+    make() {
+      return {
+        project: 'mysecretary',
+        config: { dailyLimit: 10 },
+        deps: { store: this.store, github: this.github, notify: async (n) => { notices.push(n); }, now: () => T0, log: (l) => logs.push(l) },
+      };
+    },
+  };
+}
+
+test('解码 gzip 加 Base64 的订阅负载', () => {
+  const p = decodeLogsPayload(logsEvent(['x']));
+  assert.equal(p.logGroup, '/ecs/mysecretary');
+  assert.equal(p.logEvents.length, 1);
+});
+
+test('负载损坏时抛错，而不是静默成功', async () => {
+  await assert.rejects(handleEvent({ awslogs: { data: 'not-base64-gzip' } }, runtime().make()));
+  await assert.rejects(handleEvent({}, runtime().make()));
+});
+
+test('控制消息不含日志，直接返回，不触碰任何依赖', async () => {
+  const r = runtime();
+  await handleEvent(logsEvent([], { messageType: 'CONTROL_MESSAGE' }), r.make());
+  assert.equal(r.github.calls.length, 0);
+  assert.equal(r.store.items.size, 0);
+});
+
+test('一批日志里只有 error 级别的开出 Issue，日志组和日志流写进 Issue', async () => {
+  const r = runtime();
+  await handleEvent(
+    logsEvent([errorLine('failure alpha'), JSON.stringify({ level: 'warn', message: 'slow', context: 'A' }), 'plain text']),
+    r.make(),
+  );
+  const created = r.github.calls.filter((c) => c.op === 'createIssue');
+  assert.equal(created.length, 1);
+  assert.ok(created[0].issue.body.includes('/ecs/mysecretary'));
+  assert.ok(created[0].issue.body.includes('backend/backend/abc'));
+});
+
+test('分诊自己的日志里没有日志原文', async () => {
+  const r = runtime();
+  await handleEvent(logsEvent([errorLine(SECRET_TEXT)]), r.make());
+  assert.ok(r.logs.length > 0);
+  const printed = r.logs.join('\n');
+  assert.ok(!printed.includes('alice'));
+  assert.ok(!printed.includes('2021000000000000'));
+  assert.ok(!printed.includes('send failed'));
+});
+
+test('buildRuntime：缺少环境变量时点名报错；每日上限必须是正整数', async () => {
+  const full = {
+    PROJECT_NAME: 'mysecretary',
+    ISSUE_REPO: 'o/curry-issue',
+    TABLE_NAME: 't',
+    TOKEN_SECRET_ID: 's',
+    ALERT_TOPIC_ARN: 'arn',
+    DAILY_NEW_ISSUE_LIMIT: '10',
+  };
+  const stubModules = {
+    dynamo: { DynamoDBClient: class {} },
+    secrets: { SecretsManagerClient: class {}, GetSecretValueCommand: class {} },
+    sns: { SNSClient: class {} },
+  };
+  for (const k of Object.keys(full)) {
+    const env = { ...full };
+    delete env[k];
+    await assert.rejects(buildRuntime(env, stubModules), new RegExp(k));
+  }
+  await assert.rejects(buildRuntime({ ...full, DAILY_NEW_ISSUE_LIMIT: '0' }, stubModules), /正整数/);
+  await assert.rejects(buildRuntime({ ...full, DAILY_NEW_ISSUE_LIMIT: 'abc' }, stubModules), /正整数/);
+  const ok = await buildRuntime(full, stubModules);
+  assert.equal(ok.project, 'mysecretary');
+  assert.equal(ok.config.dailyLimit, 10);
+});

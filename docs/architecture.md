@@ -11,8 +11,8 @@
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude |
 | 数据 | PostgreSQL（云端 RDS 16） |
 | 外部服务 | AWS SES（验证码邮件）、支付宝开放平台（`alipay-sdk`） |
-| 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets |
-| 部署 | bash 脚本 + CloudFormation（两个栈）、Docker |
+| 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
+| 部署 | bash 脚本 + CloudFormation（三个栈，第三个是可选的错误分诊）、Docker |
 | 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
 
 ## 2. 系统总览
@@ -176,12 +176,13 @@ flowchart TB
 - **数据库在私网**，本机连不上；所有碰数据库的运维操作（初始化、跑 SQL、列用户）都通过「一次性 Fargate 任务」完成，再把日志取回来。
 - 任务角色权限很小：只能用指定的 SES 身份和发件地址发信。
 
-### 7.2 两个 CloudFormation 栈
+### 7.2 三个 CloudFormation 栈
 
 | 栈 | 模板 | 内容 | 变化频率 |
 |---|---|---|---|
 | `mysecretary-base` | `deploy/cfn/base.yaml` | ECR、安全组、RDS、数据库和 JWT 密钥、ACM 证书、ALB 与监听器、ALB 日志桶、Route 53 记录、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
 | `mysecretary-app` | `deploy/cfn/app.yaml` | 日志组、任务定义、两个 IAM 角色、ECS 服务、两条日志告警（支付宝连不上、退款异常） | 每次发版 |
+| `mysecretary-ops` | `deploy/cfn/ops.yaml` | 错误分诊（可选）：Lambda 与它的角色、DynamoDB 表、应用日志组上的日志订阅、两条告警（分诊出错、当日新 Issue 达上限） | 按需；用管理员凭证 `deploy/deploy.sh ops` 部署，不经 CI |
 
 ### 7.3 配置怎么进到容器
 
@@ -208,8 +209,25 @@ flowchart LR
 
 工作区有未提交改动时标签是 `<sha>-dirty-<哈希>`，哈希只覆盖会进镜像的文件，所以改文档、改部署脚本不会触发重发。
 
-### 7.5 监控与费用
+### 7.5 错误分诊（可选）
 
-- 日志：`aws logs tail /ecs/mysecretary --since 30m --follow`。
-- 告警（邮件）：连不上支付宝、退款失败或卡住；月度预算（实际超 80% 或预测超 100%）。
+线上出错时不用翻日志：ERROR 日志自动变成私有仓库里去重、脱敏后的 GitHub Issue。
+
+```mermaid
+flowchart LR
+  L["后端日志<br/>云端是单行 JSON"] -- "日志订阅<br/>只放行 level=error" --> F["Lambda 错误分诊<br/>脱敏 · 指纹 · 限流"]
+  F <--> D[("DynamoDB<br/>指纹 → Issue 编号和次数")]
+  F -- "开 Issue / 追加评论" --> G["私有仓库 curry-issue<br/>标签 project:mysecretary"]
+  F -- "新 Issue 通知" --> S["SNS → 邮件"]
+```
+
+- Issue 在**另一个私有仓库**里，因为本仓库是公开的。标签 `project:<名字>`、标题前缀 `[<名字>]` 和正文第一行的机器标记让多个项目可以共用同一个收件箱。
+- 同一个错误只开一个 Issue：指纹由项目、日志上下文、归一化后的消息首行和堆栈里第一个应用代码帧算出，订单号、用户 ID、行列号变化不影响它。
+- 脱敏发生在存储和发送之前；每天最多新开 10 个；开 Issue 前确认目标仓库是私有的。
+- 分诊是异步旁路，它出任何故障都不影响线上服务。需求以 `openspec/specs/ops/error-triage` 为准，运维见 [`deploy/README.md`](../deploy/README.md) 的「错误分诊」。
+
+### 7.6 监控与费用
+
+- 日志：`aws logs tail /ecs/mysecretary --since 30m --follow`。云端后端的日志是单行 JSON（任务定义里设了 `LOG_FORMAT=json`；本地开发不设，仍是彩色文本），读法见 [`deploy/README.md`](../deploy/README.md) 的「看日志」。
+- 告警（邮件）：连不上支付宝、退款失败或卡住；月度预算（实际超 80% 或预测超 100%）；开了错误分诊的话还有分诊本身出错、当日新 Issue 达上限。
 - 费用约 **71 美元/月**（ALB 约 18、公网 IPv4 约 11、Fargate 约 18、RDS 约 21、密钥约 1）。不用时 `deploy/teardown.sh` 可停掉全部费用。明细见 [`deploy/README.md`](../deploy/README.md)。

@@ -47,6 +47,14 @@ test_backend_source_changed() {
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
 }
 
+test_ops_stack_template_or_lambda_code_changed_only_runs_the_deploy_scripts_group() {
+  changes_for deploy/cfn/ops.yaml deploy/lambda/error-triage/triage.mjs deploy/lambda/error-triage/triage.test.mjs
+  assert_rc "成功" 0
+  assert_out_contains "部署脚本组要跑（里面有分诊程序的测试）" "deploy_scripts=true"
+  assert_out_contains "后端组跳过" "backend=false"
+  assert_out_contains "前端组跳过" "frontend=false"
+}
+
 test_deploy_scripts_changed() {
   changes_for deploy/deploy.sh
   assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
