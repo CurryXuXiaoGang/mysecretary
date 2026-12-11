@@ -20,6 +20,7 @@
 | 你的密钥库 `.jks` | `keytool -genkey ...` | 由 `key.properties` 指向 | 同上，务必备份 |
 | `deploy/deploy.local.env` | `cp deploy/deploy.example.env deploy/deploy.local.env` | 所有 `deploy/*.sh` | 部署到 AWS |
 | `deploy/secrets.local.yaml` | `cp deploy/secrets.example.yaml deploy/secrets.local.yaml` | `deploy/secrets.sh`（上传到 Secrets Manager） | 部署到 AWS |
+| `deploy/github-issue-token.local` | 手写，里面只有一个 GitHub 细粒度令牌 | `deploy/ops.sh`（上传到 Secrets Manager 的独立密钥） | 可选：错误分诊 |
 | 云端的 `/app/config.yaml` | **不用手写**：容器启动时由 `deploy/docker/entrypoint.js` 拼出 | 后端 | 云端自动 |
 
 ## 2. `backend/config.yaml`
@@ -83,6 +84,10 @@ keyPassword=……
 | `EXPECTED_ACCOUNT_ID` | 空 | 非空时，凭证不属于这个账号就拒绝运行 |
 | `SECRETS_FILE` | `deploy/secrets.local.yaml` | 个人配置文件路径 |
 | `DB_SSLMODE` | `verify-full` | 连 RDS 的 TLS 校验强度，真连不上才改成 `no-verify` |
+| `ISSUE_REPO` | `CurryXuXiaoGang/curry-issue`（作者的） | 错误分诊的收件箱仓库（`owner/repo`），**必须是私有仓库**，不是就拒绝开 Issue。可选功能 |
+| `GITHUB_TOKEN_FILE` | `deploy/github-issue-token.local` | 只含 GitHub 令牌的本地文件（只授权收件箱仓库的 Issues 读写），被 git 跟踪时脚本拒绝运行 |
+| `TRIAGE_ENABLED` | `true` | `false` 时不创建日志订阅，分诊停止；函数、表和已有记录保留 |
+| `TRIAGE_DAILY_LIMIT` | 10 | 每天（北京时间）最多新开多少个 Issue，超过后不再新开并发告警邮件 |
 | `PROJECT_NAME` | `mysecretary` | 所有资源的名字前缀，一般不用改 |
 | `AWS_REGION` | `ap-southeast-1` | 固定，设成别的脚本会拒绝 |
 
@@ -119,5 +124,6 @@ deploy/restart.sh          # 容器启动时才读配置，所以要滚动重启
 | 灌入云端套餐 | `deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql`，再执行 `2026-12-02-alipay-package-pricing.sql` |
 | 发版 | `deploy/release.sh` |
 | 改了个人配置 | `deploy/deploy.sh secrets && deploy/restart.sh` |
-| 看状态 / 日志 | `deploy/status.sh`、`aws logs tail /ecs/mysecretary --since 30m --follow` |
+| 看状态 / 日志 | `deploy/status.sh`、`aws logs tail /ecs/mysecretary --since 30m --follow`（云端日志是 JSON，读法见 `deploy/README.md`） |
+| 部署错误分诊 | `deploy/deploy.sh ops`（可选，要先发布应用） |
 | 销毁 | `deploy/teardown.sh` |

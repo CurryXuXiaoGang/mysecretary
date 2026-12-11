@@ -16,6 +16,19 @@ main() {
   echo "基础栈 ${BASE_STACK}：${base_status}"
   echo "应用栈 ${APP_STACK}：${app_status}"
 
+  local ops_status
+  ops_status="$(stack_status "$OPS_STACK")"
+  if [ "$ops_status" = "NONE" ]; then
+    echo "运维栈 ${OPS_STACK}：未部署（错误分诊未启用，需要时运行 deploy/deploy.sh ops）"
+  else
+    echo "运维栈 ${OPS_STACK}：${ops_status}"
+    if triage_filter_exists; then
+      echo "错误分诊：运行中"
+    else
+      echo "错误分诊：未运行（日志订阅不存在；TRIAGE_ENABLED=false 或订阅被删除了）"
+    fi
+  fi
+
   if is_stack_ready "$app_status"; then
     echo "当前镜像标签：$(stack_parameter "$APP_STACK" ImageTag)"
     local counts

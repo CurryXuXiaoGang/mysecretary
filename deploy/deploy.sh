@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 部署入口。用法：deploy.sh all | infra | secrets | ses | release | restart | db-init | status
+# 部署入口。用法：deploy.sh all | infra | secrets | ses | release | restart | db-init | status | ops
 # all 可以反复运行：每一步都先检查现状，没有变化就什么都不做。
 set -euo pipefail
 # shellcheck source=lib/common.sh
@@ -16,6 +16,7 @@ usage() {
   restart   不换镜像，滚动重启服务（改了个人配置并上传之后用它让新配置生效）
   db-init   只初始化数据库（已初始化会跳过）
   status    查看当前状态
+  ops       部署运维栈（错误分诊）：GitHub 令牌、日志订阅、分诊程序。要先发布应用；不包含在 all 里
 EOF
 }
 
@@ -65,6 +66,7 @@ main() {
     restart) exec bash "$DEPLOY_DIR/restart.sh" ;;
     db-init) exec bash "$DEPLOY_DIR/db-init.sh" ;;
     status) exec bash "$DEPLOY_DIR/status.sh" ;;
+    ops) exec bash "$DEPLOY_DIR/ops.sh" ;;
     *)
       usage
       [ -z "${1:-}" ] || exit 1

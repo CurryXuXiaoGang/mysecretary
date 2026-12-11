@@ -37,9 +37,14 @@ load_config() {
   : "${SECRETS_FILE:=$DEPLOY_DIR/secrets.local.yaml}"
   : "${DB_SSLMODE:=verify-full}"
   : "${EXPECTED_ACCOUNT_ID:=}"
+  : "${ISSUE_REPO:=CurryXuXiaoGang/curry-issue}"
+  : "${TRIAGE_ENABLED:=true}"
+  : "${TRIAGE_DAILY_LIMIT:=10}"
+  : "${GITHUB_TOKEN_FILE:=$DEPLOY_DIR/github-issue-token.local}"
 
   BASE_STACK="${PROJECT_NAME}-base"
   APP_STACK="${PROJECT_NAME}-app"
+  OPS_STACK="${PROJECT_NAME}-ops"
   ECR_REPO="${PROJECT_NAME}-backend"
   CLUSTER_NAME="${PROJECT_NAME}"
   SERVICE_NAME="${PROJECT_NAME}-backend"
@@ -47,6 +52,9 @@ load_config() {
   DB_INSTANCE_ID="${PROJECT_NAME}-db"
   LOG_GROUP="/ecs/${PROJECT_NAME}"
   APP_CONFIG_SECRET_NAME="${PROJECT_NAME}/app-config"
+  TOKEN_SECRET_NAME="${PROJECT_NAME}/github-issue-token"
+  TRIAGE_FUNCTION="${PROJECT_NAME}-error-triage"
+  TRIAGE_FILTER_NAME="${PROJECT_NAME}-error-triage"
 
   export AWS_REGION AWS_DEFAULT_REGION="$AWS_REGION" AWS_PAGER=""
 }
@@ -131,6 +139,14 @@ is_stack_ready() {
     CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+# 分诊是否在运行：应用日志组上有没有分诊的日志订阅
+triage_filter_exists() {
+  local name
+  name="$(aws logs describe-subscription-filters --log-group-name "$LOG_GROUP" \
+    --filter-name-prefix "$TRIAGE_FILTER_NAME" --query 'subscriptionFilters[0].filterName' --output text 2>/dev/null || true)"
+  [ -n "$name" ] && [ "$name" != "None" ]
 }
 
 # ---------------------------------------------------------------- 栈的幂等处理

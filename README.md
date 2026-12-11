@@ -105,8 +105,9 @@ mysecretary/
 ├── frontend/                  Flutter App（Android + iOS 同一套代码）
 │   └── lib/                   pages / providers / services / models
 ├── deploy/                    AWS 部署：bash 脚本 + CloudFormation 模板
-│   ├── cfn/                   base.yaml（有状态）/ app.yaml（应用）
-│   └── tests/                 部署脚本的离线测试
+│   ├── cfn/                   base.yaml（有状态）/ app.yaml（应用）/ ops.yaml（错误分诊，可选）
+│   ├── lambda/error-triage/   错误分诊：把 ERROR 日志变成私有仓库里的 GitHub Issue
+│   └── tests/                 部署脚本和分诊程序的离线测试
 ├── openspec/                  需求与设计（规格、已归档的变更）
 └── docs/                      本 README 引用的概览文档
 ```

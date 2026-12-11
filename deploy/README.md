@@ -17,9 +17,10 @@
                        v  只放行任务的流量
                    RDS PostgreSQL 16 (db.t4g.micro, 私网, 加密, 7 天备份, 删除保护)
 
- 两个 CloudFormation 栈：
+ 三个 CloudFormation 栈：
    mysecretary-base  有状态、很少变：ECR、安全组、RDS、密钥、证书、ALB、DNS、SES 域名身份、集群、预算
    mysecretary-app   经常变：日志组、任务定义、角色、ECS 服务
+   mysecretary-ops   可选：错误分诊（Lambda、DynamoDB、日志订阅、告警），用管理员凭证部署，不经 CI
 ```
 
 ## 前置条件
@@ -51,7 +52,7 @@ deploy/deploy.sh all
 
 两个 workflow 也可以在 Actions 页面手动运行（`workflow_dispatch`），但只有在 main 上才能成功：迁移、部署和 APK 构建用的 `production` Environment 只允许 main。PR 上的检查在 `ci.yml`，必选的检查只有一个 `ci-ok`。
 
-**不会自动发布的**：基础栈 `deploy/cfn/base.yaml`（数据库、负载均衡器、证书、DNS）和个人配置 `secrets.local.yaml`，仍然手动运行 `deploy/deploy.sh infra` / `deploy/deploy.sh secrets`。
+**不会自动发布的**：基础栈 `deploy/cfn/base.yaml`（数据库、负载均衡器、证书、DNS）、个人配置 `secrets.local.yaml`，以及运维栈 `deploy/cfn/ops.yaml` 和分诊程序 `deploy/lambda/`（它们需要 IAM 角色，CI 的角色故意没有 IAM 写权限），仍然手动运行 `deploy/deploy.sh infra` / `deploy/deploy.sh secrets` / `deploy/deploy.sh ops`。
 
 ### 数据库迁移
 
@@ -95,6 +96,7 @@ deploy/release.sh
 | `deploy/deploy.sh secrets` | 只上传个人配置（改了 `secrets.local.yaml` 之后）；容器启动时才读配置，上传后要再运行 `restart.sh` 才会生效 |
 | `deploy/restart.sh` | 不换镜像，滚动重启服务；新任务起不来会自动回滚并以非 0 退出 |
 | `deploy/deploy.sh ses` | 只处理 SES 申请和沙盒收件人（已申请过不会重复提交） |
+| `deploy/deploy.sh ops` | 部署或更新错误分诊（运维栈、GitHub 令牌、分诊程序），要先发布应用；不包含在 `all` 里，见下文「错误分诊」 |
 | `deploy/admin-list-users.sh` | 列出已注册的用户：邮箱、状态、创建时间（不含密码哈希） |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库上执行 SQL 文件，输出打印到本机；文件不能超过约 5 KB |
 | `deploy/db-init.sh` | 初始化表结构（已初始化会明确说"跳过"） |
@@ -110,13 +112,69 @@ aws logs tail /ecs/mysecretary --since 30m --follow
 
 日志保留 14 天。
 
+云端后端的日志是**单行 JSON**（任务定义里设了 `LOG_FORMAT=json`，这样一次错误和它的堆栈是同一条日志；本地开发不设，仍是彩色文本）。直接看会比较乱，用 `jq` 读：
+
+```bash
+# 实时看全部：JSON 行展开，不是 JSON 的行原样显示
+aws logs tail /ecs/mysecretary --since 30m --follow --format short | jq -R -r 'sub("^[^ ]+ ";"") | (fromjson? // .)'
+
+# 只看 error，附带堆栈
+aws logs tail /ecs/mysecretary --since 24h --format short | jq -R -r 'sub("^[^ ]+ ";"") | fromjson? | select(.level=="error") | "\(.context) \(.message)\n\(.stack // "")"'
+```
+
+## 错误分诊（可选）
+
+把线上的 ERROR 日志自动变成私有仓库里去重、脱敏后的 GitHub Issue，不用翻日志就能发现问题。需求以 `openspec/specs/ops/error-triage` 为准。
+
+链路：后端日志（单行 JSON）→ 日志订阅（只放行 `level` 为 `error` 的记录）→ Lambda `mysecretary-error-triage`（脱敏、算指纹、查 DynamoDB 记录、限流）→ 在私有仓库 `curry-issue` 里开 Issue；同一个错误再出现只累加次数，距上次评论超过 6 小时才在原 Issue 下追加一条评论，已关闭的 Issue 不会被重开。每开出一个新 Issue，向告警邮箱发一封只含标题和链接的邮件；每天（北京时间）最多新开 10 个。
+
+**一次性准备（只有你能做）：**
+
+1. 新建**私有**仓库 `CurryXuXiaoGang/curry-issue`，只放 Issue，不放代码。预先建好标签：`auto-triage`、`project:mysecretary`，以及你自己用来分类的 `cat:bug`、`cat:config`、`cat:ignore`。
+2. 在 GitHub 的 Settings → Developer settings → Fine-grained personal access tokens 创建令牌：Repository access 只选 `curry-issue`；权限只给 Issues 的 Read and write；设一个你记得住的过期日期。
+3. 把令牌（文件里只有令牌本身）写进 `deploy/github-issue-token.local`，它被 `.gitignore` 忽略，已被 git 跟踪时脚本会拒绝运行。
+
+然后运行 `deploy/deploy.sh ops`。第一次会先建栈但不开日志订阅，等分诊程序的代码换好之后才打开，避免占位代码处理真实日志。
+
+**日常：**
+
+| 想做什么 | 怎么做 |
+|---|---|
+| 更新分诊 | `deploy/deploy.sh ops`。令牌、栈、代码三样没变就什么都不改 |
+| 看是否在运行 | `deploy/status.sh`：运维栈状态，以及「错误分诊：运行中 / 未运行」 |
+| 换令牌（过期或泄露后） | 新建令牌 → 覆盖 `deploy/github-issue-token.local` → `deploy/deploy.sh ops`，约 5 分钟内生效 |
+| 暂停分诊 | 在 `deploy.local.env` 里设 `TRIAGE_ENABLED=false` → `deploy/deploy.sh ops`。日志订阅被移除，函数、表和已有记录保留；改回 `true` 再部署即恢复 |
+| 立即停止（应急） | `aws logs delete-subscription-filter --log-group-name /ecs/mysecretary --filter-name mysecretary-error-triage`，马上不再收新日志。之后要恢复，先用 `TRIAGE_ENABLED=false` 运行一次 `deploy/deploy.sh ops`，再改回 `true` 运行一次（CloudFormation 不知道订阅被手工删了，直接部署不会重建它） |
+| 看和分类 | 打开 `curry-issue`，按 `project:mysecretary` 筛选，给 Issue 打 `cat:*` 标签 |
+| 调每日上限 | `deploy.local.env` 里设 `TRIAGE_DAILY_LIMIT`（默认 10）→ `deploy/deploy.sh ops` |
+
+**验证整条链路（合成日志）：** 往应用日志组写一条格式正确的合成 ERROR，几分钟内 `curry-issue` 里应出现一个标题以 `[mysecretary]` 开头的 Issue，告警邮箱收到一封通知，并且 Issue 里没有那个假邮箱和订单号。验证完把这个 Issue 打上 `cat:ignore` 并关闭。
+
+```bash
+aws logs create-log-stream --log-group-name /ecs/mysecretary --log-stream-name triage-smoke
+aws logs put-log-events --log-group-name /ecs/mysecretary --log-stream-name triage-smoke \
+  --log-events "$(jq -n --arg m '{"level":"error","context":"TriageSmoke","message":"synthetic failure to=smoke@example.com order 2021000000000000","stack":"Error: synthetic\n    at smoke (/app/smoke.js:1:1)"}' '[{timestamp: (now*1000|floor), message: $m}]')"
+```
+
+**两条告警（邮件）：**
+
+- `mysecretary-triage-errors`：分诊本身出错。最常见的是令牌过期或被撤销（GitHub 返回 401）；也可能是 GitHub 不可用，或收件箱仓库被改成了公开仓库（函数开 Issue 前会确认仓库是私有的，不是就拒绝）。去看日志组 `/aws/lambda/mysecretary-error-triage`。
+- `mysecretary-triage-quota`：当天新开的 Issue 已达上限，更多新错误没有被开出来（已有 Issue 的次数照常累加）。可能出现了日志风暴，去看 `curry-issue` 和线上日志。
+
+**要知道的：**
+
+- 日志内容先脱敏再写进 Issue（邮箱、令牌、IP、订单号和手机号等长数字串、数据库报错里的查询参数、私钥等），原文不会进 DynamoDB 和分诊自己的日志。脱敏靠规则，不是万能的，Issue 在私有仓库里是第二道防线，仍请定期抽检。
+- 不经 CI：合并改了 `deploy/cfn/ops.yaml` 或 `deploy/lambda/` 的 PR 不会部署后端，也不会更新分诊；要手动运行 `deploy/deploy.sh ops`。
+- 只有经过 Nest 日志器、级别是 error 的记录会进分诊；进程崩溃直接写标准错误的内容不是 JSON，不会进来。
+- 费用：DynamoDB 按需、Lambda 调用很少，每月不到 1 美元。
+
 ## 销毁
 
 ```bash
 deploy/teardown.sh
 ```
 
-必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删应用栈、基础栈、三个密钥和沙盒收件人身份。**不会**删域名 `curryxu.com` 和它的托管区。
+必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、基础栈、四个密钥（含 GitHub 令牌）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 `curry-issue` 里已有的 Issue。
 
 ## 费用
 
@@ -131,6 +189,7 @@ deploy/teardown.sh
 | RDS db.t4g.micro | 18.3 |
 | RDS 存储 20 GB gp3 | 2.8 |
 | 3 个 Secrets Manager 密钥 | 1.2 |
+| 错误分诊（可选）：Lambda、DynamoDB 按需、1 个令牌密钥 | 不到 1.5 |
 
 没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在 `deploy.local.env` 的 `BUDGET_LIMIT_USD`，实际花费超过 80% 或预测超过 100% 时发邮件。不用的时候运行 `teardown.sh` 可以停掉全部费用。
 
@@ -268,4 +327,4 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 deploy/tests/run.sh
 ```
 
-用假的 `aws` / `docker` / `gh` 命令（放在 `PATH` 最前面并记录每次调用）验证脚本的各个分支：前置检查、栈的各种状态、SES 申请只提交一次、密钥处理、镜像标签、销毁保护、首次部署的顺序，以及 `deploy/ci/` 下流水线脚本（判断改动路径、聚合检查、迁移范围、版本号、签名指纹、release 说明）。不会接触真实的 AWS 或 GitHub，也不需要凭证。PR 上的 `ci.yml` 会在改了 `deploy/` 时自动跑这一套，并对这些脚本做 shellcheck。
+用假的 `aws` / `docker` / `gh` 命令（放在 `PATH` 最前面并记录每次调用）验证脚本的各个分支：前置检查、栈的各种状态、SES 申请只提交一次、密钥处理、镜像标签、销毁保护、首次部署的顺序，以及 `deploy/ci/` 下流水线脚本（判断改动路径、聚合检查、迁移范围、版本号、签名指纹、release 说明）、运维栈部署脚本和错误分诊 Lambda 的单元测试（后者用 `node --test`，需要本机有 Node，不需要装任何 npm 依赖）。不会接触真实的 AWS 或 GitHub，也不需要凭证。PR 上的 `ci.yml` 会在改了 `deploy/` 时自动跑这一套，并对这些脚本做 shellcheck。

@@ -56,6 +56,15 @@ test_first_deployment_initializes_the_database_before_starting_the_service() {
   assert_called "初始化的是 db-init 脚本" 'run-task .*db-init.js'
   assert_before "基础设施先于发布" 'cloudformation deploy --stack-name mysecretary-base' 'DesiredCount=0'
   assert_call_count "SES 申请只提交一次" 'put-account-details' 1
+  assert_not_called "all 不部署运维栈（它依赖应用栈和令牌，是可选的）" 'cloudformation deploy --stack-name mysecretary-ops'
+  assert_not_called "all 不上传 GitHub 令牌" 'github-issue-token'
+}
+
+test_usage_lists_the_ops_command() {
+  stub_happy_environment
+  run "$DEPLOY_DIR/deploy.sh"
+  assert_out_contains "用法里有 ops 命令" "ops "
+  assert_out_contains "说明它不在 all 里" "不包含在 all 里"
 }
 
 test_final_summary_shows_url_stack_status_and_ses_status() {
