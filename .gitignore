@@ -47,6 +47,7 @@ frontend/android/app/google-services.json
 # AWS 部署的本地配置与密钥（模板见 deploy/*.example.*）
 deploy/secrets.local.yaml
 deploy/deploy.local.env
+deploy/github-issue-token.local
 
 # 支付宝 AI 付接入技能（第三方文件，约 3 MB，含来源标记；随时可用同一条命令重装）
 .claude/skills/alipay-aipay/

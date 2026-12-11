@@ -1,0 +1,199 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 错误分诊：把 ERROR 日志去重、脱敏后开成私有收件箱仓库里的 GitHub Issue。用管理员凭证部署（deploy/deploy.sh ops），不经 CI。
+
+# 依赖：基础栈（告警主题）、应用栈（日志组 /ecs/<项目名>，订阅过滤器挂在它上面）。
+# 函数的真实代码不在模板里（超过内联上限）：模板只放一个占位处理程序，deploy/ops.sh 随后用 update-function-code 换成
+# deploy/lambda/error-triage/ 的代码。模板里的占位没变时，CloudFormation 更新不会覆盖脚本部署的代码。
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: mysecretary
+  IssueRepo:
+    Type: String
+    Default: CurryXuXiaoGang/curry-issue
+    Description: 收件箱仓库（owner/repo）。必须是私有仓库，函数开 Issue 前会确认。
+  TriageEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: false 时不创建日志订阅，分诊停止；函数、表和已有记录保留。
+  DailyNewIssueLimit:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: 每天（北京时间）最多新开多少个 Issue。
+
+Conditions:
+  TriageOn: !Equals [!Ref TriageEnabled, 'true']
+
+Resources:
+  # 分诊记录：每个错误一条（指纹 → Issue 编号和次数），外加每天的新 Issue 计数。
+  # 记录里只有脱敏后的内容。TTL 由 expires_at 控制，过期记录最多滞后 48 小时才会被删，代码自己也会比较过期时间。
+  TriageTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub '${ProjectName}-triage'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+      TimeToLiveSpecification:
+        AttributeName: expires_at
+        Enabled: true
+
+  # 显式创建函数的日志组，才能设置保留期，也才能在上面建 MetricFilter
+  FunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ProjectName}-error-triage'
+      RetentionInDays: 14
+
+  # 执行角色：只能读写这张表、读令牌这一个密钥、向告警主题发布、写自己的日志
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: error-triage
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt FunctionLogGroup.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Resource: !GetAtt TriageTable.Arn
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                # 密钥名后面 Secrets Manager 会加 6 位随机后缀，所以用前缀加通配
+                Resource: !Sub 'arn:${AWS::Partition}:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${ProjectName}/github-issue-token-*'
+              - Effect: Allow
+                Action: sns:Publish
+                Resource:
+                  Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+
+  Function:
+    Type: AWS::Lambda::Function
+    DependsOn: FunctionLogGroup
+    Properties:
+      FunctionName: !Sub '${ProjectName}-error-triage'
+      Runtime: nodejs24.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 30
+      Role: !GetAtt FunctionRole.Arn
+      Environment:
+        Variables:
+          PROJECT_NAME: !Ref ProjectName
+          ISSUE_REPO: !Ref IssueRepo
+          TABLE_NAME: !Ref TriageTable
+          TOKEN_SECRET_ID: !Sub '${ProjectName}/github-issue-token'
+          ALERT_TOPIC_ARN:
+            Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+          DAILY_NEW_ISSUE_LIMIT: !Ref DailyNewIssueLimit
+      Code:
+        ZipFile: |
+          exports.handler = async () => {
+            throw new Error('error-triage 的代码还没有部署，请运行 deploy/deploy.sh ops');
+          };
+
+  # 日志订阅是异步调用：失败最多重试 1 次，事件最长保留 1 小时，防止故障时无限堆积
+  FunctionEventInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Function
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 1
+      MaximumEventAgeInSeconds: 3600
+
+  LogsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Function
+      Principal: logs.amazonaws.com
+      SourceAccount: !Ref AWS::AccountId
+      SourceArn: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/ecs/${ProjectName}:*'
+
+  # 只放行 JSON 里 level 为 error 的记录（后端云端日志是单行 JSON，见 LOG_FORMAT=json）。
+  # TriageEnabled=false 时不创建，分诊随之停止。
+  ErrorSubscription:
+    Type: AWS::Logs::SubscriptionFilter
+    Condition: TriageOn
+    DependsOn: LogsInvokePermission
+    Properties:
+      FilterName: !Sub '${ProjectName}-error-triage'
+      LogGroupName: !Sub '/ecs/${ProjectName}'
+      FilterPattern: '{ $.level = "error" }'
+      DestinationArn: !GetAtt Function.Arn
+
+  # 分诊自己出错（令牌失效、GitHub 不可用、目标仓库不是私有、写记录失败）：发邮件
+  TriageErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-triage-errors'
+      AlarmDescription: 错误分诊处理失败。常见原因：GitHub 令牌过期或被撤销、GitHub 不可用、收件箱仓库不是私有。看 /aws/lambda/mysecretary-error-triage 的日志。
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref Function }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+      OKActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+
+  # 当天新 Issue 数量达到上限时函数会打一行 TRIAGE_QUOTA_EXCEEDED，这里把它变成一封邮件。
+  # 持续超限时每次拒绝都会打一行，所以看最近 1 小时（12 个 5 分钟）：超限期间一直是"告警"，只发一封。
+  QuotaExceededMetricFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref FunctionLogGroup
+      FilterPattern: '"TRIAGE_QUOTA_EXCEEDED"'
+      MetricTransformations:
+        - MetricNamespace: !Ref ProjectName
+          MetricName: TriageQuotaExceeded
+          MetricValue: '1'
+          DefaultValue: 0
+
+  QuotaExceededAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${ProjectName}-triage-quota'
+      AlarmDescription: 今天新开的 Issue 已达上限，更多新错误没有被开成 Issue（已有 Issue 的次数照常累加）。可能是出现了日志风暴，去看收件箱仓库和线上日志。
+      Namespace: !Ref ProjectName
+      MetricName: TriageQuotaExceeded
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 12
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+      OKActions:
+        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+
+Outputs:
+  FunctionName:
+    Value: !Ref Function
+  TableName:
+    Value: !Ref TriageTable
+  TriageRunning:
+    Value: !If [TriageOn, 'true', 'false']
