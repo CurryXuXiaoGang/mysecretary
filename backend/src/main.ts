@@ -4,9 +4,10 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { setupApp } from './app.setup';
 import { ConfigService } from '@nestjs/config';
+import { createAppLogger } from './app.logger';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: createAppLogger() });
   setupApp(app);
 
   const config = new DocumentBuilder()
