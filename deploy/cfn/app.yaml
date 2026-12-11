@@ -180,6 +180,7 @@ Resources:
               Protocol: tcp
           Environment:
             - { Name: TZ, Value: Asia/Shanghai }
+            - { Name: LOG_FORMAT, Value: json }
             - Name: DB_HOST
               Value:
                 Fn::ImportValue: !Sub '${ProjectName}-base-DbEndpoint'

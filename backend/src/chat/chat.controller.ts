@@ -8,11 +8,13 @@ import {
   Res,
   ForbiddenException,
   HttpException,
+  Logger,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ChatService } from './chat.service';
+import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 import { IsString, MaxLength } from 'class-validator';
 
@@ -29,6 +31,8 @@ class SendMessageDto {
 @ApiBearerAuth()
 @Controller('chat')
 export class ChatController {
+  private readonly logger = new Logger(ChatController.name);
+
   constructor(private readonly chatService: ChatService) {}
 
   @Post('messages')
@@ -59,7 +63,8 @@ export class ChatController {
         const code = (typeof body === 'object' ? body.code : null) ?? 'INSUFFICIENT_CREDITS';
         res.write(`data: ${JSON.stringify({ type: 'error', code: code.toLowerCase() })}\n\n`);
       } else {
-        console.error('[Chat] LLM error:', err);
+        const { message, stack } = errorParts(err);
+        this.logger.error(`聊天回复失败 user=${user.id}：${message}`, stack);
         res.write(`data: ${JSON.stringify({ type: 'error', message: 'LLM 服务调用失败，请稍后重试' })}\n\n`);
       }
     } finally {
