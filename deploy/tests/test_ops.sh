@@ -134,6 +134,29 @@ test_changed_token_is_uploaded_again_without_putting_it_in_argv() {
   assert_not_called "新令牌不出现在命令行参数里" 'github_pat_NEW'
 }
 
+test_rerun_after_a_failed_first_run_uploads_the_code_before_turning_the_subscription_on() {
+  stub_ops_environment
+  # 模拟首次部署在"栈已建好（订阅关闭）、代码还没换"时失败：栈存在，没有订阅，函数还是占位代码
+  touch "$STUB_DIR/ops_deployed" "$STUB_DIR/secret_value"
+  cp "$TOKEN_PATH" "$STUB_DIR/secret_value"
+  run "$DEPLOY_DIR/ops.sh"
+  assert_rc "重跑成功" 0
+  assert_call_count "代码更新一次" 'lambda update-function-code' 1
+  assert_call_count "栈只部署一次" 'cloudformation deploy --stack-name mysecretary-ops' 1
+  assert_before "先换代码，再打开订阅" 'lambda update-function-code' 'TriageEnabled=true'
+  assert_not_called "没有先用开启订阅的参数部署" 'TriageEnabled=false'
+}
+
+test_app_container_cannot_read_the_github_token() {
+  # 应用容器的执行角色只列了固定的三个密钥；令牌密钥的名字不能出现在应用栈或基础栈里
+  assert_eq "应用栈模板里没有令牌密钥" "0" "$(grep -c 'github-issue-token' "$DEPLOY_DIR/cfn/app.yaml" || true)"
+  assert_eq "基础栈模板里没有令牌密钥" "0" "$(grep -c 'github-issue-token' "$DEPLOY_DIR/cfn/base.yaml" || true)"
+  # 令牌也不会跟着个人配置一起上传：secrets.sh 只处理 app-config
+  assert_eq "secrets.sh 不碰令牌密钥" "0" "$(grep -c 'github-issue-token\|TOKEN_SECRET_NAME' "$DEPLOY_DIR/secrets.sh" || true)"
+  # 只有分诊函数的角色授权读它
+  assert_eq "ops.yaml 里只有一处授权读取令牌" "1" "$(grep -c 'secret:${ProjectName}/github-issue-token' "$DEPLOY_DIR/cfn/ops.yaml" || true)"
+}
+
 test_missing_app_stack_exits_before_changing_anything() {
   stub_ops_environment
   touch "$STUB_DIR/no_app_stack"
