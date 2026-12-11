@@ -86,6 +86,11 @@ test('追加评论走评论接口', async () => {
   assert.deepEqual(post.body, { body: '又出现 3 次' });
 });
 
+test('分诊对 GitHub 能做的事只有开 Issue 和追加评论，没有重开、关闭或修改 Issue 的操作', () => {
+  const g = createGithub({ repo: 'o/curry-issue', getToken: async () => TOKEN, fetchImpl: fakeFetch().impl });
+  assert.deepEqual(Object.keys(g).sort(), ['addComment', 'createIssue']);
+});
+
 test('buildIssue：标题前缀、标签、正文第一行机器标记', () => {
   const issue = buildIssue(sample);
   assert.ok(issue.title.startsWith('[mysecretary] LlmService Tool x failed'));
