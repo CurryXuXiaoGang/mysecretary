@@ -11,11 +11,20 @@ test('邮箱', () => {
 });
 
 test('JWT 和 Bearer 令牌', () => {
-  const out = redact(`token check failed ${JWT} / Authorization: Bearer abc.def-123_xyz`);
+  const out = redact(`token check failed ${JWT} / retry with Bearer abc.def-123_xyz`);
   assert.ok(!out.includes('eyJ'));
   assert.ok(!out.includes('abc.def'));
   assert.ok(out.includes('<jwt>'));
   assert.ok(out.includes('Bearer <token>'));
+});
+
+test('Authorization 头：认证方案和凭证一起替换（Bearer、Basic、Digest）', () => {
+  for (const header of ['Authorization: Bearer abc.def-123_xyz', 'Authorization: Basic dXNlcjpwYXNz', 'authorization=Digest user123pass', 'AUTHORIZATION: Basic dXNlcjpwYXNz']) {
+    const out = redact(header);
+    assert.ok(!/abc\.def|dXNlcjpwYXNz|user123pass/.test(out), `泄漏：${header} -> ${out}`);
+    assert.ok(out.endsWith('<redacted>'), `${header} -> ${out}`);
+  }
+  assert.equal(redact('{"Authorization": "Basic dXNlcjpwYXNz"}'), '{"Authorization": <redacted>}');
 });
 
 test('16 位订单号和 11 位手机号被替换，10 位时间戳和短编号保留', () => {
@@ -130,4 +139,84 @@ test('redactRecord：上下文、消息、堆栈都经过脱敏，原文片段�
     stack: 'Error: send failed to=alice@example.com\n    at send (/app/a.js:1:1)',
   });
   assert.ok(!JSON.stringify(rec).includes('alice'));
+});
+
+// ---- 对抗测试发现的问题（独立审查员用真实代码复现出来的）----
+
+test('带分隔符的 16 位编号和手机号被替换', () => {
+  for (const s of ['order 2021 1200 5500 0000', 'order 2021-1200-5500-0001', 'phone 138-0013-8000', 'phone 138 0013 8000', 'phone +86 138 0013 8000']) {
+    const out = redact(s);
+    assert.ok(!/\d{4}[- ]\d{4}|\d{3}[- ]\d{4}/.test(out), `泄漏：${s} -> ${out}`);
+    assert.ok(out.includes('<num>'));
+  }
+  assert.equal(redact('at 2026-12-11 10:00:00 and port 3000'), 'at 2026-12-11 10:00:00 and port 3000');
+});
+
+test('AWS 访问密钥、GitHub 令牌、sk- 密钥', () => {
+  const out = redact('AKIAIOSFODNN7EXAMPLE ghp_abcdefghijklmnopqrstuvwxyz0123456789 github_pat_11ABCDEFG0123456789_abcdefghijklmnop sk-0123456789abcdef');
+  assert.ok(!/AKIA|ghp_abc|github_pat_11|sk-0123/.test(out), out);
+  assert.ok(out.includes('<aws-key>') && out.includes('<github-token>'));
+});
+
+test('非 ASCII 的邮箱', () => {
+  const out = redact('联系 用户@example.com 或 jürgen.müller+tag@exämple.de');
+  assert.ok(!out.includes('用户@') && !out.includes('müller'), out);
+  assert.equal(out.split('<email>').length - 1, 2);
+});
+
+test('被转义过两次的 JSON 里的密码也要替换', () => {
+  const out = redact('payload {\\"password\\":\\"hunter2\\",\\"api_key\\":\\"sk-live-abc\\"}');
+  assert.ok(!out.includes('hunter2') && !out.includes('sk-live-abc'), out);
+});
+
+test('正则耗时不随输入长度平方增长：长字母串、重复关键字、重复起始标记', () => {
+  const nasty = {
+    'a * 200000': 'a'.repeat(200_000),
+    'password * 30000': 'password'.repeat(30_000),
+    'a@ * 50000': 'a@'.repeat(50_000),
+    'eyJ. * 30000': 'eyJabcdef.'.repeat(30_000),
+    'PARAMETERS: [ * 20000': 'PARAMETERS: ['.repeat(20_000),
+    'BEGIN PRIVATE KEY * 5000': '-----BEGIN PRIVATE KEY-----'.repeat(5_000),
+    'digits-dashes * 30000': '1234-'.repeat(30_000),
+  };
+  for (const [label, input] of Object.entries(nasty)) {
+    const start = performance.now();
+    redact(input);
+    const ms = performance.now() - start;
+    assert.ok(ms < 1500, `${label} 耗时 ${ms.toFixed(0)} ms`);
+  }
+});
+
+test('redactRecord：超大消息先限制大小再脱敏，耗时很小，并标注已截断', () => {
+  const start = performance.now();
+  const rec = redactRecord({ context: 'X', message: `${'word '.repeat(100_000)}`, stack: `Error: x\n${'    at f (/app/a.js:1:1)\n'.repeat(5000)}` });
+  assert.ok(performance.now() - start < 1000);
+  assert.equal(rec.truncated, true);
+  assert.ok(rec.message.length <= 2001);
+  assert.ok(rec.stack.split('\n').length <= 40);
+});
+
+test('redactRecord：单个超长的"词"被整体丢弃，用占位符说明，不留半截内容', () => {
+  const rec = redactRecord({ context: 'X', message: 'k'.repeat(50_000), stack: '' });
+  assert.equal(rec.message, '<内容过长，已丢弃>');
+  assert.equal(rec.truncated, true);
+});
+
+test('redactRecord：密钥正好跨在预截断的边界上，输出里没有半截密钥', () => {
+  const secret = `ghp_${'A1'.repeat(18)}`;
+  const message = `${'a '.repeat(3999)}${secret} tail`;
+  const rec = redactRecord({ context: 'X', message, stack: '' });
+  assert.ok(!rec.message.includes('ghp_') && !rec.message.includes('A1A1'), rec.message.slice(-40));
+  const stack = `${'    at f (/app/a.js:1:1) '.repeat(1)}${'b '.repeat(3999)}${secret}`;
+  const rec2 = redactRecord({ context: 'X', message: 'm', stack });
+  assert.ok(!rec2.stack.includes('ghp_') && !rec2.stack.includes('A1A1'));
+});
+
+test('没有结束标记的私钥块和查询参数：一直替换到末尾，不会原样留下', () => {
+  const key = redact('sign failed -----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nabcdef');
+  assert.ok(!key.includes('MIIEvQ') && !key.includes('abcdef'), key);
+  assert.ok(key.startsWith('sign failed <private-key>'));
+  const params = redact('query failed -- PARAMETERS: ["bob@example.com","secret-value"');
+  assert.ok(!params.includes('bob@') && !params.includes('secret-value'), params);
+  assert.ok(params.endsWith('PARAMETERS: <redacted>'));
 });
