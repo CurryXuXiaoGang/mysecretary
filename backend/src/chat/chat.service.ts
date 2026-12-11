@@ -1,13 +1,16 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { ChatMessage } from './entities/chat-message.entity';
 import { LlmService } from './llm.service';
 import { QuotaService } from './quota.service';
+import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 
 @Injectable()
 export class ChatService {
+  private readonly logger = new Logger(ChatService.name);
+
   constructor(
     @InjectRepository(ChatMessage)
     private readonly msgRepo: Repository<ChatMessage>,
@@ -70,7 +73,12 @@ export class ChatService {
             const tokensToCharge = outputTokens > 0
               ? outputTokens
               : Math.ceil(assistantContent.length / 2);
-            try { await this.quotaService.consumeAfterReply(user.id, tokensToCharge); } catch (e) { console.error('consumeAfterReply failed', e); }
+            try {
+              await this.quotaService.consumeAfterReply(user.id, tokensToCharge);
+            } catch (e) {
+              const { message, stack } = errorParts(e);
+              this.logger.error(`扣点失败 user=${user.id}：${message}`, stack);
+            }
             try {
               await this.msgRepo.save(
                 this.msgRepo.create({
@@ -83,7 +91,10 @@ export class ChatService {
                   sourceMessageId: userMsg.id,
                 } as Partial<ChatMessage> & { sourceMessageId?: string }),
               );
-            } catch (e) { console.error('save message failed', e); }
+            } catch (e) {
+              const { message, stack } = errorParts(e);
+              this.logger.error(`保存回复失败 user=${user.id}：${message}`, stack);
+            }
             yield chunk;
             return;
           }
