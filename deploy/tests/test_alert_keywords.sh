@@ -22,6 +22,20 @@ test_every_alert_keyword_is_in_the_template_and_in_the_backend() {
   done
 }
 
+test_quota_alarm_keyword_is_in_the_ops_template_and_in_the_triage_code() {
+  local keyword="TRIAGE_QUOTA_EXCEEDED" filter_lines
+  filter_lines="$(grep 'FilterPattern' "$DEPLOY_DIR/cfn/ops.yaml")"
+  case "$filter_lines" in
+    *"\"$keyword\""*) assert_eq "$keyword 在 ops.yaml 的告警过滤条件里" "yes" "yes" ;;
+    *) assert_eq "$keyword 在 ops.yaml 的告警过滤条件里" "yes" "no" ;;
+  esac
+  if grep -q "$keyword" "$DEPLOY_DIR/lambda/error-triage/triage.mjs"; then
+    assert_eq "$keyword 在分诊程序里" "yes" "yes"
+  else
+    assert_eq "$keyword 在分诊程序里" "yes" "no"
+  fi
+}
+
 test_refund_alarm_notifies_the_shared_alert_topic() {
   local block
   block="$(sed -n '/RefundProblemAlarm:/,/^  [A-Za-z]*:$/p' "$DEPLOY_DIR/cfn/app.yaml")"

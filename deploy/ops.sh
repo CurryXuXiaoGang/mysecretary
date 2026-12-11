@@ -136,18 +136,24 @@ main() {
   upload_token
 
   prepare_stack "$OPS_STACK"
-  local ops_status enable_first
+  local ops_status just_created=0
   ops_status="$(stack_status "$OPS_STACK")"
-  enable_first="$TRIAGE_ENABLED"
-  # 第一次创建时先不开日志订阅：函数刚建好时只有占位代码，这时放进日志会白白报错。代码换好后再打开。
-  if [ "$ops_status" = "NONE" ] && [ "$TRIAGE_ENABLED" = "true" ]; then enable_first="false"; fi
+  log "部署栈 ${OPS_STACK}（收件箱仓库 ${ISSUE_REPO}，每天最多 ${TRIAGE_DAILY_LIMIT} 个新 Issue，分诊开关 ${TRIAGE_ENABLED}）"
 
-  log "部署栈 ${OPS_STACK}（收件箱仓库 ${ISSUE_REPO}，每天最多 ${TRIAGE_DAILY_LIMIT} 个新 Issue，分诊开关 ${enable_first}）"
-  deploy_ops_stack "$enable_first"
-  sync_function_code
-  if [ "$enable_first" != "$TRIAGE_ENABLED" ]; then
+  # 函数刚建好时只有占位代码，这时日志订阅一开，真实日志会白白报错。所以第一次创建先不开订阅，
+  # 并且只要订阅当前不存在、而这次要打开它（包括首次部署中途失败后的重跑），就先换好代码再开。
+  if [ "$ops_status" = "NONE" ]; then
+    deploy_ops_stack "false"
+    just_created=1
+  fi
+  if [ "$TRIAGE_ENABLED" = "true" ] && ! triage_filter_exists; then
+    sync_function_code
     log "分诊程序代码已就绪，打开日志订阅"
-    deploy_ops_stack "$TRIAGE_ENABLED"
+    deploy_ops_stack "true"
+  else
+    # 刚创建且开关就是关闭时，栈已经是目标状态，不必再部署一次
+    if [ "$just_created" = 0 ]; then deploy_ops_stack "$TRIAGE_ENABLED"; fi
+    sync_function_code
   fi
 
   echo
