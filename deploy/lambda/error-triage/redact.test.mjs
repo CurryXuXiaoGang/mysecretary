@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { redact, redactRecord } from './redact.mjs';
+import { leaks } from './test-helpers.mjs';
 
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
 
@@ -219,4 +220,98 @@ test('没有结束标记的私钥块和查询参数：一直替换到末尾，�
   const params = redact('query failed -- PARAMETERS: ["bob@example.com","secret-value"');
   assert.ok(!params.includes('bob@') && !params.includes('secret-value'), params);
   assert.ok(params.endsWith('PARAMETERS: <redacted>'));
+});
+
+// ---------------------------------------------------------------- harden-triage-redaction：新增规则
+// 所有"密钥"都是假值：公开的文档示例，或明显编出来的。
+
+const b64 = (len, seed) => Buffer.from(Array.from({ length: len }, (_, i) => (i * 53 + seed) % 256)).toString('base64');
+const AWS_SECRET = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY';
+const SESSION_TOKEN = `FwoGZXIvYXdzEBYaD${b64(150, 7)}`;
+const RSA_SIGN = b64(240, 11);
+
+function assertNoLeak(inputs, secrets) {
+  for (const text of inputs) {
+    const out = redact(text);
+    for (const secret of secrets) assert.ok(!leaks(out, secret), `泄漏 ${secret.slice(0, 12)}…：${text.slice(0, 80)} -> ${out.slice(0, 120)}`);
+  }
+}
+
+test('AWS 秘密访问密钥：有键名、没有键名都整个抹掉，不残留尾巴', () => {
+  assertNoLeak(
+    [`AWS_SECRET_ACCESS_KEY=${AWS_SECRET}`, `signing with ${AWS_SECRET} failed`, `{"aws_secret_access_key":"${AWS_SECRET}"}`],
+    [AWS_SECRET],
+  );
+});
+
+test('AWS 会话令牌、X-Amz 头和访问密钥 ID', () => {
+  const signature = '3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f1a2c4e6b8d0f13';
+  assertNoLeak(
+    [`AWS_SESSION_TOKEN=${SESSION_TOKEN}`, `X-Amz-Security-Token: ${SESSION_TOKEN}`, `GET /x?X-Amz-Signature=${signature}&X-Amz-Expires=300`, `AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE`],
+    [SESSION_TOKEN, signature, 'AKIAIOSFODNN7EXAMPLE'],
+  );
+});
+
+test('各家 API key：厂商前缀和键值', () => {
+  // 用拼接写这些假值：GitHub 推送保护会按字面量把它们当成真密钥拦下
+  const keys = ['sk-ant-api03-AbCdEfGh1234567890IjKlMnOpQrStUv', `sk_${'live'}_4eC39HqLyjWDarjtT1zdp7dc`, 'AIzaSyA-1234567890abcdefghijklmnopqrstuv', `xoxb-${'123456789012'}-abcdefghijklmnop`, `glpat-${'AbCdEfGh1234567890Ij'}`];
+  assertNoLeak(keys.map((k) => `request rejected, key ${k} invalid`), keys);
+  assertNoLeak(['x-api-key: 9f8e7d6c5b4a39281706f5e4d3c2b1a0', 'access_key=AbCd1234EfGh5678', 'client_secret=Zq8Xw3Er5Ty7'], ['9f8e7d6c5b4a39281706f5e4d3c2b1a0', 'AbCd1234EfGh5678', 'Zq8Xw3Er5Ty7']);
+});
+
+test('连接串里的账号密码：主机名带点、不带点都抹掉，协议主机端口库名保留', () => {
+  const a = redact('connect failed postgres://app:Sup3rSecretPw@db:5432/mysecretary');
+  const b = redact('connect failed redis://:Sup3rSecretPw@cache.internal:6379');
+  for (const out of [a, b]) assert.ok(!out.includes('Sup3rSecretPw'), out);
+  assert.ok(a.includes('postgres://') && a.includes('db:5432/mysecretary') && !a.includes('app:'), a);
+  assert.ok(b.includes('redis://') && b.includes('cache.internal:6379'), b);
+  assert.equal(redact('GET https://api.example.com:8443/v1/chat?e=a'), 'GET https://api.example.com:8443/v1/chat?e=a');
+});
+
+test('Cookie 和 Set-Cookie 头：值整个抹掉', () => {
+  assertNoLeak(['Cookie: sessionid=s3ss10nV4lu3AbC9; csrftoken=Xy9Zq1Wv2', 'Set-Cookie: sid=Qw3rTy5UiOp7; Path=/; HttpOnly', '{"Cookie":"sessionid=s3ss10nV4lu3AbC9"}'], ['s3ss10nV4lu3AbC9', 'Xy9Zq1Wv2', 'Qw3rTy5UiOp7']);
+});
+
+test('短键名精确匹配：pin、otp、pwd、pass、sid、session 的值被抹掉，bypass、sign_type、out_trade_no 不被误伤', () => {
+  assertNoLeak(['pin=48291577 otp=98765432', 'pwd=Tr0ub4dor3xX pass=C0rrectHorseBatt', 'sid=Xy9Zq1Wv2Ab session=s3ss10nV4lu3 session_id=Ab12Cd34Ef56'], ['48291577', '98765432', 'Tr0ub4dor3xX', 'C0rrectHorseBatt', 'Xy9Zq1Wv2Ab', 's3ss10nV4lu3', 'Ab12Cd34Ef56']);
+  const kept = 'bypass=1 sign_type=RSA2 out_trade_no=apm4x1k2z9a1b2c3d4e5 notify_id=n-1 sub_code=ACQ.SELLER_BALANCE_NOT_ENOUGH trade_status=TRADE_CLOSED';
+  assert.equal(redact(kept), kept);
+});
+
+test('支付宝字段：签名、授权令牌、买家卖家、交易号、biz_content 的值被抹掉', () => {
+  assertNoLeak(
+    [`sign=${RSA_SIGN}`, 'buyer_logon_id=abc***@163.com', 'trade_no=2024121122001400001234567890', 'seller_id=2088101117955611 buyer_id=2088102146225135', 'app_auth_token=202412BBd1f2c3e4a5b6c7d8e9f0a1b2c3d4', 'app_id=2021000000000000', 'biz_content={"out_trade_no":"apm4x1k2z9a1b2c3d4e5","total_amount":"9.90"}'],
+    [RSA_SIGN, 'abc***@163.com', '2024121122001400001234567890', '2088101117955611', '2088102146225135', '202412BBd1f2c3e4a5b6c7d8e9f0a1b2c3d4', '2021000000000000', 'total_amount'],
+  );
+});
+
+test('没有头尾的 PEM 正文和 64 位以上的 base64 长串被抹掉；全小写的长路径不动', () => {
+  assertNoLeak([`pem body ${b64(300, 3)} end`], [b64(300, 3)]);
+  const path = '/app/dist/billing/alipay/alipay/orders/handlers/notification/receiver/x';
+  assert.equal(redact(path), path);
+});
+
+test('新规则脱敏两次与一次结果相同', () => {
+  const dirty = `postgres://app:Sup3rSecretPw@db:5432/x Cookie: sid=Qw3rTy5UiOp7 pin=48291577 ${AWS_SECRET} sign=${RSA_SIGN} sk_${'live'}_4eC39HqLyjWDarjtT1zdp7dc`;
+  const once = redact(dirty);
+  assert.equal(redact(once), once);
+});
+
+test('新规则的正则耗时不随输入长度平方增长', () => {
+  const inputs = {
+    '://:x * 50000': '://:x'.repeat(50_000),
+    'a://b: * 30000': 'a://b:'.repeat(30_000),
+    'Cookie: * 20000': 'Cookie: '.repeat(20_000),
+    'a/ * 100000': 'a/'.repeat(100_000),
+    'Ab1/ * 50000': 'Ab1/'.repeat(50_000),
+    'sign= * 30000': 'sign='.repeat(30_000),
+    'pin:" * 30000': 'pin:"'.repeat(30_000),
+    'biz_content=" * 30000': 'biz_content="'.repeat(30_000),
+  };
+  for (const [label, input] of Object.entries(inputs)) {
+    const start = performance.now();
+    redact(input);
+    const ms = performance.now() - start;
+    assert.ok(ms < 1500, `${label} 耗时 ${ms.toFixed(0)} ms`);
+  }
 });
