@@ -41,6 +41,7 @@ export async function buildRuntime(env = process.env, modules) {
 
   const tokenSecretId = need('TOKEN_SECRET_ID');
   const issueRepo = need('ISSUE_REPO');
+  const allowPublic = env.ALLOW_PUBLIC_ISSUE_REPO === 'true';
   const tableName = need('TABLE_NAME');
   const alertTopicArn = need('ALERT_TOPIC_ARN');
 
@@ -56,7 +57,7 @@ export async function buildRuntime(env = process.env, modules) {
     config: { dailyLimit },
     deps: {
       store: createDynamoStore({ client: new dynamo.DynamoDBClient({}), sdk: dynamo, table: tableName }),
-      github: createGithub({ repo: issueRepo, getToken }),
+      github: createGithub({ repo: issueRepo, getToken, allowPublic }),
       notify: createNotifier({ client: new sns.SNSClient({}), sdk: sns, topicArn: alertTopicArn }),
       now: () => Date.now(),
       // 分诊自己的日志只有指纹、次数和 Issue 编号，不含日志原文

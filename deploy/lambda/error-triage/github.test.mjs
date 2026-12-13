@@ -4,13 +4,13 @@ import { createGithub, buildIssue, buildComment } from './github.mjs';
 
 const TOKEN = 'github_pat_SECRETSECRETSECRET';
 
-function fakeFetch({ isPrivate = true, repoStatus = 200, issueStatus = 201, commentStatus = 201 } = {}) {
+function fakeFetch({ isPrivate = true, omitPrivate = false, repoStatus = 200, issueStatus = 201, commentStatus = 201 } = {}) {
   const calls = [];
   const impl = async (url, opts = {}) => {
     calls.push({ url, method: opts.method, headers: opts.headers, body: opts.body && JSON.parse(opts.body), signal: opts.signal });
     const reply = (status, data) => ({ ok: status >= 200 && status < 300, status, text: async () => JSON.stringify(data) });
     if (opts.method === 'GET' && url.endsWith('/repos/o/curry-issue')) {
-      return reply(repoStatus, repoStatus === 200 ? { private: isPrivate } : { message: 'Not Found' });
+      return reply(repoStatus, repoStatus === 200 ? (omitPrivate ? {} : { private: isPrivate }) : { message: 'Not Found' });
     }
     if (opts.method === 'POST' && url.endsWith('/issues')) {
       return reply(issueStatus, issueStatus === 201 ? { number: 7, html_url: 'https://github.com/o/curry-issue/issues/7' } : { message: 'Bad credentials' });
@@ -47,17 +47,48 @@ test('私有仓库：先确认私有，再开 Issue，请求带令牌、版本�
   }
 });
 
-test('公开仓库：拒绝开 Issue，也拒绝追加评论，不发出任何写请求', async () => {
-  const f = fakeFetch({ isPrivate: false });
-  await assert.rejects(gh(f).createIssue(buildIssue(sample)), /不是私有/);
-  await assert.rejects(gh(f).addComment(7, 'hi'), /不是私有/);
-  assert.ok(f.calls.every((c) => c.method === 'GET'));
+test('私有仓库：不管有没有放行公开仓库，都能开 Issue 和追加评论', async () => {
+  for (const allowPublic of [false, true]) {
+    const f = fakeFetch({ isPrivate: true });
+    const g = gh(f, { allowPublic });
+    assert.equal((await g.createIssue(buildIssue(sample))).number, 7);
+    await g.addComment(7, 'hi');
+    assert.deepEqual(f.calls.map((c) => c.method), ['GET', 'POST', 'POST']);
+  }
 });
 
-test('查不到仓库：拒绝开 Issue，不发出写请求', async () => {
-  const f = fakeFetch({ repoStatus: 404 });
-  await assert.rejects(gh(f).createIssue(buildIssue(sample)), /404/);
-  assert.ok(f.calls.every((c) => c.method === 'GET'));
+test('公开仓库且没有放行（默认）：拒绝开 Issue，也拒绝追加评论，不发出任何写请求', async () => {
+  for (const extra of [{}, { allowPublic: false }]) {
+    const f = fakeFetch({ isPrivate: false });
+    await assert.rejects(gh(f, extra).createIssue(buildIssue(sample)), /公开仓库.*没有显式放行/);
+    await assert.rejects(gh(f, extra).addComment(7, 'hi'), /公开仓库.*没有显式放行/);
+    assert.ok(f.calls.every((c) => c.method === 'GET'));
+  }
+});
+
+test('公开仓库且已放行：和私有仓库一样开 Issue 和追加评论', async () => {
+  const f = fakeFetch({ isPrivate: false });
+  const g = gh(f, { allowPublic: true });
+  assert.equal((await g.createIssue(buildIssue(sample))).number, 7);
+  await g.addComment(7, 'hi');
+  assert.deepEqual(f.calls.map((c) => c.method), ['GET', 'POST', 'POST']);
+});
+
+test('查不到仓库：即使已放行也拒绝开 Issue，不发出写请求', async () => {
+  for (const allowPublic of [false, true]) {
+    const f = fakeFetch({ repoStatus: 404 });
+    await assert.rejects(gh(f, { allowPublic }).createIssue(buildIssue(sample)), /404/);
+    await assert.rejects(gh(f, { allowPublic }).addComment(7, 'hi'), /404/);
+    assert.ok(f.calls.every((c) => c.method === 'GET'));
+  }
+});
+
+test('响应里没有可见性字段：即使已放行也拒绝，不发出写请求', async () => {
+  for (const allowPublic of [false, true]) {
+    const f = fakeFetch({ omitPrivate: true });
+    await assert.rejects(gh(f, { allowPublic }).createIssue(buildIssue(sample)), /无法确认/);
+    assert.ok(f.calls.every((c) => c.method === 'GET'));
+  }
 });
 
 test('返回 401 时抛错，错误信息里没有令牌', async () => {
@@ -69,13 +100,15 @@ test('返回 401 时抛错，错误信息里没有令牌', async () => {
   });
 });
 
-test('私有校验结果在同一个实例里只查一次', async () => {
-  const f = fakeFetch();
-  const g = gh(f);
-  await g.createIssue(buildIssue(sample));
-  await g.createIssue(buildIssue(sample));
-  await g.addComment(7, 'hi');
-  assert.equal(f.calls.filter((c) => c.method === 'GET').length, 1);
+test('可见性校验结果在同一个实例里只查一次（私有和已放行的公开仓库都一样）', async () => {
+  for (const [isPrivate, allowPublic] of [[true, false], [false, true]]) {
+    const f = fakeFetch({ isPrivate });
+    const g = gh(f, { allowPublic });
+    await g.createIssue(buildIssue(sample));
+    await g.createIssue(buildIssue(sample));
+    await g.addComment(7, 'hi');
+    assert.equal(f.calls.filter((c) => c.method === 'GET').length, 1);
+  }
 });
 
 test('追加评论走评论接口', async () => {
