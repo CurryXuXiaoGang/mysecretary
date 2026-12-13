@@ -211,19 +211,19 @@ flowchart LR
 
 ### 7.5 错误分诊（可选）
 
-线上出错时不用翻日志：ERROR 日志自动变成私有仓库里去重、脱敏后的 GitHub Issue。
+线上出错时不用翻日志：ERROR 日志自动变成去重、脱敏后的 GitHub Issue，默认开在本仓库里。
 
 ```mermaid
 flowchart LR
   L["后端日志<br/>云端是单行 JSON"] -- "日志订阅<br/>只放行 level=error" --> F["Lambda 错误分诊<br/>脱敏 · 指纹 · 限流"]
   F <--> D[("DynamoDB<br/>指纹 → Issue 编号和次数")]
-  F -- "开 Issue / 追加评论" --> G["私有仓库 curry-issue<br/>标签 project:mysecretary"]
+  F -- "开 Issue / 追加评论" --> G["Issue 仓库（默认本仓库）<br/>标签 project:mysecretary"]
   F -- "新 Issue 通知" --> S["SNS → 邮件"]
 ```
 
-- Issue 在**另一个私有仓库**里，因为本仓库是公开的。标签 `project:<名字>`、标题前缀 `[<名字>]` 和正文第一行的机器标记让多个项目可以共用同一个收件箱。
+- Issue 默认开在本仓库里，和代码在一起，PR 可以用 `Fixes #n` 关联并关闭它。本仓库是公开的，所以这些 Issue 也是公开的：部署时必须显式设置 `ALLOW_PUBLIC_ISSUE_REPO=true`，否则会被拒绝；改用私有仓库则不需要。标签 `project:<名字>`、标题前缀 `[<名字>]` 和正文第一行的机器标记让程序能识别哪些 Issue 是分诊开的。
 - 同一个错误只开一个 Issue：指纹由项目、日志上下文、归一化后的消息首行和堆栈里第一个应用代码帧算出，订单号、用户 ID、行列号变化不影响它。
-- 脱敏发生在存储和发送之前；每天最多新开 10 个；开 Issue 前确认目标仓库是私有的。
+- 脱敏发生在存储和发送之前；每天最多新开 10 个；开 Issue 前确认目标仓库的可见性：私有直接写，公开需要显式放行，查不到则拒绝。
 - 分诊是异步旁路，它出任何故障都不影响线上服务。需求以 `openspec/specs/ops/error-triage` 为准，运维见 [`deploy/README.md`](../deploy/README.md) 的「错误分诊」。
 
 ### 7.6 监控与费用

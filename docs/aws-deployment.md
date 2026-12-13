@@ -123,9 +123,9 @@ aws logs tail /ecs/mysecretary --since 30m --follow     # 实时日志
 
 ### 可选：错误分诊
 
-想让线上的 ERROR 日志自动变成私有仓库里的 GitHub Issue，在应用发布之后再做这一步（`deploy.sh all` 不包含它）：
+想让线上的 ERROR 日志自动变成 GitHub Issue，在应用发布之后再做这一步（`deploy.sh all` 不包含它）：
 
-1. 新建私有仓库（本项目用 `CurryXuXiaoGang/curry-issue`，改成你的就在 `deploy.local.env` 里设 `ISSUE_REPO`），只放 Issue。
+1. 确定 Issue 开在哪个仓库：默认是本项目的 `CurryXuXiaoGang/mysecretary`，改成你的就在 `deploy.local.env` 里设 `ISSUE_REPO`。目标是公开仓库时，Issue 也是公开的，要在 `deploy.local.env` 里再设 `ALLOW_PUBLIC_ISSUE_REPO=true` 表示你接受；目标是私有仓库则不需要。
 2. 创建只授权这个仓库 Issues 读写的 GitHub 细粒度令牌，写进 `deploy/github-issue-token.local`。
 3. 运行 `deploy/deploy.sh ops`。
 
