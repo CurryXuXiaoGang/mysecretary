@@ -70,7 +70,7 @@ main() {
 
 即将删除项目 ${PROJECT_NAME} 在 AWS（${AWS_REGION}，账号 ${ACCOUNT_ID}）上的全部资源：
   运维栈 ${OPS_STACK}（错误分诊，没有部署过就跳过）、应用栈 ${APP_STACK}、基础栈 ${BASE_STACK}（数据库、负载均衡器及其访问日志桶、镜像仓库、证书、DNS 记录、发信域名身份、预算、告警主题）、
-  四个 Secrets Manager 密钥（含 GitHub 令牌）、沙盒收件人邮箱身份。收件箱仓库里已有的 Issue 不会被删除。
+  四个 Secrets Manager 密钥（含 GitHub 令牌）、沙盒收件人邮箱身份。Issue 仓库里已有的 Issue 不会被删除。
 删除数据库之前会先留一份最终快照。不会删除域名 ${HOSTED_ZONE_NAME} 和它的托管区。
 
 EOF

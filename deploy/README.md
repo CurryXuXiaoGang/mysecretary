@@ -124,14 +124,14 @@ aws logs tail /ecs/mysecretary --since 24h --format short | jq -R -r 'sub("^[^ ]
 
 ## 错误分诊（可选）
 
-把线上的 ERROR 日志自动变成私有仓库里去重、脱敏后的 GitHub Issue，不用翻日志就能发现问题。需求以 `openspec/specs/ops/error-triage` 为准。
+把线上的 ERROR 日志自动变成去重、脱敏后的 GitHub Issue（默认开在本仓库里），不用翻日志就能发现问题。需求以 `openspec/specs/ops/error-triage` 为准。
 
-链路：后端日志（单行 JSON）→ 日志订阅（只放行 `level` 为 `error` 的记录）→ Lambda `mysecretary-error-triage`（脱敏、算指纹、查 DynamoDB 记录、限流）→ 在私有仓库 `curry-issue` 里开 Issue；同一个错误再出现只累加次数，距上次评论超过 6 小时才在原 Issue 下追加一条评论，已关闭的 Issue 不会被重开。每开出一个新 Issue，向告警邮箱发一封只含标题和链接的邮件；每天（北京时间）最多新开 10 个。
+链路：后端日志（单行 JSON）→ 日志订阅（只放行 `level` 为 `error` 的记录）→ Lambda `mysecretary-error-triage`（脱敏、算指纹、查 DynamoDB 记录、限流）→ 在 Issue 仓库（`ISSUE_REPO`，默认是本仓库）里开 Issue；同一个错误再出现只累加次数，距上次评论超过 6 小时才在原 Issue 下追加一条评论，已关闭的 Issue 不会被重开。每开出一个新 Issue，向告警邮箱发一封只含标题和链接的邮件；每天（北京时间）最多新开 10 个。
 
 **一次性准备（只有你能做）：**
 
-1. 新建**私有**仓库 `CurryXuXiaoGang/curry-issue`，只放 Issue，不放代码。预先建好标签：`auto-triage`、`project:mysecretary`，以及你自己用来分类的 `cat:bug`、`cat:config`、`cat:ignore`。
-2. 在 GitHub 的 Settings → Developer settings → Fine-grained personal access tokens 创建令牌：Repository access 只选 `curry-issue`；权限只给 Issues 的 Read and write；设一个你记得住的过期日期。
+1. 确定 Issue 仓库：默认是本仓库 `CurryXuXiaoGang/mysecretary`。它是公开仓库，Issue 也就公开，所以要在 `deploy.local.env` 里设 `ALLOW_PUBLIC_ISSUE_REPO=true` 表示你接受（见下面「要知道的」）；想放进私有仓库就设 `ISSUE_REPO`，不用设放行开关。在这个仓库里预先建好标签：`auto-triage`、`project:mysecretary`，以及你自己用来分类的 `cat:bug`、`cat:config`、`cat:ignore`。
+2. 在 GitHub 的 Settings → Developer settings → Fine-grained personal access tokens 创建令牌：Repository access 只选 Issue 仓库；权限只给 Issues 的 Read and write；设一个你记得住的过期日期。
 3. 把令牌（文件里只有令牌本身）写进 `deploy/github-issue-token.local`，它被 `.gitignore` 忽略，已被 git 跟踪时脚本会拒绝运行。
 
 然后运行 `deploy/deploy.sh ops`。第一次会先建栈但不开日志订阅，等分诊程序的代码换好之后才打开，避免占位代码处理真实日志。
@@ -145,10 +145,10 @@ aws logs tail /ecs/mysecretary --since 24h --format short | jq -R -r 'sub("^[^ ]
 | 换令牌（过期或泄露后） | 新建令牌 → 覆盖 `deploy/github-issue-token.local` → `deploy/deploy.sh ops`，约 5 分钟内生效 |
 | 暂停分诊 | 在 `deploy.local.env` 里设 `TRIAGE_ENABLED=false` → `deploy/deploy.sh ops`。日志订阅被移除，函数、表和已有记录保留；改回 `true` 再部署即恢复 |
 | 立即停止（应急） | `aws logs delete-subscription-filter --log-group-name /ecs/mysecretary --filter-name mysecretary-error-triage`，马上不再收新日志。之后要恢复，先用 `TRIAGE_ENABLED=false` 运行一次 `deploy/deploy.sh ops`，再改回 `true` 运行一次（CloudFormation 不知道订阅被手工删了，直接部署不会重建它） |
-| 看和分类 | 打开 `curry-issue`，按 `project:mysecretary` 筛选，给 Issue 打 `cat:*` 标签 |
+| 看和分类 | 打开 Issue 仓库，按 `project:mysecretary` 筛选，给 Issue 打 `cat:*` 标签 |
 | 调每日上限 | `deploy.local.env` 里设 `TRIAGE_DAILY_LIMIT`（默认 10）→ `deploy/deploy.sh ops` |
 
-**验证整条链路（合成日志）：** 往应用日志组写一条格式正确的合成 ERROR，几分钟内 `curry-issue` 里应出现一个标题以 `[mysecretary]` 开头的 Issue，告警邮箱收到一封通知，并且 Issue 里没有那个假邮箱和订单号。验证完把这个 Issue 打上 `cat:ignore` 并关闭。
+**验证整条链路（合成日志）：** 往应用日志组写一条格式正确的合成 ERROR，几分钟内 Issue 仓库里应出现一个标题以 `[mysecretary]` 开头的 Issue，告警邮箱收到一封通知，并且 Issue 里没有那个假邮箱和订单号。验证完把这个 Issue 打上 `cat:ignore` 并关闭。仓库是公开的话，这个测试 Issue 会被人看到，所以只放假数据。
 
 ```bash
 aws logs create-log-stream --log-group-name /ecs/mysecretary --log-stream-name triage-smoke
@@ -158,12 +158,12 @@ aws logs put-log-events --log-group-name /ecs/mysecretary --log-stream-name tria
 
 **两条告警（邮件）：**
 
-- `mysecretary-triage-errors`：分诊本身出错。最常见的是令牌过期或被撤销（GitHub 返回 401）；也可能是 GitHub 不可用，或收件箱仓库被改成了公开仓库（函数开 Issue 前会确认仓库是私有的，不是就拒绝）。去看日志组 `/aws/lambda/mysecretary-error-triage`。
-- `mysecretary-triage-quota`：当天新开的 Issue 已达上限，更多新错误没有被开出来（已有 Issue 的次数照常累加）。可能出现了日志风暴，去看 `curry-issue` 和线上日志。
+- `mysecretary-triage-errors`：分诊本身出错。最常见的是令牌过期或被撤销（GitHub 返回 401）；也可能是 GitHub 不可用，或 Issue 仓库是公开仓库但没有设 `ALLOW_PUBLIC_ISSUE_REPO=true`（函数开 Issue 前会确认仓库的可见性：私有直接写，公开没放行就拒绝，查不到仓库时无论如何都拒绝）。去看日志组 `/aws/lambda/mysecretary-error-triage`。
+- `mysecretary-triage-quota`：当天新开的 Issue 已达上限，更多新错误没有被开出来（已有 Issue 的次数照常累加）。可能出现了日志风暴，去看 Issue 仓库和线上日志。
 
 **要知道的：**
 
-- 日志内容先脱敏再写进 Issue（邮箱、令牌、IP、订单号和手机号等长数字串、数据库报错里的查询参数、私钥等），原文不会进 DynamoDB 和分诊自己的日志。脱敏靠规则，不是万能的，Issue 在私有仓库里是第二道防线，仍请定期抽检。
+- 日志内容先脱敏再写进 Issue（邮箱、令牌、IP、订单号和手机号等长数字串、数据库报错里的查询参数、私钥等），原文不会进 DynamoDB 和分诊自己的日志。脱敏靠规则，不是万能的。默认的 Issue 仓库是公开的，漏网的内容会公开出现，没有第二道防线，请定期抽检；发现漏网先在网页上删掉那个 Issue，并把涉及的密钥当作已经泄露去轮换（邮件通知、缓存和搜索引擎可能已经收录）。
 - 不经 CI：合并改了 `deploy/cfn/ops.yaml` 或 `deploy/lambda/` 的 PR 不会部署后端，也不会更新分诊；要手动运行 `deploy/deploy.sh ops`。
 - 只有经过 Nest 日志器、级别是 error 的记录会进分诊；进程崩溃直接写标准错误的内容不是 JSON，不会进来。
 - 费用：DynamoDB 按需、Lambda 调用很少，每月不到 1 美元。
@@ -174,7 +174,7 @@ aws logs put-log-events --log-group-name /ecs/mysecretary --log-stream-name tria
 deploy/teardown.sh
 ```
 
-必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、基础栈、四个密钥（含 GitHub 令牌）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 `curry-issue` 里已有的 Issue。
+必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、基础栈、四个密钥（含 GitHub 令牌）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 Issue 仓库里已有的 Issue。
 
 ## 费用
 

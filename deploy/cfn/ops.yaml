@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 错误分诊：把 ERROR 日志去重、脱敏后开成私有收件箱仓库里的 GitHub Issue。用管理员凭证部署（deploy/deploy.sh ops），不经 CI。
+Description: 错误分诊：把 ERROR 日志去重、脱敏后开成 Issue 仓库（默认是本仓库）里的 GitHub Issue。用管理员凭证部署（deploy/deploy.sh ops），不经 CI。
 
 # 依赖：基础栈（告警主题）、应用栈（日志组 /ecs/<项目名>，订阅过滤器挂在它上面）。
 # 函数的真实代码不在模板里（超过内联上限）：模板只放一个占位处理程序，deploy/ops.sh 随后用 update-function-code 换成
@@ -11,8 +11,13 @@ Parameters:
     Default: mysecretary
   IssueRepo:
     Type: String
-    Default: CurryXuXiaoGang/curry-issue
-    Description: 收件箱仓库（owner/repo）。必须是私有仓库，函数开 Issue 前会确认。
+    Default: CurryXuXiaoGang/mysecretary
+    Description: Issue 仓库（owner/repo）。函数开 Issue 前会确认它的可见性：私有仓库直接写，公开仓库需要 AllowPublicIssueRepo 为 true。
+  AllowPublicIssueRepo:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: 显式确认允许把 Issue 写进公开仓库。false 时目标是公开仓库就拒绝写入并发告警；查不到可见性时无论如何都拒绝。
   TriageEnabled:
     Type: String
     Default: 'true'
@@ -96,6 +101,7 @@ Resources:
         Variables:
           PROJECT_NAME: !Ref ProjectName
           ISSUE_REPO: !Ref IssueRepo
+          ALLOW_PUBLIC_ISSUE_REPO: !Ref AllowPublicIssueRepo
           TABLE_NAME: !Ref TriageTable
           TOKEN_SECRET_ID: !Sub '${ProjectName}/github-issue-token'
           ALERT_TOPIC_ARN:
@@ -137,12 +143,12 @@ Resources:
       FilterPattern: '{ $.level = "error" }'
       DestinationArn: !GetAtt Function.Arn
 
-  # 分诊自己出错（令牌失效、GitHub 不可用、目标仓库不是私有、写记录失败）：发邮件
+  # 分诊自己出错（令牌失效、GitHub 不可用、目标仓库是公开仓库但没有放行或查不到、写记录失败）：发邮件
   TriageErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub '${ProjectName}-triage-errors'
-      AlarmDescription: 错误分诊处理失败。常见原因：GitHub 令牌过期或被撤销、GitHub 不可用、收件箱仓库不是私有。看 /aws/lambda/mysecretary-error-triage 的日志。
+      AlarmDescription: 错误分诊处理失败。常见原因：GitHub 令牌过期或被撤销、GitHub 不可用、Issue 仓库是公开仓库但没有设置 ALLOW_PUBLIC_ISSUE_REPO=true（或查不到这个仓库）。看 /aws/lambda/mysecretary-error-triage 的日志。
       Namespace: AWS/Lambda
       MetricName: Errors
       Dimensions:
@@ -176,7 +182,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub '${ProjectName}-triage-quota'
-      AlarmDescription: 今天新开的 Issue 已达上限，更多新错误没有被开成 Issue（已有 Issue 的次数照常累加）。可能是出现了日志风暴，去看收件箱仓库和线上日志。
+      AlarmDescription: 今天新开的 Issue 已达上限，更多新错误没有被开成 Issue（已有 Issue 的次数照常累加）。可能是出现了日志风暴，去看 Issue 仓库和线上日志。
       Namespace: !Ref ProjectName
       MetricName: TriageQuotaExceeded
       Statistic: Sum

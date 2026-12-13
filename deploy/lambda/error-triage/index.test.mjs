@@ -104,3 +104,42 @@ test('buildRuntime：缺少环境变量时点名报错；每日上限必须是�
   assert.equal(ok.project, 'mysecretary');
   assert.equal(ok.config.dailyLimit, 10);
 });
+
+test('buildRuntime：ALLOW_PUBLIC_ISSUE_REPO 只有恰好是 true 才放行公开仓库', async () => {
+  const full = {
+    PROJECT_NAME: 'mysecretary',
+    ISSUE_REPO: 'o/public-repo',
+    TABLE_NAME: 't',
+    TOKEN_SECRET_ID: 's',
+    ALERT_TOPIC_ARN: 'arn',
+    DAILY_NEW_ISSUE_LIMIT: '10',
+  };
+  const stubModules = {
+    dynamo: { DynamoDBClient: class {} },
+    secrets: { SecretsManagerClient: class { async send() { return { SecretString: 'tok' }; } }, GetSecretValueCommand: class {} },
+    sns: { SNSClient: class {} },
+  };
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    calls.push(opts.method);
+    const reply = (status, data) => ({ ok: status < 300, status, text: async () => JSON.stringify(data) });
+    return opts.method === 'GET' ? reply(200, { private: false }) : reply(201, { number: 7, html_url: 'https://github.com/o/public-repo/issues/7' });
+  };
+  try {
+    for (const [value, allowed] of [[undefined, false], ['false', false], ['TRUE', false], ['1', false], ['true', true]]) {
+      calls.length = 0;
+      const env = value === undefined ? full : { ...full, ALLOW_PUBLIC_ISSUE_REPO: value };
+      const rt = await buildRuntime(env, stubModules);
+      const attempt = rt.deps.github.createIssue({ title: 't', body: 'b', labels: [] });
+      if (allowed) {
+        assert.equal((await attempt).number, 7, `值 ${value}`);
+      } else {
+        await assert.rejects(attempt, /没有显式放行/, `值 ${value}`);
+        assert.deepEqual(calls, ['GET'], `值 ${value} 不该发出写请求`);
+      }
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

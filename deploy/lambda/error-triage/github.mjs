@@ -39,9 +39,10 @@ export function buildComment({ newCount, total, lastSeen }) {
   return `自上次评论以来又出现 ${newCount} 次，累计 ${total} 次。最近一次：${lastSeen.toISOString()}`;
 }
 
-// 目标仓库必须是私有的：开 Issue 和追加评论之前都先确认，结果在同一个实例（同一个冷启动）里缓存。
-export function createGithub({ repo, getToken, fetchImpl = fetch, timeoutMs = 10_000 }) {
-  let verifiedPrivate = false;
+// 开 Issue 和追加评论之前都先确认目标仓库的可见性，结果在同一个实例（同一个冷启动）里缓存。
+// 私有仓库直接放行；公开仓库只有部署时显式放行（allowPublic）才写；查不到或没有可见性字段一律拒绝。
+export function createGithub({ repo, getToken, allowPublic = false, fetchImpl = fetch, timeoutMs = 10_000 }) {
+  let verified = false;
 
   async function request(method, path, body) {
     const token = await getToken();
@@ -68,21 +69,27 @@ export function createGithub({ repo, getToken, fetchImpl = fetch, timeoutMs = 10
     return data;
   }
 
-  async function ensurePrivate() {
-    if (verifiedPrivate) return;
-    const info = await request('GET', `/repos/${repo}`);
-    if (info.private !== true) throw new Error(`目标仓库 ${repo} 不是私有仓库（或无法确认），拒绝写入`);
-    verifiedPrivate = true;
+  async function ensureWritable() {
+    if (verified) return;
+    const { private: isPrivate } = await request('GET', `/repos/${repo}`);
+    if (isPrivate !== true && !(isPrivate === false && allowPublic)) {
+      throw new Error(
+        isPrivate === false
+          ? `目标仓库 ${repo} 是公开仓库，且部署时没有显式放行（ALLOW_PUBLIC_ISSUE_REPO），拒绝写入`
+          : `无法确认目标仓库 ${repo} 的可见性，拒绝写入`,
+      );
+    }
+    verified = true;
   }
 
   return {
     async createIssue({ title, body, labels }) {
-      await ensurePrivate();
+      await ensureWritable();
       const issue = await request('POST', `/repos/${repo}/issues`, { title, body, labels });
       return { number: issue.number, url: issue.html_url };
     },
     async addComment(number, body) {
-      await ensurePrivate();
+      await ensureWritable();
       await request('POST', `/repos/${repo}/issues/${number}/comments`, { body });
     },
   };

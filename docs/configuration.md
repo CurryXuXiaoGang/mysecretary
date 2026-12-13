@@ -84,8 +84,9 @@ keyPassword=……
 | `EXPECTED_ACCOUNT_ID` | 空 | 非空时，凭证不属于这个账号就拒绝运行 |
 | `SECRETS_FILE` | `deploy/secrets.local.yaml` | 个人配置文件路径 |
 | `DB_SSLMODE` | `verify-full` | 连 RDS 的 TLS 校验强度，真连不上才改成 `no-verify` |
-| `ISSUE_REPO` | `CurryXuXiaoGang/curry-issue`（作者的） | 错误分诊的收件箱仓库（`owner/repo`），**必须是私有仓库**，不是就拒绝开 Issue。可选功能 |
-| `GITHUB_TOKEN_FILE` | `deploy/github-issue-token.local` | 只含 GitHub 令牌的本地文件（只授权收件箱仓库的 Issues 读写），被 git 跟踪时脚本拒绝运行 |
+| `ISSUE_REPO` | `CurryXuXiaoGang/mysecretary`（作者的） | 错误分诊开 Issue 的仓库（`owner/repo`）。目标是公开仓库时，必须同时设 `ALLOW_PUBLIC_ISSUE_REPO=true`，否则拒绝开 Issue。可选功能 |
+| `ALLOW_PUBLIC_ISSUE_REPO` | `false` | 确认允许把 Issue 写进公开仓库（Issue 公开，谁都看得到）。私有仓库不受影响；查不到仓库可见性时无论如何都拒绝 |
+| `GITHUB_TOKEN_FILE` | `deploy/github-issue-token.local` | 只含 GitHub 令牌的本地文件（只授权 Issue 仓库的 Issues 读写），被 git 跟踪时脚本拒绝运行 |
 | `TRIAGE_ENABLED` | `true` | `false` 时不创建日志订阅，分诊停止；函数、表和已有记录保留 |
 | `TRIAGE_DAILY_LIMIT` | 10 | 每天（北京时间）最多新开多少个 Issue，超过后不再新开并发告警邮件 |
 | `PROJECT_NAME` | `mysecretary` | 所有资源的名字前缀，一般不用改 |

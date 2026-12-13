@@ -90,7 +90,8 @@ test_first_deploy_creates_the_token_secret_and_turns_triage_on_only_after_the_co
   assert_before "先用关闭订阅的参数部署" 'TriageEnabled=false' 'lambda update-function-code'
   assert_before "代码换好之后才打开订阅" 'lambda update-function-code' 'TriageEnabled=true'
   assert_call_count "代码只更新一次" 'lambda update-function-code' 1
-  assert_called "栈参数里有收件箱仓库" 'IssueRepo=CurryXuXiaoGang/curry-issue'
+  assert_called "栈参数里有 Issue 仓库（默认是本仓库）" 'IssueRepo=CurryXuXiaoGang/mysecretary'
+  assert_called "栈参数里默认不放行公开仓库" 'AllowPublicIssueRepo=false'
   assert_called "栈参数里有每日上限" 'DailyNewIssueLimit=10'
   assert_out_contains "最后显示分诊在运行" "错误分诊：运行中"
   assert_not_called "令牌不出现在命令行参数里" "$TOKEN_TEXT"
@@ -227,6 +228,23 @@ test_invalid_switch_value_is_rejected_before_any_aws_call() {
   stub_ops_environment 'TRIAGE_ENABLED=maybe'
   run "$DEPLOY_DIR/ops.sh"
   assert_rc_nonzero "非法开关值时退出"
+  assert_out_contains "说明合法取值" "true 或 false"
+  assert_not_called "没有任何 AWS 调用" '^aws '
+}
+
+test_public_repo_switch_is_passed_to_the_stack_when_set() {
+  stub_ops_environment 'ALLOW_PUBLIC_ISSUE_REPO=true'
+  run "$DEPLOY_DIR/ops.sh"
+  assert_rc "成功" 0
+  assert_called "放行开关传给栈" 'AllowPublicIssueRepo=true'
+  assert_not_called "没有传 false" 'AllowPublicIssueRepo=false'
+}
+
+test_invalid_public_repo_switch_is_rejected_before_any_aws_call() {
+  stub_ops_environment 'ALLOW_PUBLIC_ISSUE_REPO=yes'
+  run "$DEPLOY_DIR/ops.sh"
+  assert_rc_nonzero "非法放行值时退出"
+  assert_out_contains "点名这个开关" "ALLOW_PUBLIC_ISSUE_REPO"
   assert_out_contains "说明合法取值" "true 或 false"
   assert_not_called "没有任何 AWS 调用" '^aws '
 }
