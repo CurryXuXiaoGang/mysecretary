@@ -12,15 +12,55 @@ const MAX_RAW_STACK_CHARS = 8000;
 // 正则里凡是"一串字符后面跟着某个标记"的写法，都用 (?<!…) 限定只从这串字符的开头匹配，
 // 否则在一长串字母上，每个位置都会向后扫到末尾再失败，耗时是长度的平方。
 const KEY_CHAR = '[A-Za-z0-9_-]';
-const SENSITIVE_KEY = `(?<!${KEY_CHAR})${KEY_CHAR}*(?:password|passwd|passcode|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|private[_-]?key|credentials?|signature|authorization)`;
+
+// ---------------------------------------------------------------- 词表（规则表和闸门共用）
+
+// 组1：结尾匹配键（14 个），规则表按后缀匹配，闸门按单词或归一化结尾匹配
+const SUFFIX_KEYS = ['password', 'passwd', 'passcode', 'secret', 'token', 'api_key', 'apikey', 'access_key', 'secret_key', 'private_key', 'credential', 'credentials', 'signature', 'authorization'];
+
+// 组2：精确匹配键（19 个），规则表要求键名恰好等于此词，闸门按归一化整串等值匹配
+const EXACT_KEYS = ['pass', 'pwd', 'pin', 'otp', 'sid', 'sign', 'session', 'session_id', 'aws_access_key_id', 'aws_secret_access_key', 'aws_session_token', 'app_private_key', 'alipay_public_key', 'app_auth_token', 'seller_id', 'buyer_id', 'buyer_logon_id', 'trade_no', 'app_id'];
+
+// 组3：自然语言凭证词（Task 5、6 使用，本任务只定义）
+const NL_CRED_WORDS = ['api key', 'access key', 'secret key', 'private key', 'auth key', 'password', 'passwd', 'passcode', 'pwd', 'secret', 'token', 'credential', 'credentials', 'cookie', 'signature', 'session id'];
+
+// 组4：闸门比规则表多认的词（auth、cookie、private 不在规则表的 33 个键里）
+const GATE_EXTRA = new Set(['auth', 'cookie', 'private']);
+
+// ---------------------------------------------------------------- 从词表构造规则表正则片段
+
+// 组1：去掉 _ - 后相同的合并（api_key 和 apikey 归一），含 _ - 的转为 [_-]? 形式
+const _sfxAlt = (() => {
+  const norm = (k) => k.replace(/[_-]/g, '').toLowerCase();
+  const seen = new Set();
+  const parts = [];
+  for (const k of SUFFIX_KEYS) {
+    const n = norm(k);
+    if (seen.has(n)) continue;
+    seen.add(n);
+    parts.push(/[_-]/.test(k) ? k.replace(/[_-]/g, '[_-]?') : k);
+  }
+  return parts.join('|');
+})();
+
+// 组2：session_id 特殊处理为 session[_-]?id（原始行为），其余保持字面量
+const _exAlt = EXACT_KEYS.map((k) => (k === 'session_id' ? 'session[_-]?id' : k)).join('|');
+
+const SENSITIVE_KEY = `(?<!${KEY_CHAR})${KEY_CHAR}*(?:${_sfxAlt})`;
+const EXACT_KEY = `(?<!${KEY_CHAR})(?:${_exAlt})`;
+
+// ---------------------------------------------------------------- 从词表派生闸门查找集
+
+// 条件 a：组1 单词形式（无 _ -），闸门按词匹配
+const _sfxWords = new Set(SUFFIX_KEYS.filter((k) => !/[_-]/.test(k)));
+// 条件 b：组1 多词归一化结尾（有 _ -，去掉后），闸门按键名归一化结尾匹配
+const _sfxMulti = SUFFIX_KEYS.filter((k) => /[_-]/.test(k)).map((k) => k.replace(/[_-]/g, '').toLowerCase());
+// 条件 c：组2 归一化精确匹配集，整串等值（不做子串）
+const _exNorm = new Set(EXACT_KEYS.map((k) => k.replace(/[_-]/g, '').toLowerCase()));
 
 // 键和值之间的分隔（允许键后面带引号、被转义过的引号），以及值本身（带引号的整体，或不带引号的一个词）
 const KEY_SEP = String.raw`(\\*["']?\s*[:=]\s*)`;
 const VALUE = String.raw`(\\*"[^"\\]*\\*"|\\*'[^'\\]*\\*'|[^\s,;&}"'\\]+)`;
-
-// 精确匹配的键名：键名恰好是这些词，前面不能再连着字母数字下划线连字符。
-// 否则 bypass 会被当成 pass、sign_type 会被当成 sign、本项目自己的 out_trade_no 会被当成 trade_no。
-const EXACT_KEY = `(?<!${KEY_CHAR})(?:pass|pwd|pin|otp|sid|sign|session|session[_-]?id|aws_access_key_id|aws_secret_access_key|aws_session_token|app_private_key|alipay_public_key|app_auth_token|seller_id|buyer_id|buyer_logon_id|trade_no|app_id)`;
 
 // 40 位（AWS 秘密访问密钥）或 64 位以上（会话令牌、支付宝 RSA2 签名、没有头尾的 PEM 正文）的 base64 串，同时有大写、小写和数字才算
 const looksRandom = (m) => /[A-Z]/.test(m) && /[a-z]/.test(m) && /\d/.test(m);
@@ -107,12 +147,6 @@ export const WITHHELD_MESSAGE = '已扣留：疑似含敏感信息';
 
 const FRAME_LINE = /^\s+at\s/;
 
-// 闸门自己的键名词表（比规则表更宽）：键名按 _ - 和驼峰拆成词，任何一个词在表里就算敏感键
-const GATE_KEY_WORDS = new Set([
-  'pass', 'passwd', 'password', 'passcode', 'pwd', 'pin', 'otp', 'secret', 'token', 'apikey', 'auth', 'authorization',
-  'credential', 'credentials', 'cookie', 'session', 'sid', 'sign', 'signature', 'private',
-]);
-
 const hasUrlCredentials = (text) => /\b[a-z][a-z0-9+.-]*:\/\/[^/\s@:]*:[^/\s]*@/i.test(text);
 
 // 24 位以上、字符取自字母数字和 + / = _ -，且同时有大写、小写和数字的长串（已被规则替换成占位的不会再出现）
@@ -124,8 +158,16 @@ function hasSensitiveKeyResidue(text) {
   for (const [, key, raw] of pairs) {
     const value = raw.replace(/^["']|["']$/g, '');
     if (value.startsWith('<') || value.length < 6 || !(/\d/.test(value) || value.length >= 16)) continue;
+    const kNorm = key.toLowerCase().replace(/[_-]/g, '');
     const words = key.split(/[_-]|(?<=[a-z0-9])(?=[A-Z])/).map((w) => w.toLowerCase());
-    if (words.some((w) => GATE_KEY_WORDS.has(w))) return true;
+    // (a) 单词在组1单词集
+    if (words.some((w) => _sfxWords.has(w))) return true;
+    // (b) 键名归一化后以组1多词结尾
+    if (_sfxMulti.some((s) => kNorm.endsWith(s))) return true;
+    // (c) 键名归一化后整串等于组2（整串等值，不做子串）
+    if (_exNorm.has(kNorm)) return true;
+    // (d) 单词在组4
+    if (words.some((w) => GATE_EXTRA.has(w))) return true;
   }
   return false;
 }
