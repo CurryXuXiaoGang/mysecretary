@@ -21,7 +21,7 @@ const SUFFIX_KEYS = ['password', 'passwd', 'passcode', 'secret', 'token', 'api_k
 // 组2：精确匹配键（19 个），规则表要求键名恰好等于此词，闸门按归一化整串等值匹配
 const EXACT_KEYS = ['pass', 'pwd', 'pin', 'otp', 'sid', 'sign', 'session', 'session_id', 'aws_access_key_id', 'aws_secret_access_key', 'aws_session_token', 'app_private_key', 'alipay_public_key', 'app_auth_token', 'seller_id', 'buyer_id', 'buyer_logon_id', 'trade_no', 'app_id'];
 
-// 组3：自然语言凭证词（Task 5、6 使用，本任务只定义）
+// 组3：自然语言凭证词（消息正文里明文出现时用于匹配，规则表和闸门各自独立构造正则）
 const NL_CRED_WORDS = ['api key', 'access key', 'secret key', 'private key', 'auth key', 'password', 'passwd', 'passcode', 'pwd', 'secret', 'token', 'credential', 'credentials', 'cookie', 'signature', 'session id'];
 
 // 组4：闸门比规则表多认的词（auth、cookie、private 不在规则表的 33 个键里）
@@ -48,6 +48,32 @@ const _exAlt = EXACT_KEYS.map((k) => (k === 'session_id' ? 'session[_-]?id' : k)
 
 const SENSITIVE_KEY = `(?<!${KEY_CHAR})${KEY_CHAR}*(?:${_sfxAlt})`;
 const EXACT_KEY = `(?<!${KEY_CHAR})(?:${_exAlt})`;
+
+// 组3：自然语言凭证规则 —— 凭证词大小写均可，填充词仅限小写（不用 i 标志，避免 [a-z] 匹配大写）
+// 每个字母转为 [xX] 形式实现大小写无关，空格转为 [\s_-]? 允许 apikey/api_key/api-key/api key 四种写法
+const _nlCIAlt = [...NL_CRED_WORDS]
+  .sort((a, b) => b.length - a.length)
+  .map((w) =>
+    w
+      .split('')
+      .map((c) => (/[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c === ' ' ? '[\\s_-]?' : c))
+      .join('')
+  )
+  .join('|');
+// UUID 格式排除（大小写均排）：8-4-4-4-12 十六进制
+const _nlUUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const _nlSep = `[\\s"'=:()]+`; // 凭证词、填充词、凭证串之间的分隔
+const _nlFiller = '[a-z]{1,10}'; // 填充词：纯小写，最多 10 个字母（provided=8 通过，authentication=14 被拦）
+// 凭证串：8+ 位字母数字和 + / _ -，同时有字母和数字，不是 UUID，前后不紧挨着同类字符；
+// (?<!…) 确保只从串的开头匹配，保证线性耗时
+const _nlToken = `(?<![A-Za-z0-9+/_-])(?!${_nlUUID})(?=[A-Za-z0-9+/_-]*[A-Za-z])(?=[A-Za-z0-9+/_-]*[0-9])[A-Za-z0-9+/_-]{8,}(?![A-Za-z0-9+/_-])`;
+// 整条规则：凭证词 + 分隔 + 0 到 2 个小写填充词（各自后跟分隔）+ 凭证串；只替换凭证串
+const NL_CRED_RULE = new RegExp(
+  `(?<![A-Za-z0-9_-])` +
+  `((?:${_nlCIAlt})(?![A-Za-z0-9_-])${_nlSep}(?:${_nlFiller}${_nlSep}){0,2})` +
+  _nlToken,
+  'g'
+);
 
 // ---------------------------------------------------------------- 从词表派生闸门查找集
 
@@ -91,6 +117,7 @@ const RULES = [
   // 其他敏感键：值可以是带引号的（含被转义过的 \"…\"），也可以是不带引号的一个词
   [new RegExp(`(${SENSITIVE_KEY})${KEY_SEP}${VALUE}`, 'gi'), '$1$2<redacted>'],
   [new RegExp(`(${EXACT_KEY})${KEY_SEP}${VALUE}`, 'gi'), '$1$2<redacted>'],
+  [NL_CRED_RULE, '$1<redacted>'],
   [/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>'],
   [
     /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,6}:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5}|(?:[0-9a-f]{1,4}:){1,7}:|::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})(?![\w:])/gi,
