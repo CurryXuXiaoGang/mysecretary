@@ -93,7 +93,8 @@
 - URL 里的账号和密码（`协议://用户:密码@主机`），不论主机名带不带点；
 - `Cookie` 和 `Set-Cookie` 头的值；
 - `pass`、`pwd`、`pin`、`otp`、`session`、`sid`、`signature`、`credential` 这类短键名对应的值；
-- 支付宝的应用私钥、支付宝公钥、授权令牌、签名、业务内容，以及卖家、买家、买家登录账号、支付宝交易号和应用 ID 字段的值。
+- 支付宝的应用私钥、支付宝公钥、授权令牌、签名、业务内容，以及卖家、买家、买家登录账号、支付宝交易号和应用 ID 字段的值；
+- 凭证词（`api key`、`access key`、`secret key`、`token`、`password`、`credentials`、`cookie` 等，带空格、下划线、连字符或连写都算）后面，最多隔两个小写英文单词，紧跟着的"像凭证的串"，即 8 位以上、同时含字母和数字、不是 UUID、不以 ISO-8601 日期时间开头的串，不要求有 `:` 或 `=`。只有这个串被抹掉，周围的文字 SHALL 保留。
 
 本项目自己的订单标识（`out_trade_no`、自增订单编号）和支付宝返回的状态码（`sub_code`、`trade_status`）SHALL 原样保留，排查问题要用。未脱敏的日志原文 SHALL NOT 出现在分诊自身的日志里。过长的消息和堆栈 SHALL 被截断，并在正文里注明已截断。
 
@@ -152,9 +153,19 @@
 - **WHEN** 错误消息里含 `out_trade_no=ap…`、`order=1` 或 `sub_code=ACQ.SELLER_BALANCE_NOT_ENOUGH`
 - **THEN** 它们 SHALL 原样保留。
 
+#### Scenario: 自然语言写法的凭证
+
+- **WHEN** 错误消息里含 `Invalid API key: Zq8Xw3Er5Ty7Ui9`、`Invalid token Zq8Xw3Er5Ty7Ui9 expired`、`login failed password Zq8Xw3Er5Ty7Ui9 wrong` 或 `Bad credentials Zq8Xw3Er5Ty7Ui9`，有没有冒号和等号都算
+- **THEN** `Zq8Xw3Er5Ty7Ui9` 这个串 SHALL 被替换为占位符，不出现在任何输出里，周围的文字 SHALL 保留。
+
+#### Scenario: 普通措辞不被误抹
+
+- **WHEN** 错误消息里含 `password authentication failed for user "postgres"`、`token expired`、`invalid API key`、`session 12345678 expired`、`token expired at 2026-12-14T02:39:19Z`，或凭证词后面跟着用户 UUID
+- **THEN** 这些消息 SHALL 原样保留，SHALL NOT 被抹掉或扣留。
+
 ### Requirement: 脱敏后仍可疑的内容整段扣留
 
-脱敏之后，分诊 SHALL 再检查一遍结果。结果里仍含下列任一种残留时，分诊 SHALL 把整段错误消息换成固定的占位"已扣留：疑似含敏感信息"，并去掉堆栈里不是代码帧的行（包括错误名首行和原因链）和日志上下文，SHALL NOT 尝试局部修补：URL 里的账号和密码、私钥头、24 位以上同时含大写字母、小写字母和数字的长串、仍带敏感键名但值没有被替换的键值对。堆栈里的代码帧（文件路径、函数名、行列号）SHALL 保留，普通的文件路径、类名和本项目自己的订单标识 SHALL NOT 触发扣留。被扣留的原文 SHALL NOT 出现在标题、正文、复发评论、通知邮件和分诊记录里。被扣留的错误 SHALL 仍按原来的指纹去重：再次出现时只累加次数，SHALL NOT 因为被扣留而多开 Issue。
+脱敏之后，分诊 SHALL 再检查一遍结果。结果里仍含下列任一种残留时，分诊 SHALL 把整段错误消息换成固定的占位"已扣留：疑似含敏感信息"，并去掉堆栈里不是代码帧的行（包括错误名首行和原因链）和日志上下文，SHALL NOT 尝试局部修补：URL 里的账号和密码、私钥头、24 位以上同时含大写字母、小写字母和数字的长串、键名是凭证键名且值像凭证（至少 6 位且含数字，或 16 位以上）却没有被替换的键值对、凭证词后面（最多隔两个小写英文单词）仍有的"像凭证的串"（8 位以上、同时含字母和数字、不是 UUID、不以 ISO-8601 日期时间开头，不要求有 `:` 或 `=`）。这里的凭证键名 SHALL 和脱敏规则认识的凭证键名是同一份：规则认识的任何一个凭证键名，这道检查也都认识。堆栈里的代码帧（文件路径、函数名、行列号）SHALL 保留，普通的文件路径、类名和本项目自己的订单标识 SHALL NOT 触发扣留。被扣留的原文 SHALL NOT 出现在标题、正文、复发评论、通知邮件和分诊记录里。被扣留的错误 SHALL 仍按原来的指纹去重：再次出现时只累加次数，SHALL NOT 因为被扣留而多开 Issue。
 
 #### Scenario: 无法识别的长串被整段扣留
 
@@ -180,6 +191,16 @@
 
 - **WHEN** 一个被扣留的错误开出新 Issue
 - **THEN** Issue 标题、正文、通知邮件和分诊记录里 SHALL NOT 出现被扣留的原文。
+
+#### Scenario: 凭证词附近仍有像凭证的串时被整段扣留
+
+- **WHEN** 脱敏之后，错误消息里凭证词（如 `token`、`secret key`）后面仍有一个像凭证的串，脱敏规则没有把它抹掉
+- **THEN** 新开的 Issue 里错误消息 SHALL 是"已扣留：疑似含敏感信息"，标题和通知邮件 SHALL NOT 含这个串，应用代码帧、指纹和次数 SHALL 仍在。
+
+#### Scenario: 规则认识的凭证键名，这道检查也认识
+
+- **WHEN** 错误消息里含脱敏规则认识的任何一种凭证键名，包括 `api_key`、`access_key`、`aws_access_key_id`、`alipay_public_key`、`seller_id`、`buyer_logon_id`、`trade_no`、`app_id`，后面跟着像凭证的值，而它没有被抹掉
+- **THEN** 这条记录 SHALL 被整段扣留，而 `out_trade_no=ap…` 这样名字里只是带了 `trade_no` 字样的键 SHALL NOT 因此被扣留。
 
 ### Requirement: 公开仓库需显式确认才写 Issue
 

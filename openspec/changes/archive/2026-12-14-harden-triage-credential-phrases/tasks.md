@@ -22,8 +22,8 @@
 ## 5. 提交、部署和端到端验证
 
 - [x] 5.1 跑完整的部署脚本测试。验证：`deploy/tests/run.sh` 全部通过。
-- [ ] 5.2 **推送和开 PR，动手前和你确认：** 新分支，只提交这次改动的文件和 `openspec/changes/harden-triage-credential-phrases/`，开 PR，等 CI 全绿。验证：`gh pr checks` 全部通过，PR 可合并。
-- [ ] 5.3 **需要你做：** 合并 PR 后在本机运行 `deploy/deploy.sh ops`。验证：输出里是"更新分诊程序代码"，栈没有变化；`deploy/status.sh` 显示分诊在运行。
-- [ ] 5.4 端到端合成测试：往日志组 `/ecs/mysecretary` 的日志流 `triage-smoke` 写两条单行 JSON 的合成 ERROR——一条是普通格式（带假邮箱和 `out_trade_no=ap…`），一条夹带自然语言写法的假凭证（如 `Invalid API key Zq8Xw3Er5Ty7Ui9`、`token Zq8Xw3Er5Ty7Ui9 expired`）。Issue 是公开的，只放明显的假值。验证：普通那条开出正常 Issue，`out_trade_no` 原样保留、假邮箱被抹掉；夹带那条的标题和正文里，假值的任何连续 8 个字符都不出现，周围的文字还在；告警邮箱只收到标题和链接。验证完给两个 Issue 打 `cat:ignore` 并关闭。
+- [x] 5.2 **推送和开 PR，动手前和你确认：** 新分支，只提交这次改动的文件和 `openspec/changes/harden-triage-credential-phrases/`，开 PR，等 CI 全绿。验证：`gh pr checks` 全部通过，PR 可合并。（PR #21，2026-12-14 合并为 `713c29f`，`ci-ok`、`deploy-scripts`、`changes` 通过，`backend`、`frontend` 因没改到而跳过。）
+- [x] 5.3 **需要你做：** 合并 PR 后在本机运行 `deploy/deploy.sh ops`。验证：输出里是"更新分诊程序代码"，栈没有变化；`deploy/status.sh` 显示分诊在运行。（2026-12-14 部署输出："更新分诊程序代码"，`mysecretary-ops` 栈 "No changes to deploy"，`status.sh` 显示错误分诊运行中。）
+- [x] 5.4 端到端合成测试：往日志组 `/ecs/mysecretary` 的日志流 `triage-smoke` 写两条单行 JSON 的合成 ERROR——一条是普通格式（带假邮箱和 `out_trade_no=ap…`），一条夹带自然语言写法的假凭证（如 `Invalid API key Zq8Xw3Er5Ty7Ui9`、`token Zq8Xw3Er5Ty7Ui9 expired`）。Issue 是公开的，只放明显的假值。验证：普通那条开出正常 Issue，`out_trade_no` 原样保留、假邮箱被抹掉；夹带那条的标题和正文里，假值的任何连续 8 个字符都不出现，周围的文字还在；告警邮箱只收到标题和链接。验证完给两个 Issue 打 `cat:ignore` 并关闭。（2026-12-14 往 `triage-smoke` 写了两条合成 ERROR，开出 Issue #22（普通）和 #23（夹带假凭证）：#22 假邮箱变成 `<email>`、`out_trade_no` 原样保留；#23 假值的任何连续 8 个字符都不在标题、正文、评论里，`Invalid API key … rejected, then token … expired` 周围文字保留；告警邮箱已由你确认：收到了邮件，没有问题；两个 Issue 已打 `cat:ignore` 并关闭。）
 
 > 提醒（不计入进度，不阻塞实施）：`deploy/docker/entrypoint.js` 里 YAML 报错会带出附近几行源码的问题单独处理；后端日志器按值精确抹除密钥是之后可选的一层。
