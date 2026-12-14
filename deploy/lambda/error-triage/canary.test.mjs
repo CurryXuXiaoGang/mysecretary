@@ -49,6 +49,18 @@ const LEAKS = [
   ['PEM 私钥', `sign failed with ${PEM} please check`, [b64(120, 3)]],
   ['没有头尾的 PEM 正文', `pem body ${b64(300, 3)} end`, [b64(300, 3)]],
   ['规则认不出的 base64 串（只能靠闸门）', `rejected ${UNKNOWN}`, [UNKNOWN]],
+  // 11 种自然语言凭证写法（假值 Zq8Xw3Er5Ty7Ui9）
+  ['Invalid API key: 值', 'Invalid API key: Zq8Xw3Er5Ty7Ui9', ['Zq8Xw3Er5Ty7Ui9']],
+  ['Invalid API key 值 rejected', 'Invalid API key Zq8Xw3Er5Ty7Ui9 rejected', ['Zq8Xw3Er5Ty7Ui9']],
+  ['access key: 值', 'access key: Zq8Xw3Er5Ty7Ui9', ['Zq8Xw3Er5Ty7Ui9']],
+  ['secret key: 值', 'secret key: Zq8Xw3Er5Ty7Ui9', ['Zq8Xw3Er5Ty7Ui9']],
+  ['Invalid token 值 expired', 'Invalid token Zq8Xw3Er5Ty7Ui9 expired', ['Zq8Xw3Er5Ty7Ui9']],
+  ['login failed password 值 wrong', 'login failed password Zq8Xw3Er5Ty7Ui9 wrong', ['Zq8Xw3Er5Ty7Ui9']],
+  ['Bad credentials 值', 'Bad credentials Zq8Xw3Er5Ty7Ui9', ['Zq8Xw3Er5Ty7Ui9']],
+  ['api key provided is 值', 'api key provided is Zq8Xw3Er5Ty7Ui9', ['Zq8Xw3Er5Ty7Ui9']],
+  ['Authorization failed, secret = "值"', 'Authorization failed, secret = "Zq8Xw3Er5Ty7Ui9"', ['Zq8Xw3Er5Ty7Ui9']],
+  ['session id 值 not found', 'session id Zq8Xw3Er5Ty7Ui9 not found', ['Zq8Xw3Er5Ty7Ui9']],
+  ['Incorrect API key provided: 值. You can find it', 'Incorrect API key provided: Zq8Xw3Er5Ty7Ui9. You can find it', ['Zq8Xw3Er5Ty7Ui9']],
 ];
 
 const PLACEMENTS = {
@@ -86,7 +98,7 @@ for (const [name, text, secrets] of LEAKS) {
   });
 }
 
-// 负样本：本仓库 16 处 logger.error 的真实写法（带真实形状的值）。不能被扣留，也不能被改写，否则调试信息就被抹光了。
+// 负样本：本仓库 18 处 logger.error 的真实写法（带真实形状的值）。不能被扣留，也不能被改写，否则调试信息就被抹光了。
 const NORMAL = [
   '扣点失败 user=2d7f2f40-8b0e-4c6a-9d1f-0a1b2c3d4e5f：database is down',
   '保存回复失败 user=2d7f2f40-8b0e-4c6a-9d1f-0a1b2c3d4e5f：timeout exceeded when trying to connect',
@@ -99,6 +111,14 @@ const NORMAL = [
   '对账退款订单 1 出错：timeout of 8000ms exceeded',
   '通知入账失败 notify_id=notify-1 out_trade_no=apm4x1k2z9a1b2c3d4e5 order=1：database is down',
   '通知扣回点数失败 notify_id=notify-1 out_trade_no=apm4x1k2z9a1b2c3d4e5 order=1：relation "ledger" does not exist',
+  // 7 处新增（auth, camera, robot, arm, alipay outbound, alipay-orders refund close & recon）
+  '验证码邮件发送失败 to=<email>: Connection refused',
+  'Camera capture failed: device /dev/video0 not found',
+  'Robot sequence error: timeout waiting for response',
+  'Arm command error: connection reset by peer',
+  'ALIPAY_OUTBOUND_DOWN 连续 5 次连不上支付宝网关（已持续约 3 分钟）：主动查单和关单都会失败，付款只能靠支付宝的异步通知入账。这个服务任务到支付宝的网络不通，换一个任务（deploy/restart.sh）通常就能恢复。',
+  '通知收尾退款失败 notify_id=notify-1 out_trade_no=apm4x1k2z9a1b2c3d4e5 order=1：timeout of 8000ms exceeded',
+  '对账订单 1 出错：connection terminated unexpectedly',
 ];
 
 test('负样本：本仓库真实的 error 日志写法不被扣留、不被改写', async () => {
