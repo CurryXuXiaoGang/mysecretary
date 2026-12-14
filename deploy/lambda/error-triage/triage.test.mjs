@@ -256,6 +256,20 @@ test('可疑残留被整段扣留：标题、正文、通知、记录里没有�
   assert.equal([...e.store.items.values()][0].title, '[mysecretary] 已扣留：疑似含敏感信息');
 });
 
+test('凭证词附近检查扣留整段：标题、正文、通知、记录里没有原文，代码帧保留，日志只有检查类别', async () => {
+  const CRED_PHRASE = 'Zq8Xw3Er5Ty7Ui9'; // [ 破坏了规则表的分隔符匹配，但闸门的逐段扫描仍触发 credential-phrase-residue
+  const e = env();
+  await e.run([ev(`rejected token [${CRED_PHRASE}] expired`)]);
+  const { issue } = issueCalls(e.github)[0];
+  assert.equal(issue.title, '[mysecretary] 已扣留：疑似含敏感信息');
+  assert.ok(issue.body.includes('部分内容已扣留'));
+  assert.ok(issue.body.includes('/app/dist/x.service.js:1:1'));
+  const everything = JSON.stringify([e.github.calls, e.notices, [...e.store.items.values()], e.logs]);
+  assert.ok(!leaks(everything, CRED_PHRASE));
+  assert.ok(e.logs.some((l) => l.includes('withheld=credential-phrase-residue')));
+  assert.equal([...e.store.items.values()][0].title, '[mysecretary] 已扣留：疑似含敏感信息');
+});
+
 test('被扣留的错误再次出现：次数累加，不开新 Issue，复发评论里没有原文', async () => {
   const e = env();
   await e.run([ev(`rejected ${UNKNOWN}`, T0)]);
