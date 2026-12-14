@@ -84,38 +84,151 @@ const _sfxMulti = SUFFIX_KEYS.filter((k) => /[_-]/.test(k)).map((k) => k.replace
 // 条件 c：组2 归一化精确匹配集，整串等值（不做子串）
 const _exNorm = new Set(EXACT_KEYS.map((k) => k.replace(/[_-]/g, '').toLowerCase()));
 
-// 闸门自有的凭证词短语检查（独立于规则表，只共用 NL_CRED_WORDS 词表，不引用规则表的任何正则变量）
-// 大小写均可，空格转为 [\s_-]? 允许 apikey/api_key/api-key/api key 四种写法，最长优先
-const _gcCredAlt = [...NL_CRED_WORDS]
-  .sort((a, b) => b.length - a.length)
-  .map((w) =>
-    w
-      .split('')
-      .map((c) => (/[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c === ' ' ? '[\\s_-]?' : c))
-      .join('')
-  )
-  .join('|');
-// UUID 格式排除（大小写均排），用于闸门凭证串的 lookahead
-const _gcUUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-// 凭证词与填充词/令牌之间的分隔（空白、引号、= : 括号）
-const _gcSep  = '[\\s"\'=:()]+';
-// 填充词：纯小写，最多 10 个字母（provided=8 通过，authentication=14 被截断到 10 后无法继续）
-const _gcFill = '[a-z]{1,10}';
-// 凭证串：8+ 位字母数字和 + / _ -，同时有字母和数字，不是 UUID，不是 ISO 时间戳，
-// 前后不紧挨同类字符；(?<!…) 确保只从串的开头匹配（线性耗时）
-const _gcTok  =
-  `(?<![A-Za-z0-9+/_-])` +
-  `(?!${_gcUUID})` +
-  `(?!\\d{4}-\\d{2}-\\d{2}[T ]\\d{2})` +
-  `(?!\\d{8}T\\d{6})` +
-  `(?=[A-Za-z0-9+/_-]*[A-Za-z])` +
-  `(?=[A-Za-z0-9+/_-]*[0-9])` +
-  `[A-Za-z0-9+/_-]{8,}` +
-  `(?![A-Za-z0-9+/_-])`;
-// 整条检查：凭证词（词边界）+ 分隔 + 0–2 个填充词 + 凭证串
-const CRED_PHRASE_RE = new RegExp(
-  `(?<![A-Za-z0-9_-])(?:${_gcCredAlt})(?![A-Za-z0-9_-])${_gcSep}(?:${_gcFill}${_gcSep}){0,2}${_gcTok}`
-);
+// ---- 闸门凭证词短语检查：逐段扫描（procedural scanner）----
+// 仅共用 NL_CRED_WORDS 词表。所有逻辑独立于规则表，不引用任何 _nl* 变量或正则片段。
+
+// 分隔字符：这些字符把文本分割成独立的 run（段）
+function _scIsSep(c) {
+  return c === ' ' || c === '\t' || c === '\n' || c === '\r' ||
+         c === '"' || c === "'" || c === '=' || c === ':' ||
+         c === '(' || c === ')';
+}
+// 令牌字符集：字母、数字、+ / _ -
+function _scIsTokChar(c) {
+  return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+         (c >= '0' && c <= '9') || c === '+' || c === '/' || c === '_' || c === '-';
+}
+// 把 run 归一化：转小写、去掉 _ 和 -（使 Api-Key / api_key / apikey / api key 均归一到 apikey）
+function _scNorm(s) {
+  let r = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '_' || c === '-') continue;
+    r += (c >= 'A' && c <= 'Z') ? String.fromCharCode(c.charCodeAt(0) + 32) : c;
+  }
+  return r;
+}
+// 把文本按分隔字符切成 run 数组（O(n)，每个字符只访问一次）
+function _scRuns(text) {
+  const runs = [];
+  let i = 0;
+  while (i < text.length) {
+    if (_scIsSep(text[i])) { i++; continue; }
+    let j = i;
+    while (j < text.length && !_scIsSep(text[j])) j++;
+    runs.push(text.slice(i, j));
+    i = j;
+  }
+  return runs;
+}
+// 从 run 里提取令牌字符核心（剥去两端的非令牌字符，如句点）
+function _scExtract(run) {
+  let lo = 0;
+  while (lo < run.length && !_scIsTokChar(run[lo])) lo++;
+  let hi = run.length;
+  while (hi > lo && !_scIsTokChar(run[hi - 1])) hi--;
+  return run.slice(lo, hi);
+}
+// 判断字符串是否是全十六进制（大小写均可）
+function _scIsHex(s) {
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) return false;
+  }
+  return s.length > 0;
+}
+// 判断是否是 UUID（8-4-4-4-12 十六进制，大小写均可）
+function _scIsUUID(s) {
+  if (s.length !== 36) return false;
+  const p = s.split('-');
+  return p.length === 5 &&
+    p[0].length === 8 && p[1].length === 4 && p[2].length === 4 &&
+    p[3].length === 4 && p[4].length === 12 &&
+    p.every(_scIsHex);
+}
+// 判断是否以 ISO 8601 日期时间前缀开头（逐字符检查，不用正则）
+// 扩展格式：YYYY-MM-DDTHH（至少 13 字符）或 YYYY-MM-DD HH
+// 基本格式：YYYYMMDDTHHMMSS（至少 15 字符）
+function _scIsISOPrefix(s) {
+  const d = (c) => c >= '0' && c <= '9';
+  if (s.length >= 13 &&
+      d(s[0]) && d(s[1]) && d(s[2]) && d(s[3]) && s[4] === '-' &&
+      d(s[5]) && d(s[6]) && s[7] === '-' &&
+      d(s[8]) && d(s[9]) && (s[10] === 'T' || s[10] === ' ') &&
+      d(s[11]) && d(s[12])) return true;
+  if (s.length >= 15 &&
+      d(s[0]) && d(s[1]) && d(s[2]) && d(s[3]) &&
+      d(s[4]) && d(s[5]) && d(s[6]) && d(s[7]) && s[8] === 'T' &&
+      d(s[9]) && d(s[10]) && d(s[11]) && d(s[12]) && d(s[13]) && d(s[14])) return true;
+  return false;
+}
+// 判断一个 run 是否是凭证形状的令牌：8+ 位令牌字符，同时含字母和数字，非 UUID，非 ISO 时间戳
+function _scIsCredToken(run) {
+  const tok = _scExtract(run);
+  if (tok.length < 8) return false;
+  // 令牌内部必须全是令牌字符（同时收集字母/数字标志）；含 . 的 URL 路径等直接排除
+  let hasL = false, hasD = false;
+  for (let i = 0; i < tok.length; i++) {
+    const c = tok[i];
+    if (!_scIsTokChar(c)) return false;
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')) hasL = true;
+    else if (c >= '0' && c <= '9') hasD = true;
+  }
+  if (!hasL || !hasD) return false;
+  if (_scIsUUID(tok)) return false;
+  if (_scIsISOPrefix(tok)) return false;
+  return true;
+}
+// 判断 run 是否是合法的填充词（纯小写 a–z，1–10 字符）
+function _scIsFiller(run) {
+  if (run.length < 1 || run.length > 10) return false;
+  for (let i = 0; i < run.length; i++) {
+    if (run[i] < 'a' || run[i] > 'z') return false;
+  }
+  return true;
+}
+// 从 NL_CRED_WORDS 预计算凭证词匹配集（单词和双词各一组）
+const _scSingle = new Set();   // 归一化的单词凭证词
+const _scTwo = [];              // [[归一n1, 归一n2, 归一n1+n2], ...]
+for (const w of NL_CRED_WORDS) {
+  if (!w.includes(' ')) {
+    _scSingle.add(w);           // 原词已是小写无分隔，归一化后不变
+  } else {
+    const sp = w.indexOf(' ');
+    const n1 = w.slice(0, sp);
+    const n2 = w.slice(sp + 1);
+    _scTwo.push([n1, n2, n1 + n2]);
+  }
+}
+// 主扫描函数：在 runs 数组里查找"凭证词 → (≤2 填充词) → 凭证令牌"的模式（O(n)）
+function hasCredentialPhraseResidue(text) {
+  const runs = _scRuns(text);
+  for (let i = 0; i < runs.length; i++) {
+    const n = _scNorm(runs[i]);
+    // 判断 runs[i] 是否是凭证词，记下凭证词消耗的末尾 index
+    let credEnd = -1;
+    if (_scSingle.has(n)) {
+      credEnd = i;
+    } else {
+      for (const [n1, n2, joined] of _scTwo) {
+        if (n === joined) { credEnd = i; break; }                         // api_key、api-key、APIKEY
+        if (n === n1 && i + 1 < runs.length && _scNorm(runs[i + 1]) === n2) {
+          credEnd = i + 1; break;                                          // "api key"（两个独立 run）
+        }
+      }
+    }
+    if (credEnd === -1) continue;
+    // 凭证词之后：最多跳过 2 个填充词，遇到凭证令牌就触发
+    let fillers = 0;
+    let pos = credEnd + 1;
+    while (pos < runs.length) {
+      if (_scIsCredToken(runs[pos])) return true;
+      if (fillers < 2 && _scIsFiller(runs[pos])) { fillers++; pos++; continue; }
+      break;
+    }
+  }
+  return false;
+}
 
 // 键和值之间的分隔（允许键后面带引号、被转义过的引号），以及值本身（带引号的整体，或不带引号的一个词）
 const KEY_SEP = String.raw`(\\*["']?\s*[:=]\s*)`;
@@ -231,9 +344,6 @@ function hasSensitiveKeyResidue(text) {
   }
   return false;
 }
-
-// 凭证词后面（最多隔 2 个填充词）仍有凭证形状的串（独立实现，不引用规则表正则）
-const hasCredentialPhraseResidue = (text) => CRED_PHRASE_RE.test(text);
 
 // 代码帧（"    at 函数 (文件:行:列)"）里常有 / 和数字，不参与长串和键名检查；但仍要过 URL 账号密码和私钥头
 function checksFor(text, { frames }) {
