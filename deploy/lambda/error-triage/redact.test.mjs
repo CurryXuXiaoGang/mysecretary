@@ -315,3 +315,106 @@ test('新规则的正则耗时不随输入长度平方增长', () => {
     assert.ok(ms < 1500, `${label} 耗时 ${ms.toFixed(0)} ms`);
   }
 });
+
+// ---------------------------------------------------------------- harden-triage-credential-phrases：自然语言凭证用例
+// 假值 Zq8Xw3Er5Ty7Ui9（15 位，不像任何厂商格式）；{V} 是占位模板。
+
+const run = redact;
+const FAKE = 'Zq8Xw3Er5Ty7Ui9';
+
+// 值里任何连续 8 个字符
+const fragments = (value, n = 8) =>
+  Array.from({ length: value.length - n + 1 }, (_, i) => value.slice(i, i + n));
+
+const POSITIVES = [
+  'Invalid API key: {V}',
+  'Invalid API key {V} rejected',
+  'access key: {V}',
+  'secret key: {V}',
+  'Invalid token {V} expired',
+  'login failed password {V} wrong',
+  'Bad credentials {V}',
+  'api key provided is {V}',
+  'Authorization failed, secret = "{V}"',
+  'session id {V} not found',
+  'Incorrect API key provided: {V}. You can find it',
+];
+
+// 带引号的值由已有的键=值规则连引号一起替换（已有用例 `{"Authorization": "Basic …"}` 锁定了这个行为），
+// 所以这一条只断言引号前的前文保留，不断言结尾的引号；startsWith 也去掉尾部引号再比较
+const QUOTED_VALUE = new Set(['Authorization failed, secret = "{V}"']);
+
+for (const template of POSITIVES) {
+  test(`自然语言凭证被抹掉，周围文字保留：${template}`, () => {
+    const [before, after] = template.split('{V}');
+    const out = run(template.replace('{V}', FAKE));
+    for (const piece of fragments(FAKE)) assert.ok(!out.includes(piece), `残留 ${piece}`);
+    const beforePrefix = QUOTED_VALUE.has(template) ? before.replace(/["']$/, '') : before;
+    assert.ok(out.startsWith(beforePrefix), `前文被改动：${out}`);
+    if (!QUOTED_VALUE.has(template)) {
+      assert.ok(out.endsWith(after), `后文被改动：${out}`);
+      assert.ok(out.length > before.length + after.length, '中间应有占位符');
+    }
+  });
+}
+
+const UUID = '2d7f2f40-8b0e-4c6a-9d1f-0a1b2c3d4e5f';
+
+const NEGATIVES = [
+  // tasks 1.1 点名的 14 条
+  'password authentication failed for user "postgres"',
+  'token expired',
+  'Invalid token',
+  'invalid API key',
+  'secret key length must be 32 bytes',
+  'access key not found',
+  'Cookie parsing failed',
+  'credentials are required',
+  'session 12345678 expired',
+  'token 1234567890 issued at 2026-12-14T02:39:19Z',
+  `session ${UUID} expired`,
+  `token for user ${UUID} revoked`,
+  '通知入账失败 notify_id=notify-1 out_trade_no=apm4x1k2z9a1b2c3d4e5 order=1：database is down',
+  'token endpoint https://api.example.com/oauth2/token returned 500',
+  // 派生自设计决策 6：这几个词不进自然语言凭证词
+  `sign ${FAKE} failed`,
+  `pin ${FAKE} invalid`,
+  `pass ${FAKE} denied`,
+  `lookup key ${FAKE} failed`,
+  // 派生自设计决策 2 里被放弃的方案举的例子
+  'password authentication',
+  'token verification_service_unavailable',
+  // 缺口 G3：补充 2 条同类普通措辞（凭证词后面跟普通单词/纯数字，值不像凭证）
+  'api key count 3 exceeded',
+  'secret version 20261213',
+];
+
+test('不该动的普通措辞共 22 条', () => assert.equal(NEGATIVES.length, 22));
+
+for (const input of NEGATIVES) {
+  test(`普通措辞原样保留：${input}`, () => assert.equal(run(input), input));
+}
+
+test('新规则脱敏两次与一次相同', () => {
+  for (const template of POSITIVES) {
+    const once = run(template.replace('{V}', FAKE));
+    assert.equal(run(once), once);
+  }
+});
+
+const BUDGET_MS = 1500;
+const TIMING_INPUTS = {
+  '重复 password': 'password '.repeat(20000),
+  '重复 token a': 'token a '.repeat(20000),
+  '重复 api key': 'api key '.repeat(20000),
+  '凭证词后接很长的字母数字串': 'token ' + 'a1'.repeat(100000),
+  '凭证词后接很长的字母数字串再接普通词': 'token ' + 'a1'.repeat(100000) + ' end',
+};
+
+for (const [name, input] of Object.entries(TIMING_INPUTS)) {
+  test(`耗时在 ${BUDGET_MS} ms 内：${name}`, () => {
+    const t0 = performance.now();
+    run(input);
+    assert.ok(performance.now() - t0 < BUDGET_MS);
+  });
+}
