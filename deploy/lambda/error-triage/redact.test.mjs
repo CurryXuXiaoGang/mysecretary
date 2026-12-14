@@ -418,3 +418,14 @@ for (const [name, input] of Object.entries(TIMING_INPUTS)) {
     assert.ok(performance.now() - t0 < BUDGET_MS);
   });
 }
+
+test('ISO 时间戳跟在凭证词后面不被误抹', () => {
+  const isoInputs = [
+    'token 2026-12-14T02:39:19Z',
+    'token created at 2026-12-14T02:39:19Z',
+    'token expired at 2026-12-14T02:39:19Z',
+    'api key rotated 20261214T023919Z',
+    'secret refreshed at 2026-12-14 02:39:19',
+  ];
+  for (const s of isoInputs) assert.equal(run(s), s, `被误抹：${s}`);
+});
