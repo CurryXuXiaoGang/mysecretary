@@ -1,5 +1,5 @@
 import { parseErrorEvent } from './parse.mjs';
-import { redactRecord } from './redact.mjs';
+import { redactRecord, withholdIfSuspicious } from './redact.mjs';
 import { fingerprint } from './fingerprint.mjs';
 import { buildIssue, buildComment } from './github.mjs';
 
@@ -19,8 +19,10 @@ function groupErrors(project, events) {
   for (const event of events) {
     const parsed = parseErrorEvent(event.message);
     if (!parsed) continue;
-    const rec = redactRecord(parsed);
-    const fp = fingerprint({ project, ...rec });
+    const redacted = redactRecord(parsed);
+    // 指纹用闸门之前的内容：被扣留的错误再次出现仍是同一个指纹，照样去重；也不会把不同的被扣留错误合并成一个
+    const fp = fingerprint({ project, ...redacted });
+    const rec = withholdIfSuspicious(redacted);
     const g = groups.get(fp);
     if (g) {
       g.count += 1;
@@ -94,6 +96,7 @@ export async function triage({ project, logGroup, logStream, events, deps, confi
         message: g.rec.message,
         stack: g.rec.stack,
         truncated: g.rec.truncated,
+        withheld: g.rec.withheld,
         firstSeen: new Date(g.first),
         logGroup,
         logStream,
@@ -115,7 +118,7 @@ export async function triage({ project, logGroup, logStream, events, deps, confi
         last_commented_at: nowMs,
         last_commented_count: g.count,
       });
-      log(`TRIAGE opened fp=${g.fp} issue=${created.number} count=${g.count}`);
+      log(`TRIAGE opened fp=${g.fp} issue=${created.number} count=${g.count}${g.rec.withheld ? ` withheld=${g.rec.checks.join(',')}` : ''}`);
 
       await notify({ subject: `[${project}] new triage issue #${created.number}`, message: `${issue.title}\n${created.url}` });
     } catch (err) {

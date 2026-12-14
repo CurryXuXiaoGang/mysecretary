@@ -54,6 +54,16 @@ export function memoryStore() {
   };
 }
 
+// 假密钥里任何连续 8 个字符都不能出现在输出里（密钥不足 8 位时整串不能出现）：
+// 只抹掉一部分、尾巴漏出几个字符，也算泄漏。
+export function leaks(haystack, secret) {
+  if (secret.length <= 8) return haystack.includes(secret);
+  for (let i = 0; i + 8 <= secret.length; i++) {
+    if (haystack.includes(secret.slice(i, i + 8))) return true;
+  }
+  return false;
+}
+
 export function fakeGithub({ failCreate = false } = {}) {
   const calls = [];
   let next = 1;
