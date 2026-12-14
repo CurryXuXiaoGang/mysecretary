@@ -98,3 +98,64 @@ export function redactRecord({ context, message, stack }) {
 
   return { context: redact(context), message: msg, stack: stk, truncated };
 }
+
+// ---------------------------------------------------------------- 兜底闸门
+// 规则表认识什么才抹什么；闸门是独立的第二步：规则抹完之后再看一遍，仍有可疑残留就整份记录扣留，不尝试局部修补。
+// 它用自己的、更保守的检查，规则表出错时由它兜住。
+
+export const WITHHELD_MESSAGE = '已扣留：疑似含敏感信息';
+
+const FRAME_LINE = /^\s+at\s/;
+
+// 闸门自己的键名词表（比规则表更宽）：键名按 _ - 和驼峰拆成词，任何一个词在表里就算敏感键
+const GATE_KEY_WORDS = new Set([
+  'pass', 'passwd', 'password', 'passcode', 'pwd', 'pin', 'otp', 'secret', 'token', 'apikey', 'auth', 'authorization',
+  'credential', 'credentials', 'cookie', 'session', 'sid', 'sign', 'signature', 'private',
+]);
+
+const hasUrlCredentials = (text) => /\b[a-z][a-z0-9+.-]*:\/\/[^/\s@:]*:[^/\s]*@/i.test(text);
+
+// 24 位以上、字符取自字母数字和 + / = _ -，且同时有大写、小写和数字的长串（已被规则替换成占位的不会再出现）
+const hasLongRandomRun = (text) => [...text.matchAll(/[A-Za-z0-9+/=_-]{24,}/g)].some(([m]) => looksRandom(m));
+
+// 键名是敏感词、值又没有被替换成占位：值至少 6 位，且含数字或长度 16 位以上（避免把 key: id 这种普通说明扣掉）
+function hasSensitiveKeyResidue(text) {
+  const pairs = text.matchAll(/(?<![A-Za-z0-9_-])([A-Za-z0-9_-]+)\\*["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&}"']+)/g);
+  for (const [, key, raw] of pairs) {
+    const value = raw.replace(/^["']|["']$/g, '');
+    if (value.startsWith('<') || value.length < 6 || !(/\d/.test(value) || value.length >= 16)) continue;
+    const words = key.split(/[_-]|(?<=[a-z0-9])(?=[A-Z])/).map((w) => w.toLowerCase());
+    if (words.some((w) => GATE_KEY_WORDS.has(w))) return true;
+  }
+  return false;
+}
+
+// 代码帧（"    at 函数 (文件:行:列)"）里常有 / 和数字，不参与长串和键名检查；但仍要过 URL 账号密码和私钥头
+function checksFor(text, { frames }) {
+  const found = [];
+  if (hasUrlCredentials(text)) found.push('url-credentials');
+  if (text.includes('-----BEGIN')) found.push('private-key-header');
+  if (!frames) {
+    if (hasLongRandomRun(text)) found.push('long-random-string');
+    if (hasSensitiveKeyResidue(text)) found.push('sensitive-key-residue');
+  }
+  return found;
+}
+
+// 返回触发的检查类别（空数组表示没有可疑残留）。只含类别名，不含任何原文。
+export function suspiciousChecks({ context, message, stack }) {
+  const lines = String(stack ?? '').split('\n');
+  const rest = lines.filter((l) => !FRAME_LINE.test(l)).join('\n');
+  const frames = lines.filter((l) => FRAME_LINE.test(l)).join('\n');
+  return [...new Set([...checksFor([context, message, rest].join('\n'), { frames: false }), ...checksFor(frames, { frames: true })])];
+}
+
+// 有可疑残留：错误消息换成固定占位，堆栈只保留自己没问题的代码帧，上下文去掉；没有就原样返回。
+export function withholdIfSuspicious(rec) {
+  const checks = suspiciousChecks(rec);
+  if (checks.length === 0) return { ...rec, withheld: false, checks };
+  const frames = String(rec.stack ?? '')
+    .split('\n')
+    .filter((l) => FRAME_LINE.test(l) && checksFor(l, { frames: true }).length === 0);
+  return { context: '', message: WITHHELD_MESSAGE, stack: frames.join('\n'), truncated: rec.truncated, withheld: true, checks };
+}
