@@ -21,7 +21,28 @@
       "Bash(openspec --version)",
       "Bash(aws --version)",
       "Bash(unzip -l *)",
-      "Bash(unzip -tq *)"
+      "Bash(unzip -tq *)",
+      "Bash(flutter test *)",
+      "Bash(git check-ignore *)",
+      "Bash(shellcheck *)",
+      "Bash(aws cloudformation describe-stacks *)",
+      "Bash(node --test deploy/lambda/error-triage/)",
+      "Bash(flutter analyze *)",
+      "Bash(aws sts get-caller-identity *)",
+      "Bash(deploy/tests/run.sh)",
+      "Bash(command -v *)",
+      "Bash(deploy/status.sh)",
+      "Bash(aws cloudformation validate-template *)",
+      "Bash(aws dynamodb scan *)",
+      "Bash(aws s3 ls *)",
+      "Bash(aws ecs describe-services *)",
+      "Bash(aws iam get-role *)",
+      "Bash(claude plugin list *)",
+      "Bash(aws s3api head-object *)",
+      "Bash(npm view *)",
+      "Bash(aws cloudformation describe-stack-events *)",
+      "Bash(aws secretsmanager describe-secret *)",
+      "Bash(gh secret list *)"
     ]
   }
 }
