@@ -4,7 +4,7 @@ const MAX_TITLE = 120;
 const oneLine = (s) => String(s || '').split('\n')[0].trim();
 const fenceSafe = (s) => String(s || '').replaceAll('```', "'''");
 
-export function buildIssue({ project, fingerprint, context, message, stack, truncated, firstSeen, logGroup, logStream }) {
+export function buildIssue({ project, fingerprint, context, message, stack, truncated, withheld = false, firstSeen, logGroup, logStream }) {
   if (!project) throw new Error('缺少项目名，拒绝开 Issue');
 
   let title = `[${project}] ${context ? `${context} ` : ''}${oneLine(message)}`;
@@ -27,6 +27,7 @@ export function buildIssue({ project, fingerprint, context, message, stack, trun
     '```',
     ...(stack ? ['', '### 堆栈', '```', fenceSafe(stack), '```'] : []),
     ...(truncated ? ['', '> 内容过长，已截断。原始日志在上面的日志组里保留 14 天。'] : []),
+    ...(withheld ? ['', '> 部分内容已扣留：疑似含敏感信息。原文在上面表格里的日志组和日志流（日志保留 14 天）。'] : []),
     '',
     '---',
     '由错误分诊自动创建。类别请用 `cat:*` 标签标注。',

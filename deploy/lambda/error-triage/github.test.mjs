@@ -134,6 +134,14 @@ test('buildIssue：标题前缀、标签、正文第一行机器标记', () => {
   assert.ok(!issue.body.includes('已截断'));
 });
 
+test('buildIssue：被扣留时标题是占位、正文带说明、上下文显示 -；没被扣留时没有这行说明', () => {
+  const issue = buildIssue({ ...sample, context: '', message: '已扣留：疑似含敏感信息', stack: '    at f (/app/a.js:1:1)', withheld: true });
+  assert.equal(issue.title, '[mysecretary] 已扣留：疑似含敏感信息');
+  assert.ok(issue.body.includes('部分内容已扣留'));
+  assert.ok(issue.body.includes('| 上下文 | - |'));
+  assert.ok(!buildIssue(sample).body.includes('部分内容已扣留'));
+});
+
 test('buildIssue：标题单行且不超过 120 个字符，消息里的换行不进标题', () => {
   const issue = buildIssue({ ...sample, message: `first line ${'x'.repeat(300)}\nsecond line` });
   assert.ok(issue.title.length <= 120);

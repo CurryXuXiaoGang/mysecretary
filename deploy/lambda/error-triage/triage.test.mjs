@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { triage } from './triage.mjs';
-import { memoryStore, fakeGithub } from './test-helpers.mjs';
+import { memoryStore, fakeGithub, leaks } from './test-helpers.mjs';
 
 const HOUR = 3600_000;
 const T0 = Date.parse('2026-12-11T03:00:00.000Z');
@@ -239,4 +239,38 @@ test('通知失败不会撤销已开的 Issue，但会让本次处理报错', as
   e.deps.notify = async () => { throw new Error('sns down'); };
   await assert.rejects(e.run([ev('failure alpha')]), /sns down/);
   assert.equal([...e.store.items.values()][0].state, 'open');
+});
+
+const UNKNOWN = 'Zm9vYmFyLXRva2VuLXRoYXQ+AbC123/XyZ9pQrStUvWx='; // 规则认不出来的 base64 串
+
+test('可疑残留被整段扣留：标题、正文、通知、记录里没有原文，代码帧保留，日志只有检查类别', async () => {
+  const e = env();
+  await e.run([ev(`rejected ${UNKNOWN}`)]);
+  const { issue } = issueCalls(e.github)[0];
+  assert.equal(issue.title, '[mysecretary] 已扣留：疑似含敏感信息');
+  assert.ok(issue.body.includes('部分内容已扣留'));
+  assert.ok(issue.body.includes('/app/dist/x.service.js:1:1'));
+  const everything = JSON.stringify([e.github.calls, e.notices, [...e.store.items.values()], e.logs]);
+  assert.ok(!leaks(everything, UNKNOWN));
+  assert.ok(e.logs.some((l) => l.includes('withheld=long-random-string')));
+  assert.equal([...e.store.items.values()][0].title, '[mysecretary] 已扣留：疑似含敏感信息');
+});
+
+test('被扣留的错误再次出现：次数累加，不开新 Issue，复发评论里没有原文', async () => {
+  const e = env();
+  await e.run([ev(`rejected ${UNKNOWN}`, T0)]);
+  await e.run([ev(`rejected ${UNKNOWN}`, T0 + 1000)]);
+  assert.equal(issueCalls(e.github).length, 1);
+  assert.equal([...e.store.items.values()][0].count, 2);
+
+  e.clock.now = T0 + 7 * HOUR;
+  await e.run([ev(`rejected ${UNKNOWN}`, e.clock.now)]);
+  assert.equal(commentCalls(e.github).length, 1);
+  assert.ok(!leaks(JSON.stringify(commentCalls(e.github)), UNKNOWN));
+});
+
+test('不同的被扣留错误各开一个 Issue：指纹来自扣留之前的内容，不会被合并', async () => {
+  const e = env();
+  await e.run([ev(`rejected alpha ${UNKNOWN}`), ev(`exploded beta ${UNKNOWN}`)]);
+  assert.equal(issueCalls(e.github).length, 2);
 });
