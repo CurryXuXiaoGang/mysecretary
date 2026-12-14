@@ -84,6 +84,39 @@ const _sfxMulti = SUFFIX_KEYS.filter((k) => /[_-]/.test(k)).map((k) => k.replace
 // 条件 c：组2 归一化精确匹配集，整串等值（不做子串）
 const _exNorm = new Set(EXACT_KEYS.map((k) => k.replace(/[_-]/g, '').toLowerCase()));
 
+// 闸门自有的凭证词短语检查（独立于规则表，只共用 NL_CRED_WORDS 词表，不引用规则表的任何正则变量）
+// 大小写均可，空格转为 [\s_-]? 允许 apikey/api_key/api-key/api key 四种写法，最长优先
+const _gcCredAlt = [...NL_CRED_WORDS]
+  .sort((a, b) => b.length - a.length)
+  .map((w) =>
+    w
+      .split('')
+      .map((c) => (/[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c === ' ' ? '[\\s_-]?' : c))
+      .join('')
+  )
+  .join('|');
+// UUID 格式排除（大小写均排），用于闸门凭证串的 lookahead
+const _gcUUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+// 凭证词与填充词/令牌之间的分隔（空白、引号、= : 括号）
+const _gcSep  = '[\\s"\'=:()]+';
+// 填充词：纯小写，最多 10 个字母（provided=8 通过，authentication=14 被截断到 10 后无法继续）
+const _gcFill = '[a-z]{1,10}';
+// 凭证串：8+ 位字母数字和 + / _ -，同时有字母和数字，不是 UUID，不是 ISO 时间戳，
+// 前后不紧挨同类字符；(?<!…) 确保只从串的开头匹配（线性耗时）
+const _gcTok  =
+  `(?<![A-Za-z0-9+/_-])` +
+  `(?!${_gcUUID})` +
+  `(?!\\d{4}-\\d{2}-\\d{2}[T ]\\d{2})` +
+  `(?!\\d{8}T\\d{6})` +
+  `(?=[A-Za-z0-9+/_-]*[A-Za-z])` +
+  `(?=[A-Za-z0-9+/_-]*[0-9])` +
+  `[A-Za-z0-9+/_-]{8,}` +
+  `(?![A-Za-z0-9+/_-])`;
+// 整条检查：凭证词（词边界）+ 分隔 + 0–2 个填充词 + 凭证串
+const CRED_PHRASE_RE = new RegExp(
+  `(?<![A-Za-z0-9_-])(?:${_gcCredAlt})(?![A-Za-z0-9_-])${_gcSep}(?:${_gcFill}${_gcSep}){0,2}${_gcTok}`
+);
+
 // 键和值之间的分隔（允许键后面带引号、被转义过的引号），以及值本身（带引号的整体，或不带引号的一个词）
 const KEY_SEP = String.raw`(\\*["']?\s*[:=]\s*)`;
 const VALUE = String.raw`(\\*"[^"\\]*\\*"|\\*'[^'\\]*\\*'|[^\s,;&}"'\\]+)`;
@@ -199,6 +232,9 @@ function hasSensitiveKeyResidue(text) {
   return false;
 }
 
+// 凭证词后面（最多隔 2 个填充词）仍有凭证形状的串（独立实现，不引用规则表正则）
+const hasCredentialPhraseResidue = (text) => CRED_PHRASE_RE.test(text);
+
 // 代码帧（"    at 函数 (文件:行:列)"）里常有 / 和数字，不参与长串和键名检查；但仍要过 URL 账号密码和私钥头
 function checksFor(text, { frames }) {
   const found = [];
@@ -207,6 +243,7 @@ function checksFor(text, { frames }) {
   if (!frames) {
     if (hasLongRandomRun(text)) found.push('long-random-string');
     if (hasSensitiveKeyResidue(text)) found.push('sensitive-key-residue');
+    if (hasCredentialPhraseResidue(text)) found.push('credential-phrase-residue');
   }
   return found;
 }

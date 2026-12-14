@@ -9,13 +9,18 @@ const rec = (message, stack = `Error: x\n${FRAME}`, context = 'Ctx') => ({ conte
 test('四种残留各自触发', () => {
   assert.deepEqual(suspiciousChecks(rec('connect failed postgres://app:pw1234@db:5432/x')), ['url-credentials']);
   assert.deepEqual(suspiciousChecks(rec('bad key -----BEGIN RSA PRIVATE KEY-----')), ['private-key-header']);
-  assert.deepEqual(suspiciousChecks(rec('token Zm9vYmFyLXRva2VuLXRoYXQ+AbC123/XyZ9pQrStUvWx=')), ['long-random-string']);
+  assert.deepEqual(suspiciousChecks(rec('token Zm9vYmFyLXRva2VuLXRoYXQ+AbC123/XyZ9pQrStUvWx=')), ['long-random-string', 'credential-phrase-residue']);
   assert.deepEqual(suspiciousChecks(rec('login failed x-auth-key: Abc12345')), ['sensitive-key-residue']);
 });
 
 test('闸门认识的敏感键名：值像样才触发，已被替换成占位的不触发', () => {
+  // credential-phrase-residue co-triggers for keys that are also NL_CRED_WORDS (or match a multi-word entry)
+  const _nlCredKeys = new Set(['password', 'passwd', 'passcode', 'pwd', 'secret', 'token', 'apikey', 'credential', 'cookie', 'signature']);
   for (const key of ['password', 'passwd', 'passcode', 'pwd', 'pin', 'otp', 'secret', 'token', 'apikey', 'auth', 'credential', 'cookie', 'session', 'sid', 'sign', 'signature', 'userPassword', 'db_secret']) {
-    assert.deepEqual(suspiciousChecks(rec(`${key}: Abcd1234Efgh`)), ['sensitive-key-residue'], key);
+    const expected = _nlCredKeys.has(key)
+      ? ['sensitive-key-residue', 'credential-phrase-residue']
+      : ['sensitive-key-residue'];
+    assert.deepEqual(suspiciousChecks(rec(`${key}: Abcd1234Efgh`)), expected, key);
   }
   assert.deepEqual(suspiciousChecks(rec('password: <redacted> token=<secret>')), []);
   assert.deepEqual(suspiciousChecks(rec('session: expired pin: 4829 token: abc')), [], '值太短或像普通单词，不触发');
@@ -167,4 +172,19 @@ for (const [text, shouldTrip] of VALUE_CONDITION) {
 test('代码帧行不参与凭证词检查', () => {
   const frame = '    at tokenizer.parse (/app/dist/token2026abc/x.js:1:2)'
   assert.deepEqual(suspiciousChecks(rec('failed', `Error: failed\n${frame}`)), [])
+})
+
+test('credential-phrase-residue 检查的正则耗时不随输入长度平方增长', () => {
+  const inputs = {
+    'token * 30000':           'token '.repeat(30_000),
+    'password ab * 30000':     'password ab '.repeat(30_000),
+    'token + a1*100000':       'token ' + 'a1'.repeat(100_000),
+    'api key * 30000':         'api key '.repeat(30_000),
+  };
+  for (const [label, message] of Object.entries(inputs)) {
+    const start = performance.now();
+    suspiciousChecks(rec(message));
+    const ms = performance.now() - start;
+    assert.ok(ms < 1500, `${label} 耗时 ${ms.toFixed(0)} ms`);
+  }
 })
