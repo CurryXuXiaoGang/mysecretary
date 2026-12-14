@@ -26,7 +26,7 @@
 
 ## 6. 提交、部署和端到端验证
 
-- [ ] 6.1 跑完整的部署脚本测试。验证：`deploy/tests/run.sh` 全部通过。
+- [x] 6.1 （已完成：`deploy/tests/run.sh` 全部通过。）跑完整的部署脚本测试。验证：`deploy/tests/run.sh` 全部通过。
 - [ ] 6.2 **推送和开 PR，动手前和你确认：** 新分支，只提交这次改动的文件和 `openspec/changes/harden-triage-redaction/`，开 PR，等 CI 全绿。验证：`gh pr checks` 全部通过，PR 可合并。
 - [ ] 6.3 **需要你做：** 合并 PR 后在本机运行 `deploy/deploy.sh ops`。验证：输出里是"更新分诊程序代码"，栈没有变化；`deploy/status.sh` 显示分诊在运行。
 - [ ] 6.4 端到端合成测试：往日志组 `/ecs/mysecretary` 的日志流 `triage-smoke` 用 `aws logs put-log-events` 写两条单行 JSON 的合成 ERROR——一条是普通格式（带假邮箱和我们自己的 `out_trade_no=ap…`），一条夹带几种假密钥形态（连接串、AWS 密钥、Cookie、认不出的 base64 串）。Issue 是公开的，只放明显的假值。验证：普通那条开出正常 Issue，`out_trade_no` 原样保留、假邮箱被抹掉；夹带那条要么被改写、要么被扣留，用脚本断言假密钥里任何连续 8 个字符都不在这个 Issue 的标题和正文里；告警邮箱只收到标题和链接。验证完给两个 Issue 打 `cat:ignore` 并关闭。
