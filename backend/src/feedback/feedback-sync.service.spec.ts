@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
+import { CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 import { UserFeedback } from './entities/user-feedback.entity';
@@ -253,5 +254,44 @@ describe.skipIf(!ds)('FeedbackSyncService.abandonStale（满 24 小时放弃）'
     await service.syncOnce();
     expect(client.calls).toHaveLength(0);
     expect((await row(old)).status).toBe('failed');
+  });
+});
+
+describe.skipIf(!ds)('FeedbackSyncService.tick（定时任务）', () => {
+  it('每分钟由定时任务调用', () => {
+    const options = Reflect.getMetadata('SCHEDULE_CRON_OPTIONS', FeedbackSyncService.prototype.tick);
+    expect(options.cronTime).toBe(CronExpression.EVERY_MINUTE);
+  });
+
+  it('没有配置同步目标时，反馈放了 25 小时也还是待同步，没有 ERROR 日志，没有调用', async () => {
+    const errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const id = await seed({ ageHours: 25 });
+    client.enabled = false;
+    await service.tick();
+    expect(await row(id)).toMatchObject({ status: 'pending' });
+    expect(errorLog).not.toHaveBeenCalled();
+    expect(client.calls).toHaveLength(0);
+  });
+
+  it('上一轮没结束时，下一轮直接跳过', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const syncOnce = vi.spyOn(service, 'syncOnce').mockImplementation(() => gate);
+    const first = service.tick();
+    await service.tick();
+    expect(syncOnce).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    await service.tick();
+    expect(syncOnce).toHaveBeenCalledTimes(2);
+  });
+
+  it('一轮出错不会抛出来（否则调度器会把它当未处理的异常），只记一条 WARN，下一轮照常', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const syncOnce = vi.spyOn(service, 'syncOnce').mockRejectedValueOnce(new Error('db down'));
+    await expect(service.tick()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+    await service.tick();
+    expect(syncOnce).toHaveBeenCalledTimes(2);
   });
 });

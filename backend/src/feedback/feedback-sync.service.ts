@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
 import { FeedbackSyncClient, FeedbackSyncError, FeedbackSyncResult } from './feedback-sync.client';
 
@@ -32,6 +33,7 @@ const reasonOf = (err: unknown): string => (err instanceof FeedbackSyncError ? e
 @Injectable()
 export class FeedbackSyncService {
   private readonly logger = new Logger(FeedbackSyncService.name);
+  private running = false;
 
   constructor(
     private readonly dataSource: DataSource,
@@ -55,6 +57,21 @@ export class FeedbackSyncService {
       )
       SELECT * FROM updated ORDER BY id`);
     return rowsOf<ClaimedFeedback>(result);
+  }
+
+  // 每分钟一轮。进程内防重入：上一轮没跑完（比如 Lambda 慢）就跳过，不叠第二轮。
+  // 异常在这里吞掉并记 WARN：定时任务抛出的异常没人接，会变成未处理的 Promise 拒绝
+  @Cron(CronExpression.EVERY_MINUTE)
+  async tick(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      await this.syncOnce();
+    } catch (err) {
+      this.logger.warn(`反馈同步这一轮失败：${reasonOf(err)}`);
+    } finally {
+      this.running = false;
+    }
   }
 
   // 没配置同步目标（本地开发）时什么都不做，连「放弃」也不做。一轮：先放弃太老的，再取一批，逐条同步并回写
