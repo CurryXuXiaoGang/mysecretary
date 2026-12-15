@@ -66,4 +66,4 @@
 - [ ] 10.4 端到端：用真实账号提交一条含邮箱和长数字串的反馈。验证：5 分钟内出现 Issue，邮箱和数字串已被替换，标签含 `user-feedback` 和 `feedback:*`、不含 `auto-triage`，正文里没有用户编号、邮箱、昵称；库里该行是 `created` 且 `issue_number` 对得上；告警邮箱收到只含标题和链接的通知。
 - [ ] 10.5 限流和注销：同一账号当天连续提交到第 6 条。验证：第 6 条提示「今天提交次数已达上限，请明天再试」且库里仍是 5 行；注销这个测试账号后库里没有它的反馈行，已开出的 Issue 保持不变。
 - [ ] 10.6 暂停开关：设 `FEEDBACK_DAILY_LIMIT=0` 后运行 `deploy.sh ops`，再提交一条反馈。验证：没有新 Issue，这条反馈留在 `pending`，告警邮箱收到额度告警；改回 30 并再次部署后，这条反馈被开成 Issue。
-- [ ] 10.7 通知自动修复 agent 一侧：忽略带 `user-feedback` 标签的 Issue，只信带 `auto-triage` 的。这一项在仓库之外，由你确认。验证：agent 的配置里能看到这条规则。
+- [ ] 10.7 通知自动修复 agent 一侧：忽略带 `user-feedback` 标签的 Issue，只信带 `auto-triage` 的。这一项在仓库之外，由你确认。验证：agent 的配置里能看到这条规则。（已被变更 `issue-source-labels` 取代：标签改成 `project:` 加 `source:*`，agent 规则改成只认 `source:cloudwatch`，见该变更的 4.2 和 4.7。）
