@@ -48,10 +48,10 @@
 
 ## 8. 前端
 
-- [ ] 8.1 新增依赖 `package_info_plus` 并更新锁文件。验证：`cd frontend && flutter pub get` 成功，`flutter analyze` 没有新增问题；iOS 的 `Podfile.lock` 同步更新。
-- [ ] 8.2 `ApiService.submitFeedback`（内容、分类、平台、版本号）。验证：测试（参照 `api_service_refresh_test.dart`）用假适配器断言请求体字段；服务端返回 429 带中文 `message` 时，`errorMessageOf` 给出这条提示。
-- [ ] 8.3 新增 `frontend/lib/pages/feedback/feedback_page.dart`：多行文本框、分类选择（默认「问题」）、提交按钮、与按钮同屏的常驻公开提示；内容为空或只有空白时按钮不可用；提交中按钮不可用；失败时留在页面并保留内容和分类；成功后回到上一页并提示「已收到，感谢反馈」。样式只用 `context.colors`、`AppText`、`AppRadius`。验证：widget 测试覆盖规格 `feedback/submit` 的各个界面场景，包括输入很多行后公开提示仍与提交按钮同时可见，以及提交进行中第二次点击不会发出第二个请求。
-- [ ] 8.4 在 `settings_page.dart` 的「关于」块加「意见反馈」入口，在 `main.dart` 加路由 `/feedback`。验证：widget 测试点击入口进入反馈页；在 Android 模拟器上，浅色和深色各手动过一遍：进入、输入、分类切换、提交成功、断网提交失败后内容仍在。
+- [x] 8.1 新增依赖 `package_info_plus` 并更新锁文件。验证：`cd frontend && flutter pub get` 成功，`flutter analyze` 没有新增问题；iOS 的 `Podfile.lock` 同步更新。
+- [x] 8.2 `ApiService.submitFeedback`（内容、分类、平台、版本号）。验证：测试（参照 `api_service_refresh_test.dart`）用假适配器断言请求体字段；服务端返回 429 带中文 `message` 时，`errorMessageOf` 给出这条提示。
+- [x] 8.3 新增 `frontend/lib/pages/feedback/feedback_page.dart`：多行文本框、分类选择（默认「问题」）、提交按钮、与按钮同屏的常驻公开提示；内容为空或只有空白时按钮不可用；提交中按钮不可用；失败时留在页面并保留内容和分类；成功后回到上一页并提示「已收到，感谢反馈」。样式只用 `context.colors`、`AppText`、`AppRadius`。验证：widget 测试覆盖规格 `feedback/submit` 的各个界面场景，包括输入很多行后公开提示仍与提交按钮同时可见，以及提交进行中第二次点击不会发出第二个请求。
+- [x] 8.4 在 `settings_page.dart` 的「关于」块加「意见反馈」入口，在 `main.dart` 加路由 `/feedback`。验证：widget 测试点击入口进入反馈页；在 Android 模拟器上，浅色和深色各手动过一遍：进入、输入、分类切换、提交成功、断网提交失败后内容仍在。
 
 ## 9. 文档和规格校验
 
