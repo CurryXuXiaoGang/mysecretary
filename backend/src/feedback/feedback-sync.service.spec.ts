@@ -201,4 +201,14 @@ describe.skipIf(!ds)('FeedbackSyncService.syncOnce（结果回写）', () => {
     expect(client.calls).toHaveLength(0);
     expect(await row(id)).toMatchObject({ status: 'pending' });
   });
+
+  it('不认识的返回状态当作失败：次数加一，行回到待同步，约一分钟后重试', async () => {
+    const id = await seed();
+    client.queue = [{ status: 'weird' } as never];
+    await service.syncOnce();
+    expect(await row(id)).toMatchObject({ status: 'pending', attempts: 1, claimed_at: null });
+    const secs = await secondsUntilNext(id);
+    expect(secs).toBeGreaterThan(30);
+    expect(secs).toBeLessThan(90);
+  });
 });

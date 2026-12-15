@@ -97,6 +97,13 @@ export class FeedbackSyncService {
         await this.reschedule(row.id, `(date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') + interval '1 day') AT TIME ZONE 'Asia/Shanghai'`);
         this.logger.warn(`反馈 ${row.id} 今天的名额用完了，推迟到明天`);
         return;
+      default: {
+        // 编译期穷举检查：扩展 FeedbackSyncResult 而不处理新 case 时会报类型错误
+        const _exhaustive: never = result;
+        void _exhaustive;
+        await this.recordFailure(row, new FeedbackSyncError('分诊处理程序返回了不认识的状态'));
+        return;
+      }
     }
   }
 
