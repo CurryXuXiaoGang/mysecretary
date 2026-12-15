@@ -1,7 +1,7 @@
 ## 1. 前置：先归档 add-user-feedback（规格依赖，见 design.md「Migration Plan」）
 
-- [ ] 1.1 （你来决定）`add-user-feedback` 里 10.5、10.6 做完或决定不做，10.7 在原文后注明「已被 `issue-source-labels` 取代」，然后归档它（`/opsx:archive`）。验证：`openspec/specs/feedback/issue-sync/spec.md` 存在，`openspec/specs/ops/error-triage/spec.md` 里错误 Issue 的格式要求已经是 add-user-feedback 的版本（含「反馈 Issue 不带 auto-triage」场景）。
-- [ ] 1.2 验证本变更的规格增量能通过校验。验证：`openspec validate issue-source-labels --strict` 通过（归档 1.1 之前它会因为找不到 `feedback/issue-sync` 而失败，这是预期的）。
+- [x] 1.1 （你来决定）`add-user-feedback` 里 10.5、10.6 做完或决定不做，10.7 在原文后注明「已被 `issue-source-labels` 取代」，然后归档它（`/opsx:archive`）。验证：`openspec/specs/feedback/issue-sync/spec.md` 存在，`openspec/specs/ops/error-triage/spec.md` 里错误 Issue 的格式要求已经是 add-user-feedback 的版本（含「反馈 Issue 不带 auto-triage」场景）。
+- [x] 1.2 验证本变更的规格增量能通过校验。验证：`openspec validate issue-source-labels --strict` 通过（归档 1.1 之前它会因为找不到 `feedback/issue-sync` 而失败，这是预期的）。
 
 ## 2. 分诊 Lambda 的标签和页脚（`deploy/lambda/error-triage/`）
 

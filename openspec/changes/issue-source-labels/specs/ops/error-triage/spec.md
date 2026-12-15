@@ -19,7 +19,7 @@
 - **WHEN** 两个不同项目各自产生了文本完全相同的错误
 - **THEN** 收件箱仓库 SHALL 出现两个 Issue，分别带各自的项目标签。
 
-#### Scenario: 反馈 Issue 不带 source:cloudwatch
+#### Scenario: 反馈 Issue 不带 auto-triage
 
 - **WHEN** 用户提交的反馈被开成 Issue
-- **THEN** 该 Issue SHALL NOT 带 `source:cloudwatch` 标签，错误分诊 SHALL NOT 把它当作自己开出的 Issue 处理。
+- **THEN** 该 Issue SHALL NOT 带 `auto-triage` 标签，也 SHALL NOT 带 `source:cloudwatch` 标签，错误分诊 SHALL NOT 把它当作自己开出的 Issue 处理。
