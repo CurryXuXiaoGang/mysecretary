@@ -84,7 +84,7 @@ flowchart LR
 | 怎么用 alipay-aipay skill 接入支付宝、踩过的坑 | [docs/alipay-integration.md](docs/alipay-integration.md) |
 | 整体技术架构、模块划分、部署架构、支付与登录流程 | [docs/architecture.md](docs/architecture.md) |
 | 秘书是怎么「动手」的：工具、系统提示词、防编造护栏、夜间排期 | [docs/agent-architecture.md](docs/agent-architecture.md) |
-| 12 张表、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
+| 13 张表、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
 | 在自己电脑上跑起后端和 App、自己打 APK | [docs/local-development.md](docs/local-development.md) |
 | 部署到自己的 AWS 账号 | [docs/aws-deployment.md](docs/aws-deployment.md) |
 | 所有配置文件和参数速查（要建哪些文件、填什么） | [docs/configuration.md](docs/configuration.md) |
@@ -106,7 +106,7 @@ mysecretary/
 │   └── lib/                   pages / providers / services / models
 ├── deploy/                    AWS 部署：bash 脚本 + CloudFormation 模板
 │   ├── cfn/                   base.yaml（有状态）/ app.yaml（应用）/ ops.yaml（错误分诊，可选）
-│   ├── lambda/error-triage/   错误分诊：把 ERROR 日志变成 GitHub Issue
+│   ├── lambda/error-triage/   错误分诊：把 ERROR 日志变成 GitHub Issue；也接收用户反馈
 │   └── tests/                 部署脚本和分诊程序的离线测试
 ├── openspec/                  需求与设计（规格、已归档的变更）
 └── docs/                      本 README 引用的概览文档
