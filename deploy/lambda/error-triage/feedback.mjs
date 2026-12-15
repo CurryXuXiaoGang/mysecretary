@@ -3,7 +3,7 @@
 
 import { redactRecord, withholdIfSuspicious } from './redact.mjs';
 import { buildFeedbackIssue } from './github.mjs';
-import { CLAIM_STALE_MS, TTL_SECONDS } from './triage.mjs';
+import { CLAIM_STALE_MS, QUOTA_TTL_SECONDS, TTL_SECONDS, shanghaiDate } from './triage.mjs';
 
 export const MAX_FEEDBACK_CHARS = 2000;
 
@@ -44,7 +44,7 @@ export function renderFeedbackIssue(project, fb) {
 
 // 处理一条反馈：占位（保证同一条只开一个）→ 渲染 → 开 Issue → 记录 → 通知。
 // 外部依赖都从 deps 传入。日志里只有反馈编号和 Issue 编号，不含反馈内容。
-export async function handleFeedback({ project, event, deps }) {
+export async function handleFeedback({ project, event, deps, config }) {
   const { store, github, notify, now, log } = deps;
   const fb = validateFeedbackEvent(event);
   const nowMs = now();
@@ -72,6 +72,15 @@ export async function handleFeedback({ project, event, deps }) {
     return { status: 'in_progress' };
   }
 
+  const quotaPk = `quota#${project}#feedback#${shanghaiDate(nowMs)}`;
+  const limit = config.feedbackDailyLimit;
+  // DynamoDB 的条件是「还没有计数，或计数小于上限」，上限为 0 时第一次会被误放行，所以 0 单独处理
+  if (limit === 0 || !(await store.takeQuota(quotaPk, limit, nowSec + QUOTA_TTL_SECONDS))) {
+    await store.release(pk, nowMs);
+    log(`TRIAGE_QUOTA_EXCEEDED project=${project} kind=feedback fb=${fb.id} limit=${limit}`);
+    return { status: 'quota_exceeded' };
+  }
+
   const { issue, rec } = renderFeedbackIssue(project, fb);
 
   let created;
@@ -79,6 +88,7 @@ export async function handleFeedback({ project, event, deps }) {
     created = await github.createIssue(issue);
   } catch (err) {
     await store.release(pk, nowMs);
+    await store.returnQuota(quotaPk);
     throw err;
   }
 

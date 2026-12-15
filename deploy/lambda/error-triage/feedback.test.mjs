@@ -177,3 +177,53 @@ test('处理：开 Issue 失败时抛错并释放占位，重试后成功，最�
   assert.equal(s.store.items.get(PK).state, 'open');
   assert.equal(s.github.calls.length, 2);
 });
+
+const FEEDBACK_QUOTA = 'quota#mysecretary#feedback#2026-12-15';
+const ERROR_QUOTA = 'quota#mysecretary#2026-12-15';
+
+test('配额：上限 2 时第 3 条返回 quota_exceeded，没有 Issue、没有占位，打出额度用完的日志行', async () => {
+  const s = setup();
+  const cfg = { feedbackDailyLimit: 2 };
+  assert.equal((await s.run(goodEvent({ id: '1' }), cfg)).status, 'created');
+  assert.equal((await s.run(goodEvent({ id: '2' }), cfg)).status, 'created');
+  assert.deepEqual(await s.run(goodEvent({ id: '3' }), cfg), { status: 'quota_exceeded' });
+  assert.equal(created(s).length, 2);
+  assert.equal(s.store.items.has('fb#mysecretary#3'), false);
+  assert.ok(s.logs.some((l) => l.startsWith('TRIAGE_QUOTA_EXCEEDED') && l.includes('kind=feedback') && l.includes('fb=3')));
+});
+
+test('配额：与错误的配额分开计数', async () => {
+  const s = setup();
+  s.store.quota.set(ERROR_QUOTA, { new_issues: 10, expires_at: 0 });
+  assert.equal((await s.run(goodEvent({ id: '1' }), { feedbackDailyLimit: 1 })).status, 'created');
+  assert.equal(s.store.quota.get(ERROR_QUOTA).new_issues, 10, '错误的计数没有被反馈改动');
+  assert.equal(s.store.quota.get(FEEDBACK_QUOTA).new_issues, 1);
+  assert.equal((await s.run(goodEvent({ id: '2' }), { feedbackDailyLimit: 1 })).status, 'quota_exceeded');
+});
+
+test('配额：上限为 0 时每条都被挡住，而且不去碰存储里的计数', async () => {
+  const s = setup();
+  assert.deepEqual(await s.run(goodEvent(), { feedbackDailyLimit: 0 }), { status: 'quota_exceeded' });
+  assert.equal(s.store.quota.size, 0);
+  assert.equal(s.store.items.has(PK), false);
+  assert.equal(created(s).length, 0);
+});
+
+test('配额：北京时间进入下一天后恢复', async () => {
+  const s = setup();
+  const cfg = { feedbackDailyLimit: 1 };
+  assert.equal((await s.run(goodEvent({ id: '1' }), cfg)).status, 'created');
+  assert.equal((await s.run(goodEvent({ id: '2' }), cfg)).status, 'quota_exceeded');
+  s.advance(24 * 3600_000);
+  assert.equal((await s.run(goodEvent({ id: '2' }), cfg)).status, 'created');
+});
+
+test('配额：开 Issue 失败时把名额还回去', async () => {
+  const s = setup();
+  const cfg = { feedbackDailyLimit: 1 };
+  s.github.failCreate = true;
+  await assert.rejects(s.run(goodEvent(), cfg), /GitHub 503/);
+  assert.equal(s.store.quota.get(FEEDBACK_QUOTA).new_issues, 0);
+  s.github.failCreate = false;
+  assert.equal((await s.run(goodEvent(), cfg)).status, 'created');
+});
