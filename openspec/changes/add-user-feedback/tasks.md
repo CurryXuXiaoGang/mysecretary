@@ -17,8 +17,8 @@
 
 ## 3. 数据库和后端基础
 
-- [ ] 3.1 新增迁移 `backend/migrations/<实施当天日期>-user-feedback.sql`：建表 `user_feedback`（列、CHECK 约束、`(user_id, created_at)` 索引、同步用的 `(status, next_attempt_at)` 索引），可重复执行。验证：新增迁移测试（参照 `alipay-orders.migration.spec.ts`）连续执行两次都成功；CHECK 拒绝非法分类、空内容、状态取值之外的值。
-- [ ] 3.2 新增实体 `UserFeedback` 和 `FeedbackModule`，在 `app.module.ts` 的实体列表和模块列表里注册。验证：`cd backend && npm run build && npm run lint` 通过，应用启动相关的现有测试（如 `startup-without-zeromq.spec.ts`）仍通过。
+- [x] 3.1 新增迁移 `backend/migrations/<实施当天日期>-user-feedback.sql`：建表 `user_feedback`（列、CHECK 约束、`(user_id, created_at)` 索引、同步用的 `(status, next_attempt_at)` 索引），可重复执行。验证：新增迁移测试（参照 `alipay-orders.migration.spec.ts`）连续执行两次都成功；CHECK 拒绝非法分类、空内容、状态取值之外的值。
+- [x] 3.2 新增实体 `UserFeedback` 和 `FeedbackModule`，在 `app.module.ts` 的实体列表和模块列表里注册。验证：`cd backend && npm run build && npm run lint` 通过，应用启动相关的现有测试（如 `startup-without-zeromq.spec.ts`）仍通过。
 
 ## 4. 提交接口
 
