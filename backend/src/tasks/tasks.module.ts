@@ -3,11 +3,14 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { Task } from './entities/task.entity';
+import { TaskUndoBatch } from './entities/task-undo-batch.entity';
+import { TaskUndoOperation } from './entities/task-undo-operation.entity';
+import { TaskUndoService } from './task-undo.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Task])],
+  imports: [TypeOrmModule.forFeature([Task, TaskUndoBatch, TaskUndoOperation])],
   controllers: [TasksController],
-  providers: [TasksService],
+  providers: [TasksService, TaskUndoService],
   exports: [TasksService],
 })
 export class TasksModule {}

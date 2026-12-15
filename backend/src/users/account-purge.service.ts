@@ -8,7 +8,7 @@ export interface PurgeResult {
 }
 
 // 按用户编号归属、注销时整表删除的表。订单、点数流水、点数余额不在这里：它们要留作交易记录。
-const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback'] as const;
+const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback'] as const;
 
 @Injectable()
 export class AccountPurgeService {

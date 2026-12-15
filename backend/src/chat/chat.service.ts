@@ -55,7 +55,7 @@ export class ChatService {
     const taskIds: string[] = [];
     let outputTokens = 0;
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted)) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id)) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {

@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const PERSONAL_TABLES = ['chat_messages', 'tasks', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback'] as const;
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback'] as const;
 const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
 
 describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
@@ -17,7 +17,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, users RESTART IDENTITY CASCADE',
+      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!);
   });
@@ -49,6 +49,14 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       `INSERT INTO user_feedback (user_id, category, content, status) VALUES ($1, 'bug', '待同步的反馈', 'pending'), ($1, 'idea', '同步中的反馈', 'syncing'), ($1, 'other', '已同步的反馈', 'created')`,
       [id],
     );
+    const undoBatch = await ds!.query(
+      `INSERT INTO task_undo_batches (user_id, batch_key, source_message_id) VALUES ($1, $2, $3) RETURNING id`,
+      [id, `batch-${email}`, msg[0].id],
+    );
+    await ds!.query(
+      `INSERT INTO task_undo_operations (batch_id, kind, task_id, after_state) VALUES ($1, 'create', $2, '{"title":"练琴"}')`,
+      [undoBatch[0].id, parent[0].id],
+    );
     await ds!.query(`INSERT INTO auth_verification_codes (email, purpose, code_hash, expires_at) VALUES ($1, 'reset_password', 'h', now() + interval '10 minutes')`, [email]);
     await ds!.query(
       `INSERT INTO purchase_orders (user_id, platform, channel, channel_order_id, trade_no, idempotency_key, status, amount_cents, credit_count, raw_receipt)
@@ -78,6 +86,22 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
 
       expect(await count('user_feedback', id)).toBe(0);
       expect(await count('user_feedback', other)).toBe(3);
+    });
+
+    it('撤销历史一并删除，批次下的操作记录随批次级联删除，其他用户的不动', async () => {
+      const id = await seedUser('a@example.com');
+      const other = await seedUser('b@example.com');
+      const ops = await ds!.query(
+        'SELECT o.id FROM task_undo_operations o JOIN task_undo_batches b ON b.id = o.batch_id WHERE b.user_id = $1',
+        [id],
+      );
+
+      await service.purgeUser(id);
+
+      expect(await count('task_undo_batches', id)).toBe(0);
+      expect(await count('task_undo_batches', other)).toBe(1);
+      const remainingOps = await ds!.query('SELECT id FROM task_undo_operations WHERE id = ANY($1::bigint[])', [ops.map((r: { id: string }) => r.id)]);
+      expect(remainingOps).toHaveLength(0);
     });
 
     it('把用户标成已注销，清掉所有个人数据表和该邮箱的验证码', async () => {
