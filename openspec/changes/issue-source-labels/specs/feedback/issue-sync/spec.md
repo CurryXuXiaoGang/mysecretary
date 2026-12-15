@@ -14,12 +14,12 @@
 - **WHEN** 一条分类为「问题」的反馈被开成 Issue
 - **THEN** 该 Issue 的标签 SHALL 恰好是 `project:mysecretary` 和 `source:ui-user-feedback`，正文表格的「分类」一行写「问题」。
 
-#### Scenario: 不带 source:cloudwatch
+#### Scenario: 不带 auto-triage
 
 - **WHEN** 任何一条反馈被开成 Issue
-- **THEN** 该 Issue SHALL NOT 带 `source:cloudwatch` 标签
+- **THEN** 该 Issue SHALL NOT 带 `auto-triage` 标签，也 SHALL NOT 带 `source:cloudwatch` 标签
 
-#### Scenario: 不带旧标签
+#### Scenario: 不带其他旧标签
 
 - **WHEN** 任何一条反馈被开成 Issue
-- **THEN** 该 Issue SHALL NOT 带 `user-feedback`、`feedback:*`、`auto-triage` 或 `cat:*` 标签
+- **THEN** 该 Issue SHALL NOT 带 `user-feedback`、`feedback:*` 或 `cat:*` 标签
