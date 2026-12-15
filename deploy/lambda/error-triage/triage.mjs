@@ -4,14 +4,14 @@ import { fingerprint } from './fingerprint.mjs';
 import { buildIssue, buildComment } from './github.mjs';
 
 const DAY = 86_400;
-const TTL_SECONDS = 90 * DAY;
-const QUOTA_TTL_SECONDS = 7 * DAY;
+export const TTL_SECONDS = 90 * DAY;
+export const QUOTA_TTL_SECONDS = 7 * DAY;
 const COMMENT_INTERVAL_MS = 6 * 3600_000;
-const CLAIM_STALE_MS = 10 * 60_000;
+export const CLAIM_STALE_MS = 10 * 60_000;
 const SHANGHAI_OFFSET_MS = 8 * 3600_000;
 
 // 北京日期按 UTC+8 手算，不依赖进程时区
-const shanghaiDate = (ms) => new Date(ms + SHANGHAI_OFFSET_MS).toISOString().slice(0, 10);
+export const shanghaiDate = (ms) => new Date(ms + SHANGHAI_OFFSET_MS).toISOString().slice(0, 10);
 
 // 一批日志里同一个错误只处理一次，次数合并
 function groupErrors(project, events) {

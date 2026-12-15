@@ -46,6 +46,7 @@
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | `dev_test` 下不用 | **五项必填** | 获取方法见 [AWS 部署](aws-deployment.md) 第 2 步；缺一项后端拒绝启动并点名缺哪项 |
 | `alipay.gateway` | 不写 | 不写 | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
 | `batch_compute.window_start_hour`、`window_end_hour` | 默认 2、5 | 默认 2、5 | 聊天暂停的窗口（小时，含起不含止）；两个值相同等于关掉它 |
+| `feedback.sync_function` | 空（反馈只存库） | 部署自动注入 `mysecretary-error-triage` | 用户反馈同步调用的分诊 Lambda 名；留空则只存库、不同步。云端不要写进 `secrets.local.yaml`：由 `app.yaml` 的 `FEEDBACK_SYNC_FUNCTION` 注入，权限和名字在同一个栈里一起生效 |
 | `apple_iap.*` | 用不到 | 用不到 | 苹果内购保留了代码，目前未开放 |
 | `redis.url` | 用不到 | 用不到 | 历史遗留，代码不读它，可以不装 Redis |
 | `batch_compute.cron_start` | 不生效 | 不生效 | 夜间排期的时间目前写死在代码里（每天 02:00），改它没有用 |
@@ -89,6 +90,7 @@ keyPassword=……
 | `GITHUB_TOKEN_FILE` | `deploy/github-issue-token.local` | 只含 GitHub 令牌的本地文件（只授权 Issue 仓库的 Issues 读写），被 git 跟踪时脚本拒绝运行 |
 | `TRIAGE_ENABLED` | `true` | `false` 时不创建日志订阅，分诊停止；函数、表和已有记录保留 |
 | `TRIAGE_DAILY_LIMIT` | 10 | 每天（北京时间）最多新开多少个 Issue，超过后不再新开并发告警邮件 |
+| `FEEDBACK_DAILY_LIMIT` | 30 | 用户反馈每天（北京时间）最多新开多少个 Issue，和 `TRIAGE_DAILY_LIMIT` 分开计数。**0 表示暂停开反馈 Issue**：反馈仍存库、留在待同步，会触发额度告警邮件，改回正数再部署后自动补开。可选功能 |
 | `PROJECT_NAME` | `mysecretary` | 所有资源的名字前缀，一般不用改 |
 | `AWS_REGION` | `ap-southeast-1` | 固定，设成别的脚本会拒绝 |
 

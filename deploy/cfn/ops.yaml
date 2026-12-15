@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 错误分诊：把 ERROR 日志去重、脱敏后开成 Issue 仓库（默认是本仓库）里的 GitHub Issue。用管理员凭证部署（deploy/deploy.sh ops），不经 CI。
+Description: 错误分诊和用户反馈：把 ERROR 日志去重、脱敏后开成 Issue 仓库（默认是本仓库）里的 GitHub Issue；同一个函数还有第二个入口，接收后端同步调用送来的用户反馈。用管理员凭证部署（deploy/deploy.sh ops），不经 CI。
 
 # 依赖：基础栈（告警主题）、应用栈（日志组 /ecs/<项目名>，订阅过滤器挂在它上面）。
 # 函数的真实代码不在模板里（超过内联上限）：模板只放一个占位处理程序，deploy/ops.sh 随后用 update-function-code 换成
@@ -28,6 +28,11 @@ Parameters:
     Default: 10
     MinValue: 1
     Description: 每天（北京时间）最多新开多少个 Issue。
+  DailyFeedbackLimit:
+    Type: Number
+    Default: 30
+    MinValue: 0
+    Description: 每天（北京时间）最多新开多少个用户反馈 Issue，和错误 Issue 的上限分开计数。0 表示暂停开反馈 Issue：反馈仍存在数据库里，留在待同步，额度告警会发邮件，改回正数后自动补开。
 
 Conditions:
   TriageOn: !Equals [!Ref TriageEnabled, 'true']
@@ -107,13 +112,15 @@ Resources:
           ALERT_TOPIC_ARN:
             Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
           DAILY_NEW_ISSUE_LIMIT: !Ref DailyNewIssueLimit
+          DAILY_FEEDBACK_LIMIT: !Ref DailyFeedbackLimit
       Code:
         ZipFile: |
           exports.handler = async () => {
             throw new Error('error-triage 的代码还没有部署，请运行 deploy/deploy.sh ops');
           };
 
-  # 日志订阅是异步调用：失败最多重试 1 次，事件最长保留 1 小时，防止故障时无限堆积
+  # 日志订阅是异步调用：失败最多重试 1 次，事件最长保留 1 小时，防止故障时无限堆积。
+  # 后端对反馈入口是同步调用（RequestResponse），不受这里的重试和保留设置影响。
   FunctionEventInvokeConfig:
     Type: AWS::Lambda::EventInvokeConfig
     Properties:
@@ -165,7 +172,7 @@ Resources:
       OKActions:
         - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
 
-  # 当天新 Issue 数量达到上限时函数会打一行 TRIAGE_QUOTA_EXCEEDED，这里把它变成一封邮件。
+  # 当天新 Issue 数量达到上限时函数会打一行 TRIAGE_QUOTA_EXCEEDED（反馈的那行带 kind=feedback），这里把它变成一封邮件。
   # 持续超限时每次拒绝都会打一行，所以看最近 1 小时（12 个 5 分钟）：超限期间一直是"告警"，只发一封。
   QuotaExceededMetricFilter:
     Type: AWS::Logs::MetricFilter
@@ -182,7 +189,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub '${ProjectName}-triage-quota'
-      AlarmDescription: 今天新开的 Issue 已达上限，更多新错误没有被开成 Issue（已有 Issue 的次数照常累加）。可能是出现了日志风暴，去看 Issue 仓库和线上日志。
+      AlarmDescription: 今天新开的 Issue 已达上限。错误：更多新错误没有被开成 Issue（已有 Issue 的次数照常累加），可能是日志风暴，去看 Issue 仓库和线上日志。反馈（日志行里有 kind=feedback，或 FEEDBACK_DAILY_LIMIT=0 暂停期间）：反馈留在数据库里待同步，次日自动补开。详情看 /aws/lambda/mysecretary-error-triage。
       Namespace: !Ref ProjectName
       MetricName: TriageQuotaExceeded
       Statistic: Sum

@@ -16,6 +16,8 @@ import 'pages/settings/settings_page.dart';
 import 'pages/billing/billing_page.dart';
 import 'pages/calendar/task_detail_page.dart';
 import 'pages/about/about_page.dart';
+import 'pages/feedback/feedback_page.dart';
+import 'pages/feedback/feedback_submit.dart';
 import 'pages/legal/legal_page.dart';
 import 'pages/legal/legal_reconfirm_page.dart';
 import 'widgets/main_scaffold.dart';
@@ -131,6 +133,10 @@ class MySecretaryApp extends ConsumerWidget {
         GoRoute(
           path: '/about',
           builder: (ctx, state) => const AboutPage(),
+        ),
+        GoRoute(
+          path: '/feedback',
+          builder: (ctx, state) => const FeedbackPage(submit: submitFeedbackFromDevice),
         ),
         GoRoute(
           path: '/legal/terms',
