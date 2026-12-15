@@ -1,14 +1,14 @@
 ## 1. 分诊 Lambda 新增反馈入口（`deploy/lambda/error-triage/`）
 
-- [ ] 1.1 在 `github.mjs` 增加反馈 Issue 的构造函数（标题、第一行机器标记、分类/平台/版本/时间表、代码围栏里的内容、被扣留和截断的说明、标签）。验证：新增测试覆盖标题以 `[mysecretary]` 开头并含「反馈」、空平台和版本显示 `-`、内容里的三个反引号不会提前关闭围栏、被扣留时标题和正文都是占位、标签含 `user-feedback`、`project:mysecretary`、`feedback:<分类>` 且不含 `auto-triage`、全文不含用户编号、邮箱、昵称。
-- [ ] 1.2 新增反馈处理文件，先做负载校验：反馈编号是正整数，分类是 `bug`/`idea`/`other`，内容 1 到 2000 个字符。验证：测试里分类 `urgent`、空内容、2001 字符、缺编号、平台 `windows`、版本号 `1.0 | [x](http://e.com)` 都抛错，且没有开 Issue、没有占用配额。
-- [ ] 1.3 反馈处理：复用 `redactRecord` 和 `withholdIfSuspicious`，开 Issue，记录占位，发通知邮件。验证：测试里内容含 `alice@example.com` 时 Issue 和通知邮件都不含它；含 24 位以上的 base64 长串时仍开出 Issue、内容是「已扣留：疑似含敏感信息」；通知邮件只含标题和链接。
-- [ ] 1.4 幂等：占位键 `fb#<项目>#<反馈编号>`，已开过就返回已有的编号和链接，正在创建且未过期就返回 `in_progress`，开 Issue 失败时释放占位和配额并抛错。验证：测试里同一编号连续送两次只有一个 Issue 且第二次不发邮件；`creating` 未过期时返回 `in_progress` 而不抛错；开 Issue 失败后重试成功，最终只有一个 Issue。
-- [ ] 1.5 反馈的每日配额：配额键 `quota#<项目>#feedback#<北京日期>`，上限取 `DAILY_FEEDBACK_LIMIT`，用完返回 `quota_exceeded` 并打一行 `TRIAGE_QUOTA_EXCEEDED … kind=feedback`。验证：测试里上限 2 时第 3 条返回 `quota_exceeded` 且没有 Issue；错误配额用完不影响反馈、反馈用完不影响错误；上限 0 时每条都被挡住；次日（假时钟）恢复。
-- [ ] 1.6 `index.mjs` 按事件形状分流（`awslogs`、`type = "feedback"`、其他抛错），`buildRuntime` 读取 `DAILY_FEEDBACK_LIMIT`（缺失或不是非负整数时抛错并点名）。验证：既有的日志路径测试全部保持通过；新测试证明反馈事件走新路径、未知形状抛错、环境变量缺失时报错点名。
-- [ ] 1.7 反馈路径沿用公开仓库确认。验证：测试里目标仓库是公开仓库且未放行时，反馈路径抛错、没有 Issue；放行后正常开出。
-- [ ] 1.8 日志不含反馈正文。验证：测试里捕获 `log` 的全部输出，成功、失败、被扣留三种情况都断言不含反馈内容的任何片段，只有反馈编号、Issue 编号和检查类别名。
-- [ ] 1.9 跑全部 Lambda 测试。验证：`cd deploy/lambda/error-triage && node --test ./*.test.mjs` 全部通过。
+- [x] 1.1 在 `github.mjs` 增加反馈 Issue 的构造函数（标题、第一行机器标记、分类/平台/版本/时间表、代码围栏里的内容、被扣留和截断的说明、标签）。验证：新增测试覆盖标题以 `[mysecretary]` 开头并含「反馈」、空平台和版本显示 `-`、内容里的三个反引号不会提前关闭围栏、被扣留时标题和正文都是占位、标签含 `user-feedback`、`project:mysecretary`、`feedback:<分类>` 且不含 `auto-triage`、全文不含用户编号、邮箱、昵称。
+- [x] 1.2 新增反馈处理文件，先做负载校验：反馈编号是正整数，分类是 `bug`/`idea`/`other`，内容 1 到 2000 个字符。验证：测试里分类 `urgent`、空内容、2001 字符、缺编号、平台 `windows`、版本号 `1.0 | [x](http://e.com)` 都抛错，且没有开 Issue、没有占用配额。
+- [x] 1.3 反馈处理：复用 `redactRecord` 和 `withholdIfSuspicious`，开 Issue，记录占位，发通知邮件。验证：测试里内容含 `alice@example.com` 时 Issue 和通知邮件都不含它；含 24 位以上的 base64 长串时仍开出 Issue、内容是「已扣留：疑似含敏感信息」；通知邮件只含标题和链接。
+- [x] 1.4 幂等：占位键 `fb#<项目>#<反馈编号>`，已开过就返回已有的编号和链接，正在创建且未过期就返回 `in_progress`，开 Issue 失败时释放占位和配额并抛错。验证：测试里同一编号连续送两次只有一个 Issue 且第二次不发邮件；`creating` 未过期时返回 `in_progress` 而不抛错；开 Issue 失败后重试成功，最终只有一个 Issue。
+- [x] 1.5 反馈的每日配额：配额键 `quota#<项目>#feedback#<北京日期>`，上限取 `DAILY_FEEDBACK_LIMIT`，用完返回 `quota_exceeded` 并打一行 `TRIAGE_QUOTA_EXCEEDED … kind=feedback`。验证：测试里上限 2 时第 3 条返回 `quota_exceeded` 且没有 Issue；错误配额用完不影响反馈、反馈用完不影响错误；上限 0 时每条都被挡住；次日（假时钟）恢复。
+- [x] 1.6 `index.mjs` 按事件形状分流（`awslogs`、`type = "feedback"`、其他抛错），`buildRuntime` 读取 `DAILY_FEEDBACK_LIMIT`（缺失或不是非负整数时抛错并点名）。验证：既有的日志路径测试全部保持通过；新测试证明反馈事件走新路径、未知形状抛错、环境变量缺失时报错点名。
+- [x] 1.7 反馈路径沿用公开仓库确认。验证：测试里目标仓库是公开仓库且未放行时，反馈路径抛错、没有 Issue；放行后正常开出。
+- [x] 1.8 日志不含反馈正文。验证：测试里捕获 `log` 的全部输出，成功、失败、被扣留三种情况都断言不含反馈内容的任何片段，只有反馈编号、Issue 编号和检查类别名。
+- [x] 1.9 跑全部 Lambda 测试。验证：`cd deploy/lambda/error-triage && node --test ./*.test.mjs` 全部通过。
 
 ## 2. 运维栈和部署脚本
 
