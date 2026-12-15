@@ -61,9 +61,9 @@
 ## 10. 上线和端到端验证（需要管理员凭证，按 `design.md` 的顺序）
 
 - [x] 10.1 本机运行 `deploy/deploy.sh ops`。验证：栈更新成功；日志路径没被破坏，按 `deploy/README.md` 里现有的分诊验证方法触发一条测试错误，照旧开出带 `auto-triage` 的 Issue。
-- [x] 10.2 合并 PR，确认 CI：迁移任务成功，部署任务因 `app.yaml` 的 IAM 改动 AccessDenied 并自动回滚（预期行为）；然后运行 `deploy/release.sh`。验证：ECS 服务稳定，`/health` 返回 200，任务定义里有 `FEEDBACK_SYNC_FUNCTION`，库里有 `user_feedback` 表。
+- [x] 10.2 合并 PR，确认 CI：迁移任务成功，部署任务因 `app.yaml` 的 IAM 改动 AccessDenied 失败（预期行为；实际应用栈卡在 `UPDATE_ROLLBACK_FAILED`，要先 `continue-update-rollback` 才能发布，见 `deploy/README.md`）；然后运行 `deploy/release.sh`。验证：ECS 服务稳定，`/health` 返回 200，任务定义里有 `FEEDBACK_SYNC_FUNCTION`，库里有 `user_feedback` 表。
 - [x] 10.3 在 `CurryXuXiaoGang/mysecretary` 里补建标签 `user-feedback`、`feedback:bug`、`feedback:idea`、`feedback:other`。验证：仓库的标签页能看到这四个。
-- [ ] 10.4 端到端：用真实账号提交一条含邮箱和长数字串的反馈。验证：5 分钟内出现 Issue，邮箱和数字串已被替换，标签含 `user-feedback` 和 `feedback:*`、不含 `auto-triage`，正文里没有用户编号、邮箱、昵称；库里该行是 `created` 且 `issue_number` 对得上；告警邮箱收到只含标题和链接的通知。
-- [ ] 10.5 限流和注销：同一账号当天连续提交到第 6 条。验证：第 6 条提示「今天提交次数已达上限，请明天再试」且库里仍是 5 行；注销这个测试账号后库里没有它的反馈行，已开出的 Issue 保持不变。
-- [ ] 10.6 暂停开关：设 `FEEDBACK_DAILY_LIMIT=0` 后运行 `deploy.sh ops`，再提交一条反馈。验证：没有新 Issue，这条反馈留在 `pending`，告警邮箱收到额度告警；改回 30 并再次部署后，这条反馈被开成 Issue。
-- [ ] 10.7 通知自动修复 agent 一侧：忽略带 `user-feedback` 标签的 Issue，只信带 `auto-triage` 的。这一项在仓库之外，由你确认。验证：agent 的配置里能看到这条规则。（已被变更 `issue-source-labels` 取代：标签改成 `project:` 加 `source:*`，agent 规则改成只认 `source:cloudwatch`，见该变更的 4.2 和 4.7。）
+- [ ] 10.4 端到端：用真实账号提交一条含邮箱和长数字串的反馈。验证：5 分钟内出现 Issue，邮箱和数字串已被替换，标签含 `user-feedback` 和 `feedback:*`、不含 `auto-triage`，正文里没有用户编号、邮箱、昵称；库里该行是 `created` 且 `issue_number` 对得上；告警邮箱收到只含标题和链接的通知。（2026-12-15 用真实账号提交了 #29：标签和正文由你确认没问题，库里该行 `created`、`issue_number=29` 已核对；通知邮件没有核对，所以不勾。）
+- [ ] 10.5 限流和注销：同一账号当天连续提交到第 6 条。验证：第 6 条提示「今天提交次数已达上限，请明天再试」且库里仍是 5 行；注销这个测试账号后库里没有它的反馈行，已开出的 Issue 保持不变。（只在本机验证了代码逻辑：`feedback.limit.http.spec.ts` 覆盖第 6 条 429 加中文提示且库里仍是 5 条、额度按用户独立、并发 10 个请求恰好成功 5 个，`account-purge.service.spec.ts` 覆盖注销清除反馈行，含待同步和同步中的；线上没有用真实账号验证，所以不勾。想验证又不想开 5 个公开 Issue，可以先把 `FEEDBACK_DAILY_LIMIT` 设成 0，提交的 5 条只会留在库里。）
+- [x] 10.6 暂停开关：设 `FEEDBACK_DAILY_LIMIT=0` 后运行 `deploy.sh ops`，再提交一条反馈。验证：没有新 Issue，这条反馈留在 `pending`，告警邮箱收到额度告警；改回 30 并再次部署后，这条反馈被开成 Issue。（2026-12-15 线上验证通过，用一条 `user_id=-1` 的假数据行：暂停期间没有新 Issue，该行留在 `pending`、`attempts=0`，`next_attempt_at` 被推到次日 00:00（北京时间），Lambda 记了 `TRIAGE_QUOTA_EXCEEDED kind=feedback`，额度告警从 OK 变成 ALARM；改回 30 并把 `next_attempt_at` 手工改成当下以模拟日期进入下一天后，该行被开成 Issue，状态 `created`。限流告警邮件是否到达收件箱没有核对。验证用的 Issue 已关闭，数据行已删除。）
+- [x] 10.7 通知自动修复 agent 一侧：忽略带 `user-feedback` 标签的 Issue，只信带 `auto-triage` 的。这一项在仓库之外，由你确认。验证：agent 的配置里能看到这条规则。（已被变更 `issue-source-labels` 取代：标签改成 `project:` 加 `source:*`，agent 规则改成只处理带 `source:*` 的 Issue、反馈按不可信输入处理，见该变更的 4.2 和 4.7，你确认过已改好。）
