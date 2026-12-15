@@ -1,4 +1,5 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 import { UserFeedback } from './entities/user-feedback.entity';
@@ -210,5 +211,47 @@ describe.skipIf(!ds)('FeedbackSyncService.syncOnce（结果回写）', () => {
     const secs = await secondsUntilNext(id);
     expect(secs).toBeGreaterThan(30);
     expect(secs).toBeLessThan(90);
+  });
+});
+
+describe.skipIf(!ds)('FeedbackSyncService.abandonStale（满 24 小时放弃）', () => {
+  it('从提交起超过 24 小时仍待同步的反馈标为失败，写一条 ERROR 日志，日志里有编号、没有正文', async () => {
+    const errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const old = await seed({ ageHours: 25, content: '这段正文绝对不能出现在日志里' });
+    const fresh = await seed({ ageHours: 23 });
+
+    await service.abandonStale();
+
+    expect(await row(old)).toMatchObject({ status: 'failed', claimed_at: null });
+    expect(await row(fresh)).toMatchObject({ status: 'pending' });
+    expect(errorLog).toHaveBeenCalledTimes(1);
+    const message = String(errorLog.mock.calls[0][0]);
+    expect(message).toContain(old);
+    expect(message).not.toContain('绝对不能出现');
+  });
+
+  it('同步中的：取走已超过 10 分钟的算中断，也放弃；刚取走的不动', async () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const stuck = await seed({ ageHours: 25, status: 'syncing', claimedMinutesAgo: 30 });
+    const inFlight = await seed({ ageHours: 25, status: 'syncing', claimedMinutesAgo: 1 });
+    await service.abandonStale();
+    expect((await row(stuck)).status).toBe('failed');
+    expect((await row(inFlight)).status).toBe('syncing');
+  });
+
+  it('已同步的旧记录不动，没有可放弃的时不写 ERROR', async () => {
+    const errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const done = await seed({ ageHours: 48, status: 'created' });
+    await service.abandonStale();
+    expect((await row(done)).status).toBe('created');
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  it('syncOnce 先放弃再取行：超过 24 小时的不会再被送去同步', async () => {
+    vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const old = await seed({ ageHours: 25 });
+    await service.syncOnce();
+    expect(client.calls).toHaveLength(0);
+    expect((await row(old)).status).toBe('failed');
   });
 });

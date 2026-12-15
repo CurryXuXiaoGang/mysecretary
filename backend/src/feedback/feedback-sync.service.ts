@@ -57,10 +57,24 @@ export class FeedbackSyncService {
     return rowsOf<ClaimedFeedback>(result);
   }
 
-  // 没配置同步目标（本地开发）时什么都不做。一轮：取一批，逐条同步并回写
+  // 没配置同步目标（本地开发）时什么都不做，连「放弃」也不做。一轮：先放弃太老的，再取一批，逐条同步并回写
   async syncOnce(): Promise<void> {
     if (!this.client.enabled) return;
+    await this.abandonStale();
     for (const row of await this.claimBatch()) await this.syncOne(row);
+  }
+
+  // 从提交起超过 24 小时仍没同步成功的，标为失败、不再自动重试；ERROR 日志会被错误分诊开成 Issue 提醒运维。
+  // 日志里只有编号。失败的反馈仍在库里，运维人员可以人工处理
+  async abandonStale(): Promise<void> {
+    const rows = rowsOf<{ id: string }>(
+      await this.dataSource.query(`
+        UPDATE user_feedback SET status = 'failed', claimed_at = NULL
+         WHERE created_at < now() - ${GIVE_UP_AFTER}
+           AND (status = 'pending' OR (status = 'syncing' AND claimed_at < now() - ${STALE_SYNCING}))
+        RETURNING id`),
+    );
+    if (rows.length > 0) this.logger.error(`反馈同步放弃：编号 ${rows.map((r) => r.id).join('、')} 从提交起超过 24 小时仍未同步成功`);
   }
 
   private async syncOne(row: ClaimedFeedback): Promise<void> {
