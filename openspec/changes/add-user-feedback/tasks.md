@@ -38,7 +38,7 @@
 
 ## 6. 注销清除
 
-- [ ] 6.1 把 `user_feedback` 加进 `AccountPurgeService` 的 `PERSONAL_TABLES`，并把实体加进 `testing/purge-entities.ts`。验证：扩展 `account-purge.service.spec.ts`：注销后该用户所有反馈行（含 `pending`、`syncing`）不存在、其他用户的行不变、04:00 补扫清除注销后残留的行、清除失败时整体回滚。
+- [x] 6.1 把 `user_feedback` 加进 `AccountPurgeService` 的 `PERSONAL_TABLES`，并把实体加进 `testing/purge-entities.ts`。验证：扩展 `account-purge.service.spec.ts`：注销后该用户所有反馈行（含 `pending`、`syncing`）不存在、其他用户的行不变、04:00 补扫清除注销后残留的行、清除失败时整体回滚。
 
 ## 7. 应用栈和容器入口
 
