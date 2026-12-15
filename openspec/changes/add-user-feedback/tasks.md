@@ -55,8 +55,8 @@
 
 ## 9. 文档和规格校验
 
-- [ ] 9.1 同步文档：`docs/database.md`（`user_feedback` 表）、`docs/architecture.md`（反馈链路、Lambda 两个入口）、`docs/configuration.md`（`feedback.sync_function`、`FEEDBACK_DAILY_LIMIT`）、`deploy/README.md`（错误分诊一节加反馈；「暂停分诊」改成只停日志订阅、停反馈用 `FEEDBACK_DAILY_LIMIT=0`；登记新迁移；上线顺序；手工补建标签）。验证：逐个文件核对上述内容都已写入，且与 `design.md` 和两份规格一致，没有互相矛盾的旧描述（如「分诊只处理日志」）。
-- [ ] 9.2 校验变更。验证：`openspec validate add-user-feedback --strict` 通过。
+- [x] 9.1 同步文档：`docs/database.md`（`user_feedback` 表）、`docs/architecture.md`（反馈链路、Lambda 两个入口）、`docs/configuration.md`（`feedback.sync_function`、`FEEDBACK_DAILY_LIMIT`）、`deploy/README.md`（错误分诊一节加反馈；「暂停分诊」改成只停日志订阅、停反馈用 `FEEDBACK_DAILY_LIMIT=0`；登记新迁移；上线顺序；手工补建标签）。验证：逐个文件核对上述内容都已写入，且与 `design.md` 和两份规格一致，没有互相矛盾的旧描述（如「分诊只处理日志」）。
+- [x] 9.2 校验变更。验证：`openspec validate add-user-feedback --strict` 通过。
 
 ## 10. 上线和端到端验证（需要管理员凭证，按 `design.md` 的顺序）
 
