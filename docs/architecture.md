@@ -245,7 +245,7 @@ flowchart LR
 - 提交只写库就返回，不等 GitHub。GitHub 或 Lambda 出问题，反馈留在库里按退避重试；从提交起 24 小时仍不成功才放弃（状态 `failed`，并写一条 ERROR 日志，分诊会据此开 Issue 提醒你）。
 - 后端没有 GitHub 令牌，令牌只在 Lambda 那边；应用栈只给任务角色调用这一个函数的权限，函数名由部署注入。
 - 同一条反馈只开一个 Issue：Lambda 用反馈编号占位。反馈有自己的每日上限（默认 30，`FEEDBACK_DAILY_LIMIT=0` 可以暂停），和错误的上限分开计数。
-- 反馈 Issue 不含任何用户标识，内容放进代码围栏，标签只有 `project:<名字>` 和 `source:ui-user-feedback`，**不带 `source:cloudwatch`**（自动修复 agent 只信 `source:cloudwatch`）；分类（问题、建议、其他）只写在正文表格里，不用标签。反馈页提交按钮旁常驻「内容会匿名公开在 GitHub」的提示。
+- 反馈 Issue 不含任何用户标识，内容放进代码围栏，标签只有 `project:<名字>` 和 `source:ui-user-feedback`，**不带 `source:cloudwatch`**（自动修复 agent 靠来源标签区分：`source:cloudwatch` 可以直接修，反馈按不可信输入处理，规则见 `deploy/README.md`）；分类（问题、建议、其他）只写在正文表格里，不用标签。反馈页提交按钮旁常驻「内容会匿名公开在 GitHub」的提示。
 - 反馈同步不依赖日志订阅：暂停错误分诊（`TRIAGE_ENABLED=false`）不影响它。需求以 `openspec/specs/feedback/` 为准。
 
 ### 7.6 监控与费用
