@@ -41,6 +41,7 @@ load_config() {
   : "${ALLOW_PUBLIC_ISSUE_REPO:=false}"
   : "${TRIAGE_ENABLED:=true}"
   : "${TRIAGE_DAILY_LIMIT:=10}"
+  : "${FEEDBACK_DAILY_LIMIT:=30}"
   : "${GITHUB_TOKEN_FILE:=$DEPLOY_DIR/github-issue-token.local}"
 
   BASE_STACK="${PROJECT_NAME}-base"

@@ -93,6 +93,8 @@ test_first_deploy_creates_the_token_secret_and_turns_triage_on_only_after_the_co
   assert_called "栈参数里有 Issue 仓库（默认是本仓库）" 'IssueRepo=CurryXuXiaoGang/mysecretary'
   assert_called "栈参数里默认不放行公开仓库" 'AllowPublicIssueRepo=false'
   assert_called "栈参数里有每日上限" 'DailyNewIssueLimit=10'
+  assert_called "栈参数里有反馈每日上限" 'DailyFeedbackLimit=30'
+  assert_out_contains "最后显示反馈上限" "用户反馈：每天最多新开 30 个 Issue"
   assert_out_contains "最后显示分诊在运行" "错误分诊：运行中"
   assert_not_called "令牌不出现在命令行参数里" "$TOKEN_TEXT"
   assert_called "令牌通过文件传入" '--secret-string file://'
@@ -246,6 +248,23 @@ test_invalid_public_repo_switch_is_rejected_before_any_aws_call() {
   assert_rc_nonzero "非法放行值时退出"
   assert_out_contains "点名这个开关" "ALLOW_PUBLIC_ISSUE_REPO"
   assert_out_contains "说明合法取值" "true 或 false"
+  assert_not_called "没有任何 AWS 调用" '^aws '
+}
+
+test_feedback_limit_zero_is_accepted_and_means_pause() {
+  stub_ops_environment 'FEEDBACK_DAILY_LIMIT=0'
+  run "$DEPLOY_DIR/ops.sh"
+  assert_rc "0 是合法值" 0
+  assert_called "上限 0 传给栈" 'DailyFeedbackLimit=0'
+  assert_out_contains "摘要里说明已暂停" "已暂停开 Issue"
+}
+
+test_invalid_feedback_limit_is_rejected_before_any_aws_call() {
+  stub_ops_environment 'FEEDBACK_DAILY_LIMIT=-1'
+  run "$DEPLOY_DIR/ops.sh"
+  assert_rc_nonzero "非法上限时退出"
+  assert_out_contains "点名这个变量" "FEEDBACK_DAILY_LIMIT"
+  assert_out_contains "说明 0 的含义" "0 表示暂停"
   assert_not_called "没有任何 AWS 调用" '^aws '
 }
 
