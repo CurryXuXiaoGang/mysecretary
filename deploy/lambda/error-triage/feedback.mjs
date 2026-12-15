@@ -87,6 +87,7 @@ export async function handleFeedback({ project, event, deps, config }) {
   try {
     created = await github.createIssue(issue);
   } catch (err) {
+    log(`FEEDBACK failed fb=${fb.id}`);
     await store.release(pk, nowMs);
     await store.returnQuota(quotaPk);
     throw err;

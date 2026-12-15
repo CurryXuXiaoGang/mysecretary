@@ -274,3 +274,26 @@ test('查不到仓库可见性时一律拒绝', async () => {
   const github = createGithub({ repo: 'o/r', getToken: async () => 'tok', allowPublic: true, fetchImpl });
   await assert.rejects(setupWith(github).run(), /404/);
 });
+
+test('日志：成功、失败、被扣留三种情况下，处理程序的日志里都没有反馈内容', async () => {
+  const secret = 'Zm9vYmFyLXRva2VuLXRoYXQ+AbC123/XyZ9pQrStUvWx=';
+  const cases = [
+    ['成功', '日历同步后少了三条任务，帮忙看看', false],
+    ['失败', '助手把周会安排到了凌晨三点钟', true],
+    ['被扣留', `日志里是 ${secret} 请看看`, false],
+  ];
+  for (const [name, content, fail] of cases) {
+    const s = setup();
+    s.github.failCreate = fail;
+    let thrown;
+    try {
+      await s.run(goodEvent({ content }));
+    } catch (err) {
+      thrown = err;
+    }
+    assert.equal(Boolean(thrown), fail, `${name}：是否抛错`);
+    const printed = `${s.logs.join('\n')}\n${thrown ? thrown.message : ''}`;
+    assert.ok(printed.includes('fb=42'), `${name}：日志里有反馈编号`);
+    assert.ok(!leaks(printed, content), `${name}：日志和错误消息里没有反馈内容`);
+  }
+});
