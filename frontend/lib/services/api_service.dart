@@ -155,6 +155,21 @@ class ApiService implements BillingApi {
     await _dio.delete('/users/me');
   }
 
+  // 意见反馈：服务端先存库，再由后台任务同步成 GitHub Issue，所以这里成功只代表「已收到」
+  Future<void> submitFeedback({
+    required String content,
+    required String category,
+    String? platform,
+    String? appVersion,
+  }) async {
+    await _dio.post('/feedback', data: {
+      'content': content,
+      'category': category,
+      if (platform != null) 'platform': platform,
+      if (appVersion != null) 'appVersion': appVersion,
+    });
+  }
+
   // ---- Tasks ----
 
   Future<List<Task>> getTodayTasks() async {

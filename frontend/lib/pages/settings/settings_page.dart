@@ -169,6 +169,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   const SizedBox(height: 12),
 
                   _buildSection(context, '关于', [
+                    _buildNavTile(icon: Icons.feedback_outlined,
+                        title: '意见反馈', subtitle: '遇到问题或有建议，告诉我们',
+                        onTap: () => context.push('/feedback')),
                     _buildNavTile(icon: Icons.info_outline_rounded,
                         title: '关于我们', onTap: () => context.push('/about')),
                     _buildNavTile(icon: Icons.description_outlined,

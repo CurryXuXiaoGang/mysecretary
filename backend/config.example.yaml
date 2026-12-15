@@ -110,3 +110,10 @@ batch_compute:
   # 批量计算窗口结束时间（小时，24小时制），窗口内聊天功能暂停
   window_start_hour: 2
   window_end_hour: 5
+
+# ---- 用户反馈同步（可选）----
+# 用户在「我的」页提交的反馈先存进数据库，再由定时任务同步调用错误分诊的 Lambda，让它开成 GitHub Issue。
+# 留空或不写：只存库、不同步（本地开发用，也不会报错）。
+# 云端由部署自动注入（deploy/cfn/app.yaml 的 FEEDBACK_SYNC_FUNCTION），不要写进 secrets.local.yaml。
+feedback:
+  sync_function: ""

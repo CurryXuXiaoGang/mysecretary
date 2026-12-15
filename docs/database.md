@@ -1,6 +1,6 @@
 # 数据库设计
 
-PostgreSQL，共 12 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+PostgreSQL，共 13 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
 
 ## 1. 关系图
 
@@ -16,9 +16,10 @@ erDiagram
   purchase_orders ||--o{ credit_transactions : "related_order_id"
   users ||--o{ batch_compute_logs : "夜间排期记录"
   users ||--o{ calendar_sync_acks : "日历同步记录"
+  users ||--o{ user_feedback : "提交反馈"
 ```
 
-`auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束。
+`auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id` 也是没有外键的普通列。
 
 ## 2. 用户与登录
 
@@ -123,13 +124,14 @@ erDiagram
 
 历史遗留（按次数计费时代的每日免费额度记录）。实体仍在，当前代码不再写入；账号注销时会清掉它。
 
-## 5. 夜间排期、日历与协议
+## 5. 夜间排期、日历、协议与反馈
 
 | 表 | 说明 |
 |---|---|
 | `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
 | `calendar_sync_acks` | 客户端同步系统日历后的确认：`sync_date`、`task_count`、`status`（1 成功、2 失败） |
 | `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`；后端启动时把 `backend/src/legal/seeds/*.html` 灌入并发布新版本 |
+| `user_feedback` | 用户在「我的」页提交的意见反馈。`category`（`bug` / `idea` / `other`）、`content`（1 到 2000 字）、`platform`、`app_version`；同步状态 `status`（`pending` 待同步、`syncing` 同步中、`created` 已同步、`failed` 放弃）、`attempts`、`next_attempt_at`、`claimed_at`；同步成功后的 `issue_number`、`issue_url`、`synced_at`。索引 `(user_id, created_at)`、`(status, next_attempt_at)`。由后端定时任务同步成 GitHub Issue，见 [技术架构](architecture.md) 的 7.5 |
 
 ## 6. 表结构怎么管理
 
@@ -146,11 +148,12 @@ erDiagram
 | `2026-11-30-email-password-login.sql` | 给 `users` 加邮箱、密码、锁定列，新建 `auth_verification_codes` | 只有把旧的微信登录版本的库升级时才需要；全新部署用不到 |
 | `2026-12-01-alipay-orders.sql` | `purchase_orders` 增加渠道、交易号、付款与失效时间，放宽 `package_id`，加唯一索引，并灌入套餐 | **全新部署后必须执行**（套餐表靠它灌数据） |
 | `2026-12-02-alipay-package-pricing.sql` | 把 4 个套餐改成最终的点数和价格 | 紧接上一个执行 |
+| `2026-12-15-user-feedback.sql` | 新建 `user_feedback` 表和两个索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 7. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

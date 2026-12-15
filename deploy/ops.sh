@@ -104,7 +104,8 @@ deploy_ops_stack() {
     "IssueRepo=${ISSUE_REPO}" \
     "AllowPublicIssueRepo=${ALLOW_PUBLIC_ISSUE_REPO}" \
     "TriageEnabled=$1" \
-    "DailyNewIssueLimit=${TRIAGE_DAILY_LIMIT}"
+    "DailyNewIssueLimit=${TRIAGE_DAILY_LIMIT}" \
+    "DailyFeedbackLimit=${FEEDBACK_DAILY_LIMIT}"
 }
 
 main() {
@@ -119,6 +120,9 @@ main() {
   esac
   case "$TRIAGE_DAILY_LIMIT" in
     "" | *[!0-9]* | 0) die "TRIAGE_DAILY_LIMIT 必须是正整数（现在是 ${TRIAGE_DAILY_LIMIT}）。" ;;
+  esac
+  case "$FEEDBACK_DAILY_LIMIT" in
+    "" | *[!0-9]*) die "FEEDBACK_DAILY_LIMIT 必须是非负整数，0 表示暂停开反馈 Issue（现在是 ${FEEDBACK_DAILY_LIMIT}）。" ;;
   esac
   case "$ISSUE_REPO" in
     */*) ;;
@@ -143,7 +147,7 @@ main() {
   prepare_stack "$OPS_STACK"
   local ops_status just_created=0
   ops_status="$(stack_status "$OPS_STACK")"
-  log "部署栈 ${OPS_STACK}（Issue 仓库 ${ISSUE_REPO}，放行公开仓库 ${ALLOW_PUBLIC_ISSUE_REPO}，每天最多 ${TRIAGE_DAILY_LIMIT} 个新 Issue，分诊开关 ${TRIAGE_ENABLED}）"
+  log "部署栈 ${OPS_STACK}（Issue 仓库 ${ISSUE_REPO}，放行公开仓库 ${ALLOW_PUBLIC_ISSUE_REPO}，每天最多 ${TRIAGE_DAILY_LIMIT} 个新 Issue，反馈每天最多 ${FEEDBACK_DAILY_LIMIT} 个，分诊开关 ${TRIAGE_ENABLED}）"
 
   # 函数刚建好时只有占位代码，这时日志订阅一开，真实日志会白白报错。所以第一次创建先不开订阅，
   # 并且只要订阅当前不存在、而这次要打开它（包括首次部署中途失败后的重跑），就先换好代码再开。
@@ -169,6 +173,11 @@ main() {
     echo "错误分诊：运行中（每天最多新开 ${TRIAGE_DAILY_LIMIT} 个 Issue）"
   else
     echo "错误分诊：已停止（TRIAGE_ENABLED=${TRIAGE_ENABLED}）"
+  fi
+  if [ "$FEEDBACK_DAILY_LIMIT" = "0" ]; then
+    echo "用户反馈：已暂停开 Issue（FEEDBACK_DAILY_LIMIT=0），反馈留在数据库里待同步"
+  else
+    echo "用户反馈：每天最多新开 ${FEEDBACK_DAILY_LIMIT} 个 Issue"
   fi
   echo "======================"
 }

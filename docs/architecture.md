@@ -66,6 +66,7 @@ flowchart LR
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
+| `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 
@@ -80,6 +81,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 日历同步 | `POST /calendar-sync/ack` |
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
+| 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
 | 运维 | `GET /health`（根路径，无前缀） |
 
 ## 4. 登录与会话
@@ -138,7 +140,7 @@ frontend/lib/
 ├── main.dart             路由、主题；路由守卫：未登录去登录页，协议有新版本去重新确认页
 ├── config/app_config.dart  apiBaseUrl（可用 --dart-define 覆盖）、alipaySandbox
 ├── pages/                login / register / forgot_password / onboarding / chat / calendar /
-│                         task_detail / billing / settings / about / legal
+│                         task_detail / billing / settings / about / feedback / legal
 ├── providers/            Riverpod：auth、chat、calendar、billing、legal
 ├── services/             api_service（dio、SSE、令牌与 401 刷新）、billing_api、
 │                         calendar_service（写系统日历）、alipay_payment、legal_service
@@ -182,7 +184,7 @@ flowchart TB
 |---|---|---|---|
 | `mysecretary-base` | `deploy/cfn/base.yaml` | ECR、安全组、RDS、数据库和 JWT 密钥、ACM 证书、ALB 与监听器、ALB 日志桶、Route 53 记录、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
 | `mysecretary-app` | `deploy/cfn/app.yaml` | 日志组、任务定义、两个 IAM 角色、ECS 服务、两条日志告警（支付宝连不上、退款异常） | 每次发版 |
-| `mysecretary-ops` | `deploy/cfn/ops.yaml` | 错误分诊（可选）：Lambda 与它的角色、DynamoDB 表、应用日志组上的日志订阅、两条告警（分诊出错、当日新 Issue 达上限） | 按需；用管理员凭证 `deploy/deploy.sh ops` 部署，不经 CI |
+| `mysecretary-ops` | `deploy/cfn/ops.yaml` | 错误分诊（可选）：Lambda 与它的角色、DynamoDB 表、应用日志组上的日志订阅、两条告警（分诊出错、当日新 Issue 达上限）；同一个 Lambda 还有第二个入口，接收后端同步调用送来的用户反馈 | 按需；用管理员凭证 `deploy/deploy.sh ops` 部署，不经 CI |
 
 ### 7.3 配置怎么进到容器
 
@@ -225,6 +227,26 @@ flowchart LR
 - 同一个错误只开一个 Issue：指纹由项目、日志上下文、归一化后的消息首行和堆栈里第一个应用代码帧算出，订单号、用户 ID、行列号变化不影响它。
 - 脱敏发生在存储和发送之前，抹完之后还有一道闸门：仍有可疑残留就整段扣留，Issue 标题变成「已扣留：疑似含敏感信息」，只留应用代码帧、指纹和次数；每天最多新开 10 个；开 Issue 前确认目标仓库的可见性：私有直接写，公开需要显式放行，查不到则拒绝。
 - 分诊是异步旁路，它出任何故障都不影响线上服务。需求以 `openspec/specs/ops/error-triage` 为准，运维见 [`deploy/README.md`](../deploy/README.md) 的「错误分诊」。
+
+#### 用户反馈共用这个 Lambda
+
+「我的」页的意见反馈先存进数据库，再由后端同步调用同一个 Lambda 开成 Issue：
+
+```mermaid
+flowchart LR
+  A["App：我的 → 意见反馈"] -- "POST /api/feedback<br/>校验 · 每用户每天 5 条" --> B["后端"]
+  B --> P[("PostgreSQL<br/>user_feedback：pending")]
+  B -- "每分钟取行，同步调用<br/>type=feedback" --> F["Lambda<br/>脱敏 · 占位 · 配额"]
+  F -- "返回 Issue 编号" --> B
+  F --> G["Issue 仓库<br/>标签 user-feedback"]
+  F -- "新 Issue 通知" --> S["SNS → 邮件"]
+```
+
+- 提交只写库就返回，不等 GitHub。GitHub 或 Lambda 出问题，反馈留在库里按退避重试；从提交起 24 小时仍不成功才放弃（状态 `failed`，并写一条 ERROR 日志，分诊会据此开 Issue 提醒你）。
+- 后端没有 GitHub 令牌，令牌只在 Lambda 那边；应用栈只给任务角色调用这一个函数的权限，函数名由部署注入。
+- 同一条反馈只开一个 Issue：Lambda 用反馈编号占位。反馈有自己的每日上限（默认 30，`FEEDBACK_DAILY_LIMIT=0` 可以暂停），和错误的上限分开计数。
+- 反馈 Issue 不含任何用户标识，内容放进代码围栏，标签是 `user-feedback`，**不带 `auto-triage`**（自动修复 agent 只信 `auto-triage`）。反馈页提交按钮旁常驻「内容会匿名公开在 GitHub」的提示。
+- 反馈同步不依赖日志订阅：暂停错误分诊（`TRIAGE_ENABLED=false`）不影响它。需求以 `openspec/specs/feedback/` 为准。
 
 ### 7.6 监控与费用
 

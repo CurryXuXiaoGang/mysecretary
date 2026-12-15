@@ -14,7 +14,9 @@ import { CalendarSyncModule } from './calendar-sync/calendar-sync.module';
 import { BillingModule } from './billing/billing.module';
 import { BatchComputeModule } from './batch-compute/batch-compute.module';
 import { LegalModule } from './legal/legal.module';
+import { FeedbackModule } from './feedback/feedback.module';
 import { LegalDocument } from './legal/entities/legal-document.entity';
+import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { User } from './users/entities/user.entity';
 import { VerificationCode } from './auth/entities/verification-code.entity';
 import { Task } from './tasks/entities/task.entity';
@@ -61,6 +63,7 @@ import { HealthController } from './health/health.controller';
           BatchComputeLog,
           CalendarSyncAck,
           LegalDocument,
+          UserFeedback,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         logging: configService.get<string>('app.env') === 'development',
@@ -76,6 +79,7 @@ import { HealthController } from './health/health.controller';
     BillingModule,
     BatchComputeModule,
     LegalModule,
+    FeedbackModule,
     TypeOrmModule.forFeature([User]),
   ],
   controllers: [HealthController],

@@ -50,6 +50,7 @@ dependencies:
 
   # 支付宝 App 支付（仅 Android 启用）
   tobias: ^6.0.0
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:

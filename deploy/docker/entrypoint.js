@@ -80,6 +80,8 @@ function buildConfig(env, yaml = loadYaml()) {
     deepseek,
     email: { ...(base.email || {}), provider: 'ses' },
     aws_ses: { ...(base.aws_ses || {}), region: env.SES_REGION, from_address: env.SES_FROM_ADDRESS },
+    // 云端由应用栈注入分诊函数名；没注入（本地、测试）就不写，后端只存库
+    ...(isBlank(env.FEEDBACK_SYNC_FUNCTION) ? {} : { feedback: { ...(base.feedback || {}), sync_function: env.FEEDBACK_SYNC_FUNCTION } }),
   };
 
   return { config, problems };

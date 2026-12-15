@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import { handleEvent, decodeLogsPayload, buildRuntime } from './index.mjs';
+import { handleEvent, decodeLogsPayload, buildRuntime, dispatch } from './index.mjs';
 import { memoryStore, fakeGithub } from './test-helpers.mjs';
 
 const T0 = Date.parse('2026-12-11T03:00:00.000Z');
@@ -87,6 +87,7 @@ test('buildRuntime：缺少环境变量时点名报错；每日上限必须是�
     TOKEN_SECRET_ID: 's',
     ALERT_TOPIC_ARN: 'arn',
     DAILY_NEW_ISSUE_LIMIT: '10',
+    DAILY_FEEDBACK_LIMIT: '30',
   };
   const stubModules = {
     dynamo: { DynamoDBClient: class {} },
@@ -94,6 +95,7 @@ test('buildRuntime：缺少环境变量时点名报错；每日上限必须是�
     sns: { SNSClient: class {} },
   };
   for (const k of Object.keys(full)) {
+    if (k === 'DAILY_FEEDBACK_LIMIT') continue; // 可选变量：缺失时使用默认值 30，不报错
     const env = { ...full };
     delete env[k];
     await assert.rejects(buildRuntime(env, stubModules), new RegExp(k));
@@ -103,6 +105,18 @@ test('buildRuntime：缺少环境变量时点名报错；每日上限必须是�
   const ok = await buildRuntime(full, stubModules);
   assert.equal(ok.project, 'mysecretary');
   assert.equal(ok.config.dailyLimit, 10);
+  assert.equal(ok.config.feedbackDailyLimit, 30);
+  await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '-1' }, stubModules), /非负整数/);
+  await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: 'abc' }, stubModules), /非负整数/);
+  assert.equal((await buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '0' }, stubModules)).config.feedbackDailyLimit, 0);
+  // 可选：缺失时使用默认值 30，不拖垮错误分诊
+  const withoutFeedbackLimit = { ...full };
+  delete withoutFeedbackLimit.DAILY_FEEDBACK_LIMIT;
+  assert.equal((await buildRuntime(withoutFeedbackLimit, stubModules)).config.feedbackDailyLimit, 30);
+  assert.equal((await buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '45' }, stubModules)).config.feedbackDailyLimit, 45);
+  await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '1.5' }, stubModules), /非负整数/);
+  // 空字符串是明确的错误值（env[key] !== undefined 为真），必须拒绝，而不是当成 0
+  await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '' }, stubModules), /非负整数/);
 });
 
 test('buildRuntime：ALLOW_PUBLIC_ISSUE_REPO 只有恰好是 true 才放行公开仓库', async () => {
@@ -113,6 +127,7 @@ test('buildRuntime：ALLOW_PUBLIC_ISSUE_REPO 只有恰好是 true 才放行公�
     TOKEN_SECRET_ID: 's',
     ALERT_TOPIC_ARN: 'arn',
     DAILY_NEW_ISSUE_LIMIT: '10',
+    DAILY_FEEDBACK_LIMIT: '30',
   };
   const stubModules = {
     dynamo: { DynamoDBClient: class {} },
@@ -142,4 +157,17 @@ test('buildRuntime：ALLOW_PUBLIC_ISSUE_REPO 只有恰好是 true 才放行公�
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('dispatch：type=feedback 走反馈路径，awslogs 走日志路径，其他形状抛错', async () => {
+  const r = runtime();
+  const rt = { ...r.make(), config: { dailyLimit: 10, feedbackDailyLimit: 30 } };
+
+  const fb = await dispatch({ type: 'feedback', id: '7', category: 'bug', content: '按钮点不动', createdAt: '2026-12-11T02:59:00.000Z' }, rt);
+  assert.equal(fb.status, 'created');
+  assert.equal(await dispatch(logsEvent([errorLine('failure alpha')]), rt), undefined);
+  assert.equal(r.github.calls.filter((c) => c.op === 'createIssue').length, 2);
+
+  await assert.rejects(dispatch({ type: 'other' }, rt), /不认识的事件/);
+  await assert.rejects(dispatch(undefined, rt), /不认识的事件/);
 });
