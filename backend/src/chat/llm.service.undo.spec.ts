@@ -187,10 +187,27 @@ describe('撤销上一次修改的工具和轮次上下文', () => {
     expect(tasks.deleteTask).not.toHaveBeenCalled();
   });
 
+  it('撤销结果里的批次时间按用户时区格式化后返回', async () => {
+    tasks.undoLastChange.mockResolvedValue({
+      done: true,
+      batchCreatedAt: '2026-12-15T14:20:00.000Z',
+      reverted: { created: 1, updated: 0, deleted: 0 },
+      removedTasks: [],
+      restoredTasks: [],
+    });
+    const tools = service.buildTools({ id: 'u1', timezone: 'Asia/Shanghai' } as never, 'm1');
+    const undo = tools.find((t) => t.name === 'undo_last_change')!;
+    const result = JSON.parse(await (undo as any).invoke({}));
+
+    expect(result.batchCreatedAt).toContain('22:20');
+    expect(result.batchCreatedAt).not.toContain('14:20');
+  });
+
   it('系统提示词告诉模型如何撤销，且规则编号连续', () => {
     const prompt = service.buildSystemPrompt(user);
     expect(prompt).toContain('undo_last_change');
     expect(prompt).toContain('撤销刚才的修改');
+    expect(prompt).toContain('告诉用户撤销的是几点的那次修改');
     const rules = prompt.slice(0, prompt.indexOf('═══ 汇报格式'));
     const numbers = [...rules.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
     expect(numbers).toEqual(numbers.map((_, i) => i + 1));

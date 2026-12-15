@@ -209,7 +209,7 @@ export class TaskUndoService {
         exclude = `AND b.batch_key <> $${params.length}`;
       }
       const batches = await manager.query(
-        `SELECT b.id, b.created_at::text AS created_at FROM task_undo_batches b
+        `SELECT b.id, b.created_at FROM task_undo_batches b
          WHERE b.user_id = $1 AND b.undone_at IS NULL ${exclude}
            AND EXISTS (SELECT 1 FROM task_undo_operations o WHERE o.batch_id = b.id)
          ORDER BY b.id DESC
@@ -220,7 +220,8 @@ export class TaskUndoService {
       if (!batches.length) return { error: '没有可以撤销的修改' };
 
       const batchId = String(batches[0].id);
-      const batchCreatedAt = String(batches[0].created_at);
+      const createdAt = batches[0].created_at;
+      const batchCreatedAt = createdAt instanceof Date ? createdAt.toISOString() : new Date(String(createdAt)).toISOString();
       const operations = await manager.query(
         `SELECT id, kind, task_id::text AS task_id, before_state, after_state, payload
          FROM task_undo_operations

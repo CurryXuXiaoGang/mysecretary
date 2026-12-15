@@ -20,6 +20,12 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
     '撤销好了',
     '已经撤销了刚才的修改',
     '刚才改的已经恢复原样了',
+    '刚才的修改我帮你撤销过了',
+    '撤销好了，再往前的就不能再撤销了',
+    '已撤销刚才的修改，没有更多需要处理的了',
+    '之前的修改都已经撤销过了',
+    '这次的修改不能撤销了',
+    '最近的修改已撤销，没有更早的了',
     '记好了：\n· 开会 · 15:00-16:00',
     '9月2日到30日：\n· 9月2日 · 19:00-20:00\n· 9月5日 · 19:00-20:00',
   ])('命中：%s', (text) => {
@@ -34,9 +40,6 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
     '这周三下午你有空吗？',
     '不客气',
     '没有可以撤销的修改',
-    '之前的修改都已经撤销过了',
-    '这次的修改不能撤销了',
-    '最近的修改已撤销，没有更早的了',
     '',
   ])('不命中：%s', (text) => {
     expect(claimsTaskChange(text)).toBe(false);
@@ -45,7 +48,12 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
 
 describe('LlmService.streamChat：没有真的动手就不能说办好了', () => {
   let service: LlmService;
-  let tasks: { createTask: ReturnType<typeof vi.fn>; getTaskById: ReturnType<typeof vi.fn>; getMonthTasks: ReturnType<typeof vi.fn> };
+  let tasks: {
+    createTask: ReturnType<typeof vi.fn>;
+    getTaskById: ReturnType<typeof vi.fn>;
+    getMonthTasks: ReturnType<typeof vi.fn>;
+    undoLastChange: ReturnType<typeof vi.fn>;
+  };
   let invokeCalls: unknown[][];
   let script: Array<() => AIMessageChunk>;
 
@@ -64,6 +72,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
       createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
       getTaskById: vi.fn(async () => null),
       getMonthTasks: vi.fn(async () => []),
+      undoLastChange: vi.fn(async () => ({ error: '没有可以撤销的修改' })),
     };
     const module = await Test.createTestingModule({
       providers: [
@@ -179,5 +188,34 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     expect(prompt).toContain('必须真的调用');
     expect(prompt).toContain('工具返回成功之后才能说');
     expect(prompt).toContain('每次都要重新调用工具');
+  });
+
+  it.each([
+    '刚才的修改我帮你撤销过了',
+    '撤销好了，再往前的就不能再撤销了',
+    '已撤销刚才的修改，没有更多需要处理的了',
+  ])('没调用工具就声称撤销（%s）：被拦下并要求调用 undo_last_change', async (claim) => {
+    script = [reply(claim), reply('没有可以撤销的修改')];
+
+    const { frames, text } = await run('撤销刚才的修改');
+
+    expect(text).toBe('没有可以撤销的修改');
+    expect(text).not.toContain(claim);
+    expect(invokeCalls).toHaveLength(2);
+    expect(lastMessageText(invokeCalls[1])).toContain('undo_last_change');
+    expect(tasks.undoLastChange).not.toHaveBeenCalled();
+    expect(frames[frames.length - 1]).toMatchObject({ type: 'done' });
+  });
+
+  it('调用了撤销工具但返回没有可撤销的修改，随后说「都已经撤销过了」：不触发纠正', async () => {
+    script = [callTool('undo_last_change', {}), reply('都已经撤销过了')];
+
+    const { frames, text } = await run('撤销刚才的修改');
+
+    expect(tasks.undoLastChange).toHaveBeenCalledTimes(1);
+    expect(invokeCalls).toHaveLength(2);
+    expect(text).toBe('都已经撤销过了');
+    expect(frames.some((f) => f.type === 'tool_result' && f.tool === 'undo_last_change')).toBe(true);
+    expect(frames[frames.length - 1]).toMatchObject({ type: 'done' });
   });
 });

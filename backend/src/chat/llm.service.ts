@@ -38,18 +38,15 @@ const CLAIM_PATTERNS: RegExp[] = [
   /^·\s.+·\s*\d{1,2}[:：]\d{2}/m,
 ];
 
-// 撤销的完成态说法；「不能撤销」「已经撤销过了」「已撤销，没有更早的」是在如实说明没有可撤销的改动，不算声称本轮办好了
-const UNDO_CLAIM_PATTERN = /撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
-const UNDO_NOOP_PATTERNS: RegExp[] = [
-  /(?:不能|无法|不可|没(?:有)?|未)(?:再|可以|可)?撤销/,
-  /撤销过(?:了|的)/,
-  /(?:已|已经)撤销[^。\n]*没有(?:更早|更多)/,
-];
+// 撤销的完成态说法；不靠文字豁免，而是看本轮有没有真的调用过 undo_last_change（见 streamChat）
+const UNDO_CLAIM_PATTERN = /撤销过(?:了|的)?|撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
+
+export function claimsUndoChange(text: string): boolean {
+  return UNDO_CLAIM_PATTERN.test(text);
+}
 
 export function claimsTaskChange(text: string): boolean {
-  if (CLAIM_PATTERNS.some((p) => p.test(text))) return true;
-  if (UNDO_NOOP_PATTERNS.some((p) => p.test(text))) return false;
-  return UNDO_CLAIM_PATTERN.test(text);
+  return CLAIM_PATTERNS.some((p) => p.test(text)) || claimsUndoChange(text);
 }
 
 const CORRECTION_PROMPT =
@@ -59,6 +56,21 @@ const CORRECTION_PROMPT =
   '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。';
 
 const HONEST_FAILURE_TEXT = '这次我没有真的操作成功，你的任务还没有变化。你再说一遍，我重新来。';
+
+// 把 ISO 时间按用户时区格式化成「YYYY/MM/DD HH:mm」，用于告诉用户撤销的是哪一次改动
+function formatInTimezone(iso: string, timezone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('zh-CN', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+}
 
 // 工具返回里带 error（比如父任务不存在）也算没成功
 function toolSucceeded(result: string): boolean {
@@ -288,7 +300,12 @@ export class LlmService {
           return JSON.stringify({ error: '这一轮对话已经撤销过一次修改，一次请求只能撤销一批改动' });
         }
         const result = await this.tasksService.undoLastChange(userId, change.batchKey);
-        if (result?.done) undoUsedThisTurn = true;
+        if (result?.done) {
+          undoUsedThisTurn = true;
+          if (result.batchCreatedAt) {
+            result.batchCreatedAt = formatInTimezone(result.batchCreatedAt, user.timezone || 'Asia/Shanghai');
+          }
+        }
         return JSON.stringify(result);
       },
       {
@@ -444,7 +461,7 @@ export class LlmService {
 
 ═══ 撤销上一次修改 ═══
 
-12. 用户说「撤销刚才的修改」「撤销上一次修改」「改回去」等，是要把上一次对话里对任务做的所有改动整批回退：立刻调用 undo_last_change 工具，不要只嘴上答应，也不要一条条手动改回去。工具返回成功后简短告知撤销好了；如果返回没有可撤销的修改，就如实说明没有可撤销的修改
+12. 用户说「撤销刚才的修改」「撤销上一次修改」「改回去」等，是要把上一次对话里对任务做的所有改动整批回退：立刻调用 undo_last_change 工具，不要只嘴上答应，也不要一条条手动改回去。工具返回成功后简短告知撤销好了，并告诉用户撤销的是几点的那次修改；如果返回没有可撤销的修改，就如实说明没有可撤销的修改
 
 ═══ 汇报格式（固定） ═══
 
@@ -515,6 +532,8 @@ export class LlmService {
     const MAX_ROUNDS = 10;
     // 这一轮（用户这条消息）里成功调用过多少次工具；为 0 时模型说「办好了」是不可信的
     let successfulToolCalls = 0;
+    // 这一轮有没有调用过撤销工具（即使返回「没有可以撤销的修改」）；调用过就不再按撤销类说法纠正
+    let undoCalledThisTurn = false;
     let correctionUsed = false;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -527,7 +546,10 @@ export class LlmService {
       const text = this.extractText(response.content);
 
       // 没动手却声称办好：这条回复不发给用户（也就不会存进聊天记录），先让模型真的去做；只纠正一次
-      if (!hasCalls && successfulToolCalls === 0 && claimsTaskChange(text)) {
+      const claimsUndo = claimsUndoChange(text);
+      const claimsOtherChange = CLAIM_PATTERNS.some((p) => p.test(text));
+      const claimsWithoutAction = claimsOtherChange || (claimsUndo && !undoCalledThisTurn);
+      if (!hasCalls && successfulToolCalls === 0 && claimsWithoutAction) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`模型没有调用工具就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
@@ -557,6 +579,7 @@ export class LlmService {
         if (t) {
           try {
             result = await (t as any).invoke(toolCall.args);
+            if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;
             if (toolSucceeded(result)) successfulToolCalls++;
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result) })}\n\n`;
           } catch (e) {
