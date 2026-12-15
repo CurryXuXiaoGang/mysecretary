@@ -295,3 +295,30 @@ describe.skipIf(!ds)('FeedbackSyncService.tick（定时任务）', () => {
     expect(syncOnce).toHaveBeenCalledTimes(2);
   });
 });
+
+const leaksText = (haystack: string, secret: string): boolean => {
+  for (let i = 0; i + 8 <= secret.length; i++) if (haystack.includes(secret.slice(i, i + 8))) return true;
+  return false;
+};
+
+describe.skipIf(!ds)('同步任务的日志里没有反馈正文', () => {
+  it('成功、失败、额度用完、放弃四条路径的日志都只有编号和状态', async () => {
+    const content = '助手把周会安排到了凌晨三点钟，而且只有我一个人';
+    const spies = (['log', 'warn', 'error', 'debug', 'verbose'] as const).map((m) => vi.spyOn(Logger.prototype, m).mockImplementation(() => undefined));
+    await seed({ content });
+    await seed({ content });
+    await seed({ content });
+    await seed({ content, ageHours: 25 });
+    client.queue = [
+      { status: 'created', issueNumber: 7, issueUrl: 'https://github.com/o/r/issues/7' },
+      new FeedbackSyncError('调用分诊处理程序失败（TimeoutError）'),
+      { status: 'quota_exceeded' },
+    ];
+
+    await service.syncOnce();
+
+    const printed = spies.flatMap((s) => s.mock.calls).map((args) => args.map(String).join(' ')).join('\n');
+    for (const expected of ['已同步为 Issue #7', '同步失败（第 1 次）', '名额用完', '同步放弃']) expect(printed).toContain(expected);
+    expect(leaksText(printed, content)).toBe(false);
+  });
+});
