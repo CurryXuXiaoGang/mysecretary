@@ -81,4 +81,13 @@ describe.skipIf(!ds)('POST /api/feedback（线上同款的 HTTP 配置和登录�
     expect(res.status).toBe(401);
     expect(await rows()).toHaveLength(0);
   });
+
+  it('提交路径不依赖同步环节：应用里没有任何同步组件时提交照常成功，反馈停在待同步', async () => {
+    expect((await post({ content: '同步环节完全不存在时也不影响提交' })).status).toBe(201);
+    expect((await rows())[0].status).toBe('pending');
+  });
+
+  it('FeedbackService 只依赖数据库连接：构造函数只有一个参数', () => {
+    expect(FeedbackService.length).toBe(1);
+  });
 });
