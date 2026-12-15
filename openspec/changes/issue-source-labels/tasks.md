@@ -19,13 +19,13 @@
 ## 4. 上线（需要管理员凭证，必须按顺序，design.md 说明了每一步为什么在这个位置）
 
 - [x] 4.1 在 Issue 仓库建两个新标签：`gh label create source:cloudwatch --description "由 CloudWatch 日志分诊自动开出（可信管道）" --repo CurryXuXiaoGang/mysecretary`，`gh label create source:ui-user-feedback --description "用户在 App 里提交的反馈（自由文本，不可信输入）" --repo CurryXuXiaoGang/mysecretary`。验证：`gh label list --repo CurryXuXiaoGang/mysecretary` 里能看到这两个。（实际做法：你在 GitHub 上把 `auto-triage`、`user-feedback` 改名成了这两个标签，Issue 上的关联随改名带了过来，所以不需要新建。）
-- [ ] 4.2 （你来确认，阻塞项）agent 的过渡规则：只处理 open 且带 `source:cloudwatch`、`source:ui-user-feedback`、`auto-triage` 或 `user-feedback` 之一的 Issue，写成白名单（没有这些标签的一律跳过，不要写成「排除某个标签」）；两种来源区别对待，规则见 `deploy/README.md` 反馈一节第 6 步。验证：你在 agent 的配置里能看到这条规则，并告诉我（我看不到它）。
-- [ ] 4.3 合并代码 PR 后手动运行 `deploy/deploy.sh ops`（CI 不会发布 `deploy/lambda/`）。验证：运维栈 `UPDATE_COMPLETE` 或「没有变化」，`aws lambda get-function --function-name mysecretary-error-triage --query 'Configuration.LastModified'` 是刚才的时间。
-- [ ] 4.4 用合成日志验证错误 Issue：按 `deploy/README.md` 里的合成日志命令写一条。验证：几分钟内开出新 Issue，`gh issue view <编号> --json labels` 里的标签恰好是 `project:mysecretary` 和 `source:cloudwatch`；验完把它关闭。
-- [ ] 4.5 用合成反馈验证反馈 Issue：沿用上线时的做法，用 `deploy/admin-run-sql.sh` 往 `user_feedback` 插一条假数据行（内容只放假数据，别含真实邮箱）。验证：一分钟内开出 Issue，标签恰好是 `project:mysecretary` 和 `source:ui-user-feedback`，正文表格里有「分类」一行，库里该行是 `created` 且 `issue_number` 对得上；验完关闭 Issue、删掉这行。
-- [ ] 4.6 给 #29 换标签：`gh issue edit 29 --repo CurryXuXiaoGang/mysecretary --add-label source:ui-user-feedback --remove-label user-feedback --remove-label feedback:idea`。验证：`gh issue view 29 --json labels` 里恰好是 `project:mysecretary` 和 `source:ui-user-feedback`。
+- [x] 4.2 （你来确认，阻塞项）agent 的过渡规则：只处理 open 且带 `source:cloudwatch`、`source:ui-user-feedback`、`auto-triage` 或 `user-feedback` 之一的 Issue，写成白名单（没有这些标签的一律跳过，不要写成「排除某个标签」）；两种来源区别对待，规则见 `deploy/README.md` 反馈一节第 6 步。验证：你在 agent 的配置里能看到这条规则，并告诉我（我看不到它）。
+- [x] 4.3 合并代码 PR 后手动运行 `deploy/deploy.sh ops`（CI 不会发布 `deploy/lambda/`）。验证：运维栈 `UPDATE_COMPLETE` 或「没有变化」，`aws lambda get-function --function-name mysecretary-error-triage --query 'Configuration.LastModified'` 是刚才的时间。
+- [x] 4.4 用合成日志验证错误 Issue：按 `deploy/README.md` 里的合成日志命令写一条。验证：几分钟内开出新 Issue，`gh issue view <编号> --json labels` 里的标签恰好是 `project:mysecretary` 和 `source:cloudwatch`；验完把它关闭。
+- [x] 4.5 用合成反馈验证反馈 Issue：沿用上线时的做法，用 `deploy/admin-run-sql.sh` 往 `user_feedback` 插一条假数据行（内容只放假数据，别含真实邮箱）。验证：一分钟内开出 Issue，标签恰好是 `project:mysecretary` 和 `source:ui-user-feedback`，正文表格里有「分类」一行，库里该行是 `created` 且 `issue_number` 对得上；验完关闭 Issue、删掉这行。
+- [x] 4.6 给 #29 换标签：`gh issue edit 29 --repo CurryXuXiaoGang/mysecretary --add-label source:ui-user-feedback --remove-label user-feedback --remove-label feedback:idea`。验证：`gh issue view 29 --json labels` 里恰好是 `project:mysecretary` 和 `source:ui-user-feedback`。
 - [ ] 4.7 （你来确认，阻塞项）agent 规则收尾：去掉 `auto-triage` 和 `user-feedback`，只处理 open 且带 `source:cloudwatch` 或 `source:ui-user-feedback` 的 Issue。验证：你在 agent 的配置里能看到，并告诉我；规则里没有任何按旧标签排除或放行的写法。
-- [ ] 4.8 删除旧标签之前的检查。验证：对 GitHub 默认的 10 个标签，`gh issue list --state all --label "<名字>"` 和 `gh pr list --state all --label "<名字>"` 全部为空；对我们建的 8 个旧标签，开着的 Issue 和 PR 里没有任何一个在用（已关闭的历史合成 Issue #15 到 #27 会因此失去标签，接受）。检查没通过就停下，不删。
+- [x] 4.8 删除旧标签之前的检查。验证：对 GitHub 默认的 10 个标签，`gh issue list --state all --label "<名字>"` 和 `gh pr list --state all --label "<名字>"` 全部为空；对我们建的 8 个旧标签，开着的 Issue 和 PR 里没有任何一个在用（已关闭的历史合成 Issue #15 到 #27 会因此失去标签，接受）。检查没通过就停下，不删。
 - [ ] 4.9 删除 18 个旧标签：`auto-triage`、`user-feedback`、`feedback:bug`、`feedback:idea`、`feedback:other`、`cat:bug`、`cat:config`、`cat:ignore`，以及 GitHub 默认的 `accessibility`、`bug`、`documentation`、`duplicate`、`enhancement`、`good first issue`、`help wanted`、`invalid`、`question`、`wontfix`（你要保留默认标签的话，这一项只删前 8 个）。用 `gh label delete "<名字>" --yes --repo CurryXuXiaoGang/mysecretary`。验证：`gh label list` 只剩 `project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback`（保留默认标签时则多出那 10 个），`gh issue view 29 --json labels` 仍是两个标签。
 
 ## 5. 收尾
