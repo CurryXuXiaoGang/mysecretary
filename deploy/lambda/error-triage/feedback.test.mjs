@@ -123,7 +123,7 @@ test('处理：开出 Issue，记录占位，通知邮件只含标题和链接',
   const r = await s.run(goodEvent({ content: '第一行摘要\n第二行的细节不该出现在邮件里' }));
   assert.deepEqual(r, { status: 'created', issueNumber: 1, issueUrl: 'https://github.com/o/curry-issue/issues/1' });
   assert.equal(created(s).length, 1);
-  assert.deepEqual(created(s)[0].issue.labels, ['project:mysecretary', 'user-feedback', 'feedback:idea']);
+  assert.deepEqual(created(s)[0].issue.labels, ['project:mysecretary', 'source:ui-user-feedback']);
   assert.equal(s.store.items.get(PK).state, 'open');
   assert.equal(s.store.items.get(PK).issue_number, 1);
   assert.equal(s.notices.length, 1);

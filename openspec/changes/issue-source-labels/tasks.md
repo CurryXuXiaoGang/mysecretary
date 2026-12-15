@@ -5,16 +5,16 @@
 
 ## 2. 分诊 Lambda 的标签和页脚（`deploy/lambda/error-triage/`）
 
-- [ ] 2.1 `github.mjs` 的 `buildIssue`：标签改为 `project:<项目名>` 和 `source:cloudwatch`；页脚删掉「类别请用 `cat:*` 标签标注」一句，保留「由错误分诊自动创建。」。验证：先改 `github.test.mjs:130` 的期望为 `['project:mysecretary', 'source:cloudwatch']`，看它在改代码前失败、改后通过；页脚断言不含 `cat:`。
-- [ ] 2.2 `github.mjs` 的 `buildFeedbackIssue`：标签改为 `project:<项目名>` 和 `source:ui-user-feedback`，不再有分类标签；同一处的注释里「不带 auto-triage」改成「不带 source:cloudwatch」。验证：先改 `feedback-issue.test.mjs:27-28` 和 `feedback.test.mjs:126` 的期望，改为标签恰好是 `['project:mysecretary', 'source:ui-user-feedback']`，并断言不含 `source:cloudwatch`、`user-feedback`、任何 `feedback:` 开头的标签；再断言正文表格里仍有「分类」一行。三类分类（问题、建议、其他）各有一条用例。
-- [ ] 2.3 跑全部 Lambda 测试和部署脚本测试。验证：`cd deploy/lambda/error-triage && node --test ./*.test.mjs` 和 `deploy/tests/run.sh` 全部通过；`triage.test.mjs:198` 按 `labels[0]` 区分两个项目的用例不需要改（`project:` 仍排第一）也通过。
-- [ ] 2.4 查有没有残留的旧标签。验证：`grep -rnE "auto-triage|user-feedback|feedback:|cat:" deploy/lambda --include='*.mjs'` 的结果只剩测试里「不应带这些标签」的反向断言。
+- [x] 2.1 `github.mjs` 的 `buildIssue`：标签改为 `project:<项目名>` 和 `source:cloudwatch`；页脚删掉「类别请用 `cat:*` 标签标注」一句，保留「由错误分诊自动创建。」。验证：先改 `github.test.mjs:130` 的期望为 `['project:mysecretary', 'source:cloudwatch']`，看它在改代码前失败、改后通过；页脚断言不含 `cat:`。
+- [x] 2.2 `github.mjs` 的 `buildFeedbackIssue`：标签改为 `project:<项目名>` 和 `source:ui-user-feedback`，不再有分类标签；同一处的注释里「不带 auto-triage」改成「不带 source:cloudwatch」。验证：先改 `feedback-issue.test.mjs:27-28` 和 `feedback.test.mjs:126` 的期望，改为标签恰好是 `['project:mysecretary', 'source:ui-user-feedback']`，并断言不含 `source:cloudwatch`、`user-feedback`、任何 `feedback:` 开头的标签；再断言正文表格里仍有「分类」一行。三类分类（问题、建议、其他）各有一条用例。
+- [x] 2.3 跑全部 Lambda 测试和部署脚本测试。验证：`cd deploy/lambda/error-triage && node --test ./*.test.mjs` 和 `deploy/tests/run.sh` 全部通过；`triage.test.mjs:198` 按 `labels[0]` 区分两个项目的用例不需要改（`project:` 仍排第一）也通过。
+- [x] 2.4 查有没有残留的旧标签。验证：`grep -rnE "auto-triage|user-feedback|feedback:|cat:" deploy/lambda --include='*.mjs'` 的结果只剩测试里「不应带这些标签」的反向断言。
 
 ## 3. 文档同步
 
-- [ ] 3.1 `deploy/README.md`：建标签那一步（第 135 行）改成只建 `project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback` 三个，去掉 `cat:*`；「看和分类」一行（第 150 行）改成按 `source:` 或 `project:` 筛选、不再打 `cat:*`；合成日志验证（第 153 行）改成「验完把这个 Issue 关闭」；反馈上线顺序里的补建标签（第 182 行）和 agent 规则（第 184 行）改成新标签、白名单写法。验证：`grep -nE "auto-triage|user-feedback|feedback:|cat:" deploy/README.md` 没有结果，或只剩说明「旧标签已去掉」的迁移文字。
-- [ ] 3.2 `docs/architecture.md`：两张图里的标签（第 222、241 行）和两段说明（第 226、248 行）改成新标签，「agent 只信 `auto-triage`」改成「agent 只信 `source:cloudwatch`」。验证：同上的 `grep` 在这个文件里没有旧标签。
-- [ ] 3.3 `openspec/changes/add-user-feedback/tasks.md` 的 10.7 在原文后加一句「已被 `issue-source-labels` 取代」（如果 1.1 已经做了就跳过）。验证：该文件 10.7 行末能看到这句。
+- [x] 3.1 `deploy/README.md`：建标签那一步（第 135 行）改成只建 `project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback` 三个，去掉 `cat:*`；「看和分类」一行（第 150 行）改成按 `source:` 或 `project:` 筛选、不再打 `cat:*`；合成日志验证（第 153 行）改成「验完把这个 Issue 关闭」；反馈上线顺序里的补建标签（第 182 行）和 agent 规则（第 184 行）改成新标签、白名单写法。验证：`grep -nE "auto-triage|user-feedback|feedback:|cat:" deploy/README.md` 没有结果，或只剩说明「旧标签已去掉」的迁移文字。
+- [x] 3.2 `docs/architecture.md`：两张图里的标签（第 222、241 行）和两段说明（第 226、248 行）改成新标签，「agent 只信 `auto-triage`」改成「agent 只信 `source:cloudwatch`」。验证：同上的 `grep` 在这个文件里没有旧标签。
+- [x] 3.3 `openspec/changes/add-user-feedback/tasks.md` 的 10.7 在原文后加一句「已被 `issue-source-labels` 取代」（如果 1.1 已经做了就跳过）。验证：该文件 10.7 行末能看到这句。
 
 ## 4. 上线（需要管理员凭证，必须按顺序，design.md 说明了每一步为什么在这个位置）
 

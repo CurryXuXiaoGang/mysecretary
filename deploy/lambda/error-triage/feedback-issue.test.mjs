@@ -24,9 +24,20 @@ test('标题、机器标记、表格和标签', () => {
   assert.ok(body.includes('| App 版本 | 1.0.0 |'));
   assert.ok(body.includes('| 提交时间 | 2026-12-15T02:59:00.000Z |'));
   assert.ok(body.includes('| 反馈编号 | 42 |'));
-  assert.deepEqual(labels, ['project:mysecretary', 'user-feedback', 'feedback:idea']);
-  assert.ok(!labels.includes('auto-triage'));
+  assert.deepEqual(labels, ['project:mysecretary', 'source:ui-user-feedback']);
 });
+
+for (const [category, text] of [['bug', '问题'], ['idea', '建议'], ['other', '其他']]) {
+  test(`分类 ${category}：标签不变，分类只写在正文表格里`, () => {
+    const { body, labels } = buildFeedbackIssue(base({ category }));
+    assert.deepEqual(labels, ['project:mysecretary', 'source:ui-user-feedback']);
+    assert.ok(body.includes(`| 分类 | ${text} |`));
+    for (const old of ['auto-triage', 'source:cloudwatch', 'user-feedback', 'cat:']) {
+      assert.ok(!labels.some((l) => l === old || l.startsWith(old)), `不应带 ${old}`);
+    }
+    assert.ok(!labels.some((l) => l.startsWith('feedback:')));
+  });
+}
 
 test('平台和版本为空时显示为 -', () => {
   const { body } = buildFeedbackIssue(base({ platform: null, appVersion: null }));
