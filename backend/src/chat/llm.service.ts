@@ -35,12 +35,21 @@ const CLAIM_PATTERNS: RegExp[] = [
   /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/,
   /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
   /(?:都)?(?:删了|删除了|记完了|标记完成)/,
-  /撤销(?:好|掉|完)?了|已经?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/,
   /^·\s.+·\s*\d{1,2}[:：]\d{2}/m,
 ];
 
+// 撤销的完成态说法；「不能撤销」「已经撤销过了」「已撤销，没有更早的」是在如实说明没有可撤销的改动，不算声称本轮办好了
+const UNDO_CLAIM_PATTERN = /撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
+const UNDO_NOOP_PATTERNS: RegExp[] = [
+  /(?:不能|无法|不可|没(?:有)?|未)(?:再|可以|可)?撤销/,
+  /撤销过(?:了|的)/,
+  /(?:已|已经)撤销[^。\n]*没有(?:更早|更多)/,
+];
+
 export function claimsTaskChange(text: string): boolean {
-  return CLAIM_PATTERNS.some((p) => p.test(text));
+  if (CLAIM_PATTERNS.some((p) => p.test(text))) return true;
+  if (UNDO_NOOP_PATTERNS.some((p) => p.test(text))) return false;
+  return UNDO_CLAIM_PATTERN.test(text);
 }
 
 const CORRECTION_PROMPT =
@@ -272,14 +281,19 @@ export class LlmService {
       },
     );
 
+    let undoUsedThisTurn = false;
     const undoLastChangeTool = tool(
       async () => {
+        if (undoUsedThisTurn) {
+          return JSON.stringify({ error: '这一轮对话已经撤销过一次修改，一次请求只能撤销一批改动' });
+        }
         const result = await this.tasksService.undoLastChange(userId, change.batchKey);
+        if (result?.done) undoUsedThisTurn = true;
         return JSON.stringify(result);
       },
       {
         name: 'undo_last_change',
-        description: '撤销上一次对话里对任务所做的整批修改（新增、修改、删除、目标拆解），把任务恢复到那次修改之前的状态。用户说「撤销刚才的修改」「撤销上一次修改」「把刚才改的改回去」等时调用；每次调用只撤销最近一批还没有撤销过的改动。',
+        description: '撤销上一次对话里对任务所做的整批修改（新增、修改、删除、目标拆解），把任务恢复到那次修改之前的状态。用户说「撤销刚才的修改」「撤销上一次修改」「把刚才改的改回去」等时调用；每次调用只撤销最近一批还没有撤销过的改动，同一轮对话里最多撤销一批。',
         schema: z.object({}),
       },
     );

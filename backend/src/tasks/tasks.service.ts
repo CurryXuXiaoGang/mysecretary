@@ -129,33 +129,7 @@ export class TasksService {
       if (!tree) return;
 
       // 已完成的下级保留（parent_id 置 null），未完成的级联删除
-      await manager.query(
-        `WITH RECURSIVE descendants AS (
-          SELECT id, status FROM tasks WHERE parent_id = $1
-          UNION ALL
-          SELECT t.id, t.status FROM tasks t
-          JOIN descendants d ON t.parent_id = d.id
-        )
-        UPDATE tasks SET parent_id = NULL WHERE id IN (
-          SELECT id FROM descendants WHERE status = 2
-        )`,
-        [taskId],
-      );
-      await manager.query(
-        `WITH RECURSIVE descendants AS (
-          SELECT id FROM tasks WHERE parent_id = $1
-          UNION ALL
-          SELECT t.id FROM tasks t
-          JOIN descendants d ON t.parent_id = d.id
-        )
-        DELETE FROM tasks WHERE id IN (
-          SELECT id FROM descendants WHERE id NOT IN (
-            SELECT id FROM tasks WHERE status = 2
-          )
-        )`,
-        [taskId],
-      );
-      await manager.delete(Task, { id: taskId });
+      await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
       if (change) {
         await this.taskUndoService.recordOperation(manager, change, {
           kind: 'delete',

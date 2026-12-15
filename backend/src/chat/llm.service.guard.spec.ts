@@ -34,6 +34,9 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
     '这周三下午你有空吗？',
     '不客气',
     '没有可以撤销的修改',
+    '之前的修改都已经撤销过了',
+    '这次的修改不能撤销了',
+    '最近的修改已撤销，没有更早的了',
     '',
   ])('不命中：%s', (text) => {
     expect(claimsTaskChange(text)).toBe(false);

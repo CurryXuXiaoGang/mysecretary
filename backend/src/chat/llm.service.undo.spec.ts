@@ -83,6 +83,18 @@ describe('撤销上一次修改的工具和轮次上下文', () => {
     expect(first.batchKey).toMatch(/.+/);
   });
 
+  it('同一轮里第二次调用 undo_last_change 被拦下，不会一次请求撤掉两批', async () => {
+    const tools = service.buildTools({ id: 'u1' } as never, 'm1');
+    const undo = tools.find((t) => t.name === 'undo_last_change')!;
+
+    const first = JSON.parse(await (undo as any).invoke({}));
+    expect(first.done).toBe(true);
+    const second = JSON.parse(await (undo as any).invoke({}));
+
+    expect(second.error).toContain('一次请求只能撤销一批');
+    expect(tasks.undoLastChange).toHaveBeenCalledTimes(1);
+  });
+
   it('没有可撤销内容时原样返回错误，供模型如实告知用户', async () => {
     tasks.undoLastChange.mockResolvedValue({ error: '没有可以撤销的修改' });
     const tools = service.buildTools({ id: 'u1' } as never, 'm1');

@@ -203,6 +203,51 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     expect((await ds!.query('SELECT count(*)::int AS n FROM tasks WHERE user_id = $1', [user]))[0].n).toBe(1);
   });
 
+  it('新建的任务之后被外部路径挂上子任务，撤销新建按删除规则处理子树，不会卡住更早批次的撤销', async () => {
+    const user = await seedUser();
+    const older = await tasks.createTask(
+      { userId: user, level: 4, title: '更早批次建的', periodStart: '2026-12-19', periodEnd: '2026-12-19', source: 1, status: 1 },
+      { userId: user, batchKey: 'b0' },
+    );
+    const created = await tasks.createTask(
+      { userId: user, level: 2, title: '新建目标', periodStart: '2026-12-01', periodEnd: '2026-12-31', source: 1, status: 1 },
+      { userId: user, batchKey: 'b1' },
+    );
+    // 模拟夜间排期在聊天新建的目标下生成、但不进入撤销记录的子任务
+    const externalUnfinished = await seedTask(user, {
+      parent_id: created.id,
+      title: '排期生成的未完成子任务',
+      period_start: '2026-12-21',
+      period_end: '2026-12-21',
+      status: 1,
+      source: 3,
+    });
+    const externalDone = await seedTask(user, {
+      parent_id: created.id,
+      title: '已完成的子任务',
+      period_start: '2026-12-20',
+      period_end: '2026-12-20',
+      status: 2,
+      source: 3,
+    });
+
+    const first = await tasks.undoLastChange(user);
+
+    expect(first.done).toBe(true);
+    expect(first.reverted).toEqual({ created: 1, updated: 0, deleted: 0 });
+    expect(typeof first.batchCreatedAt).toBe('string');
+    expect(await taskRow(created.id)).toBeUndefined();
+    expect(await taskRow(externalUnfinished.id)).toBeUndefined();
+    expect(await taskRow(externalDone.id)).toMatchObject({ parent_id: null, status: 2, source: 3 });
+    expect(await taskRow(older.id)).toBeTruthy();
+
+    // 没有被外键卡死，更早一批还能继续撤销
+    const second = await tasks.undoLastChange(user);
+    expect(second).toMatchObject({ done: true, reverted: { created: 1, updated: 0, deleted: 0 } });
+    expect(await taskRow(older.id)).toBeUndefined();
+    expect(await taskRow(externalDone.id)).toMatchObject({ parent_id: null, status: 2 });
+  });
+
   it('撤销只作用于当前用户，并排除当前这一轮正在记录的批次', async () => {
     const userA = await seedUser('a@example.com');
     const userB = await seedUser('b@example.com');

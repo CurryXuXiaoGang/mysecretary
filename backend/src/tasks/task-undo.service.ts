@@ -29,6 +29,7 @@ export interface TaskBrief {
 export interface UndoResult {
   done?: true;
   error?: string;
+  batchCreatedAt?: string;
   reverted?: { created: number; updated: number; deleted: number };
   removedTasks?: TaskBrief[];
   restoredTasks?: TaskBrief[];
@@ -138,6 +139,39 @@ export class TaskUndoService {
     return { task, descendants };
   }
 
+  // 删除任务及子树：未完成的下级删除，已完成的下级保留并解除挂载
+  async deleteTaskSubtree(manager: EntityManager, taskId: string, userId: string): Promise<void> {
+    await manager.query(
+      `WITH RECURSIVE descendants AS (
+        SELECT id, status FROM tasks WHERE parent_id = $1 AND user_id = $2
+        UNION ALL
+        SELECT t.id, t.status FROM tasks t
+        JOIN descendants d ON t.parent_id = d.id
+        WHERE t.user_id = $2
+      )
+      UPDATE tasks SET parent_id = NULL WHERE id IN (
+        SELECT id FROM descendants WHERE status = 2
+      )`,
+      [taskId, userId],
+    );
+    await manager.query(
+      `WITH RECURSIVE descendants AS (
+        SELECT id FROM tasks WHERE parent_id = $1 AND user_id = $2
+        UNION ALL
+        SELECT t.id FROM tasks t
+        JOIN descendants d ON t.parent_id = d.id
+        WHERE t.user_id = $2
+      )
+      DELETE FROM tasks WHERE id IN (
+        SELECT id FROM descendants WHERE id NOT IN (
+          SELECT id FROM tasks WHERE status = 2
+        )
+      )`,
+      [taskId, userId],
+    );
+    await manager.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [taskId, userId]);
+  }
+
   // 在任务改动的同一个事务里记一条操作；批次在第一次改动时懒创建
   async recordOperation(
     manager: EntityManager,
@@ -175,7 +209,7 @@ export class TaskUndoService {
         exclude = `AND b.batch_key <> $${params.length}`;
       }
       const batches = await manager.query(
-        `SELECT b.id FROM task_undo_batches b
+        `SELECT b.id, b.created_at::text AS created_at FROM task_undo_batches b
          WHERE b.user_id = $1 AND b.undone_at IS NULL ${exclude}
            AND EXISTS (SELECT 1 FROM task_undo_operations o WHERE o.batch_id = b.id)
          ORDER BY b.id DESC
@@ -186,6 +220,7 @@ export class TaskUndoService {
       if (!batches.length) return { error: '没有可以撤销的修改' };
 
       const batchId = String(batches[0].id);
+      const batchCreatedAt = String(batches[0].created_at);
       const operations = await manager.query(
         `SELECT id, kind, task_id::text AS task_id, before_state, after_state, payload
          FROM task_undo_operations
@@ -202,7 +237,8 @@ export class TaskUndoService {
 
       for (const operation of operations) {
         if (operation.kind === 'create') {
-          await manager.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [operation.task_id, userId]);
+          // 新建的任务之后可能被夜间排期等外部路径挂上子任务；按删除任务的规则处理整棵子树，避免外键阻挡撤销
+          await this.deleteTaskSubtree(manager, operation.task_id, userId);
           created++;
           if (operation.after_state) removedTasks.push(briefFromSnapshot(operation.after_state));
         } else if (operation.kind === 'update') {
@@ -228,6 +264,7 @@ export class TaskUndoService {
       await manager.query('UPDATE task_undo_batches SET undone_at = now() WHERE id = $1', [batchId]);
       return {
         done: true,
+        batchCreatedAt,
         reverted: { created, updated, deleted },
         removedTasks,
         restoredTasks,
