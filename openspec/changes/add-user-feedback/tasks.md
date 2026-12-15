@@ -12,8 +12,8 @@
 
 ## 2. 运维栈和部署脚本
 
-- [ ] 2.1 `deploy/cfn/ops.yaml`：新增参数 `DailyFeedbackLimit`（Number，默认 30，最小 0）和函数环境变量 `DAILY_FEEDBACK_LIMIT`；`Description`、`QuotaExceededAlarm` 的描述补上「或反馈」；`FunctionEventInvokeConfig` 的注释写明它只管日志订阅的异步调用。验证：`aws cloudformation validate-template --template-body file://deploy/cfn/ops.yaml` 通过；`deploy/tests/run.sh` 里新增的断言通过。
-- [ ] 2.2 `deploy/ops.sh`、`deploy/lib/common.sh`、`deploy/deploy.example.env`：新增 `FEEDBACK_DAILY_LIMIT`（默认 30，允许 0，其他非法值点名报错），传给栈参数 `DailyFeedbackLimit`，部署摘要里显示。验证：`deploy/tests/test_ops.sh` 新增三个用例（默认值、0、非法值），`shellcheck --severity=warning deploy/*.sh deploy/lib/*.sh deploy/tests/*.sh` 无告警，`deploy/tests/run.sh` 全部通过。
+- [x] 2.1 `deploy/cfn/ops.yaml`：新增参数 `DailyFeedbackLimit`（Number，默认 30，最小 0）和函数环境变量 `DAILY_FEEDBACK_LIMIT`；`Description`、`QuotaExceededAlarm` 的描述补上「或反馈」；`FunctionEventInvokeConfig` 的注释写明它只管日志订阅的异步调用。验证：`aws cloudformation validate-template --template-body file://deploy/cfn/ops.yaml` 通过；`deploy/tests/run.sh` 里新增的断言通过。
+- [x] 2.2 `deploy/ops.sh`、`deploy/lib/common.sh`、`deploy/deploy.example.env`：新增 `FEEDBACK_DAILY_LIMIT`（默认 30，允许 0，其他非法值点名报错），传给栈参数 `DailyFeedbackLimit`，部署摘要里显示。验证：`deploy/tests/test_ops.sh` 新增三个用例（默认值、0、非法值），`shellcheck --severity=warning deploy/*.sh deploy/lib/*.sh deploy/tests/*.sh` 无告警，`deploy/tests/run.sh` 全部通过。
 
 ## 3. 数据库和后端基础
 
