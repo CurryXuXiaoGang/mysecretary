@@ -127,11 +127,17 @@ test('分诊对 GitHub 能做的事只有开 Issue 和追加评论，没有重�
 test('buildIssue：标题前缀、标签、正文第一行机器标记', () => {
   const issue = buildIssue(sample);
   assert.ok(issue.title.startsWith('[mysecretary] LlmService Tool x failed'));
-  assert.deepEqual(issue.labels, ['project:mysecretary', 'auto-triage']);
+  assert.deepEqual(issue.labels, ['project:mysecretary', 'source:cloudwatch']);
   assert.equal(issue.body.split('\n')[0], '<!-- triage project=mysecretary fp=abc123def456 v=1 -->');
   assert.ok(issue.body.includes('Error: x'));
   assert.ok(issue.body.includes('/ecs/mysecretary'));
   assert.ok(!issue.body.includes('已截断'));
+});
+
+test('buildIssue：页脚只说明来源，不再让人打 cat:* 标签', () => {
+  const { body } = buildIssue(sample);
+  assert.ok(body.endsWith('由错误分诊自动创建。'));
+  assert.ok(!body.includes('cat:'));
 });
 
 test('buildIssue：被扣留时标题是占位、正文带说明、上下文显示 -；没被扣留时没有这行说明', () => {

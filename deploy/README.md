@@ -132,7 +132,7 @@ aws logs tail /ecs/mysecretary --since 24h --format short | jq -R -r 'sub("^[^ ]
 
 **一次性准备（只有你能做）：**
 
-1. 确定 Issue 仓库：默认是本仓库 `CurryXuXiaoGang/mysecretary`。它是公开仓库，Issue 也就公开，所以要在 `deploy.local.env` 里设 `ALLOW_PUBLIC_ISSUE_REPO=true` 表示你接受（见下面「要知道的」）；想放进私有仓库就设 `ISSUE_REPO`，不用设放行开关。在这个仓库里预先建好标签：`auto-triage`、`project:mysecretary`，以及你自己用来分类的 `cat:bug`、`cat:config`、`cat:ignore`。
+1. 确定 Issue 仓库：默认是本仓库 `CurryXuXiaoGang/mysecretary`。它是公开仓库，Issue 也就公开，所以要在 `deploy.local.env` 里设 `ALLOW_PUBLIC_ISSUE_REPO=true` 表示你接受（见下面「要知道的」）；想放进私有仓库就设 `ISSUE_REPO`，不用设放行开关。在这个仓库里预先建好三个标签：`project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback`。分诊开出的每个 Issue 固定只带 `project:<项目名>` 和一个 `source:*`，别的标签不用建。
 2. 在 GitHub 的 Settings → Developer settings → Fine-grained personal access tokens 创建令牌：Repository access 只选 Issue 仓库；权限只给 Issues 的 Read and write；设一个你记得住的过期日期。
 3. 把令牌（文件里只有令牌本身）写进 `deploy/github-issue-token.local`，它被 `.gitignore` 忽略，已被 git 跟踪时脚本会拒绝运行。
 
@@ -147,10 +147,10 @@ aws logs tail /ecs/mysecretary --since 24h --format short | jq -R -r 'sub("^[^ ]
 | 换令牌（过期或泄露后） | 新建令牌 → 覆盖 `deploy/github-issue-token.local` → `deploy/deploy.sh ops`，约 5 分钟内生效 |
 | 暂停分诊 | 在 `deploy.local.env` 里设 `TRIAGE_ENABLED=false` → `deploy/deploy.sh ops`。日志订阅被移除，函数、表和已有记录保留；改回 `true` 再部署即恢复。这只停日志订阅，**不影响用户反馈的同步**（停反馈见「用户反馈」一节） |
 | 立即停止（应急） | `aws logs delete-subscription-filter --log-group-name /ecs/mysecretary --filter-name mysecretary-error-triage`，马上不再收新日志。之后要恢复，先用 `TRIAGE_ENABLED=false` 运行一次 `deploy/deploy.sh ops`，再改回 `true` 运行一次（CloudFormation 不知道订阅被手工删了，直接部署不会重建它） |
-| 看和分类 | 打开 Issue 仓库，按 `project:mysecretary` 筛选，给 Issue 打 `cat:*` 标签 |
+| 看 Issue | 打开 Issue 仓库：`source:cloudwatch` 是日志分诊开的，`source:ui-user-feedback` 是用户反馈；按项目筛选用 `project:mysecretary` |
 | 调每日上限 | `deploy.local.env` 里设 `TRIAGE_DAILY_LIMIT`（默认 10）→ `deploy/deploy.sh ops` |
 
-**验证整条链路（合成日志）：** 往应用日志组写一条格式正确的合成 ERROR，几分钟内 Issue 仓库里应出现一个标题以 `[mysecretary]` 开头的 Issue，告警邮箱收到一封通知，并且 Issue 里没有那个假邮箱和订单号。验证完把这个 Issue 打上 `cat:ignore` 并关闭。仓库是公开的话，这个测试 Issue 会被人看到，所以只放假数据。
+**验证整条链路（合成日志）：** 往应用日志组写一条格式正确的合成 ERROR，几分钟内 Issue 仓库里应出现一个标题以 `[mysecretary]` 开头的 Issue，告警邮箱收到一封通知，并且 Issue 里没有那个假邮箱和订单号，标签恰好是 `project:mysecretary` 和 `source:cloudwatch`。验证完把这个 Issue 关闭。仓库是公开的话，这个测试 Issue 会被人看到，所以只放假数据。
 
 ```bash
 aws logs create-log-stream --log-group-name /ecs/mysecretary --log-stream-name triage-smoke
@@ -179,9 +179,9 @@ aws logs put-log-events --log-group-name /ecs/mysecretary --log-stream-name tria
 1. `deploy/deploy.sh ops`：Lambda 先支持反馈入口。此时还没有调用方，对错误分诊没有影响。
 2. 合并 PR。流水线先执行迁移 `backend/migrations/2026-12-15-user-feedback.sql`（建表，不需要手工执行）；随后部署任务会因为 `deploy/cfn/app.yaml` 改了任务角色（IAM）而 AccessDenied 失败，应用栈卡在 `UPDATE_ROLLBACK_FAILED`，线上不受影响，这是预期行为（见上面「CI 用的凭证」）。先按那里的命令解卡，再做第 3 步。
 3. `deploy/release.sh`：应用栈加上调用权限和环境变量 `FEEDBACK_SYNC_FUNCTION`，新镜像上线。从这一刻起后端才开始同步。
-4. 在 Issue 仓库里补建标签 `user-feedback`、`feedback:bug`、`feedback:idea`、`feedback:other`。
+4. 确认 Issue 仓库里有标签 `project:mysecretary` 和 `source:ui-user-feedback`（见上面「一次性准备」）。
 5. 发一个新的 Android 包，用户才有入口。
-6. 让自动修复 agent 忽略带 `user-feedback` 标签的 Issue、只信 `auto-triage`：反馈是用户写的自由文本，不是可信指令。
+6. 让自动修复 agent 只处理带 `source:cloudwatch` 的 Issue，写成白名单（没有这个标签的一律跳过，不要写成「排除某个标签」）：反馈是用户写的自由文本，不是可信指令。
 
 **日常：**
 

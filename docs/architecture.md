@@ -219,11 +219,11 @@ flowchart LR
 flowchart LR
   L["后端日志<br/>云端是单行 JSON"] -- "日志订阅<br/>只放行 level=error" --> F["Lambda 错误分诊<br/>脱敏 · 指纹 · 限流"]
   F <--> D[("DynamoDB<br/>指纹 → Issue 编号和次数")]
-  F -- "开 Issue / 追加评论" --> G["Issue 仓库（默认本仓库）<br/>标签 project:mysecretary"]
+  F -- "开 Issue / 追加评论" --> G["Issue 仓库（默认本仓库）<br/>标签 project:mysecretary<br/>+ source:cloudwatch"]
   F -- "新 Issue 通知" --> S["SNS → 邮件"]
 ```
 
-- Issue 默认开在本仓库里，和代码在一起，PR 可以用 `Fixes #n` 关联并关闭它。本仓库是公开的，所以这些 Issue 也是公开的：部署时必须显式设置 `ALLOW_PUBLIC_ISSUE_REPO=true`，否则会被拒绝；改用私有仓库则不需要。标签 `project:<名字>`、标题前缀 `[<名字>]` 和正文第一行的机器标记让程序能识别哪些 Issue 是分诊开的。
+- Issue 默认开在本仓库里，和代码在一起，PR 可以用 `Fixes #n` 关联并关闭它。本仓库是公开的，所以这些 Issue 也是公开的：部署时必须显式设置 `ALLOW_PUBLIC_ISSUE_REPO=true`，否则会被拒绝；改用私有仓库则不需要。每个 Issue 固定只带两个标签：`project:<名字>` 和来源标签（日志分诊是 `source:cloudwatch`，用户反馈是 `source:ui-user-feedback`）；标题前缀 `[<名字>]` 和正文第一行的机器标记让程序能识别哪些 Issue 是分诊开的。
 - 同一个错误只开一个 Issue：指纹由项目、日志上下文、归一化后的消息首行和堆栈里第一个应用代码帧算出，订单号、用户 ID、行列号变化不影响它。
 - 脱敏发生在存储和发送之前，抹完之后还有一道闸门：仍有可疑残留就整段扣留，Issue 标题变成「已扣留：疑似含敏感信息」，只留应用代码帧、指纹和次数；每天最多新开 10 个；开 Issue 前确认目标仓库的可见性：私有直接写，公开需要显式放行，查不到则拒绝。
 - 分诊是异步旁路，它出任何故障都不影响线上服务。需求以 `openspec/specs/ops/error-triage` 为准，运维见 [`deploy/README.md`](../deploy/README.md) 的「错误分诊」。
@@ -238,14 +238,14 @@ flowchart LR
   B --> P[("PostgreSQL<br/>user_feedback：pending")]
   B -- "每分钟取行，同步调用<br/>type=feedback" --> F["Lambda<br/>脱敏 · 占位 · 配额"]
   F -- "返回 Issue 编号" --> B
-  F --> G["Issue 仓库<br/>标签 user-feedback"]
+  F --> G["Issue 仓库<br/>标签 project:mysecretary<br/>+ source:ui-user-feedback"]
   F -- "新 Issue 通知" --> S["SNS → 邮件"]
 ```
 
 - 提交只写库就返回，不等 GitHub。GitHub 或 Lambda 出问题，反馈留在库里按退避重试；从提交起 24 小时仍不成功才放弃（状态 `failed`，并写一条 ERROR 日志，分诊会据此开 Issue 提醒你）。
 - 后端没有 GitHub 令牌，令牌只在 Lambda 那边；应用栈只给任务角色调用这一个函数的权限，函数名由部署注入。
 - 同一条反馈只开一个 Issue：Lambda 用反馈编号占位。反馈有自己的每日上限（默认 30，`FEEDBACK_DAILY_LIMIT=0` 可以暂停），和错误的上限分开计数。
-- 反馈 Issue 不含任何用户标识，内容放进代码围栏，标签是 `user-feedback`，**不带 `auto-triage`**（自动修复 agent 只信 `auto-triage`）。反馈页提交按钮旁常驻「内容会匿名公开在 GitHub」的提示。
+- 反馈 Issue 不含任何用户标识，内容放进代码围栏，标签只有 `project:<名字>` 和 `source:ui-user-feedback`，**不带 `source:cloudwatch`**（自动修复 agent 只信 `source:cloudwatch`）；分类（问题、建议、其他）只写在正文表格里，不用标签。反馈页提交按钮旁常驻「内容会匿名公开在 GitHub」的提示。
 - 反馈同步不依赖日志订阅：暂停错误分诊（`TRIAGE_ENABLED=false`）不影响它。需求以 `openspec/specs/feedback/` 为准。
 
 ### 7.6 监控与费用
