@@ -46,8 +46,17 @@ export async function buildRuntime(env = process.env, modules) {
   const project = need('PROJECT_NAME');
   const dailyLimit = Number(need('DAILY_NEW_ISSUE_LIMIT'));
   if (!Number.isInteger(dailyLimit) || dailyLimit < 1) throw new Error('DAILY_NEW_ISSUE_LIMIT 必须是正整数');
-  const feedbackDailyLimit = Number(need('DAILY_FEEDBACK_LIMIT'));
-  if (!Number.isInteger(feedbackDailyLimit) || feedbackDailyLimit < 0) throw new Error('DAILY_FEEDBACK_LIMIT 必须是非负整数（0 表示暂停）');
+  // 代码可能在运维栈注入该变量之前部署（例如手动更新函数代码后栈部署失败重试），缺失时用默认值确保错误分诊不受影响
+  const FEEDBACK_DAILY_LIMIT_DEFAULT = 30;
+  const rawFeedbackLimit = env.DAILY_FEEDBACK_LIMIT;
+  let feedbackDailyLimit;
+  if (rawFeedbackLimit === undefined) {
+    feedbackDailyLimit = FEEDBACK_DAILY_LIMIT_DEFAULT;
+  } else {
+    feedbackDailyLimit = Number(rawFeedbackLimit);
+    if (rawFeedbackLimit === '' || !Number.isInteger(feedbackDailyLimit) || feedbackDailyLimit < 0)
+      throw new Error('DAILY_FEEDBACK_LIMIT 必须是非负整数（0 表示暂停）');
+  }
 
   const tokenSecretId = need('TOKEN_SECRET_ID');
   const issueRepo = need('ISSUE_REPO');

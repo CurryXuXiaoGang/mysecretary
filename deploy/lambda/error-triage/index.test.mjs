@@ -95,6 +95,7 @@ test('buildRuntime：缺少环境变量时点名报错；每日上限必须是�
     sns: { SNSClient: class {} },
   };
   for (const k of Object.keys(full)) {
+    if (k === 'DAILY_FEEDBACK_LIMIT') continue; // 可选变量：缺失时使用默认值 30，不报错
     const env = { ...full };
     delete env[k];
     await assert.rejects(buildRuntime(env, stubModules), new RegExp(k));
@@ -108,6 +109,14 @@ test('buildRuntime：缺少环境变量时点名报错；每日上限必须是�
   await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '-1' }, stubModules), /非负整数/);
   await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: 'abc' }, stubModules), /非负整数/);
   assert.equal((await buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '0' }, stubModules)).config.feedbackDailyLimit, 0);
+  // 可选：缺失时使用默认值 30，不拖垮错误分诊
+  const withoutFeedbackLimit = { ...full };
+  delete withoutFeedbackLimit.DAILY_FEEDBACK_LIMIT;
+  assert.equal((await buildRuntime(withoutFeedbackLimit, stubModules)).config.feedbackDailyLimit, 30);
+  assert.equal((await buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '45' }, stubModules)).config.feedbackDailyLimit, 45);
+  await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '1.5' }, stubModules), /非负整数/);
+  // 空字符串是明确的错误值（env[key] !== undefined 为真），必须拒绝，而不是当成 0
+  await assert.rejects(buildRuntime({ ...full, DAILY_FEEDBACK_LIMIT: '' }, stubModules), /非负整数/);
 });
 
 test('buildRuntime：ALLOW_PUBLIC_ISSUE_REPO 只有恰好是 true 才放行公开仓库', async () => {
