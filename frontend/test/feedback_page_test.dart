@@ -152,9 +152,6 @@ void main() {
     expect(buttonEnabled(tester), isTrue);
 
     submits.behavior = null;
-    // 等 SnackBar 自动消失（4 s），然后等退出动画跑完
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
     await tester.tap(submitButton);
     await tester.pumpAndSettle();
     expect(submits.calls, [('网络不好的时候写的反馈', 'other'), ('网络不好的时候写的反馈', 'other')]);

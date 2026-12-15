@@ -73,64 +73,61 @@ class _FeedbackPageState extends State<FeedbackPage> {
     final c = context.colors;
     return Scaffold(
       appBar: AppBar(title: const Text('意见反馈')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('遇到的问题或想要的功能，都可以告诉我们', style: AppText.body.copyWith(color: c.textSecondary)),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (value, label) in _categories)
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: _category == value,
-                            onSelected: _submitting ? null : (_) => setState(() => _category = value),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _controller,
-                      enabled: !_submitting,
-                      minLines: 8,
-                      maxLines: null,
-                      inputFormatters: const [Utf16LengthLimiter(feedbackMaxLength)],
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: '请描述你遇到的问题或建议',
-                        counterText: '${_controller.text.length}/$feedbackMaxLength',
-                      ),
-                    ),
-                  ],
-                ),
+      // 公开提示和提交按钮放在 bottomNavigationBar：Flutter 保证浮动 SnackBar 锚定在它的上方，
+      // 所以失败提示不会遮住按钮，用户随时可以再次点击提交。
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(feedbackPublicNotice, style: AppText.caption.copyWith(color: c.textSecondary)),
+              const SizedBox(height: 8),
+              FilledButton(
+                onPressed: _canSubmit ? _submit : null,
+                child: _submitting
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('提交'),
               ),
-            ),
-            // 公开提示和提交按钮固定在底部、不在滚动区里：内容再长、键盘弹出，它们也始终同时可见
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            ],
+          ),
+        ),
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('遇到的问题或想要的功能，都可以告诉我们', style: AppText.body.copyWith(color: c.textSecondary)),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
                 children: [
-                  Text(feedbackPublicNotice, style: AppText.caption.copyWith(color: c.textSecondary)),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: _canSubmit ? _submit : null,
-                    child: _submitting
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('提交'),
-                  ),
+                  for (final (value, label) in _categories)
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _category == value,
+                      onSelected: _submitting ? null : (_) => setState(() => _category = value),
+                    ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _controller,
+                enabled: !_submitting,
+                minLines: 8,
+                maxLines: null,
+                inputFormatters: const [Utf16LengthLimiter(feedbackMaxLength)],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: '请描述你遇到的问题或建议',
+                  counterText: '${_controller.text.length}/$feedbackMaxLength',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
