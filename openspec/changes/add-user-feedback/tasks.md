@@ -28,13 +28,13 @@
 
 ## 5. 后端同步任务
 
-- [ ] 5.1 封装调用 Lambda 的客户端（新增依赖 `@aws-sdk/client-lambda`）：同步调用、客户端超时 35 秒、解析 `created`/`exists`/`in_progress`/`quota_exceeded`，`FunctionError` 和超时当作失败，不记录返回体。验证：用假客户端的单元测试覆盖各返回状态、`FunctionError`、超时。
-- [ ] 5.2 取行：`FOR UPDATE SKIP LOCKED`，每轮最多 5 条，`pending` 且到点的行，以及 `syncing` 超过 10 分钟的行。验证：对真实测试库的测试证明两个并发取行互不重叠；超过 10 分钟的 `syncing` 行被重新取走。
-- [ ] 5.3 结果回写：`created`/`exists` 写 Issue 编号、链接、时间并置为 `created`；`in_progress` 一分钟后再试且次数不变；`quota_exceeded` 推迟到次日北京时间 00:00 且次数不变；失败时次数加一并按 1、2、4…最长 60 分钟退避。回写用 `WHERE id = ? AND status = 'syncing'` 的条件更新。验证：表驱动单测覆盖每种返回对应的行状态和下次尝试时间；行已被删除时回写不报错。
-- [ ] 5.4 放弃：`created_at` 超过 24 小时仍未成功的行标为 `failed`，写一条 ERROR 日志。验证：测试里 24 小时后行变为 `failed`，日志含反馈编号、不含正文。
-- [ ] 5.5 定时任务：每分钟一次，`@Cron` 加 try/catch，进程内防重入；`feedback.sync_function` 未配置时整体跳过。验证：未配置时放 25 小时后行仍是 `pending`、没有 ERROR 日志、没有调用客户端；上一轮未结束时下一轮直接跳过。
-- [ ] 5.6 日志不含反馈正文。验证：测试里捕获后端 Logger 的全部输出，同步成功和失败两种路径都断言不含反馈内容的任何片段。
-- [ ] 5.7 被注销清除的反馈不再同步。验证：测试里取行之后、调用之前该行被删除，回写更新 0 行且不报错；已删除的行不会被再次取出。
+- [x] 5.1 封装调用 Lambda 的客户端（新增依赖 `@aws-sdk/client-lambda`）：同步调用、客户端超时 35 秒、解析 `created`/`exists`/`in_progress`/`quota_exceeded`，`FunctionError` 和超时当作失败，不记录返回体。验证：用假客户端的单元测试覆盖各返回状态、`FunctionError`、超时。
+- [x] 5.2 取行：`FOR UPDATE SKIP LOCKED`，每轮最多 5 条，`pending` 且到点的行，以及 `syncing` 超过 10 分钟的行。验证：对真实测试库的测试证明两个并发取行互不重叠；超过 10 分钟的 `syncing` 行被重新取走。
+- [x] 5.3 结果回写：`created`/`exists` 写 Issue 编号、链接、时间并置为 `created`；`in_progress` 一分钟后再试且次数不变；`quota_exceeded` 推迟到次日北京时间 00:00 且次数不变；失败时次数加一并按 1、2、4…最长 60 分钟退避。回写用 `WHERE id = ? AND status = 'syncing'` 的条件更新。验证：表驱动单测覆盖每种返回对应的行状态和下次尝试时间；行已被删除时回写不报错。
+- [x] 5.4 放弃：`created_at` 超过 24 小时仍未成功的行标为 `failed`，写一条 ERROR 日志。验证：测试里 24 小时后行变为 `failed`，日志含反馈编号、不含正文。
+- [x] 5.5 定时任务：每分钟一次，`@Cron` 加 try/catch，进程内防重入；`feedback.sync_function` 未配置时整体跳过。验证：未配置时放 25 小时后行仍是 `pending`、没有 ERROR 日志、没有调用客户端；上一轮未结束时下一轮直接跳过。
+- [x] 5.6 日志不含反馈正文。验证：测试里捕获后端 Logger 的全部输出，同步成功和失败两种路径都断言不含反馈内容的任何片段。
+- [x] 5.7 被注销清除的反馈不再同步。验证：测试里取行之后、调用之前该行被删除，回写更新 0 行且不报错；已删除的行不会被再次取出。
 
 ## 6. 注销清除
 
