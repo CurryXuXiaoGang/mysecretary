@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { FeedbackSyncClient } from './feedback-sync.client';
+import { FeedbackSyncClient, FeedbackSyncError, FeedbackSyncResult } from './feedback-sync.client';
 
 export interface ClaimedFeedback {
   id: string;
@@ -22,6 +22,12 @@ const GIVE_UP_AFTER = `interval '24 hours'`;
 export function rowsOf<T>(result: unknown): T[] {
   return Array.isArray(result) && Array.isArray(result[0]) ? (result[0] as T[]) : (result as T[]);
 }
+
+// 失败后的退避：第 n 次失败后等 min(60, 2^(n-1)) 分钟
+export const retryDelayMinutes = (attemptsAfter: number): number => Math.min(60, 2 ** (attemptsAfter - 1));
+
+// 日志里只写错误名或我们自己写的固定消息，不写任何可能带反馈内容的文字
+const reasonOf = (err: unknown): string => (err instanceof FeedbackSyncError ? err.message : err instanceof Error ? err.name : 'UnknownError');
 
 @Injectable()
 export class FeedbackSyncService {
@@ -49,5 +55,66 @@ export class FeedbackSyncService {
       )
       SELECT * FROM updated ORDER BY id`);
     return rowsOf<ClaimedFeedback>(result);
+  }
+
+  // 没配置同步目标（本地开发）时什么都不做。一轮：取一批，逐条同步并回写
+  async syncOnce(): Promise<void> {
+    if (!this.client.enabled) return;
+    for (const row of await this.claimBatch()) await this.syncOne(row);
+  }
+
+  private async syncOne(row: ClaimedFeedback): Promise<void> {
+    let result: FeedbackSyncResult;
+    try {
+      result = await this.client.sync({
+        id: row.id,
+        category: row.category,
+        content: row.content,
+        platform: row.platform,
+        appVersion: row.appVersion,
+        createdAt: row.createdAt,
+      });
+    } catch (err) {
+      await this.recordFailure(row, err);
+      return;
+    }
+
+    // 回写都带 status = 'syncing'：这一行已被注销清除时更新 0 行，不报错
+    switch (result.status) {
+      case 'created':
+      case 'exists':
+        await this.dataSource.query(
+          `UPDATE user_feedback SET status = 'created', issue_number = $2, issue_url = $3, synced_at = now(), claimed_at = NULL
+            WHERE id = $1 AND status = 'syncing'`,
+          [row.id, result.issueNumber, result.issueUrl],
+        );
+        this.logger.log(`反馈 ${row.id} 已同步为 Issue #${result.issueNumber}`);
+        return;
+      case 'in_progress':
+        await this.reschedule(row.id, `now() + interval '1 minute'`);
+        return;
+      case 'quota_exceeded':
+        await this.reschedule(row.id, `(date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') + interval '1 day') AT TIME ZONE 'Asia/Shanghai'`);
+        this.logger.warn(`反馈 ${row.id} 今天的名额用完了，推迟到明天`);
+        return;
+    }
+  }
+
+  // nextAttemptSql 只能是上面写死的 SQL 片段，不能来自外部
+  private async reschedule(id: string, nextAttemptSql: string): Promise<void> {
+    await this.dataSource.query(
+      `UPDATE user_feedback SET status = 'pending', claimed_at = NULL, next_attempt_at = ${nextAttemptSql} WHERE id = $1 AND status = 'syncing'`,
+      [id],
+    );
+  }
+
+  private async recordFailure(row: ClaimedFeedback, err: unknown): Promise<void> {
+    const attempts = row.attempts + 1;
+    await this.dataSource.query(
+      `UPDATE user_feedback SET status = 'pending', claimed_at = NULL, attempts = $2, next_attempt_at = now() + make_interval(mins => $3::int)
+        WHERE id = $1 AND status = 'syncing'`,
+      [row.id, attempts, retryDelayMinutes(attempts)],
+    );
+    this.logger.warn(`反馈 ${row.id} 同步失败（第 ${attempts} 次）：${reasonOf(err)}`);
   }
 }

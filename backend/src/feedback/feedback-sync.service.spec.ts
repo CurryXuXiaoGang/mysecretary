@@ -2,8 +2,8 @@ import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 import { UserFeedback } from './entities/user-feedback.entity';
-import { FeedbackSyncClient, FeedbackSyncRequest, FeedbackSyncResult } from './feedback-sync.client';
-import { FeedbackSyncService } from './feedback-sync.service';
+import { FeedbackSyncClient, FeedbackSyncError, FeedbackSyncRequest, FeedbackSyncResult } from './feedback-sync.client';
+import { FeedbackSyncService, retryDelayMinutes } from './feedback-sync.service';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -105,5 +105,100 @@ describe.skipIf(!ds)('FeedbackSyncService.claimBatch（取行）', () => {
     const ids = [...a, ...b].map((r) => r.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toHaveLength(8);
+  });
+});
+
+const secondsUntilNext = async (id: string) =>
+  Number((await ds!.query('SELECT EXTRACT(EPOCH FROM (next_attempt_at - now()))::float8 AS secs FROM user_feedback WHERE id = $1', [id]))[0].secs);
+
+describe('retryDelayMinutes（失败后的退避：1、2、4…最长 60 分钟）', () => {
+  it.each([
+    [1, 1],
+    [2, 2],
+    [3, 4],
+    [4, 8],
+    [7, 60],
+    [20, 60],
+  ])('第 %i 次失败后等 %i 分钟', (attempts, minutes) => {
+    expect(retryDelayMinutes(attempts)).toBe(minutes);
+  });
+});
+
+describe.skipIf(!ds)('FeedbackSyncService.syncOnce（结果回写）', () => {
+  it.each(['created', 'exists'] as const)('Lambda 返回 %s：写回 Issue 编号和链接，状态改为已同步', async (status) => {
+    const id = await seed();
+    client.queue = [{ status, issueNumber: 7, issueUrl: 'https://github.com/o/r/issues/7' }];
+    await service.syncOnce();
+    expect(await row(id)).toMatchObject({ status: 'created', issue_number: 7, issue_url: 'https://github.com/o/r/issues/7', claimed_at: null });
+    expect((await row(id)).synced_at).toBeInstanceOf(Date);
+    expect((await row(id)).content).toBe('日历同步后少了三条任务'); // 库里的原文不会因为同步被改动（被扣留时运维人员靠它查看）
+  });
+
+  it('送去的请求里有这条反馈的全部字段', async () => {
+    const id = await seed({ content: '助手回复变慢了' });
+    await service.syncOnce();
+    expect(client.calls).toHaveLength(1);
+    expect(client.calls[0]).toMatchObject({ id, category: 'idea', content: '助手回复变慢了', platform: null, appVersion: null });
+    expect(client.calls[0].createdAt).toBeInstanceOf(Date);
+  });
+
+  it('in_progress：回到待同步，一分钟后再试，次数不变', async () => {
+    const id = await seed({ attempts: 2 });
+    client.queue = [{ status: 'in_progress' }];
+    await service.syncOnce();
+    expect(await row(id)).toMatchObject({ status: 'pending', attempts: 2, claimed_at: null });
+    const secs = await secondsUntilNext(id);
+    expect(secs).toBeGreaterThan(30);
+    expect(secs).toBeLessThan(90);
+  });
+
+  it('quota_exceeded：推迟到次日北京时间 00:00，次数不变', async () => {
+    const id = await seed({ attempts: 2 });
+    client.queue = [{ status: 'quota_exceeded' }];
+    await service.syncOnce();
+    const [{ expected }] = await ds!.query(`SELECT (date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') + interval '1 day') AT TIME ZONE 'Asia/Shanghai' AS expected`);
+    const after = await row(id);
+    expect(after).toMatchObject({ status: 'pending', attempts: 2, claimed_at: null });
+    expect(after.next_attempt_at).toEqual(expected);
+  });
+
+  it.each([
+    [0, 1],
+    [3, 8],
+    [10, 60],
+  ])('失败：已失败 %i 次的反馈，次数加一，下次尝试在 %i 分钟后', async (before, minutes) => {
+    const id = await seed({ attempts: before });
+    client.queue = [new FeedbackSyncError('调用分诊处理程序失败（TimeoutError）')];
+    await service.syncOnce();
+    expect(await row(id)).toMatchObject({ status: 'pending', attempts: before + 1, claimed_at: null });
+    const secs = await secondsUntilNext(id);
+    expect(secs).toBeGreaterThan(minutes * 60 - 30);
+    expect(secs).toBeLessThan(minutes * 60 + 5);
+  });
+
+  it('不认识的异常也当作失败，不会让这一轮中断', async () => {
+    const first = await seed();
+    const second = await seed();
+    client.queue = [new Error('boom'), { status: 'created', issueNumber: 9, issueUrl: 'https://github.com/o/r/issues/9' }];
+    await service.syncOnce();
+    expect(await row(first)).toMatchObject({ status: 'pending', attempts: 1 });
+    expect(await row(second)).toMatchObject({ status: 'created', issue_number: 9 });
+  });
+
+  it('回写时这一行已经被删除（用户注销）：不报错', async () => {
+    const id = await seed();
+    client.hook = async (req) => {
+      await ds!.query('DELETE FROM user_feedback WHERE id = $1', [req.id]);
+    };
+    await expect(service.syncOnce()).resolves.toBeUndefined();
+    expect(await row(id)).toBeUndefined();
+  });
+
+  it('没有配置同步目标时什么都不做', async () => {
+    const id = await seed();
+    client.enabled = false;
+    await service.syncOnce();
+    expect(client.calls).toHaveLength(0);
+    expect(await row(id)).toMatchObject({ status: 'pending' });
   });
 });
