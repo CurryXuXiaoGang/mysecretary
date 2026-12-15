@@ -4,7 +4,7 @@ import { ChatService } from './chat.service';
 
 const DONE_CHUNK = `data: ${JSON.stringify({ type: 'done', outputTokens: 5 })}\n\n`;
 
-function buildService(opts: { consumeAfterReply?: () => Promise<void>; saveAssistant?: () => Promise<unknown> }) {
+function buildService(opts: { consumeAfterReply?: () => Promise<void>; saveAssistant?: () => Promise<unknown>; onStreamChat?: (args: unknown[]) => void }) {
   let saves = 0;
   const msgRepo = {
     create: (x: unknown) => x,
@@ -17,7 +17,7 @@ function buildService(opts: { consumeAfterReply?: () => Promise<void>; saveAssis
     find: vi.fn(async () => []),
   };
   const llm = {
-    async *streamChat() { yield DONE_CHUNK; },
+    async *streamChat(...args: unknown[]) { opts.onStreamChat?.(args); yield DONE_CHUNK; },
   };
   const quota = {
     preCheck: vi.fn(async () => undefined),
@@ -67,5 +67,15 @@ describe('ChatService 回复收尾时的失败', () => {
     await drain(svc.handleMessage({ id: 'u1', timezone: 'Asia/Shanghai' } as never, 'hi', 1));
 
     expect(errorLog).not.toHaveBeenCalled();
+  });
+
+  it('把用户消息编号传给模型服务，用来给这一轮的任务改动打批次', async () => {
+    const seen: unknown[][] = [];
+    const svc = buildService({ onStreamChat: (args) => seen.push(args) });
+
+    await drain(svc.handleMessage({ id: 'u1', timezone: 'Asia/Shanghai' } as never, 'hi', 1));
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0][3]).toBe('m1');
   });
 });

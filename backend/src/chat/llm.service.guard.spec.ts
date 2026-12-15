@@ -17,6 +17,9 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
     '已经帮你安排了每周三下午的例会',
     '都已经写入日程了',
     '创建好了',
+    '撤销好了',
+    '已经撤销了刚才的修改',
+    '刚才改的已经恢复原样了',
     '记好了：\n· 开会 · 15:00-16:00',
     '9月2日到30日：\n· 9月2日 · 19:00-20:00\n· 9月5日 · 19:00-20:00',
   ])('命中：%s', (text) => {
@@ -30,6 +33,7 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
     '我这边只能把任务同步到手机系统日历，APP里的日历显示我控制不了。',
     '这周三下午你有空吗？',
     '不客气',
+    '没有可以撤销的修改',
     '',
   ])('不命中：%s', (text) => {
     expect(claimsTaskChange(text)).toBe(false);
@@ -112,7 +116,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     const reminder = lastMessageText(invokeCalls[1]);
     expect(invokeCalls[1][invokeCalls[1].length - 1]).toBeInstanceOf(HumanMessage);
     expect(reminder).toContain('没有调用任何工具');
-    for (const name of ['create_task', 'decompose_task', 'update_task', 'delete_task', 'query_tasks']) expect(reminder).toContain(name);
+    for (const name of ['create_task', 'decompose_task', 'update_task', 'delete_task', 'undo_last_change', 'query_tasks']) expect(reminder).toContain(name);
   });
 
   it('纠正之后模型仍然不动手：如实告诉用户没有成功，不创建任何任务，不发出编造的成功', async () => {

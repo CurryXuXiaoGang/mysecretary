@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { ChatOpenAI } from '@langchain/openai';
 import { ChatAnthropic } from '@langchain/anthropic';
@@ -6,6 +7,7 @@ import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
+import { TaskChangeContext } from '../tasks/task-undo.service';
 import { UsersService } from '../users/users.service';
 // 机器人功能暂时从后端移除，今后放到单独的容器里（见 openspec/changes/deploy-backend-to-aws）；源码保留在 robot/、arm/、camera/
 // import { RobotService } from '../robot/robot.service';
@@ -33,6 +35,7 @@ const CLAIM_PATTERNS: RegExp[] = [
   /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/,
   /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
   /(?:都)?(?:删了|删除了|记完了|标记完成)/,
+  /撤销(?:好|掉|完)?了|已经?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/,
   /^·\s.+·\s*\d{1,2}[:：]\d{2}/m,
 ];
 
@@ -41,8 +44,9 @@ export function claimsTaskChange(text: string): boolean {
 }
 
 const CORRECTION_PROMPT =
-  '（系统提醒）你刚才没有调用任何工具就说事情已经办好了，但这样任务并没有真的创建、修改或删除。' +
+  '（系统提醒）你刚才没有调用任何工具就说事情已经办好了，但这样任务并没有真的创建、修改、删除或撤销。' +
   '请现在这样做：如果用户是要安排、修改、删除任务，立刻调用 create_task / decompose_task / update_task / delete_task 真正完成，成功之后再回复；' +
+  '如果用户是要撤销上一次修改，调用 undo_last_change 回退，成功之后再回复；' +
   '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。';
 
 const HONEST_FAILURE_TEXT = '这次我没有真的操作成功，你的任务还没有变化。你再说一遍，我重新来。';
@@ -110,8 +114,13 @@ export class LlmService {
     });
   }
 
-  buildTools(user: User) {
+  buildTools(user: User, sourceMessageId?: string | null) {
     const userId = user.id;
+    const change: TaskChangeContext = {
+      userId,
+      batchKey: randomUUID(),
+      sourceMessageId: sourceMessageId ?? null,
+    };
 
     const queryTasksTool = tool(
       async ({ level, period_start, period_end }) => {
@@ -157,7 +166,7 @@ export class LlmService {
           description: description || null,
           source: 1,
           status: 1,
-        });
+        }, change);
         return JSON.stringify({ done: true, id: task.id, title: task.title });
       },
       {
@@ -188,7 +197,7 @@ export class LlmService {
         if (period_end !== undefined) fields.periodEnd = period_end;
         if (estimated_duration_min !== undefined) fields.estimatedDurationMin = estimated_duration_min;
         if (description !== undefined) fields.description = description;
-        await this.tasksService.updateTask(task_id, userId, fields as any);
+        await this.tasksService.updateTask(task_id, userId, fields as any, change);
         return JSON.stringify({ done: true });
       },
       {
@@ -210,7 +219,7 @@ export class LlmService {
 
     const deleteTaskTool = tool(
       async ({ task_id }) => {
-        await this.tasksService.deleteTask(task_id, userId);
+        await this.tasksService.deleteTask(task_id, userId, change);
         return JSON.stringify({ done: true });
       },
       {
@@ -241,7 +250,7 @@ export class LlmService {
             description: sub.description || null,
             source: 1,
             status: 1,
-          });
+          }, change);
           created.push({ id: task.id, title: task.title, date: sub.date, startTime: sub.start_time || null });
         }
         return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, dates: created.map(c => c.date) });
@@ -260,6 +269,18 @@ export class LlmService {
             description: z.string().optional(),
           })).describe('要创建的日级别子任务列表，最多30条'),
         }),
+      },
+    );
+
+    const undoLastChangeTool = tool(
+      async () => {
+        const result = await this.tasksService.undoLastChange(userId, change.batchKey);
+        return JSON.stringify(result);
+      },
+      {
+        name: 'undo_last_change',
+        description: '撤销上一次对话里对任务所做的整批修改（新增、修改、删除、目标拆解），把任务恢复到那次修改之前的状态。用户说「撤销刚才的修改」「撤销上一次修改」「把刚才改的改回去」等时调用；每次调用只撤销最近一批还没有撤销过的改动。',
+        schema: z.object({}),
       },
     );
 
@@ -363,7 +384,7 @@ export class LlmService {
     );
     */
 
-    return [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
+    return [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
   }
 
   buildSystemPrompt(user: User): string {
@@ -406,6 +427,10 @@ export class LlmService {
    - 例：用户说"会开完了"→找今天的会议类任务→标记完成
    - 例：用户说"跑步跑完了"→找今天的跑步类任务→标记完成
 11. 标记完成后只需一句话告知（如"好的，送娃记完了✓"），不要问确认
+
+═══ 撤销上一次修改 ═══
+
+12. 用户说「撤销刚才的修改」「撤销上一次修改」「改回去」等，是要把上一次对话里对任务做的所有改动整批回退：立刻调用 undo_last_change 工具，不要只嘴上答应，也不要一条条手动改回去。工具返回成功后简短告知撤销好了；如果返回没有可撤销的修改，就如实说明没有可撤销的修改
 
 ═══ 汇报格式（固定） ═══
 
@@ -458,8 +483,9 @@ export class LlmService {
     user: User,
     userMessage: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
+    sourceMessageId?: string | null,
   ): AsyncGenerator<string> {
-    const tools = this.buildTools(user);
+    const tools = this.buildTools(user, sourceMessageId);
     const llmWithTools = this.llm.bindTools(tools);
     const systemPrompt = this.buildSystemPrompt(user);
 

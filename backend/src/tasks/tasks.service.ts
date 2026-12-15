@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Task } from './entities/task.entity';
+import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 
 @Injectable()
 export class TasksService {
@@ -9,6 +10,7 @@ export class TasksService {
     @InjectRepository(Task)
     private readonly taskRepo: Repository<Task>,
     private readonly dataSource: DataSource,
+    private readonly taskUndoService: TaskUndoService,
   ) {}
 
   async getTodayTasks(userId: string, date: string): Promise<Task[]> {
@@ -84,22 +86,49 @@ export class TasksService {
       .getMany();
   }
 
-  async createTask(data: Partial<Task>): Promise<Task> {
-    const task = this.taskRepo.create(data);
-    return this.taskRepo.save(task);
+  async createTask(data: Partial<Task>, change?: TaskChangeContext): Promise<Task> {
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Task);
+      const task = await repo.save(repo.create(data));
+      if (change) {
+        const after = await this.taskUndoService.snapshotTask(manager, task.id, task.userId);
+        await this.taskUndoService.recordOperation(manager, change, {
+          kind: 'create',
+          taskId: String(task.id),
+          after,
+        });
+      }
+      return task;
+    });
   }
 
-  async updateTask(taskId: string, userId: string, fields: Partial<Task>): Promise<Task> {
-    await this.taskRepo.update({ id: taskId, userId }, fields);
-    return this.taskRepo.findOne({ where: { id: taskId } });
+  async updateTask(taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext): Promise<Task> {
+    return this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Task);
+      const existing = await repo.findOne({ where: { id: taskId, userId } });
+      if (!existing) return null;
+      const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
+      await repo.update({ id: taskId, userId }, fields);
+      const updated = await repo.findOne({ where: { id: taskId, userId } });
+      if (change) {
+        const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
+        await this.taskUndoService.recordOperation(manager, change, {
+          kind: 'update',
+          taskId: String(taskId),
+          before,
+          after,
+        });
+      }
+      return updated;
+    });
   }
 
-  async deleteTask(taskId: string, userId: string): Promise<void> {
-    const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
-    if (!task) return;
-
-    // 已完成的下级保留（parent_id 置 null），未完成的级联删除
+  async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
+      const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
+      if (!tree) return;
+
+      // 已完成的下级保留（parent_id 置 null），未完成的级联删除
       await manager.query(
         `WITH RECURSIVE descendants AS (
           SELECT id, status FROM tasks WHERE parent_id = $1
@@ -127,7 +156,18 @@ export class TasksService {
         [taskId],
       );
       await manager.delete(Task, { id: taskId });
+      if (change) {
+        await this.taskUndoService.recordOperation(manager, change, {
+          kind: 'delete',
+          taskId: String(taskId),
+          payload: { task: tree.task, descendants: tree.descendants },
+        });
+      }
     });
+  }
+
+  async undoLastChange(userId: string, currentBatchKey?: string): Promise<UndoResult> {
+    return this.taskUndoService.undoLastChange(userId, currentBatchKey);
   }
 
   async getUpcomingDailyTasks(userId: string, startDate: string, endDate: string): Promise<Task[]> {

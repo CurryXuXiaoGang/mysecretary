@@ -20,6 +20,7 @@
 
 **对话排期**
 - 用自然语言新增、修改、删除、完成任务，秘书真正调用工具改数据库后才会说「排好了」，不会只在嘴上答应（见 [Agent 架构](docs/agent-architecture.md)）。
+- 撤销上一次修改：说一句「撤销刚才的修改」，就把上一轮对话里改动过的多个任务整批恢复到改动前。
 - 年 / 月 / 周 / 日四级任务：说一个年目标或月目标，秘书自动拆成最近 30 天的日级任务，并估好每件事要多久。
 - 语义理解：说「送娃」能对上「送小孩上学」；说「刚送完娃回来」会自动把对应任务标记完成。
 - 记得你的习惯：作息、饮食、接送孩子等信息会被记下，之后排期会参考；可在设置页随时查看、清除。
@@ -84,7 +85,7 @@ flowchart LR
 | 怎么用 alipay-aipay skill 接入支付宝、踩过的坑 | [docs/alipay-integration.md](docs/alipay-integration.md) |
 | 整体技术架构、模块划分、部署架构、支付与登录流程 | [docs/architecture.md](docs/architecture.md) |
 | 秘书是怎么「动手」的：工具、系统提示词、防编造护栏、夜间排期 | [docs/agent-architecture.md](docs/agent-architecture.md) |
-| 13 张表、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
+| 15 张表、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
 | 在自己电脑上跑起后端和 App、自己打 APK | [docs/local-development.md](docs/local-development.md) |
 | 部署到自己的 AWS 账号 | [docs/aws-deployment.md](docs/aws-deployment.md) |
 | 所有配置文件和参数速查（要建哪些文件、填什么） | [docs/configuration.md](docs/configuration.md) |

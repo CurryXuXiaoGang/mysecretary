@@ -1,0 +1,252 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
+
+export interface TaskChangeContext {
+  userId: string;
+  batchKey: string;
+  sourceMessageId?: string | null;
+}
+
+export type TaskSnapshot = Record<string, unknown>;
+
+export interface TaskChangeOperationInput {
+  kind: 'create' | 'update' | 'delete';
+  taskId: string;
+  before?: TaskSnapshot | null;
+  after?: TaskSnapshot | null;
+  payload?: Record<string, unknown> | null;
+}
+
+export interface TaskBrief {
+  id: string;
+  title: string;
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  status: string;
+}
+
+export interface UndoResult {
+  done?: true;
+  error?: string;
+  reverted?: { created: number; updated: number; deleted: number };
+  removedTasks?: TaskBrief[];
+  restoredTasks?: TaskBrief[];
+}
+
+export interface TaskSubtreeSnapshot {
+  task: TaskSnapshot;
+  descendants: TaskSnapshot[];
+}
+
+const TASK_COLUMNS = [
+  'id',
+  'user_id',
+  'parent_id',
+  'level',
+  'title',
+  'description',
+  'period_start',
+  'period_end',
+  'start_time',
+  'end_time',
+  'estimated_duration_min',
+  'status',
+  'source',
+  'source_message_id',
+  'synced_to_system_calendar',
+  'last_synced_at',
+  'created_at',
+  'updated_at',
+] as const;
+
+// 统一按文本取日期和时间，快照写回时不会因为时区换算把日期挪一天
+function taskSelect(alias = ''): string {
+  const p = alias ? `${alias}.` : '';
+  return [
+    `${p}id::text AS id`,
+    `${p}user_id::text AS user_id`,
+    `${p}parent_id::text AS parent_id`,
+    `${p}level`,
+    `${p}title`,
+    `${p}description`,
+    `${p}period_start::text AS period_start`,
+    `${p}period_end::text AS period_end`,
+    `${p}start_time::text AS start_time`,
+    `${p}end_time::text AS end_time`,
+    `${p}estimated_duration_min`,
+    `${p}status`,
+    `${p}source`,
+    `${p}source_message_id::text AS source_message_id`,
+    `${p}synced_to_system_calendar`,
+    `${p}last_synced_at::text AS last_synced_at`,
+    `${p}created_at::text AS created_at`,
+    `${p}updated_at::text AS updated_at`,
+  ].join(', ');
+}
+
+function statusLabel(status: number): string {
+  return status === 2 ? '已完成' : status === 3 ? '已取消' : '未完成';
+}
+
+function briefFromSnapshot(snapshot: TaskSnapshot): TaskBrief {
+  return {
+    id: String(snapshot.id),
+    title: String(snapshot.title ?? ''),
+    date: String(snapshot.period_start ?? ''),
+    startTime: (snapshot.start_time as string | null) ?? null,
+    endTime: (snapshot.end_time as string | null) ?? null,
+    status: statusLabel(Number(snapshot.status)),
+  };
+}
+
+function jsonParam(value: unknown): string | null {
+  return value === undefined || value === null ? null : JSON.stringify(value);
+}
+
+@Injectable()
+export class TaskUndoService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async snapshotTask(manager: EntityManager, taskId: string, userId: string): Promise<TaskSnapshot | null> {
+    const rows = await manager.query(
+      `SELECT ${taskSelect()} FROM tasks WHERE id = $1 AND user_id = $2`,
+      [taskId, userId],
+    );
+    return rows[0] ?? null;
+  }
+
+  // 删除任务前记下整棵子树：未完成的下级会被连带删除，已完成的下级会被解挂
+  async captureTaskSubtree(manager: EntityManager, taskId: string, userId: string): Promise<TaskSubtreeSnapshot | null> {
+    const task = await this.snapshotTask(manager, taskId, userId);
+    if (!task) return null;
+    const rows = await manager.query(
+      `WITH RECURSIVE descendants AS (
+        SELECT t.id, 1 AS depth FROM tasks t WHERE t.parent_id = $1 AND t.user_id = $2
+        UNION ALL
+        SELECT t.id, d.depth + 1 FROM tasks t JOIN descendants d ON t.parent_id = d.id WHERE t.user_id = $2
+      )
+      SELECT ${taskSelect('t')}, d.depth
+      FROM tasks t JOIN descendants d ON t.id = d.id
+      ORDER BY d.depth ASC, t.id ASC`,
+      [taskId, userId],
+    );
+    const descendants = rows.map((row: Record<string, unknown>) => {
+      const { depth: _depth, ...snapshot } = row;
+      return snapshot;
+    });
+    return { task, descendants };
+  }
+
+  // 在任务改动的同一个事务里记一条操作；批次在第一次改动时懒创建
+  async recordOperation(
+    manager: EntityManager,
+    context: TaskChangeContext,
+    operation: TaskChangeOperationInput,
+  ): Promise<void> {
+    const batchRows = await manager.query(
+      `INSERT INTO task_undo_batches (user_id, batch_key, source_message_id)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, batch_key) DO UPDATE SET user_id = EXCLUDED.user_id
+       RETURNING id`,
+      [context.userId, context.batchKey, context.sourceMessageId ?? null],
+    );
+    const batchId = String(batchRows[0].id);
+    await manager.query(
+      `INSERT INTO task_undo_operations (batch_id, kind, task_id, before_state, after_state, payload)
+       VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb)`,
+      [
+        batchId,
+        operation.kind,
+        operation.taskId,
+        jsonParam(operation.before),
+        jsonParam(operation.after),
+        jsonParam(operation.payload),
+      ],
+    );
+  }
+
+  async undoLastChange(userId: string, currentBatchKey?: string): Promise<UndoResult> {
+    return this.dataSource.transaction(async (manager) => {
+      const params: unknown[] = [userId];
+      let exclude = '';
+      if (currentBatchKey) {
+        params.push(currentBatchKey);
+        exclude = `AND b.batch_key <> $${params.length}`;
+      }
+      const batches = await manager.query(
+        `SELECT b.id FROM task_undo_batches b
+         WHERE b.user_id = $1 AND b.undone_at IS NULL ${exclude}
+           AND EXISTS (SELECT 1 FROM task_undo_operations o WHERE o.batch_id = b.id)
+         ORDER BY b.id DESC
+         LIMIT 1
+         FOR UPDATE`,
+        params,
+      );
+      if (!batches.length) return { error: '没有可以撤销的修改' };
+
+      const batchId = String(batches[0].id);
+      const operations = await manager.query(
+        `SELECT id, kind, task_id::text AS task_id, before_state, after_state, payload
+         FROM task_undo_operations
+         WHERE batch_id = $1
+         ORDER BY id DESC`,
+        [batchId],
+      );
+
+      let created = 0;
+      let updated = 0;
+      let deleted = 0;
+      const removedTasks: TaskBrief[] = [];
+      const restoredTasks: TaskBrief[] = [];
+
+      for (const operation of operations) {
+        if (operation.kind === 'create') {
+          await manager.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [operation.task_id, userId]);
+          created++;
+          if (operation.after_state) removedTasks.push(briefFromSnapshot(operation.after_state));
+        } else if (operation.kind === 'update') {
+          if (operation.before_state) {
+            await this.restoreSnapshot(manager, operation.before_state);
+            restoredTasks.push(briefFromSnapshot(operation.before_state));
+          }
+          updated++;
+        } else if (operation.kind === 'delete') {
+          const payload = (operation.payload ?? {}) as { task?: TaskSnapshot; descendants?: TaskSnapshot[] };
+          if (payload.task) {
+            await this.restoreSnapshot(manager, payload.task);
+            restoredTasks.push(briefFromSnapshot(payload.task));
+          }
+          for (const descendant of payload.descendants ?? []) {
+            await this.restoreSnapshot(manager, descendant);
+            restoredTasks.push(briefFromSnapshot(descendant));
+          }
+          deleted++;
+        }
+      }
+
+      await manager.query('UPDATE task_undo_batches SET undone_at = now() WHERE id = $1', [batchId]);
+      return {
+        done: true,
+        reverted: { created, updated, deleted },
+        removedTasks,
+        restoredTasks,
+      };
+    });
+  }
+
+  private async restoreSnapshot(manager: EntityManager, snapshot: TaskSnapshot): Promise<void> {
+    const values = TASK_COLUMNS.map((column) => snapshot[column] ?? null);
+    const placeholders = TASK_COLUMNS.map((_, index) => `$${index + 1}`).join(', ');
+    const updates = TASK_COLUMNS.filter((column) => column !== 'id')
+      .map((column) => `${column} = EXCLUDED.${column}`)
+      .join(', ');
+    await manager.query(
+      `INSERT INTO tasks (${TASK_COLUMNS.join(', ')})
+       VALUES (${placeholders})
+       ON CONFLICT (id) DO UPDATE SET ${updates}
+       WHERE tasks.user_id = EXCLUDED.user_id`,
+      values,
+    );
+  }
+}
