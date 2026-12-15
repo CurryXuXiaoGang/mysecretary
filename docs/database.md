@@ -1,6 +1,6 @@
 # 数据库设计
 
-PostgreSQL，共 13 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+PostgreSQL，共 15 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
 
 ## 1. 关系图
 
@@ -8,6 +8,8 @@ PostgreSQL，共 13 张表，由 TypeORM 实体（`backend/src/**/entities/*.ent
 erDiagram
   users ||--o{ tasks : "拥有"
   tasks ||--o{ tasks : "parent_id 上下级"
+  users ||--o{ task_undo_batches : "任务改动批次"
+  task_undo_batches ||--o{ task_undo_operations : "改动记录"
   users ||--o{ chat_messages : "拥有"
   users ||--o{ purchase_orders : "下单"
   credit_packages ||--o{ purchase_orders : "package_id 可空"
@@ -19,7 +21,7 @@ erDiagram
   users ||--o{ user_feedback : "提交反馈"
 ```
 
-`auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id` 也是没有外键的普通列。
+`auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
 
 ## 2. 用户与登录
 
@@ -66,6 +68,24 @@ erDiagram
 | `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
 
 索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
+
+### `task_undo_batches` / `task_undo_operations`
+
+按一次用户消息把任务改动分成批次，供用户说「撤销刚才的修改」整批回退。
+
+| 表 | 字段 | 说明 |
+|---|---|---|
+| `task_undo_batches` | `user_id`、`batch_key` | 所属用户；一轮对话生成一个 `batch_key`，`(user_id, batch_key)` 唯一 |
+| | `source_message_id` | 触发这轮改动的用户消息编号 |
+| | `undone_at` | 撤销时间；为 NULL 表示尚未撤销，撤销时只取最近一批 |
+| | `created_at` | 批次第一次改动的时间 |
+| `task_undo_operations` | `batch_id` | 所属批次，外键级联删除 |
+| | `kind`、`task_id` | `create` / `update` / `delete` 和目标任务编号 |
+| | `before_state`、`after_state` | 改动前/后的任务整行快照（jsonb） |
+| | `payload` | 删除操作保存的受影响子树快照（jsonb） |
+| | `created_at` | 改动发生时间；撤销时按编号倒序回退 |
+
+索引：`(user_id, batch_key)`（唯一）、`(user_id, undone_at, id)`、`(batch_id)`。只有发生实际任务改动时才会创建批次；撤销操作本身不记新批次。
 
 ### `chat_messages`
 
@@ -149,11 +169,12 @@ erDiagram
 | `2026-12-01-alipay-orders.sql` | `purchase_orders` 增加渠道、交易号、付款与失效时间，放宽 `package_id`，加唯一索引，并灌入套餐 | **全新部署后必须执行**（套餐表靠它灌数据） |
 | `2026-12-02-alipay-package-pricing.sql` | 把 4 个套餐改成最终的点数和价格 | 紧接上一个执行 |
 | `2026-12-15-user-feedback.sql` | 新建 `user_feedback` 表和两个索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-15-task-undo.sql` | 新建 `task_undo_batches`、`task_undo_operations` 表和索引、级联外键 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 7. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

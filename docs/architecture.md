@@ -61,7 +61,7 @@ flowchart LR
 | `email` | 发信抽象：`mock`（验证码打到日志）和 `ses` 两种实现，按 `email.provider` 选 |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
 | `chat` | SSE 聊天接口、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
-| `tasks` | 年/月/周/日四级任务的只读查询（写入只走聊天） |
+| `tasks` | 年/月/周/日四级任务的只读查询（写入只走聊天）；记录任务改动批次供「撤销上一次修改」整批回退 |
 | `batch-compute` | 夜间排期 Agent，写批量运行日志 |
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |

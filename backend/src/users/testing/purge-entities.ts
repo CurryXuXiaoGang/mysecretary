@@ -6,10 +6,12 @@ import { UserCredits } from '../../billing/entities/user-credits.entity';
 import { QuotaUsageLog } from '../../billing/entities/quota-usage-log.entity';
 import { ChatMessage } from '../../chat/entities/chat-message.entity';
 import { Task } from '../../tasks/entities/task.entity';
+import { TaskUndoBatch } from '../../tasks/entities/task-undo-batch.entity';
+import { TaskUndoOperation } from '../../tasks/entities/task-undo-operation.entity';
 import { CalendarSyncAck } from '../../calendar-sync/entities/calendar-sync-ack.entity';
 import { BatchComputeLog } from '../../batch-compute/entities/batch-compute-log.entity';
 import { VerificationCode } from '../../auth/entities/verification-code.entity';
 import { UserFeedback } from '../../feedback/entities/user-feedback.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, CalendarSyncAck, BatchComputeLog, VerificationCode, UserFeedback];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, VerificationCode, UserFeedback];

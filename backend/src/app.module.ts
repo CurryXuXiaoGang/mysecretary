@@ -20,6 +20,8 @@ import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { User } from './users/entities/user.entity';
 import { VerificationCode } from './auth/entities/verification-code.entity';
 import { Task } from './tasks/entities/task.entity';
+import { TaskUndoBatch } from './tasks/entities/task-undo-batch.entity';
+import { TaskUndoOperation } from './tasks/entities/task-undo-operation.entity';
 import { ChatMessage } from './chat/entities/chat-message.entity';
 import { CreditPackage } from './billing/entities/credit-package.entity';
 import { PurchaseOrder } from './billing/entities/purchase-order.entity';
@@ -54,6 +56,8 @@ import { HealthController } from './health/health.controller';
           User,
           VerificationCode,
           Task,
+          TaskUndoBatch,
+          TaskUndoOperation,
           ChatMessage,
           CreditPackage,
           PurchaseOrder,

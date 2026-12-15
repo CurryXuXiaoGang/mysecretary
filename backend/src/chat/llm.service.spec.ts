@@ -33,10 +33,10 @@ describe('LlmService.buildTools', () => {
     service = module.get(LlmService);
   });
 
-  it('buildTools returns the 7 non-robot tools and none of the robot tools', () => {
+  it('buildTools returns the 8 non-robot tools and none of the robot tools', () => {
     const tools = service.buildTools({ id: 'u1' } as any);
     const names = tools.map(t => t.name);
-    expect(tools).toHaveLength(7);
+    expect(tools).toHaveLength(8);
     expect(names).not.toContain('control_robot');
     expect(names).not.toContain('control_arm');
     expect(names).not.toContain('capture_image');
@@ -49,7 +49,7 @@ describe('LlmService.buildTools', () => {
   it('keeps every other tool available', () => {
     const names = service.buildTools({ id: 'u1' } as any).map(t => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(['query_tasks', 'create_task', 'update_task', 'delete_task', 'decompose_task', 'sync_calendar', 'update_user_habit']),
+      expect.arrayContaining(['query_tasks', 'create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change', 'sync_calendar', 'update_user_habit']),
     );
   });
 
