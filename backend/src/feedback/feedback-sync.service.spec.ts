@@ -301,6 +301,25 @@ const leaksText = (haystack: string, secret: string): boolean => {
   return false;
 };
 
+describe.skipIf(!ds)('已被注销清除的反馈不再送去同步', () => {
+  it('同一批里，前一条同步期间后一条被删除：后一条不会被送去开 Issue', async () => {
+    const first = await seed();
+    const second = await seed();
+    client.hook = async (req) => {
+      if (req.id === first) await ds!.query('DELETE FROM user_feedback WHERE id = $1', [second]);
+    };
+    await service.syncOnce();
+    expect(client.calls.map((c) => c.id)).toEqual([first]);
+    expect(await row(second)).toBeUndefined();
+  });
+
+  it('取走之前就被删除的行，不会出现在取行结果里', async () => {
+    const id = await seed();
+    await ds!.query('DELETE FROM user_feedback WHERE id = $1', [id]);
+    expect(await service.claimBatch()).toHaveLength(0);
+  });
+});
+
 describe.skipIf(!ds)('同步任务的日志里没有反馈正文', () => {
   it('成功、失败、额度用完、放弃四条路径的日志都只有编号和状态', async () => {
     const content = '助手把周会安排到了凌晨三点钟，而且只有我一个人';

@@ -95,6 +95,10 @@ export class FeedbackSyncService {
   }
 
   private async syncOne(row: ClaimedFeedback): Promise<void> {
+    // 取行到调用之间这一行可能已被注销清除：先确认还在，免得把已删除用户的反馈开成公开 Issue
+    const stillThere = await this.dataSource.query(`SELECT 1 FROM user_feedback WHERE id = $1 AND status = 'syncing'`, [row.id]);
+    if (stillThere.length === 0) return;
+
     let result: FeedbackSyncResult;
     try {
       result = await this.client.sync({
