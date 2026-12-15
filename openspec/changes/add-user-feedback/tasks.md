@@ -42,9 +42,9 @@
 
 ## 7. 应用栈和容器入口
 
-- [ ] 7.1 `deploy/docker/entrypoint.js`：环境变量 `FEEDBACK_SYNC_FUNCTION` 非空时写入配置项 `feedback.sync_function`，为空则不写。验证：`entrypoint.test.js` 新增有、无该环境变量两个用例，`node --test deploy/docker/entrypoint.test.js` 通过。
-- [ ] 7.2 `deploy/cfn/app.yaml`：任务角色新增 `lambda:InvokeFunction`，资源只限 `arn:…:function:${ProjectName}-error-triage`；容器环境变量新增 `FEEDBACK_SYNC_FUNCTION`。验证：`aws cloudformation validate-template` 通过；用管理员凭证做变更集预览，变化只有任务角色策略和任务定义。
-- [ ] 7.3 `backend/config.example.yaml` 新增 `feedback.sync_function` 配置块，注释写明留空表示只存库。验证：在 `dev_test` 模式下不填这一项，后端能正常启动，提交一条反馈后库里是 `pending`，日志里没有同步失败。
+- [x] 7.1 `deploy/docker/entrypoint.js`：环境变量 `FEEDBACK_SYNC_FUNCTION` 非空时写入配置项 `feedback.sync_function`，为空则不写。验证：`entrypoint.test.js` 新增有、无该环境变量两个用例，`node --test deploy/docker/entrypoint.test.js` 通过。
+- [x] 7.2 `deploy/cfn/app.yaml`：任务角色新增 `lambda:InvokeFunction`，资源只限 `arn:…:function:${ProjectName}-error-triage`；容器环境变量新增 `FEEDBACK_SYNC_FUNCTION`。验证：`aws cloudformation validate-template` 通过；用管理员凭证做变更集预览，变化只有任务角色策略和任务定义。
+- [x] 7.3 `backend/config.example.yaml` 新增 `feedback.sync_function` 配置块，注释写明留空表示只存库。验证：在 `dev_test` 模式下不填这一项，后端能正常启动，提交一条反馈后库里是 `pending`，日志里没有同步失败。
 
 ## 8. 前端
 
