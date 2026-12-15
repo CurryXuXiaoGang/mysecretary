@@ -1,6 +1,9 @@
 // 用户反馈入口：后端同步调用 Lambda，事件形如 { type: 'feedback', id, category, content, platform, appVersion, createdAt }。
 // 反馈正文不进任何日志和错误消息：这个文件里所有 throw 的消息都不含内容。
 
+import { redactRecord, withholdIfSuspicious } from './redact.mjs';
+import { buildFeedbackIssue } from './github.mjs';
+
 export const MAX_FEEDBACK_CHARS = 2000;
 
 const CATEGORIES = new Set(['bug', 'idea', 'other']);
@@ -19,4 +22,21 @@ export function validateFeedbackEvent(event) {
   const createdAt = new Date(event.createdAt);
   if (Number.isNaN(createdAt.getTime())) throw new Error('反馈请求缺少合法的提交时间');
   return { id, category: event.category, content, platform: event.platform ?? null, appVersion: event.appVersion ?? null, createdAt };
+}
+
+// 与错误分诊同一套脱敏和兜底闸门；反馈没有堆栈和上下文
+export function renderFeedbackIssue(project, fb) {
+  const rec = withholdIfSuspicious(redactRecord({ context: '', message: fb.content, stack: '' }));
+  const issue = buildFeedbackIssue({
+    project,
+    id: fb.id,
+    category: fb.category,
+    platform: fb.platform,
+    appVersion: fb.appVersion,
+    createdAt: fb.createdAt,
+    message: rec.message,
+    truncated: rec.truncated,
+    withheld: rec.withheld,
+  });
+  return { issue, rec };
 }

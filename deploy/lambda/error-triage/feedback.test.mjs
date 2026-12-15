@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateFeedbackEvent } from './feedback.mjs';
+import { validateFeedbackEvent, renderFeedbackIssue } from './feedback.mjs';
+import { leaks } from './test-helpers.mjs';
 
 const goodEvent = (over = {}) => ({
   type: 'feedback',
@@ -57,4 +58,32 @@ test('校验：错误消息里没有反馈内容', () => {
     () => validateFeedbackEvent(goodEvent({ category: 'urgent', content: '机密内容ABC' })),
     (err) => !String(err.message).includes('机密内容ABC'),
   );
+});
+
+const FB = (content) => validateFeedbackEvent(goodEvent({ content }));
+
+test('渲染：邮箱和订单号被抹掉，周围的文字保留', () => {
+  const { issue, rec } = renderFeedbackIssue('mysecretary', FB('我的邮箱是 alice@example.com，订单号 2021000000000000 没到账'));
+  const all = `${issue.title}\n${issue.body}`;
+  assert.equal(rec.withheld, false);
+  assert.ok(!all.includes('alice'));
+  assert.ok(!all.includes('2021000000000000'));
+  assert.ok(all.includes('<email>') && all.includes('<num>') && all.includes('没到账'));
+});
+
+test('渲染：认不出的 base64 长串被整段扣留，标题和正文是占位，其余信息保留', () => {
+  const secret = 'Zm9vYmFyLXRva2VuLXRoYXQ+AbC123/XyZ9pQrStUvWx=';
+  const { issue, rec } = renderFeedbackIssue('mysecretary', FB(`日历同步失败，日志里是 ${secret} 请看看`));
+  assert.equal(rec.withheld, true);
+  assert.ok(issue.title.endsWith('已扣留：疑似含敏感信息'));
+  assert.ok(!leaks(`${issue.title}\n${issue.body}`, secret));
+  assert.ok(issue.body.includes('| 分类 | 建议 |'));
+  assert.ok(issue.body.includes('内容已扣留'));
+});
+
+test('渲染：普通反馈原样保留', () => {
+  const text = '日历页点今天没反应，助手回复也变慢了';
+  const { issue, rec } = renderFeedbackIssue('mysecretary', FB(text));
+  assert.equal(rec.withheld, false);
+  assert.ok(issue.body.includes(text));
 });
