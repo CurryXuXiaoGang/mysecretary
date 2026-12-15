@@ -31,4 +31,4 @@
 ## 5. 收尾
 
 - [x] 5.1 全量校验。验证：Lambda 测试、`deploy/tests/run.sh`、`openspec validate issue-source-labels --strict` 全部通过。
-- [ ] 5.2 归档本变更（`/opsx:archive`），把两份增量同步进主规格。验证：`openspec/specs/ops/error-triage/spec.md` 和 `openspec/specs/feedback/issue-sync/spec.md` 里错误 Issue 与反馈 Issue 的标签要求都是新写法，主规格里搜不到「`auto-triage` 标签」作为现行要求的文字。
+- [x] 5.2 归档本变更（`/opsx:archive`），把两份增量同步进主规格。验证：`openspec/specs/ops/error-triage/spec.md` 和 `openspec/specs/feedback/issue-sync/spec.md` 里错误 Issue 与反馈 Issue 的标签要求都是新写法，主规格里搜不到「`auto-triage` 标签」作为现行要求的文字。
