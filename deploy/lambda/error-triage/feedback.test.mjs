@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateFeedbackEvent, renderFeedbackIssue, handleFeedback } from './feedback.mjs';
 import { leaks, memoryStore, fakeGithub } from './test-helpers.mjs';
+import { createGithub } from './github.mjs';
 
 const goodEvent = (over = {}) => ({
   type: 'feedback',
@@ -226,4 +227,50 @@ test('配额：开 Issue 失败时把名额还回去', async () => {
   assert.equal(s.store.quota.get(FEEDBACK_QUOTA).new_issues, 0);
   s.github.failCreate = false;
   assert.equal((await s.run(goodEvent(), cfg)).status, 'created');
+});
+
+function githubOverFetch({ isPrivate, allowPublic }) {
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push(opts.method);
+    const reply = (status, data) => ({ ok: status < 300, status, text: async () => JSON.stringify(data) });
+    return opts.method === 'GET' ? reply(200, { private: isPrivate }) : reply(201, { number: 9, html_url: 'https://github.com/o/r/issues/9' });
+  };
+  return { calls, github: createGithub({ repo: 'o/r', getToken: async () => 'tok', allowPublic, fetchImpl }) };
+}
+
+function setupWith(github) {
+  const s = setup();
+  s.github = github;
+  s.run = (event = goodEvent(), config = { feedbackDailyLimit: 30 }) =>
+    handleFeedback({
+      project: 'mysecretary',
+      event,
+      config,
+      deps: { store: s.store, github, notify: async (n) => s.notices.push(n), now: () => T0, log: (l) => s.logs.push(l) },
+    });
+  return s;
+}
+
+test('公开仓库没有放行：抛错、没有写请求、占位被释放、名额还回', async () => {
+  const { github, calls } = githubOverFetch({ isPrivate: false, allowPublic: false });
+  const s = setupWith(github);
+  await assert.rejects(s.run(), /没有显式放行/);
+  assert.deepEqual(calls, ['GET']);
+  assert.equal(s.store.items.has(PK), false);
+  assert.equal(s.store.quota.get(FEEDBACK_QUOTA).new_issues, 0);
+});
+
+test('公开仓库放行后正常开出；私有仓库不受开关影响', async () => {
+  for (const [isPrivate, allowPublic] of [[false, true], [true, false]]) {
+    const { github } = githubOverFetch({ isPrivate, allowPublic });
+    const r = await setupWith(github).run();
+    assert.deepEqual(r, { status: 'created', issueNumber: 9, issueUrl: 'https://github.com/o/r/issues/9' });
+  }
+});
+
+test('查不到仓库可见性时一律拒绝', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 404, text: async () => '{"message":"Not Found"}' });
+  const github = createGithub({ repo: 'o/r', getToken: async () => 'tok', allowPublic: true, fetchImpl });
+  await assert.rejects(setupWith(github).run(), /404/);
 });
