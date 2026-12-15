@@ -24,11 +24,11 @@
 - [x] 4.4 用合成日志验证错误 Issue：按 `deploy/README.md` 里的合成日志命令写一条。验证：几分钟内开出新 Issue，`gh issue view <编号> --json labels` 里的标签恰好是 `project:mysecretary` 和 `source:cloudwatch`；验完把它关闭。
 - [x] 4.5 用合成反馈验证反馈 Issue：沿用上线时的做法，用 `deploy/admin-run-sql.sh` 往 `user_feedback` 插一条假数据行（内容只放假数据，别含真实邮箱）。验证：一分钟内开出 Issue，标签恰好是 `project:mysecretary` 和 `source:ui-user-feedback`，正文表格里有「分类」一行，库里该行是 `created` 且 `issue_number` 对得上；验完关闭 Issue、删掉这行。
 - [x] 4.6 给 #29 换标签：`gh issue edit 29 --repo CurryXuXiaoGang/mysecretary --add-label source:ui-user-feedback --remove-label user-feedback --remove-label feedback:idea`。验证：`gh issue view 29 --json labels` 里恰好是 `project:mysecretary` 和 `source:ui-user-feedback`。
-- [ ] 4.7 （你来确认，阻塞项）agent 规则收尾：去掉 `auto-triage` 和 `user-feedback`，只处理 open 且带 `source:cloudwatch` 或 `source:ui-user-feedback` 的 Issue。验证：你在 agent 的配置里能看到，并告诉我；规则里没有任何按旧标签排除或放行的写法。
+- [x] 4.7 （你来确认，阻塞项）agent 规则收尾：去掉 `auto-triage` 和 `user-feedback`，只处理 open 且带 `source:cloudwatch` 或 `source:ui-user-feedback` 的 Issue。验证：你在 agent 的配置里能看到，并告诉我；规则里没有任何按旧标签排除或放行的写法。
 - [x] 4.8 删除旧标签之前的检查。验证：对 GitHub 默认的 10 个标签，`gh issue list --state all --label "<名字>"` 和 `gh pr list --state all --label "<名字>"` 全部为空；对我们建的 8 个旧标签，开着的 Issue 和 PR 里没有任何一个在用（已关闭的历史合成 Issue #15 到 #27 会因此失去标签，接受）。检查没通过就停下，不删。
-- [ ] 4.9 删除 18 个旧标签：`auto-triage`、`user-feedback`、`feedback:bug`、`feedback:idea`、`feedback:other`、`cat:bug`、`cat:config`、`cat:ignore`，以及 GitHub 默认的 `accessibility`、`bug`、`documentation`、`duplicate`、`enhancement`、`good first issue`、`help wanted`、`invalid`、`question`、`wontfix`（你要保留默认标签的话，这一项只删前 8 个）。用 `gh label delete "<名字>" --yes --repo CurryXuXiaoGang/mysecretary`。验证：`gh label list` 只剩 `project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback`（保留默认标签时则多出那 10 个），`gh issue view 29 --json labels` 仍是两个标签。
+- [x] 4.9 删除 18 个旧标签：`auto-triage`、`user-feedback`、`feedback:bug`、`feedback:idea`、`feedback:other`、`cat:bug`、`cat:config`、`cat:ignore`，以及 GitHub 默认的 `accessibility`、`bug`、`documentation`、`duplicate`、`enhancement`、`good first issue`、`help wanted`、`invalid`、`question`、`wontfix`（你要保留默认标签的话，这一项只删前 8 个）。用 `gh label delete "<名字>" --yes --repo CurryXuXiaoGang/mysecretary`。（实际删了 16 个：`auto-triage` 和 `user-feedback` 在此之前已被你改名成两个 `source:*` 标签，不用删。）验证：`gh label list` 只剩 `project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback`（保留默认标签时则多出那 10 个），`gh issue view 29 --json labels` 仍是两个标签。
 
 ## 5. 收尾
 
-- [ ] 5.1 全量校验。验证：Lambda 测试、`deploy/tests/run.sh`、`openspec validate issue-source-labels --strict` 全部通过。
+- [x] 5.1 全量校验。验证：Lambda 测试、`deploy/tests/run.sh`、`openspec validate issue-source-labels --strict` 全部通过。
 - [ ] 5.2 归档本变更（`/opsx:archive`），把两份增量同步进主规格。验证：`openspec/specs/ops/error-triage/spec.md` 和 `openspec/specs/feedback/issue-sync/spec.md` 里错误 Issue 与反馈 Issue 的标签要求都是新写法，主规格里搜不到「`auto-triage` 标签」作为现行要求的文字。
