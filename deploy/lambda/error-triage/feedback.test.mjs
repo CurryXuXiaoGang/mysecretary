@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateFeedbackEvent, renderFeedbackIssue } from './feedback.mjs';
-import { leaks } from './test-helpers.mjs';
+import { validateFeedbackEvent, renderFeedbackIssue, handleFeedback } from './feedback.mjs';
+import { leaks, memoryStore, fakeGithub } from './test-helpers.mjs';
 
 const goodEvent = (over = {}) => ({
   type: 'feedback',
@@ -86,4 +86,94 @@ test('渲染：普通反馈原样保留', () => {
   const { issue, rec } = renderFeedbackIssue('mysecretary', FB(text));
   assert.equal(rec.withheld, false);
   assert.ok(issue.body.includes(text));
+});
+
+const T0 = Date.parse('2026-12-15T03:00:00.000Z');
+const PK = 'fb#mysecretary#42';
+
+function setup() {
+  const logs = [];
+  const notices = [];
+  const store = memoryStore();
+  const github = fakeGithub();
+  let nowMs = T0;
+  return {
+    logs,
+    notices,
+    store,
+    github,
+    advance: (ms) => {
+      nowMs += ms;
+    },
+    run: (event = goodEvent(), config = { feedbackDailyLimit: 30 }) =>
+      handleFeedback({
+        project: 'mysecretary',
+        event,
+        config,
+        deps: { store, github, notify: async (n) => notices.push(n), now: () => nowMs, log: (l) => logs.push(l) },
+      }),
+  };
+}
+
+const created = (s) => s.github.calls.filter((c) => c.op === 'createIssue');
+
+test('处理：开出 Issue，记录占位，通知邮件只含标题和链接', async () => {
+  const s = setup();
+  const r = await s.run(goodEvent({ content: '第一行摘要\n第二行的细节不该出现在邮件里' }));
+  assert.deepEqual(r, { status: 'created', issueNumber: 1, issueUrl: 'https://github.com/o/curry-issue/issues/1' });
+  assert.equal(created(s).length, 1);
+  assert.deepEqual(created(s)[0].issue.labels, ['project:mysecretary', 'user-feedback', 'feedback:idea']);
+  assert.equal(s.store.items.get(PK).state, 'open');
+  assert.equal(s.store.items.get(PK).issue_number, 1);
+  assert.equal(s.notices.length, 1);
+  assert.equal(s.notices[0].message, `${created(s)[0].issue.title}\nhttps://github.com/o/curry-issue/issues/1`);
+  assert.ok(!s.notices[0].message.includes('第二行的细节'));
+});
+
+test('处理：请求里多出来的用户信息不会进 Issue', async () => {
+  const s = setup();
+  await s.run(goodEvent({ userId: '777', email: 'bob@example.com', nickname: '小明' }));
+  const printed = JSON.stringify(created(s)[0].issue);
+  assert.ok(!printed.includes('777') && !printed.includes('bob@') && !printed.includes('小明'));
+});
+
+test('处理：同一条反馈再来一次，只返回已有的 Issue，不再开、不再发邮件', async () => {
+  const s = setup();
+  await s.run();
+  const again = await s.run();
+  assert.deepEqual(again, { status: 'exists', issueNumber: 1, issueUrl: 'https://github.com/o/curry-issue/issues/1' });
+  assert.equal(created(s).length, 1);
+  assert.equal(s.notices.length, 1);
+});
+
+test('处理：两个并发请求处理同一条反馈，只开出一个 Issue', async () => {
+  const s = setup();
+  const [a, b] = await Promise.all([s.run(), s.run()]);
+  assert.equal(created(s).length, 1);
+  assert.deepEqual([a.status, b.status].sort(), ['created', 'in_progress']);
+});
+
+test('处理：别人正在创建（占位未过期）时返回 in_progress，不开 Issue', async () => {
+  const s = setup();
+  s.store.items.set(PK, { pk: PK, state: 'creating', claimed_at: T0 - 1000, expires_at: Math.floor(T0 / 1000) + 3600 });
+  assert.deepEqual(await s.run(), { status: 'in_progress' });
+  assert.equal(created(s).length, 0);
+});
+
+test('处理：遗留的占位超过 10 分钟就被接管', async () => {
+  const s = setup();
+  s.store.items.set(PK, { pk: PK, state: 'creating', claimed_at: T0 - 11 * 60_000, expires_at: Math.floor(T0 / 1000) + 3600 });
+  assert.equal((await s.run()).status, 'created');
+  assert.equal(created(s).length, 1);
+});
+
+test('处理：开 Issue 失败时抛错并释放占位，重试后成功，最终只有一个 Issue', async () => {
+  const s = setup();
+  s.github.failCreate = true;
+  await assert.rejects(s.run(), /GitHub 503/);
+  assert.equal(s.store.items.has(PK), false);
+  s.github.failCreate = false;
+  assert.equal((await s.run()).status, 'created');
+  assert.equal(s.store.items.get(PK).state, 'open');
+  assert.equal(s.github.calls.length, 2);
 });

@@ -3,6 +3,7 @@
 
 import { redactRecord, withholdIfSuspicious } from './redact.mjs';
 import { buildFeedbackIssue } from './github.mjs';
+import { CLAIM_STALE_MS, TTL_SECONDS } from './triage.mjs';
 
 export const MAX_FEEDBACK_CHARS = 2000;
 
@@ -39,4 +40,51 @@ export function renderFeedbackIssue(project, fb) {
     withheld: rec.withheld,
   });
   return { issue, rec };
+}
+
+// 处理一条反馈：占位（保证同一条只开一个）→ 渲染 → 开 Issue → 记录 → 通知。
+// 外部依赖都从 deps 传入。日志里只有反馈编号和 Issue 编号，不含反馈内容。
+export async function handleFeedback({ project, event, deps }) {
+  const { store, github, notify, now, log } = deps;
+  const fb = validateFeedbackEvent(event);
+  const nowMs = now();
+  const nowSec = Math.floor(nowMs / 1000);
+  const pk = `fb#${project}#${fb.id}`;
+
+  let item = await store.get(pk);
+  if (item && item.expires_at <= nowSec) item = undefined;
+  if (item?.state === 'open') {
+    log(`FEEDBACK exists fb=${fb.id} issue=${item.issue_number}`);
+    return { status: 'exists', issueNumber: item.issue_number, issueUrl: item.issue_url };
+  }
+  if (item?.state === 'creating' && nowMs - item.claimed_at < CLAIM_STALE_MS) {
+    log(`FEEDBACK skipped fb=${fb.id} reason=being-created`);
+    return { status: 'in_progress' };
+  }
+
+  const claimed = await store.claim(
+    pk,
+    { pk, project, fb: fb.id, state: 'creating', claimed_at: nowMs, expires_at: nowSec + TTL_SECONDS },
+    { nowSec, staleBeforeMs: nowMs - CLAIM_STALE_MS },
+  );
+  if (!claimed) {
+    log(`FEEDBACK skipped fb=${fb.id} reason=claim-lost`);
+    return { status: 'in_progress' };
+  }
+
+  const { issue, rec } = renderFeedbackIssue(project, fb);
+
+  let created;
+  try {
+    created = await github.createIssue(issue);
+  } catch (err) {
+    await store.release(pk, nowMs);
+    throw err;
+  }
+
+  await store.finalize(pk, { state: 'open', issue_number: created.number, issue_url: created.url, title: issue.title });
+  log(`FEEDBACK opened fb=${fb.id} issue=${created.number}${rec.withheld ? ` withheld=${rec.checks.join(',')}` : ''}`);
+
+  await notify({ subject: `[${project}] new feedback issue #${created.number}`, message: `${issue.title}\n${created.url}` });
+  return { status: 'created', issueNumber: created.number, issueUrl: created.url };
 }
