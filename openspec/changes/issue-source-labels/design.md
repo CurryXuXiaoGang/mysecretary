@@ -12,7 +12,7 @@
 **Goals:**
 
 - 每个 Lambda 开出的 Issue 只有 `project:<项目名>` 和一个 `source:*`，来源一眼可见。
-- agent 的信任规则能写成一条白名单（`source:cloudwatch`）。
+- agent 的规则能写成一条白名单（带 `source:*` 才处理），并按来源区别对待：`source:cloudwatch` 直接分析修复，`source:ui-user-feedback` 按不可信输入处理。
 - 切换过程中任何中间状态都不会让不可信的反馈 Issue 被当成可信输入。
 
 **Non-Goals:**
@@ -40,16 +40,16 @@ GitHub 对「开 Issue 时带上不存在的标签」的处理取决于令牌权
 ```
 0  归档 add-user-feedback（规格依赖，见 Migration Plan）
 1  建 source:cloudwatch、source:ui-user-feedback 两个标签
-2  agent 规则过渡：白名单同时接受 auto-triage 和 source:cloudwatch，明确不处理其余的   ← 你确认
+2  agent 规则过渡：白名单接受两个 source:* 和旧的 auto-triage、user-feedback，其余一律跳过   ← 你确认
 3  合并代码 PR → 手动 deploy/deploy.sh ops → 用合成日志和合成反馈各验证一次标签
 4  给 #29 加 source:ui-user-feedback，去掉 user-feedback 和 feedback:idea
-5  agent 规则收尾：去掉 auto-triage，只剩 source:cloudwatch                            ← 你确认
+5  agent 规则收尾：去掉旧标签，只剩两个 source:*                                         ← 你确认
 6  检查没有开着的 Issue/PR 在用旧标签（默认标签则完全没人用），再删 18 个旧标签
 ```
 
 为什么这个顺序：
 - 第 2 步先于第 3 步：新 Lambda 一上线，错误 Issue 就带 `source:cloudwatch`，agent 要在这之前就认得它。反过来的话，这段时间的新错误 Issue 会没人修（不危险，但白白耽误）。
-- 第 5、6 步在最后：**旧标签删除后，带旧标签的 Issue 就变成没有标签。** 如果 agent 当前的规则是「排除 `user-feedback`」这种黑名单，删掉 `user-feedback` 后 #29 就会变成可处理的。所以必须确认 agent 的规则是白名单、并且已经只认来源标签，才能删旧标签。这一点 agent 的配置我看不到，由你确认。
+- 第 5、6 步在最后：**旧标签删除后，带旧标签的 Issue 就变成没有标签。** 如果 agent 当前的规则是黑名单（排除某个标签），旧标签删掉后原来带它的 Issue 就落进「没被排除」的那一类，公开仓库里外人手工开的、本来就没有标签的 Issue 也一样。所以必须确认 agent 的规则是白名单（只处理带来源标签的）、并且已经认新标签，才能删旧标签。这一点 agent 的配置我看不到，由你确认。
 - 第 4 步在第 3 步之后：#29 是当前唯一开着的 Issue，来源标签要在旧标签消失之前补上，否则它会没有任何来源标识。
 
 **5. 仓库的标签最终只有 3 个，包括删掉 GitHub 默认的 10 个。**
@@ -74,7 +74,7 @@ GitHub 对「开 Issue 时带上不存在的标签」的处理取决于令牌权
 
 ## Risks / Trade-offs
 
-- **agent 的规则是黑名单，或还留着旧标签的判断** → 第 5、6 步前由你确认规则是白名单且只认 `source:cloudwatch`；这一点在 tasks.md 里是阻塞项。
+- **agent 的规则是黑名单，或还留着旧标签的判断** → 第 5、6 步前由你确认规则是白名单且只认两个 `source:*`；这一点在 tasks.md 里是阻塞项。
 - **标签没建好或令牌无权设置，导致新 Issue 没有来源标签** → 第 1 步先建；第 3 步用合成数据验证标签集合恰好是两个；缺失时 Issue 对 agent 是不可见的（白名单），不会误处理。
 - **删除标签后筛选和链接失效**：你保存的 GitHub 筛选条件或旧链接里的标签名会失效。 → 这是你要求的结果，已在 proposal 里标为 BREAKING。
 - **旧标签一删，已关闭的历史 Issue 变成无标签**：不可恢复（标签历史不留）。 → 都是合成数据，接受。
