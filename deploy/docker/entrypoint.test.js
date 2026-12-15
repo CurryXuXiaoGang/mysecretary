@@ -57,6 +57,25 @@ test('merges the user YAML with the injected secrets and settings', () => {
   assert.equal(config.alipay.notify_url, 'https://mysecretary.curryxu.com/api/billing/alipay/notify');
 });
 
+test('FEEDBACK_SYNC_FUNCTION 注入后写进 feedback.sync_function，覆盖用户 YAML 里手写的值', () => {
+  const env = { ...goodEnv(), FEEDBACK_SYNC_FUNCTION: 'mysecretary-error-triage', APP_CONFIG_YAML: `${USER_YAML}feedback:\n  sync_function: hand-written\n` };
+  const { config, problems } = buildConfig(env);
+  assert.deepEqual(problems, []);
+  assert.equal(config.feedback.sync_function, 'mysecretary-error-triage');
+});
+
+test('没有注入 FEEDBACK_SYNC_FUNCTION 时不生成 feedback 配置（后端只存库）', () => {
+  const { config, problems } = buildConfig(goodEnv());
+  assert.deepEqual(problems, []);
+  assert.equal(config.feedback, undefined);
+});
+
+test('FEEDBACK_SYNC_FUNCTION 是空白或占位时当作没注入', () => {
+  for (const value of ['', '   ', 'YOUR_FUNCTION']) {
+    assert.equal(buildConfig({ ...goodEnv(), FEEDBACK_SYNC_FUNCTION: value }).config.feedback, undefined, JSON.stringify(value));
+  }
+});
+
 test('the user YAML cannot override the fixed cloud settings', () => {
   const env = goodEnv();
   env.APP_CONFIG_YAML = `
