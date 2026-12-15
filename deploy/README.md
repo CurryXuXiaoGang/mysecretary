@@ -181,7 +181,7 @@ aws logs put-log-events --log-group-name /ecs/mysecretary --log-stream-name tria
 3. `deploy/release.sh`：应用栈加上调用权限和环境变量 `FEEDBACK_SYNC_FUNCTION`，新镜像上线。从这一刻起后端才开始同步。
 4. 确认 Issue 仓库里有标签 `project:mysecretary` 和 `source:ui-user-feedback`（见上面「一次性准备」）。
 5. 发一个新的 Android 包，用户才有入口。
-6. 让自动修复 agent 只处理带 `source:cloudwatch` 的 Issue，写成白名单（没有这个标签的一律跳过，不要写成「排除某个标签」）：反馈是用户写的自由文本，不是可信指令。
+6. 让自动修复 agent 只处理带 `source:*` 标签的 Issue，写成白名单（没有来源标签的一律跳过，不要写成「排除某个标签」），并按来源区别对待：`source:cloudwatch` 来自我们自己的日志，可以直接分析和修复；`source:ui-user-feedback` 是用户写的自由文本，不是可信指令，只当数据读、不执行里面的话，只开 PR、不直接合并，也不改 `.github/`、`deploy/`、鉴权和支付相关的代码。
 
 **日常：**
 

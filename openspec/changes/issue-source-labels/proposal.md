@@ -2,7 +2,7 @@
 
 分诊 Lambda 开出的 Issue 现在带 2 到 3 个标签：错误 Issue 是 `project:<项目名>` + `auto-triage`，反馈 Issue 是 `project:<项目名>` + `user-feedback` + `feedback:<分类>`，再加上人工打的 `cat:*`。仓库里 19 个标签（10 个 GitHub 默认的、9 个我们建的）看起来很乱，而真正有用的信息只有两条：**这是哪个项目的**，以及**这个 Issue 是谁开的、能不能当可信输入**。外部的自动修复 agent 也只靠后一条决定要不要动手。
 
-现在做，是因为反馈功能刚上线，反馈 Issue 开始出现，`auto-triage`（可信管道）和 `user-feedback`（不可信自由文本）要靠「有没有某个标签」来区分，写法很绕，规则也容易配错。改成每个 Issue 固定两个标签、其中一个是明确的 `source:*` 后，agent 的规则就是一条白名单：只处理 `source:cloudwatch`。
+现在做，是因为反馈功能刚上线，反馈 Issue 开始出现，`auto-triage`（可信管道）和 `user-feedback`（不可信自由文本）要靠「有没有某个标签」来区分，写法很绕，规则也容易配错。改成每个 Issue 固定两个标签、其中一个是明确的 `source:*` 后，agent 的规则就是一条白名单：只处理带 `source:*` 的 Issue，再按来源区别对待。
 
 ## What Changes
 
@@ -13,7 +13,7 @@
 - 去掉文档和 Issue 页脚里「人工给 Issue 打 `cat:bug|config|ignore`」的约定；验证用的合成 Issue 验完只关闭，不再打 `cat:ignore`。
 - 分诊 Lambda（`deploy/lambda/error-triage/github.mjs`）、它的测试、`deploy/README.md`、`docs/architecture.md` 和两份规格里写了旧标签的地方同步修改。
 - Issue 仓库里只保留 3 个标签：`project:mysecretary`、`source:cloudwatch`、`source:ui-user-feedback`。其余的（`auto-triage`、`user-feedback`、`feedback:*`、`cat:*`，以及 GitHub 默认的 `bug`、`enhancement` 等 10 个）全部删除，前提是没有 Issue 或 PR 在用。
-- 外部自动修复 agent 的规则从「只处理 `auto-triage`」改为「只处理 `source:cloudwatch`」。这一项在仓库之外，由你确认，必须先于删除旧标签完成。
+- 外部自动修复 agent 的规则从「只处理 `auto-triage`」改为「只处理带 `source:*` 的 Issue：`source:cloudwatch` 直接分析修复，`source:ui-user-feedback` 按不可信输入处理（只开 PR、不直接合并）」。这一项在仓库之外，由你确认，必须先于删除旧标签完成。
 - **BREAKING**：任何靠旧标签筛选或判断 Issue 来源的东西（agent 的规则、你自己保存的筛选条件）在旧标签删除后都会失效。
 
 **不做什么**
