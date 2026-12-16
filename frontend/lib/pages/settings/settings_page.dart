@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/task_reminder_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/task_reminder/reminder_permissions.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
 import 'delete_account_dialog.dart';
@@ -17,14 +19,27 @@ class SettingsPage extends ConsumerStatefulWidget {
   ConsumerState<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends ConsumerState<SettingsPage> {
+class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Always refresh in background; cached value shows instantly if available.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(billingProvider.notifier).refresh();
+      ref.read(reminderStatusProvider.notifier).refresh();
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) ref.read(reminderStatusProvider.notifier).refresh();
   }
 
   Future<void> _pickUserAvatar() async {
@@ -165,6 +180,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     _buildNavTile(icon: Icons.calendar_month_rounded,
                         title: '系统日历权限', subtitle: '允许写入任务到系统日历',
                         onTap: () => openAppSettings()),
+                    _buildReminderTile(context),
                   ]),
                   const SizedBox(height: 12),
 
@@ -282,6 +298,79 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       trailing: Icon(Icons.chevron_right, color: context.colors.textWeak, size: 20),
       onTap: onTap,
     );
+  }
+
+  Widget _buildReminderTile(BuildContext context) {
+    final status = ref.watch(reminderStatusProvider);
+    if (!status.supported) return const SizedBox.shrink();
+    final c = context.colors;
+    final permissionOff = status.enabled && status.access != NotificationAccess.granted;
+    final inexact = status.active && !status.exactAvailable;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildSwitchTile(
+          icon: Icons.notifications_active_outlined,
+          title: '任务提醒',
+          subtitle: permissionOff ? '通知权限已关闭' : '任务开始时发一条通知',
+          value: status.enabled,
+          onChanged: _toggleReminder,
+        ),
+        if (permissionOff)
+          Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 8),
+            child: TextButton(
+              onPressed: () => ref.read(taskReminderSchedulerProvider).openNotificationSettings(),
+              child: const Text('去系统设置'),
+            ),
+          ),
+        if (inexact) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text('精确提醒未开启，通知可能晚几分钟', style: AppText.caption.copyWith(color: c.textWeak)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 16, bottom: 8),
+            child: TextButton(
+              onPressed: () => ref.read(taskReminderSchedulerProvider).openExactAlarmSettings(),
+              child: const Text('去开启精确提醒'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _toggleReminder(bool on) async {
+    final notifier = ref.read(reminderStatusProvider.notifier);
+    if (!on) {
+      await notifier.disable();
+      return;
+    }
+    final status = await notifier.enable();
+    if (!mounted || status.active) return;
+    if (status.access == NotificationAccess.permanentlyDenied) {
+      await _askOpenNotificationSettings();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('未授予通知权限，任务提醒未开启')),
+      );
+    }
+  }
+
+  Future<void> _askOpenNotificationSettings() async {
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('任务提醒'),
+        content: const Text('需要通知权限才能在任务开始时提醒你，请到系统设置里开启'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('去设置')),
+        ],
+      ),
+    );
+    if (open == true) await ref.read(taskReminderSchedulerProvider).openNotificationSettings();
   }
 
   Widget _buildSwitchTile({
