@@ -45,6 +45,10 @@ class TaskReminderScheduler {
     return _serial(_platform.cancelAllIncludingShown);
   }
 
+  Future<void> init({required void Function(String taskId) onTap}) => _platform.init(onTap: onTap);
+
+  Future<String?> launchTaskId() => _platform.launchTaskId();
+
   Future<bool> exactAvailable() => _platform.canScheduleExact();
 
   Future<void> openExactAlarmSettings() => _permissions.openExactAlarmSettings();

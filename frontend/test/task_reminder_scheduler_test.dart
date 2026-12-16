@@ -164,4 +164,15 @@ void main() {
     await makeScheduler(platform, permissions: permissions).openExactAlarmSettings();
     expect(permissions.openExactAlarmSettingsCalls, 1);
   });
+
+  test('init 把点击回调交给平台，launchTaskId 返回冷启动的任务编号', () async {
+    final s = makeScheduler(platform);
+    String? tapped;
+    await s.init(onTap: (id) => tapped = id);
+    platform.onTap!('abc');
+    expect(tapped, 'abc');
+
+    platform.launchId = 'xyz';
+    expect(await s.launchTaskId(), 'xyz');
+  });
 }
