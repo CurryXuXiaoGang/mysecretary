@@ -7,6 +7,29 @@ import 'reminder_platform.dart';
 import 'reminder_preference.dart';
 import 'reminder_rules.dart';
 
+class ReminderStatus {
+  const ReminderStatus({
+    required this.supported,
+    required this.enabled,
+    required this.access,
+    required this.exactAvailable,
+  });
+
+  final bool supported;
+  final bool enabled;
+  final NotificationAccess access;
+  final bool exactAvailable;
+
+  static const unsupported = ReminderStatus(
+    supported: false,
+    enabled: false,
+    access: NotificationAccess.denied,
+    exactAvailable: false,
+  );
+
+  bool get active => supported && enabled && access == NotificationAccess.granted;
+}
+
 class TaskReminderScheduler {
   static final TaskReminderScheduler shared = TaskReminderScheduler(
     platform: LocalNotificationsPlatform(),
@@ -58,6 +81,33 @@ class TaskReminderScheduler {
   Future<String?> launchTaskId() async => _supported ? _platform.launchTaskId() : null;
 
   Future<bool> exactAvailable() async => _supported && await _platform.canScheduleExact();
+
+  Future<ReminderStatus> status() async {
+    if (!_supported) return ReminderStatus.unsupported;
+    return ReminderStatus(
+      supported: true,
+      enabled: await _preference.isEnabled(),
+      access: await _permissions.notificationAccess(),
+      exactAvailable: await _platform.canScheduleExact(),
+    );
+  }
+
+  Future<ReminderStatus> enable() async {
+    if (!_supported) return ReminderStatus.unsupported;
+    var access = await _permissions.notificationAccess();
+    if (access == NotificationAccess.denied) access = await _permissions.requestNotification();
+    if (access == NotificationAccess.granted) await _preference.setEnabled(true);
+    return status();
+  }
+
+  Future<ReminderStatus> disable() async {
+    if (!_supported) return ReminderStatus.unsupported;
+    await _preference.setEnabled(false);
+    await _serial(_cancelPending);
+    return status();
+  }
+
+  Future<void> openNotificationSettings() => _permissions.openNotificationSettings();
 
   Future<void> openExactAlarmSettings() => _permissions.openExactAlarmSettings();
 
