@@ -1,7 +1,7 @@
 ## 1. 判断「已排好的日子」（纯函数，不连数据库）
 
-- [ ] 1.1 新增 `backend/src/batch-compute/planned-days.spec.ts`，先写测试：`source=2`、`source=3` 的任务让它所在日期算已排好；`source=1` 不算；状态为未完成、已完成、已取消都算；多个日期、同一天多条任务、空输入各一例。验证：在 `backend` 下运行 `npx vitest run src/batch-compute/planned-days.spec.ts`，因为还没有实现而失败（红）。
-- [ ] 1.2 新增 `backend/src/batch-compute/planned-days.ts`，导出从 `existingDayTasks` 得出「已排好日期集合」的函数，风格与同目录的 `manual-task-conflict.ts` 一致。验证：1.1 的测试全部通过（绿）。
+- [x] 1.1 新增 `backend/src/batch-compute/planned-days.spec.ts`，先写测试：`source=2`、`source=3` 的任务让它所在日期算已排好；`source=1` 不算；状态为未完成、已完成、已取消都算；多个日期、同一天多条任务、空输入各一例。验证：在 `backend` 下运行 `npx vitest run src/batch-compute/planned-days.spec.ts`，因为还没有实现而失败（红）。
+- [x] 1.2 新增 `backend/src/batch-compute/planned-days.ts`，导出从 `existingDayTasks` 得出「已排好日期集合」的函数，风格与同目录的 `manual-task-conflict.ts` 一致。验证：1.1 的测试全部通过（绿）。
 
 ## 2. 改写 `writeTasks`（对应规格「只给还没有系统任务的日子排期」和「不覆盖用户手动创建的任务」）
 
