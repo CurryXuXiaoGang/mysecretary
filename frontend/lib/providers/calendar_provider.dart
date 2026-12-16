@@ -1,8 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 import '../models/task.dart';
 import '../services/api_service.dart';
 import '../services/calendar_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../services/task_reminder/task_reminder_scheduler.dart';
 
 class CalendarState {
   final DateTime selectedDate;
@@ -40,11 +41,22 @@ class CalendarState {
 }
 
 class CalendarNotifier extends StateNotifier<CalendarState> {
-  CalendarNotifier()
-      : super(CalendarState(selectedDate: DateTime.now()));
+  CalendarNotifier({
+    Future<List<Task>> Function()? fetchUpcoming,
+    Future<bool> Function(List<Task>)? syncCalendar,
+    Future<void> Function(List<Task>)? scheduleReminders,
+    Future<void> Function(String date, int taskCount, int status)? reportAck,
+  })  : _fetchUpcoming = fetchUpcoming ?? ApiService().getUpcomingTasks,
+        _syncCalendar = syncCalendar ?? CalendarService().syncTasks,
+        _scheduleReminders = scheduleReminders ?? TaskReminderScheduler.shared.reschedule,
+        _reportAck = reportAck ?? ApiService().reportCalendarSyncAck,
+        super(CalendarState(selectedDate: DateTime.now()));
 
   final _api = ApiService();
-  final _calSvc = CalendarService();
+  final Future<List<Task>> Function() _fetchUpcoming;
+  final Future<bool> Function(List<Task>) _syncCalendar;
+  final Future<void> Function(List<Task>) _scheduleReminders;
+  final Future<void> Function(String date, int taskCount, int status) _reportAck;
 
   Future<void> init() async {
     await loadMonthMarks();
@@ -78,13 +90,19 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
 
   // 同步今天起 30 天内的所有任务到系统日历，返回同步条数（-1=失败）
   Future<int> syncToday() async {
-    final tasks = await _api.getUpcomingTasks();
-    final success = await _calSvc.syncTasks(tasks);
+    final tasks = await _fetchUpcoming();
+    final reminders = _runReminders(tasks);
+    var success = false;
+    try {
+      success = await _syncCalendar(tasks);
+    } finally {
+      await reminders;
+    }
 
     if (success) {
       final today = _dateToStr(DateTime.now());
       final withTime = tasks.where((t) => t.startTime != null && t.endTime != null).length;
-      await _api.reportCalendarSyncAck(today, withTime, 1);
+      await _reportAck(today, withTime, 1);
       final now = DateTime.now();
       final todayNorm = DateTime(now.year, now.month, now.day);
       final todayTasks = tasks.where((t) {
@@ -97,6 +115,14 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
       return withTime;
     }
     return -1;
+  }
+
+  Future<void> _runReminders(List<Task> tasks) async {
+    try {
+      await _scheduleReminders(tasks);
+    } catch (e) {
+      debugPrint('任务通知调度失败: $e');
+    }
   }
 
   String _dateToStr(DateTime d) =>

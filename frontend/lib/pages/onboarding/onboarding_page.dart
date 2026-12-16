@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/task_reminder_provider.dart';
 import '../../services/legal_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -23,6 +24,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   String _workStart = '09:00';
   String _workEnd = '18:00';
   bool _calendarPermissionGranted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(reminderStatusProvider.notifier).refresh();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -219,6 +228,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
             ),
           ),
           const SizedBox(height: 16),
+          _buildReminderCard(),
+          const SizedBox(height: 16),
           Text('你可以稍后在"我的"页面重新开启此权限', style: AppText.caption.copyWith(color: c.textWeak)),
         ],
       ),
@@ -228,6 +239,52 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Future<void> _requestCalendarPermission() async {
     final status = await Permission.calendarWriteOnly.request();
     setState(() => _calendarPermissionGranted = status.isGranted);
+  }
+
+  Widget _buildReminderCard() {
+    final status = ref.watch(reminderStatusProvider);
+    if (!status.supported) return const SizedBox.shrink();
+    final c = context.colors;
+    final on = status.active;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(color: c.primarySoft, borderRadius: AppRadius.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.notifications_active_outlined, color: c.primary, size: 32),
+          const SizedBox(height: 12),
+          Text('任务提醒', style: AppText.heading.copyWith(color: c.textPrimary)),
+          const SizedBox(height: 4),
+          Text('任务开始时发一条通知，只显示任务标题', style: AppText.body.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              key: const Key('enable-reminder'),
+              onPressed: on ? null : _enableReminder,
+              child: Text(on ? '已开启 ✓' : '开启任务提醒'),
+            ),
+          ),
+          if (on && !status.exactAvailable) ...[
+            const SizedBox(height: 12),
+            Text('精确提醒未开启，通知可能晚几分钟', style: AppText.caption.copyWith(color: c.textWeak)),
+            TextButton(
+              onPressed: () => ref.read(taskReminderSchedulerProvider).openExactAlarmSettings(),
+              child: const Text('去开启精确提醒'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _enableReminder() async {
+    final status = await ref.read(reminderStatusProvider.notifier).enable();
+    if (!mounted || status.active) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('未授予通知权限，任务提醒未开启')),
+    );
   }
 
   Future<void> _next() async {
