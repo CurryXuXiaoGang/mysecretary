@@ -64,6 +64,7 @@ void main() {
   Future<void> pumpSettings(WidgetTester tester, List<int> cleared, int deleteStatus) async {
     final http = FakeHttp()..statusOf = (options) => options.method == 'DELETE' ? deleteStatus : 200;
     ApiService().init(httpClientAdapter: http);
+    addTearDown(() => ApiService().init(httpClientAdapter: FakeHttp()));
     tester.view.physicalSize = const Size(800, 3200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
