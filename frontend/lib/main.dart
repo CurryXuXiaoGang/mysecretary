@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'services/api_service.dart';
 import 'services/legal_service.dart';
 import 'providers/auth_provider.dart';
+import 'providers/task_reminder_provider.dart';
+import 'services/task_reminder/task_reminder_scheduler.dart';
+import 'widgets/pending_task_opener.dart';
 import 'providers/billing_provider.dart';
 import 'providers/legal_provider.dart';
 import 'pages/login/login_page.dart';
@@ -28,6 +31,14 @@ Future<void> main() async {
 
   final container = ProviderContainer();
   ApiService().init(onSessionExpired: () => container.read(authProvider.notifier).sessionExpired());
+
+  try {
+    final reminders = TaskReminderScheduler.shared;
+    await reminders.init(onTap: (id) => container.read(pendingTaskOpenProvider.notifier).state = id);
+    container.read(pendingTaskOpenProvider.notifier).state = await reminders.launchTaskId();
+  } catch (e) {
+    debugPrint('任务通知初始化失败: $e');
+  }
 
   // 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
   // token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页
@@ -160,6 +171,7 @@ class MySecretaryApp extends ConsumerWidget {
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.system,
       routerConfig: router,
+      builder: (context, child) => PendingTaskOpener(router: router, child: child ?? const SizedBox.shrink()),
     );
   }
 }

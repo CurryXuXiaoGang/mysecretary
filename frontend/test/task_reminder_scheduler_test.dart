@@ -1,0 +1,211 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/task.dart';
+import 'package:mysecretary/services/task_reminder/reminder_permissions.dart';
+import 'package:mysecretary/services/task_reminder/reminder_preference.dart';
+import 'package:mysecretary/services/task_reminder/reminder_rules.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/reminder_fakes.dart';
+import 'support/task_fixtures.dart';
+
+Task task(String id, {String start = '15:00', int status = 1}) =>
+    makeTask(id: id, title: '任务$id', startTime: start, endTime: '23:30', status: status);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late FakeReminderPlatform platform;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({ReminderPreference.key: true});
+    platform = FakeReminderPlatform();
+  });
+
+  test('给符合条件的任务在开始时刻安排一条通知，只带标题和任务编号', () async {
+    await makeScheduler(platform).reschedule([task('a')]);
+
+    final r = platform.pending[reminderIdOf('a')]!;
+    expect(r.title, '任务a');
+    expect(r.at, DateTime(2026, 12, 16, 15));
+    expect(r.taskId, 'a');
+    expect(r.exact, isTrue);
+  });
+
+  test('连续同步两次，同一任务只有一条待发通知', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    await s.reschedule([task('a')]);
+
+    expect(platform.pending, hasLength(1));
+    expect(platform.cancelCalls, [reminderIdOf('a')]);
+  });
+
+  test('任务改了时间后，只剩新时间', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a', start: '15:00')]);
+    await s.reschedule([task('a', start: '16:00')]);
+
+    expect(platform.pending, hasLength(1));
+    expect(platform.pending.values.single.at, DateTime(2026, 12, 16, 16));
+  });
+
+  test('任务变成已完成后，待发通知被取消', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    await s.reschedule([task('a', status: 2)]);
+
+    expect(platform.pending, isEmpty);
+  });
+
+  test('两次调度几乎同时发起，只执行最新一次，不重复', () async {
+    final s = makeScheduler(platform);
+    await Future.wait([
+      s.reschedule([task('a')]),
+      s.reschedule([task('a'), task('b')]),
+    ]);
+
+    expect(platform.pending.keys.toSet(), {reminderIdOf('a'), reminderIdOf('b')});
+    expect(platform.scheduleLog, hasLength(2));
+  });
+
+  test('已经弹出、留在通知栏里的通知不会被后续调度取消', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    platform.fire(reminderIdOf('a'));
+
+    await s.reschedule([]);
+
+    expect(platform.shown, {reminderIdOf('a')});
+    expect(platform.cancelCalls, isNot(contains(reminderIdOf('a'))));
+  });
+
+  test('开关关闭时清掉待发通知，不再安排', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    SharedPreferences.setMockInitialValues({ReminderPreference.key: false});
+
+    await s.reschedule([task('a')]);
+
+    expect(platform.pending, isEmpty);
+  });
+
+  test('通知权限被关闭时不安排', () async {
+    final permissions = FakeReminderPermissions()..access = NotificationAccess.denied;
+
+    await makeScheduler(platform, permissions: permissions).reschedule([task('a')]);
+
+    expect(platform.pending, isEmpty);
+  });
+
+  test('平台抛错不会让调度链卡死，下一次照常执行', () async {
+    final s = makeScheduler(platform);
+    platform.failScheduleWith = StateError('boom');
+    await s.reschedule([task('a')]);
+    expect(platform.pending, isEmpty);
+
+    platform.failScheduleWith = null;
+    await s.reschedule([task('a')]);
+    expect(platform.pending, hasLength(1));
+  });
+
+  test('clearAll 连已弹出的一起清，并丢弃排队中的调度', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    platform.fire(reminderIdOf('a'));
+
+    final queued = s.reschedule([task('b')]);
+    final cleared = s.clearAll();
+    await Future.wait([queued, cleared]);
+
+    expect(platform.pending, isEmpty);
+    expect(platform.shown, isEmpty);
+    expect(platform.cancelAllCalls, 1);
+  });
+
+  test('成功取回但列表为空时，旧的待发通知被全部取消', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a'), task('b')]);
+    expect(platform.pending, hasLength(2));
+
+    await s.reschedule([]);
+
+    expect(platform.pending, isEmpty);
+    expect(platform.cancelCalls, hasLength(2));
+  });
+
+  test('精确闹钟不可用时仍安排通知，但用非精确方式', () async {
+    platform.exactAvailable = false;
+
+    await makeScheduler(platform).reschedule([task('a')]);
+
+    expect(platform.pending.values.single.exact, isFalse);
+  });
+
+  test('授予精确闹钟后，下一次调度恢复精确方式', () async {
+    final s = makeScheduler(platform);
+    platform.exactAvailable = false;
+    await s.reschedule([task('a')]);
+    expect(platform.pending.values.single.exact, isFalse);
+
+    platform.exactAvailable = true;
+    await s.reschedule([task('a')]);
+
+    expect(platform.pending.values.single.exact, isTrue);
+  });
+
+  test('exactAvailable() 反映平台能力', () async {
+    final s = makeScheduler(platform);
+    platform.exactAvailable = false;
+    expect(await s.exactAvailable(), isFalse);
+    platform.exactAvailable = true;
+    expect(await s.exactAvailable(), isTrue);
+  });
+
+  test('openExactAlarmSettings() 转给权限层', () async {
+    final permissions = FakeReminderPermissions();
+    await makeScheduler(platform, permissions: permissions).openExactAlarmSettings();
+    expect(permissions.openExactAlarmSettingsCalls, 1);
+  });
+
+  test('init 把点击回调交给平台，launchTaskId 返回冷启动的任务编号', () async {
+    final s = makeScheduler(platform);
+    String? tapped;
+    await s.init(onTap: (id) => tapped = id);
+    platform.onTap!('abc');
+    expect(tapped, 'abc');
+
+    platform.launchId = 'xyz';
+    expect(await s.launchTaskId(), 'xyz');
+  });
+
+  test('换账号：用户 A 的待发通知在用户 B 第一次调度后全部消失', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a1'), task('a2')]);
+
+    await s.reschedule([task('b1')]);
+
+    expect(platform.pending.keys.toSet(), {reminderIdOf('b1')});
+  });
+
+  test('不支持的平台（iOS）上不碰平台层，也不申请权限', () async {
+    final permissions = FakeReminderPermissions();
+    final s = makeScheduler(platform, permissions: permissions, supported: false);
+
+    await s.reschedule([task('a')]);
+    await s.clearAll();
+    await s.init(onTap: (_) {});
+    expect(await s.launchTaskId(), isNull);
+    expect(await s.exactAvailable(), isFalse);
+
+    expect(platform.calls, 0);
+    expect(permissions.requestCalls, 0);
+  });
+
+  test('老用户（从未设置过开关）：同步只清空待发，不申请权限，也不安排通知', () async {
+    SharedPreferences.setMockInitialValues({});
+    final permissions = FakeReminderPermissions()..access = NotificationAccess.denied;
+
+    await makeScheduler(platform, permissions: permissions).reschedule([task('a')]);
+
+    expect(permissions.requestCalls, 0);
+    expect(platform.pending, isEmpty);
+  });
+}

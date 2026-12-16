@@ -64,6 +64,20 @@ class Task {
     }
   }
 
+  DateTime? get startAt => _localMoment(periodStart, startTime);
+  DateTime? get endAt => _localMoment(periodStart, endTime);
+
+  static DateTime? _localMoment(String periodStart, String? time) {
+    if (time == null) return null;
+    final date = DateTime.tryParse(periodStart);
+    final parts = time.split(':');
+    if (date == null || parts.length < 2) return null;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return null;
+    return DateTime(date.year, date.month, date.day, hour, minute);
+  }
+
   bool get isCompleted => status == 2;
   bool get isCancelled => status == 3;
 

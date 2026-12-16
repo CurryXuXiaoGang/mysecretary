@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/user.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
+import '../services/task_reminder/task_reminder_scheduler.dart';
 
 class AuthState {
   final AppUser? user;
@@ -22,7 +23,11 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier() : super(const AuthState());
+  AuthNotifier({Future<void> Function()? onSignedOut})
+      : _onSignedOut = onSignedOut ?? TaskReminderScheduler.shared.clearAll,
+        super(const AuthState());
+
+  final Future<void> Function() _onSignedOut;
 
   final _api = ApiService();
   static const _channel = MethodChannel('com.example.mysecretary/speech');
@@ -92,6 +97,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> logout() async {
     await _api.logout();
     state = const AuthState();
+    await _onSignedOut();
   }
 
   // 刷新 token 被后端拒绝：本地令牌已由 ApiService 清掉，这里把登录态也置空

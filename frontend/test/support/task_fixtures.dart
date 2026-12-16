@@ -1,0 +1,27 @@
+import 'package:mysecretary/models/task.dart';
+
+Task makeTask({
+  String id = 't1',
+  int level = 4,
+  String title = '开会',
+  String periodStart = '2026-12-16',
+  String? startTime = '15:00',
+  String? endTime = '16:00',
+  int status = 1,
+  int source = 1,
+}) =>
+    Task(
+      id: id,
+      userId: 'u1',
+      level: level,
+      title: title,
+      periodStart: periodStart,
+      periodEnd: periodStart,
+      startTime: startTime,
+      endTime: endTime,
+      status: status,
+      source: source,
+      syncedToSystemCalendar: false,
+      createdAt: DateTime(2026, 12, 1),
+      updatedAt: DateTime(2026, 12, 1),
+    );
