@@ -55,7 +55,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 
 ### 任务通知（Android）
 
-- 构建：本地通知插件需要核心库脱糖（`isCoreLibraryDesugaringEnabled`）和 `multiDexEnabled`，发布包用 `android/app/proguard-rules.pro` 保留 Gson 相关类，都已经在 `android/app/build.gradle.kts` 里配好；清单里除上面的权限外，还有插件的两个接收器（到点发出、开机恢复）。
+- 构建：本地通知插件需要核心库脱糖（`isCoreLibraryDesugaringEnabled`）和 `multiDexEnabled`，发布包用 `android/app/proguard-rules.pro` 保留 Gson 相关类，都已经在 `android/app/build.gradle.kts` 里配好；清单里除上面的权限外，还有插件的两个接收器（到点发出、开机恢复）。**发布包默认开着资源收缩**，通知小图标 `ic_stat_task` 只在 Dart 里按名字引用，会被当成没用的资源删掉，通知就静默不显示（调试包不收缩，所以看不出来）；所以要保留 `android/app/src/main/res/raw/keep.xml`。改了图标名或加了别的按名字引用的资源，要同步改它；可以用 `aapt2 dump resources app-release.apk | grep ic_stat_task` 检查发布包里图标还在不在。
 - 授权：Android 13 起要用户允许通知权限。`USE_EXACT_ALARM` 在 Android 13 及以上装上就授予，不用用户去系统设置里开（官方文档如此；在荣耀 MagicOS 10 / Android 16 上用 `dumpsys package` 实测 `granted=true`）。拿不到精确闹钟时通知改用非精确方式，可能晚几分钟，「我的」页会提示并给跳转入口。
 - 开关：「任务提醒」只存在本设备，默认关闭；新用户在引导页授权后自动开，老用户升级后要自己在「我的」页打开，App 不会主动弹权限窗口。
 - 已验证：在荣耀 VKI-AN00（MagicOS 10 / Android 16）上，打开开关并授权后通知按时弹出；开关没打开时不弹，也不请求权限。
