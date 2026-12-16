@@ -119,9 +119,11 @@ TaskReminderScheduler makeScheduler(
   FakeReminderPlatform platform, {
   FakeReminderPermissions? permissions,
   DateTime? now,
+  bool supported = true,
 }) =>
     TaskReminderScheduler(
       platform: platform,
       permissions: permissions ?? FakeReminderPermissions(),
+      supported: supported,
       now: () => now ?? DateTime(2026, 12, 16, 14),
     );

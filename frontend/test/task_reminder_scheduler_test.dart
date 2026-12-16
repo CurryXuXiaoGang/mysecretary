@@ -175,4 +175,18 @@ void main() {
     platform.launchId = 'xyz';
     expect(await s.launchTaskId(), 'xyz');
   });
+
+  test('不支持的平台（iOS）上不碰平台层，也不申请权限', () async {
+    final permissions = FakeReminderPermissions();
+    final s = makeScheduler(platform, permissions: permissions, supported: false);
+
+    await s.reschedule([task('a')]);
+    await s.clearAll();
+    await s.init(onTap: (_) {});
+    expect(await s.launchTaskId(), isNull);
+    expect(await s.exactAvailable(), isFalse);
+
+    expect(platform.calls, 0);
+    expect(permissions.requestCalls, 0);
+  });
 }

@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import '../../models/task.dart';
 import 'local_notifications_platform.dart';
@@ -16,21 +17,25 @@ class TaskReminderScheduler {
     required ReminderPlatform platform,
     required ReminderPermissions permissions,
     ReminderPreference preference = const ReminderPreference(),
+    bool? supported,
     DateTime Function()? now,
   })  : _platform = platform,
         _permissions = permissions,
         _preference = preference,
+        _supported = supported ?? Platform.isAndroid,
         _now = now ?? DateTime.now;
 
   final ReminderPlatform _platform;
   final ReminderPermissions _permissions;
   final ReminderPreference _preference;
+  final bool _supported;
   final DateTime Function() _now;
 
   Future<void> _tail = Future.value();
   List<Task>? _queued;
 
   Future<void> reschedule(List<Task> tasks) {
+    if (!_supported) return Future.value();
     _queued = tasks;
     return _serial(() async {
       final next = _queued;
@@ -41,15 +46,18 @@ class TaskReminderScheduler {
   }
 
   Future<void> clearAll() {
+    if (!_supported) return Future.value();
     _queued = null;
     return _serial(_platform.cancelAllIncludingShown);
   }
 
-  Future<void> init({required void Function(String taskId) onTap}) => _platform.init(onTap: onTap);
+  Future<void> init({required void Function(String taskId) onTap}) async {
+    if (_supported) await _platform.init(onTap: onTap);
+  }
 
-  Future<String?> launchTaskId() => _platform.launchTaskId();
+  Future<String?> launchTaskId() async => _supported ? _platform.launchTaskId() : null;
 
-  Future<bool> exactAvailable() => _platform.canScheduleExact();
+  Future<bool> exactAvailable() async => _supported && await _platform.canScheduleExact();
 
   Future<void> openExactAlarmSettings() => _permissions.openExactAlarmSettings();
 
