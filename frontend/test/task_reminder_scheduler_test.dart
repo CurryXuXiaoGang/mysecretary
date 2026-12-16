@@ -119,4 +119,15 @@ void main() {
     expect(platform.shown, isEmpty);
     expect(platform.cancelAllCalls, 1);
   });
+
+  test('成功取回但列表为空时，旧的待发通知被全部取消', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a'), task('b')]);
+    expect(platform.pending, hasLength(2));
+
+    await s.reschedule([]);
+
+    expect(platform.pending, isEmpty);
+    expect(platform.cancelCalls, hasLength(2));
+  });
 }
