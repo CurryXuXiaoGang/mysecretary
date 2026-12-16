@@ -66,9 +66,10 @@
 ### 6. 权限方案：通知权限必须有；精确闹钟尽量零操作，缺了就降级
 
 - 通知：声明通知权限（Android 13 起需要运行时申请，13 以下默认有）。用 `permission_handler` 申请和查询，它已经在依赖里。
-- 精确闹钟：同时声明两种权限——`SCHEDULE_EXACT_ALARM`（只在 Android 12 / 12L 生效，系统默认授予；`maxSdkVersion=32`）和 `USE_EXACT_ALARM`（Android 13 起，安装即授予、用户不能撤销，不需要用户去系统设置里开）。**这是我对 Android 文档的记忆，没能联网核实，实施第一步要对照官方文档和真机确认**（见 tasks 的 1.1 和 5.1）。
-  - 如果核实下来 `USE_EXACT_ALARM` 在 Android 14 上确实安装即授予：用户基本不会看到「精确提醒未开启」的提示，这是理想情况。
-  - 如果不成立：只声明 `SCHEDULE_EXACT_ALARM`（不设 `maxSdkVersion`），Android 14 起要用户去系统「闹钟和提醒」里手动开。规格里的降级和提示行为本来就覆盖了这一点，所以不需要改规格，只改清单和一行判断。
+- 精确闹钟：同时声明两种权限——`SCHEDULE_EXACT_ALARM`（只在 Android 12 / 12L 生效，系统默认授予；`maxSdkVersion=32`）和 `USE_EXACT_ALARM`（Android 13 起，安装即授予、用户不能撤销，不需要用户去系统设置里开）。**已核实（2026-12-16，对照 <https://developer.android.com/about/versions/14/changes/schedule-exact-alarms> 和 <https://developer.android.com/reference/android/Manifest.permission#USE_EXACT_ALARM>）**：
+  - `SCHEDULE_EXACT_ALARM`：Android 14 起对新装应用（targeting Android 13+）默认不授予，确认 `maxSdkVersion="32"` 的设计正确（仅在 Android 12 / 12L 下走此权限）。
+  - `USE_EXACT_ALARM`：官方文档确认「The `USE_EXACT_ALARM` permission will be granted on install」，属于 normal permission，安装即授予，用户不能撤销；适用于日历类应用。Google Play 有政策限制，仅允许闹钟 / 日历类应用声明；目前通过 GitHub Releases 分发，不受此限制，详见决策 6 结尾。
+  - 核实结论：当前清单和设计无需修改，`USE_EXACT_ALARM` 在 Android 13+ 安装即授予的假设成立。真机行为仍待 Task 5.1 确认。
   - 注意：`USE_EXACT_ALARM` 在 Google Play 上有上架政策限制（只允许闹钟、日历这类应用）。目前安装包只发在 GitHub Releases，不上架，所以这条不挡路；如果以后上架，需要重新评估。
 - 精确闹钟能力不可用时：仍安排通知，改用非精确方式，在「任务提醒」一行显示提示并提供跳转。能力可用与否在每次调度时查询，用户授权后回到 App 的下一次调度自动恢复精确方式。
 - 打开开关时只申请通知权限；精确闹钟缺失只是降级，不挡住开关。引导页里通知权限通过后，若精确闹钟能力仍不可用，就在同一张卡片上多显示一句说明和一个跳转系统设置的按钮，用户可以不点，不影响完成引导。
@@ -96,8 +97,11 @@
 
 ### 10. 新增依赖和构建配置
 
-- 前端依赖新增本地通知插件及其时区数据类型包（插件要求）。
-- Android：清单新增通知和精确闹钟权限、开机完成权限，以及插件要求的接收器（用于到点发出、开机恢复）；Gradle 按插件当前版本的 README 打开脱糖等要求。**具体配置以插件当前版本文档为准，我没能联网核对**，实施时第一步就把 `flutter build apk` 跑通，再往下做（tasks 的 1.1）。
+- 前端依赖新增本地通知插件及其时区数据类型包（插件要求）。实际版本：`flutter_local_notifications: 18.0.1`，`timezone: 0.9.4`（由 pub 解析）。
+- Android：清单新增通知和精确闹钟权限、开机完成权限，以及插件要求的接收器（用于到点发出、开机恢复）；Gradle 配置（已核实，2026-12-16，对照插件 README 和示例 build.gradle）：
+  - `isCoreLibraryDesugaringEnabled = true` + `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:1.2.2")`（README 指定版本）
+  - `multiDexEnabled = true`（README 要求，插件示例 build.gradle 中写明）
+  - 新增 `proguard-rules.pro`（GSON keep 规则，README 要求在 release 构建前配置）并在 release 构建类型中用 `proguardFiles` 引用
 - 开机恢复依赖插件自己存的待发列表和开机接收器；一些国产 ROM 限制开机自启，行为需要真机验证。
 
 ## 与旧文档、旧设计不一致的地方
