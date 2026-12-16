@@ -20,7 +20,7 @@
 - **不再更新**：`writeTasks` 里没有任何 `update`；返回 `tasksUpdated: 0`；`batch_compute_logs.tasks_updated` 列保留，之后恒为 0。
 - **日志格式**（逐字，测试按这些子串断言）：
   - 新增：`用户 <userId>：丢弃 <n> 个落在已排好日子上的生成任务`（只在 n > 0 时记）
-  - 现有，不改：`用户 <userId>：跳过 <n> 个与手动日程重叠的生成任务`
+  - 现有，不改：`用户 <userId>：跳过 <n> 个与手动日程时间重叠的生成任务`
 - **不动的东西**：给模型的提示词、`fetchData`、`generateSchedule`、实体、迁移脚本、客户端、云端栈、聊天侧工具。
 - **日期是字符串**：`tasks.period_start` 是 `date` 列，TypeORM 读出来是 `'YYYY-MM-DD'` 字符串，和模型输出的 `period_start` 同格式，所以集合和 `Map` 都直接用字符串作键（`manual-task-conflict.ts` 就是这样）。
 - **代码风格**：中文注释只写「为什么」，一行；不加没用到的抽象。
@@ -363,7 +363,7 @@ import { buildPlannedDays } from './planned-days';
         created++;
       }
 
-      if (skipped > 0) this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程重叠的生成任务`);
+      if (skipped > 0) this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程时间重叠的生成任务`);
       return { tasksCreated: created, tasksUpdated: 0 };
     };
 ```
@@ -762,7 +762,7 @@ Expected: 部署之后那一晚的 `updated` 为 0；`created` 明显小于部�
 
 - `buildPlannedDays(tasks: Array<Pick<Task, 'source' | 'periodStart'>>): Set<string>` 在 1.1 测试、1.2 实现、2.2 调用三处一致，文件名都是 `planned-days`。
 - `writeTasks` 里的变量 `created`、`skipped`、`droppedPlanned`、`plannedDays`、`manualSlots` 在 2.2、2.3 前后一致；返回值 `{ tasksCreated, tasksUpdated: 0 }`。
-- 日志子串：新增的「丢弃 N 个落在已排好日子上的生成任务」和现有的「跳过 N 个与手动日程重叠的生成任务」，与 Global Constraints、2.3 的断言逐字一致。
+- 日志子串：新增的「丢弃 N 个落在已排好日子上的生成任务」和现有的「跳过 N 个与手动日程时间重叠的生成任务」，与 Global Constraints、2.3 的断言逐字一致。
 - 测试辅助函数 `rows`、`titlesOn`、常量 `WINDOW_END` 在 2.1 定义，2.1 的用例使用；2.3 只用已有的 `insertTask`、`gen`。
 
 ## 执行方式
