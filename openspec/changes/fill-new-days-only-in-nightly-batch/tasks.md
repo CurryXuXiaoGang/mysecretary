@@ -19,6 +19,6 @@
 
 ## 4. 整体验证
 
-- [ ] 4.1 在 `backend` 下用 Node 24 运行 `npm test`，本机 PostgreSQL 已启动。验证：全部通过，且输出里 `batch-compute` 两份 spec 没有被跳过。
-- [ ] 4.2 运行 `openspec validate fill-new-days-only-in-nightly-batch --strict`。验证：通过，没有关于场景缺失或标题不匹配的报错。
+- [x] 4.1 在 `backend` 下用 Node 24 运行 `npm test`，本机 PostgreSQL 已启动。验证：全部通过，且输出里 `batch-compute` 两份 spec 没有被跳过。
+- [x] 4.2 运行 `openspec validate fill-new-days-only-in-nightly-batch --strict`。验证：通过，没有关于场景缺失或标题不匹配的报错。
 - [ ] 4.3 合并并由流水线部署后的第二天，核对线上行为（只读，不改数据）。仓库里没有写明怎么连生产库，所以由有权限的人查 `batch_compute_logs`；查不了时退而看 CloudWatch 里夜间排期的日志行（含「丢弃 N 个」）。验证：新增行的 `tasks_updated` 全为 0，`tasks_created` 明显少于改动前（接近每个有目标的用户每天一天的量）；把结果记在归档说明里。
