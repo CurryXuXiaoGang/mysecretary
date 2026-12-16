@@ -15,7 +15,7 @@
 - [x] 3.1 `README.md`：第 3 行、「每晚自动排期」一节、第 36 行通知一条，按 design.md「与旧文档、旧设计不一致的地方」改。验证：`grep -n "重新排一遍\|重排后" README.md` 无结果，通读改过的三处，与规格不矛盾。
 - [x] 3.2 `docs/architecture.md` 通知一节：删掉「夜间 02:00 重排之后，要用户下次打开 App 才会刷新」，换成仍然成立的说法（夜间补上的新任务要等下次同步才有通知）。验证：`grep -n "重排之后" docs/architecture.md` 无结果。
 - [x] 3.3 `docs/agent-architecture.md` 夜间排期节点表里 `writeTasks` 一行，改成：先丢弃落在已排好日子上的、再丢弃与手动日程重叠的、其余新建；不再更新已有任务。同一份文档里「撤销是整行快照覆盖」那句把夜间排期列为会改任务的外部路径，也要改成不点名夜间排期。验证：`grep -n "同名系统任务就更新\|夜间排期等外部路径改过" docs/agent-architecture.md` 无结果，改后的描述与 2.2 的实现一致。
-- [ ] 3.4 `docs/database.md` 里 `batch_compute_logs` 一行，在 `tasks_created/updated` 后补一句「`updated` 恒为 0」。验证：通读该行，字段含义没有被改坏。
+- [x] 3.4 `docs/database.md` 里 `batch_compute_logs` 一行，在 `tasks_created/updated` 后补一句「`updated` 恒为 0」。验证：通读该行，字段含义没有被改坏。
 
 ## 4. 整体验证
 
