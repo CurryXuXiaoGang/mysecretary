@@ -58,8 +58,8 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 - 构建：本地通知插件需要核心库脱糖（`isCoreLibraryDesugaringEnabled`）和 `multiDexEnabled`，发布包用 `android/app/proguard-rules.pro` 保留 Gson 相关类，都已经在 `android/app/build.gradle.kts` 里配好；清单里除上面的权限外，还有插件的两个接收器（到点发出、开机恢复）。**发布包默认开着资源收缩**，通知小图标 `ic_stat_task` 只在 Dart 里按名字引用，会被当成没用的资源删掉，通知就静默不显示（调试包不收缩，所以看不出来）；所以要保留 `android/app/src/main/res/raw/keep.xml`。改了图标名或加了别的按名字引用的资源，要同步改它；可以用 `aapt2 dump resources app-release.apk | grep ic_stat_task` 检查发布包里图标还在不在。
 - 授权：Android 13 起要用户允许通知权限。`USE_EXACT_ALARM` 在 Android 13 及以上装上就授予，不用用户去系统设置里开（官方文档如此；在荣耀 MagicOS 10 / Android 16 上用 `dumpsys package` 实测 `granted=true`）。拿不到精确闹钟时通知改用非精确方式，可能晚几分钟，「我的」页会提示并给跳转入口。
 - 开关：「任务提醒」只存在本设备，默认关闭；新用户在引导页授权后自动开，老用户升级后要自己在「我的」页打开，App 不会主动弹权限窗口。
-- 已验证：在荣耀 VKI-AN00（MagicOS 10 / Android 16）上，打开开关并授权后通知按时弹出；开关没打开时不弹，也不请求权限。
-- **未验证**（没有逐项记录结果）：重启手机后通知是否仍在（Android 12 及以上如果不弹，先试把 `AndroidManifest.xml` 里 `ScheduledNotificationBootReceiver` 的 `android:exported` 改成 `true`）；划掉 App 后是否仍弹出；各国产 ROM 需要用户手动做哪些设置（自启动、电池优化）；会话已失效时点通知，登录后落在哪一页；Android 12 / 13；200 条以上任务时系统的闹钟数量上限；聊天里改任务后通知的变化；发布包（开了代码混淆）上的通知。验证清单和命令见 `openspec/changes/archive/2026-12-16-add-task-notifications/plan.md` 的 Task 5。
+- 已验证：在荣耀 VKI-AN00（MagicOS 10 / Android 16）上，打开开关并授权后通知按时弹出；开关没打开时不弹，也不请求权限。发布包（GitHub 上的正式包，开着代码混淆和资源收缩）也验证过：补上 `keep.xml` 之前通知不弹，补上之后的正式包通知正常弹出。
+- **未验证**（没有逐项记录结果）：重启手机后通知是否仍在（Android 12 及以上如果不弹，先试把 `AndroidManifest.xml` 里 `ScheduledNotificationBootReceiver` 的 `android:exported` 改成 `true`）；划掉 App 后是否仍弹出；各国产 ROM 需要用户手动做哪些设置（自启动、电池优化）；会话已失效时点通知，登录后落在哪一页；Android 12 / 13；200 条以上任务时系统的闹钟数量上限；聊天里改任务后通知的变化。验证清单和命令见 `openspec/changes/archive/2026-12-16-add-task-notifications/plan.md` 的 Task 5。
 
 ### iOS（`ios/Runner/Info.plist`）
 
