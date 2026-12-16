@@ -39,6 +39,10 @@ class TaskReminderScheduler {
     return _serial(_platform.cancelAllIncludingShown);
   }
 
+  Future<bool> exactAvailable() => _platform.canScheduleExact();
+
+  Future<void> openExactAlarmSettings() => _permissions.openExactAlarmSettings();
+
   Future<void> _serial(Future<void> Function() job) {
     return _tail = _tail.then((_) async {
       try {

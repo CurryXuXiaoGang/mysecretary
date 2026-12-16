@@ -130,4 +130,38 @@ void main() {
     expect(platform.pending, isEmpty);
     expect(platform.cancelCalls, hasLength(2));
   });
+
+  test('精确闹钟不可用时仍安排通知，但用非精确方式', () async {
+    platform.exactAvailable = false;
+
+    await makeScheduler(platform).reschedule([task('a')]);
+
+    expect(platform.pending.values.single.exact, isFalse);
+  });
+
+  test('授予精确闹钟后，下一次调度恢复精确方式', () async {
+    final s = makeScheduler(platform);
+    platform.exactAvailable = false;
+    await s.reschedule([task('a')]);
+    expect(platform.pending.values.single.exact, isFalse);
+
+    platform.exactAvailable = true;
+    await s.reschedule([task('a')]);
+
+    expect(platform.pending.values.single.exact, isTrue);
+  });
+
+  test('exactAvailable() 反映平台能力', () async {
+    final s = makeScheduler(platform);
+    platform.exactAvailable = false;
+    expect(await s.exactAvailable(), isFalse);
+    platform.exactAvailable = true;
+    expect(await s.exactAvailable(), isTrue);
+  });
+
+  test('openExactAlarmSettings() 转给权限层', () async {
+    final permissions = FakeReminderPermissions();
+    await makeScheduler(platform, permissions: permissions).openExactAlarmSettings();
+    expect(permissions.openExactAlarmSettingsCalls, 1);
+  });
 }
