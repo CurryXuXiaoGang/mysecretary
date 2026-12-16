@@ -14,8 +14,9 @@ const ds: DataSource | null = await createTestDataSource([User, Task, BatchCompu
 // 排期窗口是「今天起 30 天」，用明天做测试日期
 const DAY = new Date(Date.now() + 86400000).toISOString().split('T')[0];
 const OTHER_DAY = new Date(Date.now() + 2 * 86400000).toISOString().split('T')[0];
+const WINDOW_END = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
 
-describe.skipIf(!ds)('夜间批量排期：不与用户手动日程重叠（writeTasks）', () => {
+describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => {
   let userId: string;
   let llmOutput: Array<Record<string, unknown>>;
   let service: BatchComputeService;
@@ -52,6 +53,9 @@ describe.skipIf(!ds)('夜间批量排期：不与用户手动日程重叠（writ
   };
   const dayTasks = async (source: number) =>
     (await ds!.query(`SELECT title, to_char(start_time, 'HH24:MI') AS start, to_char(end_time, 'HH24:MI') AS "end" FROM tasks WHERE user_id = $1 AND level = 4 AND source = $2 ORDER BY start_time`, [userId, source]));
+  const rows = async () => ds!.query(`SELECT * FROM tasks WHERE user_id = $1 AND level = 4 ORDER BY id`, [userId]);
+  const titlesOn = async (date: string) =>
+    (await ds!.query(`SELECT title FROM tasks WHERE user_id = $1 AND level = 4 AND period_start = $2 ORDER BY start_time, id`, [userId, date])).map((r: { title: string }) => r.title);
 
   it('与手动任务时间重叠的生成任务不写入，不重叠的照常写入，手动任务不变', async () => {
     await insertGoal();
@@ -115,7 +119,7 @@ describe.skipIf(!ds)('夜间批量排期：不与用户手动日程重叠（writ
     expect((await ds!.query(`SELECT title FROM tasks WHERE user_id = $1 AND source = 3`, [userId])).map((r: { title: string }) => r.title)).toEqual(['整理资料']);
   });
 
-  it('更新已有的系统任务时同样检查：新时间与手动任务重叠就不更新，不重叠才更新', async () => {
+  it('已排好的日子，即使模型给的新时间与手动任务不重叠，也不更新', async () => {
     await insertGoal();
     await insertTask(userId, { title: '周会', start: '10:00', end: '11:00' });
     const keep = await insertTask(userId, { title: '晨读', start: '08:00', end: '09:00', source: 3 });
@@ -126,8 +130,8 @@ describe.skipIf(!ds)('夜间批量排期：不与用户手动日程重叠（writ
 
     const times = async (id: string) => (await ds!.query(`SELECT to_char(start_time, 'HH24:MI') AS start FROM tasks WHERE id = $1`, [id]))[0].start;
     expect(await times(keep)).toBe('08:00');
-    expect(await times(move)).toBe('19:00');
-    expect((await ds!.query('SELECT tasks_created, tasks_updated FROM batch_compute_logs'))[0]).toEqual({ tasks_created: 0, tasks_updated: 1 });
+    expect(await times(move)).toBe('17:00');
+    expect((await ds!.query('SELECT tasks_created, tasks_updated FROM batch_compute_logs'))[0]).toEqual({ tasks_created: 0, tasks_updated: 0 });
   });
 
   it('跳过时在日志里记下用户和跳过的数量', async () => {
@@ -139,6 +143,107 @@ describe.skipIf(!ds)('夜间批量排期：不与用户手动日程重叠（writ
 
     await run();
 
+    expect(lines.some((l) => l.includes(`用户 ${userId}`) && l.includes('跳过 2 个'))).toBe(true);
+  });
+
+  it('已有夜间排期任务的日子整天不动：不新建，原任务逐字段不变', async () => {
+    await insertGoal();
+    const existing = await insertTask(userId, { title: '健身', start: '18:00', end: '19:00', source: 3 });
+    const before = (await ds!.query('SELECT * FROM tasks WHERE id = $1', [existing]))[0];
+    llmOutput = [gen('健身', '17:00', '18:00'), gen('阅读', '20:00', '21:00')];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['健身']);
+    expect((await ds!.query('SELECT * FROM tasks WHERE id = $1', [existing]))[0]).toEqual(before);
+    expect((await ds!.query('SELECT tasks_created, tasks_updated FROM batch_compute_logs'))[0]).toEqual({ tasks_created: 0, tasks_updated: 0 });
+  });
+
+  it('聊天拆解（source=2）过的日子不再叠加标题不同的任务', async () => {
+    await insertGoal();
+    await insertTask(userId, { title: '跑步', start: '07:00', end: '08:00', source: 2 });
+    llmOutput = [gen('晨跑', '18:00', '19:00')];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['跑步']);
+  });
+
+  it.each([
+    [2, '已完成'],
+    [3, '已取消'],
+  ])('唯一的系统任务状态为 %i（%s）时，这一天也算已排好', async (status) => {
+    await insertGoal();
+    const existing = await insertTask(userId, { title: '健身', start: '18:00', end: '19:00', source: 3, status });
+    llmOutput = [gen('阅读', '20:00', '21:00')];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['健身']);
+    expect((await ds!.query('SELECT status FROM tasks WHERE id = $1', [existing]))[0].status).toBe(status);
+  });
+
+  it('窗口里没有任何任务的新日子被补上', async () => {
+    await insertGoal();
+    llmOutput = [gen('健身', '07:00', '08:00', WINDOW_END), gen('阅读', '20:00', '21:00', WINDOW_END)];
+
+    await run();
+
+    expect(await titlesOn(WINDOW_END)).toEqual(['健身', '阅读']);
+  });
+
+  it('同一个新日子里模型生成的多条任务都被写入，不因写入第一条就把这一天当成已排好', async () => {
+    await insertGoal();
+    llmOutput = [gen('晨读', '07:00', '08:00'), gen('健身', '12:00', '13:00'), gen('阅读', '20:00', '21:00')];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['晨读', '健身', '阅读']);
+  });
+
+  it('别的用户在同一天已有夜间排期任务，不影响这个用户被补，也不被改动', async () => {
+    await insertGoal();
+    const other = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'h') RETURNING id`))[0].id);
+    await insertTask(other, { title: '健身', start: '18:00', end: '19:00', source: 3 });
+    llmOutput = [gen('晨读', '07:00', '08:00')];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['晨读']);
+    expect((await ds!.query('SELECT count(*)::int AS n FROM tasks WHERE user_id = $1 AND level = 4', [other]))[0].n).toBe(1);
+  });
+
+  it('连跑两晚：第二晚模型换了标题和时间，已排好的日子逐字段不变', async () => {
+    await insertGoal();
+    llmOutput = [gen('健身', '18:00', '19:00'), gen('阅读', '20:00', '21:00')];
+    await run();
+    const afterFirst = await rows();
+    expect(afterFirst).toHaveLength(2);
+
+    llmOutput = [gen('健身', '17:00', '18:00'), gen('慢跑', '07:00', '08:00')];
+    await run();
+
+    expect(await rows()).toEqual(afterFirst);
+  });
+
+  it('丢弃落在已排好日子上的生成任务时，日志记下用户和丢弃数量，且与手动重叠的跳过数量分开', async () => {
+    await insertGoal();
+    await insertTask(userId, { title: '健身', start: '18:00', end: '19:00', source: 3 });
+    await insertTask(userId, { title: '周会', date: OTHER_DAY, start: '10:00', end: '11:00' });
+    llmOutput = [
+      gen('a', '07:00', '08:00'),
+      gen('b', '08:00', '09:00'),
+      gen('c', '09:00', '10:00'),
+      gen('d', '10:00', '11:00'),
+      gen('e', '10:30', '11:30', OTHER_DAY),
+      gen('f', '10:00', '10:30', OTHER_DAY),
+    ];
+    const lines: string[] = [];
+    vi.spyOn(Logger.prototype, 'log').mockImplementation((msg: unknown) => void lines.push(String(msg)));
+
+    await run();
+
+    expect(lines.some((l) => l.includes(`用户 ${userId}`) && l.includes('丢弃 4 个'))).toBe(true);
     expect(lines.some((l) => l.includes(`用户 ${userId}`) && l.includes('跳过 2 个'))).toBe(true);
   });
 });
