@@ -1,11 +1,17 @@
 import 'package:flutter/foundation.dart';
 import '../../models/task.dart';
+import 'local_notifications_platform.dart';
 import 'reminder_permissions.dart';
 import 'reminder_platform.dart';
 import 'reminder_preference.dart';
 import 'reminder_rules.dart';
 
 class TaskReminderScheduler {
+  static final TaskReminderScheduler shared = TaskReminderScheduler(
+    platform: LocalNotificationsPlatform(),
+    permissions: const DevicePermissions(),
+  );
+
   TaskReminderScheduler({
     required ReminderPlatform platform,
     required ReminderPermissions permissions,
