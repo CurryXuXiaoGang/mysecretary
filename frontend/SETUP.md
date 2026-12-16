@@ -51,7 +51,15 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 
 ### Android（`android/app/src/main/AndroidManifest.xml`）
 
-`INTERNET`、`RECORD_AUDIO`、`READ_CALENDAR`、`WRITE_CALENDAR`。日历权限在第一次同步时动态申请；Android 上语音输入走键盘自带的麦克风，应用本身不录音。
+`INTERNET`、`RECORD_AUDIO`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`VIBRATE`、`SCHEDULE_EXACT_ALARM`（只在 Android 12 / 12L 生效）、`USE_EXACT_ALARM`（Android 13 起）。日历权限在第一次同步时动态申请；Android 上语音输入走键盘自带的麦克风，应用本身不录音。
+
+### 任务通知（Android）
+
+- 构建：本地通知插件需要核心库脱糖（`isCoreLibraryDesugaringEnabled`）和 `multiDexEnabled`，发布包用 `android/app/proguard-rules.pro` 保留 Gson 相关类，都已经在 `android/app/build.gradle.kts` 里配好；清单里除上面的权限外，还有插件的两个接收器（到点发出、开机恢复）。
+- 授权：Android 13 起要用户允许通知权限。`USE_EXACT_ALARM` 在 Android 13 及以上装上就授予，不用用户去系统设置里开（官方文档如此；在荣耀 MagicOS 10 / Android 16 上用 `dumpsys package` 实测 `granted=true`）。拿不到精确闹钟时通知改用非精确方式，可能晚几分钟，「我的」页会提示并给跳转入口。
+- 开关：「任务提醒」只存在本设备，默认关闭；新用户在引导页授权后自动开，老用户升级后要自己在「我的」页打开，App 不会主动弹权限窗口。
+- 已验证：在荣耀 VKI-AN00（MagicOS 10 / Android 16）上，打开开关并授权后通知按时弹出；开关没打开时不弹，也不请求权限。
+- **未验证**（没有逐项记录结果）：重启手机后通知是否仍在（Android 12 及以上如果不弹，先试把 `AndroidManifest.xml` 里 `ScheduledNotificationBootReceiver` 的 `android:exported` 改成 `true`）；划掉 App 后是否仍弹出；各国产 ROM 需要用户手动做哪些设置（自启动、电池优化）；会话已失效时点通知，登录后落在哪一页；Android 12 / 13；200 条以上任务时系统的闹钟数量上限；聊天里改任务后通知的变化；发布包（开了代码混淆）上的通知。验证清单和命令见 `openspec/changes/archive/2026-12-16-add-task-notifications/plan.md` 的 Task 5。
 
 ### iOS（`ios/Runner/Info.plist`）
 

@@ -143,12 +143,15 @@ frontend/lib/
 │                         task_detail / billing / settings / about / feedback / legal
 ├── providers/            Riverpod：auth、chat、calendar、billing、legal
 ├── services/             api_service（dio、SSE、令牌与 401 刷新）、billing_api、
-│                         calendar_service（写系统日历）、alipay_payment、legal_service
+│                         calendar_service（写系统日历）、alipay_payment、legal_service、
+│                         task_reminder/（到点通知的调度器和插件适配器）
 ├── models/               user、task、chat_message、credit_*、order_record ...
 └── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、avatar
 ```
 
 聊天页是主界面：发消息后以 SSE 读取 `text`、`tool_result`、`done`、`error` 四类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
+
+任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（只在 Android，需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧通知再重排，所以聊天里改了任务，通知会跟着变；夜间 02:00 重排之后，要用户下次打开 App 才会刷新。点通知打开该任务的详情页。
 
 ## 7. 部署架构（AWS）
 
