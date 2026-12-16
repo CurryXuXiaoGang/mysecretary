@@ -3080,7 +3080,7 @@ adb reboot
 
 - [ ] **Step 3: 记录**
 
-结果（弹出 / 没弹出 / 晚了多久）填进 PR 描述。**没弹出**时先检查：`adb shell dumpsys package com.curryxu.mysecretary | grep -i BOOT` 能看到开机接收器；仍不行就回 Task 1.1 对照插件 README 的开机恢复要求。
+结果（弹出 / 没弹出 / 晚了多久）填进 PR 描述。**没弹出**时先检查：`adb shell dumpsys package com.curryxu.mysecretary | grep -i BOOT` 能看到开机接收器；仍不行就回 Task 1.1 对照插件 README 的开机恢复要求。Android 12 及以上若仍没弹出，再试把 `AndroidManifest.xml` 里 `ScheduledNotificationBootReceiver` 的 `android:exported` 改成 `true` 重测（最终评审怀疑过这一点；实现时没改，因为插件 README 要求 `false`，而系统广播本来就能送达非导出的接收器，以真机结果为准）。
 
 ---
 
