@@ -370,7 +370,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
         ],
       ),
     );
-    if (open == true) await ref.read(taskReminderSchedulerProvider).openNotificationSettings();
+    if (open == true && mounted) await ref.read(taskReminderSchedulerProvider).openNotificationSettings();
   }
 
   Widget _buildSwitchTile({
