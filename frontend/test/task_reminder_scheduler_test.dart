@@ -176,6 +176,15 @@ void main() {
     expect(await s.launchTaskId(), 'xyz');
   });
 
+  test('换账号：用户 A 的待发通知在用户 B 第一次调度后全部消失', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a1'), task('a2')]);
+
+    await s.reschedule([task('b1')]);
+
+    expect(platform.pending.keys.toSet(), {reminderIdOf('b1')});
+  });
+
   test('不支持的平台（iOS）上不碰平台层，也不申请权限', () async {
     final permissions = FakeReminderPermissions();
     final s = makeScheduler(platform, permissions: permissions, supported: false);
