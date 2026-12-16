@@ -1,0 +1,122 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/task.dart';
+import 'package:mysecretary/services/task_reminder/reminder_permissions.dart';
+import 'package:mysecretary/services/task_reminder/reminder_preference.dart';
+import 'package:mysecretary/services/task_reminder/reminder_rules.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/reminder_fakes.dart';
+import 'support/task_fixtures.dart';
+
+Task task(String id, {String start = '15:00', int status = 1}) =>
+    makeTask(id: id, title: '任务$id', startTime: start, endTime: '23:30', status: status);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late FakeReminderPlatform platform;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({ReminderPreference.key: true});
+    platform = FakeReminderPlatform();
+  });
+
+  test('给符合条件的任务在开始时刻安排一条通知，只带标题和任务编号', () async {
+    await makeScheduler(platform).reschedule([task('a')]);
+
+    final r = platform.pending[reminderIdOf('a')]!;
+    expect(r.title, '任务a');
+    expect(r.at, DateTime(2026, 12, 16, 15));
+    expect(r.taskId, 'a');
+    expect(r.exact, isTrue);
+  });
+
+  test('连续同步两次，同一任务只有一条待发通知', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    await s.reschedule([task('a')]);
+
+    expect(platform.pending, hasLength(1));
+    expect(platform.cancelCalls, [reminderIdOf('a')]);
+  });
+
+  test('任务改了时间后，只剩新时间', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a', start: '15:00')]);
+    await s.reschedule([task('a', start: '16:00')]);
+
+    expect(platform.pending, hasLength(1));
+    expect(platform.pending.values.single.at, DateTime(2026, 12, 16, 16));
+  });
+
+  test('任务变成已完成后，待发通知被取消', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    await s.reschedule([task('a', status: 2)]);
+
+    expect(platform.pending, isEmpty);
+  });
+
+  test('两次调度几乎同时发起，只执行最新一次，不重复', () async {
+    final s = makeScheduler(platform);
+    await Future.wait([
+      s.reschedule([task('a')]),
+      s.reschedule([task('a'), task('b')]),
+    ]);
+
+    expect(platform.pending.keys.toSet(), {reminderIdOf('a'), reminderIdOf('b')});
+    expect(platform.scheduleLog, hasLength(2));
+  });
+
+  test('已经弹出、留在通知栏里的通知不会被后续调度取消', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    platform.fire(reminderIdOf('a'));
+
+    await s.reschedule([]);
+
+    expect(platform.shown, {reminderIdOf('a')});
+    expect(platform.cancelCalls, isNot(contains(reminderIdOf('a'))));
+  });
+
+  test('开关关闭时清掉待发通知，不再安排', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    SharedPreferences.setMockInitialValues({ReminderPreference.key: false});
+
+    await s.reschedule([task('a')]);
+
+    expect(platform.pending, isEmpty);
+  });
+
+  test('通知权限被关闭时不安排', () async {
+    final permissions = FakeReminderPermissions()..access = NotificationAccess.denied;
+
+    await makeScheduler(platform, permissions: permissions).reschedule([task('a')]);
+
+    expect(platform.pending, isEmpty);
+  });
+
+  test('平台抛错不会让调度链卡死，下一次照常执行', () async {
+    final s = makeScheduler(platform);
+    platform.failScheduleWith = StateError('boom');
+    await s.reschedule([task('a')]);
+    expect(platform.pending, isEmpty);
+
+    platform.failScheduleWith = null;
+    await s.reschedule([task('a')]);
+    expect(platform.pending, hasLength(1));
+  });
+
+  test('clearAll 连已弹出的一起清，并丢弃排队中的调度', () async {
+    final s = makeScheduler(platform);
+    await s.reschedule([task('a')]);
+    platform.fire(reminderIdOf('a'));
+
+    final queued = s.reschedule([task('b')]);
+    final cleared = s.clearAll();
+    await Future.wait([queued, cleared]);
+
+    expect(platform.pending, isEmpty);
+    expect(platform.shown, isEmpty);
+    expect(platform.cancelAllCalls, 1);
+  });
+}
