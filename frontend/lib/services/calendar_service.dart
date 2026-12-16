@@ -20,25 +20,16 @@ class CalendarService {
 
     final events = <Map<String, dynamic>>[];
     for (final task in tasks) {
-      if (task.startTime == null || task.endTime == null) continue;
-      final taskDate = DateTime.tryParse(task.periodStart);
-      if (taskDate == null) continue;
-      final d = DateTime(taskDate.year, taskDate.month, taskDate.day);
+      final startAt = task.startAt;
+      final endAt = task.endAt;
+      if (startAt == null || endAt == null) continue;
+      final d = DateTime(startAt.year, startAt.month, startAt.day);
       if (d.isBefore(today) || d.isAfter(rangeEnd)) continue;
-
-      final startParts = task.startTime!.split(':');
-      final endParts = task.endTime!.split(':');
-      final startMs = DateTime(d.year, d.month, d.day,
-              int.parse(startParts[0]), int.parse(startParts[1]))
-          .millisecondsSinceEpoch;
-      final endMs = DateTime(d.year, d.month, d.day,
-              int.parse(endParts[0]), int.parse(endParts[1]))
-          .millisecondsSinceEpoch;
 
       events.add({
         'title': task.title,
-        'startMs': startMs,
-        'endMs': endMs,
+        'startMs': startAt.millisecondsSinceEpoch,
+        'endMs': endAt.millisecondsSinceEpoch,
         'description': task.description ?? '',
         'taskId': task.id,
       });
