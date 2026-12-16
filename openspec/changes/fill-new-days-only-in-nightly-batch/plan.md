@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 夜间排期只给「还没有系统任务的日子」写任务，窗口里已有系统任务（聊天拆解或夜间排期）的日子整天不动，不再改已有任务的时间。
+**Goal:** 夜间排期只给「还没有系统任务的日子」写任务，窗口里已有系统任务（夜间排期 source=3 或历史上的拆解生成 source=2）的日子整天不动，不再改已有任务的时间。
 
 **Architecture:** 新增一个纯函数 `buildPlannedDays`，从 `fetchData` 已经读进来的 `existingDayTasks` 里算出「已排好的日期集合」。`writeTasks` 开头算一次，写入循环里先判「落在已排好的日子」并丢弃，再判「与手动任务时间重叠」，两关都过才新建；整个「更新已有任务」分支删掉，`tasks_updated` 写 0。不改提示词、不改表结构、不改客户端。
 
@@ -14,7 +14,7 @@
 
 规格里的数值和文案，所有任务都隐含遵守，值逐字照抄：
 
-- **「已排好的日子」**：窗口（今天起 30 天，含两端）内某一天，只要有该用户 `level=4`、`source` 为 **2**（聊天拆解）或 **3**（夜间排期）的任务，**不论 `status` 是 1、2 还是 3**，就整天不新建、不更新。`source=1`（手动任务）**不算**：只有手动任务的日子照常补。
+- **「已排好的日子」**：窗口（今天起 30 天，含两端）内某一天，只要有该用户 `level=4`、`source` 为 **2**（历史上的拆解生成）或 **3**（夜间排期）的任务，**不论 `status` 是 1、2 还是 3**，就整天不新建、不更新。`source=1`（手动任务，包含聊天里创建和拆解的任务）**不算**：只有手动任务的日子照常补。
 - **只算一次**：已排好集合在 `writeTasks` 开头算一次，写入循环里**不更新**它。否则同一个新日子里模型生成的第 2、3 条任务会被误丢。
 - **判断顺序**：先判「已排好」→ 丢弃并单独计数；再判「手动重叠」→ 沿用现有的 `skipped` 计数；两关都过才新建。
 - **不再更新**：`writeTasks` 里没有任何 `update`；返回 `tasksUpdated: 0`；`batch_compute_logs.tasks_updated` 列保留，之后恒为 0。
@@ -45,7 +45,7 @@
 | Task 0 | （无） | 开分支，把变更文件提交，确认基线是绿的 |
 | Task 1.1 | 1.1 | 红灯先行：模块还不存在，测试失败；这一步不提交 |
 | Task 1.2 | 1.2 | 实现并变绿，与 1.1 的测试一起提交 |
-| Task 2.1 | 2.1 | 8 条新用例，其中 5 条先红（已有夜间任务、聊天拆解、已完成、已取消、连跑两晚），3 条锁定现有行为当前就绿；这一步不提交 |
+| Task 2.1 | 2.1 | 8 条新用例，其中 5 条先红（已有夜间任务、历史 source=2 拆解生成、已完成、已取消、连跑两晚），3 条锁定现有行为当前就绿；这一步不提交 |
 | Task 2.2 | 2.2 | 改 `writeTasks`；改完后唯一红的是旧的「更新」用例，留给 2.4；这一步不提交 |
 | Task 2.3 | 2.3 | 丢弃日志，红灯先行；这一步不提交 |
 | Task 2.4 | 2.4 | 改写旧用例，整份 spec 变绿后，**2.1–2.4 一起提交一次**（中途任何一步单独提交都会让分支上有红的用例） |
@@ -107,7 +107,7 @@ describe('buildPlannedDays（窗口里哪些日子已经有系统任务）', () 
     expect(buildPlannedDays([task() as never])).toEqual(new Set(['2026-12-05']));
   });
 
-  it('聊天拆解任务（source=2）也算', () => {
+  it('历史拆解生成任务（source=2）也算', () => {
     expect(buildPlannedDays([task({ source: 2 }) as never])).toEqual(new Set(['2026-12-05']));
   });
 
@@ -165,7 +165,7 @@ Expected: FAIL，原因是 `Failed to resolve import "./planned-days"`（模块�
 ```ts
 import { Task } from '../tasks/entities/task.entity';
 
-// 已经有系统任务（source=2 聊天拆解、3 夜间排期，任何状态）的日期。只有手动任务（source=1）的日子不算，夜间排期仍要补。
+// 已经有系统任务（source=3 夜间排期，以及历史上的 source=2 拆解生成；任何状态）的日期。source=1 的日子不算，夜间排期仍要补。
 export function buildPlannedDays(tasks: Array<Pick<Task, 'source' | 'periodStart'>>): Set<string> {
   const days = new Set<string>();
   for (const t of tasks) {
@@ -240,7 +240,7 @@ const WINDOW_END = new Date(Date.now() + 30 * 86400000).toISOString().split('T')
     expect((await ds!.query('SELECT tasks_created, tasks_updated FROM batch_compute_logs'))[0]).toEqual({ tasks_created: 0, tasks_updated: 0 });
   });
 
-  it('聊天拆解（source=2）过的日子不再叠加标题不同的任务', async () => {
+  it('历史上拆解生成（source=2）任务所在的日子不新建任务', async () => {
     await insertGoal();
     await insertTask(userId, { title: '跑步', start: '07:00', end: '08:00', source: 2 });
     llmOutput = [gen('晨跑', '18:00', '19:00')];
@@ -316,7 +316,7 @@ const WINDOW_END = new Date(Date.now() + 30 * 86400000).toISOString().split('T')
 cd backend && npx vitest run src/batch-compute/batch-compute.service.spec.ts
 ```
 
-Expected: 总共 17 条（旧 9 + 新 8）。**失败 5 条**：「已有夜间排期任务的日子整天不动」「聊天拆解过的日子不再叠加」「状态为 2」「状态为 3」「连跑两晚」。**通过 12 条**：旧的 9 条，加上「新日子被补上」「多条任务都被写入」「别的用户」三条。输出里没有「无法准备测试库」的警告、没有 skipped。
+Expected: 总共 17 条（旧 9 + 新 8）。**失败 5 条**：「已有夜间排期任务的日子整天不动」「历史上拆解生成（source=2）任务所在的日子不新建任务」「状态为 2」「状态为 3」「连跑两晚」。**通过 12 条**：旧的 9 条，加上「新日子被补上」「多条任务都被写入」「别的用户」三条。输出里没有「无法准备测试库」的警告、没有 skipped。
 
 不提交，留给 2.4。
 
@@ -535,7 +535,7 @@ Expected: lint 没有 error。
 改成
 
 ```
-- 每天 02:00（Asia/Shanghai）为所有活跃用户补上未来 30 天里还没有排期的日子：某一天只要已经有系统排期或聊天拆解出的任务，这一天整天不动；只有你手动安排任务的日子照常补。只写系统生成的任务，不会覆盖你手动安排的任何一条。
+- 每天 02:00（Asia/Shanghai）为所有活跃用户补上未来 30 天里还没有排期的日子：某一天只要夜间排期已经为你安排了任务，这一天整天不动；其余日子（包括你在聊天里创建或拆解出任务的日子）照常补，不碰你已有的时间安排。只写系统生成的任务，不会覆盖你手动安排的任何一条。
 ```
 
 第 36 行，把
@@ -741,7 +741,7 @@ Expected: 部署之后那一晚的 `updated` 为 0；`created` 明显小于部�
 |---|---|
 | 要求：只给还没有系统任务的日子排期（实现） | 1.2、2.2 |
 | 场景：已有夜间排期任务的日子不动 | 2.1 第 1 条、2.4 |
-| 场景：聊天拆解过的日子不再叠加 | 2.1 第 2 条 |
+| 场景：历史上拆解生成（source=2）的任务所在的日子也算已排好 | 2.1 第 2 条 |
 | 场景：已完成或已取消的系统任务也算已排好 | 1.1（单元）、2.1 第 3 条（`it.each`，2 条） |
 | 场景：只有手动任务的日子仍会被补 | 1.1（单元，`source=1` 不算）；连库层由现有用例「与手动任务时间重叠…不重叠的照常写入」覆盖，不重复写 |
 | 场景：窗口里没有任何任务的新日子被补上 | 2.1 第 4 条 |

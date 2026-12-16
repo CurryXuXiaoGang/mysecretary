@@ -8,7 +8,7 @@ describe('buildPlannedDays（窗口里哪些日子已经有系统任务）', () 
     expect(buildPlannedDays([task() as never])).toEqual(new Set(['2026-12-05']));
   });
 
-  it('聊天拆解任务（source=2）也算', () => {
+  it('历史拆解生成任务（source=2）也算', () => {
     expect(buildPlannedDays([task({ source: 2 }) as never])).toEqual(new Set(['2026-12-05']));
   });
 

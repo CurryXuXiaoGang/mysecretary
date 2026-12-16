@@ -159,7 +159,7 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
     expect((await ds!.query('SELECT tasks_created, tasks_updated FROM batch_compute_logs'))[0]).toEqual({ tasks_created: 0, tasks_updated: 0 });
   });
 
-  it('聊天拆解（source=2）过的日子不再叠加标题不同的任务', async () => {
+  it('历史上拆解生成（source=2）任务所在的日子不新建任务', async () => {
     await insertGoal();
     await insertTask(userId, { title: '跑步', start: '07:00', end: '08:00', source: 2 });
     llmOutput = [gen('晨跑', '18:00', '19:00')];
