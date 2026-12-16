@@ -41,6 +41,6 @@
 ## 6. 文档、校验和发布
 
 - [x] 6.1 更新 `openspec/config.yaml` 背景里「不做任何推送」「用户打开 App 时才把当天日程同步到系统日历」两处措辞（同步是三个时机、范围 30 天；不做服务端推送，任务通知是客户端本地定时通知）。验证：`git diff openspec/config.yaml` 只改这两处，且和代码、规格一致。
-- [ ] 6.2 更新根目录 `README.md` 功能列表（到点通知、仅 Android、需要的权限、国产 ROM 的已知限制）、`docs/architecture.md`、`frontend/SETUP.md`（构建配置、真机验证提示、点通知后登录的落点）。验证：三份文档里能搜到「任务提醒」，且与 5 的真机结果一致。
+- [x] 6.2 更新根目录 `README.md` 功能列表（到点通知、仅 Android、需要的权限、国产 ROM 的已知限制）、`docs/architecture.md`、`frontend/SETUP.md`（构建配置、真机验证提示、点通知后登录的落点）。验证：三份文档里能搜到「任务提醒」，且与 5 的真机结果一致。
 - [x] 6.3 全量检查。验证：`cd frontend && flutter analyze && flutter test` 全部通过；`openspec validate add-task-notifications --strict` 通过。
 - [ ] 6.4 发新的 Android 包（走现有 `release-android` 流程），release 说明里写明「老用户升级后『任务提醒』默认关闭，请在『我的』页打开」。验证：release 说明里有这一句，装包后按 5.1 复核一次。
