@@ -139,4 +139,12 @@ void main() {
 
     expect(find.text('任务提醒'), findsNothing);
   });
+
+  testWidgets('老用户（从未设置过开关）打开「我的」页：开关为关，不申请任何权限', (tester) async {
+    permissions.access = NotificationAccess.denied;
+    await pumpSettings(tester);
+
+    expect(reminderOn(tester), isFalse);
+    expect(permissions.requestCalls, 0);
+  });
 }

@@ -198,4 +198,14 @@ void main() {
     expect(platform.calls, 0);
     expect(permissions.requestCalls, 0);
   });
+
+  test('老用户（从未设置过开关）：同步只清空待发，不申请权限，也不安排通知', () async {
+    SharedPreferences.setMockInitialValues({});
+    final permissions = FakeReminderPermissions()..access = NotificationAccess.denied;
+
+    await makeScheduler(platform, permissions: permissions).reschedule([task('a')]);
+
+    expect(permissions.requestCalls, 0);
+    expect(platform.pending, isEmpty);
+  });
 }
