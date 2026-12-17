@@ -63,7 +63,7 @@ erDiagram
 | `period_start`、`period_end` | 覆盖的起止日期（`date`）；日级两者相同 |
 | `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
 | `status` | 1 未完成、2 已完成、3 已取消 |
-| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只更新非 1 的任务 |
+| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期不再修改已有任务 |
 | `source_message_id` | 来自哪条聊天消息 |
 | `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
 
@@ -148,7 +148,7 @@ erDiagram
 
 | 表 | 说明 |
 |---|---|
-| `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
+| `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`（`updated` 恒为 0：夜间排期不再修改已有任务）、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
 | `calendar_sync_acks` | 客户端同步系统日历后的确认：`sync_date`、`task_count`、`status`（1 成功、2 失败） |
 | `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`；后端启动时把 `backend/src/legal/seeds/*.html` 灌入并发布新版本 |
 | `user_feedback` | 用户在「我的」页提交的意见反馈。`category`（`bug` / `idea` / `other`）、`content`（1 到 2000 字）、`platform`、`app_version`；同步状态 `status`（`pending` 待同步、`syncing` 同步中、`created` 已同步、`failed` 放弃）、`attempts`、`next_attempt_at`、`claimed_at`；同步成功后的 `issue_number`、`issue_url`、`synced_at`。索引 `(user_id, created_at)`、`(status, next_attempt_at)`。由后端定时任务同步成 GitHub Issue，见 [技术架构](architecture.md) 的 7.5 |

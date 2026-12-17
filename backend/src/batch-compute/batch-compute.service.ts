@@ -9,6 +9,7 @@ import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { LlmService } from '../chat/llm.service';
 import { buildManualSlots, overlapsManual } from './manual-task-conflict';
+import { buildPlannedDays } from './planned-days';
 
 interface BatchState {
   userId: string;
@@ -198,40 +199,32 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
 
     const writeTasks = async (state: typeof StateAnnotation.State): Promise<Partial<typeof StateAnnotation.State>> => {
       let created = 0;
-      let updated = 0;
 
       // 用户手动安排的时间段：生成的任务不许和它们重叠（模型不听话时的硬保护）
       const manualSlots = buildManualSlots(state.existingDayTasks);
+      // 运行开始时已经有系统任务的日子整天不动；只算这一次，循环里不更新，同一个新日子的多条任务才都能写入
+      const plannedDays = buildPlannedDays(state.existingDayTasks);
       let skipped = 0;
+      let droppedPlanned = 0;
 
       for (const taskData of state.generatedTasks) {
         if (!taskData.periodStart || !taskData.title) continue;
+        if (plannedDays.has(taskData.periodStart)) {
+          droppedPlanned++;
+          continue;
+        }
         if (overlapsManual(manualSlots, taskData.periodStart, taskData.startTime, taskData.endTime)) {
           skipped++;
           continue;
         }
 
-        // 检查该日期是否已有系统生成的同类任务
-        const existing = state.existingDayTasks.find(
-          (t) => t.source !== 1 && t.periodStart === taskData.periodStart && t.title === taskData.title,
-        );
-
-        if (existing) {
-          await this.taskRepo.update(existing.id, {
-            startTime: taskData.startTime,
-            endTime: taskData.endTime,
-            estimatedDurationMin: taskData.estimatedDurationMin,
-          });
-          updated++;
-        } else {
-          const newTask = this.taskRepo.create(taskData);
-          await this.taskRepo.save(newTask);
-          created++;
-        }
+        await this.taskRepo.save(this.taskRepo.create(taskData));
+        created++;
       }
 
+      if (droppedPlanned > 0) this.logger.log(`用户 ${state.userId}：丢弃 ${droppedPlanned} 个落在已排好日子上的生成任务`);
       if (skipped > 0) this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程时间重叠的生成任务`);
-      return { tasksCreated: created, tasksUpdated: updated };
+      return { tasksCreated: created, tasksUpdated: 0 };
     };
 
     const workflow = new StateGraph(StateAnnotation)
