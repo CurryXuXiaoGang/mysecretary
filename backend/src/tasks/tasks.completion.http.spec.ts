@@ -161,4 +161,37 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
     expect(row.status).toBe(1);
     expect(row.title).toBe('任务');
   });
+
+  it('勾选不产生可撤销的改动批次：没有聊天改动时，勾选后撤销返回无可撤销，任务保持已完成', async () => {
+    const user = await seedUser(ds!);
+    const task = await seedTask(ds!, user);
+
+    await complete(user, String(task.id), { completed: true });
+
+    const batches = await ds!.query('SELECT count(*)::int AS n FROM task_undo_batches');
+    const operations = await ds!.query('SELECT count(*)::int AS n FROM task_undo_operations');
+    expect([batches[0].n, operations[0].n]).toEqual([0, 0]);
+
+    const undo = await app.get(TasksService).undoLastChange(user);
+    expect(undo.done).toBeUndefined();
+    expect(undo.error).toBeTruthy();
+    expect((await taskRow(ds!, task.id)).status).toBe(2);
+  });
+
+  it('先聊天改标题、再手动勾选、再撤销：任务恢复为那一批改动之前的全部字段，包括未完成', async () => {
+    const user = await seedUser(ds!);
+    const task = await seedTask(ds!, user, { title: '旧标题' });
+    const service = app.get(TasksService);
+    await service.updateTask(String(task.id), user, { title: '新标题' }, { userId: user, batchKey: 'b1' });
+
+    await complete(user, String(task.id), { completed: true });
+    expect((await taskRow(ds!, task.id)).status).toBe(2);
+
+    const undo = await service.undoLastChange(user);
+
+    expect(undo.done).toBe(true);
+    const row = await taskRow(ds!, task.id);
+    expect(row.title).toBe('旧标题');
+    expect(row.status).toBe(1);
+  });
 });
