@@ -1,9 +1,9 @@
 ## 1. 后端：设置日级任务完成状态
 
-- [ ] 1.1 在 `TasksService` 新增带条件的更新方法（只改 `status`，限定 `user_id`、`level=4`、`status IN (1,2)`），影响行数为 0 时区分 404（不存在或不属于该用户）和 400（非日级、已取消）。验证：`cd backend && npx vitest run src/tasks/tasks.completion.service.spec.ts` 通过——勾选、取消勾选、重复提交相同目标、月任务被拒、已取消被拒（两个方向）、跨用户和不存在的任务被拒，且被拒时任务字段不变、上下级任务不受影响（测试需要本地 PostgreSQL，显示「skipped」说明没连上库，不算通过）
-- [ ] 1.2 在 `TasksController` 新增 `PATCH /tasks/:id/completion`，请求体用 DTO 校验 `completed` 必须是布尔值，非法 id（非数字）按 404 处理，写好 Swagger 说明。验证：`npx vitest run src/tasks/tasks.completion.http.spec.ts`（真实登录守卫 + `setupApp`）通过——成功返回更新后的任务、未登录 401、缺少 `completed` 或 `completed` 为字符串返回 400、非数字 id 返回 404；`PATCH /tasks/:id`、`POST /tasks`、`DELETE /tasks/:id` 仍然是 404/405；勾选一条日级任务不改变它的父周任务和其他日级任务
-- [ ] 1.3 确认勾选不进入撤销批次。验证：`tasks.completion.http.spec.ts` 里断言勾选前后 `task_undo_batches` 行数不变；先通过聊天工具路径改一条任务、再勾选、再调用撤销，任务恢复为聊天改动前的全部字段（含未完成）；没有任何聊天改动时勾选后调用撤销返回无可撤销
-- [ ] 1.4 后端整体通过。验证：`cd backend && npm test && npm run lint && npm run build` 全部成功，原有测试不回归
+- [x] 1.1 在 `TasksService` 新增带条件的更新方法（只改 `status`，限定 `user_id`、`level=4`、`status IN (1,2)`），影响行数为 0 时区分 404（不存在或不属于该用户）和 400（非日级、已取消）。验证：`cd backend && npx vitest run src/tasks/tasks.completion.service.spec.ts` 通过——勾选、取消勾选、重复提交相同目标、月任务被拒、已取消被拒（两个方向）、跨用户和不存在的任务被拒，且被拒时任务字段不变、上下级任务不受影响（测试需要本地 PostgreSQL，显示「skipped」说明没连上库，不算通过）
+- [x] 1.2 在 `TasksController` 新增 `PATCH /tasks/:id/completion`，请求体用 DTO 校验 `completed` 必须是布尔值，非法 id（非数字）按 404 处理，写好 Swagger 说明。验证：`npx vitest run src/tasks/tasks.completion.http.spec.ts`（真实登录守卫 + `setupApp`）通过——成功返回更新后的任务、未登录 401、缺少 `completed` 或 `completed` 为字符串返回 400、非数字 id 返回 404；`PATCH /tasks/:id`、`POST /tasks`、`DELETE /tasks/:id` 仍然是 404/405；勾选一条日级任务不改变它的父周任务和其他日级任务
+- [x] 1.3 确认勾选不进入撤销批次。验证：`tasks.completion.http.spec.ts` 里断言勾选前后 `task_undo_batches` 行数不变；先通过聊天工具路径改一条任务、再勾选、再调用撤销，任务恢复为聊天改动前的全部字段（含未完成）；没有任何聊天改动时勾选后调用撤销返回无可撤销
+- [x] 1.4 后端整体通过。验证：`cd backend && npm test && npm run lint && npm run build` 全部成功，原有测试不回归
 
 ## 2. 前端：数据层与统一入口
 
