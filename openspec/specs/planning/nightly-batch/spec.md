@@ -36,9 +36,58 @@
 - **WHEN** 用户没有任何 status=1 的 level 1/2/3 任务
 - **THEN** 系统 SHALL 跳过 LLM 调用，`tasksCreated` 和 `tasksUpdated` SHALL 均为 0
 
-### Requirement: 保护用户手动创建的任务
+### Requirement: 只给还没有系统任务的日子排期
 
-LLM 在排期时 SHALL 收到所有 `source=1` 的日级别任务列表作为"已有安排（不得修改）"上下文，以防止覆盖用户手动安排；`writeTasks` 节点在写入时 SHALL 仅对 `source!=1` 的同名同日任务执行 update（更新时间字段），不存在则 insert，不直接修改或删除 `source=1` 的任务记录。此外，写入前系统 MUST 做硬检查：如果一个系统生成的任务与同一用户同一天、未取消（`status!=3`）且有起止时间的手动任务（`source=1`）在时间上重叠，系统 SHALL NOT 新建或更新该任务。时间重叠按开区间判断，首尾相接不算重叠；没有起止时间的手动任务、已取消的手动任务、其他日期或其他用户的手动任务 SHALL NOT 阻止写入。跳过时 SHALL 在日志里记录用户和跳过的数量。
+系统 SHALL 只为规划窗口内「还没有系统任务」的日子写入新的日级别任务。某一天只要已存在属于该用户的 `source` 为 2（历史上的拆解生成）或 3（夜间排期）的日级别任务，不论其状态是未完成、已完成还是已取消，这一天 SHALL 被视为已排好：系统 SHALL NOT 为这一天新建任务，也 SHALL NOT 修改这一天任何已有任务的标题、日期、开始时间、结束时间、预估时长或状态。只有手动任务（`source=1`，包含聊天里直接创建和拆解出的任务）的日子，以及没有任何日级别任务的日子，SHALL 被视为还没排好，系统 SHALL 按「不覆盖用户手动创建的任务」的规则为它们写入。一天是否已排好 SHALL 以本次运行开始时的数据为准；同一次运行里为同一个还没排好的日子生成的多条任务 SHALL 都被写入。该判断 SHALL 只看该用户自己的任务，SHALL NOT 受其他用户的任务影响。因本规则被丢弃的生成任务，系统 SHALL 在日志里记录用户和丢弃的数量。
+
+#### Scenario: 已有夜间排期任务的日子不动
+
+- **WHEN** 2026-11-05 已有该用户一条未完成的夜间排期任务「健身」18:00–19:00，批量排期时模型对同一天生成了「健身」17:00–18:00 和「阅读」20:00–21:00
+- **THEN** 系统 SHALL NOT 为该天新建任何任务，「健身」SHALL 保持 18:00–19:00，当天任务数量 SHALL 不变
+
+#### Scenario: 历史上拆解生成（source=2）的任务所在的日子也算已排好
+
+- **WHEN** 2026-11-06 已有该用户历史上拆解生成的任务「跑步」（`source=2`），批量排期时模型对同一天生成了标题不同的「晨跑」
+- **THEN** 系统 SHALL NOT 新建「晨跑」，当天 SHALL 只有「跑步」
+
+#### Scenario: 已完成或已取消的系统任务也算已排好
+
+- **WHEN** 2026-11-07 该用户唯一的系统任务状态是已完成（或已取消），批量排期时模型对同一天生成了新任务
+- **THEN** 系统 SHALL NOT 为该天新建任务，已有任务的状态 SHALL 保持不变
+
+#### Scenario: 只有手动任务的日子仍会被补
+
+- **WHEN** 2026-11-08 该用户只有一条手动任务（`source=1`，在聊天里直接创建或拆解的任务）10:00–11:00，模型对同一天生成了 14:00–15:00 的任务
+- **THEN** 系统 SHALL 写入该生成任务（`source=3`）
+
+#### Scenario: 窗口里没有任何任务的新日子被补上
+
+- **WHEN** 规划窗口终点那一天该用户没有任何日级别任务，模型为这一天生成了 2 条不重叠的任务
+- **THEN** 系统 SHALL 写入这 2 条任务
+
+#### Scenario: 同一个新日子的多条任务都被写入
+
+- **WHEN** 某一天在运行开始时没有任何日级别任务，模型为这一天生成了 3 条互不重叠的任务
+- **THEN** 系统 SHALL 写入全部 3 条，SHALL NOT 因为写入了第 1 条就把这一天当作已排好而丢弃其余的
+
+#### Scenario: 连续两晚运行不改已有任务
+
+- **WHEN** 第一晚批量排期为某一天写入了任务，第二晚模型对同一天生成了不同的标题和时间
+- **THEN** 第二晚运行之后，该天的任务 SHALL 与第一晚运行之后逐字段一致，任务数量 SHALL 不变
+
+#### Scenario: 其他用户的任务不影响
+
+- **WHEN** 用户 B 在某一天已有夜间排期任务，用户 A 在同一天没有任何日级别任务，批量排期为用户 A 生成了该天的任务
+- **THEN** 系统 SHALL 为用户 A 写入该天的任务，用户 B 的任务 SHALL 保持不变
+
+#### Scenario: 丢弃时记录日志
+
+- **WHEN** 某用户的生成结果里有 4 条任务落在已排好的日子上
+- **THEN** 日志 SHALL 记录该用户和被丢弃的数量 4
+
+### Requirement: 不覆盖用户手动创建的任务
+
+LLM 在排期时 SHALL 收到所有 `source=1` 的日级别任务列表作为"已有安排（不得修改）"上下文，以防止覆盖用户手动安排；系统写入时 SHALL NOT 修改或删除 `source=1` 的任务记录。此外，写入前系统 MUST 做硬检查：如果一个系统生成的任务与同一用户同一天、未取消（`status!=3`）且有起止时间的手动任务（`source=1`）在时间上重叠，系统 SHALL NOT 新建该任务。时间重叠按开区间判断，首尾相接不算重叠；没有起止时间的手动任务、已取消的手动任务、其他日期或其他用户的手动任务 SHALL NOT 阻止写入。跳过时 SHALL 在日志里记录用户和跳过的数量。
 
 #### Scenario: 手动任务不被覆盖
 
@@ -65,19 +114,9 @@ LLM 在排期时 SHALL 收到所有 `source=1` 的日级别任务列表作为"�
 - **WHEN** 手动任务在另一天，或属于另一个用户，模型生成了与它同一时间段的任务
 - **THEN** 系统 SHALL 写入该生成任务
 
-#### Scenario: 更新已有的系统任务时同样检查
-
-- **WHEN** 窗口内已有上次生成的同名同日 source=3 任务，这次模型给它的新时间与某个手动任务重叠
-- **THEN** 系统 SHALL NOT 更新该任务，它 SHALL 保持原来的时间
-
-#### Scenario: 重复运行对系统任务执行 upsert
-
-- **WHEN** 批量排期第二次运行时，窗口内存在上次生成的同名同日 source=3 任务，且新时间不与任何手动任务重叠
-- **THEN** 系统 SHALL 更新该任务的 `start_time`、`end_time`、`estimated_duration_min`，而不创建重复条目
-
 ### Requirement: 每用户独立运行与失败隔离
 
-系统 SHALL 对每位 `status=1` 的用户独立执行排期，单个用户失败 SHALL NOT 中断其他用户的处理；每次单用户排期无论成功或失败都 SHALL 写入 `batch_compute_logs` 一条记录，status=1 表示成功、status=2 表示失败，同时记录 `tasks_created`、`tasks_updated` 和 `duration_ms`；LLM 调用失败时 `generatedTasks` SHALL 为空列表，对应日志 `error_message` SHALL 记录具体错误。
+系统 SHALL 对每位 `status=1` 的用户独立执行排期，单个用户失败 SHALL NOT 中断其他用户的处理；每次单用户排期无论成功或失败都 SHALL 写入 `batch_compute_logs` 一条记录，status=1 表示成功、status=2 表示失败，同时记录 `tasks_created`、`tasks_updated` 和 `duration_ms`，其中 `tasks_updated` SHALL 恒为 0，因为夜间排期不再修改已有任务；LLM 调用失败时 `generatedTasks` SHALL 为空列表，对应日志 `error_message` SHALL 记录具体错误。
 
 #### Scenario: 单用户 LLM 失败不影响其他用户
 
@@ -86,5 +125,5 @@ LLM 在排期时 SHALL 收到所有 `source=1` 的日级别任务列表作为"�
 
 #### Scenario: 成功运行写入完整日志
 
-- **WHEN** 用户排期成功创建 5 条、更新 2 条日级别任务
-- **THEN** `batch_compute_logs` 中 SHALL 新增一条 status=1、`tasks_created=5`、`tasks_updated=2` 的记录，`duration_ms` SHALL 记录本次运行耗时
+- **WHEN** 用户排期成功创建 5 条日级别任务
+- **THEN** `batch_compute_logs` 中 SHALL 新增一条 status=1、`tasks_created=5`、`tasks_updated=0` 的记录，`duration_ms` SHALL 记录本次运行耗时
