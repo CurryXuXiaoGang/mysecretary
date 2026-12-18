@@ -16,6 +16,7 @@ class TaskDetailPage extends ConsumerStatefulWidget {
 
 class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   Map<String, dynamic>? _detail;
+  String? _loadError;
   bool _loading = true;
   bool _busy = false;
 
@@ -28,13 +29,27 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   Future<void> _load() async {
     try {
       final detail = await ApiService().getTaskDetail(widget.taskId);
+      if (!mounted) return;
       setState(() {
-        _detail = detail;
+        // 任务已被删除时服务端返回 200 加 { error }，不是任务数据
+        _detail = detail.containsKey('error') ? null : detail;
         _loading = false;
       });
     } catch (e) {
-      setState(() => _loading = false);
+      if (!mounted) return;
+      setState(() {
+        _loadError = errorMessageOf(e, fallback: '加载失败，请稍后重试');
+        _loading = false;
+      });
     }
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    _load();
   }
 
   Future<void> _toggleCompletion(Task task) async {
@@ -63,12 +78,35 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       appBar: AppBar(title: const Text('任务详情')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _detail == null
-              ? const Center(child: Text('任务不存在'))
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: _buildDetail(),
-                ),
+          : _loadError != null
+              ? _buildLoadError()
+              : _detail == null
+                  ? const Center(child: Text('任务不存在'))
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: _buildDetail(),
+                    ),
+    );
+  }
+
+  Widget _buildLoadError() {
+    final c = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _loadError!,
+              textAlign: TextAlign.center,
+              style: AppText.body.copyWith(color: c.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextButton(onPressed: _retry, child: const Text('重试')),
+          ],
+        ),
+      ),
     );
   }
 
