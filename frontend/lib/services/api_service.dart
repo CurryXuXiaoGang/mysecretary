@@ -205,6 +205,12 @@ class ApiService implements BillingApi {
     return resp.data as Map<String, dynamic>;
   }
 
+  // 勾选/取消勾选日级任务，只改完成状态；completed 是目标状态，不是切换
+  Future<Task> setTaskCompletion(String taskId, bool completed) async {
+    final resp = await _dio.patch('/tasks/$taskId/completion', data: {'completed': completed});
+    return Task.fromJson(resp.data as Map<String, dynamic>);
+  }
+
   // ---- Chat ----
 
   Future<List<ChatMessage>> getChatHistory({String? beforeId, int limit = 20}) async {
