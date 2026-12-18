@@ -1,0 +1,82 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/task.dart';
+import 'package:mysecretary/pages/calendar/task_detail_page.dart';
+import 'package:mysecretary/providers/calendar_provider.dart';
+import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/theme/app_theme.dart';
+import 'support/billing_fakes.dart' show apiError;
+import 'support/fake_http.dart';
+import 'support/task_fixtures.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final toggle = find.byKey(const Key('task-completion-toggle'));
+
+  Future<void> pumpDetail(WidgetTester tester, Task task, {Future<Task> Function(String, bool)? setCompletion}) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    ApiService().init(httpClientAdapter: FakeHttp()..body = {...taskToJson(task), 'ancestors': []});
+    final notifier = CalendarNotifier(
+      fetchUpcoming: () async => [],
+      syncCalendar: (_) async => false,
+      scheduleReminders: (_) async {},
+      reportAck: (_, __, ___) async {},
+      setCompletion: setCompletion ?? (id, done) async => makeTask(id: id, status: done ? 2 : 1),
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [calendarProvider.overrideWith((ref) => notifier)],
+      child: MaterialApp(theme: AppTheme.light, home: TaskDetailPage(taskId: task.id)),
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('未完成的日级任务：显示「标记为已完成」，点击后立即变成「已完成」，状态一行跟着变', (tester) async {
+    await pumpDetail(tester, makeTask(id: 't1'));
+    expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
+    expect(find.text('未确认'), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: toggle, matching: find.text('已完成')), findsOneWidget);
+    expect(find.text('未确认'), findsNothing);
+  });
+
+  testWidgets('已完成的日级任务：显示「已完成」，点击后取消勾选', (tester) async {
+    await pumpDetail(tester, makeTask(id: 't1', status: 2));
+    expect(find.descendant(of: toggle, matching: find.text('已完成')), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
+  });
+
+  testWidgets('月任务：没有勾选行', (tester) async {
+    await pumpDetail(tester, makeTask(id: 'm1', level: 2, startTime: null, endTime: null));
+    expect(toggle, findsNothing);
+  });
+
+  testWidgets('已取消的日级任务：没有勾选行', (tester) async {
+    await pumpDetail(tester, makeTask(id: 't1', status: 3));
+    expect(toggle, findsNothing);
+  });
+
+  testWidgets('接口失败：勾选行回到点击之前，并提示失败原因', (tester) async {
+    await pumpDetail(tester, makeTask(id: 't1'), setCompletion: (_, __) async => throw apiError(400, {'message': '该任务不能勾选完成'}));
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
+    expect(find.text('该任务不能勾选完成'), findsOneWidget);
+  });
+
+  testWidgets('底部提示改成「时间、标题等修改请通过聊天告知助手」', (tester) async {
+    await pumpDetail(tester, makeTask(id: 't1'));
+    expect(find.text('时间、标题等修改请通过聊天告知助手'), findsOneWidget);
+    expect(find.text('如需修改此任务，请通过聊天告知助手'), findsNothing);
+  });
+}

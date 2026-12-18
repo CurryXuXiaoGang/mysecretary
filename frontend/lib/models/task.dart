@@ -81,6 +81,25 @@ class Task {
   bool get isCompleted => status == 2;
   bool get isCancelled => status == 3;
 
+  Task copyWith({int? status}) => Task(
+        id: id,
+        userId: userId,
+        parentId: parentId,
+        level: level,
+        title: title,
+        description: description,
+        periodStart: periodStart,
+        periodEnd: periodEnd,
+        startTime: startTime,
+        endTime: endTime,
+        estimatedDurationMin: estimatedDurationMin,
+        status: status ?? this.status,
+        source: source,
+        syncedToSystemCalendar: syncedToSystemCalendar,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+      );
+
   // Returns a human-readable status accurate to the minute.
   String get displayStatus {
     if (status == 2) return '已完成';

@@ -25,3 +25,22 @@ Task makeTask({
       createdAt: DateTime(2026, 12, 1),
       updatedAt: DateTime(2026, 12, 1),
     );
+
+Map<String, dynamic> taskToJson(Task t) => {
+      'id': t.id,
+      'userId': t.userId,
+      'parentId': t.parentId,
+      'level': t.level,
+      'title': t.title,
+      'description': t.description,
+      'periodStart': t.periodStart,
+      'periodEnd': t.periodEnd,
+      'startTime': t.startTime,
+      'endTime': t.endTime,
+      'estimatedDurationMin': t.estimatedDurationMin,
+      'status': t.status,
+      'source': t.source,
+      'syncedToSystemCalendar': t.syncedToSystemCalendar,
+      'createdAt': t.createdAt.toIso8601String(),
+      'updatedAt': t.updatedAt.toIso8601String(),
+    };

@@ -1,19 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../providers/calendar_provider.dart';
+import '../../services/api_error.dart';
 import '../../services/api_service.dart';
 import '../../models/task.dart';
 import '../../theme/app_theme.dart';
 
-class TaskDetailPage extends StatefulWidget {
+class TaskDetailPage extends ConsumerStatefulWidget {
   final String taskId;
   const TaskDetailPage({super.key, required this.taskId});
 
   @override
-  State<TaskDetailPage> createState() => _TaskDetailPageState();
+  ConsumerState<TaskDetailPage> createState() => _TaskDetailPageState();
 }
 
-class _TaskDetailPageState extends State<TaskDetailPage> {
+class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   Map<String, dynamic>? _detail;
   bool _loading = true;
+  bool _busy = false;
 
   @override
   void initState() {
@@ -30,6 +34,26 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
       });
     } catch (e) {
       setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggleCompletion(Task task) async {
+    if (_busy) return;
+    final target = !task.isCompleted;
+    final previous = _detail!['status'];
+    setState(() {
+      _busy = true;
+      _detail!['status'] = target ? 2 : 1;
+    });
+    try {
+      await ref.read(calendarProvider.notifier).setTaskCompleted(widget.taskId, target);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _detail!['status'] = previous);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -82,6 +106,11 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
           ),
         ),
         const SizedBox(height: 16),
+        // 勾选完成：只给未取消的日级任务
+        if (task.level == 4 && !task.isCancelled) ...[
+          _completionRow(task),
+          const SizedBox(height: 16),
+        ],
         // 时间信息
         if (task.startTime != null) ...[
           _infoRow(Icons.access_time, '时间段', '${task.startTime} - ${task.endTime ?? ''}'),
@@ -111,7 +140,7 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '如需修改此任务，请通过聊天告知助手',
+                  '时间、标题等修改请通过聊天告知助手',
                   style: AppText.caption.copyWith(color: c.textWeak),
                 ),
               ),
@@ -119,6 +148,40 @@ class _TaskDetailPageState extends State<TaskDetailPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _completionRow(Task task) {
+    final c = context.colors;
+    final done = task.isCompleted;
+    return Semantics(
+      button: true,
+      checked: done,
+      child: Material(
+        color: done ? c.successSoft : c.subtle,
+        borderRadius: AppRadius.md,
+        child: InkWell(
+          key: const Key('task-completion-toggle'),
+          borderRadius: AppRadius.md,
+          onTap: () => _toggleCompletion(task),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(
+              children: [
+                Icon(
+                  done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  color: done ? c.success : c.textWeak,
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  done ? '已完成' : '标记为已完成',
+                  style: AppText.bodyStrong.copyWith(color: done ? c.success : c.textPrimary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

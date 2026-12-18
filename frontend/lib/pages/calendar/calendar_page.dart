@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../providers/calendar_provider.dart';
 import '../../models/task.dart';
+import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 
 class CalendarPage extends ConsumerStatefulWidget {
@@ -257,9 +258,7 @@ class _TaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final isDone = task.isCompleted;
-    final displayStatus = task.displayStatus;
-    final isFuture = displayStatus == '未开始';
-    final isUnconfirmed = displayStatus == '未确认';
+    final isCancelled = task.isCancelled;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -274,44 +273,17 @@ class _TaskCard extends StatelessWidget {
                 width: 4,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: isDone ? c.success : c.primary,
+                  color: isDone
+                      ? c.success
+                      : isCancelled
+                          ? c.disabled
+                          : c.primary,
                   borderRadius: AppRadius.full,
                 ),
               ),
-              const SizedBox(width: 12),
-              // Status dot
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: isDone
-                      ? c.successSoft
-                      : isUnconfirmed
-                          ? c.warningSoft
-                          : isFuture
-                              ? c.subtle
-                              : c.primarySoft,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isDone
-                      ? Icons.check_rounded
-                      : isUnconfirmed
-                          ? Icons.help_outline_rounded
-                          : isFuture
-                              ? Icons.schedule_rounded
-                              : Icons.play_arrow_rounded,
-                  size: 16,
-                  color: isDone
-                      ? c.success
-                      : isUnconfirmed
-                          ? c.warning
-                          : isFuture
-                              ? c.textWeak
-                              : c.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 4),
+              _CompletionCircle(task: task),
+              const SizedBox(width: 4),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,7 +291,7 @@ class _TaskCard extends StatelessWidget {
                     Text(
                       task.title,
                       style: AppText.bodyStrong.copyWith(
-                        color: isDone ? c.textWeak : c.textPrimary,
+                        color: isDone || isCancelled ? c.textWeak : c.textPrimary,
                         decoration: isDone ? TextDecoration.lineThrough : null,
                         decorationColor: c.textWeak,
                       ),
@@ -356,6 +328,71 @@ class _TaskCard extends StatelessWidget {
               ),
               Icon(Icons.chevron_right_rounded, color: c.disabled, size: 20),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 卡片左侧的勾选圈：圈本身 26px，可点击范围 44px，边框颜色表示未确认/进行中/未开始
+class _CompletionCircle extends ConsumerWidget {
+  final Task task;
+  const _CompletionCircle({required this.task});
+
+  Future<void> _toggle(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(calendarProvider.notifier).setTaskCompleted(task.id, !task.isCompleted);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+
+    if (task.isCancelled) {
+      return SizedBox(
+        key: ValueKey('task-cancelled-${task.id}'),
+        width: 44,
+        height: 44,
+        child: Icon(Icons.block_rounded, size: 22, color: c.disabled),
+      );
+    }
+
+    final done = task.isCompleted;
+    final status = task.displayStatus;
+    final ring = status == '未确认'
+        ? c.warning
+        : status == '未开始'
+            ? c.textWeak
+            : c.primary;
+
+    return Semantics(
+      button: true,
+      checked: done,
+      label: '标记「${task.title}」为已完成',
+      child: GestureDetector(
+        key: ValueKey('task-check-${task.id}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _toggle(context, ref),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? c.success : Colors.transparent,
+                border: Border.all(color: done ? c.success : ring, width: 2),
+              ),
+              child: done ? Icon(Icons.check_rounded, size: 16, color: c.onPrimary) : null,
+            ),
           ),
         ),
       ),
