@@ -46,10 +46,12 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     Future<bool> Function(List<Task>)? syncCalendar,
     Future<void> Function(List<Task>)? scheduleReminders,
     Future<void> Function(String date, int taskCount, int status)? reportAck,
+    Future<Task> Function(String taskId, bool completed)? setCompletion,
   })  : _fetchUpcoming = fetchUpcoming ?? ApiService().getUpcomingTasks,
         _syncCalendar = syncCalendar ?? CalendarService().syncTasks,
         _scheduleReminders = scheduleReminders ?? TaskReminderScheduler.shared.reschedule,
         _reportAck = reportAck ?? ApiService().reportCalendarSyncAck,
+        _setCompletion = setCompletion ?? ApiService().setTaskCompletion,
         super(CalendarState(selectedDate: DateTime.now()));
 
   final _api = ApiService();
@@ -57,6 +59,8 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   final Future<bool> Function(List<Task>) _syncCalendar;
   final Future<void> Function(List<Task>) _scheduleReminders;
   final Future<void> Function(String date, int taskCount, int status) _reportAck;
+  final Future<Task> Function(String taskId, bool completed) _setCompletion;
+  final Set<String> _completionInFlight = {};
 
   Future<void> init() async {
     await loadMonthMarks();
@@ -124,6 +128,38 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     } catch (e) {
       debugPrint('任务通知重排失败: $e');
     }
+  }
+
+  // 把内存里所有日期列表中这条任务的状态改成 status，返回改之前的状态；没有这条任务时返回 null
+  int? _patchTaskStatus(String taskId, int status) {
+    int? previous;
+    final updated = state.tasksByDate.map((date, list) => MapEntry(
+          date,
+          list.map((t) {
+            if (t.id != taskId) return t;
+            previous ??= t.status;
+            return t.copyWith(status: status);
+          }).toList(),
+        ));
+    if (previous != null) state = state.copyWith(tasksByDate: updated);
+    return previous;
+  }
+
+  // 详情页和日历卡片勾选日级任务的唯一入口；失败时还原并把错误抛给调用方，由调用方提示
+  Future<void> setTaskCompleted(String taskId, bool completed) async {
+    if (!_completionInFlight.add(taskId)) return;
+    final target = completed ? 2 : 1;
+    final previous = _patchTaskStatus(taskId, target);
+    try {
+      await _setCompletion(taskId, completed);
+    } catch (_) {
+      if (previous != null) _patchTaskStatus(taskId, previous);
+      rethrow;
+    } finally {
+      _completionInFlight.remove(taskId);
+    }
+    _patchTaskStatus(taskId, target);
+    await refreshReminders();
   }
 
   Future<void> _runReminders(List<Task> tasks) async {
