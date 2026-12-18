@@ -110,16 +110,31 @@ void main() {
     final n = await build();
 
     await n.setTaskCompleted('t1', true);
+    await pumpEventQueue();
 
     expect(scheduled, [upcoming]);
     expect(calendarCalls, 0);
     expect(acks, isEmpty);
   });
 
+  test('通知重排还没结束时，setTaskCompleted 已经返回；重排结束后才安排通知', () async {
+    final gate = Completer<List<Task>>();
+    final n = await build(fetch: () => gate.future);
+
+    await n.setTaskCompleted('t1', true).timeout(const Duration(milliseconds: 500));
+
+    expect(statusOf(n, 't1'), 2);
+    expect(scheduled, isEmpty);
+    gate.complete(upcoming);
+    await pumpEventQueue();
+    expect(scheduled, [upcoming]);
+  });
+
   test('取回 upcoming 失败：勾选仍然成功，不抛错', () async {
     final n = await build(fetch: () async => throw Exception('没有网络'));
 
     await n.setTaskCompleted('t1', true);
+    await pumpEventQueue();
 
     expect(statusOf(n, 't1'), 2);
     expect(scheduled, isEmpty);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,11 +17,11 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final toggle = find.byKey(const Key('task-completion-toggle'));
 
-  Future<void> pumpDetail(WidgetTester tester, Task task, {Future<Task> Function(String, bool)? setCompletion}) async {
+  Future<void> pumpDetail(WidgetTester tester, Task task, {Future<Task> Function(String, bool)? setCompletion, Future<List<Task>> Function()? fetchUpcoming}) async {
     FlutterSecureStorage.setMockInitialValues({});
     ApiService().init(httpClientAdapter: FakeHttp()..body = {...taskToJson(task), 'ancestors': []});
     final notifier = CalendarNotifier(
-      fetchUpcoming: () async => [],
+      fetchUpcoming: fetchUpcoming ?? () async => [],
       syncCalendar: (_) async => false,
       scheduleReminders: (_) async {},
       reportAck: (_, __, ___) async {},
@@ -73,6 +74,30 @@ void main() {
 
     expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
     expect(find.text('该任务不能勾选完成'), findsOneWidget);
+  });
+
+  testWidgets('通知重排还没结束时可以再次点击：勾选之后立即能取消勾选', (tester) async {
+    final gate = Completer<List<Task>>();
+    final calls = <bool>[];
+    await pumpDetail(
+      tester,
+      makeTask(id: 't1'),
+      fetchUpcoming: () => gate.future,
+      setCompletion: (id, done) async {
+        calls.add(done);
+        return makeTask(id: id, status: done ? 2 : 1);
+      },
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: toggle, matching: find.text('已完成')), findsOneWidget);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
+    expect(calls, [true, false]);
   });
 
   testWidgets('断网时勾选：勾选行回到点击之前，并提示网络连接失败', (tester) async {
