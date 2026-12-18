@@ -107,6 +107,19 @@ void main() {
     expect(find.text('该任务不能勾选完成'), findsOneWidget);
   });
 
+  testWidgets('读屏标签随勾选状态变化：未完成读「标记…为已完成」，已完成读「…已完成，点击取消」', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpCalendar(tester, makeTask(id: 't1', title: '开会', periodStart: today));
+    expect(find.bySemanticsLabel('标记「开会」为已完成'), findsOneWidget);
+
+    await tester.tap(check('t1'));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('「开会」已完成，点击取消'), findsOneWidget);
+    expect(find.bySemanticsLabel('标记「开会」为已完成'), findsNothing);
+    semantics.dispose();
+  });
+
   testWidgets('勾选圈的可点击范围不小于 44 × 44', (tester) async {
     await pumpCalendar(tester, makeTask(id: 't1', periodStart: today));
 

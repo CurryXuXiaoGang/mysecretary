@@ -373,7 +373,7 @@ class _CompletionCircle extends ConsumerWidget {
     return Semantics(
       button: true,
       checked: done,
-      label: '标记「${task.title}」为已完成',
+      label: done ? '「${task.title}」已完成，点击取消' : '标记「${task.title}」为已完成',
       child: GestureDetector(
         key: ValueKey('task-check-${task.id}'),
         behavior: HitTestBehavior.opaque,
