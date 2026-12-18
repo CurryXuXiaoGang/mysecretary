@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, In } from 'typeorm';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 
@@ -121,6 +121,18 @@ export class TasksService {
       }
       return updated;
     });
+  }
+
+  // 带条件的一次更新：聊天同时把任务取消（status=3）时，不会被覆盖成已完成
+  async setDailyTaskCompletion(taskId: string, userId: string, completed: boolean): Promise<Task> {
+    const result = await this.taskRepo.update(
+      { id: taskId, userId, level: 4, status: In([1, 2]) },
+      { status: completed ? 2 : 1 },
+    );
+    const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
+    if (!task) throw new NotFoundException('任务不存在');
+    if (result.affected) return task;
+    throw new BadRequestException(task.level !== 4 ? '只有日级任务可以勾选完成' : '已取消的任务不能勾选完成');
   }
 
   async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<void> {

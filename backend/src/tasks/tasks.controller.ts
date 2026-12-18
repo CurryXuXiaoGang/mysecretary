@@ -1,9 +1,15 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
 import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
+import { IsBoolean } from 'class-validator';
+
+class SetCompletionDto {
+  @IsBoolean()
+  completed: boolean;
+}
 
 @ApiTags('任务与日历')
 @ApiBearerAuth()
@@ -59,5 +65,12 @@ export class TasksController {
     const task = await this.tasksService.getTaskById(user.id, id);
     if (!task) return { error: '任务不存在' };
     return task;
+  }
+
+  @Patch(':id/completion')
+  @ApiOperation({ summary: '勾选或取消勾选日级任务的完成状态（只改完成状态）' })
+  async setCompletion(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetCompletionDto) {
+    if (!/^\d{1,18}$/.test(id)) throw new NotFoundException('任务不存在');
+    return this.tasksService.setDailyTaskCompletion(id, user.id, body.completed);
   }
 }
