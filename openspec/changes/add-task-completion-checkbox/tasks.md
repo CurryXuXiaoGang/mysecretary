@@ -20,13 +20,13 @@
 
 ## 4. 文档与主规格
 
-- [ ] 4.1 同步文档里的旧说法：`README.md` 第 5 行、`docs/architecture.md` 的 `tasks` 一行和通知重排时机，并核对 `docs/agent-architecture.md` 是否有同类说法。验证：`grep -rn "日历页只读\|写入只走聊天" README.md docs` 没有残留，改后的描述与规格一致
+- [x] 4.1 同步文档里的旧说法：`README.md` 第 5 行、`docs/architecture.md` 的 `tasks` 一行和通知重排时机，并核对 `docs/agent-architecture.md` 是否有同类说法。验证：`grep -rn "日历页只读\|唯一的编辑入口" README.md docs` 没有残留；`docs/architecture.md` 的 `tasks` 一行写明「任务内容的写入只走聊天，唯一的例外是勾选日级任务完成状态」，与规格一致
 - [ ] 4.2 归档同步主规格之后，直接修改 `openspec/specs/task/hierarchy/spec.md` 的 Purpose，去掉「只读 REST 接口」和「聊天是唯一写入路径」的说法。验证：`grep -n "唯一写入路径" openspec/specs/task/hierarchy/spec.md` 没有结果，Purpose 与新的要求名一致
 - [ ] 4.3 `openspec/config.yaml` 项目背景里的「聊天是唯一的数据编辑入口；日历页只读」改成与规格一致的说法。属于工作流配置，动手前单独征得用户同意。验证：用户同意后改完，`grep -n "日历页只读" openspec/config.yaml` 没有结果
 
 ## 5. 整体验证与发布
 
-- [ ] 5.1 `openspec validate add-task-completion-checkbox --strict` 通过
-- [ ] 5.2 前端整体通过。验证：`cd frontend && flutter analyze && flutter test` 全部成功，原有测试不回归
+- [x] 5.1 `openspec validate add-task-completion-checkbox --strict` 通过
+- [x] 5.2 前端整体通过。验证：`cd frontend && flutter analyze --no-fatal-infos --no-fatal-warnings && flutter test` 全部成功（与 CI 相同的参数；基线本来就有 20 条 info 级提示，不新增），原有测试不回归
 - [ ] 5.3 真机或模拟器手动验证（后端指向本地）：日历页勾选后摘要变化；详情页勾选后返回日历页一致；取消勾选可恢复；月任务详情页没有勾选框；已取消任务没有勾选框；断网时勾选回滚并提示；Android 上设一条 2 分钟后开始的任务，勾选后不响铃、取消勾选后到点响铃；深浅色主题下勾选圈都清晰可辨
 - [ ] 5.4 按发布顺序上线：先发后端并验证新接口可用，再发 Android 客户端。验证：后端流水线通过，线上用测试账号对一条日级任务调用新接口得到 200，再发客户端
