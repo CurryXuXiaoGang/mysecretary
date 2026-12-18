@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import '../models/task.dart';
@@ -159,7 +160,8 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
       _completionInFlight.remove(taskId);
     }
     _patchTaskStatus(taskId, target);
-    await refreshReminders();
+    // 重排通知放到后台，不让调用方（详情页的「正在处理」标记）等它；refreshReminders 自己吞掉所有错误
+    unawaited(refreshReminders());
   }
 
   Future<void> _runReminders(List<Task> tasks) async {
