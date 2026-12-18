@@ -7,10 +7,10 @@
 
 ## 2. 前端：数据层与统一入口
 
-- [ ] 2.1 `Task` 增加只改 `status` 的 `copyWith`。验证：`cd frontend && flutter test test/task_completion_model_test.dart` 通过，其他字段原样保留
-- [ ] 2.2 `ApiService` 新增 `setTaskCompletion(taskId, completed)`，调用 `PATCH /tasks/:id/completion` 并返回更新后的 `Task`。验证：`flutter test test/task_completion_api_test.dart` 通过——请求路径、方法和请求体正确，404/400 抛出带中文 `message` 的错误，`errorMessageOf` 能取到它
-- [ ] 2.3 `CalendarNotifier` 新增 `refreshReminders()`：取回 upcoming 后只重排通知（复用现有的 `_runReminders`），取回失败只记日志、不抛错、不调用重排；`syncToday` 不改。验证：`flutter test test/calendar_refresh_reminders_test.dart` 通过（成功时重排一次且没有日历同步和 ack；取回失败时不抛错、不重排；重排本身抛错时不抛错），现有 `test/calendar_sync_reminders_test.dart` 和 `test/reminder_triggers_test.dart` 不改动、全部通过
-- [ ] 2.4 `CalendarNotifier` 新增「设置完成状态」方法：单任务在途保护、乐观更新 `tasksByDate` 里所有包含该任务的日期列表（找不到则不改）、失败回滚并抛出、成功后在后台取回并重排通知，不同步系统日历、不上报同步确认、取回失败不影响勾选结果。验证：`flutter test test/calendar_task_completion_test.dart` 通过，覆盖这些场景：乐观更新后状态立即变化；接口失败后还原并抛出；同一任务在途时再次点击被忽略；成功后通知重排被调用一次且没有 ack 和日历同步；取回 upcoming 失败时勾选仍然成功；该日期不在 `tasksByDate` 时不报错
+- [x] 2.1 `Task` 增加只改 `status` 的 `copyWith`。验证：`cd frontend && flutter test test/task_completion_model_test.dart` 通过，其他字段原样保留
+- [x] 2.2 `ApiService` 新增 `setTaskCompletion(taskId, completed)`，调用 `PATCH /tasks/:id/completion` 并返回更新后的 `Task`。验证：`flutter test test/task_completion_api_test.dart` 通过——请求路径、方法和请求体正确，404/400 抛出带中文 `message` 的错误，`errorMessageOf` 能取到它
+- [x] 2.3 `CalendarNotifier` 新增 `refreshReminders()`：取回 upcoming 后只重排通知（复用现有的 `_runReminders`），取回失败只记日志、不抛错、不调用重排；`syncToday` 不改。验证：`flutter test test/calendar_refresh_reminders_test.dart` 通过（成功时重排一次且没有日历同步和 ack；取回失败时不抛错、不重排；重排本身抛错时不抛错），现有 `test/calendar_sync_reminders_test.dart` 和 `test/reminder_triggers_test.dart` 不改动、全部通过
+- [x] 2.4 `CalendarNotifier` 新增「设置完成状态」方法：单任务在途保护、乐观更新 `tasksByDate` 里所有包含该任务的日期列表（找不到则不改）、失败回滚并抛出、成功后在后台取回并重排通知，不同步系统日历、不上报同步确认、取回失败不影响勾选结果。验证：`flutter test test/calendar_task_completion_test.dart` 通过，覆盖这些场景：乐观更新后状态立即变化；接口失败后还原并抛出；同一任务在途时再次点击被忽略；成功后通知重排被调用一次且没有 ack 和日历同步；取回 upcoming 失败时勾选仍然成功；该日期不在 `tasksByDate` 时不报错
 
 ## 3. 前端：界面
 
