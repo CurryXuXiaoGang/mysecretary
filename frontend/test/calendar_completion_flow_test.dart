@@ -84,5 +84,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 / 1 项已完成'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('task-check-t1')), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
   });
 }
