@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -72,6 +73,20 @@ void main() {
 
     expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
     expect(find.text('该任务不能勾选完成'), findsOneWidget);
+  });
+
+  testWidgets('断网时勾选：勾选行回到点击之前，并提示网络连接失败', (tester) async {
+    await pumpDetail(
+      tester,
+      makeTask(id: 't1'),
+      setCompletion: (_, __) async => throw DioException.connectionError(requestOptions: RequestOptions(path: '/tasks/t1/completion'), reason: 'offline'),
+    );
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(find.descendant(of: toggle, matching: find.text('标记为已完成')), findsOneWidget);
+    expect(find.text('网络连接失败，请检查网络后重试'), findsOneWidget);
   });
 
   testWidgets('底部提示改成「时间、标题等修改请通过聊天告知助手」', (tester) async {
