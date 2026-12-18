@@ -117,6 +117,15 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     return -1;
   }
 
+  // 用户勾选完成状态之后：只重取任务并重排通知，不同步系统日历，也不上报同步确认
+  Future<void> refreshReminders() async {
+    try {
+      await _runReminders(await _fetchUpcoming());
+    } catch (e) {
+      debugPrint('任务通知重排失败: $e');
+    }
+  }
+
   Future<void> _runReminders(List<Task> tasks) async {
     try {
       await _scheduleReminders(tasks);
