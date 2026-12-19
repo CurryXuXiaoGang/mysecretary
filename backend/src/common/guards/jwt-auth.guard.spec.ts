@@ -131,4 +131,19 @@ describe.skipIf(!ds)('JwtAuthGuard', () => {
       UnauthorizedException,
     );
   });
+
+  it('缺少 Authorization header：英文请求得到英文提示', async () => {
+    const { context } = contextWith({});
+    await runWithRequest('en', async () => {
+      await expect(guard.canActivate(context)).rejects.toThrow('Missing Authorization header');
+    });
+  });
+
+  it('token 无效：英文请求得到英文提示，中文请求不变', async () => {
+    const { context } = contextWith(bearer('garbage'));
+    await runWithRequest('en', async () => {
+      await expect(guard.canActivate(context)).rejects.toThrow('Invalid or expired token');
+    });
+    await expect(guard.canActivate(context)).rejects.toThrow('token 无效或已过期');
+  });
 });

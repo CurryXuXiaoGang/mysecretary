@@ -8,6 +8,7 @@ import { User } from '../../users/entities/user.entity';
 import { isSessionRevoked } from '../../auth/session.util';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { setUserLanguage } from '../../i18n/language-context';
+import { t } from '../../i18n/messages';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -29,7 +30,7 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const authHeader = request.headers['authorization'] as string;
     if (!authHeader?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('缺少 Authorization header');
+      throw new UnauthorizedException(t('auth.missingAuthHeader'));
     }
     const token = authHeader.slice(7);
     try {
@@ -41,7 +42,7 @@ export class JwtAuthGuard implements CanActivate {
       setUserLanguage(user.language);
       return true;
     } catch {
-      throw new UnauthorizedException('token 无效或已过期');
+      throw new UnauthorizedException(t('auth.tokenInvalid'));
     }
   }
 }

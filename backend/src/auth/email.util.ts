@@ -1,11 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { isEmail } from 'class-validator';
+import { t } from '../i18n/messages';
 
 // 邮箱统一存 trim + 小写后的值；格式不对抛 400
 export function normalizeEmail(raw: unknown): string {
   const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
   if (!value || value.length > 254 || !isEmail(value)) {
-    throw new BadRequestException('邮箱格式不正确');
+    throw new BadRequestException(t('auth.invalidEmail'));
   }
   return value;
 }

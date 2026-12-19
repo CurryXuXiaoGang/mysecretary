@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { DAILY_LIMIT_MESSAGE, DAILY_SUBMIT_LIMIT, FeedbackCategory } from './feedback.constants';
+import { DAILY_SUBMIT_LIMIT, FeedbackCategory } from './feedback.constants';
+import { t } from '../i18n/messages';
 
 export interface SubmitFeedbackInput {
   content: string;
@@ -24,7 +25,7 @@ export class FeedbackService {
             AND created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai')`,
         [userId],
       );
-      if (n >= DAILY_SUBMIT_LIMIT) throw new HttpException(DAILY_LIMIT_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
+      if (n >= DAILY_SUBMIT_LIMIT) throw new HttpException(t('feedback.dailyLimit'), HttpStatus.TOO_MANY_REQUESTS);
 
       const rows = await em.query(
         `INSERT INTO user_feedback (user_id, category, content, platform, app_version) VALUES ($1, $2, $3, $4, $5) RETURNING id`,

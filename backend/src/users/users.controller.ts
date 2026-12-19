@@ -3,6 +3,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { UsersService, UpdateSettingsDto } from './users.service';
 import { User } from './entities/user.entity';
+import { t } from '../i18n/messages';
 
 @ApiTags('用户')
 @ApiBearerAuth()
@@ -56,6 +57,6 @@ export class UsersController {
   @ApiOperation({ summary: '注销账户' })
   async deactivate(@CurrentUser() user: User) {
     await this.usersService.deactivate(user.id);
-    return { success: true, message: '账户已注销，个人数据已清除' };
+    return { success: true, message: t('user.accountDeleted') };
   }
 }

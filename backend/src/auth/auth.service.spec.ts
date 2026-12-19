@@ -290,6 +290,13 @@ describe.skipIf(!ds)('AuthService', () => {
       const err = await service.login(EMAIL, PASSWORD).catch((e) => e);
       expect(err.getStatus()).toBe(429);
     });
+
+    it('邮箱或密码错误：英文请求得到英文提示', async () => {
+      await registerUser();
+      await expect(runWithLanguage('en', () => service.login(EMAIL, 'wrong-Pass1'))).rejects.toThrow(
+        'Incorrect email or password',
+      );
+    });
   });
 
   describe('resetPassword', () => {
