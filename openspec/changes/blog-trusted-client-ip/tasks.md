@@ -1,7 +1,7 @@
 ## 1. 受信客户端的解析与校验（纯逻辑）
 
-- [ ] 1.1 新增 `backend/src/auth/trusted-client-ip.ts` 里的配置解析：`auth.trusted_client_ip_keys` 不写、为 `null` 或空列表时返回空列表（功能关闭）；不是字符串列表、某项不是字符串或短于 32 个字符时抛错，错误信息只含第几项和原因、不含密钥内容。验证：`cd backend && npx vitest run src/auth/trusted-client-ip.spec.ts` 通过——用例先写、先看到失败；覆盖「不写 / null / 空列表」「单个字符串、数字、键值对」「第 N 项太短 / 不是字符串」，并断言每条报错信息都不含传入的密钥内容
-- [ ] 1.2 同一个文件里加解析器：`hasValidKey(req)`（请求头 `x-service-key` 与每个配置的密钥分别取 SHA-256 后用 `timingSafeEqual` 比较，不提前退出；缺失、数组、多次出现拼成的值都无效）和 `visitorTracker(req)`（密钥有效且 `x-trusted-client-ip` 是单个合法 IP 时返回 `visitor:<归并后的 IP>`，IPv6 按 /64、IPv4 映射地址按 IPv4；否则返回 `null`）。验证：同一个 spec 文件通过——用例覆盖有效 / 缺失 / 错误 / 重复头、多个密钥任一有效、只配新密钥时旧密钥无效（轮换）、`unknown` / `203.0.113.7, 10.0.0.1` / 空串 / 缺失都返回 `null`、同 /64 的两个 IPv6 得到同一个结果、`::ffff:203.0.113.7` 与 `203.0.113.7` 得到同一个结果；另有一个用例用 spy 断言配置了两个密钥、请求匹配第一个时 `timingSafeEqual` 仍被调用两次
+- [x] 1.1 新增 `backend/src/auth/trusted-client-ip.ts` 里的配置解析：`auth.trusted_client_ip_keys` 不写、为 `null` 或空列表时返回空列表（功能关闭）；不是字符串列表、某项不是字符串或短于 32 个字符时抛错，错误信息只含第几项和原因、不含密钥内容。验证：`cd backend && npx vitest run src/auth/trusted-client-ip.spec.ts` 通过——用例先写、先看到失败；覆盖「不写 / null / 空列表」「单个字符串、数字、键值对」「第 N 项太短 / 不是字符串」，并断言每条报错信息都不含传入的密钥内容
+- [x] 1.2 同一个文件里加解析器：`hasValidKey(req)`（请求头 `x-service-key` 与每个配置的密钥分别取 SHA-256 后用 `timingSafeEqual` 比较，不提前退出；缺失、数组、多次出现拼成的值都无效）和 `visitorTracker(req)`（密钥有效且 `x-trusted-client-ip` 是单个合法 IP 时返回 `visitor:<归并后的 IP>`，IPv6 按 /64、IPv4 映射地址按 IPv4；否则返回 `null`）。验证：同一个 spec 文件通过——用例覆盖有效 / 缺失 / 错误 / 重复头、多个密钥任一有效、只配新密钥时旧密钥无效（轮换）、`unknown` / `203.0.113.7, 10.0.0.1` / 空串 / 缺失都返回 `null`、同 /64 的两个 IPv6 得到同一个结果、`::ffff:203.0.113.7` 与 `203.0.113.7` 得到同一个结果；另有一个用例用 spy 断言配置了两个密钥、请求匹配第一个时 `timingSafeEqual` 仍被调用两次
 
 ## 2. 接入限流
 
