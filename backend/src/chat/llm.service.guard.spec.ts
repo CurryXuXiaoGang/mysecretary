@@ -46,6 +46,48 @@ describe('claimsTaskChange（回复里是不是在声称任务已经办好）', 
   });
 });
 
+describe('claimsTaskChange：英文', () => {
+  it.each([
+    "All set, I've scheduled your meeting",
+    "I've added it to your calendar",
+    "I have just booked the gym for 19:00",
+    'Your meeting has been scheduled for 3pm',
+    "Done. I've deleted the 10 running tasks.",
+    'I moved your workout to 19:00',
+    "You're all set!",
+    'Got it:\n· Meeting · 15:00-16:00',
+    'Nine workouts in September:\n· Sep 2 · 19:00-20:00\n· Sep 5 · 19:00-20:00',
+    "I've undone your last change",
+    'Reverted. Your tasks are back to how they were.',
+    'The changes have been undone',
+    "I've rolled that update back",
+    'All reverted.',
+  ])('命中：%s', (text) => {
+    expect(claimsTaskChange(text, 'en')).toBe(true);
+  });
+
+  it.each([
+    'You have 3 tasks scheduled today',
+    "Here's what's scheduled for tomorrow",
+    'What would you like to schedule?',
+    'Do you want me to add it?',
+    "I'll add it once you confirm the time.",
+    "I can't change how the calendar app shows things; I only sync tasks to it.",
+    "There's nothing to undo.",
+    'Do you want me to undo it?',
+    'Sure, what time works for you?',
+    'Good morning! What are we planning today?',
+    '',
+  ])('不命中：%s', (text) => {
+    expect(claimsTaskChange(text, 'en')).toBe(false);
+  });
+
+  it('中文文本在中文模式下命中，在英文模式下不会因为词表不同而误判', () => {
+    expect(claimsTaskChange('排好了', 'zh')).toBe(true);
+    expect(claimsTaskChange('排好了', 'en')).toBe(false);
+  });
+});
+
 describe('LlmService.streamChat：没有真的动手就不能说办好了', () => {
   let service: LlmService;
   let tasks: {
@@ -98,9 +140,9 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     };
   });
 
-  async function run(message: string, history: Array<{ role: 'user' | 'assistant'; content: string }> = []) {
+  async function run(message: string, history: Array<{ role: 'user' | 'assistant'; content: string }> = [], language: 'zh' | 'en' = 'zh') {
     const frames: Array<Record<string, unknown>> = [];
-    for await (const raw of service.streamChat(user, message, history)) frames.push(JSON.parse(raw.replace(/^data: /, '').trim()));
+    for await (const raw of service.streamChat(user, message, history, undefined, language)) frames.push(JSON.parse(raw.replace(/^data: /, '').trim()));
     const text = frames.filter((f) => f.type === 'text').map((f) => f.content).join('');
     return { frames, text };
   }
@@ -217,5 +259,55 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     expect(text).toBe('都已经撤销过了');
     expect(frames.some((f) => f.type === 'tool_result' && f.tool === 'undo_last_change')).toBe(true);
     expect(frames[frames.length - 1]).toMatchObject({ type: 'done' });
+  });
+
+  it('英文：没调用工具就说排好了，被拦下，纠正提示是英文，模型随后调用建任务工具', async () => {
+    script = [reply("All set, I've scheduled it:\n· Practice · 20:00-21:00"), callTool('create_task', createArgs), reply('Got it:\n· Practice · 20:00-21:00')];
+
+    const { text } = await run('Plan some speaking practice', [], 'en');
+
+    expect(tasks.createTask).toHaveBeenCalledTimes(1);
+    expect(text).toBe('Got it:\n· Practice · 20:00-21:00');
+    const reminder = lastMessageText(invokeCalls[1]);
+    expect(reminder).toContain('without calling any tool');
+    expect(reminder).toContain('Reply in English');
+    for (const name of ['create_task', 'decompose_task', 'update_task', 'delete_task', 'undo_last_change', 'query_tasks']) expect(reminder).toContain(name);
+  });
+
+  it('英文：纠正之后模型仍然不动手，如实用英文告知，不发出编造的成功', async () => {
+    script = [reply("I've scheduled it for you"), reply("All set, it's in your calendar")];
+
+    const { text } = await run('Schedule lunch', [], 'en');
+
+    expect(tasks.createTask).not.toHaveBeenCalled();
+    expect(text).toBe("I couldn't actually do that this time, so your tasks haven't changed. Please say it again and I'll redo it.");
+    expect(invokeCalls).toHaveLength(2);
+  });
+
+  it('英文：只查询然后说 "You have 3 tasks scheduled today"，不被误拦', async () => {
+    script = [callTool('query_tasks', { period_start: '2026-12-02', period_end: '2026-12-02' }), reply('You have 3 tasks scheduled today')];
+    const { text } = await run('What do I have today?', [], 'en');
+    expect(text).toBe('You have 3 tasks scheduled today');
+    expect(invokeCalls).toHaveLength(2);
+  });
+
+  it('英文：没有调用任何工具，却直接说 "You have 3 tasks scheduled today"：不是声称办好，原样发出', async () => {
+    script = [reply('You have 3 tasks scheduled today')];
+    const { text } = await run('What do I have today?', [], 'en');
+    expect(text).toBe('You have 3 tasks scheduled today');
+    expect(invokeCalls).toHaveLength(1);
+  });
+
+  it('英文：没调用工具就声称撤销，被拦下并要求调用 undo_last_change', async () => {
+    script = [reply("I've undone your last change"), reply("There's nothing to undo.")];
+    const { text } = await run('Undo that', [], 'en');
+    expect(text).toBe("There's nothing to undo.");
+    expect(lastMessageText(invokeCalls[1])).toContain('undo_last_change');
+  });
+
+  it('中文的兜底文案不变', async () => {
+    script = [reply('排好了，都写进日程了'), reply('已经排好了，刷新看看')];
+    const { text } = await run('帮我安排一下');
+    expect(text).toBe('这次我没有真的操作成功，你的任务还没有变化。你再说一遍，我重新来。');
   });
 });

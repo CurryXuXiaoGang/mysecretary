@@ -19,6 +19,9 @@ import { User } from '../users/entities/user.entity';
 import { HumanMessage, AIMessage, SystemMessage, AIMessageChunk, ToolMessage } from '@langchain/core/messages';
 import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
+import { claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText } from './claim-guard';
+
+export { claimsTaskChange, claimsUndoChange } from './claim-guard';
 
 const IMAGE_BUSY_RESULT = `${IMAGE_PREFIX}BUSY`;
 
@@ -28,36 +31,6 @@ export function toClientToolResult(result: string): string {
   if (result.startsWith(IMAGE_PREFIX)) return '[已拍摄照片]';
   return result;
 }
-
-// 回复里是不是在声称任务已经办好：完成态的说法，或系统提示词规定的汇报格式「· 名称 · 时间」。
-// 只用来在「这一轮没有成功调用任何工具」时拦住编造的成功，见 streamChat。
-const CLAIM_PATTERNS: RegExp[] = [
-  /排好了|安排好了|排妥/,
-  /(?:创建|建|记|改|调整|挪|删|安排|写进|写入|加进|加到)好了/,
-  /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/,
-  /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
-  /(?:都)?(?:删了|删除了|记完了|标记完成)/,
-  /^·\s.+·\s*\d{1,2}[:：]\d{2}/m,
-];
-
-// 撤销的完成态说法；不靠文字豁免，而是看本轮有没有真的调用过 undo_last_change（见 streamChat）
-const UNDO_CLAIM_PATTERN = /撤销过(?:了|的)?|撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
-
-export function claimsUndoChange(text: string): boolean {
-  return UNDO_CLAIM_PATTERN.test(text);
-}
-
-export function claimsTaskChange(text: string): boolean {
-  return CLAIM_PATTERNS.some((p) => p.test(text)) || claimsUndoChange(text);
-}
-
-const CORRECTION_PROMPT =
-  '（系统提醒）你刚才没有调用任何工具就说事情已经办好了，但这样任务并没有真的创建、修改、删除或撤销。' +
-  '请现在这样做：如果用户是要安排、修改、删除任务，立刻调用 create_task / decompose_task / update_task / delete_task 真正完成，成功之后再回复；' +
-  '如果用户是要撤销上一次修改，调用 undo_last_change 回退，成功之后再回复；' +
-  '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。';
-
-const HONEST_FAILURE_TEXT = '这次我没有真的操作成功，你的任务还没有变化。你再说一遍，我重新来。';
 
 // 把 ISO 时间按用户时区格式化成「YYYY/MM/DD HH:mm」，用于告诉用户撤销的是哪一次改动
 function formatInTimezone(iso: string, timezone: string): string {
@@ -452,10 +425,11 @@ export class LlmService {
     userMessage: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     sourceMessageId?: string | null,
+    language: Language = 'zh',
   ): AsyncGenerator<string> {
     const tools = this.buildTools(user, sourceMessageId);
     const llmWithTools = this.llm.bindTools(tools);
-    const systemPrompt = this.buildSystemPrompt(user);
+    const systemPrompt = this.buildSystemPrompt(user, language);
 
     // 构建消息列表，贯穿整个 agentic loop
     const messages: (SystemMessage | HumanMessage | AIMessage | AIMessageChunk | ToolMessage)[] = [
@@ -483,18 +457,18 @@ export class LlmService {
       const text = this.extractText(response.content);
 
       // 没动手却声称办好：这条回复不发给用户（也就不会存进聊天记录），先让模型真的去做；只纠正一次
-      const claimsUndo = claimsUndoChange(text);
-      const claimsOtherChange = CLAIM_PATTERNS.some((p) => p.test(text));
-      const claimsWithoutAction = claimsOtherChange || (claimsUndo && !undoCalledThisTurn);
+      const claimsUndo = claimsUndoChange(text, language);
+      const claimsOtherChangeNow = claimsOtherChange(text, language);
+      const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
       if (!hasCalls && successfulToolCalls === 0 && claimsWithoutAction) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`模型没有调用工具就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
-          messages.push(new HumanMessage(CORRECTION_PROMPT));
+          messages.push(new HumanMessage(correctionPrompt(language)));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
-        yield `data: ${JSON.stringify({ type: 'text', content: HONEST_FAILURE_TEXT })}\n\n`;
+        yield `data: ${JSON.stringify({ type: 'text', content: honestFailureText(language) })}\n\n`;
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;
       }
