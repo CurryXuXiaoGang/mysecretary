@@ -303,3 +303,49 @@ describe('AuthController (HTTP) with a trusted service key', () => {
     expect((await postLogin(baseUrl, asVisitor('203.0.113.9'))).status).toBe(200);
   });
 });
+
+describe('AuthController (HTTP): total cap for requests with a service key', () => {
+  let app: NestExpressApplication;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    ({ app, baseUrl } = await startApp([SERVICE_KEY]));
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const loginAsVisitor = (n: number) => postLogin(baseUrl, asVisitor(`198.51.100.${n}`));
+
+  it('lets 60 keyed requests through a minute across all visitors, then answers 429', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 100; i++) statuses.push((await loginAsVisitor(i)).status);
+    expect(statuses.slice(0, 60).every((s) => s === 200)).toBe(true);
+    expect(statuses.slice(60).every((s) => s === 429)).toBe(true);
+  });
+
+  it('does not slow down clients without a valid key once the cap is used up', async () => {
+    for (let i = 0; i < 60; i++) await loginAsVisitor(i);
+    expect((await loginAsVisitor(200)).status).toBe(429);
+    expect((await postLogin(baseUrl, { 'X-Forwarded-For': '10.8.8.8' })).status).toBe(200);
+  });
+
+  it('does not count a visitor request that is already over the visitor limit against the cap', async () => {
+    for (let i = 0; i < 15; i++) await postLogin(baseUrl, asVisitor('203.0.113.7'));
+    for (let i = 0; i < 50; i++) expect((await loginAsVisitor(i)).status).toBe(200);
+    expect((await loginAsVisitor(200)).status).toBe(429);
+  });
+
+  it('never limits refresh and logout, and they do not count against the cap', async () => {
+    const refresh = () => request(baseUrl).post('/api/auth/refresh').set(asVisitor('198.51.100.1')).send({ refreshToken: 't' });
+    const logout = () => request(baseUrl).post('/api/auth/logout').set(asVisitor('198.51.100.1'));
+    for (let i = 0; i < 70; i++) {
+      expect((await refresh()).status).toBe(201);
+      expect((await logout()).status).toBe(200);
+    }
+    for (let i = 0; i < 60; i++) expect((await loginAsVisitor(i)).status).toBe(200);
+    expect((await loginAsVisitor(200)).status).toBe(429);
+    expect((await refresh()).status).toBe(201);
+    expect((await logout()).status).toBe(200);
+  });
+});

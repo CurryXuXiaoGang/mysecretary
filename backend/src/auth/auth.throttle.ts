@@ -7,10 +7,19 @@ export function buildAuthThrottleOptions(resolver: TrustedClientIpResolver): Thr
   return {
     throttlers: [
       {
+        name: 'default',
         ttl: 60_000,
         limit: 10,
         // 带有效服务密钥的博客服务器按访客 IP 计数；其余请求和库的默认实现一致，按连接来源 IP
         getTracker: (req) => resolver.visitorTracker(req) ?? normalizeIp(req.ip),
+      },
+      {
+        // 排在 default 后面：访客自己超额时直接 429，不消耗这个共享的总上限
+        name: 'service',
+        ttl: 60_000,
+        limit: 60,
+        getTracker: () => 'service',
+        skipIf: (context) => !resolver.hasValidKey(context.switchToHttp().getRequest()),
       },
     ],
     generateKey: (_context, tracker, throttlerName) => `auth:${throttlerName}:${tracker}`,
