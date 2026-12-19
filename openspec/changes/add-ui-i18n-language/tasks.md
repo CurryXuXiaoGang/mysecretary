@@ -36,12 +36,12 @@
 
 ## 3. 第 3 片：服务端文案、邮件、协议
 
-- [ ] 3.1 后端消息目录 `i18n/messages.ts` 和 `t(key, params)`；验证：单元测试断言每个 key 两种语言都有、`en` 里没有汉字、两种语言的占位符集合相同、没有请求上下文时返回中文
-- [ ] 3.2 面向用户的报错文案改用 `t()`（`email.util`、`password-rules`、`verification-code.service` 的提示、`auth.service`、`tasks.controller`、`tasks.service`、`quota.service`、`jwt-auth.guard`、`chat.controller`、`users.controller`、`feedback.constants`，不碰支付宝、退款、`billing.service` 和内部路径）；验证：现有后端测试不改断言仍通过，另加英文请求头下经 `setupApp` 的 HTTP 测试断言英文提示（含 429 冷却期）
-- [ ] 3.3 验证码邮件主题和正文按请求语言（实现随 3.2 的 `t()` 一起完成，这一步收尾核对）；验证：`verification-code.service` 的单元测试和 `auth.language.http.spec` 断言英文请求发出英文主题和正文、没有语言信息仍是原来的中文，SES 发送器以 UTF-8 编码的测试通过
-- [ ] 3.4 `legal_documents.language`：表存在才改的迁移、实体、`findActive(type, language)` 带中文回退、`GET /legal/*` 返回 `language`、`LegalSeed` 按（类型, 语言）分别发布；验证：vitest 覆盖"补发英文版不升版本号且不动中文记录"、"英文缺失回退中文"、"两份文档版本号相同"，迁移连续执行两次成功
-- [ ] 3.5 起草英文用户协议和隐私政策（用最强的模型），种子文件改名为 `*.zh.html` 并新增 `*.en.html`，给出需要律师确认的条款清单；验证：英文 HTML 与中文版的标签结构逐项对应（`h1`/`h2`/`h3`/`p`/`li`/`table`/`tr` 等数量相同，测试断言），不含汉字，数据存放地、第三方清单、支付宝等关键事实的断言通过；启动后数据库里四份文档版本号相同；App 里退款规则的英文措辞与英文协议第五条（五）一致
-- [ ] 3.6 客户端协议页端到端：英文界面下打开用户协议和隐私政策得到英文版，在英文界面同意之后切换为中文不再触发重新确认；验证：widget 测试覆盖请求头和重新确认判断，本地起后端手工验证一次
+- [x] 3.1 后端消息目录 `i18n/messages.ts` 和 `t(key, params)`；验证：单元测试断言每个 key 两种语言都有、`en` 里没有汉字、两种语言的占位符集合相同、没有请求上下文时返回中文
+- [x] 3.2 面向用户的报错文案改用 `t()`（`email.util`、`password-rules`、`verification-code.service` 的提示、`auth.service`、`tasks.controller`、`tasks.service`、`quota.service`、`jwt-auth.guard`、`chat.controller`、`users.controller`、`feedback.constants`，不碰支付宝、退款、`billing.service` 和内部路径）；验证：现有后端测试不改断言仍通过，另加英文请求头下经 `setupApp` 的 HTTP 测试断言英文提示（含 429 冷却期）
+- [x] 3.3 验证码邮件主题和正文按请求语言（实现随 3.2 的 `t()` 一起完成，这一步收尾核对）；验证：`verification-code.service` 的单元测试和 `auth.language.http.spec` 断言英文请求发出英文主题和正文、没有语言信息仍是原来的中文，SES 发送器以 UTF-8 编码的测试通过
+- [x] 3.4 `legal_documents.language`：表存在才改的迁移、实体、`findActive(type, language)` 带中文回退、`GET /legal/*` 返回 `language`、`LegalSeed` 按（类型, 语言）分别发布；验证：vitest 覆盖"补发英文版不升版本号且不动中文记录"、"英文缺失回退中文"、"两份文档版本号相同"，迁移连续执行两次成功
+- [x] 3.5 起草英文用户协议和隐私政策（用最强的模型），种子文件改名为 `*.zh.html` 并新增 `*.en.html`，给出需要律师确认的条款清单；验证：英文 HTML 与中文版的标签结构逐项对应（`h1`/`h2`/`h3`/`p`/`li`/`table`/`tr` 等数量相同，测试断言），不含汉字，数据存放地、第三方清单、支付宝等关键事实的断言通过；启动后数据库里四份文档版本号相同；App 里退款规则的英文措辞与英文协议第五条（五）一致
+- [x] 3.6 客户端协议页端到端：英文界面下打开用户协议和隐私政策得到英文版，在英文界面同意之后切换为中文不再触发重新确认；验证：widget 测试覆盖请求头和重新确认判断，本地起后端手工验证一次
 
 ## 4. 第 4 片：助手与语音
 
