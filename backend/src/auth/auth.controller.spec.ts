@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
+import http from 'http';
 import { Controller, Get } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -8,9 +9,19 @@ import { setupApp } from '../app.setup';
 import { AuthController } from './auth.controller';
 import { buildAuthThrottleOptions } from './auth.throttle';
 import { AuthService } from './auth.service';
+import { TrustedClientIpResolver } from './trusted-client-ip';
 
 // 全套并行 + scrypt 占 CPU 时，连发几十个请求可能超过默认的 5 秒
 vi.setConfig({ testTimeout: 20_000 });
+
+const fakeUser = { id: '7', nickname: 'alice', passwordHash: 'SECRET-HASH', email: 'alice@example.com' };
+const authService = {
+  sendCode: vi.fn().mockResolvedValue({ resendAfterSeconds: 60 }),
+  register: vi.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r', user: fakeUser, isNew: true }),
+  login: vi.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r', user: fakeUser, isNew: false }),
+  resetPassword: vi.fn().mockResolvedValue(undefined),
+  refreshTokens: vi.fn().mockResolvedValue({ accessToken: 'a2', refreshToken: 'r2' }),
+};
 
 @Controller('ping')
 class PingController {
@@ -23,18 +34,10 @@ class PingController {
 describe('AuthController (HTTP)', () => {
   let app: NestExpressApplication;
   let baseUrl: string;
-  const fakeUser = { id: '7', nickname: 'alice', passwordHash: 'SECRET-HASH', email: 'alice@example.com' };
-  const authService = {
-    sendCode: vi.fn().mockResolvedValue({ resendAfterSeconds: 60 }),
-    register: vi.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r', user: fakeUser, isNew: true }),
-    login: vi.fn().mockResolvedValue({ accessToken: 'a', refreshToken: 'r', user: fakeUser, isNew: false }),
-    resetPassword: vi.fn().mockResolvedValue(undefined),
-    refreshTokens: vi.fn().mockResolvedValue({ accessToken: 'a2', refreshToken: 'r2' }),
-  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ThrottlerModule.forRoot(buildAuthThrottleOptions())],
+      imports: [ThrottlerModule.forRoot(buildAuthThrottleOptions(new TrustedClientIpResolver([])))],
       controllers: [AuthController, PingController],
       providers: [{ provide: AuthService, useValue: authService }],
     }).compile();
@@ -138,5 +141,165 @@ describe('AuthController (HTTP)', () => {
       const res = await request(baseUrl).get('/api/ping').set('X-Forwarded-For', '10.1.1.1');
       expect(res.status).toBe(200);
     }
+  });
+});
+
+const SERVICE_KEY = 'test-service-key-0123456789abcdefXYZ';
+const credentials = { email: 'a@example.com', password: 'Passw0rd1' };
+
+const asVisitor = (ip: string, connection = '10.9.9.9') => ({
+  'X-Forwarded-For': connection,
+  'X-Service-Key': SERVICE_KEY,
+  'X-Trusted-Client-IP': ip,
+});
+
+const postLogin = (baseUrl: string, headers: Record<string, string>) =>
+  request(baseUrl).post('/api/auth/login').set(headers).send(credentials);
+
+// supertest 合并不了同名头；要测「同一个头发两行」只能用原生 http
+function rawLogin(baseUrl: string, headers: http.OutgoingHttpHeaders): Promise<number> {
+  const body = JSON.stringify(credentials);
+  const { hostname, port } = new URL(baseUrl);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: hostname.replace(/^\[|\]$/g, ''),
+        port,
+        path: '/api/auth/login',
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body), ...headers },
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+// 每次新建应用：限流计数在模块实例里，不新建的话用例之间会互相占额度
+async function startApp(keys: string[]) {
+  const moduleRef = await Test.createTestingModule({
+    imports: [ThrottlerModule.forRoot(buildAuthThrottleOptions(new TrustedClientIpResolver(keys)))],
+    controllers: [AuthController, PingController],
+    providers: [{ provide: AuthService, useValue: authService }],
+  }).compile();
+  const app = moduleRef.createNestApplication<NestExpressApplication>();
+  setupApp(app);
+  await app.listen(0);
+  return { app, baseUrl: await app.getUrl() };
+}
+
+describe('AuthController (HTTP) with a trusted service key', () => {
+  let app: NestExpressApplication;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    ({ app, baseUrl } = await startApp([SERVICE_KEY]));
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const direct = (ip: string) => postLogin(baseUrl, { 'X-Forwarded-For': ip });
+
+  it('limits each visitor IP to 10 requests a minute and leaves other visitors alone', async () => {
+    for (let i = 0; i < 10; i++) expect((await postLogin(baseUrl, asVisitor('203.0.113.7'))).status).toBe(200);
+    expect((await postLogin(baseUrl, asVisitor('203.0.113.7'))).status).toBe(429);
+    expect((await postLogin(baseUrl, asVisitor('203.0.113.8'))).status).toBe(200);
+  });
+
+  it('shares one quota across login, register, send-code and password reset for the same visitor', async () => {
+    const send = (path: string, body: object) => request(baseUrl).post(path).set(asVisitor('203.0.113.9')).send(body);
+    const calls = [
+      ...Array(4).fill(() => send('/api/auth/login', credentials)),
+      ...Array(2).fill(() => send('/api/auth/register', { email: 'a@example.com', code: '123456', password: 'Passw0rd1' })),
+      ...Array(2).fill(() => send('/api/auth/email/send-code', { email: 'a@example.com', purpose: 'register' })),
+      ...Array(2).fill(() => send('/api/auth/password/reset', { email: 'a@example.com', code: '123456', newPassword: 'NewPassw0rd2' })),
+    ];
+    for (const call of calls) expect((await call()).status).toBeLessThan(300);
+    expect((await send('/api/auth/login', credentials)).status).toBe(429);
+  });
+
+  it('counts IPv6 addresses in the same /64 as one visitor', async () => {
+    const sameNetwork = ['2001:db8:1:2::1', '2001:db8:1:2:aaaa:bbbb:cccc:dddd'];
+    for (let i = 0; i < 10; i++) expect((await postLogin(baseUrl, asVisitor(sameNetwork[i % 2]))).status).toBe(200);
+    expect((await postLogin(baseUrl, asVisitor('2001:db8:1:2::ffff'))).status).toBe(429);
+    expect((await postLogin(baseUrl, asVisitor('2001:db8:1:3::1'))).status).toBe(200);
+  });
+
+  it('counts an IPv4-mapped IPv6 address as the IPv4 address', async () => {
+    for (let i = 0; i < 10; i++) {
+      const ip = i % 2 ? '::ffff:203.0.113.7' : '203.0.113.7';
+      expect((await postLogin(baseUrl, asVisitor(ip))).status).toBe(200);
+    }
+    expect((await postLogin(baseUrl, asVisitor('203.0.113.7'))).status).toBe(429);
+  });
+
+  it('ignores X-Trusted-Client-IP without a key: changing it does not reset the quota, and the answer is the usual one', async () => {
+    const withHeader = (visitor: string) => postLogin(baseUrl, { 'X-Forwarded-For': '10.4.4.4', 'X-Trusted-Client-IP': visitor });
+    for (let i = 0; i < 10; i++) expect((await withHeader(`203.0.113.${i}`)).status).toBe(200);
+    const limited = await withHeader('203.0.113.200');
+    expect(limited.status).toBe(429);
+
+    for (let i = 0; i < 10; i++) await direct('10.4.4.5');
+    const plainLimited = await direct('10.4.4.5');
+    expect(limited.body).toEqual(plainLimited.body);
+  });
+
+  it('treats a wrong key like no key: 200 rather than 401, counted by the connection IP', async () => {
+    const wrongKey = (visitor: string) =>
+      postLogin(baseUrl, {
+        'X-Forwarded-For': '10.4.4.6',
+        'X-Service-Key': 'not-the-service-key-0123456789abcdef',
+        'X-Trusted-Client-IP': visitor,
+      });
+    for (let i = 0; i < 10; i++) expect((await wrongKey(`203.0.113.${i}`)).status).toBe(200);
+    expect((await wrongKey('203.0.113.200')).status).toBe(429);
+  });
+
+  it('does not let a client change its IP by writing X-Forwarded-For (only the last hop counts)', async () => {
+    const forged = (fake: string) => postLogin(baseUrl, { 'X-Forwarded-For': `${fake}, 10.5.5.5` });
+    for (let i = 0; i < 10; i++) expect((await forged(`198.51.100.${i}`)).status).toBe(200);
+    expect((await forged('198.51.100.200')).status).toBe(429);
+  });
+
+  it('treats a repeated X-Service-Key header as no valid key', async () => {
+    const repeated = (visitor: string) =>
+      rawLogin(baseUrl, { 'x-forwarded-for': '10.6.6.6', 'x-service-key': [SERVICE_KEY, SERVICE_KEY], 'x-trusted-client-ip': visitor });
+    for (let i = 0; i < 10; i++) expect(await repeated(`203.0.113.${i}`)).toBe(200);
+    expect(await repeated('203.0.113.200')).toBe(429);
+  });
+
+  it('falls back to the connection IP when the visitor IP is missing or not a single valid address', async () => {
+    const variants: Array<string | undefined> = [undefined, '', 'unknown', '203.0.113.7, 10.0.0.1'];
+    const keyedFromConnection = (variant: string | undefined) => {
+      const headers: Record<string, string> = { 'X-Forwarded-For': '10.7.7.7', 'X-Service-Key': SERVICE_KEY };
+      if (variant !== undefined) headers['X-Trusted-Client-IP'] = variant;
+      return postLogin(baseUrl, headers);
+    };
+    for (let i = 0; i < 10; i++) expect((await keyedFromConnection(variants[i % variants.length])).status).toBe(200);
+    expect((await keyedFromConnection(undefined)).status).toBe(429);
+  });
+
+  it('falls back to the connection IP when X-Trusted-Client-IP is sent twice', async () => {
+    const twice = (visitor: string) =>
+      rawLogin(baseUrl, { 'x-forwarded-for': '10.7.7.8', 'x-service-key': SERVICE_KEY, 'x-trusted-client-ip': [visitor, visitor] });
+    for (let i = 0; i < 10; i++) expect(await twice(`203.0.113.${i}`)).toBe(200);
+    expect(await twice('203.0.113.200')).toBe(429);
+  });
+
+  it('keeps a visitor quota used up through the blog apart from the same IP calling directly', async () => {
+    for (let i = 0; i < 10; i++) expect((await postLogin(baseUrl, asVisitor('203.0.113.7'))).status).toBe(200);
+    expect((await postLogin(baseUrl, asVisitor('203.0.113.7'))).status).toBe(429);
+    expect((await direct('203.0.113.7')).status).toBe(200);
+  });
+
+  it('keeps a direct quota used up apart from the same IP as a blog visitor', async () => {
+    for (let i = 0; i < 10; i++) expect((await direct('203.0.113.9')).status).toBe(200);
+    expect((await direct('203.0.113.9')).status).toBe(429);
+    expect((await postLogin(baseUrl, asVisitor('203.0.113.9'))).status).toBe(200);
   });
 });

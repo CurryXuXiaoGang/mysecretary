@@ -8,6 +8,7 @@ import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
 import { buildAuthThrottleOptions } from './auth.throttle';
+import { TRUSTED_CLIENT_IP_KEYS_CONFIG, TrustedClientIpResolver, parseTrustedClientIpKeys } from './trusted-client-ip';
 import { VerificationCodeService } from './verification-code.service';
 import { VerificationCode } from './entities/verification-code.entity';
 import { User } from '../users/entities/user.entity';
@@ -25,7 +26,11 @@ import { EmailModule } from '../email/email.module';
     }),
     TypeOrmModule.forFeature([User, VerificationCode]),
     // 只有 AuthController 挂了 ThrottlerGuard，其他接口不受影响
-    ThrottlerModule.forRootAsync({ useFactory: () => buildAuthThrottleOptions() }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        buildAuthThrottleOptions(new TrustedClientIpResolver(parseTrustedClientIpKeys(config.get(TRUSTED_CLIENT_IP_KEYS_CONFIG)))),
+    }),
     BillingModule,
     EmailModule,
   ],
