@@ -133,6 +133,288 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选择语言'**
   String get languageSheetTitle;
+
+  /// No description provided for @errorGeneric.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请稍后重试'**
+  String get errorGeneric;
+
+  /// No description provided for @errorNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络连接失败，请检查网络后重试'**
+  String get errorNetwork;
+
+  /// No description provided for @errorThrottled.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作太频繁，请稍后再试'**
+  String get errorThrottled;
+
+  /// No description provided for @errorValidation.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查输入内容是否完整、格式是否正确'**
+  String get errorValidation;
+
+  /// No description provided for @commonCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get commonCancel;
+
+  /// No description provided for @commonRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get commonRetry;
+
+  /// No description provided for @commonConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认'**
+  String get commonConfirm;
+
+  /// No description provided for @commonClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get commonClose;
+
+  /// No description provided for @commonSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交'**
+  String get commonSubmit;
+
+  /// No description provided for @commonClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get commonClear;
+
+  /// No description provided for @authEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱'**
+  String get authEmail;
+
+  /// No description provided for @authEmailCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱验证码'**
+  String get authEmailCode;
+
+  /// No description provided for @authPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码'**
+  String get authPassword;
+
+  /// No description provided for @authNewPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'新密码'**
+  String get authNewPassword;
+
+  /// No description provided for @authSetPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置密码'**
+  String get authSetPassword;
+
+  /// No description provided for @authPasswordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'8–64 位，需同时包含字母和数字'**
+  String get authPasswordHint;
+
+  /// No description provided for @authPasswordTooShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码至少需要 8 位'**
+  String get authPasswordTooShort;
+
+  /// No description provided for @authPasswordTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码最多 64 位'**
+  String get authPasswordTooLong;
+
+  /// No description provided for @authPasswordNeedsBoth.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码需要同时包含字母和数字'**
+  String get authPasswordNeedsBoth;
+
+  /// No description provided for @authCodeSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码已发送，请查收邮件（可能在垃圾邮件里）'**
+  String get authCodeSent;
+
+  /// No description provided for @authCodeSendFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码发送失败，请稍后重试'**
+  String get authCodeSendFailed;
+
+  /// No description provided for @authGetCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'获取验证码'**
+  String get authGetCode;
+
+  /// No description provided for @authResendIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seconds}s 后重发'**
+  String authResendIn(int seconds);
+
+  /// No description provided for @authEnterValidEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入正确的邮箱地址'**
+  String get authEnterValidEmail;
+
+  /// No description provided for @authEnterEmailFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先输入正确的邮箱地址'**
+  String get authEnterEmailFirst;
+
+  /// No description provided for @authEnterCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入邮箱收到的 6 位验证码'**
+  String get authEnterCode;
+
+  /// No description provided for @loginTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'用自然语言管理你的任务与日程'**
+  String get loginTagline;
+
+  /// No description provided for @loginSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get loginSubmit;
+
+  /// No description provided for @loginPasswordRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入密码'**
+  String get loginPasswordRequired;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录失败，请重试'**
+  String get loginFailed;
+
+  /// No description provided for @loginGoRegister.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册新账号'**
+  String get loginGoRegister;
+
+  /// No description provided for @loginForgotPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'忘记密码？'**
+  String get loginForgotPassword;
+
+  /// No description provided for @loginAgreementPrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录即表示你已阅读并同意'**
+  String get loginAgreementPrefix;
+
+  /// No description provided for @legalTermsLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'《用户协议》'**
+  String get legalTermsLink;
+
+  /// No description provided for @legalPrivacyLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'《隐私政策》'**
+  String get legalPrivacyLink;
+
+  /// No description provided for @legalAnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'和'**
+  String get legalAnd;
+
+  /// No description provided for @registerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册账号'**
+  String get registerTitle;
+
+  /// No description provided for @registerAgreeFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先勾选同意《用户协议》和《隐私政策》'**
+  String get registerAgreeFirst;
+
+  /// No description provided for @registerAgreementPrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已阅读并同意'**
+  String get registerAgreementPrefix;
+
+  /// No description provided for @registerFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册失败，请重试'**
+  String get registerFailed;
+
+  /// No description provided for @registerSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册并登录'**
+  String get registerSubmit;
+
+  /// No description provided for @forgotTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置密码'**
+  String get forgotTitle;
+
+  /// No description provided for @forgotEmailLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册时使用的邮箱'**
+  String get forgotEmailLabel;
+
+  /// No description provided for @forgotEmailFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先输入注册时使用的邮箱'**
+  String get forgotEmailFirst;
+
+  /// No description provided for @forgotDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码已重置，请用新密码登录'**
+  String get forgotDone;
+
+  /// No description provided for @forgotFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置失败，请重试'**
+  String get forgotFailed;
+
+  /// No description provided for @forgotSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置密码'**
+  String get forgotSubmit;
 }
 
 class _AppLocalizationsDelegate

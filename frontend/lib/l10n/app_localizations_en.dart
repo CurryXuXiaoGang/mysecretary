@@ -25,4 +25,151 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageSheetTitle => 'Choose language';
+
+  @override
+  String get errorGeneric => 'Something went wrong. Please try again later.';
+
+  @override
+  String get errorNetwork =>
+      'Network connection failed. Check your connection and try again.';
+
+  @override
+  String get errorThrottled => 'Too many attempts. Please try again later.';
+
+  @override
+  String get errorValidation =>
+      'Please check that everything is filled in correctly.';
+
+  @override
+  String get commonCancel => 'Cancel';
+
+  @override
+  String get commonRetry => 'Retry';
+
+  @override
+  String get commonConfirm => 'Confirm';
+
+  @override
+  String get commonClose => 'Close';
+
+  @override
+  String get commonSubmit => 'Submit';
+
+  @override
+  String get commonClear => 'Clear';
+
+  @override
+  String get authEmail => 'Email';
+
+  @override
+  String get authEmailCode => 'Email code';
+
+  @override
+  String get authPassword => 'Password';
+
+  @override
+  String get authNewPassword => 'New password';
+
+  @override
+  String get authSetPassword => 'Set a password';
+
+  @override
+  String get authPasswordHint => '8–64 characters, with letters and numbers';
+
+  @override
+  String get authPasswordTooShort => 'Password must be at least 8 characters';
+
+  @override
+  String get authPasswordTooLong => 'Password can be at most 64 characters';
+
+  @override
+  String get authPasswordNeedsBoth => 'Password needs both letters and numbers';
+
+  @override
+  String get authCodeSent => 'Code sent. Check your email (it may be in spam).';
+
+  @override
+  String get authCodeSendFailed =>
+      'Couldn\'t send the code. Please try again later.';
+
+  @override
+  String get authGetCode => 'Get code';
+
+  @override
+  String authResendIn(int seconds) {
+    return 'Resend in ${seconds}s';
+  }
+
+  @override
+  String get authEnterValidEmail => 'Enter a valid email address';
+
+  @override
+  String get authEnterEmailFirst => 'Enter a valid email address first';
+
+  @override
+  String get authEnterCode => 'Enter the 6-digit code from your email';
+
+  @override
+  String get loginTagline => 'Manage your tasks and schedule in plain language';
+
+  @override
+  String get loginSubmit => 'Log in';
+
+  @override
+  String get loginPasswordRequired => 'Enter your password';
+
+  @override
+  String get loginFailed => 'Login failed. Please try again.';
+
+  @override
+  String get loginGoRegister => 'Create an account';
+
+  @override
+  String get loginForgotPassword => 'Forgot password?';
+
+  @override
+  String get loginAgreementPrefix => 'By logging in, you agree to our ';
+
+  @override
+  String get legalTermsLink => 'Terms of Service';
+
+  @override
+  String get legalPrivacyLink => 'Privacy Policy';
+
+  @override
+  String get legalAnd => ' and ';
+
+  @override
+  String get registerTitle => 'Create account';
+
+  @override
+  String get registerAgreeFirst =>
+      'Please agree to the Terms of Service and Privacy Policy first';
+
+  @override
+  String get registerAgreementPrefix => 'I have read and agree to the ';
+
+  @override
+  String get registerFailed => 'Sign-up failed. Please try again.';
+
+  @override
+  String get registerSubmit => 'Sign up and log in';
+
+  @override
+  String get forgotTitle => 'Reset password';
+
+  @override
+  String get forgotEmailLabel => 'Email you signed up with';
+
+  @override
+  String get forgotEmailFirst => 'Enter the email you signed up with first';
+
+  @override
+  String get forgotDone => 'Password reset. Log in with your new password.';
+
+  @override
+  String get forgotFailed => 'Reset failed. Please try again.';
+
+  @override
+  String get forgotSubmit => 'Reset password';
 }

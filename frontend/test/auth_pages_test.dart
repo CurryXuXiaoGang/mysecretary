@@ -4,12 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/main.dart';
 import 'package:mysecretary/models/user.dart';
 import 'package:mysecretary/pages/login/forgot_password_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
 import 'package:mysecretary/pages/login/register_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
+import 'support/english_render.dart';
 import 'support/l10n_host.dart';
 
 const _user = AppUser(
@@ -72,7 +74,7 @@ class FakeAuthNotifier extends AuthNotifier {
   }
 }
 
-Widget _pages(FakeAuthNotifier auth, {String initial = '/login'}) {
+Widget _pages(FakeAuthNotifier auth, {String initial = '/login', Locale locale = testZh}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
@@ -85,7 +87,7 @@ Widget _pages(FakeAuthNotifier auth, {String initial = '/login'}) {
   );
   return ProviderScope(
     overrides: [authProvider.overrideWith((ref) => auth)],
-    child: testMaterialAppRouter(routerConfig: router),
+    child: testMaterialAppRouter(routerConfig: router, locale: locale),
   );
 }
 
@@ -390,6 +392,19 @@ void main() {
       expect(find.text('请输入正确的邮箱地址'), findsOneWidget);
       expect(auth.calls, isEmpty);
     });
+  });
+
+  group('英文界面无汉字', () {
+    for (final path in ['/login', '/register', '/forgot-password']) {
+      testWidgets('英文界面下 $path 没有汉字', (tester) async {
+        AppLanguage.current = 'en';
+        addTearDown(() => AppLanguage.current = 'zh');
+        _tallScreen(tester);
+        await tester.pumpWidget(_pages(FakeAuthNotifier(), initial: path, locale: testEn));
+        await tester.pump();
+        expectNoCjk(tester);
+      });
+    }
   });
 
   group('router guard in the real app', () {

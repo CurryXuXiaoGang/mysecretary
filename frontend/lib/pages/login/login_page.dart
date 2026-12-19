@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/language_provider.dart';
 import '../../theme/app_theme.dart';
@@ -28,12 +29,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Future<void> _login() async {
     if (_isLoading) return;
+    final l = context.l10n;
     if (!isValidEmail(_email.text)) {
-      showAuthSnack(context, '请输入正确的邮箱地址');
+      showAuthSnack(context, l.authEnterValidEmail);
       return;
     }
     if (_password.text.isEmpty) {
-      showAuthSnack(context, '请输入密码');
+      showAuthSnack(context, l.loginPasswordRequired);
       return;
     }
     FocusScope.of(context).unfocus();
@@ -46,12 +48,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (auth.isLoggedIn) {
       context.go(isNew ? '/onboarding' : '/chat');
     } else {
-      showAuthSnack(context, auth.error ?? '登录失败，请重试');
+      showAuthSnack(context, auth.error ?? context.l10n.loginFailed);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     final c = context.colors;
     return AuthScaffold(
       children: [
@@ -70,13 +73,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         Icon(Icons.assistant, size: 72, color: c.primary),
         const SizedBox(height: 16),
         Text(
-          '我的秘书',
+          l.appName,
           textAlign: TextAlign.center,
           style: AppText.display.copyWith(color: c.textPrimary),
         ),
         const SizedBox(height: 8),
         Text(
-          '用自然语言管理你的任务与日程',
+          l.loginTagline,
           textAlign: TextAlign.center,
           style: AppText.body.copyWith(color: c.textSecondary),
         ),
@@ -88,7 +91,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           textInputAction: TextInputAction.next,
           autocorrect: false,
           onChanged: (_) => setState(() {}),
-          decoration: authInputDecoration(label: '邮箱', icon: Icons.mail_outline),
+          decoration: authInputDecoration(label: l.authEmail, icon: Icons.mail_outline),
         ),
         const SizedBox(height: 16),
         PasswordField(
@@ -106,22 +109,26 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             onPressed: _isLoading ? null : _login,
             child: _isLoading
                 ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
-                : const Text('登录'),
+                : Text(l.loginSubmit),
           ),
         ),
         const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            TextButton(
-              key: const Key('go_register'),
-              onPressed: _isLoading ? null : () => context.push('/register'),
-              child: const Text('注册新账号'),
+            Flexible(
+              child: TextButton(
+                key: const Key('go_register'),
+                onPressed: _isLoading ? null : () => context.push('/register'),
+                child: Text(l.loginGoRegister),
+              ),
             ),
-            TextButton(
-              key: const Key('go_forgot_password'),
-              onPressed: _isLoading ? null : () => context.push('/forgot-password'),
-              child: Text('忘记密码？', style: TextStyle(color: c.textWeak)),
+            Flexible(
+              child: TextButton(
+                key: const Key('go_forgot_password'),
+                onPressed: _isLoading ? null : () => context.push('/forgot-password'),
+                child: Text(l.loginForgotPassword, style: TextStyle(color: c.textWeak)),
+              ),
             ),
           ],
         ),
@@ -130,7 +137,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           TextSpan(
             style: AppText.caption.copyWith(color: c.textWeak),
             children: [
-              const TextSpan(text: '登录即表示你已阅读并同意'),
+              TextSpan(text: l.loginAgreementPrefix),
               ...legalLinkSpans(context),
             ],
           ),
