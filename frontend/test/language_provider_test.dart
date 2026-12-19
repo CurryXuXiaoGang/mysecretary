@@ -101,4 +101,41 @@ void main() {
     expect(AppUser.fromJson({'id': '1'}).language, 'zh');
     expect(AppUser.fromJson({'id': '1', 'language': 'en'}).language, 'en');
   });
+
+  // load() 自动补同步：服务端已知时，load() 结束后若本机选择与服务端不同则立即同步
+  test('load() 读到本机 en、服务端已是 zh：load 结束后自动同步一次', () async {
+    SharedPreferences.setMockInitialValues({'appLanguage': 'en'});
+    final synced = <String>[];
+    final n = LanguageNotifier(system: 'zh', syncToServer: (code) async => synced.add(code));
+    n.onServerLanguage('zh'); // 服务端先到达（模拟 fireImmediately 场景）
+    await n.load();           // load 后 explicit = 'en'，server = 'zh' → 应触发同步
+    expect(synced, ['en']);
+  });
+
+  test('load() 读到本机 en、服务端也是 en：load 结束后不同步', () async {
+    SharedPreferences.setMockInitialValues({'appLanguage': 'en'});
+    final synced = <String>[];
+    final n = LanguageNotifier(system: 'zh', syncToServer: (code) async => synced.add(code));
+    n.onServerLanguage('en');
+    await n.load();
+    expect(synced, isEmpty);
+  });
+
+  test('load() 读到本机 en、服务端未知（null）：load 结束后不同步', () async {
+    SharedPreferences.setMockInitialValues({'appLanguage': 'en'});
+    final synced = <String>[];
+    final n = LanguageNotifier(system: 'zh', syncToServer: (code) async => synced.add(code));
+    // 不调用 onServerLanguage，server 仍为 null（load 在 checkAuth 之前）
+    await n.load();
+    expect(synced, isEmpty);
+  });
+
+  test('load() 无本机选择、服务端 zh：load 结束后不同步（不推送系统语言）', () async {
+    // SharedPreferences 空，system = 'en'
+    final synced = <String>[];
+    final n = LanguageNotifier(system: 'en', syncToServer: (code) async => synced.add(code));
+    n.onServerLanguage('zh');
+    await n.load();
+    expect(synced, isEmpty);
+  });
 }

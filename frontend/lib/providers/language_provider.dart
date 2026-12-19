@@ -34,6 +34,8 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
       server: state.server,
       system: state.system,
     ));
+    // 服务端语言已知时（fireImmediately 比 load() 早到），补做一次同步
+    if (state.server != null) await syncIfNeeded(state.server);
   }
 
   void onServerLanguage(String? code) {
