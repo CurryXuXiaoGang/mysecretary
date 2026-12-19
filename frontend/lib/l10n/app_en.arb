@@ -59,5 +59,70 @@
   "forgotEmailFirst": "Enter the email you signed up with first",
   "forgotDone": "Password reset. Log in with your new password.",
   "forgotFailed": "Reset failed. Please try again.",
-  "forgotSubmit": "Reset password"
+  "forgotSubmit": "Reset password",
+  "chatGreetingEvening": "How did today go? I can sum it up for you, and we can check what to prepare for tomorrow.",
+  "chatGreetingMorningEmpty": "Good morning! Nothing planned for today yet. Tell me what you'd like to do and I'll plan it.",
+  "chatGreetingProgress": "How's it going? Anything to adjust in today's plan?",
+  "chatGreetingMorning": "Good morning! Here's your plan for today:\n{titles}{more}\n\nAnything to adjust?",
+  "@chatGreetingMorning": {
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      },
+      "more": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGreetingStartTime": " ({time})",
+  "@chatGreetingStartTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGreetingTotal": "…{count} in total",
+  "@chatGreetingTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTimeYesterday": "Yesterday {time}",
+  "@chatTimeYesterday": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTitleStreaming": "Thinking…",
+  "chatTitleIdle": "Here whenever you need me",
+  "chatTtsOn": "Turn on voice replies",
+  "chatTtsOff": "Turn off voice replies",
+  "chatInputHint": "What would you like to plan…",
+  "chatInputHintNoCredits": "Not enough points. Top up first.",
+  "chatNoCreditsBanner": "Out of points. Tap to top up and keep going.",
+  "chatTooLong": "That's too long. Shorten it or split it into a few messages.",
+  "chatReleaseToSend": "Release to send {seconds}s",
+  "@chatReleaseToSend": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAndroidMicTooltip": "Use the microphone on your keyboard for voice input",
+  "chatAndroidMicHint": "Tap the 🎤 microphone at the bottom right of your keyboard for voice input",
+  "chatVoiceUnavailable": "Voice input isn't available: {detail}",
+  "@chatVoiceUnavailable": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "chatProactiveLabel": "Smart greeting"
 }

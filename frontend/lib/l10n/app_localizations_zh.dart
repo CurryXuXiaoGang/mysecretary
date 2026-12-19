@@ -168,4 +168,77 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get forgotSubmit => '重置密码';
+
+  @override
+  String get chatGreetingEvening =>
+      '好的，今天的安排都完成得怎么样了？我来帮你总结一下，也可以看看明天有什么需要提前准备的。';
+
+  @override
+  String get chatGreetingMorningEmpty => '早上好！今天暂时还没有安排，想做点什么？告诉我，我来帮你规划。';
+
+  @override
+  String get chatGreetingProgress => '现在进行到哪里了？有需要调整今天安排的吗？';
+
+  @override
+  String chatGreetingMorning(String titles, String more) {
+    return '早上好！今天有以下安排：\n$titles$more\n\n有什么需要调整的吗？';
+  }
+
+  @override
+  String chatGreetingStartTime(String time) {
+    return '（$time）';
+  }
+
+  @override
+  String chatGreetingTotal(int count) {
+    return '…共$count项';
+  }
+
+  @override
+  String chatTimeYesterday(String time) {
+    return '昨天 $time';
+  }
+
+  @override
+  String get chatTitleStreaming => '正在思考…';
+
+  @override
+  String get chatTitleIdle => '随时为您服务';
+
+  @override
+  String get chatTtsOn => '开启语音播报';
+
+  @override
+  String get chatTtsOff => '关闭语音播报';
+
+  @override
+  String get chatInputHint => '有什么想安排的…';
+
+  @override
+  String get chatInputHintNoCredits => '点数不足，请先充值';
+
+  @override
+  String get chatNoCreditsBanner => '点数不足，点击充值继续使用';
+
+  @override
+  String get chatTooLong => '内容太长，请精简或分成几条说';
+
+  @override
+  String chatReleaseToSend(int seconds) {
+    return '松开发送 ${seconds}s';
+  }
+
+  @override
+  String get chatAndroidMicTooltip => '请使用键盘上的麦克风进行语音输入';
+
+  @override
+  String get chatAndroidMicHint => '请点击键盘右下角麦克风 🎤 进行语音输入';
+
+  @override
+  String chatVoiceUnavailable(String detail) {
+    return '语音识别不可用：$detail';
+  }
+
+  @override
+  String get chatProactiveLabel => '智能问候';
 }

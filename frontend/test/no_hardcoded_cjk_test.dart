@@ -12,8 +12,6 @@ const pendingFiles = <String>{
   'lib/pages/billing/refund_rules.dart',
   'lib/pages/calendar/calendar_page.dart',
   'lib/pages/calendar/task_detail_page.dart',
-  'lib/pages/chat/chat_page.dart',
-  'lib/pages/chat/widgets/message_bubble.dart',
   'lib/pages/feedback/feedback_page.dart',
   'lib/pages/legal/legal_page.dart',
   'lib/pages/legal/legal_reconfirm_page.dart',

@@ -415,6 +415,126 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重置密码'**
   String get forgotSubmit;
+
+  /// No description provided for @chatGreetingEvening.
+  ///
+  /// In zh, this message translates to:
+  /// **'好的，今天的安排都完成得怎么样了？我来帮你总结一下，也可以看看明天有什么需要提前准备的。'**
+  String get chatGreetingEvening;
+
+  /// No description provided for @chatGreetingMorningEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'早上好！今天暂时还没有安排，想做点什么？告诉我，我来帮你规划。'**
+  String get chatGreetingMorningEmpty;
+
+  /// No description provided for @chatGreetingProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'现在进行到哪里了？有需要调整今天安排的吗？'**
+  String get chatGreetingProgress;
+
+  /// No description provided for @chatGreetingMorning.
+  ///
+  /// In zh, this message translates to:
+  /// **'早上好！今天有以下安排：\n{titles}{more}\n\n有什么需要调整的吗？'**
+  String chatGreetingMorning(String titles, String more);
+
+  /// No description provided for @chatGreetingStartTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'（{time}）'**
+  String chatGreetingStartTime(String time);
+
+  /// No description provided for @chatGreetingTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'…共{count}项'**
+  String chatGreetingTotal(int count);
+
+  /// No description provided for @chatTimeYesterday.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天 {time}'**
+  String chatTimeYesterday(String time);
+
+  /// No description provided for @chatTitleStreaming.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在思考…'**
+  String get chatTitleStreaming;
+
+  /// No description provided for @chatTitleIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'随时为您服务'**
+  String get chatTitleIdle;
+
+  /// No description provided for @chatTtsOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启语音播报'**
+  String get chatTtsOn;
+
+  /// No description provided for @chatTtsOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭语音播报'**
+  String get chatTtsOff;
+
+  /// No description provided for @chatInputHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'有什么想安排的…'**
+  String get chatInputHint;
+
+  /// No description provided for @chatInputHintNoCredits.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数不足，请先充值'**
+  String get chatInputHintNoCredits;
+
+  /// No description provided for @chatNoCreditsBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数不足，点击充值继续使用'**
+  String get chatNoCreditsBanner;
+
+  /// No description provided for @chatTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容太长，请精简或分成几条说'**
+  String get chatTooLong;
+
+  /// No description provided for @chatReleaseToSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'松开发送 {seconds}s'**
+  String chatReleaseToSend(int seconds);
+
+  /// No description provided for @chatAndroidMicTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'请使用键盘上的麦克风进行语音输入'**
+  String get chatAndroidMicTooltip;
+
+  /// No description provided for @chatAndroidMicHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请点击键盘右下角麦克风 🎤 进行语音输入'**
+  String get chatAndroidMicHint;
+
+  /// No description provided for @chatVoiceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别不可用：{detail}'**
+  String chatVoiceUnavailable(String detail);
+
+  /// No description provided for @chatProactiveLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能问候'**
+  String get chatProactiveLabel;
 }
 
 class _AppLocalizationsDelegate

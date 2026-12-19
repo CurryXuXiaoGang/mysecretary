@@ -172,4 +172,83 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get forgotSubmit => 'Reset password';
+
+  @override
+  String get chatGreetingEvening =>
+      'How did today go? I can sum it up for you, and we can check what to prepare for tomorrow.';
+
+  @override
+  String get chatGreetingMorningEmpty =>
+      'Good morning! Nothing planned for today yet. Tell me what you\'d like to do and I\'ll plan it.';
+
+  @override
+  String get chatGreetingProgress =>
+      'How\'s it going? Anything to adjust in today\'s plan?';
+
+  @override
+  String chatGreetingMorning(String titles, String more) {
+    return 'Good morning! Here\'s your plan for today:\n$titles$more\n\nAnything to adjust?';
+  }
+
+  @override
+  String chatGreetingStartTime(String time) {
+    return ' ($time)';
+  }
+
+  @override
+  String chatGreetingTotal(int count) {
+    return '…$count in total';
+  }
+
+  @override
+  String chatTimeYesterday(String time) {
+    return 'Yesterday $time';
+  }
+
+  @override
+  String get chatTitleStreaming => 'Thinking…';
+
+  @override
+  String get chatTitleIdle => 'Here whenever you need me';
+
+  @override
+  String get chatTtsOn => 'Turn on voice replies';
+
+  @override
+  String get chatTtsOff => 'Turn off voice replies';
+
+  @override
+  String get chatInputHint => 'What would you like to plan…';
+
+  @override
+  String get chatInputHintNoCredits => 'Not enough points. Top up first.';
+
+  @override
+  String get chatNoCreditsBanner =>
+      'Out of points. Tap to top up and keep going.';
+
+  @override
+  String get chatTooLong =>
+      'That\'s too long. Shorten it or split it into a few messages.';
+
+  @override
+  String chatReleaseToSend(int seconds) {
+    return 'Release to send ${seconds}s';
+  }
+
+  @override
+  String get chatAndroidMicTooltip =>
+      'Use the microphone on your keyboard for voice input';
+
+  @override
+  String get chatAndroidMicHint =>
+      'Tap the 🎤 microphone at the bottom right of your keyboard for voice input';
+
+  @override
+  String chatVoiceUnavailable(String detail) {
+    return 'Voice input isn\'t available: $detail';
+  }
+
+  @override
+  String get chatProactiveLabel => 'Smart greeting';
 }
