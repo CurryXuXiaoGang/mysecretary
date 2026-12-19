@@ -392,8 +392,11 @@ export class LlmService {
     const webSearchTool = tool(
       async ({ query, depth }) => {
         const mode: SearchDepth = depth === 'deep' ? 'deep' : 'quick';
-        if (searchCount >= MAX_SEARCHES_PER_TURN || (mode === 'deep' && deepSearchCount >= MAX_DEEP_SEARCHES_PER_TURN)) {
+        if (searchCount >= MAX_SEARCHES_PER_TURN) {
           return JSON.stringify({ error: '本条消息的联网搜索次数已用完，请用已有的信息回答，或请用户再发一条消息再查' });
+        }
+        if (mode === 'deep' && deepSearchCount >= MAX_DEEP_SEARCHES_PER_TURN) {
+          return JSON.stringify({ error: '深档搜索在本条消息里只能用 1 次，已经用过了；还需要查的话请改用快档（depth=quick）' });
         }
         const points = this.searchService.pointsFor(mode);
         const charged = await this.creditService.chargeSearch(userId, points);

@@ -18,6 +18,7 @@ describe('LlmService：web_search 工具', () => {
       deleteTask: vi.fn(async () => undefined),
       updateTask: vi.fn(async () => undefined),
       createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
+      getTaskById: vi.fn(async () => null),
     };
     const module = await Test.createTestingModule({
       providers: [
@@ -119,11 +120,57 @@ describe('LlmService：web_search 工具', () => {
     await call(tools, 'web_search', { query: '甲', depth: 'deep' });
 
     const secondDeep = await call(tools, 'web_search', { query: '乙', depth: 'deep' });
-    expect(secondDeep.error).toContain('次数已用完');
+    expect(secondDeep.error).toContain('改用快档');
+    expect(secondDeep.error).not.toContain('请用已有的信息回答');
     expect(credit.balance()).toBe(70);
 
     expect((await call(tools, 'web_search', { query: '丙', depth: 'quick' })).done).toBe(true);
     expect(search.search).toHaveBeenCalledTimes(2);
+  });
+
+  it('总次数已满（快档 2 次）再请求深档，error 包含「次数已用完」和「请用已有的信息回答」', async () => {
+    const { service, search, credit } = await build();
+    const tools = service.buildTools(user);
+    await call(tools, 'web_search', { query: '甲', depth: 'quick' });
+    await call(tools, 'web_search', { query: '乙', depth: 'quick' });
+
+    const third = await call(tools, 'web_search', { query: '丙', depth: 'deep' });
+
+    expect(third.error).toContain('次数已用完');
+    expect(third.error).toContain('请用已有的信息回答');
+    expect(search.search).toHaveBeenCalledTimes(2);
+    expect(credit.balance()).toBe(70);
+  });
+
+  it('深档搜索失败后仍占深档额度：再请求深档被拒，且第一次失败已退回点数', async () => {
+    const { service, search, credit } = await build();
+    search.search.mockRejectedValueOnce(new SearchError('搜索服务不可用'));
+    const tools = service.buildTools(user);
+
+    const failed = await call(tools, 'web_search', { query: '甲', depth: 'deep' });
+    expect(failed.error).toContain('没有扣点');
+    expect(credit.refundSearch).toHaveBeenCalledWith('u1', 30);
+    expect(credit.balance()).toBe(100);
+
+    const secondDeep = await call(tools, 'web_search', { query: '乙', depth: 'deep' });
+    expect(secondDeep.error).toContain('改用快档');
+    expect(secondDeep.error).not.toContain('请用已有的信息回答');
+    expect(credit.balance()).toBe(100);
+  });
+
+  it('联网成功之后 decompose_task 照常执行', async () => {
+    const { service, tasks } = await build();
+    tasks.getTaskById.mockResolvedValueOnce({ id: '1', title: '健身' });
+    const tools = service.buildTools(user);
+    await call(tools, 'web_search', { query: '甲' });
+
+    const result = await call(tools, 'decompose_task', {
+      parent_task_id: '1',
+      sub_tasks: [{ title: '跑步', date: '2026-12-20', start_time: '19:00', end_time: '20:00' }],
+    });
+
+    expect(result.done).toBe(true);
+    expect(tasks.createTask).toHaveBeenCalledTimes(1);
   });
 
   it('下一条消息（重新构建工具）重新计数', async () => {
