@@ -10,6 +10,7 @@ import { AuthService } from './auth.service';
 import { createTestDataSource, destroyTestDataSource } from './testing/test-db';
 import { FakeEmailSender } from './testing/fake-email-sender';
 import { isSessionRevoked } from './session.util';
+import { runWithLanguage } from '../i18n/language-context';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -124,6 +125,18 @@ describe.skipIf(!ds)('AuthService', () => {
   });
 
   describe('register', () => {
+    it('记下注册请求所用的语言', async () => {
+      await service.sendCode(EMAIL, 'register');
+      const result = await runWithLanguage('en', () => service.register(EMAIL, email.lastCode(), PASSWORD));
+      expect(result.user.language).toBe('en');
+      expect((await users().findOneByOrFail({ id: result.user.id })).language).toBe('en');
+    });
+
+    it('没有语言信息时新账号的语言是 zh', async () => {
+      const result = await registerUser();
+      expect(result.user.language).toBe('zh');
+    });
+
     it('creates the account, returns tokens with isNew=true, and grants the welcome points once', async () => {
       const result = await registerUser('Alice@Example.com');
 

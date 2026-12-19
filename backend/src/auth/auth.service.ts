@@ -11,6 +11,7 @@ import { assertValidPassword } from './password-rules';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util';
 import { isUniqueViolation, normalizeEmail } from './email.util';
 import { isSessionRevoked } from './session.util';
+import { currentLanguage } from '../i18n/language-context';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -51,7 +52,12 @@ export class AuthService {
     let user: User;
     try {
       user = await this.userRepo.save(
-        this.userRepo.create({ email, passwordHash, nickname: email.split('@')[0].slice(0, 64) }),
+        this.userRepo.create({
+          email,
+          passwordHash,
+          nickname: email.split('@')[0].slice(0, 64),
+          language: currentLanguage(),
+        }),
       );
     } catch (err) {
       if (isUniqueViolation(err)) throw new ConflictException('该邮箱已注册');
