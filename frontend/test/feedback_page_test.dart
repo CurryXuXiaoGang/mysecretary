@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/pages/feedback/feedback_page.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/billing_fakes.dart' show apiError;
+import 'support/english_render.dart';
 import 'support/l10n_host.dart';
 
 // 记下每次提交，behavior 决定这次提交怎么结束
@@ -28,8 +30,9 @@ void main() {
   }
 
   // 从一个首页推进反馈页：成功后页面会弹出回到首页
-  Widget fromHome() => testMaterialApp(
+  Widget fromHome({Locale locale = testZh}) => testMaterialApp(
         theme: AppTheme.light,
+        locale: locale,
         home: Builder(
           builder: (ctx) => Scaffold(
             body: TextButton(
@@ -40,8 +43,8 @@ void main() {
         ),
       );
 
-  Future<void> open(WidgetTester tester) async {
-    await tester.pumpWidget(fromHome());
+  Future<void> open(WidgetTester tester, {Locale locale = testZh}) async {
+    await tester.pumpWidget(fromHome(locale: locale));
     await tester.tap(find.text('打开反馈'));
     await tester.pumpAndSettle();
   }
@@ -56,8 +59,8 @@ void main() {
 
     final onScreen = Offset.zero & const Size(800, 1600);
     expect(find.text('内容会匿名公开在 GitHub，请勿填写个人信息'), findsOneWidget);
-    expect(feedbackPublicNotice, '内容会匿名公开在 GitHub，请勿填写个人信息');
-    expect(onScreen.contains(tester.getCenter(find.text(feedbackPublicNotice))), isTrue);
+    expect(feedbackPublicNotice(zhL10n), '内容会匿名公开在 GitHub，请勿填写个人信息');
+    expect(onScreen.contains(tester.getCenter(find.text(feedbackPublicNotice(zhL10n)))), isTrue);
     expect(onScreen.contains(tester.getCenter(submitButton)), isTrue);
     expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '问题')).selected, isTrue);
     expect(buttonEnabled(tester), isFalse);
@@ -84,7 +87,7 @@ void main() {
     await tester.pump();
 
     final onScreen = Offset.zero & const Size(400, 700);
-    expect(onScreen.contains(tester.getCenter(find.text(feedbackPublicNotice))), isTrue);
+    expect(onScreen.contains(tester.getCenter(find.text(feedbackPublicNotice(zhL10n)))), isTrue);
     expect(onScreen.contains(tester.getCenter(submitButton)), isTrue);
   });
 
@@ -171,5 +174,14 @@ void main() {
 
     expect(find.text('今天提交次数已达上限，请明天再试'), findsOneWidget);
     expect(fieldText(tester), '第 6 条');
+  });
+
+  testWidgets('英文界面下反馈页没有汉字', (tester) async {
+    screen(tester, const Size(800, 1600));
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    await open(tester, locale: testEn);
+    expectNoCjk(tester, allow: {'打开反馈'});
+    expect(find.text('Feedback'), findsOneWidget);
   });
 }

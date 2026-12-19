@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/pages/onboarding/onboarding_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/task_reminder_provider.dart';
@@ -12,6 +13,7 @@ import 'package:mysecretary/services/task_reminder/reminder_preference.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/auth_fakes.dart';
+import 'support/english_render.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
@@ -30,7 +32,7 @@ void main() {
       ..requestResult = NotificationAccess.granted;
   });
 
-  Future<void> pumpToPermissionStep(WidgetTester tester, {bool supported = true}) async {
+  Future<void> pumpToPermissionStep(WidgetTester tester, {bool supported = true, Locale locale = testZh}) async {
     tester.view.physicalSize = const Size(800, 3200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -44,11 +46,11 @@ void main() {
         taskReminderSchedulerProvider
             .overrideWithValue(makeScheduler(platform, permissions: permissions, supported: supported)),
       ],
-      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router, locale: locale),
     ));
     await tester.pumpAndSettle();
     for (var i = 0; i < 3; i++) {
-      await tester.tap(find.text('下一步'));
+      await tester.tap(find.text(locale == testEn ? 'Next' : '下一步'));
       await tester.pumpAndSettle();
     }
   }
@@ -105,5 +107,13 @@ void main() {
 
     expect(find.text('任务提醒'), findsNothing);
     expect(find.byKey(const Key('enable-reminder')), findsNothing);
+  });
+
+  testWidgets('英文界面下引导页（权限步骤）没有汉字', (tester) async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    await pumpToPermissionStep(tester, locale: testEn);
+    expectNoCjk(tester);
+    expect(find.text('Task reminders'), findsOneWidget);
   });
 }

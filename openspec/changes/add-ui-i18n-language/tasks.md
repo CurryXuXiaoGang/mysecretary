@@ -25,9 +25,9 @@
 
 每个页面任务的统一验证：对应文件从 `no_hardcoded_cjk_test` 白名单里删除后测试仍通过；该页的英文渲染测试（`Locale('en')`）断言页面上没有汉字；原有中文断言的测试不改断言仍通过。
 
-- [ ] 2.1 登录、注册、找回密码（`login_page`、`register_page`、`forgot_password_page`、`auth_widgets`、`api_error.dart`、`auth_provider` 里的文案）；验证：同上，另加 `errorMessageOf` 在英文下返回英文的单元测试
-- [ ] 2.2 聊天（`chat_page`，其中三段问候抽成 `greetings.dart` 的纯函数；`message_bubble` 的消息时间抽成 `formatMessageTime`；新增 `date_text.dart` 按语言格式化日期）；验证：同上，另加问候语和消息时间的中英文单元测试，英文下不含"月""日"
-- [ ] 2.3 日历与任务详情（`calendar_page`、`task_detail_page`、`task.dart` 的层级名和状态词），日期改用 `DateFormat` 按语言格式化；`calendar_page` 里用中文状态文字做颜色判断的逻辑先改成 `TaskStatusKind` 枚举（`calendar_provider` 里只有日志，不用改）；验证：同上，另加层级名、状态词、日期标题和勾选语义标签的英文断言，枚举判断的单元测试
+- [x] 2.1 登录、注册、找回密码（`login_page`、`register_page`、`forgot_password_page`、`auth_widgets`、`api_error.dart`、`auth_provider` 里的文案）；验证：同上，另加 `errorMessageOf` 在英文下返回英文的单元测试
+- [x] 2.2 聊天（`chat_page`，其中三段问候抽成 `greetings.dart` 的纯函数；`message_bubble` 的消息时间抽成 `formatMessageTime`；新增 `date_text.dart` 按语言格式化日期）；验证：同上，另加问候语和消息时间的中英文单元测试，英文下不含"月""日"
+- [x] 2.3 日历与任务详情（`calendar_page`、`task_detail_page`、`task.dart` 的层级名和状态词），日期改用 `DateFormat` 按语言格式化；`calendar_page` 里用中文状态文字做颜色判断的逻辑先改成 `TaskStatusKind` 枚举（`calendar_provider` 里只有日志，不用改）；验证：同上，另加层级名、状态词、日期标题和勾选语义标签的英文断言，枚举判断的单元测试
 - [ ] 2.4 "我的"页及子页面（`settings_page`、`habit_dialog`、`delete_account_dialog`、`avatar_widget`、`about_page`、`feedback_page`、`legal_page` 和 `legal_reconfirm_page` 的界面文字、`onboarding_page`、`app_config.dart`；头像名称、`deleteAccountWarning`、`feedbackPublicNotice` 这些 `const` 改成函数）；验证：同上；英文下 App 内显示的名称为 `mysecretary`
 - [ ] 2.5 账单（`billing_page`、`refund_rules`、`order_record` 里的默认套餐名、`alipay_payment` 里给用户看的文字），不改任何支付行为；验证：同上，`billing_page_test` 和 `billing_records_test` 在中文下断言不变，另加英文渲染测试和支付失败提示的英文断言
 - [ ] 2.6 Android 通知渠道名随语言更新；验证：单元测试断言切换语言后以新名称重新创建渠道，通知内容仍是任务标题

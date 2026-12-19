@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../services/legal_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -28,7 +29,7 @@ class _LegalReconfirmPageState extends State<LegalReconfirmPage> {
       setState(() => _loading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('操作失败，请重试')),
+          SnackBar(content: Text(context.l10n.legalReconfirmFailed)),
         );
       }
     }
@@ -37,6 +38,7 @@ class _LegalReconfirmPageState extends State<LegalReconfirmPage> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final l = context.l10n;
     final linkStyle = TextStyle(color: c.primary, decoration: TextDecoration.underline);
     final baseStyle = AppText.body.copyWith(color: c.textPrimary);
 
@@ -51,12 +53,12 @@ class _LegalReconfirmPageState extends State<LegalReconfirmPage> {
               children: [
                 const SizedBox(height: 24),
                 Text(
-                  '协议更新',
+                  l.legalReconfirmTitle,
                   style: AppText.title.copyWith(color: c.textPrimary),
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '我们更新了用户协议和隐私政策，请重新阅读并确认。',
+                  l.legalReconfirmBody,
                   style: AppText.body.copyWith(color: c.textSecondary),
                 ),
                 const SizedBox(height: 24),
@@ -64,16 +66,16 @@ class _LegalReconfirmPageState extends State<LegalReconfirmPage> {
                   text: TextSpan(
                     style: baseStyle,
                     children: [
-                      const TextSpan(text: '请阅读：'),
+                      TextSpan(text: l.legalReconfirmRead),
                       TextSpan(
-                        text: '《用户协议》',
+                        text: l.legalTermsLink,
                         style: linkStyle,
                         recognizer: TapGestureRecognizer()
                           ..onTap = () => context.push('/legal/terms'),
                       ),
-                      const TextSpan(text: ' 和 '),
+                      TextSpan(text: l.legalAndSpaced),
                       TextSpan(
-                        text: '《隐私政策》',
+                        text: l.legalPrivacyLink,
                         style: linkStyle,
                         recognizer: TapGestureRecognizer()
                           ..onTap = () => context.push('/legal/privacy'),
@@ -94,16 +96,16 @@ class _LegalReconfirmPageState extends State<LegalReconfirmPage> {
                         text: TextSpan(
                           style: baseStyle,
                           children: [
-                            const TextSpan(text: '我已阅读并同意'),
+                            TextSpan(text: l.legalReconfirmAgree),
                             TextSpan(
-                              text: '《用户协议》',
+                              text: l.legalTermsLink,
                               style: linkStyle,
                               recognizer: TapGestureRecognizer()
                                 ..onTap = () => context.push('/legal/terms'),
                             ),
-                            const TextSpan(text: '和'),
+                            TextSpan(text: l.legalAnd),
                             TextSpan(
-                              text: '《隐私政策》',
+                              text: l.legalPrivacyLink,
                               style: linkStyle,
                               recognizer: TapGestureRecognizer()
                                 ..onTap = () => context.push('/legal/privacy'),
@@ -128,7 +130,7 @@ class _LegalReconfirmPageState extends State<LegalReconfirmPage> {
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary),
                             )
-                          : const Text('确认并继续'),
+                          : Text(l.legalReconfirmSubmit),
                     ),
                   ),
                 ),
