@@ -76,6 +76,20 @@ test('FEEDBACK_SYNC_FUNCTION 是空白或占位时当作没注入', () => {
   }
 });
 
+test('tavily 段和 search.points 原样带进生成的配置', () => {
+  const env = { ...goodEnv(), APP_CONFIG_YAML: `${USER_YAML}tavily:\n  api_key: tvly-test-123\nsearch:\n  points:\n    quick: 12\n    deep: 24\n` };
+  const { config, problems } = buildConfig(env);
+  assert.deepEqual(problems, []);
+  assert.equal(config.tavily.api_key, 'tvly-test-123');
+  assert.deepEqual(config.search, { points: { quick: 12, deep: 24 } });
+});
+
+test('没有 tavily 段不算缺配置项（联网搜索只是不开启）', () => {
+  const { config, problems } = buildConfig(goodEnv());
+  assert.deepEqual(problems, []);
+  assert.equal(config.tavily, undefined);
+});
+
 test('the user YAML cannot override the fixed cloud settings', () => {
   const env = goodEnv();
   env.APP_CONFIG_YAML = `
