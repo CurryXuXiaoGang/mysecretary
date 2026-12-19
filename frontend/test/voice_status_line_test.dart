@@ -1,0 +1,32 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/pages/chat/widgets/voice_status_line.dart';
+import 'package:mysecretary/services/voice/voice_input_controller.dart';
+import 'package:mysecretary/theme/app_theme.dart';
+
+Widget host(VoiceInputState state) => MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(body: VoiceStatusLine(state: state)),
+    );
+
+void main() {
+  testWidgets('空闲时什么都不显示', (tester) async {
+    await tester.pumpWidget(host(const VoiceInputState()));
+    expect(find.byType(Text), findsNothing);
+  });
+
+  testWidgets('录音中显示提示和已录秒数', (tester) async {
+    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.recording, seconds: 12)));
+    expect(find.text('松开完成，上滑取消 · 12s'), findsOneWidget);
+  });
+
+  testWidgets('取消态显示「松开取消」', (tester) async {
+    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.recording, cancelArmed: true)));
+    expect(find.text('松开取消'), findsOneWidget);
+  });
+
+  testWidgets('整理结果时显示「正在整理…」', (tester) async {
+    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.finishing)));
+    expect(find.text('正在整理…'), findsOneWidget);
+  });
+}
