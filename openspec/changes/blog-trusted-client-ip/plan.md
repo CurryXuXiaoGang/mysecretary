@@ -1445,7 +1445,7 @@ test('FEEDBACK_SYNC_FUNCTION 注入后写进 feedback.sync_function，覆盖用�
 
 - [ ] **Step 2: 跑测试**
 
-Run: `node --test deploy/docker/`
+Run: `node --test deploy/docker/entrypoint.test.js`（目录形式 `node --test deploy/docker/` 在 Node 24 下会报 MODULE_NOT_FOUND，是已有问题，与本次无关）
 Expected: PASS（含新用例）。这是对现有行为的确认，预期一次通过。如果新用例失败，说明入口脚本会丢掉这个键：改 `deploy/docker/entrypoint.js` 让它原样保留，并回头修正 `design.md` 的 D2 和 `proposal.md` 里「不改容器入口脚本」。
 
 - [ ] **Step 3: 提交**
@@ -1466,11 +1466,14 @@ git commit -m "入口脚本测试：确认 auth.trusted_client_ip_keys 原样带
 Run: `cd backend && npm run lint`
 Expected: 退出码 0，没有新增提示。
 
-Run: `cd backend && npm test`
-Expected: 全部通过（有些测试要连本机 Postgres，`pg_isready` 应该显示 accepting connections；连不上就先把数据库起起来，不要跳过）。
+Run: `cd backend && TEST_DATABASE_URL=postgresql://localhost:5432/mysecretary_test bash ../deploy/ci/run-backend-tests.sh`
+Expected: 全部通过。这是 CI 用的同一个脚本：有些测试要连本机 Postgres（`pg_isready` 应该显示 accepting connections），连不上、数据库测试被跳过也算失败，先把数据库起起来，不要跳过。
 
 Run: `cd backend && npx tsc -p tsconfig.build.json --noEmit`
 Expected: 退出码 0。
+
+Run: `cd backend && npm run build`
+Expected: 成功。
 
 任何一项失败：定位原因，修好，重跑；不要跳过。
 

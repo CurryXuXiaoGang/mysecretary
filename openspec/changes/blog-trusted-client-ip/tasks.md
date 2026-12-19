@@ -15,10 +15,10 @@
 - [x] 3.1 `backend/config.example.yaml` 和 `deploy/secrets.example.yaml` 各加一段注释掉的 `auth.trusted_client_ip_keys` 示例，注释写明用途、至少 32 字符、`openssl rand -hex 32` 生成、不写即关闭、可以放多个用于轮换；示例值用 `YOUR_KEY` 这种短于 32 个字符的占位符（不改就取消注释会因为太短而启动失败，不会变成一个人人都知道的密钥），不放任何真实密钥。验证：`cd backend && node -e "require('js-yaml').load(require('fs').readFileSync('config.example.yaml','utf8'))"` 能解析；`grep -n trusted_client_ip_keys backend/config.example.yaml deploy/secrets.example.yaml` 两个文件都有
 - [x] 3.2 `docs/configuration.md`（第 2 节配置项表和第 5 节 `secrets.local.yaml` 表各加一行）、`docs/architecture.md` 认证接口那一行（补上受信访客 IP 通道）、`app.setup.ts` 里 `trust proxy` 的注释（「ngrok / Nginx 一跳」改成「线上是 ALB 一跳」，代码不动）、`openspec/config.yaml` 的约定里补一句「限流按客户端 IP；博客服务器带服务密钥时按访客 IP，见 auth/trusted-client-ip」。验证：`grep -n trusted_client_ip_keys docs/configuration.md` 有两处；`python3 -c "import yaml; yaml.safe_load(open('openspec/config.yaml'))"` 能解析；`git diff backend/src/app.setup.ts` 只有注释变化
 - [x] 3.3 `deploy/README.md` 新增一节「博客服务器的访客 IP 通道」：为什么需要；怎么生成密钥（不要贴进聊天或仓库）、写进哪里、`deploy/deploy.sh secrets && deploy/restart.sh`；博客侧的要求（密钥只放服务端环境变量、不用 `NEXT_PUBLIC_` 前缀；访客 IP 必须取自博客自己最外层可信代理或托管平台写入的值、不能直接转发访客自己发来的 `X-Forwarded-For`；一次只传一个 IP）；轮换（加新、博客换、删旧）和泄露后的处理；上线后验证（对一个不存在的邮箱，用同一个访客 IP 头连发 11 次登录，第 11 次是 429，换一个访客 IP 头不受影响，不带密钥仍是 10 次）；将来前面加 CloudFront 之类的代理要放行这两个头。验证：照着这一节从头读一遍，每一步的命令和键名与 3.1、3.2 以及规格一致；`grep -n "访客 IP 通道" deploy/README.md` 能看到
-- [x] 3.4 `deploy/docker/entrypoint.test.js` 新增用例：用户 YAML 里的 `auth.trusted_client_ip_keys` 经 `buildConfig` 原样进到 `config.auth` 里，且不产生任何 problems。验证：`node --test deploy/docker/` 全部通过；这个用例是对现有行为的确认，预期一次通过，如果失败，说明入口脚本会丢掉这个键，就在这一步改入口脚本，再回头修正 `design.md` D2
+- [x] 3.4 `deploy/docker/entrypoint.test.js` 新增用例：用户 YAML 里的 `auth.trusted_client_ip_keys` 经 `buildConfig` 原样进到 `config.auth` 里，且不产生任何 problems。验证：`node --test deploy/docker/entrypoint.test.js` 全部通过（目录形式 `node --test deploy/docker/` 在 Node 24 下会报 MODULE_NOT_FOUND，是已有问题，与本次无关）；这个用例是对现有行为的确认，预期一次通过，如果失败，说明入口脚本会丢掉这个键，就在这一步改入口脚本，再回头修正 `design.md` D2
 
 ## 4. 整体验证
 
-- [ ] 4.1 后端全量检查。验证：`cd backend && npm run lint` 退出码为 0 且没有新增提示；`npm test` 全部通过；`npx tsc -p tsconfig.build.json --noEmit` 退出码为 0
-- [ ] 4.2 仓库里没有真实密钥。验证：`git diff main --stat` 里没有 `secrets.local.yaml` 等被忽略的文件；`git diff main | grep -nE '[0-9a-f]{64}'` 没有匹配（测试里的假密钥用有含义的字符串，不用 64 位十六进制）；`deploy/tests/run.sh` 全部通过
-- [ ] 4.3 `openspec validate blog-trusted-client-ip --strict` 通过
+- [x] 4.1 后端全量检查。验证：`cd backend && npm run lint` 退出码为 0 且没有新增提示；`TEST_DATABASE_URL=postgresql://localhost:5432/mysecretary_test bash ../deploy/ci/run-backend-tests.sh`（CI 用的同一个脚本，连本机 Postgres，数据库测试被跳过也算失败）全部通过；`npx tsc -p tsconfig.build.json --noEmit` 退出码为 0；`npm run build` 成功
+- [x] 4.2 仓库里没有真实密钥。验证：`git diff main --stat` 里没有 `secrets.local.yaml` 等被忽略的文件；`git diff main | grep -nE '[0-9a-f]{64}'` 没有匹配（测试里的假密钥用有含义的字符串，不用 64 位十六进制）；`deploy/tests/run.sh` 全部通过
+- [x] 4.3 `openspec validate blog-trusted-client-ip --strict` 通过
