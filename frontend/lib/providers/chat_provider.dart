@@ -73,7 +73,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       final beforeId = refresh ? null : (state.messages.isEmpty ? null : state.messages.first.id);
       final msgs = await _api.getChatHistory(beforeId: beforeId);
       if (refresh) {
-        state = ChatState(messages: msgs, hasMore: msgs.length >= 20, pendingSpeech: state.pendingSpeech);
+        state = ChatState(messages: msgs, hasMore: msgs.length >= 20);
       } else {
         state = state.copyWith(
           messages: [...msgs, ...state.messages],

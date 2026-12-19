@@ -19,6 +19,12 @@ void main() {
     final controller = StreamController<Map<String, dynamic>>();
     final notifier = ChatNotifier(sendStream: (content, {inputType = 1}) => controller.stream);
 
+    // 监听流程中出现过的 pendingSpeech 值
+    final collectedSpeech = <String>[];
+    notifier.addListener((s) {
+      if (s.pendingSpeech != null) collectedSpeech.add(s.pendingSpeech!);
+    });
+
     final sending = notifier.sendMessage('明天北京天气');
     await tick();
     expect(notifier.state.statusMessage, isNull);
@@ -40,13 +46,22 @@ void main() {
     await sending;
 
     expect(notifier.state.isStreaming, isFalse);
-    expect(notifier.state.pendingSpeech, '明天有小雨。');
     expect(notifier.state.statusMessage, isNull);
+    // 流程中出现过 '明天有小雨。'（done 帧后 loadHistory 之前被设入）
+    expect(collectedSpeech, contains('明天有小雨。'));
+    // 状态文字没有进入朗读内容
+    expect(collectedSpeech.any((s) => s.contains('正在联网查资料')), isFalse);
   });
 
   test('不认识的帧类型被忽略，不中断流', () async {
     final controller = StreamController<Map<String, dynamic>>();
     final notifier = ChatNotifier(sendStream: (content, {inputType = 1}) => controller.stream);
+
+    // 监听流程中出现过的 pendingSpeech 值
+    final collectedSpeech = <String>[];
+    notifier.addListener((s) {
+      if (s.pendingSpeech != null) collectedSpeech.add(s.pendingSpeech!);
+    });
 
     final sending = notifier.sendMessage('你好');
     controller.add({'type': 'something_new', 'x': 1});
@@ -55,7 +70,7 @@ void main() {
     await controller.close();
     await sending;
 
-    expect(notifier.state.pendingSpeech, '你好呀');
+    expect(collectedSpeech, contains('你好呀'));
   });
 
   test('出错时清除状态', () async {
