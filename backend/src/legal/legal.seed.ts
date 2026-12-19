@@ -7,7 +7,7 @@ import { LegalDocument, LegalDocumentType } from './entities/legal-document.enti
 
 // 改 seeds/*.html 的内容时必须同时改这个版本号：已有数据库只有在生效版本与它不一致时才会发布新版本，
 // 并触发客户端的"重新确认协议"流程。
-export const LEGAL_CURRENT_VERSION = '2026-12-03';
+export const LEGAL_CURRENT_VERSION = '2026-12-19';
 
 const TYPES: LegalDocumentType[] = ['terms', 'privacy'];
 
