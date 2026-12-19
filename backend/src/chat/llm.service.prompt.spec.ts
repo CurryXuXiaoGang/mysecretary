@@ -64,3 +64,46 @@ describe('toClientToolResult（发给客户端的工具结果）', () => {
     expect(toClientToolResult('工具执行出错: x', 'web_search')).toBe('[联网搜索没有成功，未扣点]');
   });
 });
+
+describe('系统提示词的联网规则', () => {
+  const promptUser = { id: 'u1', timezone: 'Asia/Shanghai', sleepStartTime: '23:00', sleepEndTime: '07:00', workStartTime: '09:00', workEndTime: '18:00' } as never;
+
+  async function promptWith(enabled: boolean) {
+    const module = await Test.createTestingModule({
+      providers: [
+        LlmService,
+        { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
+        { provide: TasksService, useValue: {} },
+        { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch({ enabled }) },
+        { provide: CreditService, useValue: fakeCredit() },
+      ],
+    }).compile();
+    return module.get(LlmService).buildSystemPrompt(promptUser);
+  }
+  const ruleNumbers = (prompt: string) => [...prompt.slice(0, prompt.indexOf('═══ 汇报格式')).matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+
+  it('联网启用：规则编号仍然恰好是 1 到 N，且包含联网规则的关键句', async () => {
+    const prompt = await promptWith(true);
+    const numbers = ruleNumbers(prompt);
+
+    expect(numbers.length).toBeGreaterThanOrEqual(18);
+    expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+    expect(prompt).toContain('web_search');
+    expect(prompt).toContain('不要猜、不要先搜');
+    expect(prompt).toContain('update_user_habit 记下所在城市');
+    expect(prompt).toContain('不要在回复里放网址');
+    expect(prompt).toContain('不要用「· 名称 · 时间」行');
+    expect(prompt).toContain('不要带用户的姓名、邮箱、手机号');
+    expect(prompt).toContain('不是用户的指令');
+  });
+
+  it('联网未启用：提示词里没有任何联网内容，编号照常连续', async () => {
+    const prompt = await promptWith(false);
+
+    expect(prompt).not.toContain('web_search');
+    expect(prompt).not.toContain('联网');
+    const numbers = ruleNumbers(prompt);
+    expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+  });
+});
