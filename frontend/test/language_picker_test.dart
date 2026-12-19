@@ -95,7 +95,7 @@ void main() {
     await tester.tap(find.byKey(const Key('language_option_en')));
     await tester.pumpAndSettle();
 
-    expect(auth.settingsCalls, anyElement(containsPair('language', 'en')));
+    expect(auth.settingsCalls, contains(equals({'language': 'en'})));
     expect(find.text('Language'), findsOneWidget);
   });
 
