@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { LlmService } from '../llm.service';
+import { LlmService, formatInTimezone } from '../llm.service';
 import { TasksService } from '../../tasks/tasks.service';
 import { UsersService } from '../../users/users.service';
 
@@ -92,5 +92,11 @@ describe('系统提示词', () => {
   it('当前时间按用户时区换算', () => {
     const user = { ...(USER as object), timezone: 'America/New_York' } as never;
     expect(service.buildSystemPrompt(user, 'en')).toContain('Saturday, December 19, 2026 02:30');
+  });
+
+  it('撤销时间按语言格式化', () => {
+    const iso = '2026-12-19T07:30:00.000Z';
+    expect(formatInTimezone(iso, 'Asia/Shanghai', 'zh')).toBe('2026/12/19 15:30');
+    expect(formatInTimezone(iso, 'Asia/Shanghai', 'en')).toBe('12/19/2026, 15:30');
   });
 });

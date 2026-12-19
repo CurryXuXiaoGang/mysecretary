@@ -32,18 +32,19 @@ export function toClientToolResult(result: string): string {
   return result;
 }
 
-// 把 ISO 时间按用户时区格式化成「YYYY/MM/DD HH:mm」，用于告诉用户撤销的是哪一次改动
-function formatInTimezone(iso: string, timezone: string): string {
+// 把 ISO 时间按用户时区格式化，用于告诉用户撤销的是哪一次改动；中文「YYYY/MM/DD HH:mm」，英文「MM/DD/YYYY, HH:mm」
+export function formatInTimezone(iso: string, timezone: string, language: Language = 'zh'): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('zh-CN', {
+  const hourOption = language === 'en' ? { hourCycle: 'h23' as const } : { hour12: false };
+  return date.toLocaleString(language === 'en' ? 'en-US' : 'zh-CN', {
     timeZone: timezone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    ...hourOption,
   });
 }
 
@@ -110,7 +111,7 @@ export class LlmService {
     });
   }
 
-  buildTools(user: User, sourceMessageId?: string | null) {
+  buildTools(user: User, sourceMessageId?: string | null, language: Language = 'zh') {
     const userId = user.id;
     const change: TaskChangeContext = {
       userId,
@@ -278,7 +279,7 @@ export class LlmService {
         if (result?.done) {
           undoUsedThisTurn = true;
           if (result.batchCreatedAt) {
-            result.batchCreatedAt = formatInTimezone(result.batchCreatedAt, user.timezone || 'Asia/Shanghai');
+            result.batchCreatedAt = formatInTimezone(result.batchCreatedAt, user.timezone || 'Asia/Shanghai', language);
           }
         }
         return JSON.stringify(result);
@@ -427,7 +428,7 @@ export class LlmService {
     sourceMessageId?: string | null,
     language: Language = 'zh',
   ): AsyncGenerator<string> {
-    const tools = this.buildTools(user, sourceMessageId);
+    const tools = this.buildTools(user, sourceMessageId, language);
     const llmWithTools = this.llm.bindTools(tools);
     const systemPrompt = this.buildSystemPrompt(user, language);
 
