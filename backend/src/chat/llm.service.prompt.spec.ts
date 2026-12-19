@@ -53,4 +53,14 @@ describe('toClientToolResult（发给客户端的工具结果）', () => {
   it('一段恰好包含 BUSY 字样的普通文本不会被当成繁忙', () => {
     expect(toClientToolResult('现在不BUSY')).toBe('现在不BUSY');
   });
+
+  it('联网搜索成功：只给占位说明和扣点数，不含搜索原文', () => {
+    const result = JSON.stringify({ done: true, charged: 15, notice: 'x', results: [{ title: '标题', url: 'https://a.example', content: '正文' }] });
+    expect(toClientToolResult(result, 'web_search')).toBe('[已联网搜索，消耗 15 点]');
+  });
+
+  it('联网搜索没有成功（带 error 或不是 JSON）：给没有成功的占位', () => {
+    expect(toClientToolResult(JSON.stringify({ error: '点数不够' }), 'web_search')).toBe('[联网搜索没有成功，未扣点]');
+    expect(toClientToolResult('工具执行出错: x', 'web_search')).toBe('[联网搜索没有成功，未扣点]');
+  });
 });
