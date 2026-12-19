@@ -114,6 +114,30 @@ describe('claimsTaskChange：英文', () => {
   });
 });
 
+describe('claimsTaskChange：英文 afterSearch', () => {
+  it.each([
+    'Tickets have been scheduled to go on sale on Dec 25',
+    'The concert has been rescheduled to January 10',
+  ])('联网搜索后不命中（被动完成态）：%s', (text) => {
+    expect(claimsTaskChange(text, 'en', true)).toBe(false);
+  });
+
+  it.each([
+    'Tickets have been scheduled to go on sale on Dec 25',
+    'The concert has been rescheduled to January 10',
+  ])('无联网搜索时被动完成态命中（确保模式差异已锁定）：%s', (text) => {
+    expect(claimsTaskChange(text, 'en', false)).toBe(true);
+  });
+
+  it('第一人称完成态在联网搜索后仍命中', () => {
+    expect(claimsTaskChange("I've scheduled it for you", 'en', true)).toBe(true);
+  });
+
+  it('汇报格式清单行在联网搜索后仍命中', () => {
+    expect(claimsTaskChange('· Meeting · 15:00-16:00', 'en', true)).toBe(true);
+  });
+});
+
 describe('LlmService.streamChat：没有真的动手就不能说办好了', () => {
   let service: LlmService;
   let tasks: {

@@ -11,6 +11,7 @@ import { CreditService } from '../../billing/credit.service';
 import { fakeSearch, fakeCredit } from '../testing/search-stubs';
 
 const GOLDEN = join(__dirname, '__golden__/system-prompt.zh.txt');
+const GOLDEN_SEARCH = join(__dirname, '__golden__/system-prompt.zh.search.txt');
 const CJK = /[一-鿿]/;
 
 const USER = {
@@ -23,23 +24,32 @@ const USER = {
   userPromptHabit: null,
 } as never;
 
+// Helper: collect rule numbers that appear before a report-format section header
+const ruleNumbers = (prompt: string, marker: string) => {
+  const rules = prompt.slice(0, prompt.indexOf(marker));
+  return [...rules.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+};
+
+async function buildModule(searchEnabled: boolean) {
+  return Test.createTestingModule({
+    providers: [
+      LlmService,
+      { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
+      { provide: TasksService, useValue: {} },
+      { provide: UsersService, useValue: {} },
+      { provide: SearchService, useValue: fakeSearch({ enabled: searchEnabled }) },
+      { provide: CreditService, useValue: fakeCredit(0) },
+    ],
+  }).compile();
+}
+
 describe('系统提示词', () => {
   let service: LlmService;
 
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-19T07:30:00.000Z'));
-    const module = await Test.createTestingModule({
-      providers: [
-        LlmService,
-        { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
-        { provide: TasksService, useValue: {} },
-        { provide: UsersService, useValue: {} },
-        { provide: SearchService, useValue: fakeSearch({ enabled: false }) },
-        { provide: CreditService, useValue: fakeCredit(0) },
-      ],
-    }).compile();
-    service = module.get(LlmService);
+    service = (await buildModule(false)).get(LlmService);
   });
 
   afterEach(() => {
@@ -54,11 +64,6 @@ describe('系统提示词', () => {
     }
     expect(text).toBe(readFileSync(GOLDEN, 'utf8'));
   });
-
-  const ruleNumbers = (prompt: string, marker: string) => {
-    const rules = prompt.slice(0, prompt.indexOf(marker));
-    return [...rules.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
-  };
 
   it('两份提示词的规则编号都是 1 到 N，条数相同', () => {
     const zh = ruleNumbers(service.buildSystemPrompt(USER, 'zh'), '═══ 汇报格式');
@@ -103,5 +108,56 @@ describe('系统提示词', () => {
     const iso = '2026-12-19T07:30:00.000Z';
     expect(formatInTimezone(iso, 'Asia/Shanghai', 'zh')).toBe('2026/12/19 15:30');
     expect(formatInTimezone(iso, 'Asia/Shanghai', 'en')).toBe('12/19/2026, 15:30');
+  });
+});
+
+describe('系统提示词（联网搜索已开启）', () => {
+  let searchService: LlmService;
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T07:30:00.000Z'));
+    searchService = (await buildModule(true)).get(LlmService);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('中文提示词（联网已启用）与 origin/main 联网启用时逐字一致', () => {
+    // GOLDEN_SEARCH was derived from origin/main: golden(search=off) + WEB_SEARCH_PROMPT_SECTION
+    // proved byte-identical to origin/main output via git worktree diff (see merge report)
+    const text = searchService.buildSystemPrompt(USER);
+    if (process.env.UPDATE_GOLDEN) {
+      mkdirSync(join(__dirname, '__golden__'), { recursive: true });
+      writeFileSync(GOLDEN_SEARCH, text);
+    }
+    expect(text).toBe(readFileSync(GOLDEN_SEARCH, 'utf8'));
+  });
+
+  it('联网启用时两份提示词的规则编号恰好是 1–18，zh 与 en 条数相同', () => {
+    const zh = ruleNumbers(searchService.buildSystemPrompt(USER, 'zh'), '═══ 汇报格式');
+    const en = ruleNumbers(searchService.buildSystemPrompt(USER, 'en'), '═══ Report format');
+    expect(zh).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(en).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(en.length).toBe(zh.length);
+  });
+
+  it('联网启用时英文提示词有同样的硬规则', () => {
+    const prompt = searchService.buildSystemPrompt(USER, 'en');
+    expect(prompt).toContain('must actually call');
+    expect(prompt).toContain('only after the tool returns success');
+    expect(prompt).toContain('call the tool again every time');
+  });
+
+  it('联网启用时英文提示词开头和结尾都要求用英文回复', () => {
+    const prompt = searchService.buildSystemPrompt(USER, 'en');
+    expect(prompt.split('\n')[1]).toContain('Always reply in English');
+    expect(prompt.trimEnd().endsWith('Remember: reply in English.')).toBe(true);
+    expect(prompt).toContain('· Name · Time');
+  });
+
+  it('联网启用时英文提示词里没有汉字', () => {
+    expect(searchService.buildSystemPrompt(USER, 'en')).not.toMatch(CJK);
   });
 });
