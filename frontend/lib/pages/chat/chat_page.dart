@@ -74,12 +74,12 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     chatTabSelectedNotifier.removeListener(_onChatTabSelected);
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
-    _textController.dispose();
-    _tts.stop();
     _voice.state.removeListener(_onVoiceState);
     _voiceOutcomes?.cancel();
     _voice.dispose();
     _capture.dispose();
+    _textController.dispose();
+    _tts.stop();
     super.dispose();
   }
 
