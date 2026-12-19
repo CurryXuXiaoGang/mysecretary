@@ -1,5 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { languageMiddleware } from './i18n/language-context';
 
 // main.ts 和集成测试共用，保证测试跑的就是线上的 HTTP 配置
 export function setupApp(app: NestExpressApplication): void {
@@ -9,6 +10,8 @@ export function setupApp(app: NestExpressApplication): void {
 
   // 经过 ngrok / Nginx 一跳，按 X-Forwarded-For 取真实客户端 IP（登录限流依赖）
   app.set('trust proxy', 1);
+
+  app.use(languageMiddleware);
 
   app.enableCors({
     origin: '*',

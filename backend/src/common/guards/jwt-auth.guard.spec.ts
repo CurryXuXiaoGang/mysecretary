@@ -8,6 +8,7 @@ import { User } from '../../users/entities/user.entity';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { currentLanguage, runWithRequest } from '../../i18n/language-context';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -49,6 +50,24 @@ describe.skipIf(!ds)('JwtAuthGuard', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('没有 Accept-Language 时，认证后请求语言取用户记录', async () => {
+    const user = await users().save(users().create({ email: 'a@example.com', language: 'en' }));
+    const { context } = contextWith(bearer(tokenFor(user.id)));
+    await runWithRequest(null, async () => {
+      await guard.canActivate(context);
+      expect(currentLanguage()).toBe('en');
+    });
+  });
+
+  it('有 Accept-Language 时，请求头优先于用户记录', async () => {
+    const user = await users().save(users().create({ email: 'a@example.com', language: 'en' }));
+    const { context } = contextWith(bearer(tokenFor(user.id)));
+    await runWithRequest('zh', async () => {
+      await guard.canActivate(context);
+      expect(currentLanguage()).toBe('zh');
+    });
   });
 
   it('lets public routes through without a token', async () => {
