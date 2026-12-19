@@ -4,6 +4,9 @@ import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { LegalDocument } from './entities/legal-document.entity';
 import { LegalSeed, LEGAL_CURRENT_VERSION } from './legal.seed';
+import { LegalService } from './legal.service';
+import { UsersService } from '../users/users.service';
+import { runWithLanguage } from '../i18n/language-context';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -95,6 +98,24 @@ describe.skipIf(!ds)('LegalSeed', () => {
     }
     expect(await docs().count()).toBe(4);
   });
+
+  it('seeded English docs: LegalService returns language:en with LEGAL_CURRENT_VERSION matching zh', async () => {
+    await run();
+    const recordTermsConsent = vi.fn();
+    const service = new LegalService(docs(), { recordTermsConsent } as unknown as UsersService);
+
+    for (const type of ['terms', 'privacy'] as const) {
+      const enResult = await runWithLanguage('en', () => service.getDocument(type));
+      const zhResult = await service.getDocument(type);
+      expect(enResult.language).toBe('en');
+      expect(enResult.version).toBe(LEGAL_CURRENT_VERSION);
+      expect(enResult.version).toBe(zhResult.version);
+    }
+
+    const version = await service.getVersion();
+    expect(version.termsVersion).toBe(LEGAL_CURRENT_VERSION);
+    expect(version.privacyVersion).toBe(LEGAL_CURRENT_VERSION);
+  });
 });
 
 describe('legal seed content', () => {
@@ -182,5 +203,43 @@ describe('legal seed content', () => {
     expect(html).not.toContain('就尚未消耗的充值点数申请退款');
     expect(html).not.toContain('按比例相应扣减');
     expect(html).not.toContain('15个工作日内完成审核');
+  });
+});
+
+describe('English legal documents', () => {
+  const read = (name: string) => fs.readFileSync(path.join(__dirname, 'seeds', name), 'utf8');
+  const count = (html: string, tag: string) => (html.match(new RegExp(`<${tag}[\\s>]`, 'gi')) ?? []).length;
+  const TAGS = ['h1', 'h2', 'h3', 'p', 'li', 'ul', 'ol', 'table', 'tr', 'td', 'th', 'strong'];
+
+  it.each(['terms', 'privacy'])('%s：结构与中文版一一对应', (type) => {
+    const zh = read(`${type}.zh.html`);
+    const en = read(`${type}.en.html`);
+    for (const tag of TAGS) expect(count(en, tag), `${type} <${tag}>`).toBe(count(zh, tag));
+  });
+
+  it.each(['terms', 'privacy'])('%s：英文版没有汉字', (type) => {
+    expect(read(`${type}.en.html`)).not.toMatch(/[一-鿿]/);
+  });
+
+  it('如实说明数据存放在新加坡、位于中国大陆以外，不再提阿里云或微信', () => {
+    for (const name of ['privacy.en.html', 'terms.en.html']) {
+      const html = read(name);
+      expect(html).toContain('Singapore');
+      expect(html).toMatch(/outside (of )?(mainland )?China/i);
+      expect(html).not.toMatch(/Alibaba|Aliyun|WeChat|Tenpay/i);
+    }
+  });
+
+  it('列出每一个处理个人信息的第三方，并提到支付宝', () => {
+    const privacy = read('privacy.en.html');
+    for (const party of ['Amazon Web Services', 'DeepSeek', 'Amazon SES', 'Alipay', 'Apple']) {
+      expect(privacy, party).toContain(party);
+    }
+    expect(read('terms.en.html')).toContain('Alipay');
+  });
+
+  it('描述邮箱注册和密码的加盐哈希', () => {
+    expect(read('terms.en.html')).toMatch(/email/i);
+    expect(read('privacy.en.html')).toMatch(/salted hash/i);
   });
 });
