@@ -36,6 +36,7 @@ erDiagram
 | `failed_login_count`、`locked_until` | 连续登录失败计数与临时锁定截止时间 |
 | `nickname`、`avatar_url` | 资料 |
 | `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
+| `language` | 界面、助手回复和验证码邮件使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
 | `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
 | `work_start_time`/`work_end_time` | 工作时段，默认 09:00–18:00，自动任务避开 |
 | `morning_greeting_time`、`night_summary_time` | 晨间问候 07:00、晚间总结 21:00 的触发时间 |
@@ -170,6 +171,7 @@ erDiagram
 | `2026-12-02-alipay-package-pricing.sql` | 把 4 个套餐改成最终的点数和价格 | 紧接上一个执行 |
 | `2026-12-15-user-feedback.sql` | 新建 `user_feedback` 表和两个索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-15-task-undo.sql` | 新建 `task_undo_batches`、`task_undo_operations` 表和索引、级联外键 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-19-user-language.sql` | `users` 增加 `language` 列（默认 `zh`，只允许 `zh` / `en`），老账号自然是中文 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
