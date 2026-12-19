@@ -32,7 +32,7 @@ describe('parseTrustedClientIpKeys', () => {
 
   it.each([
     ['a single string', KEY_A, '字符串'],
-    ['a number', 1234567890123456789012345678901234, '数字'],
+    ['a number', 1234567890123456, '数字'],
     ['a boolean', true, '布尔值'],
     ['a mapping', { key: KEY_A }, '键值对'],
   ])('rejects %s instead of a list, naming the setting and the type but not the value', (_label, raw, typeName) => {
