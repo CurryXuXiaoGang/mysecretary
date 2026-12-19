@@ -354,6 +354,86 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql   # 4 个套餐的最终点数和价格
 ```
 
+## 博客服务器的访客 IP 通道
+
+curryxu 博客的站点服务器（只在服务端调用）代访客调用登录、注册、发验证码和重置密码接口。这些接口按客户端 IP 限流（每个 IP 每分钟 10 次），而博客服务器的请求从 ALB 看过去都是同一个 IP，整个博客每分钟一共只能登录 10 次。这条通道让博客服务器把访客的真实 IP 带过来，只用于限流。默认关闭，配置了服务密钥才开启；没带有效密钥的请求和以前完全一样。行为的规定见 `auth/trusted-client-ip` 规格。
+
+### 开启
+
+1. 在本机生成密钥（输出别贴进聊天、日志或仓库）：
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. 写进 `deploy/secrets.local.yaml`（已被 `.gitignore` 忽略），要加引号：
+
+   ```yaml
+   auth:
+     trusted_client_ip_keys:
+       - "刚才生成的那一串"
+   ```
+
+3. 上传并滚动重启，然后确认配置生效：
+
+   ```bash
+   deploy/deploy.sh secrets && deploy/restart.sh
+   aws logs tail /ecs/mysecretary --since 5m | grep 访客
+   ```
+
+   日志里应该有「受信访客 IP 通道：已开启，1 个密钥」。显示「未开启」说明键名写错了或没缩进对；新任务起不来（日志里有 `auth.trusted_client_ip_keys 第 N 项…`）说明配置写错了，`restart.sh` 会自动回滚，旧任务继续服务，改好再来。
+
+4. 把同一个密钥放进博客服务器的运行时环境变量。只给服务端用，不要用 `NEXT_PUBLIC_` 之类会被打进浏览器的前缀。
+
+### 博客侧要做的（博客代码不在本仓库）
+
+- 每次调用这几个接口都带两个请求头：`X-Service-Key: <密钥>`、`X-Trusted-Client-IP: <访客 IP>`（单个 IPv4 或 IPv6，不要逗号分隔的列表）。
+- 访客 IP 必须取自博客自己最外层的可信代理或托管平台写入的值，不能直接转发访客自己发来的 `X-Forwarded-For`，否则访客可以随便换 IP 绕过限流。具体怎么取取决于博客托管在哪里。
+- 取不到访客 IP 时不带第二个头：后端会回退到按博客服务器自己的 IP 计数，不会报错。
+
+### 行为
+
+| 请求 | 限流按谁计数 |
+|---|---|
+| 密钥有效，访客 IP 合法 | 访客 IP，每个每分钟 10 次，四个接口共用；IPv6 按 /64 归并 |
+| 密钥有效，访客 IP 缺失、不合法、有多个或头重复 | 博客服务器自己的 IP（和以前一样），仍计入下面的总上限 |
+| 没带密钥、密钥错误或密钥头重复 | 忽略两个头，行为和以前完全一样，不返回 401 |
+| 所有带有效密钥的请求合计 | 每分钟最多 60 次，超过返回 429 |
+
+`refresh` 和 `logout` 不限流，也不计入总上限。
+
+### 轮换和泄露
+
+1. 生成新密钥，**加进列表**（旧的先不动），`deploy/deploy.sh secrets && deploy/restart.sh`。
+2. 博客换成新密钥并发布。
+3. 确认博客正常后，从列表里删掉旧密钥，再上传并重启。
+
+怀疑泄露时按同样的顺序尽快做完。泄露期间最坏的情况：别人可以在博客通道里声称任意访客 IP，绕过「每个 IP 每分钟 10 次」，但所有带密钥的请求合计每分钟只有 60 次；他碰不到 App 直连用户的额度；账号锁定（连续 5 次失败锁 15 分钟）不受影响。
+
+### 关闭
+
+从 `secrets.local.yaml` 里删掉这个键（或写成 `trusted_client_ip_keys: []`），上传并重启。
+
+### 上线后验证
+
+用一个不存在的邮箱，同一个访客 IP 连发 11 次登录。密钥通过标准输入交给 curl，不会出现在进程参数里：
+
+```bash
+read -rs SERVICE_KEY; export SERVICE_KEY
+for i in $(seq 1 11); do
+  printf 'X-Service-Key: %s\nX-Trusted-Client-IP: 203.0.113.10\n' "$SERVICE_KEY" |
+    curl -s -o /dev/null -w "%{http_code}\n" -X POST https://mysecretary.curryxu.com/api/auth/login \
+      -H 'Content-Type: application/json' -H @- \
+      -d '{"email":"nobody@example.com","password":"Passw0rd1"}'
+done
+```
+
+前 10 次应该是 `401`，第 11 次是 `429`；把 `203.0.113.10` 换成 `203.0.113.11` 再发一次，应该又是 `401`。前 10 次请求会计入总上限，第 11 次被按访客 IP 限流拒绝，不计入；总上限一分钟后恢复。
+
+### 将来在 ALB 前面加代理
+
+现在是 Route 53 直接指向 ALB。如果以后在前面加 CloudFront 之类的代理，要确认它把 `X-Service-Key` 和 `X-Trusted-Client-IP` 原样转发给 ALB，否则这条通道会悄悄退回到按博客服务器自己的 IP 计数（和没开一样，不会报错）。
+
 ## 重要的细节
 
 - **数据库时区**：RDS 默认是 UTC。入口脚本拼出的连接串带了 `options=-c timezone=Asia/Shanghai`，所以每个连接都用北京时间，`timestamp`（不带时区）列的 `now()` 默认值才不会比实际时间早 8 小时。
