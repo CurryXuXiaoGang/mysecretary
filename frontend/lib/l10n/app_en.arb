@@ -124,6 +124,9 @@
       }
     }
   },
+  "voiceUnavailable": "Voice input isn't available",
+  "voiceReasonPermission": "Speech recognition permission was denied",
+  "voicePrompt": "Speak now…",
   "chatProactiveLabel": "Smart greeting",
   "taskLevelYear": "Year",
   "taskLevelMonth": "Month",

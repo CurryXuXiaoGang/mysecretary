@@ -530,6 +530,24 @@ abstract class AppLocalizations {
   /// **'语音识别不可用：{detail}'**
   String chatVoiceUnavailable(String detail);
 
+  /// No description provided for @voiceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别不可用'**
+  String get voiceUnavailable;
+
+  /// No description provided for @voiceReasonPermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别权限被拒绝'**
+  String get voiceReasonPermission;
+
+  /// No description provided for @voicePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'请说话…'**
+  String get voicePrompt;
+
   /// No description provided for @chatProactiveLabel.
   ///
   /// In zh, this message translates to:

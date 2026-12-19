@@ -240,6 +240,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get voiceUnavailable => '语音识别不可用';
+
+  @override
+  String get voiceReasonPermission => '语音识别权限被拒绝';
+
+  @override
+  String get voicePrompt => '请说话…';
+
+  @override
   String get chatProactiveLabel => '智能问候';
 
   @override

@@ -250,6 +250,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get voiceUnavailable => 'Voice input isn\'t available';
+
+  @override
+  String get voiceReasonPermission =>
+      'Speech recognition permission was denied';
+
+  @override
+  String get voicePrompt => 'Speak now…';
+
+  @override
   String get chatProactiveLabel => 'Smart greeting';
 
   @override

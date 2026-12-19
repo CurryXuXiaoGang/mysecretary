@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../l10n/app_language.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -19,6 +20,7 @@ import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
 import 'greetings.dart';
+import 'voice_locale.dart';
 import 'widgets/message_bubble.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
@@ -84,7 +86,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   }
 
   Future<void> _initTts() async {
-    await _tts.setLanguage('zh-CN');
+    await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
     await _tts.setSpeechRate(0.55);
     await _tts.awaitSpeakCompletion(true);
     if (Platform.isIOS) {
@@ -212,14 +214,18 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
         setState(() => _recordSeconds++);
       });
       try {
-        final text = await _speechChannel.invokeMethod<String>('startSpeech') ?? '';
+        final text = await recognizeSpeech(
+          _speechChannel,
+          languageCode: AppLanguage.current,
+          prompt: context.l10n.voicePrompt,
+        );
         if (text.isNotEmpty && mounted) {
           ref.read(chatProvider.notifier).sendMessage(text, inputType: 2);
         }
       } on PlatformException catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.chatVoiceUnavailable(e.message ?? e.code))),
+            SnackBar(content: Text(voiceErrorMessage(context.l10n, e))),
           );
         }
       } finally {
@@ -229,14 +235,18 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     } else {
       // Android：弹出系统对话框
       try {
-        final text = await _speechChannel.invokeMethod<String>('startSpeech') ?? '';
+        final text = await recognizeSpeech(
+          _speechChannel,
+          languageCode: AppLanguage.current,
+          prompt: context.l10n.voicePrompt,
+        );
         if (text.isNotEmpty && mounted) {
           ref.read(chatProvider.notifier).sendMessage(text, inputType: 2);
         }
       } on PlatformException catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.chatVoiceUnavailable(e.message ?? e.code))),
+            SnackBar(content: Text(voiceErrorMessage(context.l10n, e))),
           );
         }
       }
@@ -249,6 +259,11 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       await _speechChannel.invokeMethod('stopSpeech');
     }
     // Android Intent 模式无需操作
+  }
+
+  Future<void> _speak(String text) async {
+    await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
+    await _tts.speak(text);
   }
 
   void _toggleVoice() {
@@ -270,7 +285,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       }
       // 用 pendingSpeech 触发 TTS，确保播报的是刚收到的回复
       if (_historyLoaded && _voiceEnabled && next.pendingSpeech != null && next.pendingSpeech != prev?.pendingSpeech) {
-        _tts.speak(next.pendingSpeech!);
+        _speak(next.pendingSpeech!);
         ref.read(chatProvider.notifier).consumePendingSpeech();
       }
     });

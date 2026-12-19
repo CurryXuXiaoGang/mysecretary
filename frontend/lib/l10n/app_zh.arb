@@ -124,6 +124,9 @@
       }
     }
   },
+  "voiceUnavailable": "语音识别不可用",
+  "voiceReasonPermission": "语音识别权限被拒绝",
+  "voicePrompt": "请说话…",
   "chatProactiveLabel": "智能问候",
   "taskLevelYear": "年",
   "taskLevelMonth": "月",
