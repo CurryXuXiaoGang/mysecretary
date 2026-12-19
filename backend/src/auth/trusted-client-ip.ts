@@ -8,7 +8,7 @@ const MIN_KEY_LENGTH = 32;
 const KEY_HEADER = 'x-service-key';
 const CLIENT_IP_HEADER = 'x-trusted-client-ip';
 
-type HeaderCarrier = { headers: IncomingHttpHeaders };
+export type HeaderCarrier = { headers: IncomingHttpHeaders };
 
 function describeType(value: unknown): string {
   if (Array.isArray(value)) return '列表';
