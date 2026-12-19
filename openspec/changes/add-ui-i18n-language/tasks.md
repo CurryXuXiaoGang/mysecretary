@@ -11,15 +11,15 @@
 
 ## 1. 第 1 片：语言偏好与基础设施
 
-- [ ] 1.1 把 `intl` 升到 `^0.20.3`，加入 `flutter_localizations`，新增 `l10n.yaml` 和只含 `appName`、`tabChat`、`settingsLanguage` 等几条的 `app_zh.arb` / `app_en.arb`，生成并提交本地化类；验证：`flutter pub get`、`flutter analyze`、`flutter test` 全部通过
-- [ ] 1.2 后端新增 `users.language`：迁移 SQL、`User` 实体、`UpdateSettingsDto` 只接受 `zh`/`en`、`GET /users/me` 以及登录、注册响应里的用户资料都返回 `language`；验证：新增的 vitest 通过（默认 `zh`、更新成功、`fr` 返回 400、登录响应带 `language`），迁移文件在测试库上连续执行两次都成功且小于 5000 字节
-- [ ] 1.3 后端请求语言：`parseLanguage`、基于 `AsyncLocalStorage` 的 `currentLanguage()`、全局中间件接进 `setupApp`、`JwtAuthGuard` 认证后补上用户语言；验证：单元测试覆盖"请求头 > 用户记录 > 中文"和无效请求头，`language.http.spec.ts` 经 `setupApp` 的 HTTP 用例和 `jwt-auth.guard.spec.ts` 新增用例通过
-- [ ] 1.4 后端注册时把请求语言写进新账号；验证：`auth.service.spec.ts` 新增用例（英文请求注册得到 `en`，无语言信息得到 `zh`）通过
-- [ ] 1.5 Flutter 语言状态：`AppUser.language`、`LanguageNotifier`（本机选择 > 服务端记录 > 系统语言）、静态的 `AppLanguage.current` 和 `currentL10n()`；验证：单元测试覆盖解析顺序的各种组合、选择持久化、老账号在英文系统上保持中文
-- [ ] 1.6 Flutter 接入：Dio 拦截器带 `Accept-Language`，`MaterialApp` 接入 `locale` 和本地化代理，`main()` 在 `runApp` 之前读好语言，新增 `test/support/l10n_host.dart` 并给 15 个自建 `MaterialApp` 的测试补上代理；验证：新增的请求头测试通过，`flutter test` 全部通过
-- [ ] 1.7 Flutter 语言选择面板，接到"我的"页和登录页，底部三个标签改用本地化文案，切换时同步到服务端；验证：widget 测试覆盖登录页切换后已填邮箱保留、切换后底部标签变英文、`PATCH /users/me/settings` 带 `language`、选项自称不随语言变化
-- [ ] 1.8 防回归闸门：`test/no_hardcoded_cjk_test.dart`（带按文件列出的待迁移白名单）和 `test/l10n_parity_test.dart`（两份 ARB 键一致）；验证：两个测试通过；临时往一个不在白名单里的文件加一个中文字面量，闸门测试失败，撤销后恢复
-- [ ] 1.9 把新迁移登记到 `docs/database.md` 的迁移表，并在同一文件的 `users` 表描述里补 `language` 列；验证：`grep` 能找到迁移文件名和 `language`
+- [x] 1.1 把 `intl` 升到 `^0.20.3`，加入 `flutter_localizations`，新增 `l10n.yaml` 和只含 `appName`、`tabChat`、`settingsLanguage` 等几条的 `app_zh.arb` / `app_en.arb`，生成并提交本地化类；验证：`flutter pub get`、`flutter analyze`、`flutter test` 全部通过
+- [x] 1.2 后端新增 `users.language`：迁移 SQL、`User` 实体、`UpdateSettingsDto` 只接受 `zh`/`en`、`GET /users/me` 以及登录、注册响应里的用户资料都返回 `language`；验证：新增的 vitest 通过（默认 `zh`、更新成功、`fr` 返回 400、登录响应带 `language`），迁移文件在测试库上连续执行两次都成功且小于 5000 字节
+- [x] 1.3 后端请求语言：`parseLanguage`、基于 `AsyncLocalStorage` 的 `currentLanguage()`、全局中间件接进 `setupApp`、`JwtAuthGuard` 认证后补上用户语言；验证：单元测试覆盖"请求头 > 用户记录 > 中文"和无效请求头，`language.http.spec.ts` 经 `setupApp` 的 HTTP 用例和 `jwt-auth.guard.spec.ts` 新增用例通过
+- [x] 1.4 后端注册时把请求语言写进新账号；验证：`auth.service.spec.ts` 新增用例（英文请求注册得到 `en`，无语言信息得到 `zh`）通过
+- [x] 1.5 Flutter 语言状态：`AppUser.language`、`LanguageNotifier`（本机选择 > 服务端记录 > 系统语言）、静态的 `AppLanguage.current` 和 `currentL10n()`；验证：单元测试覆盖解析顺序的各种组合、选择持久化、老账号在英文系统上保持中文
+- [x] 1.6 Flutter 接入：Dio 拦截器带 `Accept-Language`，`MaterialApp` 接入 `locale` 和本地化代理，`main()` 在 `runApp` 之前读好语言，新增 `test/support/l10n_host.dart` 并给 15 个自建 `MaterialApp` 的测试补上代理；验证：新增的请求头测试通过，`flutter test` 全部通过
+- [x] 1.7 Flutter 语言选择面板，接到"我的"页和登录页，底部三个标签改用本地化文案，切换时同步到服务端；验证：widget 测试覆盖登录页切换后已填邮箱保留、切换后底部标签变英文、`PATCH /users/me/settings` 带 `language`、选项自称不随语言变化
+- [x] 1.8 防回归闸门：`test/no_hardcoded_cjk_test.dart`（带按文件列出的待迁移白名单）和 `test/l10n_parity_test.dart`（两份 ARB 键一致）；验证：两个测试通过；临时往一个不在白名单里的文件加一个中文字面量，闸门测试失败，撤销后恢复
+- [x] 1.9 把新迁移登记到 `docs/database.md` 的迁移表，并在同一文件的 `users` 表描述里补 `language` 列；验证：`grep` 能找到迁移文件名和 `language`
 
 ## 2. 第 2 片：Flutter 界面文案
 
