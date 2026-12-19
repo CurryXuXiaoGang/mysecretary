@@ -6,7 +6,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import { setupApp } from '../app.setup';
 import { AuthController } from './auth.controller';
-import { AUTH_THROTTLE_OPTIONS } from './auth.throttle';
+import { buildAuthThrottleOptions } from './auth.throttle';
 import { AuthService } from './auth.service';
 
 // 全套并行 + scrypt 占 CPU 时，连发几十个请求可能超过默认的 5 秒
@@ -34,7 +34,7 @@ describe('AuthController (HTTP)', () => {
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [ThrottlerModule.forRoot(AUTH_THROTTLE_OPTIONS)],
+      imports: [ThrottlerModule.forRoot(buildAuthThrottleOptions())],
       controllers: [AuthController, PingController],
       providers: [{ provide: AuthService, useValue: authService }],
     }).compile();
