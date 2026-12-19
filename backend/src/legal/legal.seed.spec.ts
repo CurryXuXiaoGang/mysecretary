@@ -140,7 +140,7 @@ describe('legal seed content', () => {
 
   it('states what changed in this version, so users re-confirming know why', () => {
     for (const name of ['terms.html', 'privacy.html']) {
-      expect(read(name)).toContain('本次更新（V1.2）的主要变化');
+      expect(read(name)).toContain('本次更新（V1.3）的主要变化');
     }
     expect(read('terms.html')).toContain('见第五条第（五）项');
   });
@@ -183,5 +183,11 @@ describe('协议文案披露联网搜索服务商', () => {
 
   it('版本号已经升级到发布日', () => {
     expect(LEGAL_CURRENT_VERSION).toBe('2026-12-19');
+  });
+
+  it('用户协议版本记录里有 V1.3 条目，包含联网搜索服务商披露说明', () => {
+    const terms = seedText('terms');
+    expect(terms).toContain('V1.3');
+    expect(terms).toContain('披露联网搜索服务商（Tavily）及搜索关键词的处理方式');
   });
 });
