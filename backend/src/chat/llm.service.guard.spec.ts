@@ -5,6 +5,9 @@ import { AIMessageChunk, HumanMessage } from '@langchain/core/messages';
 import { LlmService, claimsTaskChange } from './llm.service';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
+import { SearchService } from '../search/search.service';
+import { CreditService } from '../billing/credit.service';
+import { fakeCredit, fakeSearch } from './testing/search-stubs';
 
 describe('claimsTaskChange（回复里是不是在声称任务已经办好）', () => {
   it.each([
@@ -80,6 +83,8 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: tasks },
         { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch({ enabled: true }) },
+        { provide: CreditService, useValue: fakeCredit(100) },
       ],
     }).compile();
     service = module.get(LlmService);

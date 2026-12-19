@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { LlmService, toClientToolResult } from './llm.service';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
+import { SearchService } from '../search/search.service';
+import { CreditService } from '../billing/credit.service';
+import { fakeCredit, fakeSearch } from './testing/search-stubs';
 import { IMAGE_PREFIX } from '../camera/camera.service';
 
 describe('系统提示词的规则编号', () => {
@@ -16,6 +19,8 @@ describe('系统提示词的规则编号', () => {
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: {} },
         { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
       ],
     }).compile();
     service = module.get(LlmService);

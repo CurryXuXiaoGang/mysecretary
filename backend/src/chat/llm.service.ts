@@ -9,6 +9,8 @@ import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
 import { TaskChangeContext } from '../tasks/task-undo.service';
 import { UsersService } from '../users/users.service';
+import { SearchService } from '../search/search.service';
+import { CreditService } from '../billing/credit.service';
 // 机器人功能暂时从后端移除，今后放到单独的容器里（见 openspec/changes/deploy-backend-to-aws）；源码保留在 robot/、arm/、camera/
 // import { RobotService } from '../robot/robot.service';
 // import { RobotAction } from '../robot/robot.types';
@@ -91,6 +93,8 @@ export class LlmService {
     private readonly configService: ConfigService,
     private readonly tasksService: TasksService,
     private readonly usersService: UsersService,
+    private readonly searchService: SearchService,
+    private readonly creditService: CreditService,
     // private readonly robotService: RobotService,
     // private readonly armService: ArmService,
     // private readonly cameraService: CameraService,
