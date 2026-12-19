@@ -51,6 +51,10 @@ export const MESSAGES = {
     zh: '您正在{purpose}，验证码是 {code}，10 分钟内有效。\n如非本人操作，请忽略这封邮件。',
     en: "You're {purpose}. Your verification code is {code}, valid for 10 minutes.\nIf this wasn't you, please ignore this email.",
   },
+  'chat.searchStatus': {
+    zh: '正在联网查资料（消耗 {points} 点）…',
+    en: 'Searching the web (using {points} credit(s))…',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

@@ -134,7 +134,7 @@ erDiagram
 | 字段 | 说明 |
 |---|---|
 | `delta_milli_points` | 变化量，正为入账、负为扣减 |
-| `reason` | `purchase`、`consume`、`gift_new_user`、`refund`、`refund_reversal`（退款被支付宝拒绝时加回） |
+| `reason` | `purchase`、`consume`、`gift_new_user`、`refund`、`refund_reversal`（退款被支付宝拒绝时加回）、`search`（联网搜索扣点，负数、没有 `output_tokens`）、`search_refund`（搜索失败退回，正数） |
 | `related_order_id` | 关联订单（购买、退款用） |
 | `output_tokens` | 消费流水记录当次输出量 |
 | `balance_after` | 变动后的余额快照 |

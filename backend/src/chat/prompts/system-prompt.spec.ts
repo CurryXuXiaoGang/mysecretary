@@ -6,6 +6,9 @@ import { join } from 'path';
 import { LlmService, formatInTimezone } from '../llm.service';
 import { TasksService } from '../../tasks/tasks.service';
 import { UsersService } from '../../users/users.service';
+import { SearchService } from '../../search/search.service';
+import { CreditService } from '../../billing/credit.service';
+import { fakeSearch, fakeCredit } from '../testing/search-stubs';
 
 const GOLDEN = join(__dirname, '__golden__/system-prompt.zh.txt');
 const CJK = /[一-鿿]/;
@@ -32,6 +35,8 @@ describe('系统提示词', () => {
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: {} },
         { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch({ enabled: false }) },
+        { provide: CreditService, useValue: fakeCredit(0) },
       ],
     }).compile();
     service = module.get(LlmService);

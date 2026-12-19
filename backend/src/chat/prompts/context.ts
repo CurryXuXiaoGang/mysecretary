@@ -8,6 +8,7 @@ export interface PromptContext {
   workStart: string;
   workEnd: string;
   habit: string | null;
+  searchEnabled?: boolean;
 }
 
 // 中文沿用改动前的写法（黄金文件保证逐字不变）；英文固定 24 小时制，和提示词里的 HH:MM 一致

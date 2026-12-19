@@ -29,7 +29,7 @@ print_next_steps() {
     echo "  1. SES 还在沙盒：到 ${SES_SANDBOX_RECIPIENTS:-沙盒收件人} 的邮箱里点击 AWS 发来的确认链接，之后这些邮箱才能收到验证码；"
     echo "     生产权限审批通过后任何邮箱都能收到（运行 deploy/status.sh 查看进度）。"
   fi
-  echo "  2. 在 DeepSeek 后台设置用量或余额告警，因为注册不设限。"
+  echo "  2. 在 DeepSeek 后台设置用量或余额告警，因为注册不设限；如果开启了联网搜索，也到 Tavily 后台设用量上限和告警。"
   echo "  3. 用 deploy/admin-list-users.sh 随时查看有谁注册了。"
 }
 

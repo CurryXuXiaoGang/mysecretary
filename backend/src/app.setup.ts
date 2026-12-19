@@ -8,7 +8,7 @@ export function setupApp(app: NestExpressApplication): void {
   // 存活检查，直接打到容器上，留在根路径，这样新旧版本都能通过检查，发布顺序不会造成中断
   app.setGlobalPrefix('api', { exclude: ['health'] });
 
-  // 经过 ngrok / Nginx 一跳，按 X-Forwarded-For 取真实客户端 IP（登录限流依赖）
+  // 线上只有 ALB 一跳（本地是 ngrok / Nginx）：取 X-Forwarded-For 最右边那个当客户端 IP，客户端自己写的改不了它（登录限流依赖）
   app.set('trust proxy', 1);
 
   app.use(languageMiddleware);

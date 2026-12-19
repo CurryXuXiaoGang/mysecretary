@@ -5,14 +5,19 @@ const REPORT_LINE = /^·\s.+·\s*\d{1,2}[:：]\d{2}/m;
 
 // 回复里是不是在声称任务已经办好：完成态的说法，或汇报格式的清单行。
 // 只用来在「这一轮没有成功调用任何工具」时拦住编造的成功，见 streamChat。
-const ZH_CLAIMS: RegExp[] = [
+const ZH_CLAIMS_OTHER: RegExp[] = [
   /排好了|安排好了|排妥/,
   /(?:创建|建|记|改|调整|挪|删|安排|写进|写入|加进|加到)好了/,
-  /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/,
   /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
   /(?:都)?(?:删了|删除了|记完了|标记完成)/,
   REPORT_LINE,
 ];
+// 普通回合：「已经+动词」不要求有「帮你/为你/给你」（宽泛匹配）
+const ZH_DID_ANYONE = /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/;
+// 联网搜索成功的回合：问答回复里常有「官方已经安排在 12 月 25 日开票」，没有「帮你/为你/给你」的「已(经)＋动词」不算声称办好
+const ZH_DID_BY_ME = /已经?(?:为你|帮你|给你)(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/;
+const ZH_CLAIMS: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_ANYONE];
+const ZH_CLAIMS_AFTER_SEARCH: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_BY_ME];
 
 // 英文只认第一人称和被动的完成态。单独的 scheduled / created 在英文里也是形容词，
 // "You have 3 tasks scheduled today" 是查询结果，不是声称办好，所以不能单独匹配。
@@ -24,6 +29,8 @@ const EN_CLAIMS: RegExp[] = [
   /\b(?:you're|you are) all set\b|\ball set\b/i,
   REPORT_LINE,
 ];
+// 联网搜索成功的回合（英文）：被动完成态在网页内容摘要里很常见（"Tickets have been scheduled..."），不算声称办好
+const EN_CLAIMS_AFTER_SEARCH: RegExp[] = EN_CLAIMS.filter((_, i) => i !== 2); // 去掉被动完成态
 
 // 撤销的完成态说法；不靠文字豁免，而是看本轮有没有真的调用过 undo_last_change（见 streamChat）
 const ZH_UNDO = /撤销过(?:了|的)?|撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
@@ -43,12 +50,18 @@ export function claimsUndoChange(text: string, language: Language = 'zh'): boole
   return (language === 'en' ? EN_UNDO : ZH_UNDO).test(text);
 }
 
-export function claimsOtherChange(text: string, language: Language = 'zh'): boolean {
-  return (language === 'en' ? EN_CLAIMS : ZH_CLAIMS).some((p) => p.test(text));
+export function claimsOtherChange(text: string, language: Language = 'zh', afterSearch = false): boolean {
+  let patterns: RegExp[];
+  if (language === 'en') {
+    patterns = afterSearch ? EN_CLAIMS_AFTER_SEARCH : EN_CLAIMS;
+  } else {
+    patterns = afterSearch ? ZH_CLAIMS_AFTER_SEARCH : ZH_CLAIMS;
+  }
+  return patterns.some((p) => p.test(text));
 }
 
-export function claimsTaskChange(text: string, language: Language = 'zh'): boolean {
-  return claimsOtherChange(text, language) || claimsUndoChange(text, language);
+export function claimsTaskChange(text: string, language: Language = 'zh', afterSearch = false): boolean {
+  return claimsOtherChange(text, language, afterSearch) || claimsUndoChange(text, language);
 }
 
 const CORRECTION_PROMPTS: Record<Language, string> = {

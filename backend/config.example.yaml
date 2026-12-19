@@ -22,6 +22,16 @@ jwt:
   access_token_expires_in: "2h"
   refresh_token_expires_in: "30d"
 
+# ---- 博客服务器的访客 IP 通道（可选）----
+# 博客服务器代访客调用登录 / 注册 / 发验证码 / 重置密码接口时，带上 X-Service-Key（下面任一密钥）和
+# X-Trusted-Client-IP（访客 IP），限流就按访客 IP 计数，而不是把所有访客算成博客服务器一个 IP。
+# 不写或写成空列表 = 功能关闭。每个密钥至少 32 个字符，生成命令: openssl rand -hex 32
+# 轮换时先把新密钥加进列表，博客换完再删旧的。不要提交真实密钥；云端写在 deploy/secrets.local.yaml。
+# 下面的 YOUR_KEY 故意短于 32 个字符：不改就取消注释，后端会拒绝启动。
+# auth:
+#   trusted_client_ip_keys:
+#     - "YOUR_KEY"
+
 # ---- 数据库（阿里云 RDS PostgreSQL）----
 database:
   # 格式: postgresql://用户名:密码@主机:端口/数据库名
@@ -62,6 +72,20 @@ claude:
   #   claude-opus-4-7     - 最强能力，成本较高
   #   claude-haiku-4-5-20251001 - 最快最便宜，适合简单对话
   model: "claude-sonnet-4-6"
+
+# ---- 联网搜索（可选）----
+# 填了真实的 tavily.api_key 才会给秘书提供联网搜索工具；留空或保持占位符就是关闭，后端照常启动。
+# 获取地址: https://app.tavily.com （每月 1000 次免费）
+tavily:
+  api_key: "YOUR_TAVILY_API_KEY"
+
+# 每次成功搜索额外扣的点数（回复本身仍按输出量另扣）。
+# 推导：Tavily 按量价 $0.008/积分、汇率按 ¥7.5/$ 估，快档成本约 ¥0.07、深档约 ¥0.15；1 点最低值 ¥0.008，
+# 所以快档 15 点、深档 30 点大约有 40% 毛利。换供应商或涨价时改这里，不用改代码。
+search:
+  points:
+    quick: 15
+    deep: 30
 
 # ---- 邮件（注册 / 重置密码的验证码）----
 email:

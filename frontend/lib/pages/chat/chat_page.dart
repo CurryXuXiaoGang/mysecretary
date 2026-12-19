@@ -310,7 +310,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
                     Container(width: 6, height: 6, decoration: BoxDecoration(color: c.success, shape: BoxShape.circle)),
                     const SizedBox(width: 4),
                     Text(
-                      chatState.isStreaming ? context.l10n.chatTitleStreaming : context.l10n.chatTitleIdle,
+                      chatState.headerStatusLabel(context.l10n.chatTitleStreaming, context.l10n.chatTitleIdle),
                       style: AppText.micro.copyWith(color: c.textWeak),
                     ),
                   ],

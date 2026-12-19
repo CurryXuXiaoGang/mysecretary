@@ -57,6 +57,14 @@ test('merges the user YAML with the injected secrets and settings', () => {
   assert.equal(config.alipay.notify_url, 'https://mysecretary.curryxu.com/api/billing/alipay/notify');
 });
 
+test('auth.trusted_client_ip_keys 原样带进 config.auth，不产生任何问题', () => {
+  const keys = ['test-service-key-0123456789abcdefXYZ', 'other-service-key-0123456789abcdefXYZ'];
+  const yaml = `${USER_YAML}auth:\n  trusted_client_ip_keys:\n${keys.map((key) => `    - "${key}"\n`).join('')}`;
+  const { config, problems } = buildConfig({ ...goodEnv(), APP_CONFIG_YAML: yaml });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(config.auth, { trusted_client_ip_keys: keys });
+});
+
 test('FEEDBACK_SYNC_FUNCTION 注入后写进 feedback.sync_function，覆盖用户 YAML 里手写的值', () => {
   const env = { ...goodEnv(), FEEDBACK_SYNC_FUNCTION: 'mysecretary-error-triage', APP_CONFIG_YAML: `${USER_YAML}feedback:\n  sync_function: hand-written\n` };
   const { config, problems } = buildConfig(env);
@@ -74,6 +82,20 @@ test('FEEDBACK_SYNC_FUNCTION 是空白或占位时当作没注入', () => {
   for (const value of ['', '   ', 'YOUR_FUNCTION']) {
     assert.equal(buildConfig({ ...goodEnv(), FEEDBACK_SYNC_FUNCTION: value }).config.feedback, undefined, JSON.stringify(value));
   }
+});
+
+test('tavily 段和 search.points 原样带进生成的配置', () => {
+  const env = { ...goodEnv(), APP_CONFIG_YAML: `${USER_YAML}tavily:\n  api_key: tvly-test-123\nsearch:\n  points:\n    quick: 12\n    deep: 24\n` };
+  const { config, problems } = buildConfig(env);
+  assert.deepEqual(problems, []);
+  assert.equal(config.tavily.api_key, 'tvly-test-123');
+  assert.deepEqual(config.search, { points: { quick: 12, deep: 24 } });
+});
+
+test('没有 tavily 段不算缺配置项（联网搜索只是不开启）', () => {
+  const { config, problems } = buildConfig(goodEnv());
+  assert.deepEqual(problems, []);
+  assert.equal(config.tavily, undefined);
 });
 
 test('the user YAML cannot override the fixed cloud settings', () => {

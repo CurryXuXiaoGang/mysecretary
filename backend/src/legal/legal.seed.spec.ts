@@ -181,9 +181,9 @@ describe('legal seed content', () => {
 
   it('states what changed in this version, so users re-confirming know why', () => {
     for (const name of ['terms.zh.html', 'privacy.zh.html']) {
-      expect(read(name)).toContain('本次更新（V1.2）的主要变化');
+      expect(read(name)).toContain('本次更新（V1.3）的主要变化');
     }
-    expect(read('terms.zh.html')).toContain('见第五条第（五）项');
+    expect(read('terms.zh.html')).toContain('见第六条第（二）项');
   });
 
   // 退款规则和 App 里公示的规则、后端的判定必须一致：整笔一点没用、两个月内、赠送不可退、先用赠送再按时间先后
@@ -242,5 +242,43 @@ describe('English legal documents', () => {
   it('描述邮箱注册和密码的加盐哈希', () => {
     expect(read('terms.en.html')).toMatch(/email/i);
     expect(read('privacy.en.html')).toMatch(/salted hash/i);
+  });
+
+  it('英文版含 Tavily、V1.3、December 19, 2026，不含汉字；四份文档版本号相同', () => {
+    for (const type of ['terms', 'privacy'] as const) {
+      const en = read(`${type}.en.html`);
+      expect(en, `${type}.en.html contains Tavily`).toContain('Tavily');
+      expect(en, `${type}.en.html contains V1.3`).toContain('V1.3');
+      expect(en, `${type}.en.html contains December 19, 2026`).toContain('December 19, 2026');
+      expect(en, `${type}.en.html has no CJK`).not.toMatch(/[一-鿿]/);
+    }
+    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-19');
+  });
+});
+
+describe('协议文案披露联网搜索服务商', () => {
+  const seedText = (type: string) => fs.readFileSync(path.join(__dirname, 'seeds', `${type}.zh.html`), 'utf8');
+
+  it('隐私政策的第三方表格和使用说明里提到联网搜索服务商，且说明不发送账号信息', () => {
+    const privacy = seedText('privacy');
+    expect(privacy).toContain('Tavily');
+    expect(privacy).toContain('搜索关键词');
+    expect(privacy).toContain('不发送您的账号信息');
+  });
+
+  it('用户协议的数据处理条款和第三方责任条款里提到联网搜索服务商', () => {
+    const terms = seedText('terms');
+    expect(terms).toContain('联网搜索服务商（Tavily）');
+    expect(terms).toContain('支付宝、DeepSeek、联网搜索服务商、亚马逊云科技');
+  });
+
+  it('版本号已经升级到发布日', () => {
+    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-19');
+  });
+
+  it('用户协议版本记录里有 V1.3 条目，包含联网搜索服务商披露说明', () => {
+    const terms = seedText('terms');
+    expect(terms).toContain('V1.3');
+    expect(terms).toContain('披露联网搜索服务商（Tavily）及搜索关键词的处理方式');
   });
 });
