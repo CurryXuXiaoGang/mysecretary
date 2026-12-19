@@ -35,6 +35,7 @@
 | `jwt.secret` | **必改** | 部署自动生成 | 随机串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`；后端不会检查它是不是占位符 |
 | `jwt.access_token_expires_in` | `2h` | `2h` | 访问令牌有效期 |
 | `jwt.refresh_token_expires_in` | `30d` | `30d` | 刷新令牌有效期 |
+| `auth.trusted_client_ip_keys` | 不写（关闭） | 来自 `secrets.local.yaml`，不写 = 关闭 | 字符串列表，每个至少 32 个字符（`openssl rand -hex 32`）。博客服务器带其中任一个作为 `X-Service-Key`，登录、注册、发验证码、重置密码的限流就按它传来的 `X-Trusted-Client-IP` 计数；所有带有效密钥的请求合计每分钟最多 60 次。写错（不是列表、太短）后端拒绝启动。步骤见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
 | `database.url` | `postgresql://用户:密码@localhost:5432/mysecretary` | 部署拼出 | |
 | `llm.provider` | `deepseek` 或 `claude` | 固定 `deepseek` | |
 | `deepseek.api_key` | **必填**（选 deepseek 时） | 来自 `secrets.local.yaml` | 还是占位符 `YOUR_DEEPSEEK_API_KEY` 时后端启动失败 |
@@ -105,6 +106,7 @@ keyPassword=……
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
 | `alipay.gateway` | 否 | 沙箱才写 |
 | `jwt.*` 等 | 否 | 可以覆盖开发期设置；`jwt.secret` 由部署注入，写了也被覆盖 |
+| `auth.trusted_client_ip_keys` | 否 | 博客服务器的访客 IP 通道的密钥，字符串列表，不写 = 关闭；改完要 `deploy/restart.sh` 才生效，写法见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
 
 改了这个文件后：
 

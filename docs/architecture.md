@@ -74,7 +74,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 
 | 分组 | 接口 |
 |---|---|
-| 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外） |
+| 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外；博客服务器带服务密钥时按它转交的访客 IP 计数，见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」） |
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
 | 聊天 | `POST /chat/messages`（SSE）、`GET /chat/messages?before_id=&limit=` |
 | 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id` |

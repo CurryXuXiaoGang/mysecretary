@@ -57,6 +57,14 @@ test('merges the user YAML with the injected secrets and settings', () => {
   assert.equal(config.alipay.notify_url, 'https://mysecretary.curryxu.com/api/billing/alipay/notify');
 });
 
+test('auth.trusted_client_ip_keys 原样带进 config.auth，不产生任何问题', () => {
+  const keys = ['test-service-key-0123456789abcdefXYZ', 'other-service-key-0123456789abcdefXYZ'];
+  const yaml = `${USER_YAML}auth:\n  trusted_client_ip_keys:\n${keys.map((key) => `    - "${key}"\n`).join('')}`;
+  const { config, problems } = buildConfig({ ...goodEnv(), APP_CONFIG_YAML: yaml });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(config.auth, { trusted_client_ip_keys: keys });
+});
+
 test('FEEDBACK_SYNC_FUNCTION 注入后写进 feedback.sync_function，覆盖用户 YAML 里手写的值', () => {
   const env = { ...goodEnv(), FEEDBACK_SYNC_FUNCTION: 'mysecretary-error-triage', APP_CONFIG_YAML: `${USER_YAML}feedback:\n  sync_function: hand-written\n` };
   const { config, problems } = buildConfig(env);
