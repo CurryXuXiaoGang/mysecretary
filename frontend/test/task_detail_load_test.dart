@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +6,7 @@ import 'package:mysecretary/pages/calendar/task_detail_page.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/task_fixtures.dart';
 
 void main() {
@@ -16,7 +16,7 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     ApiService().init(httpClientAdapter: FakeHttp()..bodyOf = serve);
     await tester.pumpWidget(ProviderScope(
-      child: MaterialApp(theme: AppTheme.light, home: const TaskDetailPage(taskId: 't1')),
+      child: testMaterialApp(theme: AppTheme.light, home: const TaskDetailPage(taskId: 't1')),
     ));
     await tester.pumpAndSettle();
   }

@@ -8,6 +8,7 @@ import 'package:mysecretary/pages/billing/refund_rules.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/services/alipay_payment.dart';
 import 'support/billing_fakes.dart';
+import 'support/l10n_host.dart';
 
 OrderRecord record(String id, {String name = '标准包', int cents = 1000, int points = 1200, RecordStatus status = RecordStatus.paid, bool refundable = true, RefundBlock? reason, String paidAt = '2026-12-02T02:15:00.000Z'}) =>
     OrderRecord(
@@ -42,7 +43,7 @@ void main() {
         alipayPaymentFlowProvider.overrideWith((ref) => AlipayPaymentFlow(api: api, launcher: launcher, maxPolls: 3, delay: noDelay)),
         paymentSupportedProvider.overrideWithValue(true),
       ],
-      child: const MaterialApp(home: BillingPage()),
+      child: testMaterialApp(home: const BillingPage()),
     ));
     for (var i = 0; i < 6; i++) {
       await tester.pump();

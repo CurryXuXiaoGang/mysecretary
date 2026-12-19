@@ -2,13 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/pages/settings/habit_dialog.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   late List<String> calls;
 
   Future<void> open(WidgetTester tester, {required Future<String> Function() load, required Future<void> Function() clear}) async {
     calls = [];
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(testMaterialApp(
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(

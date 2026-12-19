@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/pages/feedback/feedback_page.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/billing_fakes.dart' show apiError;
+import 'support/l10n_host.dart';
 
 // 记下每次提交，behavior 决定这次提交怎么结束
 class _Submits {
@@ -27,7 +28,7 @@ void main() {
   }
 
   // 从一个首页推进反馈页：成功后页面会弹出回到首页
-  Widget fromHome() => MaterialApp(
+  Widget fromHome() => testMaterialApp(
         theme: AppTheme.light,
         home: Builder(
           builder: (ctx) => Scaffold(

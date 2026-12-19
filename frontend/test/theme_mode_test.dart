@@ -5,6 +5,7 @@ import 'package:mysecretary/main.dart';
 import 'package:mysecretary/pages/legal/legal_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/l10n_host.dart';
 
 class _LoggedOutAuth extends AuthNotifier {}
 
@@ -27,7 +28,7 @@ List<Color> _fields(AppColors c) => [
 void main() {
   group('follows the system appearance', () {
     Widget app() => ProviderScope(
-          overrides: [authProvider.overrideWith((ref) => _LoggedOutAuth())],
+          overrides: [authProvider.overrideWith((ref) => _LoggedOutAuth()), testLanguageOverride],
           child: const MySecretaryApp(),
         );
 

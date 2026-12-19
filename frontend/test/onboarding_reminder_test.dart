@@ -13,6 +13,7 @@ import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/auth_fakes.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
 
 void main() {
@@ -43,7 +44,7 @@ void main() {
         taskReminderSchedulerProvider
             .overrideWithValue(makeScheduler(platform, permissions: permissions, supported: supported)),
       ],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
     ));
     await tester.pumpAndSettle();
     for (var i = 0; i < 3; i++) {

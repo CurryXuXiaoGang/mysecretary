@@ -10,6 +10,7 @@ import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/billing_fakes.dart' show apiError;
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/task_fixtures.dart';
 
 void main() {
@@ -43,7 +44,7 @@ void main() {
     ]);
     await tester.pumpWidget(ProviderScope(
       overrides: [calendarProvider.overrideWith((ref) => notifier)],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
     ));
     await tester.pumpAndSettle();
   }

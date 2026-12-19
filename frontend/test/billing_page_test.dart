@@ -8,6 +8,7 @@ import 'package:mysecretary/pages/billing/billing_page.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/services/alipay_payment.dart';
 import 'support/billing_fakes.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   late FakeBillingApi api;
@@ -29,7 +30,7 @@ void main() {
         alipayPaymentFlowProvider.overrideWith((ref) => AlipayPaymentFlow(api: api, launcher: launcher, maxPolls: 3, delay: noDelay)),
         paymentSupportedProvider.overrideWithValue(supported),
       ],
-      child: const MaterialApp(home: BillingPage()),
+      child: testMaterialApp(home: const BillingPage()),
     ));
     await tester.pump();
     await tester.pump();

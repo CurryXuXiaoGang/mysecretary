@@ -10,6 +10,7 @@ import 'package:mysecretary/pages/login/forgot_password_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
 import 'package:mysecretary/pages/login/register_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
+import 'support/l10n_host.dart';
 
 const _user = AppUser(
   id: '1',
@@ -84,7 +85,7 @@ Widget _pages(FakeAuthNotifier auth, {String initial = '/login'}) {
   );
   return ProviderScope(
     overrides: [authProvider.overrideWith((ref) => auth)],
-    child: MaterialApp.router(routerConfig: router),
+    child: testMaterialAppRouter(routerConfig: router),
   );
 }
 
@@ -182,7 +183,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('注册账号'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('go_forgot_password')));
       await tester.pumpAndSettle();
@@ -393,7 +394,7 @@ void main() {
 
   group('router guard in the real app', () {
     Widget app(FakeAuthNotifier auth) => ProviderScope(
-          overrides: [authProvider.overrideWith((ref) => auth)],
+          overrides: [authProvider.overrideWith((ref) => auth), testLanguageOverride],
           child: const MySecretaryApp(),
         );
 
@@ -410,7 +411,7 @@ void main() {
       _tallScreen(tester);
       final auth = FakeAuthNotifier()..state = const AuthState(user: _user);
       await tester.pumpWidget(ProviderScope(
-        overrides: [authProvider.overrideWith((ref) => auth)],
+        overrides: [authProvider.overrideWith((ref) => auth), testLanguageOverride],
         child: const MySecretaryApp(initialLocation: '/about'),
       ));
       await tester.pumpAndSettle();
@@ -431,7 +432,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('register_submit')), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('go_forgot_password')));
       await tester.pumpAndSettle();

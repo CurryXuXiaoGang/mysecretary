@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/pages/settings/delete_account_dialog.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   bool? result;
 
   Future<void> openDialog(WidgetTester tester) async {
     result = null;
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(testMaterialApp(
       home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
