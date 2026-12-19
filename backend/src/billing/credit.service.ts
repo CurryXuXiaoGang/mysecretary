@@ -5,6 +5,7 @@ import { UserCredits } from './entities/user-credits.entity';
 import { CreditTransaction } from './entities/credit-transaction.entity';
 
 const TOKENS_PER_POINT = 4500;
+const SEARCH_RESERVE_MILLI = 1000; // 扣完搜索费后至少剩 1 点，留给这条回复本身
 
 @Injectable()
 export class CreditService {
@@ -45,6 +46,32 @@ export class CreditService {
     });
   }
 
+  // 联网搜索先扣点再搜索：扣完之后余额要不少于 1 点，否则返回 false、不改任何数据
+  async chargeSearch(userId: string, points: number): Promise<boolean> {
+    const delta = points * 1000;
+    return this.dataSource.transaction(async (em) => {
+      const result = await em.query(
+        `UPDATE user_credits SET balance = balance - $1, updated_at = NOW()
+         WHERE user_id = $2 AND balance >= $3
+         RETURNING balance`,
+        [delta, userId, delta + SEARCH_RESERVE_MILLI],
+      );
+      if (!result[0] || result[0].length === 0) return false;
+      await em.save(CreditTransaction, {
+        userId,
+        deltaMilliPoints: -delta,
+        reason: 'search',
+        balanceAfter: Number(result[0][0].balance),
+      });
+      return true;
+    });
+  }
+
+  // 搜索失败：把扣掉的点数原样加回，另记一条流水，不动原来的 search 流水
+  async refundSearch(userId: string, points: number): Promise<void> {
+    await this.applyDelta(userId, points * 1000, 'search_refund');
+  }
+
   // 传入 manager 时加入调用方的事务（调用方负责提交或回滚），否则自己开一个事务
   async topUp(
     userId: string,
@@ -69,7 +96,7 @@ export class CreditService {
   private async applyDelta(
     userId: string,
     delta: number,
-    reason: 'purchase' | 'gift_new_user' | 'refund' | 'refund_reversal',
+    reason: 'purchase' | 'gift_new_user' | 'refund' | 'refund_reversal' | 'search_refund',
     orderId?: string,
     manager?: EntityManager,
   ): Promise<void> {

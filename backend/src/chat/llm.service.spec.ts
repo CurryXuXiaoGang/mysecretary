@@ -4,6 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { LlmService } from './llm.service';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
+import { SearchService } from '../search/search.service';
+import { CreditService } from '../billing/credit.service';
+import { fakeCredit, fakeSearch } from './testing/search-stubs';
 
 describe('LlmService.buildTools', () => {
   let service: LlmService;
@@ -28,6 +31,8 @@ describe('LlmService.buildTools', () => {
         },
         { provide: TasksService, useValue: {} },
         { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
       ],
     }).compile();
     service = module.get(LlmService);

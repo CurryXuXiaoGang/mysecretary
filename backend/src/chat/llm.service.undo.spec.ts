@@ -5,6 +5,9 @@ import { AIMessageChunk } from '@langchain/core/messages';
 import { LlmService } from './llm.service';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
+import { SearchService } from '../search/search.service';
+import { CreditService } from '../billing/credit.service';
+import { fakeCredit, fakeSearch } from './testing/search-stubs';
 
 const user = {
   id: '3',
@@ -48,6 +51,8 @@ describe('撤销上一次修改的工具和轮次上下文', () => {
         },
         { provide: TasksService, useValue: tasks },
         { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
       ],
     }).compile();
     service = module.get(LlmService);

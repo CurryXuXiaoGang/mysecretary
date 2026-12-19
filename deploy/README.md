@@ -248,6 +248,29 @@ deploy/teardown.sh
 - 生产权限由 `deploy/ses-access.sh` 提交一次（类型 TRANSACTIONAL，网站 `https://github.com/CurryXuXiaoGang`，用途描述在 `deploy/ses/use-case.txt`）。已申请、审核中、已拒绝都不会重复提交，只打印状态。
 - 还在沙盒时，只有 `SES_SANDBOX_RECIPIENTS` 里的邮箱（需要点 AWS 发来的确认链接）能收到验证码。
 
+## 联网搜索（可选）
+
+秘书可以自己判断要不要上网查（天气、开票时间、考试日期等），每次成功搜索额外扣用户点数（默认快档 15 点、深档 30 点）。后端用的是 Tavily，没有配置密钥时这个功能整个关闭、后端照常启动。
+
+**开启：**
+
+1. 到 https://app.tavily.com 注册，拿到 API key，**先在后台设用量上限和告警**（注册不设限，赠送的 50 点最多可换 3 次快档搜索，约 ¥0.2）。
+2. 在 `deploy/secrets.local.yaml` 里加：
+
+   ```yaml
+   tavily:
+     api_key: tvly-你的密钥
+   ```
+
+3. `deploy/deploy.sh secrets` 上传，再 `deploy/restart.sh` 重启。
+4. 用自己的账号各实测一次快档和一次深档，核对三处数字一致：App 里余额的变化、数据库 `credit_transactions` 里 `reason = 'search'` 的流水、Tavily 后台的积分消耗。
+
+**关闭：** 从 `secrets.local.yaml` 删掉 `tavily` 段，再 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`；不需要回滚代码，已经产生的搜索流水保留。
+
+**调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。
+
+**注意：** 日志里不会出现搜索词和搜索结果；搜索失败不收费（已扣的点数会退回，流水原因是 `search_refund`）。
+
 ## 支付（支付宝）
 
 云端永远以生产计费模式运行：App 下单后由后端向支付宝要一个签好名的支付串，用户在支付宝里付款，**只有支付宝服务器发来的、验签通过的异步通知**（或后端主动向支付宝查询的结果）才会给用户加点数；App 自己说"付成功了"不算数。
@@ -292,7 +315,7 @@ deploy/admin-run-sql.sh /tmp/alipay-pending.sql
 
 **退款**：
 
-**用户自助退款（App 里）**：充值页的「充值记录」里每笔订单会显示能不能退。规则是：付款后两个月内、这笔订单的点数一点没用（点数先用赠送的，再按付款时间由早到晚用），才能整笔退。用户点「申请退款」，系统先扣点数、再向支付宝发起全额退款，成功后几秒内钱就退回用户的原支付宝账户，不需要你做任何事。
+**用户自助退款（App 里）**：充值页的「充值记录」里每笔订单会显示能不能退。规则是：付款后两个月内、这笔订单的点数一点没用（回复和联网搜索消耗的点数都算；点数先用赠送的，再按付款时间由早到晚用），才能整笔退。用户点「申请退款」，系统先扣点数、再向支付宝发起全额退款，成功后几秒内钱就退回用户的原支付宝账户，不需要你做任何事。
 
 两种异常（都会发告警邮件，见下面的告警）：
 - **支付宝拒绝退款**（最常见：**你的支付宝账户余额不够退**）：点数自动加回，订单恢复为已付款，用户看到「暂时无法退款，请稍后再试」，日志里有 `ALIPAY_REFUND_FAILED`（带订单号和支付宝的错误码）。处理：给支付宝账户补足余额，让用户再点一次。

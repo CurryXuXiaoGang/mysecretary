@@ -20,6 +20,7 @@ cp config.example.yaml config.yaml
 | 配置项 | 获取方式 |
 |--------|---------|
 | `deepseek.api_key` | https://platform.deepseek.com/api_keys |
+| `tavily.api_key`（可选） | https://app.tavily.com ，填了才有联网搜索；不填就关闭，后端照常启动 |
 | `email.provider` | 开发用 `mock`（验证码打到后端日志）；生产必须是 `ses`，见第 7 节 |
 | `aws_ses.region` / `aws_ses.from_address` | 仅 `email.provider: ses` 时需要，见第 7 节 |
 | `jwt.secret` | 自行生成随机字符串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |

@@ -73,7 +73,7 @@ export class OrderRefundService {
   // 判定谁能退。需要：赠送点数总和、累计消耗点数、该用户已付款/退款中/已退款订单；规则见 refund-eligibility.ts
   private async judge(em: EntityManager, userId: string): Promise<Map<string, RefundJudgement>> {
     const [gift] = await em.query(`SELECT COALESCE(SUM(delta_milli_points), 0) AS n FROM credit_transactions WHERE user_id = $1 AND reason = 'gift_new_user'`, [userId]);
-    const [consumed] = await em.query(`SELECT COALESCE(-SUM(delta_milli_points), 0) AS n FROM credit_transactions WHERE user_id = $1 AND reason = 'consume'`, [userId]);
+    const [consumed] = await em.query(`SELECT COALESCE(-SUM(delta_milli_points), 0) AS n FROM credit_transactions WHERE user_id = $1 AND reason IN ('consume', 'search', 'search_refund')`, [userId]);
     const rows = await em.query(
       `SELECT id::text AS id, channel, status, credit_count, paid_at,
               (paid_at IS NOT NULL AND paid_at + interval '2 months' > now()) AS within_window

@@ -298,7 +298,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
                   children: [
                     Container(width: 6, height: 6, decoration: BoxDecoration(color: c.success, shape: BoxShape.circle)),
                     const SizedBox(width: 4),
-                    Text(chatState.isStreaming ? '正在思考…' : '随时为您服务',
+                    Text(chatState.headerStatusLabel,
                         style: AppText.micro.copyWith(color: c.textWeak)),
                   ],
                 ),
