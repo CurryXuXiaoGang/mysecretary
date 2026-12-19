@@ -1,0 +1,68 @@
+import { currentLanguage } from './language-context';
+import { Language } from './language';
+
+type Entry = { zh: string; en: string };
+
+export const MESSAGES = {
+  'auth.invalidEmail': { zh: '邮箱格式不正确', en: 'Invalid email address' },
+  'auth.loginFailed': { zh: '邮箱或密码错误', en: 'Incorrect email or password' },
+  'auth.emailTaken': { zh: '该邮箱已注册', en: 'This email is already registered' },
+  'auth.locked': {
+    zh: '登录失败次数过多，账号已临时锁定，请 {minutes} 分钟后再试',
+    en: 'Too many failed attempts. Your account is temporarily locked. Try again in {minutes} minutes.',
+  },
+  'auth.refreshExpired': { zh: 'refresh token 已过期，请重新登录', en: 'Your session has expired. Please log in again.' },
+  'auth.codeInvalid': { zh: '验证码错误或已过期', en: 'The verification code is incorrect or has expired.' },
+  'auth.codeTooFrequent': {
+    zh: '发送太频繁，请 {seconds} 秒后再试',
+    en: "You're requesting codes too fast. Try again in {seconds} seconds.",
+  },
+  'auth.codeTooMany': {
+    zh: '该邮箱发送验证码次数过多，请稍后再试',
+    en: 'Too many codes have been sent to this email. Please try again later.',
+  },
+  'auth.mailFailed': { zh: '邮件发送失败，请稍后重试', en: "Couldn't send the email. Please try again later." },
+  'auth.passwordTooShort': { zh: '密码至少需要 {min} 位', en: 'Password must be at least {min} characters' },
+  'auth.passwordTooLong': { zh: '密码最多 {max} 位', en: 'Password can be at most {max} characters' },
+  'auth.passwordNeedsBoth': { zh: '密码需要同时包含字母和数字', en: 'Password needs both letters and numbers' },
+  'auth.missingAuthHeader': { zh: '缺少 Authorization header', en: 'Missing Authorization header' },
+  'auth.tokenInvalid': { zh: 'token 无效或已过期', en: 'Invalid or expired token' },
+  'task.notFound': { zh: '任务不存在', en: 'Task not found' },
+  'task.onlyDayCheckable': { zh: '只有日级任务可以勾选完成', en: 'Only day-level tasks can be checked off' },
+  'task.cancelledNotCheckable': { zh: '已取消的任务不能勾选完成', en: "Cancelled tasks can't be checked off" },
+  'chat.tooLong': {
+    zh: '内容太长，请精简或分成几条说',
+    en: "That's too long. Shorten it or split it into a few messages.",
+  },
+  'chat.llmFailed': { zh: 'LLM 服务调用失败，请稍后重试', en: 'The assistant is unavailable right now. Please try again later.' },
+  'chat.planningInProgress': {
+    zh: '系统正在为你计算今日安排，请稍后再试',
+    en: "We're working out today's schedule for you. Please try again shortly.",
+  },
+  'user.accountDeleted': { zh: '账户已注销，个人数据已清除', en: 'Account deleted. Your personal data has been erased.' },
+  'feedback.dailyLimit': {
+    zh: '今天提交次数已达上限，请明天再试',
+    en: "You've reached today's submission limit. Please try again tomorrow.",
+  },
+  'email.purpose.register': { zh: '注册「我的秘书」账号', en: 'signing up for a mysecretary account' },
+  'email.purpose.reset_password': { zh: '重置「我的秘书」账号密码', en: 'resetting your mysecretary password' },
+  'email.verification.subject': { zh: '【我的秘书】验证码', en: '[mysecretary] Verification code' },
+  'email.verification.body': {
+    zh: '您正在{purpose}，验证码是 {code}，10 分钟内有效。\n如非本人操作，请忽略这封邮件。',
+    en: "You're {purpose}. Your verification code is {code}, valid for 10 minutes.\nIf this wasn't you, please ignore this email.",
+  },
+} as const satisfies Record<string, Entry>;
+
+export type MessageKey = keyof typeof MESSAGES;
+
+export function t(
+  key: MessageKey,
+  params?: Record<string, string | number>,
+  language: Language = currentLanguage(),
+): string {
+  const template: string = MESSAGES[key][language];
+  if (!params) return template;
+  return template.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
+    name in params ? String(params[name]) : placeholder,
+  );
+}
