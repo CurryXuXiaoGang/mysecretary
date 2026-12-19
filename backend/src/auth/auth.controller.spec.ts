@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import http from 'http';
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, LoggerService, UnauthorizedException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -180,12 +180,14 @@ function rawLogin(baseUrl: string, headers: http.OutgoingHttpHeaders): Promise<n
 }
 
 // 每次新建应用：限流计数在模块实例里，不新建的话用例之间会互相占额度
-async function startApp(keys: string[]) {
-  const moduleRef = await Test.createTestingModule({
+async function startApp(keys: string[], logger?: LoggerService) {
+  const builder = Test.createTestingModule({
     imports: [ThrottlerModule.forRoot(buildAuthThrottleOptions(new TrustedClientIpResolver(keys)))],
     controllers: [AuthController, PingController],
     providers: [{ provide: AuthService, useValue: authService }],
-  }).compile();
+  });
+  if (logger) builder.setLogger(logger);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   setupApp(app);
   await app.listen(0);
@@ -347,5 +349,66 @@ describe('AuthController (HTTP): total cap for requests with a service key', () 
     expect((await loginAsVisitor(200)).status).toBe(429);
     expect((await refresh()).status).toBe(201);
     expect((await logout()).status).toBe(200);
+  });
+});
+
+class RecordingLogger implements LoggerService {
+  readonly messages: string[] = [];
+  log(message: unknown) {
+    this.messages.push(String(message));
+  }
+  error(message: unknown) {
+    this.messages.push(String(message));
+  }
+  warn(message: unknown) {
+    this.messages.push(String(message));
+  }
+  debug(message: unknown) {
+    this.messages.push(String(message));
+  }
+  verbose(message: unknown) {
+    this.messages.push(String(message));
+  }
+}
+
+describe('AuthController (HTTP): the service key and the visitor IP stay out of logs and responses', () => {
+  const VISITOR_IP = '203.0.113.77';
+  const logger = new RecordingLogger();
+  let app: NestExpressApplication;
+  let baseUrl: string;
+
+  beforeEach(async () => {
+    logger.messages.length = 0;
+    ({ app, baseUrl } = await startApp([SERVICE_KEY], logger));
+  });
+  afterEach(async () => {
+    await app.close();
+  });
+
+  it('writes neither of them anywhere while logging in, failing to log in and being throttled', async () => {
+    const consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined),
+    );
+    try {
+      const success = await postLogin(baseUrl, asVisitor(VISITOR_IP));
+      authService.login.mockRejectedValueOnce(new UnauthorizedException('邮箱或密码错误'));
+      const failure = await postLogin(baseUrl, asVisitor(VISITOR_IP));
+      let throttled = failure;
+      for (let i = 0; i < 10; i++) throttled = await postLogin(baseUrl, asVisitor(VISITOR_IP));
+      expect([success.status, failure.status, throttled.status]).toEqual([200, 401, 429]);
+
+      const everything = JSON.stringify([
+        logger.messages,
+        consoleSpies.map((spy) => spy.mock.calls),
+        success.body,
+        failure.body,
+        throttled.body,
+        throttled.headers,
+      ]);
+      expect(everything).not.toContain(SERVICE_KEY);
+      expect(everything).not.toContain(VISITOR_IP);
+    } finally {
+      consoleSpies.forEach((spy) => spy.mockRestore());
+    }
   });
 });
