@@ -70,6 +70,7 @@ export class VoiceGateway implements OnApplicationBootstrap, OnApplicationShutdo
 
   private onConnection(ws: WebSocket, userId: string): void {
     if (this.activeUsers.has(userId)) {
+      ws.on('error', () => undefined);
       ws.send(JSON.stringify({ type: 'error', code: 'busy' }));
       ws.close();
       return;

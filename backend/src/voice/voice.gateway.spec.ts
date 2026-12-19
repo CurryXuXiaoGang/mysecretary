@@ -1,3 +1,4 @@
+import { EventEmitter } from 'events';
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import { AddressInfo } from 'net';
 import { INestApplication, Logger } from '@nestjs/common';
@@ -174,5 +175,32 @@ describe('VoiceGateway', () => {
     client.send({ type: 'start' });
     expect(await client.waitFor('error')).toEqual({ type: 'error', code: 'unavailable' });
     await vi.waitFor(() => expect(client.closed).toBe(true));
+  });
+});
+
+describe('VoiceGateway busy 分支：error 事件不抛异常', () => {
+  it('busy ws 上 emit error 不会抛', () => {
+    vi.useFakeTimers();
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    try {
+      const fakeEngine = { open: vi.fn() };
+      const gateway = new VoiceGateway({} as never, {} as never, fakeEngine as never);
+
+      const makeWs = () =>
+        Object.assign(new EventEmitter(), { readyState: 1, send: vi.fn(), close: vi.fn() });
+
+      const ws1 = makeWs();
+      (gateway as any).onConnection(ws1, 'user-x');
+
+      const ws2 = makeWs();
+      (gateway as any).onConnection(ws2, 'user-x');
+
+      // 修复前：busy 分支没有 error 监听，emit('error') 会抛出
+      // 修复后：有空监听器，不抛
+      expect(() => ws2.emit('error', new Error('x'))).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 });
