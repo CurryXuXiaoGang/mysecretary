@@ -105,42 +105,46 @@ class VoiceInputController {
       if (gen == _generation) unawaited(_release(hitLimit: true));
     });
 
-    final granted = await capture.ensurePermission();
-    if (gen != _generation) return;
-    if (!granted) {
-      _finish(gen, const VoiceFailed(voiceMsgPermission));
-      return;
-    }
-
-    final Stream<Uint8List> audio;
     try {
-      audio = await capture.start();
-    } catch (_) {
-      _finish(gen, const VoiceFailed(voiceMsgUnavailable));
-      return;
-    }
-    if (gen != _generation) {
-      unawaited(_safeStop());
-      return;
-    }
-    _audioSub = audio.listen((data) => _onAudio(gen, data));
+      final granted = await capture.ensurePermission();
+      if (gen != _generation) return;
+      if (!granted) {
+        _finish(gen, const VoiceFailed(voiceMsgPermission));
+        return;
+      }
 
-    final connection = await _openConnection();
-    if (gen != _generation) {
-      unawaited(connection?.close());
-      return;
+      final Stream<Uint8List> audio;
+      try {
+        audio = await capture.start();
+      } catch (_) {
+        _finish(gen, const VoiceFailed(voiceMsgUnavailable));
+        return;
+      }
+      if (gen != _generation) {
+        unawaited(_safeStop());
+        return;
+      }
+      _audioSub = audio.listen((data) => _onAudio(gen, data));
+
+      final connection = await _openConnection();
+      if (gen != _generation) {
+        unawaited(connection?.close());
+        return;
+      }
+      if (connection == null) {
+        _finish(gen, const VoiceFailed(voiceMsgUnavailable));
+        return;
+      }
+      _connection = connection;
+      _messageSub = connection.messages.listen(
+        (message) => _onMessage(gen, message),
+        onDone: () => _onConnectionClosed(gen),
+        onError: (_) => _onConnectionClosed(gen),
+      );
+      connection.sendStart();
+    } catch (_) {
+      if (gen == _generation) _finish(gen, const VoiceFailed(voiceMsgUnavailable));
     }
-    if (connection == null) {
-      _finish(gen, const VoiceFailed(voiceMsgUnavailable));
-      return;
-    }
-    _connection = connection;
-    _messageSub = connection.messages.listen(
-      (message) => _onMessage(gen, message),
-      onDone: () => _onConnectionClosed(gen),
-      onError: (_) => _onConnectionClosed(gen),
-    );
-    connection.sendStart();
   }
 
   Future<void> end() => _release(hitLimit: false);

@@ -9,12 +9,16 @@ import 'package:mysecretary/services/voice/voice_tokens.dart';
 
 class FakeCapture implements AudioCapture {
   bool permission = true;
+  bool throwOnPermission = false;
   bool started = false;
   int stopCount = 0;
   StreamController<Uint8List>? controller;
 
   @override
-  Future<bool> ensurePermission() async => permission;
+  Future<bool> ensurePermission() async {
+    if (throwOnPermission) throw Exception('permission plugin error');
+    return permission;
+  }
   @override
   Future<Stream<Uint8List>> start() async {
     started = true;
@@ -75,9 +79,13 @@ class FakeTokens implements VoiceTokens {
   String? token = 'tok-1';
   bool refreshOk = true;
   int refreshCount = 0;
+  bool throwOnAccessToken = false;
 
   @override
-  Future<String?> accessToken() async => token;
+  Future<String?> accessToken() async {
+    if (throwOnAccessToken) throw Exception('keychain error');
+    return token;
+  }
   @override
   Future<bool> refresh() async {
     refreshCount++;
@@ -352,5 +360,27 @@ void main() {
     expect(h.connector.connections, hasLength(2));
     expect(h.controller.state.value.text, '');
     expect(h.controller.state.value.phase, VoicePhase.recording);
+  });
+
+  test('采集权限检查抛异常：提示不可用，状态回到 idle，不连接', () async {
+    final h = Harness();
+    h.capture.throwOnPermission = true;
+    final outcome = h.nextOutcome;
+    await h.controller.begin();
+    final result = await outcome as VoiceFailed;
+    expect(result.message, voiceMsgUnavailable);
+    expect(h.capture.started, isFalse);
+    expect(h.connector.tokensUsed, isEmpty);
+    expect(h.controller.state.value.phase, VoicePhase.idle);
+  });
+
+  test('读取访问令牌抛异常：提示不可用，状态回到 idle', () async {
+    final h = Harness();
+    h.tokens.throwOnAccessToken = true;
+    final outcome = h.nextOutcome;
+    await h.controller.begin();
+    final result = await outcome as VoiceFailed;
+    expect(result.message, voiceMsgUnavailable);
+    expect(h.controller.state.value.phase, VoicePhase.idle);
   });
 }
