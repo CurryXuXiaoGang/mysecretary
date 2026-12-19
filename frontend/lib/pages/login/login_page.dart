@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/language_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/language_picker.dart';
 import 'auth_widgets.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -53,6 +55,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final c = context.colors;
     return AuthScaffold(
       children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            key: const Key('login_language'),
+            onPressed: _isLoading ? null : () => showLanguageSheet(context),
+            icon: Icon(Icons.language_rounded, size: 18, color: c.textSecondary),
+            label: Text(
+              languageSelfName(ref.watch(languageProvider).code),
+              style: TextStyle(color: c.textSecondary),
+            ),
+          ),
+        ),
         Icon(Icons.assistant, size: 72, color: c.primary),
         const SizedBox(height: 16),
         Text(

@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/language_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/task_reminder/reminder_permissions.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
+import '../../widgets/language_picker.dart';
 import 'delete_account_dialog.dart';
 import 'habit_dialog.dart';
 
@@ -177,6 +180,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                   const SizedBox(height: 12),
 
                   _buildSection(context, '系统', [
+                    _buildNavTile(icon: Icons.language_rounded,
+                        title: context.l10n.settingsLanguage,
+                        subtitle: languageSelfName(ref.watch(languageProvider).code),
+                        onTap: () => showLanguageSheet(context)),
                     _buildNavTile(icon: Icons.calendar_month_rounded,
                         title: '系统日历权限', subtitle: '允许写入任务到系统日历',
                         onTap: () => openAppSettings()),
