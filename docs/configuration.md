@@ -41,6 +41,8 @@
 | `deepseek.base_url`、`deepseek.model` | 默认 `https://api.deepseek.com/v1`、`deepseek-chat` | 同左 | 可改成其他 OpenAI 兼容接口或 `deepseek-reasoner` |
 | `claude.api_key` | **必填**（选 claude 时） | 不支持 | 占位符时启动失败 |
 | `claude.base_url`、`claude.model` | 空（官方地址）、`claude-sonnet-4-6` | | 可走 Anthropic 兼容代理 |
+| `tavily.api_key` | 可选，空或占位符 = 不开启联网搜索 | 来自 `secrets.local.yaml`，不写就是关闭 | 获取：https://app.tavily.com ，每月 1000 次免费；没配置时后端照常启动，只是不提供 `web_search` |
+| `search.points.quick`、`search.points.deep` | `15`、`30` | 同左 | 每次成功联网搜索额外扣的点数；不是正整数时用默认值；推导见 `openspec/changes/add-web-search/design.md` |
 | `email.provider` | `mock` | 固定 `ses` | `mock`：验证码只打在后端日志。`app.mode: production` 时设为 `mock` 会拒绝启动 |
 | `aws_ses.region`、`aws_ses.from_address` | 仅 `ses` 时需要 | 部署注入 | 凭证不写在这里，走 AWS 默认凭证链（环境变量 `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`、`AWS_PROFILE` 或实例角色），需要 `ses:SendEmail` 权限 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | `dev_test` 下不用 | **五项必填** | 获取方法见 [AWS 部署](aws-deployment.md) 第 2 步；缺一项后端拒绝启动并点名缺哪项 |
@@ -102,6 +104,8 @@ keyPassword=……
 |---|---|---|
 | `deepseek.api_key` | 是 | 云端固定用 DeepSeek |
 | `deepseek.model`、`deepseek.base_url` | 否 | 默认 `deepseek-chat` |
+| `tavily.api_key` | 否 | 联网搜索的密钥；不写 = 不开启。开启前先在 Tavily 后台设用量上限和告警 |
+| `search.points.quick`、`search.points.deep` | 否 | 每次联网搜索额外扣的点数，默认 15 / 30 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
 | `alipay.gateway` | 否 | 沙箱才写 |
 | `jwt.*` 等 | 否 | 可以覆盖开发期设置；`jwt.secret` 由部署注入，写了也被覆盖 |
