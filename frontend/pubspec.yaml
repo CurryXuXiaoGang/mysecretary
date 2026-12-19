@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # 状态管理
   flutter_riverpod: ^2.5.1
@@ -45,7 +47,7 @@ dependencies:
   webview_flutter: ^4.10.0
 
   # 工具
-  intl: ^0.19.0
+  intl: ^0.20.3
   http: ^1.2.1
 
   # 支付宝 App 支付（仅 Android 启用）
@@ -65,6 +67,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  generate: true
   assets:
     - assets/images/
     - assets/icons/

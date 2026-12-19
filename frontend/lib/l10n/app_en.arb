@@ -1,0 +1,9 @@
+{
+  "@@locale": "en",
+  "appName": "mysecretary",
+  "tabChat": "Chat",
+  "tabCalendar": "Calendar",
+  "tabMine": "Me",
+  "settingsLanguage": "Language",
+  "languageSheetTitle": "Choose language"
+}
