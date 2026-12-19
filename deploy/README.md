@@ -248,6 +248,13 @@ deploy/teardown.sh
 - 生产权限由 `deploy/ses-access.sh` 提交一次（类型 TRANSACTIONAL，网站 `https://github.com/CurryXuXiaoGang`，用途描述在 `deploy/ses/use-case.txt`）。已申请、审核中、已拒绝都不会重复提交，只打印状态。
 - 还在沙盒时，只有 `SES_SANDBOX_RECIPIENTS` 里的邮箱（需要点 AWS 发来的确认链接）能收到验证码。
 
+## 语音识别（Amazon Transcribe）
+
+- 聊天页「按住说话」的识别由后端转给 Amazon Transcribe 流式识别（普通话，新加坡区域 `ap-southeast-1`），音频只在内存中转发，不落盘。
+- 权限：应用栈任务角色 `TaskRole` 有一条 `stream-transcribe` 策略（`transcribe:StartStreamTranscription`）。改任务角色需要 IAM 写权限，CI 的角色故意没有，所以带这条策略的变更合并后，自动部署会因 AccessDenied 失败；要用本机管理员凭证运行 `deploy/release.sh` 更新应用栈（本机没有在运行的 Docker 时 `release.sh` 的前置检查会退出，见上文「CI 用的凭证」一节关于 `release.sh` 的说明）。
+- 配置：可选的 `aws_transcribe.region`（默认 `ap-southeast-1`）和 `aws_transcribe.partial_results_stability`（`low`、`medium`、`high`，写 `off` 关闭，默认 `medium`），不写也能工作。
+- 费用：流式按秒计费，新加坡区 0.01 美元/分钟（AWS 公开价目表）；新账号前 12 个月每月 60 分钟免费。默认同时 25 路流，超出时用户会看到「语音服务繁忙」，可在 Service Quotas 里申请调高。
+
 ## 支付（支付宝）
 
 云端永远以生产计费模式运行：App 下单后由后端向支付宝要一个签好名的支付串，用户在支付宝里付款，**只有支付宝服务器发来的、验签通过的异步通知**（或后端主动向支付宝查询的结果）才会给用户加点数；App 自己说"付成功了"不算数。

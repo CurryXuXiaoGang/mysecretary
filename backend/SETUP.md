@@ -22,6 +22,7 @@ cp config.example.yaml config.yaml
 | `deepseek.api_key` | https://platform.deepseek.com/api_keys |
 | `email.provider` | 开发用 `mock`（验证码打到后端日志）；生产必须是 `ses`，见第 7 节 |
 | `aws_ses.region` / `aws_ses.from_address` | 仅 `email.provider: ses` 时需要，见第 7 节 |
+| `aws_transcribe.region` / `aws_transcribe.partial_results_stability` | 可选，语音输入用；默认区域 `ap-southeast-1`。本地调试语音要有 AWS 凭证（例如 `AWS_PROFILE=xxx npm run start:dev`）和 `transcribe:StartStreamTranscription` 权限 |
 | `jwt.secret` | 自行生成随机字符串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `database.url` | 本地：`postgresql://postgres:密码@localhost:5432/mysecretary` |
 | `redis.url` | 本地：`redis://localhost:6379` |

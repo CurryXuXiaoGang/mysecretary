@@ -43,6 +43,7 @@
 | `claude.base_url`、`claude.model` | 空（官方地址）、`claude-sonnet-4-6` | | 可走 Anthropic 兼容代理 |
 | `email.provider` | `mock` | 固定 `ses` | `mock`：验证码只打在后端日志。`app.mode: production` 时设为 `mock` 会拒绝启动 |
 | `aws_ses.region`、`aws_ses.from_address` | 仅 `ses` 时需要 | 部署注入 | 凭证不写在这里，走 AWS 默认凭证链（环境变量 `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`、`AWS_PROFILE` 或实例角色），需要 `ses:SendEmail` 权限 |
+| `aws_transcribe.region`、`aws_transcribe.partial_results_stability` | 可不写 | 可不写 | 语音输入的流式识别。区域默认 `ap-southeast-1`；稳定化可选 `low`/`medium`/`high`/`off`，默认 `medium`。凭证走 AWS 默认凭证链，需要 `transcribe:StartStreamTranscription` 权限 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | `dev_test` 下不用 | **五项必填** | 获取方法见 [AWS 部署](aws-deployment.md) 第 2 步；缺一项后端拒绝启动并点名缺哪项 |
 | `alipay.gateway` | 不写 | 不写 | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
 | `batch_compute.window_start_hour`、`window_end_hour` | 默认 2、5 | 默认 2、5 | 聊天暂停的窗口（小时，含起不含止）；两个值相同等于关掉它 |
