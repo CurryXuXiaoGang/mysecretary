@@ -54,8 +54,12 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
     it('搜索失败退回的点数不算消耗：扣了又退，订单仍然一点没用', async () => {
       await giveGift();
       await paid(100, 100);
-      expect(await svc.credit.chargeSearch(userId, 15)).toBe(true);
-      await svc.credit.refundSearch(userId, 15);
+      for (let i = 0; i < 4; i++) {
+        expect(await svc.credit.chargeSearch(userId, 15)).toBe(true);
+      }
+      for (let i = 0; i < 4; i++) {
+        await svc.credit.refundSearch(userId, 15);
+      }
 
       const [record] = await svc.refunds.listRecords(userId);
 
