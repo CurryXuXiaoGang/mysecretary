@@ -49,4 +49,48 @@ describe('系统提示词', () => {
     }
     expect(text).toBe(readFileSync(GOLDEN, 'utf8'));
   });
+
+  const ruleNumbers = (prompt: string, marker: string) => {
+    const rules = prompt.slice(0, prompt.indexOf(marker));
+    return [...rules.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+  };
+
+  it('两份提示词的规则编号都是 1 到 N，条数相同', () => {
+    const zh = ruleNumbers(service.buildSystemPrompt(USER, 'zh'), '═══ 汇报格式');
+    const en = ruleNumbers(service.buildSystemPrompt(USER, 'en'), '═══ Report format');
+    expect(zh).toEqual(zh.map((_, i) => i + 1));
+    expect(en).toEqual(en.map((_, i) => i + 1));
+    expect(en.length).toBe(zh.length);
+  });
+
+  it('英文提示词有同样的硬规则：只有工具成功之后才能说办好，每次都要重新调用工具', () => {
+    const prompt = service.buildSystemPrompt(USER, 'en');
+    expect(prompt).toContain('must actually call');
+    expect(prompt).toContain('only after the tool returns success');
+    expect(prompt).toContain('call the tool again every time');
+  });
+
+  it('英文提示词开头和结尾都要求用英文回复，并保持汇报格式', () => {
+    const prompt = service.buildSystemPrompt(USER, 'en');
+    expect(prompt.split('\n')[1]).toContain('Always reply in English');
+    expect(prompt.trimEnd().endsWith('Remember: reply in English.')).toBe(true);
+    expect(prompt).toContain('· Name · Time');
+  });
+
+  it('英文提示词里没有汉字，当前时间是英文写法', () => {
+    const prompt = service.buildSystemPrompt(USER, 'en');
+    expect(prompt).not.toMatch(CJK);
+    expect(prompt).toContain('Current time: Saturday, December 19, 2026 15:30');
+  });
+
+  it('用户习惯文字原样放进去，两种语言各有小节标题', () => {
+    const user = { ...(USER as object), userPromptHabit: 'Prefers mornings' } as never;
+    expect(service.buildSystemPrompt(user, 'en')).toContain('═══ About the user ═══\nPrefers mornings');
+    expect(service.buildSystemPrompt(user, 'zh')).toContain('═══ 用户个人信息 ═══\nPrefers mornings');
+  });
+
+  it('当前时间按用户时区换算', () => {
+    const user = { ...(USER as object), timezone: 'America/New_York' } as never;
+    expect(service.buildSystemPrompt(user, 'en')).toContain('Saturday, December 19, 2026 02:30');
+  });
 });

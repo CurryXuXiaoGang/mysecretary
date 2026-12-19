@@ -1,0 +1,26 @@
+import { Language } from '../../i18n/language';
+
+export interface PromptContext {
+  date: string;
+  time: string;
+  sleepStart: string;
+  sleepEnd: string;
+  workStart: string;
+  workEnd: string;
+  habit: string | null;
+}
+
+// 中文沿用改动前的写法（黄金文件保证逐字不变）；英文固定 24 小时制，和提示词里的 HH:MM 一致
+export function formatNow(now: Date, timezone: string, language: Language): { date: string; time: string } {
+  const dateOptions: Intl.DateTimeFormatOptions = { timeZone: timezone, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+  if (language === 'en') {
+    return {
+      date: now.toLocaleDateString('en-US', dateOptions),
+      time: now.toLocaleTimeString('en-US', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+    };
+  }
+  return {
+    date: now.toLocaleDateString('zh-CN', dateOptions),
+    time: now.toLocaleTimeString('zh-CN', { timeZone: timezone, hour: '2-digit', minute: '2-digit' }),
+  };
+}
