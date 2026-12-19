@@ -376,4 +376,484 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get taskDetailEditHint =>
       'To edit time, title, or other details, let the assistant know in chat.';
+
+  @override
+  String get settingsDefaultNickname => 'User';
+
+  @override
+  String get settingsAccountBadge => 'Personal assistant account';
+
+  @override
+  String get settingsSectionAssistant => 'Assistant';
+
+  @override
+  String get settingsAssistantAvatar => 'Assistant avatar';
+
+  @override
+  String get settingsAssistantAvatarHint =>
+      'Tap to change the assistant\'s look';
+
+  @override
+  String get settingsVoiceReply => 'Voice replies';
+
+  @override
+  String get settingsVoiceReplyHint => 'Read replies aloud automatically';
+
+  @override
+  String get settingsHabit => 'Habits the assistant remembers';
+
+  @override
+  String get settingsHabitHint => 'View or clear saved preferences';
+
+  @override
+  String get settingsSectionTime => 'Time preferences';
+
+  @override
+  String get settingsMorningGreeting => 'Morning greeting';
+
+  @override
+  String get settingsNightSummary => 'Evening summary';
+
+  @override
+  String get settingsSleepStart => 'Sleep starts';
+
+  @override
+  String get settingsSleepEnd => 'Sleep ends';
+
+  @override
+  String get settingsWorkStart => 'Work starts';
+
+  @override
+  String get settingsWorkEnd => 'Work ends';
+
+  @override
+  String get settingsSectionSystem => 'System';
+
+  @override
+  String get settingsCalendarPermission => 'Calendar permission';
+
+  @override
+  String get settingsCalendarPermissionHint =>
+      'Allow adding tasks to your calendar';
+
+  @override
+  String get settingsReminder => 'Task reminders';
+
+  @override
+  String get settingsReminderPermissionOff => 'Notification permission is off';
+
+  @override
+  String get settingsReminderHint => 'Notify me when a task starts';
+
+  @override
+  String get settingsOpenSystemSettings => 'Open system settings';
+
+  @override
+  String get settingsExactOff =>
+      'Exact reminders are off, so notifications may be a few minutes late';
+
+  @override
+  String get settingsExactEnable => 'Turn on exact reminders';
+
+  @override
+  String get settingsReminderDenied =>
+      'Notification permission wasn\'t granted, so task reminders are off';
+
+  @override
+  String get settingsReminderDialogBody =>
+      'Notification permission is needed to remind you when tasks start. Turn it on in system settings.';
+
+  @override
+  String get settingsGoToSettings => 'Open settings';
+
+  @override
+  String get settingsSectionAbout => 'About';
+
+  @override
+  String get settingsFeedback => 'Feedback';
+
+  @override
+  String get settingsFeedbackHint => 'Report a problem or share an idea';
+
+  @override
+  String get settingsAboutUs => 'About us';
+
+  @override
+  String get legalTermsTitle => 'Terms of Service';
+
+  @override
+  String get legalPrivacyTitle => 'Privacy Policy';
+
+  @override
+  String get settingsSectionAccount => 'Account';
+
+  @override
+  String get settingsLogout => 'Log out';
+
+  @override
+  String get settingsLogoutConfirm => 'Log out? You\'ll need to log in again.';
+
+  @override
+  String get settingsLogoutAction => 'Log out';
+
+  @override
+  String get settingsDeleteAccount => 'Delete account';
+
+  @override
+  String get settingsDeleteFailed =>
+      'Couldn\'t delete the account. Please try again later.';
+
+  @override
+  String settingsBalance(int balance) {
+    String _temp0 = intl.Intl.pluralLogic(
+      balance,
+      locale: localeName,
+      other: '# points',
+      one: '# point',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsEstimatedReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# AI replies',
+      one: '# AI reply',
+    );
+    return '≈ $_temp0';
+  }
+
+  @override
+  String get settingsTopUp => 'Top up';
+
+  @override
+  String get settingsDeleteWarning =>
+      'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?';
+
+  @override
+  String get settingsDeleteConfirm => 'Delete account';
+
+  @override
+  String get settingsHabitEmpty =>
+      'The assistant hasn\'t learned your habits yet. Tell it your preferences in chat and it\'ll remember them.';
+
+  @override
+  String get settingsHabitClearHint =>
+      'After clearing, the assistant won\'t use these preferences. It\'ll build a new profile as you chat.';
+
+  @override
+  String get settingsHabitClearFailed =>
+      'Couldn\'t clear. Please try again later.';
+
+  @override
+  String get settingsHabitCleared => 'Cleared saved preferences.';
+
+  @override
+  String get feedbackPublicNotice =>
+      'Content will be posted anonymously on GitHub. Do not include personal information.';
+
+  @override
+  String get feedbackBody =>
+      'Tell us about any issues or features you\'d like.';
+
+  @override
+  String get feedbackCategoryBug => 'Problem';
+
+  @override
+  String get feedbackCategoryIdea => 'Suggestion';
+
+  @override
+  String get feedbackCategoryOther => 'Other';
+
+  @override
+  String get feedbackHint => 'Describe your issue or idea';
+
+  @override
+  String get feedbackSubmitFailed =>
+      'Couldn\'t submit. Please try again later.';
+
+  @override
+  String get feedbackSuccess => 'Received, thanks for the feedback.';
+
+  @override
+  String get aboutProductName => 'mysecretary';
+
+  @override
+  String get aboutTagline => 'Your smart schedule assistant';
+
+  @override
+  String get aboutVersion => 'App version';
+
+  @override
+  String get aboutUpdated => 'Last updated';
+
+  @override
+  String get aboutUpdatedValue => 'December 2026';
+
+  @override
+  String get aboutSectionProduct => 'About the product';
+
+  @override
+  String get aboutProductBody =>
+      'mysecretary is a smart scheduling app built around natural conversation. Just tell the assistant your plans in everyday language and it breaks them into tasks, arranges your time, and syncs everything to your calendar.\n\nWhether it\'s a yearly goal, a project plan, or today\'s to-do list, mysecretary helps you stay on top of it.';
+
+  @override
+  String get aboutSectionFeatures => 'Key features';
+
+  @override
+  String get aboutSectionContact => 'Contact us';
+
+  @override
+  String get aboutFeedbackLabel => 'Feedback';
+
+  @override
+  String get aboutBusinessLabel => 'Business';
+
+  @override
+  String get aboutCopyright =>
+      '© 2026 mysecretary open-source project. All rights reserved.';
+
+  @override
+  String get aboutFeatureNatural => 'Natural language';
+
+  @override
+  String get aboutFeatureNaturalHint => 'Manage tasks by chatting';
+
+  @override
+  String get aboutFeatureBreakdown => 'AI breakdown';
+
+  @override
+  String get aboutFeatureBreakdownHint => 'Splits big goals into steps';
+
+  @override
+  String get aboutFeatureCalendar => 'Calendar sync';
+
+  @override
+  String get aboutFeatureCalendarHint => 'Tasks sync to your calendar';
+
+  @override
+  String get aboutFeatureVoice => 'Voice';
+
+  @override
+  String get aboutFeatureVoiceHint => 'Voice input and replies';
+
+  @override
+  String get legalLoadFailed => 'Couldn\'t load. Check your connection.';
+
+  @override
+  String get legalAndSpaced => ' and ';
+
+  @override
+  String get legalReconfirmTitle => 'Terms updated';
+
+  @override
+  String get legalReconfirmBody =>
+      'We\'ve updated our Terms of Service and Privacy Policy. Please review and confirm.';
+
+  @override
+  String get legalReconfirmRead => 'Please read: ';
+
+  @override
+  String get legalReconfirmAgree => 'I have read and agree to the ';
+
+  @override
+  String get legalReconfirmSubmit => 'Confirm and continue';
+
+  @override
+  String get legalReconfirmFailed => 'That didn\'t work. Please try again.';
+
+  @override
+  String get onboardingTitle => 'Initial setup';
+
+  @override
+  String get onboardingTimezoneTitle => 'Confirm time zone';
+
+  @override
+  String get onboardingTimezoneHint =>
+      'Make sure your schedule times are accurate';
+
+  @override
+  String get onboardingTzShanghai => 'Asia/Shanghai (China Standard Time)';
+
+  @override
+  String get onboardingTzHongKong => 'Asia/Hong Kong';
+
+  @override
+  String get onboardingGreetingTitle => 'Set greeting times';
+
+  @override
+  String get onboardingGreetingHint =>
+      'The assistant greets you at a good time';
+
+  @override
+  String get onboardingMorningLabel =>
+      'Morning greeting threshold (earliest trigger)';
+
+  @override
+  String get onboardingNightLabel => 'Evening summary (start time)';
+
+  @override
+  String get onboardingScheduleTitle => 'Set time blocks';
+
+  @override
+  String get onboardingScheduleHint =>
+      'The assistant avoids these blocks when scheduling (unless you specify otherwise)';
+
+  @override
+  String get onboardingSleepPeriod => 'Sleep';
+
+  @override
+  String get onboardingWorkPeriod => 'Work';
+
+  @override
+  String get onboardingPeriodStart => 'Start';
+
+  @override
+  String get onboardingPeriodEnd => 'End';
+
+  @override
+  String get onboardingCalendarTitle => 'Enable calendar sync';
+
+  @override
+  String get onboardingCalendarHint =>
+      'Tasks are synced to your calendar automatically each day when you open the app';
+
+  @override
+  String get onboardingCalendarPermTitle => 'Calendar write permission';
+
+  @override
+  String get onboardingCalendarPermHint =>
+      'Only used to add today\'s tasks — your other calendar content is not read';
+
+  @override
+  String get onboardingCalendarGranted => 'Authorized ✓';
+
+  @override
+  String get onboardingCalendarGrant => 'Authorize calendar access';
+
+  @override
+  String get onboardingReminderHint =>
+      'You\'ll get a notification when a task starts, showing just the title';
+
+  @override
+  String get onboardingReminderEnabled => 'Enabled ✓';
+
+  @override
+  String get onboardingReminderEnable => 'Enable task reminders';
+
+  @override
+  String get onboardingNext => 'Next';
+
+  @override
+  String get onboardingFinish => 'Finish setup';
+
+  @override
+  String get onboardingSkipHint => 'You can turn this on later in the Me page';
+
+  @override
+  String get avatarProgrammer => 'Programmer';
+
+  @override
+  String get avatarDoctor => 'Doctor';
+
+  @override
+  String get avatarPolice => 'Police officer';
+
+  @override
+  String get avatarChef => 'Chef';
+
+  @override
+  String get avatarArtist => 'Artist';
+
+  @override
+  String get avatarTeacher => 'Teacher';
+
+  @override
+  String get avatarAstronaut => 'Astronaut';
+
+  @override
+  String get avatarSinger => 'Singer';
+
+  @override
+  String get avatarBusiness => 'Professional';
+
+  @override
+  String get avatarCat => 'Cat';
+
+  @override
+  String get avatarDog => 'Dog';
+
+  @override
+  String get avatarFox => 'Fox';
+
+  @override
+  String get avatarPanda => 'Panda';
+
+  @override
+  String get avatarBear => 'Bear';
+
+  @override
+  String get avatarKoala => 'Koala';
+
+  @override
+  String get avatarLion => 'Lion';
+
+  @override
+  String get avatarTiger => 'Tiger';
+
+  @override
+  String get avatarFrog => 'Frog';
+
+  @override
+  String get avatarPenguin => 'Penguin';
+
+  @override
+  String get avatarButterfly => 'Butterfly';
+
+  @override
+  String get avatarDragon => 'Dragon';
+
+  @override
+  String get avatarBoy => 'Boy';
+
+  @override
+  String get avatarGirl => 'Girl';
+
+  @override
+  String get avatarWizard => 'Wizard';
+
+  @override
+  String get avatarSuperhero => 'Superhero';
+
+  @override
+  String get avatarAiAssistant => 'AI assistant';
+
+  @override
+  String get avatarRobotArm => 'Robot arm';
+
+  @override
+  String get avatarIdea => 'Idea';
+
+  @override
+  String get avatarCrystalBall => 'Crystal ball';
+
+  @override
+  String get avatarStar => 'Star';
+
+  @override
+  String get avatarBrain => 'Brain';
+
+  @override
+  String get avatarRocket => 'Rocket';
+
+  @override
+  String get avatarRainbow => 'Rainbow';
+
+  @override
+  String get avatarPickUser => 'Choose your avatar';
+
+  @override
+  String get avatarPickAi => 'Choose the assistant\'s avatar';
 }

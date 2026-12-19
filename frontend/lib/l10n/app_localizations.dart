@@ -739,6 +739,888 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'时间、标题等修改请通过聊天告知助手'**
   String get taskDetailEditHint;
+
+  /// No description provided for @settingsDefaultNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户'**
+  String get settingsDefaultNickname;
+
+  /// No description provided for @settingsAccountBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'私人秘书账户'**
+  String get settingsAccountBadge;
+
+  /// No description provided for @settingsSectionAssistant.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手设置'**
+  String get settingsSectionAssistant;
+
+  /// No description provided for @settingsAssistantAvatar.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书头像'**
+  String get settingsAssistantAvatar;
+
+  /// No description provided for @settingsAssistantAvatarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击更换助手形象'**
+  String get settingsAssistantAvatarHint;
+
+  /// No description provided for @settingsVoiceReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音播报'**
+  String get settingsVoiceReply;
+
+  /// No description provided for @settingsVoiceReplyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手回复时自动朗读'**
+  String get settingsVoiceReplyHint;
+
+  /// No description provided for @settingsHabit.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手记住的习惯'**
+  String get settingsHabit;
+
+  /// No description provided for @settingsHabitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看或清除助手记下的偏好'**
+  String get settingsHabitHint;
+
+  /// No description provided for @settingsSectionTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间偏好'**
+  String get settingsSectionTime;
+
+  /// No description provided for @settingsMorningGreeting.
+  ///
+  /// In zh, this message translates to:
+  /// **'晨间问候'**
+  String get settingsMorningGreeting;
+
+  /// No description provided for @settingsNightSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚间总结'**
+  String get settingsNightSummary;
+
+  /// No description provided for @settingsSleepStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠开始'**
+  String get settingsSleepStart;
+
+  /// No description provided for @settingsSleepEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠结束'**
+  String get settingsSleepEnd;
+
+  /// No description provided for @settingsWorkStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作开始'**
+  String get settingsWorkStart;
+
+  /// No description provided for @settingsWorkEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作结束'**
+  String get settingsWorkEnd;
+
+  /// No description provided for @settingsSectionSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统'**
+  String get settingsSectionSystem;
+
+  /// No description provided for @settingsCalendarPermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统日历权限'**
+  String get settingsCalendarPermission;
+
+  /// No description provided for @settingsCalendarPermissionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许写入任务到系统日历'**
+  String get settingsCalendarPermissionHint;
+
+  /// No description provided for @settingsReminder.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务提醒'**
+  String get settingsReminder;
+
+  /// No description provided for @settingsReminderPermissionOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知权限已关闭'**
+  String get settingsReminderPermissionOff;
+
+  /// No description provided for @settingsReminderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务开始时发一条通知'**
+  String get settingsReminderHint;
+
+  /// No description provided for @settingsOpenSystemSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'去系统设置'**
+  String get settingsOpenSystemSettings;
+
+  /// No description provided for @settingsExactOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'精确提醒未开启，通知可能晚几分钟'**
+  String get settingsExactOff;
+
+  /// No description provided for @settingsExactEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'去开启精确提醒'**
+  String get settingsExactEnable;
+
+  /// No description provided for @settingsReminderDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'未授予通知权限，任务提醒未开启'**
+  String get settingsReminderDenied;
+
+  /// No description provided for @settingsReminderDialogBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要通知权限才能在任务开始时提醒你，请到系统设置里开启'**
+  String get settingsReminderDialogBody;
+
+  /// No description provided for @settingsGoToSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'去设置'**
+  String get settingsGoToSettings;
+
+  /// No description provided for @settingsSectionAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get settingsSectionAbout;
+
+  /// No description provided for @settingsFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'意见反馈'**
+  String get settingsFeedback;
+
+  /// No description provided for @settingsFeedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'遇到问题或有建议，告诉我们'**
+  String get settingsFeedbackHint;
+
+  /// No description provided for @settingsAboutUs.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于我们'**
+  String get settingsAboutUs;
+
+  /// No description provided for @legalTermsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户协议'**
+  String get legalTermsTitle;
+
+  /// No description provided for @legalPrivacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐私政策'**
+  String get legalPrivacyTitle;
+
+  /// No description provided for @settingsSectionAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'账户'**
+  String get settingsSectionAccount;
+
+  /// No description provided for @settingsLogout.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出登录'**
+  String get settingsLogout;
+
+  /// No description provided for @settingsLogoutConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认退出吗？退出后需重新登录'**
+  String get settingsLogoutConfirm;
+
+  /// No description provided for @settingsLogoutAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出'**
+  String get settingsLogoutAction;
+
+  /// No description provided for @settingsDeleteAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'注销账户'**
+  String get settingsDeleteAccount;
+
+  /// No description provided for @settingsDeleteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'注销失败，请稍后重试'**
+  String get settingsDeleteFailed;
+
+  /// No description provided for @settingsBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'{balance} 点'**
+  String settingsBalance(int balance);
+
+  /// No description provided for @settingsEstimatedReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'≈ {count} 条 AI 回复'**
+  String settingsEstimatedReplies(int count);
+
+  /// No description provided for @settingsTopUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值'**
+  String get settingsTopUp;
+
+  /// No description provided for @settingsDeleteWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？'**
+  String get settingsDeleteWarning;
+
+  /// No description provided for @settingsDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认注销'**
+  String get settingsDeleteConfirm;
+
+  /// No description provided for @settingsHabitEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手还没有记住你的习惯。聊天时告诉它你的偏好，它会自己记下来。'**
+  String get settingsHabitEmpty;
+
+  /// No description provided for @settingsHabitClearHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除后助手不再带着这些内容，之后聊天时还会重新记下新的习惯。'**
+  String get settingsHabitClearHint;
+
+  /// No description provided for @settingsHabitClearFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除失败，请稍后重试'**
+  String get settingsHabitClearFailed;
+
+  /// No description provided for @settingsHabitCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清除助手记住的习惯'**
+  String get settingsHabitCleared;
+
+  /// No description provided for @feedbackPublicNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容会匿名公开在 GitHub，请勿填写个人信息'**
+  String get feedbackPublicNotice;
+
+  /// No description provided for @feedbackBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'遇到的问题或想要的功能，都可以告诉我们'**
+  String get feedbackBody;
+
+  /// No description provided for @feedbackCategoryBug.
+  ///
+  /// In zh, this message translates to:
+  /// **'问题'**
+  String get feedbackCategoryBug;
+
+  /// No description provided for @feedbackCategoryIdea.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议'**
+  String get feedbackCategoryIdea;
+
+  /// No description provided for @feedbackCategoryOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get feedbackCategoryOther;
+
+  /// No description provided for @feedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请描述你遇到的问题或建议'**
+  String get feedbackHint;
+
+  /// No description provided for @feedbackSubmitFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交失败，请稍后重试'**
+  String get feedbackSubmitFailed;
+
+  /// No description provided for @feedbackSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收到，感谢反馈'**
+  String get feedbackSuccess;
+
+  /// No description provided for @aboutProductName.
+  ///
+  /// In zh, this message translates to:
+  /// **'私人秘书'**
+  String get aboutProductName;
+
+  /// No description provided for @aboutTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'您的智能日程管理助手'**
+  String get aboutTagline;
+
+  /// No description provided for @aboutVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用版本'**
+  String get aboutVersion;
+
+  /// No description provided for @aboutUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新日期'**
+  String get aboutUpdated;
+
+  /// No description provided for @aboutUpdatedValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'2026年12月'**
+  String get aboutUpdatedValue;
+
+  /// No description provided for @aboutSectionProduct.
+  ///
+  /// In zh, this message translates to:
+  /// **'产品介绍'**
+  String get aboutSectionProduct;
+
+  /// No description provided for @aboutProductBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'私人秘书是一款以自然语言对话为核心的智能日程管理应用。您只需用日常语言告诉助手您的计划，它便会自动拆解任务、合理安排时间，并同步到您的系统日历。\n\n无论是年度目标、项目计划还是今天的待办事项，私人秘书都能帮您从容应对。'**
+  String get aboutProductBody;
+
+  /// No description provided for @aboutSectionFeatures.
+  ///
+  /// In zh, this message translates to:
+  /// **'核心功能'**
+  String get aboutSectionFeatures;
+
+  /// No description provided for @aboutSectionContact.
+  ///
+  /// In zh, this message translates to:
+  /// **'联系我们'**
+  String get aboutSectionContact;
+
+  /// No description provided for @aboutFeedbackLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'产品反馈'**
+  String get aboutFeedbackLabel;
+
+  /// No description provided for @aboutBusinessLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'商务合作'**
+  String get aboutBusinessLabel;
+
+  /// No description provided for @aboutCopyright.
+  ///
+  /// In zh, this message translates to:
+  /// **'© 2026 我的秘书开源项目  保留所有权利'**
+  String get aboutCopyright;
+
+  /// No description provided for @aboutFeatureNatural.
+  ///
+  /// In zh, this message translates to:
+  /// **'自然语言'**
+  String get aboutFeatureNatural;
+
+  /// No description provided for @aboutFeatureNaturalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用日常对话管理任务'**
+  String get aboutFeatureNaturalHint;
+
+  /// No description provided for @aboutFeatureBreakdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 拆解'**
+  String get aboutFeatureBreakdown;
+
+  /// No description provided for @aboutFeatureBreakdownHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动分解复杂目标'**
+  String get aboutFeatureBreakdownHint;
+
+  /// No description provided for @aboutFeatureCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'日历同步'**
+  String get aboutFeatureCalendar;
+
+  /// No description provided for @aboutFeatureCalendarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务同步系统日历'**
+  String get aboutFeatureCalendarHint;
+
+  /// No description provided for @aboutFeatureVoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音交互'**
+  String get aboutFeatureVoice;
+
+  /// No description provided for @aboutFeatureVoiceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音输入与播报'**
+  String get aboutFeatureVoiceHint;
+
+  /// No description provided for @legalLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载失败，请检查网络连接'**
+  String get legalLoadFailed;
+
+  /// No description provided for @legalAndSpaced.
+  ///
+  /// In zh, this message translates to:
+  /// **' 和 '**
+  String get legalAndSpaced;
+
+  /// No description provided for @legalReconfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'协议更新'**
+  String get legalReconfirmTitle;
+
+  /// No description provided for @legalReconfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'我们更新了用户协议和隐私政策，请重新阅读并确认。'**
+  String get legalReconfirmBody;
+
+  /// No description provided for @legalReconfirmRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'请阅读：'**
+  String get legalReconfirmRead;
+
+  /// No description provided for @legalReconfirmAgree.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已阅读并同意'**
+  String get legalReconfirmAgree;
+
+  /// No description provided for @legalReconfirmSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认并继续'**
+  String get legalReconfirmSubmit;
+
+  /// No description provided for @legalReconfirmFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请重试'**
+  String get legalReconfirmFailed;
+
+  /// No description provided for @onboardingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础设置'**
+  String get onboardingTitle;
+
+  /// No description provided for @onboardingTimezoneTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认时区'**
+  String get onboardingTimezoneTitle;
+
+  /// No description provided for @onboardingTimezoneHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'确保你的日程安排时间准确'**
+  String get onboardingTimezoneHint;
+
+  /// No description provided for @onboardingTzShanghai.
+  ///
+  /// In zh, this message translates to:
+  /// **'亚洲/上海（中国标准时间）'**
+  String get onboardingTzShanghai;
+
+  /// No description provided for @onboardingTzHongKong.
+  ///
+  /// In zh, this message translates to:
+  /// **'亚洲/香港'**
+  String get onboardingTzHongKong;
+
+  /// No description provided for @onboardingGreetingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置问候时间'**
+  String get onboardingGreetingTitle;
+
+  /// No description provided for @onboardingGreetingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手会在合适的时间主动为你打招呼'**
+  String get onboardingGreetingHint;
+
+  /// No description provided for @onboardingMorningLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'晨间问候阈值（最早触发时间）'**
+  String get onboardingMorningLabel;
+
+  /// No description provided for @onboardingNightLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚间总结时段（开始时间）'**
+  String get onboardingNightLabel;
+
+  /// No description provided for @onboardingScheduleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置时间段'**
+  String get onboardingScheduleTitle;
+
+  /// No description provided for @onboardingScheduleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动排期时将默认避开这两个时段（除非你明确指定）'**
+  String get onboardingScheduleHint;
+
+  /// No description provided for @onboardingSleepPeriod.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠时段'**
+  String get onboardingSleepPeriod;
+
+  /// No description provided for @onboardingWorkPeriod.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作时段'**
+  String get onboardingWorkPeriod;
+
+  /// No description provided for @onboardingPeriodStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始'**
+  String get onboardingPeriodStart;
+
+  /// No description provided for @onboardingPeriodEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'结束'**
+  String get onboardingPeriodEnd;
+
+  /// No description provided for @onboardingCalendarTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启日历同步'**
+  String get onboardingCalendarTitle;
+
+  /// No description provided for @onboardingCalendarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天打开 App 时，自动将当天任务同步到系统日历，无需手动设置'**
+  String get onboardingCalendarHint;
+
+  /// No description provided for @onboardingCalendarPermTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统日历写入权限'**
+  String get onboardingCalendarPermTitle;
+
+  /// No description provided for @onboardingCalendarPermHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅用于写入当天任务，不会读取你的其他日历内容'**
+  String get onboardingCalendarPermHint;
+
+  /// No description provided for @onboardingCalendarGranted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已授权 ✓'**
+  String get onboardingCalendarGranted;
+
+  /// No description provided for @onboardingCalendarGrant.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权日历权限'**
+  String get onboardingCalendarGrant;
+
+  /// No description provided for @onboardingReminderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务开始时发一条通知，只显示任务标题'**
+  String get onboardingReminderHint;
+
+  /// No description provided for @onboardingReminderEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启 ✓'**
+  String get onboardingReminderEnabled;
+
+  /// No description provided for @onboardingReminderEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启任务提醒'**
+  String get onboardingReminderEnable;
+
+  /// No description provided for @onboardingNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步'**
+  String get onboardingNext;
+
+  /// No description provided for @onboardingFinish.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成设置'**
+  String get onboardingFinish;
+
+  /// No description provided for @onboardingSkipHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'你可以稍后在\"我的\"页面重新开启此权限'**
+  String get onboardingSkipHint;
+
+  /// No description provided for @avatarProgrammer.
+  ///
+  /// In zh, this message translates to:
+  /// **'程序员'**
+  String get avatarProgrammer;
+
+  /// No description provided for @avatarDoctor.
+  ///
+  /// In zh, this message translates to:
+  /// **'医生'**
+  String get avatarDoctor;
+
+  /// No description provided for @avatarPolice.
+  ///
+  /// In zh, this message translates to:
+  /// **'警察'**
+  String get avatarPolice;
+
+  /// No description provided for @avatarChef.
+  ///
+  /// In zh, this message translates to:
+  /// **'厨师'**
+  String get avatarChef;
+
+  /// No description provided for @avatarArtist.
+  ///
+  /// In zh, this message translates to:
+  /// **'艺术家'**
+  String get avatarArtist;
+
+  /// No description provided for @avatarTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'老师'**
+  String get avatarTeacher;
+
+  /// No description provided for @avatarAstronaut.
+  ///
+  /// In zh, this message translates to:
+  /// **'宇航员'**
+  String get avatarAstronaut;
+
+  /// No description provided for @avatarSinger.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌手'**
+  String get avatarSinger;
+
+  /// No description provided for @avatarBusiness.
+  ///
+  /// In zh, this message translates to:
+  /// **'商务'**
+  String get avatarBusiness;
+
+  /// No description provided for @avatarCat.
+  ///
+  /// In zh, this message translates to:
+  /// **'猫咪'**
+  String get avatarCat;
+
+  /// No description provided for @avatarDog.
+  ///
+  /// In zh, this message translates to:
+  /// **'小狗'**
+  String get avatarDog;
+
+  /// No description provided for @avatarFox.
+  ///
+  /// In zh, this message translates to:
+  /// **'狐狸'**
+  String get avatarFox;
+
+  /// No description provided for @avatarPanda.
+  ///
+  /// In zh, this message translates to:
+  /// **'熊猫'**
+  String get avatarPanda;
+
+  /// No description provided for @avatarBear.
+  ///
+  /// In zh, this message translates to:
+  /// **'小熊'**
+  String get avatarBear;
+
+  /// No description provided for @avatarKoala.
+  ///
+  /// In zh, this message translates to:
+  /// **'考拉'**
+  String get avatarKoala;
+
+  /// No description provided for @avatarLion.
+  ///
+  /// In zh, this message translates to:
+  /// **'狮子'**
+  String get avatarLion;
+
+  /// No description provided for @avatarTiger.
+  ///
+  /// In zh, this message translates to:
+  /// **'老虎'**
+  String get avatarTiger;
+
+  /// No description provided for @avatarFrog.
+  ///
+  /// In zh, this message translates to:
+  /// **'青蛙'**
+  String get avatarFrog;
+
+  /// No description provided for @avatarPenguin.
+  ///
+  /// In zh, this message translates to:
+  /// **'企鹅'**
+  String get avatarPenguin;
+
+  /// No description provided for @avatarButterfly.
+  ///
+  /// In zh, this message translates to:
+  /// **'蝴蝶'**
+  String get avatarButterfly;
+
+  /// No description provided for @avatarDragon.
+  ///
+  /// In zh, this message translates to:
+  /// **'龙'**
+  String get avatarDragon;
+
+  /// No description provided for @avatarBoy.
+  ///
+  /// In zh, this message translates to:
+  /// **'男生'**
+  String get avatarBoy;
+
+  /// No description provided for @avatarGirl.
+  ///
+  /// In zh, this message translates to:
+  /// **'女生'**
+  String get avatarGirl;
+
+  /// No description provided for @avatarWizard.
+  ///
+  /// In zh, this message translates to:
+  /// **'魔法师'**
+  String get avatarWizard;
+
+  /// No description provided for @avatarSuperhero.
+  ///
+  /// In zh, this message translates to:
+  /// **'超级英雄'**
+  String get avatarSuperhero;
+
+  /// No description provided for @avatarAiAssistant.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI助手'**
+  String get avatarAiAssistant;
+
+  /// No description provided for @avatarRobotArm.
+  ///
+  /// In zh, this message translates to:
+  /// **'机械臂'**
+  String get avatarRobotArm;
+
+  /// No description provided for @avatarIdea.
+  ///
+  /// In zh, this message translates to:
+  /// **'创意'**
+  String get avatarIdea;
+
+  /// No description provided for @avatarCrystalBall.
+  ///
+  /// In zh, this message translates to:
+  /// **'水晶球'**
+  String get avatarCrystalBall;
+
+  /// No description provided for @avatarStar.
+  ///
+  /// In zh, this message translates to:
+  /// **'明星'**
+  String get avatarStar;
+
+  /// No description provided for @avatarBrain.
+  ///
+  /// In zh, this message translates to:
+  /// **'大脑'**
+  String get avatarBrain;
+
+  /// No description provided for @avatarRocket.
+  ///
+  /// In zh, this message translates to:
+  /// **'火箭'**
+  String get avatarRocket;
+
+  /// No description provided for @avatarRainbow.
+  ///
+  /// In zh, this message translates to:
+  /// **'彩虹'**
+  String get avatarRainbow;
+
+  /// No description provided for @avatarPickUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择我的头像'**
+  String get avatarPickUser;
+
+  /// No description provided for @avatarPickAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择秘书头像'**
+  String get avatarPickAi;
 }
 
 class _AppLocalizationsDelegate

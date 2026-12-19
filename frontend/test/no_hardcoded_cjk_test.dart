@@ -4,21 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 // 还没迁移到本地化资源的文件。每迁完一个文件就把它从这里删掉；
 // 最终只剩语言选择面板——它的两个选项必须用各自的语言书写。
 const pendingFiles = <String>{
-  'lib/config/app_config.dart',
   'lib/models/order_record.dart',
-  'lib/pages/about/about_page.dart',
   'lib/pages/billing/billing_page.dart',
   'lib/pages/billing/refund_rules.dart',
-  'lib/pages/feedback/feedback_page.dart',
-  'lib/pages/legal/legal_page.dart',
-  'lib/pages/legal/legal_reconfirm_page.dart',
-  'lib/pages/onboarding/onboarding_page.dart',
-  'lib/pages/settings/delete_account_dialog.dart',
-  'lib/pages/settings/habit_dialog.dart',
-  'lib/pages/settings/settings_page.dart',
   'lib/services/alipay_payment.dart',
   'lib/services/task_reminder/local_notifications_platform.dart',
-  'lib/widgets/avatar_widget.dart',
   'lib/widgets/language_picker.dart',
 };
 

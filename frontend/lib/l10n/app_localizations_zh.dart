@@ -359,4 +359,451 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taskDetailEditHint => '时间、标题等修改请通过聊天告知助手';
+
+  @override
+  String get settingsDefaultNickname => '用户';
+
+  @override
+  String get settingsAccountBadge => '私人秘书账户';
+
+  @override
+  String get settingsSectionAssistant => '助手设置';
+
+  @override
+  String get settingsAssistantAvatar => '秘书头像';
+
+  @override
+  String get settingsAssistantAvatarHint => '点击更换助手形象';
+
+  @override
+  String get settingsVoiceReply => '语音播报';
+
+  @override
+  String get settingsVoiceReplyHint => '助手回复时自动朗读';
+
+  @override
+  String get settingsHabit => '助手记住的习惯';
+
+  @override
+  String get settingsHabitHint => '查看或清除助手记下的偏好';
+
+  @override
+  String get settingsSectionTime => '时间偏好';
+
+  @override
+  String get settingsMorningGreeting => '晨间问候';
+
+  @override
+  String get settingsNightSummary => '晚间总结';
+
+  @override
+  String get settingsSleepStart => '睡眠开始';
+
+  @override
+  String get settingsSleepEnd => '睡眠结束';
+
+  @override
+  String get settingsWorkStart => '工作开始';
+
+  @override
+  String get settingsWorkEnd => '工作结束';
+
+  @override
+  String get settingsSectionSystem => '系统';
+
+  @override
+  String get settingsCalendarPermission => '系统日历权限';
+
+  @override
+  String get settingsCalendarPermissionHint => '允许写入任务到系统日历';
+
+  @override
+  String get settingsReminder => '任务提醒';
+
+  @override
+  String get settingsReminderPermissionOff => '通知权限已关闭';
+
+  @override
+  String get settingsReminderHint => '任务开始时发一条通知';
+
+  @override
+  String get settingsOpenSystemSettings => '去系统设置';
+
+  @override
+  String get settingsExactOff => '精确提醒未开启，通知可能晚几分钟';
+
+  @override
+  String get settingsExactEnable => '去开启精确提醒';
+
+  @override
+  String get settingsReminderDenied => '未授予通知权限，任务提醒未开启';
+
+  @override
+  String get settingsReminderDialogBody => '需要通知权限才能在任务开始时提醒你，请到系统设置里开启';
+
+  @override
+  String get settingsGoToSettings => '去设置';
+
+  @override
+  String get settingsSectionAbout => '关于';
+
+  @override
+  String get settingsFeedback => '意见反馈';
+
+  @override
+  String get settingsFeedbackHint => '遇到问题或有建议，告诉我们';
+
+  @override
+  String get settingsAboutUs => '关于我们';
+
+  @override
+  String get legalTermsTitle => '用户协议';
+
+  @override
+  String get legalPrivacyTitle => '隐私政策';
+
+  @override
+  String get settingsSectionAccount => '账户';
+
+  @override
+  String get settingsLogout => '退出登录';
+
+  @override
+  String get settingsLogoutConfirm => '确认退出吗？退出后需重新登录';
+
+  @override
+  String get settingsLogoutAction => '退出';
+
+  @override
+  String get settingsDeleteAccount => '注销账户';
+
+  @override
+  String get settingsDeleteFailed => '注销失败，请稍后重试';
+
+  @override
+  String settingsBalance(int balance) {
+    return '$balance 点';
+  }
+
+  @override
+  String settingsEstimatedReplies(int count) {
+    return '≈ $count 条 AI 回复';
+  }
+
+  @override
+  String get settingsTopUp => '充值';
+
+  @override
+  String get settingsDeleteWarning =>
+      '注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
+
+  @override
+  String get settingsDeleteConfirm => '确认注销';
+
+  @override
+  String get settingsHabitEmpty => '助手还没有记住你的习惯。聊天时告诉它你的偏好，它会自己记下来。';
+
+  @override
+  String get settingsHabitClearHint => '清除后助手不再带着这些内容，之后聊天时还会重新记下新的习惯。';
+
+  @override
+  String get settingsHabitClearFailed => '清除失败，请稍后重试';
+
+  @override
+  String get settingsHabitCleared => '已清除助手记住的习惯';
+
+  @override
+  String get feedbackPublicNotice => '内容会匿名公开在 GitHub，请勿填写个人信息';
+
+  @override
+  String get feedbackBody => '遇到的问题或想要的功能，都可以告诉我们';
+
+  @override
+  String get feedbackCategoryBug => '问题';
+
+  @override
+  String get feedbackCategoryIdea => '建议';
+
+  @override
+  String get feedbackCategoryOther => '其他';
+
+  @override
+  String get feedbackHint => '请描述你遇到的问题或建议';
+
+  @override
+  String get feedbackSubmitFailed => '提交失败，请稍后重试';
+
+  @override
+  String get feedbackSuccess => '已收到，感谢反馈';
+
+  @override
+  String get aboutProductName => '私人秘书';
+
+  @override
+  String get aboutTagline => '您的智能日程管理助手';
+
+  @override
+  String get aboutVersion => '应用版本';
+
+  @override
+  String get aboutUpdated => '更新日期';
+
+  @override
+  String get aboutUpdatedValue => '2026年12月';
+
+  @override
+  String get aboutSectionProduct => '产品介绍';
+
+  @override
+  String get aboutProductBody =>
+      '私人秘书是一款以自然语言对话为核心的智能日程管理应用。您只需用日常语言告诉助手您的计划，它便会自动拆解任务、合理安排时间，并同步到您的系统日历。\n\n无论是年度目标、项目计划还是今天的待办事项，私人秘书都能帮您从容应对。';
+
+  @override
+  String get aboutSectionFeatures => '核心功能';
+
+  @override
+  String get aboutSectionContact => '联系我们';
+
+  @override
+  String get aboutFeedbackLabel => '产品反馈';
+
+  @override
+  String get aboutBusinessLabel => '商务合作';
+
+  @override
+  String get aboutCopyright => '© 2026 我的秘书开源项目  保留所有权利';
+
+  @override
+  String get aboutFeatureNatural => '自然语言';
+
+  @override
+  String get aboutFeatureNaturalHint => '用日常对话管理任务';
+
+  @override
+  String get aboutFeatureBreakdown => 'AI 拆解';
+
+  @override
+  String get aboutFeatureBreakdownHint => '自动分解复杂目标';
+
+  @override
+  String get aboutFeatureCalendar => '日历同步';
+
+  @override
+  String get aboutFeatureCalendarHint => '任务同步系统日历';
+
+  @override
+  String get aboutFeatureVoice => '语音交互';
+
+  @override
+  String get aboutFeatureVoiceHint => '语音输入与播报';
+
+  @override
+  String get legalLoadFailed => '加载失败，请检查网络连接';
+
+  @override
+  String get legalAndSpaced => ' 和 ';
+
+  @override
+  String get legalReconfirmTitle => '协议更新';
+
+  @override
+  String get legalReconfirmBody => '我们更新了用户协议和隐私政策，请重新阅读并确认。';
+
+  @override
+  String get legalReconfirmRead => '请阅读：';
+
+  @override
+  String get legalReconfirmAgree => '我已阅读并同意';
+
+  @override
+  String get legalReconfirmSubmit => '确认并继续';
+
+  @override
+  String get legalReconfirmFailed => '操作失败，请重试';
+
+  @override
+  String get onboardingTitle => '基础设置';
+
+  @override
+  String get onboardingTimezoneTitle => '确认时区';
+
+  @override
+  String get onboardingTimezoneHint => '确保你的日程安排时间准确';
+
+  @override
+  String get onboardingTzShanghai => '亚洲/上海（中国标准时间）';
+
+  @override
+  String get onboardingTzHongKong => '亚洲/香港';
+
+  @override
+  String get onboardingGreetingTitle => '设置问候时间';
+
+  @override
+  String get onboardingGreetingHint => '助手会在合适的时间主动为你打招呼';
+
+  @override
+  String get onboardingMorningLabel => '晨间问候阈值（最早触发时间）';
+
+  @override
+  String get onboardingNightLabel => '晚间总结时段（开始时间）';
+
+  @override
+  String get onboardingScheduleTitle => '设置时间段';
+
+  @override
+  String get onboardingScheduleHint => '自动排期时将默认避开这两个时段（除非你明确指定）';
+
+  @override
+  String get onboardingSleepPeriod => '睡眠时段';
+
+  @override
+  String get onboardingWorkPeriod => '工作时段';
+
+  @override
+  String get onboardingPeriodStart => '开始';
+
+  @override
+  String get onboardingPeriodEnd => '结束';
+
+  @override
+  String get onboardingCalendarTitle => '开启日历同步';
+
+  @override
+  String get onboardingCalendarHint => '每天打开 App 时，自动将当天任务同步到系统日历，无需手动设置';
+
+  @override
+  String get onboardingCalendarPermTitle => '系统日历写入权限';
+
+  @override
+  String get onboardingCalendarPermHint => '仅用于写入当天任务，不会读取你的其他日历内容';
+
+  @override
+  String get onboardingCalendarGranted => '已授权 ✓';
+
+  @override
+  String get onboardingCalendarGrant => '授权日历权限';
+
+  @override
+  String get onboardingReminderHint => '任务开始时发一条通知，只显示任务标题';
+
+  @override
+  String get onboardingReminderEnabled => '已开启 ✓';
+
+  @override
+  String get onboardingReminderEnable => '开启任务提醒';
+
+  @override
+  String get onboardingNext => '下一步';
+
+  @override
+  String get onboardingFinish => '完成设置';
+
+  @override
+  String get onboardingSkipHint => '你可以稍后在\"我的\"页面重新开启此权限';
+
+  @override
+  String get avatarProgrammer => '程序员';
+
+  @override
+  String get avatarDoctor => '医生';
+
+  @override
+  String get avatarPolice => '警察';
+
+  @override
+  String get avatarChef => '厨师';
+
+  @override
+  String get avatarArtist => '艺术家';
+
+  @override
+  String get avatarTeacher => '老师';
+
+  @override
+  String get avatarAstronaut => '宇航员';
+
+  @override
+  String get avatarSinger => '歌手';
+
+  @override
+  String get avatarBusiness => '商务';
+
+  @override
+  String get avatarCat => '猫咪';
+
+  @override
+  String get avatarDog => '小狗';
+
+  @override
+  String get avatarFox => '狐狸';
+
+  @override
+  String get avatarPanda => '熊猫';
+
+  @override
+  String get avatarBear => '小熊';
+
+  @override
+  String get avatarKoala => '考拉';
+
+  @override
+  String get avatarLion => '狮子';
+
+  @override
+  String get avatarTiger => '老虎';
+
+  @override
+  String get avatarFrog => '青蛙';
+
+  @override
+  String get avatarPenguin => '企鹅';
+
+  @override
+  String get avatarButterfly => '蝴蝶';
+
+  @override
+  String get avatarDragon => '龙';
+
+  @override
+  String get avatarBoy => '男生';
+
+  @override
+  String get avatarGirl => '女生';
+
+  @override
+  String get avatarWizard => '魔法师';
+
+  @override
+  String get avatarSuperhero => '超级英雄';
+
+  @override
+  String get avatarAiAssistant => 'AI助手';
+
+  @override
+  String get avatarRobotArm => '机械臂';
+
+  @override
+  String get avatarIdea => '创意';
+
+  @override
+  String get avatarCrystalBall => '水晶球';
+
+  @override
+  String get avatarStar => '明星';
+
+  @override
+  String get avatarBrain => '大脑';
+
+  @override
+  String get avatarRocket => '火箭';
+
+  @override
+  String get avatarRainbow => '彩虹';
+
+  @override
+  String get avatarPickUser => '选择我的头像';
+
+  @override
+  String get avatarPickAi => '选择秘书头像';
 }
