@@ -70,7 +70,19 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 - Android：API 26（Android 8.0），在 `android/app/build.gradle.kts` 的 `minSdk`。
 - iOS：15.0，在 `ios/Runner.xcodeproj` 的 `IPHONEOS_DEPLOYMENT_TARGET`。
 
-## 7. 测试
+## 7. 本地化
+
+界面文案在 `lib/l10n/app_zh.arb`（中文）和 `lib/l10n/app_en.arb`（英文）。新增或修改面向用户的界面文案时，两个文件都要改，改完运行：
+
+```bash
+flutter gen-l10n
+```
+
+这会在 `lib/l10n/` 下重新生成 `app_localizations_zh.dart`、`app_localizations_en.dart`，不要手动编辑这两个生成文件。
+
+**闸门测试**：`test/no_hardcoded_cjk_test.dart` 会扫描 `lib/` 下的 Dart 文件，确保没有硬编码的中文字符（所有文案都要走 `l10n`）；`test/l10n_parity_test.dart` 检查 `app_zh.arb` 和 `app_en.arb` 的 key 一致。这两个测试已纳入 `flutter test`，改文案时留意不要让它们失败。
+
+## 8. 测试
 
 ```bash
 flutter test

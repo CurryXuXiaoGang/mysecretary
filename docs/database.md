@@ -151,7 +151,7 @@ erDiagram
 |---|---|
 | `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`（`updated` 恒为 0：夜间排期不再修改已有任务）、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
 | `calendar_sync_acks` | 客户端同步系统日历后的确认：`sync_date`、`task_count`、`status`（1 成功、2 失败） |
-| `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`；后端启动时把 `backend/src/legal/seeds/*.html` 灌入并发布新版本 |
+| `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`、`language`（`zh` / `en`，默认 `zh`）；后端启动时把 `backend/src/legal/seeds/{type}.{language}.html` 灌入，中英四份共用一个版本号 |
 | `user_feedback` | 用户在「我的」页提交的意见反馈。`category`（`bug` / `idea` / `other`）、`content`（1 到 2000 字）、`platform`、`app_version`；同步状态 `status`（`pending` 待同步、`syncing` 同步中、`created` 已同步、`failed` 放弃）、`attempts`、`next_attempt_at`、`claimed_at`；同步成功后的 `issue_number`、`issue_url`、`synced_at`。索引 `(user_id, created_at)`、`(status, next_attempt_at)`。由后端定时任务同步成 GitHub Issue，见 [技术架构](architecture.md) 的 7.5 |
 
 ## 6. 表结构怎么管理
@@ -172,6 +172,7 @@ erDiagram
 | `2026-12-15-user-feedback.sql` | 新建 `user_feedback` 表和两个索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-15-task-undo.sql` | 新建 `task_undo_batches`、`task_undo_operations` 表和索引、级联外键 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-19-user-language.sql` | `users` 增加 `language` 列（默认 `zh`，只允许 `zh` / `en`），老账号自然是中文 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-19-legal-language.sql` | `legal_documents` 增加 `language` 列，默认 `zh`；表不存在时什么都不做 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

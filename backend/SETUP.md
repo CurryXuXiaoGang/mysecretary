@@ -107,11 +107,15 @@ App 下单后由后端向支付宝要一个签好名的支付串，手机上的�
 - **手机端联调**：沙箱要用沙箱版支付宝和沙箱买家账号，并且用 `--dart-define=ALIPAY_SANDBOX=true` 构建 App（见 `frontend` 的 `AppConfig.alipaySandbox`）；正式包不要加这个参数。
 - 云端部署用的配置和上线步骤见 `deploy/README.md` 的"支付（支付宝）"。
 
-## 9. 运行测试
+## 9. 国际化（i18n）
+
+面向用户的文案（报错信息、邮件正文等）集中在 `src/i18n/messages.ts`，以 `t('key')` 读取当前请求的语言（通过 `AsyncLocalStorage` 注入）。新增文案时必须同时填写中文（`zh`）和英文（`en`）两项，保持文件里 key 完整。
+
+## 10. 运行后端测试
 
 `npm test` 里有一部分测试要连真实的 PostgreSQL。每个测试文件会在本机建一个临时库、跑完删除，连接信息取自环境变量 `TEST_DATABASE_URL`（默认 `postgresql://localhost:5432/mysecretary_test`，库名必须以 `_test` 结尾；这个库本身只用来提供主机和账号，需要事先 `createdb mysecretary_test`）。连不上时这些测试会被跳过并在输出里给出提示。
 
-## 10. 机器人功能（暂时移出后端）
+## 11. 机器人功能（暂时移出后端）
 
 机器人底盘、机械臂、摄像头功能已**暂时从后端移除**：`chat.module.ts` 不再引入 `RobotModule` / `ArmModule` / `CameraModule`，`llm.service.ts` 不再提供 `control_robot` / `control_arm` / `capture_image` 三个工具，`zeromq` 也从 `dependencies` 移到了 `devDependencies`（所以生产镜像里没有它）。
 

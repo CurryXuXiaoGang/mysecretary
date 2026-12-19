@@ -1084,7 +1084,7 @@ cd ../frontend && flutter run --dart-define=API_BASE_URL=http://localhost:3000/a
 - [ ] **步骤 1：找出需要改的描述**
 
 ```bash
-grep -n "seeds/terms.html\|seeds/privacy.html\|seeds/\*.html\|legal_documents\|zh-CN\|界面.*中文\|只有中文\|语言" README.md docs/*.md frontend/SETUP.md backend/SETUP.md deploy/README.md | cut -c1-200
+grep -n "seeds/\*.html\|legal_documents\|zh-CN\|界面.*中文\|只有中文\|语言" README.md docs/*.md frontend/SETUP.md backend/SETUP.md deploy/README.md | cut -c1-200
 ```
 
 - [ ] **步骤 2：逐处修改**（只描述现状，不立规矩）：
@@ -1098,7 +1098,7 @@ grep -n "seeds/terms.html\|seeds/privacy.html\|seeds/\*.html\|legal_documents\|z
 - [ ] **步骤 3：核对没有残留**
 
 ```bash
-grep -rn "seeds/terms.html\|seeds/privacy.html" --include='*.md' --include='*.ts' --include='*.json' --include='*.yaml' . 2>/dev/null | grep -v node_modules | grep -v "openspec/changes/archive"
+grep -rn "seeds/terms[.]html\|seeds/privacy[.]html" --include='*.md' --include='*.ts' --include='*.json' --include='*.yaml' . 2>/dev/null | grep -v node_modules | grep -v "openspec/changes/archive"
 ```
 
 预期：没有输出（`openspec/changes/add-ui-i18n-language/` 里解释旧文件名的描述也属于要改的地方，一并改掉）。
