@@ -1,10 +1,12 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/pages/calendar/task_detail_page.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/english_render.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/task_fixtures.dart';
@@ -12,11 +14,11 @@ import 'support/task_fixtures.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> pumpDetail(WidgetTester tester, Object Function(RequestOptions) serve) async {
+  Future<void> pumpDetail(WidgetTester tester, Object Function(RequestOptions) serve, {Locale locale = testZh}) async {
     FlutterSecureStorage.setMockInitialValues({});
     ApiService().init(httpClientAdapter: FakeHttp()..bodyOf = serve);
     await tester.pumpWidget(ProviderScope(
-      child: testMaterialApp(theme: AppTheme.light, home: const TaskDetailPage(taskId: 't1')),
+      child: testMaterialApp(theme: AppTheme.light, home: const TaskDetailPage(taskId: 't1'), locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -53,5 +55,15 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('任务不存在'), findsOneWidget);
     expect(find.text('重试'), findsNothing);
+  });
+
+  testWidgets('英文渲染：任务详情页无汉字（任务标题除外）', (tester) async {
+    await pumpDetail(
+      tester,
+      (_) => {...taskToJson(makeTask(id: 't1', title: '开会')), 'ancestors': []},
+      locale: testEn,
+    );
+
+    expectNoCjk(tester, allow: {'开会'});
   });
 }

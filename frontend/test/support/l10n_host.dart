@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mysecretary/l10n/app_localizations.dart';
+import 'package:mysecretary/l10n/app_localizations.dart' show AppLocalizations, lookupAppLocalizations;
 import 'package:mysecretary/providers/language_provider.dart';
 
 const testZh = Locale('zh');
@@ -42,3 +42,6 @@ Widget testReactiveApp({required RouterConfig<Object> routerConfig, ThemeData? t
 
 // 用真实的 MySecretaryApp 的测试用它把语言固定成中文（测试环境的系统语言是 en-US）
 final testLanguageOverride = languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh'));
+
+final zhL10n = lookupAppLocalizations(testZh);
+final enL10n = lookupAppLocalizations(testEn);

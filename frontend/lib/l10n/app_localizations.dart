@@ -535,6 +535,210 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'智能问候'**
   String get chatProactiveLabel;
+
+  /// No description provided for @taskLevelYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'年'**
+  String get taskLevelYear;
+
+  /// No description provided for @taskLevelMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'月'**
+  String get taskLevelMonth;
+
+  /// No description provided for @taskLevelWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'周'**
+  String get taskLevelWeek;
+
+  /// No description provided for @taskLevelDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'日'**
+  String get taskLevelDay;
+
+  /// No description provided for @taskLevelUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知'**
+  String get taskLevelUnknown;
+
+  /// No description provided for @taskLevelTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'{level}级任务'**
+  String taskLevelTask(String level);
+
+  /// No description provided for @taskStatusDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get taskStatusDone;
+
+  /// No description provided for @taskStatusCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get taskStatusCancelled;
+
+  /// No description provided for @taskStatusNotStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'未开始'**
+  String get taskStatusNotStarted;
+
+  /// No description provided for @taskStatusInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get taskStatusInProgress;
+
+  /// No description provided for @taskStatusUnconfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未确认'**
+  String get taskStatusUnconfirmed;
+
+  /// No description provided for @calendarTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的日历'**
+  String get calendarTitle;
+
+  /// No description provided for @calendarToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天'**
+  String get calendarToday;
+
+  /// No description provided for @calendarProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'{done} / {total} 项已完成'**
+  String calendarProgress(int done, int total);
+
+  /// No description provided for @calendarTaskCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项安排'**
+  String calendarTaskCount(int count);
+
+  /// No description provided for @calendarAllDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部完成'**
+  String get calendarAllDone;
+
+  /// No description provided for @calendarAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'约{minutes}分钟'**
+  String calendarAbout(int minutes);
+
+  /// No description provided for @calendarCheckDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」已完成，点击取消'**
+  String calendarCheckDone(String title);
+
+  /// No description provided for @calendarCheckUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记「{title}」为已完成'**
+  String calendarCheckUndo(String title);
+
+  /// No description provided for @calendarEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无安排'**
+  String get calendarEmpty;
+
+  /// No description provided for @calendarEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过聊天添加任务'**
+  String get calendarEmptyHint;
+
+  /// No description provided for @taskDetailTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务详情'**
+  String get taskDetailTitle;
+
+  /// No description provided for @taskDetailNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务不存在'**
+  String get taskDetailNotFound;
+
+  /// No description provided for @taskDetailAncestorsLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源链路'**
+  String get taskDetailAncestorsLabel;
+
+  /// No description provided for @taskDetailTimeRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间段'**
+  String get taskDetailTimeRange;
+
+  /// No description provided for @taskDetailPeriodLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖日期'**
+  String get taskDetailPeriodLabel;
+
+  /// No description provided for @taskDetailPeriodRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{start} 至 {end}'**
+  String taskDetailPeriodRange(String start, String end);
+
+  /// No description provided for @taskDetailEstimate.
+  ///
+  /// In zh, this message translates to:
+  /// **'预计耗时'**
+  String get taskDetailEstimate;
+
+  /// No description provided for @taskDetailEstimateValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'约 {minutes} 分钟'**
+  String taskDetailEstimateValue(int minutes);
+
+  /// No description provided for @taskDetailStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态'**
+  String get taskDetailStatus;
+
+  /// No description provided for @taskDetailLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载失败，请稍后重试'**
+  String get taskDetailLoadFailed;
+
+  /// No description provided for @taskDetailMarkAsDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记为已完成'**
+  String get taskDetailMarkAsDone;
+
+  /// No description provided for @taskDetailNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注'**
+  String get taskDetailNotes;
+
+  /// No description provided for @taskDetailEditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间、标题等修改请通过聊天告知助手'**
+  String get taskDetailEditHint;
 }
 
 class _AppLocalizationsDelegate

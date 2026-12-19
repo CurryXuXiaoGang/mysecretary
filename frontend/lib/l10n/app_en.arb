@@ -124,5 +124,101 @@
       }
     }
   },
-  "chatProactiveLabel": "Smart greeting"
+  "chatProactiveLabel": "Smart greeting",
+  "taskLevelYear": "Year",
+  "taskLevelMonth": "Month",
+  "taskLevelWeek": "Week",
+  "taskLevelDay": "Day",
+  "taskLevelUnknown": "Unknown",
+  "taskLevelTask": "{level}-level task",
+  "@taskLevelTask": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "taskStatusDone": "Done",
+  "taskStatusCancelled": "Cancelled",
+  "taskStatusNotStarted": "Not started",
+  "taskStatusInProgress": "In progress",
+  "taskStatusUnconfirmed": "Unconfirmed",
+  "calendarTitle": "My Calendar",
+  "calendarToday": "Today",
+  "calendarProgress": "{done} / {total} done",
+  "@calendarProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarTaskCount": "{count, plural, one{# item} other{# items}}",
+  "@calendarTaskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarAllDone": "All done",
+  "calendarAbout": "~{minutes} min",
+  "@calendarAbout": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarCheckDone": "\"{title}\" is done. Tap to undo.",
+  "@calendarCheckDone": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarCheckUndo": "Mark \"{title}\" as done",
+  "@calendarCheckUndo": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarEmpty": "Nothing planned",
+  "calendarEmptyHint": "Add tasks by chatting",
+  "taskDetailTitle": "Task detail",
+  "taskDetailNotFound": "Task not found",
+  "taskDetailAncestorsLabel": "From",
+  "taskDetailTimeRange": "Time",
+  "taskDetailPeriodLabel": "Period",
+  "taskDetailPeriodRange": "{start} to {end}",
+  "@taskDetailPeriodRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "taskDetailEstimate": "Estimated time",
+  "taskDetailEstimateValue": "About {minutes} minutes",
+  "@taskDetailEstimateValue": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "taskDetailStatus": "Status",
+  "taskDetailLoadFailed": "Couldn't load. Please try again later.",
+  "taskDetailMarkAsDone": "Mark as done",
+  "taskDetailNotes": "Notes",
+  "taskDetailEditHint": "To edit time, title, or other details, let the assistant know in chat."
 }

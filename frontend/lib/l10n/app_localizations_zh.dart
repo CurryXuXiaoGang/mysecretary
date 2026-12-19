@@ -241,4 +241,122 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatProactiveLabel => '智能问候';
+
+  @override
+  String get taskLevelYear => '年';
+
+  @override
+  String get taskLevelMonth => '月';
+
+  @override
+  String get taskLevelWeek => '周';
+
+  @override
+  String get taskLevelDay => '日';
+
+  @override
+  String get taskLevelUnknown => '未知';
+
+  @override
+  String taskLevelTask(String level) {
+    return '$level级任务';
+  }
+
+  @override
+  String get taskStatusDone => '已完成';
+
+  @override
+  String get taskStatusCancelled => '已取消';
+
+  @override
+  String get taskStatusNotStarted => '未开始';
+
+  @override
+  String get taskStatusInProgress => '进行中';
+
+  @override
+  String get taskStatusUnconfirmed => '未确认';
+
+  @override
+  String get calendarTitle => '我的日历';
+
+  @override
+  String get calendarToday => '今天';
+
+  @override
+  String calendarProgress(int done, int total) {
+    return '$done / $total 项已完成';
+  }
+
+  @override
+  String calendarTaskCount(int count) {
+    return '$count 项安排';
+  }
+
+  @override
+  String get calendarAllDone => '全部完成';
+
+  @override
+  String calendarAbout(int minutes) {
+    return '约$minutes分钟';
+  }
+
+  @override
+  String calendarCheckDone(String title) {
+    return '「$title」已完成，点击取消';
+  }
+
+  @override
+  String calendarCheckUndo(String title) {
+    return '标记「$title」为已完成';
+  }
+
+  @override
+  String get calendarEmpty => '暂无安排';
+
+  @override
+  String get calendarEmptyHint => '通过聊天添加任务';
+
+  @override
+  String get taskDetailTitle => '任务详情';
+
+  @override
+  String get taskDetailNotFound => '任务不存在';
+
+  @override
+  String get taskDetailAncestorsLabel => '来源链路';
+
+  @override
+  String get taskDetailTimeRange => '时间段';
+
+  @override
+  String get taskDetailPeriodLabel => '覆盖日期';
+
+  @override
+  String taskDetailPeriodRange(String start, String end) {
+    return '$start 至 $end';
+  }
+
+  @override
+  String get taskDetailEstimate => '预计耗时';
+
+  @override
+  String taskDetailEstimateValue(int minutes) {
+    return '约 $minutes 分钟';
+  }
+
+  @override
+  String get taskDetailStatus => '状态';
+
+  @override
+  String get taskDetailLoadFailed => '加载失败，请稍后重试';
+
+  @override
+  String get taskDetailMarkAsDone => '标记为已完成';
+
+  @override
+  String get taskDetailNotes => '备注';
+
+  @override
+  String get taskDetailEditHint => '时间、标题等修改请通过聊天告知助手';
 }

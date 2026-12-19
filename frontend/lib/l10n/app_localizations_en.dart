@@ -251,4 +251,129 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatProactiveLabel => 'Smart greeting';
+
+  @override
+  String get taskLevelYear => 'Year';
+
+  @override
+  String get taskLevelMonth => 'Month';
+
+  @override
+  String get taskLevelWeek => 'Week';
+
+  @override
+  String get taskLevelDay => 'Day';
+
+  @override
+  String get taskLevelUnknown => 'Unknown';
+
+  @override
+  String taskLevelTask(String level) {
+    return '$level-level task';
+  }
+
+  @override
+  String get taskStatusDone => 'Done';
+
+  @override
+  String get taskStatusCancelled => 'Cancelled';
+
+  @override
+  String get taskStatusNotStarted => 'Not started';
+
+  @override
+  String get taskStatusInProgress => 'In progress';
+
+  @override
+  String get taskStatusUnconfirmed => 'Unconfirmed';
+
+  @override
+  String get calendarTitle => 'My Calendar';
+
+  @override
+  String get calendarToday => 'Today';
+
+  @override
+  String calendarProgress(int done, int total) {
+    return '$done / $total done';
+  }
+
+  @override
+  String calendarTaskCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# items',
+      one: '# item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get calendarAllDone => 'All done';
+
+  @override
+  String calendarAbout(int minutes) {
+    return '~$minutes min';
+  }
+
+  @override
+  String calendarCheckDone(String title) {
+    return '\"$title\" is done. Tap to undo.';
+  }
+
+  @override
+  String calendarCheckUndo(String title) {
+    return 'Mark \"$title\" as done';
+  }
+
+  @override
+  String get calendarEmpty => 'Nothing planned';
+
+  @override
+  String get calendarEmptyHint => 'Add tasks by chatting';
+
+  @override
+  String get taskDetailTitle => 'Task detail';
+
+  @override
+  String get taskDetailNotFound => 'Task not found';
+
+  @override
+  String get taskDetailAncestorsLabel => 'From';
+
+  @override
+  String get taskDetailTimeRange => 'Time';
+
+  @override
+  String get taskDetailPeriodLabel => 'Period';
+
+  @override
+  String taskDetailPeriodRange(String start, String end) {
+    return '$start to $end';
+  }
+
+  @override
+  String get taskDetailEstimate => 'Estimated time';
+
+  @override
+  String taskDetailEstimateValue(int minutes) {
+    return 'About $minutes minutes';
+  }
+
+  @override
+  String get taskDetailStatus => 'Status';
+
+  @override
+  String get taskDetailLoadFailed => 'Couldn\'t load. Please try again later.';
+
+  @override
+  String get taskDetailMarkAsDone => 'Mark as done';
+
+  @override
+  String get taskDetailNotes => 'Notes';
+
+  @override
+  String get taskDetailEditHint =>
+      'To edit time, title, or other details, let the assistant know in chat.';
 }

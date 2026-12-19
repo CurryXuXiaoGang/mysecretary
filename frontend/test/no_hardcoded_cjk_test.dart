@@ -6,12 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 const pendingFiles = <String>{
   'lib/config/app_config.dart',
   'lib/models/order_record.dart',
-  'lib/models/task.dart',
   'lib/pages/about/about_page.dart',
   'lib/pages/billing/billing_page.dart',
   'lib/pages/billing/refund_rules.dart',
-  'lib/pages/calendar/calendar_page.dart',
-  'lib/pages/calendar/task_detail_page.dart',
   'lib/pages/feedback/feedback_page.dart',
   'lib/pages/legal/legal_page.dart',
   'lib/pages/legal/legal_reconfirm_page.dart',

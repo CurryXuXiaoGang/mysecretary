@@ -124,5 +124,101 @@
       }
     }
   },
-  "chatProactiveLabel": "智能问候"
+  "chatProactiveLabel": "智能问候",
+  "taskLevelYear": "年",
+  "taskLevelMonth": "月",
+  "taskLevelWeek": "周",
+  "taskLevelDay": "日",
+  "taskLevelUnknown": "未知",
+  "taskLevelTask": "{level}级任务",
+  "@taskLevelTask": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "taskStatusDone": "已完成",
+  "taskStatusCancelled": "已取消",
+  "taskStatusNotStarted": "未开始",
+  "taskStatusInProgress": "进行中",
+  "taskStatusUnconfirmed": "未确认",
+  "calendarTitle": "我的日历",
+  "calendarToday": "今天",
+  "calendarProgress": "{done} / {total} 项已完成",
+  "@calendarProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarTaskCount": "{count} 项安排",
+  "@calendarTaskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarAllDone": "全部完成",
+  "calendarAbout": "约{minutes}分钟",
+  "@calendarAbout": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarCheckDone": "「{title}」已完成，点击取消",
+  "@calendarCheckDone": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarCheckUndo": "标记「{title}」为已完成",
+  "@calendarCheckUndo": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarEmpty": "暂无安排",
+  "calendarEmptyHint": "通过聊天添加任务",
+  "taskDetailTitle": "任务详情",
+  "taskDetailNotFound": "任务不存在",
+  "taskDetailAncestorsLabel": "来源链路",
+  "taskDetailTimeRange": "时间段",
+  "taskDetailPeriodLabel": "覆盖日期",
+  "taskDetailPeriodRange": "{start} 至 {end}",
+  "@taskDetailPeriodRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "taskDetailEstimate": "预计耗时",
+  "taskDetailEstimateValue": "约 {minutes} 分钟",
+  "@taskDetailEstimateValue": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "taskDetailStatus": "状态",
+  "taskDetailLoadFailed": "加载失败，请稍后重试",
+  "taskDetailMarkAsDone": "标记为已完成",
+  "taskDetailNotes": "备注",
+  "taskDetailEditHint": "时间、标题等修改请通过聊天告知助手"
 }
