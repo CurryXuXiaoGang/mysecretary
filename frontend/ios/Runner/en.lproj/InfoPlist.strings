@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "mysecretary";
+"NSSpeechRecognitionUsageDescription" = "Speech recognition lets you add and manage tasks by speaking.";
+"NSMicrophoneUsageDescription" = "The microphone is used to record your voice commands.";
+"NSCalendarsUsageDescription" = "Calendar access lets us sync your tasks to your calendar.";
+"NSCalendarsFullAccessUsageDescription" = "Full calendar access lets us read and write your task schedule.";
