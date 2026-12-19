@@ -209,9 +209,13 @@ void main() {
   test('切换语言不影响已经安排好的通知', () async {
     final platform = FakeReminderPlatform();
     final scheduler = makeScheduler(platform, permissions: FakeReminderPermissions());
+    await scheduler.reschedule([task('a')]);
+    final before = Map<int, ScheduledReminder>.from(platform.pending);
+    final cancelsBefore = platform.cancelAllCalls;
     await scheduler.onLanguageChanged('Task reminders');
-    expect(platform.pending, isEmpty);
-    expect(platform.cancelAllCalls, 0);
+    expect(platform.pending, equals(before));
+    expect(platform.cancelAllCalls, cancelsBefore);
+    expect(platform.channelNames, ['Task reminders']);
   });
 
   test('老用户（从未设置过开关）：同步只清空待发，不申请权限，也不安排通知', () async {
