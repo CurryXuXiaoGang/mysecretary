@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
-import { IsString, IsBoolean, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 import { AccountPurgeService } from './account-purge.service';
 
 export class UpdateSettingsDto {
@@ -14,6 +14,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() workStartTime?: string;
   @IsOptional() @IsString() workEndTime?: string;
   @IsOptional() @IsString() timezone?: string;
+  @IsOptional() @IsIn(['zh', 'en']) language?: 'zh' | 'en';
 }
 
 @Injectable()
@@ -38,6 +39,7 @@ export class UsersService {
       ...(dto.workStartTime !== undefined && { workStartTime: dto.workStartTime }),
       ...(dto.workEndTime !== undefined && { workEndTime: dto.workEndTime }),
       ...(dto.timezone !== undefined && { timezone: dto.timezone }),
+      ...(dto.language !== undefined && { language: dto.language }),
     });
     return this.userRepo.findOne({ where: { id: userId } });
   }

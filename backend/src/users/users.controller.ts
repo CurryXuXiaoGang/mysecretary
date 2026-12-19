@@ -18,6 +18,7 @@ export class UsersController {
       nickname: user.nickname,
       avatarUrl: user.avatarUrl,
       timezone: user.timezone,
+      language: user.language,
       voiceReplyEnabled: user.voiceReplyEnabled,
       nightSummaryTime: user.nightSummaryTime,
       morningGreetingTime: user.morningGreetingTime,
