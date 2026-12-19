@@ -240,6 +240,7 @@
   "settingsSectionSystem": "系统",
   "settingsCalendarPermission": "系统日历权限",
   "settingsCalendarPermissionHint": "允许写入任务到系统日历",
+  "reminderChannelName": "任务提醒",
   "settingsReminder": "任务提醒",
   "settingsReminderPermissionOff": "通知权限已关闭",
   "settingsReminderHint": "任务开始时发一条通知",

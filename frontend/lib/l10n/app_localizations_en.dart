@@ -437,6 +437,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Allow adding tasks to your calendar';
 
   @override
+  String get reminderChannelName => 'Task reminders';
+
+  @override
   String get settingsReminder => 'Task reminders';
 
   @override

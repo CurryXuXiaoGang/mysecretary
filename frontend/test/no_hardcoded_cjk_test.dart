@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 // 还没迁移到本地化资源的文件。每迁完一个文件就把它从这里删掉；
 // 最终只剩语言选择面板——它的两个选项必须用各自的语言书写。
 const pendingFiles = <String>{
-  'lib/services/task_reminder/local_notifications_platform.dart',
   'lib/widgets/language_picker.dart',
 };
 

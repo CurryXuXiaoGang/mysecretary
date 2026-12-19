@@ -418,6 +418,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCalendarPermissionHint => '允许写入任务到系统日历';
 
   @override
+  String get reminderChannelName => '任务提醒';
+
+  @override
   String get settingsReminder => '任务提醒';
 
   @override

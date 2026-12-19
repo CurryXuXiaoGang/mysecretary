@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_language.dart';
+import '../l10n/app_localizations.dart';
+import '../services/task_reminder/task_reminder_scheduler.dart';
 import 'auth_provider.dart';
 
 const _kLanguageKey = 'appLanguage';
@@ -20,12 +22,13 @@ class LanguageState {
 }
 
 class LanguageNotifier extends StateNotifier<LanguageState> {
-  LanguageNotifier({String? system, this.syncToServer})
+  LanguageNotifier({String? system, this.syncToServer, this.onChanged})
       : super(LanguageState(system: system ?? systemLanguageCode())) {
     AppLanguage.current = state.code;
   }
 
   final Future<void> Function(String code)? syncToServer;
+  final void Function(String code)? onChanged;
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -64,8 +67,10 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
   }
 
   void _update(LanguageState next) {
+    final previousCode = state.code;
     state = next;
     AppLanguage.current = next.code;
+    if (next.code != previousCode) onChanged?.call(next.code);
   }
 }
 
@@ -74,6 +79,15 @@ final languageProvider = StateNotifierProvider<LanguageNotifier, LanguageState>(
     syncToServer: (code) async {
       if (ref.read(authProvider).isLoggedIn) {
         await ref.read(authProvider.notifier).updateSettings({'language': code});
+      }
+    },
+    onChanged: (code) {
+      try {
+        TaskReminderScheduler.shared.onLanguageChanged(
+          lookupAppLocalizations(Locale(code)).reminderChannelName,
+        );
+      } catch (e) {
+        debugPrint('通知渠道名更新失败: $e');
       }
     },
   );

@@ -854,6 +854,12 @@ abstract class AppLocalizations {
   /// **'允许写入任务到系统日历'**
   String get settingsCalendarPermissionHint;
 
+  /// No description provided for @reminderChannelName.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务提醒'**
+  String get reminderChannelName;
+
   /// No description provided for @settingsReminder.
   ///
   /// In zh, this message translates to:

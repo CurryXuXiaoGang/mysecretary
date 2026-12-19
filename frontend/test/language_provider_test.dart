@@ -130,6 +130,15 @@ void main() {
     expect(synced, isEmpty);
   });
 
+  test('onChanged：选择语言时调用一次，值没变时不调用', () async {
+    final calls = <String>[];
+    final n = LanguageNotifier(system: 'zh', onChanged: (code) => calls.add(code));
+    await n.choose('en');
+    expect(calls, ['en']);
+    await n.choose('en'); // same code, should not call again
+    expect(calls, ['en']);
+  });
+
   test('load() 无本机选择、服务端 zh：load 结束后不同步（不推送系统语言）', () async {
     // SharedPreferences 空，system = 'en'
     final synced = <String>[];
