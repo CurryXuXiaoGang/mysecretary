@@ -381,5 +381,110 @@
   "avatarRocket": "Rocket",
   "avatarRainbow": "Rainbow",
   "avatarPickUser": "Choose your avatar",
-  "avatarPickAi": "Choose the assistant's avatar"
+  "avatarPickAi": "Choose the assistant's avatar",
+  "billingPageTitle": "Top up",
+  "billingSelectPackage": "Choose a package",
+  "billingPackagesFailedRetry": "Couldn't load packages. Tap to retry.",
+  "billingCurrentBalance": "Current balance",
+  "billingAlipayIcon": "A",
+  "billingPaymentMethod": "Payment method: Alipay",
+  "billingPayButton": "Pay with Alipay",
+  "billingPayButtonWithPackage": "Pay with Alipay  ¥{price} ({points} points)",
+  "@billingPayButtonWithPackage": {
+    "placeholders": {
+      "price": { "type": "String" },
+      "points": { "type": "int" }
+    }
+  },
+  "billingBalance": "{balance, plural, one{# point} other{# points}}",
+  "@billingBalance": {
+    "placeholders": {
+      "balance": { "type": "int" }
+    }
+  },
+  "billingEstimatedReplies": "≈ {count, plural, one{# AI reply} other{# AI replies}}",
+  "@billingEstimatedReplies": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "billingRecordsTitle": "Top-up history",
+  "billingRecordsSubtitle": "Last 10",
+  "billingRecordsFailedRetry": "Couldn't load history. Tap to retry.",
+  "billingRecordsEmpty": "No top-up history yet",
+  "billingRecordLine": "¥{amount} · {points} points",
+  "@billingRecordLine": {
+    "placeholders": {
+      "amount": { "type": "String" },
+      "points": { "type": "int" }
+    }
+  },
+  "billingStatusPaid": "Paid",
+  "billingStatusRefunding": "Refunding",
+  "billingStatusRefunded": "Refunded",
+  "billingBlockUsed": "Points have been used, so this can't be refunded",
+  "billingRefundExpired": "More than two months have passed, so this can't be refunded",
+  "billingBlockUnsupportedChannel": "This order doesn't support refunds",
+  "billingBlockDefault": "This can't be refunded right now",
+  "billingExplanationTitle": "How billing works",
+  "billingExplainPoint1": "Points are deducted for each AI reply based on content",
+  "billingExplainPoint2": "Points never expire",
+  "billingExplainPoint3": "New users get 50 free points on sign-up",
+  "billingRefundRulesTitle": "Refund policy",
+  "billingConfirmingPayment": "Confirming payment…",
+  "billingConfirmingHint": "This takes up to a minute. Don't leave the app.",
+  "billingAdded": "Points added: +{points}",
+  "@billingAdded": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingTopUpSuccess": "Top-up successful: +{points} points",
+  "@billingTopUpSuccess": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingPaymentCancelled": "Payment cancelled",
+  "billingPaymentFailed": "Payment didn't go through. Please try again.",
+  "billingAlipayNotInstalled": "Alipay isn't installed. Install it first to top up.",
+  "billingPaymentPending": "Payment is still being confirmed. If you paid, points will arrive once confirmed.",
+  "billingNotAvailable": "Not available yet",
+  "billingRefundDone": "Refund successful: ¥{amount} will go back to your Alipay account",
+  "@billingRefundDone": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "billingRefundPending": "Refund is being processed. The record will update when it's done.",
+  "billingRefundFailed": "Refund failed. Please try again later.",
+  "billingApplyRefund": "Request refund",
+  "billingConfirmRefund": "Confirm refund",
+  "billingRefundConfirmAmount": "Refund ¥{amount}. The money goes back to your original Alipay account.",
+  "@billingRefundConfirmAmount": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "billingRefundConfirmDeduct": "{points} points from this order will be deducted and can't be restored after the refund.",
+  "@billingRefundConfirmDeduct": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingLabelRecommended": "Best pick",
+  "billingLabelBestValue": "Best value",
+  "billingDefaultPackage": "Top-up",
+  "billingPackagePoints": "{points, plural, one{# point} other{# points}}",
+  "@billingPackagePoints": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingOrderFailed": "Couldn't place the order. Please try again later.",
+  "billingTopUpFailed": "Top-up failed. Please try again later.",
+  "refundRule1": "A full refund is only possible within two months of payment, and only if none of the points from this top-up have been used.",
+  "refundRule2": "The refund equals the amount actually paid for the order and goes back to your original Alipay account.",
+  "refundRule3": "Bonus points are not refundable and don't count toward the refund amount.",
+  "refundRule4": "Bonus points are used first, then purchased points from earliest to latest top-up."
 }

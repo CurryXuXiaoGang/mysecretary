@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/alipay_order.dart';
 import 'package:mysecretary/services/alipay_payment.dart';
 import 'support/billing_fakes.dart';
@@ -129,5 +130,14 @@ void main() {
     expect(result.outcome, PaymentOutcome.paid);
     expect(result.points, 600);
     expect(launcher.payCalls, isEmpty);
+  });
+
+  test('英文下 place order 失败得到的消息是英文', () async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    api.order = const AlipayOrder(orderId: '7', status: OrderStatus.pending);
+    final result = await flow.pay(packageCode: 'standard');
+    expect(result.outcome, PaymentOutcome.error);
+    expect(result.message, "Couldn't place the order. Please try again later.");
   });
 }

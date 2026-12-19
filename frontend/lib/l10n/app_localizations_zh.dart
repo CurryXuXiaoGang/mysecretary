@@ -806,4 +806,183 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get avatarPickAi => '选择秘书头像';
+
+  @override
+  String get billingPageTitle => '充值';
+
+  @override
+  String get billingSelectPackage => '选择套餐';
+
+  @override
+  String get billingPackagesFailedRetry => '套餐加载失败，点击重试';
+
+  @override
+  String get billingCurrentBalance => '当前余额';
+
+  @override
+  String get billingAlipayIcon => '支';
+
+  @override
+  String get billingPaymentMethod => '支付方式：支付宝';
+
+  @override
+  String get billingPayButton => '支付宝支付';
+
+  @override
+  String billingPayButtonWithPackage(String price, int points) {
+    return '支付宝支付  ¥$price（$points 点）';
+  }
+
+  @override
+  String billingBalance(int balance) {
+    return '$balance 点';
+  }
+
+  @override
+  String billingEstimatedReplies(int count) {
+    return '≈ $count 条 AI 回复';
+  }
+
+  @override
+  String get billingRecordsTitle => '充值记录';
+
+  @override
+  String get billingRecordsSubtitle => '最近 10 条';
+
+  @override
+  String get billingRecordsFailedRetry => '充值记录加载失败，点击重试';
+
+  @override
+  String get billingRecordsEmpty => '还没有充值记录';
+
+  @override
+  String billingRecordLine(String amount, int points) {
+    return '¥$amount · $points 点';
+  }
+
+  @override
+  String get billingStatusPaid => '已付款';
+
+  @override
+  String get billingStatusRefunding => '退款中';
+
+  @override
+  String get billingStatusRefunded => '已退款';
+
+  @override
+  String get billingBlockUsed => '点数已被使用，不能退款';
+
+  @override
+  String get billingRefundExpired => '已超过两个月，不能退款';
+
+  @override
+  String get billingBlockUnsupportedChannel => '这笔订单暂不支持退款';
+
+  @override
+  String get billingBlockDefault => '暂时不能退款';
+
+  @override
+  String get billingExplanationTitle => '计费说明';
+
+  @override
+  String get billingExplainPoint1 => '每次 AI 回复按实际内容自动扣点';
+
+  @override
+  String get billingExplainPoint2 => '点数永久有效，不会过期';
+
+  @override
+  String get billingExplainPoint3 => '新用户注册即赠 50 点';
+
+  @override
+  String get billingRefundRulesTitle => '退款规则';
+
+  @override
+  String get billingConfirmingPayment => '正在确认支付结果…';
+
+  @override
+  String get billingConfirmingHint => '最长约 1 分钟，请不要退出';
+
+  @override
+  String billingAdded(int points) {
+    return '点数已到账，已获得 $points 点';
+  }
+
+  @override
+  String billingTopUpSuccess(int points) {
+    return '充值成功，已获得 $points 点';
+  }
+
+  @override
+  String get billingPaymentCancelled => '已取消支付';
+
+  @override
+  String get billingPaymentFailed => '支付没有成功，请重试';
+
+  @override
+  String get billingAlipayNotInstalled => '没有检测到支付宝，请先安装支付宝后再充值';
+
+  @override
+  String get billingPaymentPending => '支付结果还在确认中。如果你已经付款，点数会在确认后自动到账';
+
+  @override
+  String get billingNotAvailable => '暂未开放';
+
+  @override
+  String billingRefundDone(String amount) {
+    return '退款成功：¥$amount 将退回你的支付宝账户';
+  }
+
+  @override
+  String get billingRefundPending => '退款正在处理，到账后会更新记录';
+
+  @override
+  String get billingRefundFailed => '退款失败，请稍后重试';
+
+  @override
+  String get billingApplyRefund => '申请退款';
+
+  @override
+  String get billingConfirmRefund => '确认退款';
+
+  @override
+  String billingRefundConfirmAmount(String amount) {
+    return '退款 ¥$amount，款项退回你的原支付宝账户。';
+  }
+
+  @override
+  String billingRefundConfirmDeduct(int points) {
+    return '将扣回这笔订单的 $points 点，退款后不能恢复。';
+  }
+
+  @override
+  String get billingLabelRecommended => '推荐';
+
+  @override
+  String get billingLabelBestValue => '最划算';
+
+  @override
+  String get billingDefaultPackage => '充值';
+
+  @override
+  String billingPackagePoints(int points) {
+    return '$points 点';
+  }
+
+  @override
+  String get billingOrderFailed => '下单失败，请稍后重试';
+
+  @override
+  String get billingTopUpFailed => '充值失败，请稍后重试';
+
+  @override
+  String get refundRule1 => '付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。';
+
+  @override
+  String get refundRule2 => '退款金额为这笔订单的实际支付金额，退回原支付宝账户。';
+
+  @override
+  String get refundRule3 => '赠送的点数不能退款，也不计入可退金额。';
+
+  @override
+  String get refundRule4 => '点数先使用赠送的，再按充值时间由早到晚使用。';
 }

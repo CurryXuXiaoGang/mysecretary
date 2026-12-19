@@ -856,4 +856,217 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get avatarPickAi => 'Choose the assistant\'s avatar';
+
+  @override
+  String get billingPageTitle => 'Top up';
+
+  @override
+  String get billingSelectPackage => 'Choose a package';
+
+  @override
+  String get billingPackagesFailedRetry =>
+      'Couldn\'t load packages. Tap to retry.';
+
+  @override
+  String get billingCurrentBalance => 'Current balance';
+
+  @override
+  String get billingAlipayIcon => 'A';
+
+  @override
+  String get billingPaymentMethod => 'Payment method: Alipay';
+
+  @override
+  String get billingPayButton => 'Pay with Alipay';
+
+  @override
+  String billingPayButtonWithPackage(String price, int points) {
+    return 'Pay with Alipay  ¥$price ($points points)';
+  }
+
+  @override
+  String billingBalance(int balance) {
+    String _temp0 = intl.Intl.pluralLogic(
+      balance,
+      locale: localeName,
+      other: '# points',
+      one: '# point',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String billingEstimatedReplies(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# AI replies',
+      one: '# AI reply',
+    );
+    return '≈ $_temp0';
+  }
+
+  @override
+  String get billingRecordsTitle => 'Top-up history';
+
+  @override
+  String get billingRecordsSubtitle => 'Last 10';
+
+  @override
+  String get billingRecordsFailedRetry =>
+      'Couldn\'t load history. Tap to retry.';
+
+  @override
+  String get billingRecordsEmpty => 'No top-up history yet';
+
+  @override
+  String billingRecordLine(String amount, int points) {
+    return '¥$amount · $points points';
+  }
+
+  @override
+  String get billingStatusPaid => 'Paid';
+
+  @override
+  String get billingStatusRefunding => 'Refunding';
+
+  @override
+  String get billingStatusRefunded => 'Refunded';
+
+  @override
+  String get billingBlockUsed =>
+      'Points have been used, so this can\'t be refunded';
+
+  @override
+  String get billingRefundExpired =>
+      'More than two months have passed, so this can\'t be refunded';
+
+  @override
+  String get billingBlockUnsupportedChannel =>
+      'This order doesn\'t support refunds';
+
+  @override
+  String get billingBlockDefault => 'This can\'t be refunded right now';
+
+  @override
+  String get billingExplanationTitle => 'How billing works';
+
+  @override
+  String get billingExplainPoint1 =>
+      'Points are deducted for each AI reply based on content';
+
+  @override
+  String get billingExplainPoint2 => 'Points never expire';
+
+  @override
+  String get billingExplainPoint3 => 'New users get 50 free points on sign-up';
+
+  @override
+  String get billingRefundRulesTitle => 'Refund policy';
+
+  @override
+  String get billingConfirmingPayment => 'Confirming payment…';
+
+  @override
+  String get billingConfirmingHint =>
+      'This takes up to a minute. Don\'t leave the app.';
+
+  @override
+  String billingAdded(int points) {
+    return 'Points added: +$points';
+  }
+
+  @override
+  String billingTopUpSuccess(int points) {
+    return 'Top-up successful: +$points points';
+  }
+
+  @override
+  String get billingPaymentCancelled => 'Payment cancelled';
+
+  @override
+  String get billingPaymentFailed =>
+      'Payment didn\'t go through. Please try again.';
+
+  @override
+  String get billingAlipayNotInstalled =>
+      'Alipay isn\'t installed. Install it first to top up.';
+
+  @override
+  String get billingPaymentPending =>
+      'Payment is still being confirmed. If you paid, points will arrive once confirmed.';
+
+  @override
+  String get billingNotAvailable => 'Not available yet';
+
+  @override
+  String billingRefundDone(String amount) {
+    return 'Refund successful: ¥$amount will go back to your Alipay account';
+  }
+
+  @override
+  String get billingRefundPending =>
+      'Refund is being processed. The record will update when it\'s done.';
+
+  @override
+  String get billingRefundFailed => 'Refund failed. Please try again later.';
+
+  @override
+  String get billingApplyRefund => 'Request refund';
+
+  @override
+  String get billingConfirmRefund => 'Confirm refund';
+
+  @override
+  String billingRefundConfirmAmount(String amount) {
+    return 'Refund ¥$amount. The money goes back to your original Alipay account.';
+  }
+
+  @override
+  String billingRefundConfirmDeduct(int points) {
+    return '$points points from this order will be deducted and can\'t be restored after the refund.';
+  }
+
+  @override
+  String get billingLabelRecommended => 'Best pick';
+
+  @override
+  String get billingLabelBestValue => 'Best value';
+
+  @override
+  String get billingDefaultPackage => 'Top-up';
+
+  @override
+  String billingPackagePoints(int points) {
+    String _temp0 = intl.Intl.pluralLogic(
+      points,
+      locale: localeName,
+      other: '# points',
+      one: '# point',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get billingOrderFailed =>
+      'Couldn\'t place the order. Please try again later.';
+
+  @override
+  String get billingTopUpFailed => 'Top-up failed. Please try again later.';
+
+  @override
+  String get refundRule1 =>
+      'A full refund is only possible within two months of payment, and only if none of the points from this top-up have been used.';
+
+  @override
+  String get refundRule2 =>
+      'The refund equals the amount actually paid for the order and goes back to your original Alipay account.';
+
+  @override
+  String get refundRule3 =>
+      'Bonus points are not refundable and don\'t count toward the refund amount.';
+
+  @override
+  String get refundRule4 =>
+      'Bonus points are used first, then purchased points from earliest to latest top-up.';
 }

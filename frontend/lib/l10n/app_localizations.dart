@@ -1621,6 +1621,324 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选择秘书头像'**
   String get avatarPickAi;
+
+  /// No description provided for @billingPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值'**
+  String get billingPageTitle;
+
+  /// No description provided for @billingSelectPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择套餐'**
+  String get billingSelectPackage;
+
+  /// No description provided for @billingPackagesFailedRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'套餐加载失败，点击重试'**
+  String get billingPackagesFailedRetry;
+
+  /// No description provided for @billingCurrentBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前余额'**
+  String get billingCurrentBalance;
+
+  /// No description provided for @billingAlipayIcon.
+  ///
+  /// In zh, this message translates to:
+  /// **'支'**
+  String get billingAlipayIcon;
+
+  /// No description provided for @billingPaymentMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付方式：支付宝'**
+  String get billingPaymentMethod;
+
+  /// No description provided for @billingPayButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付宝支付'**
+  String get billingPayButton;
+
+  /// No description provided for @billingPayButtonWithPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付宝支付  ¥{price}（{points} 点）'**
+  String billingPayButtonWithPackage(String price, int points);
+
+  /// No description provided for @billingBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'{balance} 点'**
+  String billingBalance(int balance);
+
+  /// No description provided for @billingEstimatedReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'≈ {count} 条 AI 回复'**
+  String billingEstimatedReplies(int count);
+
+  /// No description provided for @billingRecordsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值记录'**
+  String get billingRecordsTitle;
+
+  /// No description provided for @billingRecordsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近 10 条'**
+  String get billingRecordsSubtitle;
+
+  /// No description provided for @billingRecordsFailedRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值记录加载失败，点击重试'**
+  String get billingRecordsFailedRetry;
+
+  /// No description provided for @billingRecordsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有充值记录'**
+  String get billingRecordsEmpty;
+
+  /// No description provided for @billingRecordLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'¥{amount} · {points} 点'**
+  String billingRecordLine(String amount, int points);
+
+  /// No description provided for @billingStatusPaid.
+  ///
+  /// In zh, this message translates to:
+  /// **'已付款'**
+  String get billingStatusPaid;
+
+  /// No description provided for @billingStatusRefunding.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款中'**
+  String get billingStatusRefunding;
+
+  /// No description provided for @billingStatusRefunded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退款'**
+  String get billingStatusRefunded;
+
+  /// No description provided for @billingBlockUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数已被使用，不能退款'**
+  String get billingBlockUsed;
+
+  /// No description provided for @billingRefundExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'已超过两个月，不能退款'**
+  String get billingRefundExpired;
+
+  /// No description provided for @billingBlockUnsupportedChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'这笔订单暂不支持退款'**
+  String get billingBlockUnsupportedChannel;
+
+  /// No description provided for @billingBlockDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时不能退款'**
+  String get billingBlockDefault;
+
+  /// No description provided for @billingExplanationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'计费说明'**
+  String get billingExplanationTitle;
+
+  /// No description provided for @billingExplainPoint1.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次 AI 回复按实际内容自动扣点'**
+  String get billingExplainPoint1;
+
+  /// No description provided for @billingExplainPoint2.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数永久有效，不会过期'**
+  String get billingExplainPoint2;
+
+  /// No description provided for @billingExplainPoint3.
+  ///
+  /// In zh, this message translates to:
+  /// **'新用户注册即赠 50 点'**
+  String get billingExplainPoint3;
+
+  /// No description provided for @billingRefundRulesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款规则'**
+  String get billingRefundRulesTitle;
+
+  /// No description provided for @billingConfirmingPayment.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在确认支付结果…'**
+  String get billingConfirmingPayment;
+
+  /// No description provided for @billingConfirmingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'最长约 1 分钟，请不要退出'**
+  String get billingConfirmingHint;
+
+  /// No description provided for @billingAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数已到账，已获得 {points} 点'**
+  String billingAdded(int points);
+
+  /// No description provided for @billingTopUpSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值成功，已获得 {points} 点'**
+  String billingTopUpSuccess(int points);
+
+  /// No description provided for @billingPaymentCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消支付'**
+  String get billingPaymentCancelled;
+
+  /// No description provided for @billingPaymentFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付没有成功，请重试'**
+  String get billingPaymentFailed;
+
+  /// No description provided for @billingAlipayNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有检测到支付宝，请先安装支付宝后再充值'**
+  String get billingAlipayNotInstalled;
+
+  /// No description provided for @billingPaymentPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付结果还在确认中。如果你已经付款，点数会在确认后自动到账'**
+  String get billingPaymentPending;
+
+  /// No description provided for @billingNotAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂未开放'**
+  String get billingNotAvailable;
+
+  /// No description provided for @billingRefundDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款成功：¥{amount} 将退回你的支付宝账户'**
+  String billingRefundDone(String amount);
+
+  /// No description provided for @billingRefundPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款正在处理，到账后会更新记录'**
+  String get billingRefundPending;
+
+  /// No description provided for @billingRefundFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款失败，请稍后重试'**
+  String get billingRefundFailed;
+
+  /// No description provided for @billingApplyRefund.
+  ///
+  /// In zh, this message translates to:
+  /// **'申请退款'**
+  String get billingApplyRefund;
+
+  /// No description provided for @billingConfirmRefund.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认退款'**
+  String get billingConfirmRefund;
+
+  /// No description provided for @billingRefundConfirmAmount.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款 ¥{amount}，款项退回你的原支付宝账户。'**
+  String billingRefundConfirmAmount(String amount);
+
+  /// No description provided for @billingRefundConfirmDeduct.
+  ///
+  /// In zh, this message translates to:
+  /// **'将扣回这笔订单的 {points} 点，退款后不能恢复。'**
+  String billingRefundConfirmDeduct(int points);
+
+  /// No description provided for @billingLabelRecommended.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐'**
+  String get billingLabelRecommended;
+
+  /// No description provided for @billingLabelBestValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'最划算'**
+  String get billingLabelBestValue;
+
+  /// No description provided for @billingDefaultPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值'**
+  String get billingDefaultPackage;
+
+  /// No description provided for @billingPackagePoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'{points} 点'**
+  String billingPackagePoints(int points);
+
+  /// No description provided for @billingOrderFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下单失败，请稍后重试'**
+  String get billingOrderFailed;
+
+  /// No description provided for @billingTopUpFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值失败，请稍后重试'**
+  String get billingTopUpFailed;
+
+  /// No description provided for @refundRule1.
+  ///
+  /// In zh, this message translates to:
+  /// **'付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。'**
+  String get refundRule1;
+
+  /// No description provided for @refundRule2.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款金额为这笔订单的实际支付金额，退回原支付宝账户。'**
+  String get refundRule2;
+
+  /// No description provided for @refundRule3.
+  ///
+  /// In zh, this message translates to:
+  /// **'赠送的点数不能退款，也不计入可退金额。'**
+  String get refundRule3;
+
+  /// No description provided for @refundRule4.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数先使用赠送的，再按充值时间由早到晚使用。'**
+  String get refundRule4;
 }
 
 class _AppLocalizationsDelegate

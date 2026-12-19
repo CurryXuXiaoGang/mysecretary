@@ -381,5 +381,110 @@
   "avatarRocket": "火箭",
   "avatarRainbow": "彩虹",
   "avatarPickUser": "选择我的头像",
-  "avatarPickAi": "选择秘书头像"
+  "avatarPickAi": "选择秘书头像",
+  "billingPageTitle": "充值",
+  "billingSelectPackage": "选择套餐",
+  "billingPackagesFailedRetry": "套餐加载失败，点击重试",
+  "billingCurrentBalance": "当前余额",
+  "billingAlipayIcon": "支",
+  "billingPaymentMethod": "支付方式：支付宝",
+  "billingPayButton": "支付宝支付",
+  "billingPayButtonWithPackage": "支付宝支付  ¥{price}（{points} 点）",
+  "@billingPayButtonWithPackage": {
+    "placeholders": {
+      "price": { "type": "String" },
+      "points": { "type": "int" }
+    }
+  },
+  "billingBalance": "{balance} 点",
+  "@billingBalance": {
+    "placeholders": {
+      "balance": { "type": "int" }
+    }
+  },
+  "billingEstimatedReplies": "≈ {count} 条 AI 回复",
+  "@billingEstimatedReplies": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "billingRecordsTitle": "充值记录",
+  "billingRecordsSubtitle": "最近 10 条",
+  "billingRecordsFailedRetry": "充值记录加载失败，点击重试",
+  "billingRecordsEmpty": "还没有充值记录",
+  "billingRecordLine": "¥{amount} · {points} 点",
+  "@billingRecordLine": {
+    "placeholders": {
+      "amount": { "type": "String" },
+      "points": { "type": "int" }
+    }
+  },
+  "billingStatusPaid": "已付款",
+  "billingStatusRefunding": "退款中",
+  "billingStatusRefunded": "已退款",
+  "billingBlockUsed": "点数已被使用，不能退款",
+  "billingRefundExpired": "已超过两个月，不能退款",
+  "billingBlockUnsupportedChannel": "这笔订单暂不支持退款",
+  "billingBlockDefault": "暂时不能退款",
+  "billingExplanationTitle": "计费说明",
+  "billingExplainPoint1": "每次 AI 回复按实际内容自动扣点",
+  "billingExplainPoint2": "点数永久有效，不会过期",
+  "billingExplainPoint3": "新用户注册即赠 50 点",
+  "billingRefundRulesTitle": "退款规则",
+  "billingConfirmingPayment": "正在确认支付结果…",
+  "billingConfirmingHint": "最长约 1 分钟，请不要退出",
+  "billingAdded": "点数已到账，已获得 {points} 点",
+  "@billingAdded": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingTopUpSuccess": "充值成功，已获得 {points} 点",
+  "@billingTopUpSuccess": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingPaymentCancelled": "已取消支付",
+  "billingPaymentFailed": "支付没有成功，请重试",
+  "billingAlipayNotInstalled": "没有检测到支付宝，请先安装支付宝后再充值",
+  "billingPaymentPending": "支付结果还在确认中。如果你已经付款，点数会在确认后自动到账",
+  "billingNotAvailable": "暂未开放",
+  "billingRefundDone": "退款成功：¥{amount} 将退回你的支付宝账户",
+  "@billingRefundDone": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "billingRefundPending": "退款正在处理，到账后会更新记录",
+  "billingRefundFailed": "退款失败，请稍后重试",
+  "billingApplyRefund": "申请退款",
+  "billingConfirmRefund": "确认退款",
+  "billingRefundConfirmAmount": "退款 ¥{amount}，款项退回你的原支付宝账户。",
+  "@billingRefundConfirmAmount": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "billingRefundConfirmDeduct": "将扣回这笔订单的 {points} 点，退款后不能恢复。",
+  "@billingRefundConfirmDeduct": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingLabelRecommended": "推荐",
+  "billingLabelBestValue": "最划算",
+  "billingDefaultPackage": "充值",
+  "billingPackagePoints": "{points} 点",
+  "@billingPackagePoints": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingOrderFailed": "下单失败，请稍后重试",
+  "billingTopUpFailed": "充值失败，请稍后重试",
+  "refundRule1": "付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。",
+  "refundRule2": "退款金额为这笔订单的实际支付金额，退回原支付宝账户。",
+  "refundRule3": "赠送的点数不能退款，也不计入可退金额。",
+  "refundRule4": "点数先使用赠送的，再按充值时间由早到晚使用。"
 }
