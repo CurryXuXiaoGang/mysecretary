@@ -28,11 +28,11 @@
 - [x] 2.1 登录、注册、找回密码（`login_page`、`register_page`、`forgot_password_page`、`auth_widgets`、`api_error.dart`、`auth_provider` 里的文案）；验证：同上，另加 `errorMessageOf` 在英文下返回英文的单元测试
 - [x] 2.2 聊天（`chat_page`，其中三段问候抽成 `greetings.dart` 的纯函数；`message_bubble` 的消息时间抽成 `formatMessageTime`；新增 `date_text.dart` 按语言格式化日期）；验证：同上，另加问候语和消息时间的中英文单元测试，英文下不含"月""日"
 - [x] 2.3 日历与任务详情（`calendar_page`、`task_detail_page`、`task.dart` 的层级名和状态词），日期改用 `DateFormat` 按语言格式化；`calendar_page` 里用中文状态文字做颜色判断的逻辑先改成 `TaskStatusKind` 枚举（`calendar_provider` 里只有日志，不用改）；验证：同上，另加层级名、状态词、日期标题和勾选语义标签的英文断言，枚举判断的单元测试
-- [ ] 2.4 "我的"页及子页面（`settings_page`、`habit_dialog`、`delete_account_dialog`、`avatar_widget`、`about_page`、`feedback_page`、`legal_page` 和 `legal_reconfirm_page` 的界面文字、`onboarding_page`、`app_config.dart`；头像名称、`deleteAccountWarning`、`feedbackPublicNotice` 这些 `const` 改成函数）；验证：同上；英文下 App 内显示的名称为 `mysecretary`
-- [ ] 2.5 账单（`billing_page`、`refund_rules`、`order_record` 里的默认套餐名、`alipay_payment` 里给用户看的文字），不改任何支付行为；验证：同上，`billing_page_test` 和 `billing_records_test` 在中文下断言不变，另加英文渲染测试和支付失败提示的英文断言
-- [ ] 2.6 Android 通知渠道名随语言更新；验证：单元测试断言切换语言后以新名称重新创建渠道，通知内容仍是任务标题
-- [ ] 2.7 iOS 和 Android 原生显示名和权限说明：iOS `InfoPlist.strings`（`en`、`zh-Hans`）和 `CFBundleLocalizations`，Android `res/values/strings.xml`（英文默认）和 `res/values-zh/strings.xml`；验证：`flutter build apk --debug` 成功，`aapt dump badging` 显示默认名为 `mysecretary`，iOS 在 Xcode 里能看到两个本地化版本并在模拟器切换系统语言后权限弹窗语言跟随（手工）
-- [ ] 2.8 收尾：白名单只剩语言选择面板里两个选项的自称；验证：`no_hardcoded_cjk_test` 白名单仅 1 项，`flutter analyze` 无新增告警，`flutter test` 全绿；在模拟器里用英文逐页走一遍（登录、注册、找回密码、聊天、日历、任务详情、我的、账单、关于、反馈、协议）并记录没有汉字
+- [x] 2.4 "我的"页及子页面（`settings_page`、`habit_dialog`、`delete_account_dialog`、`avatar_widget`、`about_page`、`feedback_page`、`legal_page` 和 `legal_reconfirm_page` 的界面文字、`onboarding_page`、`app_config.dart`；头像名称、`deleteAccountWarning`、`feedbackPublicNotice` 这些 `const` 改成函数）；验证：同上；英文下 App 内显示的名称为 `mysecretary`
+- [x] 2.5 账单（`billing_page`、`refund_rules`、`order_record` 里的默认套餐名、`alipay_payment` 里给用户看的文字），不改任何支付行为；验证：同上，`billing_page_test` 和 `billing_records_test` 在中文下断言不变，另加英文渲染测试和支付失败提示的英文断言
+- [x] 2.6 Android 通知渠道名随语言更新；验证：单元测试断言切换语言后以新名称重新创建渠道，通知内容仍是任务标题
+- [x] 2.7 iOS 和 Android 原生显示名和权限说明：iOS `InfoPlist.strings`（`en`、`zh-Hans`）和 `CFBundleLocalizations`，Android `res/values/strings.xml`（英文默认）和 `res/values-zh/strings.xml`；验证：`flutter build apk --debug` 成功，`aapt dump badging` 显示默认名为 `mysecretary`，iOS 在 Xcode 里能看到两个本地化版本并在模拟器切换系统语言后权限弹窗语言跟随（手工）
+- [x] 2.8 收尾：白名单只剩语言选择面板里两个选项的自称；验证：`no_hardcoded_cjk_test` 白名单仅 1 项，`flutter analyze` 无新增告警，`flutter test` 全绿；在模拟器里用英文逐页走一遍（登录、注册、找回密码、聊天、日历、任务详情、我的、账单、关于、反馈、协议）并记录没有汉字
 
 ## 3. 第 3 片：服务端文案、邮件、协议
 
