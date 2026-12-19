@@ -20,7 +20,7 @@
 
 **为什么需要确认：** 中文原文按中国《个人信息保护法》(PIPL) 要求披露了境外接收方信息。英文译本面向可能位于欧盟（GDPR）、加拿大（PIPEDA）、美国（州级隐私法）等不同司法管辖区的用户，仅遵循 PIPL 框架的披露可能不满足这些地区对数据跨境传输的合规要求（如标准合同条款、充分性认定等）。
 
-**采用的译法：** 如实翻译 PIPL 要求的全套披露内容（境外接收方、目的、方式、数据类型、权利行使途径），并添加"outside mainland China"以保持与正文一致。建议律师确认是否需要针对 GDPR 等框架补充相应合规声明。
+**采用的译法：** 如实翻译 PIPL 要求的全套披露内容（境外接收方、目的、方式、数据类型、权利行使途径）。经忠实性校对，"mainland China"（中国大陆）已全部改为"outside the territory of the People's Republic of China"（中华人民共和国境外），与中文原文"中华人民共和国境外"一一对应；部分较长句后第二次出现时使用"the PRC"缩写以保持可读性。建议律师确认是否需要针对 GDPR 等框架补充相应合规声明。
 
 ---
 
@@ -60,11 +60,23 @@
 
 ---
 
-## 六、App 界面退款规则与协议文本的对应关系
+## 六、App 界面退款规则与协议文本的对应关系，以及中文原版内部的不一致
 
 **条款位置：** 用户协议 Article 5(5)；前端 `frontend/lib/l10n/app_en.arb` 的 `refundRule1`–`refundRule4`
 
-**为什么需要确认：** 应用界面展示的四条退款规则与协议第五条（五）的英文文本逐句对应——已直接嵌入 Article 5(5) 段落中，措辞完全相同，无需修改 ARB 文件。建议律师以界面展示版本为准，核实完整段落是否传达了全部约束条件（尤其是"已消耗点数不予退还"这一前置说明在 ARB 中未单独列出）。
+**为什么需要确认：** 中文原文内部存在预先存在的不一致，英文版忠实地反映了各文件各自的措辞，但这一差异需由业主/律师裁定并统一：
+
+1. **用户协议 第五条（五）**（`terms.zh.html`）写的是**"注册赠送的点数"**（registration bonus points）不可退款；
+2. **App 界面退款规则 `refundRule3`**（`app_zh.arb`）写的是**"赠送的点数"**（all bonus points）不可退款——范围更广；
+3. **用户协议 第五条（二）**写的是所有"赠送点数"均"不计入可退款金额"。
+
+英文处理方式：
+- `terms.en.html` Article 5(5) 忠实译自协议原文："**Points granted as a registration bonus** are not refundable and do not count toward the refund amount."
+- `app_en.arb` `refundRule3` 忠实译自 ARB 中文："**Bonus points** are not refundable and don't count toward the refund amount."（未改动）
+
+两者措辞不同，是刻意为之以忠实各自的中文原文。**建议业主和律师确认退款规则的真实意图**（是仅注册赠送不可退、还是所有赠送都不可退），然后在同一次修订中同步更新用户协议中文版、App 中文 ARB、英文协议和英文 ARB，并升级 `LEGAL_CURRENT_VERSION`。
+
+此外，建议律师以界面展示版本为准，核实完整段落是否传达了全部约束条件（尤其是"已消耗点数不予退还"这一前置说明在 ARB 中未单独列出）。
 
 ---
 

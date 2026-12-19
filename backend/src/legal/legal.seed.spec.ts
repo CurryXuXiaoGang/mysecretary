@@ -221,11 +221,12 @@ describe('English legal documents', () => {
     expect(read(`${type}.en.html`)).not.toMatch(/[一-鿿]/);
   });
 
-  it('如实说明数据存放在新加坡、位于中国大陆以外，不再提阿里云或微信', () => {
+  it('如实说明数据存放在新加坡、位于中华人民共和国境外（不缩为"mainland China"），不再提阿里云或微信', () => {
     for (const name of ['privacy.en.html', 'terms.en.html']) {
       const html = read(name);
       expect(html).toContain('Singapore');
-      expect(html).toMatch(/outside (of )?(mainland )?China/i);
+      expect(html).toMatch(/outside (of )?the (territory of the )?People's Republic of China/i);
+      expect(html).not.toMatch(/outside mainland China/i);
       expect(html).not.toMatch(/Alibaba|Aliyun|WeChat|Tenpay/i);
     }
   });
