@@ -44,8 +44,11 @@ void main() {
     // 刚构造完，load() 还在进行中
     expect(n.state.loading, isTrue);
     // 等构造函数里的 load() 完成
-    // Dio v5 每个拦截器用 Future(callback)=Timer.run，需多个事件循环轮次；50ms 足够
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    // 有上限的轮询：避免全套测试并发跑时固定等待不够用的问题
+    final sw = Stopwatch()..start();
+    while (n.state.loading && sw.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     expect(n.state.plugins.length, 1);
     expect(n.state.plugins.first.id, 'ai-news');
     expect(n.state.loading, isFalse);
