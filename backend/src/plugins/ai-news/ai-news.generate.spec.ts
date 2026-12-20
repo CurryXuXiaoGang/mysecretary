@@ -113,6 +113,26 @@ describe.skipIf(!ds)('AiNewsGenerator', () => {
       expect(await store.get(userId)).toBeNull();
     });
 
+    // ①.5 候选列表为空 → empty，不调用模型，不查余额，不扣点，不写库
+    it('candidates.candidates() 返回 [] → empty，不调模型、不查余额、不扣点、不写库', async () => {
+      const model = makeModel([]);
+      const hasBalanceSpy = vi.fn().mockResolvedValue(true);
+      const consumeSpy = vi.fn();
+      const gen = new AiNewsGenerator(
+        model,
+        makeCandidates([]),
+        store,
+        { hasBalance: hasBalanceSpy, consume: consumeSpy },
+        5,
+      );
+      const r = await gen.ensure(ctx);
+      expect(r.status).toBe('empty');
+      expect(model.invoke).not.toHaveBeenCalled();
+      expect(hasBalanceSpy).not.toHaveBeenCalled();
+      expect(consumeSpy).not.toHaveBeenCalled();
+      expect(await store.get(userId)).toBeNull();
+    });
+
     // ② 余额为零 → insufficient，不调用模型
     it('② 余额为零 → insufficient，模型不被调用', async () => {
       const model = makeModel([]);
