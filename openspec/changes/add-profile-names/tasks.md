@@ -4,7 +4,7 @@
 
 ## 1. 数据库
 
-- [ ] 1.1 新增迁移 `backend/migrations/2026-12-20-assistant-name.sql`：`ALTER TABLE users ADD COLUMN IF NOT EXISTS assistant_name varchar(64)`，`User` 实体加 `assistantName`（可空）；验证：参照 `user-language.migration.spec.ts` 新增迁移测试，在测试库上连续执行两次都成功，文件小于 5000 字节，老用户行的 `assistant_name` 为空
+- [x] 1.1 新增迁移 `backend/migrations/2026-12-20-assistant-name.sql`：`ALTER TABLE users ADD COLUMN IF NOT EXISTS assistant_name varchar(64)`，`User` 实体加 `assistantName`（可空）；验证：参照 `user-language.migration.spec.ts` 新增迁移测试，在测试库上连续执行两次都成功，文件小于 5000 字节，老用户行的 `assistant_name` 为空
 - [ ] 1.2 新增迁移 `backend/migrations/2026-12-20-clear-auto-nicknames.sql`：只把 `email IS NOT NULL` 且昵称等于 `left(split_part(email,'@',1),64)` 的行置空；验证：迁移测试覆盖四种行——昵称等于邮箱前缀的被清空、用户改过的不同昵称保持不变、邮箱为空的旧微信账号保持不变、已注销账号保持不变——并且连续执行两次结果一致，文件小于 5000 字节
 - [ ] 1.3 把两个迁移登记到 `docs/database.md` 的迁移表，在 `users` 表描述里补 `assistant_name`，在注销清除清单里补秘书名字；验证：`grep` 能找到两个文件名、`assistant_name`，注销那段列出了秘书名字
 
