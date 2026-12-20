@@ -24,12 +24,25 @@ import { User } from '../users/entities/user.entity';
 import { HumanMessage, AIMessage, SystemMessage, AIMessageChunk, ToolMessage } from '@langchain/core/messages';
 import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
-import { claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText } from './claim-guard';
+import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt } from './claim-guard';
 import { t } from '../i18n/messages';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
 
 const IMAGE_BUSY_RESULT = `${IMAGE_PREFIX}BUSY`;
+
+// 工具参数里标题的说明：中文逐字保持原样；英文要求标题用用户写这句话的语言，否则模型会照着中文的工具说明把英文输入存成中文标题
+const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub: string }> = {
+  zh: { create: '任务标题', update: '新标题', sub: '子任务标题' },
+  en: {
+    create: 'Task title. Write it in the same language the user used for it: an English message gets an English title (never translate it into Chinese), a Chinese message keeps its Chinese title',
+    update: 'New title, in the same language the user used for it (never translate English into Chinese)',
+    sub: "Sub-task title, in the same language as the user's message (an English goal gets English titles)",
+  },
+};
+
+// 会改动任务的工具；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
+const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change']);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -167,7 +180,7 @@ export class LlmService {
         description: '创建任意层级（年/月/周/日）的新任务',
         schema: z.object({
           level: z.number().describe('任务层级: 1=年 2=月 3=周 4=日'),
-          title: z.string().describe('任务标题'),
+          title: z.string().describe(TITLE_DESCRIPTIONS[language].create),
           period_start: z.string().describe('覆盖起始日期 YYYY-MM-DD'),
           period_end: z.string().describe('覆盖结束日期 YYYY-MM-DD，日级别与period_start相同'),
           parent_id: z.string().optional().describe('父任务ID，日级别任务可为空'),
@@ -198,7 +211,7 @@ export class LlmService {
         description: '修改任意层级任务的字段（标题、时间、状态等）',
         schema: z.object({
           task_id: z.string().describe('要修改的任务ID'),
-          title: z.string().optional().describe('新标题'),
+          title: z.string().optional().describe(TITLE_DESCRIPTIONS[language].update),
           status: z.number().optional().describe('状态: 1=未完成/进行中 2=已完成 3=已取消'),
           start_time: z.string().optional().describe('日级别专用: 开始时间 HH:MM'),
           end_time: z.string().optional().describe('日级别专用: 结束时间 HH:MM'),
@@ -257,7 +270,7 @@ export class LlmService {
         schema: z.object({
           parent_task_id: z.string().describe('父任务ID'),
           sub_tasks: z.array(z.object({
-            title: z.string().describe('子任务标题'),
+            title: z.string().describe(TITLE_DESCRIPTIONS[language].sub),
             date: z.string().describe('日期 YYYY-MM-DD'),
             start_time: z.string().optional().describe('开始时间 HH:MM'),
             end_time: z.string().optional().describe('结束时间 HH:MM'),
@@ -495,6 +508,8 @@ export class LlmService {
     const MAX_ROUNDS = 10;
     // 这一轮（用户这条消息）里成功调用过多少次工具；为 0 时模型说「办好了」是不可信的
     let successfulToolCalls = 0;
+    // 其中成功改动了任务的次数；只查询过、一次都没改动时，模型说「办好了」同样不可信
+    let successfulMutations = 0;
     // 这一轮有没有调用过撤销工具（即使返回「没有可以撤销的修改」）；调用过就不再按撤销类说法纠正
     let undoCalledThisTurn = false;
     let correctionUsed = false;
@@ -514,11 +529,14 @@ export class LlmService {
       const claimsUndo = claimsUndoChange(text, language);
       const claimsOtherChangeNow = claimsOtherChange(text, language, webSearchSucceeded);
       const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
-      if (!hasCalls && successfulToolCalls === 0 && claimsWithoutAction) {
+      const noToolWorked = successfulToolCalls === 0;
+      const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
+      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup)) {
         if (!correctionUsed) {
           correctionUsed = true;
-          this.logger.warn(`模型没有调用工具就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
-          messages.push(new HumanMessage(correctionPrompt(language)));
+          this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
+          messages.push(new HumanMessage(noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
@@ -550,7 +568,10 @@ export class LlmService {
             if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;
             if (toolSucceeded(result)) {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
-              else successfulToolCalls++;
+              else {
+                successfulToolCalls++;
+                if (TASK_MUTATION_TOOLS.has(toolCall.name)) successfulMutations++;
+              }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;
           } catch (e) {

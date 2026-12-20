@@ -107,6 +107,11 @@ class ApiService implements BillingApi {
     await _storage.deleteAll();
   }
 
+  // 语音转写走 WebSocket，不经过 dio 的拦截器，需要自己取令牌、自己刷新
+  Future<String?> readAccessToken() => _storage.read(key: 'access_token');
+
+  Future<bool> refreshAccessToken() => _refreshToken();
+
   Future<bool> hasValidToken() async {
     final token = await _storage.read(key: 'access_token');
     return token != null;

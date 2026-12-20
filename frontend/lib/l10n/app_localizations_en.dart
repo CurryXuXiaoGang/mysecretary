@@ -232,32 +232,36 @@ class AppLocalizationsEn extends AppLocalizations {
       'That\'s too long. Shorten it or split it into a few messages.';
 
   @override
-  String chatReleaseToSend(int seconds) {
-    return 'Release to send ${seconds}s';
+  String voiceStatusRecording(int seconds) {
+    return 'Release to finish, swipe up to cancel · ${seconds}s';
   }
 
   @override
-  String get chatAndroidMicTooltip =>
-      'Use the microphone on your keyboard for voice input';
+  String get voiceStatusCancel => 'Release to cancel';
 
   @override
-  String get chatAndroidMicHint =>
-      'Tap the 🎤 microphone at the bottom right of your keyboard for voice input';
+  String get voiceStatusProcessing => 'Processing…';
 
   @override
-  String chatVoiceUnavailable(String detail) {
-    return 'Voice input isn\'t available: $detail';
-  }
+  String get voiceErrorPermission =>
+      'Microphone access is required for voice input. Please enable it in system settings.';
 
   @override
-  String get voiceUnavailable => 'Voice input isn\'t available';
+  String get voiceErrorBusy =>
+      'Voice service is busy. Try again later or use the keyboard.';
 
   @override
-  String get voiceReasonPermission =>
-      'Speech recognition permission was denied';
+  String get voiceErrorNoSound => 'Nothing heard. Please try again.';
 
   @override
-  String get voicePrompt => 'Speak now…';
+  String get voiceErrorUnavailable =>
+      'Voice recognition is temporarily unavailable. Use the keyboard instead.';
+
+  @override
+  String get voiceErrorEmpty => 'Couldn\'t catch that. Please try again.';
+
+  @override
+  String get voiceErrorLimit => '60-second limit reached';
 
   @override
   String get chatProactiveLabel => 'Smart greeting';
@@ -313,8 +317,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# items',
-      one: '# item',
+      other: '$count items',
+      one: '$count item',
     );
     return '$_temp0';
   }
@@ -521,8 +525,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       balance,
       locale: localeName,
-      other: '# points',
-      one: '# point',
+      other: '$balance points',
+      one: '$balance point',
     );
     return '$_temp0';
   }
@@ -532,8 +536,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# AI replies',
-      one: '# AI reply',
+      other: '$count AI replies',
+      one: '$count AI reply',
     );
     return '≈ $_temp0';
   }
@@ -902,8 +906,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       balance,
       locale: localeName,
-      other: '# points',
-      one: '# point',
+      other: '$balance points',
+      one: '$balance point',
     );
     return '$_temp0';
   }
@@ -913,8 +917,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# AI replies',
-      one: '# AI reply',
+      other: '$count AI replies',
+      one: '$count AI reply',
     );
     return '≈ $_temp0';
   }
@@ -1054,8 +1058,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       points,
       locale: localeName,
-      other: '# points',
-      one: '# point',
+      other: '$points points',
+      one: '$points point',
     );
     return '$_temp0';
   }

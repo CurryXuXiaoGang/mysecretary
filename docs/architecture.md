@@ -6,11 +6,11 @@
 
 | 层 | 选型 |
 |---|---|
-| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts / speech_to_text（语音）、webview_flutter（协议页）、url_launcher（在系统浏览器打开链接）、tobias（支付宝 SDK，仅 Android） |
+| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts（朗读）、record（麦克风 PCM 流）、web_socket_channel（语音转写连接）、webview_flutter（协议页）、url_launcher（在系统浏览器打开链接）、tobias（支付宝 SDK，仅 Android） |
 | 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
-| 外部服务 | AWS SES（验证码邮件）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
+| 外部服务 | AWS SES（验证码邮件）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
 | 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
 | 部署 | bash 脚本 + CloudFormation（三个栈，第三个是可选的错误分诊）、Docker |
 | 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
@@ -158,6 +158,8 @@ frontend/lib/
 ```
 
 聊天页是主界面：发消息后以 SSE 读取 `text`、`status`（顶部状态行显示联网进度）、`tool_result`、`done`、`error` 五类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
+
+按住说话：手机把麦克风音频（16kHz、单声道、16 位 PCM）经 WebSocket（`/api/voice/transcribe`，握手带访问令牌）发给后端，后端转给 Amazon Transcribe 流式识别（新加坡区；识别语言不看界面语言，默认中文加英文由 AWS 逐段判断，协议里没有语言字段），中间结果和定稿文字原路推回，输入框边说边出字；松开后全文留在输入框里，用户可以修改，点发送才发出文字（`inputType: 2`）。音频只在内存中转发，不落盘、不进日志；每个用户同一时刻最多一路，单次最长 60 秒。
 
 任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（只在 Android，需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧通知再重排，所以聊天里改了任务、或在详情页和日历页勾选了完成，通知都会跟着变（勾选只重取任务并重排通知，不重写系统日历、不上报同步确认）；夜间排期只补新日子、不改已有任务，所以已排的通知不会因它过期；它补上的新任务要等用户下次打开 App 才有通知。点通知打开该任务的详情页。
 
