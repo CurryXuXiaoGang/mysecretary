@@ -59,6 +59,7 @@ class VoiceInputController {
     required this.connector,
     required this.tokens,
     this.releaseWait = const Duration(seconds: 3),
+    this.connectWait = const Duration(seconds: 10),
     this.maxDuration = const Duration(seconds: 60),
   });
 
@@ -66,6 +67,7 @@ class VoiceInputController {
   final VoiceConnector connector;
   final VoiceTokens tokens;
   final Duration releaseWait;
+  final Duration connectWait;
   final Duration maxDuration;
 
   final ValueNotifier<VoiceInputState> state = ValueNotifier(const VoiceInputState());
@@ -186,7 +188,8 @@ class VoiceInputController {
     if (rest != null) _sendOrBuffer(rest);
     _released = true;
     if (_ready) _sendStop();
-    _releaseTimer = Timer(releaseWait, () => _commitCurrent(gen));
+    // 还没连上时多等一会儿：跨境网络或刚从后台回来，连接可能要好几秒，音频已经缓存着
+    _releaseTimer = Timer(_ready ? releaseWait : connectWait, () => _commitCurrent(gen));
   }
 
   // 握手被服务端拒绝（令牌过期）时刷新一次令牌再连一次；网络不通不重试
@@ -240,7 +243,12 @@ class VoiceInputController {
           }
         }
         _buffered.clear();
-        if (_released) _sendStop();
+        if (_released) {
+          _sendStop();
+          // 从连上这一刻起，重新给服务端 releaseWait 的时间出结果
+          _releaseTimer?.cancel();
+          _releaseTimer = Timer(releaseWait, () => _commitCurrent(gen));
+        }
       case VoicePartial(:final segment, :final text):
         _assembler.onPartial(segment, text);
         state.value = state.value.copyWith(text: _assembler.text);
@@ -268,6 +276,11 @@ class VoiceInputController {
 
   void _commitCurrent(int gen) {
     if (gen != _generation || state.value.phase != VoicePhase.finishing) return;
+    // 一直没连上，不能说成「没听清」
+    if (!_ready) {
+      _finish(gen, const VoiceFailed(VoiceFailure.unavailable));
+      return;
+    }
     final text = _assembler.text;
     _finish(gen, text.isEmpty ? const VoiceEmpty() : VoiceCommitted(text, hitLimit: _hitLimit));
   }
