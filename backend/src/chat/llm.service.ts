@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { ChatOpenAI } from '@langchain/openai';
@@ -8,6 +8,9 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
 import { TaskChangeContext } from '../tasks/task-undo.service';
+import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
+import { PluginProvider } from '../plugins/plugin.types';
+import type { PluginCardRecord } from '../plugins/plugin-output';
 import { UsersService } from '../users/users.service';
 // 机器人功能暂时从后端移除，今后放到单独的容器里（见 openspec/changes/deploy-backend-to-aws）；源码保留在 robot/、arm/、camera/
 // import { RobotService } from '../robot/robot.service';
@@ -91,6 +94,7 @@ export class LlmService {
     private readonly configService: ConfigService,
     private readonly tasksService: TasksService,
     private readonly usersService: UsersService,
+    @Optional() private readonly pluginBridge?: PluginChatBridge,
     // private readonly robotService: RobotService,
     // private readonly armService: ArmService,
     // private readonly cameraService: CameraService,
@@ -135,7 +139,12 @@ export class LlmService {
     });
   }
 
-  buildTools(user: User, sourceMessageId?: string | null) {
+  buildTools(
+    user: User,
+    sourceMessageId?: string | null,
+    plugins: PluginProvider[] = [],
+    pluginCards: PluginCardRecord[] = [],
+  ) {
     const userId = user.id;
     const change: TaskChangeContext = {
       userId,
@@ -415,10 +424,11 @@ export class LlmService {
     );
     */
 
-    return [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
+    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards) ?? [];
+    return [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool, ...pluginTools /*, controlRobotTool, controlArmTool, captureImageTool */];
   }
 
-  buildSystemPrompt(user: User): string {
+  buildSystemPrompt(user: User, plugins: PluginProvider[] = []): string {
     const now = new Date();
     const tz = user.timezone || 'Asia/Shanghai';
     const dateStr = now.toLocaleDateString('zh-CN', { timeZone: tz, year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
@@ -426,12 +436,13 @@ export class LlmService {
     const habitSection = user.userPromptHabit
       ? `\n═══ 用户个人信息 ═══\n${user.userPromptHabit}\n`
       : '';
+    const pluginSection = this.pluginBridge?.promptSection(plugins) ?? '';
 
     return `你是用户的私人秘书。说话简短、口语化，像发微信一样，能一句说清就不说两句。
 
 当前时间：${dateStr} ${timeStr}
 睡眠时段：${user.sleepStartTime}–${user.sleepEndTime}（排期避开）
-工作时段：${user.workStartTime}–${user.workEndTime}${habitSection}
+工作时段：${user.workStartTime}–${user.workEndTime}${habitSection}${pluginSection}
 
 ═══ 处理任务的规则 ═══
 
@@ -515,10 +526,12 @@ export class LlmService {
     userMessage: string,
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     sourceMessageId?: string | null,
+    pluginCards: PluginCardRecord[] = [],
   ): AsyncGenerator<string> {
-    const tools = this.buildTools(user, sourceMessageId);
+    const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
+    const tools = this.buildTools(user, sourceMessageId, plugins, pluginCards);
     const llmWithTools = this.llm.bindTools(tools);
-    const systemPrompt = this.buildSystemPrompt(user);
+    const systemPrompt = this.buildSystemPrompt(user, plugins);
 
     // 构建消息列表，贯穿整个 agentic loop
     const messages: (SystemMessage | HumanMessage | AIMessage | AIMessageChunk | ToolMessage)[] = [
