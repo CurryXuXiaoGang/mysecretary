@@ -31,16 +31,54 @@ function setup(source: () => AsyncIterable<unknown>, config: Record<string, unkn
 describe('AwsTranscribeEngine', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('用 zh-CN、16kHz 的 PCM 开流，默认开启中档稳定化', async () => {
+  it('默认用 16kHz 的 PCM 开流、开启中档稳定化，并让 AWS 在中文和英文之间自动识别（支持中英混说）', async () => {
     const { engine, sent, callbacks } = setup(() => stream([]));
     await engine.open(callbacks);
     expect(sent[0].command.input).toMatchObject({
-      LanguageCode: 'zh-CN',
+      IdentifyMultipleLanguages: true,
+      LanguageOptions: 'zh-CN,en-US',
+      PreferredLanguage: 'zh-CN',
       MediaEncoding: 'pcm',
       MediaSampleRateHertz: 16000,
       EnablePartialResultsStabilization: true,
       PartialResultsStability: 'medium',
     });
+    expect(sent[0].command.input).not.toHaveProperty('LanguageCode');
+  });
+
+  it('只配置一种语言时回到固定语言，不做语言识别', async () => {
+    const { engine, sent, callbacks } = setup(() => stream([]), { aws_transcribe: { languages: 'zh-CN' } });
+    await engine.open(callbacks);
+    expect(sent[0].command.input.LanguageCode).toBe('zh-CN');
+    for (const key of ['IdentifyMultipleLanguages', 'LanguageOptions', 'PreferredLanguage']) {
+      expect(sent[0].command.input).not.toHaveProperty(key);
+    }
+  });
+
+  it('语言可以写成逗号分隔的字符串或 YAML 列表，去掉空白和重复', async () => {
+    const asString = setup(() => stream([]), { aws_transcribe: { languages: ' en-US , zh-CN,,en-US ' } });
+    await asString.engine.open(asString.callbacks);
+    expect(asString.sent[0].command.input.LanguageOptions).toBe('en-US,zh-CN');
+
+    const asList = setup(() => stream([]), { aws_transcribe: { languages: ['zh-CN', 'en-US', 'ja-JP'] } });
+    await asList.engine.open(asList.callbacks);
+    expect(asList.sent[0].command.input.LanguageOptions).toBe('zh-CN,en-US,ja-JP');
+  });
+
+  it('优先语言取配置值；不在语言列表里时用列表的第一个', async () => {
+    const preferEn = setup(() => stream([]), { aws_transcribe: { preferred_language: 'en-US' } });
+    await preferEn.engine.open(preferEn.callbacks);
+    expect(preferEn.sent[0].command.input.PreferredLanguage).toBe('en-US');
+
+    const notListed = setup(() => stream([]), { aws_transcribe: { languages: 'en-US,ja-JP', preferred_language: 'zh-CN' } });
+    await notListed.engine.open(notListed.callbacks);
+    expect(notListed.sent[0].command.input.PreferredLanguage).toBe('en-US');
+  });
+
+  it('语言配置为空时用默认的中文加英文', async () => {
+    const { engine, sent, callbacks } = setup(() => stream([]), { aws_transcribe: { languages: ' , ' } });
+    await engine.open(callbacks);
+    expect(sent[0].command.input.LanguageOptions).toBe('zh-CN,en-US');
   });
 
   it('配置成 off 时不开稳定化', async () => {

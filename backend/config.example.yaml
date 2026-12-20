@@ -107,6 +107,11 @@ aws_ses:
 # 需要 transcribe:StartStreamTranscription 权限。整节都可以不写，不写时用下面的默认值。
 aws_transcribe:
   region: "ap-southeast-1"
+  # 识别哪些语言，逗号分隔（也可以写成 YAML 列表）。两种以上时 AWS 会逐段判断说的是哪种，中英混着说也能转写；
+  # 只写一种（例如 "zh-CN"）就固定用它，不做语言判断。默认 "zh-CN,en-US"。
+  languages: "zh-CN,en-US"
+  # 多语言时优先猜测的语言，要在 languages 里，否则用 languages 的第一个。可以加快开头一两个词的判断。
+  preferred_language: "zh-CN"
   # 部分结果稳定化：low | medium | high；high 出字更快但略不准；off 关闭。
   partial_results_stability: "medium"
 
