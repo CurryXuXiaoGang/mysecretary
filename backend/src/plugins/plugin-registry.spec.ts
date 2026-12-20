@@ -9,6 +9,7 @@ function makeCapability(name: string, description: string): PluginCapability {
   return {
     name,
     description: { zh: description, en: description },
+    changesData: false,
     schema: z.object({}),
     invoke: async () => ({ result: {} }),
   };
@@ -160,5 +161,20 @@ describe('PluginRegistry 校验中英文两份登记表文字', () => {
     const cap = { ...makeFakeCapability('do_thing', { result: {} }), description: { zh: '说明', en: 'a'.repeat(201) } };
     const p = new FakePluginProvider({ id: 'cap-en', capabilities: [cap] });
     expect(() => new PluginRegistry([p])).toThrow(/英文说明超过 200 字/);
+  });
+});
+
+describe('PluginRegistry 要求每项能力声明会不会改动数据', () => {
+  it('没有声明 changesData：抛错，消息里写明插件、能力和字段', () => {
+    const cap = { ...makeFakeCapability('do_thing', { result: {} }) } as Record<string, unknown>;
+    delete cap.changesData;
+    const p = new FakePluginProvider({ id: 'no-flag', capabilities: [cap as never] });
+    expect(() => new PluginRegistry([p])).toThrow(/no-flag.*do_thing.*changesData/);
+  });
+
+  it('声明为 true 或 false 都通过', () => {
+    const a = new FakePluginProvider({ id: 'writes', capabilities: [makeFakeCapability('add_note', { result: {} }, true)] });
+    const b = new FakePluginProvider({ id: 'reads', capabilities: [makeFakeCapability('search', { result: {} }, false)] });
+    expect(() => new PluginRegistry([a, b])).not.toThrow();
   });
 });

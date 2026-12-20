@@ -62,6 +62,9 @@ function validateProviders(providers: PluginProvider[]): void {
       if (!CAPABILITY_NAME_RE.test(cap.name)) {
         throw new Error(`插件 "${id}" 能力名 "${cap.name}" 不合格：必须匹配 ^[a-z][a-z0-9_]{0,30}$`);
       }
+      if (typeof cap.changesData !== 'boolean') {
+        throw new Error(`插件 "${id}" 能力 "${cap.name}" 没有声明会不会改动数据（changesData）`);
+      }
       checkLocalized(id, `能力 "${cap.name}" 的说明`, cap.description);
       for (const [lang, langLabel] of LANGS) {
         const len = cap.description[lang].length;

@@ -75,6 +75,15 @@ export class PluginChatBridge {
     );
   }
 
+  /** 声明会改动数据的能力对应的工具名；这些工具成功后按"改动过"计入「声称办好」的检查 */
+  dataChangingToolNames(providers: PluginProvider[]): Set<string> {
+    return new Set(
+      providers.flatMap((p) =>
+        p.capabilities.filter((c) => c.changesData).map((c) => toolNameFor(p.manifest.id, c.name)),
+      ),
+    );
+  }
+
   /**
    * 生成系统提示里"已安装插件"一节的文本。
    * 没有插件时返回空字符串。

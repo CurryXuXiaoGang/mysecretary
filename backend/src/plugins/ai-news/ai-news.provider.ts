@@ -114,6 +114,7 @@ export class AiNewsProvider implements PluginProvider {
     {
       name: 'today',
       description: { zh: '查看今日 AI 新闻', en: "Get today's AI news" },
+      changesData: false,
       schema: z.object({}),
       invoke: async (ctx: PluginUserContext): Promise<CapabilityResult> => {
         const outcome = await this.generator.ensure(ctx);

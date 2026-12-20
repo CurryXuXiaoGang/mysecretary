@@ -29,6 +29,7 @@ const fakeProvider = {
     {
       name: 'check_news',
       description: { zh: '查看今日 AI 新闻', en: "Get today's AI news" },
+      changesData: false,
       schema: z.object({ date: z.string().optional() }),
     },
   ],
@@ -204,6 +205,7 @@ describe('LlmService.buildTools 追加插件工具', () => {
       );
     }),
     promptSection: vi.fn(() => ''),
+    dataChangingToolNames: vi.fn(() => new Set<string>()),
   });
 
   async function buildWithBridge(bridge: ReturnType<typeof makeBridge> | null) {
@@ -261,5 +263,23 @@ describe('LlmService.buildTools 追加插件工具', () => {
     }
     expect(bridge.installedFor).toHaveBeenCalledTimes(1);
     expect(bridge.buildTools).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('PluginChatBridge.dataChangingToolNames', () => {
+  it('只返回声明会改动数据的能力对应的工具名', () => {
+    const provider = {
+      manifest: { id: 'my-notes', name: { zh: '笔记', en: 'Notes' }, intro: { zh: '记笔记', en: 'Notes' } },
+      capabilities: [
+        { name: 'add_note', description: { zh: '记一条', en: 'Add a note' }, schema: z.object({}), changesData: true },
+        { name: 'search', description: { zh: '搜笔记', en: 'Search notes' }, schema: z.object({}), changesData: false },
+      ],
+    };
+    const bridge = new PluginChatBridge({} as never);
+    expect([...bridge.dataChangingToolNames([provider] as never[])]).toEqual(['plugin_my_notes__add_note']);
+  });
+
+  it('没装插件时为空集合', () => {
+    expect(new PluginChatBridge({} as never).dataChangingToolNames([]).size).toBe(0);
   });
 });

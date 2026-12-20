@@ -492,6 +492,8 @@ export class LlmService {
     pluginCards: PluginCardRecord[] = [],
   ): AsyncGenerator<string> {
     const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
+    // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
+    const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
     const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards);
     const llmWithTools = this.llm.bindTools(tools);
     const systemPrompt = this.buildSystemPrompt(user, language, plugins);
@@ -570,7 +572,7 @@ export class LlmService {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
               else {
                 successfulToolCalls++;
-                if (TASK_MUTATION_TOOLS.has(toolCall.name)) successfulMutations++;
+                if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
               }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;

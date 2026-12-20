@@ -92,10 +92,12 @@ export class FakePluginProvider implements PluginProvider {
 export function makeFakeCapability(
   name: string,
   result: FakeResponse<CapabilityResult>,
+  changesData = false,
 ): PluginCapability {
   return {
     name,
     description: { zh: '测试能力', en: 'Test capability' },
+    changesData,
     schema: z.object({}),
     invoke: (_ctx, _args) => resolveResponse(result),
   };

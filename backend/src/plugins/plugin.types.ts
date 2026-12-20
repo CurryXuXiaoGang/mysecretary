@@ -26,6 +26,8 @@ export interface CapabilityResult { result: Record<string, unknown>; card?: unkn
 export interface PluginCapability {
   name: string;
   description: Localized;
+  // 会不会改动数据（写第三方、改用户的东西）。true 的成功调用在「声称办好」检查里与任务修改工具同等对待
+  changesData: boolean;
   schema: z.ZodObject<z.ZodRawShape>;
   invoke(ctx: PluginUserContext, args: Record<string, unknown>): Promise<CapabilityResult>;
 }

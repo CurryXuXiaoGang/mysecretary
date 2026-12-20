@@ -442,19 +442,20 @@ describe('LlmService.streamChat：插件工具失败后声称办好的护栏', (
     userPromptHabit: null,
   } as never;
 
-  // 假插件桥：buildTools 返回一个名为 plugin_ai_news__check_news 的工具
-  // invokeResult 控制工具执行后返回什么（成功或错误 JSON）
-  function makeFakeBridge(invokeResult: () => Promise<string>) {
+  // 假插件桥：buildTools 返回一个工具，invokeResult 控制工具执行后返回什么（成功或错误 JSON）
+  // opts.toolName 指定工具名（默认 plugin_ai_news__check_news）；opts.changesData 指定是否改动数据
+  function makeFakeBridge(
+    invokeResult: () => Promise<string>,
+    opts: { toolName?: string; changesData?: boolean } = {},
+  ) {
+    const toolName = opts.toolName ?? 'plugin_ai_news__check_news';
     return {
       installedFor: vi.fn(async () => [{}]),
       buildTools: vi.fn((_user: unknown, _providers: unknown, _cards: unknown) => [
-        tool(invokeResult, {
-          name: 'plugin_ai_news__check_news',
-          description: '查看今日 AI 新闻',
-          schema: z.object({}),
-        }),
+        tool(invokeResult, { name: toolName, description: '测试插件能力', schema: z.object({}) }),
       ]),
       promptSection: vi.fn(() => ''),
+      dataChangingToolNames: vi.fn(() => (opts.changesData ? new Set([toolName]) : new Set<string>())),
     };
   }
 
@@ -538,18 +539,36 @@ describe('LlmService.streamChat：插件工具失败后声称办好的护栏', (
     expect(correctionText).toContain('如果是插件的能力没有办成，如实告诉用户没有办成，不要改用任务工具代替。');
   });
 
-  it('插件工具成功（没有 error 字段）后模型说"记好了"：原样发出，不触发纠正', async () => {
-    const bridge = makeFakeBridge(async () => JSON.stringify({ title: '今日 AI 新闻', items: ['新闻A'] }));
+  it('会改动数据的插件工具成功后说"记好了"：原样发出，不触发纠正', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ saved: true }), {
+      toolName: 'plugin_my_notes__add_note',
+      changesData: true,
+    });
+    const svc = await buildWithBridge(bridge);
+
+    script = [callTool('plugin_my_notes__add_note', {}), reply('记好了：明天带合同')];
+
+    const { text } = await run(svc, '记一下明天带合同');
+
+    expect(text).toBe('记好了：明天带合同');
+    expect(invokeCalls).toHaveLength(2); // 没有纠正，只调用两次模型
+  });
+
+  it('只成功调用过只读插件工具就说"已经帮你删了"：按只查询过纠正一次', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ items: ['新闻A'] }));
     const svc = await buildWithBridge(bridge);
 
     script = [
       callTool('plugin_ai_news__check_news', {}),
-      reply('记好了：这是今日的 AI 新闻'),
+      reply('已经帮你删了'),
+      reply('今天的 AI 新闻是新闻A，删除的事我还没做。'),
     ];
 
-    const { text } = await run(svc, '帮我查今日新闻');
+    const { text } = await run(svc, '看下新闻，顺便把明天的会删了');
 
-    expect(text).toBe('记好了：这是今日的 AI 新闻');
-    expect(invokeCalls).toHaveLength(2); // 没有纠正，只调用两次模型
+    expect(text).not.toContain('已经帮你删了');
+    expect(invokeCalls).toHaveLength(3); // 1=原始调用 2=工具之后 3=纠正之后
+    const correction = String((invokeCalls[2][invokeCalls[2].length - 1] as { content: unknown }).content);
+    expect(correction).toContain('你这一轮只查询了任务');
   });
 });
