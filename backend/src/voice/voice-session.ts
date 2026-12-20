@@ -27,11 +27,22 @@ export const DEFAULT_VOICE_LIMITS: VoiceLimits = {
   finishTimeoutMs: 5_000,
 };
 
+// 只有数字，不含音频和识别文字：线上排查「没听清」要知道音频有没有送上来、是不是静音、有没有出结果
+export interface VoiceSessionInfo {
+  durationMs: number;
+  outcome: string;
+  startAfterMs: number | null;
+  audioBytes: number;
+  audioPeak: number;
+  results: number;
+  textChars: number;
+}
+
 export interface VoiceSessionDeps {
   engine: SpeechEngine;
   transport: VoiceTransport;
   limits?: VoiceLimits;
-  onClosed(info: { durationMs: number; outcome: string }): void;
+  onClosed(info: VoiceSessionInfo): void;
 }
 
 type Phase = 'awaiting_start' | 'opening' | 'streaming' | 'finishing' | 'closed';
@@ -50,6 +61,11 @@ export class VoiceSession {
   private stopRequested: StopReason | null = null;
   private finishReason: StopReason = 'stop';
   private startedAt = 0;
+  private readonly createdAt = Date.now();
+  private startAfterMs: number | null = null;
+  private audioBytes = 0;
+  private audioPeak = 0;
+  private results = 0;
   private startTimer: NodeJS.Timeout | undefined;
   private openTimer: NodeJS.Timeout | undefined;
   private idleTimer: NodeJS.Timeout | undefined;
@@ -88,10 +104,12 @@ export class VoiceSession {
 
   handleBinary(chunk: Buffer): void {
     if (this.current === 'opening') {
+      this.recordAudio(chunk);
       if (this.pendingAudio.length < MAX_PENDING_CHUNKS) this.pendingAudio.push(chunk);
       return;
     }
     if (this.current !== 'streaming' || !this.engineSession) return;
+    this.recordAudio(chunk);
     this.engineSession.write(chunk);
     this.armIdleTimer();
   }
@@ -100,11 +118,27 @@ export class VoiceSession {
     this.close('disconnect');
   }
 
+  // 同一用户的新连接来了，而这条连接还没发 start（手机网络慢、用户连按）：让位给新连接
+  replaceIfNotStarted(): boolean {
+    if (this.current !== 'awaiting_start') return false;
+    this.close('replaced');
+    return true;
+  }
+
+  private recordAudio(chunk: Buffer): void {
+    this.audioBytes += chunk.length;
+    for (let i = 0; i + 1 < chunk.length; i += 2) {
+      const level = Math.abs(chunk.readInt16LE(i));
+      if (level > this.audioPeak) this.audioPeak = level;
+    }
+  }
+
   private async start(): Promise<void> {
     if (this.current !== 'awaiting_start') return;
     clearTimeout(this.startTimer);
     this.phase = 'opening';
     this.startedAt = Date.now();
+    this.startAfterMs = this.startedAt - this.createdAt;
     // 开流挂住时没有别的计时器兜底，连接又不一定会断，用户的名额会一直占着
     this.openTimer = setTimeout(() => this.fail('unavailable'), this.limits.idleAudioTimeoutMs);
 
@@ -151,6 +185,7 @@ export class VoiceSession {
 
   private onEngineEvent(event: EngineEvent): void {
     if (this.current !== 'streaming' && this.current !== 'finishing') return;
+    this.results += 1;
     if (event.type === 'final') {
       this.finals[event.segment] = event.text;
       this.currentPartial = '';
@@ -195,6 +230,14 @@ export class VoiceSession {
     this.engineSession?.abort();
     this.pendingAudio = [];
     this.deps.transport.close();
-    this.deps.onClosed({ durationMs: this.startedAt ? Date.now() - this.startedAt : 0, outcome });
+    this.deps.onClosed({
+      durationMs: this.startedAt ? Date.now() - this.startedAt : 0,
+      outcome,
+      startAfterMs: this.startAfterMs,
+      audioBytes: this.audioBytes,
+      audioPeak: this.audioPeak,
+      results: this.results,
+      textChars: this.finals.join('').length,
+    });
   }
 }
