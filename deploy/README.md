@@ -262,7 +262,14 @@ deploy/teardown.sh
 **开启：**
 
 1. 到 https://app.tavily.com 注册，拿到 API key，**先在后台设用量上限和告警**（注册不设限，赠送的 50 点最多可换 3 次快档搜索，约 ¥0.2）。
-2. 在 `deploy/secrets.local.yaml` 里加：
+2. 在 `deploy/secrets.local.yaml` 里加。**这份文件必须是包含线上真值的完整文件**（`deploy/deploy.sh secrets` 会整份覆盖 Secrets Manager 里的 `mysecretary/app-config`）；本机没有这份真值文件时，先把线上的拉下来再追加，不要用 `secrets.example.yaml` 的占位符：
+
+   ```bash
+   aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id mysecretary/app-config \
+     --query SecretString --output text > deploy/secrets.local.yaml && chmod 600 deploy/secrets.local.yaml
+   ```
+
+   然后在末尾追加：
 
    ```yaml
    tavily:
