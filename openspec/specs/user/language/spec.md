@@ -1,12 +1,13 @@
-## Purpose
+# user/language Specification
 
+## Purpose
 规定「我的秘书」支持中文和英文两种语言：用户在哪里选择语言、没选过时默认用哪种、选择怎样随请求到达服务端并影响助手、邮件、协议等所有面向用户的文案，以及 App 名称和系统权限说明怎样跟随手机系统语言。本规范只描述用户和接口看得到的行为，实现方式见设计文档。
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: 支持中文和英文两种语言
 
-App SHALL 支持简体中文（`zh`）和英文（`en`）两种语言，SHALL NOT 提供其他语言。界面文案、助手回复、服务端返回的面向用户的提示和报错、验证码邮件、用户协议和隐私政策、语音识别与语音播报 SHALL 全部跟随当前语言。用户自己写下的内容（任务标题、聊天记录、助手记住的习惯文字）MUST 保持原文，SHALL NOT 因切换语言而被翻译或改写。
+App SHALL 支持简体中文（`zh`）和英文（`en`）两种语言，SHALL NOT 提供其他语言。界面文案、助手回复、服务端返回的面向用户的提示和报错、验证码邮件、用户协议和隐私政策、语音播报 SHALL 全部跟随当前语言。语音识别同时识别中文和英文，不取决于当前语言（见 `voice/input`）。用户自己写下的内容（任务标题、聊天记录、助手记住的习惯文字）MUST 保持原文，SHALL NOT 因切换语言而被翻译或改写。
 
 #### Scenario: 切换到英文后界面为英文
 
@@ -125,12 +126,12 @@ App SHALL 支持简体中文（`zh`）和英文（`en`）两种语言，SHALL NO
 
 ### Requirement: App 名称和系统权限说明跟随手机系统语言
 
-App 在手机桌面上的名称，以及 iOS 的麦克风、语音识别、日历权限说明，SHALL 按手机系统语言显示：系统语言为中文时显示中文（名称"我的秘书"），其余显示英文（名称 `mysecretary`）。这些内容由系统在 App 之外展示，SHALL NOT 受 App 内所选语言影响。App 内部显示的 App 名称 SHALL 跟随 App 内所选语言：中文"我的秘书"，英文 `mysecretary`。
+App 在手机桌面上的名称，以及 iOS 的麦克风、日历权限说明，SHALL 按手机系统语言显示：系统语言为中文时显示中文（名称"我的秘书"），其余显示英文（名称 `mysecretary`）。这些内容由系统在 App 之外展示，SHALL NOT 受 App 内所选语言影响。App 内部显示的 App 名称 SHALL 跟随 App 内所选语言：中文"我的秘书"，英文 `mysecretary`。
 
 #### Scenario: 系统为英文
 
 - **WHEN** 手机系统语言为英文
-- **THEN** 桌面上的 App 名称 SHALL 为 `mysecretary`，iOS 弹出的麦克风和语音识别权限说明 SHALL 为英文
+- **THEN** 桌面上的 App 名称 SHALL 为 `mysecretary`，iOS 弹出的麦克风权限说明 SHALL 为英文
 
 #### Scenario: App 内选择不改变桌面名称
 
