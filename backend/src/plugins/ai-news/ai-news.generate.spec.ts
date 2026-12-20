@@ -278,4 +278,61 @@ describe.skipIf(!ds)('AiNewsGenerator', () => {
       expect(calledWith).toBe(rawTokens);
     });
   });
+
+  describe('按请求语言生成', () => {
+    const makeGenerator = (model: ReturnType<typeof makeModel>) =>
+      new AiNewsGenerator(model, makeCandidates([cand1]), store, makeCredits(), 5);
+
+    it('英文请求：交给模型的提示词要求英文输出，候选行用英文标签', async () => {
+      const model = makeModel([{ title: 'Model X ships', why: 'It matters', link: cand1.link }], 300);
+      const gen = makeGenerator(model);
+      await gen.ensure({ ...ctx, language: 'en' });
+      const [messages] = model.invoke.mock.calls[0];
+      const system = String(messages[0].content);
+      const human = String(messages[1].content);
+      expect(system).toContain('Write in English');
+      expect(system).toContain('at most 80 characters');
+      expect(human).toContain("Today's date:");
+      expect(human).toContain('Title:');
+    });
+
+    it('中文请求：提示词要求用中文写', async () => {
+      const model = makeModel([{ title: 'T', why: 'W', link: cand1.link }], 300);
+      const gen = makeGenerator(model);
+      await gen.ensure({ ...ctx, language: 'zh' });
+      const system = String(model.invoke.mock.calls[0][0][0].content);
+      expect(system).toContain('用中文写');
+      expect(system).toContain('不超过30字');
+    });
+
+    it('英文：标题截到 80 个字符、说明截到 160 个字符', async () => {
+      const model = makeModel([{ title: 'a'.repeat(100), why: 'b'.repeat(200), link: cand1.link }], 300);
+      const gen = makeGenerator(model);
+      const out = await gen.ensure({ ...ctx, language: 'en' });
+      expect(out.status).toBe('ready');
+      if (out.status !== 'ready') return;
+      expect(out.items[0].title).toHaveLength(80);
+      expect(out.items[0].why).toHaveLength(160);
+    });
+
+    it('来源名字取候选原样，不用模型给的', async () => {
+      const model = makeModel([{ title: 'T', why: 'W', source: 'Translated Source', link: cand1.link }], 300);
+      const gen = makeGenerator(model);
+      const out = await gen.ensure({ ...ctx, language: 'en' });
+      if (out.status !== 'ready') throw new Error('应为 ready');
+      expect(out.items[0].source).toBe(cand1.source);
+    });
+
+    // 这条直接通过：它锁定"当天的那一份不因换语言重新生成"（规格 plugin/ai-news「每人每天一份」）
+    it('当天已有中文的一份：英文请求返回它，不调用模型、不扣点', async () => {
+      const zhModel = makeModel([{ title: '中文标题', why: '中文说明', link: cand1.link }], 300);
+      await makeGenerator(zhModel).ensure({ ...ctx, language: 'zh' });
+      const enModel = makeModel([{ title: 'EN', why: 'EN', link: cand1.link }], 300);
+      const out = await makeGenerator(enModel).ensure({ ...ctx, language: 'en' });
+      expect(out.status).toBe('ready');
+      if (out.status !== 'ready') return;
+      expect(out.items[0].title).toBe('中文标题');
+      expect(enModel.invoke).not.toHaveBeenCalled();
+    });
+  });
 });

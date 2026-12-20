@@ -3,11 +3,47 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { dateToCN } from '../../common/date.util';
 import type { CreditService } from '../../billing/credit.service';
+import type { Language } from '../../i18n/language';
 import type { PluginUserContext } from '../plugin.types';
-import type { AiNewsCandidates } from './ai-news.source';
+import type { AiNewsCandidate, AiNewsCandidates } from './ai-news.source';
 import type { AiNewsDigestStore, AiNewsItem } from './ai-news.digest';
 
 export const AI_NEWS_CHAT_MODEL = Symbol('AI_NEWS_CHAT_MODEL');
+
+// 标题和说明的长度上限按语言（规格 plugin/ai-news「生成的内容」）
+const LIMITS: Record<Language, { title: number; why: number }> = {
+  zh: { title: 30, why: 60 },
+  en: { title: 80, why: 160 },
+};
+
+function candidateLine(c: AiNewsCandidate, i: number, language: Language): string {
+  return language === 'en'
+    ? `${i + 1}. Title: ${c.title}, Summary: ${c.summary}, Source: ${c.source}, Link: ${c.link}`
+    : `${i + 1}. 标题：${c.title}，摘要：${c.summary}，来源：${c.source}，链接：${c.link}`;
+}
+
+function systemPromptFor(total: number, count: number, language: Language): string {
+  if (language === 'en') {
+    return (
+      `You are an AI news editor. From the ${total} candidates below, pick at most ${count} of the most noteworthy AI news items, ` +
+      `merging items that report the same event into one. Write in English. Output only a JSON array and nothing else. ` +
+      `Format: [{"title":"title in English, at most 80 characters","why":"one sentence in English on why it matters, at most 160 characters","link":"copied exactly from a candidate"}]. ` +
+      `link must be copied exactly from the candidate list — never make one up.`
+    );
+  }
+  return (
+    `你是 AI 新闻编辑助手。从以下 ${total} 条候选里挑出最多 ${count} 条最值得关注的 AI 新闻，` +
+    `将报道同一事件的条目合并成一条。用中文写。只输出 JSON 数组，不要有任何其他内容。` +
+    `格式：[{"title":"不超过30字的标题","why":"不超过60字的说明","link":"原样复制候选链接"}]。` +
+    `link 必须原样取自候选列表，不能编造。`
+  );
+}
+
+function humanPromptFor(digestDate: string, list: string, language: Language): string {
+  return language === 'en'
+    ? `Today's date: ${digestDate}\n\nCandidates:\n${list}`
+    : `今天的日期：${digestDate}\n\n候选条目：\n${list}`;
+}
 
 export type AiNewsOutcome =
   | { status: 'ready'; items: AiNewsItem[]; generatedAt: Date }
@@ -70,23 +106,12 @@ export class AiNewsGenerator {
     }
 
     try {
-      const links = new Set(cands.map((c) => c.link));
-      const list = cands
-        .map(
-          (c, i) =>
-            `${i + 1}. 标题：${c.title}，摘要：${c.summary}，来源：${c.source}，链接：${c.link}`,
-        )
-        .join('\n');
-      const systemPrompt =
-        `你是 AI 新闻编辑助手。从以下 ${cands.length} 条候选里挑出最多 ${this.count} 条最值得关注的 AI 新闻，` +
-        `将报道同一事件的条目合并成一条。只输出 JSON 数组，不要有任何其他内容。` +
-        `格式：[{"title":"不超过30字的标题","why":"不超过60字的说明","source":"来源名","link":"原样复制候选链接"}]。` +
-        `link 必须原样取自候选列表，不能编造。`;
-      const humanPrompt = `今天的日期：${digestDate}\n\n候选条目：\n${list}`;
-
+      const language = ctx.language;
+      const byLink = new Map(cands.map((c) => [c.link, c]));
+      const list = cands.map((c, i) => candidateLine(c, i, language)).join('\n');
       const response = await this.model.invoke([
-        new SystemMessage(systemPrompt),
-        new HumanMessage(humanPrompt),
+        new SystemMessage(systemPromptFor(cands.length, this.count, language)),
+        new HumanMessage(humanPromptFor(digestDate, list, language)),
       ]);
 
       const text =
@@ -109,14 +134,18 @@ export class AiNewsGenerator {
       }
       if (!Array.isArray(raw)) throw new Error('模型返回的不是数组');
 
+      const limits = LIMITS[language];
       const items: AiNewsItem[] = (raw as Record<string, unknown>[])
-        .filter((item) => typeof item.link === 'string' && links.has(item.link as string))
-        .map((item) => ({
-          title: String(item.title ?? '').slice(0, 30),
-          why: String(item.why ?? '').slice(0, 60),
-          source: String(item.source ?? ''),
-          link: String(item.link),
-        }))
+        .filter((item) => typeof item.link === 'string' && byLink.has(item.link as string))
+        .map((item) => {
+          const cand = byLink.get(item.link as string)!;
+          return {
+            title: String(item.title ?? '').slice(0, limits.title),
+            why: String(item.why ?? '').slice(0, limits.why),
+            source: cand.source,
+            link: cand.link,
+          };
+        })
         .slice(0, this.count);
 
       if (items.length === 0) throw new Error('过滤后无有效条目');
