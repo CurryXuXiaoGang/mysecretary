@@ -22,6 +22,8 @@ import { User } from '../users/entities/user.entity';
 import { HumanMessage, AIMessage, SystemMessage, AIMessageChunk, ToolMessage } from '@langchain/core/messages';
 import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
+import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
+import { promptSafeName } from '../users/profile-name';
 import { claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText } from './claim-guard';
 import { t } from '../i18n/messages';
 
@@ -483,6 +485,8 @@ export class LlmService {
         workStart: user.workStartTime,
         workEnd: user.workEndTime,
         habit: user.userPromptHabit,
+        assistantName: promptSafeName(resolveAssistantName(user.assistantName, language)) ?? DEFAULT_ASSISTANT_NAME[language],
+        userName: promptSafeName(user.nickname),
         searchEnabled: this.searchService.isEnabled(),
       },
       language,
