@@ -8,6 +8,7 @@ class VoiceMicButton extends StatefulWidget {
     super.key,
     required this.recording,
     required this.cancelArmed,
+    required this.busy,
     required this.disabled,
     required this.onStart,
     required this.onEnd,
@@ -18,6 +19,8 @@ class VoiceMicButton extends StatefulWidget {
 
   final bool recording;
   final bool cancelArmed;
+  // 录音或整理结果期间：新的按下要被忽略，不能让它碰到正在进行的这一次
+  final bool busy;
   final bool disabled;
   final VoidCallback onStart;
   final VoidCallback onEnd;
@@ -30,10 +33,14 @@ class VoiceMicButton extends StatefulWidget {
 }
 
 class _VoiceMicButtonState extends State<VoiceMicButton> {
+  // 只跟踪被接受的那一根手指；被忽略的按下，它的移动、抬起、系统取消都不往外传
+  int? _activePointer;
   Offset? _downPosition;
   bool _armed = false;
 
   void _handleDown(PointerDownEvent event) {
+    if (widget.disabled || widget.busy || _activePointer != null) return;
+    _activePointer = event.pointer;
     _downPosition = event.position;
     _armed = false;
     widget.onStart();
@@ -41,23 +48,29 @@ class _VoiceMicButtonState extends State<VoiceMicButton> {
 
   void _handleMove(PointerMoveEvent event) {
     final down = _downPosition;
-    if (down == null) return;
+    if (event.pointer != _activePointer || down == null) return;
     final armed = down.dy - event.position.dy > widget.cancelThreshold;
     if (armed == _armed) return;
     _armed = armed;
     widget.onCancelArmedChanged(armed);
   }
 
-  void _handleUp() {
-    _downPosition = null;
-    _armed = false;
+  void _handleUp(PointerUpEvent event) {
+    if (event.pointer != _activePointer) return;
+    _resetPress();
     widget.onEnd();
   }
 
-  void _handleCancel() {
+  void _handleCancel(PointerCancelEvent event) {
+    if (event.pointer != _activePointer) return;
+    _resetPress();
+    widget.onCancel();
+  }
+
+  void _resetPress() {
+    _activePointer = null;
     _downPosition = null;
     _armed = false;
-    widget.onCancel();
   }
 
   @override
@@ -67,10 +80,10 @@ class _VoiceMicButtonState extends State<VoiceMicButton> {
     final foreground = widget.disabled ? c.disabled : (widget.recording ? c.onPrimary : c.textSecondary);
     return Listener(
       behavior: HitTestBehavior.opaque,
-      onPointerDown: widget.disabled ? null : _handleDown,
-      onPointerMove: widget.disabled ? null : _handleMove,
-      onPointerUp: widget.disabled ? null : (_) => _handleUp(),
-      onPointerCancel: widget.disabled ? null : (_) => _handleCancel(),
+      onPointerDown: _handleDown,
+      onPointerMove: _handleMove,
+      onPointerUp: _handleUp,
+      onPointerCancel: _handleCancel,
       child: Container(
         width: 44,
         height: 44,

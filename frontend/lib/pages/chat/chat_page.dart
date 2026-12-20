@@ -411,6 +411,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
               VoiceMicButton(
                 recording: voice.phase == VoicePhase.recording,
                 cancelArmed: voice.cancelArmed,
+                busy: recording,
                 disabled: isInputDisabled,
                 onStart: _onVoiceStart,
                 onEnd: _voice.end,
