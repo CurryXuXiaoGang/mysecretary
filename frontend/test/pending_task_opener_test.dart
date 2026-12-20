@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/widgets/pending_task_opener.dart';
+import 'support/l10n_host.dart';
 
 Future<void> pumpApp(WidgetTester tester, ProviderContainer container) async {
   final router = GoRouter(routes: [
@@ -12,7 +13,7 @@ Future<void> pumpApp(WidgetTester tester, ProviderContainer container) async {
   ]);
   await tester.pumpWidget(UncontrolledProviderScope(
     container: container,
-    child: MaterialApp.router(
+    child: testMaterialAppRouter(
       routerConfig: router,
       builder: (context, child) => PendingTaskOpener(router: router, child: child ?? const SizedBox.shrink()),
     ),

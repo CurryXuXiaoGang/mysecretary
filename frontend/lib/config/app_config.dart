@@ -14,9 +14,6 @@ class AppConfig {
   // 支付宝沙箱联调时用 --dart-define=ALIPAY_SANDBOX=true 构建，支付 SDK 才会连沙箱环境；正式包不要加
   static const bool alipaySandbox = bool.fromEnvironment('ALIPAY_SANDBOX');
 
-  // 应用名称
-  static const String appName = '我的秘书';
-
   // 每条文字消息最大字数
   static const int maxTextLength = 500;
 }

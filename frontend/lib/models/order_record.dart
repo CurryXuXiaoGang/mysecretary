@@ -36,7 +36,7 @@ RefundBlock? _blockOf(Object? value) {
 // 一条充值记录。能不能退款完全由服务端判定，客户端只展示
 class OrderRecord {
   final String orderId;
-  final String packageName;
+  final String? packageName;
   final int amountCents;
   final int points;
   final DateTime? paidAt;
@@ -59,7 +59,7 @@ class OrderRecord {
 
   factory OrderRecord.fromJson(Map<String, dynamic> json) => OrderRecord(
         orderId: json['orderId'].toString(),
-        packageName: json['packageName'] as String? ?? '充值',
+        packageName: json['packageName'] as String?,
         amountCents: (json['amountCents'] as num?)?.toInt() ?? 0,
         points: (json['points'] as num?)?.toInt() ?? 0,
         paidAt: json['paidAt'] == null ? null : DateTime.tryParse(json['paidAt'] as String),

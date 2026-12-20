@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:table_calendar/table_calendar.dart';
+import '../../l10n/date_text.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/calendar_provider.dart';
 import '../../models/task.dart';
 import '../../services/api_error.dart';
@@ -31,12 +33,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final now = DateTime.now();
     final selected = state.selectedDate;
     final c = context.colors;
+    final l = context.l10n;
+    final locale = Localizations.localeOf(context).languageCode;
 
     String headerText;
     if (isSameDay(selected, now)) {
-      headerText = '今天';
+      headerText = l.calendarToday;
     } else {
-      headerText = '${selected.month}月${selected.day}日';
+      headerText = monthDayText(selected, locale);
     }
 
     final taskCount = state.selectedDateTasks.length;
@@ -59,12 +63,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${now.year}年${now.month}月',
+                            yearMonthText(now, locale),
                             style: AppText.caption.copyWith(color: c.textWeak),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '我的日历',
+                            l.calendarTitle,
                             style: AppText.title.copyWith(color: c.textPrimary),
                           ),
                         ],
@@ -80,7 +84,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                           Icon(Icons.calendar_today_rounded, size: 14, color: c.primary),
                           const SizedBox(width: 6),
                           Text(
-                            '${now.month}月${now.day}日',
+                            monthDayText(now, locale),
                             style: AppText.captionStrong.copyWith(color: c.primary),
                           ),
                         ]),
@@ -104,7 +108,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     focusedDay: _focusedDay,
                     selectedDayPredicate: (day) => isSameDay(day, state.selectedDate),
                     calendarFormat: CalendarFormat.month,
-                    availableCalendarFormats: const {CalendarFormat.month: '月'},
+                    availableCalendarFormats: const {CalendarFormat.month: 'Month'},
                     onDaySelected: (selected, focused) {
                       setState(() => _focusedDay = focused);
                       ref.read(calendarProvider.notifier).selectDate(selected);
@@ -178,7 +182,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                           children: [
                             Text(headerText, style: AppText.heading.copyWith(color: c.textPrimary)),
                             if (taskCount > 0)
-                              Text('$completedCount / $taskCount 项已完成',
+                              Text(l.calendarProgress(completedCount, taskCount),
                                   style: AppText.caption.copyWith(color: c.textWeak)),
                           ],
                         ),
@@ -191,7 +195,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                             borderRadius: AppRadius.full,
                           ),
                           child: Text(
-                            taskCount == completedCount ? '全部完成' : '$taskCount 项安排',
+                            taskCount == completedCount ? l.calendarAllDone : l.calendarTaskCount(taskCount),
                             style: AppText.captionStrong.copyWith(
                               color: taskCount == completedCount ? c.success : c.primary,
                             ),
@@ -224,9 +228,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       child: Icon(Icons.event_available_rounded, size: 36, color: c.primary),
                     ),
                     const SizedBox(height: 16),
-                    Text('暂无安排', style: AppText.heading.copyWith(color: c.textPrimary)),
+                    Text(l.calendarEmpty, style: AppText.heading.copyWith(color: c.textPrimary)),
                     const SizedBox(height: 6),
-                    Text('通过聊天添加任务', style: AppText.caption.copyWith(color: c.textWeak)),
+                    Text(l.calendarEmptyHint, style: AppText.caption.copyWith(color: c.textWeak)),
                   ],
                 ),
               ),
@@ -259,6 +263,7 @@ class _TaskCard extends StatelessWidget {
     final c = context.colors;
     final isDone = task.isCompleted;
     final isCancelled = task.isCancelled;
+    final l = context.l10n;
 
     return Card(
       margin: EdgeInsets.zero,
@@ -315,7 +320,7 @@ class _TaskCard extends StatelessWidget {
                                 borderRadius: AppRadius.sm,
                               ),
                               child: Text(
-                                '约${task.estimatedDurationMin}分钟',
+                                l.calendarAbout(task.estimatedDurationMin!),
                                 style: AppText.micro.copyWith(color: c.primary),
                               ),
                             ),
@@ -352,6 +357,7 @@ class _CompletionCircle extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
+    final l = context.l10n;
 
     if (task.isCancelled) {
       return SizedBox(
@@ -363,17 +369,17 @@ class _CompletionCircle extends ConsumerWidget {
     }
 
     final done = task.isCompleted;
-    final status = task.displayStatus;
-    final ring = status == '未确认'
+    final kind = task.statusKind;
+    final ring = kind == TaskStatusKind.unconfirmed
         ? c.warning
-        : status == '未开始'
+        : kind == TaskStatusKind.notStarted
             ? c.textWeak
             : c.primary;
 
     return Semantics(
       button: true,
       checked: done,
-      label: done ? '「${task.title}」已完成，点击取消' : '标记「${task.title}」为已完成',
+      label: done ? l.calendarCheckDone(task.title) : l.calendarCheckUndo(task.title),
       child: GestureDetector(
         key: ValueKey('task-check-${task.id}'),
         behavior: HitTestBehavior.opaque,

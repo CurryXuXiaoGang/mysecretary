@@ -2,6 +2,7 @@ import { Injectable, HttpException, HttpStatus, ForbiddenException } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { CreditService } from '../billing/credit.service';
 import { currentHourCN } from '../common/date.util';
+import { t } from '../i18n/messages';
 
 @Injectable()
 export class QuotaService {
@@ -15,7 +16,7 @@ export class QuotaService {
     const windowStart = this.configService.get<number>('batch_compute.window_start_hour', 2);
     const windowEnd = this.configService.get<number>('batch_compute.window_end_hour', 5);
     if (hour >= windowStart && hour < windowEnd) {
-      throw new ForbiddenException('系统正在为你计算今日安排，请稍后再试');
+      throw new ForbiddenException(t('chat.planningInProgress'));
     }
 
     const has = await this.creditService.hasBalance(userId);

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../l10n/app_language.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/calendar_provider.dart';
 import '../../services/api_error.dart';
 import '../../services/api_service.dart';
@@ -38,7 +40,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _loadError = errorMessageOf(e, fallback: '加载失败，请稍后重试');
+        _loadError = errorMessageOf(e, fallback: currentL10n().taskDetailLoadFailed);
         _loading = false;
       });
     }
@@ -74,14 +76,15 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('任务详情')),
+      appBar: AppBar(title: Text(l.taskDetailTitle)),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _loadError != null
               ? _buildLoadError()
               : _detail == null
-                  ? const Center(child: Text('任务不存在'))
+                  ? Center(child: Text(l.taskDetailNotFound))
                   : SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
                       child: _buildDetail(),
@@ -91,6 +94,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
 
   Widget _buildLoadError() {
     final c = context.colors;
+    final l = context.l10n;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -103,7 +107,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
               style: AppText.body.copyWith(color: c.textSecondary),
             ),
             const SizedBox(height: 16),
-            TextButton(onPressed: _retry, child: const Text('重试')),
+            TextButton(onPressed: _retry, child: Text(l.commonRetry)),
           ],
         ),
       ),
@@ -112,6 +116,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
 
   Widget _buildDetail() {
     final c = context.colors;
+    final l = context.l10n;
     final task = Task.fromJson(_detail!);
     final ancestors = (_detail!['ancestors'] as List<dynamic>? ?? [])
         .map((a) => Task.fromJson(a as Map<String, dynamic>))
@@ -123,7 +128,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       children: [
         // 层级链路
         if (ancestors.isNotEmpty) ...[
-          Text('来源链路', style: AppText.caption.copyWith(color: c.textWeak)),
+          Text(l.taskDetailAncestorsLabel, style: AppText.caption.copyWith(color: c.textWeak)),
           const SizedBox(height: 8),
           _buildBreadcrumb(ancestors, task),
           const SizedBox(height: 20),
@@ -139,7 +144,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
             borderRadius: AppRadius.sm,
           ),
           child: Text(
-            '${task.levelName}级任务',
+            l.taskLevelTask(task.levelLabel(l)),
             style: AppText.caption.copyWith(color: c.primary),
           ),
         ),
@@ -151,17 +156,17 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         ],
         // 时间信息
         if (task.startTime != null) ...[
-          _infoRow(Icons.access_time, '时间段', '${task.startTime} - ${task.endTime ?? ''}'),
+          _infoRow(Icons.access_time, l.taskDetailTimeRange, '${task.startTime} - ${task.endTime ?? ''}'),
         ],
-        _infoRow(Icons.date_range, '覆盖日期', task.periodStart == task.periodEnd
+        _infoRow(Icons.date_range, l.taskDetailPeriodLabel, task.periodStart == task.periodEnd
             ? task.periodStart
-            : '${task.periodStart} 至 ${task.periodEnd}'),
+            : l.taskDetailPeriodRange(task.periodStart, task.periodEnd)),
         if (task.estimatedDurationMin != null)
-          _infoRow(Icons.timer_outlined, '预计耗时', '约 ${task.estimatedDurationMin} 分钟'),
-        _infoRow(Icons.info_outline, '状态', task.displayStatus),
+          _infoRow(Icons.timer_outlined, l.taskDetailEstimate, l.taskDetailEstimateValue(task.estimatedDurationMin!)),
+        _infoRow(Icons.info_outline, l.taskDetailStatus, task.statusLabel(l)),
         if (task.description != null && task.description!.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text('备注', style: AppText.caption.copyWith(color: c.textWeak)),
+          Text(l.taskDetailNotes, style: AppText.caption.copyWith(color: c.textWeak)),
           const SizedBox(height: 8),
           Text(task.description!),
         ],
@@ -178,7 +183,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '时间、标题等修改请通过聊天告知助手',
+                  l.taskDetailEditHint,
                   style: AppText.caption.copyWith(color: c.textWeak),
                 ),
               ),
@@ -191,6 +196,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
 
   Widget _completionRow(Task task) {
     final c = context.colors;
+    final l = context.l10n;
     final done = task.isCompleted;
     return Semantics(
       button: true,
@@ -212,7 +218,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  done ? '已完成' : '标记为已完成',
+                  done ? l.taskStatusDone : l.taskDetailMarkAsDone,
                   style: AppText.bodyStrong.copyWith(color: done ? c.success : c.textPrimary),
                 ),
               ],
@@ -225,6 +231,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
 
   Widget _buildBreadcrumb(List<Task> ancestors, Task current) {
     final c = context.colors;
+    final l = context.l10n;
     final all = [...ancestors.reversed, current];
     return Wrap(
       spacing: 4,
@@ -241,7 +248,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 borderRadius: AppRadius.sm,
               ),
               child: Text(
-                '${e.value.levelName}: ${e.value.title}',
+                '${e.value.levelLabel(l)}: ${e.value.title}',
                 style: AppText.caption.copyWith(color: isLast ? c.primary : c.textSecondary),
               ),
             ),

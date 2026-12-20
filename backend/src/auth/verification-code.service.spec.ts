@@ -5,6 +5,7 @@ import { VerificationCode } from './entities/verification-code.entity';
 import { VerificationCodeService, INVALID_CODE_MESSAGE } from './verification-code.service';
 import { createTestDataSource, destroyTestDataSource } from './testing/test-db';
 import { FakeEmailSender } from './testing/fake-email-sender';
+import { runWithLanguage } from '../i18n/language-context';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -212,6 +213,23 @@ describe.skipIf(!ds)('VerificationCodeService', () => {
       const remaining = await rows();
       expect(remaining).toHaveLength(1);
       expect(remaining[0].email).toBe('bob@example.com');
+    });
+  });
+
+  describe('按请求语言', () => {
+    it('英文请求发英文邮件，验证码照样是 6 位数字', async () => {
+      await runWithLanguage('en', () => service.issue(EMAIL, 'reset_password'));
+      expect(email.sent[0].subject).toBe('[mysecretary] Verification code');
+      expect(email.sent[0].text).toContain('resetting your mysecretary password');
+      expect(email.lastCode()).toMatch(/^\d{6}$/);
+    });
+
+    it('验证码错误的提示按请求语言，中文常量不变', async () => {
+      await service.issue(EMAIL, 'register');
+      await expect(runWithLanguage('en', () => service.verify(EMAIL, 'register', '000000'))).rejects.toThrow(
+        'The verification code is incorrect or has expired.',
+      );
+      await expect(service.verify(EMAIL, 'register', '000000')).rejects.toThrow(INVALID_CODE_MESSAGE);
     });
   });
 });

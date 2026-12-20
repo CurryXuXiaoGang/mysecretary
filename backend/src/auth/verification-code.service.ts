@@ -6,6 +6,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { IsNull, LessThan, Repository } from 'typeorm';
 import { EmailSender } from '../email/email-sender';
 import { VerificationCode, VerificationPurpose } from './entities/verification-code.entity';
+import { MESSAGES, t } from '../i18n/messages';
 
 const CODE_TTL_MS = 10 * 60 * 1000;
 const COOLDOWN_MS = 60 * 1000;
@@ -14,12 +15,7 @@ const HOURLY_LIMIT = 5;
 const MAX_ATTEMPTS = 5;
 const RETENTION_MS = 24 * HOUR_MS;
 
-export const INVALID_CODE_MESSAGE = '验证码错误或已过期';
-
-const PURPOSE_TEXT: Record<VerificationPurpose, string> = {
-  register: '注册「我的秘书」账号',
-  reset_password: '重置「我的秘书」账号密码',
-};
+export const INVALID_CODE_MESSAGE = MESSAGES['auth.codeInvalid'].zh;
 
 @Injectable()
 export class VerificationCodeService {
@@ -51,14 +47,14 @@ export class VerificationCodeService {
       const waitMs = recent[0].createdAt.getTime() + COOLDOWN_MS - now.getTime();
       if (waitMs > 0) {
         const seconds = Math.ceil(waitMs / 1000);
-        throw this.tooManyRequests(`发送太频繁，请 ${seconds} 秒后再试`, seconds);
+        throw this.tooManyRequests(t('auth.codeTooFrequent', { seconds }), seconds);
       }
     }
     if (recent.length >= HOURLY_LIMIT) {
       const oldest = recent[HOURLY_LIMIT - 1];
       const waitMs = oldest.createdAt.getTime() + HOUR_MS - now.getTime();
       if (waitMs > 0) {
-        throw this.tooManyRequests('该邮箱发送验证码次数过多，请稍后再试', Math.ceil(waitMs / 1000));
+        throw this.tooManyRequests(t('auth.codeTooMany'), Math.ceil(waitMs / 1000));
       }
     }
 
@@ -69,12 +65,12 @@ export class VerificationCodeService {
       try {
         await this.emailSender.send({
           to: email,
-          subject: '【我的秘书】验证码',
-          text: `您正在${PURPOSE_TEXT[purpose]}，验证码是 ${code}，10 分钟内有效。\n如非本人操作，请忽略这封邮件。`,
+          subject: t('email.verification.subject'),
+          text: t('email.verification.body', { purpose: t(`email.purpose.${purpose}`), code }),
         });
       } catch (err) {
         this.logger.error(`验证码邮件发送失败 to=${email}: ${(err as Error).message}`);
-        throw new ServiceUnavailableException('邮件发送失败，请稍后重试');
+        throw new ServiceUnavailableException(t('auth.mailFailed'));
       }
     }
 
@@ -135,7 +131,7 @@ export class VerificationCodeService {
   }
 
   private invalid(): BadRequestException {
-    return new BadRequestException(INVALID_CODE_MESSAGE);
+    return new BadRequestException(t('auth.codeInvalid'));
   }
 
   private tooManyRequests(message: string, retryAfterSeconds: number): HttpException {

@@ -12,4 +12,5 @@ abstract class ReminderPlatform {
   });
   Future<void> cancel(int id);
   Future<void> cancelAllIncludingShown();
+  Future<void> updateChannelName(String name);
 }

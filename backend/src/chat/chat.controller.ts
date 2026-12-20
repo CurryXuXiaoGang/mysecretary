@@ -17,10 +17,11 @@ import { ChatService } from './chat.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 import { IsString, MaxLength } from 'class-validator';
+import { t } from '../i18n/messages';
 
 class SendMessageDto {
   @IsString()
-  @MaxLength(500, { message: '内容太长，请精简或分成几条说' })
+  @MaxLength(500, { message: () => t('chat.tooLong') })
   content: string;
 
   // 1=文字, 2=语音转文字
@@ -65,7 +66,7 @@ export class ChatController {
       } else {
         const { message, stack } = errorParts(err);
         this.logger.error(`聊天回复失败 user=${user.id}：${message}`, stack);
-        res.write(`data: ${JSON.stringify({ type: 'error', message: 'LLM 服务调用失败，请稍后重试' })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'error', message: t('chat.llmFailed') })}\n\n`);
       }
     } finally {
       clearInterval(heartbeat);

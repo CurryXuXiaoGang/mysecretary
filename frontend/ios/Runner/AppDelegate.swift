@@ -35,7 +35,9 @@ import EventKit
         channel.setMethodCallHandler { [weak self] call, result in
             switch call.method {
             case "startSpeech":
-                self?.startSpeechRecognition(result: result)
+                let args = call.arguments as? [String: Any]
+                let locale = (args?["locale"] as? String) ?? "zh-CN"
+                self?.startSpeechRecognition(locale: locale, result: result)
             case "stopSpeech":
                 // 只结束音频输入，让识别任务自然完成并返回结果
                 self?.recognitionRequest?.endAudio()
@@ -48,7 +50,7 @@ import EventKit
         }
     }
 
-    private func startSpeechRecognition(result: @escaping FlutterResult) {
+    private func startSpeechRecognition(locale: String, result: @escaping FlutterResult) {
         // 已有任务先取消
         stopSpeechRecognition()
         speechResult = result
@@ -60,13 +62,13 @@ import EventKit
                     self?.speechResult = nil
                     return
                 }
-                self?.doStartRecognition()
+                self?.doStartRecognition(locale: locale)
             }
         }
     }
 
-    private func doStartRecognition() {
-        speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    private func doStartRecognition(locale: String) {
+        speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: locale))
         guard let recognizer = speechRecognizer, recognizer.isAvailable else {
             speechResult?(FlutterError(code: "UNAVAILABLE", message: "语音识别不可用", details: nil))
             speechResult = nil

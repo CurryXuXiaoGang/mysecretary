@@ -1,7 +1,9 @@
+import '../../l10n/app_localizations.dart';
+
 // 公示的退款规则：充值页的计费说明和退款确认框用同一份，并且要和用户协议第五条（五）保持一致
-const refundRules = [
-  '付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。',
-  '退款金额为这笔订单的实际支付金额，退回原支付宝账户。',
-  '赠送的点数不能退款，也不计入可退金额。',
-  '点数先使用赠送的，再按充值时间由早到晚使用。',
-];
+List<String> refundRules(AppLocalizations l) => [
+      l.refundRule1,
+      l.refundRule2,
+      l.refundRule3,
+      l.refundRule4,
+    ];

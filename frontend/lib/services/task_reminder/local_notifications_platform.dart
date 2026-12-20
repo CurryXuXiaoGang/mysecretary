@@ -1,10 +1,10 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
+import '../../l10n/app_language.dart';
 import 'reminder_platform.dart';
 
 class LocalNotificationsPlatform implements ReminderPlatform {
   static const channelId = 'task_reminder';
-  static const channelName = '任务提醒';
   static const _smallIcon = 'ic_stat_task';
 
   late final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
@@ -22,7 +22,7 @@ class LocalNotificationsPlatform implements ReminderPlatform {
       },
     );
     await _android?.createNotificationChannel(
-      const AndroidNotificationChannel(channelId, channelName, importance: Importance.high),
+      AndroidNotificationChannel(channelId, currentL10n().reminderChannelName, importance: Importance.high),
     );
   }
 
@@ -53,10 +53,10 @@ class LocalNotificationsPlatform implements ReminderPlatform {
       title,
       null,
       tz.TZDateTime.fromMillisecondsSinceEpoch(tz.UTC, at.millisecondsSinceEpoch),
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           channelId,
-          channelName,
+          currentL10n().reminderChannelName,
           importance: Importance.high,
           priority: Priority.high,
           icon: _smallIcon,
@@ -73,4 +73,11 @@ class LocalNotificationsPlatform implements ReminderPlatform {
 
   @override
   Future<void> cancelAllIncludingShown() => _plugin.cancelAll();
+
+  @override
+  Future<void> updateChannelName(String name) async {
+    await _android?.createNotificationChannel(
+      AndroidNotificationChannel(channelId, name, importance: Importance.high),
+    );
+  }
 }

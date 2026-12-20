@@ -3,6 +3,7 @@ class AppUser {
   final String? nickname;
   final String? avatarUrl;
   final String timezone;
+  final String language;
   final bool voiceReplyEnabled;
   final String nightSummaryTime;
   final String morningGreetingTime;
@@ -16,6 +17,7 @@ class AppUser {
     this.nickname,
     this.avatarUrl,
     required this.timezone,
+    this.language = 'zh',
     required this.voiceReplyEnabled,
     required this.nightSummaryTime,
     required this.morningGreetingTime,
@@ -30,6 +32,7 @@ class AppUser {
         nickname: json['nickname'] as String?,
         avatarUrl: json['avatarUrl'] as String?,
         timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
+        language: json['language'] as String? ?? 'zh',
         voiceReplyEnabled: json['voiceReplyEnabled'] as bool? ?? true,
         nightSummaryTime: json['nightSummaryTime'] as String? ?? '21:00:00',
         morningGreetingTime: json['morningGreetingTime'] as String? ?? '07:00:00',
@@ -41,6 +44,7 @@ class AppUser {
 
   AppUser copyWith({
     String? timezone,
+    String? language,
     bool? voiceReplyEnabled,
     String? nightSummaryTime,
     String? morningGreetingTime,
@@ -54,6 +58,7 @@ class AppUser {
         nickname: nickname,
         avatarUrl: avatarUrl,
         timezone: timezone ?? this.timezone,
+        language: language ?? this.language,
         voiceReplyEnabled: voiceReplyEnabled ?? this.voiceReplyEnabled,
         nightSummaryTime: nightSummaryTime ?? this.nightSummaryTime,
         morningGreetingTime: morningGreetingTime ?? this.morningGreetingTime,

@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { runWithLanguage } from '../i18n/language-context';
 
 const DONE_CHUNK = `data: ${JSON.stringify({ type: 'done', outputTokens: 5 })}\n\n`;
 
@@ -99,5 +100,43 @@ describe('ChatService 回复收尾时的失败', () => {
     const assistant = saved.find((m) => m.role === 2)!;
     expect(assistant.content).toBe('明天有小雨。');
     expect(assistant.relatedTaskIds).toBeNull();
+  });
+});
+
+describe('ChatService 语言传递', () => {
+  const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
+  let chatService: ChatService;
+  let llmService: { streamChat: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    let saves = 0;
+    const msgRepo = {
+      create: (x: unknown) => x,
+      save: vi.fn(async (x: { role?: number }) => {
+        saves += 1;
+        return { ...x, id: `m${saves}` };
+      }),
+      find: vi.fn(async () => []),
+    };
+    llmService = {
+      streamChat: vi.fn(async function* () { yield DONE_CHUNK; }),
+    };
+    const quota = {
+      preCheck: vi.fn(async () => undefined),
+      consumeAfterReply: vi.fn(async () => undefined),
+    };
+    chatService = new ChatService(msgRepo as never, llmService as never, quota as never);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('把请求语言传给 streamChat，没有语言信息时是中文', async () => {
+    await runWithLanguage('en', async () => {
+      for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
+    });
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en');
+
+    for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh');
   });
 });

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
 
@@ -8,6 +9,7 @@ class AboutPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final l = context.l10n;
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -26,14 +28,14 @@ class AboutPage extends StatelessWidget {
                     const SizedBox(height: 24),
                     const AiAvatar(size: 80, fontSize: 44),
                     const SizedBox(height: 12),
-                    Text('私人秘书', style: AppText.title.copyWith(color: c.textPrimary)),
+                    Text(l.aboutProductName, style: AppText.title.copyWith(color: c.textPrimary)),
                     const SizedBox(height: 4),
-                    Text('您的智能日程管理助手', style: AppText.caption.copyWith(color: c.textWeak)),
+                    Text(l.aboutTagline, style: AppText.caption.copyWith(color: c.textWeak)),
                   ],
                 ),
               ),
             ),
-            title: const Text('关于我们'),
+            title: Text(l.settingsAboutUs),
           ),
           SliverToBoxAdapter(
             child: Padding(
@@ -43,21 +45,20 @@ class AboutPage extends StatelessWidget {
                 children: [
                   // 版本信息
                   _InfoCard(children: [
-                    _InfoRow(label: '应用版本', value: '1.0.0'),
-                    _InfoRow(label: '更新日期', value: '2026年12月'),
+                    _InfoRow(label: l.aboutVersion, value: '1.0.0'),
+                    _InfoRow(label: l.aboutUpdated, value: l.aboutUpdatedValue),
                   ]),
                   const SizedBox(height: 16),
 
                   // 产品介绍
-                  _SectionTitle(title: '产品介绍'),
+                  _SectionTitle(title: l.aboutSectionProduct),
                   const SizedBox(height: 8),
                   Card(
                     margin: EdgeInsets.zero,
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Text(
-                        '私人秘书是一款以自然语言对话为核心的智能日程管理应用。您只需用日常语言告诉助手您的计划，它便会自动拆解任务、合理安排时间，并同步到您的系统日历。\n\n'
-                        '无论是年度目标、项目计划还是今天的待办事项，私人秘书都能帮您从容应对。',
+                        l.aboutProductBody,
                         style: AppText.body.copyWith(height: 1.7, color: c.textSecondary),
                       ),
                     ),
@@ -65,24 +66,24 @@ class AboutPage extends StatelessWidget {
                   const SizedBox(height: 16),
 
                   // 核心功能
-                  _SectionTitle(title: '核心功能'),
+                  _SectionTitle(title: l.aboutSectionFeatures),
                   const SizedBox(height: 8),
-                  _FeatureGrid(),
+                  const _FeatureGrid(),
                   const SizedBox(height: 16),
 
                   // 联系我们
-                  _SectionTitle(title: '联系我们'),
+                  _SectionTitle(title: l.aboutSectionContact),
                   const SizedBox(height: 8),
                   _InfoCard(children: [
-                    _InfoRow(label: '产品反馈', value: 'feedback@mysecretary.app'),
-                    _InfoRow(label: '商务合作', value: 'business@mysecretary.app'),
+                    _InfoRow(label: l.aboutFeedbackLabel, value: 'feedback@mysecretary.app'),
+                    _InfoRow(label: l.aboutBusinessLabel, value: 'business@mysecretary.app'),
                   ]),
                   const SizedBox(height: 32),
 
                   // 底部版权
                   Center(
                     child: Text(
-                      '© 2026 我的秘书开源项目  保留所有权利',
+                      l.aboutCopyright,
                       style: AppText.micro.copyWith(color: c.textWeak),
                     ),
                   ),
@@ -153,17 +154,17 @@ class _InfoRow extends StatelessWidget {
 }
 
 class _FeatureGrid extends StatelessWidget {
-  final _features = const [
-    _FeatureDef(Icons.chat_bubble_rounded,      '自然语言', '用日常对话管理任务'),
-    _FeatureDef(Icons.auto_awesome_rounded,     'AI 拆解', '自动分解复杂目标'),
-    _FeatureDef(Icons.calendar_today_rounded,   '日历同步', '任务同步系统日历'),
-    _FeatureDef(Icons.record_voice_over_rounded,'语音交互', '语音输入与播报'),
-  ];
-
   const _FeatureGrid();
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
+    final features = [
+      _FeatureDef(Icons.chat_bubble_rounded,      l.aboutFeatureNatural,   l.aboutFeatureNaturalHint),
+      _FeatureDef(Icons.auto_awesome_rounded,     l.aboutFeatureBreakdown, l.aboutFeatureBreakdownHint),
+      _FeatureDef(Icons.calendar_today_rounded,   l.aboutFeatureCalendar,  l.aboutFeatureCalendarHint),
+      _FeatureDef(Icons.record_voice_over_rounded,l.aboutFeatureVoice,     l.aboutFeatureVoiceHint),
+    ];
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -171,7 +172,7 @@ class _FeatureGrid extends StatelessWidget {
       mainAxisSpacing: 12,
       crossAxisSpacing: 12,
       childAspectRatio: 1.4,
-      children: _features.map((f) => _FeatureCard(def: f)).toList(),
+      children: features.map((f) => _FeatureCard(def: f)).toList(),
     );
   }
 }
@@ -180,7 +181,7 @@ class _FeatureDef {
   final IconData icon;
   final String title;
   final String subtitle;
-  const _FeatureDef(this.icon, this.title, this.subtitle);
+  _FeatureDef(this.icon, this.title, this.subtitle);
 }
 
 class _FeatureCard extends StatelessWidget {

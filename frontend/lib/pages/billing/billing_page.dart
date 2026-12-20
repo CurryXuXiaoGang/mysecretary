@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../models/credit_balance.dart';
 import 'package:intl/intl.dart';
 import '../../models/credit_package.dart';
@@ -12,7 +13,10 @@ import '../../theme/app_theme.dart';
 import 'refund_rules.dart';
 
 // 角标是展示用的，和价格、点数无关；套餐本身全部来自服务端
-const _packageLabels = {'standard': '推荐', 'professional': '最划算'};
+Map<String, String> _packageLabels(BuildContext context) => {
+      'standard': context.l10n.billingLabelRecommended,
+      'professional': context.l10n.billingLabelBestValue,
+    };
 
 class BillingPage extends ConsumerStatefulWidget {
   const BillingPage({super.key});
@@ -82,7 +86,7 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
       final added = (_balance?.balance ?? startBalance) - startBalance;
       if (added > 0) {
         timer.cancel();
-        _toast('点数已到账，已获得 $added 点');
+        _toast(context.l10n.billingAdded(added));
         await ref.read(billingProvider.notifier).refresh();
       } else if (ticks >= _creditWatchTicks) {
         timer.cancel();
@@ -130,13 +134,14 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
     if (confirmed != true || !mounted) return;
 
     setState(() => _refundingId = record.orderId);
+    final l = context.l10n;
     try {
       final result = await ref.read(billingApiProvider).refundOrder(record.orderId);
       _toast(result.refunded
-          ? '退款成功：¥${_yuan(result.amountCents)} 将退回你的支付宝账户'
-          : '退款正在处理，到账后会更新记录');
+          ? l.billingRefundDone(_yuan(result.amountCents))
+          : l.billingRefundPending);
     } catch (e) {
-      _toast(errorMessageOf(e, fallback: '退款失败，请稍后重试'));
+      _toast(errorMessageOf(e, fallback: l.billingRefundFailed));
     }
     if (!mounted) return;
     setState(() => _refundingId = null);
@@ -163,7 +168,7 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
   Future<void> _startPayment(CreditPackage pkg) async {
     if (_purchasing) return;
     if (!ref.read(paymentSupportedProvider)) {
-      _toast('暂未开放');
+      _toast(context.l10n.billingNotAvailable);
       return;
     }
     _creditWatch?.cancel();
@@ -179,17 +184,17 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
 
     switch (result.outcome) {
       case PaymentOutcome.paid:
-        _toast('充值成功，已获得 ${result.points} 点');
+        _toast(context.l10n.billingTopUpSuccess(result.points));
       case PaymentOutcome.cancelled:
-        _toast('已取消支付');
+        _toast(context.l10n.billingPaymentCancelled);
       case PaymentOutcome.failed:
-        _toast('支付没有成功，请重试');
+        _toast(context.l10n.billingPaymentFailed);
       case PaymentOutcome.notInstalled:
-        _toast('没有检测到支付宝，请先安装支付宝后再充值');
+        _toast(context.l10n.billingAlipayNotInstalled);
       case PaymentOutcome.stillPending:
-        _toast('支付结果还在确认中。如果你已经付款，点数会在确认后自动到账');
+        _toast(context.l10n.billingPaymentPending);
       case PaymentOutcome.error:
-        _toast(result.message ?? '充值失败，请稍后重试');
+        _toast(result.message ?? context.l10n.billingTopUpFailed);
     }
     if (result.outcome == PaymentOutcome.paid || result.outcome == PaymentOutcome.stillPending) {
       await _refreshBalanceEverywhere();
@@ -201,7 +206,7 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
   Widget build(BuildContext context) {
     final c = context.colors;
     return Scaffold(
-      appBar: AppBar(title: const Text('充值')),
+      appBar: AppBar(title: Text(context.l10n.billingPageTitle)),
       body: Stack(
         children: [
           if (_loading)
@@ -214,7 +219,7 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
                 const SizedBox(height: 12),
                 _buildPaymentMethod(),
                 const SizedBox(height: 20),
-                Text('选择套餐', style: AppText.heading.copyWith(color: c.textPrimary)),
+                Text(context.l10n.billingSelectPackage, style: AppText.heading.copyWith(color: c.textPrimary)),
                 const SizedBox(height: 8),
                 _buildPackageGrid(),
                 const SizedBox(height: 20),
@@ -232,7 +237,9 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
 
   Widget _buildPayBar() {
     final pkg = _selectedPackage;
-    final label = pkg == null ? '支付宝支付' : '支付宝支付  ¥${pkg.priceYuan.toStringAsFixed(0)}（${pkg.points} 点）';
+    final label = pkg == null
+        ? context.l10n.billingPayButton
+        : context.l10n.billingPayButtonWithPackage(pkg.priceYuan.toStringAsFixed(0), pkg.points);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -271,9 +278,9 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
             children: [
               const CircularProgressIndicator(),
               const SizedBox(height: 16),
-              Text('正在确认支付结果…', style: AppText.body.copyWith(color: c.textPrimary)),
+              Text(context.l10n.billingConfirmingPayment, style: AppText.body.copyWith(color: c.textPrimary)),
               const SizedBox(height: 4),
-              Text('最长约 1 分钟，请不要退出', style: AppText.caption.copyWith(color: c.textWeak)),
+              Text(context.l10n.billingConfirmingHint, style: AppText.caption.copyWith(color: c.textWeak)),
             ],
           ),
         ),
@@ -298,10 +305,10 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
             height: 28,
             alignment: Alignment.center,
             decoration: const BoxDecoration(color: AppColors.alipayBlue, borderRadius: AppRadius.sm),
-            child: Text('支', style: AppText.bodyStrong.copyWith(color: AppColors.onAlipayBlue)),
+            child: Text(context.l10n.billingAlipayIcon, style: AppText.bodyStrong.copyWith(color: AppColors.onAlipayBlue)),
           ),
           const SizedBox(width: 10),
-          Expanded(child: Text('支付方式：支付宝', style: AppText.body.copyWith(color: c.textPrimary))),
+          Expanded(child: Text(context.l10n.billingPaymentMethod, style: AppText.body.copyWith(color: c.textPrimary))),
           const Icon(Icons.check_circle, color: AppColors.alipayBlue, size: 20),
         ],
       ),
@@ -324,15 +331,15 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('当前余额', style: AppText.caption.copyWith(color: c.onInkWeak)),
+                Text(context.l10n.billingCurrentBalance, style: AppText.caption.copyWith(color: c.onInkWeak)),
                 const SizedBox(height: 4),
                 Text(
-                  '$bal 点',
+                  context.l10n.billingBalance(bal),
                   style: AppText.display.copyWith(color: c.onInk),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '≈ $replies 条 AI 回复',
+                  context.l10n.billingEstimatedReplies(replies),
                   style: AppText.caption.copyWith(color: c.onInkWeak),
                 ),
               ],
@@ -354,12 +361,13 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
               ? TextButton(
                   key: const Key('retry-packages'),
                   onPressed: _loadPackages,
-                  child: const Text('套餐加载失败，点击重试'),
+                  child: Text(context.l10n.billingPackagesFailedRetry),
                 )
               : const CircularProgressIndicator(),
         ),
       );
     }
+    final labels = _packageLabels(context);
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -373,7 +381,8 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
       itemBuilder: (context, i) => _PackageCard(
         key: Key('package-${packages[i].code}'),
         package: packages[i],
-        label: _packageLabels[packages[i].code],
+        label: labels[packages[i].code],
+        labelRecommended: context.l10n.billingLabelRecommended,
         selected: packages[i].code == _selectedCode,
         onTap: _purchasing ? null : () => setState(() => _selectedCode = packages[i].code),
       ),
@@ -386,14 +395,14 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
     final Widget body;
     if (_recordsFailed) {
       body = Center(
-        child: TextButton(key: const Key('retry-records'), onPressed: _loadRecords, child: const Text('充值记录加载失败，点击重试')),
+        child: TextButton(key: const Key('retry-records'), onPressed: _loadRecords, child: Text(context.l10n.billingRecordsFailedRetry)),
       );
     } else if (records == null) {
       body = const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Center(child: CircularProgressIndicator()));
     } else if (records.isEmpty) {
       body = Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text('还没有充值记录', style: AppText.caption.copyWith(color: c.textWeak)),
+        child: Text(context.l10n.billingRecordsEmpty, style: AppText.caption.copyWith(color: c.textWeak)),
       );
     } else {
       body = Column(children: records.map(_buildRecordTile).toList());
@@ -401,9 +410,9 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('充值记录', style: AppText.heading.copyWith(color: c.textPrimary)),
+        Text(context.l10n.billingRecordsTitle, style: AppText.heading.copyWith(color: c.textPrimary)),
         const SizedBox(height: 2),
-        Text('最近 10 条', style: AppText.caption.copyWith(color: c.textWeak)),
+        Text(context.l10n.billingRecordsSubtitle, style: AppText.caption.copyWith(color: c.textWeak)),
         const SizedBox(height: 8),
         body,
       ],
@@ -432,9 +441,9 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(r.packageName, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+                    Text(r.packageName ?? context.l10n.billingDefaultPackage, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
                     const SizedBox(height: 2),
-                    Text('¥${_yuan(r.amountCents)} · ${r.points} 点', style: AppText.caption.copyWith(color: c.textPrimary)),
+                    Text(context.l10n.billingRecordLine(_yuan(r.amountCents), r.points), style: AppText.caption.copyWith(color: c.textPrimary)),
                   ],
                 ),
               ),
@@ -452,7 +461,7 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
               child: TextButton(
                 key: Key('refund-${r.orderId}'),
                 onPressed: _refundingId != null ? null : () => _startRefund(r),
-                child: const Text('申请退款'),
+                child: Text(context.l10n.billingApplyRefund),
               ),
             ),
           if (paid && !r.refundable)
@@ -468,9 +477,9 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
   Widget _statusChip(RecordStatus status) {
     final c = context.colors;
     final (label, color, background) = switch (status) {
-      RecordStatus.paid => ('已付款', c.success, c.successSoft),
-      RecordStatus.refunding => ('退款中', c.warning, c.warningSoft),
-      RecordStatus.refunded => ('已退款', c.textWeak, c.subtle),
+      RecordStatus.paid => (context.l10n.billingStatusPaid, c.success, c.successSoft),
+      RecordStatus.refunding => (context.l10n.billingStatusRefunding, c.warning, c.warningSoft),
+      RecordStatus.refunded => (context.l10n.billingStatusRefunded, c.textWeak, c.subtle),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -482,13 +491,13 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
   String _blockText(RefundBlock? reason) {
     switch (reason) {
       case RefundBlock.used:
-        return '点数已被使用，不能退款';
+        return context.l10n.billingBlockUsed;
       case RefundBlock.expired:
-        return '已超过两个月，不能退款';
+        return context.l10n.billingRefundExpired;
       case RefundBlock.unsupportedChannel:
-        return '这笔订单暂不支持退款';
+        return context.l10n.billingBlockUnsupportedChannel;
       default:
-        return '暂时不能退款';
+        return context.l10n.billingBlockDefault;
     }
   }
 
@@ -504,13 +513,13 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('计费说明', style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          Text(context.l10n.billingExplanationTitle, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
-          Text('• 每次 AI 回复按实际内容自动扣点', style: bullet),
-          Text('• 点数永久有效，不会过期', style: bullet),
-          Text('• 新用户注册即赠 50 点', style: bullet),
+          Text('• ${context.l10n.billingExplainPoint1}', style: bullet),
+          Text('• ${context.l10n.billingExplainPoint2}', style: bullet),
+          Text('• ${context.l10n.billingExplainPoint3}', style: bullet),
           const SizedBox(height: 12),
-          Text('退款规则', style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          Text(context.l10n.billingRefundRulesTitle, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
           const SizedBox(height: 6),
           const _RefundRules(),
         ],
@@ -522,15 +531,16 @@ class _BillingPageState extends ConsumerState<BillingPage> with WidgetsBindingOb
 class _PackageCard extends StatelessWidget {
   final CreditPackage package;
   final String? label;
+  final String labelRecommended;
   final bool selected;
   final VoidCallback? onTap;
 
-  const _PackageCard({super.key, required this.package, this.label, this.selected = false, this.onTap});
+  const _PackageCard({super.key, required this.package, this.label, required this.labelRecommended, this.selected = false, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final isRecommended = label == '推荐';
+    final isRecommended = label == labelRecommended;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -545,7 +555,6 @@ class _PackageCard extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Row(
               children: [
@@ -553,6 +562,8 @@ class _PackageCard extends StatelessWidget {
                   child: Text(
                     package.name,
                     style: AppText.bodyStrong.copyWith(color: c.textPrimary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (label != null)
@@ -565,20 +576,27 @@ class _PackageCard extends StatelessWidget {
                     child: Text(
                       label!,
                       style: AppText.micro.copyWith(color: c.onPrimary, fontWeight: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
             ),
+            const Spacer(),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${package.points} 点',
+                  context.l10n.billingPackagePoints(package.points),
                   style: AppText.heading.copyWith(color: isRecommended ? c.primary : c.textPrimary),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   '¥${package.priceYuan.toStringAsFixed(0)}',
                   style: AppText.caption.copyWith(color: c.textWeak),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -601,7 +619,7 @@ class _RefundRules extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final rule in refundRules)
+        for (final rule in refundRules(context.l10n))
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(
@@ -625,28 +643,28 @@ class _RefundDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       key: const Key('refund-dialog'),
-      title: const Text('申请退款'),
+      title: Text(context.l10n.billingApplyRefund),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('退款 ¥${_yuan(record.amountCents)}，款项退回你的原支付宝账户。', style: AppText.bodyStrong),
+            Text(context.l10n.billingRefundConfirmAmount(_yuan(record.amountCents)), style: AppText.bodyStrong),
             const SizedBox(height: 6),
-            Text('将扣回这笔订单的 ${record.points} 点，退款后不能恢复。'),
+            Text(context.l10n.billingRefundConfirmDeduct(record.points)),
             const SizedBox(height: 12),
-            const Text('退款规则', style: AppText.captionStrong),
+            Text(context.l10n.billingRefundRulesTitle, style: AppText.captionStrong),
             const SizedBox(height: 4),
             const _RefundRules(),
           ],
         ),
       ),
       actions: [
-        TextButton(key: const Key('refund-cancel'), onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+        TextButton(key: const Key('refund-cancel'), onPressed: () => Navigator.pop(context, false), child: Text(context.l10n.commonCancel)),
         TextButton(
           key: const Key('refund-confirm'),
           onPressed: () => Navigator.pop(context, true),
-          child: Text('确认退款', style: TextStyle(color: context.colors.danger)),
+          child: Text(context.l10n.billingConfirmRefund, style: TextStyle(color: context.colors.danger)),
         ),
       ],
     );

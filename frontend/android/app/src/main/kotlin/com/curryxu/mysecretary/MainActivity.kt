@@ -39,11 +39,13 @@ class MainActivity : FlutterActivity() {
                     "getTimezone" -> result.success(TimeZone.getDefault().id)
                     "startSpeech" -> {
                         pendingSpeechResult = result
+                        val locale = call.argument<String>("locale") ?: "zh-CN"
+                        val prompt = call.argument<String>("prompt") ?: ""
                         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN")
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "请说话…")
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale)
+                            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
                             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                         }
                         try {

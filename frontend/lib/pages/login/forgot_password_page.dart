@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
@@ -29,12 +30,13 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
 
   bool get _emailOk => isValidEmail(_email.text);
 
-  String? get _sendBlockedReason => _emailOk ? null : '请先输入注册时使用的邮箱';
+  String? get _sendBlockedReason => _emailOk ? null : context.l10n.forgotEmailFirst;
 
   String? get _submitError {
-    if (!_emailOk) return '请输入正确的邮箱地址';
-    if (_code.text.trim().length != 6) return '请输入邮箱收到的 6 位验证码';
-    return passwordError(_password.text);
+    final l = context.l10n;
+    if (!_emailOk) return l.authEnterValidEmail;
+    if (_code.text.trim().length != 6) return l.authEnterCode;
+    return passwordError(l, _password.text);
   }
 
   Future<void> _reset() async {
@@ -51,11 +53,11 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           .read(authProvider.notifier)
           .resetPassword(_email.text.trim(), _code.text.trim(), _password.text);
       if (!mounted) return;
-      showAuthSnack(context, '密码已重置，请用新密码登录');
+      showAuthSnack(context, context.l10n.forgotDone);
       context.go('/login');
     } catch (e) {
       if (!mounted) return;
-      showAuthSnack(context, errorMessageOf(e, fallback: '重置失败，请重试'));
+      showAuthSnack(context, errorMessageOf(e, fallback: context.l10n.forgotFailed));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -63,7 +65,8 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
-    final passwordMsg = _password.text.isEmpty ? '8–64 位，需同时包含字母和数字' : passwordError(_password.text);
+    final l = context.l10n;
+    final passwordMsg = _password.text.isEmpty ? l.authPasswordHint : passwordError(l, _password.text);
 
     final c = context.colors;
     return AuthScaffold(
@@ -71,7 +74,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
       children: [
         const SizedBox(height: 24),
         Text(
-          '重置密码',
+          l.forgotTitle,
           textAlign: TextAlign.center,
           style: AppText.display.copyWith(color: c.textPrimary),
         ),
@@ -84,7 +87,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           autocorrect: false,
           onChanged: (_) => setState(() {}),
           decoration: authInputDecoration(
-            label: '注册时使用的邮箱',
+            label: l.forgotEmailLabel,
             icon: Icons.mail_outline,
             suffix: SendCodeButton(
               key: const Key('forgot_send_code'),
@@ -100,13 +103,13 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
           keyboardType: TextInputType.number,
           maxLength: 6,
           onChanged: (_) => setState(() {}),
-          decoration: authInputDecoration(label: '邮箱验证码', icon: Icons.verified_outlined).copyWith(counterText: ''),
+          decoration: authInputDecoration(label: l.authEmailCode, icon: Icons.verified_outlined).copyWith(counterText: ''),
         ),
         const SizedBox(height: 16),
         PasswordField(
           key: const Key('forgot_password'),
           controller: _password,
-          label: '新密码',
+          label: l.authNewPassword,
           helper: passwordMsg,
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _reset(),
@@ -119,7 +122,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
             onPressed: _isLoading ? null : _reset,
             child: _isLoading
                 ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
-                : const Text('重置密码'),
+                : Text(l.forgotSubmit),
           ),
         ),
       ],

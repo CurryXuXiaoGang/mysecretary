@@ -1,5 +1,6 @@
 import 'package:tobias/tobias.dart';
 import '../config/app_config.dart';
+import '../l10n/app_language.dart';
 import '../models/alipay_order.dart';
 import 'api_error.dart';
 import 'billing_api.dart';
@@ -69,7 +70,7 @@ class AlipayPaymentFlow {
       }
       final orderStr = order.orderStr;
       if (orderStr == null || orderStr.isEmpty) {
-        return const PaymentResult(PaymentOutcome.error, message: '下单失败，请稍后重试');
+        return PaymentResult(PaymentOutcome.error, message: currentL10n().billingOrderFailed);
       }
 
       String? hint;
@@ -84,7 +85,7 @@ class AlipayPaymentFlow {
       onConfirming?.call();
       return await _confirm(order.orderId);
     } catch (e) {
-      return PaymentResult(PaymentOutcome.error, message: errorMessageOf(e, fallback: '充值失败，请稍后重试'));
+      return PaymentResult(PaymentOutcome.error, message: errorMessageOf(e, fallback: currentL10n().billingTopUpFailed));
     }
   }
 

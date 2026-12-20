@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/order_record.dart';
 import 'package:mysecretary/pages/billing/billing_page.dart';
 import 'package:mysecretary/pages/billing/refund_rules.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/services/alipay_payment.dart';
 import 'support/billing_fakes.dart';
+import 'support/english_render.dart';
+import 'support/l10n_host.dart';
 
 OrderRecord record(String id, {String name = '标准包', int cents = 1000, int points = 1200, RecordStatus status = RecordStatus.paid, bool refundable = true, RefundBlock? reason, String paidAt = '2026-12-02T02:15:00.000Z'}) =>
     OrderRecord(
@@ -31,7 +34,7 @@ void main() {
     launcher = FakeAlipayLauncher();
   });
 
-  Future<void> openPage(WidgetTester tester) async {
+  Future<void> openPage(WidgetTester tester, {Locale locale = testZh}) async {
     tester.view.physicalSize = const Size(800, 3200);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -42,7 +45,7 @@ void main() {
         alipayPaymentFlowProvider.overrideWith((ref) => AlipayPaymentFlow(api: api, launcher: launcher, maxPolls: 3, delay: noDelay)),
         paymentSupportedProvider.overrideWithValue(true),
       ],
-      child: const MaterialApp(home: BillingPage()),
+      child: testMaterialApp(home: const BillingPage(), locale: locale),
     ));
     for (var i = 0; i < 6; i++) {
       await tester.pump();
@@ -134,7 +137,7 @@ void main() {
       expect(find.descendant(of: dialog, matching: find.textContaining('¥10.00')), findsWidgets);
       expect(find.descendant(of: dialog, matching: find.textContaining('1200 点')), findsWidgets);
       expect(find.descendant(of: dialog, matching: find.textContaining('原支付宝账户')), findsWidgets);
-      for (final rule in refundRules) {
+      for (final rule in refundRules(zhL10n)) {
         expect(find.descendant(of: dialog, matching: find.text(rule)), findsOneWidget, reason: rule);
       }
       expect(api.refundCalls, isEmpty);
@@ -240,13 +243,13 @@ void main() {
       api.orders = [];
       await openPage(tester);
 
-      for (final rule in refundRules) {
+      for (final rule in refundRules(zhL10n)) {
         expect(find.text(rule), findsOneWidget, reason: rule);
       }
     });
 
     testWidgets('规则里包含：两个月、一点没用、赠送不可退、先用赠送再按时间先后', (tester) async {
-      final all = refundRules.join('\n');
+      final all = refundRules(zhL10n).join('\n');
       for (final part in ['两个月', '一点都没用过', '赠送', '先使用赠送的', '由早到晚']) {
         expect(all, contains(part));
       }
@@ -264,5 +267,14 @@ void main() {
     await settle(tester);
 
     expect(api.ordersCalls, greaterThan(before));
+  });
+
+  testWidgets('英文界面下记录列表没有汉字', (tester) async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    api.orders = [record('3')];
+    await openPage(tester, locale: testEn);
+    // 套餐名来自服务端（FakeBillingApi），服务端可能返回中文，不算界面文案
+    expectNoCjk(tester, allow: {'标准包', '入门包', '高级包', '专业包'});
   });
 }

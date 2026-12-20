@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/legal_service.dart';
@@ -35,9 +36,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('基础设置'),
+        title: Text(l.onboardingTitle),
         automaticallyImplyLeading: false,
       ),
       body: SafeArea(
@@ -56,7 +58,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   height: 52,
                   child: ElevatedButton(
                     onPressed: _next,
-                    child: Text(_step < 3 ? '下一步' : '完成设置'),
+                    child: Text(_step < 3 ? l.onboardingNext : l.onboardingFinish),
                   ),
                 ),
               ),
@@ -84,16 +86,17 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   Widget _buildTimezoneStep() {
     final c = context.colors;
+    final l = context.l10n;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('确认时区', style: AppText.title.copyWith(color: c.textPrimary)),
+          Text(l.onboardingTimezoneTitle, style: AppText.title.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
-          Text('确保你的日程安排时间准确', style: AppText.body.copyWith(color: c.textSecondary)),
+          Text(l.onboardingTimezoneHint, style: AppText.body.copyWith(color: c.textSecondary)),
           const SizedBox(height: 32),
-          _timezoneTile('亚洲/上海（中国标准时间）', 'Asia/Shanghai'),
-          _timezoneTile('亚洲/香港', 'Asia/Hong_Kong'),
+          _timezoneTile(l.onboardingTzShanghai, 'Asia/Shanghai'),
+          _timezoneTile(l.onboardingTzHongKong, 'Asia/Hong_Kong'),
         ],
       ),
     );
@@ -111,17 +114,18 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   Widget _buildGreetingStep() {
     final c = context.colors;
+    final l = context.l10n;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('设置问候时间', style: AppText.title.copyWith(color: c.textPrimary)),
+          Text(l.onboardingGreetingTitle, style: AppText.title.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
-          Text('助手会在合适的时间主动为你打招呼', style: AppText.body.copyWith(color: c.textSecondary)),
+          Text(l.onboardingGreetingHint, style: AppText.body.copyWith(color: c.textSecondary)),
           const SizedBox(height: 32),
-          _timePicker('晨间问候阈值（最早触发时间）', _morningGreetingTime, (v) => setState(() => _morningGreetingTime = v)),
+          _timePicker(l.onboardingMorningLabel, _morningGreetingTime, (v) => setState(() => _morningGreetingTime = v)),
           const SizedBox(height: 16),
-          _timePicker('晚间总结时段（开始时间）', _nightSummaryTime, (v) => setState(() => _nightSummaryTime = v)),
+          _timePicker(l.onboardingNightLabel, _nightSummaryTime, (v) => setState(() => _nightSummaryTime = v)),
         ],
       ),
     );
@@ -129,31 +133,32 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   Widget _buildScheduleStep() {
     final c = context.colors;
+    final l = context.l10n;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('设置时间段', style: AppText.title.copyWith(color: c.textPrimary)),
+          Text(l.onboardingScheduleTitle, style: AppText.title.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
-          Text('自动排期时将默认避开这两个时段（除非你明确指定）', style: AppText.body.copyWith(color: c.textSecondary)),
+          Text(l.onboardingScheduleHint, style: AppText.body.copyWith(color: c.textSecondary)),
           const SizedBox(height: 32),
-          Text('睡眠时段', style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          Text(l.onboardingSleepPeriod, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _timePicker('开始', _sleepStart, (v) => setState(() => _sleepStart = v))),
+              Expanded(child: _timePicker(l.onboardingPeriodStart, _sleepStart, (v) => setState(() => _sleepStart = v))),
               const SizedBox(width: 16),
-              Expanded(child: _timePicker('结束', _sleepEnd, (v) => setState(() => _sleepEnd = v))),
+              Expanded(child: _timePicker(l.onboardingPeriodEnd, _sleepEnd, (v) => setState(() => _sleepEnd = v))),
             ],
           ),
           const SizedBox(height: 24),
-          Text('工作时段', style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+          Text(l.onboardingWorkPeriod, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _timePicker('开始', _workStart, (v) => setState(() => _workStart = v))),
+              Expanded(child: _timePicker(l.onboardingPeriodStart, _workStart, (v) => setState(() => _workStart = v))),
               const SizedBox(width: 16),
-              Expanded(child: _timePicker('结束', _workEnd, (v) => setState(() => _workEnd = v))),
+              Expanded(child: _timePicker(l.onboardingPeriodEnd, _workEnd, (v) => setState(() => _workEnd = v))),
             ],
           ),
         ],
@@ -184,7 +189,8 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: AppText.body.copyWith(color: c.textWeak)),
+            Flexible(child: Text(label, style: AppText.body.copyWith(color: c.textWeak))),
+            const SizedBox(width: 8),
             Text(value, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
           ],
         ),
@@ -194,13 +200,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   Widget _buildCalendarPermStep() {
     final c = context.colors;
+    final l = context.l10n;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('开启日历同步', style: AppText.title.copyWith(color: c.textPrimary)),
+          Text(l.onboardingCalendarTitle, style: AppText.title.copyWith(color: c.textPrimary)),
           const SizedBox(height: 8),
-          Text('每天打开 App 时，自动将当天任务同步到系统日历，无需手动设置', style: AppText.body.copyWith(color: c.textSecondary)),
+          Text(l.onboardingCalendarHint, style: AppText.body.copyWith(color: c.textSecondary)),
           const SizedBox(height: 32),
           Container(
             padding: const EdgeInsets.all(20),
@@ -213,15 +220,15 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
               children: [
                 Icon(Icons.calendar_month, color: c.primary, size: 32),
                 const SizedBox(height: 12),
-                Text('系统日历写入权限', style: AppText.heading.copyWith(color: c.textPrimary)),
+                Text(l.onboardingCalendarPermTitle, style: AppText.heading.copyWith(color: c.textPrimary)),
                 const SizedBox(height: 4),
-                Text('仅用于写入当天任务，不会读取你的其他日历内容', style: AppText.body.copyWith(color: c.textSecondary)),
+                Text(l.onboardingCalendarPermHint, style: AppText.body.copyWith(color: c.textSecondary)),
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: _calendarPermissionGranted ? null : _requestCalendarPermission,
-                    child: Text(_calendarPermissionGranted ? '已授权 ✓' : '授权日历权限'),
+                    child: Text(_calendarPermissionGranted ? l.onboardingCalendarGranted : l.onboardingCalendarGrant),
                   ),
                 ),
               ],
@@ -230,7 +237,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           const SizedBox(height: 16),
           _buildReminderCard(),
           const SizedBox(height: 16),
-          Text('你可以稍后在"我的"页面重新开启此权限', style: AppText.caption.copyWith(color: c.textWeak)),
+          Text(l.onboardingSkipHint, style: AppText.caption.copyWith(color: c.textWeak)),
         ],
       ),
     );
@@ -245,6 +252,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final status = ref.watch(reminderStatusProvider);
     if (!status.supported) return const SizedBox.shrink();
     final c = context.colors;
+    final l = context.l10n;
     final on = status.active;
     return Container(
       padding: const EdgeInsets.all(20),
@@ -254,24 +262,24 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         children: [
           Icon(Icons.notifications_active_outlined, color: c.primary, size: 32),
           const SizedBox(height: 12),
-          Text('任务提醒', style: AppText.heading.copyWith(color: c.textPrimary)),
+          Text(l.settingsReminder, style: AppText.heading.copyWith(color: c.textPrimary)),
           const SizedBox(height: 4),
-          Text('任务开始时发一条通知，只显示任务标题', style: AppText.body.copyWith(color: c.textSecondary)),
+          Text(l.onboardingReminderHint, style: AppText.body.copyWith(color: c.textSecondary)),
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
               key: const Key('enable-reminder'),
               onPressed: on ? null : _enableReminder,
-              child: Text(on ? '已开启 ✓' : '开启任务提醒'),
+              child: Text(on ? l.onboardingReminderEnabled : l.onboardingReminderEnable),
             ),
           ),
           if (on && !status.exactAvailable) ...[
             const SizedBox(height: 12),
-            Text('精确提醒未开启，通知可能晚几分钟', style: AppText.caption.copyWith(color: c.textWeak)),
+            Text(l.settingsExactOff, style: AppText.caption.copyWith(color: c.textWeak)),
             TextButton(
               onPressed: () => ref.read(taskReminderSchedulerProvider).openExactAlarmSettings(),
-              child: const Text('去开启精确提醒'),
+              child: Text(l.settingsExactEnable),
             ),
           ],
         ],
@@ -283,7 +291,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final status = await ref.read(reminderStatusProvider.notifier).enable();
     if (!mounted || status.active) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('未授予通知权限，任务提醒未开启')),
+      SnackBar(content: Text(context.l10n.settingsReminderDenied)),
     );
   }
 

@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/app_localizations.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 
-const feedbackPublicNotice = '内容会匿名公开在 GitHub，请勿填写个人信息';
+String feedbackPublicNotice(AppLocalizations l) => l.feedbackPublicNotice;
 
 // 按 UTF-16 码元计数（Dart String.length），与后端和 Lambda 的上限一致
 const feedbackMaxLength = 2000;
 
 typedef FeedbackSubmit = Future<void> Function(String content, String category);
-
-const _categories = [('bug', '问题'), ('idea', '建议'), ('other', '其他')];
 
 // 超过上限就截断；截断点落在表情（代理对）中间时再往前退一位，不留半个字符
 class Utf16LengthLimiter extends TextInputFormatter {
@@ -51,6 +51,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
 
   bool get _canSubmit => !_submitting && _controller.text.trim().isNotEmpty;
 
+  List<(String, String)> _categories(AppLocalizations l) => [
+    ('bug', l.feedbackCategoryBug),
+    ('idea', l.feedbackCategoryIdea),
+    ('other', l.feedbackCategoryOther),
+  ];
+
   Future<void> _submit() async {
     if (!_canSubmit) return;
     ScaffoldMessenger.of(context).clearSnackBars();
@@ -60,19 +66,20 @@ class _FeedbackPageState extends State<FeedbackPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _submitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e, fallback: '提交失败，请稍后重试'))));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e, fallback: context.l10n.feedbackSubmitFailed))));
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已收到，感谢反馈')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.feedbackSuccess)));
     Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final l = context.l10n;
     return Scaffold(
-      appBar: AppBar(title: const Text('意见反馈')),
+      appBar: AppBar(title: Text(l.settingsFeedback)),
       // 公开提示和提交按钮放在 bottomNavigationBar：Flutter 保证浮动 SnackBar 锚定在它的上方，
       // 所以失败提示不会遮住按钮，用户随时可以再次点击提交。
       bottomNavigationBar: SafeArea(
@@ -82,13 +89,13 @@ class _FeedbackPageState extends State<FeedbackPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(feedbackPublicNotice, style: AppText.caption.copyWith(color: c.textSecondary)),
+              Text(l.feedbackPublicNotice, style: AppText.caption.copyWith(color: c.textSecondary)),
               const SizedBox(height: 8),
               FilledButton(
                 onPressed: _canSubmit ? _submit : null,
                 child: _submitting
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('提交'),
+                    : Text(l.commonSubmit),
               ),
             ],
           ),
@@ -100,12 +107,12 @@ class _FeedbackPageState extends State<FeedbackPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('遇到的问题或想要的功能，都可以告诉我们', style: AppText.body.copyWith(color: c.textSecondary)),
+              Text(l.feedbackBody, style: AppText.body.copyWith(color: c.textSecondary)),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 children: [
-                  for (final (value, label) in _categories)
+                  for (final (value, label) in _categories(l))
                     ChoiceChip(
                       label: Text(label),
                       selected: _category == value,
@@ -122,7 +129,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                 inputFormatters: const [Utf16LengthLimiter(feedbackMaxLength)],
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: '请描述你遇到的问题或建议',
+                  hintText: l.feedbackHint,
                   counterText: '${_controller.text.length}/$feedbackMaxLength',
                 ),
               ),

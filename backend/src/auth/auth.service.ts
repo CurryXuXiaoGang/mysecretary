@@ -11,10 +11,11 @@ import { assertValidPassword } from './password-rules';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './password.util';
 import { isUniqueViolation, normalizeEmail } from './email.util';
 import { isSessionRevoked } from './session.util';
+import { currentLanguage } from '../i18n/language-context';
+import { t } from '../i18n/messages';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MS = 15 * 60 * 1000;
-const LOGIN_FAILED_MESSAGE = '邮箱或密码错误';
 
 type AuthResult = { accessToken: string; refreshToken: string; user: User; isNew: boolean };
 
@@ -34,7 +35,7 @@ export class AuthService {
     const user = await this.userRepo.findOne({ where: { email } });
 
     if (purpose === 'register') {
-      if (user) throw new ConflictException('该邮箱已注册');
+      if (user) throw new ConflictException(t('auth.emailTaken'));
       return this.verificationCodes.issue(email, purpose);
     }
 
@@ -51,10 +52,15 @@ export class AuthService {
     let user: User;
     try {
       user = await this.userRepo.save(
-        this.userRepo.create({ email, passwordHash, nickname: email.split('@')[0].slice(0, 64) }),
+        this.userRepo.create({
+          email,
+          passwordHash,
+          nickname: email.split('@')[0].slice(0, 64),
+          language: currentLanguage(),
+        }),
       );
     } catch (err) {
-      if (isUniqueViolation(err)) throw new ConflictException('该邮箱已注册');
+      if (isUniqueViolation(err)) throw new ConflictException(t('auth.emailTaken'));
       throw err;
     }
     await this.creditService.initNewUser(user.id);
@@ -71,7 +77,7 @@ export class AuthService {
       throw new HttpException(
         {
           statusCode: 429,
-          message: `登录失败次数过多，账号已临时锁定，请 ${Math.ceil(seconds / 60)} 分钟后再试`,
+          message: t('auth.locked', { minutes: Math.ceil(seconds / 60) }),
           retryAfterSeconds: seconds,
         },
         429,
@@ -81,12 +87,12 @@ export class AuthService {
     const plain = String(password ?? '');
     if (!user || !user.passwordHash || user.status !== 1) {
       await burnPasswordCheck(plain);
-      throw new UnauthorizedException(LOGIN_FAILED_MESSAGE);
+      throw new UnauthorizedException(t('auth.loginFailed'));
     }
 
     if (!(await verifyPassword(plain, user.passwordHash))) {
       await this.recordLoginFailure(user.id);
-      throw new UnauthorizedException(LOGIN_FAILED_MESSAGE);
+      throw new UnauthorizedException(t('auth.loginFailed'));
     }
 
     if (user.failedLoginCount > 0 || user.lockedUntil) {
@@ -131,7 +137,7 @@ export class AuthService {
       if (!user || isSessionRevoked(user, payload.iat)) throw new UnauthorizedException();
       return this.generateTokens(user);
     } catch {
-      throw new UnauthorizedException('refresh token 已过期，请重新登录');
+      throw new UnauthorizedException(t('auth.refreshExpired'));
     }
   }
 

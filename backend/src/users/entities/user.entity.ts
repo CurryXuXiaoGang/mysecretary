@@ -45,6 +45,9 @@ export class User {
   @Column({ type: 'varchar', length: 64, default: 'Asia/Shanghai' })
   timezone: string;
 
+  @Column({ type: 'varchar', length: 5, default: 'zh' })
+  language: 'zh' | 'en';
+
   @Column({ name: 'night_summary_time', type: 'time', default: '21:00:00' })
   nightSummaryTime: string;
 

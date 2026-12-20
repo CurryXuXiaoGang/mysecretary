@@ -1,3 +1,31 @@
+import '../l10n/app_localizations.dart';
+
+enum TaskStatusKind { completed, cancelled, notStarted, inProgress, unconfirmed }
+
+String statusKindLabel(TaskStatusKind kind, AppLocalizations l) {
+  switch (kind) {
+    case TaskStatusKind.completed: return l.taskStatusDone;
+    case TaskStatusKind.cancelled: return l.taskStatusCancelled;
+    case TaskStatusKind.notStarted: return l.taskStatusNotStarted;
+    case TaskStatusKind.inProgress: return l.taskStatusInProgress;
+    case TaskStatusKind.unconfirmed: return l.taskStatusUnconfirmed;
+  }
+}
+
+extension TaskLabels on Task {
+  String levelLabel(AppLocalizations l) {
+    switch (level) {
+      case 1: return l.taskLevelYear;
+      case 2: return l.taskLevelMonth;
+      case 3: return l.taskLevelWeek;
+      case 4: return l.taskLevelDay;
+      default: return l.taskLevelUnknown;
+    }
+  }
+
+  String statusLabel(AppLocalizations l) => statusKindLabel(statusKind, l);
+}
+
 class Task {
   final String id;
   final String userId;
@@ -54,16 +82,6 @@ class Task {
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? json['updated_at'] as String? ?? '') ?? DateTime.now(),
       );
 
-  String get levelName {
-    switch (level) {
-      case 1: return '年';
-      case 2: return '月';
-      case 3: return '周';
-      case 4: return '日';
-      default: return '未知';
-    }
-  }
-
   DateTime? get startAt => _localMoment(periodStart, startTime);
   DateTime? get endAt => _localMoment(periodStart, endTime);
 
@@ -100,13 +118,12 @@ class Task {
         updatedAt: updatedAt,
       );
 
-  // Returns a human-readable status accurate to the minute.
-  String get displayStatus {
-    if (status == 2) return '已完成';
-    if (status == 3) return '已取消';
+  // Returns the status kind accurate to the minute.
+  TaskStatusKind get statusKind {
+    if (status == 2) return TaskStatusKind.completed;
+    if (status == 3) return TaskStatusKind.cancelled;
 
     final now = DateTime.now();
-    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
     // Build start/end DateTime if we have time info on this date
     DateTime? taskStart;
@@ -133,17 +150,17 @@ class Task {
     }
 
     if (taskStart != null && taskEnd != null) {
-      if (now.isAfter(taskStart) && now.isBefore(taskEnd)) return '进行中';
-      if (now.isAfter(taskEnd)) return '未确认';
-      return '未开始'; // now is before taskStart
+      if (now.isAfter(taskStart) && now.isBefore(taskEnd)) return TaskStatusKind.inProgress;
+      if (now.isAfter(taskEnd)) return TaskStatusKind.unconfirmed;
+      return TaskStatusKind.notStarted; // now is before taskStart
     }
 
     // No precise time — fall back to date-level comparison
     final startDate = DateTime.tryParse(periodStart);
     final endDate = DateTime.tryParse(periodEnd);
     final todayDate = DateTime(now.year, now.month, now.day);
-    if (startDate != null && startDate.isAfter(todayDate)) return '未开始';
-    if (endDate != null && endDate.isBefore(todayDate)) return '未确认';
-    return '进行中';
+    if (startDate != null && startDate.isAfter(todayDate)) return TaskStatusKind.notStarted;
+    if (endDate != null && endDate.isBefore(todayDate)) return TaskStatusKind.unconfirmed;
+    return TaskStatusKind.inProgress;
   }
 }

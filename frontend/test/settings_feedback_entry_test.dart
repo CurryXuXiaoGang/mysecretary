@@ -9,6 +9,7 @@ import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/billing_fakes.dart';
+import 'support/l10n_host.dart';
 
 class _LoggedInAuth extends AuthNotifier {
   _LoggedInAuth() {
@@ -48,7 +49,7 @@ void main() {
         authProvider.overrideWith((ref) => _LoggedInAuth()),
         billingApiProvider.overrideWithValue(FakeBillingApi()),
       ],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
     ));
     await tester.pumpAndSettle();
 

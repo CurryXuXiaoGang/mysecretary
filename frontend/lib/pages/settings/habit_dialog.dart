@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../theme/app_theme.dart';
 
 // 助手会把用户在聊天里透露的习惯、偏好记成一段文字，放进每次对话的提示里。这里让用户看到它、并能整体清除。
@@ -59,23 +60,25 @@ class _HabitDialogState extends State<_HabitDialog> {
       return;
     }
     if (!mounted) return;
+    final cleared = context.l10n.settingsHabitCleared;
     Navigator.pop(context);
-    widget.messenger.showSnackBar(const SnackBar(content: Text('已清除助手记住的习惯')));
+    widget.messenger.showSnackBar(SnackBar(content: Text(cleared)));
   }
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final l = context.l10n;
     final habit = _habit;
     final hasHabit = habit != null && habit.isNotEmpty;
     return AlertDialog(
-      title: const Text('助手记住的习惯'),
+      title: Text(l.settingsHabit),
       content: _loading
           ? const SizedBox(height: 72, child: Center(child: CircularProgressIndicator(key: Key('habit-loading'))))
           : _loadFailed
-              ? const Text('加载失败，请稍后重试')
+              ? Text(l.taskDetailLoadFailed)
               : !hasHabit
-                  ? const Text('助手还没有记住你的习惯。聊天时告诉它你的偏好，它会自己记下来。')
+                  ? Text(l.settingsHabitEmpty)
                   : ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 280),
                       child: SingleChildScrollView(
@@ -84,23 +87,23 @@ class _HabitDialogState extends State<_HabitDialog> {
                           children: [
                             SelectableText(habit),
                             const SizedBox(height: 12),
-                            Text('清除后助手不再带着这些内容，之后聊天时还会重新记下新的习惯。', style: AppText.caption.copyWith(color: c.textWeak)),
+                            Text(l.settingsHabitClearHint, style: AppText.caption.copyWith(color: c.textWeak)),
                             if (_clearFailed)
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
-                                child: Text('清除失败，请稍后重试', style: TextStyle(color: c.danger)),
+                                child: Text(l.settingsHabitClearFailed, style: TextStyle(color: c.danger)),
                               ),
                           ],
                         ),
                       ),
                     ),
       actions: [
-        if (_loadFailed) TextButton(onPressed: _load, child: const Text('重试')),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+        if (_loadFailed) TextButton(onPressed: _load, child: Text(l.commonRetry)),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(l.commonClose)),
         if (hasHabit)
           TextButton(
             onPressed: _clearing ? null : _clear,
-            child: Text('清除', style: TextStyle(color: c.danger)),
+            child: Text(l.commonClear, style: TextStyle(color: c.danger)),
           ),
       ],
     );

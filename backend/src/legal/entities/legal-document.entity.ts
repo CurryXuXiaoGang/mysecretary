@@ -10,6 +10,9 @@ export class LegalDocument {
   @Column({ type: 'varchar', length: 10 })
   type: LegalDocumentType;
 
+  @Column({ type: 'varchar', length: 5, default: 'zh' })
+  language: 'zh' | 'en';
+
   @Column({ type: 'varchar', length: 20 })
   version: string;
 
