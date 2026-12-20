@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { claimsTaskChange } from './claim-guard';
+import { claimsChangeAfterLookup, claimsTaskChange } from './claim-guard';
 import { buildEnSystemPrompt } from './prompts/system-prompt.en';
 
 describe('防编造守卫：英文简短的“已办好”和“我这就去办”', () => {
@@ -72,5 +72,56 @@ describe('英文提示词：简短的“Done”也算说办好了', () => {
     const prompt = buildEnSystemPrompt(ctx);
     expect(prompt).toMatch(/even a one-word reply/i);
     expect(prompt).toMatch(/"Done", "Deleted ✓" or "Undone"/);
+  });
+});
+
+describe('claimsChangeAfterLookup：只查询过、没有改动任务时，只认明确的“我办好了”', () => {
+  it.each([
+    'Deleted ✓',
+    'Done!',
+    'Undone.',
+    'Removed the Gym task.',
+    "I've deleted it for you",
+    'I removed it.',
+    "You're all set",
+    'Gym task removed ✓',
+  ])('英文命中：%s', (text) => {
+    expect(claimsChangeAfterLookup(text, 'en')).toBe(true);
+  });
+
+  it.each([
+    'You have 2 tasks tomorrow:\n· Gym · 19:00-20:00\n· Meeting · 15:00-16:00',
+    'You have 3 tasks scheduled today',
+    "I couldn't find a Gym task tomorrow, so there's nothing to delete.",
+    'Which one: Gym at 7pm or Gym at 9am?',
+    "There's nothing to undo.",
+    'The Gym task was already removed earlier.',
+    'Your Gym task has been deleted already.',
+    "I'll delete it once you confirm.",
+    "Sure, I'll delete it.",
+    "Let me check tomorrow's schedule first.",
+    '',
+  ])('英文不命中（查询结果、追问、说明、还没动手的话）：%s', (text) => {
+    expect(claimsChangeAfterLookup(text, 'en')).toBe(false);
+  });
+
+  it('联网搜索之后只认第一人称：网页摘要里的简短说法不算', () => {
+    expect(claimsChangeAfterLookup('Removed the old policy last year.', 'en', true)).toBe(false);
+    expect(claimsChangeAfterLookup('Done ✓', 'en', true)).toBe(false);
+    expect(claimsChangeAfterLookup("I've deleted it for you", 'en', true)).toBe(true);
+  });
+
+  it.each(['已经帮你删了', '已经为你安排好', '删好了', '好的，删除了'])('中文命中：%s', (text) => {
+    expect(claimsChangeAfterLookup(text, 'zh')).toBe(true);
+  });
+
+  it.each([
+    '明天有两件事：\n· 开会 · 15:00-16:00',
+    '明天没有健身这个任务，没有可删的',
+    '下午的会已经安排好了',
+    '排好了',
+    '',
+  ])('中文不命中：%s', (text) => {
+    expect(claimsChangeAfterLookup(text, 'zh')).toBe(false);
   });
 });
