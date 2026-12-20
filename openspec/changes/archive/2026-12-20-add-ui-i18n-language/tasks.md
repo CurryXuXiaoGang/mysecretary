@@ -49,6 +49,6 @@
 - [x] 4.2 防编造守卫、兜底文案和纠正提示按语言：`claimsTaskChange(text, lang)`、`HONEST_FAILURE_TEXT`、`CORRECTION_PROMPT`；验证：中文的命中和不命中用例不变，英文新增命中用例（含汇报格式清单行）和不命中用例（"You have 3 tasks scheduled today" 等），纠正失败时英文如实告知
 - [x] 4.3 `chat.service` 取请求语言传给 `llm.service` 的 `streamChat`（连同 `buildTools`），撤销时间的格式按语言；验证：`chat.service` 测试断言英文请求传 `en`、无语言信息传 `zh`，撤销时间的中英文格式单元测试通过，中文请求的提示词与改动前逐字一致（沿用 4.1 的黄金文件）
 - [x] 4.4 夜间批量按 `user.language` 追加标题语言规则；验证：单元测试断言英文用户的排期提示词含"title 用英文书写"，中文用户的提示词与改动前一致
-- [x] 4.5 语音：`startSpeech` 带 `locale` 和 `prompt`，Swift 和 Kotlin 不再写死 `zh-CN`，原生只返回错误码、Flutter 映射为本地化文案，TTS 每次朗读前按语言设置；验证：Dart 单元测试断言传给原生的 `locale`、错误码到文案的映射，真机（iOS）手工验证英文识别和英文朗读
-- [ ] 4.6 用真实模型跑英文实测清单（9 条，见 `plan-4-assistant-voice.md`），含"聊天历史是中文但当前为英文""诱导不调用工具就说办好"；验证：每条按清单里的通过标准记录结果，不通过的先调英文提示词，不放宽守卫
+- [x] 4.5 语音：`startSpeech` 带 `locale` 和 `prompt`，Swift 和 Kotlin 不再写死 `zh-CN`，原生只返回错误码、Flutter 映射为本地化文案，TTS 每次朗读前按语言设置；验证：Dart 单元测试断言传给原生的 `locale`、错误码到文案的映射，真机（iOS）手工验证英文识别和英文朗读（归档时备注：识别部分——给原生传 `locale` 和错误码映射——已被 `add-streaming-voice-input`（#59）的后端流式转写取代，识别改为中英文自动识别；语音朗读跟随语言仍然有效，主规格只同步这一部分）
+- [ ] 4.6 用真实模型跑英文实测清单（9 条，见 `plan-4-assistant-voice.md`），含"聊天历史是中文但当前为英文""诱导不调用工具就说办好"；验证：每条按清单里的通过标准记录结果，不通过的先调英文提示词，不放宽守卫（归档时备注：未逐条记录结果。线上由用户手工实测，实测中发现的问题已修复：英文输入标题被存成中文 #61、删除/撤销只回一句话而没动手 #65，另有英文点数显示成 `#` #60；各条的回复原文没有留存。生产模型为 DeepSeek，我这边没法连真实模型。）
 - [x] 4.7 文档同步与收尾：根 `README.md`、`docs/`（architecture、database、local-development、configuration）、`frontend/SETUP.md`、`backend/SETUP.md` 里涉及界面语言、表结构、种子文件名的描述；整理归档时 `openspec/config.yaml` 需要补充的两处；验证：`grep` 无语言后缀的旧种子路径（`seeds/` 下的 `terms.html`、`privacy.html`）在仓库里没有残留，`openspec validate add-ui-i18n-language --strict` 通过
