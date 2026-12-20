@@ -4431,3 +4431,23 @@ Expected: 第一条 `HTTP/1.1 401 Unauthorized`，第二条 `HTTP/1.1 101 Switch
 - 确认无需改动的高风险点：`web_socket_channel` 3.x 把握手 401 包装成带 `WebSocketException` 的 `WebSocketChannelException`，Task 5.3 的写法能通过；`record` 7.2.0 的 `AudioRecorder`、`hasPermission`、`startStream`、`RecordConfig` 签名和计划一致。
 
 **没有被验证到的部分**：iOS 的 Swift 改动没有在 Xcode 里编译（那台机器没有 Xcode）；Android 的 Kotlin 改动只做了 `grep` 检查，没有编译；Task 1.2 的标点问题和延迟数据、第 8 节的全部真机场景都还没有任何真实数据。
+
+
+---
+
+## 合入 main 后的补充（对应 tasks.md 第 9 节）
+
+这一节不是逐步骤的计划，而是第 9 节的做法和约定，供之后读这份变更的人对照。
+
+**为什么有这一节：** 计划写完之后，main 又合入了 #53 到 #57，其中 #56 把应用改成中英文界面，并新增两条硬规则：`frontend/test/no_hardcoded_cjk_test.dart`（`lib` 里不许写死中文界面文字）和 `frontend/test/l10n_parity_test.dart`（`app_zh.arb` 与 `app_en.arb` 的键一一对应）。同时隐私政策拆成了中英文四份。产品又补充了一条要求：识别不看界面语言，用户可能中英文混着说。
+
+**协议约定：** 没有语言字段。`start` 帧仍是 `{"type":"start"}`，识别哪些语言由后端配置 `aws_transcribe.languages`（默认 `zh-CN,en-US`）和 `preferred_language`（默认 `zh-CN`）决定；只配一种语言时用固定的 `LanguageCode`。曾经实现过「`start` 帧带 `language`、跟随界面语言」的方案，发现与混说的要求不符后撤销，没有进入任何提交。
+
+**各项的范围：**
+- 9.1：只做合并和冲突解决，不改行为。
+- 9.2：`backend/src/voice/aws-transcribe.engine.ts` 及其测试、`backend/config.example.yaml`、`backend/scripts/transcribe-wav.mjs`。
+- 9.3：`frontend/lib/services/voice/`、`frontend/lib/pages/chat/`、`frontend/lib/l10n/*.arb` 及重新生成的 `app_localizations*.dart`、对应测试。不改协议、不改连接。
+- 9.4：`backend/src/legal/` 下的四份协议、`legal.seed.ts`、`legal.seed.spec.ts`、`privacy-voice.spec.ts`。中英文结构必须一一对应，英文版不能有汉字，不能声称 AWS 一侧不保存音频。
+- 9.5：`frontend/lib/pages/chat/widgets/voice_mic_button.dart` 和 `backend/src/voice/voice-session.ts`，各带测试。
+
+**验证命令：** 后端 `cd backend && npm test && npm run build`；前端 `cd frontend && flutter test && dart analyze`（工作树路径含中文，不用 `flutter analyze`）；`openspec validate add-streaming-voice-input --strict`。

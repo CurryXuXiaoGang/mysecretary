@@ -3,7 +3,7 @@
 ## 1. 后端：识别引擎
 
 - [x] 1.1 新增识别引擎的抽象、音频队列和 AWS Transcribe 适配器，引入 `ws`、`@aws-sdk/client-transcribe-streaming` 两个依赖，并在 `config.example.yaml` 写上 `aws_transcribe` 配置。验证：`cd backend && npx vitest run src/voice/audio-queue.spec.ts src/voice/aws-transcribe.engine.spec.ts` 全部通过（覆盖请求参数、段号递增、繁忙和不可用错误、写入音频、取消后不再回调），且 `npm run build`、`npm run lint` 通过
-- [ ] 1.2（需要你操作）用一段真实的普通话录音跑一遍 AWS 流式识别，确认中文标点和延迟。验证：运行 `backend/scripts/transcribe-wav.mjs`，输出里的定稿文字含全角标点（，。？！），并记录首字延迟和「音频结束到最后定稿」的等待时间；若不含标点，停下来按设计里的兜底方案和你商量，不继续做第 2 步以后的任务
+- [ ] 1.2（需要你操作）用一段真实的普通话录音跑一遍 AWS 流式识别，确认中文标点和延迟；再用一段中英文混着说的录音跑一遍。验证：运行 `backend/scripts/transcribe-wav.mjs`（默认走 `zh-CN,en-US` 自动识别，每条结果标出识别成的语言；第三个参数写 `zh-CN` 可以对比固定中文），输出里的定稿文字含全角标点（，。？！），英文部分以英文出现，并记录首字延迟和「音频结束到最后定稿」的等待时间；若不含标点或混说效果很差，停下来按设计里的兜底方案和你商量，不继续做第 2 步以后的任务
 
 ## 2. 后端：语音会话与网关
 
@@ -16,7 +16,7 @@
 
 ## 4. 隐私政策
 
-- [x] 4.1 在 `privacy.html` 中增加语音信息的收集说明、出境说明里的语音音频、委托处理表里的 Amazon Transcribe，并升级 `LEGAL_CURRENT_VERSION`。验证：新增的 `privacy-voice.spec.ts` 通过（含「版本号晚于 2026-12-03」「正文有语音信息和 Transcribe」「表格里有 Transcribe 一行」），`npx vitest run src/legal` 通过
+- [x] 4.1 在 `privacy.zh.html`（合入 main 前叫 `privacy.html`，英文版和 V1.4 见 9.4）中增加语音信息的收集说明、出境说明里的语音音频、委托处理表里的 Amazon Transcribe，并升级 `LEGAL_CURRENT_VERSION`。验证：新增的 `privacy-voice.spec.ts` 通过（含「版本号晚于 2026-12-03」「正文有语音信息和 Transcribe」「表格里有 Transcribe 一行」），`npx vitest run src/legal` 通过
 
 ## 5. 前端：语音核心逻辑
 
@@ -37,7 +37,16 @@
 
 ## 8. 联调与上线（需要你操作）
 
-- [ ] 8.1 本机后端加真机联调。验证：真机连本机后端，逐条走一遍规格里的场景（实时出字、停顿后继续、松开后文字进输入框且不发送、改后发送带 `inputType: 2`、上滑取消、60 秒上限、第二台设备同账号得到「语音服务繁忙」、令牌过期后自动恢复），记录首字延迟和松开后等待时间
-- [ ] 8.2 iOS 真机验证。验证：播报中按住说话会停止朗读；录音结束后再收到回复仍能朗读（含蓝牙耳机）；来电、切后台取消；首次拒绝麦克风权限的提示；`zh-CN` 识别稳定
+- [ ] 8.1 本机后端加真机联调。验证：真机连本机后端，逐条走一遍规格里的场景（实时出字、停顿后继续、松开后文字进输入框且不发送、改后发送带 `inputType: 2`、上滑取消、60 秒上限、第二台设备同账号得到「语音服务繁忙」、令牌过期后自动恢复；界面分别设成中文和英文各试一次，说纯中文、纯英文和中英混说的句子），记录首字延迟和松开后等待时间
+- [ ] 8.2 iOS 真机验证。验证：播报中按住说话会停止朗读；录音结束后再收到回复仍能朗读（含蓝牙耳机）；来电、切后台取消；首次拒绝麦克风权限的提示；中文、英文和中英混说的识别稳定
 - [ ] 8.3 Android 真机验证（华为、小米、OPPO、vivo 至少各一台，没有的写明）。验证：首次授予麦克风权限后能正常按住说话；系统权限弹窗出现时录音被取消属于预期，再按一次即可；切后台取消；没有 Google 服务的机型上也能识别
-- [ ] 8.4 上线顺序和 AWS 数据条款。验证：按 plan.md 的顺序依次完成：先合并并手动发布任务角色权限的那个 PR，确认角色上有 `stream-transcribe` 策略；再发布后端（含隐私政策和新版本号），用 `curl` 或 `wscat` 对线上地址做一次握手，确认未带令牌返回 401、带令牌能收到 `ready`；核实 AWS 是否会把 Transcribe 处理的内容用于改进服务以及如何关闭，需要时配置并修正隐私政策措辞；最后发布客户端
+- [ ] 8.4 上线顺序和 AWS 数据条款。验证：任务角色权限已于 2026-12-20 发布（线上角色有 `stream-transcribe` 策略，main 的 `app.yaml` 已同步，见 design 的迁移计划）。核实 AWS 是否会把 Transcribe 处理的内容用于改进服务以及如何关闭，需要时配置并修正隐私政策措辞；核实多语言识别是否额外收费；然后把本分支作为一个 PR 合入 main，由 CI 同时发布后端（含隐私政策 V1.4）和 Android 客户端；发布后用 `curl` 或 `wscat` 对线上地址做一次握手，确认未带令牌返回 401、带令牌能收到 `ready`
+
+## 9. 合入 main 后的补充
+
+- [x] 9.1 合并 `origin/main`（#53 到 #57：博客 IP 通道、联网搜索、中英文界面、角色权限补丁）并解决 7 个冲突文件：原生的 `MainActivity.kt`、`AppDelegate.swift` 取删除语音识别后的版本，`Info.plist` 保留 main 的英文默认值并去掉语音识别权限，`legal.seed.ts` 取 main 的注释并升版本，`privacy.html` 的改动落到 `privacy.zh.html`，`deploy/README.md` 两节都保留，`chat_page.dart` 保留语音接入并采用 main 的 `context.l10n`。验证：`git rev-list --count HEAD..origin/main` 为 0，后端构建和前端 `dart analyze` 通过
+- [x] 9.2 后端识别语言：不看界面语言，默认让 AWS 在中文和英文之间自动识别，配置 `aws_transcribe.languages`（默认 `zh-CN,en-US`）和 `preferred_language`，只配一种语言时固定用它；协议不变，验证脚本同步。验证：`npx vitest run src/voice` 通过（覆盖默认多语言、一种语言的回退、字符串和列表两种写法、优先语言规则）；用 2 秒静音实测 AWS 接受 `zh-CN,en-US` 的多语言请求，含和部分结果稳定化同时开
+- [x] 9.3 前端语音提示文案走中英文资源，控制器只报失败类型，删除 main 新增的旧原生识别辅助和只被它们用到的资源键。验证：`flutter test` 全部通过（含 `no_hardcoded_cjk_test`、`l10n_parity_test`），`dart analyze` 没有新增问题
+- [x] 9.4 隐私政策中英文都加语音条款，四份协议升到 V1.4（2026-12-20）。验证：`npx vitest run src/legal` 通过（含中英文结构一一对应、英文版无汉字、版本号等于发布日）
+- [x] 9.5 评审后的两处修复：录音或整理期间麦克风按钮忽略新的按下（被忽略的按下，它的抬起和系统取消也不往外传）；`VoiceSession` 在开流超过 10 秒仍未就绪时推 `unavailable` 并释放名额。验证：`flutter test test/voice_mic_button_test.dart` 和 `npx vitest run src/voice/voice-session.spec.ts` 通过
+- [ ] 9.6 合入后的全量验证和独立评审。验证：后端 `npm test`、`npm run build`，前端 `flutter test`、`dart analyze` 通过；评审提出的 critical、important 问题都已处理
