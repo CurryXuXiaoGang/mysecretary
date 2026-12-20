@@ -1107,8 +1107,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# plugins',
-      one: '# plugin',
+      other: '$count plugins',
+      one: '$count plugin',
     );
     return '$_temp0';
   }

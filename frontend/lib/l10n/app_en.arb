@@ -491,7 +491,7 @@
   "pluginsAll": "All plugins",
   "pluginsManage": "Manage plugins",
   "pluginsInstalledTitle": "Installed plugins",
-  "pluginsInstalledCount": "{count, plural, one{# plugin} other{# plugins}}",
+  "pluginsInstalledCount": "{count, plural, one{{count} plugin} other{{count} plugins}}",
   "@pluginsInstalledCount": {
     "placeholders": {
       "count": {
