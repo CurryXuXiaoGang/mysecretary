@@ -15,6 +15,12 @@ type ClientLike = Pick<TranscribeStreamingClient, 'send'>;
 type Stability = 'low' | 'medium' | 'high';
 const STABILITIES: readonly string[] = ['low', 'medium', 'high'];
 const DEFAULT_LANGUAGES = ['zh-CN', 'en-US'];
+const AWS_RESPONSE_TIMEOUT_MS = 10_000;
+interface RunState {
+  aborted: boolean;
+  responded: boolean;
+  noResponseTimer?: NodeJS.Timeout;
+}
 type LanguageParams = Pick<
   StartStreamTranscriptionCommandInput,
   'LanguageCode' | 'IdentifyMultipleLanguages' | 'LanguageOptions' | 'PreferredLanguage'
@@ -66,11 +72,36 @@ export class AwsTranscribeEngine extends SpeechEngine {
     this.client = client ?? new TranscribeStreamingClient({ region });
   }
 
+  // AWS 要收到第一段音频才会回应 send。这里如果等它返回，调用方就没法把音频放进来，两边互相等；
+  // 所以先把会话交出去，开流的结果在后台处理：失败和长时间不回应都走 onError。
   async open(callbacks: EngineCallbacks): Promise<EngineSession> {
     const queue = new AudioQueue();
     const abort = new AbortController();
-    let aborted = false;
+    const state: RunState = { aborted: false, responded: false };
+    void this.run(queue, abort, state, callbacks);
+    return {
+      write: (chunk) => {
+        queue.push(chunk);
+        // 从送入第一段音频开始算：没有音频时 AWS 本来就不会回应，那种超时归会话管
+        state.noResponseTimer ??= setTimeout(() => {
+          if (state.aborted || state.responded) return;
+          state.aborted = true;
+          abort.abort();
+          queue.close();
+          callbacks.onError(this.report(new SpeechEngineError('unavailable', 'NoResponse')));
+        }, AWS_RESPONSE_TIMEOUT_MS);
+      },
+      end: () => queue.close(),
+      abort: () => {
+        state.aborted = true;
+        clearTimeout(state.noResponseTimer);
+        abort.abort();
+        queue.close();
+      },
+    };
+  }
 
+  private async run(queue: AudioQueue, abort: AbortController, state: RunState, callbacks: EngineCallbacks) {
     let output: StartStreamTranscriptionCommandOutput;
     try {
       output = await this.client.send(
@@ -84,20 +115,13 @@ export class AwsTranscribeEngine extends SpeechEngine {
         { abortSignal: abort.signal },
       );
     } catch (error) {
-      throw this.report(error);
+      clearTimeout(state.noResponseTimer);
+      if (!state.aborted) callbacks.onError(this.report(error));
+      return;
     }
-
-    void this.consume(output, callbacks, () => aborted);
-
-    return {
-      write: (chunk) => queue.push(chunk),
-      end: () => queue.close(),
-      abort: () => {
-        aborted = true;
-        abort.abort();
-        queue.close();
-      },
-    };
+    state.responded = true;
+    clearTimeout(state.noResponseTimer);
+    await this.consume(output, callbacks, () => state.aborted);
   }
 
   // AWS 的每条结果要么是当前段的中间结果，要么是当前段的定稿；段号按定稿次数自己数，不依赖 AWS 返回的 ID

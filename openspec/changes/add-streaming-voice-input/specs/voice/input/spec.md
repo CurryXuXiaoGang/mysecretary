@@ -107,7 +107,7 @@
 
 ### Requirement: 语音转写接口
 
-后端 SHALL 提供需要登录的语音转写接口，路径为 `/api/voice/transcribe`，使用 WebSocket 连接。握手时令牌缺失、无效、已过期或会话已被撤销，服务端 SHALL 以 HTTP 401 拒绝握手。握手成功后，客户端 SHALL 在 5 秒内发送文本帧 `{"type":"start"}`，否则服务端 SHALL 关闭连接。服务端与识别服务的连接就绪后，SHALL 回复 `{"type":"ready"}`；此后客户端以二进制帧发送音频，格式为 16 位小端 PCM、16kHz、单声道。服务端 SHALL 同时识别中文和英文：识别语言 MUST NOT 取决于客户端的界面语言，客户端也 MUST NOT 需要在协议里指定语言；用户在一句话里中英文混着说时，两种语言的部分 SHALL 都被转写成文字。
+后端 SHALL 提供需要登录的语音转写接口，路径为 `/api/voice/transcribe`，使用 WebSocket 连接。握手时令牌缺失、无效、已过期或会话已被撤销，服务端 SHALL 以 HTTP 401 拒绝握手。握手成功后，客户端 SHALL 在 5 秒内发送文本帧 `{"type":"start"}`，否则服务端 SHALL 关闭连接。服务端准备好接收音频后，SHALL 回复 `{"type":"ready"}`（不必等识别服务回应，识别服务要收到第一段音频才会回应）；此后客户端以二进制帧发送音频，格式为 16 位小端 PCM、16kHz、单声道。服务端 SHALL 同时识别中文和英文：识别语言 MUST NOT 取决于客户端的界面语言，客户端也 MUST NOT 需要在协议里指定语言；用户在一句话里中英文混着说时，两种语言的部分 SHALL 都被转写成文字。
 
 识别过程中，服务端 SHALL 推送 `{"type":"partial","segment":<n>,"text":"..."}` 和 `{"type":"final","segment":<n>,"text":"..."}`：`segment` 从 0 开始递增；同一 `segment` 的 `partial` 后一条替换前一条；`final` 表示该段定稿，之后的结果属于下一个 `segment`。客户端发送 `{"type":"stop"}` 后，服务端 SHALL 等识别服务给出最后的结果，再推送 `{"type":"done","text":"<全部定稿段按 segment 顺序拼接的全文>","reason":"stop"}` 并关闭连接。客户端发送 `{"type":"cancel"}` 时，服务端 SHALL 立即终止识别，不再推送任何结果并关闭连接。单次识别达到 60 秒时，服务端 SHALL 按收到 `stop` 处理，推送 `done` 且 `reason` 为 `max_duration`。
 
@@ -158,7 +158,7 @@
 
 ### Requirement: 语音识别的并发限制与服务端错误
 
-每个用户同一时刻 SHALL 最多有 1 路进行中的语音识别；已有一路进行中时再发起，服务端 SHALL 对新连接推送 `{"type":"error","code":"busy"}` 并关闭，进行中的那一路不受影响。识别服务因并发配额等原因无法接受新的流时，服务端同样 SHALL 推送 `busy`。收到 `start` 后 10 秒内没有收到任何音频帧，服务端 SHALL 推送 `{"type":"error","code":"idle_timeout"}` 并关闭。识别服务出错或不可用时，服务端 SHALL 推送 `{"type":"error","code":"unavailable"}` 并关闭。收到 `start` 后 10 秒内识别服务仍未就绪时，服务端同样 SHALL 推送 `unavailable` 并关闭，该用户的并发名额 SHALL 随之释放；之后才就绪的识别流 SHALL 被立即终止。
+每个用户同一时刻 SHALL 最多有 1 路进行中的语音识别；已有一路进行中时再发起，服务端 SHALL 对新连接推送 `{"type":"error","code":"busy"}` 并关闭，进行中的那一路不受影响。识别服务因并发配额等原因无法接受新的流时，服务端同样 SHALL 推送 `busy`（此时 `ready` 可能已经发出）。收到 `start` 后 10 秒内没有收到任何音频帧，服务端 SHALL 推送 `{"type":"error","code":"idle_timeout"}` 并关闭。识别服务出错或不可用时，服务端 SHALL 推送 `{"type":"error","code":"unavailable"}` 并关闭。客户端开始送音频后 10 秒内识别服务仍没有回应时，服务端同样 SHALL 推送 `unavailable` 并关闭，该用户的并发名额 SHALL 随之释放；之后才回应的识别流 SHALL 被立即终止。
 
 #### Scenario: 同一用户同时发起第二路
 
@@ -170,10 +170,15 @@
 - **WHEN** 客户端发送 `start` 并收到 `ready`，之后 10 秒内没有发送任何音频
 - **THEN** 服务端 SHALL 推送 `idle_timeout` 错误并关闭连接
 
-#### Scenario: 识别服务一直没有就绪
+#### Scenario: 识别服务一直没有回应
 
-- **WHEN** 客户端发送 `start` 后，识别服务 10 秒内没有就绪
-- **THEN** 服务端 SHALL 推送 `unavailable` 错误并关闭连接，同一用户之后可以再发起一路识别；识别服务稍后才就绪的那一路 SHALL 被立即终止
+- **WHEN** 客户端收到 `ready` 并开始送音频后，识别服务 10 秒内没有回应
+- **THEN** 服务端 SHALL 推送 `unavailable` 错误并关闭连接，同一用户之后可以再发起一路识别；识别服务稍后才回应的那一路 SHALL 被立即终止
+
+#### Scenario: 识别服务要收到音频才回应
+
+- **WHEN** 客户端收到 `ready` 后开始送音频，识别服务在收到第一段音频之后才开始回应
+- **THEN** 服务端 SHALL 照常推送 `partial`、`final`，松手后推送带全文的 `done`，而不是一直没有结果
 
 #### Scenario: 识别服务出错
 
@@ -196,7 +201,7 @@
 
 ### Requirement: 麦克风权限与语音失败提示
 
-用户首次按下麦克风按钮时，系统 SHALL 请求麦克风权限；权限被拒绝时，系统 SHALL 以 SnackBar 提示「需要麦克风权限才能语音输入，请在系统设置中开启」，不开始录音。语音转写过程中出现错误时，系统 SHALL 以 SnackBar 提示，并把输入框恢复为按下前的内容，不发送任何消息。各类错误的提示 SHALL 为：收到 `busy` 提示「语音服务繁忙，请稍后再试或改用键盘输入」；收到 `idle_timeout` 提示「没听到声音，请再说一次」；收到 `unavailable`、网络连接失败或握手被拒（令牌刷新后仍被拒）提示「语音识别暂时不可用，请改用键盘输入」。界面为英文时 SHALL 显示对应的英文：权限被拒 "Microphone access is required for voice input. Please enable it in system settings."，`busy` "Voice service is busy. Try again later or use the keyboard."，`idle_timeout` "Nothing heard. Please try again."，`unavailable`、网络连接失败和握手被拒 "Voice recognition is temporarily unavailable. Use the keyboard instead."。握手因令牌过期被 HTTP 401 拒绝时，客户端 SHALL 刷新一次令牌并重新连接一次，仍失败才提示。
+用户首次按下麦克风按钮时，系统 SHALL 请求麦克风权限；权限被拒绝时，系统 SHALL 以 SnackBar 提示「需要麦克风权限才能语音输入，请在系统设置中开启」，不开始录音。语音转写过程中出现错误时，系统 SHALL 以 SnackBar 提示，并把输入框恢复为按下前的内容，不发送任何消息。各类错误的提示 SHALL 为：收到 `busy` 提示「语音服务繁忙，请稍后再试或改用键盘输入」；收到 `idle_timeout` 提示「没听到声音，请再说一次」；收到 `unavailable`、网络连接失败或握手被拒（令牌刷新后仍被拒）提示「语音识别暂时不可用，请改用键盘输入」。界面为英文时 SHALL 显示对应的英文：权限被拒 "Microphone access is required for voice input. Please enable it in system settings."，`busy` "Voice service is busy. Try again later or use the keyboard."，`idle_timeout` "Nothing heard. Please try again."，`unavailable`、网络连接失败和握手被拒 "Voice recognition is temporarily unavailable. Use the keyboard instead."。提示 SHALL 显示在输入区上方，MUST NOT 盖住麦克风按钮，用户在提示显示期间 SHALL 可以再次按住说话；新一次按下时 SHALL 收起上一条提示。握手因令牌过期被 HTTP 401 拒绝时，客户端 SHALL 刷新一次令牌并重新连接一次，仍失败才提示。
 
 #### Scenario: 权限被拒绝
 
@@ -212,6 +217,11 @@
 
 - **WHEN** 用户按住说话时无法连上语音转写接口
 - **THEN** 系统 SHALL 弹出「语音识别暂时不可用，请改用键盘输入」，不发送任何消息
+
+#### Scenario: 提示显示时再次按住说话
+
+- **WHEN** 屏幕上正显示一条语音提示（例如「没听清，请再说一次」），用户立刻按住麦克风按钮
+- **THEN** 这次按下 SHALL 到达麦克风按钮并开始新的录音，旧提示被收起
 
 #### Scenario: 令牌过期后自动恢复
 
