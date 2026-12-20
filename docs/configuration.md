@@ -47,6 +47,13 @@
 | `alipay.gateway` | 不写 | 不写 | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
 | `batch_compute.window_start_hour`、`window_end_hour` | 默认 2、5 | 默认 2、5 | 聊天暂停的窗口（小时，含起不含止）；两个值相同等于关掉它 |
 | `feedback.sync_function` | 空（反馈只存库） | 部署自动注入 `mysecretary-error-triage` | 用户反馈同步调用的分诊 Lambda 名；留空则只存库、不同步。云端不要写进 `secrets.local.yaml`：由 `app.yaml` 的 `FEEDBACK_SYNC_FUNCTION` 注入，权限和名字在同一个栈里一起生效 |
+| `ai_news.source` | `local` | `s3` | `s3` 读 ai-daily 桶，`local` 读本机目录（可指向 ai-daily 仓库的 `news-data/` 目录） |
+| `ai_news.s3_bucket` | 不填 | **必填**（`source: s3` 时） | ai-daily 桶名；留空时插件报"新闻来源未配置"，后端正常启动，其他功能不受影响 |
+| `ai_news.s3_region` | `ap-southeast-1` | `ap-southeast-1` | ai-daily 桶所在区域 |
+| `ai_news.s3_prefix` | `news-data/` | `news-data/` | 桶内对象前缀 |
+| `ai_news.local_dir` | 不填 | 不填 | `source: local` 时须填写本机目录的绝对路径 |
+| `ai_news.min_score` | `70` | `70` | 候选新闻的最低评分（0–100） |
+| `ai_news.count` | `5` | `5` | 每人每天生成并返回的新闻条数 |
 | `apple_iap.*` | 用不到 | 用不到 | 苹果内购保留了代码，目前未开放 |
 | `redis.url` | 用不到 | 用不到 | 历史遗留，代码不读它，可以不装 Redis |
 | `batch_compute.cron_start` | 不生效 | 不生效 | 夜间排期的时间目前写死在代码里（每天 02:00），改它没有用 |
