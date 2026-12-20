@@ -15,6 +15,7 @@ import { BillingModule } from './billing/billing.module';
 import { BatchComputeModule } from './batch-compute/batch-compute.module';
 import { LegalModule } from './legal/legal.module';
 import { FeedbackModule } from './feedback/feedback.module';
+import { VoiceModule } from './voice/voice.module';
 import { LegalDocument } from './legal/entities/legal-document.entity';
 import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { User } from './users/entities/user.entity';
@@ -84,6 +85,7 @@ import { HealthController } from './health/health.controller';
     BatchComputeModule,
     LegalModule,
     FeedbackModule,
+    VoiceModule,
     TypeOrmModule.forFeature([User]),
   ],
   controllers: [HealthController],

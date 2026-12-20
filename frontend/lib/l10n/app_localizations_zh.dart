@@ -224,29 +224,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatTooLong => '内容太长，请精简或分成几条说';
 
   @override
-  String chatReleaseToSend(int seconds) {
-    return '松开发送 ${seconds}s';
+  String voiceStatusRecording(int seconds) {
+    return '松开完成，上滑取消 · ${seconds}s';
   }
 
   @override
-  String get chatAndroidMicTooltip => '请使用键盘上的麦克风进行语音输入';
+  String get voiceStatusCancel => '松开取消';
 
   @override
-  String get chatAndroidMicHint => '请点击键盘右下角麦克风 🎤 进行语音输入';
+  String get voiceStatusProcessing => '正在整理…';
 
   @override
-  String chatVoiceUnavailable(String detail) {
-    return '语音识别不可用：$detail';
-  }
+  String get voiceErrorPermission => '需要麦克风权限才能语音输入，请在系统设置中开启';
 
   @override
-  String get voiceUnavailable => '语音识别不可用';
+  String get voiceErrorBusy => '语音服务繁忙，请稍后再试或改用键盘输入';
 
   @override
-  String get voiceReasonPermission => '语音识别权限被拒绝';
+  String get voiceErrorNoSound => '没听到声音，请再说一次';
 
   @override
-  String get voicePrompt => '请说话…';
+  String get voiceErrorUnavailable => '语音识别暂时不可用，请改用键盘输入';
+
+  @override
+  String get voiceErrorEmpty => '没听清，请再说一次';
+
+  @override
+  String get voiceErrorLimit => '已达到 60 秒上限';
 
   @override
   String get chatProactiveLabel => '智能问候';

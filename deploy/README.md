@@ -248,6 +248,13 @@ deploy/teardown.sh
 - 生产权限由 `deploy/ses-access.sh` 提交一次（类型 TRANSACTIONAL，网站 `https://github.com/CurryXuXiaoGang`，用途描述在 `deploy/ses/use-case.txt`）。已申请、审核中、已拒绝都不会重复提交，只打印状态。
 - 还在沙盒时，只有 `SES_SANDBOX_RECIPIENTS` 里的邮箱（需要点 AWS 发来的确认链接）能收到验证码。
 
+## 语音识别（Amazon Transcribe）
+
+- 聊天页「按住说话」的识别由后端转给 Amazon Transcribe 流式识别（语言跟随 App 界面语言：中文用 `zh-CN`，英文用 `en-US`；新加坡区域 `ap-southeast-1`），音频只在内存中转发，不落盘。
+- 权限：应用栈任务角色 `TaskRole` 有一条 `stream-transcribe` 策略（`transcribe:StartStreamTranscription`），已经发布到线上，之后的 CI 部署不需要再改角色。当初它是用管理员凭证更新应用栈发布的，因为 CI 的角色故意没有 IAM 写权限。
+- 配置：可选的 `aws_transcribe.region`（默认 `ap-southeast-1`）和 `aws_transcribe.partial_results_stability`（`low`、`medium`、`high`，写 `off` 关闭，默认 `medium`），不写也能工作。
+- 费用：流式按秒计费，新加坡区 0.01 美元/分钟（AWS 公开价目表）；新账号前 12 个月每月 60 分钟免费。默认同时 25 路流，超出时用户会看到「语音服务繁忙」，可在 Service Quotas 里申请调高。
+
 ## 联网搜索（可选）
 
 秘书可以自己判断要不要上网查（天气、开票时间、考试日期等），每次成功搜索额外扣用户点数（默认快档 15 点、深档 30 点）。后端用的是 Tavily，没有配置密钥时这个功能整个关闭、后端照常启动。
