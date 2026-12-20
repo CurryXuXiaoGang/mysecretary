@@ -175,6 +175,51 @@ describe('validatePage – 被拒绝的情况', () => {
     ).toThrow(PluginOutputError);
   });
 
+  it('卡片标题 80 字通过（边界值）', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [{ type: 'card_list', items: [{ title: 'x'.repeat(PLUGIN_LIMITS.title) }] }],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.items[0].title).toHaveLength(PLUGIN_LIMITS.title);
+  });
+
+  it('卡片标题 81 字被拒', () => {
+    expect(() =>
+      validatePage({
+        title: '首页',
+        blocks: [{ type: 'card_list', items: [{ title: 'x'.repeat(PLUGIN_LIMITS.title + 1) }] }],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('卡片正文 2000 字通过（边界值）', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [{ type: 'card_list', items: [{ body: 'x'.repeat(PLUGIN_LIMITS.text) }] }],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.items[0].body).toHaveLength(PLUGIN_LIMITS.text);
+  });
+
+  it('卡片正文 2001 字被拒', () => {
+    expect(() =>
+      validatePage({
+        title: '首页',
+        blocks: [{ type: 'card_list', items: [{ body: 'x'.repeat(PLUGIN_LIMITS.text + 1) }] }],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('empty 积木 body 2001 字被拒', () => {
+    expect(() =>
+      validatePage({
+        title: '首页',
+        blocks: [{ type: 'empty', title: '空状态', body: 'x'.repeat(PLUGIN_LIMITS.text + 1) }],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
   it('超过 64 KB 被拒', () => {
     // 35 个 2000 字文字块 ≈ 70 KB，远超 64 KB 限制
     const bigText = 'x'.repeat(PLUGIN_LIMITS.text);
@@ -276,6 +321,15 @@ describe('validateChatCard', () => {
     });
     expect(result).not.toHaveProperty('extra');
     expect(result.blocks[0]).not.toHaveProperty('extra');
+  });
+
+  it('聊天卡片标题 81 字被拒', () => {
+    expect(() =>
+      validateChatCard({
+        title: 'x'.repeat(PLUGIN_LIMITS.title + 1),
+        blocks: [{ type: 'text', text: '内容' }],
+      }),
+    ).toThrow(PluginOutputError);
   });
 });
 

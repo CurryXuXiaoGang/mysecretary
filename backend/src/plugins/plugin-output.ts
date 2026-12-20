@@ -77,8 +77,8 @@ const linkSchema = z
 
 const cardSchema = z
   .object({
-    title: z.string().optional(),
-    body: z.string().optional(),
+    title: z.string().max(PLUGIN_LIMITS.title).optional(),
+    body: z.string().max(PLUGIN_LIMITS.text).optional(),
     meta: z.string().optional(),
     tags: z.array(z.string().max(PLUGIN_LIMITS.tagLength)).max(PLUGIN_LIMITS.tagsPerCard).optional(),
     link: linkSchema.optional(),
@@ -124,7 +124,7 @@ const inputSchema = z
   })
   .strip();
 const emptySchema = z
-  .object({ type: z.literal('empty'), title: z.string().max(PLUGIN_LIMITS.title), body: z.string().optional() })
+  .object({ type: z.literal('empty'), title: z.string().max(PLUGIN_LIMITS.title), body: z.string().max(PLUGIN_LIMITS.text).optional() })
   .strip();
 const noticeSchema = z
   .object({ type: z.literal('notice'), tone: z.enum(['info', 'warning']), text: z.string().max(PLUGIN_LIMITS.text) })
@@ -147,7 +147,7 @@ const pageSchema = z
   .strip();
 
 const chatCardSchema = z
-  .object({ title: z.string().optional(), blocks: z.array(chatBlockSchema) })
+  .object({ title: z.string().max(PLUGIN_LIMITS.title).optional(), blocks: z.array(chatBlockSchema) })
   .strip();
 
 const actionResultSchema = z
