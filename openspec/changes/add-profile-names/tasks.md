@@ -13,7 +13,7 @@
 - [x] 2.1 新增名字校验函数（去首尾空白、按码点数计 1 到 20、拒绝控制字符和行/段分隔符），并在 `backend/src/i18n/messages.ts` 加中英文报错文案；验证：单元测试覆盖——首尾空白被去掉、中间空格保留、恰好 20 个字符通过、21 个字符被拒、纯空白被拒、含换行被拒、含 U+2028 被拒、一个表情符号算 1 个字符，`messages.spec.ts` 的中英文占位符和无汉字检查通过
 - [x] 2.2 `POST /auth/register` 加必填 `nickname`，去掉 `auth.service.ts` 里取邮箱前缀的写法，昵称和密码的校验先于验证码消耗；验证：`auth.service.spec.ts` 和 `auth.controller.spec.ts` 新增用例——填昵称注册后账号昵称等于去空白后的昵称、昵称不是邮箱前缀、缺昵称返回 400 且未创建账号、昵称无效返回 400 且验证码仍可用（用同一个验证码补上昵称重试成功）、两个账号可以用同一个昵称注册
 - [x] 2.3 `PATCH /users/me/settings` 接受 `nickname` 和 `assistantName` 并校验，`nickname: null` 返回 400，不合格时同一请求里的其他字段也不修改；`GET /users/me` 和登录、注册响应里的用户对象返回 `assistantName`（设置过的名字，否则按请求语言取默认名「小白」或 `Xiaobai`）；验证：新增 HTTP 用例（照 `users.language.spec.ts` 和 `language.http.spec.ts` 的写法）覆盖规格里的全部场景——更新昵称、不合格昵称且其他字段不变、`null` 昵称、更新秘书名字、空秘书名字、中英文默认名、设置过的名字不随语言变化、老账号昵称为 `null`
-- [ ] 2.4 `account-purge.service.ts` 注销时一并清空 `assistant_name`（补扫用的同一条语句也要带上）；验证：`account-purge.service.spec.ts` 和 `users.delete-account.http.spec.ts` 新增断言——设置过秘书名字的用户注销后该列为空，其他用户的秘书名字不变；补扫重复执行没有副作用
+- [x] 2.4 `account-purge.service.ts` 注销时一并清空 `assistant_name`（补扫用的同一条语句也要带上）；验证：`account-purge.service.spec.ts` 和 `users.delete-account.http.spec.ts` 新增断言——设置过秘书名字的用户注销后该列为空，其他用户的秘书名字不变；补扫重复执行没有副作用
 
 ## 3. 后端：助手提示词
 
