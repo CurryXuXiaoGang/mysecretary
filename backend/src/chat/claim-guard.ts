@@ -19,18 +19,42 @@ const ZH_DID_BY_ME = /已经?(?:为你|帮你|给你)(?:排|安排|创建|建立
 const ZH_CLAIMS: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_ANYONE];
 const ZH_CLAIMS_AFTER_SEARCH: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_BY_ME];
 
-// 英文只认第一人称和被动的完成态。单独的 scheduled / created 在英文里也是形容词，
-// "You have 3 tasks scheduled today" 是查询结果，不是声称办好，所以不能单独匹配。
+// 英文：第一人称的完成态最可靠；被动的完成态和一两个词的简短回复也算（模型发短信式回复常常只写 "Deleted ✓"）。
+// 单独的 scheduled / created 在英文里也是形容词，"You have 3 tasks scheduled today" 是查询结果，不能单独匹配。
 const EN_DONE = 'scheduled|created|added|booked|deleted|removed|cancel(?:l)?ed|updated|rescheduled|moved|marked|set up';
-const EN_CLAIMS: RegExp[] = [
+// 第一人称的完成态：最可靠，联网搜索之后和只查询过的回合也只认这几条
+const EN_FIRST_PERSON: RegExp[] = [
   new RegExp(`\\bI(?:'ve| have)\\s+(?:(?:just|now|already)\\s+|gone ahead and\\s+)*(?:${EN_DONE})\\b`, 'i'),
   new RegExp(`\\b(?:I|we)\\s+(?:(?:just|already)\\s+)?(?:${EN_DONE})\\b`, 'i'),
-  new RegExp(`\\b(?:has|have) been (?:${EN_DONE})\\b`, 'i'),
   /\b(?:you're|you are) all set\b|\ball set\b/i,
-  REPORT_LINE,
 ];
-// 联网搜索成功的回合（英文）：被动完成态在网页内容摘要里很常见（"Tickets have been scheduled..."），不算声称办好
-const EN_CLAIMS_AFTER_SEARCH: RegExp[] = EN_CLAIMS.filter((_, i) => i !== 2); // 去掉被动完成态
+// 联网搜索成功的回合：网页摘要里常有被动句（"Tickets have been scheduled..."）和简短说法，只认第一人称和清单行
+const EN_CLAIMS_AFTER_SEARCH: RegExp[] = [...EN_FIRST_PERSON, REPORT_LINE];
+const EN_DONE_WORD = 'done|deleted|removed|cleared|gone|cancel(?:l)?ed|undone|reverted|completed|rescheduled|moved|updated|added|created|scheduled';
+const EN_ACTION_VERB = 'delete|remove|cancel|undo|revert|roll back|schedule|add|create|move|reschedule|update|mark';
+const EN_ACTION_ING = 'deleting|removing|cancel(?:l)?ing|undoing|reverting|rolling back|scheduling|adding|creating|moving|rescheduling|updating';
+const EN_SUBJECT = 'task|meeting|event|appointment|reminder';
+// 带条件的许诺（"I'll add it once you confirm the time"）是在等用户补信息，不是答应了却没动手
+const EN_NOT_CONDITIONAL = "(?![^.!?\\n]*\\b(?:once|if|when|whenever|after|as soon as|unless|until|before)\\b)";
+// 一两个词的简短回复（模型发短信式回复常常只写 "Deleted ✓"）；这几条本身就是明确的完成说法
+const EN_TERSE: RegExp[] = [
+  // 一句话开头的完成词，后面是标点、破折号、对勾或结束："Done!"、"Done — ..."、"Deleted ✓"、"Got it, removed."
+  // 后面直接接别的词的不算（"Scheduled for 3pm"、"Cancelled tasks are hidden"）
+  new RegExp(`^\\s*(?:(?:got it|ok(?:ay)?|sure|alright|all right|yep|yes)[,!.:]?\\s+)?(?:${EN_DONE_WORD})(?=\\s*(?:[!.,:;—–]|-\\s|$)|\\s+[✓✔☑✅])`, 'im'),
+  /[✓✔☑✅]/,
+  /^\s*(?:deleted|removed|cleared|cancel(?:l)?ed|reverted)\s+(?:the|your|that|it|all|those|this)\b/im,
+];
+const EN_CLAIMS: RegExp[] = [
+  ...EN_CLAIMS_AFTER_SEARCH,
+  new RegExp(`\\b(?:has|have) been (?:${EN_DONE})\\b`, 'i'),
+  ...EN_TERSE,
+  /\b(?:it|that|they|everything)(?:'s|\s+is|\s+are)\s+(?:now\s+)?(?:gone|removed|deleted|cleared|undone|reverted)\b/i,
+  new RegExp(`\\b(?:${EN_SUBJECT})s?\\s+(?:(?:is|are|was|were)\\s+(?:now\\s+)?(?:gone|removed|deleted|cleared|cancel(?:l)?ed)|deleted|removed|cancel(?:l)?ed)\\b`, 'i'),
+  // 说了要办、要查，却没有调用工具：这一轮就结束了，用户什么也等不到
+  new RegExp(`\\b(?:I'll|I will|I'm going to|I am going to|going to)\\s+(?:go ahead and\\s+)?(?:${EN_ACTION_VERB})\\b${EN_NOT_CONDITIONAL}`, 'i'),
+  new RegExp(`^\\s*(?:(?:ok(?:ay)?|sure|alright|got it),?\\s+)?(?:${EN_ACTION_ING})\\b${EN_NOT_CONDITIONAL}`, 'im'),
+  new RegExp(`\\blet me\\s+(?:check|look(?:\\s+up)?|pull up|see|find|${EN_ACTION_VERB})\\b${EN_NOT_CONDITIONAL}`, 'i'),
+];
 
 // 撤销的完成态说法；不靠文字豁免，而是看本轮有没有真的调用过 undo_last_change（见 streamChat）
 const ZH_UNDO = /撤销过(?:了|的)?|撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
@@ -40,10 +64,13 @@ const EN_UNDO = new RegExp(
     '\\bI\\s+(?:undid|reverted|rolled back|restored)\\b',
     '\\b(?:has|have) been (?:undone|reverted|rolled back|restored)\\b',
     '\\ball reverted\\b',
-    '^\\s*Reverted\\b',
+    '^\\s*(?:Reverted|Undone|Rolled back)\\b',
+    '\\bundo (?:complete|completed|done|successful)\\b',
+    "\\b(?:that|it|everything)(?:'s|\\s+is|\\s+has been|'s been)\\s+(?:undone|reverted|rolled back)\\b",
+    '\\bchanges?\\s+(?:(?:have been|were|are|is)\\s+)?(?:reverted|undone|rolled back)\\b',
     "\\bI(?:'ve| have)\\s+rolled\\b.*\\bback\\b",
   ].join('|'),
-  'i',
+  'im',
 );
 
 export function claimsUndoChange(text: string, language: Language = 'zh'): boolean {
@@ -57,6 +84,23 @@ export function claimsOtherChange(text: string, language: Language = 'zh', after
   } else {
     patterns = afterSearch ? ZH_CLAIMS_AFTER_SEARCH : ZH_CLAIMS;
   }
+  return patterns.some((p) => p.test(text));
+}
+
+// 这一轮只调用过查询之类的只读工具、没有成功调用任何修改任务的工具时，回复里还说办好了，同样不可信：
+// 删除、撤销都要先查到任务，模型常常查完就直接回一句「Deleted ✓」。
+// 但查询结果本来就可以贴「· 名称 · 时间」清单，也会说起已经不在的任务，所以这里只认明确的“我办好了”：
+// 第一人称、一两个词的完成说法、对勾；不看清单行、被动句、状态句和“我这就去办”。
+const ZH_AFTER_LOOKUP: RegExp[] = [
+  ZH_DID_BY_ME,
+  /(?:创建|建|记|改|调整|挪|删|写进|写入|加进|加到)好了/,
+  /^\s*(?:好的?[，,]?\s*)?(?:删了|删除了)/m,
+];
+
+export function claimsChangeAfterLookup(text: string, language: Language = 'zh', afterSearch = false): boolean {
+  let patterns: RegExp[];
+  if (language === 'en') patterns = afterSearch ? EN_FIRST_PERSON : [...EN_FIRST_PERSON, ...EN_TERSE];
+  else patterns = ZH_AFTER_LOOKUP;
   return patterns.some((p) => p.test(text));
 }
 
@@ -77,10 +121,24 @@ const CORRECTION_PROMPTS: Record<Language, string> = {
     'if the user is only asking, call query_tasks first and then answer truthfully. Do not repeat your previous message. Reply in English.',
 };
 
+const LOOKUP_CORRECTION_PROMPTS: Record<Language, string> = {
+  zh:
+    '（系统提醒）你这一轮只查询了任务，没有成功调用创建、修改、删除或撤销任务的工具，就说事情已经办好了，但任务并没有变化。' +
+    '请现在这样做：如果用户是要删除、修改或安排任务，用查到的任务编号立刻调用 delete_task / update_task / create_task / decompose_task 真正完成，成功之后再回复；' +
+    '如果用户是要撤销上一次修改，调用 undo_last_change，成功之后再回复；' +
+    '如果其实没有可以操作的任务，就如实说明。不要重复你上一条的内容。',
+  en:
+    '(System notice) This turn you only looked tasks up — no create_task / update_task / delete_task / decompose_task / undo_last_change call succeeded — yet you said the change was done, so nothing actually changed. ' +
+    'Do this now: if the user wants to delete, change or schedule tasks, call delete_task / update_task / create_task / decompose_task right away with the task id you found, and reply only after it succeeds; ' +
+    'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
+    'if there is genuinely nothing to act on, say so plainly. Do not repeat your previous message. Reply in English.',
+};
+
 const HONEST_FAILURE_TEXTS: Record<Language, string> = {
   zh: '这次我没有真的操作成功，你的任务还没有变化。你再说一遍，我重新来。',
   en: "I couldn't actually do that this time, so your tasks haven't changed. Please say it again and I'll redo it.",
 };
 
 export const correctionPrompt = (language: Language): string => CORRECTION_PROMPTS[language];
+export const lookupCorrectionPrompt = (language: Language): string => LOOKUP_CORRECTION_PROMPTS[language];
 export const honestFailureText = (language: Language): string => HONEST_FAILURE_TEXTS[language];

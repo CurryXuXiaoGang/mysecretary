@@ -48,6 +48,16 @@
 - **WHEN** 模型没有调用任何工具，直接回复含有 `· Standup · 09:30` 清单行的英文文本
 - **THEN** 系统 SHALL 按声称办好处理并拦下
 
+#### Scenario: 英文的简短回复也算声称办好
+
+- **WHEN** 请求语言为英文，用户要求删除任务或撤销上一次修改，本轮没有成功调用任何工具，助手只回复 "Deleted ✓"、"Done" 或 "Undone" 这样一两个词
+- **THEN** 守卫 SHALL 视为声称办好：这条回复不发给用户，先让助手真的去调用工具；纠正之后仍不动手，SHALL 如实告知没有成功。说了"我这就去办"（如 "Okay, deleting it now."）却没有调用工具，同样处理
+
+#### Scenario: 带条件的许诺和追问不被拦
+
+- **WHEN** 请求语言为英文，助手回复 "I'll add it once you confirm the time." 或 "Which task should I remove?" 这样等用户补信息的话
+- **THEN** 守卫 SHALL NOT 拦截
+
 #### Scenario: 中文行为不变
 
 - **WHEN** 请求语言为中文，模型没有调用任何工具就回复"排好了"
