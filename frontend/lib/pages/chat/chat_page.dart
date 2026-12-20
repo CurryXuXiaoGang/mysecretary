@@ -19,6 +19,8 @@ import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
 import 'widgets/message_bubble.dart';
 import 'widgets/plugin_drawer.dart';
+import '../../providers/plugins_provider.dart';
+import '../../services/plugin_daily_cards.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
@@ -117,6 +119,9 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
 
     // 三段式时间感知问候
     await _checkAndSendGreeting();
+
+    // 每日插件卡片（问候之后，失败不影响聊天）
+    await _loadPluginDailyCards();
   }
 
   Future<void> _checkAndSendGreeting() async {
@@ -174,6 +179,30 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
         await prefs.setBool(progressKey, true);
         ref.read(chatProvider.notifier).addProactiveGreeting('现在进行到哪里了？有需要调整今天安排的吗？');
       }
+    }
+  }
+
+  /// 加载插件每日卡片：先刷新插件列表，有每日卡片插件才请求，同一天只显示一次
+  Future<void> _loadPluginDailyCards() async {
+    // 刷新插件列表，失败忽略
+    try {
+      await ref.read(pluginsProvider.notifier).load();
+    } catch (_) {}
+
+    if (!mounted) return;
+    if (!ref.read(pluginsProvider).hasDailyCardPlugin) return;
+
+    final loader = PluginDailyCardsLoader(
+      fetch: ApiService().getPluginDailyCards,
+      prefs: SharedPreferences.getInstance,
+      today: _todayStr,
+    );
+
+    final cards = await loader.loadIfDue();
+    if (!mounted) return;
+    if (cards.isNotEmpty) {
+      ref.read(chatProvider.notifier).addPluginDailyCards(cards);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
   }
 
