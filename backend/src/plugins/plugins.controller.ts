@@ -1,10 +1,11 @@
-import { Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { PluginRegistry } from './plugin-registry';
-import { toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
+import { PluginRuntime } from './plugin-runtime';
+import { PluginActionDto, toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
 
 @ApiTags('插件')
@@ -14,6 +15,7 @@ export class PluginsController {
   constructor(
     private readonly registry: PluginRegistry,
     private readonly installations: PluginInstallationsService,
+    private readonly runtime: PluginRuntime,
   ) {}
 
   @Get()
@@ -59,6 +61,46 @@ export class PluginsController {
       const provider = this.registry.getAvailable(id, user.id);
       await this.installations.uninstall(user.id, provider);
       return { installed: false };
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
+  @Get(':id/page')
+  @ApiOperation({ summary: '获取插件页面说明书，可选参数 name 指定页面（缺省首页）' })
+  async getPage(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Query('name') name = 'home',
+  ) {
+    try {
+      return await this.runtime.getPage(user, id, name);
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
+  @Post(':id/actions')
+  @HttpCode(200)
+  @ApiOperation({ summary: '执行插件动作，附带数据超 4 KB 或文字超 2000 字返回 400' })
+  async handleAction(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+    @Body() body: PluginActionDto,
+  ) {
+    // class-validator 已检查 action 长度和 text 长度；payload 字节数须在控制器里单独判断
+    if (body.payload !== undefined) {
+      const bytes = Buffer.byteLength(JSON.stringify(body.payload), 'utf8');
+      if (bytes > 4096) {
+        throw new BadRequestException('附带数据超过 4 KB');
+      }
+    }
+    try {
+      return await this.runtime.handleAction(user, id, {
+        action: body.action,
+        payload: body.payload,
+        text: body.text,
+      });
     } catch (err) {
       throw toHttpException(err);
     }
