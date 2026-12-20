@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
 export type AiNewsItem = { title: string; why: string; source: string; link: string };
@@ -14,8 +13,6 @@ export type DigestRow = {
 };
 
 export class AiNewsDigestStore {
-  private readonly logger = new Logger(AiNewsDigestStore.name);
-
   constructor(private readonly dataSource: DataSource) {}
 
   // 条件性抢占（INSERT ... ON CONFLICT DO UPDATE WHERE ...）：

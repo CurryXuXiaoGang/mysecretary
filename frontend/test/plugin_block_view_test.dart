@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_block_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chat_card_view.dart';

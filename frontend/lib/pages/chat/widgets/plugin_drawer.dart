@@ -52,13 +52,19 @@ class PluginDrawer extends ConsumerWidget {
               leading: Icon(Icons.extension_outlined, color: c.textSecondary),
               title: const Text('全部插件'),
               trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
-              onTap: () => context.push('/plugins'),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push('/plugins');
+              },
             ),
             ListTile(
               leading: Icon(Icons.settings_outlined, color: c.textSecondary),
               title: const Text('管理插件'),
               trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
-              onTap: () => context.push('/settings/plugins'),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push('/settings/plugins');
+              },
             ),
           ],
         ),

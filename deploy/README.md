@@ -64,6 +64,8 @@ deploy/deploy.sh all
 - **必须可重复执行**（`IF NOT EXISTS`、`ON CONFLICT`）：上一次部署失败时，下一次会把它遗留的迁移一并重跑。
 - 第一次自动部署（还没有任何 `backend-*` release）不执行任何已有迁移：它们都已经手工执行过，其中有的（如套餐定价）重跑会重置数据。
 
+下表从本次插件迁移开始记录；更早的迁移见上文各节。
+
 | 迁移文件 | 建了什么 / 改了什么 | 说明 |
 |---|---|---|
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |

@@ -117,7 +117,7 @@ export class ChatService {
       .take(limit);
 
     if (beforeId) {
-      const pivot = await this.msgRepo.findOne({ where: { id: beforeId } });
+      const pivot = await this.msgRepo.findOne({ where: { id: beforeId, userId } });
       if (pivot) {
         query.andWhere('m.created_at < :pivotTime', { pivotTime: pivot.createdAt });
       }

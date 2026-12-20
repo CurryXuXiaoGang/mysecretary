@@ -99,17 +99,27 @@ void main() {
     expect(find.text('plugin-page'), findsOneWidget);
   });
 
-  testWidgets('点击"全部插件"：导航到 /plugins', (tester) async {
+  testWidgets('点击"全部插件"：关闭抽屉并导航到 /plugins', (tester) async {
     await pump(tester, const PluginsState());
     await tester.tap(find.text('全部插件'));
     await tester.pumpAndSettle();
     expect(find.text('plugins-list'), findsOneWidget);
+    // 返回主页后抽屉应已关闭
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('全部插件'), findsNothing);
+    expect(find.text('管理插件'), findsNothing);
   });
 
-  testWidgets('点击"管理插件"：导航到 /settings/plugins', (tester) async {
+  testWidgets('点击"管理插件"：关闭抽屉并导航到 /settings/plugins', (tester) async {
     await pump(tester, const PluginsState());
     await tester.tap(find.text('管理插件'));
     await tester.pumpAndSettle();
     expect(find.text('manage-plugins'), findsOneWidget);
+    // 返回主页后抽屉应已关闭
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('全部插件'), findsNothing);
+    expect(find.text('管理插件'), findsNothing);
   });
 }

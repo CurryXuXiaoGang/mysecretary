@@ -57,7 +57,7 @@ describe('buildSystemPrompt 的已安装插件一节', () => {
     capabilities: [],
   };
 
-  const makeBridge = (providers: typeof fakeProvider[]) => ({
+  const makeBridge = (_providers: typeof fakeProvider[]) => ({
     installedFor: vi.fn(),
     buildTools: vi.fn(() => []),
     promptSection: (ps: typeof fakeProvider[]) =>

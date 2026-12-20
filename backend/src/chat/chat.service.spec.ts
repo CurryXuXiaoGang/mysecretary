@@ -188,3 +188,53 @@ describe('ChatService 保存插件卡片', () => {
     expect(saved.find((c) => c.pluginId === `plugin-${MAX_PLUGIN_CARDS_PER_MESSAGE}`)).toBeUndefined();
   });
 });
+
+describe('ChatService.getHistory 分页安全', () => {
+  function makeRepoForGetHistory(findOneResult: unknown) {
+    const andWhereCalls: unknown[] = [];
+    const builder = {
+      where: vi.fn().mockReturnThis(),
+      andWhere: vi.fn((cond: unknown) => { andWhereCalls.push(cond); return builder; }),
+      orderBy: vi.fn().mockReturnThis(),
+      take: vi.fn().mockReturnThis(),
+      getMany: vi.fn(async () => []),
+      _andWhereCalls: andWhereCalls,
+    };
+    return {
+      findOne: vi.fn(async () => findOneResult),
+      createQueryBuilder: vi.fn(() => builder),
+      _builder: builder,
+    };
+  }
+
+  it('findOne 被带 userId 的条件调用，确保不用他人消息作游标', async () => {
+    const repo = makeRepoForGetHistory(null);
+    const svc = new ChatService(repo as never, {} as never, {} as never);
+    await svc.getHistory('userA', 'msgOfUserB', 20);
+    expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'msgOfUserB', userId: 'userA' } });
+  });
+
+  it('用户 A 用用户 B 的消息 id 作 beforeId（findOne 返回 null）不添加时间过滤器，结果与不传 beforeId 相同', async () => {
+    // 跨用户游标：findOne 因 userId 不匹配而返回 null
+    const repoWithCrossUser = makeRepoForGetHistory(null);
+    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never);
+    await svcCross.getHistory('userA', 'msgOfUserB', 20);
+
+    // 不传 beforeId
+    const repoNoBeforeId = makeRepoForGetHistory(null);
+    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never);
+    await svcNone.getHistory('userA', '', 20);
+
+    // 两种情况的 andWhere 调用次数相同（都是 0 次）
+    expect(repoWithCrossUser._builder._andWhereCalls).toHaveLength(0);
+    expect(repoNoBeforeId._builder._andWhereCalls).toHaveLength(0);
+  });
+
+  it('用户 A 用自己的消息 id 作 beforeId（findOne 返回记录）添加时间过滤器', async () => {
+    const pivot = { id: 'ownMsg', userId: 'userA', createdAt: new Date('2024-01-15') };
+    const repo = makeRepoForGetHistory(pivot);
+    const svc = new ChatService(repo as never, {} as never, {} as never);
+    await svc.getHistory('userA', 'ownMsg', 20);
+    expect(repo._builder._andWhereCalls).toHaveLength(1);
+  });
+});

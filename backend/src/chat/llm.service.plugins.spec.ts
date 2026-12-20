@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { tool } from '@langchain/core/tools';
@@ -131,8 +131,6 @@ describe('PluginChatBridge.promptSection', () => {
 });
 
 describe('LlmService.buildTools 追加插件工具', () => {
-  let service: LlmService;
-
   const makeBridge = (pluginToolCount = 1) => ({
     installedFor: vi.fn(async () => [fakeProvider]),
     buildTools: vi.fn((_user, _providers, _cards) => {

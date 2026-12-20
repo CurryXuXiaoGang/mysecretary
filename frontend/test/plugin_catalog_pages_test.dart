@@ -119,10 +119,11 @@ void main() {
       expect(find.text('每天精选 AI 资讯'), findsOneWidget);
     });
 
-    testWidgets('已安装插件显示已安装图标', (tester) async {
+    testWidgets('已安装插件显示已安装图标和"已安装"文字', (tester) async {
       await pumpList(tester, [makePluginSummary(installed: true)]);
       // 通过颜色语义找到安装标记图标
       expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+      expect(find.text('已安装'), findsOneWidget);
     });
 
     testWidgets('未安装插件显示"安装"标签', (tester) async {
