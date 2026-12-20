@@ -227,6 +227,13 @@ describe('隐私政策：语音输入', () => {
     }
   });
 
+  it('日志说明：服务日志带用户编号和每次语音识别的用量信息，不含音频和识别出的文字', () => {
+    const zh = read('privacy.zh.html');
+    for (const part of ['服务日志里还会带您的用户编号', '每次语音识别的时长、音频大小、识别字数', '不含音频和识别出的文字']) expect(zh, part).toContain(part);
+    const en = read('privacy.en.html');
+    for (const part of ['Service logs also carry your user ID', 'for each voice recognition session (duration, audio size, number of recognized characters)', 'but not the audio or the recognized text']) expect(hasText(en, part), part).toBe(true);
+  });
+
   it('用户协议说明按住说话由 Amazon Transcribe 转写，不保存录音', () => {
     expect(read('terms.zh.html')).toContain('经我们的服务器实时转发给 Amazon Transcribe 转写');
     expect(read('terms.en.html')).toContain('forwarded in real time through our servers to Amazon Transcribe for transcription');
