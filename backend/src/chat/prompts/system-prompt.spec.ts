@@ -222,4 +222,10 @@ describe('系统提示词（联网搜索已开启）', () => {
   it('联网启用时英文提示词里没有汉字', () => {
     expect(searchService.buildSystemPrompt(USER, 'en')).not.toMatch(CJK);
   });
+
+  it('联网启用时规则 14 仍然要求搜索词不带用户的姓名（名字在提示词里了，这条更要保住）', () => {
+    const user = { ...(USER as object), assistantName: '阿福', nickname: '小明' } as never;
+    expect(searchService.buildSystemPrompt(user, 'zh')).toContain('不要带用户的姓名、邮箱、手机号');
+    expect(searchService.buildSystemPrompt(user, 'en')).toContain("don't include the user's name, email address, or phone number");
+  });
 });
