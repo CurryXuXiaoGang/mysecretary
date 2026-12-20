@@ -9,6 +9,11 @@
 - **WHEN** 请求语言为英文，用户说 "Schedule a meeting tomorrow at 3pm"
 - **THEN** 助手 SHALL 调用工具创建任务，并用英文简短回复，回复里的任务清单行为 `· Meeting · 15:00-16:00` 这样的格式
 
+#### Scenario: 英文设置下用户写英文，标题是英文
+
+- **WHEN** 请求语言为英文，用户说 "I have play with Miller for four hours"
+- **THEN** 助手 SHALL 调用工具创建任务，任务标题 SHALL 是英文（如 "Play with Miller"），SHALL NOT 被翻译成中文
+
 #### Scenario: 英文设置下用户写中文
 
 - **WHEN** 请求语言为英文，用户说"明天下午三点开会"
