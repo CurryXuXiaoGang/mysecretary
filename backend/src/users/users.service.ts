@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
-import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from 'class-validator';
+import { IsProfileName } from './profile-name';
 import { AccountPurgeService } from './account-purge.service';
 
 export class UpdateSettingsDto {
@@ -15,6 +16,9 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() workEndTime?: string;
   @IsOptional() @IsString() timezone?: string;
   @IsOptional() @IsIn(['zh', 'en']) language?: 'zh' | 'en';
+  // null 要和 undefined 区分开（IsOptional 会放过 null）：昵称和秘书名字都不能被清空
+  @ValidateIf((o: UpdateSettingsDto) => o.nickname !== undefined) @IsProfileName() nickname?: string;
+  @ValidateIf((o: UpdateSettingsDto) => o.assistantName !== undefined) @IsProfileName() assistantName?: string;
 }
 
 @Injectable()
@@ -40,6 +44,8 @@ export class UsersService {
       ...(dto.workEndTime !== undefined && { workEndTime: dto.workEndTime }),
       ...(dto.timezone !== undefined && { timezone: dto.timezone }),
       ...(dto.language !== undefined && { language: dto.language }),
+      ...(dto.nickname !== undefined && { nickname: dto.nickname }),
+      ...(dto.assistantName !== undefined && { assistantName: dto.assistantName }),
     });
     return this.userRepo.findOne({ where: { id: userId } });
   }
