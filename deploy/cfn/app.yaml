@@ -31,6 +31,13 @@ Parameters:
     Default: verify-full
     AllowedValues: [verify-full, no-verify]
     Description: 连接 RDS 的 TLS 校验强度；verify-full 连不上时才降级到 no-verify
+  AiNewsBucketName:
+    Type: String
+    Default: ''
+    Description: ai-daily 新闻桶名（空字符串表示未配置；桶须与任务在同一账号同一区域）
+
+Conditions:
+  HasAiNewsBucket: !Not [!Equals [!Ref AiNewsBucketName, '']]
 
 Resources:
   LogGroup:
@@ -161,6 +168,17 @@ Resources:
                 Action: lambda:InvokeFunction
                 # 只能调用分诊这一个函数。函数在运维栈里，应用栈不能引用运维栈的输出（反过来才行），所以按命名约定拼 ARN
                 Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${ProjectName}-error-triage'
+        - !If
+          - HasAiNewsBucket
+          - PolicyName: read-ai-news-data
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: s3:GetObject
+                  # 只读取新闻数据前缀，不加 ListBucket（读不到的对象返回 403，当作读不到处理）
+                  Resource: !Sub 'arn:${AWS::Partition}:s3:::${AiNewsBucketName}/news-data/*'
+          - !Ref AWS::NoValue
 
   TaskDefinition:
     Type: AWS::ECS::TaskDefinition
