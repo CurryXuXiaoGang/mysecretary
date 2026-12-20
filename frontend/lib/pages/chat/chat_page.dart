@@ -27,6 +27,7 @@ import '../../services/voice/voice_input_controller.dart';
 import '../../services/voice/voice_protocol.dart';
 import '../../services/voice/voice_tokens.dart';
 import 'widgets/voice_mic_button.dart';
+import 'widgets/voice_message.dart';
 import 'widgets/voice_status_line.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
@@ -44,6 +45,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   late final VoiceInputController _voice;
   StreamSubscription<VoiceOutcome>? _voiceOutcomes;
   final _draft = VoiceDraft();
+  final _inputAreaKey = GlobalKey();
   bool _voiceEnabled = true;
   bool _historyLoaded = false;
   bool _suppressLoadMore = false; // true when programmatically scrolling to bottom
@@ -211,6 +213,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   // ---- 语音输入 ----
 
   void _onVoiceStart() {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     unawaited(_tts.stop());
     _draft.start(_textController.text);
     unawaited(_voice.begin());
@@ -225,15 +228,14 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   void _onVoiceOutcome(VoiceOutcome outcome) {
     if (Platform.isIOS) unawaited(_configureTtsAudioSession());
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     final l = context.l10n;
     switch (outcome) {
       case VoiceCommitted(:final text, :final hitLimit):
         _setInputText(_draft.commit(text));
-        if (hitLimit) messenger.showSnackBar(SnackBar(content: Text(l.voiceErrorLimit)));
+        if (hitLimit) showVoiceMessage(context, _inputAreaKey, l.voiceErrorLimit);
       case VoiceEmpty():
         _setInputText(_draft.restore());
-        messenger.showSnackBar(SnackBar(content: Text(l.voiceErrorEmpty)));
+        showVoiceMessage(context, _inputAreaKey, l.voiceErrorEmpty);
       case VoiceCancelled():
         _setInputText(_draft.restore());
       case VoiceFailed(:final failure):
@@ -244,7 +246,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
           VoiceFailure.idle => l.voiceErrorNoSound,
           VoiceFailure.unavailable => l.voiceErrorUnavailable,
         };
-        messenger.showSnackBar(SnackBar(content: Text(msg)));
+        showVoiceMessage(context, _inputAreaKey, msg);
     }
   }
 
@@ -403,6 +405,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       borderSide: BorderSide(color: c.border),
     );
     return Container(
+      key: _inputAreaKey,
       padding: EdgeInsets.only(
         left: 12,
         right: 12,

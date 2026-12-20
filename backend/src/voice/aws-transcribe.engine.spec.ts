@@ -137,18 +137,92 @@ describe('AwsTranscribeEngine', () => {
     expect(received).toEqual([[1, 2], [3]]);
   });
 
-  it('并发配额超限（开流时）：open 抛 busy', async () => {
+  it('并发配额超限（开流时）：open 照常返回，随后回调 onError(busy)', async () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const { engine, client, callbacks } = setup(() => stream([]));
+    const { engine, client, onError, onDone, callbacks } = setup(() => stream([]));
     client.send.mockRejectedValueOnce(Object.assign(new Error('limit'), { name: 'LimitExceededException' }));
-    await expect(engine.open(callbacks)).rejects.toMatchObject({ code: 'busy' });
+    await engine.open(callbacks);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(onError.mock.calls[0][0]).toMatchObject({ code: 'busy' });
+    expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('其他开流错误（如没有凭证）：open 抛 unavailable', async () => {
+  it('其他开流错误（如没有凭证）：open 照常返回，随后回调 onError(unavailable)', async () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    const { engine, client, callbacks } = setup(() => stream([]));
+    const { engine, client, onError, callbacks } = setup(() => stream([]));
     client.send.mockRejectedValueOnce(new Error('no credentials'));
-    await expect(engine.open(callbacks)).rejects.toMatchObject({ code: 'unavailable' });
+    await engine.open(callbacks);
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(onError.mock.calls[0][0]).toMatchObject({ code: 'unavailable' });
+  });
+
+  // AWS 要收到第一段音频才会回应 send。如果 open 等 send 返回才放音频进去，两边就互相等：
+  // 线上表现是每次松手都没有结果。
+  it('AWS 收到第一段音频才回应：open 不等回应就返回，音频随后流向 AWS，结果照常回调', async () => {
+    const received: number[][] = [];
+    const client = {
+      send: vi.fn(async (command: { input: { AudioStream: AsyncIterable<{ AudioEvent: { AudioChunk: Buffer } }> } }) => {
+        const iterator = command.input.AudioStream[Symbol.asyncIterator]();
+        const first = await iterator.next();
+        if (!first.done) received.push([...first.value.AudioEvent.AudioChunk]);
+        return { TranscriptResultStream: stream([transcript('明天开会。', false)]) };
+      }),
+    };
+    const engine = new AwsTranscribeEngine(new ConfigService({}), client as never);
+    const events: EngineEvent[] = [];
+    const onDone = vi.fn();
+
+    const opened = await Promise.race([
+      engine.open({ onEvent: (event) => events.push(event), onDone, onError: vi.fn() }),
+      new Promise<'hung'>((resolve) => setTimeout(() => resolve('hung'), 500)),
+    ]);
+    expect(opened).not.toBe('hung');
+
+    (opened as Awaited<ReturnType<typeof engine.open>>).write(Buffer.from([7, 8]));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(received).toEqual([[7, 8]]);
+    expect(events).toEqual([{ type: 'final', segment: 0, text: '明天开会。' }]);
+  });
+
+  it('AWS 一直不回应：10 秒后回调 onError(unavailable)，并终止这一路', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const client = { send: vi.fn(() => new Promise(() => undefined)) };
+    const engine = new AwsTranscribeEngine(new ConfigService({}), client as never);
+    const onError = vi.fn();
+    const onDone = vi.fn();
+    const session = await engine.open({ onEvent: vi.fn(), onDone, onError });
+    session.write(Buffer.from([1]));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(onError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0]).toMatchObject({ code: 'unavailable' });
+    expect(onDone).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('还没送过音频时不计时：AWS 本来就要收到音频才回应，没音频的超时归会话管', async () => {
+    vi.useFakeTimers();
+    const client = { send: vi.fn(() => new Promise(() => undefined)) };
+    const engine = new AwsTranscribeEngine(new ConfigService({}), client as never);
+    const onError = vi.fn();
+    await engine.open({ onEvent: vi.fn(), onDone: vi.fn(), onError });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(onError).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('AWS 已经回应后不再计时：之后很久才有结果也不会报错', async () => {
+    vi.useFakeTimers();
+    const client = { send: vi.fn(async () => ({ TranscriptResultStream: stream([]) })) };
+    const engine = new AwsTranscribeEngine(new ConfigService({}), client as never);
+    const onError = vi.fn();
+    const session = await engine.open({ onEvent: vi.fn(), onDone: vi.fn(), onError });
+    session.write(Buffer.from([1]));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(onError).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it('流里出现 LimitExceededException：回调 onError(busy)，且不再回调 onDone', async () => {
