@@ -1,5 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
+import { t, type MessageKey } from '../../i18n/messages';
+import type { Language } from '../../i18n/language';
 import type {
   PluginProvider,
   PluginCapability,
@@ -11,86 +13,73 @@ import type {
 import type { AiNewsGenerator, AiNewsOutcome } from './ai-news.generator';
 import type { AiNewsDigestStore, AiNewsItem } from './ai-news.digest';
 
-export const AI_NEWS_TEXT = {
-  cardTitle: '今日 AI 新闻',
-  generating: '正在为你挑今天的 AI 新闻，稍后打开插件查看',
-  insufficient: '点数不足，充值后可以看今日 AI 新闻',
-  empty: '今天还没有新的 AI 新闻',
-  failed: '今天的 AI 新闻暂时没取到，稍后再试',
-  unconfigured: '新闻来源未配置',
-  costHint: '生成一次按输出 token 扣点，通常约 1 点',
-  generateButton: '生成今日新闻',
-} as const;
+type AiNewsTextKey =
+  | 'cardTitle' | 'generating' | 'insufficient' | 'empty' | 'failed'
+  | 'unconfigured' | 'costHint' | 'generateButton' | 'pageNotFound';
 
-function noticeText(outcome: AiNewsOutcome): string {
+function text(key: AiNewsTextKey, language: Language): string {
+  return t(`plugin.aiNews.${key}` as MessageKey, undefined, language);
+}
+
+function noticeText(outcome: AiNewsOutcome, language: Language): string {
   switch (outcome.status) {
     case 'generating':
-      return AI_NEWS_TEXT.generating;
+      return text('generating', language);
     case 'insufficient':
-      return AI_NEWS_TEXT.insufficient;
+      return text('insufficient', language);
     case 'empty':
-      return AI_NEWS_TEXT.empty;
+      return text('empty', language);
     case 'unconfigured':
-      return AI_NEWS_TEXT.unconfigured;
+      return text('unconfigured', language);
     default:
-      return AI_NEWS_TEXT.failed;
+      return text('failed', language);
   }
 }
 
-function newsPage(items: AiNewsItem[], generatedAt: Date): unknown {
-  const time = generatedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+// 生成时间按用户时区显示：中文 09:30，英文 24 小时制 09:30
+function formatClock(at: Date, timezone: string, language: Language): string {
+  return at.toLocaleTimeString(language === 'en' ? 'en-US' : 'zh-CN', {
+    timeZone: timezone,
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(language === 'en' ? { hourCycle: 'h23' as const } : { hour12: false }),
+  });
+}
+
+function cardList(items: AiNewsItem[]) {
   return {
-    title: AI_NEWS_TEXT.cardTitle,
-    blocks: [
-      {
-        type: 'card_list',
-        items: items.map((item) => ({
-          title: item.title,
-          body: item.why,
-          meta: item.source,
-          link: { url: item.link },
-        })),
-      },
-      { type: 'text', text: `生成于 ${time}` },
-    ],
+    type: 'card_list',
+    items: items.map((item) => ({ title: item.title, body: item.why, meta: item.source, link: { url: item.link } })),
   };
 }
 
-function noticePage(text: string): unknown {
+function newsPage(items: AiNewsItem[], generatedAt: Date, ctx: PluginUserContext): unknown {
+  const time = formatClock(generatedAt, ctx.timezone, ctx.language);
   return {
-    title: AI_NEWS_TEXT.cardTitle,
-    blocks: [{ type: 'notice', tone: 'info', text }],
+    title: text('cardTitle', ctx.language),
+    blocks: [cardList(items), { type: 'text', text: t('plugin.aiNews.generatedAt', { time }, ctx.language) }],
   };
 }
 
-function missingPage(): unknown {
+function noticeCard(message: string, language: Language): unknown {
+  return { title: text('cardTitle', language), blocks: [{ type: 'notice', tone: 'info', text: message }] };
+}
+
+function missingPage(language: Language): unknown {
   return {
-    title: AI_NEWS_TEXT.cardTitle,
+    title: text('cardTitle', language),
     blocks: [
-      { type: 'notice', tone: 'info', text: AI_NEWS_TEXT.costHint },
+      { type: 'notice', tone: 'info', text: text('costHint', language) },
       {
         type: 'buttons',
-        buttons: [{ label: AI_NEWS_TEXT.generateButton, style: 'primary', action: { id: 'generate' } }],
+        buttons: [{ label: text('generateButton', language), style: 'primary', action: { id: 'generate' } }],
       },
     ],
   };
 }
 
-function newsCard(items: AiNewsItem[]): unknown {
-  return {
-    title: AI_NEWS_TEXT.cardTitle,
-    blocks: [
-      {
-        type: 'card_list',
-        items: items.map((item) => ({
-          title: item.title,
-          body: item.why,
-          meta: item.source,
-          link: { url: item.link },
-        })),
-      },
-    ],
-  };
+function newsCard(items: AiNewsItem[], language: Language): unknown {
+  return { title: text('cardTitle', language), blocks: [cardList(items)] };
 }
 
 export class AiNewsProvider implements PluginProvider {
@@ -129,16 +118,10 @@ export class AiNewsProvider implements PluginProvider {
       invoke: async (ctx: PluginUserContext): Promise<CapabilityResult> => {
         const outcome = await this.generator.ensure(ctx);
         if (outcome.status === 'ready') {
-          return {
-            result: { items: outcome.items },
-            card: newsCard(outcome.items),
-          };
+          return { result: { items: outcome.items }, card: newsCard(outcome.items, ctx.language) };
         }
-        const text = noticeText(outcome);
-        return {
-          result: { status: outcome.status, message: text },
-          card: noticePage(text),
-        };
+        const message = noticeText(outcome, ctx.language);
+        return { result: { status: outcome.status, message }, card: noticeCard(message, ctx.language) };
       },
     },
   ];
@@ -150,27 +133,27 @@ export class AiNewsProvider implements PluginProvider {
 
   async getPage(ctx: PluginUserContext, name: string): Promise<unknown> {
     if (name !== 'home') {
-      return { title: AI_NEWS_TEXT.cardTitle, blocks: [{ type: 'empty', title: '找不到这个页面' }] };
+      return { title: text('cardTitle', ctx.language), blocks: [{ type: 'empty', title: text('pageNotFound', ctx.language) }] };
     }
     const outcome = await this.generator.peek(ctx);
-    if (outcome.status === 'ready') return newsPage(outcome.items, outcome.generatedAt);
-    if (outcome.status === 'missing') return missingPage();
-    return noticePage(noticeText(outcome));
+    if (outcome.status === 'ready') return newsPage(outcome.items, outcome.generatedAt, ctx);
+    if (outcome.status === 'missing') return missingPage(ctx.language);
+    return noticeCard(noticeText(outcome, ctx.language), ctx.language);
   }
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown> {
     if (req.action === 'generate') {
       const outcome = await this.generator.ensure(ctx);
-      if (outcome.status === 'ready') return { page: newsPage(outcome.items, outcome.generatedAt) };
-      return { page: noticePage(noticeText(outcome)) };
+      if (outcome.status === 'ready') return { page: newsPage(outcome.items, outcome.generatedAt, ctx) };
+      return { page: noticeCard(noticeText(outcome, ctx.language), ctx.language) };
     }
     return {};
   }
 
   async dailyCard(ctx: PluginUserContext): Promise<unknown> {
     const outcome = await this.generator.ensure(ctx);
-    if (outcome.status === 'ready') return newsCard(outcome.items);
-    return noticePage(noticeText(outcome));
+    if (outcome.status === 'ready') return newsCard(outcome.items, ctx.language);
+    return noticeCard(noticeText(outcome, ctx.language), ctx.language);
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {

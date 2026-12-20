@@ -60,6 +60,22 @@ export const MESSAGES = {
   'plugin.unavailable': { zh: '插件暂时不可用，请稍后再试', en: 'The plugin is unavailable right now. Please try again later.' },
   'plugin.badOutput': { zh: '插件返回的内容有问题，暂时打不开', en: "The plugin sent something we can't show right now." },
   'plugin.payloadTooLarge': { zh: '附带数据超过 4 KB', en: 'The attached data is larger than 4 KB.' },
+  'plugin.aiNews.cardTitle': { zh: '今日 AI 新闻', en: "Today's AI News" },
+  'plugin.aiNews.generating': {
+    zh: '正在为你挑今天的 AI 新闻，稍后打开插件查看',
+    en: "Picking today's AI news for you. Open the plugin again in a moment.",
+  },
+  'plugin.aiNews.insufficient': { zh: '点数不足，充值后可以看今日 AI 新闻', en: "Not enough points. Top up to see today's AI news." },
+  'plugin.aiNews.empty': { zh: '今天还没有新的 AI 新闻', en: 'No new AI news yet today.' },
+  'plugin.aiNews.failed': { zh: '今天的 AI 新闻暂时没取到，稍后再试', en: "Couldn't get today's AI news. Please try again later." },
+  'plugin.aiNews.unconfigured': { zh: '新闻来源未配置', en: "The news source isn't set up." },
+  'plugin.aiNews.costHint': {
+    zh: '生成一次按输出 token 扣点，通常约 1 点',
+    en: 'Each generation is charged by output tokens, usually about 1 point.',
+  },
+  'plugin.aiNews.generateButton': { zh: '生成今日新闻', en: "Get today's news" },
+  'plugin.aiNews.generatedAt': { zh: '生成于 {time}', en: 'Generated at {time}' },
+  'plugin.aiNews.pageNotFound': { zh: '找不到这个页面', en: 'Page not found' },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

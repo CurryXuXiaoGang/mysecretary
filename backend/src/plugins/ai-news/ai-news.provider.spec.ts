@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { validatePage, validateChatCard, validateActionResult } from '../plugin-output';
-import { AiNewsProvider, AI_NEWS_TEXT } from './ai-news.provider';
+import { AiNewsProvider } from './ai-news.provider';
 import type { AiNewsGenerator, AiNewsOutcome } from './ai-news.generator';
 import type { AiNewsDigestStore } from './ai-news.digest';
 import type { PluginUserContext } from '../plugin.types';
@@ -56,15 +56,15 @@ describe('AiNewsProvider', () => {
       const page = await p.getPage(ctx, 'home');
       expect(() => validatePage(page)).not.toThrow();
       const json = JSON.stringify(page);
-      expect(json).toContain(AI_NEWS_TEXT.costHint);
-      expect(json).toContain(AI_NEWS_TEXT.generateButton);
+      expect(json).toContain('生成一次按输出 token 扣点，通常约 1 点');
+      expect(json).toContain('生成今日新闻');
     });
 
     it.each([
-      ['generating', AI_NEWS_TEXT.generating],
-      ['insufficient', AI_NEWS_TEXT.insufficient],
-      ['empty', AI_NEWS_TEXT.empty],
-      ['failed', AI_NEWS_TEXT.failed],
+      ['generating', '正在为你挑今天的 AI 新闻，稍后打开插件查看'],
+      ['insufficient', '点数不足，充值后可以看今日 AI 新闻'],
+      ['empty', '今天还没有新的 AI 新闻'],
+      ['failed', '今天的 AI 新闻暂时没取到，稍后再试'],
     ] as const)('peek=%s → 含逐字提示，通过 validatePage', async (s, expected) => {
       const p = new AiNewsProvider(
         makeGenerator({ status: s } as AiNewsOutcome, { status: 'missing' }),
@@ -96,7 +96,7 @@ describe('AiNewsProvider', () => {
       );
       const result = await p.handleAction(ctx, { action: 'generate' });
       expect(() => validatePage((result as any).page)).not.toThrow();
-      expect(JSON.stringify(result)).toContain(AI_NEWS_TEXT.insufficient);
+      expect(JSON.stringify(result)).toContain('点数不足，充值后可以看今日 AI 新闻');
     });
   });
 
@@ -108,15 +108,15 @@ describe('AiNewsProvider', () => {
       );
       const card = await p.dailyCard(ctx);
       expect(() => validateChatCard(card)).not.toThrow();
-      expect((card as any).title).toBe(AI_NEWS_TEXT.cardTitle);
+      expect((card as any).title).toBe('今日 AI 新闻');
       expect(JSON.stringify(card)).toContain('card_list');
     });
 
     it.each([
-      ['generating', AI_NEWS_TEXT.generating],
-      ['insufficient', AI_NEWS_TEXT.insufficient],
-      ['empty', AI_NEWS_TEXT.empty],
-      ['failed', AI_NEWS_TEXT.failed],
+      ['generating', '正在为你挑今天的 AI 新闻，稍后打开插件查看'],
+      ['insufficient', '点数不足，充值后可以看今日 AI 新闻'],
+      ['empty', '今天还没有新的 AI 新闻'],
+      ['failed', '今天的 AI 新闻暂时没取到，稍后再试'],
     ] as const)('ensure=%s → 卡片通过 validateChatCard，含逐字提示', async (s, expected) => {
       const p = new AiNewsProvider(
         makeGenerator({ status: 'missing' }, { status: s } as AiNewsOutcome),
@@ -158,5 +158,49 @@ describe('AiNewsProvider', () => {
       await p.onUninstall(userId, fakeManager);
       expect(store.deleteFor).toHaveBeenCalledWith(userId, fakeManager);
     });
+  });
+});
+
+describe('AiNewsProvider 按 ctx.language 给出固定文字', () => {
+  const enCtx: PluginUserContext = { userId, timezone: 'Asia/Shanghai', language: 'en', now: new Date() };
+  const items = [{ title: 'Model X ships', why: 'It matters', source: 'Example', link: 'https://example.com/a' }];
+  const generatedAt = new Date('2026-12-21T01:30:00Z'); // 北京时间 09:30
+
+  it('英文：每日卡片标题为 Today\'s AI News', async () => {
+    const provider = new AiNewsProvider({ ensure: async () => ({ status: 'ready', items, generatedAt }) } as never, {} as never);
+    const card = (await provider.dailyCard(enCtx)) as { title: string };
+    expect(card.title).toBe("Today's AI News");
+  });
+
+  it.each([
+    ['generating', "Picking today's AI news for you. Open the plugin again in a moment."],
+    ['insufficient', "Not enough points. Top up to see today's AI news."],
+    ['empty', 'No new AI news yet today.'],
+    ['failed', "Couldn't get today's AI news. Please try again later."],
+  ])('英文：%s 时每日卡片的提示为英文', async (status, text) => {
+    const provider = new AiNewsProvider({ ensure: async () => ({ status }) } as never, {} as never);
+    const json = JSON.stringify(await provider.dailyCard(enCtx));
+    expect(json).toContain(text);
+    expect(json).not.toMatch(/[一-鿿]/);
+  });
+
+  it('英文：未生成时首页的说明和按钮为英文', async () => {
+    const provider = new AiNewsProvider({ peek: async () => ({ status: 'missing' }) } as never, {} as never);
+    const json = JSON.stringify(await provider.getPage(enCtx, 'home'));
+    expect(json).toContain('Each generation is charged by output tokens, usually about 1 point.');
+    expect(json).toContain("Get today's news");
+    expect(json).not.toMatch(/[一-鿿]/);
+  });
+
+  it('生成时间按用户时区显示：中文「生成于 09:30」，英文「Generated at 09:30」', async () => {
+    const provider = new AiNewsProvider({ peek: async () => ({ status: 'ready', items, generatedAt }) } as never, {} as never);
+    const zhCtx: PluginUserContext = { ...enCtx, language: 'zh' };
+    expect(JSON.stringify(await provider.getPage(zhCtx, 'home'))).toContain('生成于 09:30');
+    expect(JSON.stringify(await provider.getPage(enCtx, 'home'))).toContain('Generated at 09:30');
+  });
+
+  it('英文：不存在的页面提示为 Page not found', async () => {
+    const provider = new AiNewsProvider({} as never, {} as never);
+    expect(JSON.stringify(await provider.getPage(enCtx, 'nope'))).toContain('Page not found');
   });
 });
