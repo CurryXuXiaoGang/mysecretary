@@ -313,8 +313,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# items',
-      one: '# item',
+      other: '$count items',
+      one: '$count item',
     );
     return '$_temp0';
   }
@@ -521,8 +521,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       balance,
       locale: localeName,
-      other: '# points',
-      one: '# point',
+      other: '$balance points',
+      one: '$balance point',
     );
     return '$_temp0';
   }
@@ -532,8 +532,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# AI replies',
-      one: '# AI reply',
+      other: '$count AI replies',
+      one: '$count AI reply',
     );
     return '≈ $_temp0';
   }
@@ -902,8 +902,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       balance,
       locale: localeName,
-      other: '# points',
-      one: '# point',
+      other: '$balance points',
+      one: '$balance point',
     );
     return '$_temp0';
   }
@@ -913,8 +913,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '# AI replies',
-      one: '# AI reply',
+      other: '$count AI replies',
+      one: '$count AI reply',
     );
     return '≈ $_temp0';
   }
@@ -1054,8 +1054,8 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       points,
       locale: localeName,
-      other: '# points',
-      one: '# point',
+      other: '$points points',
+      one: '$points point',
     );
     return '$_temp0';
   }

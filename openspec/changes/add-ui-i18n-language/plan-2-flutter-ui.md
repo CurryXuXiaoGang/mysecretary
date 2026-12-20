@@ -41,10 +41,10 @@
 ```
 
 ```json
-"settingsEstimatedReplies": "≈ {count, plural, one{# AI reply} other{# AI replies}}"
+"settingsEstimatedReplies": "≈ {count, plural, one{{count} AI reply} other{{count} AI replies}}"
 ```
 
-`l10n_parity_test` 只比较参数名，所以中文写 `{count}`、英文写 plural 是允许的。
+`l10n_parity_test` 只比较参数名，所以中文写 `{count}`、英文写 plural 是允许的。英文 plural 里要写 `{count}`，**不能用 `#`**：gen-l10n 不支持 `#`，会把它原样显示成 `#`（`l10n_plural_test` 有闸门）。
 
 **英文文案风格：**简短、口语、不翻译腔；产品名只写 `mysecretary`；"点数"一律译 `points`；按钮用动词开头（`Log in`、`Top up`）；错误提示不加感叹号；"请稍后重试"译 `Please try again later.`。
 
@@ -676,7 +676,7 @@ extension TaskLabels on Task {
 | `taskStatusDone` / `taskStatusCancelled` / `taskStatusNotStarted` / `taskStatusInProgress` / `taskStatusUnconfirmed` | 已完成 / 已取消 / 未开始 / 进行中 / 未确认 | Done / Cancelled / Not started / In progress / Unconfirmed |
 | `calendarToday` | 今天 | Today |
 | `calendarProgress`（`done`、`total`: int） | {done} / {total} 项已完成 | {done} / {total} done |
-| `calendarTaskCount`（`count`: int） | {count} 项安排 | {count, plural, one{# item} other{# items}} |
+| `calendarTaskCount`（`count`: int） | {count} 项安排 | {count, plural, one{{count} item} other{{count} items}} |
 | `calendarAllDone` | 全部完成 | All done |
 | `calendarAbout`（`minutes`: int） | 约{minutes}分钟 | ~{minutes} min |
 | `calendarCheckDone`（`title`: String） | 「{title}」已完成，点击取消 | "{title}" is done. Tap to undo. |
@@ -769,8 +769,8 @@ EOF
 | `settingsLogoutAction` | 退出 | Log out |
 | `settingsDeleteAccount` | 注销账户 | Delete account |
 | `settingsDeleteFailed` | 注销失败，请稍后重试 | Couldn't delete the account. Please try again later. |
-| `settingsBalance`（`balance`: int） | {balance} 点 | {balance, plural, one{# point} other{# points}} |
-| `settingsEstimatedReplies`（`count`: int） | ≈ {count} 条 AI 回复 | ≈ {count, plural, one{# AI reply} other{# AI replies}} |
+| `settingsBalance`（`balance`: int） | {balance} 点 | {balance, plural, one{{balance} point} other{{balance} points}} |
+| `settingsEstimatedReplies`（`count`: int） | ≈ {count} 条 AI 回复 | ≈ {count, plural, one{{count} AI reply} other{{count} AI replies}} |
 | `settingsTopUp` | 充值 | Top up |
 
 （`我的` 标题用第 1 片已有的 `tabMine`；取消用 `commonCancel`；"系统"分组里的语言行已经在任务 1.7 本地化。）
@@ -886,10 +886,10 @@ List<String> refundRules(AppLocalizations l) => [l.refundRule1, l.refundRule2, l
 | `billingRefundDone`（`amount`: String） | 退款成功：¥{amount} 将退回你的支付宝账户 | Refund successful: ¥{amount} will go back to your Alipay account |
 | `billingPayButton` | 支付宝支付 | Pay with Alipay |
 | `billingPayButtonWithPackage`（`price`、`points`） | 支付宝支付  ¥{price}（{points} 点） | Pay with Alipay  ¥{price} ({points} points) |
-| `billingBalance`（`balance`: int） | {balance} 点 | {balance, plural, one{# point} other{# points}} |
-| `billingEstimatedReplies`（`count`: int） | ≈ {count} 条 AI 回复 | ≈ {count, plural, one{# AI reply} other{# AI replies}} |
+| `billingBalance`（`balance`: int） | {balance} 点 | {balance, plural, one{{balance} point} other{{balance} points}} |
+| `billingEstimatedReplies`（`count`: int） | ≈ {count} 条 AI 回复 | ≈ {count, plural, one{{count} AI reply} other{{count} AI replies}} |
 | `billingRecordLine`（`amount`: String、`points`: int） | ¥{amount} · {points} 点 | ¥{amount} · {points} points |
-| `billingPackagePoints`（`points`: int） | {points} 点 | {points, plural, one{# point} other{# points}} |
+| `billingPackagePoints`（`points`: int） | {points} 点 | {points, plural, one{{points} point} other{{points} points}} |
 | `billingRefundConfirmAmount`（`amount`） | 退款 ¥{amount}，款项退回你的原支付宝账户。 | Refund ¥{amount}. The money goes back to your original Alipay account. |
 | `billingRefundConfirmDeduct`（`points`: int） | 将扣回这笔订单的 {points} 点，退款后不能恢复。 | {points} points from this order will be deducted and can't be restored after the refund. |
 | `billingRefundExpired` | 已超过两个月，不能退款 | More than two months have passed, so this can't be refunded |
