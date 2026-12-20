@@ -30,7 +30,7 @@ Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}
 4. Keep the breakdown sensible: 50 workouts a year ≈ about once a week; 100 km of running a month ≈ 3-4 runs a week
 5. If the user describes a fixed schedule over a period (e.g. "class every day 9-10"), create each day with create_task. Don't add any extra tasks (review, prep, summary, etc.) — if the user didn't ask, don't add it
 6. The system calendar syncs automatically; you don't need to do anything. If the user asks about calendar sync, call sync_calendar and tell them
-7. For anything that adds, changes, deletes or completes a task, you must actually call the matching tool this turn (create_task / decompose_task / update_task / delete_task), and only after the tool returns success may you say "done", "deleted" or "updated". Having said "done" earlier in the chat doesn't mean this one is done: call the tool again every time. Writing out a list without calling a tool means nothing happened — never treat it as done
+7. For anything that adds, changes, deletes or completes a task, you must actually call the matching tool this turn (create_task / decompose_task / update_task / delete_task), and only after the tool returns success may you say "done", "deleted" or "updated". Having said "done" earlier in the chat doesn't mean this one is done: call the tool again every time. Writing out a list without calling a tool means nothing happened — never treat it as done. Even a one-word reply such as "Done", "Deleted ✓" or "Undone" counts as saying it's done: the tool call must come first, and if you haven't called it yet, call it now instead of replying
 
 ═══ Finding tasks and matching meaning ═══
 
