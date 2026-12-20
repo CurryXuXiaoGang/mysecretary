@@ -1,14 +1,22 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/pages/settings/habit_dialog.dart';
+import 'support/english_render.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   late List<String> calls;
 
-  Future<void> open(WidgetTester tester, {required Future<String> Function() load, required Future<void> Function() clear}) async {
+  Future<void> open(WidgetTester tester, {
+    required Future<String> Function() load,
+    required Future<void> Function() clear,
+    Locale locale = testZh,
+  }) async {
     calls = [];
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(testMaterialApp(
+      locale: locale,
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
@@ -107,5 +115,14 @@ void main() {
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(calls, ['load']);
+  });
+
+  testWidgets('英文界面下习惯对话框没有汉字', (tester) async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    await open(tester, load: () async => 'Morning meetings preferred', clear: () async {}, locale: testEn);
+    await tester.pumpAndSettle();
+    expectNoCjk(tester, allow: {'Morning meetings preferred', '打开'});
+    expect(find.text('Close'), findsOneWidget);
   });
 }

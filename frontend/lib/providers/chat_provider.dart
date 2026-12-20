@@ -28,7 +28,9 @@ class ChatState {
     this.statusMessage,
   });
 
-  String get headerStatusLabel => isStreaming ? (statusMessage ?? '正在思考…') : '随时为您服务';
+  // 顶部状态行文案：thinking/ready 由调用方传入本地化字符串，服务端下发的 statusMessage 原样显示
+  String headerStatusLabel(String thinking, String ready) =>
+      isStreaming ? (statusMessage ?? thinking) : ready;
 
   ChatState copyWith({
     List<ChatMessage>? messages,

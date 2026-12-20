@@ -1,0 +1,1000 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Chinese (`zh`).
+class AppLocalizationsZh extends AppLocalizations {
+  AppLocalizationsZh([String locale = 'zh']) : super(locale);
+
+  @override
+  String get appName => '我的秘书';
+
+  @override
+  String get tabChat => '聊天';
+
+  @override
+  String get tabCalendar => '日历';
+
+  @override
+  String get tabMine => '我的';
+
+  @override
+  String get settingsLanguage => '语言';
+
+  @override
+  String get languageSheetTitle => '选择语言';
+
+  @override
+  String get errorGeneric => '操作失败，请稍后重试';
+
+  @override
+  String get errorNetwork => '网络连接失败，请检查网络后重试';
+
+  @override
+  String get errorThrottled => '操作太频繁，请稍后再试';
+
+  @override
+  String get errorValidation => '请检查输入内容是否完整、格式是否正确';
+
+  @override
+  String get commonCancel => '取消';
+
+  @override
+  String get commonRetry => '重试';
+
+  @override
+  String get commonConfirm => '确认';
+
+  @override
+  String get commonClose => '关闭';
+
+  @override
+  String get commonSubmit => '提交';
+
+  @override
+  String get commonClear => '清除';
+
+  @override
+  String get authEmail => '邮箱';
+
+  @override
+  String get authEmailCode => '邮箱验证码';
+
+  @override
+  String get authPassword => '密码';
+
+  @override
+  String get authNewPassword => '新密码';
+
+  @override
+  String get authSetPassword => '设置密码';
+
+  @override
+  String get authPasswordHint => '8–64 位，需同时包含字母和数字';
+
+  @override
+  String get authPasswordTooShort => '密码至少需要 8 位';
+
+  @override
+  String get authPasswordTooLong => '密码最多 64 位';
+
+  @override
+  String get authPasswordNeedsBoth => '密码需要同时包含字母和数字';
+
+  @override
+  String get authCodeSent => '验证码已发送，请查收邮件（可能在垃圾邮件里）';
+
+  @override
+  String get authCodeSendFailed => '验证码发送失败，请稍后重试';
+
+  @override
+  String get authGetCode => '获取验证码';
+
+  @override
+  String authResendIn(int seconds) {
+    return '${seconds}s 后重发';
+  }
+
+  @override
+  String get authEnterValidEmail => '请输入正确的邮箱地址';
+
+  @override
+  String get authEnterEmailFirst => '请先输入正确的邮箱地址';
+
+  @override
+  String get authEnterCode => '请输入邮箱收到的 6 位验证码';
+
+  @override
+  String get loginTagline => '用自然语言管理你的任务与日程';
+
+  @override
+  String get loginSubmit => '登录';
+
+  @override
+  String get loginPasswordRequired => '请输入密码';
+
+  @override
+  String get loginFailed => '登录失败，请重试';
+
+  @override
+  String get loginGoRegister => '注册新账号';
+
+  @override
+  String get loginForgotPassword => '忘记密码？';
+
+  @override
+  String get loginAgreementPrefix => '登录即表示你已阅读并同意';
+
+  @override
+  String get legalTermsLink => '《用户协议》';
+
+  @override
+  String get legalPrivacyLink => '《隐私政策》';
+
+  @override
+  String get legalAnd => '和';
+
+  @override
+  String get registerTitle => '注册账号';
+
+  @override
+  String get registerAgreeFirst => '请先勾选同意《用户协议》和《隐私政策》';
+
+  @override
+  String get registerAgreementPrefix => '我已阅读并同意';
+
+  @override
+  String get registerFailed => '注册失败，请重试';
+
+  @override
+  String get registerSubmit => '注册并登录';
+
+  @override
+  String get forgotTitle => '重置密码';
+
+  @override
+  String get forgotEmailLabel => '注册时使用的邮箱';
+
+  @override
+  String get forgotEmailFirst => '请先输入注册时使用的邮箱';
+
+  @override
+  String get forgotDone => '密码已重置，请用新密码登录';
+
+  @override
+  String get forgotFailed => '重置失败，请重试';
+
+  @override
+  String get forgotSubmit => '重置密码';
+
+  @override
+  String get chatGreetingEvening =>
+      '好的，今天的安排都完成得怎么样了？我来帮你总结一下，也可以看看明天有什么需要提前准备的。';
+
+  @override
+  String get chatGreetingMorningEmpty => '早上好！今天暂时还没有安排，想做点什么？告诉我，我来帮你规划。';
+
+  @override
+  String get chatGreetingProgress => '现在进行到哪里了？有需要调整今天安排的吗？';
+
+  @override
+  String chatGreetingMorning(String titles, String more) {
+    return '早上好！今天有以下安排：\n$titles$more\n\n有什么需要调整的吗？';
+  }
+
+  @override
+  String chatGreetingStartTime(String time) {
+    return '（$time）';
+  }
+
+  @override
+  String chatGreetingTotal(int count) {
+    return '…共$count项';
+  }
+
+  @override
+  String chatTimeYesterday(String time) {
+    return '昨天 $time';
+  }
+
+  @override
+  String get chatTitleStreaming => '正在思考…';
+
+  @override
+  String get chatTitleIdle => '随时为您服务';
+
+  @override
+  String get chatTtsOn => '开启语音播报';
+
+  @override
+  String get chatTtsOff => '关闭语音播报';
+
+  @override
+  String get chatInputHint => '有什么想安排的…';
+
+  @override
+  String get chatInputHintNoCredits => '点数不足，请先充值';
+
+  @override
+  String get chatNoCreditsBanner => '点数不足，点击充值继续使用';
+
+  @override
+  String get chatTooLong => '内容太长，请精简或分成几条说';
+
+  @override
+  String chatReleaseToSend(int seconds) {
+    return '松开发送 ${seconds}s';
+  }
+
+  @override
+  String get chatAndroidMicTooltip => '请使用键盘上的麦克风进行语音输入';
+
+  @override
+  String get chatAndroidMicHint => '请点击键盘右下角麦克风 🎤 进行语音输入';
+
+  @override
+  String chatVoiceUnavailable(String detail) {
+    return '语音识别不可用：$detail';
+  }
+
+  @override
+  String get voiceUnavailable => '语音识别不可用';
+
+  @override
+  String get voiceReasonPermission => '语音识别权限被拒绝';
+
+  @override
+  String get voicePrompt => '请说话…';
+
+  @override
+  String get chatProactiveLabel => '智能问候';
+
+  @override
+  String get taskLevelYear => '年';
+
+  @override
+  String get taskLevelMonth => '月';
+
+  @override
+  String get taskLevelWeek => '周';
+
+  @override
+  String get taskLevelDay => '日';
+
+  @override
+  String get taskLevelUnknown => '未知';
+
+  @override
+  String taskLevelTask(String level) {
+    return '$level级任务';
+  }
+
+  @override
+  String get taskStatusDone => '已完成';
+
+  @override
+  String get taskStatusCancelled => '已取消';
+
+  @override
+  String get taskStatusNotStarted => '未开始';
+
+  @override
+  String get taskStatusInProgress => '进行中';
+
+  @override
+  String get taskStatusUnconfirmed => '未确认';
+
+  @override
+  String get calendarTitle => '我的日历';
+
+  @override
+  String get calendarToday => '今天';
+
+  @override
+  String calendarProgress(int done, int total) {
+    return '$done / $total 项已完成';
+  }
+
+  @override
+  String calendarTaskCount(int count) {
+    return '$count 项安排';
+  }
+
+  @override
+  String get calendarAllDone => '全部完成';
+
+  @override
+  String calendarAbout(int minutes) {
+    return '约$minutes分钟';
+  }
+
+  @override
+  String calendarCheckDone(String title) {
+    return '「$title」已完成，点击取消';
+  }
+
+  @override
+  String calendarCheckUndo(String title) {
+    return '标记「$title」为已完成';
+  }
+
+  @override
+  String get calendarEmpty => '暂无安排';
+
+  @override
+  String get calendarEmptyHint => '通过聊天添加任务';
+
+  @override
+  String get taskDetailTitle => '任务详情';
+
+  @override
+  String get taskDetailNotFound => '任务不存在';
+
+  @override
+  String get taskDetailAncestorsLabel => '来源链路';
+
+  @override
+  String get taskDetailTimeRange => '时间段';
+
+  @override
+  String get taskDetailPeriodLabel => '覆盖日期';
+
+  @override
+  String taskDetailPeriodRange(String start, String end) {
+    return '$start 至 $end';
+  }
+
+  @override
+  String get taskDetailEstimate => '预计耗时';
+
+  @override
+  String taskDetailEstimateValue(int minutes) {
+    return '约 $minutes 分钟';
+  }
+
+  @override
+  String get taskDetailStatus => '状态';
+
+  @override
+  String get taskDetailLoadFailed => '加载失败，请稍后重试';
+
+  @override
+  String get taskDetailMarkAsDone => '标记为已完成';
+
+  @override
+  String get taskDetailNotes => '备注';
+
+  @override
+  String get taskDetailEditHint => '时间、标题等修改请通过聊天告知助手';
+
+  @override
+  String get settingsDefaultNickname => '用户';
+
+  @override
+  String get settingsAccountBadge => '私人秘书账户';
+
+  @override
+  String get settingsSectionAssistant => '助手设置';
+
+  @override
+  String get settingsAssistantAvatar => '秘书头像';
+
+  @override
+  String get settingsAssistantAvatarHint => '点击更换助手形象';
+
+  @override
+  String get settingsVoiceReply => '语音播报';
+
+  @override
+  String get settingsVoiceReplyHint => '助手回复时自动朗读';
+
+  @override
+  String get settingsHabit => '助手记住的习惯';
+
+  @override
+  String get settingsHabitHint => '查看或清除助手记下的偏好';
+
+  @override
+  String get settingsSectionTime => '时间偏好';
+
+  @override
+  String get settingsMorningGreeting => '晨间问候';
+
+  @override
+  String get settingsNightSummary => '晚间总结';
+
+  @override
+  String get settingsSleepStart => '睡眠开始';
+
+  @override
+  String get settingsSleepEnd => '睡眠结束';
+
+  @override
+  String get settingsWorkStart => '工作开始';
+
+  @override
+  String get settingsWorkEnd => '工作结束';
+
+  @override
+  String get settingsSectionSystem => '系统';
+
+  @override
+  String get settingsCalendarPermission => '系统日历权限';
+
+  @override
+  String get settingsCalendarPermissionHint => '允许写入任务到系统日历';
+
+  @override
+  String get reminderChannelName => '任务提醒';
+
+  @override
+  String get settingsReminder => '任务提醒';
+
+  @override
+  String get settingsReminderPermissionOff => '通知权限已关闭';
+
+  @override
+  String get settingsReminderHint => '任务开始时发一条通知';
+
+  @override
+  String get settingsOpenSystemSettings => '去系统设置';
+
+  @override
+  String get settingsExactOff => '精确提醒未开启，通知可能晚几分钟';
+
+  @override
+  String get settingsExactEnable => '去开启精确提醒';
+
+  @override
+  String get settingsReminderDenied => '未授予通知权限，任务提醒未开启';
+
+  @override
+  String get settingsReminderDialogBody => '需要通知权限才能在任务开始时提醒你，请到系统设置里开启';
+
+  @override
+  String get settingsGoToSettings => '去设置';
+
+  @override
+  String get settingsSectionAbout => '关于';
+
+  @override
+  String get settingsFeedback => '意见反馈';
+
+  @override
+  String get settingsFeedbackHint => '遇到问题或有建议，告诉我们';
+
+  @override
+  String get settingsAboutUs => '关于我们';
+
+  @override
+  String get legalTermsTitle => '用户协议';
+
+  @override
+  String get legalPrivacyTitle => '隐私政策';
+
+  @override
+  String get settingsSectionAccount => '账户';
+
+  @override
+  String get settingsLogout => '退出登录';
+
+  @override
+  String get settingsLogoutConfirm => '确认退出吗？退出后需重新登录';
+
+  @override
+  String get settingsLogoutAction => '退出';
+
+  @override
+  String get settingsDeleteAccount => '注销账户';
+
+  @override
+  String get settingsDeleteFailed => '注销失败，请稍后重试';
+
+  @override
+  String settingsBalance(int balance) {
+    return '$balance 点';
+  }
+
+  @override
+  String settingsEstimatedReplies(int count) {
+    return '≈ $count 条 AI 回复';
+  }
+
+  @override
+  String get settingsTopUp => '充值';
+
+  @override
+  String get settingsDeleteWarning =>
+      '注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
+
+  @override
+  String get settingsDeleteConfirm => '确认注销';
+
+  @override
+  String get settingsHabitEmpty => '助手还没有记住你的习惯。聊天时告诉它你的偏好，它会自己记下来。';
+
+  @override
+  String get settingsHabitClearHint => '清除后助手不再带着这些内容，之后聊天时还会重新记下新的习惯。';
+
+  @override
+  String get settingsHabitClearFailed => '清除失败，请稍后重试';
+
+  @override
+  String get settingsHabitCleared => '已清除助手记住的习惯';
+
+  @override
+  String get feedbackPublicNotice => '内容会匿名公开在 GitHub，请勿填写个人信息';
+
+  @override
+  String get feedbackBody => '遇到的问题或想要的功能，都可以告诉我们';
+
+  @override
+  String get feedbackCategoryBug => '问题';
+
+  @override
+  String get feedbackCategoryIdea => '建议';
+
+  @override
+  String get feedbackCategoryOther => '其他';
+
+  @override
+  String get feedbackHint => '请描述你遇到的问题或建议';
+
+  @override
+  String get feedbackSubmitFailed => '提交失败，请稍后重试';
+
+  @override
+  String get feedbackSuccess => '已收到，感谢反馈';
+
+  @override
+  String get aboutProductName => '私人秘书';
+
+  @override
+  String get aboutTagline => '您的智能日程管理助手';
+
+  @override
+  String get aboutVersion => '应用版本';
+
+  @override
+  String get aboutUpdated => '更新日期';
+
+  @override
+  String get aboutUpdatedValue => '2026年12月';
+
+  @override
+  String get aboutSectionProduct => '产品介绍';
+
+  @override
+  String get aboutProductBody =>
+      '私人秘书是一款以自然语言对话为核心的智能日程管理应用。您只需用日常语言告诉助手您的计划，它便会自动拆解任务、合理安排时间，并同步到您的系统日历。\n\n无论是年度目标、项目计划还是今天的待办事项，私人秘书都能帮您从容应对。';
+
+  @override
+  String get aboutSectionFeatures => '核心功能';
+
+  @override
+  String get aboutSectionContact => '联系我们';
+
+  @override
+  String get aboutFeedbackLabel => '产品反馈';
+
+  @override
+  String get aboutBusinessLabel => '商务合作';
+
+  @override
+  String get aboutCopyright => '© 2026 我的秘书开源项目  保留所有权利';
+
+  @override
+  String get aboutFeatureNatural => '自然语言';
+
+  @override
+  String get aboutFeatureNaturalHint => '用日常对话管理任务';
+
+  @override
+  String get aboutFeatureBreakdown => 'AI 拆解';
+
+  @override
+  String get aboutFeatureBreakdownHint => '自动分解复杂目标';
+
+  @override
+  String get aboutFeatureCalendar => '日历同步';
+
+  @override
+  String get aboutFeatureCalendarHint => '任务同步系统日历';
+
+  @override
+  String get aboutFeatureVoice => '语音交互';
+
+  @override
+  String get aboutFeatureVoiceHint => '语音输入与播报';
+
+  @override
+  String get legalLoadFailed => '加载失败，请检查网络连接';
+
+  @override
+  String get legalAndSpaced => ' 和 ';
+
+  @override
+  String get legalReconfirmTitle => '协议更新';
+
+  @override
+  String get legalReconfirmBody => '我们更新了用户协议和隐私政策，请重新阅读并确认。';
+
+  @override
+  String get legalReconfirmRead => '请阅读：';
+
+  @override
+  String get legalReconfirmAgree => '我已阅读并同意';
+
+  @override
+  String get legalReconfirmSubmit => '确认并继续';
+
+  @override
+  String get legalReconfirmFailed => '操作失败，请重试';
+
+  @override
+  String get onboardingTitle => '基础设置';
+
+  @override
+  String get onboardingTimezoneTitle => '确认时区';
+
+  @override
+  String get onboardingTimezoneHint => '确保你的日程安排时间准确';
+
+  @override
+  String get onboardingTzShanghai => '亚洲/上海（中国标准时间）';
+
+  @override
+  String get onboardingTzHongKong => '亚洲/香港';
+
+  @override
+  String get onboardingGreetingTitle => '设置问候时间';
+
+  @override
+  String get onboardingGreetingHint => '助手会在合适的时间主动为你打招呼';
+
+  @override
+  String get onboardingMorningLabel => '晨间问候阈值（最早触发时间）';
+
+  @override
+  String get onboardingNightLabel => '晚间总结时段（开始时间）';
+
+  @override
+  String get onboardingScheduleTitle => '设置时间段';
+
+  @override
+  String get onboardingScheduleHint => '自动排期时将默认避开这两个时段（除非你明确指定）';
+
+  @override
+  String get onboardingSleepPeriod => '睡眠时段';
+
+  @override
+  String get onboardingWorkPeriod => '工作时段';
+
+  @override
+  String get onboardingPeriodStart => '开始';
+
+  @override
+  String get onboardingPeriodEnd => '结束';
+
+  @override
+  String get onboardingCalendarTitle => '开启日历同步';
+
+  @override
+  String get onboardingCalendarHint => '每天打开 App 时，自动将当天任务同步到系统日历，无需手动设置';
+
+  @override
+  String get onboardingCalendarPermTitle => '系统日历写入权限';
+
+  @override
+  String get onboardingCalendarPermHint => '仅用于写入当天任务，不会读取你的其他日历内容';
+
+  @override
+  String get onboardingCalendarGranted => '已授权 ✓';
+
+  @override
+  String get onboardingCalendarGrant => '授权日历权限';
+
+  @override
+  String get onboardingReminderHint => '任务开始时发一条通知，只显示任务标题';
+
+  @override
+  String get onboardingReminderEnabled => '已开启 ✓';
+
+  @override
+  String get onboardingReminderEnable => '开启任务提醒';
+
+  @override
+  String get onboardingNext => '下一步';
+
+  @override
+  String get onboardingFinish => '完成设置';
+
+  @override
+  String get onboardingSkipHint => '你可以稍后在\"我的\"页面重新开启此权限';
+
+  @override
+  String get avatarProgrammer => '程序员';
+
+  @override
+  String get avatarDoctor => '医生';
+
+  @override
+  String get avatarPolice => '警察';
+
+  @override
+  String get avatarChef => '厨师';
+
+  @override
+  String get avatarArtist => '艺术家';
+
+  @override
+  String get avatarTeacher => '老师';
+
+  @override
+  String get avatarAstronaut => '宇航员';
+
+  @override
+  String get avatarSinger => '歌手';
+
+  @override
+  String get avatarBusiness => '商务';
+
+  @override
+  String get avatarCat => '猫咪';
+
+  @override
+  String get avatarDog => '小狗';
+
+  @override
+  String get avatarFox => '狐狸';
+
+  @override
+  String get avatarPanda => '熊猫';
+
+  @override
+  String get avatarBear => '小熊';
+
+  @override
+  String get avatarKoala => '考拉';
+
+  @override
+  String get avatarLion => '狮子';
+
+  @override
+  String get avatarTiger => '老虎';
+
+  @override
+  String get avatarFrog => '青蛙';
+
+  @override
+  String get avatarPenguin => '企鹅';
+
+  @override
+  String get avatarButterfly => '蝴蝶';
+
+  @override
+  String get avatarDragon => '龙';
+
+  @override
+  String get avatarBoy => '男生';
+
+  @override
+  String get avatarGirl => '女生';
+
+  @override
+  String get avatarWizard => '魔法师';
+
+  @override
+  String get avatarSuperhero => '超级英雄';
+
+  @override
+  String get avatarAiAssistant => 'AI助手';
+
+  @override
+  String get avatarRobotArm => '机械臂';
+
+  @override
+  String get avatarIdea => '创意';
+
+  @override
+  String get avatarCrystalBall => '水晶球';
+
+  @override
+  String get avatarStar => '明星';
+
+  @override
+  String get avatarBrain => '大脑';
+
+  @override
+  String get avatarRocket => '火箭';
+
+  @override
+  String get avatarRainbow => '彩虹';
+
+  @override
+  String get avatarPickUser => '选择我的头像';
+
+  @override
+  String get avatarPickAi => '选择秘书头像';
+
+  @override
+  String get billingPageTitle => '充值';
+
+  @override
+  String get billingSelectPackage => '选择套餐';
+
+  @override
+  String get billingPackagesFailedRetry => '套餐加载失败，点击重试';
+
+  @override
+  String get billingCurrentBalance => '当前余额';
+
+  @override
+  String get billingAlipayIcon => '支';
+
+  @override
+  String get billingPaymentMethod => '支付方式：支付宝';
+
+  @override
+  String get billingPayButton => '支付宝支付';
+
+  @override
+  String billingPayButtonWithPackage(String price, int points) {
+    return '支付宝支付  ¥$price（$points 点）';
+  }
+
+  @override
+  String billingBalance(int balance) {
+    return '$balance 点';
+  }
+
+  @override
+  String billingEstimatedReplies(int count) {
+    return '≈ $count 条 AI 回复';
+  }
+
+  @override
+  String get billingRecordsTitle => '充值记录';
+
+  @override
+  String get billingRecordsSubtitle => '最近 10 条';
+
+  @override
+  String get billingRecordsFailedRetry => '充值记录加载失败，点击重试';
+
+  @override
+  String get billingRecordsEmpty => '还没有充值记录';
+
+  @override
+  String billingRecordLine(String amount, int points) {
+    return '¥$amount · $points 点';
+  }
+
+  @override
+  String get billingStatusPaid => '已付款';
+
+  @override
+  String get billingStatusRefunding => '退款中';
+
+  @override
+  String get billingStatusRefunded => '已退款';
+
+  @override
+  String get billingBlockUsed => '点数已被使用，不能退款';
+
+  @override
+  String get billingRefundExpired => '已超过两个月，不能退款';
+
+  @override
+  String get billingBlockUnsupportedChannel => '这笔订单暂不支持退款';
+
+  @override
+  String get billingBlockDefault => '暂时不能退款';
+
+  @override
+  String get billingExplanationTitle => '计费说明';
+
+  @override
+  String get billingExplainPoint1 => '每次 AI 回复按实际内容自动扣点';
+
+  @override
+  String get billingExplainPoint2 => '点数永久有效，不会过期';
+
+  @override
+  String get billingExplainPoint3 => '新用户注册即赠 50 点';
+
+  @override
+  String get billingRefundRulesTitle => '退款规则';
+
+  @override
+  String get billingConfirmingPayment => '正在确认支付结果…';
+
+  @override
+  String get billingConfirmingHint => '最长约 1 分钟，请不要退出';
+
+  @override
+  String billingAdded(int points) {
+    return '点数已到账，已获得 $points 点';
+  }
+
+  @override
+  String billingTopUpSuccess(int points) {
+    return '充值成功，已获得 $points 点';
+  }
+
+  @override
+  String get billingPaymentCancelled => '已取消支付';
+
+  @override
+  String get billingPaymentFailed => '支付没有成功，请重试';
+
+  @override
+  String get billingAlipayNotInstalled => '没有检测到支付宝，请先安装支付宝后再充值';
+
+  @override
+  String get billingPaymentPending => '支付结果还在确认中。如果你已经付款，点数会在确认后自动到账';
+
+  @override
+  String get billingNotAvailable => '暂未开放';
+
+  @override
+  String billingRefundDone(String amount) {
+    return '退款成功：¥$amount 将退回你的支付宝账户';
+  }
+
+  @override
+  String get billingRefundPending => '退款正在处理，到账后会更新记录';
+
+  @override
+  String get billingRefundFailed => '退款失败，请稍后重试';
+
+  @override
+  String get billingApplyRefund => '申请退款';
+
+  @override
+  String get billingConfirmRefund => '确认退款';
+
+  @override
+  String billingRefundConfirmAmount(String amount) {
+    return '退款 ¥$amount，款项退回你的原支付宝账户。';
+  }
+
+  @override
+  String billingRefundConfirmDeduct(int points) {
+    return '将扣回这笔订单的 $points 点，退款后不能恢复。';
+  }
+
+  @override
+  String get billingLabelRecommended => '推荐';
+
+  @override
+  String get billingLabelBestValue => '最划算';
+
+  @override
+  String get billingDefaultPackage => '充值';
+
+  @override
+  String billingPackagePoints(int points) {
+    return '$points 点';
+  }
+
+  @override
+  String get billingOrderFailed => '下单失败，请稍后重试';
+
+  @override
+  String get billingTopUpFailed => '充值失败，请稍后重试';
+
+  @override
+  String get refundRule1 => '付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。';
+
+  @override
+  String get refundRule2 => '退款金额为这笔订单的实际支付金额，退回原支付宝账户。';
+
+  @override
+  String get refundRule3 => '赠送的点数不能退款，也不计入可退金额。';
+
+  @override
+  String get refundRule4 => '点数先使用赠送的，再按充值时间由早到晚使用。';
+}

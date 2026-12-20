@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../services/legal_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -93,7 +94,8 @@ class _LegalPageState extends State<LegalPage> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.type == LegalType.terms ? '用户协议' : '隐私政策';
+    final l = context.l10n;
+    final title = widget.type == LegalType.terms ? l.legalTermsTitle : l.legalPrivacyTitle;
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: Stack(
@@ -103,9 +105,9 @@ class _LegalPageState extends State<LegalPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('加载失败，请检查网络连接'),
+                  Text(l.legalLoadFailed),
                   const SizedBox(height: 12),
-                  ElevatedButton(onPressed: _load, child: const Text('重试')),
+                  ElevatedButton(onPressed: _load, child: Text(l.commonRetry)),
                 ],
               ),
             )

@@ -32,13 +32,13 @@ void main() {
     controller.add({'type': 'status', 'message': '正在联网查资料（消耗 15 点）…'});
     await tick();
     expect(notifier.state.statusMessage, '正在联网查资料（消耗 15 点）…');
-    expect(notifier.state.headerStatusLabel, '正在联网查资料（消耗 15 点）…');
+    expect(notifier.state.headerStatusLabel('正在思考…', '随时为您服务'), '正在联网查资料（消耗 15 点）…');
     expect(notifier.state.streamingContent, '');
 
     controller.add({'type': 'text', 'content': '明天有小雨。'});
     await tick();
     expect(notifier.state.statusMessage, isNull);
-    expect(notifier.state.headerStatusLabel, '正在思考…');
+    expect(notifier.state.headerStatusLabel('正在思考…', '随时为您服务'), '正在思考…');
     expect(notifier.state.streamingContent, '明天有小雨。');
 
     controller.add({'type': 'done', 'outputTokens': 5});
@@ -90,9 +90,9 @@ void main() {
   });
 
   test('顶部状态行文案：空闲时「随时为您服务」，流式时「正在思考…」，有状态时显示状态', () {
-    expect(const ChatState().headerStatusLabel, '随时为您服务');
-    expect(const ChatState(isStreaming: true).headerStatusLabel, '正在思考…');
-    expect(const ChatState(isStreaming: true, statusMessage: '正在联网查资料（消耗 15 点）…').headerStatusLabel, '正在联网查资料（消耗 15 点）…');
-    expect(const ChatState(isStreaming: false, statusMessage: '残留的状态').headerStatusLabel, '随时为您服务');
+    expect(const ChatState().headerStatusLabel('正在思考…', '随时为您服务'), '随时为您服务');
+    expect(const ChatState(isStreaming: true).headerStatusLabel('正在思考…', '随时为您服务'), '正在思考…');
+    expect(const ChatState(isStreaming: true, statusMessage: '正在联网查资料（消耗 15 点）…').headerStatusLabel('正在思考…', '随时为您服务'), '正在联网查资料（消耗 15 点）…');
+    expect(const ChatState(isStreaming: false, statusMessage: '残留的状态').headerStatusLabel('正在思考…', '随时为您服务'), '随时为您服务');
   });
 }

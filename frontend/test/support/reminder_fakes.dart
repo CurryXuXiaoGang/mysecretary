@@ -28,6 +28,7 @@ class FakeReminderPlatform implements ReminderPlatform {
   final cancelCalls = <int>[];
   var cancelAllCalls = 0;
   var calls = 0;
+  final channelNames = <String>[];
 
   @override
   Future<void> init({required void Function(String taskId) onTap}) async {
@@ -73,6 +74,9 @@ class FakeReminderPlatform implements ReminderPlatform {
     cancelCalls.add(id);
     pending.remove(id);
   }
+
+  @override
+  Future<void> updateChannelName(String name) async => channelNames.add(name);
 
   @override
   Future<void> cancelAllIncludingShown() async {

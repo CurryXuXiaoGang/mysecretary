@@ -56,6 +56,38 @@ describe('SesEmailSender', () => {
   it('fails fast when region or from_address is missing', () => {
     expect(() => new SesEmailSender(cfg({ aws_ses: { region: 'us-east-1' } }))).toThrow(/aws_ses/);
   });
+
+  it('sets Charset UTF-8 on Subject, Body.Text and Body.Html for an English message', async () => {
+    const send = vi.fn().mockResolvedValue({});
+    await new SesEmailSender(config, { send }).send({
+      to: 'user@example.com',
+      subject: '[mysecretary] Verification code',
+      text: 'Your verification code is 123456.\nIt is valid for 10 minutes.',
+      html: '<p>Your verification code is <b>123456</b>.<br>It is valid for 10 minutes.</p>',
+    });
+
+    const simple = send.mock.calls[0][0].input.Content.Simple;
+    expect(simple.Subject.Data).toBe('[mysecretary] Verification code');
+    expect(simple.Subject.Charset).toBe('UTF-8');
+    expect(simple.Body.Text.Charset).toBe('UTF-8');
+    expect(simple.Body.Html.Charset).toBe('UTF-8');
+  });
+
+  it('sets Charset UTF-8 on Subject, Body.Text and Body.Html for a Chinese message', async () => {
+    const send = vi.fn().mockResolvedValue({});
+    await new SesEmailSender(config, { send }).send({
+      to: 'user@example.com',
+      subject: '【我的秘书】验证码',
+      text: '您的验证码是 123456，10 分钟内有效。\n如非本人操作，请忽略这封邮件。',
+      html: '<p>您的验证码是 <b>123456</b>，10 分钟内有效。</p>',
+    });
+
+    const simple = send.mock.calls[0][0].input.Content.Simple;
+    expect(simple.Subject.Data).toBe('【我的秘书】验证码');
+    expect(simple.Subject.Charset).toBe('UTF-8');
+    expect(simple.Body.Text.Charset).toBe('UTF-8');
+    expect(simple.Body.Html.Charset).toBe('UTF-8');
+  });
 });
 
 describe('createEmailSender', () => {

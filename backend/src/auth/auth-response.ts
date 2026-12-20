@@ -14,6 +14,7 @@ export function toUserProfile(user: User) {
     workStartTime: user.workStartTime,
     workEndTime: user.workEndTime,
     timezone: user.timezone,
+    language: user.language,
   };
 }
 

@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/credit_balance.dart';
 import 'package:mysecretary/models/credit_package.dart';
 import 'package:mysecretary/pages/billing/billing_page.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/services/alipay_payment.dart';
 import 'support/billing_fakes.dart';
+import 'support/english_render.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   late FakeBillingApi api;
@@ -18,7 +21,7 @@ void main() {
     launcher = FakeAlipayLauncher();
   });
 
-  Future<void> openPage(WidgetTester tester, {bool supported = true}) async {
+  Future<void> openPage(WidgetTester tester, {bool supported = true, Locale locale = testZh}) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -29,7 +32,7 @@ void main() {
         alipayPaymentFlowProvider.overrideWith((ref) => AlipayPaymentFlow(api: api, launcher: launcher, maxPolls: 3, delay: noDelay)),
         paymentSupportedProvider.overrideWithValue(supported),
       ],
-      child: const MaterialApp(home: BillingPage()),
+      child: testMaterialApp(home: const BillingPage(), locale: locale),
     ));
     await tester.pump();
     await tester.pump();
@@ -340,5 +343,14 @@ void main() {
       expect(launcher.installedChecks, 0);
       expect(launcher.payCalls, isEmpty);
     });
+  });
+
+  testWidgets('英文界面下账单页没有汉字，支付行为不变', (tester) async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    await openPage(tester, locale: testEn);
+    // 套餐名来自服务端（FakeBillingApi），服务端可能返回中文，不算界面文案
+    expectNoCjk(tester, allow: {'入门包', '标准包', '高级包', '专业包'});
+    expect(find.textContaining('Alipay'), findsWidgets);
   });
 }

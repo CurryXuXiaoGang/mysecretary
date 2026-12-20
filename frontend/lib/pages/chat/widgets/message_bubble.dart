@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../l10n/date_text.dart';
+import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_message.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/avatar_widget.dart';
+
+String formatMessageTime(DateTime dt, DateTime now, AppLocalizations l, String locale) {
+  final local = dt.toLocal();
+  final today = DateTime(now.year, now.month, now.day);
+  final msgDay = DateTime(local.year, local.month, local.day);
+  final timeStr = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  if (msgDay == today) return timeStr;
+  if (msgDay == today.subtract(const Duration(days: 1))) return l.chatTimeYesterday(timeStr);
+  if (local.year == now.year) return '${monthDayText(local, locale)} $timeStr';
+  return '${yearMonthDayText(local, locale)} $timeStr';
+}
 
 class MessageBubble extends ConsumerWidget {
   final ChatMessage message;
@@ -52,7 +66,7 @@ class MessageBubble extends ConsumerWidget {
                         Icon(Icons.wb_sunny_outlined, size: 14, color: isUser ? c.onPrimaryWeak : c.warning),
                         const SizedBox(width: 4),
                         Text(
-                          '智能问候',
+                          context.l10n.chatProactiveLabel,
                           style: AppText.micro.copyWith(color: isUser ? c.onPrimaryWeak : c.warning),
                         ),
                       ],
@@ -62,7 +76,12 @@ class MessageBubble extends ConsumerWidget {
                   _buildContent(context, isUser),
                   const SizedBox(height: 4),
                   Text(
-                    _formatTime(message.createdAt),
+                    formatMessageTime(
+                      message.createdAt,
+                      DateTime.now(),
+                      context.l10n,
+                      Localizations.localeOf(context).languageCode,
+                    ),
                     style: AppText.micro.copyWith(
                       color: isUser ? c.onPrimaryWeak : c.textWeak,
                     ),
@@ -155,16 +174,4 @@ class MessageBubble extends ConsumerWidget {
     );
   }
 
-  String _formatTime(DateTime dt) {
-    final local = dt.toLocal();
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final msgDay = DateTime(local.year, local.month, local.day);
-    final timeStr = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-    if (msgDay == today) return timeStr;
-    final yesterday = today.subtract(const Duration(days: 1));
-    if (msgDay == yesterday) return '昨天 $timeStr';
-    if (local.year == now.year) return '${local.month}月${local.day}日 $timeStr';
-    return '${local.year}年${local.month}月${local.day}日 $timeStr';
-  }
 }

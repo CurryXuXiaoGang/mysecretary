@@ -9,7 +9,9 @@ import 'package:mysecretary/providers/calendar_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/billing_fakes.dart' show apiError;
+import 'support/english_render.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/task_fixtures.dart';
 
 void main() {
@@ -20,7 +22,7 @@ void main() {
 
   setUp(() => calls = []);
 
-  Future<void> pumpCalendar(WidgetTester tester, Task task, {Future<Task> Function(String, bool)? setCompletion}) async {
+  Future<void> pumpCalendar(WidgetTester tester, Task task, {Future<Task> Function(String, bool)? setCompletion, Locale locale = testZh}) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -43,7 +45,7 @@ void main() {
     ]);
     await tester.pumpWidget(ProviderScope(
       overrides: [calendarProvider.overrideWith((ref) => notifier)],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router, locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -127,5 +129,15 @@ void main() {
 
     expect(size.width, greaterThanOrEqualTo(44));
     expect(size.height, greaterThanOrEqualTo(44));
+  });
+
+  testWidgets('英文渲染：界面无汉字，勾选圈语义标签为英文', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpCalendar(tester, makeTask(id: 't1', title: '开会', periodStart: today), locale: testEn);
+
+    expectNoCjk(tester, allow: {'开会'});
+    expect(find.bySemanticsLabel('Mark "开会" as done'), findsOneWidget);
+
+    semantics.dispose();
   });
 }
