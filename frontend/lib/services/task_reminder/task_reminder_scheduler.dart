@@ -111,6 +111,11 @@ class TaskReminderScheduler {
 
   Future<void> openExactAlarmSettings() => _permissions.openExactAlarmSettings();
 
+  Future<void> onLanguageChanged(String name) {
+    if (!_supported) return Future.value();
+    return _platform.updateChannelName(name);
+  }
+
   Future<void> _serial(Future<void> Function() job) {
     return _tail = _tail.then((_) async {
       try {

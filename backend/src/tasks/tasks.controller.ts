@@ -5,6 +5,7 @@ import { TasksService } from './tasks.service';
 import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
 import { IsBoolean } from 'class-validator';
+import { t } from '../i18n/messages';
 
 class SetCompletionDto {
   @IsBoolean()
@@ -63,14 +64,14 @@ export class TasksController {
   @ApiOperation({ summary: '任务详情（含层级链路）' })
   async getById(@CurrentUser() user: User, @Param('id') id: string) {
     const task = await this.tasksService.getTaskById(user.id, id);
-    if (!task) return { error: '任务不存在' };
+    if (!task) return { error: t('task.notFound') };
     return task;
   }
 
   @Patch(':id/completion')
   @ApiOperation({ summary: '勾选或取消勾选日级任务的完成状态（只改完成状态）' })
   async setCompletion(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetCompletionDto) {
-    if (!/^\d{1,18}$/.test(id)) throw new NotFoundException('任务不存在');
+    if (!/^\d{1,18}$/.test(id)) throw new NotFoundException(t('task.notFound'));
     return this.tasksService.setDailyTaskCompletion(id, user.id, body.completed);
   }
 }

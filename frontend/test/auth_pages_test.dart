@@ -4,12 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/main.dart';
 import 'package:mysecretary/models/user.dart';
 import 'package:mysecretary/pages/login/forgot_password_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
 import 'package:mysecretary/pages/login/register_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
+import 'support/english_render.dart';
+import 'support/l10n_host.dart';
 
 const _user = AppUser(
   id: '1',
@@ -71,7 +74,7 @@ class FakeAuthNotifier extends AuthNotifier {
   }
 }
 
-Widget _pages(FakeAuthNotifier auth, {String initial = '/login'}) {
+Widget _pages(FakeAuthNotifier auth, {String initial = '/login', Locale locale = testZh}) {
   final router = GoRouter(
     initialLocation: initial,
     routes: [
@@ -84,7 +87,7 @@ Widget _pages(FakeAuthNotifier auth, {String initial = '/login'}) {
   );
   return ProviderScope(
     overrides: [authProvider.overrideWith((ref) => auth)],
-    child: MaterialApp.router(routerConfig: router),
+    child: testMaterialAppRouter(routerConfig: router, locale: locale),
   );
 }
 
@@ -182,7 +185,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('注册账号'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('go_forgot_password')));
       await tester.pumpAndSettle();
@@ -391,9 +394,22 @@ void main() {
     });
   });
 
+  group('英文界面无汉字', () {
+    for (final path in ['/login', '/register', '/forgot-password']) {
+      testWidgets('英文界面下 $path 没有汉字', (tester) async {
+        AppLanguage.current = 'en';
+        addTearDown(() => AppLanguage.current = 'zh');
+        _tallScreen(tester);
+        await tester.pumpWidget(_pages(FakeAuthNotifier(), initial: path, locale: testEn));
+        await tester.pump();
+        expectNoCjk(tester);
+      });
+    }
+  });
+
   group('router guard in the real app', () {
     Widget app(FakeAuthNotifier auth) => ProviderScope(
-          overrides: [authProvider.overrideWith((ref) => auth)],
+          overrides: [authProvider.overrideWith((ref) => auth), testLanguageOverride],
           child: const MySecretaryApp(),
         );
 
@@ -410,7 +426,7 @@ void main() {
       _tallScreen(tester);
       final auth = FakeAuthNotifier()..state = const AuthState(user: _user);
       await tester.pumpWidget(ProviderScope(
-        overrides: [authProvider.overrideWith((ref) => auth)],
+        overrides: [authProvider.overrideWith((ref) => auth), testLanguageOverride],
         child: const MySecretaryApp(initialLocation: '/about'),
       ));
       await tester.pumpAndSettle();
@@ -431,7 +447,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('register_submit')), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('go_forgot_password')));
       await tester.pumpAndSettle();

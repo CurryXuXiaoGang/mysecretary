@@ -8,7 +8,7 @@
 |---|---|
 | 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts（朗读）、record（麦克风 PCM 流）、web_socket_channel（语音转写连接）、webview_flutter（协议页）、tobias（支付宝 SDK，仅 Android） |
 | 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
-| AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude |
+| AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
 | 外部服务 | AWS SES（验证码邮件）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`） |
 | 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
@@ -31,17 +31,21 @@ flowchart LR
     SES["SES"]
   end
   LLM["DeepSeek / Claude"]
+  Search["Tavily 搜索（可选）"]
   Alipay["支付宝开放平台"]
 
   App -- "REST + SSE" --> ALB --> API
   API --> DB
   API -- "工具调用" --> LLM
+  API -- "联网搜索" --> Search
   API -- "验证码邮件" --> SES
   App -- "写入日程" --> Cal
   App -- "拉起支付" --> Pay
   Alipay -- "异步通知" --> ALB
   API -- "下单 / 查询 / 退款" --> Alipay
 ```
+
+界面和助手支持中文和英文（`zh` / `en`），App 在设置页和登录页提供语言切换入口，助手按请求语言回复。
 
 几条贯穿全局的约定（都写在 `openspec/config.yaml`）：
 
@@ -74,7 +78,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 
 | 分组 | 接口 |
 |---|---|
-| 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外） |
+| 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外；博客服务器带服务密钥时按它转交的访客 IP 计数，见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」） |
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
 | 聊天 | `POST /chat/messages`（SSE）、`GET /chat/messages?before_id=&limit=` |
 | 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id` |
@@ -149,7 +153,7 @@ frontend/lib/
 └── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、avatar
 ```
 
-聊天页是主界面：发消息后以 SSE 读取 `text`、`tool_result`、`done`、`error` 四类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
+聊天页是主界面：发消息后以 SSE 读取 `text`、`status`（顶部状态行显示联网进度）、`tool_result`、`done`、`error` 五类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
 
 按住说话：手机把麦克风音频（16kHz、单声道、16 位 PCM）经 WebSocket（`/api/voice/transcribe`，握手带访问令牌）发给后端，后端转给 Amazon Transcribe 流式识别（新加坡区），中间结果和定稿文字原路推回，输入框边说边出字；松开后全文留在输入框里，用户可以修改，点发送才发出文字（`inputType: 2`）。音频只在内存中转发，不落盘、不进日志；每个用户同一时刻最多一路，单次最长 60 秒。
 
@@ -177,7 +181,7 @@ flowchart TB
   R53["Route 53"] -.-> ALB
 ```
 
-- **没有 NAT 网关**：任务放在有公网 IP 的子网里（为了能访问 DeepSeek、SES、支付宝），但安全组不开放任何入口，所以公网 IP 本身没有用，也省下 NAT 的月费。
+- **没有 NAT 网关**：任务放在有公网 IP 的子网里（为了能访问 DeepSeek、Tavily、SES、支付宝），但安全组不开放任何入口，所以公网 IP 本身没有用，也省下 NAT 的月费。
 - **ALB 只用两个可用区**（AWS 的硬性下限），任务也只放在这两个可用区里。
 - **单任务**：夜间排期没有多实例互斥，所以服务只跑一个任务；发版的瞬间新旧各一个。
 - **数据库在私网**，本机连不上；所有碰数据库的运维操作（初始化、跑 SQL、列用户）都通过「一次性 Fargate 任务」完成，再把日志取回来。

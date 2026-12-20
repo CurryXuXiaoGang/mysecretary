@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../l10n/app_language.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
@@ -15,6 +17,8 @@ import '../../config/app_config.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
+import 'greetings.dart';
+import 'voice_locale.dart';
 import 'widgets/message_bubble.dart';
 import '../../services/voice/audio_capture.dart';
 import '../../services/voice/voice_connection.dart';
@@ -84,7 +88,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   }
 
   Future<void> _initTts() async {
-    await _tts.setLanguage('zh-CN');
+    await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
     await _tts.setSpeechRate(0.55);
     await _tts.awaitSpeakCompletion(true);
     if (Platform.isIOS) await _configureTtsAudioSession();
@@ -124,6 +128,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   }
 
   Future<void> _checkAndSendGreeting() async {
+    final l = context.l10n;
     final prefs = await SharedPreferences.getInstance();
     final today = _todayStr();
     final user = ref.read(authProvider).user;
@@ -153,22 +158,15 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     if (nowMinutes >= nightMinutes && !nightGreetingDone) {
       // 晚间总结问候
       await prefs.setBool(nightGreetingKey, true);
-      ref.read(chatProvider.notifier).addProactiveGreeting(
-        '好的，今天的安排都完成得怎么样了？我来帮你总结一下，也可以看看明天有什么需要提前准备的。',
-      );
+      ref.read(chatProvider.notifier).addProactiveGreeting(eveningGreeting(l));
     } else if (!dayGreetingDone && nowMinutes >= morningMinutes) {
       // 日间首次问候
       await prefs.setBool(dayGreetingKey, true);
       final tasks = await ApiService().getTodayTasks();
       if (tasks.isEmpty) {
-        ref.read(chatProvider.notifier).addProactiveGreeting(
-          '早上好！今天暂时还没有安排，想做点什么？告诉我，我来帮你规划。',
-        );
+        ref.read(chatProvider.notifier).addProactiveGreeting(morningEmptyGreeting(l));
       } else {
-        final titles = tasks.take(3).map((t) => '• ${t.title}${t.startTime != null ? '（${t.startTime}）' : ''}').join('\n');
-        ref.read(chatProvider.notifier).addProactiveGreeting(
-          '早上好！今天有以下安排：\n$titles${tasks.length > 3 ? '\n…共${tasks.length}项' : ''}\n\n有什么需要调整的吗？',
-        );
+        ref.read(chatProvider.notifier).addProactiveGreeting(morningGreeting(l, tasks));
       }
     } else if (dayGreetingDone && !nightGreetingDone && nowMinutes >= morningMinutes) {
       // 日间进展问候，每 2 小时最多触发一次
@@ -176,7 +174,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       final progressDone = prefs.getBool(progressKey) ?? false;
       if (!progressDone) {
         await prefs.setBool(progressKey, true);
-        ref.read(chatProvider.notifier).addProactiveGreeting('现在进行到哪里了？有需要调整今天安排的吗？');
+        ref.read(chatProvider.notifier).addProactiveGreeting(progressGreeting(l));
       }
     }
   }
@@ -200,7 +198,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     if (text.isEmpty) return;
     if (text.length > AppConfig.maxTextLength) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('内容太长，请精简或分成几条说')),
+        SnackBar(content: Text(context.l10n.chatTooLong)),
       );
       return;
     }
@@ -253,6 +251,11 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     if (state != AppLifecycleState.resumed) unawaited(_voice.cancel());
   }
 
+  Future<void> _speak(String text) async {
+    await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
+    await _tts.speak(text);
+  }
+
   void _toggleVoice() {
     setState(() => _voiceEnabled = !_voiceEnabled);
     if (!_voiceEnabled) _tts.stop();
@@ -272,7 +275,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       }
       // 用 pendingSpeech 触发 TTS，确保播报的是刚收到的回复
       if (_historyLoaded && _voiceEnabled && next.pendingSpeech != null && next.pendingSpeech != prev?.pendingSpeech) {
-        _tts.speak(next.pendingSpeech!);
+        _speak(next.pendingSpeech!);
         ref.read(chatProvider.notifier).consumePendingSpeech();
       }
     });
@@ -291,13 +294,15 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('我的秘书', style: AppText.heading.copyWith(color: c.textPrimary)),
+                Text(context.l10n.appName, style: AppText.heading.copyWith(color: c.textPrimary)),
                 Row(
                   children: [
                     Container(width: 6, height: 6, decoration: BoxDecoration(color: c.success, shape: BoxShape.circle)),
                     const SizedBox(width: 4),
-                    Text(chatState.isStreaming ? '正在思考…' : '随时为您服务',
-                        style: AppText.micro.copyWith(color: c.textWeak)),
+                    Text(
+                      chatState.headerStatusLabel(context.l10n.chatTitleStreaming, context.l10n.chatTitleIdle),
+                      style: AppText.micro.copyWith(color: c.textWeak),
+                    ),
                   ],
                 ),
               ],
@@ -309,7 +314,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
             icon: Icon(_voiceEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
                 color: _voiceEnabled ? c.primary : c.textWeak),
             onPressed: _toggleVoice,
-            tooltip: _voiceEnabled ? '关闭语音播报' : '开启语音播报',
+            tooltip: _voiceEnabled ? context.l10n.chatTtsOff : context.l10n.chatTtsOn,
           ),
         ],
       ),
@@ -426,7 +431,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
                   maxLines: 4,
                   minLines: 1,
                   decoration: InputDecoration(
-                    hintText: isInputDisabled ? '点数不足，请先充值' : '有什么想安排的…',
+                    hintText: isInputDisabled ? context.l10n.chatInputHintNoCredits : context.l10n.chatInputHint,
                     hintStyle: isInputDisabled ? AppText.body.copyWith(color: c.disabled) : null,
                     border: pillBorder,
                     enabledBorder: pillBorder,
@@ -476,7 +481,7 @@ class _InsufficientCreditsBanner extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '点数不足，点击充值继续使用',
+                context.l10n.chatNoCreditsBanner,
                 style: AppText.caption.copyWith(color: c.textPrimary),
               ),
             ),

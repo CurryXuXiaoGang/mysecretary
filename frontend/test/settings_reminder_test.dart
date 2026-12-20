@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/pages/settings/settings_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
@@ -14,7 +15,9 @@ import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/auth_fakes.dart';
 import 'support/billing_fakes.dart';
+import 'support/english_render.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
 
 void main() {
@@ -30,6 +33,7 @@ void main() {
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
     bool supported = true,
+    Locale locale = testZh,
   }) async {
     SharedPreferences.setMockInitialValues(prefs);
     FlutterSecureStorage.setMockInitialValues({});
@@ -48,7 +52,7 @@ void main() {
         taskReminderSchedulerProvider
             .overrideWithValue(makeScheduler(platform, permissions: permissions, supported: supported)),
       ],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router, locale: locale),
     ));
     await tester.pumpAndSettle();
   }
@@ -146,5 +150,14 @@ void main() {
 
     expect(reminderOn(tester), isFalse);
     expect(permissions.requestCalls, 0);
+  });
+
+  testWidgets('英文界面下"我的"页没有汉字', (tester) async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    await pumpSettings(tester, locale: testEn);
+    expectNoCjk(tester, allow: {testUser.nickname!, '简体中文'});
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Log out'), findsWidgets);
   });
 }

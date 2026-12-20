@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/app_language.dart';
 import '../models/user.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
@@ -82,7 +83,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _syncTimezoneIfNeeded(user);
       return resp['isNew'] as bool? ?? false;
     } catch (e) {
-      state = AuthState(error: errorMessageOf(e, fallback: '登录失败，请重试'));
+      state = AuthState(error: errorMessageOf(e, fallback: currentL10n().loginFailed));
       return false;
     }
   }

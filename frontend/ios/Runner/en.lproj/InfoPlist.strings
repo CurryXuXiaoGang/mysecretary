@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "mysecretary";
+"NSMicrophoneUsageDescription" = "The microphone is used to turn your hold-to-talk voice into text.";
+"NSCalendarsUsageDescription" = "Calendar access lets us sync your tasks to your calendar.";
+"NSCalendarsFullAccessUsageDescription" = "Full calendar access lets us read and write your task schedule.";

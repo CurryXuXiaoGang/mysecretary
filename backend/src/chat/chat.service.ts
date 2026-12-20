@@ -6,6 +6,7 @@ import { LlmService } from './llm.service';
 import { QuotaService } from './quota.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
+import { currentLanguage } from '../i18n/language-context';
 
 @Injectable()
 export class ChatService {
@@ -55,7 +56,7 @@ export class ChatService {
     const taskIds: string[] = [];
     let outputTokens = 0;
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id)) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage())) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {

@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "我的秘书";
+"NSMicrophoneUsageDescription" = "需要麦克风权限，以便将您按住说话的语音转成文字";
+"NSCalendarsUsageDescription" = "需要日历权限，以便将您的任务同步到系统日历";
+"NSCalendarsFullAccessUsageDescription" = "需要日历完整访问权限，以便读取和写入您的任务日程";

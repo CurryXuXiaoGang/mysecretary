@@ -250,10 +250,33 @@ deploy/teardown.sh
 
 ## 语音识别（Amazon Transcribe）
 
-- 聊天页「按住说话」的识别由后端转给 Amazon Transcribe 流式识别（普通话，新加坡区域 `ap-southeast-1`），音频只在内存中转发，不落盘。
-- 权限：应用栈任务角色 `TaskRole` 有一条 `stream-transcribe` 策略（`transcribe:StartStreamTranscription`）。改任务角色需要 IAM 写权限，CI 的角色故意没有，所以带这条策略的变更合并后，自动部署会因 AccessDenied 失败；要用本机管理员凭证运行 `deploy/release.sh` 更新应用栈（本机没有在运行的 Docker 时 `release.sh` 的前置检查会退出，见上文「CI 用的凭证」一节关于 `release.sh` 的说明）。
+- 聊天页「按住说话」的识别由后端转给 Amazon Transcribe 流式识别（语言跟随 App 界面语言：中文用 `zh-CN`，英文用 `en-US`；新加坡区域 `ap-southeast-1`），音频只在内存中转发，不落盘。
+- 权限：应用栈任务角色 `TaskRole` 有一条 `stream-transcribe` 策略（`transcribe:StartStreamTranscription`），已经发布到线上，之后的 CI 部署不需要再改角色。当初它是用管理员凭证更新应用栈发布的，因为 CI 的角色故意没有 IAM 写权限。
 - 配置：可选的 `aws_transcribe.region`（默认 `ap-southeast-1`）和 `aws_transcribe.partial_results_stability`（`low`、`medium`、`high`，写 `off` 关闭，默认 `medium`），不写也能工作。
 - 费用：流式按秒计费，新加坡区 0.01 美元/分钟（AWS 公开价目表）；新账号前 12 个月每月 60 分钟免费。默认同时 25 路流，超出时用户会看到「语音服务繁忙」，可在 Service Quotas 里申请调高。
+
+## 联网搜索（可选）
+
+秘书可以自己判断要不要上网查（天气、开票时间、考试日期等），每次成功搜索额外扣用户点数（默认快档 15 点、深档 30 点）。后端用的是 Tavily，没有配置密钥时这个功能整个关闭、后端照常启动。
+
+**开启：**
+
+1. 到 https://app.tavily.com 注册，拿到 API key，**先在后台设用量上限和告警**（注册不设限，赠送的 50 点最多可换 3 次快档搜索，约 ¥0.2）。
+2. 在 `deploy/secrets.local.yaml` 里加：
+
+   ```yaml
+   tavily:
+     api_key: tvly-你的密钥
+   ```
+
+3. `deploy/deploy.sh secrets` 上传，再 `deploy/restart.sh` 重启。
+4. 用自己的账号各实测一次快档和一次深档，核对三处数字一致：App 里余额的变化、数据库 `credit_transactions` 里 `reason = 'search'` 的流水、Tavily 后台的积分消耗。
+
+**关闭：** 从 `secrets.local.yaml` 删掉 `tavily` 段，再 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`；不需要回滚代码，已经产生的搜索流水保留。
+
+**调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。
+
+**注意：** 日志里不会出现搜索词和搜索结果；搜索失败不收费（已扣的点数会退回，流水原因是 `search_refund`）。
 
 ## 支付（支付宝）
 
@@ -299,7 +322,7 @@ deploy/admin-run-sql.sh /tmp/alipay-pending.sql
 
 **退款**：
 
-**用户自助退款（App 里）**：充值页的「充值记录」里每笔订单会显示能不能退。规则是：付款后两个月内、这笔订单的点数一点没用（点数先用赠送的，再按付款时间由早到晚用），才能整笔退。用户点「申请退款」，系统先扣点数、再向支付宝发起全额退款，成功后几秒内钱就退回用户的原支付宝账户，不需要你做任何事。
+**用户自助退款（App 里）**：充值页的「充值记录」里每笔订单会显示能不能退。规则是：付款后两个月内、这笔订单的点数一点没用（回复和联网搜索消耗的点数都算；点数先用赠送的，再按付款时间由早到晚用），才能整笔退。用户点「申请退款」，系统先扣点数、再向支付宝发起全额退款，成功后几秒内钱就退回用户的原支付宝账户，不需要你做任何事。
 
 两种异常（都会发告警邮件，见下面的告警）：
 - **支付宝拒绝退款**（最常见：**你的支付宝账户余额不够退**）：点数自动加回，订单恢复为已付款，用户看到「暂时无法退款，请稍后再试」，日志里有 `ALIPAY_REFUND_FAILED`（带订单号和支付宝的错误码）。处理：给支付宝账户补足余额，让用户再点一次。
@@ -360,6 +383,86 @@ deploy/admin-run-sql.sh /tmp/alipay-refund.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql   # 4 个套餐的最终点数和价格
 ```
+
+## 博客服务器的访客 IP 通道
+
+curryxu 博客的站点服务器（只在服务端调用）代访客调用登录、注册、发验证码和重置密码接口。这些接口按客户端 IP 限流（每个 IP 每分钟 10 次），而博客服务器的请求从 ALB 看过去都是同一个 IP，整个博客每分钟一共只能登录 10 次。这条通道让博客服务器把访客的真实 IP 带过来，只用于限流。默认关闭，配置了服务密钥才开启；没带有效密钥的请求和以前完全一样。行为的规定见 `auth/trusted-client-ip` 规格。
+
+### 开启
+
+1. 在本机生成密钥（输出别贴进聊天、日志或仓库）：
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+2. 写进 `deploy/secrets.local.yaml`（已被 `.gitignore` 忽略），要加引号：
+
+   ```yaml
+   auth:
+     trusted_client_ip_keys:
+       - "刚才生成的那一串"
+   ```
+
+3. 上传并滚动重启，然后确认配置生效：
+
+   ```bash
+   deploy/deploy.sh secrets && deploy/restart.sh
+   aws logs tail /ecs/mysecretary --since 5m | grep 访客
+   ```
+
+   日志里应该有「受信访客 IP 通道：已开启，1 个密钥」。显示「未开启」说明键名写错了或没缩进对；新任务起不来（日志里有 `auth.trusted_client_ip_keys 第 N 项…`）说明配置写错了，`restart.sh` 会自动回滚，旧任务继续服务，改好再来。
+
+4. 把同一个密钥放进博客服务器的运行时环境变量。只给服务端用，不要用 `NEXT_PUBLIC_` 之类会被打进浏览器的前缀。
+
+### 博客侧要做的（博客代码不在本仓库）
+
+- 每次调用这几个接口都带两个请求头：`X-Service-Key: <密钥>`、`X-Trusted-Client-IP: <访客 IP>`（单个 IPv4 或 IPv6，不要逗号分隔的列表）。
+- 访客 IP 必须取自博客自己最外层的可信代理或托管平台写入的值，不能直接转发访客自己发来的 `X-Forwarded-For`，否则访客可以随便换 IP 绕过限流。具体怎么取取决于博客托管在哪里。
+- 取不到访客 IP 时不带第二个头：后端会回退到按博客服务器自己的 IP 计数，不会报错。
+
+### 行为
+
+| 请求 | 限流按谁计数 |
+|---|---|
+| 密钥有效，访客 IP 合法 | 访客 IP，每个每分钟 10 次，四个接口共用；IPv6 按 /64 归并 |
+| 密钥有效，访客 IP 缺失、不合法、有多个或头重复 | 博客服务器自己的 IP（和以前一样），仍计入下面的总上限 |
+| 没带密钥、密钥错误或密钥头重复 | 忽略两个头，行为和以前完全一样，不返回 401 |
+| 所有带有效密钥的请求合计 | 每分钟最多 60 次，超过返回 429 |
+
+`refresh` 和 `logout` 不限流，也不计入总上限。
+
+### 轮换和泄露
+
+1. 生成新密钥，**加进列表**（旧的先不动），`deploy/deploy.sh secrets && deploy/restart.sh`。
+2. 博客换成新密钥并发布。
+3. 确认博客正常后，从列表里删掉旧密钥，再上传并重启。
+
+怀疑泄露时按同样的顺序尽快做完。泄露期间最坏的情况：别人可以在博客通道里声称任意访客 IP，绕过「每个 IP 每分钟 10 次」，但所有带密钥的请求合计每分钟只有 60 次；他碰不到 App 直连用户的额度；账号锁定（连续 5 次失败锁 15 分钟）不受影响。
+
+### 关闭
+
+从 `secrets.local.yaml` 里删掉这个键（或写成 `trusted_client_ip_keys: []`），上传并重启。
+
+### 上线后验证
+
+用一个不存在的邮箱，同一个访客 IP 连发 11 次登录。密钥通过标准输入交给 curl，不会出现在进程参数里：
+
+```bash
+read -rs SERVICE_KEY; export SERVICE_KEY
+for i in $(seq 1 11); do
+  printf 'X-Service-Key: %s\nX-Trusted-Client-IP: 203.0.113.10\n' "$SERVICE_KEY" |
+    curl -s -o /dev/null -w "%{http_code}\n" -X POST https://mysecretary.curryxu.com/api/auth/login \
+      -H 'Content-Type: application/json' -H @- \
+      -d '{"email":"nobody@example.com","password":"Passw0rd1"}'
+done
+```
+
+前 10 次应该是 `401`，第 11 次是 `429`；把 `203.0.113.10` 换成 `203.0.113.11` 再发一次，应该又是 `401`。前 10 次请求会计入总上限，第 11 次被按访客 IP 限流拒绝，不计入；总上限一分钟后恢复。
+
+### 将来在 ALB 前面加代理
+
+现在是 Route 53 直接指向 ALB。如果以后在前面加 CloudFront 之类的代理，要确认它把 `X-Service-Key` 和 `X-Trusted-Client-IP` 原样转发给 ALB，否则这条通道会悄悄退回到按博客服务器自己的 IP 计数（和没开一样，不会报错）。
 
 ## 重要的细节
 

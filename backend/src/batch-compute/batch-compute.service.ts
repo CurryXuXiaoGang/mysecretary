@@ -10,6 +10,7 @@ import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { LlmService } from '../chat/llm.service';
 import { buildManualSlots, overlapsManual } from './manual-task-conflict';
 import { buildPlannedDays } from './planned-days';
+import { buildScheduleSystemPrompt } from './schedule-prompt';
 
 interface BatchState {
   userId: string;
@@ -150,14 +151,7 @@ export class BatchComputeService {
       }
 
       const user = state.user;
-      const systemPrompt = `你是一个日程排期引擎。根据用户的高层级目标，为未来一个月生成具体的日级别任务安排。
-
-排期规则：
-1. 不得覆盖或修改用户手动添加的日级别任务（source=1）
-2. 默认不在睡眠时段（${user.sleepStartTime}-${user.sleepEndTime}）安排任务
-3. 默认不在工作时段（${user.workStartTime}-${user.workEndTime}）安排自动任务
-4. 合理分配时间，不要在同一天安排过多任务
-5. 输出 JSON 数组，每个元素包含: title, period_start(YYYY-MM-DD), start_time(HH:MM), end_time(HH:MM), estimated_duration_min, parent_id(可选), level(固定为4)`;
+      const systemPrompt = buildScheduleSystemPrompt(user);
 
       const userMsg = `高层级目标：
 ${JSON.stringify(state.highLevelTasks.map((t) => ({ id: t.id, level: t.level, title: t.title, periodStart: t.periodStart, periodEnd: t.periodEnd })), null, 2)}

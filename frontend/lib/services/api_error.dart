@@ -1,30 +1,32 @@
 import 'package:dio/dio.dart';
+import '../l10n/app_language.dart';
 
-// 把接口错误转成可以直接展示给用户的中文提示
-String errorMessageOf(Object error, {String fallback = '操作失败，请稍后重试'}) {
+// 把接口错误转成可以直接展示给用户的提示；服务端的 message 已经按请求语言返回
+String errorMessageOf(Object error, {String? fallback}) {
+  final l = currentL10n();
   if (error is DioException) {
     final data = error.response?.data;
     if (data is Map) {
       final message = data['message'];
       if (message is String && message.isNotEmpty) {
         // @nestjs/throttler 的默认英文提示
-        if (message.contains('ThrottlerException')) return '操作太频繁，请稍后再试';
+        if (message.contains('ThrottlerException')) return l.errorThrottled;
         return message;
       }
       // class-validator 的校验错误是英文数组，对用户没有意义
-      if (message is List && message.isNotEmpty) return '请检查输入内容是否完整、格式是否正确';
+      if (message is List && message.isNotEmpty) return l.errorValidation;
     }
     switch (error.type) {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.connectionError:
-        return '网络连接失败，请检查网络后重试';
+        return l.errorNetwork;
       default:
         break;
     }
   }
-  return fallback;
+  return fallback ?? l.errorGeneric;
 }
 
 // 429 时后端会带上还需要等待的秒数

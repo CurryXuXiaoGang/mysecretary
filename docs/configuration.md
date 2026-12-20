@@ -35,12 +35,15 @@
 | `jwt.secret` | **必改** | 部署自动生成 | 随机串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`；后端不会检查它是不是占位符 |
 | `jwt.access_token_expires_in` | `2h` | `2h` | 访问令牌有效期 |
 | `jwt.refresh_token_expires_in` | `30d` | `30d` | 刷新令牌有效期 |
+| `auth.trusted_client_ip_keys` | 不写（关闭） | 来自 `secrets.local.yaml`，不写 = 关闭 | 字符串列表，每个至少 32 个字符（`openssl rand -hex 32`）。博客服务器带其中任一个作为 `X-Service-Key`，登录、注册、发验证码、重置密码的限流就按它传来的 `X-Trusted-Client-IP` 计数；所有带有效密钥的请求合计每分钟最多 60 次。写错（不是列表、太短）后端拒绝启动。步骤见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
 | `database.url` | `postgresql://用户:密码@localhost:5432/mysecretary` | 部署拼出 | |
 | `llm.provider` | `deepseek` 或 `claude` | 固定 `deepseek` | |
 | `deepseek.api_key` | **必填**（选 deepseek 时） | 来自 `secrets.local.yaml` | 还是占位符 `YOUR_DEEPSEEK_API_KEY` 时后端启动失败 |
 | `deepseek.base_url`、`deepseek.model` | 默认 `https://api.deepseek.com/v1`、`deepseek-chat` | 同左 | 可改成其他 OpenAI 兼容接口或 `deepseek-reasoner` |
 | `claude.api_key` | **必填**（选 claude 时） | 不支持 | 占位符时启动失败 |
 | `claude.base_url`、`claude.model` | 空（官方地址）、`claude-sonnet-4-6` | | 可走 Anthropic 兼容代理 |
+| `tavily.api_key` | 可选，空或占位符 = 不开启联网搜索 | 来自 `secrets.local.yaml`，不写就是关闭 | 获取：https://app.tavily.com ，每月 1000 次免费；没配置时后端照常启动，只是不提供 `web_search` |
+| `search.points.quick`、`search.points.deep` | `15`、`30` | 同左 | 每次成功联网搜索额外扣的点数；不是正整数时用默认值；推导见 `openspec/changes/add-web-search/design.md` |
 | `email.provider` | `mock` | 固定 `ses` | `mock`：验证码只打在后端日志。`app.mode: production` 时设为 `mock` 会拒绝启动 |
 | `aws_ses.region`、`aws_ses.from_address` | 仅 `ses` 时需要 | 部署注入 | 凭证不写在这里，走 AWS 默认凭证链（环境变量 `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`、`AWS_PROFILE` 或实例角色），需要 `ses:SendEmail` 权限 |
 | `aws_transcribe.region`、`aws_transcribe.partial_results_stability` | 可不写 | 可不写 | 语音输入的流式识别。区域默认 `ap-southeast-1`；稳定化可选 `low`/`medium`/`high`/`off`，默认 `medium`。凭证走 AWS 默认凭证链，需要 `transcribe:StartStreamTranscription` 权限 |
@@ -103,9 +106,12 @@ keyPassword=……
 |---|---|---|
 | `deepseek.api_key` | 是 | 云端固定用 DeepSeek |
 | `deepseek.model`、`deepseek.base_url` | 否 | 默认 `deepseek-chat` |
+| `tavily.api_key` | 否 | 联网搜索的密钥；不写 = 不开启。开启前先在 Tavily 后台设用量上限和告警 |
+| `search.points.quick`、`search.points.deep` | 否 | 每次联网搜索额外扣的点数，默认 15 / 30 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
 | `alipay.gateway` | 否 | 沙箱才写 |
 | `jwt.*` 等 | 否 | 可以覆盖开发期设置；`jwt.secret` 由部署注入，写了也被覆盖 |
+| `auth.trusted_client_ip_keys` | 否 | 博客服务器的访客 IP 通道的密钥，字符串列表，不写 = 关闭；改完要 `deploy/restart.sh` 才生效，写法见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
 
 改了这个文件后：
 

@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'support/auth_fakes.dart';
 import 'support/billing_fakes.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
 import 'support/task_fixtures.dart';
 
@@ -77,7 +78,7 @@ void main() {
         authProvider.overrideWith((ref) => LoggedInAuth(onSignedOut: () async => cleared.add(1))),
         billingApiProvider.overrideWithValue(FakeBillingApi()),
       ],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('注销账户'));

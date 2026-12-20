@@ -36,6 +36,7 @@ erDiagram
 | `failed_login_count`、`locked_until` | 连续登录失败计数与临时锁定截止时间 |
 | `nickname`、`avatar_url` | 资料 |
 | `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
+| `language` | 界面、助手回复和验证码邮件使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
 | `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
 | `work_start_time`/`work_end_time` | 工作时段，默认 09:00–18:00，自动任务避开 |
 | `morning_greeting_time`、`night_summary_time` | 晨间问候 07:00、晚间总结 21:00 的触发时间 |
@@ -133,7 +134,7 @@ erDiagram
 | 字段 | 说明 |
 |---|---|
 | `delta_milli_points` | 变化量，正为入账、负为扣减 |
-| `reason` | `purchase`、`consume`、`gift_new_user`、`refund`、`refund_reversal`（退款被支付宝拒绝时加回） |
+| `reason` | `purchase`、`consume`、`gift_new_user`、`refund`、`refund_reversal`（退款被支付宝拒绝时加回）、`search`（联网搜索扣点，负数、没有 `output_tokens`）、`search_refund`（搜索失败退回，正数） |
 | `related_order_id` | 关联订单（购买、退款用） |
 | `output_tokens` | 消费流水记录当次输出量 |
 | `balance_after` | 变动后的余额快照 |
@@ -150,7 +151,7 @@ erDiagram
 |---|---|
 | `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`（`updated` 恒为 0：夜间排期不再修改已有任务）、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
 | `calendar_sync_acks` | 客户端同步系统日历后的确认：`sync_date`、`task_count`、`status`（1 成功、2 失败） |
-| `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`；后端启动时把 `backend/src/legal/seeds/*.html` 灌入并发布新版本 |
+| `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`、`language`（`zh` / `en`，默认 `zh`）；后端启动时把 `backend/src/legal/seeds/{type}.{language}.html` 灌入，中英四份共用一个版本号 |
 | `user_feedback` | 用户在「我的」页提交的意见反馈。`category`（`bug` / `idea` / `other`）、`content`（1 到 2000 字）、`platform`、`app_version`；同步状态 `status`（`pending` 待同步、`syncing` 同步中、`created` 已同步、`failed` 放弃）、`attempts`、`next_attempt_at`、`claimed_at`；同步成功后的 `issue_number`、`issue_url`、`synced_at`。索引 `(user_id, created_at)`、`(status, next_attempt_at)`。由后端定时任务同步成 GitHub Issue，见 [技术架构](architecture.md) 的 7.5 |
 
 ## 6. 表结构怎么管理
@@ -170,6 +171,8 @@ erDiagram
 | `2026-12-02-alipay-package-pricing.sql` | 把 4 个套餐改成最终的点数和价格 | 紧接上一个执行 |
 | `2026-12-15-user-feedback.sql` | 新建 `user_feedback` 表和两个索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-15-task-undo.sql` | 新建 `task_undo_batches`、`task_undo_operations` 表和索引、级联外键 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-19-user-language.sql` | `users` 增加 `language` 列（默认 `zh`，只允许 `zh` / `en`），老账号自然是中文 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-19-legal-language.sql` | `legal_documents` 增加 `language` 列，默认 `zh`；表不存在时什么都不做 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

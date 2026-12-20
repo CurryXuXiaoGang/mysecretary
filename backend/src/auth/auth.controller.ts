@@ -50,7 +50,7 @@ class RefreshTokenDto {
   refreshToken: string;
 }
 
-// 每个 IP 每分钟 10 次的限流在 AuthModule 里配置；refresh 和 logout 会被客户端并发调用，不限流
+// 限流在 auth.throttle.ts 里配置（带服务密钥的请求另有总上限）；refresh 和 logout 会被客户端并发调用，两个限流器都跳过
 @ApiTags('认证')
 @UseGuards(ThrottlerGuard)
 @Controller('auth')
@@ -90,7 +90,7 @@ export class AuthController {
   }
 
   @Public()
-  @SkipThrottle()
+  @SkipThrottle({ default: true, service: true })
   @Post('refresh')
   @ApiOperation({ summary: '刷新 access_token' })
   async refresh(@Body() dto: RefreshTokenDto) {
@@ -98,7 +98,7 @@ export class AuthController {
   }
 
   @Public()
-  @SkipThrottle()
+  @SkipThrottle({ default: true, service: true })
   @Post('logout')
   @HttpCode(200)
   @ApiOperation({ summary: '登出（客户端清除 token 即可）' })

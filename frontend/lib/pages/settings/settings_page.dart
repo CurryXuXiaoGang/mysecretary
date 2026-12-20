@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/language_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/task_reminder/reminder_permissions.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
+import '../../widgets/language_picker.dart';
 import 'delete_account_dialog.dart';
 import 'habit_dialog.dart';
 
@@ -63,6 +66,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     final user = ref.watch(authProvider).user;
     if (user == null) return const SizedBox();
     final c = context.colors;
+    final l = context.l10n;
 
     return Scaffold(
       body: CustomScrollView(
@@ -104,7 +108,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(user.nickname ?? '用户',
+                            Text(user.nickname ?? l.settingsDefaultNickname,
                                 style: AppText.title.copyWith(color: c.textPrimary)),
                             const SizedBox(height: 4),
                             Container(
@@ -113,7 +117,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                                 color: c.primarySoft,
                                 borderRadius: AppRadius.full,
                               ),
-                              child: Text('私人秘书账户', style: AppText.micro.copyWith(color: c.primary)),
+                              child: Text(l.settingsAccountBadge, style: AppText.micro.copyWith(color: c.primary)),
                             ),
                           ],
                         ),
@@ -123,7 +127,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                 ),
               ),
             ),
-            title: const Text('我的'),
+            title: Text(l.tabMine),
           ),
           SliverToBoxAdapter(
             child: Padding(
@@ -134,74 +138,78 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                   _buildQuotaCard(context),
                   const SizedBox(height: 12),
 
-                  _buildSection(context, '助手设置', [
+                  _buildSection(context, l.settingsSectionAssistant, [
                     _buildAvatarTile(context,
-                      title: '秘书头像',
-                      subtitle: '点击更换助手形象',
+                      title: l.settingsAssistantAvatar,
+                      subtitle: l.settingsAssistantAvatarHint,
                       isAi: true,
                       onTap: _pickAiAvatar,
                     ),
                     _buildSwitchTile(
                       icon: Icons.volume_up_rounded,
-                      title: '语音播报',
-                      subtitle: '助手回复时自动朗读',
+                      title: l.settingsVoiceReply,
+                      subtitle: l.settingsVoiceReplyHint,
                       value: user.voiceReplyEnabled,
                       onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'voiceReplyEnabled': v}),
                     ),
                     _buildNavTile(icon: Icons.psychology_alt_rounded,
-                        title: '助手记住的习惯', subtitle: '查看或清除助手记下的偏好',
+                        title: l.settingsHabit, subtitle: l.settingsHabitHint,
                         onTap: () => showHabitDialog(context, load: ApiService().getHabit, clear: ApiService().clearHabit)),
                   ]),
                   const SizedBox(height: 12),
 
-                  _buildSection(context, '时间偏好', [
+                  _buildSection(context, l.settingsSectionTime, [
                     _buildTimeTile(context, icon: Icons.wb_sunny_rounded,
-                        title: '晨间问候', value: user.morningGreetingTime,
+                        title: l.settingsMorningGreeting, value: user.morningGreetingTime,
                         onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'morningGreetingTime': v})),
                     _buildTimeTile(context, icon: Icons.nights_stay_rounded,
-                        title: '晚间总结', value: user.nightSummaryTime,
+                        title: l.settingsNightSummary, value: user.nightSummaryTime,
                         onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'nightSummaryTime': v})),
                     _buildTimeTile(context, icon: Icons.bedtime_rounded,
-                        title: '睡眠开始', value: user.sleepStartTime,
+                        title: l.settingsSleepStart, value: user.sleepStartTime,
                         onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'sleepStartTime': v})),
                     _buildTimeTile(context, icon: Icons.alarm_rounded,
-                        title: '睡眠结束', value: user.sleepEndTime,
+                        title: l.settingsSleepEnd, value: user.sleepEndTime,
                         onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'sleepEndTime': v})),
                     _buildTimeTile(context, icon: Icons.work_rounded,
-                        title: '工作开始', value: user.workStartTime,
+                        title: l.settingsWorkStart, value: user.workStartTime,
                         onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'workStartTime': v})),
                     _buildTimeTile(context, icon: Icons.work_off_rounded,
-                        title: '工作结束', value: user.workEndTime,
+                        title: l.settingsWorkEnd, value: user.workEndTime,
                         onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'workEndTime': v})),
                   ]),
                   const SizedBox(height: 12),
 
-                  _buildSection(context, '系统', [
+                  _buildSection(context, l.settingsSectionSystem, [
+                    _buildNavTile(icon: Icons.language_rounded,
+                        title: l.settingsLanguage,
+                        subtitle: languageSelfName(ref.watch(languageProvider).code),
+                        onTap: () => showLanguageSheet(context)),
                     _buildNavTile(icon: Icons.calendar_month_rounded,
-                        title: '系统日历权限', subtitle: '允许写入任务到系统日历',
+                        title: l.settingsCalendarPermission, subtitle: l.settingsCalendarPermissionHint,
                         onTap: () => openAppSettings()),
                     _buildReminderTile(context),
                   ]),
                   const SizedBox(height: 12),
 
-                  _buildSection(context, '关于', [
+                  _buildSection(context, l.settingsSectionAbout, [
                     _buildNavTile(icon: Icons.feedback_outlined,
-                        title: '意见反馈', subtitle: '遇到问题或有建议，告诉我们',
+                        title: l.settingsFeedback, subtitle: l.settingsFeedbackHint,
                         onTap: () => context.push('/feedback')),
                     _buildNavTile(icon: Icons.info_outline_rounded,
-                        title: '关于我们', onTap: () => context.push('/about')),
+                        title: l.settingsAboutUs, onTap: () => context.push('/about')),
                     _buildNavTile(icon: Icons.description_outlined,
-                        title: '用户协议', onTap: () => context.push('/legal/terms')),
+                        title: l.legalTermsTitle, onTap: () => context.push('/legal/terms')),
                     _buildNavTile(icon: Icons.privacy_tip_outlined,
-                        title: '隐私政策', onTap: () => context.push('/legal/privacy')),
+                        title: l.legalPrivacyTitle, onTap: () => context.push('/legal/privacy')),
                   ]),
                   const SizedBox(height: 12),
 
-                  _buildSection(context, '账户', [
+                  _buildSection(context, l.settingsSectionAccount, [
                     _buildNavTile(icon: Icons.logout_rounded,
-                        title: '退出登录', onTap: _logout),
+                        title: l.settingsLogout, onTap: _logout),
                     _buildNavTile(icon: Icons.delete_forever_rounded,
-                        title: '注销账户', danger: true, onTap: _deleteAccount),
+                        title: l.settingsDeleteAccount, danger: true, onTap: _deleteAccount),
                   ]),
                   const SizedBox(height: 32),
                 ],
@@ -217,6 +225,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     final quota = ref.watch(billingProvider);
     final balance = quota?.balance;
     final replies = quota?.estimatedReplies;
+    final l = context.l10n;
 
     final c = context.colors;
 
@@ -234,11 +243,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
               children: [
                 balance == null
                     ? Container(width: 80, height: 16, decoration: BoxDecoration(color: c.border, borderRadius: AppRadius.sm))
-                    : Text('$balance 点', style: AppText.heading.copyWith(color: c.textPrimary)),
+                    : Text(l.settingsBalance(balance), style: AppText.heading.copyWith(color: c.textPrimary)),
                 const SizedBox(height: 2),
                 replies == null
                     ? Container(width: 120, height: 12, decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.sm))
-                    : Text('≈ $replies 条 AI 回复', style: AppText.caption.copyWith(color: c.textSecondary)),
+                    : Text(l.settingsEstimatedReplies(replies), style: AppText.caption.copyWith(color: c.textSecondary)),
               ],
             ),
           ),
@@ -249,7 +258,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
               backgroundColor: c.primarySoft,
               shape: const RoundedRectangleBorder(borderRadius: AppRadius.full),
             ),
-            child: Text('充值', style: AppText.captionStrong.copyWith(color: c.primary)),
+            child: Text(l.settingsTopUp, style: AppText.captionStrong.copyWith(color: c.primary)),
           ),
         ],
       ),
@@ -304,6 +313,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     final status = ref.watch(reminderStatusProvider);
     if (!status.supported) return const SizedBox.shrink();
     final c = context.colors;
+    final l = context.l10n;
     final permissionOff = status.enabled && status.access != NotificationAccess.granted;
     final inexact = status.active && !status.exactAvailable;
     return Column(
@@ -311,8 +321,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
       children: [
         _buildSwitchTile(
           icon: Icons.notifications_active_outlined,
-          title: '任务提醒',
-          subtitle: permissionOff ? '通知权限已关闭' : '任务开始时发一条通知',
+          title: l.settingsReminder,
+          subtitle: permissionOff ? l.settingsReminderPermissionOff : l.settingsReminderHint,
           value: status.enabled,
           onChanged: _toggleReminder,
         ),
@@ -321,19 +331,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
             padding: const EdgeInsets.only(left: 16, bottom: 8),
             child: TextButton(
               onPressed: () => ref.read(taskReminderSchedulerProvider).openNotificationSettings(),
-              child: const Text('去系统设置'),
+              child: Text(l.settingsOpenSystemSettings),
             ),
           ),
         if (inexact) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text('精确提醒未开启，通知可能晚几分钟', style: AppText.caption.copyWith(color: c.textWeak)),
+            child: Text(l.settingsExactOff, style: AppText.caption.copyWith(color: c.textWeak)),
           ),
           Padding(
             padding: const EdgeInsets.only(left: 16, bottom: 8),
             child: TextButton(
               onPressed: () => ref.read(taskReminderSchedulerProvider).openExactAlarmSettings(),
-              child: const Text('去开启精确提醒'),
+              child: Text(l.settingsExactEnable),
             ),
           ),
         ],
@@ -353,7 +363,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
       await _askOpenNotificationSettings();
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('未授予通知权限，任务提醒未开启')),
+        SnackBar(content: Text(context.l10n.settingsReminderDenied)),
       );
     }
   }
@@ -362,11 +372,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     final open = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('任务提醒'),
-        content: const Text('需要通知权限才能在任务开始时提醒你，请到系统设置里开启'),
+        title: Text(ctx.l10n.settingsReminder),
+        content: Text(ctx.l10n.settingsReminderDialogBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('去设置')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.l10n.settingsGoToSettings)),
         ],
       ),
     );
@@ -458,11 +468,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('退出登录'),
-        content: const Text('确认退出吗？退出后需重新登录'),
+        title: Text(ctx.l10n.settingsLogout),
+        content: Text(ctx.l10n.settingsLogoutConfirm),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('退出')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.l10n.settingsLogoutAction)),
         ],
       ),
     );
@@ -479,7 +489,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     } catch (_) {
       // 服务端清除失败时整个注销会回滚，账号还在，用户可以重试
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('注销失败，请稍后重试')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.settingsDeleteFailed)));
       }
       return;
     }
