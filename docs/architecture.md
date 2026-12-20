@@ -6,11 +6,11 @@
 
 | 层 | 选型 |
 |---|---|
-| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts / speech_to_text（语音）、webview_flutter（协议页）、tobias（支付宝 SDK，仅 Android） |
+| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts / speech_to_text（语音）、webview_flutter（协议页）、url_launcher（在系统浏览器打开链接）、tobias（支付宝 SDK，仅 Android） |
 | 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
-| 外部服务 | AWS SES（验证码邮件）、支付宝开放平台（`alipay-sdk`） |
+| 外部服务 | AWS SES（验证码邮件）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
 | 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
 | 部署 | bash 脚本 + CloudFormation（三个栈，第三个是可选的错误分诊）、Docker |
 | 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
@@ -29,6 +29,7 @@ flowchart LR
     API["NestJS 后端<br/>(Fargate)"]
     DB[("RDS PostgreSQL")]
     SES["SES"]
+    S3["S3（ai-daily 桶）"]
   end
   LLM["DeepSeek / Claude"]
   Search["Tavily 搜索（可选）"]
@@ -43,6 +44,7 @@ flowchart LR
   App -- "拉起支付" --> Pay
   Alipay -- "异步通知" --> ALB
   API -- "下单 / 查询 / 退款" --> Alipay
+  API -- "读新闻数据（只读）" --> S3
 ```
 
 界面和助手支持中文和英文（`zh` / `en`），App 在设置页和登录页提供语言切换入口，助手按请求语言回复。

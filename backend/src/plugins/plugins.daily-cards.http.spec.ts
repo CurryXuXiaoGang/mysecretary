@@ -134,6 +134,22 @@ describe.skipIf(!ds)('GET /plugins/daily-cards', () => {
     expect(Array.isArray(res.body)).toBe(true);
   });
 
+  it('Accept-Language: en：pluginName 返回英文名', async () => {
+    await ds!.query(
+      'INSERT INTO plugin_installations (user_id, plugin_id) VALUES ($1, $2)',
+      [userId, 'plugin-with-card'],
+    );
+
+    const res = await request(baseUrl)
+      .get('/api/plugins/daily-cards')
+      .set(auth(userId))
+      .set('Accept-Language', 'en');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+    expect(res.body[0].pluginName).toBe('Fake plugin');
+  });
+
   it('未登录：401', async () => {
     const res = await request(baseUrl).get('/api/plugins/daily-cards');
     expect(res.status).toBe(401);
