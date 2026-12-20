@@ -1,0 +1,159 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mysecretary/models/plugin.dart';
+import 'package:mysecretary/pages/settings/plugins_manage_page.dart';
+import 'package:mysecretary/pages/settings/settings_page.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/providers/billing_provider.dart';
+import 'package:mysecretary/providers/plugins_provider.dart';
+import 'package:mysecretary/providers/task_reminder_provider.dart';
+import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/theme/app_theme.dart';
+import 'support/auth_fakes.dart';
+import 'support/billing_fakes.dart';
+import 'support/fake_http.dart';
+import 'support/reminder_fakes.dart';
+
+PluginSummary _plugin({String id = 'ai-news'}) => PluginSummary(
+  id: id,
+  name: '每日AI新闻',
+  intro: '每天的 AI 新闻',
+  icon: const PluginIcon(glyph: '新', color: '#F59E0B'),
+  needsAccount: false,
+  hasDailyCard: true,
+  installed: true,
+);
+
+class _FakePluginsNotifier extends PluginsNotifier {
+  final List<String> uninstallCalls = [];
+
+  _FakePluginsNotifier(PluginsState initial) {
+    state = initial;
+  }
+
+  @override Future<void> load() async {}
+  @override Future<void> install(String id) async {}
+
+  @override
+  Future<void> uninstall(String id) async {
+    uninstallCalls.add(id);
+    state = PluginsState(plugins: state.plugins.where((p) => p.id != id).toList());
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('PluginsManagePage', () {
+    late _FakePluginsNotifier notifier;
+
+    setUp(() {
+      FlutterSecureStorage.setMockInitialValues({});
+      ApiService().init(httpClientAdapter: FakeHttp());
+    });
+
+    Future<void> pumpManage(WidgetTester tester, List<PluginSummary> plugins) async {
+      notifier = _FakePluginsNotifier(PluginsState(plugins: plugins));
+      await tester.pumpWidget(ProviderScope(
+        overrides: [pluginsProvider.overrideWith((ref) => notifier)],
+        child: MaterialApp(theme: AppTheme.light, home: const PluginsManagePage()),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('列出已安装插件和卸载按钮', (tester) async {
+      await pumpManage(tester, [_plugin()]);
+      expect(find.text('每日AI新闻'), findsOneWidget);
+      expect(find.text('卸载'), findsOneWidget);
+    });
+
+    testWidgets('空列表：显示"还没有安装插件"', (tester) async {
+      await pumpManage(tester, []);
+      expect(find.text('还没有安装插件'), findsOneWidget);
+    });
+
+    testWidgets('点击卸载：显示确认对话框，含指定文案', (tester) async {
+      await pumpManage(tester, [_plugin()]);
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsOneWidget);
+    });
+
+    testWidgets('取消卸载：不发出卸载请求', (tester) async {
+      await pumpManage(tester, [_plugin()]);
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(notifier.uninstallCalls, isEmpty);
+    });
+
+    testWidgets('确认卸载：触发卸载，插件从列表消失', (tester) async {
+      await pumpManage(tester, [_plugin()]);
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '卸载').last);
+      await tester.pumpAndSettle();
+      expect(notifier.uninstallCalls, ['ai-news']);
+      expect(find.text('每日AI新闻'), findsNothing);
+    });
+  });
+
+  group('SettingsPage 插件分区', () {
+    Future<void> pumpSettings(WidgetTester tester,
+        {List<PluginSummary> plugins = const []}) async {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      ApiService().init(httpClientAdapter: FakeHttp());
+      tester.view.physicalSize = const Size(800, 3200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        initialLocation: '/settings',
+        routes: [
+          GoRoute(path: '/settings', builder: (_, __) => const SettingsPage()),
+          GoRoute(
+            path: '/settings/plugins',
+            builder: (_, __) => const Scaffold(body: Center(child: Text('manage-plugins'))),
+          ),
+        ],
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          authProvider.overrideWith((ref) => LoggedInAuth()),
+          billingApiProvider.overrideWithValue(FakeBillingApi()),
+          taskReminderSchedulerProvider.overrideWithValue(
+              makeScheduler(FakeReminderPlatform(),
+                  permissions: FakeReminderPermissions(), supported: false)),
+          pluginsProvider.overrideWith(
+              (ref) => _FakePluginsNotifier(PluginsState(plugins: plugins))),
+        ],
+        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('显示"插件"分区标题和"已安装的插件"条目', (tester) async {
+      await pumpSettings(tester, plugins: [_plugin()]);
+      expect(find.text('插件'), findsOneWidget);
+      expect(find.text('已安装的插件'), findsOneWidget);
+      expect(find.text('1 个插件'), findsOneWidget);
+    });
+
+    testWidgets('未安装时显示 0 个插件', (tester) async {
+      await pumpSettings(tester, plugins: []);
+      expect(find.text('0 个插件'), findsOneWidget);
+    });
+
+    testWidgets('点击"已安装的插件"：导航到 /settings/plugins', (tester) async {
+      await pumpSettings(tester, plugins: []);
+      await tester.tap(find.text('已安装的插件'));
+      await tester.pumpAndSettle();
+      expect(find.text('manage-plugins'), findsOneWidget);
+    });
+  });
+}

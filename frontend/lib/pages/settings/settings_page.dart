@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/plugins_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/task_reminder/reminder_permissions.dart';
@@ -151,6 +152,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                     _buildNavTile(icon: Icons.psychology_alt_rounded,
                         title: '助手记住的习惯', subtitle: '查看或清除助手记下的偏好',
                         onTap: () => showHabitDialog(context, load: ApiService().getHabit, clear: ApiService().clearHabit)),
+                  ]),
+                  const SizedBox(height: 12),
+
+                  _buildSection(context, '插件', [
+                    _buildNavTile(
+                      icon: Icons.extension_rounded,
+                      title: '已安装的插件',
+                      subtitle:
+                          '${ref.watch(pluginsProvider).installed.length} 个插件',
+                      onTap: () => context.push('/settings/plugins'),
+                    ),
                   ]),
                   const SizedBox(height: 12),
 
