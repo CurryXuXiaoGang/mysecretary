@@ -198,7 +198,7 @@ Expected: `3 passed`。
 - [ ] **Step 6: 确认类型检查通过**
 
 ```bash
-cd backend && npx tsc --noEmit -p tsconfig.json
+cd backend && npx tsc --noEmit -p tsconfig.build.json
 ```
 
 Expected: 无报错，退出码 0。
@@ -2966,7 +2966,7 @@ git commit -m "文档：昵称迁移的上线后补跑步骤，注册示例带�
 - [ ] **Step 1: 后端**
 
 ```bash
-cd backend && npm test && npm run lint && npx tsc --noEmit -p tsconfig.json
+cd backend && npm test && npm run lint && npx tsc --noEmit -p tsconfig.build.json
 ```
 
 Expected: 测试全部通过（确认输出里数据库测试没有被 `skipped`）、lint 无报错、类型检查无报错。
