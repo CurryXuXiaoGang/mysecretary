@@ -510,6 +510,15 @@ done
 
 现在是 Route 53 直接指向 ALB。如果以后在前面加 CloudFront 之类的代理，要确认它把 `X-Service-Key` 和 `X-Trusted-Client-IP` 原样转发给 ALB，否则这条通道会悄悄退回到按博客服务器自己的 IP 计数（和没开一样，不会报错）。
 
+## 协议文本要跟着部署走
+
+用户协议和隐私政策（`backend/src/legal/seeds/` 下的四份 HTML）里写了保存期限、第三方接收方和所在地，这些数字和名字来自本目录的部署模板和后端配置。改下面这些东西时，要同时改协议并升 `backend/src/legal/legal.seed.ts` 里的 `LEGAL_CURRENT_VERSION`（所有用户下次打开 App 会被要求重新确认）：
+
+- 服务日志、负载均衡器访问日志、数据库备份的保留期（`cfn/app.yaml`、`cfn/ops.yaml`、`cfn/base.yaml`），协议里写的是 14 天、30 天、7 天。
+- 大模型供应商（`llm.provider`）：协议里写的接收方是 DeepSeek，切到 Claude 要换成 Anthropic。
+- 新增或更换会接触用户个人数据的第三方服务（语音转写、搜索、支付、邮件、错误分诊所在的 GitHub 仓库等），或更换托管区域。
+- 联系邮箱：四份协议里写的是同一个地址，要一起改。
+
 ## 重要的细节
 
 - **数据库时区**：RDS 默认是 UTC。入口脚本拼出的连接串带了 `options=-c timezone=Asia/Shanghai`，所以每个连接都用北京时间，`timestamp`（不带时区）列的 `now()` 默认值才不会比实际时间早 8 小时。
