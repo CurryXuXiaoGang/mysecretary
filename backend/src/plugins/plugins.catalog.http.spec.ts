@@ -4,10 +4,22 @@ import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 import { FakePluginProvider } from './testing/fake-plugin';
 import { createPluginsApp, PLUGINS_ENTITIES, resetPluginsDb } from './testing/plugins-http-fixture';
+import { AiNewsProvider } from './ai-news/ai-news.provider';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const FAKE_PROVIDER = new FakePluginProvider({ id: 'test-plugin', name: '测试插件', intro: '简介' });
+const FAKE_PROVIDER = new FakePluginProvider({
+  id: 'test-plugin',
+  name: '测试插件',
+  intro: '简介',
+  manifest: {
+    name: { zh: '测试插件', en: 'Test plugin' },
+    intro: { zh: '简介', en: 'Intro' },
+    description: { zh: '详细说明', en: 'Details' },
+    willDo: [{ zh: '做一件事', en: 'Does one thing' }],
+  },
+});
+const AI_NEWS = new AiNewsProvider({} as never, {} as never);
 
 const ds: DataSource | null = await createTestDataSource(PLUGINS_ENTITIES);
 
@@ -17,7 +29,7 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
   let userB: string;
 
   beforeAll(async () => {
-    ctx = await createPluginsApp(ds!, [FAKE_PROVIDER]);
+    ctx = await createPluginsApp(ds!, [FAKE_PROVIDER, AI_NEWS]);
   });
   afterAll(async () => {
     await ctx?.app.close();
@@ -155,5 +167,36 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
     const res = await request(ctx.baseUrl).delete('/api/plugins/no-such/installation').set(auth(userA));
     expect(res.status).toBe(404);
     expect(res.body.message).toBe('插件不存在');
+  });
+
+  // ── 中英文 ────────────────────────────────────────────────────────
+
+  it('英文请求：列表返回英文名字、简介和图标上的字', async () => {
+    const res = await request(ctx.baseUrl).get('/api/plugins').set(auth(userA)).set('Accept-Language', 'en');
+    expect(res.status).toBe(200);
+    const test = res.body.find((p: { id: string }) => p.id === 'test-plugin');
+    expect(test).toMatchObject({ name: 'Test plugin', intro: 'Intro', icon: { glyph: 'F', color: '#000000' } });
+    const news = res.body.find((p: { id: string }) => p.id === 'ai-news');
+    expect(news.name).toBe('Daily AI News');
+    expect(news.icon.glyph).toBe('AI');
+    expect(news.intro).not.toMatch(/[一-鿿]/);
+  });
+
+  it('不带语言头：列表与改动前一致（中文）', async () => {
+    const res = await request(ctx.baseUrl).get('/api/plugins').set(auth(userA));
+    const news = res.body.find((p: { id: string }) => p.id === 'ai-news');
+    expect(news).toMatchObject({ name: '每日AI新闻', icon: { glyph: '智', color: '#3B82F6' } });
+  });
+
+  it('英文请求：详情的说明和"它会"是英文', async () => {
+    const res = await request(ctx.baseUrl).get('/api/plugins/test-plugin').set(auth(userA)).set('Accept-Language', 'en');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ description: 'Details', willDo: ['Does one thing'] });
+  });
+
+  it('英文请求不存在的插件：404，提示为英文', async () => {
+    const res = await request(ctx.baseUrl).get('/api/plugins/no-such-plugin').set(auth(userA)).set('Accept-Language', 'en');
+    expect(res.status).toBe(404);
+    expect(res.body.message).toBe('Plugin not found');
   });
 });

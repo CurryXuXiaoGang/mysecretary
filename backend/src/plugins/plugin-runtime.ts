@@ -6,9 +6,10 @@ import {
   PluginOutputError,
   type PluginPage, type PluginActionResult, type PluginChatCard, type PluginCardRecord,
 } from './plugin-output';
-import type { CapabilityResult, PluginActionRequest, PluginCapability, PluginProvider, PluginUserContext } from './plugin.types';
+import { pick, type CapabilityResult, type PluginActionRequest, type PluginCapability, type PluginProvider, type PluginUserContext } from './plugin.types';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { PluginRegistry } from './plugin-registry';
+import { currentLanguage } from '../i18n/language-context';
 
 export const PLUGIN_RUNTIME_TIMEOUT = Symbol('PLUGIN_RUNTIME_TIMEOUT');
 
@@ -24,7 +25,7 @@ export class PluginRuntime {
   ) {}
 
   contextFor(user: User): PluginUserContext {
-    return { userId: user.id, timezone: user.timezone || 'Asia/Shanghai', now: new Date() };
+    return { userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language: currentLanguage(), now: new Date() };
   }
 
   async installedProviders(user: User): Promise<PluginProvider[]> {
@@ -114,7 +115,7 @@ export class PluginRuntime {
       try {
         const raw = await this.withTimeout(() => provider.dailyCard!(ctx));
         const card = validateChatCard(raw);
-        results.push({ pluginId: provider.manifest.id, pluginName: provider.manifest.name, card });
+        results.push({ pluginId: provider.manifest.id, pluginName: pick(provider.manifest.name, ctx.language), card });
       } catch (err) {
         this.logger.warn(`插件 ${provider.manifest.id} 每日卡片出错：${(err as Error).message}`);
       }

@@ -10,6 +10,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import type { PluginCardRecord } from '../plugins/plugin-output';
 
 // 假运行时：能力调用时返回结果和可选卡片
 function makeFakeRuntime(opts: {
@@ -22,11 +23,11 @@ function makeFakeRuntime(opts: {
 }
 
 const fakeProvider = {
-  manifest: { id: 'ai-news', name: '每日AI新闻', intro: '每天精选 AI 新闻' },
+  manifest: { id: 'ai-news', name: { zh: '每日AI新闻', en: 'Daily AI News' }, intro: { zh: '每天精选 AI 新闻', en: 'Daily AI picks' } },
   capabilities: [
     {
       name: 'check_news',
-      description: '查看今日 AI 新闻',
+      description: { zh: '查看今日 AI 新闻', en: "Get today's AI news" },
       schema: z.object({ date: z.string().optional() }),
     },
   ],
@@ -115,6 +116,21 @@ describe('PluginChatBridge.buildTools', () => {
     expect(parsed.error).toContain('插件超时了');
     expect(parsed.error).toContain('请如实告诉用户');
     expect(cards).toHaveLength(0);
+  });
+
+  it('按语言取工具说明和卡片上的插件名', async () => {
+    const runtime = makeFakeRuntime({
+      invokeResult: async () => ({ result: { ok: true }, card: { title: 'x', blocks: [] } }),
+    });
+    const bridge = new PluginChatBridge(runtime as never);
+    const cards: PluginCardRecord[] = [];
+    const [enTool] = bridge.buildTools(user, [fakeProvider] as never[], cards, 'en');
+    expect(enTool.description).toBe("Get today's AI news");
+    await enTool.invoke({});
+    expect(cards[0].pluginName).toBe('Daily AI News');
+
+    const [zhTool] = bridge.buildTools(user, [fakeProvider] as never[], [], 'zh');
+    expect(zhTool.description).toBe('查看今日 AI 新闻');
   });
 });
 

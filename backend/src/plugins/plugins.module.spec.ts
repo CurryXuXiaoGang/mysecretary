@@ -14,7 +14,7 @@ function makeConfigService(values: Record<string, unknown>): Pick<ConfigService,
   };
 }
 
-const ctx: PluginUserContext = { userId: 'u1', timezone: 'Asia/Shanghai', now: new Date() };
+const ctx: PluginUserContext = { userId: 'u1', timezone: 'Asia/Shanghai', language: 'zh', now: new Date() };
 
 describe('缺配置时模块不崩溃', () => {
   it('readAiNewsConfig：无任何配置时返回缺省值', () => {

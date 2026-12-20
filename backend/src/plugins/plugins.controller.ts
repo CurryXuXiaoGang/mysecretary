@@ -7,6 +7,8 @@ import { PluginRegistry } from './plugin-registry';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginActionDto, toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
+import { currentLanguage } from '../i18n/language-context';
+import { t } from '../i18n/messages';
 
 @ApiTags('插件')
 @ApiBearerAuth()
@@ -23,7 +25,7 @@ export class PluginsController {
   async getAll(@CurrentUser() user: User): Promise<PluginSummaryDto[]> {
     const providers = this.registry.availableTo(user.id);
     const installedIds = await this.installations.installedIds(user.id);
-    return providers.map(p => toSummary(p.manifest, installedIds.has(p.manifest.id)));
+    return providers.map(p => toSummary(p.manifest, installedIds.has(p.manifest.id), currentLanguage()));
   }
 
   // ⚠️ 此方法必须声明在 @Get(':id') 之前，否则 Express 会把 /daily-cards 当成插件编号
@@ -39,7 +41,7 @@ export class PluginsController {
     try {
       const provider = this.registry.getAvailable(id, user.id);
       const installed = await this.installations.isInstalled(user.id, id);
-      return toDetail(provider.manifest, installed);
+      return toDetail(provider.manifest, installed, currentLanguage());
     } catch (err) {
       throw toHttpException(err);
     }
@@ -96,7 +98,7 @@ export class PluginsController {
     if (body.payload !== undefined) {
       const bytes = Buffer.byteLength(JSON.stringify(body.payload), 'utf8');
       if (bytes > 4096) {
-        throw new BadRequestException('附带数据超过 4 KB');
+        throw new BadRequestException(t('plugin.payloadTooLarge'));
       }
     }
     try {

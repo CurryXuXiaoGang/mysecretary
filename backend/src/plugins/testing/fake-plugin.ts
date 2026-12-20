@@ -25,6 +25,7 @@ export interface FakePluginOptions {
   name?: string;
   intro?: string;
   hasDailyCard?: boolean;
+  manifest?: Partial<PluginManifest>;
   capabilities?: PluginCapability[];
   isAvailableToFn?: (userId: string) => boolean;
   getPageResult?: FakeResponse<unknown>;
@@ -46,15 +47,16 @@ export class FakePluginProvider implements PluginProvider {
   constructor(private readonly opts: FakePluginOptions = {}) {
     this.manifest = {
       id: opts.id ?? 'fake-plugin',
-      name: opts.name ?? '假插件',
-      icon: { glyph: '假', color: '#000000' },
-      intro: opts.intro ?? '用于测试',
-      description: '详细说明',
-      dataLocation: '无',
+      name: { zh: opts.name ?? '假插件', en: 'Fake plugin' },
+      icon: { glyph: { zh: '假', en: 'F' }, color: '#000000' },
+      intro: { zh: opts.intro ?? '用于测试', en: 'For tests' },
+      description: { zh: '详细说明', en: 'Details' },
+      dataLocation: { zh: '无', en: 'Nowhere' },
       willDo: [],
       cannotDo: [],
       needsAccount: false,
       hasDailyCard: opts.hasDailyCard ?? false,
+      ...opts.manifest,
     };
     this.capabilities = opts.capabilities ?? [];
     if (opts.hasDailyCard) {
@@ -93,7 +95,7 @@ export function makeFakeCapability(
 ): PluginCapability {
   return {
     name,
-    description: '测试能力',
+    description: { zh: '测试能力', en: 'Test capability' },
     schema: z.object({}),
     invoke: (_ctx, _args) => resolveResponse(result),
   };

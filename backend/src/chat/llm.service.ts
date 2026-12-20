@@ -432,7 +432,7 @@ export class LlmService {
 
     const baseTools = [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
     const tools = this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
-    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards) ?? [];
+    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards, language) ?? [];
     return [...tools, ...pluginTools];
   }
 
@@ -448,7 +448,7 @@ export class LlmService {
         workEnd: user.workEndTime,
         habit: user.userPromptHabit,
         searchEnabled: this.searchService.isEnabled(),
-        pluginSection: this.pluginBridge?.promptSection(plugins) ?? '',
+        pluginSection: this.pluginBridge?.promptSection(plugins, language) ?? '',
       },
       language,
     );

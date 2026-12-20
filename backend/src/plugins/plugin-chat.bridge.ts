@@ -1,9 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { tool } from '@langchain/core/tools';
 import { PluginRuntime } from './plugin-runtime';
-import { PluginProvider } from './plugin.types';
+import { pick, type PluginProvider } from './plugin.types';
 import { PluginCardRecord } from './plugin-output';
 import { User } from '../users/entities/user.entity';
+import type { Language } from '../i18n/language';
 
 export const MAX_PLUGIN_CARDS_PER_MESSAGE = 3;
 
@@ -26,7 +27,7 @@ export class PluginChatBridge {
    * 卡片合格时推入 cards（不超过 MAX_PLUGIN_CARDS_PER_MESSAGE）；
    * 任何错误返回带 error 字段的 JSON，原因用错误的 message。
    */
-  buildTools(user: User, providers: PluginProvider[], cards: PluginCardRecord[]): ReturnType<typeof tool>[] {
+  buildTools(user: User, providers: PluginProvider[], cards: PluginCardRecord[], language: Language = 'zh'): ReturnType<typeof tool>[] {
     return providers.flatMap((provider) =>
       provider.capabilities.map((cap) =>
         tool(
@@ -34,7 +35,7 @@ export class PluginChatBridge {
             try {
               const { result, card } = await this.runtime.invokeCapability(user, provider, cap, args);
               if (card !== null && cards.length < MAX_PLUGIN_CARDS_PER_MESSAGE) {
-                cards.push({ pluginId: provider.manifest.id, pluginName: provider.manifest.name, card });
+                cards.push({ pluginId: provider.manifest.id, pluginName: pick(provider.manifest.name, language), card });
               }
               return JSON.stringify(result);
             } catch (e) {
@@ -46,7 +47,7 @@ export class PluginChatBridge {
           },
           {
             name: toolNameFor(provider.manifest.id, cap.name),
-            description: cap.description,
+            description: pick(cap.description, language),
             schema: cap.schema,
           },
         ),
@@ -58,10 +59,10 @@ export class PluginChatBridge {
    * 生成系统提示里"已安装插件"一节的文本。
    * 没有插件时返回空字符串。
    */
-  promptSection(providers: PluginProvider[]): string {
+  promptSection(providers: PluginProvider[], language: Language = 'zh'): string {
     if (providers.length === 0) return '';
     const lines = providers
-      .map((p) => `- ${p.manifest.name}：${p.manifest.intro}`)
+      .map((p) => `- ${pick(p.manifest.name, language)}：${pick(p.manifest.intro, language)}`)
       .join('\n');
     return (
       '\n═══ 已安装插件 ═══\n' +

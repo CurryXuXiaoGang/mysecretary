@@ -1,5 +1,6 @@
 import { BadGatewayException, ForbiddenException, HttpException, NotFoundException } from '@nestjs/common';
 import { PluginOutputError } from './plugin-output';
+import { t } from '../i18n/messages';
 
 export class PluginNotFoundError extends Error {
   constructor() { super('插件不存在'); this.name = 'PluginNotFoundError'; }
@@ -15,9 +16,9 @@ export class PluginUnavailableError extends Error {
 
 // 其他错误原样抛出
 export function toHttpException(err: unknown): HttpException {
-  if (err instanceof PluginNotFoundError) return new NotFoundException('插件不存在');
-  if (err instanceof PluginNotInstalledError) return new ForbiddenException('请先安装这个插件');
-  if (err instanceof PluginUnavailableError) return new BadGatewayException('插件暂时不可用，请稍后再试');
-  if (err instanceof PluginOutputError) return new BadGatewayException('插件返回的内容有问题，暂时打不开');
+  if (err instanceof PluginNotFoundError) return new NotFoundException(t('plugin.notFound'));
+  if (err instanceof PluginNotInstalledError) return new ForbiddenException(t('plugin.notInstalled'));
+  if (err instanceof PluginUnavailableError) return new BadGatewayException(t('plugin.unavailable'));
+  if (err instanceof PluginOutputError) return new BadGatewayException(t('plugin.badOutput'));
   throw err;
 }

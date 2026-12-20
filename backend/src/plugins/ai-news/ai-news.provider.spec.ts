@@ -6,7 +6,7 @@ import type { AiNewsDigestStore } from './ai-news.digest';
 import type { PluginUserContext } from '../plugin.types';
 
 const userId = 'u-prov-1';
-const ctx: PluginUserContext = { userId, timezone: 'Asia/Shanghai', now: new Date() };
+const ctx: PluginUserContext = { userId, timezone: 'Asia/Shanghai', language: 'zh', now: new Date() };
 
 const fakeItems = [
   { title: 'AI发布新模型', why: '重要里程碑，推理能力提升', source: '科技日报', link: 'https://example.com/1' },
@@ -25,7 +25,7 @@ describe('AiNewsProvider', () => {
     it('id="ai-news", name="每日AI新闻", hasDailyCard=true, needsAccount=false', () => {
       const p = new AiNewsProvider(makeGenerator({ status: 'missing' }, { status: 'missing' }), makeStore());
       expect(p.manifest.id).toBe('ai-news');
-      expect(p.manifest.name).toBe('每日AI新闻');
+      expect(p.manifest.name.zh).toBe('每日AI新闻');
       expect(p.manifest.hasDailyCard).toBe(true);
       expect(p.manifest.needsAccount).toBe(false);
     });
@@ -35,7 +35,7 @@ describe('AiNewsProvider', () => {
     it('只有一项能力，description 包含"查看今日 AI 新闻"', () => {
       const p = new AiNewsProvider(makeGenerator({ status: 'missing' }, { status: 'missing' }), makeStore());
       expect(p.capabilities).toHaveLength(1);
-      expect(p.capabilities[0].description).toContain('查看今日 AI 新闻');
+      expect(p.capabilities[0].description.zh).toContain('查看今日 AI 新闻');
     });
   });
 

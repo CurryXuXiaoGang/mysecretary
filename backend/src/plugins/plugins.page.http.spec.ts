@@ -69,6 +69,12 @@ describe.skipIf(!ds)('GET /plugins/:id/page 和 POST /plugins/:id/actions', () =
     expect(res.body.message).toBe('请先安装这个插件');
   });
 
+  it('英文请求：未安装时 403，提示为英文', async () => {
+    const res = await request(baseUrl).get('/api/plugins/test-plugin/page').set(auth(userId)).set('Accept-Language', 'en');
+    expect(res.status).toBe(403);
+    expect(res.body.message).toBe('Install this plugin first');
+  });
+
   it('插件方返回不合格内容：502，message 为「插件返回的内容有问题，暂时打不开」', async () => {
     fake.onGetPage = async () => ({
       title: '测试',

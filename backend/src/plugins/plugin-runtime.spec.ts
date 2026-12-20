@@ -9,6 +9,7 @@ import { PluginInstallationsService } from './plugin-installations.service';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntime } from './plugin-runtime';
 import { FAKE_CHAT_CARD, FAKE_PAGE, FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
+import { runWithLanguage } from '../i18n/language-context';
 
 // vitest globals: true，vi 不需要显式导入
 vi.setConfig({ testTimeout: 30_000 });
@@ -221,5 +222,14 @@ describe.skipIf(!ds)('PluginRuntime', () => {
     });
     await expect(installations.uninstall(userId, provider)).resolves.toBeUndefined();
     expect(hookCalled).toBe(false);
+  });
+});
+
+describe('PluginRuntime.contextFor 带上请求语言', () => {
+  it('请求语言为英文时 language 为 en，没有请求上下文时为 zh', () => {
+    const runtime = new PluginRuntime({} as never, {} as never, 100);
+    const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
+    expect(runWithLanguage('en', () => runtime.contextFor(user)).language).toBe('en');
+    expect(runtime.contextFor(user).language).toBe('zh');
   });
 });

@@ -1,23 +1,31 @@
 import type { EntityManager } from 'typeorm';
 import type { z } from 'zod';
+import type { Language } from '../i18n/language';
 
 export const PLUGIN_PROVIDERS = Symbol('PLUGIN_PROVIDERS');
 
-export interface PluginIcon { glyph: string; color: string }
+// 给用户看的文字都要有中文和英文，接口按请求语言取一种（见 plugin/catalog「插件文字的语言」）
+export interface Localized { zh: string; en: string }
+
+export function pick(text: Localized, language: Language): string {
+  return text[language];
+}
+
+export interface PluginIcon { glyph: Localized; color: string }
 
 export interface PluginManifest {
-  id: string; name: string; icon: PluginIcon; intro: string; description: string;
-  dataLocation: string; willDo: string[]; cannotDo: string[];
+  id: string; name: Localized; icon: PluginIcon; intro: Localized; description: Localized;
+  dataLocation: Localized; willDo: Localized[]; cannotDo: Localized[];
   needsAccount: boolean; hasDailyCard: boolean;
 }
 
-export interface PluginUserContext { userId: string; timezone: string; now: Date }
+export interface PluginUserContext { userId: string; timezone: string; language: Language; now: Date }
 
 export interface CapabilityResult { result: Record<string, unknown>; card?: unknown }
 
 export interface PluginCapability {
   name: string;
-  description: string;
+  description: Localized;
   schema: z.ZodObject<z.ZodRawShape>;
   invoke(ctx: PluginUserContext, args: Record<string, unknown>): Promise<CapabilityResult>;
 }

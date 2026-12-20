@@ -96,13 +96,27 @@ function newsCard(items: AiNewsItem[]): unknown {
 export class AiNewsProvider implements PluginProvider {
   readonly manifest: PluginManifest = {
     id: 'ai-news',
-    name: '每日AI新闻',
-    icon: { glyph: '智', color: '#3B82F6' },
-    intro: '每天为你挑几条最值得关注的 AI 新闻，按输出 token 扣点',
-    description: '从 ai-daily 的抓取结果里，每天为你挑选最值得关注的 AI 新闻。生成一次按输出 token 扣点，每个用户单独生成并按时区换日。',
-    dataLocation: '生成的新闻摘要存在我们自己的数据库里，每人只保留最近一天的那一份',
-    willDo: ['为你从候选里挑选每日 AI 新闻', '按输出 token 扣点生成'],
-    cannotDo: ['读取你的任务、聊天记录或其他插件的数据'],
+    name: { zh: '每日AI新闻', en: 'Daily AI News' },
+    icon: { glyph: { zh: '智', en: 'AI' }, color: '#3B82F6' },
+    intro: {
+      zh: '每天挑几条最值得关注的 AI 新闻，按输出 token 扣点',
+      en: 'A few must-read AI stories every day, charged by output tokens',
+    },
+    description: {
+      zh: '从 ai-daily 的抓取结果里，每天为你挑选最值得关注的 AI 新闻。生成一次按输出 token 扣点，每个用户单独生成并按时区换日。',
+      en: "Every day we pick the most noteworthy AI news for you from ai-daily's feed. Each generation is charged by output tokens; news is generated separately for each user and rolls over at midnight in your time zone.",
+    },
+    dataLocation: {
+      zh: '生成的新闻摘要存在我们自己的数据库里，每人只保留最近一天的那一份',
+      en: 'The generated news summary is stored in our own database, and we keep only your most recent day.',
+    },
+    willDo: [
+      { zh: '为你从候选里挑选每日 AI 新闻', en: "Pick today's AI news for you from the candidates" },
+      { zh: '按输出 token 扣点生成', en: 'Charge points by output tokens for each generation' },
+    ],
+    cannotDo: [
+      { zh: '读取你的任务、聊天记录或其他插件的数据', en: "Read your tasks, chat history, or other plugins' data" },
+    ],
     needsAccount: false,
     hasDailyCard: true,
   };
@@ -110,7 +124,7 @@ export class AiNewsProvider implements PluginProvider {
   readonly capabilities: PluginCapability[] = [
     {
       name: 'today',
-      description: '查看今日 AI 新闻',
+      description: { zh: '查看今日 AI 新闻', en: "Get today's AI news" },
       schema: z.object({}),
       invoke: async (ctx: PluginUserContext): Promise<CapabilityResult> => {
         const outcome = await this.generator.ensure(ctx);
