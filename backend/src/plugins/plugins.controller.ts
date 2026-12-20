@@ -1,0 +1,66 @@
+import { Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { User } from '../users/entities/user.entity';
+import { PluginInstallationsService } from './plugin-installations.service';
+import { PluginRegistry } from './plugin-registry';
+import { toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
+import { toHttpException } from './plugin-errors';
+
+@ApiTags('插件')
+@ApiBearerAuth()
+@Controller('plugins')
+export class PluginsController {
+  constructor(
+    private readonly registry: PluginRegistry,
+    private readonly installations: PluginInstallationsService,
+  ) {}
+
+  @Get()
+  @ApiOperation({ summary: '获取当前用户可用的全部插件列表（含安装状态）' })
+  async getAll(@CurrentUser() user: User): Promise<PluginSummaryDto[]> {
+    const providers = this.registry.availableTo(user.id);
+    const installedIds = await this.installations.installedIds(user.id);
+    return providers.map(p => toSummary(p.manifest, installedIds.has(p.manifest.id)));
+  }
+
+  // 注意：GET /plugins/daily-cards（Task 1.6）必须在此方法之前注册，以免被 ':id' 拦截
+  // Task 1.6 在 getAll 和 getOne 之间插入 @Get('daily-cards') 方法
+
+  @Get(':id')
+  @ApiOperation({ summary: '获取插件详情（含安装状态）' })
+  async getOne(@CurrentUser() user: User, @Param('id') id: string): Promise<PluginDetailDto> {
+    try {
+      const provider = this.registry.getAvailable(id, user.id);
+      const installed = await this.installations.isInstalled(user.id, id);
+      return toDetail(provider.manifest, installed);
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
+  @Post(':id/installation')
+  @HttpCode(200)
+  @ApiOperation({ summary: '安装插件（幂等）' })
+  async install(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: true }> {
+    try {
+      this.registry.getAvailable(id, user.id); // 插件不存在抛 PluginNotFoundError
+      await this.installations.install(user.id, id);
+      return { installed: true };
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
+  @Delete(':id/installation')
+  @ApiOperation({ summary: '卸载插件（幂等）' })
+  async uninstall(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: false }> {
+    try {
+      const provider = this.registry.getAvailable(id, user.id);
+      await this.installations.uninstall(user.id, provider);
+      return { installed: false };
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+}

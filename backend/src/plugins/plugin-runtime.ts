@@ -6,8 +6,8 @@ import {
   type PluginPage, type PluginActionResult, type PluginChatCard, type PluginCardRecord,
 } from './plugin-output';
 import type { CapabilityResult, PluginActionRequest, PluginCapability, PluginProvider, PluginUserContext } from './plugin.types';
-import type { PluginInstallationsService } from './plugin-installations.service';
-import type { PluginRegistry } from './plugin-registry';
+import { PluginInstallationsService } from './plugin-installations.service';
+import { PluginRegistry } from './plugin-registry';
 
 export const PLUGIN_RUNTIME_TIMEOUT = Symbol('PLUGIN_RUNTIME_TIMEOUT');
 
