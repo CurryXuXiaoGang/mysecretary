@@ -19,18 +19,37 @@ const ZH_DID_BY_ME = /已经?(?:为你|帮你|给你)(?:排|安排|创建|建立
 const ZH_CLAIMS: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_ANYONE];
 const ZH_CLAIMS_AFTER_SEARCH: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_BY_ME];
 
-// 英文只认第一人称和被动的完成态。单独的 scheduled / created 在英文里也是形容词，
-// "You have 3 tasks scheduled today" 是查询结果，不是声称办好，所以不能单独匹配。
+// 英文：第一人称的完成态最可靠；被动的完成态和一两个词的简短回复也算（模型发短信式回复常常只写 "Deleted ✓"）。
+// 单独的 scheduled / created 在英文里也是形容词，"You have 3 tasks scheduled today" 是查询结果，不能单独匹配。
 const EN_DONE = 'scheduled|created|added|booked|deleted|removed|cancel(?:l)?ed|updated|rescheduled|moved|marked|set up';
-const EN_CLAIMS: RegExp[] = [
+// 联网搜索成功的回合只认这几条：网页摘要里常有被动句（"Tickets have been scheduled..."）和简短说法
+const EN_CLAIMS_AFTER_SEARCH: RegExp[] = [
   new RegExp(`\\bI(?:'ve| have)\\s+(?:(?:just|now|already)\\s+|gone ahead and\\s+)*(?:${EN_DONE})\\b`, 'i'),
   new RegExp(`\\b(?:I|we)\\s+(?:(?:just|already)\\s+)?(?:${EN_DONE})\\b`, 'i'),
-  new RegExp(`\\b(?:has|have) been (?:${EN_DONE})\\b`, 'i'),
   /\b(?:you're|you are) all set\b|\ball set\b/i,
   REPORT_LINE,
 ];
-// 联网搜索成功的回合（英文）：被动完成态在网页内容摘要里很常见（"Tickets have been scheduled..."），不算声称办好
-const EN_CLAIMS_AFTER_SEARCH: RegExp[] = EN_CLAIMS.filter((_, i) => i !== 2); // 去掉被动完成态
+const EN_DONE_WORD = 'done|deleted|removed|cleared|gone|cancel(?:l)?ed|undone|reverted|completed|rescheduled|moved|updated|added|created|scheduled';
+const EN_ACTION_VERB = 'delete|remove|cancel|undo|revert|roll back|schedule|add|create|move|reschedule|update|mark';
+const EN_ACTION_ING = 'deleting|removing|cancel(?:l)?ing|undoing|reverting|rolling back|scheduling|adding|creating|moving|rescheduling|updating';
+const EN_SUBJECT = 'task|meeting|event|appointment|reminder';
+// 带条件的许诺（"I'll add it once you confirm the time"）是在等用户补信息，不是答应了却没动手
+const EN_NOT_CONDITIONAL = "(?![^.!?\\n]*\\b(?:once|if|when|whenever|after|as soon as|unless|until|before)\\b)";
+const EN_CLAIMS: RegExp[] = [
+  ...EN_CLAIMS_AFTER_SEARCH,
+  new RegExp(`\\b(?:has|have) been (?:${EN_DONE})\\b`, 'i'),
+  // 一句话开头的完成词，后面是标点、破折号、对勾或结束："Done!"、"Done — ..."、"Deleted ✓"、"Got it, removed."
+  // 后面直接接别的词的不算（"Scheduled for 3pm"、"Cancelled tasks are hidden"）
+  new RegExp(`^\\s*(?:(?:got it|ok(?:ay)?|sure|alright|all right|yep|yes)[,!.:]?\\s+)?(?:${EN_DONE_WORD})(?=\\s*(?:[!.,:;—–]|-\\s|$)|\\s+[✓✔☑✅])`, 'im'),
+  /[✓✔☑✅]/,
+  /^\s*(?:deleted|removed|cleared|cancel(?:l)?ed|reverted)\s+(?:the|your|that|it|all|those|this)\b/im,
+  /\b(?:it|that|they|everything)(?:'s|\s+is|\s+are)\s+(?:now\s+)?(?:gone|removed|deleted|cleared|undone|reverted)\b/i,
+  new RegExp(`\\b(?:${EN_SUBJECT})s?\\s+(?:(?:is|are|was|were)\\s+(?:now\\s+)?(?:gone|removed|deleted|cleared|cancel(?:l)?ed)|deleted|removed|cancel(?:l)?ed)\\b`, 'i'),
+  // 说了要办、要查，却没有调用工具：这一轮就结束了，用户什么也等不到
+  new RegExp(`\\b(?:I'll|I will|I'm going to|I am going to|going to)\\s+(?:go ahead and\\s+)?(?:${EN_ACTION_VERB})\\b${EN_NOT_CONDITIONAL}`, 'i'),
+  new RegExp(`^\\s*(?:(?:ok(?:ay)?|sure|alright|got it),?\\s+)?(?:${EN_ACTION_ING})\\b${EN_NOT_CONDITIONAL}`, 'im'),
+  new RegExp(`\\blet me\\s+(?:check|look(?:\\s+up)?|pull up|see|find|${EN_ACTION_VERB})\\b${EN_NOT_CONDITIONAL}`, 'i'),
+];
 
 // 撤销的完成态说法；不靠文字豁免，而是看本轮有没有真的调用过 undo_last_change（见 streamChat）
 const ZH_UNDO = /撤销过(?:了|的)?|撤销(?:好|掉|完)?了|已经?(?:为你|帮你|给你)?撤销|撤回好了|已经?撤回|改回去了|已经?(?:为你|帮你|给你)?恢复(?:了|好|原样)/;
@@ -40,10 +59,13 @@ const EN_UNDO = new RegExp(
     '\\bI\\s+(?:undid|reverted|rolled back|restored)\\b',
     '\\b(?:has|have) been (?:undone|reverted|rolled back|restored)\\b',
     '\\ball reverted\\b',
-    '^\\s*Reverted\\b',
+    '^\\s*(?:Reverted|Undone|Rolled back)\\b',
+    '\\bundo (?:complete|completed|done|successful)\\b',
+    "\\b(?:that|it|everything)(?:'s|\\s+is|\\s+has been|'s been)\\s+(?:undone|reverted|rolled back)\\b",
+    '\\bchanges?\\s+(?:(?:have been|were|are|is)\\s+)?(?:reverted|undone|rolled back)\\b',
     "\\bI(?:'ve| have)\\s+rolled\\b.*\\bback\\b",
   ].join('|'),
-  'i',
+  'im',
 );
 
 export function claimsUndoChange(text: string, language: Language = 'zh'): boolean {
