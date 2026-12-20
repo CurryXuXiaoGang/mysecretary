@@ -281,9 +281,48 @@ deploy/teardown.sh
 
 **关闭：** 从 `secrets.local.yaml` 删掉 `tavily` 段，再 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`；不需要回滚代码，已经产生的搜索流水保留。
 
-**调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。
+**调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/archive/2026-12-20-add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。（那里写的「用量大了单价降到 $0.005」在 Tavily 官网现价页上没有，按 $0.008 算。）
 
 **注意：** 日志里不会出现搜索词和搜索结果；搜索失败不收费（已扣的点数会退回，流水原因是 `search_refund`）。
+
+### Tavily 额度用完怎么办（备选方案，还没实现）
+
+**现状：** Tavily 额度用完或出错时，后端把任何非 2xx 都当作搜索失败：退点，用户看到「暂时不可用」，不会亏，只是搜不了。Tavily 的额度用完返回 432（套餐超限）或 433（按量上限），现在和其他错误一样处理。
+
+**什么时候动手：** 看 Tavily 后台本月已用积分，到 600（免费 1000 的六成）就该排期；或者发现用户搜索老是失败。线上每月搜索次数可以这样查（只算次数，深档一次在 Tavily 算 2 积分，以 Tavily 后台为准）：
+
+```bash
+cat > /tmp/search-monthly.sql <<'SQL'
+SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
+       COUNT(*) FILTER (WHERE reason = 'search') AS charged,
+       COUNT(*) FILTER (WHERE reason = 'search_refund') AS refunded
+FROM credit_transactions
+WHERE reason IN ('search', 'search_refund')
+GROUP BY 1 ORDER BY 1 DESC LIMIT 6;
+SQL
+deploy/admin-run-sql.sh /tmp/search-monthly.sql
+```
+
+**先做最便宜的一步：** 在 Tavily 后台开按量计费（上限和告警已设）。一次快档约 $0.008（约 ¥0.06），由 15 点覆盖，不用写代码。
+
+**真要做故障切换时的方案：** 保持 `SearchService` 对外不变，内部加第二家供应商，只在收到 432/433 或连续出错时切过去，并记住「Tavily 已耗尽」一段时间，避免每次搜索先白跑一趟；备用也失败就照旧退点。动手前要先定三件事：用备用时还收 15 点吗（摘要更薄，质量可能更低）；备用供应商同样会收到用户的搜索词，要补进隐私政策；这是行为和协议的改动，先走 OpenSpec。
+
+**各家价格（2026-12-20 读的官网，以官网为准）：**
+
+| 供应商 | 每 1000 次快档 | 备注 |
+|---|---|---|
+| Tavily 按量 | $8 | 每月前 1000 积分免费；Project 月套餐 $30 买 4000 积分，几乎没便宜 |
+| Brave | $5 | 每月送 $5（约 1000 次），要绑信用卡；每条结果有 description 加最多 5 段摘录；中文效果没测过 |
+| Firecrawl | 免费版每月 1000 积分，搜索 2 积分起（约 500 次） | 不用绑卡；实测中文能用，摘要只有 40~130 字；带正文每页加 1 积分、约 13 秒，超过快档的 10 秒超时 |
+| Serper | 注册送 2500 次 | 付费价格没读到，中文没测过 |
+
+**评估过但不选的：**
+
+- DuckDuckGo 抓取：没有官方搜索接口；从公司网络请求它的 HTML 搜索页，返回 202 加反机器人验证页、0 条结果；常用的 ddgs 库只有 Python 版，issues 里「202 Ratelimit」反复出现。
+- Jina Reader：`r.jina.ai` 只是读网页，`s.jina.ai` 是搜加读；官网价格和限额页当时被公司网络拦了，没读到，匿名流量限流最严。
+- 「Tavily + Firecrawl 省 token」：现在每次进上下文的内容已有硬上限（快档 1500 字，深档 4000 字），整页正文只会更多；Firecrawl 带正文的价值是摘要里没答案时再读原页面，属于提质量，不是省 token。
+
+**月搜上万次以后再考虑：** 同城同天的问题共用搜索结果（缓存，现在日志不记搜索词，没法评估命中率），以及换更便宜的供应商。按月搜 1 万次、点数按最低 ¥0.008 算，Brave 比 Tavily 一个月大约省 ¥200，而这一万次向用户收的点数约 ¥1200。
 
 ## 支付（支付宝）
 
