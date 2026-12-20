@@ -37,7 +37,7 @@
 - [x] 6.1 （合并主分支后重装依赖再跑：75 个文件通过、1 个跳过，1024 个测试通过；lint 只有旧代码里已有的提示，协议相关文件没有）运行 `cd backend && npm test` 和后端 lint；验证：全部通过，没有新增失败
 - [x] 6.2 （2026-12-20 通过）运行 `openspec validate refine-legal-for-global-stores --strict`；验证：无错误
 - [x] 6.3 （逐条核对过；退款「已消耗」含搜索扣点、限流计数在内存里、注销清除范围不小于承诺，都对照了代码）逐条对照 `specs/legal/consent/spec.md` 的每个场景检查四份文档；验证：每个场景都能指出文档里对应的原文，对不上的要么改文档要么改规格
-- [ ] 6.4 用 `/opsx:verify` 检查实现与 change 一致，再用 `/opsx:archive` 归档；验证：`openspec/specs/legal/consent/spec.md` 里出现新增的要求，`openspec list` 不再列出本 change
+- [x] 6.4 （2026-12-20：PR #73 已合并，后端部署成功，法律相关测试 59 个全过；本次归档即这一步）用 `/opsx:verify` 检查实现与 change 一致，再用 `/opsx:archive` 归档；验证：`openspec/specs/legal/consent/spec.md` 里出现新增的要求，`openspec list` 不再列出本 change
 
 ## 7. 合入主分支（2026-12-20 主分支已有语音 V1.4 和联网搜索归档，本分支基于更早的 #57）
 
@@ -67,5 +67,5 @@
 
 **依赖别的 change：**
 
-- [ ] 8.11 `voice/input` 主规格里「音频不上传、后端无转写接口」已和实现不一致，由进行中的 `add-streaming-voice-input` 在归档时修改；验证：该 change 归档后主规格不再含这两句
+- [x] 8.11 （2026-12-20：主分支 #72 已归档 `add-streaming-voice-input`，`voice/input` 主规格里已经没有「音频不上传」「后端不提供转写接口」）`voice/input` 主规格里「音频不上传、后端无转写接口」已和实现不一致，由进行中的 `add-streaming-voice-input` 在归档时修改；验证：该 change 归档后主规格不再含这两句
 - [ ] 8.12 将来给联网搜索加备用供应商时（`deploy/README.md`「Tavily 额度用完怎么办」），备用供应商同样会收到用户的搜索词，要先走 OpenSpec，并同步改隐私政策接收方表格后升版本
