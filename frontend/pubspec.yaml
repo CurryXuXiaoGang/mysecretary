@@ -34,8 +34,9 @@ dependencies:
   # 本地 TTS（语音播报）
   flutter_tts: ^4.0.2
 
-  # 系统语音识别
-  speech_to_text: ^7.0.0
+  # 语音输入：麦克风 PCM 流 + 与后端的 WebSocket 连接
+  record: ^7.2.0
+  web_socket_channel: ^3.0.3
 
   # 系统日历写入
   device_calendar: ^4.3.2

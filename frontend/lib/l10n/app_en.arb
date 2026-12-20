@@ -106,27 +106,22 @@
   "chatInputHintNoCredits": "Not enough points. Top up first.",
   "chatNoCreditsBanner": "Out of points. Tap to top up and keep going.",
   "chatTooLong": "That's too long. Shorten it or split it into a few messages.",
-  "chatReleaseToSend": "Release to send {seconds}s",
-  "@chatReleaseToSend": {
+  "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
+  "@voiceStatusRecording": {
     "placeholders": {
       "seconds": {
         "type": "int"
       }
     }
   },
-  "chatAndroidMicTooltip": "Use the microphone on your keyboard for voice input",
-  "chatAndroidMicHint": "Tap the 🎤 microphone at the bottom right of your keyboard for voice input",
-  "chatVoiceUnavailable": "Voice input isn't available: {detail}",
-  "@chatVoiceUnavailable": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
-  "voiceUnavailable": "Voice input isn't available",
-  "voiceReasonPermission": "Speech recognition permission was denied",
-  "voicePrompt": "Speak now…",
+  "voiceStatusCancel": "Release to cancel",
+  "voiceStatusProcessing": "Processing…",
+  "voiceErrorPermission": "Microphone access is required for voice input. Please enable it in system settings.",
+  "voiceErrorBusy": "Voice service is busy. Try again later or use the keyboard.",
+  "voiceErrorNoSound": "Nothing heard. Please try again.",
+  "voiceErrorUnavailable": "Voice recognition is temporarily unavailable. Use the keyboard instead.",
+  "voiceErrorEmpty": "Couldn't catch that. Please try again.",
+  "voiceErrorLimit": "60-second limit reached",
   "chatProactiveLabel": "Smart greeting",
   "taskLevelYear": "Year",
   "taskLevelMonth": "Month",

@@ -2,10 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:speech_to_text/speech_to_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../l10n/app_language.dart';
 import '../../l10n/l10n_ext.dart';
@@ -22,6 +20,14 @@ import '../../widgets/main_scaffold.dart';
 import 'greetings.dart';
 import 'voice_locale.dart';
 import 'widgets/message_bubble.dart';
+import '../../services/voice/audio_capture.dart';
+import '../../services/voice/voice_connection.dart';
+import '../../services/voice/voice_draft.dart';
+import '../../services/voice/voice_input_controller.dart';
+import '../../services/voice/voice_protocol.dart';
+import '../../services/voice/voice_tokens.dart';
+import 'widgets/voice_mic_button.dart';
+import 'widgets/voice_status_line.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
@@ -34,26 +40,27 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   final _scrollController = ScrollController();
   final _textController = TextEditingController();
   final _tts = FlutterTts();
-  // speech_to_text（备用，部分设备可用）
-  final _stt = SpeechToText();
-  bool _sttAvailable = false;
-  // 语音识别 channel（Android Intent / iOS SFSpeechRecognizer 均走此 channel）
-  static const _speechChannel = MethodChannel('com.example.mysecretary/speech');
-  // iOS 上用原生 SFSpeechRecognizer；Android 上用系统 Intent
-  bool get _useNativeSpeech => Platform.isIOS;
-  bool _isRecording = false;
+  final _capture = RecordAudioCapture();
+  late final VoiceInputController _voice;
+  StreamSubscription<VoiceOutcome>? _voiceOutcomes;
+  final _draft = VoiceDraft();
   bool _voiceEnabled = true;
   bool _historyLoaded = false;
   bool _suppressLoadMore = false; // true when programmatically scrolling to bottom
-  Timer? _recordTimer;
-  int _recordSeconds = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _initTts();
-    _initStt();
+    _voice = VoiceInputController(
+      capture: _capture,
+      connector: WebSocketVoiceConnector(voiceSocketUri(AppConfig.apiBaseUrl)),
+      tokens: ApiVoiceTokens(),
+    );
+    _voice.state.addListener(_onVoiceState);
+    _voiceOutcomes = _voice.outcomes.listen(_onVoiceOutcome);
+    _textController.addListener(() => _draft.onTextChanged(_textController.text));
     chatTabSelectedNotifier.addListener(_onChatTabSelected);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onPageOpen();
@@ -71,39 +78,37 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     chatTabSelectedNotifier.removeListener(_onChatTabSelected);
     WidgetsBinding.instance.removeObserver(this);
     _scrollController.dispose();
+    _voice.state.removeListener(_onVoiceState);
+    _voiceOutcomes?.cancel();
+    _voice.dispose();
+    _capture.dispose();
     _textController.dispose();
     _tts.stop();
-    _stt.cancel();
-    _recordTimer?.cancel();
     super.dispose();
-  }
-
-  Future<void> _initStt() async {
-    _sttAvailable = await _stt.initialize(
-      onError: (e) => debugPrint('STT error: $e'),
-    );
-    setState(() {});
   }
 
   Future<void> _initTts() async {
     await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
     await _tts.setSpeechRate(0.55);
     await _tts.awaitSpeakCompletion(true);
-    if (Platform.isIOS) {
-      await _tts.setSharedInstance(true);
-      await _tts.setIosAudioCategory(
-        IosTextToSpeechAudioCategory.playback,
-        [
-          IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-          IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-          IosTextToSpeechAudioCategoryOptions.mixWithOthers,
-          IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
-        ],
-        IosTextToSpeechAudioMode.defaultMode,
-      );
-    }
+    if (Platform.isIOS) await _configureTtsAudioSession();
     // user 可能还未加载，在 _onPageOpen 里再同步一次
     _voiceEnabled = ref.read(authProvider).user?.voiceReplyEnabled ?? true;
+  }
+
+  // 录音会改动 iOS 的音频会话，每次录音结束后重设一次，朗读才能继续正常发声
+  Future<void> _configureTtsAudioSession() async {
+    await _tts.setSharedInstance(true);
+    await _tts.setIosAudioCategory(
+      IosTextToSpeechAudioCategory.playback,
+      [
+        IosTextToSpeechAudioCategoryOptions.allowBluetooth,
+        IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
+        IosTextToSpeechAudioCategoryOptions.mixWithOthers,
+        IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
+      ],
+      IosTextToSpeechAudioMode.defaultMode,
+    );
   }
 
   Future<void> _onPageOpen() async {
@@ -197,68 +202,60 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       );
       return;
     }
+    final inputType = _draft.takeInputType();
     _textController.clear();
-    await ref.read(chatProvider.notifier).sendMessage(text);
+    await ref.read(chatProvider.notifier).sendMessage(text, inputType: inputType);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
   }
 
-  // ---- 系统语音识别 ----
+  // ---- 语音输入 ----
 
-  // iOS：调用 SFSpeechRecognizer（原生实时识别，无弹窗，8秒静音自动结束）
-  // Android：弹出系统 RecognizerIntent 对话框
-  Future<void> _startStt() async {
-    if (_useNativeSpeech) {
-      // iOS：显示录音状态，调用原生识别
-      setState(() { _isRecording = true; _recordSeconds = 0; });
-      _recordTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-        setState(() => _recordSeconds++);
-      });
-      try {
-        final text = await recognizeSpeech(
-          _speechChannel,
-          languageCode: AppLanguage.current,
-          prompt: context.l10n.voicePrompt,
-        );
-        if (text.isNotEmpty && mounted) {
-          ref.read(chatProvider.notifier).sendMessage(text, inputType: 2);
-        }
-      } on PlatformException catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(voiceErrorMessage(context.l10n, e))),
-          );
-        }
-      } finally {
-        _recordTimer?.cancel();
-        if (mounted) setState(() { _isRecording = false; _recordSeconds = 0; });
-      }
-    } else {
-      // Android：弹出系统对话框
-      try {
-        final text = await recognizeSpeech(
-          _speechChannel,
-          languageCode: AppLanguage.current,
-          prompt: context.l10n.voicePrompt,
-        );
-        if (text.isNotEmpty && mounted) {
-          ref.read(chatProvider.notifier).sendMessage(text, inputType: 2);
-        }
-      } on PlatformException catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(voiceErrorMessage(context.l10n, e))),
-          );
-        }
-      }
+  void _onVoiceStart() {
+    unawaited(_tts.stop());
+    _draft.start(_textController.text);
+    unawaited(_voice.begin());
+  }
+
+  void _onVoiceState() {
+    final voice = _voice.state.value;
+    if (voice.phase != VoicePhase.idle) _setInputText(_draft.live(voice.text));
+    if (mounted) setState(() {});
+  }
+
+  void _onVoiceOutcome(VoiceOutcome outcome) {
+    if (Platform.isIOS) unawaited(_configureTtsAudioSession());
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final l = context.l10n;
+    switch (outcome) {
+      case VoiceCommitted(:final text, :final hitLimit):
+        _setInputText(_draft.commit(text));
+        if (hitLimit) messenger.showSnackBar(SnackBar(content: Text(l.voiceErrorLimit)));
+      case VoiceEmpty():
+        _setInputText(_draft.restore());
+        messenger.showSnackBar(SnackBar(content: Text(l.voiceErrorEmpty)));
+      case VoiceCancelled():
+        _setInputText(_draft.restore());
+      case VoiceFailed(:final failure):
+        _setInputText(_draft.restore());
+        final msg = switch (failure) {
+          VoiceFailure.permission => l.voiceErrorPermission,
+          VoiceFailure.busy => l.voiceErrorBusy,
+          VoiceFailure.idle => l.voiceErrorNoSound,
+          VoiceFailure.unavailable => l.voiceErrorUnavailable,
+        };
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 
-  // iOS 原生识别：用户主动停止时提前结束（8秒内）
-  Future<void> _stopStt() async {
-    if (_useNativeSpeech) {
-      await _speechChannel.invokeMethod('stopSpeech');
-    }
-    // Android Intent 模式无需操作
+  void _setInputText(String text) {
+    _textController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+
+  // 切后台、来电、系统弹窗都会让应用离开前台：取消本次录音
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) unawaited(_voice.cancel());
   }
 
   Future<void> _speak(String text) async {
@@ -399,6 +396,8 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
 
   Widget _buildInputArea(ChatState state, {bool isInputDisabled = false}) {
     final c = context.colors;
+    final voice = _voice.state.value;
+    final recording = voice.phase != VoicePhase.idle;
     final pillBorder = OutlineInputBorder(
       borderRadius: AppRadius.full,
       borderSide: BorderSide(color: c.border),
@@ -414,84 +413,50 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
         color: c.background,
         border: Border(top: BorderSide(color: c.border)),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // 语音输入入口
-          if (_useNativeSpeech)
-            // iOS：按下说话，松开发送
-            Listener(
-              onPointerDown: isInputDisabled ? null : (_) { _startStt(); },
-              onPointerUp: isInputDisabled ? null : (_) { _stopStt(); },
-              onPointerCancel: isInputDisabled ? null : (_) { _stopStt(); },
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _isRecording ? c.primary : Colors.transparent,
-                ),
-                child: Icon(
-                  _isRecording ? Icons.mic : Icons.mic_none,
-                  color: isInputDisabled ? c.disabled : (_isRecording ? c.onPrimary : c.textSecondary),
+          VoiceStatusLine(state: voice),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              VoiceMicButton(
+                recording: voice.phase == VoicePhase.recording,
+                cancelArmed: voice.cancelArmed,
+                busy: recording,
+                disabled: isInputDisabled,
+                onStart: _onVoiceStart,
+                onEnd: _voice.end,
+                onCancel: _voice.cancel,
+                onCancelArmedChanged: _voice.setCancelArmed,
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _textController,
+                  enabled: !isInputDisabled,
+                  readOnly: recording,
+                  maxLines: 4,
+                  minLines: 1,
+                  decoration: InputDecoration(
+                    hintText: isInputDisabled ? context.l10n.chatInputHintNoCredits : context.l10n.chatInputHint,
+                    hintStyle: isInputDisabled ? AppText.body.copyWith(color: c.disabled) : null,
+                    border: pillBorder,
+                    enabledBorder: pillBorder,
+                    disabledBorder: pillBorder,
+                    focusedBorder: pillBorder.copyWith(borderSide: BorderSide(color: c.primary, width: 1.5)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    fillColor: isInputDisabled ? c.subtle : c.card,
+                  ),
+                  onSubmitted: isInputDisabled ? null : (_) => _sendText(),
                 ),
               ),
-            )
-          else
-            Tooltip(
-              message: context.l10n.chatAndroidMicTooltip,
-              child: IconButton(
-                icon: Icon(Icons.mic_none, color: isInputDisabled ? c.disabled : c.textSecondary),
-                onPressed: isInputDisabled ? null : () => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(context.l10n.chatAndroidMicHint),
-                    duration: const Duration(seconds: 3),
-                  ),
-                ),
+              IconButton(
+                icon: state.isStreaming
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(Icons.send, color: isInputDisabled ? c.disabled : c.primary),
+                onPressed: (state.isStreaming || isInputDisabled || recording) ? null : _sendText,
               ),
-            ),
-          Expanded(
-            child: (_useNativeSpeech && _isRecording)
-                ? Container(
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: c.primarySoft,
-                      borderRadius: AppRadius.full,
-                      border: Border.all(color: c.primary.withValues(alpha: 0.4)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: c.primary)),
-                        const SizedBox(width: 8),
-                        Text(context.l10n.chatReleaseToSend(_recordSeconds), style: AppText.body.copyWith(color: c.primary)),
-                      ],
-                    ),
-                  )
-                : TextField(
-                    controller: _textController,
-                    enabled: !isInputDisabled,
-                    maxLines: 4,
-                    minLines: 1,
-                    decoration: InputDecoration(
-                      hintText: isInputDisabled ? context.l10n.chatInputHintNoCredits : context.l10n.chatInputHint,
-                      hintStyle: isInputDisabled ? AppText.body.copyWith(color: c.disabled) : null,
-                      border: pillBorder,
-                      enabledBorder: pillBorder,
-                      disabledBorder: pillBorder,
-                      focusedBorder: pillBorder.copyWith(borderSide: BorderSide(color: c.primary, width: 1.5)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      fillColor: isInputDisabled ? c.subtle : c.card,
-                    ),
-                    onSubmitted: isInputDisabled ? null : (_) => _sendText(),
-                  ),
-          ),
-          IconButton(
-            icon: state.isStreaming
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : Icon(Icons.send, color: isInputDisabled ? c.disabled : c.primary),
-            onPressed: (state.isStreaming || isInputDisabled) ? null : _sendText,
+            ],
           ),
         ],
       ),

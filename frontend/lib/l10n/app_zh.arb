@@ -106,27 +106,22 @@
   "chatInputHintNoCredits": "点数不足，请先充值",
   "chatNoCreditsBanner": "点数不足，点击充值继续使用",
   "chatTooLong": "内容太长，请精简或分成几条说",
-  "chatReleaseToSend": "松开发送 {seconds}s",
-  "@chatReleaseToSend": {
+  "voiceStatusRecording": "松开完成，上滑取消 · {seconds}s",
+  "@voiceStatusRecording": {
     "placeholders": {
       "seconds": {
         "type": "int"
       }
     }
   },
-  "chatAndroidMicTooltip": "请使用键盘上的麦克风进行语音输入",
-  "chatAndroidMicHint": "请点击键盘右下角麦克风 🎤 进行语音输入",
-  "chatVoiceUnavailable": "语音识别不可用：{detail}",
-  "@chatVoiceUnavailable": {
-    "placeholders": {
-      "detail": {
-        "type": "String"
-      }
-    }
-  },
-  "voiceUnavailable": "语音识别不可用",
-  "voiceReasonPermission": "语音识别权限被拒绝",
-  "voicePrompt": "请说话…",
+  "voiceStatusCancel": "松开取消",
+  "voiceStatusProcessing": "正在整理…",
+  "voiceErrorPermission": "需要麦克风权限才能语音输入，请在系统设置中开启",
+  "voiceErrorBusy": "语音服务繁忙，请稍后再试或改用键盘输入",
+  "voiceErrorNoSound": "没听到声音，请再说一次",
+  "voiceErrorUnavailable": "语音识别暂时不可用，请改用键盘输入",
+  "voiceErrorEmpty": "没听清，请再说一次",
+  "voiceErrorLimit": "已达到 60 秒上限",
   "chatProactiveLabel": "智能问候",
   "taskLevelYear": "年",
   "taskLevelMonth": "月",

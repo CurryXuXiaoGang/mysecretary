@@ -1,14 +1,11 @@
 package com.curryxu.mysecretary
 
 import android.Manifest
-import android.app.Activity
 import android.content.ContentUris
 import android.content.ContentValues
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
-import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
@@ -19,10 +16,8 @@ import java.util.TimeZone
 class MainActivity : FlutterActivity() {
     private val SPEECH_CHANNEL = "com.example.mysecretary/speech"
     private val CALENDAR_CHANNEL = "com.example.mysecretary/calendar"
-    private val SPEECH_REQUEST = 100
     private val CALENDAR_PERMISSION_REQUEST = 101
 
-    private var pendingSpeechResult: MethodChannel.Result? = null
     private var pendingCalendarResult: MethodChannel.Result? = null
     private var pendingCalendarEvents: List<Map<String, Any>>? = null
     // 等授权期间要记住这次同步的时间窗口，授权后才能只清理窗口内的旧事件
@@ -32,29 +27,11 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        // Speech channel
+        // 通道名沿用 speech，现在只剩 getTimezone（登录流程取系统时区）；语音识别已改为经后端转写
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getTimezone" -> result.success(TimeZone.getDefault().id)
-                    "startSpeech" -> {
-                        pendingSpeechResult = result
-                        val locale = call.argument<String>("locale") ?: "zh-CN"
-                        val prompt = call.argument<String>("prompt") ?: ""
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, locale)
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
-                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                        }
-                        try {
-                            startActivityForResult(intent, SPEECH_REQUEST)
-                        } catch (e: Exception) {
-                            pendingSpeechResult = null
-                            result.error("UNAVAILABLE", "语音识别不可用: ${e.message}", null)
-                        }
-                    }
                     else -> result.notImplemented()
                 }
             }
@@ -174,17 +151,4 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == SPEECH_REQUEST) {
-            val result = pendingSpeechResult ?: return
-            pendingSpeechResult = null
-            if (resultCode == Activity.RESULT_OK && data != null) {
-                val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                result.success(matches?.firstOrNull() ?: "")
-            } else {
-                result.success("")
-            }
-        }
-    }
 }

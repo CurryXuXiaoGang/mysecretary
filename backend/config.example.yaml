@@ -102,6 +102,19 @@ aws_ses:
   # 已在 SES 中验证的发件地址或域名下的地址
   from_address: "no-reply@your-domain.com"
 
+# ---- AWS Transcribe（聊天页「按住说话」的流式识别）----
+# 凭证不写在这里，走 AWS 默认凭证链：环境变量、AWS_PROFILE 或任务角色。
+# 需要 transcribe:StartStreamTranscription 权限。整节都可以不写，不写时用下面的默认值。
+aws_transcribe:
+  region: "ap-southeast-1"
+  # 识别哪些语言，逗号分隔（也可以写成 YAML 列表）。两种以上时 AWS 会逐段判断说的是哪种，中英混着说也能转写；
+  # 只写一种（例如 "zh-CN"）就固定用它，不做语言判断。默认 "zh-CN,en-US"。
+  languages: "zh-CN,en-US"
+  # 多语言时优先猜测的语言，要在 languages 里，否则用 languages 的第一个。可以加快开头一两个词的判断。
+  preferred_language: "zh-CN"
+  # 部分结果稳定化：low | medium | high；high 出字更快但略不准；off 关闭。
+  partial_results_stability: "medium"
+
 # ---- 支付宝 App 支付（Android 端充值）----
 # 生产模式下下面五项都必填，缺任何一项后端启动失败并点名缺哪一项；开发模式（dev_test）可以不填。
 # 沙箱联调和正式上线用同一套键，只是值不同。

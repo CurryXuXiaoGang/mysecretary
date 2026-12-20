@@ -51,7 +51,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 
 ### Android（`android/app/src/main/AndroidManifest.xml`）
 
-`INTERNET`、`RECORD_AUDIO`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`VIBRATE`、`SCHEDULE_EXACT_ALARM`（只在 Android 12 / 12L 生效）、`USE_EXACT_ALARM`（Android 13 起）。日历权限在第一次同步时动态申请；Android 上语音输入走键盘自带的麦克风，应用本身不录音。
+`INTERNET`、`RECORD_AUDIO`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`VIBRATE`、`SCHEDULE_EXACT_ALARM`（只在 Android 12 / 12L 生效）、`USE_EXACT_ALARM`（Android 13 起）。日历权限在第一次同步时动态申请；麦克风权限 `RECORD_AUDIO` 在第一次按住说话时动态申请，语音输入由应用自己录音（行为见 `openspec/specs/voice/input`）。
 
 ### 任务通知（Android）
 
@@ -63,7 +63,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api
 
 ### iOS（`ios/Runner/Info.plist`）
 
-已经写好四条用途说明：`NSSpeechRecognitionUsageDescription`（语音识别）、`NSMicrophoneUsageDescription`（麦克风）、`NSCalendarsUsageDescription` 和 `NSCalendarsFullAccessUsageDescription`（日历读写）。语音和日历的行为见 `openspec/specs/voice/input`、`openspec/specs/calendar/sync`。
+已经写好三条用途说明：`NSMicrophoneUsageDescription`（麦克风，语音输入用）、`NSCalendarsUsageDescription` 和 `NSCalendarsFullAccessUsageDescription`（日历读写）。语音和日历的行为见 `openspec/specs/voice/input`、`openspec/specs/calendar/sync`。
 
 ## 6. 最低版本
 
