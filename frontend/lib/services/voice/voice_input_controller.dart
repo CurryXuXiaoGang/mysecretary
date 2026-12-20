@@ -7,12 +7,7 @@ import 'voice_connection.dart';
 import 'voice_protocol.dart';
 import 'voice_tokens.dart';
 
-const voiceMsgPermission = '需要麦克风权限才能语音输入，请在系统设置中开启';
-const voiceMsgBusy = '语音服务繁忙，请稍后再试或改用键盘输入';
-const voiceMsgIdle = '没听到声音，请再说一次';
-const voiceMsgUnavailable = '语音识别暂时不可用，请改用键盘输入';
-const voiceMsgEmpty = '没听清，请再说一次';
-const voiceMsgLimit = '已达到 60 秒上限';
+enum VoiceFailure { permission, busy, idle, unavailable }
 
 enum VoicePhase { idle, recording, finishing }
 
@@ -52,8 +47,8 @@ class VoiceCancelled extends VoiceOutcome {
 }
 
 class VoiceFailed extends VoiceOutcome {
-  const VoiceFailed(this.message);
-  final String message;
+  const VoiceFailed(this.failure);
+  final VoiceFailure failure;
 }
 
 // 一次「按住说话」的全过程。不依赖界面：按下 begin、抬起 end、取消 cancel；
@@ -109,7 +104,7 @@ class VoiceInputController {
       final granted = await capture.ensurePermission();
       if (gen != _generation) return;
       if (!granted) {
-        _finish(gen, const VoiceFailed(voiceMsgPermission));
+        _finish(gen, const VoiceFailed(VoiceFailure.permission));
         return;
       }
 
@@ -117,7 +112,7 @@ class VoiceInputController {
       try {
         audio = await capture.start();
       } catch (_) {
-        _finish(gen, const VoiceFailed(voiceMsgUnavailable));
+        _finish(gen, const VoiceFailed(VoiceFailure.unavailable));
         return;
       }
       if (gen != _generation) {
@@ -132,7 +127,7 @@ class VoiceInputController {
         return;
       }
       if (connection == null) {
-        _finish(gen, const VoiceFailed(voiceMsgUnavailable));
+        _finish(gen, const VoiceFailed(VoiceFailure.unavailable));
         return;
       }
       _connection = connection;
@@ -143,7 +138,7 @@ class VoiceInputController {
       );
       connection.sendStart();
     } catch (_) {
-      if (gen == _generation) _finish(gen, const VoiceFailed(voiceMsgUnavailable));
+      if (gen == _generation) _finish(gen, const VoiceFailed(VoiceFailure.unavailable));
     }
   }
 
@@ -258,7 +253,7 @@ class VoiceInputController {
           text.isEmpty ? const VoiceEmpty() : VoiceCommitted(text, hitLimit: _hitLimit || reason == 'max_duration'),
         );
       case VoiceError(:final code):
-        _finish(gen, VoiceFailed(_messageForError(code)));
+        _finish(gen, VoiceFailed(_failureForError(code)));
     }
   }
 
@@ -267,7 +262,7 @@ class VoiceInputController {
     if (state.value.phase == VoicePhase.finishing) {
       _commitCurrent(gen);
     } else {
-      _finish(gen, const VoiceFailed(voiceMsgUnavailable));
+      _finish(gen, const VoiceFailed(VoiceFailure.unavailable));
     }
   }
 
@@ -277,10 +272,10 @@ class VoiceInputController {
     _finish(gen, text.isEmpty ? const VoiceEmpty() : VoiceCommitted(text, hitLimit: _hitLimit));
   }
 
-  String _messageForError(String code) => switch (code) {
-        'busy' => voiceMsgBusy,
-        'idle_timeout' => voiceMsgIdle,
-        _ => voiceMsgUnavailable,
+  VoiceFailure _failureForError(String code) => switch (code) {
+        'busy' => VoiceFailure.busy,
+        'idle_timeout' => VoiceFailure.idle,
+        _ => VoiceFailure.unavailable,
       };
 
   Future<void> _safeStop() async {

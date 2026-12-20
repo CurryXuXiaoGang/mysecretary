@@ -157,13 +157,13 @@ void main() {
     expect(h.conn.closed, isTrue);
   });
 
-  test('权限被拒绝：提示权限文案，不开始采集也不连接', () async {
+  test('权限被拒绝：结果携带 permission failure，不开始采集也不连接', () async {
     final h = Harness();
     h.capture.permission = false;
     final outcome = h.nextOutcome;
     await h.controller.begin();
     final result = await outcome as VoiceFailed;
-    expect(result.message, voiceMsgPermission);
+    expect(result.failure, VoiceFailure.permission);
     expect(h.capture.started, isFalse);
     expect(h.connector.tokensUsed, isEmpty);
     expect(h.controller.state.value.phase, VoicePhase.idle);
@@ -178,41 +178,45 @@ void main() {
     expect(h.conn.sent, ['start']);
   });
 
-  test('握手被拒两次：只重试一次，然后提示不可用', () async {
+  test('握手被拒两次：只重试一次，然后结果携带 unavailable failure', () async {
     final h = Harness();
     h.connector.failures.addAll([const VoiceHandshakeRejected(), const VoiceHandshakeRejected()]);
     final outcome = h.nextOutcome;
     await h.controller.begin();
-    expect((await outcome as VoiceFailed).message, voiceMsgUnavailable);
+    expect((await outcome as VoiceFailed).failure, VoiceFailure.unavailable);
     expect(h.tokens.refreshCount, 1);
   });
 
-  test('握手被拒但刷新令牌也失败：提示不可用，不重连', () async {
+  test('握手被拒但刷新令牌也失败：结果携带 unavailable failure，不重连', () async {
     final h = Harness();
     h.tokens.refreshOk = false;
     h.connector.failures.add(const VoiceHandshakeRejected());
     final outcome = h.nextOutcome;
     await h.controller.begin();
-    expect((await outcome as VoiceFailed).message, voiceMsgUnavailable);
+    expect((await outcome as VoiceFailed).failure, VoiceFailure.unavailable);
     expect(h.connector.tokensUsed, ['tok-1']);
   });
 
-  test('网络不通：直接提示不可用，不刷新令牌', () async {
+  test('网络不通：结果携带 unavailable failure，不刷新令牌', () async {
     final h = Harness();
     h.connector.failures.add(const VoiceNetworkFailure());
     final outcome = h.nextOutcome;
     await h.controller.begin();
-    expect((await outcome as VoiceFailed).message, voiceMsgUnavailable);
+    expect((await outcome as VoiceFailed).failure, VoiceFailure.unavailable);
     expect(h.tokens.refreshCount, 0);
   });
 
-  test('服务端错误码对应的提示文案', () async {
-    for (final entry in {'busy': voiceMsgBusy, 'idle_timeout': voiceMsgIdle, 'unavailable': voiceMsgUnavailable}.entries) {
+  test('服务端错误码映射到正确的 VoiceFailure', () async {
+    for (final entry in {
+      'busy': VoiceFailure.busy,
+      'idle_timeout': VoiceFailure.idle,
+      'unavailable': VoiceFailure.unavailable,
+    }.entries) {
       final h = Harness();
       await h.controller.begin();
       final outcome = h.nextOutcome;
       h.conn.serverSends(VoiceError(entry.key));
-      expect((await outcome as VoiceFailed).message, entry.value, reason: entry.key);
+      expect((await outcome as VoiceFailed).failure, entry.value, reason: entry.key);
       expect(h.controller.state.value.phase, VoicePhase.idle);
     }
   });
@@ -339,12 +343,12 @@ void main() {
     expect(h.conn.sent, ['start', 'stop']);
   });
 
-  test('录音中连接意外断开：提示不可用', () async {
+  test('录音中连接意外断开：结果携带 unavailable failure', () async {
     final h = Harness();
     await h.controller.begin();
     final outcome = h.nextOutcome;
     h.conn.serverCloses();
-    expect((await outcome as VoiceFailed).message, voiceMsgUnavailable);
+    expect((await outcome as VoiceFailed).failure, VoiceFailure.unavailable);
   });
 
   test('结束后可以再来一次，上一次的内容不会带过来', () async {
@@ -362,25 +366,25 @@ void main() {
     expect(h.controller.state.value.phase, VoicePhase.recording);
   });
 
-  test('采集权限检查抛异常：提示不可用，状态回到 idle，不连接', () async {
+  test('采集权限检查抛异常：结果携带 unavailable failure，状态回到 idle，不连接', () async {
     final h = Harness();
     h.capture.throwOnPermission = true;
     final outcome = h.nextOutcome;
     await h.controller.begin();
     final result = await outcome as VoiceFailed;
-    expect(result.message, voiceMsgUnavailable);
+    expect(result.failure, VoiceFailure.unavailable);
     expect(h.capture.started, isFalse);
     expect(h.connector.tokensUsed, isEmpty);
     expect(h.controller.state.value.phase, VoicePhase.idle);
   });
 
-  test('读取访问令牌抛异常：提示不可用，状态回到 idle', () async {
+  test('读取访问令牌抛异常：结果携带 unavailable failure，状态回到 idle', () async {
     final h = Harness();
     h.tokens.throwOnAccessToken = true;
     final outcome = h.nextOutcome;
     await h.controller.begin();
     final result = await outcome as VoiceFailed;
-    expect(result.message, voiceMsgUnavailable);
+    expect(result.failure, VoiceFailure.unavailable);
     expect(h.controller.state.value.phase, VoicePhase.idle);
   });
 }

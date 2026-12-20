@@ -506,47 +506,59 @@ abstract class AppLocalizations {
   /// **'内容太长，请精简或分成几条说'**
   String get chatTooLong;
 
-  /// No description provided for @chatReleaseToSend.
+  /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:
-  /// **'松开发送 {seconds}s'**
-  String chatReleaseToSend(int seconds);
+  /// **'松开完成，上滑取消 · {seconds}s'**
+  String voiceStatusRecording(int seconds);
 
-  /// No description provided for @chatAndroidMicTooltip.
+  /// No description provided for @voiceStatusCancel.
   ///
   /// In zh, this message translates to:
-  /// **'请使用键盘上的麦克风进行语音输入'**
-  String get chatAndroidMicTooltip;
+  /// **'松开取消'**
+  String get voiceStatusCancel;
 
-  /// No description provided for @chatAndroidMicHint.
+  /// No description provided for @voiceStatusProcessing.
   ///
   /// In zh, this message translates to:
-  /// **'请点击键盘右下角麦克风 🎤 进行语音输入'**
-  String get chatAndroidMicHint;
+  /// **'正在整理…'**
+  String get voiceStatusProcessing;
 
-  /// No description provided for @chatVoiceUnavailable.
+  /// No description provided for @voiceErrorPermission.
   ///
   /// In zh, this message translates to:
-  /// **'语音识别不可用：{detail}'**
-  String chatVoiceUnavailable(String detail);
+  /// **'需要麦克风权限才能语音输入，请在系统设置中开启'**
+  String get voiceErrorPermission;
 
-  /// No description provided for @voiceUnavailable.
+  /// No description provided for @voiceErrorBusy.
   ///
   /// In zh, this message translates to:
-  /// **'语音识别不可用'**
-  String get voiceUnavailable;
+  /// **'语音服务繁忙，请稍后再试或改用键盘输入'**
+  String get voiceErrorBusy;
 
-  /// No description provided for @voiceReasonPermission.
+  /// No description provided for @voiceErrorNoSound.
   ///
   /// In zh, this message translates to:
-  /// **'语音识别权限被拒绝'**
-  String get voiceReasonPermission;
+  /// **'没听到声音，请再说一次'**
+  String get voiceErrorNoSound;
 
-  /// No description provided for @voicePrompt.
+  /// No description provided for @voiceErrorUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'请说话…'**
-  String get voicePrompt;
+  /// **'语音识别暂时不可用，请改用键盘输入'**
+  String get voiceErrorUnavailable;
+
+  /// No description provided for @voiceErrorEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没听清，请再说一次'**
+  String get voiceErrorEmpty;
+
+  /// No description provided for @voiceErrorLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'已达到 60 秒上限'**
+  String get voiceErrorLimit;
 
   /// No description provided for @chatProactiveLabel.
   ///

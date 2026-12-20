@@ -226,18 +226,25 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     if (Platform.isIOS) unawaited(_configureTtsAudioSession());
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    final l = context.l10n;
     switch (outcome) {
       case VoiceCommitted(:final text, :final hitLimit):
         _setInputText(_draft.commit(text));
-        if (hitLimit) messenger.showSnackBar(const SnackBar(content: Text(voiceMsgLimit)));
+        if (hitLimit) messenger.showSnackBar(SnackBar(content: Text(l.voiceErrorLimit)));
       case VoiceEmpty():
         _setInputText(_draft.restore());
-        messenger.showSnackBar(const SnackBar(content: Text(voiceMsgEmpty)));
+        messenger.showSnackBar(SnackBar(content: Text(l.voiceErrorEmpty)));
       case VoiceCancelled():
         _setInputText(_draft.restore());
-      case VoiceFailed(:final message):
+      case VoiceFailed(:final failure):
         _setInputText(_draft.restore());
-        messenger.showSnackBar(SnackBar(content: Text(message)));
+        final msg = switch (failure) {
+          VoiceFailure.permission => l.voiceErrorPermission,
+          VoiceFailure.busy => l.voiceErrorBusy,
+          VoiceFailure.idle => l.voiceErrorNoSound,
+          VoiceFailure.unavailable => l.voiceErrorUnavailable,
+        };
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 
