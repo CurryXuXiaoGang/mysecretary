@@ -8,6 +8,7 @@ import {
   Index,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import type { PluginCardRecord } from '../../plugins/plugin-output';
 
 @Entity('chat_messages')
 @Index(['userId', 'createdAt'])
@@ -42,9 +43,8 @@ export class ChatMessage {
   @Column({ name: 'counted_in_quota', type: 'boolean', default: false })
   countedInQuota: boolean;
 
-  // Task 2.3 会把类型收紧为 PluginCardRecord[] | null
   @Column({ name: 'plugin_cards', type: 'jsonb', nullable: true })
-  pluginCards: Array<Record<string, unknown>> | null;
+  pluginCards: PluginCardRecord[] | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
