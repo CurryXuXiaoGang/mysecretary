@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 import 'auth_widgets.dart';
@@ -31,16 +32,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   // 按钮不置灰：条件没满足时点一下弹出原因。勾选同意放在最前面，它最容易被漏掉。
   String? get _sendBlockedReason {
-    if (!_agreed) return '请先勾选同意《用户协议》和《隐私政策》';
-    if (!_emailOk) return '请先输入正确的邮箱地址';
+    if (!_agreed) return context.l10n.registerAgreeFirst;
+    if (!_emailOk) return context.l10n.authEnterEmailFirst;
     return null;
   }
 
   String? get _submitError {
-    if (!_agreed) return '请先勾选同意《用户协议》和《隐私政策》';
-    if (!_emailOk) return '请输入正确的邮箱地址';
-    if (_code.text.trim().length != 6) return '请输入邮箱收到的 6 位验证码';
-    return passwordError(_password.text);
+    final l = context.l10n;
+    if (!_agreed) return l.registerAgreeFirst;
+    if (!_emailOk) return l.authEnterValidEmail;
+    if (_code.text.trim().length != 6) return l.authEnterCode;
+    return passwordError(l, _password.text);
   }
 
   Future<void> _register() async {
@@ -62,13 +64,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     if (auth.isLoggedIn) {
       context.go(isNew ? '/onboarding' : '/chat');
     } else {
-      showAuthSnack(context, auth.error ?? '注册失败，请重试');
+      showAuthSnack(context, auth.error ?? context.l10n.registerFailed);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final passwordMsg = _password.text.isEmpty ? '8–64 位，需同时包含字母和数字' : passwordError(_password.text);
+    final l = context.l10n;
+    final passwordMsg = _password.text.isEmpty ? l.authPasswordHint : passwordError(l, _password.text);
     final c = context.colors;
 
     return AuthScaffold(
@@ -76,7 +79,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       children: [
         const SizedBox(height: 24),
         Text(
-          '注册账号',
+          l.registerTitle,
           textAlign: TextAlign.center,
           style: AppText.display.copyWith(color: c.textPrimary),
         ),
@@ -89,7 +92,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           autocorrect: false,
           onChanged: (_) => setState(() {}),
           decoration: authInputDecoration(
-            label: '邮箱',
+            label: l.authEmail,
             icon: Icons.mail_outline,
             suffix: SendCodeButton(
               key: const Key('register_send_code'),
@@ -105,13 +108,13 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           keyboardType: TextInputType.number,
           maxLength: 6,
           onChanged: (_) => setState(() {}),
-          decoration: authInputDecoration(label: '邮箱验证码', icon: Icons.verified_outlined).copyWith(counterText: ''),
+          decoration: authInputDecoration(label: l.authEmailCode, icon: Icons.verified_outlined).copyWith(counterText: ''),
         ),
         const SizedBox(height: 16),
         PasswordField(
           key: const Key('register_password'),
           controller: _password,
-          label: '设置密码',
+          label: l.authSetPassword,
           helper: passwordMsg,
           onChanged: (_) => setState(() {}),
           onSubmitted: (_) => _register(),
@@ -132,7 +135,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   TextSpan(
                     style: AppText.caption.copyWith(color: c.textSecondary),
                     children: [
-                      const TextSpan(text: '我已阅读并同意'),
+                      TextSpan(text: l.registerAgreementPrefix),
                       ...legalLinkSpans(context),
                     ],
                   ),
@@ -149,7 +152,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             onPressed: _isLoading ? null : _register,
             child: _isLoading
                 ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
-                : const Text('注册并登录'),
+                : Text(l.registerSubmit),
           ),
         ),
       ],

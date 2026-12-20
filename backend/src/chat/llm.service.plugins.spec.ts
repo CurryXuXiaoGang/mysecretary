@@ -7,6 +7,9 @@ import { LlmService } from './llm.service';
 import { PluginChatBridge, toolNameFor, MAX_PLUGIN_CARDS_PER_MESSAGE } from '../plugins/plugin-chat.bridge';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
+import { SearchService } from '../search/search.service';
+import { CreditService } from '../billing/credit.service';
+import { fakeCredit, fakeSearch } from './testing/search-stubs';
 
 // 假运行时：能力调用时返回结果和可选卡片
 function makeFakeRuntime(opts: {
@@ -152,6 +155,8 @@ describe('LlmService.buildTools 追加插件工具', () => {
           { provide: ConfigService, useValue: { get: (k: string, d?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d } },
           { provide: TasksService, useValue: {} },
           { provide: UsersService, useValue: {} },
+          { provide: SearchService, useValue: fakeSearch() },
+          { provide: CreditService, useValue: fakeCredit() },
           { provide: PluginChatBridge, useValue: bridge },
         ]
       : [
@@ -159,6 +164,8 @@ describe('LlmService.buildTools 追加插件工具', () => {
           { provide: ConfigService, useValue: { get: (k: string, d?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d } },
           { provide: TasksService, useValue: {} },
           { provide: UsersService, useValue: {} },
+          { provide: SearchService, useValue: fakeSearch() },
+          { provide: CreditService, useValue: fakeCredit() },
         ];
     const module = await Test.createTestingModule({ providers }).compile();
     return module.get(LlmService);
@@ -172,13 +179,13 @@ describe('LlmService.buildTools 追加插件工具', () => {
   it('注入插件桥后 buildTools 返回 8 + 插件能力数个工具', async () => {
     const bridge = makeBridge(1);
     const svc = await buildWithBridge(bridge);
-    expect(svc.buildTools({ id: 'u1' } as any, null, [fakeProvider] as never[], [])).toHaveLength(9);
+    expect(svc.buildTools({ id: 'u1' } as any, null, 'zh', [fakeProvider] as never[], [])).toHaveLength(9);
   });
 
   it('插件桥没有能力时仍然是 8 个工具', async () => {
     const bridge = makeBridge(0);
     const svc = await buildWithBridge(bridge);
-    expect(svc.buildTools({ id: 'u1' } as any, null, [], [])).toHaveLength(8);
+    expect(svc.buildTools({ id: 'u1' } as any, null, 'zh', [], [])).toHaveLength(8);
   });
 
   it('streamChat 在 buildTools 之前调用 pluginBridge.installedFor 取插件列表', async () => {

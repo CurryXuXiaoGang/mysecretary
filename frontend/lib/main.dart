@@ -9,6 +9,8 @@ import 'services/task_reminder/task_reminder_scheduler.dart';
 import 'widgets/pending_task_opener.dart';
 import 'providers/billing_provider.dart';
 import 'providers/legal_provider.dart';
+import 'l10n/app_localizations.dart';
+import 'providers/language_provider.dart';
 import 'pages/login/login_page.dart';
 import 'pages/login/register_page.dart';
 import 'pages/login/forgot_password_page.dart';
@@ -35,6 +37,7 @@ Future<void> main() async {
 
   final container = ProviderContainer();
   ApiService().init(onSessionExpired: () => container.read(authProvider.notifier).sessionExpired());
+  await container.read(languageProvider.notifier).load();
 
   try {
     final reminders = TaskReminderScheduler.shared;
@@ -184,14 +187,19 @@ class MySecretaryApp extends ConsumerWidget {
       ],
     );
 
-    return MaterialApp.router(
-      title: '我的秘书',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      routerConfig: router,
-      builder: (context, child) => PendingTaskOpener(router: router, child: child ?? const SizedBox.shrink()),
+    return Consumer(
+      builder: (context, ref, _) => MaterialApp.router(
+        onGenerateTitle: (context) => AppLocalizations.of(context).appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: ThemeMode.system,
+        locale: ref.watch(languageProvider).locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        routerConfig: router,
+        builder: (context, child) => PendingTaskOpener(router: router, child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

@@ -38,6 +38,36 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
   }
   const ago = (interval: string) => `now() - interval '${interval}'`;
 
+  describe('联网搜索消耗点数', () => {
+    it('只做搜索也算已使用：赠送 50 点之后 4 次快档搜索（60 点）让入门包不能退', async () => {
+      await giveGift();
+      const order = await paid(100, 100);
+      for (let i = 0; i < 4; i++) expect(await svc.credit.chargeSearch(userId, 15)).toBe(true);
+
+      const [record] = await svc.refunds.listRecords(userId);
+
+      expect(record.orderId).toBe(String(order.id));
+      expect(record.refundable).toBe(false);
+      expect(record.reason).toBe('used');
+    });
+
+    it('搜索失败退回的点数不算消耗：扣了又退，订单仍然一点没用', async () => {
+      await giveGift();
+      await paid(100, 100);
+      for (let i = 0; i < 4; i++) {
+        expect(await svc.credit.chargeSearch(userId, 15)).toBe(true);
+      }
+      for (let i = 0; i < 4; i++) {
+        await svc.credit.refundSearch(userId, 15);
+      }
+
+      const [record] = await svc.refunds.listRecords(userId);
+
+      expect(record.refundable).toBe(true);
+      expect(record.reason).toBeNull();
+    });
+  });
+
   describe('listRecords（最近 10 条充值记录）', () => {
     it('只列已付款、退款中、已退款的支付宝订单，最近付款的在前，最多 10 条', async () => {
       for (let i = 0; i < 12; i++) await paid(100, 100, ago(`${12 - i} days`));

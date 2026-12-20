@@ -8,6 +8,7 @@ import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 import { MAX_PLUGIN_CARDS_PER_MESSAGE } from '../plugins/plugin-chat.bridge';
 import type { PluginCardRecord } from '../plugins/plugin-output';
+import { currentLanguage } from '../i18n/language-context';
 
 @Injectable()
 export class ChatService {
@@ -58,7 +59,7 @@ export class ChatService {
     let outputTokens = 0;
     const pluginCards: PluginCardRecord[] = [];
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, pluginCards)) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pluginCards)) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {

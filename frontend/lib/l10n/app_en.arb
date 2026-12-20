@@ -1,0 +1,494 @@
+{
+  "@@locale": "en",
+  "appName": "mysecretary",
+  "tabChat": "Chat",
+  "tabCalendar": "Calendar",
+  "tabMine": "Me",
+  "settingsLanguage": "Language",
+  "languageSheetTitle": "Choose language",
+  "errorGeneric": "Something went wrong. Please try again later.",
+  "errorNetwork": "Network connection failed. Check your connection and try again.",
+  "errorThrottled": "Too many attempts. Please try again later.",
+  "errorValidation": "Please check that everything is filled in correctly.",
+  "commonCancel": "Cancel",
+  "commonRetry": "Retry",
+  "commonConfirm": "Confirm",
+  "commonClose": "Close",
+  "commonSubmit": "Submit",
+  "commonClear": "Clear",
+  "authEmail": "Email",
+  "authEmailCode": "Email code",
+  "authPassword": "Password",
+  "authNewPassword": "New password",
+  "authSetPassword": "Set a password",
+  "authPasswordHint": "8–64 characters, with letters and numbers",
+  "authPasswordTooShort": "Password must be at least 8 characters",
+  "authPasswordTooLong": "Password can be at most 64 characters",
+  "authPasswordNeedsBoth": "Password needs both letters and numbers",
+  "authCodeSent": "Code sent. Check your email (it may be in spam).",
+  "authCodeSendFailed": "Couldn't send the code. Please try again later.",
+  "authGetCode": "Get code",
+  "authResendIn": "Resend in {seconds}s",
+  "@authResendIn": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "authEnterValidEmail": "Enter a valid email address",
+  "authEnterEmailFirst": "Enter a valid email address first",
+  "authEnterCode": "Enter the 6-digit code from your email",
+  "loginTagline": "Manage your tasks and schedule in plain language",
+  "loginSubmit": "Log in",
+  "loginPasswordRequired": "Enter your password",
+  "loginFailed": "Login failed. Please try again.",
+  "loginGoRegister": "Create an account",
+  "loginForgotPassword": "Forgot password?",
+  "loginAgreementPrefix": "By logging in, you agree to our ",
+  "legalTermsLink": "Terms of Service",
+  "legalPrivacyLink": "Privacy Policy",
+  "legalAnd": " and ",
+  "registerTitle": "Create account",
+  "registerAgreeFirst": "Please agree to the Terms of Service and Privacy Policy first",
+  "registerAgreementPrefix": "I have read and agree to the ",
+  "registerFailed": "Sign-up failed. Please try again.",
+  "registerSubmit": "Sign up and log in",
+  "forgotTitle": "Reset password",
+  "forgotEmailLabel": "Email you signed up with",
+  "forgotEmailFirst": "Enter the email you signed up with first",
+  "forgotDone": "Password reset. Log in with your new password.",
+  "forgotFailed": "Reset failed. Please try again.",
+  "forgotSubmit": "Reset password",
+  "chatGreetingEvening": "How did today go? I can sum it up for you, and we can check what to prepare for tomorrow.",
+  "chatGreetingMorningEmpty": "Good morning! Nothing planned for today yet. Tell me what you'd like to do and I'll plan it.",
+  "chatGreetingProgress": "How's it going? Anything to adjust in today's plan?",
+  "chatGreetingMorning": "Good morning! Here's your plan for today:\n{titles}{more}\n\nAnything to adjust?",
+  "@chatGreetingMorning": {
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      },
+      "more": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGreetingStartTime": " ({time})",
+  "@chatGreetingStartTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatGreetingTotal": "…{count} in total",
+  "@chatGreetingTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTimeYesterday": "Yesterday {time}",
+  "@chatTimeYesterday": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTitleStreaming": "Thinking…",
+  "chatTitleIdle": "Here whenever you need me",
+  "chatTtsOn": "Turn on voice replies",
+  "chatTtsOff": "Turn off voice replies",
+  "chatInputHint": "What would you like to plan…",
+  "chatInputHintNoCredits": "Not enough points. Top up first.",
+  "chatNoCreditsBanner": "Out of points. Tap to top up and keep going.",
+  "chatTooLong": "That's too long. Shorten it or split it into a few messages.",
+  "chatReleaseToSend": "Release to send {seconds}s",
+  "@chatReleaseToSend": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAndroidMicTooltip": "Use the microphone on your keyboard for voice input",
+  "chatAndroidMicHint": "Tap the 🎤 microphone at the bottom right of your keyboard for voice input",
+  "chatVoiceUnavailable": "Voice input isn't available: {detail}",
+  "@chatVoiceUnavailable": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceUnavailable": "Voice input isn't available",
+  "voiceReasonPermission": "Speech recognition permission was denied",
+  "voicePrompt": "Speak now…",
+  "chatProactiveLabel": "Smart greeting",
+  "taskLevelYear": "Year",
+  "taskLevelMonth": "Month",
+  "taskLevelWeek": "Week",
+  "taskLevelDay": "Day",
+  "taskLevelUnknown": "Unknown",
+  "taskLevelTask": "{level}-level task",
+  "@taskLevelTask": {
+    "placeholders": {
+      "level": {
+        "type": "String"
+      }
+    }
+  },
+  "taskStatusDone": "Done",
+  "taskStatusCancelled": "Cancelled",
+  "taskStatusNotStarted": "Not started",
+  "taskStatusInProgress": "In progress",
+  "taskStatusUnconfirmed": "Unconfirmed",
+  "calendarTitle": "My Calendar",
+  "calendarToday": "Today",
+  "calendarProgress": "{done} / {total} done",
+  "@calendarProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarTaskCount": "{count, plural, one{# item} other{# items}}",
+  "@calendarTaskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarAllDone": "All done",
+  "calendarAbout": "~{minutes} min",
+  "@calendarAbout": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "calendarCheckDone": "\"{title}\" is done. Tap to undo.",
+  "@calendarCheckDone": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarCheckUndo": "Mark \"{title}\" as done",
+  "@calendarCheckUndo": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarEmpty": "Nothing planned",
+  "calendarEmptyHint": "Add tasks by chatting",
+  "taskDetailTitle": "Task detail",
+  "taskDetailNotFound": "Task not found",
+  "taskDetailAncestorsLabel": "From",
+  "taskDetailTimeRange": "Time",
+  "taskDetailPeriodLabel": "Period",
+  "taskDetailPeriodRange": "{start} to {end}",
+  "@taskDetailPeriodRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "taskDetailEstimate": "Estimated time",
+  "taskDetailEstimateValue": "About {minutes} minutes",
+  "@taskDetailEstimateValue": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "taskDetailStatus": "Status",
+  "taskDetailLoadFailed": "Couldn't load. Please try again later.",
+  "taskDetailMarkAsDone": "Mark as done",
+  "taskDetailNotes": "Notes",
+  "taskDetailEditHint": "To edit time, title, or other details, let the assistant know in chat.",
+  "settingsDefaultNickname": "User",
+  "settingsAccountBadge": "Personal assistant account",
+  "settingsSectionAssistant": "Assistant",
+  "settingsAssistantAvatar": "Assistant avatar",
+  "settingsAssistantAvatarHint": "Tap to change the assistant's look",
+  "settingsVoiceReply": "Voice replies",
+  "settingsVoiceReplyHint": "Read replies aloud automatically",
+  "settingsHabit": "Habits the assistant remembers",
+  "settingsHabitHint": "View or clear saved preferences",
+  "settingsSectionTime": "Time preferences",
+  "settingsMorningGreeting": "Morning greeting",
+  "settingsNightSummary": "Evening summary",
+  "settingsSleepStart": "Sleep starts",
+  "settingsSleepEnd": "Sleep ends",
+  "settingsWorkStart": "Work starts",
+  "settingsWorkEnd": "Work ends",
+  "settingsSectionSystem": "System",
+  "settingsCalendarPermission": "Calendar permission",
+  "settingsCalendarPermissionHint": "Allow adding tasks to your calendar",
+  "reminderChannelName": "Task reminders",
+  "settingsReminder": "Task reminders",
+  "settingsReminderPermissionOff": "Notification permission is off",
+  "settingsReminderHint": "Notify me when a task starts",
+  "settingsOpenSystemSettings": "Open system settings",
+  "settingsExactOff": "Exact reminders are off, so notifications may be a few minutes late",
+  "settingsExactEnable": "Turn on exact reminders",
+  "settingsReminderDenied": "Notification permission wasn't granted, so task reminders are off",
+  "settingsReminderDialogBody": "Notification permission is needed to remind you when tasks start. Turn it on in system settings.",
+  "settingsGoToSettings": "Open settings",
+  "settingsSectionAbout": "About",
+  "settingsFeedback": "Feedback",
+  "settingsFeedbackHint": "Report a problem or share an idea",
+  "settingsAboutUs": "About us",
+  "legalTermsTitle": "Terms of Service",
+  "legalPrivacyTitle": "Privacy Policy",
+  "settingsSectionAccount": "Account",
+  "settingsLogout": "Log out",
+  "settingsLogoutConfirm": "Log out? You'll need to log in again.",
+  "settingsLogoutAction": "Log out",
+  "settingsDeleteAccount": "Delete account",
+  "settingsDeleteFailed": "Couldn't delete the account. Please try again later.",
+  "settingsBalance": "{balance, plural, one{# point} other{# points}}",
+  "@settingsBalance": {
+    "placeholders": {
+      "balance": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsEstimatedReplies": "≈ {count, plural, one{# AI reply} other{# AI replies}}",
+  "@settingsEstimatedReplies": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsTopUp": "Top up",
+  "settingsDeleteWarning": "Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?",
+  "settingsDeleteConfirm": "Delete account",
+  "settingsHabitEmpty": "The assistant hasn't learned your habits yet. Tell it your preferences in chat and it'll remember them.",
+  "settingsHabitClearHint": "After clearing, the assistant won't use these preferences. It'll build a new profile as you chat.",
+  "settingsHabitClearFailed": "Couldn't clear. Please try again later.",
+  "settingsHabitCleared": "Cleared saved preferences.",
+  "feedbackPublicNotice": "Content will be posted anonymously on GitHub. Do not include personal information.",
+  "feedbackBody": "Tell us about any issues or features you'd like.",
+  "feedbackCategoryBug": "Problem",
+  "feedbackCategoryIdea": "Suggestion",
+  "feedbackCategoryOther": "Other",
+  "feedbackHint": "Describe your issue or idea",
+  "feedbackSubmitFailed": "Couldn't submit. Please try again later.",
+  "feedbackSuccess": "Received, thanks for the feedback.",
+  "aboutProductName": "mysecretary",
+  "aboutTagline": "Your smart schedule assistant",
+  "aboutVersion": "App version",
+  "aboutUpdated": "Last updated",
+  "aboutUpdatedValue": "December 2026",
+  "aboutSectionProduct": "About the product",
+  "aboutProductBody": "mysecretary is a smart scheduling app built around natural conversation. Just tell the assistant your plans in everyday language and it breaks them into tasks, arranges your time, and syncs everything to your calendar.\n\nWhether it's a yearly goal, a project plan, or today's to-do list, mysecretary helps you stay on top of it.",
+  "aboutSectionFeatures": "Key features",
+  "aboutSectionContact": "Contact us",
+  "aboutFeedbackLabel": "Feedback",
+  "aboutBusinessLabel": "Business",
+  "aboutCopyright": "© 2026 mysecretary open-source project. All rights reserved.",
+  "aboutFeatureNatural": "Natural language",
+  "aboutFeatureNaturalHint": "Manage tasks by chatting",
+  "aboutFeatureBreakdown": "AI breakdown",
+  "aboutFeatureBreakdownHint": "Splits big goals into steps",
+  "aboutFeatureCalendar": "Calendar sync",
+  "aboutFeatureCalendarHint": "Tasks sync to your calendar",
+  "aboutFeatureVoice": "Voice",
+  "aboutFeatureVoiceHint": "Voice input and replies",
+  "legalLoadFailed": "Couldn't load. Check your connection.",
+  "legalAndSpaced": " and ",
+  "legalReconfirmTitle": "Terms updated",
+  "legalReconfirmBody": "We've updated our Terms of Service and Privacy Policy. Please review and confirm.",
+  "legalReconfirmRead": "Please read: ",
+  "legalReconfirmAgree": "I have read and agree to the ",
+  "legalReconfirmSubmit": "Confirm and continue",
+  "legalReconfirmFailed": "That didn't work. Please try again.",
+  "onboardingTitle": "Initial setup",
+  "onboardingTimezoneTitle": "Confirm time zone",
+  "onboardingTimezoneHint": "Make sure your schedule times are accurate",
+  "onboardingTzShanghai": "Asia/Shanghai (China Standard Time)",
+  "onboardingTzHongKong": "Asia/Hong Kong",
+  "onboardingGreetingTitle": "Set greeting times",
+  "onboardingGreetingHint": "The assistant greets you at a good time",
+  "onboardingMorningLabel": "Morning greeting threshold (earliest trigger)",
+  "onboardingNightLabel": "Evening summary (start time)",
+  "onboardingScheduleTitle": "Set time blocks",
+  "onboardingScheduleHint": "The assistant avoids these blocks when scheduling (unless you specify otherwise)",
+  "onboardingSleepPeriod": "Sleep",
+  "onboardingWorkPeriod": "Work",
+  "onboardingPeriodStart": "Start",
+  "onboardingPeriodEnd": "End",
+  "onboardingCalendarTitle": "Enable calendar sync",
+  "onboardingCalendarHint": "Tasks are synced to your calendar automatically each day when you open the app",
+  "onboardingCalendarPermTitle": "Calendar write permission",
+  "onboardingCalendarPermHint": "Only used to add today's tasks — your other calendar content is not read",
+  "onboardingCalendarGranted": "Authorized ✓",
+  "onboardingCalendarGrant": "Authorize calendar access",
+  "onboardingReminderHint": "You'll get a notification when a task starts, showing just the title",
+  "onboardingReminderEnabled": "Enabled ✓",
+  "onboardingReminderEnable": "Enable task reminders",
+  "onboardingNext": "Next",
+  "onboardingFinish": "Finish setup",
+  "onboardingSkipHint": "You can turn this on later in the Me page",
+  "avatarProgrammer": "Programmer",
+  "avatarDoctor": "Doctor",
+  "avatarPolice": "Police officer",
+  "avatarChef": "Chef",
+  "avatarArtist": "Artist",
+  "avatarTeacher": "Teacher",
+  "avatarAstronaut": "Astronaut",
+  "avatarSinger": "Singer",
+  "avatarBusiness": "Professional",
+  "avatarCat": "Cat",
+  "avatarDog": "Dog",
+  "avatarFox": "Fox",
+  "avatarPanda": "Panda",
+  "avatarBear": "Bear",
+  "avatarKoala": "Koala",
+  "avatarLion": "Lion",
+  "avatarTiger": "Tiger",
+  "avatarFrog": "Frog",
+  "avatarPenguin": "Penguin",
+  "avatarButterfly": "Butterfly",
+  "avatarDragon": "Dragon",
+  "avatarBoy": "Boy",
+  "avatarGirl": "Girl",
+  "avatarWizard": "Wizard",
+  "avatarSuperhero": "Superhero",
+  "avatarAiAssistant": "AI assistant",
+  "avatarRobotArm": "Robot arm",
+  "avatarIdea": "Idea",
+  "avatarCrystalBall": "Crystal ball",
+  "avatarStar": "Star",
+  "avatarBrain": "Brain",
+  "avatarRocket": "Rocket",
+  "avatarRainbow": "Rainbow",
+  "avatarPickUser": "Choose your avatar",
+  "avatarPickAi": "Choose the assistant's avatar",
+  "billingPageTitle": "Top up",
+  "billingSelectPackage": "Choose a package",
+  "billingPackagesFailedRetry": "Couldn't load packages. Tap to retry.",
+  "billingCurrentBalance": "Current balance",
+  "billingAlipayIcon": "A",
+  "billingPaymentMethod": "Payment method: Alipay",
+  "billingPayButton": "Pay with Alipay",
+  "billingPayButtonWithPackage": "Pay with Alipay  ¥{price} ({points} points)",
+  "@billingPayButtonWithPackage": {
+    "placeholders": {
+      "price": { "type": "String" },
+      "points": { "type": "int" }
+    }
+  },
+  "billingBalance": "{balance, plural, one{# point} other{# points}}",
+  "@billingBalance": {
+    "placeholders": {
+      "balance": { "type": "int" }
+    }
+  },
+  "billingEstimatedReplies": "≈ {count, plural, one{# AI reply} other{# AI replies}}",
+  "@billingEstimatedReplies": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "billingRecordsTitle": "Top-up history",
+  "billingRecordsSubtitle": "Last 10",
+  "billingRecordsFailedRetry": "Couldn't load history. Tap to retry.",
+  "billingRecordsEmpty": "No top-up history yet",
+  "billingRecordLine": "¥{amount} · {points} points",
+  "@billingRecordLine": {
+    "placeholders": {
+      "amount": { "type": "String" },
+      "points": { "type": "int" }
+    }
+  },
+  "billingStatusPaid": "Paid",
+  "billingStatusRefunding": "Refunding",
+  "billingStatusRefunded": "Refunded",
+  "billingBlockUsed": "Points have been used, so this can't be refunded",
+  "billingRefundExpired": "More than two months have passed, so this can't be refunded",
+  "billingBlockUnsupportedChannel": "This order doesn't support refunds",
+  "billingBlockDefault": "This can't be refunded right now",
+  "billingExplanationTitle": "How billing works",
+  "billingExplainPoint1": "Points are deducted for each AI reply based on content",
+  "billingExplainPoint2": "Points never expire",
+  "billingExplainPoint3": "New users get 50 free points on sign-up",
+  "billingRefundRulesTitle": "Refund policy",
+  "billingConfirmingPayment": "Confirming payment…",
+  "billingConfirmingHint": "This takes up to a minute. Don't leave the app.",
+  "billingAdded": "Points added: +{points}",
+  "@billingAdded": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingTopUpSuccess": "Top-up successful: +{points} points",
+  "@billingTopUpSuccess": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingPaymentCancelled": "Payment cancelled",
+  "billingPaymentFailed": "Payment didn't go through. Please try again.",
+  "billingAlipayNotInstalled": "Alipay isn't installed. Install it first to top up.",
+  "billingPaymentPending": "Payment is still being confirmed. If you paid, points will arrive once confirmed.",
+  "billingNotAvailable": "Not available yet",
+  "billingRefundDone": "Refund successful: ¥{amount} will go back to your Alipay account",
+  "@billingRefundDone": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "billingRefundPending": "Refund is being processed. The record will update when it's done.",
+  "billingRefundFailed": "Refund failed. Please try again later.",
+  "billingApplyRefund": "Request refund",
+  "billingConfirmRefund": "Confirm refund",
+  "billingRefundConfirmAmount": "Refund ¥{amount}. The money goes back to your original Alipay account.",
+  "@billingRefundConfirmAmount": {
+    "placeholders": {
+      "amount": { "type": "String" }
+    }
+  },
+  "billingRefundConfirmDeduct": "{points} points from this order will be deducted and can't be restored after the refund.",
+  "@billingRefundConfirmDeduct": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingLabelRecommended": "Best pick",
+  "billingLabelBestValue": "Best value",
+  "billingDefaultPackage": "Top-up",
+  "billingPackagePoints": "{points, plural, one{# point} other{# points}}",
+  "@billingPackagePoints": {
+    "placeholders": {
+      "points": { "type": "int" }
+    }
+  },
+  "billingOrderFailed": "Couldn't place the order. Please try again later.",
+  "billingTopUpFailed": "Top-up failed. Please try again later.",
+  "refundRule1": "A full refund is only possible within two months of payment, and only if none of the points from this top-up have been used.",
+  "refundRule2": "The refund equals the amount actually paid for the order and goes back to your original Alipay account.",
+  "refundRule3": "Bonus points are not refundable and don't count toward the refund amount.",
+  "refundRule4": "Bonus points are used first, then purchased points from earliest to latest top-up."
+}

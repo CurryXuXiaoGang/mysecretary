@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../config/app_config.dart';
+import '../l10n/app_language.dart';
 import '../models/task.dart';
 import '../models/chat_message.dart';
 import '../models/plugin.dart';
@@ -41,6 +42,7 @@ class ApiService implements BillingApi {
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
+        options.headers['Accept-Language'] = AppLanguage.current;
         final token = await _storage.read(key: 'access_token');
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';

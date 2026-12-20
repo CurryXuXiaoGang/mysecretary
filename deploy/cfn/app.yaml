@@ -168,6 +168,13 @@ Resources:
                 Action: lambda:InvokeFunction
                 # 只能调用分诊这一个函数。函数在运维栈里，应用栈不能引用运维栈的输出（反过来才行），所以按命名约定拼 ARN
                 Resource: !Sub 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${ProjectName}-error-triage'
+        - PolicyName: stream-transcribe
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: transcribe:StartStreamTranscription
+                Resource: '*'
         - !If
           - HasAiNewsBucket
           - PolicyName: read-ai-news-data

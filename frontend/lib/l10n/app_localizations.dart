@@ -1,0 +1,1999 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_zh.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('zh')
+  ];
+
+  /// No description provided for @appName.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的秘书'**
+  String get appName;
+
+  /// No description provided for @tabChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'聊天'**
+  String get tabChat;
+
+  /// No description provided for @tabCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'日历'**
+  String get tabCalendar;
+
+  /// No description provided for @tabMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的'**
+  String get tabMine;
+
+  /// No description provided for @settingsLanguage.
+  ///
+  /// In zh, this message translates to:
+  /// **'语言'**
+  String get settingsLanguage;
+
+  /// No description provided for @languageSheetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择语言'**
+  String get languageSheetTitle;
+
+  /// No description provided for @errorGeneric.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请稍后重试'**
+  String get errorGeneric;
+
+  /// No description provided for @errorNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络连接失败，请检查网络后重试'**
+  String get errorNetwork;
+
+  /// No description provided for @errorThrottled.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作太频繁，请稍后再试'**
+  String get errorThrottled;
+
+  /// No description provided for @errorValidation.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查输入内容是否完整、格式是否正确'**
+  String get errorValidation;
+
+  /// No description provided for @commonCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get commonCancel;
+
+  /// No description provided for @commonRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get commonRetry;
+
+  /// No description provided for @commonConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认'**
+  String get commonConfirm;
+
+  /// No description provided for @commonClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get commonClose;
+
+  /// No description provided for @commonSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交'**
+  String get commonSubmit;
+
+  /// No description provided for @commonClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除'**
+  String get commonClear;
+
+  /// No description provided for @authEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱'**
+  String get authEmail;
+
+  /// No description provided for @authEmailCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'邮箱验证码'**
+  String get authEmailCode;
+
+  /// No description provided for @authPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码'**
+  String get authPassword;
+
+  /// No description provided for @authNewPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'新密码'**
+  String get authNewPassword;
+
+  /// No description provided for @authSetPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置密码'**
+  String get authSetPassword;
+
+  /// No description provided for @authPasswordHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'8–64 位，需同时包含字母和数字'**
+  String get authPasswordHint;
+
+  /// No description provided for @authPasswordTooShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码至少需要 8 位'**
+  String get authPasswordTooShort;
+
+  /// No description provided for @authPasswordTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码最多 64 位'**
+  String get authPasswordTooLong;
+
+  /// No description provided for @authPasswordNeedsBoth.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码需要同时包含字母和数字'**
+  String get authPasswordNeedsBoth;
+
+  /// No description provided for @authCodeSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码已发送，请查收邮件（可能在垃圾邮件里）'**
+  String get authCodeSent;
+
+  /// No description provided for @authCodeSendFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证码发送失败，请稍后重试'**
+  String get authCodeSendFailed;
+
+  /// No description provided for @authGetCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'获取验证码'**
+  String get authGetCode;
+
+  /// No description provided for @authResendIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{seconds}s 后重发'**
+  String authResendIn(int seconds);
+
+  /// No description provided for @authEnterValidEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入正确的邮箱地址'**
+  String get authEnterValidEmail;
+
+  /// No description provided for @authEnterEmailFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先输入正确的邮箱地址'**
+  String get authEnterEmailFirst;
+
+  /// No description provided for @authEnterCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入邮箱收到的 6 位验证码'**
+  String get authEnterCode;
+
+  /// No description provided for @loginTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'用自然语言管理你的任务与日程'**
+  String get loginTagline;
+
+  /// No description provided for @loginSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录'**
+  String get loginSubmit;
+
+  /// No description provided for @loginPasswordRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入密码'**
+  String get loginPasswordRequired;
+
+  /// No description provided for @loginFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录失败，请重试'**
+  String get loginFailed;
+
+  /// No description provided for @loginGoRegister.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册新账号'**
+  String get loginGoRegister;
+
+  /// No description provided for @loginForgotPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'忘记密码？'**
+  String get loginForgotPassword;
+
+  /// No description provided for @loginAgreementPrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'登录即表示你已阅读并同意'**
+  String get loginAgreementPrefix;
+
+  /// No description provided for @legalTermsLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'《用户协议》'**
+  String get legalTermsLink;
+
+  /// No description provided for @legalPrivacyLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'《隐私政策》'**
+  String get legalPrivacyLink;
+
+  /// No description provided for @legalAnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'和'**
+  String get legalAnd;
+
+  /// No description provided for @registerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册账号'**
+  String get registerTitle;
+
+  /// No description provided for @registerAgreeFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先勾选同意《用户协议》和《隐私政策》'**
+  String get registerAgreeFirst;
+
+  /// No description provided for @registerAgreementPrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已阅读并同意'**
+  String get registerAgreementPrefix;
+
+  /// No description provided for @registerFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册失败，请重试'**
+  String get registerFailed;
+
+  /// No description provided for @registerSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册并登录'**
+  String get registerSubmit;
+
+  /// No description provided for @forgotTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置密码'**
+  String get forgotTitle;
+
+  /// No description provided for @forgotEmailLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'注册时使用的邮箱'**
+  String get forgotEmailLabel;
+
+  /// No description provided for @forgotEmailFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先输入注册时使用的邮箱'**
+  String get forgotEmailFirst;
+
+  /// No description provided for @forgotDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'密码已重置，请用新密码登录'**
+  String get forgotDone;
+
+  /// No description provided for @forgotFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置失败，请重试'**
+  String get forgotFailed;
+
+  /// No description provided for @forgotSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置密码'**
+  String get forgotSubmit;
+
+  /// No description provided for @chatGreetingEvening.
+  ///
+  /// In zh, this message translates to:
+  /// **'好的，今天的安排都完成得怎么样了？我来帮你总结一下，也可以看看明天有什么需要提前准备的。'**
+  String get chatGreetingEvening;
+
+  /// No description provided for @chatGreetingMorningEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'早上好！今天暂时还没有安排，想做点什么？告诉我，我来帮你规划。'**
+  String get chatGreetingMorningEmpty;
+
+  /// No description provided for @chatGreetingProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'现在进行到哪里了？有需要调整今天安排的吗？'**
+  String get chatGreetingProgress;
+
+  /// No description provided for @chatGreetingMorning.
+  ///
+  /// In zh, this message translates to:
+  /// **'早上好！今天有以下安排：\n{titles}{more}\n\n有什么需要调整的吗？'**
+  String chatGreetingMorning(String titles, String more);
+
+  /// No description provided for @chatGreetingStartTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'（{time}）'**
+  String chatGreetingStartTime(String time);
+
+  /// No description provided for @chatGreetingTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'…共{count}项'**
+  String chatGreetingTotal(int count);
+
+  /// No description provided for @chatTimeYesterday.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天 {time}'**
+  String chatTimeYesterday(String time);
+
+  /// No description provided for @chatTitleStreaming.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在思考…'**
+  String get chatTitleStreaming;
+
+  /// No description provided for @chatTitleIdle.
+  ///
+  /// In zh, this message translates to:
+  /// **'随时为您服务'**
+  String get chatTitleIdle;
+
+  /// No description provided for @chatTtsOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启语音播报'**
+  String get chatTtsOn;
+
+  /// No description provided for @chatTtsOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭语音播报'**
+  String get chatTtsOff;
+
+  /// No description provided for @chatInputHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'有什么想安排的…'**
+  String get chatInputHint;
+
+  /// No description provided for @chatInputHintNoCredits.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数不足，请先充值'**
+  String get chatInputHintNoCredits;
+
+  /// No description provided for @chatNoCreditsBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数不足，点击充值继续使用'**
+  String get chatNoCreditsBanner;
+
+  /// No description provided for @chatTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容太长，请精简或分成几条说'**
+  String get chatTooLong;
+
+  /// No description provided for @chatReleaseToSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'松开发送 {seconds}s'**
+  String chatReleaseToSend(int seconds);
+
+  /// No description provided for @chatAndroidMicTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'请使用键盘上的麦克风进行语音输入'**
+  String get chatAndroidMicTooltip;
+
+  /// No description provided for @chatAndroidMicHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请点击键盘右下角麦克风 🎤 进行语音输入'**
+  String get chatAndroidMicHint;
+
+  /// No description provided for @chatVoiceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别不可用：{detail}'**
+  String chatVoiceUnavailable(String detail);
+
+  /// No description provided for @voiceUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别不可用'**
+  String get voiceUnavailable;
+
+  /// No description provided for @voiceReasonPermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别权限被拒绝'**
+  String get voiceReasonPermission;
+
+  /// No description provided for @voicePrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'请说话…'**
+  String get voicePrompt;
+
+  /// No description provided for @chatProactiveLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能问候'**
+  String get chatProactiveLabel;
+
+  /// No description provided for @taskLevelYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'年'**
+  String get taskLevelYear;
+
+  /// No description provided for @taskLevelMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'月'**
+  String get taskLevelMonth;
+
+  /// No description provided for @taskLevelWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'周'**
+  String get taskLevelWeek;
+
+  /// No description provided for @taskLevelDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'日'**
+  String get taskLevelDay;
+
+  /// No description provided for @taskLevelUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知'**
+  String get taskLevelUnknown;
+
+  /// No description provided for @taskLevelTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'{level}级任务'**
+  String taskLevelTask(String level);
+
+  /// No description provided for @taskStatusDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get taskStatusDone;
+
+  /// No description provided for @taskStatusCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get taskStatusCancelled;
+
+  /// No description provided for @taskStatusNotStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'未开始'**
+  String get taskStatusNotStarted;
+
+  /// No description provided for @taskStatusInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get taskStatusInProgress;
+
+  /// No description provided for @taskStatusUnconfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'未确认'**
+  String get taskStatusUnconfirmed;
+
+  /// No description provided for @calendarTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的日历'**
+  String get calendarTitle;
+
+  /// No description provided for @calendarToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天'**
+  String get calendarToday;
+
+  /// No description provided for @calendarProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'{done} / {total} 项已完成'**
+  String calendarProgress(int done, int total);
+
+  /// No description provided for @calendarTaskCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 项安排'**
+  String calendarTaskCount(int count);
+
+  /// No description provided for @calendarAllDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部完成'**
+  String get calendarAllDone;
+
+  /// No description provided for @calendarAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'约{minutes}分钟'**
+  String calendarAbout(int minutes);
+
+  /// No description provided for @calendarCheckDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{title}」已完成，点击取消'**
+  String calendarCheckDone(String title);
+
+  /// No description provided for @calendarCheckUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记「{title}」为已完成'**
+  String calendarCheckUndo(String title);
+
+  /// No description provided for @calendarEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无安排'**
+  String get calendarEmpty;
+
+  /// No description provided for @calendarEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过聊天添加任务'**
+  String get calendarEmptyHint;
+
+  /// No description provided for @taskDetailTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务详情'**
+  String get taskDetailTitle;
+
+  /// No description provided for @taskDetailNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务不存在'**
+  String get taskDetailNotFound;
+
+  /// No description provided for @taskDetailAncestorsLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'来源链路'**
+  String get taskDetailAncestorsLabel;
+
+  /// No description provided for @taskDetailTimeRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间段'**
+  String get taskDetailTimeRange;
+
+  /// No description provided for @taskDetailPeriodLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖日期'**
+  String get taskDetailPeriodLabel;
+
+  /// No description provided for @taskDetailPeriodRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'{start} 至 {end}'**
+  String taskDetailPeriodRange(String start, String end);
+
+  /// No description provided for @taskDetailEstimate.
+  ///
+  /// In zh, this message translates to:
+  /// **'预计耗时'**
+  String get taskDetailEstimate;
+
+  /// No description provided for @taskDetailEstimateValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'约 {minutes} 分钟'**
+  String taskDetailEstimateValue(int minutes);
+
+  /// No description provided for @taskDetailStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'状态'**
+  String get taskDetailStatus;
+
+  /// No description provided for @taskDetailLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载失败，请稍后重试'**
+  String get taskDetailLoadFailed;
+
+  /// No description provided for @taskDetailMarkAsDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'标记为已完成'**
+  String get taskDetailMarkAsDone;
+
+  /// No description provided for @taskDetailNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'备注'**
+  String get taskDetailNotes;
+
+  /// No description provided for @taskDetailEditHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间、标题等修改请通过聊天告知助手'**
+  String get taskDetailEditHint;
+
+  /// No description provided for @settingsDefaultNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户'**
+  String get settingsDefaultNickname;
+
+  /// No description provided for @settingsAccountBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'私人秘书账户'**
+  String get settingsAccountBadge;
+
+  /// No description provided for @settingsSectionAssistant.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手设置'**
+  String get settingsSectionAssistant;
+
+  /// No description provided for @settingsAssistantAvatar.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书头像'**
+  String get settingsAssistantAvatar;
+
+  /// No description provided for @settingsAssistantAvatarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击更换助手形象'**
+  String get settingsAssistantAvatarHint;
+
+  /// No description provided for @settingsVoiceReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音播报'**
+  String get settingsVoiceReply;
+
+  /// No description provided for @settingsVoiceReplyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手回复时自动朗读'**
+  String get settingsVoiceReplyHint;
+
+  /// No description provided for @settingsHabit.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手记住的习惯'**
+  String get settingsHabit;
+
+  /// No description provided for @settingsHabitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看或清除助手记下的偏好'**
+  String get settingsHabitHint;
+
+  /// No description provided for @settingsSectionTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间偏好'**
+  String get settingsSectionTime;
+
+  /// No description provided for @settingsMorningGreeting.
+  ///
+  /// In zh, this message translates to:
+  /// **'晨间问候'**
+  String get settingsMorningGreeting;
+
+  /// No description provided for @settingsNightSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚间总结'**
+  String get settingsNightSummary;
+
+  /// No description provided for @settingsSleepStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠开始'**
+  String get settingsSleepStart;
+
+  /// No description provided for @settingsSleepEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠结束'**
+  String get settingsSleepEnd;
+
+  /// No description provided for @settingsWorkStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作开始'**
+  String get settingsWorkStart;
+
+  /// No description provided for @settingsWorkEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作结束'**
+  String get settingsWorkEnd;
+
+  /// No description provided for @settingsSectionSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统'**
+  String get settingsSectionSystem;
+
+  /// No description provided for @settingsCalendarPermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统日历权限'**
+  String get settingsCalendarPermission;
+
+  /// No description provided for @settingsCalendarPermissionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许写入任务到系统日历'**
+  String get settingsCalendarPermissionHint;
+
+  /// No description provided for @reminderChannelName.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务提醒'**
+  String get reminderChannelName;
+
+  /// No description provided for @settingsReminder.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务提醒'**
+  String get settingsReminder;
+
+  /// No description provided for @settingsReminderPermissionOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知权限已关闭'**
+  String get settingsReminderPermissionOff;
+
+  /// No description provided for @settingsReminderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务开始时发一条通知'**
+  String get settingsReminderHint;
+
+  /// No description provided for @settingsOpenSystemSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'去系统设置'**
+  String get settingsOpenSystemSettings;
+
+  /// No description provided for @settingsExactOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'精确提醒未开启，通知可能晚几分钟'**
+  String get settingsExactOff;
+
+  /// No description provided for @settingsExactEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'去开启精确提醒'**
+  String get settingsExactEnable;
+
+  /// No description provided for @settingsReminderDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'未授予通知权限，任务提醒未开启'**
+  String get settingsReminderDenied;
+
+  /// No description provided for @settingsReminderDialogBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要通知权限才能在任务开始时提醒你，请到系统设置里开启'**
+  String get settingsReminderDialogBody;
+
+  /// No description provided for @settingsGoToSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'去设置'**
+  String get settingsGoToSettings;
+
+  /// No description provided for @settingsSectionAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get settingsSectionAbout;
+
+  /// No description provided for @settingsFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'意见反馈'**
+  String get settingsFeedback;
+
+  /// No description provided for @settingsFeedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'遇到问题或有建议，告诉我们'**
+  String get settingsFeedbackHint;
+
+  /// No description provided for @settingsAboutUs.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于我们'**
+  String get settingsAboutUs;
+
+  /// No description provided for @legalTermsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'用户协议'**
+  String get legalTermsTitle;
+
+  /// No description provided for @legalPrivacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐私政策'**
+  String get legalPrivacyTitle;
+
+  /// No description provided for @settingsSectionAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'账户'**
+  String get settingsSectionAccount;
+
+  /// No description provided for @settingsLogout.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出登录'**
+  String get settingsLogout;
+
+  /// No description provided for @settingsLogoutConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认退出吗？退出后需重新登录'**
+  String get settingsLogoutConfirm;
+
+  /// No description provided for @settingsLogoutAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出'**
+  String get settingsLogoutAction;
+
+  /// No description provided for @settingsDeleteAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'注销账户'**
+  String get settingsDeleteAccount;
+
+  /// No description provided for @settingsDeleteFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'注销失败，请稍后重试'**
+  String get settingsDeleteFailed;
+
+  /// No description provided for @settingsBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'{balance} 点'**
+  String settingsBalance(int balance);
+
+  /// No description provided for @settingsEstimatedReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'≈ {count} 条 AI 回复'**
+  String settingsEstimatedReplies(int count);
+
+  /// No description provided for @settingsTopUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值'**
+  String get settingsTopUp;
+
+  /// No description provided for @settingsDeleteWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？'**
+  String get settingsDeleteWarning;
+
+  /// No description provided for @settingsDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认注销'**
+  String get settingsDeleteConfirm;
+
+  /// No description provided for @settingsHabitEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手还没有记住你的习惯。聊天时告诉它你的偏好，它会自己记下来。'**
+  String get settingsHabitEmpty;
+
+  /// No description provided for @settingsHabitClearHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除后助手不再带着这些内容，之后聊天时还会重新记下新的习惯。'**
+  String get settingsHabitClearHint;
+
+  /// No description provided for @settingsHabitClearFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除失败，请稍后重试'**
+  String get settingsHabitClearFailed;
+
+  /// No description provided for @settingsHabitCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清除助手记住的习惯'**
+  String get settingsHabitCleared;
+
+  /// No description provided for @feedbackPublicNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容会匿名公开在 GitHub，请勿填写个人信息'**
+  String get feedbackPublicNotice;
+
+  /// No description provided for @feedbackBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'遇到的问题或想要的功能，都可以告诉我们'**
+  String get feedbackBody;
+
+  /// No description provided for @feedbackCategoryBug.
+  ///
+  /// In zh, this message translates to:
+  /// **'问题'**
+  String get feedbackCategoryBug;
+
+  /// No description provided for @feedbackCategoryIdea.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议'**
+  String get feedbackCategoryIdea;
+
+  /// No description provided for @feedbackCategoryOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get feedbackCategoryOther;
+
+  /// No description provided for @feedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请描述你遇到的问题或建议'**
+  String get feedbackHint;
+
+  /// No description provided for @feedbackSubmitFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交失败，请稍后重试'**
+  String get feedbackSubmitFailed;
+
+  /// No description provided for @feedbackSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收到，感谢反馈'**
+  String get feedbackSuccess;
+
+  /// No description provided for @aboutProductName.
+  ///
+  /// In zh, this message translates to:
+  /// **'私人秘书'**
+  String get aboutProductName;
+
+  /// No description provided for @aboutTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'您的智能日程管理助手'**
+  String get aboutTagline;
+
+  /// No description provided for @aboutVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用版本'**
+  String get aboutVersion;
+
+  /// No description provided for @aboutUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新日期'**
+  String get aboutUpdated;
+
+  /// No description provided for @aboutUpdatedValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'2026年12月'**
+  String get aboutUpdatedValue;
+
+  /// No description provided for @aboutSectionProduct.
+  ///
+  /// In zh, this message translates to:
+  /// **'产品介绍'**
+  String get aboutSectionProduct;
+
+  /// No description provided for @aboutProductBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'私人秘书是一款以自然语言对话为核心的智能日程管理应用。您只需用日常语言告诉助手您的计划，它便会自动拆解任务、合理安排时间，并同步到您的系统日历。\n\n无论是年度目标、项目计划还是今天的待办事项，私人秘书都能帮您从容应对。'**
+  String get aboutProductBody;
+
+  /// No description provided for @aboutSectionFeatures.
+  ///
+  /// In zh, this message translates to:
+  /// **'核心功能'**
+  String get aboutSectionFeatures;
+
+  /// No description provided for @aboutSectionContact.
+  ///
+  /// In zh, this message translates to:
+  /// **'联系我们'**
+  String get aboutSectionContact;
+
+  /// No description provided for @aboutFeedbackLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'产品反馈'**
+  String get aboutFeedbackLabel;
+
+  /// No description provided for @aboutBusinessLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'商务合作'**
+  String get aboutBusinessLabel;
+
+  /// No description provided for @aboutCopyright.
+  ///
+  /// In zh, this message translates to:
+  /// **'© 2026 我的秘书开源项目  保留所有权利'**
+  String get aboutCopyright;
+
+  /// No description provided for @aboutFeatureNatural.
+  ///
+  /// In zh, this message translates to:
+  /// **'自然语言'**
+  String get aboutFeatureNatural;
+
+  /// No description provided for @aboutFeatureNaturalHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用日常对话管理任务'**
+  String get aboutFeatureNaturalHint;
+
+  /// No description provided for @aboutFeatureBreakdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 拆解'**
+  String get aboutFeatureBreakdown;
+
+  /// No description provided for @aboutFeatureBreakdownHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动分解复杂目标'**
+  String get aboutFeatureBreakdownHint;
+
+  /// No description provided for @aboutFeatureCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'日历同步'**
+  String get aboutFeatureCalendar;
+
+  /// No description provided for @aboutFeatureCalendarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务同步系统日历'**
+  String get aboutFeatureCalendarHint;
+
+  /// No description provided for @aboutFeatureVoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音交互'**
+  String get aboutFeatureVoice;
+
+  /// No description provided for @aboutFeatureVoiceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音输入与播报'**
+  String get aboutFeatureVoiceHint;
+
+  /// No description provided for @legalLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载失败，请检查网络连接'**
+  String get legalLoadFailed;
+
+  /// No description provided for @legalAndSpaced.
+  ///
+  /// In zh, this message translates to:
+  /// **' 和 '**
+  String get legalAndSpaced;
+
+  /// No description provided for @legalReconfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'协议更新'**
+  String get legalReconfirmTitle;
+
+  /// No description provided for @legalReconfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'我们更新了用户协议和隐私政策，请重新阅读并确认。'**
+  String get legalReconfirmBody;
+
+  /// No description provided for @legalReconfirmRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'请阅读：'**
+  String get legalReconfirmRead;
+
+  /// No description provided for @legalReconfirmAgree.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已阅读并同意'**
+  String get legalReconfirmAgree;
+
+  /// No description provided for @legalReconfirmSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认并继续'**
+  String get legalReconfirmSubmit;
+
+  /// No description provided for @legalReconfirmFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败，请重试'**
+  String get legalReconfirmFailed;
+
+  /// No description provided for @onboardingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'基础设置'**
+  String get onboardingTitle;
+
+  /// No description provided for @onboardingTimezoneTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认时区'**
+  String get onboardingTimezoneTitle;
+
+  /// No description provided for @onboardingTimezoneHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'确保你的日程安排时间准确'**
+  String get onboardingTimezoneHint;
+
+  /// No description provided for @onboardingTzShanghai.
+  ///
+  /// In zh, this message translates to:
+  /// **'亚洲/上海（中国标准时间）'**
+  String get onboardingTzShanghai;
+
+  /// No description provided for @onboardingTzHongKong.
+  ///
+  /// In zh, this message translates to:
+  /// **'亚洲/香港'**
+  String get onboardingTzHongKong;
+
+  /// No description provided for @onboardingGreetingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置问候时间'**
+  String get onboardingGreetingTitle;
+
+  /// No description provided for @onboardingGreetingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'助手会在合适的时间主动为你打招呼'**
+  String get onboardingGreetingHint;
+
+  /// No description provided for @onboardingMorningLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'晨间问候阈值（最早触发时间）'**
+  String get onboardingMorningLabel;
+
+  /// No description provided for @onboardingNightLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚间总结时段（开始时间）'**
+  String get onboardingNightLabel;
+
+  /// No description provided for @onboardingScheduleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置时间段'**
+  String get onboardingScheduleTitle;
+
+  /// No description provided for @onboardingScheduleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动排期时将默认避开这两个时段（除非你明确指定）'**
+  String get onboardingScheduleHint;
+
+  /// No description provided for @onboardingSleepPeriod.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡眠时段'**
+  String get onboardingSleepPeriod;
+
+  /// No description provided for @onboardingWorkPeriod.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作时段'**
+  String get onboardingWorkPeriod;
+
+  /// No description provided for @onboardingPeriodStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始'**
+  String get onboardingPeriodStart;
+
+  /// No description provided for @onboardingPeriodEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'结束'**
+  String get onboardingPeriodEnd;
+
+  /// No description provided for @onboardingCalendarTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启日历同步'**
+  String get onboardingCalendarTitle;
+
+  /// No description provided for @onboardingCalendarHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天打开 App 时，自动将当天任务同步到系统日历，无需手动设置'**
+  String get onboardingCalendarHint;
+
+  /// No description provided for @onboardingCalendarPermTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统日历写入权限'**
+  String get onboardingCalendarPermTitle;
+
+  /// No description provided for @onboardingCalendarPermHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅用于写入当天任务，不会读取你的其他日历内容'**
+  String get onboardingCalendarPermHint;
+
+  /// No description provided for @onboardingCalendarGranted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已授权 ✓'**
+  String get onboardingCalendarGranted;
+
+  /// No description provided for @onboardingCalendarGrant.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权日历权限'**
+  String get onboardingCalendarGrant;
+
+  /// No description provided for @onboardingReminderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务开始时发一条通知，只显示任务标题'**
+  String get onboardingReminderHint;
+
+  /// No description provided for @onboardingReminderEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启 ✓'**
+  String get onboardingReminderEnabled;
+
+  /// No description provided for @onboardingReminderEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启任务提醒'**
+  String get onboardingReminderEnable;
+
+  /// No description provided for @onboardingNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步'**
+  String get onboardingNext;
+
+  /// No description provided for @onboardingFinish.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成设置'**
+  String get onboardingFinish;
+
+  /// No description provided for @onboardingSkipHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'你可以稍后在\"我的\"页面重新开启此权限'**
+  String get onboardingSkipHint;
+
+  /// No description provided for @avatarProgrammer.
+  ///
+  /// In zh, this message translates to:
+  /// **'程序员'**
+  String get avatarProgrammer;
+
+  /// No description provided for @avatarDoctor.
+  ///
+  /// In zh, this message translates to:
+  /// **'医生'**
+  String get avatarDoctor;
+
+  /// No description provided for @avatarPolice.
+  ///
+  /// In zh, this message translates to:
+  /// **'警察'**
+  String get avatarPolice;
+
+  /// No description provided for @avatarChef.
+  ///
+  /// In zh, this message translates to:
+  /// **'厨师'**
+  String get avatarChef;
+
+  /// No description provided for @avatarArtist.
+  ///
+  /// In zh, this message translates to:
+  /// **'艺术家'**
+  String get avatarArtist;
+
+  /// No description provided for @avatarTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'老师'**
+  String get avatarTeacher;
+
+  /// No description provided for @avatarAstronaut.
+  ///
+  /// In zh, this message translates to:
+  /// **'宇航员'**
+  String get avatarAstronaut;
+
+  /// No description provided for @avatarSinger.
+  ///
+  /// In zh, this message translates to:
+  /// **'歌手'**
+  String get avatarSinger;
+
+  /// No description provided for @avatarBusiness.
+  ///
+  /// In zh, this message translates to:
+  /// **'商务'**
+  String get avatarBusiness;
+
+  /// No description provided for @avatarCat.
+  ///
+  /// In zh, this message translates to:
+  /// **'猫咪'**
+  String get avatarCat;
+
+  /// No description provided for @avatarDog.
+  ///
+  /// In zh, this message translates to:
+  /// **'小狗'**
+  String get avatarDog;
+
+  /// No description provided for @avatarFox.
+  ///
+  /// In zh, this message translates to:
+  /// **'狐狸'**
+  String get avatarFox;
+
+  /// No description provided for @avatarPanda.
+  ///
+  /// In zh, this message translates to:
+  /// **'熊猫'**
+  String get avatarPanda;
+
+  /// No description provided for @avatarBear.
+  ///
+  /// In zh, this message translates to:
+  /// **'小熊'**
+  String get avatarBear;
+
+  /// No description provided for @avatarKoala.
+  ///
+  /// In zh, this message translates to:
+  /// **'考拉'**
+  String get avatarKoala;
+
+  /// No description provided for @avatarLion.
+  ///
+  /// In zh, this message translates to:
+  /// **'狮子'**
+  String get avatarLion;
+
+  /// No description provided for @avatarTiger.
+  ///
+  /// In zh, this message translates to:
+  /// **'老虎'**
+  String get avatarTiger;
+
+  /// No description provided for @avatarFrog.
+  ///
+  /// In zh, this message translates to:
+  /// **'青蛙'**
+  String get avatarFrog;
+
+  /// No description provided for @avatarPenguin.
+  ///
+  /// In zh, this message translates to:
+  /// **'企鹅'**
+  String get avatarPenguin;
+
+  /// No description provided for @avatarButterfly.
+  ///
+  /// In zh, this message translates to:
+  /// **'蝴蝶'**
+  String get avatarButterfly;
+
+  /// No description provided for @avatarDragon.
+  ///
+  /// In zh, this message translates to:
+  /// **'龙'**
+  String get avatarDragon;
+
+  /// No description provided for @avatarBoy.
+  ///
+  /// In zh, this message translates to:
+  /// **'男生'**
+  String get avatarBoy;
+
+  /// No description provided for @avatarGirl.
+  ///
+  /// In zh, this message translates to:
+  /// **'女生'**
+  String get avatarGirl;
+
+  /// No description provided for @avatarWizard.
+  ///
+  /// In zh, this message translates to:
+  /// **'魔法师'**
+  String get avatarWizard;
+
+  /// No description provided for @avatarSuperhero.
+  ///
+  /// In zh, this message translates to:
+  /// **'超级英雄'**
+  String get avatarSuperhero;
+
+  /// No description provided for @avatarAiAssistant.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI助手'**
+  String get avatarAiAssistant;
+
+  /// No description provided for @avatarRobotArm.
+  ///
+  /// In zh, this message translates to:
+  /// **'机械臂'**
+  String get avatarRobotArm;
+
+  /// No description provided for @avatarIdea.
+  ///
+  /// In zh, this message translates to:
+  /// **'创意'**
+  String get avatarIdea;
+
+  /// No description provided for @avatarCrystalBall.
+  ///
+  /// In zh, this message translates to:
+  /// **'水晶球'**
+  String get avatarCrystalBall;
+
+  /// No description provided for @avatarStar.
+  ///
+  /// In zh, this message translates to:
+  /// **'明星'**
+  String get avatarStar;
+
+  /// No description provided for @avatarBrain.
+  ///
+  /// In zh, this message translates to:
+  /// **'大脑'**
+  String get avatarBrain;
+
+  /// No description provided for @avatarRocket.
+  ///
+  /// In zh, this message translates to:
+  /// **'火箭'**
+  String get avatarRocket;
+
+  /// No description provided for @avatarRainbow.
+  ///
+  /// In zh, this message translates to:
+  /// **'彩虹'**
+  String get avatarRainbow;
+
+  /// No description provided for @avatarPickUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择我的头像'**
+  String get avatarPickUser;
+
+  /// No description provided for @avatarPickAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择秘书头像'**
+  String get avatarPickAi;
+
+  /// No description provided for @billingPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值'**
+  String get billingPageTitle;
+
+  /// No description provided for @billingSelectPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择套餐'**
+  String get billingSelectPackage;
+
+  /// No description provided for @billingPackagesFailedRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'套餐加载失败，点击重试'**
+  String get billingPackagesFailedRetry;
+
+  /// No description provided for @billingCurrentBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前余额'**
+  String get billingCurrentBalance;
+
+  /// No description provided for @billingAlipayIcon.
+  ///
+  /// In zh, this message translates to:
+  /// **'支'**
+  String get billingAlipayIcon;
+
+  /// No description provided for @billingPaymentMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付方式：支付宝'**
+  String get billingPaymentMethod;
+
+  /// No description provided for @billingPayButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付宝支付'**
+  String get billingPayButton;
+
+  /// No description provided for @billingPayButtonWithPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付宝支付  ¥{price}（{points} 点）'**
+  String billingPayButtonWithPackage(String price, int points);
+
+  /// No description provided for @billingBalance.
+  ///
+  /// In zh, this message translates to:
+  /// **'{balance} 点'**
+  String billingBalance(int balance);
+
+  /// No description provided for @billingEstimatedReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'≈ {count} 条 AI 回复'**
+  String billingEstimatedReplies(int count);
+
+  /// No description provided for @billingRecordsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值记录'**
+  String get billingRecordsTitle;
+
+  /// No description provided for @billingRecordsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近 10 条'**
+  String get billingRecordsSubtitle;
+
+  /// No description provided for @billingRecordsFailedRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值记录加载失败，点击重试'**
+  String get billingRecordsFailedRetry;
+
+  /// No description provided for @billingRecordsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有充值记录'**
+  String get billingRecordsEmpty;
+
+  /// No description provided for @billingRecordLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'¥{amount} · {points} 点'**
+  String billingRecordLine(String amount, int points);
+
+  /// No description provided for @billingStatusPaid.
+  ///
+  /// In zh, this message translates to:
+  /// **'已付款'**
+  String get billingStatusPaid;
+
+  /// No description provided for @billingStatusRefunding.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款中'**
+  String get billingStatusRefunding;
+
+  /// No description provided for @billingStatusRefunded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退款'**
+  String get billingStatusRefunded;
+
+  /// No description provided for @billingBlockUsed.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数已被使用，不能退款'**
+  String get billingBlockUsed;
+
+  /// No description provided for @billingRefundExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'已超过两个月，不能退款'**
+  String get billingRefundExpired;
+
+  /// No description provided for @billingBlockUnsupportedChannel.
+  ///
+  /// In zh, this message translates to:
+  /// **'这笔订单暂不支持退款'**
+  String get billingBlockUnsupportedChannel;
+
+  /// No description provided for @billingBlockDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时不能退款'**
+  String get billingBlockDefault;
+
+  /// No description provided for @billingExplanationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'计费说明'**
+  String get billingExplanationTitle;
+
+  /// No description provided for @billingExplainPoint1.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次 AI 回复按实际内容自动扣点'**
+  String get billingExplainPoint1;
+
+  /// No description provided for @billingExplainPoint2.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数永久有效，不会过期'**
+  String get billingExplainPoint2;
+
+  /// No description provided for @billingExplainPoint3.
+  ///
+  /// In zh, this message translates to:
+  /// **'新用户注册即赠 50 点'**
+  String get billingExplainPoint3;
+
+  /// No description provided for @billingRefundRulesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款规则'**
+  String get billingRefundRulesTitle;
+
+  /// No description provided for @billingConfirmingPayment.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在确认支付结果…'**
+  String get billingConfirmingPayment;
+
+  /// No description provided for @billingConfirmingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'最长约 1 分钟，请不要退出'**
+  String get billingConfirmingHint;
+
+  /// No description provided for @billingAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数已到账，已获得 {points} 点'**
+  String billingAdded(int points);
+
+  /// No description provided for @billingTopUpSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值成功，已获得 {points} 点'**
+  String billingTopUpSuccess(int points);
+
+  /// No description provided for @billingPaymentCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消支付'**
+  String get billingPaymentCancelled;
+
+  /// No description provided for @billingPaymentFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付没有成功，请重试'**
+  String get billingPaymentFailed;
+
+  /// No description provided for @billingAlipayNotInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有检测到支付宝，请先安装支付宝后再充值'**
+  String get billingAlipayNotInstalled;
+
+  /// No description provided for @billingPaymentPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付结果还在确认中。如果你已经付款，点数会在确认后自动到账'**
+  String get billingPaymentPending;
+
+  /// No description provided for @billingNotAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂未开放'**
+  String get billingNotAvailable;
+
+  /// No description provided for @billingRefundDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款成功：¥{amount} 将退回你的支付宝账户'**
+  String billingRefundDone(String amount);
+
+  /// No description provided for @billingRefundPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款正在处理，到账后会更新记录'**
+  String get billingRefundPending;
+
+  /// No description provided for @billingRefundFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款失败，请稍后重试'**
+  String get billingRefundFailed;
+
+  /// No description provided for @billingApplyRefund.
+  ///
+  /// In zh, this message translates to:
+  /// **'申请退款'**
+  String get billingApplyRefund;
+
+  /// No description provided for @billingConfirmRefund.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认退款'**
+  String get billingConfirmRefund;
+
+  /// No description provided for @billingRefundConfirmAmount.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款 ¥{amount}，款项退回你的原支付宝账户。'**
+  String billingRefundConfirmAmount(String amount);
+
+  /// No description provided for @billingRefundConfirmDeduct.
+  ///
+  /// In zh, this message translates to:
+  /// **'将扣回这笔订单的 {points} 点，退款后不能恢复。'**
+  String billingRefundConfirmDeduct(int points);
+
+  /// No description provided for @billingLabelRecommended.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐'**
+  String get billingLabelRecommended;
+
+  /// No description provided for @billingLabelBestValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'最划算'**
+  String get billingLabelBestValue;
+
+  /// No description provided for @billingDefaultPackage.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值'**
+  String get billingDefaultPackage;
+
+  /// No description provided for @billingPackagePoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'{points} 点'**
+  String billingPackagePoints(int points);
+
+  /// No description provided for @billingOrderFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下单失败，请稍后重试'**
+  String get billingOrderFailed;
+
+  /// No description provided for @billingTopUpFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'充值失败，请稍后重试'**
+  String get billingTopUpFailed;
+
+  /// No description provided for @refundRule1.
+  ///
+  /// In zh, this message translates to:
+  /// **'付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。'**
+  String get refundRule1;
+
+  /// No description provided for @refundRule2.
+  ///
+  /// In zh, this message translates to:
+  /// **'退款金额为这笔订单的实际支付金额，退回原支付宝账户。'**
+  String get refundRule2;
+
+  /// No description provided for @refundRule3.
+  ///
+  /// In zh, this message translates to:
+  /// **'赠送的点数不能退款，也不计入可退金额。'**
+  String get refundRule3;
+
+  /// No description provided for @refundRule4.
+  ///
+  /// In zh, this message translates to:
+  /// **'点数先使用赠送的，再按充值时间由早到晚使用。'**
+  String get refundRule4;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'zh'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'zh':
+      return AppLocalizationsZh();
+  }
+
+  throw FlutterError(
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
+}

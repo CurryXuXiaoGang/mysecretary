@@ -8,6 +8,7 @@ import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/chat/widgets/message_bubble.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/l10n_host.dart';
 
 PluginCardRecord _record({String pluginId = 'ai-news'}) => PluginCardRecord(
   pluginId: pluginId,
@@ -53,7 +54,7 @@ Future<void> pumpBubble(WidgetTester tester, ChatMessage message,
       pluginsProvider.overrideWith(
           (ref) => _FakePluginsNotifier(pluginsState ?? const PluginsState())),
     ],
-    child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+    child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
   ));
   await tester.pumpAndSettle();
 }

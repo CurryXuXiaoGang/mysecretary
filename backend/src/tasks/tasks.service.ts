@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In } from 'typeorm';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
+import { t } from '../i18n/messages';
 
 @Injectable()
 export class TasksService {
@@ -130,9 +131,9 @@ export class TasksService {
       { status: completed ? 2 : 1 },
     );
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
-    if (!task) throw new NotFoundException('任务不存在');
+    if (!task) throw new NotFoundException(t('task.notFound'));
     if (result.affected) return task;
-    throw new BadRequestException(task.level !== 4 ? '只有日级任务可以勾选完成' : '已取消的任务不能勾选完成');
+    throw new BadRequestException(task.level !== 4 ? t('task.onlyDayCheckable') : t('task.cancelledNotCheckable'));
   }
 
   async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<void> {

@@ -4,6 +4,8 @@ import '../models/plugin_page.dart';
 import '../services/api_service.dart';
 import 'calendar_provider.dart';
 
+typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content, {int inputType});
+
 class ChatState {
   final List<ChatMessage> messages;
   final bool isLoading;
@@ -13,6 +15,7 @@ class ChatState {
   final String? errorCode; // e.g. 'insufficient_credits'
   final bool hasMore;
   final String? pendingSpeech; // 流式完成后待播报的文字，消费后置 null
+  final String? statusMessage; // 联网搜索等进度提示，只在流式期间显示在顶部状态行
 
   const ChatState({
     this.messages = const [],
@@ -23,7 +26,12 @@ class ChatState {
     this.errorCode,
     this.hasMore = true,
     this.pendingSpeech,
+    this.statusMessage,
   });
+
+  // 顶部状态行文案：thinking/ready 由调用方传入本地化字符串，服务端下发的 statusMessage 原样显示
+  String headerStatusLabel(String thinking, String ready) =>
+      isStreaming ? (statusMessage ?? thinking) : ready;
 
   ChatState copyWith({
     List<ChatMessage>? messages,
@@ -34,8 +42,10 @@ class ChatState {
     String? errorCode,
     bool? hasMore,
     String? pendingSpeech,
+    String? statusMessage,
     bool clearPendingSpeech = false,
     bool clearError = false,
+    bool clearStatus = false,
   }) =>
       ChatState(
         messages: messages ?? this.messages,
@@ -46,14 +56,18 @@ class ChatState {
         errorCode: clearError ? null : errorCode,
         hasMore: hasMore ?? this.hasMore,
         pendingSpeech: clearPendingSpeech ? null : (pendingSpeech ?? this.pendingSpeech),
+        statusMessage: clearStatus ? null : (statusMessage ?? this.statusMessage),
       );
 }
 
 class ChatNotifier extends StateNotifier<ChatState> {
-  ChatNotifier({this.onMessageDone}) : super(const ChatState());
+  ChatNotifier({this.onMessageDone, ChatSendStream? sendStream})
+      : _sendStream = sendStream ?? ApiService().sendMessage,
+        super(const ChatState());
 
   final _api = ApiService();
   final Future<void> Function()? onMessageDone;
+  final ChatSendStream _sendStream;
 
   Future<void> loadHistory({bool refresh = false}) async {
     if (state.isLoading) return;
@@ -94,30 +108,37 @@ class ChatNotifier extends StateNotifier<ChatState> {
       messages: [...state.messages, userMsg],
       isStreaming: true,
       streamingContent: '',
+      clearStatus: true,
     );
 
     String accumulated = '';
     try {
-      await for (final chunk in _api.sendMessage(content, inputType: inputType)) {
-        if (chunk['type'] == 'text') {
+      await for (final chunk in _sendStream(content, inputType: inputType)) {
+        final type = chunk['type'];
+        if (type == 'text') {
           accumulated += chunk['content'] as String? ?? '';
-          state = state.copyWith(streamingContent: accumulated);
-        } else if (chunk['type'] == 'error') {
+          state = state.copyWith(streamingContent: accumulated, clearStatus: true);
+        } else if (type == 'status') {
+          final message = chunk['message'] as String?;
+          if (message != null && message.isNotEmpty) state = state.copyWith(statusMessage: message);
+        } else if (type == 'error') {
           final code = chunk['code'] as String?;
           state = state.copyWith(
             isStreaming: false,
             streamingContent: '',
             error: chunk['message'] as String?,
             errorCode: code,
+            clearStatus: true,
           );
           return;
-        } else if (chunk['type'] == 'done') {
+        } else if (type == 'done') {
           // 停止流式，记录待播报内容，再刷新历史
           state = state.copyWith(
             isStreaming: false,
             streamingContent: '',
             pendingSpeech: accumulated.isNotEmpty ? accumulated : null,
             clearError: true,
+            clearStatus: true,
           );
           await loadHistory(refresh: true);
           await onMessageDone?.call();
@@ -129,6 +150,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
         isStreaming: false,
         streamingContent: '',
         error: e.toString(),
+        clearStatus: true,
       );
     }
   }

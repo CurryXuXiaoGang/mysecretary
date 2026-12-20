@@ -16,6 +16,7 @@ import 'package:mysecretary/theme/app_theme.dart';
 import 'support/auth_fakes.dart';
 import 'support/billing_fakes.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
 
 PluginSummary _plugin({String id = 'ai-news'}) => PluginSummary(
@@ -132,7 +133,7 @@ void main() {
           pluginsProvider.overrideWith(
               (ref) => _FakePluginsNotifier(PluginsState(plugins: plugins))),
         ],
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
       ));
       await tester.pumpAndSettle();
     }
