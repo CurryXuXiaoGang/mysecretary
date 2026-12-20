@@ -26,8 +26,12 @@ export class PluginsController {
     return providers.map(p => toSummary(p.manifest, installedIds.has(p.manifest.id)));
   }
 
-  // 注意：GET /plugins/daily-cards（Task 1.6）必须在此方法之前注册，以免被 ':id' 拦截
-  // Task 1.6 在 getAll 和 getOne 之间插入 @Get('daily-cards') 方法
+  // ⚠️ 此方法必须声明在 @Get(':id') 之前，否则 Express 会把 /daily-cards 当成插件编号
+  @Get('daily-cards')
+  @ApiOperation({ summary: '获取所有已安装且有每日卡片的插件卡片，单个出错只少那张' })
+  async getDailyCards(@CurrentUser() user: User) {
+    return this.runtime.dailyCards(user);
+  }
 
   @Get(':id')
   @ApiOperation({ summary: '获取插件详情（含安装状态）' })
