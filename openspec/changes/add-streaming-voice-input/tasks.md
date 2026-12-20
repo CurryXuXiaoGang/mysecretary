@@ -50,3 +50,4 @@
 - [x] 9.4 隐私政策中英文都加语音条款，四份协议升到 V1.4（2026-12-20）。验证：`npx vitest run src/legal` 通过（含中英文结构一一对应、英文版无汉字、版本号等于发布日）
 - [x] 9.5 评审后的两处修复：录音或整理期间麦克风按钮忽略新的按下（被忽略的按下，它的抬起和系统取消也不往外传）；`VoiceSession` 在开流超过 10 秒仍未就绪时推 `unavailable` 并释放名额。验证：`flutter test test/voice_mic_button_test.dart` 和 `npx vitest run src/voice/voice-session.spec.ts` 通过
 - [x] 9.6 合入后的全量验证和独立评审。验证：后端 `npm test`、`npm run build`，前端 `flutter test`、`dart analyze` 通过；评审提出的 critical、important 问题都已处理
+- [x] 9.7 修复上线后每次松手都「没听清」和提示条盖住麦克风：AWS 要收到第一段音频才回应，引擎的 `open` 却等它回应才让音频进来，两边互相等；改为 `open` 立即返回，开流失败和开始送音频后 10 秒无回应都通过 `onError` 报告。提示条改为浮在输入区上方，新一次按下时收起旧提示。验证：`npx vitest run src/voice` 通过，其中用「收到第一段音频才回应」的假 AWS 做回归；`flutter test test/voice_message_test.dart` 通过（含点麦克风不被提示条拦截）；用 Polly 合成的普通话、英文、中英混说音频，经真实 WebSocket 客户端、网关、引擎打到真实 AWS，都收到 `done` 且有文字（`VOICE_SMOKE_PCM=... npx vitest run src/voice/real-aws.smoke.spec.ts`）
