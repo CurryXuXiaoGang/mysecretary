@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/chat_message.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/avatar_widget.dart';
+import 'package:go_router/go_router.dart';
+import '../../../models/plugin_page.dart';
+import '../../../providers/plugins_provider.dart';
+import '../../plugins/widgets/plugin_chat_card_view.dart';
 
 class MessageBubble extends ConsumerWidget {
   final ChatMessage message;
@@ -59,7 +63,17 @@ class MessageBubble extends ConsumerWidget {
                     ),
                     const SizedBox(height: 4),
                   ],
-                  _buildContent(context, isUser),
+                  // 每日卡片消息且内容为空时不渲染文字区域
+                  if (!message.isPluginDailyCard || message.content.isNotEmpty)
+                    _buildContent(context, isUser),
+                  if (message.pluginCards != null && message.pluginCards!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    for (final record in message.pluginCards!)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: _buildPluginCard(context, ref, record),
+                      ),
+                  ],
                   const SizedBox(height: 4),
                   Text(
                     _formatTime(message.createdAt),
@@ -152,6 +166,26 @@ class MessageBubble extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+
+  Widget _buildPluginCard(
+      BuildContext context, WidgetRef ref, PluginCardRecord record) {
+    // 判断是否已安装，决定"打开插件"跳转到插件页还是详情页
+    final isInstalled = ref
+        .watch(pluginsProvider)
+        .installed
+        .any((p) => p.id == record.pluginId);
+    return PluginChatCardView(
+      record: record,
+      dailyCard: message.isPluginDailyCard,
+      onOpenPlugin: () {
+        if (isInstalled) {
+          context.push('/plugin/${record.pluginId}');
+        } else {
+          context.push('/plugins/${record.pluginId}');
+        }
+      },
     );
   }
 
