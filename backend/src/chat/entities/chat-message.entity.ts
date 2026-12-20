@@ -42,6 +42,10 @@ export class ChatMessage {
   @Column({ name: 'counted_in_quota', type: 'boolean', default: false })
   countedInQuota: boolean;
 
+  // Task 2.3 会把类型收紧为 PluginCardRecord[] | null
+  @Column({ name: 'plugin_cards', type: 'jsonb', nullable: true })
+  pluginCards: Array<Record<string, unknown>> | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 }

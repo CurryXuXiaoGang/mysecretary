@@ -30,6 +30,8 @@ import { UserCredits } from './billing/entities/user-credits.entity';
 import { CreditTransaction } from './billing/entities/credit-transaction.entity';
 import { BatchComputeLog } from './batch-compute/entities/batch-compute-log.entity';
 import { CalendarSyncAck } from './calendar-sync/entities/calendar-sync-ack.entity';
+import { PluginInstallation } from './plugins/entities/plugin-installation.entity';
+import { AiNewsDigest } from './plugins/ai-news/entities/ai-news-digest.entity';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { HealthController } from './health/health.controller';
 
@@ -68,6 +70,8 @@ import { HealthController } from './health/health.controller';
           CalendarSyncAck,
           LegalDocument,
           UserFeedback,
+          PluginInstallation,
+          AiNewsDigest,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         logging: configService.get<string>('app.env') === 'development',
