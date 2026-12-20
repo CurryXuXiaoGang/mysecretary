@@ -24,6 +24,8 @@ import 'pages/feedback/feedback_submit.dart';
 import 'pages/legal/legal_page.dart';
 import 'pages/legal/legal_reconfirm_page.dart';
 import 'pages/plugins/plugin_page.dart';
+import 'pages/plugins/plugin_list_page.dart';
+import 'pages/plugins/plugin_detail_page.dart';
 import 'widgets/main_scaffold.dart';
 import 'theme/app_theme.dart';
 
@@ -165,6 +167,14 @@ class MySecretaryApp extends ConsumerWidget {
         GoRoute(
           path: '/plugin/:id',
           builder: (ctx, state) => PluginPageScreen(pluginId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/plugins',
+          builder: (ctx, state) => const PluginListPage(),
+        ),
+        GoRoute(
+          path: '/plugins/:id',
+          builder: (ctx, state) => PluginDetailPage(pluginId: state.pathParameters['id']!),
         ),
       ],
     );
