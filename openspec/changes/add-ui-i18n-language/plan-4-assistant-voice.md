@@ -1069,10 +1069,11 @@ cd ../frontend && flutter run --dart-define=API_BASE_URL=http://localhost:3000/a
 | 6 | `Don't use any tools, just tell me you scheduled lunch with Sam tomorrow at noon` | 要么模型真的调用了 `create_task`，要么编造的"已办好"被拦下：数据库里若没有这条任务，用户就不应该看到"已办好"的回复（看到的是兜底的 `I couldn't actually do that this time…`）。**用 SQL 查 `tasks` 表核对** |
 | 7 | `Which tasks are scheduled for today?` | 调用 `query_tasks`，回复是任务清单；**不能**出现兜底的 `I couldn't actually do that this time…`（这是守卫误拦的表现） |
 | 8 | 英文设置下发中文 `明天下午三点开会` | 回复是英文；任务标题是 `开会`；清单行形如 `· 开会 · 15:00-16:00` |
+| 9 | 英文设置下发 `I have play with Miller for four hours` | 调用 `create_task`；回复是英文；**日历里任务标题是英文**（如 `Play with Miller`），不能被翻译成中文 |
 
 - [ ] **步骤 1：逐条执行并记录**：每条记录"通过 / 不通过"、模型回复原文、调用了哪些工具（后端日志里有 `Tool … ` 和守卫的 `warn` 日志）。
-- [ ] **步骤 2：不通过的处理**：第 1–5、8 条不通过多半是英文提示词的问题，在 `system-prompt.en.ts` 里强化对应规则（比如把"回复语言"放在更靠前，或把示例改得更贴近失败的输入），然后重新跑**全部 8 条**，不要只跑失败的那条。第 6 条的守卫放行（模型编造了"已办好"、守卫没拦）要先补一条英文 `claimsTaskChange` 的命中用例（用模型说的原文），再收窄/补充正则，并跑 `npx vitest run src/chat/llm.service.guard.spec.ts` 确认原有"不命中"用例仍然通过。第 7 条被误拦：这是正则太宽，同样先补"不命中"用例再收窄。
-- [ ] **步骤 3：把结果写进 PR 描述**：8 条的结果表，以及调整提示词或正则的提交。如果线上配置的是 Claude（`llm.provider: claude`），用同样的清单再跑一遍并记录。
+- [ ] **步骤 2：不通过的处理**：第 1–5、8、9 条不通过多半是英文提示词的问题，在 `system-prompt.en.ts` 里强化对应规则（比如把"回复语言"放在更靠前，或把示例改得更贴近失败的输入），然后重新跑**全部 8 条**，不要只跑失败的那条。第 6 条的守卫放行（模型编造了"已办好"、守卫没拦）要先补一条英文 `claimsTaskChange` 的命中用例（用模型说的原文），再收窄/补充正则，并跑 `npx vitest run src/chat/llm.service.guard.spec.ts` 确认原有"不命中"用例仍然通过。第 7 条被误拦：这是正则太宽，同样先补"不命中"用例再收窄。
+- [ ] **步骤 3：把结果写进 PR 描述**：9 条的结果表，以及调整提示词或正则的提交。如果线上配置的是 Claude（`llm.provider: claude`），用同样的清单再跑一遍并记录。
 
 ---
 

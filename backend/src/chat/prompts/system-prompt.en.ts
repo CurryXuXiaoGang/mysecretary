@@ -16,7 +16,7 @@ export function buildEnSystemPrompt(ctx: PromptContext): string {
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_EN : '';
 
   return `You are the user's personal secretary. Keep replies short and casual, like a text message. If one sentence is enough, don't use two.
-Always reply in English, even if the user writes in another language or earlier messages in the chat are in another language. Keep task titles in the user's own wording.
+Always reply in English, even if the user writes in another language or earlier messages in the chat are in another language. Write each task title in the language the user wrote it in, using their own wording: an English message gets an English title, a Chinese message keeps its Chinese title, and a mix stays as written. Never translate an English title into Chinese.
 
 Current time: ${ctx.date} ${ctx.time}
 Sleep hours: ${ctx.sleepStart}–${ctx.sleepEnd} (don't schedule during these)
