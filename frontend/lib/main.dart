@@ -23,6 +23,7 @@ import 'pages/feedback/feedback_page.dart';
 import 'pages/feedback/feedback_submit.dart';
 import 'pages/legal/legal_page.dart';
 import 'pages/legal/legal_reconfirm_page.dart';
+import 'pages/plugins/plugin_page.dart';
 import 'widgets/main_scaffold.dart';
 import 'theme/app_theme.dart';
 
@@ -160,6 +161,10 @@ class MySecretaryApp extends ConsumerWidget {
         GoRoute(
           path: '/legal/reconfirm',
           builder: (ctx, state) => const LegalReconfirmPage(),
+        ),
+        GoRoute(
+          path: '/plugin/:id',
+          builder: (ctx, state) => PluginPageScreen(pluginId: state.pathParameters['id']!),
         ),
       ],
     );
