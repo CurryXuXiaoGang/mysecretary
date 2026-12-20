@@ -125,6 +125,11 @@ void main() {
       expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
     });
 
+    testWidgets('未安装插件显示"安装"标签', (tester) async {
+      await pumpList(tester, [makePluginSummary(installed: false)]);
+      expect(find.text('安装'), findsOneWidget);
+    });
+
     testWidgets('needsAccount=true 时显示"需要连接账号"标签', (tester) async {
       await pumpList(tester, [makePluginSummary(needsAccount: true)]);
       expect(find.text('需要连接账号'), findsOneWidget);

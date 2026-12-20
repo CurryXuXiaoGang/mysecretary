@@ -51,6 +51,9 @@ class PluginListPage extends ConsumerWidget {
                   if (plugin.installed) ...[
                     const SizedBox(width: 6),
                     Icon(Icons.check_circle_outline, color: c.success, size: 18),
+                  ] else ...[
+                    const SizedBox(width: 6),
+                    Text('安装', style: AppText.caption.copyWith(color: c.textWeak)),
                   ],
                 ],
               ),
