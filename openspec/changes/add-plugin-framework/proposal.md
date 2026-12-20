@@ -20,6 +20,7 @@
   - 由模型为每个用户单独挑出几条，每条写一句话并附原文链接，按输出 token 扣该用户的点数，扣点公式和聊天相同。
   - 只有装了插件的用户，每天第一次打开聊天页时才会看到一张"今日 AI 新闻"卡片。在聊天里问秘书"今天有什么 AI 新闻"，也会得到同一份内容。
 - 注销账号时，一并清除插件安装记录和每日AI新闻的生成记录。
+- 中英文：插件的登记表文字、页面、卡片和报错都有中文和英文，按请求语言返回。每日AI新闻按请求语言生成，当天已生成的那一份不因换语言重新生成。
 
 不做的事：
 
@@ -44,7 +45,7 @@
 
 ### Modified Capabilities
 
-- `chat/llm-tools`: 「向模型提供的工具目录」从"仅以下 8 个工具"改为"8 个固定工具，加上当前用户已安装插件的能力"。
+- `chat/llm-tools`: 「向模型提供的工具目录」以联网搜索那版（`add-web-search`）为基础：8 个固定工具、联网搜索启用时的 `web_search`，再加上当前用户已安装插件的能力。
 - `chat/streaming-reply`: 「消息持久化」增加助手消息上的插件卡片，历史接口随消息返回。SSE 帧类型不变。
 - `user/profile-settings`: 「账户注销」的清除范围增加插件安装记录和每日AI新闻生成记录。"我的"页的插件分区是新入口，写在 `plugin/catalog` 里，不改「设置页面可操作的项目」。
 
@@ -52,7 +53,8 @@
 
 - 后端：
   - 新增 `backend/src/plugins/` 模块，包括插件目录、运行时（调用插件方并检查输出）、控制器和每日AI新闻插件。
-  - `backend/src/chat/llm.service.ts` 按用户追加插件工具和系统提示段落，并收集本轮插件卡片；`chat.service.ts` 把卡片随助手消息保存。
+  - `backend/src/chat/llm.service.ts` 按用户追加插件工具，并收集本轮插件卡片；`backend/src/chat/prompts/` 的中英文两份模板插入"已安装插件"一节；`chat.service.ts` 把卡片随助手消息保存。
+  - `backend/src/i18n/messages.ts` 增加插件的报错和每日AI新闻的固定文字。
   - `backend/src/users/account-purge.service.ts` 的清除列表增加新表。
   - 新增依赖 `@aws-sdk/client-s3`，用来读 ai-daily 的桶。
 - 数据库：新表 `plugin_installations`、`plugin_ai_news_digests`；`chat_messages` 增加可空列 `plugin_cards`。生产要跑新的迁移文件，并登记进 `deploy/README.md`。
@@ -62,5 +64,7 @@
   - 改动：聊天页（左上角按钮、抽屉、每日卡片）、`message_bubble.dart`（插件卡片渲染）、`chat_message.dart`、`api_service.dart`、`chat_provider.dart`、`main.dart`（新路由）、`settings_page.dart`。
   - 新增：插件列表页、详情页、通用插件页，以及积木渲染组件。
   - 新增依赖：`url_launcher`，用系统浏览器打开新闻原文。
+  - 插件相关的界面文字进 `lib/l10n/app_zh.arb`、`app_en.arb`。
 - 文档：`docs/architecture.md`、`docs/agent-architecture.md`（工具目录、插件卡片）、`docs/database.md`（新表）、`docs/configuration.md`、`README.md` 的功能概览。
+- 依赖：`add-web-search` 和 `add-ui-i18n-language` 已经合入 main，本变更归档时要排在它们之后。
 - 上线：先发后端（含迁移和权限），再发客户端。老客户端解析历史消息时忽略不认识的 `pluginCards` 字段，只显示文字，不受影响。
