@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../models/plugin.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_error.dart';
@@ -14,12 +15,13 @@ class PluginsManagePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final installed = ref.watch(pluginsProvider).installed;
     final c = context.colors;
+    final l = context.l10n;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('已安装的插件')),
+      appBar: AppBar(title: Text(l.pluginsInstalledTitle)),
       body: installed.isEmpty
           ? Center(
-              child: Text('还没有安装插件',
+              child: Text(l.pluginsEmpty,
                   style: AppText.body.copyWith(color: c.textWeak)))
           : ListView.builder(
               itemCount: installed.length,
@@ -33,7 +35,7 @@ class PluginsManagePage extends ConsumerWidget {
                   trailing: TextButton(
                     onPressed: () => _uninstall(context, ref, p),
                     style: TextButton.styleFrom(foregroundColor: c.danger),
-                    child: const Text('卸载'),
+                    child: Text(l.pluginUninstall),
                   ),
                 );
               },
@@ -43,16 +45,17 @@ class PluginsManagePage extends ConsumerWidget {
 
   Future<void> _uninstall(
       BuildContext context, WidgetRef ref, PluginSummary plugin) async {
+    final l = context.l10n;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('卸载 ${plugin.name}'),
-        content: const Text('卸载后，这个插件为你保存的数据会被删除'),
+        title: Text(l.pluginUninstallTitle(plugin.name)),
+        content: Text(l.pluginUninstallConfirm),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+              onPressed: () => Navigator.pop(ctx, false), child: Text(l.commonCancel)),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true), child: const Text('卸载')),
+              onPressed: () => Navigator.pop(ctx, true), child: Text(l.pluginUninstall)),
         ],
       ),
     );

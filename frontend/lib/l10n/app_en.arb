@@ -490,5 +490,38 @@
   "refundRule1": "A full refund is only possible within two months of payment, and only if none of the points from this top-up have been used.",
   "refundRule2": "The refund equals the amount actually paid for the order and goes back to your original Alipay account.",
   "refundRule3": "Bonus points are not refundable and don't count toward the refund amount.",
-  "refundRule4": "Bonus points are used first, then purchased points from earliest to latest top-up."
+  "refundRule4": "Bonus points are used first, then purchased points from earliest to latest top-up.",
+  "pluginsTitle": "Plugins",
+  "pluginsEmpty": "No plugins installed yet",
+  "pluginsAll": "All plugins",
+  "pluginsManage": "Manage plugins",
+  "pluginsInstalledTitle": "Installed plugins",
+  "pluginsInstalledCount": "{count, plural, one{# plugin} other{# plugins}}",
+  "@pluginsInstalledCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pluginInstall": "Install",
+  "pluginInstalled": "Installed",
+  "pluginOpen": "Open",
+  "pluginUninstall": "Uninstall",
+  "pluginUninstallTitle": "Uninstall {name}",
+  "@pluginUninstallTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginUninstallConfirm": "Uninstalling deletes the data this plugin saved for you.",
+  "pluginNeedsAccount": "Requires connecting an account",
+  "pluginDataLocation": "Where your data is stored",
+  "pluginWillDo": "What it does",
+  "pluginCannotDo": "What it can't access",
+  "pluginDailyCardLabel": "Daily card",
+  "pluginOpenPlugin": "Open plugin",
+  "linkOpenFailed": "Couldn't open this link"
 }

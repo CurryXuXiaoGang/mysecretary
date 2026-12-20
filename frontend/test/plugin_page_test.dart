@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/plugins/plugin_page.dart';
 import 'package:mysecretary/providers/plugin_page_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   late FakeHttp http;
@@ -23,12 +25,13 @@ void main() {
   Map<String, dynamic> pageJson({String title = '测试插件', List<Map<String, dynamic>> blocks = const []}) =>
       {'title': title, 'blocks': blocks};
 
-  Future<void> pumpPluginPage(WidgetTester tester, String pluginId) async {
+  Future<void> pumpPluginPage(WidgetTester tester, String pluginId, {Locale locale = testZh}) async {
     await tester.pumpWidget(
       ProviderScope(
-        child: MaterialApp(
+        child: testMaterialApp(
           theme: AppTheme.light,
           home: PluginPageScreen(pluginId: pluginId),
+          locale: locale,
         ),
       ),
     );
@@ -61,6 +64,16 @@ void main() {
   });
 
   group('加载失败', () {
+    testWidgets('英文界面：加载失败时按钮为 Retry', (tester) async {
+      AppLanguage.current = 'en';
+      addTearDown(() => AppLanguage.current = 'zh');
+      http.statusOf = (_) => 403;
+      http.body = {'message': '请先安装这个插件'};
+      await pumpPluginPage(tester, 'ai-news', locale: testEn);
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
     testWidgets('失败时显示错误文字和重试按钮', (tester) async {
       http.statusOf = (_) => 403;
       http.body = {'message': '请先安装这个插件'};
@@ -162,7 +175,7 @@ void main() {
       ]);
 
       await tester.pumpWidget(ProviderScope(
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
       ));
       await tester.pumpAndSettle();
 

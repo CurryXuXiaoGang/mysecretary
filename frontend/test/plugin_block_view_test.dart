@@ -7,6 +7,7 @@ import 'package:mysecretary/pages/plugins/widgets/plugin_block_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chat_card_view.dart';
 import 'package:mysecretary/services/link_opener.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/l10n_host.dart';
 
 // 测试用的假 LinkOpener，只记录被打开的链接
 class _FakeLinkOpener extends LinkOpener {
@@ -35,11 +36,12 @@ void main() {
     List<PluginBlock> blocks, {
     bool busy = false,
     ThemeData? theme,
+    Locale locale = testZh,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [linkOpenerProvider.overrideWithValue(fakeLinkOpener)],
-        child: MaterialApp(
+        child: testMaterialApp(
           theme: theme ?? AppTheme.light,
           home: Scaffold(
             body: PluginBlocksView(
@@ -50,6 +52,7 @@ void main() {
               busy: busy,
             ),
           ),
+          locale: locale,
         ),
       ),
     );
@@ -262,11 +265,12 @@ void main() {
       PluginCardRecord record, {
       VoidCallback? onOpenPlugin,
       bool dailyCard = false,
+      Locale locale = testZh,
     }) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [linkOpenerProvider.overrideWithValue(fakeLinkOpener)],
-          child: MaterialApp(
+          child: testMaterialApp(
             theme: AppTheme.light,
             home: Scaffold(
               body: PluginChatCardView(
@@ -275,6 +279,7 @@ void main() {
                 dailyCard: dailyCard,
               ),
             ),
+            locale: locale,
           ),
         ),
       );

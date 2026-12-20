@@ -13,6 +13,7 @@ import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'support/auth_fakes.dart';
 import 'support/billing_fakes.dart';
 import 'support/fake_http.dart';
@@ -57,14 +58,25 @@ void main() {
       ApiService().init(httpClientAdapter: FakeHttp());
     });
 
-    Future<void> pumpManage(WidgetTester tester, List<PluginSummary> plugins) async {
+    Future<void> pumpManage(WidgetTester tester, List<PluginSummary> plugins, {Locale locale = testZh}) async {
       notifier = _FakePluginsNotifier(PluginsState(plugins: plugins));
       await tester.pumpWidget(ProviderScope(
         overrides: [pluginsProvider.overrideWith((ref) => notifier)],
-        child: MaterialApp(theme: AppTheme.light, home: const PluginsManagePage()),
+        child: testMaterialApp(theme: AppTheme.light, home: const PluginsManagePage(), locale: locale),
       ));
       await tester.pumpAndSettle();
     }
+
+    testWidgets('英文界面：管理页和卸载确认是英文', (tester) async {
+      AppLanguage.current = 'en';
+      addTearDown(() => AppLanguage.current = 'zh');
+      await pumpManage(tester, [_plugin()], locale: testEn);
+      expect(find.text('Installed plugins'), findsOneWidget);
+      await tester.tap(find.text('Uninstall'));
+      await tester.pumpAndSettle();
+      expect(find.text('Uninstalling deletes the data this plugin saved for you.'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+    });
 
     testWidgets('列出已安装插件和卸载按钮', (tester) async {
       await pumpManage(tester, [_plugin()]);

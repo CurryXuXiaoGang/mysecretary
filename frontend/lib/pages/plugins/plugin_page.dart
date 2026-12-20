@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../models/plugin_page.dart';
 import '../../providers/plugin_page_provider.dart';
 import '../../theme/app_theme.dart';
@@ -16,7 +17,7 @@ class PluginPageScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(pluginPageProvider(pluginId));
     return Scaffold(
-      appBar: AppBar(title: Text(state.page?.title ?? '插件')),
+      appBar: AppBar(title: Text(state.page?.title ?? context.l10n.pluginsTitle)),
       body: _buildBody(context, ref, state),
     );
   }
@@ -41,7 +42,7 @@ class PluginPageScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () => ref.read(pluginPageProvider(pluginId).notifier).load(),
-                child: const Text('重试'),
+                child: Text(context.l10n.commonRetry),
               ),
             ],
           ),

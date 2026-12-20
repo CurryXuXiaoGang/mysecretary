@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../l10n/l10n_ext.dart';
 
 /// 注入点：方便测试时替换真实的 launchUrl
 typedef LaunchUrlFn = Future<bool> Function(Uri url, {LaunchMode mode});
@@ -31,7 +32,7 @@ Future<void> openLinkOrToast(BuildContext context, WidgetRef ref, String url) as
   final success = await ref.read(linkOpenerProvider).open(url);
   if (!success && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('打不开这个链接')),
+      SnackBar(content: Text(context.l10n.linkOpenFailed)),
     );
   }
 }

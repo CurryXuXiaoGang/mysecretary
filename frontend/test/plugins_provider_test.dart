@@ -1,8 +1,11 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'support/fake_http.dart';
 
 Map<String, dynamic> _summaryJson({
@@ -154,5 +157,20 @@ void main() {
 
     await expectLater(n.uninstall('ai-news'), throwsA(isA<DioException>()));
     expect(n.state.plugins.first.installed, prevInstalled);
+  });
+
+  test('切换语言后重新拉目录', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(pluginsProvider);
+    await Future<void>.delayed(Duration.zero);
+    int getPluginsCalls() => http.requests.where((r) => r.path == '/plugins').length;
+    final before = getPluginsCalls();
+    await container.read(languageProvider.notifier).choose('en');
+    for (var i = 0; i < 20 && getPluginsCalls() == before; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(getPluginsCalls(), before + 1);
   });
 }

@@ -1963,6 +1963,120 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点数先使用赠送的，再按充值时间由早到晚使用。'**
   String get refundRule4;
+
+  /// No description provided for @pluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件'**
+  String get pluginsTitle;
+
+  /// No description provided for @pluginsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有安装插件'**
+  String get pluginsEmpty;
+
+  /// No description provided for @pluginsAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部插件'**
+  String get pluginsAll;
+
+  /// No description provided for @pluginsManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理插件'**
+  String get pluginsManage;
+
+  /// No description provided for @pluginsInstalledTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装的插件'**
+  String get pluginsInstalledTitle;
+
+  /// No description provided for @pluginsInstalledCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个插件'**
+  String pluginsInstalledCount(int count);
+
+  /// No description provided for @pluginInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装'**
+  String get pluginInstall;
+
+  /// No description provided for @pluginInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装'**
+  String get pluginInstalled;
+
+  /// No description provided for @pluginOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开'**
+  String get pluginOpen;
+
+  /// No description provided for @pluginUninstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载'**
+  String get pluginUninstall;
+
+  /// No description provided for @pluginUninstallTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载 {name}'**
+  String pluginUninstallTitle(String name);
+
+  /// No description provided for @pluginUninstallConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载后，这个插件为你保存的数据会被删除'**
+  String get pluginUninstallConfirm;
+
+  /// No description provided for @pluginNeedsAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要连接账号'**
+  String get pluginNeedsAccount;
+
+  /// No description provided for @pluginDataLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据存在哪'**
+  String get pluginDataLocation;
+
+  /// No description provided for @pluginWillDo.
+  ///
+  /// In zh, this message translates to:
+  /// **'它会'**
+  String get pluginWillDo;
+
+  /// No description provided for @pluginCannotDo.
+  ///
+  /// In zh, this message translates to:
+  /// **'它碰不到'**
+  String get pluginCannotDo;
+
+  /// No description provided for @pluginDailyCardLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日卡片'**
+  String get pluginDailyCardLabel;
+
+  /// No description provided for @pluginOpenPlugin.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开插件'**
+  String get pluginOpenPlugin;
+
+  /// No description provided for @linkOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'打不开这个链接'**
+  String get linkOpenFailed;
 }
 
 class _AppLocalizationsDelegate

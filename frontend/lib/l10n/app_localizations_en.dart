@@ -1082,4 +1082,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get refundRule4 =>
       'Bonus points are used first, then purchased points from earliest to latest top-up.';
+
+  @override
+  String get pluginsTitle => 'Plugins';
+
+  @override
+  String get pluginsEmpty => 'No plugins installed yet';
+
+  @override
+  String get pluginsAll => 'All plugins';
+
+  @override
+  String get pluginsManage => 'Manage plugins';
+
+  @override
+  String get pluginsInstalledTitle => 'Installed plugins';
+
+  @override
+  String pluginsInstalledCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# plugins',
+      one: '# plugin',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pluginInstall => 'Install';
+
+  @override
+  String get pluginInstalled => 'Installed';
+
+  @override
+  String get pluginOpen => 'Open';
+
+  @override
+  String get pluginUninstall => 'Uninstall';
+
+  @override
+  String pluginUninstallTitle(String name) {
+    return 'Uninstall $name';
+  }
+
+  @override
+  String get pluginUninstallConfirm =>
+      'Uninstalling deletes the data this plugin saved for you.';
+
+  @override
+  String get pluginNeedsAccount => 'Requires connecting an account';
+
+  @override
+  String get pluginDataLocation => 'Where your data is stored';
+
+  @override
+  String get pluginWillDo => 'What it does';
+
+  @override
+  String get pluginCannotDo => 'What it can\'t access';
+
+  @override
+  String get pluginDailyCardLabel => 'Daily card';
+
+  @override
+  String get pluginOpenPlugin => 'Open plugin';
+
+  @override
+  String get linkOpenFailed => 'Couldn\'t open this link';
 }

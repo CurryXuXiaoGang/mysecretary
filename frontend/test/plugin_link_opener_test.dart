@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mysecretary/services/link_opener.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   // ---- LinkOpener.open ----
@@ -70,9 +71,9 @@ void main() {
 
   // ---- openLinkOrToast ----
   group('openLinkOrToast', () {
-    Widget buildApp(LinkOpener opener, String url) => ProviderScope(
+    Widget buildApp(LinkOpener opener, String url, {Locale locale = testZh}) => ProviderScope(
           overrides: [linkOpenerProvider.overrideWithValue(opener)],
-          child: MaterialApp(
+          child: testMaterialApp(
             home: Scaffold(
               body: Consumer(
                 builder: (context, ref, _) => ElevatedButton(
@@ -81,8 +82,17 @@ void main() {
                 ),
               ),
             ),
+            locale: locale,
           ),
         );
+
+    testWidgets('英文界面：打不开时提示 Couldn\'t open this link', (tester) async {
+      final opener = LinkOpener(launch: (uri, {mode = LaunchMode.platformDefault}) async => false);
+      await tester.pumpWidget(buildApp(opener, 'https://example.com', locale: testEn));
+      await tester.tap(find.byType(ElevatedButton));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't open this link"), findsOneWidget);
+    });
 
     testWidgets('成功时不显示提示', (tester) async {
       final opener = LinkOpener(

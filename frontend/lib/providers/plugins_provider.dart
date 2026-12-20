@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/plugin.dart';
 import '../services/api_service.dart';
+import 'language_provider.dart';
 
 /// 插件目录的状态快照
 class PluginsState {
@@ -79,6 +80,11 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
   }
 }
 
-final pluginsProvider = StateNotifierProvider<PluginsNotifier, PluginsState>(
-  (ref) => PluginsNotifier(),
-);
+final pluginsProvider = StateNotifierProvider<PluginsNotifier, PluginsState>((ref) {
+  final notifier = PluginsNotifier();
+  // 插件名和简介是服务端按语言给的，切换语言后重新拉一次目录
+  ref.listen<String>(languageProvider.select((s) => s.code), (previous, next) {
+    if (previous != null && previous != next) Future.microtask(notifier.load);
+  });
+  return notifier;
+});

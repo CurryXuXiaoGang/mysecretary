@@ -33,7 +33,7 @@ PluginSummary _installedPlugin({String id = 'ai-news'}) => PluginSummary(
 );
 
 Future<void> pumpBubble(WidgetTester tester, ChatMessage message,
-    {PluginsState? pluginsState}) async {
+    {PluginsState? pluginsState, Locale locale = testZh}) async {
   final router = GoRouter(
     initialLocation: '/',
     routes: [
@@ -54,7 +54,7 @@ Future<void> pumpBubble(WidgetTester tester, ChatMessage message,
       pluginsProvider.overrideWith(
           (ref) => _FakePluginsNotifier(pluginsState ?? const PluginsState())),
     ],
-    child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+    child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router, locale: locale),
   ));
   await tester.pumpAndSettle();
 }
@@ -68,6 +68,19 @@ void main() {
     inputType: 1, isProactiveGreeting: false,
     countedInQuota: false, createdAt: DateTime(2026, 12, 20),
   );
+
+  testWidgets('英文界面：卡片底部为 Open plugin，每日卡片标签为 Daily card', (tester) async {
+    final msg = ChatMessage(
+      id: 'm6', userId: 'u1', role: 2, content: '',
+      inputType: 1, isProactiveGreeting: false,
+      isPluginDailyCard: true,
+      countedInQuota: false, createdAt: DateTime(2026, 12, 20),
+      pluginCards: [_record()],
+    );
+    await pumpBubble(tester, msg, locale: testEn);
+    expect(find.text('Open plugin'), findsOneWidget);
+    expect(find.text('Daily card'), findsOneWidget);
+  });
 
   testWidgets('无卡片：只渲染文字，不出现"打开插件"', (tester) async {
     await pumpBubble(tester, baseMsg);

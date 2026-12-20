@@ -3,13 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/pages/plugins/plugin_detail_page.dart';
 import 'package:mysecretary/pages/plugins/plugin_list_page.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/english_render.dart';
 import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
 
 // ——— 测试用的假 PluginsNotifier ———
 
@@ -98,20 +101,32 @@ void main() {
   group('PluginListPage', () {
     Future<void> pumpList(
       WidgetTester tester,
-      List<PluginSummary> plugins,
-    ) async {
+      List<PluginSummary> plugins, {
+      Locale locale = testZh,
+    }) async {
       final fake = _FakePluginsNotifier(plugins);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [pluginsProvider.overrideWith((_) => fake)],
-          child: MaterialApp(
+          child: testMaterialApp(
             theme: AppTheme.light,
             home: const PluginListPage(),
+            locale: locale,
           ),
         ),
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets('英文界面：列表页的固定文字是英文', (tester) async {
+      AppLanguage.current = 'en';
+      addTearDown(() => AppLanguage.current = 'zh');
+      await pumpList(tester, [makePluginSummary(installed: false), makePluginSummary(id: 'other', installed: true)], locale: testEn);
+      expect(find.text('All plugins'), findsOneWidget);
+      expect(find.text('Install'), findsOneWidget);
+      expect(find.text('Installed'), findsOneWidget);
+      expectNoCjk(tester, allow: {'每日AI新闻', '每天精选 AI 资讯'});
+    });
 
     testWidgets('显示插件名和简介', (tester) async {
       await pumpList(tester, [makePluginSummary()]);
@@ -148,7 +163,7 @@ void main() {
       ]);
       await tester.pumpWidget(ProviderScope(
         overrides: [pluginsProvider.overrideWith((_) => fake)],
-        child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
       ));
       await tester.pumpAndSettle();
 
@@ -167,20 +182,32 @@ void main() {
       List<PluginSummary> plugins, {
       Map<String, dynamic>? detailJson,
       _FakePluginsNotifier? fakeNotifier,
+      Locale locale = testZh,
     }) async {
       http.body = detailJson ?? makeDetailJson();
       final fake = fakeNotifier ?? _FakePluginsNotifier(plugins);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [pluginsProvider.overrideWith((_) => fake)],
-          child: MaterialApp(
+          child: testMaterialApp(
             theme: AppTheme.light,
             home: const PluginDetailPage(pluginId: 'ai-news'),
+            locale: locale,
           ),
         ),
       );
       await tester.pumpAndSettle();
     }
+
+    testWidgets('英文界面：详情页三块标题和按钮是英文', (tester) async {
+      AppLanguage.current = 'en';
+      addTearDown(() => AppLanguage.current = 'zh');
+      await pumpDetail(tester, [makePluginSummary(installed: false)], locale: testEn);
+      expect(find.text('Where your data is stored'), findsOneWidget);
+      expect(find.text('What it does'), findsOneWidget);
+      expect(find.text("What it can't access"), findsOneWidget);
+      expect(find.text('Install'), findsOneWidget);
+    });
 
     testWidgets('显示插件说明和三块文案标题', (tester) async {
       await pumpDetail(tester, [makePluginSummary()]);

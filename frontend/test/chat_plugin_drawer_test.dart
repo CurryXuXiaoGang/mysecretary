@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/pages/chat/widgets/plugin_drawer.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/english_render.dart';
+import 'support/l10n_host.dart';
 
 PluginSummary _plugin({String id = 'ai-news', bool installed = true}) => PluginSummary(
   id: id,
@@ -30,7 +33,7 @@ class _FakePluginsNotifier extends PluginsNotifier {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<void> pump(WidgetTester tester, PluginsState pluginsState) async {
+  Future<void> pump(WidgetTester tester, PluginsState pluginsState, {Locale locale = testZh}) async {
     final router = GoRouter(
       initialLocation: '/home',
       routes: [
@@ -67,12 +70,22 @@ void main() {
     );
     await tester.pumpWidget(ProviderScope(
       overrides: [pluginsProvider.overrideWith((ref) => _FakePluginsNotifier(pluginsState))],
-      child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router, locale: locale),
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('open-drawer')));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('英文界面：抽屉的固定文字是英文', (tester) async {
+    AppLanguage.current = 'en';
+    addTearDown(() => AppLanguage.current = 'zh');
+    await pump(tester, const PluginsState(), locale: testEn);
+    expect(find.text('No plugins installed yet'), findsOneWidget);
+    expect(find.text('All plugins'), findsOneWidget);
+    expect(find.text('Manage plugins'), findsOneWidget);
+    expectNoCjk(tester, allow: {'聊天'}); // '聊天' 是测试外壳自己的标题
+  });
 
   testWidgets('空状态：显示"还没有安装插件"和"全部插件"', (tester) async {
     await pump(tester, const PluginsState());

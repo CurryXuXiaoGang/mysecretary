@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../l10n/l10n_ext.dart';
 import '../../../providers/plugins_provider.dart';
 import '../../../theme/app_theme.dart';
 import '../../plugins/widgets/plugin_icon_view.dart';
@@ -13,6 +14,7 @@ class PluginDrawer extends ConsumerWidget {
     final plugins = ref.watch(pluginsProvider);
     final installed = plugins.installed;
     final c = context.colors;
+    final l = context.l10n;
 
     return Drawer(
       child: SafeArea(
@@ -21,13 +23,13 @@ class PluginDrawer extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-              child: Text('插件', style: AppText.heading.copyWith(color: c.textPrimary)),
+              child: Text(l.pluginsTitle, style: AppText.heading.copyWith(color: c.textPrimary)),
             ),
             const Divider(height: 1),
             Expanded(
               child: installed.isEmpty
                   ? Center(
-                      child: Text('还没有安装插件',
+                      child: Text(l.pluginsEmpty,
                           style: AppText.body.copyWith(color: c.textWeak)),
                     )
                   : ListView.builder(
@@ -50,7 +52,7 @@ class PluginDrawer extends ConsumerWidget {
             const Divider(height: 1),
             ListTile(
               leading: Icon(Icons.extension_outlined, color: c.textSecondary),
-              title: const Text('全部插件'),
+              title: Text(l.pluginsAll),
               trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
               onTap: () {
                 Navigator.of(context).pop();
@@ -59,7 +61,7 @@ class PluginDrawer extends ConsumerWidget {
             ),
             ListTile(
               leading: Icon(Icons.settings_outlined, color: c.textSecondary),
-              title: const Text('管理插件'),
+              title: Text(l.pluginsManage),
               trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
               onTap: () {
                 Navigator.of(context).pop();

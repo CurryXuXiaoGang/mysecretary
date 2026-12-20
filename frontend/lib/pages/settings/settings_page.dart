@@ -159,12 +159,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                   ]),
                   const SizedBox(height: 12),
 
-                  _buildSection(context, '插件', [
+                  _buildSection(context, l.pluginsTitle, [
                     _buildNavTile(
                       icon: Icons.extension_rounded,
-                      title: '已安装的插件',
+                      title: l.pluginsInstalledTitle,
                       subtitle:
-                          '${ref.watch(pluginsProvider).installed.length} 个插件',
+                          l.pluginsInstalledCount(ref.watch(pluginsProvider).installed.length),
                       onTap: () => context.push('/settings/plugins'),
                     ),
                   ]),

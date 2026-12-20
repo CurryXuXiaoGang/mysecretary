@@ -331,7 +331,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
           builder: (ctx) => IconButton(
             icon: const Icon(Icons.extension_outlined),
             onPressed: () => Scaffold.of(ctx).openDrawer(),
-            tooltip: '插件',
+            tooltip: context.l10n.pluginsTitle,
           ),
         ),
         title: Row(

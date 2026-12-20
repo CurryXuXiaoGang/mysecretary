@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../l10n/l10n_ext.dart';
 import '../../../models/plugin_page.dart';
 import '../../../services/link_opener.dart';
 import '../../../theme/app_theme.dart';
@@ -20,6 +21,7 @@ class PluginChatCardView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
+    final l = context.l10n;
     return Container(
       decoration: BoxDecoration(
         color: c.card,
@@ -40,7 +42,7 @@ class PluginChatCardView extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(color: c.primarySoft, borderRadius: AppRadius.full),
-                    child: Text('每日卡片', style: AppText.micro.copyWith(color: c.primary)),
+                    child: Text(l.pluginDailyCardLabel, style: AppText.micro.copyWith(color: c.primary)),
                   ),
                 ],
               ],
@@ -53,7 +55,7 @@ class PluginChatCardView extends ConsumerWidget {
             onTap: onOpenPlugin,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              child: Text('打开插件', style: AppText.captionStrong.copyWith(color: c.primary)),
+              child: Text(l.pluginOpenPlugin, style: AppText.captionStrong.copyWith(color: c.primary)),
             ),
           ),
         ],

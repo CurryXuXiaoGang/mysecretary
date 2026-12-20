@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../l10n/l10n_ext.dart';
 import '../../models/plugin.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_service.dart';
@@ -80,6 +81,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final l = context.l10n;
 
     if (_loadError != null) {
       return Scaffold(
@@ -135,14 +137,14 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   Expanded(
                     child: FilledButton(
                       onPressed: _actionLoading ? null : () => context.push('/plugin/${widget.pluginId}'),
-                      child: const Text('打开'),
+                      child: Text(l.pluginOpen),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton(
                       onPressed: _actionLoading ? null : _requestUninstall,
-                      child: const Text('卸载'),
+                      child: Text(l.pluginUninstall),
                     ),
                   ),
                 ],
@@ -150,21 +152,21 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             else
               FilledButton(
                 onPressed: _actionLoading ? null : _install,
-                child: const Text('安装'),
+                child: Text(l.pluginInstall),
               ),
             const SizedBox(height: 24),
             // 说明
             Text(detail.description, style: AppText.body.copyWith(color: c.textPrimary)),
             const SizedBox(height: 20),
-            Text('数据存在哪', style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+            Text(l.pluginDataLocation, style: AppText.captionStrong.copyWith(color: c.textSecondary)),
             const SizedBox(height: 8),
             Text(detail.dataLocation, style: AppText.body.copyWith(color: c.textPrimary)),
             const SizedBox(height: 20),
-            Text('它会', style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+            Text(l.pluginWillDo, style: AppText.captionStrong.copyWith(color: c.textSecondary)),
             const SizedBox(height: 8),
             for (final s in detail.willDo) _BulletItem(text: s),
             const SizedBox(height: 20),
-            Text('它碰不到', style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+            Text(l.pluginCannotDo, style: AppText.captionStrong.copyWith(color: c.textSecondary)),
             const SizedBox(height: 8),
             for (final s in detail.cannotDo) _BulletItem(text: s),
           ],
@@ -184,11 +186,12 @@ class _UninstallConfirmBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final l = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '卸载后，这个插件为你保存的数据会被删除',
+          l.pluginUninstallConfirm,
           style: AppText.body.copyWith(color: c.textSecondary),
         ),
         const SizedBox(height: 12),
@@ -197,14 +200,14 @@ class _UninstallConfirmBlock extends StatelessWidget {
             Expanded(
               child: OutlinedButton(
                 onPressed: onCancel,
-                child: const Text('取消'),
+                child: Text(l.commonCancel),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton(
                 onPressed: onConfirm,
-                child: const Text('卸载'),
+                child: Text(l.pluginUninstall),
               ),
             ),
           ],
