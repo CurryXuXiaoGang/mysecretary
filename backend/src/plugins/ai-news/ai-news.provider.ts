@@ -93,18 +93,11 @@ function newsCard(items: AiNewsItem[]): unknown {
   };
 }
 
-function noticeCard(text: string): unknown {
-  return {
-    title: AI_NEWS_TEXT.cardTitle,
-    blocks: [{ type: 'notice', tone: 'info', text }],
-  };
-}
-
 export class AiNewsProvider implements PluginProvider {
   readonly manifest: PluginManifest = {
     id: 'ai-news',
     name: '每日AI新闻',
-    icon: { glyph: '📰', color: '#3B82F6' },
+    icon: { glyph: '智', color: '#3B82F6' },
     intro: '每天为你挑几条最值得关注的 AI 新闻，按输出 token 扣点',
     description: '从 ai-daily 的抓取结果里，每天为你挑选最值得关注的 AI 新闻。生成一次按输出 token 扣点，每个用户单独生成并按时区换日。',
     dataLocation: '生成的新闻摘要存在我们自己的数据库里，每人只保留最近一天的那一份',
@@ -130,7 +123,7 @@ export class AiNewsProvider implements PluginProvider {
         const text = noticeText(outcome);
         return {
           result: { status: outcome.status, message: text },
-          card: noticeCard(text),
+          card: noticePage(text),
         };
       },
     },
@@ -163,7 +156,7 @@ export class AiNewsProvider implements PluginProvider {
   async dailyCard(ctx: PluginUserContext): Promise<unknown> {
     const outcome = await this.generator.ensure(ctx);
     if (outcome.status === 'ready') return newsCard(outcome.items);
-    return noticeCard(noticeText(outcome));
+    return noticePage(noticeText(outcome));
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {
