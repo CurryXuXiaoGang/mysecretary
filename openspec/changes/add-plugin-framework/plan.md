@@ -48,6 +48,8 @@
 | Task 7.1 – 7.6 | 7.1 – 7.6 | 云端、文档、校验、真机验证、上线、归档后收尾 |
 | （8.1 已在合并提交 `5718d05` 完成） | 8.1 | 合入 main，解决冲突 |
 | Task 8.2 – 8.6 | 8.2 – 8.6 | 合入 main 后的整合：登记表中英文、固定文字按语言、新闻按语言生成、前端 ARB、整体验证 |
+| （8.7 已在提交 `786ea0d`、`401a6ec` 完成） | 8.7 | 再次合入 main，英文复数不用 # |
+| Task 8.8 | 8.8 | 插件能力声明会不会改动数据，守卫据此计数 |
 
 ## 文件地图
 
@@ -13474,4 +13476,240 @@ Expected: `Change 'add-plugin-framework' is valid`
 ```bash
 git add docs/agent-architecture.md
 git commit -m "插件骨架：架构文档补插件文字的中英文做法"
+```
+
+---
+
+### Task 8.8: 插件能力声明会不会改动数据，守卫据此计数
+
+再次合入 main（Task 8.7，提交 `786ea0d`、`401a6ec`）带来了 #69 的守卫：这一轮只成功调用过查询类工具、没有成功调用任务修改工具（`TASK_MUTATION_TOOLS`）时，明确的"我办好了"也要纠正一次。插件工具既不在查询类里也不在修改类里，现在一律被当成查询，于是"会写第三方的能力成功后说记好了"也会被拦（`llm.service.guard.spec.ts` 的「插件工具成功（没有 error 字段）后模型说"记好了"」因此失败）。规格 `plugin/chat`「能力调用的隔离与出错」已经写明做法：每项能力必须声明 `changesData`；会改动数据的能力成功后和任务修改工具同等对待，只读的按查询算。
+
+**Files:**
+- Modify: `backend/src/plugins/plugin.types.ts`（`PluginCapability` 加 `changesData`）
+- Modify: `backend/src/plugins/plugin-registry.ts`（检查 `changesData` 存在）
+- Modify: `backend/src/plugins/plugin-chat.bridge.ts`（新增 `dataChangingToolNames`）
+- Modify: `backend/src/chat/llm.service.ts`（`streamChat` 计数）
+- Modify: `backend/src/plugins/ai-news/ai-news.provider.ts`（`today` 声明 `changesData: false`）
+- Modify: `backend/src/plugins/testing/fake-plugin.ts`（`makeFakeCapability` 加参数）
+- Modify: `docs/agent-architecture.md`（2.9 节补一句）
+- Test: `backend/src/plugins/plugin-registry.spec.ts`、`backend/src/chat/llm.service.plugins.spec.ts`、`backend/src/chat/llm.service.guard.spec.ts`
+
+**Interfaces:**
+- Consumes: `TASK_MUTATION_TOOLS`、`successfulMutations`（`llm.service.ts`，来自 main 的 #69）；`toolNameFor(pluginId, capabilityName)`（`plugin-chat.bridge.ts`）
+- Produces:
+  - `PluginCapability.changesData: boolean`（必填）
+  - `PluginChatBridge.dataChangingToolNames(providers: PluginProvider[]): Set<string>`
+  - `makeFakeCapability(name, result, changesData = false)`
+
+- [ ] **Step 1: 写失败的测试——登记处要求声明**
+
+`plugin-registry.spec.ts` 顶部的 `makeCapability` 加上 `changesData: false`：
+
+```ts
+function makeCapability(name: string, description: string): PluginCapability {
+  return {
+    name,
+    description: { zh: description, en: description },
+    changesData: false,
+    schema: z.object({}),
+    invoke: async () => ({ result: {} }),
+  };
+}
+```
+
+文件末尾追加：
+
+```ts
+describe('PluginRegistry 要求每项能力声明会不会改动数据', () => {
+  it('没有声明 changesData：抛错，消息里写明插件、能力和字段', () => {
+    const cap = { ...makeFakeCapability('do_thing', { result: {} }) } as Record<string, unknown>;
+    delete cap.changesData;
+    const p = new FakePluginProvider({ id: 'no-flag', capabilities: [cap as never] });
+    expect(() => new PluginRegistry([p])).toThrow(/no-flag.*do_thing.*changesData/);
+  });
+
+  it('声明为 true 或 false 都通过', () => {
+    const a = new FakePluginProvider({ id: 'writes', capabilities: [makeFakeCapability('add_note', { result: {} }, true)] });
+    const b = new FakePluginProvider({ id: 'reads', capabilities: [makeFakeCapability('search', { result: {} }, false)] });
+    expect(() => new PluginRegistry([a, b])).not.toThrow();
+  });
+});
+```
+
+- [ ] **Step 2: 写失败的测试——插件桥给出会改动数据的工具名**
+
+`llm.service.plugins.spec.ts`：`fakeProvider.capabilities[0]` 加 `changesData: false`；`makeBridge` 返回的对象加 `dataChangingToolNames: vi.fn(() => new Set<string>()),`。文件末尾追加：
+
+```ts
+describe('PluginChatBridge.dataChangingToolNames', () => {
+  it('只返回声明会改动数据的能力对应的工具名', () => {
+    const provider = {
+      manifest: { id: 'my-notes', name: { zh: '笔记', en: 'Notes' }, intro: { zh: '记笔记', en: 'Notes' } },
+      capabilities: [
+        { name: 'add_note', description: { zh: '记一条', en: 'Add a note' }, schema: z.object({}), changesData: true },
+        { name: 'search', description: { zh: '搜笔记', en: 'Search notes' }, schema: z.object({}), changesData: false },
+      ],
+    };
+    const bridge = new PluginChatBridge({} as never);
+    expect([...bridge.dataChangingToolNames([provider] as never[])]).toEqual(['plugin_my_notes__add_note']);
+  });
+
+  it('没装插件时为空集合', () => {
+    expect(new PluginChatBridge({} as never).dataChangingToolNames([]).size).toBe(0);
+  });
+});
+```
+
+- [ ] **Step 3: 写失败的测试——守卫按声明计数**
+
+`llm.service.guard.spec.ts` 里 `makeFakeBridge` 改成可以指定工具名和是否改动数据：
+
+```ts
+  function makeFakeBridge(
+    invokeResult: () => Promise<string>,
+    opts: { toolName?: string; changesData?: boolean } = {},
+  ) {
+    const toolName = opts.toolName ?? 'plugin_ai_news__check_news';
+    return {
+      installedFor: vi.fn(async () => [{}]),
+      buildTools: vi.fn((_user: unknown, _providers: unknown, _cards: unknown) => [
+        tool(invokeResult, { name: toolName, description: '测试插件能力', schema: z.object({}) }),
+      ]),
+      promptSection: vi.fn(() => ''),
+      dataChangingToolNames: vi.fn(() => (opts.changesData ? new Set([toolName]) : new Set<string>())),
+    };
+  }
+```
+
+把原来的「插件工具成功（没有 error 字段）后模型说"记好了"：原样发出，不触发纠正」整条替换为下面两条：
+
+```ts
+  it('会改动数据的插件工具成功后说"记好了"：原样发出，不触发纠正', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ saved: true }), {
+      toolName: 'plugin_my_notes__add_note',
+      changesData: true,
+    });
+    const svc = await buildWithBridge(bridge);
+
+    script = [callTool('plugin_my_notes__add_note', {}), reply('记好了：明天带合同')];
+
+    const { text } = await run(svc, '记一下明天带合同');
+
+    expect(text).toBe('记好了：明天带合同');
+    expect(invokeCalls).toHaveLength(2); // 没有纠正，只调用两次模型
+  });
+
+  it('只成功调用过只读插件工具就说"已经帮你删了"：按只查询过纠正一次', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ items: ['新闻A'] }));
+    const svc = await buildWithBridge(bridge);
+
+    script = [
+      callTool('plugin_ai_news__check_news', {}),
+      reply('已经帮你删了'),
+      reply('今天的 AI 新闻是新闻A，删除的事我还没做。'),
+    ];
+
+    const { text } = await run(svc, '看下新闻，顺便把明天的会删了');
+
+    expect(text).not.toContain('已经帮你删了');
+    expect(invokeCalls).toHaveLength(3); // 1=原始调用 2=工具之后 3=纠正之后
+    const correction = String((invokeCalls[2][invokeCalls[2].length - 1] as { content: unknown }).content);
+    expect(correction).toContain('你这一轮只查询了任务');
+  });
+```
+
+- [ ] **Step 4: 跑测试确认失败**
+
+Run: `cd backend && npx vitest run src/plugins/plugin-registry.spec.ts src/chat/llm.service.plugins.spec.ts src/chat/llm.service.guard.spec.ts`
+
+Expected: 新增的登记处用例、`dataChangingToolNames` 用例和"会改动数据的插件工具成功后说记好了"FAIL；"只读插件工具之后说已经帮你删了"PASS（main 的守卫已经按查询处理，这条锁定行为）。
+
+- [ ] **Step 5: 实现**
+
+`plugin.types.ts` 的 `PluginCapability`：
+
+```ts
+export interface PluginCapability {
+  name: string;
+  description: Localized;
+  // 会不会改动数据（写第三方、改用户的东西）。true 的成功调用在「声称办好」检查里与任务修改工具同等对待
+  changesData: boolean;
+  schema: z.ZodObject<z.ZodRawShape>;
+  invoke(ctx: PluginUserContext, args: Record<string, unknown>): Promise<CapabilityResult>;
+}
+```
+
+`plugin-registry.ts` 的能力循环里，在 `checkLocalized(id, \`能力 "${cap.name}" 的说明\`, cap.description);` 之前加：
+
+```ts
+      if (typeof cap.changesData !== 'boolean') {
+        throw new Error(`插件 "${id}" 能力 "${cap.name}" 没有声明会不会改动数据（changesData）`);
+      }
+```
+
+`plugin-chat.bridge.ts` 的 `PluginChatBridge` 里加：
+
+```ts
+  /** 声明会改动数据的能力对应的工具名；这些工具成功后按"改动过"计入「声称办好」的检查 */
+  dataChangingToolNames(providers: PluginProvider[]): Set<string> {
+    return new Set(
+      providers.flatMap((p) =>
+        p.capabilities.filter((c) => c.changesData).map((c) => toolNameFor(p.manifest.id, c.name)),
+      ),
+    );
+  }
+```
+
+`llm.service.ts` 的 `streamChat`：在 `const plugins = await (...)` 那一行之后加
+
+```ts
+    // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
+    const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
+```
+
+并把 `if (TASK_MUTATION_TOOLS.has(toolCall.name)) successfulMutations++;` 改成
+
+```ts
+                if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
+```
+
+`ai-news.provider.ts`：`today` 能力的 `description` 之后加 `changesData: false,`。
+
+`testing/fake-plugin.ts`：
+
+```ts
+export function makeFakeCapability(
+  name: string,
+  result: FakeResponse<CapabilityResult>,
+  changesData = false,
+): PluginCapability {
+  return {
+    name,
+    description: { zh: '测试能力', en: 'Test capability' },
+    changesData,
+    schema: z.object({}),
+    invoke: (_ctx, _args) => resolveResponse(result),
+  };
+}
+```
+
+其他测试里手写的、会经过 `PluginRegistry` 的能力对象，补上 `changesData: false`（用 `grep -rn "schema: z.object" backend/src --include=*.spec.ts` 找）。
+
+`docs/agent-architecture.md` 的「2.9 插件工具与聊天卡片」节末尾追加一句：
+
+```markdown
+每项能力在登记表里声明 `changesData`：会改动数据的能力（例如往第三方记一条）成功后，「声称办好」检查把它和 `create_task` 等任务修改工具同等对待；只读的能力（例如查看今日 AI 新闻）按查询算，这一轮只查询过时，明确的"我办好了"仍会被纠正一次。
+```
+
+- [ ] **Step 6: 跑测试确认通过**
+
+Run: `cd backend && npx vitest run src/plugins src/chat && npx tsc --noEmit -p tsconfig.build.json && npm run lint`
+
+Expected: 全部 PASS；lint 警告数不变。
+
+- [ ] **Step 7: 提交**
+
+```bash
+git add backend/src/plugins backend/src/chat/llm.service.ts backend/src/chat/llm.service.plugins.spec.ts backend/src/chat/llm.service.guard.spec.ts docs/agent-architecture.md
+git commit -m "插件骨架：插件能力声明会不会改动数据，守卫按声明计数"
 ```
