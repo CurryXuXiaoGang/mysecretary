@@ -117,3 +117,16 @@ batch_compute:
 # 云端由部署自动注入（deploy/cfn/app.yaml 的 FEEDBACK_SYNC_FUNCTION），不要写进 secrets.local.yaml。
 feedback:
   sync_function: ""
+
+# ---- 每日AI新闻（可选）----
+# source=s3 时需要填写 s3_bucket；source=local 时需要填写 local_dir。
+# 留空或不填整节：插件照常启动，取不到新闻时返回"新闻来源未配置"，不会让后端启动失败。
+# 云端：先由管理员更新应用栈、添加 s3:GetObject 权限后，再写进 Secrets Manager 并重启。
+ai_news:
+  source: s3            # 也可以是 local
+  s3_bucket: ""         # S3 桶名，source=s3 时必填，留空则插件返回"新闻来源未配置"
+  s3_region: ap-southeast-1
+  s3_prefix: news-data/
+  local_dir: ""         # 本地目录路径，source=local 时必填
+  min_score: 70         # 候选最低评分（0–100）
+  count: 5              # 每次生成的条数

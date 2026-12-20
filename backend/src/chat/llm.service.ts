@@ -1,8 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
-import { ChatOpenAI } from '@langchain/openai';
-import { ChatAnthropic } from '@langchain/anthropic';
+import { createChatModel } from './chat-model.factory';
 import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
@@ -100,44 +99,7 @@ export class LlmService {
     // private readonly armService: ArmService,
     // private readonly cameraService: CameraService,
   ) {
-    this.llm = this.buildLlm();
-  }
-
-  private buildLlm(): BaseChatModel {
-    const provider = this.configService.get<string>('llm.provider', 'deepseek');
-    this.logger.log(`LLM provider: ${provider}`);
-
-    if (provider === 'claude') {
-      const apiKey = this.configService.get<string>('claude.api_key');
-      const model = this.configService.get<string>('claude.model', 'claude-sonnet-4-6');
-      if (!apiKey || apiKey === 'YOUR_CLAUDE_API_KEY') {
-        throw new Error('claude.api_key 未配置，请在 config.yaml 中填写 Claude API Key');
-      }
-      const baseURL = this.configService.get<string>('claude.base_url');
-      return new ChatAnthropic({
-        apiKey,
-        model,
-        ...(baseURL ? { anthropicApiUrl: baseURL } : {}),
-        streaming: true,
-        temperature: 0.3,
-        maxTokens: 4096,
-      });
-    }
-
-    // 默认 DeepSeek（OpenAI 兼容接口）
-    const apiKey = this.configService.get<string>('deepseek.api_key');
-    const baseURL = this.configService.get<string>('deepseek.base_url', 'https://api.deepseek.com/v1');
-    const model = this.configService.get<string>('deepseek.model', 'deepseek-chat');
-    if (!apiKey || apiKey === 'YOUR_DEEPSEEK_API_KEY') {
-      throw new Error('deepseek.api_key 未配置，请在 config.yaml 中填写 DeepSeek API Key');
-    }
-    return new ChatOpenAI({
-      apiKey,
-      configuration: { baseURL },
-      modelName: model,
-      streaming: true,
-      temperature: 0.3,
-    });
+    this.llm = createChatModel(this.configService);
   }
 
   buildTools(
