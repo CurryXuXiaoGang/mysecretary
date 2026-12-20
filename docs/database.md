@@ -98,8 +98,8 @@ erDiagram
 | `input_type` | 1 文字、2 语音转文字 |
 | `related_task_ids` | jsonb，这条助手回复涉及的任务编号 |
 | `is_proactive_greeting` | 主动问候标记 |
-| `counted_in_quota` | 是否计入额度 |
 | `plugin_cards` | jsonb，可空；本条助手回复中插件能力返回的卡片列表，每项含 `pluginId`、`pluginName`、`card`（聊天卡片积木），最多 3 项 |
+| `counted_in_quota` | 是否计入额度 |
 
 索引：`(user_id, created_at)`。
 
