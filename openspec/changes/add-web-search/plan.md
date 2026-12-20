@@ -2227,11 +2227,11 @@ openspec validate add-web-search --strict
 
 这一步需要你的 Tavily key，不要把 key 贴进聊天或写进任何文件。
 
-- [ ] **Step 1：准备 10 条真实中文问题**
+- [x] **Step 1：准备 10 条真实中文问题**
 
 覆盖：天气（带城市）、演出开票、考试报名/考试日期、营业时间、本地活动、新闻/政策，以及 2 条需要综合多个页面的调研题（如「比较北京几家驾校」「五一去成都怎么玩」）。
 
-- [ ] **Step 2：用环境变量里的 key 逐条跑快档和深档**
+- [x] **Step 2：用环境变量里的 key 逐条跑快档和深档**
 
 ```bash
 export TAVILY_API_KEY=tvly-你的密钥
@@ -2242,11 +2242,11 @@ curl -s https://api.tavily.com/search \
 
 对每条记录：结果是否相关、是不是中文来源、时效性、耗时、Tavily 后台扣了几个积分。
 
-- [ ] **Step 3：决定是否默认带 `country` / `language`**
+- [x] **Step 3：决定是否默认带 `country` / `language`**
 
 如果中文问题的结果里英文来源明显偏多，在 `SearchService.search` 的请求体里加 `country: 'china'`（或 `language: 'zh-cn'`），并在 `search.service.spec.ts` 的「快档：basic……」用例的期望请求体里同步加上对应字段；如果效果够用，就明确记「不需要」。
 
-- [ ] **Step 4：记录结果**
+- [x] **Step 4：记录结果**
 
 把 10 条的抽测记录和结论写进 PR 描述。需要改代码时，单独提交：
 
@@ -2261,11 +2261,11 @@ git commit -m "按中文抽测结果调整搜索请求参数"
 
 - [ ] **Step 1：确认 Task 5.1 的文案已经由你定稿，并核实过 Tavily 主体、所在地、数据保留政策。**
 
-- [ ] **Step 2：合并并发布不带密钥的版本。** 预期：联网搜索关闭，所有用户下次打开 App 会看到一次重新确认页；聊天行为不变。验证：任选账号发一条「明天天气怎么样」，助手不联网（没有 `status` 帧）。
+- [x] **Step 2：合并并发布不带密钥的版本。** 预期：联网搜索关闭，所有用户下次打开 App 会看到一次重新确认页；聊天行为不变。验证：任选账号发一条「明天天气怎么样」，助手不联网（没有 `status` 帧）。
 
-- [ ] **Step 3：在 Tavily 后台设用量上限和告警。**
+- [x] **Step 3：在 Tavily 后台设用量上限和告警。**
 
-- [ ] **Step 4：把 `tavily.api_key` 写进 `deploy/secrets.local.yaml`，`deploy/deploy.sh secrets` 上传，`deploy/restart.sh` 重启。**
+- [x] **Step 4：把 `tavily.api_key` 写进 `deploy/secrets.local.yaml`，`deploy/deploy.sh secrets` 上传，`deploy/restart.sh` 重启。**
 
 - [ ] **Step 5：用你自己的账号实测。** 各发一条会触发快档和深档的问题；核对 App 里余额变化、`credit_transactions` 里 `search` 流水、Tavily 后台积分三者一致；再让它搜一次必然失败的情况（如临时把密钥改错）确认没有扣点、有 `search_refund` 流水；最后恢复正确的密钥。
 

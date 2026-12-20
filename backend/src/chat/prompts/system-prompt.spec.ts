@@ -157,6 +157,11 @@ describe('系统提示词（联网搜索已开启）', () => {
     expect(prompt).toContain('· Name · Time');
   });
 
+  it('联网启用时规则 14 要求和日期有关的问题把具体日期或年份写进搜索词，避免搜出旧文章（中英文各一句）', () => {
+    expect(searchService.buildSystemPrompt(USER, 'zh')).toContain('搜索词里写上具体的日期或年份');
+    expect(searchService.buildSystemPrompt(USER, 'en')).toContain('put the specific date or year in the query');
+  });
+
   it('联网启用时英文提示词里没有汉字', () => {
     expect(searchService.buildSystemPrompt(USER, 'en')).not.toMatch(CJK);
   });
