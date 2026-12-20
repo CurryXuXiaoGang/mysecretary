@@ -18,6 +18,7 @@ import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
 import 'widgets/message_bubble.dart';
+import 'widgets/plugin_drawer.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
@@ -284,7 +285,15 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     // Disable input only when balance is known to be 0 (null = still loading = allow)
     final isInputDisabled = billing != null && billing.balance == 0;
     return Scaffold(
+      drawer: const PluginDrawer(),
       appBar: AppBar(
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            icon: const Icon(Icons.extension_outlined),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+            tooltip: '插件',
+          ),
+        ),
         title: Row(
           children: [
             const AiAvatar(size: 36, fontSize: 20),
