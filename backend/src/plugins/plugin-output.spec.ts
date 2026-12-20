@@ -1,0 +1,310 @@
+import { describe, it, expect } from 'vitest';
+import {
+  validatePage,
+  validateActionResult,
+  validateChatCard,
+  PluginOutputError,
+  PLUGIN_LIMITS,
+  type PluginBlock,
+} from './plugin-output';
+
+// 合格的通用 action（非 app: 开头）
+const action = { id: 'do_something' };
+
+describe('validatePage – 八种积木合格样例', () => {
+  it('section 积木通过，多余字段被去掉', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [{ type: 'section', title: '分组', extra: '多余' }],
+      extra: '多余',
+    });
+    expect(result.blocks[0]).toEqual({ type: 'section', title: '分组' });
+    expect(result).not.toHaveProperty('extra');
+  });
+
+  it('text 积木通过', () => {
+    const result = validatePage({ title: '首页', blocks: [{ type: 'text', text: '正文内容' }] });
+    expect(result.blocks[0]).toEqual({ type: 'text', text: '正文内容' });
+  });
+
+  it('card_list 积木通过，包含 https 链接和动作', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [
+        {
+          type: 'card_list',
+          items: [
+            {
+              title: '标题',
+              body: '正文',
+              meta: '来源',
+              tags: ['标签'],
+              link: { url: 'https://example.com', label: '原文' },
+              action,
+            },
+          ],
+        },
+      ],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.type).toBe('card_list');
+    expect(block.items[0].link?.url).toBe('https://example.com');
+  });
+
+  it('buttons 积木通过（1 个主按钮）', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [{ type: 'buttons', buttons: [{ label: '确认', style: 'primary', action }] }],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'buttons' }>;
+    expect(block.buttons[0].style).toBe('primary');
+  });
+
+  it('buttons 积木通过（3 个按钮混合样式）', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [
+        {
+          type: 'buttons',
+          buttons: [
+            { label: 'A', style: 'primary', action },
+            { label: 'B', style: 'secondary', action },
+            { label: 'C', style: 'secondary', action },
+          ],
+        },
+      ],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'buttons' }>;
+    expect(block.buttons).toHaveLength(3);
+  });
+
+  it('search 积木通过（含可选 value）', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [{ type: 'search', placeholder: '搜索...', value: '关键词', action }],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'search' }>;
+    expect(block.value).toBe('关键词');
+  });
+
+  it('input 积木通过', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [
+        { type: 'input', placeholder: '请输入', multiline: true, submitLabel: '提交', action },
+      ],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'input' }>;
+    expect(block.multiline).toBe(true);
+  });
+
+  it('empty 积木通过（含可选 body）', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [{ type: 'empty', title: '没有内容', body: '稍后再试' }],
+    });
+    expect(result.blocks[0]).toEqual({ type: 'empty', title: '没有内容', body: '稍后再试' });
+  });
+
+  it('notice info 和 warning 两种语气都通过', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [
+        { type: 'notice', tone: 'info', text: '提示' },
+        { type: 'notice', tone: 'warning', text: '警告' },
+      ],
+    });
+    expect(result.blocks[0]).toEqual({ type: 'notice', tone: 'info', text: '提示' });
+    expect(result.blocks[1]).toEqual({ type: 'notice', tone: 'warning', text: '警告' });
+  });
+});
+
+describe('validatePage – 被拒绝的情况', () => {
+  it('不认识的积木被拒：抛出 PluginOutputError', () => {
+    expect(() =>
+      validatePage({ title: '首页', blocks: [{ type: 'table', rows: [] }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('http:// 链接被拒', () => {
+    expect(() =>
+      validatePage({
+        title: '首页',
+        blocks: [{ type: 'card_list', items: [{ link: { url: 'http://example.com' } }] }],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('超长标题（> 80 字）被拒', () => {
+    expect(() =>
+      validatePage({ title: 'x'.repeat(PLUGIN_LIMITS.title + 1), blocks: [] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('积木超过 60 个被拒', () => {
+    const blocks = Array.from({ length: PLUGIN_LIMITS.pageBlocks + 1 }, () => ({
+      type: 'text' as const,
+      text: 'x',
+    }));
+    expect(() => validatePage({ title: '首页', blocks })).toThrow(PluginOutputError);
+  });
+
+  it('卡片超过 50 张被拒', () => {
+    const items = Array.from({ length: PLUGIN_LIMITS.cardsPerList + 1 }, () => ({
+      title: 'x',
+    }));
+    expect(() =>
+      validatePage({ title: '首页', blocks: [{ type: 'card_list', items }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('按钮超过 3 个被拒', () => {
+    const buttons = Array.from({ length: PLUGIN_LIMITS.buttonsPerRow + 1 }, () => ({
+      label: 'x',
+      style: 'primary' as const,
+      action,
+    }));
+    expect(() =>
+      validatePage({ title: '首页', blocks: [{ type: 'buttons', buttons }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('按钮为 0 个被拒', () => {
+    expect(() =>
+      validatePage({ title: '首页', blocks: [{ type: 'buttons', buttons: [] }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('超过 64 KB 被拒', () => {
+    // 35 个 2000 字文字块 ≈ 70 KB，远超 64 KB 限制
+    const bigText = 'x'.repeat(PLUGIN_LIMITS.text);
+    const blocks = Array.from({ length: 35 }, () => ({
+      type: 'text' as const,
+      text: bigText,
+    }));
+    expect(() => validatePage({ title: '首页', blocks })).toThrow(PluginOutputError);
+  });
+
+  it('app:open_detail 通过', () => {
+    const result = validatePage({
+      title: '首页',
+      blocks: [
+        {
+          type: 'buttons',
+          buttons: [{ label: '打开', style: 'primary', action: { id: 'app:open_detail' } }],
+        },
+      ],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'buttons' }>;
+    expect(block.buttons[0].action.id).toBe('app:open_detail');
+  });
+
+  it('其他 app: 开头的动作被拒', () => {
+    expect(() =>
+      validatePage({
+        title: '首页',
+        blocks: [
+          {
+            type: 'buttons',
+            buttons: [
+              { label: 'x', style: 'primary', action: { id: 'app:forbidden_action' } },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+});
+
+describe('validateChatCard', () => {
+  it('允许 text、card_list、notice 三种积木', () => {
+    const result = validateChatCard({
+      title: '今日新闻',
+      blocks: [
+        { type: 'text', text: '内容' },
+        { type: 'card_list', items: [{ title: '条目' }] },
+        { type: 'notice', tone: 'info', text: '提示' },
+      ],
+    });
+    expect(result.blocks).toHaveLength(3);
+    expect(result.title).toBe('今日新闻');
+  });
+
+  it('buttons 积木在聊天卡片里被拒', () => {
+    expect(() =>
+      validateChatCard({
+        blocks: [{ type: 'buttons', buttons: [{ label: 'x', style: 'primary', action }] }],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('section 积木在聊天卡片里被拒', () => {
+    expect(() =>
+      validateChatCard({ blocks: [{ type: 'section', title: '分组' }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('search 积木在聊天卡片里被拒', () => {
+    expect(() =>
+      validateChatCard({
+        blocks: [{ type: 'search', placeholder: '搜索', action }],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('input 积木在聊天卡片里被拒', () => {
+    expect(() =>
+      validateChatCard({
+        blocks: [
+          { type: 'input', placeholder: '输入', multiline: false, submitLabel: '提交', action },
+        ],
+      }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('empty 积木在聊天卡片里被拒', () => {
+    expect(() =>
+      validateChatCard({ blocks: [{ type: 'empty', title: '空' }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('多余字段被去掉', () => {
+    const result = validateChatCard({
+      title: '标题',
+      blocks: [{ type: 'text', text: '内容', extra: '多余' }],
+      extra: '多余',
+    });
+    expect(result).not.toHaveProperty('extra');
+    expect(result.blocks[0]).not.toHaveProperty('extra');
+  });
+});
+
+describe('validateActionResult', () => {
+  it('空结果通过', () => {
+    const result = validateActionResult({});
+    expect(result.page).toBeUndefined();
+    expect(result.toast).toBeUndefined();
+  });
+
+  it('含有 toast 通过', () => {
+    expect(validateActionResult({ toast: '操作成功' }).toast).toBe('操作成功');
+  });
+
+  it('含有合格 page 通过', () => {
+    const result = validateActionResult({
+      page: { title: '结果页', blocks: [{ type: 'text', text: '完成' }] },
+    });
+    expect(result.page?.title).toBe('结果页');
+  });
+
+  it('page 里有不认识的积木类型被拒', () => {
+    expect(() =>
+      validateActionResult({ page: { title: '结果页', blocks: [{ type: 'unknown' }] } }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('多余字段被去掉', () => {
+    const result = validateActionResult({ toast: 'ok', extra: '多余' });
+    expect(result).not.toHaveProperty('extra');
+  });
+});
