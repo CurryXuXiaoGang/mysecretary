@@ -1,0 +1,122 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import type { User } from '../users/entities/user.entity';
+import { PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
+import {
+  validateChatCard, validatePage, validateActionResult,
+  type PluginPage, type PluginActionResult, type PluginChatCard, type PluginCardRecord,
+} from './plugin-output';
+import type { CapabilityResult, PluginActionRequest, PluginCapability, PluginProvider, PluginUserContext } from './plugin.types';
+import type { PluginInstallationsService } from './plugin-installations.service';
+import type { PluginRegistry } from './plugin-registry';
+
+export const PLUGIN_RUNTIME_TIMEOUT = Symbol('PLUGIN_RUNTIME_TIMEOUT');
+
+@Injectable()
+export class PluginRuntime {
+  static readonly TIMEOUT_MS = 30_000;
+  private readonly logger = new Logger(PluginRuntime.name);
+
+  constructor(
+    private readonly registry: PluginRegistry,
+    private readonly installations: PluginInstallationsService,
+    @Optional() @Inject(PLUGIN_RUNTIME_TIMEOUT) private readonly timeoutMs: number = PluginRuntime.TIMEOUT_MS,
+  ) {}
+
+  contextFor(user: User): PluginUserContext {
+    return { userId: user.id, timezone: user.timezone || 'Asia/Shanghai', now: new Date() };
+  }
+
+  async installedProviders(user: User): Promise<PluginProvider[]> {
+    const installedIds = await this.installations.installedIds(user.id);
+    return this.registry.availableTo(user.id).filter(p => installedIds.has(p.manifest.id));
+  }
+
+  async getPage(user: User, pluginId: string, name: string): Promise<PluginPage> {
+    const provider = this.registry.getAvailable(pluginId, user.id); // 不存在抛 PluginNotFoundError
+    if (!await this.installations.isInstalled(user.id, pluginId)) {
+      throw new PluginNotInstalledError();
+    }
+    const ctx = this.contextFor(user);
+    let raw: unknown;
+    try {
+      raw = await this.withTimeout(() => provider.getPage(ctx, name));
+    } catch (err) {
+      if (err instanceof PluginUnavailableError) throw err;
+      throw new PluginUnavailableError(String((err as Error).message ?? err));
+    }
+    return validatePage(raw); // 不合格抛 PluginOutputError
+  }
+
+  async handleAction(user: User, pluginId: string, req: PluginActionRequest): Promise<PluginActionResult> {
+    const provider = this.registry.getAvailable(pluginId, user.id);
+    if (!await this.installations.isInstalled(user.id, pluginId)) {
+      throw new PluginNotInstalledError();
+    }
+    const ctx = this.contextFor(user);
+    let raw: unknown;
+    try {
+      raw = await this.withTimeout(() => provider.handleAction(ctx, req));
+    } catch (err) {
+      if (err instanceof PluginUnavailableError) throw err;
+      throw new PluginUnavailableError(String((err as Error).message ?? err));
+    }
+    return validateActionResult(raw);
+  }
+
+  // 卡片不合格时 card 为 null，记 warn，不抛错
+  async invokeCapability(
+    user: User,
+    provider: PluginProvider,
+    capability: PluginCapability,
+    args: Record<string, unknown>,
+  ): Promise<{ result: Record<string, unknown>; card: PluginChatCard | null }> {
+    const ctx = this.contextFor(user);
+    let capResult: CapabilityResult;
+    try {
+      capResult = await this.withTimeout(() => capability.invoke(ctx, args));
+    } catch (err) {
+      if (err instanceof PluginUnavailableError) throw err;
+      throw new PluginUnavailableError(String((err as Error).message ?? err));
+    }
+    let card: PluginChatCard | null = null;
+    if (capResult.card !== undefined) {
+      try {
+        card = validateChatCard(capResult.card);
+      } catch (err) {
+        this.logger.warn(`插件 ${provider.manifest.id} 卡片不合格：${(err as Error).message}`);
+      }
+    }
+    return { result: capResult.result, card };
+  }
+
+  // 单个插件出错或不合格只少这一张
+  async dailyCards(user: User): Promise<PluginCardRecord[]> {
+    const providers = await this.installedProviders(user);
+    const ctx = this.contextFor(user);
+    const results: PluginCardRecord[] = [];
+    for (const provider of providers) {
+      if (!provider.dailyCard) continue;
+      try {
+        const raw = await this.withTimeout(() => provider.dailyCard!(ctx));
+        const card = validateChatCard(raw);
+        results.push({ pluginId: provider.manifest.id, pluginName: provider.manifest.name, card });
+      } catch (err) {
+        this.logger.warn(`插件 ${provider.manifest.id} 每日卡片出错：${(err as Error).message}`);
+      }
+    }
+    return results;
+  }
+
+  // Promise.race + 定时器，finally 一定清除定时器
+  private async withTimeout<T>(fn: () => Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new PluginUnavailableError('超时')), this.timeoutMs);
+    });
+    try {
+      return await Promise.race([fn(), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
