@@ -128,6 +128,30 @@ describe('VoiceSession', () => {
     expect(isClosed()).toBe(true);
   });
 
+  it('引擎一直没就绪：10 秒后推 unavailable 并关闭，之后引擎才就绪也会被立刻终止', async () => {
+    const engine = new FakeEngine();
+    let release!: () => void;
+    engine.openGate = new Promise<void>((resolve) => (release = resolve));
+    const sent: ServerMessage[] = [];
+    let closed = false;
+    const onClosed = vi.fn();
+    const session = new VoiceSession({
+      engine,
+      transport: { send: (m) => sent.push(m), close: () => (closed = true) },
+      onClosed,
+    });
+    session.handleText(msg({ type: 'start' }));
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(closed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(sent).toEqual([{ type: 'error', code: 'unavailable' }]);
+    expect(closed).toBe(true);
+    expect(onClosed).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'unavailable' }));
+    release();
+    await flush();
+    expect(engine.sessions[0].aborted).toBe(true);
+  });
+
   it('单次识别到 60 秒：按 stop 处理，done 的原因是 max_duration', async () => {
     const { session, engine, sent } = await started();
     for (let i = 0; i < 12; i++) {

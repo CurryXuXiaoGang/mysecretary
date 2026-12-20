@@ -51,6 +51,7 @@ export class VoiceSession {
   private finishReason: StopReason = 'stop';
   private startedAt = 0;
   private startTimer: NodeJS.Timeout | undefined;
+  private openTimer: NodeJS.Timeout | undefined;
   private idleTimer: NodeJS.Timeout | undefined;
   private maxTimer: NodeJS.Timeout | undefined;
   private finishTimer: NodeJS.Timeout | undefined;
@@ -104,6 +105,8 @@ export class VoiceSession {
     clearTimeout(this.startTimer);
     this.phase = 'opening';
     this.startedAt = Date.now();
+    // 开流挂住时没有别的计时器兜底，连接又不一定会断，用户的名额会一直占着
+    this.openTimer = setTimeout(() => this.fail('unavailable'), this.limits.idleAudioTimeoutMs);
 
     let session: EngineSession;
     try {
@@ -115,6 +118,8 @@ export class VoiceSession {
     } catch (error) {
       this.fail(error instanceof SpeechEngineError ? error.code : 'unavailable');
       return;
+    } finally {
+      clearTimeout(this.openTimer);
     }
 
     if ((this.current as Phase) !== 'opening') {
@@ -183,6 +188,7 @@ export class VoiceSession {
     if (this.current === 'closed') return;
     this.phase = 'closed';
     clearTimeout(this.startTimer);
+    clearTimeout(this.openTimer);
     clearTimeout(this.idleTimer);
     clearTimeout(this.maxTimer);
     clearTimeout(this.finishTimer);
