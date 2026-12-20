@@ -41,3 +41,42 @@ describe.skipIf(!ds)('2026-12-20-assistant-name.sql', () => {
     expect(Buffer.byteLength(sqlOf(FILE))).toBeLessThan(5000);
   });
 });
+
+describe.skipIf(!ds)('2026-12-20-clear-auto-nicknames.sql', () => {
+  const FILE = '2026-12-20-clear-auto-nicknames.sql';
+  const longPrefix = 'a'.repeat(70);
+
+  beforeEach(async () => {
+    await ds!.query('DROP TABLE IF EXISTS users');
+    await ds!.query(
+      'CREATE TABLE users (id bigserial PRIMARY KEY, email varchar(254), nickname varchar(64), status smallint NOT NULL DEFAULT 1)',
+    );
+    await ds!.query(
+      `INSERT INTO users (email, nickname, status) VALUES
+         ('alice@example.com', 'alice', 1),
+         ('bob@example.com', '鲍勃', 1),
+         (NULL, '微信昵称', 1),
+         (NULL, NULL, 2),
+         ('${longPrefix}@example.com', '${'a'.repeat(64)}', 1)`,
+    );
+  });
+
+  const nicknames = async () =>
+    ((await ds!.query('SELECT nickname FROM users ORDER BY id')) as { nickname: string | null }[]).map((r) => r.nickname);
+
+  it('只清掉等于邮箱前缀的昵称：改过的、旧微信账号的、已注销账号的都不动', async () => {
+    await ds!.query(sqlOf(FILE));
+    expect(await nicknames()).toEqual([null, '鲍勃', '微信昵称', null, null]);
+  });
+
+  it('可以重复执行：用户之后改的昵称不受影响', async () => {
+    await ds!.query(sqlOf(FILE));
+    await ds!.query(`UPDATE users SET nickname = '小红' WHERE email = 'alice@example.com'`);
+    await ds!.query(sqlOf(FILE));
+    expect(await nicknames()).toEqual(['小红', '鲍勃', '微信昵称', null, null]);
+  });
+
+  it('文件小于 5000 字节', () => {
+    expect(Buffer.byteLength(sqlOf(FILE))).toBeLessThan(5000);
+  });
+});
