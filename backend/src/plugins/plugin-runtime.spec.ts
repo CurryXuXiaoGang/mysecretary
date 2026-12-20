@@ -95,6 +95,43 @@ describe.skipIf(!ds)('PluginRuntime', () => {
     expect(page.title).toBe('页面');
   });
 
+  it('getPage：输出不合格时记 warn（插件编号 + 原因），仍抛 PluginOutputError', async () => {
+    const provider = new FakePluginProvider({ id: 'bad-warn-page', getPageResult: { notAPage: true } });
+    const runtime = makeRuntime([provider]);
+    const warnSpy = vi.spyOn((runtime as any).logger, 'warn');
+    await installations.install(userId, 'bad-warn-page');
+
+    await expect(runtime.getPage(makeUser(), 'bad-warn-page', 'home')).rejects.toBeInstanceOf(PluginOutputError);
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const warnMsg = warnSpy.mock.calls[0][0] as string;
+    expect(warnMsg).toContain('bad-warn-page');
+    expect(warnMsg).toContain('页面不合格');
+    expect(warnMsg).toMatch(/：.+/); // reason 在冒号后面，非空
+  });
+
+  // ── handleAction ─────────────────────────────────────────────────────
+
+  it('handleAction：输出不合格时记 warn（插件编号 + 原因），仍抛 PluginOutputError', async () => {
+    const provider = new FakePluginProvider({
+      id: 'bad-warn-action',
+      handleActionResult: { page: { title: '结果', blocks: [{ type: 'invalid-block' }] } },
+    });
+    const runtime = makeRuntime([provider]);
+    const warnSpy = vi.spyOn((runtime as any).logger, 'warn');
+    await installations.install(userId, 'bad-warn-action');
+
+    await expect(
+      runtime.handleAction(makeUser(), 'bad-warn-action', { action: 'test' }),
+    ).rejects.toBeInstanceOf(PluginOutputError);
+
+    expect(warnSpy).toHaveBeenCalledOnce();
+    const warnMsg = warnSpy.mock.calls[0][0] as string;
+    expect(warnMsg).toContain('bad-warn-action');
+    expect(warnMsg).toContain('动作结果不合格');
+    expect(warnMsg).toMatch(/：.+/); // reason 在冒号后面，非空
+  });
+
   // ── invokeCapability ─────────────────────────────────────────────────
 
   it('invokeCapability：卡片不合格时 card 为 null，result 照常返回', async () => {

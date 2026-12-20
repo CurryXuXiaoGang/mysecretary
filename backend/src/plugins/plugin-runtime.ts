@@ -3,6 +3,7 @@ import type { User } from '../users/entities/user.entity';
 import { PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
 import {
   validateChatCard, validatePage, validateActionResult,
+  PluginOutputError,
   type PluginPage, type PluginActionResult, type PluginChatCard, type PluginCardRecord,
 } from './plugin-output';
 import type { CapabilityResult, PluginActionRequest, PluginCapability, PluginProvider, PluginUserContext } from './plugin.types';
@@ -44,7 +45,14 @@ export class PluginRuntime {
       if (err instanceof PluginUnavailableError) throw err;
       throw new PluginUnavailableError(String((err as Error).message ?? err));
     }
-    return validatePage(raw); // 不合格抛 PluginOutputError
+    try {
+      return validatePage(raw);
+    } catch (err) {
+      if (err instanceof PluginOutputError) {
+        this.logger.warn(`插件 ${provider.manifest.id} 页面不合格：${err.reason}`);
+      }
+      throw err;
+    }
   }
 
   async handleAction(user: User, pluginId: string, req: PluginActionRequest): Promise<PluginActionResult> {
@@ -60,7 +68,14 @@ export class PluginRuntime {
       if (err instanceof PluginUnavailableError) throw err;
       throw new PluginUnavailableError(String((err as Error).message ?? err));
     }
-    return validateActionResult(raw);
+    try {
+      return validateActionResult(raw);
+    } catch (err) {
+      if (err instanceof PluginOutputError) {
+        this.logger.warn(`插件 ${provider.manifest.id} 动作结果不合格：${err.reason}`);
+      }
+      throw err;
+    }
   }
 
   // 卡片不合格时 card 为 null，记 warn，不抛错
