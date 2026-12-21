@@ -15,7 +15,7 @@ import type { FeishuClient, FeishuNote } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
-import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage } from './feishu-notes.page';
+import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage, buildUnavailablePage } from './feishu-notes.page';
 
 // ── helpers ───────────────────────────────────────────────────────────────
 
@@ -235,8 +235,12 @@ export class FeishuNotesProvider implements PluginProvider {
     const token = await access.token();
     const target = await this.targets.get(ctx.userId);
     if (!target) return buildHomePage(ctx, []);
-    const notes = await this.client.recentNotes(token, target, 30);
-    return buildHomePage(ctx, notes, target.tableUrl);
+    try {
+      const notes = await this.client.recentNotes(token, target, 30);
+      return buildHomePage(ctx, notes, target.tableUrl);
+    } catch {
+      return buildUnavailablePage(ctx.language);
+    }
   }
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown> {
@@ -246,18 +250,22 @@ export class FeishuNotesProvider implements PluginProvider {
     const token = await access.token();
     const target = await this.targets.get(ctx.userId);
     if (!target) return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
-    await this.client.addNote(token, target, {
-      title: content.slice(0, 20),
-      content,
-      tags: [],
-      recordedAt: ctx.now,
-      source: '插件页',
-    });
-    const freshNotes = await this.client.recentNotes(token, target, 30);
-    return {
-      page: buildHomePage(ctx, freshNotes, target.tableUrl),
-      toast: t('plugin.feishuNotes.saved', undefined, ctx.language),
-    };
+    try {
+      await this.client.addNote(token, target, {
+        title: content.slice(0, 20),
+        content,
+        tags: [],
+        recordedAt: ctx.now,
+        source: '插件页',
+      });
+      const freshNotes = await this.client.recentNotes(token, target, 30);
+      return {
+        page: buildHomePage(ctx, freshNotes, target.tableUrl),
+        toast: t('plugin.feishuNotes.saved', undefined, ctx.language),
+      };
+    } catch {
+      return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+    }
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {

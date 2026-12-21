@@ -10,6 +10,7 @@ import {
   buildNotConnectedPage,
   buildNeedsReauthPage,
   buildHomePage,
+  buildUnavailablePage,
 } from './feishu-notes.page';
 import { FeishuNotesProvider } from './feishu-notes.provider';
 
@@ -200,6 +201,25 @@ describe('buildHomePage', () => {
   });
 });
 
+describe('buildUnavailablePage', () => {
+  it('zh: validatePage 通过，含「飞书暂时不可用」', () => {
+    const page = buildUnavailablePage('zh');
+    expect(() => validatePage(page)).not.toThrow();
+    expect(JSON.stringify(page)).toContain('飞书暂时不可用');
+  });
+
+  it('en: validatePage 通过，含英文不可用提示', () => {
+    const page = buildUnavailablePage('en');
+    expect(() => validatePage(page)).not.toThrow();
+    expect(JSON.stringify(page)).toContain('temporarily unavailable');
+  });
+
+  it('页面标题为「飞书笔记」/ "Feishu Notes"', () => {
+    expect(buildUnavailablePage('zh').title).toBe('飞书笔记');
+    expect(buildUnavailablePage('en').title).toBe('Feishu Notes');
+  });
+});
+
 // ── provider tests ───────────────────────────────────────────────────────────
 
 describe('FeishuNotesProvider.getPage', () => {
@@ -258,6 +278,23 @@ describe('FeishuNotesProvider.getPage', () => {
     const page = await provider.getPage(ctx, 'other');
     expect(() => validatePage(page)).not.toThrow();
   });
+
+  it('recentNotes 抛错 → 返回飞书暂时不可用页，validatePage 通过，不抛', async () => {
+    const failingClient = {
+      recentNotes: vi.fn().mockRejectedValue(new Error('rate limit')),
+      addNote: vi.fn().mockResolvedValue({ recordId: 'r-new' }),
+      searchNotes: vi.fn().mockResolvedValue([]),
+      authorizeUrl: vi.fn().mockReturnValue('https://open.feishu.cn/authorize'),
+      exchangeCode: vi.fn(),
+      refresh: vi.fn(),
+      createNotesBase: vi.fn(),
+    } as unknown as FeishuClient;
+    const failingProvider = new FeishuNotesProvider(failingClient, targets, CFG);
+    const ctx = makeCtx({ status: 'connected' });
+    const page = await failingProvider.getPage(ctx, 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    expect(JSON.stringify(page)).toContain('飞书暂时不可用');
+  });
 });
 
 describe('FeishuNotesProvider.handleAction', () => {
@@ -308,5 +345,23 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect(() => validateActionResult(result)).not.toThrow();
     expect(result).toEqual({});
     expect(client.addNote).not.toHaveBeenCalled();
+  });
+
+  it('addNote 抛错 → toast 含「飞书暂时不可用」，addNote 只调用一次（不重复写入）', async () => {
+    const failingClient = {
+      recentNotes: vi.fn().mockResolvedValue([]),
+      addNote: vi.fn().mockRejectedValue(new Error('timeout')),
+      searchNotes: vi.fn().mockResolvedValue([]),
+      authorizeUrl: vi.fn().mockReturnValue('https://open.feishu.cn/authorize'),
+      exchangeCode: vi.fn(),
+      refresh: vi.fn(),
+      createNotesBase: vi.fn(),
+    } as unknown as FeishuClient;
+    const failingProvider = new FeishuNotesProvider(failingClient, targets, CFG);
+    const ctx = makeCtx({ status: 'connected' });
+    const result = await failingProvider.handleAction(ctx, { action: 'add_note', text: '测试内容' });
+    expect(() => validateActionResult(result)).not.toThrow();
+    expect((result as any).toast).toContain('飞书暂时不可用');
+    expect((failingClient as any).addNote).toHaveBeenCalledOnce();
   });
 });

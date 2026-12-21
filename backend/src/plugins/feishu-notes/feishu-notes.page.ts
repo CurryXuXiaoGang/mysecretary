@@ -97,6 +97,15 @@ export function buildNeedsReauthPage(language: Language): PluginPage {
   };
 }
 
+export function buildUnavailablePage(language: Language): PluginPage {
+  return {
+    title: text('title', language),
+    blocks: [
+      { type: 'notice', tone: 'warning', text: text('unavailable', language) },
+    ],
+  };
+}
+
 export function buildHomePage(
   ctx: PluginUserContext,
   notes: FeishuNote[],
