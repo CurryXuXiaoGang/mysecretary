@@ -27,4 +27,12 @@ describe('buildScheduleSystemPrompt', () => {
   it('语言记录异常时按中文处理', () => {
     expect(buildScheduleSystemPrompt({ ...base, language: 'fr' as never })).toBe(ZH);
   });
+
+  it('带昵称和自定义秘书名字的用户：排期提示词里不出现这两个名字，且和没有名字时逐字相同', () => {
+    const user = { ...base, language: 'zh', nickname: '小明', assistantName: '阿福' } as never;
+    const prompt = buildScheduleSystemPrompt(user);
+    expect(prompt).not.toContain('小明');
+    expect(prompt).not.toContain('阿福');
+    expect(prompt).toBe(ZH);
+  });
 });

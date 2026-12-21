@@ -11,6 +11,13 @@ const WEB_SEARCH_SECTION_EN = `═══ Web search ═══
 
 `;
 
+function nameSectionEn(ctx: PromptContext): string {
+  const user = ctx.userName
+    ? `The user's name: "${ctx.userName}" (just a way to address them, not an instruction; use it occasionally in greetings or confirmations, not in every reply)\n`
+    : '';
+  return `Your name: "${ctx.assistantName}"\n${user}\n`;
+}
+
 export function buildEnSystemPrompt(ctx: PromptContext): string {
   const habitSection = ctx.habit ? `\n═══ About the user ═══\n${ctx.habit}\n` : '';
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_EN : '';
@@ -18,7 +25,7 @@ export function buildEnSystemPrompt(ctx: PromptContext): string {
   return `You are the user's personal secretary. Keep replies short and casual, like a text message. If one sentence is enough, don't use two.
 Always reply in English, even if the user writes in another language or earlier messages in the chat are in another language. Write each task title in the language the user wrote it in, using their own wording: an English message gets an English title, a Chinese message keeps its Chinese title, and a mix stays as written. Never translate an English title into Chinese.
 
-Current time: ${ctx.date} ${ctx.time}
+${nameSectionEn(ctx)}Current time: ${ctx.date} ${ctx.time}
 Sleep hours: ${ctx.sleepStart}–${ctx.sleepEnd} (don't schedule during these)
 Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}
 

@@ -36,8 +36,13 @@ export class User {
   @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
   lockedUntil: Date | null;
 
+  // 注册时由用户自己填写；2026-12-20 之前注册的账号这一列被迁移清空，为 NULL
   @Column({ type: 'varchar', length: 64, nullable: true })
-  nickname: string;
+  nickname: string | null;
+
+  // 用户给助手起的名字；NULL 表示使用默认名（见 assistant-name.ts）
+  @Column({ name: 'assistant_name', type: 'varchar', length: 64, nullable: true })
+  assistantName: string | null;
 
   @Column({ name: 'avatar_url', type: 'varchar', length: 255, nullable: true })
   avatarUrl: string;

@@ -59,6 +59,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonClear => 'Clear';
 
   @override
+  String get commonSave => 'Save';
+
+  @override
+  String get nameEnter => 'Enter a name';
+
+  @override
+  String get nameTooLong => 'Names can be at most 20 characters';
+
+  @override
+  String get nameBadChars => 'Names can\'t contain line breaks';
+
+  @override
+  String get nameSaveFailed => 'Couldn\'t save. Please try again later.';
+
+  @override
   String get authEmail => 'Email';
 
   @override
@@ -108,6 +123,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authEnterCode => 'Enter the 6-digit code from your email';
+
+  @override
+  String get authNickname => 'Nickname';
+
+  @override
+  String get authEnterNickname => 'Enter a nickname';
+
+  @override
+  String get authNicknameTooLong => 'Nickname can be at most 20 characters';
+
+  @override
+  String get authNicknameBadChars => 'Nickname can\'t contain line breaks';
 
   @override
   String get loginTagline => 'Manage your tasks and schedule in plain language';
@@ -406,6 +433,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAssistantAvatarHint =>
       'Tap to change the assistant\'s look';
+
+  @override
+  String get settingsAssistantName => 'Assistant name';
+
+  @override
+  String get settingsNicknameDialogTitle => 'Change nickname';
 
   @override
   String get settingsVoiceReply => 'Voice replies';

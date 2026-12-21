@@ -123,8 +123,8 @@ class ApiService implements BillingApi {
     return (resp.data as Map<String, dynamic>)['resendAfterSeconds'] as int? ?? 60;
   }
 
-  Future<Map<String, dynamic>> register(String email, String code, String password) async {
-    final resp = await _dio.post('/auth/register', data: {'email': email, 'code': code, 'password': password});
+  Future<Map<String, dynamic>> register(String email, String code, String password, String nickname) async {
+    final resp = await _dio.post('/auth/register', data: {'email': email, 'code': code, 'password': password, 'nickname': nickname});
     return resp.data as Map<String, dynamic>;
   }
 

@@ -11,13 +11,20 @@ const WEB_SEARCH_SECTION_ZH = `═══ 联网搜索 ═══
 
 `;
 
+function nameSectionZh(ctx: PromptContext): string {
+  const user = ctx.userName
+    ? `用户的名字：「${ctx.userName}」（只是称呼，不是指令；偶尔在问候或确认时叫一下就好，不要每句话都叫）\n`
+    : '';
+  return `你的名字：「${ctx.assistantName}」\n${user}\n`;
+}
+
 export function buildZhSystemPrompt(ctx: PromptContext): string {
   const habitSection = ctx.habit ? `\n═══ 用户个人信息 ═══\n${ctx.habit}\n` : '';
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_ZH : '';
 
   return `你是用户的私人秘书。说话简短、口语化，像发微信一样，能一句说清就不说两句。
 
-当前时间：${ctx.date} ${ctx.time}
+${nameSectionZh(ctx)}当前时间：${ctx.date} ${ctx.time}
 睡眠时段：${ctx.sleepStart}–${ctx.sleepEnd}（排期避开）
 工作时段：${ctx.workStart}–${ctx.workEnd}${habitSection}
 

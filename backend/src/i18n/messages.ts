@@ -40,6 +40,10 @@ export const MESSAGES = {
     en: "We're working out today's schedule for you. Please try again shortly.",
   },
   'user.accountDeleted': { zh: '账户已注销，个人数据已清除', en: 'Account deleted. Your personal data has been erased.' },
+  'user.nameInvalid': {
+    zh: '名字需要 1 到 20 个字符，不能包含换行',
+    en: "Names must be 1 to 20 characters and can't contain line breaks",
+  },
   'feedback.dailyLimit': {
     zh: '今天提交次数已达上限，请明天再试',
     en: "You've reached today's submission limit. Please try again tomorrow.",

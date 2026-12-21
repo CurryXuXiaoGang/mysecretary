@@ -84,9 +84,9 @@ open http://localhost:3000/api/docs               # Swagger 文档
 curl -X POST localhost:3000/api/auth/email/send-code -H 'Content-Type: application/json' \
   -d '{"email":"me@example.com","purpose":"register"}'
 
-# 注册（密码 8-64 位，需同时含字母和数字），返回里有 accessToken，同时赠送 50 点
+# 注册（密码 8-64 位，需同时含字母和数字；昵称 1-20 个字符，必填），返回里有 accessToken，同时赠送 50 点
 curl -X POST localhost:3000/api/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"me@example.com","code":"123456","password":"abc12345"}'
+  -d '{"email":"me@example.com","code":"123456","password":"abc12345","nickname":"小明"}'
 
 # 对话（SSE 流）
 curl -N -X POST localhost:3000/api/chat/messages \

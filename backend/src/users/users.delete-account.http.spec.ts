@@ -57,7 +57,7 @@ describe.skipIf(!ds)('DELETE /users/me（真实登录守卫，线上同款 HTTP 
   });
 
   async function seed(email: string): Promise<string> {
-    const rows = await ds!.query(`INSERT INTO users (email, password_hash, nickname, user_prompt_habit) VALUES ($1, 'h', '昵称', '习惯') RETURNING id`, [email]);
+    const rows = await ds!.query(`INSERT INTO users (email, password_hash, nickname, assistant_name, user_prompt_habit) VALUES ($1, 'h', '昵称', '阿福', '习惯') RETURNING id`, [email]);
     const id = String(rows[0].id);
     await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 1, '你好')`, [id]);
     await ds!.query(`INSERT INTO tasks (user_id, level, title, period_start, period_end, source) VALUES ($1, 4, '任务', '2026-12-03', '2026-12-03', 1)`, [id]);
@@ -74,8 +74,8 @@ describe.skipIf(!ds)('DELETE /users/me（真实登录守卫，线上同款 HTTP 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true, message: '账户已注销，个人数据已清除' });
     expect(await messages(id)).toBe(0);
-    const user = (await ds!.query('SELECT status, email, nickname, user_prompt_habit FROM users WHERE id = $1', [id]))[0];
-    expect(user).toEqual({ status: 2, email: null, nickname: null, user_prompt_habit: null });
+    const user = (await ds!.query('SELECT status, email, nickname, assistant_name, user_prompt_habit FROM users WHERE id = $1', [id]))[0];
+    expect(user).toEqual({ status: 2, email: null, nickname: null, assistant_name: null, user_prompt_habit: null });
   });
 
   it('注销之后同一个令牌立即失效', async () => {

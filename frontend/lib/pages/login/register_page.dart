@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../models/profile_name.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 import 'auth_widgets.dart';
@@ -16,6 +17,7 @@ class RegisterPage extends ConsumerStatefulWidget {
 class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _email = TextEditingController();
   final _code = TextEditingController();
+  final _nickname = TextEditingController();
   final _password = TextEditingController();
   bool _agreed = false;
   bool _isLoading = false;
@@ -24,6 +26,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   void dispose() {
     _email.dispose();
     _code.dispose();
+    _nickname.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -42,6 +45,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     if (!_agreed) return l.registerAgreeFirst;
     if (!_emailOk) return l.authEnterValidEmail;
     if (_code.text.trim().length != 6) return l.authEnterCode;
+    final nameProblem = ProfileName.problem(_nickname.text);
+    if (nameProblem != null) {
+      return switch (nameProblem) {
+        ProfileNameProblem.empty => l.authEnterNickname,
+        ProfileNameProblem.tooLong => l.authNicknameTooLong,
+        ProfileNameProblem.badChars => l.authNicknameBadChars,
+      };
+    }
     return passwordError(l, _password.text);
   }
 
@@ -56,7 +67,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     setState(() => _isLoading = true);
     final isNew = await ref
         .read(authProvider.notifier)
-        .register(_email.text.trim(), _code.text.trim(), _password.text);
+        .register(_email.text.trim(), _code.text.trim(), _password.text, ProfileName.normalize(_nickname.text));
     if (!mounted) return;
     setState(() => _isLoading = false);
 
@@ -109,6 +120,14 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           maxLength: 6,
           onChanged: (_) => setState(() {}),
           decoration: authInputDecoration(label: l.authEmailCode, icon: Icons.verified_outlined).copyWith(counterText: ''),
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: const Key('register_nickname'),
+          controller: _nickname,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) => setState(() {}),
+          decoration: authInputDecoration(label: l.authNickname, icon: Icons.person_outline),
         ),
         const SizedBox(height: 16),
         PasswordField(

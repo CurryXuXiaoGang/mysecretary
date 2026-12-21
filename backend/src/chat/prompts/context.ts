@@ -8,6 +8,8 @@ export interface PromptContext {
   workStart: string;
   workEnd: string;
   habit: string | null;
+  assistantName: string; // 已解析成生效的名字、已去掉控制字符
+  userName?: string | null; // 用户的昵称；还没有昵称时为空
   searchEnabled?: boolean;
 }
 
