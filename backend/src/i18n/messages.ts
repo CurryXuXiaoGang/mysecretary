@@ -131,7 +131,7 @@ export const MESSAGES = {
   },
   'plugin.feishuNotes.tableRebuilt': {
     zh: '原来的笔记表找不到了，已经新建了一张',
-    en: 'The old notes table was missing and has been recreated.',
+    en: 'The original notes table was missing and has been recreated.',
   },
   'plugin.feishuNotes.unavailable': {
     zh: '飞书暂时不可用，请稍后再试',

@@ -15,7 +15,14 @@ import type { FeishuClient, FeishuNote } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
-import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage, buildUnavailablePage } from './feishu-notes.page';
+import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage } from './feishu-notes.page';
+import {
+  FeishuAuthError,
+  FeishuRateLimitError,
+  FeishuTableMissingError,
+  FeishuUnavailableError,
+} from './feishu.errors';
+import { ReauthRequiredError } from '../plugin-errors';
 
 // ── helpers ───────────────────────────────────────────────────────────────
 
@@ -232,14 +239,46 @@ export class FeishuNotesProvider implements PluginProvider {
     if (status === 'needs_reauth') return buildNeedsReauthPage(ctx.language);
 
     const access = ctx.account!.access;
-    const token = await access.token();
+    let token: string;
+    try {
+      token = await access.token();
+    } catch (err) {
+      if (err instanceof ReauthRequiredError) return buildNeedsReauthPage(ctx.language);
+      throw err;
+    }
     const target = await this.targets.get(ctx.userId);
     if (!target) return buildHomePage(ctx, []);
+
     try {
       const notes = await this.client.recentNotes(token, target, 30);
       return buildHomePage(ctx, notes, target.tableUrl);
-    } catch {
-      return buildUnavailablePage(ctx.language);
+    } catch (err) {
+      const pageTitle = t('plugin.feishuNotes.title', undefined, ctx.language);
+      const inputBlock = {
+        type: 'input' as const,
+        placeholder: t('plugin.feishuNotes.inputPlaceholder', undefined, ctx.language),
+        multiline: true,
+        submitLabel: t('plugin.feishuNotes.submitLabel', undefined, ctx.language),
+        action: { id: 'add_note' },
+      };
+      if (err instanceof FeishuAuthError) return buildNeedsReauthPage(ctx.language);
+      if (err instanceof FeishuTableMissingError) {
+        return {
+          title: pageTitle,
+          blocks: [
+            inputBlock,
+            { type: 'notice', tone: 'warning', text: t('plugin.feishuNotes.tableMissing', undefined, ctx.language) },
+          ],
+        };
+      }
+      // FeishuRateLimitError, FeishuUnavailableError, other
+      return {
+        title: pageTitle,
+        blocks: [
+          inputBlock,
+          { type: 'notice', tone: 'warning', text: t('plugin.feishuNotes.unavailable', undefined, ctx.language) },
+        ],
+      };
     }
   }
 
@@ -247,25 +286,53 @@ export class FeishuNotesProvider implements PluginProvider {
     if (req.action !== 'add_note') return {};
     const content = req.text ?? '';
     const access = ctx.account!.access;
-    const token = await access.token();
+
+    let token: string;
+    try {
+      token = await access.token();
+    } catch (err) {
+      if (err instanceof ReauthRequiredError) return { page: buildNeedsReauthPage(ctx.language) };
+      throw err;
+    }
+
     const target = await this.targets.get(ctx.userId);
     if (!target) return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+
+    const noteArgs = {
+      title: content.slice(0, 20),
+      content,
+      tags: [] as string[],
+      recordedAt: ctx.now,
+      source: '插件页' as const,
+    };
+
+    let actualTarget = target;
+    let toast = t('plugin.feishuNotes.saved', undefined, ctx.language);
+
     try {
-      await this.client.addNote(token, target, {
-        title: content.slice(0, 20),
-        content,
-        tags: [],
-        recordedAt: ctx.now,
-        source: '插件页',
-      });
-      const freshNotes = await this.client.recentNotes(token, target, 30);
-      return {
-        page: buildHomePage(ctx, freshNotes, target.tableUrl),
-        toast: t('plugin.feishuNotes.saved', undefined, ctx.language),
-      };
-    } catch {
-      return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+      await this.client.addNote(token, target, noteArgs);
+    } catch (err) {
+      if (err instanceof FeishuTableMissingError) {
+        const base = await this.client.createNotesBase(token);
+        const newTarget = { appToken: base.appToken, tableId: base.tableId, tableUrl: base.url };
+        await this.targets.save(ctx.userId, newTarget);
+        actualTarget = newTarget;
+        await this.client.addNote(token, newTarget, noteArgs); // retry once
+        toast = t('plugin.feishuNotes.tableRebuilt', undefined, ctx.language);
+      } else if (err instanceof FeishuRateLimitError || err instanceof FeishuUnavailableError) {
+        return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+      } else if (err instanceof FeishuAuthError) {
+        return { page: buildNeedsReauthPage(ctx.language) };
+      } else {
+        return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+      }
     }
+
+    const freshNotes = await this.client.recentNotes(token, actualTarget, 30);
+    return {
+      page: buildHomePage(ctx, freshNotes, actualTarget.tableUrl),
+      toast,
+    };
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {
