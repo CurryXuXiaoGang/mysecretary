@@ -1,8 +1,10 @@
+import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In } from 'typeorm';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
+import { taskNotFound } from './task-errors';
 import { t } from '../i18n/messages';
 
 @Injectable()
@@ -150,6 +152,28 @@ export class TasksService {
           payload: { task: tree.task, descendants: tree.descendants },
         });
       }
+    });
+  }
+
+  // 用户在日历页或详情页直接删除一条日级任务：先对该行加锁再判断，并发的第二次删除会等到第一次提交后发现任务已经不在；
+  // 删除记成单独的一批（没有来源消息），之后可以被「撤销上一次修改」恢复
+  async deleteDailyTask(taskId: string, userId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const locked: Array<{ level: number }> = await manager.query(
+        'SELECT level FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        [taskId, userId],
+      );
+      if (locked.length === 0) throw taskNotFound();
+      if (Number(locked[0].level) !== 4) throw new BadRequestException(t('task.onlyDayDeletable'));
+
+      const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
+      if (!tree) throw taskNotFound();
+      await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
+      await this.taskUndoService.recordOperation(
+        manager,
+        { userId, batchKey: randomUUID(), sourceMessageId: null },
+        { kind: 'delete', taskId: String(taskId), payload: { task: tree.task, descendants: tree.descendants } },
+      );
     });
   }
 
