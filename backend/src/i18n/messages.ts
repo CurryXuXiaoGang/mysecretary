@@ -116,9 +116,9 @@ export const MESSAGES = {
   'plugin.feishuNotes.saved': { zh: '已记到飞书', en: 'Saved to Feishu' },
   'plugin.feishuNotes.emptyState': {
     zh: '还没有笔记，对秘书说「记一下……」试试',
-    en: "No notes yet. Try telling your assistant 'note this…'",
+    en: 'No notes yet. Try telling your assistant “note this…”',
   },
-  'plugin.feishuNotes.notConnected': { zh: '还没有连接飞书', en: 'Not connected to Feishu yet' },
+  'plugin.feishuNotes.notConnected': { zh: '还没有连接飞书', en: "You haven't connected Feishu yet" },
   'plugin.feishuNotes.needsReauth': {
     zh: '飞书连接已失效，请重新连接',
     en: 'Your Feishu connection has expired. Please reconnect.',
