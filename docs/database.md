@@ -1,6 +1,6 @@
 # 数据库设计
 
-PostgreSQL，共 15 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+PostgreSQL，共 20 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
 
 ## 1. 关系图
 
@@ -21,6 +21,9 @@ erDiagram
   users ||--o{ user_feedback : "提交反馈"
   users ||--o{ plugin_installations : "已安装插件"
   users ||--o| plugin_ai_news_digests : "每日AI新闻摘要"
+  users ||--o{ plugin_connections : "已连接的账号"
+  users ||--o{ plugin_oauth_states : "授权中的连接"
+  users ||--o| plugin_feishu_notes_targets : "飞书笔记表位置"
 ```
 
 `auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
@@ -165,11 +168,11 @@ erDiagram
 |---|---|
 | `plugin_installations` | 用户的插件安装记录。主键 `(user_id, plugin_id)`；`plugin_id` 只含小写字母、数字和连字符；`installed_at` 安装时间。安装用 `INSERT ... ON CONFLICT DO NOTHING`；卸载在同一事务里删除安装行并调用插件方的清理钩子。 |
 | `plugin_ai_news_digests` | 每日AI新闻的生成记录，每个用户一行（主键 `user_id`）。`digest_date` 为用户时区的日期；`status`（`generating` / `ready` / `failed`）；`items`（jsonb，生成的新闻列表）；`output_tokens`、`generated_at`、`claimed_at`。换日直接覆盖，不需要清理任务。 |
-| `plugin_connections` | 用户与插件的账号连接记录。主键 `(user_id, plugin_id)`；`status` 只能是 `connected` 或 `needs_reauth`；`access_token_enc`、`refresh_token_enc` 为 AES-256-GCM 密文（带版本前缀）；`access_expires_at`、`refresh_expires_at`、`scopes`、`consented_at`。断开连接或卸载时删除行，注销时级联清除。 |
+| `plugin_connections` | 用户与插件的账号连接记录。主键 `(user_id, plugin_id)`；`status` 只能是 `connected` 或 `needs_reauth`；`access_token_enc`、`refresh_token_enc` 为 AES-256-GCM 密文（带版本前缀）；`access_expires_at`、`refresh_expires_at`、`scopes`、`consented_at`。断开连接或卸载时删除行，注销时一并清除。 |
 | `plugin_oauth_states` | OAuth 授权流程的 PKCE state 表，每次发起授权写一行。主键 `state`（32 字节 base64url）；存 `code_verifier`、`user_id`、`plugin_id`、`consented_at`、`expires_at`（10 分钟）。回调时 `DELETE ... RETURNING` 抢占，每个 state 只能用一次；过期超过一天的行由 `start` 接口顺手清理。 |
-| `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时级联清除。 |
+| `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）、`table_url`（在飞书里打开的地址）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时一并清除。 |
 
-账号注销时，`plugin_installations` 和 `plugin_ai_news_digests` 随其他个人表一并清除（见第 8 节）。
+账号注销时，以上五张插件表随其他个人表一并清除（见第 8 节）。
 
 ## 7. 表结构怎么管理
 
@@ -192,6 +195,8 @@ erDiagram
 | `2026-12-19-legal-language.sql` | `legal_documents` 增加 `language` 列，默认 `zh`；表不存在时什么都不做 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-20-assistant-name.sql` | `users` 增加 `assistant_name` 列（可空，空表示默认名） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-20-clear-auto-nicknames.sql` | 把系统自动取的昵称（等于邮箱 `@` 前面的部分）清空 | 流水线在发布新镜像之前自动执行；**发布完成后还要手工再跑一次**，见 `deploy/README.md` |
+| `2026-12-21-plugins.sql` | 新建 `plugin_installations`、`plugin_ai_news_digests`，给 `chat_messages` 加可空列 `plugin_cards` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

@@ -69,6 +69,7 @@ deploy/deploy.sh all
 | 迁移文件 | 建了什么 / 改了什么 | 说明 |
 |---|---|---|
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`（主键 `(user_id, plugin_id)`）、`plugin_oauth_states`（主键 `state`，索引 `user_id`）、`plugin_feishu_notes_targets`（主键 `user_id`） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
@@ -399,7 +400,7 @@ deploy/restart.sh
 
 | 文件 | 作用 | 说明 |
 |---|---|---|
-| `backend/migrations/<日期>-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
+| `backend/migrations/2026-12-22-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
 
 **调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/archive/2026-12-20-add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。（那里写的「用量大了单价降到 $0.005」在 Tavily 官网现价页上没有，按 $0.008 算。）
 
