@@ -110,6 +110,38 @@ export const MESSAGES = {
     zh: '插件还没有连接，请先在插件页连接',
     en: 'Plugin not connected. Please connect it first on the plugin page.',
   },
+  'plugin.feishuNotes.title': { zh: '飞书笔记', en: 'Feishu Notes' },
+  'plugin.feishuNotes.inputPlaceholder': { zh: '写一条笔记', en: 'Write a note' },
+  'plugin.feishuNotes.submitLabel': { zh: '记下', en: 'Save' },
+  'plugin.feishuNotes.saved': { zh: '已记到飞书', en: 'Saved to Feishu' },
+  'plugin.feishuNotes.emptyState': {
+    zh: '还没有笔记，对秘书说「记一下……」试试',
+    en: "No notes yet. Try telling your assistant 'note this…'",
+  },
+  'plugin.feishuNotes.notConnected': { zh: '还没有连接飞书', en: 'Not connected to Feishu yet' },
+  'plugin.feishuNotes.needsReauth': {
+    zh: '飞书连接已失效，请重新连接',
+    en: 'Your Feishu connection has expired. Please reconnect.',
+  },
+  'plugin.feishuNotes.connectButton': { zh: '连接飞书', en: 'Connect Feishu' },
+  'plugin.feishuNotes.openInFeishu': { zh: '在飞书打开', en: 'Open in Feishu' },
+  'plugin.feishuNotes.tableMissing': {
+    zh: '笔记表找不到了，记下一条新笔记时会自动新建',
+    en: 'The notes table is missing. It will be recreated next time you save a note.',
+  },
+  'plugin.feishuNotes.tableRebuilt': {
+    zh: '原来的笔记表找不到了，已经新建了一张',
+    en: 'The old notes table was missing and has been recreated.',
+  },
+  'plugin.feishuNotes.unavailable': {
+    zh: '飞书暂时不可用，请稍后再试',
+    en: 'Feishu is temporarily unavailable. Please try again later.',
+  },
+  'plugin.feishuNotes.noSearchResults': { zh: '没有找到相关的笔记', en: 'No matching notes found.' },
+  'plugin.feishuNotes.noRecentNotes': {
+    zh: '最近 {days} 天没有笔记',
+    en: 'No notes in the past {days} days.',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

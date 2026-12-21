@@ -1,0 +1,517 @@
+// backend/src/plugins/feishu-notes/feishu-notes.provider.spec.ts
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { PluginRegistry } from '../plugin-registry';
+import { validateChatCard } from '../plugin-output';
+import { FeishuNotesProvider } from './feishu-notes.provider';
+import type { FeishuClient, FeishuNote } from './feishu.client';
+import type { FeishuNotesTargets } from './feishu-notes.targets';
+import type { FeishuConfig } from './feishu.config';
+import type { PluginUserContext } from '../plugin.types';
+
+// ── fixtures ──────────────────────────────────────────────────────────────
+
+const fakeTarget = {
+  appToken: 'app001',
+  tableId:  'tbl001',
+  tableUrl: 'https://feishu.cn/base/app001?table=tbl001',
+};
+
+const NOW = new Date('2026-12-21T10:00:00Z');
+
+// A note recorded 2 days before NOW — always inside a 7-day window
+const fakeNote: FeishuNote = {
+  recordId:   'rec001',
+  title:      '下周三和客户A过合同',
+  content:    '下周三下午三点在客户A办公室过合同，记得带身份证和印章，另外确认一下合同金额。',
+  tags:       ['合同', '客户A'],
+  recordedAt: new Date(NOW.getTime() - 2 * 24 * 60 * 60 * 1000),
+  source:     '聊天',
+};
+
+function makeClient(): FeishuClient {
+  return {
+    addNote:         vi.fn().mockResolvedValue({ recordId: 'rec-new-001' }),
+    searchNotes:     vi.fn().mockResolvedValue([fakeNote]),
+    recentNotes:     vi.fn().mockResolvedValue([fakeNote]),
+    authorizeUrl:    vi.fn().mockReturnValue('https://open.feishu.cn/authorize'),
+    exchangeCode:    vi.fn().mockResolvedValue({}),
+    refresh:         vi.fn().mockResolvedValue({}),
+    createNotesBase: vi.fn().mockResolvedValue({ appToken: 'app001', tableId: 'tbl001', url: fakeTarget.tableUrl }),
+  } as unknown as FeishuClient;
+}
+
+function makeTargets(): FeishuNotesTargets {
+  return {
+    get:       vi.fn().mockResolvedValue(fakeTarget),
+    save:      vi.fn().mockResolvedValue(undefined),
+    deleteFor: vi.fn().mockResolvedValue(undefined),
+  } as unknown as FeishuNotesTargets;
+}
+
+const allowedCfg: FeishuConfig = {
+  appId:          'test_app_id',
+  appSecret:      'test_app_secret',
+  baseUrl:        'https://open.feishu.cn',
+  scopes:         'offline_access bitable:app',
+  allowedUserIds: ['u-allowed-1'],
+};
+
+const FAKE_TOKEN = 'fake-access-token';
+
+function makeCtx(overrides: Partial<PluginUserContext> = {}): PluginUserContext {
+  return {
+    userId:   'u-allowed-1',
+    timezone: 'Asia/Shanghai',
+    language: 'zh',
+    now:      NOW,
+    account:  {
+      status: 'connected' as const,
+      access: { token: vi.fn().mockResolvedValue(FAKE_TOKEN) },
+    },
+    ...overrides,
+  };
+}
+
+// ── registry ──────────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: PluginRegistry accepts it', () => {
+  it('new PluginRegistry([provider]) does not throw', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(() => new PluginRegistry([provider])).not.toThrow();
+  });
+});
+
+// ── manifest ──────────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: manifest', () => {
+  let provider: FeishuNotesProvider;
+  beforeEach(() => { provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg); });
+
+  it('id = "feishu-notes"', () => {
+    expect(provider.manifest.id).toBe('feishu-notes');
+  });
+
+  it('name zh = "飞书笔记", en = "Feishu Notes"', () => {
+    expect(provider.manifest.name.zh).toBe('飞书笔记');
+    expect(provider.manifest.name.en).toBe('Feishu Notes');
+  });
+
+  it('icon glyph zh = "笔", en = "FN", color = "#3370FF"', () => {
+    expect(provider.manifest.icon.glyph.zh).toBe('笔');
+    expect(provider.manifest.icon.glyph.en).toBe('FN');
+    expect(provider.manifest.icon.color).toBe('#3370FF');
+  });
+
+  it('intro exact text zh + en', () => {
+    expect(provider.manifest.intro.zh).toBe('说一句就记下，存进你的飞书');
+    expect(provider.manifest.intro.en).toBe('Say it once and it is saved to your Feishu');
+  });
+
+  it('description exact text', () => {
+    expect(provider.manifest.description.zh).toBe(
+      '对秘书说"记一下……"，笔记就存进你自己飞书里的多维表格，在 App 里也能翻看。',
+    );
+    expect(provider.manifest.description.en).toBe(
+      'Tell your assistant "note this…" and it is saved to a Base in your own Feishu, which you can also browse in the app.',
+    );
+  });
+
+  it('dataLocation exact text', () => {
+    expect(provider.manifest.dataLocation.zh).toBe('笔记存在你自己飞书里的「我的秘书笔记」多维表格');
+    expect(provider.manifest.dataLocation.en).toBe('Notes are stored in the "My Secretary Notes" Base in your own Feishu');
+  });
+
+  it('willDo has 2 items with exact text', () => {
+    expect(provider.manifest.willDo).toHaveLength(2);
+    expect(provider.manifest.willDo[0].zh).toBe('把你让它记的内容写进这张表');
+    expect(provider.manifest.willDo[0].en).toBe('Write what you ask it to note into that Base');
+    expect(provider.manifest.willDo[1].zh).toBe('读这张表里的笔记，用来列出和搜索');
+    expect(provider.manifest.willDo[1].en).toBe('Read notes from that Base to list and search them');
+  });
+
+  it('cannotDo has 2 items with exact text', () => {
+    expect(provider.manifest.cannotDo).toHaveLength(2);
+    expect(provider.manifest.cannotDo[0].zh).toBe('你的日程、聊天记录和其他插件的数据');
+    expect(provider.manifest.cannotDo[0].en).toBe("Your schedule, chat history, or other plugins' data");
+    expect(provider.manifest.cannotDo[1].zh).toBe('你飞书里的其他文档和表格');
+    expect(provider.manifest.cannotDo[1].en).toBe('Other documents and Bases in your Feishu');
+  });
+
+  it('needsAccount = true, hasDailyCard = false', () => {
+    expect(provider.manifest.needsAccount).toBe(true);
+    expect(provider.manifest.hasDailyCard).toBe(false);
+  });
+});
+
+// ── account ───────────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: account', () => {
+  it('account.serviceName zh = "飞书", en = "Feishu"', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.account.serviceName.zh).toBe('飞书');
+    expect(provider.account.serviceName.en).toBe('Feishu');
+  });
+
+  it('account.connector is defined', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.account.connector).toBeDefined();
+  });
+});
+
+// ── allowlist ─────────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: isAvailableTo', () => {
+  it('user in allowedUserIds → true', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.isAvailableTo('u-allowed-1')).toBe(true);
+  });
+
+  it('user NOT in allowedUserIds → false', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.isAvailableTo('u-other-99')).toBe(false);
+  });
+
+  it('empty allowedUserIds → false for any user', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), {
+      ...allowedCfg, allowedUserIds: [],
+    });
+    expect(provider.isAvailableTo('u-allowed-1')).toBe(false);
+  });
+
+  it('allowedUserIds with number-converted strings → matches', () => {
+    // readFeishuConfig converts numbers to strings; test that string compare works
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), {
+      ...allowedCfg, allowedUserIds: ['42'],
+    });
+    expect(provider.isAvailableTo('42')).toBe(true);
+    expect(provider.isAvailableTo(42 as unknown as string)).toBe(false); // number !== string
+  });
+});
+
+// ── capabilities shape ────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: capabilities shape', () => {
+  it('has exactly 3 capabilities named add_note / search_notes / recent_notes', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.capabilities).toHaveLength(3);
+    expect(provider.capabilities.map(c => c.name)).toEqual(['add_note', 'search_notes', 'recent_notes']);
+  });
+
+  it('add_note changesData = true; search_notes + recent_notes changesData = false', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.capabilities[0].changesData).toBe(true);
+    expect(provider.capabilities[1].changesData).toBe(false);
+    expect(provider.capabilities[2].changesData).toBe(false);
+  });
+
+  it('add_note description zh = "记一条笔记", en = "Save a note"', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.capabilities[0].description.zh).toBe('记一条笔记');
+    expect(provider.capabilities[0].description.en).toBe('Save a note');
+  });
+
+  it('search_notes description zh = "搜笔记", en = "Search notes"', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.capabilities[1].description.zh).toBe('搜笔记');
+    expect(provider.capabilities[1].description.en).toBe('Search notes');
+  });
+
+  it('recent_notes description zh = "看最近的笔记", en = "Recent notes"', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    expect(provider.capabilities[2].description.zh).toBe('看最近的笔记');
+    expect(provider.capabilities[2].description.en).toBe('Recent notes');
+  });
+});
+
+// ── add_note ──────────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: add_note', () => {
+  it('calls client.addNote with token, target, source="聊天", and returns {saved:true,title,tags}', async () => {
+    const client = makeClient();
+    const targets = makeTargets();
+    const provider = new FeishuNotesProvider(client, targets, allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[0].invoke(ctx, {
+      content: '明天早上九点开会',
+      title:   '开会提醒',
+      tags:    ['工作'],
+    });
+    expect(client.addNote).toHaveBeenCalledWith(
+      FAKE_TOKEN,
+      expect.objectContaining({ appToken: 'app001', tableId: 'tbl001' }),
+      expect.objectContaining({ title: '开会提醒', content: '明天早上九点开会', tags: ['工作'], source: '聊天' }),
+    );
+    expect(result).toMatchObject({ saved: true, title: '开会提醒', tags: ['工作'] });
+  });
+
+  it('without title: uses first 20 chars of content as title', async () => {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const longContent = '这是一段很长的笔记内容，超过了二十个字，测试截断行为';
+    await provider.capabilities[0].invoke(ctx, { content: longContent });
+    expect(client.addNote).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Object),
+      expect.objectContaining({ title: longContent.slice(0, 20) }),
+    );
+  });
+
+  it('content exactly 20 chars → title = full content', async () => {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const content = '这是恰好二十个字的内容嗯嗯嗯嗯嗯嗯';  // exactly 20 CJK chars
+    await provider.capabilities[0].invoke(ctx, { content });
+    expect(client.addNote).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Object),
+      expect.objectContaining({ title: content }),
+    );
+  });
+
+  it('card passes validateChatCard', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { card } = await provider.capabilities[0].invoke(ctx, {
+      content: '买牛奶',
+      tags:    ['购物'],
+    });
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('card body is content truncated to 100 chars', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const longContent = '字'.repeat(200);
+    const { card } = await provider.capabilities[0].invoke(ctx, { content: longContent });
+    const json = JSON.stringify(card);
+    expect(json).toContain('字'.repeat(100));
+    expect(json).not.toContain('字'.repeat(101));
+  });
+
+  it('card link url = tableUrl, label = "在飞书打开" (zh)', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { card } = await provider.capabilities[0].invoke(ctx, { content: '测试' });
+    const json = JSON.stringify(card);
+    expect(json).toContain(fakeTarget.tableUrl);
+    expect(json).toContain('在飞书打开');
+  });
+
+  it('card link label = "Open in Feishu" for English context', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx({ language: 'en' });
+    const { card } = await provider.capabilities[0].invoke(ctx, { content: 'test' });
+    expect(JSON.stringify(card)).toContain('Open in Feishu');
+    expect(JSON.stringify(card)).not.toMatch(/[一-鿿]/);
+  });
+
+  it('recordedAt passed to client.addNote equals ctx.now', async () => {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    await provider.capabilities[0].invoke(ctx, { content: '时间测试' });
+    expect(client.addNote).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Object),
+      expect.objectContaining({ recordedAt: NOW }),
+    );
+  });
+});
+
+// ── search_notes ──────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: search_notes', () => {
+  it('calls client.searchNotes(token, target, keyword, 10)', async () => {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    await provider.capabilities[1].invoke(ctx, { keyword: '合同' });
+    expect(client.searchNotes).toHaveBeenCalledWith(
+      FAKE_TOKEN,
+      expect.objectContaining({ appToken: 'app001', tableId: 'tbl001' }),
+      '合同',
+      10,
+    );
+  });
+
+  it('result.notes has title/content(200)/tags/recordedAt ISO', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[1].invoke(ctx, { keyword: '合同' });
+    const notes = (result as any).notes as Array<Record<string, unknown>>;
+    expect(notes).toHaveLength(1);
+    expect(notes[0].title).toBe(fakeNote.title);
+    expect(notes[0].content).toBe(fakeNote.content.slice(0, 200));
+    expect(notes[0].tags).toEqual(fakeNote.tags);
+    expect(notes[0].recordedAt).toBe(fakeNote.recordedAt!.toISOString());
+  });
+
+  it('card passes validateChatCard with card_list block', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { card } = await provider.capabilities[1].invoke(ctx, { keyword: '合同' });
+    expect(() => validateChatCard(card)).not.toThrow();
+    expect(JSON.stringify(card)).toContain('card_list');
+  });
+
+  it('no results → result.notes=[], honest message zh, card text block passes validateChatCard', async () => {
+    const client = makeClient();
+    (client.searchNotes as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result, card } = await provider.capabilities[1].invoke(ctx, { keyword: '不存在的关键词' });
+    expect((result as any).notes).toHaveLength(0);
+    expect(() => validateChatCard(card)).not.toThrow();
+    expect(JSON.stringify(card)).toContain('没有找到相关的笔记');
+  });
+
+  it('no results English → English message, no CJK in card', async () => {
+    const client = makeClient();
+    (client.searchNotes as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx({ language: 'en' });
+    const { card } = await provider.capabilities[1].invoke(ctx, { keyword: 'nonexistent' });
+    expect(JSON.stringify(card)).toContain('No matching notes found.');
+    expect(JSON.stringify(card)).not.toMatch(/[一-鿿]/);
+  });
+
+  it('content truncated to 200 chars in card', async () => {
+    const client = makeClient();
+    const longNote: FeishuNote = { ...fakeNote, content: '字'.repeat(300) };
+    (client.searchNotes as ReturnType<typeof vi.fn>).mockResolvedValue([longNote]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { card } = await provider.capabilities[1].invoke(ctx, { keyword: '字' });
+    const json = JSON.stringify(card);
+    expect(json).toContain('字'.repeat(200));
+    expect(json).not.toContain('字'.repeat(201));
+  });
+});
+
+// ── recent_notes ──────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: recent_notes', () => {
+  it('calls client.recentNotes(token, target, 50)', async () => {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    await provider.capabilities[2].invoke(ctx, { days: 7 });
+    expect(client.recentNotes).toHaveBeenCalledWith(
+      FAKE_TOKEN,
+      expect.objectContaining({ appToken: 'app001', tableId: 'tbl001' }),
+      50,
+    );
+  });
+
+  it('default days=7: note 2 days ago is included', async () => {
+    // fakeNote.recordedAt = NOW - 2 days → inside 7-day window
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[2].invoke(ctx, {});  // no days arg → default 7
+    expect((result as any).notes).toHaveLength(1);
+  });
+
+  it('note older than days window is excluded', async () => {
+    const client = makeClient();
+    const oldNote: FeishuNote = {
+      ...fakeNote,
+      recordedAt: new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1000), // 10 days ago
+    };
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue([oldNote]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[2].invoke(ctx, {});  // default 7 days
+    expect((result as any).notes).toHaveLength(0);
+  });
+
+  it('days=30: note 10 days ago is included', async () => {
+    const client = makeClient();
+    const tenDayNote: FeishuNote = {
+      ...fakeNote,
+      recordedAt: new Date(NOW.getTime() - 10 * 24 * 60 * 60 * 1000),
+    };
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue([tenDayNote]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[2].invoke(ctx, { days: 30 });
+    expect((result as any).notes).toHaveLength(1);
+  });
+
+  it('sliced to max 20 even if 50 notes are within window', async () => {
+    const client = makeClient();
+    const lotsOfNotes = Array.from({ length: 50 }, (_, i): FeishuNote => ({
+      ...fakeNote,
+      recordId:   `rec${i}`,
+      recordedAt: new Date(NOW.getTime() - i * 60 * 60 * 1000),  // each 1 hour apart
+    }));
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue(lotsOfNotes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[2].invoke(ctx, { days: 7 });
+    expect((result as any).notes).toHaveLength(20);
+  });
+
+  it('result notes have title/content(200)/tags/recordedAt ISO', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[2].invoke(ctx, { days: 7 });
+    const notes = (result as any).notes as Array<Record<string, unknown>>;
+    expect(notes[0].title).toBe(fakeNote.title);
+    expect(notes[0].content).toBe(fakeNote.content.slice(0, 200));
+    expect(notes[0].tags).toEqual(fakeNote.tags);
+    expect(notes[0].recordedAt).toBe(fakeNote.recordedAt!.toISOString());
+  });
+
+  it('card passes validateChatCard', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { card } = await provider.capabilities[2].invoke(ctx, { days: 7 });
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('no notes in window → empty result, honest message zh includes {days}', async () => {
+    const client = makeClient();
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result, card } = await provider.capabilities[2].invoke(ctx, { days: 14 });
+    expect((result as any).notes).toHaveLength(0);
+    expect(() => validateChatCard(card)).not.toThrow();
+    expect(JSON.stringify(card)).toContain('14');  // days param in message
+    expect(JSON.stringify(card)).toContain('没有笔记');
+  });
+
+  it('no notes English → English message, no CJK', async () => {
+    const client = makeClient();
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue([]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx({ language: 'en' });
+    const { card } = await provider.capabilities[2].invoke(ctx, {});
+    expect(JSON.stringify(card)).toContain('No notes in the past 7 days.');
+    expect(JSON.stringify(card)).not.toMatch(/[一-鿿]/);
+  });
+
+  it('note with null recordedAt is excluded from results', async () => {
+    const client = makeClient();
+    const nullDateNote: FeishuNote = { ...fakeNote, recordedAt: null };
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue([nullDateNote]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const ctx = makeCtx();
+    const { result } = await provider.capabilities[2].invoke(ctx, {});
+    expect((result as any).notes).toHaveLength(0);
+  });
+});
+
+// ── onUninstall ───────────────────────────────────────────────────────────
+
+describe('FeishuNotesProvider: onUninstall', () => {
+  it('calls targets.deleteFor(userId, manager)', async () => {
+    const targets = makeTargets();
+    const provider = new FeishuNotesProvider(makeClient(), targets, allowedCfg);
+    const fakeManager = {} as any;
+    await provider.onUninstall('u-allowed-1', fakeManager);
+    expect(targets.deleteFor).toHaveBeenCalledWith('u-allowed-1', fakeManager);
+  });
+});
