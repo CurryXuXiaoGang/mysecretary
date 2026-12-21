@@ -19,7 +19,43 @@ export interface PluginManifest {
   needsAccount: boolean; hasDailyCard: boolean;
 }
 
-export interface PluginUserContext { userId: string; timezone: string; language: Language; now: Date }
+export interface TokenSet {
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: Date;
+  refreshExpiresAt: Date | null;
+  scopes: string | null;
+}
+
+export interface AccessHandle {
+  /** 返回当前可用的访问凭证；离到期不足 5 分钟时先续期（行锁只续一次）；续不上抛 ReauthRequiredError */
+  token(): Promise<string>;
+}
+
+export interface AccountConnector {
+  authorizeUrl(p: { state: string; codeChallenge: string; redirectUri: string }): string;
+  exchangeCode(p: { code: string; codeVerifier: string; redirectUri: string }): Promise<TokenSet>;
+  /** 续期凭证失效时抛 ReauthRequiredError */
+  refresh(refreshToken: string): Promise<TokenSet>;
+  /** 首次连接后准备（飞书：建表或复用）；抛错则整个连接作废 */
+  onConnected(ctx: PluginUserContext, access: AccessHandle): Promise<void>;
+}
+
+export interface PluginAccount {
+  serviceName: Localized;
+  connector: AccountConnector;
+}
+
+export type ConnectionStatus = 'none' | 'connected' | 'needs_reauth';
+
+export interface PluginUserContext {
+  userId: string;
+  timezone: string;
+  language: Language;
+  now: Date;
+  /** 只对 provider.account 存在的插件填充；运行时负责填充 */
+  account?: { status: ConnectionStatus; access: AccessHandle };
+}
 
 export interface CapabilityResult { result: Record<string, unknown>; card?: unknown }
 
@@ -37,6 +73,8 @@ export interface PluginActionRequest { action: string; payload?: Record<string, 
 export interface PluginProvider {
   readonly manifest: PluginManifest;
   readonly capabilities: PluginCapability[];
+  /** manifest.needsAccount 为 true 时必须有；注册器校验一致性 */
+  readonly account?: PluginAccount;
   isAvailableTo?(userId: string): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
