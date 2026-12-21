@@ -140,7 +140,7 @@ class _PanelHeader extends ConsumerWidget {
       padding: const EdgeInsets.only(left: 12, right: 4),
       child: Row(
         children: [
-          const AiAvatar(size: 28, fontSize: 16),
+          const AiAvatar(size: 28),
           const SizedBox(width: 8),
           Expanded(
             child: Text(

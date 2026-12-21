@@ -63,10 +63,13 @@ class FakeConnector implements VoiceConnector {
   final List<FakeConnection> connections = [];
   final List<String> tokensUsed = [];
   final List<Object> failures = [];
+  // 设置后，connect 要等它完成才返回，用来模拟连接很慢
+  Completer<void>? gate;
 
   @override
   Future<VoiceConnection> connect(String accessToken) async {
     tokensUsed.add(accessToken);
+    if (gate != null) await gate!.future;
     if (failures.isNotEmpty) throw failures.removeAt(0);
     final connection = FakeConnection();
     connections.add(connection);
