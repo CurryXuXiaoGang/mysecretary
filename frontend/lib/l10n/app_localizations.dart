@@ -560,6 +560,42 @@ abstract class AppLocalizations {
   /// **'内容太长，请精简或分成几条说'**
   String get chatTooLong;
 
+  /// No description provided for @inlineChatExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开对话'**
+  String get inlineChatExpand;
+
+  /// No description provided for @inlineChatCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起对话'**
+  String get inlineChatCollapse;
+
+  /// No description provided for @inlineChatHintCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这一天…'**
+  String get inlineChatHintCalendar;
+
+  /// No description provided for @inlineChatHintTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这条任务…'**
+  String get inlineChatHintTask;
+
+  /// No description provided for @taskDeleteAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get taskDeleteAction;
+
+  /// No description provided for @taskDeleteTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除任务'**
+  String get taskDeleteTooltip;
+
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:
@@ -817,12 +853,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'备注'**
   String get taskDetailNotes;
-
-  /// No description provided for @taskDetailEditHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'时间、标题等修改请通过聊天告知助手'**
-  String get taskDetailEditHint;
 
   /// No description provided for @settingsDefaultNickname.
   ///

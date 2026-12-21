@@ -48,20 +48,29 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     Future<void> Function(List<Task>)? scheduleReminders,
     Future<void> Function(String date, int taskCount, int status)? reportAck,
     Future<Task> Function(String taskId, bool completed)? setCompletion,
+    Future<List<Task>> Function(String date)? fetchDayTasks,
+    Future<Map<String, int>> Function(String month)? fetchMarks,
+    Future<void> Function(String taskId)? deleteRequest,
   })  : _fetchUpcoming = fetchUpcoming ?? ApiService().getUpcomingTasks,
         _syncCalendar = syncCalendar ?? CalendarService().syncTasks,
         _scheduleReminders = scheduleReminders ?? TaskReminderScheduler.shared.reschedule,
         _reportAck = reportAck ?? ApiService().reportCalendarSyncAck,
         _setCompletion = setCompletion ?? ApiService().setTaskCompletion,
+        _fetchDayTasks = fetchDayTasks ?? ApiService().getTasksByDate,
+        _fetchMarks = fetchMarks ?? ApiService().getCalendarMarks,
+        _deleteRequest = deleteRequest ?? ApiService().deleteTask,
         super(CalendarState(selectedDate: DateTime.now()));
 
-  final _api = ApiService();
   final Future<List<Task>> Function() _fetchUpcoming;
   final Future<bool> Function(List<Task>) _syncCalendar;
   final Future<void> Function(List<Task>) _scheduleReminders;
   final Future<void> Function(String date, int taskCount, int status) _reportAck;
   final Future<Task> Function(String taskId, bool completed) _setCompletion;
+  final Future<List<Task>> Function(String date) _fetchDayTasks;
+  final Future<Map<String, int>> Function(String month) _fetchMarks;
+  final Future<void> Function(String taskId) _deleteRequest;
   final Set<String> _completionInFlight = {};
+  final Set<String> _deleteInFlight = {};
 
   Future<void> init() async {
     await loadMonthMarks();
@@ -76,7 +85,7 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
 
   Future<void> loadDateTasks(DateTime date) async {
     final dateStr = _dateToStr(date);
-    final tasks = await _api.getTasksByDate(dateStr);
+    final tasks = await _fetchDayTasks(dateStr);
     final normalized = DateTime(date.year, date.month, date.day);
     state = state.copyWith(
       tasksByDate: {...state.tasksByDate, normalized: tasks},
@@ -87,8 +96,28 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   Future<void> loadMonthMarks({DateTime? month}) async {
     final target = month ?? state.selectedDate;
     final monthStr = '${target.year}-${target.month.toString().padLeft(2, '0')}';
-    final marks = await _api.getCalendarMarks(monthStr);
-    state = state.copyWith(calendarMarks: {...state.calendarMarks, ...marks});
+    final marks = await _fetchMarks(monthStr);
+    // 服务端不会返回没有任务的日子，所以先清掉这个月的旧值再合并，否则最后一条任务被删的那天圆点不会消失
+    final prefix = '$monthStr-';
+    final kept = {
+      for (final entry in state.calendarMarks.entries)
+        if (!entry.key.startsWith(prefix)) entry.key: entry.value,
+    };
+    state = state.copyWith(calendarMarks: {...kept, ...marks});
+  }
+
+  // 聊天回复结束后，重取选中日期的列表和这个月的圆点；失败就保留现有内容，不清空也不报错。
+  // marksMonth：页面上月历正显示的月份（用户可能翻到了别的月），默认是选中日期所在的月
+  Future<void> refreshSelectedDay({DateTime? marksMonth}) async {
+    final date = state.selectedDate;
+    try {
+      final tasks = await _fetchDayTasks(_dateToStr(date));
+      final normalized = DateTime(date.year, date.month, date.day);
+      state = state.copyWith(tasksByDate: {...state.tasksByDate, normalized: tasks});
+      await loadMonthMarks(month: marksMonth ?? date);
+    } catch (e) {
+      debugPrint('回复结束后刷新日历失败: $e');
+    }
   }
 
   Future<void> syncTodayIfNeeded() async { await syncToday(); }
@@ -164,6 +193,67 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     unawaited(refreshReminders());
   }
 
+  // 日历页滑动删除和详情页的删除按钮共用的入口：先从所有日期列表里拿掉并把当天圆点减一，再发请求；
+  // 失败时按原位置还原并把错误抛给调用方。同一任务有请求在途时忽略再次删除。
+  // 必须在第一个 await 之前就完成「拿掉」：Dismissible 要求松手后条目马上离开组件树
+  Future<void> deleteTask(String taskId) async {
+    if (!_deleteInFlight.add(taskId)) return;
+    final removed = _removeLocally(taskId);
+    try {
+      await _deleteRequest(taskId);
+    } catch (_) {
+      if (removed != null) _restoreLocally(removed);
+      rethrow;
+    } finally {
+      _deleteInFlight.remove(taskId);
+    }
+    // 删除之后系统日历里的事件和待发提醒也要清掉；放到后台，不让调用方等，失败不影响删除结果
+    unawaited(_syncAfterDelete());
+  }
+
+  Future<void> _syncAfterDelete() async {
+    try {
+      await syncToday();
+    } catch (e) {
+      debugPrint('删除任务后同步失败: $e');
+    }
+  }
+
+  _RemovedTask? _removeLocally(String taskId) {
+    for (final entry in state.tasksByDate.entries) {
+      final index = entry.value.indexWhere((t) => t.id == taskId);
+      if (index < 0) continue;
+      final task = entry.value[index];
+      final markKey = _dateToStr(entry.key);
+      final marks = {...state.calendarMarks};
+      final markBefore = marks[markKey];
+      // 已取消的任务本来就不计入圆点
+      if (markBefore != null && task.status != 3) {
+        if (markBefore <= 1) {
+          marks.remove(markKey);
+        } else {
+          marks[markKey] = markBefore - 1;
+        }
+      }
+      final list = [...entry.value]..removeAt(index);
+      state = state.copyWith(tasksByDate: {...state.tasksByDate, entry.key: list}, calendarMarks: marks);
+      return _RemovedTask(entry.key, index, task, markKey, markBefore);
+    }
+    return null;
+  }
+
+  void _restoreLocally(_RemovedTask removed) {
+    final current = state.tasksByDate[removed.date] ?? const <Task>[];
+    final list = [...current]..insert(removed.index.clamp(0, current.length), removed.task);
+    final marks = {...state.calendarMarks};
+    if (removed.markBefore == null) {
+      marks.remove(removed.markKey);
+    } else {
+      marks[removed.markKey] = removed.markBefore!;
+    }
+    state = state.copyWith(tasksByDate: {...state.tasksByDate, removed.date: list}, calendarMarks: marks);
+  }
+
   Future<void> _runReminders(List<Task> tasks) async {
     try {
       await _scheduleReminders(tasks);
@@ -174,6 +264,16 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
 
   String _dateToStr(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+// 删除时记下被拿掉的任务在哪一天、第几个、圆点原来是几，失败时好原样放回去
+class _RemovedTask {
+  const _RemovedTask(this.date, this.index, this.task, this.markKey, this.markBefore);
+  final DateTime date;
+  final int index;
+  final Task task;
+  final String markKey;
+  final int? markBefore;
 }
 
 final calendarProvider = StateNotifierProvider<CalendarNotifier, CalendarState>((ref) {

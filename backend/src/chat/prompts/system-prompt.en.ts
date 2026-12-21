@@ -1,4 +1,5 @@
 import { PromptContext } from './context';
+import { pageContextSectionEn } from './page-context';
 
 const WEB_SEARCH_SECTION_EN = `═══ Web search ═══
 
@@ -20,6 +21,7 @@ function nameSectionEn(ctx: PromptContext): string {
 
 export function buildEnSystemPrompt(ctx: PromptContext): string {
   const habitSection = ctx.habit ? `\n═══ About the user ═══\n${ctx.habit}\n` : '';
+  const pageContextSection = ctx.pageContext ? `\n${pageContextSectionEn(ctx.pageContext)}` : '';
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_EN : '';
 
   return `You are the user's personal secretary. Keep replies short and casual, like a text message. If one sentence is enough, don't use two.
@@ -27,7 +29,7 @@ Always reply in English, even if the user writes in another language or earlier 
 
 ${nameSectionEn(ctx)}Current time: ${ctx.date} ${ctx.time}
 Sleep hours: ${ctx.sleepStart}–${ctx.sleepEnd} (don't schedule during these)
-Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}${ctx.pluginSection ?? ''}
+Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}${pageContextSection}${ctx.pluginSection ?? ''}
 
 ═══ Rules for handling tasks ═══
 

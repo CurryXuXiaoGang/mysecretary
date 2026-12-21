@@ -259,6 +259,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'That\'s too long. Shorten it or split it into a few messages.';
 
   @override
+  String get inlineChatExpand => 'Expand chat';
+
+  @override
+  String get inlineChatCollapse => 'Collapse chat';
+
+  @override
+  String get inlineChatHintCalendar => 'Tell your secretary about this day…';
+
+  @override
+  String get inlineChatHintTask => 'Tell your secretary about this task…';
+
+  @override
+  String get taskDeleteAction => 'Delete';
+
+  @override
+  String get taskDeleteTooltip => 'Delete task';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return 'Release to finish, swipe up to cancel · ${seconds}s';
   }
@@ -413,10 +431,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskDetailNotes => 'Notes';
-
-  @override
-  String get taskDetailEditHint =>
-      'To edit time, title, or other details, let the assistant know in chat.';
 
   @override
   String get settingsDefaultNickname => 'User';

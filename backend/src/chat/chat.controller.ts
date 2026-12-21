@@ -16,7 +16,9 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ChatService } from './chat.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
-import { IsString, MaxLength } from 'class-validator';
+import { IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ChatContextDto } from './chat-context';
 import { t } from '../i18n/messages';
 
 class SendMessageDto {
@@ -26,6 +28,12 @@ class SendMessageDto {
 
   // 1=文字, 2=语音转文字
   inputType?: number;
+
+  // 用户此刻正在看的日期或任务；聊天页发的消息没有这个字段
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ChatContextDto)
+  context?: ChatContextDto;
 }
 
 @ApiTags('聊天')
@@ -53,7 +61,7 @@ export class ChatController {
     const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': \n\n'); }, 2000);
 
     try {
-      for await (const chunk of this.chatService.handleMessage(user, dto.content, dto.inputType || 1)) {
+      for await (const chunk of this.chatService.handleMessage(user, dto.content, dto.inputType || 1, dto.context)) {
         res.write(chunk);
       }
     } catch (err) {

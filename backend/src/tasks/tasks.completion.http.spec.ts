@@ -144,7 +144,7 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
     expect((await taskRow(ds!, task.id)).status).toBe(1);
   });
 
-  it('其余写路径仍然不存在：PATCH/PUT/DELETE /tasks/:id 和 POST /tasks 都是 404 或 405', async () => {
+  it('其余写路径仍然不存在：PATCH/PUT /tasks/:id 和 POST /tasks 都是 404 或 405（DELETE 见 tasks.delete.http.spec.ts）', async () => {
     const user = await seedUser(ds!);
     const task = await seedTask(ds!, user);
     const id = String(task.id);
@@ -152,7 +152,6 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
     const statuses = [
       (await request(baseUrl).patch(`/api/tasks/${id}`).set(auth(user)).send({ status: 2 })).status,
       (await request(baseUrl).put(`/api/tasks/${id}`).set(auth(user)).send({ status: 2 })).status,
-      (await request(baseUrl).delete(`/api/tasks/${id}`).set(auth(user))).status,
       (await request(baseUrl).post('/api/tasks').set(auth(user)).send({ title: 'x' })).status,
     ];
 

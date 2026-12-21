@@ -30,6 +30,10 @@ export const MESSAGES = {
   'task.notFound': { zh: '任务不存在', en: 'Task not found' },
   'task.onlyDayCheckable': { zh: '只有日级任务可以勾选完成', en: 'Only day-level tasks can be checked off' },
   'task.cancelledNotCheckable': { zh: '已取消的任务不能勾选完成', en: "Cancelled tasks can't be checked off" },
+  'task.onlyDayDeletable': {
+    zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',
+    en: 'Only day-level tasks can be deleted here. For year, month or week goals, ask the assistant.',
+  },
   'chat.tooLong': {
     zh: '内容太长，请精简或分成几条说',
     en: "That's too long. Shorten it or split it into a few messages.",

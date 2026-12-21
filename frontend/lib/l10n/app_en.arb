@@ -115,6 +115,12 @@
   "chatInputHintNoCredits": "Not enough points. Top up first.",
   "chatNoCreditsBanner": "Out of points. Tap to top up and keep going.",
   "chatTooLong": "That's too long. Shorten it or split it into a few messages.",
+  "inlineChatExpand": "Expand chat",
+  "inlineChatCollapse": "Collapse chat",
+  "inlineChatHintCalendar": "Tell your secretary about this day…",
+  "inlineChatHintTask": "Tell your secretary about this task…",
+  "taskDeleteAction": "Delete",
+  "taskDeleteTooltip": "Delete task",
   "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {
@@ -227,7 +233,6 @@
   "taskDetailLoadFailed": "Couldn't load. Please try again later.",
   "taskDetailMarkAsDone": "Mark as done",
   "taskDetailNotes": "Notes",
-  "taskDetailEditHint": "To edit time, title, or other details, let the assistant know in chat.",
   "settingsDefaultNickname": "User",
   "settingsAccountBadge": "Personal assistant account",
   "settingsSectionAssistant": "Assistant",

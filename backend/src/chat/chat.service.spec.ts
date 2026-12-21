@@ -27,7 +27,7 @@ function buildService(opts: { consumeAfterReply?: () => Promise<void>; saveAssis
     preCheck: vi.fn(async () => undefined),
     consumeAfterReply: vi.fn(opts.consumeAfterReply ?? (async () => undefined)),
   };
-  return new ChatService(msgRepo as never, llm as never, quota as never);
+  return new ChatService(msgRepo as never, llm as never, quota as never, {} as never);
 }
 
 async function drain(gen: AsyncGenerator<string>) {
@@ -127,7 +127,7 @@ describe('ChatService 语言传递', () => {
       preCheck: vi.fn(async () => undefined),
       consumeAfterReply: vi.fn(async () => undefined),
     };
-    chatService = new ChatService(msgRepo as never, llmService as never, quota as never);
+    chatService = new ChatService(msgRepo as never, llmService as never, quota as never, {} as never);
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -136,10 +136,96 @@ describe('ChatService 语言传递', () => {
     await runWithLanguage('en', async () => {
       for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
     });
-    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en', expect.any(Array));
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en', undefined, expect.any(Array));
 
     for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
-    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh', expect.any(Array));
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh', undefined, expect.any(Array));
+  });
+});
+
+describe('ChatService 页面上下文', () => {
+  const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
+  const context = { type: 'task', taskId: '123' } as const;
+  const resolved = { kind: 'task-missing' } as const;
+  let events: string[];
+  let saved: Array<{ role?: number; content?: string }>;
+  let streamArgs: unknown[][];
+  let tasksService: { resolvePageContext: ReturnType<typeof vi.fn> };
+  let chatService: ChatService;
+
+  beforeEach(() => {
+    events = [];
+    saved = [];
+    streamArgs = [];
+    let saves = 0;
+    const msgRepo = {
+      create: (x: unknown) => x,
+      save: vi.fn(async (x: { role?: number; content?: string }) => {
+        saves += 1;
+        events.push(`save:${x.role}`);
+        saved.push(x);
+        return { ...x, id: `m${saves}` };
+      }),
+      find: vi.fn(async () => []),
+    };
+    const llm = {
+      async *streamChat(...args: unknown[]) {
+        events.push('stream');
+        streamArgs.push(args);
+        yield `data: ${JSON.stringify({ type: 'text', content: '好的' })}\n\n`;
+        yield DONE_CHUNK;
+      },
+    };
+    const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
+    tasksService = {
+      resolvePageContext: vi.fn(async () => {
+        events.push('resolve');
+        return resolved;
+      }),
+    };
+    chatService = new ChatService(msgRepo as never, llm as never, quota as never, tasksService as never);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('带上下文：先解析、再保存用户消息，解析结果只传给这一轮的模型调用', async () => {
+    await drain(chatService.handleMessage(user, '改到 16 点', 1, context));
+
+    expect(tasksService.resolvePageContext).toHaveBeenCalledWith('u1', context);
+    expect(events).toEqual(['resolve', 'save:1', 'stream', 'save:2']);
+    expect(streamArgs[0][5]).toBe(resolved);
+  });
+
+  it('保存的用户消息正文恰好是用户说的话，助手消息里没有上下文', async () => {
+    await drain(chatService.handleMessage(user, '改到 16 点', 1, context));
+
+    expect(saved.find((m) => m.role === 1)!.content).toBe('改到 16 点');
+    expect(saved.find((m) => m.role === 2)!.content).toBe('好的');
+    expect(JSON.stringify(saved)).not.toContain('123');
+  });
+
+  it('没有上下文（聊天页）：不查库，传给模型的上下文是空', async () => {
+    await drain(chatService.handleMessage(user, '你好', 1));
+
+    expect(tasksService.resolvePageContext).not.toHaveBeenCalled();
+    expect(streamArgs[0][5]).toBeUndefined();
+  });
+
+  it('解析上下文出错：不保存用户消息，不调用模型，错误原样抛出', async () => {
+    tasksService.resolvePageContext.mockRejectedValue(new Error('db down'));
+
+    await expect(drain(chatService.handleMessage(user, '改到 16 点', 1, context))).rejects.toThrow('db down');
+
+    expect(events).toEqual([]);
+  });
+
+  it('余额检查在解析上下文之前：余额不足时不查库', async () => {
+    const quota = { preCheck: vi.fn(async () => { throw new Error('余额不足'); }), consumeAfterReply: vi.fn() };
+    const svc = new ChatService({ create: (x: unknown) => x, save: vi.fn(), find: vi.fn() } as never, {} as never, quota as never, tasksService as never);
+
+    await expect(drain(svc.handleMessage(user, 'hi', 1, context))).rejects.toThrow('余额不足');
+
+    expect(tasksService.resolvePageContext).not.toHaveBeenCalled();
   });
 });
 
@@ -165,6 +251,7 @@ describe('ChatService 保存插件卡片', () => {
         _history: unknown,
         _sourceId: unknown,
         _language: unknown,
+        _pageContext: unknown,
         cards: PluginCardRecord[],
       ) {
         // 模拟插件能力调用后把卡片推入数组
@@ -178,7 +265,7 @@ describe('ChatService 保存插件卡片', () => {
       preCheck: vi.fn(async () => undefined),
       consumeAfterReply: vi.fn(async () => undefined),
     };
-    return { svc: new ChatService(msgRepo as never, llm as never, quota as never), savedMessages };
+    return { svc: new ChatService(msgRepo as never, llm as never, quota as never, {} as never), savedMessages };
   }
 
   const fakeCard: PluginCardRecord = {
@@ -207,7 +294,7 @@ describe('ChatService 保存插件卡片', () => {
     expect(assistantMsg!.pluginCards).toBeNull();
   });
 
-  it('streamChat 收到的第六个参数（语言之后）是由引用传入的 pluginCards 数组', async () => {
+  it('streamChat 收到的第七个参数（pageContext 之后）是由引用传入的 pluginCards 数组', async () => {
     let capturedCards: unknown;
     const msgRepo = {
       create: (x: unknown) => x,
@@ -216,12 +303,12 @@ describe('ChatService 保存插件卡片', () => {
     };
     const llm = {
       async *streamChat(...args: unknown[]) {
-        capturedCards = args[5];
+        capturedCards = args[6];
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: 0 })}\n\n`;
       },
     };
     const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
-    const svc = new ChatService(msgRepo as never, llm as never, quota as never);
+    const svc = new ChatService(msgRepo as never, llm as never, quota as never, {} as never);
 
     for await (const _ of svc.handleMessage({ id: 'u1', timezone: 'Asia/Shanghai' } as never, 'hi', 1)) { /* drain */ }
 
@@ -271,7 +358,7 @@ describe('ChatService.getHistory 分页安全', () => {
 
   it('findOne 被带 userId 的条件调用，确保不用他人消息作游标', async () => {
     const repo = makeRepoForGetHistory(null);
-    const svc = new ChatService(repo as never, {} as never, {} as never);
+    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never);
     await svc.getHistory('userA', 'msgOfUserB', 20);
     expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'msgOfUserB', userId: 'userA' } });
   });
@@ -279,12 +366,12 @@ describe('ChatService.getHistory 分页安全', () => {
   it('用户 A 用用户 B 的消息 id 作 beforeId（findOne 返回 null）不添加时间过滤器，结果与不传 beforeId 相同', async () => {
     // 跨用户游标：findOne 因 userId 不匹配而返回 null
     const repoWithCrossUser = makeRepoForGetHistory(null);
-    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never);
+    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never, {} as never);
     await svcCross.getHistory('userA', 'msgOfUserB', 20);
 
     // 不传 beforeId
     const repoNoBeforeId = makeRepoForGetHistory(null);
-    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never);
+    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never, {} as never);
     await svcNone.getHistory('userA', '', 20);
 
     // 两种情况的 andWhere 调用次数相同（都是 0 次）
@@ -295,7 +382,7 @@ describe('ChatService.getHistory 分页安全', () => {
   it('用户 A 用自己的消息 id 作 beforeId（findOne 返回记录）添加时间过滤器', async () => {
     const pivot = { id: 'ownMsg', userId: 'userA', createdAt: new Date('2024-01-15') };
     const repo = makeRepoForGetHistory(pivot);
-    const svc = new ChatService(repo as never, {} as never, {} as never);
+    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never);
     await svc.getHistory('userA', 'ownMsg', 20);
     expect(repo._builder._andWhereCalls).toHaveLength(1);
   });

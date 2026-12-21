@@ -67,8 +67,8 @@ flowchart LR
 | `auth` | 邮箱验证码、注册、登录、刷新令牌、重置密码、暴力破解锁定、JWT 策略 |
 | `email` | 发信抽象：`mock`（验证码打到日志）和 `ses` 两种实现，按 `email.provider` 选 |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
-| `chat` | SSE 聊天接口、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
-| `tasks` | 年/月/周/日四级任务的查询；任务内容的写入只走聊天，唯一的例外是客户端可以勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态，不进撤销批次）；记录任务改动批次供「撤销上一次修改」整批回退 |
+| `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
+| `tasks` | 年/月/周/日四级任务的查询；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
 | `batch-compute` | 夜间排期 Agent，写批量运行日志 |
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
@@ -84,8 +84,8 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 |---|---|
 | 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外；博客服务器带服务密钥时按它转交的访客 IP 计数，见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」） |
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
-| 聊天 | `POST /chat/messages`（SSE）、`GET /chat/messages?before_id=&limit=` |
-| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id` |
+| 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号）、`GET /chat/messages?before_id=&limit=` |
+| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
 | 日历同步 | `POST /calendar-sync/ack` |
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
@@ -161,9 +161,11 @@ frontend/lib/
 
 聊天页是主界面：发消息后以 SSE 读取 `text`、`status`（顶部状态行显示联网进度）、`tool_result`、`done`、`error` 五类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
 
+日历页和任务详情页的底部各有一个内嵌聊天框（常驻输入条，加一个向上展开的半屏对话面板），和聊天页是同一段对话，同样支持语音输入、朗读和流式回复；三处共用 `pages/chat/widgets/` 下的消息列表、朗读和输入条部件。发送时附带页面上下文（日历页是当时选中的日期，详情页是任务编号），每次回复结束后页面自动刷新：日历页重取选中日期的任务和月历圆点，详情页重取这条任务。日历页的日级任务卡片可以向左滑动删除，详情页右上角有删除按钮。
+
 按住说话：手机把麦克风音频（16kHz、单声道、16 位 PCM）经 WebSocket（`/api/voice/transcribe`，握手带访问令牌）发给后端，后端转给 Amazon Transcribe 流式识别（新加坡区；识别语言不看界面语言，默认中文加英文由 AWS 逐段判断，协议里没有语言字段），中间结果和定稿文字原路推回，输入框边说边出字；松开后全文留在输入框里，用户可以修改，点发送才发出文字（`inputType: 2`）。音频只在内存中转发，不落盘、不进日志；每个用户同一时刻最多一路，单次最长 60 秒。
 
-任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（只在 Android，需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧通知再重排，所以聊天里改了任务、或在详情页和日历页勾选了完成，通知都会跟着变（勾选只重取任务并重排通知，不重写系统日历、不上报同步确认）；夜间排期只补新日子、不改已有任务，所以已排的通知不会因它过期；它补上的新任务要等用户下次打开 App 才有通知。点通知打开该任务的详情页。
+任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（只在 Android，需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧通知再重排，所以聊天里改了任务（无论在聊天页，还是在日历页、详情页的聊天框里）、或在详情页和日历页勾选了完成、或在页面上删除了日级任务，通知都会跟着变（勾选只重取任务并重排通知，不重写系统日历、不上报同步确认；删除则做一次完整同步，系统日历里对应的事件也一并清掉）；夜间排期只补新日子、不改已有任务，所以已排的通知不会因它过期；它补上的新任务要等用户下次打开 App 才有通知。点通知打开该任务的详情页。
 
 ## 7. 部署架构（AWS）
 
