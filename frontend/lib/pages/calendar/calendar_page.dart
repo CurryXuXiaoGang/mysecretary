@@ -4,10 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../models/chat_context.dart';
 import '../../providers/calendar_provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../models/task.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
+import '../chat/widgets/inline_chat.dart';
 
 class CalendarPage extends ConsumerStatefulWidget {
   const CalendarPage({super.key});
@@ -36,6 +39,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final l = context.l10n;
     final locale = Localizations.localeOf(context).languageCode;
 
+    ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
+      if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+    });
+
     String headerText;
     if (isSameDay(selected, now)) {
       headerText = l.calendarToday;
@@ -46,8 +53,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final taskCount = state.selectedDateTasks.length;
     final completedCount = state.selectedDateTasks.where((t) => t.isCompleted).length;
 
-    return Scaffold(
-      body: CustomScrollView(
+    final content = CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 76,
@@ -249,6 +255,20 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
               ),
             ),
         ],
+      );
+
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(child: content),
+            InlineChat(
+              hintText: l.inlineChatHintCalendar,
+              maxPanelHeight: constraints.maxHeight * 0.5,
+              contextBuilder: () => ChatContext.calendar(ref.read(calendarProvider).selectedDate),
+            ),
+          ],
+        ),
       ),
     );
   }

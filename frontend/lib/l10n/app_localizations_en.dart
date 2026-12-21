@@ -238,6 +238,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inlineChatCollapse => 'Collapse chat';
 
   @override
+  String get inlineChatHintCalendar => 'Tell your secretary about this day…';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return 'Release to finish, swipe up to cancel · ${seconds}s';
   }

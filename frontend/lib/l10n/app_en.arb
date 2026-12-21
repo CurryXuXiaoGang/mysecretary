@@ -108,6 +108,7 @@
   "chatTooLong": "That's too long. Shorten it or split it into a few messages.",
   "inlineChatExpand": "Expand chat",
   "inlineChatCollapse": "Collapse chat",
+  "inlineChatHintCalendar": "Tell your secretary about this day…",
   "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {

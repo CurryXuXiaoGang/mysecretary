@@ -230,6 +230,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inlineChatCollapse => '收起对话';
 
   @override
+  String get inlineChatHintCalendar => '跟秘书说说这一天…';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return '松开完成，上滑取消 · ${seconds}s';
   }

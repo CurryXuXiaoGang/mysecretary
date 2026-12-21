@@ -518,6 +518,12 @@ abstract class AppLocalizations {
   /// **'收起对话'**
   String get inlineChatCollapse;
 
+  /// No description provided for @inlineChatHintCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这一天…'**
+  String get inlineChatHintCalendar;
+
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:

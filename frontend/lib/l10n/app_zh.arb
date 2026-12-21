@@ -108,6 +108,7 @@
   "chatTooLong": "内容太长，请精简或分成几条说",
   "inlineChatExpand": "展开对话",
   "inlineChatCollapse": "收起对话",
+  "inlineChatHintCalendar": "跟秘书说说这一天…",
   "voiceStatusRecording": "松开完成，上滑取消 · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {
