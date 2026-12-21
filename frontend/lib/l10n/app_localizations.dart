@@ -2257,6 +2257,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'授权已失效，需要重新连接{service}'**
   String pluginNeedsReauthWarning(String service);
+
+  /// No description provided for @pluginStatusConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接'**
+  String get pluginStatusConnected;
+
+  /// No description provided for @pluginStatusNotConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'未连接'**
+  String get pluginStatusNotConnected;
+
+  /// No description provided for @pluginStatusNeedsReauth.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要重新连接'**
+  String get pluginStatusNeedsReauth;
 }
 
 class _AppLocalizationsDelegate

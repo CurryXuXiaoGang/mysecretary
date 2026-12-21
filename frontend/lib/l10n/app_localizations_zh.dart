@@ -1154,4 +1154,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String pluginNeedsReauthWarning(String service) {
     return '授权已失效，需要重新连接$service';
   }
+
+  @override
+  String get pluginStatusConnected => '已连接';
+
+  @override
+  String get pluginStatusNotConnected => '未连接';
+
+  @override
+  String get pluginStatusNeedsReauth => '需要重新连接';
 }

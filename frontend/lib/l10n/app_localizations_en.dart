@@ -1246,4 +1246,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String pluginNeedsReauthWarning(String service) {
     return 'Authorization expired, reconnect $service';
   }
+
+  @override
+  String get pluginStatusConnected => 'Connected';
+
+  @override
+  String get pluginStatusNotConnected => 'Not connected';
+
+  @override
+  String get pluginStatusNeedsReauth => 'Reconnect required';
 }

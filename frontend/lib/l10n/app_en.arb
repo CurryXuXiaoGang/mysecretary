@@ -574,5 +574,8 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pluginStatusConnected": "Connected",
+  "pluginStatusNotConnected": "Not connected",
+  "pluginStatusNeedsReauth": "Reconnect required"
 }
