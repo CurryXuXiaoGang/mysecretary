@@ -8,8 +8,9 @@ import { renderCallbackPage } from './plugin-callback-page';
 import { t, type MessageKey } from '../i18n/messages';
 import { pick } from './plugin.types';
 
-// ThrottlerGuard is provided by ThrottlerModule registered in PluginsModule;
-// same per-IP options as AuthController (10 req/min per IP via createAuthThrottleOptions).
+// ThrottlerGuard is resolved from the global DI container: @nestjs/throttler v6 decorates
+// ThrottlerModule with @Global(), so its providers are available application-wide once
+// AuthModule imports ThrottlerModule.forRootAsync(). No local import needed in PluginsModule.
 @UseGuards(ThrottlerGuard)
 @Controller('plugins/oauth')
 export class PluginOAuthController {
