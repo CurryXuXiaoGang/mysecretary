@@ -345,4 +345,22 @@ describe.skipIf(!ds)('GET /api/plugins/oauth/callback', () => {
     expect(res.text).toContain('Test Service connected');
     expect(res.text).not.toContain('已连接');
   });
+
+  // ── 基础设施异常兜底 ────────────────────────────────────────────────────
+
+  it('handleCallback 抛出未捕获异常：仍返回 200 HTML（不返回 JSON 500）', async () => {
+    const spy = vi.spyOn(PluginConnectionService.prototype, 'handleCallback')
+      .mockRejectedValue(new Error('simulated DB crash'));
+
+    try {
+      const res = await request(ctx.baseUrl).get(
+        '/api/plugins/oauth/callback?code=test-code&state=any-state',
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/text\/html/);
+      expect(res.text).toContain('</html>');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

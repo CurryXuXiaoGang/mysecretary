@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Logger, Query, Res, UseGuards } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../common/decorators/public.decorator';
@@ -13,6 +13,8 @@ import { pick } from './plugin.types';
 @UseGuards(ThrottlerGuard)
 @Controller('plugins/oauth')
 export class PluginOAuthController {
+  private readonly logger = new Logger(PluginOAuthController.name);
+
   constructor(
     private readonly connectionService: PluginConnectionService,
     private readonly registry: PluginRegistry,
@@ -31,44 +33,65 @@ export class PluginOAuthController {
     @Query('error') error: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
-    const result = await this.connectionService.handleCallback({ code, state, error });
-    const lang = result.language;
+    try {
+      const result = await this.connectionService.handleCallback({ code, state, error });
+      const lang = result.language;
 
-    const title = t('plugin.connect.title', {}, lang);
-    const backLabel = t('plugin.connect.back', {}, lang);
+      const title = t('plugin.connect.title', {}, lang);
+      const backLabel = t('plugin.connect.back', {}, lang);
 
-    // Resolve the localised service name for {service} placeholders.
-    // We look up the provider by ID without user filtering because the user's
-    // identity was already verified by the state token inside handleCallback.
-    let service = '';
-    if (result.pluginId) {
-      const provider = this.registry.all().find(p => p.manifest.id === result.pluginId);
-      if (provider?.account) {
-        service = pick(provider.account.serviceName, lang);
+      // Resolve the localised service name for {service} placeholders.
+      // We look up the provider by ID without user filtering because the user's
+      // identity was already verified by the state token inside handleCallback.
+      let service = '';
+      if (result.pluginId) {
+        const provider = this.registry.all().find(p => p.manifest.id === result.pluginId);
+        if (provider?.account) {
+          service = pick(provider.account.serviceName, lang);
+        }
       }
+
+      let message: string;
+      if (result.ok) {
+        message = t('plugin.connect.connected', { service }, lang);
+      } else {
+        const reasonKey = (result.reasonKey ?? 'plugin.connect.linkExpired') as MessageKey;
+        message = t(reasonKey, { service }, lang);
+      }
+
+      const html = renderCallbackPage({
+        ok: result.ok,
+        pluginId: result.pluginId,
+        message,
+        backLabel,
+        title,
+        failReason: result.reasonKey,
+      });
+
+      res
+        .header('Content-Type', 'text/html; charset=utf-8')
+        .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+        .header('Cache-Control', 'no-store')
+        .send(html);
+    } catch (err) {
+      // Infrastructure-level exception (DB unreachable, unexpected throw).
+      // The JSDoc guarantee — always 200 HTML — must hold even here.
+      this.logger.error(`OAuth callback unexpected error: ${(err as Error).message}`);
+      if (res.headersSent) return;
+      const html = renderCallbackPage({
+        ok: false,
+        pluginId: null,
+        message: t('plugin.connect.linkExpired', {}, 'zh'),
+        backLabel: t('plugin.connect.back', {}, 'zh'),
+        title: t('plugin.connect.title', { service: '' }, 'zh'),
+        failReason: 'plugin.connect.linkExpired',
+      });
+      res
+        .status(200)
+        .header('Content-Type', 'text/html; charset=utf-8')
+        .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+        .header('Cache-Control', 'no-store')
+        .send(html);
     }
-
-    let message: string;
-    if (result.ok) {
-      message = t('plugin.connect.connected', { service }, lang);
-    } else {
-      const reasonKey = (result.reasonKey ?? 'plugin.connect.linkExpired') as MessageKey;
-      message = t(reasonKey, { service }, lang);
-    }
-
-    const html = renderCallbackPage({
-      ok: result.ok,
-      pluginId: result.pluginId,
-      message,
-      backLabel,
-      title,
-      failReason: result.reasonKey,
-    });
-
-    res
-      .header('Content-Type', 'text/html; charset=utf-8')
-      .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
-      .header('Cache-Control', 'no-store')
-      .send(html);
   }
 }
