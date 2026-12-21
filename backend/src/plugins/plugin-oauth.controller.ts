@@ -1,0 +1,74 @@
+import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { Public } from '../common/decorators/public.decorator';
+import { PluginConnectionService } from './plugin-connection.service';
+import { PluginRegistry } from './plugin-registry';
+import { renderCallbackPage } from './plugin-callback-page';
+import { t, type MessageKey } from '../i18n/messages';
+import { pick } from './plugin.types';
+
+// ThrottlerGuard is provided by ThrottlerModule registered in PluginsModule;
+// same per-IP options as AuthController (10 req/min per IP via createAuthThrottleOptions).
+@UseGuards(ThrottlerGuard)
+@Controller('plugins/oauth')
+export class PluginOAuthController {
+  constructor(
+    private readonly connectionService: PluginConnectionService,
+    private readonly registry: PluginRegistry,
+  ) {}
+
+  /**
+   * Public OAuth callback — no JWT required.
+   * Always returns 200 with HTML; errors are communicated in the page body.
+   * Headers: Content-Type text/html, CSP (no scripts), Cache-Control no-store.
+   */
+  @Get('callback')
+  @Public()
+  async callback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.connectionService.handleCallback({ code, state, error });
+    const lang = result.language;
+
+    const title = t('plugin.connect.title', {}, lang);
+    const backLabel = t('plugin.connect.back', {}, lang);
+
+    // Resolve the localised service name for {service} placeholders.
+    // We look up the provider by ID without user filtering because the user's
+    // identity was already verified by the state token inside handleCallback.
+    let service = '';
+    if (result.pluginId) {
+      const provider = this.registry.all().find(p => p.manifest.id === result.pluginId);
+      if (provider?.account) {
+        service = pick(provider.account.serviceName, lang);
+      }
+    }
+
+    let message: string;
+    if (result.ok) {
+      message = t('plugin.connect.connected', { service }, lang);
+    } else {
+      const reasonKey = (result.reasonKey ?? 'plugin.connect.linkExpired') as MessageKey;
+      message = t(reasonKey, { service }, lang);
+    }
+
+    const html = renderCallbackPage({
+      ok: result.ok,
+      pluginId: result.pluginId,
+      message,
+      backLabel,
+      title,
+      failReason: result.reasonKey,
+    });
+
+    res
+      .header('Content-Type', 'text/html; charset=utf-8')
+      .header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'")
+      .header('Cache-Control', 'no-store')
+      .send(html);
+  }
+}

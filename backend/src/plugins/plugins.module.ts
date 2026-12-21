@@ -9,7 +9,12 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { BillingModule } from '../billing/billing.module';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { createAuthThrottleOptions } from '../auth/auth.throttle';
 import { CreditService } from '../billing/credit.service';
+import { PluginConnectionService } from './plugin-connection.service';
+import { PluginOAuthController } from './plugin-oauth.controller';
+import { PLUGIN_TOKEN_CRYPTO, readTokenCrypto } from './token-crypto';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { AiNewsDigest } from './ai-news/entities/ai-news-digest.entity';
 import { PluginConnection } from './entities/plugin-connection.entity';
@@ -31,8 +36,9 @@ const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
   imports: [
     TypeOrmModule.forFeature([PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget]),
     BillingModule,
+    ThrottlerModule.forRootAsync({ inject: [ConfigService], useFactory: createAuthThrottleOptions }),
   ],
-  controllers: [PluginsController],
+  controllers: [PluginsController, PluginOAuthController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
@@ -80,7 +86,14 @@ const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
       useFactory: (provider: AiNewsProvider): PluginProvider[] => [provider],
       inject: [AiNewsProvider],
     },
+    // --- 账号连接 ---
+    PluginConnectionService,
+    {
+      provide: PLUGIN_TOKEN_CRYPTO,
+      useFactory: (config: ConfigService) => readTokenCrypto(config),
+      inject: [ConfigService],
+    },
   ],
-  exports: [PluginRuntime, PluginRegistry, PluginInstallationsService, PluginChatBridge],
+  exports: [PluginRuntime, PluginRegistry, PluginInstallationsService, PluginChatBridge, PluginConnectionService],
 })
 export class PluginsModule {}

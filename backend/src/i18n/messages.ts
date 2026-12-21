@@ -83,7 +83,7 @@ export const MESSAGES = {
   'plugin.connect.title': { zh: '连接{service}', en: 'Connect {service}' },
   'plugin.connect.connected': {
     zh: '已连接{service}，现在可以回到「我的秘书」App 了。',
-    en: 'Connected to {service}. You can now return to the mysecretary App.',
+    en: '{service} connected. You can now return to the mysecretary App.',
   },
   'plugin.connect.denied': {
     zh: '你在{service}里取消了授权',
