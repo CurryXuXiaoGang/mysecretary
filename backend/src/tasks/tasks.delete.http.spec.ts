@@ -18,7 +18,7 @@ import { TaskUndoService } from './task-undo.service';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
-import { dateToCN, todayCN } from '../common/date.util';
+import { dateToCN } from '../common/date.util';
 
 vi.setConfig({ testTimeout: 30_000 });
 
