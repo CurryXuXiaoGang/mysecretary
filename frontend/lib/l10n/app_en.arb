@@ -110,6 +110,7 @@
   "inlineChatCollapse": "Collapse chat",
   "inlineChatHintCalendar": "Tell your secretary about this day…",
   "inlineChatHintTask": "Tell your secretary about this task…",
+  "taskDeleteAction": "Delete",
   "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {

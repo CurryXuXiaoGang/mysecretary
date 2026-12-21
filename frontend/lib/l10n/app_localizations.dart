@@ -530,6 +530,12 @@ abstract class AppLocalizations {
   /// **'跟秘书说说这条任务…'**
   String get inlineChatHintTask;
 
+  /// No description provided for @taskDeleteAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get taskDeleteAction;
+
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:

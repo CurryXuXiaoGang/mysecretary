@@ -110,6 +110,7 @@
   "inlineChatCollapse": "收起对话",
   "inlineChatHintCalendar": "跟秘书说说这一天…",
   "inlineChatHintTask": "跟秘书说说这条任务…",
+  "taskDeleteAction": "删除",
   "voiceStatusRecording": "松开完成，上滑取消 · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {

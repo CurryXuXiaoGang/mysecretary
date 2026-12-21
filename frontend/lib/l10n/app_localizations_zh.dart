@@ -236,6 +236,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inlineChatHintTask => '跟秘书说说这条任务…';
 
   @override
+  String get taskDeleteAction => '删除';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return '松开完成，上滑取消 · ${seconds}s';
   }

@@ -244,6 +244,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inlineChatHintTask => 'Tell your secretary about this task…';
 
   @override
+  String get taskDeleteAction => 'Delete';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return 'Release to finish, swipe up to cancel · ${seconds}s';
   }
