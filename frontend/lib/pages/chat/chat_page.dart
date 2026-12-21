@@ -17,6 +17,7 @@ import '../../config/app_config.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
+import 'assistant_title.dart';
 import 'greetings.dart';
 import 'voice_locale.dart';
 import 'widgets/message_bubble.dart';
@@ -341,7 +342,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(context.l10n.appName, style: AppText.heading.copyWith(color: c.textPrimary)),
+                Text(assistantTitle(user, context.l10n), style: AppText.heading.copyWith(color: c.textPrimary)),
                 Row(
                   children: [
                     Container(width: 6, height: 6, decoration: BoxDecoration(color: c.success, shape: BoxShape.circle)),

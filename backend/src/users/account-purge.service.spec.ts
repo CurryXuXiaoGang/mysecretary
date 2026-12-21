@@ -28,8 +28,8 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   // 一个什么个人数据都有的用户
   async function seedUser(email: string, opts: { status?: number } = {}): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email, password_hash, nickname, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status)
-       VALUES ($1, 'hash', '小明', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3) RETURNING id`,
+      `INSERT INTO users (email, password_hash, nickname, assistant_name, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status)
+       VALUES ($1, 'hash', '小明', '阿福', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3) RETURNING id`,
       [email, `unionid-${email}`, opts.status ?? 1],
     );
     const id = String(rows[0].id);
@@ -125,7 +125,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       await service.purgeUser(id);
 
       const user = await userRow(id);
-      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null });
+      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null });
       expect(user).toMatchObject({ timezone: 'America/New_York', terms_version: '2026-12-02' });
     });
 
@@ -181,6 +181,16 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(await snapshot(id, 'a@example.com')).toEqual(after);
     });
 
+    it('只清掉当前用户的秘书名字，别人的不动', async () => {
+      const a = await seedUser('a@example.com');
+      const b = await seedUser('b@example.com');
+
+      await service.purgeUser(a);
+
+      expect((await userRow(a)).assistant_name).toBeNull();
+      expect((await userRow(b)).assistant_name).toBe('阿福');
+    });
+
     it('用户不存在时什么都不做', async () => {
       await expect(service.purgeUser('99999')).resolves.toBeUndefined();
     });
@@ -222,7 +232,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
 
       for (const table of PERSONAL_TABLES) expect(await count(table, legacy), table).toBe(0);
       expect(await codeCount('legacy@example.com')).toBe(0);
-      expect(await userRow(legacy)).toMatchObject({ email: null, password_hash: null, nickname: null, user_prompt_habit: null, status: 2 });
+      expect(await userRow(legacy)).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, user_prompt_habit: null, status: 2 });
       for (const table of KEPT_TABLES) expect(await count(table, legacy), table).toBe(1);
       expect(result.affectedRows).toBeGreaterThan(0);
     });

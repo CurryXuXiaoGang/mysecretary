@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -13,6 +13,7 @@ import { isUniqueViolation, normalizeEmail } from './email.util';
 import { isSessionRevoked } from './session.util';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
+import { parseProfileName } from '../users/profile-name';
 
 const MAX_FAILED_LOGINS = 5;
 const LOCK_MS = 15 * 60 * 1000;
@@ -43,9 +44,11 @@ export class AuthService {
     return this.verificationCodes.issue(email, purpose, { deliver: !!user && user.status === 1 });
   }
 
-  async register(rawEmail: string, code: string, password: string): Promise<AuthResult> {
+  async register(rawEmail: string, code: string, password: string, rawNickname: string): Promise<AuthResult> {
     const email = normalizeEmail(rawEmail);
     assertValidPassword(password);
+    const nickname = parseProfileName(rawNickname);
+    if (!nickname) throw new BadRequestException(t('user.nameInvalid'));
     await this.verificationCodes.verify(email, 'register', code);
 
     const passwordHash = await hashPassword(password);
@@ -55,7 +58,7 @@ export class AuthService {
         this.userRepo.create({
           email,
           passwordHash,
-          nickname: email.split('@')[0].slice(0, 64),
+          nickname,
           language: currentLanguage(),
         }),
       );

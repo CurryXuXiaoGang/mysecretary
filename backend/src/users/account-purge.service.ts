@@ -57,10 +57,10 @@ export class AccountPurgeService {
     // 订单留着（退款、开票、交易记录保存），但苹果内购的原始凭据可能含个人信息，清掉
     await run(`UPDATE purchase_orders SET raw_receipt = NULL, updated_at = now() WHERE raw_receipt IS NOT NULL AND user_id IN (${scope})`);
     await run(
-      `UPDATE users SET email = NULL, password_hash = NULL, nickname = NULL, avatar_url = NULL, user_prompt_habit = NULL,
+      `UPDATE users SET email = NULL, password_hash = NULL, nickname = NULL, assistant_name = NULL, avatar_url = NULL, user_prompt_habit = NULL,
               wechat_unionid = NULL, wechat_openid = NULL, updated_at = now()
         WHERE status = 2${extra}
-          AND (email IS NOT NULL OR password_hash IS NOT NULL OR nickname IS NOT NULL OR avatar_url IS NOT NULL
+          AND (email IS NOT NULL OR password_hash IS NOT NULL OR nickname IS NOT NULL OR assistant_name IS NOT NULL OR avatar_url IS NOT NULL
                OR user_prompt_habit IS NOT NULL OR wechat_unionid IS NOT NULL OR wechat_openid IS NOT NULL)`,
     );
     return affected;

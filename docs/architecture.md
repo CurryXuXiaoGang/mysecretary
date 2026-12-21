@@ -102,7 +102,7 @@ sequenceDiagram
 
   App->>API: POST /auth/email/send-code {email, purpose}
   API->>Mail: 发送 6 位验证码（库里只存 HMAC，不存明文）
-  App->>API: POST /auth/register {email, code, password}
+  App->>API: POST /auth/register {email, code, password, nickname}
   API-->>App: accessToken（2 小时）+ refreshToken（30 天）+ 赠 50 点
   App->>API: 带 Bearer accessToken 访问接口
   API-->>App: 401（令牌过期）

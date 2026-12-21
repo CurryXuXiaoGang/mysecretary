@@ -70,6 +70,24 @@ deploy/deploy.sh all
 |---|---|---|
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
+#### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
+
+流水线会在发布新镜像**之前**自动执行这个迁移，把老账号自动取的邮箱前缀昵称清空。这段时间旧版后端还在服务，期间新注册的账号仍然会被写入邮箱前缀，所以发布完成后要手工再跑一次，并核对残留为 0：
+
+```bash
+deploy/admin-run-sql.sh backend/migrations/2026-12-20-clear-auto-nicknames.sql
+
+cat > /tmp/check-nicknames.sql <<'SQL'
+SELECT count(*) AS leftover FROM users
+ WHERE email IS NOT NULL AND nickname = left(split_part(email, '@', 1), 64);
+SQL
+deploy/admin-run-sql.sh /tmp/check-nicknames.sql
+```
+
+`leftover` 应为 0。这条迁移只清「等于邮箱前缀」的昵称，用户改过的昵称不受影响。
+
+**发布顺序提醒**：`POST /auth/register` 的 `nickname` 变成必填后，旧版 App 的新用户无法注册（已登录用户不受影响）。后端合并之后要尽快发布新版 App；博客服务器的注册请求也要同步带上 `nickname`。
+
 ### CI 用的凭证
 
 - GitHub 里没有任何长期 AWS 访问密钥。流水线通过 OIDC 扮演 AWS 角色 `mysecretary-github-deploy`，信任策略只接受本仓库 `production` Environment 的任务，并且用账号和仓库的数字 ID 标识仓库（不可变主体声明），所以仓库改名或转让不会让信任关系漂移。权限清单和理由见 [`deploy/ci/README.md`](ci/README.md)。
