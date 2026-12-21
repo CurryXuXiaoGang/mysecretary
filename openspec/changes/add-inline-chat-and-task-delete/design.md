@@ -101,20 +101,263 @@
 
 带上下文的消息和普通消息走同一套预检、扣点（按输出量，上下文只增加输入，不额外计费）和维护窗口限制，不引入新的计费规则。
 
+## 后端图示
+
+### 影响范围图
+
+下图在 `openspec/arch.md` 第 2 节的模块结构上标出本次改动：黄色 = 修改，绿色 = 新增，灰色 = 相关但不改。
+读此图前已对照 `git diff --stat a7caa76 HEAD -- backend/src` 核实改动模块。
+
+```mermaid
+flowchart TD
+  classDef chg fill:#FDE68A,stroke:#D97706,color:#1f2937
+  classDef add fill:#BBF7D0,stroke:#16A34A,color:#1f2937
+  classDef same fill:#F3F4F6,stroke:#9CA3AF,color:#1f2937
+
+  tasks["tasks\n日级任务查询、勾选完成、改动批次"]:::chg
+  chat["chat\nSSE 聊天、历史、聊天 Agent、余额预检"]:::chg
+  pageCtx["chat/prompts/page-context\n上下文格式化为提示词小节"]:::add
+  tasksPageCtx["tasks/page-context\n服务端解析页面上下文"]:::add
+  users["users\n个人资料与设置"]:::same
+  billing["billing\n点数账户和流水、套餐"]:::same
+  i18n["i18n/messages\n面向用户的中英文文案"]:::chg
+
+  chat -->|"依赖"| tasks
+  chat -->|"依赖"| users
+  chat -->|"依赖"| billing
+  chat -->|"使用"| pageCtx
+  tasks -->|"提供解析"| tasksPageCtx
+  pageCtx -->|"使用解析结果"| tasksPageCtx
+  tasks -->|"新增文案"| i18n
+```
+
+**改动点清单：**
+
+| 位置 | 改什么 | 对应任务 |
+|---|---|---|
+| `tasks`（黄）| 新增 `DELETE /tasks/:id`；新增 `deleteDailyTask` 方法（事务：加锁→判断层级→抓快照→记批次）；修正 `getCalendarMarks` 返回键为 `YYYY-MM-DD` | 1.1、1.2、1.3 |
+| `chat`（黄）| `SendMessageDto` 增加带校验装饰器的可选 `context`；`handleMessage` 在保存用户消息前解析 `context` 并传给 `streamChat` | 2.1、2.3 |
+| `chat/prompts/page-context`（绿）| 新增模块，将 `ResolvedPageContext` 格式化为提示词里不带编号的中英文小节 | 2.3 |
+| `tasks/page-context`（绿）| 新增模块，服务端按 `user_id` 核对并解析日历或任务上下文为 `ResolvedPageContext` | 2.2 |
+| `i18n/messages`（黄）| 新增 `task.onlyDayDeletable`（400 时告知只能删日级任务）等面向用户的提示文字 | 1.1 |
+
+### 时序图：聊天请求带页面上下文的处理顺序
+
+以下改动步骤用黄色框标出（对照 `backend/src/chat/chat.service.ts`、`chat.controller.ts`、`tasks/page-context.ts` 核实）。
+
+```mermaid
+sequenceDiagram
+  participant Client as 客户端
+  participant Ctrl as chat.controller
+  participant Svc as chat.service
+  participant TaskSvc as tasks.service
+  participant LLM as llm.service
+
+  Client->>Ctrl: POST /chat/messages { content, context? }
+  Ctrl->>Svc: handleMessage(user, content, inputType, context?)
+
+  rect rgba(250, 204, 21, 0.3)
+    Note over Svc,TaskSvc: 新增：页面上下文解析（保存用户消息之前）
+    alt context 存在
+      Svc->>TaskSvc: resolvePageContext(userId, context)
+      TaskSvc-->>Svc: ResolvedPageContext（日历任务列表 / 任务详情 / 不存在）
+    end
+  end
+
+  Svc->>Svc: 保存用户消息
+  Svc->>Svc: 取最近 40 条历史
+  rect rgba(250, 204, 21, 0.3)
+    Note over Svc,LLM: 修改：pageContext 传入 streamChat
+    Svc->>LLM: streamChat(user, content, history, msgId, lang, pageContext?, pluginCards)
+  end
+  LLM-->>Svc: SSE chunks（流式）
+  Svc-->>Client: SSE 流式回复
+```
+
+### 流程图：删除日级任务的事务流程
+
+以下改动步骤用黄色标出（对照 `backend/src/tasks/tasks.service.ts` 核实）。
+
+```mermaid
+flowchart TD
+  classDef chg fill:#FDE68A,stroke:#D97706,color:#1f2937
+  classDef same fill:#F3F4F6,stroke:#9CA3AF,color:#1f2937
+
+  A["DELETE /tasks/:id\n控制器接收请求"]:::same
+  B{"id 格式：\n1-18 位数字？"}:::same
+  C["返回 404\ntask_not_found"]:::same
+  D["开启事务\nSELECT … FOR UPDATE"]:::chg
+  E{"任务存在且属于当前用户？"}:::chg
+  F["返回 404\ntask_not_found"]:::chg
+  G{"level == 4\n日级任务？"}:::chg
+  H["返回 400\nonlyDayDeletable"]:::chg
+  I["抓取撤销快照\n（复用 task-undo 服务）"]:::chg
+  J["物理删除任务行"]:::chg
+  K["记撤销批次\nsource_message_id = null"]:::chg
+  L["提交事务"]:::chg
+  M["返回 200\n{ success: true }"]:::same
+
+  A-->B
+  B--"否"-->C
+  B--"是"-->D
+  D-->E
+  E--"否"-->F
+  E--"是"-->G
+  G--"否"-->H
+  G--"是"-->I
+  I-->J
+  J-->K
+  K-->L
+  L-->M
+```
+
+## 前端图示
+
+### 聊天页
+
+聊天页只是内部拆分（将 `ChatPage` 中的输入栏、朗读、消息列表抽成独立部件），外观和行为不变：无需画图。
+
+### 日历页：ASCII 线框
+
+<table>
+<tr><th>改前</th><th>改后</th></tr>
+<tr>
+<td><pre>
+┌─────────────────────────
+│ 顶栏（AppBar，月份+今日）
+├─────────────────────────
+│ 月历卡片（TableCalendar）
+│   ← 2026年12月 →
+│   圆点标记有任务的日子
+├─────────────────────────
+│ 日期标题 + 进度
+│ 任务卡片 ①
+│ 任务卡片 ②
+│ ...（可滚动）
+└─────────────────────────
+  底部导航栏（聊天/日历/我的）
+</pre></td>
+<td><pre>
+┌─────────────────────────
+│ 顶栏（AppBar，月份+今日）
+├─────────────────────────
+│ 月历卡片（TableCalendar）
+│   ← 2026年12月 →
+│   圆点标记有任务的日子
+├─────────────────────────
+│ 日期标题 + 进度
+│ [1 任务卡片（Dismissible，←滑露红底+垃圾桶）] ①
+│ 任务卡片 ②
+│ ...（可滚动，布局放进 Expanded）
+├─────────────────────────
+│ [2 面板（收起时高度=0，展开=可用高度×0.5）] ②
+│ [3 把手（20px 高，居中细条，可点展开/收起）] ③
+│ [4 聊天输入条（麦克风+输入框+发送）] ④
+└─────────────────────────
+  底部导航栏（聊天/日历/我的）
+</pre></td>
+</tr>
+</table>
+
+编号说明：
+- **① 修改**：任务卡片外包 `Dismissible`，向左滑露出 `danger` 红色底色、垃圾桶图标和「删除」字样；松手调用 `CalendarNotifier.deleteTask`，失败弹回并提示原因。
+- **② 新增**：内嵌聊天面板（`InlineChat` 的 `AnimatedContainer`），收起时高度为 0，展开时占可用高度的一半；展开时内容区（月历+任务列表）自然变矮。
+- **③ 新增**：细把手（36×4px 灰色圆角条），点一下切换面板展开/收起；发送消息时面板自动展开。
+- **④ 新增**：聊天输入条（`ChatComposer`），占位文字「跟秘书说说这一天…」，发送时带当前选中日期作为页面上下文。
+
+### 日历页 HTML 原型
+
+见 `mockups/calendar-page.html`。
+
+**编号对应：**
+- **A1（黄，修改）**：任务卡片包裹在 Dismissible 里，滑动时露出 danger 底色 + 垃圾桶图标 + 「删除」。
+- **A2（绿，新增）**：内嵌聊天面板（展开状态：内容区+面板+输入条并排）。
+- **A3（绿，新增）**：细把手。
+- **A4（绿，新增）**：内嵌聊天输入条（麦克风、占位文字「跟秘书说说这一天…」、发送键）。
+
+### 任务详情页：ASCII 线框
+
+<table>
+<tr><th>改前</th><th>改后</th></tr>
+<tr>
+<td><pre>
+┌─────────────────────────
+│ 顶栏：「任务详情」
+├─────────────────────────
+│  上级链（面包屑）
+│  标题
+│  层级标签
+│  勾选完成行（日级任务）
+│  时间、周期、时长、状态
+│  备注
+│  ─────────────
+│  [1 提示卡（提示卡底色、感叹号图标）] ①
+│    时间、标题等修改请通过
+│    聊天告知助手
+│
+│
+└─────────────────────────
+（无底部导航栏）
+</pre></td>
+<td><pre>
+┌─────────────────────────
+│ 顶栏：「任务详情」  [2 🗑] ②
+├─────────────────────────
+│  上级链（面包屑）
+│  标题
+│  层级标签
+│  勾选完成行（日级任务）
+│  时间、周期、时长、状态
+│  备注
+│  （无提示卡，空间多一块） [1 ×] ①
+│
+│
+├─────────────────────────
+│ [3 面板（收起时高度=0，展开=高度×0.5）] ③
+│ [4 把手（20px 高，居中细条）] ④
+│ [5 聊天输入条（麦克风+输入框+发送）] ⑤
+└─────────────────────────
+（无底部导航栏）
+</pre></td>
+</tr>
+</table>
+
+编号说明：
+- **① 删除**：底部提示卡（`taskDetailEditHint`，「时间、标题等修改请通过聊天告知助手」）及其中英文文案 `taskDetailEditHint` 整段删除。
+- **② 新增**：AppBar 右侧垃圾桶按钮（`Icons.delete_outline_rounded`，`danger` 颜色），只在日级任务且存在时显示；点击后置灰，成功 pop，失败留在原页提示。
+- **③ 新增**：内嵌聊天面板（同日历页，收起时高度为 0，展开时占可用高度的一半）。
+- **④ 新增**：细把手（同日历页，20px 高）。
+- **⑤ 新增**：聊天输入条，占位文字「跟秘书说说这条任务…」，发送时带当前任务编号作为页面上下文。
+
+### 任务详情页 HTML 原型
+
+见 `mockups/task-detail-page.html`。
+
+**编号对应：**
+- **B1（红，删除）**：底部提示卡，画在改前。
+- **B2（绿，新增）**：AppBar 右上角删除按钮，画在改后。
+- **B3（绿，新增）**：内嵌聊天面板（展开状态）。
+- **B4（绿，新增）**：细把手。
+- **B5（绿，新增）**：内嵌聊天输入条（占位文字「跟秘书说说这条任务…」）。
+
 ## 与旧文档、旧设计不一致的地方
+
+以下是本变更改变的基线内容，详见 tasks 7.3 的基线文档更新：
 
 | 位置 | 现在写的 | 改成 |
 |---|---|---|
-| `openspec/config.yaml` 背景 | 聊天是任务内容的唯一编辑入口；日历页和详情页只能勾选完成，其余只读 | 内容编辑只走聊天（含页面内嵌聊天框）；页面上能直接做的只有勾选完成、删除日级任务 |
-| `task/hierarchy` 的 Purpose 一句话 | 「并可直接勾选日级任务的完成状态……任务内容的编辑只走聊天」 | 补上删除。Purpose 不能用 delta 改，归档后手工改主规格 |
-| `task/hierarchy`「按对话批次撤销任务改动」 | 批次只来自一条用户消息 | 批次也可以是页面上的一次删除。标题仍叫「按对话批次」，不改名以免牵连引用，归档时可顺手改名 |
-| `README.md` 第 5 行 | 聊天是任务编辑的唯一入口，唯一的例外是勾选框 | 例外增加删除；介绍日历页和详情页的聊天框 |
-| `docs/architecture.md` 的 `tasks` 行、通知段落 | 唯一的例外是勾选，不进撤销批次；勾选不重写系统日历 | 增加删除接口，说明进撤销批次、会完整同步 |
-| `docs/database.md` 撤销批次两处 | 一轮对话生成一个批次 | 一轮对话或页面上的一次删除生成一个批次，后者来源消息为空 |
-| `docs/agent-architecture.md` 系统提示词一节 | 现场信息只有时间、时段、习惯 | 增加可选的「用户此刻正在看」小节 |
-| `voice/input` 主规格 | 仍写 iOS 原生识别和 Android 键盘引导 | 它已落后于代码，会被进行中的 `add-streaming-voice-input`、`add-ui-i18n-language` 归档后更新；本变更只写「与聊天页一致」，不依赖它的具体细节 |
-| 详情页底部提示 `taskDetailEditHint` | 「时间、标题等修改请通过聊天告知助手」 | 删除这条文案和提示卡，改为输入条的占位文字 |
-| `calendarEmptyHint` | 「通过聊天添加任务」 | 不改，下方就是聊天框，仍然成立 |
+| `openspec/prd.md` 核心原则 1 | 「聊天是任务内容的唯一编辑入口……唯一能改的是日级任务的完成勾选……/tasks 只有查询接口和一个 PATCH」 | 「内容编辑只走聊天（含页面内嵌聊天框）；页面上可直接做的只有勾选完成和删除日级任务……/tasks 新增 DELETE :id」 |
+| `openspec/prd.md` 能力地图 `task` 行 | 「日级任务可勾选」 | 「日级任务可勾选完成、可删除」 |
+| `openspec/prd.md` 能力地图 `chat` 行 | 未提内嵌聊天框 | 增加「日历页和任务详情页底部的内嵌聊天框（`chat/inline-chat`）」 |
+| `openspec/design.md` 页面表 `/calendar` 行 | 「查看和勾选日级任务」 | 「查看、勾选完成、滑动删除日级任务；底部内嵌聊天框」 |
+| `openspec/design.md` 页面表 `/task/:id` 行 | 「只读查看任务和它的上级链，日级任务可勾选完成」 | 「查看任务和上级链，日级任务可勾选完成和删除；底部内嵌聊天框」 |
+| `openspec/design.md` 聊天界面约定 | 未提内嵌聊天框、面板和把手 | 新增内嵌聊天框的约定小节 |
+| `openspec/design.md` 相关规格 | 未列 `chat/inline-chat`、`chat/page-context` | 新增两条 |
+| `openspec/arch.md` 模块表 `tasks` 行 | 「四级任务查询、日级任务勾选完成、改动批次（供撤销）」 | 增加「删除日级任务」 |
+| `openspec/arch.md` 关键决策 | 未记录页面上下文决策 | 新增「服务端按 user_id 核对页面上下文后写入这一轮提示词，不入库」 |
+| `openspec/config.yaml` 背景 | 「聊天是任务内容的唯一编辑入口；日历页和详情页只能勾选完成，其余只读」 | 「内容编辑只走聊天（含页面内嵌聊天框）；页面上能直接做的只有勾选完成、删除日级任务」（已在 task 7.1 更新） |
+| `task/hierarchy` Purpose 一句话 | 未提删除 | 归档后手工补「可直接删除日级任务」（见 task 7.2） |
+| 详情页底部提示 `taskDetailEditHint` | 「时间、标题等修改请通过聊天告知助手」 | 删除这条文案，改为输入条的占位文字（已在实现中完成） |
 
 ## Risks / Trade-offs
 
