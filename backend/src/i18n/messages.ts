@@ -80,6 +80,36 @@ export const MESSAGES = {
   'plugin.aiNews.generateButton': { zh: '生成今日新闻', en: "Get today's news" },
   'plugin.aiNews.generatedAt': { zh: '生成于 {time}', en: 'Generated at {time}' },
   'plugin.aiNews.pageNotFound': { zh: '找不到这个页面', en: 'Page not found' },
+  'plugin.connect.title': { zh: '连接{service}', en: 'Connect {service}' },
+  'plugin.connect.connected': {
+    zh: '已连接{service}，现在可以回到「我的秘书」App 了。',
+    en: 'Connected to {service}. You can now return to the mysecretary App.',
+  },
+  'plugin.connect.denied': {
+    zh: '你在{service}里取消了授权',
+    en: 'You cancelled authorization in {service}.',
+  },
+  'plugin.connect.unavailable': {
+    zh: '{service}暂时连不上，请稍后再试',
+    en: '{service} is temporarily unavailable. Please try again later.',
+  },
+  'plugin.connect.setupFailed': {
+    zh: '在{service}里建笔记表失败，请稍后重试',
+    en: 'Failed to set up notes in {service}. Please try again later.',
+  },
+  'plugin.connect.linkExpired': {
+    zh: '链接已失效，请回到 App 重新连接',
+    en: 'The link has expired. Please return to the App to reconnect.',
+  },
+  'plugin.connect.back': { zh: '返回我的秘书', en: 'Return to mysecretary' },
+  'plugin.needsConnection': {
+    zh: '需要先在插件页连接{service}。这次没有办成，请如实告诉用户。',
+    en: "You need to connect {service} on the plugin page first. This wasn't done — tell the user truthfully.",
+  },
+  'plugin.notConnected': {
+    zh: '插件还没有连接，请先在插件页连接',
+    en: 'Plugin not connected. Please connect it first on the plugin page.',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

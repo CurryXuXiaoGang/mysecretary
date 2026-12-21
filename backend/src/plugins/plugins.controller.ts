@@ -99,6 +99,20 @@ export class PluginsController {
     }
   }
 
+  @Post(':id/connection/start')
+  @HttpCode(200)
+  @ApiOperation({ summary: '发起第三方账号授权，返回授权地址' })
+  async startConnection(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+  ): Promise<{ authorizeUrl: string }> {
+    try {
+      return await this.connections!.start(user, id);
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
   @Get(':id/page')
   @ApiOperation({ summary: '获取插件页面说明书，可选参数 name 指定页面（缺省首页）' })
   async getPage(
