@@ -7,6 +7,7 @@ import { QuotaService } from './quota.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 import { currentLanguage } from '../i18n/language-context';
+import { PageContextRequest } from '../tasks/page-context';
 
 @Injectable()
 export class ChatService {
@@ -23,6 +24,7 @@ export class ChatService {
     user: User,
     content: string,
     inputType: number,
+    _context?: PageContextRequest,
   ): AsyncGenerator<string> {
     // 发送前检查余额（余额不足抛 402）
     await this.quotaService.preCheck(user.id, user.timezone);
