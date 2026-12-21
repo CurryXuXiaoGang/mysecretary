@@ -52,6 +52,8 @@ TokenSet = { accessToken: string; refreshToken: string; accessExpiresAt: Date; r
 
 - 发起授权、处理回调、加密保存、续期、断开。
 - 把"取一个能用的访问凭证"包成 `AccessHandle` 交给插件方，插件方拿不到续期凭证。
+  `AccessHandle` 只有两个方法：`token()` 返回能用的访问凭证（快到期时先续期）；`invalidate()` 在第三方明确说凭证已失效时调用（例如用户在飞书里撤销了授权），把连接标为需要重新连接并清空密文。
+- 授权回调里先用刚换到的凭证调用 `onConnected`，成功后才保存连接；首次准备失败时什么都不写，重连时原来那一行保持不变。
 
 能力、页面、动作的用户上下文里增加 `account`：未连接或需要重新连接时，由运行时直接返回"需要先连接"的错误，不会调用插件方。
 
