@@ -16,6 +16,8 @@
 
 ## 2. 令牌
 
+`openspec/mockup-template.html` 里的 CSS 变量是这一节令牌的拷贝，用来画 HTML 原型；改令牌时一起改。
+
 ### 颜色
 
 来源：`app_theme.dart` 的 `AppColors`（`light`、`dark` 两个实例，由脚本提取）。浅色、深色各一套，页面通过 `context.colors.<角色>` 取值。带透明度的色值是 ARGB 里的透明度。
