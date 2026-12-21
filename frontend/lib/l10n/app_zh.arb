@@ -233,6 +233,8 @@
   "settingsSectionAssistant": "助手设置",
   "settingsAssistantAvatar": "秘书头像",
   "settingsAssistantAvatarHint": "点击更换助手形象",
+  "settingsAssistantName": "秘书名字",
+  "settingsNicknameDialogTitle": "修改昵称",
   "settingsVoiceReply": "语音播报",
   "settingsVoiceReplyHint": "助手回复时自动朗读",
   "settingsHabit": "助手记住的习惯",

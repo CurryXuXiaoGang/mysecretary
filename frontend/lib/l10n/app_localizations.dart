@@ -854,6 +854,18 @@ abstract class AppLocalizations {
   /// **'点击更换助手形象'**
   String get settingsAssistantAvatarHint;
 
+  /// No description provided for @settingsAssistantName.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书名字'**
+  String get settingsAssistantName;
+
+  /// No description provided for @settingsNicknameDialogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改昵称'**
+  String get settingsNicknameDialogTitle;
+
   /// No description provided for @settingsVoiceReply.
   ///
   /// In zh, this message translates to:

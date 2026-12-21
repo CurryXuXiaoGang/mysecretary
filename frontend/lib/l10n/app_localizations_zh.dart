@@ -416,6 +416,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAssistantAvatarHint => '点击更换助手形象';
 
   @override
+  String get settingsAssistantName => '秘书名字';
+
+  @override
+  String get settingsNicknameDialogTitle => '修改昵称';
+
+  @override
   String get settingsVoiceReply => '语音播报';
 
   @override

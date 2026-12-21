@@ -435,6 +435,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap to change the assistant\'s look';
 
   @override
+  String get settingsAssistantName => 'Assistant name';
+
+  @override
+  String get settingsNicknameDialogTitle => 'Change nickname';
+
+  @override
   String get settingsVoiceReply => 'Voice replies';
 
   @override

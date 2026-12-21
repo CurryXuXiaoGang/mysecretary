@@ -233,6 +233,8 @@
   "settingsSectionAssistant": "Assistant",
   "settingsAssistantAvatar": "Assistant avatar",
   "settingsAssistantAvatarHint": "Tap to change the assistant's look",
+  "settingsAssistantName": "Assistant name",
+  "settingsNicknameDialogTitle": "Change nickname",
   "settingsVoiceReply": "Voice replies",
   "settingsVoiceReplyHint": "Read replies aloud automatically",
   "settingsHabit": "Habits the assistant remembers",
