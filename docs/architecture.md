@@ -154,7 +154,8 @@ frontend/lib/
 │                         calendar_service（写系统日历）、alipay_payment、legal_service、
 │                         task_reminder/（到点通知的调度器和插件适配器）
 ├── models/               user、task、chat_message、credit_*、order_record ...
-└── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、avatar
+└── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、
+                          avatar（秘书头像是 assets/images/avatars/ 下打包的 20 张图片，按标识存在本机；用户头像是 emoji，按序号存在本机）
 ```
 
 聊天页是主界面：发消息后以 SSE 读取 `text`、`status`（顶部状态行显示联网进度）、`tool_result`、`done`、`error` 五类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。

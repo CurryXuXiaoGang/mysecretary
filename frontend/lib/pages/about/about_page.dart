@@ -26,7 +26,7 @@ class AboutPage extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const SizedBox(height: 24),
-                    const AiAvatar(size: 80, fontSize: 44),
+                    const AiAvatar(size: 80),
                     const SizedBox(height: 12),
                     Text(l.aboutProductName, style: AppText.title.copyWith(color: c.textPrimary)),
                     const SizedBox(height: 4),

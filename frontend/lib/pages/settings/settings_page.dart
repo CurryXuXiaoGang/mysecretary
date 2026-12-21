@@ -55,7 +55,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
   }
 
   Future<void> _pickAiAvatar() async {
-    final current = ref.read(avatarProvider).aiIndex;
+    final current = ref.read(avatarProvider).aiId;
     final picked = await showAiAvatarPicker(context, current: current);
     if (picked != null) {
       await ref.read(avatarProvider.notifier).setAiAvatar(picked);
@@ -312,7 +312,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
       leading: SizedBox(
         width: 36,
         height: 36,
-        child: isAi ? const AiAvatar(size: 36, fontSize: 20) : const UserAvatar(size: 36, fontSize: 20),
+        child: isAi ? const AiAvatar(size: 36) : const UserAvatar(size: 36, fontSize: 20),
       ),
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle, style: AppText.caption) : null,
