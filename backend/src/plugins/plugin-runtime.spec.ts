@@ -3,6 +3,8 @@ import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallation } from './entities/plugin-installation.entity';
+import { PluginConnection } from './entities/plugin-connection.entity';
+import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
 import { PluginNotFoundError, PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
 import { PluginOutputError } from './plugin-output';
 import { PluginInstallationsService } from './plugin-installations.service';
@@ -14,14 +16,14 @@ import { runWithLanguage } from '../i18n/language-context';
 // vitest globals: true，vi 不需要显式导入
 vi.setConfig({ testTimeout: 30_000 });
 
-const ds: DataSource | null = await createTestDataSource([User, PluginInstallation]);
+const ds: DataSource | null = await createTestDataSource([User, PluginInstallation, PluginConnection, PluginOAuthState]);
 
 describe.skipIf(!ds)('PluginRuntime', () => {
   let installations: PluginInstallationsService;
   let userId: string;
 
   beforeEach(async () => {
-    await ds!.query('TRUNCATE plugin_installations, users RESTART IDENTITY CASCADE');
+    await ds!.query('TRUNCATE plugin_connections, plugin_oauth_states, plugin_installations, users RESTART IDENTITY CASCADE');
     const rows = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('u@test.com', 'x') RETURNING id`);
     userId = String(rows[0].id);
     installations = new PluginInstallationsService(ds!);
