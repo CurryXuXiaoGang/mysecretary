@@ -210,6 +210,13 @@ export class PluginConnectionService {
     return { pluginId, ok: true, language };
   }
 
+  async disconnect(userId: string, pluginId: string): Promise<void> {
+    await this.dataSource.query(
+      'DELETE FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
+      [userId, pluginId],
+    );
+  }
+
   /**
    * 返回一个 AccessHandle；调用 token() 时：
    * - 距到期 > 5 分钟：直接解密返回

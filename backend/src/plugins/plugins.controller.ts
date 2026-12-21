@@ -113,6 +113,23 @@ export class PluginsController {
     }
   }
 
+  @Delete(':id/connection')
+  @ApiOperation({ summary: '断开插件账号连接（幂等）' })
+  async disconnectPlugin(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+  ): Promise<{ connected: false }> {
+    try {
+      this.registry.getAvailable(id, user.id); // 插件不存在抛 PluginNotFoundError → 404
+      if (this.connections) {
+        await this.connections.disconnect(user.id, id);
+      }
+      return { connected: false };
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
   @Get(':id/page')
   @ApiOperation({ summary: '获取插件页面说明书，可选参数 name 指定页面（缺省首页）' })
   async getPage(
