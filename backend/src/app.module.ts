@@ -33,7 +33,10 @@ import { CreditTransaction } from './billing/entities/credit-transaction.entity'
 import { BatchComputeLog } from './batch-compute/entities/batch-compute-log.entity';
 import { CalendarSyncAck } from './calendar-sync/entities/calendar-sync-ack.entity';
 import { PluginInstallation } from './plugins/entities/plugin-installation.entity';
+import { PluginConnection } from './plugins/entities/plugin-connection.entity';
+import { PluginOAuthState } from './plugins/entities/plugin-oauth-state.entity';
 import { AiNewsDigest } from './plugins/ai-news/entities/ai-news-digest.entity';
+import { FeishuNotesTarget } from './plugins/feishu-notes/entities/feishu-notes-target.entity';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { HealthController } from './health/health.controller';
 
@@ -73,7 +76,10 @@ import { HealthController } from './health/health.controller';
           LegalDocument,
           UserFeedback,
           PluginInstallation,
+          PluginConnection,
+          PluginOAuthState,
           AiNewsDigest,
+          FeishuNotesTarget,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         logging: configService.get<string>('app.env') === 'development',
