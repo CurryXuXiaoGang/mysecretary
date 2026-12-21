@@ -313,12 +313,16 @@ export class FeishuNotesProvider implements PluginProvider {
       await this.client.addNote(token, target, noteArgs);
     } catch (err) {
       if (err instanceof FeishuTableMissingError) {
-        const base = await this.client.createNotesBase(token);
-        const newTarget = { appToken: base.appToken, tableId: base.tableId, tableUrl: base.url };
-        await this.targets.save(ctx.userId, newTarget);
-        actualTarget = newTarget;
-        await this.client.addNote(token, newTarget, noteArgs); // retry once
-        toast = t('plugin.feishuNotes.tableRebuilt', undefined, ctx.language);
+        try {
+          const base = await this.client.createNotesBase(token);
+          const newTarget = { appToken: base.appToken, tableId: base.tableId, tableUrl: base.url };
+          await this.targets.save(ctx.userId, newTarget);
+          actualTarget = newTarget;
+          await this.client.addNote(token, newTarget, noteArgs); // retry once
+          toast = t('plugin.feishuNotes.tableRebuilt', undefined, ctx.language);
+        } catch {
+          return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+        }
       } else if (err instanceof FeishuRateLimitError || err instanceof FeishuUnavailableError) {
         return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
       } else if (err instanceof FeishuAuthError) {
@@ -328,11 +332,16 @@ export class FeishuNotesProvider implements PluginProvider {
       }
     }
 
-    const freshNotes = await this.client.recentNotes(token, actualTarget, 30);
-    return {
-      page: buildHomePage(ctx, freshNotes, actualTarget.tableUrl),
-      toast,
-    };
+    try {
+      const freshNotes = await this.client.recentNotes(token, actualTarget, 30);
+      return {
+        page: buildHomePage(ctx, freshNotes, actualTarget.tableUrl),
+        toast,
+      };
+    } catch {
+      // Note was already saved; return the success toast without a refreshed page
+      return { toast };
+    }
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {

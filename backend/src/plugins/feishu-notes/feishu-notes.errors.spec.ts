@@ -216,4 +216,27 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
     expect(JSON.stringify((result as any).page)).toContain('飞书连接已失效，请重新连接');
     expect(addNote).not.toHaveBeenCalled();
   });
+
+  it('addNote 成功后 recentNotes 抛 FeishuRateLimitError → 仍返回保存成功 toast，无 page', async () => {
+    const recentNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate limit'));
+    const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
+
+    const result = await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' });
+
+    expect(() => validateActionResult(result)).not.toThrow();
+    expect((result as any).toast).toBeTruthy();
+    expect((result as any).page).toBeUndefined();
+  });
+
+  it('FeishuTableMissingError 恢复分支中 createNotesBase 抛 FeishuRateLimitError → toast=「飞书暂时不可用」，无 page', async () => {
+    const addNote = vi.fn().mockRejectedValue(new FeishuTableMissingError('missing'));
+    const createNotesBase = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate limit'));
+    const provider = new FeishuNotesProvider(makeClient({ addNote, createNotesBase }), makeTargets(), CFG);
+
+    const result = await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' });
+
+    expect(() => validateActionResult(result)).not.toThrow();
+    expect((result as any).toast).toBe('飞书暂时不可用，请稍后再试');
+    expect((result as any).page).toBeUndefined();
+  });
 });
