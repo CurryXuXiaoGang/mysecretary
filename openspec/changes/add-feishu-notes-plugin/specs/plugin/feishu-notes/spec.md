@@ -6,12 +6,17 @@
 
 ### Requirement: 登记表与可见范围
 
-「飞书笔记」的插件编号 SHALL 为 `feishu-notes`，需要连接账号，服务名为"飞书"，不声明每日卡片。登记表的内容 SHALL 是：
+「飞书笔记」的插件编号 SHALL 为 `feishu-notes`，需要连接账号，`serviceName` SHALL 为 `{ zh: '飞书', en: 'Feishu' }`，名字 SHALL 为 `{ zh: '飞书笔记', en: 'Feishu Notes' }`，不声明每日卡片。登记表的内容 SHALL 是（中英文都须提供，以下为精确文本）：
 
-- 简介：说一句就记下，存进你的飞书
-- 数据存在哪：笔记存在你自己飞书里的「我的秘书笔记」多维表格
-- 它会：把你让它记的内容写进这张表；读这张表里的笔记，用来列出和搜索
-- 它碰不到：你的日程、聊天记录和其他插件的数据；你飞书里的其他文档和表格
+| 字段 | 中文 | 英文 |
+|------|------|------|
+| 简介 | 说一句就记下，存进你的飞书 | Say it once and it is saved to your Feishu |
+| 说明 | 对秘书说"记一下……"，笔记就存进你自己飞书里的多维表格，在 App 里也能翻看。 | Tell your assistant "note this…" and it is saved to a Base in your own Feishu, which you can also browse in the app. |
+| 数据存在哪 | 笔记存在你自己飞书里的「我的秘书笔记」多维表格 | Notes are stored in the "My Secretary Notes" Base in your own Feishu |
+| 它会（1） | 把你让它记的内容写进这张表 | Write what you ask it to note into that Base |
+| 它会（2） | 读这张表里的笔记，用来列出和搜索 | Read notes from that Base to list and search them |
+| 它碰不到（1） | 你的日程、聊天记录和其他插件的数据 | Your schedule, chat history, or other plugins' data |
+| 它碰不到（2） | 你飞书里的其他文档和表格 | Other documents and Bases in your Feishu |
 
 只有用户编号在配置的白名单里时，这个插件才对该用户可用：白名单之外的用户，插件列表里 SHALL NOT 出现它，请求它的任何接口 SHALL 返回 HTTP 404。
 
@@ -41,7 +46,7 @@
 
 ### Requirement: 记一条笔记
 
-「飞书笔记」SHALL 给秘书提供"记一条笔记"能力，参数为内容（必填，不超过 2000 字）、标题（可选，不超过 30 字）和标签（可选，最多 5 个，每个不超过 10 字）。没有标题时，系统 SHALL 用内容的前 20 个字作标题。系统 SHALL 在笔记表里新增一行，记录时间为当前时间，来源为"聊天"；成功后交给模型的结果 SHALL 包含已保存、标题和标签，并附一张卡片：标题、内容前 100 字、标签、"在飞书打开"链接。秘书 SHALL 在用户说"记一下""帮我记""记到飞书"之类的话时调用这项能力，SHALL NOT 把笔记建成任务。
+「飞书笔记」SHALL 给秘书提供"记一条笔记"（英文名 "Save a note"，`changesData: true`）能力，参数为内容（必填，不超过 2000 字）、标题（可选，不超过 30 字）和标签（可选，最多 5 个，每个不超过 10 字）。没有标题时，系统 SHALL 用内容的前 20 个字作标题。系统 SHALL 在笔记表里新增一行，记录时间为当前时间，来源为"聊天"；成功后交给模型的结果 SHALL 包含已保存、标题和标签，并附一张卡片：标题、内容前 100 字、标签、"在飞书打开"链接。秘书 SHALL 在用户说"记一下""帮我记""记到飞书"之类的话时调用这项能力，SHALL NOT 把笔记建成任务。
 
 #### Scenario: 聊天里记笔记
 
@@ -55,7 +60,7 @@
 
 ### Requirement: 搜笔记和看最近的笔记
 
-「飞书笔记」SHALL 给秘书提供"搜笔记"能力（参数为关键词）和"看最近的笔记"能力（参数为最近几天，缺省 7、最大 30）。搜笔记 SHALL 返回标题或内容包含关键词的笔记，按记录时间从新到旧最多 10 条；看最近的笔记 SHALL 返回这几天内的笔记，从新到旧最多 20 条。结果交给模型时，每条只带标题、内容前 200 字、标签和记录时间，并附一张列出这些笔记的卡片。没有结果时 SHALL 如实返回没有找到。
+「飞书笔记」SHALL 给秘书提供"搜笔记"（英文名 "Search notes"，`changesData: false`，参数为关键词）和"看最近的笔记"（英文名 "Recent notes"，`changesData: false`，参数为最近几天，缺省 7、最大 30）两项能力。搜笔记 SHALL 返回标题或内容包含关键词的笔记，按记录时间从新到旧最多 10 条；看最近的笔记 SHALL 返回这几天内的笔记，从新到旧最多 20 条。结果交给模型时，每条只带标题、内容前 200 字、标签和记录时间，并附一张列出这些笔记的卡片。没有结果时 SHALL 如实返回没有找到。
 
 #### Scenario: 搜关键词
 

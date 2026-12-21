@@ -2,6 +2,8 @@
 
 动机和范围见 `proposal.md`，要求见 `specs/`。本设计建立在 `add-plugin-framework` 的 `design.md` 之上（插件方接口、运行时检查、能力变工具、卡片随消息保存），这里只写新增的部分。
 
+归档顺序：`add-profile-names` → `add-plugin-framework` → 本变更（三者都修改了 `user/profile-settings` 的「账户注销」，本变更依次以前两者为基础）。
+
 现状和约束：
 
 - 后端：
@@ -9,8 +11,8 @@
   - 有公网出站能力，可以直接调用 `open.feishu.cn`。
   - 没有 KMS，也没有字段级加密工具；配置整体是一份 YAML，存在 Secrets Manager 里。
   - 发版时会短暂有两个任务同时运行。
-- 前端：已有 `url_launcher`（框架变更里加的），没有 `app_links`。`Info.plist` 没有 `CFBundleURLTypes`，`AndroidManifest.xml` 没有 `BROWSABLE` 的 intent-filter。
-- 飞书开放平台的文档站（`open.feishu.cn`，以及国际站 `open.larksuite.com`）在调研环境里都被公司网络拦截。下面的接口细节来自官方 SDK 示例仓库和已有知识，核实情况见「飞书接口事实与核实状态」，实施的第一步就是逐条核对。
+- 前端：已有 `url_launcher`（框架变更里加的），没有 `app_links`。`Info.plist` 没有 `CFBundleURLTypes`，`AndroidManifest.xml` 没有 `BROWSABLE` 的 intent-filter。第一阶段不加 URL scheme 支持，第二阶段再补。
+- 飞书开放平台的文档站（`open.feishu.cn`，以及国际站 `open.larksuite.com`）在调研环境里都被公司网络拦截。接口细节来自官方 SDK 示例仓库的源码核对，详情见「飞书接口事实与核实状态」。
 
 ## Goals / Non-Goals
 
@@ -30,17 +32,20 @@
 
 ### 1. 账号连接放进插件框架，插件方只实现"连接器"
 
-插件方的登记表增加可选的 `account` 段，用来声明服务名，并提供一个连接器：
+插件方的登记表增加可选的 `account` 段（`PluginAccount`），用来声明服务名（`Localized`），并提供一个连接器：
 
-```
+```ts
 interface AccountConnector {
-  serviceName: string                                       // "飞书"
-  authorizeUrl(p: { state, codeChallenge, redirectUri }): string
-  exchangeCode(p: { code, codeVerifier, redirectUri }): Promise<TokenSet>
-  refresh(refreshToken: string): Promise<TokenSet>          // 失败时抛 ReauthRequired
-  onConnected(ctx, access: AccessHandle): Promise<void>     // 首次准备（建表）；失败则整个连接作废
+  authorizeUrl(p: { state: string; codeChallenge: string; redirectUri: string }): string;
+  exchangeCode(p: { code: string; codeVerifier: string; redirectUri: string }): Promise<TokenSet>;
+  refresh(refreshToken: string): Promise<TokenSet>;  // 续期凭证失效时抛 ReauthRequiredError
+  onConnected(ctx: PluginUserContext, access: AccessHandle): Promise<void>;  // 首次准备；抛错则整个连接作废
 }
-TokenSet = { accessToken, refreshToken, accessExpiresAt, refreshExpiresAt?, scopes? }
+interface PluginAccount { serviceName: Localized; connector: AccountConnector }
+// PluginProvider 增加可选字段：readonly account?: PluginAccount;（manifest.needsAccount 为 true 时必须有）
+// PluginUserContext 增加可选字段：account?: { status: ConnectionStatus; access: AccessHandle }
+//   只对 provider.account 存在的插件填它；能力调用在 status !== 'connected' 时 SHALL NOT 调用插件方
+TokenSet = { accessToken: string; refreshToken: string; accessExpiresAt: Date; refreshExpiresAt: Date | null; scopes: string | null }
 ```
 
 框架里新增 `PluginConnectionService`，负责：
@@ -98,33 +103,38 @@ TokenSet = { accessToken, refreshToken, accessExpiresAt, refreshExpiresAt?, scop
 
 飞书的续期凭证用一次就作废，所以两个任务同时续期，后一个必然失败并把连接误判为失效。行锁正是为了防这个。
 
-### 5. 回调页：自动跳回 App，同时给按钮
+### 5. 回调页：告知用户可以返回 App，第一阶段不自动跳转
 
 回调接口返回一个很小的 HTML：
 
-- 带 `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`。
-- 用 `<meta http-equiv="refresh">` 跳到 `mysecretary://plugins/<id>/connected`，或 `.../connect-failed?reason=<编码后的原因>`。
-- 页面上有一个同地址的"返回我的秘书"按钮。
+- 带 `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`，`Cache-Control: no-store`。
+- 页面只有一段文字（成功："已连接<服务名>，现在可以回到「我的秘书」App 了。"；失败：固定原因短句）和一个带 `mysecretary://plugins/<id>/connected`（或 `connect-failed?reason=…`）地址的"返回我的秘书"按钮。
+- **第一阶段**：App 还不识别 `mysecretary://` 链接，按钮点了没有反应——这没有关系，文字已经告知用户可以手动切回 App；App 在 `AppLifecycleState.resumed` 时刷新插件目录，状态自动更新。
+- **第二阶段**：补上 URL scheme 支持后，按钮（以及未来可能加的 `<meta http-equiv="refresh">`）就能直接跳回 App。
 
-URL 里不带任何凭证。原因只给几种固定的中文短句："你在飞书里取消了授权"、"飞书暂时连不上，请稍后再试"、"在飞书里建笔记表失败，请稍后重试"、"链接已失效，请回到 App 重新连接"。
+URL 里不带任何凭证。错误原因只给几种固定的短句（通过 `messages.ts` 键按用户语言取值）：`plugin.connect.denied`、`plugin.connect.unavailable`、`plugin.connect.setupFailed`、`plugin.connect.linkExpired`。
 
-- **原因**：Android 上外部浏览器打开自定义 scheme，有时需要用户手势才放行；有按钮兜底，就不会卡在浏览器里。
+- **放弃第一阶段就加 `<meta http-equiv="refresh">`**：App 还不支持 `mysecretary://`，自动跳转只会在浏览器里报错或无反应；静态页面更可靠。
 - **放弃回调直接 302 到自定义 scheme**：浏览器不放行时，用户只看到一片空白。
 
-### 6. 客户端：`app_links` 接跳回链接，连接入口只在详情页
+### 6. 客户端：连接入口只在详情页，回到前台时刷新目录
 
-- 新增 `app_links`。
-  - iOS：`Info.plist` 加 `CFBundleURLTypes`，scheme 为 `mysecretary`。
-  - Android：`MainActivity` 加 `VIEW` + `BROWSABLE` + `DEFAULT` 的 intent-filter，`scheme="mysecretary" host="plugins"`。
-- 启动时用 `getInitialLink`，运行中监听 `uriLinkStream`。收到链接后：
-  - 已登录：刷新 `pluginsProvider`，`go('/plugin/<id>')`，提示"已连接飞书"。
-  - 未登录：交给现有的登录重定向处理，登录后不再补跳，以免绕过登录检查。
+**第一阶段**（不加 URL scheme）：
+
 - 详情页（框架里的 `/plugins/:id`）对 `needsAccount` 的插件，把"安装"换成"同意并连接<服务名>"，流程是：
   1. 没装就先调用安装接口。
   2. 调用 `POST /api/plugins/:id/connection/start` 拿到授权地址。
   3. 用 `url_launcher` 的 `externalApplication` 打开。
+  4. 任一步失败时提示原因（`errorMessageOf`）并保持原状态。已连接时显示"断开连接"按钮（确认后调用 `DELETE /api/plugins/:id/connection`）。
 - 插件页里的"连接飞书"按钮是 `app:open_detail` 动作，回到详情页走同一条路，保证单独同意只有一个入口。
-- 抽屉、列表、详情页读 `connection` 字段显示状态。"我的"页的插件分区增加"已连接的账号"（`/settings/plugins/connections`）。
+- 抽屉、列表、详情页读 `connection` 字段显示状态。
+- 在现有的根组件生命周期监听（`WidgetsBindingObserver`）里，`AppLifecycleState.resumed` 且已登录时调用 `pluginsProvider.notifier.load()`；这样用户在外部浏览器授权后切回 App，插件目录状态自动更新，无需 URL scheme。
+
+**第二阶段**再补：
+
+- 新增 `app_links`，iOS 加 `CFBundleURLTypes`（scheme `mysecretary`），Android 加 `VIEW`+`BROWSABLE`+`DEFAULT` 的 intent-filter。
+- 启动时用 `getInitialLink`，运行中监听 `uriLinkStream`；收到 connected 链接后刷新状态、打开插件页并提示"已连接<服务名>"；未登录时交给现有的登录重定向。
+- "我的"页插件分区增加"已连接的账号"（`/settings/plugins/connections`）。
 
 ### 7. 飞书笔记：多维表格的读写
 
@@ -135,7 +145,7 @@ URL 里不带任何凭证。原因只给几种固定的中文短句："你在飞
   4. 把 `app_token`、`table_id` 和表格链接存进 `plugin_feishu_notes_targets`，以 `user_id` 为主键。
 - 记一条：新增一行，带上 `client_token`（每次调用新生成的 UUID，飞书按它去重），这样超时后不确定是否写入时也不会重复。不自动重试。
 - 搜笔记：调用记录搜索接口，条件是"标题包含关键词，或内容包含关键词"，按记录时间倒序，每页 10 条。
-- 最近的笔记：同一个搜索接口，条件是记录时间不早于 N 天前，按记录时间倒序，最多 20 条（插件页用 30 条）。
+- 最近的笔记：同一个搜索接口，**不用日期条件**（日期筛选值格式未在源码中找到，见 §8 表）；改为按记录时间倒序取 `page_size` 条，再在代码里按时间截断，只保留 N 天内的记录，最多 20 条（插件页用 30 条）。
 - 页面分组：按用户时区把记录时间换成日期，用分组标题加卡片列表表示。卡片的"在飞书打开"链接用表格链接。
 - 表不存在：飞书返回"表格或数据表不存在"一类错误码时，写入路径重新走一遍建表、写入，并在结果里说明；列表和搜索只提示，不建表。
 - 错误映射：
@@ -146,18 +156,61 @@ URL 里不带任何凭证。原因只给几种固定的中文短句："你在飞
 
 ### 8. 飞书接口事实与核实状态
 
-| 事实 | 内容 | 状态 |
-|------|------|------|
-| 自建应用的可用范围 | 企业自建应用只能让本企业成员授权；要给企业外用户（含个人版）用，需要商店应用并过审核 | 未核实（文档站被拦） |
-| 授权页 | `https://accounts.feishu.cn/open-apis/authen/v1/authorize`，参数 `client_id`、`redirect_uri`、`scope`、`state`、`code_challenge`、`code_challenge_method=S256`（旧地址 `open.feishu.cn/open-apis/authen/v1/authorize?app_id=...`） | 部分核实（来自官方 SDK 与 MCP 示例） |
-| 换取与续期 | `POST https://open.feishu.cn/open-apis/authen/v2/oauth/token`，`grant_type` 为 `authorization_code` 或 `refresh_token`，带 `client_id`、`client_secret`，换取时带 `code_verifier` | 未核实 |
-| 有效期 | 访问凭证约 2 小时，续期凭证约 30 天、用一次即作废；拿续期凭证可能需要申请 `offline_access` | 未核实 |
-| 重定向白名单 | `redirect_uri` 必须登记在应用的安全设置里 | 已核实 |
-| 多维表格接口 | 建表格 `POST /open-apis/bitable/v1/apps`；建数据表 `POST /apps/{app_token}/tables`；新增记录 `POST /apps/{app_token}/tables/{table_id}/records`（支持 `client_token`）；搜索记录 `POST .../records/search`（filter + sort） | 未核实 |
-| 权限 | `bitable:app`，以及 `offline_access` | 未核实 |
-| 错误码 | 凭证过期、凭证无效、限流、表格不存在各自的错误码 | 未核实 |
+以下来自 `facts.md`（2026-12-21，对 larksuite 官方四个 SDK 仓库源码进行了全量核对）。**核实**行可直接按表写代码；**未核实**行按宽松规则处理，0.2 任务在飞书控制台/文档里补核。
 
-实施时 tasks 的第 0 组逐条在飞书开放平台控制台和文档里核对，把结果写回这张表。不一致的地方只影响飞书客户端（`feishu.client.ts`）和配置，不影响规格和其余做法。
+| 事实 | 内容 | 来源 | 状态 |
+|------|------|------|------|
+| 授权页域名 | `open.feishu.cn`（非 `accounts.feishu.cn`；后者只用于 ClientAssertion 路径） | [lark-openapi-mcp oauth.ts L28](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L28) | 已核实 |
+| 授权 URL | `https://open.feishu.cn/open-apis/authen/v1/authorize`（路径是 `/v1/`，换取端点是 `/v2/`，版本不一致有意为之） | [oauth.ts L28–L29](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L28) | 已核实 |
+| 授权 app 身份参数 | `client_id`（即 appId），**不是** `app_id`（后者属于 v1 OIDC 旧流程） | [oauth.ts L43](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L43) | 已核实 |
+| 授权完整参数集 | `client_id`, `response_type=code`, `redirect_uri`, `code_challenge`（PKCE），`code_challenge_method=S256`, `state`（可选），`scope`（可选，空格分隔） | [oauth.ts L43–L54](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L43) | 已核实 |
+| 换取/续期端点 | `POST https://open.feishu.cn/open-apis/authen/v2/oauth/token`，`Content-Type: application/json; charset=utf-8` | [oauth.ts L29, L89](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L29) | 已核实 |
+| 换取请求体 | `grant_type="authorization_code"`, `client_id`, `client_secret`, `code`, `redirect_uri`, `code_verifier` | [oauth.ts L76–L81](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L76) | 已核实 |
+| 续期请求体 | `grant_type="refresh_token"`, `client_id`, `client_secret`, `refresh_token`，同一端点 | [oauth.ts L144–L147](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts#L144) | 已核实 |
+| v2 成功响应格式 | **无 `data` 外层**，直接平铺：`access_token`（string）、`token_type`、`expires_in`（秒）、`refresh_token`?、`refresh_token_expires_in`?（秒）、`scope`? | [node-sdk access-token.ts L240–L244](https://github.com/larksuite/node-sdk/blob/main/client/access-token.ts#L240) | 已核实 |
+| `refresh_token_expires_in` 字段名 | `refresh_token_expires_in`（非 v1 的 `refresh_expires_in`） | [oapi-sdk-python device_flow.py L171](https://github.com/larksuite/oapi-sdk-python/blob/v2_main/lark_oapi/channel/auth/device_flow.py#L171) | 已核实 |
+| v2 错误响应格式 | 两种：`{ code: 非零整数, msg: string }` 或 `{ error: string, error_description: string }` | [node-sdk access-token.ts L72–L76](https://github.com/larksuite/node-sdk/blob/main/client/access-token.ts#L72) | 已核实 |
+| 续期凭证轮换 | SDK 总是保存续期响应里的新 `refresh_token`，按一次性处理；服务端是否立即吊销旧凭证未在源码中明确 | [lark-openapi-mcp oauth.ts ~L169–L175](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/auth/provider/oauth.ts) | 已核实（轮换行为已核实；服务端吊销未核实） |
+| 自建应用跨租户限制 | 只能让本企业成员授权；向企业外用户开放需要商店应用 | [node-sdk README.zh.md L30](https://github.com/larksuite/node-sdk/blob/main/README.zh.md) | 已核实 |
+| 业务接口鉴权头 | `Authorization: Bearer <user_access_token>` | [node-sdk client.ts L148](https://github.com/larksuite/node-sdk/blob/main/client/client.ts#L148) | 已核实 |
+| 业务接口响应封装 | `{ code: int, msg: string, data: {...} }`；code 0 为成功 | [oapi-sdk-go apiresp.go](https://github.com/larksuite/oapi-sdk-go/blob/v3_main/core/apiresp.go) | 已核实 |
+| 建多维表格 | `POST /open-apis/bitable/v1/apps`，body `{ name?, folder_token?, time_zone? }`，响应 `data.app.{ app_token, name, default_table_id, ... }` | [bitable_v1.ts bitableV1AppCreate](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/mcp-tool/tools/en/gen-tools/zod/bitable_v1.ts) | 已核实 |
+| 建数据表 | `POST /open-apis/bitable/v1/apps/:app_token/tables`，请求体包装键为 `table`，响应 `data.table_id`；传了 `default_view_name` 时必须同时传 `fields` | [bitable_v1.ts L569](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/mcp-tool/tools/en/gen-tools/zod/bitable_v1.ts) | 已核实 |
+| 字段类型整数常量 | 1=文本, 2=数字, 3=单选, 4=多选, 5=日期时间, 7=复选框, 15=超链接 | [oapi-sdk-go model.go L44–L63](https://github.com/larksuite/oapi-sdk-go/blob/v3_main/service/bitable/v1/model.go) | 已核实 |
+| 写入字段格式 | 文本(1)：`string`；单选(3)：`string`（未知选项自动创建）；多选(4)：`string[]`；日期时间(5)：毫秒时间戳 `number` | [bitable_v1.ts](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/mcp-tool/tools/en/gen-tools/zod/bitable_v1.ts) | 已核实 |
+| 新增记录 | `POST /open-apis/bitable/v1/apps/:app_token/tables/:table_id/records`，支持 `client_token`（uuidv4，幂等） | [bitable_v1.ts L1515, L1535](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/mcp-tool/tools/en/gen-tools/zod/bitable_v1.ts) | 已核实 |
+| 搜索记录 | `POST /open-apis/bitable/v1/apps/:app_token/tables/:table_id/records/search`；`filter.conditions[].value` 类型为 `string[]` | [bitable_v1.ts L1657](https://github.com/larksuite/lark-openapi-mcp/blob/main/src/mcp-tool/tools/en/gen-tools/zod/bitable_v1.ts) | 已核实 |
+| 读回文本字段 | search/POST 端点读回为 plain `string`；`text_field_as_array` 只在 GET 端点有效 | [node-sdk bitable.ts L2073, L2331](https://github.com/larksuite/node-sdk/blob/main/code-gen/projects/bitable.ts) | 已核实 |
+| 日期筛选值格式 | **源码中未找到**（`ExactDate`、`Today` 等字面量只在外部文档里引用）；**不用日期条件筛选**，改为倒序取足够多条后在代码里截断 | 四个仓库全量搜索 `ExactDate` 返回 0 结果 | 未核实（按宽松规则：绕开日期筛选） |
+| `offline_access` 是否必须 | CLI 示例首列是 `offline_access`；但源码中未明确断言省略后服务端是否不发 `refresh_token` | [lark-openapi-mcp README L87](https://github.com/larksuite/lark-openapi-mcp/blob/main/README.md) | 未核实（需控制台验证） |
+| Bitable 所需 OAuth 权限名 | **源码中未找到**（`bitable:app`、`base:record:create` 等字符串返回 0 结果）；需在开放平台控制台核对 | 四个仓库全量搜索返回 0 结果 | 未核实（需控制台核对） |
+| 凭证失效码 99991663/99991671 | 已在 Go SDK 源码里找到（tenant/generic access token invalid） | [oapi-sdk-go constants.go L73, L75](https://github.com/larksuite/oapi-sdk-go/blob/v3_main/core/constants.go) | 已核实 |
+| 其余凭证失效码（99991668/99991677/99991679）及续期失败码（20064/20037/20026） | **源码中未找到**；按宽松规则：msg 含 "token" 且含 "invalid"/"expired" 也归入凭证失效 | 四个仓库全量搜索返回 0 结果 | 未核实（按宽松规则） |
+| 表不存在错误码（1254003/1254004/1254040/1254041/1254044） | **源码中未找到**；按宽松规则：msg 含 "not exist"/"NotFound" 归入表不存在 | 四个仓库全量搜索返回 0 结果 | 未核实（按宽松规则） |
+| 限流错误码 99991400 | **源码中未找到**；按宽松规则：HTTP 429 或 msg 含 "rate limit"/"frequency" 归入限流 | 四个仓库全量搜索返回 0 结果 | 未核实（按宽松规则） |
+
+> **实施提示**：0.2 任务在控制台核对 `offline_access` 是否必须、Bitable 权限名，以及生产环境的凭证有效期；若与上表不符，只改飞书客户端文件（`feishu.client.ts`），不影响其他设计决策。
+
+### 9. 第一阶段适配：回调页不跳转，前台恢复时重拉目录
+
+第一阶段不实现自定义 URL scheme 和 `app_links`（见 `contract.md` 不做清单）。适配方案：
+
+**回调页**：不用 `<meta http-equiv="refresh">` 跳转。页面只有文字（"已连接<服务名>，现在可以回到「我的秘书」App 了。"）和一个带 `mysecretary://plugins/<id>/connected`（或 `connect-failed?reason=…`）地址的"返回我的秘书"按钮——第一阶段 App 不识别这个链接，按钮点了没反应也没关系，文字已经告知用户可以手动切回。错误原因页同理。
+
+**App 端**：在现有的根组件生命周期监听（找已有的 `WidgetsBindingObserver`，没有就在 `MySecretaryApp` 加）里，`AppLifecycleState.resumed` 且已登录时调用 `pluginsProvider.notifier.load()`。这样用户在外部浏览器授权后切回 App，插件目录状态就会更新，不需要 URL scheme。
+
+**断开连接**：第一阶段断开操作在详情页（详情页已有"断开连接"按钮）。"我的"页的"已连接的账号"页（`/settings/plugins/connections`）留到第二阶段实现。
+
+**第二阶段**再补：`app_links`（iOS URL scheme + Android intent-filter）、冷启动和运行中接住 connected/connect-failed 链接，以及"已连接的账号"管理页。
+
+### 10. 国际化决策（i18n）
+
+- **登记表文字**：名字、简介、说明、"数据存在哪"、"它会"、"它碰不到"、能力说明、`serviceName` 都是 `Localized`（`{ zh: string; en: string }`），按 `contract.md` 里的精确文本。
+- **飞书里的表名和列名**（"我的秘书笔记"、"标题"、"内容"、"标签"、"记录时间"、"来源"、"聊天"、"插件页"）始终用中文——它们是用户飞书里的数据结构，不随界面语言变化。
+- **后端 messages.ts 新键**（`plugin.connect.*` 和 `plugin.feishuNotes.*`）中英文都要，参见 `contract.md`「messages.ts 新键」和「插件登记表」节。占位符用 `{service}`。
+- **能力数据标记（changesData）**：`add_note` 为 `true`（写入）；`search_notes`、`recent_notes` 为 `false`（只读）。登记处会校验 `changesData` 必填。
+- **回调页文字**：中英文按请求用户的语言（取自 `users` 表的 `language` 字段），见 `contract.md`「`messages.ts` 新键」。
+- **工具出错文字**：`plugin.needsConnection`（带 `{service}` 占位符），按对话语言；见 `contract.md`「错误类」节。
 
 ## Risks / Trade-offs
 
@@ -171,27 +224,31 @@ URL 里不带任何凭证。原因只给几种固定的中文短句："你在飞
 
 ## Migration Plan
 
+**第一阶段上线步骤：**
+
 1. 用户在自己的飞书企业里建企业自建应用：
-   - 开通 `bitable:app` 和 `offline_access`（以第 0 组核对的结果为准）。
+   - 开通 Bitable 权限和 `offline_access`（以 0.2 核对的结果为准）。
    - 在安全设置的重定向地址里加 `https://mysecretary.curryxu.com/api/plugins/oauth/callback`。
    - 发布一个版本，等企业管理员审批通过。
    - 把 `app_id` 和 `app_secret` 交给部署配置。
-2. 生成主密钥（`openssl rand -base64 32`），和 `feishu`、`plugins.oauth_redirect_url`、`feishu_notes.allowed_user_ids` 一起写进 `deploy/secrets.local.yaml`，执行 `deploy/deploy.sh secrets` 并重启。
+2. 生成主密钥（`openssl rand -base64 32`），和 `feishu`、`plugins.oauth_redirect_url`、`feishu_notes.allowed_user_ids`（只含开发者自己的用户 ID）一起写进 `deploy/secrets.local.yaml`，执行 `deploy/deploy.sh secrets` 并重启。
 3. 合并后端。迁移 `backend/migrations/<日期>-plugin-connections.sql` 建三张表，流水线自动执行。
-4. 发布客户端（含 URL scheme 配置）。用开发者本人的账号走一遍：
-   1. 同意并连接
-   2. 飞书授权
-   3. 跳回 App
-   4. 记一条
-   5. 搜到它
-   6. 在飞书里看到这一行
-   7. 断开
-   8. 重新连接，仍写入原来的表
+4. 发布客户端。用开发者本人的账号验证：
+   1. 插件列表看到「飞书笔记」
+   2. 详情页"同意并连接飞书"，系统浏览器打开授权页
+   3. 飞书授权后浏览器显示"已连接飞书，可以回到「我的秘书」了"
+   4. 手动切回 App，插件状态自动刷新为已连接
+   5. 聊天里"记一下……"，在飞书里看到这一行
+   6. 断开，重新连接，仍写入原来的表
+
+**第二阶段再做：** URL scheme 配置、"已连接的账号"页、插件页搜索框、隐私政策更新、真机全流程验收。
 
 回滚：后端回滚后，新表留着不影响旧代码；客户端回滚后看不到连接入口。主密钥不要删，否则已经保存的钥匙解不开，只能让用户重新连接。
 
 ## 与旧文档不一致的地方
 
 - `add-plugin-framework` 的详情页规格写的是"未安装时底部按钮为'安装'"。需要连接账号的插件改为"同意并连接<服务名>"，写在本变更的 `plugin/account-link` 里。两条规格归档后要一起看。
-- `docs/architecture.md` 写着"默认全部接口要登录，只有登录注册、协议文本、健康检查、支付宝通知用 `@Public()` 豁免"，这里多了一个插件授权回调。`openspec/config.yaml` 的项目背景也有同样的话，属于工作流配置，归档前单独征得用户同意后再改。
-- 前端 `Info.plist` 和 `AndroidManifest.xml` 第一次出现自定义 URL scheme；`frontend/SETUP.md` 要写明 scheme 名字，以及在真机上怎么测试跳回。
+- `docs/architecture.md` 写着"默认全部接口要登录，只有登录注册、协议文本、健康检查、支付宝通知用 `@Public()` 豁免"，这里多了一个插件授权回调（`@Public()`）。`openspec/config.yaml` 的项目背景也有同样的话，属于工作流配置，归档前单独征得用户同意后再改。
+- 旧 §8 里把授权页误记为 `https://accounts.feishu.cn/open-apis/authen/v1/authorize`；已按 `facts.md` 核实更正为 `https://open.feishu.cn/open-apis/authen/v1/authorize`，`accounts.feishu.cn` 只用于 ClientAssertion 路径。
+- 前端 URL scheme（`ios/Runner/Info.plist` 加 `CFBundleURLTypes`，`AndroidManifest.xml` 加 intent-filter）推迟到第二阶段；`frontend/SETUP.md` 写明 scheme 名字和真机测试方法的任务也移到第二阶段。
+- 归档顺序：`add-profile-names` → `add-plugin-framework` → 本变更（三者都修改了 `user/profile-settings` 的「账户注销」）。
