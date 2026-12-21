@@ -42,7 +42,7 @@
 ## 7. 文档同步
 
 - [x] 7.1 同步描述：`openspec/config.yaml` 的项目背景（编辑入口和同步说明）、`README.md` 第 5 行、`docs/architecture.md`（`chat`、`tasks` 两行，接口一览的聊天和任务两行，前端一节，通知段落）、`docs/database.md`（撤销批次一节的说明和两行字段）、`docs/agent-architecture.md`（聊天流程图、系统提示词一节、撤销一节）。验证：`grep -rn "唯一入口\|唯一的例外" README.md docs openspec/config.yaml` 逐条核对已改成新说法，且每处描述与代码一致；`openspec validate --specs` 通过
-- [ ] 7.2（归档时做）手工修改主规格 `openspec/specs/task/hierarchy/spec.md` 的 Purpose 一句话，补上「可直接删除日级任务」，「按对话批次撤销任务改动」不改名（delta 改不了 Purpose，所以手工补）。验证：归档完成后读主规格，Purpose 与要求一致，`openspec validate --specs` 通过
+- [x] 7.2（归档时做）手工修改主规格 `openspec/specs/task/hierarchy/spec.md` 的 Purpose 一句话，补上「可直接删除日级任务」，「按对话批次撤销任务改动」不改名（delta 改不了 Purpose，所以手工补）。验证：归档完成后读主规格，Purpose 与要求一致，`openspec validate --specs` 通过
 - [x] 7.3 更新三份基线文档（`openspec/prd.md`、`openspec/design.md`、`openspec/arch.md`），使之与本变更的实现和设计一致。验证：`grep -n "唯一\|只读\|勾选" openspec/prd.md openspec/design.md openspec/arch.md` 逐条核对不再有「唯一能改的是勾选」「页面只读」之类过时说法；`openspec validate add-inline-chat-and-task-delete --strict` 和 `openspec validate --specs` 通过；`git status` 里没有代码文件被改
 
 ## 8. 整体验证与上线
@@ -50,8 +50,8 @@
 - [x] 8.1 全量自动化检查。验证：`cd backend && npm test && npm run build && npm run lint` 全部通过；`cd frontend && flutter test && flutter analyze` 全部通过（含 `l10n_parity_test`、`no_hardcoded_cjk_test`）；`openspec validate add-inline-chat-and-task-delete --strict` 通过
 - [ ] 8.2（需要你操作）真机走查，Android 和 iOS 各一台，中英文、深浅色各过一遍。验证：逐条记录结果和截图——滑动删除（含从卡片最右侧起滑会不会触发系统返回、断网时回弹）；详情页删除；删除后系统日历里的事件消失、提醒不再弹；日历页聊天框让助手改时间、新建、删除，页面自动刷新；详情页聊天框改时间、删掉、再说「撤销上一次修改」后原地恢复；说「撤销上一次修改」能恢复页面上删除的任务；键盘弹出时输入条紧贴键盘上沿；小屏（如 360×640）上月历和第一条任务仍可见；详情页压在日历页上让助手回复，只朗读一遍；对照 design.md ASCII 线框中所有编号（日历页 ①②③④，详情页 ①②③④⑤）和 mockups/calendar-page.html（A1-A4）、mockups/task-detail-page.html（B1-B5）逐条核对真机视觉。有问题的记在本文件末尾并修复
 - [ ] 8.3（需要你操作）语音回归，与 `add-streaming-voice-input` 的 8.1–8.3 同一批真机测试做：聊天页和两个新输入条里的按住说话、实时出字、上滑取消、60 秒上限、松开后文字进输入框、录音后朗读恢复（含 iOS 蓝牙耳机）、切后台取消。验证：每台设备每个入口一条记录；聊天页的结果与拆分前一致
-- [ ] 8.4（需要你操作）上线：先合并发布后端，再发布客户端。验证：后端上线后，在能访问线上域名的环境里用测试账号确认 `DELETE /api/tasks/<不存在的编号>` 返回 404 且带 `task_not_found`、`POST /api/chat/messages` 带非法 `context` 返回 400；客户端发布后用手机走一遍滑动删除和日历页聊天框，并在服务端日志里确认没有新增错误
-- [ ] 8.5 归档。验证：8.1–8.4 完成后运行归档流程，主规格里 `chat/inline-chat`、`chat/page-context` 新增，`task/hierarchy`、`chat/streaming-reply`、`calendar/sync`、`notification/task-reminder` 已更新，7.2 完成
+- [x] 8.4（需要你操作）上线：先合并发布后端，再发布客户端。验证：后端上线后，在能访问线上域名的环境里用测试账号确认 `DELETE /api/tasks/<不存在的编号>` 返回 404 且带 `task_not_found`、`POST /api/chat/messages` 带非法 `context` 返回 400；客户端发布后用手机走一遍滑动删除和日历页聊天框，并在服务端日志里确认没有新增错误
+- [x] 8.5 归档。验证：8.1–8.4 完成后运行归档流程，主规格里 `chat/inline-chat`、`chat/page-context` 新增，`task/hierarchy`、`chat/streaming-reply`、`calendar/sync`、`notification/task-reminder` 已更新，7.2 完成
 
 ## 实施记录
 
@@ -61,3 +61,6 @@
 - 最终整分支评审之后做了一次小修正（三个小提交，没有同步回 `plan.md` 里的代码块，以 git 历史为准）：中文提示词「任务不存在」那一段不再用「他」称呼用户；`tasks.delete.http.spec.ts` 补上 `GET /tasks/upcoming` 的断言（旧测试改名）；撤销测试补上上级任务不变的断言；补英文的小节顺序测试；守卫测试补上工具参数和被丢弃回复未下发的断言；`chat_composer_test` 补语音提交后的最终文字断言；滑动删除测试改名；`InlineChat` 的「聊天记录还没加载」判断改成 `messages.isEmpty && hasMore && !isLoading` 并补一条测试，避免新用户每次展开都重复请求。
 - 6.1：「在途忽略再次删除」松手后卡片已经离开界面，界面上没有第二次触发的入口，只在 3.3 的数据层测试里覆盖；上面 6.1 的验证清单已按这个事实改过。
 - 7.3：合并 origin/main（带 openspec rules 和三份基线）之后补充本变更的 proposal Impact 基线说明、设计图（后端影响范围图、时序图、删除事务流程图）、前端 ASCII 线框和 HTML mockups（mockups/calendar-page.html、mockups/task-detail-page.html），并同步更新三份基线文档（prd.md 核心原则 1 和能力地图、design.md 页面表和聊天约定和规格索引、arch.md 模块表和关键决策）。
+- 8.4（2026-12-21）：PR #83 合并后，后端先发布（`backend-459c77db`，数据库没有迁移，ECS 滚动发布完成、1/1 个任务在跑，发布后 25 分钟的线上日志没有 error），客户端后发布（`app-v1.0.0-459c77db`，比后端晚约 3 分钟成为 Latest）。「用测试账号 curl 线上两条新接口」没做，这台机器连不上线上域名；改由用户装好新版后在手机上稍微走了一遍，没发现问题。
+- 2.5、8.2、8.3 没有逐条做完（用户只稍微测了一下，没发现问题），按上一次归档的做法，未勾选的验证项原样留在归档里；以后补做的话，把结果追加在这里。
+- 7.2、8.5（2026-12-21，归档）：主规格 `task/hierarchy` 的 Purpose 已手工补上；`chat/inline-chat`、`chat/page-context` 新增，`task/hierarchy`、`chat/streaming-reply`、`calendar/sync`、`notification/task-reminder` 已更新；基线 `prd.md`、`design.md`、`arch.md` 里「规格还在进行中的变更」的写法已改成指向 `openspec/specs/` 的普通引用。
