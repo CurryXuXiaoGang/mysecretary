@@ -243,3 +243,200 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
     expect((result as any).page).toBeUndefined();
   });
 });
+
+// ── F2：能力 invoke 出错路径 ──────────────────────────────────────────────────
+
+describe('FeishuNotesProvider.capabilities — add_note invoke 出错路径', () => {
+  function findCap(provider: FeishuNotesProvider, name: string) {
+    const cap = provider.capabilities.find(c => c.name === name);
+    if (!cap) throw new Error(`capability ${name} not found`);
+    return cap;
+  }
+
+  it('ctx.account 缺失 → { result: { error: 需要重连文案 } }，不调用 addNote', async () => {
+    const addNote = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    // ctx 没有 account
+    const ctx = { userId: 'u1', timezone: 'Asia/Shanghai', language: 'zh' as const, now: new Date() };
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toContain('飞书连接已失效，请重新连接');
+    expect(addNote).not.toHaveBeenCalled();
+  });
+
+  it('en: ctx.account 缺失 → 英文错误文案', async () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), CFG);
+    const ctx = { userId: 'u1', timezone: 'Asia/Shanghai', language: 'en' as const, now: new Date() };
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: 'test' });
+    expect((result.result as any).error).toContain('Feishu connection has expired');
+  });
+
+  it('token() 抛 ReauthRequiredError → { result: { error: 需要重连文案 } }，不调用 addNote', async () => {
+    const addNote = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const access: AccessHandle = { token: vi.fn().mockRejectedValue(new ReauthRequiredError()), invalidate: vi.fn().mockResolvedValue(undefined) };
+    const ctx = makeCtx({ accessMock: access });
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toContain('飞书连接已失效，请重新连接');
+    expect(addNote).not.toHaveBeenCalled();
+  });
+
+  it('targets.get 返回 null → 建表再写：createNotesBase 调用 1 次，addNote 调用 1 次，result.notice 含重建说明', async () => {
+    const addNote = vi.fn().mockResolvedValue({ recordId: 'r1' });
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(null), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toBeUndefined();
+    expect((result.result as any).notice).toContain('原来的笔记表找不到了，已经新建了一张');
+    expect(addNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('addNote 抛 FeishuTableMissingError → 建表再写，result.notice 含重建说明，addNote 共调用 2 次', async () => {
+    const addNote = vi.fn()
+      .mockRejectedValueOnce(new FeishuTableMissingError('missing'))
+      .mockResolvedValueOnce({ recordId: 'r1' });
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toBeUndefined();
+    expect((result.result as any).notice).toContain('原来的笔记表找不到了，已经新建了一张');
+    expect(addNote).toHaveBeenCalledTimes(2);
+  });
+
+  it('addNote 抛 FeishuAuthError → invalidate 被调用，{ result: { error: 需要重连 } }，addNote 仅调用 1 次', async () => {
+    const addNote = vi.fn().mockRejectedValue(new FeishuAuthError('auth'));
+    const invalidate = vi.fn().mockResolvedValue(undefined);
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const ctx = makeCtx({ accessMock: { token: vi.fn().mockResolvedValue('tok'), invalidate } });
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toContain('飞书连接已失效');
+    expect(invalidate).toHaveBeenCalledOnce();
+    expect(addNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('addNote 抛 FeishuRateLimitError → { result: { error: unavailable } }，addNote 仅调用 1 次', async () => {
+    const addNote = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate'));
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toContain('飞书暂时不可用');
+    expect(addNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('addNote 抛 FeishuUnavailableError → { result: { error: unavailable } }，addNote 仅调用 1 次', async () => {
+    const addNote = vi.fn().mockRejectedValue(new FeishuUnavailableError('unavail'));
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toContain('飞书暂时不可用');
+    expect(addNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('建表后第二次 addNote 仍抛 FeishuUnavailableError → { result: { error: unavailable } }，createNotesBase 被调用', async () => {
+    const addNote = vi.fn()
+      .mockRejectedValueOnce(new FeishuTableMissingError('missing'))
+      .mockRejectedValueOnce(new FeishuUnavailableError('unavail'));
+    const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'add_note').invoke(ctx, { content: '测试' });
+    expect((result.result as any).error).toContain('飞书暂时不可用');
+    expect(addNote).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('FeishuNotesProvider.capabilities — search_notes invoke 出错路径', () => {
+  function findCap(provider: FeishuNotesProvider, name: string) {
+    return provider.capabilities.find(c => c.name === name)!;
+  }
+
+  it('ctx.account 缺失 → { result: { error: 需要重连 } }，不调用 searchNotes', async () => {
+    const searchNotes = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ searchNotes }), makeTargets(), CFG);
+    const ctx = { userId: 'u1', timezone: 'Asia/Shanghai', language: 'zh' as const, now: new Date() };
+    const result = await findCap(provider, 'search_notes').invoke(ctx, { keyword: '测试' });
+    expect((result.result as any).error).toContain('飞书连接已失效');
+    expect(searchNotes).not.toHaveBeenCalled();
+  });
+
+  it('targets.get 返回 null → { result: { notes: [], message: tableMissing } }，不建表', async () => {
+    const createNotesBase = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ createNotesBase }), makeTargets(null), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'search_notes').invoke(ctx, { keyword: '测试' });
+    expect((result.result as any).notes).toEqual([]);
+    expect((result.result as any).message).toContain('笔记表找不到了');
+    expect(createNotesBase).not.toHaveBeenCalled();
+  });
+
+  it('searchNotes 抛 FeishuTableMissingError → { result: { notes: [], message: tableMissing } }，不建表', async () => {
+    const searchNotes = vi.fn().mockRejectedValue(new FeishuTableMissingError('missing'));
+    const createNotesBase = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ searchNotes, createNotesBase }), makeTargets(), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'search_notes').invoke(ctx, { keyword: '测试' });
+    expect((result.result as any).notes).toEqual([]);
+    expect((result.result as any).message).toContain('笔记表找不到了');
+    expect(createNotesBase).not.toHaveBeenCalled();
+    expect(searchNotes).toHaveBeenCalledTimes(1);
+  });
+
+  it('searchNotes 抛 FeishuAuthError → invalidate 被调用，{ result: { error: 需要重连 } }', async () => {
+    const searchNotes = vi.fn().mockRejectedValue(new FeishuAuthError('auth'));
+    const invalidate = vi.fn().mockResolvedValue(undefined);
+    const provider = new FeishuNotesProvider(makeClient({ searchNotes }), makeTargets(), CFG);
+    const ctx = makeCtx({ accessMock: { token: vi.fn().mockResolvedValue('tok'), invalidate } });
+    const result = await findCap(provider, 'search_notes').invoke(ctx, { keyword: '测试' });
+    expect((result.result as any).error).toContain('飞书连接已失效');
+    expect(invalidate).toHaveBeenCalledOnce();
+  });
+
+  it('searchNotes 抛 FeishuRateLimitError → { result: { error: unavailable } }', async () => {
+    const searchNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate'));
+    const provider = new FeishuNotesProvider(makeClient({ searchNotes }), makeTargets(), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'search_notes').invoke(ctx, { keyword: '测试' });
+    expect((result.result as any).error).toContain('飞书暂时不可用');
+  });
+});
+
+describe('FeishuNotesProvider.capabilities — recent_notes invoke 出错路径', () => {
+  function findCap(provider: FeishuNotesProvider, name: string) {
+    return provider.capabilities.find(c => c.name === name)!;
+  }
+
+  it('ctx.account 缺失 → { result: { error: 需要重连 } }，不调用 recentNotes', async () => {
+    const recentNotes = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
+    const ctx = { userId: 'u1', timezone: 'Asia/Shanghai', language: 'zh' as const, now: new Date() };
+    const result = await findCap(provider, 'recent_notes').invoke(ctx, { days: 7 });
+    expect((result.result as any).error).toContain('飞书连接已失效');
+    expect(recentNotes).not.toHaveBeenCalled();
+  });
+
+  it('targets.get 返回 null → { result: { notes: [], message: tableMissing } }，不建表', async () => {
+    const createNotesBase = vi.fn();
+    const provider = new FeishuNotesProvider(makeClient({ createNotesBase }), makeTargets(null), CFG);
+    const ctx = makeCtx({});
+    const result = await findCap(provider, 'recent_notes').invoke(ctx, { days: 7 });
+    expect((result.result as any).notes).toEqual([]);
+    expect((result.result as any).message).toContain('笔记表找不到了');
+    expect(createNotesBase).not.toHaveBeenCalled();
+  });
+
+  it('recentNotes 抛 FeishuAuthError → invalidate 被调用，{ result: { error: 需要重连 } }', async () => {
+    const recentNotes = vi.fn().mockRejectedValue(new FeishuAuthError('auth'));
+    const invalidate = vi.fn().mockResolvedValue(undefined);
+    const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
+    const ctx = makeCtx({ accessMock: { token: vi.fn().mockResolvedValue('tok'), invalidate } });
+    const result = await findCap(provider, 'recent_notes').invoke(ctx, { days: 7 });
+    expect((result.result as any).error).toContain('飞书连接已失效');
+    expect(invalidate).toHaveBeenCalledOnce();
+  });
+
+  it('en: recentNotes 抛 FeishuRateLimitError → 英文 unavailable 文案', async () => {
+    const recentNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate'));
+    const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
+    const ctx = makeCtx({ language: 'en' });
+    const result = await findCap(provider, 'recent_notes').invoke(ctx, { days: 7 });
+    expect((result.result as any).error).toContain('temporarily unavailable');
+  });
+});
