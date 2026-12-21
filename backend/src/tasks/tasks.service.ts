@@ -1,8 +1,17 @@
+import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In } from 'typeorm';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
+import { taskNotFound } from './task-errors';
+import {
+  PAGE_CONTEXT_MAX_DESCRIPTION,
+  PAGE_CONTEXT_MAX_TASKS,
+  PageContextRequest,
+  PageContextTaskBrief,
+  ResolvedPageContext,
+} from './page-context';
 import { t } from '../i18n/messages';
 
 @Injectable()
@@ -36,7 +45,7 @@ export class TasksService {
 
     const tasks = await this.taskRepo
       .createQueryBuilder('t')
-      .select('t.period_start', 'date')
+      .select("to_char(t.period_start, 'YYYY-MM-DD')", 'date')
       .addSelect('COUNT(*)', 'count')
       .where('t.user_id = :userId', { userId })
       .andWhere('t.level = 4')
@@ -50,6 +59,50 @@ export class TasksService {
       marks[row.date] = parseInt(row.count);
     }
     return marks;
+  }
+
+  // 聊天框附带的「用户此刻正在看什么」：只读当前用户自己的数据，任务不存在和不属于当前用户时结果完全相同
+  async resolvePageContext(userId: string, request: PageContextRequest): Promise<ResolvedPageContext> {
+    const brief = (task: Task): PageContextTaskBrief => ({
+      id: String(task.id),
+      title: task.title,
+      startTime: task.startTime ? task.startTime.slice(0, 5) : null,
+      endTime: task.endTime ? task.endTime.slice(0, 5) : null,
+      estimatedDurationMin: task.estimatedDurationMin ?? null,
+      status: task.status,
+    });
+
+    if (request.type === 'calendar') {
+      const date = String(request.date);
+      const all = await this.taskRepo.find({
+        where: { userId, level: 4, periodStart: date },
+        order: { startTime: 'ASC', id: 'ASC' },
+      });
+      const shown = all.slice(0, PAGE_CONTEXT_MAX_TASKS);
+      return { kind: 'calendar', date, tasks: shown.map(brief), omitted: all.length - shown.length };
+    }
+
+    const task = await this.taskRepo.findOne({ where: { id: String(request.taskId), userId } });
+    if (!task) return { kind: 'task-missing' };
+    // getAncestorChain 返回的是原始数据库行（下划线列名），类型标成 Task[] 并不准确
+    const chain = (await this.getAncestorChain(String(task.id))) as unknown as Array<Record<string, unknown>>;
+    const ancestors = chain
+      .filter((row) => String(row.id) !== String(task.id) && String(row.user_id) === String(userId))
+      .map((row) => ({ level: Number(row.level), title: String(row.title) }));
+    const characters = Array.from(task.description ?? '');
+    const truncated = characters.length > PAGE_CONTEXT_MAX_DESCRIPTION;
+    return {
+      kind: 'task',
+      task: {
+        ...brief(task),
+        level: task.level,
+        periodStart: task.periodStart,
+        periodEnd: task.periodEnd,
+        description: task.description ? characters.slice(0, PAGE_CONTEXT_MAX_DESCRIPTION).join('') : null,
+        descriptionTruncated: truncated,
+      },
+      ancestors,
+    };
   }
 
   async getTaskById(userId: string, taskId: string): Promise<Task & { ancestors?: Task[] }> {
@@ -150,6 +203,28 @@ export class TasksService {
           payload: { task: tree.task, descendants: tree.descendants },
         });
       }
+    });
+  }
+
+  // 用户在日历页或详情页直接删除一条日级任务：先对该行加锁再判断，并发的第二次删除会等到第一次提交后发现任务已经不在；
+  // 删除记成单独的一批（没有来源消息），之后可以被「撤销上一次修改」恢复
+  async deleteDailyTask(taskId: string, userId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const locked: Array<{ level: number }> = await manager.query(
+        'SELECT level FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE',
+        [taskId, userId],
+      );
+      if (locked.length === 0) throw taskNotFound();
+      if (Number(locked[0].level) !== 4) throw new BadRequestException(t('task.onlyDayDeletable'));
+
+      const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
+      if (!tree) throw taskNotFound();
+      await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
+      await this.taskUndoService.recordOperation(
+        manager,
+        { userId, batchKey: randomUUID(), sourceMessageId: null },
+        { kind: 'delete', taskId: String(taskId), payload: { task: tree.task, descendants: tree.descendants } },
+      );
     });
   }
 

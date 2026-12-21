@@ -1,0 +1,38 @@
+import { IsIn, Matches, ValidateIf, ValidationOptions, registerDecorator } from 'class-validator';
+
+// 'YYYY-MM-DD' 且是真实存在的日期（2026-02-30 这类不算）
+export function isRealDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function IsRealDate(options?: ValidationOptions) {
+  return (target: object, propertyName: string) => {
+    registerDecorator({
+      name: 'isRealDate',
+      target: target.constructor,
+      propertyName,
+      options,
+      validator: {
+        validate: (value: unknown) => isRealDate(value),
+        defaultMessage: () => 'date must be a real calendar date in YYYY-MM-DD format',
+      },
+    });
+  };
+}
+
+// 用户此刻正在看什么：日历页带选中的日期，任务详情页带任务编号。全局校验管道开了 whitelist，
+// 所以每个字段都必须有装饰器，否则会被静默丢掉；客户端夹带的其他字段（标题、时间）会被剥掉
+export class ChatContextDto {
+  @IsIn(['calendar', 'task'])
+  type: 'calendar' | 'task';
+
+  @ValidateIf((o: ChatContextDto) => o.type === 'calendar')
+  @IsRealDate()
+  date?: string;
+
+  @ValidateIf((o: ChatContextDto) => o.type === 'task')
+  @Matches(/^\d{1,18}$/)
+  taskId?: string;
+}

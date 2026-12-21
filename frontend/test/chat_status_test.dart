@@ -17,7 +17,7 @@ void main() {
 
   test('status 帧显示在状态里，收到 text 后清除，状态文字不进流式内容和待朗读内容', () async {
     final controller = StreamController<Map<String, dynamic>>();
-    final notifier = ChatNotifier(sendStream: (content, {inputType = 1}) => controller.stream);
+    final notifier = ChatNotifier(sendStream: (content, {inputType = 1, context}) => controller.stream);
 
     // 监听流程中出现过的 pendingSpeech 值
     final collectedSpeech = <String>[];
@@ -55,7 +55,7 @@ void main() {
 
   test('不认识的帧类型被忽略，不中断流', () async {
     final controller = StreamController<Map<String, dynamic>>();
-    final notifier = ChatNotifier(sendStream: (content, {inputType = 1}) => controller.stream);
+    final notifier = ChatNotifier(sendStream: (content, {inputType = 1, context}) => controller.stream);
 
     // 监听流程中出现过的 pendingSpeech 值
     final collectedSpeech = <String>[];
@@ -75,7 +75,7 @@ void main() {
 
   test('出错时清除状态', () async {
     final controller = StreamController<Map<String, dynamic>>();
-    final notifier = ChatNotifier(sendStream: (content, {inputType = 1}) => controller.stream);
+    final notifier = ChatNotifier(sendStream: (content, {inputType = 1, context}) => controller.stream);
 
     final sending = notifier.sendMessage('明天北京天气');
     controller.add({'type': 'status', 'message': '正在联网查资料（消耗 15 点）…'});

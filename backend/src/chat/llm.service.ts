@@ -6,6 +6,7 @@ import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
+import { ResolvedPageContext } from '../tasks/page-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import { PluginProvider } from '../plugins/plugin.types';
@@ -451,7 +452,7 @@ export class LlmService {
     return [...tools, ...pluginTools];
   }
 
-  buildSystemPrompt(user: User, language: Language = 'zh', plugins: PluginProvider[] = []): string {
+  buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ResolvedPageContext, plugins: PluginProvider[] = []): string {
     const { date, time } = formatNow(new Date(), user.timezone || 'Asia/Shanghai', language);
     return buildSystemPromptFor(
       {
@@ -465,6 +466,7 @@ export class LlmService {
         assistantName: promptSafeName(resolveAssistantName(user.assistantName, language)) ?? DEFAULT_ASSISTANT_NAME[language],
         userName: promptSafeName(user.nickname),
         searchEnabled: this.searchService.isEnabled(),
+        pageContext,
         pluginSection: this.pluginBridge?.promptSection(plugins, language) ?? '',
       },
       language,
@@ -493,6 +495,7 @@ export class LlmService {
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     sourceMessageId?: string | null,
     language: Language = 'zh',
+    pageContext?: ResolvedPageContext,
     pluginCards: PluginCardRecord[] = [],
   ): AsyncGenerator<string> {
     const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
@@ -500,7 +503,7 @@ export class LlmService {
     const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
     const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards);
     const llmWithTools = this.llm.bindTools(tools);
-    const systemPrompt = this.buildSystemPrompt(user, language, plugins);
+    const systemPrompt = this.buildSystemPrompt(user, language, pageContext, plugins);
 
     // 构建消息列表，贯穿整个 agentic loop
     const messages: (SystemMessage | HumanMessage | AIMessage | AIMessageChunk | ToolMessage)[] = [

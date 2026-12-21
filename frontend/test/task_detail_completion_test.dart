@@ -115,9 +115,9 @@ void main() {
     expect(find.text('网络连接失败，请检查网络后重试'), findsOneWidget);
   });
 
-  testWidgets('底部提示改成「时间、标题等修改请通过聊天告知助手」', (tester) async {
+  testWidgets('页面底部不再有「请通过聊天告知助手」的提示，改成聊天输入条', (tester) async {
     await pumpDetail(tester, makeTask(id: 't1'));
-    expect(find.text('时间、标题等修改请通过聊天告知助手'), findsOneWidget);
-    expect(find.text('如需修改此任务，请通过聊天告知助手'), findsNothing);
+    expect(find.text('时间、标题等修改请通过聊天告知助手'), findsNothing);
+    expect(find.byKey(const Key('chat-input')), findsOneWidget);
   });
 }

@@ -40,7 +40,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `auth` | 验证码、注册、登录、刷新、重置密码、限流、JWT 校验 | `/auth` | `billing`、`email` |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 | `/users` | - |
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins` |
-| `tasks` | 四级任务查询、日级任务勾选完成、改动批次（供撤销） | `/tasks` | - |
+| `tasks` | 四级任务查询、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 三节点）、运行日志 | 无 | `chat` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款；Apple IAP 验证 | `/billing` | - |
@@ -93,6 +93,8 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 联网搜索是可选能力，没配密钥就关闭 | `search/search.service.ts` 的 `isEnabled()`；`chat/web-search` | 「没配置密钥时对现有行为零影响，方便分步上线和随时关闭。」（`changes/archive/2026-12-20-add-web-search/design.md`） |
 | 云端用 CloudFormation，拆成 `base` 和 `app` 两个栈 | `deploy/cfn/`；`deploy/aws-hosting` | 「CloudFormation 本身就是幂等的，没变化就什么都不做。」「服务要等镜像才能起来，而镜像仓库在同一个栈里创建，会造成先后依赖；拆开后"建仓库 → 推镜像 → 建服务"顺理成章，也避免发版时 CloudFormation 去评估数据库。」（`changes/archive/2026-12-01-deploy-backend-to-aws/design.md`） |
 | 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
+
+| 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context`（规格在变更 `add-inline-chat-and-task-delete` 里） | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/add-inline-chat-and-task-delete/design.md` D2） |
 
 下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 三节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
 

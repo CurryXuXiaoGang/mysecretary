@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型：任务详情页</title>
+<style>
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+
+  /* ---------- 令牌 ---------- */
+  .mk {
+    --mk-background: #F7F8F8;
+    --mk-card: #FFFFFF;
+    --mk-subtle: #F3F4F5;
+    --mk-border: #E6E6E6;
+    --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011;
+    --mk-textSecondary: #5B6068;
+    --mk-textWeak: #6B7078;
+    --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0;
+    --mk-onPrimary: #FFFFFF;
+    --mk-onPrimaryWeak: #FFFFFF99;
+    --mk-primarySoft: #4F6AF01A;
+    --mk-success: #10B981;
+    --mk-successSoft: #10B9811A;
+    --mk-warning: #F59E0B;
+    --mk-warningSoft: #F59E0B1A;
+    --mk-danger: #EF4444;
+    --mk-dangerSoft: #EF44441A;
+    --mk-ink: #0F1011;
+    --mk-onInk: #FFFFFF;
+    --mk-onInkWeak: #FFFFFFB3;
+    --mk-r-sm: 8px;
+    --mk-r-md: 12px;
+    --mk-r-lg: 20px;
+    --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    --mk-background: #0F1011;
+    --mk-card: #191A1B;
+    --mk-subtle: #232427;
+    --mk-border: #23252A;
+    --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8;
+    --mk-textSecondary: #D0D6E0;
+    --mk-textWeak: #8A8F98;
+    --mk-disabled: #62666D;
+    --mk-primary: #8296F7;
+    --mk-onPrimary: #0F1011;
+    --mk-onPrimaryWeak: #0F1011CC;
+    --mk-primarySoft: #8296F729;
+    --mk-success: #34D399;
+    --mk-successSoft: #34D39929;
+    --mk-warning: #FBBF24;
+    --mk-warningSoft: #FBBF2429;
+    --mk-danger: #F87171;
+    --mk-dangerSoft: #F8717129;
+    --mk-ink: #2A2C31;
+    --mk-onInk: #F7F8F8;
+    --mk-onInkWeak: #F7F8F8B3;
+  }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素 ---------- */
+  .phone { width: 360px; max-width: 100%; box-sizing: border-box; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 28px; font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; overflow: hidden; }
+  .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ic.s20 { width: 20px; height: 20px; }
+  .ic.s18 { width: 18px; height: 18px; }
+  .ic.s16 { width: 16px; height: 16px; }
+  .avatar { border-radius: 50%; background: var(--mk-primarySoft); color: var(--mk-primary); display: flex; align-items: center; justify-content: center; flex: none; }
+
+  /* 顶栏 */
+  .appbar { display: flex; align-items: center; min-height: 56px; padding: 0 4px 0 0; background: var(--mk-background); border-bottom: 1px solid var(--mk-border); }
+  .icon-btn { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--mk-textPrimary); flex: none; }
+
+  /* 内容区 */
+  .content { padding: 20px; }
+  .breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; }
+  .crumb { background: var(--mk-subtle); border-radius: var(--mk-r-sm); padding: 3px 8px; font-size: 13px; color: var(--mk-textSecondary); }
+  .crumb.current { background: var(--mk-primarySoft); color: var(--mk-primary); }
+  .task-title { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+  .level-tag { display: inline-block; background: var(--mk-primarySoft); border-radius: var(--mk-r-sm); padding: 4px 10px; font-size: 13px; color: var(--mk-primary); margin-bottom: 16px; }
+  .completion-row { display: flex; align-items: center; gap: 12px; background: var(--mk-subtle); border-radius: var(--mk-r-md); padding: 14px; margin-bottom: 16px; cursor: pointer; }
+  .info-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--mk-border); }
+  .info-row:last-of-type { border-bottom: none; }
+
+  /* 提示卡（改前才有） */
+  .hint-card { background: var(--mk-subtle); border-radius: var(--mk-r-md); padding: 16px; display: flex; align-items: flex-start; gap: 8px; margin-top: 16px; }
+
+  /* 把手 */
+  .handle { height: 20px; display: flex; align-items: center; justify-content: center; background: var(--mk-background); cursor: pointer; }
+  .handle-bar { width: 36px; height: 4px; background: var(--mk-borderStrong); border-radius: var(--mk-r-full); }
+
+  /* 内嵌聊天面板 */
+  .inline-panel { background: var(--mk-background); border-top: 1px solid var(--mk-border); overflow: hidden; }
+  .panel-header { display: flex; align-items: center; padding: 4px 4px 0 12px; gap: 8px; }
+  .panel-msgs { padding: 4px 12px 4px; min-height: 60px; }
+  .msg { display: flex; gap: 8px; padding: 2px 0; align-items: flex-start; }
+  .msg.me { justify-content: flex-end; }
+  .bubble { padding: 8px 12px; max-width: 76%; box-sizing: border-box; border-radius: var(--mk-r-lg); font-size: 14px; }
+  .msg.ai .bubble { background: var(--mk-card); border: 1px solid var(--mk-border); border-bottom-left-radius: var(--mk-r-sm); }
+  .msg.me .bubble { background: var(--mk-primary); color: var(--mk-onPrimary); border-bottom-right-radius: var(--mk-r-sm); }
+
+  /* 输入条 */
+  .inputbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px 12px; background: var(--mk-background); border-top: 1px solid var(--mk-border); }
+  .mic { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-textSecondary); flex: none; }
+  .field { flex: 1; min-height: 44px; display: flex; align-items: center; padding: 0 16px; box-sizing: border-box; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-full); color: var(--mk-textWeak); }
+  .send { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-primary); flex: none; }
+
+  /* 标注 */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl.del { outline-color: #DC2626; }
+  .hl::after { content: attr(data-n); position: absolute; top: 4px; right: 4px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .hl.del::after { background: #DC2626; }
+  .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .notes li.add::before { background: #16A34A; }
+  .notes li.del::before { background: #DC2626; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5M12 16v.5"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 5V3M9 3h6M12 9v4l3 3"/></symbol>
+  <symbol id="i-status" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></symbol>
+</svg>
+
+<div class="head">
+  <h1>原型：任务详情页</h1>
+  <p>变更 add-inline-chat-and-task-delete — 左右并排改前/改后</p>
+</div>
+<div class="bar">
+  <span class="key"><i style="border-color:#D97706"></i>修改</span>
+  <span class="key"><i style="border-color:#16A34A"></i>新增</span>
+  <span class="key"><i style="border-color:#DC2626"></i>删除（画在改前）</span>
+  <button type="button" id="mk-theme">切换到深色</button>
+</div>
+
+<div class="mk" data-theme="light">
+  <div class="compare">
+
+    <!-- ========== 改前 ========== -->
+    <div class="side">
+      <h2>改前</h2>
+      <div class="phone">
+        <!-- 顶栏：无删除按钮 -->
+        <div class="appbar">
+          <div class="icon-btn"><svg class="ic"><use href="#i-chev-l"/></svg></div>
+          <div class="t-heading" style="flex:1">任务详情</div>
+        </div>
+        <!-- 内容区 -->
+        <div class="content">
+          <!-- 面包屑 -->
+          <div class="breadcrumb">
+            <span class="crumb">年：2026年工作规划</span>
+            <svg class="ic s16" style="color:var(--mk-textWeak)"><use href="#i-chev-r"/></svg>
+            <span class="crumb">月：12月冲刺</span>
+            <svg class="ic s16" style="color:var(--mk-textWeak)"><use href="#i-chev-r"/></svg>
+            <span class="crumb current">日：和客户开视频会议</span>
+          </div>
+          <!-- 标题 -->
+          <div class="task-title">和客户开视频会议</div>
+          <!-- 层级标签 -->
+          <div class="level-tag t-captionStrong">日级任务</div>
+          <!-- 勾选完成 -->
+          <div class="completion-row">
+            <svg class="ic" style="color:var(--mk-textWeak)"><use href="#i-check"/></svg>
+            <span class="t-bodyStrong">标记为已完成</span>
+          </div>
+          <!-- 信息行 -->
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-time"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">时间：</span>
+            <span class="t-body">14:00 - 15:00</span>
+          </div>
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-cal"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">周期：</span>
+            <span class="t-body">2026-12-21</span>
+          </div>
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-timer"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">预计：</span>
+            <span class="t-body">60 分钟</span>
+          </div>
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-status"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">状态：</span>
+            <span class="t-body">未完成</span>
+          </div>
+          <!-- 提示卡（改前有，改后删除） -->
+          <div class="hint-card hl del" data-n="B1">
+            <svg class="ic s16" style="color:var(--mk-textWeak);flex:none;margin-top:1px"><use href="#i-info"/></svg>
+            <span class="t-caption" style="color:var(--mk-textWeak)">时间、标题等修改请通过聊天告知助手</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 改后 ========== -->
+    <div class="side">
+      <h2>改后（面板展开状态）</h2>
+      <div class="phone">
+        <!-- 顶栏：右侧新增删除按钮 -->
+        <div class="appbar">
+          <div class="icon-btn"><svg class="ic"><use href="#i-chev-l"/></svg></div>
+          <div class="t-heading" style="flex:1">任务详情</div>
+          <div class="icon-btn hl add" data-n="B2" style="color:var(--mk-danger)">
+            <svg class="ic"><use href="#i-trash"/></svg>
+          </div>
+        </div>
+        <!-- 内容区（布局改为 Column + Expanded + InlineChat） -->
+        <div class="content">
+          <!-- 面包屑 -->
+          <div class="breadcrumb">
+            <span class="crumb">年：2026年工作规划</span>
+            <svg class="ic s16" style="color:var(--mk-textWeak)"><use href="#i-chev-r"/></svg>
+            <span class="crumb">月：12月冲刺</span>
+            <svg class="ic s16" style="color:var(--mk-textWeak)"><use href="#i-chev-r"/></svg>
+            <span class="crumb current">日：和客户开视频会议</span>
+          </div>
+          <!-- 标题 -->
+          <div class="task-title">和客户开视频会议</div>
+          <!-- 层级标签 -->
+          <div class="level-tag t-captionStrong">日级任务</div>
+          <!-- 勾选完成 -->
+          <div class="completion-row">
+            <svg class="ic" style="color:var(--mk-textWeak)"><use href="#i-check"/></svg>
+            <span class="t-bodyStrong">标记为已完成</span>
+          </div>
+          <!-- 信息行 -->
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-time"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">时间：</span>
+            <span class="t-body">14:00 - 15:00</span>
+          </div>
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-cal"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">周期：</span>
+            <span class="t-body">2026-12-21</span>
+          </div>
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-timer"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">预计：</span>
+            <span class="t-body">60 分钟</span>
+          </div>
+          <div class="info-row">
+            <svg class="ic s18" style="color:var(--mk-textSecondary)"><use href="#i-status"/></svg>
+            <span class="t-body" style="color:var(--mk-textWeak)">状态：</span>
+            <span class="t-body">未完成</span>
+          </div>
+          <!-- 注意：提示卡已删除，此处为空，布局更干净 -->
+        </div>
+
+        <!-- 内嵌聊天面板（展开状态） -->
+        <div class="inline-panel hl add" data-n="B3">
+          <div class="panel-header">
+            <div class="avatar t-micro" style="width:28px;height:28px">秘</div>
+            <div class="t-caption" style="flex:1;color:var(--mk-textSecondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">随时为您服务</div>
+            <div class="icon-btn" style="color:var(--mk-textWeak)"><svg class="ic s20"><use href="#i-vol"/></svg></div>
+            <div class="icon-btn" style="color:var(--mk-textSecondary)"><svg class="ic"><use href="#i-chev-down"/></svg></div>
+          </div>
+          <div class="panel-msgs">
+            <div class="msg me">
+              <div class="bubble">把这个改到 15:00 开始</div>
+            </div>
+            <div class="msg ai">
+              <div class="avatar t-micro" style="width:24px;height:24px">秘</div>
+              <div class="bubble">好的，已把视频会议改到 15:00 开始。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 把手 -->
+        <div class="handle hl add" data-n="B4">
+          <div class="handle-bar"></div>
+        </div>
+
+        <!-- 输入条 -->
+        <div class="inputbar hl add" data-n="B5">
+          <div class="mic"><svg class="ic"><use href="#i-mic"/></svg></div>
+          <div class="field t-body">跟秘书说说这条任务…</div>
+          <div class="send"><svg class="ic"><use href="#i-send"/></svg></div>
+        </div>
+      </div>
+
+      <ol class="notes">
+        <li class="del" data-n="B1">删除：底部提示卡（「时间、标题等修改请通过聊天告知助手」）及中英文文案 taskDetailEditHint，画在改前</li>
+        <li class="add" data-n="B2">新增：AppBar 右侧垃圾桶删除按钮（danger 颜色），只在日级任务且存在时显示；点击后按钮置灰，成功 pop，失败留原页提示</li>
+        <li class="add" data-n="B3">新增：内嵌聊天面板（展开状态），包含面板头部（助手头像、状态文字、朗读开关、收起按钮）和消息列表</li>
+        <li class="add" data-n="B4">新增：把手（36×4px，居中细条），点一下切换展开/收起；发送后自动展开</li>
+        <li class="add" data-n="B5">新增：常驻聊天输入条（麦克风键、输入框占位文字「跟秘书说说这条任务…」、发送键）；发送时带当前任务编号作为页面上下文</li>
+      </ol>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const mk = document.querySelector('.mk');
+  const toggle = document.getElementById('mk-theme');
+  toggle.addEventListener('click', () => {
+    const dark = mk.dataset.theme !== 'dark';
+    mk.dataset.theme = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '切换到浅色' : '切换到深色';
+  });
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+    document.body.classList.add('standalone');
+  }
+</script>
+</body>
+</html>
