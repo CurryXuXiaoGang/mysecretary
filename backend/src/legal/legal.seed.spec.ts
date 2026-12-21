@@ -181,7 +181,7 @@ describe('legal seed content', () => {
 
   it('states what changed in this version, so users re-confirming know why', () => {
     for (const name of ['terms.zh.html', 'privacy.zh.html']) {
-      expect(read(name)).toContain('本次更新（V1.4）的主要变化');
+      expect(read(name)).toContain('本次更新（V1.5）的主要变化');
     }
     expect(read('terms.zh.html')).toContain('见第六条第（二）项');
   });
@@ -244,15 +244,15 @@ describe('English legal documents', () => {
     expect(read('privacy.en.html')).toMatch(/salted hash/i);
   });
 
-  it('英文版含 Tavily、V1.4、December 20, 2026，不含汉字；四份文档版本号相同', () => {
+  it('英文版含 Tavily、V1.4（历史）、December 21, 2026（生效日），不含汉字；四份文档版本号相同', () => {
     for (const type of ['terms', 'privacy'] as const) {
       const en = read(`${type}.en.html`);
       expect(en, `${type}.en.html contains Tavily`).toContain('Tavily');
       expect(en, `${type}.en.html contains V1.4`).toContain('V1.4');
-      expect(en, `${type}.en.html contains December 20, 2026`).toContain('December 20, 2026');
+      expect(en, `${type}.en.html contains December 21, 2026`).toContain('December 21, 2026');
       expect(en, `${type}.en.html has no CJK`).not.toMatch(/[一-鿿]/);
     }
-    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-20');
+    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-21');
   });
 });
 
@@ -273,7 +273,7 @@ describe('协议文案披露联网搜索服务商', () => {
   });
 
   it('版本号已经升级到发布日', () => {
-    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-20');
+    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-21');
   });
 
   it('用户协议版本记录里有 V1.3 条目，包含联网搜索服务商披露说明', () => {

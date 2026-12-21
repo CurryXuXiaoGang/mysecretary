@@ -24,8 +24,8 @@
 
 ## 4. 隐私政策与版本号
 
-- [ ] 4.1 修改 `backend/src/legal/seeds/privacy.zh.html` 和 `privacy.en.html`：账号信息一条里昵称改为「注册时由您自己填写」，DeepSeek 一行的「涉及的个人信息」加上「您设置的昵称和秘书名字」，文末更新说明加一段本次变化；验证：`legal.seed.spec.ts` 或新增的种子内容测试断言——两份新文本里不再出现「默认取邮箱“@”前的部分」（英文版对应的 derive 说法）、DeepSeek 一行含昵称和秘书名字的字样
-- [ ] 4.2 把 `LEGAL_CURRENT_VERSION` 升到发布当天的日期；验证：`legal.seed.spec.ts` 通过——启动时旧版本记录失效、中英文各插入一条新的有效记录；`GET /legal/version` 返回新版本号
+- [x] 4.1 修改 `backend/src/legal/seeds/privacy.zh.html` 和 `privacy.en.html`：账号信息一条里昵称改为「注册时由您自己填写」，DeepSeek 一行的「涉及的个人信息」加上「您设置的昵称和秘书名字」，文末更新说明加一段本次变化；验证：`legal.seed.spec.ts` 或新增的种子内容测试断言——两份新文本里不再出现「默认取邮箱”@”前的部分」（英文版对应的 derive 说法）、DeepSeek 一行含昵称和秘书名字的字样
+- [x] 4.2 把 `LEGAL_CURRENT_VERSION` 升到发布当天的日期；验证：`legal.seed.spec.ts` 通过——启动时旧版本记录失效、中英文各插入一条新的有效记录；`GET /legal/version` 返回新版本号
 - [ ] 4.3 由用户确认中英文政策的最终文字；验证：PR 里贴出两份文字的改动，用户回复确认之后才合并（英文版只是忠实译文，不构成法律意见）
 
 ## 5. 前端
