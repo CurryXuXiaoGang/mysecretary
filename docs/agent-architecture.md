@@ -44,7 +44,7 @@ sequenceDiagram
   Q-->>S: 通过（否则 403 / 402，以 error 事件下发）
   S->>DB: 带 context 时先解析页面上下文（只读当前用户的数据）
   S->>DB: 保存用户消息，取最近 40 条历史
-  S->>L: streamChat(user, content, history, 页面上下文)
+  S->>L: streamChat(user, content, history, sourceMessageId?, language?, 页面上下文?, pluginCards=[])
   loop 最多 10 轮
     L->>M: 系统提示 + 最近 20 条历史 + 本轮消息 + 已有工具结果
     M-->>L: 文字 和/或 工具调用
@@ -88,7 +88,7 @@ sequenceDiagram
 
 ### 2.3 系统提示词
 
-`buildSystemPrompt(user, lang, pageContext?)` 每次请求现拼，按请求语言（`zh` 或 `en`，默认 `zh`）从 `prompts/system-prompt.zh.ts`、`prompts/system-prompt.en.ts` 中选取对应的完整文本。包含：
+`buildSystemPrompt(user, lang, pageContext?, plugins=[])` 每次请求现拼，按请求语言（`zh` 或 `en`，默认 `zh`）从 `prompts/system-prompt.zh.ts`、`prompts/system-prompt.en.ts` 中选取对应的完整文本。包含：
 
 - **人设与语气**：私人秘书，简短口语，像发微信。
 - **现场信息**：按 `user.timezone` 换算的当前日期时间、睡眠时段、工作时段、（如有）用户习惯文本。

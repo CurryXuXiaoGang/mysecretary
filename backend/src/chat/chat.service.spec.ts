@@ -265,7 +265,7 @@ describe('ChatService 保存插件卡片', () => {
       preCheck: vi.fn(async () => undefined),
       consumeAfterReply: vi.fn(async () => undefined),
     };
-    return { svc: new ChatService(msgRepo as never, llm as never, quota as never), savedMessages };
+    return { svc: new ChatService(msgRepo as never, llm as never, quota as never, {} as never), savedMessages };
   }
 
   const fakeCard: PluginCardRecord = {
@@ -308,7 +308,7 @@ describe('ChatService 保存插件卡片', () => {
       },
     };
     const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
-    const svc = new ChatService(msgRepo as never, llm as never, quota as never);
+    const svc = new ChatService(msgRepo as never, llm as never, quota as never, {} as never);
 
     for await (const _ of svc.handleMessage({ id: 'u1', timezone: 'Asia/Shanghai' } as never, 'hi', 1)) { /* drain */ }
 
@@ -358,7 +358,7 @@ describe('ChatService.getHistory 分页安全', () => {
 
   it('findOne 被带 userId 的条件调用，确保不用他人消息作游标', async () => {
     const repo = makeRepoForGetHistory(null);
-    const svc = new ChatService(repo as never, {} as never, {} as never);
+    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never);
     await svc.getHistory('userA', 'msgOfUserB', 20);
     expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'msgOfUserB', userId: 'userA' } });
   });
@@ -366,12 +366,12 @@ describe('ChatService.getHistory 分页安全', () => {
   it('用户 A 用用户 B 的消息 id 作 beforeId（findOne 返回 null）不添加时间过滤器，结果与不传 beforeId 相同', async () => {
     // 跨用户游标：findOne 因 userId 不匹配而返回 null
     const repoWithCrossUser = makeRepoForGetHistory(null);
-    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never);
+    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never, {} as never);
     await svcCross.getHistory('userA', 'msgOfUserB', 20);
 
     // 不传 beforeId
     const repoNoBeforeId = makeRepoForGetHistory(null);
-    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never);
+    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never, {} as never);
     await svcNone.getHistory('userA', '', 20);
 
     // 两种情况的 andWhere 调用次数相同（都是 0 次）
@@ -382,7 +382,7 @@ describe('ChatService.getHistory 分页安全', () => {
   it('用户 A 用自己的消息 id 作 beforeId（findOne 返回记录）添加时间过滤器', async () => {
     const pivot = { id: 'ownMsg', userId: 'userA', createdAt: new Date('2024-01-15') };
     const repo = makeRepoForGetHistory(pivot);
-    const svc = new ChatService(repo as never, {} as never, {} as never);
+    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never);
     await svc.getHistory('userA', 'ownMsg', 20);
     expect(repo._builder._andWhereCalls).toHaveLength(1);
   });
