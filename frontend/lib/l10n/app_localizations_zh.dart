@@ -827,28 +827,64 @@ class AppLocalizationsZh extends AppLocalizations {
   String get avatarSuperhero => '超级英雄';
 
   @override
-  String get avatarAiAssistant => 'AI助手';
+  String get assistantAvatarSuit1 => '短发眼镜';
 
   @override
-  String get avatarRobotArm => '机械臂';
+  String get assistantAvatarSuit2 => '直发';
 
   @override
-  String get avatarIdea => '创意';
+  String get assistantAvatarSuit3 => '丸子头';
 
   @override
-  String get avatarCrystalBall => '水晶球';
+  String get assistantAvatarSuit4 => '中长发';
 
   @override
-  String get avatarStar => '明星';
+  String get assistantAvatarSuit5 => '男士眼镜';
 
   @override
-  String get avatarBrain => '大脑';
+  String get assistantAvatarSuit6 => '男士短发';
 
   @override
-  String get avatarRocket => '火箭';
+  String get assistantAvatarSuit7 => '男士微卷';
 
   @override
-  String get avatarRainbow => '彩虹';
+  String get assistantAvatarSuit8 => '长卷发';
+
+  @override
+  String get assistantAvatarLine1 => '线条·圆框';
+
+  @override
+  String get assistantAvatarLine2 => '线条·清爽';
+
+  @override
+  String get assistantAvatarLine3 => '线条·眼镜';
+
+  @override
+  String get assistantAvatarLine4 => '线条·柔和';
+
+  @override
+  String get assistantAvatarNeutral1 => '中性·碎发';
+
+  @override
+  String get assistantAvatarNeutral2 => '中性·圆框';
+
+  @override
+  String get assistantAvatarNeutral3 => '中性·黑框';
+
+  @override
+  String get assistantAvatarBrand => '星光气泡';
+
+  @override
+  String get assistantAvatarIconBriefcase => '公文包';
+
+  @override
+  String get assistantAvatarIconClock => '时钟';
+
+  @override
+  String get assistantAvatarIconPen => '钢笔';
+
+  @override
+  String get assistantAvatarIconLaptop => '笔记本电脑';
 
   @override
   String get avatarPickUser => '选择我的头像';

@@ -298,7 +298,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
       appBar: AppBar(
         title: Row(
           children: [
-            const AiAvatar(size: 36, fontSize: 20),
+            const AiAvatar(size: 36),
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -1664,53 +1664,125 @@ abstract class AppLocalizations {
   /// **'超级英雄'**
   String get avatarSuperhero;
 
-  /// No description provided for @avatarAiAssistant.
+  /// No description provided for @assistantAvatarSuit1.
   ///
   /// In zh, this message translates to:
-  /// **'AI助手'**
-  String get avatarAiAssistant;
+  /// **'短发眼镜'**
+  String get assistantAvatarSuit1;
 
-  /// No description provided for @avatarRobotArm.
+  /// No description provided for @assistantAvatarSuit2.
   ///
   /// In zh, this message translates to:
-  /// **'机械臂'**
-  String get avatarRobotArm;
+  /// **'直发'**
+  String get assistantAvatarSuit2;
 
-  /// No description provided for @avatarIdea.
+  /// No description provided for @assistantAvatarSuit3.
   ///
   /// In zh, this message translates to:
-  /// **'创意'**
-  String get avatarIdea;
+  /// **'丸子头'**
+  String get assistantAvatarSuit3;
 
-  /// No description provided for @avatarCrystalBall.
+  /// No description provided for @assistantAvatarSuit4.
   ///
   /// In zh, this message translates to:
-  /// **'水晶球'**
-  String get avatarCrystalBall;
+  /// **'中长发'**
+  String get assistantAvatarSuit4;
 
-  /// No description provided for @avatarStar.
+  /// No description provided for @assistantAvatarSuit5.
   ///
   /// In zh, this message translates to:
-  /// **'明星'**
-  String get avatarStar;
+  /// **'男士眼镜'**
+  String get assistantAvatarSuit5;
 
-  /// No description provided for @avatarBrain.
+  /// No description provided for @assistantAvatarSuit6.
   ///
   /// In zh, this message translates to:
-  /// **'大脑'**
-  String get avatarBrain;
+  /// **'男士短发'**
+  String get assistantAvatarSuit6;
 
-  /// No description provided for @avatarRocket.
+  /// No description provided for @assistantAvatarSuit7.
   ///
   /// In zh, this message translates to:
-  /// **'火箭'**
-  String get avatarRocket;
+  /// **'男士微卷'**
+  String get assistantAvatarSuit7;
 
-  /// No description provided for @avatarRainbow.
+  /// No description provided for @assistantAvatarSuit8.
   ///
   /// In zh, this message translates to:
-  /// **'彩虹'**
-  String get avatarRainbow;
+  /// **'长卷发'**
+  String get assistantAvatarSuit8;
+
+  /// No description provided for @assistantAvatarLine1.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·圆框'**
+  String get assistantAvatarLine1;
+
+  /// No description provided for @assistantAvatarLine2.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·清爽'**
+  String get assistantAvatarLine2;
+
+  /// No description provided for @assistantAvatarLine3.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·眼镜'**
+  String get assistantAvatarLine3;
+
+  /// No description provided for @assistantAvatarLine4.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·柔和'**
+  String get assistantAvatarLine4;
+
+  /// No description provided for @assistantAvatarNeutral1.
+  ///
+  /// In zh, this message translates to:
+  /// **'中性·碎发'**
+  String get assistantAvatarNeutral1;
+
+  /// No description provided for @assistantAvatarNeutral2.
+  ///
+  /// In zh, this message translates to:
+  /// **'中性·圆框'**
+  String get assistantAvatarNeutral2;
+
+  /// No description provided for @assistantAvatarNeutral3.
+  ///
+  /// In zh, this message translates to:
+  /// **'中性·黑框'**
+  String get assistantAvatarNeutral3;
+
+  /// No description provided for @assistantAvatarBrand.
+  ///
+  /// In zh, this message translates to:
+  /// **'星光气泡'**
+  String get assistantAvatarBrand;
+
+  /// No description provided for @assistantAvatarIconBriefcase.
+  ///
+  /// In zh, this message translates to:
+  /// **'公文包'**
+  String get assistantAvatarIconBriefcase;
+
+  /// No description provided for @assistantAvatarIconClock.
+  ///
+  /// In zh, this message translates to:
+  /// **'时钟'**
+  String get assistantAvatarIconClock;
+
+  /// No description provided for @assistantAvatarIconPen.
+  ///
+  /// In zh, this message translates to:
+  /// **'钢笔'**
+  String get assistantAvatarIconPen;
+
+  /// No description provided for @assistantAvatarIconLaptop.
+  ///
+  /// In zh, this message translates to:
+  /// **'笔记本电脑'**
+  String get assistantAvatarIconLaptop;
 
   /// No description provided for @avatarPickUser.
   ///

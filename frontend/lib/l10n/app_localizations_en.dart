@@ -878,28 +878,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get avatarSuperhero => 'Superhero';
 
   @override
-  String get avatarAiAssistant => 'AI assistant';
+  String get assistantAvatarSuit1 => 'Bob with glasses';
 
   @override
-  String get avatarRobotArm => 'Robot arm';
+  String get assistantAvatarSuit2 => 'Straight hair';
 
   @override
-  String get avatarIdea => 'Idea';
+  String get assistantAvatarSuit3 => 'Hair bun';
 
   @override
-  String get avatarCrystalBall => 'Crystal ball';
+  String get assistantAvatarSuit4 => 'Mid-length hair';
 
   @override
-  String get avatarStar => 'Star';
+  String get assistantAvatarSuit5 => 'Man with glasses';
 
   @override
-  String get avatarBrain => 'Brain';
+  String get assistantAvatarSuit6 => 'Man, short hair';
 
   @override
-  String get avatarRocket => 'Rocket';
+  String get assistantAvatarSuit7 => 'Man, wavy hair';
 
   @override
-  String get avatarRainbow => 'Rainbow';
+  String get assistantAvatarSuit8 => 'Long curly hair';
+
+  @override
+  String get assistantAvatarLine1 => 'Line art, round glasses';
+
+  @override
+  String get assistantAvatarLine2 => 'Line art, clean';
+
+  @override
+  String get assistantAvatarLine3 => 'Line art, glasses';
+
+  @override
+  String get assistantAvatarLine4 => 'Line art, soft';
+
+  @override
+  String get assistantAvatarNeutral1 => 'Neutral, layered hair';
+
+  @override
+  String get assistantAvatarNeutral2 => 'Neutral, round glasses';
+
+  @override
+  String get assistantAvatarNeutral3 => 'Neutral, dark frames';
+
+  @override
+  String get assistantAvatarBrand => 'Sparkle bubble';
+
+  @override
+  String get assistantAvatarIconBriefcase => 'Briefcase';
+
+  @override
+  String get assistantAvatarIconClock => 'Clock';
+
+  @override
+  String get assistantAvatarIconPen => 'Pen';
+
+  @override
+  String get assistantAvatarIconLaptop => 'Laptop';
 
   @override
   String get avatarPickUser => 'Choose your avatar';

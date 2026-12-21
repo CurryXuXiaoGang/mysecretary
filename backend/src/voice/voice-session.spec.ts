@@ -6,6 +6,13 @@ import { ServerMessage, VoiceSession } from './voice-session';
 const flush = () => vi.advanceTimersByTimeAsync(0);
 const msg = (obj: unknown) => JSON.stringify(obj);
 
+// 16 位小端 PCM
+const pcm = (...samples: number[]) => {
+  const buffer = Buffer.alloc(samples.length * 2);
+  samples.forEach((value, i) => buffer.writeInt16LE(value, i * 2));
+  return buffer;
+};
+
 function setup() {
   const engine = new FakeEngine();
   const sent: ServerMessage[] = [];
@@ -150,6 +157,53 @@ describe('VoiceSession', () => {
     release();
     await flush();
     expect(engine.sessions[0].aborted).toBe(true);
+  });
+
+  // 线上排查「没听清」时需要知道：手机有没有把音频送上来、是不是一片静音、有没有出结果。只记数字，不记内容。
+  it('onClosed 带上这次会话的统计：音频字节、音量峰值、结果条数、文字长度，不含任何内容', async () => {
+    const { session, engine, onClosed } = await started();
+    session.handleBinary(pcm(100, -300, 50, 0));
+    session.handleBinary(pcm(7, -2));
+    engine.callbacksList[0].onEvent({ type: 'partial', segment: 0, text: '你好' });
+    engine.callbacksList[0].onEvent({ type: 'final', segment: 0, text: '你好吗。' });
+    session.handleText(msg({ type: 'stop' }));
+    engine.callbacksList[0].onDone();
+
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    const info = onClosed.mock.calls[0][0];
+    expect(info).toMatchObject({ outcome: 'done', audioBytes: 12, audioPeak: 300, results: 2, textChars: 4 });
+    expect(info.startAfterMs).toEqual(expect.any(Number));
+    expect(JSON.stringify(info)).not.toContain('你好');
+  });
+
+  it('一直没发 start：startAfterMs 为 null，其余统计为 0', async () => {
+    const { onClosed } = setup();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onClosed).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: 'no_start', startAfterMs: null, audioBytes: 0, audioPeak: 0, results: 0, textChars: 0 }),
+    );
+  });
+
+  it('start 之前收到的音频不算：只统计开始识别之后的', async () => {
+    const { session, engine, onClosed } = setup();
+    session.handleBinary(pcm(30000));
+    session.handleText(msg({ type: 'start' }));
+    await flush();
+    session.handleBinary(pcm(5));
+    session.handleText(msg({ type: 'cancel' }));
+    expect(engine.openCount).toBe(1);
+    expect(onClosed).toHaveBeenCalledWith(expect.objectContaining({ audioBytes: 2, audioPeak: 5 }));
+  });
+
+  it('replaceIfNotStarted：还没发 start 时关闭自己并返回 true，记为 replaced；开始之后返回 false', async () => {
+    const waiting = setup();
+    expect(waiting.session.replaceIfNotStarted()).toBe(true);
+    expect(waiting.isClosed()).toBe(true);
+    expect(waiting.onClosed).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'replaced' }));
+
+    const running = await started();
+    expect(running.session.replaceIfNotStarted()).toBe(false);
+    expect(running.isClosed()).toBe(false);
   });
 
   it('单次识别到 60 秒：按 stop 处理，done 的原因是 max_duration', async () => {

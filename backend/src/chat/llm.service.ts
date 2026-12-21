@@ -24,7 +24,7 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText } from './claim-guard';
+import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt } from './claim-guard';
 import { t } from '../i18n/messages';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
@@ -40,6 +40,9 @@ const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub
     sub: "Sub-task title, in the same language as the user's message (an English goal gets English titles)",
   },
 };
+
+// 会改动任务的工具；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
+const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change']);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -532,6 +535,8 @@ export class LlmService {
     const MAX_ROUNDS = 10;
     // 这一轮（用户这条消息）里成功调用过多少次工具；为 0 时模型说「办好了」是不可信的
     let successfulToolCalls = 0;
+    // 其中成功改动了任务的次数；只查询过、一次都没改动时，模型说「办好了」同样不可信
+    let successfulMutations = 0;
     // 这一轮有没有调用过撤销工具（即使返回「没有可以撤销的修改」）；调用过就不再按撤销类说法纠正
     let undoCalledThisTurn = false;
     let correctionUsed = false;
@@ -551,11 +556,14 @@ export class LlmService {
       const claimsUndo = claimsUndoChange(text, language);
       const claimsOtherChangeNow = claimsOtherChange(text, language, webSearchSucceeded);
       const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
-      if (!hasCalls && successfulToolCalls === 0 && claimsWithoutAction) {
+      const noToolWorked = successfulToolCalls === 0;
+      const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
+      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup)) {
         if (!correctionUsed) {
           correctionUsed = true;
-          this.logger.warn(`模型没有调用工具就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
-          messages.push(new HumanMessage(correctionPrompt(language)));
+          this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
+          messages.push(new HumanMessage(noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
@@ -587,7 +595,10 @@ export class LlmService {
             if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;
             if (toolSucceeded(result)) {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
-              else successfulToolCalls++;
+              else {
+                successfulToolCalls++;
+                if (TASK_MUTATION_TOOLS.has(toolCall.name)) successfulMutations++;
+              }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;
           } catch (e) {

@@ -141,6 +141,36 @@ describe('VoiceGateway', () => {
     await vi.waitFor(() => expect(engine.sessions[0].aborted).toBe(true));
   });
 
+  // 手机连上了但还没发 start（网络慢、用户连按），这种连接不算「进行中」。
+  // 不取代它的话，用户重试要等它超时（5 秒）才不会收到 busy。
+  it('同一用户上一条连接还没发 start：新连接取代它，不返回 busy', async () => {
+    const stale = await TestClient.connect(url, 'good-a');
+    const fresh = await TestClient.connect(url, 'good-a');
+    fresh.send({ type: 'start' });
+    await fresh.waitFor('ready');
+
+    await vi.waitFor(() => expect(stale.closed).toBe(true));
+    expect(fresh.messages.some((m) => m.type === 'error')).toBe(false);
+    expect(engine.openCount).toBe(1);
+
+    fresh.close();
+    await vi.waitFor(() => expect(engine.sessions[0].aborted).toBe(true));
+  });
+
+  it('同一用户被取代的旧连接断开，不会误释放新连接的名额', async () => {
+    const stale = await TestClient.connect(url, 'good-a');
+    const fresh = await TestClient.connect(url, 'good-a');
+    fresh.send({ type: 'start' });
+    await fresh.waitFor('ready');
+    await vi.waitFor(() => expect(stale.closed).toBe(true));
+
+    const third = await TestClient.connect(url, 'good-a');
+    expect(await third.waitFor('error')).toEqual({ type: 'error', code: 'busy' });
+
+    fresh.close();
+    await vi.waitFor(() => expect(engine.sessions[0].aborted).toBe(true));
+  });
+
   it('不同用户可以同时识别', async () => {
     const a = await TestClient.connect(url, 'good-a');
     const b = await TestClient.connect(url, 'good-b');
@@ -191,6 +221,8 @@ describe('VoiceGateway busy 分支：error 事件不抛异常', () => {
 
       const ws1 = makeWs();
       (gateway as any).onConnection(ws1, 'user-x');
+      // 第一条已经发过 start 才算进行中；没发 start 的会被新连接取代，走不到 busy 分支
+      ws1.emit('message', Buffer.from(JSON.stringify({ type: 'start' })), false);
 
       const ws2 = makeWs();
       (gateway as any).onConnection(ws2, 'user-x');

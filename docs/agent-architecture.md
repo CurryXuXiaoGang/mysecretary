@@ -104,17 +104,22 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  R["模型返回回复（没有工具调用）"] --> A{"这一轮成功调用过工具？"}
+  R["模型返回回复（没有工具调用）"] --> A{"这一轮成功调用过修改任务的工具？<br/>create / update / delete / decompose / undo"}
   A -- 是 --> OK["正常下发"]
-  A -- 否 --> B{"回复在声称已办好？<br/>claimsTaskChange 正则"}
+  A -- 否 --> A2{"成功调用过别的工具？<br/>（比如只查询了任务）"}
+  A2 -- 否 --> B{"回复在声称已办好？<br/>claimsTaskChange 正则"}
+  A2 -- 是 --> B2{"回复明确说办好了？<br/>claimsChangeAfterLookup<br/>（只认第一人称、Deleted ✓ 这类、对勾）"}
   B -- 否 --> OK
+  B2 -- 否 --> OK
   B -- 是 --> C{"已纠正过一次？"}
+  B2 -- 是 --> C
   C -- 否 --> D["丢弃这条回复，不下发、不存库<br/>追加一条系统纠正提示，让模型重来"]
   D --> R
   C -- 是 --> E["下发固定话术：<br/>这次我没有真的操作成功，你的任务还没有变化。"]
 ```
 
-- 「声称办好」由一组正则判断，逻辑在 `chat/claim-guard.ts`，按语言取词表：中文匹配 `排好了`、`已经为你创建`、`都写进了日历`、`删了` 等；英文只匹配第一人称和被动完成态（如 `I've scheduled`、`has been added`），不单独匹配 `scheduled`、`created` 等过去分词；汇报格式 `· 名称 · 09:00` 中英文通用。
+- 「声称办好」由一组正则判断，逻辑在 `chat/claim-guard.ts`，按语言取词表：中文匹配 `排好了`、`已经为你创建`、`都写进了日历`、`删了` 等；英文匹配第一人称和被动完成态（如 `I've scheduled`、`has been added`）、一两个词的简短回复（`Deleted ✓`、`Done`、`Undone`、`Removed the Gym task.`）、对勾，以及说了要办却没动手（`Okay, deleting it now.`、`Let me check…`），带条件的许诺（`I'll add it once you confirm`）和追问不算；不单独匹配 `scheduled`、`created` 等过去分词；汇报格式 `· 名称 · 09:00` 中英文通用。
+- **只查询过的回合**：删除、撤销都要先查到任务，模型常常查完就直接回一句 `Deleted ✓` 而不调用 `delete_task`。所以「成功调用过工具」不够，必须成功调用过修改任务的工具（`create_task`、`update_task`、`delete_task`、`decompose_task`、`undo_last_change`）才放行。只查询过时改用窄的一组说法（`claimsChangeAfterLookup`）：只认第一人称、一两个词的完成说法和对勾，不看 `· 名称 · 时间` 清单、被动句和“我这就去办”，因为查询结果里本来就可以有这些；纠正提示（`lookupCorrectionPrompt`）说明“这一轮只查询过”。
 - 撤销类说法（`撤销好了`、`已经撤销过了`、`不能撤销了` 等）不靠文字豁免：本轮调用过 `undo_last_change`（即使返回没有可撤销的修改）才不按编造处理；没调用过就仍按声称办好拦截。
 - 工具返回里带 `error` 字段（比如父任务不存在）不算成功。
 - 联网搜索成功**不算**成功调用工具；联网成功的回合里，不带「帮你/为你/给你」的「已（经）＋动词」（如「官方已经安排在 12 月 25 日开票」）也不再算声称办好，避免拦掉正确的问答回复。
