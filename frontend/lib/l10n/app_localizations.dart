@@ -524,6 +524,12 @@ abstract class AppLocalizations {
   /// **'跟秘书说说这一天…'**
   String get inlineChatHintCalendar;
 
+  /// No description provided for @inlineChatHintTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这条任务…'**
+  String get inlineChatHintTask;
+
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:
@@ -781,12 +787,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'备注'**
   String get taskDetailNotes;
-
-  /// No description provided for @taskDetailEditHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'时间、标题等修改请通过聊天告知助手'**
-  String get taskDetailEditHint;
 
   /// No description provided for @settingsDefaultNickname.
   ///

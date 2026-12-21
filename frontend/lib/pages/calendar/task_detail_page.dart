@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_language.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../models/chat_context.dart';
 import '../../providers/calendar_provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../services/api_error.dart';
 import '../../services/api_service.dart';
 import '../../models/task.dart';
 import '../../theme/app_theme.dart';
+import '../chat/widgets/inline_chat.dart';
 
 class TaskDetailPage extends ConsumerStatefulWidget {
   final String taskId;
@@ -46,6 +49,21 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     }
   }
 
+  // 聊天回复结束后静默重取：成功就替换（包括从「任务不存在」恢复），失败就保留现在显示的内容，不切到加载中，也不显示整页错误
+  Future<void> _refresh() async {
+    try {
+      final detail = await ApiService().getTaskDetail(widget.taskId);
+      if (!mounted) return;
+      setState(() {
+        _detail = detail.containsKey('error') ? null : detail;
+        _loadError = null;
+        _loading = false;
+      });
+    } catch (e) {
+      debugPrint('回复结束后刷新任务详情失败: $e');
+    }
+  }
+
   void _retry() {
     setState(() {
       _loading = true;
@@ -77,19 +95,44 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
+      if (next != prev) _refresh();
+    });
     return Scaffold(
       appBar: AppBar(title: Text(l.taskDetailTitle)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _loadError != null
-              ? _buildLoadError()
-              : _detail == null
-                  ? Center(child: Text(l.taskDetailNotFound))
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
-                      child: _buildDetail(),
-                    ),
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(child: _buildContent()),
+            // 这个页面没有底部导航栏，输入条要避开手机底部的手势条
+            SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: InlineChat(
+                hintText: l.inlineChatHintTask,
+                maxPanelHeight: constraints.maxHeight * 0.5,
+                contextBuilder: () => ChatContext.task(widget.taskId),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
+  }
+
+  Widget _buildContent() {
+    final l = context.l10n;
+    return _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _loadError != null
+            ? _buildLoadError()
+            : _detail == null
+                ? Center(child: Text(l.taskDetailNotFound))
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: _buildDetail(),
+                  );
   }
 
   Widget _buildLoadError() {
@@ -170,26 +213,6 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           const SizedBox(height: 8),
           Text(task.description!),
         ],
-        const SizedBox(height: 32),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: c.subtle,
-            borderRadius: AppRadius.md,
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.info_outline, size: 16, color: c.textWeak),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l.taskDetailEditHint,
-                  style: AppText.caption.copyWith(color: c.textWeak),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }

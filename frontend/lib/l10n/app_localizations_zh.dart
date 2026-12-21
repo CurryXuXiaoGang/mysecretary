@@ -233,6 +233,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get inlineChatHintCalendar => '跟秘书说说这一天…';
 
   @override
+  String get inlineChatHintTask => '跟秘书说说这条任务…';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return '松开完成，上滑取消 · ${seconds}s';
   }
@@ -378,9 +381,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taskDetailNotes => '备注';
-
-  @override
-  String get taskDetailEditHint => '时间、标题等修改请通过聊天告知助手';
 
   @override
   String get settingsDefaultNickname => '用户';

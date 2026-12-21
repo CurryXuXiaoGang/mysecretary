@@ -241,6 +241,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inlineChatHintCalendar => 'Tell your secretary about this day…';
 
   @override
+  String get inlineChatHintTask => 'Tell your secretary about this task…';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return 'Release to finish, swipe up to cancel · ${seconds}s';
   }
@@ -395,10 +398,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskDetailNotes => 'Notes';
-
-  @override
-  String get taskDetailEditHint =>
-      'To edit time, title, or other details, let the assistant know in chat.';
 
   @override
   String get settingsDefaultNickname => 'User';
