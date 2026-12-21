@@ -248,17 +248,60 @@ export class FeishuClient {
     };
   }
 
+  /**
+   * 把文本字段（标题/内容）从 string 或片段数组解析成 string。
+   * - string：原样返回
+   * - 数组：把每段的 `text` 属性拼接
+   * - 其他：返回空串
+   */
+  private static parseTextField(val: unknown): string {
+    if (typeof val === 'string') return val;
+    if (Array.isArray(val)) {
+      return val
+        .map((seg: unknown) => {
+          if (typeof seg === 'string') return seg;
+          if (typeof seg === 'object' && seg !== null && 'text' in seg) {
+            return String((seg as { text: unknown }).text);
+          }
+          return '';
+        })
+        .join('');
+    }
+    return '';
+  }
+
+  /**
+   * 把单选字段（来源）从 string、{ text } 对象或片段数组解析成 string | null。
+   */
+  private static parseSingleSelectField(val: unknown): string | null {
+    if (typeof val === 'string') return val;
+    if (typeof val === 'object' && val !== null && 'text' in val) {
+      return String((val as { text: unknown }).text);
+    }
+    if (Array.isArray(val) && val.length > 0) {
+      const first = val[0];
+      if (typeof first === 'string') return first;
+      if (typeof first === 'object' && first !== null && 'text' in first) {
+        return String((first as { text: unknown }).text);
+      }
+    }
+    return null;
+  }
+
   private parseNotes(items: unknown[]): FeishuNote[] {
     return items.map((item) => {
       const r = item as { record_id?: string; fields?: Record<string, unknown> };
       const fields = r.fields ?? {};
       return {
         recordId: r.record_id ?? '',
-        title: (fields['标题'] as string) ?? '',
-        content: (fields['内容'] as string) ?? '',
-        tags: Array.isArray(fields['标签']) ? (fields['标签'] as string[]) : [],
+        title:  FeishuClient.parseTextField(fields['标题']),
+        content: FeishuClient.parseTextField(fields['内容']),
+        // 标签：保持 string[]，非 string 元素丢弃
+        tags: Array.isArray(fields['标签'])
+          ? (fields['标签'] as unknown[]).filter((t) => typeof t === 'string') as string[]
+          : [],
         recordedAt: typeof fields['记录时间'] === 'number' ? new Date(fields['记录时间'] as number) : null,
-        source: (fields['来源'] as string) ?? null,
+        source: FeishuClient.parseSingleSelectField(fields['来源']),
       };
     });
   }

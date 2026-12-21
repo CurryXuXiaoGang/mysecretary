@@ -555,3 +555,72 @@ describe('FeishuClient 日志安全', () => {
     }
   });
 });
+
+// ─── F6：parseNotes 格式兼容 ─────────────────────────────────────────────────
+
+describe('FeishuClient.parseNotes — 字段格式兼容（通过 recentNotes 间接测）', () => {
+  function makeRecentNotesClient(fields: Record<string, unknown>) {
+    const fake = vi.fn().mockResolvedValue(
+      makeResponse({
+        code: 0,
+        data: {
+          items: [{ record_id: 'r1', fields }],
+        },
+      }),
+    );
+    return makeClient(fake);
+  }
+
+  it('string 格式：标题和内容直接用，来源 string 保留', async () => {
+    const client = makeRecentNotesClient({
+      标题: '买牛奶',
+      内容: '全脂牛奶两升',
+      标签: ['购物', '食品'],
+      记录时间: 1_700_000_000_000,
+      来源: '聊天',
+    });
+    const notes = await client.recentNotes('tok', { appToken: 'app1', tableId: 'tbl1' }, 10);
+    expect(notes[0].title).toBe('买牛奶');
+    expect(notes[0].content).toBe('全脂牛奶两升');
+    expect(notes[0].source).toBe('聊天');
+    expect(notes[0].tags).toEqual(['购物', '食品']);
+  });
+
+  it('片段数组格式：每段的 text 拼接成字符串', async () => {
+    const client = makeRecentNotesClient({
+      标题: [{ type: 'text', text: '待办' }, { type: 'text', text: '事项' }],
+      内容: [{ type: 'text', text: '买菜' }, { type: 'text', text: '打扫' }],
+      标签: ['个人'],
+      记录时间: 1_700_000_000_000,
+      来源: { text: '插件页' },
+    });
+    const notes = await client.recentNotes('tok', { appToken: 'app1', tableId: 'tbl1' }, 10);
+    expect(notes[0].title).toBe('待办事项');
+    expect(notes[0].content).toBe('买菜打扫');
+    expect(notes[0].source).toBe('插件页');
+  });
+
+  it('来源为 { text } 对象时正确解析', async () => {
+    const client = makeRecentNotesClient({
+      标题: '测试',
+      内容: '内容',
+      标签: [],
+      记录时间: 1_700_000_000_000,
+      来源: { text: '聊天' },
+    });
+    const notes = await client.recentNotes('tok', { appToken: 'app1', tableId: 'tbl1' }, 10);
+    expect(notes[0].source).toBe('聊天');
+  });
+
+  it('标签中非 string 元素丢弃', async () => {
+    const client = makeRecentNotesClient({
+      标题: '测试',
+      内容: '内容',
+      标签: ['valid', { text: '对象' }, 42],
+      记录时间: 1_700_000_000_000,
+      来源: null,
+    });
+    const notes = await client.recentNotes('tok', { appToken: 'app1', tableId: 'tbl1' }, 10);
+    expect(notes[0].tags).toEqual(['valid']);
+  });
+});
