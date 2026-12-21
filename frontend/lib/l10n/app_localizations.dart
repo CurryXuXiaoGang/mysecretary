@@ -194,6 +194,36 @@ abstract class AppLocalizations {
   /// **'清除'**
   String get commonClear;
 
+  /// No description provided for @commonSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get commonSave;
+
+  /// No description provided for @nameEnter.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入名字'**
+  String get nameEnter;
+
+  /// No description provided for @nameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字最多 20 个字符'**
+  String get nameTooLong;
+
+  /// No description provided for @nameBadChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字不能包含换行'**
+  String get nameBadChars;
+
+  /// No description provided for @nameSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败，请稍后重试'**
+  String get nameSaveFailed;
+
   /// No description provided for @authEmail.
   ///
   /// In zh, this message translates to:

@@ -59,6 +59,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonClear => 'Clear';
 
   @override
+  String get commonSave => 'Save';
+
+  @override
+  String get nameEnter => 'Enter a name';
+
+  @override
+  String get nameTooLong => 'Names can be at most 20 characters';
+
+  @override
+  String get nameBadChars => 'Names can\'t contain line breaks';
+
+  @override
+  String get nameSaveFailed => 'Couldn\'t save. Please try again later.';
+
+  @override
   String get authEmail => 'Email';
 
   @override

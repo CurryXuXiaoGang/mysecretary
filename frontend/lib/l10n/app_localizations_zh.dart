@@ -57,6 +57,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonClear => '清除';
 
   @override
+  String get commonSave => '保存';
+
+  @override
+  String get nameEnter => '请输入名字';
+
+  @override
+  String get nameTooLong => '名字最多 20 个字符';
+
+  @override
+  String get nameBadChars => '名字不能包含换行';
+
+  @override
+  String get nameSaveFailed => '保存失败，请稍后重试';
+
+  @override
   String get authEmail => '邮箱';
 
   @override
