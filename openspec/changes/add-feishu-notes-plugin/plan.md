@@ -7543,7 +7543,6 @@ const CFG: FeishuConfig = {
   scopes: 'offline_access bitable:app',
   allowedUserIds: ['u1'],
 };
-```
 
 // ── pure function tests ───────────────────────────────────────────────────────
 
@@ -10891,7 +10890,7 @@ All tests passed!
 
 在 `deploy/README.md` 里，找到联网搜索节末尾（以「不需要回滚代码，已经产生的搜索流水保留。」结尾的段落后），在「博客服务器的访客 IP 通道」节之前加入以下内容：
 
-```markdown
+````markdown
 ## 飞书笔记（可选，Phase 1 白名单）
 
 飞书笔记是第一个支持账号连接的官方插件。Phase 1 只对 `feishu_notes.allowed_user_ids` 白名单里的用户可见，你可以先只填自己的 user_id 验证全流程。
@@ -10958,7 +10957,7 @@ deploy/restart.sh
 | 文件 | 作用 | 说明 |
 |---|---|---|
 | `backend/migrations/<日期>-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
-```
+````
 
 - [ ] **步骤 5：提交**
 
