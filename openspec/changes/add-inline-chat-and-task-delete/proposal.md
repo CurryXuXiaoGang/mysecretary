@@ -43,3 +43,7 @@
 - 兼容性：新增的接口和请求字段都是可选的，旧版客户端不受影响。新版客户端遇到还没升级的服务端时，删除会失败并提示，发消息会被服务端忽略页面上下文。因此要先发布后端，再发布客户端。
 - 规格和文档：上述四个已有规格各有一份变更；`openspec/config.yaml` 的项目背景、`README.md`、`docs/architecture.md`、`docs/database.md`、`docs/agent-architecture.md` 里「聊天是唯一编辑入口」「撤销批次只来自对话」之类的描述要同步更新。
 - 风险：拆分聊天页会动到语音录音和朗读的代码，而 `add-streaming-voice-input` 的真机验证（8.1–8.3）还没做完，要留回归验证；详见 design.md。
+- 基线文档：**三份基线均受影响，本变更的 tasks.md 任务 7.3 负责同步更新。**
+  - `openspec/prd.md`：核心原则 1「聊天是任务内容的唯一编辑入口……唯一能改的是日级任务的完成勾选……/tasks 只有查询接口和一个 PATCH」需改为「内容编辑只走聊天（含页面内嵌聊天框）；页面上可直接做的只有勾选完成和删除日级任务；/tasks 新增 DELETE :id」；能力地图 `task` 行补「可删除」，`chat` 行补内嵌聊天框。
+  - `openspec/design.md`：页面表 `/calendar` 和 `/task/:id` 两行需补充滑动删除、删除按钮、内嵌聊天框的说明；第 4 节聊天界面约定需新增内嵌聊天框的约定；第 7 节相关规格需新增 `chat/inline-chat` 和 `chat/page-context` 两行。
+  - `openspec/arch.md`：模块表 `tasks` 行需补「删除日级任务」；第 4 节关键决策需新增「服务端按 user_id 核对页面上下文后写入这一轮提示词，不入库」。红线未被触碰（新 `DELETE /tasks/:id` 仍在 `/api` 前缀下、仍需登录、按 `user_id` 鉴权、无表结构变更）。

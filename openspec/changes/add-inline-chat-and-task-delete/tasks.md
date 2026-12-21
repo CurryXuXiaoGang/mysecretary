@@ -30,24 +30,25 @@
 
 ## 5. 前端：内嵌聊天框
 
-- [x] 5.1 实现 `InlineChat`：底部输入条（带把手，占位文字由页面传入）、向上展开的面板（头部有助手头像、状态文字、朗读开关、收起按钮；列表用 `ChatMessageList`）、发送后自动展开、每次进入默认收起、收起不中断回复、不发送也能展开、展开时聊天记录未加载就先加载、不触发主动问候。验证：新增 `inline_chat_test.dart`，覆盖规格「对话面板」的每个场景
-- [x] 5.2 日历页接入：页面改成「内容区、面板、输入条」纵向布局；上下文取发送那一刻选中的日期；监听 `completedReplies` 调用 `refreshSelectedDay()`；新增占位文字「跟秘书说说这一天…」及英文。验证：新增 `calendar_inline_chat_test.dart`，覆盖规格里与日历页有关的场景：输入条和占位文字、发送带选中日期、回复期间改选日期不影响已发出的消息、回复结束后列表和圆点刷新、刷新失败保留旧内容、回复出错也刷新、键盘弹出时输入条紧贴键盘上沿；`calendar_page` 现有测试仍通过
-- [x] 5.3 详情页接入：纵向布局加输入条和面板，上下文带当前任务编号；删除 `taskDetailEditHint` 提示卡和它的中英文文案；新增占位文字「跟秘书说说这条任务…」及英文；监听 `completedReplies` 静默重取（成功就替换，失败保留当前内容，任务被删显示「任务不存在」并保留输入条，任务恢复就重新显示详情）。验证：新增 `task_detail_inline_chat_test.dart`：输入条和占位文字、没有旧提示、发送带任务编号、助手改时间后详情刷新、助手删掉任务后显示「任务不存在」且输入条可用、再撤销后重新显示、刷新失败保留旧内容；`flutter test test/l10n_parity_test.dart` 通过
+- [x] 5.1 实现 `InlineChat`：底部输入条（带把手，占位文字由页面传入）、向上展开的面板（头部有助手头像、状态文字、朗读开关、收起按钮；列表用 `ChatMessageList`）、发送后自动展开、每次进入默认收起、收起不中断回复、不发送也能展开、展开时聊天记录未加载就先加载、不触发主动问候。验证：新增 `inline_chat_test.dart`，覆盖规格「对话面板」的每个场景；对照 design.md ASCII 线框「日历页改后」和「详情页改后」编号 ②③⑤、mockups/calendar-page.html（A2、A3）和 mockups/task-detail-page.html（B3、B4）核对：面板头部有助手头像、状态文字、朗读开关、收起按钮；把手为 36×4px 居中细条；发送后面板自动展开
+- [x] 5.2 日历页接入：页面改成「内容区、面板、输入条」纵向布局；上下文取发送那一刻选中的日期；监听 `completedReplies` 调用 `refreshSelectedDay()`；新增占位文字「跟秘书说说这一天…」及英文。验证：新增 `calendar_inline_chat_test.dart`，覆盖规格里与日历页有关的场景：输入条和占位文字、发送带选中日期、回复期间改选日期不影响已发出的消息、回复结束后列表和圆点刷新、刷新失败保留旧内容、回复出错也刷新、键盘弹出时输入条紧贴键盘上沿；`calendar_page` 现有测试仍通过；对照 design.md ASCII 线框「日历页改后」和 mockups/calendar-page.html（A4）核对：输入框占位文字为「跟秘书说说这一天…」、布局为「内容区 + 面板 + 把手 + 输入条」纵向排列、在底部导航栏上方
+- [x] 5.3 详情页接入：纵向布局加输入条和面板，上下文带当前任务编号；删除 `taskDetailEditHint` 提示卡和它的中英文文案；新增占位文字「跟秘书说说这条任务…」及英文；监听 `completedReplies` 静默重取（成功就替换，失败保留当前内容，任务被删显示「任务不存在」并保留输入条，任务恢复就重新显示详情）。验证：新增 `task_detail_inline_chat_test.dart`：输入条和占位文字、没有旧提示、发送带任务编号、助手改时间后详情刷新、助手删掉任务后显示「任务不存在」且输入条可用、再撤销后重新显示、刷新失败保留旧内容；`flutter test test/l10n_parity_test.dart` 通过；对照 design.md ASCII 线框「详情页改后」和 mockups/task-detail-page.html（B1 删除标注、B5 新增输入条）核对：底部提示卡已不存在、输入框占位文字为「跟秘书说说这条任务…」
 
 ## 6. 前端：删除交互
 
-- [x] 6.1 日历页任务卡片包上 `Dismissible`：只开向左滑，阈值 40%，底色用 `danger` 带垃圾桶图标和「删除」字样，松手后调用 `CalendarNotifier.deleteTask`，失败时提示 `errorMessageOf` 的原因；新增中英文文案。验证：新增 `calendar_swipe_delete_test.dart`，覆盖规格里的滑动场景：滑过一半删除且不弹确认、拖 20% 弹回且不发请求、已完成和已取消的卡片也能删、失败回到原位并提示、404 带 `code` 不提示、404 不带 `code` 回弹并提示、当天最后一条删除后显示空状态且圆点消失（「在途忽略再次删除」：松手后卡片已经离开界面，界面上没有第二次触发的入口，由 3.3 的 `calendar_delete_test.dart` 在数据层覆盖）
-- [x] 6.2 详情页顶部栏右侧加删除按钮（垃圾桶图标，读屏标签「删除任务」，只在日级任务且存在时显示）：点击后置灰，成功回到上一页，失败留在原页并提示，404 带 `code` 当成功；新增中英文文案。验证：新增 `task_detail_delete_test.dart`：日级任务有按钮、月任务和「任务不存在」页没有；点击后按钮立即置灰；成功后回到日历页且列表里没有该任务；失败时停留并显示原因、按钮恢复；读屏标签正确
+- [x] 6.1 日历页任务卡片包上 `Dismissible`：只开向左滑，阈值 40%，底色用 `danger` 带垃圾桶图标和「删除」字样，松手后调用 `CalendarNotifier.deleteTask`，失败时提示 `errorMessageOf` 的原因；新增中英文文案。验证：新增 `calendar_swipe_delete_test.dart`，覆盖规格里的滑动场景：滑过一半删除且不弹确认、拖 20% 弹回且不发请求、已完成和已取消的卡片也能删、失败回到原位并提示、404 带 `code` 不提示、404 不带 `code` 回弹并提示、当天最后一条删除后显示空状态且圆点消失（「在途忽略再次删除」：松手后卡片已经离开界面，界面上没有第二次触发的入口，由 3.3 的 `calendar_delete_test.dart` 在数据层覆盖）；对照 design.md ASCII 线框「日历页改后」编号 ① 和 mockups/calendar-page.html（A1）核对：底色为 danger 红色、有垃圾桶图标和「删除」字样、卡片从列表移除
+- [x] 6.2 详情页顶部栏右侧加删除按钮（垃圾桶图标，读屏标签「删除任务」，只在日级任务且存在时显示）：点击后置灰，成功回到上一页，失败留在原页并提示，404 带 `code` 当成功；新增中英文文案。验证：新增 `task_detail_delete_test.dart`：日级任务有按钮、月任务和「任务不存在」页没有；点击后按钮立即置灰；成功后回到日历页且列表里没有该任务；失败时停留并显示原因、按钮恢复；读屏标签正确；对照 design.md ASCII 线框「详情页改后」编号 ② 和 mockups/task-detail-page.html（B2）核对：删除按钮在 AppBar 右侧、danger 颜色、只在日级任务且存在时显示
 
 ## 7. 文档同步
 
 - [x] 7.1 同步描述：`openspec/config.yaml` 的项目背景（编辑入口和同步说明）、`README.md` 第 5 行、`docs/architecture.md`（`chat`、`tasks` 两行，接口一览的聊天和任务两行，前端一节，通知段落）、`docs/database.md`（撤销批次一节的说明和两行字段）、`docs/agent-architecture.md`（聊天流程图、系统提示词一节、撤销一节）。验证：`grep -rn "唯一入口\|唯一的例外" README.md docs openspec/config.yaml` 逐条核对已改成新说法，且每处描述与代码一致；`openspec validate --specs` 通过
 - [ ] 7.2（归档时做）手工修改主规格 `openspec/specs/task/hierarchy/spec.md` 的 Purpose 一句话，补上「可直接删除日级任务」，「按对话批次撤销任务改动」不改名（delta 改不了 Purpose，所以手工补）。验证：归档完成后读主规格，Purpose 与要求一致，`openspec validate --specs` 通过
+- [x] 7.3 更新三份基线文档（`openspec/prd.md`、`openspec/design.md`、`openspec/arch.md`），使之与本变更的实现和设计一致。验证：`grep -n "唯一\|只读\|勾选" openspec/prd.md openspec/design.md openspec/arch.md` 逐条核对不再有「唯一能改的是勾选」「页面只读」之类过时说法；`openspec validate add-inline-chat-and-task-delete --strict` 和 `openspec validate --specs` 通过；`git status` 里没有代码文件被改
 
 ## 8. 整体验证与上线
 
 - [x] 8.1 全量自动化检查。验证：`cd backend && npm test && npm run build && npm run lint` 全部通过；`cd frontend && flutter test && flutter analyze` 全部通过（含 `l10n_parity_test`、`no_hardcoded_cjk_test`）；`openspec validate add-inline-chat-and-task-delete --strict` 通过
-- [ ] 8.2（需要你操作）真机走查，Android 和 iOS 各一台，中英文、深浅色各过一遍。验证：逐条记录结果和截图——滑动删除（含从卡片最右侧起滑会不会触发系统返回、断网时回弹）；详情页删除；删除后系统日历里的事件消失、提醒不再弹；日历页聊天框让助手改时间、新建、删除，页面自动刷新；详情页聊天框改时间、删掉、再说「撤销上一次修改」后原地恢复；说「撤销上一次修改」能恢复页面上删除的任务；键盘弹出时输入条紧贴键盘上沿；小屏（如 360×640）上月历和第一条任务仍可见；详情页压在日历页上让助手回复，只朗读一遍。有问题的记在本文件末尾并修复
+- [ ] 8.2（需要你操作）真机走查，Android 和 iOS 各一台，中英文、深浅色各过一遍。验证：逐条记录结果和截图——滑动删除（含从卡片最右侧起滑会不会触发系统返回、断网时回弹）；详情页删除；删除后系统日历里的事件消失、提醒不再弹；日历页聊天框让助手改时间、新建、删除，页面自动刷新；详情页聊天框改时间、删掉、再说「撤销上一次修改」后原地恢复；说「撤销上一次修改」能恢复页面上删除的任务；键盘弹出时输入条紧贴键盘上沿；小屏（如 360×640）上月历和第一条任务仍可见；详情页压在日历页上让助手回复，只朗读一遍；对照 design.md ASCII 线框中所有编号（日历页 ①②③④，详情页 ①②③④⑤）和 mockups/calendar-page.html（A1-A4）、mockups/task-detail-page.html（B1-B5）逐条核对真机视觉。有问题的记在本文件末尾并修复
 - [ ] 8.3（需要你操作）语音回归，与 `add-streaming-voice-input` 的 8.1–8.3 同一批真机测试做：聊天页和两个新输入条里的按住说话、实时出字、上滑取消、60 秒上限、松开后文字进输入框、录音后朗读恢复（含 iOS 蓝牙耳机）、切后台取消。验证：每台设备每个入口一条记录；聊天页的结果与拆分前一致
 - [ ] 8.4（需要你操作）上线：先合并发布后端，再发布客户端。验证：后端上线后，在能访问线上域名的环境里用测试账号确认 `DELETE /api/tasks/<不存在的编号>` 返回 404 且带 `task_not_found`、`POST /api/chat/messages` 带非法 `context` 返回 400；客户端发布后用手机走一遍滑动删除和日历页聊天框，并在服务端日志里确认没有新增错误
 - [ ] 8.5 归档。验证：8.1–8.4 完成后运行归档流程，主规格里 `chat/inline-chat`、`chat/page-context` 新增，`task/hierarchy`、`chat/streaming-reply`、`calendar/sync`、`notification/task-reminder` 已更新，7.2 完成
@@ -59,3 +60,4 @@
 - 8.1：后端 82 个测试文件通过、1 个跳过（1078 个用例通过、1 个跳过），lint 7 条原有警告、构建通过；前端 486 个用例通过；`flutter analyze` 3 条提示（`onboarding_page.dart` 两条、`settings_page.dart` 一条），都不是本次改动的文件；`openspec validate add-inline-chat-and-task-delete --strict` 和 `openspec validate --specs` 通过。注意：`flutter analyze` 在带中文的 worktree 路径下会崩（分析服务读 LSP 消息出错），这次是把 `frontend/` 同步到纯 ASCII 路径的副本里跑的。
 - 最终整分支评审之后做了一次小修正（三个小提交，没有同步回 `plan.md` 里的代码块，以 git 历史为准）：中文提示词「任务不存在」那一段不再用「他」称呼用户；`tasks.delete.http.spec.ts` 补上 `GET /tasks/upcoming` 的断言（旧测试改名）；撤销测试补上上级任务不变的断言；补英文的小节顺序测试；守卫测试补上工具参数和被丢弃回复未下发的断言；`chat_composer_test` 补语音提交后的最终文字断言；滑动删除测试改名；`InlineChat` 的「聊天记录还没加载」判断改成 `messages.isEmpty && hasMore && !isLoading` 并补一条测试，避免新用户每次展开都重复请求。
 - 6.1：「在途忽略再次删除」松手后卡片已经离开界面，界面上没有第二次触发的入口，只在 3.3 的数据层测试里覆盖；上面 6.1 的验证清单已按这个事实改过。
+- 7.3：合并 origin/main（带 openspec rules 和三份基线）之后补充本变更的 proposal Impact 基线说明、设计图（后端影响范围图、时序图、删除事务流程图）、前端 ASCII 线框和 HTML mockups（mockups/calendar-page.html、mockups/task-detail-page.html），并同步更新三份基线文档（prd.md 核心原则 1 和能力地图、design.md 页面表和聊天约定和规格索引、arch.md 模块表和关键决策）。

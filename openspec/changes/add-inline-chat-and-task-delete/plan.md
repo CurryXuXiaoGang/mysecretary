@@ -7368,6 +7368,19 @@ git add openspec/specs/task/hierarchy/spec.md
 git commit -m "主规格任务体系的 Purpose 补上：页面上可以直接删除日级任务，聊天框内嵌在日历页和详情页"
 ```
 
+### Task 7.3：基线文档（对应 tasks.md 7.3）
+
+合并 origin/main（带新 openspec rules 和三份基线）之后，本变更需要补充：
+- `openspec/changes/add-inline-chat-and-task-delete/proposal.md` 的 Impact 节：补「基线文档」条目，说明三份基线各受哪些影响。
+- `openspec/changes/add-inline-chat-and-task-delete/design.md`：补后端影响范围图（mermaid）、时序图（聊天带 context 的处理顺序）、事务流程图（删除日级任务）、前端 ASCII 线框（日历页和详情页各一张改前/改后对比）、mockups 文件路径说明。
+- `openspec/changes/add-inline-chat-and-task-delete/mockups/calendar-page.html`：日历页 HTML 原型。
+- `openspec/changes/add-inline-chat-and-task-delete/mockups/task-detail-page.html`：任务详情页 HTML 原型。
+- `openspec/prd.md`（基线）：核心原则 1 更新编辑入口表述；能力地图 `task` 行补删除，`chat` 行补内嵌聊天框。
+- `openspec/design.md`（基线）：页面表 `/calendar`、`/task/:id` 两行；第 4 节新增内嵌聊天框约定；第 7 节相关规格新增两条。
+- `openspec/arch.md`（基线）：模块表 `tasks` 行补删除；关键决策新增页面上下文决策。
+
+- [x] **Step 1：完成上述所有文件**（已在合并 main 后完成）
+
 ## 8. 整体验证与上线
 
 ### Task 8.1：全量自动化检查（对应 tasks.md 8.1）
