@@ -262,4 +262,64 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
     );
     expect(rows[0].status).toBe('needs_reauth');
   });
+
+  // ── Test 6: F3 — invalidate ──────────────────────────────────────────────
+
+  it('invalidate 后 status 变为 needs_reauth、两份密文为 NULL', async () => {
+    const PLUGIN_ID = 'feishu-notes-invalidate';
+    // 插入 connected 行，10 分钟后到期（快路径有效，不会触发续期）
+    await insertConnectedRow(ds!, userId, PLUGIN_ID, 10 * 60 * 1000);
+
+    const provider = makeAccountProvider(PLUGIN_ID, neverConnector());
+    const svc = new PluginConnectionService(
+      ds!, new PluginRegistry([provider]), new PluginInstallationsService(ds!), fakeConfig, crypto,
+    );
+
+    const handle = svc.accessFor(userId, provider);
+    await handle.invalidate();
+
+    const rows: { status: string; access_token_enc: string | null; refresh_token_enc: string | null }[] =
+      await ds!.query(
+        'SELECT status, access_token_enc, refresh_token_enc FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
+        [userId, PLUGIN_ID],
+      );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe('needs_reauth');
+    expect(rows[0].access_token_enc).toBeNull();
+    expect(rows[0].refresh_token_enc).toBeNull();
+  });
+
+  // ── Test 7: F4 — empty refreshToken in renewal → NULL in DB ─────────────
+
+  it('续期返回 refreshToken 为空字符串时 refresh_token_enc 为 NULL', async () => {
+    const PLUGIN_ID = 'feishu-notes-emptyrt';
+    // 访问令牌 2 分钟后到期，触发续期路径
+    await insertConnectedRow(ds!, userId, PLUGIN_ID, 2 * 60 * 1000);
+
+    const connector: AccountConnector = {
+      authorizeUrl: () => '',
+      exchangeCode: async () => { throw new Error('never'); },
+      refresh: async (): Promise<TokenSet> => ({
+        accessToken: 'new-access-emptyrt',
+        refreshToken: '',   // ← 空字符串，应该存 NULL 而不是加密空串
+        accessExpiresAt: new Date(Date.now() + 2 * 3600 * 1000),
+        refreshExpiresAt: null,
+        scopes: null,
+      }),
+      onConnected: async () => {},
+    };
+
+    const provider = makeAccountProvider(PLUGIN_ID, connector);
+    const svc = new PluginConnectionService(
+      ds!, new PluginRegistry([provider]), new PluginInstallationsService(ds!), fakeConfig, crypto,
+    );
+
+    await svc.accessFor(userId, provider).token();
+
+    const rows: { refresh_token_enc: string | null }[] = await ds!.query(
+      'SELECT refresh_token_enc FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
+      [userId, PLUGIN_ID],
+    );
+    expect(rows[0].refresh_token_enc).toBeNull();
+  });
 });

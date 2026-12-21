@@ -155,56 +155,51 @@ export class PluginConnectionService {
       ? this.crypto.encrypt(tokenSet.refreshToken)
       : null;
 
-    // 7. Upsert the connection row.  ON CONFLICT handles the reconnect case.
-    await this.dataSource.query(
-      `INSERT INTO plugin_connections
-         (user_id, plugin_id, status, access_token_enc, refresh_token_enc,
-          access_expires_at, refresh_expires_at, scopes, consented_at)
-       VALUES ($1, $2, 'connected', $3, $4, $5, $6, $7, $8)
-       ON CONFLICT (user_id, plugin_id) DO UPDATE SET
-         status           = 'connected',
-         access_token_enc  = $3,
-         refresh_token_enc = $4,
-         access_expires_at  = $5,
-         refresh_expires_at = $6,
-         scopes            = $7,
-         consented_at      = $8,
-         updated_at        = now()`,
-      [
-        userId, pluginId, accessTokenEnc, refreshTokenEnc,
-        tokenSet.accessExpiresAt, tokenSet.refreshExpiresAt,
-        tokenSet.scopes, consentedAt,
-      ],
-    );
-
-    // 8. Build a minimal AccessHandle for onConnected.
-    //    Full refresh logic (row-lock, 5-min window) is in task 2.4.
-    const crypto = this.crypto;
-    const ds = this.dataSource;
-    const accessHandle: AccessHandle = {
-      async token(): Promise<string> {
-        const r: Array<{ access_token_enc: string }> = await ds.query(
-          `SELECT access_token_enc FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2`,
-          [userId, pluginId],
-        );
-        if (!r.length) throw new Error('Connection not found');
-        return crypto.decrypt(r[0].access_token_enc);
-      },
+    // 7. Build an in-memory AccessHandle for onConnected.
+    //    token() returns the just-exchanged token directly (no DB round-trip).
+    //    invalidate() is a no-op because the row hasn't been persisted yet.
+    const inMemoryAccessHandle: AccessHandle = {
+      token: () => Promise.resolve(tokenSet.accessToken),
+      invalidate: () => Promise.resolve(),
     };
 
     const ctx: PluginUserContext = { userId, timezone, language, now: new Date() };
 
-    // 9. Let the plugin do first-time setup (e.g. create the Feishu Base).
-    //    If it throws, we roll back by deleting the connection row we just inserted.
+    // 8. Let the plugin do first-time setup (e.g. create the Feishu Base).
+    //    If it throws, we do NOT write or delete plugin_connections — the existing
+    //    row (e.g. 'needs_reauth' from a previous session) is preserved.
     try {
-      await connector.onConnected(ctx, accessHandle);
+      await connector.onConnected(ctx, inMemoryAccessHandle);
     } catch (err) {
       this.logger.warn(`插件 ${pluginId} onConnected 失败：${(err as Error).message}`);
-      await this.dataSource.query(
-        `DELETE FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2`,
-        [userId, pluginId],
-      );
       return { pluginId, ok: false, reasonKey: 'plugin.connect.setupFailed', language };
+    }
+
+    // 9. onConnected succeeded — persist the connection.  ON CONFLICT handles reconnect.
+    try {
+      await this.dataSource.query(
+        `INSERT INTO plugin_connections
+           (user_id, plugin_id, status, access_token_enc, refresh_token_enc,
+            access_expires_at, refresh_expires_at, scopes, consented_at)
+         VALUES ($1, $2, 'connected', $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (user_id, plugin_id) DO UPDATE SET
+           status            = 'connected',
+           access_token_enc  = $3,
+           refresh_token_enc = $4,
+           access_expires_at  = $5,
+           refresh_expires_at = $6,
+           scopes            = $7,
+           consented_at      = $8,
+           updated_at        = now()`,
+        [
+          userId, pluginId, accessTokenEnc, refreshTokenEnc,
+          tokenSet.accessExpiresAt, tokenSet.refreshExpiresAt,
+          tokenSet.scopes, consentedAt,
+        ],
+      );
+    } catch (err) {
+      this.logger.error(`插件 ${pluginId} 存储连接失败：${(err as Error).message}`);
+      return { pluginId, ok: false, reasonKey: 'plugin.connect.unavailable', language };
     }
 
     return { pluginId, ok: true, language };
@@ -228,6 +223,7 @@ export class PluginConnectionService {
     if (!this.crypto) {
       return {
         token: () => Promise.reject(new ReauthRequiredError()),
+        invalidate: () => Promise.resolve(),
       };
     }
     const crypto = this.crypto;
@@ -235,7 +231,18 @@ export class PluginConnectionService {
     const pluginId = provider.manifest.id;
     const ds = this.dataSource;
 
+    const markNeedsReauth = (): Promise<void> =>
+      ds.query(
+        `UPDATE plugin_connections
+            SET status = 'needs_reauth', access_token_enc = NULL,
+                refresh_token_enc = NULL, updated_at = now()
+          WHERE user_id = $1 AND plugin_id = $2`,
+        [userId, pluginId],
+      );
+
     return {
+      invalidate: markNeedsReauth,
+
       token: async (): Promise<string> => {
         // ── 快路径：无锁读 ──────────────────────────────────────────────
         const rows: {
@@ -265,13 +272,7 @@ export class PluginConnectionService {
 
         // 没有 refresh token → 无法续期，直接标 needs_reauth（无锁 UPDATE 即可）
         if (r.refresh_token_enc === null) {
-          await ds.query(
-            `UPDATE plugin_connections
-               SET status = 'needs_reauth', access_token_enc = NULL,
-                   refresh_token_enc = NULL, updated_at = now()
-             WHERE user_id = $1 AND plugin_id = $2`,
-            [userId, pluginId],
-          );
+          await markNeedsReauth();
           throw new ReauthRequiredError();
         }
 
@@ -319,9 +320,9 @@ export class PluginConnectionService {
               throw err;
             }
 
-            // 写入两份新密文（rotate refresh token）
+            // 写入两份新密文（rotate refresh token；新 refreshToken 为空则存 NULL）
             const newAccessEnc = crypto.encrypt(tokenSet.accessToken);
-            const newRefreshEnc = crypto.encrypt(tokenSet.refreshToken);
+            const newRefreshEnc = tokenSet.refreshToken ? crypto.encrypt(tokenSet.refreshToken) : null;
 
             await manager.query(
               `UPDATE plugin_connections
@@ -344,13 +345,7 @@ export class PluginConnectionService {
         } catch (err) {
           // 事务已回滚；在事务外将状态更新为 needs_reauth（单独的写操作）
           if (reauthNeeded) {
-            await ds.query(
-              `UPDATE plugin_connections
-                 SET status = 'needs_reauth', access_token_enc = NULL,
-                     refresh_token_enc = NULL, updated_at = now()
-               WHERE user_id = $1 AND plugin_id = $2`,
-              [userId, pluginId],
-            );
+            await markNeedsReauth();
           }
           throw err;
         }

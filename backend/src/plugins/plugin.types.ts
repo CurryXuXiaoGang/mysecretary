@@ -30,6 +30,10 @@ export interface TokenSet {
 export interface AccessHandle {
   /** 返回当前可用的访问凭证；离到期不足 5 分钟时先续期（行锁只续一次）；续不上抛 ReauthRequiredError */
   token(): Promise<string>;
+  /**
+   * 第三方明确说凭证已失效时调用：把连接标记为需要重新连接并清空两份密文（不删用户在第三方的数据）。
+   */
+  invalidate(): Promise<void>;
 }
 
 export interface AccountConnector {

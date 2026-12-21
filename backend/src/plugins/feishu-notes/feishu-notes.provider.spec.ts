@@ -66,7 +66,7 @@ function makeCtx(overrides: Partial<PluginUserContext> = {}): PluginUserContext 
     now:      NOW,
     account:  {
       status: 'connected' as const,
-      access: { token: vi.fn().mockResolvedValue(FAKE_TOKEN) },
+      access: { token: vi.fn().mockResolvedValue(FAKE_TOKEN), invalidate: vi.fn().mockResolvedValue(undefined) },
     },
     ...overrides,
   };

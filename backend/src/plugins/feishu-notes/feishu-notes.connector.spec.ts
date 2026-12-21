@@ -11,7 +11,7 @@ function makeCtx(userId: string): PluginUserContext {
 }
 
 function makeAccess(token = 'test-access-token'): AccessHandle {
-  return { token: vi.fn().mockResolvedValue(token) };
+  return { token: vi.fn().mockResolvedValue(token), invalidate: vi.fn().mockResolvedValue(undefined) };
 }
 
 function makeTokenSet(): TokenSet {

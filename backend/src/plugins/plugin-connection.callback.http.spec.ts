@@ -346,6 +346,60 @@ describe.skipIf(!ds)('GET /api/plugins/oauth/callback', () => {
     expect(res.text).not.toContain('已连接');
   });
 
+  // ── F1：重连时 onConnected 失败不破坏原有连接行 ──────────────────────────────
+
+  it('重连时 onConnected 抛错，原有的 needs_reauth 行保持不变（不被删除）', async () => {
+    // 预先插入一行 needs_reauth（模拟之前连接过、后续续期失败的状态）
+    await ds!.query(
+      `INSERT INTO plugin_connections
+         (user_id, plugin_id, status, access_token_enc, refresh_token_enc, access_expires_at, consented_at)
+       VALUES ($1, 'test-account-plugin', 'needs_reauth', NULL, NULL, now(), now())`,
+      [zhUserId],
+    );
+
+    connector.onConnectedSpy = vi.fn().mockRejectedValue(new Error('rebuild failed'));
+    const state = await insertState(ds!, zhUserId);
+
+    const res = await request(ctx.baseUrl).get(
+      `/api/plugins/oauth/callback?code=test-code&state=${state}`,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('建笔记表失败');
+
+    // 原来那行应该还在，状态仍为 needs_reauth
+    const rows: { status: string }[] = await ds!.query(
+      `SELECT status FROM plugin_connections WHERE user_id = $1`,
+      [zhUserId],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0].status).toBe('needs_reauth');
+  });
+
+  it('onConnected 收到的 token() 等于换取的 accessToken，且此时 plugin_connections 里还没有这行', async () => {
+    let capturedToken: string | null = null;
+    let rowsInDbDuringOnConnected = -1;
+
+    connector.onConnectedSpy = vi.fn().mockImplementation(
+      async (_ctx: unknown, access: AccessHandle) => {
+        capturedToken = await access.token();
+        const rows = await ds!.query(
+          `SELECT 1 FROM plugin_connections WHERE user_id = $1`,
+          [zhUserId],
+        );
+        rowsInDbDuringOnConnected = rows.length;
+      },
+    );
+
+    const state = await insertState(ds!, zhUserId);
+    await request(ctx.baseUrl).get(
+      `/api/plugins/oauth/callback?code=test-code&state=${state}`,
+    );
+
+    expect(capturedToken).toBe(FAKE_TOKEN_SET.accessToken);
+    expect(rowsInDbDuringOnConnected).toBe(0);
+  });
+
   // ── 基础设施异常兜底 ────────────────────────────────────────────────────
 
   it('handleCallback 抛出未捕获异常：仍返回 200 HTML（不返回 JSON 500）', async () => {

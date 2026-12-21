@@ -20,7 +20,10 @@ function makeCtx(opts: {
   status?: 'none' | 'connected' | 'needs_reauth';
   accessMock?: AccessHandle;
 }): PluginUserContext {
-  const access = opts.accessMock ?? { token: vi.fn().mockResolvedValue('tok-test') };
+  const access = opts.accessMock ?? {
+    token: vi.fn().mockResolvedValue('tok-test'),
+    invalidate: vi.fn().mockResolvedValue(undefined),
+  };
   return {
     userId: 'u1',
     timezone: 'Asia/Shanghai',
@@ -127,7 +130,7 @@ describe('FeishuNotesProvider.getPage — 出错路径', () => {
   });
 
   it('access.token() 抛 ReauthRequiredError → 页面为需要重连页，不调用 recentNotes', async () => {
-    const access: AccessHandle = { token: vi.fn().mockRejectedValue(new ReauthRequiredError()) };
+    const access: AccessHandle = { token: vi.fn().mockRejectedValue(new ReauthRequiredError()), invalidate: vi.fn().mockResolvedValue(undefined) };
     const client = makeClient();
     provider = new FeishuNotesProvider(client, makeTargets(), CFG);
     const page = await provider.getPage(makeCtx({ accessMock: access }), 'home');
@@ -206,7 +209,7 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
   });
 
   it('access.token() 抛 ReauthRequiredError → result.page 为需要重连页，addNote 不被调用', async () => {
-    const access: AccessHandle = { token: vi.fn().mockRejectedValue(new ReauthRequiredError()) };
+    const access: AccessHandle = { token: vi.fn().mockRejectedValue(new ReauthRequiredError()), invalidate: vi.fn().mockResolvedValue(undefined) };
     const addNote = vi.fn();
     const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
 

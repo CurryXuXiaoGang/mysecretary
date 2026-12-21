@@ -23,7 +23,7 @@ function makeCtx(opts: {
   status: 'none' | 'connected' | 'needs_reauth';
   accessMock?: AccessHandle;
 }): PluginUserContext {
-  const access = opts.accessMock ?? { token: vi.fn().mockResolvedValue('tok-test') };
+  const access = opts.accessMock ?? { token: vi.fn().mockResolvedValue('tok-test'), invalidate: vi.fn().mockResolvedValue(undefined) };
   const ctx: PluginUserContext = {
     userId: opts.userId ?? 'u1',
     timezone: opts.timezone ?? 'Asia/Shanghai',
@@ -260,7 +260,7 @@ describe('FeishuNotesProvider.getPage', () => {
   });
 
   it('status=connected, 有笔记 → recentNotes(token, target, 30) 被调用，返回首页', async () => {
-    const access: AccessHandle = { token: vi.fn().mockResolvedValue('tok-abc') };
+    const access: AccessHandle = { token: vi.fn().mockResolvedValue('tok-abc'), invalidate: vi.fn().mockResolvedValue(undefined) };
     const ctx = makeCtx({ status: 'connected', accessMock: access });
     const page = await provider.getPage(ctx, 'home');
     expect(() => validatePage(page)).not.toThrow();
@@ -309,7 +309,7 @@ describe('FeishuNotesProvider.handleAction', () => {
   });
 
   it('action=add_note, zh → addNote 以 source 插件页 调用，result.toast=「已记到飞书」，result.page validatePage 通过', async () => {
-    const access: AccessHandle = { token: vi.fn().mockResolvedValue('tok-x') };
+    const access: AccessHandle = { token: vi.fn().mockResolvedValue('tok-x'), invalidate: vi.fn().mockResolvedValue(undefined) };
     const ctx = makeCtx({ status: 'connected', accessMock: access });
     const result = await provider.handleAction(ctx, { action: 'add_note', text: '周末给爸妈打电话' });
     expect(() => validateActionResult(result)).not.toThrow();
