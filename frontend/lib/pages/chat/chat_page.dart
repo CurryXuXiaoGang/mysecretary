@@ -11,7 +11,6 @@ import '../../providers/chat_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/calendar_provider.dart';
-import '../../models/chat_message.dart';
 import '../../services/api_service.dart';
 import '../../config/app_config.dart';
 import '../../widgets/avatar_widget.dart';
@@ -19,7 +18,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
 import 'greetings.dart';
 import 'voice_locale.dart';
-import 'widgets/message_bubble.dart';
+import 'widgets/chat_message_list.dart';
 import '../../services/voice/audio_capture.dart';
 import '../../services/voice/voice_connection.dart';
 import '../../services/voice/voice_draft.dart';
@@ -48,7 +47,6 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   final _inputAreaKey = GlobalKey();
   bool _voiceEnabled = true;
   bool _historyLoaded = false;
-  bool _suppressLoadMore = false; // true when programmatically scrolling to bottom
 
   @override
   void initState() {
@@ -277,11 +275,6 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     final c = context.colors;
 
     ref.listen(chatProvider, (prev, next) {
-      final prevLast = prev?.messages.isNotEmpty == true ? prev!.messages.last.id : null;
-      final nextLast = next.messages.isNotEmpty ? next.messages.last.id : null;
-      if (nextLast != null && nextLast != prevLast) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-      }
       // 用 pendingSpeech 触发 TTS，确保播报的是刚收到的回复
       if (_historyLoaded && _voiceEnabled && next.pendingSpeech != null && next.pendingSpeech != prev?.pendingSpeech) {
         _speak(next.pendingSpeech!);
@@ -334,64 +327,10 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
               onTap: () => context.push('/billing'),
             ),
           Expanded(
-            child: _buildMessageList(chatState),
+            child: ChatMessageList(controller: _scrollController),
           ),
           _buildInputArea(chatState, isInputDisabled: isInputDisabled),
         ],
-      ),
-    );
-  }
-
-  Widget _buildMessageList(ChatState state) {
-    final messages = state.messages;
-    // reverse=true: index 0 = newest (visually at bottom).
-    // Streaming bubble and loading spinner are prepended (index 0/1).
-    // Load-more triggers when user scrolls to the visual top (pixels <= 60
-    // in reverse means the old-messages end, i.e. maxScrollExtent end).
-    final streamingCount = state.isStreaming ? 1 : 0;
-    final itemCount = messages.length + streamingCount + (state.isLoading ? 1 : 0);
-    return NotificationListener<ScrollNotification>(
-      onNotification: (n) {
-        if (n is ScrollEndNotification &&
-            _scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 60 &&
-            state.hasMore &&
-            !state.isLoading) {
-          ref.read(chatProvider.notifier).loadHistory();
-        }
-        return false;
-      },
-      child: ListView.builder(
-        controller: _scrollController,
-        reverse: true,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        itemCount: itemCount,
-        itemBuilder: (ctx, i) {
-          // i=0 is the newest item (visually at bottom)
-          if (state.isStreaming && i == 0) {
-            return MessageBubble(
-              message: ChatMessage(
-                id: 'streaming',
-                userId: '',
-                role: 2,
-                content: state.streamingContent,
-                inputType: 1,
-                isProactiveGreeting: false,
-                countedInQuota: false,
-                createdAt: DateTime.now(),
-              ),
-              isStreaming: true,
-            );
-          }
-          final msgIndex = messages.length - 1 - (i - streamingCount);
-          if (msgIndex >= 0 && msgIndex < messages.length) {
-            return MessageBubble(message: messages[msgIndex]);
-          }
-          // loading indicator at the visual top
-          return const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
-          );
-        },
       ),
     );
   }
