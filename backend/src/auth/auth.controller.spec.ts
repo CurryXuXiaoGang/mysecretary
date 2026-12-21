@@ -68,9 +68,43 @@ describe('AuthController (HTTP)', () => {
     const res = await request(baseUrl)
       .post('/api/auth/register')
       .set('X-Forwarded-For', '10.0.0.2')
-      .send({ email: 'a@example.com', code: '123456', password: 'Passw0rd1' });
+      .send({ email: 'a@example.com', code: '123456', password: 'Passw0rd1', nickname: '小明' });
     expect(res.status).toBe(201);
     expect(res.body.isNew).toBe(true);
+  });
+
+  const registerBody = { email: 'a@example.com', code: '123456', password: 'Passw0rd1' };
+
+  it('register 缺昵称或昵称不合格：400，不调用注册', async () => {
+    authService.register.mockClear();
+    for (const extra of [{}, { nickname: '' }, { nickname: '   ' }, { nickname: 'x'.repeat(21) }, { nickname: '阿\n福' }]) {
+      const res = await request(baseUrl)
+        .post('/api/auth/register')
+        .set('X-Forwarded-For', '10.0.1.1')
+        .send({ ...registerBody, ...extra });
+      expect(res.status, JSON.stringify(extra)).toBe(400);
+    }
+    expect(authService.register).not.toHaveBeenCalled();
+  });
+
+  it('register 把去掉首尾空白后的昵称交给服务', async () => {
+    authService.register.mockClear();
+    const res = await request(baseUrl)
+      .post('/api/auth/register')
+      .set('X-Forwarded-For', '10.0.1.2')
+      .send({ ...registerBody, nickname: '  小明 ' });
+    expect(res.status).toBe(201);
+    expect(authService.register).toHaveBeenCalledWith('a@example.com', '123456', 'Passw0rd1', '小明');
+  });
+
+  it('昵称不合格的报错跟随 Accept-Language', async () => {
+    const res = await request(baseUrl)
+      .post('/api/auth/register')
+      .set('X-Forwarded-For', '10.0.1.3')
+      .set('Accept-Language', 'en')
+      .send({ ...registerBody, nickname: '' });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body.message)).toContain('Names must be 1 to 20 characters');
   });
 
   it('send-code and password/reset respond 200 and reset returns no tokens', async () => {
@@ -217,7 +251,7 @@ describe('AuthController (HTTP) with a trusted service key', () => {
     const send = (path: string, body: object) => request(baseUrl).post(path).set(asVisitor('203.0.113.9')).send(body);
     const calls = [
       ...Array(4).fill(() => send('/api/auth/login', credentials)),
-      ...Array(2).fill(() => send('/api/auth/register', { email: 'a@example.com', code: '123456', password: 'Passw0rd1' })),
+      ...Array(2).fill(() => send('/api/auth/register', { email: 'a@example.com', code: '123456', password: 'Passw0rd1', nickname: '小明' })),
       ...Array(2).fill(() => send('/api/auth/email/send-code', { email: 'a@example.com', purpose: 'register' })),
       ...Array(2).fill(() => send('/api/auth/password/reset', { email: 'a@example.com', code: '123456', newPassword: 'NewPassw0rd2' })),
     ];

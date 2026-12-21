@@ -54,8 +54,8 @@ class FakeAuthNotifier extends AuthNotifier {
   }
 
   @override
-  Future<bool> register(String email, String code, String password) async {
-    calls.add('register:$email:$code:$password');
+  Future<bool> register(String email, String code, String password, String nickname) async {
+    calls.add('register:$email:$code:$password:$nickname');
     state = const AuthState(user: _user);
     return registerIsNew;
   }
@@ -287,6 +287,7 @@ void main() {
 
       await _enter(tester, 'register_email', 'alice@example.com');
       await _enter(tester, 'register_code', '123456');
+      await _enter(tester, 'register_nickname', '小明');
       await tester.tap(find.byKey(const Key('register_agree')));
       await tester.pump();
 
@@ -327,14 +328,69 @@ void main() {
 
       await _enter(tester, 'register_email', 'alice@example.com');
       await _enter(tester, 'register_code', '123456');
+      await _enter(tester, 'register_nickname', '小明');
       await _enter(tester, 'register_password', 'Passw0rd1');
       await tester.tap(find.byKey(const Key('register_agree')));
       await tester.pump();
       await tester.tap(find.byKey(const Key('register_submit')));
       await tester.pumpAndSettle();
 
-      expect(auth.calls, ['register:alice@example.com:123456:Passw0rd1']);
+      expect(auth.calls, ['register:alice@example.com:123456:Passw0rd1:小明']);
       expect(find.text('ONBOARDING PAGE'), findsOneWidget);
+    });
+
+    testWidgets('empty or too-long nickname is rejected with a prompt and sends nothing', (tester) async {
+      _tallScreen(tester);
+      final auth = FakeAuthNotifier();
+      await tester.pumpWidget(_pages(auth, initial: '/register'));
+      await _enter(tester, 'register_email', 'alice@example.com');
+      await _enter(tester, 'register_code', '123456');
+      await _enter(tester, 'register_password', 'Passw0rd1');
+      await tester.tap(find.byKey(const Key('register_agree')));
+      await tester.pump();
+
+      await _enter(tester, 'register_nickname', '   ');
+      await tester.tap(find.byKey(const Key('register_submit')));
+      await tester.pump();
+      expect(find.text('请输入昵称'), findsOneWidget);
+
+      await _enter(tester, 'register_nickname', 'x' * 21);
+      await tester.tap(find.byKey(const Key('register_submit')));
+      await tester.pump();
+      expect(find.text('昵称最多 20 个字符'), findsOneWidget);
+      expect(auth.calls, isEmpty);
+    });
+
+    testWidgets('get-code does not ask for a nickname', (tester) async {
+      _tallScreen(tester);
+      final auth = FakeAuthNotifier();
+      await tester.pumpWidget(_pages(auth, initial: '/register'));
+      await _enter(tester, 'register_email', 'alice@example.com');
+      await tester.tap(find.byKey(const Key('register_agree')));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('register_send_code')));
+      await tester.pump();
+
+      expect(auth.calls, ['sendCode:alice@example.com:register']);
+      expect(find.text('请输入昵称'), findsNothing);
+      await tester.pump(const Duration(seconds: 60));
+    });
+
+    testWidgets('the nickname handed to register is trimmed', (tester) async {
+      _tallScreen(tester);
+      final auth = FakeAuthNotifier();
+      await tester.pumpWidget(_pages(auth, initial: '/register'));
+      await _enter(tester, 'register_email', 'alice@example.com');
+      await _enter(tester, 'register_code', '123456');
+      await _enter(tester, 'register_nickname', '  小明 ');
+      await _enter(tester, 'register_password', 'Passw0rd1');
+      await tester.tap(find.byKey(const Key('register_agree')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('register_submit')));
+      await tester.pumpAndSettle();
+
+      expect(auth.calls, ['register:alice@example.com:123456:Passw0rd1:小明']);
     });
   });
 

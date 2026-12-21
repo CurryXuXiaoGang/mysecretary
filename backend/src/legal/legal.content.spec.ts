@@ -338,22 +338,22 @@ describe('用户协议：计费和退款', () => {
 });
 
 describe('协议版本', () => {
-  it('版本号比主分支已发布的 V1.4（2026-12-20）更晚，四份文档标记 V2.0 和同一个生效日期，并说明本次变化', () => {
-    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-21');
-    expect(LEGAL_CURRENT_VERSION > '2026-12-20').toBe(true);
+  it('版本号比主分支已发布的 V2.0（2026-12-21）更晚，四份文档标记 V2.1 和同一个生效日期，并说明本次变化', () => {
+    expect(LEGAL_CURRENT_VERSION).toBe('2026-12-22');
+    expect(LEGAL_CURRENT_VERSION > '2026-12-21').toBe(true);
     for (const name of ZH) {
       const html = read(name);
-      expect(html, name).toContain('V2.0');
-      expect(html, name).toContain('2026年12月21日');
-      expect(html, name).toContain('本次更新（V2.0）的主要变化');
-      expect(html, name).toContain('此前（V1.4）的主要变化');
+      expect(html, name).toContain('V2.1');
+      expect(html, name).toContain('2026年12月22日');
+      expect(html, name).toContain('本次更新（V2.1）的主要变化');
+      expect(html, name).toContain('此前（V2.0）的主要变化');
     }
     for (const name of EN) {
       const html = read(name);
-      expect(html, name).toContain('V2.0');
-      expect(html, name).toContain('December 21, 2026');
-      expect(html, name).toContain('Main changes in this update (V2.0)');
-      expect(html, name).toContain('Main changes in the previous update (V1.4)');
+      expect(html, name).toContain('V2.1');
+      expect(html, name).toContain('December 22, 2026');
+      expect(html, name).toContain('Main changes in this update (V2.1)');
+      expect(html, name).toContain('Main changes in the previous update (V2.0)');
     }
   });
 

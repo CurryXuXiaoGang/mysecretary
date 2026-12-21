@@ -4,6 +4,8 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { UsersService, UpdateSettingsDto } from './users.service';
 import { User } from './entities/user.entity';
 import { t } from '../i18n/messages';
+import { currentLanguage } from '../i18n/language-context';
+import { resolveAssistantName } from './assistant-name';
 
 @ApiTags('用户')
 @ApiBearerAuth()
@@ -20,6 +22,7 @@ export class UsersController {
       avatarUrl: user.avatarUrl,
       timezone: user.timezone,
       language: user.language,
+      assistantName: resolveAssistantName(user.assistantName, currentLanguage()),
       voiceReplyEnabled: user.voiceReplyEnabled,
       nightSummaryTime: user.nightSummaryTime,
       morningGreetingTime: user.morningGreetingTime,

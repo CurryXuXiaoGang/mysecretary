@@ -14,6 +14,7 @@ import '../../widgets/avatar_widget.dart';
 import '../../widgets/language_picker.dart';
 import 'delete_account_dialog.dart';
 import 'habit_dialog.dart';
+import 'name_dialog.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -59,6 +60,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     if (picked != null) {
       await ref.read(avatarProvider.notifier).setAiAvatar(picked);
     }
+  }
+
+  Future<void> _editNickname() {
+    return showNameDialog(
+      context,
+      title: context.l10n.settingsNicknameDialogTitle,
+      initial: ref.read(authProvider).user?.nickname ?? '',
+      onSave: (name) => ref.read(authProvider.notifier).updateSettings({'nickname': name}),
+    );
+  }
+
+  Future<void> _editAssistantName() {
+    return showNameDialog(
+      context,
+      title: context.l10n.settingsAssistantName,
+      initial: ref.read(authProvider).user?.assistantName ?? '',
+      onSave: (name) => ref.read(authProvider.notifier).updateSettings({'assistantName': name}),
+    );
   }
 
   @override
@@ -108,8 +127,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(user.nickname ?? l.settingsDefaultNickname,
-                                style: AppText.title.copyWith(color: c.textPrimary)),
+                            InkWell(
+                              key: const Key('settings-nickname'),
+                              onTap: _editNickname,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      (user.nickname == null || user.nickname!.isEmpty) ? l.settingsDefaultNickname : user.nickname!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.title.copyWith(color: c.textPrimary),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(Icons.edit_rounded, size: 14, color: c.textWeak),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 4),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -145,6 +181,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                       isAi: true,
                       onTap: _pickAiAvatar,
                     ),
+                    _buildNavTile(icon: Icons.badge_outlined,
+                        title: l.settingsAssistantName,
+                        subtitle: user.assistantName.isEmpty ? null : user.assistantName,
+                        onTap: _editAssistantName),
                     _buildSwitchTile(
                       icon: Icons.volume_up_rounded,
                       title: l.settingsVoiceReply,

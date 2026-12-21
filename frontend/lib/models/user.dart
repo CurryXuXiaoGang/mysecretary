@@ -1,6 +1,7 @@
 class AppUser {
   final String id;
   final String? nickname;
+  final String assistantName;
   final String? avatarUrl;
   final String timezone;
   final String language;
@@ -15,6 +16,7 @@ class AppUser {
   const AppUser({
     required this.id,
     this.nickname,
+    this.assistantName = '',
     this.avatarUrl,
     required this.timezone,
     this.language = 'zh',
@@ -30,6 +32,7 @@ class AppUser {
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
         id: json['id'] as String,
         nickname: json['nickname'] as String?,
+        assistantName: json['assistantName'] as String? ?? '',
         avatarUrl: json['avatarUrl'] as String?,
         timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
         language: json['language'] as String? ?? 'zh',
@@ -43,6 +46,8 @@ class AppUser {
       );
 
   AppUser copyWith({
+    String? nickname,
+    String? assistantName,
     String? timezone,
     String? language,
     bool? voiceReplyEnabled,
@@ -55,7 +60,8 @@ class AppUser {
   }) =>
       AppUser(
         id: id,
-        nickname: nickname,
+        nickname: nickname ?? this.nickname,
+        assistantName: assistantName ?? this.assistantName,
         avatarUrl: avatarUrl,
         timezone: timezone ?? this.timezone,
         language: language ?? this.language,
