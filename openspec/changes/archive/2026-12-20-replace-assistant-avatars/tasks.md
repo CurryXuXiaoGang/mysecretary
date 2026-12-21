@@ -1,3 +1,5 @@
+> 备注：2026-12-20 已随 PR #75 合并并发布（release `app-v1.0.0-68cc30b2`）。任务 5.2 的真机人工验证尚未做：飞行模式下选择器可用、旧版选 🚀 后升级显示默认头像、重启后保持所选头像、17–20 号办公图标在聊天里是否显得怪。做的时候勾掉 5.2；图标显得怪就换成别的中性人像，规格不用改。
+
 ## 1. 准备图片和声明
 
 - [x] 1.1 按 design.md 决策 3 的参数，用 DiceBear 接口（固定 `9.x`）导出除品牌图标以外的 19 张，即 `suit_1`–`suit_8`、`line_1`–`line_4`、`neutral_1`–`neutral_3`、`icon_briefcase`、`icon_clock`、`icon_pen`、`icon_laptop`，共 19 张 256×256 PNG，放进 `frontend/assets/images/avatars/`，文件名与标识一致。验证：目录下有这 19 个文件，用 `sips -g pixelWidth -g pixelHeight` 逐个检查均为 256×256，并逐张打开目检没有损坏或接口报错的内容。
