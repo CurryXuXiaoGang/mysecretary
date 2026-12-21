@@ -8,6 +8,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { ResolvedPageContext } from '../tasks/page-context';
 
 describe('claimsTaskChange（回复里是不是在声称任务已经办好）', () => {
   it.each([
@@ -142,6 +143,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
   let service: LlmService;
   let tasks: {
     createTask: ReturnType<typeof vi.fn>;
+    updateTask: ReturnType<typeof vi.fn>;
     getTaskById: ReturnType<typeof vi.fn>;
     getMonthTasks: ReturnType<typeof vi.fn>;
     undoLastChange: ReturnType<typeof vi.fn>;
@@ -162,6 +164,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
   beforeEach(async () => {
     tasks = {
       createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
+      updateTask: vi.fn(async () => ({ id: '101' })),
       getTaskById: vi.fn(async () => null),
       getMonthTasks: vi.fn(async () => []),
       undoLastChange: vi.fn(async () => ({ error: '没有可以撤销的修改' })),
@@ -192,9 +195,14 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     };
   });
 
-  async function run(message: string, history: Array<{ role: 'user' | 'assistant'; content: string }> = [], language: 'zh' | 'en' = 'zh') {
+  async function run(
+    message: string,
+    history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
+    language: 'zh' | 'en' = 'zh',
+    pageContext?: ResolvedPageContext,
+  ) {
     const frames: Array<Record<string, unknown>> = [];
-    for await (const raw of service.streamChat(user, message, history, undefined, language)) frames.push(JSON.parse(raw.replace(/^data: /, '').trim()));
+    for await (const raw of service.streamChat(user, message, history, undefined, language, pageContext)) frames.push(JSON.parse(raw.replace(/^data: /, '').trim()));
     const text = frames.filter((f) => f.type === 'text').map((f) => f.content).join('');
     return { frames, text };
   }
@@ -414,5 +422,55 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
 
     expect(text).toBe('排好了');
     expect(invokeCalls).toHaveLength(3);
+  });
+
+  describe('带页面上下文', () => {
+    const taskContext: ResolvedPageContext = {
+      kind: 'task',
+      task: {
+        id: '101', level: 4, title: '开会', periodStart: '2026-12-22', periodEnd: '2026-12-22',
+        startTime: '15:00', endTime: '16:00', estimatedDurationMin: null, status: 1, description: null, descriptionTruncated: false,
+      },
+      ancestors: [],
+    };
+    const updateArgs = { task_id: '101', start_time: '16:00', end_time: '17:00' };
+
+    it('上下文写进这一轮的系统提示词，任务编号可见', async () => {
+      script = [reply('你好')];
+
+      await run('这个改到 16 点', [], 'zh', taskContext);
+
+      const system = String((invokeCalls[0][0] as { content: unknown }).content);
+      expect(system).toContain('═══ 用户此刻正在看 ═══');
+      expect(system).toContain('[编号 101] 日级任务「开会」');
+    });
+
+    it('没有上下文时系统提示词里没有这个小节', async () => {
+      script = [reply('你好')];
+
+      await run('你好');
+
+      expect(String((invokeCalls[0][0] as { content: unknown }).content)).not.toContain('用户此刻正在看');
+    });
+
+    it('带上下文也不能没调用工具就说改好了：回复被拦下，模型被要求先动手', async () => {
+      script = [reply('改好了：\n· 开会 · 16:00-17:00'), callTool('update_task', updateArgs), reply('改好了：\n· 开会 · 16:00-17:00')];
+
+      const { text } = await run('改到 16 点', [], 'zh', taskContext);
+
+      expect(tasks.updateTask).toHaveBeenCalledTimes(1);
+      expect(text).toBe('改好了：\n· 开会 · 16:00-17:00');
+      expect(invokeCalls).toHaveLength(3);
+      expect(lastMessageText(invokeCalls[1])).toContain('没有调用任何工具');
+    });
+
+    it('带上下文，纠正之后模型仍然不动手：如实告诉用户没有成功，任务没有被改', async () => {
+      script = [reply('改好了'), reply('已经改好了')];
+
+      const { text } = await run('改到 16 点', [], 'zh', taskContext);
+
+      expect(tasks.updateTask).not.toHaveBeenCalled();
+      expect(text).toContain('没有真的操作成功');
+    });
   });
 });
