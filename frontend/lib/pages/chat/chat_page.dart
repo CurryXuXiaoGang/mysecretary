@@ -1,24 +1,23 @@
 import 'dart:async';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../l10n/app_language.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
 import '../../providers/calendar_provider.dart';
+import '../../providers/voice_reply_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/speech_output.dart';
 import '../../config/app_config.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
 import 'greetings.dart';
-import 'voice_locale.dart';
 import 'widgets/chat_message_list.dart';
+import 'widgets/chat_speaker.dart';
 import '../../services/voice/audio_capture.dart';
 import '../../services/voice/voice_connection.dart';
 import '../../services/voice/voice_draft.dart';
@@ -39,20 +38,16 @@ class ChatPage extends ConsumerStatefulWidget {
 class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver {
   final _scrollController = ScrollController();
   final _textController = TextEditingController();
-  final _tts = FlutterTts();
   final _capture = RecordAudioCapture();
   late final VoiceInputController _voice;
   StreamSubscription<VoiceOutcome>? _voiceOutcomes;
   final _draft = VoiceDraft();
   final _inputAreaKey = GlobalKey();
-  bool _voiceEnabled = true;
-  bool _historyLoaded = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _initTts();
     _voice = VoiceInputController(
       capture: _capture,
       connector: WebSocketVoiceConnector(voiceSocketUri(AppConfig.apiBaseUrl)),
@@ -83,42 +78,12 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     _voice.dispose();
     _capture.dispose();
     _textController.dispose();
-    _tts.stop();
     super.dispose();
-  }
-
-  Future<void> _initTts() async {
-    await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
-    await _tts.setSpeechRate(0.55);
-    await _tts.awaitSpeakCompletion(true);
-    if (Platform.isIOS) await _configureTtsAudioSession();
-    // user 可能还未加载，在 _onPageOpen 里再同步一次
-    _voiceEnabled = ref.read(authProvider).user?.voiceReplyEnabled ?? true;
-  }
-
-  // 录音会改动 iOS 的音频会话，每次录音结束后重设一次，朗读才能继续正常发声
-  Future<void> _configureTtsAudioSession() async {
-    await _tts.setSharedInstance(true);
-    await _tts.setIosAudioCategory(
-      IosTextToSpeechAudioCategory.playback,
-      [
-        IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-        IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-        IosTextToSpeechAudioCategoryOptions.mixWithOthers,
-        IosTextToSpeechAudioCategoryOptions.defaultToSpeaker,
-      ],
-      IosTextToSpeechAudioMode.defaultMode,
-    );
   }
 
   Future<void> _onPageOpen() async {
     final chat = ref.read(chatProvider.notifier);
     await chat.loadHistory(refresh: true);
-    _historyLoaded = true;
-
-    // 用户加载完后同步语音开关状态
-    final user = ref.read(authProvider).user;
-    if (mounted) setState(() => _voiceEnabled = user?.voiceReplyEnabled ?? true);
 
     // 触发日历同步
     ref.read(calendarProvider.notifier).syncTodayIfNeeded();
@@ -212,7 +177,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
 
   void _onVoiceStart() {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    unawaited(_tts.stop());
+    unawaited(ref.read(speechOutputProvider).stop());
     _draft.start(_textController.text);
     unawaited(_voice.begin());
   }
@@ -224,7 +189,7 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
   }
 
   void _onVoiceOutcome(VoiceOutcome outcome) {
-    if (Platform.isIOS) unawaited(_configureTtsAudioSession());
+    unawaited(ref.read(speechOutputProvider).reconfigureAudioSession());
     if (!mounted) return;
     final l = context.l10n;
     switch (outcome) {
@@ -258,31 +223,12 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     if (state != AppLifecycleState.resumed) unawaited(_voice.cancel());
   }
 
-  Future<void> _speak(String text) async {
-    await _tts.setLanguage(speechLocaleOf(AppLanguage.current));
-    await _tts.speak(text);
-  }
-
-  void _toggleVoice() {
-    setState(() => _voiceEnabled = !_voiceEnabled);
-    if (!_voiceEnabled) _tts.stop();
-    ref.read(authProvider.notifier).updateSettings({'voiceReplyEnabled': _voiceEnabled});
-  }
-
   @override
   Widget build(BuildContext context) {
     final chatState = ref.watch(chatProvider);
     final c = context.colors;
 
-    ref.listen(chatProvider, (prev, next) {
-      // 用 pendingSpeech 触发 TTS，确保播报的是刚收到的回复
-      if (_historyLoaded && _voiceEnabled && next.pendingSpeech != null && next.pendingSpeech != prev?.pendingSpeech) {
-        _speak(next.pendingSpeech!);
-        ref.read(chatProvider.notifier).consumePendingSpeech();
-      }
-    });
-
-    final user = ref.watch(authProvider).user;
+    final voiceEnabled = ref.watch(voiceReplyProvider);
     final billing = ref.watch(billingProvider);
     // Disable input only when balance is known to be 0 (null = still loading = allow)
     final isInputDisabled = billing != null && billing.balance == 0;
@@ -313,15 +259,17 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
         ),
         actions: [
           IconButton(
-            icon: Icon(_voiceEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                color: _voiceEnabled ? c.primary : c.textWeak),
-            onPressed: _toggleVoice,
-            tooltip: _voiceEnabled ? context.l10n.chatTtsOff : context.l10n.chatTtsOn,
+            icon: Icon(voiceEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                color: voiceEnabled ? c.primary : c.textWeak),
+            onPressed: () => ref.read(voiceReplyProvider.notifier).toggle(),
+            tooltip: voiceEnabled ? context.l10n.chatTtsOff : context.l10n.chatTtsOn,
           ),
         ],
       ),
       body: Column(
         children: [
+          // 没有界面：回复完成后把它读出来，聊天页一打开就把朗读引擎准备好
+          const ChatSpeaker(warmUp: true, child: SizedBox.shrink()),
           if (isInputDisabled || chatState.errorCode == 'insufficient_credits')
             _InsufficientCreditsBanner(
               onTap: () => context.push('/billing'),
