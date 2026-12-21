@@ -38,7 +38,6 @@ export class PluginOAuthController {
       const result = await this.connectionService.handleCallback({ code, state, error });
       const lang = result.language;
 
-      const title = t('plugin.connect.title', {}, lang);
       const backLabel = t('plugin.connect.back', {}, lang);
 
       // Resolve the localised service name for {service} placeholders.
@@ -51,6 +50,9 @@ export class PluginOAuthController {
           service = pick(provider.account.serviceName, lang);
         }
       }
+
+      // Title must be computed AFTER service is known so {service} is replaced.
+      const title = t('plugin.connect.title', { service }, lang);
 
       let message: string;
       if (result.ok) {

@@ -346,6 +346,28 @@ describe.skipIf(!ds)('GET /api/plugins/oauth/callback', () => {
     expect(res.text).not.toContain('已连接');
   });
 
+  // ── F7：HTML <title> 不含字面量 {service} ──────────────────────────────────
+
+  it('F7：成功回调页面 <title> 包含服务名"测试服务"，不含字面量 {service}', async () => {
+    const state = await insertState(ds!, zhUserId);
+    const res = await request(ctx.baseUrl).get(
+      `/api/plugins/oauth/callback?code=test-code&state=${state}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('<title>连接测试服务</title>');
+    expect(res.text).not.toContain('{service}');
+  });
+
+  it('F7：失败回调页面同样不含字面量 {service}', async () => {
+    // 过期 state 触发 linkExpired（catch 分支）
+    const state = await insertState(ds!, zhUserId, { expiresOffset: -60_000 });
+    const res = await request(ctx.baseUrl).get(
+      `/api/plugins/oauth/callback?code=test-code&state=${state}`,
+    );
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain('{service}');
+  });
+
   // ── F1：重连时 onConnected 失败不破坏原有连接行 ──────────────────────────────
 
   it('重连时 onConnected 抛错，原有的 needs_reauth 行保持不变（不被删除）', async () => {
