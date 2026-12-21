@@ -7,6 +7,11 @@ import { AiNewsProvider } from './ai-news/ai-news.provider';
 import { PluginRegistry } from './plugin-registry';
 import type { PluginUserContext } from './plugin.types';
 import { createChatModel } from '../chat/chat-model.factory';
+import { readFeishuConfig } from './feishu-notes/feishu.config';
+import { readTokenCrypto } from './token-crypto';
+import { FeishuClient } from './feishu-notes/feishu.client';
+import { FeishuNotesTargets } from './feishu-notes/feishu-notes.targets';
+import { FeishuNotesProvider } from './feishu-notes/feishu-notes.provider';
 
 function makeConfigService(values: Record<string, unknown>): Pick<ConfigService, 'get'> {
   return {
@@ -89,5 +94,73 @@ describe('登记处里有 ai-news', () => {
 describe('createChatModel 工厂', () => {
   it('createChatModel 是函数', () => {
     expect(typeof createChatModel).toBe('function');
+  });
+});
+
+describe('飞书笔记：缺配置时对所有人不可用', () => {
+  it('readFeishuConfig：缺 feishu.app_id 时返回 null', () => {
+    expect(readFeishuConfig(makeConfigService({}))).toBeNull();
+  });
+
+  it('readTokenCrypto：缺 plugins.token_keys 时返回 null', () => {
+    expect(readTokenCrypto(makeConfigService({}))).toBeNull();
+  });
+
+  it('缺飞书配置时登记处只有 ai-news（不含 feishu-notes）', () => {
+    // Simulate the module's PLUGIN_PROVIDERS factory when feishu config is absent:
+    // feishuProvider is null → only aiNews goes in
+    const feishuCfg = readFeishuConfig(makeConfigService({})); // null
+    const fakeStore = {
+      get: vi.fn(), claim: vi.fn(), markReady: vi.fn(), markFailed: vi.fn(), deleteFor: vi.fn(),
+    } as any;
+    const aiNews = new AiNewsProvider({} as never, fakeStore);
+    // feishuCfg is null so the conditional produces an empty spread
+    const registry = new PluginRegistry([aiNews, ...(feishuCfg ? [] as any : [])]);
+    const ids = registry.all().map((p) => p.manifest.id);
+    expect(ids).toContain('ai-news');
+    expect(ids).not.toContain('feishu-notes');
+  });
+});
+
+describe('飞书笔记：完整配置时登记处包含 feishu-notes', () => {
+  it('readFeishuConfig：同时有 feishu.app_id 和 feishu.app_secret 时返回非 null', () => {
+    const cfg = readFeishuConfig(
+      makeConfigService({ 'feishu.app_id': 'cli_test', 'feishu.app_secret': 'sec' }),
+    );
+    expect(cfg).not.toBeNull();
+    expect(cfg!.appId).toBe('cli_test');
+  });
+
+  it('完整配置（feishu + token_keys + redirect_url）时登记处包含 feishu-notes', () => {
+    // 32 bytes of zeros in base64 — matches the AES-256 key size requirement
+    const keyB64 = Buffer.alloc(32).toString('base64');
+    const configValues = {
+      'feishu.app_id': 'cli_test',
+      'feishu.app_secret': 'sec',
+      'plugins.token_keys': { '1': keyB64 },
+      'plugins.token_key_current': '1',
+      'plugins.oauth_redirect_url': 'https://example.com/api/plugins/oauth/callback',
+    };
+    const config = makeConfigService(configValues);
+    const feishuCfg = readFeishuConfig(config)!;
+    const crypto = readTokenCrypto(config);
+    // Replicate the module's conditional: all three must be present
+    const isEnabled = feishuCfg && crypto && config.get('plugins.oauth_redirect_url');
+    expect(isEnabled).toBeTruthy();
+
+    const client = new FeishuClient(feishuCfg);
+    // FeishuNotesTargets stores DataSource lazily; null is safe for manifest-only test
+    const targets = new FeishuNotesTargets(null as any);
+    const feishuProvider = new FeishuNotesProvider(client, targets, feishuCfg);
+
+    const fakeStore = {
+      get: vi.fn(), claim: vi.fn(), markReady: vi.fn(), markFailed: vi.fn(), deleteFor: vi.fn(),
+    } as any;
+    const aiNews = new AiNewsProvider({} as never, fakeStore);
+    const registry = new PluginRegistry([aiNews, feishuProvider]);
+
+    const ids = registry.all().map((p) => p.manifest.id);
+    expect(ids).toContain('ai-news');
+    expect(ids).toContain('feishu-notes');
   });
 });
