@@ -232,6 +232,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'That\'s too long. Shorten it or split it into a few messages.';
 
   @override
+  String get inlineChatExpand => 'Expand chat';
+
+  @override
+  String get inlineChatCollapse => 'Collapse chat';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return 'Release to finish, swipe up to cancel · ${seconds}s';
   }

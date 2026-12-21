@@ -224,6 +224,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatTooLong => '内容太长，请精简或分成几条说';
 
   @override
+  String get inlineChatExpand => '展开对话';
+
+  @override
+  String get inlineChatCollapse => '收起对话';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return '松开完成，上滑取消 · ${seconds}s';
   }

@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/chat_context.dart';
+import 'package:mysecretary/models/credit_balance.dart';
+import 'package:mysecretary/pages/chat/widgets/inline_chat.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/providers/billing_provider.dart';
+import 'package:mysecretary/providers/chat_provider.dart';
+import 'package:mysecretary/services/speech_output.dart';
+import 'package:mysecretary/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/billing_fakes.dart';
+import 'support/chat_fakes.dart';
+import 'support/english_render.dart';
+import 'support/l10n_host.dart';
+
+class _Balance extends BillingNotifier {
+  _Balance(int balance) : super(FakeBillingApi()) {
+    state = CreditBalance(balance: balance, estimatedReplies: 0);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeChatNotifier chat;
+  late RecordingAuth auth;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    chat = FakeChatNotifier();
+    auth = RecordingAuth();
+  });
+
+  final panel = find.byKey(const Key('inline-chat-panel'));
+  final handle = find.byKey(const Key('inline-chat-handle'));
+  final input = find.byKey(const Key('chat-input'));
+  final send = find.byKey(const Key('chat-send'));
+
+  // 回复进行中发送键是不停转的圈，pumpAndSettle 永远等不到安静；所以统一按时间推进，动画 200 毫秒足够
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  Future<void> pumpInline(WidgetTester tester, {int balance = 50, Locale locale = testZh, Key? key}) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        chatProvider.overrideWith((ref) => chat),
+        authProvider.overrideWith((ref) => auth),
+        billingProvider.overrideWith((ref) => _Balance(balance)),
+        speechOutputProvider.overrideWithValue(FakeSpeech()),
+      ],
+      child: testMaterialApp(
+        theme: AppTheme.light,
+        locale: locale,
+        home: Scaffold(
+          body: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              key: key,
+              children: [
+                const Expanded(child: Center(child: Text('page content'))),
+                InlineChat(
+                  hintText: locale == testZh ? '跟秘书说说这一天…' : 'Tell your secretary about this day…',
+                  maxPanelHeight: constraints.maxHeight * 0.5,
+                  contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 22)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ));
+    await settle(tester);
+  }
+
+  double panelHeight(WidgetTester tester) => tester.getSize(panel).height;
+
+  testWidgets('进入页面：输入条在，占位文字是页面给的，面板收起（高度 0）', (tester) async {
+    await pumpInline(tester);
+
+    expect(input, findsOneWidget);
+    expect(tester.widget<TextField>(input).decoration!.hintText, '跟秘书说说这一天…');
+    expect(handle, findsOneWidget);
+    expect(panelHeight(tester), 0);
+    expect(find.text('page content'), findsOneWidget);
+  });
+
+  testWidgets('发送后自动展开成半屏：上半屏的内容仍然可见，消息带着页面上下文发出去', (tester) async {
+    chat.emit(ChatState(messages: [chatMessage('1', '之前聊过的话')]));
+    await pumpInline(tester);
+
+    await tester.enterText(input, '把会议挪到下午');
+    await tester.tap(send);
+    await settle(tester);
+
+    expect(chat.sent.single.content, '把会议挪到下午');
+    expect(chat.sent.single.context, ChatContext.calendar(DateTime(2026, 12, 22)));
+    final content = tester.getSize(find.byType(LayoutBuilder).first).height;
+    expect(panelHeight(tester), closeTo(content / 2, 1));
+    expect(find.text('之前聊过的话'), findsOneWidget);
+    expect(find.text('page content'), findsOneWidget);
+  });
+
+  testWidgets('面板里是同一段对话：新来的回复也在面板里', (tester) async {
+    await pumpInline(tester);
+    await tester.tap(handle);
+    await settle(tester);
+
+    chat.emit(ChatState(messages: [chatMessage('1', '改好了：\n· 开会 · 16:00-17:00')]));
+    await settle(tester);
+
+    expect(find.text('开会'), findsOneWidget);
+    expect(find.text('16:00-17:00'), findsOneWidget);
+  });
+
+  testWidgets('不发送也能展开查看对话，再点一次收起；输入条一直在', (tester) async {
+    await pumpInline(tester);
+
+    await tester.tap(handle);
+    await settle(tester);
+    expect(panelHeight(tester), greaterThan(100));
+    expect(chat.sent, isEmpty);
+
+    await tester.tap(handle);
+    await settle(tester);
+    expect(panelHeight(tester), 0);
+    expect(input, findsOneWidget);
+  });
+
+  testWidgets('收起按钮收起面板；收起不会打断正在进行的回复，再展开能看到回复', (tester) async {
+    chat.emit(const ChatState(isStreaming: true, streamingContent: '正在改时间'));
+    await pumpInline(tester);
+    await tester.tap(handle);
+    await settle(tester);
+    expect(find.text('正在改时间▌'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('inline-chat-collapse')));
+    await settle(tester);
+    expect(panelHeight(tester), 0);
+    expect(chat.state.isStreaming, isTrue);
+
+    await tester.tap(handle);
+    await settle(tester);
+    expect(find.text('正在改时间▌'), findsOneWidget);
+  });
+
+  testWidgets('展开时聊天记录还没加载：先加载；已经有记录：不重复加载', (tester) async {
+    await pumpInline(tester);
+    await tester.tap(handle);
+    await settle(tester);
+    expect(chat.loadHistoryCalls, 1);
+
+    chat.emit(ChatState(messages: [chatMessage('1', '有记录')]));
+    await tester.tap(handle); // 收起
+    await settle(tester);
+    await tester.tap(handle); // 再展开
+    await settle(tester);
+    expect(chat.loadHistoryCalls, 1);
+  });
+
+  testWidgets('每次进入页面默认收起；打开页面不会往对话里添加任何消息', (tester) async {
+    await pumpInline(tester, key: const ValueKey('first'));
+    await tester.tap(handle);
+    await settle(tester);
+    expect(panelHeight(tester), greaterThan(100));
+
+    await tester.pumpWidget(const SizedBox());
+    chat = FakeChatNotifier();
+    auth = RecordingAuth();
+    await pumpInline(tester, key: const ValueKey('second'));
+
+    expect(panelHeight(tester), 0);
+    expect(chat.state.messages, isEmpty);
+  });
+
+  testWidgets('面板头部：空闲「随时为您服务」，回复中「正在思考…」，联网时显示进度', (tester) async {
+    await pumpInline(tester);
+    await tester.tap(handle);
+    await settle(tester);
+    expect(find.text('随时为您服务'), findsOneWidget);
+
+    chat.emit(const ChatState(isStreaming: true));
+    await tester.pump();
+    expect(find.text('正在思考…'), findsOneWidget);
+
+    chat.emit(const ChatState(isStreaming: true, statusMessage: '正在联网查资料（消耗 15 点）…'));
+    await tester.pump();
+    expect(find.text('正在联网查资料（消耗 15 点）…'), findsOneWidget);
+  });
+
+  testWidgets('面板头部的朗读开关就是聊天页那个设置：点一下关掉并保存', (tester) async {
+    await pumpInline(tester);
+    await tester.tap(handle);
+    await settle(tester);
+    expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('inline-chat-voice-toggle')));
+    await settle(tester);
+
+    expect(find.byIcon(Icons.volume_off_rounded), findsOneWidget);
+    expect(auth.saved, [
+      {'voiceReplyEnabled': false}
+    ]);
+  });
+
+  testWidgets('余额为 0：输入条上方显示余额不足横幅，输入框禁用', (tester) async {
+    await pumpInline(tester, balance: 0);
+
+    expect(find.text('点数不足，点击充值继续使用'), findsOneWidget);
+    expect(tester.widget<TextField>(input).enabled, isFalse);
+  });
+
+  testWidgets('英文：展开后的界面没有汉字', (tester) async {
+    chat.emit(ChatState(messages: [chatMessage('1', 'Moved it to 16:00.')]));
+    await pumpInline(tester, locale: testEn);
+    await tester.tap(handle);
+    await settle(tester);
+
+    expectNoCjk(tester);
+  });
+}

@@ -506,6 +506,18 @@ abstract class AppLocalizations {
   /// **'内容太长，请精简或分成几条说'**
   String get chatTooLong;
 
+  /// No description provided for @inlineChatExpand.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开对话'**
+  String get inlineChatExpand;
+
+  /// No description provided for @inlineChatCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起对话'**
+  String get inlineChatCollapse;
+
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:

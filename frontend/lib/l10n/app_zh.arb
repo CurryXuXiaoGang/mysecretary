@@ -106,6 +106,8 @@
   "chatInputHintNoCredits": "点数不足，请先充值",
   "chatNoCreditsBanner": "点数不足，点击充值继续使用",
   "chatTooLong": "内容太长，请精简或分成几条说",
+  "inlineChatExpand": "展开对话",
+  "inlineChatCollapse": "收起对话",
   "voiceStatusRecording": "松开完成，上滑取消 · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {

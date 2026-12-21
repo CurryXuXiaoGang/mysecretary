@@ -106,6 +106,8 @@
   "chatInputHintNoCredits": "Not enough points. Top up first.",
   "chatNoCreditsBanner": "Out of points. Tap to top up and keep going.",
   "chatTooLong": "That's too long. Shorten it or split it into a few messages.",
+  "inlineChatExpand": "Expand chat",
+  "inlineChatCollapse": "Collapse chat",
   "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {
