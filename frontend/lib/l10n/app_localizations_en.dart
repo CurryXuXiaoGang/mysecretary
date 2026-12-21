@@ -1223,4 +1223,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkOpenFailed => 'Couldn\'t open this link';
+
+  @override
+  String pluginConnect(String service) {
+    return 'Agree and connect $service';
+  }
+
+  @override
+  String pluginConnected(String service) {
+    return 'Connected to $service';
+  }
+
+  @override
+  String get pluginDisconnect => 'Disconnect';
+
+  @override
+  String pluginDisconnectConfirm(String service) {
+    return 'After disconnecting, the assistant can no longer read or write in your $service. Content already saved there will not be deleted. To revoke access completely, do it in $service.';
+  }
 }

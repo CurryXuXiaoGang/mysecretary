@@ -275,6 +275,17 @@ class ApiService implements BillingApi {
         .toList();
   }
 
+  /// 发起插件账号连接授权，返回飞书授权地址
+  Future<String> startPluginConnection(String id) async {
+    final resp = await _dio.post('/plugins/$id/connection/start');
+    return (resp.data as Map<String, dynamic>)['authorizeUrl'] as String;
+  }
+
+  /// 断开插件账号连接（幂等）
+  Future<void> disconnectPlugin(String id) async {
+    await _dio.delete('/plugins/$id/connection');
+  }
+
   // ---- Chat ----
 
   Future<List<ChatMessage>> getChatHistory({String? beforeId, int limit = 20}) async {

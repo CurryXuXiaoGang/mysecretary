@@ -1131,4 +1131,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get linkOpenFailed => '打不开这个链接';
+
+  @override
+  String pluginConnect(String service) {
+    return '同意并连接$service';
+  }
+
+  @override
+  String pluginConnected(String service) {
+    return '已连接$service';
+  }
+
+  @override
+  String get pluginDisconnect => '断开连接';
+
+  @override
+  String pluginDisconnectConfirm(String service) {
+    return '断开后秘书不能再读写你在$service里的内容，已经存进去的不会被删除。要彻底取消授权，请到$service里操作。';
+  }
 }

@@ -541,5 +541,30 @@
   "pluginCannotDo": "它碰不到",
   "pluginDailyCardLabel": "每日卡片",
   "pluginOpenPlugin": "打开插件",
-  "linkOpenFailed": "打不开这个链接"
+  "linkOpenFailed": "打不开这个链接",
+  "pluginConnect": "同意并连接{service}",
+  "@pluginConnect": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginConnected": "已连接{service}",
+  "@pluginConnected": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginDisconnect": "断开连接",
+  "pluginDisconnectConfirm": "断开后秘书不能再读写你在{service}里的内容，已经存进去的不会被删除。要彻底取消授权，请到{service}里操作。",
+  "@pluginDisconnectConfirm": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  }
 }
