@@ -54,7 +54,7 @@ class _InlineChatState extends ConsumerState<InlineChat> {
     if (value) {
       // 比如从通知直接打开详情页，聊天记录还没加载过：先加载最近的消息
       final chat = ref.read(chatProvider);
-      if (chat.messages.isEmpty && !chat.isLoading) {
+      if (chat.messages.isEmpty && chat.hasMore && !chat.isLoading) {
         ref.read(chatProvider.notifier).loadHistory(refresh: true);
       }
     }

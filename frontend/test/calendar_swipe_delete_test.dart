@@ -190,7 +190,7 @@ void main() {
     expect(notifier.state.calendarMarks.containsKey(todayKey), isFalse);
   });
 
-  testWidgets('点卡片其余部分仍然进入详情；勾选圈仍然只管勾选', (tester) async {
+  testWidgets('勾选圈仍然只管勾选：点它不会触发删除', (tester) async {
     await pumpCalendar(tester, two());
 
     await tester.tap(find.byKey(const ValueKey('task-check-a')));

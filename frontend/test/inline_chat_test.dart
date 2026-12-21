@@ -163,6 +163,21 @@ void main() {
     expect(chat.loadHistoryCalls, 1);
   });
 
+  testWidgets('展开后加载返回空列表（hasMore=false）：收起再展开不重复请求历史', (tester) async {
+    await pumpInline(tester);
+    await tester.tap(handle); // 第一次展开 → 触发加载
+    await settle(tester);
+    expect(chat.loadHistoryCalls, 1);
+
+    // 模拟加载完成：0 条消息，hasMore=false（空对话，没有更多了）
+    chat.emit(const ChatState(messages: [], hasMore: false));
+    await tester.tap(handle); // 收起
+    await settle(tester);
+    await tester.tap(handle); // 再展开：消息仍然为空，但 hasMore=false，不应再请求
+    await settle(tester);
+    expect(chat.loadHistoryCalls, 1); // 不重复加载
+  });
+
   testWidgets('每次进入页面默认收起；打开页面不会往对话里添加任何消息', (tester) async {
     await pumpInline(tester, key: const ValueKey('first'));
     await tester.tap(handle);

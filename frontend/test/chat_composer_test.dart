@@ -226,6 +226,9 @@ void main() {
       connector.connections.single.serverSends(const VoiceDone('一开会', 'stop'));
       await advance(tester);
       await advance(tester);
+
+      // VoiceDone 提交后，输入框最终文字是底稿加最终识别结果
+      expect(field(tester).controller!.text, '下周一开会');
     });
 
     testWidgets('上滑取消：输入框回到按下之前的文字，不发送', (tester) async {
