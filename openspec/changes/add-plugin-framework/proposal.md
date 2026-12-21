@@ -68,5 +68,5 @@
   - 插件相关的界面文字进 `lib/l10n/app_zh.arb`、`app_en.arb`。
 - 文档：`docs/architecture.md`、`docs/agent-architecture.md`（工具目录、插件卡片）、`docs/database.md`（新表）、`docs/configuration.md`、`README.md` 的功能概览。
 - 依赖：`add-web-search` 和 `add-ui-i18n-language` 已经合入 main，本变更归档时要排在它们之后。
-- 协议：隐私政策补上插件信息（安装记录、每日AI新闻的新闻摘要、DeepSeek 也用于挑新闻），用户协议的服务清单加上插件；两份协议升到 V2.1（`LEGAL_CURRENT_VERSION` = `2026-12-22`）。上线后所有用户下次打开 App 都要重新确认一次，这一步收不回。
+- 协议：隐私政策补上插件信息（安装记录、每日AI新闻的新闻摘要、DeepSeek 也用于挑新闻），用户协议的服务清单加上插件；两份协议升到 V2.2（`LEGAL_CURRENT_VERSION` = `2026-12-23`，叠加在 main 的 #78 先发布的 V2.1 之上）。上线后所有用户下次打开 App 都要重新确认一次，这一步收不回。
 - 上线：先发后端（含迁移和权限），再发客户端。老客户端解析历史消息时忽略不认识的 `pluginCards` 字段，只显示文字，不受影响。
