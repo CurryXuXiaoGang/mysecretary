@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'services/api_service.dart';
 import 'services/legal_service.dart';
 import 'providers/auth_provider.dart';
+import 'providers/plugins_provider.dart';
 import 'providers/task_reminder_provider.dart';
 import 'services/task_reminder/task_reminder_scheduler.dart';
 import 'widgets/pending_task_opener.dart';
@@ -58,13 +59,37 @@ Future<void> main() async {
   runApp(UncontrolledProviderScope(container: container, child: const MySecretaryApp()));
 }
 
-class MySecretaryApp extends ConsumerWidget {
+class MySecretaryApp extends ConsumerStatefulWidget {
   final String initialLocation;
 
   const MySecretaryApp({super.key, this.initialLocation = '/chat'});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MySecretaryApp> createState() => _MySecretaryAppState();
+}
+
+class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
+    if (lifecycleState == AppLifecycleState.resumed && ref.read(authProvider).isLoggedIn) {
+      ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     // 登录态从"已登录"变成"未登录"（比如会话在别处被撤销）时让路由重新判断一次；
     // 否则要等下一次页面跳转，用户才会被带回登录页。
     final authLoggedOut = ValueNotifier<int>(0);
@@ -82,7 +107,7 @@ class MySecretaryApp extends ConsumerWidget {
 
     final router = GoRouter(
       refreshListenable: authLoggedOut,
-      initialLocation: initialLocation,
+      initialLocation: widget.initialLocation,
       redirect: (context, state) async {
         final authState = ref.read(authProvider);
         final loc = state.uri.path;
