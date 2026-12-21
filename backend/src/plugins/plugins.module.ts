@@ -12,6 +12,9 @@ import { BillingModule } from '../billing/billing.module';
 import { CreditService } from '../billing/credit.service';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { AiNewsDigest } from './ai-news/entities/ai-news-digest.entity';
+import { PluginConnection } from './entities/plugin-connection.entity';
+import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
+import { FeishuNotesTarget } from './feishu-notes/entities/feishu-notes-target.entity';
 import { readAiNewsConfig } from './ai-news/ai-news.config';
 import { AiNewsCandidates, createAiNewsFileReader } from './ai-news/ai-news.source';
 import { AiNewsDigestStore } from './ai-news/ai-news.digest';
@@ -26,7 +29,7 @@ const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PluginInstallation, AiNewsDigest]),
+    TypeOrmModule.forFeature([PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget]),
     BillingModule,
   ],
   controllers: [PluginsController],

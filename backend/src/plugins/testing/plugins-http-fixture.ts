@@ -11,13 +11,16 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { User } from '../../users/entities/user.entity';
 import { AiNewsDigest } from '../ai-news/entities/ai-news-digest.entity';
 import { PluginInstallation } from '../entities/plugin-installation.entity';
+import { PluginConnection } from '../entities/plugin-connection.entity';
+import { PluginOAuthState } from '../entities/plugin-oauth-state.entity';
+import { FeishuNotesTarget } from '../feishu-notes/entities/feishu-notes-target.entity';
 import { PluginInstallationsService } from '../plugin-installations.service';
 import { PluginRegistry } from '../plugin-registry';
 import { PluginRuntime } from '../plugin-runtime';
 import { PLUGIN_PROVIDERS, type PluginProvider } from '../plugin.types';
 import { PluginsController } from '../plugins.controller';
 
-export const PLUGINS_ENTITIES = [User, PluginInstallation, AiNewsDigest];
+export const PLUGINS_ENTITIES = [User, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget];
 
 // 用线上同款的 HTTP 配置和真实全局登录守卫起一个仅含插件控制器的应用
 // providers：传入的假插件方列表，注入为 PLUGIN_PROVIDERS

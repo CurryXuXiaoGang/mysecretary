@@ -14,6 +14,9 @@ import { VerificationCode } from '../../auth/entities/verification-code.entity';
 import { UserFeedback } from '../../feedback/entities/user-feedback.entity';
 import { PluginInstallation } from '../../plugins/entities/plugin-installation.entity';
 import { AiNewsDigest } from '../../plugins/ai-news/entities/ai-news-digest.entity';
+import { PluginConnection } from '../../plugins/entities/plugin-connection.entity';
+import { PluginOAuthState } from '../../plugins/entities/plugin-oauth-state.entity';
+import { FeishuNotesTarget } from '../../plugins/feishu-notes/entities/feishu-notes-target.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, VerificationCode, UserFeedback, PluginInstallation, AiNewsDigest];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, VerificationCode, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget];
