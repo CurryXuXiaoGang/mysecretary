@@ -6,11 +6,11 @@
 
 | 层 | 选型 |
 |---|---|
-| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts（朗读）、record（麦克风 PCM 流）、web_socket_channel（语音转写连接）、webview_flutter（协议页）、tobias（支付宝 SDK，仅 Android） |
+| 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts（朗读）、record（麦克风 PCM 流）、web_socket_channel（语音转写连接）、webview_flutter（协议页）、url_launcher（在系统浏览器打开链接）、tobias（支付宝 SDK，仅 Android） |
 | 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
-| 外部服务 | AWS SES（验证码邮件）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`） |
+| 外部服务 | AWS SES（验证码邮件）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
 | 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
 | 部署 | bash 脚本 + CloudFormation（三个栈，第三个是可选的错误分诊）、Docker |
 | 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
@@ -29,6 +29,7 @@ flowchart LR
     API["NestJS 后端<br/>(Fargate)"]
     DB[("RDS PostgreSQL")]
     SES["SES"]
+    S3["S3（ai-daily 桶）"]
   end
   LLM["DeepSeek / Claude"]
   Search["Tavily 搜索（可选）"]
@@ -43,6 +44,7 @@ flowchart LR
   App -- "拉起支付" --> Pay
   Alipay -- "异步通知" --> ALB
   API -- "下单 / 查询 / 退款" --> Alipay
+  API -- "读新闻数据（只读）" --> S3
 ```
 
 界面和助手支持中文和英文（`zh` / `en`），App 在设置页和登录页提供语言切换入口，助手按请求语言回复。
@@ -71,6 +73,7 @@ flowchart LR
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
 | `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
+| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点 |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 
@@ -86,6 +89,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
 | 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
+| 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards` |
 | 运维 | `GET /health`（根路径，无前缀） |
 
 ## 4. 登录与会话

@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/plugins_provider.dart';
 import '../../providers/language_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/api_service.dart';
@@ -195,6 +196,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                     _buildNavTile(icon: Icons.psychology_alt_rounded,
                         title: l.settingsHabit, subtitle: l.settingsHabitHint,
                         onTap: () => showHabitDialog(context, load: ApiService().getHabit, clear: ApiService().clearHabit)),
+                  ]),
+                  const SizedBox(height: 12),
+
+                  _buildSection(context, l.pluginsTitle, [
+                    _buildNavTile(
+                      icon: Icons.extension_rounded,
+                      title: l.pluginsInstalledTitle,
+                      subtitle:
+                          l.pluginsInstalledCount(ref.watch(pluginsProvider).installed.length),
+                      onTap: () => context.push('/settings/plugins'),
+                    ),
                   ]),
                   const SizedBox(height: 12),
 

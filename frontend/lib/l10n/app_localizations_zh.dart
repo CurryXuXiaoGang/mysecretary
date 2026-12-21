@@ -1070,4 +1070,65 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get refundRule4 => '点数先使用赠送的，再按充值时间由早到晚使用。';
+
+  @override
+  String get pluginsTitle => '插件';
+
+  @override
+  String get pluginsEmpty => '还没有安装插件';
+
+  @override
+  String get pluginsAll => '全部插件';
+
+  @override
+  String get pluginsManage => '管理插件';
+
+  @override
+  String get pluginsInstalledTitle => '已安装的插件';
+
+  @override
+  String pluginsInstalledCount(int count) {
+    return '$count 个插件';
+  }
+
+  @override
+  String get pluginInstall => '安装';
+
+  @override
+  String get pluginInstalled => '已安装';
+
+  @override
+  String get pluginOpen => '打开';
+
+  @override
+  String get pluginUninstall => '卸载';
+
+  @override
+  String pluginUninstallTitle(String name) {
+    return '卸载 $name';
+  }
+
+  @override
+  String get pluginUninstallConfirm => '卸载后，这个插件为你保存的数据会被删除';
+
+  @override
+  String get pluginNeedsAccount => '需要连接账号';
+
+  @override
+  String get pluginDataLocation => '数据存在哪';
+
+  @override
+  String get pluginWillDo => '它会';
+
+  @override
+  String get pluginCannotDo => '它碰不到';
+
+  @override
+  String get pluginDailyCardLabel => '每日卡片';
+
+  @override
+  String get pluginOpenPlugin => '打开插件';
+
+  @override
+  String get linkOpenFailed => '打不开这个链接';
 }

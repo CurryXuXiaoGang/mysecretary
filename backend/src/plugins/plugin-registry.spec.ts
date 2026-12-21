@@ -1,0 +1,180 @@
+import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
+import { PluginRegistry } from './plugin-registry';
+import { FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
+import type { PluginCapability } from './plugin.types';
+import { AiNewsProvider } from './ai-news/ai-news.provider';
+
+function makeCapability(name: string, description: string): PluginCapability {
+  return {
+    name,
+    description: { zh: description, en: description },
+    changesData: false,
+    schema: z.object({}),
+    invoke: async () => ({ result: {} }),
+  };
+}
+
+describe('PluginRegistry 构造时校验登记表', () => {
+  it('合法的登记表：能正常构造', () => {
+    const a = new FakePluginProvider({ id: 'plugin-a', capabilities: [makeFakeCapability('do_thing', { result: {} })] });
+    const b = new FakePluginProvider({ id: 'plugin-b' });
+    expect(() => new PluginRegistry([a, b])).not.toThrow();
+  });
+
+  it('空登记表：能正常构造', () => {
+    expect(() => new PluginRegistry([])).not.toThrow();
+  });
+
+  // ── 编号格式 ────────────────────────────────────────────────────────────
+
+  it('插件编号含大写字母：抛 Error，消息含编号', () => {
+    const p = new FakePluginProvider({ id: 'BadPlugin' });
+    expect(() => new PluginRegistry([p])).toThrow(/BadPlugin/);
+  });
+
+  it('插件编号含下划线：抛 Error，消息含编号', () => {
+    const p = new FakePluginProvider({ id: 'bad_plugin' });
+    expect(() => new PluginRegistry([p])).toThrow(/bad_plugin/);
+  });
+
+  it('插件编号超过 40 字符：抛 Error', () => {
+    const longId = 'a'.repeat(41);
+    const p = new FakePluginProvider({ id: longId });
+    expect(() => new PluginRegistry([p])).toThrow(new RegExp(longId));
+  });
+
+  it('插件编号为空字符串：抛 Error', () => {
+    const p = new FakePluginProvider({ id: '' });
+    expect(() => new PluginRegistry([p])).toThrow();
+  });
+
+  // ── 编号不重复 ───────────────────────────────────────────────────────────
+
+  it('两个插件共享相同编号：抛 Error，消息含编号', () => {
+    const a = new FakePluginProvider({ id: 'dup-id' });
+    const b = new FakePluginProvider({ id: 'dup-id' });
+    expect(() => new PluginRegistry([a, b])).toThrow(/dup-id/);
+  });
+
+  // ── 能力数量 ─────────────────────────────────────────────────────────────
+
+  it('插件有 5 项能力：合法，不抛', () => {
+    const caps = Array.from({ length: 5 }, (_, i) => makeCapability(`cap_${i}`, '说明'));
+    const p = new FakePluginProvider({ id: 'five-caps', capabilities: caps });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('插件有 6 项能力：抛 Error，消息含编号', () => {
+    const caps = Array.from({ length: 6 }, (_, i) => makeCapability(`cap_${i}`, '说明'));
+    const p = new FakePluginProvider({ id: 'too-many', capabilities: caps });
+    expect(() => new PluginRegistry([p])).toThrow(/too-many/);
+  });
+
+  // ── 能力名格式 ──────────────────────────────────────────────────────────
+
+  it('能力名以数字开头：抛 Error，消息含插件编号', () => {
+    const p = new FakePluginProvider({ id: 'my-plugin', capabilities: [makeCapability('1bad', '说明')] });
+    expect(() => new PluginRegistry([p])).toThrow(/my-plugin/);
+  });
+
+  it('能力名含大写字母：抛 Error，消息含插件编号', () => {
+    const p = new FakePluginProvider({ id: 'my-plugin2', capabilities: [makeCapability('Bad', '说明')] });
+    expect(() => new PluginRegistry([p])).toThrow(/my-plugin2/);
+  });
+
+  it('能力名含连字符：抛 Error，消息含插件编号', () => {
+    const p = new FakePluginProvider({ id: 'my-plugin3', capabilities: [makeCapability('bad-name', '说明')] });
+    expect(() => new PluginRegistry([p])).toThrow(/my-plugin3/);
+  });
+
+  it('能力名超过 31 字符（含首字母）：抛 Error', () => {
+    const longName = 'a' + 'b'.repeat(31); // 32 chars total
+    const p = new FakePluginProvider({ id: 'my-plugin4', capabilities: [makeCapability(longName, '说明')] });
+    expect(() => new PluginRegistry([p])).toThrow(/my-plugin4/);
+  });
+
+  it('能力名恰好 31 字符：合法，不抛', () => {
+    const name = 'a' + 'b'.repeat(30); // 31 chars — a + 30 more
+    const p = new FakePluginProvider({ id: 'my-plugin5', capabilities: [makeCapability(name, '说明')] });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  // ── 能力说明长度 ─────────────────────────────────────────────────────────
+
+  it('能力说明恰好 200 字：合法，不抛', () => {
+    const desc = '字'.repeat(200);
+    const p = new FakePluginProvider({ id: 'ok-desc', capabilities: [makeCapability('my_cap', desc)] });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('能力说明 201 字：抛 Error，消息含插件编号', () => {
+    const desc = '字'.repeat(201);
+    const p = new FakePluginProvider({ id: 'long-desc', capabilities: [makeCapability('my_cap', desc)] });
+    expect(() => new PluginRegistry([p])).toThrow(/long-desc/);
+  });
+});
+
+describe('PluginRegistry 校验中英文两份登记表文字', () => {
+  it('每日AI新闻的登记表能通过校验', () => {
+    expect(() => new PluginRegistry([new AiNewsProvider({} as never, {} as never)])).not.toThrow();
+  });
+
+  it('缺英文简介：抛错，消息里写明缺少英文简介', () => {
+    const p = new FakePluginProvider({ id: 'no-en', manifest: { intro: { zh: '简介', en: '' } } });
+    expect(() => new PluginRegistry([p])).toThrow(/no-en.*缺少英文简介/);
+  });
+
+  it('缺中文名字：抛错，消息里写明缺少中文名字', () => {
+    const p = new FakePluginProvider({ id: 'no-zh', manifest: { name: { zh: ' ', en: 'Name' } } });
+    expect(() => new PluginRegistry([p])).toThrow(/缺少中文名字/);
+  });
+
+  it('"它会"的某一条缺英文：抛错，消息里写明是"它会"', () => {
+    const p = new FakePluginProvider({ id: 'will-do', manifest: { willDo: [{ zh: '做事', en: '' }] } });
+    expect(() => new PluginRegistry([p])).toThrow(/缺少英文"它会"第 1 条/);
+  });
+
+  it('中文简介 31 字：抛错', () => {
+    const p = new FakePluginProvider({ id: 'long-zh', manifest: { intro: { zh: '字'.repeat(31), en: 'ok' } } });
+    expect(() => new PluginRegistry([p])).toThrow(/中文简介超过 30 字/);
+  });
+
+  it('英文简介 81 个字符：抛错；80 个字符：通过', () => {
+    const bad = new FakePluginProvider({ id: 'long-en', manifest: { intro: { zh: '简介', en: 'a'.repeat(81) } } });
+    const ok = new FakePluginProvider({ id: 'ok-en', manifest: { intro: { zh: '简介', en: 'a'.repeat(80) } } });
+    expect(() => new PluginRegistry([bad])).toThrow(/英文简介超过 80 个字符/);
+    expect(() => new PluginRegistry([ok])).not.toThrow();
+  });
+
+  it('图标上的字：中文不是一个汉字时抛错', () => {
+    const p = new FakePluginProvider({ id: 'glyph-zh', manifest: { icon: { glyph: { zh: 'AB', en: 'AB' }, color: '#000000' } } });
+    expect(() => new PluginRegistry([p])).toThrow(/中文图标上的字必须是一个汉字/);
+  });
+
+  it('图标上的字：英文不是一到两个大写字母时抛错', () => {
+    const p = new FakePluginProvider({ id: 'glyph-en', manifest: { icon: { glyph: { zh: '智', en: 'abc' }, color: '#000000' } } });
+    expect(() => new PluginRegistry([p])).toThrow(/英文图标上的字必须是一到两个大写字母/);
+  });
+
+  it('能力说明的英文超过 200 字：抛错', () => {
+    const cap = { ...makeFakeCapability('do_thing', { result: {} }), description: { zh: '说明', en: 'a'.repeat(201) } };
+    const p = new FakePluginProvider({ id: 'cap-en', capabilities: [cap] });
+    expect(() => new PluginRegistry([p])).toThrow(/英文说明超过 200 字/);
+  });
+});
+
+describe('PluginRegistry 要求每项能力声明会不会改动数据', () => {
+  it('没有声明 changesData：抛错，消息里写明插件、能力和字段', () => {
+    const cap = { ...makeFakeCapability('do_thing', { result: {} }) } as Record<string, unknown>;
+    delete cap.changesData;
+    const p = new FakePluginProvider({ id: 'no-flag', capabilities: [cap as never] });
+    expect(() => new PluginRegistry([p])).toThrow(/no-flag.*do_thing.*changesData/);
+  });
+
+  it('声明为 true 或 false 都通过', () => {
+    const a = new FakePluginProvider({ id: 'writes', capabilities: [makeFakeCapability('add_note', { result: {} }, true)] });
+    const b = new FakePluginProvider({ id: 'reads', capabilities: [makeFakeCapability('search', { result: {} }, false)] });
+    expect(() => new PluginRegistry([a, b])).not.toThrow();
+  });
+});

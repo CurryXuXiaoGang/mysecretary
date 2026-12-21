@@ -44,6 +44,9 @@ dependencies:
   # 权限管理
   permission_handler: ^11.3.1
 
+  # 外部链接：用系统浏览器打开
+  url_launcher: ^6.3.0
+
   # 协议 WebView 展示
   webview_flutter: ^4.10.0
 

@@ -1,13 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
-import { ChatOpenAI } from '@langchain/openai';
-import { ChatAnthropic } from '@langchain/anthropic';
+import { createChatModel } from './chat-model.factory';
 import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
 import { TaskChangeContext } from '../tasks/task-undo.service';
+import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
+import { PluginProvider } from '../plugins/plugin.types';
+import type { PluginCardRecord } from '../plugins/plugin-output';
 import { UsersService } from '../users/users.service';
 import { SearchService, SearchDepth } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
@@ -101,51 +103,21 @@ export class LlmService {
     private readonly usersService: UsersService,
     private readonly searchService: SearchService,
     private readonly creditService: CreditService,
+    @Optional() private readonly pluginBridge?: PluginChatBridge,
     // private readonly robotService: RobotService,
     // private readonly armService: ArmService,
     // private readonly cameraService: CameraService,
   ) {
-    this.llm = this.buildLlm();
+    this.llm = createChatModel(this.configService);
   }
 
-  private buildLlm(): BaseChatModel {
-    const provider = this.configService.get<string>('llm.provider', 'deepseek');
-    this.logger.log(`LLM provider: ${provider}`);
-
-    if (provider === 'claude') {
-      const apiKey = this.configService.get<string>('claude.api_key');
-      const model = this.configService.get<string>('claude.model', 'claude-sonnet-4-6');
-      if (!apiKey || apiKey === 'YOUR_CLAUDE_API_KEY') {
-        throw new Error('claude.api_key 未配置，请在 config.yaml 中填写 Claude API Key');
-      }
-      const baseURL = this.configService.get<string>('claude.base_url');
-      return new ChatAnthropic({
-        apiKey,
-        model,
-        ...(baseURL ? { anthropicApiUrl: baseURL } : {}),
-        streaming: true,
-        temperature: 0.3,
-        maxTokens: 4096,
-      });
-    }
-
-    // 默认 DeepSeek（OpenAI 兼容接口）
-    const apiKey = this.configService.get<string>('deepseek.api_key');
-    const baseURL = this.configService.get<string>('deepseek.base_url', 'https://api.deepseek.com/v1');
-    const model = this.configService.get<string>('deepseek.model', 'deepseek-chat');
-    if (!apiKey || apiKey === 'YOUR_DEEPSEEK_API_KEY') {
-      throw new Error('deepseek.api_key 未配置，请在 config.yaml 中填写 DeepSeek API Key');
-    }
-    return new ChatOpenAI({
-      apiKey,
-      configuration: { baseURL },
-      modelName: model,
-      streaming: true,
-      temperature: 0.3,
-    });
-  }
-
-  buildTools(user: User, sourceMessageId?: string | null, language: Language = 'zh') {
+  buildTools(
+    user: User,
+    sourceMessageId?: string | null,
+    language: Language = 'zh',
+    plugins: PluginProvider[] = [],
+    pluginCards: PluginCardRecord[] = [],
+  ) {
     const userId = user.id;
     const change: TaskChangeContext = {
       userId,
@@ -474,10 +446,12 @@ export class LlmService {
     */
 
     const baseTools = [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
-    return this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
+    const tools = this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
+    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards, language) ?? [];
+    return [...tools, ...pluginTools];
   }
 
-  buildSystemPrompt(user: User, language: Language = 'zh'): string {
+  buildSystemPrompt(user: User, language: Language = 'zh', plugins: PluginProvider[] = []): string {
     const { date, time } = formatNow(new Date(), user.timezone || 'Asia/Shanghai', language);
     return buildSystemPromptFor(
       {
@@ -491,6 +465,7 @@ export class LlmService {
         assistantName: promptSafeName(resolveAssistantName(user.assistantName, language)) ?? DEFAULT_ASSISTANT_NAME[language],
         userName: promptSafeName(user.nickname),
         searchEnabled: this.searchService.isEnabled(),
+        pluginSection: this.pluginBridge?.promptSection(plugins, language) ?? '',
       },
       language,
     );
@@ -518,10 +493,14 @@ export class LlmService {
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     sourceMessageId?: string | null,
     language: Language = 'zh',
+    pluginCards: PluginCardRecord[] = [],
   ): AsyncGenerator<string> {
-    const tools = this.buildTools(user, sourceMessageId, language);
+    const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
+    // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
+    const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
+    const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards);
     const llmWithTools = this.llm.bindTools(tools);
-    const systemPrompt = this.buildSystemPrompt(user, language);
+    const systemPrompt = this.buildSystemPrompt(user, language, plugins);
 
     // 构建消息列表，贯穿整个 agentic loop
     const messages: (SystemMessage | HumanMessage | AIMessage | AIMessageChunk | ToolMessage)[] = [
@@ -597,7 +576,7 @@ export class LlmService {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
               else {
                 successfulToolCalls++;
-                if (TASK_MUTATION_TOOLS.has(toolCall.name)) successfulMutations++;
+                if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
               }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;

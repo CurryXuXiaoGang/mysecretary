@@ -113,12 +113,14 @@ const CORRECTION_PROMPTS: Record<Language, string> = {
     '（系统提醒）你刚才没有调用任何工具就说事情已经办好了，但这样任务并没有真的创建、修改、删除或撤销。' +
     '请现在这样做：如果用户是要安排、修改、删除任务，立刻调用 create_task / decompose_task / update_task / delete_task 真正完成，成功之后再回复；' +
     '如果用户是要撤销上一次修改，调用 undo_last_change 回退，成功之后再回复；' +
-    '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。',
+    '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。' +
+    '如果是插件的能力没有办成，如实告诉用户没有办成，不要改用任务工具代替。',
   en:
     '(System notice) You said the task was done without calling any tool, but nothing was actually created, changed, deleted or undone. ' +
     'Do this now: if the user wants to schedule, change or delete tasks, call create_task / decompose_task / update_task / delete_task right away and reply only after it succeeds; ' +
     'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
-    'if the user is only asking, call query_tasks first and then answer truthfully. Do not repeat your previous message. Reply in English.',
+    'if the user is only asking, call query_tasks first and then answer truthfully. Do not repeat your previous message. ' +
+    "If a plugin's capability didn't succeed, tell the user truthfully that it wasn't done — don't use task tools instead. Reply in English.",
 };
 
 const LOOKUP_CORRECTION_PROMPTS: Record<Language, string> = {

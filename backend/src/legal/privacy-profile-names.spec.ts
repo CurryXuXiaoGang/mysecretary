@@ -27,12 +27,10 @@ describe('隐私政策里的昵称和秘书名字（中文）', () => {
     expect(privacyZh).toContain('<tr><td>账号信息（邮箱、密码摘要、昵称、秘书名字）和设置</td>');
   });
 
-  it('更新说明有 V2.1 且保留此前（V2.0）的主要变化，标题和生效日期也是 V2.1 / 2026年12月22日', () => {
-    expect(privacyZh).toContain('本次更新（V2.1）的主要变化');
+  it('V2.1 的更新说明保留为「此前（V2.1）」，版本历史里有 2026年12月22日生效的V2.1（之后插件信息升到 V2.2）', () => {
+    expect(privacyZh).toContain('此前（V2.1）的主要变化：昵称改为注册时由您自行填写');
     expect(privacyZh).toContain('此前（V2.0）的主要变化');
-    expect(privacyZh).toContain('本政策自2026年12月22日起生效（V2.1）');
-    expect(privacyZh).toContain('我的秘书隐私政策（V2.1）');
-    expect(privacyZh).toContain('生效日期：2026年12月22日');
+    expect(privacyZh).toContain('2026年12月22日生效的V2.1');
   });
 
   it('GitHub 公开 Issue 那几句「不含您的邮箱、昵称和用户编号」仍然保留（反馈不含昵称）', () => {
@@ -57,12 +55,10 @@ describe('privacy.en.html 里的昵称和秘书名字', () => {
     expect(privacyEn).toContain('<tr><td>Account information (email, password digest, nickname, assistant name) and settings</td>');
   });
 
-  it('更新说明有 V2.1 且保留 previous update (V2.0)，标题和生效日期也是 V2.1 / December 22, 2026', () => {
-    expect(privacyEn).toContain('Main changes in this update (V2.1)');
+  it('V2.1 notes are kept as the previous update, and the history lists V2.1 effective December 22, 2026 (plugins moved it to V2.2)', () => {
+    expect(privacyEn).toContain('Main changes in the previous update (V2.1): your nickname is now chosen by you when you register');
     expect(privacyEn).toContain('previous update (V2.0)');
-    expect(privacyEn).toContain('This Policy takes effect on December 22, 2026 (V2.1)');
-    expect(privacyEn).toContain('mysecretary Privacy Policy (V2.1)');
-    expect(privacyEn).toContain('Effective date: December 22, 2026');
+    expect(privacyEn).toContain('V2.1 effective December 22, 2026');
   });
 
   it('GitHub 公开 Issue 那几句 "no email, nickname, or user ID" 仍然保留', () => {
@@ -79,22 +75,18 @@ describe('用户协议的注销清单和版本标记', () => {
     expect(termsZh).toContain('邮箱、密码摘要、昵称和秘书名字');
   });
 
-  it('中文版更新说明有 V2.1 且保留此前（V2.0）的主要变化，标题和生效日期也是 V2.1 / 2026年12月22日', () => {
-    expect(termsZh).toContain('本次更新（V2.1）的主要变化');
+  it('中文版 V2.1 的更新说明保留为「此前（V2.1）」，并保留此前（V2.0）', () => {
+    expect(termsZh).toContain('此前（V2.1）的主要变化：随《隐私政策》关于昵称和秘书名字的调整一并更新版本');
     expect(termsZh).toContain('此前（V2.0）的主要变化');
-    expect(termsZh).toContain('我的秘书用户协议（V2.1）');
-    expect(termsZh).toContain('生效日期：2026年12月22日');
   });
 
   it('英文版注销清单含 assistant name', () => {
     expect(termsEn).toContain('email, password digest, nickname, and assistant name');
   });
 
-  it('英文版更新说明有 V2.1 且保留 previous update (V2.0)，标题和生效日期也是 V2.1 / December 22, 2026', () => {
-    expect(termsEn).toContain('Main changes in this update (V2.1)');
+  it('英文版 V2.1 的更新说明保留为 previous update (V2.1)，并保留 previous update (V2.0)', () => {
+    expect(termsEn).toContain("Main changes in the previous update (V2.1): the version is updated together with the Privacy Policy's changes about nicknames and assistant names");
     expect(termsEn).toContain('previous update (V2.0)');
-    expect(termsEn).toContain('mysecretary Terms of Service (V2.1)');
-    expect(termsEn).toContain('Effective date: December 22, 2026');
   });
 
   it('中文版收集清单（第六条）含秘书名字', () => {

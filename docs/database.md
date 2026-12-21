@@ -19,6 +19,8 @@ erDiagram
   users ||--o{ batch_compute_logs : "夜间排期记录"
   users ||--o{ calendar_sync_acks : "日历同步记录"
   users ||--o{ user_feedback : "提交反馈"
+  users ||--o{ plugin_installations : "已安装插件"
+  users ||--o| plugin_ai_news_digests : "每日AI新闻摘要"
 ```
 
 `auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
@@ -99,6 +101,7 @@ erDiagram
 | `input_type` | 1 文字、2 语音转文字 |
 | `related_task_ids` | jsonb，这条助手回复涉及的任务编号 |
 | `is_proactive_greeting` | 主动问候标记 |
+| `plugin_cards` | jsonb，可空；本条助手回复中插件能力返回的卡片列表，每项含 `pluginId`、`pluginName`、`card`（聊天卡片积木），最多 3 项 |
 | `counted_in_quota` | 是否计入额度 |
 
 索引：`(user_id, created_at)`。
@@ -156,7 +159,16 @@ erDiagram
 | `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`、`language`（`zh` / `en`，默认 `zh`）；后端启动时把 `backend/src/legal/seeds/{type}.{language}.html` 灌入，中英四份共用一个版本号 |
 | `user_feedback` | 用户在「我的」页提交的意见反馈。`category`（`bug` / `idea` / `other`）、`content`（1 到 2000 字）、`platform`、`app_version`；同步状态 `status`（`pending` 待同步、`syncing` 同步中、`created` 已同步、`failed` 放弃）、`attempts`、`next_attempt_at`、`claimed_at`；同步成功后的 `issue_number`、`issue_url`、`synced_at`。索引 `(user_id, created_at)`、`(status, next_attempt_at)`。由后端定时任务同步成 GitHub Issue，见 [技术架构](architecture.md) 的 7.5 |
 
-## 6. 表结构怎么管理
+## 6. 插件
+
+| 表 | 说明 |
+|---|---|
+| `plugin_installations` | 用户的插件安装记录。主键 `(user_id, plugin_id)`；`plugin_id` 只含小写字母、数字和连字符；`installed_at` 安装时间。安装用 `INSERT ... ON CONFLICT DO NOTHING`；卸载在同一事务里删除安装行并调用插件方的清理钩子。 |
+| `plugin_ai_news_digests` | 每日AI新闻的生成记录，每个用户一行（主键 `user_id`）。`digest_date` 为用户时区的日期；`status`（`generating` / `ready` / `failed`）；`items`（jsonb，生成的新闻列表）；`output_tokens`、`generated_at`、`claimed_at`。换日直接覆盖，不需要清理任务。 |
+
+账号注销时，`plugin_installations` 和 `plugin_ai_news_digests` 随其他个人表一并清除（见第 8 节）。
+
+## 7. 表结构怎么管理
 
 | 环境 | 做法 |
 |---|---|
@@ -180,8 +192,8 @@ erDiagram
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
-## 7. 账号注销时数据怎么处理
+## 8. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、秘书名字、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、秘书名字、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

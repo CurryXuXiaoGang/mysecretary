@@ -1,3 +1,5 @@
+import 'plugin_page.dart';
+
 class ChatMessage {
   final String id;
   final String userId;
@@ -8,6 +10,8 @@ class ChatMessage {
   final List<String>? relatedTaskIds;
   final bool countedInQuota;
   final DateTime createdAt;
+  final List<PluginCardRecord>? pluginCards; // 助手消息上的插件卡片，来自服务端
+  final bool isPluginDailyCard; // 客户端本地每日卡片，不写库
 
   const ChatMessage({
     required this.id,
@@ -19,6 +23,8 @@ class ChatMessage {
     this.relatedTaskIds,
     required this.countedInQuota,
     required this.createdAt,
+    this.pluginCards,
+    this.isPluginDailyCard = false,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
@@ -33,12 +39,16 @@ class ChatMessage {
             .toList(),
         countedInQuota: json['countedInQuota'] as bool? ?? json['counted_in_quota'] as bool? ?? false,
         createdAt: (DateTime.tryParse(json['createdAt'] as String? ?? json['created_at'] as String? ?? '') ?? DateTime.now()).toLocal(),
+        pluginCards: (json['pluginCards'] as List<dynamic>?)
+            ?.map((e) => PluginCardRecord.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        isPluginDailyCard: false, // 仅客户端本地，从服务端读取的消息不会有这个字段
       );
 
   bool get isUser => role == 1;
   bool get isAssistant => role == 2;
 
-  // 用于 SSE 流式拼接时使用
+  // 用于 SSE 流式拼接时使用；保留所有字段包括 pluginCards
   ChatMessage copyWith({String? content}) => ChatMessage(
         id: id,
         userId: userId,
@@ -49,6 +59,8 @@ class ChatMessage {
         relatedTaskIds: relatedTaskIds,
         countedInQuota: countedInQuota,
         createdAt: createdAt,
+        pluginCards: pluginCards,
+        isPluginDailyCard: isPluginDailyCard,
       );
 }
 
