@@ -125,6 +125,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authEnterCode => 'Enter the 6-digit code from your email';
 
   @override
+  String get authNickname => 'Nickname';
+
+  @override
+  String get authEnterNickname => 'Enter a nickname';
+
+  @override
+  String get authNicknameTooLong => 'Nickname can be at most 20 characters';
+
+  @override
+  String get authNicknameBadChars => 'Nickname can\'t contain line breaks';
+
+  @override
   String get loginTagline => 'Manage your tasks and schedule in plain language';
 
   @override

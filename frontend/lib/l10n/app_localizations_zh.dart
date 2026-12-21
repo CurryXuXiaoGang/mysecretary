@@ -122,6 +122,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authEnterCode => '请输入邮箱收到的 6 位验证码';
 
   @override
+  String get authNickname => '昵称';
+
+  @override
+  String get authEnterNickname => '请输入昵称';
+
+  @override
+  String get authNicknameTooLong => '昵称最多 20 个字符';
+
+  @override
+  String get authNicknameBadChars => '昵称不能包含换行';
+
+  @override
   String get loginTagline => '用自然语言管理你的任务与日程';
 
   @override

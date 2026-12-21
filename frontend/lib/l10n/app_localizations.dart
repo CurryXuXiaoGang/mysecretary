@@ -320,6 +320,30 @@ abstract class AppLocalizations {
   /// **'请输入邮箱收到的 6 位验证码'**
   String get authEnterCode;
 
+  /// No description provided for @authNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'昵称'**
+  String get authNickname;
+
+  /// No description provided for @authEnterNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入昵称'**
+  String get authEnterNickname;
+
+  /// No description provided for @authNicknameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'昵称最多 20 个字符'**
+  String get authNicknameTooLong;
+
+  /// No description provided for @authNicknameBadChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'昵称不能包含换行'**
+  String get authNicknameBadChars;
+
   /// No description provided for @loginTagline.
   ///
   /// In zh, this message translates to:
