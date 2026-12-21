@@ -34,6 +34,34 @@ class _FakePluginsNotifier extends PluginsNotifier {
   Future<void> uninstall(String id) async {}
 }
 
+// 断开成功场景专用：load() 把对应插件的 connection 改为 none，并统计调用次数
+class _FakePluginsNotifierDisconnectable extends _FakePluginsNotifier {
+  int loadCallCount = 0;
+
+  _FakePluginsNotifierDisconnectable(super.plugins);
+
+  @override
+  Future<void> load() async {
+    loadCallCount++;
+    state = PluginsState(
+      plugins: state.plugins.map((p) {
+        if (p.id != 'feishu-notes') return p;
+        return PluginSummary(
+          id: p.id,
+          name: p.name,
+          intro: p.intro,
+          icon: p.icon,
+          needsAccount: p.needsAccount,
+          hasDailyCard: p.hasDailyCard,
+          installed: p.installed,
+          serviceName: p.serviceName,
+          connection: PluginConnection.none,
+        );
+      }).toList(),
+    );
+  }
+}
+
 // ——— 夹具 ———
 final _feishuIcon = PluginIcon(glyph: '笔', color: '#3370FF');
 
@@ -150,8 +178,6 @@ void main() {
 
   testWidgets('点击连接：先安装再发起授权，请求顺序正确，LinkOpener 以 externalApplication 打开', (tester) async {
     await pump(tester, [_notInstalled()]);
-    // 记录初始请求数（GET /plugins/feishu-notes）
-    final detailRequests = http.requests.length;
 
     await tester.tap(find.text('同意并连接飞书'));
     await tester.pumpAndSettle();
@@ -167,7 +193,6 @@ void main() {
     // LinkOpener 收到正确的 URL 和模式
     expect(launchedUri.toString(), 'https://open.feishu.cn/authorize?test=1');
     expect(launchedMode, LaunchMode.externalApplication);
-    detailRequests; // 消耗掉变量避免 lint 警告
   });
 
   testWidgets('LinkOpener 打开失败时 SnackBar 提示 linkOpenFailed，按钮保持不变', (tester) async {
@@ -255,6 +280,87 @@ void main() {
     final deleteCount =
         http.requests.where((r) => r.method == 'DELETE' && r.path == '/plugins/feishu-notes/connection').length;
     expect(deleteCount, 0, reason: '取消后不应发 DELETE 请求');
+    expect(find.text('断开连接'), findsOneWidget);
+  });
+
+  // ── F9：断开确认流程 ───────────────────────────────────────────────────────
+
+  testWidgets('F9：已连接 → 断开 → 确认 → DELETE 发出、load 被调用、页面回到连接按钮', (tester) async {
+    final fakeNotifier = _FakePluginsNotifierDisconnectable([_installedConnected()]);
+    // PluginsNotifier 基类构造时会调一次 load()；重置计数器，只统计断开流程中的调用
+    fakeNotifier.loadCallCount = 0;
+    http.bodyOf = (req) {
+      if (req.method == 'GET' && req.path == '/plugins/feishu-notes') {
+        return _detailJson(installed: true, connection: 'connected');
+      }
+      if (req.method == 'DELETE' && req.path == '/plugins/feishu-notes/connection') {
+        return {'connected': false};
+      }
+      return <String, dynamic>{};
+    };
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        pluginsProvider.overrideWith((_) => fakeNotifier),
+        linkOpenerProvider.overrideWithValue(fakeLinkOpener),
+      ],
+      child: testMaterialApp(
+        theme: AppTheme.light,
+        home: const PluginDetailPage(pluginId: 'feishu-notes'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // 点触发按钮（OutlinedButton 断开连接）
+    await tester.tap(find.text('断开连接'));
+    await tester.pumpAndSettle();
+
+    // 点确认按钮（FilledButton 断开连接 in _DisconnectConfirmBlock）
+    await tester.tap(find.text('断开连接'));
+    await tester.pumpAndSettle();
+
+    final deleteCount = http.requests
+        .where((r) => r.method == 'DELETE' && r.path == '/plugins/feishu-notes/connection')
+        .length;
+    expect(deleteCount, 1, reason: '应发出恰好一次 DELETE /plugins/feishu-notes/connection');
+    expect(fakeNotifier.loadCallCount, 1, reason: 'load 应在断开后被调用一次');
+    expect(find.text('同意并连接飞书'), findsOneWidget);
+  });
+
+  testWidgets('F9：断开失败（DELETE 500）显示 SnackBar、仍显示已连接', (tester) async {
+    http.statusOf = (req) {
+      if (req.method == 'DELETE' && req.path == '/plugins/feishu-notes/connection') return 500;
+      return 200;
+    };
+    http.bodyOf = (req) {
+      if (req.method == 'GET' && req.path == '/plugins/feishu-notes') {
+        return _detailJson(installed: true, connection: 'connected');
+      }
+      return {'message': '断开失败'};
+    };
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        pluginsProvider.overrideWith((_) => _FakePluginsNotifier([_installedConnected()])),
+        linkOpenerProvider.overrideWithValue(fakeLinkOpener),
+      ],
+      child: testMaterialApp(
+        theme: AppTheme.light,
+        home: const PluginDetailPage(pluginId: 'feishu-notes'),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    // 点断开
+    await tester.tap(find.text('断开连接'));
+    await tester.pumpAndSettle();
+
+    // 点确认
+    await tester.tap(find.text('断开连接'));
+    await tester.pumpAndSettle();
+
+    // SnackBar 出现、连接状态未变（断开按钮仍在）
+    expect(find.byType(SnackBar), findsOneWidget);
     expect(find.text('断开连接'), findsOneWidget);
   });
 }

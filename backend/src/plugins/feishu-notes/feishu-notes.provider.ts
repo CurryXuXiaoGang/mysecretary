@@ -18,9 +18,7 @@ import type { FeishuConfig } from './feishu.config';
 import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage } from './feishu-notes.page';
 import {
   FeishuAuthError,
-  FeishuRateLimitError,
   FeishuTableMissingError,
-  FeishuUnavailableError,
 } from './feishu.errors';
 import { ReauthRequiredError } from '../plugin-errors';
 
