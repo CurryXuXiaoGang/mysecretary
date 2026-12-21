@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../config/app_config.dart';
 import '../l10n/app_language.dart';
 import '../models/task.dart';
+import '../models/chat_context.dart';
 import '../models/chat_message.dart';
 import '../models/plugin.dart';
 import '../models/plugin_page.dart';
@@ -12,6 +13,7 @@ import '../models/credit_balance.dart';
 import '../models/credit_package.dart';
 import '../models/alipay_order.dart';
 import '../models/order_record.dart';
+import 'api_error.dart';
 import 'billing_api.dart';
 
 class ApiService implements BillingApi {
@@ -275,6 +277,16 @@ class ApiService implements BillingApi {
         .toList();
   }
 
+  // 直接删除一条日级任务。服务端说「任务已经不存在」也算成功（目标已经达到），其他错误原样抛出
+  Future<void> deleteTask(String taskId) async {
+    try {
+      await _dio.delete('/tasks/$taskId');
+    } on DioException catch (e) {
+      if (isTaskNotFound(e)) return;
+      rethrow;
+    }
+  }
+
   // ---- Chat ----
 
   Future<List<ChatMessage>> getChatHistory({String? beforeId, int limit = 20}) async {
@@ -285,7 +297,7 @@ class ApiService implements BillingApi {
     return data.map((m) => ChatMessage.fromJson(m as Map<String, dynamic>)).toList();
   }
 
-  Stream<Map<String, dynamic>> sendMessage(String content, {int inputType = 1}) async* {
+  Stream<Map<String, dynamic>> sendMessage(String content, {int inputType = 1, ChatContext? context}) async* {
     final token = await _storage.read(key: 'access_token');
     final client = Dio(BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
@@ -298,11 +310,12 @@ class ApiService implements BillingApi {
       responseType: ResponseType.stream,
       validateStatus: (status) => status != null && status < 400,
     ));
+    if (_adapter != null) client.httpClientAdapter = _adapter!;
 
     try {
       final response = await client.post(
         '/chat/messages',
-        data: {'content': content, 'inputType': inputType},
+        data: {'content': content, 'inputType': inputType, if (context != null) 'context': context.toJson()},
       );
 
       final stream = response.data.stream as Stream<List<int>>;

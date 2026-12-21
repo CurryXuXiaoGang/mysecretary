@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型：日历页</title>
+<style>
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+
+  /* ---------- 令牌 ---------- */
+  .mk {
+    --mk-background: #F7F8F8;
+    --mk-card: #FFFFFF;
+    --mk-subtle: #F3F4F5;
+    --mk-border: #E6E6E6;
+    --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011;
+    --mk-textSecondary: #5B6068;
+    --mk-textWeak: #6B7078;
+    --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0;
+    --mk-onPrimary: #FFFFFF;
+    --mk-onPrimaryWeak: #FFFFFF99;
+    --mk-primarySoft: #4F6AF01A;
+    --mk-success: #10B981;
+    --mk-successSoft: #10B9811A;
+    --mk-warning: #F59E0B;
+    --mk-warningSoft: #F59E0B1A;
+    --mk-danger: #EF4444;
+    --mk-dangerSoft: #EF44441A;
+    --mk-ink: #0F1011;
+    --mk-onInk: #FFFFFF;
+    --mk-onInkWeak: #FFFFFFB3;
+    --mk-r-sm: 8px;
+    --mk-r-md: 12px;
+    --mk-r-lg: 20px;
+    --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    --mk-background: #0F1011;
+    --mk-card: #191A1B;
+    --mk-subtle: #232427;
+    --mk-border: #23252A;
+    --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8;
+    --mk-textSecondary: #D0D6E0;
+    --mk-textWeak: #8A8F98;
+    --mk-disabled: #62666D;
+    --mk-primary: #8296F7;
+    --mk-onPrimary: #0F1011;
+    --mk-onPrimaryWeak: #0F1011CC;
+    --mk-primarySoft: #8296F729;
+    --mk-success: #34D399;
+    --mk-successSoft: #34D39929;
+    --mk-warning: #FBBF24;
+    --mk-warningSoft: #FBBF2429;
+    --mk-danger: #F87171;
+    --mk-dangerSoft: #F8717129;
+    --mk-ink: #2A2C31;
+    --mk-onInk: #F7F8F8;
+    --mk-onInkWeak: #F7F8F8B3;
+  }
+  .t-display { font-size: 32px; font-weight: 600; line-height: 1.2; }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素 ---------- */
+  .phone { width: 360px; max-width: 100%; box-sizing: border-box; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 28px; font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; overflow: hidden; }
+  .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ic.s20 { width: 20px; height: 20px; }
+  .ic.s14 { width: 14px; height: 14px; }
+  .avatar { border-radius: 50%; background: var(--mk-primarySoft); color: var(--mk-primary); display: flex; align-items: center; justify-content: center; flex: none; }
+
+  /* 顶栏 */
+  .appbar { display: flex; align-items: center; min-height: 56px; padding: 8px 4px 0; background: var(--mk-background); }
+  .appbar-content { display: flex; align-items: flex-start; padding: 16px 20px 0; width: 100%; box-sizing: border-box; }
+  .icon-btn { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--mk-textPrimary); flex: none; }
+
+  /* 月历卡片 */
+  .cal-card { margin: 0 16px 0; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); padding: 8px; }
+  .cal-header { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 0 8px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+  .cal-day { width: 100%; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; font-size: 13px; color: var(--mk-textPrimary); position: relative; }
+  .cal-day.today { background: var(--mk-primarySoft); color: var(--mk-primary); font-weight: 600; }
+  .cal-day.selected { background: var(--mk-primary); color: var(--mk-onPrimary); font-weight: 600; }
+  .cal-day.weekend { color: var(--mk-textWeak); }
+  .cal-dot { position: absolute; bottom: 2px; display: flex; gap: 2px; }
+  .cal-dot-item { width: 5px; height: 5px; border-radius: 50%; background: var(--mk-primary); }
+  .cal-day.selected .cal-dot-item { background: var(--mk-onPrimary); }
+  .cal-dow { font-size: 11px; font-weight: 600; color: var(--mk-textWeak); padding: 4px 0; text-align: center; }
+
+  /* 日期标题 */
+  .day-header { padding: 12px 16px 8px; }
+
+  /* 任务卡片 */
+  .task-wrap { padding: 0 16px 10px; }
+  .task-card { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); padding: 14px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .task-bar { width: 4px; height: 52px; background: var(--mk-primary); border-radius: var(--mk-r-full); flex: none; }
+  .task-bar.done { background: var(--mk-success); }
+  .task-bar.cancelled { background: var(--mk-disabled); }
+  .task-circle { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .task-circle-inner { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--mk-textWeak); }
+  .task-circle-inner.done { background: var(--mk-success); border-color: var(--mk-success); display: flex; align-items: center; justify-content: center; }
+  .task-title { font-size: 15px; font-weight: 600; }
+  .task-time { font-size: 13px; color: var(--mk-textWeak); display: flex; align-items: center; gap: 4px; margin-top: 5px; }
+  .task-chev { color: var(--mk-disabled); }
+
+  /* 滑动删除底色 */
+  .swipe-bg { background: var(--mk-danger); border-radius: var(--mk-r-md); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 6px; min-height: 80px; color: var(--mk-onPrimary); }
+
+  /* 底部导航栏 */
+  .tabs { display: flex; padding: 12px 0 16px; background: var(--mk-card); border-top: 1px solid var(--mk-border); }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .tab.on { color: var(--mk-primary); }
+  .tab.on .ic { fill: currentColor; }
+  .tab.on .t-micro { font-weight: 600; }
+
+  /* 内嵌聊天面板 */
+  .inline-panel { background: var(--mk-background); border-top: 1px solid var(--mk-border); overflow: hidden; }
+  .panel-header { display: flex; align-items: center; padding: 4px 4px 0 12px; gap: 8px; }
+  .panel-msgs { padding: 4px 12px 4px; min-height: 60px; }
+  .msg { display: flex; gap: 8px; padding: 2px 0; align-items: flex-start; }
+  .msg.me { justify-content: flex-end; }
+  .bubble { padding: 8px 12px; max-width: 76%; box-sizing: border-box; border-radius: var(--mk-r-lg); font-size: 14px; }
+  .msg.ai .bubble { background: var(--mk-card); border: 1px solid var(--mk-border); border-bottom-left-radius: var(--mk-r-sm); }
+  .msg.me .bubble { background: var(--mk-primary); color: var(--mk-onPrimary); border-bottom-right-radius: var(--mk-r-sm); }
+
+  /* 把手 */
+  .handle { height: 20px; display: flex; align-items: center; justify-content: center; background: var(--mk-background); cursor: pointer; }
+  .handle-bar { width: 36px; height: 4px; background: var(--mk-borderStrong); border-radius: var(--mk-r-full); }
+
+  /* 输入条 */
+  .inputbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px 12px; background: var(--mk-background); border-top: 1px solid var(--mk-border); }
+  .mic { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-textSecondary); flex: none; }
+  .field { flex: 1; min-height: 44px; display: flex; align-items: center; padding: 0 16px; box-sizing: border-box; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-full); color: var(--mk-textWeak); }
+  .send { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-primary); flex: none; }
+
+  /* 标注 */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl.del { outline-color: #DC2626; }
+  .hl::after { content: attr(data-n); position: absolute; top: 4px; right: 4px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .hl.del::after { background: #DC2626; }
+  .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .notes li.add::before { background: #16A34A; }
+  .notes li.del::before { background: #DC2626; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M21 3 10 13"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 0 1 0 6"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></symbol>
+</svg>
+
+<div class="head">
+  <h1>原型：日历页</h1>
+  <p>变更 add-inline-chat-and-task-delete — 左右并排改前/改后</p>
+</div>
+<div class="bar">
+  <span class="key"><i style="border-color:#D97706"></i>修改</span>
+  <span class="key"><i style="border-color:#16A34A"></i>新增</span>
+  <span class="key"><i style="border-color:#DC2626"></i>删除（画在改前）</span>
+  <button type="button" id="mk-theme">切换到深色</button>
+</div>
+
+<div class="mk" data-theme="light">
+  <div class="compare">
+
+    <!-- ========== 改前 ========== -->
+    <div class="side">
+      <h2>改前</h2>
+      <div class="phone">
+        <!-- 顶栏 -->
+        <div style="background:var(--mk-background);padding:16px 20px 8px;display:flex;align-items:flex-start;justify-content:space-between">
+          <div>
+            <div class="t-caption" style="color:var(--mk-textWeak)">2026年12月</div>
+            <div class="t-title">日历</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;background:var(--mk-primarySoft);border-radius:var(--mk-r-full);padding:6px 12px">
+            <svg class="ic s14" style="color:var(--mk-primary)"><use href="#i-cal"/></svg>
+            <span class="t-captionStrong" style="color:var(--mk-primary)">12月21日</span>
+          </div>
+        </div>
+        <!-- 月历 -->
+        <div class="cal-card">
+          <div class="cal-header">
+            <div style="background:var(--mk-subtle);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--mk-textSecondary)"><svg class="ic s20"><use href="#i-chev-l"/></svg></div>
+            <span class="t-heading">2026年12月</span>
+            <div style="background:var(--mk-subtle);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--mk-textSecondary)"><svg class="ic s20"><use href="#i-chev-r"/></svg></div>
+          </div>
+          <div class="cal-grid">
+            <div class="cal-dow">一</div><div class="cal-dow">二</div><div class="cal-dow">三</div>
+            <div class="cal-dow">四</div><div class="cal-dow">五</div><div class="cal-dow" style="color:var(--mk-textWeak)">六</div><div class="cal-dow" style="color:var(--mk-textWeak)">日</div>
+            <div class="cal-day">1</div><div class="cal-day">2</div><div class="cal-day">3</div><div class="cal-day">4</div><div class="cal-day">5</div>
+            <div class="cal-day weekend">6</div><div class="cal-day weekend">7</div>
+            <div class="cal-day">8</div><div class="cal-day">9</div><div class="cal-day">10</div><div class="cal-day">11</div><div class="cal-day">12</div>
+            <div class="cal-day weekend">13</div><div class="cal-day weekend">14</div>
+            <div class="cal-day">15</div><div class="cal-day">16</div><div class="cal-day">17</div><div class="cal-day">18</div><div class="cal-day">19</div>
+            <div class="cal-day weekend">20</div>
+            <div class="cal-day selected">21<div class="cal-dot"><div class="cal-dot-item"></div><div class="cal-dot-item"></div></div></div>
+            <div class="cal-day">22</div><div class="cal-day">23</div><div class="cal-day">24</div><div class="cal-day">25</div><div class="cal-day weekend">26</div><div class="cal-day weekend">27</div>
+            <div class="cal-day today">28</div><div class="cal-day">29</div><div class="cal-day">30</div><div class="cal-day">31</div>
+          </div>
+        </div>
+        <!-- 日期标题 -->
+        <div class="day-header">
+          <div class="t-heading">12月21日</div>
+          <div class="t-caption" style="color:var(--mk-textWeak)">0 / 2 已完成</div>
+        </div>
+        <!-- 任务卡片（无 Dismissible） -->
+        <div class="task-wrap">
+          <div class="task-card">
+            <div class="task-bar"></div>
+            <div class="task-circle"><div class="task-circle-inner"></div></div>
+            <div style="flex:1;min-width:0">
+              <div class="task-title">和客户开视频会议</div>
+              <div class="task-time"><svg class="ic s14" style="color:var(--mk-textWeak)"><use href="#i-time"/></svg>14:00 - 15:00</div>
+            </div>
+            <svg class="ic s20 task-chev"><use href="#i-chev-r"/></svg>
+          </div>
+        </div>
+        <div class="task-wrap">
+          <div class="task-card">
+            <div class="task-bar"></div>
+            <div class="task-circle"><div class="task-circle-inner"></div></div>
+            <div style="flex:1;min-width:0">
+              <div class="task-title">整理季度报告</div>
+              <div class="task-time"><svg class="ic s14" style="color:var(--mk-textWeak)"><use href="#i-time"/></svg>16:00</div>
+            </div>
+            <svg class="ic s20 task-chev"><use href="#i-chev-r"/></svg>
+          </div>
+        </div>
+        <!-- 底部导航栏 -->
+        <div class="tabs">
+          <div class="tab"><svg class="ic"><use href="#i-chat"/></svg><span class="t-micro">聊天</span></div>
+          <div class="tab on"><svg class="ic"><use href="#i-cal"/></svg><span class="t-micro">日历</span></div>
+          <div class="tab"><svg class="ic"><use href="#i-user"/></svg><span class="t-micro">我的</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 改后 ========== -->
+    <div class="side">
+      <h2>改后（面板展开状态）</h2>
+      <div class="phone">
+        <!-- 顶栏 -->
+        <div style="background:var(--mk-background);padding:16px 20px 8px;display:flex;align-items:flex-start;justify-content:space-between">
+          <div>
+            <div class="t-caption" style="color:var(--mk-textWeak)">2026年12月</div>
+            <div class="t-title">日历</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;background:var(--mk-primarySoft);border-radius:var(--mk-r-full);padding:6px 12px">
+            <svg class="ic s14" style="color:var(--mk-primary)"><use href="#i-cal"/></svg>
+            <span class="t-captionStrong" style="color:var(--mk-primary)">12月21日</span>
+          </div>
+        </div>
+        <!-- 月历（同改前，内容区变矮） -->
+        <div class="cal-card">
+          <div class="cal-header">
+            <div style="background:var(--mk-subtle);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--mk-textSecondary)"><svg class="ic s20"><use href="#i-chev-l"/></svg></div>
+            <span class="t-heading">2026年12月</span>
+            <div style="background:var(--mk-subtle);border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--mk-textSecondary)"><svg class="ic s20"><use href="#i-chev-r"/></svg></div>
+          </div>
+          <div class="cal-grid">
+            <div class="cal-dow">一</div><div class="cal-dow">二</div><div class="cal-dow">三</div>
+            <div class="cal-dow">四</div><div class="cal-dow">五</div><div class="cal-dow" style="color:var(--mk-textWeak)">六</div><div class="cal-dow" style="color:var(--mk-textWeak)">日</div>
+            <div class="cal-day">1</div><div class="cal-day">2</div><div class="cal-day">3</div><div class="cal-day">4</div><div class="cal-day">5</div>
+            <div class="cal-day weekend">6</div><div class="cal-day weekend">7</div>
+            <div class="cal-day">8</div><div class="cal-day">9</div><div class="cal-day">10</div><div class="cal-day">11</div><div class="cal-day">12</div>
+            <div class="cal-day weekend">13</div><div class="cal-day weekend">14</div>
+            <div class="cal-day">15</div><div class="cal-day">16</div><div class="cal-day">17</div><div class="cal-day">18</div><div class="cal-day">19</div>
+            <div class="cal-day weekend">20</div>
+            <div class="cal-day selected">21<div class="cal-dot"><div class="cal-dot-item"></div><div class="cal-dot-item"></div></div></div>
+            <div class="cal-day">22</div><div class="cal-day">23</div><div class="cal-day">24</div><div class="cal-day">25</div><div class="cal-day weekend">26</div><div class="cal-day weekend">27</div>
+            <div class="cal-day today">28</div><div class="cal-day">29</div><div class="cal-day">30</div><div class="cal-day">31</div>
+          </div>
+        </div>
+        <!-- 日期标题 -->
+        <div class="day-header">
+          <div class="t-heading">12月21日</div>
+          <div class="t-caption" style="color:var(--mk-textWeak)">0 / 2 已完成</div>
+        </div>
+        <!-- 任务卡片（带 Dismissible 标注） -->
+        <div class="task-wrap">
+          <div class="hl" data-n="A1" style="border-radius:var(--mk-r-md)">
+            <!-- 滑动时露出的红色背景 -->
+            <div class="swipe-bg">
+              <svg class="ic"><use href="#i-trash"/></svg>
+              <span class="t-bodyStrong">删除</span>
+            </div>
+            <!-- 卡片本身（盖在红色背景上） -->
+            <div class="task-card" style="position:relative;z-index:1">
+              <div class="task-bar"></div>
+              <div class="task-circle"><div class="task-circle-inner"></div></div>
+              <div style="flex:1;min-width:0">
+                <div class="task-title">和客户开视频会议</div>
+                <div class="task-time"><svg class="ic s14" style="color:var(--mk-textWeak)"><use href="#i-time"/></svg>14:00 - 15:00</div>
+              </div>
+              <svg class="ic s20 task-chev"><use href="#i-chev-r"/></svg>
+            </div>
+          </div>
+        </div>
+        <!-- 第二张卡片 -->
+        <div class="task-wrap">
+          <div class="task-card">
+            <div class="task-bar"></div>
+            <div class="task-circle"><div class="task-circle-inner"></div></div>
+            <div style="flex:1;min-width:0">
+              <div class="task-title">整理季度报告</div>
+              <div class="task-time"><svg class="ic s14" style="color:var(--mk-textWeak)"><use href="#i-time"/></svg>16:00</div>
+            </div>
+            <svg class="ic s20 task-chev"><use href="#i-chev-r"/></svg>
+          </div>
+        </div>
+
+        <!-- 内嵌聊天面板（展开状态） -->
+        <div class="inline-panel hl add" data-n="A2">
+          <div class="panel-header">
+            <div class="avatar t-micro" style="width:28px;height:28px">秘</div>
+            <div class="t-caption" style="flex:1;color:var(--mk-textSecondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">随时为您服务</div>
+            <div class="icon-btn" style="color:var(--mk-textWeak)"><svg class="ic s20"><use href="#i-vol"/></svg></div>
+            <div class="icon-btn" style="color:var(--mk-textSecondary)"><svg class="ic"><use href="#i-chev-down"/></svg></div>
+          </div>
+          <div class="panel-msgs">
+            <div class="msg ai">
+              <div class="avatar t-micro" style="width:24px;height:24px">秘</div>
+              <div class="bubble">好的，已把视频会议改到 15:00。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 把手 -->
+        <div class="handle hl add" data-n="A3">
+          <div class="handle-bar"></div>
+        </div>
+
+        <!-- 输入条 -->
+        <div class="inputbar hl add" data-n="A4">
+          <div class="mic"><svg class="ic"><use href="#i-mic"/></svg></div>
+          <div class="field t-body">跟秘书说说这一天…</div>
+          <div class="send"><svg class="ic"><use href="#i-send"/></svg></div>
+        </div>
+
+        <!-- 底部导航栏 -->
+        <div class="tabs">
+          <div class="tab"><svg class="ic"><use href="#i-chat"/></svg><span class="t-micro">聊天</span></div>
+          <div class="tab on"><svg class="ic"><use href="#i-cal"/></svg><span class="t-micro">日历</span></div>
+          <div class="tab"><svg class="ic"><use href="#i-user"/></svg><span class="t-micro">我的</span></div>
+        </div>
+      </div>
+
+      <ol class="notes">
+        <li data-n="A1">修改：任务卡片外包 Dismissible，向左滑露出 danger 底色 + 垃圾桶图标 + 「删除」；松手乐观移除，失败弹回并提示</li>
+        <li class="add" data-n="A2">新增：内嵌聊天面板（展开状态），包含面板头部（助手头像、状态文字、朗读开关、收起按钮）和消息列表</li>
+        <li class="add" data-n="A3">新增：把手（36×4px，居中细条），点一下切换展开/收起；发送后自动展开</li>
+        <li class="add" data-n="A4">新增：常驻聊天输入条（麦克风键、输入框占位文字「跟秘书说说这一天…」、发送键）；发送时带当前选中日期作为页面上下文</li>
+      </ol>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const mk = document.querySelector('.mk');
+  const toggle = document.getElementById('mk-theme');
+  toggle.addEventListener('click', () => {
+    const dark = mk.dataset.theme !== 'dark';
+    mk.dataset.theme = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '切换到浅色' : '切换到深色';
+  });
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+    document.body.classList.add('standalone');
+  }
+</script>
+</body>
+</html>

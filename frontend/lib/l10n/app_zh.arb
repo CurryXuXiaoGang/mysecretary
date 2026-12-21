@@ -115,6 +115,12 @@
   "chatInputHintNoCredits": "点数不足，请先充值",
   "chatNoCreditsBanner": "点数不足，点击充值继续使用",
   "chatTooLong": "内容太长，请精简或分成几条说",
+  "inlineChatExpand": "展开对话",
+  "inlineChatCollapse": "收起对话",
+  "inlineChatHintCalendar": "跟秘书说说这一天…",
+  "inlineChatHintTask": "跟秘书说说这条任务…",
+  "taskDeleteAction": "删除",
+  "taskDeleteTooltip": "删除任务",
   "voiceStatusRecording": "松开完成，上滑取消 · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {
@@ -227,7 +233,6 @@
   "taskDetailLoadFailed": "加载失败，请稍后重试",
   "taskDetailMarkAsDone": "标记为已完成",
   "taskDetailNotes": "备注",
-  "taskDetailEditHint": "时间、标题等修改请通过聊天告知助手",
   "settingsDefaultNickname": "用户",
   "settingsAccountBadge": "私人秘书账户",
   "settingsSectionAssistant": "助手设置",

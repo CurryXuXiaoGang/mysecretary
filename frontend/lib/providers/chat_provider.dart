@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/chat_context.dart';
 import '../models/chat_message.dart';
 import '../models/plugin_page.dart';
 import '../services/api_service.dart';
 import 'calendar_provider.dart';
 
-typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content, {int inputType});
+typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content, {int inputType, ChatContext? context});
 
 class ChatState {
   final List<ChatMessage> messages;
@@ -16,6 +17,8 @@ class ChatState {
   final bool hasMore;
   final String? pendingSpeech; // 流式完成后待播报的文字，消费后置 null
   final String? statusMessage; // 联网搜索等进度提示，只在流式期间显示在顶部状态行
+  // 每次回复结束（正常、出错、异常）加一，只增不减。日历页和详情页靠它知道「助手可能改了任务，该刷新了」
+  final int completedReplies;
 
   const ChatState({
     this.messages = const [],
@@ -27,6 +30,7 @@ class ChatState {
     this.hasMore = true,
     this.pendingSpeech,
     this.statusMessage,
+    this.completedReplies = 0,
   });
 
   // 顶部状态行文案：thinking/ready 由调用方传入本地化字符串，服务端下发的 statusMessage 原样显示
@@ -43,6 +47,7 @@ class ChatState {
     bool? hasMore,
     String? pendingSpeech,
     String? statusMessage,
+    int? completedReplies,
     bool clearPendingSpeech = false,
     bool clearError = false,
     bool clearStatus = false,
@@ -57,6 +62,7 @@ class ChatState {
         hasMore: hasMore ?? this.hasMore,
         pendingSpeech: clearPendingSpeech ? null : (pendingSpeech ?? this.pendingSpeech),
         statusMessage: clearStatus ? null : (statusMessage ?? this.statusMessage),
+        completedReplies: completedReplies ?? this.completedReplies,
       );
 }
 
@@ -76,7 +82,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       final beforeId = refresh ? null : (state.messages.isEmpty ? null : state.messages.first.id);
       final msgs = await _api.getChatHistory(beforeId: beforeId);
       if (refresh) {
-        state = ChatState(messages: msgs, hasMore: msgs.length >= 20);
+        state = ChatState(messages: msgs, hasMore: msgs.length >= 20, completedReplies: state.completedReplies);
       } else {
         state = state.copyWith(
           messages: [...msgs, ...state.messages],
@@ -89,7 +95,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
   }
 
-  Future<void> sendMessage(String content, {int inputType = 1}) async {
+  Future<void> sendMessage(String content, {int inputType = 1, ChatContext? context}) async {
     if (state.isStreaming) return;
 
     // 先乐观地添加用户消息
@@ -113,7 +119,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
     String accumulated = '';
     try {
-      await for (final chunk in _sendStream(content, inputType: inputType)) {
+      await for (final chunk in _sendStream(content, inputType: inputType, context: context)) {
         final type = chunk['type'];
         if (type == 'text') {
           accumulated += chunk['content'] as String? ?? '';
@@ -129,6 +135,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
             error: chunk['message'] as String?,
             errorCode: code,
             clearStatus: true,
+            completedReplies: state.completedReplies + 1,
           );
           return;
         } else if (type == 'done') {
@@ -139,6 +146,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
             pendingSpeech: accumulated.isNotEmpty ? accumulated : null,
             clearError: true,
             clearStatus: true,
+            completedReplies: state.completedReplies + 1,
           );
           await loadHistory(refresh: true);
           await onMessageDone?.call();
@@ -151,6 +159,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
         streamingContent: '',
         error: e.toString(),
         clearStatus: true,
+        completedReplies: state.completedReplies + 1,
       );
     }
   }

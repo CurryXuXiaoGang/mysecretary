@@ -4,10 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../models/chat_context.dart';
 import '../../providers/calendar_provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../models/task.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
+import '../chat/widgets/inline_chat.dart';
 
 class CalendarPage extends ConsumerStatefulWidget {
   const CalendarPage({super.key});
@@ -36,6 +39,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final l = context.l10n;
     final locale = Localizations.localeOf(context).languageCode;
 
+    ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
+      if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+    });
+
     String headerText;
     if (isSameDay(selected, now)) {
       headerText = l.calendarToday;
@@ -46,8 +53,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final taskCount = state.selectedDateTasks.length;
     final completedCount = state.selectedDateTasks.where((t) => t.isCompleted).length;
 
-    return Scaffold(
-      body: CustomScrollView(
+    final content = CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 76,
@@ -242,14 +248,80 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 delegate: SliverChildBuilderDelegate(
                   (ctx, i) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _TaskCard(task: state.selectedDateTasks[i]),
+                    child: _SwipeToDelete(task: state.selectedDateTasks[i], child: _TaskCard(task: state.selectedDateTasks[i])),
                   ),
                   childCount: state.selectedDateTasks.length,
                 ),
               ),
             ),
         ],
+      );
+
+    return Scaffold(
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(child: content),
+            InlineChat(
+              hintText: l.inlineChatHintCalendar,
+              maxPanelHeight: constraints.maxHeight * 0.5,
+              contextBuilder: () => ChatContext.calendar(ref.read(calendarProvider).selectedDate),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+}
+
+// 向左滑动删除：滑过卡片宽度的 40% 松手就删，不弹确认；失败时任务回到原来的位置并提示原因。
+// 卡片在松手那一刻就要从列表里消失（Dismissible 的要求），所以 deleteTask 先本地移除、再发请求
+class _SwipeToDelete extends ConsumerStatefulWidget {
+  final Task task;
+  final Widget child;
+  const _SwipeToDelete({required this.task, required this.child});
+
+  @override
+  ConsumerState<_SwipeToDelete> createState() => _SwipeToDeleteState();
+}
+
+class _SwipeToDeleteState extends ConsumerState<_SwipeToDelete> {
+  // 删除失败要把卡片放回去。失败可能快到和松手发生在同一帧里：那时旧的 Dismissible 还留在树里（已经缩成高度 0），
+  // key 不变它就会被原样复用，卡片永远看不见；换一个 key 才能把它换掉
+  int _epoch = 0;
+
+  Future<void> _delete() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(calendarProvider.notifier).deleteTask(widget.task.id);
+    } catch (e) {
+      if (mounted) setState(() => _epoch++);
+      messenger.showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Dismissible(
+      key: ValueKey('task-dismiss-${widget.task.id}-$_epoch'),
+      direction: DismissDirection.endToStart,
+      dismissThresholds: const {DismissDirection.endToStart: 0.4},
+      background: Container(
+        decoration: BoxDecoration(color: c.danger, borderRadius: AppRadius.md),
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.delete_outline_rounded, color: c.onPrimary),
+            const SizedBox(width: 6),
+            Text(context.l10n.taskDeleteAction, style: AppText.bodyStrong.copyWith(color: c.onPrimary)),
+          ],
+        ),
+      ),
+      onDismissed: (_) => _delete(),
+      child: widget.child,
     );
   }
 }
