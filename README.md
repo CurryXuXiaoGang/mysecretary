@@ -97,6 +97,7 @@ flowchart LR
 | 在自己电脑上跑起后端和 App、自己打 APK | [docs/local-development.md](docs/local-development.md) |
 | 部署到自己的 AWS 账号 | [docs/aws-deployment.md](docs/aws-deployment.md) |
 | 所有配置文件和参数速查（要建哪些文件、填什么） | [docs/configuration.md](docs/configuration.md) |
+| 产品范围、界面设计规范、架构决策与红线 | [openspec/prd.md](openspec/prd.md)、[design.md](openspec/design.md)、[arch.md](openspec/arch.md) |
 | 需求与设计的权威来源（每项能力的规格） | [openspec/specs/](openspec/specs/) |
 | 运维手册 | [backend/SETUP.md](backend/SETUP.md)、[frontend/SETUP.md](frontend/SETUP.md)、[deploy/README.md](deploy/README.md) |
 

@@ -1,6 +1,7 @@
 # 技术架构与部署架构
 
 > 概览文档。每项能力的需求与行为以 `openspec/specs/` 为准，运维细节以 [`deploy/README.md`](../deploy/README.md) 为准。
+> 架构决策与红线以 [`openspec/arch.md`](../openspec/arch.md) 为准，本文是细节导览。
 
 ## 1. 技术栈
 

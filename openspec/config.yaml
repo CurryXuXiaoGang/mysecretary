@@ -14,8 +14,8 @@ context: |
     - 前端 frontend/：Flutter（iOS 和 Android 同一套代码）、Riverpod 状态管理、go_router、dio、flutter_secure_storage 存令牌。
     - 云端 deploy/：AWS 新加坡区域，ECS Fargate + ALB + RDS，CloudFormation，域名 mysecretary.curryxu.com。
     - 界面：支持中文和英文，语言入口在「我的」页和登录页（见 user/language）；界面文案在 frontend/lib/l10n/ 的两份 ARB，后端面向用户的文案在 backend/src/i18n/messages.ts，新增文案中英文要一起写。底部三个标签（聊天、日历、我的）；样式集中在 frontend/lib/theme/app_theme.dart（颜色 AppColors、字号 AppText、圆角 AppRadius），
-      页面一律通过 context.colors 等取值，不写裸色值。浅色：主色 #4F6AF0、页面背景 #F7F8F8、卡片白底加 1px 细边框、圆角 12；
-      深色：页面背景 #0F1011、主色 #8296F7，跟随手机系统的深浅色自动切换，没有手动开关。新增页面先对照现有页面保持一致。
+      页面一律通过 context.colors 等取值，不写裸色值；颜色、字号、圆角的具体取值和设计原则见 openspec/design.md。
+      界面跟随手机系统的深浅色自动切换，没有手动开关。新增页面先对照现有页面保持一致。
 
   约定：
     - 所有接口都在 /api 前缀下，只有 /health 在根路径（给负载均衡器检查用）。
@@ -25,7 +25,11 @@ context: |
     - 点数以"毫点"整数存储（1 点 = 1000 毫点）；入账和扣点都用数据库条件更新保证恰好一次，不依赖 Redis。
     - 配置在 backend/config.yaml（不提交，只提交 config.example.yaml）；云端配置在 AWS Secrets Manager；密钥、私钥不进仓库、镜像或日志。
     - 生产环境数据库不自动改表结构，改表用 backend/migrations/ 下可重复执行的 SQL，并写进 deploy/README.md。
-    - 文档分工：需求、设计、决策只写在 openspec/ 里，以它为准。运维手册三份：backend/SETUP.md、frontend/SETUP.md、deploy/README.md。
+    - 文档分工：需求、设计、决策只写在 openspec/ 里，以它为准，分两层：
+      基线是 openspec/prd.md（产品范围与边界）、openspec/design.md（界面设计规范和令牌）、openspec/arch.md（架构、红线和关键决策），
+      创建任何 OpenSpec 文档前先读这三份；它们只写已核实的稳定内容，不重复规格里的具体数字，只链接过去。
+      规格是 openspec/specs/，管每项能力的具体行为。基线和规格冲突时，规格更具体就按规格并同步改基线；令牌值例外，以 design.md 为准。
+      运维手册三份：backend/SETUP.md、frontend/SETUP.md、deploy/README.md。
       根目录 README.md 和 docs/（architecture、agent-architecture、database、alipay-integration、local-development、aws-deployment、configuration）
       是给新用户看的概览和上手指引，只描述现状、不立规矩；改了工具、表结构、配置项或部署步骤要同步更新它们，和 openspec 或代码冲突时以后者为准。
 
@@ -35,6 +39,7 @@ rules:
   proposal:
     - 全部用中文书写，二级标题按模板保留（Why、What Changes、Capabilities、Impact）。
     - 提案要写清楚「为什么现在做」和「不做什么」。
+    - Impact 必须写明这次是否改变 openspec/prd.md、design.md、arch.md（产品范围、界面设计规范、架构决策或红线）；改变的话，同一个变更的任务里要包含更新它们。
   specs:
     - 全部用中文书写；### Requirement:、#### Scenario:、SHALL/MUST、WHEN/THEN 保持英文。
     - 每条要求的正文必须含 SHALL 或 MUST，每条要求至少一个场景。

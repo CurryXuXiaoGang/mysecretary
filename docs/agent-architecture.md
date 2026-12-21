@@ -1,5 +1,7 @@
 # Agent 架构
 
+> 架构决策与红线以 [`openspec/arch.md`](../openspec/arch.md) 为准，本文是细节导览。
+
 「我的秘书」里有两个会调用大模型的 Agent，共用同一个模型实例（`LlmService.llm`）：
 
 | | 聊天 Agent | 夜间排期 Agent |
