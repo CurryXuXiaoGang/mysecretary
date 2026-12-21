@@ -80,6 +80,34 @@ describe('系统提示词', () => {
     expect(prompt).toContain('call the tool again every time');
   });
 
+  it('中文规则 10、11：按意思判断做完、拿不准选最像的并说明、写明不标记的边界', () => {
+    const prompt = service.buildSystemPrompt(USER, 'zh');
+    expect(prompt).toContain('看话的意思');
+    expect(prompt).toContain('早于当前时间');
+    expect(prompt).toContain('「这个」「那个」「它」');
+    expect(prompt).toContain('选最像的一条标记');
+    expect(prompt).toContain('不对就告诉我');
+    expect(prompt).toContain('将来或打算做的事');
+    expect(prompt).toContain('没做完的事');
+    expect(prompt).toContain('不要替用户新建任务');
+    expect(prompt).toContain('不要把几条都标上');
+    expect(prompt).toContain('没说日期就是今天');
+  });
+
+  it('英文规则 10、11 和中文意思一致', () => {
+    const prompt = service.buildSystemPrompt(USER, 'en');
+    expect(prompt).toContain('Go by the meaning');
+    expect(prompt).toContain('earlier than the current time');
+    expect(prompt).toContain('"this one", "that one"');
+    expect(prompt).toContain('mark the closest one');
+    expect(prompt).toContain("tell me if that's wrong");
+    expect(prompt).toContain('talking about the future');
+    expect(prompt).toContain("isn't finished");
+    expect(prompt).toContain("don't create one for the user");
+    expect(prompt).toContain('not all of them');
+    expect(prompt).toContain('today if no day is mentioned');
+  });
+
   it('英文提示词开头和结尾都要求用英文回复，并保持汇报格式', () => {
     const prompt = service.buildSystemPrompt(USER, 'en');
     expect(prompt.split('\n')[1]).toContain('Always reply in English');
