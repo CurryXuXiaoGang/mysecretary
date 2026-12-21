@@ -119,7 +119,7 @@
 
 ## 4b. 内嵌聊天框约定
 
-规格还在进行中的变更 `add-inline-chat-and-task-delete` 里（`chat/inline-chat`、`chat/page-context`），归档后移进 `openspec/specs/`，届时把这一节改成普通规格行。
+规格见 `chat/inline-chat`、`chat/page-context`。
 
 - **位置与布局**：日历页和任务详情页底部各有一个常驻的 `InlineChat` 组件，页面用 `Column[Expanded(内容区), 面板, 输入条]` 纵向布局，面板展开时内容区自然收缩（`frontend/lib/pages/chat/widgets/inline_chat.dart`）。
 - **输入条**：与聊天页结构相同（麦克风键、输入框、发送键），占位文字因页面而异（日历页「跟秘书说说这一天…」，详情页「跟秘书说说这条任务…」）；发送时带上「用户此刻正在看」的上下文（日历页传选中日期，详情页传任务编号）（`chat/page-context`）。
@@ -152,8 +152,8 @@
 | 语言选择、默认语言、语言如何随请求到服务端 | `user/language` |
 | 助手回复格式、`·` 渲染依赖、问候 | `chat/assistant-behavior` |
 | 按住说话和朗读 | `voice/input` |
-| 任务四级结构、勾选完成和直接删除日级任务 | `task/hierarchy`（规格在变更 `add-inline-chat-and-task-delete` 里，归档后进 `openspec/specs/task/`） |
+| 任务四级结构、勾选完成和直接删除日级任务 | `task/hierarchy` |
 | 任务到点通知和引导页的开关 | `notification/task-reminder` |
-| 内嵌聊天框的形态、能力和朗读机制 | 变更 `add-inline-chat-and-task-delete` 里的 `chat/inline-chat`（归档后进 `openspec/specs/chat/`） |
-| 聊天请求携带页面上下文：格式、服务端校验与解析、提示词小节 | 变更 `add-inline-chat-and-task-delete` 里的 `chat/page-context`（归档后进 `openspec/specs/chat/`） |
+| 内嵌聊天框的形态、能力和朗读机制 | `chat/inline-chat` |
+| 聊天请求携带页面上下文：格式、服务端校验与解析、提示词小节 | `chat/page-context` |
 | 插件目录、页面说明书、聊天里的插件卡片 | 变更 `add-plugin-framework` 里的 `plugin/*`（归档后进 `openspec/specs/plugin/`） |
