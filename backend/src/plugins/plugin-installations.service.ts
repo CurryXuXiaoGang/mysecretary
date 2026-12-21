@@ -1,0 +1,47 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import type { PluginProvider } from './plugin.types';
+
+@Injectable()
+export class PluginInstallationsService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async installedIds(userId: string): Promise<Set<string>> {
+    const rows: { plugin_id: string }[] = await this.dataSource.query(
+      'SELECT plugin_id FROM plugin_installations WHERE user_id = $1',
+      [userId],
+    );
+    return new Set(rows.map(r => r.plugin_id));
+  }
+
+  async isInstalled(userId: string, pluginId: string): Promise<boolean> {
+    const rows: unknown[] = await this.dataSource.query(
+      'SELECT 1 FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2 LIMIT 1',
+      [userId, pluginId],
+    );
+    return rows.length > 0;
+  }
+
+  async install(userId: string, pluginId: string): Promise<void> {
+    await this.dataSource.query(
+      'INSERT INTO plugin_installations (user_id, plugin_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [userId, pluginId],
+    );
+  }
+
+  // 同一事务：先删安装行，再调插件方钩子（hook 可在同一事务里删自己的表）；
+  // 若未安装则不调 hook，幂等成功
+  async uninstall(userId: string, provider: PluginProvider): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const result: unknown = await manager.query(
+        'DELETE FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2',
+        [userId, provider.manifest.id],
+      );
+      // TypeORM DELETE 返回 [rows, affectedRows]
+      const affected = Array.isArray(result) && typeof result[1] === 'number' ? result[1] : 0;
+      if (affected > 0) {
+        await provider.onUninstall(userId, manager);
+      }
+    });
+  }
+}

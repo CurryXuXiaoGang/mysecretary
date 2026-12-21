@@ -7,6 +7,7 @@ import { ChatMessage } from './entities/chat-message.entity';
 import { TasksModule } from '../tasks/tasks.module';
 import { UsersModule } from '../users/users.module';
 import { BillingModule } from '../billing/billing.module';
+import { PluginsModule } from '../plugins/plugins.module';
 import { SearchModule } from '../search/search.module';
 // 机器人功能暂时从后端移除，今后放到单独的容器里（见 openspec/changes/deploy-backend-to-aws）；源码保留在 robot/、arm/、camera/
 // import { RobotModule } from '../robot/robot.module';
@@ -19,6 +20,7 @@ import { SearchModule } from '../search/search.module';
     TasksModule,
     UsersModule,
     BillingModule,
+    PluginsModule,
     SearchModule,
     // RobotModule,
     // ArmModule,

@@ -21,6 +21,9 @@ import 'assistant_title.dart';
 import 'greetings.dart';
 import 'voice_locale.dart';
 import 'widgets/message_bubble.dart';
+import 'widgets/plugin_drawer.dart';
+import '../../providers/plugins_provider.dart';
+import '../../services/plugin_daily_cards.dart';
 import '../../services/voice/audio_capture.dart';
 import '../../services/voice/voice_connection.dart';
 import '../../services/voice/voice_draft.dart';
@@ -128,6 +131,9 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
 
     // 三段式时间感知问候
     await _checkAndSendGreeting();
+
+    // 每日插件卡片（问候之后，失败不影响聊天）
+    await _loadPluginDailyCards();
   }
 
   Future<void> _checkAndSendGreeting() async {
@@ -179,6 +185,30 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
         await prefs.setBool(progressKey, true);
         ref.read(chatProvider.notifier).addProactiveGreeting(progressGreeting(l));
       }
+    }
+  }
+
+  /// 加载插件每日卡片：先刷新插件列表，有每日卡片插件才请求，同一天只显示一次
+  Future<void> _loadPluginDailyCards() async {
+    // 刷新插件列表，失败忽略
+    try {
+      await ref.read(pluginsProvider.notifier).load();
+    } catch (_) {}
+
+    if (!mounted) return;
+    if (!ref.read(pluginsProvider).hasDailyCardPlugin) return;
+
+    final loader = PluginDailyCardsLoader(
+      fetch: ApiService().getPluginDailyCards,
+      prefs: SharedPreferences.getInstance,
+      today: _todayStr,
+    );
+
+    final cards = await loader.loadIfDue();
+    if (!mounted) return;
+    if (cards.isNotEmpty) {
+      ref.read(chatProvider.notifier).addPluginDailyCards(cards);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
   }
 
@@ -295,7 +325,15 @@ class _ChatPageState extends ConsumerState<ChatPage> with WidgetsBindingObserver
     // Disable input only when balance is known to be 0 (null = still loading = allow)
     final isInputDisabled = billing != null && billing.balance == 0;
     return Scaffold(
+      drawer: const PluginDrawer(),
       appBar: AppBar(
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            icon: const Icon(Icons.extension_outlined),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+            tooltip: context.l10n.pluginsTitle,
+          ),
+        ),
         title: Row(
           children: [
             const AiAvatar(size: 36),

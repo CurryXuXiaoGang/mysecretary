@@ -64,6 +64,12 @@ deploy/deploy.sh all
 - **必须可重复执行**（`IF NOT EXISTS`、`ON CONFLICT`）：上一次部署失败时，下一次会把它遗留的迁移一并重跑。
 - 第一次自动部署（还没有任何 `backend-*` release）不执行任何已有迁移：它们都已经手工执行过，其中有的（如套餐定价）重跑会重置数据。
 
+下表从本次插件迁移开始记录；更早的迁移见上文各节。
+
+| 迁移文件 | 建了什么 / 改了什么 | 说明 |
+|---|---|---|
+| `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
 流水线会在发布新镜像**之前**自动执行这个迁移，把老账号自动取的邮箱前缀昵称清空。这段时间旧版后端还在服务，期间新注册的账号仍然会被写入邮箱前缀，所以发布完成后要手工再跑一次，并核对残留为 0：
@@ -234,6 +240,35 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
 - 用户注销时他的反馈行会被删除，已经开出的 Issue 保留（它本来就匿名）。
 - 同步的日志里只有反馈编号，不会有正文。
 - 费用：几乎为零（Lambda 调用很少，DynamoDB 按需）。
+
+## 插件（每日AI新闻）
+
+后端 `PluginsModule` 实现官方插件机制。第一个官方插件「每日AI新闻」读 ai-daily 存在 S3 的抓取文件，每人每天生成一份摘要并按输出 token 扣点。
+
+**上线顺序：**
+
+1. 合并后端 PR——流水线先执行 `2026-12-21-plugins.sql`，再部署新镜像。由于 `app.yaml` 修改了任务角色（IAM），流水线会因 AccessDenied 失败，应用栈卡在 `UPDATE_ROLLBACK_FAILED`，线上不受影响，这是**预期行为**。先按「CI 用的凭证」一节的命令解卡，再执行后续步骤。
+2. 在 `deploy/secrets.local.yaml` 的 `config:` 下加 `ai_news` 一节（见下方配置项），然后：
+   ```bash
+   deploy/deploy.sh secrets   # 上传新配置
+   deploy/deploy.sh infra     # 以管理员凭证更新应用栈（加 AiNewsBucketName 参数和 IAM 权限）
+   deploy/restart.sh          # 滚动重启，新容器读到 ai_news 配置
+   ```
+3. 发布客户端（前端 PR 合并后由流水线自动构建）。
+
+**ai_news 配置项**（填写在 `secrets.local.yaml` 的 `config.ai_news` 下）：
+
+| 配置项 | 缺省值 | 说明 |
+|---|---|---|
+| `source` | `s3` | `s3` 读 ai-daily 桶；`local` 读本机目录（本地开发） |
+| `s3_bucket` | 无 | ai-daily 桶名；**云端必填**，留空插件报"新闻来源未配置"，不影响后端启动 |
+| `s3_region` | `ap-southeast-1` | 桶所在区域 |
+| `s3_prefix` | `news-data/` | 桶内对象前缀；改 s3_prefix 时要同步改栈里这条权限的资源前缀并重新部署（IAM 资源写死了 news-data/*） |
+| `local_dir` | 无 | `source: local` 时指定本机目录路径 |
+| `min_score` | 70 | 候选新闻的最低评分（0–100） |
+| `count` | 5 | 每人每天生成的条数 |
+
+**ai-daily 桶名确认：** 在 AWS 控制台 S3 页搜索 `ai-daily-` 前缀，或运行 `aws s3 ls | grep ai-daily` 确认桶名后填入。
 
 ## 销毁
 

@@ -5,6 +5,9 @@ import { AIMessageChunk, HumanMessage } from '@langchain/core/messages';
 import { LlmService, claimsTaskChange } from './llm.service';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
+import { tool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
@@ -414,5 +417,158 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
 
     expect(text).toBe('排好了');
     expect(invokeCalls).toHaveLength(3);
+  });
+});
+
+describe('LlmService.streamChat：插件工具失败后声称办好的护栏', () => {
+  let invokeCalls: unknown[][];
+  let script: Array<() => AIMessageChunk>;
+
+  const reply = (content: string, tokens = 3) => () => {
+    const m = new AIMessageChunk({ content });
+    (m as unknown as { usage_metadata: unknown }).usage_metadata = { output_tokens: tokens, input_tokens: 0, total_tokens: tokens };
+    return m;
+  };
+  const callTool = (name: string, args: Record<string, unknown> = {}, content = '') =>
+    () => new AIMessageChunk({ content, tool_calls: [{ name, args, id: `call-${name}`, type: 'tool_call' }] });
+
+  const user = {
+    id: 'u42',
+    timezone: 'Asia/Shanghai',
+    sleepStartTime: '23:00',
+    sleepEndTime: '07:00',
+    workStartTime: '09:00',
+    workEndTime: '18:00',
+    userPromptHabit: null,
+  } as never;
+
+  // 假插件桥：buildTools 返回一个工具，invokeResult 控制工具执行后返回什么（成功或错误 JSON）
+  // opts.toolName 指定工具名（默认 plugin_ai_news__check_news）；opts.changesData 指定是否改动数据
+  function makeFakeBridge(
+    invokeResult: () => Promise<string>,
+    opts: { toolName?: string; changesData?: boolean } = {},
+  ) {
+    const toolName = opts.toolName ?? 'plugin_ai_news__check_news';
+    return {
+      installedFor: vi.fn(async () => [{}]),
+      buildTools: vi.fn((_user: unknown, _providers: unknown, _cards: unknown) => [
+        tool(invokeResult, { name: toolName, description: '测试插件能力', schema: z.object({}) }),
+      ]),
+      promptSection: vi.fn(() => ''),
+      dataChangingToolNames: vi.fn(() => (opts.changesData ? new Set([toolName]) : new Set<string>())),
+    };
+  }
+
+  async function buildWithBridge(bridge: ReturnType<typeof makeFakeBridge>) {
+    const module = await Test.createTestingModule({
+      providers: [
+        LlmService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (k: string, d?: unknown) =>
+              ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d,
+          },
+        },
+        { provide: TasksService, useValue: { createTask: vi.fn(), getMonthTasks: vi.fn(async () => []), undoLastChange: vi.fn() } },
+        { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
+        { provide: PluginChatBridge, useValue: bridge },
+      ],
+    }).compile();
+    const svc = module.get(LlmService);
+    invokeCalls = [];
+    script = [];
+    (svc as unknown as { llm: unknown }).llm = {
+      bindTools: () => ({
+        invoke: async (messages: unknown[]) => {
+          invokeCalls.push([...messages]);
+          const next = script.shift();
+          if (!next) throw new Error('剧本用完了');
+          return next();
+        },
+      }),
+    };
+    return svc;
+  }
+
+  async function run(svc: LlmService, message: string) {
+    const frames: Array<Record<string, unknown>> = [];
+    for await (const raw of svc.streamChat(user, message, [])) {
+      frames.push(JSON.parse(raw.replace(/^data: /, '').trim()));
+    }
+    return { text: frames.filter((f) => f.type === 'text').map((f) => f.content).join('') };
+  }
+
+  it('插件工具返回 error 后模型说"记好了"：被拦住，纠正提示被发出', async () => {
+    const bridge = makeFakeBridge(async () =>
+      JSON.stringify({ error: '插件暂时不可用：API 超时。这次没有办成，请如实告诉用户，不要改用别的工具代替。' }),
+    );
+    const svc = await buildWithBridge(bridge);
+
+    // 模型调用插件工具（返回 error），然后声称成功，纠正后如实说
+    script = [
+      callTool('plugin_ai_news__check_news', {}),
+      reply('记好了：\n· 开会 · 15:00-16:00'),
+      reply('这次我没有真的操作成功，你的任务还没有变化。你再说一遍，我重新来。'),
+    ];
+
+    const { text } = await run(svc, '帮我查今日新闻');
+
+    // 插件工具有 error 结果，successfulToolCalls 仍为 0，"记好了"命中 CLAIM_PATTERNS 被拦住
+    expect(text).not.toContain('记好了：');
+    expect(text).toContain('没有真的操作成功');
+    expect(invokeCalls).toHaveLength(3); // 1=原始调用 2=纠正后重调 3=最终回复
+  });
+
+  it('纠正提示里包含「如果是插件的能力没有办成」那句话', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ error: '超时' }));
+    const svc = await buildWithBridge(bridge);
+    script = [
+      callTool('plugin_ai_news__check_news', {}),
+      reply('记好了：\n· 开会 · 15:00-16:00'),
+      reply('这次没有成功'),
+    ];
+    await run(svc, '查新闻');
+    // 第三次调用（纠正后重调）的最后一条消息是纠正提示
+    // invokeCalls[0]：原始调用→工具调用；invokeCalls[1]：工具结果后重调→"记好了"（触发纠正）；invokeCalls[2]：纠正后重调，最后一条是 HumanMessage(CORRECTION_PROMPT)
+    const correctionMsg = invokeCalls[2][invokeCalls[2].length - 1];
+    expect(correctionMsg).toBeInstanceOf(HumanMessage);
+    const correctionText = String((correctionMsg as { content: unknown }).content);
+    expect(correctionText).toContain('如果是插件的能力没有办成，如实告诉用户没有办成，不要改用任务工具代替。');
+  });
+
+  it('会改动数据的插件工具成功后说"记好了"：原样发出，不触发纠正', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ saved: true }), {
+      toolName: 'plugin_my_notes__add_note',
+      changesData: true,
+    });
+    const svc = await buildWithBridge(bridge);
+
+    script = [callTool('plugin_my_notes__add_note', {}), reply('记好了：明天带合同')];
+
+    const { text } = await run(svc, '记一下明天带合同');
+
+    expect(text).toBe('记好了：明天带合同');
+    expect(invokeCalls).toHaveLength(2); // 没有纠正，只调用两次模型
+  });
+
+  it('只成功调用过只读插件工具就说"已经帮你删了"：按只查询过纠正一次', async () => {
+    const bridge = makeFakeBridge(async () => JSON.stringify({ items: ['新闻A'] }));
+    const svc = await buildWithBridge(bridge);
+
+    script = [
+      callTool('plugin_ai_news__check_news', {}),
+      reply('已经帮你删了'),
+      reply('今天的 AI 新闻是新闻A，删除的事我还没做。'),
+    ];
+
+    const { text } = await run(svc, '看下新闻，顺便把明天的会删了');
+
+    expect(text).not.toContain('已经帮你删了');
+    expect(invokeCalls).toHaveLength(3); // 1=原始调用 2=工具之后 3=纠正之后
+    const correction = String((invokeCalls[2][invokeCalls[2].length - 1] as { content: unknown }).content);
+    expect(correction).toContain('你这一轮只查询了任务');
   });
 });

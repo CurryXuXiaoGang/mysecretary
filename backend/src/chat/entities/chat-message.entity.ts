@@ -8,6 +8,7 @@ import {
   Index,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
+import type { PluginCardRecord } from '../../plugins/plugin-output';
 
 @Entity('chat_messages')
 @Index(['userId', 'createdAt'])
@@ -41,6 +42,9 @@ export class ChatMessage {
 
   @Column({ name: 'counted_in_quota', type: 'boolean', default: false })
   countedInQuota: boolean;
+
+  @Column({ name: 'plugin_cards', type: 'jsonb', nullable: true })
+  pluginCards: PluginCardRecord[] | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

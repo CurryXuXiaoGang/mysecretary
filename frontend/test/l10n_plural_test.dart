@@ -21,12 +21,15 @@ void main() {
     expect(en.calendarTaskCount(1), '1 item');
     expect(en.billingPackagePoints(10000), '10000 points');
     expect(en.billingPackagePoints(1), '1 point');
+    expect(en.pluginsInstalledCount(3), '3 plugins');
+    expect(en.pluginsInstalledCount(1), '1 plugin');
   });
 
   test('中文余额等文案不变', () {
     expect(zh.settingsBalance(50000), '50000 点');
     expect(zh.billingBalance(1234), '1234 点');
     expect(zh.settingsEstimatedReplies(12), '≈ 12 条 AI 回复');
+    expect(zh.pluginsInstalledCount(3), '3 个插件');
   });
 
   test('闸门：ARB 里的 plural 不能用 #（gen-l10n 不支持，会原样显示成 #），要写 {参数名}', () {

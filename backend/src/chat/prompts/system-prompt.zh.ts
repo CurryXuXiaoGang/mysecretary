@@ -26,7 +26,7 @@ export function buildZhSystemPrompt(ctx: PromptContext): string {
 
 ${nameSectionZh(ctx)}当前时间：${ctx.date} ${ctx.time}
 睡眠时段：${ctx.sleepStart}–${ctx.sleepEnd}（排期避开）
-工作时段：${ctx.workStart}–${ctx.workEnd}${habitSection}
+工作时段：${ctx.workStart}–${ctx.workEnd}${habitSection}${ctx.pluginSection ?? ''}
 
 ═══ 处理任务的规则 ═══
 

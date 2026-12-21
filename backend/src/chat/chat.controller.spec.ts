@@ -67,3 +67,17 @@ describe('ChatController.sendMessage 失败路径', () => {
     expect(errorLog).not.toHaveBeenCalled();
   });
 });
+
+describe('ChatController.getMessages 返回 pluginCards', () => {
+  it('历史接口把消息的 pluginCards 透传给客户端', async () => {
+    const fakeCard = { pluginId: 'ai-news', pluginName: '每日AI新闻', card: { title: 'x', blocks: [] } };
+    const chatService = {
+      async getHistory() {
+        return [{ id: '1', role: 2, content: '回复', pluginCards: [fakeCard] }];
+      },
+    };
+    const controller = new ChatController(chatService as never);
+    const result = await controller.getMessages({ id: 'u1' } as never, '', '10');
+    expect(result[0].pluginCards).toEqual([fakeCard]);
+  });
+});

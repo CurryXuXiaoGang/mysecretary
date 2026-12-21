@@ -1,0 +1,223 @@
+/// 动作：id 以 app: 开头的由 App 本地处理，不发给服务端
+class PluginAction {
+  final String id;
+  final Map<String, dynamic>? payload;
+
+  const PluginAction({required this.id, this.payload});
+
+  bool get isAppAction => id.startsWith('app:');
+
+  factory PluginAction.fromJson(Map<String, dynamic> json) => PluginAction(
+        id: json['id'] as String? ?? '',
+        payload: json['payload'] as Map<String, dynamic>?,
+      );
+}
+
+/// 外部链接
+class PluginLink {
+  final String url;
+  final String? label;
+
+  const PluginLink({required this.url, this.label});
+
+  factory PluginLink.fromJson(Map<String, dynamic> json) => PluginLink(
+        url: json['url'] as String,
+        label: json['label'] as String?,
+      );
+}
+
+/// 卡片列表里的单张卡片
+class PluginCard {
+  final String? title, body, meta;
+  final List<String> tags;
+  final PluginLink? link;
+  final PluginAction? action;
+
+  const PluginCard({
+    this.title,
+    this.body,
+    this.meta,
+    this.tags = const [],
+    this.link,
+    this.action,
+  });
+
+  factory PluginCard.fromJson(Map<String, dynamic> json) => PluginCard(
+        title: json['title'] as String?,
+        body: json['body'] as String?,
+        meta: json['meta'] as String?,
+        tags: (json['tags'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
+        link: json['link'] != null ? PluginLink.fromJson(json['link'] as Map<String, dynamic>) : null,
+        action: json['action'] != null ? PluginAction.fromJson(json['action'] as Map<String, dynamic>) : null,
+      );
+}
+
+/// 按钮行里的单个按钮
+class PluginButton {
+  final String label;
+  final bool primary; // style=='primary' → true，'secondary' → false
+  final PluginAction action;
+
+  const PluginButton({required this.label, required this.primary, required this.action});
+
+  factory PluginButton.fromJson(Map<String, dynamic> json) => PluginButton(
+        label: json['label'] as String,
+        primary: (json['style'] as String?) == 'primary',
+        action: PluginAction.fromJson(json['action'] as Map<String, dynamic>),
+      );
+}
+
+/// 积木：密封类，共八种子类，另有 UnsupportedBlock 兜底
+sealed class PluginBlock {
+  const PluginBlock();
+
+  static PluginBlock fromJson(Map<String, dynamic> json) {
+    final type = json['type'] as String? ?? '';
+    return switch (type) {
+      'section' => SectionBlock(title: json['title'] as String? ?? ''),
+      'text' => TextBlock(text: json['text'] as String? ?? ''),
+      'card_list' => CardListBlock(
+          items: (json['items'] as List<dynamic>? ?? [])
+              .map((e) => PluginCard.fromJson(e as Map<String, dynamic>))
+              .toList()),
+      'buttons' => ButtonsBlock(
+          buttons: (json['buttons'] as List<dynamic>? ?? [])
+              .map((e) => PluginButton.fromJson(e as Map<String, dynamic>))
+              .toList()),
+      'search' => SearchBlock(
+          placeholder: json['placeholder'] as String? ?? '',
+          value: json['value'] as String?,
+          action: PluginAction.fromJson(json['action'] as Map<String, dynamic>? ?? {})),
+      'input' => InputBlock(
+          placeholder: json['placeholder'] as String? ?? '',
+          multiline: json['multiline'] as bool? ?? false,
+          submitLabel: json['submitLabel'] as String? ?? '',
+          action: PluginAction.fromJson(json['action'] as Map<String, dynamic>? ?? {})),
+      'empty' => EmptyBlock(
+          title: json['title'] as String? ?? '',
+          body: json['body'] as String?),
+      'notice' => NoticeBlock(
+          warning: (json['tone'] as String?) == 'warning',
+          text: json['text'] as String? ?? ''),
+      _ => UnsupportedBlock(type: type),
+    };
+  }
+}
+
+final class SectionBlock extends PluginBlock {
+  final String title;
+  const SectionBlock({required this.title});
+}
+
+final class TextBlock extends PluginBlock {
+  final String text;
+  const TextBlock({required this.text});
+}
+
+final class CardListBlock extends PluginBlock {
+  final List<PluginCard> items;
+  const CardListBlock({required this.items});
+}
+
+final class ButtonsBlock extends PluginBlock {
+  final List<PluginButton> buttons;
+  const ButtonsBlock({required this.buttons});
+}
+
+final class SearchBlock extends PluginBlock {
+  final String placeholder;
+  final String? value;
+  final PluginAction action;
+  const SearchBlock({required this.placeholder, this.value, required this.action});
+}
+
+final class InputBlock extends PluginBlock {
+  final String placeholder;
+  final bool multiline;
+  final String submitLabel;
+  final PluginAction action;
+  const InputBlock({
+    required this.placeholder,
+    required this.multiline,
+    required this.submitLabel,
+    required this.action,
+  });
+}
+
+final class EmptyBlock extends PluginBlock {
+  final String title;
+  final String? body;
+  const EmptyBlock({required this.title, this.body});
+}
+
+final class NoticeBlock extends PluginBlock {
+  final bool warning; // true=warning，false=info
+  final String text;
+  const NoticeBlock({required this.warning, required this.text});
+}
+
+/// 未知积木类型：不显示，不报错
+final class UnsupportedBlock extends PluginBlock {
+  final String type;
+  const UnsupportedBlock({required this.type});
+}
+
+/// 整页说明书
+class PluginPageSpec {
+  final String title;
+  final List<PluginBlock> blocks;
+
+  const PluginPageSpec({required this.title, required this.blocks});
+
+  factory PluginPageSpec.fromJson(Map<String, dynamic> json) => PluginPageSpec(
+        title: json['title'] as String? ?? '',
+        blocks: (json['blocks'] as List<dynamic>? ?? [])
+            .map((b) => PluginBlock.fromJson(b as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// 聊天卡片：只含 text、card_list、notice（由渲染层过滤）
+class PluginChatCard {
+  final String? title;
+  final List<PluginBlock> blocks;
+
+  const PluginChatCard({this.title, required this.blocks});
+
+  factory PluginChatCard.fromJson(Map<String, dynamic> json) => PluginChatCard(
+        title: json['title'] as String?,
+        blocks: (json['blocks'] as List<dynamic>? ?? [])
+            .map((b) => PluginBlock.fromJson(b as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// 助手消息上一张卡片的完整记录，带来源插件信息
+class PluginCardRecord {
+  final String pluginId;
+  final String pluginName;
+  final PluginChatCard card;
+
+  const PluginCardRecord({required this.pluginId, required this.pluginName, required this.card});
+
+  factory PluginCardRecord.fromJson(Map<String, dynamic> json) => PluginCardRecord(
+        pluginId: json['pluginId'] as String,
+        pluginName: json['pluginName'] as String,
+        card: PluginChatCard.fromJson(json['card'] as Map<String, dynamic>),
+      );
+}
+
+/// 插件动作结果：新页面（可选）+ 底部提示（可选）
+class PluginActionResult {
+  final PluginPageSpec? page;
+  final String? toast;
+
+  const PluginActionResult({this.page, this.toast});
+
+  factory PluginActionResult.fromJson(Map<String, dynamic> json) => PluginActionResult(
+        page: json['page'] != null
+            ? PluginPageSpec.fromJson(json['page'] as Map<String, dynamic>)
+            : null,
+        toast: json['toast'] as String?,
+      );
+}

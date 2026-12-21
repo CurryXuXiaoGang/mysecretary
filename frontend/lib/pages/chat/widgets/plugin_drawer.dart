@@ -1,0 +1,76 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../../providers/plugins_provider.dart';
+import '../../../theme/app_theme.dart';
+import '../../plugins/widgets/plugin_icon_view.dart';
+
+class PluginDrawer extends ConsumerWidget {
+  const PluginDrawer({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final plugins = ref.watch(pluginsProvider);
+    final installed = plugins.installed;
+    final c = context.colors;
+    final l = context.l10n;
+
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+              child: Text(l.pluginsTitle, style: AppText.heading.copyWith(color: c.textPrimary)),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: installed.isEmpty
+                  ? Center(
+                      child: Text(l.pluginsEmpty,
+                          style: AppText.body.copyWith(color: c.textWeak)),
+                    )
+                  : ListView.builder(
+                      itemCount: installed.length,
+                      itemBuilder: (_, i) {
+                        final p = installed[i];
+                        return ListTile(
+                          leading: PluginIconView(icon: p.icon),
+                          title: Text(p.name),
+                          subtitle: Text(p.intro,
+                              style: AppText.caption.copyWith(color: c.textSecondary)),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            context.push('/plugin/${p.id}');
+                          },
+                        );
+                      },
+                    ),
+            ),
+            const Divider(height: 1),
+            ListTile(
+              leading: Icon(Icons.extension_outlined, color: c.textSecondary),
+              title: Text(l.pluginsAll),
+              trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push('/plugins');
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.settings_outlined, color: c.textSecondary),
+              title: Text(l.pluginsManage),
+              trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
+              onTap: () {
+                Navigator.of(context).pop();
+                context.push('/settings/plugins');
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chat_message.dart';
+import '../models/plugin_page.dart';
 import '../services/api_service.dart';
 import 'calendar_provider.dart';
 
@@ -170,6 +171,26 @@ class ChatNotifier extends StateNotifier<ChatState> {
       createdAt: DateTime.now(),
     );
     state = state.copyWith(messages: [...state.messages, msg]);
+  }
+
+  /// 每日卡片：每张卡片作为独立的本地助手消息加入列表，不设 pendingSpeech，TTS 不会播报
+  void addPluginDailyCards(List<PluginCardRecord> cards) {
+    if (cards.isEmpty) return;
+    final messages = cards
+        .map((record) => ChatMessage(
+              id: 'daily_card_${record.pluginId}_${DateTime.now().millisecondsSinceEpoch}',
+              userId: '',
+              role: 2,
+              content: '',
+              inputType: 1,
+              isProactiveGreeting: false,
+              isPluginDailyCard: true,
+              pluginCards: [record],
+              countedInQuota: false,
+              createdAt: DateTime.now(),
+            ))
+        .toList();
+    state = state.copyWith(messages: [...state.messages, ...messages]);
   }
 }
 

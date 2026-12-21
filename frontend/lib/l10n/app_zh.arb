@@ -508,5 +508,38 @@
   "refundRule1": "付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。",
   "refundRule2": "退款金额为这笔订单的实际支付金额，退回原支付宝账户。",
   "refundRule3": "赠送的点数不能退款，也不计入可退金额。",
-  "refundRule4": "点数先使用赠送的，再按充值时间由早到晚使用。"
+  "refundRule4": "点数先使用赠送的，再按充值时间由早到晚使用。",
+  "pluginsTitle": "插件",
+  "pluginsEmpty": "还没有安装插件",
+  "pluginsAll": "全部插件",
+  "pluginsManage": "管理插件",
+  "pluginsInstalledTitle": "已安装的插件",
+  "pluginsInstalledCount": "{count} 个插件",
+  "@pluginsInstalledCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pluginInstall": "安装",
+  "pluginInstalled": "已安装",
+  "pluginOpen": "打开",
+  "pluginUninstall": "卸载",
+  "pluginUninstallTitle": "卸载 {name}",
+  "@pluginUninstallTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginUninstallConfirm": "卸载后，这个插件为你保存的数据会被删除",
+  "pluginNeedsAccount": "需要连接账号",
+  "pluginDataLocation": "数据存在哪",
+  "pluginWillDo": "它会",
+  "pluginCannotDo": "它碰不到",
+  "pluginDailyCardLabel": "每日卡片",
+  "pluginOpenPlugin": "打开插件",
+  "linkOpenFailed": "打不开这个链接"
 }

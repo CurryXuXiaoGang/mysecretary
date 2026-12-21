@@ -27,7 +27,7 @@ Always reply in English, even if the user writes in another language or earlier 
 
 ${nameSectionEn(ctx)}Current time: ${ctx.date} ${ctx.time}
 Sleep hours: ${ctx.sleepStart}–${ctx.sleepEnd} (don't schedule during these)
-Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}
+Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}${ctx.pluginSection ?? ''}
 
 ═══ Rules for handling tasks ═══
 
