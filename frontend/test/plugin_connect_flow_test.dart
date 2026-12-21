@@ -61,6 +61,18 @@ PluginSummary _installedConnected() => PluginSummary(
       connection: PluginConnection.connected,
     );
 
+PluginSummary _installedNeedsReauth() => PluginSummary(
+      id: 'feishu-notes',
+      name: '飞书笔记',
+      intro: '说一句就记下',
+      icon: _feishuIcon,
+      needsAccount: true,
+      hasDailyCard: false,
+      installed: true,
+      serviceName: '飞书',
+      connection: PluginConnection.needsReauth,
+    );
+
 Map<String, dynamic> _detailJson({bool installed = false, String connection = 'none'}) => {
       'id': 'feishu-notes',
       'name': '飞书笔记',
@@ -214,6 +226,17 @@ void main() {
     expect(find.byType(SnackBar), findsOneWidget);
     expect(find.text('同意并连接飞书'), findsOneWidget); // 按钮不变
     expect(launchedUri, isNull); // LinkOpener 未被调用
+  });
+
+  testWidgets('needsReauth 时警示色文字可见，连接按钮正常显示', (tester) async {
+    await pump(tester, [_installedNeedsReauth()], installed: true, connection: 'needs_reauth');
+
+    // 警示色提示文字可见
+    expect(find.text('授权已失效，需要重新连接飞书'), findsOneWidget);
+    // 连接按钮也在（行为与 none 相同）
+    expect(find.text('同意并连接飞书'), findsOneWidget);
+    // 断开连接按钮不出现
+    expect(find.text('断开连接'), findsNothing);
   });
 
   testWidgets('已连接时显示断开按钮；取消确认不发 DELETE 请求', (tester) async {

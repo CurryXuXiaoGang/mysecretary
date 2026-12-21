@@ -1149,4 +1149,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String pluginDisconnectConfirm(String service) {
     return '断开后秘书不能再读写你在$service里的内容，已经存进去的不会被删除。要彻底取消授权，请到$service里操作。';
   }
+
+  @override
+  String pluginNeedsReauthWarning(String service) {
+    return '授权已失效，需要重新连接$service';
+  }
 }

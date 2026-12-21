@@ -199,9 +199,22 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 onConfirm: _actionLoading ? null : _confirmDisconnect,
               )
             else if (needsAccount && connection != PluginConnection.connected)
-              FilledButton(
-                onPressed: _actionLoading ? null : _connect,
-                child: Text(l.pluginConnect(serviceName)),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (connection == PluginConnection.needsReauth)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        l.pluginNeedsReauthWarning(serviceName),
+                        style: AppText.caption.copyWith(color: c.warning),
+                      ),
+                    ),
+                  FilledButton(
+                    onPressed: _actionLoading ? null : _connect,
+                    child: Text(l.pluginConnect(serviceName)),
+                  ),
+                ],
               )
             else if (needsAccount && connection == PluginConnection.connected)
               Row(

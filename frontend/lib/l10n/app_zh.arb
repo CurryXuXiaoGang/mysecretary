@@ -566,5 +566,13 @@
         "type": "String"
       }
     }
+  },
+  "pluginNeedsReauthWarning": "授权已失效，需要重新连接{service}",
+  "@pluginNeedsReauthWarning": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
   }
 }

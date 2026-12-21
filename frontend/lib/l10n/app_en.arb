@@ -566,5 +566,13 @@
         "type": "String"
       }
     }
+  },
+  "pluginNeedsReauthWarning": "Authorization expired, reconnect {service}",
+  "@pluginNeedsReauthWarning": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
   }
 }

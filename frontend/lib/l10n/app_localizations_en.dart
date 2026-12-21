@@ -1241,4 +1241,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String pluginDisconnectConfirm(String service) {
     return 'After disconnecting, the assistant can no longer read or write in your $service. Content already saved there will not be deleted. To revoke access completely, do it in $service.';
   }
+
+  @override
+  String pluginNeedsReauthWarning(String service) {
+    return 'Authorization expired, reconnect $service';
+  }
 }
