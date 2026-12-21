@@ -1,0 +1,88 @@
+# 产品基线
+
+> 范围：产品是什么、给谁用、边界在哪，只写已对照代码和规格核实的现状。
+> 与规格的分工：每项能力的具体行为在 `openspec/specs/`；本文不重复规格里的具体数字（价格、限流、时长、字数上限），只链接过去，数字只在规格里维护。冲突时规格比本文具体，按规格，并同步改本文。
+> 界面设计见 [design.md](design.md)，技术架构见 [arch.md](arch.md)。
+
+## 1. 产品定位
+
+「我的秘书」（英文名 mysecretary）是面向个人用户的 AI 私人日程秘书 App。用户用自然语言说想做的事，秘书把年、月、周、日四级任务逐级拆解成具体日程，排进日历，并同步到手机系统日历。
+
+- **用户**：个人用户；界面和助手支持中文和英文（`user/language`）。
+- **怎么开始**：邮箱加验证码注册，注册时自己取昵称，之后可以改昵称和秘书的名字；新用户先走一遍基础设置（时区、问候时间、睡眠和工作时段、日历权限、任务提醒），然后在聊天里排日程。
+- **平台**：官方只提供 Android 安装包，发布在 GitHub Releases；iOS 工程在仓库里，但没有对外发布（见第 5 节）。
+- **插件**：官方插件目录里的插件装上后，可以给秘书增加能力、在聊天里出卡片、有自己的页面；插件都由我们自己写，目前只有「每日AI新闻」（见第 3 节 `plugin`）。
+- **运营**：云端服务是作者个人运营的，不承诺长期可用（README）。想连自己的后端要自己部署。
+
+## 2. 核心原则
+
+这几条是产品的骨架，改动它们等于改产品，需要走变更并同步改本文。
+
+1. **聊天是任务内容的唯一编辑入口。** 任务的创建、修改、删除、拆解都只走聊天；日历页和任务详情页上唯一能改的是日级任务的完成勾选（`task/hierarchy`）。代码里 `/tasks` 只有查询接口和一个 `PATCH :id/completion`（`backend/src/tasks/tasks.controller.ts`）。
+2. **秘书说「办好了」，必须真的改了数据。** 回复里声称办好、这一轮却没有成功调用修改任务的工具时，这条回复不会发给用户，系统让模型纠正一次，仍然不行就如实告诉用户任务没有变化，不会只在嘴上答应（`backend/src/chat/claim-guard.ts`；`chat/llm-tools`、`chat/assistant-behavior`）。
+3. **夜间排期只补还没排的日子，不碰用户已经有的安排。** 已经有夜间排期任务的日子整天不动，补排时避开用户手动任务占用的时间段，这两条是代码里的硬保护，不靠模型自觉（`backend/src/batch-compute/planned-days.ts`、`manual-task-conflict.ts`；`planning/nightly-batch`）。
+4. **所有提醒都在手机本地，不做服务端推送。** 日历同步和任务到点通知都由客户端自己完成；前端依赖里只有本地通知，没有任何推送服务（`notification/task-reminder`、`calendar/sync`）。
+5. **用量按点数计费，钱和点数只在服务端确认后变动。** 价格由服务端定，付款以验签通知或服务端查单为准，每个订单只入账一次（`billing/*`）。
+6. **录音不落盘。** 语音输入的音频只经后端转发给识别服务，不保存（`voice/input`）。
+
+## 3. 能力地图
+
+下表按 `openspec/specs/` 下的领域列出全部规格，只说用户或运维得到什么，具体要求看规格。新增规格时要在这里补一行。`plugin` 的规格还在进行中的变更里，归档后会移进 `openspec/specs/plugin/`，到时把那一行的说明改成普通规格行。
+
+| 领域 | 用户或运维得到什么 | 规格 |
+|---|---|---|
+| `auth` | 邮箱加验证码注册、邮箱加密码登录、找回密码；改密码后旧登录立即失效；博客服务器可以代访客调用并按访客计数限流 | `email-registration`、`password-login`、`password-reset`、`session-guard`、`trusted-client-ip`、`verification-code` |
+| `billing` | 点数账户、套餐充值（Android 用支付宝）、整笔订单自助退款 | `topup`、`credit-account`、`alipay-app-pay`、`order-refund` |
+| `calendar` | 打开 App 或每次对话结束后，把近期有具体时间的日程写进手机系统日历 | `sync` |
+| `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除 | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools` |
+| `deploy` | 后端和 Android 安装包的自动构建发布、`main` 分支保护、流水线凭证存放、部署脚本、AWS 托管要求 | `backend-pipeline`、`android-pipeline`、`branch-protection`、`ci-credentials`、`deploy-scripts`、`aws-hosting` |
+| `feedback` | 在「我的」页提交意见反馈，定时脱敏后同步成 GitHub Issue | `submit`、`issue-sync` |
+| `legal` | 用户协议和隐私政策的查阅、版本化，协议升版后要求重新确认 | `consent` |
+| `notification` | Android 上任务开始时由 App 本地弹通知 | `task-reminder` |
+| `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查 | `error-triage`、`health-check` |
+| `planning` | 每晚为活跃用户补排近期还没排的日子 | `nightly-batch` |
+| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力、第一个插件「每日AI新闻」 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news` |
+| `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
+| `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选 | `hierarchy` |
+| `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销 | `appearance`、`language`、`profile-settings` |
+| `voice` | 按住说话（中英文混说也能识别），回复可语音朗读 | `input` |
+
+规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
+
+## 4. 计费模式
+
+- 秘书每次回复按输出量扣点；开启联网搜索后，每次成功的搜索另扣一份点数，失败不收费（`chat/web-search`）。
+- 注册赠送点数；充值买固定套餐，价格只由服务端决定（`billing/topup`）。
+- 发送消息前先检查余额，点数不足时聊天被拦住并提示（`chat/quota-check`）。
+- 整笔订单的点数一点没用、且在期限内，可以在充值页自助退款，原路退回（`billing/order-refund`）。
+- 插件里调用模型（如每日AI新闻）也按输出量扣该用户的点数，公式和聊天相同；余额不足时不生成（`backend/src/plugins/ai-news/ai-news.generator.ts`）。
+- 点数以整数存储，入账和扣点靠数据库条件更新保证恰好一次，红线见 [arch.md](arch.md)。
+
+具体点数、价格、期限都以规格为准。
+
+## 5. 平台范围
+
+| 功能 | Android | iOS |
+|---|---|---|
+| 官方安装包 | 有（GitHub Releases） | 无 |
+| 聊天、日历、任务、设置、语音输入、插件 | 有 | 代码相同 |
+| 任务到点通知 | 有 | 没做 |
+| 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） |
+| 苹果内购 | 无 | 后端 `POST /billing/iap/verify` 和前端调用封装还在，前端没有引入内购组件，实际用不了 |
+
+`billing/topup` 规格写的是同时支持 Apple IAP 和支付宝，与上面的现状不一致，已记录，未改规格。
+
+## 6. 明确不做和暂未接入
+
+- **服务端推送**：产品立场是不做（归档变更 `add-task-notifications` 的 design 里把它列为放弃的方案）。
+- **机器人底盘、机械臂、摄像头**：源码保留在 `backend/src/robot`、`arm`、`camera`，没有被任何运行中的模块引入，模型看不到这些工具；等机器人控制迁到独立容器后再接入（`chat/robot-tools`、`robot/control`）。
+- **iOS 上的支付宝充值、苹果内购、任务到点通知**：见第 5 节。
+- **手动切换深浅色**：App 内没有这个入口，只跟随系统（`user/appearance`）。
+- **用昵称登录**：登录只用邮箱加密码（`auth/password-login`）。
+- **连接第三方账号、对外部开发者开放插件**：现在只有我们自己写的官方插件，不连任何第三方账号（飞书笔记是后续变更 `add-feishu-notes-plugin`，还没开始做）。
+- **插件读写任务和日程**：插件拿到的上下文只有用户编号、时区、语言和当前时间，插件模块不引用任务服务（`backend/src/plugins/plugin.types.ts`）；聊天仍是任务的唯一编辑入口。
+- **在界面上直接编辑任务**：见第 2 节原则 1。
+
+## 7. 不在本文里的内容
+
+路线图、成功指标、用户量、人物画像：无法从代码或规格核实，不写。技术栈、模块划分和部署见 [arch.md](arch.md)，更细的导览见 `docs/`。

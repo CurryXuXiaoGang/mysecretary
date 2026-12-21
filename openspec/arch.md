@@ -1,0 +1,133 @@
+# 架构基线
+
+> 范围：系统由哪些部分组成、边界在哪、哪些规则不能破、关键决策为什么这样做，只写已对照代码核实的现状。
+> 与其他文档的分工：每项能力的具体行为在 `openspec/specs/`；流程时序、工具表、表结构等细节导览在 `docs/architecture.md`、`docs/agent-architecture.md`、`docs/database.md`，本文不复制，只链接。冲突时规格和代码比本文具体，按它们，并同步改本文。
+> 产品范围见 [prd.md](prd.md)，界面设计见 [design.md](design.md)。反引号里形如 `领域/名称` 的（如 `chat/web-search`）是 `openspec/specs/` 下的规格路径。引文去掉了原文里的加粗标记，文字不改。
+
+## 1. 系统总览
+
+```mermaid
+flowchart LR
+  App["Flutter App<br/>(Android / iOS)"] -- "HTTPS + SSE / WebSocket" --> ALB["AWS ALB"]
+  ALB --> API["NestJS 后端<br/>ECS Fargate"]
+  API --> DB[("PostgreSQL<br/>RDS")]
+  API -- "工具调用" --> LLM["DeepSeek / Claude"]
+  API -- "联网搜索（可选）" --> Search["Tavily"]
+  API -- "语音转写" --> Transcribe["Amazon Transcribe"]
+  API -- "验证码邮件" --> SES["AWS SES"]
+  API -- "读新闻数据（只读）" --> S3["S3（ai-daily 桶）"]
+  App -- "拉起支付" --> Alipay["支付宝"]
+  Alipay -- "异步通知" --> ALB
+  API -. "ERROR 日志、用户反馈" .-> Triage["错误分诊 Lambda（可选）"]
+  Triage --> GitHub["GitHub Issues"]
+```
+
+| 层 | 技术 |
+|---|---|
+| 后端 `backend/` | NestJS + TypeScript，TypeORM + PostgreSQL；LangChain.js 做工具调用，LangGraph.js 做夜间排期；SSE 流式回复，WebSocket 做语音转写；测试用 vitest |
+| 前端 `frontend/` | Flutter（Android 和 iOS 同一套代码），Riverpod 管状态，go_router 管路由，dio 做网络，flutter_secure_storage 存令牌，flutter_local_notifications 发本地通知 |
+| 云端 `deploy/` | AWS 新加坡区域；ECS Fargate（ARM64）、ALB、RDS PostgreSQL、ECR、Secrets Manager、SES、CloudFormation；另只读一个新闻数据的 S3 桶 |
+| 流水线 `.github/workflows/` | GitHub Actions，OIDC 取 AWS 权限 |
+
+README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶四处，以本图为准。
+
+## 2. 模块边界
+
+### 后端（`backend/src/`）
+
+| 模块 | 职责 | 路由前缀 | 依赖的模块 |
+|---|---|---|---|
+| `auth` | 验证码、注册、登录、刷新、重置密码、限流、JWT 校验 | `/auth` | `billing`、`email` |
+| `users` | 个人资料与设置、习惯文本、账号注销与数据清除 | `/users` | - |
+| `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins` |
+| `tasks` | 四级任务查询、日级任务勾选完成、改动批次（供撤销） | `/tasks` | - |
+| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 三节点）、运行日志 | 无 | `chat` |
+| `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
+| `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款；Apple IAP 验证 | `/billing` | - |
+| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；`plugins/ai-news/` 是每日AI新闻（读 S3、生成、扣点） | `/plugins` | `billing` |
+| `legal` | 协议版本、同意记录；启动时灌入协议文本 | `/legal` | `users` |
+| `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
+| `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `auth` |
+| `search` | 封装 Tavily，没配密钥时关闭 | 无 | - |
+| `email` | 发邮件抽象，按配置选 SES 或 mock | 无 | - |
+| `health` | `GET /health`，不依赖数据库和外部服务 | `/health`（在全局前缀之外） | - |
+
+`common/`（鉴权守卫、装饰器、日期和错误工具）和 `i18n/`（面向用户的中英文文案）不是 Nest 模块，是被各模块直接引用的共享代码。`robot`、`arm`、`camera` 有模块文件，但没有被 `AppModule` 或任何运行中的模块引入，`backend/src/startup-without-zeromq.spec.ts` 保证应用启动时不会加载 zeromq（`chat/robot-tools`）。
+
+### 前端（`frontend/lib/`）
+
+| 目录 | 职责 |
+|---|---|
+| `pages/` | 页面，按功能分目录（登录、引导、聊天、日历、设置、充值、反馈、协议、关于）；页面清单见 [design.md](design.md) |
+| `providers/` | Riverpod 状态：登录态、聊天、日历、充值、语言、协议版本、任务提醒 |
+| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知调度（`task_reminder/`）、语音（`voice/`）、支付宝调起 |
+| `models/` | 数据模型 |
+| `theme/` | 唯一的主题和令牌文件 `app_theme.dart` |
+| `l10n/` | 中英文 ARB 和生成代码 |
+| `widgets/`、`config/` | 复用组件；编译期配置（`API_BASE_URL` 可用 `--dart-define` 覆盖） |
+
+## 3. 架构红线
+
+| 红线 | 现状出处 |
+|---|---|
+| 所有接口在 `/api` 前缀下，只有 `/health` 在根路径 | `backend/src/app.setup.ts` 的 `setGlobalPrefix('api', { exclude: ['health'] })` |
+| 默认全部接口要登录，只有标了 `@Public()` 的才豁免；豁免清单见 `auth/session-guard`，目前是登录注册相关、协议文本、支付宝通知、健康检查 | `backend/src/app.module.ts` 把 `JwtAuthGuard` 注册为全局 `APP_GUARD`；每一处 `@Public()` 都在规格白名单里，白名单里的每条也都有 `@Public()` |
+| 所有按用户的数据查询必须带 `user_id`，不得越权。现存一处例外：iOS 内购的幂等键查询按幂等键找订单、不带 `user_id`（`billing.service.ts`，该路径目前对外不可用）；新代码不得照此处理 | `task/hierarchy`、`auth/session-guard`；上面一处是现状 |
+| 点数以「毫点」整数存储；入账和扣点用数据库条件更新保证恰好一次 | 回复扣点 `billing/credit.service.ts` 的 `consume`，搜索扣点 `chargeSearch`，订单入账 `billing/alipay/alipay-orders.service.ts` 的条件更新 |
+| 不依赖 Redis | `backend/src` 没有任何 `ioredis` 的 import；`package.json` 里的 `ioredis` 依赖和 `config.example.yaml` 的 `redis` 段是遗留，没有代码使用 |
+| 应用不在生产环境自动改表结构；改表用 `backend/migrations/` 下可重复执行的 SQL，合并后由流水线执行新增的文件 | `backend/src/app.module.ts` 里 `synchronize` 只在 `app.env` 不是 `production` 时开启；`.github/workflows/deploy-backend.yml` 的 `migrate` 任务 |
+| 密钥、私钥不进仓库和镜像：配置在 `backend/config.yaml`（不提交，只提交 `config.example.yaml`），云端从 Secrets Manager 取；代码里没有打印密钥的日志调用，进入 Issue 的内容先脱敏 | `.gitignore`、`.dockerignore`；`deploy/cfn/app.yaml`；`ops/error-triage` |
+| 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
+| 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间） | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
+
+## 4. 关键决策
+
+理由只引用能在规格、归档变更的 `design.md` 里找到的原话；找不到的，只写事实。
+
+| 决策 | 事实 | 理由（原文，出处） |
+|---|---|---|
+| 提醒和日历同步都在客户端，不做服务端推送 | 前端只依赖本地通知；`notification/task-reminder` | 「服务端推送（FCM、厂商通道）：能解决「过期通知」，但与「不做任何推送」的产品立场冲突，国内手机也没有统一通道，还要后端存设备令牌。」（`changes/archive/2026-12-16-add-task-notifications/design.md`） |
+| 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |
+| 点数扣减用一条带条件的 UPDATE | `billing/credit.service.ts` | "This eliminates the need for SELECT-then-UPDATE and is safe under concurrent requests because PostgreSQL row-level locking serializes competing updates to the same row."（`changes/archive/2026-09-12-charging-by-token/design.md` D2） |
+| 验证码存数据库，不引入 Redis | `auth/verification-code.service.ts`；`auth/verification-code` | 「当前没有任何 Redis 接线，树莓派部署也未必有 Redis；为一个 6 位码引入新的运行时依赖不值得，且用 SQL 数行比维护多套 Redis key 更直观。」（`changes/archive/2026-12-01-email-password-login/design.md`） |
+| 联网搜索是可选能力，没配密钥就关闭 | `search/search.service.ts` 的 `isEnabled()`；`chat/web-search` | 「没配置密钥时对现有行为零影响，方便分步上线和随时关闭。」（`changes/archive/2026-12-20-add-web-search/design.md`） |
+| 云端用 CloudFormation，拆成 `base` 和 `app` 两个栈 | `deploy/cfn/`；`deploy/aws-hosting` | 「CloudFormation 本身就是幂等的，没变化就什么都不做。」「服务要等镜像才能起来，而镜像仓库在同一个栈里创建，会造成先后依赖；拆开后"建仓库 → 推镜像 → 建服务"顺理成章，也避免发版时 CloudFormation 去评估数据库。」（`changes/archive/2026-12-01-deploy-backend-to-aws/design.md`） |
+| 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
+
+下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 三节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
+
+## 5. 外部依赖
+
+配置键见 `backend/config.example.yaml`，本文只写名字。
+
+| 依赖 | 用在哪里 | 没配置时 |
+|---|---|---|
+| DeepSeek 或 Claude | 聊天 Agent 和夜间排期（`chat/llm.service.ts`） | 选中的供应商没配密钥，启动失败 |
+| Tavily | 联网搜索（`search/`） | 可选，关闭，不向模型提供搜索工具 |
+| AWS SES | 验证码邮件（`email/`） | 开发可用 mock；生产环境用 mock 会被拒绝 |
+| Amazon Transcribe | 语音转写（`voice/`） | 未核实 |
+| 支付宝 | 下单、验签、对账、退款（`billing/alipay/`） | 生产模式缺任何一项会启动失败；开发测试模式可不填 |
+| GitHub | 错误分诊和反馈同步，经 Lambda 调用，令牌在 Secrets Manager | 可选，反馈同步未配置时只存库 |
+| S3（ai-daily 新闻桶） | 每日AI新闻读候选新闻（`plugins/ai-news/ai-news.source.ts`），配置节 `ai_news` | 可选，没配置时插件返回「新闻来源未配置」，不影响启动（`config.example.yaml` 的说明）；云端任务角色只有 `news-data/` 前缀的只读权限（`deploy/cfn/app.yaml`） |
+| Apple 内购验证 | `billing.service.ts`，代码保留 | 未核实 |
+
+## 6. 部署拓扑摘要
+
+- **区域和域名**：区域在 `deploy-backend.yml` 里定为 `ap-southeast-1`；域名是 `base.yaml` 的参数 `DomainName`，实际值在不入库的本地部署参数文件里。
+- **三个 CloudFormation 栈**（`deploy/cfn/`）：
+  - `base.yaml`（有状态）：镜像仓库、安全组、数据库和密钥、证书、ALB 和监听器、DNS 和邮件身份、ECS 集群、告警和预算。
+  - `app.yaml`（应用）：日志和告警、IAM 角色（含可选的新闻桶只读权限）、Fargate 任务定义和服务。发版只改它。
+  - `ops.yaml`（可选）：错误分诊的 Lambda、去重表、日志订阅和告警。
+- **工作流**：`ci.yml` 在 PR 上按改动范围跑后端、前端、部署脚本三条检查，汇总任务 `ci-ok` 是合并 `main` 的唯一必选检查（`deploy/branch-protection`）；`deploy-backend.yml` 在合并后依次测试、执行新增迁移、构建部署、发 release（`deploy/backend-pipeline`）；`release-android.yml` 构建签名 APK 并发布到 GitHub Releases（`deploy/android-pipeline`）。
+- **上线路径**：后端改动合并到 `main` 后自动部署，不依赖某一台本机；Android 安装包随前端改动自动构建发布，用户自己下载安装，没有自动推送。
+- 部署步骤、脚本和回滚见 `deploy/README.md` 和 `docs/aws-deployment.md`。
+
+## 7. 细节导览
+
+| 想了解 | 看这里 |
+|---|---|
+| 登录会话、支付流程、前端结构、部署细节 | `docs/architecture.md` |
+| 工具、系统提示词、防编造护栏、夜间排期、联网搜索 | `docs/agent-architecture.md` |
+| 表和字段、迁移脚本 | `docs/database.md` |
+| 配置项速查 | `docs/configuration.md` |
+| 运维手册 | `backend/SETUP.md`、`frontend/SETUP.md`、`deploy/README.md` |

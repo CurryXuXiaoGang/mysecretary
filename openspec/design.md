@@ -1,0 +1,144 @@
+# 界面设计基线
+
+> 范围：App 的界面设计规范和约定，只写已对照代码核实的现状。
+> 与规格的分工：每项界面行为的具体要求在 `openspec/specs/`（见文末索引），本文管设计原则、令牌和页面结构；**令牌值以本文为准**（规格里写的「具体色值见设计文档」指这里），`frontend/lib/theme/app_theme.dart` 是它的实现，两者不一致就是缺陷。
+> 总览见 [prd.md](prd.md)，技术架构见 [arch.md](arch.md)。
+
+## 1. 设计原则
+
+- **一个强调色，其余是灰阶。** 主色只用于主按钮、选中状态、开关、链接、用户气泡和关键数字；图标和装饰默认用次文字色；状态色只用于表示状态（来源：归档变更 `refresh-ui-style` 决策 5）。
+- **层次靠 1px 细边框，不靠阴影和渐变。** 卡片、输入框、分割线都用 `border`；主题里卡片、弹窗、底部弹层、按钮、导航栏的 elevation 都是 0（`app_theme.dart` 的 `cardTheme`、`dialogTheme`、`bottomSheetTheme`、`navigationBarTheme`）。`frontend/lib` 里没有 `Gradient`、`BoxShadow` 的使用。
+- **不让 Material 3 自己着色。** 不用 `fromSeed`，`ColorScheme` 全部显式指定，`surfaceTint` 一律透明（`app_theme.dart` 的 `_build`）。
+- **样式集中，页面不写裸色值。** 颜色用 `context.colors`、字号用 `AppText`、圆角用 `AppRadius`。现存的例外都是内容或品牌色：emoji 头像配色表（`widgets/avatar_widget.dart`）、支付宝蓝（`pages/billing/billing_page.dart`）、协议页 WebView 的浅色白底（`pages/legal/legal_page.dart`），以及若干 `Colors.transparent`。
+- **跟随手机系统的深浅色，没有手动开关。** `themeMode` 固定为 `ThemeMode.system`（`main.dart`），整个 `frontend/lib` 里没有别的 `ThemeMode` 用法。深色规则见 `user/appearance`。
+- **字体用平台默认，不打包字体**（`pubspec.yaml` 没有 `fonts` 配置）。
+- **新增页面先对照现有页面保持一致。**
+
+## 2. 令牌
+
+### 颜色
+
+来源：`app_theme.dart` 的 `AppColors`（`light`、`dark` 两个实例，由脚本提取）。浅色、深色各一套，页面通过 `context.colors.<角色>` 取值。带透明度的色值是 ARGB 里的透明度。
+
+| 角色 | 用途 | 浅色 | 深色 |
+|---|---|---|---|
+| `background` | 页面底色 | `#F7F8F8` | `#0F1011` |
+| `card` | 卡片、输入框、弹窗、底部导航的底色 | `#FFFFFF` | `#191A1B` |
+| `subtle` | 次级底：禁用的输入框、气泡里的任务卡片 | `#F3F4F5` | `#232427` |
+| `border` | 卡片、输入框、分割线的 1px 边框 | `#E6E6E6` | `#23252A` |
+| `borderStrong` | 更深一档的边框（`ColorScheme.outline`） | `#D0D6E0` | `#34343A` |
+| `textPrimary` | 正文和标题 | `#0F1011` | `#F7F8F8` |
+| `textSecondary` | 副标题、说明、默认图标 | `#5B6068` | `#D0D6E0` |
+| `textWeak` | 时间戳、占位符、未选中的导航项 | `#6B7078` | `#8A8F98` |
+| `disabled` | 禁用态的文字和图标 | `#B4B8BF` | `#62666D` |
+| `primary` | 主色：主按钮、选中状态、开关、链接、用户气泡、关键数字 | `#4F6AF0` | `#8296F7` |
+| `onPrimary` | 主色底上的文字和图标 | `#FFFFFF` | `#0F1011` |
+| `onPrimaryWeak` | 主色底上的弱文字（如用户气泡里的时间戳） | `#FFFFFF` 透明度 60% | `#0F1011` 透明度 80% |
+| `primarySoft` | 主色淡底 | `#4F6AF0` 透明度 10% | `#8296F7` 透明度 16% |
+| `success` | 完成、成功 | `#10B981` | `#34D399` |
+| `successSoft` | 成功状态的淡底 | `#10B981` 透明度 10% | `#34D399` 透明度 16% |
+| `warning` | 警告（如问候气泡的图标） | `#F59E0B` | `#FBBF24` |
+| `warningSoft` | 警告淡底（如余额不足横幅） | `#F59E0B` 透明度 10% | `#FBBF24` 透明度 16% |
+| `danger` | 危险、错误、删除、取消录音 | `#EF4444` | `#F87171` |
+| `dangerSoft` | 危险操作的淡底 | `#EF4444` 透明度 10% | `#F87171` 透明度 16% |
+| `ink` | 近黑实心面板（提示条、充值页余额卡） | `#0F1011` | `#2A2C31` |
+| `onInk` | `ink` 上的文字 | `#FFFFFF` | `#F7F8F8` |
+| `onInkWeak` | `ink` 上的弱文字 | `#FFFFFF` 透明度 70% | `#F7F8F8` 透明度 70% |
+
+品牌色（不随深浅色变化）：支付宝蓝 `alipayBlue` `#1677FF`，其上文字 `onAlipayBlue` `#FFFFFF`，只用于充值页的支付宝入口。
+
+### 字号
+
+来源：`AppText`（字重和行高随字号一起定，不带颜色，颜色在使用处由 `context.colors` 补上）。
+
+| 样式 | 字号 | 字重 | 行高 | 用途 |
+|---|---|---|---|---|
+| `display` | 32 | w600 | 1.2 | 登录、注册、找回密码页的大标题 |
+| `title` | 20 | w600 | 1.3 | 页面内的标题 |
+| `heading` | 17 | w600 | 1.3 | 顶栏、弹窗和卡片的标题 |
+| `body` | 15 | w400 | 1.5 | 正文、列表主文字、弹窗内容 |
+| `bodyStrong` | 15 | w600 | 1.5 | 按钮文字和需要强调的正文 |
+| `caption` | 13 | w400 | 1.5 | 副标题、说明 |
+| `captionStrong` | 13 | w600 | 1.5 | 小号的加粗标签 |
+| `micro` | 11 | w500 | 1.4 | 底部导航标签、小徽标 |
+
+### 圆角
+
+来源：`AppRadius`。
+
+| 档位 | 圆角 | 用途 |
+|---|---|---|
+| `sm` | 8 | 气泡里的任务卡片 |
+| `md` | 12 | 卡片、按钮、输入框 |
+| `lg` | 20 | 弹窗、底部弹层的顶部 |
+| `full` | 999 | 胶囊和圆形元素 |
+
+## 3. 导航与页面
+
+底部三个标签（`widgets/main_scaffold.dart`，顶部有一条 1px `border`，选中项用主色、未选中用 `textWeak`，没有胶囊高亮）：
+
+| 顺序 | 标签 | 图标（未选中 / 选中） | 路由 |
+|---|---|---|---|
+| 1 | 聊天 | `chat_outlined` / `chat` | `/chat`（默认初始页） |
+| 2 | 日历 | `calendar_month_outlined` / `calendar_month` | `/calendar` |
+| 3 | 我的 | `person_outline` / `person` | `/settings` |
+
+路由守卫（`main.dart`）：未登录只能打开登录、注册、找回密码和两份协议，其余一律回 `/login`；已登录但本机同意的协议版本和已知最新版本不同，跳 `/legal/reconfirm`。另外，新用户注册或登录成功后由登录页和注册页直接跳到 `/onboarding`（不是守卫规则）。
+
+路由全部在 `main.dart` 的路由表里，逐条列出：
+
+| 路由 | 页面 | 从哪里进入 | 用途 |
+|---|---|---|---|
+| `/login` | 登录页 | 未登录时的默认落点；退出登录后 | 邮箱和密码登录，右上角切换语言 |
+| `/register` | 注册页 | 登录页的「注册账号」 | 邮箱验证码、昵称、密码注册 |
+| `/forgot-password` | 重置密码页 | 登录页的「忘记密码」 | 邮箱验证码重置密码 |
+| `/onboarding` | 基础设置（引导） | 新用户登录或注册成功后 | 依次设置时区、问候时间、睡眠和工作时段、日历同步权限、任务提醒 |
+| `/chat` | 聊天页 | 标签 1；App 的默认初始页 | 和秘书对话、管理任务；余额不足时显示横幅 |
+| `/calendar` | 日历页 | 标签 2 | 月视图打点、查看和勾选日级任务 |
+| `/settings` | 「我的」页 | 标签 3 | 个人资料、秘书设置、插件分区、语言、点数入口、关于、反馈、协议、退出和注销 |
+| `/billing` | 充值页 | 「我的」页；聊天页余额不足横幅 | 余额、套餐充值、订单与退款 |
+| `/task/:id` | 任务详情页 | 日历页的任务行；任务到点通知 | 只读查看任务和它的上级链，日级任务可勾选完成 |
+| `/about` | 关于页 | 「我的」页 | 产品介绍和联系方式 |
+| `/feedback` | 意见反馈页 | 「我的」页 | 提交意见反馈 |
+| `/legal/terms` | 用户协议页 | 「我的」页；登录和注册页的协议链接 | WebView 展示服务端下发的协议 |
+| `/legal/privacy` | 隐私政策页 | 同上 | WebView 展示服务端下发的隐私政策 |
+| `/legal/reconfirm` | 协议更新确认页 | 路由守卫自动跳转 | 协议版本变化后必须重新确认才能继续使用 |
+| `/plugins` | 插件列表页 | 聊天页插件抽屉的「全部插件」 | 官方插件目录 |
+| `/plugins/:id` | 插件详情页 | 插件列表；插件页里的 `app:open_detail` 动作；聊天里的插件卡片 | 登记表（数据存在哪、能做什么、碰不到什么）、安装和卸载 |
+| `/plugin/:id` | 通用插件页 | 插件抽屉里已安装的插件；插件详情页；聊天里的插件卡片 | 按插件返回的页面说明书画出插件的页面，按钮点击回传给插件 |
+| `/settings/plugins` | 管理插件页 | 插件抽屉的「管理插件」；「我的」页的插件分区 | 查看已安装的插件并卸载 |
+
+## 4. 聊天界面约定
+
+- **任务卡片**：助手回复里以 `·` 开头的行渲染成任务卡片，`· 任务名 · 时间` 用第二个 `·` 拆开标题和时间（`pages/chat/widgets/message_bubble.dart`）。这是前后端的共同约定，后端提示词里的回复格式规则见 `chat/assistant-behavior`，不能只改一边。
+- **回复里不用 Markdown**：提示词的「禁止」节明确不许表格、标题、加粗、斜体（`backend/src/chat/prompts/system-prompt.zh.ts`、`system-prompt.en.ts`）。
+- **问候气泡**：本地生成的问候在气泡上方带「智能问候」标签（`message_bubble.dart`），规则见 `chat/assistant-behavior`。
+- **按住说话**：用指针按下和抬起判断（`pages/chat/widgets/voice_mic_button.dart`）；识别出的文字实时进输入框，松开后留在输入框，点发送才发出；上滑进入取消态，按钮变危险色。完整规则见 `voice/input`。
+
+## 5. 插件界面约定
+
+规格还在进行中的变更 `add-plugin-framework` 里（`plugin/catalog`、`plugin/page`、`plugin/chat`、`plugin/ai-news`），归档后移进 `openspec/specs/plugin/`。
+
+- **入口**：聊天页左上角的按钮打开插件抽屉（`pages/chat/chat_page.dart` 的 `drawer`，内容在 `pages/chat/widgets/plugin_drawer.dart`），列出已安装的插件、「全部插件」和「管理插件」；「我的」页有插件分区。
+- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。
+- **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
+- **外部链接**只用系统浏览器打开，只认 http 和 https（`services/link_opener.dart`）。
+- **每日卡片**：装了插件的用户每天第一次打开聊天页时显示；同一台设备同一天显示过就不再请求（`services/plugin_daily_cards.dart`）。
+
+## 6. 双语文案约定
+
+- 界面文案放在 `frontend/lib/l10n/app_zh.arb` 和 `app_en.arb`，**新增文案中英文一起写**。`frontend/test/l10n_parity_test.dart` 强制两份键完全一致、同一个键的参数相同、英文资源里没有汉字。
+- 后端面向用户的文案放在 `backend/src/i18n/messages.ts`，每条同时有 `zh` 和 `en`，通过 `t(key, params, language)` 取用。
+- 语言的选择顺序：本机显式选择，其次服务端记录的语言，最后系统语言（`providers/language_provider.dart`）。入口在登录页右上角和「我的」页，选择后立即生效并写回服务端。完整规则见 `user/language`。
+
+## 7. 相关规格
+
+| 想了解 | 看这里 |
+|---|---|
+| 深浅色怎么跟随、深色下可读性底线、状态栏图标、协议页同步 | `user/appearance` |
+| 语言选择、默认语言、语言如何随请求到服务端 | `user/language` |
+| 助手回复格式、`·` 渲染依赖、问候 | `chat/assistant-behavior` |
+| 按住说话和朗读 | `voice/input` |
+| 任务四级结构和勾选完成 | `task/hierarchy` |
+| 任务到点通知和引导页的开关 | `notification/task-reminder` |
+| 插件目录、页面说明书、聊天里的插件卡片 | 变更 `add-plugin-framework` 里的 `plugin/*`（归档后进 `openspec/specs/plugin/`） |
