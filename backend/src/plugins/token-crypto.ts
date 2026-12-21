@@ -1,14 +1,16 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { Logger } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 
 // ─── 错误 ──────────────────────────────────────────────────────────────────────
 
 export class TokenKeyMissingError extends Error {
-  constructor(version?: string) {
+  constructor(version?: string, detail?: string) {
     super(
-      version
+      detail ??
+      (version
         ? `钥匙版本 "${version}" 不存在，无法解密`
-        : 'plugins.token_keys 或 plugins.token_key_current 未配置',
+        : 'plugins.token_keys 或 plugins.token_key_current 未配置'),
     );
     this.name = 'TokenKeyMissingError';
   }
@@ -41,6 +43,16 @@ export class TokenCrypto {
   constructor(keys: Record<string, string>, current: string) {
     if (!current || !(current in keys)) {
       throw new TokenKeyMissingError();
+    }
+    // Validate every key decodes to exactly 32 bytes before storing
+    for (const [version, b64] of Object.entries(keys)) {
+      const decoded = Buffer.from(b64, 'base64');
+      if (decoded.length !== 32) {
+        throw new TokenKeyMissingError(
+          version,
+          `钥匙版本 "${version}" base64 解码后需要恰好 32 字节，实际 ${decoded.length} 字节`,
+        );
+      }
     }
     this.keys = new Map(
       Object.entries(keys).map(([v, b64]) => [v, Buffer.from(b64, 'base64')]),
@@ -97,13 +109,18 @@ export class TokenCrypto {
  * 从 ConfigService 读取 `plugins.token_keys` 和 `plugins.token_key_current`，
  * 任一缺失或构造失败时返回 null（后端照常启动，飞书笔记对所有人不可用）。
  */
+const readTokenCryptoLogger = new Logger('readTokenCrypto');
+
 export function readTokenCrypto(config: Pick<ConfigService, 'get'>): TokenCrypto | null {
   const keys = config.get<Record<string, string> | undefined>('plugins.token_keys');
   const current = config.get<string | undefined>('plugins.token_key_current');
   if (!keys || !current) return null;
   try {
     return new TokenCrypto(keys, current);
-  } catch {
+  } catch (err) {
+    readTokenCryptoLogger.warn(
+      `主密钥配置无效，飞书笔记将不可用：${(err as Error).message}`,
+    );
     return null;
   }
 }

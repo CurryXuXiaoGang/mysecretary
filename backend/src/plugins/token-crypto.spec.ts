@@ -106,6 +106,44 @@ describe('readTokenCrypto', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
+// F5：密钥长度校验
+// ─────────────────────────────────────────────────────────────
+
+describe('TokenCrypto — 密钥长度校验', () => {
+  it('31 字节密钥 → 构造时抛 TokenKeyMissingError，消息含版本号', () => {
+    const shortKey = Buffer.alloc(31).toString('base64');
+    expect(() => new TokenCrypto({ '1': shortKey }, '1')).toThrow(TokenKeyMissingError);
+    try {
+      new TokenCrypto({ '1': shortKey }, '1');
+    } catch (e) {
+      expect((e as TokenKeyMissingError).message).toContain('1');
+      expect((e as TokenKeyMissingError).message).not.toContain(shortKey);
+    }
+  });
+
+  it('33 字节密钥 → 构造时抛 TokenKeyMissingError', () => {
+    const longKey = Buffer.alloc(33).toString('base64');
+    expect(() => new TokenCrypto({ '1': longKey }, '1')).toThrow(TokenKeyMissingError);
+  });
+
+  it('32 字节密钥 → 构造成功，不抛错', () => {
+    const goodKey = Buffer.alloc(32).toString('base64');
+    expect(() => new TokenCrypto({ '1': goodKey }, '1')).not.toThrow();
+  });
+});
+
+describe('readTokenCrypto — 密钥长度校验', () => {
+  it('31 字节密钥 → readTokenCrypto 返回 null（不抛错，不崩溃后端）', () => {
+    const shortKey = Buffer.alloc(31).toString('base64');
+    const cfg = makeConfig({
+      'plugins.token_keys': { '1': shortKey },
+      'plugins.token_key_current': '1',
+    });
+    expect(readTokenCrypto(cfg)).toBeNull();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 // PLUGIN_TOKEN_CRYPTO 令牌
 // ─────────────────────────────────────────────────────────────
 
