@@ -155,6 +155,7 @@ sequenceDiagram
 
   Client->>Ctrl: POST /chat/messages { content, context? }
   Ctrl->>Svc: handleMessage(user, content, inputType, context?)
+  Svc->>Svc: 余额预检（preCheck，已有）
 
   rect rgba(250, 204, 21, 0.3)
     Note over Svc,TaskSvc: 新增：页面上下文解析（保存用户消息之前）
@@ -181,11 +182,12 @@ sequenceDiagram
 ```mermaid
 flowchart TD
   classDef chg fill:#FDE68A,stroke:#D97706,color:#1f2937
+  classDef add fill:#BBF7D0,stroke:#16A34A,color:#1f2937
   classDef same fill:#F3F4F6,stroke:#9CA3AF,color:#1f2937
 
-  A["DELETE /tasks/:id\n控制器接收请求"]:::same
-  B{"id 格式：\n1-18 位数字？"}:::same
-  C["返回 404\ntask_not_found"]:::same
+  A["DELETE /tasks/:id\n控制器接收请求"]:::add
+  B{"id 格式：\n1-18 位数字？"}:::add
+  C["返回 404\ntask_not_found"]:::add
   D["开启事务\nSELECT … FOR UPDATE"]:::chg
   E{"任务存在且属于当前用户？"}:::chg
   F["返回 404\ntask_not_found"]:::chg
@@ -195,7 +197,7 @@ flowchart TD
   J["物理删除任务行"]:::chg
   K["记撤销批次\nsource_message_id = null"]:::chg
   L["提交事务"]:::chg
-  M["返回 200\n{ success: true }"]:::same
+  M["返回 200\n{ success: true }"]:::add
 
   A-->B
   B--"否"-->C
@@ -210,6 +212,12 @@ flowchart TD
   K-->L
   L-->M
 ```
+
+**改动点清单（流程图）：**
+
+| 节点 | 改什么 | 对应任务 |
+|---|---|---|
+| A、B、C、M（绿）| 新增 `DELETE /tasks/:id` HTTP 路由：id 格式校验（1-18 位数字，非法返回 404）和成功响应（200 `{ success: true }`）| 1.1 |
 
 ## 前端图示
 
@@ -294,8 +302,6 @@ flowchart TD
 │  [1 提示卡（提示卡底色、感叹号图标）] ①
 │    时间、标题等修改请通过
 │    聊天告知助手
-│
-│
 └─────────────────────────
 （无底部导航栏）
 </pre></td>
@@ -310,8 +316,6 @@ flowchart TD
 │  时间、周期、时长、状态
 │  备注
 │  （无提示卡，空间多一块） [1 ×] ①
-│
-│
 ├─────────────────────────
 │ [3 面板（收起时高度=0，展开=高度×0.5）] ③
 │ [4 把手（20px 高，居中细条）] ④

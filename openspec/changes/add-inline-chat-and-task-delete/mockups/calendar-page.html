@@ -120,7 +120,7 @@
   .task-chev { color: var(--mk-disabled); }
 
   /* 滑动删除底色 */
-  .swipe-bg { background: var(--mk-danger); border-radius: var(--mk-r-md); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 6px; min-height: 80px; color: white; }
+  .swipe-bg { background: var(--mk-danger); border-radius: var(--mk-r-md); display: flex; align-items: center; justify-content: flex-end; padding: 0 20px; gap: 6px; min-height: 80px; color: var(--mk-onPrimary); }
 
   /* 底部导航栏 */
   .tabs { display: flex; padding: 12px 0 16px; background: var(--mk-card); border-top: 1px solid var(--mk-border); }
@@ -153,7 +153,7 @@
   .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
   .hl.add { outline-color: #16A34A; }
   .hl.del { outline-color: #DC2626; }
-  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl::after { content: attr(data-n); position: absolute; top: 4px; right: 4px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
   .hl.add::after { background: #16A34A; }
   .hl.del::after { background: #DC2626; }
   .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
@@ -313,8 +313,8 @@
           <div class="hl" data-n="A1" style="border-radius:var(--mk-r-md)">
             <!-- 滑动时露出的红色背景 -->
             <div class="swipe-bg">
-              <svg class="ic" style="color:white"><use href="#i-trash"/></svg>
-              <span class="t-bodyStrong" style="color:white">删除</span>
+              <svg class="ic"><use href="#i-trash"/></svg>
+              <span class="t-bodyStrong">删除</span>
             </div>
             <!-- 卡片本身（盖在红色背景上） -->
             <div class="task-card" style="position:relative;z-index:1">
@@ -345,7 +345,7 @@
         <div class="inline-panel hl add" data-n="A2">
           <div class="panel-header">
             <div class="avatar t-micro" style="width:28px;height:28px">秘</div>
-            <div style="flex:1;font-size:13px;color:var(--mk-textSecondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">随时为您服务</div>
+            <div class="t-caption" style="flex:1;color:var(--mk-textSecondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">随时为您服务</div>
             <div class="icon-btn" style="color:var(--mk-textWeak)"><svg class="ic s20"><use href="#i-vol"/></svg></div>
             <div class="icon-btn" style="color:var(--mk-textSecondary)"><svg class="ic"><use href="#i-chev-down"/></svg></div>
           </div>

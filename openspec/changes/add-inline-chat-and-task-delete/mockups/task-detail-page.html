@@ -127,7 +127,7 @@
   .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
   .hl.add { outline-color: #16A34A; }
   .hl.del { outline-color: #DC2626; }
-  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl::after { content: attr(data-n); position: absolute; top: 4px; right: 4px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
   .hl.add::after { background: #16A34A; }
   .hl.del::after { background: #DC2626; }
   .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
@@ -176,7 +176,7 @@
         <!-- 顶栏：无删除按钮 -->
         <div class="appbar">
           <div class="icon-btn"><svg class="ic"><use href="#i-chev-l"/></svg></div>
-          <div style="flex:1;font-size:17px;font-weight:600">任务详情</div>
+          <div class="t-heading" style="flex:1">任务详情</div>
         </div>
         <!-- 内容区 -->
         <div class="content">
@@ -234,7 +234,7 @@
         <!-- 顶栏：右侧新增删除按钮 -->
         <div class="appbar">
           <div class="icon-btn"><svg class="ic"><use href="#i-chev-l"/></svg></div>
-          <div style="flex:1;font-size:17px;font-weight:600">任务详情</div>
+          <div class="t-heading" style="flex:1">任务详情</div>
           <div class="icon-btn hl add" data-n="B2" style="color:var(--mk-danger)">
             <svg class="ic"><use href="#i-trash"/></svg>
           </div>
@@ -286,7 +286,7 @@
         <div class="inline-panel hl add" data-n="B3">
           <div class="panel-header">
             <div class="avatar t-micro" style="width:28px;height:28px">秘</div>
-            <div style="flex:1;font-size:13px;color:var(--mk-textSecondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">随时为您服务</div>
+            <div class="t-caption" style="flex:1;color:var(--mk-textSecondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">随时为您服务</div>
             <div class="icon-btn" style="color:var(--mk-textWeak)"><svg class="ic s20"><use href="#i-vol"/></svg></div>
             <div class="icon-btn" style="color:var(--mk-textSecondary)"><svg class="ic"><use href="#i-chev-down"/></svg></div>
           </div>
