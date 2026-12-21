@@ -6,7 +6,7 @@
 
 ### Requirement: 发送消息端点与 SSE 帧格式
 
-客户端 SHALL 向 `POST /chat/messages` 提交 `{content: string, inputType?: number}`（content 最长 500 字符，inputType 1=文字 2=语音转文字，缺省为 1），服务端 SHALL 以 `Content-Type: text/event-stream` 响应，并按以下五种帧类型推送数据：
+客户端 SHALL 向 `POST /chat/messages` 提交 `{content: string, inputType?: number, context?: object}`（content 最长 500 字符，inputType 1=文字 2=语音转文字，缺省为 1，context 是可选的页面上下文，格式和含义见 `chat/page-context`，缺省表示没有页面上下文），服务端 SHALL 以 `Content-Type: text/event-stream` 响应，并按以下五种帧类型推送数据：
 
 - `{type: "text", content: string}` — AI 文本片段，客户端累加展示
 - `{type: "status", message: string}` — 进度提示，告诉用户助手正在做什么（目前只在联网搜索开始时下发，如「正在联网查资料（消耗 15 点）…」）；它不是回复内容，SHALL NOT 存入聊天记录，也 SHALL NOT 计入扣点的输出量
@@ -35,6 +35,11 @@
 
 - **WHEN** 一次对话里服务端推送过 `type: "status"` 帧，并以 `type: "done"` 结束
 - **THEN** 存入聊天记录的助手消息 SHALL 只包含 `type: "text"` 帧的内容，SHALL NOT 包含状态帧的文字
+
+#### Scenario: 带页面上下文的消息同样流式回复
+
+- **WHEN** 客户端提交带有合法 `context` 的消息
+- **THEN** 服务端 SHALL 与不带 `context` 时一样以 SSE 推送 `text`、`tool_result`、`done` 等帧，任何帧里 SHALL NOT 回显 `context` 的内容
 
 ### Requirement: 心跳保活
 
