@@ -1,7 +1,8 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
+import { taskNotFound } from './task-errors';
 import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
 import { IsBoolean } from 'class-validator';
@@ -73,5 +74,14 @@ export class TasksController {
   async setCompletion(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetCompletionDto) {
     if (!/^\d{1,18}$/.test(id)) throw new NotFoundException(t('task.notFound'));
     return this.tasksService.setDailyTaskCompletion(id, user.id, body.completed);
+  }
+
+  @Delete(':id')
+  @HttpCode(200)
+  @ApiOperation({ summary: '直接删除一条日级任务（年、月、周目标只能通过聊天删除）' })
+  async deleteTask(@CurrentUser() user: User, @Param('id') id: string) {
+    if (!/^\d{1,18}$/.test(id)) throw taskNotFound();
+    await this.tasksService.deleteDailyTask(id, user.id);
+    return { success: true };
   }
 }

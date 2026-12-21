@@ -38,7 +38,7 @@ export class TasksService {
 
     const tasks = await this.taskRepo
       .createQueryBuilder('t')
-      .select('t.period_start', 'date')
+      .select("to_char(t.period_start, 'YYYY-MM-DD')", 'date')
       .addSelect('COUNT(*)', 'count')
       .where('t.user_id = :userId', { userId })
       .andWhere('t.level = 4')
