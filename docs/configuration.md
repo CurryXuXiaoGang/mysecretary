@@ -119,6 +119,13 @@ keyPassword=……
 | `alipay.gateway` | 否 | 沙箱才写 |
 | `jwt.*` 等 | 否 | 可以覆盖开发期设置；`jwt.secret` 由部署注入，写了也被覆盖 |
 | `auth.trusted_client_ip_keys` | 否 | 博客服务器的访客 IP 通道的密钥，字符串列表，不写 = 关闭；改完要 `deploy/restart.sh` 才生效，写法见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
+| `feishu.app_id` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App ID（`cli_` 开头） |
+| `feishu.app_secret` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App Secret；**不能出现在日志、接口返回或 Git 历史里** |
+| `feishu.base_url` | 否（默认 `https://open.feishu.cn`） | 飞书 API 基础地址；仅在自建私有化部署或测试环境时覆盖 |
+| `plugins.oauth_redirect_url` | 飞书笔记启用时必填 | OAuth 回调地址，固定为 `https://你的域名/api/plugins/oauth/callback`；与飞书控制台「安全设置 → 重定向 URL」保持一致 |
+| `plugins.token_keys` | 飞书笔记启用时必填 | YAML map，键为版本号（字符串），值为 Base64 编码的 32 字节对称密钥，用 `openssl rand -base64 32` 生成；示例：`{ "1": "BASE64_32_BYTES" }` |
+| `plugins.token_key_current` | 飞书笔记启用时必填 | 当前加密使用的版本号，必须是 `token_keys` 中的某个键；新密钥上线时先加到 `token_keys` 再改这里 |
+| `feishu_notes.allowed_user_ids` | 否（空列表 = 对所有人不可用） | 允许使用飞书笔记的用户编号列表（整数或字符串均可）；Phase 1 只填开发者自己的 user_id |
 
 改了这个文件后：
 
