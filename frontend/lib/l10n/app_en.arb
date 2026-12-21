@@ -111,6 +111,7 @@
   "inlineChatHintCalendar": "Tell your secretary about this day…",
   "inlineChatHintTask": "Tell your secretary about this task…",
   "taskDeleteAction": "Delete",
+  "taskDeleteTooltip": "Delete task",
   "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {

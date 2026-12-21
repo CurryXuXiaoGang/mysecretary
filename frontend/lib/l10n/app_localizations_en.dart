@@ -247,6 +247,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taskDeleteAction => 'Delete';
 
   @override
+  String get taskDeleteTooltip => 'Delete task';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return 'Release to finish, swipe up to cancel · ${seconds}s';
   }

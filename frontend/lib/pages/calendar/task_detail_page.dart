@@ -24,6 +24,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   String? _loadError;
   bool _loading = true;
   bool _busy = false;
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -92,6 +93,24 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     }
   }
 
+  // 只有日级任务能在这里直接删：年、月、周目标会连带删下级，只能对助手说
+  bool get _canDelete => _detail != null && _detail!['level'] == 4;
+
+  // 点一下就删，不弹确认；成功回到上一页（日历页列表里已经没有它），失败留在这里提示原因
+  Future<void> _delete() async {
+    if (_deleting) return;
+    setState(() => _deleting = true);
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(calendarProvider.notifier).deleteTask(widget.taskId);
+      if (mounted) navigator.pop();
+    } catch (e) {
+      if (mounted) setState(() => _deleting = false);
+      messenger.showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -99,7 +118,18 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       if (next != prev) _refresh();
     });
     return Scaffold(
-      appBar: AppBar(title: Text(l.taskDetailTitle)),
+      appBar: AppBar(
+        title: Text(l.taskDetailTitle),
+        actions: [
+          if (_canDelete)
+            IconButton(
+              key: const Key('task-delete'),
+              icon: Icon(Icons.delete_outline_rounded, color: context.colors.danger),
+              tooltip: l.taskDeleteTooltip,
+              onPressed: _deleting ? null : _delete,
+            ),
+        ],
+      ),
       body: LayoutBuilder(
         builder: (context, constraints) => Column(
           children: [

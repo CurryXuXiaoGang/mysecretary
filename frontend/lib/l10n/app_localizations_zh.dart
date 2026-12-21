@@ -239,6 +239,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskDeleteAction => '删除';
 
   @override
+  String get taskDeleteTooltip => '删除任务';
+
+  @override
   String voiceStatusRecording(int seconds) {
     return '松开完成，上滑取消 · ${seconds}s';
   }

@@ -536,6 +536,12 @@ abstract class AppLocalizations {
   /// **'删除'**
   String get taskDeleteAction;
 
+  /// No description provided for @taskDeleteTooltip.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除任务'**
+  String get taskDeleteTooltip;
+
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:
