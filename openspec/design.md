@@ -96,10 +96,10 @@
 | `/forgot-password` | 重置密码页 | 登录页的「忘记密码」 | 邮箱验证码重置密码 |
 | `/onboarding` | 基础设置（引导） | 新用户登录或注册成功后 | 依次设置时区、问候时间、睡眠和工作时段、日历同步权限、任务提醒 |
 | `/chat` | 聊天页 | 标签 1；App 的默认初始页 | 和秘书对话、管理任务；余额不足时显示横幅 |
-| `/calendar` | 日历页 | 标签 2 | 月视图打点、查看和勾选日级任务 |
+| `/calendar` | 日历页 | 标签 2 | 月视图打点、查看、勾选完成和向左滑动删除日级任务；底部常驻内嵌聊天框（输入条 + 向上展开面板，带页面上下文） |
 | `/settings` | 「我的」页 | 标签 3 | 个人资料、秘书设置、插件分区、语言、点数入口、关于、反馈、协议、退出和注销 |
 | `/billing` | 充值页 | 「我的」页；聊天页余额不足横幅 | 余额、套餐充值、订单与退款 |
-| `/task/:id` | 任务详情页 | 日历页的任务行；任务到点通知 | 只读查看任务和它的上级链，日级任务可勾选完成 |
+| `/task/:id` | 任务详情页 | 日历页的任务行；任务到点通知 | 查看任务和它的上级链；日级任务可勾选完成和点按钮删除（AppBar 右侧）；底部常驻内嵌聊天框（输入条 + 向上展开面板，带任务编号上下文） |
 | `/about` | 关于页 | 「我的」页 | 产品介绍和联系方式 |
 | `/feedback` | 意见反馈页 | 「我的」页 | 提交意见反馈 |
 | `/legal/terms` | 用户协议页 | 「我的」页；登录和注册页的协议链接 | WebView 展示服务端下发的协议 |
@@ -116,6 +116,17 @@
 - **回复里不用 Markdown**：提示词的「禁止」节明确不许表格、标题、加粗、斜体（`backend/src/chat/prompts/system-prompt.zh.ts`、`system-prompt.en.ts`）。
 - **问候气泡**：本地生成的问候在气泡上方带「智能问候」标签（`message_bubble.dart`），规则见 `chat/assistant-behavior`。
 - **按住说话**：用指针按下和抬起判断（`pages/chat/widgets/voice_mic_button.dart`）；识别出的文字实时进输入框，松开后留在输入框，点发送才发出；上滑进入取消态，按钮变危险色。完整规则见 `voice/input`。
+
+## 4b. 内嵌聊天框约定
+
+规格还在进行中的变更 `add-inline-chat-and-task-delete` 里（`chat/inline-chat`、`chat/page-context`），归档后移进 `openspec/specs/`，届时把这一节改成普通规格行。
+
+- **位置与布局**：日历页和任务详情页底部各有一个常驻的 `InlineChat` 组件，页面用 `Column[Expanded(内容区), 面板, 输入条]` 纵向布局，面板展开时内容区自然收缩（`frontend/lib/pages/chat/widgets/inline_chat.dart`）。
+- **输入条**：与聊天页结构相同（麦克风键、输入框、发送键），占位文字因页面而异（日历页「跟秘书说说这一天…」，详情页「跟秘书说说这条任务…」）；发送时带上「用户此刻正在看」的上下文（日历页传选中日期，详情页传任务编号）（`chat/page-context`）。
+- **把手**：输入条正上方有一条 36×4px 的灰色圆角细条，点一下切换面板展开/收起，展开时点把手或面板头部的收起按钮都可以收起；发送消息时面板自动展开；每次进入页面默认收起。
+- **面板**：高度固定为可用高度的一半（键盘弹出时内容区变矮，面板跟着变矮）；面板头部有助手头像、状态文字、朗读开关、收起按钮；面板正文是与聊天页同一段历史的 `ChatMessageList`（`frontend/lib/pages/chat/widgets/chat_message_list.dart`）。
+- **能力**：三处聊天框（聊天页、日历页、详情页）共用同一份 `chatProvider`，同一段 `chat_messages`，全部聊天能力一致（流式回复、语音输入、回复朗读、任务卡片、余额不足提示）。
+- **朗读**：每个页面各自持有朗读器，只有当前可见的页面出声，详情页压在日历页上时一条回复只朗读一遍（`frontend/lib/pages/chat/widgets/chat_speaker.dart`，D6）。
 
 ## 5. 插件界面约定
 
@@ -141,6 +152,8 @@
 | 语言选择、默认语言、语言如何随请求到服务端 | `user/language` |
 | 助手回复格式、`·` 渲染依赖、问候 | `chat/assistant-behavior` |
 | 按住说话和朗读 | `voice/input` |
-| 任务四级结构和勾选完成 | `task/hierarchy` |
+| 任务四级结构、勾选完成和直接删除日级任务 | `task/hierarchy`（规格在变更 `add-inline-chat-and-task-delete` 里，归档后进 `openspec/specs/task/`） |
 | 任务到点通知和引导页的开关 | `notification/task-reminder` |
+| 内嵌聊天框的形态、能力和朗读机制 | 变更 `add-inline-chat-and-task-delete` 里的 `chat/inline-chat`（归档后进 `openspec/specs/chat/`） |
+| 聊天请求携带页面上下文：格式、服务端校验与解析、提示词小节 | 变更 `add-inline-chat-and-task-delete` 里的 `chat/page-context`（归档后进 `openspec/specs/chat/`） |
 | 插件目录、页面说明书、聊天里的插件卡片 | 变更 `add-plugin-framework` 里的 `plugin/*`（归档后进 `openspec/specs/plugin/`） |

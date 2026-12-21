@@ -18,7 +18,7 @@
 
 这几条是产品的骨架，改动它们等于改产品，需要走变更并同步改本文。
 
-1. **聊天是任务内容的唯一编辑入口。** 任务的创建、修改、删除、拆解都只走聊天；日历页和任务详情页上唯一能改的是日级任务的完成勾选（`task/hierarchy`）。代码里 `/tasks` 只有查询接口和一个 `PATCH :id/completion`（`backend/src/tasks/tasks.controller.ts`）。
+1. **任务内容的编辑只走聊天（含页面内嵌的聊天框）。** 任务的创建、修改、删除（除下文说明的例外）、拆解都只走聊天；聊天可以在聊天页进行，也可以在日历页和任务详情页底部的内嵌聊天框里进行，三处共用同一段对话（`chat/inline-chat`）。页面上可以直接做的只有两件事：勾选日级任务的完成状态、删除日级任务（删除记入撤销历史，可以用「撤销上一次修改」恢复）（`task/hierarchy`）。代码里 `/tasks` 有查询接口、`PATCH :id/completion` 和 `DELETE :id`（`backend/src/tasks/tasks.controller.ts`）。规格还在进行中的变更 `add-inline-chat-and-task-delete` 里（`chat/inline-chat`、`chat/page-context`、`task/hierarchy`），归档后移进 `openspec/specs/`，届时把这行说明改成普通规格行。
 2. **秘书说「办好了」，必须真的改了数据。** 回复里声称办好、这一轮却没有成功调用修改任务的工具时，这条回复不会发给用户，系统让模型纠正一次，仍然不行就如实告诉用户任务没有变化，不会只在嘴上答应（`backend/src/chat/claim-guard.ts`；`chat/llm-tools`、`chat/assistant-behavior`）。
 3. **夜间排期只补还没排的日子，不碰用户已经有的安排。** 已经有夜间排期任务的日子整天不动，补排时避开用户手动任务占用的时间段，这两条是代码里的硬保护，不靠模型自觉（`backend/src/batch-compute/planned-days.ts`、`manual-task-conflict.ts`；`planning/nightly-batch`）。
 4. **所有提醒都在手机本地，不做服务端推送。** 日历同步和任务到点通知都由客户端自己完成；前端依赖里只有本地通知，没有任何推送服务（`notification/task-reminder`、`calendar/sync`）。
@@ -34,7 +34,7 @@
 | `auth` | 邮箱加验证码注册、邮箱加密码登录、找回密码；改密码后旧登录立即失效；博客服务器可以代访客调用并按访客计数限流 | `email-registration`、`password-login`、`password-reset`、`session-guard`、`trusted-client-ip`、`verification-code` |
 | `billing` | 点数账户、套餐充值（Android 用支付宝）、整笔订单自助退款 | `topup`、`credit-account`、`alipay-app-pay`、`order-refund` |
 | `calendar` | 打开 App 或每次对话结束后，把近期有具体时间的日程写进手机系统日历 | `sync` |
-| `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除 | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools` |
+| `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除；日历页和任务详情页底部的内嵌聊天框（`chat/inline-chat`）及聊天请求携带的页面上下文（`chat/page-context`）（规格还在进行中的变更 `add-inline-chat-and-task-delete` 里，归档后移进 `openspec/specs/chat/`） | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools` |
 | `deploy` | 后端和 Android 安装包的自动构建发布、`main` 分支保护、流水线凭证存放、部署脚本、AWS 托管要求 | `backend-pipeline`、`android-pipeline`、`branch-protection`、`ci-credentials`、`deploy-scripts`、`aws-hosting` |
 | `feedback` | 在「我的」页提交意见反馈，定时脱敏后同步成 GitHub Issue | `submit`、`issue-sync` |
 | `legal` | 用户协议和隐私政策的查阅、版本化，协议升版后要求重新确认 | `consent` |
@@ -43,7 +43,7 @@
 | `planning` | 每晚为活跃用户补排近期还没排的日子 | `nightly-batch` |
 | `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力、第一个插件「每日AI新闻」 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news` |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
-| `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选 | `hierarchy` |
+| `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除（规格还在进行中的变更 `add-inline-chat-and-task-delete` 里，归档后同步）| `hierarchy` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销 | `appearance`、`language`、`profile-settings` |
 | `voice` | 按住说话（中英文混说也能识别），回复可语音朗读 | `input` |
 
@@ -81,7 +81,7 @@
 - **用昵称登录**：登录只用邮箱加密码（`auth/password-login`）。
 - **连接第三方账号、对外部开发者开放插件**：现在只有我们自己写的官方插件，不连任何第三方账号（飞书笔记是后续变更 `add-feishu-notes-plugin`，还没开始做）。
 - **插件读写任务和日程**：插件拿到的上下文只有用户编号、时区、语言和当前时间，插件模块不引用任务服务（`backend/src/plugins/plugin.types.ts`）；聊天仍是任务的唯一编辑入口。
-- **在界面上直接编辑任务**：见第 2 节原则 1。
+- **在界面上编辑任务内容（创建、修改、拆解）**：只走聊天，见第 2 节原则 1。页面上可直接做的只有勾选完成和删除日级任务。
 
 ## 7. 不在本文里的内容
 
