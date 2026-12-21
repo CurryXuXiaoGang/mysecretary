@@ -226,10 +226,12 @@ describe.skipIf(!ds)('PluginRuntime', () => {
 });
 
 describe('PluginRuntime.contextFor 带上请求语言', () => {
-  it('请求语言为英文时 language 为 en，没有请求上下文时为 zh', () => {
+  it('请求语言为英文时 language 为 en，没有请求上下文时为 zh', async () => {
     const runtime = new PluginRuntime({} as never, {} as never, 100);
     const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
-    expect(runWithLanguage('en', () => runtime.contextFor(user)).language).toBe('en');
-    expect(runtime.contextFor(user).language).toBe('zh');
+    const ctxEn = await runWithLanguage('en', () => runtime.contextFor(user));
+    expect(ctxEn.language).toBe('en');
+    const ctxZh = await runtime.contextFor(user);
+    expect(ctxZh.language).toBe('zh');
   });
 });

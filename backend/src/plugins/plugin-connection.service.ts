@@ -6,7 +6,7 @@ import type { User } from '../users/entities/user.entity';
 import { PluginRegistry } from './plugin-registry';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
-import { PluginNotFoundError, PluginNotInstalledError } from './plugin-errors';
+import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError } from './plugin-errors';
 import type { ConnectionStatus, AccessHandle, TokenSet, PluginProvider, PluginUserContext } from './plugin.types';
 import type { Language } from '../i18n/language';
 
@@ -208,5 +208,146 @@ export class PluginConnectionService {
     }
 
     return { pluginId, ok: true, language };
+  }
+
+  /**
+   * 返回一个 AccessHandle；调用 token() 时：
+   * - 距到期 > 5 分钟：直接解密返回
+   * - ≤ 5 分钟 且 refresh_token_enc 为 null：标 needs_reauth，抛 ReauthRequiredError
+   * - ≤ 5 分钟 且 有 refresh_token_enc：在行锁事务里续期（确保只续一次），
+   *   续期失败时在事务外标 needs_reauth、清空密文，然后重抛 ReauthRequiredError
+   */
+  accessFor(userId: string, provider: PluginProvider): AccessHandle {
+    if (!this.crypto) {
+      return {
+        token: () => Promise.reject(new ReauthRequiredError()),
+      };
+    }
+    const crypto = this.crypto;
+    const connector = provider.account!.connector;
+    const pluginId = provider.manifest.id;
+    const ds = this.dataSource;
+
+    return {
+      token: async (): Promise<string> => {
+        // ── 快路径：无锁读 ──────────────────────────────────────────────
+        const rows: {
+          access_token_enc: string | null;
+          refresh_token_enc: string | null;
+          access_expires_at: string | null;
+        }[] = await ds.query(
+          `SELECT access_token_enc, refresh_token_enc, access_expires_at::text
+             FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2`,
+          [userId, pluginId],
+        );
+
+        if (!rows.length) {
+          throw new ReauthRequiredError();
+        }
+
+        const r = rows[0];
+        const fiveMinLater = new Date(Date.now() + 5 * 60 * 1000);
+
+        if (
+          r.access_token_enc !== null &&
+          r.access_expires_at !== null &&
+          new Date(r.access_expires_at) > fiveMinLater
+        ) {
+          return crypto.decrypt(r.access_token_enc);
+        }
+
+        // 没有 refresh token → 无法续期，直接标 needs_reauth（无锁 UPDATE 即可）
+        if (r.refresh_token_enc === null) {
+          await ds.query(
+            `UPDATE plugin_connections
+               SET status = 'needs_reauth', access_token_enc = NULL,
+                   refresh_token_enc = NULL, updated_at = now()
+             WHERE user_id = $1 AND plugin_id = $2`,
+            [userId, pluginId],
+          );
+          throw new ReauthRequiredError();
+        }
+
+        // ── 慢路径：行锁事务，只续一次 ─────────────────────────────────
+        // reauthNeeded 在事务内设为 true，使事务外的 catch 能在回滚后写 needs_reauth
+        let reauthNeeded = false;
+        try {
+          return await ds.transaction(async (manager) => {
+            const locked: typeof rows = await manager.query(
+              `SELECT access_token_enc, refresh_token_enc, access_expires_at::text
+                 FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2 FOR UPDATE`,
+              [userId, pluginId],
+            );
+
+            if (!locked.length) {
+              throw new ReauthRequiredError();
+            }
+
+            const lk = locked[0];
+            const fiveMinLaterInTx = new Date(Date.now() + 5 * 60 * 1000);
+
+            // 重新检查：另一个并发调用可能已经续期
+            if (
+              lk.access_token_enc !== null &&
+              lk.access_expires_at !== null &&
+              new Date(lk.access_expires_at) > fiveMinLaterInTx
+            ) {
+              return crypto.decrypt(lk.access_token_enc);
+            }
+
+            // 二次检查 refresh_token（持锁后再确认）
+            if (lk.refresh_token_enc === null) {
+              reauthNeeded = true;
+              throw new ReauthRequiredError();
+            }
+
+            const oldRefreshToken = crypto.decrypt(lk.refresh_token_enc);
+            let tokenSet: TokenSet;
+            try {
+              tokenSet = await connector.refresh(oldRefreshToken);
+            } catch (err) {
+              if (err instanceof ReauthRequiredError) {
+                reauthNeeded = true;
+              }
+              throw err;
+            }
+
+            // 写入两份新密文（rotate refresh token）
+            const newAccessEnc = crypto.encrypt(tokenSet.accessToken);
+            const newRefreshEnc = crypto.encrypt(tokenSet.refreshToken);
+
+            await manager.query(
+              `UPDATE plugin_connections
+                 SET access_token_enc = $1, refresh_token_enc = $2,
+                     access_expires_at = $3, refresh_expires_at = $4,
+                     status = 'connected', updated_at = now()
+               WHERE user_id = $5 AND plugin_id = $6`,
+              [
+                newAccessEnc,
+                newRefreshEnc,
+                tokenSet.accessExpiresAt,
+                tokenSet.refreshExpiresAt ?? null,
+                userId,
+                pluginId,
+              ],
+            );
+
+            return tokenSet.accessToken;
+          });
+        } catch (err) {
+          // 事务已回滚；在事务外将状态更新为 needs_reauth（单独的写操作）
+          if (reauthNeeded) {
+            await ds.query(
+              `UPDATE plugin_connections
+                 SET status = 'needs_reauth', access_token_enc = NULL,
+                     refresh_token_enc = NULL, updated_at = now()
+               WHERE user_id = $1 AND plugin_id = $2`,
+              [userId, pluginId],
+            );
+          }
+          throw err;
+        }
+      },
+    };
   }
 }
