@@ -97,6 +97,30 @@ describe('用户协议的注销清单和版本标记', () => {
     expect(termsEn).toContain('Effective date: December 22, 2026');
   });
 
+  it('中文版收集清单（第六条）含秘书名字', () => {
+    expect(termsZh).toContain('账号信息（邮箱地址、登录密码的加盐哈希摘要、昵称、秘书名字）');
+  });
+
+  it('英文版收集清单（Article 6）含 assistant name', () => {
+    expect(termsEn).toContain('account information (email address, salted hash digest of your login password, nickname, assistant name)');
+  });
+
+  it('中文版更新说明覆盖收集清单和注销清单两处变动', () => {
+    expect(termsZh).toContain('并在收集的账号信息和注销时清除的信息里补上秘书名字');
+  });
+
+  it('英文版更新说明覆盖收集清单和注销清单两处变动', () => {
+    expect(termsEn).toContain('and the assistant name was added to the account information collected and to the information cleared on account deletion');
+  });
+
+  it('中文版「不含您的邮箱、昵称和用户编号」仍然保留（GitHub 反馈不含昵称）', () => {
+    expect(termsZh).toContain('不含您的邮箱、昵称和用户编号');
+  });
+
+  it('英文版 "without your email, nickname, or user ID" 仍然保留', () => {
+    expect(termsEn).toContain('without your email, nickname, or user ID');
+  });
+
   it('英文版不含汉字', () => {
     expect(termsEn).not.toMatch(/[一-鿿]/);
   });
