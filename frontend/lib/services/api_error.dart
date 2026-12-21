@@ -39,3 +39,11 @@ int? retryAfterSecondsOf(Object error) {
   }
   return null;
 }
+
+// 服务端明确答复「任务已经不存在」：404 并且带 code: task_not_found。
+// 不带这个 code 的 404（比如服务端还没有删除接口）不算，否则会把「接口不存在」当成删除成功
+bool isTaskNotFound(Object error) {
+  if (error is! DioException || error.response?.statusCode != 404) return false;
+  final data = error.response?.data;
+  return data is Map && data['code'] == 'task_not_found';
+}
