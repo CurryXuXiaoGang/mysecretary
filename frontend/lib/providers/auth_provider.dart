@@ -113,6 +113,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         user: AppUser.fromJson({
           ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
           'nickname': state.user!.nickname,
+          'assistantName': state.user!.assistantName,
           'avatarUrl': state.user!.avatarUrl,
           'timezone': state.user!.timezone,
           ...settings,

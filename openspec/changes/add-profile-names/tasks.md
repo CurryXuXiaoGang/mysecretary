@@ -30,7 +30,7 @@
 
 ## 5. 前端
 
-- [ ] 5.1 `AppUser` 加 `assistantName`（缺省为空字符串），`copyWith` 补上昵称和秘书名字；`auth_provider.dart` 的 `updateSettings` 里拼用户对象的那段带上 `assistantName`；验证：单元测试覆盖——`AppUser.fromJson` 解析 `assistantName`、缺字段时为空；`copyWith` 能改昵称和秘书名字；调用 `updateSettings({'nickname': 'x'})` 之后用户对象的 `assistantName` 没有丢（即使随后刷新失败）；`flutter test` 全部通过
+- [x] 5.1 `AppUser` 加 `assistantName`（缺省为空字符串），`copyWith` 补上昵称和秘书名字；`auth_provider.dart` 的 `updateSettings` 里拼用户对象的那段带上 `assistantName`；验证：单元测试覆盖——`AppUser.fromJson` 解析 `assistantName`、缺字段时为空；`copyWith` 能改昵称和秘书名字；调用 `updateSettings({'nickname': 'x'})` 之后用户对象的 `assistantName` 没有丢（即使随后刷新失败）；`flutter test` 全部通过
 - [ ] 5.2 新增名字校验函数（规则同 2.1，按码点数计）和通用的「修改名字」对话框（保存动作由调用方传入，参照 `habit_dialog.dart` 的写法），新增中英文 ARB 文案；验证：widget 测试覆盖——预填当前名字、留空或只有空白时不调用保存并提示「请输入名字」、超过 20 个字符时提示、保存成功后关闭、保存失败时提示「保存失败，请稍后重试」且保持打开；`l10n_parity_test` 和 `no_hardcoded_cjk_test` 通过
 - [ ] 5.3 注册：`api_service.dart` 的注册请求和 `AuthNotifier.register` 多传 `nickname`；注册页在验证码和密码之间加昵称输入框，提交时按规则校验（「请输入昵称」「昵称最多 20 个字符」），「获取验证码」不要求昵称；验证：新增测试断言注册请求体里有 `nickname`；`auth_pages_test.dart` 同步更新测试替身后新增用例——昵称为空或过长时点「注册并登录」不发请求并提示、只填邮箱点「获取验证码」照常发请求、其他输入有效且昵称合格时交给 `register` 的昵称是去掉首尾空白后的值；英文渲染下页面没有汉字
 - [ ] 5.4 「我的」页顶部的名字可点击（昵称为空显示「用户」，旁边有修改图标），「助手设置」加「秘书名字」入口（副标题显示当前名字）；验证：widget 测试覆盖规格里设置页的全部场景——改昵称、老账号第一次取昵称、改秘书名字、输入不合格不发请求、保存失败保留原名；原有的设置页测试（`settings_reminder_test.dart`、`settings_feedback_entry_test.dart`）仍通过
