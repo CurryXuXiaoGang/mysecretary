@@ -1,4 +1,5 @@
 import { Language } from '../../i18n/language';
+import { ResolvedPageContext } from '../../tasks/page-context';
 
 export interface PromptContext {
   date: string;
@@ -9,6 +10,8 @@ export interface PromptContext {
   workEnd: string;
   habit: string | null;
   searchEnabled?: boolean;
+  // 用户此刻正在看的日期或任务（日历页、任务详情页的聊天框带来的）；没有时提示词与不带这个功能时逐字相同
+  pageContext?: ResolvedPageContext;
 }
 
 // 中文沿用改动前的写法（黄金文件保证逐字不变）；英文固定 24 小时制，和提示词里的 HH:MM 一致

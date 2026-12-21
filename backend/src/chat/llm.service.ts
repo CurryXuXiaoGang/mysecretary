@@ -7,6 +7,7 @@ import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
+import { ResolvedPageContext } from '../tasks/page-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
 import { UsersService } from '../users/users.service';
 import { SearchService, SearchDepth } from '../search/search.service';
@@ -472,7 +473,7 @@ export class LlmService {
     return this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
   }
 
-  buildSystemPrompt(user: User, language: Language = 'zh'): string {
+  buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ResolvedPageContext): string {
     const { date, time } = formatNow(new Date(), user.timezone || 'Asia/Shanghai', language);
     return buildSystemPromptFor(
       {
@@ -484,6 +485,7 @@ export class LlmService {
         workEnd: user.workEndTime,
         habit: user.userPromptHabit,
         searchEnabled: this.searchService.isEnabled(),
+        pageContext,
       },
       language,
     );
@@ -511,10 +513,11 @@ export class LlmService {
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     sourceMessageId?: string | null,
     language: Language = 'zh',
+    pageContext?: ResolvedPageContext,
   ): AsyncGenerator<string> {
     const tools = this.buildTools(user, sourceMessageId, language);
     const llmWithTools = this.llm.bindTools(tools);
-    const systemPrompt = this.buildSystemPrompt(user, language);
+    const systemPrompt = this.buildSystemPrompt(user, language, pageContext);
 
     // 构建消息列表，贯穿整个 agentic loop
     const messages: (SystemMessage | HumanMessage | AIMessage | AIMessageChunk | ToolMessage)[] = [

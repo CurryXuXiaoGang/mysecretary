@@ -1,4 +1,5 @@
 import { PromptContext } from './context';
+import { pageContextSectionZh } from './page-context';
 
 const WEB_SEARCH_SECTION_ZH = `═══ 联网搜索 ═══
 
@@ -13,13 +14,14 @@ const WEB_SEARCH_SECTION_ZH = `═══ 联网搜索 ═══
 
 export function buildZhSystemPrompt(ctx: PromptContext): string {
   const habitSection = ctx.habit ? `\n═══ 用户个人信息 ═══\n${ctx.habit}\n` : '';
+  const pageContextSection = ctx.pageContext ? `\n${pageContextSectionZh(ctx.pageContext)}` : '';
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_ZH : '';
 
   return `你是用户的私人秘书。说话简短、口语化，像发微信一样，能一句说清就不说两句。
 
 当前时间：${ctx.date} ${ctx.time}
 睡眠时段：${ctx.sleepStart}–${ctx.sleepEnd}（排期避开）
-工作时段：${ctx.workStart}–${ctx.workEnd}${habitSection}
+工作时段：${ctx.workStart}–${ctx.workEnd}${habitSection}${pageContextSection}
 
 ═══ 处理任务的规则 ═══
 

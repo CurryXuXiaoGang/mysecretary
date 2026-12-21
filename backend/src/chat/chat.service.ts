@@ -7,6 +7,7 @@ import { QuotaService } from './quota.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 import { currentLanguage } from '../i18n/language-context';
+import { TasksService } from '../tasks/tasks.service';
 import { PageContextRequest } from '../tasks/page-context';
 
 @Injectable()
@@ -18,16 +19,20 @@ export class ChatService {
     private readonly msgRepo: Repository<ChatMessage>,
     private readonly llmService: LlmService,
     private readonly quotaService: QuotaService,
+    private readonly tasksService: TasksService,
   ) {}
 
   async *handleMessage(
     user: User,
     content: string,
     inputType: number,
-    _context?: PageContextRequest,
+    context?: PageContextRequest,
   ): AsyncGenerator<string> {
     // 发送前检查余额（余额不足抛 402）
     await this.quotaService.preCheck(user.id, user.timezone);
+
+    // 页面上下文只用于这一轮的提示词，不进聊天记录；放在保存用户消息之前，解析出错时不会留下没有回复的用户消息
+    const pageContext = context ? await this.tasksService.resolvePageContext(user.id, context) : undefined;
 
     // 保存用户消息
     const userMsg = await this.msgRepo.save(
@@ -58,7 +63,7 @@ export class ChatService {
     const taskIds: string[] = [];
     let outputTokens = 0;
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage())) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext)) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {
