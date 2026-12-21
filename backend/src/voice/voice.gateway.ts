@@ -24,7 +24,7 @@ function toBuffer(data: RawData): Buffer {
 export class VoiceGateway implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(VoiceGateway.name);
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
-  private readonly activeUsers = new Set<string>();
+  private readonly activeSessions = new Map<string, VoiceSession>();
   private server: Server | undefined;
   private readonly upgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => {
     void this.onUpgrade(req, socket, head);
@@ -69,13 +69,14 @@ export class VoiceGateway implements OnApplicationBootstrap, OnApplicationShutdo
   }
 
   private onConnection(ws: WebSocket, userId: string): void {
-    if (this.activeUsers.has(userId)) {
+    const existing = this.activeSessions.get(userId);
+    if (existing && !existing.replaceIfNotStarted()) {
       ws.on('error', () => undefined);
       ws.send(JSON.stringify({ type: 'error', code: 'busy' }));
       ws.close();
+      this.logger.log(`语音识别被拒 user=${userId} reason=busy`);
       return;
     }
-    this.activeUsers.add(userId);
     this.logger.log(`语音识别开始 user=${userId}`);
 
     const session = new VoiceSession({
@@ -88,11 +89,16 @@ export class VoiceGateway implements OnApplicationBootstrap, OnApplicationShutdo
           if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) ws.close();
         },
       },
-      onClosed: ({ durationMs, outcome }) => {
-        this.activeUsers.delete(userId);
-        this.logger.log(`语音识别结束 user=${userId} outcome=${outcome} durationMs=${durationMs}`);
+      onClosed: (info) => {
+        // 被取代的旧会话关闭时，名额已经属于新会话，不能删
+        if (this.activeSessions.get(userId) === session) this.activeSessions.delete(userId);
+        this.logger.log(
+          `语音识别结束 user=${userId} outcome=${info.outcome} durationMs=${info.durationMs} startAfterMs=${info.startAfterMs ?? '-'} ` +
+            `audioBytes=${info.audioBytes} peak=${info.audioPeak} results=${info.results} textChars=${info.textChars}`,
+        );
       },
     });
+    this.activeSessions.set(userId, session);
 
     ws.on('message', (data, isBinary) => {
       if (isBinary) session.handleBinary(toBuffer(data));

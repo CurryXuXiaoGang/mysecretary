@@ -11,11 +11,15 @@ import '../../services/api_service.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
+import 'assistant_title.dart';
 import 'greetings.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_message_list.dart';
 import 'widgets/chat_speaker.dart';
 import 'widgets/insufficient_credits_banner.dart';
+import 'widgets/plugin_drawer.dart';
+import '../../providers/plugins_provider.dart';
+import '../../services/plugin_daily_cards.dart';
 
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
@@ -58,6 +62,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
     // 三段式时间感知问候
     await _checkAndSendGreeting();
+
+    // 每日插件卡片（问候之后，失败不影响聊天）
+    await _loadPluginDailyCards();
   }
 
   Future<void> _checkAndSendGreeting() async {
@@ -112,6 +119,30 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     }
   }
 
+  /// 加载插件每日卡片：先刷新插件列表，有每日卡片插件才请求，同一天只显示一次
+  Future<void> _loadPluginDailyCards() async {
+    // 刷新插件列表，失败忽略
+    try {
+      await ref.read(pluginsProvider.notifier).load();
+    } catch (_) {}
+
+    if (!mounted) return;
+    if (!ref.read(pluginsProvider).hasDailyCardPlugin) return;
+
+    final loader = PluginDailyCardsLoader(
+      fetch: ApiService().getPluginDailyCards,
+      prefs: SharedPreferences.getInstance,
+      today: _todayStr,
+    );
+
+    final cards = await loader.loadIfDue();
+    if (!mounted) return;
+    if (cards.isNotEmpty) {
+      ref.read(chatProvider.notifier).addPluginDailyCards(cards);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+    }
+  }
+
   void _scrollToBottom({bool animate = true}) {
     if (!_scrollController.hasClients) return;
     // reverse=true: position 0.0 is the bottom (newest message).
@@ -130,21 +161,30 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   Widget build(BuildContext context) {
     final chatState = ref.watch(chatProvider);
     final voiceEnabled = ref.watch(voiceReplyProvider);
+    final user = ref.watch(authProvider).user;
     final c = context.colors;
 
     return ChatSpeaker(
       warmUp: true,
       child: Scaffold(
+        drawer: const PluginDrawer(),
         appBar: AppBar(
+          leading: Builder(
+            builder: (ctx) => IconButton(
+              icon: const Icon(Icons.extension_outlined),
+              onPressed: () => Scaffold.of(ctx).openDrawer(),
+              tooltip: context.l10n.pluginsTitle,
+            ),
+          ),
           title: Row(
             children: [
-              const AiAvatar(size: 36, fontSize: 20),
+              const AiAvatar(size: 36),
               const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(context.l10n.appName, style: AppText.heading.copyWith(color: c.textPrimary)),
+                  Text(assistantTitle(user, context.l10n), style: AppText.heading.copyWith(color: c.textPrimary)),
                   Row(
                     children: [
                       Container(width: 6, height: 6, decoration: BoxDecoration(color: c.success, shape: BoxShape.circle)),

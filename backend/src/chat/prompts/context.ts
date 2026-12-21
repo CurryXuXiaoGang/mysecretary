@@ -9,9 +9,13 @@ export interface PromptContext {
   workStart: string;
   workEnd: string;
   habit: string | null;
+  assistantName: string; // 已解析成生效的名字、已去掉控制字符
+  userName?: string | null; // 用户的昵称；还没有昵称时为空
   searchEnabled?: boolean;
   // 用户此刻正在看的日期或任务（日历页、任务详情页的聊天框带来的）；没有时提示词与不带这个功能时逐字相同
   pageContext?: ResolvedPageContext;
+  // 已安装插件段（见 PluginChatBridge.promptSection），没有装插件时为空串
+  pluginSection?: string;
 }
 
 // 中文沿用改动前的写法（黄金文件保证逐字不变）；英文固定 24 小时制，和提示词里的 HH:MM 一致

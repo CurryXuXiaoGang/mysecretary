@@ -6,6 +6,8 @@ import '../l10n/app_language.dart';
 import '../models/task.dart';
 import '../models/chat_context.dart';
 import '../models/chat_message.dart';
+import '../models/plugin.dart';
+import '../models/plugin_page.dart';
 import '../models/user.dart';
 import '../models/credit_balance.dart';
 import '../models/credit_package.dart';
@@ -125,8 +127,8 @@ class ApiService implements BillingApi {
     return (resp.data as Map<String, dynamic>)['resendAfterSeconds'] as int? ?? 60;
   }
 
-  Future<Map<String, dynamic>> register(String email, String code, String password) async {
-    final resp = await _dio.post('/auth/register', data: {'email': email, 'code': code, 'password': password});
+  Future<Map<String, dynamic>> register(String email, String code, String password, String nickname) async {
+    final resp = await _dio.post('/auth/register', data: {'email': email, 'code': code, 'password': password, 'nickname': nickname});
     return resp.data as Map<String, dynamic>;
   }
 
@@ -218,6 +220,61 @@ class ApiService implements BillingApi {
   Future<Task> setTaskCompletion(String taskId, bool completed) async {
     final resp = await _dio.patch('/tasks/$taskId/completion', data: {'completed': completed});
     return Task.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  // ---- Plugins ----
+
+  /// 获取当前用户可见的插件目录（带已安装标记）
+  Future<List<PluginSummary>> getPlugins() async {
+    final resp = await _dio.get('/plugins');
+    return (resp.data as List<dynamic>)
+        .map((e) => PluginSummary.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// 获取插件详情
+  Future<PluginDetail> getPlugin(String id) async {
+    final resp = await _dio.get('/plugins/$id');
+    return PluginDetail.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 安装插件
+  Future<void> installPlugin(String id) async {
+    await _dio.post('/plugins/$id/installation');
+  }
+
+  /// 卸载插件
+  Future<void> uninstallPlugin(String id) async {
+    await _dio.delete('/plugins/$id/installation');
+  }
+
+  /// 获取插件页面说明书，name 缺省为首页
+  Future<PluginPageSpec> getPluginPage(String id, {String name = 'home'}) async {
+    final resp = await _dio.get('/plugins/$id/page', queryParameters: {'name': name});
+    return PluginPageSpec.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 执行插件动作，返回新页面和可选提示
+  Future<PluginActionResult> runPluginAction(
+    String id,
+    String action, {
+    Map<String, dynamic>? payload,
+    String? text,
+  }) async {
+    final resp = await _dio.post('/plugins/$id/actions', data: {
+      'action': action,
+      if (payload != null) 'payload': payload,
+      if (text != null) 'text': text,
+    });
+    return PluginActionResult.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 获取当天已安装插件的每日卡片
+  Future<List<PluginCardRecord>> getPluginDailyCards() async {
+    final resp = await _dio.get('/plugins/daily-cards');
+    return (resp.data as List<dynamic>)
+        .map((e) => PluginCardRecord.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   // 直接删除一条日级任务。服务端说「任务已经不存在」也算成功（目标已经达到），其他错误原样抛出

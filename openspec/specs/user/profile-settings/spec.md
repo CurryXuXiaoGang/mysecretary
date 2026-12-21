@@ -6,12 +6,17 @@
 
 ### Requirement: 获取当前用户信息
 
-`GET /users/me` SHALL 返回已认证用户的以下字段：`id`、`nickname`、`avatarUrl`、`timezone`、`voiceReplyEnabled`、`nightSummaryTime`、`morningGreetingTime`、`sleepStartTime`、`sleepEndTime`、`workStartTime`、`workEndTime`、`createdAt`。响应 SHALL NOT 包含 `email`、`passwordHash`、`termsVersion`、`status` 等敏感或内部字段。
+`GET /users/me` SHALL 返回已认证用户的以下字段：`id`、`nickname`、`avatarUrl`、`timezone`、`language`、`voiceReplyEnabled`、`nightSummaryTime`、`morningGreetingTime`、`sleepStartTime`、`sleepEndTime`、`workStartTime`、`workEndTime`、`createdAt`。响应 SHALL NOT 包含 `email`、`passwordHash`、`termsVersion`、`status` 等敏感或内部字段。
 
 #### Scenario: 获取资料成功
 
 - **WHEN** 已登录用户调用 `GET /users/me`
-- **THEN** 系统 SHALL 返回 HTTP 200，响应体包含上述 12 个字段，不包含密码哈希等敏感字段
+- **THEN** 系统 SHALL 返回 HTTP 200，响应体包含上述 13 个字段，不包含密码哈希等敏感字段
+
+#### Scenario: 老账号的语言字段
+
+- **WHEN** 一个在语言功能上线之前就存在的账号调用 `GET /users/me`
+- **THEN** 响应里的 `language` SHALL 为 `zh`
 
 ### Requirement: 更新用户设置
 
@@ -27,8 +32,9 @@
 | `workStartTime` | 时间字符串 | `09:00` |
 | `workEndTime` | 时间字符串 | `18:00` |
 | `timezone` | 字符串 | `Asia/Shanghai` |
+| `language` | 字符串，只能是 `zh` 或 `en` | `zh` |
 
-更新成功后 SHALL 返回 `{ success: true, user: <更新后的完整用户对象> }`。
+`language` 传入 `zh` 和 `en` 之外的值时 SHALL 返回 HTTP 400，且不修改任何字段。更新成功后 SHALL 返回 `{ success: true, user: <更新后的完整用户对象> }`。
 
 #### Scenario: 更新语音播报开关
 
@@ -39,6 +45,16 @@
 
 - **WHEN** 用户只传入 `{ nightSummaryTime: "22:00" }`
 - **THEN** 系统 SHALL 只更新 `night_summary_time`，其他字段保持不变
+
+#### Scenario: 更新语言
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ language: "en" }`
+- **THEN** 系统 SHALL 将该用户的语言更新为 `en`，其他字段保持不变，并返回更新后的用户对象
+
+#### Scenario: 不支持的语言
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ language: "fr" }`
+- **THEN** 系统 SHALL 返回 HTTP 400，该用户的语言和其他字段 SHALL 保持不变
 
 ### Requirement: 时区自动同步
 
@@ -51,12 +67,17 @@
 
 ### Requirement: 设置页面可操作的项目
 
-设置页面 SHALL 允许用户通过时间选择器修改晨间问候时间、晚间总结时间、睡眠开始时间、睡眠结束时间、工作开始时间、工作结束时间，以及通过开关控件切换语音播报；每次修改 SHALL 立即调用 `PATCH /users/me/settings` 持久化。
+设置页面 SHALL 允许用户通过时间选择器修改晨间问候时间、晚间总结时间、睡眠开始时间、睡眠结束时间、工作开始时间、工作结束时间，通过开关控件切换语音播报，以及通过语言入口选择界面语言（见 `user/language`）；每次修改 SHALL 立即调用 `PATCH /users/me/settings` 持久化。
 
 #### Scenario: 修改晨间问候时间
 
 - **WHEN** 用户在设置页面通过时间选择器将晨间问候时间改为 `08:30`
 - **THEN** 系统 SHALL 调用 `PATCH /users/me/settings` 传入 `{ morningGreetingTime: "08:30" }` 并更新服务端
+
+#### Scenario: 在设置页选择语言
+
+- **WHEN** 用户在设置页的语言入口选择 English
+- **THEN** 系统 SHALL 调用 `PATCH /users/me/settings` 传入 `{ language: "en" }` 并更新服务端
 
 ### Requirement: 账户注销
 
@@ -164,3 +185,46 @@
 
 - **WHEN** 用户在设置页点击「清除」，请求失败
 - **THEN** 客户端 SHALL 提示「清除失败，请稍后重试」，对话框里仍显示原来的习惯文字
+
+### Requirement: 秘书头像
+
+App SHALL 在「我的」页的「助手设置」分组里提供「秘书头像」入口，点开后以每行 4 个的网格列出 20 个预置头像：8 个西装款人像、4 个线条款人像、8 个中性款（3 个西装人像、1 个 App 品牌图标、4 个办公图标）。每个头像 SHALL 带名称，名称随当前界面语言显示中文或英文。用户选中某个头像并点「确认」后才生效；不点「确认」就关闭选择器，头像 SHALL 保持不变。
+
+预置头像 SHALL 全部随 App 一起发布，显示和选择时 MUST NOT 联网下载，App SHALL NOT 提供上传、拍照或从相册选择自己图片的入口，断网时选择器同样可用。选择结果 SHALL 只保存在当前设备上，不同步到服务端，也 SHALL NOT 改变 `GET /users/me` 返回的 `avatarUrl`。
+
+用户选中的头像 SHALL 在聊天页顶部、聊天里每条助手消息旁、「关于」页和「我的」页的「秘书头像」入口行同时显示，各处 SHALL 保持一致。用户从未选过时，App SHALL 显示默认头像，即第 1 个西装款人像。更换秘书头像 SHALL NOT 影响用户自己的头像。
+
+#### Scenario: 全新安装显示默认头像
+
+- **WHEN** 用户首次安装并登录，打开聊天页
+- **THEN** 聊天页顶部和助手消息旁 SHALL 显示默认的第 1 个西装款人像，SHALL NOT 显示任何 emoji 形象的秘书头像
+
+#### Scenario: 升级前选过旧头像的用户
+
+- **WHEN** 一个升级前把秘书头像选成旧的 emoji（例如 🚀）的用户，升级后第一次打开 App
+- **THEN** 各处 SHALL 显示默认头像，而不是任何旧 emoji；用户可以在「我的」页重新选择
+
+#### Scenario: 选择并确认
+
+- **WHEN** 用户在选择器里选中第 13 个头像并点「确认」
+- **THEN** 聊天页顶部、助手消息旁、「关于」页和「我的」页入口行 SHALL 同时显示该头像，重启 App 后 SHALL 仍然是它
+
+#### Scenario: 选中后不确认就关闭
+
+- **WHEN** 用户在选择器里选中另一个头像，但没有点「确认」就关闭选择器
+- **THEN** 秘书头像 SHALL 保持原来的样子
+
+#### Scenario: 没有上传入口，断网也能选
+
+- **WHEN** 手机处于断网状态，用户打开「秘书头像」选择器
+- **THEN** 20 个头像 SHALL 全部正常显示并可选择，选择器里 SHALL NOT 出现上传、拍照或相册入口
+
+#### Scenario: 名称随界面语言
+
+- **WHEN** 用户把界面语言切换为英文，打开「秘书头像」选择器
+- **THEN** 每个头像下方的名称 SHALL 为英文，且 SHALL NOT 含汉字；切回中文后 SHALL 显示中文名称
+
+#### Scenario: 不影响用户自己的头像
+
+- **WHEN** 用户更换秘书头像
+- **THEN** 用户自己的头像（「我的」页顶部和用户消息旁）SHALL 保持不变

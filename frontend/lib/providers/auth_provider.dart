@@ -67,8 +67,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<bool> login(String email, String password) =>
       _authenticate(() => _api.login(email, password));
 
-  Future<bool> register(String email, String code, String password) =>
-      _authenticate(() => _api.register(email, code, password));
+  Future<bool> register(String email, String code, String password, String nickname) =>
+      _authenticate(() => _api.register(email, code, password, nickname));
 
   Future<bool> _authenticate(Future<Map<String, dynamic>> Function() call) async {
     state = state.copyWith(isLoading: true);
@@ -113,6 +113,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         user: AppUser.fromJson({
           ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
           'nickname': state.user!.nickname,
+          'assistantName': state.user!.assistantName,
           'avatarUrl': state.user!.avatarUrl,
           'timezone': state.user!.timezone,
           ...settings,

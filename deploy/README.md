@@ -64,6 +64,30 @@ deploy/deploy.sh all
 - **必须可重复执行**（`IF NOT EXISTS`、`ON CONFLICT`）：上一次部署失败时，下一次会把它遗留的迁移一并重跑。
 - 第一次自动部署（还没有任何 `backend-*` release）不执行任何已有迁移：它们都已经手工执行过，其中有的（如套餐定价）重跑会重置数据。
 
+下表从本次插件迁移开始记录；更早的迁移见上文各节。
+
+| 迁移文件 | 建了什么 / 改了什么 | 说明 |
+|---|---|---|
+| `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+
+#### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
+
+流水线会在发布新镜像**之前**自动执行这个迁移，把老账号自动取的邮箱前缀昵称清空。这段时间旧版后端还在服务，期间新注册的账号仍然会被写入邮箱前缀，所以发布完成后要手工再跑一次，并核对残留为 0：
+
+```bash
+deploy/admin-run-sql.sh backend/migrations/2026-12-20-clear-auto-nicknames.sql
+
+cat > /tmp/check-nicknames.sql <<'SQL'
+SELECT count(*) AS leftover FROM users
+ WHERE email IS NOT NULL AND nickname = left(split_part(email, '@', 1), 64);
+SQL
+deploy/admin-run-sql.sh /tmp/check-nicknames.sql
+```
+
+`leftover` 应为 0。这条迁移只清「等于邮箱前缀」的昵称，用户改过的昵称不受影响。
+
+**发布顺序提醒**：`POST /auth/register` 的 `nickname` 变成必填后，旧版 App 的新用户无法注册（已登录用户不受影响）。后端合并之后要尽快发布新版 App；博客服务器的注册请求也要同步带上 `nickname`。
+
 ### CI 用的凭证
 
 - GitHub 里没有任何长期 AWS 访问密钥。流水线通过 OIDC 扮演 AWS 角色 `mysecretary-github-deploy`，信任策略只接受本仓库 `production` Environment 的任务，并且用账号和仓库的数字 ID 标识仓库（不可变主体声明），所以仓库改名或转让不会让信任关系漂移。权限清单和理由见 [`deploy/ci/README.md`](ci/README.md)。
@@ -217,6 +241,35 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
 - 同步的日志里只有反馈编号，不会有正文。
 - 费用：几乎为零（Lambda 调用很少，DynamoDB 按需）。
 
+## 插件（每日AI新闻）
+
+后端 `PluginsModule` 实现官方插件机制。第一个官方插件「每日AI新闻」读 ai-daily 存在 S3 的抓取文件，每人每天生成一份摘要并按输出 token 扣点。
+
+**上线顺序：**
+
+1. 合并后端 PR——流水线先执行 `2026-12-21-plugins.sql`，再部署新镜像。由于 `app.yaml` 修改了任务角色（IAM），流水线会因 AccessDenied 失败，应用栈卡在 `UPDATE_ROLLBACK_FAILED`，线上不受影响，这是**预期行为**。先按「CI 用的凭证」一节的命令解卡，再执行后续步骤。
+2. 在 `deploy/secrets.local.yaml` 的 `config:` 下加 `ai_news` 一节（见下方配置项），然后：
+   ```bash
+   deploy/deploy.sh secrets   # 上传新配置
+   deploy/deploy.sh infra     # 以管理员凭证更新应用栈（加 AiNewsBucketName 参数和 IAM 权限）
+   deploy/restart.sh          # 滚动重启，新容器读到 ai_news 配置
+   ```
+3. 发布客户端（前端 PR 合并后由流水线自动构建）。
+
+**ai_news 配置项**（填写在 `secrets.local.yaml` 的 `config.ai_news` 下）：
+
+| 配置项 | 缺省值 | 说明 |
+|---|---|---|
+| `source` | `s3` | `s3` 读 ai-daily 桶；`local` 读本机目录（本地开发） |
+| `s3_bucket` | 无 | ai-daily 桶名；**云端必填**，留空插件报"新闻来源未配置"，不影响后端启动 |
+| `s3_region` | `ap-southeast-1` | 桶所在区域 |
+| `s3_prefix` | `news-data/` | 桶内对象前缀；改 s3_prefix 时要同步改栈里这条权限的资源前缀并重新部署（IAM 资源写死了 news-data/*） |
+| `local_dir` | 无 | `source: local` 时指定本机目录路径 |
+| `min_score` | 70 | 候选新闻的最低评分（0–100） |
+| `count` | 5 | 每人每天生成的条数 |
+
+**ai-daily 桶名确认：** 在 AWS 控制台 S3 页搜索 `ai-daily-` 前缀，或运行 `aws s3 ls | grep ai-daily` 确认桶名后填入。
+
 ## 销毁
 
 ```bash
@@ -281,9 +334,48 @@ deploy/teardown.sh
 
 **关闭：** 从 `secrets.local.yaml` 删掉 `tavily` 段，再 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`；不需要回滚代码，已经产生的搜索流水保留。
 
-**调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。
+**调价：** 在 `secrets.local.yaml` 里加 `search.points.quick` / `search.points.deep`（见 `deploy/secrets.example.yaml`），上传并重启。成本推导和定价假设见 `openspec/changes/archive/2026-12-20-add-web-search/design.md`，汇率或 Tavily 价格明显变化时要复核。（那里写的「用量大了单价降到 $0.005」在 Tavily 官网现价页上没有，按 $0.008 算。）
 
 **注意：** 日志里不会出现搜索词和搜索结果；搜索失败不收费（已扣的点数会退回，流水原因是 `search_refund`）。
+
+### Tavily 额度用完怎么办（备选方案，还没实现）
+
+**现状：** Tavily 额度用完或出错时，后端把任何非 2xx 都当作搜索失败：退点，用户看到「暂时不可用」，不会亏，只是搜不了。Tavily 的额度用完返回 432（套餐超限）或 433（按量上限），现在和其他错误一样处理。
+
+**什么时候动手：** 看 Tavily 后台本月已用积分，到 600（免费 1000 的六成）就该排期；或者发现用户搜索老是失败。线上每月搜索次数可以这样查（只算次数，深档一次在 Tavily 算 2 积分，以 Tavily 后台为准）：
+
+```bash
+cat > /tmp/search-monthly.sql <<'SQL'
+SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
+       COUNT(*) FILTER (WHERE reason = 'search') AS charged,
+       COUNT(*) FILTER (WHERE reason = 'search_refund') AS refunded
+FROM credit_transactions
+WHERE reason IN ('search', 'search_refund')
+GROUP BY 1 ORDER BY 1 DESC LIMIT 6;
+SQL
+deploy/admin-run-sql.sh /tmp/search-monthly.sql
+```
+
+**先做最便宜的一步：** 在 Tavily 后台开按量计费（上限和告警已设）。一次快档约 $0.008（约 ¥0.06），由 15 点覆盖，不用写代码。
+
+**真要做故障切换时的方案：** 保持 `SearchService` 对外不变，内部加第二家供应商，只在收到 432/433 或连续出错时切过去，并记住「Tavily 已耗尽」一段时间，避免每次搜索先白跑一趟；备用也失败就照旧退点。动手前要先定三件事：用备用时还收 15 点吗（摘要更薄，质量可能更低）；备用供应商同样会收到用户的搜索词，要补进隐私政策；这是行为和协议的改动，先走 OpenSpec。
+
+**各家价格（2026-12-20 读的官网，以官网为准）：**
+
+| 供应商 | 每 1000 次快档 | 备注 |
+|---|---|---|
+| Tavily 按量 | $8 | 每月前 1000 积分免费；Project 月套餐 $30 买 4000 积分，几乎没便宜 |
+| Brave | $5 | 每月送 $5（约 1000 次），要绑信用卡；每条结果有 description 加最多 5 段摘录；中文效果没测过 |
+| Firecrawl | 免费版每月 1000 积分，搜索 2 积分起（约 500 次） | 不用绑卡；实测中文能用，摘要只有 40~130 字；带正文每页加 1 积分、约 13 秒，超过快档的 10 秒超时 |
+| Serper | 注册送 2500 次 | 付费价格没读到，中文没测过 |
+
+**评估过但不选的：**
+
+- DuckDuckGo 抓取：没有官方搜索接口；从公司网络请求它的 HTML 搜索页，返回 202 加反机器人验证页、0 条结果；常用的 ddgs 库只有 Python 版，issues 里「202 Ratelimit」反复出现。
+- Jina Reader：`r.jina.ai` 只是读网页，`s.jina.ai` 是搜加读；官网价格和限额页当时被公司网络拦了，没读到，匿名流量限流最严。
+- 「Tavily + Firecrawl 省 token」：现在每次进上下文的内容已有硬上限（快档 1500 字，深档 4000 字），整页正文只会更多；Firecrawl 带正文的价值是摘要里没答案时再读原页面，属于提质量，不是省 token。
+
+**月搜上万次以后再考虑：** 同城同天的问题共用搜索结果（缓存，现在日志不记搜索词，没法评估命中率），以及换更便宜的供应商。按月搜 1 万次、点数按最低 ¥0.008 算，Brave 比 Tavily 一个月大约省 ¥200，而这一万次向用户收的点数约 ¥1200。
 
 ## 支付（支付宝）
 
@@ -470,6 +562,15 @@ done
 ### 将来在 ALB 前面加代理
 
 现在是 Route 53 直接指向 ALB。如果以后在前面加 CloudFront 之类的代理，要确认它把 `X-Service-Key` 和 `X-Trusted-Client-IP` 原样转发给 ALB，否则这条通道会悄悄退回到按博客服务器自己的 IP 计数（和没开一样，不会报错）。
+
+## 协议文本要跟着部署走
+
+用户协议和隐私政策（`backend/src/legal/seeds/` 下的四份 HTML）里写了保存期限、第三方接收方和所在地，这些数字和名字来自本目录的部署模板和后端配置。改下面这些东西时，要同时改协议并升 `backend/src/legal/legal.seed.ts` 里的 `LEGAL_CURRENT_VERSION`（所有用户下次打开 App 会被要求重新确认）：
+
+- 服务日志、负载均衡器访问日志、数据库备份的保留期（`cfn/app.yaml`、`cfn/ops.yaml`、`cfn/base.yaml`），协议里写的是 14 天、30 天、7 天。
+- 大模型供应商（`llm.provider`）：协议里写的接收方是 DeepSeek，切到 Claude 要换成 Anthropic。
+- 新增或更换会接触用户个人数据的第三方服务（语音转写、搜索、支付、邮件、错误分诊所在的 GitHub 仓库等），或更换托管区域。
+- 联系邮箱：四份协议里写的是同一个地址，要一起改。
 
 ## 重要的细节
 

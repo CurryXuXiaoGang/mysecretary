@@ -1,14 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
-import { ChatOpenAI } from '@langchain/openai';
-import { ChatAnthropic } from '@langchain/anthropic';
+import { createChatModel } from './chat-model.factory';
 import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
 import { ResolvedPageContext } from '../tasks/page-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
+import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
+import { PluginProvider } from '../plugins/plugin.types';
+import type { PluginCardRecord } from '../plugins/plugin-output';
 import { UsersService } from '../users/users.service';
 import { SearchService, SearchDepth } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
@@ -23,7 +25,9 @@ import { User } from '../users/entities/user.entity';
 import { HumanMessage, AIMessage, SystemMessage, AIMessageChunk, ToolMessage } from '@langchain/core/messages';
 import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
-import { claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText } from './claim-guard';
+import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
+import { promptSafeName } from '../users/profile-name';
+import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt } from './claim-guard';
 import { t } from '../i18n/messages';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
@@ -39,6 +43,9 @@ const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub
     sub: "Sub-task title, in the same language as the user's message (an English goal gets English titles)",
   },
 };
+
+// 会改动任务的工具；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
+const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change']);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -97,51 +104,21 @@ export class LlmService {
     private readonly usersService: UsersService,
     private readonly searchService: SearchService,
     private readonly creditService: CreditService,
+    @Optional() private readonly pluginBridge?: PluginChatBridge,
     // private readonly robotService: RobotService,
     // private readonly armService: ArmService,
     // private readonly cameraService: CameraService,
   ) {
-    this.llm = this.buildLlm();
+    this.llm = createChatModel(this.configService);
   }
 
-  private buildLlm(): BaseChatModel {
-    const provider = this.configService.get<string>('llm.provider', 'deepseek');
-    this.logger.log(`LLM provider: ${provider}`);
-
-    if (provider === 'claude') {
-      const apiKey = this.configService.get<string>('claude.api_key');
-      const model = this.configService.get<string>('claude.model', 'claude-sonnet-4-6');
-      if (!apiKey || apiKey === 'YOUR_CLAUDE_API_KEY') {
-        throw new Error('claude.api_key 未配置，请在 config.yaml 中填写 Claude API Key');
-      }
-      const baseURL = this.configService.get<string>('claude.base_url');
-      return new ChatAnthropic({
-        apiKey,
-        model,
-        ...(baseURL ? { anthropicApiUrl: baseURL } : {}),
-        streaming: true,
-        temperature: 0.3,
-        maxTokens: 4096,
-      });
-    }
-
-    // 默认 DeepSeek（OpenAI 兼容接口）
-    const apiKey = this.configService.get<string>('deepseek.api_key');
-    const baseURL = this.configService.get<string>('deepseek.base_url', 'https://api.deepseek.com/v1');
-    const model = this.configService.get<string>('deepseek.model', 'deepseek-chat');
-    if (!apiKey || apiKey === 'YOUR_DEEPSEEK_API_KEY') {
-      throw new Error('deepseek.api_key 未配置，请在 config.yaml 中填写 DeepSeek API Key');
-    }
-    return new ChatOpenAI({
-      apiKey,
-      configuration: { baseURL },
-      modelName: model,
-      streaming: true,
-      temperature: 0.3,
-    });
-  }
-
-  buildTools(user: User, sourceMessageId?: string | null, language: Language = 'zh') {
+  buildTools(
+    user: User,
+    sourceMessageId?: string | null,
+    language: Language = 'zh',
+    plugins: PluginProvider[] = [],
+    pluginCards: PluginCardRecord[] = [],
+  ) {
     const userId = user.id;
     const change: TaskChangeContext = {
       userId,
@@ -470,10 +447,12 @@ export class LlmService {
     */
 
     const baseTools = [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
-    return this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
+    const tools = this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
+    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards, language) ?? [];
+    return [...tools, ...pluginTools];
   }
 
-  buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ResolvedPageContext): string {
+  buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ResolvedPageContext, plugins: PluginProvider[] = []): string {
     const { date, time } = formatNow(new Date(), user.timezone || 'Asia/Shanghai', language);
     return buildSystemPromptFor(
       {
@@ -484,8 +463,11 @@ export class LlmService {
         workStart: user.workStartTime,
         workEnd: user.workEndTime,
         habit: user.userPromptHabit,
+        assistantName: promptSafeName(resolveAssistantName(user.assistantName, language)) ?? DEFAULT_ASSISTANT_NAME[language],
+        userName: promptSafeName(user.nickname),
         searchEnabled: this.searchService.isEnabled(),
         pageContext,
+        pluginSection: this.pluginBridge?.promptSection(plugins, language) ?? '',
       },
       language,
     );
@@ -514,10 +496,14 @@ export class LlmService {
     sourceMessageId?: string | null,
     language: Language = 'zh',
     pageContext?: ResolvedPageContext,
+    pluginCards: PluginCardRecord[] = [],
   ): AsyncGenerator<string> {
-    const tools = this.buildTools(user, sourceMessageId, language);
+    const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
+    // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
+    const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
+    const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards);
     const llmWithTools = this.llm.bindTools(tools);
-    const systemPrompt = this.buildSystemPrompt(user, language, pageContext);
+    const systemPrompt = this.buildSystemPrompt(user, language, pageContext, plugins);
 
     // 构建消息列表，贯穿整个 agentic loop
     const messages: (SystemMessage | HumanMessage | AIMessage | AIMessageChunk | ToolMessage)[] = [
@@ -531,6 +517,8 @@ export class LlmService {
     const MAX_ROUNDS = 10;
     // 这一轮（用户这条消息）里成功调用过多少次工具；为 0 时模型说「办好了」是不可信的
     let successfulToolCalls = 0;
+    // 其中成功改动了任务的次数；只查询过、一次都没改动时，模型说「办好了」同样不可信
+    let successfulMutations = 0;
     // 这一轮有没有调用过撤销工具（即使返回「没有可以撤销的修改」）；调用过就不再按撤销类说法纠正
     let undoCalledThisTurn = false;
     let correctionUsed = false;
@@ -550,11 +538,14 @@ export class LlmService {
       const claimsUndo = claimsUndoChange(text, language);
       const claimsOtherChangeNow = claimsOtherChange(text, language, webSearchSucceeded);
       const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
-      if (!hasCalls && successfulToolCalls === 0 && claimsWithoutAction) {
+      const noToolWorked = successfulToolCalls === 0;
+      const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
+      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup)) {
         if (!correctionUsed) {
           correctionUsed = true;
-          this.logger.warn(`模型没有调用工具就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
-          messages.push(new HumanMessage(correctionPrompt(language)));
+          this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
+          messages.push(new HumanMessage(noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
@@ -586,7 +577,10 @@ export class LlmService {
             if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;
             if (toolSucceeded(result)) {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
-              else successfulToolCalls++;
+              else {
+                successfulToolCalls++;
+                if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
+              }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;
           } catch (e) {

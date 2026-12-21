@@ -6,6 +6,8 @@ import { LlmService } from './llm.service';
 import { QuotaService } from './quota.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
+import { MAX_PLUGIN_CARDS_PER_MESSAGE } from '../plugins/plugin-chat.bridge';
+import type { PluginCardRecord } from '../plugins/plugin-output';
 import { currentLanguage } from '../i18n/language-context';
 import { TasksService } from '../tasks/tasks.service';
 import { PageContextRequest } from '../tasks/page-context';
@@ -58,12 +60,13 @@ export class ChatService {
       .filter((m) => m.id !== userMsg.id)
       .map((m) => ({ role: m.role === 1 ? 'user' as const : 'assistant' as const, content: m.content }));
 
-    // 收集完整的 AI 响应
+    // 收集完整的 AI 响应；pluginCards 由引用传入 streamChat，能力工具调用时填充
     let assistantContent = '';
     const taskIds: string[] = [];
     let outputTokens = 0;
+    const pluginCards: PluginCardRecord[] = [];
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext)) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext, pluginCards)) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {
@@ -88,6 +91,8 @@ export class ChatService {
               this.logger.error(`扣点失败 user=${user.id}：${message}`, stack);
             }
             try {
+              // 最多保存 MAX_PLUGIN_CARDS_PER_MESSAGE 张卡片（PluginChatBridge 已在更早阶段限制，这里是最后防线）
+              const cardsToSave = pluginCards.slice(0, MAX_PLUGIN_CARDS_PER_MESSAGE);
               await this.msgRepo.save(
                 this.msgRepo.create({
                   userId: user.id,
@@ -96,6 +101,7 @@ export class ChatService {
                   inputType: 1,
                   countedInQuota: false,
                   relatedTaskIds: taskIds.length > 0 ? taskIds : null,
+                  pluginCards: cardsToSave.length > 0 ? cardsToSave : null,
                   sourceMessageId: userMsg.id,
                 } as Partial<ChatMessage> & { sourceMessageId?: string }),
               );
@@ -119,7 +125,7 @@ export class ChatService {
       .take(limit);
 
     if (beforeId) {
-      const pivot = await this.msgRepo.findOne({ where: { id: beforeId } });
+      const pivot = await this.msgRepo.findOne({ where: { id: beforeId, userId } });
       if (pivot) {
         query.andWhere('m.created_at < :pivotTime', { pivotTime: pivot.createdAt });
       }

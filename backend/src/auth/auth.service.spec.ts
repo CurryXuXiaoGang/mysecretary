@@ -19,6 +19,7 @@ const ds: DataSource | null = await createTestDataSource([User, VerificationCode
 describe.skipIf(!ds)('AuthService', () => {
   const EMAIL = 'alice@example.com';
   const PASSWORD = 'Passw0rd1';
+  const NICKNAME = '小明';
   const T0 = new Date('2026-11-30T10:00:00.000Z');
 
   let email: FakeEmailSender;
@@ -30,9 +31,9 @@ describe.skipIf(!ds)('AuthService', () => {
   const at = (seconds: number) => vi.setSystemTime(new Date(T0.getTime() + seconds * 1000));
   const users = () => ds!.getRepository(User);
 
-  async function registerUser(address = EMAIL, password = PASSWORD) {
+  async function registerUser(address = EMAIL, password = PASSWORD, nickname = NICKNAME) {
     await service.sendCode(address, 'register');
-    return service.register(address, email.lastCode(), password);
+    return service.register(address, email.lastCode(), password, nickname);
   }
 
   async function failLogins(times: number, address = EMAIL) {
@@ -127,7 +128,7 @@ describe.skipIf(!ds)('AuthService', () => {
   describe('register', () => {
     it('记下注册请求所用的语言', async () => {
       await service.sendCode(EMAIL, 'register');
-      const result = await runWithLanguage('en', () => service.register(EMAIL, email.lastCode(), PASSWORD));
+      const result = await runWithLanguage('en', () => service.register(EMAIL, email.lastCode(), PASSWORD, NICKNAME));
       expect(result.user.language).toBe('en');
       expect((await users().findOneByOrFail({ id: result.user.id })).language).toBe('en');
     });
@@ -144,7 +145,8 @@ describe.skipIf(!ds)('AuthService', () => {
       expect(result.accessToken).toBeTruthy();
       expect(result.refreshToken).toBeTruthy();
       expect(result.user.email).toBe(EMAIL);
-      expect(result.user.nickname).toBe('alice');
+      expect(result.user.nickname).toBe(NICKNAME);
+      expect(result.user.nickname).not.toBe('alice');
       expect(result.user.passwordHash).toBeTruthy();
       expect(result.user.passwordHash).not.toContain(PASSWORD);
       expect(credit.initNewUser).toHaveBeenCalledTimes(1);
@@ -155,7 +157,7 @@ describe.skipIf(!ds)('AuthService', () => {
       await service.sendCode(EMAIL, 'register');
       const wrong = email.lastCode() === '000000' ? '111111' : '000000';
 
-      const err = await service.register(EMAIL, wrong, PASSWORD).catch((e) => e);
+      const err = await service.register(EMAIL, wrong, PASSWORD, NICKNAME).catch((e) => e);
       expect(err.getStatus()).toBe(400);
       expect(err.message).toBe(INVALID_CODE_MESSAGE);
       expect(await users().count()).toBe(0);
@@ -165,16 +167,16 @@ describe.skipIf(!ds)('AuthService', () => {
       await service.sendCode(EMAIL, 'register');
       const code = email.lastCode();
 
-      const err = await service.register(EMAIL, code, 'abc1234').catch((e) => e);
+      const err = await service.register(EMAIL, code, 'abc1234', NICKNAME).catch((e) => e);
       expect(err.getStatus()).toBe(400);
       expect(err.message).toContain('至少');
 
-      await expect(service.register(EMAIL, code, PASSWORD)).resolves.toMatchObject({ isNew: true });
+      await expect(service.register(EMAIL, code, PASSWORD, NICKNAME)).resolves.toMatchObject({ isNew: true });
     });
 
     it('rejects a password without a digit with 400', async () => {
       await service.sendCode(EMAIL, 'register');
-      const err = await service.register(EMAIL, email.lastCode(), 'abcdefghij').catch((e) => e);
+      const err = await service.register(EMAIL, email.lastCode(), 'abcdefghij', NICKNAME).catch((e) => e);
       expect(err.getStatus()).toBe(400);
       expect(err.message).toContain('字母和数字');
     });
@@ -184,8 +186,8 @@ describe.skipIf(!ds)('AuthService', () => {
       const code = email.lastCode();
 
       const results = await Promise.allSettled([
-        service.register(EMAIL, code, PASSWORD),
-        service.register(EMAIL, code, PASSWORD),
+        service.register(EMAIL, code, PASSWORD, NICKNAME),
+        service.register(EMAIL, code, PASSWORD, NICKNAME),
       ]);
 
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
@@ -202,8 +204,39 @@ describe.skipIf(!ds)('AuthService', () => {
       );
       await codes.issue(EMAIL, 'register');
 
-      const err = await service.register(EMAIL, email.lastCode(), PASSWORD).catch((e) => e);
+      const err = await service.register(EMAIL, email.lastCode(), PASSWORD, NICKNAME).catch((e) => e);
       expect(err.getStatus()).toBe(409);
+    });
+
+    it('昵称取自请求，首尾空白被去掉', async () => {
+      const result = await registerUser(EMAIL, PASSWORD, '  小红 ');
+      expect(result.user.nickname).toBe('小红');
+      expect((await users().findOneByOrFail({ id: result.user.id })).nickname).toBe('小红');
+    });
+
+    it.each(['', '   ', 'x'.repeat(21), '阿\n福', undefined, null])(
+      '昵称 %j 不合格：返回 400，不创建账号，验证码仍可用',
+      async (bad) => {
+        await service.sendCode(EMAIL, 'register');
+        const code = email.lastCode();
+
+        const err = await service.register(EMAIL, code, PASSWORD, bad as never).catch((e) => e);
+        expect(err.getStatus()).toBe(400);
+        expect(await users().count()).toBe(0);
+
+        await expect(service.register(EMAIL, code, PASSWORD, NICKNAME)).resolves.toMatchObject({ isNew: true });
+      },
+    );
+
+    it('两个账号可以用同一个昵称', async () => {
+      await registerUser('a@example.com');
+      await registerUser('b@example.com');
+      expect(await users().countBy({ nickname: NICKNAME })).toBe(2);
+    });
+
+    it('新账号的秘书名字为空（用默认名）', async () => {
+      const result = await registerUser();
+      expect((await users().findOneByOrFail({ id: result.user.id })).assistantName).toBeNull();
     });
   });
 

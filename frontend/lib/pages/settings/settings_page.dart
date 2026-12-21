@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
+import '../../providers/plugins_provider.dart';
 import '../../providers/language_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/api_service.dart';
@@ -14,6 +15,7 @@ import '../../widgets/avatar_widget.dart';
 import '../../widgets/language_picker.dart';
 import 'delete_account_dialog.dart';
 import 'habit_dialog.dart';
+import 'name_dialog.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -54,11 +56,29 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
   }
 
   Future<void> _pickAiAvatar() async {
-    final current = ref.read(avatarProvider).aiIndex;
+    final current = ref.read(avatarProvider).aiId;
     final picked = await showAiAvatarPicker(context, current: current);
     if (picked != null) {
       await ref.read(avatarProvider.notifier).setAiAvatar(picked);
     }
+  }
+
+  Future<void> _editNickname() {
+    return showNameDialog(
+      context,
+      title: context.l10n.settingsNicknameDialogTitle,
+      initial: ref.read(authProvider).user?.nickname ?? '',
+      onSave: (name) => ref.read(authProvider.notifier).updateSettings({'nickname': name}),
+    );
+  }
+
+  Future<void> _editAssistantName() {
+    return showNameDialog(
+      context,
+      title: context.l10n.settingsAssistantName,
+      initial: ref.read(authProvider).user?.assistantName ?? '',
+      onSave: (name) => ref.read(authProvider.notifier).updateSettings({'assistantName': name}),
+    );
   }
 
   @override
@@ -108,8 +128,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(user.nickname ?? l.settingsDefaultNickname,
-                                style: AppText.title.copyWith(color: c.textPrimary)),
+                            InkWell(
+                              key: const Key('settings-nickname'),
+                              onTap: _editNickname,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      (user.nickname == null || user.nickname!.isEmpty) ? l.settingsDefaultNickname : user.nickname!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.title.copyWith(color: c.textPrimary),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Icon(Icons.edit_rounded, size: 14, color: c.textWeak),
+                                ],
+                              ),
+                            ),
                             const SizedBox(height: 4),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -145,6 +182,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                       isAi: true,
                       onTap: _pickAiAvatar,
                     ),
+                    _buildNavTile(icon: Icons.badge_outlined,
+                        title: l.settingsAssistantName,
+                        subtitle: user.assistantName.isEmpty ? null : user.assistantName,
+                        onTap: _editAssistantName),
                     _buildSwitchTile(
                       icon: Icons.volume_up_rounded,
                       title: l.settingsVoiceReply,
@@ -155,6 +196,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                     _buildNavTile(icon: Icons.psychology_alt_rounded,
                         title: l.settingsHabit, subtitle: l.settingsHabitHint,
                         onTap: () => showHabitDialog(context, load: ApiService().getHabit, clear: ApiService().clearHabit)),
+                  ]),
+                  const SizedBox(height: 12),
+
+                  _buildSection(context, l.pluginsTitle, [
+                    _buildNavTile(
+                      icon: Icons.extension_rounded,
+                      title: l.pluginsInstalledTitle,
+                      subtitle:
+                          l.pluginsInstalledCount(ref.watch(pluginsProvider).installed.length),
+                      onTap: () => context.push('/settings/plugins'),
+                    ),
                   ]),
                   const SizedBox(height: 12),
 
@@ -300,7 +352,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
       leading: SizedBox(
         width: 36,
         height: 36,
-        child: isAi ? const AiAvatar(size: 36, fontSize: 20) : const UserAvatar(size: 36, fontSize: 20),
+        child: isAi ? const AiAvatar(size: 36) : const UserAvatar(size: 36, fontSize: 20),
       ),
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle, style: AppText.caption) : null,

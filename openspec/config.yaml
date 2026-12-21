@@ -2,7 +2,7 @@ schema: spec-driven
 
 # 项目背景：创建任何 OpenSpec 文档前，AI 都会读到这里。只写已核实的事实，过期或不确定的不要写。
 context: |
-  产品：「我的秘书」（智能日程助手），面向个人用户的 AI 私人秘书 App。
+  产品：「我的秘书」（英文名 mysecretary，智能日程助手），面向个人用户的 AI 私人秘书 App。
     - 用户用自然语言描述想做的事，LLM 把年/月/周/日四级任务逐级拆解成具体日程。
     - 聊天是任务内容的唯一编辑入口（聊天页，以及日历页、任务详情页底部的内嵌聊天框，三处共用同一段对话）；日历页和任务详情页上手动只能做两件事：勾选日级任务的完成状态、删除日级任务（删除记入撤销历史，对话里说「撤销上一次修改」可恢复），其余只读。
     - 服务端每晚（02:00 上海时区）批量排期；客户端在打开聊天页、每条 AI 回复结束、日历页初始化时，把今天起 30 天内有具体时间的日程同步到系统日历，并在 Android 上为这些任务安排到点的本地通知（不经过服务端）；用户勾选日级任务完成状态之后也会重新安排通知，但不重写系统日历；用户在页面上删除日级任务之后会做一次完整同步（重写系统日历、重排通知）；不做服务端推送。
@@ -13,9 +13,9 @@ context: |
       DeepSeek（默认）或 Claude（配置 llm.provider 切换）、AWS SES 发验证码邮件、alipay-sdk、SSE 流式回复、vitest 测试。
     - 前端 frontend/：Flutter（iOS 和 Android 同一套代码）、Riverpod 状态管理、go_router、dio、flutter_secure_storage 存令牌。
     - 云端 deploy/：AWS 新加坡区域，ECS Fargate + ALB + RDS，CloudFormation，域名 mysecretary.curryxu.com。
-    - 界面：底部三个标签（聊天、日历、我的）；样式集中在 frontend/lib/theme/app_theme.dart（颜色 AppColors、字号 AppText、圆角 AppRadius），
-      页面一律通过 context.colors 等取值，不写裸色值。浅色：主色 #4F6AF0、页面背景 #F7F8F8、卡片白底加 1px 细边框、圆角 12；
-      深色：页面背景 #0F1011、主色 #8296F7，跟随手机系统的深浅色自动切换，没有手动开关。新增页面先对照现有页面保持一致。
+    - 界面：支持中文和英文，语言入口在「我的」页和登录页（见 user/language）；界面文案在 frontend/lib/l10n/ 的两份 ARB，后端面向用户的文案在 backend/src/i18n/messages.ts，新增文案中英文要一起写。底部三个标签（聊天、日历、我的）；样式集中在 frontend/lib/theme/app_theme.dart（颜色 AppColors、字号 AppText、圆角 AppRadius），
+      页面一律通过 context.colors 等取值，不写裸色值；颜色、字号、圆角的具体取值和设计原则见 openspec/design.md。
+      界面跟随手机系统的深浅色自动切换，没有手动开关。新增页面先对照现有页面保持一致。
 
   约定：
     - 所有接口都在 /api 前缀下，只有 /health 在根路径（给负载均衡器检查用）。
@@ -25,7 +25,11 @@ context: |
     - 点数以"毫点"整数存储（1 点 = 1000 毫点）；入账和扣点都用数据库条件更新保证恰好一次，不依赖 Redis。
     - 配置在 backend/config.yaml（不提交，只提交 config.example.yaml）；云端配置在 AWS Secrets Manager；密钥、私钥不进仓库、镜像或日志。
     - 生产环境数据库不自动改表结构，改表用 backend/migrations/ 下可重复执行的 SQL，并写进 deploy/README.md。
-    - 文档分工：需求、设计、决策只写在 openspec/ 里，以它为准。运维手册三份：backend/SETUP.md、frontend/SETUP.md、deploy/README.md。
+    - 文档分工：需求、设计、决策只写在 openspec/ 里，以它为准，分两层：
+      基线是 openspec/prd.md（产品范围与边界）、openspec/design.md（界面设计规范和令牌）、openspec/arch.md（架构、红线和关键决策），
+      创建任何 OpenSpec 文档前先读这三份；它们只写已核实的稳定内容，不重复规格里的具体数字，只链接过去。
+      规格是 openspec/specs/，管每项能力的具体行为。基线和规格冲突时，规格更具体就按规格并同步改基线；令牌值例外，以 design.md 为准。
+      运维手册三份：backend/SETUP.md、frontend/SETUP.md、deploy/README.md。
       根目录 README.md 和 docs/（architecture、agent-architecture、database、alipay-integration、local-development、aws-deployment、configuration）
       是给新用户看的概览和上手指引，只描述现状、不立规矩；改了工具、表结构、配置项或部署步骤要同步更新它们，和 openspec 或代码冲突时以后者为准。
 
@@ -35,6 +39,7 @@ rules:
   proposal:
     - 全部用中文书写，二级标题按模板保留（Why、What Changes、Capabilities、Impact）。
     - 提案要写清楚「为什么现在做」和「不做什么」。
+    - Impact 必须写明这次是否改变 openspec/prd.md、design.md、arch.md（产品范围、界面设计规范、架构决策或红线）；改变的话，同一个变更的任务里要包含更新它们。
   specs:
     - 全部用中文书写；### Requirement:、#### Scenario:、SHALL/MUST、WHEN/THEN 保持英文。
     - 每条要求的正文必须含 SHALL 或 MUST，每条要求至少一个场景。
@@ -42,5 +47,11 @@ rules:
     - 写已有功能的规格之前先读现在的代码，数字、时间、限制都要对照代码核实。
   design:
     - 全部用中文书写；决策要写明原因和放弃的方案；与旧文档或旧设计不一致的地方单独列出。
+    - 改到界面或后端（模块、接口、数据表、处理流程）的变更必须写 design.md 并画图，前后端都改的两样都画；只改提示词文字、配置值或文档的可以不画，在 design.md 里写一句「无需画图」和原因。
+    - 后端：用 mermaid 画影响范围图（在架构图上标出改动，模块名用 openspec/arch.md 里的），修改的用 `classDef chg fill:#FDE68A,stroke:#D97706,color:#1f2937`，新增的用 `classDef add fill:#BBF7D0,stroke:#16A34A,color:#1f2937`，删除的用 `classDef del fill:#FECACA,stroke:#DC2626,color:#1f2937`，需要划清边界时，相关但不改的用 `classDef same fill:#F3F4F6,stroke:#9CA3AF,color:#1f2937`；改了处理流程或调用顺序的，再画流程图或时序图，改动的步骤在流程图里同样标色，在时序图里用 `rect rgba(250, 204, 21, 0.3)` 框住。图后附「改动点清单」表格（位置、改什么、对应任务编号），和影响范围图里的黄、绿、红块一一对应，灰色的不用列。
+    - 前端小改（加一行、改文案、调整控件）：在 design.md 里画 ASCII 线框，用 `<table>` 把改前、改后左右并排，每格放一个 `<pre>`，格子里不要有空行；中文在等宽字体里宽度不齐，框线只画左边和上下、不画右边线；改到的地方写成「[编号 内容]」，删掉的标在改前那幅，图下逐条说明每个编号是修改、新增还是删除。
+    - 前端大改（新页面、布局大改、颜色或深浅色变化，拿不准时按大改）：ASCII 线框之外，给每个大改的页面在变更目录的 mockups/ 下放一个 HTML 原型，一个页面一个文件，同一变更里只是小改的页面不用画；照 openspec/mockup-template.html 的格式：左右并排「改前 | 改后」，改到的地方用虚线框加编号（黄色修改、绿色新增，画在改后；红色删除，画在改前），颜色、字号、圆角只用 openspec/design.md 令牌表里的值，改到颜色的要能切到深色对照；文件自包含，不引用任何外部资源；design.md 里写明文件路径和每个编号的说明。
+    - 界面的「改前」和后端图里的现状部分，一律先读对应的页面、模块文件再画，不凭印象。
   tasks:
     - 全部用中文书写；每个任务写明如何验证。
+    - 改界面的任务，验证要写明对照 design.md 里的哪张线框或 mockups/ 下的哪个文件、核对哪几个编号。

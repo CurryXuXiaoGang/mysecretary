@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback'] as const;
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests'] as const;
 const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
 
 describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
@@ -17,7 +17,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, users RESTART IDENTITY CASCADE',
+      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!);
   });
@@ -28,8 +28,8 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   // 一个什么个人数据都有的用户
   async function seedUser(email: string, opts: { status?: number } = {}): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email, password_hash, nickname, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status)
-       VALUES ($1, 'hash', '小明', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3) RETURNING id`,
+      `INSERT INTO users (email, password_hash, nickname, assistant_name, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status)
+       VALUES ($1, 'hash', '小明', '阿福', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3) RETURNING id`,
       [email, `unionid-${email}`, opts.status ?? 1],
     );
     const id = String(rows[0].id);
@@ -65,6 +65,11 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
     );
     await ds!.query(`INSERT INTO credit_transactions (user_id, delta_milli_points, reason, balance_after) VALUES ($1, 500000, 'purchase', 500000)`, [id]);
     await ds!.query(`INSERT INTO user_credits (user_id, balance) VALUES ($1, 321000)`, [id]);
+    await ds!.query(`INSERT INTO plugin_installations (user_id, plugin_id, installed_at) VALUES ($1, 'ai-news', now())`, [id]);
+    await ds!.query(
+      `INSERT INTO plugin_ai_news_digests (user_id, digest_date, status, claimed_at) VALUES ($1, '2026-12-20', 'ready', now())`,
+      [id],
+    );
     return id;
   }
 
@@ -120,7 +125,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       await service.purgeUser(id);
 
       const user = await userRow(id);
-      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null });
+      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null });
       expect(user).toMatchObject({ timezone: 'America/New_York', terms_version: '2026-12-02' });
     });
 
@@ -176,6 +181,16 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(await snapshot(id, 'a@example.com')).toEqual(after);
     });
 
+    it('只清掉当前用户的秘书名字，别人的不动', async () => {
+      const a = await seedUser('a@example.com');
+      const b = await seedUser('b@example.com');
+
+      await service.purgeUser(a);
+
+      expect((await userRow(a)).assistant_name).toBeNull();
+      expect((await userRow(b)).assistant_name).toBe('阿福');
+    });
+
     it('用户不存在时什么都不做', async () => {
       await expect(service.purgeUser('99999')).resolves.toBeUndefined();
     });
@@ -195,6 +210,18 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect((await userRow(id)).status).toBe(1);
       expect((await userRow(id)).email).toBe('a@example.com');
     });
+
+    it('插件安装记录和每日AI新闻生成记录一并删除，其他用户的不动', async () => {
+      const id = await seedUser('a@example.com');
+      const other = await seedUser('b@example.com');
+
+      await service.purgeUser(id);
+
+      expect(await count('plugin_installations', id)).toBe(0);
+      expect(await count('plugin_ai_news_digests', id)).toBe(0);
+      expect(await count('plugin_installations', other)).toBe(1);
+      expect(await count('plugin_ai_news_digests', other)).toBe(1);
+    });
   });
 
   describe('purgeDeactivated（每晚补扫）', () => {
@@ -205,7 +232,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
 
       for (const table of PERSONAL_TABLES) expect(await count(table, legacy), table).toBe(0);
       expect(await codeCount('legacy@example.com')).toBe(0);
-      expect(await userRow(legacy)).toMatchObject({ email: null, password_hash: null, nickname: null, user_prompt_habit: null, status: 2 });
+      expect(await userRow(legacy)).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, user_prompt_habit: null, status: 2 });
       for (const table of KEPT_TABLES) expect(await count(table, legacy), table).toBe(1);
       expect(result.affectedRows).toBeGreaterThan(0);
     });
@@ -259,6 +286,15 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
     it('定时任务出错时只记日志，不会让进程崩溃', async () => {
       vi.spyOn(service, 'purgeDeactivated').mockRejectedValueOnce(new Error('db down'));
       await expect(service.sweepDeactivated()).resolves.toBeUndefined();
+    });
+
+    it('补扫（04:00 定时任务）：已注销账号的插件安装记录和新闻生成记录也被清除', async () => {
+      const legacy = await seedUser('legacy@example.com', { status: 2 });
+
+      await service.purgeDeactivated();
+
+      expect(await count('plugin_installations', legacy)).toBe(0);
+      expect(await count('plugin_ai_news_digests', legacy)).toBe(0);
     });
   });
 });

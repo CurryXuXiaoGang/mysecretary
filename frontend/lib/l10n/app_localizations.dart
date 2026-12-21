@@ -194,6 +194,36 @@ abstract class AppLocalizations {
   /// **'清除'**
   String get commonClear;
 
+  /// No description provided for @commonSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get commonSave;
+
+  /// No description provided for @nameEnter.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入名字'**
+  String get nameEnter;
+
+  /// No description provided for @nameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字最多 20 个字符'**
+  String get nameTooLong;
+
+  /// No description provided for @nameBadChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字不能包含换行'**
+  String get nameBadChars;
+
+  /// No description provided for @nameSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败，请稍后重试'**
+  String get nameSaveFailed;
+
   /// No description provided for @authEmail.
   ///
   /// In zh, this message translates to:
@@ -289,6 +319,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'请输入邮箱收到的 6 位验证码'**
   String get authEnterCode;
+
+  /// No description provided for @authNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'昵称'**
+  String get authNickname;
+
+  /// No description provided for @authEnterNickname.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入昵称'**
+  String get authEnterNickname;
+
+  /// No description provided for @authNicknameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'昵称最多 20 个字符'**
+  String get authNicknameTooLong;
+
+  /// No description provided for @authNicknameBadChars.
+  ///
+  /// In zh, this message translates to:
+  /// **'昵称不能包含换行'**
+  String get authNicknameBadChars;
 
   /// No description provided for @loginTagline.
   ///
@@ -829,6 +883,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点击更换助手形象'**
   String get settingsAssistantAvatarHint;
+
+  /// No description provided for @settingsAssistantName.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书名字'**
+  String get settingsAssistantName;
+
+  /// No description provided for @settingsNicknameDialogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改昵称'**
+  String get settingsNicknameDialogTitle;
 
   /// No description provided for @settingsVoiceReply.
   ///
@@ -1628,53 +1694,125 @@ abstract class AppLocalizations {
   /// **'超级英雄'**
   String get avatarSuperhero;
 
-  /// No description provided for @avatarAiAssistant.
+  /// No description provided for @assistantAvatarSuit1.
   ///
   /// In zh, this message translates to:
-  /// **'AI助手'**
-  String get avatarAiAssistant;
+  /// **'短发眼镜'**
+  String get assistantAvatarSuit1;
 
-  /// No description provided for @avatarRobotArm.
+  /// No description provided for @assistantAvatarSuit2.
   ///
   /// In zh, this message translates to:
-  /// **'机械臂'**
-  String get avatarRobotArm;
+  /// **'直发'**
+  String get assistantAvatarSuit2;
 
-  /// No description provided for @avatarIdea.
+  /// No description provided for @assistantAvatarSuit3.
   ///
   /// In zh, this message translates to:
-  /// **'创意'**
-  String get avatarIdea;
+  /// **'丸子头'**
+  String get assistantAvatarSuit3;
 
-  /// No description provided for @avatarCrystalBall.
+  /// No description provided for @assistantAvatarSuit4.
   ///
   /// In zh, this message translates to:
-  /// **'水晶球'**
-  String get avatarCrystalBall;
+  /// **'中长发'**
+  String get assistantAvatarSuit4;
 
-  /// No description provided for @avatarStar.
+  /// No description provided for @assistantAvatarSuit5.
   ///
   /// In zh, this message translates to:
-  /// **'明星'**
-  String get avatarStar;
+  /// **'男士眼镜'**
+  String get assistantAvatarSuit5;
 
-  /// No description provided for @avatarBrain.
+  /// No description provided for @assistantAvatarSuit6.
   ///
   /// In zh, this message translates to:
-  /// **'大脑'**
-  String get avatarBrain;
+  /// **'男士短发'**
+  String get assistantAvatarSuit6;
 
-  /// No description provided for @avatarRocket.
+  /// No description provided for @assistantAvatarSuit7.
   ///
   /// In zh, this message translates to:
-  /// **'火箭'**
-  String get avatarRocket;
+  /// **'男士微卷'**
+  String get assistantAvatarSuit7;
 
-  /// No description provided for @avatarRainbow.
+  /// No description provided for @assistantAvatarSuit8.
   ///
   /// In zh, this message translates to:
-  /// **'彩虹'**
-  String get avatarRainbow;
+  /// **'长卷发'**
+  String get assistantAvatarSuit8;
+
+  /// No description provided for @assistantAvatarLine1.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·圆框'**
+  String get assistantAvatarLine1;
+
+  /// No description provided for @assistantAvatarLine2.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·清爽'**
+  String get assistantAvatarLine2;
+
+  /// No description provided for @assistantAvatarLine3.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·眼镜'**
+  String get assistantAvatarLine3;
+
+  /// No description provided for @assistantAvatarLine4.
+  ///
+  /// In zh, this message translates to:
+  /// **'线条·柔和'**
+  String get assistantAvatarLine4;
+
+  /// No description provided for @assistantAvatarNeutral1.
+  ///
+  /// In zh, this message translates to:
+  /// **'中性·碎发'**
+  String get assistantAvatarNeutral1;
+
+  /// No description provided for @assistantAvatarNeutral2.
+  ///
+  /// In zh, this message translates to:
+  /// **'中性·圆框'**
+  String get assistantAvatarNeutral2;
+
+  /// No description provided for @assistantAvatarNeutral3.
+  ///
+  /// In zh, this message translates to:
+  /// **'中性·黑框'**
+  String get assistantAvatarNeutral3;
+
+  /// No description provided for @assistantAvatarBrand.
+  ///
+  /// In zh, this message translates to:
+  /// **'星光气泡'**
+  String get assistantAvatarBrand;
+
+  /// No description provided for @assistantAvatarIconBriefcase.
+  ///
+  /// In zh, this message translates to:
+  /// **'公文包'**
+  String get assistantAvatarIconBriefcase;
+
+  /// No description provided for @assistantAvatarIconClock.
+  ///
+  /// In zh, this message translates to:
+  /// **'时钟'**
+  String get assistantAvatarIconClock;
+
+  /// No description provided for @assistantAvatarIconPen.
+  ///
+  /// In zh, this message translates to:
+  /// **'钢笔'**
+  String get assistantAvatarIconPen;
+
+  /// No description provided for @assistantAvatarIconLaptop.
+  ///
+  /// In zh, this message translates to:
+  /// **'笔记本电脑'**
+  String get assistantAvatarIconLaptop;
 
   /// No description provided for @avatarPickUser.
   ///
@@ -2005,6 +2143,120 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点数先使用赠送的，再按充值时间由早到晚使用。'**
   String get refundRule4;
+
+  /// No description provided for @pluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件'**
+  String get pluginsTitle;
+
+  /// No description provided for @pluginsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有安装插件'**
+  String get pluginsEmpty;
+
+  /// No description provided for @pluginsAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部插件'**
+  String get pluginsAll;
+
+  /// No description provided for @pluginsManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理插件'**
+  String get pluginsManage;
+
+  /// No description provided for @pluginsInstalledTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装的插件'**
+  String get pluginsInstalledTitle;
+
+  /// No description provided for @pluginsInstalledCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 个插件'**
+  String pluginsInstalledCount(int count);
+
+  /// No description provided for @pluginInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装'**
+  String get pluginInstall;
+
+  /// No description provided for @pluginInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装'**
+  String get pluginInstalled;
+
+  /// No description provided for @pluginOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开'**
+  String get pluginOpen;
+
+  /// No description provided for @pluginUninstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载'**
+  String get pluginUninstall;
+
+  /// No description provided for @pluginUninstallTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载 {name}'**
+  String pluginUninstallTitle(String name);
+
+  /// No description provided for @pluginUninstallConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载后，这个插件为你保存的数据会被删除'**
+  String get pluginUninstallConfirm;
+
+  /// No description provided for @pluginNeedsAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要连接账号'**
+  String get pluginNeedsAccount;
+
+  /// No description provided for @pluginDataLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据存在哪'**
+  String get pluginDataLocation;
+
+  /// No description provided for @pluginWillDo.
+  ///
+  /// In zh, this message translates to:
+  /// **'它会'**
+  String get pluginWillDo;
+
+  /// No description provided for @pluginCannotDo.
+  ///
+  /// In zh, this message translates to:
+  /// **'它碰不到'**
+  String get pluginCannotDo;
+
+  /// No description provided for @pluginDailyCardLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日卡片'**
+  String get pluginDailyCardLabel;
+
+  /// No description provided for @pluginOpenPlugin.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开插件'**
+  String get pluginOpenPlugin;
+
+  /// No description provided for @linkOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'打不开这个链接'**
+  String get linkOpenFailed;
 }
 
 class _AppLocalizationsDelegate

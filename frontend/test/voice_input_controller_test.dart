@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/services/voice/voice_connection.dart';
 import 'package:mysecretary/services/voice/voice_input_controller.dart';
@@ -5,12 +6,17 @@ import 'package:mysecretary/services/voice/voice_protocol.dart';
 import 'support/voice_fakes.dart';
 
 class Harness {
-  Harness({Duration releaseWait = const Duration(milliseconds: 200), Duration maxDuration = const Duration(seconds: 60)}) {
+  Harness({
+    Duration releaseWait = const Duration(milliseconds: 200),
+    Duration connectWait = const Duration(seconds: 10),
+    Duration maxDuration = const Duration(seconds: 60),
+  }) {
     controller = VoiceInputController(
       capture: capture,
       connector: connector,
       tokens: tokens,
       releaseWait: releaseWait,
+      connectWait: connectWait,
       maxDuration: maxDuration,
     );
     addTearDown(controller.dispose);
@@ -251,6 +257,73 @@ void main() {
     h.conn.serverSends(const VoiceReady());
     await settle();
     expect(h.conn.sent, ['start', 'stop']);
+  });
+
+  // 松手后只等 3 秒就当作「没听清」，连接慢（跨境网络、刚从后台回来）时用户会看到一个误导的提示，
+  // 其实是还没连上。连接建立前要多等一会儿，到点仍没连上要说「不可用」，不能说「没听清」。
+  test('松开时还没连上：不按没听清处理，继续等连接，连上后补发 start、音频、stop，拿到结果', () async {
+    final h = Harness(releaseWait: const Duration(milliseconds: 100), connectWait: const Duration(seconds: 2));
+    h.connector.gate = Completer<void>();
+    unawaited(h.controller.begin());
+    await settle();
+    h.capture.push(3200);
+    await settle();
+    final outcome = h.nextOutcome;
+    var finished = false;
+    unawaited(outcome.then((_) => finished = true));
+    await h.controller.end();
+
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(finished, isFalse, reason: '过了 releaseWait 也不能放弃：还没连上');
+    expect(h.controller.state.value.phase, VoicePhase.finishing);
+
+    h.connector.gate!.complete();
+    await settle();
+    h.conn.serverSends(const VoiceReady());
+    await settle();
+    expect(h.conn.sent, ['start', 'stop']);
+    expect(h.conn.audio, isNotEmpty);
+
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(finished, isFalse, reason: '从连上那一刻起重新给服务端 releaseWait 的时间');
+    h.conn.serverSends(const VoiceDone('明天开会。', 'stop'));
+    final result = await outcome as VoiceCommitted;
+    expect(result.text, '明天开会。');
+  });
+
+  test('一直连不上：超过 connectWait 提示不可用，不是没听清；迟到的连接被关掉', () async {
+    final h = Harness(releaseWait: const Duration(milliseconds: 50), connectWait: const Duration(milliseconds: 300));
+    h.connector.gate = Completer<void>();
+    unawaited(h.controller.begin());
+    await settle();
+    h.capture.push(3200);
+    await settle();
+    final outcome = h.nextOutcome;
+    await h.controller.end();
+
+    final result = await outcome;
+    expect(result, isA<VoiceFailed>());
+    expect((result as VoiceFailed).failure, VoiceFailure.unavailable);
+
+    h.connector.gate!.complete();
+    await settle();
+    expect(h.conn.closed, isTrue);
+    expect(h.conn.sent, isNot(contains('start')));
+  });
+
+  test('连上了但服务端一直没结果：从连上起等 releaseWait 后按没听清', () async {
+    final h = Harness(releaseWait: const Duration(milliseconds: 80), connectWait: const Duration(seconds: 2));
+    h.connector.gate = Completer<void>();
+    unawaited(h.controller.begin());
+    await settle();
+    h.capture.push(3200);
+    await settle();
+    final outcome = h.nextOutcome;
+    await h.controller.end();
+    h.connector.gate!.complete();
+    await settle();
+    h.conn.serverSends(const VoiceReady());
+    expect(await outcome, isA<VoiceEmpty>());
   });
 
   test('录音中连接意外断开：结果携带 unavailable failure', () async {

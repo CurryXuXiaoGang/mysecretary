@@ -57,6 +57,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonClear => '清除';
 
   @override
+  String get commonSave => '保存';
+
+  @override
+  String get nameEnter => '请输入名字';
+
+  @override
+  String get nameTooLong => '名字最多 20 个字符';
+
+  @override
+  String get nameBadChars => '名字不能包含换行';
+
+  @override
+  String get nameSaveFailed => '保存失败，请稍后重试';
+
+  @override
   String get authEmail => '邮箱';
 
   @override
@@ -105,6 +120,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get authEnterCode => '请输入邮箱收到的 6 位验证码';
+
+  @override
+  String get authNickname => '昵称';
+
+  @override
+  String get authEnterNickname => '请输入昵称';
+
+  @override
+  String get authNicknameTooLong => '昵称最多 20 个字符';
+
+  @override
+  String get authNicknameBadChars => '昵称不能包含换行';
 
   @override
   String get loginTagline => '用自然语言管理你的任务与日程';
@@ -402,6 +429,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAssistantAvatarHint => '点击更换助手形象';
+
+  @override
+  String get settingsAssistantName => '秘书名字';
+
+  @override
+  String get settingsNicknameDialogTitle => '修改昵称';
 
   @override
   String get settingsVoiceReply => '语音播报';
@@ -809,28 +842,64 @@ class AppLocalizationsZh extends AppLocalizations {
   String get avatarSuperhero => '超级英雄';
 
   @override
-  String get avatarAiAssistant => 'AI助手';
+  String get assistantAvatarSuit1 => '短发眼镜';
 
   @override
-  String get avatarRobotArm => '机械臂';
+  String get assistantAvatarSuit2 => '直发';
 
   @override
-  String get avatarIdea => '创意';
+  String get assistantAvatarSuit3 => '丸子头';
 
   @override
-  String get avatarCrystalBall => '水晶球';
+  String get assistantAvatarSuit4 => '中长发';
 
   @override
-  String get avatarStar => '明星';
+  String get assistantAvatarSuit5 => '男士眼镜';
 
   @override
-  String get avatarBrain => '大脑';
+  String get assistantAvatarSuit6 => '男士短发';
 
   @override
-  String get avatarRocket => '火箭';
+  String get assistantAvatarSuit7 => '男士微卷';
 
   @override
-  String get avatarRainbow => '彩虹';
+  String get assistantAvatarSuit8 => '长卷发';
+
+  @override
+  String get assistantAvatarLine1 => '线条·圆框';
+
+  @override
+  String get assistantAvatarLine2 => '线条·清爽';
+
+  @override
+  String get assistantAvatarLine3 => '线条·眼镜';
+
+  @override
+  String get assistantAvatarLine4 => '线条·柔和';
+
+  @override
+  String get assistantAvatarNeutral1 => '中性·碎发';
+
+  @override
+  String get assistantAvatarNeutral2 => '中性·圆框';
+
+  @override
+  String get assistantAvatarNeutral3 => '中性·黑框';
+
+  @override
+  String get assistantAvatarBrand => '星光气泡';
+
+  @override
+  String get assistantAvatarIconBriefcase => '公文包';
+
+  @override
+  String get assistantAvatarIconClock => '时钟';
+
+  @override
+  String get assistantAvatarIconPen => '钢笔';
+
+  @override
+  String get assistantAvatarIconLaptop => '笔记本电脑';
 
   @override
   String get avatarPickUser => '选择我的头像';
@@ -1016,4 +1085,65 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get refundRule4 => '点数先使用赠送的，再按充值时间由早到晚使用。';
+
+  @override
+  String get pluginsTitle => '插件';
+
+  @override
+  String get pluginsEmpty => '还没有安装插件';
+
+  @override
+  String get pluginsAll => '全部插件';
+
+  @override
+  String get pluginsManage => '管理插件';
+
+  @override
+  String get pluginsInstalledTitle => '已安装的插件';
+
+  @override
+  String pluginsInstalledCount(int count) {
+    return '$count 个插件';
+  }
+
+  @override
+  String get pluginInstall => '安装';
+
+  @override
+  String get pluginInstalled => '已安装';
+
+  @override
+  String get pluginOpen => '打开';
+
+  @override
+  String get pluginUninstall => '卸载';
+
+  @override
+  String pluginUninstallTitle(String name) {
+    return '卸载 $name';
+  }
+
+  @override
+  String get pluginUninstallConfirm => '卸载后，这个插件为你保存的数据会被删除';
+
+  @override
+  String get pluginNeedsAccount => '需要连接账号';
+
+  @override
+  String get pluginDataLocation => '数据存在哪';
+
+  @override
+  String get pluginWillDo => '它会';
+
+  @override
+  String get pluginCannotDo => '它碰不到';
+
+  @override
+  String get pluginDailyCardLabel => '每日卡片';
+
+  @override
+  String get pluginOpenPlugin => '打开插件';
+
+  @override
+  String get linkOpenFailed => '打不开这个链接';
 }

@@ -59,6 +59,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonClear => 'Clear';
 
   @override
+  String get commonSave => 'Save';
+
+  @override
+  String get nameEnter => 'Enter a name';
+
+  @override
+  String get nameTooLong => 'Names can be at most 20 characters';
+
+  @override
+  String get nameBadChars => 'Names can\'t contain line breaks';
+
+  @override
+  String get nameSaveFailed => 'Couldn\'t save. Please try again later.';
+
+  @override
   String get authEmail => 'Email';
 
   @override
@@ -108,6 +123,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authEnterCode => 'Enter the 6-digit code from your email';
+
+  @override
+  String get authNickname => 'Nickname';
+
+  @override
+  String get authEnterNickname => 'Enter a nickname';
+
+  @override
+  String get authNicknameTooLong => 'Nickname can be at most 20 characters';
+
+  @override
+  String get authNicknameBadChars => 'Nickname can\'t contain line breaks';
 
   @override
   String get loginTagline => 'Manage your tasks and schedule in plain language';
@@ -420,6 +447,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsAssistantAvatarHint =>
       'Tap to change the assistant\'s look';
+
+  @override
+  String get settingsAssistantName => 'Assistant name';
+
+  @override
+  String get settingsNicknameDialogTitle => 'Change nickname';
 
   @override
   String get settingsVoiceReply => 'Voice replies';
@@ -859,28 +892,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get avatarSuperhero => 'Superhero';
 
   @override
-  String get avatarAiAssistant => 'AI assistant';
+  String get assistantAvatarSuit1 => 'Bob with glasses';
 
   @override
-  String get avatarRobotArm => 'Robot arm';
+  String get assistantAvatarSuit2 => 'Straight hair';
 
   @override
-  String get avatarIdea => 'Idea';
+  String get assistantAvatarSuit3 => 'Hair bun';
 
   @override
-  String get avatarCrystalBall => 'Crystal ball';
+  String get assistantAvatarSuit4 => 'Mid-length hair';
 
   @override
-  String get avatarStar => 'Star';
+  String get assistantAvatarSuit5 => 'Man with glasses';
 
   @override
-  String get avatarBrain => 'Brain';
+  String get assistantAvatarSuit6 => 'Man, short hair';
 
   @override
-  String get avatarRocket => 'Rocket';
+  String get assistantAvatarSuit7 => 'Man, wavy hair';
 
   @override
-  String get avatarRainbow => 'Rainbow';
+  String get assistantAvatarSuit8 => 'Long curly hair';
+
+  @override
+  String get assistantAvatarLine1 => 'Line art, round glasses';
+
+  @override
+  String get assistantAvatarLine2 => 'Line art, clean';
+
+  @override
+  String get assistantAvatarLine3 => 'Line art, glasses';
+
+  @override
+  String get assistantAvatarLine4 => 'Line art, soft';
+
+  @override
+  String get assistantAvatarNeutral1 => 'Neutral, layered hair';
+
+  @override
+  String get assistantAvatarNeutral2 => 'Neutral, round glasses';
+
+  @override
+  String get assistantAvatarNeutral3 => 'Neutral, dark frames';
+
+  @override
+  String get assistantAvatarBrand => 'Sparkle bubble';
+
+  @override
+  String get assistantAvatarIconBriefcase => 'Briefcase';
+
+  @override
+  String get assistantAvatarIconClock => 'Clock';
+
+  @override
+  String get assistantAvatarIconPen => 'Pen';
+
+  @override
+  String get assistantAvatarIconLaptop => 'Laptop';
 
   @override
   String get avatarPickUser => 'Choose your avatar';
@@ -1100,4 +1169,72 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get refundRule4 =>
       'Bonus points are used first, then purchased points from earliest to latest top-up.';
+
+  @override
+  String get pluginsTitle => 'Plugins';
+
+  @override
+  String get pluginsEmpty => 'No plugins installed yet';
+
+  @override
+  String get pluginsAll => 'All plugins';
+
+  @override
+  String get pluginsManage => 'Manage plugins';
+
+  @override
+  String get pluginsInstalledTitle => 'Installed plugins';
+
+  @override
+  String pluginsInstalledCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count plugins',
+      one: '$count plugin',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pluginInstall => 'Install';
+
+  @override
+  String get pluginInstalled => 'Installed';
+
+  @override
+  String get pluginOpen => 'Open';
+
+  @override
+  String get pluginUninstall => 'Uninstall';
+
+  @override
+  String pluginUninstallTitle(String name) {
+    return 'Uninstall $name';
+  }
+
+  @override
+  String get pluginUninstallConfirm =>
+      'Uninstalling deletes the data this plugin saved for you.';
+
+  @override
+  String get pluginNeedsAccount => 'Requires connecting an account';
+
+  @override
+  String get pluginDataLocation => 'Where your data is stored';
+
+  @override
+  String get pluginWillDo => 'What it does';
+
+  @override
+  String get pluginCannotDo => 'What it can\'t access';
+
+  @override
+  String get pluginDailyCardLabel => 'Daily card';
+
+  @override
+  String get pluginOpenPlugin => 'Open plugin';
+
+  @override
+  String get linkOpenFailed => 'Couldn\'t open this link';
 }

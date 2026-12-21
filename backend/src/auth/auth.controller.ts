@@ -6,6 +6,7 @@ import { AuthService } from './auth.service';
 import { toAuthResponse } from './auth-response';
 import { VerificationPurpose } from './entities/verification-code.entity';
 import { Public } from '../common/decorators/public.decorator';
+import { IsProfileName } from '../users/profile-name';
 
 class SendCodeDto {
   @IsString() @MaxLength(320)
@@ -24,6 +25,9 @@ class RegisterDto {
 
   @IsString() @MaxLength(256)
   password: string;
+
+  @IsProfileName()
+  nickname: string;
 }
 
 class LoginDto {
@@ -67,9 +71,9 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  @ApiOperation({ summary: '邮箱 + 验证码 + 密码注册' })
+  @ApiOperation({ summary: '邮箱 + 验证码 + 密码 + 昵称注册' })
   async register(@Body() dto: RegisterDto) {
-    return toAuthResponse(await this.authService.register(dto.email, dto.code, dto.password));
+    return toAuthResponse(await this.authService.register(dto.email, dto.code, dto.password, dto.nickname));
   }
 
   @Public()
