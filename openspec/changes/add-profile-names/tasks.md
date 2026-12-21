@@ -39,7 +39,7 @@
 
 ## 6. 文档与上线
 
-- [ ] 6.1 更新 `deploy/README.md`：写明「发布完成后用 `deploy/admin-run-sql.sh backend/migrations/2026-12-20-clear-auto-nicknames.sql` 再手工执行一次，并核对昵称等于邮箱前缀的行数为 0」的上线步骤，以及「合并后端到新 App 发布之间新用户无法注册」的提醒；`docs/local-development.md` 的注册 curl 示例和 `docs/architecture.md` 的注册时序图加上 `nickname`；验证：`grep -rn "auth/register" docs` 的每一处示例都带 `nickname`，`grep -rn "邮箱前缀\|@ 前" docs README.md deploy/README.md` 里没有残留的旧说法
+- [x] 6.1 更新 `deploy/README.md`：写明「发布完成后用 `deploy/admin-run-sql.sh backend/migrations/2026-12-20-clear-auto-nicknames.sql` 再手工执行一次，并核对昵称等于邮箱前缀的行数为 0」的上线步骤，以及「合并后端到新 App 发布之间新用户无法注册」的提醒；`docs/local-development.md` 的注册 curl 示例和 `docs/architecture.md` 的注册时序图加上 `nickname`；验证：`grep -rn "auth/register" docs` 的每一处示例都带 `nickname`，`grep -rn "邮箱前缀\|@ 前" docs README.md deploy/README.md` 里没有残留的旧说法
 - [ ] 6.2 全量回归；验证：`cd backend && npm test && npm run lint`、`cd frontend && flutter analyze && flutter test` 全部通过；`openspec validate add-profile-names` 通过
 - [ ] 6.3 上线后核对（需要用户在手机上操作）：发布完成后手工重跑清空语句；用一次性只读任务确认库里没有昵称等于邮箱前缀的行；在手机上用新邮箱完整走一遍注册（填昵称）、修改昵称、修改秘书名字、聊天里问「你叫什么」「我叫什么」、切换英文后秘书名字变成 `Xiaobai`、重新同意新版协议；验证：每一步的结果写进 PR 或发布说明
 - [ ] 6.4 通知博客侧：注册请求要带 `nickname`；验证：在发布说明里写明，并确认博客侧是否已经接入注册接口
