@@ -459,6 +459,12 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
       const { text } = await run('改到 16 点', [], 'zh', taskContext);
 
       expect(tasks.updateTask).toHaveBeenCalledTimes(1);
+      expect(tasks.updateTask).toHaveBeenCalledWith(
+        '101',
+        '3',
+        { startTime: '16:00', endTime: '17:00' },
+        expect.objectContaining({ userId: '3', sourceMessageId: null }),
+      );
       expect(text).toBe('改好了：\n· 开会 · 16:00-17:00');
       expect(invokeCalls).toHaveLength(3);
       expect(lastMessageText(invokeCalls[1])).toContain('没有调用任何工具');
@@ -471,6 +477,9 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
 
       expect(tasks.updateTask).not.toHaveBeenCalled();
       expect(text).toContain('没有真的操作成功');
+      // 两条被丢弃的「已声称改好」回复不应发给客户端
+      expect(text).not.toContain('改好了');
+      expect(text).not.toContain('已经改好了');
     });
   });
 });

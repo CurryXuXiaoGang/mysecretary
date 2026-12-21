@@ -29,6 +29,7 @@ describe.skipIf(!ds)('页面上的删除可以被「撤销上一次修改」恢�
     const week = await seedTask(ds!, user, { level: 3, title: '周目标', start_time: null, end_time: null });
     const target = await seedTask(ds!, user, { parent_id: week.id, title: '晨跑', start_time: '07:00', end_time: '08:00', status: 2 });
     const before = await taskRow(ds!, target.id);
+    const weekBefore = await taskRow(ds!, week.id);
 
     await tasks.deleteDailyTask(String(target.id), user);
     expect(await taskRow(ds!, target.id)).toBeUndefined();
@@ -37,6 +38,8 @@ describe.skipIf(!ds)('页面上的删除可以被「撤销上一次修改」恢�
 
     expect(undo.done).toBe(true);
     expect(await taskRow(ds!, target.id)).toEqual(before);
+    // 撤销只恢复被删的子任务，不改动父任务行
+    expect(await taskRow(ds!, week.id)).toEqual(weekBefore);
   });
 
   it('先在页面上删除 A，再由对话改动 B，连续撤销两次：第一次只回退 B，第二次才恢复 A', async () => {

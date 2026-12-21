@@ -98,6 +98,17 @@ describe('系统提示词里的「用户此刻正在看」小节', () => {
     expect(page).toBeLessThan(rules);
   });
 
+  it('英文：有用户习惯时：习惯在前，页面上下文在后，规则在最后', () => {
+    const prompt = buildSystemPromptFor({ ...BASE_EN, habit: 'Early riser', pageContext: calendarEn }, 'en');
+
+    const habit = prompt.indexOf('═══ About the user ═══');
+    const page = prompt.indexOf(EN_HEADER);
+    const rules = prompt.indexOf('═══ Rules for handling tasks ═══');
+    expect(habit).toBeGreaterThan(-1);
+    expect(habit).toBeLessThan(page);
+    expect(page).toBeLessThan(rules);
+  });
+
   it('日历：超过上限时注明还有多少条没有列出；当天没有任务时明说没有', () => {
     const many = buildSystemPromptFor({ ...BASE, pageContext: { ...calendar, omitted: 10 } as ResolvedPageContext }, 'zh');
     expect(many).toContain('还有 10 条没有列出');
@@ -123,6 +134,9 @@ describe('系统提示词里的「用户此刻正在看」小节', () => {
 
     expect(section).toContain('已经不存在');
     expect(section).not.toContain('编号');
+    // 措辞必须性别中立，不用「他」或「她」
+    expect(section).not.toContain('他');
+    expect(section).not.toContain('她');
   });
 
   it('小节里没有带编号的规则行，所以规则编号仍然是 1 到 N', () => {

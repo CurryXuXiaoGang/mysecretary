@@ -18,6 +18,7 @@ import { TaskUndoService } from './task-undo.service';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
+import { dateToCN, todayCN } from '../common/date.util';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -73,7 +74,7 @@ describe.skipIf(!ds)('DELETE /tasks/:id（真实登录守卫，线上同款 HTTP
     expect(detail.body).toEqual({ error: '任务不存在' });
   });
 
-  it('删除后不再出现在当天列表、月历打点和未来 30 天里', async () => {
+  it('删除后不再出现在当天列表和月历打点里', async () => {
     const user = await seedUser(ds!);
     const keep = await seedTask(ds!, user, { title: '留下', period_start: '2026-12-21', period_end: '2026-12-21' });
     const gone = await seedTask(ds!, user, { title: '删掉', period_start: '2026-12-21', period_end: '2026-12-21' });
@@ -84,6 +85,28 @@ describe.skipIf(!ds)('DELETE /tasks/:id（真实登录守卫，线上同款 HTTP
     expect(day.body.tasks.map((t: { id: string }) => t.id)).toEqual([String(keep.id)]);
     const marks = await request(baseUrl).get('/api/tasks/calendar-marks').query({ month: '2026-12' }).set(auth(user));
     expect(marks.body.marks['2026-12-21']).toBe(1);
+  });
+
+  it('删除后不再出现在未来 30 天的列表里', async () => {
+    const user = await seedUser(ds!);
+    const tz = 'Asia/Shanghai';
+    // 用和 getUpcoming 端点同款的时钟算窗口，避免绑定具体日期
+    const dayInWindow = dateToCN(new Date(Date.now() + 7 * 86400 * 1000), tz);
+    const otherDayInWindow = dateToCN(new Date(Date.now() + 14 * 86400 * 1000), tz);
+    const gone = await seedTask(ds!, user, { title: '要删的', period_start: dayInWindow, period_end: dayInWindow });
+    const keep = await seedTask(ds!, user, { title: '留下的', period_start: otherDayInWindow, period_end: otherDayInWindow });
+
+    // 正向控制：删除前两条都在未来 30 天里
+    const before = await request(baseUrl).get('/api/tasks/upcoming').set(auth(user));
+    expect(before.body.tasks.map((t: { id: string }) => t.id)).toContain(String(gone.id));
+    expect(before.body.tasks.map((t: { id: string }) => t.id)).toContain(String(keep.id));
+
+    await remove(user, String(gone.id));
+
+    // 删除后：gone 消失，keep 仍在
+    const after = await request(baseUrl).get('/api/tasks/upcoming').set(auth(user));
+    expect(after.body.tasks.map((t: { id: string }) => t.id)).not.toContain(String(gone.id));
+    expect(after.body.tasks.map((t: { id: string }) => t.id)).toContain(String(keep.id));
   });
 
   it('已完成和已取消的日级任务也能删', async () => {
