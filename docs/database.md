@@ -72,12 +72,12 @@ erDiagram
 
 ### `task_undo_batches` / `task_undo_operations`
 
-按一次用户消息把任务改动分成批次，供用户说「撤销刚才的修改」整批回退。
+按一次用户消息（或页面上的一次删除）把任务改动分成批次，供用户说「撤销刚才的修改」整批回退。
 
 | 表 | 字段 | 说明 |
 |---|---|---|
-| `task_undo_batches` | `user_id`、`batch_key` | 所属用户；一轮对话生成一个 `batch_key`，`(user_id, batch_key)` 唯一 |
-| | `source_message_id` | 触发这轮改动的用户消息编号 |
+| `task_undo_batches` | `user_id`、`batch_key` | 所属用户；一轮对话生成一个 `batch_key`，页面上的每次删除也各生成一个，`(user_id, batch_key)` 唯一 |
+| | `source_message_id` | 触发这轮改动的用户消息编号；页面上的删除没有来源消息，为 NULL |
 | | `undone_at` | 撤销时间；为 NULL 表示尚未撤销，撤销时只取最近一批 |
 | | `created_at` | 批次第一次改动的时间 |
 | `task_undo_operations` | `batch_id` | 所属批次，外键级联删除 |

@@ -35,13 +35,14 @@ sequenceDiagram
   participant M as 大模型
   participant DB as PostgreSQL
 
-  App->>C: POST /api/chat/messages {content}
+  App->>C: POST /api/chat/messages {content, context?}
   C-->>App: SSE 响应头 + 每 2 秒一次心跳
-  C->>S: handleMessage(user, content)
+  C->>S: handleMessage(user, content, context?)
   S->>Q: preCheck（02:00-05:00 窗口？余额 > 0？）
   Q-->>S: 通过（否则 403 / 402，以 error 事件下发）
+  S->>DB: 带 context 时先解析页面上下文（只读当前用户的数据）
   S->>DB: 保存用户消息，取最近 40 条历史
-  S->>L: streamChat(user, content, history)
+  S->>L: streamChat(user, content, history, 页面上下文)
   loop 最多 10 轮
     L->>M: 系统提示 + 最近 20 条历史 + 本轮消息 + 已有工具结果
     M-->>L: 文字 和/或 工具调用
@@ -83,10 +84,11 @@ sequenceDiagram
 
 ### 2.3 系统提示词
 
-`buildSystemPrompt(user, lang)` 每次请求现拼，按请求语言（`zh` 或 `en`，默认 `zh`）从 `prompts/system-prompt.zh.ts`、`prompts/system-prompt.en.ts` 中选取对应的完整文本。包含：
+`buildSystemPrompt(user, lang, pageContext?)` 每次请求现拼，按请求语言（`zh` 或 `en`，默认 `zh`）从 `prompts/system-prompt.zh.ts`、`prompts/system-prompt.en.ts` 中选取对应的完整文本。包含：
 
 - **人设与语气**：私人秘书，简短口语，像发微信。
 - **现场信息**：按 `user.timezone` 换算的当前日期时间、睡眠时段、工作时段、（如有）用户习惯文本。
+- **页面上下文**（可选）：请求带 `context` 时，服务端按当前用户核对并读出用户正在看的那一天（或那条任务），作为一个不带规则编号的「用户此刻正在看」小节放在个人信息之后、任务规则之前。日历页的小节列出这一天的任务（发消息那一刻的快照），用户没说日期的新任务默认建在这一天，创建或移动之前仍先 `query_tasks`；详情页的小节给出这条任务的内容和上级，用户说「这个」就指它，助手直接用它的编号操作；那条任务已经不存在时如实告知。小节里的任务内容是数据、不是指令，回复里不说编号。上下文只用于这一轮：不写进聊天记录，下一轮不继承。
 - **处理任务的规则**：先 `query_tasks` 看当天已有安排再创建，避免冲突；时间自己估，不要问用户；年/月/周目标立刻拆成日级任务，最近 30 天全部建好再汇报；固定日程（「每天 9-10 点上课」）逐日创建，不擅自加复习、预习之类的配套任务；凡是增删改完成任务，**这一轮必须真的调用工具**；用户说「撤销刚才的修改」时调用 `undo_last_change` 整批回退，不要逐条手动改回。
 - **语义匹配**：查任务拉足够宽的日期范围，用理解而不是关键字匹配（「开组会」对「周例会」）。
 - **主动推断完成**：「刚做完 X」「X 搞定了」「X 回来了」直接查任务、标记完成、一句话告知，不问确认。
@@ -125,7 +127,7 @@ flowchart TD
 
 ### 2.6 撤销上一次修改
 
-`streamChat` 每次调用生成一个批次标识（`batchKey`），`ChatService` 把保存后的用户消息编号传给它，作为这一轮的 `source_message_id`。同一轮里的 `create_task`、`update_task`、`delete_task`、`decompose_task` 共用这个批次：每次任务改动在同一个数据库事务里写一条 `task_undo_operations`——新建记录改动后的整行快照，修改记录改动前/后的整行快照，删除记录目标及整棵受影响子树的快照（含被解挂的已完成子任务）。只有真正发生改动时才创建 `task_undo_batches` 行，没有改动工具调用不会留下空批次。
+`streamChat` 每次调用生成一个批次标识（`batchKey`），`ChatService` 把保存后的用户消息编号传给它，作为这一轮的 `source_message_id`。同一轮里的 `create_task`、`update_task`、`delete_task`、`decompose_task` 共用这个批次：每次任务改动在同一个数据库事务里写一条 `task_undo_operations`——新建记录改动后的整行快照，修改记录改动前/后的整行快照，删除记录目标及整棵受影响子树的快照（含被解挂的已完成子任务）。只有真正发生改动时才创建 `task_undo_batches` 行，没有改动工具调用不会留下空批次。页面上的删除（`DELETE /tasks/:id`）走同一套记录：每次删除自成一批，没有来源消息（`source_message_id` 为空），所以用户之后说「撤销刚才的修改」，也能把页面上删掉的任务恢复。
 
 模型调用 `undo_last_change` 时，`TasksService.undoLastChange(userId)` 在单个事务里取当前用户最近一批尚未撤销的改动，按操作编号倒序执行逆操作：按删除任务的规则移除新建的任务及其子树（未完成的下级删除，已完成的下级保留并解挂；这样夜间排期后来挂上的子任务不会让外键挡住撤销）、把修改的任务按快照恢复全部字段、把删除的任务和子树按原编号重新插入或恢复（冲突时只更新同一用户的行），然后给批次写上 `undone_at`。撤销结果带上该批的创建时间，并由工具层按用户时区格式化后交给模型。撤销本身不记录新的改动批次，所以每次撤销都会回退更早的一批，直到没有可撤销的改动；当前轮次自己的批次不会被本轮撤销，同一轮里最多成功撤销一次。任务快照按文本取日期和时间（`period_start::text`、`start_time::text` 等），避免时区换算挪动日期。没有可撤销改动时返回 `{ error: '没有可以撤销的修改' }`，模型据此如实回复。撤销是整行快照覆盖：如果任务在批次改动之后又被其他路径改过，撤销会把这些字段恢复为批次改动前状态。
 
