@@ -1,0 +1,263 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/chat_context.dart';
+import 'package:mysecretary/models/credit_balance.dart';
+import 'package:mysecretary/pages/chat/widgets/chat_composer.dart';
+import 'package:mysecretary/pages/chat/widgets/voice_mic_button.dart';
+import 'package:mysecretary/providers/billing_provider.dart';
+import 'package:mysecretary/providers/chat_provider.dart';
+import 'package:mysecretary/services/speech_output.dart';
+import 'package:mysecretary/services/voice/voice_input_controller.dart';
+import 'package:mysecretary/services/voice/voice_protocol.dart';
+import 'package:mysecretary/theme/app_theme.dart';
+import 'support/billing_fakes.dart';
+import 'support/chat_fakes.dart';
+import 'support/l10n_host.dart';
+import 'support/voice_fakes.dart';
+
+class _Balance extends BillingNotifier {
+  _Balance(int? balance) : super(FakeBillingApi()) {
+    state = balance == null ? null : CreditBalance(balance: balance, estimatedReplies: 0);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeChatNotifier chat;
+  late FakeSpeech speech;
+  late FakeCapture capture;
+  late FakeConnector connector;
+  late FakeTokens tokens;
+  late int sendCallbacks;
+
+  setUp(() {
+    chat = FakeChatNotifier();
+    speech = FakeSpeech();
+    capture = FakeCapture();
+    connector = FakeConnector();
+    tokens = FakeTokens();
+    sendCallbacks = 0;
+  });
+
+  final input = find.byKey(const Key('chat-input'));
+  final send = find.byKey(const Key('chat-send'));
+
+  Future<void> pumpComposer(
+    WidgetTester tester, {
+    int? balance = 50,
+    ChatContext? Function()? contextBuilder,
+    String? hintText,
+    Locale locale = testZh,
+  }) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        chatProvider.overrideWith((ref) => chat),
+        billingProvider.overrideWith((ref) => _Balance(balance)),
+        speechOutputProvider.overrideWithValue(speech),
+      ],
+      child: testMaterialApp(
+        theme: AppTheme.light,
+        locale: locale,
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ChatComposer(
+              contextBuilder: contextBuilder,
+              hintText: hintText,
+              onSend: () => sendCallbacks++,
+              voiceFactory: () => VoiceInputController(capture: capture, connector: connector, tokens: tokens),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pump();
+  }
+
+  TextField field(WidgetTester tester) => tester.widget<TextField>(input);
+  IconButton sendButton(WidgetTester tester) => tester.widget<IconButton>(send);
+  Future<void> advance(WidgetTester tester, [int times = 1]) async {
+    for (var i = 0; i < times; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  group('发送', () {
+    testWidgets('输入文字点发送：交给聊天状态，输入框清空，通知宿主', (tester) async {
+      await pumpComposer(tester);
+
+      await tester.enterText(input, '  明天下午三点开会  ');
+      await tester.tap(send);
+      await tester.pump();
+
+      expect(chat.sent, hasLength(1));
+      expect(chat.sent.single.content, '明天下午三点开会');
+      expect(chat.sent.single.inputType, 1);
+      expect(chat.sent.single.context, isNull);
+      expect(field(tester).controller!.text, isEmpty);
+      expect(sendCallbacks, 1);
+    });
+
+    testWidgets('空白内容不发送', (tester) async {
+      await pumpComposer(tester);
+
+      await tester.enterText(input, '   ');
+      await tester.tap(send);
+      await tester.pump();
+
+      expect(chat.sent, isEmpty);
+    });
+
+    testWidgets('发送那一刻才去取页面上下文', (tester) async {
+      var selected = DateTime(2026, 12, 22);
+      await pumpComposer(tester, contextBuilder: () => ChatContext.calendar(selected));
+
+      await tester.enterText(input, '加一个健身');
+      selected = DateTime(2026, 12, 25);
+      await tester.tap(send);
+      await tester.pump();
+
+      expect(chat.sent.single.context, ChatContext.calendar(DateTime(2026, 12, 25)));
+    });
+
+    testWidgets('超过 500 个字符：提示太长，不发送，文字还在', (tester) async {
+      await pumpComposer(tester);
+
+      await tester.enterText(input, '字' * 501);
+      await tester.tap(send);
+      await tester.pump();
+
+      expect(find.text('内容太长，请精简或分成几条说'), findsOneWidget);
+      expect(chat.sent, isEmpty);
+      expect(field(tester).controller!.text, hasLength(501));
+      expect(sendCallbacks, 0);
+    });
+
+    testWidgets('回复进行中：发送键不可用', (tester) async {
+      await pumpComposer(tester);
+      chat.emit(const ChatState(isStreaming: true));
+      await tester.pump();
+
+      expect(sendButton(tester).onPressed, isNull);
+    });
+  });
+
+  group('占位文字和余额', () {
+    testWidgets('默认占位文字是聊天页的；页面可以换成自己的', (tester) async {
+      await pumpComposer(tester);
+      expect(field(tester).decoration!.hintText, '有什么想安排的…');
+
+      await pumpComposer(tester, hintText: '跟秘书说说这一天…');
+      expect(field(tester).decoration!.hintText, '跟秘书说说这一天…');
+    });
+
+    testWidgets('余额为 0：输入框、发送键、麦克风键都禁用，占位文字提示充值', (tester) async {
+      await pumpComposer(tester, balance: 0, hintText: '跟秘书说说这一天…');
+
+      expect(field(tester).enabled, isFalse);
+      expect(field(tester).decoration!.hintText, '点数不足，请先充值');
+      expect(sendButton(tester).onPressed, isNull);
+      expect(tester.widget<VoiceMicButton>(find.byType(VoiceMicButton)).disabled, isTrue);
+    });
+
+    testWidgets('余额还没加载出来：允许输入', (tester) async {
+      await pumpComposer(tester, balance: null);
+
+      expect(field(tester).enabled, isTrue);
+    });
+
+    testWidgets('英文：占位文字和提示没有汉字', (tester) async {
+      await pumpComposer(tester, locale: testEn);
+      expect(field(tester).decoration!.hintText, enL10n.chatInputHint);
+      expect(RegExp(r'[一-鿿]').hasMatch(field(tester).decoration!.hintText!), isFalse);
+    });
+  });
+
+  group('语音输入', () {
+    Future<TestGesture> holdMic(WidgetTester tester) async {
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(VoiceMicButton)));
+      await advance(tester);
+      await advance(tester);
+      return gesture;
+    }
+
+    testWidgets('按住说话：实时出字，松开后文字留在输入框，不自动发送；再点发送带语音标记', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      expect(capture.started, isTrue);
+      expect(speech.calls, contains('stop'));
+      connector.connections.single.serverSends(const VoiceReady());
+      connector.connections.single.serverSends(const VoicePartial(0, '明天'));
+      await advance(tester);
+      expect(field(tester).controller!.text, '明天');
+
+      await gesture.up();
+      await advance(tester, 4);
+      expect(connector.connections.single.sent, contains('stop'));
+      connector.connections.single.serverSends(const VoiceDone('明天开会。', 'stop'));
+      await advance(tester);
+      await advance(tester);
+
+      expect(field(tester).controller!.text, '明天开会。');
+      expect(chat.sent, isEmpty);
+      expect(speech.calls, contains('reconfigure'));
+
+      await tester.tap(send);
+      await tester.pump();
+      expect(chat.sent.single.content, '明天开会。');
+      expect(chat.sent.single.inputType, 2);
+    });
+
+    testWidgets('已有文字时说话：识别结果接在后面', (tester) async {
+      await pumpComposer(tester);
+      await tester.enterText(input, '下周');
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      connector.connections.single.serverSends(const VoicePartial(0, '一开会'));
+      await advance(tester);
+
+      expect(field(tester).controller!.text, '下周一开会');
+      await gesture.up();
+      await advance(tester);
+      connector.connections.single.serverSends(const VoiceDone('一开会', 'stop'));
+      await advance(tester);
+      await advance(tester);
+    });
+
+    testWidgets('上滑取消：输入框回到按下之前的文字，不发送', (tester) async {
+      await pumpComposer(tester);
+      await tester.enterText(input, '原来的字');
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      connector.connections.single.serverSends(const VoicePartial(0, '会被丢掉'));
+      await advance(tester);
+      await gesture.moveBy(const Offset(0, -120));
+      await advance(tester);
+      await gesture.up();
+      await advance(tester);
+      await advance(tester);
+
+      expect(field(tester).controller!.text, '原来的字');
+      expect(chat.sent, isEmpty);
+      expect(connector.connections.single.sent, contains('cancel'));
+    });
+
+    testWidgets('没有麦克风权限：提示，输入框不变', (tester) async {
+      await pumpComposer(tester);
+      capture.permission = false;
+
+      final gesture = await holdMic(tester);
+      await gesture.up();
+      await advance(tester);
+      await advance(tester);
+
+      expect(find.text('需要麦克风权限才能语音输入，请在系统设置中开启'), findsOneWidget);
+      expect(field(tester).controller!.text, isEmpty);
+    });
+  });
+}

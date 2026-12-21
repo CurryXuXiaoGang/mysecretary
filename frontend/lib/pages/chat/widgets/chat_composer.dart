@@ -1,0 +1,223 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../config/app_config.dart';
+import '../../../l10n/l10n_ext.dart';
+import '../../../models/chat_context.dart';
+import '../../../providers/billing_provider.dart';
+import '../../../providers/chat_provider.dart';
+import '../../../services/speech_output.dart';
+import '../../../services/voice/audio_capture.dart';
+import '../../../services/voice/voice_connection.dart';
+import '../../../services/voice/voice_draft.dart';
+import '../../../services/voice/voice_input_controller.dart';
+import '../../../services/voice/voice_protocol.dart';
+import '../../../services/voice/voice_tokens.dart';
+import '../../../theme/app_theme.dart';
+import 'voice_message.dart';
+import 'voice_mic_button.dart';
+import 'voice_status_line.dart';
+
+// 点数余额已知为 0 才禁用输入（null 表示还在加载，允许发送）
+bool chatInputDisabledOf(WidgetRef ref) {
+  final billing = ref.watch(billingProvider);
+  return billing != null && billing.balance == 0;
+}
+
+// 余额不足横幅：余额为 0，或者刚收到服务端的「点数不足」
+bool showsCreditsBannerOf(WidgetRef ref) =>
+    chatInputDisabledOf(ref) || ref.watch(chatProvider.select((s) => s.errorCode)) == 'insufficient_credits';
+
+// 底部输入条：麦克风键（按住说话）、文字框、发送键。聊天页和日历页、详情页的聊天框共用同一个，
+// 所以语音输入、字数限制、余额不足时的禁用都和聊天页完全一致
+class ChatComposer extends ConsumerStatefulWidget {
+  const ChatComposer({super.key, this.contextBuilder, this.hintText, this.onSend, this.voiceFactory});
+
+  // 发送那一刻调用，返回用户此刻正在看的日期或任务；聊天页不传
+  final ChatContext? Function()? contextBuilder;
+  // 占位文字；不传就用聊天页的「有什么想安排的…」
+  final String? hintText;
+  // 点击发送、消息已经交给聊天状态之后调用（聊天页用它滚到底，聊天框用它展开面板）
+  final VoidCallback? onSend;
+  // 测试用：换成用假的录音和连接搭出来的语音控制器
+  final VoiceInputController Function()? voiceFactory;
+
+  @override
+  ConsumerState<ChatComposer> createState() => _ChatComposerState();
+}
+
+class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBindingObserver {
+  final _textController = TextEditingController();
+  final _draft = VoiceDraft();
+  final _inputAreaKey = GlobalKey();
+  late final VoiceInputController _voice;
+  StreamSubscription<VoiceOutcome>? _voiceOutcomes;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _voice = widget.voiceFactory?.call() ??
+        VoiceInputController(
+          capture: RecordAudioCapture(),
+          connector: WebSocketVoiceConnector(voiceSocketUri(AppConfig.apiBaseUrl)),
+          tokens: ApiVoiceTokens(),
+        );
+    _voice.state.addListener(_onVoiceState);
+    _voiceOutcomes = _voice.outcomes.listen(_onVoiceOutcome);
+    _textController.addListener(() => _draft.onTextChanged(_textController.text));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _voice.state.removeListener(_onVoiceState);
+    _voiceOutcomes?.cancel();
+    _voice.dispose();
+    unawaited(_voice.capture.dispose());
+    _textController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendText() async {
+    final text = _textController.text.trim();
+    if (text.isEmpty) return;
+    if (text.length > AppConfig.maxTextLength) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.chatTooLong)),
+      );
+      return;
+    }
+    final inputType = _draft.takeInputType();
+    _textController.clear();
+    final sending = ref.read(chatProvider.notifier).sendMessage(text, inputType: inputType, context: widget.contextBuilder?.call());
+    widget.onSend?.call();
+    await sending;
+  }
+
+  // ---- 语音输入 ----
+
+  void _onVoiceStart() {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    unawaited(ref.read(speechOutputProvider).stop());
+    _draft.start(_textController.text);
+    unawaited(_voice.begin());
+  }
+
+  void _onVoiceState() {
+    final voice = _voice.state.value;
+    if (voice.phase != VoicePhase.idle) _setInputText(_draft.live(voice.text));
+    if (mounted) setState(() {});
+  }
+
+  void _onVoiceOutcome(VoiceOutcome outcome) {
+    unawaited(ref.read(speechOutputProvider).reconfigureAudioSession());
+    if (!mounted) return;
+    final l = context.l10n;
+    switch (outcome) {
+      case VoiceCommitted(:final text, :final hitLimit):
+        _setInputText(_draft.commit(text));
+        if (hitLimit) showVoiceMessage(context, _inputAreaKey, l.voiceErrorLimit);
+      case VoiceEmpty():
+        _setInputText(_draft.restore());
+        showVoiceMessage(context, _inputAreaKey, l.voiceErrorEmpty);
+      case VoiceCancelled():
+        _setInputText(_draft.restore());
+      case VoiceFailed(:final failure):
+        _setInputText(_draft.restore());
+        final msg = switch (failure) {
+          VoiceFailure.permission => l.voiceErrorPermission,
+          VoiceFailure.busy => l.voiceErrorBusy,
+          VoiceFailure.idle => l.voiceErrorNoSound,
+          VoiceFailure.unavailable => l.voiceErrorUnavailable,
+        };
+        showVoiceMessage(context, _inputAreaKey, msg);
+    }
+  }
+
+  void _setInputText(String text) {
+    _textController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+
+  // 切后台、来电、系统弹窗都会让应用离开前台：取消本次录音
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) unawaited(_voice.cancel());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final l = context.l10n;
+    final voice = _voice.state.value;
+    final recording = voice.phase != VoicePhase.idle;
+    final isStreaming = ref.watch(chatProvider.select((s) => s.isStreaming));
+    final isInputDisabled = chatInputDisabledOf(ref);
+    final pillBorder = OutlineInputBorder(
+      borderRadius: AppRadius.full,
+      borderSide: BorderSide(color: c.border),
+    );
+    return Container(
+      key: _inputAreaKey,
+      padding: EdgeInsets.only(
+        left: 12,
+        right: 12,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 12,
+        top: 8,
+      ),
+      decoration: BoxDecoration(
+        color: c.background,
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          VoiceStatusLine(state: voice),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              VoiceMicButton(
+                recording: voice.phase == VoicePhase.recording,
+                cancelArmed: voice.cancelArmed,
+                busy: recording,
+                disabled: isInputDisabled,
+                onStart: _onVoiceStart,
+                onEnd: _voice.end,
+                onCancel: _voice.cancel,
+                onCancelArmedChanged: _voice.setCancelArmed,
+              ),
+              Expanded(
+                child: TextField(
+                  key: const Key('chat-input'),
+                  controller: _textController,
+                  enabled: !isInputDisabled,
+                  readOnly: recording,
+                  maxLines: 4,
+                  minLines: 1,
+                  decoration: InputDecoration(
+                    hintText: isInputDisabled ? l.chatInputHintNoCredits : (widget.hintText ?? l.chatInputHint),
+                    hintStyle: isInputDisabled ? AppText.body.copyWith(color: c.disabled) : null,
+                    border: pillBorder,
+                    enabledBorder: pillBorder,
+                    disabledBorder: pillBorder,
+                    focusedBorder: pillBorder.copyWith(borderSide: BorderSide(color: c.primary, width: 1.5)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    fillColor: isInputDisabled ? c.subtle : c.card,
+                  ),
+                  onSubmitted: isInputDisabled ? null : (_) => _sendText(),
+                ),
+              ),
+              IconButton(
+                key: const Key('chat-send'),
+                icon: isStreaming
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(Icons.send, color: isInputDisabled ? c.disabled : c.primary),
+                onPressed: (isStreaming || isInputDisabled || recording) ? null : _sendText,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
