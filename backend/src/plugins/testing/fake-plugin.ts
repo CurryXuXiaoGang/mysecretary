@@ -1,7 +1,8 @@
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
 import type {
-  CapabilityResult, PluginActionRequest, PluginCapability, PluginManifest,
+  AccountConnector, CapabilityResult, Localized, PluginAccount,
+  PluginActionRequest, PluginCapability, PluginManifest,
   PluginProvider, PluginUserContext,
 } from '../plugin.types';
 
@@ -27,6 +28,13 @@ export interface FakePluginOptions {
   hasDailyCard?: boolean;
   manifest?: Partial<PluginManifest>;
   capabilities?: PluginCapability[];
+  /**
+   * 传入 connector 时会同时：
+   * - 把 manifest.needsAccount 覆盖为 true
+   * - 在 provider 上设置 account = { serviceName: serviceNameLocalized ?? { zh: '测试服务', en: 'Test Service' }, connector }
+   */
+  connector?: AccountConnector;
+  serviceNameLocalized?: Localized;
   isAvailableToFn?: (userId: string) => boolean;
   getPageResult?: FakeResponse<unknown>;
   handleActionResult?: FakeResponse<unknown>;
@@ -37,6 +45,7 @@ export interface FakePluginOptions {
 export class FakePluginProvider implements PluginProvider {
   readonly manifest: PluginManifest;
   readonly capabilities: PluginCapability[];
+  readonly account: PluginAccount | undefined;
   dailyCard?: (ctx: PluginUserContext) => Promise<unknown>;
 
   /** 以下三个属性可在每个 it 块里按需覆写，优先级高于构造函数选项 */
@@ -45,7 +54,9 @@ export class FakePluginProvider implements PluginProvider {
   onDailyCard?: (ctx: PluginUserContext) => Promise<unknown>;
 
   constructor(private readonly opts: FakePluginOptions = {}) {
-    this.manifest = {
+    const needsAccount = opts.connector ? true : (opts.manifest?.needsAccount ?? false);
+    // 先 spread opts.manifest（可能覆盖 needsAccount），再强制还原为推导值
+    const merged = {
       id: opts.id ?? 'fake-plugin',
       name: { zh: opts.name ?? '假插件', en: 'Fake plugin' },
       icon: { glyph: { zh: '假', en: 'F' }, color: '#000000' },
@@ -54,10 +65,15 @@ export class FakePluginProvider implements PluginProvider {
       dataLocation: { zh: '无', en: 'Nowhere' },
       willDo: [],
       cannotDo: [],
-      needsAccount: false,
+      needsAccount,
       hasDailyCard: opts.hasDailyCard ?? false,
       ...opts.manifest,
     };
+    merged.needsAccount = needsAccount;
+    this.manifest = merged;
+    this.account = opts.connector
+      ? { serviceName: opts.serviceNameLocalized ?? { zh: '测试服务', en: 'Test Service' }, connector: opts.connector }
+      : undefined;
     this.capabilities = opts.capabilities ?? [];
     if (opts.hasDailyCard) {
       this.dailyCard = (ctx: PluginUserContext) => {

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { User } from '../users/entities/user.entity';
-import { PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
+import { PluginNotConnectedError, PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
+import { PluginConnectionService } from './plugin-connection.service';
 import {
   validateChatCard, validatePage, validateActionResult,
   PluginOutputError,
@@ -22,10 +23,22 @@ export class PluginRuntime {
     private readonly registry: PluginRegistry,
     private readonly installations: PluginInstallationsService,
     @Optional() @Inject(PLUGIN_RUNTIME_TIMEOUT) private readonly timeoutMs: number = PluginRuntime.TIMEOUT_MS,
+    @Optional() private readonly connections?: PluginConnectionService,
   ) {}
 
-  contextFor(user: User): PluginUserContext {
-    return { userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language: currentLanguage(), now: new Date() };
+  async contextFor(user: User, provider?: PluginProvider): Promise<PluginUserContext> {
+    const ctx: PluginUserContext = {
+      userId: user.id,
+      timezone: user.timezone || 'Asia/Shanghai',
+      language: currentLanguage(),
+      now: new Date(),
+    };
+    if (provider?.account && this.connections) {
+      const statusMap = await this.connections.statusFor(user.id, [provider.manifest.id]);
+      const status = statusMap.get(provider.manifest.id) ?? 'none';
+      ctx.account = { status, access: this.connections.accessFor(user.id, provider) };
+    }
+    return ctx;
   }
 
   async installedProviders(user: User): Promise<PluginProvider[]> {
@@ -38,7 +51,7 @@ export class PluginRuntime {
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
-    const ctx = this.contextFor(user);
+    const ctx = await this.contextFor(user, provider);
     let raw: unknown;
     try {
       raw = await this.withTimeout(() => provider.getPage(ctx, name));
@@ -61,7 +74,7 @@ export class PluginRuntime {
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
-    const ctx = this.contextFor(user);
+    const ctx = await this.contextFor(user, provider);
     let raw: unknown;
     try {
       raw = await this.withTimeout(() => provider.handleAction(ctx, req));
@@ -86,7 +99,11 @@ export class PluginRuntime {
     capability: PluginCapability,
     args: Record<string, unknown>,
   ): Promise<{ result: Record<string, unknown>; card: PluginChatCard | null }> {
-    const ctx = this.contextFor(user);
+    const ctx = await this.contextFor(user, provider);
+    // 账号插件：未连接或需重新连接时，不调用插件方，直接抛 PluginNotConnectedError
+    if (provider.account && ctx.account?.status !== 'connected') {
+      throw new PluginNotConnectedError(pick(provider.account.serviceName, ctx.language));
+    }
     let capResult: CapabilityResult;
     try {
       capResult = await this.withTimeout(() => capability.invoke(ctx, args));
@@ -108,11 +125,11 @@ export class PluginRuntime {
   // 单个插件出错或不合格只少这一张
   async dailyCards(user: User): Promise<PluginCardRecord[]> {
     const providers = await this.installedProviders(user);
-    const ctx = this.contextFor(user);
     const results: PluginCardRecord[] = [];
     for (const provider of providers) {
       if (!provider.dailyCard) continue;
       try {
+        const ctx = await this.contextFor(user, provider);
         const raw = await this.withTimeout(() => provider.dailyCard!(ctx));
         const card = validateChatCard(raw);
         results.push({ pluginId: provider.manifest.id, pluginName: pick(provider.manifest.name, ctx.language), card });

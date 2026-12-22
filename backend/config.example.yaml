@@ -167,3 +167,24 @@ ai_news:
   local_dir: ""         # 本地目录路径，source=local 时必填
   min_score: 70         # 候选最低评分（0–100）
   count: 5              # 每次生成的条数
+
+# ---- 飞书（飞书自建应用配置）----
+# 在飞书开放平台建企业自建应用后填入；缺少 app_id 或 app_secret 时飞书笔记对所有人不可用。
+feishu:
+  app_id: YOUR_FEISHU_APP_ID
+  app_secret: YOUR_FEISHU_APP_SECRET
+  base_url: https://open.feishu.cn
+  scopes: "offline_access bitable:app"   # 以飞书控制台显示的权限名为准，空格分隔
+
+# ---- 插件（通用）----
+# oauth_redirect_url 缺失时飞书笔记对所有人不可用。
+# token_keys 格式：YAML 对象，key 是版本号（字符串），value 是 openssl rand -base64 32 生成的 32 字节 Base64。
+# 切换 key 时先加新版本、同步到所有实例，再把 token_key_current 改成新版本号。
+plugins:
+  oauth_redirect_url: https://mysecretary.curryxu.com/api/plugins/oauth/callback
+  token_keys: { "1": "BASE64_32_BYTES" }   # openssl rand -base64 32
+  token_key_current: "1"
+
+# ---- 飞书笔记插件 ----
+feishu_notes:
+  allowed_user_ids: []    # 用户编号（字符串或数字都接受），空则对所有人不可用

@@ -5,6 +5,7 @@ import { createTestDataSource, destroyTestDataSource } from '../auth/testing/tes
 import { FakePluginProvider } from './testing/fake-plugin';
 import { createPluginsApp, PLUGINS_ENTITIES, resetPluginsDb } from './testing/plugins-http-fixture';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
+import type { AccountConnector, TokenSet } from './plugin.types';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -20,6 +21,33 @@ const FAKE_PROVIDER = new FakePluginProvider({
   },
 });
 const AI_NEWS = new AiNewsProvider({} as never, {} as never);
+
+// 最小 AccountConnector stub — 目录接口测试里不会调用这些方法
+const FAKE_CONNECTOR: AccountConnector = {
+  authorizeUrl: () => 'https://open.feishu.cn/open-apis/authen/v1/authorize',
+  exchangeCode: async (): Promise<TokenSet> => ({
+    accessToken: 'at', refreshToken: 'rt',
+    accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null,
+  }),
+  refresh: async (): Promise<TokenSet> => ({
+    accessToken: 'at2', refreshToken: 'rt2',
+    accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null,
+  }),
+  onConnected: async () => {},
+};
+
+const FAKE_ACCOUNT_PROVIDER = new FakePluginProvider({
+  id: 'account-plugin',
+  name: '账号测试插件',
+  manifest: {
+    name: { zh: '账号测试插件', en: 'Account Test Plugin' },
+    intro: { zh: '需要连接账号', en: 'Needs account' },
+    description: { zh: '详细说明', en: 'Details' },
+    willDo: [{ zh: '做事', en: 'Does things' }],
+  },
+  connector: FAKE_CONNECTOR,
+  serviceNameLocalized: { zh: '飞书', en: 'Feishu' },
+});
 
 const ds: DataSource | null = await createTestDataSource(PLUGINS_ENTITIES);
 
@@ -198,5 +226,105 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
     const res = await request(ctx.baseUrl).get('/api/plugins/no-such-plugin').set(auth(userA)).set('Accept-Language', 'en');
     expect(res.status).toBe(404);
     expect(res.body.message).toBe('Plugin not found');
+  });
+
+  // ── 账号插件：serviceName 和 connection ──────────────────────────
+
+  it('账号插件：列表返回 serviceName（中文）和 connection: none（无连接行）', async () => {
+    // ctx 在 beforeAll 里用 [FAKE_PROVIDER, AI_NEWS] 建立；这里需要包含 FAKE_ACCOUNT_PROVIDER 的新 app
+    const actx = await createPluginsApp(ds!, [FAKE_PROVIDER, AI_NEWS, FAKE_ACCOUNT_PROVIDER]);
+    try {
+      const res = await request(actx.baseUrl).get('/api/plugins').set({ Authorization: `Bearer ${actx.tokenFor(userA)}` });
+      expect(res.status).toBe(200);
+      const item = res.body.find((p: { id: string }) => p.id === 'account-plugin');
+      expect(item).toMatchObject({ serviceName: '飞书', connection: 'none' });
+      // 非账号插件 serviceName/connection 为 null
+      const nonAcct = res.body.find((p: { id: string }) => p.id === 'test-plugin');
+      expect(nonAcct).toMatchObject({ serviceName: null, connection: null });
+    } finally {
+      await actx.app.close();
+    }
+  });
+
+  it('账号插件：英文请求 serviceName 返回英文', async () => {
+    const actx = await createPluginsApp(ds!, [FAKE_ACCOUNT_PROVIDER]);
+    try {
+      const res = await request(actx.baseUrl)
+        .get('/api/plugins')
+        .set({ Authorization: `Bearer ${actx.tokenFor(userA)}`, 'Accept-Language': 'en' });
+      expect(res.status).toBe(200);
+      const item = res.body.find((p: { id: string }) => p.id === 'account-plugin');
+      expect(item).toMatchObject({ serviceName: 'Feishu' });
+    } finally {
+      await actx.app.close();
+    }
+  });
+
+  it('账号插件：plugin_connections 有 connected 行时返回 connection: connected', async () => {
+    // 插入一行 connected 状态
+    await ds!.query(
+      `INSERT INTO plugin_connections (user_id, plugin_id, status, consented_at)
+       VALUES ($1::bigint, $2, 'connected', now())`,
+      [userA, 'account-plugin'],
+    );
+    const actx = await createPluginsApp(ds!, [FAKE_ACCOUNT_PROVIDER]);
+    try {
+      const res = await request(actx.baseUrl).get('/api/plugins').set({ Authorization: `Bearer ${actx.tokenFor(userA)}` });
+      expect(res.status).toBe(200);
+      const item = res.body.find((p: { id: string }) => p.id === 'account-plugin');
+      expect(item.connection).toBe('connected');
+    } finally {
+      await actx.app.close();
+    }
+  });
+
+  it('账号插件：plugin_connections 有 needs_reauth 行时返回 connection: needs_reauth', async () => {
+    await ds!.query(
+      `INSERT INTO plugin_connections (user_id, plugin_id, status, consented_at)
+       VALUES ($1::bigint, $2, 'needs_reauth', now())`,
+      [userA, 'account-plugin'],
+    );
+    const actx = await createPluginsApp(ds!, [FAKE_ACCOUNT_PROVIDER]);
+    try {
+      const res = await request(actx.baseUrl).get('/api/plugins').set({ Authorization: `Bearer ${actx.tokenFor(userA)}` });
+      expect(res.status).toBe(200);
+      const item = res.body.find((p: { id: string }) => p.id === 'account-plugin');
+      expect(item.connection).toBe('needs_reauth');
+    } finally {
+      await actx.app.close();
+    }
+  });
+
+  it('账号插件：详情接口也返回 serviceName 和 connection', async () => {
+    const actx = await createPluginsApp(ds!, [FAKE_ACCOUNT_PROVIDER]);
+    try {
+      const res = await request(actx.baseUrl)
+        .get('/api/plugins/account-plugin')
+        .set({ Authorization: `Bearer ${actx.tokenFor(userA)}` });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ serviceName: '飞书', connection: 'none' });
+    } finally {
+      await actx.app.close();
+    }
+  });
+
+  it('列表响应体序列化后不含任何 token 字样的键', async () => {
+    function allKeys(obj: unknown): string[] {
+      if (Array.isArray(obj)) return obj.flatMap(allKeys);
+      if (obj !== null && typeof obj === 'object') {
+        const rec = obj as Record<string, unknown>;
+        return [...Object.keys(rec), ...Object.values(rec).flatMap(allKeys)];
+      }
+      return [];
+    }
+    const actx = await createPluginsApp(ds!, [FAKE_PROVIDER, AI_NEWS, FAKE_ACCOUNT_PROVIDER]);
+    try {
+      const res = await request(actx.baseUrl).get('/api/plugins').set({ Authorization: `Bearer ${actx.tokenFor(userA)}` });
+      expect(res.status).toBe(200);
+      const tokenKeys = allKeys(res.body).filter(k => /token/i.test(k));
+      expect(tokenKeys).toEqual([]);
+    } finally {
+      await actx.app.close();
+    }
   });
 });

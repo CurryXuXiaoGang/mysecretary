@@ -14,6 +14,22 @@ export class PluginUnavailableError extends Error {
   constructor(reason: string) { super(reason); this.name = 'PluginUnavailableError'; }
 }
 
+export class ReauthRequiredError extends Error {
+  constructor() {
+    super('续期凭证失效，需要重新授权');
+    this.name = 'ReauthRequiredError';
+  }
+}
+
+export class PluginNotConnectedError extends Error {
+  readonly serviceName: string;
+  constructor(serviceName: string) {
+    super(`需要先在插件页连接${serviceName}`);
+    this.name = 'PluginNotConnectedError';
+    this.serviceName = serviceName;
+  }
+}
+
 // 其他错误原样抛出
 export function toHttpException(err: unknown): HttpException {
   if (err instanceof PluginNotFoundError) return new NotFoundException(t('plugin.notFound'));

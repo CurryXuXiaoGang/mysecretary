@@ -52,7 +52,7 @@
 - [x] 7.3 变更文档校验。验证：`openspec validate add-plugin-framework --strict` 通过
 - [ ] 7.4 真机验证（需要用户配合）：用自己的账号安装「每日AI新闻」，打开聊天页看到卡片并被扣 1 点；在聊天里问"今天有什么 AI 新闻"得到卡片；卸载后再装会重新生成；把界面切到 English，抽屉、插件页和卡片上的固定文字都是英文，第二天的新闻是英文。验证：用户确认以上每一步，并在点数流水里看到对应的消费记录
 - [ ] 7.5 上线顺序：先合并后端（迁移自动执行），再由管理员更新应用栈和 Secrets Manager 里的 `ai_news` 配置并重启，最后发客户端。推送、开 PR 之前征得用户同意。验证：线上 `GET /api/plugins` 返回「每日AI新闻」，CloudWatch 日志里没有"新闻来源未配置"
-- [ ] 7.6 归档顺序与归档后的修改：本变更必须在 `add-web-search` 和 `add-ui-i18n-language` 归档之后再归档（`chat/llm-tools` 的增量以联网搜索那版为基础，`plugin/*` 引用了 `user/language`）。归档之后改 `openspec/specs/chat/llm-tools/spec.md` 的 Purpose，写明"8 个固定工具、联网搜索启用时的 `web_search`，加已安装插件的能力"；`openspec/config.yaml` 项目背景补一句插件机制，属于工作流配置，动手前单独征得用户同意。验证：归档前 `ls openspec/changes/archive | grep -E "add-web-search|add-ui-i18n-language"` 两个都有结果；归档后 `grep -n "已安装插件" openspec/specs/chat/llm-tools/spec.md` 有结果，且同一文件里仍有 `web_search`
+- [ ] 7.6 归档顺序与归档后的修改：本变更必须在 `add-web-search`、`add-ui-i18n-language` 和 `add-profile-names` 归档之后再归档（`chat/llm-tools` 的增量以联网搜索那版为基础；`plugin/*` 引用了 `user/language`；`user/profile-settings` 的「账户注销」以 `add-profile-names` 的版本为基础，含秘书名字）。归档之后改 `openspec/specs/chat/llm-tools/spec.md` 的 Purpose，写明"8 个固定工具、联网搜索启用时的 `web_search`，加已安装插件的能力"；`openspec/config.yaml` 项目背景补一句插件机制，属于工作流配置，动手前单独征得用户同意。验证：归档前 `ls openspec/changes/archive | grep -E "add-web-search|add-ui-i18n-language|add-profile-names"` 三个都有结果；归档后 `grep -n "已安装插件" openspec/specs/chat/llm-tools/spec.md` 有结果，且同一文件里仍有 `web_search`
 
 ## 8. 合入 main 后的整合（联网搜索、中英文界面）
 

@@ -1,5 +1,18 @@
 import 'package:flutter/material.dart' show Color;
 
+/// 插件与第三方账号的连接状态（由服务端 'none'|'connected'|'needs_reauth' 解析）
+enum PluginConnection {
+  none,
+  connected,
+  needsReauth;
+
+  static PluginConnection fromString(String? s) => switch (s) {
+        'connected' => PluginConnection.connected,
+        'needs_reauth' => PluginConnection.needsReauth,
+        _ => PluginConnection.none,
+      };
+}
+
 // 插件图标：一个字形 + 一个 #RRGGBB 颜色
 class PluginIcon {
   final String glyph;
@@ -24,6 +37,8 @@ class PluginSummary {
   final String id, name, intro;
   final PluginIcon icon;
   final bool needsAccount, hasDailyCard, installed;
+  final String? serviceName;
+  final PluginConnection? connection;
 
   const PluginSummary({
     required this.id,
@@ -33,6 +48,8 @@ class PluginSummary {
     required this.needsAccount,
     required this.hasDailyCard,
     required this.installed,
+    this.serviceName,
+    this.connection,
   });
 
   factory PluginSummary.fromJson(Map<String, dynamic> json) => PluginSummary(
@@ -43,6 +60,8 @@ class PluginSummary {
         needsAccount: json['needsAccount'] as bool? ?? false,
         hasDailyCard: json['hasDailyCard'] as bool? ?? false,
         installed: json['installed'] as bool? ?? false,
+        serviceName: json['serviceName'] as String?,
+        connection: PluginConnection.fromString(json['connection'] as String?),
       );
 
   /// 只改 installed，其他字段原样保留
@@ -54,6 +73,8 @@ class PluginSummary {
         needsAccount: needsAccount,
         hasDailyCard: hasDailyCard,
         installed: installed ?? this.installed,
+        serviceName: serviceName,
+        connection: connection,
       );
 }
 

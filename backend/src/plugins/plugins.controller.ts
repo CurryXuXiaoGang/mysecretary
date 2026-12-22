@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -7,6 +7,8 @@ import { PluginRegistry } from './plugin-registry';
 import { PluginRuntime } from './plugin-runtime';
 import { PluginActionDto, toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
+import { PluginConnectionService } from './plugin-connection.service';
+import { pick, type ConnectionStatus } from './plugin.types';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
 
@@ -18,6 +20,7 @@ export class PluginsController {
     private readonly registry: PluginRegistry,
     private readonly installations: PluginInstallationsService,
     private readonly runtime: PluginRuntime,
+    @Optional() private readonly connections?: PluginConnectionService,
   ) {}
 
   @Get()
@@ -25,7 +28,18 @@ export class PluginsController {
   async getAll(@CurrentUser() user: User): Promise<PluginSummaryDto[]> {
     const providers = this.registry.availableTo(user.id);
     const installedIds = await this.installations.installedIds(user.id);
-    return providers.map(p => toSummary(p.manifest, installedIds.has(p.manifest.id), currentLanguage()));
+    const lang = currentLanguage();
+    // 只对账号插件调用 statusFor
+    const accountIds = providers.filter(p => p.account).map(p => p.manifest.id);
+    const statusMap = accountIds.length > 0 && this.connections
+      ? await this.connections.statusFor(user.id, accountIds)
+      : new Map<string, string>();
+    return providers.map(p => {
+      const extra = p.account
+        ? { serviceName: pick(p.account.serviceName, lang), connection: (statusMap.get(p.manifest.id) ?? 'none') as ConnectionStatus }
+        : { serviceName: null as null, connection: null as null };
+      return toSummary(p.manifest, installedIds.has(p.manifest.id), lang, extra);
+    });
   }
 
   // ⚠️ 此方法必须声明在 @Get(':id') 之前，否则 Express 会把 /daily-cards 当成插件编号
@@ -41,7 +55,20 @@ export class PluginsController {
     try {
       const provider = this.registry.getAvailable(id, user.id);
       const installed = await this.installations.isInstalled(user.id, id);
-      return toDetail(provider.manifest, installed, currentLanguage());
+      const lang = currentLanguage();
+      let extra: { serviceName: string | null; connection: ConnectionStatus | null };
+      if (provider.account) {
+        const statusMap = this.connections
+          ? await this.connections.statusFor(user.id, [id])
+          : new Map<string, string>();
+        extra = {
+          serviceName: pick(provider.account.serviceName, lang),
+          connection: (statusMap.get(id) ?? 'none') as ConnectionStatus,
+        };
+      } else {
+        extra = { serviceName: null, connection: null };
+      }
+      return toDetail(provider.manifest, installed, lang, extra);
     } catch (err) {
       throw toHttpException(err);
     }
@@ -67,6 +94,37 @@ export class PluginsController {
       const provider = this.registry.getAvailable(id, user.id);
       await this.installations.uninstall(user.id, provider);
       return { installed: false };
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
+  @Post(':id/connection/start')
+  @HttpCode(200)
+  @ApiOperation({ summary: '发起第三方账号授权，返回授权地址' })
+  async startConnection(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+  ): Promise<{ authorizeUrl: string }> {
+    try {
+      return await this.connections!.start(user, id);
+    } catch (err) {
+      throw toHttpException(err);
+    }
+  }
+
+  @Delete(':id/connection')
+  @ApiOperation({ summary: '断开插件账号连接（幂等）' })
+  async disconnectPlugin(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+  ): Promise<{ connected: false }> {
+    try {
+      this.registry.getAvailable(id, user.id); // 插件不存在抛 PluginNotFoundError → 404
+      if (this.connections) {
+        await this.connections.disconnect(user.id, id);
+      }
+      return { connected: false };
     } catch (err) {
       throw toHttpException(err);
     }

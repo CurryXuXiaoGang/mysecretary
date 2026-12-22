@@ -69,6 +69,7 @@ deploy/deploy.sh all
 | 迁移文件 | 建了什么 / 改了什么 | 说明 |
 |---|---|---|
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`（主键 `(user_id, plugin_id)`）、`plugin_oauth_states`（主键 `state`，索引 `user_id`）、`plugin_feishu_notes_targets`（主键 `user_id`） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
@@ -248,7 +249,7 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
 **上线顺序：**
 
 1. 合并后端 PR——流水线先执行 `2026-12-21-plugins.sql`，再部署新镜像。由于 `app.yaml` 修改了任务角色（IAM），流水线会因 AccessDenied 失败，应用栈卡在 `UPDATE_ROLLBACK_FAILED`，线上不受影响，这是**预期行为**。先按「CI 用的凭证」一节的命令解卡，再执行后续步骤。
-2. 在 `deploy/secrets.local.yaml` 的 `config:` 下加 `ai_news` 一节（见下方配置项），然后：
+2. 在 `deploy/secrets.local.yaml` 的顶层加 `ai_news` 一节（见下方配置项），然后：
    ```bash
    deploy/deploy.sh secrets   # 上传新配置
    deploy/deploy.sh infra     # 以管理员凭证更新应用栈（加 AiNewsBucketName 参数和 IAM 权限）
@@ -256,7 +257,7 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
    ```
 3. 发布客户端（前端 PR 合并后由流水线自动构建）。
 
-**ai_news 配置项**（填写在 `secrets.local.yaml` 的 `config.ai_news` 下）：
+**ai_news 配置项**（填写在 `secrets.local.yaml` 的顶层 `ai_news` 键下）：
 
 | 配置项 | 缺省值 | 说明 |
 |---|---|---|
@@ -376,6 +377,74 @@ deploy/admin-run-sql.sh /tmp/search-monthly.sql
 - 「Tavily + Firecrawl 省 token」：现在每次进上下文的内容已有硬上限（快档 1500 字，深档 4000 字），整页正文只会更多；Firecrawl 带正文的价值是摘要里没答案时再读原页面，属于提质量，不是省 token。
 
 **月搜上万次以后再考虑：** 同城同天的问题共用搜索结果（缓存，现在日志不记搜索词，没法评估命中率），以及换更便宜的供应商。按月搜 1 万次、点数按最低 ¥0.008 算，Brave 比 Tavily 一个月大约省 ¥200，而这一万次向用户收的点数约 ¥1200。
+
+## 飞书笔记（可选，Phase 1 白名单）
+
+飞书笔记是第一个支持账号连接的官方插件。Phase 1 只对 `feishu_notes.allowed_user_ids` 白名单里的用户可见，你可以先只填自己的 user_id 验证全流程。
+
+### 在飞书控制台配置企业自建应用
+
+1. 打开「飞书开放平台」（https://open.feishu.cn），新建企业自建应用。
+2. 进入「权限管理」，搜索并开通以下权限（以飞书控制台实际显示的名称为准）：
+   - `offline_access`（离线访问权，刷新令牌必须）
+   - `bitable:app`（多维表格读写）
+3. 进入「安全设置」→「重定向 URL」，加入：
+   ```
+   https://你的域名/api/plugins/oauth/callback
+   ```
+   本地联调另加 `http://localhost:3000/api/plugins/oauth/callback`。
+   同一页打开「刷新 user_access_token」开关（看不到这个开关说明默认已开）。不开的话飞书不发续期凭证，钥匙约 2 小时后失效、只能重新连接；续期时会报 20074。
+4. 创建「版本」并通过企业管理员审批。以后改权限、重定向 URL 或上面的开关，都要再发一个版本、再审批一次才生效。
+5. 在「凭证与基础信息」获取 `App ID` 和 `App Secret`，记录备用（App Secret 只显示一次或可重置，小心保管）。
+
+### 生成 token 加密主密钥
+
+```bash
+openssl rand -base64 32
+# 记下输出，这是版本 "1" 的加密主密钥，不要提交到 Git 或打印到日志
+```
+
+### 把配置追加到线上 secret
+
+**这份文件必须是包含线上真值的完整文件**（`deploy/deploy.sh secrets` 会整份覆盖 Secrets Manager 里的 `mysecretary/app-config`）。先把线上现有内容拉下来，再追加，不要用 `secrets.example.yaml` 的占位符：
+
+```bash
+aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id mysecretary/app-config \
+  --query SecretString --output text > deploy/secrets.local.yaml && chmod 600 deploy/secrets.local.yaml
+```
+
+然后在末尾追加（把占位符替换成真实值，**不要**把真实值贴到聊天或日志里）：
+
+```yaml
+feishu:
+  app_id: "YOUR_FEISHU_APP_ID"       # cli_ 开头
+  app_secret: YOUR_FEISHU_APP_SECRET
+  base_url: https://open.feishu.cn
+  scopes: "offline_access bitable:app"
+
+plugins:
+  oauth_redirect_url: https://你的域名/api/plugins/oauth/callback
+  token_keys:
+    "1": "BASE64_32_BYTES"           # openssl rand -base64 32 的输出
+  token_key_current: "1"
+
+feishu_notes:
+  allowed_user_ids:
+    - <your_user_id>                 # 用 deploy/admin-run-sql.sh 查生产库确认
+```
+
+上传并重启：
+
+```bash
+deploy/deploy.sh secrets
+deploy/restart.sh
+```
+
+### 迁移文件
+
+| 文件 | 作用 | 说明 |
+|---|---|---|
+| `backend/migrations/2026-12-22-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
 
 ## 支付（支付宝）
 

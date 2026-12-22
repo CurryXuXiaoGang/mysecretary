@@ -6,6 +6,7 @@ import '../../models/plugin.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/api_error.dart';
+import '../../services/link_opener.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/plugin_icon_view.dart';
 
@@ -25,6 +26,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
   bool _actionLoading = false;
   // 内联卸载确认状态——避免 Dialog 叠加导致 find.text('卸载') 命中两个 widget
   bool _showingUninstallConfirm = false;
+  // 内联断开确认状态
+  bool _showingDisconnectConfirm = false;
 
   @override
   void initState() {
@@ -78,6 +81,57 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     if (mounted) setState(() => _actionLoading = false);
   }
 
+  void _requestDisconnect() {
+    setState(() => _showingDisconnectConfirm = true);
+  }
+
+  void _cancelDisconnect() {
+    setState(() => _showingDisconnectConfirm = false);
+  }
+
+  Future<void> _confirmDisconnect() async {
+    setState(() {
+      _showingDisconnectConfirm = false;
+      _actionLoading = true;
+    });
+    try {
+      await ApiService().disconnectPlugin(widget.pluginId);
+      await ref.read(pluginsProvider.notifier).load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+    }
+    if (mounted) setState(() => _actionLoading = false);
+  }
+
+  /// 未安装先安装，然后发起授权，再用系统浏览器打开授权页
+  Future<void> _connect() async {
+    setState(() => _actionLoading = true);
+    try {
+      // 未安装时先安装
+      final currentlyInstalled =
+          ref.read(pluginsProvider).plugins.any((p) => p.id == widget.pluginId && p.installed);
+      if (!currentlyInstalled) {
+        await ref.read(pluginsProvider.notifier).install(widget.pluginId);
+      }
+      // 发起授权，拿到飞书授权地址
+      final authorizeUrl = await ApiService().startPluginConnection(widget.pluginId);
+      // 用系统浏览器打开（不用 openLinkOrToast，需要感知返回值）
+      final opened = await ref.read(linkOpenerProvider).open(authorizeUrl);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.linkOpenFailed)),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errorMessageOf(e))),
+      );
+    }
+    if (mounted) setState(() => _actionLoading = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -95,9 +149,16 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     }
 
-    // 实时读取 pluginsProvider 中的安装状态，安装/卸载后自动反映
+    // 实时读取 pluginsProvider 中的安装/连接状态，操作后自动反映
     final pluginsState = ref.watch(pluginsProvider);
-    final installed = pluginsState.plugins.any((p) => p.id == widget.pluginId && p.installed);
+    PluginSummary? livePlugin;
+    for (final p in pluginsState.plugins) {
+      if (p.id == widget.pluginId) { livePlugin = p; break; }
+    }
+    final installed = livePlugin?.installed ?? false;
+    final needsAccount = livePlugin?.needsAccount ?? (detail.summary.needsAccount);
+    final connection = livePlugin?.connection ?? PluginConnection.none;
+    final serviceName = livePlugin?.serviceName ?? (detail.summary.serviceName ?? '');
 
     return Scaffold(
       appBar: AppBar(title: Text(detail.summary.name)),
@@ -119,6 +180,24 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                       Text(detail.summary.name, style: AppText.heading.copyWith(color: c.textPrimary)),
                       const SizedBox(height: 2),
                       Text(detail.summary.intro, style: AppText.caption.copyWith(color: c.textSecondary)),
+                      if (needsAccount) ...[
+                        const SizedBox(height: 4),
+                        if (connection == PluginConnection.connected)
+                          Text(
+                            l.pluginConnected(serviceName),
+                            style: AppText.caption.copyWith(color: c.success),
+                          )
+                        else if (connection == PluginConnection.needsReauth)
+                          Text(
+                            l.pluginStatusNeedsReauth,
+                            style: AppText.caption.copyWith(color: c.danger),
+                          )
+                        else
+                          Text(
+                            l.pluginStatusNotConnected,
+                            style: AppText.caption.copyWith(color: c.textWeak),
+                          ),
+                      ],
                     ],
                   ),
                 ),
@@ -130,6 +209,48 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
               _UninstallConfirmBlock(
                 onCancel: _cancelUninstall,
                 onConfirm: _actionLoading ? null : _confirmUninstall,
+              )
+            else if (_showingDisconnectConfirm)
+              _DisconnectConfirmBlock(
+                serviceName: serviceName,
+                onCancel: _cancelDisconnect,
+                onConfirm: _actionLoading ? null : _confirmDisconnect,
+              )
+            else if (needsAccount && connection != PluginConnection.connected)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (connection == PluginConnection.needsReauth)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        l.pluginNeedsReauthWarning(serviceName),
+                        style: AppText.caption.copyWith(color: c.warning),
+                      ),
+                    ),
+                  FilledButton(
+                    onPressed: _actionLoading ? null : _connect,
+                    child: Text(l.pluginConnect(serviceName)),
+                  ),
+                ],
+              )
+            else if (needsAccount && connection == PluginConnection.connected)
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _actionLoading ? null : () => context.push('/plugin/${widget.pluginId}'),
+                      child: Text(l.pluginOpen),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _actionLoading ? null : _requestDisconnect,
+                      child: Text(l.pluginDisconnect),
+                    ),
+                  ),
+                ],
               )
             else if (installed)
               Row(
@@ -208,6 +329,52 @@ class _UninstallConfirmBlock extends StatelessWidget {
               child: FilledButton(
                 onPressed: onConfirm,
                 child: Text(l.pluginUninstall),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 内联断开确认块——避免 showDialog 时 find.text 歧义
+class _DisconnectConfirmBlock extends StatelessWidget {
+  const _DisconnectConfirmBlock({
+    required this.serviceName,
+    required this.onCancel,
+    required this.onConfirm,
+  });
+
+  final String serviceName;
+  final VoidCallback onCancel;
+  final VoidCallback? onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l.pluginDisconnectConfirm(serviceName),
+          style: AppText.body.copyWith(color: c.textSecondary),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onCancel,
+                child: Text(l.commonCancel),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                onPressed: onConfirm,
+                child: Text(l.pluginDisconnect),
               ),
             ),
           ],
