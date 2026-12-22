@@ -29,6 +29,7 @@
 - [x] 3.5 出错处理：写入时表不存在就新建再写，并说明"原来的笔记表找不到了，已经新建了一张"；列表和搜索时表不存在只提示；限流和超时提示"飞书暂时不可用，请稍后再试"，不重复写入；凭证失效走续期，续不上提示"飞书连接已失效，请重新连接"。验证：`npx vitest run src/plugins/feishu-notes/feishu-notes.errors.spec.ts` 通过，覆盖每一种情况，并断言超时时新增记录只被调用一次
 - [x] 3.6 配置与注册：`feishu`（`app_id`、`app_secret`、`base_url` 缺省 `https://open.feishu.cn`）、`plugins.oauth_redirect_url`、`plugins.token_keys`、`plugins.token_key_current`、`feishu_notes.allowed_user_ids` 写进 `backend/config.example.yaml`（只放占位值），在插件模块里注册飞书笔记。验证：`npx vitest run src/plugins/plugins.module.spec.ts` 新增用例通过——缺少飞书配置或主密钥时后端照常启动、飞书笔记对所有人不可用；`git diff backend/config.example.yaml` 里没有真实密钥
 - [x] 3.7 后端整体通过。验证：`cd backend && npm test && npm run lint && npm run build` 全部成功
+- [ ] 3.9 记笔记和建任务的分界（上线后补）：`add_note` 的中英文说明写明四条——要去做的事建任务，说了"记一下"也一样，"记一下"类说法没说时间先问什么时候做；要记住的信息记笔记；明确说"记到飞书""记到笔记里"就记笔记，有时间也一样；分不清就问放笔记还是日历。直接让排日程（"这周健身三次"）照旧自己排。验证：`npx vitest run src/plugins/feishu-notes/feishu-notes.provider.spec.ts` 通过——原来逐字断言「记一条笔记」/「Save a note」的用例改成按关键短语断言，中英文说明都含这四条、都不超过 200 字（按 `String.length`，和框架登记检查一致）；上线后用户在手机上逐句确认："记一下：王老师推荐的书是《置身事内》"进笔记；"记一下：明天下午三点给王老师回电话"进日历；"记到飞书：下周三和客户A过合同"进笔记；"记一下买牛奶"先问时间、答了再进日历；"这周健身三次"直接排好
 
 ## 4. 前端
 
@@ -41,7 +42,7 @@
 
 - [x] 5.1 同步文档：`docs/architecture.md`（账号连接、新的公开回调接口）、`docs/database.md`（三张新表）、`docs/configuration.md`（新配置项）、`deploy/README.md`（飞书应用的建法、主密钥的生成和保管、回调地址、迁移文件）。验证：`grep -n "plugin_connections" docs/database.md`、`grep -n "oauth/callback" deploy/README.md`、`grep -n "token_keys" docs/configuration.md` 都有结果
 - [x] 5.2 变更文档校验。验证：`openspec validate add-feishu-notes-plugin --strict` 通过
-- [ ] 5.3 第一阶段上线：写线上配置（`feishu`、`plugins.*`、`feishu_notes.allowed_user_ids` 只含开发者自己的用户 ID）到 Secrets Manager 并重启；合并后端（迁移自动执行）；发客户端。推送、开 PR 之前征得用户同意。验证：线上 `GET /api/plugins` 只在开发者本人账号下出现「飞书笔记」；用户手机走完"同意并连接→浏览器授权→手动切回 App→插件状态已连接→聊天记一条→飞书里看到这一行"全流程
+- [x] 5.3 第一阶段上线：写线上配置（`feishu`、`plugins.*`、`feishu_notes.allowed_user_ids` 只含开发者自己的用户 ID）到 Secrets Manager 并重启；合并后端（迁移自动执行）；发客户端。推送、开 PR 之前征得用户同意。验证：线上 `GET /api/plugins` 只在开发者本人账号下出现「飞书笔记」；用户手机走完"同意并连接→浏览器授权→手动切回 App→插件状态已连接→聊天记一条→飞书里看到这一行"全流程
 
 ---
 
