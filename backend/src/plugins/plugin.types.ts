@@ -2,6 +2,8 @@ import type { EntityManager } from 'typeorm';
 import type { z } from 'zod';
 import type { Language } from '../i18n/language';
 
+export type PluginKind = 'plugin' | 'plan';
+
 export const PLUGIN_PROVIDERS = Symbol('PLUGIN_PROVIDERS');
 
 // 给用户看的文字都要有中文和英文，接口按请求语言取一种（见 plugin/catalog「插件文字的语言」）
@@ -17,6 +19,8 @@ export interface PluginManifest {
   id: string; name: Localized; icon: PluginIcon; intro: Localized; description: Localized;
   dataLocation: Localized; willDo: Localized[]; cannotDo: Localized[];
   needsAccount: boolean; hasDailyCard: boolean;
+  kind?: PluginKind;
+  singleLanguage?: Language;
 }
 
 export interface TokenSet {

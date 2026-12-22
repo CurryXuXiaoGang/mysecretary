@@ -179,6 +179,32 @@ describe('PluginRegistry 要求每项能力声明会不会改动数据', () => {
   });
 });
 
+describe('PluginRegistry kind 和 singleLanguage', () => {
+  it('kind=plan、singleLanguage=zh、只有中文字段：能注册', () => {
+    const p = new FakePluginProvider({
+      id: 'plan-zh',
+      manifest: { kind: 'plan', singleLanguage: 'zh' },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=zh、中文简介为空：抛错，消息写明缺少中文简介', () => {
+    const p = new FakePluginProvider({
+      id: 'plan-no-zh',
+      manifest: { kind: 'plan', singleLanguage: 'zh', intro: { zh: '', en: '练好表达' } },
+    });
+    expect(() => new PluginRegistry([p])).toThrow(/plan-no-zh.*缺少中文简介/);
+  });
+
+  it('普通插件缺英文简介：仍然抛错', () => {
+    const p = new FakePluginProvider({
+      id: 'no-en-intro',
+      manifest: { intro: { zh: '简介', en: '' } },
+    });
+    expect(() => new PluginRegistry([p])).toThrow(/缺少英文简介/);
+  });
+});
+
 describe('PluginRegistry 校验 needsAccount ⇔ account 一致性', () => {
   it('needsAccount: true 但 provider 没有 account 字段：抛错，消息含插件编号', () => {
     // FakePluginProvider 默认 needsAccount: false，需要覆盖 manifest

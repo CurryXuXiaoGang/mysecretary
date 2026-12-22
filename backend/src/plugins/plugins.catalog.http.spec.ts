@@ -61,7 +61,6 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
   });
   afterAll(async () => {
     await ctx?.app.close();
-    await destroyTestDataSource(ds);
   });
   beforeEach(async () => {
     [userA, userB] = await resetPluginsDb(ds!);
@@ -326,5 +325,45 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
     } finally {
       await actx.app.close();
     }
+  });
+});
+
+describe.skipIf(!ds)('GET /api/plugins：kind 字段', () => {
+  const PLAN_ZH = new FakePluginProvider({
+    id: 'plan-zh',
+    manifest: { kind: 'plan' as const, singleLanguage: 'zh' as const },
+  });
+
+  let kindCtx: Awaited<ReturnType<typeof createPluginsApp>>;
+  let userA: string;
+
+  beforeAll(async () => {
+    kindCtx = await createPluginsApp(ds!, [FAKE_PROVIDER, PLAN_ZH]);
+  });
+  afterAll(async () => {
+    await kindCtx?.app.close();
+    await destroyTestDataSource(ds);
+  });
+  beforeEach(async () => {
+    [userA] = await resetPluginsDb(ds!);
+  });
+
+  it('列表：每项都有 kind 字段，普通插件为 plugin，方案插件为 plan', async () => {
+    const res = await request(kindCtx.baseUrl)
+      .get('/api/plugins')
+      .set({ Authorization: `Bearer ${kindCtx.tokenFor(userA)}` });
+    expect(res.status).toBe(200);
+    const fake = res.body.find((p: { id: string }) => p.id === 'test-plugin');
+    expect(fake?.kind).toBe('plugin');
+    const plan = res.body.find((p: { id: string }) => p.id === 'plan-zh');
+    expect(plan?.kind).toBe('plan');
+  });
+
+  it('详情：kind 字段也返回', async () => {
+    const res = await request(kindCtx.baseUrl)
+      .get('/api/plugins/plan-zh')
+      .set({ Authorization: `Bearer ${kindCtx.tokenFor(userA)}` });
+    expect(res.status).toBe(200);
+    expect(res.body.kind).toBe('plan');
   });
 });
