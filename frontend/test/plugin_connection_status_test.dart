@@ -30,8 +30,8 @@ class _FakePluginsNotifier extends PluginsNotifier {
   Future<void> uninstall(String id) async {}
 }
 
-final _feishuIcon = PluginIcon(glyph: '笔', color: '#3370FF');
-final _feishuEnIcon = PluginIcon(glyph: 'FN', color: '#3370FF');
+const _feishuIcon = PluginIcon(glyph: '笔', color: '#3370FF');
+const _feishuEnIcon = PluginIcon(glyph: 'FN', color: '#3370FF');
 
 PluginSummary _feishuWith(PluginConnection conn, {bool installed = true}) => PluginSummary(
       id: 'feishu-notes',

@@ -34,7 +34,7 @@
 
 - [x] 4.3 详情页连接与断开：需要连接账号的插件未安装或未连接时显示"同意并连接<服务名>"，点击后按顺序先安装（如需要）、再发起授权、再用系统浏览器打开授权地址；已连接时显示"断开连接"按钮（确认后调用断开接口，确认文案含"断开后秘书不能再读写你在{service}里的内容，已经存进去的不会被删除。要彻底取消授权，请到{service}里操作。"）；任一步失败都提示原因，并保持原状态。验证：`flutter test test/plugin_connect_flow_test.dart` 通过——请求顺序正确、用的是 `externalApplication`、失败时按钮不变
 - [x] 4.4 连接状态显示：抽屉、列表、详情页显示未连接、已连接、需要重新连接，"需要重新连接"用 `context.colors.danger`。验证：`flutter test test/plugin_connection_status_test.dart` 通过
-- [x] 4.7 回到前台刷新插件目录：在现有的根组件生命周期监听（找已有的 `WidgetsBindingObserver`，没有就在 `MySecretaryApp` 加）里，`AppLifecycleState.resumed` 且已登录时调用 `pluginsProvider.notifier.load()`；这样授权后手动切回 App，连接状态自动更新，无需 URL scheme。验证：`flutter test test/plugin_resume_refresh_test.dart` 通过——模拟 resumed 事件后 `pluginsProvider` 的 `load()` 被调用；未登录时不调用；写法与已有的 WidgetsBindingObserver 保持一致
+- [x] 4.7 回到前台刷新插件目录：在现有的根组件生命周期监听（找已有的 `WidgetsBindingObserver`，没有就在 `MySecretaryApp` 加）里，`AppLifecycleState.resumed` 且已登录时调用 `pluginsProvider.notifier.load()`；这样授权后手动切回 App，连接状态自动更新，无需 URL scheme。验证：`flutter test test/plugins_lifecycle_test.dart` 通过——模拟 resumed 事件后 `pluginsProvider` 的 `load()` 被调用；未登录时不调用；写法与已有的 WidgetsBindingObserver 保持一致
 - [x] 4.6 前端整体通过。验证：`cd frontend && dart analyze --no-fatal-warnings && flutter test` 全部成功
 
 ## 5. 文档、校验与上线

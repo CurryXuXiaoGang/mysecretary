@@ -63,9 +63,9 @@ class _FakePluginsNotifierDisconnectable extends _FakePluginsNotifier {
 }
 
 // ——— 夹具 ———
-final _feishuIcon = PluginIcon(glyph: '笔', color: '#3370FF');
+const _feishuIcon = PluginIcon(glyph: '笔', color: '#3370FF');
 
-PluginSummary _notInstalled() => PluginSummary(
+PluginSummary _notInstalled() => const PluginSummary(
       id: 'feishu-notes',
       name: '飞书笔记',
       intro: '说一句就记下',
@@ -77,7 +77,7 @@ PluginSummary _notInstalled() => PluginSummary(
       connection: PluginConnection.none,
     );
 
-PluginSummary _installedConnected() => PluginSummary(
+PluginSummary _installedConnected() => const PluginSummary(
       id: 'feishu-notes',
       name: '飞书笔记',
       intro: '说一句就记下',
@@ -89,7 +89,7 @@ PluginSummary _installedConnected() => PluginSummary(
       connection: PluginConnection.connected,
     );
 
-PluginSummary _installedNeedsReauth() => PluginSummary(
+PluginSummary _installedNeedsReauth() => const PluginSummary(
       id: 'feishu-notes',
       name: '飞书笔记',
       intro: '说一句就记下',
@@ -221,7 +221,7 @@ void main() {
       return {'message': '服务暂时不可用'};
     };
     final fakeNotifier = _FakePluginsNotifier([
-      PluginSummary(
+      const PluginSummary(
         id: 'feishu-notes',
         name: '飞书笔记',
         intro: '说一句就记下',
