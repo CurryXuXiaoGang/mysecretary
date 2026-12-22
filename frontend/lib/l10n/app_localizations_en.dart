@@ -817,81 +817,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingSkipHint => 'You can turn this on later in the Me page';
 
   @override
-  String get avatarProgrammer => 'Programmer';
-
-  @override
-  String get avatarDoctor => 'Doctor';
-
-  @override
-  String get avatarPolice => 'Police officer';
-
-  @override
-  String get avatarChef => 'Chef';
-
-  @override
-  String get avatarArtist => 'Artist';
-
-  @override
-  String get avatarTeacher => 'Teacher';
-
-  @override
-  String get avatarAstronaut => 'Astronaut';
-
-  @override
-  String get avatarSinger => 'Singer';
-
-  @override
-  String get avatarBusiness => 'Professional';
-
-  @override
-  String get avatarCat => 'Cat';
-
-  @override
-  String get avatarDog => 'Dog';
-
-  @override
-  String get avatarFox => 'Fox';
-
-  @override
-  String get avatarPanda => 'Panda';
-
-  @override
-  String get avatarBear => 'Bear';
-
-  @override
-  String get avatarKoala => 'Koala';
-
-  @override
-  String get avatarLion => 'Lion';
-
-  @override
-  String get avatarTiger => 'Tiger';
-
-  @override
-  String get avatarFrog => 'Frog';
-
-  @override
-  String get avatarPenguin => 'Penguin';
-
-  @override
-  String get avatarButterfly => 'Butterfly';
-
-  @override
-  String get avatarDragon => 'Dragon';
-
-  @override
-  String get avatarBoy => 'Boy';
-
-  @override
-  String get avatarGirl => 'Girl';
-
-  @override
-  String get avatarWizard => 'Wizard';
-
-  @override
-  String get avatarSuperhero => 'Superhero';
-
-  @override
   String get assistantAvatarSuit1 => 'Bob with glasses';
 
   @override
@@ -950,6 +875,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get assistantAvatarIconLaptop => 'Laptop';
+
+  @override
+  String get userAvatarOwner1 => 'Short hair';
+
+  @override
+  String get userAvatarOwner2 => 'Curly hair, round glasses';
+
+  @override
+  String get userAvatarOwner3 => 'Bob with bangs';
+
+  @override
+  String get userAvatarOwner4 => 'Silver hair, dark frames';
+
+  @override
+  String get userAvatarOwner5 => 'Navy blazer';
+
+  @override
+  String get userAvatarOwner6 => 'Grey blazer, glasses';
+
+  @override
+  String get userAvatarOwner7 => 'Long hair, light blazer';
+
+  @override
+  String get userAvatarOwner8 => 'Collared sweater';
+
+  @override
+  String get userAvatarOwner9 => 'Sunglasses';
+
+  @override
+  String get userAvatarOwner10 => 'Bob with sunglasses';
+
+  @override
+  String get userAvatarOwner11 => 'Silver hair, sunglasses';
+
+  @override
+  String get userAvatarOwner12 => 'Wayfarer shades';
 
   @override
   String get avatarPickUser => 'Choose your avatar';

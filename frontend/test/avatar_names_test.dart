@@ -28,17 +28,32 @@ void main() {
     'icon_laptop': ('笔记本电脑', 'Laptop'),
   };
 
-  test('用户头像中文名称不为空', () {
-    for (final def in avatarOptions) {
-      expect(def.name(zhL10n), isNotEmpty);
+  const userNames = <String, (String, String)>{
+    'owner_1': ('短发', 'Short hair'),
+    'owner_2': ('卷发圆框', 'Curly hair, round glasses'),
+    'owner_3': ('齐刘海波波头', 'Bob with bangs'),
+    'owner_4': ('银发黑框', 'Silver hair, dark frames'),
+    'owner_5': ('蓝西装', 'Navy blazer'),
+    'owner_6': ('灰西装眼镜', 'Grey blazer, glasses'),
+    'owner_7': ('长发浅灰西装', 'Long hair, light blazer'),
+    'owner_8': ('翻领毛衣', 'Collared sweater'),
+    'owner_9': ('墨镜', 'Sunglasses'),
+    'owner_10': ('波波头墨镜', 'Bob with sunglasses'),
+    'owner_11': ('银发墨镜', 'Silver hair, sunglasses'),
+    'owner_12': ('方框墨镜', 'Wayfarer shades'),
+  };
+
+  test('用户头像中文名称与设计一致', () {
+    for (final def in userAvatarOptions) {
+      expect(def.name(zhL10n), userNames[def.id]!.$1, reason: def.id);
     }
   });
 
-  test('用户头像英文名称不为空且不含汉字', () {
-    for (final def in avatarOptions) {
+  test('用户头像英文名称与设计一致且不含汉字', () {
+    for (final def in userAvatarOptions) {
       final name = def.name(enL10n);
-      expect(name, isNotEmpty);
-      expect(cjk.hasMatch(name), isFalse, reason: 'Avatar name contains CJK: $name');
+      expect(name, userNames[def.id]!.$2, reason: def.id);
+      expect(cjk.hasMatch(name), isFalse, reason: 'User avatar name contains CJK: $name');
     }
   });
 

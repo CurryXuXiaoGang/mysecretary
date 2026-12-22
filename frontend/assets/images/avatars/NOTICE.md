@@ -1,10 +1,11 @@
-# 秘书头像素材声明
+# 头像素材声明
 
-本目录的 20 张头像随 App 一起发布。生成参数见 `openspec/changes/archive/` 下 `replace-assistant-avatars` 的 `design.md`。
+本目录的 32 张头像随 App 一起发布：20 张秘书头像、12 张用户头像（`owner_*`）。生成参数见 `openspec/changes/archive/` 下 `replace-assistant-avatars`（秘书头像）和 `replace-user-avatars`（用户头像）的 `design.md`。
 
 | 文件 | 来源 | 作者 | 条款 |
 |---|---|---|---|
 | `suit_1.png` – `suit_8.png`、`neutral_1.png` – `neutral_3.png` | Avataaars（https://avataaars.com/ ），经 DiceBear 导出 | Pablo Stanley | Free for personal and commercial use |
+| `owner_1.png` – `owner_12.png` | Avataaars（https://avataaars.com/ ），经 DiceBear 导出 | Pablo Stanley | Free for personal and commercial use |
 | `line_1.png` – `line_4.png` | Lorelei（https://www.figma.com/community/file/1198749693280469639 ），经 DiceBear 导出 | Lisa Wischofsky | CC0 1.0（https://creativecommons.org/publicdomain/zero/1.0/ ） |
 | `icon_briefcase.png`、`icon_clock.png`、`icon_pen.png`、`icon_laptop.png` | Bootstrap Icons（https://github.com/twbs/icons ），经 DiceBear 导出 | The Bootstrap Authors | MIT（见下方全文） |
 | `brand.png` | 本项目 App 图标缩放而成 | 本项目 | 本项目自有 |

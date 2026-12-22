@@ -9,7 +9,7 @@
 - **一个强调色，其余是灰阶。** 主色只用于主按钮、选中状态、开关、链接、用户气泡和关键数字；图标和装饰默认用次文字色；状态色只用于表示状态（来源：归档变更 `refresh-ui-style` 决策 5）。
 - **层次靠 1px 细边框，不靠阴影和渐变。** 卡片、输入框、分割线都用 `border`；主题里卡片、弹窗、底部弹层、按钮、导航栏的 elevation 都是 0（`app_theme.dart` 的 `cardTheme`、`dialogTheme`、`bottomSheetTheme`、`navigationBarTheme`）。`frontend/lib` 里没有 `Gradient`、`BoxShadow` 的使用。
 - **不让 Material 3 自己着色。** 不用 `fromSeed`，`ColorScheme` 全部显式指定，`surfaceTint` 一律透明（`app_theme.dart` 的 `_build`）。
-- **样式集中，页面不写裸色值。** 颜色用 `context.colors`、字号用 `AppText`、圆角用 `AppRadius`。现存的例外都是内容或品牌色：emoji 头像配色表（`widgets/avatar_widget.dart`）、支付宝蓝（`pages/billing/billing_page.dart`）、协议页 WebView 的浅色白底（`pages/legal/legal_page.dart`），以及若干 `Colors.transparent`。
+- **样式集中，页面不写裸色值。** 颜色用 `context.colors`、字号用 `AppText`、圆角用 `AppRadius`。现存的例外都是内容或品牌色：支付宝蓝（`pages/billing/billing_page.dart`）、协议页 WebView 的浅色白底（`pages/legal/legal_page.dart`），以及若干 `Colors.transparent`。
 - **跟随手机系统的深浅色，没有手动开关。** `themeMode` 固定为 `ThemeMode.system`（`main.dart`），整个 `frontend/lib` 里没有别的 `ThemeMode` 用法。深色规则见 `user/appearance`。
 - **字体用平台默认，不打包字体**（`pubspec.yaml` 没有 `fonts` 配置）。
 - **新增页面先对照现有页面保持一致。**

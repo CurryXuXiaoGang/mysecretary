@@ -767,81 +767,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingSkipHint => '你可以稍后在\"我的\"页面重新开启此权限';
 
   @override
-  String get avatarProgrammer => '程序员';
-
-  @override
-  String get avatarDoctor => '医生';
-
-  @override
-  String get avatarPolice => '警察';
-
-  @override
-  String get avatarChef => '厨师';
-
-  @override
-  String get avatarArtist => '艺术家';
-
-  @override
-  String get avatarTeacher => '老师';
-
-  @override
-  String get avatarAstronaut => '宇航员';
-
-  @override
-  String get avatarSinger => '歌手';
-
-  @override
-  String get avatarBusiness => '商务';
-
-  @override
-  String get avatarCat => '猫咪';
-
-  @override
-  String get avatarDog => '小狗';
-
-  @override
-  String get avatarFox => '狐狸';
-
-  @override
-  String get avatarPanda => '熊猫';
-
-  @override
-  String get avatarBear => '小熊';
-
-  @override
-  String get avatarKoala => '考拉';
-
-  @override
-  String get avatarLion => '狮子';
-
-  @override
-  String get avatarTiger => '老虎';
-
-  @override
-  String get avatarFrog => '青蛙';
-
-  @override
-  String get avatarPenguin => '企鹅';
-
-  @override
-  String get avatarButterfly => '蝴蝶';
-
-  @override
-  String get avatarDragon => '龙';
-
-  @override
-  String get avatarBoy => '男生';
-
-  @override
-  String get avatarGirl => '女生';
-
-  @override
-  String get avatarWizard => '魔法师';
-
-  @override
-  String get avatarSuperhero => '超级英雄';
-
-  @override
   String get assistantAvatarSuit1 => '短发眼镜';
 
   @override
@@ -900,6 +825,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get assistantAvatarIconLaptop => '笔记本电脑';
+
+  @override
+  String get userAvatarOwner1 => '短发';
+
+  @override
+  String get userAvatarOwner2 => '卷发圆框';
+
+  @override
+  String get userAvatarOwner3 => '齐刘海波波头';
+
+  @override
+  String get userAvatarOwner4 => '银发黑框';
+
+  @override
+  String get userAvatarOwner5 => '蓝西装';
+
+  @override
+  String get userAvatarOwner6 => '灰西装眼镜';
+
+  @override
+  String get userAvatarOwner7 => '长发浅灰西装';
+
+  @override
+  String get userAvatarOwner8 => '翻领毛衣';
+
+  @override
+  String get userAvatarOwner9 => '墨镜';
+
+  @override
+  String get userAvatarOwner10 => '波波头墨镜';
+
+  @override
+  String get userAvatarOwner11 => '银发墨镜';
+
+  @override
+  String get userAvatarOwner12 => '方框墨镜';
 
   @override
   String get avatarPickUser => '选择我的头像';
