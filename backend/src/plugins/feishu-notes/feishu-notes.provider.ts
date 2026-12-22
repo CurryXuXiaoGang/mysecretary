@@ -65,6 +65,21 @@ function toCardItems(notes: FeishuNote[]): Array<{
   }));
 }
 
+/** 聊天里的笔记列表只列最新几条，多的到插件页看；交给模型的结果不截 */
+const CHAT_LIST_MAX = 3;
+
+function chatListCard(notes: FeishuNote[], language: Language) {
+  const more = notes.length - CHAT_LIST_MAX;
+  return {
+    blocks: [
+      { type: 'card_list' as const, items: toCardItems(notes.slice(0, CHAT_LIST_MAX)) },
+      ...(more > 0
+        ? [{ type: 'text' as const, text: fn('plugin.feishuNotes.moreInPlugin', { count: more }, language) }]
+        : []),
+    ],
+  };
+}
+
 // ── provider ──────────────────────────────────────────────────────────────
 
 export class FeishuNotesProvider implements PluginProvider {
@@ -234,7 +249,7 @@ export class FeishuNotesProvider implements PluginProvider {
             }
             return {
               result: { notes: toNoteResults(notes) },
-              card:   { blocks: [{ type: 'card_list' as const, items: toCardItems(notes) }] },
+              card:   chatListCard(notes, lang),
             };
           } catch (err) {
             if (err instanceof FeishuAuthError) {
@@ -297,7 +312,7 @@ export class FeishuNotesProvider implements PluginProvider {
             }
             return {
               result: { notes: toNoteResults(notes) },
-              card:   { blocks: [{ type: 'card_list' as const, items: toCardItems(notes) }] },
+              card:   chatListCard(notes, lang),
             };
           } catch (err) {
             if (err instanceof FeishuAuthError) {

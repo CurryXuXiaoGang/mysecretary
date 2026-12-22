@@ -536,3 +536,59 @@ describe('FeishuNotesProvider: onUninstall', () => {
     expect(targets.deleteFor).toHaveBeenCalledWith('u-allowed-1', fakeManager);
   });
 });
+
+// ── 聊天卡片最多 3 条（2026-12-22：核对时整串笔记撑满聊天框）────────────────
+
+describe('FeishuNotesProvider: 聊天卡片里的笔记列表最多 3 条', () => {
+  const twelveNotes = Array.from({ length: 12 }, (_, i): FeishuNote => ({
+    ...fakeNote,
+    recordId:   `rec${i}`,
+    title:      `笔记${i}`,
+    recordedAt: new Date(NOW.getTime() - i * 60 * 60 * 1000),
+  }));
+
+  function cardItems(card: unknown): Array<{ title: string }> {
+    const blocks = (card as { blocks: Array<{ type: string; items?: Array<{ title: string }> }> }).blocks;
+    return blocks.find(b => b.type === 'card_list')?.items ?? [];
+  }
+
+  it('看最近的笔记：12 条时卡片只列最新 3 条，并写还有 9 条；结果里 12 条都在', async () => {
+    const client = makeClient();
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue(twelveNotes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities[2].invoke(makeCtx(), { days: 7 });
+    expect((result as any).notes).toHaveLength(12);
+    expect(cardItems(card).map(i => i.title)).toEqual(['笔记0', '笔记1', '笔记2']);
+    expect(JSON.stringify(card)).toContain('还有 9 条，点「打开插件」看全部');
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('搜笔记：同样最多 3 条', async () => {
+    const client = makeClient();
+    (client.searchNotes as ReturnType<typeof vi.fn>).mockResolvedValue(twelveNotes.slice(0, 10));
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '笔记' });
+    expect((result as any).notes).toHaveLength(10);
+    expect(cardItems(card)).toHaveLength(3);
+    expect(JSON.stringify(card)).toContain('还有 7 条，点「打开插件」看全部');
+  });
+
+  it('3 条及以下：全部列出，没有「还有」这句', async () => {
+    const client = makeClient();
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue(twelveNotes.slice(0, 3));
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { card } = await provider.capabilities[2].invoke(makeCtx(), { days: 7 });
+    expect(cardItems(card)).toHaveLength(3);
+    expect(JSON.stringify(card)).not.toContain('还有');
+  });
+
+  it('英文：写 N more，没有汉字', async () => {
+    const client = makeClient();
+    const enNotes = twelveNotes.map((n, i) => ({ ...n, title: `Note ${i}`, content: 'Call the client', tags: [] }));
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue(enNotes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { card } = await provider.capabilities[2].invoke(makeCtx({ language: 'en' }), { days: 7 });
+    expect(JSON.stringify(card)).toContain('9 more — tap “Open plugin” to see all.');
+    expect(JSON.stringify(card)).not.toMatch(/[一-鿿]/);
+  });
+});

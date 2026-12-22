@@ -146,6 +146,10 @@ export const MESSAGES = {
     zh: '最近 {days} 天没有笔记',
     en: 'No notes in the past {days} days.',
   },
+  'plugin.feishuNotes.moreInPlugin': {
+    zh: '还有 {count} 条，点「打开插件」看全部',
+    en: '{count} more — tap “Open plugin” to see all.',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;
