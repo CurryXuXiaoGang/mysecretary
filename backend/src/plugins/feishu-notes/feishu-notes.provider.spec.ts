@@ -204,10 +204,31 @@ describe('FeishuNotesProvider: capabilities shape', () => {
     expect(provider.capabilities[2].changesData).toBe(false);
   });
 
-  it('add_note description zh = "记一条笔记", en = "Save a note"', () => {
+  // 记笔记和建任务的分界写在说明里（spec「记一条笔记」）：按关键短语断言，不逐字
+  it('add_note description zh 写明四条分界和直接排日程照旧，不超过 200 字', () => {
     const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
-    expect(provider.capabilities[0].description.zh).toBe('记一条笔记');
-    expect(provider.capabilities[0].description.en).toBe('Save a note');
+    const zh = provider.capabilities[0].description.zh;
+    expect(zh).toContain('要记住的信息');
+    expect(zh).toContain('要去做的事建任务');
+    expect(zh).toContain('先问哪天做');
+    expect(zh).toContain('时长照旧自己估');
+    expect(zh).toContain('记到飞书');
+    expect(zh).toContain('有时间也一样');
+    expect(zh).toContain('先问放笔记还是日历');
+    expect(zh).toContain('照旧自己排');
+    expect(zh.length).toBeLessThanOrEqual(200);
+  });
+
+  it('add_note description en 写明同样的分界，不超过 200 字', () => {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    const en = provider.capabilities[0].description.en;
+    expect(en).toContain('info to remember');
+    expect(en).toContain('To-dos are tasks');
+    expect(en).toContain('create_task');
+    expect(en).toContain('ask when');
+    expect(en).toContain('even if dated');
+    expect(en).toContain('note or calendar');
+    expect(en.length).toBeLessThanOrEqual(200);
   });
 
   it('search_notes description zh = "搜笔记", en = "Search notes"', () => {
