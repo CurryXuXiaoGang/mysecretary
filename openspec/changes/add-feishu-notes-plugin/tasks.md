@@ -4,7 +4,7 @@
 
 - [x] 0.1 依赖确认：`add-plugin-framework` 已经实现并合并（已在 PR #58 合入 main）。验证：`git log --oneline main | grep 插件骨架` 能看到框架合并记录，`cd backend && npx vitest run src/plugins` 全部通过
 - [x] 0.2 飞书接口核对：从 larksuite 官方 SDK 源码（lark-openapi-mcp、node-sdk、oapi-sdk-go、oapi-sdk-python）核实 `design.md`「飞书接口事实与核实状态」表里的接口细节。已核实：授权 URL（`open.feishu.cn`，非 `accounts.feishu.cn`）、`client_id` 参数名、v2 token 端点平铺响应（无 `data` 外层）、字段类型整数常量、写入字段格式、读回文本字段格式、错误响应两种格式、续期凭证轮换行为。**仍需控制台核对**：`offline_access` 是否必须、Bitable 具体权限名（`bitable:app` 等）、凭证失效码 99991668/99991677/99991679、续期失败码 20064/20037/20026、表不存在码 1254003 等。验证：`design.md` §8 中所有已核实行都有来源链接，未核实行有宽松规则说明
-- [ ] 0.3 用户在自己的飞书企业里建企业自建应用：开通 0.2 确认的权限（Bitable 相关 + `offline_access`），在安全设置里加回调地址 `https://mysecretary.curryxu.com/api/plugins/oauth/callback`（本地联调另加一个本地地址），发布版本并通过企业管理员审批。验证：用户提供 `app_id`，确认 `app_secret` 已经放进 `deploy/secrets.local.yaml`，不贴到聊天或代码里
+- [x] 0.3 用户在自己的飞书企业里建企业自建应用：开通 0.2 确认的权限（Bitable 相关 + `offline_access`），在安全设置里打开「刷新 user_access_token」开关并加回调地址 `https://mysecretary.curryxu.com/api/plugins/oauth/callback`（本地联调另加一个本地地址），发布版本并通过企业管理员审批。验证：用户提供 `app_id`，确认 `app_secret` 已经放进 `deploy/secrets.local.yaml`，不贴到聊天或代码里
 
 ## 1. 后端：表结构与钥匙加密
 

@@ -393,7 +393,8 @@ deploy/admin-run-sql.sh /tmp/search-monthly.sql
    https://你的域名/api/plugins/oauth/callback
    ```
    本地联调另加 `http://localhost:3000/api/plugins/oauth/callback`。
-4. 创建「版本」并通过企业管理员审批。
+   同一页打开「刷新 user_access_token」开关（看不到这个开关说明默认已开）。不开的话飞书不发续期凭证，钥匙约 2 小时后失效、只能重新连接；续期时会报 20074。
+4. 创建「版本」并通过企业管理员审批。以后改权限、重定向 URL 或上面的开关，都要再发一个版本、再审批一次才生效。
 5. 在「凭证与基础信息」获取 `App ID` 和 `App Secret`，记录备用（App Secret 只显示一次或可重置，小心保管）。
 
 ### 生成 token 加密主密钥
