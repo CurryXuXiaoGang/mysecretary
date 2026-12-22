@@ -126,7 +126,11 @@ export class FeishuNotesProvider implements PluginProvider {
       // ── add_note ────────────────────────────────────────────────────────
       {
         name:        'add_note',
-        description: { zh: '记一条笔记', en: 'Save a note' },
+        // 记笔记还是建任务写在这里而不是系统提示词：只有装了飞书笔记的人才需要这条分界
+        description: {
+          zh: '记一条笔记，存进用户的飞书。按内容分，不看有没有说“记一下”：要记住的信息（想法、资料、别人说的话、清单）用这项；要去做的事建任务，说了日期或时间就直接建，用“记一下”“帮我记”又没说哪天，先问哪天做再建（时长照旧自己估）；用户明说“记到飞书”“记到笔记里”就用这项，有时间也一样；分不清是要做的事还是要记的信息，先问放笔记还是日历。直接让排日程（如“这周健身三次”）照旧自己排。',
+          en: 'Save info to remember to Feishu notes. To-dos are tasks: dated -> create_task; "note..." without a date -> ask when. "Save to notes/Feishu" -> note, even if dated. Unclear -> ask: note or calendar?',
+        },
         changesData: true,
         schema: z.object({
           content: z.string().min(1).max(2000),

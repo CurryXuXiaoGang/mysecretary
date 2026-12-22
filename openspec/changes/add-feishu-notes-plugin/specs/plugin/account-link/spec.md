@@ -107,5 +107,5 @@ App SHALL 接住 `mysecretary://plugins/<插件编号>/connected` 和 `.../conne
 
 #### Scenario: 没连接就让秘书记笔记
 
-- **WHEN** 装了「飞书笔记」但还没连接飞书的用户说"记一下明天带合同"
+- **WHEN** 装了「飞书笔记」但还没连接飞书的用户说"记一下：王老师推荐的书是《置身事内》"
 - **THEN** 秘书 SHALL 回复需要先连接飞书，SHALL NOT 声称已经记下
