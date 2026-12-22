@@ -106,7 +106,7 @@ class MessageBubble extends ConsumerWidget {
           ),
           if (isUser) ...[
             const SizedBox(width: 8),
-            const UserAvatar(size: 32, fontSize: 22),
+            const UserAvatar(size: 32),
           ],
         ],
       ),

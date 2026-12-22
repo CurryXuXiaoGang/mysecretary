@@ -48,8 +48,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
   }
 
   Future<void> _pickUserAvatar() async {
-    final current = ref.read(avatarProvider).userIndex;
-    final picked = await showAvatarPicker(context, current: current);
+    final current = ref.read(avatarProvider).userId;
+    final picked = await showUserAvatarPicker(context, current: current);
     if (picked != null) {
       await ref.read(avatarProvider.notifier).setUserAvatar(picked);
     }
@@ -104,7 +104,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                         onTap: _pickUserAvatar,
                         child: Stack(
                           children: [
-                            const UserAvatar(size: 64, fontSize: 34),
+                            const UserAvatar(size: 64),
                             Positioned(
                               right: 0,
                               bottom: 0,
@@ -179,7 +179,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                     _buildAvatarTile(context,
                       title: l.settingsAssistantAvatar,
                       subtitle: l.settingsAssistantAvatarHint,
-                      isAi: true,
                       onTap: _pickAiAvatar,
                     ),
                     _buildNavTile(icon: Icons.badge_outlined,
@@ -346,13 +345,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
 
   Widget _buildAvatarTile(BuildContext context, {
     required String title, String? subtitle,
-    required bool isAi, required VoidCallback onTap,
+    required VoidCallback onTap,
   }) {
     return ListTile(
-      leading: SizedBox(
+      leading: const SizedBox(
         width: 36,
         height: 36,
-        child: isAi ? const AiAvatar(size: 36) : const UserAvatar(size: 36, fontSize: 20),
+        child: AiAvatar(size: 36),
       ),
       title: Text(title),
       subtitle: subtitle != null ? Text(subtitle, style: AppText.caption) : null,
