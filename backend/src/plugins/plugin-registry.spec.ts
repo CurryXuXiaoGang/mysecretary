@@ -178,3 +178,59 @@ describe('PluginRegistry 要求每项能力声明会不会改动数据', () => {
     expect(() => new PluginRegistry([a, b])).not.toThrow();
   });
 });
+
+describe('PluginRegistry 校验 needsAccount ⇔ account 一致性', () => {
+  it('needsAccount: true 但 provider 没有 account 字段：抛错，消息含插件编号', () => {
+    // FakePluginProvider 默认 needsAccount: false，需要覆盖 manifest
+    const p = new FakePluginProvider({ id: 'needs-acct', manifest: { needsAccount: true } });
+    // 此时 p.account 为 undefined，应该报错
+    expect(() => new PluginRegistry([p])).toThrow(/needs-acct/);
+  });
+
+  it('needsAccount: false 但 provider 有 account 字段：抛错，消息含插件编号', () => {
+    // 用 connector 选项（步骤 7 才会加到 FakePluginProvider）——这里先用手工对象测试注册器本身
+    const fakeConnector = {
+      authorizeUrl: () => 'https://example.com',
+      exchangeCode: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null }),
+      refresh: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null }),
+      onConnected: async () => {},
+    };
+    const p = new FakePluginProvider({ id: 'has-acct' });
+    // 手工把 account 注入到 provider 实例（manifest.needsAccount 仍为 false）
+    (p as unknown as Record<string, unknown>).account = {
+      serviceName: { zh: '测试', en: 'Test' },
+      connector: fakeConnector,
+    };
+    expect(() => new PluginRegistry([p])).toThrow(/has-acct/);
+  });
+
+  it('needsAccount: true，account 合法（serviceName 中英文都有）：不抛', () => {
+    const fakeConnector = {
+      authorizeUrl: () => 'https://example.com',
+      exchangeCode: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null }),
+      refresh: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null }),
+      onConnected: async () => {},
+    };
+    const p = new FakePluginProvider({ id: 'ok-acct', manifest: { needsAccount: true } });
+    (p as unknown as Record<string, unknown>).account = {
+      serviceName: { zh: '飞书', en: 'Feishu' },
+      connector: fakeConnector,
+    };
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('needsAccount: true，account.serviceName 缺英文：抛错，消息含插件编号', () => {
+    const fakeConnector = {
+      authorizeUrl: () => 'https://example.com',
+      exchangeCode: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null }),
+      refresh: async () => ({ accessToken: 'a', refreshToken: 'r', accessExpiresAt: new Date(), refreshExpiresAt: null, scopes: null }),
+      onConnected: async () => {},
+    };
+    const p = new FakePluginProvider({ id: 'bad-svcname', manifest: { needsAccount: true } });
+    (p as unknown as Record<string, unknown>).account = {
+      serviceName: { zh: '飞书', en: '' },
+      connector: fakeConnector,
+    };
+    expect(() => new PluginRegistry([p])).toThrow(/bad-svcname/);
+  });
+});

@@ -5,6 +5,8 @@ import { pick, type PluginProvider } from './plugin.types';
 import { PluginCardRecord } from './plugin-output';
 import { User } from '../users/entities/user.entity';
 import type { Language } from '../i18n/language';
+import { PluginNotConnectedError } from './plugin-errors';
+import { t } from '../i18n/messages';
 
 export const MAX_PLUGIN_CARDS_PER_MESSAGE = 3;
 
@@ -61,6 +63,9 @@ export class PluginChatBridge {
               }
               return JSON.stringify(result);
             } catch (e) {
+              if (e instanceof PluginNotConnectedError) {
+                return JSON.stringify({ error: t('plugin.needsConnection', { service: e.serviceName }, language) });
+              }
               const msg = e instanceof Error ? e.message : String(e);
               return JSON.stringify({ error: toolErrorText(msg, language) });
             }

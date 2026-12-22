@@ -1,18 +1,26 @@
 import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
-import { pick, type PluginManifest } from './plugin.types';
+import { pick, type ConnectionStatus, type PluginManifest } from './plugin.types';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
   needsAccount: boolean; hasDailyCard: boolean; installed: boolean;
+  /** 账号类插件按请求语言取 serviceName；非账号类插件为 null */
+  serviceName: string | null;
+  /** 账号类插件的连接状态；非账号类插件为 null */
+  connection: ConnectionStatus | null;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[];
 };
 
-// 接口形状不变：登记表的两种语言只取这一次请求的那一种
-export function toSummary(m: PluginManifest, installed: boolean, language: Language): PluginSummaryDto {
+export function toSummary(
+  m: PluginManifest,
+  installed: boolean,
+  language: Language,
+  extra?: { serviceName: string | null; connection: ConnectionStatus | null },
+): PluginSummaryDto {
   return {
     id: m.id,
     name: pick(m.name, language),
@@ -21,12 +29,19 @@ export function toSummary(m: PluginManifest, installed: boolean, language: Langu
     needsAccount: m.needsAccount,
     hasDailyCard: m.hasDailyCard,
     installed,
+    serviceName: extra?.serviceName ?? null,
+    connection: extra?.connection ?? null,
   };
 }
 
-export function toDetail(m: PluginManifest, installed: boolean, language: Language): PluginDetailDto {
+export function toDetail(
+  m: PluginManifest,
+  installed: boolean,
+  language: Language,
+  extra?: { serviceName: string | null; connection: ConnectionStatus | null },
+): PluginDetailDto {
   return {
-    ...toSummary(m, installed, language),
+    ...toSummary(m, installed, language, extra),
     description: pick(m.description, language),
     dataLocation: pick(m.dataLocation, language),
     willDo: m.willDo.map((x) => pick(x, language)),

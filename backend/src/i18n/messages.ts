@@ -84,6 +84,68 @@ export const MESSAGES = {
   'plugin.aiNews.generateButton': { zh: '生成今日新闻', en: "Get today's news" },
   'plugin.aiNews.generatedAt': { zh: '生成于 {time}', en: 'Generated at {time}' },
   'plugin.aiNews.pageNotFound': { zh: '找不到这个页面', en: 'Page not found' },
+  'plugin.connect.title': { zh: '连接{service}', en: 'Connect {service}' },
+  'plugin.connect.connected': {
+    zh: '已连接{service}，现在可以回到「我的秘书」App 了。',
+    en: '{service} connected. You can now return to the mysecretary App.',
+  },
+  'plugin.connect.denied': {
+    zh: '你在{service}里取消了授权',
+    en: 'You cancelled authorization in {service}.',
+  },
+  'plugin.connect.unavailable': {
+    zh: '{service}暂时连不上，请稍后再试',
+    en: '{service} is temporarily unavailable. Please try again later.',
+  },
+  'plugin.connect.setupFailed': {
+    zh: '在{service}里建笔记表失败，请稍后重试',
+    en: 'Failed to set up notes in {service}. Please try again later.',
+  },
+  'plugin.connect.linkExpired': {
+    zh: '链接已失效，请回到 App 重新连接',
+    en: 'The link has expired. Please return to the App to reconnect.',
+  },
+  'plugin.connect.back': { zh: '返回我的秘书', en: 'Return to mysecretary' },
+  'plugin.needsConnection': {
+    zh: '需要先在插件页连接{service}。这次没有办成，请如实告诉用户。',
+    en: "You need to connect {service} on the plugin page first. This wasn't done — tell the user truthfully.",
+  },
+  'plugin.notConnected': {
+    zh: '插件还没有连接，请先在插件页连接',
+    en: 'Plugin not connected. Please connect it first on the plugin page.',
+  },
+  'plugin.feishuNotes.title': { zh: '飞书笔记', en: 'Feishu Notes' },
+  'plugin.feishuNotes.inputPlaceholder': { zh: '写一条笔记', en: 'Write a note' },
+  'plugin.feishuNotes.submitLabel': { zh: '记下', en: 'Save' },
+  'plugin.feishuNotes.saved': { zh: '已记到飞书', en: 'Saved to Feishu' },
+  'plugin.feishuNotes.emptyState': {
+    zh: '还没有笔记，对秘书说「记一下……」试试',
+    en: 'No notes yet. Try telling your assistant “note this…”',
+  },
+  'plugin.feishuNotes.notConnected': { zh: '还没有连接飞书', en: "You haven't connected Feishu yet" },
+  'plugin.feishuNotes.needsReauth': {
+    zh: '飞书连接已失效，请重新连接',
+    en: 'Your Feishu connection has expired. Please reconnect.',
+  },
+  'plugin.feishuNotes.connectButton': { zh: '连接飞书', en: 'Connect Feishu' },
+  'plugin.feishuNotes.openInFeishu': { zh: '在飞书打开', en: 'Open in Feishu' },
+  'plugin.feishuNotes.tableMissing': {
+    zh: '笔记表找不到了，记下一条新笔记时会自动新建',
+    en: 'The notes table is missing. It will be recreated next time you save a note.',
+  },
+  'plugin.feishuNotes.tableRebuilt': {
+    zh: '原来的笔记表找不到了，已经新建了一张',
+    en: 'The original notes table was missing and has been recreated.',
+  },
+  'plugin.feishuNotes.unavailable': {
+    zh: '飞书暂时不可用，请稍后再试',
+    en: 'Feishu is temporarily unavailable. Please try again later.',
+  },
+  'plugin.feishuNotes.noSearchResults': { zh: '没有找到相关的笔记', en: 'No matching notes found.' },
+  'plugin.feishuNotes.noRecentNotes': {
+    zh: '最近 {days} 天没有笔记',
+    en: 'No notes in the past {days} days.',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

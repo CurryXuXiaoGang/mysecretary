@@ -53,7 +53,7 @@ describe.skipIf(!ds)('DELETE /users/me（真实登录守卫，线上同款 HTTP 
   });
   beforeEach(async () => {
     vi.restoreAllMocks();
-    await ds!.query('TRUNCATE auth_verification_codes, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, users RESTART IDENTITY CASCADE');
+    await ds!.query('TRUNCATE auth_verification_codes, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE');
   });
 
   async function seed(email: string): Promise<string> {
@@ -64,6 +64,19 @@ describe.skipIf(!ds)('DELETE /users/me（真实登录守卫，线上同款 HTTP 
     await ds!.query(`INSERT INTO plugin_installations (user_id, plugin_id, installed_at) VALUES ($1, 'ai-news', now())`, [id]);
     await ds!.query(
       `INSERT INTO plugin_ai_news_digests (user_id, digest_date, status, claimed_at) VALUES ($1, '2026-12-20', 'ready', now())`,
+      [id],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_connections (user_id, plugin_id, status, consented_at) VALUES ($1, 'feishu-notes', 'connected', now())`,
+      [id],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_oauth_states (state, user_id, plugin_id, code_verifier, consented_at, expires_at)
+       VALUES ($2, $1, 'feishu-notes', 'cv', now(), now() + interval '10 minutes')`,
+      [id, `state-${id}`],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_feishu_notes_targets (user_id, app_token, table_id, table_url) VALUES ($1, 'tok', 'tid', 'https://example.com')`,
       [id],
     );
     return id;
@@ -139,5 +152,31 @@ describe.skipIf(!ds)('DELETE /users/me（真实登录守卫，线上同款 HTTP 
     expect(res.status).toBe(200);
     expect(await pluginInstalls(id)).toBe(0);
     expect(await pluginDigests(id)).toBe(0);
+  });
+
+  it('注销成功：连接记录、OAuth state 和飞书表位置被清除，其他用户的不动', async () => {
+    const a = await seed('a@example.com');
+    const b = await seed('b@example.com');
+    const conns = (id: string) =>
+      ds!.query('SELECT count(*)::int AS n FROM plugin_connections WHERE user_id = $1', [id])
+        .then((r: { n: number }[]) => r[0].n);
+    const states = (id: string) =>
+      ds!.query('SELECT count(*)::int AS n FROM plugin_oauth_states WHERE user_id = $1', [id])
+        .then((r: { n: number }[]) => r[0].n);
+    const targets = (id: string) =>
+      ds!.query('SELECT count(*)::int AS n FROM plugin_feishu_notes_targets WHERE user_id = $1', [id])
+        .then((r: { n: number }[]) => r[0].n);
+
+    const res = await del(tokenFor(a));
+    expect(res.status).toBe(200);
+
+    expect(await conns(a)).toBe(0);
+    expect(await states(a)).toBe(0);
+    expect(await targets(a)).toBe(0);
+
+    // B 的数据不受影响
+    expect(await conns(b)).toBe(1);
+    expect(await states(b)).toBe(1);
+    expect(await targets(b)).toBe(1);
   });
 });

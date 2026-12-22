@@ -18,23 +18,51 @@ import { AiNewsDigestStore } from './ai-news/ai-news.digest';
 import { AiNewsGenerator, AI_NEWS_CHAT_MODEL } from './ai-news/ai-news.generator';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
 import { createChatModel } from '../chat/chat-model.factory';
+import { PluginConnection } from './entities/plugin-connection.entity';
+import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
+import { PluginConnectionService } from './plugin-connection.service';
+import { PluginOAuthController } from './plugin-oauth.controller';
+import { PLUGIN_TOKEN_CRYPTO, readTokenCrypto } from './token-crypto';
+import { FeishuNotesTarget } from './feishu-notes/entities/feishu-notes-target.entity';
+import { readFeishuConfig } from './feishu-notes/feishu.config';
+import { FeishuClient } from './feishu-notes/feishu.client';
+import { FeishuNotesTargets } from './feishu-notes/feishu-notes.targets';
+import { FeishuNotesProvider } from './feishu-notes/feishu-notes.provider';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { PluginProvider } from './plugin.types';
+import type { TokenCrypto } from './token-crypto';
+import type { FeishuConfig } from './feishu-notes/feishu.config';
 
 // 模块内部的候选来源令牌；外部不使用
 const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
+// 飞书配置令牌；外部不使用
+const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PluginInstallation, AiNewsDigest]),
+    TypeOrmModule.forFeature([
+      PluginInstallation,
+      AiNewsDigest,
+      PluginConnection,
+      PluginOAuthState,
+      FeishuNotesTarget,
+    ]),
     BillingModule,
   ],
-  controllers: [PluginsController],
+  controllers: [PluginsController, PluginOAuthController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
     PluginRuntime,
     PluginChatBridge,
+    // --- 插件连接（通用）---
+    // NestJS resolves PLUGIN_TOKEN_CRYPTO via @Inject on the last constructor param
+    PluginConnectionService,
+    {
+      provide: PLUGIN_TOKEN_CRYPTO,
+      useFactory: (config: ConfigService) => readTokenCrypto(config),
+      inject: [ConfigService],
+    },
     // --- 每日AI新闻 ---
     {
       provide: AI_NEWS_CHAT_MODEL,
@@ -71,11 +99,48 @@ const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
       useFactory: (gen: AiNewsGenerator, store: AiNewsDigestStore) => new AiNewsProvider(gen, store),
       inject: [AiNewsGenerator, AiNewsDigestStore],
     },
+    // --- 飞书笔记（配置不完整时所有提供者为 null，插件不出现在列表）---
+    {
+      provide: FEISHU_CONFIG,
+      useFactory: (config: ConfigService): FeishuConfig | null => readFeishuConfig(config),
+      inject: [ConfigService],
+    },
+    {
+      provide: FeishuClient,
+      useFactory: (
+        cfg: FeishuConfig | null,
+        crypto: TokenCrypto | null,
+        config: ConfigService,
+      ): FeishuClient | null =>
+        cfg && crypto && config.get<string>('plugins.oauth_redirect_url')
+          ? new FeishuClient(cfg)
+          : null,
+      inject: [FEISHU_CONFIG, PLUGIN_TOKEN_CRYPTO, ConfigService],
+    },
+    {
+      provide: FeishuNotesTargets,
+      useFactory: (client: FeishuClient | null, ds: DataSource): FeishuNotesTargets | null =>
+        client ? new FeishuNotesTargets(ds) : null,
+      inject: [FeishuClient, DataSource],
+    },
+    {
+      provide: FeishuNotesProvider,
+      useFactory: (
+        client: FeishuClient | null,
+        targets: FeishuNotesTargets | null,
+        cfg: FeishuConfig | null,
+      ): FeishuNotesProvider | null =>
+        client && targets && cfg ? new FeishuNotesProvider(client, targets, cfg) : null,
+      inject: [FeishuClient, FeishuNotesTargets, FEISHU_CONFIG],
+    },
     // --- 登记处 ---
     {
       provide: PLUGIN_PROVIDERS,
-      useFactory: (provider: AiNewsProvider): PluginProvider[] => [provider],
-      inject: [AiNewsProvider],
+      useFactory: (aiNews: AiNewsProvider, feishu: FeishuNotesProvider | null): PluginProvider[] => [
+        aiNews,
+        ...(feishu ? [feishu] : []),
+      ],
+      inject: [AiNewsProvider, FeishuNotesProvider],
     },
   ],
   exports: [PluginRuntime, PluginRegistry, PluginInstallationsService, PluginChatBridge],

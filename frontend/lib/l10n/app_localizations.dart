@@ -2257,6 +2257,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'打不开这个链接'**
   String get linkOpenFailed;
+
+  /// No description provided for @pluginConnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意并连接{service}'**
+  String pluginConnect(String service);
+
+  /// No description provided for @pluginConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接{service}'**
+  String pluginConnected(String service);
+
+  /// No description provided for @pluginDisconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开连接'**
+  String get pluginDisconnect;
+
+  /// No description provided for @pluginDisconnectConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开后秘书不能再读写你在{service}里的内容，已经存进去的不会被删除。要彻底取消授权，请到{service}里操作。'**
+  String pluginDisconnectConfirm(String service);
+
+  /// No description provided for @pluginNeedsReauthWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权已失效，需要重新连接{service}'**
+  String pluginNeedsReauthWarning(String service);
+
+  /// No description provided for @pluginStatusConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已连接'**
+  String get pluginStatusConnected;
+
+  /// No description provided for @pluginStatusNotConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'未连接'**
+  String get pluginStatusNotConnected;
+
+  /// No description provided for @pluginStatusNeedsReauth.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要重新连接'**
+  String get pluginStatusNeedsReauth;
 }
 
 class _AppLocalizationsDelegate

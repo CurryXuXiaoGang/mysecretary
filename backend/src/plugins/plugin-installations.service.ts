@@ -30,6 +30,7 @@ export class PluginInstallationsService {
   }
 
   // 同一事务：先删安装行，再调插件方钩子（hook 可在同一事务里删自己的表）；
+  // 无论是否安装，都清掉该用户该插件的连接和 oauth state（幂等防御）；
   // 若未安装则不调 hook，幂等成功
   async uninstall(userId: string, provider: PluginProvider): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
@@ -39,6 +40,15 @@ export class PluginInstallationsService {
       );
       // TypeORM DELETE 返回 [rows, affectedRows]
       const affected = Array.isArray(result) && typeof result[1] === 'number' ? result[1] : 0;
+      // 无论是否安装都清理（防御性，幂等）
+      await manager.query(
+        'DELETE FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
+        [userId, provider.manifest.id],
+      );
+      await manager.query(
+        'DELETE FROM plugin_oauth_states WHERE user_id = $1 AND plugin_id = $2',
+        [userId, provider.manifest.id],
+      );
       if (affected > 0) {
         await provider.onUninstall(userId, manager);
       }

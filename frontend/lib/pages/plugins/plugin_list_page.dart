@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../l10n/app_localizations.dart';
+import '../../models/plugin.dart';
 import '../../providers/plugins_provider.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/plugin_icon_view.dart';
@@ -50,7 +52,10 @@ class PluginListPage extends ConsumerWidget {
                       decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
                       child: Text(l.pluginNeedsAccount, style: AppText.micro.copyWith(color: c.textWeak)),
                     ),
-                  if (plugin.installed) ...[
+                  if (plugin.needsAccount && plugin.connection != null) ...[
+                    const SizedBox(width: 6),
+                    _connectionStatusText(plugin.connection!, l, c),
+                  ] else if (plugin.installed) ...[
                     const SizedBox(width: 6),
                     Icon(Icons.check_circle_outline, color: c.success, size: 18),
                     const SizedBox(width: 4),
@@ -68,4 +73,23 @@ class PluginListPage extends ConsumerWidget {
       }),
     );
   }
+}
+
+/// 把连接状态映射成样式化的 Text widget；文案通过 l10n 获取
+Text _connectionStatusText(
+    PluginConnection connection, AppLocalizations l, AppColors c) {
+  final String label;
+  final Color color;
+  switch (connection) {
+    case PluginConnection.connected:
+      label = l.pluginStatusConnected;
+      color = c.success;
+    case PluginConnection.needsReauth:
+      label = l.pluginStatusNeedsReauth;
+      color = c.danger;
+    case PluginConnection.none:
+      label = l.pluginStatusNotConnected;
+      color = c.textWeak;
+  }
+  return Text(label, style: AppText.caption.copyWith(color: color));
 }

@@ -55,6 +55,17 @@ function validateProviders(providers: PluginProvider[]): void {
     }
     seenIds.add(id);
     validateManifestTexts(p);
+    // needsAccount ⇔ account 必须同时为 true 或同时为 false
+    if (p.manifest.needsAccount && !p.account) {
+      throw new Error(`插件 "${id}" 声明了 needsAccount: true 但没有提供 account`);
+    }
+    if (!p.manifest.needsAccount && p.account) {
+      throw new Error(`插件 "${id}" 有 account 但 needsAccount 不为 true`);
+    }
+    // serviceName 两份语言都必须有
+    if (p.account) {
+      checkLocalized(id, 'serviceName', p.account.serviceName);
+    }
     if (p.capabilities.length > 5) {
       throw new Error(`插件 "${id}" 能力数量超过 5 项（当前 ${p.capabilities.length} 项）`);
     }

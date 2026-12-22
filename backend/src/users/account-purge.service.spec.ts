@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests'] as const;
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets'] as const;
 const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
 
 describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
@@ -17,7 +17,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, users RESTART IDENTITY CASCADE',
+      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!);
   });
@@ -68,6 +68,19 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
     await ds!.query(`INSERT INTO plugin_installations (user_id, plugin_id, installed_at) VALUES ($1, 'ai-news', now())`, [id]);
     await ds!.query(
       `INSERT INTO plugin_ai_news_digests (user_id, digest_date, status, claimed_at) VALUES ($1, '2026-12-20', 'ready', now())`,
+      [id],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_connections (user_id, plugin_id, status, consented_at) VALUES ($1, 'feishu-notes', 'connected', now())`,
+      [id],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_oauth_states (state, user_id, plugin_id, code_verifier, consented_at, expires_at)
+       VALUES ($2, $1, 'feishu-notes', 'cv', now(), now() + interval '10 minutes')`,
+      [id, `state-${id}`],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_feishu_notes_targets (user_id, app_token, table_id, table_url) VALUES ($1, 'tok', 'tid', 'https://example.com')`,
       [id],
     );
     return id;
@@ -222,6 +235,20 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(await count('plugin_installations', other)).toBe(1);
       expect(await count('plugin_ai_news_digests', other)).toBe(1);
     });
+
+    it('连接记录、OAuth state 和飞书表位置一并删除，其他用户的不动', async () => {
+      const id = await seedUser('a@example.com');
+      const other = await seedUser('b@example.com');
+
+      await service.purgeUser(id);
+
+      expect(await count('plugin_connections', id)).toBe(0);
+      expect(await count('plugin_oauth_states', id)).toBe(0);
+      expect(await count('plugin_feishu_notes_targets', id)).toBe(0);
+      expect(await count('plugin_connections', other)).toBe(1);
+      expect(await count('plugin_oauth_states', other)).toBe(1);
+      expect(await count('plugin_feishu_notes_targets', other)).toBe(1);
+    });
   });
 
   describe('purgeDeactivated（每晚补扫）', () => {
@@ -295,6 +322,16 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
 
       expect(await count('plugin_installations', legacy)).toBe(0);
       expect(await count('plugin_ai_news_digests', legacy)).toBe(0);
+    });
+
+    it('补扫：已注销账号的连接、OAuth state 和飞书表位置也被清除', async () => {
+      const legacy = await seedUser('legacy2@example.com', { status: 2 });
+
+      await service.purgeDeactivated();
+
+      expect(await count('plugin_connections', legacy)).toBe(0);
+      expect(await count('plugin_oauth_states', legacy)).toBe(0);
+      expect(await count('plugin_feishu_notes_targets', legacy)).toBe(0);
     });
   });
 });

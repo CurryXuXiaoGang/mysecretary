@@ -277,6 +277,17 @@ class ApiService implements BillingApi {
         .toList();
   }
 
+  /// 发起插件账号连接授权，返回飞书授权地址
+  Future<String> startPluginConnection(String id) async {
+    final resp = await _dio.post('/plugins/$id/connection/start');
+    return (resp.data as Map<String, dynamic>)['authorizeUrl'] as String;
+  }
+
+  /// 断开插件账号连接（幂等）
+  Future<void> disconnectPlugin(String id) async {
+    await _dio.delete('/plugins/$id/connection');
+  }
+
   // 直接删除一条日级任务。服务端说「任务已经不存在」也算成功（目标已经达到），其他错误原样抛出
   Future<void> deleteTask(String taskId) async {
     try {
