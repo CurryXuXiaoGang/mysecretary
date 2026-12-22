@@ -203,6 +203,67 @@ describe('PluginRegistry kind 和 singleLanguage', () => {
     });
     expect(() => new PluginRegistry([p])).toThrow(/缺少英文简介/);
   });
+
+  // ── 区分性测试：以下用例在 singleLanguage bypass 被去掉时必然失败 ──────────
+
+  it('singleLanguage=zh、英文图标字不合法（fake_glyph）：不抛错', () => {
+    // 如果去掉 `if (!sl || sl === 'en')` 守卫，EN_GLYPH_RE 仍会检查 en glyph → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-zh-bad-en-glyph',
+      manifest: {
+        singleLanguage: 'zh',
+        icon: { glyph: { zh: '练', en: 'fake_glyph' }, color: '#000000' },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=zh、英文简介超过 80 字符：不抛错', () => {
+    // 如果去掉 `if (!sl || sl === 'en')` 守卫，en intro 长度仍会被检查 → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-zh-long-en-intro',
+      manifest: {
+        singleLanguage: 'zh',
+        intro: { zh: '用于测试', en: 'a'.repeat(81) },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=zh、能力说明英文超过 200 字：不抛错', () => {
+    // 如果 langs 不按 singleLanguage 过滤，en cap desc 仍会超限 → 应该抛错
+    const cap = { ...makeFakeCapability('view_plan', { result: {} }), description: { zh: '说明', en: 'a'.repeat(201) } };
+    const p = new FakePluginProvider({
+      id: 'sl-zh-long-en-cap',
+      manifest: { singleLanguage: 'zh' },
+      capabilities: [cap],
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=en、中文图标字不合法（多字符 AB）：不抛错', () => {
+    // 如果去掉 `if (!sl || sl === 'zh')` 守卫，HAN_CHAR_RE 仍会检查 zh glyph → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-en-bad-zh-glyph',
+      manifest: {
+        singleLanguage: 'en',
+        icon: { glyph: { zh: 'AB', en: 'P' }, color: '#000000' },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=en、中文简介为空：不抛错', () => {
+    // 如果 checkLocalized 不按 langs 过滤，zh='' 仍会被检查 → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-en-no-zh-intro',
+      manifest: {
+        singleLanguage: 'en',
+        intro: { zh: '', en: 'Practice speaking every day' },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
 });
 
 describe('PluginRegistry 校验 needsAccount ⇔ account 一致性', () => {
