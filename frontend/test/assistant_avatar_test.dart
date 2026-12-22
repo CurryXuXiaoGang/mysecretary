@@ -66,31 +66,21 @@ void main() {
     });
 
     test('选择后写入新键，重启后还在，不改旧键，也不动用户头像', () async {
-      final c = await _container({'ai_avatar_index': 6, 'user_avatar_index': 3});
+      final c = await _container({'ai_avatar_index': 6, 'user_avatar_id': 'owner_5'});
       await c.read(avatarProvider.notifier).setAiAvatar('icon_pen');
       expect(c.read(avatarProvider).aiId, 'icon_pen');
-      expect(c.read(avatarProvider).userIndex, 3);
+      expect(c.read(avatarProvider).userId, 'owner_5');
 
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('assistant_avatar_id'), 'icon_pen');
       expect(prefs.getInt('ai_avatar_index'), 6);
-      expect(prefs.getInt('user_avatar_index'), 3);
+      expect(prefs.getString('user_avatar_id'), 'owner_5');
 
       final again = ProviderContainer();
       addTearDown(again.dispose);
       again.read(avatarProvider);
       await pumpEventQueue();
       expect(again.read(avatarProvider).aiId, 'icon_pen');
-    });
-
-    test('用户头像仍按序号保存', () async {
-      final c = await _container({'user_avatar_index': 5});
-      expect(c.read(avatarProvider).userIndex, 5);
-      await c.read(avatarProvider.notifier).setUserAvatar(9);
-      expect(c.read(avatarProvider).userIndex, 9);
-      expect(c.read(avatarProvider).aiId, 'suit_1');
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getInt('user_avatar_index'), 9);
     });
   });
 
@@ -125,7 +115,7 @@ void main() {
                 AiAvatar(size: 80),
                 AiAvatar(size: 36),
                 AiAvatar(size: 32),
-                UserAvatar(size: 32, fontSize: 22),
+                UserAvatar(size: 32),
               ]);
             }),
           ),
@@ -133,14 +123,13 @@ void main() {
       ));
       await tester.pump();
       expect(find.image(const AssetImage('assets/images/avatars/suit_1.png')), findsNWidgets(3));
-      final userBefore = find.text(avatarOptions.first.emoji);
-      expect(userBefore, findsOneWidget);
+      expect(find.image(const AssetImage('assets/images/avatars/owner_1.png')), findsOneWidget);
 
       await ref.read(avatarProvider.notifier).setAiAvatar('icon_pen');
       await tester.pump();
       expect(find.image(const AssetImage('assets/images/avatars/icon_pen.png')), findsNWidgets(3));
       expect(find.image(const AssetImage('assets/images/avatars/suit_1.png')), findsNothing);
-      expect(find.text(avatarOptions.first.emoji), findsOneWidget);
+      expect(find.image(const AssetImage('assets/images/avatars/owner_1.png')), findsOneWidget);
     });
   });
 

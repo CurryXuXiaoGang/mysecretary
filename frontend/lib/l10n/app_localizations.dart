@@ -1514,156 +1514,6 @@ abstract class AppLocalizations {
   /// **'你可以稍后在\"我的\"页面重新开启此权限'**
   String get onboardingSkipHint;
 
-  /// No description provided for @avatarProgrammer.
-  ///
-  /// In zh, this message translates to:
-  /// **'程序员'**
-  String get avatarProgrammer;
-
-  /// No description provided for @avatarDoctor.
-  ///
-  /// In zh, this message translates to:
-  /// **'医生'**
-  String get avatarDoctor;
-
-  /// No description provided for @avatarPolice.
-  ///
-  /// In zh, this message translates to:
-  /// **'警察'**
-  String get avatarPolice;
-
-  /// No description provided for @avatarChef.
-  ///
-  /// In zh, this message translates to:
-  /// **'厨师'**
-  String get avatarChef;
-
-  /// No description provided for @avatarArtist.
-  ///
-  /// In zh, this message translates to:
-  /// **'艺术家'**
-  String get avatarArtist;
-
-  /// No description provided for @avatarTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'老师'**
-  String get avatarTeacher;
-
-  /// No description provided for @avatarAstronaut.
-  ///
-  /// In zh, this message translates to:
-  /// **'宇航员'**
-  String get avatarAstronaut;
-
-  /// No description provided for @avatarSinger.
-  ///
-  /// In zh, this message translates to:
-  /// **'歌手'**
-  String get avatarSinger;
-
-  /// No description provided for @avatarBusiness.
-  ///
-  /// In zh, this message translates to:
-  /// **'商务'**
-  String get avatarBusiness;
-
-  /// No description provided for @avatarCat.
-  ///
-  /// In zh, this message translates to:
-  /// **'猫咪'**
-  String get avatarCat;
-
-  /// No description provided for @avatarDog.
-  ///
-  /// In zh, this message translates to:
-  /// **'小狗'**
-  String get avatarDog;
-
-  /// No description provided for @avatarFox.
-  ///
-  /// In zh, this message translates to:
-  /// **'狐狸'**
-  String get avatarFox;
-
-  /// No description provided for @avatarPanda.
-  ///
-  /// In zh, this message translates to:
-  /// **'熊猫'**
-  String get avatarPanda;
-
-  /// No description provided for @avatarBear.
-  ///
-  /// In zh, this message translates to:
-  /// **'小熊'**
-  String get avatarBear;
-
-  /// No description provided for @avatarKoala.
-  ///
-  /// In zh, this message translates to:
-  /// **'考拉'**
-  String get avatarKoala;
-
-  /// No description provided for @avatarLion.
-  ///
-  /// In zh, this message translates to:
-  /// **'狮子'**
-  String get avatarLion;
-
-  /// No description provided for @avatarTiger.
-  ///
-  /// In zh, this message translates to:
-  /// **'老虎'**
-  String get avatarTiger;
-
-  /// No description provided for @avatarFrog.
-  ///
-  /// In zh, this message translates to:
-  /// **'青蛙'**
-  String get avatarFrog;
-
-  /// No description provided for @avatarPenguin.
-  ///
-  /// In zh, this message translates to:
-  /// **'企鹅'**
-  String get avatarPenguin;
-
-  /// No description provided for @avatarButterfly.
-  ///
-  /// In zh, this message translates to:
-  /// **'蝴蝶'**
-  String get avatarButterfly;
-
-  /// No description provided for @avatarDragon.
-  ///
-  /// In zh, this message translates to:
-  /// **'龙'**
-  String get avatarDragon;
-
-  /// No description provided for @avatarBoy.
-  ///
-  /// In zh, this message translates to:
-  /// **'男生'**
-  String get avatarBoy;
-
-  /// No description provided for @avatarGirl.
-  ///
-  /// In zh, this message translates to:
-  /// **'女生'**
-  String get avatarGirl;
-
-  /// No description provided for @avatarWizard.
-  ///
-  /// In zh, this message translates to:
-  /// **'魔法师'**
-  String get avatarWizard;
-
-  /// No description provided for @avatarSuperhero.
-  ///
-  /// In zh, this message translates to:
-  /// **'超级英雄'**
-  String get avatarSuperhero;
-
   /// No description provided for @assistantAvatarSuit1.
   ///
   /// In zh, this message translates to:
@@ -1783,6 +1633,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'笔记本电脑'**
   String get assistantAvatarIconLaptop;
+
+  /// No description provided for @userAvatarOwner1.
+  ///
+  /// In zh, this message translates to:
+  /// **'短发'**
+  String get userAvatarOwner1;
+
+  /// No description provided for @userAvatarOwner2.
+  ///
+  /// In zh, this message translates to:
+  /// **'卷发圆框'**
+  String get userAvatarOwner2;
+
+  /// No description provided for @userAvatarOwner3.
+  ///
+  /// In zh, this message translates to:
+  /// **'齐刘海波波头'**
+  String get userAvatarOwner3;
+
+  /// No description provided for @userAvatarOwner4.
+  ///
+  /// In zh, this message translates to:
+  /// **'银发黑框'**
+  String get userAvatarOwner4;
+
+  /// No description provided for @userAvatarOwner5.
+  ///
+  /// In zh, this message translates to:
+  /// **'蓝西装'**
+  String get userAvatarOwner5;
+
+  /// No description provided for @userAvatarOwner6.
+  ///
+  /// In zh, this message translates to:
+  /// **'灰西装眼镜'**
+  String get userAvatarOwner6;
+
+  /// No description provided for @userAvatarOwner7.
+  ///
+  /// In zh, this message translates to:
+  /// **'长发浅灰西装'**
+  String get userAvatarOwner7;
+
+  /// No description provided for @userAvatarOwner8.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻领毛衣'**
+  String get userAvatarOwner8;
+
+  /// No description provided for @userAvatarOwner9.
+  ///
+  /// In zh, this message translates to:
+  /// **'墨镜'**
+  String get userAvatarOwner9;
+
+  /// No description provided for @userAvatarOwner10.
+  ///
+  /// In zh, this message translates to:
+  /// **'波波头墨镜'**
+  String get userAvatarOwner10;
+
+  /// No description provided for @userAvatarOwner11.
+  ///
+  /// In zh, this message translates to:
+  /// **'银发墨镜'**
+  String get userAvatarOwner11;
+
+  /// No description provided for @userAvatarOwner12.
+  ///
+  /// In zh, this message translates to:
+  /// **'方框墨镜'**
+  String get userAvatarOwner12;
 
   /// No description provided for @avatarPickUser.
   ///
