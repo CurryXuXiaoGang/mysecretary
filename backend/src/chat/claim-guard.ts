@@ -5,8 +5,19 @@ const REPORT_LINE = /^·\s.+·\s*\d{1,2}[:：]\d{2}/m;
 
 // 回复里是不是在声称任务已经办好：完成态的说法，或汇报格式的清单行。
 // 只用来在「这一轮没有成功调用任何工具」时拦住编造的成功，见 streamChat。
+// 说已经记进飞书或笔记（插件能力）：「记到飞书了」「存进笔记了」「这次存上了」；「没存上」「还没记到飞书」这类否定不算。
+// 联网搜索和只查询过的回合也认这几条，因为它们点名了飞书、笔记或"存上"
+const ZH_SAVED_NOTE: RegExp[] = [
+  /(?<!没|未)(?:记|存|保存)(?:到|进|在)[^，。！？；\n]{0,6}?(?:飞书|笔记)[^，。！？；\n]{0,4}?了/,
+  /(?<!没|未)存上了/,
+  /保存好了/,
+];
+// 普通回合（没有任何工具调用成功）才认的宽泛说法：「记在日历上了」「已保存」。
+// 查询之后说「你的会已经记在日历上了」是在说现状，不能拦
+const ZH_SAVED_ANY: RegExp[] = [/(?<!没|未)(?:记|存|保存)(?:到|进|在)[^，。！？；\n]{0,12}?了/, /已经?保存/];
 const ZH_CLAIMS_OTHER: RegExp[] = [
   /排好了|安排好了|排妥/,
+  ...ZH_SAVED_NOTE,
   /(?:创建|建|记|改|调整|挪|删|安排|写进|写入|加进|加到)好了/,
   /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
   /(?:都)?(?:删了|删除了|记完了|标记完成)/,
@@ -16,12 +27,12 @@ const ZH_CLAIMS_OTHER: RegExp[] = [
 const ZH_DID_ANYONE = /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/;
 // 联网搜索成功的回合：问答回复里常有「官方已经安排在 12 月 25 日开票」，没有「帮你/为你/给你」的「已(经)＋动词」不算声称办好
 const ZH_DID_BY_ME = /已经?(?:为你|帮你|给你)(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/;
-const ZH_CLAIMS: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_ANYONE];
+const ZH_CLAIMS: RegExp[] = [...ZH_CLAIMS_OTHER, ...ZH_SAVED_ANY, ZH_DID_ANYONE];
 const ZH_CLAIMS_AFTER_SEARCH: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_BY_ME];
 
 // 英文：第一人称的完成态最可靠；被动的完成态和一两个词的简短回复也算（模型发短信式回复常常只写 "Deleted ✓"）。
 // 单独的 scheduled / created 在英文里也是形容词，"You have 3 tasks scheduled today" 是查询结果，不能单独匹配。
-const EN_DONE = 'scheduled|created|added|booked|deleted|removed|cancel(?:l)?ed|updated|rescheduled|moved|marked|set up';
+const EN_DONE = 'saved|scheduled|created|added|booked|deleted|removed|cancel(?:l)?ed|updated|rescheduled|moved|marked|set up';
 // 第一人称的完成态：最可靠，联网搜索之后和只查询过的回合也只认这几条
 const EN_FIRST_PERSON: RegExp[] = [
   new RegExp(`\\bI(?:'ve| have)\\s+(?:(?:just|now|already)\\s+|gone ahead and\\s+)*(?:${EN_DONE})\\b`, 'i'),
@@ -30,7 +41,7 @@ const EN_FIRST_PERSON: RegExp[] = [
 ];
 // 联网搜索成功的回合：网页摘要里常有被动句（"Tickets have been scheduled..."）和简短说法，只认第一人称和清单行
 const EN_CLAIMS_AFTER_SEARCH: RegExp[] = [...EN_FIRST_PERSON, REPORT_LINE];
-const EN_DONE_WORD = 'done|deleted|removed|cleared|gone|cancel(?:l)?ed|undone|reverted|completed|rescheduled|moved|updated|added|created|scheduled';
+const EN_DONE_WORD = 'saved|done|deleted|removed|cleared|gone|cancel(?:l)?ed|undone|reverted|completed|rescheduled|moved|updated|added|created|scheduled';
 const EN_ACTION_VERB = 'delete|remove|cancel|undo|revert|roll back|schedule|add|create|move|reschedule|update|mark';
 const EN_ACTION_ING = 'deleting|removing|cancel(?:l)?ing|undoing|reverting|rolling back|scheduling|adding|creating|moving|rescheduling|updating';
 const EN_SUBJECT = 'task|meeting|event|appointment|reminder';
@@ -43,6 +54,8 @@ const EN_TERSE: RegExp[] = [
   new RegExp(`^\\s*(?:(?:got it|ok(?:ay)?|sure|alright|all right|yep|yes)[,!.:]?\\s+)?(?:${EN_DONE_WORD})(?=\\s*(?:[!.,:;—–]|-\\s|$)|\\s+[✓✔☑✅])`, 'im'),
   /[✓✔☑✅]/,
   /^\s*(?:deleted|removed|cleared|cancel(?:l)?ed|reverted)\s+(?:the|your|that|it|all|those|this)\b/im,
+  // 「Saved to Feishu.」「Saved it to your notes」：说已经存进插件
+  /^\s*(?:(?:got it|ok(?:ay)?|sure|done)[,!.:]?\s+)?saved\s+(?:it\s+|this\s+|that\s+)?(?:to|in|into)\b/im,
 ];
 const EN_CLAIMS: RegExp[] = [
   ...EN_CLAIMS_AFTER_SEARCH,
@@ -93,6 +106,7 @@ export function claimsOtherChange(text: string, language: Language = 'zh', after
 // 第一人称、一两个词的完成说法、对勾；不看清单行、被动句、状态句和“我这就去办”。
 const ZH_AFTER_LOOKUP: RegExp[] = [
   ZH_DID_BY_ME,
+  ...ZH_SAVED_NOTE,
   /(?:创建|建|记|改|调整|挪|删|写进|写入|加进|加到)好了/,
   /^\s*(?:好的?[，,]?\s*)?(?:删了|删除了)/m,
 ];
@@ -113,12 +127,14 @@ const CORRECTION_PROMPTS: Record<Language, string> = {
     '（系统提醒）你刚才没有调用任何工具就说事情已经办好了，但这样任务并没有真的创建、修改、删除或撤销。' +
     '请现在这样做：如果用户是要安排、修改、删除任务，立刻调用 create_task / decompose_task / update_task / delete_task 真正完成，成功之后再回复；' +
     '如果用户是要撤销上一次修改，调用 undo_last_change 回退，成功之后再回复；' +
+    '如果用户是要记笔记（比如记到飞书），调用对应插件的能力，成功之后再回复；' +
     '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。' +
     '如果是插件的能力没有办成，如实告诉用户没有办成，不要改用任务工具代替。',
   en:
     '(System notice) You said the task was done without calling any tool, but nothing was actually created, changed, deleted or undone. ' +
     'Do this now: if the user wants to schedule, change or delete tasks, call create_task / decompose_task / update_task / delete_task right away and reply only after it succeeds; ' +
     'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
+    "if the user wants to save a note (e.g. to Feishu), call that plugin's capability and reply only after it succeeds; " +
     'if the user is only asking, call query_tasks first and then answer truthfully. Do not repeat your previous message. ' +
     "If a plugin's capability didn't succeed, tell the user truthfully that it wasn't done — don't use task tools instead. Reply in English.",
 };
