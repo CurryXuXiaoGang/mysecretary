@@ -5650,6 +5650,8 @@ function getMondayDate(date: string): string {
     }
 ```
 
+文件顶部 `./recipe-model` 的类型导入加上 `AuthorPromptOutput`（`import type { AuthorPromptOutput, RecipeModel } from './recipe-model';`）。
+
 再在类里 `getPage` 存根之前加私有方法 `makeDailyCard`：
 
 ```typescript
@@ -5690,20 +5692,22 @@ private async makeDailyCard(ctx: PluginUserContext, daily: RecipeDaily): Promise
       return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
     }
 
+    // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
+    let output: AuthorPromptOutput;
     try {
-      const output = await runAuthorPrompt(
+      output = await runAuthorPrompt(
         deps.model,
         { mode: 'write', prompt: daily.prompt, material: '' },
         pkg.language,
       );
-      const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
-      await book.saveDailyContent(today, hash, text);
-      await deps.credits.consume(ctx.userId, output.outputTokens);
-      return { title: pkg.name, blocks: [{ type: 'text', text }] };
     } catch {
       await book.saveDailyContent(today, hash, '');
       return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
     }
+    const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
+    await book.saveDailyContent(today, hash, text);
+    await deps.credits.consume(ctx.userId, output.outputTokens);
+    return { title: pkg.name, blocks: [{ type: 'text', text }] };
   }
 
   // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）
