@@ -15,8 +15,14 @@ const ZH_SAVED_NOTE: RegExp[] = [
 // 普通回合（没有任何工具调用成功）才认的宽泛说法：「记在日历上了」「已保存」。
 // 查询之后说「你的会已经记在日历上了」是在说现状，不能拦
 const ZH_SAVED_ANY: RegExp[] = [/(?<!没|未)(?:记|存|保存)(?:到|进|在)[^，。！？；\n]{0,12}?了/, /已经?保存/];
+// 说已经清理、清空、清除、重置了数据（测试账户的 reset_test_account）；「没清空」这类否定不算
+const ZH_RESET_CLAIMS: RegExp[] = [
+  /(?<!没|未|不)(?:清理|清空|清除|清掉|重置)(?:好|完|干净)?了/,
+  /已经?(?:为你|帮你|给你)?(?:清理|清空|清除|重置)/,
+];
 const ZH_CLAIMS_OTHER: RegExp[] = [
   /排好了|安排好了|排妥/,
+  ...ZH_RESET_CLAIMS,
   ...ZH_SAVED_NOTE,
   /(?:创建|建|记|改|调整|挪|删|安排|写进|写入|加进|加到)好了/,
   /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
@@ -32,7 +38,7 @@ const ZH_CLAIMS_AFTER_SEARCH: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_BY_ME];
 
 // 英文：第一人称的完成态最可靠；被动的完成态和一两个词的简短回复也算（模型发短信式回复常常只写 "Deleted ✓"）。
 // 单独的 scheduled / created 在英文里也是形容词，"You have 3 tasks scheduled today" 是查询结果，不能单独匹配。
-const EN_DONE = 'saved|scheduled|created|added|booked|deleted|removed|cancel(?:l)?ed|updated|rescheduled|moved|marked|set up';
+const EN_DONE = 'saved|scheduled|created|added|booked|deleted|removed|cancel(?:l)?ed|updated|rescheduled|moved|marked|set up|cleared|wiped|reset';
 // 第一人称的完成态：最可靠，联网搜索之后和只查询过的回合也只认这几条
 const EN_FIRST_PERSON: RegExp[] = [
   new RegExp(`\\bI(?:'ve| have)\\s+(?:(?:just|now|already)\\s+|gone ahead and\\s+)*(?:${EN_DONE})\\b`, 'i'),
@@ -41,7 +47,7 @@ const EN_FIRST_PERSON: RegExp[] = [
 ];
 // 联网搜索成功的回合：网页摘要里常有被动句（"Tickets have been scheduled..."）和简短说法，只认第一人称和清单行
 const EN_CLAIMS_AFTER_SEARCH: RegExp[] = [...EN_FIRST_PERSON, REPORT_LINE];
-const EN_DONE_WORD = 'saved|done|deleted|removed|cleared|gone|cancel(?:l)?ed|undone|reverted|completed|rescheduled|moved|updated|added|created|scheduled';
+const EN_DONE_WORD = 'saved|done|deleted|removed|cleared|gone|cancel(?:l)?ed|undone|reverted|completed|rescheduled|moved|updated|added|created|scheduled|wiped|reset';
 const EN_ACTION_VERB = 'delete|remove|cancel|undo|revert|roll back|schedule|add|create|move|reschedule|update|mark';
 const EN_ACTION_ING = 'deleting|removing|cancel(?:l)?ing|undoing|reverting|rolling back|scheduling|adding|creating|moving|rescheduling|updating';
 const EN_SUBJECT = 'task|meeting|event|appointment|reminder';
@@ -106,6 +112,7 @@ export function claimsOtherChange(text: string, language: Language = 'zh', after
 // 第一人称、一两个词的完成说法、对勾；不看清单行、被动句、状态句和“我这就去办”。
 const ZH_AFTER_LOOKUP: RegExp[] = [
   ZH_DID_BY_ME,
+  ...ZH_RESET_CLAIMS,
   ...ZH_SAVED_NOTE,
   /(?:创建|建|记|改|调整|挪|删|写进|写入|加进|加到)好了/,
   /^\s*(?:好的?[，,]?\s*)?(?:删了|删除了)/m,
@@ -160,3 +167,9 @@ const HONEST_FAILURE_TEXTS: Record<Language, string> = {
 export const correctionPrompt = (language: Language): string => CORRECTION_PROMPTS[language];
 export const lookupCorrectionPrompt = (language: Language): string => LOOKUP_CORRECTION_PROMPTS[language];
 export const honestFailureText = (language: Language): string => HONEST_FAILURE_TEXTS[language];
+
+const RESET_HINTS: Record<Language, string> = {
+  zh: '如果用户是要清理、清空或重置测试数据，调用 reset_test_account，成功之后再回复。',
+  en: 'If the user wants the test data cleared or reset, call reset_test_account and reply only after it succeeds.',
+};
+export const resetCorrectionHint = (language: Language): string => RESET_HINTS[language];

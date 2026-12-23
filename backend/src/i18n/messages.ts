@@ -45,6 +45,8 @@ export const MESSAGES = {
   },
   'user.accountDeleted': { zh: '账户已注销，个人数据已清除', en: 'Account deleted. Your personal data has been erased.' },
   'testAccount.forbidden': { zh: '没有权限', en: 'Not allowed' },
+  'testAccount.resetDone': { zh: '测试数据已清空，点数已恢复到初始值', en: 'Test data cleared and points restored to the starting balance' },
+  'testAccount.syncCalendarNote': { zh: '测试账户不会写入系统日历，也不会发通知', en: 'The test account does not write to the system calendar or send notifications' },
   'user.nameInvalid': {
     zh: '名字需要 1 到 20 个字符，不能包含换行',
     en: "Names must be 1 to 20 characters and can't contain line breaks",
