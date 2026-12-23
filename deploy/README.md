@@ -420,6 +420,7 @@ deploy/admin-run-sql.sh /tmp/search-monthly.sql
    上传并重启：
 
    ```bash
+   cd /Users/cxu160/orca/workspaces/mysecretary/测试账户
    deploy/deploy.sh secrets
    deploy/restart.sh
    ```
