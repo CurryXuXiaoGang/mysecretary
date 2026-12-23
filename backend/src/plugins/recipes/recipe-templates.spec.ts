@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { recipeTemplates } from './recipe-templates';
-import { checkRecipePackage, RECIPE_COLORS } from './recipe-package';
+import { checkRecipePackage, RECIPE_COLORS, RECIPE_LIMITS } from './recipe-package';
 import type { RecipePackage, RecipeFieldType } from './recipe-package';
 
 // ─── 顺序和编号 ───────────────────────────────────────────────────────────────
@@ -197,4 +197,32 @@ describe('recipeTemplates: blank 填上基本信息后仍因无内容而不合�
       expect(result.issues.some(i => i.path === '' && i.reason.includes('ability'))).toBe(true);
     }
   });
+});
+
+// ─── 预填文字长度守卫 ─────────────────────────────────────────────────────────
+
+describe('recipeTemplates: 预填文字长度在上限以内', () => {
+  for (const lang of ['zh', 'en'] as const) {
+    it(`${lang}：每个模板的非空 when / example / 字段名都在限制以内`, () => {
+      for (const template of recipeTemplates(lang)) {
+        for (let i = 0; i < template.draft.abilities.length; i++) {
+          const a = template.draft.abilities[i];
+          const loc = `${template.id}[${lang}].abilities[${i}]`;
+          if (a.when !== '') {
+            expect(a.when.length, `${loc}.when 超出 ${RECIPE_LIMITS.when}`).toBeLessThanOrEqual(RECIPE_LIMITS.when);
+          }
+          if (a.example && a.example !== '') {
+            expect(a.example.length, `${loc}.example 超出 ${RECIPE_LIMITS.example}`).toBeLessThanOrEqual(RECIPE_LIMITS.example);
+          }
+        }
+        if (template.draft.record) {
+          for (let i = 0; i < template.draft.record.fields.length; i++) {
+            const f = template.draft.record.fields[i];
+            const loc = `${template.id}[${lang}].record.fields[${i}]`;
+            expect(f.label.length, `${loc}.label 超出 ${RECIPE_LIMITS.fieldLabel}`).toBeLessThanOrEqual(RECIPE_LIMITS.fieldLabel);
+          }
+        }
+      }
+    });
+  }
 });

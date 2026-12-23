@@ -203,10 +203,10 @@ export function recipeTemplates(language: Language): RecipeTemplate[] {
           ],
         },
         abilities: [
-          { action: 'add_record' as RecipeAction, when: 'When the user says to jot something down for later', example: 'Jot down: submit expenses' },
+          { action: 'add_record' as RecipeAction, when: 'When the user says to jot something down for later', example: 'Jot down: expenses by Friday' },
           {
             action: 'suggest_tasks' as RecipeAction,
-            when: 'When the user asks to sort inbox or schedule tasks',
+            when: 'When the user asks to sort the inbox or schedule items',
             example: 'Sort out my inbox',
             recentDays: 31,
             prompt: 'Turn these scattered notes into doable tasks, each with a short title',
