@@ -114,7 +114,7 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 配置 `user_plugins.allowed_user_ids`：编号数组，或 `["*"]` 表示所有人。App 没有现成的权限字段，新增 `GET /plugins/builder` 返回：
 
 ```json
-{ "canCreate": true, "templates": [ … ], "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"], "limits": { "plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "options": 6, "abilities": 3, "when": 60, "prompt": 500, "pool": 100, "poolItem": 200, "pageText": 500, "recentDays": 31 } }
+{ "canCreate": true, "templates": [ … ], "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"], "limits": { "plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "abilities": 3, "when": 60, "prompt": 500, "pool": 100, "poolItem": 200, "pageText": 500, "recentDays": 31 } }
 ```
 
 模板由后端给（中英文按用户语言），以后改模板不用发版。白名单只管 `POST /plugins/mine`、`PUT /plugins/mine/:id`、`POST /plugins/mine/preview`；`DELETE` 和插件的正常使用不看白名单。
@@ -123,12 +123,14 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 
 | 接口 | 作用 |
 |---|---|
-| `GET /plugins/builder` | 能不能建、模板、颜色、上限 |
+| `GET /plugins/builder` | 能不能建、模板、颜色、上限；写在 `plugins.controller.ts` 里、`@Get(':id')` 之前 |
 | `POST /plugins/mine/preview` | 按草稿生成详情、插件页、每日卡片和例句；不调模型、不扣点、不写库；模型写的地方用占位文字；记录页用两条示例记录 |
 | `POST /plugins/mine` | 新建：检查、20 个上限、生成编号、自动安装，返回编号 |
 | `GET /plugins/mine/:id` | 取插件包给编辑用（只有主人） |
-| `PUT /plugins/mine/:id` | 保存修改：检查 + 编辑规则（有记录时字段不能删、不能改类型）；改了每日卡片设置时作废当天缓存 |
+| `PUT /plugins/mine/:id` | 保存修改：检查 + 编辑规则（有记录时字段不能删、不能改类型）；当天的每日缓存不在这里删，靠第 6 条的 `settings_hash` 自动作废 |
 | `DELETE /plugins/mine/:id` | 删除插件包、安装记录、记录、缓存（一个事务） |
+
+路由位置：`plugins.controller.ts` 里有 `@Get(':id')`，任何一段文字都会被它当成插件编号（第 45 行的注释说的就是 `daily-cards` 必须写在它前面）。所以 `GET /plugins/builder` 也写在 `plugins.controller.ts`、放在 `@Get(':id')` 之前，并有测试守住。`/plugins/mine` 开头的五个接口放在新的 `user-plugins.controller.ts`：它们和现有路由的段数或请求方法都不同，自建插件编号又都以 `u-` 开头，不会撞上。
 
 目录接口 `GET /plugins` 的每一项多带 `mine: boolean`，读不出来的自建插件带 `needsFix: true`（名字、图标、简介能读出来就用，读不出来时用"读不出来的插件"占位）。
 
@@ -139,6 +141,7 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 - 前六步底部的预览在 App 里按草稿画（图标行、字段列表、例句、示例卡片），复用 `PluginIconView`、`PluginChatCardView`、`PluginBlocksView`；最后一步调 `POST /plugins/mine/preview`，显示后端生成的结果，保证和保存后一样。
 - 新控件：颜色选择（8 个圆点）、图标字输入（中文一个汉字，英文一到两个字母自动转大写，默认取名字的第一个字）。
 - 列表页：`canCreate` 时 AppBar 右上角"新建插件"；`mine` 时显示"我建的"标签，`needsFix` 时显示"需要修改"。详情页：`mine` 时多"编辑""删除"，删除用和卸载一样的内联确认块。
+- 设置 → 已安装插件页（`plugins_manage_page.dart`）保持原样：它本来就只显示名字、简介和"卸载"，"方案""需要连接账号"这些标签都不显示；自建插件在这里卸载用普通插件的提示，因为卸载确实会删它的记录。
 - 文字全部进 ARB 中英文。
 
 ### 11. 聊天规则
@@ -193,11 +196,11 @@ sequenceDiagram
 | `backend/src/plugins/recipes/recipe-model.ts` | 作者提示词单独运行 |
 | `backend/src/plugins/recipes/recipe-records.service.ts` 及两个实体 | 记录本、每日内容缓存 |
 | `backend/src/plugins/recipes/user-plugins.service.ts`、`user-plugin.entity.ts` | 增删改查、编辑规则、白名单、给 `PluginDirectory` 提供自建插件 |
-| `backend/src/plugins/recipes/user-plugins.controller.ts` | 第 9 条的六个接口 |
+| `backend/src/plugins/recipes/user-plugins.controller.ts` | 第 9 条里 `/plugins/mine` 开头的五个接口 |
 | `backend/src/plugins/plugin-directory.ts` | 异步查找 |
 | `backend/src/plugins/plugin.types.ts` | `PluginKind` 加 `recipe` |
 | `backend/src/plugins/plugin-registry.ts` | 导出单个插件可用的登记检查 |
-| `backend/src/plugins/plugins.controller.ts`、`plugin-runtime.ts`、`plugin-chat.bridge.ts`、`plugin-connection.service.ts` | 改用 `PluginDirectory` |
+| `backend/src/plugins/plugins.controller.ts`、`plugin-runtime.ts`、`plugin-chat.bridge.ts`、`plugin-connection.service.ts` | 改用 `PluginDirectory`；`plugins.controller.ts` 另加 `GET /plugins/builder`，写在 `@Get(':id')` 之前 |
 | `backend/src/plugins/dto/` | 目录项加 `mine`、`needsFix` |
 | `backend/src/plugins/plugins.module.ts` | 注册新实体、服务、控制器、`RECIPE_CHAT_MODEL` |
 | `backend/src/users/account-purge.service.ts` | 清理列表加三张表 |

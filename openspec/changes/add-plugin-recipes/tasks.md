@@ -30,9 +30,9 @@
 
 ## 6. 接口
 
-- [ ] 6.1 `GET /plugins/builder`：返回 `canCreate`、模板、8 种颜色、上限；白名单配置 `user_plugins.allowed_user_ids`（编号数组或 `["*"]`）。验证：`npx vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——白名单内外 `canCreate` 正确，`"*"` 时都为真
+- [ ] 6.1 `GET /plugins/builder`：返回 `canCreate`、模板、8 种颜色、上限（含单位 4、选项 8）；白名单配置 `user_plugins.allowed_user_ids`（编号数组或 `["*"]`）；接口写在 `plugins.controller.ts` 里、`@Get(':id')` 之前。验证：`npx vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——白名单内外 `canCreate` 正确，`"*"` 时都为真；请求 `/plugins/builder` 拿到的是 builder 内容，不是"插件不存在"
 - [ ] 6.2 新建、预览：`POST /plugins/mine/preview`（不调模型、不扣点、不写库）和 `POST /plugins/mine`（检查、20 个上限、生成编号、自动安装）；不在白名单返回无权限。验证：同一测试文件新增用例通过——规格 `plugin/builder`「不在白名单调用接口被拒」「预览不扣点」「保存后自动装上」「到 20 个上限」
-- [ ] 6.3 编辑、删除：`GET/PUT/DELETE /plugins/mine/:id`，只有主人；`PUT` 按编辑规则（有记录时字段不能删、不能改类型）并作废当天每日缓存；`DELETE` 不看白名单。验证：同一测试文件新增用例通过——规格「有记录时不能删字段」「确认后才删」（接口层：删除后插件和记录都不在）；别人的编号返回"插件不存在"
+- [ ] 6.3 编辑、删除：`GET/PUT/DELETE /plugins/mine/:id`，只有主人；`PUT` 按编辑规则（有记录时字段不能删、不能改类型），当天的每日缓存不在这里删，靠 3.1 的 `settings_hash` 自动作废；`DELETE` 不看白名单。验证：同一测试文件新增用例通过——规格「有记录时不能删字段」「确认后才删」（接口层：删除后插件和记录都不在）；别人的编号返回"插件不存在"
 
 ## 7. 聊天
 
@@ -55,5 +55,5 @@
 
 - [ ] 10.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，`openspec validate add-plugin-recipes --strict`。验证：全部成功，lint 警告数不超过 main
 - [ ] 10.2 上线配置（需要开发者）：线上配置加 `user_plugins.allowed_user_ids`（先只填开发者自己的编号），上传前先拉线上真值对比。验证：开发者确认已上传，线上 `GET /plugins/builder` 对开发者账号 `canCreate` 为真
-- [ ] 10.3 真机验收（需要开发者）：用模板建出周报起草助手（问答助手）、习惯打卡墙（打卡本）、碎片任务收集箱（收集箱）、三餐热量日记（记录本）、每日一句，用几天；秘书在该用的时候调用、记录出现在插件页且能删、每日卡片每天一张、建议任务问过才建；换不在白名单的账号看不到"新建插件"和别人的插件。验证：开发者逐条确认
+- [ ] 10.3 真机验收（需要开发者）：用模板建出周报起草助手（问答助手）、习惯打卡墙（打卡本）、碎片任务收集箱（收集箱）、三餐热量日记（记录本）、每日一句，用几天；秘书在该用的时候调用、记录出现在插件页且能删、每日卡片每天一张；说"把收集箱整理一下"时秘书先列出建议、这一轮不建任何任务，回答"第一条和第三条，明天下午"后只建这两条（规格 `chat/assistant-behavior` 的两个场景）；换不在白名单的账号看不到"新建插件"和别人的插件。验证：开发者逐条确认
 - [ ] 10.4 归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → 本变更。验证：前三个都归档后才归档本变更；归档后 `openspec validate --all` 通过
