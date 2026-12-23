@@ -215,6 +215,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             // 操作按钮区域
             if (_showingUninstallConfirm)
               _UninstallConfirmBlock(
+                isPlan: detail.summary.isPlan,
                 onCancel: _cancelUninstall,
                 onConfirm: _actionLoading ? null : _confirmUninstall,
               )
@@ -307,8 +308,10 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
 
 /// 内联卸载确认块：避免 showDialog 时产生两个 "卸载" 文本导致 find.text 歧义
 class _UninstallConfirmBlock extends StatelessWidget {
-  const _UninstallConfirmBlock({required this.onCancel, required this.onConfirm});
+  const _UninstallConfirmBlock({required this.isPlan, required this.onCancel, required this.onConfirm});
 
+  /// 方案插件不保存数据，排好的任务是用户自己的，卸载不删
+  final bool isPlan;
   final VoidCallback onCancel;
   final VoidCallback? onConfirm;
 
@@ -320,7 +323,7 @@ class _UninstallConfirmBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          l.pluginUninstallConfirm,
+          isPlan ? l.pluginUninstallConfirmPlan : l.pluginUninstallConfirm,
           style: AppText.body.copyWith(color: c.textSecondary),
         ),
         const SizedBox(height: 12),

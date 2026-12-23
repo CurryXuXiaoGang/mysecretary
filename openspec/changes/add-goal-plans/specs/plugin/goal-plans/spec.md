@@ -149,6 +149,11 @@
 
 卸载方案插件 SHALL NOT 修改或删除任何任务，目标上记的方案 SHALL 保留。卸载之后，夜间排期 SHALL 把这个目标当作普通目标对待，不再按方案排；秘书 SHALL NOT 再调用这份方案的能力，在聊天里拆解这个目标时 SHALL 按普通目标处理。用户界面语言改成和方案不同时，同样按卸载处理。重新安装之后，夜间排期 SHALL 恢复按方案排这个目标。
 
+#### Scenario: 卸载时的提示
+
+- **WHEN** 已安装方案插件的用户在它的详情页点「卸载」
+- **THEN** 确认文字 SHALL 是"卸载后不会删除已经排好的任务，之后按普通目标继续排"（英文界面为 "Uninstalling won't delete tasks already scheduled. The goal will keep being scheduled as a regular goal."），SHALL NOT 显示普通插件的"卸载后，这个插件为你保存的数据会被删除"
+
 #### Scenario: 卸载后已有任务不变
 
 - **WHEN** 用户按《表达力 12 周》建好了前 30 天的任务，然后卸载这份方案

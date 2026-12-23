@@ -276,6 +276,18 @@ void main() {
       expect(find.text('打开'), findsOneWidget);
     });
 
+    testWidgets('方案插件的卸载确认说明不会删除已经排好的任务', (tester) async {
+      final plugins = [makePluginSummary(installed: true, kind: 'plan', name: '表达力 12 周')];
+      await pumpDetail(tester, plugins,
+          detailJson: makeDetailJson(installed: true, kind: 'plan'));
+
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排'), findsOneWidget);
+      expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsNothing);
+    });
+
     testWidgets('确认卸载后按钮变回"安装"', (tester) async {
       final plugins = [makePluginSummary(installed: true)];
       final fake = _FakePluginsNotifier(plugins);

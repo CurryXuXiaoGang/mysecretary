@@ -527,6 +527,7 @@
     }
   },
   "pluginUninstallConfirm": "卸载后，这个插件为你保存的数据会被删除",
+  "pluginUninstallConfirmPlan": "卸载后不会删除已经排好的任务，之后按普通目标继续排",
   "pluginNeedsAccount": "需要连接账号",
   "pluginKindPlan": "方案",
   "pluginDataLocation": "数据存在哪",
