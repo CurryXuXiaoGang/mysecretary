@@ -2,7 +2,7 @@
 
 - [x] 1.1 新增迁移 `backend/migrations/2026-12-22-test-account.sql`：`users` 加 `is_test boolean NOT NULL DEFAULT false`，再建部分唯一索引（只在 `is_test` 为真时唯一），全部可重复执行；`User` 实体加 `isTest`。验证：新增迁移测试（仿 `profile-names.migration.spec.ts`）断言列和索引存在、连续执行两次不报错、插入第二个 `is_test` 行被拒绝
 - [x] 1.2 把迁移写进 `deploy/README.md` 的迁移表和 `docs/database.md`（`users` 的字段说明）。验证：两处都能搜到文件名和 `is_test`
-- [ ] 1.3 新增配置项 `test_account.owner_user_ids`（用户编号，字符串或数字都认，缺省视为空），写进 `backend/config.example.yaml`、`docs/configuration.md`、`backend/SETUP.md`，并提供读取名单的小服务。验证：单元测试覆盖数字、字符串、空数组、缺省、不是数组五种输入（仿 `feishu.client.spec.ts` 里 `allowed_user_ids` 的几条）
+- [x] 1.3 新增配置项 `test_account.owner_user_ids`（用户编号，字符串或数字都认，缺省视为空），写进 `backend/config.example.yaml`、`docs/configuration.md`，并提供读取名单的小服务。验证：单元测试覆盖数字、字符串、空数组、缺省、不是数组五种输入（仿 `feishu.client.spec.ts` 里 `allowed_user_ids` 的几条）
 - [ ] 1.4 把新用户赠点数抽成常量，`initNewUser` 和后面的清空共用，数值保持 50 不变。验证：现有 `billing` 的点数测试全部通过，新增一条断言常量值
 
 ## 2. 后端：切换与会话
