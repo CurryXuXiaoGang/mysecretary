@@ -1,4 +1,4 @@
-import { Controller, Get, Patch, Delete, Body, UseGuards, HttpCode } from '@nestjs/common';
+import { Controller, Get, Patch, Delete, Body, UseGuards, HttpCode, Optional, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { UsersService, UpdateSettingsDto } from './users.service';
@@ -6,12 +6,16 @@ import { User } from './entities/user.entity';
 import { t } from '../i18n/messages';
 import { currentLanguage } from '../i18n/language-context';
 import { resolveAssistantName } from './assistant-name';
+import { TestAccountOwners } from '../test-account/test-account-owners';
 
 @ApiTags('用户')
 @ApiBearerAuth()
 @Controller('users')
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    @Optional() private readonly testAccountOwners?: TestAccountOwners,
+  ) {}
 
   @Get('me')
   @ApiOperation({ summary: '获取当前用户信息' })
@@ -30,6 +34,8 @@ export class UsersController {
       sleepEndTime: user.sleepEndTime,
       workStartTime: user.workStartTime,
       workEndTime: user.workEndTime,
+      isTestAccount: user.isTest === true,
+      canUseTestAccount: user.isTest !== true && (this.testAccountOwners?.includes(user.id) ?? false),
       createdAt: user.createdAt,
     };
   }
@@ -59,6 +65,7 @@ export class UsersController {
   @HttpCode(200)
   @ApiOperation({ summary: '注销账户' })
   async deactivate(@CurrentUser() user: User) {
+    if (user.isTest) throw new ForbiddenException(t('testAccount.forbidden'));
     await this.usersService.deactivate(user.id);
     return { success: true, message: t('user.accountDeleted') };
   }

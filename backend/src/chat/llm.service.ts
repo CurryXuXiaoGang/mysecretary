@@ -27,7 +27,9 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt } from './claim-guard';
+import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint } from './claim-guard';
+import { TestAccountService } from '../test-account/test-account.service';
+import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
 import { t } from '../i18n/messages';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
 import { audienceOf } from '../plugins/plugin.types';
@@ -49,8 +51,8 @@ const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub
   },
 };
 
-// 会改动任务的工具；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
-const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change']);
+// 会改动数据的工具（含测试账户的清空）；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
+const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change', RESET_TEST_ACCOUNT_TOOL]);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -111,6 +113,7 @@ export class LlmService {
     private readonly creditService: CreditService,
     @Optional() private readonly pluginBridge?: PluginChatBridge,
     @Optional() private readonly goalPlanCatalog?: GoalPlanCatalog,
+    @Optional() private readonly testAccount?: TestAccountService,
     // private readonly robotService: RobotService;
     // private readonly armService: ArmService;
     // private readonly cameraService: CameraService;
@@ -385,6 +388,8 @@ export class LlmService {
 
     const syncCalendarTool = tool(
       async () => {
+        // 测试账户不写系统日历，不能让模型说「会自动同步」
+        if (user.isTest) return JSON.stringify({ done: true, message: t('testAccount.syncCalendarNote', undefined, language) });
         return JSON.stringify({ done: true, message: '客户端会在本次对话结束后自动同步到系统日历，无需手动操作' });
       },
       {
@@ -526,7 +531,25 @@ export class LlmService {
     const baseTools = [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
     const tools = this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
     const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards, language) ?? [];
-    return [...tools, ...pluginTools];
+    const testAccount = this.testAccount;
+    const resetTools =
+      user.isTest && testAccount
+        ? [
+            tool(
+              async () => {
+                await testAccount.reset(userId);
+                return JSON.stringify({ done: true, message: t('testAccount.resetDone', undefined, language) });
+              },
+              {
+                name: RESET_TEST_ACCOUNT_TOOL,
+                description:
+                  '清空测试账户的全部数据（聊天、任务、已装插件等），并把资料和点数恢复成初始值。只在用户明确要求清理、清空或重置数据时调用；用户只是想删个别任务或消息时不要调用，那种情况用 delete_task。',
+                schema: z.object({}),
+              },
+            ),
+          ]
+        : [];
+    return [...tools, ...resetTools, ...pluginTools];
   }
 
   buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ResolvedPageContext, plugins: PluginProvider[] = []): string {
@@ -622,7 +645,8 @@ export class LlmService {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
-          messages.push(new HumanMessage(noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)));
+          const hint = user.isTest ? resetCorrectionHint(language) : '';
+          messages.push(new HumanMessage((noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)) + hint));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');

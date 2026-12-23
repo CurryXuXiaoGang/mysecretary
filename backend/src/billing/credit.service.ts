@@ -7,6 +7,9 @@ import { CreditTransaction } from './entities/credit-transaction.entity';
 const TOKENS_PER_POINT = 4500;
 const SEARCH_RESERVE_MILLI = 1000; // 扣完搜索费后至少剩 1 点，留给这条回复本身
 
+// 新用户注册赠送的点数；测试账户清空时恢复到同一个数
+export const NEW_USER_GIFT_POINTS = 50;
+
 @Injectable()
 export class CreditService {
   constructor(
@@ -122,7 +125,29 @@ export class CreditService {
   async initNewUser(userId: string): Promise<void> {
     const exists = await this.creditsRepo.findOne({ where: { userId } });
     if (exists) return;
-    await this.topUp(userId, 50, 'gift_new_user');
+    await this.topUp(userId, NEW_USER_GIFT_POINTS, 'gift_new_user');
+  }
+
+  // 把余额直接设成指定毫点数并记一条流水（差额为 0 不记）；必须在调用方的事务里执行
+  async setBalance(
+    userId: string,
+    milliPoints: number,
+    reason: 'test_account_reset',
+    manager: EntityManager,
+  ): Promise<void> {
+    const rows: Array<{ balance: string }> = await manager.query(
+      'SELECT balance FROM user_credits WHERE user_id = $1 FOR UPDATE',
+      [userId],
+    );
+    const before = rows.length > 0 ? Number(rows[0].balance) : 0;
+    await manager.query(
+      `INSERT INTO user_credits (user_id, balance) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET balance = $2, updated_at = NOW()`,
+      [userId, milliPoints],
+    );
+    const delta = milliPoints - before;
+    if (delta === 0) return;
+    await manager.save(CreditTransaction, { userId, deltaMilliPoints: delta, reason, balanceAfter: milliPoints });
   }
 
   async getBalance(userId: string): Promise<{ balance: number; estimatedReplies: number }> {

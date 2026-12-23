@@ -32,6 +32,7 @@ export class PluginRuntime {
       timezone: user.timezone || 'Asia/Shanghai',
       language: currentLanguage(),
       now: new Date(),
+      isTestAccount: user.isTest === true,
     };
     if (provider?.account && this.connections) {
       const statusMap = await this.connections.statusFor(user.id, [provider.manifest.id]);
@@ -43,11 +44,11 @@ export class PluginRuntime {
 
   async installedProviders(user: User): Promise<PluginProvider[]> {
     const installedIds = await this.installations.installedIds(user.id);
-    return this.registry.availableTo(audienceOf(user)).filter(p => installedIds.has(p.manifest.id));
+    return this.registry.availableTo(audienceOf(user), user.isTest === true).filter(p => installedIds.has(p.manifest.id));
   }
 
   async getPage(user: User, pluginId: string, name: string): Promise<PluginPage> {
-    const provider = this.registry.getAvailable(pluginId, audienceOf(user)); // 不存在抛 PluginNotFoundError
+    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true); // 不存在抛 PluginNotFoundError
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
@@ -70,7 +71,7 @@ export class PluginRuntime {
   }
 
   async handleAction(user: User, pluginId: string, req: PluginActionRequest): Promise<PluginActionResult> {
-    const provider = this.registry.getAvailable(pluginId, audienceOf(user));
+    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true);
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }

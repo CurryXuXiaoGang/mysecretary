@@ -47,8 +47,10 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final plugins = await _api.getPlugins();
+      if (!mounted) return; // 异步回来时 notifier 已被 dispose（切换账户 / 容器销毁）
       state = PluginsState(plugins: plugins);
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(loading: false, error: e.toString());
     }
   }
@@ -84,7 +86,8 @@ final pluginsProvider = StateNotifierProvider<PluginsNotifier, PluginsState>((re
   final notifier = PluginsNotifier();
   // 插件名和简介是服务端按语言给的，切换语言后重新拉一次目录
   ref.listen<String>(languageProvider.select((s) => s.code), (previous, next) {
-    if (previous != null && previous != next) Future.microtask(notifier.load);
+    // mounted 检查在 microtask 内部，避免 pluginsProvider 被 invalidate 后旧 notifier 已 dispose
+    if (previous != null && previous != next) Future.microtask(() { if (notifier.mounted) notifier.load(); });
   });
   return notifier;
 });

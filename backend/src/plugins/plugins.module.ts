@@ -13,6 +13,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { BillingModule } from '../billing/billing.module';
+import { TestAccountOwnersModule } from '../test-account/test-account-owners.module';
 import { CreditService } from '../billing/credit.service';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { AiNewsDigest } from './ai-news/entities/ai-news-digest.entity';
@@ -52,6 +53,7 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
       FeishuNotesTarget,
     ]),
     BillingModule,
+    TestAccountOwnersModule,
   ],
   controllers: [PluginsController, PluginOAuthController],
   providers: [

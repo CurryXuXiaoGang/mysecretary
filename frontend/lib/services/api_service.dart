@@ -26,12 +26,20 @@ class ApiService implements BillingApi {
   HttpClientAdapter? _adapter;
   void Function()? _on402;
   void Function()? _onSessionExpired;
+  void Function()? _onTestSessionLost;
 
   // onSessionExpired：刷新 token 被后端明确拒绝（过期、改密、账号失效）时调用，用来把界面带回登录页
+  // onTestSessionLost：测试账户的刷新令牌被拒绝时，已经把我的令牌换回来了，用来让界面回到我的账户
   // httpClientAdapter 只给测试用：让测试假装服务端
-  void init({void Function()? on402, void Function()? onSessionExpired, HttpClientAdapter? httpClientAdapter}) {
+  void init({
+    void Function()? on402,
+    void Function()? onSessionExpired,
+    void Function()? onTestSessionLost,
+    HttpClientAdapter? httpClientAdapter,
+  }) {
     _on402 = on402;
     _onSessionExpired = onSessionExpired;
+    _onTestSessionLost = onTestSessionLost;
     _adapter = httpClientAdapter;
     _dio = Dio(BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
@@ -91,8 +99,13 @@ class ApiService implements BillingApi {
     } on DioException catch (e) {
       // 只有后端明确拒绝（401）才算会话失效；断网、超时这类错误不清 token、也不踢下线
       if (e.response?.statusCode == 401) {
-        await logout();
-        _onSessionExpired?.call();
+        // 测试账户的会话失效：换回我的令牌，不当作退出登录
+        if (await leaveTestMode()) {
+          _onTestSessionLost?.call();
+        } else {
+          await logout();
+          _onSessionExpired?.call();
+        }
       }
       return false;
     } catch (_) {
@@ -107,6 +120,37 @@ class ApiService implements BillingApi {
 
   Future<void> logout() async {
     await _storage.deleteAll();
+  }
+
+  static const _ownerAccessKey = 'owner_access_token';
+  static const _ownerRefreshKey = 'owner_refresh_token';
+
+  // 切到测试账户：先另存我的令牌，再换上测试令牌（中途出错时我的令牌不会丢）
+  Future<void> enterTestMode(String testAccess, String testRefresh) async {
+    final access = await _storage.read(key: 'access_token');
+    final refresh = await _storage.read(key: 'refresh_token');
+    if (access != null) await _storage.write(key: _ownerAccessKey, value: access);
+    if (refresh != null) await _storage.write(key: _ownerRefreshKey, value: refresh);
+    await saveTokens(testAccess, testRefresh);
+  }
+
+  // 本机有没有另存的「我的」令牌；没有就没法切回
+  Future<bool> hasOwnerTokens() async => (await _storage.read(key: _ownerRefreshKey)) != null;
+
+  // 切回我的账户：把另存的令牌换回来并删掉另存的副本；没有另存的令牌时什么也不改，返回 false
+  Future<bool> leaveTestMode() async {
+    final refresh = await _storage.read(key: _ownerRefreshKey);
+    if (refresh == null) return false;
+    final access = await _storage.read(key: _ownerAccessKey);
+    if (access != null) {
+      await _storage.write(key: 'access_token', value: access);
+    } else {
+      await _storage.delete(key: 'access_token');
+    }
+    await _storage.write(key: 'refresh_token', value: refresh);
+    await _storage.delete(key: _ownerAccessKey);
+    await _storage.delete(key: _ownerRefreshKey);
+    return true;
   }
 
   // 语音转写走 WebSocket，不经过 dio 的拦截器，需要自己取令牌、自己刷新
@@ -164,6 +208,16 @@ class ApiService implements BillingApi {
 
   Future<void> deleteAccount() async {
     await _dio.delete('/users/me');
+  }
+
+  // 名单内的用户换测试账户的令牌；响应和登录同形
+  Future<Map<String, dynamic>> switchToTestAccount() async {
+    final resp = await _dio.post('/test-account/switch');
+    return resp.data as Map<String, dynamic>;
+  }
+
+  Future<void> resetTestAccount() async {
+    await _dio.post('/test-account/reset');
   }
 
   // 意见反馈：服务端先存库，再由后台任务同步成 GitHub Issue，所以这里成功只代表「已收到」

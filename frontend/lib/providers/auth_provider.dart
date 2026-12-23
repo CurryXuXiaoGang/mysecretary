@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
@@ -5,6 +6,8 @@ import '../models/user.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
+import '../services/test_mode.dart';
+import 'account_reset.dart';
 
 class AuthState {
   final AppUser? user;
@@ -24,11 +27,14 @@ class AuthState {
 }
 
 class AuthNotifier extends StateNotifier<AuthState> {
-  AuthNotifier({Future<void> Function()? onSignedOut})
+  AuthNotifier({Future<void> Function()? onSignedOut, void Function(bool includeChat)? onAccountChanged})
       : _onSignedOut = onSignedOut ?? TaskReminderScheduler.shared.clearAll,
+        _onAccountChanged = onAccountChanged,
         super(const AuthState());
 
   final Future<void> Function() _onSignedOut;
+  // 切换账户或清空之后，让用户相关的界面状态重新加载；includeChat 为假时聊天已经刷新过
+  final void Function(bool includeChat)? _onAccountChanged;
 
   final _api = ApiService();
   static const _channel = MethodChannel('com.example.mysecretary/speech');
@@ -53,12 +59,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       if (await _api.hasValidToken()) {
         final user = await _api.getMe();
+        TestMode.active = user.isTestAccount;
         state = AuthState(user: user);
         await _syncTimezoneIfNeeded(user);
       } else {
+        TestMode.active = false;
         state = const AuthState();
       }
     } catch (_) {
+      TestMode.active = false;
       state = const AuthState();
     }
   }
@@ -97,13 +106,66 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   Future<void> logout() async {
     await _api.logout();
+    TestMode.active = false;
     state = const AuthState();
     await _onSignedOut();
   }
 
   // 刷新 token 被后端拒绝：本地令牌已由 ApiService 清掉，这里把登录态也置空
   void sessionExpired() {
+    TestMode.active = false;
     state = const AuthState();
+  }
+
+  // 名单内的用户：切到测试账户。失败时本地令牌和状态都不动
+  Future<bool> switchToTestAccount() async {
+    try {
+      final resp = await _api.switchToTestAccount();
+      await _api.enterTestMode(resp['accessToken'] as String, resp['refreshToken'] as String);
+      TestMode.active = true;
+      state = AuthState(user: AppUser.fromJson(resp['user'] as Map<String, dynamic>));
+      _onAccountChanged?.call(true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // 切回我的账户：令牌在本地换回，随后重新加载我的资料；没有另存的令牌时返回 false
+  Future<bool> switchBack() async {
+    if (!await _api.leaveTestMode()) return false;
+    TestMode.active = false;
+    await checkAuth();
+    _onAccountChanged?.call(true);
+    return true;
+  }
+
+  // 清空成功之后：重新取资料（昵称、秘书名字都恢复了），用户相关状态重新加载
+  Future<void> resetTestData() async {
+    await _api.resetTestAccount();
+    await refreshProfile();
+    _onAccountChanged?.call(true);
+  }
+
+  // 聊天里的 reset_test_account 成功之后：聊天已经刷新过，不再重建聊天
+  Future<void> afterTestDataReset() async {
+    await refreshProfile();
+    _onAccountChanged?.call(false);
+  }
+
+  // 测试账户的会话失效，ApiService 已经把我的令牌换回来了
+  void testSessionLost() {
+    TestMode.active = false;
+    unawaited(checkAuth().then((_) => _onAccountChanged?.call(true)));
+  }
+
+  // 尽力而为地重新取资料；失败就保留现有的
+  Future<void> refreshProfile() async {
+    try {
+      final user = await _api.getMe();
+      TestMode.active = user.isTestAccount;
+      state = state.copyWith(user: user);
+    } catch (_) {}
   }
 
   Future<void> updateSettings(Map<String, dynamic> settings) async {
@@ -127,5 +189,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier();
+  return AuthNotifier(onAccountChanged: (includeChat) => resetUserScopedState(ref, includeChat: includeChat));
 });
+
+// 本机有没有另存的「我的」令牌：没有的话，测试账户里不能显示「切回我的账户」
+final ownerTokensProvider = FutureProvider.autoDispose<bool>((ref) => ApiService().hasOwnerTokens());
