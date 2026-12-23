@@ -21,4 +21,64 @@ class LoggedInAuth extends AuthNotifier {
 
   @override
   Future<void> updateSettings(Map<String, dynamic> settings) async {}
+
+  @override
+  Future<void> refreshProfile() async {}
+}
+
+AppUser testAccountUser({bool isTest = false, bool canUse = false, String? nickname}) => AppUser(
+      id: '1',
+      nickname: nickname ?? (isTest ? '测试账户' : '小明'),
+      timezone: 'Asia/Shanghai',
+      voiceReplyEnabled: true,
+      nightSummaryTime: '21:00:00',
+      morningGreetingTime: '07:00:00',
+      sleepStartTime: '23:00',
+      sleepEndTime: '07:00',
+      workStartTime: '09:00',
+      workEndTime: '18:00',
+      isTestAccount: isTest,
+      canUseTestAccount: canUse,
+    );
+
+// 记下切换、切回、清空、退出被调用了几次；switchBackResult 控制切回是否成功
+class FakeAccountAuth extends AuthNotifier {
+  FakeAccountAuth(AppUser user, {this.switchBackResult = true}) {
+    state = AuthState(user: user);
+  }
+
+  final bool switchBackResult;
+  int switchCalls = 0;
+  int backCalls = 0;
+  int resetCalls = 0;
+  int logoutCalls = 0;
+
+  @override
+  Future<bool> switchToTestAccount() async {
+    switchCalls++;
+    return true;
+  }
+
+  @override
+  Future<bool> switchBack() async {
+    backCalls++;
+    return switchBackResult;
+  }
+
+  @override
+  Future<void> resetTestData() async {
+    resetCalls++;
+  }
+
+  @override
+  Future<void> refreshProfile() async {}
+
+  @override
+  Future<void> updateSettings(Map<String, dynamic> settings) async {}
+
+  @override
+  Future<void> logout() async {
+    logoutCalls++;
+    state = const AuthState();
+  }
 }

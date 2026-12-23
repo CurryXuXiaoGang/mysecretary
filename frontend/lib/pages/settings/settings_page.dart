@@ -87,6 +87,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     if (user == null) return const SizedBox();
     final c = context.colors;
     final l = context.l10n;
+    // 默认当作有：避免令牌还没读出来时「切回我的账户」闪一下又变成「退出登录」
+    final hasOwnerTokens = ref.watch(ownerTokensProvider).valueOrNull ?? true;
 
     return Scaffold(
       body: CustomScrollView(
@@ -236,10 +238,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                         title: l.settingsLanguage,
                         subtitle: languageSelfName(ref.watch(languageProvider).code),
                         onTap: () => showLanguageSheet(context)),
-                    _buildNavTile(icon: Icons.calendar_month_rounded,
-                        title: l.settingsCalendarPermission, subtitle: l.settingsCalendarPermissionHint,
-                        onTap: () => openAppSettings()),
-                    _buildReminderTile(context),
+                    // 这两个设置是整台手机共用的，测试模式不写日历、不发通知，不能让测试账户去动它们
+                    if (user.isTestAccount)
+                      _buildNoteTile(l.settingsTestNoDeviceEffects)
+                    else ...[
+                      _buildNavTile(icon: Icons.calendar_month_rounded,
+                          title: l.settingsCalendarPermission, subtitle: l.settingsCalendarPermissionHint,
+                          onTap: () => openAppSettings()),
+                      _buildReminderTile(context),
+                    ],
                   ]),
                   const SizedBox(height: 12),
 
@@ -257,10 +264,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                   const SizedBox(height: 12),
 
                   _buildSection(context, l.settingsSectionAccount, [
-                    _buildNavTile(icon: Icons.logout_rounded,
-                        title: l.settingsLogout, onTap: _logout),
-                    _buildNavTile(icon: Icons.delete_forever_rounded,
-                        title: l.settingsDeleteAccount, danger: true, onTap: _deleteAccount),
+                    if (user.isTestAccount) ...[
+                      // 本机没有另存的令牌时没法切回，给「退出登录」，免得困在测试账户里
+                      if (hasOwnerTokens)
+                        _buildNavTile(icon: Icons.swap_horiz_rounded,
+                            title: l.settingsSwitchBack, onTap: _switchBack)
+                      else
+                        _buildNavTile(icon: Icons.logout_rounded,
+                            title: l.settingsLogout, onTap: _logout),
+                      _buildNavTile(icon: Icons.cleaning_services_rounded,
+                          title: l.settingsResetTestData, danger: true, onTap: _resetTestData),
+                    ] else ...[
+                      if (user.canUseTestAccount)
+                        _buildNavTile(icon: Icons.swap_horiz_rounded,
+                            title: l.settingsSwitchToTest, onTap: _switchToTest),
+                      _buildNavTile(icon: Icons.logout_rounded,
+                          title: l.settingsLogout, onTap: _logout),
+                      _buildNavTile(icon: Icons.delete_forever_rounded,
+                          title: l.settingsDeleteAccount, danger: true, onTap: _deleteAccount),
+                    ],
                   ]),
                   const SizedBox(height: 32),
                 ],
@@ -547,5 +569,57 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     if (!mounted) return;
     await ref.read(authProvider.notifier).logout();
     if (mounted) context.go('/login');
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _switchToTest() async {
+    final ok = await ref.read(authProvider.notifier).switchToTestAccount();
+    if (!mounted) return;
+    if (ok) {
+      context.go('/chat');
+    } else {
+      _snack(context.l10n.settingsSwitchFailed);
+    }
+  }
+
+  Future<void> _switchBack() async {
+    final ok = await ref.read(authProvider.notifier).switchBack();
+    if (!mounted) return;
+    if (ok) {
+      context.go('/chat');
+    } else {
+      _snack(context.l10n.settingsSwitchFailed);
+    }
+  }
+
+  Future<void> _resetTestData() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.l10n.settingsResetTestData),
+        content: Text(ctx.l10n.settingsResetTestConfirm),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.l10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.l10n.settingsResetTestAction)),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      await ref.read(authProvider.notifier).resetTestData();
+      if (mounted) _snack(context.l10n.settingsResetTestDone);
+    } catch (_) {
+      if (mounted) _snack(context.l10n.settingsResetTestFailed);
+    }
+  }
+
+  Widget _buildNoteTile(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Text(text, style: AppText.caption.copyWith(color: context.colors.textWeak)),
+    );
   }
 }

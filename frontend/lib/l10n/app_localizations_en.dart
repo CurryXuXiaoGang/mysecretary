@@ -593,6 +593,43 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTopUp => 'Top up';
 
   @override
+  String get testBannerText => 'Test account · cleared daily at 04:00';
+
+  @override
+  String get testBannerSwitchBack => 'Back to my account';
+
+  @override
+  String get settingsSwitchToTest => 'Switch to test account';
+
+  @override
+  String get settingsSwitchBack => 'Back to my account';
+
+  @override
+  String get settingsResetTestData => 'Clear test data';
+
+  @override
+  String get settingsResetTestConfirm =>
+      'Chats, tasks and installed plugins in the test account will be deleted and points restored to the starting balance. Clear now?';
+
+  @override
+  String get settingsResetTestAction => 'Clear';
+
+  @override
+  String get settingsResetTestDone => 'Test data cleared';
+
+  @override
+  String get settingsResetTestFailed =>
+      'Couldn\'t clear. Please try again later.';
+
+  @override
+  String get settingsSwitchFailed =>
+      'Couldn\'t switch. Please try again later.';
+
+  @override
+  String get settingsTestNoDeviceEffects =>
+      'The test account doesn\'t write to your calendar or send notifications';
+
+  @override
   String get settingsDeleteWarning =>
       'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?';
 

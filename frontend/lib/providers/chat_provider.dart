@@ -3,6 +3,7 @@ import '../models/chat_context.dart';
 import '../models/chat_message.dart';
 import '../models/plugin_page.dart';
 import '../services/api_service.dart';
+import 'auth_provider.dart';
 import 'calendar_provider.dart';
 
 typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content, {int inputType, ChatContext? context});
@@ -67,12 +68,14 @@ class ChatState {
 }
 
 class ChatNotifier extends StateNotifier<ChatState> {
-  ChatNotifier({this.onMessageDone, ChatSendStream? sendStream})
+  ChatNotifier({this.onMessageDone, this.onTestAccountReset, ChatSendStream? sendStream})
       : _sendStream = sendStream ?? ApiService().sendMessage,
         super(const ChatState());
 
   final _api = ApiService();
   final Future<void> Function()? onMessageDone;
+  // 测试账户在聊天里说「清理数据」、reset_test_account 成功之后，让点数、日历、插件重新加载
+  final Future<void> Function()? onTestAccountReset;
   final ChatSendStream _sendStream;
 
   Future<void> loadHistory({bool refresh = false}) async {
@@ -118,6 +121,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     );
 
     String accumulated = '';
+    var testAccountReset = false;
     try {
       await for (final chunk in _sendStream(content, inputType: inputType, context: context)) {
         final type = chunk['type'];
@@ -127,6 +131,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
         } else if (type == 'status') {
           final message = chunk['message'] as String?;
           if (message != null && message.isNotEmpty) state = state.copyWith(statusMessage: message);
+        } else if (type == 'tool_result') {
+          // 服务端只在工具成功执行后才下发 tool_result
+          if (chunk['tool'] == 'reset_test_account') testAccountReset = true;
         } else if (type == 'error') {
           final code = chunk['code'] as String?;
           state = state.copyWith(
@@ -150,6 +157,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
           );
           await loadHistory(refresh: true);
           await onMessageDone?.call();
+          if (testAccountReset) await onTestAccountReset?.call();
           return;
         }
       }
@@ -208,5 +216,6 @@ final chatProvider = StateNotifierProvider<ChatNotifier, ChatState>((ref) {
     onMessageDone: () async {
       await ref.read(calendarProvider.notifier).syncToday();
     },
+    onTestAccountReset: () => ref.read(authProvider.notifier).afterTestDataReset(),
   );
 });

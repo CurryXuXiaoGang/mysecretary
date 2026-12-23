@@ -1,8 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Language } from '../i18n/language';
 import type { Localized, PluginAudience, PluginProvider } from './plugin.types';
 import { PLUGIN_PROVIDERS } from './plugin.types';
 import { PluginNotFoundError } from './plugin-errors';
+import { TestAccountOwners } from '../test-account/test-account-owners';
 
 const PLUGIN_ID_RE = /^[a-z0-9-]{1,40}$/;
 const CAPABILITY_NAME_RE = /^[a-z][a-z0-9_]{0,30}$/;
@@ -107,19 +108,28 @@ function validateProviders(providers: PluginProvider[]): void {
 
 @Injectable()
 export class PluginRegistry {
-  constructor(@Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[]) {
+  constructor(
+    @Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[],
+    @Optional() private readonly testAccountOwners?: TestAccountOwners,
+  ) {
     validateProviders(providers);
   }
 
   all(): PluginProvider[] { return this.providers; }
 
-  availableTo(audience: PluginAudience): PluginProvider[] {
+  // 测试账户能看到主人名单里任一人能看到的插件，不需要把它的编号手填进各插件自己的名单
+  availableTo(audience: PluginAudience, isTestAccount = false): PluginProvider[] {
+    if (isTestAccount) {
+      const ownerIds = this.testAccountOwners?.all() ?? [];
+      return this.providers.filter(p => !p.isAvailableTo
+        || ownerIds.some(userId => p.isAvailableTo!({ userId, language: audience.language })));
+    }
     return this.providers.filter(p => !p.isAvailableTo || p.isAvailableTo(audience));
   }
 
   // 不存在或对该用户不可用时抛 PluginNotFoundError
-  getAvailable(id: string, audience: PluginAudience): PluginProvider {
-    const provider = this.availableTo(audience).find(p => p.manifest.id === id);
+  getAvailable(id: string, audience: PluginAudience, isTestAccount = false): PluginProvider {
+    const provider = this.availableTo(audience, isTestAccount).find(p => p.manifest.id === id);
     if (!provider) throw new PluginNotFoundError();
     return provider;
   }

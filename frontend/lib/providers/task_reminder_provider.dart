@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/task.dart';
 import '../services/api_service.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
+import '../services/test_mode.dart';
 
 final pendingTaskOpenProvider = StateProvider<String?>((ref) => null);
 
@@ -40,6 +41,7 @@ class ReminderStatusNotifier extends StateNotifier<ReminderStatus> {
   }
 
   Future<void> _reschedule() async {
+    if (TestMode.active) return;
     try {
       await _scheduler.reschedule(await _fetchUpcoming());
     } catch (e) {

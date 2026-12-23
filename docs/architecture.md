@@ -84,6 +84,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 |---|---|
 | 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外；博客服务器带服务密钥时按它转交的访客 IP 计数，见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」） |
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
+| 测试账户 | `POST /test-account/switch`、`POST /test-account/reset`（都要登录；切换要求调用者在 `test_account.owner_user_ids` 名单里，清空只有测试账户自己能调；规格见 `auth/test-account`、`user/test-account-reset`） |
 | 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号）、`GET /chat/messages?before_id=&limit=` |
 | 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
 | 日历同步 | `POST /calendar-sync/ack` |
@@ -270,3 +271,9 @@ flowchart LR
 - 日志：`aws logs tail /ecs/mysecretary --since 30m --follow`。云端后端的日志是单行 JSON（任务定义里设了 `LOG_FORMAT=json`；本地开发不设，仍是彩色文本），读法见 [`deploy/README.md`](../deploy/README.md) 的「看日志」。
 - 告警（邮件）：连不上支付宝、退款失败或卡住；月度预算（实际超 80% 或预测超 100%）；开了错误分诊的话还有分诊本身出错、当日新 Issue 达上限。
 - 费用约 **71 美元/月**（ALB 约 18、公网 IPv4 约 11、Fargate 约 18、RDS 约 21、密钥约 1）。不用时 `deploy/teardown.sh` 可停掉全部费用。明细见 [`deploy/README.md`](../deploy/README.md)。
+
+## 8. 测试账户（作者自用）
+
+测试账户是 `users` 表里 `is_test` 为真的一行（全库至多一行），没有邮箱和密码，只能经 `POST /test-account/switch` 进入：调用者要在配置项 `test_account.owner_user_ids` 的名单里。客户端切换时把「我的」令牌另存在 secure storage 的 `owner_access_token`、`owner_refresh_token`，换上测试令牌；切回时本地换回，不需要联网。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。
+
+数据每天 04:00 整号清空，也可以在测试账户的聊天里说「清理数据」（`reset_test_account` 工具）或在「我的」页点「清空测试数据」。清空复用注销用的个人数据表清单，保留飞书连接和笔记表位置，点数恢复到新用户的初始值。夜间排期不处理测试账户。设计见 `openspec/changes/add-test-account/design.md`，归档后见 `openspec/specs/auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`。

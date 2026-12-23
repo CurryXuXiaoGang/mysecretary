@@ -51,6 +51,7 @@ erDiagram
 | `user_prompt_habit` | 助手记住的习惯文本（多行追加），注入系统提示词 |
 | `terms_version`、`terms_agreed_at` | 已同意的协议版本和时间 |
 | `status` | 1 正常、2 已注销、3 已封禁 |
+| `is_test` | 测试账户标记，默认 false；全库至多一行为真（部分唯一索引）；测试账户没有邮箱和密码，只能经 `POST /test-account/switch` 进入 |
 | `wechat_unionid`、`wechat_openid` | 历史遗留：微信登录已移除，旧账号保留，新账号为 NULL |
 
 ### `auth_verification_codes`
@@ -201,6 +202,7 @@ erDiagram
 | `2026-12-20-clear-auto-nicknames.sql` | 把系统自动取的昵称（等于邮箱 `@` 前面的部分）清空 | 流水线在发布新镜像之前自动执行；**发布完成后还要手工再跑一次**，见 `deploy/README.md` |
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`、`plugin_ai_news_digests`，给 `chat_messages` 加可空列 `plugin_cards` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-22-test-account.sql` | `users` 增加 `is_test` 列和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

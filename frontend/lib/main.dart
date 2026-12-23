@@ -8,6 +8,7 @@ import 'providers/plugins_provider.dart';
 import 'providers/task_reminder_provider.dart';
 import 'services/task_reminder/task_reminder_scheduler.dart';
 import 'widgets/pending_task_opener.dart';
+import 'widgets/test_mode_banner.dart';
 import 'providers/billing_provider.dart';
 import 'providers/legal_provider.dart';
 import 'l10n/app_localizations.dart';
@@ -37,7 +38,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final container = ProviderContainer();
-  ApiService().init(onSessionExpired: () => container.read(authProvider.notifier).sessionExpired());
+  ApiService().init(
+    onSessionExpired: () => container.read(authProvider.notifier).sessionExpired(),
+    onTestSessionLost: () => container.read(authProvider.notifier).testSessionLost(),
+  );
   await container.read(languageProvider.notifier).load();
 
   try {
@@ -223,7 +227,10 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         routerConfig: router,
-        builder: (context, child) => PendingTaskOpener(router: router, child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => TestModeBanner(
+          router: router,
+          child: PendingTaskOpener(router: router, child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

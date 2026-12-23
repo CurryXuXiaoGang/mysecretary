@@ -12,6 +12,9 @@ class AppUser {
   final String sleepEndTime;
   final String workStartTime;
   final String workEndTime;
+  // 测试账户标记，来自 GET /users/me 和登录响应
+  final bool isTestAccount;
+  final bool canUseTestAccount;
 
   const AppUser({
     required this.id,
@@ -27,6 +30,8 @@ class AppUser {
     required this.sleepEndTime,
     required this.workStartTime,
     required this.workEndTime,
+    this.isTestAccount = false,
+    this.canUseTestAccount = false,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
@@ -43,6 +48,8 @@ class AppUser {
         sleepEndTime: json['sleepEndTime'] as String? ?? '07:00',
         workStartTime: json['workStartTime'] as String? ?? '09:00',
         workEndTime: json['workEndTime'] as String? ?? '18:00',
+        isTestAccount: json['isTestAccount'] as bool? ?? false,
+        canUseTestAccount: json['canUseTestAccount'] as bool? ?? false,
       );
 
   AppUser copyWith({
@@ -72,5 +79,7 @@ class AppUser {
         sleepEndTime: sleepEndTime ?? this.sleepEndTime,
         workStartTime: workStartTime ?? this.workStartTime,
         workEndTime: workEndTime ?? this.workEndTime,
+        isTestAccount: isTestAccount,
+        canUseTestAccount: canUseTestAccount,
       );
 }

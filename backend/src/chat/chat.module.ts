@@ -9,6 +9,7 @@ import { UsersModule } from '../users/users.module';
 import { BillingModule } from '../billing/billing.module';
 import { PluginsModule } from '../plugins/plugins.module';
 import { SearchModule } from '../search/search.module';
+import { TestAccountModule } from '../test-account/test-account.module';
 // 机器人功能暂时从后端移除，今后放到单独的容器里（见 openspec/changes/deploy-backend-to-aws）；源码保留在 robot/、arm/、camera/
 // import { RobotModule } from '../robot/robot.module';
 // import { ArmModule } from '../arm/arm.module';
@@ -22,6 +23,7 @@ import { SearchModule } from '../search/search.module';
     BillingModule,
     PluginsModule,
     SearchModule,
+    TestAccountModule,
     // RobotModule,
     // ArmModule,
     // CameraModule,

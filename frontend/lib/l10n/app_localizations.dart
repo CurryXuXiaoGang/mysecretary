@@ -1130,6 +1130,72 @@ abstract class AppLocalizations {
   /// **'充值'**
   String get settingsTopUp;
 
+  /// No description provided for @testBannerText.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试账户 · 每天 04:00 自动清空'**
+  String get testBannerText;
+
+  /// No description provided for @testBannerSwitchBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'切回我的账户'**
+  String get testBannerSwitchBack;
+
+  /// No description provided for @settingsSwitchToTest.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到测试账户'**
+  String get settingsSwitchToTest;
+
+  /// No description provided for @settingsSwitchBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'切回我的账户'**
+  String get settingsSwitchBack;
+
+  /// No description provided for @settingsResetTestData.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空测试数据'**
+  String get settingsResetTestData;
+
+  /// No description provided for @settingsResetTestConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试账户里的聊天、任务和已安装的插件都会被删除，点数恢复到初始值。确认清空吗？'**
+  String get settingsResetTestConfirm;
+
+  /// No description provided for @settingsResetTestAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空'**
+  String get settingsResetTestAction;
+
+  /// No description provided for @settingsResetTestDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试数据已清空'**
+  String get settingsResetTestDone;
+
+  /// No description provided for @settingsResetTestFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空失败，请稍后重试'**
+  String get settingsResetTestFailed;
+
+  /// No description provided for @settingsSwitchFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换失败，请稍后重试'**
+  String get settingsSwitchFailed;
+
+  /// No description provided for @settingsTestNoDeviceEffects.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试账户不写系统日历、不发通知'**
+  String get settingsTestNoDeviceEffects;
+
   /// No description provided for @settingsDeleteWarning.
   ///
   /// In zh, this message translates to:

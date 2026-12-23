@@ -558,6 +558,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsTopUp => '充值';
 
   @override
+  String get testBannerText => '测试账户 · 每天 04:00 自动清空';
+
+  @override
+  String get testBannerSwitchBack => '切回我的账户';
+
+  @override
+  String get settingsSwitchToTest => '切换到测试账户';
+
+  @override
+  String get settingsSwitchBack => '切回我的账户';
+
+  @override
+  String get settingsResetTestData => '清空测试数据';
+
+  @override
+  String get settingsResetTestConfirm =>
+      '测试账户里的聊天、任务和已安装的插件都会被删除，点数恢复到初始值。确认清空吗？';
+
+  @override
+  String get settingsResetTestAction => '清空';
+
+  @override
+  String get settingsResetTestDone => '测试数据已清空';
+
+  @override
+  String get settingsResetTestFailed => '清空失败，请稍后重试';
+
+  @override
+  String get settingsSwitchFailed => '切换失败，请稍后重试';
+
+  @override
+  String get settingsTestNoDeviceEffects => '测试账户不写系统日历、不发通知';
+
+  @override
   String get settingsDeleteWarning =>
       '注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
 

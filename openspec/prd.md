@@ -31,7 +31,7 @@
 
 | 领域 | 用户或运维得到什么 | 规格 |
 |---|---|---|
-| `auth` | 邮箱加验证码注册、邮箱加密码登录、找回密码；改密码后旧登录立即失效；博客服务器可以代访客调用并按访客计数限流 | `email-registration`、`password-login`、`password-reset`、`session-guard`、`trusted-client-ip`、`verification-code` |
+| `auth` | 邮箱加验证码注册、邮箱加密码登录、找回密码；改密码后旧登录立即失效；博客服务器可以代访客调用并按访客计数限流；作者自用的测试账户（没有邮箱，只能经切换进入） | `email-registration`、`password-login`、`password-reset`、`session-guard`、`test-account`、`trusted-client-ip`、`verification-code` |
 | `billing` | 点数账户、套餐充值（Android 用支付宝）、整笔订单自助退款 | `topup`、`credit-account`、`alipay-app-pay`、`order-refund` |
 | `calendar` | 打开 App 或每次对话结束后，把近期有具体时间的日程写进手机系统日历 | `sync` |
 | `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除；日历页和任务详情页底部的内嵌聊天框（`chat/inline-chat`）及聊天请求携带的页面上下文（`chat/page-context`） | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools`、`inline-chat`、`page-context` |
@@ -41,10 +41,10 @@
 | `notification` | Android 上任务开始时由 App 本地弹通知 | `task-reminder` |
 | `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查 | `error-triage`、`health-check` |
 | `planning` | 每晚为活跃用户补排近期还没排的日子；对有方案的目标按方案周排对应阶段的练习；三条硬检查：已有排期的日子不动、避开手动任务时间段、同一目标同一天不重复 | `nightly-batch` |
-| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/` |
+| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；测试账户的插件可见性和飞书笔记前缀是 `test-account`，在变更 `add-test-account` 归档后进 `openspec/specs/plugin/` |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除 | `hierarchy` |
-| `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销 | `appearance`、`language`、`profile-settings` |
+| `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`test-account-mode`、`test-account-reset` |
 | `voice` | 按住说话（中英文混说也能识别），回复可语音朗读 | `input` |
 
 规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
@@ -82,6 +82,7 @@
 - **连接第三方账号、对外部开发者开放插件**：飞书笔记（`add-feishu-notes-plugin`，2026-12-22 上线）需要连接飞书账号，只对白名单用户可见；其余官方插件不连任何第三方账号。插件只由我们自己写，暂不对外部开发者开放（用户自定义插件的方向见草稿变更 `add-plugin-recipes`）。
 - **插件读写任务和日程**：插件拿到的上下文只有用户编号、时区、语言和当前时间，插件模块不引用任务服务（`backend/src/plugins/plugin.types.ts`）；任务内容的编辑仍只走聊天（含页面内嵌聊天框），插件没有这个能力。
 - **在界面上编辑任务内容（创建、修改、拆解）**：只走聊天，见第 2 节原则 1。页面上可直接做的只有勾选完成和删除日级任务。
+- **测试账户**：作者自用的内部工具，不是给用户的功能；只有配置名单里的用户在「我的」页看得到入口，测试模式下不写系统日历、不发本地通知（`auth/test-account`、`user/test-account-mode`）。
 
 ## 7. 不在本文里的内容
 
