@@ -137,7 +137,8 @@ export interface RecipePackage {
   page?: RecipePage;
 }
 export interface RecipeIssue { path: string; reason: string }   // path 用点号，例如 'name'、'record.fields.1.label'、'abilities.0.prompt'
-export type RecipeCheck = { ok: true; pkg: RecipePackage } | { ok: false; issues: RecipeIssue[] };
+// 两个分支各带一个可选的 undefined 属性：后端没开 strictNullChecks，按 ok 收窄不了这个联合，这样写之后 check.issues / check.pkg 不用断言就能用
+export type RecipeCheck = { ok: true; pkg: RecipePackage; issues?: undefined } | { ok: false; issues: RecipeIssue[]; pkg?: undefined };
 
 /** 检查插件包。raw 里没有 version/language 时按 1 和 language 补上；字段没有 key 时按顺序补 f1…；reason 按 messageLanguage 出中文或英文 */
 export function checkRecipePackage(raw: unknown, packageLanguage: Language, messageLanguage: Language): RecipeCheck;
