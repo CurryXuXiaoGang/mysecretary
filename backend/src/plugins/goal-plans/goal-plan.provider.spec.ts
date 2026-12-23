@@ -299,3 +299,107 @@ describe('GoalPlanCatalog', () => {
     expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'zh' })).toBe(plan);
   });
 });
+
+// ─── Task 3.4: view_plan 能力 ─────────────────────────────────────────────────
+
+describe('GoalPlanProvider: view_plan 能力', () => {
+  let provider: GoalPlanProvider;
+  beforeEach(() => { provider = new GoalPlanProvider(plan); });
+
+  it('能力名为 view_plan，changesData = false，schema = z.object({})', () => {
+    const cap = provider.capabilities[0];
+    expect(cap.name).toBe('view_plan');
+    expect(cap.changesData).toBe(false);
+  });
+
+  it('能力说明（zh）含关键短语且不超过 200 字', () => {
+    const desc = provider.capabilities[0].description.zh;
+    expect(desc).toContain('有开始前的问题就一个一个问');
+    expect(desc).toContain('按方案给预览');
+    expect(desc).toContain('用户同意后才用');
+    expect(desc).toContain('不用「· 名称 · 时间」');
+    expect(desc).toContain('照常拆');
+    expect(desc.length).toBeLessThanOrEqual(200);
+  });
+
+  it('能力说明（en）含关键短语且不超过 200 字', () => {
+    const desc = provider.capabilities[0].description.en;
+    expect(desc).toContain('Ask its start questions');
+    expect(desc).toContain('preview');
+    expect(desc).toContain('only after user agrees');
+    expect(desc).toContain('· name · time');
+    expect(desc.length).toBeLessThanOrEqual(200);
+  });
+
+  it('invoke 结果含全部练习代号', async () => {
+    const { result } = await provider.capabilities[0].invoke(makeCtx(), {});
+    const json = JSON.stringify(result);
+    expect(json).toContain('s1-read');
+    expect(json).toContain('s2-prep');
+    expect(json).toContain('s3-mock');
+    expect(json).toContain('s3-real');
+    expect(json).toContain('s4-dub');
+    expect(json).toContain('s4-story');
+    expect(json).toContain('s4-share');
+  });
+
+  it('invoke 结果含 planId、name、startRule、questions', async () => {
+    const { result } = await provider.capabilities[0].invoke(makeCtx(), {}) as any;
+    expect(result.planId).toBe('plan-expression-12w');
+    expect(result.name).toBe('表达力 12 周');
+    expect(result.startRule).toBeTruthy();
+    expect(result.questions).toHaveLength(2);
+    expect(result.questions[0].text).toBeTruthy();
+    expect(result.questions[0].options).toHaveLength(3);
+  });
+
+  it('invoke 结果 stages 包含 weekFrom/weekTo（从第1阶段数起）', async () => {
+    const { result } = await provider.capabilities[0].invoke(makeCtx(), {}) as any;
+    expect(result.stages[0].weekFrom).toBe(1);
+    expect(result.stages[0].weekTo).toBe(3);
+    expect(result.stages[1].weekFrom).toBe(4);
+    expect(result.stages[1].weekTo).toBe(6);
+    expect(result.stages[2].weekFrom).toBe(7);
+    expect(result.stages[2].weekTo).toBe(9);
+    expect(result.stages[3].weekFrom).toBe(10);
+    expect(result.stages[3].weekTo).toBe(12);
+  });
+
+  it('invoke 结果 stages[0].index = 1', async () => {
+    const { result } = await provider.capabilities[0].invoke(makeCtx(), {}) as any;
+    expect(result.stages[0].index).toBe(1);
+  });
+
+  it('invoke 附阶段卡片且通过 validateChatCard', async () => {
+    const { card } = await provider.capabilities[0].invoke(makeCtx(), {});
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('阶段卡片有 card_list block，每项 title 是阶段标题', async () => {
+    const { card } = await provider.capabilities[0].invoke(makeCtx(), {}) as any;
+    const cardList = card.blocks.find((b: any) => b.type === 'card_list');
+    expect(cardList).toBeDefined();
+    const titles = cardList.items.map((i: any) => i.title);
+    expect(titles).toContain('第 1–3 周 · 开口与声音');
+    expect(titles).toContain('第 4–6 周 · 结构与逻辑');
+    expect(titles).toContain('第 7–9 周 · 场景实战');
+    expect(titles).toContain('第 10–12 周 · 感染力与迁移');
+  });
+
+  it('阶段卡片每项 body 包含练习标题、次数和时长（zh 格式）', async () => {
+    const { card } = await provider.capabilities[0].invoke(makeCtx(), {}) as any;
+    const cardList = card.blocks.find((b: any) => b.type === 'card_list');
+    const stage1Item = cardList.items[0];
+    expect(stage1Item.body).toContain('朗读3分钟并录音');
+    expect(stage1Item.body).toContain('每周 3 次');
+    expect(stage1Item.body).toContain('每次 20 分钟');
+  });
+
+  it('阶段卡片第 3 阶段（2 项练习）body 含两项练习', async () => {
+    const { card } = await provider.capabilities[0].invoke(makeCtx(), {}) as any;
+    const cardList = card.blocks.find((b: any) => b.type === 'card_list');
+    const stage3Item = cardList.items[2];
+    expect(stage3Item.body).toContain('模拟工作汇报并录像');
+    expect(stage3Item.body).toContain('真实发言后写回顾');
+  });
+});

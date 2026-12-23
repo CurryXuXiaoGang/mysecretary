@@ -70,7 +70,7 @@ export class GoalPlanProvider implements PluginProvider {
     this.capabilities = [
       {
         name: 'view_plan',
-        description: same(texts.viewPlanDescription),
+        description: { zh: GOAL_PLAN_TEXTS.zh.viewPlanDescription, en: GOAL_PLAN_TEXTS.en.viewPlanDescription },
         changesData: false,
         schema: z.object({}),
         invoke: async (ctx: PluginUserContext): Promise<{ result: Record<string, unknown>; card?: unknown }> => {
@@ -81,8 +81,55 @@ export class GoalPlanProvider implements PluginProvider {
   }
 
   private _invokeViewPlan(_ctx: PluginUserContext): { result: Record<string, unknown>; card?: unknown } {
-    // 在 Task 3.4 实现；此处先返回空占位，让测试在 3.4 步骤前失败
-    throw new Error('view_plan not yet implemented');
+    const { plan } = this;
+    const lang = plan.language;
+
+    let cumulativeWeeks = 0;
+    const stages = plan.stages.map((s, i) => {
+      const weekFrom = cumulativeWeeks + 1;
+      const weekTo = cumulativeWeeks + s.weeks;
+      cumulativeWeeks = weekTo;
+      return {
+        index: i + 1,
+        name: s.name,
+        weeks: s.weeks,
+        weekFrom,
+        weekTo,
+        outcome: s.outcome,
+        practices: s.practices.map(p => ({
+          code: p.code, title: p.title, minutes: p.minutes,
+          timesPerWeek: p.timesPerWeek, howTo: p.howTo,
+        })),
+        links: s.links.map(l => ({ label: l.label, url: l.url })),
+      };
+    });
+
+    const result: Record<string, unknown> = {
+      planId: plan.id,
+      name: plan.name,
+      startRule: plan.startRule,
+      questions: plan.questions.map(q => ({ text: q.text, options: q.options })),
+      stages,
+    };
+
+    // 阶段卡片
+    const cardItems = stages.map(s => {
+      const practiceLines = s.practices.map(p =>
+        lang === 'zh'
+          ? `${p.title}：每周 ${p.timesPerWeek} 次，每次 ${p.minutes} 分钟`
+          : `${p.title}: ${p.timesPerWeek}× a week, ${p.minutes} min`,
+      ).join('\n');
+      return {
+        title: formatStageTitle(s.weekFrom, s.weekTo, s.name, lang),
+        body: practiceLines,
+      };
+    });
+    const card = {
+      title: plan.name,
+      blocks: [{ type: 'card_list', items: cardItems }],
+    };
+
+    return { result, card };
   }
 
   isAvailableTo(audience: PluginAudience): boolean {
