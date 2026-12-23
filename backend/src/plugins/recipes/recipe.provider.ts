@@ -230,7 +230,9 @@ export class RecipeProvider implements PluginProvider {
           changesData: false,
           schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
           invoke: async (ctx, args) => {
-            // Task 4.3 adds billing; for now invoke directly
+            const ok = await deps.credits.hasBalance(ctx.userId);
+            if (!ok) return { result: { error: t('recipe.noCredits', {}, ctx.language) } };
+
             const material = args['material'] as string;
             let recentRecords: Array<{ day: string; data: Record<string, unknown> }> | undefined;
             if ((ability.recentDays ?? 0) > 0 && pkg.record) {
@@ -239,14 +241,19 @@ export class RecipeProvider implements PluginProvider {
               const fromDay = subDays(today, (ability.recentDays ?? 1) - 1);
               recentRecords = (await book.recent(fromDay, 50)).map(r => ({ day: r.day, data: r.data }));
             }
-            const output = await runAuthorPrompt(
-              deps.model,
-              { mode: 'write', prompt: ability.prompt!, material, records: recentRecords },
-              pkg.language,
-            );
-            const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
-            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text }] });
-            return { result: { text }, card };
+            try {
+              const output = await runAuthorPrompt(
+                deps.model,
+                { mode: 'write', prompt: ability.prompt!, material, records: recentRecords },
+                pkg.language,
+              );
+              const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
+              await deps.credits.consume(ctx.userId, output.outputTokens);
+              const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text }] });
+              return { result: { text }, card };
+            } catch {
+              return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
+            }
           },
         });
       } else if (action === 'suggest_tasks') {
@@ -256,6 +263,9 @@ export class RecipeProvider implements PluginProvider {
           changesData: false,
           schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
           invoke: async (ctx, args) => {
+            const ok = await deps.credits.hasBalance(ctx.userId);
+            if (!ok) return { result: { error: t('recipe.noCredits', {}, ctx.language) } };
+
             const material = args['material'] as string;
             const today = dateToCN(ctx.now, ctx.timezone);
             let recentRecords: Array<{ day: string; data: Record<string, unknown> }> | undefined;
@@ -264,32 +274,29 @@ export class RecipeProvider implements PluginProvider {
               const fromDay = subDays(today, (ability.recentDays ?? 1) - 1);
               recentRecords = (await book.recent(fromDay, 50)).map(r => ({ day: r.day, data: r.data }));
             }
-            const output = await runAuthorPrompt(
-              deps.model,
-              { mode: 'suggest', prompt: ability.prompt!, material, records: recentRecords },
-              pkg.language,
-            );
-            const suggestions = parseSuggestions(output.text, today);
-            if (suggestions.length === 0) {
-              return {
-                result: { suggestions: [], note: t('recipe.suggest.none', {}, ctx.language) },
-              };
+            try {
+              const output = await runAuthorPrompt(
+                deps.model,
+                { mode: 'suggest', prompt: ability.prompt!, material, records: recentRecords },
+                pkg.language,
+              );
+              const suggestions = parseSuggestions(output.text, today);
+              await deps.credits.consume(ctx.userId, output.outputTokens);
+              if (suggestions.length === 0) {
+                return { result: { suggestions: [], note: t('recipe.suggest.none', {}, ctx.language) } };
+              }
+              const cardItems = suggestions.map(s => {
+                const parts: string[] = [];
+                if (s.date) parts.push(s.date);
+                if (s.startTime) parts.push(s.startTime);
+                if (s.durationMin) parts.push(t('recipe.suggest.minutes', { n: s.durationMin }, ctx.language));
+                return { title: s.title, body: parts.join(' · ') || undefined };
+              });
+              const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'card_list', items: cardItems }] });
+              return { result: { suggestions, note: t('recipe.suggest.note', {}, ctx.language) }, card };
+            } catch {
+              return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
             }
-            const cardItems = suggestions.map(s => {
-              const parts: string[] = [];
-              if (s.date) parts.push(s.date);
-              if (s.startTime) parts.push(s.startTime);
-              if (s.durationMin) parts.push(t('recipe.suggest.minutes', { n: s.durationMin }, ctx.language));
-              return { title: s.title, body: parts.join(' · ') || undefined };
-            });
-            const card = validateChatCard({
-              title: pkg.name,
-              blocks: [{ type: 'card_list', items: cardItems }],
-            });
-            return {
-              result: { suggestions, note: t('recipe.suggest.note', {}, ctx.language) },
-              card,
-            };
           },
         });
       }

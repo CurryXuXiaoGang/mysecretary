@@ -367,3 +367,69 @@ describe('Scenario: 建议任务不写任务', () => {
     expect(card).toBeUndefined(); // 没有建议时无卡片
   });
 });
+
+// ─── Scenario: 余额不够 ───────────────────────────────────────────────────────
+
+describe('Scenario: 余额不够', () => {
+  it('ask_model：hasBalance=false → 不调用模型，返回 noCredits 错误', async () => {
+    const model = makeModel('x', 10);
+    const credits = makeCredits({ hasBalance: false });
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '问题' });
+
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect((result as any).error).toContain('点数不够');
+  });
+
+  it('suggest_tasks：hasBalance=false → 不调用模型', async () => {
+    const model = makeModel('[]', 10);
+    const credits = makeCredits({ hasBalance: false });
+    const [p] = makeProvider(inboxPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '内容' });
+
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect((result as any).error).toBeDefined();
+  });
+});
+
+// ─── Scenario: 失败不扣点 ─────────────────────────────────────────────────────
+
+describe('Scenario: 失败不扣点', () => {
+  it('ask_model：模型抛错 → consume 不被调用，返回 modelFailed 错误', async () => {
+    const model = { invoke: vi.fn().mockRejectedValue(new Error('timeout')) };
+    const credits = makeCredits();
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '问题' });
+
+    expect(credits.consume).not.toHaveBeenCalled();
+    expect((result as any).error).toContain('没写出来');
+  });
+
+  it('ask_model：成功后 consume(userId, outputTokens) 被调用', async () => {
+    const model = makeModel('回复内容', 200);
+    const credits = makeCredits();
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+    await cap.invoke(makeCtx(), { material: '问题' });
+
+    expect(credits.consume).toHaveBeenCalledWith('u1', 200);
+  });
+});
