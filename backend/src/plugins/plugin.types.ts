@@ -83,9 +83,15 @@ export interface PluginProvider {
   readonly capabilities: PluginCapability[];
   /** manifest.needsAccount 为 true 时必须有；注册器校验一致性 */
   readonly account?: PluginAccount;
-  isAvailableTo?(userId: string): boolean;
+  isAvailableTo?(audience: PluginAudience): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
   dailyCard?(ctx: PluginUserContext): Promise<unknown>;
   onUninstall(userId: string, manager: EntityManager): Promise<void>;
+}
+
+export interface PluginAudience { userId: string; language: Language }
+
+export function audienceOf(user: { id: string; language: Language }): PluginAudience {
+  return { userId: user.id, language: user.language };
 }

@@ -4,6 +4,7 @@ import { PluginRegistry } from './plugin-registry';
 import { FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
 import type { PluginCapability } from './plugin.types';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
+import { PluginNotFoundError } from './plugin-errors';
 
 function makeCapability(name: string, description: string): PluginCapability {
   return {
@@ -319,5 +320,33 @@ describe('PluginRegistry 校验 needsAccount ⇔ account 一致性', () => {
       connector: fakeConnector,
     };
     expect(() => new PluginRegistry([p])).toThrow(/bad-svcname/);
+  });
+});
+
+// 此 describe 依赖 Task 2.2 的签名变更；测试前 availableTo 仍接收 string，这里传 object 会 TS 报错
+describe('PluginRegistry availableTo 和 getAvailable 按 audience 过滤', () => {
+  const makeZhPlan = (id: string) =>
+    new FakePluginProvider({
+      id,
+      manifest: { kind: 'plan' as const, singleLanguage: 'zh' as const },
+      isAvailableToFn: (audience) => audience.language === 'zh',
+    });
+
+  it('zh 用户能看到 singleLanguage=zh 的方案插件', () => {
+    const registry = new PluginRegistry([makeZhPlan('plan-a')]);
+    const result = registry.availableTo({ userId: 'u1', language: 'zh' });
+    expect(result.map(p => p.manifest.id)).toContain('plan-a');
+  });
+
+  it('en 用户看不到 singleLanguage=zh 的方案插件', () => {
+    const registry = new PluginRegistry([makeZhPlan('plan-b')]);
+    const result = registry.availableTo({ userId: 'u1', language: 'en' });
+    expect(result.map(p => p.manifest.id)).not.toContain('plan-b');
+  });
+
+  it('en 用户调 getAvailable 拿 zh 方案：抛 PluginNotFoundError', () => {
+    const registry = new PluginRegistry([makeZhPlan('plan-c')]);
+    expect(() => registry.getAvailable('plan-c', { userId: 'u1', language: 'en' }))
+      .toThrow(PluginNotFoundError);
   });
 });

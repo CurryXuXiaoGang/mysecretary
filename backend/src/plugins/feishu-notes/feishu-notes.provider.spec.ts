@@ -163,19 +163,19 @@ describe('FeishuNotesProvider: account', () => {
 describe('FeishuNotesProvider: isAvailableTo', () => {
   it('user in allowedUserIds → true', () => {
     const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
-    expect(provider.isAvailableTo('u-allowed-1')).toBe(true);
+    expect(provider.isAvailableTo({ userId: 'u-allowed-1', language: 'zh' })).toBe(true);
   });
 
   it('user NOT in allowedUserIds → false', () => {
     const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
-    expect(provider.isAvailableTo('u-other-99')).toBe(false);
+    expect(provider.isAvailableTo({ userId: 'u-other-99', language: 'zh' })).toBe(false);
   });
 
   it('empty allowedUserIds → false for any user', () => {
     const provider = new FeishuNotesProvider(makeClient(), makeTargets(), {
       ...allowedCfg, allowedUserIds: [],
     });
-    expect(provider.isAvailableTo('u-allowed-1')).toBe(false);
+    expect(provider.isAvailableTo({ userId: 'u-allowed-1', language: 'zh' })).toBe(false);
   });
 
   it('allowedUserIds with number-converted strings → matches', () => {
@@ -183,8 +183,8 @@ describe('FeishuNotesProvider: isAvailableTo', () => {
     const provider = new FeishuNotesProvider(makeClient(), makeTargets(), {
       ...allowedCfg, allowedUserIds: ['42'],
     });
-    expect(provider.isAvailableTo('42')).toBe(true);
-    expect(provider.isAvailableTo(42 as unknown as string)).toBe(false); // number !== string
+    expect(provider.isAvailableTo({ userId: '42', language: 'zh' })).toBe(true);
+    expect(provider.isAvailableTo({ userId: 42 as unknown as string, language: 'zh' })).toBe(false); // number !== string
   });
 });
 

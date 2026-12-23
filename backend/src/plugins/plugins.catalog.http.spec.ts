@@ -342,7 +342,6 @@ describe.skipIf(!ds)('GET /api/plugins：kind 字段', () => {
   });
   afterAll(async () => {
     await kindCtx?.app.close();
-    await destroyTestDataSource(ds);
   });
   beforeEach(async () => {
     [userA] = await resetPluginsDb(ds!);
@@ -365,5 +364,102 @@ describe.skipIf(!ds)('GET /api/plugins：kind 字段', () => {
       .set({ Authorization: `Bearer ${kindCtx.tokenFor(userA)}` });
     expect(res.status).toBe(200);
     expect(res.body.kind).toBe('plan');
+  });
+});
+
+describe.skipIf(!ds)('GET/POST /api/plugins：方案插件按用户语言过滤', () => {
+  const ZH_PLAN = new FakePluginProvider({
+    id: 'plan-zh-filter',
+    manifest: { kind: 'plan' as const, singleLanguage: 'zh' as const },
+    isAvailableToFn: (audience) => audience.language === 'zh',
+  });
+
+  let langCtx: Awaited<ReturnType<typeof createPluginsApp>>;
+  let zhUserId: string;
+  let enUserId: string;
+
+  beforeAll(async () => {
+    langCtx = await createPluginsApp(ds!, [ZH_PLAN]);
+  });
+  afterAll(async () => {
+    await langCtx?.app.close();
+    await destroyTestDataSource(ds);
+  });
+  beforeEach(async () => {
+    await ds!.query(
+      'TRUNCATE plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE',
+    );
+    const [zhRow] = await ds!.query(
+      `INSERT INTO users (email, password_hash) VALUES ('zh@filter.com', 'x') RETURNING id`,
+    );
+    zhUserId = String(zhRow.id);
+    const [enRow] = await ds!.query(
+      `INSERT INTO users (email, password_hash, language) VALUES ('en@filter.com', 'x', 'en') RETURNING id`,
+    );
+    enUserId = String(enRow.id);
+  });
+
+  it('zh 用户列表里能看到中文方案插件', async () => {
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(zhUserId)}` });
+    expect(res.status).toBe(200);
+    const plan = res.body.find((p: { id: string }) => p.id === 'plan-zh-filter');
+    expect(plan).toBeDefined();
+    expect(plan?.kind).toBe('plan');
+  });
+
+  it('en 用户列表里看不到中文方案插件', async () => {
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(200);
+    const plan = res.body.find((p: { id: string }) => p.id === 'plan-zh-filter');
+    expect(plan).toBeUndefined();
+  });
+
+  it('en 用户请求中文方案插件详情：404', async () => {
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins/plan-zh-filter')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(404);
+  });
+
+  it('en 用户安装中文方案插件：404', async () => {
+    const res = await request(langCtx.baseUrl)
+      .post('/api/plugins/plan-zh-filter/installation')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(404);
+  });
+
+  it('en 用户请求中文方案插件页面：404', async () => {
+    // zh 用户先安装，确保插件存在安装记录，再用 en 用户请求页面
+    await request(langCtx.baseUrl)
+      .post('/api/plugins/plan-zh-filter/installation')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(zhUserId)}` });
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins/plan-zh-filter/page')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(404);
+  });
+
+  it('飞书白名单：isAvailableToFn 以 audience.userId 判断，白名单用户可见、非白名单不可见', async () => {
+    const feishuLike = new FakePluginProvider({
+      id: 'allow-test',
+      isAvailableToFn: (audience) => audience.userId === zhUserId,
+    });
+    const fCtx = await createPluginsApp(ds!, [feishuLike]);
+    try {
+      const zhRes = await request(fCtx.baseUrl)
+        .get('/api/plugins')
+        .set({ Authorization: `Bearer ${fCtx.tokenFor(zhUserId)}` });
+      const enRes = await request(fCtx.baseUrl)
+        .get('/api/plugins')
+        .set({ Authorization: `Bearer ${fCtx.tokenFor(enUserId)}` });
+      expect(zhRes.body.some((p: { id: string }) => p.id === 'allow-test')).toBe(true);
+      expect(enRes.body.some((p: { id: string }) => p.id === 'allow-test')).toBe(false);
+    } finally {
+      await fCtx.app.close();
+    }
   });
 });
