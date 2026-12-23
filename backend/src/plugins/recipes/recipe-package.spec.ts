@@ -1,0 +1,699 @@
+import { describe, it, expect } from 'vitest';
+import {
+  checkRecipePackage, assignFieldKeys, newRecipeId,
+  RECIPE_LIMITS, RECIPE_COLORS,
+} from './recipe-package';
+import type { RecipePackage, RecipeFieldType } from './recipe-package';
+
+// ─── 合格样例（最小合法插件包）────────────────────────────────────────────────
+const validZhPkg: RecipePackage = {
+  version: 1,
+  language: 'zh',
+  name: '喝水打卡',
+  icon: { glyph: '水', color: RECIPE_COLORS[0] },
+  intro: '每天记录喝水次数',
+  record: { fields: [{ key: 'f1', label: '杯数', type: 'number', unit: '杯' }] },
+  abilities: [{ action: 'add_record', when: '用户说喝了水时' }],
+  daily: undefined,
+  page: { show: 'records' },
+};
+
+const validEnPkg: RecipePackage = {
+  version: 1,
+  language: 'en',
+  name: 'Water log',
+  icon: { glyph: 'W', color: RECIPE_COLORS[0] },
+  intro: 'Track your daily water intake',
+  record: { fields: [{ key: 'f1', label: 'Cups', type: 'number', unit: 'cups' }] },
+  abilities: [{ action: 'add_record', when: 'When the user mentions drinking water' }],
+  daily: undefined,
+  page: { show: 'records' },
+};
+
+// ─── 合格样例通过 ─────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 合格样例', () => {
+  it('zh 最小合法包通过检查', () => {
+    const result = checkRecipePackage(validZhPkg, 'zh', 'zh');
+    expect(result.ok).toBe(true);
+  });
+
+  it('en 最小合法包通过检查', () => {
+    const result = checkRecipePackage(validEnPkg, 'en', 'en');
+    expect(result.ok).toBe(true);
+  });
+
+  it('缺 version/language 时按参数补默认值后通过', () => {
+    const raw = { ...validZhPkg };
+    delete (raw as Record<string, unknown>).version;
+    delete (raw as Record<string, unknown>).language;
+    const result = checkRecipePackage(raw, 'zh', 'zh');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.pkg.version).toBe(1);
+      expect(result.pkg.language).toBe('zh');
+    }
+  });
+
+  it('通过时 record.fields 都带有 key', () => {
+    const raw = {
+      ...validZhPkg,
+      record: { fields: [{ label: '杯数', type: 'number' as RecipeFieldType }] },
+    };
+    const result = checkRecipePackage(raw, 'zh', 'zh');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.pkg.record?.fields[0].key).toBe('f1');
+    }
+  });
+});
+
+// ─── 格式错误 ─────────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 格式错误', () => {
+  it('传 null → recipe.invalid.format（zh）', () => {
+    const result = checkRecipePackage(null, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0].reason).toContain('格式不对');
+  });
+
+  it('传 null → recipe.invalid.format（en）', () => {
+    const result = checkRecipePackage(null, 'en', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0].reason).toContain('malformed');
+  });
+
+  it('缺必填字段 name → recipe.invalid.format', () => {
+    const raw = { ...validZhPkg };
+    delete (raw as Record<string, unknown>).name;
+    const result = checkRecipePackage(raw, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+});
+
+// ─── 名字规则 ─────────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 名字', () => {
+  it('名字为空字符串 → recipe.invalid.name（zh）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, name: '' }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'name');
+      expect(issue).toBeDefined();
+      expect(issue!.reason).toContain('12');
+    }
+  });
+
+  it('名字为空字符串 → recipe.invalid.name（en）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, name: '' }, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'name');
+      expect(issue!.reason).toContain('12');
+      expect(issue!.reason).toContain('1');
+    }
+  });
+
+  // ── Scenario: 名字太长 ────────────────────────────────────────────────────
+  it('名字 13 个字符 → recipe.invalid.name，path=name（zh）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, name: 'a'.repeat(13) }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'name');
+      expect(issue).toBeDefined();
+      expect(issue!.reason).toContain('12');
+    }
+  });
+
+  it('名字 13 个字符 → recipe.invalid.name（en）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, name: 'a'.repeat(13) }, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'name');
+      expect(issue!.reason).toContain('12');
+    }
+  });
+
+  it('名字恰好 12 个字符 → 通过', () => {
+    const result = checkRecipePackage({ ...validZhPkg, name: 'a'.repeat(12) }, 'zh', 'zh');
+    expect(result.ok).toBe(true);
+  });
+});
+
+// ─── 图标规则 ─────────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 图标', () => {
+  it('zh 包图标非汉字 → recipe.invalid.glyphZh（zh）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: 'AB', color: RECIPE_COLORS[0] } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'icon.glyph');
+      expect(issue!.reason).toContain('汉字');
+    }
+  });
+
+  it('zh 包图标非汉字 → recipe.invalid.glyphZh（en）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: 'AB', color: RECIPE_COLORS[0] } }, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'icon.glyph');
+      expect(issue!.reason).toContain('Chinese character');
+    }
+  });
+
+  it('en 包图标非大写字母 → recipe.invalid.glyphEn（zh）', () => {
+    const result = checkRecipePackage({ ...validEnPkg, icon: { glyph: 'abc', color: RECIPE_COLORS[0] } }, 'en', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'icon.glyph');
+      expect(issue!.reason).toContain('大写字母');
+    }
+  });
+
+  it('颜色不在 RECIPE_COLORS → recipe.invalid.color（zh）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: '水', color: '#000000' } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'icon.color');
+      expect(issue!.reason).toContain('8');
+    }
+  });
+
+  it('颜色不在 RECIPE_COLORS → recipe.invalid.color（en）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: '水', color: '#000000' } }, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'icon.color');
+      expect(issue!.reason).toContain('8');
+    }
+  });
+});
+
+// ─── 简介规则 ─────────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 简介', () => {
+  it('zh 简介 31 字 → recipe.invalid.intro（zh）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, intro: '字'.repeat(31) }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'intro');
+      expect(issue!.reason).toContain('30');
+    }
+  });
+
+  it('en 简介 81 字符 → recipe.invalid.intro（en）', () => {
+    const result = checkRecipePackage({ ...validEnPkg, intro: 'a'.repeat(81) }, 'en', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'intro');
+      expect(issue!.reason).toContain('80');
+    }
+  });
+
+  it('简介为空 → recipe.invalid.intro', () => {
+    const result = checkRecipePackage({ ...validZhPkg, intro: '' }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+});
+
+// ─── 记录本规则 ───────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 记录本字段', () => {
+  it('字段为空数组 → recipe.invalid.fieldCount（zh）', () => {
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields: [] } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'record.fields');
+      expect(issue!.reason).toContain('1');
+    }
+  });
+
+  it('字段超过 6 个 → recipe.invalid.fieldCount', () => {
+    const fields = Array.from({ length: 7 }, (_, i) => ({ label: `字段${i}`, type: 'text' as RecipeFieldType }));
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'record.fields')).toBeDefined();
+    }
+  });
+
+  it('字段名超过 8 字符 → recipe.invalid.fieldLabel', () => {
+    const fields = [{ label: '字'.repeat(9), type: 'text' as RecipeFieldType }];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'record.fields.0.label');
+      expect(issue!.reason).toContain('8');
+    }
+  });
+
+  it('字段名重复 → recipe.invalid.fieldDuplicate（zh）', () => {
+    const fields = [
+      { label: '杯数', type: 'number' as RecipeFieldType },
+      { label: '杯数', type: 'text' as RecipeFieldType },
+    ];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'record.fields.1.label');
+      expect(issue!.reason).toContain('杯数');
+    }
+  });
+
+  it('字段名重复 → recipe.invalid.fieldDuplicate（en）', () => {
+    const fields = [
+      { label: 'Cups', type: 'number' as RecipeFieldType },
+      { label: 'Cups', type: 'text' as RecipeFieldType },
+    ];
+    const result = checkRecipePackage({ ...validEnPkg, record: { fields } }, 'en', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'record.fields.1.label');
+      expect(issue!.reason).toContain('Cups');
+    }
+  });
+
+  it('非数字字段有单位 → recipe.invalid.unit', () => {
+    const fields = [{ label: '备注', type: 'text' as RecipeFieldType, unit: '字' }];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'record.fields.0.unit')).toBeDefined();
+    }
+  });
+
+  it('数字字段单位超 4 字符 → recipe.invalid.unit', () => {
+    const fields = [{ label: '数量', type: 'number' as RecipeFieldType, unit: '12345' }];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'record.fields.0.unit')).toBeDefined();
+    }
+  });
+
+  it('选项字段少于 2 个选项 → recipe.invalid.optionCount', () => {
+    const fields = [{ label: '类型', type: 'choice' as RecipeFieldType, options: ['仅一个'] }];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'record.fields.0.options')).toBeDefined();
+    }
+  });
+
+  it('选项字段超 6 个选项 → recipe.invalid.optionCount', () => {
+    const opts = Array.from({ length: 7 }, (_, i) => `选项${i}`);
+    const fields = [{ label: '类型', type: 'choice' as RecipeFieldType, options: opts }];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+
+  it('选项名超 8 字符或重复 → recipe.invalid.optionLabel', () => {
+    const fields = [{ label: '类型', type: 'choice' as RecipeFieldType, options: ['字'.repeat(9), '选项二'] }];
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'record.fields.0.options')).toBeDefined();
+    }
+  });
+});
+
+// ─── 本事规则 ─────────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 本事', () => {
+  it('超过 3 项本事 → recipe.invalid.abilityCount（zh）', () => {
+    const abilities = Array.from({ length: 4 }, () => ({ action: 'add_record' as const, when: '测试' }));
+    const result = checkRecipePackage({ ...validZhPkg, abilities }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'abilities');
+      expect(issue!.reason).toContain('3');
+    }
+  });
+
+  it('"什么时候用"超 60 字 → recipe.invalid.when', () => {
+    const abilities = [{ action: 'add_record' as const, when: '字'.repeat(61) }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'abilities.0.when')).toBeDefined();
+    }
+  });
+
+  it('"什么时候用"为空 → recipe.invalid.when', () => {
+    const abilities = [{ action: 'add_record' as const, when: '' }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+
+  it('例句超 30 字 → recipe.invalid.example', () => {
+    const abilities = [{ action: 'add_record' as const, when: '测试', example: '字'.repeat(31) }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'abilities.0.example')).toBeDefined();
+    }
+  });
+
+  it('ask_model 没有 prompt → recipe.invalid.prompt', () => {
+    const abilities = [{ action: 'ask_model' as const, when: '测试' }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities, record: undefined }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'abilities.0.prompt')).toBeDefined();
+    }
+  });
+
+  it('ask_model prompt 超 500 字 → recipe.invalid.prompt', () => {
+    const abilities = [{ action: 'ask_model' as const, when: '测试', prompt: '字'.repeat(501) }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities, record: undefined }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+
+  it('suggest_tasks recentDays 超 31 → recipe.invalid.recentDays', () => {
+    const abilities = [{ action: 'suggest_tasks' as const, when: '测试', prompt: '提示', recentDays: 32 }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'abilities.0.recentDays')).toBeDefined();
+    }
+  });
+
+  // ── Scenario: 记一条但没有记录本 ───────────────────────────────────────────
+  it('add_record 但无记录本 → recipe.invalid.needsRecord（zh），包含"记一条"', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [{ action: 'add_record' as const, when: '用户说完成了' }],
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'abilities.0.action');
+      expect(issue).toBeDefined();
+      expect(issue!.reason).toContain('记一条');
+      expect(issue!.reason).toContain('记录本');
+    }
+  });
+
+  it('add_record 但无记录本 → recipe.invalid.needsRecord（en），包含"Add a record"', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [{ action: 'add_record' as const, when: 'when user says done' }],
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'abilities.0.action');
+      expect(issue!.reason).toContain('Add a record');
+      expect(issue!.reason).toContain('record book');
+    }
+  });
+
+  it('show_recent 但无记录本 → recipe.invalid.needsRecord（zh），包含"看最近"', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [{ action: 'show_recent' as const, when: '用户问时' }],
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'abilities.0.action');
+      expect(issue!.reason).toContain('看最近');
+    }
+  });
+
+  it('suggest_tasks recentDays > 0 但无记录本 → recipe.invalid.needsRecord（zh），包含"带上最近的记录"', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [{ action: 'suggest_tasks' as const, when: '测试', prompt: '提示词', recentDays: 7 }],
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'abilities.0.recentDays');
+      expect(issue!.reason).toContain('带上最近的记录');
+    }
+  });
+});
+
+// ─── 每日卡片规则 ─────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 每日卡片', () => {
+  it('内容池为空 → recipe.invalid.pool', () => {
+    const pkg = { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool: [], order: 'sequential' as const } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'daily.pool')).toBeDefined();
+    }
+  });
+
+  it('内容池超 100 条 → recipe.invalid.pool', () => {
+    const pool = Array.from({ length: 101 }, (_, i) => `第${i}条`);
+    const pkg = { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool, order: 'sequential' as const } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+
+  it('内容池某条超 200 字 → recipe.invalid.poolItem', () => {
+    const pool = ['字'.repeat(201)];
+    const pkg = { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool, order: 'sequential' as const } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'daily.pool.0')).toBeDefined();
+    }
+  });
+
+  it('模型写的每日卡片无 prompt → recipe.invalid.prompt', () => {
+    const pkg = { ...validZhPkg, abilities: [], daily: { source: 'model' as const, prompt: '' } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+
+  it('records_summary 但无记录本 → recipe.invalid.needsRecord（zh），包含"记录本汇总"', () => {
+    const pkg = { ...validZhPkg, record: undefined, abilities: [], daily: { source: 'records_summary' as const } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'daily.source');
+      expect(issue!.reason).toContain('记录本汇总');
+    }
+  });
+});
+
+// ─── 插件页规则 ───────────────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 插件页', () => {
+  it('page.show=records 但无记录本 → recipe.invalid.needsRecord（zh），包含"插件页显示记录"', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [{ action: 'ask_model' as const, when: '测试', prompt: '提示词' }],
+      page: { show: 'records' as const },
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'page.show');
+      expect(issue!.reason).toContain('插件页显示记录');
+    }
+  });
+
+  it('page.show=pool 但 daily 不是 pool → recipe.invalid.pagePool（zh）', () => {
+    const pkg = {
+      ...validZhPkg,
+      abilities: [],
+      daily: { source: 'model' as const, prompt: '提示词' },
+      page: { show: 'pool' as const },
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'page.show');
+      expect(issue!.reason).toContain('内容池');
+    }
+  });
+
+  it('page.show=pool 但 daily 不是 pool → recipe.invalid.pagePool（en）', () => {
+    const pkg = {
+      ...validEnPkg,
+      abilities: [],
+      daily: { source: 'model' as const, prompt: 'prompt' },
+      page: { show: 'pool' as const },
+    };
+    const result = checkRecipePackage(pkg, 'en', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === 'page.show');
+      expect(issue!.reason).toContain('pool');
+    }
+  });
+
+  it('page.show=text 且 text 为空 → recipe.invalid.pageText', () => {
+    const pkg = { ...validZhPkg, page: { show: 'text' as const, text: '' } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues.find(i => i.path === 'page.text')).toBeDefined();
+    }
+  });
+
+  it('page.show=text 且 text 超 500 字 → recipe.invalid.pageText', () => {
+    const pkg = { ...validZhPkg, page: { show: 'text' as const, text: '字'.repeat(501) } };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+});
+
+// ─── Scenario: 什么都没有 ─────────────────────────────────────────────────────
+
+describe('checkRecipePackage: 至少要有一样', () => {
+  it('abilities=[]、无 daily、无 page → recipe.invalid.empty（zh）', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [],
+      daily: undefined,
+      page: undefined,
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === '');
+      expect(issue).toBeDefined();
+      expect(issue!.reason).toContain('至少要有一样');
+    }
+  });
+
+  it('abilities=[]、无 daily、无 page → recipe.invalid.empty（en）', () => {
+    const pkg = {
+      ...validZhPkg,
+      record: undefined,
+      abilities: [],
+      daily: undefined,
+      page: undefined,
+    };
+    const result = checkRecipePackage(pkg, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === '');
+      expect(issue!.reason).toContain('ability');
+    }
+  });
+});
+
+// ─── assignFieldKeys ──────────────────────────────────────────────────────────
+
+describe('assignFieldKeys：按 key 认字段，改名不换 key', () => {
+  it('无 existing、字段都没带 key 时按 f1...fN 顺序赋 key', () => {
+    const result = assignFieldKeys([
+      { label: '完成', type: 'boolean' as RecipeFieldType },
+      { label: '备注', type: 'text' as RecipeFieldType },
+    ]);
+    expect(result.map(f => f.key)).toEqual(['f1', 'f2']);
+  });
+
+  it('无 existing 时保留合格且不重复的 key，重复的和不合格的重新分配', () => {
+    const result = assignFieldKeys([
+      { key: 'f2', label: '甲', type: 'text' as RecipeFieldType },
+      { key: 'f2', label: '乙', type: 'text' as RecipeFieldType },
+      { key: 'x', label: '丙', type: 'text' as RecipeFieldType },
+    ]);
+    expect(result.map(f => f.key)).toEqual(['f2', 'f1', 'f3']);
+  });
+
+  it('带着 existing 里的 key 时保留（改了名字也保留），没带 key 的新字段分配没用过的 fN', () => {
+    const existing = [
+      { key: 'f1', label: '完成', type: 'boolean' as RecipeFieldType },
+      { key: 'f2', label: '备注', type: 'text' as RecipeFieldType },
+    ];
+    const result = assignFieldKeys([
+      { key: 'f1', label: '做完了', type: 'boolean' as RecipeFieldType },
+      { key: 'f2', label: '备注', type: 'text' as RecipeFieldType },
+      { label: '分数', type: 'number' as RecipeFieldType },
+    ], existing);
+    expect(result.map(f => f.key)).toEqual(['f1', 'f2', 'f3']);
+    expect(result[0].label).toBe('做完了');
+  });
+
+  it('没带 key 的字段不会占用 existing 用过的 key（删掉的字段的 key 也不再用）', () => {
+    const existing = [{ key: 'f1', label: '旧名', type: 'text' as RecipeFieldType }];
+    const result = assignFieldKeys([{ label: '新名', type: 'text' as RecipeFieldType }], existing);
+    expect(result[0].key).toBe('f2');
+  });
+
+  it('带的 key 不在 existing 里时不保留（客户端不能自己编 key）', () => {
+    const existing = [{ key: 'f1', label: '杯数', type: 'number' as RecipeFieldType }];
+    const result = assignFieldKeys([{ key: 'f5', label: '备注', type: 'text' as RecipeFieldType }], existing);
+    expect(result[0].key).toBe('f2');
+  });
+});
+
+describe('checkRecipePackage：格式和整理', () => {
+  it('不认识的做法 → 不通过，path 指到那一项', () => {
+    const result = checkRecipePackage({ ...validZhPkg, abilities: [{ action: 'delete_all', when: '随时' }] }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.issues[0].path).toBe('abilities.0.action');
+      expect(result.issues[0].reason).toBe('插件包格式不对');
+    }
+  });
+
+  it('不认识的字段类型 → 不通过', () => {
+    const result = checkRecipePackage({ ...validZhPkg, record: { fields: [{ label: '日期', type: 'date' }] } }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0].path).toBe('record.fields.0.type');
+  });
+
+  it('version 不是 1 → 不通过', () => {
+    const result = checkRecipePackage({ ...validZhPkg, version: 2 }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+  });
+
+  it('带上最近记录的天数不是整数 → recipe.invalid.recentDays', () => {
+    const abilities = [{ action: 'suggest_tasks' as const, when: '测试', prompt: '提示', recentDays: 1.5 }];
+    const result = checkRecipePackage({ ...validZhPkg, abilities }, 'zh', 'zh');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues.find(i => i.path === 'abilities.0.recentDays')).toBeDefined();
+  });
+
+  it('通过后整理：空例句去掉；记一条不留提示词；非数字字段不留单位；非选项字段不留选项；多余的键去掉', () => {
+    const raw = {
+      ...validZhPkg,
+      extra: '不该存',
+      record: { fields: [
+        { label: '杯数', type: 'number', unit: '' },
+        { label: '备注', type: 'text', options: ['a', 'b'] },
+      ] },
+      abilities: [{ action: 'add_record', when: '用户说喝了水时', example: '', prompt: '没用的提示词', recentDays: 3 }],
+    };
+    const result = checkRecipePackage(raw, 'zh', 'zh');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.pkg.abilities[0]).toEqual({ action: 'add_record', when: '用户说喝了水时' });
+      expect(result.pkg.record!.fields).toEqual([
+        { key: 'f1', label: '杯数', type: 'number' },
+        { key: 'f2', label: '备注', type: 'text' },
+      ]);
+      expect(result.pkg).not.toHaveProperty('extra');
+    }
+  });
+});
+
+// ─── newRecipeId ──────────────────────────────────────────────────────────────
+
+describe('newRecipeId', () => {
+  it('格式 u- + 8 个 [a-z0-9]', () => {
+    const id = newRecipeId();
+    expect(id).toMatch(/^u-[a-z0-9]{8}$/);
+  });
+
+  it('两次调用产生不同编号', () => {
+    const ids = new Set(Array.from({ length: 20 }, () => newRecipeId()));
+    expect(ids.size).toBeGreaterThan(1);
+  });
+});

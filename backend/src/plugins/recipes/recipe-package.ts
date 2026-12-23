@@ -1,0 +1,414 @@
+import { randomBytes } from 'crypto';
+import { z } from 'zod';
+import type { Language } from '../../i18n/language';
+import { t } from '../../i18n/messages';
+import type { MessageKey } from '../../i18n/messages';
+
+// ─── 常量 ────────────────────────────────────────────────────────────────────
+
+export const RECIPE_LIMITS = {
+  plugins: 20, name: 12, introZh: 30, introEn: 80,
+  fields: 6, fieldLabel: 8, unit: 4, options: 6, optionLabel: 8, textValue: 200,
+  abilities: 3, when: 60, example: 30, prompt: 500, recentDays: 31,
+  pool: 100, poolItem: 200, pageText: 500,
+  records: 5000, backfillDays: 30, material: 2000, writeOutput: 800,
+  suggestions: 10, suggestionTitle: 20, durationMin: 5, durationMax: 480,
+  recentMaxDays: 31, recentDefaultDays: 7,
+} as const;
+
+export const RECIPE_COLORS = [
+  '#7C3AED', '#2563EB', '#0891B2', '#059669',
+  '#D97706', '#DC2626', '#DB2777', '#4B5563',
+] as const;
+
+// ─── 类型定义 ─────────────────────────────────────────────────────────────────
+
+export type RecipeFieldType = 'text' | 'number' | 'boolean' | 'choice';
+
+export interface RecipeField {
+  key: string;
+  label: string;
+  type: RecipeFieldType;
+  unit?: string;
+  options?: string[];
+}
+
+export type RecipeAction = 'add_record' | 'show_recent' | 'ask_model' | 'suggest_tasks';
+
+export interface RecipeAbility {
+  action: RecipeAction;
+  when: string;
+  example?: string;
+  prompt?: string;
+  recentDays?: number;
+}
+
+export type RecipeDaily =
+  | { source: 'pool'; pool: string[]; order: 'sequential' | 'random' }
+  | { source: 'model'; prompt: string }
+  | { source: 'records_summary' };
+
+export type RecipePage =
+  | { show: 'records' }
+  | { show: 'pool' }
+  | { show: 'text'; text: string };
+
+export interface RecipePackage {
+  version: 1;
+  language: Language;
+  name: string;
+  icon: { glyph: string; color: string };
+  intro: string;
+  record?: { fields: RecipeField[] };
+  abilities: RecipeAbility[];
+  daily?: RecipeDaily;
+  page?: RecipePage;
+}
+
+export interface RecipeIssue { path: string; reason: string }
+export type RecipeCheck =
+  | { ok: true; pkg: RecipePackage }
+  | { ok: false; issues: RecipeIssue[] };
+
+// ─── 内部辅助 ─────────────────────────────────────────────────────────────────
+
+const HAN_RE = /^[一-鿿]$/;
+const EN_GLYPH_RE = /^[A-Z]{1,2}$/;
+
+const FIELD_KEY_RE = /^f\d{1,2}$/;
+
+// 只管"形状"（类型、枚举值）；长度、数量、互相依赖的规则在 checkRecipePackage 里逐条查，好给出具体原因
+const fieldSchema = z.object({
+  key: z.string().optional(),
+  label: z.string(),
+  type: z.enum(['text', 'number', 'boolean', 'choice']),
+  unit: z.string().optional(),
+  options: z.array(z.string()).optional(),
+});
+
+const abilitySchema = z.object({
+  action: z.enum(['add_record', 'show_recent', 'ask_model', 'suggest_tasks']),
+  when: z.string(),
+  example: z.string().optional(),
+  prompt: z.string().optional(),
+  recentDays: z.number().optional(),
+});
+
+const dailySchema = z.discriminatedUnion('source', [
+  z.object({ source: z.literal('pool'), pool: z.array(z.string()), order: z.enum(['sequential', 'random']) }),
+  z.object({ source: z.literal('model'), prompt: z.string() }),
+  z.object({ source: z.literal('records_summary') }),
+]);
+
+const pageSchema = z.discriminatedUnion('show', [
+  z.object({ show: z.literal('records') }),
+  z.object({ show: z.literal('pool') }),
+  z.object({ show: z.literal('text'), text: z.string() }),
+]);
+
+const rawSchema = z.object({
+  version: z.literal(1),
+  language: z.enum(['zh', 'en']),
+  name: z.string(),
+  icon: z.object({ glyph: z.string(), color: z.string() }),
+  intro: z.string(),
+  record: z.object({ fields: z.array(fieldSchema) }).optional(),
+  abilities: z.array(abilitySchema),
+  daily: dailySchema.optional(),
+  page: pageSchema.optional(),
+});
+
+function msg(key: MessageKey, params: Record<string, string | number>, lang: Language): string {
+  return t(key, params, lang);
+}
+
+// ─── checkRecipePackage ───────────────────────────────────────────────────────
+
+export function checkRecipePackage(
+  raw: unknown,
+  packageLanguage: Language,
+  messageLanguage: Language,
+): RecipeCheck {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { ok: false, issues: [{ path: '', reason: msg('recipe.invalid.format', {}, messageLanguage) }] };
+  }
+
+  // Apply defaults for missing version/language without mutating caller's object
+  const withDefaults: Record<string, unknown> = {
+    version: 1,
+    language: packageLanguage,
+    ...(raw as Record<string, unknown>),
+  };
+
+  const parsed = rawSchema.safeParse(withDefaults);
+  if (!parsed.success) {
+    // zod 4：error.issues；每个形状问题报出它的位置，原因统一是"格式不对"
+    const reason = msg('recipe.invalid.format', {}, messageLanguage);
+    return { ok: false, issues: parsed.error.issues.map(i => ({ path: i.path.join('.'), reason })) };
+  }
+
+  const data = parsed.data;
+  const lang: Language = data.language;
+  const issues: RecipeIssue[] = [];
+
+  function addIssue(path: string, key: MessageKey, params: Record<string, string | number> = {}): void {
+    issues.push({ path, reason: msg(key, params, messageLanguage) });
+  }
+
+  function needsRecordError(path: string, whatKey: MessageKey): void {
+    addIssue(path, 'recipe.invalid.needsRecord', {
+      what: msg(whatKey, {}, messageLanguage),
+    });
+  }
+
+  // name
+  if (data.name.length < 1 || data.name.length > RECIPE_LIMITS.name) {
+    addIssue('name', 'recipe.invalid.name', { max: RECIPE_LIMITS.name });
+  }
+
+  // icon.glyph
+  if (lang === 'zh' && !HAN_RE.test(data.icon.glyph)) {
+    addIssue('icon.glyph', 'recipe.invalid.glyphZh');
+  }
+  if (lang === 'en' && !EN_GLYPH_RE.test(data.icon.glyph)) {
+    addIssue('icon.glyph', 'recipe.invalid.glyphEn');
+  }
+
+  // icon.color
+  if (!(RECIPE_COLORS as readonly string[]).includes(data.icon.color)) {
+    addIssue('icon.color', 'recipe.invalid.color');
+  }
+
+  // intro
+  const maxIntro = lang === 'zh' ? RECIPE_LIMITS.introZh : RECIPE_LIMITS.introEn;
+  if (data.intro.length < 1 || data.intro.length > maxIntro) {
+    addIssue('intro', 'recipe.invalid.intro', { max: maxIntro });
+  }
+
+  // record fields
+  const hasRecord = !!data.record;
+  if (data.record) {
+    const { fields } = data.record;
+    if (fields.length < 1 || fields.length > RECIPE_LIMITS.fields) {
+      addIssue('record.fields', 'recipe.invalid.fieldCount', { max: RECIPE_LIMITS.fields });
+    } else {
+      const seenLabels = new Set<string>();
+      for (let i = 0; i < fields.length; i++) {
+        const f = fields[i];
+        const fpath = `record.fields.${i}`;
+        if (f.label.length < 1 || f.label.length > RECIPE_LIMITS.fieldLabel) {
+          addIssue(`${fpath}.label`, 'recipe.invalid.fieldLabel', { max: RECIPE_LIMITS.fieldLabel });
+        } else if (seenLabels.has(f.label)) {
+          addIssue(`${fpath}.label`, 'recipe.invalid.fieldDuplicate', { label: f.label });
+        } else {
+          seenLabels.add(f.label);
+        }
+
+        if (f.type === 'number') {
+          if (f.unit !== undefined && f.unit !== '' && f.unit.length > RECIPE_LIMITS.unit) {
+            addIssue(`${fpath}.unit`, 'recipe.invalid.unit', { max: RECIPE_LIMITS.unit });
+          }
+        } else {
+          if (f.unit !== undefined && f.unit !== '') {
+            addIssue(`${fpath}.unit`, 'recipe.invalid.unit', { max: RECIPE_LIMITS.unit });
+          }
+        }
+
+        if (f.type === 'choice') {
+          const opts = f.options ?? [];
+          if (opts.length < 2 || opts.length > RECIPE_LIMITS.options) {
+            addIssue(`${fpath}.options`, 'recipe.invalid.optionCount', { max: RECIPE_LIMITS.options });
+          } else {
+            const seenOpts = new Set<string>();
+            let optBad = false;
+            for (const opt of opts) {
+              if (opt.length < 1 || opt.length > RECIPE_LIMITS.optionLabel || seenOpts.has(opt)) {
+                optBad = true;
+                break;
+              }
+              seenOpts.add(opt);
+            }
+            if (optBad) {
+              addIssue(`${fpath}.options`, 'recipe.invalid.optionLabel', { max: RECIPE_LIMITS.optionLabel });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // abilities
+  if (data.abilities.length > RECIPE_LIMITS.abilities) {
+    addIssue('abilities', 'recipe.invalid.abilityCount', { max: RECIPE_LIMITS.abilities });
+  } else {
+    for (let i = 0; i < data.abilities.length; i++) {
+      const a = data.abilities[i];
+      const apath = `abilities.${i}`;
+
+      if (a.when.length < 1 || a.when.length > RECIPE_LIMITS.when) {
+        addIssue(`${apath}.when`, 'recipe.invalid.when', { max: RECIPE_LIMITS.when });
+      }
+
+      const ex = a.example ?? '';
+      if (ex.length > RECIPE_LIMITS.example) {
+        addIssue(`${apath}.example`, 'recipe.invalid.example', { max: RECIPE_LIMITS.example });
+      }
+
+      if (a.action === 'ask_model' || a.action === 'suggest_tasks') {
+        const p = a.prompt ?? '';
+        if (p.length < 1 || p.length > RECIPE_LIMITS.prompt) {
+          addIssue(`${apath}.prompt`, 'recipe.invalid.prompt', { max: RECIPE_LIMITS.prompt });
+        }
+        const rd = a.recentDays ?? 0;
+        if (!Number.isInteger(rd) || rd < 0 || rd > RECIPE_LIMITS.recentDays) {
+          addIssue(`${apath}.recentDays`, 'recipe.invalid.recentDays', { max: RECIPE_LIMITS.recentDays });
+        } else if (rd > 0 && !hasRecord) {
+          needsRecordError(`${apath}.recentDays`, 'recipe.feature.recentRecords');
+        }
+      }
+
+      if ((a.action === 'add_record' || a.action === 'show_recent') && !hasRecord) {
+        needsRecordError(
+          `${apath}.action`,
+          `recipe.action.${a.action}` as MessageKey,
+        );
+      }
+    }
+  }
+
+  // daily
+  if (data.daily) {
+    const d = data.daily;
+    if (d.source === 'pool') {
+      if (d.pool.length < 1 || d.pool.length > RECIPE_LIMITS.pool) {
+        addIssue('daily.pool', 'recipe.invalid.pool', { max: RECIPE_LIMITS.pool });
+      } else {
+        for (let i = 0; i < d.pool.length; i++) {
+          if (d.pool[i].length < 1 || d.pool[i].length > RECIPE_LIMITS.poolItem) {
+            addIssue(`daily.pool.${i}`, 'recipe.invalid.poolItem', { max: RECIPE_LIMITS.poolItem });
+            break; // 只报第一条
+          }
+        }
+      }
+    } else if (d.source === 'model') {
+      if (d.prompt.length < 1 || d.prompt.length > RECIPE_LIMITS.prompt) {
+        addIssue('daily.prompt', 'recipe.invalid.prompt', { max: RECIPE_LIMITS.prompt });
+      }
+    } else if (d.source === 'records_summary') {
+      if (!hasRecord) {
+        needsRecordError('daily.source', 'recipe.feature.recordsSummary');
+      }
+    }
+  }
+
+  // page
+  if (data.page) {
+    const p = data.page;
+    if (p.show === 'records') {
+      if (!hasRecord) {
+        needsRecordError('page.show', 'recipe.feature.pageRecords');
+      }
+    } else if (p.show === 'pool') {
+      if (!data.daily || data.daily.source !== 'pool') {
+        addIssue('page.show', 'recipe.invalid.pagePool');
+      }
+    } else if (p.show === 'text') {
+      const pText = (p as { show: 'text'; text: string }).text;
+      if (pText.length < 1 || pText.length > RECIPE_LIMITS.pageText) {
+        addIssue('page.text', 'recipe.invalid.pageText', { max: RECIPE_LIMITS.pageText });
+      }
+    }
+  }
+
+  // empty check: at least one of abilities / daily / page
+  if (data.abilities.length === 0 && !data.daily && !data.page) {
+    addIssue('', 'recipe.invalid.empty');
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues };
+  }
+
+  // 整理成干净的插件包：存进库里的就是这一份（多余的键在 zod 解析时已经去掉）
+  const record = data.record
+    ? {
+        fields: assignFieldKeys(data.record.fields).map((f): RecipeField => ({
+          key: f.key,
+          label: f.label,
+          type: f.type,
+          ...(f.type === 'number' && f.unit ? { unit: f.unit } : {}),
+          ...(f.type === 'choice' ? { options: f.options } : {}),
+        })),
+      }
+    : undefined;
+
+  const abilities = data.abilities.map((a): RecipeAbility => {
+    const usesPrompt = a.action === 'ask_model' || a.action === 'suggest_tasks';
+    return {
+      action: a.action,
+      when: a.when,
+      ...(a.example ? { example: a.example } : {}),
+      ...(usesPrompt ? { prompt: a.prompt } : {}),
+      ...(usesPrompt && a.recentDays ? { recentDays: a.recentDays } : {}),
+    };
+  });
+
+  const pkg: RecipePackage = {
+    version: 1,
+    language: lang,
+    name: data.name,
+    icon: { glyph: data.icon.glyph, color: data.icon.color },
+    intro: data.intro,
+    ...(record ? { record } : {}),
+    abilities,
+    ...(data.daily ? { daily: data.daily as RecipeDaily } : {}),
+    ...(data.page ? { page: data.page as RecipePage } : {}),
+  };
+
+  return { ok: true, pkg };
+}
+
+// ─── assignFieldKeys ──────────────────────────────────────────────────────────
+
+// 按 key 认字段：改名不换 key，记录按 key 存值，所以改名不影响旧记录
+export function assignFieldKeys<F extends { key?: string }>(
+  fields: F[],
+  existing?: RecipeField[],
+): Array<F & { key: string }> {
+  const existingKeys = new Set(existing?.map(f => f.key) ?? []);
+  const taken = new Set<string>();
+  const keepable = (key: string | undefined): key is string =>
+    !!key && FIELD_KEY_RE.test(key) && !taken.has(key) && (!existing || existingKeys.has(key));
+
+  // 先认出能保留的 key，再给其余字段分配，免得新分配的 key 抢了后面字段要保留的 key
+  const kept = fields.map(f => {
+    if (keepable(f.key)) {
+      taken.add(f.key);
+      return f.key;
+    }
+    return null;
+  });
+  return fields.map((f, i) => {
+    let key = kept[i];
+    if (key === null) {
+      let n = 1;
+      while (taken.has(`f${n}`) || existingKeys.has(`f${n}`)) n++;
+      key = `f${n}`;
+      taken.add(key);
+    }
+    return { ...f, key };
+  });
+}
+
+// ─── newRecipeId ──────────────────────────────────────────────────────────────
+
+const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+export function newRecipeId(): string {
+  const bytes = randomBytes(8);
+  let suffix = '';
+  for (let i = 0; i < 8; i++) {
+    suffix += ID_CHARS[bytes[i] % 36];
+  }
+  return `u-${suffix}`;
+}
