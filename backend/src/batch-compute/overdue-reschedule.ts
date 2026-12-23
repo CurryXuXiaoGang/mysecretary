@@ -1,5 +1,6 @@
 import type { Task } from '../tasks/entities/task.entity';
 import { toMinutes } from './manual-task-conflict';
+import type { Slot } from './manual-task-conflict';
 
 // 回看：日期早于今天、但不早于今天往前数这么多天的未完成任务才重排
 export const OVERDUE_LOOKBACK_DAYS = 7;
@@ -22,4 +23,51 @@ export function selectOverdue<T extends Overdueable>(tasks: T[], today: string):
   return tasks
     .filter((task) => task.status === 1 && !task.planPractice && task.periodStart < today && task.periodStart >= earliest)
     .sort((a, b) => (a.periodStart === b.periodStart ? startOf(a) - startOf(b) : a.periodStart < b.periodStart ? -1 : 1));
+}
+
+export type Occupancy = Map<string, Slot[]>;
+
+// 不分来源、不分完成与否：落点不能叠在任何有钟点的任务上；已取消的、没有合法起止时间的不占用
+export function buildOccupancy(tasks: Array<Pick<Task, 'status' | 'periodStart' | 'startTime' | 'endTime'>>): Occupancy {
+  const occupancy: Occupancy = new Map();
+  for (const task of tasks) {
+    if (task.status === 3) continue;
+    const start = toMinutes(task.startTime);
+    const end = toMinutes(task.endTime);
+    if (start === null || end === null || end <= start) continue;
+    occupancy.set(task.periodStart, [...(occupancy.get(task.periodStart) ?? []), { start, end }]);
+  }
+  return occupancy;
+}
+
+export interface OverdueMove {
+  taskId: string;
+  fromDate: string;
+  toDate: string;
+  startTime: string | null;
+  endTime: string | null;
+}
+
+// overdue 要已经按挪动顺序排好（selectOverdue 的输出）；每放好一条就占住它的钟点，后面的避开它
+export function planMoves(
+  overdue: Array<Pick<Task, 'id' | 'periodStart' | 'startTime' | 'endTime'>>,
+  today: string,
+  occupancy: Occupancy,
+): OverdueMove[] {
+  const taken: Occupancy = new Map([...occupancy].map(([date, slots]) => [date, [...slots]]));
+  return overdue.map((task) => {
+    const asTodayWithoutTime: OverdueMove = { taskId: task.id, fromDate: task.periodStart, toDate: today, startTime: null, endTime: null };
+    const start = toMinutes(task.startTime);
+    const end = toMinutes(task.endTime);
+    if (start === null || end === null || end <= start) return asTodayWithoutTime;
+
+    for (let i = 0; i < OVERDUE_CANDIDATE_DAYS; i++) {
+      const date = addDays(today, i);
+      const slots = taken.get(date) ?? [];
+      if (slots.some((s) => start < s.end && s.start < end)) continue;
+      taken.set(date, [...slots, { start, end }]);
+      return { taskId: task.id, fromDate: task.periodStart, toDate: date, startTime: task.startTime, endTime: task.endTime };
+    }
+    return asTodayWithoutTime;
+  });
 }

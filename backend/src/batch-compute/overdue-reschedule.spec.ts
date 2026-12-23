@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { OVERDUE_LOOKBACK_DAYS, addDays, selectOverdue } from './overdue-reschedule';
+import {
+  OVERDUE_CANDIDATE_DAYS,
+  OVERDUE_LOOKBACK_DAYS,
+  addDays,
+  buildOccupancy,
+  planMoves,
+  selectOverdue,
+} from './overdue-reschedule';
 
 interface Row {
   id: string;
@@ -81,5 +88,117 @@ describe('selectOverdue（哪些任务算逾期未完成）', () => {
 
   it('空输入返回空数组', () => {
     expect(selectOverdue([], TODAY)).toEqual([]);
+  });
+});
+
+const D22 = '2026-12-22';
+const D24 = '2026-12-24';
+const busy = (date: string, start: string | null, end: string | null, over: Partial<Row> = {}): Row =>
+  row({ id: `busy-${date}`, periodStart: date, startTime: start, endTime: end, ...over });
+const move = (over: Partial<ReturnType<typeof planMoves>[number]> = {}) => ({
+  taskId: '1',
+  fromDate: D22,
+  toDate: TODAY,
+  startTime: '18:00:00',
+  endTime: '19:00:00',
+  ...over,
+});
+const planWith = (overdue: Row[], others: Row[] = []) => planMoves(overdue, TODAY, buildOccupancy(others));
+
+describe('buildOccupancy（哪些任务算占用时间）', () => {
+  it.each([1, 2, 3])('不分来源：source=%i 的任务都算', (source) => {
+    expect(buildOccupancy([busy(TODAY, '18:00:00', '19:00:00', { source })]).get(TODAY)).toEqual([{ start: 1080, end: 1140 }]);
+  });
+
+  it('已完成的任务仍然算占用', () => {
+    expect(buildOccupancy([busy(TODAY, '18:00:00', '19:00:00', { status: 2 })]).get(TODAY)).toHaveLength(1);
+  });
+
+  it('已取消、没有起止时间、时间有问题的不算占用', () => {
+    const occupancy = buildOccupancy([
+      busy(TODAY, '18:00:00', '19:00:00', { status: 3 }),
+      busy(TODAY, null, null),
+      busy(TODAY, '18:00:00', null),
+      busy(TODAY, '19:00:00', '18:00:00'),
+      busy(TODAY, 'xx', 'yy'),
+    ]);
+    expect(occupancy.get(TODAY) ?? []).toEqual([]);
+  });
+
+  it('同一天多条任务各记一段，不同日期各自独立', () => {
+    const occupancy = buildOccupancy([busy(TODAY, '08:00:00', '09:00:00'), busy(TODAY, '10:00:00', '11:00:00'), busy(D24, '08:00:00', '09:00:00')]);
+    expect(occupancy.get(TODAY)).toHaveLength(2);
+    expect(occupancy.get(D24)).toHaveLength(1);
+  });
+});
+
+describe('planMoves（逾期任务挪到哪天哪个钟点）', () => {
+  it('昨天的任务挪到今天，保留原来的钟点', () => {
+    expect(planWith([row()])).toEqual([move()]);
+  });
+
+  it('今天同一钟点有重叠的任务时顺延到第一个没有冲突的日子', () => {
+    expect(planWith([row()], [busy(TODAY, '18:30:00', '19:30:00')])).toEqual([move({ toDate: D24 })]);
+  });
+
+  it('首尾相接不算冲突', () => {
+    expect(planWith([row()], [busy(TODAY, '19:00:00', '20:00:00')])).toEqual([move()]);
+    expect(planWith([row()], [busy(TODAY, '17:00:00', '18:00:00')])).toEqual([move()]);
+  });
+
+  it('已完成的任务和系统生成的任务也占用时间', () => {
+    expect(planWith([row()], [busy(TODAY, '18:00:00', '19:00:00', { status: 2 })])[0].toDate).toBe(D24);
+    expect(planWith([row()], [busy(TODAY, '18:00:00', '19:00:00', { source: 3 })])[0].toDate).toBe(D24);
+  });
+
+  it('已取消的和没有起止时间的任务不占用时间', () => {
+    expect(planWith([row()], [busy(TODAY, '18:00:00', '19:00:00', { status: 3 }), busy(TODAY, null, null)])).toEqual([move()]);
+  });
+
+  it('别的日期上的占用不影响今天', () => {
+    expect(planWith([row()], [busy(D24, '18:00:00', '19:00:00')])).toEqual([move()]);
+  });
+
+  it('7 天每天同一钟点都有任务时落在今天，起止时间置空；第 8 天的空位不用', () => {
+    const wall = Array.from({ length: OVERDUE_CANDIDATE_DAYS }, (_, i) => busy(addDays(TODAY, i), '21:00:00', '22:00:00'));
+    expect(planWith([row({ startTime: '21:00:00', endTime: '22:00:00' })], wall)).toEqual([move({ startTime: null, endTime: null })]);
+  });
+
+  it('第 7 天（今天 +6）还有空位就用它', () => {
+    const wall = Array.from({ length: OVERDUE_CANDIDATE_DAYS - 1 }, (_, i) => busy(addDays(TODAY, i), '18:00:00', '19:00:00'));
+    expect(planWith([row()], wall)[0].toDate).toBe(addDays(TODAY, OVERDUE_CANDIDATE_DAYS - 1));
+  });
+
+  it('本来没有起止时间的任务落在今天，起止时间仍为空', () => {
+    expect(planWith([row({ startTime: null, endTime: null })])).toEqual([move({ startTime: null, endTime: null })]);
+  });
+
+  it.each([
+    ['只有开始时间', '18:00:00', null],
+    ['结束不晚于开始', '19:00:00', '18:00:00'],
+    ['解析不了', 'xx', 'yy'],
+  ])('起止时间有问题（%s）按没有起止时间处理', (_name, startTime, endTime) => {
+    expect(planWith([row({ startTime, endTime })])).toEqual([move({ startTime: null, endTime: null })]);
+  });
+
+  it('同一晚多条：先挪的占住位置，后挪的避开', () => {
+    const first = row({ id: '1', periodStart: '2026-12-21' });
+    const second = row({ id: '2', periodStart: D22 });
+    expect(planWith([first, second])).toEqual([
+      move({ taskId: '1', fromDate: '2026-12-21', toDate: TODAY }),
+      move({ taskId: '2', fromDate: D22, toDate: D24 }),
+    ]);
+  });
+
+  it('没有起止时间的任务不占位，不影响后面的任务', () => {
+    const noTime = row({ id: '1', startTime: null, endTime: null });
+    const timed = row({ id: '2' });
+    expect(planWith([noTime, timed])).toEqual([move({ taskId: '1', startTime: null, endTime: null }), move({ taskId: '2' })]);
+  });
+
+  it('不修改传入的占用表', () => {
+    const occupancy = buildOccupancy([]);
+    planMoves([row()], TODAY, occupancy);
+    expect(occupancy.size).toBe(0);
   });
 });
