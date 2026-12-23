@@ -36,7 +36,7 @@
 
 ## 7. 聊天
 
-- [ ] 7.1 建议任务规则：系统提示词中英文各加一条"插件给出建议任务时，先逐条问用户，用户同意后再用 create_task 建"，更新提示词基准文件（只多这一行）。验证：`npx vitest run src/chat/llm.service.prompt.spec.ts src/chat/prompts` 通过——中英文都含这句，基准文件的差异只有这一行
+- [ ] 7.1 建议任务规则：系统提示词中英文各加一条"插件给出建议任务时，先逐条问用户，用户同意后再用 create_task 建"，放在联网搜索那一节之后、单独一节（不联网时编号 13，联网时 19），更新提示词基准文件。验证：`npx vitest run src/chat/llm.service.prompt.spec.ts src/chat/prompts` 通过——中英文都含这句，基准文件的差异只有新加的这一节（节标题和这一条规则）
 
 ## 8. 前端
 

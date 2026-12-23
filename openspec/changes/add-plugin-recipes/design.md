@@ -154,7 +154,7 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 | `GET /plugins/builder` | 能不能建、模板、颜色、上限；写在 `plugins.controller.ts` 里、`@Get(':id')` 之前 |
 | `POST /plugins/mine/preview` | 按草稿生成详情、插件页、每日卡片和"在聊天里可以这样说"（每项本事的例句，没有例句时用"什么时候用"）；不调模型、不扣点、不写库；模型写的地方用占位文字；记录页用两条示例记录 |
 | `POST /plugins/mine` | 新建：检查、20 个上限、生成编号、自动安装，返回编号 |
-| `GET /plugins/mine/:id` | 取插件包给编辑用（只有主人） |
+| `GET /plugins/mine/:id` | 取插件包给编辑用（只有主人）；带 `hasRecords`（记录本里有没有记录），表单据此让已有字段不能删、不能改类型 |
 | `PUT /plugins/mine/:id` | 保存修改：检查 + 编辑规则（有记录时字段不能删、不能改类型）；当天的每日缓存不在这里删，靠第 6 条的 `settings_hash` 自动作废 |
 | `DELETE /plugins/mine/:id` | 删除插件包、安装记录、记录、缓存（一个事务） |
 
