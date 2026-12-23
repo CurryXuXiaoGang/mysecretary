@@ -2,6 +2,8 @@ import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validat
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
+import type { RECIPE_LIMITS } from './recipes/recipe-package';
+import type { RecipeTemplate } from './recipes/recipe-templates';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
@@ -77,6 +79,14 @@ export function brokenSummary(id: string, raw: unknown, installed: boolean, lang
     mine: true,
     needsFix: true,
   };
+}
+
+/** GET /plugins/builder：能不能建、模板、颜色和上限（上限只在后端定义一处，表单从这里取） */
+export interface BuilderInfoDto {
+  canCreate: boolean;
+  templates: RecipeTemplate[];
+  colors: readonly string[];
+  limits: typeof RECIPE_LIMITS;
 }
 
 export class PluginActionDto {

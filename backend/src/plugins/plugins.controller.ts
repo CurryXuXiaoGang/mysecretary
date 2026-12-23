@@ -5,12 +5,15 @@ import { User } from '../users/entities/user.entity';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { PluginDirectory } from './plugin-directory';
 import { PluginRuntime } from './plugin-runtime';
-import { PluginActionDto, brokenSummary, toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
+import { PluginActionDto, brokenSummary, toDetail, toSummary, type BuilderInfoDto, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
 import { PluginConnectionService } from './plugin-connection.service';
 import { pick, audienceOf, type ConnectionStatus } from './plugin.types';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
+import { UserPluginsService } from './recipes/user-plugins.service';
+import { recipeTemplates } from './recipes/recipe-templates';
+import { RECIPE_COLORS, RECIPE_LIMITS } from './recipes/recipe-package';
 
 @ApiTags('插件')
 @ApiBearerAuth()
@@ -20,6 +23,7 @@ export class PluginsController {
     private readonly directory: PluginDirectory,
     private readonly installations: PluginInstallationsService,
     private readonly runtime: PluginRuntime,
+    private readonly userPlugins: UserPluginsService,
     @Optional() private readonly connections?: PluginConnectionService,
   ) {}
 
@@ -48,6 +52,18 @@ export class PluginsController {
   @ApiOperation({ summary: '获取所有已安装且有每日卡片的插件卡片，单个出错只少那张' })
   async getDailyCards(@CurrentUser() user: User) {
     return this.runtime.dailyCards(user);
+  }
+
+  // ⚠️ 和 daily-cards 一样必须写在 @Get(':id') 之前，否则 /builder 会被当成插件编号
+  @Get('builder')
+  @ApiOperation({ summary: '新建插件表单要的东西：能不能建、模板、颜色、上限' })
+  getBuilder(@CurrentUser() user: User): BuilderInfoDto {
+    return {
+      canCreate: this.userPlugins.canCreate(user.id),
+      templates: recipeTemplates(currentLanguage()),
+      colors: RECIPE_COLORS,
+      limits: RECIPE_LIMITS,
+    };
   }
 
   @Get(':id')

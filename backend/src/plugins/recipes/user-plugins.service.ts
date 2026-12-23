@@ -88,5 +88,13 @@ export class UserPluginsService {
     });
   }
 
-  // Task 6.1 加 canCreate；Task 6.2 加 preview、create；Task 6.3 加 getPackage、update、remove
+  // --- Task 6.1：白名单 ---
+
+  /** 配置 user_plugins.allowed_user_ids：编号数组，或 ["*"] 表示所有人；没配时谁都不能建。只管新建、编辑、预览 */
+  canCreate(userId: string): boolean {
+    const ids = (this.config.get<Array<string | number>>('user_plugins.allowed_user_ids') ?? []).map(String);
+    return ids.includes('*') || ids.includes(String(userId));
+  }
+
+  // Task 6.2 加 preview、create；Task 6.3 加 getPackage、update、remove
 }

@@ -277,6 +277,10 @@ export const MESSAGES = {
   'recipe.page.cancel': { zh: '取消', en: 'Cancel' },
   'recipe.page.deleted': { zh: '已删除', en: 'Deleted' },
   'recipe.brokenName': { zh: '读不出来的插件', en: 'Unreadable plugin' },
+  'recipe.forbidden': { zh: '你还不能新建或编辑插件', en: "You can't create or edit plugins yet" },
+  'recipe.limit': { zh: '最多建 {max} 个插件', en: 'You can create up to {max} plugins' },
+  'recipe.preview.modelPlaceholder': { zh: '（这里是模型按你的提示词写的内容）', en: "(The model's reply from your prompt will appear here)" },
+  'recipe.preview.sampleText': { zh: '示例', en: 'Sample' },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

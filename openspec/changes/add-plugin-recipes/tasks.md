@@ -30,7 +30,7 @@
 
 ## 6. 接口
 
-- [ ] 6.1 `GET /plugins/builder`：返回 `canCreate`、模板、8 种颜色、上限（含单位 4、选项 8）；白名单配置 `user_plugins.allowed_user_ids`（编号数组或 `["*"]`）；接口写在 `plugins.controller.ts` 里、`@Get(':id')` 之前。验证：`npx vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——白名单内外 `canCreate` 正确，`"*"` 时都为真；请求 `/plugins/builder` 拿到的是 builder 内容，不是"插件不存在"
+- [x] 6.1 `GET /plugins/builder`：返回 `canCreate`、模板、8 种颜色、上限（含单位 4、选项 8）；白名单配置 `user_plugins.allowed_user_ids`（编号数组或 `["*"]`）；接口写在 `plugins.controller.ts` 里、`@Get(':id')` 之前。验证：`npx vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——白名单内外 `canCreate` 正确，`"*"` 时都为真；请求 `/plugins/builder` 拿到的是 builder 内容，不是"插件不存在"
 - [ ] 6.2 新建、预览：`POST /plugins/mine/preview`（不调模型、不扣点、不写库）和 `POST /plugins/mine`（检查、20 个上限、生成编号、自动安装）；不在白名单返回无权限。验证：同一测试文件新增用例通过——规格 `plugin/builder`「不在白名单调用接口被拒」「预览不扣点」「保存后自动装上」「到 20 个上限」
 - [ ] 6.3 编辑、删除：`GET/PUT/DELETE /plugins/mine/:id`，只有主人；`PUT` 按编辑规则（有记录时字段不能删、不能改类型），当天的每日缓存不在这里删，靠 3.1 的 `settings_hash` 自动作废；`DELETE` 不看白名单。验证：同一测试文件新增用例通过——规格「有记录时不能删字段」「确认后才删」（接口层：删除后插件和记录都不在）；别人的编号返回"插件不存在"
 
