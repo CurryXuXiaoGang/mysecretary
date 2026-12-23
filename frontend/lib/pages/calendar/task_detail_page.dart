@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../models/task.dart';
 import '../../theme/app_theme.dart';
 import '../chat/widgets/inline_chat.dart';
+import '../../widgets/notes_text.dart';
 
 class TaskDetailPage extends ConsumerStatefulWidget {
   final String taskId;
@@ -241,7 +242,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           const SizedBox(height: 16),
           Text(l.taskDetailNotes, style: AppText.caption.copyWith(color: c.textWeak)),
           const SizedBox(height: 8),
-          Text(task.description!),
+          NotesText(task.description!),
         ],
       ],
     );
