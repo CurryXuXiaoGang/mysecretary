@@ -21,7 +21,7 @@
 - [x] 4.3 扣点：用模型的本事和每日卡片先查余额、成功后按输出扣点、失败不扣。验证：同一测试文件新增用例通过——规格「余额不够」「失败不扣点」两个场景
 - [x] 4.4 每日卡片：内容池按顺序 / 随机（同一天同一条）、模型写（一天一次、用缓存）、记录本汇总（今天条数、数字字段今天和本周合计、是/否字段连续天数）。验证：同一测试文件新增用例通过——规格两个场景；汇总在跨周、今天还没记时算对
 - [x] 4.5 插件页和动作：最近 50 条记录、点一条出删除确认（`pick_record` / `delete_record` / `cancel`）、内容池、一段说明；`onUninstall` 调 3.2 的清理。验证：同一测试文件新增用例通过——页面通过 `validatePage`；规格「删除一条记录要确认」场景
-- [ ] 4.6 读取自建插件和读不出来的插件包：`user-plugins.service.ts` 按用户读出插件包、做成 `RecipeProvider`，检查不合格的跳过并记 ERROR，不影响其他插件。验证：`npx vitest run src/plugins/recipes/user-plugins.service.spec.ts` 通过（真的连库）——规格「一个坏了不影响别的」场景
+- [x] 4.6 读取自建插件和读不出来的插件包：`user-plugins.service.ts` 按用户读出插件包、做成 `RecipeProvider`，检查不合格的跳过并记 ERROR，不影响其他插件。验证：`npx vitest run src/plugins/recipes/user-plugins.service.spec.ts` 通过（真的连库）——规格「一个坏了不影响别的」场景
 
 ## 5. 接入插件框架
 
