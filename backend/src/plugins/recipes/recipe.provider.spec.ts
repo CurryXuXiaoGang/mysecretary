@@ -396,6 +396,7 @@ describe('Scenario: 余额不够', () => {
 
     expect(model.invoke).not.toHaveBeenCalled();
     expect((result as any).error).toBeDefined();
+    expect((result as any).error).toContain('点数不够');
   });
 });
 
@@ -431,5 +432,49 @@ describe('Scenario: 失败不扣点', () => {
     await cap.invoke(makeCtx(), { material: '问题' });
 
     expect(credits.consume).toHaveBeenCalledWith('u1', 200);
+  });
+
+  it('suggest_tasks：模型抛错 → consume 不被调用，返回 modelFailed 错误', async () => {
+    const model = { invoke: vi.fn().mockRejectedValue(new Error('timeout')) };
+    const credits = makeCredits();
+    const [p] = makeProvider(inboxPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '内容' });
+
+    expect(credits.consume).not.toHaveBeenCalled();
+    expect((result as any).error).toContain('没写出来');
+  });
+});
+
+// ─── Scenario: 扣点失败不吞掉 ────────────────────────────────────────────────
+
+describe('Scenario: 扣点失败不吞掉', () => {
+  it('ask_model：consume 抛错 → invoke 拒绝，不返回 modelFailed', async () => {
+    const model = makeModel('回复内容', 50);
+    const credits = {
+      hasBalance: vi.fn().mockResolvedValue(true),
+      consume: vi.fn().mockRejectedValue(new Error('db down')),
+    };
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+
+    await expect(cap.invoke(makeCtx(), { material: '问题' })).rejects.toThrow('db down');
+  });
+
+  it('suggest_tasks：consume 抛错 → invoke 拒绝，不返回 modelFailed', async () => {
+    const model = makeModel(JSON.stringify([{ title: '整理桌面' }]), 80);
+    const credits = {
+      hasBalance: vi.fn().mockResolvedValue(true),
+      consume: vi.fn().mockRejectedValue(new Error('db down')),
+    };
+    const [p] = makeProvider(inboxPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+
+    await expect(cap.invoke(makeCtx(), { material: '内容' })).rejects.toThrow('db down');
   });
 });
