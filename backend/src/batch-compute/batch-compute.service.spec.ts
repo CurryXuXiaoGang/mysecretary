@@ -490,6 +490,475 @@ describe.skipIf(!ds)('夜间排期：方案目标附练习指导（Task 6.3）',
   });
 });
 
+describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', () => {
+  let g4UserId: string;
+  let fakeCatalog: { usableFor: ReturnType<typeof vi.fn> };
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
+    g4UserId = String(
+      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('g4@example.com', 'h') RETURNING id`))[0].id,
+    );
+    fakeCatalog = { usableFor: vi.fn().mockResolvedValue(null) };
+  });
+
+  // ── 辅助 ────────────────────────────────────────────────────────────────────
+
+  const insertGoalForPlan = async (planId: string, startStage: number, startedOn: string) =>
+    String(
+      (
+        await ds!.query(
+          `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status, plan_id, plan_start_stage, plan_started_on)
+           VALUES ($1, 2, '方案目标', $5, $5, 1, 1, $2, $3, $4) RETURNING id`,
+          [g4UserId, planId, startStage, startedOn, DAY],
+        )
+      )[0].id,
+    );
+
+  const insertPlanSubtask = async (parentId: string, date: string, practice: string) =>
+    String(
+      (
+        await ds!.query(
+          `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status, parent_id, plan_practice)
+           VALUES ($1, 4, '练习子任务', $3, $3, 1, 1, $2, $4) RETURNING id`,
+          [g4UserId, parentId, date, practice],
+        )
+      )[0].id,
+    );
+
+  const insertManualChild = async (parentId: string, date: string) =>
+    ds!.query(
+      `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status, parent_id)
+       VALUES ($1, 4, '手动子任务', $3, $3, 1, 1, $2)`,
+      [g4UserId, parentId, date],
+    );
+
+  const insertNormalGoal = async () =>
+    String(
+      (
+        await ds!.query(
+          `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status)
+           VALUES ($1, 2, '普通目标', $2, $2, 1, 1) RETURNING id`,
+          [g4UserId, DAY],
+        )
+      )[0].id,
+    );
+
+  const makeSvcWithPlan = (goalId: string, planOutput: Partial<Task>[]) => {
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify(
+            planOutput.map((t) => ({
+              title: t.title,
+              period_start: t.periodStart,
+              start_time: t.startTime,
+              end_time: t.endTime,
+              estimated_duration_min: t.estimatedDurationMin,
+              parent_id: t.parentId ?? goalId,
+              practice: (t as never as { practice?: string }).practice ?? null,
+              level: 4,
+            })),
+          ),
+        }),
+      },
+    };
+    return new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+  };
+
+  const writtenRows = async () =>
+    ds!.query(
+      `SELECT plan_practice, title, estimated_duration_min, description FROM tasks
+       WHERE user_id = $1 AND level = 4 AND source = 3`,
+      [g4UserId],
+    );
+
+  // ── 同一目标同一天不重复 ───────────────────────────────────────────────────
+
+  it('同一目标同一天已有子任务被丢弃，另一目标不受影响', async () => {
+    const goalA = await insertGoalForPlan('plan-test', 1, DAY);
+    const goalB = await insertNormalGoal();
+    // goalA 在 DAY 已有手动子任务
+    await insertManualChild(goalA, DAY);
+
+    // LLM 为 goalA 和 goalB 各在 DAY 生成一条
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: 'A练习', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalA, practice: 's1-read', level: 4 },
+            { title: 'B任务', period_start: DAY, start_time: '08:00', end_time: '09:00',
+              estimated_duration_min: 60, parent_id: goalB, practice: null, level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    const rows = await writtenRows();
+    // goalA 被丢弃（同一目标同一天已有），goalB 写入
+    expect(rows.some((r: { title: string }) => r.title === 'A练习')).toBe(false);
+    expect(rows.some((r: { title: string }) => r.title === 'B任务')).toBe(true);
+  });
+
+  it('丢弃同一目标同一天任务时记日志 "同一目标同一天已有任务，丢弃 N 个"', async () => {
+    const goalA = await insertGoalForPlan('plan-test', 1, DAY);
+    await insertManualChild(goalA, DAY);
+
+    const lines: string[] = [];
+    vi.spyOn(Logger.prototype, 'log').mockImplementation((msg: unknown) => void lines.push(String(msg)));
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalA, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    expect(lines.some((l) => l.includes('同一目标同一天已有任务') && l.includes('1 个'))).toBe(true);
+  });
+
+  // ── 按方案检查：阶段不符被丢弃 ──────────────────────────────────────────────
+
+  it('练习不属于当天阶段被丢弃（s1-read 属于阶段 0，startStage=2 时窗口内为阶段 1）', async () => {
+    // startStage=2：窗口内全是第二阶段（stageIndex=1），s1-read 属于 stageIndex=0 → 丢弃
+    const goalId = await insertGoalForPlan('plan-test', 2, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    expect((await writtenRows()).length).toBe(0);
+  });
+
+  // ── 按方案检查：每周次数上限 ────────────────────────────────────────────────
+
+  it('每周次数超了被丢弃（s1-read 每周 3 次，本周已有 3 条）', async () => {
+    // startStage=1，startedOn=DAY：DAY 属于 stageIndex=0，planWeek=1
+    const goalId = await insertGoalForPlan('plan-test', 1, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    // 预先插入 3 条本周的 s1-read（满额）
+    await insertPlanSubtask(goalId, DAY, 's1-read');
+    await insertPlanSubtask(goalId, DAY, 's1-read');
+    await insertPlanSubtask(goalId, DAY, 's1-read');
+
+    // 生成任务放在已有子任务的后一天：避开"同一目标同一天已有子任务"那道检查，才测得到每周次数
+    const afterDAY = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10); // DAY + 1，仍在方案第 1 周
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读', period_start: afterDAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    // 本周已有 3 条（source=1），新生成 0 条（source=3）
+    const newRows = await writtenRows();
+    expect(newRows.length).toBe(0);
+  });
+
+  it('删掉一条后同一方案周能补上（本周已有 2 条，次数上限 3，模型生成 1 条 → 写入）', async () => {
+    const goalId = await insertGoalForPlan('plan-test', 1, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    // 本周已有 2 条 s1-read（比 timesPerWeek=3 少 1）
+    await insertPlanSubtask(goalId, DAY, 's1-read');
+    await insertPlanSubtask(goalId, DAY, 's1-read');
+
+    // 生成任务放在已有子任务的后一天：避开"同一目标同一天已有子任务"那道检查，才测得到每周次数
+    const afterDAY = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10); // DAY + 1，仍在方案第 1 周
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读', period_start: afterDAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    expect((await writtenRows()).length).toBe(1);
+  });
+
+  // ── 按方案填写 ───────────────────────────────────────────────────────────────
+
+  it('通过检查的方案任务：title/estimatedDurationMin/description/planPractice 来自方案原文', async () => {
+    // s2-speak: title='演讲练习', minutes=30，来自 FAKE_PLAN.stages[1]
+    const goalId = await insertGoalForPlan('plan-test', 2, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            // 模型给的 title 和时长会被方案覆盖
+            { title: '随便标题', period_start: DAY, start_time: '07:00', end_time: '08:00',
+              estimated_duration_min: 999, parent_id: goalId, practice: 's2-speak', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    const rows = await writtenRows();
+    expect(rows).toHaveLength(1);
+    const row = rows[0] as { plan_practice: string; title: string; estimated_duration_min: number; description: string };
+    expect(row.plan_practice).toBe('s2-speak');
+    expect(row.title).toBe('演讲练习');              // 来自方案，不是模型给的
+    expect(row.estimated_duration_min).toBe(30);    // 来自方案 minutes，不是 999
+    expect(row.description).toContain('怎么做2');   // 来自方案 howTo
+    expect(row.description).toContain('来源：《测试方案》· 第二阶段');
+  });
+
+  // ── 丢弃日志（两类） ─────────────────────────────────────────────────────────
+
+  it('两类丢弃各写一条日志', async () => {
+    const goalA = await insertGoalForPlan('plan-test', 1, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+    // goalA 在 DAY 已有手动子任务 → droppedSameGoalDay
+    await insertManualChild(goalA, DAY);
+    // goalA 本周 s1-read 已满 → droppedPlan（需要 another day 的任务在同一周）
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    await insertPlanSubtask(goalA, tomorrow, 's1-read');
+    await insertPlanSubtask(goalA, tomorrow, 's1-read');
+    await insertPlanSubtask(goalA, tomorrow, 's1-read');
+
+    const afterTomorrow = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            // 被 droppedSameGoalDay：goalA 在 DAY 已有子任务
+            { title: '朗读A', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalA, practice: 's1-read', level: 4 },
+            // 被 droppedPlan：本周次数超了
+            { title: '朗读B', period_start: afterTomorrow, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalA, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const lines: string[] = [];
+    vi.spyOn(Logger.prototype, 'log').mockImplementation((msg: unknown) => void lines.push(String(msg)));
+
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    expect(lines.some((l) => l.includes('同一目标同一天已有任务') && l.includes('1 个'))).toBe(true);
+    expect(lines.some((l) => l.includes('不符合方案') && l.includes('1 个'))).toBe(true);
+  });
+
+  // ── R2: 两个从 Task 6.2 移来的用例 ───────────────────────────────────────────
+
+  it('方案排完后不再补：方案 ended 时 planGoals 里有该目标但生成任务全被丢弃', async () => {
+    // 2 阶段 × 2 周 = 28 天，30 天前开始已结束
+    const endedStart = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+    const goalId = await insertGoalForPlan('plan-test', 1, endedStart);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读练习', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    const created = (await ds!.query(
+      'SELECT count(*)::int AS n FROM tasks WHERE user_id = $1 AND level = 4 AND source = 3',
+      [g4UserId],
+    ))[0].n;
+    expect(created).toBe(0);
+  });
+
+  it('从第二阶段起步：startStage=2，窗口内第一个方案周属于第二阶段', async () => {
+    // 窗口起点（DAY）开始，stage2 应该是第一周
+    const goalId = await insertGoalForPlan('plan-test', 2, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    // LLM 为第一阶段练习（s1-read）生成任务 → 应被丢弃（不属于第二阶段）
+    // LLM 为第二阶段练习（s2-speak）生成任务 → 应写入
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读练习', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+            { title: '演讲练习', period_start: tomorrow, start_time: '07:00', end_time: '07:30',
+              estimated_duration_min: 30, parent_id: goalId, practice: 's2-speak', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    const writtenPractices = (await ds!.query(
+      `SELECT plan_practice FROM tasks WHERE user_id = $1 AND level = 4 AND source = 3`,
+      [g4UserId],
+    )).map((r: { plan_practice: string }) => r.plan_practice);
+
+    expect(writtenPractices).not.toContain('s1-read');
+    expect(writtenPractices).toContain('s2-speak');
+  });
+
+  // ── R3: 方案周跨窗口起点 ──────────────────────────────────────────────────────
+
+  it('方案周跨窗口起点：窗口前的已建练习计入每周次数上限', async () => {
+    const windowStart = todayCN('Asia/Shanghai');
+    const startedOnMs = Date.UTC(
+      +windowStart.slice(0, 4),
+      +windowStart.slice(5, 7) - 1,
+      +windowStart.slice(8, 10) - 3,
+    );
+    const startedOn = new Date(startedOnMs).toISOString().slice(0, 10);
+
+    const goalId = await insertGoalForPlan('plan-test', 1, startedOn);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
+
+    // 3 条 s1-read 在窗口前（startedOn, startedOn+1, startedOn+2），timesPerWeek=3 → 本周已满
+    await insertPlanSubtask(goalId, startedOn, 's1-read');
+    await insertPlanSubtask(goalId, new Date(startedOnMs + 86400000).toISOString().slice(0, 10), 's1-read');
+    await insertPlanSubtask(goalId, new Date(startedOnMs + 2 * 86400000).toISOString().slice(0, 10), 's1-read');
+
+    // 模型为 windowStart+1 生成一条 s1-read（仍在方案第 1 周）
+    const wsPlus1 = new Date(Date.UTC(
+      +windowStart.slice(0, 4),
+      +windowStart.slice(5, 7) - 1,
+      +windowStart.slice(8, 10) + 1,
+    )).toISOString().slice(0, 10);
+
+    const lines: string[] = [];
+    vi.spyOn(Logger.prototype, 'log').mockImplementation((msg: unknown) => void lines.push(String(msg)));
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '朗读', period_start: wsPlus1, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    expect((await writtenRows()).length).toBe(0);
+    expect(lines.some((l) => l.includes('不符合方案') && l.includes('1 个'))).toBe(true);
+  });
+
+  // ── R4: 普通目标 / 方案已卸载 ────────────────────────────────────────────────
+
+  it('普通目标（方案已卸载）：写入时 plan_practice 为 null，描述不含 "来源："', async () => {
+    // fakeCatalog.usableFor resolves null by default → goal not in planGoals
+    const goalId = await insertGoalForPlan('plan-test', 1, DAY);
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: '自定义标题', period_start: DAY, start_time: '07:00', end_time: '07:20',
+              estimated_duration_min: 20, parent_id: goalId, practice: 's1-read', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, fakeCatalog as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    const rows = await writtenRows();
+    expect(rows).toHaveLength(1);
+    const row = rows[0] as { plan_practice: string | null; title: string; description: string | null };
+    expect(row.title).toBe('自定义标题');
+    expect(row.plan_practice).toBeNull();
+    expect(row.description == null || !row.description.includes('来源：')).toBe(true);
+  });
+});
+
 afterAll(async () => {
   await destroyTestDataSource(ds);
 });

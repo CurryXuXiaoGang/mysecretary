@@ -14,6 +14,7 @@ import { buildScheduleSystemPrompt, buildPlanGoalsNote } from './schedule-prompt
 import type { PlanGoalNote, PlanWeekNote } from './schedule-prompt';
 import { todayCN } from '../common/date.util';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
+import { findPractice, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';
 import { planWindow, practiceCountInWeek } from './plan-goal-context';
 import type { PlanGoalContext } from './plan-goal-context';
 
@@ -289,30 +290,112 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
     const writeTasks = async (state: typeof StateAnnotation.State): Promise<Partial<typeof StateAnnotation.State>> => {
       let created = 0;
 
-      // 用户手动安排的时间段：生成的任务不许和它们重叠（模型不听话时的硬保护）
+      // 检查 1：已有系统/手动任务的日子整天不动
       const manualSlots = buildManualSlots(state.existingDayTasks);
-      // 运行开始时已经有系统任务的日子整天不动；只算这一次，循环里不更新，同一个新日子的多条任务才都能写入
       const plannedDays = buildPlannedDays(state.existingDayTasks);
       let skipped = 0;
       let droppedPlanned = 0;
 
+      // 检查 2 准备：同一目标同一天已有子任务 → 丢弃（对所有目标）
+      // 以运行开始时的 existingDayTasks 为准；本次循环内不更新
+      const existingChildDays = new Set<string>();
+      for (const t of state.existingDayTasks) {
+        if (t.parentId) existingChildDays.add(`${t.parentId}|${t.periodStart}`);
+      }
+      let droppedSameGoalDay = 0;
+
+      // 检查 3 准备：方案目标检查
+      const planGoalMap = new Map(state.planGoals.map((ctx) => [ctx.goalId, ctx]));
+      // 本次运行写入计数 key: `${goalId}|${planWeek}|${practiceCode}`
+      const writtenThisRun = new Map<string, number>();
+      let droppedPlan = 0;
+
       for (const taskData of state.generatedTasks) {
         if (!taskData.periodStart || !taskData.title) continue;
+
+        // R4：保存模型给的练习代号；对所有非方案路径的任务清空 planPractice
+        const modelPractice = taskData.planPractice ?? null;
+        taskData.planPractice = null;
+
+        // ── 检查 1a：已排好的日子 ─────────────────────────────────────────────
         if (plannedDays.has(taskData.periodStart)) {
           droppedPlanned++;
           continue;
         }
+
+        // ── 检查 1b：与手动任务时间重叠 ──────────────────────────────────────
         if (overlapsManual(manualSlots, taskData.periodStart, taskData.startTime, taskData.endTime)) {
           skipped++;
           continue;
+        }
+
+        // ── 检查 2：同一目标同一天已有子任务 ──────────────────────────────────
+        if (taskData.parentId && existingChildDays.has(`${taskData.parentId}|${taskData.periodStart}`)) {
+          droppedSameGoalDay++;
+          continue;
+        }
+
+        // ── 检查 3：方案目标专属检查 ─────────────────────────────────────────
+        if (taskData.parentId) {
+          const ctx = planGoalMap.get(taskData.parentId);
+          if (ctx) {
+            // 3a：方案已结束
+            if (ctx.ended) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 3b：这一天不在方案的 active 范围内
+            const dayPos = ctx.days.find((d) => d.date === taskData.periodStart);
+            if (!dayPos) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 3c：practice 字段必须存在且属于当天阶段
+            if (!modelPractice) {
+              droppedPlan++;
+              continue;
+            }
+            const ref = findPractice(ctx.plan, modelPractice);
+            if (!ref || ref.stageIndex !== dayPos.stageIndex) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 3d：每项练习每方案周不超过 timesPerWeek（R1：用 practiceCountInWeek 覆盖整个方案周）
+            const weekKey = `${ctx.goalId}|${dayPos.planWeek}|${modelPractice}`;
+            const existingCount = practiceCountInWeek(ctx, modelPractice, dayPos.weekStart, dayPos.weekEnd);
+            const writtenCount = writtenThisRun.get(weekKey) ?? 0;
+            if (existingCount + writtenCount >= ref.practice.timesPerWeek) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 通过：按方案填写 title/estimatedDurationMin/description/planPractice
+            const fields = practiceTaskFields(ctx.plan, modelPractice)!;
+            taskData.title = fields.title;
+            taskData.estimatedDurationMin = fields.estimatedDurationMin;
+            taskData.description = fields.description;
+            taskData.planPractice = fields.planPractice;
+
+            writtenThisRun.set(weekKey, writtenCount + 1);
+          }
         }
 
         await this.taskRepo.save(this.taskRepo.create(taskData));
         created++;
       }
 
-      if (droppedPlanned > 0) this.logger.log(`用户 ${state.userId}：丢弃 ${droppedPlanned} 个落在已排好日子上的生成任务`);
-      if (skipped > 0) this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程时间重叠的生成任务`);
+      if (droppedPlanned > 0)
+        this.logger.log(`用户 ${state.userId}：丢弃 ${droppedPlanned} 个落在已排好日子上的生成任务`);
+      if (skipped > 0)
+        this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程时间重叠的生成任务`);
+      if (droppedSameGoalDay > 0)
+        this.logger.log(`用户 ${state.userId}：同一目标同一天已有任务，丢弃 ${droppedSameGoalDay} 个`);
+      if (droppedPlan > 0)
+        this.logger.log(`用户 ${state.userId}：不符合方案，丢弃 ${droppedPlan} 个`);
+
       return { tasksCreated: created, tasksUpdated: 0 };
     };
 
