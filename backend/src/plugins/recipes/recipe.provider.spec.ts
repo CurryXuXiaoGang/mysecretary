@@ -835,3 +835,47 @@ describe('onUninstall', () => {
     expect(recordsDep.clear).toHaveBeenCalledWith('u1', 'u-test0001', {});
   });
 });
+
+describe('delete_record 和 pick_record 边界用例', () => {
+  it('delete_record 没有 recordId → 正常页，toast 为 undefined', async () => {
+    const [p] = makeProvider(waterPkg);
+    const result = await p.handleAction(makeCtx(), { action: 'delete_record' });
+    expect(() => validatePage((result as any).page)).not.toThrow();
+    expect((result as any).toast).toBeUndefined();
+  });
+
+  it('delete_record 传了已不存在的 id → toast 为 undefined，记录本不变', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+    await book.add('2026-12-23', { f1: 1 }, waterPkg.record!.fields, 'zh');
+    const result = await p.handleAction(ctx, { action: 'delete_record', payload: { recordId: 'stale-999' } });
+    expect((result as any).toast).toBeUndefined();
+    expect(book.records).toHaveLength(1); // 未删除
+  });
+
+  it('pick_record 传了已不存在的 id → 正常页（无确认 notice）', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+    await book.add('2026-12-23', { f1: 1 }, waterPkg.record!.fields, 'zh');
+    const result = await p.handleAction(ctx, { action: 'pick_record', payload: { recordId: 'stale-999' } });
+    const page = (result as any).page;
+    expect(() => validatePage(page)).not.toThrow();
+    const hasNotice = page.blocks.some((b: any) => b.type === 'notice');
+    expect(hasNotice).toBe(false);
+  });
+});
+
+describe('getPage 无 page 字段', () => {
+  it('插件包没有 page → getPage 恰好返回一个块（intro 文字块）', async () => {
+    const noPagePkg: RecipePackage = {
+      version: 1, language: 'zh', name: '无页插件', icon: { glyph: '无', color: '#059669' },
+      intro: '只有本事',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(noPagePkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    expect((page as any).blocks).toHaveLength(1);
+    expect((page as any).blocks[0]).toEqual({ type: 'text', text: '只有本事' });
+  });
+});

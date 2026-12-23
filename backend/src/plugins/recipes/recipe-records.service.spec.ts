@@ -188,4 +188,39 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
       expect(await book.count()).toBe(1);
     });
   });
+
+  // ----------------------------------------------------------------
+  // remove() 返回值
+  // ----------------------------------------------------------------
+
+  describe('remove() — 返回值和跨用户隔离', () => {
+    it('删存在的记录：返回 true，记录消失', async () => {
+      const fields = [{ key: 'f1', label: '值', type: 'text' as const }];
+      const book = service.bookFor('20', 'u-rmtest01');
+      const rec = await book.add('2026-12-24', { f1: '要删的' }, fields, 'zh');
+      const result = await book.remove(rec.id);
+      expect(result).toBe(true);
+      expect(await book.count()).toBe(0);
+    });
+
+    it('再次删同一条：返回 false', async () => {
+      const fields = [{ key: 'f1', label: '值', type: 'text' as const }];
+      const book = service.bookFor('21', 'u-rmtest02');
+      const rec = await book.add('2026-12-24', { f1: '要删的' }, fields, 'zh');
+      await book.remove(rec.id);
+      const second = await book.remove(rec.id);
+      expect(second).toBe(false);
+    });
+
+    it('通过另一个用户的 book 删同一条记录：返回 false，记录仍在', async () => {
+      const fields = [{ key: 'f1', label: '值', type: 'text' as const }];
+      const bookOwner = service.bookFor('22', 'u-rmtest03');
+      const rec = await bookOwner.add('2026-12-24', { f1: '属于用户22' }, fields, 'zh');
+
+      const bookOther = service.bookFor('23', 'u-rmtest03'); // 同插件，不同用户
+      const result = await bookOther.remove(rec.id);
+      expect(result).toBe(false);
+      expect(await bookOwner.count()).toBe(1); // 记录未被删除
+    });
+  });
 });

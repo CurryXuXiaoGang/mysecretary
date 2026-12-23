@@ -471,8 +471,9 @@ export class RecipeProvider implements PluginProvider {
       const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
       const record = recordId ? await book.get(recordId) : null;
       if (!record) return validateActionResult({ page: normalPage });
+      if (!pkg.record) return validateActionResult({ page: normalPage });
 
-      const items = formatItems(record.data, pkg.record!.fields, ctx.language);
+      const items = formatItems(record.data, pkg.record.fields, ctx.language);
       const confirmText = `${t('recipe.page.deleteConfirm', {}, ctx.language)} ${items}`;
       // 确认块插在简介后面，下面照旧是普通页面的其余部分
       const [intro, ...rest] = normalPage.blocks;
@@ -503,13 +504,11 @@ export class RecipeProvider implements PluginProvider {
 
     if (req.action === 'delete_record') {
       const recordId = req.payload?.['recordId'] as string | undefined;
-      if (recordId) {
-        const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-        await book.remove(recordId);
-      }
+      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
+      const deleted = recordId ? await book.remove(recordId) : false;
       return validateActionResult({
         page: await this.getPage(ctx, 'home'),
-        toast: t('recipe.page.deleted', {}, ctx.language),
+        ...(deleted ? { toast: t('recipe.page.deleted', {}, ctx.language) } : {}),
       });
     }
 
