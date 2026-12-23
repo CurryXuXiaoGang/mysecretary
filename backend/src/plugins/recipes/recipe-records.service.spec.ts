@@ -1,0 +1,126 @@
+import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
+import { DataSource } from 'typeorm';
+import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { PluginRecord } from './entities/plugin-record.entity';
+import { PluginDailyContent } from './entities/plugin-daily-content.entity';
+// 文件不存在时 import 失败 → 整个文件标红 —— RED 条件
+import { RecipeRecordsService, RecipeRecordError } from './recipe-records.service';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+const ds: DataSource | null = await createTestDataSource([PluginRecord, PluginDailyContent]);
+
+describe.skipIf(!ds)('RecipeRecordsService', () => {
+  let service: RecipeRecordsService;
+
+  beforeEach(async () => {
+    await ds!.query('TRUNCATE plugin_daily_content, plugin_records RESTART IDENTITY');
+    service = new RecipeRecordsService(ds!);
+  });
+
+  afterAll(async () => {
+    await destroyTestDataSource(ds);
+  });
+
+  // ----------------------------------------------------------------
+  // 规格 plugin/storage「插件记录本」
+  // ----------------------------------------------------------------
+
+  describe('add() — 字段校验', () => {
+    it('选项字段填了不存在的选项：写入失败，原因说明只能填哪几项', async () => {
+      const book = service.bookFor('1', 'u-meal0001');
+      const fields = [
+        { key: 'f1', label: '餐次', type: 'choice' as const, options: ['早餐', '午餐', '晚餐', '加餐'] },
+      ];
+
+      await expect(
+        book.add('2026-12-24', { f1: '夜宵' }, fields, 'zh'),
+      ).rejects.toThrow(RecipeRecordError);
+
+      await expect(
+        book.add('2026-12-24', { f1: '夜宵' }, fields, 'zh'),
+      ).rejects.toSatisfy((e: RecipeRecordError) => e.reason.includes('餐次'));
+
+      // 表里没有任何记录
+      expect(await book.count()).toBe(0);
+    });
+
+    it('选项字段填了合法选项：写入成功', async () => {
+      const book = service.bookFor('1', 'u-meal0001');
+      const fields = [
+        { key: 'f1', label: '餐次', type: 'choice' as const, options: ['早餐', '午餐', '晚餐', '加餐'] },
+      ];
+      const rec = await book.add('2026-12-24', { f1: '早餐' }, fields, 'zh');
+      expect(rec.data['f1']).toBe('早餐');
+    });
+
+    it('记录本满了（5000 条）：写入失败，提示先删旧记录', async () => {
+      const book = service.bookFor('2', 'u-full0001');
+      // 用 generate_series 一条 SQL 插入 5000 行
+      await ds!.query(
+        `INSERT INTO plugin_records (user_id, plugin_id, day, data)
+         SELECT 2, 'u-full0001', '2026-12-24'::date + (gs % 30), '{"f1":"x"}'
+         FROM generate_series(1, 5000) gs`,
+      );
+      expect(await book.count()).toBe(5000);
+
+      const fields = [{ key: 'f1', label: '内容', type: 'text' as const }];
+      await expect(
+        book.add('2026-12-24', { f1: '第 5001 条' }, fields, 'zh'),
+      ).rejects.toThrow(RecipeRecordError);
+
+      await expect(
+        book.add('2026-12-24', { f1: '第 5001 条' }, fields, 'zh'),
+      ).rejects.toSatisfy((e: RecipeRecordError) => e.reason.includes('5000'));
+    });
+  });
+
+  describe('add() — 其他插件隔离', () => {
+    it('一个插件的记录本里不会出现另一个插件的记录', async () => {
+      const bookA = service.bookFor('3', 'u-plug0001');
+      const bookB = service.bookFor('3', 'u-plug0002');
+      const fields = [{ key: 'f1', label: '内容', type: 'text' as const }];
+
+      await bookA.add('2026-12-24', { f1: 'plugin-A 的记录' }, fields, 'zh');
+
+      const recentB = await bookB.recent('2026-12-01', 50);
+      expect(recentB).toHaveLength(0);
+      expect(await bookB.count()).toBe(0);
+    });
+  });
+
+  // ----------------------------------------------------------------
+  // 规格 plugin/storage「每日内容缓存」
+  // ----------------------------------------------------------------
+
+  describe('dailyContent() / saveDailyContent()', () => {
+    it('改了提示词当天重写：hash 不同时返回 null，同 hash 时返回缓存内容', async () => {
+      const book = service.bookFor('4', 'u-daily001');
+      const day = '2026-12-24';
+      const hash1 = 'a'.repeat(64);
+      const hash2 = 'b'.repeat(64);
+
+      // 用 hash1 存一条
+      await book.saveDailyContent(day, hash1, '早上写的内容');
+
+      // 同 hash 取到
+      expect(await book.dailyContent(day, hash1)).toBe('早上写的内容');
+
+      // hash 换成 hash2 后取不到（提示词改了）
+      expect(await book.dailyContent(day, hash2)).toBeNull();
+
+      // 用 hash2 存新内容（upsert）
+      await book.saveDailyContent(day, hash2, '下午用新提示词写的内容');
+      expect(await book.dailyContent(day, hash2)).toBe('下午用新提示词写的内容');
+      // 旧 hash 再也取不到
+      expect(await book.dailyContent(day, hash1)).toBeNull();
+    });
+
+    it('body 是空串时也能存取（写失败的占位符）', async () => {
+      const book = service.bookFor('5', 'u-daily002');
+      const hash = 'c'.repeat(64);
+      await book.saveDailyContent('2026-12-24', hash, '');
+      expect(await book.dailyContent('2026-12-24', hash)).toBe('');
+    });
+  });
+});

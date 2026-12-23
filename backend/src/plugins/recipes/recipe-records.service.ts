@@ -1,0 +1,187 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { t } from '../../i18n/messages';
+import { RECIPE_LIMITS } from './recipe-package';
+import type { Language } from '../../i18n/language';
+import type { RecipeField } from './recipe-package';
+
+export interface RecipeRecord {
+  id: string;
+  day: string;
+  data: Record<string, unknown>;
+  createdAt: Date;
+}
+
+export class RecipeRecordError extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+export interface RecipeRecordBook {
+  /** 按 fields 检查后写入；值按字段 key 存；空字段不存；超 5000 条、全部为空、类型不对时抛 RecipeRecordError */
+  add(day: string, values: Record<string, unknown>, fields: RecipeField[], language: Language): Promise<RecipeRecord>;
+  /** day >= fromDay 的记录，按 day 倒序、id 倒序，最多 limit 条 */
+  recent(fromDay: string, limit: number): Promise<RecipeRecord[]>;
+  count(): Promise<number>;
+  get(id: string): Promise<RecipeRecord | null>;
+  remove(id: string): Promise<boolean>;
+  /** day 和 settingsHash 都对上才返回 body（body 可以是空串）；否则 null */
+  dailyContent(day: string, settingsHash: string): Promise<string | null>;
+  /** upsert (user_id, plugin_id, day) */
+  saveDailyContent(day: string, settingsHash: string, body: string): Promise<void>;
+}
+
+@Injectable()
+export class RecipeRecordsService {
+  constructor(private readonly dataSource: DataSource) {}
+
+  /** 绑定 (userId, pluginId) 的句柄；所有查询都带这两个条件 */
+  bookFor(userId: string, pluginId: string): RecipeRecordBook {
+    const ds = this.dataSource;
+
+    return {
+      async add(day, values, fields, language) {
+        // 1. 检查总量
+        const [{ n }] = await ds.query(
+          'SELECT count(*)::int AS n FROM plugin_records WHERE user_id = $1 AND plugin_id = $2',
+          [userId, pluginId],
+        ) as [{ n: number }];
+        if (n >= RECIPE_LIMITS.records) {
+          throw new RecipeRecordError(t('recipe.record.full', { max: RECIPE_LIMITS.records }, language));
+        }
+
+        // 2. 校验并归一化各字段值
+        const data: Record<string, unknown> = {};
+        for (const field of fields) {
+          const rawVal = values[field.key];
+          if (rawVal === undefined || rawVal === null || rawVal === '') continue;
+
+          if (field.type === 'choice') {
+            const str = String(rawVal);
+            if (!field.options?.includes(str)) {
+              const sep = language === 'zh' ? '、' : ', ';
+              throw new RecipeRecordError(
+                t('recipe.record.badChoice', { label: field.label, options: (field.options ?? []).join(sep) }, language),
+              );
+            }
+            data[field.key] = str;
+          } else if (field.type === 'boolean') {
+            data[field.key] = rawVal === true || rawVal === 'true' || rawVal === 1 || rawVal === '1';
+          } else if (field.type === 'number') {
+            const num = Number(rawVal);
+            // Infinity 存进 JSON 会变成 null，和 NaN 一样当成不对
+            if (!Number.isFinite(num)) {
+              throw new RecipeRecordError(t('recipe.record.badValue', { label: field.label }, language));
+            }
+            data[field.key] = num;
+          } else {
+            // text
+            const str = String(rawVal);
+            if (str.length > RECIPE_LIMITS.textValue) {
+              throw new RecipeRecordError(
+                t('recipe.record.tooLong', { label: field.label, max: RECIPE_LIMITS.textValue }, language),
+              );
+            }
+            data[field.key] = str;
+          }
+        }
+
+        if (Object.keys(data).length === 0) {
+          throw new RecipeRecordError(t('recipe.record.empty', {}, language));
+        }
+
+        // 3. 写入
+        const rows = await ds.query(
+          `INSERT INTO plugin_records (user_id, plugin_id, day, data)
+           VALUES ($1, $2, $3::date, $4)
+           RETURNING id, day::text, data, created_at`,
+          [userId, pluginId, day, JSON.stringify(data)],
+        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
+        const r = rows[0];
+        return {
+          id: String(r.id),
+          day: String(r.day),
+          data: r.data as Record<string, unknown>,
+          createdAt: new Date(r.created_at as string),
+        };
+      },
+
+      async recent(fromDay, limit) {
+        const rows = await ds.query(
+          `SELECT id, day::text, data, created_at
+           FROM plugin_records
+           WHERE user_id = $1 AND plugin_id = $2 AND day >= $3::date
+           ORDER BY day DESC, id DESC
+           LIMIT $4`,
+          [userId, pluginId, fromDay, limit],
+        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
+        return rows.map((r) => ({
+          id: String(r.id),
+          day: String(r.day),
+          data: r.data as Record<string, unknown>,
+          createdAt: new Date(r.created_at as string),
+        }));
+      },
+
+      async count() {
+        const [{ n }] = await ds.query(
+          'SELECT count(*)::int AS n FROM plugin_records WHERE user_id = $1 AND plugin_id = $2',
+          [userId, pluginId],
+        ) as [{ n: number }];
+        return n;
+      },
+
+      async get(id) {
+        const rows = await ds.query(
+          `SELECT id, day::text, data, created_at
+           FROM plugin_records
+           WHERE id = $1 AND user_id = $2 AND plugin_id = $3`,
+          [id, userId, pluginId],
+        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
+        if (rows.length === 0) return null;
+        const r = rows[0];
+        return {
+          id: String(r.id),
+          day: String(r.day),
+          data: r.data as Record<string, unknown>,
+          createdAt: new Date(r.created_at as string),
+        };
+      },
+
+      async remove(id) {
+        // RETURNING 回来的行数就是删掉的条数，不依赖驱动怎么报"受影响行数"
+        const result = await ds.query(
+          'DELETE FROM plugin_records WHERE id = $1 AND user_id = $2 AND plugin_id = $3 RETURNING id',
+          [id, userId, pluginId],
+        ) as unknown;
+        // TypeORM 的 postgres 驱动对 DELETE 返回 [行, 受影响行数]
+        const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result;
+        return Array.isArray(rows) && rows.length > 0;
+      },
+
+      async dailyContent(day, settingsHash) {
+        const rows = await ds.query(
+          `SELECT body, settings_hash
+           FROM plugin_daily_content
+           WHERE user_id = $1 AND plugin_id = $2 AND day = $3::date`,
+          [userId, pluginId, day],
+        ) as Array<{ body: unknown; settings_hash: unknown }>;
+        if (rows.length === 0) return null;
+        const r = rows[0];
+        if (r.settings_hash !== settingsHash) return null;
+        return r.body as string;
+      },
+
+      async saveDailyContent(day, settingsHash, body) {
+        await ds.query(
+          `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash)
+           VALUES ($1, $2, $3::date, $4, $5)
+           ON CONFLICT (user_id, plugin_id, day)
+           DO UPDATE SET body = EXCLUDED.body, settings_hash = EXCLUDED.settings_hash, created_at = now()`,
+          [userId, pluginId, day, body, settingsHash],
+        );
+      },
+    };
+  }
+}

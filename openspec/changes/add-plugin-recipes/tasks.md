@@ -11,7 +11,7 @@
 
 ## 3. 记录本
 
-- [ ] 3.1 记录本服务：`recipe-records.service.ts` 按 `(user_id, plugin_id)` 读写记录，写入前按字段类型检查，5000 条上限；每日内容缓存按 `(user_id, plugin_id, day)` 存取，`settings_hash` 对不上时作废。验证：`npx vitest run src/plugins/recipes/recipe-records.service.spec.ts` 通过（真的连库）——规格 `plugin/storage`「插件记录本」两个场景、「每日内容缓存」场景；读不到别的插件的记录
+- [x] 3.1 记录本服务：`recipe-records.service.ts` 按 `(user_id, plugin_id)` 读写记录，写入前按字段类型检查，5000 条上限；每日内容缓存按 `(user_id, plugin_id, day)` 存取，`settings_hash` 对不上时作废。验证：`npx vitest run src/plugins/recipes/recipe-records.service.spec.ts` 通过（真的连库）——规格 `plugin/storage`「插件记录本」两个场景、「每日内容缓存」场景；读不到别的插件的记录
 - [ ] 3.2 卸载和删除时清理：卸载删记录和缓存、保留插件包；删除删全部，同一个事务。验证：同一测试文件新增用例通过——规格「卸载、删除和注销时清理」的"卸载后再装是空的"
 
 ## 4. 执行器

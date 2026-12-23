@@ -216,6 +216,30 @@ export const MESSAGES = {
   'recipe.feature.recordsSummary': { zh: '记录本汇总', en: 'Record summary' },
   'recipe.feature.pageRecords': { zh: '插件页显示记录', en: 'Showing records on the plugin page' },
   'recipe.feature.recentRecords': { zh: '带上最近的记录', en: 'Including recent records' },
+  'recipe.record.full': {
+    zh: '记录本满了（最多 {max} 条），先在插件页删掉一些旧记录',
+    en: 'The record book is full ({max} records). Delete some old ones on the plugin page first.',
+  },
+  'recipe.record.empty': {
+    zh: '至少要填一个字段',
+    en: 'Fill in at least one field',
+  },
+  'recipe.record.badDate': {
+    zh: '日期只能是今天或之前 {max} 天内',
+    en: 'The date must be today or within the last {max} days',
+  },
+  'recipe.record.badValue': {
+    zh: '"{label}"的值不对',
+    en: 'The value for "{label}" isn\'t valid',
+  },
+  'recipe.record.badChoice': {
+    zh: '"{label}"只能是：{options}',
+    en: '"{label}" must be one of: {options}',
+  },
+  'recipe.record.tooLong': {
+    zh: '"{label}"最多 {max} 个字符',
+    en: '"{label}" can be at most {max} characters',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;
