@@ -6,7 +6,7 @@
 ## 2. 插件包
 
 - [x] 2.1 插件包检查：`plugins/recipes/recipe-package.ts` 用 zod 实现规格「插件包的内容与检查」的全部规则，不合格时返回 `{ path, reason }` 列表，`reason` 用 `messages.ts` 的 `recipe.invalid.*` 按语言出中英文；编号生成 `u-` 加 8 位。验证：`npx vitest run src/plugins/recipes/recipe-package.spec.ts` 通过——每条规则各一个不合格样例，原因写对且中英文都有；合格样例通过
-- [ ] 2.2 生成登记内容：`recipe-manifest.ts` 的 `buildRecipeManifest()` 按规格「由插件包生成详情页文字」生成 `kind: 'recipe'`、"它会""它碰不到""数据存在哪"和扣点那一段（中英文）；`plugin-registry.ts` 导出单个插件可用的登记检查，并拒绝 `u-` 开头的官方插件编号；`PluginKind` 加 `recipe`。验证：`npx vitest run src/plugins/recipes/recipe-manifest.spec.ts src/plugins/plugin-registry.spec.ts` 通过——固定文字与规格逐字一致；生成的登记内容通过登记检查；规格里两个场景各一个用例
+- [x] 2.2 生成登记内容：`recipe-manifest.ts` 的 `buildRecipeManifest()` 按规格「由插件包生成详情页文字」生成 `kind: 'recipe'`、"它会""它碰不到""数据存在哪"和扣点那一段（中英文）；`plugin-registry.ts` 导出单个插件可用的登记检查，并拒绝 `u-` 开头的官方插件编号；`PluginKind` 加 `recipe`。验证：`npx vitest run src/plugins/recipes/recipe-manifest.spec.ts src/plugins/plugin-registry.spec.ts` 通过——固定文字与规格逐字一致；生成的登记内容通过登记检查；规格里两个场景各一个用例
 - [ ] 2.3 模板：`recipe-templates.ts` 定义规格「模板」的五个模板（中英文）。验证：`npx vitest run src/plugins/recipes/recipe-templates.spec.ts` 通过——除了留空让用户填的项，每个模板补上示例内容后都能通过 2.1 的检查；打卡本的预填内容与规格一致
 
 ## 3. 记录本
