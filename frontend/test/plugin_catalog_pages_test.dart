@@ -479,17 +479,6 @@ void main() {
   // ─── Task 8.5 — 详情页导航（编辑返回 + 删除退栈）────────────────────────────
 
   group('详情页导航', () {
-    // 编辑页立即 pop(true) 的占位组件
-    // ignore: must_be_immutable
-    Widget _makeEditPageThatPopsTrue() {
-      return Builder(builder: (ctx) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (ctx.mounted && ctx.canPop()) ctx.pop(true);
-        });
-        return const SizedBox();
-      });
-    }
-
     testWidgets('编辑页返回 true 后重新取了一次详情', (tester) async {
       final http = FakeHttp();
       ApiService().init(httpClientAdapter: http);

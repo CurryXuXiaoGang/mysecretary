@@ -227,7 +227,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
                             child: SizedBox(
                               height: 52,
                               child: OutlinedButton(
-                                onPressed: _prev,
+                                onPressed: _loading ? null : _prev,
                                 child: Text(l.pluginBuilderPrev),
                               ),
                             ),
@@ -356,7 +356,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
                       )))
                 else
                   Text(_previewError!,
-                      style: AppText.body.copyWith(color: c.textSecondary)),
+                      style: AppText.body.copyWith(color: c.danger)),
                 const SizedBox(height: 16),
                 OutlinedButton(
                   onPressed: _loadPreview,
@@ -396,7 +396,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(_saveError!,
                     style: AppText.body
-                        .copyWith(color: context.colors.textSecondary)),
+                        .copyWith(color: context.colors.danger)),
               ),
             Expanded(
               child: DefaultTabController(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -1152,6 +1153,66 @@ void main() {
       expect(find.text('7/7'), findsOneWidget);
       // 显示原因
       expect(find.text('插件名已被使用'), findsOneWidget);
+    });
+
+    testWidgets('保存进行中"上一步"不可点', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final http = FakeHttp();
+      final savegate = Completer<void>();
+      ApiService().init(httpClientAdapter: http);
+      http.bodyOf = (opts) {
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine/preview')) {
+          return _makePreviewBody();
+        }
+        return {'id': 'u-newplugin'};
+      };
+      // 保存请求发出后、响应返回前，先等 savegate
+      http.beforeFetch = (opts) async {
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine')) {
+          await savegate.future;
+        }
+      };
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith((_) async => _fakeBuilderInfo()),
+          pluginsProvider.overrideWith((_) => _FakePluginsNotifier(const PluginsState())),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginBuilderPage(templateId: 'checkin'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('打卡本'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      final nameFieldSave = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameFieldSave, '喝水记录');
+      await tester.pumpAndSettle();
+      for (int i = 1; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle(); // 等预览加载
+
+      // 点"保存"，保存请求被 savegate 挡住
+      await tester.tap(find.text('保存'));
+      await tester.pump(); // 建一帧：此时 _loading = true，保存中
+
+      // 上一步 此时应禁用
+      final prevBtn = tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, '上一步'),
+      );
+      expect(prevBtn.onPressed, isNull,
+          reason: '保存进行中，"上一步"应禁用');
+
+      // 放开 savegate，让保存完成
+      savegate.complete();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('编辑：GET /plugins/mine/:id 后名字预填，保存走 PUT 并 pop 回 true', (tester) async {

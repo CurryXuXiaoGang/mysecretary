@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../l10n/l10n_ext.dart';
-import '../../../../models/plugin.dart';
 import '../../../../models/plugin_page.dart';
 import '../../../../models/recipe_draft.dart';
 import '../plugin_block_view.dart';
