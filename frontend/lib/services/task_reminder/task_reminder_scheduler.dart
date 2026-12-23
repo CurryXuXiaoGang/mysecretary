@@ -45,7 +45,7 @@ class TaskReminderScheduler {
   })  : _platform = platform,
         _permissions = permissions,
         _preference = preference,
-        _supported = supported ?? Platform.isAndroid,
+        _supported = supported ?? (Platform.isAndroid || Platform.isIOS),
         _now = now ?? DateTime.now;
 
   final ReminderPlatform _platform;
@@ -138,7 +138,12 @@ class TaskReminderScheduler {
     await _cancelPending();
     if (!enabled || access != NotificationAccess.granted) return;
     final exact = await _platform.canScheduleExact();
-    for (final task in remindableTasks(tasks, _now())) {
+    var due = remindableTasks(tasks, _now());
+    final limit = _platform.pendingLimit;
+    if (limit != null && due.length > limit) {
+      due = (due.toList()..sort((a, b) => a.startAt!.compareTo(b.startAt!))).take(limit).toList();
+    }
+    for (final task in due) {
       await _platform.schedule(
         id: reminderIdOf(task.id),
         title: task.title,

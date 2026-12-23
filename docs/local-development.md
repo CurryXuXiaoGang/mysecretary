@@ -121,7 +121,7 @@ App 默认连云端 `https://mysecretary.curryxu.com/api`，连本机后端要�
 |---|---|
 | Android 真机（USB） | `adb reverse tcp:3000 tcp:3000`，然后 `flutter run --dart-define=API_BASE_URL=http://localhost:3000/api` |
 | Android 模拟器 | `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api` |
-| iOS 模拟器 | 先 `cd ios && pod install`，再 `flutter run --dart-define=API_BASE_URL=http://localhost:3000/api`。iOS 这一行没有实际验证过；`Info.plist` 里没有配置明文 HTTP 例外，如果被系统拦截，改用 HTTPS 的后端地址 |
+| iOS 模拟器 | `flutter run -d <模拟器> --dart-define=API_BASE_URL=http://localhost:3000/api`（Flutter 3.47.2、Xcode 27.x；第一次构建会自动 `pod install`）。已在 iOS 26.5 模拟器上验证能构建、能启动，Dart 的明文 HTTP 访问本机不被拦。目录路径含中文时 `flutter analyze` 会崩，构建也可能出问题，请用纯 ASCII 路径 |
 | 真机走局域网 | 手机和电脑在同一 Wi-Fi，用 `http://电脑的局域网IP:3000/api`，并把这个 IP 加进 `frontend/android/app/src/main/res/xml/network_security_config.xml` 的明文白名单（目前只放行 `localhost`、`10.0.2.2` 和 `192.168.1.21`） |
 
 进入 App → 注册（验证码看后端日志）→ 对话。要加点数：我的 → 充值 → 任选套餐，`dev_test` 模式下直接到账。

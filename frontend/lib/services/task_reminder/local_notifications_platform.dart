@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import '../../l10n/app_language.dart';
@@ -9,13 +10,26 @@ class LocalNotificationsPlatform implements ReminderPlatform {
 
   late final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
 
+  static const _iosPendingLimit = 64;
+
+  @override
+  int? get pendingLimit => defaultTargetPlatform == TargetPlatform.iOS ? _iosPendingLimit : null;
+
   AndroidFlutterLocalNotificationsPlugin? get _android =>
       _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
 
   @override
   Future<void> init({required void Function(String taskId) onTap}) async {
     await _plugin.initialize(
-      const InitializationSettings(android: AndroidInitializationSettings(_smallIcon)),
+      const InitializationSettings(
+        android: AndroidInitializationSettings(_smallIcon),
+        // 权限由开关和引导页统一申请，初始化时不弹窗
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+      ),
       onDidReceiveNotificationResponse: (response) {
         final taskId = response.payload;
         if (taskId != null && taskId.isNotEmpty) onTap(taskId);
@@ -34,7 +48,11 @@ class LocalNotificationsPlatform implements ReminderPlatform {
   }
 
   @override
-  Future<bool> canScheduleExact() async => await _android?.canScheduleExactNotifications() ?? false;
+  Future<bool> canScheduleExact() async {
+    final android = _android;
+    if (android == null) return true; // iOS 没有精确闹钟的概念，总是按开始时刻发
+    return await android.canScheduleExactNotifications() ?? false;
+  }
 
   @override
   Future<List<int>> pendingIds() async =>
@@ -60,6 +78,12 @@ class LocalNotificationsPlatform implements ReminderPlatform {
           importance: Importance.high,
           priority: Priority.high,
           icon: _smallIcon,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBanner: true,
+          presentList: true,
+          presentSound: true,
         ),
       ),
       androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,

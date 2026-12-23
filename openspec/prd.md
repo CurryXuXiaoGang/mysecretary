@@ -10,7 +10,7 @@
 
 - **用户**：个人用户；界面和助手支持中文和英文（`user/language`）。
 - **怎么开始**：邮箱加验证码注册，注册时自己取昵称，之后可以改昵称和秘书的名字；新用户先走一遍基础设置（时区、问候时间、睡眠和工作时段、日历权限、任务提醒），然后在聊天里排日程。
-- **平台**：官方只提供 Android 安装包，发布在 GitHub Releases；iOS 工程在仓库里，但没有对外发布（见第 5 节）。
+- **平台**：官方只提供 Android 安装包，发布在 GitHub Releases；iOS 工程在仓库里，没有对外发布，作者用 Xcode 直接装自己的 iPhone（见第 5 节）。
 - **插件**：官方插件目录里的插件装上后，可以给秘书增加能力、在聊天里出卡片、有自己的页面；插件都由我们自己写，目前有「每日AI新闻」、「飞书笔记」（需要连接飞书账号，只对白名单用户可见）和拆解方案类插件（如《表达力 12 周》，只对界面语言相同的用户可见）（见第 3 节 `plugin`）。
 - **运营**：云端服务是作者个人运营的，不承诺长期可用（README）。想连自己的后端要自己部署。
 
@@ -38,7 +38,7 @@
 | `deploy` | 后端和 Android 安装包的自动构建发布、`main` 分支保护、流水线凭证存放、部署脚本、AWS 托管要求 | `backend-pipeline`、`android-pipeline`、`branch-protection`、`ci-credentials`、`deploy-scripts`、`aws-hosting` |
 | `feedback` | 在「我的」页提交意见反馈，定时脱敏后同步成 GitHub Issue | `submit`、`issue-sync` |
 | `legal` | 用户协议和隐私政策的查阅、版本化，协议升版后要求重新确认 | `consent` |
-| `notification` | Android 上任务开始时由 App 本地弹通知 | `task-reminder` |
+| `notification` | Android 和 iOS 上任务开始时由 App 本地弹通知 | `task-reminder` |
 | `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查 | `error-triage`、`health-check` |
 | `planning` | 每晚为活跃用户补排近期还没排的日子；对有方案的目标按方案周排对应阶段的练习；三条硬检查：已有排期的日子不动、避开手动任务时间段、同一目标同一天不重复 | `nightly-batch` |
 | `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；测试账户的插件可见性和飞书笔记前缀见 `test-account`（在 `openspec/specs/plugin/`） |
@@ -64,9 +64,10 @@
 
 | 功能 | Android | iOS |
 |---|---|---|
-| 官方安装包 | 有（GitHub Releases） | 无 |
-| 聊天、日历、任务、设置、语音输入、插件 | 有 | 代码相同 |
-| 任务到点通知 | 有 | 没做 |
+| 官方安装包 | 有（GitHub Releases） | 无，作者用 Xcode 直接装机 |
+| 聊天、任务、设置、语音输入、插件 | 有 | 代码相同 |
+| 同步系统日历 | 有 | 有（iOS 用 EventKit，需要用户授予完整访问，`calendar/sync`） |
+| 任务到点通知 | 有 | 有（`notification/task-reminder`） |
 | 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） |
 | 苹果内购 | 无 | 后端 `POST /billing/iap/verify` 和前端调用封装还在，前端没有引入内购组件，实际用不了 |
 
@@ -76,7 +77,7 @@
 
 - **服务端推送**：产品立场是不做（归档变更 `add-task-notifications` 的 design 里把它列为放弃的方案）。
 - **机器人底盘、机械臂、摄像头**：源码保留在 `backend/src/robot`、`arm`、`camera`，没有被任何运行中的模块引入，模型看不到这些工具；等机器人控制迁到独立容器后再接入（`chat/robot-tools`、`robot/control`）。
-- **iOS 上的支付宝充值、苹果内购、任务到点通知**：见第 5 节。
+- **iOS 上的支付宝充值、苹果内购**：见第 5 节；等 iOS 上架时再做。
 - **手动切换深浅色**：App 内没有这个入口，只跟随系统（`user/appearance`）。
 - **用昵称登录**：登录只用邮箱加密码（`auth/password-login`）。
 - **连接第三方账号、对外部开发者开放插件**：飞书笔记（`add-feishu-notes-plugin`，2026-12-22 上线）需要连接飞书账号，只对白名单用户可见；其余官方插件不连任何第三方账号。插件只由我们自己写，暂不对外部开发者开放（用户自定义插件的方向见草稿变更 `add-plugin-recipes`）。
