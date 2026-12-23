@@ -26,7 +26,7 @@ export class PluginsController {
   @Get()
   @ApiOperation({ summary: '获取当前用户可用的全部插件列表（含安装状态）' })
   async getAll(@CurrentUser() user: User): Promise<PluginSummaryDto[]> {
-    const providers = this.registry.availableTo(user.id);
+    const providers = this.registry.availableTo(user.id, user.isTest === true);
     const installedIds = await this.installations.installedIds(user.id);
     const lang = currentLanguage();
     // 只对账号插件调用 statusFor
@@ -53,7 +53,7 @@ export class PluginsController {
   @ApiOperation({ summary: '获取插件详情（含安装状态）' })
   async getOne(@CurrentUser() user: User, @Param('id') id: string): Promise<PluginDetailDto> {
     try {
-      const provider = this.registry.getAvailable(id, user.id);
+      const provider = this.registry.getAvailable(id, user.id, user.isTest === true);
       const installed = await this.installations.isInstalled(user.id, id);
       const lang = currentLanguage();
       let extra: { serviceName: string | null; connection: ConnectionStatus | null };
@@ -79,7 +79,7 @@ export class PluginsController {
   @ApiOperation({ summary: '安装插件（幂等）' })
   async install(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: true }> {
     try {
-      this.registry.getAvailable(id, user.id); // 插件不存在抛 PluginNotFoundError
+      this.registry.getAvailable(id, user.id, user.isTest === true); // 插件不存在抛 PluginNotFoundError
       await this.installations.install(user.id, id);
       return { installed: true };
     } catch (err) {
@@ -91,7 +91,7 @@ export class PluginsController {
   @ApiOperation({ summary: '卸载插件（幂等）' })
   async uninstall(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: false }> {
     try {
-      const provider = this.registry.getAvailable(id, user.id);
+      const provider = this.registry.getAvailable(id, user.id, user.isTest === true);
       await this.installations.uninstall(user.id, provider);
       return { installed: false };
     } catch (err) {
@@ -120,7 +120,7 @@ export class PluginsController {
     @Param('id') id: string,
   ): Promise<{ connected: false }> {
     try {
-      this.registry.getAvailable(id, user.id); // 插件不存在抛 PluginNotFoundError → 404
+      this.registry.getAvailable(id, user.id, user.isTest === true); // 插件不存在抛 PluginNotFoundError → 404
       if (this.connections) {
         await this.connections.disconnect(user.id, id);
       }

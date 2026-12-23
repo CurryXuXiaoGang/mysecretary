@@ -57,6 +57,8 @@ export interface PluginUserContext {
   timezone: string;
   language: Language;
   now: Date;
+  /** 当前账户是不是测试账户（飞书笔记据此给标题加前缀）；运行时负责填充 */
+  isTestAccount?: boolean;
   /** 只对 provider.account 存在的插件填充；运行时负责填充 */
   account?: { status: ConnectionStatus; access: AccessHandle };
 }

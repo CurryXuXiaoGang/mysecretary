@@ -50,7 +50,7 @@ export class PluginConnectionService {
   }
 
   async start(user: User, pluginId: string): Promise<{ authorizeUrl: string }> {
-    const provider = this.registry.getAvailable(pluginId, user.id);
+    const provider = this.registry.getAvailable(pluginId, user.id, user.isTest === true);
     if (!provider.account) throw new PluginNotFoundError();
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
@@ -108,8 +108,8 @@ export class PluginConnectionService {
     const { user_id: userId, plugin_id: pluginId, code_verifier: codeVerifier, consented_at: consentedAt } = returnedRows[0];
 
     // 2. Load user language and timezone for localised page and PluginUserContext.
-    const userRows: Array<{ language: 'zh' | 'en'; timezone: string }> = await this.dataSource.query(
-      `SELECT language, timezone FROM users WHERE id = $1`,
+    const userRows: Array<{ language: 'zh' | 'en'; timezone: string; is_test: boolean }> = await this.dataSource.query(
+      `SELECT language, timezone, is_test FROM users WHERE id = $1`,
       [userId],
     );
     const language: Language = userRows[0]?.language ?? 'zh';
@@ -124,7 +124,7 @@ export class PluginConnectionService {
     // 4. Find the provider and its connector.
     let provider: PluginProvider;
     try {
-      provider = this.registry.getAvailable(pluginId, userId);
+      provider = this.registry.getAvailable(pluginId, userId, userRows[0]?.is_test === true);
     } catch {
       return { pluginId, ok: false, reasonKey: 'plugin.connect.unavailable', language };
     }
