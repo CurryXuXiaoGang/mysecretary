@@ -405,12 +405,14 @@ export class RecipeInvalidError extends Error { constructor(readonly issues: Rec
 @Injectable()
 export class PluginDirectory {
   constructor(private readonly registry: PluginRegistry, private readonly userPlugins: UserPluginsService) {}
+  // isTestAccount 原样交给登记处（main 的测试账户规则：测试账户能看到主人名单里任一人能看到的官方插件）；
+  // 调用方一律传 user.isTest === true（OAuth 回调里是 userRows[0]?.is_test === true）。自建插件只按 audience.userId 查
   /** 官方可用的（registry.availableTo）+ 这个用户自建的（跳过读不出来的） */
-  available(audience: PluginAudience): Promise<PluginProvider[]>;
+  available(audience: PluginAudience, isTestAccount?: boolean): Promise<PluginProvider[]>;
   /** `u-` 开头：查这个用户的自建插件，不是他的、不存在、读不出来都抛 PluginNotFoundError；否则 registry.getAvailable */
-  getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>;
+  getAvailable(id: string, audience: PluginAudience, isTestAccount?: boolean): Promise<PluginProvider>;
   /** 目录用：官方可用的 + 这个用户的全部自建插件（含读不出来的，provider 为 null） */
-  catalog(audience: PluginAudience): Promise<Array<{ id: string; provider: PluginProvider | null; mine: boolean; raw?: unknown }>>;
+  catalog(audience: PluginAudience, isTestAccount?: boolean): Promise<Array<{ id: string; provider: PluginProvider | null; mine: boolean; raw?: unknown }>>;
 }
 ```
 
@@ -916,7 +918,7 @@ EOF
 > **对应 tasks.md 1.2**：注销清理：`account-purge.service.ts` 的清理列表加这三张表。验证：`npx vitest run src/users/account-purge.service.spec.ts` 新增用例通过——注销后这个用户在三张表里没有数据，其他用户的不受影响
 
 **Files:**
-- Modify: `backend/src/users/account-purge.service.ts:11`
+- Modify: `backend/src/users/account-purge.service.ts:11`（main 上这一行已经是 `export const`，测试账户的每日清空 `test-account.service.ts` 也用这份清单：三张表加进去后，测试账户清空时也会清掉它的自建插件、记录和缓存；`src/test-account` 的两个测试用 `PURGE_ENTITIES` 建表，本任务改了它，照样能跑）
 - Modify: `backend/src/users/testing/purge-entities.ts:1-23`
 - Modify: `backend/src/users/account-purge.service.spec.ts:11,20,29-87`（扩展 PERSONAL_TABLES、TRUNCATE、seedUser，追加新用例）
 
@@ -1112,12 +1114,12 @@ cd backend && ./node_modules/.bin/vitest run src/users/account-purge.service.spe
 
 原文：
 ```typescript
-const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets'] as const;
+export const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets'] as const;
 ```
 
 改为：
 ```typescript
-const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content'] as const;
+export const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content'] as const;
 ```
 
 **同时**将 `account-purge.service.spec.ts` 第 11 行的常量也更新，使现有的遍历类测试自动覆盖新表：
@@ -1135,10 +1137,10 @@ const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calenda
 - [ ] **Step 4: 运行看通过**
 
 ```bash
-cd backend && ./node_modules/.bin/vitest run src/users/account-purge.service.spec.ts
+cd backend && ./node_modules/.bin/vitest run src/users/account-purge.service.spec.ts src/test-account
 ```
 
-预期：全部用例通过（包含新增的两个）。
+预期：全部用例通过（包含新增的两个）；测试账户清空的原有用例照旧通过。
 
 - [ ] **Step 5: 提交**
 
@@ -2386,7 +2388,7 @@ EOF
 - Create: `backend/src/plugins/recipes/recipe-texts.ts`
 - Create: `backend/src/plugins/recipes/recipe-manifest.ts`
 - Modify: `backend/src/plugins/plugin.types.ts:5`（`PluginKind` 加 `'recipe'`）
-- Modify: `backend/src/plugins/plugin-registry.ts:61`（导出 `validateProviders`，检查内容不变）、`:110–112`（构造函数先拒绝 `u-` 开头的官方插件编号，再调 `validateProviders`）
+- Modify: `backend/src/plugins/plugin-registry.ts:62`（导出 `validateProviders`，检查内容不变）、`:111–116`（构造函数先拒绝 `u-` 开头的官方插件编号，再调 `validateProviders`）
 - Test: `backend/src/plugins/recipes/recipe-manifest.spec.ts`
 - Modify（第 3 行 import、末尾追加）: `backend/src/plugins/plugin-registry.spec.ts`
 
@@ -2895,7 +2897,7 @@ new_string：`export type PluginKind = 'plugin' | 'plan' | 'recipe';`
 
 **3d. 修改 `backend/src/plugins/plugin-registry.ts`，两处：**
 
-第一处（第 61 行，导出 `validateProviders`；函数体不动）：
+第一处（第 62 行，导出 `validateProviders`；函数体不动）：
 
 old_string：`function validateProviders(providers: PluginProvider[]): void {`
 new_string：
@@ -2905,17 +2907,23 @@ new_string：
 export function validateProviders(providers: PluginProvider[]): void {
 ```
 
-第二处（第 110–112 行，构造函数。`u-` 这一条只放在这里：放进 `validateProviders` 的话，编号都以 `u-` 开头的自建插件就过不了检查）：
+第二处（第 111–116 行，构造函数；main 上它多了可选的 `TestAccountOwners` 参数，保持不动。`u-` 这一条只放在这里：放进 `validateProviders` 的话，编号都以 `u-` 开头的自建插件就过不了检查）：
 
 old_string：
 ```ts
-  constructor(@Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[]) {
+  constructor(
+    @Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[],
+    @Optional() private readonly testAccountOwners?: TestAccountOwners,
+  ) {
     validateProviders(providers);
   }
 ```
 new_string：
 ```ts
-  constructor(@Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[]) {
+  constructor(
+    @Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[],
+    @Optional() private readonly testAccountOwners?: TestAccountOwners,
+  ) {
     // u- 开头的编号留给用户自建插件，官方插件不能用，两类编号不会撞
     for (const p of providers) {
       if (p.manifest.id.startsWith('u-')) {
@@ -6369,10 +6377,11 @@ EOF
 
 **Interfaces:**
 - Consumes: Task 4.6 的 `UserPluginsService.listMine(userId)`、`providersFor(userId)`、`providerFor(id, userId)` 和 `MinePluginRow`；`PluginRegistry.availableTo(audience)`、`getAvailable(id, audience)`（`plugin-registry.ts:116-125`）；`PluginNotFoundError`（`plugin-errors.ts:5`）
-- Produces（Task 5.2 起所有按用户取插件的地方用它）：
-  - `PluginDirectory.available(audience): Promise<PluginProvider[]>`——官方可用的 + 这个用户的自建插件（跳过读不出来的），只读一次库
-  - `PluginDirectory.getAvailable(id, audience): Promise<PluginProvider>`——`u-` 开头查这个用户的自建插件，不是他的、不存在、读不出来都抛 `PluginNotFoundError`；否则交给 `registry.getAvailable`
-  - `PluginDirectory.catalog(audience): Promise<Array<{ id: string; provider: PluginProvider | null; mine: boolean; raw?: unknown }>>`——目录用，含读不出来的（`provider` 为 null），只读一次库
+- Produces（Task 5.2 起所有按用户取插件的地方用它；`isTestAccount` 原样交给登记处，保住 main 上测试账户"主人能看到的官方插件它也能看到"的规则，调用方传 `user.isTest === true`）：
+  - `PluginDirectory.available(audience, isTestAccount = false): Promise<PluginProvider[]>`——官方可用的 + 这个用户的自建插件（跳过读不出来的），只读一次库
+  - `PluginDirectory.getAvailable(id, audience, isTestAccount = false): Promise<PluginProvider>`——`u-` 开头查这个用户的自建插件，不是他的、不存在、读不出来都抛 `PluginNotFoundError`；否则交给 `registry.getAvailable(id, audience, isTestAccount)`
+  - `PluginDirectory.catalog(audience, isTestAccount = false): Promise<Array<{ id: string; provider: PluginProvider | null; mine: boolean; raw?: unknown }>>`——目录用，含读不出来的（`provider` 为 null），只读一次库
+  - 自建插件不吃测试账户规则：测试账户只看得到它自己建的（规格 `plugin/recipes`「自建插件只给建的人用」）
 
 - [ ] **Step 1: 写失败测试**
 
@@ -6387,6 +6396,7 @@ import { FakePluginProvider } from './testing/fake-plugin';
 import { RecipeProvider, type RecipeDeps } from './recipes/recipe.provider';
 import type { MinePluginRow, UserPluginsService } from './recipes/user-plugins.service';
 import type { RecipePackage } from './recipes/recipe-package';
+import type { TestAccountOwners } from '../test-account/test-account-owners';
 
 const WATER: RecipePackage = {
   version: 1, language: 'zh', name: '喝水记录', icon: { glyph: '水', color: '#2563EB' }, intro: '每天记一记喝了几杯水',
@@ -6461,6 +6471,25 @@ describe('PluginDirectory', () => {
     ]);
     expect(stub.listMine).toHaveBeenCalledTimes(1);
   });
+
+  it('测试账户：官方插件按登记处的测试账户规则放行，自建插件只看测试账户自己的', async () => {
+    const TEST = '3';
+    const ownerOnly = new FakePluginProvider({ id: 'owner-only', isAvailableToFn: a => a.userId === OWNER });
+    const owners = { all: () => [OWNER], includes: (id: string) => id === OWNER } as unknown as TestAccountOwners;
+    const stub = {
+      listMine: vi.fn(async () => []),
+      providersFor: vi.fn(async () => []),
+      providerFor: vi.fn(async () => null),
+    };
+    const directory = new PluginDirectory(new PluginRegistry([ownerOnly], owners), stub as unknown as UserPluginsService);
+    expect((await directory.available({ userId: TEST, language: 'zh' }, true)).map(p => p.manifest.id)).toEqual(['owner-only']);
+    expect((await directory.available({ userId: TEST, language: 'zh' })).map(p => p.manifest.id)).toEqual([]);
+    await expect(directory.getAvailable('owner-only', { userId: TEST, language: 'zh' }, true)).resolves.toBe(ownerOnly);
+    expect((await directory.catalog({ userId: TEST, language: 'zh' }, true)).map(i => i.id)).toEqual(['owner-only']);
+    // 自建插件仍按测试账户自己的编号查
+    expect(stub.providersFor).toHaveBeenCalledWith(TEST);
+    expect(stub.listMine).toHaveBeenCalledWith(TEST);
+  });
 });
 ```
 
@@ -6492,27 +6521,30 @@ export class PluginDirectory {
     private readonly userPlugins: UserPluginsService,
   ) {}
 
+  // isTestAccount 原样交给登记处（测试账户能看到主人名单里任一人能看到的官方插件）；自建插件只按 audience.userId 查，不吃这条规则
+
   /** 官方可用的 + 这个用户的自建插件（跳过读不出来的） */
-  async available(audience: PluginAudience): Promise<PluginProvider[]> {
+  async available(audience: PluginAudience, isTestAccount = false): Promise<PluginProvider[]> {
     const mine = await this.userPlugins.providersFor(audience.userId);
-    return [...this.registry.availableTo(audience), ...mine];
+    return [...this.registry.availableTo(audience, isTestAccount), ...mine];
   }
 
   /** u- 开头：查这个用户的自建插件，不是他的、不存在、读不出来都抛 PluginNotFoundError；否则交给登记处 */
-  async getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider> {
+  async getAvailable(id: string, audience: PluginAudience, isTestAccount = false): Promise<PluginProvider> {
     if (id.startsWith('u-')) {
       const provider = await this.userPlugins.providerFor(id, audience.userId);
       if (!provider) throw new PluginNotFoundError();
       return provider;
     }
-    return this.registry.getAvailable(id, audience);
+    return this.registry.getAvailable(id, audience, isTestAccount);
   }
 
   /** 目录用：官方可用的 + 这个用户的全部自建插件（含读不出来的，provider 为 null） */
   async catalog(
     audience: PluginAudience,
+    isTestAccount = false,
   ): Promise<Array<{ id: string; provider: PluginProvider | null; mine: boolean; raw?: unknown }>> {
-    const official = this.registry.availableTo(audience)
+    const official = this.registry.availableTo(audience, isTestAccount)
       .map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: false }));
     const rows = await this.userPlugins.listMine(audience.userId);
     return [...official, ...rows.map(r => ({ id: r.id, provider: r.provider as PluginProvider | null, mine: true, raw: r.raw }))];
@@ -6526,7 +6558,7 @@ export class PluginDirectory {
 cd backend && ./node_modules/.bin/vitest run src/plugins/plugin-directory.spec.ts
 ```
 
-预期：5 个用例通过。
+预期：6 个用例通过。
 
 - [ ] **Step 5: 提交**
 
@@ -6580,6 +6612,7 @@ import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb } from
 import { FakePluginProvider } from '../testing/fake-plugin';
 import { PluginChatBridge, toolNameFor } from '../plugin-chat.bridge';
 import { User } from '../../users/entities/user.entity';
+import { TestAccountOwners } from '../../test-account/test-account-owners';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -6678,6 +6711,23 @@ describe.skipIf(!ds)('自建插件接入插件框架（Task 5.2）', () => {
     ]);
     expect(warnSpy.mock.calls.some(args => String(args[0]).includes(waterId))).toBe(false);
     warnSpy.mockRestore();
+  });
+
+  it('测试账户的规则不变：主人能看到的官方插件，测试账户在目录里也能看到；主人的自建插件它看不到', async () => {
+    const ownerOnly = new FakePluginProvider({ id: 'owner-only', name: '主人可见', isAvailableToFn: a => a.userId === userA });
+    const owners = { all: () => [userA], includes: (id: string) => id === userA };
+    const app2 = await createPluginsApp(ds!, [ownerOnly], [{ provide: TestAccountOwners, useValue: owners }]);
+    try {
+      const recipeId = await insertRecipe(ds!, userA, WATER, { install: true });
+      await ds!.query('UPDATE users SET is_test = true WHERE id = $1', [userB]);
+      const res = await request(app2.baseUrl).get('/api/plugins').set({ Authorization: `Bearer ${app2.tokenFor(userB)}` });
+      expect(res.status).toBe(200);
+      const ids = res.body.map((p: { id: string }) => p.id);
+      expect(ids).toContain('owner-only');
+      expect(ids).not.toContain(recipeId);
+    } finally {
+      await app2.app.close();
+    }
   });
 });
 ```
@@ -6810,7 +6860,7 @@ import { PluginActionDto, brokenSummary, toDetail, toSummary, type PluginDetailD
   @Get()
   @ApiOperation({ summary: '获取当前用户可用的全部插件列表（含安装状态）：官方插件 + 自己建的插件' })
   async getAll(@CurrentUser() user: User): Promise<PluginSummaryDto[]> {
-    const items = await this.directory.catalog(audienceOf(user));
+    const items = await this.directory.catalog(audienceOf(user), user.isTest === true);
     const installedIds = await this.installations.installedIds(user.id);
     const lang = currentLanguage();
     // 只对账号插件调用 statusFor
@@ -6828,7 +6878,7 @@ import { PluginActionDto, brokenSummary, toDetail, toSummary, type PluginDetailD
   }
 ```
 
-`getOne`（第 52–75 行）里：第 56 行`const provider = this.registry.getAvailable(id, audienceOf(user));` 改成 `const provider = await this.directory.getAvailable(id, audienceOf(user));`；`let extra: { serviceName: string | null; connection: ConnectionStatus | null };` 改成 `let extra: { serviceName: string | null; connection: ConnectionStatus | null; mine: boolean };`，并在它上面加一行 `const mine = provider.manifest.kind === 'recipe'; // 自建插件只有主人查得到`；两处给 `extra` 赋值的对象各加上 `mine`：
+`getOne`（第 52–75 行）里：第 56 行 `const provider = this.registry.getAvailable(id, audienceOf(user), user.isTest === true);` 改成 `const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);`；`let extra: { serviceName: string | null; connection: ConnectionStatus | null };` 改成 `let extra: { serviceName: string | null; connection: ConnectionStatus | null; mine: boolean };`，并在它上面加一行 `const mine = provider.manifest.kind === 'recipe'; // 自建插件只有主人查得到`；两处给 `extra` 赋值的对象各加上 `mine`：
 
 ```typescript
         extra = {
@@ -6841,11 +6891,13 @@ import { PluginActionDto, brokenSummary, toDetail, toSummary, type PluginDetailD
       }
 ```
 
-`install`（第 82 行）：`this.registry.getAvailable(id, audienceOf(user)); // 插件不存在抛 PluginNotFoundError` 改成 `await this.directory.getAvailable(id, audienceOf(user)); // 插件不存在抛 PluginNotFoundError`。
+`install`（第 82 行）：`this.registry.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError` 改成 `await this.directory.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError`。
 
-`uninstall`（第 94 行）：`const provider = this.registry.getAvailable(id, audienceOf(user));` 改成 `const provider = await this.directory.getAvailable(id, audienceOf(user));`。
+`uninstall`（第 94 行）：`const provider = this.registry.getAvailable(id, audienceOf(user), user.isTest === true);` 改成 `const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);`。
 
-`disconnectPlugin`（第 123 行）：`this.registry.getAvailable(id, audienceOf(user)); // 插件不存在抛 PluginNotFoundError → 404` 改成 `await this.directory.getAvailable(id, audienceOf(user)); // 插件不存在抛 PluginNotFoundError → 404`。
+`disconnectPlugin`（第 123 行）：`this.registry.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError → 404` 改成 `await this.directory.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError → 404`。
+
+（这几处的 `user.isTest === true` 是 main 上测试账户功能加的，一个都不能丢：它让测试账户看到主人名单里任一人能看到的官方插件。）
 
 **3d. `backend/src/plugins/plugin-runtime.ts`**：
 
@@ -6857,18 +6909,18 @@ import { PluginActionDto, brokenSummary, toDetail, toSummary, type PluginDetailD
   async installedProviders(user: User): Promise<PluginProvider[]> {
     const installedIds = await this.installations.installedIds(user.id);
     // 官方 + 自建，一次请求只读一次库；聊天时同一份交给提示词和工具
-    return (await this.directory.available(audienceOf(user))).filter(p => installedIds.has(p.manifest.id));
+    return (await this.directory.available(audienceOf(user), user.isTest === true)).filter(p => installedIds.has(p.manifest.id));
   }
 ```
 
-- 第 50 行（`getPage` 里）和第 73 行（`handleAction` 里）的 `const provider = this.registry.getAvailable(pluginId, audienceOf(user));` 都改成 `const provider = await this.directory.getAvailable(pluginId, audienceOf(user));`（第 50 行行尾的注释 `// 不存在抛 PluginNotFoundError` 保留）。
+- 第 51 行（`getPage` 里）和第 74 行（`handleAction` 里）的 `const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true);` 都改成 `const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);`（第 51 行行尾的注释 `// 不存在抛 PluginNotFoundError` 保留）。
 
 **3e. `backend/src/plugins/plugin-connection.service.ts`**：
 
 - 第 6 行改成 `import { PluginDirectory } from './plugin-directory';`
 - 第 26 行改成 `private readonly directory: PluginDirectory,`
-- 第 53 行改成 `const provider = await this.directory.getAvailable(pluginId, audienceOf(user));`
-- 第 127 行改成 `provider = await this.directory.getAvailable(pluginId, { userId, language });`
+- 第 53 行改成 `const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);`
+- 第 127 行改成 `provider = await this.directory.getAvailable(pluginId, { userId, language }, userRows[0]?.is_test === true);`
 
 （这两个方法本来就是 `async`。）
 
@@ -7117,7 +7169,7 @@ cd backend && ./node_modules/.bin/vitest run src/plugins/recipes/recipes.framewo
 cd backend && ./node_modules/.bin/vitest run src/plugins
 ```
 
-预期：新文件 6 个用例通过；`src/plugins` 全部通过。再确认能编译（类型错误和 `plugins.module.ts` 的注入问题 vitest 发现不了）：
+预期：新文件 7 个用例通过；`src/plugins` 全部通过（含 main 的 `plugin-registry.test-account.spec.ts`）。再确认能编译（类型错误和 `plugins.module.ts` 的注入问题 vitest 发现不了）：
 
 ```bash
 cd backend && npm run build
