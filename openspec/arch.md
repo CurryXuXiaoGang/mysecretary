@@ -94,6 +94,12 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 联网搜索是可选能力，没配密钥就关闭 | `search/search.service.ts` 的 `isEnabled()`；`chat/web-search` | 「没配置密钥时对现有行为零影响，方便分步上线和随时关闭。」（`changes/archive/2026-12-20-add-web-search/design.md`） |
 | 云端用 CloudFormation，拆成 `base` 和 `app` 两个栈 | `deploy/cfn/`；`deploy/aws-hosting` | 「CloudFormation 本身就是幂等的，没变化就什么都不做。」「服务要等镜像才能起来，而镜像仓库在同一个栈里创建，会造成先后依赖；拆开后"建仓库 → 推镜像 → 建服务"顺理成章，也避免发版时 CloudFormation 去评估数据库。」（`changes/archive/2026-12-01-deploy-backend-to-aws/design.md`） |
 | 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
+| 测试账户是 `users` 表里带 `is_test` 的一行，没有邮箱和密码，不造假邮箱也不另建库 | `users.is_test` 和部分唯一索引 `uq_users_single_test_account`；`auth/test-account` | 「找回密码会往不存在的地址发信，也会让「没有邮箱的账户一律失效」这条规则看起来没变，实际靠假邮箱绕过去，更难读。」「要多一套连接和迁移，对一个人用的功能太重」（`changes/archive/2026-12-23-add-test-account/design.md` D1） |
+| 「数据只留一天」做成整号清空，不做逐行过期 | `test-account/test-account.service.ts` 的 `reset`；`user/test-account-reset` | 「逐行按时间删，会让月、周计划比日任务先消失（它们更早创建），留下残缺的数据。」（`changes/archive/2026-12-23-add-test-account/design.md` D4） |
+| 清空时保留测试账户的飞书连接和笔记表位置 | 清空的表清单是 `PERSONAL_TABLES` 减去 `plugin_connections` 和 `plugin_feishu_notes_targets`；`user/test-account-reset` | 「每天要重新走一遍飞书授权，重连后因为表位置没了又会在作者的飞书里新建一张笔记表，旧表留在原地，每天多一张孤儿表。」（`changes/archive/2026-12-23-add-test-account/design.md` D5） |
+| 「我的」令牌另存在客户端本地，切回不联网 | `frontend/lib/services/api_service.dart` 的 `enterTestMode`、`leaveTestMode`；`user/test-account-mode` | 「所有读取令牌的地方（请求拦截器、语音 WebSocket、刷新）仍然只读 `access_token`、`refresh_token`，一处都不用改。」（`changes/archive/2026-12-23-add-test-account/design.md` D8） |
+| 测试模式用内存里的一个开关关掉系统日历同步和本地通知 | `frontend/lib/services/test_mode.dart`；`calendar_provider.dart`、`task_reminder_provider.dart` 里的三个出口；`user/test-account-mode` | 「三个出口是最小面：不改 `CalendarService` 和 `TaskReminderScheduler` 本身，也就不会影响它们的测试。」（`changes/archive/2026-12-23-add-test-account/design.md` D9） |
+| 测试账户能看到的插件按主人名单派生，不手填测试账户编号 | `plugins/plugin-registry.ts` 的 `availableTo(audience, isTestAccount)`；`plugin/test-account` | 「编号要先建出账户才知道，要改线上配置、重启，一个环节出错就看不到插件；重建账户后编号还会变。」（`changes/archive/2026-12-23-add-test-account/design.md` D11） |
 
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
 
