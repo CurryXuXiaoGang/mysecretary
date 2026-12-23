@@ -31,6 +31,18 @@ class _GlyphFieldState extends State<GlyphField> {
   }
 
   @override
+  void didUpdateWidget(GlyphField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 父级通过 value 推入新值（如自动填充），只在值真的变了且和 controller 不同时更新
+    if (widget.value != oldWidget.value && widget.value != _ctrl.text) {
+      _ctrl.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();

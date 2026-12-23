@@ -35,12 +35,15 @@ class BasicsStep extends StatefulWidget {
 class _BasicsStepState extends State<BasicsStep> {
   late TextEditingController _nameCtrl;
   late TextEditingController _introCtrl;
+  /// 用户是否手动编辑过图标字；初始时若草稿已有图标字（编辑模式）则视为已编辑
+  late bool _glyphEdited;
 
   @override
   void initState() {
     super.initState();
     _nameCtrl  = TextEditingController(text: widget.draft.name);
     _introCtrl = TextEditingController(text: widget.draft.intro);
+    _glyphEdited = widget.draft.glyph.isNotEmpty;
   }
 
   @override
@@ -48,6 +51,24 @@ class _BasicsStepState extends State<BasicsStep> {
     _nameCtrl.dispose();
     _introCtrl.dispose();
     super.dispose();
+  }
+
+  /// 名字变化时，若用户还没有手动编辑过图标字，则自动取名字第一个合法字符：
+  /// zh → 名字中第一个汉字（U+4E00–U+9FFF）；en → 名字中第一个字母（转大写）。
+  /// 找不到合法字符时不改图标字。
+  void _maybeAutoFillGlyph(RecipeDraft draft, String name) {
+    if (_glyphEdited) return;
+    final String newGlyph;
+    if (widget.language == 'zh') {
+      final m = RegExp(r'[一-鿿]').firstMatch(name);
+      if (m == null) return;
+      newGlyph = m.group(0)!;
+    } else {
+      final m = RegExp(r'[A-Za-z]').firstMatch(name);
+      if (m == null) return;
+      newGlyph = m.group(0)!.toUpperCase();
+    }
+    draft.glyph = newGlyph;
   }
 
   @override
@@ -97,6 +118,7 @@ class _BasicsStepState extends State<BasicsStep> {
             language: widget.language,
             value: draft.glyph,
             onChanged: (v) {
+              _glyphEdited = true;   // 用户手动编辑，之后名字变化不再自动填
               draft.glyph = v;
               widget.onDraftChanged(draft);
             },
@@ -117,6 +139,7 @@ class _BasicsStepState extends State<BasicsStep> {
             ),
             onChanged: (v) {
               draft.name = v;
+              _maybeAutoFillGlyph(draft, v);  // 自动填图标字（未编辑时）
               widget.onDraftChanged(draft);
             },
           ),

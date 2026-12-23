@@ -4,7 +4,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/glyph_field.dart';
+import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugin_builder_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
@@ -49,7 +51,8 @@ Future<void> pumpBuilder(
   String? templateId,
   BuilderInfo? builderInfo,
   PluginsState? pluginsState,
-  FakeHttp? http,  // 传入则使用该 http，否则创建新的
+  FakeHttp? http,         // 传入则使用该 http，否则创建新的
+  String uiLanguage = 'zh',  // UI 语言（影响 languageProvider.code 和自动填充逻辑）
 }) async {
   FlutterSecureStorage.setMockInitialValues({});
   final effectiveHttp = http ?? FakeHttp();
@@ -64,9 +67,14 @@ Future<void> pumpBuilder(
         pluginsProvider.overrideWith(
           (_) => _FakePluginsNotifier(pluginsState ?? const PluginsState()),
         ),
+        // 固定 UI 语言（影响 BasicsStep.language 和图标字自动填充逻辑）
+        languageProvider.overrideWith(
+          (ref) => LanguageNotifier(system: uiLanguage),
+        ),
       ],
       child: testMaterialApp(
         theme: AppTheme.light,
+        locale: Locale(uiLanguage),
         home: PluginBuilderPage(pluginId: pluginId, templateId: templateId),
       ),
     ),
@@ -99,7 +107,7 @@ void main() {
       expect(find.text('1/7'), findsOneWidget);
     });
 
-    testWidgets('选打卡本后点"下一步"进入步骤 2/7（基本信息）', (tester) async {
+    testWidgets('选打卡本后点"下一步"进入步骤 2/7（基本信息），模板预填了颜色', (tester) async {
       await pumpBuilder(tester);
       await tester.tap(find.text('打卡本'));
       await tester.pumpAndSettle();
@@ -108,6 +116,9 @@ void main() {
       // 步骤 1（基本信息）：AppBar 计数变为 2/7，名字字段出现
       expect(find.text('2/7'),  findsOneWidget);
       expect(find.text('名字'), findsOneWidget);
+      // 模板预填了颜色 #7C3AED，ColorDots 的 selected 属性应等于该颜色
+      final colorDots = tester.widget<ColorDots>(find.byType(ColorDots));
+      expect(colorDots.selected, equals('#7C3AED'), reason: '模板预填了颜色 #7C3AED');
     });
   });
 
@@ -162,6 +173,76 @@ void main() {
 
       expect(find.widgetWithText(TextField, '甲乙'), findsOneWidget,
           reason: '两次输入后内容顺序正确');
+    });
+
+    // ─── 图标字自动填充 ──────────────────────────────────────────────────────
+
+    testWidgets('zh 名字第一个汉字自动填进图标字', (tester) async {
+      await pumpBuilder(tester, templateId: 'checkin');
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+
+      final nameField = find.ancestor(
+        of: find.text('名字'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(nameField, '打卡记录');
+      await tester.pumpAndSettle();
+
+      // 图标字应自动填入名字第一个汉字 '打'
+      final glyphTextField = find.descendant(
+        of: find.byType(GlyphField),
+        matching: find.byType(TextField),
+      );
+      final tf = tester.widget<TextField>(glyphTextField);
+      expect(tf.controller?.text, equals('打'), reason: '名字首字自动填进图标字');
+    });
+
+    testWidgets('手动编辑图标字后改名字不再自动填', (tester) async {
+      await pumpBuilder(tester, templateId: 'checkin');
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+
+      // 1. 先手动在图标字字段输入 '卡'
+      final glyphTextField = find.descendant(
+        of: find.byType(GlyphField),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(glyphTextField, '卡');
+      await tester.pumpAndSettle();
+
+      // 2. 再改名字
+      final nameField = find.ancestor(
+        of: find.text('名字'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(nameField, '新名字');
+      await tester.pumpAndSettle();
+
+      // 3. 图标字应保持用户手动填的 '卡'，不被改成 '新'
+      final tf = tester.widget<TextField>(glyphTextField);
+      expect(tf.controller?.text, equals('卡'), reason: '手动编辑后不再自动填');
+    });
+
+    testWidgets('英文名字 water 自动填图标字 W', (tester) async {
+      await pumpBuilder(tester, templateId: 'checkin', uiLanguage: 'en');
+      await tester.tap(find.text('Next'));   // 英文界面的"下一步"
+      await tester.pumpAndSettle();
+
+      final nameField = find.ancestor(
+        of: find.text('Name'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(nameField, 'water');
+      await tester.pumpAndSettle();
+
+      // 英文自动填充：第一个字母大写 'W'
+      final glyphTextField = find.descendant(
+        of: find.byType(GlyphField),
+        matching: find.byType(TextField),
+      );
+      final tf = tester.widget<TextField>(glyphTextField);
+      expect(tf.controller?.text, equals('W'), reason: '英文名字首字母大写自动填进图标字');
     });
   });
 }

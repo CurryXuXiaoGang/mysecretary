@@ -134,9 +134,12 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
                     ? Row(
                         children: [
                           Expanded(
-                            child: OutlinedButton(
-                              onPressed: _prev,
-                              child: Text(l.pluginBuilderPrev),
+                            child: SizedBox(
+                              height: 52,
+                              child: OutlinedButton(
+                                onPressed: _prev,
+                                child: Text(l.pluginBuilderPrev),
+                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
