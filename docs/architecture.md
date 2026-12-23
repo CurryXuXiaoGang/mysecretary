@@ -276,4 +276,4 @@ flowchart LR
 
 测试账户是 `users` 表里 `is_test` 为真的一行（全库至多一行），没有邮箱和密码，只能经 `POST /test-account/switch` 进入：调用者要在配置项 `test_account.owner_user_ids` 的名单里。客户端切换时把「我的」令牌另存在 secure storage 的 `owner_access_token`、`owner_refresh_token`，换上测试令牌；切回时本地换回，不需要联网。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。
 
-数据每天 04:00 整号清空，也可以在测试账户的聊天里说「清理数据」（`reset_test_account` 工具）或在「我的」页点「清空测试数据」。清空复用注销用的个人数据表清单，保留飞书连接和笔记表位置，点数恢复到新用户的初始值。夜间排期不处理测试账户。设计见 `openspec/changes/add-test-account/design.md`，归档后见 `openspec/specs/auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`。
+数据每天 04:00 整号清空，也可以在测试账户的聊天里说「清理数据」（`reset_test_account` 工具）或在「我的」页点「清空测试数据」。清空复用注销用的个人数据表清单，保留飞书连接和笔记表位置，点数恢复到新用户的初始值。夜间排期不处理测试账户。设计见 `openspec/changes/archive/2026-12-23-add-test-account/design.md`，规格见 `openspec/specs/auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`。

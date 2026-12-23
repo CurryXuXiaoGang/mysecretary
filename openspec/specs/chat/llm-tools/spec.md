@@ -6,7 +6,7 @@
 
 ### Requirement: 向模型提供的工具目录
 
-系统 SHALL 在每次对话时向模型提供以下 8 个固定工具；此外，仅当联网搜索已启用时（见 `chat/web-search`），SHALL 再提供第 9 个工具 `web_search`。除此之外 SHALL NOT 提供其他工具。任何工具调用都只能操作当前认证用户自己的数据：
+系统 SHALL 在每次对话时向模型提供以下 8 个固定工具；此外，仅当联网搜索已启用时（见 `chat/web-search`），SHALL 再提供 `web_search`；仅当当前用户是测试账户时（见 `auth/test-account`），SHALL 再提供 `reset_test_account`。除此之外 SHALL NOT 提供其他工具。任何工具调用都只能操作当前认证用户自己的数据：
 
 | 工具名 | 用途 | 关键参数 | 数据效果 |
 |--------|------|---------|---------|
@@ -16,9 +16,10 @@
 | `delete_task` | 删除任务 | task_id | 级联删除未完成子任务；已完成子任务保留并解除父子关系 |
 | `decompose_task` | 将年/月/周目标批量拆解为日级别子任务 | parent_task_id；sub_tasks 列表（最多 30 条） | 批量写入日级别子任务 |
 | `undo_last_change` | 撤销上一次对话里对任务做的整批改动 | 无 | 回退最近一批尚未撤销的新建、修改、删除（含级联删除） |
-| `sync_calendar` | 告知客户端日历会在本次对话结束后自动同步 | 无 | 无数据变更，仅返回提示文本 |
+| `sync_calendar` | 普通账户：告知客户端日历会在本次对话结束后自动同步；测试账户：如实告知测试账户不写系统日历、不发通知 | 无 | 无数据变更，仅返回提示文本 |
 | `update_user_habit` | 追加用户习惯/偏好到档案 | content（一句话描述） | 追加（换行分隔）到 users.user_prompt_habit 列 |
 | `web_search`（仅联网搜索启用时提供） | 联网搜索实时信息 | query（搜索问题）、depth（快档/深档，缺省快档） | 不改任务数据；向用户余额扣搜索费，规则见 `chat/web-search` |
+| `reset_test_account`（仅测试账户提供） | 清空测试账户的数据 | 无 | 按 `user/test-account-reset` 清空并恢复初始值；只在用户明确要求清理、清空或重置数据时调用 |
 
 #### Scenario: 工具调用只影响当前用户数据
 
@@ -27,18 +28,33 @@
 
 #### Scenario: sync_calendar 不产生后端操作
 
-- **WHEN** 模型调用 `sync_calendar`
+- **WHEN** 普通账户的模型调用 `sync_calendar`
 - **THEN** 后端 SHALL 只返回固定提示文本，不写入任何数据，客户端在本次对话结束后自动执行日历同步
+
+#### Scenario: 测试账户的 sync_calendar 如实回答
+
+- **WHEN** 测试账户的模型调用 `sync_calendar`
+- **THEN** 后端 SHALL 只返回提示文本，内容 SHALL 说明测试账户不写系统日历、不发通知，SHALL NOT 说客户端会自动同步
 
 #### Scenario: 联网搜索启用时提供 9 个工具
 
-- **WHEN** 联网搜索已启用，系统构建这一轮对话的工具列表
-- **THEN** 工具列表 SHALL 恰好包含上表的 9 个工具
+- **WHEN** 联网搜索已启用，普通账户的系统构建这一轮对话的工具列表
+- **THEN** 工具列表 SHALL 恰好包含上表前 9 个工具（含 `web_search`）
 
 #### Scenario: 联网搜索未启用时仍是 8 个工具
 
-- **WHEN** 联网搜索未启用，系统构建工具列表
-- **THEN** 工具列表 SHALL 恰好包含上表前 8 个工具，SHALL NOT 包含 `web_search`
+- **WHEN** 联网搜索未启用，普通账户的系统构建工具列表
+- **THEN** 工具列表 SHALL 恰好包含上表前 8 个工具，SHALL NOT 包含 `web_search` 和 `reset_test_account`
+
+#### Scenario: 测试账户多一个工具
+
+- **WHEN** 联网搜索未启用，测试账户的系统构建工具列表
+- **THEN** 工具列表 SHALL 包含上表前 8 个工具和 `reset_test_account`，联网搜索启用时 SHALL 再加上 `web_search`
+
+#### Scenario: 普通账户没有 reset_test_account
+
+- **WHEN** 任何普通账户（包括名单内的用户）的系统构建工具列表
+- **THEN** 工具列表 SHALL NOT 包含 `reset_test_account`
 
 ### Requirement: 工具轮次上限
 
