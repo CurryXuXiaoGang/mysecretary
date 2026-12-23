@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { mkdtempSync, writeFileSync } from 'fs';
 import * as yaml from 'js-yaml';
-import { parseGoalPlan, loadGoalPlans, GOAL_PLANS_DIR, GoalPlanFileError } from './plan-file';
+import { parseGoalPlan, loadGoalPlans, GOAL_PLANS_DIR } from './plan-file';
 
 // ─── 合格方案的最小 fixture ───────────────────────────────────────────────────
 
@@ -294,7 +294,7 @@ describe('loadGoalPlans', () => {
     const logger = { error: vi.fn() };
     const plans = loadGoalPlans(GOAL_PLANS_DIR, logger);
     expect(logger.error).not.toHaveBeenCalled();
-    // 至少 0 份（Task 4.1 加入 expression-12w 后会是 1 份）
+    expect(plans.length).toBeGreaterThan(0);
   });
 
   it('对照 practice-codes.lock，锁里的每个代号在对应方案里都还在', () => {

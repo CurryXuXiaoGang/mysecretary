@@ -545,32 +545,6 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
       )[0].id,
     );
 
-  const makeSvcWithPlan = (goalId: string, planOutput: Partial<Task>[]) => {
-    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN as never);
-    const fakeLlm = {
-      llm: {
-        invoke: vi.fn().mockResolvedValue({
-          content: JSON.stringify(
-            planOutput.map((t) => ({
-              title: t.title,
-              period_start: t.periodStart,
-              start_time: t.startTime,
-              end_time: t.endTime,
-              estimated_duration_min: t.estimatedDurationMin,
-              parent_id: t.parentId ?? goalId,
-              practice: (t as never as { practice?: string }).practice ?? null,
-              level: 4,
-            })),
-          ),
-        }),
-      },
-    };
-    return new BatchComputeService(
-      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
-    );
-  };
-
   const writtenRows = async () =>
     ds!.query(
       `SELECT plan_practice, title, estimated_duration_min, description FROM tasks

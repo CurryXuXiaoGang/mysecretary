@@ -8,7 +8,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
-import { planEndDate, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';
+import { planEndDate } from '../plugins/goal-plans/plan-tasks';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
 
 // ── 测试用方案（4 阶段各 3 周 = 12 周，从起步阶段数） ─────────────────────────
@@ -363,5 +363,21 @@ describe('decompose_task with plan: 练习代号校验与字段覆盖', () => {
 
     expect(result.error).toBeDefined();
     expect(tasks.createTask).not.toHaveBeenCalled();
+  });
+
+  it('父目标没有方案：不调用 usableFor，按普通目标拆', async () => {
+    tasks.getTaskById.mockResolvedValue(parentNoPlan);
+
+    const result = await callDecompose({
+      parent_task_id: 'goal-2',
+      sub_tasks: [{ title: '普通练习', date: '2026-12-23', plan_practice: 's1-read' }],
+    });
+
+    expect(result.done).toBe(true);
+    expect(catalog.usableFor).not.toHaveBeenCalled();
+    expect(tasks.createTask).toHaveBeenCalledOnce();
+    const arg = tasks.createTask.mock.calls[0][0] as Record<string, unknown>;
+    expect(arg.title).toBe('普通练习');
+    expect(arg.planPractice).toBeUndefined();
   });
 });
