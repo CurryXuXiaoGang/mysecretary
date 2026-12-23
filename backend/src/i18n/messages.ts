@@ -240,6 +240,42 @@ export const MESSAGES = {
     zh: '"{label}"最多 {max} 个字符',
     en: '"{label}" can be at most {max} characters',
   },
+  // --- 自建插件执行器 ---
+  'recipe.saved': { zh: '已记下：{items}', en: 'Saved: {items}' },
+  'recipe.yes': { zh: '是', en: 'Yes' },
+  'recipe.no': { zh: '否', en: 'No' },
+  'recipe.recent.day': { zh: '{count} 条', en: '{count} entries' },
+  'recipe.recent.more': { zh: '更多记录在插件页', en: 'More records on the plugin page' },
+  'recipe.recent.none': { zh: '这几天没有记录', en: 'No records in these days' },
+  'recipe.suggest.note': {
+    zh: '逐条问用户，用户同意后再用 create_task 建',
+    en: 'Ask the user about each one; create only the agreed ones with create_task',
+  },
+  'recipe.suggest.none': { zh: '没有给出建议', en: 'No suggestions' },
+  'recipe.suggest.minutes': { zh: '{n} 分钟', en: '{n} min' },
+  'recipe.noCredits': {
+    zh: '点数不够，充值后才能用模型写',
+    en: 'Not enough points. Top up to let the model write.',
+  },
+  'recipe.modelFailed': {
+    zh: '这次没写出来，稍后再试',
+    en: "Couldn't write it this time. Try again later.",
+  },
+  'recipe.daily.failed': {
+    zh: '今天的内容没写出来，明天再试',
+    en: "Today's card couldn't be written. It'll try again tomorrow.",
+  },
+  'recipe.summary.today': { zh: '今天 {count} 条', en: 'Today: {count}' },
+  'recipe.summary.number': {
+    zh: '{label}今天合计 {today}{unit}，本周 {week}{unit}',
+    en: '{label}: {today}{unit} today, {week}{unit} this week',
+  },
+  'recipe.summary.streak': { zh: '{label}连续 {days} 天', en: '{label}: {days}-day streak' },
+  'recipe.page.empty': { zh: '还没有记录', en: 'No records yet' },
+  'recipe.page.deleteConfirm': { zh: '删除这条记录？', en: 'Delete this record?' },
+  'recipe.page.delete': { zh: '删除', en: 'Delete' },
+  'recipe.page.cancel': { zh: '取消', en: 'Cancel' },
+  'recipe.page.deleted': { zh: '已删除', en: 'Deleted' },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;
