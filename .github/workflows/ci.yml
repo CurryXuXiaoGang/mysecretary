@@ -101,7 +101,7 @@ jobs:
     name: ios-build
     needs: changes
     if: needs.changes.outputs.frontend_ios == 'true'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:

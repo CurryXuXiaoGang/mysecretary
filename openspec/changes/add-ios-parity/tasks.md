@@ -12,7 +12,7 @@
 ## 3. PR 检查新增 iOS 构建（第 0 期）
 
 - [x] 3.1 `deploy/ci/changes.sh` 增加 `frontend_ios` 输出：改动涉及 `frontend/` 下除 `frontend/android/`、`frontend/android_backup/`、`frontend/test/` 和 `*.md` 之外的路径，或涉及 `.github/` 时为 true；`deploy/tests/test_ci_changes.sh` 补用例，覆盖「只改 `frontend/lib`」「只改 `frontend/ios`」「只改 `frontend/test`」「只改 `frontend/SETUP.md`」「改 `.github/`」「只改文档」；验证：`deploy/tests/run.sh` 通过，对应用例对照 `branch-protection` 规格里的场景
-- [x] 3.2 `.github/workflows/ci.yml` 新增 `ios-build` 任务（macOS 运行器，Flutter 3.47.2，`flutter pub get --enforce-lockfile`，`flutter build ios --release --no-codesign`），条件是 `changes` 的 `frontend_ios` 为 true，并加入 `ci-ok` 的 `needs` 和参数；运行器用 `xcode-27`（GitHub 托管的 Xcode 27 镜像，默认 Xcode 27.1，与本机 27.3 同一大版本）；验证：`shellcheck --severity=warning` 和 `deploy/tests/run.sh` 全部通过（`test_ci_ok.sh` 里补了 iOS 构建失败、被取消两条用例），`ci.yml` 能被 YAML 解析；真正在 GitHub 上跑起来见 3.3（本机没有 actionlint）
+- [x] 3.2 `.github/workflows/ci.yml` 新增 `ios-build` 任务（macOS 运行器，Flutter 3.47.2，`flutter pub get --enforce-lockfile`，`flutter build ios --release --no-codesign`），条件是 `changes` 的 `frontend_ios` 为 true，并加入 `ci-ok` 的 `needs` 和参数；运行器用 `macos-26`（GitHub 托管的 macOS 26 标准运行器，默认 Xcode 26.6；一开始选的 `xcode-27` 在这个仓库上 15 分钟都没分到运行器，见 `notes.md` 第 8 节）；验证：`shellcheck --severity=warning` 和 `deploy/tests/run.sh` 全部通过（`test_ci_ok.sh` 里补了 iOS 构建失败、被取消两条用例），`ci.yml` 能被 YAML 解析；真正在 GitHub 上跑起来见 3.3（本机没有 actionlint）
 - [ ] 3.3 打开 PR 试跑 `ios-build`，记下 macOS 镜像和 Xcode 版本并固定在 workflow 里（设计「未决问题」）；验证：PR 上 `ios-build` 通过，`ci-ok` 通过；再用一次故意破坏 iOS 工程的提交确认 `ios-build` 会失败、`ci-ok` 随之失败，然后撤掉那个提交
 
 ## 4. 日历同步在 iOS 上可用（第 1 期）

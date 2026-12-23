@@ -66,3 +66,8 @@
 - **日历页空状态溢出**（用户在 DeviceHub 里发现）：iPhone 17 Pro 模拟器上选中没有任务的日期，空状态底部溢出 16 像素。原因是 `SliverFillRemaining` 默认配置要求内容放得进剩余高度。已修（任务 8.1），回归测试在矮屏上复现过 75 像素溢出。不是 iOS 专属：屏幕矮的 Android 手机也会遇到。
 - **「今日 AI 新闻」页显示「新闻来源未配置」**：不是 iOS 问题，也不是 Bug。本地后端的 `config.yaml` 没有 `ai_news` 一节，插件按设计返回这句提示（`config.example.yaml` 里写明「留空或不填整节：取不到新闻时返回新闻来源未配置」）；云端 Secrets Manager 里配了，所以 Android 连云端时正常。页面本身的显示（返回键、提示条）在 iOS 上正常。
 - **同步到最新 main**：把工作区从 7980d75 更新到 origin/main（224c742，多了 8 个提交：拆解方案、测试账户等），只有 `openspec/prd.md` 一处文本冲突，两边都保留；合并后 `openspec validate --strict` 通过，`flutter test` 765 条全部通过。
+
+## 8. PR #99 上 `ios-build` 的第一次运行
+
+- 结果：`ci-ok` 失败，原因是 `ios-build` 被取消。任务从 09:51 排队到 10:06，没有任何步骤执行，注释是「The job was not acquired by Runner of type hosted even after multiple attempts」。也就是 `runs-on: xcode-27` 这个标签在这个仓库上分不到运行器，不是 iOS 构建本身失败。
+- 处理：改用标准运行器 `macos-26`（默认 Xcode 26.6，iOS 26.5 SDK），其他步骤不变。CI 因此编译的是 Xcode 26.6，不是本机的 27.3；这一点已写进设计 D5 和 PR 描述。

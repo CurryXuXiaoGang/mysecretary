@@ -62,6 +62,7 @@
 
 - `deploy/ci/changes.sh` 增加输出 `frontend_ios`：改动涉及 `frontend/` 下除 `frontend/android/`、`frontend/android_backup/`、`frontend/test/` 和 `*.md` 之外的路径，或涉及 `.github/` 时为 true。
 - `ci.yml` 新增 `ios-build` 任务：macOS 运行器，Flutter 固定 3.47.2（与现有前端任务一致），`flutter pub get --enforce-lockfile`，`flutter build ios --release --no-codesign`；并入 `ci-ok` 的 `needs` 和参数列表。`ci-ok.sh` 接受任意个结果，不用改。
+- 运行器用 `macos-26`（标准运行器，Xcode 26.6，SDK 是 iOS 26.5）。放弃 `xcode-27` 标签：它在 GitHub 的镜像清单里有，但这个仓库上 PR #99 的任务 15 分钟没分到运行器（「The job was not acquired by Runner of type hosted」）。代价是 CI 用的不是 Xcode 27，只能证明用 26.6 能编译；Xcode 27 下的编译和 iOS 27 上的启动靠本机和手机验证。
 - 仓库是公开仓库，macOS 运行器不额外计费。
 
 放弃的方案：只在本机写个脚本检查：问题的根源就是没有人会去跑它。
