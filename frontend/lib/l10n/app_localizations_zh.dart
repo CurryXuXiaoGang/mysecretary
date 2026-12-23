@@ -1088,6 +1088,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginUninstallConfirm => '卸载后，这个插件为你保存的数据会被删除';
 
   @override
+  String get pluginUninstallConfirmPlan => '卸载后不会删除已经排好的任务，之后按普通目标继续排';
+
+  @override
   String get pluginNeedsAccount => '需要连接账号';
 
   @override

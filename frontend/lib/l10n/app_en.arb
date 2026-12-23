@@ -527,6 +527,7 @@
     }
   },
   "pluginUninstallConfirm": "Uninstalling deletes the data this plugin saved for you.",
+  "pluginUninstallConfirmPlan": "Uninstalling won't delete tasks already scheduled. The goal will keep being scheduled as a regular goal.",
   "pluginNeedsAccount": "Requires connecting an account",
   "pluginKindPlan": "Plan",
   "pluginDataLocation": "Where your data is stored",
