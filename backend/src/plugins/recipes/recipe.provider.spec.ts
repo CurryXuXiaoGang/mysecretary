@@ -478,3 +478,225 @@ describe('Scenario: 扣点失败不吞掉', () => {
     await expect(cap.invoke(makeCtx(), { material: '内容' })).rejects.toThrow('db down');
   });
 });
+
+// ─── Scenario: 每日卡片 ───────────────────────────────────────────────────────
+
+describe('dailyCard 只在有每日卡片时存在', () => {
+  it('没有 daily：dailyCard 是 undefined（运行时据此跳过）', () => {
+    const [p] = makeProvider(waterPkg);
+    expect(p.dailyCard).toBeUndefined();
+    expect(p.manifest.hasDailyCard).toBe(false);
+  });
+});
+
+describe('Scenario: 内容池同一天是同一条', () => {
+  it('随机内容池：同一天三次取得相同内容', async () => {
+    const poolPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '每日一句', icon: { glyph: '句', color: '#059669' },
+      intro: '每天一句话',
+      abilities: [],
+      daily: { source: 'pool', pool: ['内容A', '内容B', '内容C', '内容D', '内容E'], order: 'random' },
+    };
+    const [p] = makeProvider(poolPkg);
+    const ctx = makeCtx();
+
+    const c1 = await p.dailyCard!(ctx);
+    const c2 = await p.dailyCard!(ctx);
+    const c3 = await p.dailyCard!(ctx);
+
+    // 三次结果相同
+    expect(c1).not.toBeNull();
+    const text1 = (c1!.blocks[0] as any).text as string;
+    const text2 = (c2!.blocks[0] as any).text as string;
+    const text3 = (c3!.blocks[0] as any).text as string;
+    expect(text1).toBe(text2);
+    expect(text1).toBe(text3);
+    // 内容来自 pool
+    expect(poolPkg.daily!.pool as string[]).toContain(text1);
+  });
+
+  it('顺序内容池：第 0 天出第 0 条，次日出第 1 条', async () => {
+    const poolPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '顺序', icon: { glyph: '序', color: '#059669' },
+      intro: '顺序出',
+      abilities: [],
+      daily: { source: 'pool', pool: ['第0条', '第1条', '第2条'], order: 'sequential' },
+    };
+    // createdAt = 2026-12-21 → dayIndex(2026-12-21) = 0
+    const [p] = makeProvider(poolPkg, undefined, undefined);
+    const pFixed = new RecipeProvider(
+      'u-seq00001', 'u1', poolPkg,
+      new Date('2026-12-21T00:00:00Z'), // CN = 2026-12-21
+      { records: makeRecordsDep(makeBook()) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    const ctx0 = makeCtx({ now: new Date('2026-12-21T10:00:00Z') }); // CN date = 2026-12-21
+    const ctx1 = makeCtx({ now: new Date('2026-12-22T10:00:00Z') }); // CN date = 2026-12-22
+
+    const card0 = await pFixed.dailyCard!(ctx0);
+    const card1 = await pFixed.dailyCard!(ctx1);
+
+    expect((card0!.blocks[0] as any).text).toBe('第0条');
+    expect((card1!.blocks[0] as any).text).toBe('第1条');
+  });
+});
+
+describe('Scenario: 模型写的卡片一天只扣一次', () => {
+  it('同一天第二次取卡片不调用模型也不扣点', async () => {
+    const modelPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '模型卡片', icon: { glyph: '模', color: '#7C3AED' },
+      intro: '模型写',
+      abilities: [],
+      daily: { source: 'model', prompt: '写一句励志的话' },
+    };
+    const book = makeBook();
+    const model = makeModel('今天要加油！', 50);
+    const credits = makeCredits();
+    const p = new RecipeProvider(
+      'u-model001', 'u1', modelPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits, model },
+    );
+    const ctx = makeCtx();
+
+    const card1 = await p.dailyCard!(ctx);
+    const card2 = await p.dailyCard!(ctx);
+
+    // 模型只被调用一次
+    expect(model.invoke).toHaveBeenCalledOnce();
+    // 扣点只一次
+    expect(credits.consume).toHaveBeenCalledOnce();
+    // 两次卡片内容相同
+    expect((card1!.blocks[0] as any).text).toBe('今天要加油！');
+    expect((card2!.blocks[0] as any).text).toBe('今天要加油！');
+  });
+
+  it('余额不够时模型卡片返回失败提示', async () => {
+    const modelPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '模型卡片', icon: { glyph: '模', color: '#7C3AED' },
+      intro: '模型写',
+      abilities: [],
+      daily: { source: 'model', prompt: '写一句话' },
+    };
+    const credits = makeCredits({ hasBalance: false });
+    const model = makeModel('x', 10);
+    const p = new RecipeProvider(
+      'u-model002', 'u1', modelPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(makeBook()) as any, credits, model },
+    );
+    const card = await p.dailyCard!(makeCtx());
+
+    expect(model.invoke).not.toHaveBeenCalled();
+    // 应该返回 notice 类型的失败提示
+    expect(card!.blocks[0].type).toBe('notice');
+    expect((card!.blocks[0] as any).tone).toBe('warning');
+  });
+});
+
+describe('records_summary 每日卡片', () => {
+  it('今天 count 和数字字段周合计正确', async () => {
+    vi.useFakeTimers();
+    // 周三 2026-12-23，本周一为 2026-12-21
+    vi.setSystemTime(new Date('2026-12-23T10:00:00Z')); // CN = 2026-12-23 18:00
+
+    const summaryPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '汇总', icon: { glyph: '汇', color: '#059669' },
+      intro: '汇总记录',
+      record: { fields: [{ key: 'f1', label: '杯数', type: 'number', unit: '杯' }] },
+      abilities: [],
+      daily: { source: 'records_summary' },
+    };
+    const book = makeBook();
+    const p = new RecipeProvider(
+      'u-sum00001', 'u1', summaryPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    // 本周一和周二各加一条，今天（周三）加两条
+    await book.add('2026-12-21', { f1: 3 }, summaryPkg.record!.fields, 'zh'); // Mon
+    await book.add('2026-12-22', { f1: 2 }, summaryPkg.record!.fields, 'zh'); // Tue
+    await book.add('2026-12-23', { f1: 4 }, summaryPkg.record!.fields, 'zh'); // Wed
+    await book.add('2026-12-23', { f1: 1 }, summaryPkg.record!.fields, 'zh'); // Wed
+
+    const ctx = makeCtx({ now: new Date() });
+    const card = await p.dailyCard!(ctx);
+
+    expect(card).not.toBeNull();
+    const textBlock = (card!.blocks[0] as any);
+    expect(textBlock.text).toContain('今天 2 条');
+    // 本周合计 = 3 + 2 + 4 + 1 = 10；今天合计 = 5
+    expect(textBlock.text).toContain('今天合计 5杯');
+    expect(textBlock.text).toContain('本周 10杯');
+
+    vi.useRealTimers();
+  });
+
+  it('今天还没记时是/否字段从昨天开始数连续天数', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T10:00:00Z'));
+
+    const streakPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '打卡', icon: { glyph: '卡', color: '#059669' },
+      intro: '打卡',
+      record: { fields: [
+        { key: 'f1', label: '完成', type: 'boolean' },
+      ]},
+      abilities: [],
+      daily: { source: 'records_summary' },
+    };
+    const book = makeBook();
+    const p = new RecipeProvider(
+      'u-streak01', 'u1', streakPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    // 昨天和前天打卡 true，今天还没记
+    await book.add('2026-12-21', { f1: true }, streakPkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f1: true }, streakPkg.record!.fields, 'zh');
+    // 2026-12-23 今天：没有记录
+
+    const card = await p.dailyCard!(makeCtx({ now: new Date() }));
+    const text = (card!.blocks[0] as any).text as string;
+
+    // 今天没记，从昨天(22)开始：22 true、21 true → 2 天
+    expect(text).toContain('完成连续 2 天');
+
+    vi.useRealTimers();
+  });
+
+  it('跨周时本周合计只算本周', async () => {
+    vi.useFakeTimers();
+    // 周一 2026-12-21，本周只有这一天
+    vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+
+    const pkg2: RecipePackage = {
+      version: 1, language: 'zh', name: '跨周', icon: { glyph: '跨', color: '#059669' },
+      intro: '测试',
+      record: { fields: [{ key: 'f1', label: '次', type: 'number', unit: '次' }] },
+      abilities: [],
+      daily: { source: 'records_summary' },
+    };
+    const book = makeBook();
+    const p = new RecipeProvider(
+      'u-week0001', 'u1', pkg2,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    // 上周日（2026-12-20）加 10 次，本周一（2026-12-21）加 3 次
+    await book.add('2026-12-20', { f1: 10 }, pkg2.record!.fields, 'zh');
+    await book.add('2026-12-21', { f1: 3 }, pkg2.record!.fields, 'zh');
+
+    const card = await p.dailyCard!(makeCtx({ now: new Date() }));
+    const text = (card!.blocks[0] as any).text as string;
+
+    // 本周（周一）合计 = 3，不含上周的 10
+    expect(text).toContain('本周 3次');
+    expect(text).not.toContain('13');
+
+    vi.useRealTimers();
+  });
+});

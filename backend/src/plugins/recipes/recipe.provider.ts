@@ -11,7 +11,7 @@ import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription,
 } from './recipe-manifest';
 import { RECIPE_LIMITS, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
-import type { RecipeModel } from './recipe-model';
+import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
 import type { RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
 import { RecipeRecordError } from './recipe-records.service';
@@ -51,6 +51,15 @@ function subDays(date: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d) - n * 86400000).toISOString().slice(0, 10);
 }
 
+// 辅助：获取 YYYY-MM-DD 对应那一周的周一日期
+function getMondayDate(date: string): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const utcMs = Date.UTC(y, m - 1, d);
+  const dow = new Date(utcMs).getUTCDay(); // 0=Sun
+  const daysFromMon = dow === 0 ? 6 : dow - 1;
+  return new Date(utcMs - daysFromMon * 86400000).toISOString().slice(0, 10);
+}
+
 function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const f of fields) {
@@ -79,6 +88,8 @@ function formatItems(data: Record<string, unknown>, fields: RecipeField[], langu
 export class RecipeProvider implements PluginProvider {
   readonly manifest: PluginManifest;
   readonly capabilities: PluginCapability[];
+  /** 只在插件包有每日卡片时由构造函数赋值；没有时是 undefined，运行时的 dailyCards 会跳过 */
+  readonly dailyCard?: (ctx: PluginUserContext) => Promise<PluginChatCard>;
 
   constructor(
     readonly id: string,
@@ -89,6 +100,10 @@ export class RecipeProvider implements PluginProvider {
   ) {
     this.manifest = buildRecipeManifest(id, pkg);
     this.capabilities = this._buildCapabilities();
+    if (pkg.daily) {
+      const daily = pkg.daily;
+      this.dailyCard = ctx => this.makeDailyCard(ctx, daily);
+    }
   }
 
   isAvailableTo(audience: PluginAudience): boolean {
@@ -306,7 +321,109 @@ export class RecipeProvider implements PluginProvider {
     return caps;
   }
 
-  // Task 4.4 加 dailyCard；Task 4.5 用完整实现替换下面三个存根
+  private async makeDailyCard(ctx: PluginUserContext, daily: RecipeDaily): Promise<PluginChatCard> {
+    const { pkg, id, deps } = this;
+    const today = dateToCN(ctx.now, ctx.timezone);
+
+    if (daily.source === 'pool') {
+      const { pool, order } = daily;
+      let idx: number;
+      if (order === 'sequential') {
+        const createdDay = dateToCN(this.createdAt, ctx.timezone);
+        const [cy, cm, cd] = createdDay.split('-').map(Number);
+        const [ty, tm, td] = today.split('-').map(Number);
+        const diffMs = Date.UTC(ty, tm - 1, td) - Date.UTC(cy, cm - 1, cd);
+        const dayIndex = Math.max(0, Math.round(diffMs / 86400000));
+        idx = dayIndex % pool.length;
+      } else {
+        idx = poolIndexFor(id, today, pool.length);
+      }
+      return { title: pkg.name, blocks: [{ type: 'text', text: pool[idx] }] };
+    }
+
+    if (daily.source === 'model') {
+      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
+      const hash = dailySettingsHash(daily);
+      const cached = await book.dailyContent(today, hash);
+      if (cached !== null) {
+        if (cached === '') {
+          return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
+        }
+        return { title: pkg.name, blocks: [{ type: 'text', text: cached }] };
+      }
+
+      const ok = await deps.credits.hasBalance(ctx.userId);
+      if (!ok) {
+        await book.saveDailyContent(today, hash, '');
+        return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
+      }
+
+      // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
+      let output: AuthorPromptOutput;
+      try {
+        output = await runAuthorPrompt(
+          deps.model,
+          { mode: 'write', prompt: daily.prompt, material: '' },
+          pkg.language,
+        );
+      } catch {
+        await book.saveDailyContent(today, hash, '');
+        return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
+      }
+      const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
+      await book.saveDailyContent(today, hash, text);
+      await deps.credits.consume(ctx.userId, output.outputTokens);
+      return { title: pkg.name, blocks: [{ type: 'text', text }] };
+    }
+
+    // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）
+    {
+      const fields = pkg.record?.fields ?? [];
+      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
+      const monday = getMondayDate(today);
+      // 本周（周一起）的记录：今天条数、数字字段今天和本周合计
+      const weekRecords = await book.recent(monday, RECIPE_LIMITS.records);
+      // 是/否字段的连续天数最多往前看 366 天
+      const farBack = subDays(today, 365);
+      const longRecords = fields.some(f => f.type === 'boolean')
+        ? await book.recent(farBack, RECIPE_LIMITS.records)
+        : [];
+
+      const todayRecords = weekRecords.filter(r => r.day === today);
+      const lines: string[] = [
+        t('recipe.summary.today', { count: todayRecords.length }, ctx.language),
+      ];
+
+      for (const f of fields) {
+        if (f.type === 'number') {
+          const todaySum = todayRecords.reduce((acc, r) => acc + Number(r.data[f.key] ?? 0), 0);
+          const weekSum = weekRecords.reduce((acc, r) => acc + Number(r.data[f.key] ?? 0), 0);
+          lines.push(t('recipe.summary.number', {
+            label: f.label,
+            today: todaySum,
+            week: weekSum,
+            unit: f.unit ?? '',
+          }, ctx.language));
+        } else if (f.type === 'boolean') {
+          const trueDays = new Set(
+            longRecords.filter(r => r.data[f.key] === true).map(r => r.day),
+          );
+          const todayHasTrue = trueDays.has(today);
+          let streak = 0;
+          let cur = todayHasTrue ? today : subDays(today, 1);
+          while (trueDays.has(cur)) {
+            streak++;
+            cur = subDays(cur, 1);
+          }
+          lines.push(t('recipe.summary.streak', { label: f.label, days: streak }, ctx.language));
+        }
+      }
+
+      return { title: pkg.name, blocks: [{ type: 'text', text: lines.join('\n') }] };
+    }
+  }
+
+  // Task 4.5 用完整实现替换下面三个存根
 
   async getPage(_ctx: PluginUserContext, _name: string): Promise<PluginPage> {
     // 存根：Task 4.5 实现
