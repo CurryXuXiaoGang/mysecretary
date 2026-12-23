@@ -32,6 +32,13 @@ function fn(
   return t(key, params, language);
 }
 
+// 测试账户写进飞书的笔记，标题前面加这个前缀，免得和真实笔记混在一起；固定中文，与界面语言无关
+export const TEST_ACCOUNT_NOTE_PREFIX = '【测试账户添加】';
+
+function withTestPrefix(title: string, isTestAccount: boolean | undefined): string {
+  return isTestAccount ? `${TEST_ACCOUNT_NOTE_PREFIX}${title}` : title;
+}
+
 /** 从 ctx.account 安全地取 token；缺失或 ReauthRequiredError → null */
 async function safeToken(ctx: PluginUserContext): Promise<string | null> {
   if (!ctx.account) return null;
@@ -165,7 +172,7 @@ export class FeishuNotesProvider implements PluginProvider {
           }
 
           const noteArgs = {
-            title:      (title ?? content.slice(0, 20)),
+            title:      withTestPrefix(title ?? content.slice(0, 20), ctx.isTestAccount),
             content,
             tags,
             recordedAt: ctx.now,
@@ -448,7 +455,7 @@ export class FeishuNotesProvider implements PluginProvider {
     }
 
     const noteArgs = {
-      title: content.slice(0, 20),
+      title: withTestPrefix(content.slice(0, 20), ctx.isTestAccount),
       content,
       tags: [] as string[],
       recordedAt: ctx.now,
