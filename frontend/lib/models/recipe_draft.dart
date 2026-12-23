@@ -304,7 +304,7 @@ class BuilderInfo {
                        .map((e) => RecipeTemplateInfo.fromJson(e as Map<String, dynamic>))
                        .toList(),
         colors: (json['colors'] as List<dynamic>).map((e) => e as String).toList(),
-        limits: (json['limits'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v as int)),
+        limits: (json['limits'] as Map<String, dynamic>).map((k, v) => MapEntry(k, (v as num).toInt())),
       );
 }
 

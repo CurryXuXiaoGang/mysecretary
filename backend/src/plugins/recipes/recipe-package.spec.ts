@@ -586,6 +586,105 @@ describe('checkRecipePackage: 至少要有一样', () => {
   });
 });
 
+// ─── 英文原因（msgLang = 'en'）────────────────────────────────────────────────
+
+describe('checkRecipePackage: 英文原因（en）', () => {
+  it.each<[string, unknown, string, string]>([
+    [
+      'fieldLabel',
+      { ...validZhPkg, record: { fields: [{ label: '字'.repeat(9), type: 'text' as RecipeFieldType }] } },
+      'record.fields.0.label',
+      'Field names must be 1–8 characters',
+    ],
+    [
+      'unit',
+      { ...validZhPkg, record: { fields: [{ label: '数量', type: 'number' as RecipeFieldType, unit: '12345' }] } },
+      'record.fields.0.unit',
+      'Units can be at most 4 characters',
+    ],
+    [
+      'optionCount',
+      { ...validZhPkg, record: { fields: [{ label: '类型', type: 'choice' as RecipeFieldType, options: ['仅一个'] }] } },
+      'record.fields.0.options',
+      'Options need 2–6 choices',
+    ],
+    [
+      'optionLabel',
+      { ...validZhPkg, record: { fields: [{ label: '类型', type: 'choice' as RecipeFieldType, options: ['字'.repeat(9), '选项二'] }] } },
+      'record.fields.0.options',
+      'Each option must be 1–8 characters and unique',
+    ],
+    [
+      'when',
+      { ...validZhPkg, abilities: [{ action: 'add_record' as const, when: '字'.repeat(61) }] },
+      'abilities.0.when',
+      '"When to use" must be 1–60 characters',
+    ],
+    [
+      'example',
+      { ...validZhPkg, abilities: [{ action: 'add_record' as const, when: '测试', example: '字'.repeat(31) }] },
+      'abilities.0.example',
+      'The example can be at most 30 characters',
+    ],
+    [
+      'prompt',
+      { ...validZhPkg, record: undefined, abilities: [{ action: 'ask_model' as const, when: '测试' }] },
+      'abilities.0.prompt',
+      'The prompt must be 1–500 characters',
+    ],
+    [
+      'recentDays',
+      { ...validZhPkg, abilities: [{ action: 'suggest_tasks' as const, when: '测试', prompt: '提示', recentDays: 32 }] },
+      'abilities.0.recentDays',
+      'Record days must be between 0 and 31',
+    ],
+    [
+      'pool',
+      { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool: [], order: 'sequential' as const } },
+      'daily.pool',
+      'The content pool needs 1–100 lines',
+    ],
+    [
+      'poolItem',
+      { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool: ['字'.repeat(201)], order: 'sequential' as const } },
+      'daily.pool.0',
+      'Each pool line must be 1–200 characters',
+    ],
+    [
+      'pageText',
+      { ...validZhPkg, page: { show: 'text' as const, text: '' } },
+      'page.text',
+      'The plugin page text must be 1–500 characters',
+    ],
+    [
+      'fieldCount',
+      { ...validZhPkg, record: { fields: [] } },
+      'record.fields',
+      'A record book needs 1–6 fields',
+    ],
+    [
+      'abilityCount',
+      { ...validZhPkg, abilities: Array.from({ length: 4 }, () => ({ action: 'add_record' as const, when: '测试' })) },
+      'abilities',
+      'At most 3 abilities',
+    ],
+    [
+      'needsRecord (daily.source=records_summary)',
+      { ...validZhPkg, record: undefined, abilities: [], daily: { source: 'records_summary' as const } },
+      'daily.source',
+      '"Record summary" needs a record book first',
+    ],
+  ])('规则 %s：英文原因', (_, pkg, path, expected) => {
+    const result = checkRecipePackage(pkg, 'zh', 'en');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const issue = result.issues.find(i => i.path === path);
+      expect(issue).toBeDefined();
+      expect(issue!.reason).toBe(expected);
+    }
+  });
+});
+
 // ─── assignFieldKeys ──────────────────────────────────────────────────────────
 
 describe('assignFieldKeys：按 key 认字段，改名不换 key', () => {

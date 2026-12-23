@@ -432,6 +432,16 @@ void main() {
       expect(info.colors,                ['#7C3AED', '#2563EB']);
       expect(info.limits['name'],        12);
     });
+
+    test('limits 值为 double 时解析为 int', () {
+      final info = BuilderInfo.fromJson({
+        'canCreate': true,
+        'templates': [],
+        'colors':    <String>[],
+        'limits':    {'name': 12.0},
+      });
+      expect(info.limits['name'], 12);
+    });
   });
 
   // ---- ChatMessage 新字段 ----

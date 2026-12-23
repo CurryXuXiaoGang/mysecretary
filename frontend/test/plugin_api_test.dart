@@ -260,6 +260,22 @@ void main() {
     expect(id,                          'u-abc12345');
   });
 
+  test('createRecipe 400 时抛 RecipeInvalidException，issues 解析正确', () async {
+    http.statusOf = (_) => 400;
+    http.body = {
+      'message': '最多 20 个自建插件',
+      'issues':  [{'path': 'plugins', 'reason': '最多 20 个自建插件'}],
+    };
+    await expectLater(
+      ApiService().createRecipe({
+        'name': '测试', 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '…', 'abilities': [],
+      }),
+      throwsA(isA<RecipeInvalidException>()
+          .having((e) => e.issues.single.path,   'path',   'plugins')
+          .having((e) => e.issues.single.reason, 'reason', '最多 20 个自建插件')),
+    );
+  });
+
   // ─── getRecipe ───────────────────────────────────────────────────────────────
 
   test('getRecipe：GET /plugins/mine/:id，含 hasRecords', () async {
