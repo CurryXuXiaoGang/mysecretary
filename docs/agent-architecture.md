@@ -73,10 +73,10 @@ sequenceDiagram
 | 工具 | 作用 | 关键参数 |
 |---|---|---|
 | `query_tasks` | 查任务。故意设计成「拉一整月，让模型自己语义匹配」，不做标题关键字过滤 | `level`、`period_start`、`period_end` |
-| `create_task` | 新建任意层级任务 | `level`(1年 2月 3周 4日)、`title`、`period_start/end`、`parent_id`、`start_time/end_time`、`estimated_duration_min` |
+| `create_task` | 新建任意层级任务 | `level`(1年 2月 3周 4日)、`title`、`period_start/end`、`parent_id`、`start_time/end_time`、`estimated_duration_min`；可选 `plan_id`（方案编号，仅年/月/周目标）、`plan_start_stage`（起步阶段，默认 1）：带方案时检查方案已安装且对该用户语言可用、起步阶段在范围内、同一方案无其他未完成目标，`period_end` 由系统按方案最后一周末填入 |
 | `update_task` | 改标题、时间、状态（1进行中 2已完成 3已取消）等 | `task_id` + 要改的字段 |
 | `delete_task` | 删除；未完成的下级级联删除，已完成的下级保留并解除挂载作为历史 | `task_id` |
-| `decompose_task` | 把年/月/周目标批量拆成日级子任务（最多 30 条） | `parent_task_id`、`sub_tasks[]` |
+| `decompose_task` | 把年/月/周目标批量拆成日级子任务（硬上限 30 条，超出整次失败，不写任何子任务） | `parent_task_id`、`sub_tasks[]`（每项可含可选 `plan_practice`：练习代号）；父目标有方案且方案仍对该用户可用时，每条子任务必须带 `plan_practice`，系统按代号从方案文件填 `title`、`estimated_duration_min`、`description`（做法 + 链接 + 来源行），模型给的标题和时长被忽略；代号缺失或不存在时整次失败；方案已卸载时按普通目标拆，不要求 `plan_practice` |
 | `undo_last_change` | 撤销上一次对话里对任务做的整批改动（新建、修改、删除、拆解） | 无 |
 | `sync_calendar` | 告知用户日历会自动同步（真正的写入由 App 完成，后端不碰手机日历） | 无 |
 | `update_user_habit` | 把用户透露的作息、饮食、家庭安排等追加到用户档案，限定使用时机，普通排期不触发 | `content` |

@@ -528,6 +528,7 @@
   },
   "pluginUninstallConfirm": "卸载后，这个插件为你保存的数据会被删除",
   "pluginNeedsAccount": "需要连接账号",
+  "pluginKindPlan": "方案",
   "pluginDataLocation": "数据存在哪",
   "pluginWillDo": "它会",
   "pluginCannotDo": "它碰不到",

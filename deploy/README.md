@@ -70,6 +70,7 @@ deploy/deploy.sh all
 |---|---|---|
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`（主键 `(user_id, plugin_id)`）、`plugin_ai_news_digests`（主键 `user_id`），给 `chat_messages` 加可空列 `plugin_cards jsonb` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`（主键 `(user_id, plugin_id)`）、`plugin_oauth_states`（主键 `state`，索引 `user_id`）、`plugin_feishu_notes_targets`（主键 `user_id`） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-23-task-plan.sql` | 给 `tasks` 表加四列：`plan_id varchar(40) NULL`、`plan_start_stage smallint NULL`、`plan_started_on date NULL`、`plan_practice varchar(40) NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 

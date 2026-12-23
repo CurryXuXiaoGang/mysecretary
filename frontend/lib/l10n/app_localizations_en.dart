@@ -1182,6 +1182,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginNeedsAccount => 'Requires connecting an account';
 
   @override
+  String get pluginKindPlan => 'Plan';
+
+  @override
   String get pluginDataLocation => 'Where your data is stored';
 
   @override

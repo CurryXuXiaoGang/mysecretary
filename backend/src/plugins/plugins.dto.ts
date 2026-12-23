@@ -1,14 +1,13 @@
 import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
-import { pick, type ConnectionStatus, type PluginManifest } from './plugin.types';
+import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
   needsAccount: boolean; hasDailyCard: boolean; installed: boolean;
-  /** 账号类插件按请求语言取 serviceName；非账号类插件为 null */
   serviceName: string | null;
-  /** 账号类插件的连接状态；非账号类插件为 null */
   connection: ConnectionStatus | null;
+  kind: PluginKind;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
@@ -31,6 +30,7 @@ export function toSummary(
     installed,
     serviceName: extra?.serviceName ?? null,
     connection: extra?.connection ?? null,
+    kind: m.kind ?? 'plugin',
   };
 }
 

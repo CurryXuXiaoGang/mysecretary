@@ -528,6 +528,7 @@
   },
   "pluginUninstallConfirm": "Uninstalling deletes the data this plugin saved for you.",
   "pluginNeedsAccount": "Requires connecting an account",
+  "pluginKindPlan": "Plan",
   "pluginDataLocation": "Where your data is stored",
   "pluginWillDo": "What it does",
   "pluginCannotDo": "What it can't access",

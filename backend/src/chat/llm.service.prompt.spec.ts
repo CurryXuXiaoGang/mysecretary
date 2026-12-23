@@ -199,3 +199,60 @@ describe('buildSystemPrompt 的已安装插件一节', () => {
     expect(numbers).toEqual(numbers.map((_, i) => i + 1));
   });
 });
+
+describe('系统提示词规则 3：方案例外', () => {
+  const baseUser = {
+    id: 'u1',
+    timezone: 'Asia/Shanghai',
+    sleepStartTime: '23:00',
+    sleepEndTime: '07:00',
+    workStartTime: '09:00',
+    workEndTime: '18:00',
+    userPromptHabit: null,
+  } as never;
+
+  async function buildService() {
+    const module = await Test.createTestingModule({
+      providers: [
+        LlmService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (k: string, d?: unknown) =>
+              ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d,
+          },
+        },
+        { provide: TasksService, useValue: {} },
+        { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
+      ],
+    }).compile();
+    return module.get(LlmService);
+  }
+
+  it('中文提示词规则 3 末尾含方案例外句', async () => {
+    const svc = await buildService();
+    const prompt = svc.buildSystemPrompt(baseUser, 'zh');
+    expect(prompt).toContain(
+      '如果用户装了和这个目标对得上的拆解方案，按方案能力的说明先问、先预览，用户同意后再建。',
+    );
+  });
+
+  it('英文提示词规则 3 末尾含方案例外句', async () => {
+    const svc = await buildService();
+    const prompt = svc.buildSystemPrompt(baseUser, 'en');
+    expect(prompt).toContain(
+      'If the user has installed a goal plan that fits this goal, follow that plan\'s capability description: ask first, preview first, and create only after the user agrees.',
+    );
+  });
+
+  it('规则编号在加入例外句后仍然是 1 到 N 连续不重复（中文）', async () => {
+    const svc = await buildService();
+    const prompt = svc.buildSystemPrompt(baseUser, 'zh');
+    const rules = prompt.slice(0, prompt.indexOf('═══ 汇报格式'));
+    const numbers = [...rules.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
+    expect(numbers.length).toBeGreaterThanOrEqual(9);
+    expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+  });
+});

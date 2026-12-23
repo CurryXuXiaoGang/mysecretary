@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Localized, PluginProvider } from './plugin.types';
+import type { Language } from '../i18n/language';
+import type { Localized, PluginAudience, PluginProvider } from './plugin.types';
 import { PLUGIN_PROVIDERS } from './plugin.types';
 import { PluginNotFoundError } from './plugin-errors';
 
@@ -9,37 +10,51 @@ const HAN_CHAR_RE = /^[一-鿿]$/;
 const EN_GLYPH_RE = /^[A-Z]{1,2}$/;
 const LANGS = [['zh', '中文'], ['en', '英文']] as const;
 
-// 两种语言都要有、且不是空白；缺了报出插件编号、语言和字段
-function checkLocalized(id: string, label: string, text: Localized | undefined): void {
-  for (const [lang, langLabel] of LANGS) {
-    const v = text?.[lang];
+type LangsArray = ReadonlyArray<readonly [string, string]>;
+
+// 按 langs 只查指定语言；缺了报出插件编号、语言和字段
+function checkLocalized(
+  id: string,
+  label: string,
+  text: Localized | undefined,
+  langs: LangsArray = LANGS,
+): void {
+  for (const [lang, langLabel] of langs) {
+    const v = text?.[lang as keyof Localized];
     if (typeof v !== 'string' || v.trim() === '') {
       throw new Error(`插件 "${id}" 缺少${langLabel}${label}`);
     }
   }
 }
 
-function validateManifestTexts(p: PluginProvider): void {
+function validateManifestTexts(p: PluginProvider, langs: LangsArray): void {
   const m = p.manifest;
   const id = m.id;
-  checkLocalized(id, '名字', m.name);
-  checkLocalized(id, '图标上的字', m.icon?.glyph);
-  checkLocalized(id, '简介', m.intro);
-  checkLocalized(id, '详细说明', m.description);
-  checkLocalized(id, '"数据存在哪"', m.dataLocation);
-  m.willDo.forEach((x, i) => checkLocalized(id, `"它会"第 ${i + 1} 条`, x));
-  m.cannotDo.forEach((x, i) => checkLocalized(id, `"它碰不到"第 ${i + 1} 条`, x));
-  if (m.intro.zh.length > 30) {
-    throw new Error(`插件 "${id}" 的中文简介超过 30 字（当前 ${m.intro.zh.length} 字）`);
+  const sl = m.singleLanguage;
+
+  checkLocalized(id, '名字', m.name, langs);
+  checkLocalized(id, '图标上的字', m.icon?.glyph, langs);
+  checkLocalized(id, '简介', m.intro, langs);
+  checkLocalized(id, '详细说明', m.description, langs);
+  checkLocalized(id, '"数据存在哪"', m.dataLocation, langs);
+  m.willDo.forEach((x, i) => checkLocalized(id, `"它会"第 ${i + 1} 条`, x, langs));
+  m.cannotDo.forEach((x, i) => checkLocalized(id, `"它碰不到"第 ${i + 1} 条`, x, langs));
+
+  if (!sl || sl === 'zh') {
+    if (m.intro.zh.length > 30) {
+      throw new Error(`插件 "${id}" 的中文简介超过 30 字（当前 ${m.intro.zh.length} 字）`);
+    }
+    if (!HAN_CHAR_RE.test(m.icon.glyph.zh)) {
+      throw new Error(`插件 "${id}" 的中文图标上的字必须是一个汉字`);
+    }
   }
-  if (m.intro.en.length > 80) {
-    throw new Error(`插件 "${id}" 的英文简介超过 80 个字符（当前 ${m.intro.en.length} 个）`);
-  }
-  if (!HAN_CHAR_RE.test(m.icon.glyph.zh)) {
-    throw new Error(`插件 "${id}" 的中文图标上的字必须是一个汉字`);
-  }
-  if (!EN_GLYPH_RE.test(m.icon.glyph.en)) {
-    throw new Error(`插件 "${id}" 的英文图标上的字必须是一到两个大写字母`);
+  if (!sl || sl === 'en') {
+    if (m.intro.en.length > 80) {
+      throw new Error(`插件 "${id}" 的英文简介超过 80 个字符（当前 ${m.intro.en.length} 个）`);
+    }
+    if (!EN_GLYPH_RE.test(m.icon.glyph.en)) {
+      throw new Error(`插件 "${id}" 的英文图标上的字必须是一到两个大写字母`);
+    }
   }
 }
 
@@ -54,15 +69,18 @@ function validateProviders(providers: PluginProvider[]): void {
       throw new Error(`插件 "${id}" 编号重复`);
     }
     seenIds.add(id);
-    validateManifestTexts(p);
-    // needsAccount ⇔ account 必须同时为 true 或同时为 false
+
+    const sl = p.manifest.singleLanguage as Language | undefined;
+    const langs: LangsArray = sl ? LANGS.filter(([l]) => l === sl) : LANGS;
+
+    validateManifestTexts(p, langs);
+
     if (p.manifest.needsAccount && !p.account) {
       throw new Error(`插件 "${id}" 声明了 needsAccount: true 但没有提供 account`);
     }
     if (!p.manifest.needsAccount && p.account) {
       throw new Error(`插件 "${id}" 有 account 但 needsAccount 不为 true`);
     }
-    // serviceName 两份语言都必须有
     if (p.account) {
       checkLocalized(id, 'serviceName', p.account.serviceName);
     }
@@ -76,9 +94,9 @@ function validateProviders(providers: PluginProvider[]): void {
       if (typeof cap.changesData !== 'boolean') {
         throw new Error(`插件 "${id}" 能力 "${cap.name}" 没有声明会不会改动数据（changesData）`);
       }
-      checkLocalized(id, `能力 "${cap.name}" 的说明`, cap.description);
-      for (const [lang, langLabel] of LANGS) {
-        const len = cap.description[lang].length;
+      checkLocalized(id, `能力 "${cap.name}" 的说明`, cap.description, langs);
+      for (const [lang, langLabel] of langs) {
+        const len = cap.description[lang as keyof Localized].length;
         if (len > 200) {
           throw new Error(`插件 "${id}" 能力 "${cap.name}" 的${langLabel}说明超过 200 字（当前 ${len} 字）`);
         }
@@ -95,13 +113,13 @@ export class PluginRegistry {
 
   all(): PluginProvider[] { return this.providers; }
 
-  availableTo(userId: string): PluginProvider[] {
-    return this.providers.filter(p => !p.isAvailableTo || p.isAvailableTo(userId));
+  availableTo(audience: PluginAudience): PluginProvider[] {
+    return this.providers.filter(p => !p.isAvailableTo || p.isAvailableTo(audience));
   }
 
   // 不存在或对该用户不可用时抛 PluginNotFoundError
-  getAvailable(id: string, userId: string): PluginProvider {
-    const provider = this.availableTo(userId).find(p => p.manifest.id === id);
+  getAvailable(id: string, audience: PluginAudience): PluginProvider {
+    const provider = this.availableTo(audience).find(p => p.manifest.id === id);
     if (!provider) throw new PluginNotFoundError();
     return provider;
   }

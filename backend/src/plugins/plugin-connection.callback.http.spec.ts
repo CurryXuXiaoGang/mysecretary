@@ -22,7 +22,7 @@ import {
   PLUGIN_PROVIDERS,
   type PluginProvider, type PluginManifest, type PluginCapability,
   type PluginUserContext, type PluginAccount,
-  type AccessHandle, type TokenSet,
+  type AccessHandle, type TokenSet, type PluginAudience,
 } from './plugin.types';
 import { PluginRegistry } from './plugin-registry';
 import { PluginInstallationsService } from './plugin-installations.service';
@@ -90,7 +90,7 @@ class FakeAccountPlugin implements PluginProvider {
   }
 
   readonly capabilities: PluginCapability[] = [];
-  isAvailableTo(): boolean { return true; }
+  isAvailableTo(_audience: PluginAudience): boolean { return true; }
   async getPage(): Promise<unknown> { return { title: '页面', blocks: [{ type: 'text', text: '内容' }] }; }
   async handleAction(): Promise<unknown> { return {}; }
   async onUninstall(_userId: string, _manager: EntityManager): Promise<void> {}

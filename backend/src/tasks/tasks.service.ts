@@ -251,4 +251,10 @@ export class TasksService {
       .addOrderBy('t.period_start', 'ASC')
       .getMany();
   }
+
+  async findActiveGoalWithPlan(userId: string, planId: string): Promise<Task | null> {
+    return this.taskRepo.findOne({
+      where: { userId, planId, status: 1 },
+    });
+  }
 }

@@ -7,7 +7,7 @@ import { PluginRegistry } from './plugin-registry';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
 import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError } from './plugin-errors';
-import type { ConnectionStatus, AccessHandle, TokenSet, PluginProvider, PluginUserContext } from './plugin.types';
+import { audienceOf, type ConnectionStatus, type AccessHandle, type TokenSet, type PluginProvider, type PluginUserContext } from './plugin.types';
 import type { Language } from '../i18n/language';
 
 /** Generates a PKCE pair per RFC 7636 S256. */
@@ -50,7 +50,7 @@ export class PluginConnectionService {
   }
 
   async start(user: User, pluginId: string): Promise<{ authorizeUrl: string }> {
-    const provider = this.registry.getAvailable(pluginId, user.id);
+    const provider = this.registry.getAvailable(pluginId, audienceOf(user));
     if (!provider.account) throw new PluginNotFoundError();
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
@@ -124,7 +124,7 @@ export class PluginConnectionService {
     // 4. Find the provider and its connector.
     let provider: PluginProvider;
     try {
-      provider = this.registry.getAvailable(pluginId, userId);
+      provider = this.registry.getAvailable(pluginId, { userId, language });
     } catch {
       return { pluginId, ok: false, reasonKey: 'plugin.connect.unavailable', language };
     }

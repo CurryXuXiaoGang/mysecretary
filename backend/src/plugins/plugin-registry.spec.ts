@@ -4,6 +4,7 @@ import { PluginRegistry } from './plugin-registry';
 import { FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
 import type { PluginCapability } from './plugin.types';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
+import { PluginNotFoundError } from './plugin-errors';
 
 function makeCapability(name: string, description: string): PluginCapability {
   return {
@@ -179,6 +180,93 @@ describe('PluginRegistry 要求每项能力声明会不会改动数据', () => {
   });
 });
 
+describe('PluginRegistry kind 和 singleLanguage', () => {
+  it('kind=plan、singleLanguage=zh、只有中文字段：能注册', () => {
+    const p = new FakePluginProvider({
+      id: 'plan-zh',
+      manifest: { kind: 'plan', singleLanguage: 'zh' },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=zh、中文简介为空：抛错，消息写明缺少中文简介', () => {
+    const p = new FakePluginProvider({
+      id: 'plan-no-zh',
+      manifest: { kind: 'plan', singleLanguage: 'zh', intro: { zh: '', en: '练好表达' } },
+    });
+    expect(() => new PluginRegistry([p])).toThrow(/plan-no-zh.*缺少中文简介/);
+  });
+
+  it('普通插件缺英文简介：仍然抛错', () => {
+    const p = new FakePluginProvider({
+      id: 'no-en-intro',
+      manifest: { intro: { zh: '简介', en: '' } },
+    });
+    expect(() => new PluginRegistry([p])).toThrow(/缺少英文简介/);
+  });
+
+  // ── 区分性测试：以下用例在 singleLanguage bypass 被去掉时必然失败 ──────────
+
+  it('singleLanguage=zh、英文图标字不合法（fake_glyph）：不抛错', () => {
+    // 如果去掉 `if (!sl || sl === 'en')` 守卫，EN_GLYPH_RE 仍会检查 en glyph → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-zh-bad-en-glyph',
+      manifest: {
+        singleLanguage: 'zh',
+        icon: { glyph: { zh: '练', en: 'fake_glyph' }, color: '#000000' },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=zh、英文简介超过 80 字符：不抛错', () => {
+    // 如果去掉 `if (!sl || sl === 'en')` 守卫，en intro 长度仍会被检查 → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-zh-long-en-intro',
+      manifest: {
+        singleLanguage: 'zh',
+        intro: { zh: '用于测试', en: 'a'.repeat(81) },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=zh、能力说明英文超过 200 字：不抛错', () => {
+    // 如果 langs 不按 singleLanguage 过滤，en cap desc 仍会超限 → 应该抛错
+    const cap = { ...makeFakeCapability('view_plan', { result: {} }), description: { zh: '说明', en: 'a'.repeat(201) } };
+    const p = new FakePluginProvider({
+      id: 'sl-zh-long-en-cap',
+      manifest: { singleLanguage: 'zh' },
+      capabilities: [cap],
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=en、中文图标字不合法（多字符 AB）：不抛错', () => {
+    // 如果去掉 `if (!sl || sl === 'zh')` 守卫，HAN_CHAR_RE 仍会检查 zh glyph → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-en-bad-zh-glyph',
+      manifest: {
+        singleLanguage: 'en',
+        icon: { glyph: { zh: 'AB', en: 'P' }, color: '#000000' },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+
+  it('singleLanguage=en、中文简介为空：不抛错', () => {
+    // 如果 checkLocalized 不按 langs 过滤，zh='' 仍会被检查 → 应该抛错
+    const p = new FakePluginProvider({
+      id: 'sl-en-no-zh-intro',
+      manifest: {
+        singleLanguage: 'en',
+        intro: { zh: '', en: 'Practice speaking every day' },
+      },
+    });
+    expect(() => new PluginRegistry([p])).not.toThrow();
+  });
+});
+
 describe('PluginRegistry 校验 needsAccount ⇔ account 一致性', () => {
   it('needsAccount: true 但 provider 没有 account 字段：抛错，消息含插件编号', () => {
     // FakePluginProvider 默认 needsAccount: false，需要覆盖 manifest
@@ -232,5 +320,33 @@ describe('PluginRegistry 校验 needsAccount ⇔ account 一致性', () => {
       connector: fakeConnector,
     };
     expect(() => new PluginRegistry([p])).toThrow(/bad-svcname/);
+  });
+});
+
+// 此 describe 依赖 Task 2.2 的签名变更；测试前 availableTo 仍接收 string，这里传 object 会 TS 报错
+describe('PluginRegistry availableTo 和 getAvailable 按 audience 过滤', () => {
+  const makeZhPlan = (id: string) =>
+    new FakePluginProvider({
+      id,
+      manifest: { kind: 'plan' as const, singleLanguage: 'zh' as const },
+      isAvailableToFn: (audience) => audience.language === 'zh',
+    });
+
+  it('zh 用户能看到 singleLanguage=zh 的方案插件', () => {
+    const registry = new PluginRegistry([makeZhPlan('plan-a')]);
+    const result = registry.availableTo({ userId: 'u1', language: 'zh' });
+    expect(result.map(p => p.manifest.id)).toContain('plan-a');
+  });
+
+  it('en 用户看不到 singleLanguage=zh 的方案插件', () => {
+    const registry = new PluginRegistry([makeZhPlan('plan-b')]);
+    const result = registry.availableTo({ userId: 'u1', language: 'en' });
+    expect(result.map(p => p.manifest.id)).not.toContain('plan-b');
+  });
+
+  it('en 用户调 getAvailable 拿 zh 方案：抛 PluginNotFoundError', () => {
+    const registry = new PluginRegistry([makeZhPlan('plan-c')]);
+    expect(() => registry.getAvailable('plan-c', { userId: 'u1', language: 'en' }))
+      .toThrow(PluginNotFoundError);
   });
 });

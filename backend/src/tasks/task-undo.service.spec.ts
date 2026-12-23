@@ -64,7 +64,8 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     return rows[0];
   }
 
-  const taskRow = async (id: string) => (await ds!.query('SELECT * FROM tasks WHERE id = $1', [id]))[0];
+  const taskRow = async (id: string) =>
+    (await ds!.query('SELECT *, plan_started_on::text AS plan_started_on FROM tasks WHERE id = $1', [id]))[0];
 
   it('一轮对话里的多条新建、修改、删除和级联删除，一次撤销全部还原', async () => {
     const user = await seedUser();
@@ -280,5 +281,123 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
 
     expect((await ds!.query('SELECT count(*)::int AS n FROM task_undo_batches'))[0].n).toBe(0);
     expect(await tasks.undoLastChange(user)).toEqual({ error: '没有可以撤销的修改' });
+  });
+
+  it('改过方案字段的目标撤销后四列恢复原值', async () => {
+    const user = await seedUser();
+
+    // 直接插入带方案字段的任务（模拟 Task 5.1 一步建好之后的状态）
+    const [inserted] = await ds!.query(
+      `INSERT INTO tasks (user_id, level, title, period_start, period_end, status, source,
+                          plan_id, plan_start_stage, plan_started_on, plan_practice)
+       VALUES ($1, 2, '表达力目标', '2026-12-01', '2027-03-28', 1, 1,
+               'plan-expression-12w', 1, '2026-12-23', null)
+       RETURNING id`,
+      [user],
+    );
+    const taskId = String(inserted.id);
+
+    // 取快照作为 before_state（Task 1.2 修复前：快照里没有四列）
+    const before = await undo.snapshotTask(ds!.createEntityManager(), taskId, user);
+    expect(before).not.toBeNull();
+
+    // RED 阶段在这里失败：taskSelect() 不含 plan_id，before['plan_id'] 是 undefined
+    expect(before!['plan_id']).toBe('plan-expression-12w');
+    expect(before!['plan_start_stage']).toBe(1);
+    expect(String(before!['plan_started_on'])).toMatch(/^2026-12-23/);
+    expect(before!['plan_practice']).toBeNull();
+
+    // 修改 plan_practice 和 title（模拟未来 Task 5.2 decompose 时的写入）
+    await ds!.query(
+      'UPDATE tasks SET title = $1, plan_practice = $2 WHERE id = $3',
+      ['改后的标题', 's1-read', taskId],
+    );
+    const after = await undo.snapshotTask(ds!.createEntityManager(), taskId, user);
+
+    // 记录 update 操作
+    const change = { userId: user, batchKey: 'plan-update-batch' };
+    await undo.recordOperation(ds!.createEntityManager(), change, {
+      kind: 'update',
+      taskId,
+      before: before!,
+      after: after ?? undefined,
+    });
+
+    // 撤销
+    const result = await tasks.undoLastChange(user);
+    expect(result.done).toBe(true);
+    expect(result.reverted).toEqual({ created: 0, updated: 1, deleted: 0 });
+
+    // 四列恢复原值
+    const restored = await taskRow(taskId);
+    expect(restored.plan_id).toBe('plan-expression-12w');
+    expect(Number(restored.plan_start_stage)).toBe(1);
+    expect(String(restored.plan_started_on)).toMatch(/^2026-12-23/);
+    expect(restored.plan_practice).toBeNull();
+    // 普通字段也一并还原
+    expect(restored.title).toBe('表达力目标');
+  });
+
+  it('撤销建目标那一批后目标和它的方案记录都不在', async () => {
+    const user = await seedUser();
+
+    // 直接插入带 plan_id 的目标（模拟 Task 5.1 建目标时一并写入方案字段）
+    const [goalRow] = await ds!.query(
+      `INSERT INTO tasks (user_id, level, title, period_start, period_end, status, source,
+                          plan_id, plan_start_stage, plan_started_on)
+       VALUES ($1, 2, '表达力目标', '2026-12-01', '2027-03-28', 1, 1,
+               'plan-expression-12w', 1, '2026-12-23')
+       RETURNING id`,
+      [user],
+    );
+    const goalId = String(goalRow.id);
+
+    // 取快照作为 after_state（RED 阶段：快照不含 plan_id，断言在此失败）
+    const goalAfter = await undo.snapshotTask(ds!.createEntityManager(), goalId, user);
+    expect(goalAfter).not.toBeNull();
+    expect(goalAfter!['plan_id']).toBe('plan-expression-12w');
+
+    const change = { userId: user, batchKey: 'create-plan-goal' };
+    await undo.recordOperation(ds!.createEntityManager(), change, {
+      kind: 'create',
+      taskId: goalId,
+      after: goalAfter ?? undefined,
+    });
+
+    // 在目标下建方案子任务（带 plan_practice）
+    const [subRow] = await ds!.query(
+      `INSERT INTO tasks (user_id, parent_id, level, title,
+                          period_start, period_end, status, source, plan_practice)
+       VALUES ($1, $2, 4, '朗读训练',
+               '2026-12-02', '2026-12-02', 1, 2, 's1-read')
+       RETURNING id`,
+      [user, goalId],
+    );
+    const subId = String(subRow.id);
+    const subAfter = await undo.snapshotTask(ds!.createEntityManager(), subId, user);
+    expect(subAfter!['plan_practice']).toBe('s1-read');
+
+    await undo.recordOperation(ds!.createEntityManager(), change, {
+      kind: 'create',
+      taskId: subId,
+      after: subAfter ?? undefined,
+    });
+
+    // 撤销这一批
+    const result = await tasks.undoLastChange(user);
+    expect(result.done).toBe(true);
+    expect(result.reverted).toMatchObject({ created: 2 });
+
+    // 目标和子任务都已删除
+    expect(await taskRow(goalId)).toBeUndefined();
+    expect(await taskRow(subId)).toBeUndefined();
+
+    // 没有任何残余的方案关联行
+    const [{ n }] = await ds!.query(
+      `SELECT count(*)::int AS n FROM tasks
+       WHERE user_id = $1 AND (plan_id IS NOT NULL OR plan_practice IS NOT NULL)`,
+      [user],
+    );
+    expect(n).toBe(0);
   });
 });

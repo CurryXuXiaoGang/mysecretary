@@ -2144,6 +2144,12 @@ abstract class AppLocalizations {
   /// **'需要连接账号'**
   String get pluginNeedsAccount;
 
+  /// No description provided for @pluginKindPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'方案'**
+  String get pluginKindPlan;
+
   /// No description provided for @pluginDataLocation.
   ///
   /// In zh, this message translates to:

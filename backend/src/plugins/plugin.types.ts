@@ -2,6 +2,8 @@ import type { EntityManager } from 'typeorm';
 import type { z } from 'zod';
 import type { Language } from '../i18n/language';
 
+export type PluginKind = 'plugin' | 'plan';
+
 export const PLUGIN_PROVIDERS = Symbol('PLUGIN_PROVIDERS');
 
 // 给用户看的文字都要有中文和英文，接口按请求语言取一种（见 plugin/catalog「插件文字的语言」）
@@ -17,6 +19,8 @@ export interface PluginManifest {
   id: string; name: Localized; icon: PluginIcon; intro: Localized; description: Localized;
   dataLocation: Localized; willDo: Localized[]; cannotDo: Localized[];
   needsAccount: boolean; hasDailyCard: boolean;
+  kind?: PluginKind;
+  singleLanguage?: Language;
 }
 
 export interface TokenSet {
@@ -79,9 +83,15 @@ export interface PluginProvider {
   readonly capabilities: PluginCapability[];
   /** manifest.needsAccount 为 true 时必须有；注册器校验一致性 */
   readonly account?: PluginAccount;
-  isAvailableTo?(userId: string): boolean;
+  isAvailableTo?(audience: PluginAudience): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
   dailyCard?(ctx: PluginUserContext): Promise<unknown>;
   onUninstall(userId: string, manager: EntityManager): Promise<void>;
+}
+
+export interface PluginAudience { userId: string; language: Language }
+
+export function audienceOf(user: { id: string; language: Language }): PluginAudience {
+  return { userId: user.id, language: user.language };
 }

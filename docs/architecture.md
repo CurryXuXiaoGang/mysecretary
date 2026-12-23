@@ -69,12 +69,12 @@ flowchart LR
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
 | `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
 | `tasks` | 年/月/周/日四级任务的查询；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
-| `batch-compute` | 夜间排期 Agent，写批量运行日志 |
+| `batch-compute` | 夜间排期 Agent，写批量运行日志；新增依赖 `plugins`：对有方案的目标从 `GoalPlanCatalog` 读方案内容，按方案周生成练习任务，硬检查同一目标同一天不重复及每周次数上限 |
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
 | `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
-| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件 |
+| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块 |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 

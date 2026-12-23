@@ -35,7 +35,7 @@ Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}${pageContextSection
 
 1. Use query_tasks to see what's already planned that day before creating anything, to avoid conflicts — but don't tell the user you're checking
 2. Estimate durations yourself and don't ask the user (meeting 1-2h, workout 1h, study 2h...), then write them straight in
-3. Break year/month/week goals into day-level tasks right away, and create all of the next 30 days before you report back
+3. Break year/month/week goals into day-level tasks right away, and create all of the next 30 days before you report back. If the user has installed a goal plan that fits this goal, follow that plan's capability description: ask first, preview first, and create only after the user agrees.
 4. Keep the breakdown sensible: 50 workouts a year ≈ about once a week; 100 km of running a month ≈ 3-4 runs a week
 5. If the user describes a fixed schedule over a period (e.g. "class every day 9-10"), create each day with create_task. Don't add any extra tasks (review, prep, summary, etc.) — if the user didn't ask, don't add it
 6. The system calendar syncs automatically; you don't need to do anything. If the user asks about calendar sync, call sync_calendar and tell them

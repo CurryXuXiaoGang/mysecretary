@@ -59,6 +59,10 @@ const TASK_COLUMNS = [
   'last_synced_at',
   'created_at',
   'updated_at',
+  'plan_id',
+  'plan_start_stage',
+  'plan_started_on',
+  'plan_practice',
 ] as const;
 
 // 统一按文本取日期和时间，快照写回时不会因为时区换算把日期挪一天
@@ -83,6 +87,10 @@ function taskSelect(alias = ''): string {
     `${p}last_synced_at::text AS last_synced_at`,
     `${p}created_at::text AS created_at`,
     `${p}updated_at::text AS updated_at`,
+    `${p}plan_id`,
+    `${p}plan_start_stage`,
+    `${p}plan_started_on::text AS plan_started_on`,
+    `${p}plan_practice`,
   ].join(', ');
 }
 
