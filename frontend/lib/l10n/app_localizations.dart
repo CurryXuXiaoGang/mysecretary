@@ -2726,6 +2726,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'每条最多 {max} 个字'**
   String pluginBuilderPoolItemTooLong(int max);
+
+  /// No description provided for @pluginBuilderTabDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'详情页'**
+  String get pluginBuilderTabDetail;
+
+  /// No description provided for @pluginBuilderTabPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件页'**
+  String get pluginBuilderTabPage;
+
+  /// No description provided for @pluginBuilderTabDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日卡片'**
+  String get pluginBuilderTabDaily;
+
+  /// No description provided for @pluginBuilderTabChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'聊天里'**
+  String get pluginBuilderTabChat;
+
+  /// No description provided for @pluginBuilderNoDailyCard.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个插件不出每日卡片'**
+  String get pluginBuilderNoDailyCard;
 }
 
 class _AppLocalizationsDelegate

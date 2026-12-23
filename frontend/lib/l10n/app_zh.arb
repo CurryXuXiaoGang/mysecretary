@@ -698,5 +698,10 @@
   "pluginBuilderPoolItemTooLong": "每条最多 {max} 个字",
   "@pluginBuilderPoolItemTooLong": {
     "placeholders": {"max": {"type": "int"}}
-  }
+  },
+  "pluginBuilderTabDetail": "详情页",
+  "pluginBuilderTabPage": "插件页",
+  "pluginBuilderTabDaily": "每日卡片",
+  "pluginBuilderTabChat": "聊天里",
+  "pluginBuilderNoDailyCard": "这个插件不出每日卡片"
 }

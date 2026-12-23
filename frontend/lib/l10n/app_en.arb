@@ -698,5 +698,10 @@
   "pluginBuilderPoolItemTooLong": "Each entry: at most {max} characters",
   "@pluginBuilderPoolItemTooLong": {
     "placeholders": {"max": {"type": "int"}}
-  }
+  },
+  "pluginBuilderTabDetail": "Details",
+  "pluginBuilderTabPage": "Plugin page",
+  "pluginBuilderTabDaily": "Daily card",
+  "pluginBuilderTabChat": "In chat",
+  "pluginBuilderNoDailyCard": "This plugin has no daily card"
 }

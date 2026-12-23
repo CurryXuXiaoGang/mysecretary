@@ -61,7 +61,15 @@ class PluginPageScreen extends ConsumerWidget {
           // app:open_detail 由 App 本地处理，不发给服务端
           if (action.isAppAction) {
             if (action.id == 'app:open_detail') {
-              context.push('/plugins/$pluginId');
+              final result =
+                  await context.push<dynamic>('/plugins/$pluginId');
+              if (result == 'deleted' && context.mounted) {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/plugins');
+                }
+              }
             }
             return;
           }

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/plugin.dart';
-import '../../models/recipe_draft.dart';
 import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_service.dart';
@@ -101,11 +100,14 @@ class PluginListPage extends ConsumerWidget {
                   ],
                 ],
               ),
-              onTap: () {
+              onTap: () async {
                 if (!plugin.needsFix) {
                   context.push('/plugins/${plugin.id}');
                 } else if (canCreate) {
-                  context.push('/plugins/${plugin.id}/edit');
+                  final saved = await context.push<bool>('/plugins/${plugin.id}/edit');
+                  if (saved == true && context.mounted) {
+                    context.push('/plugins/${plugin.id}');
+                  }
                 } else {
                   // 读不出来的插件打不开详情页（后端会说"插件不存在"），不在白名单又改不了：只能在这里删
                   _deleteBroken(context, ref, plugin);

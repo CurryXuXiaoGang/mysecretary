@@ -1414,4 +1414,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String pluginBuilderPoolItemTooLong(int max) {
     return '每条最多 $max 个字';
   }
+
+  @override
+  String get pluginBuilderTabDetail => '详情页';
+
+  @override
+  String get pluginBuilderTabPage => '插件页';
+
+  @override
+  String get pluginBuilderTabDaily => '每日卡片';
+
+  @override
+  String get pluginBuilderTabChat => '聊天里';
+
+  @override
+  String get pluginBuilderNoDailyCard => '这个插件不出每日卡片';
 }

@@ -2,14 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mysecretary/models/plugin.dart';
+import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/glyph_field.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/preview_step.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/record_step.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/abilities_step.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/daily_step.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/page_step.dart';
+import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugin_builder_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
@@ -86,13 +91,16 @@ Future<void> pumpBuilder(
   await tester.pumpAndSettle();
 }
 
-// 只 keep installed 状态不变的 PluginsNotifier
+// 只 keep installed 状态不变的 PluginsNotifier（带 load 调用计数）
 class _FakePluginsNotifier extends PluginsNotifier {
   _FakePluginsNotifier(PluginsState initial) : super() {
     state = initial;
   }
+  int loadCallCount = 0;
   @override
-  Future<void> load() async {}
+  Future<void> load() async {
+    loadCallCount++;
+  }
 }
 
 void main() {
@@ -710,6 +718,563 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('再加几个选项'), findsOneWidget);
       expect(find.text('加上'), findsOneWidget);
+    });
+  });
+
+  // ─── Task 8.5 — 预览步骤 ─────────────────────────────────────────────────────
+
+  // 构造预览用的 PluginDetail
+  PluginDetail _makePreviewDetail({bool mine = false}) => PluginDetail.fromJson({
+    'id': 'u-preview0',
+    'name': '喝水记录',
+    'intro': '每天记一记',
+    'icon': {'glyph': '水', 'color': '#2563EB'},
+    'needsAccount': false,
+    'hasDailyCard': false,
+    'installed': true,
+    'mine': mine,
+    'description': '帮你记录每天喝水量。',
+    'dataLocation': '数据存在你的账号里',
+    'willDo': ['记一条喝水记录'],
+    'cannotDo': ['读取你的日程'],
+  });
+
+  // 构造基础预览响应 body（供 FakeHttp 使用）
+  Map<String, dynamic> _makePreviewBody({PluginChatCard? dailyCard}) => {
+    'detail': {
+      'id': 'u-preview0', 'name': '喝水记录', 'intro': '每天记一记',
+      'icon': {'glyph': '水', 'color': '#2563EB'},
+      'needsAccount': false, 'hasDailyCard': false, 'installed': true, 'mine': true,
+      'description': '帮你记录每天喝水量。', 'dataLocation': '数据存在你的账号里',
+      'willDo': ['记一条喝水记录'], 'cannotDo': ['读取你的日程'],
+    },
+    'page':      {'title': '喝水记录', 'blocks': []},
+    'dailyCard': dailyCard != null
+        ? {'blocks': [{'type': 'text', 'text': '今日推荐喝 8 杯水'}]}
+        : null,
+    'examples':  ['刚喝了两杯水'],
+  };
+
+  group('PreviewStep', () {
+    testWidgets('显示四个标签页', (tester) async {
+      final preview = RecipePreview(
+        detail: _makePreviewDetail(),
+        page: PluginPageSpec.fromJson({'title': '喝水记录', 'blocks': [
+          {'type': 'text', 'text': '每天记一记喝了几杯水'},
+        ]}),
+        dailyCard: null,
+        examples: ['刚喝了两杯水'],
+      );
+
+      await tester.pumpWidget(ProviderScope(child: testMaterialApp(
+        theme: AppTheme.light,
+        home: DefaultTabController(
+          length: 4,
+          child: Scaffold(
+            body: PreviewStep(preview: preview, onRetry: () {}),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      expect(find.text('详情页'), findsOneWidget);
+      expect(find.text('插件页'), findsOneWidget);
+      expect(find.text('每日卡片'), findsOneWidget);
+      expect(find.text('聊天里'), findsOneWidget);
+    });
+
+    testWidgets('聊天里标签展示 pluginBuilderSayExample 格式', (tester) async {
+      final preview = RecipePreview(
+        detail: _makePreviewDetail(),
+        page: PluginPageSpec.fromJson({'title': '喝水记录', 'blocks': []}),
+        dailyCard: null,
+        examples: ['刚喝了两杯水'],
+      );
+
+      await tester.pumpWidget(ProviderScope(child: testMaterialApp(
+        theme: AppTheme.light,
+        home: DefaultTabController(
+          length: 4,
+          child: Scaffold(
+            body: PreviewStep(preview: preview, onRetry: () {}),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('聊天里'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('刚喝了两杯水'), findsOneWidget);
+    });
+
+    testWidgets('每日卡片标签：有卡片时显示卡片里的文字', (tester) async {
+      final card = PluginChatCard.fromJson({
+        'blocks': [{'type': 'text', 'text': '今日推荐喝 8 杯水'}],
+      });
+      final preview = RecipePreview(
+        detail: _makePreviewDetail(),
+        page: PluginPageSpec.fromJson({'title': '喝水记录', 'blocks': []}),
+        dailyCard: card,
+        examples: [],
+      );
+
+      await tester.pumpWidget(ProviderScope(child: testMaterialApp(
+        theme: AppTheme.light,
+        home: DefaultTabController(
+          length: 4,
+          child: Scaffold(
+            body: PreviewStep(preview: preview, onRetry: () {}),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('每日卡片'));
+      await tester.pumpAndSettle();
+      expect(find.text('今日推荐喝 8 杯水'), findsOneWidget);
+    });
+
+    testWidgets('每日卡片标签：没有卡片时显示 pluginBuilderNoDailyCard', (tester) async {
+      final preview = RecipePreview(
+        detail: _makePreviewDetail(),
+        page: PluginPageSpec.fromJson({'title': '喝水记录', 'blocks': []}),
+        dailyCard: null,
+        examples: [],
+      );
+
+      await tester.pumpWidget(ProviderScope(child: testMaterialApp(
+        theme: AppTheme.light,
+        home: DefaultTabController(
+          length: 4,
+          child: Scaffold(
+            body: PreviewStep(preview: preview, onRetry: () {}),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('每日卡片'));
+      await tester.pumpAndSettle();
+      expect(find.text('这个插件不出每日卡片'), findsOneWidget);
+    });
+
+    testWidgets('详情页标签：显示"我建的"、详情四段标题、PluginIconView', (tester) async {
+      final preview = RecipePreview(
+        detail: _makePreviewDetail(mine: true),
+        page: PluginPageSpec.fromJson({'title': '喝水记录', 'blocks': []}),
+        dailyCard: null,
+        examples: [],
+      );
+
+      await tester.pumpWidget(ProviderScope(child: testMaterialApp(
+        theme: AppTheme.light,
+        home: DefaultTabController(
+          length: 4,
+          child: Scaffold(
+            body: PreviewStep(preview: preview, onRetry: () {}),
+          ),
+        ),
+      )));
+      await tester.pumpAndSettle();
+      // 默认在"详情页"标签
+      expect(find.text('我建的'),    findsOneWidget);
+      expect(find.text('数据存在哪'), findsOneWidget);
+      expect(find.text('它会'),      findsOneWidget);
+      expect(find.text('它碰不到'),   findsOneWidget);
+      expect(find.byType(PluginIconView), findsAtLeastNWidgets(1));
+    });
+  });
+
+  // ─── Task 8.5 — 构建器保存 ─────────────────────────────────────────────────
+
+  group('构建器保存', () {
+    testWidgets('新建：previewRecipe 成功后步骤 7 显示 PreviewStep', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.body = _makePreviewBody();
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => _fakeBuilderInfo(),
+          ),
+          pluginsProvider.overrideWith(
+            (_) => _FakePluginsNotifier(const PluginsState()),
+          ),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginBuilderPage(templateId: 'checkin'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // 步骤 0：选模板
+      await tester.tap(find.text('打卡本'));
+      await tester.pumpAndSettle();
+
+      // 步骤 0 → 1
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+
+      // 步骤 1：填名字后前进
+      final nameField1 = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameField1, '喝水记录');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+
+      // 步骤 2–5：依次跳过
+      for (int i = 2; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      // 现在在步骤 6（预览），等待预览加载
+      await tester.pumpAndSettle();
+
+      expect(find.text('7/7'),   findsOneWidget);
+      expect(find.text('详情页'), findsOneWidget);
+    });
+
+    testWidgets('进入第 7 步时向 /plugins/mine/preview 发了 POST', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.body = _makePreviewBody();
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith((_) async => _fakeBuilderInfo()),
+          pluginsProvider.overrideWith((_) => _FakePluginsNotifier(const PluginsState())),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginBuilderPage(templateId: 'checkin'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('打卡本'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      final nameField2 = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameField2, '喝水记录');
+      await tester.pumpAndSettle();
+      for (int i = 1; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle();
+
+      expect(
+        http.requests.any((r) =>
+            r.method == 'POST' &&
+            r.uri.path.endsWith('/plugins/mine/preview')),
+        isTrue,
+        reason: '进入步骤 7 时应向 /plugins/mine/preview 发 POST',
+      );
+    });
+
+    testWidgets('预览 400 时逐条显示原因、"保存"不可点', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.statusOf = (_) => 400;
+      http.body = {
+        'message': '表单有误',
+        'issues': [
+          {'path': 'name', 'reason': '名字不符合要求'},
+          {'path': 'intro', 'reason': '简介太长了'},
+        ],
+      };
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith((_) async => _fakeBuilderInfo()),
+          pluginsProvider.overrideWith((_) => _FakePluginsNotifier(const PluginsState())),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginBuilderPage(templateId: 'checkin'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('打卡本'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      final nameField3 = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameField3, '喝水记录');
+      await tester.pumpAndSettle();
+      for (int i = 1; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle();
+
+      // 预览 400：逐条显示原因
+      expect(find.text('名字不符合要求'), findsOneWidget);
+      expect(find.text('简介太长了'),    findsOneWidget);
+
+      // 保存按钮不可点（disabled）
+      final saveBtn = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存'));
+      expect(saveBtn.onPressed, isNull, reason: '预览未成功时"保存"按钮应禁用');
+    });
+
+    testWidgets('新建保存成功：POST /plugins/mine + load() 计数 + 路由到 /plugins/:id', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.bodyOf = (opts) {
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine/preview')) {
+          return _makePreviewBody();
+        }
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine')) {
+          return {'id': 'u-newplugin'};
+        }
+        return <String, dynamic>{};
+      };
+
+      final fakeNotifier = _FakePluginsNotifier(const PluginsState());
+
+      final router = GoRouter(
+        initialLocation: '/plugins/new',
+        routes: [
+          GoRoute(
+            path: '/plugins/new',
+            builder: (_, __) => const PluginBuilderPage(templateId: 'checkin'),
+          ),
+          GoRoute(
+            path: '/plugins/:id',
+            builder: (_, state) => Text('detail-${state.pathParameters["id"]}'),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith((_) async => _fakeBuilderInfo()),
+          pluginsProvider.overrideWith((_) => fakeNotifier),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('打卡本'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      final nameField4 = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameField4, '喝水记录');
+      await tester.pumpAndSettle();
+      for (int i = 1; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle(); // 等预览加载
+
+      // 保存
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      // 路由到详情页
+      expect(find.text('detail-u-newplugin'), findsOneWidget);
+
+      // load() 被调用
+      expect(fakeNotifier.loadCallCount, greaterThan(0));
+
+      // POST to /plugins/mine
+      expect(
+        http.requests.any((r) =>
+            r.method == 'POST' && r.uri.path.endsWith('/plugins/mine')),
+        isTrue,
+      );
+    });
+
+    testWidgets('保存 400：仍显示 7/7，逐条显示每条原因', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.bodyOf = (opts) {
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine/preview')) {
+          return _makePreviewBody();
+        }
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine')) {
+          // save returns 400
+          return {
+            'message': '保存失败',
+            'issues': [
+              {'path': 'name', 'reason': '插件名已被使用'},
+            ],
+          };
+        }
+        return <String, dynamic>{};
+      };
+      http.statusOf = (opts) {
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine')) return 400;
+        return 200;
+      };
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith((_) async => _fakeBuilderInfo()),
+          pluginsProvider.overrideWith((_) => _FakePluginsNotifier(const PluginsState())),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginBuilderPage(templateId: 'checkin'),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('打卡本'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+      final nameField5 = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameField5, '喝水记录');
+      await tester.pumpAndSettle();
+      for (int i = 1; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle();
+
+      // 保存
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      // 仍在步骤 7
+      expect(find.text('7/7'), findsOneWidget);
+      // 显示原因
+      expect(find.text('插件名已被使用'), findsOneWidget);
+    });
+
+    testWidgets('编辑：GET /plugins/mine/:id 后名字预填，保存走 PUT 并 pop 回 true', (tester) async {
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.bodyOf = (opts) {
+        if (opts.method == 'GET' && opts.uri.path.contains('/mine/')) {
+          return {
+            'id': 'u-preview0',
+            'package': {
+              'name': '喝水记录', 'icon': {'glyph': '水', 'color': '#2563EB'},
+              'intro': '', 'abilities': [], 'language': 'zh',
+            },
+            'needsFix': false, 'hasRecords': false,
+          };
+        }
+        if (opts.method == 'POST' && opts.uri.path.endsWith('/plugins/mine/preview')) {
+          return _makePreviewBody();
+        }
+        if (opts.method == 'PUT') {
+          return <String, dynamic>{};
+        }
+        return <String, dynamic>{};
+      };
+
+      final fakeNotifier = _FakePluginsNotifier(const PluginsState());
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(path: '/', builder: (_, __) => const Text('previous-page')),
+          GoRoute(
+            path: '/plugins/:id/edit',
+            builder: (_, state) =>
+                PluginBuilderPage(pluginId: state.pathParameters['id']),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginBuilderInfoProvider.overrideWith((_) async => _fakeBuilderInfo()),
+          pluginsProvider.overrideWith((_) => fakeNotifier),
+          languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh')),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+
+      // 推到编辑页
+      router.push('/plugins/u-preview0/edit');
+      await tester.pumpAndSettle();
+
+      // 名字已预填
+      expect(find.widgetWithText(TextField, '喝水记录'), findsAtLeastNWidgets(1));
+
+      // 步骤 1 → 6
+      for (int i = 1; i <= 5; i++) {
+        await tester.tap(find.text('下一步'));
+        await tester.pumpAndSettle();
+      }
+      await tester.pumpAndSettle(); // 等预览加载
+
+      // 保存
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+
+      // pop 回上一页
+      expect(find.text('previous-page'), findsOneWidget);
+
+      // PUT 请求存在
+      expect(
+        http.requests.any((r) =>
+            r.method == 'PUT' && r.uri.path.contains('u-preview0')),
+        isTrue,
+      );
+    });
+  });
+
+  // ─── Task 8.5 — 编辑英文插件 ─────────────────────────────────────────────────
+
+  group('编辑英文插件', () {
+    testWidgets('字形字段转大写，简介上限 80 字', (tester) async {
+      final http = FakeHttp();
+      http.body = {
+        'id':         'u-en01',
+        'package': {
+          'name':      'My Plugin',
+          'icon':      {'glyph': 'P', 'color': '#7C3AED'},
+          'intro':     '',
+          'abilities': [],
+          'language':  'en',
+        },
+        'needsFix':   false,
+        'hasRecords': false,
+      };
+
+      // pumpBuilder 传入预配置的 http，_loadExisting 完成后 _language='en'
+      await pumpBuilder(tester, pluginId: 'u-en01', http: http);
+      // pumpBuilder 已调用 pumpAndSettle，_draftVersion=1，BasicsStep 以 language='en' 渲染
+
+      // 1. 字形字段：输入小写字母后自动转大写
+      final glyphTF = find.descendant(
+        of: find.byType(GlyphField),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(glyphTF, 'ab');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(glyphTF).controller?.text,
+        'AB',
+        reason: '英文字形字段将小写字母转为大写',
+      );
+
+      // 2. 简介字段：超 80 字后出现超长提示（英文上限 80，不是中文的 30）
+      final introTF = find.ancestor(
+        of: find.text('一句话简介'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(introTF, 'A' * 81);
+      await tester.pump();
+      expect(find.textContaining('最多'), findsOneWidget,
+          reason: '英文插件简介超 80 字后出现超长提示（不是 30 字限制）');
     });
   });
 }

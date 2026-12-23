@@ -475,4 +475,124 @@ void main() {
       expect(find.text('删除'), findsOneWidget);
     });
   });
+
+  // ─── Task 8.5 — 详情页导航（编辑返回 + 删除退栈）────────────────────────────
+
+  group('详情页导航', () {
+    // 编辑页立即 pop(true) 的占位组件
+    // ignore: must_be_immutable
+    Widget _makeEditPageThatPopsTrue() {
+      return Builder(builder: (ctx) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (ctx.mounted && ctx.canPop()) ctx.pop(true);
+        });
+        return const SizedBox();
+      });
+    }
+
+    testWidgets('编辑页返回 true 后重新取了一次详情', (tester) async {
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.body = makeDetailJson(installed: true, mine: true, needsFix: false);
+
+      final fake = _FakePluginsNotifier([
+        makePluginSummary(id: 'ai-news', installed: true, mine: true),
+      ]);
+
+      final router = GoRouter(
+        initialLocation: '/plugins/ai-news',
+        routes: [
+          GoRoute(
+            path: '/plugins/:id',
+            builder: (_, state) =>
+                PluginDetailPage(pluginId: state.pathParameters['id']!),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, __) => Builder(builder: (ctx) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (ctx.mounted && ctx.canPop()) ctx.pop(true);
+                  });
+                  return const SizedBox();
+                }),
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginsProvider.overrideWith((_) => fake),
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => BuilderInfo(canCreate: true, templates: [], colors: [], limits: {}),
+          ),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+
+      // 点"编辑"，编辑页立即 pop(true)
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+
+      // 应重新发了 GET /plugins/ai-news（第 2 次）
+      final detailGets = http.requests.where(
+        (r) => r.method == 'GET' && r.uri.path.endsWith('/plugins/ai-news'),
+      );
+      expect(detailGets.length, 2,
+          reason: '编辑页返回 true 后应重新 load 详情');
+    });
+
+    testWidgets('删除成功后退回上一页（栈里上一页还在），不是 go', (tester) async {
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.bodyOf = (opts) {
+        if (opts.method == 'DELETE') return {'success': true};
+        return makeDetailJson(installed: false, mine: true);
+      };
+
+      final fake = _FakePluginsNotifier([
+        makePluginSummary(id: 'ai-news', mine: true),
+      ]);
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(path: '/', builder: (_, __) => const Text('上一页内容')),
+          GoRoute(
+            path: '/plugins/:id',
+            builder: (_, state) =>
+                PluginDetailPage(pluginId: state.pathParameters['id']!),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginsProvider.overrideWith((_) => fake),
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => BuilderInfo(canCreate: false, templates: [], colors: [], limits: {}),
+          ),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+
+      // push 进详情页（栈里有"上一页"）
+      router.push('/plugins/ai-news');
+      await tester.pumpAndSettle();
+
+      // 执行删除
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除').last); // confirm
+      await tester.pumpAndSettle();
+
+      // 应退回上一页，而不是 go('/plugins')
+      expect(find.text('上一页内容'), findsOneWidget,
+          reason: '删除后应 pop 回上一页，不是 go');
+      expect(find.text('每日AI新闻'), findsNothing);
+    });
+  });
 }

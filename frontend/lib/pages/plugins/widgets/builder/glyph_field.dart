@@ -65,7 +65,7 @@ class _GlyphFieldState extends State<GlyphField> {
         String processed;
         if (widget.language == 'zh') {
           // 只保留最后一个汉字（CJK Unified Ideographs）
-          final han = RegExp(r'[一-鿿]');
+          final han = RegExp(r'[\u4e00-\u9fff]');
           final matches = han.allMatches(raw).toList();
           processed = matches.isNotEmpty ? matches.last.group(0)! : _ctrl.text;
         } else {

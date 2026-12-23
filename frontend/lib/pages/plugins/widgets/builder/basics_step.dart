@@ -60,7 +60,7 @@ class _BasicsStepState extends State<BasicsStep> {
     if (_glyphEdited) return;
     final String newGlyph;
     if (widget.language == 'zh') {
-      final m = RegExp(r'[一-鿿]').firstMatch(name);
+      final m = RegExp(r'[\u4e00-\u9fff]').firstMatch(name);
       if (m == null) return;
       newGlyph = m.group(0)!;
     } else {

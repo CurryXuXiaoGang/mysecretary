@@ -1512,4 +1512,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String pluginBuilderPoolItemTooLong(int max) {
     return 'Each entry: at most $max characters';
   }
+
+  @override
+  String get pluginBuilderTabDetail => 'Details';
+
+  @override
+  String get pluginBuilderTabPage => 'Plugin page';
+
+  @override
+  String get pluginBuilderTabDaily => 'Daily card';
+
+  @override
+  String get pluginBuilderTabChat => 'In chat';
+
+  @override
+  String get pluginBuilderNoDailyCard => 'This plugin has no daily card';
 }
