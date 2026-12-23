@@ -6,7 +6,7 @@ import type { Language } from '../../i18n/language';
 import type { CreditService } from '../../billing/credit.service';
 import { dateToCN } from '../../common/date.util';
 import { t } from '../../i18n/messages';
-import { validateChatCard } from '../plugin-output';
+import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } from '../plugin-output';
 import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription,
 } from './recipe-manifest';
@@ -19,7 +19,7 @@ import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
 } from '../plugin.types';
-import type { PluginActionResult, PluginChatCard, PluginPage } from '../plugin-output';
+import type { PluginActionResult, PluginBlock, PluginChatCard, PluginPage } from '../plugin-output';
 
 export interface RecipeDeps {
   records: RecipeRecordsService;
@@ -423,19 +423,100 @@ export class RecipeProvider implements PluginProvider {
     }
   }
 
-  // Task 4.5 用完整实现替换下面三个存根
+  // 插件只有一页，name 是什么都返回这一页
+  async getPage(ctx: PluginUserContext, _name: string): Promise<PluginPage> {
+    const { pkg, id, deps } = this;
+    const intro: PluginBlock = { type: 'text', text: pkg.intro };
+    const blocks: PluginBlock[] = [intro];
 
-  async getPage(_ctx: PluginUserContext, _name: string): Promise<PluginPage> {
-    // 存根：Task 4.5 实现
-    return { title: this.pkg.name, blocks: [{ type: 'text', text: this.pkg.intro }] };
+    if (pkg.page) {
+      if (pkg.page.show === 'records' && pkg.record) {
+        const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
+        // 最近 50 条；起始日期取一个足够早的合法日期（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错）
+        const records = await book.recent('1970-01-01', 50);
+        if (records.length === 0) {
+          blocks.push({ type: 'empty', title: t('recipe.page.empty', {}, ctx.language) });
+        } else {
+          const items = records.map(rec => {
+            const rawItems = formatItems(rec.data, pkg.record!.fields, ctx.language);
+            const title = rawItems.length > 80 ? rawItems.slice(0, 80) : rawItems;
+            return {
+              title,
+              meta: rec.day,
+              action: { id: 'pick_record', payload: { recordId: rec.id } },
+            };
+          });
+          blocks.push({ type: 'card_list', items });
+        }
+      } else if (pkg.page.show === 'pool' && pkg.daily?.source === 'pool') {
+        // 一个列表最多 50 项，内容池最多 100 条，所以按 50 条一段分开放
+        const pool = pkg.daily.pool;
+        for (let i = 0; i < pool.length; i += PLUGIN_LIMITS.cardsPerList) {
+          blocks.push({ type: 'card_list', items: pool.slice(i, i + PLUGIN_LIMITS.cardsPerList).map(body => ({ body })) });
+        }
+      } else if (pkg.page.show === 'text') {
+        blocks.push({ type: 'text', text: pkg.page.text });
+      }
+    }
+
+    return validatePage({ title: pkg.name, blocks });
   }
 
-  async handleAction(_ctx: PluginUserContext, _req: PluginActionRequest): Promise<PluginActionResult> {
-    // 存根：Task 4.5 实现
-    return {};
+  async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<PluginActionResult> {
+    const { pkg, id, deps } = this;
+    const normalPage = await this.getPage(ctx, 'home');
+
+    if (req.action === 'pick_record') {
+      const recordId = req.payload?.['recordId'] as string | undefined;
+      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
+      const record = recordId ? await book.get(recordId) : null;
+      if (!record) return validateActionResult({ page: normalPage });
+
+      const items = formatItems(record.data, pkg.record!.fields, ctx.language);
+      const confirmText = `${t('recipe.page.deleteConfirm', {}, ctx.language)} ${items}`;
+      // 确认块插在简介后面，下面照旧是普通页面的其余部分
+      const [intro, ...rest] = normalPage.blocks;
+      const confirmBlocks: PluginBlock[] = [
+        intro,
+        { type: 'notice', tone: 'warning', text: confirmText },
+        {
+          type: 'buttons',
+          buttons: [
+            {
+              label: t('recipe.page.delete', {}, ctx.language),
+              style: 'primary',
+              action: { id: 'delete_record', payload: { recordId: record.id } },
+            },
+            {
+              label: t('recipe.page.cancel', {}, ctx.language),
+              style: 'secondary',
+              action: { id: 'cancel' },
+            },
+          ],
+        },
+        ...rest,
+      ];
+      return validateActionResult({
+        page: validatePage({ title: pkg.name, blocks: confirmBlocks }),
+      });
+    }
+
+    if (req.action === 'delete_record') {
+      const recordId = req.payload?.['recordId'] as string | undefined;
+      if (recordId) {
+        const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
+        await book.remove(recordId);
+      }
+      return validateActionResult({
+        page: await this.getPage(ctx, 'home'),
+        toast: t('recipe.page.deleted', {}, ctx.language),
+      });
+    }
+
+    return validateActionResult({ page: normalPage });
   }
 
-  async onUninstall(_userId: string, _manager: EntityManager): Promise<void> {
-    // 存根：Task 4.5 实现
+  async onUninstall(userId: string, manager: EntityManager): Promise<void> {
+    await this.deps.records.clear(userId, this.id, manager);
   }
 }

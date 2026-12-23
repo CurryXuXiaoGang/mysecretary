@@ -700,3 +700,138 @@ describe('records_summary 每日卡片', () => {
     vi.useRealTimers();
   });
 });
+
+// （validatePage 已在文件顶部从 '../plugin-output' 导入，这里不再导入）
+
+// ─── Scenario: 插件页和动作 ───────────────────────────────────────────────────
+
+describe('Scenario: 删除一条记录要确认', () => {
+  it('pick_record → 页面含确认提示和删除/取消按钮，通过 validatePage', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+
+    // 先记一条
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const recordId = book.records[0].id;
+
+    const result = await p.handleAction(ctx, { action: 'pick_record', payload: { recordId } });
+    const page = (result as any).page;
+
+    expect(() => validatePage(page)).not.toThrow();
+    const hasNotice = page.blocks.some((b: any) => b.type === 'notice' && b.text.includes('删除这条记录'));
+    const hasButtons = page.blocks.some((b: any) => b.type === 'buttons');
+    expect(hasNotice).toBe(true);
+    expect(hasButtons).toBe(true);
+
+    // 确认块插在简介后面，下面仍是记录列表
+    expect(page.blocks[0]).toEqual({ type: 'text', text: waterPkg.intro });
+    expect(page.blocks[1].type).toBe('notice');
+    expect(page.blocks[2].type).toBe('buttons');
+    expect(page.blocks.some((b: any) => b.type === 'card_list')).toBe(true);
+
+    // 按钮包含 delete_record 和 cancel 动作
+    const buttonsBlock = page.blocks.find((b: any) => b.type === 'buttons');
+    const deleteBtn = buttonsBlock.buttons.find((btn: any) => btn.action.id === 'delete_record');
+    const cancelBtn = buttonsBlock.buttons.find((btn: any) => btn.action.id === 'cancel');
+    expect(deleteBtn).toBeDefined();
+    expect(cancelBtn).toBeDefined();
+    expect(deleteBtn.action.payload.recordId).toBe(recordId);
+  });
+
+  it('delete_record → 记录被删除，返回正常页面和 toast', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const recordId = book.records[0].id;
+
+    const result = await p.handleAction(ctx, { action: 'delete_record', payload: { recordId } });
+
+    expect(book.records).toHaveLength(0); // 已删除
+    expect((result as any).toast).toContain('已删除');
+    expect(() => validatePage((result as any).page)).not.toThrow();
+  });
+
+  it('cancel → 返回正常插件页', async () => {
+    const [p] = makeProvider(waterPkg);
+    const result = await p.handleAction(makeCtx(), { action: 'cancel' });
+    expect(() => validatePage((result as any).page)).not.toThrow();
+  });
+});
+
+describe('getPage 插件页', () => {
+  it('show records：有记录时 card_list，无时 empty；通过 validatePage', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+
+    // 无记录
+    const pageEmpty = await p.getPage(ctx, 'home');
+    expect(() => validatePage(pageEmpty)).not.toThrow();
+    const emptyBlock = (pageEmpty as any).blocks.find((b: any) => b.type === 'empty');
+    expect(emptyBlock).toBeDefined();
+
+    // 有记录
+    await book.add('2026-12-23', { f1: 5 }, waterPkg.record!.fields, 'zh');
+    const pageFull = await p.getPage(ctx, 'home');
+    expect(() => validatePage(pageFull)).not.toThrow();
+    const listBlock = (pageFull as any).blocks.find((b: any) => b.type === 'card_list');
+    expect(listBlock).toBeDefined();
+    expect(listBlock.items).toHaveLength(1);
+    expect(listBlock.items[0].meta).toBe('2026-12-23');
+  });
+
+  it('show pool：card_list 含全部内容池条目', async () => {
+    const poolShowPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '内容展示', icon: { glyph: '展', color: '#059669' },
+      intro: '展示内容池',
+      abilities: [],
+      daily: { source: 'pool', pool: ['第一条', '第二条', '第三条'], order: 'sequential' },
+      page: { show: 'pool' },
+    };
+    const [p] = makeProvider(poolShowPkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const listBlock = (page as any).blocks.find((b: any) => b.type === 'card_list');
+    expect(listBlock.items).toHaveLength(3);
+  });
+
+  it('show pool：100 条内容池分成两个列表（每个列表最多 50 项），仍通过 validatePage', async () => {
+    const pool = Array.from({ length: 100 }, (_, i) => `第${i + 1}条`);
+    const bigPoolPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '内容展示', icon: { glyph: '展', color: '#059669' },
+      intro: '展示内容池',
+      abilities: [],
+      daily: { source: 'pool', pool, order: 'sequential' },
+      page: { show: 'pool' },
+    };
+    const [p] = makeProvider(bigPoolPkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const lists = (page as any).blocks.filter((b: any) => b.type === 'card_list');
+    expect(lists).toHaveLength(2);
+    expect(lists[0].items.length + lists[1].items.length).toBe(100);
+  });
+
+  it('show text：text 块含用户写的说明', async () => {
+    const textPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '说明', icon: { glyph: '说', color: '#059669' },
+      intro: '介绍',
+      abilities: [],
+      page: { show: 'text', text: '这是这个插件的详细说明' },
+    };
+    const [p] = makeProvider(textPkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const textBlock = (page as any).blocks.find((b: any) => b.type === 'text' && b.text === '这是这个插件的详细说明');
+    expect(textBlock).toBeDefined();
+  });
+});
+
+describe('onUninstall', () => {
+  it('调用 deps.records.clear(userId, id)', async () => {
+    const book = makeBook();
+    const recordsDep = makeRecordsDep(book);
+    const [p] = makeProvider(waterPkg, { records: recordsDep as any });
+    await p.onUninstall('u1', {} as any);
+    expect(recordsDep.clear).toHaveBeenCalledWith('u1', 'u-test0001', {});
+  });
+});
