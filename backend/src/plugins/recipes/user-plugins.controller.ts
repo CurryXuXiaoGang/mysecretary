@@ -1,4 +1,7 @@
-import { BadRequestException, Body, Controller, ForbiddenException, HttpCode, HttpException, Post } from '@nestjs/common';
+import {
+  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException,
+  NotFoundException, Param, Post, Put,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../../users/entities/user.entity';
@@ -42,5 +45,34 @@ export class UserPluginsController {
     } catch (err) {
       throw toRecipeHttpException(err);
     }
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: '取插件包给编辑用（只有主人；读不出来的也给）' })
+  async getOne(
+    @CurrentUser() user: User,
+    @Param('id') id: string,
+  ): Promise<{ id: string; package: unknown; needsFix: boolean; hasRecords: boolean }> {
+    const found = await this.userPlugins.getPackage(id, user.id);
+    if (!found) throw new NotFoundException(t('plugin.notFound'));
+    return { id, ...found };
+  }
+
+  @Put(':id')
+  @HttpCode(204)
+  @ApiOperation({ summary: '保存修改：有记录时已有字段不能删、不能改类型，选项只能加' })
+  async update(@CurrentUser() user: User, @Param('id') id: string, @Body() body: unknown): Promise<void> {
+    try {
+      await this.userPlugins.update(user, id, body, currentLanguage());
+    } catch (err) {
+      throw toRecipeHttpException(err);
+    }
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  @ApiOperation({ summary: '删除自建插件和它记下的全部内容（不看白名单）' })
+  async remove(@CurrentUser() user: User, @Param('id') id: string): Promise<void> {
+    if (!(await this.userPlugins.remove(id, user.id))) throw new NotFoundException(t('plugin.notFound'));
   }
 }

@@ -15,9 +15,10 @@ import { validateProviders } from '../plugin-registry';
 import { toDetail, type RecipePreviewDto } from '../plugins.dto';
 import type { PluginUserContext } from '../plugin.types';
 import { UserPlugin } from './entities/user-plugin.entity';
+import { PluginNotFoundError } from '../plugin-errors';
 import {
-  checkRecipePackage, newRecipeId, RECIPE_LIMITS,
-  type RecipeCheck, type RecipeIssue, type RecipePackage,
+  assignFieldKeys, checkRecipePackage, newRecipeId, RECIPE_LIMITS,
+  type RecipeCheck, type RecipeField, type RecipeIssue, type RecipePackage,
 } from './recipe-package';
 import { RecipeProvider, type RecipeDeps } from './recipe.provider';
 import { RecipeRecordsService, type RecipeRecord, type RecipeRecordBook } from './recipe-records.service';
@@ -97,6 +98,31 @@ function previewDeps(pkg: RecipePackage, today: string, language: Language): Rec
       }),
     } as unknown as RecipeModel,
   };
+}
+
+/** 编辑时先按旧字段认 key：带着旧 key 的保留，新字段分配旧字段没用过的 key；字段列表形状不对时原样交给检查去报错 */
+function withAssignedKeys(raw: unknown, oldFields: RecipeField[]): unknown {
+  if (typeof raw !== 'object' || raw === null) return raw;
+  const record = (raw as { record?: unknown }).record as { fields?: unknown } | undefined;
+  const fields = record?.fields;
+  if (!Array.isArray(fields) || !fields.every(f => typeof f === 'object' && f !== null)) return raw;
+  return { ...raw, record: { ...record, fields: assignFieldKeys(fields as Array<{ key?: string }>, oldFields) } };
+}
+
+/** 记录本里已经有记录时：旧字段不能删、不能改类型；选项字段的旧选项都要还在（只能加） */
+function lockedFieldIssues(oldFields: RecipeField[], newFields: RecipeField[], language: Language): RecipeIssue[] {
+  const issues: RecipeIssue[] = [];
+  for (const old of oldFields) {
+    const i = newFields.findIndex(f => f.key === old.key);
+    if (i < 0) {
+      issues.push({ path: 'record.fields', reason: t('recipe.invalid.fieldLocked', { label: old.label }, language) });
+    } else if (newFields[i].type !== old.type) {
+      issues.push({ path: `record.fields.${i}.type`, reason: t('recipe.invalid.fieldLocked', { label: newFields[i].label }, language) });
+    } else if (old.type === 'choice' && !(old.options ?? []).every(o => (newFields[i].options ?? []).includes(o))) {
+      issues.push({ path: `record.fields.${i}.options`, reason: t('recipe.invalid.optionLocked', { label: newFields[i].label }, language) });
+    }
+  }
+  return issues;
 }
 
 @Injectable()
@@ -209,5 +235,44 @@ export class UserPluginsService {
     throw new Error('生成插件编号失败');
   }
 
-  // Task 6.3 加 getPackage、update、remove
+  // --- Task 6.3：编辑和删除 ---
+
+  /** 编辑用：只有主人能取；读不出来的也给（needsFix），好让用户改好；hasRecords 让表单锁住已有字段 */
+  async getPackage(id: string, userId: string): Promise<{ package: unknown; needsFix: boolean; hasRecords: boolean } | null> {
+    const row = await this.repo.findOneBy({ id, userId });
+    if (!row) return null;
+    const hasRecords = (await this.records.bookFor(userId, id).count()) > 0;
+    return { package: row.package, needsFix: !this.check(row).ok, hasRecords };
+  }
+
+  /** 保存修改：重新检查；有记录时按编辑规则锁字段；编号和安装状态不变；当天的每日缓存靠设置摘要自动作废，这里不删 */
+  async update(user: User, id: string, raw: unknown, language: Language): Promise<void> {
+    if (!this.canCreate(user.id)) throw new RecipeForbiddenError();
+    const row = await this.repo.findOneBy({ id, userId: user.id });
+    if (!row) throw new PluginNotFoundError();
+    const old = this.check(row);
+    // 保持原插件包的语言；原包读不出语言时用请求语言
+    const packageLanguage = old.ok ? old.pkg.language : languageOf(row.package) ?? language;
+    const oldFields = old.ok ? old.pkg.record?.fields ?? [] : [];
+    const check = checkRecipePackage(withAssignedKeys(raw, oldFields), packageLanguage, language);
+    if (!check.ok) throw new RecipeInvalidError(check.issues);
+    if (oldFields.length > 0 && (await this.records.bookFor(user.id, id).count()) > 0) {
+      const locked = lockedFieldIssues(oldFields, check.pkg.record?.fields ?? [], language);
+      if (locked.length > 0) throw new RecipeInvalidError(locked);
+    }
+    validateProviders([this.toProvider(id, user.id, check.pkg, row.createdAt)]);
+    await this.repo.update({ id, userId: user.id }, { package: check.pkg, updatedAt: new Date() });
+  }
+
+  /** 删除：插件包、安装记录、记录和每日缓存在一个事务里删；不看白名单。不是自己的或不存在返回 false */
+  async remove(id: string, userId: string): Promise<boolean> {
+    const row = await this.repo.findOneBy({ id, userId });
+    if (!row) return false;
+    await this.dataSource.transaction(async manager => {
+      await manager.query('DELETE FROM user_plugins WHERE id = $1 AND user_id = $2', [id, userId]);
+      await manager.query('DELETE FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2', [userId, id]);
+      await this.records.clear(userId, id, manager);
+    });
+    return true;
+  }
 }

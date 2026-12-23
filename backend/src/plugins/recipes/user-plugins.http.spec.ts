@@ -174,3 +174,144 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(res.body.message).toBe('最多建 20 个插件');
   });
 });
+
+describe.skipIf(!ds)('GET/PUT/DELETE /api/plugins/mine/:id（Task 6.3）', () => {
+  const createWater = async () => {
+    const res = await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(WATER_DRAFT);
+    return res.body.id as string;
+  };
+  const addRecord = (id: string, data: Record<string, unknown>) =>
+    ds!.query(`INSERT INTO plugin_records (user_id, plugin_id, day, data) VALUES ($1, $2, CURRENT_DATE, $3)`, [userA, id, JSON.stringify(data)]);
+  const put = (id: string, body: unknown, userId = userA) =>
+    request(ctx!.baseUrl).put(`/api/plugins/mine/${id}`).set(auth(userId)).send(body);
+  // 编辑时 App 会把 GET 拿到的插件包（字段带 key）改完再整份交回来
+  const loaded = async (id: string) =>
+    (await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userA))).body.package;
+
+  it('GET：主人拿到插件包，hasRecords 跟着记录本走；别人拿到 404', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    const before = await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userA));
+    expect(before.status).toBe(200);
+    expect(before.body).toMatchObject({ id, needsFix: false, hasRecords: false, package: { name: '喝水记录' } });
+    await addRecord(id, { f1: 2 });
+    const after = await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userA));
+    expect(after.body.hasRecords).toBe(true);
+    const other = await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userB));
+    expect(other.status).toBe(404);
+    expect(other.body.message).toBe('插件不存在');
+  });
+
+  it('GET：读不出来的插件包也能取出来编辑，needsFix 为真', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await insertRecipe(ds!, userA, { name: '坏了的' });
+    const res = await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userA));
+    expect(res.body).toMatchObject({ id, needsFix: true, package: { name: '坏了的' } });
+  });
+
+  it('PUT：改名字，编号和安装都不变', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    const res = await put(id, { ...(await loaded(id)), name: '喝水打卡' });
+    expect(res.status).toBe(204);
+    expect((await loaded(id)).name).toBe('喝水打卡');
+    const list = await request(ctx!.baseUrl).get('/api/plugins').set(auth(userA));
+    expect(list.body.find((p: { id: string }) => p.id === id)).toMatchObject({ name: '喝水打卡', installed: true });
+  });
+
+  it('有记录时改字段名字可以：key 不变，旧记录在插件页上显示新名字', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    await addRecord(id, { f1: 3 });
+    const pkg = await loaded(id);
+    const res = await put(id, { ...pkg, record: { fields: [{ ...pkg.record.fields[0], label: '水量' }] } });
+    expect(res.status).toBe(204);
+    expect((await loaded(id)).record.fields[0]).toMatchObject({ key: 'f1', label: '水量' });
+    const page = await request(ctx!.baseUrl).get(`/api/plugins/${id}/page`).set(auth(userA));
+    const list = page.body.blocks.find((b: { type: string }) => b.type === 'card_list');
+    expect(list.items[0].title).toBe('水量 3杯');
+  });
+
+  it('Scenario 有记录时不能删字段：保存失败，原因说已经有记录的字段不能删', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    await addRecord(id, { f1: 2 });
+    const pkg = await loaded(id);
+    const res = await put(id, { ...pkg, record: { fields: [{ label: '备注', type: 'text' }] } });
+    expect(res.status).toBe(400);
+    expect(res.body.issues[0]).toEqual({ path: 'record.fields', reason: '"杯数"已经有记录，不能删除或改类型' });
+  });
+
+  it('有记录时不能改字段类型', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    await addRecord(id, { f1: 2 });
+    const pkg = await loaded(id);
+    const res = await put(id, { ...pkg, record: { fields: [{ key: 'f1', label: '杯数', type: 'text' }] } });
+    expect(res.status).toBe(400);
+    expect(res.body.issues[0].path).toBe('record.fields.0.type');
+  });
+
+  it('有记录时选项只能加：加一个可以，删一个不行', async () => {
+    await start({ allowedUserIds: [userA] });
+    const meal = {
+      ...WATER_DRAFT, name: '三餐', icon: { glyph: '餐', color: '#D97706' }, intro: '记三餐',
+      record: { fields: [{ label: '餐次', type: 'choice', options: ['早餐', '午餐', '晚餐'] }] },
+      abilities: [{ action: 'add_record', when: '用户说吃了饭时' }],
+    };
+    const id = (await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(meal)).body.id as string;
+    await addRecord(id, { f1: '早餐' });
+    const pkg = await loaded(id);
+    const field = pkg.record.fields[0];
+    const added = await put(id, { ...pkg, record: { fields: [{ ...field, options: ['早餐', '午餐', '晚餐', '加餐'] }] } });
+    expect(added.status).toBe(204);
+    const removed = await put(id, { ...pkg, record: { fields: [{ ...field, options: ['早餐', '午餐'] }] } });
+    expect(removed.status).toBe(400);
+    expect(removed.body.issues[0]).toEqual({ path: 'record.fields.0.options', reason: '"餐次"已经有记录，只能加选项，不能删改' });
+  });
+
+  it('没有记录时可以删字段、改类型', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    const pkg = await loaded(id);
+    const res = await put(id, { ...pkg, record: { fields: [{ label: '备注', type: 'text' }] } });
+    expect(res.status).toBe(204);
+    expect((await loaded(id)).record.fields).toEqual([{ key: 'f2', label: '备注', type: 'text' }]);
+  });
+
+  it('编辑保持原插件包的语言：英文界面编辑中文插件，包还是中文', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    const res = await request(ctx!.baseUrl).put(`/api/plugins/mine/${id}`).set(auth(userA)).set('Accept-Language', 'en')
+      .send({ ...(await loaded(id)), intro: '每天记喝水' });
+    expect(res.status).toBe(204);
+    expect((await loaded(id)).language).toBe('zh');
+  });
+
+  it('PUT：不在白名单 403；别人的编号 404', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    await ctx!.app.close();
+    await start({ allowedUserIds: [userB] });
+    expect((await put(id, WATER_DRAFT)).status).toBe(403);
+    expect((await put(id, WATER_DRAFT, userB)).status).toBe(404);
+  });
+
+  it('Scenario 确认后才删（接口这一层）：删掉插件包、安装、记录和每日缓存；不看白名单；别人删 404', async () => {
+    await start({ allowedUserIds: [userA] });
+    const id = await createWater();
+    await addRecord(id, { f1: 2 });
+    await ds!.query(`INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash) VALUES ($1, $2, CURRENT_DATE, 'x', $3)`, [userA, id, 'h'.repeat(64)]);
+    await ctx!.app.close();
+    await start({ allowedUserIds: [] });   // 白名单里已经没有 A，照样能删自己的
+    expect((await request(ctx!.baseUrl).delete(`/api/plugins/mine/${id}`).set(auth(userB))).status).toBe(404);
+    const res = await request(ctx!.baseUrl).delete(`/api/plugins/mine/${id}`).set(auth(userA));
+    expect(res.status).toBe(204);
+    for (const table of ['user_plugins', 'plugin_installations', 'plugin_records', 'plugin_daily_content']) {
+      const column = table === 'user_plugins' ? 'id' : 'plugin_id';
+      const [{ n }] = await ds!.query(`SELECT count(*)::int AS n FROM ${table} WHERE ${column} = $1`, [id]);
+      expect(n, table).toBe(0);
+    }
+    expect((await request(ctx!.baseUrl).get(`/api/plugins/${id}`).set(auth(userA))).status).toBe(404);
+  });
+});
