@@ -43,7 +43,7 @@ export class BatchComputeService {
   @Cron('0 2 * * *')
   async runBatchCompute() {
     this.logger.log('开始每晚批量计算...');
-    const users = await this.userRepo.find({ where: { status: 1 } });
+    const users = await this.userRepo.find({ where: { status: 1, isTest: false } });
     for (const user of users) {
       try {
         await this.runForUser(user);

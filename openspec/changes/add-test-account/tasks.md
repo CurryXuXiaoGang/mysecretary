@@ -25,7 +25,7 @@
 
 ## 4. 后端：夜间排期与插件
 
-- [ ] 4.1 夜间排期只处理 `status=1` 且 `is_test` 为假的用户。验证：`planning/nightly-batch` 新增的「测试账户被跳过」场景测试：测试账户有年、月、周任务时不调用模型、不写日志
+- [x] 4.1 夜间排期只处理 `status=1` 且 `is_test` 为假的用户。验证：`planning/nightly-batch` 新增的「测试账户被跳过」场景测试：测试账户有年、月、周任务时不调用模型、不写日志
 - [ ] 4.2 先对一遍 `add-plugin-framework`、`add-feishu-notes-plugin` 合并后的代码。`PluginRegistry.availableTo` 多收「是不是测试账户」：是的话，对有 `isAvailableTo` 的插件在主人名单里逐个问，任一为真就放行；`PluginUserContext` 加 `isTestAccount`，运行时填充。验证：`plugin/test-account` 可见性要求的四个场景测试通过，普通账户的可见性测试全部不变
 - [ ] 4.3 飞书写入前缀：在 `writeNote` 入口，测试账户的标题加「【测试账户添加】」，聊天的 `add_note`（含没给标题时取内容前 20 个字）和插件页添加两条路径都覆盖，返回的卡片标题与写入一致，内容、标签、来源不动。验证：`plugin/test-account` 前缀要求的五个场景测试通过
 - [x] 4.4 集成测试：清空后飞书连接和笔记表位置仍在、安装记录没了；重新安装后插件显示已连接，记笔记写进原来的表且不新建表。验证：`plugin/test-account`「清空之后飞书笔记照常写进原来的表」场景测试通过，并断言清空没有调用飞书客户端的任何删除或撤销方法
