@@ -1039,6 +1039,41 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     expect((await snap(mine)).date).toBe(TODAY);
     expect([await snap(otherToday), await snap(otherOverdue)]).toEqual(otherBefore);
   });
+
+  it('某条挪动失败不影响同一用户的其他任务和日志状态，并记下用户和原因', async () => {
+    const a = await insertTask(userId, { title: 'A', start: '08:00', end: '09:00' });
+    const b = await insertTask(userId, { title: 'B', start: '10:00', end: '11:00' });
+    const c = await insertTask(userId, { title: 'C', start: '12:00', end: '13:00' });
+    const realUpdate = taskRepo.update.bind(taskRepo);
+    vi.spyOn(taskRepo, 'update').mockImplementation((async (criteria: { id: string }, set: never) => {
+      if (criteria.id === b) throw new Error('boom');
+      return realUpdate(criteria as never, set);
+    }) as never);
+    const errors: string[] = [];
+    vi.spyOn(Logger.prototype, 'error').mockImplementation((msg: unknown) => void errors.push(String(msg)));
+
+    await run();
+
+    expect((await snap(a)).date).toBe(TODAY);
+    expect(await snap(b)).toMatchObject({ date: D22, title: 'B' });
+    expect((await snap(c)).date).toBe(TODAY);
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 0, tasks_updated: 2 });
+    expect(errors.some((l) => l.includes(`用户 ${userId}`) && l.includes(`挪动逾期任务 ${b} 失败`) && l.includes('boom'))).toBe(true);
+  });
+
+  it('读完之后任务被用户勾成已完成时，不被覆盖，也不计入挪动条数', async () => {
+    const id = await insertTask(userId, {});
+    const realUpdate = taskRepo.update.bind(taskRepo);
+    vi.spyOn(taskRepo, 'update').mockImplementation((async (criteria: never, set: never) => {
+      await ds!.query('UPDATE tasks SET status = 2 WHERE id = $1', [id]);
+      return realUpdate(criteria, set);
+    }) as never);
+
+    await run();
+
+    expect(await snap(id)).toMatchObject({ status: 2, date: D22, title: '读书' });
+    expect((await lastLog()).tasks_updated).toBe(0);
+  });
 });
 
 afterAll(async () => {

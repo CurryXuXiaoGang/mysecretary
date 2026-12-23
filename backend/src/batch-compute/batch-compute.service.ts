@@ -440,17 +440,22 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
         for (const move of planMoves(overdue, today, buildOccupancy(upcoming))) {
           const task = taskById.get(move.taskId);
           if (!task) continue;
-          const result = await this.taskRepo.update(
-            { id: move.taskId, userId: state.userId, status: 1, periodStart: move.fromDate },
-            {
-              periodStart: move.toDate,
-              periodEnd: move.toDate,
-              startTime: move.startTime,
-              endTime: move.endTime,
-              title: withOverduePrefix(task.title, move.fromDate, state.user.language),
-            },
-          );
-          if (result.affected) moved++;
+          try {
+            const result = await this.taskRepo.update(
+              { id: move.taskId, userId: state.userId, status: 1, periodStart: move.fromDate },
+              {
+                periodStart: move.toDate,
+                periodEnd: move.toDate,
+                startTime: move.startTime,
+                endTime: move.endTime,
+                title: withOverduePrefix(task.title, move.fromDate, state.user.language),
+              },
+            );
+            if (result.affected) moved++;
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.error(`用户 ${state.userId}：挪动逾期任务 ${move.taskId} 失败: ${message}`);
+          }
         }
         if (moved > 0) this.logger.log(`用户 ${state.userId}：挪动了 ${moved} 个逾期未完成的任务`);
       } catch (err: unknown) {
