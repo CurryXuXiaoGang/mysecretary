@@ -39,6 +39,7 @@
 - [x] 7.1 "方案"标签：插件列表页每行和详情页标题下，`kind` 为方案时显示"方案"标签（ARB 中英文各一条），样式同"需要连接账号"。验证：`cd frontend && flutter test test/plugin_catalog_pages_test.dart` 新增用例通过；对照 design.md 线框 [F1] 核对编号 1
 - [x] 7.2 备注链接可点：任务详情页备注里的 `https://` 地址显示成链接（`primary` 色加下划线），点开用 `link_opener` 的 `openLinkOrToast` 以系统浏览器打开，打不开提示；`http://` 和其他文字照旧；用正则切分加 `RichText` 实现，不新增依赖。验证：`flutter test test/task_detail_notes_link_test.dart` 通过——https 可点且调用了打开链接，http 不可点；对照 design.md 线框 [F2] 核对编号 2
 - [x] 7.3 方案的卸载提示：方案插件详情页的卸载确认改用"卸载后不会删除已经排好的任务，之后按普通目标继续排"（ARB 中英文各一条），普通插件仍是原来的提示。验证：`flutter test test/plugin_catalog_pages_test.dart` 新增用例通过——方案插件显示新提示、不显示"会被删除"，普通插件照旧
+- [x] 7.4 设置页的卸载提示：设置里"已安装插件"页的卸载确认弹窗同样按类别选文字，方案插件用 7.3 的提示。验证：`flutter test test/settings_plugins_test.dart` 新增用例通过——方案插件显示新提示、不显示"会被删除"，普通插件照旧
 
 ## 8. 文档
 

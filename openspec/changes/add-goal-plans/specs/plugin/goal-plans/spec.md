@@ -151,7 +151,7 @@
 
 #### Scenario: 卸载时的提示
 
-- **WHEN** 已安装方案插件的用户在它的详情页点「卸载」
+- **WHEN** 已安装方案插件的用户在它的详情页、或者在设置里的"已安装插件"页点「卸载」
 - **THEN** 确认文字 SHALL 是"卸载后不会删除已经排好的任务，之后按普通目标继续排"（英文界面为 "Uninstalling won't delete tasks already scheduled. The goal will keep being scheduled as a regular goal."），SHALL NOT 显示普通插件的"卸载后，这个插件为你保存的数据会被删除"
 
 #### Scenario: 卸载后已有任务不变
