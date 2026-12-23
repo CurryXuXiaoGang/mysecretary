@@ -439,4 +439,62 @@ void main() {
       expect(find.text('最近的记录'), findsOneWidget);
     });
   });
+
+  // ─── Task 8.4 fix: 实时预览和字数计数器 ──────────────────────────────────
+
+  group('DailyStep preview', () {
+    testWidgets('model 类型显示占位符', (tester) async {
+      final draft = RecipeDraft()..daily = RecipeDailySource.model;
+      await tester.pumpWidget(ProviderScope(
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: DailyStep(
+            draft: draft,
+            limits: const {'pool': 100, 'poolItem': 200, 'prompt': 500},
+            onDraftChanged: (_) {},
+          )),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('模型按你的提示词'), findsOneWidget);
+    });
+
+    testWidgets('records_summary 类型显示数字字段样本行', (tester) async {
+      final field = RecipeFieldDraft(key: 'f1', label: '杯数', type: RecipeFieldType.number, unit: '杯');
+      final draft = RecipeDraft(hasRecord: true, fields: [field])
+        ..daily = RecipeDailySource.recordsSummary;
+      await tester.pumpWidget(ProviderScope(
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: DailyStep(
+            draft: draft,
+            limits: const {'pool': 100, 'poolItem': 200, 'prompt': 500},
+            onDraftChanged: (_) {},
+          )),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('今天合计'), findsOneWidget);
+    });
+  });
+
+  group('PageStep preview', () {
+    testWidgets('records 类型显示今天和昨天两条样本记录', (tester) async {
+      final field = RecipeFieldDraft(key: 'f1', label: '备注', type: RecipeFieldType.text);
+      final draft = RecipeDraft(hasRecord: true, fields: [field])
+        ..page = RecipePageShow.records;
+      await tester.pumpWidget(ProviderScope(
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: PageStep(
+            draft: draft,
+            onDraftChanged: (_) {},
+          )),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('今天'),  findsOneWidget);
+      expect(find.text('昨天'), findsOneWidget);
+    });
+  });
 }

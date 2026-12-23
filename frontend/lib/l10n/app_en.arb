@@ -650,5 +650,30 @@
   "pluginBuilderPageNone": "No plugin page",
   "pluginBuilderPageRecords": "Recent records",
   "pluginBuilderPagePool": "Content pool",
-  "pluginBuilderPageText": "A short text"
+  "pluginBuilderPageText": "A short text",
+  "pluginBuilderModelPlaceholder": "(The model's reply from your prompt will appear here)",
+  "pluginBuilderPreviewToday": "Today: {count} entries",
+  "@pluginBuilderPreviewToday": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "pluginBuilderPreviewSumField": "{label}: {today}{unit} today, {week}{unit} this week",
+  "@pluginBuilderPreviewSumField": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "today": {"type": "int"},
+      "unit": {"type": "String"},
+      "week": {"type": "int"}
+    }
+  },
+  "pluginBuilderPreviewStreakField": "{label}: {days}-day streak",
+  "@pluginBuilderPreviewStreakField": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "days": {"type": "int"}
+    }
+  },
+  "pluginBuilderPreviewSampleToday": "Today",
+  "pluginBuilderPreviewSampleYesterday": "Yesterday",
+  "pluginBuilderPreviewSampleText": "Sample",
+  "pluginBuilderPreviewSampleYes": "Yes"
 }

@@ -2629,6 +2629,55 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'一段说明'**
   String get pluginBuilderPageText;
+
+  /// No description provided for @pluginBuilderModelPlaceholder.
+  ///
+  /// In zh, this message translates to:
+  /// **'（这里是模型按你的提示词写的内容）'**
+  String get pluginBuilderModelPlaceholder;
+
+  /// No description provided for @pluginBuilderPreviewToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天 {count} 条'**
+  String pluginBuilderPreviewToday(int count);
+
+  /// No description provided for @pluginBuilderPreviewSumField.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}今天合计 {today}{unit}，本周 {week}{unit}'**
+  String pluginBuilderPreviewSumField(
+      String label, int today, String unit, int week);
+
+  /// No description provided for @pluginBuilderPreviewStreakField.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label}连续 {days} 天'**
+  String pluginBuilderPreviewStreakField(String label, int days);
+
+  /// No description provided for @pluginBuilderPreviewSampleToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天'**
+  String get pluginBuilderPreviewSampleToday;
+
+  /// No description provided for @pluginBuilderPreviewSampleYesterday.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天'**
+  String get pluginBuilderPreviewSampleYesterday;
+
+  /// No description provided for @pluginBuilderPreviewSampleText.
+  ///
+  /// In zh, this message translates to:
+  /// **'示例'**
+  String get pluginBuilderPreviewSampleText;
+
+  /// No description provided for @pluginBuilderPreviewSampleYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'是'**
+  String get pluginBuilderPreviewSampleYes;
 }
 
 class _AppLocalizationsDelegate

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../l10n/l10n_ext.dart';
+import '../../../../models/plugin_page.dart';
 import '../../../../models/recipe_draft.dart';
 import '../../../../theme/app_theme.dart';
+import '../plugin_chat_card_view.dart';
 
 class DailyStep extends StatefulWidget {
   const DailyStep({
@@ -41,10 +44,39 @@ class _DailyStepState extends State<DailyStep> {
 
   void _emit() => widget.onDraftChanged(_draft);
 
+  /// 从草稿构建每日卡片预览积木
+  List<PluginBlock> _buildPreviewBlocks(dynamic l) {
+    switch (_draft.daily) {
+      case RecipeDailySource.none:
+        return [];
+      case RecipeDailySource.pool:
+        final line = _draft.pool.isNotEmpty
+            ? _draft.pool.first
+            : l.pluginBuilderPoolHint as String;
+        return [TextBlock(text: line)];
+      case RecipeDailySource.model:
+        return [TextBlock(text: l.pluginBuilderModelPlaceholder as String)];
+      case RecipeDailySource.recordsSummary:
+        final lines = <String>[l.pluginBuilderPreviewToday(2) as String];
+        for (final f in _draft.fields) {
+          final lbl = f.label.isNotEmpty ? f.label : '—';
+          if (f.type == RecipeFieldType.number) {
+            lines.add(l.pluginBuilderPreviewSumField(lbl, 2, f.unit, 6) as String);
+          } else if (f.type == RecipeFieldType.boolean) {
+            lines.add(l.pluginBuilderPreviewStreakField(lbl, 3) as String);
+          }
+        }
+        return [TextBlock(text: lines.join('\n'))];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final l = context.l10n;
+
+    final previewBlocks = _buildPreviewBlocks(l);
+    final showPreview = _draft.daily != RecipeDailySource.none;
 
     return SingleChildScrollView(
       child: Column(
@@ -132,19 +164,24 @@ class _DailyStepState extends State<DailyStep> {
               onChanged: (v) { _draft.dailyPrompt = v; _emit(); },
             ),
           ],
-          const SizedBox(height: 16),
-          // 底部本地预览（Task 8.5 填入后端生成的卡片内容）
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: c.card,
-              borderRadius: AppRadius.md,
-              border: Border.all(color: c.border),
-            ),
-            child: Text(l.pluginBuilderPreviewLabel,
+          // 底部本地预览：daily != none 时显示 PluginChatCardView
+          if (showPreview) ...[
+            const SizedBox(height: 16),
+            Text(l.pluginBuilderPreviewLabel,
                 style: AppText.captionStrong.copyWith(color: c.textSecondary)),
-          ),
+            const SizedBox(height: 8),
+            ProviderScope(
+              child: PluginChatCardView(
+                record: PluginCardRecord(
+                  pluginId: 'preview',
+                  pluginName: _draft.name.isNotEmpty ? _draft.name : '…',
+                  card: PluginChatCard(blocks: previewBlocks),
+                ),
+                onOpenPlugin: () {},
+                dailyCard: true,
+              ),
+            ),
+          ],
         ],
       ),
     );

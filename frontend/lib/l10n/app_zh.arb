@@ -650,5 +650,30 @@
   "pluginBuilderPageNone": "不要插件页",
   "pluginBuilderPageRecords": "最近的记录",
   "pluginBuilderPagePool": "内容池",
-  "pluginBuilderPageText": "一段说明"
+  "pluginBuilderPageText": "一段说明",
+  "pluginBuilderModelPlaceholder": "（这里是模型按你的提示词写的内容）",
+  "pluginBuilderPreviewToday": "今天 {count} 条",
+  "@pluginBuilderPreviewToday": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "pluginBuilderPreviewSumField": "{label}今天合计 {today}{unit}，本周 {week}{unit}",
+  "@pluginBuilderPreviewSumField": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "today": {"type": "int"},
+      "unit": {"type": "String"},
+      "week": {"type": "int"}
+    }
+  },
+  "pluginBuilderPreviewStreakField": "{label}连续 {days} 天",
+  "@pluginBuilderPreviewStreakField": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "days": {"type": "int"}
+    }
+  },
+  "pluginBuilderPreviewSampleToday": "今天",
+  "pluginBuilderPreviewSampleYesterday": "昨天",
+  "pluginBuilderPreviewSampleText": "示例",
+  "pluginBuilderPreviewSampleYes": "是"
 }

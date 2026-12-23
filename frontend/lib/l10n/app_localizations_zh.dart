@@ -1349,4 +1349,35 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderPageText => '一段说明';
+
+  @override
+  String get pluginBuilderModelPlaceholder => '（这里是模型按你的提示词写的内容）';
+
+  @override
+  String pluginBuilderPreviewToday(int count) {
+    return '今天 $count 条';
+  }
+
+  @override
+  String pluginBuilderPreviewSumField(
+      String label, int today, String unit, int week) {
+    return '$label今天合计 $today$unit，本周 $week$unit';
+  }
+
+  @override
+  String pluginBuilderPreviewStreakField(String label, int days) {
+    return '$label连续 $days 天';
+  }
+
+  @override
+  String get pluginBuilderPreviewSampleToday => '今天';
+
+  @override
+  String get pluginBuilderPreviewSampleYesterday => '昨天';
+
+  @override
+  String get pluginBuilderPreviewSampleText => '示例';
+
+  @override
+  String get pluginBuilderPreviewSampleYes => '是';
 }

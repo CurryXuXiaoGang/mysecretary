@@ -1446,4 +1446,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderPageText => 'A short text';
+
+  @override
+  String get pluginBuilderModelPlaceholder =>
+      '(The model\'s reply from your prompt will appear here)';
+
+  @override
+  String pluginBuilderPreviewToday(int count) {
+    return 'Today: $count entries';
+  }
+
+  @override
+  String pluginBuilderPreviewSumField(
+      String label, int today, String unit, int week) {
+    return '$label: $today$unit today, $week$unit this week';
+  }
+
+  @override
+  String pluginBuilderPreviewStreakField(String label, int days) {
+    return '$label: $days-day streak';
+  }
+
+  @override
+  String get pluginBuilderPreviewSampleToday => 'Today';
+
+  @override
+  String get pluginBuilderPreviewSampleYesterday => 'Yesterday';
+
+  @override
+  String get pluginBuilderPreviewSampleText => 'Sample';
+
+  @override
+  String get pluginBuilderPreviewSampleYes => 'Yes';
 }

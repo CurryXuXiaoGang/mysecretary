@@ -159,9 +159,12 @@ class _AbilityCardState extends State<_AbilityCard> {
 
   @override
   Widget build(BuildContext context) {
-    final l       = context.l10n;
-    final ability  = widget.ability;
+    final l           = context.l10n;
+    final c           = context.colors;
+    final ability     = widget.ability;
     final needsRecord = widget.draft.hasRecord;
+    final whenMax     = widget.limits['when']    ?? 60;
+    final exampleMax  = widget.limits['example'] ?? 30;
 
     return Card(
       child: Padding(
@@ -197,17 +200,36 @@ class _AbilityCardState extends State<_AbilityCard> {
             TextField(
               controller: _whenCtrl,
               decoration: InputDecoration(
-                  labelText: l.pluginBuilderWhen, isDense: true),
-              onChanged: (v) { ability.when = v; widget.onChanged(ability); },
+                labelText: l.pluginBuilderWhen,
+                isDense: true,
+                helperText: _whenCtrl.text.length > whenMax
+                    ? l.pluginBuilderTooLong(whenMax)
+                    : null,
+                counterText: '${_whenCtrl.text.length}/$whenMax',
+                counterStyle: AppText.micro.copyWith(color: c.textWeak),
+              ),
+              onChanged: (v) {
+                ability.when = v;
+                widget.onChanged(ability);
+                setState(() {});  // 触发计数器刷新
+              },
             ),
             const SizedBox(height: 6),
             TextField(
               controller: _exampleCtrl,
               decoration: InputDecoration(
-                  labelText: l.pluginBuilderExample, isDense: true),
+                labelText: l.pluginBuilderExample,
+                isDense: true,
+                helperText: _exampleCtrl.text.length > exampleMax
+                    ? l.pluginBuilderTooLong(exampleMax)
+                    : null,
+                counterText: '${_exampleCtrl.text.length}/$exampleMax',
+                counterStyle: AppText.micro.copyWith(color: c.textWeak),
+              ),
               onChanged: (v) {
                 ability.example = v;
                 widget.onChanged(ability);
+                setState(() {});  // 触发计数器刷新
               },
             ),
             if (ability.action == RecipeAction.askModel ||
