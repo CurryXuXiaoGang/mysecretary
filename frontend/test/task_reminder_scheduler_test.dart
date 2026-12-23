@@ -185,7 +185,42 @@ void main() {
     expect(platform.pending.keys.toSet(), {reminderIdOf('b1')});
   });
 
-  test('不支持的平台（iOS）上不碰平台层，也不申请权限', () async {
+  group('待发通知上限（iOS 系统最多保留 64 条）', () {
+    List<Task> manyTasks(int n) => List.generate(n, (i) {
+          final hh = (i ~/ 60).toString().padLeft(2, '0');
+          final mm = (i % 60).toString().padLeft(2, '0');
+          return makeTask(id: 't$i', title: '任务$i', periodStart: '2026-12-17', startTime: '$hh:$mm', endTime: '23:30');
+        });
+
+    test('7 天内有 70 条符合条件的任务，只安排开始最早的 64 条', () async {
+      platform.pendingLimit = 64;
+      await makeScheduler(platform).reschedule(manyTasks(70).reversed.toList());
+
+      expect(platform.pending, hasLength(64));
+      expect(platform.pending.keys.toSet(), {for (var i = 0; i < 64; i++) reminderIdOf('t$i')});
+    });
+
+    test('前面的通知发出后，下一次调度补上后面的任务', () async {
+      platform.pendingLimit = 64;
+      final tasks = manyTasks(70);
+      await makeScheduler(platform).reschedule(tasks);
+
+      // 00:00 到 00:03 的 4 条已经到点发出，现在是 00:03:30
+      await makeScheduler(platform, now: DateTime(2026, 12, 17, 0, 3, 30)).reschedule(tasks);
+
+      expect(platform.pending, hasLength(64));
+      expect(platform.pending.keys.toSet(), {for (var i = 4; i < 68; i++) reminderIdOf('t$i')});
+    });
+
+    test('没有上限的平台（Android）为全部 70 条安排通知', () async {
+      platform.pendingLimit = null;
+      await makeScheduler(platform).reschedule(manyTasks(70));
+
+      expect(platform.pending, hasLength(70));
+    });
+  });
+
+  test('不支持的平台上不碰平台层，也不申请权限', () async {
     final permissions = FakeReminderPermissions();
     final s = makeScheduler(platform, permissions: permissions, supported: false);
 

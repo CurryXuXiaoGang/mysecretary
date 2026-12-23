@@ -1,28 +1,35 @@
 import UIKit
 import Flutter
 import EventKit
+import UserNotifications
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
 
     override func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        let controller = window?.rootViewController as! FlutterViewController
-        setupSpeechChannel(controller)
-        setupCalendarChannel(controller)
-        GeneratedPluginRegistrant.register(with: self)
+        // 前台时也要显示任务通知、点击通知要回到插件，都靠这个代理
+        UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    }
+
+    // UIScene 生命周期下启动时取不到 rootViewController，插件和通道都在引擎初始化完成后注册
+    func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+        GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+        let messenger = engineBridge.applicationRegistrar.messenger()
+        setupSpeechChannel(messenger)
+        setupCalendarChannel(messenger)
     }
 
     // MARK: - Speech Channel
 
     // 通道名沿用 speech，现在只剩 getTimezone（登录流程取系统时区）；语音识别已改为经后端转写
-    private func setupSpeechChannel(_ controller: FlutterViewController) {
+    private func setupSpeechChannel(_ messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(
             name: "com.example.mysecretary/speech",
-            binaryMessenger: controller.binaryMessenger
+            binaryMessenger: messenger
         )
         channel.setMethodCallHandler { call, result in
             switch call.method {
@@ -36,10 +43,10 @@ import EventKit
 
     // MARK: - Calendar Channel
 
-    private func setupCalendarChannel(_ controller: FlutterViewController) {
+    private func setupCalendarChannel(_ messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(
             name: "com.example.mysecretary/calendar",
-            binaryMessenger: controller.binaryMessenger
+            binaryMessenger: messenger
         )
         channel.setMethodCallHandler { call, result in
             switch call.method {
@@ -55,14 +62,18 @@ import EventKit
         }
     }
 
+    private static let calendarTitle = "我的秘书"
+    private static let eventMarker = "[mysecretary:"
+
     private func syncCalendarEvents(
         _ events: [[String: Any]],
         rangeStart: Int64,
         rangeEnd: Int64,
         result: @escaping FlutterResult
     ) {
+        // 每次同步新建事件存储：授权前读过数据的存储，授权后要 reset 才能读到数据
         let store = EKEventStore()
-        store.requestAccess(to: .event) { granted, error in
+        ensureFullAccess(store) { granted in
             guard granted else {
                 result(FlutterError(code: "PERMISSION_DENIED", message: "日历权限被拒绝", details: nil))
                 return
@@ -74,30 +85,70 @@ import EventKit
         }
     }
 
-    private func doSyncEvents(store: EKEventStore, events: [[String: Any]], rangeStart: Int64, rangeEnd: Int64) -> Int {
-        // 找或创建"我的秘书"日历
-        var calendar = store.calendars(for: .event).first(where: { $0.title == "我的秘书" })
-        if calendar == nil {
-            let newCal = EKCalendar(for: .event, eventStore: store)
-            newCal.title = "我的秘书"
-            newCal.source = store.defaultCalendarForNewEvents?.source
-            try? store.saveCalendar(newCal, commit: true)
-            calendar = newCal
+    // 同步要读取并删除本 App 写过的旧事件，所以必须是完整访问；只有「仅添加」时再申请一次
+    private func ensureFullAccess(_ store: EKEventStore, completion: @escaping (Bool) -> Void) {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if #available(iOS 17.0, *) {
+            switch status {
+            case .fullAccess:
+                completion(true)
+            case .denied, .restricted:
+                completion(false)
+            default:
+                store.requestFullAccessToEvents { granted, _ in completion(granted) }
+            }
+        } else {
+            switch status {
+            case .authorized:
+                completion(true)
+            case .denied, .restricted:
+                completion(false)
+            default:
+                store.requestAccess(to: .event) { granted, _ in completion(granted) }
+            }
         }
-        guard let cal = calendar else { return -1 }
+    }
 
-        // 删除时间段内旧事件
+    // 先找已有的专属日历；没有就依次在默认日历所在账户、本地账户下创建，都失败返回 nil
+    private func findOrCreateCalendar(_ store: EKEventStore) -> EKCalendar? {
+        if let existing = store.calendars(for: .event).first(where: { $0.title == AppDelegate.calendarTitle }) {
+            return existing
+        }
+        var sources: [EKSource] = []
+        if let defaultSource = store.defaultCalendarForNewEvents?.source {
+            sources.append(defaultSource)
+        }
+        if let local = store.sources.first(where: { $0.sourceType == .local }),
+           !sources.contains(where: { $0.sourceIdentifier == local.sourceIdentifier }) {
+            sources.append(local)
+        }
+        for source in sources {
+            let calendar = EKCalendar(for: .event, eventStore: store)
+            calendar.title = AppDelegate.calendarTitle
+            calendar.source = source
+            do {
+                try store.saveCalendar(calendar, commit: true)
+                return calendar
+            } catch {
+                continue
+            }
+        }
+        return nil
+    }
+
+    // 返回成功写入的事件数；专属日历建不出来或提交失败返回 -1（Dart 侧把负数当失败）
+    private func doSyncEvents(store: EKEventStore, events: [[String: Any]], rangeStart: Int64, rangeEnd: Int64) -> Int {
+        guard let cal = findOrCreateCalendar(store) else { return -1 }
+
+        // 删除时间段内旧事件：只动专属日历里带标记的事件
         let startDate = Date(timeIntervalSince1970: Double(rangeStart) / 1000)
         let endDate = Date(timeIntervalSince1970: Double(rangeEnd) / 1000)
         let predicate = store.predicateForEvents(withStart: startDate, end: endDate, calendars: [cal])
-        let existing = store.events(matching: predicate)
-        for ev in existing {
-            if ev.notes?.contains("[mysecretary:") == true {
-                try? store.remove(ev, span: .thisEvent)
-            }
+        for ev in store.events(matching: predicate) where ev.notes?.contains(AppDelegate.eventMarker) == true {
+            try? store.remove(ev, span: .thisEvent, commit: false)
         }
 
-        // 写入新事件
+        // 写入新事件，写入失败的不计数
         var count = 0
         for event in events {
             guard let title = event["title"] as? String,
@@ -110,12 +161,21 @@ import EventKit
             ev.title = title
             ev.startDate = Date(timeIntervalSince1970: Double(startMs) / 1000)
             ev.endDate = Date(timeIntervalSince1970: Double(endMs) / 1000)
-            ev.notes = "\(description)\n[mysecretary:\(taskId)]"
+            ev.notes = "\(description)\n\(AppDelegate.eventMarker)\(taskId)]"
             ev.calendar = cal
-            try? store.save(ev, span: .thisEvent)
-            count += 1
+            do {
+                try store.save(ev, span: .thisEvent, commit: false)
+                count += 1
+            } catch {
+                continue
+            }
         }
-        try? store.commit()
+        do {
+            try store.commit()
+        } catch {
+            store.reset()
+            return -1
+        }
         return count
     }
 }

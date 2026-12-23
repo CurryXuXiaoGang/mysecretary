@@ -18,6 +18,8 @@ class ScheduledReminder {
 }
 
 class FakeReminderPlatform implements ReminderPlatform {
+  @override
+  int? pendingLimit;
   bool exactAvailable = true;
   Object? failScheduleWith;
   String? launchId;

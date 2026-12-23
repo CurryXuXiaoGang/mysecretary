@@ -220,6 +220,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
           else if (state.selectedDateTasks.isEmpty)
             SliverFillRemaining(
+              hasScrollBody: false,
               child: Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,

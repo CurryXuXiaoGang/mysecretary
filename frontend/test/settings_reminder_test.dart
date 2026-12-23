@@ -138,7 +138,7 @@ void main() {
     expect(platform.pending, isEmpty);
   });
 
-  testWidgets('不支持的平台（iOS）：没有任务提醒这一行', (tester) async {
+  testWidgets('不支持的平台：没有任务提醒这一行', (tester) async {
     await pumpSettings(tester, supported: false);
 
     expect(find.text('任务提醒'), findsNothing);

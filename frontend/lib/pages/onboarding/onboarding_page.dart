@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/task_reminder_provider.dart';
+import '../../services/calendar_permission.dart';
 import '../../services/legal_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -244,7 +246,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Future<void> _requestCalendarPermission() async {
-    final status = await Permission.calendarWriteOnly.request();
+    final status = await calendarPermissionFor(defaultTargetPlatform).request();
     setState(() => _calendarPermissionGranted = status.isGranted);
   }
 

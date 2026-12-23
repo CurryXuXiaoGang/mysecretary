@@ -1,4 +1,6 @@
 abstract class ReminderPlatform {
+  // 系统同时保留的待发通知条数上限；null 表示没有上限
+  int? get pendingLimit;
   Future<void> init({required void Function(String taskId) onTap});
   Future<String?> launchTaskId();
   Future<bool> canScheduleExact();

@@ -102,7 +102,7 @@ void main() {
     expect(permissions.openExactAlarmSettingsCalls, 1);
   });
 
-  testWidgets('不支持的平台（iOS）：不渲染任务提醒卡片', (tester) async {
+  testWidgets('不支持的平台：不渲染任务提醒卡片', (tester) async {
     await pumpToPermissionStep(tester, supported: false);
 
     expect(find.text('任务提醒'), findsNothing);
