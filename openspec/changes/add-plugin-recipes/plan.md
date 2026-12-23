@@ -241,7 +241,7 @@ export function recipeTemplates(language: Language): RecipeTemplate[];   // 固�
 | `log` | 记录本 / Record book | 记一笔，按天看 / Log entries and see them by day | 字段 f1 内容/Content（text）、f2 数值/Value（number）；本事 add_record（when：用户说要记一笔时 / When the user wants to log something；example：记一笔：读了 30 页书 / Log: read 30 pages）、show_recent（when：用户问最近记了什么时 / When the user asks what they logged recently；example：最近记了什么 / What did I log lately?）；page records |
 | `daily_line` | 每日一句 / Daily line | 每天出一张卡片 / A card every day | 没有记录本；abilities []；daily { source: 'pool', pool: [], order: 'sequential' }；page pool |
 | `qa` | 问答助手 / Q&A helper | 按你写的提示词回答 / Answers from your prompt | 没有记录本；本事 ask_model（when ''、prompt ''）；page { show: 'text', text: '' } |
-| `inbox` | 收集箱 / Inbox | 先记下，再变成建议任务 / Jot things down, then turn them into suggested tasks | 字段 f1 内容/Content（text）；本事 add_record（when：用户说先记下来、收集一下时 / When the user says to jot something down for later；example：先记下来：周五前交报销单 / Jot down: submit expenses by Friday）、suggest_tasks（when：用户说整理收集箱、把收集的事排进日程时 / When the user asks to sort the inbox or schedule what's collected；example：把收集箱整理一下 / Sort out my inbox；recentDays 31；prompt：把这些零散的事整理成可以执行的任务，每条一个简短的标题 / Turn these scattered notes into doable tasks, each with a short title）；page records |
+| `inbox` | 收集箱 / Inbox | 先记下，再变成建议任务 / Jot things down, then turn them into suggested tasks | 字段 f1 内容/Content（text）；本事 add_record（when：用户说先记下来、收集一下时 / When the user says to jot something down for later；example：先记下来：周五前交报销单 / Jot down: expenses by Friday）、suggest_tasks（when：用户说整理收集箱、把收集的事排进日程时 / When the user asks to sort the inbox or schedule items；example：把收集箱整理一下 / Sort out my inbox；recentDays 31；prompt：把这些零散的事整理成可以执行的任务，每条一个简短的标题 / Turn these scattered notes into doable tasks, each with a short title）；page records |
 | `blank` | 空白 / Blank | 自己一块块拼 / Build it piece by piece | 没有记录本；abilities []；没有 daily、page |
 
 ### 3. 记录本服务（Task 3.1、3.2）
@@ -3407,7 +3407,7 @@ export function recipeTemplates(language: Language): RecipeTemplate[] {
           ],
         },
         abilities: [
-          { action: 'add_record' as RecipeAction, when: 'When the user says to jot something down for later', example: 'Jot down: submit expenses by Friday' },
+          { action: 'add_record' as RecipeAction, when: 'When the user says to jot something down for later', example: 'Jot down: expenses by Friday' },
           {
             action: 'suggest_tasks' as RecipeAction,
             when: 'When the user asks to sort the inbox or schedule what\'s collected',
