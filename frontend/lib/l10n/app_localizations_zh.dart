@@ -1197,4 +1197,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginDeleteConfirm => '删除后，这个插件和它记下的内容都会删除';
+
+  @override
+  String get pluginBuilderTitleNew => '新建插件';
+
+  @override
+  String get pluginBuilderTitleEdit => '编辑插件';
+
+  @override
+  String get pluginBuilderPrev => '上一步';
+
+  @override
+  String get pluginBuilderNext => '下一步';
+
+  @override
+  String get pluginBuilderSave => '保存';
+
+  @override
+  String get pluginBuilderTemplateTitle => '从哪里开始？';
+
+  @override
+  String get pluginBuilderName => '名字';
+
+  @override
+  String get pluginBuilderIntro => '一句话简介';
+
+  @override
+  String get pluginBuilderGlyph => '图标上的字';
+
+  @override
+  String get pluginBuilderColor => '颜色';
+
+  @override
+  String get pluginBuilderPreviewLabel => '做出来的样子';
+
+  @override
+  String pluginBuilderTooLong(int max) {
+    return '最多 $max 个字';
+  }
+
+  @override
+  String get pluginBuilderRequired => '这里要填';
 }

@@ -1293,4 +1293,45 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pluginDeleteConfirm =>
       'Deleting removes this plugin and everything it recorded.';
+
+  @override
+  String get pluginBuilderTitleNew => 'New plugin';
+
+  @override
+  String get pluginBuilderTitleEdit => 'Edit plugin';
+
+  @override
+  String get pluginBuilderPrev => 'Back';
+
+  @override
+  String get pluginBuilderNext => 'Next';
+
+  @override
+  String get pluginBuilderSave => 'Save';
+
+  @override
+  String get pluginBuilderTemplateTitle => 'Where do you want to start?';
+
+  @override
+  String get pluginBuilderName => 'Name';
+
+  @override
+  String get pluginBuilderIntro => 'One-line intro';
+
+  @override
+  String get pluginBuilderGlyph => 'Icon character';
+
+  @override
+  String get pluginBuilderColor => 'Color';
+
+  @override
+  String get pluginBuilderPreviewLabel => 'How it will look';
+
+  @override
+  String pluginBuilderTooLong(int max) {
+    return 'At most $max characters';
+  }
+
+  @override
+  String get pluginBuilderRequired => 'This is required';
 }

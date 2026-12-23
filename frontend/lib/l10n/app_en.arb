@@ -588,5 +588,23 @@
   "pluginTagNeedsFix": "Needs editing",
   "pluginEdit": "Edit",
   "pluginDelete": "Delete",
-  "pluginDeleteConfirm": "Deleting removes this plugin and everything it recorded."
+  "pluginDeleteConfirm": "Deleting removes this plugin and everything it recorded.",
+  "pluginBuilderTitleNew": "New plugin",
+  "pluginBuilderTitleEdit": "Edit plugin",
+  "pluginBuilderPrev": "Back",
+  "pluginBuilderNext": "Next",
+  "pluginBuilderSave": "Save",
+  "pluginBuilderTemplateTitle": "Where do you want to start?",
+  "pluginBuilderName": "Name",
+  "pluginBuilderIntro": "One-line intro",
+  "pluginBuilderGlyph": "Icon character",
+  "pluginBuilderColor": "Color",
+  "pluginBuilderPreviewLabel": "How it will look",
+  "pluginBuilderTooLong": "At most {max} characters",
+  "@pluginBuilderTooLong": {
+    "placeholders": {
+      "max": {"type": "int"}
+    }
+  },
+  "pluginBuilderRequired": "This is required"
 }

@@ -588,5 +588,23 @@
   "pluginTagNeedsFix": "需要修改",
   "pluginEdit": "编辑",
   "pluginDelete": "删除",
-  "pluginDeleteConfirm": "删除后，这个插件和它记下的内容都会删除"
+  "pluginDeleteConfirm": "删除后，这个插件和它记下的内容都会删除",
+  "pluginBuilderTitleNew": "新建插件",
+  "pluginBuilderTitleEdit": "编辑插件",
+  "pluginBuilderPrev": "上一步",
+  "pluginBuilderNext": "下一步",
+  "pluginBuilderSave": "保存",
+  "pluginBuilderTemplateTitle": "从哪里开始？",
+  "pluginBuilderName": "名字",
+  "pluginBuilderIntro": "一句话简介",
+  "pluginBuilderGlyph": "图标上的字",
+  "pluginBuilderColor": "颜色",
+  "pluginBuilderPreviewLabel": "做出来的样子",
+  "pluginBuilderTooLong": "最多 {max} 个字",
+  "@pluginBuilderTooLong": {
+    "placeholders": {
+      "max": {"type": "int"}
+    }
+  },
+  "pluginBuilderRequired": "这里要填"
 }

@@ -2341,6 +2341,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'删除后，这个插件和它记下的内容都会删除'**
   String get pluginDeleteConfirm;
+
+  /// No description provided for @pluginBuilderTitleNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建插件'**
+  String get pluginBuilderTitleNew;
+
+  /// No description provided for @pluginBuilderTitleEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑插件'**
+  String get pluginBuilderTitleEdit;
+
+  /// No description provided for @pluginBuilderPrev.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一步'**
+  String get pluginBuilderPrev;
+
+  /// No description provided for @pluginBuilderNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步'**
+  String get pluginBuilderNext;
+
+  /// No description provided for @pluginBuilderSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get pluginBuilderSave;
+
+  /// No description provided for @pluginBuilderTemplateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'从哪里开始？'**
+  String get pluginBuilderTemplateTitle;
+
+  /// No description provided for @pluginBuilderName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字'**
+  String get pluginBuilderName;
+
+  /// No description provided for @pluginBuilderIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'一句话简介'**
+  String get pluginBuilderIntro;
+
+  /// No description provided for @pluginBuilderGlyph.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标上的字'**
+  String get pluginBuilderGlyph;
+
+  /// No description provided for @pluginBuilderColor.
+  ///
+  /// In zh, this message translates to:
+  /// **'颜色'**
+  String get pluginBuilderColor;
+
+  /// No description provided for @pluginBuilderPreviewLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'做出来的样子'**
+  String get pluginBuilderPreviewLabel;
+
+  /// No description provided for @pluginBuilderTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 个字'**
+  String pluginBuilderTooLong(int max);
+
+  /// No description provided for @pluginBuilderRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'这里要填'**
+  String get pluginBuilderRequired;
 }
 
 class _AppLocalizationsDelegate
