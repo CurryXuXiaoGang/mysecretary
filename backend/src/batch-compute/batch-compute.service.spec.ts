@@ -1118,6 +1118,78 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     expect((await snap(id)).date).toBe(TODAY);
     expect(await lastLog()).toEqual({ status: 1, tasks_created: 1, tasks_updated: 1 });
   });
+
+  it('已完成、已取消、今天及以后、早于回看范围、带练习代号的任务都不动', async () => {
+    const ids = [
+      await insertTask(userId, { title: '已完成', status: 2 }),
+      await insertTask(userId, { title: '已取消', status: 3 }),
+      await insertTask(userId, { title: '今天的', date: TODAY }),
+      await insertTask(userId, { title: '以后的', date: D24 }),
+      await insertTask(userId, { title: '太早的', date: '2026-12-15' }),
+      await insertTask(userId, { title: '方案练习', practice: 's1-read' }),
+    ];
+    const before = await Promise.all(ids.map(snap));
+
+    await run();
+
+    expect(await Promise.all(ids.map(snap))).toEqual(before);
+    expect((await lastLog()).tasks_updated).toBe(0);
+  });
+
+  it('挪入已有夜间排期任务的日子：当天已有任务不变，只多出被挪入的这一条', async () => {
+    const existing = await insertTask(userId, { title: '健身', date: TODAY, start: '07:00', end: '08:00', source: 3 });
+    const before = await snap(existing);
+    const id = await insertTask(userId, {});
+
+    await run();
+
+    expect(await snap(existing)).toEqual(before);
+    expect((await snap(id)).date).toBe(TODAY);
+    expect((await ds!.query('SELECT count(*)::int AS n FROM tasks WHERE user_id = $1 AND period_start = $2', [userId, TODAY]))[0].n).toBe(2);
+  });
+
+  it('同一天连续运行两次：第二次不再改动，标题不叠加前缀', async () => {
+    const id = await insertTask(userId, {});
+
+    await run();
+    const afterFirst = await snap(id);
+    await run();
+
+    expect(await snap(id)).toEqual(afterFirst);
+    expect((await lastLog()).tasks_updated).toBe(0);
+  });
+
+  it('再次逾期：挪过去仍未完成，第二天再挪，前缀保留最初的日期', async () => {
+    const id = await insertTask(userId, {});
+    await run();
+    expect(await snap(id)).toMatchObject({ date: TODAY, title: '[2026-12-22未完成]读书' });
+
+    vi.setSystemTime(new Date('2026-12-23T18:00:00.000Z')); // 北京时间 2026-12-24 02:00
+    await run();
+
+    expect(await snap(id)).toMatchObject({ date: D24, title: '[2026-12-22未完成]读书' });
+    expect((await lastLog()).tasks_updated).toBe(1);
+  });
+
+  it.each([
+    [3, 0, '夜间排期任务（source=3）挪入后，落点那天被视为已排好，模型不再补'],
+    [1, 1, '手动任务（source=1）挪入后，落点那天仍被补'],
+  ])('source=%i 的逾期任务挪入此前空着的日子后，下一晚模型生成的任务被写入 %i 条（%s）', async (source, created) => {
+    await insertTask(userId, { level: 3, title: '周目标', date: TODAY, start: null, end: null, minutes: null });
+    await insertTask(userId, { title: '会议', date: TODAY, start: '18:00', end: '19:00', status: 2 });
+    const id = await insertTask(userId, { source });
+
+    await run();
+    expect((await snap(id)).date).toBe(D24);
+
+    vi.setSystemTime(new Date('2026-12-23T18:00:00.000Z')); // 北京时间 2026-12-24 02:00
+    llmInvoke.mockResolvedValue({
+      content: JSON.stringify([{ title: '晨读', period_start: D24, start_time: '07:00', end_time: '08:00', estimated_duration_min: 60, level: 4 }]),
+    });
+    await run();
+
+    expect((await lastLog()).tasks_created).toBe(created);
+  });
 });
 
 afterAll(async () => {
