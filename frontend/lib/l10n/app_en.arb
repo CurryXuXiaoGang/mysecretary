@@ -582,5 +582,11 @@
   },
   "pluginStatusConnected": "Connected",
   "pluginStatusNotConnected": "Not connected",
-  "pluginStatusNeedsReauth": "Reconnect required"
+  "pluginStatusNeedsReauth": "Reconnect required",
+  "pluginBuilderNew": "New plugin",
+  "pluginTagMine": "Mine",
+  "pluginTagNeedsFix": "Needs editing",
+  "pluginEdit": "Edit",
+  "pluginDelete": "Delete",
+  "pluginDeleteConfirm": "Deleting removes this plugin and everything it recorded."
 }

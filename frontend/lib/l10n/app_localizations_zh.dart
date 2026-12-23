@@ -1179,4 +1179,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginStatusNeedsReauth => '需要重新连接';
+
+  @override
+  String get pluginBuilderNew => '新建插件';
+
+  @override
+  String get pluginTagMine => '我建的';
+
+  @override
+  String get pluginTagNeedsFix => '需要修改';
+
+  @override
+  String get pluginEdit => '编辑';
+
+  @override
+  String get pluginDelete => '删除';
+
+  @override
+  String get pluginDeleteConfirm => '删除后，这个插件和它记下的内容都会删除';
 }

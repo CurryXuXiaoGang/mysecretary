@@ -4,7 +4,11 @@ import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../l10n/app_localizations.dart';
 import '../../models/plugin.dart';
+import '../../models/recipe_draft.dart';
+import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
+import '../../services/api_service.dart';
+import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/plugin_icon_view.dart';
 
@@ -17,9 +21,20 @@ class PluginListPage extends ConsumerWidget {
     final state = ref.watch(pluginsProvider);
     final c = context.colors;
     final l = context.l10n;
+    final builderAsync = ref.watch(pluginBuilderInfoProvider);
+    final canCreate = builderAsync.valueOrNull?.canCreate ?? false;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l.pluginsAll)),
+      appBar: AppBar(
+        title: Text(l.pluginsAll),
+        actions: [
+          if (canCreate)
+            TextButton(
+              onPressed: () => context.push('/plugins/new'),
+              child: Text(l.pluginBuilderNew),
+            ),
+        ],
+      ),
       body: Builder(builder: (context) {
         if (state.loading) {
           return const Center(child: CircularProgressIndicator());
@@ -46,6 +61,20 @@ class PluginListPage extends ConsumerWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (plugin.mine && plugin.needsFix)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration:
+                          BoxDecoration(color: c.warningSoft, borderRadius: AppRadius.full),
+                      child:
+                          Text(l.pluginTagNeedsFix, style: AppText.micro.copyWith(color: c.warning)),
+                    )
+                  else if (plugin.mine)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
+                      child: Text(l.pluginTagMine, style: AppText.micro.copyWith(color: c.textWeak)),
+                    ),
                   if (plugin.isPlan)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -72,12 +101,44 @@ class PluginListPage extends ConsumerWidget {
                   ],
                 ],
               ),
-              onTap: () => context.push('/plugins/${plugin.id}'),
+              onTap: () {
+                if (!plugin.needsFix) {
+                  context.push('/plugins/${plugin.id}');
+                } else if (canCreate) {
+                  context.push('/plugins/${plugin.id}/edit');
+                } else {
+                  // 读不出来的插件打不开详情页（后端会说"插件不存在"），不在白名单又改不了：只能在这里删
+                  _deleteBroken(context, ref, plugin);
+                }
+              },
             );
           },
         );
       }),
     );
+  }
+
+  Future<void> _deleteBroken(BuildContext context, WidgetRef ref, PluginSummary plugin) async {
+    final l = context.l10n;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(plugin.name),
+        content: Text(l.pluginDeleteConfirm),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l.pluginDelete)),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await ApiService().deleteRecipe(plugin.id);
+      await ref.read(pluginsProvider.notifier).load();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+    }
   }
 }
 

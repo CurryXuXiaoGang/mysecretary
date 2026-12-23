@@ -1274,4 +1274,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginStatusNeedsReauth => 'Reconnect required';
+
+  @override
+  String get pluginBuilderNew => 'New plugin';
+
+  @override
+  String get pluginTagMine => 'Mine';
+
+  @override
+  String get pluginTagNeedsFix => 'Needs editing';
+
+  @override
+  String get pluginEdit => 'Edit';
+
+  @override
+  String get pluginDelete => 'Delete';
+
+  @override
+  String get pluginDeleteConfirm =>
+      'Deleting removes this plugin and everything it recorded.';
 }

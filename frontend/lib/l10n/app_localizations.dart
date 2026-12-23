@@ -2305,6 +2305,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'需要重新连接'**
   String get pluginStatusNeedsReauth;
+
+  /// No description provided for @pluginBuilderNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新建插件'**
+  String get pluginBuilderNew;
+
+  /// No description provided for @pluginTagMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我建的'**
+  String get pluginTagMine;
+
+  /// No description provided for @pluginTagNeedsFix.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要修改'**
+  String get pluginTagNeedsFix;
+
+  /// No description provided for @pluginEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'编辑'**
+  String get pluginEdit;
+
+  /// No description provided for @pluginDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get pluginDelete;
+
+  /// No description provided for @pluginDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除后，这个插件和它记下的内容都会删除'**
+  String get pluginDeleteConfirm;
 }
 
 class _AppLocalizationsDelegate

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/plugin.dart';
+import '../../models/recipe_draft.dart';
+import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/api_error.dart';
@@ -28,6 +30,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
   bool _showingUninstallConfirm = false;
   // 内联断开确认状态
   bool _showingDisconnectConfirm = false;
+  // 内联删除确认状态
+  bool _showingDeleteConfirm = false;
 
   @override
   void initState() {
@@ -104,6 +108,32 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     if (mounted) setState(() => _actionLoading = false);
   }
 
+  void _requestDelete() {
+    setState(() => _showingDeleteConfirm = true);
+  }
+
+  void _cancelDelete() {
+    setState(() => _showingDeleteConfirm = false);
+  }
+
+  Future<void> _confirmDelete() async {
+    setState(() {
+      _showingDeleteConfirm = false;
+      _actionLoading = true;
+    });
+    try {
+      await ApiService().deleteRecipe(widget.pluginId);
+      await ref.read(pluginsProvider.notifier).load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+      if (mounted) setState(() => _actionLoading = false);
+      return;
+    }
+    if (mounted) context.go('/plugins');
+  }
+
   /// 未安装先安装，然后发起授权，再用系统浏览器打开授权页
   Future<void> _connect() async {
     setState(() => _actionLoading = true);
@@ -151,6 +181,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
 
     // 实时读取 pluginsProvider 中的安装/连接状态，操作后自动反映
     final pluginsState = ref.watch(pluginsProvider);
+    final builderAsync = ref.watch(pluginBuilderInfoProvider);
+    final canCreate = builderAsync.valueOrNull?.canCreate ?? false;
     PluginSummary? livePlugin;
     for (final p in pluginsState.plugins) {
       if (p.id == widget.pluginId) { livePlugin = p; break; }
@@ -186,6 +218,17 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
                           child: Text(l.pluginKindPlan, style: AppText.micro.copyWith(color: c.textWeak)),
+                        ),
+                      ],
+                      if (detail.summary.mine) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding:
+                              const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration:
+                              BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
+                          child: Text(l.pluginTagMine,
+                              style: AppText.micro.copyWith(color: c.textWeak)),
                         ),
                       ],
                       if (needsAccount) ...[
@@ -284,6 +327,37 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 onPressed: _actionLoading ? null : _install,
                 child: Text(l.pluginInstall),
               ),
+            if (detail.summary.mine) ...[
+              const SizedBox(height: 8),
+              if (_showingDeleteConfirm)
+                _DeleteConfirmBlock(
+                  onCancel: _cancelDelete,
+                  onConfirm: _actionLoading ? null : _confirmDelete,
+                )
+              else
+                Row(
+                  children: [
+                    if (canCreate) ...[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _actionLoading
+                              ? null
+                              : () => context.push('/plugins/${widget.pluginId}/edit'),
+                          child: Text(l.pluginEdit),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(foregroundColor: c.danger),
+                        onPressed: _actionLoading ? null : _requestDelete,
+                        child: Text(l.pluginDelete),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
             const SizedBox(height: 24),
             // 说明
             Text(detail.description, style: AppText.body.copyWith(color: c.textPrimary)),
@@ -386,6 +460,46 @@ class _DisconnectConfirmBlock extends StatelessWidget {
               child: FilledButton(
                 onPressed: onConfirm,
                 child: Text(l.pluginDisconnect),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// 内联删除确认块：避免 showDialog 时 find.text 歧义
+class _DeleteConfirmBlock extends StatelessWidget {
+  const _DeleteConfirmBlock({required this.onCancel, required this.onConfirm});
+
+  final VoidCallback onCancel;
+  final VoidCallback? onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final l = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l.pluginDeleteConfirm,
+            style: AppText.body.copyWith(color: c.textSecondary)),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: onCancel,
+                child: Text(l.commonCancel),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: c.danger),
+                onPressed: onConfirm,
+                child: Text(l.pluginDelete),
               ),
             ),
           ],

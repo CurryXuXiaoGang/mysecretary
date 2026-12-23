@@ -582,5 +582,11 @@
   },
   "pluginStatusConnected": "已连接",
   "pluginStatusNotConnected": "未连接",
-  "pluginStatusNeedsReauth": "需要重新连接"
+  "pluginStatusNeedsReauth": "需要重新连接",
+  "pluginBuilderNew": "新建插件",
+  "pluginTagMine": "我建的",
+  "pluginTagNeedsFix": "需要修改",
+  "pluginEdit": "编辑",
+  "pluginDelete": "删除",
+  "pluginDeleteConfirm": "删除后，这个插件和它记下的内容都会删除"
 }
