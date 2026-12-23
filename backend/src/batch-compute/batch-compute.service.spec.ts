@@ -6,6 +6,7 @@ import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { BatchComputeService } from './batch-compute.service';
+import { todayCN } from '../common/date.util';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -388,6 +389,104 @@ describe.skipIf(!ds)('夜间排期：读取阶段方案上下文（Task 6.2）',
     const userMsg = JSON.stringify(capturedLlmArgs[0]);
     expect(userMsg).not.toContain('方案目标排期指导');
     expect(userMsg).not.toContain('plan goal scheduling');
+  });
+});
+
+describe.skipIf(!ds)('夜间排期：方案目标附练习指导（Task 6.3）', () => {
+  let g3UserId: string;
+  let fakeCatalog: { usableFor: ReturnType<typeof vi.fn> };
+  let capturedLlmArgs: Array<unknown>;
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    capturedLlmArgs = [];
+    await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
+    g3UserId = String(
+      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('g3@example.com', 'h') RETURNING id`))[0].id,
+    );
+    fakeCatalog = { usableFor: vi.fn().mockResolvedValue(null) };
+  });
+
+  const makeSvc = () => {
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockImplementation(async (args: unknown) => {
+          capturedLlmArgs.push(args);
+          return { content: '[]' };
+        }),
+      },
+    };
+    return new BatchComputeService(
+      ds!.getRepository(User),
+      ds!.getRepository(Task),
+      ds!.getRepository(BatchComputeLog),
+      fakeLlm as never,
+      fakeCatalog as never,
+    );
+  };
+
+  const insertPlanGoal = async (planId: string, startStage: number, startedOn: string) =>
+    String(
+      (
+        await ds!.query(
+          `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status, plan_id, plan_start_stage, plan_started_on)
+           VALUES ($1, 2, '表达力目标', $5, $5, 1, 1, $2, $3, $4) RETURNING id`,
+          [g3UserId, planId, startStage, startedOn, DAY],
+        )
+      )[0].id,
+    );
+
+  it('有方案目标：消息含方案目标排期指导、目标 id、练习代号、本周已建 1 条', async () => {
+    const windowStart = todayCN('Asia/Shanghai');
+    const startedOn = new Date(Date.UTC(
+      +windowStart.slice(0, 4),
+      +windowStart.slice(5, 7) - 1,
+      +windowStart.slice(8, 10) - 3,
+    )).toISOString().slice(0, 10);
+    const childDate = new Date(Date.UTC(
+      +startedOn.slice(0, 4),
+      +startedOn.slice(5, 7) - 1,
+      +startedOn.slice(8, 10) + 1,
+    )).toISOString().slice(0, 10);
+
+    const goalId = await insertPlanGoal('plan-test', 1, startedOn);
+    // 在窗口之前插入一条已有练习子任务
+    await ds!.query(
+      `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status, parent_id, plan_practice)
+       VALUES ($1, 4, '朗读', $2, $2, 3, 1, $3, 's1-read')`,
+      [g3UserId, childDate, goalId],
+    );
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(FAKE_PLAN);
+
+    const svc = makeSvc();
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g3UserId });
+    await svc.runForUser(user);
+
+    expect(capturedLlmArgs.length).toBeGreaterThan(0);
+    const userMsg = JSON.stringify(capturedLlmArgs[0]);
+    expect(userMsg).toContain('方案目标排期指导');
+    expect(userMsg).toContain(goalId);
+    expect(userMsg).toContain('s1-read');
+    expect(userMsg).toContain('本周已建 1 条');
+  });
+
+  it('没有方案目标：消息不含方案段', async () => {
+    const windowStart = todayCN('Asia/Shanghai');
+    // 普通目标，无 plan_id
+    await ds!.query(
+      `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status)
+       VALUES ($1, 2, '月目标', $2, $2, 1, 1)`,
+      [g3UserId, windowStart],
+    );
+
+    const svc = makeSvc();
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g3UserId });
+    await svc.runForUser(user);
+
+    expect(capturedLlmArgs.length).toBeGreaterThan(0);
+    const userMsg = JSON.stringify(capturedLlmArgs[0]);
+    expect(userMsg).not.toContain('方案目标排期指导');
+    expect(userMsg).not.toContain('---');
   });
 });
 

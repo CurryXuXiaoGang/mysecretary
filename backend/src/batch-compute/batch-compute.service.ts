@@ -10,10 +10,11 @@ import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { LlmService } from '../chat/llm.service';
 import { buildManualSlots, overlapsManual } from './manual-task-conflict';
 import { buildPlannedDays } from './planned-days';
-import { buildScheduleSystemPrompt } from './schedule-prompt';
+import { buildScheduleSystemPrompt, buildPlanGoalsNote } from './schedule-prompt';
+import type { PlanGoalNote, PlanWeekNote } from './schedule-prompt';
 import { todayCN } from '../common/date.util';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
-import { planWindow } from './plan-goal-context';
+import { planWindow, practiceCountInWeek } from './plan-goal-context';
 import type { PlanGoalContext } from './plan-goal-context';
 
 interface BatchState {
@@ -204,11 +205,53 @@ export class BatchComputeService {
       const user = state.user;
       const systemPrompt = buildScheduleSystemPrompt(user);
 
+      // 计算每个方案目标在窗口内各方案周的练习现有数量，构造追加段
+      const planGoalNotes: PlanGoalNote[] = state.planGoals
+        .filter((ctx) => !ctx.ended)
+        .map((ctx) => {
+          const weekMap = new Map<number, { weekStart: string; weekEnd: string; stageIndex: number }>();
+          for (const day of ctx.days) {
+            if (!weekMap.has(day.planWeek)) {
+              weekMap.set(day.planWeek, {
+                weekStart: day.weekStart,
+                weekEnd: day.weekEnd,
+                stageIndex: day.stageIndex,
+              });
+            }
+          }
+          const weeks: PlanWeekNote[] = [];
+          for (const [planWeek, wi] of weekMap) {
+            const stage = ctx.plan.stages[wi.stageIndex];
+            if (!stage) continue;
+            weeks.push({
+              planWeek,
+              stageIndex: wi.stageIndex,
+              weekStart: wi.weekStart,
+              weekEnd: wi.weekEnd,
+              practices: stage.practices.map((p) => ({
+                code: p.code,
+                title: p.title,
+                minutes: p.minutes,
+                timesPerWeek: p.timesPerWeek,
+                existing: practiceCountInWeek(ctx, p.code, wi.weekStart, wi.weekEnd),
+              })),
+            });
+          }
+          return {
+            goalId: ctx.goalId,
+            goalTitle: state.highLevelTasks.find((t) => t.id === ctx.goalId)?.title ?? '',
+            planName: ctx.plan.name,
+            weeks: weeks.sort((a, b) => a.planWeek - b.planWeek),
+          };
+        });
+
+      const planNote = buildPlanGoalsNote(planGoalNotes, user.language);
+
       const userMsg = `高层级目标：
 ${JSON.stringify(state.highLevelTasks.map((t) => ({ id: t.id, level: t.level, title: t.title, periodStart: t.periodStart, periodEnd: t.periodEnd })), null, 2)}
 
 已有日程安排（不得修改）：
-${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) => ({ date: t.periodStart, startTime: t.startTime, endTime: t.endTime, title: t.title })), null, 2)}
+${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) => ({ date: t.periodStart, startTime: t.startTime, endTime: t.endTime, title: t.title })), null, 2)}${planNote}
 
 请为 ${state.windowStart} 到 ${state.windowEnd} 这段时间生成合理的日级别任务安排。仅输出 JSON 数组，不要有其他文字。`;
 
@@ -230,6 +273,7 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
             endTime: (t.end_time as string) || null,
             estimatedDurationMin: typeof t.estimated_duration_min === 'number' ? t.estimated_duration_min : null,
             parentId: (t.parent_id as string) || null,
+            planPractice: (t.practice as string) || null,
             source: 3,
             status: 1,
           }));
