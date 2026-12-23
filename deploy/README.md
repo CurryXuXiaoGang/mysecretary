@@ -379,6 +379,53 @@ deploy/admin-run-sql.sh /tmp/search-monthly.sql
 
 **月搜上万次以后再考虑：** 同城同天的问题共用搜索结果（缓存，现在日志不记搜索词，没法评估命中率），以及换更便宜的供应商。按月搜 1 万次、点数按最低 ¥0.008 算，Brave 比 Tavily 一个月大约省 ¥200，而这一万次向用户收的点数约 ¥1200。
 
+## 测试账户（作者自用）
+
+测试账户让名单里的人在「我的」页一键切到一个没有邮箱的测试账号，数据每天 04:00 自动清空。`test_account.owner_user_ids` 没配之前功能是关闭的：切换接口对所有人返回 403，入口也不显示。
+
+1. **合并后确认迁移已执行**：流水线会先执行 `2026-12-22-test-account.sql`，日志里能看到这个文件名。
+2. **查自己的用户编号**（本机不直连数据库，用一次性任务）：把下面这条查询存成临时文件再运行。
+
+   ```bash
+   cd <本仓库的绝对路径>
+   echo "SELECT id, email, status FROM users ORDER BY id;" > /tmp/whoami.sql
+   deploy/admin-run-sql.sh /tmp/whoami.sql
+   ```
+
+3. **只读检查 `users` 的列默认值**：清空用 `DEFAULT` 恢复问候时间、作息和朗读开关，列默认值缺了清空会失败。
+
+   ```bash
+   echo "SELECT column_name, column_default FROM information_schema.columns WHERE table_name = 'users' AND column_name IN ('night_summary_time','morning_greeting_time','voice_reply_enabled','sleep_start_time','sleep_end_time','work_start_time','work_end_time') ORDER BY column_name;" > /tmp/users-defaults.sql
+   deploy/admin-run-sql.sh /tmp/users-defaults.sql
+   ```
+
+   应该有 7 行，`column_default` 都不为空。有一行是空的就先停下，改清空逻辑里对应的列，别上线。
+
+4. **先拉线上配置的真值，再追加名单**（直接用本机旧文件上传会丢掉其他配置项）：
+
+   ```bash
+   cd <本仓库的绝对路径>
+   aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id mysecretary/app-config \
+     --query SecretString --output text > deploy/secrets.local.yaml && chmod 600 deploy/secrets.local.yaml
+   ```
+
+   在末尾追加：
+
+   ```yaml
+   test_account:
+     owner_user_ids:
+       - <your_user_id>    # 第 2 步查到的编号
+   ```
+
+   上传并重启：
+
+   ```bash
+   deploy/deploy.sh secrets
+   deploy/restart.sh
+   ```
+
+5. 手机上验收，清单见归档变更 `add-test-account` 的 `tasks.md` 7.2。
+
 ## 飞书笔记（可选，Phase 1 白名单）
 
 飞书笔记是第一个支持账号连接的官方插件。Phase 1 只对 `feishu_notes.allowed_user_ids` 白名单里的用户可见，你可以先只填自己的 user_id 验证全流程。

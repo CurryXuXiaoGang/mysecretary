@@ -45,11 +45,11 @@
 
 ## 6. 基线文档和手册
 
-- [ ] 6.1 `openspec/prd.md`：能力地图补上 `auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`，第 6 节补「测试账户只是作者自用的内部工具，不是给用户的功能」。验证：新增的规格路径在能力地图里都能搜到
-- [ ] 6.2 `openspec/arch.md`：模块表加 `test-account`，更新 `auth`、`users`、`chat`、`plugins`、`batch-compute` 的依赖和职责列；红线表不变。验证：模块表和 `design.md` 的影响范围图一一对应
-- [ ] 6.3 `openspec/design.md`（界面基线）：第 3 节 `/settings` 一行补上测试账户的行，补一句顶部横条覆盖所有登录后的页面。验证：与 `mockups/settings.html` 一致，令牌表不改
-- [ ] 6.4 `docs/architecture.md` 补测试账户的切换和令牌另存，`README.md` 里的接口概览补两个新接口。验证：文中的接口路径和 `design.md` 一致
-- [ ] 6.5 `deploy/README.md` 补「启用测试账户」步骤：怎样用只读的一次性任务查出自己的用户编号，怎样先拉线上真值再改 `test_account.owner_user_ids`，上传命令带 `cd` 到本仓库的绝对路径，上传后重启任务。验证：步骤能照着从头走一遍，不需要读库密码
+- [x] 6.1 `openspec/prd.md`：能力地图补上 `auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`，第 6 节补「测试账户只是作者自用的内部工具，不是给用户的功能」。验证：新增的规格路径在能力地图里都能搜到
+- [x] 6.2 `openspec/arch.md`：模块表加 `test-account`，更新 `auth`、`users`、`chat`、`plugins`、`batch-compute` 的依赖和职责列；红线表不变。验证：模块表和 `design.md` 的影响范围图一一对应
+- [x] 6.3 `openspec/design.md`（界面基线）：第 3 节 `/settings` 一行补上测试账户的行，补一句顶部横条覆盖所有登录后的页面。验证：与 `mockups/settings.html` 一致，令牌表不改
+- [x] 6.4 `docs/architecture.md` 补测试账户的切换和令牌另存，并在接口表里补两个新接口（`README.md` 没有接口概览，不用改）。验证：文中的接口路径和 `design.md` 一致
+- [x] 6.5 `deploy/README.md` 补「启用测试账户」步骤：怎样用只读的一次性任务查出自己的用户编号，怎样先拉线上真值再改 `test_account.owner_user_ids`，上传命令带 `cd` 到本仓库的绝对路径，上传后重启任务。验证：步骤能照着从头走一遍，不需要读库密码
 
 ## 7. 联调与验收
 
