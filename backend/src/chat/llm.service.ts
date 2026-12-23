@@ -29,6 +29,10 @@ import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant
 import { promptSafeName } from '../users/profile-name';
 import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt } from './claim-guard';
 import { t } from '../i18n/messages';
+import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
+import { audienceOf } from '../plugins/plugin.types';
+import { planEndDate } from '../plugins/goal-plans/plan-tasks';
+import { todayCN } from '../common/date.util';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
 
@@ -105,9 +109,10 @@ export class LlmService {
     private readonly searchService: SearchService,
     private readonly creditService: CreditService,
     @Optional() private readonly pluginBridge?: PluginChatBridge,
-    // private readonly robotService: RobotService,
-    // private readonly armService: ArmService,
-    // private readonly cameraService: CameraService,
+    @Optional() private readonly goalPlanCatalog?: GoalPlanCatalog,
+    // private readonly robotService: RobotService;
+    // private readonly armService: ArmService;
+    // private readonly cameraService: CameraService;
   ) {
     this.llm = createChatModel(this.configService);
   }
@@ -161,7 +166,49 @@ export class LlmService {
     );
 
     const createTaskTool = tool(
-      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description }) => {
+      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, plan_id, plan_start_stage }) => {
+        // 方案相关校验
+        if (plan_id !== undefined) {
+          if (level === 4) {
+            return JSON.stringify({ error: t('plan.error.dayTask', {}, language) });
+          }
+          if (!this.goalPlanCatalog) {
+            return JSON.stringify({ error: t('plan.error.notInstalled', { name: plan_id }, language) });
+          }
+          const plan = await this.goalPlanCatalog.usableFor(plan_id, audienceOf(user));
+          if (!plan) {
+            return JSON.stringify({ error: t('plan.error.notInstalled', { name: plan_id }, language) });
+          }
+          const stage = plan_start_stage ?? 1;
+          if (stage < 1 || stage > plan.stages.length) {
+            return JSON.stringify({ error: t('plan.error.badStage', { max: String(plan.stages.length) }, language) });
+          }
+          const existing = await this.tasksService.findActiveGoalWithPlan(userId, plan_id);
+          if (existing) {
+            return JSON.stringify({ error: t('plan.error.alreadyInUse', { name: plan.name }, language) });
+          }
+          const planStartedOn = todayCN(user.timezone);
+          const periodEnd = planEndDate(plan, stage, planStartedOn);
+          const task = await this.tasksService.createTask({
+            userId,
+            level,
+            title,
+            periodStart: planStartedOn,
+            periodEnd,
+            parentId: parent_id || null,
+            startTime: start_time || null,
+            endTime: end_time || null,
+            estimatedDurationMin: estimated_duration_min || null,
+            description: description || null,
+            source: 1,
+            status: 1,
+            planId: plan_id,
+            planStartStage: stage,
+            planStartedOn,
+          }, change);
+          return JSON.stringify({ done: true, id: task.id, title: task.title });
+        }
+        // 普通建任务（无方案）
         const task = await this.tasksService.createTask({
           userId,
           level,
@@ -191,6 +238,8 @@ export class LlmService {
           end_time: z.string().optional().describe('日级别专用: 当天结束时间 HH:MM'),
           estimated_duration_min: z.number().optional().describe('日级别专用: 预计耗时（分钟）'),
           description: z.string().optional().describe('任务详细描述'),
+          plan_id: z.string().optional().describe('方案编号，年/月/周目标可带；日级任务禁止传'),
+          plan_start_stage: z.number().int().optional().describe('起步阶段，从 1 开始，默认 1'),
         }),
       },
     );
