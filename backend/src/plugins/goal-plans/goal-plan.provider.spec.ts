@@ -4,6 +4,7 @@ import { validatePage, validateChatCard } from '../plugin-output';
 import { GoalPlanProvider } from './goal-plan.provider';
 import { GoalPlanCatalog } from './goal-plan.catalog';
 import type { GoalPlan } from './plan-file';
+import { loadGoalPlans, GOAL_PLANS_DIR } from './plan-file';
 import type { PluginInstallationsService } from '../plugin-installations.service';
 import type { PluginUserContext } from '../plugin.types';
 
@@ -401,5 +402,24 @@ describe('GoalPlanProvider: view_plan 能力', () => {
     const stage3Item = cardList.items[2];
     expect(stage3Item.body).toContain('模拟工作汇报并录像');
     expect(stage3Item.body).toContain('真实发言后写回顾');
+  });
+});
+
+// ─── 仓库里的方案：能登记，插件页和看方案卡片都合格 ─────────────────────────────
+
+describe('仓库里的方案文件', () => {
+  const shipped = loadGoalPlans(GOAL_PLANS_DIR, { error: (msg: string) => { throw new Error(msg); } });
+
+  it('至少有一份方案', () => {
+    expect(shipped.length).toBeGreaterThan(0);
+  });
+
+  it.each(shipped.map((p) => [p.id, p] as const))('%s 能登记，插件页和看方案卡片都合格', async (_id, p) => {
+    const provider = new GoalPlanProvider(p);
+    expect(() => new PluginRegistry([provider])).not.toThrow();
+    const page = await provider.getPage(makeCtx({ language: p.language }), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const { card } = await provider.capabilities[0].invoke(makeCtx({ language: p.language }), {});
+    expect(() => validateChatCard(card)).not.toThrow();
   });
 });
