@@ -72,6 +72,7 @@ deploy/deploy.sh all
 | `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`（主键 `(user_id, plugin_id)`）、`plugin_oauth_states`（主键 `state`，索引 `user_id`）、`plugin_feishu_notes_targets`（主键 `user_id`） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-22-test-account.sql` | `users` 加 `is_test` 列（默认 false）和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-23-task-plan.sql` | 给 `tasks` 表加四列：`plan_id varchar(40) NULL`、`plan_start_stage smallint NULL`、`plan_started_on date NULL`、`plan_practice varchar(40) NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-24-user-plugins.sql` | 新建 `user_plugins`（主键 `id`，索引 `user_id`）、`plugin_records`（主键 `id`，索引 `(user_id, plugin_id, day DESC, id DESC)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
@@ -495,6 +496,38 @@ deploy/restart.sh
 | 文件 | 作用 | 说明 |
 |---|---|---|
 | `backend/migrations/2026-12-22-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
+
+## 自建插件（可选，白名单）
+
+白名单里的用户可以在 App 里新建、编辑、预览自建插件；不在白名单的人看不到"新建插件"入口。已经建好的插件不看白名单：照常可用，也可以删除。配置项是 `user_plugins.allowed_user_ids`（编号数组，或 `["*"]` 表示所有人）；不配就谁都不能新建，等于功能关闭。先只填自己的 user_id 验证全流程。
+
+1. **合并后确认迁移已执行**：流水线会先执行 `2026-12-24-user-plugins.sql`，日志里能看到这个文件名。
+2. **查自己的用户编号**：同「测试账户」一节第 2 步。
+3. **先拉线上配置的真值，再追加名单**（`deploy/deploy.sh secrets` 会整份覆盖 Secrets Manager 里的 `mysecretary/app-config`，直接用本机旧文件上传会丢掉其他配置项）：
+
+   ```bash
+   cd <本仓库的绝对路径>
+   aws secretsmanager get-secret-value --region ap-southeast-1 --secret-id mysecretary/app-config \
+     --query SecretString --output text > deploy/secrets.local.yaml && chmod 600 deploy/secrets.local.yaml
+   ```
+
+   在末尾追加：
+
+   ```yaml
+   user_plugins:
+     allowed_user_ids:
+       - <your_user_id>    # 第 2 步查到的编号
+   ```
+
+   上传并重启：
+
+   ```bash
+   cd <本仓库的绝对路径>
+   deploy/deploy.sh secrets
+   deploy/restart.sh
+   ```
+
+4. **关闭新建**：把 `allowed_user_ids` 清空（或删掉 `user_plugins` 段），同样先拉真值再上传并重启。已建的插件照常可用，用户可以自己删除；三张表留着不影响其他功能。
 
 ## 支付（支付宝）
 

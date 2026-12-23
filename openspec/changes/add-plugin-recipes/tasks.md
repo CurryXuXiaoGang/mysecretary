@@ -49,7 +49,7 @@
 ## 9. 文档
 
 - [x] 9.1 基线：`openspec/prd.md` 写明插件分官方插件和用户自建插件、自建插件先只开白名单；`openspec/design.md` 第 3 节页面清单加 `/plugins/new`、`/plugins/:id/edit`，第 5 节插件界面约定加自建插件的入口、"我建的""需要修改"标签和编辑删除；`openspec/arch.md` 的 `plugins` 职责加自建插件和记录本，红线"插件拿不到任务"补"秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具"。验证：`grep -n "自建插件" openspec/prd.md openspec/design.md openspec/arch.md` 三个文件都有结果，`grep -n "/plugins/new" openspec/design.md` 有结果
-- [ ] 9.2 其他文档：`docs/database.md`（三张表）、`docs/architecture.md`（`PluginDirectory`、执行器）、`docs/agent-architecture.md`（自建插件的四种能力和建议任务规则）、`deploy/README.md`（迁移文件和 `user_plugins.allowed_user_ids`）。验证：`grep -n "plugin_records" docs/database.md`、`grep -n "allowed_user_ids" deploy/README.md`、`grep -n "suggest_tasks" docs/agent-architecture.md` 都有结果
+- [x] 9.2 其他文档：`docs/database.md`（三张表）、`docs/architecture.md`（`PluginDirectory`、执行器）、`docs/agent-architecture.md`（自建插件的四种能力和建议任务规则）、`deploy/README.md`（迁移文件和 `user_plugins.allowed_user_ids`）。验证：`grep -n "plugin_records" docs/database.md`、`grep -n "allowed_user_ids" deploy/README.md`、`grep -n "suggest_tasks" docs/agent-architecture.md` 都有结果
 
 ## 10. 整体验证与上线
 
