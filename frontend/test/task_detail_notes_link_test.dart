@@ -153,5 +153,33 @@ void main() {
           .firstWhere((s) => s.recognizer == null && (s.text?.startsWith('。') == true));
       expect(afterSpan.text, startsWith('。'), reason: '句号后的文字应在无 recognizer 的 span 里');
     });
+
+    testWidgets('跟随系统字号：textScaler 传递到 RichText', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [linkOpenerProvider.overrideWithValue(LinkOpener())],
+          child: testMaterialApp(
+            home: const Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(
+                  textScaler: TextScaler.linear(2.0),
+                ),
+                child: NotesText('参考 https://example.com/a 了解详情'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final richTextFinder = find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().contains('参考'),
+      );
+      expect(richTextFinder, findsOneWidget);
+
+      final richText = tester.widget<RichText>(richTextFinder);
+      expect(richText.textScaler, const TextScaler.linear(2.0),
+          reason: 'RichText 应使用 MediaQuery.textScalerOf(context) 以支持无障碍字号');
+    });
   });
 }

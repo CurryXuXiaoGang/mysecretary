@@ -94,6 +94,7 @@ class _NotesTextState extends ConsumerState<NotesText> {
     }
 
     return RichText(
+      textScaler: MediaQuery.textScalerOf(context),
       text: TextSpan(
         style: defaultStyle,
         children: spans.isEmpty
