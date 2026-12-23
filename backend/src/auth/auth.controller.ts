@@ -1,9 +1,10 @@
-import { Controller, Post, Body, HttpCode, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, UseGuards, Optional } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import { IsIn, IsString, MaxLength } from 'class-validator';
 import { AuthService } from './auth.service';
 import { toAuthResponse } from './auth-response';
+import { TestAccountOwners } from '../test-account/test-account-owners';
 import { VerificationPurpose } from './entities/verification-code.entity';
 import { Public } from '../common/decorators/public.decorator';
 import { IsProfileName } from '../users/profile-name';
@@ -59,7 +60,10 @@ class RefreshTokenDto {
 @UseGuards(ThrottlerGuard)
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    @Optional() private readonly testAccountOwners?: TestAccountOwners,
+  ) {}
 
   @Public()
   @Post('email/send-code')
@@ -81,7 +85,8 @@ export class AuthController {
   @HttpCode(200)
   @ApiOperation({ summary: '邮箱 + 密码登录' })
   async login(@Body() dto: LoginDto) {
-    return toAuthResponse(await this.authService.login(dto.email, dto.password));
+    const result = await this.authService.login(dto.email, dto.password);
+    return toAuthResponse(result, { canUseTestAccount: this.testAccountOwners?.includes(result.user.id) ?? false });
   }
 
   @Public()

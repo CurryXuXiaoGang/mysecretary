@@ -77,7 +77,7 @@
 
 ### Requirement: 当前用户资料带出两个标记
 
-`GET /users/me` 的响应 SHALL 增加两个布尔字段：`isTestAccount`（当前账户是不是测试账户）和 `canUseTestAccount`（当前用户在不在名单里且自己不是测试账户）。其他字段 SHALL 保持不变。客户端 SHALL 只用这两个字段决定入口和横条是否显示，真正的权限 SHALL 由服务端在切换接口判断。
+`GET /users/me` 的响应 SHALL 增加两个布尔字段：`isTestAccount`（当前账户是不是测试账户）和 `canUseTestAccount`（当前用户在不在名单里且自己不是测试账户）。其他字段 SHALL 保持不变。`POST /auth/login` 响应里的用户资料 SHALL 带同样的两个字段，这样用户登录之后不用重启 App 就能看到入口。客户端 SHALL 只用这两个字段决定入口和横条是否显示，真正的权限 SHALL 由服务端在切换接口判断。
 
 #### Scenario: 名单内的普通用户
 
@@ -93,6 +93,11 @@
 
 - **WHEN** 测试账户请求 `GET /users/me`
 - **THEN** `isTestAccount` SHALL 为 true，`canUseTestAccount` SHALL 为 false
+
+#### Scenario: 登录响应也带标记
+
+- **WHEN** 名单内的普通用户调用 `POST /auth/login` 登录成功
+- **THEN** 响应里的用户资料 SHALL 带 `isTestAccount` 为 false、`canUseTestAccount` 为 true
 
 ### Requirement: 切换本身不改动任何账户的数据
 

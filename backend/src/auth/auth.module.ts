@@ -13,6 +13,7 @@ import { VerificationCode } from './entities/verification-code.entity';
 import { User } from '../users/entities/user.entity';
 import { BillingModule } from '../billing/billing.module';
 import { EmailModule } from '../email/email.module';
+import { TestAccountOwnersModule } from '../test-account/test-account-owners.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { EmailModule } from '../email/email.module';
     ThrottlerModule.forRootAsync({ inject: [ConfigService], useFactory: createAuthThrottleOptions }),
     BillingModule,
     EmailModule,
+    TestAccountOwnersModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, VerificationCodeService],

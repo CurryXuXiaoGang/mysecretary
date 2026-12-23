@@ -133,13 +133,14 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     expect((await me(fresh)).body.nickname).toBe('小明');
   });
 
-  it('返回 14 个字段，且没有邮箱和密码哈希', async () => {
+  it('返回 16 个字段，且没有邮箱和密码哈希', async () => {
     const id = await seed('a@example.com');
     const body = (await me(id)).body;
     expect(Object.keys(body).sort()).toEqual(
       [
         'id', 'nickname', 'avatarUrl', 'timezone', 'language', 'assistantName', 'voiceReplyEnabled', 'nightSummaryTime',
         'morningGreetingTime', 'sleepStartTime', 'sleepEndTime', 'workStartTime', 'workEndTime', 'createdAt',
+        'isTestAccount', 'canUseTestAccount',
       ].sort(),
     );
     expect(JSON.stringify(body)).not.toContain('a@example.com');

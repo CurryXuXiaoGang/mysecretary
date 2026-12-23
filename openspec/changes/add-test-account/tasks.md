@@ -7,11 +7,11 @@
 
 ## 2. 后端：切换与会话
 
-- [ ] 2.1 新增模块 `test-account` 并挂进 `AppModule`：提供「取或创建测试账户」，创建时昵称「测试账户」、无邮箱无密码、`status=1`、时区和语言取自发起者、赠初始点数；并发创建靠唯一索引兜底，冲突时重读。验证：单元测试覆盖首次创建、复用、两个并发首次调用只产生一行（`auth/test-account` 前三个场景）
-- [ ] 2.2 新增 `POST /test-account/switch`（不标 `@Public()`）：名单内且自己不是测试账户才签发令牌并返回登录同形的响应，其余 403，名单没配或为空时 403。验证：HTTP 测试覆盖 `auth/test-account`「只有名单里的用户能切换到测试账户」的五个场景，并断言 `@Public()` 白名单不增加（`auth/session-guard` 的白名单测试仍然通过）
+- [x] 2.1 新增模块 `test-account` 并挂进 `AppModule`：提供「取或创建测试账户」，创建时昵称「测试账户」、无邮箱无密码、`status=1`、时区和语言取自发起者、赠初始点数；并发创建靠唯一索引兜底，冲突时重读。验证：单元测试覆盖首次创建、复用、两个并发首次调用只产生一行（`auth/test-account` 前三个场景）
+- [x] 2.2 新增 `POST /test-account/switch`（不标 `@Public()`）：名单内且自己不是测试账户才签发令牌并返回登录同形的响应，其余 403，名单没配或为空时 403。验证：HTTP 测试覆盖 `auth/test-account`「只有名单里的用户能切换到测试账户」的五个场景，并断言 `@Public()` 白名单不增加（`auth/session-guard` 的白名单测试仍然通过）
 - [x] 2.3 会话规则例外：`isSessionRevoked` 对 `is_test` 账户不再因无邮箱而失效，刷新同样放行，`status` 不为 1 仍失效。验证：补 `session-guard`、`password-login` 修改规格里的新增场景测试（测试账户通过、旧微信账户仍 401），现有的 `session.util` 测试全部通过
-- [ ] 2.4 `GET /users/me` 增加 `isTestAccount`、`canUseTestAccount`；`DELETE /users/me` 对测试账户返回 403 且不改任何数据。验证：HTTP 测试覆盖 `auth/test-account`「当前用户资料带出两个标记」三个场景和 `user/profile-settings`「测试账户不能注销」，原有字段不变
-- [ ] 2.5 回归测试：测试账户没有邮箱和密码摘要，任何邮箱、任何密码登录都得不到它的令牌，找回密码和注册验证码也不会指向它。验证：`auth/test-account`「无法用密码登录」场景的测试通过
+- [x] 2.4 `GET /users/me` 和 `POST /auth/login` 响应的用户资料增加 `isTestAccount`、`canUseTestAccount`；`DELETE /users/me` 对测试账户返回 403 且不改任何数据。验证：HTTP 测试覆盖 `auth/test-account`「当前用户资料带出两个标记」三个场景和 `user/profile-settings`「测试账户不能注销」，原有字段不变
+- [x] 2.5 回归测试：测试账户没有邮箱和密码摘要，任何邮箱、任何密码登录都得不到它的令牌，找回密码和注册验证码也不会指向它。验证：`auth/test-account`「无法用密码登录」场景的测试通过
 
 ## 3. 后端：清空
 
