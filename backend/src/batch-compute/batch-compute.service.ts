@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
@@ -12,6 +12,9 @@ import { buildManualSlots, overlapsManual } from './manual-task-conflict';
 import { buildPlannedDays } from './planned-days';
 import { buildScheduleSystemPrompt } from './schedule-prompt';
 import { todayCN } from '../common/date.util';
+import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
+import { planWindow } from './plan-goal-context';
+import type { PlanGoalContext } from './plan-goal-context';
 
 interface BatchState {
   userId: string;
@@ -21,6 +24,7 @@ interface BatchState {
   windowEnd: string;
   highLevelTasks: Task[];
   existingDayTasks: Task[];
+  planGoals: PlanGoalContext[];
   generatedTasks: Partial<Task>[];
   tasksCreated: number;
   tasksUpdated: number;
@@ -39,6 +43,7 @@ export class BatchComputeService {
     @InjectRepository(BatchComputeLog)
     private readonly logRepo: Repository<BatchComputeLog>,
     private readonly llmService: LlmService,
+    @Optional() private readonly catalog?: GoalPlanCatalog,
   ) {}
 
   @Cron('0 2 * * *')
@@ -74,6 +79,7 @@ export class BatchComputeService {
       windowEnd,
       highLevelTasks: [],
       existingDayTasks: [],
+      planGoals: [],
       generatedTasks: [],
       tasksCreated: 0,
       tasksUpdated: 0,
@@ -122,6 +128,7 @@ export class BatchComputeService {
       windowEnd: Annotation<string>(),
       highLevelTasks: Annotation<Task[]>(),
       existingDayTasks: Annotation<Task[]>(),
+      planGoals: Annotation<PlanGoalContext[]>(),
       generatedTasks: Annotation<Partial<Task>[]>(),
       tasksCreated: Annotation<number>(),
       tasksUpdated: Annotation<number>(),
@@ -146,7 +153,47 @@ export class BatchComputeService {
         })
         .getMany();
 
-      return { highLevelTasks, existingDayTasks };
+      const planGoals: PlanGoalContext[] = [];
+      if (this.catalog) {
+        for (const task of highLevelTasks) {
+          if (!task.planId || !task.planStartStage || !task.planStartedOn) continue;
+          const plan = await this.catalog.usableFor(task.planId, {
+            userId: state.userId,
+            language: state.user.language,
+          });
+          if (!plan) continue;
+
+          const { days, ended } = planWindow(plan, task.planStartStage, task.planStartedOn, state.windowStart, state.windowEnd);
+
+          let existingPractices: Array<{ date: string; practice: string }> = [];
+          if (days.length > 0) {
+            const rows = await this.taskRepo
+              .createQueryBuilder('t')
+              .where('t.user_id = :userId', { userId: state.userId })
+              .andWhere('t.parent_id = :goalId', { goalId: task.id })
+              .andWhere('t.level = 4')
+              .andWhere('t.plan_practice IS NOT NULL')
+              .andWhere('t.period_start BETWEEN :start AND :end', {
+                start: days[0].weekStart,
+                end: state.windowEnd,
+              })
+              .getMany();
+            existingPractices = rows.map((r) => ({ date: r.periodStart, practice: r.planPractice! }));
+          }
+
+          planGoals.push({
+            goalId: task.id,
+            plan,
+            startStage: task.planStartStage,
+            startedOn: task.planStartedOn,
+            days,
+            ended,
+            existingPractices,
+          });
+        }
+      }
+
+      return { highLevelTasks, existingDayTasks, planGoals };
     };
 
     const generateSchedule = async (state: typeof StateAnnotation.State): Promise<Partial<typeof StateAnnotation.State>> => {

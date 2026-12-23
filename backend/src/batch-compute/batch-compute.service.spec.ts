@@ -285,6 +285,112 @@ describe.skipIf(!ds)('夜间排期：窗口起点按上海日期（Task 6.1）',
   });
 });
 
+// ── 辅助：伪造方案（Task 6.2、6.3、6.4 共用）────────────────────────────────
+const FAKE_PLAN = {
+  id: 'plan-test',
+  language: 'zh' as const,
+  name: '测试方案',
+  icon: { glyph: '测', color: '#123456' },
+  intro: '测试用',
+  description: '详细说明',
+  fitFor: ['适合人群'],
+  notFitFor: ['不适合人群'],
+  questions: [],
+  startRule: '从第一阶段',
+  stages: [
+    {
+      name: '第一阶段',
+      weeks: 2,
+      outcome: '成果1',
+      practices: [{ code: 's1-read', title: '朗读练习', minutes: 20, timesPerWeek: 3, howTo: '怎么做1' }],
+      links: [],
+    },
+    {
+      name: '第二阶段',
+      weeks: 2,
+      outcome: '成果2',
+      practices: [{ code: 's2-speak', title: '演讲练习', minutes: 30, timesPerWeek: 2, howTo: '怎么做2' }],
+      links: [],
+    },
+  ],
+};
+
+describe.skipIf(!ds)('夜间排期：读取阶段方案上下文（Task 6.2）', () => {
+  let g2UserId: string;
+  let fakeCatalog: { usableFor: ReturnType<typeof vi.fn> };
+  let capturedLlmArgs: Array<unknown>;
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    capturedLlmArgs = [];
+    await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
+    g2UserId = String(
+      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('plan@example.com', 'h') RETURNING id`))[0].id,
+    );
+    fakeCatalog = { usableFor: vi.fn().mockResolvedValue(null) };
+  });
+
+  const makeSvc = () => {
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockImplementation(async (args: unknown) => {
+          capturedLlmArgs.push(args);
+          return { content: '[]' };
+        }),
+      },
+    };
+    return new BatchComputeService(
+      ds!.getRepository(User),
+      ds!.getRepository(Task),
+      ds!.getRepository(BatchComputeLog),
+      fakeLlm as never,
+      fakeCatalog as never,
+    );
+  };
+
+  const insertPlanGoal = async (planId: string, startStage: number, startedOn: string) =>
+    String(
+      (
+        await ds!.query(
+          `INSERT INTO tasks (user_id, level, title, period_start, period_end, source, status, plan_id, plan_start_stage, plan_started_on)
+           VALUES ($1, 2, '表达力目标', $5, $5, 1, 1, $2, $3, $4) RETURNING id`,
+          [g2UserId, planId, startStage, startedOn, DAY],
+        )
+      )[0].id,
+    );
+
+  it('有 planId 的目标调用 catalog.usableFor；返回 null 时当作普通目标（不加入 planGoals）', async () => {
+    await insertPlanGoal('plan-test', 1, DAY);
+    const svc = makeSvc();
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g2UserId });
+
+    await svc.runForUser(user);
+
+    expect(fakeCatalog.usableFor).toHaveBeenCalledWith('plan-test', expect.objectContaining({ userId: g2UserId }));
+    // catalog 返回 null → 目标在普通高层目标列表里传给 LLM；LLM 返回空 → tasks_created = 0
+    const log = (await ds!.query('SELECT tasks_created FROM batch_compute_logs WHERE user_id = $1', [g2UserId]))[0];
+    expect(log.tasks_created).toBe(0);
+  });
+
+  it('卸载方案后按普通目标排：catalog 返回 null，LLM 收到目标但无方案上下文', async () => {
+    await insertPlanGoal('plan-test', 1, DAY);
+    fakeCatalog.usableFor = vi.fn().mockResolvedValue(null);
+    const svc = makeSvc();
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g2UserId });
+
+    await svc.runForUser(user);
+
+    // catalog 被调用过
+    expect(fakeCatalog.usableFor).toHaveBeenCalled();
+    // LLM 被调用（目标被当作普通目标发出）
+    expect(capturedLlmArgs.length).toBeGreaterThan(0);
+    // 用户消息里没有方案指导段
+    const userMsg = JSON.stringify(capturedLlmArgs[0]);
+    expect(userMsg).not.toContain('方案目标排期指导');
+    expect(userMsg).not.toContain('plan goal scheduling');
+  });
+});
+
 afterAll(async () => {
   await destroyTestDataSource(ds);
 });
