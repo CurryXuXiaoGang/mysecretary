@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   checkRecipePackage, assignFieldKeys, newRecipeId,
-  RECIPE_LIMITS, RECIPE_COLORS,
+  RECIPE_COLORS,
 } from './recipe-package';
 import type { RecipePackage, RecipeFieldType } from './recipe-package';
 

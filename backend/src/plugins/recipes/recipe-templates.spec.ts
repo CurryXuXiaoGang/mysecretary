@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { recipeTemplates } from './recipe-templates';
 import { checkRecipePackage, RECIPE_COLORS, RECIPE_LIMITS } from './recipe-package';
-import type { RecipePackage, RecipeFieldType } from './recipe-package';
+import type { RecipePackage } from './recipe-package';
 
 // ─── 顺序和编号 ───────────────────────────────────────────────────────────────
 

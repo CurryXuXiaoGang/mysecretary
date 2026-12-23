@@ -53,7 +53,7 @@
 
 ## 10. 整体验证与上线
 
-- [ ] 10.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，`openspec validate add-plugin-recipes --strict`。验证：全部成功，lint 警告数不超过 main
+- [x] 10.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，`openspec validate add-plugin-recipes --strict`。验证：全部成功，lint 警告数不超过 main
 - [ ] 10.2 上线配置（需要开发者）：线上配置加 `user_plugins.allowed_user_ids`（先只填开发者自己的编号），上传前先拉线上真值对比。验证：开发者确认已上传，线上 `GET /plugins/builder` 对开发者账号 `canCreate` 为真
 - [ ] 10.3 真机验收（需要开发者）：用模板建出周报起草助手（问答助手）、习惯打卡墙（打卡本）、碎片任务收集箱（收集箱）、三餐热量日记（记录本）、每日一句，用几天；秘书在该用的时候调用、记录出现在插件页且能删、每日卡片每天一张；说"把收集箱整理一下"时秘书先列出建议、这一轮不建任何任务，回答"第一条和第三条，明天下午"后只建这两条（规格 `chat/assistant-behavior` 的两个场景）；换不在白名单的账号看不到"新建插件"和别人的插件。验证：开发者逐条确认
 - [ ] 10.4 归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → 本变更。验证：前三个都归档后才归档本变更；归档后 `openspec validate --all` 通过

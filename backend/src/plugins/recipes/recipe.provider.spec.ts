@@ -1,5 +1,5 @@
 // backend/src/plugins/recipes/recipe.provider.spec.ts
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
 import { validateChatCard, validatePage } from '../plugin-output';
@@ -523,7 +523,6 @@ describe('Scenario: 内容池同一天是同一条', () => {
       daily: { source: 'pool', pool: ['第0条', '第1条', '第2条'], order: 'sequential' },
     };
     // createdAt = 2026-12-21 → dayIndex(2026-12-21) = 0
-    const [p] = makeProvider(poolPkg, undefined, undefined);
     const pFixed = new RecipeProvider(
       'u-seq00001', 'u1', poolPkg,
       new Date('2026-12-21T00:00:00Z'), // CN = 2026-12-21
