@@ -64,7 +64,7 @@
 
 | 功能 | Android | iOS |
 |---|---|---|
-| 官方安装包 | 有（GitHub Releases） | 无，作者用 Xcode 直接装机；PR 检查里有一组不签名的 iOS 构建，只证明能编译 |
+| 官方安装包 | 有（GitHub Releases） | 无，作者用 Xcode 直接装机 |
 | 聊天、任务、设置、语音输入、插件 | 有 | 代码相同 |
 | 同步系统日历 | 有 | 有（iOS 用 EventKit，需要用户授予完整访问，`calendar/sync`） |
 | 任务到点通知 | 有 | 有（`notification/task-reminder`） |

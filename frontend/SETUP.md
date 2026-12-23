@@ -74,7 +74,7 @@ iOS 模拟器和电脑共用网络，不需要 `adb reverse`，同样的命令�
   - 目录路径含中文时 `flutter analyze` 会崩，构建也可能出问题，在路径纯 ASCII 的目录（比如 `/tmp` 下的检出）里构建和运行。
   - 模拟器：`flutter run -d <模拟器>`；连电脑上的后端见第 1 节。Dart 的网络请求不走 iOS 的传输安全策略，明文 HTTP 访问本机不会被拦，已在模拟器上实测。
   - 真机：用 Xcode 打开 `ios/Runner.xcworkspace`，在 Runner 的「Signing & Capabilities」里选自己的 Team；手机上先在「设置 → 隐私与安全性」里打开「开发者模式」；第一次运行后在「设置 → 通用 → VPN 与设备管理」里信任开发者；然后在 Xcode 里直接运行，或者 `flutter run -d <iPhone> --release`。免费 Apple 账号签出来的包 7 天后过期，要重新装一次；付费账号是 1 年。
-  - 没有 iOS 安装包，也没有发布流水线；PR 检查里的 `ios-build` 只用不签名的方式编译一遍，证明能编译，不证明能启动。
+  - 没有 iOS 安装包，也没有发布流水线，也没有 iOS 的 PR 检查（GitHub 托管的 macOS 运行器在这个仓库上分不到），iOS 有没有被改坏要在本机构建才知道。
 - **已验证**（iPhone 17 Pro 模拟器，iOS 26.5，Xcode 27.3）：能构建、能启动；两个原生通道可用；日历同步在已授权时写入、重复同步不重复、清空后删除，被拒绝时返回 `PERMISSION_DENIED`；提醒的平台层初始化和安排通知不抛异常；明文 HTTP 访问本机可用。
 - **未验证**（要点系统弹窗或等通知到点，命令行自动化做不了，需要人在 DeviceHub 里操作）：首次同步弹出日历完整访问请求并点允许、从「仅添加」升级为完整访问、通知权限弹窗、到点横幅（前台、后台）、点击通知打开任务详情、重启后通知仍在、麦克风授权和语音输入、朗读；用 Xcode 27 的 DeviceHub（`/Applications/Xcode.app/Contents/Applications/DeviceHub.app`，代替了 Simulator.app）打开模拟器就能验证，清单见 `openspec/changes/add-ios-parity/` 的验收任务。
 

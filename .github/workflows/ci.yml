@@ -20,7 +20,6 @@ jobs:
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
-      frontend_ios: ${{ steps.detect.outputs.frontend_ios }}
       deploy_scripts: ${{ steps.detect.outputs.deploy_scripts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -96,28 +95,6 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
 
-  # 只确认 iOS 版本能编译：不签名、不产出可安装的包、不发布。能不能启动要在模拟器或真机上验收
-  ios-build:
-    name: ios-build
-    needs: changes
-    if: needs.changes.outputs.frontend_ios == 'true'
-    runs-on: macos-26
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.47.2
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - run: flutter build ios --release --no-codesign
-
   deploy-scripts:
     name: deploy-scripts
     needs: changes
@@ -135,7 +112,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, backend, frontend, ios-build, deploy-scripts]
+    needs: [changes, backend, frontend, deploy-scripts]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -147,6 +124,5 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           BACKEND: ${{ needs.backend.result }}
           FRONTEND: ${{ needs.frontend.result }}
-          IOS_BUILD: ${{ needs.ios-build.result }}
           DEPLOY_SCRIPTS: ${{ needs.deploy-scripts.result }}
-        run: bash deploy/ci/ci-ok.sh "$CHANGES" "$BACKEND" "$FRONTEND" "$IOS_BUILD" "$DEPLOY_SCRIPTS"
+        run: bash deploy/ci/ci-ok.sh "$CHANGES" "$BACKEND" "$FRONTEND" "$DEPLOY_SCRIPTS"

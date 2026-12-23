@@ -14,20 +14,8 @@ test_skipped_groups_do_not_fail() {
 }
 
 test_all_groups_skipped_passes_when_paths_were_determined() {
-  run "$DEPLOY_DIR/ci/ci-ok.sh" success skipped skipped skipped skipped
-  assert_rc "只改文档时四组都被跳过，仍然通过" 0
-}
-
-test_a_failed_ios_build_fails() {
-  run "$DEPLOY_DIR/ci/ci-ok.sh" success skipped success failure skipped
-  assert_rc_nonzero "iOS 构建失败时聚合检查失败"
-  assert_out_contains "说明原因" "failure"
-}
-
-test_a_cancelled_ios_build_fails_and_is_not_treated_as_skipped() {
-  run "$DEPLOY_DIR/ci/ci-ok.sh" success skipped success cancelled skipped
-  assert_rc_nonzero "iOS 构建被取消时聚合检查失败"
-  assert_out_contains "说明原因" "cancelled"
+  run "$DEPLOY_DIR/ci/ci-ok.sh" success skipped skipped skipped
+  assert_rc "只改文档时三组都被跳过，仍然通过" 0
 }
 
 test_a_failed_group_fails() {

@@ -67,7 +67,9 @@
 - **「今日 AI 新闻」页显示「新闻来源未配置」**：不是 iOS 问题，也不是 Bug。本地后端的 `config.yaml` 没有 `ai_news` 一节，插件按设计返回这句提示（`config.example.yaml` 里写明「留空或不填整节：取不到新闻时返回新闻来源未配置」）；云端 Secrets Manager 里配了，所以 Android 连云端时正常。页面本身的显示（返回键、提示条）在 iOS 上正常。
 - **同步到最新 main**：把工作区从 7980d75 更新到 origin/main（224c742，多了 8 个提交：拆解方案、测试账户等），只有 `openspec/prd.md` 一处文本冲突，两边都保留；合并后 `openspec validate --strict` 通过，`flutter test` 765 条全部通过。
 
-## 8. PR #99 上 `ios-build` 的第一次运行
+## 8. PR #99 上 `ios-build` 的运行结果：取消这一项
 
-- 结果：`ci-ok` 失败，原因是 `ios-build` 被取消。任务从 09:51 排队到 10:06，没有任何步骤执行，注释是「The job was not acquired by Runner of type hosted even after multiple attempts」。也就是 `runs-on: xcode-27` 这个标签在这个仓库上分不到运行器，不是 iOS 构建本身失败。
-- 处理：改用标准运行器 `macos-26`（默认 Xcode 26.6，iOS 26.5 SDK），其他步骤不变。CI 因此编译的是 Xcode 26.6，不是本机的 27.3；这一点已写进设计 D5 和 PR 描述。
+- 第一次（`runs-on: xcode-27`）：`ci-ok` 失败，原因是 `ios-build` 被取消。任务排队 15 分钟（09:51 到 10:06），没有任何步骤执行，注释是「The job was not acquired by Runner of type hosted even after multiple attempts」。
+- 第二次（改用 `macos-26`）：同样排了 15 分钟（10:39 到 10:54），被取消。
+- 探针（临时工作流，已删）：`macos-15`、`macos-latest`、`macos-15-intel`、`macos-26-intel` 四个任务排了 5 分钟以上没有任何一个被接走。GitHub 状态页当时显示 Actions 正常。
+- 结论：这个仓库现在拿不到 GitHub 托管的 macOS 运行器，原因没有查明（容量、账号设置都有可能）。一个永远排不上队的必选检查会拦住以后所有改前端的 PR，所以把 iOS 构建检查从本变更里撤掉：`ci.yml`、`changes.sh`、对应测试、`branch-protection` 规格增量、`arch.md` 的修改都已还原。自托管运行器不建议用：公开仓库的 PR 会在你的 Mac 上执行代码。

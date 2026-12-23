@@ -9,11 +9,9 @@
 - [x] 2.2 `frontend/ios/Runner/Info.plist` 加官方文档给出的 `UIApplicationSceneManifest`，场景代理指向 `SceneDelegate`；`UIMainStoryboardFile` 保留（Flutter 自带模板就是两者并存，取舍记进 `notes.md`）；验证：`plutil -lint frontend/ios/Runner/Info.plist` 通过
 - [x] 2.3 在 iOS 模拟器上启动迁移后的构建，并用临时集成测试（放在 `/tmp` 的临时目录里，不进仓库）调用两个原生通道、请求本机明文 HTTP；验证：应用启动不崩溃，时区通道返回系统时区，日历通道有响应，Dart 明文 HTTP 访问本机地址返回 200（记录见 `notes.md` 第 2 节）；登录后进入聊天页放到验收 7.1，注册登录要人在 DeviceHub 里点
 
-## 3. PR 检查新增 iOS 构建（第 0 期）
+## 3. （已取消）PR 检查新增 iOS 构建
 
-- [x] 3.1 `deploy/ci/changes.sh` 增加 `frontend_ios` 输出：改动涉及 `frontend/` 下除 `frontend/android/`、`frontend/android_backup/`、`frontend/test/` 和 `*.md` 之外的路径，或涉及 `.github/` 时为 true；`deploy/tests/test_ci_changes.sh` 补用例，覆盖「只改 `frontend/lib`」「只改 `frontend/ios`」「只改 `frontend/test`」「只改 `frontend/SETUP.md`」「改 `.github/`」「只改文档」；验证：`deploy/tests/run.sh` 通过，对应用例对照 `branch-protection` 规格里的场景
-- [x] 3.2 `.github/workflows/ci.yml` 新增 `ios-build` 任务（macOS 运行器，Flutter 3.47.2，`flutter pub get --enforce-lockfile`，`flutter build ios --release --no-codesign`），条件是 `changes` 的 `frontend_ios` 为 true，并加入 `ci-ok` 的 `needs` 和参数；运行器用 `macos-26`（GitHub 托管的 macOS 26 标准运行器，默认 Xcode 26.6；一开始选的 `xcode-27` 在这个仓库上 15 分钟都没分到运行器，见 `notes.md` 第 8 节）；验证：`shellcheck --severity=warning` 和 `deploy/tests/run.sh` 全部通过（`test_ci_ok.sh` 里补了 iOS 构建失败、被取消两条用例），`ci.yml` 能被 YAML 解析；真正在 GitHub 上跑起来见 3.3（本机没有 actionlint）
-- [ ] 3.3 打开 PR 试跑 `ios-build`，记下 macOS 镜像和 Xcode 版本并固定在 workflow 里（设计「未决问题」）；验证：PR 上 `ios-build` 通过，`ci-ok` 通过；再用一次故意破坏 iOS 工程的提交确认 `ios-build` 会失败、`ci-ok` 随之失败，然后撤掉那个提交
+取消：GitHub 托管的 macOS 运行器在这个仓库上分不到，PR #99 上 `xcode-27`、`macos-26` 的任务各排满 15 分钟被取消，另外四种标签的探针任务排了 5 分钟以上没人接；一个永远排不上队的必选检查会拦住以后所有改前端的 PR，所以先不做，记录见 `notes.md` 第 8 节。等有可用的 macOS 运行器再单独开变更（规格增量、`ci.yml`、`changes.sh` 都已从本变更里撤掉）。
 
 ## 4. 日历同步在 iOS 上可用（第 1 期）
 
@@ -34,9 +32,9 @@
 ## 6. 文档同步
 
 - [x] 6.1 `openspec/prd.md`：第 1 节平台、第 3 节 `notification` 行、第 5 节平台范围表、第 6 节「iOS 上的支付宝充值、苹果内购、任务到点通知」按新现状改（任务通知两个平台都有，充值和内购仍是未开放）；验证：逐条对照设计「与旧文档不一致的地方」，`grep -n "任务到点通知" openspec/prd.md` 不再出现「iOS ... 没做」
-- [x] 6.2 `openspec/arch.md` 第 6 节：工作流清单加上 iOS 构建检查，并写明它只证明能编译；验证：该节与 `ci.yml` 的任务名一致
+- [x] 6.2 `openspec/arch.md` 不需要改（原计划写进 iOS 构建检查，任务 3 已取消）；验证：`git diff origin/main -- openspec/arch.md` 为空
 - [x] 6.3 `openspec/specs/notification/task-reminder/spec.md` 的 Purpose 里「目前只覆盖 Android」改成覆盖 Android 和 iOS；`openspec/config.yaml` 的 context 里「在 Android 上为这些任务安排…本地通知」改成 Android 和 iOS；验证：`grep -n "目前只覆盖 Android" openspec/specs/notification/task-reminder/spec.md` 无结果
-- [x] 6.4 `frontend/SETUP.md`：第 5 节 iOS 小节补上本机运行（Flutter 版本、模拟器、本地后端）、真机用 Xcode 安装的步骤（选 Team、开发者模式、信任开发者）、免费账号签名 7 天过期要重装、新增的 iOS 构建检查；`README.md` 第 55 行和 `docs/local-development.md` 第 124 行按验收结果更新；验证：照着改好的步骤在 ASCII 路径的 worktree 里能重新跑出模拟器上的应用
+- [x] 6.4 `frontend/SETUP.md`：第 5 节 iOS 小节补上本机运行（Flutter 版本、模拟器、本地后端）、真机用 Xcode 安装的步骤（选 Team、开发者模式、信任开发者）、免费账号签名 7 天过期要重装；`README.md` 第 55 行和 `docs/local-development.md` 第 124 行按验收结果更新；验证：照着改好的步骤在 ASCII 路径的 worktree 里能重新跑出模拟器上的应用
 - [x] 6.5 运行 `openspec validate add-ios-parity --strict`；验证：无错误
 
 ## 7. 模拟器验收

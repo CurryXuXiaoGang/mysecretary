@@ -127,7 +127,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
   - `base.yaml`（有状态）：镜像仓库、安全组、数据库和密钥、证书、ALB 和监听器、DNS 和邮件身份、ECS 集群、告警和预算。
   - `app.yaml`（应用）：日志和告警、IAM 角色（含可选的新闻桶只读权限）、Fargate 任务定义和服务。发版只改它。
   - `ops.yaml`（可选）：错误分诊的 Lambda、去重表、日志订阅和告警。
-- **工作流**：`ci.yml` 在 PR 上按改动范围跑后端、前端、iOS 构建、部署脚本四条检查，其中 iOS 构建（`ios-build`）用 macOS 运行器不签名地编译一遍，只证明能编译、不证明能启动；汇总任务 `ci-ok` 是合并 `main` 的唯一必选检查（`deploy/branch-protection`）；`deploy-backend.yml` 在合并后依次测试、执行新增迁移、构建部署、发 release（`deploy/backend-pipeline`）；`release-android.yml` 构建签名 APK 并发布到 GitHub Releases（`deploy/android-pipeline`）。
+- **工作流**：`ci.yml` 在 PR 上按改动范围跑后端、前端、部署脚本三条检查，汇总任务 `ci-ok` 是合并 `main` 的唯一必选检查（`deploy/branch-protection`）；`deploy-backend.yml` 在合并后依次测试、执行新增迁移、构建部署、发 release（`deploy/backend-pipeline`）；`release-android.yml` 构建签名 APK 并发布到 GitHub Releases（`deploy/android-pipeline`）。
 - **上线路径**：后端改动合并到 `main` 后自动部署，不依赖某一台本机；Android 安装包随前端改动自动构建发布，用户自己下载安装，没有自动推送。
 - 部署步骤、脚本和回滚见 `deploy/README.md` 和 `docs/aws-deployment.md`。
 
