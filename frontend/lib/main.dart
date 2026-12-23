@@ -37,7 +37,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final container = ProviderContainer();
-  ApiService().init(onSessionExpired: () => container.read(authProvider.notifier).sessionExpired());
+  ApiService().init(
+    onSessionExpired: () => container.read(authProvider.notifier).sessionExpired(),
+    onTestSessionLost: () => container.read(authProvider.notifier).testSessionLost(),
+  );
   await container.read(languageProvider.notifier).load();
 
   try {

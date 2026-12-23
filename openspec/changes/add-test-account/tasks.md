@@ -35,7 +35,7 @@
 
 - [x] 5.1 `AppUser` 加 `isTestAccount`、`canUseTestAccount`（缺省为假），`ApiService` 加切换和清空两个调用。验证：模型解析的单元测试覆盖字段缺省和为真两种情况；`dart analyze` 无新增告警（中文路径下不用 `flutter analyze`）
 - [x] 5.2 `ApiService` 令牌另存：进入测试模式时先写 `owner_*` 再写当前令牌，切回时反过来；刷新令牌被拒时，存在另存令牌就换回我的令牌并通知界面，不再 `deleteAll()`；没有另存令牌时沿用原来的行为。验证：单元测试（假存储、假适配器）覆盖 `user/test-account-mode` 里「另存」「切回」「切换失败」「会话失效退回」「没有可切回的令牌」五个场景
-- [ ] 5.3 `AuthNotifier` 增加切换、切回、清空三个动作：成功后失效聊天、日历、点数、插件列表这几个 Provider，落到聊天页；对 `frontend/lib/providers/` 下每个 `StateNotifierProvider` 逐个判断是用户相关还是设备级，结论写进测试注释。验证：Provider 测试断言切换后聊天、日历、点数、插件列表都不含上一个账户的数据，语言和提醒状态不受影响
+- [x] 5.3 `AuthNotifier` 增加切换、切回、清空三个动作：成功后失效聊天、日历、点数、插件列表这几个 Provider，落到聊天页；对 `frontend/lib/providers/` 下每个 `StateNotifierProvider` 逐个判断是用户相关还是设备级，结论写进测试注释。验证：Provider 测试断言切换后聊天、日历、点数、插件列表都不含上一个账户的数据，语言和提醒状态不受影响
 - [ ] 5.4 全局横条：在 `MaterialApp.router` 的 `builder` 里包一层，横条处理状态栏的顶部安全区，下面的页面去掉重复的顶部内边距；文案「测试账户 · 每天 04:00 自动清空」「切回我的账户」。验证：widget 测试断言测试模式下 `/chat`、`/billing`、`/task/:id` 都有横条，普通模式没有；对照 `design.md` 第二张线框的编号 7 和 `mockups/settings.html` 的编号 2，颜色只用令牌，深浅色各看一遍
 - [ ] 5.5 「我的」页：按 `canUseTestAccount` 加「切换到测试账户」；测试模式下「账户」分组换成「切回我的账户」「清空测试数据」（清空先确认），隐藏「退出登录」「注销账户」「系统日历权限」「任务提醒」，原位置换一行说明；没有另存令牌时显示「退出登录」代替「切回我的账户」。验证：widget 测试覆盖 `user/test-account-mode` 里「入口」「账户分组」「日历权限和任务提醒两行不显示」「用按钮清空」「取消清空」场景；对照 `mockups/settings.html` 的编号 1、3、4、5、6 和 `design.md` 前两张线框
 - [x] 5.6 三个出口关门：测试模式下 `calendar_provider.dart` 里写系统日历和重排通知的两次调用都不执行，`task_reminder_provider.dart` 的开关路径不执行；切换和切回不调用 `clearAll`。验证：provider 测试断言测试模式下聊天完成、日历初始化、勾选、删除都不调用同步和调度，普通模式下行为不变；`calendar/sync` 和 `notification/task-reminder` 现有测试全部通过

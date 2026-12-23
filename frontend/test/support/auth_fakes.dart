@@ -21,4 +21,7 @@ class LoggedInAuth extends AuthNotifier {
 
   @override
   Future<void> updateSettings(Map<String, dynamic> settings) async {}
+
+  @override
+  Future<void> refreshProfile() async {}
 }
