@@ -1074,6 +1074,50 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     expect(await snap(id)).toMatchObject({ status: 2, date: D22, title: '读书' });
     expect((await lastLog()).tasks_updated).toBe(0);
   });
+
+  it('没有年月周目标的用户同样被挪动，不调用模型，日志记下挪动条数', async () => {
+    await insertTask(userId, { title: 'A', start: '08:00', end: '09:00' });
+    await insertTask(userId, { title: 'B', date: '2026-12-21', start: '08:00', end: '09:00' });
+
+    await run();
+
+    expect(llmInvoke).not.toHaveBeenCalled();
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 0, tasks_updated: 2 });
+  });
+
+  it('没有逾期任务时什么都不改，tasks_updated 为 0', async () => {
+    const today = await insertTask(userId, { title: '今天的', date: TODAY });
+    const before = await snap(today);
+
+    await run();
+
+    expect(await snap(today)).toEqual(before);
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 0, tasks_updated: 0 });
+  });
+
+  it('模型调用失败时逾期任务照常挪动，日志 status 为 2', async () => {
+    await insertTask(userId, { level: 2, title: '月目标', date: TODAY, start: null, end: null, minutes: null });
+    const id = await insertTask(userId, {});
+    llmInvoke.mockRejectedValue(new Error('模型超时'));
+
+    await run();
+
+    expect((await snap(id)).date).toBe(TODAY);
+    expect(await lastLog()).toEqual({ status: 2, tasks_created: 0, tasks_updated: 1 });
+  });
+
+  it('补排和挪动同一晚发生：tasks_created 和 tasks_updated 各记各的', async () => {
+    await insertTask(userId, { level: 2, title: '月目标', date: TODAY, start: null, end: null, minutes: null });
+    const id = await insertTask(userId, {});
+    llmInvoke.mockResolvedValue({
+      content: JSON.stringify([{ title: '晨读', period_start: D24, start_time: '07:00', end_time: '08:00', estimated_duration_min: 60, level: 4 }]),
+    });
+
+    await run();
+
+    expect((await snap(id)).date).toBe(TODAY);
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 1, tasks_updated: 1 });
+  });
 });
 
 afterAll(async () => {
