@@ -5,8 +5,11 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
+  Index,
 } from 'typeorm';
 
+// 全库至多一个测试账户；迁移 2026-12-22-test-account.sql 在线上建同名索引
+@Index('uq_users_single_test_account', ['isTest'], { unique: true, where: '"is_test" = true' })
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('increment', { type: 'bigint' })
@@ -86,6 +89,10 @@ export class User {
   // 1 = 正常, 2 = 已注销, 3 = 已封禁
   @Column({ type: 'smallint', default: 1 })
   status: number;
+
+  // 测试账户：没有邮箱和密码，只能经 POST /test-account/switch 进入
+  @Column({ name: 'is_test', type: 'boolean', default: false })
+  isTest: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
