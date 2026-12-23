@@ -4,7 +4,7 @@ import type {
   PluginProvider, PluginManifest, PluginCapability, PluginUserContext,
   PluginActionRequest, PluginAudience,
 } from '../plugin.types';
-import type { GoalPlan } from './plan-file';
+import type { GoalPlan, GoalPlanStage } from './plan-file';
 import { GOAL_PLAN_TEXTS, formatStageTitle, same } from './goal-plan.texts';
 
 function buildDescription(plan: GoalPlan): string {
@@ -90,11 +90,62 @@ export class GoalPlanProvider implements PluginProvider {
   }
 
   async getPage(ctx: PluginUserContext, name: string): Promise<unknown> {
-    // 在 Task 3.3 实现；此处先返回 empty 页
-    return {
-      title: this.plan.name,
-      blocks: [{ type: 'empty', title: name === 'home' ? '' : '页面不存在' }],
-    };
+    if (name !== 'home') {
+      return {
+        title: this.plan.name,
+        blocks: [{ type: 'empty', title: '页面不存在' }],
+      };
+    }
+    const { plan } = this;
+    const lang = plan.language;
+    const blocks: unknown[] = [];
+
+    // 1. 简介
+    blocks.push({ type: 'text', text: plan.intro });
+
+    // 2. 怎么开始
+    blocks.push({ type: 'section', title: lang === 'zh' ? '怎么开始' : 'How to start' });
+    blocks.push({ type: 'text', text: plan.description });
+
+    // 3. 各阶段
+    let cumulativeWeeks = 0;
+    for (const stage of plan.stages) {
+      const weekFrom = cumulativeWeeks + 1;
+      const weekTo = cumulativeWeeks + stage.weeks;
+      cumulativeWeeks = weekTo;
+
+      // 阶段标题 section
+      blocks.push({ type: 'section', title: formatStageTitle(weekFrom, weekTo, stage.name, lang) });
+
+      // 练习 card_list
+      const practiceBody = (p: GoalPlanStage['practices'][0]) =>
+        lang === 'zh'
+          ? `每周 ${p.timesPerWeek} 次，每次 ${p.minutes} 分钟\n${p.howTo}`
+          : `${p.timesPerWeek}× a week, ${p.minutes} min\n${p.howTo}`;
+      blocks.push({
+        type: 'card_list',
+        items: stage.practices.map(p => ({ title: p.title, body: practiceBody(p) })),
+      });
+
+      // 结束标准
+      blocks.push({ type: 'text', text: stage.outcome });
+
+      // 参考链接（如果有）
+      if (stage.links.length > 0) {
+        blocks.push({
+          type: 'card_list',
+          items: stage.links.map(l => ({ title: l.label, link: { url: l.url } })),
+        });
+      }
+    }
+
+    // 4. 适合谁 / 不适合谁
+    blocks.push({ type: 'section', title: lang === 'zh' ? '适合谁' : 'Good for' });
+    blocks.push({ type: 'text', text: plan.fitFor.map(f => `• ${f}`).join('\n') });
+    blocks.push({ type: 'section', title: lang === 'zh' ? '不适合谁' : 'Not for' });
+    blocks.push({ type: 'text', text: plan.notFitFor.map(f => `• ${f}`).join('\n') });
+
+    return { title: plan.name, blocks };
   }
 
   async handleAction(_ctx: PluginUserContext, _req: PluginActionRequest): Promise<unknown> {

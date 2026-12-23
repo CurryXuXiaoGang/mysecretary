@@ -190,6 +190,77 @@ describe('GoalPlanProvider: handleAction', () => {
   });
 });
 
+// ─── Task 3.3: 插件页 ────────────────────────────────────────────────────────
+
+describe('GoalPlanProvider: getPage', () => {
+  let provider: GoalPlanProvider;
+  beforeEach(() => { provider = new GoalPlanProvider(plan); });
+
+  it('home 页面通过 validatePage', async () => {
+    const page = await provider.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+  });
+
+  it('非 home 页面返回 empty 积木且通过 validatePage', async () => {
+    const page = await provider.getPage(makeCtx(), 'other');
+    expect(() => validatePage(page)).not.toThrow();
+    expect(JSON.stringify(page)).toContain('empty');
+  });
+
+  it('home 页面第一个 block 是 text（简介）', async () => {
+    const page = await provider.getPage(makeCtx(), 'home') as any;
+    expect(page.blocks[0].type).toBe('text');
+    expect(page.blocks[0].text).toBe('12 周每天十几二十分钟，说得清楚、有条理');
+  });
+
+  it('home 页面有"怎么开始"section', async () => {
+    const page = await provider.getPage(makeCtx(), 'home') as any;
+    const sections: string[] = page.blocks.filter((b: any) => b.type === 'section').map((b: any) => b.title);
+    expect(sections).toContain('怎么开始');
+  });
+
+  it('home 页面阶段组标题正确（第 1–3 周 · 开口与声音 等）', async () => {
+    const page = await provider.getPage(makeCtx(), 'home') as any;
+    const sections: string[] = page.blocks.filter((b: any) => b.type === 'section').map((b: any) => b.title);
+    expect(sections).toContain('第 1–3 周 · 开口与声音');
+    expect(sections).toContain('第 4–6 周 · 结构与逻辑');
+    expect(sections).toContain('第 7–9 周 · 场景实战');
+    expect(sections).toContain('第 10–12 周 · 感染力与迁移');
+  });
+
+  it('home 页面有"适合谁"和"不适合谁"section', async () => {
+    const page = await provider.getPage(makeCtx(), 'home') as any;
+    const sections: string[] = page.blocks.filter((b: any) => b.type === 'section').map((b: any) => b.title);
+    expect(sections).toContain('适合谁');
+    expect(sections).toContain('不适合谁');
+  });
+
+  it('home 页面顺序：简介 → 怎么开始 → 四阶段 → 适合谁 → 不适合谁', async () => {
+    const page = await provider.getPage(makeCtx(), 'home') as any;
+    const sectionIndices = page.blocks
+      .map((b: any, i: number) => b.type === 'section' ? { title: b.title, i } : null)
+      .filter(Boolean) as { title: string; i: number }[];
+    const idx = (title: string) => sectionIndices.find(s => s.title === title)?.i ?? -1;
+    expect(idx('怎么开始')).toBeLessThan(idx('第 1–3 周 · 开口与声音'));
+    expect(idx('第 1–3 周 · 开口与声音')).toBeLessThan(idx('第 4–6 周 · 结构与逻辑'));
+    expect(idx('第 4–6 周 · 结构与逻辑')).toBeLessThan(idx('第 7–9 周 · 场景实战'));
+    expect(idx('第 7–9 周 · 场景实战')).toBeLessThan(idx('第 10–12 周 · 感染力与迁移'));
+    expect(idx('第 10–12 周 · 感染力与迁移')).toBeLessThan(idx('适合谁'));
+    expect(idx('适合谁')).toBeLessThan(idx('不适合谁'));
+  });
+
+  it('home 页面链接地址都是 https', async () => {
+    const page = await provider.getPage(makeCtx(), 'home') as any;
+    const json = JSON.stringify(page);
+    // 找出所有 url 字段
+    const urls = [...json.matchAll(/"url":"([^"]+)"/g)].map(m => m[1]);
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(url).toMatch(/^https:\/\//);
+    }
+  });
+});
+
 // ─── GoalPlanCatalog ─────────────────────────────────────────────────────────
 
 describe('GoalPlanCatalog', () => {
