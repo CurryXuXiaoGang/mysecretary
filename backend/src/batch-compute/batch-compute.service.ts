@@ -11,6 +11,7 @@ import { LlmService } from '../chat/llm.service';
 import { buildManualSlots, overlapsManual } from './manual-task-conflict';
 import { buildPlannedDays } from './planned-days';
 import { buildScheduleSystemPrompt } from './schedule-prompt';
+import { todayCN } from '../common/date.util';
 
 interface BatchState {
   userId: string;
@@ -57,9 +58,12 @@ export class BatchComputeService {
 
   async runForUser(user: User): Promise<void> {
     const startTime = Date.now();
-    const runDate = new Date().toISOString().split('T')[0];
-    const windowStart = runDate;
-    const windowEnd = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+    const windowStart = todayCN('Asia/Shanghai');
+    const runDate = windowStart;
+    const windowEnd = (() => {
+      const [y, m, d] = windowStart.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d + 30)).toISOString().slice(0, 10);
+    })();
 
     const graph = this.buildGraph();
     const initialState: BatchState = {

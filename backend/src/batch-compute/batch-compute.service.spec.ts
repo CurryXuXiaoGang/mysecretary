@@ -29,10 +29,6 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
     const fakeLlmService = { llm: { invoke: async () => ({ content: JSON.stringify(llmOutput) }) } };
     service = new BatchComputeService(ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog), fakeLlmService as never);
   });
-  afterAll(async () => {
-    await destroyTestDataSource(ds);
-  });
-
   const insertTask = async (user: string, over: Record<string, unknown> = {}) => {
     const t = { level: 4, title: '手动任务', date: DAY, start: '10:00', end: '11:00', source: 1, status: 1, ...over };
     return String(
@@ -246,4 +242,49 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
     expect(lines.some((l) => l.includes(`用户 ${userId}`) && l.includes('丢弃 4 个'))).toBe(true);
     expect(lines.some((l) => l.includes(`用户 ${userId}`) && l.includes('跳过 2 个'))).toBe(true);
   });
+});
+
+describe.skipIf(!ds)('夜间排期：窗口起点按上海日期（Task 6.1）', () => {
+  let u6userId: string;
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
+    u6userId = String(
+      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('tz@example.com', 'h') RETURNING id`))[0].id,
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('北京时间 2026-11-01 02:00（UTC 10-31 18:00）运行，window_start = 2026-11-01，window_end = 2026-12-01', async () => {
+    // UTC 2026-10-31T18:00:00Z = 北京时间 2026-11-01 02:00:00
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-31T18:00:00.000Z'));
+
+    const fakeLlm = { llm: { invoke: async () => ({ content: '[]' }) } };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User),
+      ds!.getRepository(Task),
+      ds!.getRepository(BatchComputeLog),
+      fakeLlm as never,
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: u6userId });
+    await svc.runForUser(user);
+
+    const log = (
+      await ds!.query(
+        'SELECT window_start::text, window_end::text FROM batch_compute_logs WHERE user_id = $1',
+        [u6userId],
+      )
+    )[0];
+    expect(log.window_start).toBe('2026-11-01');
+    expect(log.window_end).toBe('2026-12-01');
+  });
+});
+
+afterAll(async () => {
+  await destroyTestDataSource(ds);
 });
