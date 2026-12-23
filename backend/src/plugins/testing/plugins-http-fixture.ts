@@ -29,6 +29,7 @@ import { PluginRuntime } from '../plugin-runtime';
 import { PluginChatBridge } from '../plugin-chat.bridge';
 import { PLUGIN_PROVIDERS, type PluginProvider } from '../plugin.types';
 import { PluginsController } from '../plugins.controller';
+import { UserPluginsController } from '../recipes/user-plugins.controller';
 import { PluginConnectionService } from '../plugin-connection.service';
 import { PLUGIN_TOKEN_CRYPTO } from '../token-crypto';
 
@@ -61,7 +62,7 @@ export async function createPluginsApp(
   const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
     imports: [JwtModule.register({})],
-    controllers: [PluginsController],
+    controllers: [PluginsController, UserPluginsController],
     providers: [
       PluginRegistry,
       PluginDirectory,

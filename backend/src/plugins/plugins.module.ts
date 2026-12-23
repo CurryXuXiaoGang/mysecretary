@@ -43,6 +43,7 @@ import { PluginRecord } from './recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './recipes/entities/plugin-daily-content.entity';
 import { RecipeRecordsService } from './recipes/recipe-records.service';
 import { UserPluginsService } from './recipes/user-plugins.service';
+import { UserPluginsController } from './recipes/user-plugins.controller';
 import { RECIPE_CHAT_MODEL } from './recipes/recipe-model';
 
 // 模块内部的候选来源令牌；外部不使用
@@ -65,7 +66,7 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
     BillingModule,
     TestAccountOwnersModule,
   ],
-  controllers: [PluginsController, PluginOAuthController],
+  controllers: [PluginsController, PluginOAuthController, UserPluginsController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
