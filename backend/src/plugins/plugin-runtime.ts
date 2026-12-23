@@ -7,7 +7,7 @@ import {
   PluginOutputError,
   type PluginPage, type PluginActionResult, type PluginChatCard, type PluginCardRecord,
 } from './plugin-output';
-import { pick, type CapabilityResult, type PluginActionRequest, type PluginCapability, type PluginProvider, type PluginUserContext } from './plugin.types';
+import { pick, audienceOf, type CapabilityResult, type PluginActionRequest, type PluginCapability, type PluginProvider, type PluginUserContext } from './plugin.types';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { PluginRegistry } from './plugin-registry';
 import { currentLanguage } from '../i18n/language-context';
@@ -44,11 +44,11 @@ export class PluginRuntime {
 
   async installedProviders(user: User): Promise<PluginProvider[]> {
     const installedIds = await this.installations.installedIds(user.id);
-    return this.registry.availableTo(user.id, user.isTest === true).filter(p => installedIds.has(p.manifest.id));
+    return this.registry.availableTo(audienceOf(user), user.isTest === true).filter(p => installedIds.has(p.manifest.id));
   }
 
   async getPage(user: User, pluginId: string, name: string): Promise<PluginPage> {
-    const provider = this.registry.getAvailable(pluginId, user.id, user.isTest === true); // 不存在抛 PluginNotFoundError
+    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true); // 不存在抛 PluginNotFoundError
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
@@ -71,7 +71,7 @@ export class PluginRuntime {
   }
 
   async handleAction(user: User, pluginId: string, req: PluginActionRequest): Promise<PluginActionResult> {
-    const provider = this.registry.getAvailable(pluginId, user.id, user.isTest === true);
+    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true);
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }

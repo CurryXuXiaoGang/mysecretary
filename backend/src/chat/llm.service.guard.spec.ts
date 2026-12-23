@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
 import { AIMessageChunk, HumanMessage } from '@langchain/core/messages';
 import { LlmService, claimsTaskChange } from './llm.service';
+import { correctionPrompt } from './claim-guard';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
 import { tool } from '@langchain/core/tools';
@@ -637,5 +638,19 @@ describe('LlmService.streamChat：插件工具失败后声称办好的护栏', (
     expect(invokeCalls).toHaveLength(3); // 1=原始调用 2=工具之后 3=纠正之后
     const correction = String((invokeCalls[2][invokeCalls[2].length - 1] as { content: unknown }).content);
     expect(correction).toContain('你这一轮只查询了任务');
+  });
+});
+
+describe('纠正提示：方案预览句出现在正确位置', () => {
+  it('zh CORRECTION_PROMPTS 含预览例外句', () => {
+    expect(correctionPrompt('zh')).toContain(
+      '如果你是在给预览、等用户确认，就重新给预览，不要说排好了，也不要建任务。',
+    );
+  });
+
+  it('en CORRECTION_PROMPTS 含预览例外句', () => {
+    expect(correctionPrompt('en')).toContain(
+      "If you were giving a preview and waiting for the user to confirm, give the preview again — don't say it's scheduled and don't create any tasks.",
+    );
   });
 });

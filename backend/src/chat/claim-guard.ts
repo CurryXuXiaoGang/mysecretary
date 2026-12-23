@@ -135,14 +135,18 @@ const CORRECTION_PROMPTS: Record<Language, string> = {
     '请现在这样做：如果用户是要安排、修改、删除任务，立刻调用 create_task / decompose_task / update_task / delete_task 真正完成，成功之后再回复；' +
     '如果用户是要撤销上一次修改，调用 undo_last_change 回退，成功之后再回复；' +
     '如果用户是要记笔记（比如记到飞书），调用对应插件的能力，成功之后再回复；' +
-    '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。不要重复你上一条的内容。' +
+    '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。' +
+    '如果你是在给预览、等用户确认，就重新给预览，不要说排好了，也不要建任务。' +
+    '不要重复你上一条的内容。' +
     '如果是插件的能力没有办成，如实告诉用户没有办成，不要改用任务工具代替。',
   en:
     '(System notice) You said the task was done without calling any tool, but nothing was actually created, changed, deleted or undone. ' +
     'Do this now: if the user wants to schedule, change or delete tasks, call create_task / decompose_task / update_task / delete_task right away and reply only after it succeeds; ' +
     'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
     "if the user wants to save a note (e.g. to Feishu), call that plugin's capability and reply only after it succeeds; " +
-    'if the user is only asking, call query_tasks first and then answer truthfully. Do not repeat your previous message. ' +
+    'if the user is only asking, call query_tasks first and then answer truthfully. ' +
+    "If you were giving a preview and waiting for the user to confirm, give the preview again — don't say it's scheduled and don't create any tasks. " +
+    'Do not repeat your previous message. ' +
     "If a plugin's capability didn't succeed, tell the user truthfully that it wasn't done — don't use task tools instead. Reply in English.",
 };
 
@@ -151,12 +155,16 @@ const LOOKUP_CORRECTION_PROMPTS: Record<Language, string> = {
     '（系统提醒）你这一轮只查询了任务，没有成功调用创建、修改、删除或撤销任务的工具，就说事情已经办好了，但任务并没有变化。' +
     '请现在这样做：如果用户是要删除、修改或安排任务，用查到的任务编号立刻调用 delete_task / update_task / create_task / decompose_task 真正完成，成功之后再回复；' +
     '如果用户是要撤销上一次修改，调用 undo_last_change，成功之后再回复；' +
-    '如果其实没有可以操作的任务，就如实说明。不要重复你上一条的内容。',
+    '如果其实没有可以操作的任务，就如实说明。' +
+    '如果你是在给预览、等用户确认，就重新给预览，不要说排好了，也不要建任务。' +
+    '不要重复你上一条的内容。',
   en:
     '(System notice) This turn you only looked tasks up — no create_task / update_task / delete_task / decompose_task / undo_last_change call succeeded — yet you said the change was done, so nothing actually changed. ' +
     'Do this now: if the user wants to delete, change or schedule tasks, call delete_task / update_task / create_task / decompose_task right away with the task id you found, and reply only after it succeeds; ' +
     'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
-    'if there is genuinely nothing to act on, say so plainly. Do not repeat your previous message. Reply in English.',
+    'if there is genuinely nothing to act on, say so plainly. ' +
+    "If you were giving a preview and waiting for the user to confirm, give the preview again — don't say it's scheduled and don't create any tasks. " +
+    'Do not repeat your previous message. Reply in English.',
 };
 
 const HONEST_FAILURE_TEXTS: Record<Language, string> = {

@@ -2,11 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { PluginRegistry } from './plugin-registry';
 import { PluginNotFoundError } from './plugin-errors';
 import { FakePluginProvider } from './testing/fake-plugin';
+import type { PluginAudience } from './plugin.types';
 import type { TestAccountOwners } from '../test-account/test-account-owners';
 
 const ownersOf = (...ids: string[]) => ({ all: () => ids, includes: (id: string) => ids.includes(id) }) as unknown as TestAccountOwners;
-const listed = (...allowed: string[]) => (id: string) => allowed.includes(id);
-const idsFor = (registry: PluginRegistry, userId: string, isTest: boolean) => registry.availableTo(userId, isTest).map((p) => p.manifest.id);
+const listed = (...allowed: string[]) => (audience: PluginAudience) => allowed.includes(audience.userId);
+const audience = (userId: string, language: 'zh' | 'en' = 'zh'): PluginAudience => ({ userId, language });
+const idsFor = (registry: PluginRegistry, userId: string, isTest: boolean, language: 'zh' | 'en' = 'zh') =>
+  registry.availableTo(audience(userId, language), isTest).map((p) => p.manifest.id);
 
 describe('PluginRegistry：测试账户能看到主人名单里任一人能看到的插件', () => {
   it('主人在插件的名单里：测试账户能看到，名单外的普通用户看不到', () => {
@@ -41,10 +44,17 @@ describe('PluginRegistry：测试账户能看到主人名单里任一人能看�
     expect(idsFor(new PluginRegistry([feishu]), '999', true)).toEqual([]);
   });
 
+  it('按语言放行的插件（拆解方案）：测试账户按自己的语言判断，和主人的编号无关', () => {
+    const englishOnly = new FakePluginProvider({ id: 'plan-en', isAvailableToFn: (a: PluginAudience) => a.language === 'en' });
+    const registry = new PluginRegistry([englishOnly], ownersOf('10'));
+    expect(idsFor(registry, '999', true, 'en')).toEqual(['plan-en']);
+    expect(idsFor(registry, '999', true, 'zh')).toEqual([]);
+  });
+
   it('getAvailable：对测试账户可见时返回，不可见时抛 PluginNotFoundError', () => {
     const feishu = new FakePluginProvider({ id: 'feishu-like', isAvailableToFn: listed('10') });
     const registry = new PluginRegistry([feishu], ownersOf('10'));
-    expect(registry.getAvailable('feishu-like', '999', true).manifest.id).toBe('feishu-like');
-    expect(() => registry.getAvailable('feishu-like', '999', false)).toThrow(PluginNotFoundError);
+    expect(registry.getAvailable('feishu-like', audience('999'), true).manifest.id).toBe('feishu-like');
+    expect(() => registry.getAvailable('feishu-like', audience('999'), false)).toThrow(PluginNotFoundError);
   });
 });

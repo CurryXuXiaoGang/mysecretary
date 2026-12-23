@@ -75,6 +75,10 @@ erDiagram
 | `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期不再修改已有任务 |
 | `source_message_id` | 来自哪条聊天消息 |
 | `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
+| `plan_id` | 目标绑定的方案编号（`varchar(40)`，可空）；日级任务不使用 |
+| `plan_start_stage` | 起步阶段序号（`smallint`，可空，从 1 起）；与 `plan_id` 一起记录，日级任务不使用 |
+| `plan_started_on` | 方案开始日期（`date`，可空，`YYYY-MM-DD`）；按用户时区的建目标当天填入 |
+| `plan_practice` | 练习代号（`varchar(40)`，可空）；仅日级任务使用，按方案生成时记下，夜间排期据此计数 |
 
 索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
 

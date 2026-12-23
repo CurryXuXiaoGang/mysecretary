@@ -10,6 +10,7 @@ import type {
   CapabilityResult,
   PluginActionRequest,
   PluginAccount,
+  PluginAudience,
 } from '../plugin.types';
 import type { FeishuClient, FeishuNote } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
@@ -382,8 +383,8 @@ export class FeishuNotesProvider implements PluginProvider {
     }
   }
 
-  isAvailableTo(userId: string): boolean {
-    return this.cfg.allowedUserIds.some(id => id === userId);
+  isAvailableTo(audience: PluginAudience): boolean {
+    return this.cfg.allowedUserIds.some(id => id === audience.userId);
   }
 
   async getPage(ctx: PluginUserContext, _name: string): Promise<unknown> {

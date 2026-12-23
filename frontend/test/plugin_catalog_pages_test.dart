@@ -62,6 +62,7 @@ PluginSummary makePluginSummary({
   String intro = '每天精选 AI 资讯',
   bool needsAccount = false,
   bool installed = false,
+  String kind = 'plugin',
 }) =>
     PluginSummary(
       id: id,
@@ -71,9 +72,10 @@ PluginSummary makePluginSummary({
       needsAccount: needsAccount,
       hasDailyCard: true,
       installed: installed,
+      kind: kind,
     );
 
-Map<String, dynamic> makeDetailJson({bool installed = false}) => {
+Map<String, dynamic> makeDetailJson({bool installed = false, String kind = 'plugin'}) => {
   'id': 'ai-news',
   'name': '每日AI新闻',
   'intro': '每天精选 AI 资讯',
@@ -81,6 +83,7 @@ Map<String, dynamic> makeDetailJson({bool installed = false}) => {
   'needsAccount': false,
   'hasDailyCard': true,
   'installed': installed,
+  'kind': kind,
   'description': '每天用 AI 为你精选最新的人工智能资讯。',
   'dataLocation': '摘要存在你的账号里，原文在各新闻网站上。',
   'willDo': ['查看今日 AI 新闻'],
@@ -96,28 +99,50 @@ void main() {
     ApiService().init(httpClientAdapter: http);
   });
 
+  Future<void> pumpList(
+    WidgetTester tester,
+    List<PluginSummary> plugins, {
+    Locale locale = testZh,
+  }) async {
+    final fake = _FakePluginsNotifier(plugins);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [pluginsProvider.overrideWith((_) => fake)],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginListPage(),
+          locale: locale,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpDetail(
+    WidgetTester tester,
+    List<PluginSummary> plugins, {
+    Map<String, dynamic>? detailJson,
+    _FakePluginsNotifier? fakeNotifier,
+    Locale locale = testZh,
+  }) async {
+    http.body = detailJson ?? makeDetailJson();
+    final fake = fakeNotifier ?? _FakePluginsNotifier(plugins);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [pluginsProvider.overrideWith((_) => fake)],
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: const PluginDetailPage(pluginId: 'ai-news'),
+          locale: locale,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
   // ——— PluginListPage ———
 
   group('PluginListPage', () {
-    Future<void> pumpList(
-      WidgetTester tester,
-      List<PluginSummary> plugins, {
-      Locale locale = testZh,
-    }) async {
-      final fake = _FakePluginsNotifier(plugins);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [pluginsProvider.overrideWith((_) => fake)],
-          child: testMaterialApp(
-            theme: AppTheme.light,
-            home: const PluginListPage(),
-            locale: locale,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('英文界面：列表页的固定文字是英文', (tester) async {
       AppLanguage.current = 'en';
       addTearDown(() => AppLanguage.current = 'zh');
@@ -177,28 +202,6 @@ void main() {
   // ——— PluginDetailPage ———
 
   group('PluginDetailPage', () {
-    Future<void> pumpDetail(
-      WidgetTester tester,
-      List<PluginSummary> plugins, {
-      Map<String, dynamic>? detailJson,
-      _FakePluginsNotifier? fakeNotifier,
-      Locale locale = testZh,
-    }) async {
-      http.body = detailJson ?? makeDetailJson();
-      final fake = fakeNotifier ?? _FakePluginsNotifier(plugins);
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [pluginsProvider.overrideWith((_) => fake)],
-          child: testMaterialApp(
-            theme: AppTheme.light,
-            home: const PluginDetailPage(pluginId: 'ai-news'),
-            locale: locale,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
-
     testWidgets('英文界面：详情页三块标题和按钮是英文', (tester) async {
       AppLanguage.current = 'en';
       addTearDown(() => AppLanguage.current = 'zh');
@@ -273,6 +276,18 @@ void main() {
       expect(find.text('打开'), findsOneWidget);
     });
 
+    testWidgets('方案插件的卸载确认说明不会删除已经排好的任务', (tester) async {
+      final plugins = [makePluginSummary(installed: true, kind: 'plan', name: '表达力 12 周')];
+      await pumpDetail(tester, plugins,
+          detailJson: makeDetailJson(installed: true, kind: 'plan'));
+
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排'), findsOneWidget);
+      expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsNothing);
+    });
+
     testWidgets('确认卸载后按钮变回"安装"', (tester) async {
       final plugins = [makePluginSummary(installed: true)];
       final fake = _FakePluginsNotifier(plugins);
@@ -287,6 +302,46 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('安装'), findsOneWidget);
+    });
+  });
+
+  // ——— 方案标签 ———
+
+  group('方案标签', () {
+    testWidgets('列表页：kind=plan 时显示"方案"标签', (tester) async {
+      await pumpList(tester, [makePluginSummary(kind: 'plan', name: '表达力 12 周')]);
+      expect(find.text('方案'), findsOneWidget);
+      expect(find.text('表达力 12 周'), findsOneWidget);
+    });
+
+    testWidgets('列表页：kind=plugin 时不显示"方案"标签', (tester) async {
+      await pumpList(tester, [makePluginSummary(kind: 'plugin')]);
+      expect(find.text('方案'), findsNothing);
+    });
+
+    testWidgets('详情页：kind=plan 时标题下方显示"方案"标签', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(kind: 'plan', name: '表达力 12 周')],
+        detailJson: makeDetailJson(kind: 'plan'),
+      );
+      expect(find.text('方案'), findsOneWidget);
+    });
+
+    testWidgets('详情页：kind=plugin 时不显示"方案"标签', (tester) async {
+      await pumpDetail(tester, [makePluginSummary(kind: 'plugin')]);
+      expect(find.text('方案'), findsNothing);
+    });
+
+    testWidgets('英文界面：kind=plan 列表页显示 Plan 标签', (tester) async {
+      AppLanguage.current = 'en';
+      addTearDown(() => AppLanguage.current = 'zh');
+      await pumpList(
+        tester,
+        [makePluginSummary(kind: 'plan', name: 'Expression 12W')],
+        locale: testEn,
+      );
+      expect(find.text('Plan'), findsOneWidget);
     });
   });
 }

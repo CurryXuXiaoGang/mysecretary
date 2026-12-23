@@ -50,7 +50,8 @@ class PluginsManagePage extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l.pluginUninstallTitle(plugin.name)),
-        content: Text(l.pluginUninstallConfirm),
+        // 方案插件不保存数据，排好的任务是用户自己的，卸载不删
+        content: Text(plugin.isPlan ? l.pluginUninstallConfirmPlan : l.pluginUninstallConfirm),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false), child: Text(l.commonCancel)),

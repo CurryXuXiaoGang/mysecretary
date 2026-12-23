@@ -2204,11 +2204,23 @@ abstract class AppLocalizations {
   /// **'卸载后，这个插件为你保存的数据会被删除'**
   String get pluginUninstallConfirm;
 
+  /// No description provided for @pluginUninstallConfirmPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'卸载后不会删除已经排好的任务，之后按普通目标继续排'**
+  String get pluginUninstallConfirmPlan;
+
   /// No description provided for @pluginNeedsAccount.
   ///
   /// In zh, this message translates to:
   /// **'需要连接账号'**
   String get pluginNeedsAccount;
+
+  /// No description provided for @pluginKindPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'方案'**
+  String get pluginKindPlan;
 
   /// No description provided for @pluginDataLocation.
   ///

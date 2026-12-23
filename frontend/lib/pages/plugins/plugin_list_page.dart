@@ -46,6 +46,12 @@ class PluginListPage extends ConsumerWidget {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (plugin.isPlan)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
+                      child: Text(l.pluginKindPlan, style: AppText.micro.copyWith(color: c.textWeak)),
+                    ),
                   if (plugin.needsAccount)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

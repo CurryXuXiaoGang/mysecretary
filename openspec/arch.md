@@ -41,10 +41,10 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除；`/users/me` 带测试账户标记，测试账户不能注销 | `/users` | `test-account`（只读名单） |
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account` |
 | `tasks` | 四级任务查询、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
-| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 三节点）、运行日志；跳过测试账户 | 无 | `chat` |
+| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 三节点）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款；Apple IAP 验证 | `/billing` | - |
-| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；`plugins/ai-news/` 是每日AI新闻（读 S3、生成、扣点）；测试账户按主人名单派生可见的插件 | `/plugins` | `billing`、`test-account`（只读名单） |
+| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件 | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `auth`、`billing`；清空时用 `users` 的个人数据表清单 |
 | `legal` | 协议版本、同意记录；启动时灌入协议文本 | `/legal` | `users` |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |

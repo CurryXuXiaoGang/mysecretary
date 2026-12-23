@@ -20,14 +20,15 @@ import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
 
-PluginSummary _plugin({String id = 'ai-news'}) => PluginSummary(
+PluginSummary _plugin({String id = 'ai-news', String name = '每日AI新闻', String kind = 'plugin'}) => PluginSummary(
   id: id,
-  name: '每日AI新闻',
+  name: name,
   intro: '每天的 AI 新闻',
   icon: const PluginIcon(glyph: '新', color: '#F59E0B'),
   needsAccount: false,
   hasDailyCard: true,
   installed: true,
+  kind: kind,
 );
 
 class _FakePluginsNotifier extends PluginsNotifier {
@@ -94,6 +95,14 @@ void main() {
       await tester.tap(find.text('卸载'));
       await tester.pumpAndSettle();
       expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsOneWidget);
+    });
+
+    testWidgets('方案插件：卸载确认说明不会删除已经排好的任务', (tester) async {
+      await pumpManage(tester, [_plugin(id: 'plan-expression-12w', name: '表达力 12 周', kind: 'plan')]);
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      expect(find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排'), findsOneWidget);
+      expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsNothing);
     });
 
     testWidgets('取消卸载：不发出卸载请求', (tester) async {

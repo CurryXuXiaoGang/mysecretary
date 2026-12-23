@@ -1216,7 +1216,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Uninstalling deletes the data this plugin saved for you.';
 
   @override
+  String get pluginUninstallConfirmPlan =>
+      'Uninstalling won\'t delete tasks already scheduled. The goal will keep being scheduled as a regular goal.';
+
+  @override
   String get pluginNeedsAccount => 'Requires connecting an account';
+
+  @override
+  String get pluginKindPlan => 'Plan';
 
   @override
   String get pluginDataLocation => 'Where your data is stored';
