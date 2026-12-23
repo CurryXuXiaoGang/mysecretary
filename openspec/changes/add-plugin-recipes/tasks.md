@@ -1,7 +1,7 @@
 ## 1. 数据库
 
 - [x] 1.1 迁移和实体：新增 `backend/migrations/2026-12-24-user-plugins.sql`，建 `user_plugins`（`id varchar(10)` 主键、`user_id bigint`、`package jsonb`、`created_at`、`updated_at`，索引 `user_id`）、`plugin_records`（`id bigserial`、`user_id`、`plugin_id varchar(40)`、`day date`、`data jsonb`、`created_at`，索引 `(user_id, plugin_id, day desc)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`、`body text`、`settings_hash varchar(64)`、`created_at`），都用 `IF NOT EXISTS`；三个实体。验证：`cd backend && npx vitest run src/plugins/recipes/user-plugins.migration.spec.ts` 通过——三张表和索引存在，连续执行两次不报错
-- [ ] 1.2 注销清理：`account-purge.service.ts` 的清理列表加这三张表。验证：`npx vitest run src/users/account-purge.service.spec.ts` 新增用例通过——注销后这个用户在三张表里没有数据，其他用户的不受影响
+- [x] 1.2 注销清理：`account-purge.service.ts` 的清理列表加这三张表。验证：`npx vitest run src/users/account-purge.service.spec.ts` 新增用例通过——注销后这个用户在三张表里没有数据，其他用户的不受影响
 
 ## 2. 插件包
 

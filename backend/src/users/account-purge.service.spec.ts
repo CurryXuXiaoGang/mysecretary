@@ -8,7 +8,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets'] as const;
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content'] as const;
 const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
 
 describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
@@ -17,7 +17,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
+      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!);
   });
@@ -82,6 +82,20 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
     await ds!.query(
       `INSERT INTO plugin_feishu_notes_targets (user_id, app_token, table_id, table_url) VALUES ($1, 'tok', 'tid', 'https://example.com')`,
       [id],
+    );
+    // 自建插件相关数据
+    const pluginId = `u-${email.slice(0, 8)}`;
+    await ds!.query(
+      `INSERT INTO user_plugins (id, user_id, package) VALUES ($1, $2, '{"version":1}')`,
+      [pluginId, id],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_records (user_id, plugin_id, day, data) VALUES ($1, $2, '2026-12-24', '{"f1":"test"}')`,
+      [id, pluginId],
+    );
+    await ds!.query(
+      `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash) VALUES ($1, $2, '2026-12-24', 'body', 'hash64chars0000000000000000000000000000000000000000000000000000')`,
+      [id, pluginId],
     );
     return id;
   }
@@ -332,6 +346,33 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(await count('plugin_connections', legacy)).toBe(0);
       expect(await count('plugin_oauth_states', legacy)).toBe(0);
       expect(await count('plugin_feishu_notes_targets', legacy)).toBe(0);
+    });
+  });
+
+  // ---- 自建插件（Task 1.2 新增）----
+  describe('自建插件数据清理', () => {
+    it('Scenario 注销时一起清理：注销后 user_plugins / plugin_records / plugin_daily_content 里的数据全部删除，其他用户的不动', async () => {
+      const id = await seedUser('recipe-a@example.com');
+      const other = await seedUser('recipe-b@example.com');
+
+      await service.purgeUser(id);
+
+      expect(await count('user_plugins', id)).toBe(0);
+      expect(await count('plugin_records', id)).toBe(0);
+      expect(await count('plugin_daily_content', id)).toBe(0);
+      expect(await count('user_plugins', other)).toBe(1);
+      expect(await count('plugin_records', other)).toBe(1);
+      expect(await count('plugin_daily_content', other)).toBe(1);
+    });
+
+    it('补扫：已注销账号的自建插件数据也被清除', async () => {
+      const legacy = await seedUser('recipe-legacy@example.com', { status: 2 });
+
+      await service.purgeDeactivated();
+
+      expect(await count('user_plugins', legacy)).toBe(0);
+      expect(await count('plugin_records', legacy)).toBe(0);
+      expect(await count('plugin_daily_content', legacy)).toBe(0);
     });
   });
 });
