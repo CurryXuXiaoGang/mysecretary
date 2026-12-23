@@ -5,6 +5,7 @@ import '../models/task.dart';
 import '../services/api_service.dart';
 import '../services/calendar_service.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
+import '../services/test_mode.dart';
 
 class CalendarState {
   final DateTime selectedDate;
@@ -124,6 +125,8 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
 
   // 同步今天起 30 天内的所有任务到系统日历，返回同步条数（-1=失败）
   Future<int> syncToday() async {
+    // 测试模式：不写系统日历、不排通知，真实日历和提醒不受影响（user/test-account-mode）
+    if (TestMode.active) return 0;
     final tasks = await _fetchUpcoming();
     final reminders = _runReminders(tasks);
     var success = false;
@@ -153,6 +156,7 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
 
   // 用户勾选完成状态之后：只重取任务并重排通知，不同步系统日历，也不上报同步确认
   Future<void> refreshReminders() async {
+    if (TestMode.active) return;
     try {
       await _runReminders(await _fetchUpcoming());
     } catch (e) {
