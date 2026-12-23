@@ -43,7 +43,7 @@
   - 看最近：`{什么时候用}：给你看最近的记录`（英文 `{when}: shows your recent records`）
   - 让模型写：`{什么时候用}：按你写的提示词写一段`（英文 `{when}: writes a reply from your prompt`）
   - 建议任务：`{什么时候用}：给出几条建议任务，你同意后才建`（英文 `{when}: suggests tasks and creates them only after you agree`）
-  - 每日卡片：`每天第一次打开 App 时出一张卡片`（英文 `Shows a card the first time you open the app each day`）
+  - 每日卡片：`每天第一次打开聊天页时出一张卡片`（英文 `Shows a card the first time you open the chat each day`）
 - "它碰不到"：总是有 `你的任务和聊天记录`（英文 `Your tasks and chat history`）；有"建议任务"时再加 `不经你同意不会建任何任务`（英文 `It never creates a task without your agreement`）。
 - "数据存在哪"：有记录本时为 `你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。`（英文 `What you record in this plugin is stored in your account and deleted along with the plugin.`）；没有记录本时为 `这个插件不保存你的数据。`（英文 `This plugin doesn't store any of your data.`）。
 - 详细说明：一句话简介；用到模型（让模型写、建议任务、模型写的每日卡片）时后面另起一段 `用模型写的内容按用量扣点，和聊天一样；记一条、看记录不扣点。`（英文 `Content written by the model is charged by usage, the same as chat. Adding and viewing records is free.`）。
@@ -51,7 +51,7 @@
 #### Scenario: 生成"它会"
 
 - **WHEN** 插件包有一项"记一条"（什么时候用写的是"用户说喝了水时"）和一张用内容池的每日卡片
-- **THEN** 详情页"它会" SHALL 是两行："用户说喝了水时：记一条记录"和"每天第一次打开 App 时出一张卡片"，详细说明 SHALL NOT 有扣点那一段
+- **THEN** 详情页"它会" SHALL 是两行："用户说喝了水时：记一条记录"和"每天第一次打开聊天页时出一张卡片"，详细说明 SHALL NOT 有扣点那一段
 
 #### Scenario: 用到模型时写明扣点
 

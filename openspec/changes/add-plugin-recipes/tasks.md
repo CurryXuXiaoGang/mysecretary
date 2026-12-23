@@ -41,14 +41,14 @@
 ## 8. 前端
 
 - [ ] 8.1 模型和接口：`PluginSummary` 加 `mine`、`needsFix`；新增 `RecipeDraft`（与插件包同构的 `toJson`/`fromJson`）和 `BuilderInfo`；`ApiService` 加六个接口。验证：`cd frontend && flutter test test/plugin_models_test.dart test/plugin_api_test.dart` 新增用例通过
-- [ ] 8.2 列表和详情：`canCreate` 时列表页右上角"新建插件"；"我建的""需要修改"标签（ARB 中英文）；自建插件详情页加"编辑""删除"，删除用内联确认（"删除后，这个插件和它记下的内容都会删除"）。验证：`flutter test test/plugin_catalog_pages_test.dart` 新增用例通过；对照 design.md 线框 [F1] [F5]
-- [ ] 8.3 表单骨架和前两步：路由 `/plugins/new`、`/plugins/:id/edit`；`PluginBuilderPage` 按引导页的写法分七步；选模板、基本信息（颜色圆点、图标字输入、字数提示和本地预览）。验证：`flutter test test/plugin_builder_page_test.dart` 通过——选模板后预填正确；名字第 13 个字当场提示；对照线框 [F2]
-- [ ] 8.4 记录本、本事、每日卡片、插件页四步：字段编辑（类型、单位、选项）、本事编辑（做法、什么时候用、提示词、带最近几天记录）、每日卡片来源、插件页显示什么；每步本地预览；编辑时有记录的字段不能删、不能改类型（按后端返回的提示）。验证：同一测试文件新增用例通过；对照线框 [F3]
-- [ ] 8.5 预览和保存：最后一步调预览接口，四个标签页显示详情页、插件页、每日卡片、聊天例句；保存成功进详情页，失败显示后端给的原因。验证：同一测试文件新增用例通过；对照线框 [F4]
+- [ ] 8.2 列表和详情：`canCreate` 时列表页右上角"新建插件"；"我建的""需要修改"标签（ARB 中英文）；自建插件详情页加"编辑""删除"，删除用内联确认（"删除后，这个插件和它记下的内容都会删除"）；设置里的"已安装插件"页不改。验证：`flutter test test/plugin_catalog_pages_test.dart` 新增用例通过；对照 design.md 线框 [F1] 核对编号 1、2、3，线框 [F2] 核对编号 4、5、6
+- [ ] 8.3 表单骨架和前两步：路由 `/plugins/new`、`/plugins/:id/edit`；`PluginBuilderPage` 按引导页的写法分七步；选模板、基本信息（颜色圆点、图标字输入、字数提示和本地预览）。验证：`flutter test test/plugin_builder_page_test.dart` 通过——选模板后预填正确；名字第 13 个字当场提示；对照 design.md 线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 7、8、9
+- [ ] 8.4 记录本、本事、每日卡片、插件页四步：字段编辑（类型、单位、选项）、本事编辑（做法、什么时候用、提示词、带最近几天记录）、每日卡片来源、插件页显示什么；每步本地预览；编辑时有记录的字段不能删、不能改类型（按后端返回的提示）。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 10、11、12
+- [ ] 8.5 预览和保存：最后一步调预览接口，四个标签页显示详情页、插件页、每日卡片、聊天例句；保存成功进详情页，失败显示后端给的原因。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 13
 
 ## 9. 文档
 
-- [ ] 9.1 基线：`openspec/prd.md` 写明插件分官方插件和用户自建插件、自建插件先只开白名单；`openspec/arch.md` 的 `plugins` 职责加自建插件和记录本，红线加"作者提示词单独运行、没有工具"。验证：`grep -n "自建插件" openspec/prd.md openspec/arch.md` 都有结果
+- [ ] 9.1 基线：`openspec/prd.md` 写明插件分官方插件和用户自建插件、自建插件先只开白名单；`openspec/design.md` 第 3 节页面清单加 `/plugins/new`、`/plugins/:id/edit`，第 5 节插件界面约定加自建插件的入口、"我建的""需要修改"标签和编辑删除；`openspec/arch.md` 的 `plugins` 职责加自建插件和记录本，红线"插件拿不到任务"补"秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具"。验证：`grep -n "自建插件" openspec/prd.md openspec/design.md openspec/arch.md` 三个文件都有结果，`grep -n "/plugins/new" openspec/design.md` 有结果
 - [ ] 9.2 其他文档：`docs/database.md`（三张表）、`docs/architecture.md`（`PluginDirectory`、执行器）、`docs/agent-architecture.md`（自建插件的四种能力和建议任务规则）、`deploy/README.md`（迁移文件和 `user_plugins.allowed_user_ids`）。验证：`grep -n "plugin_records" docs/database.md`、`grep -n "allowed_user_ids" deploy/README.md`、`grep -n "suggest_tasks" docs/agent-architecture.md` 都有结果
 
 ## 10. 整体验证与上线
