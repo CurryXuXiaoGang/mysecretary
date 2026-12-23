@@ -675,5 +675,28 @@
   "pluginBuilderPreviewSampleToday": "今天",
   "pluginBuilderPreviewSampleYesterday": "昨天",
   "pluginBuilderPreviewSampleText": "示例",
-  "pluginBuilderPreviewSampleYes": "是"
+  "pluginBuilderPreviewSampleYes": "是",
+  "pluginBuilderFieldLabel": "字段名",
+  "pluginBuilderAppendOptionsHint": "再加几个选项（用逗号分开）",
+  "pluginBuilderAppendOption": "加上",
+  "pluginBuilderTooManyOptions": "最多 {max} 个选项",
+  "@pluginBuilderTooManyOptions": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderOptionTooLong": "每个选项最多 {max} 个字",
+  "@pluginBuilderOptionTooLong": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderRecentDaysTooMany": "最多 {max} 天",
+  "@pluginBuilderRecentDaysTooMany": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderTooManyPool": "最多 {max} 条",
+  "@pluginBuilderTooManyPool": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderPoolItemTooLong": "每条最多 {max} 个字",
+  "@pluginBuilderPoolItemTooLong": {
+    "placeholders": {"max": {"type": "int"}}
+  }
 }

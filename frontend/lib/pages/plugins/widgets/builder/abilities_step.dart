@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../../l10n/l10n_ext.dart';
 import '../../../../models/recipe_draft.dart';
 import '../../../../theme/app_theme.dart';
+import 'limit_decoration.dart';
 
 class AbilitiesStep extends StatefulWidget {
   const AbilitiesStep({
@@ -102,7 +104,6 @@ class _AbilitiesStepState extends State<AbilitiesStep> {
 }
 
 /// 单条本事卡片：StatefulWidget，所有文字输入 controller 在 initState 创建
-/// 不再接受 l / actionLabel 参数，直接在 build() 用 context.l10n
 class _AbilityCard extends StatefulWidget {
   const _AbilityCard({
     super.key,
@@ -150,7 +151,7 @@ class _AbilityCardState extends State<_AbilityCard> {
     super.dispose();
   }
 
-  String _actionLabel(RecipeAction a, dynamic l) => switch (a) {
+  String _actionLabel(RecipeAction a, AppLocalizations l) => switch (a) {
         RecipeAction.addRecord    => l.pluginBuilderActionAddRecord,
         RecipeAction.showRecent   => l.pluginBuilderActionShowRecent,
         RecipeAction.askModel     => l.pluginBuilderActionAskModel,
@@ -160,11 +161,12 @@ class _AbilityCardState extends State<_AbilityCard> {
   @override
   Widget build(BuildContext context) {
     final l           = context.l10n;
-    final c           = context.colors;
     final ability     = widget.ability;
     final needsRecord = widget.draft.hasRecord;
-    final whenMax     = widget.limits['when']    ?? 60;
-    final exampleMax  = widget.limits['example'] ?? 30;
+    final whenMax        = widget.limits['when']       ?? 60;
+    final exampleMax     = widget.limits['example']    ?? 30;
+    final promptMax      = widget.limits['prompt']     ?? 500;
+    final recentDaysMax  = widget.limits['recentDays'] ?? 31;
 
     return Card(
       child: Padding(
@@ -199,14 +201,11 @@ class _AbilityCardState extends State<_AbilityCard> {
             const SizedBox(height: 6),
             TextField(
               controller: _whenCtrl,
-              decoration: InputDecoration(
-                labelText: l.pluginBuilderWhen,
-                isDense: true,
-                helperText: _whenCtrl.text.length > whenMax
-                    ? l.pluginBuilderTooLong(whenMax)
-                    : null,
-                counterText: '${_whenCtrl.text.length}/$whenMax',
-                counterStyle: AppText.micro.copyWith(color: c.textWeak),
+              decoration: limitDecoration(
+                context,
+                label: l.pluginBuilderWhen,
+                length: _whenCtrl.text.length,
+                max: whenMax,
               ),
               onChanged: (v) {
                 ability.when = v;
@@ -217,14 +216,11 @@ class _AbilityCardState extends State<_AbilityCard> {
             const SizedBox(height: 6),
             TextField(
               controller: _exampleCtrl,
-              decoration: InputDecoration(
-                labelText: l.pluginBuilderExample,
-                isDense: true,
-                helperText: _exampleCtrl.text.length > exampleMax
-                    ? l.pluginBuilderTooLong(exampleMax)
-                    : null,
-                counterText: '${_exampleCtrl.text.length}/$exampleMax',
-                counterStyle: AppText.micro.copyWith(color: c.textWeak),
+              decoration: limitDecoration(
+                context,
+                label: l.pluginBuilderExample,
+                length: _exampleCtrl.text.length,
+                max: exampleMax,
               ),
               onChanged: (v) {
                 ability.example = v;
@@ -238,11 +234,17 @@ class _AbilityCardState extends State<_AbilityCard> {
               TextField(
                 controller: _promptCtrl,
                 maxLines: 3,
-                decoration: InputDecoration(
-                    labelText: l.pluginBuilderPrompt, isDense: true),
+                decoration: limitDecoration(
+                  context,
+                  label: l.pluginBuilderPrompt,
+                  length: _promptCtrl.text.length,
+                  max: promptMax,
+                  isDense: false,
+                ),
                 onChanged: (v) {
                   ability.prompt = v;
                   widget.onChanged(ability);
+                  setState(() {});  // refresh counter
                 },
               ),
             ],
@@ -257,11 +259,18 @@ class _AbilityCardState extends State<_AbilityCard> {
                     width: 60,
                     child: TextField(
                       controller: _recentDaysCtrl,
-                      decoration: const InputDecoration(isDense: true),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        helperText: (int.tryParse(_recentDaysCtrl.text) ?? 0) >
+                                recentDaysMax
+                            ? l.pluginBuilderRecentDaysTooMany(recentDaysMax)
+                            : null,
+                      ),
                       keyboardType: TextInputType.number,
                       onChanged: (v) {
                         ability.recentDays = int.tryParse(v) ?? 0;
                         widget.onChanged(ability);
+                        setState(() {});  // refresh validation
                       },
                     ),
                   ),

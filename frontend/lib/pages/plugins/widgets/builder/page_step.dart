@@ -1,19 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../../l10n/l10n_ext.dart';
 import '../../../../models/plugin_page.dart';
 import '../../../../models/recipe_draft.dart';
 import '../../../../theme/app_theme.dart';
 import '../plugin_block_view.dart';
+import 'limit_decoration.dart';
 
 class PageStep extends StatefulWidget {
   const PageStep({
     super.key,
     required this.draft,
+    this.limits = const {},          // optional；pageText 上限从 limits['pageText'] 取
     required this.onDraftChanged,
   });
 
   final RecipeDraft draft;
+  final Map<String, int> limits;
   final ValueChanged<RecipeDraft> onDraftChanged;
 
   @override
@@ -40,7 +43,7 @@ class _PageStepState extends State<PageStep> {
   void _emit() => widget.onDraftChanged(_draft);
 
   /// 构建一条样本记录卡片（title 是相对日期，body 由字段类型派生）
-  PluginCard _buildSampleCard(String title, dynamic l) {
+  PluginCard _buildSampleCard(String title, AppLocalizations l) {
     final parts = <String>[];
     for (final f in _draft.fields) {
       final lbl = f.label.isNotEmpty ? f.label : '—';
@@ -48,14 +51,14 @@ class _PageStepState extends State<PageStep> {
         case RecipeFieldType.number:
           parts.add('$lbl: 1${f.unit}');
         case RecipeFieldType.boolean:
-          parts.add('$lbl: ${l.pluginBuilderPreviewSampleYes as String}');
+          parts.add('$lbl: ${l.pluginBuilderPreviewSampleYes}');
         case RecipeFieldType.choice:
           final val = f.options.isNotEmpty
               ? f.options.first
-              : l.pluginBuilderPreviewSampleText as String;
+              : l.pluginBuilderPreviewSampleText;
           parts.add('$lbl: $val');
         case RecipeFieldType.text:
-          parts.add('$lbl: ${l.pluginBuilderPreviewSampleText as String}');
+          parts.add('$lbl: ${l.pluginBuilderPreviewSampleText}');
       }
     }
     return PluginCard(
@@ -65,7 +68,7 @@ class _PageStepState extends State<PageStep> {
   }
 
   /// 从草稿构建插件页预览积木
-  List<PluginBlock> _buildPreviewBlocks(dynamic l) {
+  List<PluginBlock> _buildPreviewBlocks(AppLocalizations l) {
     switch (_draft.page) {
       case RecipePageShow.none:
         return [];
@@ -73,8 +76,8 @@ class _PageStepState extends State<PageStep> {
         return [
           if (_draft.intro.isNotEmpty) TextBlock(text: _draft.intro),
           CardListBlock(items: [
-            _buildSampleCard(l.pluginBuilderPreviewSampleToday as String, l),
-            _buildSampleCard(l.pluginBuilderPreviewSampleYesterday as String, l),
+            _buildSampleCard(l.pluginBuilderPreviewSampleToday, l),
+            _buildSampleCard(l.pluginBuilderPreviewSampleYesterday, l),
           ]),
         ];
       case RecipePageShow.pool:
@@ -94,6 +97,7 @@ class _PageStepState extends State<PageStep> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l = context.l10n;
+    final pageTextMax = widget.limits['pageText'] ?? 500;
 
     final previewBlocks = _buildPreviewBlocks(l);
     final showPreview = _draft.page != RecipePageShow.none;
@@ -140,23 +144,25 @@ class _PageStepState extends State<PageStep> {
             TextField(
               controller: _textController,
               maxLines: 4,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-              ),
-              onChanged: (v) { _draft.pageText = v; _emit(); },
+              decoration: limitDecoration(
+                context,
+                length: _textController.text.length,
+                max: pageTextMax,
+                isDense: false,
+              ).copyWith(border: const OutlineInputBorder()),
+              onChanged: (v) { _draft.pageText = v; _emit(); setState(() {}); },
             ),
           ],
           // 底部本地预览：page != none 时显示 PluginBlocksView
+          // （ProviderScope 由外层 App 根或测试中的 ProviderScope 提供，这里不再嵌套）
           if (showPreview) ...[
             const SizedBox(height: 16),
             Text(l.pluginBuilderPreviewLabel,
                 style: AppText.captionStrong.copyWith(color: c.textSecondary)),
             const SizedBox(height: 8),
-            ProviderScope(
-              child: PluginBlocksView(
-                blocks: previewBlocks,
-                onAction: (_, {String? text}) async {},
-              ),
+            PluginBlocksView(
+              blocks: previewBlocks,
+              onAction: (_, {String? text}) async {},
             ),
           ],
         ],

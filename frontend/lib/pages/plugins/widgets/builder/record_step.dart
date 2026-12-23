@@ -2,6 +2,14 @@ import 'package:flutter/material.dart';
 import '../../../../l10n/l10n_ext.dart';
 import '../../../../models/recipe_draft.dart';
 import '../../../../theme/app_theme.dart';
+import 'limit_decoration.dart';
+
+/// Splits option text by half-width comma, full-width comma, and 顿号 (、).
+List<String> _splitOptions(String raw) => raw
+    .split(RegExp(r'[,，、]'))
+    .map((s) => s.trim())
+    .where((s) => s.isNotEmpty)
+    .toList();
 
 class RecordStep extends StatefulWidget {
   const RecordStep({
@@ -169,10 +177,25 @@ class _FieldRowState extends State<_FieldRow> {
   // key 非空且 DB 有记录 → 锁定类型切换和删除
   bool get _locked => widget.field.key != null && widget.hasRecords;
 
+  /// 选项数量或单项超长时显示的提示文字
+  String? _optionsHelperText(BuildContext context) {
+    final l = context.l10n;
+    final optMax = widget.limits['options'] ?? 6;
+    final optLabelMax = widget.limits['optionLabel'] ?? 8;
+    final opts = _splitOptions(_optionsCtrl.text);
+    if (opts.length > optMax) return l.pluginBuilderTooManyOptions(optMax);
+    if (opts.any((opt) => opt.length > optLabelMax)) {
+      return l.pluginBuilderOptionTooLong(optLabelMax);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l    = context.l10n;
     final field = widget.field;
+    final fieldLabelMax = widget.limits['fieldLabel'] ?? 8;
+    final unitMax = widget.limits['unit'] ?? 4;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(10),
@@ -183,11 +206,16 @@ class _FieldRowState extends State<_FieldRow> {
                 Expanded(
                   child: TextField(
                     controller: _labelCtrl,
-                    decoration: InputDecoration(
-                        labelText: l.pluginBuilderName, isDense: true),
+                    decoration: limitDecoration(
+                      context,
+                      label: l.pluginBuilderFieldLabel,
+                      length: _labelCtrl.text.length,
+                      max: fieldLabelMax,
+                    ),
                     onChanged: (v) {
                       field.label = v;
                       widget.onChanged(field);
+                      setState(() {});  // refresh counter
                     },
                   ),
                 ),
@@ -229,9 +257,17 @@ class _FieldRowState extends State<_FieldRow> {
               const SizedBox(height: 6),
               TextField(
                 controller: _unitCtrl,
-                decoration: InputDecoration(
-                    labelText: l.pluginBuilderUnit, isDense: true),
-                onChanged: (v) { field.unit = v; widget.onChanged(field); },
+                decoration: limitDecoration(
+                  context,
+                  label: l.pluginBuilderUnit,
+                  length: _unitCtrl.text.length,
+                  max: unitMax,
+                ),
+                onChanged: (v) {
+                  field.unit = v;
+                  widget.onChanged(field);
+                  setState(() {});  // refresh counter
+                },
               ),
             ],
             if (field.type == RecipeFieldType.choice) ...[
@@ -244,6 +280,7 @@ class _FieldRowState extends State<_FieldRow> {
                 const SizedBox(height: 4),
                 _AppendOptionsField(
                   existingOptions: field.options,
+                  limits: widget.limits,
                   onAppend: (newOpts) {
                     field.options = [...field.options, ...newOpts];
                     widget.onChanged(field);
@@ -253,14 +290,14 @@ class _FieldRowState extends State<_FieldRow> {
                 TextField(
                   controller: _optionsCtrl,
                   decoration: InputDecoration(
-                      labelText: l.pluginBuilderOptions, isDense: true),
+                    labelText: l.pluginBuilderOptions,
+                    isDense: true,
+                    helperText: _optionsHelperText(context),
+                  ),
                   onChanged: (v) {
-                    field.options = v
-                        .split(',')
-                        .map((s) => s.trim())
-                        .where((s) => s.isNotEmpty)
-                        .toList();
+                    field.options = _splitOptions(v);
                     widget.onChanged(field);
+                    setState(() {});  // refresh validation
                   },
                 ),
             ],
@@ -276,10 +313,12 @@ class _AppendOptionsField extends StatefulWidget {
   const _AppendOptionsField({
     required this.existingOptions,
     required this.onAppend,
+    required this.limits,
   });
 
   final List<String> existingOptions;
   final ValueChanged<List<String>> onAppend;
+  final Map<String, int> limits;
 
   @override
   State<_AppendOptionsField> createState() => _AppendOptionsFieldState();
@@ -289,36 +328,58 @@ class _AppendOptionsFieldState extends State<_AppendOptionsField> {
   final _ctrl = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    // 任何输入变化都触发重建（刷新 helperText 验证）
+    _ctrl.addListener(() => setState(() {}));
+  }
+
+  @override
   void dispose() {
     _ctrl.dispose();
     super.dispose();
   }
 
+  String? _helperText(BuildContext context) {
+    final l = context.l10n;
+    final optMax = widget.limits['options'] ?? 6;
+    final optLabelMax = widget.limits['optionLabel'] ?? 8;
+    final pending = _splitOptions(_ctrl.text);
+    if (widget.existingOptions.length + pending.length > optMax) {
+      return l.pluginBuilderTooManyOptions(optMax);
+    }
+    if (pending.any((opt) => opt.length > optLabelMax)) {
+      return l.pluginBuilderOptionTooLong(optLabelMax);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
     return Row(
       children: [
         Expanded(
           child: TextField(
             controller: _ctrl,
-            decoration: const InputDecoration(
-                hintText: '追加选项（逗号分隔）', isDense: true),
+            decoration: InputDecoration(
+              hintText: l.pluginBuilderAppendOptionsHint,
+              isDense: true,
+              helperText: _helperText(context),
+            ),
           ),
         ),
         TextButton(
           onPressed: () {
-            final newOpts = _ctrl.text
-                .split(',')
-                .map((s) => s.trim())
-                .where((s) =>
-                    s.isNotEmpty && !widget.existingOptions.contains(s))
+            final newOpts = _splitOptions(_ctrl.text)
+                .where((s) => !widget.existingOptions.contains(s))
                 .toList();
             if (newOpts.isNotEmpty) {
               widget.onAppend(newOpts);
               _ctrl.clear();
             }
           },
-          child: const Text('追加'),
+          child: Text(l.pluginBuilderAppendOption),
         ),
       ],
     );

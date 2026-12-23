@@ -675,5 +675,28 @@
   "pluginBuilderPreviewSampleToday": "Today",
   "pluginBuilderPreviewSampleYesterday": "Yesterday",
   "pluginBuilderPreviewSampleText": "Sample",
-  "pluginBuilderPreviewSampleYes": "Yes"
+  "pluginBuilderPreviewSampleYes": "Yes",
+  "pluginBuilderFieldLabel": "Field name",
+  "pluginBuilderAppendOptionsHint": "More options (comma-separated)",
+  "pluginBuilderAppendOption": "Add",
+  "pluginBuilderTooManyOptions": "At most {max} options",
+  "@pluginBuilderTooManyOptions": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderOptionTooLong": "Each option: at most {max} characters",
+  "@pluginBuilderOptionTooLong": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderRecentDaysTooMany": "At most {max} days",
+  "@pluginBuilderRecentDaysTooMany": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderTooManyPool": "At most {max} entries",
+  "@pluginBuilderTooManyPool": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderPoolItemTooLong": "Each entry: at most {max} characters",
+  "@pluginBuilderPoolItemTooLong": {
+    "placeholders": {"max": {"type": "int"}}
+  }
 }

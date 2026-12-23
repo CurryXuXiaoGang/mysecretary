@@ -1380,4 +1380,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderPreviewSampleYes => '是';
+
+  @override
+  String get pluginBuilderFieldLabel => '字段名';
+
+  @override
+  String get pluginBuilderAppendOptionsHint => '再加几个选项（用逗号分开）';
+
+  @override
+  String get pluginBuilderAppendOption => '加上';
+
+  @override
+  String pluginBuilderTooManyOptions(int max) {
+    return '最多 $max 个选项';
+  }
+
+  @override
+  String pluginBuilderOptionTooLong(int max) {
+    return '每个选项最多 $max 个字';
+  }
+
+  @override
+  String pluginBuilderRecentDaysTooMany(int max) {
+    return '最多 $max 天';
+  }
+
+  @override
+  String pluginBuilderTooManyPool(int max) {
+    return '最多 $max 条';
+  }
+
+  @override
+  String pluginBuilderPoolItemTooLong(int max) {
+    return '每条最多 $max 个字';
+  }
 }

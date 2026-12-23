@@ -497,4 +497,219 @@ void main() {
       expect(find.text('昨天'), findsOneWidget);
     });
   });
+
+  // ─── 修复轮 1：表单上限提示、全角逗号拆分、去掉多余 ProviderScope ──────────
+
+  group('DailyStep pool preview', () {
+    testWidgets('选内容池填两行后预览里出现第一行', (tester) async {
+      RecipeDraft draft = RecipeDraft()..daily = RecipeDailySource.pool;
+      await tester.pumpWidget(ProviderScope(
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: StatefulBuilder(
+            builder: (ctx, setS) => Scaffold(
+              body: DailyStep(
+                draft: draft,
+                limits: const {'pool': 100, 'poolItem': 200, 'prompt': 500},
+                onDraftChanged: (d) => setS(() => draft = d),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final poolField = find.byType(TextField).first;
+      await tester.enterText(poolField, '第一行\n第二行');
+      await tester.pump();
+      // 输入框(EditableText)和预览(Text)各出现一次
+      expect(find.textContaining('第一行'), findsAtLeastNWidgets(2));
+    });
+
+    testWidgets('内容池 101 行出现"最多 100 条"', (tester) async {
+      RecipeDraft draft = RecipeDraft()..daily = RecipeDailySource.pool;
+      await tester.pumpWidget(ProviderScope(
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: StatefulBuilder(
+            builder: (ctx, setS) => Scaffold(
+              body: DailyStep(
+                draft: draft,
+                limits: const {'pool': 100, 'poolItem': 200, 'prompt': 500},
+                onDraftChanged: (d) => setS(() => draft = d),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final poolField = find.byType(TextField).first;
+      final lines = List.generate(101, (i) => 'l$i').join('\n');
+      await tester.enterText(poolField, lines);
+      await tester.pump();
+      expect(find.textContaining('最多 100 条'), findsOneWidget);
+    });
+  });
+
+  group('AbilitiesStep counters', () {
+    testWidgets('输入 3 个字后"什么时候用"计数显示 3/60', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setS) => Scaffold(
+            body: AbilitiesStep(
+              draft: draft,
+              limits: const {'abilities': 3, 'when': 60, 'example': 30},
+              onDraftChanged: (d) => setS(() => draft = d),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('再加一项'));
+      await tester.pumpAndSettle();
+      final whenField = find.ancestor(
+        of: find.text('什么时候用'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(whenField, '一二三');
+      await tester.pump();
+      expect(find.textContaining('3/60'), findsOneWidget);
+    });
+
+    testWidgets('"什么时候用"输入 61 个字后出现"最多 60 个字"', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setS) => Scaffold(
+            body: AbilitiesStep(
+              draft: draft,
+              limits: const {'abilities': 3, 'when': 60, 'example': 30},
+              onDraftChanged: (d) => setS(() => draft = d),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('再加一项'));
+      await tester.pumpAndSettle();
+      final whenField = find.ancestor(
+        of: find.text('什么时候用'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(whenField, 'a' * 61);
+      await tester.pump();
+      expect(find.textContaining('最多 60 个字'), findsOneWidget);
+    });
+  });
+
+  group('PageStep text preview', () {
+    testWidgets('选"一段说明"输入文字后预览里出现这段文字', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(ProviderScope(
+        child: testMaterialApp(
+          theme: AppTheme.light,
+          home: StatefulBuilder(
+            builder: (ctx, setS) => Scaffold(
+              body: PageStep(
+                draft: draft,
+                onDraftChanged: (d) => setS(() => draft = d),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('一段说明'));
+      await tester.pumpAndSettle();
+      final textFields = find.byType(TextField);
+      await tester.enterText(textFields.last, '示例说明文字');
+      await tester.pump();
+      // 输入框(EditableText)和预览(Text)各出现一次
+      expect(find.textContaining('示例说明文字'), findsAtLeastNWidgets(2));
+    });
+  });
+
+  group('RecordStep validation', () {
+    testWidgets('字段名输入 9 个字出现"最多 8 个字"', (tester) async {
+      RecipeDraft draft = RecipeDraft(hasRecord: true, fields: [RecipeFieldDraft()]);
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setS) => Scaffold(
+            body: RecordStep(
+              draft: draft,
+              limits: const {'fields': 6, 'fieldLabel': 8, 'unit': 4,
+                             'options': 6, 'optionLabel': 8},
+              hasRecords: false,
+              onDraftChanged: (d) => setS(() => draft = d),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final labelField = find.ancestor(
+        of: find.text('字段名'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(labelField, '一二三四五六七八九');  // 9 chars
+      await tester.pump();
+      expect(find.textContaining('最多 8 个字'), findsOneWidget);
+    });
+
+    testWidgets('选项框输入"早餐，午餐，晚餐"后草稿里是 3 个选项', (tester) async {
+      final field = RecipeFieldDraft(type: RecipeFieldType.choice);
+      RecipeDraft draft = RecipeDraft(hasRecord: true, fields: [field]);
+      RecipeDraft? updated;
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setS) => Scaffold(
+            body: RecordStep(
+              draft: draft,
+              limits: const {'fields': 6, 'fieldLabel': 8, 'unit': 4,
+                             'options': 6, 'optionLabel': 8},
+              hasRecords: false,
+              onDraftChanged: (d) { setS(() => draft = d); updated = d; },
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final optionsField = find.ancestor(
+        of: find.text('选项（用逗号分开）'),
+        matching: find.byType(TextField),
+      ).first;
+      await tester.enterText(optionsField, '早餐，午餐，晚餐');  // 全角逗号
+      await tester.pump();
+      expect(updated?.fields.first.options.length, 3);
+    });
+
+    testWidgets('锁定的 choice 字段追加框显示"再加几个选项（用逗号分开）"和"加上"',
+        (tester) async {
+      final lockedField = RecipeFieldDraft(
+        key: 'f1',
+        label: '饮食',
+        type: RecipeFieldType.choice,
+        options: ['早餐', '晚餐'],
+      );
+      RecipeDraft draft = RecipeDraft(hasRecord: true, fields: [lockedField]);
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: RecordStep(
+            draft: draft,
+            limits: const {'fields': 6, 'fieldLabel': 8, 'unit': 4,
+                           'options': 6, 'optionLabel': 8},
+            hasRecords: true,
+            onDraftChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('再加几个选项'), findsOneWidget);
+      expect(find.text('加上'), findsOneWidget);
+    });
+  });
 }

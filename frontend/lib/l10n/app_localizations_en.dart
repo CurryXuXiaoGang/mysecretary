@@ -1478,4 +1478,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderPreviewSampleYes => 'Yes';
+
+  @override
+  String get pluginBuilderFieldLabel => 'Field name';
+
+  @override
+  String get pluginBuilderAppendOptionsHint => 'More options (comma-separated)';
+
+  @override
+  String get pluginBuilderAppendOption => 'Add';
+
+  @override
+  String pluginBuilderTooManyOptions(int max) {
+    return 'At most $max options';
+  }
+
+  @override
+  String pluginBuilderOptionTooLong(int max) {
+    return 'Each option: at most $max characters';
+  }
+
+  @override
+  String pluginBuilderRecentDaysTooMany(int max) {
+    return 'At most $max days';
+  }
+
+  @override
+  String pluginBuilderTooManyPool(int max) {
+    return 'At most $max entries';
+  }
+
+  @override
+  String pluginBuilderPoolItemTooLong(int max) {
+    return 'Each entry: at most $max characters';
+  }
 }

@@ -2678,6 +2678,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'是'**
   String get pluginBuilderPreviewSampleYes;
+
+  /// No description provided for @pluginBuilderFieldLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'字段名'**
+  String get pluginBuilderFieldLabel;
+
+  /// No description provided for @pluginBuilderAppendOptionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'再加几个选项（用逗号分开）'**
+  String get pluginBuilderAppendOptionsHint;
+
+  /// No description provided for @pluginBuilderAppendOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'加上'**
+  String get pluginBuilderAppendOption;
+
+  /// No description provided for @pluginBuilderTooManyOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 个选项'**
+  String pluginBuilderTooManyOptions(int max);
+
+  /// No description provided for @pluginBuilderOptionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'每个选项最多 {max} 个字'**
+  String pluginBuilderOptionTooLong(int max);
+
+  /// No description provided for @pluginBuilderRecentDaysTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 天'**
+  String pluginBuilderRecentDaysTooMany(int max);
+
+  /// No description provided for @pluginBuilderTooManyPool.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 条'**
+  String pluginBuilderTooManyPool(int max);
+
+  /// No description provided for @pluginBuilderPoolItemTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'每条最多 {max} 个字'**
+  String pluginBuilderPoolItemTooLong(int max);
 }
 
 class _AppLocalizationsDelegate

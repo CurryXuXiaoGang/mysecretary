@@ -233,6 +233,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         return PageStep(
           key: ValueKey(_draftVersion),
           draft: _draft,
+          limits: info.limits,
           onDraftChanged: (d) => setState(() => _draft = d),
         );
       case 6:
