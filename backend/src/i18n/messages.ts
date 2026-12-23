@@ -181,6 +181,10 @@ export const MESSAGES = {
     zh: '练习代号”{code}”在方案里不存在',
     en: 'Practice code “{code}” does not exist in the plan.',
   },
+  'batch.overdueTitlePrefix': {
+    zh: '[{date}未完成]',
+    en: '[{date} not done]',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

@@ -7,6 +7,7 @@ import {
   planMoves,
   selectOverdue,
 } from './overdue-reschedule';
+import { t } from '../i18n/messages';
 
 interface Row {
   id: string;
@@ -200,5 +201,15 @@ describe('planMoves（逾期任务挪到哪天哪个钟点）', () => {
     const occupancy = buildOccupancy([]);
     planMoves([row()], TODAY, occupancy);
     expect(occupancy.size).toBe(0);
+  });
+});
+
+describe('前缀文案 batch.overdueTitlePrefix', () => {
+  it('中文', () => {
+    expect(t('batch.overdueTitlePrefix', { date: '2026-12-22' }, 'zh')).toBe('[2026-12-22未完成]');
+  });
+
+  it('英文', () => {
+    expect(t('batch.overdueTitlePrefix', { date: '2026-12-22' }, 'en')).toBe('[2026-12-22 not done]');
   });
 });
