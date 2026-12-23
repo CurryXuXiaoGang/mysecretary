@@ -123,4 +123,69 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
       expect(await book.dailyContent('2026-12-24', hash)).toBe('');
     });
   });
+
+  // ----------------------------------------------------------------
+  // 规格 plugin/storage「卸载、删除和注销时清理」
+  // ----------------------------------------------------------------
+
+  describe('clear() — 卸载后再装是空的', () => {
+    it('卸载后再装：记录本是空的，每日缓存也清空', async () => {
+      const userId = '10';
+      const pluginId = 'u-water001';
+      const book = service.bookFor(userId, pluginId);
+      const fields = [{ key: 'f1', label: '杯数', type: 'number' as const }];
+
+      // 写入一条记录和一条每日缓存
+      await book.add('2026-12-24', { f1: 3 }, fields, 'zh');
+      await book.saveDailyContent('2026-12-24', 'h'.repeat(64), '今天喝了三杯水');
+      expect(await book.count()).toBe(1);
+      expect(await book.dailyContent('2026-12-24', 'h'.repeat(64))).toBe('今天喝了三杯水');
+
+      // 卸载 → clear
+      await service.clear(userId, pluginId);
+
+      // 重新"安装"（即用同 userId + pluginId 再建一个 book）
+      const bookAfter = service.bookFor(userId, pluginId);
+      expect(await bookAfter.count()).toBe(0);
+      expect(await bookAfter.dailyContent('2026-12-24', 'h'.repeat(64))).toBeNull();
+    });
+
+    it('clear 只清当前插件，其他插件和其他用户的数据不受影响', async () => {
+      const fields = [{ key: 'f1', label: '值', type: 'text' as const }];
+      // 同一用户另一个插件
+      const bookOtherPlugin = service.bookFor('11', 'u-other011');
+      await bookOtherPlugin.add('2026-12-24', { f1: '不应该被删' }, fields, 'zh');
+
+      // 另一用户同名插件
+      const bookOtherUser = service.bookFor('12', 'u-clear011');
+      await bookOtherUser.add('2026-12-24', { f1: '也不应该被删' }, fields, 'zh');
+
+      // 被 clear 的插件
+      const bookTarget = service.bookFor('11', 'u-clear011');
+      await bookTarget.add('2026-12-24', { f1: '要被删' }, fields, 'zh');
+
+      await service.clear('11', 'u-clear011');
+
+      expect(await bookTarget.count()).toBe(0);
+      expect(await bookOtherPlugin.count()).toBe(1);  // 不动
+      expect(await bookOtherUser.count()).toBe(1);    // 不动
+    });
+
+    it('在已传入的事务 manager 里执行（不自己开事务）', async () => {
+      const fields = [{ key: 'f1', label: '值', type: 'text' as const }];
+      const book = service.bookFor('13', 'u-txtest01');
+      await book.add('2026-12-24', { f1: '事务内' }, fields, 'zh');
+
+      // 在事务里 clear，然后故意回滚
+      await expect(
+        ds!.transaction(async (manager) => {
+          await service.clear('13', 'u-txtest01', manager);
+          throw new Error('故意回滚');
+        }),
+      ).rejects.toThrow('故意回滚');
+
+      // 回滚后记录还在
+      expect(await book.count()).toBe(1);
+    });
+  });
 });

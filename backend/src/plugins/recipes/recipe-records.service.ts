@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { t } from '../../i18n/messages';
 import { RECIPE_LIMITS } from './recipe-package';
 import type { Language } from '../../i18n/language';
@@ -183,5 +183,18 @@ export class RecipeRecordsService {
         );
       },
     };
+  }
+
+  /** 删这个插件的全部记录和每日内容缓存；传 manager 时在同一个事务里（卸载、删除插件时用） */
+  async clear(userId: string, pluginId: string, manager?: EntityManager): Promise<void> {
+    const executor = manager ?? this.dataSource;
+    await executor.query(
+      'DELETE FROM plugin_records WHERE user_id = $1 AND plugin_id = $2',
+      [userId, pluginId],
+    );
+    await executor.query(
+      'DELETE FROM plugin_daily_content WHERE user_id = $1 AND plugin_id = $2',
+      [userId, pluginId],
+    );
   }
 }
