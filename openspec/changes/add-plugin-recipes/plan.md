@@ -26,6 +26,7 @@
 - `openspec/design.md` 的令牌不变，表单只用现有令牌（插件图标颜色是插件内容，例外同 `plugin_icon_view.dart`）。
 - 往 `backend/src/i18n/messages.ts` 加键一律插在结尾行 `} as const satisfies Record<string, Entry>;` 之前（前面任务加的键都在它上面）；不要用某个具体键做锚点，前一个任务会把它挪走。
 - 提交信息 `自建插件：<做了什么>`，空一行后结尾 `Co-Authored-By: Claude <noreply@anthropic.com>`；只 `git add` 本任务的文件；不推送。
+- 每个任务的标题和编号都和 `tasks.md` 同一项一致，标题下面引用了那一项的全文（含"验证"）。一个任务的验证全部通过、提交时，把 `tasks.md` 同编号那一项的 `- [ ]` 改成 `- [x]`，和本任务的文件一起 `git add`；10.2、10.3 等开发者确认后再勾。
 
 ## 与 tasks.md 的对照
 
@@ -616,7 +617,9 @@ ARB 新键（中 / 英）：
 
 ## 任务
 
-### Task 1.1: 迁移文件和三个实体
+### Task 1.1: 迁移和实体
+
+> **对应 tasks.md 1.1**：迁移和实体：新增 `backend/migrations/2026-12-24-user-plugins.sql`，建 `user_plugins`（`id varchar(10)` 主键、`user_id bigint`、`package jsonb`、`created_at`、`updated_at`，索引 `user_id`）、`plugin_records`（`id bigserial`、`user_id`、`plugin_id varchar(40)`、`day date`、`data jsonb`、`created_at`，索引 `(user_id, plugin_id, day desc)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`、`body text`、`settings_hash varchar(64)`、`created_at`），都用 `IF NOT EXISTS`；三个实体。验证：`cd backend && npx vitest run src/plugins/recipes/user-plugins.migration.spec.ts` 通过——三张表和索引存在，连续执行两次不报错
 
 **Files:**
 - Create: `backend/migrations/2026-12-24-user-plugins.sql`
@@ -908,7 +911,9 @@ EOF
 
 ---
 
-### Task 1.2: 注销时清理三张新表
+### Task 1.2: 注销清理
+
+> **对应 tasks.md 1.2**：注销清理：`account-purge.service.ts` 的清理列表加这三张表。验证：`npx vitest run src/users/account-purge.service.spec.ts` 新增用例通过——注销后这个用户在三张表里没有数据，其他用户的不受影响
 
 **Files:**
 - Modify: `backend/src/users/account-purge.service.ts:11`
@@ -1151,7 +1156,9 @@ EOF
 
 ---
 
-### Task 2.1: 插件包检查（recipe-package.ts）
+### Task 2.1: 插件包检查
+
+> **对应 tasks.md 2.1**：插件包检查：`plugins/recipes/recipe-package.ts` 用 zod 实现规格「插件包的内容与检查」的全部规则，不合格时返回 `{ path, reason }` 列表，`reason` 用 `messages.ts` 的 `recipe.invalid.*` 按语言出中英文；编号生成 `u-` 加 8 位。验证：`npx vitest run src/plugins/recipes/recipe-package.spec.ts` 通过——每条规则各一个不合格样例，原因写对且中英文都有；合格样例通过
 
 **Files:**
 - Create: `backend/src/plugins/recipes/recipe-package.ts`
@@ -2371,7 +2378,9 @@ EOF
 
 ---
 
-### Task 2.2: 生成详情页文字（recipe-texts.ts、recipe-manifest.ts、plugin.types.ts、plugin-registry.ts）
+### Task 2.2: 生成登记内容
+
+> **对应 tasks.md 2.2**：生成登记内容：`recipe-manifest.ts` 的 `buildRecipeManifest()` 按规格「由插件包生成详情页文字」生成 `kind: 'recipe'`、"它会""它碰不到""数据存在哪"和扣点那一段（中英文）；`plugin-registry.ts` 导出单个插件可用的登记检查，并拒绝 `u-` 开头的官方插件编号；`PluginKind` 加 `recipe`。验证：`npx vitest run src/plugins/recipes/recipe-manifest.spec.ts src/plugins/plugin-registry.spec.ts` 通过——固定文字与规格逐字一致；生成的登记内容通过登记检查；规格里两个场景各一个用例
 
 **Files:**
 - Create: `backend/src/plugins/recipes/recipe-texts.ts`
@@ -2947,7 +2956,9 @@ EOF
 
 ---
 
-### Task 2.3: 预填模板（recipe-templates.ts）
+### Task 2.3: 模板
+
+> **对应 tasks.md 2.3**：模板：`recipe-templates.ts` 定义规格「模板」的五个模板（中英文）。验证：`npx vitest run src/plugins/recipes/recipe-templates.spec.ts` 通过——除了留空让用户填的项，每个模板补上示例内容后都能通过 2.1 的检查；打卡本的预填内容与规格一致
 
 **Files:**
 - Create: `backend/src/plugins/recipes/recipe-templates.ts`
@@ -3443,7 +3454,9 @@ EOF
 
 ---
 
-### Task 3.1: 记录本服务和 i18n 键
+### Task 3.1: 记录本服务
+
+> **对应 tasks.md 3.1**：记录本服务：`recipe-records.service.ts` 按 `(user_id, plugin_id)` 读写记录，写入前按字段类型检查，5000 条上限；每日内容缓存按 `(user_id, plugin_id, day)` 存取，`settings_hash` 对不上时作废。验证：`npx vitest run src/plugins/recipes/recipe-records.service.spec.ts` 通过（真的连库）——规格 `plugin/storage`「插件记录本」两个场景、「每日内容缓存」场景；读不到别的插件的记录
 
 **Files:**
 - Modify: `backend/src/i18n/messages.ts`（在结尾行 `} as const satisfies Record<string, Entry>;` 之前插入 `recipe.record.*` 六个键）
@@ -3853,7 +3866,9 @@ EOF
 
 ---
 
-### Task 3.2: clear() 卸载清理和"卸载后再装是空的"测试
+### Task 3.2: 卸载和删除时清理
+
+> **对应 tasks.md 3.2**：卸载和删除时清理：卸载删记录和缓存、保留插件包；删除删全部，同一个事务。验证：同一测试文件新增用例通过——规格「卸载、删除和注销时清理」的"卸载后再装是空的"
 
 **Files:**
 - Modify: `backend/src/plugins/recipes/recipe-records.service.ts`（加 `clear()`；import 加 `EntityManager`）
@@ -3994,7 +4009,9 @@ EOF
 
 ---
 
-### Task 4.1：recipe-model.ts
+### Task 4.1: 作者提示词单独运行
+
+> **对应 tasks.md 4.1**：作者提示词单独运行：`recipe-model.ts` 的 `runAuthorPrompt()` 用注入的 `RECIPE_CHAT_MODEL`，消息只有外层说明、作者提示词、材料和可选的记录，不绑定任何工具；"让模型写"截到 800 字，"建议任务"解析并过滤最多 10 条。验证：`npx vitest run src/plugins/recipes/recipe-model.spec.ts` 通过——假模型收到的消息里没有秘书提示词、没有工具；规格「提示词里写了越权的话」场景；不合格建议被丢掉
 
 **Files:**
 - Create: `backend/src/plugins/recipes/recipe-model.ts`
@@ -4370,7 +4387,9 @@ EOF
 
 ---
 
-### Task 4.2：recipe.provider.ts（骨架 + 四种本事）
+### Task 4.2: 四种本事
+
+> **对应 tasks.md 4.2**：四种本事：`RecipeProvider` 的能力名、说明（≤ 200 字）、由字段拼出的参数和行为按规格「秘书的本事」；"记一条"算改动数据，日期只能是今天或之前 30 天。验证：`npx vitest run src/plugins/recipes/recipe.provider.spec.ts` 通过——规格「记一条」「看最近」「建议任务不写任务」三个场景；卡片通过 `validateChatCard`
 
 **Files:**
 - Create: `backend/src/plugins/recipes/recipe.provider.ts`
@@ -5151,7 +5170,9 @@ EOF
 
 ---
 
-### Task 4.3：扣点
+### Task 4.3: 扣点
+
+> **对应 tasks.md 4.3**：扣点：用模型的本事和每日卡片先查余额、成功后按输出扣点、失败不扣。验证：同一测试文件新增用例通过——规格「余额不够」「失败不扣点」两个场景
 
 **Files:**
 - Modify: `backend/src/plugins/recipes/recipe.provider.ts`（`ask_model`、`suggest_tasks` 的 invoke 方法替换为带余额检查和扣点的版本）
@@ -5339,7 +5360,9 @@ EOF
 
 ---
 
-### Task 4.4：每日卡片
+### Task 4.4: 每日卡片
+
+> **对应 tasks.md 4.4**：每日卡片：内容池按顺序 / 随机（同一天同一条）、模型写（一天一次、用缓存）、记录本汇总（今天条数、数字字段今天和本周合计、是/否字段连续天数）。验证：同一测试文件新增用例通过——规格两个场景；汇总在跨周、今天还没记时算对
 
 **Files:**
 - Modify: `backend/src/plugins/recipes/recipe.provider.ts`（类里加 `dailyCard` 属性和私有方法 `makeDailyCard`，构造函数在有 `daily` 时给 `dailyCard` 赋值；文件顶部辅助函数区加 `getMondayDate`）
@@ -5746,7 +5769,9 @@ EOF
 
 ---
 
-### Task 4.5：插件页和动作
+### Task 4.5: 插件页和动作
+
+> **对应 tasks.md 4.5**：插件页和动作：最近 50 条记录、点一条出删除确认（`pick_record` / `delete_record` / `cancel`）、内容池、一段说明；`onUninstall` 调 3.2 的清理。验证：同一测试文件新增用例通过——页面通过 `validatePage`；规格「删除一条记录要确认」场景
 
 **Files:**
 - Modify: `backend/src/plugins/recipes/recipe.provider.ts`（`getPage`、`handleAction`、`onUninstall` 方法替换为完整实现）
@@ -6038,7 +6063,9 @@ EOF
 
 ---
 
-### Task 4.6：UserPluginsService 读取部分
+### Task 4.6: 读取自建插件和读不出来的插件包
+
+> **对应 tasks.md 4.6**：读取自建插件和读不出来的插件包：`user-plugins.service.ts` 按用户读出插件包、做成 `RecipeProvider`，检查不合格的跳过并记 ERROR，不影响其他插件。验证：`npx vitest run src/plugins/recipes/user-plugins.service.spec.ts` 通过（真的连库）——规格「一个坏了不影响别的」场景
 
 **Files:**
 - Create: `backend/src/plugins/recipes/user-plugins.service.ts`（读取部分：`listMine`、`providersFor`、`providerFor`；Task 6.x 追加写入方法）
@@ -6330,7 +6357,9 @@ EOF
 
 ---
 
-### Task 5.1: PluginDirectory
+### Task 5.1: `PluginDirectory`
+
+> **对应 tasks.md 5.1**：`PluginDirectory`：`available(audience)` 返回官方可用的加这个用户的自建插件（跳过读不出来的），`getAvailable(id, audience)` 按编号查；自建插件只对主人可用，不看语言。验证：`npx vitest run src/plugins/plugin-directory.spec.ts` 通过——规格「别人看不到」场景；改了界面语言仍可用
 
 **Files:**
 - Create: `backend/src/plugins/plugin-directory.ts`
@@ -6513,13 +6542,16 @@ EOF
 
 ---
 
-### Task 5.2: 所有按用户取插件的地方改用 PluginDirectory
+### Task 5.2: 改调用点
+
+> **对应 tasks.md 5.2**：改调用点：`plugins.controller.ts`（目录、详情、安装、卸载、插件页、动作、连接开始和断开）、`plugin-runtime.ts`、`plugin-chat.bridge.ts`、`plugin-connection.service.ts` 改用 `PluginDirectory`；一次请求里自建插件只读一次库；目录项加 `mine`、`needsFix`。验证：`npx vitest run src/plugins` 全部通过（原有用例不改断言），新增：目录同时返回官方和自建插件、`mine` 正确（规格 `plugin/catalog` 两个场景）；别人的编号返回"插件不存在"；自建插件的能力出现在聊天工具里、每日卡片出现在每日卡片接口里
 
 **Files:**
 - Modify: `backend/src/plugins/plugins.dto.ts`（`PluginSummaryDto` 加 `mine`、`needsFix`；`toSummary`/`toDetail` 的 `extra` 加 `mine?`；新增 `brokenSummary`）
 - Modify: `backend/src/plugins/plugins.controller.ts:1-172`（构造函数换成 `PluginDirectory`；目录用 `catalog`；详情、安装、卸载、断开连接用 `getAvailable`）
 - Modify: `backend/src/plugins/plugin-runtime.ts:12,23,44-46,49,73`
 - Modify: `backend/src/plugins/plugin-connection.service.ts:6,26,53,127`
+- 不用改：`backend/src/plugins/plugin-chat.bridge.ts`——tasks.md 5.2 把它列在调用点里，但它取插件走的是 `runtime.installedProviders`（`plugin-chat.bridge.ts:45-47`），运行时改了它就跟着改，签名也不变；Step 1 的"装上的自建插件的能力出现在聊天工具里"守住这一点
 - Modify: `backend/src/plugins/plugins.module.ts`（三个实体、`RecipeRecordsService`、`UserPluginsService`、`PluginDirectory`、`RECIPE_CHAT_MODEL`；`exports` 加 `PluginDirectory`）
 - Modify: `backend/src/i18n/messages.ts`（加 `recipe.brokenName`）
 - Create: `backend/src/plugins/testing/official-directory.ts`
@@ -7118,7 +7150,9 @@ EOF
 
 ---
 
-### Task 6.1: GET /plugins/builder
+### Task 6.1: `GET /plugins/builder`
+
+> **对应 tasks.md 6.1**：`GET /plugins/builder`：返回 `canCreate`、模板、8 种颜色、上限（含单位 4、选项 8）；白名单配置 `user_plugins.allowed_user_ids`（编号数组或 `["*"]`）；接口写在 `plugins.controller.ts` 里、`@Get(':id')` 之前。验证：`npx vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——白名单内外 `canCreate` 正确，`"*"` 时都为真；请求 `/plugins/builder` 拿到的是 builder 内容，不是"插件不存在"
 
 **Files:**
 - Modify: `backend/src/plugins/plugins.dto.ts`（加 `BuilderInfoDto`）
@@ -7331,7 +7365,9 @@ EOF
 
 ---
 
-### Task 6.2: 预览和新建
+### Task 6.2: 新建、预览
+
+> **对应 tasks.md 6.2**：新建、预览：`POST /plugins/mine/preview`（不调模型、不扣点、不写库）和 `POST /plugins/mine`（检查、20 个上限、生成编号、自动安装）；不在白名单返回无权限。验证：同一测试文件新增用例通过——规格 `plugin/builder`「不在白名单调用接口被拒」「预览不扣点」「保存后自动装上」「到 20 个上限」
 
 **Files:**
 - Create: `backend/src/plugins/recipes/user-plugins.controller.ts`
@@ -7735,7 +7771,9 @@ EOF
 
 ---
 
-### Task 6.3: 编辑和删除
+### Task 6.3: 编辑、删除
+
+> **对应 tasks.md 6.3**：编辑、删除：`GET/PUT/DELETE /plugins/mine/:id`，只有主人；`PUT` 按编辑规则（有记录时字段不能删、不能改类型），当天的每日缓存不在这里删，靠 3.1 的 `settings_hash` 自动作废；`DELETE` 不看白名单。验证：同一测试文件新增用例通过——规格「有记录时不能删字段」「确认后才删」（接口层：删除后插件和记录都不在）；别人的编号返回"插件不存在"
 
 **Files:**
 - Modify: `backend/src/plugins/recipes/user-plugins.service.ts`（加 `getPackage`、`update`、`remove`，以及文件内函数 `withAssignedKeys`、`lockedFieldIssues`）
@@ -8060,7 +8098,9 @@ EOF
 
 ---
 
-### Task 7.1: 聊天系统提示词加"建议任务先问再建"
+### Task 7.1: 建议任务规则
+
+> **对应 tasks.md 7.1**：建议任务规则：系统提示词中英文各加一条"插件给出建议任务时，先逐条问用户，用户同意后再用 create_task 建"，放在联网搜索那一节之后、单独一节（不联网时编号 13，联网时 19），更新提示词基准文件。验证：`npx vitest run src/chat/llm.service.prompt.spec.ts src/chat/prompts` 通过——中英文都含这句，基准文件的差异只有新加的这一节（节标题和这一条规则）
 
 **Files:**
 - Modify: `backend/src/chat/prompts/system-prompt.zh.ts`（第 22 行 `buildZhSystemPrompt` 之前加 `pluginSuggestZh`；第 25 行后加一行；第 67 行插入）
@@ -8217,6 +8257,8 @@ EOF
 ---
 
 ### Task 8.1: 模型和接口
+
+> **对应 tasks.md 8.1**：模型和接口：`PluginSummary` 加 `mine`、`needsFix`；新增 `RecipeDraft`（与插件包同构的 `toJson`/`fromJson`）和 `BuilderInfo`；`ApiService` 加六个接口。验证：`cd frontend && flutter test test/plugin_models_test.dart test/plugin_api_test.dart` 新增用例通过
 
 **Files:**
 
@@ -9123,7 +9165,9 @@ EOF
 
 ---
 
-### Task 8.2: 列表页和详情页
+### Task 8.2: 列表和详情
+
+> **对应 tasks.md 8.2**：列表和详情：`canCreate` 时列表页右上角"新建插件"；"我建的""需要修改"标签（ARB 中英文）；自建插件详情页加"编辑""删除"，删除用内联确认（"删除后，这个插件和它记下的内容都会删除"）；设置里的"已安装插件"页不改。验证：`flutter test test/plugin_catalog_pages_test.dart` 新增用例通过；对照 design.md 线框 [F1] 核对编号 1、2、3，线框 [F2] 核对编号 4、5、6
 
 前置：Task 8.1 已完成（`mine`/`needsFix` 字段、`BuilderInfo`、`pluginBuilderInfoProvider` 均已存在）。
 
@@ -9737,7 +9781,9 @@ EOF
 
 ---
 
-### Task 8.3: 路由和构建器骨架（步骤 0 和 1）
+### Task 8.3: 表单骨架和前两步
+
+> **对应 tasks.md 8.3**：表单骨架和前两步：路由 `/plugins/new`、`/plugins/:id/edit`；`PluginBuilderPage` 按引导页的写法分七步；选模板、基本信息（颜色圆点、图标字输入、字数提示和本地预览）。验证：`flutter test test/plugin_builder_page_test.dart` 通过——选模板后预填正确；名字第 13 个字当场提示；对照 design.md 线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 7、8、9
 
 前置：Tasks 8.1 + 8.2 已完成。
 
@@ -10683,7 +10729,9 @@ EOF
 
 ---
 
-### Task 8.4: 记录本、本事、每日卡片、插件页四个步骤
+### Task 8.4: 记录本、本事、每日卡片、插件页四步
+
+> **对应 tasks.md 8.4**：记录本、本事、每日卡片、插件页四步：字段编辑（类型、单位、选项）、本事编辑（做法、什么时候用、可选的例句"你可以这样说"、提示词、带最近几天记录）、每日卡片来源、插件页显示什么；每步本地预览；编辑时有记录的字段不能删、不能改类型（按后端返回的提示）。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 10、11、12
 
 前置：Tasks 8.1–8.3 已完成。
 
@@ -11923,6 +11971,8 @@ EOF
 
 ### Task 8.5: 预览和保存
 
+> **对应 tasks.md 8.5**：预览和保存：最后一步调预览接口，四个标签页显示详情页、插件页、每日卡片、聊天例句；保存成功进详情页，失败显示后端给的原因。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 13
+
 前置：Tasks 8.1–8.4 已完成。
 
 **Files:**
@@ -12465,7 +12515,9 @@ EOF
 
 ---
 
-### Task 9.1: 基线文档——三份 openspec 更新
+### Task 9.1: 基线
+
+> **对应 tasks.md 9.1**：基线：`openspec/prd.md` 写明插件分官方插件和用户自建插件、自建插件先只开白名单；`openspec/design.md` 第 3 节页面清单加 `/plugins/new`、`/plugins/:id/edit`，第 5 节插件界面约定加自建插件的入口、"我建的""需要修改"标签和编辑删除；`openspec/arch.md` 的 `plugins` 职责加自建插件和记录本，红线"插件拿不到任务"补"秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具"。验证：`grep -n "自建插件" openspec/prd.md openspec/design.md openspec/arch.md` 三个文件都有结果，`grep -n "/plugins/new" openspec/design.md` 有结果
 
 **Files:** `openspec/prd.md`、`openspec/design.md`、`openspec/arch.md`
 
@@ -12589,7 +12641,9 @@ grep -n "/plugins/new" openspec/design.md
 
 ---
 
-### Task 9.2: 其他文档更新
+### Task 9.2: 其他文档
+
+> **对应 tasks.md 9.2**：其他文档：`docs/database.md`（三张表）、`docs/architecture.md`（`PluginDirectory`、执行器）、`docs/agent-architecture.md`（自建插件的四种能力和建议任务规则）、`deploy/README.md`（迁移文件和 `user_plugins.allowed_user_ids`）。验证：`grep -n "plugin_records" docs/database.md`、`grep -n "allowed_user_ids" deploy/README.md`、`grep -n "suggest_tasks" docs/agent-architecture.md` 都有结果
 
 **Files:** `docs/database.md`、`docs/architecture.md`、`docs/agent-architecture.md`、`deploy/README.md`
 
@@ -12775,7 +12829,9 @@ grep -n "suggest_tasks" docs/agent-architecture.md
 
 ---
 
-### Task 10.1: 整体验证
+### Task 10.1: 整体通过（前后端按顺序跑，不并行）
+
+> **对应 tasks.md 10.1**：整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，`openspec validate add-plugin-recipes --strict`。验证：全部成功，lint 警告数不超过 main
 
 **Prerequisites:** Tasks 1.1–9.2 全部完成。
 
@@ -12813,7 +12869,9 @@ grep -n "suggest_tasks" docs/agent-architecture.md
 
 ---
 
-### Task 10.2: 上线配置（需要开发者执行）
+### Task 10.2: 上线配置（需要开发者）
+
+> **对应 tasks.md 10.2**：上线配置（需要开发者）：线上配置加 `user_plugins.allowed_user_ids`（先只填开发者自己的编号），上传前先拉线上真值对比。验证：开发者确认已上传，线上 `GET /plugins/builder` 对开发者账号 `canCreate` 为真
 
 **Prerequisites:** Task 10.1 通过，PR 已合并，流水线迁移已完成（三张新表已在线上库建好）。
 
@@ -12855,9 +12913,13 @@ grep -n "suggest_tasks" docs/agent-architecture.md
 
   这台 Mac 连不上线上域名，不要在本机 curl。开发者在手机 App 上打开插件列表页：右上角出现"新建插件"，点开能看到六个模板；换一个不在白名单的账号看不到这个入口。
 
+  （tasks.md 10.2 写的是"线上 `GET /plugins/builder` 对开发者账号 `canCreate` 为真"：App 的"新建插件"入口就是按这个接口的 `canCreate` 显示的，手机上看到入口就是这一条通过。）
+
 ---
 
-### Task 10.3: 真机验收清单（需要开发者执行）
+### Task 10.3: 真机验收（需要开发者）
+
+> **对应 tasks.md 10.3**：真机验收（需要开发者）：用模板建出周报起草助手（问答助手）、习惯打卡墙（打卡本）、碎片任务收集箱（收集箱）、三餐热量日记（记录本）、每日一句，用几天；秘书在该用的时候调用、记录出现在插件页且能删、每日卡片每天一张；说"把收集箱整理一下"时秘书先列出建议、这一轮不建任何任务，回答"第一条和第三条，明天下午"后只建这两条（规格 `chat/assistant-behavior` 的两个场景）；换不在白名单的账号看不到"新建插件"和别人的插件。验证：开发者逐条确认
 
 **Prerequisites:** Task 10.2 完成。
 
@@ -12885,6 +12947,8 @@ grep -n "suggest_tasks" docs/agent-architecture.md
 ---
 
 ### Task 10.4: 归档
+
+> **对应 tasks.md 10.4**：归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → 本变更。验证：前三个都归档后才归档本变更；归档后 `openspec validate --all` 通过
 
 **Prerequisites:** Task 10.3 通过。归档顺序严格按以下顺序依次执行，每一步完成 `validate --all` 通过后才执行下一步。
 
