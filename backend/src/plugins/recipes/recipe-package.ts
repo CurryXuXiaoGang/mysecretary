@@ -66,9 +66,10 @@ export interface RecipePackage {
 }
 
 export interface RecipeIssue { path: string; reason: string }
+// 后端没开 strictNullChecks，按 ok 收窄不了原来的联合；两个分支各带一个可选的 undefined 属性后 check.issues / check.pkg 不用断言就能用
 export type RecipeCheck =
-  | { ok: true; pkg: RecipePackage }
-  | { ok: false; issues: RecipeIssue[] };
+  | { ok: true; pkg: RecipePackage; issues?: undefined }
+  | { ok: false; issues: RecipeIssue[]; pkg?: undefined };
 
 // ─── 内部辅助 ─────────────────────────────────────────────────────────────────
 

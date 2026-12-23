@@ -72,15 +72,12 @@ export class UserPluginsService {
 
   private build(row: UserPlugin): RecipeProvider | null {
     const check = this.check(row);
-    if (check.ok) {
-      return this.toProvider(row.id, row.userId, check.pkg, row.createdAt);
+    if (!check.ok) {
+      const reasons = check.issues.map(i => `${i.path}: ${i.reason}`).join('; ');
+      this.logger.error(`自建插件 ${row.id} 读不出来：${reasons}`);
+      return null;
     }
-    // TypeScript 6.0 with strict:false doesn't narrow discriminated unions after an early return;
-    // cast is safe because we just confirmed check.ok is false
-    const { issues } = check as { ok: false; issues: RecipeIssue[] };
-    const reasons = issues.map(i => `${i.path}: ${i.reason}`).join('; ');
-    this.logger.error(`自建插件 ${row.id} 读不出来：${reasons}`);
-    return null;
+    return this.toProvider(row.id, row.userId, check.pkg, row.createdAt);
   }
 
   private toProvider(id: string, ownerId: string, pkg: RecipePackage, createdAt: Date): RecipeProvider {
