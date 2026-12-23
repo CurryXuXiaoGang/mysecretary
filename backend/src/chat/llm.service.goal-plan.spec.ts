@@ -200,3 +200,168 @@ describe('create_task with plan_id: 方案校验', () => {
     expect(arg.periodEnd).toBe(planEndDate(mockPlan as never, 1, '2026-12-23'));
   });
 });
+
+// ── Task 5.2：decompose_task 按练习代号填子任务 ───────────────────────────────
+
+describe('decompose_task with plan: 练习代号校验与字段覆盖', () => {
+  let service: LlmService;
+  let tasks: {
+    createTask: ReturnType<typeof vi.fn>;
+    findActiveGoalWithPlan: ReturnType<typeof vi.fn>;
+    getMonthTasks: ReturnType<typeof vi.fn>;
+    getTaskById: ReturnType<typeof vi.fn>;
+  };
+  let catalog: { usableFor: ReturnType<typeof vi.fn> };
+
+  const parentWithPlan = {
+    id: 'goal-1',
+    userId: 'u1',
+    level: 1,
+    title: '练表达',
+    planId: 'plan-expression-12w',
+    planStartStage: 1,
+    planStartedOn: '2026-12-23',
+    status: 1,
+  } as never;
+
+  const parentNoPlan = {
+    id: 'goal-2',
+    userId: 'u1',
+    level: 1,
+    title: '普通目标',
+    planId: null,
+    status: 1,
+  } as never;
+
+  beforeEach(async () => {
+    catalog = { usableFor: vi.fn() };
+    tasks = {
+      createTask: vi.fn(async (d: Record<string, unknown>) => ({ id: 'sub-1', ...d })),
+      findActiveGoalWithPlan: vi.fn(async () => null),
+      getMonthTasks: vi.fn(async () => []),
+      getTaskById: vi.fn(async () => null),
+    };
+    const module = await Test.createTestingModule({
+      providers: [
+        LlmService,
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (k: string, d?: unknown) =>
+              ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d,
+          },
+        },
+        { provide: TasksService, useValue: tasks },
+        { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
+        { provide: GoalPlanCatalog, useValue: catalog },
+      ],
+    }).compile();
+    service = module.get(LlmService);
+  });
+
+  async function callDecompose(
+    args: Record<string, unknown>,
+  ): Promise<{ error?: string; done?: boolean; createdCount?: number }> {
+    const tools = service.buildTools(baseUser, undefined, 'zh');
+    const tool = tools.find((t) => t.name === 'decompose_task')!;
+    return JSON.parse(await (tool as any).invoke(args));
+  }
+
+  it('按代号填写标题、时长、备注（含做法、链接、来源行），模型给的标题和时长被忽略', async () => {
+    catalog.usableFor.mockResolvedValue(mockPlan);
+    tasks.getTaskById.mockResolvedValue(parentWithPlan);
+
+    const result = await callDecompose({
+      parent_task_id: 'goal-1',
+      sub_tasks: [
+        {
+          title: '模型写的标题（要被忽略）',
+          date: '2026-12-23',
+          estimated_duration_min: 999,
+          plan_practice: 's1-read',
+        },
+      ],
+    });
+
+    expect(result.done).toBe(true);
+    expect(tasks.createTask).toHaveBeenCalledOnce();
+    const arg = tasks.createTask.mock.calls[0][0] as Record<string, unknown>;
+    // practiceTaskFields 的值覆盖模型给的 title 和 estimatedDurationMin
+    expect(arg.title).toBe('朗读3分钟并录音');
+    expect(arg.estimatedDurationMin).toBe(20);
+    expect(arg.planPractice).toBe('s1-read');
+    // description = howTo + '\n' + '参考 https://example.com' + '\n' + 来源行
+    expect(arg.description as string).toContain('找段文章大声朗读并录音回听。');
+    expect(arg.description as string).toContain('参考 https://example.com');
+    expect(arg.description as string).toContain('来源：《表达力 12 周》· 开口与声音');
+    // description 最后一行是来源
+    const lines = (arg.description as string).trimEnd().split('\n');
+    expect(lines[lines.length - 1]).toBe('来源：《表达力 12 周》· 开口与声音');
+  });
+
+  it('有一条子任务缺 plan_practice：整次失败，一条也不建', async () => {
+    catalog.usableFor.mockResolvedValue(mockPlan);
+    tasks.getTaskById.mockResolvedValue(parentWithPlan);
+
+    const result = await callDecompose({
+      parent_task_id: 'goal-1',
+      sub_tasks: [
+        { title: '朗读', date: '2026-12-23', plan_practice: 's1-read' },
+        { title: '没有代号', date: '2026-12-24' }, // 缺 plan_practice
+      ],
+    });
+
+    expect(result.error).toBeDefined();
+    expect(tasks.createTask).not.toHaveBeenCalled();
+  });
+
+  it('练习代号不存在：整次失败，报错含那个代号，一条也不建', async () => {
+    catalog.usableFor.mockResolvedValue(mockPlan);
+    tasks.getTaskById.mockResolvedValue(parentWithPlan);
+
+    const result = await callDecompose({
+      parent_task_id: 'goal-1',
+      sub_tasks: [{ title: '练习', date: '2026-12-23', plan_practice: 'nonexistent-code' }],
+    });
+
+    expect(result.error).toBeDefined();
+    expect(result.error).toContain('nonexistent-code');
+    expect(tasks.createTask).not.toHaveBeenCalled();
+  });
+
+  it('方案已卸载（usableFor 返回 null）：按普通目标拆，不要求 plan_practice', async () => {
+    catalog.usableFor.mockResolvedValue(null); // 方案已卸载
+    tasks.getTaskById.mockResolvedValue(parentWithPlan); // 父任务仍记着 planId
+
+    const result = await callDecompose({
+      parent_task_id: 'goal-1',
+      sub_tasks: [
+        { title: '朗读练习', date: '2026-12-23' }, // 无 plan_practice，普通路径
+      ],
+    });
+
+    expect(result.done).toBe(true);
+    expect(tasks.createTask).toHaveBeenCalledOnce();
+    const arg = tasks.createTask.mock.calls[0][0] as Record<string, unknown>;
+    expect(arg.title).toBe('朗读练习');       // 保留模型给的标题
+    expect(arg.planPractice).toBeUndefined(); // 普通子任务不写 planPractice
+  });
+
+  it('31 条子任务：整次失败，一条也不建', async () => {
+    catalog.usableFor.mockResolvedValue(mockPlan);
+    tasks.getTaskById.mockResolvedValue(parentWithPlan);
+
+    const subTasks = Array.from({ length: 31 }, (_, i) => ({
+      title: `task-${i}`,
+      date: '2026-12-23',
+      plan_practice: 's1-read',
+    }));
+
+    const result = await callDecompose({ parent_task_id: 'goal-1', sub_tasks: subTasks });
+
+    expect(result.error).toBeDefined();
+    expect(tasks.createTask).not.toHaveBeenCalled();
+  });
+});

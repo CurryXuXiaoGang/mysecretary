@@ -31,7 +31,8 @@ import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctio
 import { t } from '../i18n/messages';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
 import { audienceOf } from '../plugins/plugin.types';
-import { planEndDate } from '../plugins/goal-plans/plan-tasks';
+import { planEndDate, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';
+import type { GoalPlan } from '../plugins/goal-plans/plan-file';
 import { todayCN } from '../common/date.util';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
@@ -294,27 +295,53 @@ export class LlmService {
 
     const decomposeTaskTool = tool(
       async ({ parent_task_id, sub_tasks }) => {
+        // 硬上限：30 条
+        if (sub_tasks.length > 30) {
+          return JSON.stringify({ error: t('plan.error.tooManySubTasks', {}, language) });
+        }
         const parent = await this.tasksService.getTaskById(userId, parent_task_id);
         if (!parent) return JSON.stringify({ error: '父任务不存在' });
+
+        // 判断父任务是否记着可用的方案
+        let plan: GoalPlan | null = null;
+        if (parent.planId && this.goalPlanCatalog) {
+          plan = await this.goalPlanCatalog.usableFor(parent.planId, audienceOf(user));
+        }
+
+        if (plan) {
+          // 方案路径：先全量校验代号，再开始写
+          for (const sub of sub_tasks) {
+            if (!sub.plan_practice) {
+              return JSON.stringify({ error: t('plan.error.practiceMissing', {}, language) });
+            }
+            if (!practiceTaskFields(plan, sub.plan_practice)) {
+              return JSON.stringify({ error: t('plan.error.practiceUnknown', { code: sub.plan_practice }, language) });
+            }
+          }
+        }
+
+        // 单一创建循环：方案路径用 practiceTaskFields 填字段，普通路径用模型给的值
         const created: { id: string; title: string; date: string; startTime: string | null }[] = [];
         for (const sub of sub_tasks) {
+          const fields = plan ? practiceTaskFields(plan, sub.plan_practice!)! : null;
           const task = await this.tasksService.createTask({
             userId,
             level: 4,
-            title: sub.title,
+            title: fields ? fields.title : sub.title,
             periodStart: sub.date,
             periodEnd: sub.date,
             parentId: parent_task_id,
             startTime: sub.start_time || null,
             endTime: sub.end_time || null,
-            estimatedDurationMin: sub.estimated_duration_min || null,
-            description: sub.description || null,
+            estimatedDurationMin: fields ? fields.estimatedDurationMin : (sub.estimated_duration_min || null),
+            description: fields ? fields.description : (sub.description || null),
+            ...(fields ? { planPractice: fields.planPractice } : {}),
             source: 1,
             status: 1,
           }, change);
           created.push({ id: task.id, title: task.title, date: sub.date, startTime: sub.start_time || null });
         }
-        return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, dates: created.map(c => c.date) });
+        return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, dates: created.map((c) => c.date) });
       },
       {
         name: 'decompose_task',
@@ -328,6 +355,7 @@ export class LlmService {
             end_time: z.string().optional().describe('结束时间 HH:MM'),
             estimated_duration_min: z.number().optional().describe('预计耗时分钟'),
             description: z.string().optional(),
+            plan_practice: z.string().optional().describe('方案练习代号；父目标记着方案且方案可用时必填'),
           })).describe('要创建的日级别子任务列表，最多30条'),
         }),
       },
