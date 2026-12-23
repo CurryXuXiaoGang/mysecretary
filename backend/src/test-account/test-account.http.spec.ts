@@ -203,4 +203,40 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     expect(res.status).toBe(403);
     expect((await testAccounts())[0]).toMatchObject({ status: 1 });
   });
+
+  it('测试账户调用 /test-account/reset：200，聊天清空，余额为 0 也能清，点数回到初始值', async () => {
+    const owner = await seedUser('owner@example.com');
+    ownerIds = [owner];
+    const { body } = await post('/test-account/switch', tokenFor(owner));
+    const testId = String(body.user.id);
+    await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 1, '你好')`, [testId]);
+    await ds!.query('UPDATE user_credits SET balance = 0 WHERE user_id = $1', [testId]);
+
+    const res = await post('/test-account/reset', body.accessToken);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true });
+    const n = await ds!.query('SELECT count(*)::int AS n FROM chat_messages WHERE user_id = $1', [testId]);
+    expect(n[0].n).toBe(0);
+    const balance = await ds!.query('SELECT balance FROM user_credits WHERE user_id = $1', [testId]);
+    expect(Number(balance[0].balance)).toBe(50_000);
+  });
+
+  it('普通账户（包括名单内的用户）调用 reset：403，任何数据都不动', async () => {
+    const owner = await seedUser('owner@example.com');
+    ownerIds = [owner];
+    await post('/test-account/switch', tokenFor(owner));
+    const testId = String((await testAccounts())[0].id);
+    await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 1, '测试的'), ($2, 1, '我的')`, [testId, owner]);
+
+    const res = await post('/test-account/reset', tokenFor(owner));
+
+    expect(res.status).toBe(403);
+    const n = await ds!.query('SELECT user_id, count(*)::int AS n FROM chat_messages GROUP BY user_id ORDER BY user_id');
+    expect(n.map((r: { n: number }) => r.n)).toEqual([1, 1]);
+  });
+
+  it('清空接口不带令牌：401', async () => {
+    expect((await post('/test-account/reset')).status).toBe(401);
+  });
 });

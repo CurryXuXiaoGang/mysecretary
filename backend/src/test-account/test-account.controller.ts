@@ -26,4 +26,13 @@ export class TestAccountController {
     const account = await this.service.ensureAccount(user);
     return toAuthResponse({ ...this.auth.generateTokens(account), user: account, isNew: false });
   }
+
+  @Post('reset')
+  @HttpCode(200)
+  @ApiOperation({ summary: '清空测试账户的数据（只有测试账户自己能调用，不经过点数检查）' })
+  async reset(@CurrentUser() user: User) {
+    if (!user.isTest) throw new ForbiddenException(t('testAccount.forbidden'));
+    await this.service.reset(user.id);
+    return { success: true };
+  }
 }

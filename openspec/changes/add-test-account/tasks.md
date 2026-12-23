@@ -3,7 +3,7 @@
 - [x] 1.1 新增迁移 `backend/migrations/2026-12-22-test-account.sql`：`users` 加 `is_test boolean NOT NULL DEFAULT false`，再建部分唯一索引（只在 `is_test` 为真时唯一），全部可重复执行；`User` 实体加 `isTest`。验证：新增迁移测试（仿 `profile-names.migration.spec.ts`）断言列和索引存在、连续执行两次不报错、插入第二个 `is_test` 行被拒绝
 - [x] 1.2 把迁移写进 `deploy/README.md` 的迁移表和 `docs/database.md`（`users` 的字段说明）。验证：两处都能搜到文件名和 `is_test`
 - [x] 1.3 新增配置项 `test_account.owner_user_ids`（用户编号，字符串或数字都认，缺省视为空），写进 `backend/config.example.yaml`、`docs/configuration.md`，并提供读取名单的小服务。验证：单元测试覆盖数字、字符串、空数组、缺省、不是数组五种输入（仿 `feishu.client.spec.ts` 里 `allowed_user_ids` 的几条）
-- [ ] 1.4 把新用户赠点数抽成常量，`initNewUser` 和后面的清空共用，数值保持 50 不变。验证：现有 `billing` 的点数测试全部通过，新增一条断言常量值
+- [x] 1.4 把新用户赠点数抽成常量，`initNewUser` 和后面的清空共用，数值保持 50 不变。验证：现有 `billing` 的点数测试全部通过，新增一条断言常量值
 
 ## 2. 后端：切换与会话
 
@@ -15,10 +15,10 @@
 
 ## 3. 后端：清空
 
-- [ ] 3.1 先对一遍 `add-feishu-notes-plugin`、`add-plugin-framework` 合并后的表清单。把 `AccountPurgeService` 的 `PERSONAL_TABLES` 抽成可共用的清单，注销沿用全表，测试账户用「全表减去 `plugin_connections` 和 `plugin_feishu_notes_targets`」。验证：现有 `account-purge.service.spec.ts` 和 `users.delete-account.http.spec.ts` 全部通过（注销行为不变），新增断言：保留项恰好是这两张表
-- [ ] 3.2 实现清空服务：同一个事务里删数据、恢复资料（昵称「测试账户」，秘书名字、头像、习惯清空，问候和作息时段、朗读开关回默认，时区、语言、协议记录不动）、点数恢复到初始值并记 `test_account_reset` 流水（差额为零不记，余额高于初始值时记负数）。验证：覆盖 `user/test-account-reset` 前两条要求的全部场景，含「只清测试账户」「失败整体回滚」
-- [ ] 3.3 新增 `POST /test-account/reset`，只有测试账户自己能成功，其他账户 403，不经过点数检查。验证：HTTP 测试覆盖「我的页按钮和接口也能清空」的三个场景，含余额为 0 时仍成功
-- [ ] 3.4 每天 `Asia/Shanghai` 04:00 自动清空（测试账户不存在时什么也不做，失败只记错误日志）。验证：测试里直接调用定时方法覆盖「清空」「不存在」「失败」三种情况，并断言 cron 表达式是 `0 4 * * *`
+- [x] 3.1 先对一遍 `add-feishu-notes-plugin`、`add-plugin-framework` 合并后的表清单。把 `AccountPurgeService` 的 `PERSONAL_TABLES` 抽成可共用的清单，注销沿用全表，测试账户用「全表减去 `plugin_connections` 和 `plugin_feishu_notes_targets`」。验证：现有 `account-purge.service.spec.ts` 和 `users.delete-account.http.spec.ts` 全部通过（注销行为不变），新增断言：保留项恰好是这两张表
+- [x] 3.2 实现清空服务：同一个事务里删数据、恢复资料（昵称「测试账户」，秘书名字、头像、习惯清空，问候和作息时段、朗读开关回默认，时区、语言、协议记录不动）、点数恢复到初始值并记 `test_account_reset` 流水（差额为零不记，余额高于初始值时记负数）。验证：覆盖 `user/test-account-reset` 前两条要求的全部场景，含「只清测试账户」「失败整体回滚」
+- [x] 3.3 新增 `POST /test-account/reset`，只有测试账户自己能成功，其他账户 403，不经过点数检查。验证：HTTP 测试覆盖「我的页按钮和接口也能清空」的三个场景，含余额为 0 时仍成功
+- [x] 3.4 每天 `Asia/Shanghai` 04:00 自动清空（测试账户不存在时什么也不做，失败只记错误日志）。验证：测试里直接调用定时方法覆盖「清空」「不存在」「失败」三种情况，并断言 cron 表达式是 `0 4 * * *`
 - [ ] 3.5 聊天工具：测试账户多一个 `reset_test_account`（说明里写明只在明确要求清理、清空、重置时调用），普通账户没有；`sync_calendar` 对测试账户返回「测试账户不写系统日历、不发通知」。验证：工具目录测试覆盖三种组合（普通 8 个、普通加联网搜索 9 个、测试账户 9 个或 10 个）；系统提示词黄金文件测试不改文件仍通过
 - [ ] 3.6 声称办好检查：`reset_test_account` 成功算修改类工具；认「已清理」「清空好了」「清掉了」「重置好了」和英文 "cleared"、"wiped"、"reset" 这类说法。验证：`claim-guard` 新增测试覆盖 `user/test-account-reset` 最后一条要求的三个场景，现有 `claim-guard` 测试全部通过
 - [ ] 3.7 清空发生在聊天一轮中间时，随后保存助手回复、记点数不报错，聊天里只剩这条回复。验证：集成测试模拟模型调用 `reset_test_account` 后继续回复，断言聊天记录只有一条助手消息、余额为初始值减去本轮扣点；如果本轮用户消息被删导致保存失败，让工具在本轮结束之后才真正清空，并更新这条任务
@@ -28,7 +28,7 @@
 - [ ] 4.1 夜间排期只处理 `status=1` 且 `is_test` 为假的用户。验证：`planning/nightly-batch` 新增的「测试账户被跳过」场景测试：测试账户有年、月、周任务时不调用模型、不写日志
 - [ ] 4.2 先对一遍 `add-plugin-framework`、`add-feishu-notes-plugin` 合并后的代码。`PluginRegistry.availableTo` 多收「是不是测试账户」：是的话，对有 `isAvailableTo` 的插件在主人名单里逐个问，任一为真就放行；`PluginUserContext` 加 `isTestAccount`，运行时填充。验证：`plugin/test-account` 可见性要求的四个场景测试通过，普通账户的可见性测试全部不变
 - [ ] 4.3 飞书写入前缀：在 `writeNote` 入口，测试账户的标题加「【测试账户添加】」，聊天的 `add_note`（含没给标题时取内容前 20 个字）和插件页添加两条路径都覆盖，返回的卡片标题与写入一致，内容、标签、来源不动。验证：`plugin/test-account` 前缀要求的五个场景测试通过
-- [ ] 4.4 集成测试：清空后飞书连接和笔记表位置仍在、安装记录没了；重新安装后插件显示已连接，记笔记写进原来的表且不新建表。验证：`plugin/test-account`「清空之后飞书笔记照常写进原来的表」场景测试通过，并断言清空没有调用飞书客户端的任何删除或撤销方法
+- [x] 4.4 集成测试：清空后飞书连接和笔记表位置仍在、安装记录没了；重新安装后插件显示已连接，记笔记写进原来的表且不新建表。验证：`plugin/test-account`「清空之后飞书笔记照常写进原来的表」场景测试通过，并断言清空没有调用飞书客户端的任何删除或撤销方法
 - [ ] 4.5 后端文案：`reset_test_account` 返回给模型的结果文字和 `sync_calendar` 的测试账户提示，中英文一起写进 `backend/src/i18n/messages.ts`（前缀「【测试账户添加】」是固定中文数据，不进文案表）。验证：i18n 现有的中英文对齐测试通过
 
 ## 5. 前端
