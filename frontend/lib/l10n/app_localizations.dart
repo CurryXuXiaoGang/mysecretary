@@ -2419,6 +2419,216 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'这里要填'**
   String get pluginBuilderRequired;
+
+  /// No description provided for @pluginBuilderRecordTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'要记什么？'**
+  String get pluginBuilderRecordTitle;
+
+  /// No description provided for @pluginBuilderRecordNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不记'**
+  String get pluginBuilderRecordNone;
+
+  /// No description provided for @pluginBuilderRecordBook.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录本'**
+  String get pluginBuilderRecordBook;
+
+  /// No description provided for @pluginBuilderAddField.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 加一个字段（最多 {max} 个）'**
+  String pluginBuilderAddField(int max);
+
+  /// No description provided for @pluginBuilderFieldText.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字'**
+  String get pluginBuilderFieldText;
+
+  /// No description provided for @pluginBuilderFieldNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'数字'**
+  String get pluginBuilderFieldNumber;
+
+  /// No description provided for @pluginBuilderFieldBoolean.
+  ///
+  /// In zh, this message translates to:
+  /// **'是/否'**
+  String get pluginBuilderFieldBoolean;
+
+  /// No description provided for @pluginBuilderFieldChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'选项'**
+  String get pluginBuilderFieldChoice;
+
+  /// No description provided for @pluginBuilderUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'单位'**
+  String get pluginBuilderUnit;
+
+  /// No description provided for @pluginBuilderOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'选项（用逗号分开）'**
+  String get pluginBuilderOptions;
+
+  /// No description provided for @pluginBuilderAbilitiesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书什么时候用它？'**
+  String get pluginBuilderAbilitiesTitle;
+
+  /// No description provided for @pluginBuilderAbilityAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'做法'**
+  String get pluginBuilderAbilityAction;
+
+  /// No description provided for @pluginBuilderActionAddRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一条'**
+  String get pluginBuilderActionAddRecord;
+
+  /// No description provided for @pluginBuilderActionShowRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'看最近'**
+  String get pluginBuilderActionShowRecent;
+
+  /// No description provided for @pluginBuilderActionAskModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'让模型写'**
+  String get pluginBuilderActionAskModel;
+
+  /// No description provided for @pluginBuilderActionSuggestTasks.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议任务'**
+  String get pluginBuilderActionSuggestTasks;
+
+  /// No description provided for @pluginBuilderWhen.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么时候用'**
+  String get pluginBuilderWhen;
+
+  /// No description provided for @pluginBuilderExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'你可以这样说（可选）'**
+  String get pluginBuilderExample;
+
+  /// No description provided for @pluginBuilderPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'提示词'**
+  String get pluginBuilderPrompt;
+
+  /// No description provided for @pluginBuilderRecentDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'带上最近几天的记录'**
+  String get pluginBuilderRecentDays;
+
+  /// No description provided for @pluginBuilderAddAbility.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再加一项（最多 {max} 项）'**
+  String pluginBuilderAddAbility(int max);
+
+  /// No description provided for @pluginBuilderSayExample.
+  ///
+  /// In zh, this message translates to:
+  /// **'你可以对秘书说：\"{text}\"'**
+  String pluginBuilderSayExample(String text);
+
+  /// No description provided for @pluginBuilderDailyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天出一张卡片吗？'**
+  String get pluginBuilderDailyTitle;
+
+  /// No description provided for @pluginBuilderDailyNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不出'**
+  String get pluginBuilderDailyNone;
+
+  /// No description provided for @pluginBuilderDailyPool.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容池'**
+  String get pluginBuilderDailyPool;
+
+  /// No description provided for @pluginBuilderDailyModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型写'**
+  String get pluginBuilderDailyModel;
+
+  /// No description provided for @pluginBuilderDailySummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录本汇总'**
+  String get pluginBuilderDailySummary;
+
+  /// No description provided for @pluginBuilderPoolHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每行一条'**
+  String get pluginBuilderPoolHint;
+
+  /// No description provided for @pluginBuilderPoolOrderSequential.
+  ///
+  /// In zh, this message translates to:
+  /// **'按顺序'**
+  String get pluginBuilderPoolOrderSequential;
+
+  /// No description provided for @pluginBuilderPoolOrderRandom.
+  ///
+  /// In zh, this message translates to:
+  /// **'随机'**
+  String get pluginBuilderPoolOrderRandom;
+
+  /// No description provided for @pluginBuilderPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件页显示什么？'**
+  String get pluginBuilderPageTitle;
+
+  /// No description provided for @pluginBuilderPageNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不要插件页'**
+  String get pluginBuilderPageNone;
+
+  /// No description provided for @pluginBuilderPageRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近的记录'**
+  String get pluginBuilderPageRecords;
+
+  /// No description provided for @pluginBuilderPagePool.
+  ///
+  /// In zh, this message translates to:
+  /// **'内容池'**
+  String get pluginBuilderPagePool;
+
+  /// No description provided for @pluginBuilderPageText.
+  ///
+  /// In zh, this message translates to:
+  /// **'一段说明'**
+  String get pluginBuilderPageText;
 }
 
 class _AppLocalizationsDelegate

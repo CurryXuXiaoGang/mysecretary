@@ -606,5 +606,49 @@
       "max": {"type": "int"}
     }
   },
-  "pluginBuilderRequired": "这里要填"
+  "pluginBuilderRequired": "这里要填",
+  "pluginBuilderRecordTitle": "要记什么？",
+  "pluginBuilderRecordNone": "不记",
+  "pluginBuilderRecordBook": "记录本",
+  "pluginBuilderAddField": "＋ 加一个字段（最多 {max} 个）",
+  "@pluginBuilderAddField": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderFieldText": "文字",
+  "pluginBuilderFieldNumber": "数字",
+  "pluginBuilderFieldBoolean": "是/否",
+  "pluginBuilderFieldChoice": "选项",
+  "pluginBuilderUnit": "单位",
+  "pluginBuilderOptions": "选项（用逗号分开）",
+  "pluginBuilderAbilitiesTitle": "秘书什么时候用它？",
+  "pluginBuilderAbilityAction": "做法",
+  "pluginBuilderActionAddRecord": "记一条",
+  "pluginBuilderActionShowRecent": "看最近",
+  "pluginBuilderActionAskModel": "让模型写",
+  "pluginBuilderActionSuggestTasks": "建议任务",
+  "pluginBuilderWhen": "什么时候用",
+  "pluginBuilderExample": "你可以这样说（可选）",
+  "pluginBuilderPrompt": "提示词",
+  "pluginBuilderRecentDays": "带上最近几天的记录",
+  "pluginBuilderAddAbility": "＋ 再加一项（最多 {max} 项）",
+  "@pluginBuilderAddAbility": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderSayExample": "你可以对秘书说：\"{text}\"",
+  "@pluginBuilderSayExample": {
+    "placeholders": {"text": {"type": "String"}}
+  },
+  "pluginBuilderDailyTitle": "每天出一张卡片吗？",
+  "pluginBuilderDailyNone": "不出",
+  "pluginBuilderDailyPool": "内容池",
+  "pluginBuilderDailyModel": "模型写",
+  "pluginBuilderDailySummary": "记录本汇总",
+  "pluginBuilderPoolHint": "每行一条",
+  "pluginBuilderPoolOrderSequential": "按顺序",
+  "pluginBuilderPoolOrderRandom": "随机",
+  "pluginBuilderPageTitle": "插件页显示什么？",
+  "pluginBuilderPageNone": "不要插件页",
+  "pluginBuilderPageRecords": "最近的记录",
+  "pluginBuilderPagePool": "内容池",
+  "pluginBuilderPageText": "一段说明"
 }

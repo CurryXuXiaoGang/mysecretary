@@ -1334,4 +1334,116 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderRequired => 'This is required';
+
+  @override
+  String get pluginBuilderRecordTitle => 'What should it record?';
+
+  @override
+  String get pluginBuilderRecordNone => 'Nothing';
+
+  @override
+  String get pluginBuilderRecordBook => 'Record book';
+
+  @override
+  String pluginBuilderAddField(int max) {
+    return '+ Add a field (up to $max)';
+  }
+
+  @override
+  String get pluginBuilderFieldText => 'Text';
+
+  @override
+  String get pluginBuilderFieldNumber => 'Number';
+
+  @override
+  String get pluginBuilderFieldBoolean => 'Yes/No';
+
+  @override
+  String get pluginBuilderFieldChoice => 'Choice';
+
+  @override
+  String get pluginBuilderUnit => 'Unit';
+
+  @override
+  String get pluginBuilderOptions => 'Options (comma-separated)';
+
+  @override
+  String get pluginBuilderAbilitiesTitle => 'When should the secretary use it?';
+
+  @override
+  String get pluginBuilderAbilityAction => 'Action';
+
+  @override
+  String get pluginBuilderActionAddRecord => 'Add a record';
+
+  @override
+  String get pluginBuilderActionShowRecent => 'Show recent';
+
+  @override
+  String get pluginBuilderActionAskModel => 'Have the model write';
+
+  @override
+  String get pluginBuilderActionSuggestTasks => 'Suggest tasks';
+
+  @override
+  String get pluginBuilderWhen => 'When to use';
+
+  @override
+  String get pluginBuilderExample => 'You could say (optional)';
+
+  @override
+  String get pluginBuilderPrompt => 'Prompt';
+
+  @override
+  String get pluginBuilderRecentDays =>
+      'Include records from the last few days';
+
+  @override
+  String pluginBuilderAddAbility(int max) {
+    return '+ Add another (up to $max)';
+  }
+
+  @override
+  String pluginBuilderSayExample(String text) {
+    return 'You could tell your secretary: \"$text\"';
+  }
+
+  @override
+  String get pluginBuilderDailyTitle => 'Show a card every day?';
+
+  @override
+  String get pluginBuilderDailyNone => 'No';
+
+  @override
+  String get pluginBuilderDailyPool => 'Content pool';
+
+  @override
+  String get pluginBuilderDailyModel => 'Written by the model';
+
+  @override
+  String get pluginBuilderDailySummary => 'Record summary';
+
+  @override
+  String get pluginBuilderPoolHint => 'One line per entry';
+
+  @override
+  String get pluginBuilderPoolOrderSequential => 'In order';
+
+  @override
+  String get pluginBuilderPoolOrderRandom => 'Random';
+
+  @override
+  String get pluginBuilderPageTitle => 'What should the plugin page show?';
+
+  @override
+  String get pluginBuilderPageNone => 'No plugin page';
+
+  @override
+  String get pluginBuilderPageRecords => 'Recent records';
+
+  @override
+  String get pluginBuilderPagePool => 'Content pool';
+
+  @override
+  String get pluginBuilderPageText => 'A short text';
 }

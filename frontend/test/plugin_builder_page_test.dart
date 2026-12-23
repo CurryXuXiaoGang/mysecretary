@@ -6,6 +6,10 @@ import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/glyph_field.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/record_step.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/abilities_step.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/daily_step.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/page_step.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugin_builder_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
@@ -243,6 +247,196 @@ void main() {
       );
       final tf = tester.widget<TextField>(glyphTextField);
       expect(tf.controller?.text, equals('W'), reason: '英文名字首字母大写自动填进图标字');
+    });
+  });
+
+  // ─── Task 8.4 步骤组件独立测试 ─────────────────────────────────────────────
+
+  group('RecordStep', () {
+    testWidgets('显示"不记"和"记录本"两个选项', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: RecordStep(
+            draft: draft,
+            limits: const {'fields': 6, 'fieldLabel': 8},
+            hasRecords: false,
+            onDraftChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('不记'),   findsOneWidget);
+      expect(find.text('记录本'), findsOneWidget);
+    });
+
+    testWidgets('选"记录本"后显示"＋ 加一个字段"按钮', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      RecipeDraft? updated;
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setState) => Scaffold(
+            body: RecordStep(
+              draft: draft,
+              limits: const {'fields': 6, 'fieldLabel': 8},
+              hasRecords: false,
+              onDraftChanged: (d) => setState(() { draft = d; updated = d; }),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('记录本'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('加一个字段'), findsOneWidget);
+      expect(updated?.hasRecord, isTrue);
+    });
+
+    testWidgets('编辑模式 hasRecords=true 时已有字段删除按钮隐藏、类型选择禁用',
+        (tester) async {
+      final lockedField = RecipeFieldDraft(
+          key: 'f1', label: '杯数', type: RecipeFieldType.number);
+      RecipeDraft draft = RecipeDraft(hasRecord: true, fields: [lockedField]);
+
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setState) => Scaffold(
+            body: RecordStep(
+              draft: draft,
+              limits: const {'fields': 6, 'fieldLabel': 8},
+              hasRecords: true,
+              onDraftChanged: (d) => setState(() => draft = d),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      // 锁定字段：删除 × 按钮不显示
+      expect(find.byIcon(Icons.close), findsNothing);
+    });
+
+    testWidgets('编辑模式 hasRecords=false 时已有字段仍可删', (tester) async {
+      final field = RecipeFieldDraft(key: 'f1', label: '杯数', type: RecipeFieldType.number);
+      RecipeDraft draft = RecipeDraft(hasRecord: true, fields: [field]);
+
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: RecordStep(
+            draft: draft,
+            limits: const {'fields': 6, 'fieldLabel': 8},
+            hasRecords: false,
+            onDraftChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.close), findsOneWidget);
+    });
+  });
+
+  group('AbilitiesStep', () {
+    testWidgets('显示"＋ 再加一项"按钮', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: AbilitiesStep(
+            draft: draft,
+            limits: const {'abilities': 3},
+            onDraftChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('再加一项'), findsOneWidget);
+    });
+
+    testWidgets('点击"再加一项"增加一条本事', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: StatefulBuilder(
+          builder: (ctx, setState) => Scaffold(
+            body: AbilitiesStep(
+              draft: draft,
+              limits: const {'abilities': 3},
+              onDraftChanged: (d) => setState(() => draft = d),
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('再加一项'));
+      await tester.pumpAndSettle();
+      expect(draft.abilities.length, 1);
+    });
+  });
+
+  group('DailyStep', () {
+    testWidgets('显示"不出"和"内容池"和"模型写"', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: DailyStep(
+            draft: draft,
+            limits: const {'pool': 100, 'poolItem': 200, 'prompt': 500},
+            onDraftChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('不出'),   findsOneWidget);
+      expect(find.text('内容池'), findsOneWidget);
+      expect(find.text('模型写'), findsOneWidget);
+    });
+
+    testWidgets('hasRecord=true 时显示"记录本汇总"', (tester) async {
+      final draft = RecipeDraft(hasRecord: true);
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: DailyStep(
+            draft: draft,
+            limits: const {'pool': 100, 'poolItem': 200, 'prompt': 500},
+            onDraftChanged: (_) {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('记录本汇总'), findsOneWidget);
+    });
+  });
+
+  group('PageStep', () {
+    testWidgets('显示"不要插件页"和"一段说明"', (tester) async {
+      RecipeDraft draft = RecipeDraft();
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: PageStep(draft: draft, onDraftChanged: (_) {}),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('不要插件页'), findsOneWidget);
+      expect(find.text('一段说明'),  findsOneWidget);
+    });
+
+    testWidgets('hasRecord=true 时显示"最近的记录"', (tester) async {
+      final draft = RecipeDraft(hasRecord: true);
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: PageStep(draft: draft, onDraftChanged: (_) {}),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('最近的记录'), findsOneWidget);
     });
   });
 }

@@ -1238,4 +1238,115 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderRequired => '这里要填';
+
+  @override
+  String get pluginBuilderRecordTitle => '要记什么？';
+
+  @override
+  String get pluginBuilderRecordNone => '不记';
+
+  @override
+  String get pluginBuilderRecordBook => '记录本';
+
+  @override
+  String pluginBuilderAddField(int max) {
+    return '＋ 加一个字段（最多 $max 个）';
+  }
+
+  @override
+  String get pluginBuilderFieldText => '文字';
+
+  @override
+  String get pluginBuilderFieldNumber => '数字';
+
+  @override
+  String get pluginBuilderFieldBoolean => '是/否';
+
+  @override
+  String get pluginBuilderFieldChoice => '选项';
+
+  @override
+  String get pluginBuilderUnit => '单位';
+
+  @override
+  String get pluginBuilderOptions => '选项（用逗号分开）';
+
+  @override
+  String get pluginBuilderAbilitiesTitle => '秘书什么时候用它？';
+
+  @override
+  String get pluginBuilderAbilityAction => '做法';
+
+  @override
+  String get pluginBuilderActionAddRecord => '记一条';
+
+  @override
+  String get pluginBuilderActionShowRecent => '看最近';
+
+  @override
+  String get pluginBuilderActionAskModel => '让模型写';
+
+  @override
+  String get pluginBuilderActionSuggestTasks => '建议任务';
+
+  @override
+  String get pluginBuilderWhen => '什么时候用';
+
+  @override
+  String get pluginBuilderExample => '你可以这样说（可选）';
+
+  @override
+  String get pluginBuilderPrompt => '提示词';
+
+  @override
+  String get pluginBuilderRecentDays => '带上最近几天的记录';
+
+  @override
+  String pluginBuilderAddAbility(int max) {
+    return '＋ 再加一项（最多 $max 项）';
+  }
+
+  @override
+  String pluginBuilderSayExample(String text) {
+    return '你可以对秘书说：\"$text\"';
+  }
+
+  @override
+  String get pluginBuilderDailyTitle => '每天出一张卡片吗？';
+
+  @override
+  String get pluginBuilderDailyNone => '不出';
+
+  @override
+  String get pluginBuilderDailyPool => '内容池';
+
+  @override
+  String get pluginBuilderDailyModel => '模型写';
+
+  @override
+  String get pluginBuilderDailySummary => '记录本汇总';
+
+  @override
+  String get pluginBuilderPoolHint => '每行一条';
+
+  @override
+  String get pluginBuilderPoolOrderSequential => '按顺序';
+
+  @override
+  String get pluginBuilderPoolOrderRandom => '随机';
+
+  @override
+  String get pluginBuilderPageTitle => '插件页显示什么？';
+
+  @override
+  String get pluginBuilderPageNone => '不要插件页';
+
+  @override
+  String get pluginBuilderPageRecords => '最近的记录';
+
+  @override
+  String get pluginBuilderPagePool => '内容池';
+
+  @override
+  String get pluginBuilderPageText => '一段说明';
 }

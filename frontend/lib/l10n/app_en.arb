@@ -606,5 +606,49 @@
       "max": {"type": "int"}
     }
   },
-  "pluginBuilderRequired": "This is required"
+  "pluginBuilderRequired": "This is required",
+  "pluginBuilderRecordTitle": "What should it record?",
+  "pluginBuilderRecordNone": "Nothing",
+  "pluginBuilderRecordBook": "Record book",
+  "pluginBuilderAddField": "+ Add a field (up to {max})",
+  "@pluginBuilderAddField": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderFieldText": "Text",
+  "pluginBuilderFieldNumber": "Number",
+  "pluginBuilderFieldBoolean": "Yes/No",
+  "pluginBuilderFieldChoice": "Choice",
+  "pluginBuilderUnit": "Unit",
+  "pluginBuilderOptions": "Options (comma-separated)",
+  "pluginBuilderAbilitiesTitle": "When should the secretary use it?",
+  "pluginBuilderAbilityAction": "Action",
+  "pluginBuilderActionAddRecord": "Add a record",
+  "pluginBuilderActionShowRecent": "Show recent",
+  "pluginBuilderActionAskModel": "Have the model write",
+  "pluginBuilderActionSuggestTasks": "Suggest tasks",
+  "pluginBuilderWhen": "When to use",
+  "pluginBuilderExample": "You could say (optional)",
+  "pluginBuilderPrompt": "Prompt",
+  "pluginBuilderRecentDays": "Include records from the last few days",
+  "pluginBuilderAddAbility": "+ Add another (up to {max})",
+  "@pluginBuilderAddAbility": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderSayExample": "You could tell your secretary: \"{text}\"",
+  "@pluginBuilderSayExample": {
+    "placeholders": {"text": {"type": "String"}}
+  },
+  "pluginBuilderDailyTitle": "Show a card every day?",
+  "pluginBuilderDailyNone": "No",
+  "pluginBuilderDailyModel": "Written by the model",
+  "pluginBuilderDailyPool": "Content pool",
+  "pluginBuilderDailySummary": "Record summary",
+  "pluginBuilderPoolHint": "One line per entry",
+  "pluginBuilderPoolOrderSequential": "In order",
+  "pluginBuilderPoolOrderRandom": "Random",
+  "pluginBuilderPageTitle": "What should the plugin page show?",
+  "pluginBuilderPageNone": "No plugin page",
+  "pluginBuilderPageRecords": "Recent records",
+  "pluginBuilderPagePool": "Content pool",
+  "pluginBuilderPageText": "A short text"
 }

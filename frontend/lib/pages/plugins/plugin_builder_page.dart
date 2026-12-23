@@ -7,6 +7,10 @@ import '../../providers/plugin_builder_provider.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/builder/template_step.dart';
 import 'widgets/builder/basics_step.dart';
+import 'widgets/builder/record_step.dart';
+import 'widgets/builder/abilities_step.dart';
+import 'widgets/builder/daily_step.dart';
+import 'widgets/builder/page_step.dart';
 
 /// 自建插件构建器（七步表单，遵循 onboarding_page.dart 的 _step + switch 模式）
 class PluginBuilderPage extends ConsumerStatefulWidget {
@@ -204,11 +208,33 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
           onDraftChanged: (d) => setState(() => _draft = d),
         );
       case 2:
+        return RecordStep(
+          key: ValueKey(_draftVersion),
+          draft: _draft,
+          limits: info.limits,
+          hasRecords: _hasRecords,
+          onDraftChanged: (d) => setState(() => _draft = d),
+        );
       case 3:
+        return AbilitiesStep(
+          key: ValueKey(_draftVersion),
+          draft: _draft,
+          limits: info.limits,
+          onDraftChanged: (d) => setState(() => _draft = d),
+        );
       case 4:
+        return DailyStep(
+          key: ValueKey(_draftVersion),
+          draft: _draft,
+          limits: info.limits,
+          onDraftChanged: (d) => setState(() => _draft = d),
+        );
       case 5:
-        // Task 8.4 实现
-        return const Center(child: CircularProgressIndicator());
+        return PageStep(
+          key: ValueKey(_draftVersion),
+          draft: _draft,
+          onDraftChanged: (d) => setState(() => _draft = d),
+        );
       case 6:
         // Task 8.5 实现
         return const Center(child: CircularProgressIndicator());
