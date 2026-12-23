@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/models/chat_message.dart';
+import 'package:mysecretary/models/recipe_draft.dart';
 
 void main() {
   // ---- PluginIcon ----
@@ -255,6 +256,181 @@ void main() {
       final res = PluginActionResult.fromJson({'toast': '仅提示'});
       expect(res.page, isNull);
       expect(res.toast, '仅提示');
+    });
+  });
+
+  // ─── PluginSummary mine / needsFix ──────────────────────────────────────────
+
+  group('PluginSummary mine/needsFix', () {
+    test('fromJson mine/needsFix 缺省 false（字段不存在时）', () {
+      final s = PluginSummary.fromJson({
+        'id': 'ai-news', 'name': '每日AI新闻', 'intro': '…',
+        'icon': {'glyph': '📰', 'color': '#F59E0B'},
+        'needsAccount': false, 'hasDailyCard': true, 'installed': false,
+      });
+      expect(s.mine, isFalse);
+      expect(s.needsFix, isFalse);
+    });
+
+    test('fromJson mine/needsFix 显式 true', () {
+      final s = PluginSummary.fromJson({
+        'id': 'u-abc12345', 'name': '我的插件', 'intro': '…',
+        'icon': {'glyph': '水', 'color': '#2563EB'},
+        'needsAccount': false, 'hasDailyCard': false, 'installed': true,
+        'mine': true, 'needsFix': true,
+      });
+      expect(s.mine, isTrue);
+      expect(s.needsFix, isTrue);
+    });
+
+    test('copyWith 保留 mine/needsFix，只改 installed', () {
+      final s = PluginSummary.fromJson({
+        'id': 'u-abc12345', 'name': '我的插件', 'intro': '…',
+        'icon': {'glyph': '水', 'color': '#2563EB'},
+        'needsAccount': false, 'hasDailyCard': false, 'installed': false,
+        'mine': true, 'needsFix': false,
+      });
+      final s2 = s.copyWith(installed: true);
+      expect(s2.installed, isTrue);
+      expect(s2.mine, isTrue);
+      expect(s2.needsFix, isFalse);
+      expect(s.installed, isFalse, reason: '原对象不变');
+    });
+  });
+
+  // ─── RecipeDraft ─────────────────────────────────────────────────────────────
+
+  group('RecipeDraft', () {
+    test('fromJson 有记录本、两个本事、records_summary 卡片、记录页', () {
+      final draft = RecipeDraft.fromJson({
+        'name': '喝水记录',
+        'icon': {'glyph': '水', 'color': '#2563EB'},
+        'intro': '每天记一记',
+        'record': {
+          'fields': [
+            {'key': 'f1', 'label': '杯数', 'type': 'number', 'unit': '杯'},
+          ],
+        },
+        'abilities': [
+          {'action': 'add_record',  'when': '用户说喝了水时', 'example': '刚喝了两杯水'},
+          {'action': 'show_recent', 'when': '问最近', 'recentDays': 7},
+        ],
+        'daily': {'source': 'records_summary'},
+        'page':  {'show':  'records'},
+      });
+      expect(draft.name,                      '喝水记录');
+      expect(draft.glyph,                     '水');
+      expect(draft.color,                     '#2563EB');
+      expect(draft.hasRecord,                 isTrue);
+      expect(draft.fields.length,             1);
+      expect(draft.fields.first.label,        '杯数');
+      expect(draft.fields.first.type,         RecipeFieldType.number);
+      expect(draft.fields.first.unit,         '杯');
+      expect(draft.abilities.length,          2);
+      expect(draft.abilities.first.action,    RecipeAction.addRecord);
+      expect(draft.abilities.first.example,   '刚喝了两杯水');
+      expect(draft.abilities.last.recentDays, 7);
+      expect(draft.daily,                     RecipeDailySource.recordsSummary);
+      expect(draft.page,                      RecipePageShow.records);
+    });
+
+    test('fromJson 内容池每日卡片和内容池插件页', () {
+      final draft = RecipeDraft.fromJson({
+        'name': '每日一句', 'icon': {'glyph': '日', 'color': '#7C3AED'}, 'intro': '…',
+        'abilities': [],
+        'daily': {'source': 'pool', 'pool': ['第一句', '第二句'], 'order': 'random'},
+        'page':  {'show': 'pool'},
+      });
+      expect(draft.daily,     RecipeDailySource.pool);
+      expect(draft.pool,      ['第一句', '第二句']);
+      expect(draft.poolOrder, 'random');
+      expect(draft.page,      RecipePageShow.pool);
+    });
+
+    test('fromJson 缺省容错（最小输入）', () {
+      final draft = RecipeDraft.fromJson({
+        'name': '', 'icon': {'glyph': '', 'color': '#7C3AED'}, 'intro': '',
+      });
+      expect(draft.hasRecord, isFalse);
+      expect(draft.fields,    isEmpty);
+      expect(draft.abilities, isEmpty);
+      expect(draft.daily,     RecipeDailySource.none);
+      expect(draft.page,      RecipePageShow.none);
+    });
+
+    test('toJson 输出插件包形状（无 version/language，空例句不输出）', () {
+      final draft = RecipeDraft.fromJson({
+        'name': '喝水记录',
+        'icon': {'glyph': '水', 'color': '#2563EB'},
+        'intro': '每天记一记',
+        'record': {'fields': [{'key': 'f1', 'label': '杯数', 'type': 'number', 'unit': '杯'}]},
+        'abilities': [
+          {'action': 'add_record', 'when': '用户说喝了水时'},  // 无 example
+        ],
+        'daily': {'source': 'records_summary'},
+        'page':  {'show': 'records'},
+      });
+      final j = draft.toJson();
+      expect(j['name'],                                          '喝水记录');
+      expect((j['icon'] as Map)['glyph'],                        '水');
+      expect(j.containsKey('record'),                            isTrue);
+      expect((j['record'] as Map)['fields'],                     hasLength(1));
+      expect((j['abilities'] as List).first['action'],           'add_record');
+      expect((j['abilities'] as List).first.containsKey('example'), isFalse,
+          reason: '空例句不输出');
+      expect((j['daily'] as Map)['source'],                      'records_summary');
+      expect((j['page'] as Map)['show'],                         'records');
+      expect(j.containsKey('version'),                           isFalse);
+      expect(j.containsKey('language'),                          isFalse);
+    });
+
+    test('toJson 字段：单位只跟数字字段走，选项只跟选项字段走，带着 key', () {
+      final draft = RecipeDraft.fromJson({
+        'name': '记录', 'icon': {'glyph': '记', 'color': '#2563EB'}, 'intro': '…',
+        'record': {'fields': [
+          {'key': 'f1', 'label': '杯数', 'type': 'number', 'unit': '杯'},
+          {'key': 'f2', 'label': '餐次', 'type': 'choice', 'options': ['早', '晚']},
+        ]},
+        'abilities': [],
+      });
+      // 用户把"杯数"改成了文字、把"餐次"改成了是/否，旧的单位和选项还留在草稿里
+      draft.fields[0].type = RecipeFieldType.text;
+      draft.fields[1].type = RecipeFieldType.boolean;
+      final fields = ((draft.toJson()['record'] as Map)['fields'] as List).cast<Map>();
+      expect(fields[0], {'key': 'f1', 'label': '杯数', 'type': 'text'});
+      expect(fields[1], {'key': 'f2', 'label': '餐次', 'type': 'boolean'});
+    });
+
+    test('toJson hasRecord=false 时不输出 record 键', () {
+      final draft = RecipeDraft();
+      final j = draft.toJson();
+      expect(j.containsKey('record'), isFalse);
+    });
+  });
+
+  // ─── BuilderInfo ─────────────────────────────────────────────────────────────
+
+  group('BuilderInfo', () {
+    test('fromJson 解析 canCreate、模板列表、颜色、限制', () {
+      final info = BuilderInfo.fromJson({
+        'canCreate': true,
+        'templates': [
+          {
+            'id': 'checkin', 'title': '打卡本', 'description': '每天打个卡',
+            'draft': {
+              'name': '', 'icon': {'glyph': '', 'color': '#7C3AED'}, 'intro': '', 'abilities': [],
+            },
+          },
+        ],
+        'colors': ['#7C3AED', '#2563EB'],
+        'limits': {'name': 12, 'fields': 6},
+      });
+      expect(info.canCreate,             isTrue);
+      expect(info.templates.length,      1);
+      expect(info.templates.first.id,    'checkin');
+      expect(info.templates.first.title, '打卡本');
+      expect(info.colors,                ['#7C3AED', '#2563EB']);
+      expect(info.limits['name'],        12);
     });
   });
 

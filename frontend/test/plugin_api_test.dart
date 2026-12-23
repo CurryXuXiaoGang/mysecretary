@@ -1,5 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/services/api_error.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'support/fake_http.dart';
@@ -188,5 +189,127 @@ void main() {
     }
 
     expect(errorMessageOf(err!), '插件返回的内容有问题，暂时打不开');
+  });
+
+  // ─── getPluginBuilder ────────────────────────────────────────────────────────
+
+  test('getPluginBuilder：GET /plugins/builder', () async {
+    http.body = {
+      'canCreate': true,
+      'templates': [],
+      'colors':    ['#7C3AED', '#2563EB'],
+      'limits':    {'name': 12},
+    };
+    final info = await ApiService().getPluginBuilder();
+    expect(http.requests.single.method, 'GET');
+    expect(http.requests.single.path,   '/plugins/builder');
+    expect(info.canCreate,              isTrue);
+    expect(info.colors.length,          2);
+  });
+
+  // ─── previewRecipe ───────────────────────────────────────────────────────────
+
+  test('previewRecipe：POST /plugins/mine/preview，返回 RecipePreview', () async {
+    http.body = {
+      'detail': {
+        'id': 'u-preview0', 'name': '测试插件', 'intro': '…',
+        'icon': {'glyph': '测', 'color': '#7C3AED'},
+        'needsAccount': false, 'hasDailyCard': false, 'installed': true, 'mine': true,
+        'description': '测试说明', 'dataLocation': '账号里', 'willDo': [], 'cannotDo': [],
+      },
+      'page':      {'title': '测试', 'blocks': []},
+      'dailyCard': null,
+      'examples':  ['记录一下'],
+    };
+    final preview = await ApiService().previewRecipe({
+      'name': '测试插件', 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '…', 'abilities': [],
+    });
+    expect(http.requests.single.method,         'POST');
+    expect(http.requests.single.path,           '/plugins/mine/preview');
+    expect(preview.detail.summary.name,         '测试插件');
+    expect(preview.detail.summary.mine,         isTrue);
+    expect(preview.examples,                    ['记录一下']);
+    expect(preview.dailyCard,                   isNull);
+  });
+
+  test('previewRecipe 400 时抛 RecipeInvalidException，issues 解析正确', () async {
+    http.statusOf = (_) => 400;
+    http.body = {
+      'message': '名字太长',
+      'issues':  [{'path': 'name', 'reason': '名字要 1–12 个字符'}],
+    };
+    await expectLater(
+      ApiService().previewRecipe({
+        'name': '名' * 13, 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '',
+      }),
+      throwsA(isA<RecipeInvalidException>()
+          .having((e) => e.issues.length,       'issues.length', 1)
+          .having((e) => e.issues.first.path,   'path',          'name')
+          .having((e) => e.issues.first.reason, 'reason',        '名字要 1–12 个字符')),
+    );
+  });
+
+  // ─── createRecipe ────────────────────────────────────────────────────────────
+
+  test('createRecipe：POST /plugins/mine，返回 id', () async {
+    http.body = {'id': 'u-abc12345'};
+    final id = await ApiService().createRecipe({
+      'name': '测试', 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '…', 'abilities': [],
+    });
+    expect(http.requests.single.method, 'POST');
+    expect(http.requests.single.path,   '/plugins/mine');
+    expect(id,                          'u-abc12345');
+  });
+
+  // ─── getRecipe ───────────────────────────────────────────────────────────────
+
+  test('getRecipe：GET /plugins/mine/:id，含 hasRecords', () async {
+    http.body = {
+      'id':         'u-abc12345',
+      'package':    {'name': '测试', 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '…'},
+      'needsFix':   false,
+      'hasRecords': true,
+    };
+    final result = await ApiService().getRecipe('u-abc12345');
+    expect(http.requests.single.method, 'GET');
+    expect(http.requests.single.path,   '/plugins/mine/u-abc12345');
+    expect(result.package['name'],      '测试');
+    expect(result.needsFix,             isFalse);
+    expect(result.hasRecords,           isTrue);
+  });
+
+  // ─── updateRecipe ────────────────────────────────────────────────────────────
+
+  test('updateRecipe：PUT /plugins/mine/:id', () async {
+    http.body = <String, dynamic>{};
+    await ApiService().updateRecipe('u-abc12345', {
+      'name': '改名', 'icon': {'glyph': '改', 'color': '#7C3AED'}, 'intro': '…', 'abilities': [],
+    });
+    expect(http.requests.single.method, 'PUT');
+    expect(http.requests.single.path,   '/plugins/mine/u-abc12345');
+  });
+
+  test('updateRecipe 400 时抛 RecipeInvalidException', () async {
+    http.statusOf = (_) => 400;
+    http.body = {
+      'message': '提示词太长',
+      'issues':  [{'path': 'abilities.0.prompt', 'reason': '提示词要 1–500 个字符'}],
+    };
+    await expectLater(
+      ApiService().updateRecipe('u-abc12345', {
+        'name': 'x', 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '', 'abilities': [],
+      }),
+      throwsA(isA<RecipeInvalidException>()
+          .having((e) => e.issues.first.path, 'path', 'abilities.0.prompt')),
+    );
+  });
+
+  // ─── deleteRecipe ────────────────────────────────────────────────────────────
+
+  test('deleteRecipe：DELETE /plugins/mine/:id', () async {
+    http.body = <String, dynamic>{};
+    await ApiService().deleteRecipe('u-abc12345');
+    expect(http.requests.single.method, 'DELETE');
+    expect(http.requests.single.path,   '/plugins/mine/u-abc12345');
   });
 }
