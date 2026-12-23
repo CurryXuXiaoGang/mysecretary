@@ -33,7 +33,7 @@ App 这边：插件列表页 `/plugins`、详情页 `/plugins/:id`、插件页 `
   "intro": "每天记一记喝了几杯水",
   "record": { "fields": [ { "key": "f1", "label": "杯数", "type": "number", "unit": "杯" } ] },
   "abilities": [
-    { "action": "add_record", "when": "用户说喝了水时" },
+    { "action": "add_record", "when": "用户说喝了水时", "example": "刚喝了两杯水" },
     { "action": "show_recent", "when": "用户问最近喝了多少水时" }
   ],
   "daily": { "source": "records_summary" },
@@ -114,7 +114,7 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 
 ### 6. 记录本和每日内容缓存
 
-- `plugin_records`：`id bigserial`、`user_id`、`plugin_id varchar(40)`、`day date`（按用户时区）、`values jsonb`（按字段 `key`）、`created_at`；索引 `(user_id, plugin_id, day desc)`。写入前按插件包的字段类型检查；每个插件 5000 条上限在写入时数。
+- `plugin_records`：`id bigserial`、`user_id`、`plugin_id varchar(40)`、`day date`（按用户时区）、`data jsonb`（按字段 `key`）、`created_at`；索引 `(user_id, plugin_id, day desc)`。写入前按插件包的字段类型检查；每个插件 5000 条上限在写入时数。
 - `plugin_daily_content`：主键 `(user_id, plugin_id, day)`、`body text`、`settings_hash`、`created_at`。`settings_hash` 是每日卡片设置的摘要，和当前插件包对不上就作废重写（规格「每日内容缓存」的"改了提示词当天重写"）；只靠它作废，保存接口不另外删缓存。
 - `RecipeRecordsService` 只按 `(user_id, plugin_id)` 读写，执行器拿到的是绑定了这两个值的句柄，碰不到别的插件的记录；所有查询都带 `user_id`（`arch.md` 红线）。
 - 注销：`account-purge.service.ts` 的 `PERSONAL_TABLES` 加三张表。
@@ -138,7 +138,7 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 配置 `user_plugins.allowed_user_ids`：编号数组，或 `["*"]` 表示所有人。新增 `GET /plugins/builder`：
 
 ```json
-{ "canCreate": true, "templates": [ … ], "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"], "limits": { "plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "abilities": 3, "when": 60, "prompt": 500, "pool": 100, "poolItem": 200, "pageText": 500, "recentDays": 31 } }
+{ "canCreate": true, "templates": [ … ], "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"], "limits": { "plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "abilities": 3, "when": 60, "example": 30, "prompt": 500, "pool": 100, "poolItem": 200, "pageText": 500, "recentDays": 31 } }
 ```
 
 模板由后端给（中英文按用户语言），以后改模板不用发版。白名单只管 `POST /plugins/mine`、`PUT /plugins/mine/:id`、`POST /plugins/mine/preview`；`DELETE` 和插件的正常使用不看白名单。
@@ -152,7 +152,7 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 | 接口 | 作用 |
 |---|---|
 | `GET /plugins/builder` | 能不能建、模板、颜色、上限；写在 `plugins.controller.ts` 里、`@Get(':id')` 之前 |
-| `POST /plugins/mine/preview` | 按草稿生成详情、插件页、每日卡片和例句；不调模型、不扣点、不写库；模型写的地方用占位文字；记录页用两条示例记录 |
+| `POST /plugins/mine/preview` | 按草稿生成详情、插件页、每日卡片和"在聊天里可以这样说"（每项本事的例句，没有例句时用"什么时候用"）；不调模型、不扣点、不写库；模型写的地方用占位文字；记录页用两条示例记录 |
 | `POST /plugins/mine` | 新建：检查、20 个上限、生成编号、自动安装，返回编号 |
 | `GET /plugins/mine/:id` | 取插件包给编辑用（只有主人） |
 | `PUT /plugins/mine/:id` | 保存修改：检查 + 编辑规则（有记录时字段不能删、不能改类型）；当天的每日缓存不在这里删，靠第 6 条的 `settings_hash` 自动作废 |

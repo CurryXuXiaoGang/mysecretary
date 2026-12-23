@@ -1,6 +1,6 @@
 ## 1. 数据库
 
-- [ ] 1.1 迁移和实体：新增 `backend/migrations/<日期>-user-plugins.sql`，建 `user_plugins`（`id varchar(10)` 主键、`user_id bigint`、`package jsonb`、`created_at`、`updated_at`，索引 `user_id`）、`plugin_records`（`id bigserial`、`user_id`、`plugin_id varchar(40)`、`day date`、`values jsonb`、`created_at`，索引 `(user_id, plugin_id, day desc)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`、`body text`、`settings_hash varchar(64)`、`created_at`），都用 `IF NOT EXISTS`；三个实体。验证：`cd backend && npx vitest run src/plugins/recipes/user-plugins.migration.spec.ts` 通过——三张表和索引存在，连续执行两次不报错
+- [ ] 1.1 迁移和实体：新增 `backend/migrations/<日期>-user-plugins.sql`，建 `user_plugins`（`id varchar(10)` 主键、`user_id bigint`、`package jsonb`、`created_at`、`updated_at`，索引 `user_id`）、`plugin_records`（`id bigserial`、`user_id`、`plugin_id varchar(40)`、`day date`、`data jsonb`、`created_at`，索引 `(user_id, plugin_id, day desc)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`、`body text`、`settings_hash varchar(64)`、`created_at`），都用 `IF NOT EXISTS`；三个实体。验证：`cd backend && npx vitest run src/plugins/recipes/user-plugins.migration.spec.ts` 通过——三张表和索引存在，连续执行两次不报错
 - [ ] 1.2 注销清理：`account-purge.service.ts` 的清理列表加这三张表。验证：`npx vitest run src/users/account-purge.service.spec.ts` 新增用例通过——注销后这个用户在三张表里没有数据，其他用户的不受影响
 
 ## 2. 插件包
@@ -21,7 +21,7 @@
 - [ ] 4.3 扣点：用模型的本事和每日卡片先查余额、成功后按输出扣点、失败不扣。验证：同一测试文件新增用例通过——规格「余额不够」「失败不扣点」两个场景
 - [ ] 4.4 每日卡片：内容池按顺序 / 随机（同一天同一条）、模型写（一天一次、用缓存）、记录本汇总（今天条数、数字字段今天和本周合计、是/否字段连续天数）。验证：同一测试文件新增用例通过——规格两个场景；汇总在跨周、今天还没记时算对
 - [ ] 4.5 插件页和动作：最近 50 条记录、点一条出删除确认（`pick_record` / `delete_record` / `cancel`）、内容池、一段说明；`onUninstall` 调 3.2 的清理。验证：同一测试文件新增用例通过——页面通过 `validatePage`；规格「删除一条记录要确认」场景
-- [ ] 4.6 读不出来的插件包：读取时检查不合格的跳过并记 ERROR，不影响其他插件。验证：同一测试文件新增用例通过——规格「一个坏了不影响别的」场景
+- [ ] 4.6 读取自建插件和读不出来的插件包：`user-plugins.service.ts` 按用户读出插件包、做成 `RecipeProvider`，检查不合格的跳过并记 ERROR，不影响其他插件。验证：`npx vitest run src/plugins/recipes/user-plugins.service.spec.ts` 通过（真的连库）——规格「一个坏了不影响别的」场景
 
 ## 5. 接入插件框架
 
@@ -43,7 +43,7 @@
 - [ ] 8.1 模型和接口：`PluginSummary` 加 `mine`、`needsFix`；新增 `RecipeDraft`（与插件包同构的 `toJson`/`fromJson`）和 `BuilderInfo`；`ApiService` 加六个接口。验证：`cd frontend && flutter test test/plugin_models_test.dart test/plugin_api_test.dart` 新增用例通过
 - [ ] 8.2 列表和详情：`canCreate` 时列表页右上角"新建插件"；"我建的""需要修改"标签（ARB 中英文）；自建插件详情页加"编辑""删除"，删除用内联确认（"删除后，这个插件和它记下的内容都会删除"）；设置里的"已安装插件"页不改。验证：`flutter test test/plugin_catalog_pages_test.dart` 新增用例通过；对照 design.md 线框 [F1] 核对编号 1、2、3，线框 [F2] 核对编号 4、5、6
 - [ ] 8.3 表单骨架和前两步：路由 `/plugins/new`、`/plugins/:id/edit`；`PluginBuilderPage` 按引导页的写法分七步；选模板、基本信息（颜色圆点、图标字输入、字数提示和本地预览）。验证：`flutter test test/plugin_builder_page_test.dart` 通过——选模板后预填正确；名字第 13 个字当场提示；对照 design.md 线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 7、8、9
-- [ ] 8.4 记录本、本事、每日卡片、插件页四步：字段编辑（类型、单位、选项）、本事编辑（做法、什么时候用、提示词、带最近几天记录）、每日卡片来源、插件页显示什么；每步本地预览；编辑时有记录的字段不能删、不能改类型（按后端返回的提示）。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 10、11、12
+- [ ] 8.4 记录本、本事、每日卡片、插件页四步：字段编辑（类型、单位、选项）、本事编辑（做法、什么时候用、可选的例句"你可以这样说"、提示词、带最近几天记录）、每日卡片来源、插件页显示什么；每步本地预览；编辑时有记录的字段不能删、不能改类型（按后端返回的提示）。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 10、11、12
 - [ ] 8.5 预览和保存：最后一步调预览接口，四个标签页显示详情页、插件页、每日卡片、聊天例句；保存成功进详情页，失败显示后端给的原因。验证：同一测试文件新增用例通过；对照线框 [F3] 和 `mockups/plugin-builder-page.html` 核对编号 13
 
 ## 9. 文档
