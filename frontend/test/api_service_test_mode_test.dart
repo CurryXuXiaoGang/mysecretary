@@ -8,6 +8,7 @@ import 'package:mysecretary/services/api_service.dart';
 class _Server implements HttpClientAdapter {
   final expired = <String>{};
   bool refreshRejected = false;
+  bool switchRejected = false;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
@@ -18,6 +19,9 @@ class _Server implements HttpClientAdapter {
         );
     if (options.path.endsWith('/auth/refresh')) {
       return refreshRejected ? json(401, {'message': '过期'}) : json(200, {'accessToken': 'new-access', 'refreshToken': 'new-refresh'});
+    }
+    if (options.path.endsWith('/test-account/switch') && switchRejected) {
+      return json(403, {'message': '不在名单内'});
     }
     final auth = options.headers['Authorization'] as String?;
     if (auth == null || expired.contains(auth.replaceFirst('Bearer ', ''))) return json(401, {'message': 'Unauthorized'});
@@ -89,6 +93,20 @@ void main() {
     expect(await storage.read(key: 'owner_refresh_token'), isNull);
     expect(testSessionLostCalls, 1);
     expect(sessionExpiredCalls, 0);
+  });
+
+  // 切换失败：本地令牌 SHALL 保持不变，不写任何 owner_* 键
+  // 注：switchToTestAccount() 只做 POST，不修改本地令牌；本测试是回归保护，
+  //     初始实现下天然通过（RED 阶段无法自然产生失败），已用临时断言反转证明可失败，见报告。
+  test('切换失败：服务端 403 时 access_token 和 refresh_token 保持不变，无 owner_* 键', () async {
+    server.switchRejected = true;
+
+    await expectLater(ApiService().switchToTestAccount(), throwsA(isA<DioException>()));
+
+    expect(await storage.read(key: 'access_token'), 'own-access');
+    expect(await storage.read(key: 'refresh_token'), 'own-refresh');
+    expect(await storage.read(key: 'owner_access_token'), isNull);
+    expect(await storage.read(key: 'owner_refresh_token'), isNull);
   });
 
   test('普通账户刷新被拒：照旧清空令牌并通知会话过期', () async {
