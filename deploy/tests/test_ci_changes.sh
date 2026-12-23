@@ -28,8 +28,40 @@ test_only_frontend_changed() {
   changes_for frontend/lib/main.dart
   assert_rc "成功" 0
   assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "iOS 构建组要跑" "frontend_ios=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+}
+
+test_only_ios_project_changed_runs_frontend_and_ios_build() {
+  changes_for frontend/ios/Runner/AppDelegate.swift
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "iOS 构建组要跑" "frontend_ios=true"
+  assert_out_contains "后端组跳过" "backend=false"
+  assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+}
+
+test_only_frontend_tests_changed_skips_ios_build() {
+  changes_for frontend/test/task_reminder_scheduler_test.dart
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "iOS 构建组跳过" "frontend_ios=false"
+}
+
+test_only_android_project_changed_skips_ios_build() {
+  changes_for frontend/android/app/build.gradle.kts
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "iOS 构建组跳过" "frontend_ios=false"
+}
+
+test_only_frontend_markdown_changed_skips_ios_build() {
+  changes_for frontend/SETUP.md
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "iOS 构建组跳过" "frontend_ios=false"
+}
+
+test_pubspec_lock_change_runs_ios_build() {
+  changes_for frontend/pubspec.lock
+  assert_out_contains "iOS 构建组要跑" "frontend_ios=true"
 }
 
 test_only_docs_changed_runs_nothing() {
@@ -37,6 +69,7 @@ test_only_docs_changed_runs_nothing() {
   assert_rc "成功" 0
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "前端组跳过" "frontend=false"
+  assert_out_contains "iOS 构建组跳过" "frontend_ios=false"
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
 }
 
@@ -78,6 +111,7 @@ test_workflow_change_runs_everything() {
   changes_for .github/workflows/ci.yml
   assert_out_contains "后端组要跑" "backend=true"
   assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "iOS 构建组要跑" "frontend_ios=true"
   assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
 }
 

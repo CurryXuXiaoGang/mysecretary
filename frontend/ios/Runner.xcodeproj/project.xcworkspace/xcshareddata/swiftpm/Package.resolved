@@ -1,12 +1,12 @@
 {
   "pins" : [
     {
-      "identity" : "cwlcatchexception",
+      "identity" : "alipaysdk-spm",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/mattgallagher/CwlCatchException.git",
+      "location" : "https://github.com/JarvanMo/AliPaySDK-SPM.git",
       "state" : {
-        "revision" : "07b2ba21d361c223e25e3c1e924288742923f08c",
-        "version" : "2.2.1"
+        "revision" : "61485eb20bdf3fcf69ee69d047a8bab13454608f",
+        "version" : "15.8.42"
       }
     }
   ],
