@@ -26,7 +26,7 @@
 ## 5. 接入插件框架
 
 - [x] 5.1 `PluginDirectory`：`available(audience)` 返回官方可用的加这个用户的自建插件（跳过读不出来的），`getAvailable(id, audience)` 按编号查；自建插件只对主人可用，不看语言。验证：`npx vitest run src/plugins/plugin-directory.spec.ts` 通过——规格「别人看不到」场景；改了界面语言仍可用
-- [ ] 5.2 改调用点：`plugins.controller.ts`（目录、详情、安装、卸载、插件页、动作、连接开始和断开）、`plugin-runtime.ts`、`plugin-chat.bridge.ts`、`plugin-connection.service.ts` 改用 `PluginDirectory`；一次请求里自建插件只读一次库；目录项加 `mine`、`needsFix`。验证：`npx vitest run src/plugins` 全部通过（原有用例不改断言），新增：目录同时返回官方和自建插件、`mine` 正确（规格 `plugin/catalog` 两个场景）；别人的编号返回"插件不存在"；自建插件的能力出现在聊天工具里、每日卡片出现在每日卡片接口里
+- [x] 5.2 改调用点：`plugins.controller.ts`（目录、详情、安装、卸载、插件页、动作、连接开始和断开）、`plugin-runtime.ts`、`plugin-chat.bridge.ts`、`plugin-connection.service.ts` 改用 `PluginDirectory`；一次请求里自建插件只读一次库；目录项加 `mine`、`needsFix`。验证：`npx vitest run src/plugins` 全部通过（原有用例不改断言），新增：目录同时返回官方和自建插件、`mine` 正确（规格 `plugin/catalog` 两个场景）；别人的编号返回"插件不存在"；自建插件的能力出现在聊天工具里、每日卡片出现在每日卡片接口里
 
 ## 6. 接口
 

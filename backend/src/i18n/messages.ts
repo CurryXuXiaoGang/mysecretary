@@ -276,6 +276,7 @@ export const MESSAGES = {
   'recipe.page.delete': { zh: '删除', en: 'Delete' },
   'recipe.page.cancel': { zh: '取消', en: 'Cancel' },
   'recipe.page.deleted': { zh: '已删除', en: 'Deleted' },
+  'recipe.brokenName': { zh: '读不出来的插件', en: 'Unreadable plugin' },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

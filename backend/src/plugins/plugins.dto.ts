@@ -1,5 +1,6 @@
 import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
+import { t } from '../i18n/messages';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
 
 export type PluginSummaryDto = {
@@ -8,17 +9,23 @@ export type PluginSummaryDto = {
   serviceName: string | null;
   connection: ConnectionStatus | null;
   kind: PluginKind;
+  /** 当前用户自己建的插件 */
+  mine: boolean;
+  /** 自建插件的插件包读不出来，要编辑改好 */
+  needsFix: boolean;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[];
 };
 
+type SummaryExtra = { serviceName: string | null; connection: ConnectionStatus | null; mine?: boolean };
+
 export function toSummary(
   m: PluginManifest,
   installed: boolean,
   language: Language,
-  extra?: { serviceName: string | null; connection: ConnectionStatus | null },
+  extra?: SummaryExtra,
 ): PluginSummaryDto {
   return {
     id: m.id,
@@ -31,6 +38,8 @@ export function toSummary(
     serviceName: extra?.serviceName ?? null,
     connection: extra?.connection ?? null,
     kind: m.kind ?? 'plugin',
+    mine: extra?.mine ?? false,
+    needsFix: false,
   };
 }
 
@@ -38,7 +47,7 @@ export function toDetail(
   m: PluginManifest,
   installed: boolean,
   language: Language,
-  extra?: { serviceName: string | null; connection: ConnectionStatus | null },
+  extra?: SummaryExtra,
 ): PluginDetailDto {
   return {
     ...toSummary(m, installed, language, extra),
@@ -46,6 +55,27 @@ export function toDetail(
     dataLocation: pick(m.dataLocation, language),
     willDo: m.willDo.map((x) => pick(x, language)),
     cannotDo: m.cannotDo.map((x) => pick(x, language)),
+  };
+}
+
+/** 读不出来的自建插件在目录里的样子：名字、图标、简介能从原数据读出字符串就用，读不出来时用占位 */
+export function brokenSummary(id: string, raw: unknown, installed: boolean, language: Language): PluginSummaryDto {
+  const pkg = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const icon = (typeof pkg.icon === 'object' && pkg.icon !== null ? pkg.icon : {}) as Record<string, unknown>;
+  const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  return {
+    id,
+    name: str(pkg.name) ?? t('recipe.brokenName', {}, language),
+    icon: { glyph: str(icon.glyph) ?? '?', color: str(icon.color) ?? '#4B5563' },
+    intro: str(pkg.intro) ?? '',
+    needsAccount: false,
+    hasDailyCard: false,
+    installed,
+    serviceName: null,
+    connection: null,
+    kind: 'recipe',
+    mine: true,
+    needsFix: true,
   };
 }
 
