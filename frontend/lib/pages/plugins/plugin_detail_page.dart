@@ -180,6 +180,14 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                       Text(detail.summary.name, style: AppText.heading.copyWith(color: c.textPrimary)),
                       const SizedBox(height: 2),
                       Text(detail.summary.intro, style: AppText.caption.copyWith(color: c.textSecondary)),
+                      if (detail.summary.isPlan) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
+                          child: Text(l.pluginKindPlan, style: AppText.micro.copyWith(color: c.textWeak)),
+                        ),
+                      ],
                       if (needsAccount) ...[
                         const SizedBox(height: 4),
                         if (connection == PluginConnection.connected)

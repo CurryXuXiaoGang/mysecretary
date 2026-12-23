@@ -39,6 +39,7 @@ class PluginSummary {
   final bool needsAccount, hasDailyCard, installed;
   final String? serviceName;
   final PluginConnection? connection;
+  final String kind;
 
   const PluginSummary({
     required this.id,
@@ -50,7 +51,10 @@ class PluginSummary {
     required this.installed,
     this.serviceName,
     this.connection,
+    this.kind = 'plugin',
   });
+
+  bool get isPlan => kind == 'plan';
 
   factory PluginSummary.fromJson(Map<String, dynamic> json) => PluginSummary(
         id: json['id'] as String,
@@ -62,6 +66,7 @@ class PluginSummary {
         installed: json['installed'] as bool? ?? false,
         serviceName: json['serviceName'] as String?,
         connection: PluginConnection.fromString(json['connection'] as String?),
+        kind: json['kind'] as String? ?? 'plugin',
       );
 
   /// 只改 installed，其他字段原样保留
@@ -75,6 +80,7 @@ class PluginSummary {
         installed: installed ?? this.installed,
         serviceName: serviceName,
         connection: connection,
+        kind: kind,
       );
 }
 
