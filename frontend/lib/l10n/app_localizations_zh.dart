@@ -1091,6 +1091,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginNeedsAccount => '需要连接账号';
 
   @override
+  String get pluginKindPlan => '方案';
+
+  @override
   String get pluginDataLocation => '数据存在哪';
 
   @override

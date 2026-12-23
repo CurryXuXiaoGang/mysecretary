@@ -61,7 +61,6 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
   });
   afterAll(async () => {
     await ctx?.app.close();
-    await destroyTestDataSource(ds);
   });
   beforeEach(async () => {
     [userA, userB] = await resetPluginsDb(ds!);
@@ -325,6 +324,142 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
       expect(tokenKeys).toEqual([]);
     } finally {
       await actx.app.close();
+    }
+  });
+});
+
+describe.skipIf(!ds)('GET /api/plugins：kind 字段', () => {
+  const PLAN_ZH = new FakePluginProvider({
+    id: 'plan-zh',
+    manifest: { kind: 'plan' as const, singleLanguage: 'zh' as const },
+  });
+
+  let kindCtx: Awaited<ReturnType<typeof createPluginsApp>>;
+  let userA: string;
+
+  beforeAll(async () => {
+    kindCtx = await createPluginsApp(ds!, [FAKE_PROVIDER, PLAN_ZH]);
+  });
+  afterAll(async () => {
+    await kindCtx?.app.close();
+  });
+  beforeEach(async () => {
+    [userA] = await resetPluginsDb(ds!);
+  });
+
+  it('列表：每项都有 kind 字段，普通插件为 plugin，方案插件为 plan', async () => {
+    const res = await request(kindCtx.baseUrl)
+      .get('/api/plugins')
+      .set({ Authorization: `Bearer ${kindCtx.tokenFor(userA)}` });
+    expect(res.status).toBe(200);
+    const fake = res.body.find((p: { id: string }) => p.id === 'test-plugin');
+    expect(fake?.kind).toBe('plugin');
+    const plan = res.body.find((p: { id: string }) => p.id === 'plan-zh');
+    expect(plan?.kind).toBe('plan');
+  });
+
+  it('详情：kind 字段也返回', async () => {
+    const res = await request(kindCtx.baseUrl)
+      .get('/api/plugins/plan-zh')
+      .set({ Authorization: `Bearer ${kindCtx.tokenFor(userA)}` });
+    expect(res.status).toBe(200);
+    expect(res.body.kind).toBe('plan');
+  });
+});
+
+describe.skipIf(!ds)('GET/POST /api/plugins：方案插件按用户语言过滤', () => {
+  const ZH_PLAN = new FakePluginProvider({
+    id: 'plan-zh-filter',
+    manifest: { kind: 'plan' as const, singleLanguage: 'zh' as const },
+    isAvailableToFn: (audience) => audience.language === 'zh',
+  });
+
+  let langCtx: Awaited<ReturnType<typeof createPluginsApp>>;
+  let zhUserId: string;
+  let enUserId: string;
+
+  beforeAll(async () => {
+    langCtx = await createPluginsApp(ds!, [ZH_PLAN]);
+  });
+  afterAll(async () => {
+    await langCtx?.app.close();
+    await destroyTestDataSource(ds);
+  });
+  beforeEach(async () => {
+    await ds!.query(
+      'TRUNCATE plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE',
+    );
+    const [zhRow] = await ds!.query(
+      `INSERT INTO users (email, password_hash) VALUES ('zh@filter.com', 'x') RETURNING id`,
+    );
+    zhUserId = String(zhRow.id);
+    const [enRow] = await ds!.query(
+      `INSERT INTO users (email, password_hash, language) VALUES ('en@filter.com', 'x', 'en') RETURNING id`,
+    );
+    enUserId = String(enRow.id);
+  });
+
+  it('zh 用户列表里能看到中文方案插件', async () => {
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(zhUserId)}` });
+    expect(res.status).toBe(200);
+    const plan = res.body.find((p: { id: string }) => p.id === 'plan-zh-filter');
+    expect(plan).toBeDefined();
+    expect(plan?.kind).toBe('plan');
+  });
+
+  it('en 用户列表里看不到中文方案插件', async () => {
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(200);
+    const plan = res.body.find((p: { id: string }) => p.id === 'plan-zh-filter');
+    expect(plan).toBeUndefined();
+  });
+
+  it('en 用户请求中文方案插件详情：404', async () => {
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins/plan-zh-filter')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(404);
+  });
+
+  it('en 用户安装中文方案插件：404', async () => {
+    const res = await request(langCtx.baseUrl)
+      .post('/api/plugins/plan-zh-filter/installation')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(404);
+  });
+
+  it('en 用户请求中文方案插件页面：404', async () => {
+    // zh 用户先安装，确保插件存在安装记录，再用 en 用户请求页面
+    await request(langCtx.baseUrl)
+      .post('/api/plugins/plan-zh-filter/installation')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(zhUserId)}` });
+    const res = await request(langCtx.baseUrl)
+      .get('/api/plugins/plan-zh-filter/page')
+      .set({ Authorization: `Bearer ${langCtx.tokenFor(enUserId)}` });
+    expect(res.status).toBe(404);
+  });
+
+  it('飞书白名单：isAvailableToFn 以 audience.userId 判断，白名单用户可见、非白名单不可见', async () => {
+    const feishuLike = new FakePluginProvider({
+      id: 'allow-test',
+      isAvailableToFn: (audience) => audience.userId === zhUserId,
+    });
+    const fCtx = await createPluginsApp(ds!, [feishuLike]);
+    try {
+      const zhRes = await request(fCtx.baseUrl)
+        .get('/api/plugins')
+        .set({ Authorization: `Bearer ${fCtx.tokenFor(zhUserId)}` });
+      const enRes = await request(fCtx.baseUrl)
+        .get('/api/plugins')
+        .set({ Authorization: `Bearer ${fCtx.tokenFor(enUserId)}` });
+      expect(zhRes.body.some((p: { id: string }) => p.id === 'allow-test')).toBe(true);
+      expect(enRes.body.some((p: { id: string }) => p.id === 'allow-test')).toBe(false);
+    } finally {
+      await fCtx.app.close();
     }
   });
 });

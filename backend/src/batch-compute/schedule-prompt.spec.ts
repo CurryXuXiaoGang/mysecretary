@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildScheduleSystemPrompt } from './schedule-prompt';
+import { buildScheduleSystemPrompt, buildPlanGoalsNote } from './schedule-prompt';
+import type { PlanGoalNote } from './schedule-prompt';
 
 const base = { sleepStartTime: '23:00', sleepEndTime: '07:00', workStartTime: '09:00', workEndTime: '18:00' };
 
@@ -34,5 +35,64 @@ describe('buildScheduleSystemPrompt', () => {
     expect(prompt).not.toContain('小明');
     expect(prompt).not.toContain('阿福');
     expect(prompt).toBe(ZH);
+  });
+});
+
+const NOTE: PlanGoalNote = {
+  goalId: 'g1',
+  goalTitle: '表达力目标',
+  planName: '表达力 12 周',
+  weeks: [
+    {
+      planWeek: 1,
+      stageIndex: 0,
+      weekStart: '2026-12-01',
+      weekEnd: '2026-12-07',
+      practices: [
+        { code: 's1-read', title: '朗读3分钟并录音', minutes: 20, timesPerWeek: 3, existing: 0 },
+      ],
+    },
+    {
+      planWeek: 2,
+      stageIndex: 0,
+      weekStart: '2026-12-08',
+      weekEnd: '2026-12-14',
+      practices: [
+        { code: 's1-read', title: '朗读3分钟并录音', minutes: 20, timesPerWeek: 3, existing: 2 },
+      ],
+    },
+  ],
+};
+
+describe('buildPlanGoalsNote', () => {
+  it('空数组返回空字符串（发给模型的用户消息逐字不变）', () => {
+    expect(buildPlanGoalsNote([], 'zh')).toBe('');
+    expect(buildPlanGoalsNote([], 'en')).toBe('');
+  });
+
+  it('有方案目标时含练习代号和每周次数', () => {
+    const result = buildPlanGoalsNote([NOTE], 'zh');
+    expect(result).toContain('s1-read');
+    expect(result).toContain('3');  // timesPerWeek
+    expect(result).toContain('2026-12-01');  // weekStart
+    expect(result).toContain('g1');  // goalId (R3)
+  });
+
+  it('本周已建数量也在内容里', () => {
+    const result = buildPlanGoalsNote([NOTE], 'zh');
+    // 第 2 周 existing = 2
+    expect(result).toContain('2');
+  });
+
+  it('英文用户收到英文格式，不含中文专属字样', () => {
+    const result = buildPlanGoalsNote([NOTE], 'en');
+    expect(result).toContain('s1-read');
+    expect(result).not.toContain('每周');
+    expect(result).not.toContain('方案目标排期指导');
+  });
+
+  it('要求每条返回任务带 practice 字段（中文提示）', () => {
+    const result = buildPlanGoalsNote([NOTE], 'zh');
+    expect(result).toContain('practice');
   });
 });

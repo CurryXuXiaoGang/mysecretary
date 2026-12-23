@@ -79,6 +79,20 @@ export class Task {
   @Column({ name: 'last_synced_at', type: 'timestamptz', nullable: true })
   lastSyncedAt: Date | null;
 
+  // 拆解方案
+  @Column({ name: 'plan_id', type: 'varchar', length: 40, nullable: true })
+  planId: string | null;
+
+  @Column({ name: 'plan_start_stage', type: 'smallint', nullable: true })
+  planStartStage: number | null;
+
+  // YYYY-MM-DD 字符串；TypeORM 返回 date 列时用文本取避免时区挪一天
+  @Column({ name: 'plan_started_on', type: 'date', nullable: true })
+  planStartedOn: string | null;
+
+  @Column({ name: 'plan_practice', type: 'varchar', length: 40, nullable: true })
+  planPractice: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

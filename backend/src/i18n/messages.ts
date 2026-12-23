@@ -150,6 +150,34 @@ export const MESSAGES = {
     zh: '还有 {count} 条，点「打开插件」看全部',
     en: '{count} more — tap “Open plugin” to see all.',
   },
+  'plan.error.dayTask': {
+    zh: '日级任务不能记方案，只有年、月、周目标才可以带方案参数',
+    en: 'Day-level tasks cannot carry a plan. Only year, month or week goals can include a plan.',
+  },
+  'plan.error.notInstalled': {
+    zh: '方案”{name}”还没有安装，或对你不可用',
+    en: 'The plan “{name}” is not installed or not available to you.',
+  },
+  'plan.error.badStage': {
+    zh: '起步阶段超出范围，这份方案共 {max} 个阶段',
+    en: 'Start stage is out of range; this plan has {max} stage(s).',
+  },
+  'plan.error.alreadyInUse': {
+    zh: '已经有一个未完成的目标在用《{name}》，同一份方案同时只能用在一个目标上',
+    en: 'There is already an active goal using “{name}”. A plan can only be on one active goal at a time.',
+  },
+  'plan.error.tooManySubTasks': {
+    zh: '子任务不能超过 30 条',
+    en: 'Sub-tasks cannot exceed 30.',
+  },
+  'plan.error.practiceMissing': {
+    zh: '这个目标记着方案，每条子任务都必须指明练习代号（plan_practice）',
+    en: 'This goal has a plan. Every sub-task must include a practice code (plan_practice).',
+  },
+  'plan.error.practiceUnknown': {
+    zh: '练习代号”{code}”在方案里不存在',
+    en: 'Practice code “{code}” does not exist in the plan.',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

@@ -5,9 +5,10 @@ import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { ChatModule } from '../chat/chat.module';
+import { PluginsModule } from '../plugins/plugins.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, Task, BatchComputeLog]), ChatModule],
+  imports: [TypeOrmModule.forFeature([User, Task, BatchComputeLog]), ChatModule, PluginsModule],
   providers: [BatchComputeService],
   exports: [BatchComputeService],
 })

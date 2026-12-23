@@ -1,7 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
 import type {
-  AccountConnector, CapabilityResult, Localized, PluginAccount,
+  AccountConnector, CapabilityResult, Localized, PluginAccount, PluginAudience,
   PluginActionRequest, PluginCapability, PluginManifest,
   PluginProvider, PluginUserContext,
 } from '../plugin.types';
@@ -35,7 +35,7 @@ export interface FakePluginOptions {
    */
   connector?: AccountConnector;
   serviceNameLocalized?: Localized;
-  isAvailableToFn?: (userId: string) => boolean;
+  isAvailableToFn?: (audience: PluginAudience) => boolean;
   getPageResult?: FakeResponse<unknown>;
   handleActionResult?: FakeResponse<unknown>;
   dailyCardResult?: FakeResponse<unknown>;
@@ -83,8 +83,8 @@ export class FakePluginProvider implements PluginProvider {
     }
   }
 
-  isAvailableTo(userId: string): boolean {
-    return this.opts.isAvailableToFn ? this.opts.isAvailableToFn(userId) : true;
+  isAvailableTo(audience: PluginAudience): boolean {
+    return this.opts.isAvailableToFn ? this.opts.isAvailableToFn(audience) : true;
   }
 
   async getPage(ctx: PluginUserContext, name: string): Promise<unknown> {

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
@@ -10,7 +10,13 @@ import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { LlmService } from '../chat/llm.service';
 import { buildManualSlots, overlapsManual } from './manual-task-conflict';
 import { buildPlannedDays } from './planned-days';
-import { buildScheduleSystemPrompt } from './schedule-prompt';
+import { buildScheduleSystemPrompt, buildPlanGoalsNote } from './schedule-prompt';
+import type { PlanGoalNote, PlanWeekNote } from './schedule-prompt';
+import { todayCN } from '../common/date.util';
+import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
+import { findPractice, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';
+import { planWindow, practiceCountInWeek } from './plan-goal-context';
+import type { PlanGoalContext } from './plan-goal-context';
 
 interface BatchState {
   userId: string;
@@ -20,6 +26,7 @@ interface BatchState {
   windowEnd: string;
   highLevelTasks: Task[];
   existingDayTasks: Task[];
+  planGoals: PlanGoalContext[];
   generatedTasks: Partial<Task>[];
   tasksCreated: number;
   tasksUpdated: number;
@@ -38,6 +45,7 @@ export class BatchComputeService {
     @InjectRepository(BatchComputeLog)
     private readonly logRepo: Repository<BatchComputeLog>,
     private readonly llmService: LlmService,
+    @Optional() private readonly catalog?: GoalPlanCatalog,
   ) {}
 
   @Cron('0 2 * * *')
@@ -57,9 +65,12 @@ export class BatchComputeService {
 
   async runForUser(user: User): Promise<void> {
     const startTime = Date.now();
-    const runDate = new Date().toISOString().split('T')[0];
-    const windowStart = runDate;
-    const windowEnd = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+    const windowStart = todayCN('Asia/Shanghai');
+    const runDate = windowStart;
+    const windowEnd = (() => {
+      const [y, m, d] = windowStart.split('-').map(Number);
+      return new Date(Date.UTC(y, m - 1, d + 30)).toISOString().slice(0, 10);
+    })();
 
     const graph = this.buildGraph();
     const initialState: BatchState = {
@@ -70,6 +81,7 @@ export class BatchComputeService {
       windowEnd,
       highLevelTasks: [],
       existingDayTasks: [],
+      planGoals: [],
       generatedTasks: [],
       tasksCreated: 0,
       tasksUpdated: 0,
@@ -118,6 +130,7 @@ export class BatchComputeService {
       windowEnd: Annotation<string>(),
       highLevelTasks: Annotation<Task[]>(),
       existingDayTasks: Annotation<Task[]>(),
+      planGoals: Annotation<PlanGoalContext[]>(),
       generatedTasks: Annotation<Partial<Task>[]>(),
       tasksCreated: Annotation<number>(),
       tasksUpdated: Annotation<number>(),
@@ -142,7 +155,47 @@ export class BatchComputeService {
         })
         .getMany();
 
-      return { highLevelTasks, existingDayTasks };
+      const planGoals: PlanGoalContext[] = [];
+      if (this.catalog) {
+        for (const task of highLevelTasks) {
+          if (!task.planId || !task.planStartStage || !task.planStartedOn) continue;
+          const plan = await this.catalog.usableFor(task.planId, {
+            userId: state.userId,
+            language: state.user.language,
+          });
+          if (!plan) continue;
+
+          const { days, ended } = planWindow(plan, task.planStartStage, task.planStartedOn, state.windowStart, state.windowEnd);
+
+          let existingPractices: Array<{ date: string; practice: string }> = [];
+          if (days.length > 0) {
+            const rows = await this.taskRepo
+              .createQueryBuilder('t')
+              .where('t.user_id = :userId', { userId: state.userId })
+              .andWhere('t.parent_id = :goalId', { goalId: task.id })
+              .andWhere('t.level = 4')
+              .andWhere('t.plan_practice IS NOT NULL')
+              .andWhere('t.period_start BETWEEN :start AND :end', {
+                start: days[0].weekStart,
+                end: state.windowEnd,
+              })
+              .getMany();
+            existingPractices = rows.map((r) => ({ date: r.periodStart, practice: r.planPractice! }));
+          }
+
+          planGoals.push({
+            goalId: task.id,
+            plan,
+            startStage: task.planStartStage,
+            startedOn: task.planStartedOn,
+            days,
+            ended,
+            existingPractices,
+          });
+        }
+      }
+
+      return { highLevelTasks, existingDayTasks, planGoals };
     };
 
     const generateSchedule = async (state: typeof StateAnnotation.State): Promise<Partial<typeof StateAnnotation.State>> => {
@@ -153,11 +206,53 @@ export class BatchComputeService {
       const user = state.user;
       const systemPrompt = buildScheduleSystemPrompt(user);
 
+      // 计算每个方案目标在窗口内各方案周的练习现有数量，构造追加段
+      const planGoalNotes: PlanGoalNote[] = state.planGoals
+        .filter((ctx) => !ctx.ended)
+        .map((ctx) => {
+          const weekMap = new Map<number, { weekStart: string; weekEnd: string; stageIndex: number }>();
+          for (const day of ctx.days) {
+            if (!weekMap.has(day.planWeek)) {
+              weekMap.set(day.planWeek, {
+                weekStart: day.weekStart,
+                weekEnd: day.weekEnd,
+                stageIndex: day.stageIndex,
+              });
+            }
+          }
+          const weeks: PlanWeekNote[] = [];
+          for (const [planWeek, wi] of weekMap) {
+            const stage = ctx.plan.stages[wi.stageIndex];
+            if (!stage) continue;
+            weeks.push({
+              planWeek,
+              stageIndex: wi.stageIndex,
+              weekStart: wi.weekStart,
+              weekEnd: wi.weekEnd,
+              practices: stage.practices.map((p) => ({
+                code: p.code,
+                title: p.title,
+                minutes: p.minutes,
+                timesPerWeek: p.timesPerWeek,
+                existing: practiceCountInWeek(ctx, p.code, wi.weekStart, wi.weekEnd),
+              })),
+            });
+          }
+          return {
+            goalId: ctx.goalId,
+            goalTitle: state.highLevelTasks.find((t) => t.id === ctx.goalId)?.title ?? '',
+            planName: ctx.plan.name,
+            weeks: weeks.sort((a, b) => a.planWeek - b.planWeek),
+          };
+        });
+
+      const planNote = buildPlanGoalsNote(planGoalNotes, user.language);
+
       const userMsg = `高层级目标：
 ${JSON.stringify(state.highLevelTasks.map((t) => ({ id: t.id, level: t.level, title: t.title, periodStart: t.periodStart, periodEnd: t.periodEnd })), null, 2)}
 
 已有日程安排（不得修改）：
-${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) => ({ date: t.periodStart, startTime: t.startTime, endTime: t.endTime, title: t.title })), null, 2)}
+${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) => ({ date: t.periodStart, startTime: t.startTime, endTime: t.endTime, title: t.title })), null, 2)}${planNote}
 
 请为 ${state.windowStart} 到 ${state.windowEnd} 这段时间生成合理的日级别任务安排。仅输出 JSON 数组，不要有其他文字。`;
 
@@ -179,6 +274,7 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
             endTime: (t.end_time as string) || null,
             estimatedDurationMin: typeof t.estimated_duration_min === 'number' ? t.estimated_duration_min : null,
             parentId: (t.parent_id as string) || null,
+            planPractice: (t.practice as string) || null,
             source: 3,
             status: 1,
           }));
@@ -194,30 +290,112 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
     const writeTasks = async (state: typeof StateAnnotation.State): Promise<Partial<typeof StateAnnotation.State>> => {
       let created = 0;
 
-      // 用户手动安排的时间段：生成的任务不许和它们重叠（模型不听话时的硬保护）
+      // 检查 1：已有系统/手动任务的日子整天不动
       const manualSlots = buildManualSlots(state.existingDayTasks);
-      // 运行开始时已经有系统任务的日子整天不动；只算这一次，循环里不更新，同一个新日子的多条任务才都能写入
       const plannedDays = buildPlannedDays(state.existingDayTasks);
       let skipped = 0;
       let droppedPlanned = 0;
 
+      // 检查 2 准备：同一目标同一天已有子任务 → 丢弃（对所有目标）
+      // 以运行开始时的 existingDayTasks 为准；本次循环内不更新
+      const existingChildDays = new Set<string>();
+      for (const t of state.existingDayTasks) {
+        if (t.parentId) existingChildDays.add(`${t.parentId}|${t.periodStart}`);
+      }
+      let droppedSameGoalDay = 0;
+
+      // 检查 3 准备：方案目标检查
+      const planGoalMap = new Map(state.planGoals.map((ctx) => [ctx.goalId, ctx]));
+      // 本次运行写入计数 key: `${goalId}|${planWeek}|${practiceCode}`
+      const writtenThisRun = new Map<string, number>();
+      let droppedPlan = 0;
+
       for (const taskData of state.generatedTasks) {
         if (!taskData.periodStart || !taskData.title) continue;
+
+        // R4：保存模型给的练习代号；对所有非方案路径的任务清空 planPractice
+        const modelPractice = taskData.planPractice ?? null;
+        taskData.planPractice = null;
+
+        // ── 检查 1a：已排好的日子 ─────────────────────────────────────────────
         if (plannedDays.has(taskData.periodStart)) {
           droppedPlanned++;
           continue;
         }
+
+        // ── 检查 1b：与手动任务时间重叠 ──────────────────────────────────────
         if (overlapsManual(manualSlots, taskData.periodStart, taskData.startTime, taskData.endTime)) {
           skipped++;
           continue;
+        }
+
+        // ── 检查 2：同一目标同一天已有子任务 ──────────────────────────────────
+        if (taskData.parentId && existingChildDays.has(`${taskData.parentId}|${taskData.periodStart}`)) {
+          droppedSameGoalDay++;
+          continue;
+        }
+
+        // ── 检查 3：方案目标专属检查 ─────────────────────────────────────────
+        if (taskData.parentId) {
+          const ctx = planGoalMap.get(taskData.parentId);
+          if (ctx) {
+            // 3a：方案已结束
+            if (ctx.ended) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 3b：这一天不在方案的 active 范围内
+            const dayPos = ctx.days.find((d) => d.date === taskData.periodStart);
+            if (!dayPos) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 3c：practice 字段必须存在且属于当天阶段
+            if (!modelPractice) {
+              droppedPlan++;
+              continue;
+            }
+            const ref = findPractice(ctx.plan, modelPractice);
+            if (!ref || ref.stageIndex !== dayPos.stageIndex) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 3d：每项练习每方案周不超过 timesPerWeek（R1：用 practiceCountInWeek 覆盖整个方案周）
+            const weekKey = `${ctx.goalId}|${dayPos.planWeek}|${modelPractice}`;
+            const existingCount = practiceCountInWeek(ctx, modelPractice, dayPos.weekStart, dayPos.weekEnd);
+            const writtenCount = writtenThisRun.get(weekKey) ?? 0;
+            if (existingCount + writtenCount >= ref.practice.timesPerWeek) {
+              droppedPlan++;
+              continue;
+            }
+
+            // 通过：按方案填写 title/estimatedDurationMin/description/planPractice
+            const fields = practiceTaskFields(ctx.plan, modelPractice)!;
+            taskData.title = fields.title;
+            taskData.estimatedDurationMin = fields.estimatedDurationMin;
+            taskData.description = fields.description;
+            taskData.planPractice = fields.planPractice;
+
+            writtenThisRun.set(weekKey, writtenCount + 1);
+          }
         }
 
         await this.taskRepo.save(this.taskRepo.create(taskData));
         created++;
       }
 
-      if (droppedPlanned > 0) this.logger.log(`用户 ${state.userId}：丢弃 ${droppedPlanned} 个落在已排好日子上的生成任务`);
-      if (skipped > 0) this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程时间重叠的生成任务`);
+      if (droppedPlanned > 0)
+        this.logger.log(`用户 ${state.userId}：丢弃 ${droppedPlanned} 个落在已排好日子上的生成任务`);
+      if (skipped > 0)
+        this.logger.log(`用户 ${state.userId}：跳过 ${skipped} 个与手动日程时间重叠的生成任务`);
+      if (droppedSameGoalDay > 0)
+        this.logger.log(`用户 ${state.userId}：同一目标同一天已有任务，丢弃 ${droppedSameGoalDay} 个`);
+      if (droppedPlan > 0)
+        this.logger.log(`用户 ${state.userId}：不符合方案，丢弃 ${droppedPlan} 个`);
+
       return { tasksCreated: created, tasksUpdated: 0 };
     };
 

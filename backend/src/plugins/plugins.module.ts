@@ -1,5 +1,9 @@
-import { Module } from '@nestjs/common';
+import { Module, Logger } from '@nestjs/common';
 import { PluginInstallationsService } from './plugin-installations.service';
+import { GoalPlanCatalog, GOAL_PLANS } from './goal-plans/goal-plan.catalog';
+import { GoalPlanProvider } from './goal-plans/goal-plan.provider';
+import { loadGoalPlans, GOAL_PLANS_DIR } from './goal-plans/plan-file';
+import type { GoalPlan } from './goal-plans/plan-file';
 import { PluginRegistry } from './plugin-registry';
 import { PluginRuntime } from './plugin-runtime';
 import { PLUGIN_PROVIDERS } from './plugin.types';
@@ -133,16 +137,27 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
         client && targets && cfg ? new FeishuNotesProvider(client, targets, cfg) : null,
       inject: [FeishuClient, FeishuNotesTargets, FEISHU_CONFIG],
     },
+    // --- 拆解方案 ---
+    {
+      provide: GOAL_PLANS,
+      useFactory: (): GoalPlan[] => loadGoalPlans(GOAL_PLANS_DIR, new Logger('GoalPlans')),
+    },
+    GoalPlanCatalog,
     // --- 登记处 ---
     {
       provide: PLUGIN_PROVIDERS,
-      useFactory: (aiNews: AiNewsProvider, feishu: FeishuNotesProvider | null): PluginProvider[] => [
+      useFactory: (
+        aiNews: AiNewsProvider,
+        feishu: FeishuNotesProvider | null,
+        plans: GoalPlan[],
+      ): PluginProvider[] => [
         aiNews,
         ...(feishu ? [feishu] : []),
+        ...plans.map(p => new GoalPlanProvider(p)),
       ],
-      inject: [AiNewsProvider, FeishuNotesProvider],
+      inject: [AiNewsProvider, FeishuNotesProvider, GOAL_PLANS],
     },
   ],
-  exports: [PluginRuntime, PluginRegistry, PluginInstallationsService, PluginChatBridge],
+  exports: [PluginRuntime, PluginRegistry, PluginInstallationsService, PluginChatBridge, GoalPlanCatalog],
 })
 export class PluginsModule {}

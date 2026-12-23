@@ -5,7 +5,9 @@
   "compilerOptions": {
     "deleteOutDir": true,
     "assets": [
-      { "include": "legal/seeds/*.html", "watchAssets": true }
+      { "include": "legal/seeds/*.html", "watchAssets": true },
+      { "include": "plugins/goal-plans/plans/*.yaml", "watchAssets": true },
+      { "include": "plugins/goal-plans/plans/practice-codes.lock" }
     ]
   }
 }
