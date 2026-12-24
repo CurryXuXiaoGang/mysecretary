@@ -11,6 +11,7 @@ import 'widgets/builder/builder_controller.dart';
 import 'widgets/builder/builder_flow.dart';
 import 'widgets/builder/builder_texts.dart';
 import 'widgets/builder/daily_steps.dart';
+import 'widgets/builder/inbox_steps.dart';
 import 'widgets/builder/log_steps.dart';
 import 'widgets/builder/purpose_step.dart';
 import 'widgets/builder/write_steps.dart';
@@ -112,6 +113,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.dailyContent => DailyContentStep(c),
         BuilderStep.writeSetup => WriteSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.writeTalk => WriteTalkStep(c),
+        BuilderStep.inboxSetup => InboxSetupStep(c),
         _ => const SizedBox.shrink(),
       };
 

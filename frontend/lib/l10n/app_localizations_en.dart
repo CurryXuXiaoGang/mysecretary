@@ -1379,6 +1379,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Already written for you. Change it to how you\'d say it; similar phrases work too';
 
   @override
+  String get pluginBuilderSayStore => 'When something comes to mind, say';
+
+  @override
+  String get pluginBuilderSayPlan => 'When you want to plan, say';
+
+  @override
+  String get pluginBuilderInboxHint =>
+      'All written for you. If you\'re happy with it, just go on';
+
+  @override
   String get pluginBuilderGlanceTitle => 'Want a look every day?';
 
   @override

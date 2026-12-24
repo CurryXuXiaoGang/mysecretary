@@ -1282,6 +1282,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderTalkHint => '替你写好了，改成你平时的说法就行。说类似的话它也听得懂';
 
   @override
+  String get pluginBuilderSayStore => '想到一件事时，说';
+
+  @override
+  String get pluginBuilderSayPlan => '想安排时，说';
+
+  @override
+  String get pluginBuilderInboxHint => '都替你写好了，不想改就直接下一步';
+
+  @override
   String get pluginBuilderGlanceTitle => '每天要不要看一眼？';
 
   @override

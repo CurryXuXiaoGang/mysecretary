@@ -453,4 +453,18 @@ void main() {
       expect(find.byKey(const ValueKey('input-material')), findsNothing);
     });
   });
+
+  group('先存着，回头再安排', () {
+    testWidgets('第 2 步：名字、想到一件事时怎么说、想安排时怎么说，都写好了', (tester) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '先存着，回头再安排');
+      expect(textOf(tester, '名字'), '收集箱');
+      expect(textOf(tester, '想到一件事时，说'), '先记下来：周五前交报销单');
+      expect(textOf(tester, '想安排时，说'), '把收集箱整理一下');
+      expect(find.text('都替你写好了，不想改就直接下一步'), findsOneWidget);
+      expect(find.text('先存着，有空再安排'), findsOneWidget);
+      await tapText(tester, '下一步');
+      expect(find.text('3/3'), findsOneWidget);
+    });
+  });
 }

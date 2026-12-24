@@ -2504,6 +2504,24 @@ abstract class AppLocalizations {
   /// **'替你写好了，改成你平时的说法就行。说类似的话它也听得懂'**
   String get pluginBuilderTalkHint;
 
+  /// No description provided for @pluginBuilderSayStore.
+  ///
+  /// In zh, this message translates to:
+  /// **'想到一件事时，说'**
+  String get pluginBuilderSayStore;
+
+  /// No description provided for @pluginBuilderSayPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'想安排时，说'**
+  String get pluginBuilderSayPlan;
+
+  /// No description provided for @pluginBuilderInboxHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'都替你写好了，不想改就直接下一步'**
+  String get pluginBuilderInboxHint;
+
   /// No description provided for @pluginBuilderGlanceTitle.
   ///
   /// In zh, this message translates to:
