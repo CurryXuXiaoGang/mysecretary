@@ -15,7 +15,7 @@
 - **先写测试，看着它因为缺功能而失败，再写实现**。实现已经有了、加上就会通过的测试，要临时去掉对应的实现，看到它失败，再恢复。
 - **只改两个文件**：`frontend/lib/pages/chat/widgets/chat_composer.dart` 和 `frontend/test/chat_composer_test.dart`。不改后端、接口、界面文案、配置和依赖，也不改 `openspec/prd.md`、`openspec/design.md`、`openspec/arch.md`。
 - **输入框的外观和已有行为不变**：`minLines: 1`、`maxLines: 4`、录音期间只读，尺寸、颜色、字号、占位文字都不动。
-- **录音期间不能让输入框获得焦点**，否则会弹出键盘。
+- **录音期间不能让输入框获得焦点**，否则一松手键盘就会弹出来。
 - **滚动用 `jumpTo`，不用 `animateTo`**：识别结果变得很快，动画会互相打断、看起来在抖。
 - **注释**用中文，只写为什么这样做。
 - **命令**都从仓库根目录执行，所以前端命令写成 `(cd frontend && …)`。工作区路径带中文，`flutter analyze` 会崩，静态检查用 `dart analyze lib test`。前端测试不要和后端测试同时跑。
