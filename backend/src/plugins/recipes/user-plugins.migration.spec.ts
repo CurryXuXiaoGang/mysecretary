@@ -11,6 +11,10 @@ const SQL = readFileSync(
   join(__dirname, '../../../migrations/2026-12-24-user-plugins.sql'),
   'utf8',
 );
+const POOL_SQL = readFileSync(
+  join(__dirname, '../../../migrations/2026-12-25-plugin-daily-pool.sql'),
+  'utf8',
+);
 const ds: DataSource | null = await createTestDataSource([]);
 
 describe.skipIf(!ds)('2026-12-24-user-plugins.sql', () => {
@@ -111,5 +115,20 @@ describe.skipIf(!ds)('2026-12-24-user-plugins.sql', () => {
       `SELECT count(*)::int AS n FROM user_plugins WHERE id = 'u-idm12345'`,
     );
     expect(n).toBe(1);
+  });
+
+  it('2026-12-25-plugin-daily-pool.sql：加两列，连续执行两次不报错，原有的行还在、两列为空', async () => {
+    await ds!.query(SQL);
+    await ds!.query(
+      `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash)
+       VALUES (1, 'u-abc12345', '2026-12-24', 'AI 写的', 'hash')`,
+    );
+    await ds!.query(POOL_SQL);
+    await ds!.query(POOL_SQL);
+    expect(await cols('plugin_daily_content')).toEqual([
+      'body', 'created_at', 'day', 'plugin_id', 'pool_pos', 'pool_round', 'settings_hash', 'user_id',
+    ]);
+    const rows = await ds!.query(`SELECT body, pool_pos, pool_round FROM plugin_daily_content`);
+    expect(rows).toEqual([{ body: 'AI 写的', pool_pos: null, pool_round: null }]);
   });
 });
