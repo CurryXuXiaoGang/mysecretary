@@ -251,16 +251,10 @@ export function checkRecipePackage(
             addIssue(`${fpath}.options`, 'recipe.invalid.optionCount', { max: RECIPE_LIMITS.options });
           } else {
             const seenOpts = new Set<string>();
-            let optBad = false;
-            for (const opt of opts) {
-              if (opt.length < 1 || opt.length > RECIPE_LIMITS.optionLabel || seenOpts.has(opt)) {
-                optBad = true;
-                break;
-              }
+            for (const [j, opt] of opts.entries()) {
+              checkText(`${fpath}.options`, opt, RECIPE_LIMITS.optionLabel, 'recipe.missing.optionLabel', 'recipe.invalid.optionLabel', j + 1);
+              if (opt && seenOpts.has(opt)) addIssue(`${fpath}.options`, 'recipe.invalid.optionDuplicate', { label: opt });
               seenOpts.add(opt);
-            }
-            if (optBad) {
-              addIssue(`${fpath}.options`, 'recipe.invalid.optionLabel', { max: RECIPE_LIMITS.optionLabel });
             }
           }
         }

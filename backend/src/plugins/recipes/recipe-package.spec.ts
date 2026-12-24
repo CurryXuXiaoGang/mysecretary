@@ -588,7 +588,7 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       'fieldLabel',
       { ...validZhPkg, record: { fields: [{ label: '字'.repeat(9), type: 'text' as RecipeFieldType }] } },
       'record.fields.0.label',
-      'Each name can be at most 8 characters',
+      'The name of item 1 is too long: 8 characters at most',
     ],
     [
       'unit',
@@ -606,7 +606,7 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       'optionLabel',
       { ...validZhPkg, record: { fields: [{ label: '类型', type: 'choice' as RecipeFieldType, options: ['字'.repeat(9), '选项二'] }] } },
       'record.fields.0.options',
-      'Each option must be 1–8 characters and unique',
+      'Option 1 is too long: 8 characters at most',
     ],
     [
       'when',
@@ -687,6 +687,7 @@ describe('checkRecipePackage：没填的写明还差什么', () => {
     ['简介', { ...validZhPkg, intro: '' }, '还没写一句话简介', 'Add a one-line intro'],
     ['每次记什么', { ...validZhPkg, record: { fields: [] } }, '还没写每次记什么', 'Add what to save each time'],
     ['第 2 项的名字', { ...validZhPkg, record: { fields: [{ label: '杯数', type: 'number' }, { label: '', type: 'text' }] } }, '第 2 项还没写名字', 'Item 2 needs a name'],
+    ['第 2 个选项', { ...validZhPkg, record: { fields: [{ label: '花在哪', type: 'choice', options: ['吃饭', '  '] }] } }, '第 2 个选项是空的', 'Option 2 is empty'],
     ['让 AI 写什么', { ...validZhPkg, abilities: [{ action: 'ask_model', when: '测试', prompt: '' }] }, '还没写想让 AI 写什么', 'Add what you want AI to write'],
     ['每天让 AI 写什么', daily({ source: 'model', prompt: '' }), '还没写想让 AI 写什么', 'Add what you want AI to write'],
     ['一条内容都没有', daily({ source: 'pool', pool: [], order: 'sequential' }), '还没写内容', 'Add at least one line'],
@@ -700,12 +701,26 @@ describe('checkRecipePackage：没填的写明还差什么', () => {
   it.each<[string, unknown, string]>([
     ['名字', { ...validZhPkg, name: '字'.repeat(13) }, '名字最多 12 个字符'],
     ['简介', { ...validZhPkg, intro: '字'.repeat(31) }, '一句话简介最多 30 个字符'],
-    ['一项的名字', { ...validZhPkg, record: { fields: [{ label: '字'.repeat(9), type: 'text' }] } }, '每一项的名字最多 8 个字符'],
+    ['一项的名字', { ...validZhPkg, record: { fields: [{ label: '字'.repeat(9), type: 'text' }] } }, '第 1 项的名字太长了，最多 8 个字符'],
     ['跟秘书说的话', { ...validZhPkg, abilities: [{ action: 'add_record', example: '字'.repeat(31) }] }, '跟秘书说的那句话最多 30 个字符'],
     ['让 AI 写什么', { ...validZhPkg, abilities: [{ action: 'ask_model', when: '测试', prompt: '字'.repeat(501) }] }, '想让 AI 写什么最多 500 个字符'],
     ['一条内容', daily({ source: 'pool', pool: ['第一条', '字'.repeat(201)], order: 'sequential' }), '第 2 条太长了，最多 200 个字符'],
   ])('写太长：%s', (_, pkg, zh) => {
     expect(checkRecipePackage(pkg, 'zh', 'zh').issues?.map(i => i.reason)).toContain(zh);
+  });
+});
+
+describe('checkRecipePackage：选项逐个说哪里不对', () => {
+  const reasons = (options: string[]) => checkRecipePackage(
+    { ...validZhPkg, record: { fields: [{ label: '花在哪', type: 'choice', options }] } }, 'zh', 'zh',
+  ).issues?.map(i => [i.path, i.reason]);
+
+  it('太长的说第几个、最多多少；重复的说是哪个；都指到这一项的选项', () => {
+    expect(reasons(['吃饭', '一二三四五六七八九'])).toEqual([['record.fields.0.options', '第 2 个选项太长了，最多 8 个字符']]);
+    expect(reasons(['吃饭', '交通', ' 吃饭'])).toEqual([['record.fields.0.options', '有两个选项都叫"吃饭"']]);
+    expect(reasons(['', '吃饭', '一二三四五六七八九'])).toEqual([
+      ['record.fields.0.options', '第 1 个选项是空的'], ['record.fields.0.options', '第 3 个选项太长了，最多 8 个字符'],
+    ]);
   });
 });
 
@@ -716,7 +731,7 @@ describe('自建插件的文字用大白话', () => {
     expect(texts.length).toBeGreaterThan(50);
     for (const [key, { zh, en }] of texts) {
       expect(zh, key).not.toMatch(/内容池|提示词|记录本|插件页|模型/);
-      expect(en, key).not.toMatch(/\bpool\b|\bprompt|record book|plugin page|\bmodel\b/i);
+      expect(en, key).not.toMatch(/\bpools?\b|\bprompt|record book|plugin page|\bmodels?\b/i);
     }
   });
 });
