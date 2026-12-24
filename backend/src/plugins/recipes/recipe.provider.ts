@@ -69,6 +69,8 @@ function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Rec
 }
 
 function formatItems(data: Record<string, unknown>, fields: RecipeField[], language: Language): string {
+  // 只有一个文字字段（比如收集箱）时，"内容 周五前交报销单"里的字段名是多余的
+  if (fields.length === 1 && fields[0].type === 'text') return String(data[fields[0].key] ?? '');
   const sep = language === 'zh' ? '，' : ', ';
   return fields
     .filter(f => data[f.key] !== undefined)
@@ -456,40 +458,52 @@ export class RecipeProvider implements PluginProvider {
 
   // 插件只有一页，name 是什么都返回这一页
   async getPage(ctx: PluginUserContext, _name: string): Promise<PluginPage> {
+    return validatePage({ title: this.pkg.name, blocks: [...this.pageHead(ctx.language), ...await this.pageBody(ctx)] });
+  }
+
+  /** 插件页开头：一句话简介，本事有例句时接着写可以怎么说 */
+  private pageHead(language: Language): PluginBlock[] {
+    const { pkg } = this;
+    const examples = pkg.abilities.flatMap(a => (a.example ? [`"${a.example}"`] : [])).join(language === 'zh' ? '' : ' or ');
+    return [
+      { type: 'text', text: pkg.intro },
+      ...(examples ? [{ type: 'text' as const, text: t('recipe.page.say', { examples }, language) }] : []),
+    ];
+  }
+
+  /** 插件页下面的内容：最近的记录、全部内容或一段说明；没选显示什么时是空的 */
+  async pageBody(ctx: PluginUserContext): Promise<PluginBlock[]> {
     const { pkg, id, deps } = this;
-    const intro: PluginBlock = { type: 'text', text: pkg.intro };
-    const blocks: PluginBlock[] = [intro];
-
-    if (pkg.page) {
-      if (pkg.page.show === 'records' && pkg.record) {
-        const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-        const records = await book.recent(FIRST_DAY, LIST_LIMIT);
-        if (records.length === 0) {
-          blocks.push({ type: 'empty', title: t('recipe.page.empty', {}, ctx.language) });
-        } else {
-          const items = records.map(rec => {
-            const rawItems = formatItems(rec.data, pkg.record!.fields, ctx.language);
-            const title = rawItems.length > 80 ? rawItems.slice(0, 80) : rawItems;
-            return {
-              title,
-              meta: rec.day,
-              action: { id: 'pick_record', payload: { recordId: rec.id } },
-            };
-          });
-          blocks.push({ type: 'card_list', items });
-        }
-      } else if (pkg.page.show === 'pool' && pkg.daily?.source === 'pool') {
-        // 一个列表最多 50 项，内容池最多 100 条，所以按 50 条一段分开放
-        const pool = pkg.daily.pool;
-        for (let i = 0; i < pool.length; i += PLUGIN_LIMITS.cardsPerList) {
-          blocks.push({ type: 'card_list', items: pool.slice(i, i + PLUGIN_LIMITS.cardsPerList).map(body => ({ body })) });
-        }
-      } else if (pkg.page.show === 'text') {
-        blocks.push({ type: 'text', text: pkg.page.text });
+    if (pkg.page?.show === 'records' && pkg.record) {
+      const { fields } = pkg.record;
+      const records = await deps.records.bookFor(ctx.userId, id).recent(FIRST_DAY, LIST_LIMIT);
+      if (records.length === 0) {
+        const example = pkg.abilities.find(a => a.action === 'add_record')?.example;
+        return [{
+          type: 'empty',
+          title: t('recipe.page.empty', {}, ctx.language),
+          ...(example ? { body: t('recipe.page.emptyHint', { example }, ctx.language) } : {}),
+        }];
       }
+      return [{
+        type: 'card_list',
+        items: records.map(rec => ({
+          title: cutText(formatItems(rec.data, fields, ctx.language), PLUGIN_LIMITS.title),
+          meta: rec.day,
+          action: { id: 'pick_record', payload: { recordId: rec.id } },
+        })),
+      }];
     }
-
-    return validatePage({ title: pkg.name, blocks });
+    if (pkg.page?.show === 'pool' && pkg.daily?.source === 'pool') {
+      // 一个列表最多 50 项，内容最多 100 条，所以按 50 条一段分开放
+      const { pool } = pkg.daily;
+      const blocks: PluginBlock[] = [];
+      for (let i = 0; i < pool.length; i += PLUGIN_LIMITS.cardsPerList) {
+        blocks.push({ type: 'card_list', items: pool.slice(i, i + PLUGIN_LIMITS.cardsPerList).map(body => ({ body })) });
+      }
+      return blocks;
+    }
+    return pkg.page?.show === 'text' ? [{ type: 'text', text: pkg.page.text }] : [];
   }
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<PluginActionResult> {
@@ -505,10 +519,9 @@ export class RecipeProvider implements PluginProvider {
 
       const items = formatItems(record.data, pkg.record.fields, ctx.language);
       const confirmText = `${t('recipe.page.deleteConfirm', {}, ctx.language)} ${items}`;
-      // 确认块插在简介后面，下面照旧是普通页面的其余部分
-      const [intro, ...rest] = normalPage.blocks;
+      // 确认块插在开头那几行后面，下面照旧是记录列表
       const confirmBlocks: PluginBlock[] = [
-        intro,
+        ...this.pageHead(ctx.language),
         { type: 'notice', tone: 'warning', text: confirmText },
         {
           type: 'buttons',
@@ -525,7 +538,7 @@ export class RecipeProvider implements PluginProvider {
             },
           ],
         },
-        ...rest,
+        ...await this.pageBody(ctx),
       ];
       return validateActionResult({
         page: validatePage({ title: pkg.name, blocks: confirmBlocks }),

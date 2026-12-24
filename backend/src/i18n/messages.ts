@@ -309,7 +309,12 @@ export const MESSAGES = {
   'recipe.summary.streakNone': { zh: '{label}：昨天没有', en: '{label}: not yesterday' },
   'recipe.summary.none': { zh: '这几天没有记', en: 'Nothing saved lately' },
   'recipe.summary.noneHint': { zh: '这几天没有记。说"{example}"就能记', en: 'Nothing saved lately. Say "{example}" to start' },
-  'recipe.page.empty': { zh: '还没有记录', en: 'No records yet' },
+  'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
+  'recipe.page.empty': { zh: '还没有记录', en: 'Nothing saved yet' },
+  'recipe.page.emptyHint': {
+    zh: '对秘书说"{example}"，就会记在这里',
+    en: 'Say "{example}" to your secretary and it will be saved here',
+  },
   'recipe.page.deleteConfirm': { zh: '删除这条记录？', en: 'Delete this record?' },
   'recipe.page.delete': { zh: '删除', en: 'Delete' },
   'recipe.page.cancel': { zh: '取消', en: 'Cancel' },

@@ -556,7 +556,7 @@ describe.skipIf(!ds)('收集箱（真的连库）', () => {
     expect(result.removed.map((r: any) => r.values)).toEqual([{ 内容: '周五前交报销单' }, { 内容: '给妈妈买生日礼物' }]);
     expect(result).not.toHaveProperty('notFound');
     expect(card.title).toBe('收集箱');
-    expect(card.blocks[0].text).toMatch(/^已拿走：\n.*周五前交报销单\n.*给妈妈买生日礼物$/);
+    expect(card.blocks).toEqual([{ type: 'text', text: '已拿走：\n周五前交报销单\n给妈妈买生日礼物' }]);
   });
 
   it('Scenario 别人的编号拿不走：结果说明没找到，其余照常拿走；一条都没找到时算没办成', async () => {
@@ -1073,11 +1073,9 @@ describe('Scenario: 删除一条记录要确认', () => {
     expect(hasNotice).toBe(true);
     expect(hasButtons).toBe(true);
 
-    // 确认块插在简介后面，下面仍是记录列表
+    // 确认块插在简介和"你可以说"后面，下面仍是记录列表
+    expect(page.blocks.map((b: any) => b.type)).toEqual(['text', 'text', 'notice', 'buttons', 'card_list']);
     expect(page.blocks[0]).toEqual({ type: 'text', text: waterPkg.intro });
-    expect(page.blocks[1].type).toBe('notice');
-    expect(page.blocks[2].type).toBe('buttons');
-    expect(page.blocks.some((b: any) => b.type === 'card_list')).toBe(true);
 
     // 按钮包含 delete_record 和 cancel 动作
     const buttonsBlock = page.blocks.find((b: any) => b.type === 'buttons');
@@ -1105,6 +1103,56 @@ describe('Scenario: 删除一条记录要确认', () => {
     const [p] = makeProvider(waterPkg);
     const result = await p.handleAction(makeCtx(), { action: 'cancel' });
     expect(() => validatePage((result as any).page)).not.toThrow();
+  });
+});
+
+describe('插件页写明怎么说', () => {
+  const talkingPkg: RecipePackage = {
+    ...waterPkg,
+    abilities: [
+      { action: 'add_record', when: '用户说喝了水时', example: '刚喝了两杯水' },
+      { action: 'show_recent', when: '用户问最近喝水时', example: '这周喝了多少水' },
+    ],
+  };
+  const inboxPage: RecipePackage = {
+    ...inboxPkg, page: { show: 'records' },
+    abilities: [{ action: 'add_record', when: '用户说先记下来时', example: '先记下来：周五前交报销单' }, inboxPkg.abilities[0]],
+  };
+  const blocksOf = async (pkg: RecipePackage, rows: Array<Record<string, unknown>> = [], language: Language = 'zh') => {
+    const [p, book] = makeProvider(pkg);
+    for (const data of rows) await book.add('2026-12-23', data, pkg.record!.fields, 'zh');
+    return validatePage(await p.getPage(makeCtx({ language }), 'home')).blocks;
+  };
+
+  it('Scenario 还没有记录：简介、可以怎么说、说哪句话就会记在这里', async () => {
+    expect(await blocksOf(talkingPkg)).toEqual([
+      { type: 'text', text: '记录每天喝水量' },
+      { type: 'text', text: '你可以说"刚喝了两杯水""这周喝了多少水"' },
+      { type: 'empty', title: '还没有记录', body: '对秘书说"刚喝了两杯水"，就会记在这里' },
+    ]);
+    expect((await blocksOf(talkingPkg, [], 'en')).slice(1)).toEqual([
+      { type: 'text', text: 'You can say "刚喝了两杯水" or "这周喝了多少水"' },
+      { type: 'empty', title: 'Nothing saved yet', body: 'Say "刚喝了两杯水" to your secretary and it will be saved here' },
+    ]);
+  });
+
+  it('没有例句的旧插件：不写怎么说，空的时候也只写还没有记录', async () => {
+    const old = { ...waterPkg, abilities: [{ action: 'add_record' as const, when: '用户说喝了水时' }] };
+    expect(await blocksOf(old)).toEqual([{ type: 'text', text: '记录每天喝水量' }, { type: 'empty', title: '还没有记录' }]);
+  });
+
+  it('要记的只有一个文字字段时，记录列表和"已记下"卡片都只写内容，不写字段名', async () => {
+    const list = (await blocksOf(inboxPage, [{ f1: '周五前交报销单' }])).find(b => b.type === 'card_list') as any;
+    expect(list.items[0].title).toBe('周五前交报销单');
+    const [p] = makeProvider(inboxPage);
+    const { card } = await p.capabilities[0].invoke(makeCtx(), { f1: '周五前交报销单' });
+    expect(card!.blocks).toEqual([{ type: 'text', text: '已记下：周五前交报销单' }]);
+  });
+
+  it('别的情况照旧写字段名', async () => {
+    const [p] = makeProvider(waterPkg);
+    const { card } = await p.capabilities[0].invoke(makeCtx(), { f1: 2 });
+    expect(card!.blocks).toEqual([{ type: 'text', text: '已记下：杯数 2杯' }]);
   });
 });
 
