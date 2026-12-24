@@ -281,6 +281,10 @@ export const MESSAGES = {
   'recipe.limit': { zh: '最多建 {max} 个插件', en: 'You can create up to {max} plugins' },
   'recipe.preview.modelPlaceholder': { zh: '（这里是模型按你的提示词写的内容）', en: "(The model's reply from your prompt will appear here)" },
   'recipe.preview.sampleText': { zh: '示例', en: 'Sample' },
+  'batch.overdueTitlePrefix': {
+    zh: '[{date}未完成]',
+    en: '[{date} not done]',
+  },
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;

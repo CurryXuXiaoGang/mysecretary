@@ -7,7 +7,7 @@
 | | 聊天 Agent | 夜间排期 Agent |
 |---|---|---|
 | 触发 | 用户发一条消息 | 每天 02:00 定时任务 |
-| 框架 | LangChain.js 工具调用循环 | LangGraph.js `StateGraph`（3 个节点） |
+| 框架 | LangChain.js 工具调用循环 | LangGraph.js `StateGraph`（4 个节点） |
 | 工具 | 8 个固定工具直接读写任务表；配置了 Tavily 密钥时再多一个 `web_search`（联网搜索，见 2.8）；另加已安装插件的能力（见 2.9） | 没有工具，让模型输出 JSON，代码负责写库 |
 | 代码 | `backend/src/chat/llm.service.ts` | `backend/src/batch-compute/batch-compute.service.ts` |
 | 规格 | `openspec/specs/chat/`、`openspec/specs/task/` | `openspec/specs/planning/nightly-batch` |
@@ -200,16 +200,18 @@ flowchart LR
   S(["开始"]) --> F["fetchData<br/>读目标和已有日程"]
   F --> G["generateSchedule<br/>让模型出 JSON 排期"]
   G --> W["writeTasks<br/>过滤、去重、写库"]
-  W --> E(["结束"])
+  W --> R["rescheduleOverdue<br/>挪动逾期未完成任务"]
+  R --> E(["结束"])
 ```
 
 | 节点 | 做什么 |
 |---|---|
 | `fetchData` | 读该用户所有未完成的年/月/周目标（`level` 1–3、`status = 1`），以及今天起 30 天内已有的日级任务 |
 | `generateSchedule` | 没有目标就跳过。否则把目标和「用户手动安排的日程（`source = 1`）」交给模型，要求只输出日级任务的 JSON 数组；系统提示里写明避开睡眠时段、自动任务避开工作时段、不要某天排太满、不得改动手动日程 |
-| `writeTasks` | 逐条校验：落在**运行开始时已有系统任务（`source` 为 2 或 3，任何状态）的日子**上的直接丢弃；与用户手动日程**时间重叠的直接丢弃**（两条都是代码里的硬保护，不信任模型自觉）；其余新建，`source = 3`。夜间排期不再修改任何已有任务 |
+| `writeTasks` | 逐条校验：落在**运行开始时已有系统任务（`source` 为 2 或 3，任何状态）的日子**上的直接丢弃；与用户手动日程**时间重叠的直接丢弃**（两条都是代码里的硬保护，不信任模型自觉）；其余新建，`source = 3`。这个节点不修改任何已有任务 |
+| `rescheduleOverdue` | 不调用模型，没有目标的用户也会跑，放在最后：读最近 7 天里日期已过、`status = 1`、没有练习代号的日级任务，按初定日期从早到晚逐条**原地**挪到今天起 7 天内第一个钟点不冲突的日子（占用不分来源、已完成的也算，已取消和没钟点的不算）；7 天都冲突或本来没钟点就落在今天并清掉钟点。只改日期、起止时间和标题，标题前加 `[原日期未完成]`（已有前缀不叠加）。带条件更新（`status = 1` 且日期没变），单条失败只记日志。放最后是为了不让挪过去的系统任务把同一晚的空日子提前变成「已排好」 |
 
-每个用户跑完都会在 `batch_compute_logs` 写一行：状态、新增和更新数量、错误信息、耗时。
+每个用户跑完都会在 `batch_compute_logs` 写一行：状态、新增和更新数量（更新是当晚挪动的逾期任务条数）、错误信息、耗时。
 
 **窗口保护**：`batch_compute.window_start_hour`–`window_end_hour`（默认 2–5 点）内聊天会被 `QuotaService.preCheck` 拒绝，避免批量排期和用户同时改同一批任务。
 
