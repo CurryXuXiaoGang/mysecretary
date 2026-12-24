@@ -74,7 +74,7 @@ flowchart LR
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
 | `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
-| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块 |
+| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块；`plugins/recipes` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、模板、记录本服务）；`PluginDirectory` 按请求聚合官方 + 用户自建插件 |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 
@@ -91,7 +91,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
 | 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
-| 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录） |
+| 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录）；自建插件：`GET /plugins/builder`、`POST /plugins/mine/preview`、`POST /plugins/mine`、`GET /plugins/mine/:id`、`PUT /plugins/mine/:id`、`DELETE /plugins/mine/:id`（增删改查，仅限插件主人；`GET /plugins/builder` 写在 `plugins.controller.ts` 的 `@Get(':id')` 之前） |
 | 运维 | `GET /health`（根路径，无前缀） |
 
 ## 4. 登录与会话

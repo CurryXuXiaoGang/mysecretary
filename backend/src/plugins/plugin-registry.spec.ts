@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { PluginRegistry } from './plugin-registry';
+import { PluginRegistry, validateProviders } from './plugin-registry';
 import { FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
 import type { PluginCapability } from './plugin.types';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
@@ -348,5 +348,24 @@ describe('PluginRegistry availableTo 和 getAvailable 按 audience 过滤', () =
     const registry = new PluginRegistry([makeZhPlan('plan-c')]);
     expect(() => registry.getAvailable('plan-c', { userId: 'u1', language: 'en' }))
       .toThrow(PluginNotFoundError);
+  });
+});
+
+// ── Task 2.2 新增：u- 开头留给自建插件 ─────────────────────────────────────────
+describe('PluginRegistry 拒绝 u- 开头的官方插件编号', () => {
+  it('编号以 u- 开头：PluginRegistry 构造抛 Error，消息含编号和"留给用户自建"', () => {
+    const p = new FakePluginProvider({ id: 'u-abcdefgh' });
+    expect(() => new PluginRegistry([p])).toThrow(/u-abcdefgh/);
+    expect(() => new PluginRegistry([p])).toThrow(/u- 开头留给用户自建插件/);
+  });
+
+  it('validateProviders 单独调用时不拦 u- 开头（自建插件新建时要用它）', () => {
+    const p = new FakePluginProvider({ id: 'u-abcdefgh' });
+    expect(() => validateProviders([p])).not.toThrow();
+  });
+
+  it('其他编号照旧：validateProviders 仍拒绝不合格的编号', () => {
+    const p = new FakePluginProvider({ id: 'Bad_ID' });
+    expect(() => validateProviders([p])).toThrow(/编号不合格/);
   });
 });

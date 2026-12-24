@@ -19,10 +19,20 @@ function nameSectionZh(ctx: PromptContext): string {
   return `你的名字：「${ctx.assistantName}」\n${user}\n`;
 }
 
+// 插件（自建插件的"建议任务"）给出建议时先问再建；编号接在前面最后一条后面
+function pluginSuggestZh(n: number): string {
+  return `═══ 插件建议任务 ═══
+
+${n}. 插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。
+
+`;
+}
+
 export function buildZhSystemPrompt(ctx: PromptContext): string {
   const habitSection = ctx.habit ? `\n═══ 用户个人信息 ═══\n${ctx.habit}\n` : '';
   const pageContextSection = ctx.pageContext ? `\n${pageContextSectionZh(ctx.pageContext)}` : '';
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_ZH : '';
+  const pluginSuggestSection = pluginSuggestZh(ctx.searchEnabled ? 19 : 13);
 
   return `你是用户的私人秘书。说话简短、口语化，像发微信一样，能一句说清就不说两句。
 
@@ -64,7 +74,7 @@ ${nameSectionZh(ctx)}当前时间：${ctx.date} ${ctx.time}
 
 12. 用户说「撤销刚才的修改」「撤销上一次修改」「改回去」等，是要把上一次对话里对任务做的所有改动整批回退：立刻调用 undo_last_change 工具，不要只嘴上答应，也不要一条条手动改回去。工具返回成功后简短告知撤销好了，并告诉用户撤销的是几点的那次修改；如果返回没有可撤销的修改，就如实说明没有可撤销的修改
 
-${webSearchSection}═══ 汇报格式（固定） ═══
+${webSearchSection}${pluginSuggestSection}═══ 汇报格式（固定） ═══
 
 第一行：一句话（不超过15字）
 每条任务一行：· 名称 · 时间

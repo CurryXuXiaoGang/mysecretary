@@ -59,7 +59,8 @@ function validateManifestTexts(p: PluginProvider, langs: LangsArray): void {
   }
 }
 
-function validateProviders(providers: PluginProvider[]): void {
+// 登记检查；官方插件在启动时、自建插件在新建和编辑时都用它
+export function validateProviders(providers: PluginProvider[]): void {
   const seenIds = new Set<string>();
   for (const p of providers) {
     const id = p.manifest.id;
@@ -112,6 +113,12 @@ export class PluginRegistry {
     @Inject(PLUGIN_PROVIDERS) private readonly providers: PluginProvider[],
     @Optional() private readonly testAccountOwners?: TestAccountOwners,
   ) {
+    // u- 开头的编号留给用户自建插件，官方插件不能用，两类编号不会撞
+    for (const p of providers) {
+      if (p.manifest.id.startsWith('u-')) {
+        throw new Error(`插件 "${p.manifest.id}" 编号不合格：u- 开头留给用户自建插件`);
+      }
+    }
     validateProviders(providers);
   }
 

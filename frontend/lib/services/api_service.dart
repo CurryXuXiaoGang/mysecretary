@@ -15,6 +15,16 @@ import '../models/alipay_order.dart';
 import '../models/order_record.dart';
 import 'api_error.dart';
 import 'billing_api.dart';
+import '../models/recipe_draft.dart';
+
+class RecipeInvalidException implements Exception {
+  const RecipeInvalidException(this.issues);
+  final List<RecipeIssueInfo> issues;
+
+  @override
+  String toString() =>
+      'RecipeInvalidException(${issues.map((i) => i.reason).join(', ')})';
+}
 
 class ApiService implements BillingApi {
   static final ApiService _instance = ApiService._internal();
@@ -340,6 +350,79 @@ class ApiService implements BillingApi {
   /// 断开插件账号连接（幂等）
   Future<void> disconnectPlugin(String id) async {
     await _dio.delete('/plugins/$id/connection');
+  }
+
+  /// 获取插件构建器信息（模板、颜色、字数限制）
+  Future<BuilderInfo> getPluginBuilder() async {
+    final resp = await _dio.get('/plugins/builder');
+    return BuilderInfo.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 预览自建插件（不调模型、不写库）
+  Future<RecipePreview> previewRecipe(Map<String, dynamic> draft) async {
+    try {
+      final resp = await _dio.post('/plugins/mine/preview', data: draft);
+      return RecipePreview.fromJson(resp.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 400) {
+        throw RecipeInvalidException(
+          (e.response!.data['issues'] as List<dynamic>)
+              .map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>))
+              .toList(),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// 新建自建插件（同时自动装上）
+  Future<String> createRecipe(Map<String, dynamic> draft) async {
+    try {
+      final resp = await _dio.post('/plugins/mine', data: draft);
+      return (resp.data as Map<String, dynamic>)['id'] as String;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 400) {
+        throw RecipeInvalidException(
+          (e.response!.data['issues'] as List<dynamic>)
+              .map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>))
+              .toList(),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// 获取自建插件包（编辑时用）
+  Future<({Map<String, dynamic> package, bool needsFix, bool hasRecords})> getRecipe(
+      String id) async {
+    final resp = await _dio.get('/plugins/mine/$id');
+    final data = resp.data as Map<String, dynamic>;
+    return (
+      package:    data['package']    as Map<String, dynamic>,
+      needsFix:   data['needsFix']   as bool? ?? false,
+      hasRecords: data['hasRecords'] as bool? ?? false,
+    );
+  }
+
+  /// 更新自建插件包
+  Future<void> updateRecipe(String id, Map<String, dynamic> draft) async {
+    try {
+      await _dio.put('/plugins/mine/$id', data: draft);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 400) {
+        throw RecipeInvalidException(
+          (e.response!.data['issues'] as List<dynamic>)
+              .map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>))
+              .toList(),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// 删除自建插件（同时删除该插件的全部记录）
+  Future<void> deleteRecipe(String id) async {
+    await _dio.delete('/plugins/mine/$id');
   }
 
   // 直接删除一条日级任务。服务端说「任务已经不存在」也算成功（目标已经达到），其他错误原样抛出

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型：新建插件页（add-plugin-recipes）</title>
+<!--
+  按 openspec/mockup-template.html 的格式画。
+  新建插件页是新页面，现在的代码里没有它，所以「改前」只放一个"没有这个页面"的说明，「改后」全部是新增（绿）。
+  页面写法照引导页 frontend/lib/pages/onboarding/onboarding_page.dart:40-70（顶栏标题、顶部进度条、中间内容、底部 52 高的按钮），
+  插件图标照 frontend/lib/pages/plugins/widgets/plugin_icon_view.dart:16-24（圆角 sm，底色是图标色 15% 透明度，字是图标色）。
+  图标颜色是插件内容（和现有插件的图标一样由插件自己定），不是界面令牌；其余颜色、字号、圆角只用 --mk-* 和 .t-*。
+  编号和 design.md「前端线框 [F3]」一致：7 选模板、8 基本信息、9 图标字和颜色、10 记录本字段、11 秘书的本事、12 每日卡片和插件页、13 预览并保存。
+-->
+<style>
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+  .phones { display: flex; flex-wrap: wrap; gap: 24px; }
+
+  /* ---------- 令牌：openspec/mockup-template.html 的拷贝 ---------- */
+  .mk {
+    --mk-background: #F7F8F8; --mk-card: #FFFFFF; --mk-subtle: #F3F4F5; --mk-border: #E6E6E6; --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011; --mk-textSecondary: #5B6068; --mk-textWeak: #6B7078; --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0; --mk-onPrimary: #FFFFFF; --mk-primarySoft: #4F6AF01A;
+    --mk-warning: #F59E0B; --mk-warningSoft: #F59E0B1A; --mk-danger: #EF4444;
+    --mk-r-sm: 8px; --mk-r-md: 12px; --mk-r-lg: 20px; --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    --mk-background: #0F1011; --mk-card: #191A1B; --mk-subtle: #232427; --mk-border: #23252A; --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8; --mk-textSecondary: #D0D6E0; --mk-textWeak: #8A8F98; --mk-disabled: #62666D;
+    --mk-primary: #8296F7; --mk-onPrimary: #0F1011; --mk-primarySoft: #8296F729;
+    --mk-warning: #FBBF24; --mk-warningSoft: #FBBF2429; --mk-danger: #F87171;
+  }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素 ---------- */
+  .phone { width: 320px; box-sizing: border-box; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; min-height: 560px; }
+  /* 顶栏：app_theme.dart 的 appBarTheme（底色 background、无阴影、标题 heading） */
+  .appbar { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 16px 0; }
+  .appbar .back { color: var(--mk-textPrimary); font-size: 20px; width: 24px; }
+  .appbar .ttl { flex: 1; }
+  .appbar .step { color: var(--mk-textWeak); }
+  /* 进度条：onboarding_page.dart:51 的 LinearProgressIndicator（主色，底轨 subtle） */
+  .pbar { height: 4px; margin: 8px 24px 0; background: var(--mk-subtle); border-radius: var(--mk-r-full); overflow: hidden; }
+  .pbar i { display: block; height: 100%; background: var(--mk-primary); }
+  .content { flex: 1; padding: 24px 24px 8px; display: flex; flex-direction: column; gap: 12px; }
+  .label { color: var(--mk-textSecondary); }
+  /* 输入框：app_theme.dart 的 inputDecorationTheme（card 底、1px border、圆角 md） */
+  .input { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .input .count { color: var(--mk-textWeak); }
+  .tpl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tpl { padding: 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .tpl.on { border-color: var(--mk-primary); background: var(--mk-primarySoft); }
+  .tpl .d { color: var(--mk-textSecondary); }
+  .dots { display: flex; gap: 10px; flex-wrap: wrap; }
+  .dot { width: 24px; height: 24px; border-radius: 50%; }
+  .dot.on { outline: 2px solid var(--mk-primary); outline-offset: 2px; }
+  .ico { width: 40px; height: 40px; border-radius: var(--mk-r-sm); display: flex; align-items: center; justify-content: center; font-size: 20px; flex: none; }
+  .pv { padding: 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .pv .cap { color: var(--mk-textWeak); margin-bottom: 8px; }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .sub { color: var(--mk-textSecondary); }
+  /* 标签：plugin_list_page.dart:49-54（subtle 底、全圆角、micro textWeak） */
+  .tag { display: inline-block; padding: 2px 6px; border-radius: var(--mk-r-full); background: var(--mk-subtle); color: var(--mk-textWeak); }
+  .radio { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .radio span { display: inline-flex; align-items: center; gap: 6px; }
+  .radio b { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--mk-textWeak); box-sizing: border-box; }
+  .radio b.on { border-color: var(--mk-primary); background: var(--mk-primary); }
+  .fieldrow { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .fieldrow .grow { flex: 1; }
+  .link { color: var(--mk-primary); }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg span { padding: 4px 10px; border-radius: var(--mk-r-full); background: var(--mk-subtle); color: var(--mk-textSecondary); }
+  .seg span.on { background: var(--mk-primarySoft); color: var(--mk-primary); }
+  .bullet { display: flex; gap: 6px; }
+  .bullet::before { content: "·"; color: var(--mk-textSecondary); }
+  /* 底部按钮：onboarding_page.dart:55-63（高 52、主按钮 primary）；上一步用描边按钮 */
+  .btns { display: flex; gap: 8px; padding: 8px 24px 24px; }
+  .btn, .btn-o { flex: 1; display: flex; align-items: center; justify-content: center; height: 52px; border-radius: var(--mk-r-md); }
+  .btn { background: var(--mk-primary); color: var(--mk-onPrimary); }
+  .btn-o { background: var(--mk-card); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--mk-textWeak); padding: 24px; text-align: center; }
+
+  /* ---------- 标注：黄 = 修改，绿 = 新增，红 = 删除 ---------- */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .notes { margin: 16px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 720px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #16A34A; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>原型：新建插件页</h1>
+  <p>变更 add-plugin-recipes。新页面，全部为新增；入口是插件列表页右上角的"新建插件"（design.md [F1] 编号 1）。编辑已有插件用同一个页面，从第 2 步开始、内容预填。</p>
+</div>
+<div class="bar">
+  <span class="key"><i style="border-color:#16A34A"></i>新增</span>
+  <button type="button" id="mk-theme">切换到深色</button>
+</div>
+
+<div class="mk" data-theme="light">
+  <div class="compare">
+
+    <!-- ========== 改前 ========== -->
+    <div class="side">
+      <h2>改前</h2>
+      <div class="phone">
+        <div class="empty">
+          <div class="t-bodyStrong">现在没有这个页面</div>
+          <div class="t-caption">插件都由我们写好，用户只能安装</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== 改后 ========== -->
+    <div class="side">
+      <h2>改后</h2>
+      <div class="phones">
+
+        <!-- 第 1 步：选模板 -->
+        <div class="phone">
+          <div class="appbar"><span class="back">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="step t-caption">1/7</span></div>
+          <div class="pbar"><i style="width:14%"></i></div>
+          <div class="content">
+            <div class="t-title">从哪里开始？</div>
+            <div class="tpl-grid hl add" data-n="7">
+              <div class="tpl on"><div class="t-bodyStrong">打卡本</div><div class="d t-caption">每天打个卡，看连续几天</div></div>
+              <div class="tpl"><div class="t-bodyStrong">记录本</div><div class="d t-caption">记一笔，按天看</div></div>
+              <div class="tpl"><div class="t-bodyStrong">每日一句</div><div class="d t-caption">每天出一张卡片</div></div>
+              <div class="tpl"><div class="t-bodyStrong">问答助手</div><div class="d t-caption">按你写的提示词回答</div></div>
+              <div class="tpl"><div class="t-bodyStrong">收集箱</div><div class="d t-caption">先记下，再变成建议任务</div></div>
+              <div class="tpl"><div class="t-bodyStrong">空白</div><div class="d t-caption">自己一块块拼</div></div>
+            </div>
+          </div>
+          <div class="btns"><div class="btn t-bodyStrong">下一步</div></div>
+        </div>
+
+        <!-- 第 2 步：基本信息 -->
+        <div class="phone">
+          <div class="appbar"><span class="back">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="step t-caption">2/7</span></div>
+          <div class="pbar"><i style="width:28%"></i></div>
+          <div class="content">
+            <div class="hl add" data-n="8" style="display:flex;flex-direction:column;gap:8px">
+              <div class="label t-captionStrong">名字</div>
+              <div class="input t-body"><span>喝水记录</span><span class="count t-micro">4/12</span></div>
+              <div class="label t-captionStrong">一句话简介</div>
+              <div class="input t-body"><span>每天记一记喝了几杯水</span><span class="count t-micro">10/30</span></div>
+            </div>
+            <div class="hl add" data-n="9" style="display:flex;flex-direction:column;gap:8px">
+              <div class="label t-captionStrong">图标上的字</div>
+              <div class="input t-body" style="width:64px"><span>水</span></div>
+              <div class="label t-captionStrong">颜色</div>
+              <div class="dots">
+                <i class="dot" style="background:#7C3AED"></i><i class="dot on" style="background:#2563EB"></i><i class="dot" style="background:#0891B2"></i><i class="dot" style="background:#059669"></i>
+                <i class="dot" style="background:#D97706"></i><i class="dot" style="background:#DC2626"></i><i class="dot" style="background:#DB2777"></i><i class="dot" style="background:#4B5563"></i>
+              </div>
+            </div>
+            <div class="pv">
+              <div class="cap t-captionStrong">做出来的样子</div>
+              <div class="row"><div class="ico" style="background:#2563EB26;color:#2563EB">水</div><div><div class="t-bodyStrong">喝水记录</div><div class="sub t-caption">每天记一记喝了几杯水</div></div></div>
+            </div>
+          </div>
+          <div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div>
+        </div>
+
+        <!-- 第 3 步：记录本 -->
+        <div class="phone">
+          <div class="appbar"><span class="back">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="step t-caption">3/7</span></div>
+          <div class="pbar"><i style="width:43%"></i></div>
+          <div class="content">
+            <div class="t-title">要记什么？</div>
+            <div class="hl add" data-n="10" style="display:flex;flex-direction:column;gap:8px">
+              <div class="radio t-body"><span><b></b>不记</span><span><b class="on"></b>记录本</span></div>
+              <div class="fieldrow"><span class="grow t-body">杯数</span><span class="tag t-micro">数字 · 杯</span><span class="link t-caption">删除</span></div>
+              <div class="link t-captionStrong">＋ 加一个字段（最多 6 个）</div>
+            </div>
+            <div class="pv">
+              <div class="cap t-captionStrong">做出来的样子</div>
+              <div class="t-body">12-23　杯数 2 杯</div>
+              <div class="sub t-caption">12-22　杯数 6 杯</div>
+            </div>
+          </div>
+          <div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div>
+        </div>
+
+        <!-- 第 4 步：秘书的本事 -->
+        <div class="phone">
+          <div class="appbar"><span class="back">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="step t-caption">4/7</span></div>
+          <div class="pbar"><i style="width:57%"></i></div>
+          <div class="content">
+            <div class="t-title">秘书什么时候用它？</div>
+            <div class="hl add" data-n="11" style="display:flex;flex-direction:column;gap:8px">
+              <div class="pv" style="display:flex;flex-direction:column;gap:8px">
+                <div class="label t-captionStrong">第 1 项 · 做法</div>
+                <div class="radio t-caption"><span><b class="on"></b>记一条</span><span><b></b>看最近</span><span><b></b>让模型写</span><span><b></b>建议任务</span></div>
+                <div class="label t-captionStrong">什么时候用</div>
+                <div class="input t-body"><span>用户说喝了水时</span><span class="count t-micro">7/60</span></div>
+                <div class="label t-captionStrong">你可以这样说（可选）</div>
+                <div class="input t-body"><span>刚喝了两杯水</span><span class="count t-micro">6/30</span></div>
+              </div>
+              <div class="link t-captionStrong">＋ 再加一项（最多 3 项）</div>
+            </div>
+            <div class="pv">
+              <div class="cap t-captionStrong">做出来的样子</div>
+              <div class="t-body">你可以对秘书说："刚喝了两杯水"</div>
+            </div>
+          </div>
+          <div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div>
+        </div>
+
+        <!-- 第 5、6 步：每日卡片、插件页（两步结构相同，这里合画一张） -->
+        <div class="phone">
+          <div class="appbar"><span class="back">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="step t-caption">5/7</span></div>
+          <div class="pbar"><i style="width:71%"></i></div>
+          <div class="content">
+            <div class="t-title">每天出一张卡片吗？</div>
+            <div class="hl add" data-n="12" style="display:flex;flex-direction:column;gap:8px">
+              <div class="radio t-body"><span><b></b>不出</span><span><b></b>内容池</span><span><b></b>模型写</span><span><b class="on"></b>记录本汇总</span></div>
+              <div class="sub t-caption">第 6 步"插件页显示什么"同样是单选：最近的记录 / 内容池 / 一段说明</div>
+            </div>
+            <div class="pv">
+              <div class="cap t-captionStrong">做出来的样子</div>
+              <div class="t-bodyStrong">喝水记录</div>
+              <div class="t-body">今天 2 条，杯数合计 4 杯；本周 23 杯</div>
+            </div>
+          </div>
+          <div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div>
+        </div>
+
+        <!-- 第 7 步：预览并保存 -->
+        <div class="phone">
+          <div class="appbar"><span class="back">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="step t-caption">7/7</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content">
+            <div class="hl add" data-n="13" style="display:flex;flex-direction:column;gap:10px">
+              <div class="seg t-caption"><span class="on">详情页</span><span>插件页</span><span>每日卡片</span><span>聊天里</span></div>
+              <div class="row"><div class="ico" style="background:#2563EB26;color:#2563EB">水</div><div><div class="t-heading">喝水记录</div><div class="sub t-caption">每天记一记喝了几杯水</div><span class="tag t-micro">我建的</span></div></div>
+              <div class="label t-captionStrong">数据存在哪</div>
+              <div class="t-body">你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。</div>
+              <div class="label t-captionStrong">它会</div>
+              <div class="bullet t-body">用户说喝了水时：记一条记录</div>
+              <div class="bullet t-body">每天第一次打开聊天页时出一张卡片</div>
+              <div class="label t-captionStrong">它碰不到</div>
+              <div class="bullet t-body">你的任务和聊天记录</div>
+            </div>
+          </div>
+          <div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">保存</div></div>
+        </div>
+
+      </div>
+      <ol class="notes">
+        <li data-n="7">新增：选模板。六个选项两列排开，选中的用主色描边和主色淡底；模板只预填后面几步，"空白"什么都不填。</li>
+        <li data-n="8">新增：名字（最多 12 个字）和一句话简介（中文最多 30 个字、英文 80 个字符），右下角实时显示字数，超了当场提示。</li>
+        <li data-n="9">新增：图标上的字（中文一个汉字、英文一到两个字母自动转大写，默认取名字的第一个字）和 8 种颜色，选中的颜色外面加一圈主色。</li>
+        <li data-n="10">新增：记录本。先选"不记"或"记录本"；字段一行一个，可删除，"＋ 加一个字段"最多 6 个；编辑已有记录的插件时，已有字段的删除和改类型不可用。</li>
+        <li data-n="11">新增：秘书的本事，最多 3 项；每项选做法、写"什么时候用"，可选写一句"你可以这样说"（最多 30 个字，模板预填）；"让模型写""建议任务"多一个提示词输入框和"带上最近几天的记录"。</li>
+        <li data-n="12">新增：每日卡片来源（不出 / 内容池 / 模型写 / 记录本汇总）和插件页显示什么（最近的记录 / 内容池 / 一段说明），选了内容池、模型写、一段说明时下面出对应的输入框。</li>
+        <li data-n="13">新增：预览并保存。四个标签切换后端生成的详情页、插件页、每日卡片和"聊天里可以这样说"（每项本事的例句，没写就显示"什么时候用"），模型写的地方显示占位文字；保存失败时在这一页显示后端给的原因。</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 浅色、深色切换只为看图方便；App 本身跟随系统深浅色
+  const mk = document.querySelector('.mk');
+  const toggle = document.getElementById('mk-theme');
+  toggle.addEventListener('click', () => {
+    const dark = mk.dataset.theme !== 'dark';
+    mk.dataset.theme = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '切换到浅色' : '切换到深色';
+  });
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+    document.body.classList.add('standalone');
+  }
+</script>
+</body>
+</html>

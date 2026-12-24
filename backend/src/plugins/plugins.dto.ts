@@ -1,6 +1,10 @@
 import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
+import { t } from '../i18n/messages';
+import type { PluginChatCard, PluginPage } from './plugin-output';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
+import type { RECIPE_LIMITS } from './recipes/recipe-package';
+import type { RecipeTemplate } from './recipes/recipe-templates';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
@@ -8,17 +12,23 @@ export type PluginSummaryDto = {
   serviceName: string | null;
   connection: ConnectionStatus | null;
   kind: PluginKind;
+  /** 当前用户自己建的插件 */
+  mine: boolean;
+  /** 自建插件的插件包读不出来，要编辑改好 */
+  needsFix: boolean;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[];
 };
 
+type SummaryExtra = { serviceName: string | null; connection: ConnectionStatus | null; mine?: boolean };
+
 export function toSummary(
   m: PluginManifest,
   installed: boolean,
   language: Language,
-  extra?: { serviceName: string | null; connection: ConnectionStatus | null },
+  extra?: SummaryExtra,
 ): PluginSummaryDto {
   return {
     id: m.id,
@@ -31,6 +41,8 @@ export function toSummary(
     serviceName: extra?.serviceName ?? null,
     connection: extra?.connection ?? null,
     kind: m.kind ?? 'plugin',
+    mine: extra?.mine ?? false,
+    needsFix: false,
   };
 }
 
@@ -38,7 +50,7 @@ export function toDetail(
   m: PluginManifest,
   installed: boolean,
   language: Language,
-  extra?: { serviceName: string | null; connection: ConnectionStatus | null },
+  extra?: SummaryExtra,
 ): PluginDetailDto {
   return {
     ...toSummary(m, installed, language, extra),
@@ -47,6 +59,44 @@ export function toDetail(
     willDo: m.willDo.map((x) => pick(x, language)),
     cannotDo: m.cannotDo.map((x) => pick(x, language)),
   };
+}
+
+/** 读不出来的自建插件在目录里的样子：名字、图标、简介能从原数据读出字符串就用，读不出来时用占位 */
+export function brokenSummary(id: string, raw: unknown, installed: boolean, language: Language): PluginSummaryDto {
+  const pkg = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const icon = (typeof pkg.icon === 'object' && pkg.icon !== null ? pkg.icon : {}) as Record<string, unknown>;
+  const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  return {
+    id,
+    name: str(pkg.name) ?? t('recipe.brokenName', {}, language),
+    icon: { glyph: str(icon.glyph) ?? '?', color: str(icon.color) ?? '#4B5563' },
+    intro: str(pkg.intro) ?? '',
+    needsAccount: false,
+    hasDailyCard: false,
+    installed,
+    serviceName: null,
+    connection: null,
+    kind: 'recipe',
+    mine: true,
+    needsFix: true,
+  };
+}
+
+/** POST /plugins/mine/preview：和保存后同一个执行器生成的样子 */
+export interface RecipePreviewDto {
+  detail: PluginDetailDto;
+  page: PluginPage;
+  dailyCard: PluginChatCard | null;
+  /** "在聊天里可以这样说"：每项本事一行，有例句用例句，没有用"什么时候用" */
+  examples: string[];
+}
+
+/** GET /plugins/builder：能不能建、模板、颜色和上限（上限只在后端定义一处，表单从这里取） */
+export interface BuilderInfoDto {
+  canCreate: boolean;
+  templates: RecipeTemplate[];
+  colors: readonly string[];
+  limits: typeof RECIPE_LIMITS;
 }
 
 export class PluginActionDto {

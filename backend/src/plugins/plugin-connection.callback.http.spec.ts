@@ -25,6 +25,8 @@ import {
   type AccessHandle, type TokenSet, type PluginAudience,
 } from './plugin.types';
 import { PluginRegistry } from './plugin-registry';
+import { PluginDirectory } from './plugin-directory';
+import { UserPluginsService } from './recipes/user-plugins.service';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { PluginConnectionService } from './plugin-connection.service';
 import { PluginOAuthController } from './plugin-oauth.controller';
@@ -107,6 +109,9 @@ async function createCallbackApp(ds: DataSource, fakePlugin: FakeAccountPlugin) 
     controllers: [PluginOAuthController],
     providers: [
       PluginRegistry,
+      PluginDirectory,
+      // 这里只测官方账号插件的授权回调，没有自建插件
+      { provide: UserPluginsService, useValue: { listMine: async () => [], providersFor: async () => [], providerFor: async () => null } },
       PluginInstallationsService,
       PluginConnectionService,
       { provide: PLUGIN_PROVIDERS, useFactory: () => [fakePlugin] },

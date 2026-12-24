@@ -8,7 +8,7 @@ import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
 import { PluginNotFoundError, PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
 import { PluginOutputError } from './plugin-output';
 import { PluginInstallationsService } from './plugin-installations.service';
-import { PluginRegistry } from './plugin-registry';
+import { officialDirectory } from './testing/official-directory';
 import { PluginRuntime } from './plugin-runtime';
 import { FAKE_CHAT_CARD, FAKE_PAGE, FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
 import { runWithLanguage } from '../i18n/language-context';
@@ -31,8 +31,7 @@ describe.skipIf(!ds)('PluginRuntime', () => {
   afterAll(async () => { await destroyTestDataSource(ds); });
 
   function makeRuntime(providers: FakePluginProvider[], timeoutMs?: number) {
-    const registry = new PluginRegistry(providers);
-    return new PluginRuntime(registry, installations, timeoutMs);
+    return new PluginRuntime(officialDirectory(providers), installations, timeoutMs);
   }
 
   function makeUser(id = userId): User {

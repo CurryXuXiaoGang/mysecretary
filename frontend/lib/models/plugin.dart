@@ -40,6 +40,8 @@ class PluginSummary {
   final String? serviceName;
   final PluginConnection? connection;
   final String kind;
+  final bool mine;
+  final bool needsFix;
 
   const PluginSummary({
     required this.id,
@@ -52,6 +54,8 @@ class PluginSummary {
     this.serviceName,
     this.connection,
     this.kind = 'plugin',
+    this.mine = false,
+    this.needsFix = false,
   });
 
   bool get isPlan => kind == 'plan';
@@ -67,6 +71,8 @@ class PluginSummary {
         serviceName: json['serviceName'] as String?,
         connection: PluginConnection.fromString(json['connection'] as String?),
         kind: json['kind'] as String? ?? 'plugin',
+        mine: json['mine'] as bool? ?? false,
+        needsFix: json['needsFix'] as bool? ?? false,
       );
 
   /// 只改 installed，其他字段原样保留
@@ -81,6 +87,8 @@ class PluginSummary {
         serviceName: serviceName,
         connection: connection,
         kind: kind,
+        mine: mine,
+        needsFix: needsFix,
       );
 }
 

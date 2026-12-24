@@ -220,11 +220,11 @@ describe('系统提示词（联网搜索已开启）', () => {
     expect(text).toBe(readFileSync(GOLDEN_SEARCH, 'utf8'));
   });
 
-  it('联网启用时两份提示词的规则编号恰好是 1–18，zh 与 en 条数相同', () => {
+  it('联网启用时两份提示词的规则编号恰好是 1–19，zh 与 en 条数相同', () => {
     const zh = ruleNumbers(searchService.buildSystemPrompt(USER, 'zh'), '═══ 汇报格式');
     const en = ruleNumbers(searchService.buildSystemPrompt(USER, 'en'), '═══ Report format');
-    expect(zh).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
-    expect(en).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(zh).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+    expect(en).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
     expect(en.length).toBe(zh.length);
   });
 
@@ -255,5 +255,34 @@ describe('系统提示词（联网搜索已开启）', () => {
     const user = { ...(USER as object), assistantName: '阿福', nickname: '小明' } as never;
     expect(searchService.buildSystemPrompt(user, 'zh')).toContain('不要带用户的姓名、邮箱、手机号');
     expect(searchService.buildSystemPrompt(user, 'en')).toContain("don't include the user's name, email address, or phone number");
+  });
+});
+
+describe('建议任务先问再建（Task 7.1）', () => {
+  const ZH_RULE = '插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。';
+  const EN_RULE = "When a plugin suggests tasks, list them for the user one by one and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's.";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T07:30:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('不联网：中英文都有这条，是第 13 条，在"汇报格式"之前', async () => {
+    const service = (await buildModule(false)).get(LlmService);
+    const zh = service.buildSystemPrompt(USER, 'zh');
+    const en = service.buildSystemPrompt(USER, 'en');
+    expect(zh).toContain(`13. ${ZH_RULE}`);
+    expect(en).toContain(`13. ${EN_RULE}`);
+    expect(zh.indexOf(ZH_RULE)).toBeLessThan(zh.indexOf('═══ 汇报格式'));
+    expect(en.indexOf(EN_RULE)).toBeLessThan(en.indexOf('═══ Report format'));
+  });
+
+  it('联网：排在联网搜索那几条后面，是第 19 条', async () => {
+    const service = (await buildModule(true)).get(LlmService);
+    expect(service.buildSystemPrompt(USER, 'zh')).toContain(`19. ${ZH_RULE}`);
+    expect(service.buildSystemPrompt(USER, 'en')).toContain(`19. ${EN_RULE}`);
   });
 });
