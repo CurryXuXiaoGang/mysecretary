@@ -267,6 +267,10 @@ export const MESSAGES = {
     zh: '逐条问用户，用户同意后再用 create_task 建',
     en: 'Ask the user about each one; create only the agreed ones with create_task',
   },
+  'recipe.suggest.more': {
+    zh: '只带了最近 {max} 条，还有更早的没列进来，告诉用户',
+    en: "Only the latest {max} items were included and there are older ones; tell the user",
+  },
   'recipe.suggest.none': { zh: '没有给出建议', en: 'No suggestions' },
   'recipe.suggest.minutes': { zh: '{n} 分钟', en: '{n} min' },
   'recipe.noCredits': {

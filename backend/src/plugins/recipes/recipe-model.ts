@@ -11,7 +11,12 @@ export interface AuthorPromptInput {
   mode: 'write' | 'suggest';
   prompt: string;
   material: string;
+  /** 今天，YYYY-MM-DD，按用户时区；不告诉模型今天几号，它算不出"周五前" */
+  today: string;
+  /** 记过的内容，data 按字段名放（不用 f1 这样的内部编号） */
   records?: Array<{ day: string; data: Record<string, unknown> }>;
+  /** 每日卡片前几天写过的内容，要求换一条 */
+  recent?: Array<{ day: string; text: string }>;
 }
 
 export interface AuthorPromptOutput { text: string; outputTokens: number }
@@ -39,6 +44,28 @@ export const RECIPE_WRAPPER: Record<Language, { write: string; suggest: string }
   },
 };
 
+const WEEKDAYS: Record<Language, readonly string[]> = {
+  zh: ['日', '一', '二', '三', '四', '五', '六'],
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+};
+
+/** 日期加星期：zh `2026-12-24 星期四`，en `Thursday, 2026-12-24` */
+export function dayWithWeekday(day: string, language: Language): string {
+  const weekday = WEEKDAYS[language][new Date(`${day}T00:00:00Z`).getUTCDay()];
+  return language === 'zh' ? `${day} 星期${weekday}` : `${weekday}, ${day}`;
+}
+
+const SECTIONS: Record<Language, { today: string; material: string; records: string; recent: string; colon: string }> = {
+  zh: {
+    today: '今天是 ', material: '—— 材料 ——', records: '—— 记过的内容 ——',
+    recent: '—— 前几天写过的，今天换一条，不要重复 ——', colon: '：',
+  },
+  en: {
+    today: 'Today is ', material: '—— Material ——', records: '—— Saved records ——',
+    recent: "—— Written on earlier days. Write something new today; don't repeat these ——", colon: ': ',
+  },
+};
+
 // 作者提示词单独运行：不 bindTools，不带秘书的系统提示词、聊天记录和任务
 export async function runAuthorPrompt(
   model: RecipeModel,
@@ -46,14 +73,15 @@ export async function runAuthorPrompt(
   language: Language,
   timeoutMs: number = RECIPE_MODEL_TIMEOUT_MS,
 ): Promise<AuthorPromptOutput> {
-  const { mode, prompt, material, records } = input;
-  const sep = language === 'zh'
-    ? { material: '—— 材料 ——', records: '—— 最近的记录 ——' }
-    : { material: '—— Material ——', records: '—— Recent records ——' };
-
-  let human = `${prompt}\n\n${sep.material}\n${material}`;
+  const { mode, prompt, material, today, records, recent } = input;
+  const s = SECTIONS[language];
+  let human = `${s.today}${dayWithWeekday(today, language)}\n\n${prompt}\n\n${s.material}\n${material}`;
   if (records && records.length > 0) {
-    human += `\n\n${sep.records}\n${JSON.stringify(records)}`;
+    human += `\n\n${s.records}\n${JSON.stringify(records)}`;
+  }
+  if (recent && recent.length > 0) {
+    const lines = recent.map(r => `${r.day.slice(5)}${s.colon}${r.text.replace(/\s+/g, ' ')}`);
+    human += `\n\n${s.recent}\n${lines.join('\n')}`;
   }
 
   const response = await model.invoke(

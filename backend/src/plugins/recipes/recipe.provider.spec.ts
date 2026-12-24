@@ -370,6 +370,60 @@ describe('Scenario: 建议任务不写任务', () => {
   });
 });
 
+// ─── 单独调用模型时给了什么 ──────────────────────────────────────────────────
+
+describe('单独调用模型的输入', () => {
+  const humanOf = (model: { invoke: ReturnType<typeof vi.fn> }) => model.invoke.mock.calls[0][0][1].content as string;
+  const suggestionModel = () => makeModel(JSON.stringify([{ title: '交报销单' }]), 100);
+  const weeklyPkg: RecipePackage = {
+    ...waterPkg, name: '运动周报',
+    record: { fields: [
+      { key: 'f1', label: '做了什么', type: 'text' }, { key: 'f2', label: '分钟', type: 'number' },
+    ] },
+    abilities: [{ action: 'ask_model', when: '用户要周报时', prompt: '写成周报', recentDays: 7 }],
+  };
+
+  it('Scenario 知道今天是几号：整理收集箱时写明今天是哪天、星期几（按用户时区）', async () => {
+    const model = suggestionModel();
+    const [p, book] = makeProvider(inboxPkg, { model } as any);
+    await book.add('2026-12-23', { f1: '周五前交报销单' }, inboxPkg.record!.fields, 'zh');
+    // 北京时间 12-24 早上 7 点，UTC 还是 12-23
+    await p.capabilities[0].invoke(makeCtx({ now: new Date('2026-12-23T23:00:00Z') }), { material: '整理一下' });
+    expect(humanOf(model)).toContain('今天是 2026-12-24 星期四');
+    expect(humanOf(model)).toContain('周五前交报销单');
+  });
+
+  it('让模型写：记录用字段名，不给 f1 这样的内部编号；只带要的那几天', async () => {
+    const model = makeModel('写好的周报', 100);
+    const [p, book] = makeProvider(weeklyPkg, { model } as any);
+    await book.add('2026-12-10', { f1: '太早的', f2: 5 }, weeklyPkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f1: '跑步', f2: 30 }, weeklyPkg.record!.fields, 'zh');
+    await p.capabilities[0].invoke(makeCtx(), { material: '帮我写周报' });
+    expect(humanOf(model)).toContain('{"day":"2026-12-22","data":{"做了什么":"跑步","分钟":30}}');
+    expect(humanOf(model)).not.toMatch(/"f\d+"/);
+    expect(humanOf(model)).not.toContain('太早的');
+  });
+
+  it('建议任务：带上还存着的全部记录，早就记下的也带；没超过 50 条时不提还有更早的', async () => {
+    const model = suggestionModel();
+    const [p, book] = makeProvider(inboxPkg, { model } as any);
+    await book.add('2026-10-01', { f1: '两个多月前记的' }, inboxPkg.record!.fields, 'zh');
+    const { result } = await p.capabilities[0].invoke(makeCtx(), { material: '整理一下' });
+    expect(humanOf(model)).toContain('两个多月前记的');
+    expect((result as any).note).not.toContain('更早');
+  });
+
+  it('建议任务：存了 51 条时只带最近 50 条，结果里说明还有更早的没列进来', async () => {
+    const model = suggestionModel();
+    const [p, book] = makeProvider(inboxPkg, { model } as any);
+    for (let i = 1; i <= 51; i++) await book.add('2026-12-23', { f1: `第${i}件` }, inboxPkg.record!.fields, 'zh');
+    const { result } = await p.capabilities[0].invoke(makeCtx(), { material: '整理一下' });
+    expect(humanOf(model)).toContain('第51件');
+    expect(humanOf(model)).not.toContain('"第1件"');
+    expect((result as any).note).toContain('只带了最近 50 条，还有更早的没列进来，告诉用户');
+  });
+});
+
 // ─── Scenario: 余额不够 ───────────────────────────────────────────────────────
 
 describe('Scenario: 余额不够', () => {
