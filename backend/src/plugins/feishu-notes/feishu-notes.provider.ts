@@ -22,6 +22,7 @@ import {
   FeishuTableMissingError,
 } from './feishu.errors';
 import { ReauthRequiredError } from '../plugin-errors';
+import { PLUGIN_LIMITS } from '../plugin-output';
 
 // ── helpers ───────────────────────────────────────────────────────────────
 
@@ -62,14 +63,17 @@ function toNoteResults(notes: FeishuNote[]): Array<{
   }));
 }
 
+const CHAT_CARD_BODY_MAX = 200;
+
 function toCardItems(notes: FeishuNote[]): Array<{
-  title: string; body: string; tags: string[]; meta?: string;
+  title: string; body: string; tags: string[]; meta?: string; copy_text?: string;
 }> {
   return notes.map(n => ({
     title: n.title,
-    body:  n.content.slice(0, 200),
+    body:  n.content.slice(0, CHAT_CARD_BODY_MAX),
     tags:  n.tags,
     ...(n.recordedAt != null ? { meta: n.recordedAt.toISOString() } : {}),
+    ...(n.content.length > CHAT_CARD_BODY_MAX ? { copy_text: n.content.slice(0, PLUGIN_LIMITS.text) } : {}),
   }));
 }
 

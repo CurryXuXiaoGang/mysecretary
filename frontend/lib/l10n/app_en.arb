@@ -17,6 +17,8 @@
   "commonSubmit": "Submit",
   "commonClear": "Clear",
   "commonSave": "Save",
+  "commonCopy": "Copy",
+  "commonCopied": "Copied",
   "nameEnter": "Enter a name",
   "nameTooLong": "Names can be at most 20 characters",
   "nameBadChars": "Names can't contain line breaks",

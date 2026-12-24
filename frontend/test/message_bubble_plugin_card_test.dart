@@ -7,7 +7,10 @@ import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/chat/widgets/message_bubble.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
+import 'package:mysecretary/services/link_opener.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
 PluginCardRecord _record({String pluginId = 'ai-news'}) => PluginCardRecord(
@@ -33,7 +36,7 @@ PluginSummary _installedPlugin({String id = 'ai-news'}) => PluginSummary(
 );
 
 Future<void> pumpBubble(WidgetTester tester, ChatMessage message,
-    {PluginsState? pluginsState, Locale locale = testZh}) async {
+    {PluginsState? pluginsState, Locale locale = testZh, List<Override> extraOverrides = const []}) async {
   final router = GoRouter(
     initialLocation: '/',
     routes: [
@@ -53,6 +56,7 @@ Future<void> pumpBubble(WidgetTester tester, ChatMessage message,
     overrides: [
       pluginsProvider.overrideWith(
           (ref) => _FakePluginsNotifier(pluginsState ?? const PluginsState())),
+      ...extraOverrides,
     ],
     child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router, locale: locale),
   ));
@@ -141,5 +145,148 @@ void main() {
     // 卡片内容正常渲染
     expect(find.text('每日AI新闻'), findsOneWidget);
     expect(find.text('打开插件'), findsOneWidget);
+  });
+
+  // ---- 长按复制 ----
+  ChatMessage withCards(List<PluginBlock> blocks, {String content = '给你找到了这些'}) => ChatMessage(
+        id: 'mc', userId: 'u1', role: 2, content: content,
+        inputType: 1, isProactiveGreeting: false,
+        countedInQuota: false, createdAt: DateTime(2026, 12, 20),
+        pluginCards: [
+          PluginCardRecord(
+            pluginId: 'feishu-notes',
+            pluginName: '飞书笔记',
+            card: PluginChatCard(blocks: blocks),
+          ),
+        ],
+      );
+
+  Future<void> copyVia(WidgetTester tester, Finder target) async {
+    await tester.longPress(target);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+  }
+
+  testWidgets('长按带全文的卡片：复制的是全文，不含整条消息的文字', (tester) async {
+    final clipboard = mockClipboard();
+    await pumpBubble(
+      tester,
+      withCards([
+        const CardListBlock(items: [
+          PluginCard(title: '周五评审会', body: '先过需求……', copyText: '先过需求，再过排期，最后讲风险。'),
+        ]),
+      ]),
+    );
+
+    expect(find.text('先过需求……'), findsOneWidget);
+    expect(find.text('先过需求，再过排期，最后讲风险。'), findsNothing, reason: '全文只在复制时用，不显示在卡片上');
+    await copyVia(tester, find.text('周五评审会'));
+    expect(clipboard.text, '先过需求，再过排期，最后讲风险。');
+  });
+
+  testWidgets('长按卡片里的链接文字：只弹复制菜单，不打开链接，复制的是这张卡片', (tester) async {
+    final clipboard = mockClipboard();
+    final opened = <Uri>[];
+    final opener = LinkOpener(launch: (uri, {mode = LaunchMode.platformDefault}) async {
+      opened.add(uri);
+      return true;
+    });
+    await pumpBubble(
+      tester,
+      withCards([
+        const CardListBlock(items: [
+          PluginCard(title: '周五评审会', link: PluginLink(url: 'https://example.com/a', label: '查看原文')),
+        ]),
+      ]),
+      extraOverrides: [linkOpenerProvider.overrideWithValue(opener)],
+    );
+
+    await tester.longPress(find.text('查看原文'));
+    await tester.pumpAndSettle();
+    expect(find.text('复制'), findsOneWidget);
+    expect(opened, isEmpty);
+
+    await tester.tap(find.text('复制'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(clipboard.text, '周五评审会\nhttps://example.com/a');
+  });
+
+  testWidgets('长按没有全文的卡片：复制标题、正文、链接网址三行', (tester) async {
+    final clipboard = mockClipboard();
+    await pumpBubble(
+      tester,
+      withCards([
+        const CardListBlock(items: [
+          PluginCard(
+            title: 'Claude 发布新模型',
+            body: '今天发布……',
+            meta: '09:30',
+            tags: ['AI'],
+            link: PluginLink(url: 'https://example.com/a', label: '查看原文'),
+          ),
+        ]),
+      ]),
+    );
+
+    await copyVia(tester, find.text('Claude 发布新模型'));
+    expect(clipboard.text, 'Claude 发布新模型\n今天发布……\nhttps://example.com/a');
+  });
+
+  testWidgets('长按卡片以外的气泡文字：复制整条消息，不含卡片内容', (tester) async {
+    final clipboard = mockClipboard();
+    await pumpBubble(
+      tester,
+      withCards([
+        const CardListBlock(items: [PluginCard(title: '周五评审会', body: '先过需求……')]),
+      ]),
+    );
+
+    await copyVia(tester, find.text('给你找到了这些'));
+    expect(clipboard.text, '给你找到了这些');
+  });
+
+  testWidgets('卡片里的文字块和提示条：长按各自复制自己的文字', (tester) async {
+    final clipboard = mockClipboard();
+    await pumpBubble(
+      tester,
+      withCards([
+        const TextBlock(text: '共 3 条笔记，下面是最新的'),
+        const NoticeBlock(warning: true, text: '飞书暂时不可用'),
+      ]),
+    );
+
+    await copyVia(tester, find.text('共 3 条笔记，下面是最新的'));
+    expect(clipboard.text, '共 3 条笔记，下面是最新的');
+
+    clipboard.text = null;
+    await copyVia(tester, find.text('飞书暂时不可用'));
+    expect(clipboard.text, '飞书暂时不可用');
+  });
+
+  testWidgets('点卡片里的链接仍然打开链接，不弹复制菜单', (tester) async {
+    mockClipboard();
+    final opened = <Uri>[];
+    final opener = LinkOpener(launch: (uri, {mode = LaunchMode.platformDefault}) async {
+      opened.add(uri);
+      return true;
+    });
+    await pumpBubble(
+      tester,
+      withCards([
+        const CardListBlock(items: [
+          PluginCard(title: '周五评审会', link: PluginLink(url: 'https://example.com/a', label: '查看原文')),
+        ]),
+      ]),
+      extraOverrides: [linkOpenerProvider.overrideWithValue(opener)],
+    );
+
+    await tester.tap(find.text('查看原文'));
+    await tester.pumpAndSettle();
+
+    expect(opened, [Uri.parse('https://example.com/a')]);
+    expect(find.text('复制'), findsNothing);
   });
 }

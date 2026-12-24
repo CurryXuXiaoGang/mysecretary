@@ -33,6 +33,9 @@ class PluginCard {
   final PluginLink? link;
   final PluginAction? action;
 
+  /// 专供复制的全文，不显示在卡片上
+  final String? copyText;
+
   const PluginCard({
     this.title,
     this.body,
@@ -40,6 +43,7 @@ class PluginCard {
     this.tags = const [],
     this.link,
     this.action,
+    this.copyText,
   });
 
   factory PluginCard.fromJson(Map<String, dynamic> json) => PluginCard(
@@ -49,7 +53,15 @@ class PluginCard {
         tags: (json['tags'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
         link: json['link'] != null ? PluginLink.fromJson(json['link'] as Map<String, dynamic>) : null,
         action: json['action'] != null ? PluginAction.fromJson(json['action'] as Map<String, dynamic>) : null,
+        copyText: json['copy_text'] as String?,
       );
+
+  /// 长按复制时放进剪贴板的内容：有全文就用全文，否则标题、正文、链接网址各占一行
+  String get copyContent {
+    final full = copyText;
+    if (full != null && full.isNotEmpty) return full;
+    return [title, body, link?.url].whereType<String>().where((s) => s.isNotEmpty).join('\n');
+  }
 }
 
 /// 按钮行里的单个按钮

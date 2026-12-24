@@ -16,6 +16,7 @@ import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/billing_fakes.dart';
 import 'support/chat_fakes.dart';
+import 'support/clipboard_mock.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/task_fixtures.dart';
@@ -176,5 +177,22 @@ void main() {
     await pumpCalendar(tester, locale: testEn);
 
     expect(tester.widget<TextField>(input).decoration!.hintText, 'Tell your secretary about this day…');
+  });
+
+  testWidgets('展开聊天框后长按助手气泡可以复制，和聊天页一样', (tester) async {
+    final clipboard = mockClipboard();
+    await pumpCalendar(tester);
+    chat.emit(ChatState(messages: [chatMessage('1', '明天下午三点开会\n· 评审 · 15:00')]));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('inline-chat-handle')));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('明天下午三点开会'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(clipboard.text, '明天下午三点开会\n· 评审 · 15:00');
   });
 }

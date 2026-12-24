@@ -201,6 +201,82 @@ describe('buildHomePage', () => {
   });
 });
 
+describe('buildHomePage – 专供复制的全文 copy_text', () => {
+  const ctx = makeCtx({ status: 'connected' });
+
+  function note(i: number, len: number, over: Partial<FeishuNote> = {}): FeishuNote {
+    return {
+      recordId: `r${i}`,
+      title: `标题${i}`,
+      content: '字'.repeat(len),
+      tags: [],
+      recordedAt: new Date(Date.UTC(2026, 11, 21, 1, 30) - i * 60_000),
+      source: '插件页',
+      ...over,
+    };
+  }
+
+  function cardsOf(page: ReturnType<typeof buildHomePage>): Array<Record<string, unknown>> {
+    return page.blocks.flatMap((b) => (b.type === 'card_list' ? (b.items as Array<Record<string, unknown>>) : []));
+  }
+
+  const byteLen = (s: string) => Buffer.byteLength(s, 'utf8');
+
+  it('比 100 字长的笔记带全文，内容是正文全部，不含标题、标签和时间', () => {
+    const n = note(1, 150, { tags: ['工作'] });
+    const [card] = cardsOf(buildHomePage(ctx, [n], TABLE_URL));
+    expect(card.copy_text).toBe(n.content);
+    expect(card.body).toBe(n.content.slice(0, 100));
+  });
+
+  it('不超过 100 字的笔记不带全文（恰好 100 字也不带）', () => {
+    const cards = cardsOf(buildHomePage(ctx, [note(1, 60), note(2, 100)], TABLE_URL));
+    expect(cards).toHaveLength(2);
+    for (const card of cards) expect(card).not.toHaveProperty('copy_text');
+  });
+
+  it('30 条各 2000 字：只有最靠前的若干条带全文，合计不超过 24 KB，整页仍合格', () => {
+    const notes = Array.from({ length: 30 }, (_, i) => note(i, 2000));
+    const page = buildHomePage(ctx, notes, TABLE_URL);
+    expect(() => validatePage(page)).not.toThrow();
+    const cards = cardsOf(page);
+    const withFull = cards.filter((c) => typeof c.copy_text === 'string');
+    const total = withFull.reduce((sum, c) => sum + byteLen(c.copy_text as string), 0);
+    expect(total).toBeLessThanOrEqual(24 * 1024);
+    expect(withFull.length).toBeGreaterThan(0);
+    expect(withFull.length).toBeLessThan(30);
+    // 带全文的必须是列表最靠前（最新）的那几条
+    const firstWithout = cards.findIndex((c) => !('copy_text' in c));
+    expect(cards.slice(0, firstWithout).every((c) => 'copy_text' in c)).toBe(true);
+    expect(cards.slice(firstWithout).every((c) => !('copy_text' in c))).toBe(true);
+  });
+
+  it('前面的长笔记放不下时，后面较短的笔记仍可以带全文，合计不超过 24 KB', () => {
+    const notes = [note(0, 2000), note(1, 2000), note(2, 2000), note(3, 2000), note(4, 2000), note(5, 150)];
+    const cards = cardsOf(buildHomePage(ctx, notes, TABLE_URL));
+    expect(cards.map((c) => 'copy_text' in c)).toEqual([true, true, true, true, false, true]);
+  });
+
+  it('最坏情况：30 条笔记，标题 80 字、5 个 20 字的标签、很长的链接、2000 字正文，整页仍不超过 64 KB', () => {
+    const longUrl = `https://base.feishu.cn/${'a'.repeat(180)}`;
+    const notes = Array.from({ length: 30 }, (_, i) =>
+      note(i, 2000, {
+        title: '题'.repeat(80),
+        tags: Array.from({ length: 5 }, () => '标'.repeat(20)),
+        recordedAt: new Date(Date.UTC(2026, 11, 21 - Math.floor(i / 2), 1, 30)),
+      }),
+    );
+    expect(() => validatePage(buildHomePage(ctx, notes, longUrl))).not.toThrow();
+  });
+
+  it('飞书里被改到超过 2000 字的笔记，全文只取前 2000 字，整页仍合格', () => {
+    const n = note(1, 2500);
+    const page = buildHomePage(ctx, [n], TABLE_URL);
+    expect(() => validatePage(page)).not.toThrow();
+    expect((cardsOf(page)[0].copy_text as string).length).toBe(2000);
+  });
+});
+
 describe('buildUnavailablePage', () => {
   it('zh: validatePage 通过，含「飞书暂时不可用」', () => {
     const page = buildUnavailablePage('zh');

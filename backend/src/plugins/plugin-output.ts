@@ -23,6 +23,7 @@ export type PluginLink = { url: string; label?: string };
 export type PluginCard = {
   title?: string; body?: string; meta?: string; tags?: string[];
   link?: PluginLink; action?: PluginAction;
+  copy_text?: string;
 };
 export type PluginBlock =
   | { type: 'section'; title: string }
@@ -83,6 +84,7 @@ const cardSchema = z
     tags: z.array(z.string().max(PLUGIN_LIMITS.tagLength)).max(PLUGIN_LIMITS.tagsPerCard).optional(),
     link: linkSchema.optional(),
     action: actionSchema.optional(),
+    copy_text: z.string().max(PLUGIN_LIMITS.text).optional(),
   })
   .strip();
 
