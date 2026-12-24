@@ -1328,6 +1328,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderMore => 'More settings';
 
   @override
+  String get pluginBuilderPartBasics => 'Name and icon';
+
+  @override
+  String get pluginBuilderPartSaves => 'What it saves';
+
+  @override
+  String get pluginBuilderSavesYes => 'It saves things';
+
+  @override
+  String get pluginBuilderSavesNo => 'It saves nothing';
+
+  @override
+  String get pluginBuilderPartDoes => 'What your secretary does';
+
+  @override
+  String get pluginBuilderDoesSave => 'Save a record';
+
+  @override
+  String get pluginBuilderDoesRecent => 'Tell me what\'s recent';
+
+  @override
+  String get pluginBuilderDoesWrite => 'Write what I want';
+
+  @override
+  String get pluginBuilderDoesPlan => 'Turn it into tasks';
+
+  @override
+  String pluginBuilderAddDoes(int max) {
+    return '+ Add another (up to $max)';
+  }
+
+  @override
+  String get pluginBuilderSayHint => 'What you\'ll say';
+
+  @override
+  String get pluginBuilderWithRecent =>
+      'Include what I saved in the last 7 days';
+
+  @override
+  String get pluginBuilderWithStored => 'Include what\'s still saved';
+
+  @override
+  String get pluginBuilderPartDaily => 'A card every day';
+
+  @override
+  String get pluginBuilderCardNone => 'None';
+
+  @override
+  String get pluginBuilderCardSummary => 'Yesterday and this week';
+
+  @override
+  String get pluginBuilderCardOwn => 'Lines I wrote';
+
+  @override
+  String get pluginBuilderCardAi => 'AI writes it daily';
+
+  @override
+  String get pluginBuilderPartPage => 'What you see when you open it';
+
+  @override
+  String get pluginBuilderSeeSaved => 'What I saved';
+
+  @override
+  String get pluginBuilderSeeLines => 'The lines I wrote';
+
+  @override
+  String get pluginBuilderSeeText => 'A short text';
+
+  @override
+  String get pluginBuilderSeeIntro => 'Just the intro';
+
+  @override
+  String get pluginBuilderPageTextHint => 'A note to yourself';
+
+  @override
   String get pluginBuilderFix => 'Fix it';
 
   @override

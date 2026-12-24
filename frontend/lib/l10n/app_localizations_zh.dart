@@ -1232,6 +1232,80 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderMore => '更多设置';
 
   @override
+  String get pluginBuilderPartBasics => '名字和图标';
+
+  @override
+  String get pluginBuilderPartSaves => '要记的';
+
+  @override
+  String get pluginBuilderSavesYes => '要记东西';
+
+  @override
+  String get pluginBuilderSavesNo => '不记东西';
+
+  @override
+  String get pluginBuilderPartDoes => '秘书会做什么';
+
+  @override
+  String get pluginBuilderDoesSave => '记一条';
+
+  @override
+  String get pluginBuilderDoesRecent => '告诉我最近的';
+
+  @override
+  String get pluginBuilderDoesWrite => '按我的要求写';
+
+  @override
+  String get pluginBuilderDoesPlan => '整理成任务';
+
+  @override
+  String pluginBuilderAddDoes(int max) {
+    return '＋ 再加一项（最多 $max 项）';
+  }
+
+  @override
+  String get pluginBuilderSayHint => '你会怎么说';
+
+  @override
+  String get pluginBuilderWithRecent => '带上最近 7 天记过的';
+
+  @override
+  String get pluginBuilderWithStored => '带上还存着的';
+
+  @override
+  String get pluginBuilderPartDaily => '每天给我一张';
+
+  @override
+  String get pluginBuilderCardNone => '不给';
+
+  @override
+  String get pluginBuilderCardSummary => '昨天和这周的数';
+
+  @override
+  String get pluginBuilderCardOwn => '我写好的一批';
+
+  @override
+  String get pluginBuilderCardAi => 'AI 每天现写';
+
+  @override
+  String get pluginBuilderPartPage => '点开插件看到什么';
+
+  @override
+  String get pluginBuilderSeeSaved => '记过的内容';
+
+  @override
+  String get pluginBuilderSeeLines => '我写好的内容';
+
+  @override
+  String get pluginBuilderSeeText => '一段说明';
+
+  @override
+  String get pluginBuilderSeeIntro => '只有简介';
+
+  @override
+  String get pluginBuilderPageTextHint => '写给自己看的说明';
+
+  @override
   String get pluginBuilderFix => '去改';
 
   @override

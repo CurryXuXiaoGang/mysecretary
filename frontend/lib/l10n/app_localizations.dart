@@ -2408,6 +2408,150 @@ abstract class AppLocalizations {
   /// **'更多设置'**
   String get pluginBuilderMore;
 
+  /// No description provided for @pluginBuilderPartBasics.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字和图标'**
+  String get pluginBuilderPartBasics;
+
+  /// No description provided for @pluginBuilderPartSaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'要记的'**
+  String get pluginBuilderPartSaves;
+
+  /// No description provided for @pluginBuilderSavesYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'要记东西'**
+  String get pluginBuilderSavesYes;
+
+  /// No description provided for @pluginBuilderSavesNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'不记东西'**
+  String get pluginBuilderSavesNo;
+
+  /// No description provided for @pluginBuilderPartDoes.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书会做什么'**
+  String get pluginBuilderPartDoes;
+
+  /// No description provided for @pluginBuilderDoesSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一条'**
+  String get pluginBuilderDoesSave;
+
+  /// No description provided for @pluginBuilderDoesRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'告诉我最近的'**
+  String get pluginBuilderDoesRecent;
+
+  /// No description provided for @pluginBuilderDoesWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'按我的要求写'**
+  String get pluginBuilderDoesWrite;
+
+  /// No description provided for @pluginBuilderDoesPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理成任务'**
+  String get pluginBuilderDoesPlan;
+
+  /// No description provided for @pluginBuilderAddDoes.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再加一项（最多 {max} 项）'**
+  String pluginBuilderAddDoes(int max);
+
+  /// No description provided for @pluginBuilderSayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'你会怎么说'**
+  String get pluginBuilderSayHint;
+
+  /// No description provided for @pluginBuilderWithRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'带上最近 7 天记过的'**
+  String get pluginBuilderWithRecent;
+
+  /// No description provided for @pluginBuilderWithStored.
+  ///
+  /// In zh, this message translates to:
+  /// **'带上还存着的'**
+  String get pluginBuilderWithStored;
+
+  /// No description provided for @pluginBuilderPartDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天给我一张'**
+  String get pluginBuilderPartDaily;
+
+  /// No description provided for @pluginBuilderCardNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不给'**
+  String get pluginBuilderCardNone;
+
+  /// No description provided for @pluginBuilderCardSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天和这周的数'**
+  String get pluginBuilderCardSummary;
+
+  /// No description provided for @pluginBuilderCardOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'我写好的一批'**
+  String get pluginBuilderCardOwn;
+
+  /// No description provided for @pluginBuilderCardAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 每天现写'**
+  String get pluginBuilderCardAi;
+
+  /// No description provided for @pluginBuilderPartPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'点开插件看到什么'**
+  String get pluginBuilderPartPage;
+
+  /// No description provided for @pluginBuilderSeeSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'记过的内容'**
+  String get pluginBuilderSeeSaved;
+
+  /// No description provided for @pluginBuilderSeeLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'我写好的内容'**
+  String get pluginBuilderSeeLines;
+
+  /// No description provided for @pluginBuilderSeeText.
+  ///
+  /// In zh, this message translates to:
+  /// **'一段说明'**
+  String get pluginBuilderSeeText;
+
+  /// No description provided for @pluginBuilderSeeIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有简介'**
+  String get pluginBuilderSeeIntro;
+
+  /// No description provided for @pluginBuilderPageTextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'写给自己看的说明'**
+  String get pluginBuilderPageTextHint;
+
   /// No description provided for @pluginBuilderFix.
   ///
   /// In zh, this message translates to:

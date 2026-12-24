@@ -28,8 +28,15 @@ class ResultStep extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: OutlinedButton(onPressed: c.reload, child: Text(context.l10n.commonRetry)),
           ),
-        if (scenes != null)
-          ..._sceneViews(context.l10n, scenes)
+        if (scenes != null) ..._sceneViews(context.l10n, scenes),
+        if (scenes != null || c.rejected.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: c.saving ? null : c.openMore,
+              child: Text(context.l10n.pluginBuilderMore, style: AppText.captionStrong),
+            ),
+          )
         else if (c.failure == null && c.rejected.isEmpty)
           const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
       ],

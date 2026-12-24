@@ -76,17 +76,19 @@ class ExampleChips extends StatelessWidget {
 
 /// 第 index 项本事"你会怎么跟秘书说"
 class TalkInput extends StatelessWidget {
-  const TalkInput(this.controller, this.index, {super.key, this.label, this.inputKey});
+  const TalkInput(this.controller, this.index, {super.key, this.label, this.inputKey, this.hint});
 
   final BuilderController controller;
   final int index;
   final String? label;
   final String? inputKey;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) => BuilderInput(
         label: label,
         inputKey: inputKey,
+        hint: hint,
         value: controller.draft.abilities[index].example,
         issue: controller.issueAt('abilities.$index.example'),
         onChanged: (v) => controller.edit((d) => d.abilities[index]
