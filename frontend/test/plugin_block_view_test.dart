@@ -7,6 +7,7 @@ import 'package:mysecretary/pages/plugins/widgets/plugin_block_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chat_card_view.dart';
 import 'package:mysecretary/services/link_opener.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'package:mysecretary/widgets/copy_actions.dart';
 import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
@@ -79,6 +80,23 @@ void main() {
       await tester.pump();
       expect(clipboard.text, '本周完成：登录页改版\n下周计划：上线');
       expect(find.text('已复制'), findsOneWidget);
+    });
+
+    testWidgets('"复制"是单独的一个按钮：点得准，读屏也认得出；长按文字仍然只出菜单', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final clipboard = mockClipboard();
+      await pumpBlocks(tester, [const TextBlock(text: '本周完成：登录页改版', copyable: true)]);
+      final size = tester.getSize(find.byType(CopyTextLink));
+      expect(size.width, greaterThanOrEqualTo(40));
+      expect(size.height, greaterThanOrEqualTo(40));
+      expect(tester.getSemantics(find.text('复制')), matchesSemantics(label: '复制', isButton: true, hasTapAction: true));
+      expect(tester.getSemantics(find.text('本周完成：登录页改版')).label, '本周完成：登录页改版');
+
+      await tester.longPress(find.text('本周完成：登录页改版'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制'), findsNWidgets(2), reason: '多出来的一个在菜单里');
+      expect(clipboard.text, isNull);
+      semantics.dispose();
     });
 
     testWidgets('Scenario 没有标明的文字：下面不显示"复制"', (tester) async {
