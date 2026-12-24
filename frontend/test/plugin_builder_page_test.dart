@@ -280,4 +280,58 @@ void main() {
       expect(enabled(tester, '下一步'), isTrue);
     });
   });
+
+  group('每天给我一条', () {
+    Future<void> open(WidgetTester tester) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '每天给我一条');
+    }
+
+    testWidgets('第 2 步：名字、内容从哪来二选一，写明扣不扣点；只有一个例子，不显示例子那一排', (tester) async {
+      await open(tester);
+      expect(textOf(tester, '名字'), '每日一句');
+      expect(find.text('每天出一条，出完从头再来。不扣点'), findsOneWidget);
+      expect(find.text('你说清楚要什么，它每天写一条新的。每天约 1 点'), findsOneWidget);
+      expect(find.text('点一个现成的，改改就行'), findsNothing);
+    });
+
+    testWidgets('自己写好一批：一行一条，写了几条就说够几天；空行不算；能选打乱', (tester) async {
+      await open(tester);
+      await tapText(tester, '下一步');
+      expect(find.text('把内容写进来'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('input-lines')), '先完成，再完美\n\n  今天也要记得喝水  \n难的事，拆小一点就不难了\n');
+      await tester.pumpAndSettle();
+      expect(find.text('一行一条。写了 3 条，够 3 天'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isTrue);
+      await tapText(tester, '打乱');
+      await tapText(tester, '下一步');
+      expect(find.text('4/4'), findsOneWidget);
+      await tapText(tester, '上一步');
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '打乱')).selected, isTrue);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('input-lines'))).controller!.text, contains('今天也要记得喝水'));
+    });
+
+    testWidgets('某一条太长当场说是第几条', (tester) async {
+      await open(tester);
+      await tapText(tester, '下一步');
+      await tester.enterText(find.byKey(const ValueKey('input-lines')), '第一条\n${'长' * 201}');
+      await tester.pumpAndSettle();
+      expect(find.text('第 2 条太长了，最多 200 个字'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+    });
+
+    testWidgets('Scenario 没填就点不了下一步：让 AI 每天现写，没写要求时写着还差一句要求', (tester) async {
+      await open(tester);
+      await tapText(tester, '让 AI 每天现写');
+      expect(find.text('每天由 AI 写一条'), findsOneWidget, reason: '简介跟着换');
+      await tapText(tester, '下一步');
+      expect(find.text('你想让它写什么？'), findsOneWidget);
+      expect(find.text('还差：写一句要求'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      await tester.enterText(find.byKey(const ValueKey('input-request')), '写一句打气的话');
+      await tester.pumpAndSettle();
+      expect(find.text('7/500，每天按这个写，不和前几天重复'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isTrue);
+    });
+  });
 }

@@ -623,6 +623,30 @@
   "pluginBuilderTalkHint": "替你写好了，改成你平时的说法就行。说类似的话它也听得懂",
   "pluginBuilderGlanceTitle": "每天要不要看一眼？",
   "pluginBuilderGlance": "每天第一次打开聊天时，告诉我昨天和这周的数",
+  "pluginBuilderSourceTitle": "每天的内容从哪来？",
+  "pluginBuilderSourceOwn": "我自己写好一批",
+  "pluginBuilderSourceOwnHint": "每天出一条，出完从头再来。不扣点",
+  "pluginBuilderSourceAi": "让 AI 每天现写",
+  "pluginBuilderSourceAiHint": "你说清楚要什么，它每天写一条新的。每天约 1 点",
+  "pluginBuilderLinesTitle": "把内容写进来",
+  "pluginBuilderLinesHint": "一行一条",
+  "pluginBuilderLinesCount": "一行一条。写了 {count} 条，够 {count} 天",
+  "@pluginBuilderLinesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "pluginBuilderOrderTitle": "怎么出",
+  "pluginBuilderOrderShuffled": "打乱",
+  "pluginBuilderRequestTitle": "你想让它写什么？",
+  "pluginBuilderRequestHint": "比如：写一句给上班族打气的话，30 个字以内",
+  "pluginBuilderRequestDailyNote": "{count}/{max}，每天按这个写，不和前几天重复",
+  "@pluginBuilderRequestDailyNote": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
   "pluginBuilderCantCreate": "你还不能新建插件",
   "pluginBuilderMissing": "还差：{items}",
   "@pluginBuilderMissing": {

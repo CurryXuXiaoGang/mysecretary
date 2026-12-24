@@ -1386,6 +1386,59 @@ class AppLocalizationsEn extends AppLocalizations {
       'When I first open the chat each day, tell me yesterday\'s and this week\'s numbers';
 
   @override
+  String get pluginBuilderSourceTitle =>
+      'Where does each day\'s line come from?';
+
+  @override
+  String get pluginBuilderSourceOwn => 'I\'ll write them';
+
+  @override
+  String get pluginBuilderSourceOwnHint =>
+      'One a day, starting over when they run out. Free';
+
+  @override
+  String get pluginBuilderSourceAi => 'AI writes a new one each day';
+
+  @override
+  String get pluginBuilderSourceAiHint =>
+      'Say what you want and it writes a fresh one daily. About 1 point a day';
+
+  @override
+  String get pluginBuilderLinesTitle => 'Write your lines';
+
+  @override
+  String get pluginBuilderLinesHint => 'One per line';
+
+  @override
+  String pluginBuilderLinesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lines, enough for $count days',
+      one: '1 line, enough for 1 day',
+    );
+    return 'One per line. $_temp0';
+  }
+
+  @override
+  String get pluginBuilderOrderTitle => 'In what order';
+
+  @override
+  String get pluginBuilderOrderShuffled => 'Shuffled';
+
+  @override
+  String get pluginBuilderRequestTitle => 'What should it write?';
+
+  @override
+  String get pluginBuilderRequestHint =>
+      'e.g. One line to cheer up office workers, under 20 words';
+
+  @override
+  String pluginBuilderRequestDailyNote(int count, int max) {
+    return '$count/$max. It follows this every day and never repeats the last few days';
+  }
+
+  @override
   String get pluginBuilderCantCreate => 'You can\'t create plugins yet';
 
   @override

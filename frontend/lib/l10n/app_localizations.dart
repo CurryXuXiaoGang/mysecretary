@@ -2516,6 +2516,84 @@ abstract class AppLocalizations {
   /// **'每天第一次打开聊天时，告诉我昨天和这周的数'**
   String get pluginBuilderGlance;
 
+  /// No description provided for @pluginBuilderSourceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天的内容从哪来？'**
+  String get pluginBuilderSourceTitle;
+
+  /// No description provided for @pluginBuilderSourceOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'我自己写好一批'**
+  String get pluginBuilderSourceOwn;
+
+  /// No description provided for @pluginBuilderSourceOwnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天出一条，出完从头再来。不扣点'**
+  String get pluginBuilderSourceOwnHint;
+
+  /// No description provided for @pluginBuilderSourceAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'让 AI 每天现写'**
+  String get pluginBuilderSourceAi;
+
+  /// No description provided for @pluginBuilderSourceAiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'你说清楚要什么，它每天写一条新的。每天约 1 点'**
+  String get pluginBuilderSourceAiHint;
+
+  /// No description provided for @pluginBuilderLinesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'把内容写进来'**
+  String get pluginBuilderLinesTitle;
+
+  /// No description provided for @pluginBuilderLinesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一条'**
+  String get pluginBuilderLinesHint;
+
+  /// No description provided for @pluginBuilderLinesCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一条。写了 {count} 条，够 {count} 天'**
+  String pluginBuilderLinesCount(int count);
+
+  /// No description provided for @pluginBuilderOrderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'怎么出'**
+  String get pluginBuilderOrderTitle;
+
+  /// No description provided for @pluginBuilderOrderShuffled.
+  ///
+  /// In zh, this message translates to:
+  /// **'打乱'**
+  String get pluginBuilderOrderShuffled;
+
+  /// No description provided for @pluginBuilderRequestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你想让它写什么？'**
+  String get pluginBuilderRequestTitle;
+
+  /// No description provided for @pluginBuilderRequestHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：写一句给上班族打气的话，30 个字以内'**
+  String get pluginBuilderRequestHint;
+
+  /// No description provided for @pluginBuilderRequestDailyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count}/{max}，每天按这个写，不和前几天重复'**
+  String pluginBuilderRequestDailyNote(int count, int max);
+
   /// No description provided for @pluginBuilderCantCreate.
   ///
   /// In zh, this message translates to:

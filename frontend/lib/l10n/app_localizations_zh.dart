@@ -1288,6 +1288,49 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderGlance => '每天第一次打开聊天时，告诉我昨天和这周的数';
 
   @override
+  String get pluginBuilderSourceTitle => '每天的内容从哪来？';
+
+  @override
+  String get pluginBuilderSourceOwn => '我自己写好一批';
+
+  @override
+  String get pluginBuilderSourceOwnHint => '每天出一条，出完从头再来。不扣点';
+
+  @override
+  String get pluginBuilderSourceAi => '让 AI 每天现写';
+
+  @override
+  String get pluginBuilderSourceAiHint => '你说清楚要什么，它每天写一条新的。每天约 1 点';
+
+  @override
+  String get pluginBuilderLinesTitle => '把内容写进来';
+
+  @override
+  String get pluginBuilderLinesHint => '一行一条';
+
+  @override
+  String pluginBuilderLinesCount(int count) {
+    return '一行一条。写了 $count 条，够 $count 天';
+  }
+
+  @override
+  String get pluginBuilderOrderTitle => '怎么出';
+
+  @override
+  String get pluginBuilderOrderShuffled => '打乱';
+
+  @override
+  String get pluginBuilderRequestTitle => '你想让它写什么？';
+
+  @override
+  String get pluginBuilderRequestHint => '比如：写一句给上班族打气的话，30 个字以内';
+
+  @override
+  String pluginBuilderRequestDailyNote(int count, int max) {
+    return '$count/$max，每天按这个写，不和前几天重复';
+  }
+
+  @override
   String get pluginBuilderCantCreate => '你还不能新建插件';
 
   @override

@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import 'widgets/builder/builder_controller.dart';
 import 'widgets/builder/builder_flow.dart';
 import 'widgets/builder/builder_texts.dart';
+import 'widgets/builder/daily_steps.dart';
 import 'widgets/builder/log_steps.dart';
 import 'widgets/builder/purpose_step.dart';
 
@@ -106,6 +107,8 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.logSetup => LogSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.logTalk => LogTalkStep(c),
         BuilderStep.logDaily => LogDailyStep(c),
+        BuilderStep.dailySetup => DailySetupStep(c),
+        BuilderStep.dailyContent => DailyContentStep(c),
         _ => const SizedBox.shrink(),
       };
 
