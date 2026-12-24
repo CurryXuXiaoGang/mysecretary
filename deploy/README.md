@@ -73,6 +73,7 @@ deploy/deploy.sh all
 | `2026-12-22-test-account.sql` | `users` 加 `is_test` 列（默认 false）和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-23-task-plan.sql` | 给 `tasks` 表加四列：`plan_id varchar(40) NULL`、`plan_start_stage smallint NULL`、`plan_started_on date NULL`、`plan_practice varchar(40) NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-24-user-plugins.sql` | 新建 `user_plugins`（主键 `id`，索引 `user_id`）、`plugin_records`（主键 `id`，索引 `(user_id, plugin_id, day DESC, id DESC)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-25-plugin-daily-pool.sql` | 给 `plugin_daily_content` 加两列：`pool_pos integer NULL`、`pool_round integer NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
