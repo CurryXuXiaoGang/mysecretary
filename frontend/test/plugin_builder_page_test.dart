@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'support/builder_fixtures.dart';
 import 'support/builder_host.dart';
+import 'support/fake_http.dart';
 
 void main() {
   group('第一步选用途', () {
@@ -332,6 +334,123 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('7/500，每天按这个写，不和前几天重复'), findsOneWidget);
       expect(enabled(tester, '下一步'), isTrue);
+    });
+  });
+
+  group('帮我写东西', () {
+    Future<void> open(WidgetTester tester) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '帮我写东西');
+    }
+
+    testWidgets('例子填好名字和要求；字数写在下面', (tester) async {
+      await open(tester);
+      expect(textOf(tester, '名字'), '周报助手');
+      expect(textOf(tester, '你的要求'), '写成三段：本周完成、遇到的问题、下周计划。语气正式，300 字以内。');
+      expect(find.text('34/500，以后每次都按这个写'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 切换例子不丢内容', (tester) async {
+      await open(tester);
+      await type(tester, '你的要求', '写成两段');
+      await tapText(tester, '翻译');
+      expect(textOf(tester, '你的要求'), startsWith('把我给的内容翻译成英文'));
+      await tapText(tester, '周报');
+      expect(textOf(tester, '你的要求'), '写成两段');
+    });
+
+    testWidgets('自己写：名字和要求都空着，写了才能下一步', (tester) async {
+      await open(tester);
+      await tapText(tester, '自己写');
+      expect(find.text('还差：写一下名字、写一句要求'), findsOneWidget);
+      await type(tester, '名字', '起标题');
+      await type(tester, '你的要求', '起三个标题');
+      await tapText(tester, '下一步');
+      expect(find.text('还差：写一句你会怎么说'), findsOneWidget);
+    });
+  });
+
+  group('试写一次', () {
+    const report = '本周完成：登录页改版，修复 2 个缺陷。';
+
+    /// 走到"帮我写东西"的第 3 步；reply 是试写接口的返回
+    Future<FakeHttp> open(WidgetTester tester, {Object reply = const {'text': report}, int status = 200}) async {
+      final http = await pumpBuilder(
+        tester,
+        answer: (_, path) => path == '/plugins/mine/try' ? reply : null,
+        statusOf: (path) => path == '/plugins/mine/try' ? status : 200,
+      );
+      await tapText(tester, '帮我写东西');
+      await tapText(tester, '下一步');
+      return http;
+    }
+
+    List<Object?> tried(FakeHttp http) => [for (final r in http.requests) if (r.path == '/plugins/mine/try') r.data];
+
+    testWidgets('Scenario 试写成功：要求和给的内容都带上，结果显示在下面，不满意可以回去改', (tester) async {
+      final http = await open(tester);
+      expect(find.text('先试一次？（可以跳过）'), findsOneWidget);
+      expect(tester.widget<TextField>(find.byKey(const ValueKey('input-material'))).controller!.text, startsWith('改了登录页'));
+      await tapText(tester, '试写一次（约 1 点）');
+      expect(tried(http).single, {
+        'mode': 'write',
+        'prompt': '写成三段：本周完成、遇到的问题、下周计划。语气正式，300 字以内。',
+        'material': '改了登录页，修了两个 bug，和产品对了下周需求',
+      });
+      expect(find.text(report), findsOneWidget);
+      expect(find.text('不满意就回上一步改要求，再试一次'), findsOneWidget);
+    });
+
+    testWidgets('写的时候按钮不能点；写好了又能点', (tester) async {
+      final http = await open(tester);
+      final wait = Completer<void>();
+      http.beforeFetch = (_) => wait.future;
+      await tester.tap(find.text('试写一次（约 1 点）'));
+      await tester.pump();
+      expect(enabled(tester, '正在写…'), isFalse);
+      wait.complete();
+      await tester.pumpAndSettle();
+      expect(enabled(tester, '试写一次（约 1 点）'), isTrue);
+    });
+
+    testWidgets('要求改了之后，旧的结果不再显示；改回来又有', (tester) async {
+      await open(tester);
+      await tapText(tester, '试写一次（约 1 点）');
+      await tapText(tester, '上一步');
+      await type(tester, '你的要求', '写成两段');
+      await tapText(tester, '下一步');
+      expect(find.text(report), findsNothing);
+      await tapText(tester, '上一步');
+      await type(tester, '你的要求', '写成三段：本周完成、遇到的问题、下周计划。语气正式，300 字以内。');
+      await tapText(tester, '下一步');
+      expect(find.text(report), findsOneWidget);
+    });
+
+    testWidgets('Scenario 试写时点数不够：说明点数不够，还能继续下一步', (tester) async {
+      await open(tester, status: 402, reply: {'message': '点数不够，充值后才能让 AI 写', 'code': 'INSUFFICIENT_CREDITS'});
+      await tapText(tester, '试写一次（约 1 点）');
+      expect(find.text('点数不够，充值后才能让 AI 写'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isTrue);
+    });
+
+    testWidgets('Scenario 试写失败不扣点：说明这次没写出来、没有扣点', (tester) async {
+      await open(tester, status: 502, reply: {'message': '这次没写出来，没有扣点。稍后再试'});
+      await tapText(tester, '试写一次（约 1 点）');
+      expect(find.text('这次没写出来，没有扣点。稍后再试'), findsOneWidget);
+    });
+
+    testWidgets('每天现写的也能试：不带材料', (tester) async {
+      final http = await pumpBuilder(tester, answer: (_, path) => path == '/plugins/mine/try' ? {'text': '先挑最小的那件。'} : null);
+      await tapText(tester, '每天给我一条');
+      await tapText(tester, '让 AI 每天现写');
+      await tapText(tester, '下一步');
+      expect(enabled(tester, '试写一次（约 1 点）'), isFalse, reason: '还没写要求');
+      await tester.enterText(find.byKey(const ValueKey('input-request')), '写一句打气的话');
+      await tester.pumpAndSettle();
+      await tapText(tester, '试写一次（约 1 点）');
+      expect(tried(http).single, {'mode': 'daily', 'prompt': '写一句打气的话'});
+      expect(find.text('先挑最小的那件。'), findsOneWidget);
+      expect(find.byKey(const ValueKey('input-material')), findsNothing);
     });
   });
 }

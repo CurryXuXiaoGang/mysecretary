@@ -9,6 +9,7 @@ import 'builder_controller.dart';
 import 'builder_input.dart';
 import 'builder_parts.dart';
 import 'option_card.dart';
+import 'try_panel.dart';
 
 // 每天给我一条
 
@@ -70,7 +71,10 @@ class DailyContentStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     if (controller.draft.daily == RecipeDailySource.model) {
-      return StepColumn(title: l.pluginBuilderRequestTitle, children: [DailyRequestInput(controller)]);
+      return StepColumn(
+        title: l.pluginBuilderRequestTitle,
+        children: [DailyRequestInput(controller), TryPanel(controller, daily: true)],
+      );
     }
     return StepColumn(
       title: l.pluginBuilderLinesTitle,

@@ -1331,6 +1331,32 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get pluginBuilderRequestLabel => '你的要求';
+
+  @override
+  String pluginBuilderRequestNote(int count, int max) {
+    return '$count/$max，以后每次都按这个写';
+  }
+
+  @override
+  String get pluginBuilderTryTitle => '先试一次？（可以跳过）';
+
+  @override
+  String get pluginBuilderTry => '试写一次（约 1 点）';
+
+  @override
+  String get pluginBuilderTrying => '正在写…';
+
+  @override
+  String get pluginBuilderTryAgain => '不满意就回上一步改要求，再试一次';
+
+  @override
+  String get pluginBuilderTryAgainHere => '不满意就改改要求，再试一次';
+
+  @override
+  String get pluginBuilderMaterialHint => '给它一段内容，比如这周做了什么';
+
+  @override
   String get pluginBuilderCantCreate => '你还不能新建插件';
 
   @override

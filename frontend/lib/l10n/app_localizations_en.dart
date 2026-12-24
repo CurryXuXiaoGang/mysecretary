@@ -1439,6 +1439,35 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get pluginBuilderRequestLabel => 'What you want';
+
+  @override
+  String pluginBuilderRequestNote(int count, int max) {
+    return '$count/$max. Every reply follows this';
+  }
+
+  @override
+  String get pluginBuilderTryTitle => 'Try it first? (optional)';
+
+  @override
+  String get pluginBuilderTry => 'Try it (about 1 point)';
+
+  @override
+  String get pluginBuilderTrying => 'Writing…';
+
+  @override
+  String get pluginBuilderTryAgain =>
+      'Not happy with it? Go back, change what you want and try again';
+
+  @override
+  String get pluginBuilderTryAgainHere =>
+      'Not happy with it? Change what you want and try again';
+
+  @override
+  String get pluginBuilderMaterialHint =>
+      'Give it something to work with, like what you did this week';
+
+  @override
   String get pluginBuilderCantCreate => 'You can\'t create plugins yet';
 
   @override

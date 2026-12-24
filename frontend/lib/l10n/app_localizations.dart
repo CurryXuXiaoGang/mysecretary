@@ -2594,6 +2594,54 @@ abstract class AppLocalizations {
   /// **'{count}/{max}，每天按这个写，不和前几天重复'**
   String pluginBuilderRequestDailyNote(int count, int max);
 
+  /// No description provided for @pluginBuilderRequestLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的要求'**
+  String get pluginBuilderRequestLabel;
+
+  /// No description provided for @pluginBuilderRequestNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count}/{max}，以后每次都按这个写'**
+  String pluginBuilderRequestNote(int count, int max);
+
+  /// No description provided for @pluginBuilderTryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'先试一次？（可以跳过）'**
+  String get pluginBuilderTryTitle;
+
+  /// No description provided for @pluginBuilderTry.
+  ///
+  /// In zh, this message translates to:
+  /// **'试写一次（约 1 点）'**
+  String get pluginBuilderTry;
+
+  /// No description provided for @pluginBuilderTrying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在写…'**
+  String get pluginBuilderTrying;
+
+  /// No description provided for @pluginBuilderTryAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'不满意就回上一步改要求，再试一次'**
+  String get pluginBuilderTryAgain;
+
+  /// No description provided for @pluginBuilderTryAgainHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'不满意就改改要求，再试一次'**
+  String get pluginBuilderTryAgainHere;
+
+  /// No description provided for @pluginBuilderMaterialHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'给它一段内容，比如这周做了什么'**
+  String get pluginBuilderMaterialHint;
+
   /// No description provided for @pluginBuilderCantCreate.
   ///
   /// In zh, this message translates to:

@@ -13,6 +13,7 @@ import 'widgets/builder/builder_texts.dart';
 import 'widgets/builder/daily_steps.dart';
 import 'widgets/builder/log_steps.dart';
 import 'widgets/builder/purpose_step.dart';
+import 'widgets/builder/write_steps.dart';
 
 /// 新建、编辑插件：先选用途，再走这一类的几步，最后看建好以后的样子
 class PluginBuilderPage extends ConsumerStatefulWidget {
@@ -109,6 +110,8 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.logDaily => LogDailyStep(c),
         BuilderStep.dailySetup => DailySetupStep(c),
         BuilderStep.dailyContent => DailyContentStep(c),
+        BuilderStep.writeSetup => WriteSetupStep(c, key: ValueKey(c.exampleId)),
+        BuilderStep.writeTalk => WriteTalkStep(c),
         _ => const SizedBox.shrink(),
       };
 

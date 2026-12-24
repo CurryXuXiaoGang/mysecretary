@@ -647,6 +647,20 @@
       "max": { "type": "int" }
     }
   },
+  "pluginBuilderRequestLabel": "你的要求",
+  "pluginBuilderRequestNote": "{count}/{max}，以后每次都按这个写",
+  "@pluginBuilderRequestNote": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderTryTitle": "先试一次？（可以跳过）",
+  "pluginBuilderTry": "试写一次（约 1 点）",
+  "pluginBuilderTrying": "正在写…",
+  "pluginBuilderTryAgain": "不满意就回上一步改要求，再试一次",
+  "pluginBuilderTryAgainHere": "不满意就改改要求，再试一次",
+  "pluginBuilderMaterialHint": "给它一段内容，比如这周做了什么",
   "pluginBuilderCantCreate": "你还不能新建插件",
   "pluginBuilderMissing": "还差：{items}",
   "@pluginBuilderMissing": {
