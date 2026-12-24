@@ -263,6 +263,10 @@ export const MESSAGES = {
   'recipe.recent.day': { zh: '{count} 条', en: '{count} entries' },
   'recipe.recent.more': { zh: '点"打开插件"看全部', en: 'Tap "Open plugin" to see them all' },
   'recipe.recent.none': { zh: '这几天没有记录', en: 'No records in these days' },
+  'recipe.ask.note': {
+    zh: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',
+    en: 'The full text is already on the card below your reply. Reply with one short sentence such as "Here it is." and don\'t repeat the text',
+  },
   'recipe.suggest.note': {
     zh: '逐条问用户，用户同意后再用 create_task 建',
     en: 'Ask the user about each one; create only the agreed ones with create_task',

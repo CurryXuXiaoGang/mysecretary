@@ -272,8 +272,8 @@ export class RecipeProvider implements PluginProvider {
             }
             const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
             await deps.credits.consume(ctx.userId, output.outputTokens);
-            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text }] });
-            return { result: { text }, card };
+            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] });
+            return { result: { text, note: t('recipe.ask.note', {}, ctx.language) }, card };
           },
         });
       } else if (action === 'suggest_tasks') {

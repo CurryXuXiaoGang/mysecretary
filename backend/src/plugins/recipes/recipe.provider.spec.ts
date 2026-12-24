@@ -442,6 +442,41 @@ describe('Scenario: 建议任务不写任务', () => {
   });
 });
 
+// ─── 让模型写：全文在卡片上，能复制 ──────────────────────────────────────────
+
+describe('Scenario 写好的内容不重复一遍', () => {
+  const weeklyReport: RecipePackage = {
+    version: 1, language: 'zh', name: '周报助手', icon: { glyph: '周', color: '#059669' }, intro: '写周报',
+    abilities: [{ action: 'ask_model', when: '用户要写周报时', example: '帮我把这周写成周报', prompt: '写成三段' }],
+  };
+  const write = async (language: Language) => {
+    const [p] = makeProvider(weeklyReport, { model: makeModel('本周完成：登录页改版', 100) } as any);
+    return p.capabilities[0].invoke(makeCtx({ language }), { material: '改了登录页' });
+  };
+
+  it('卡片上是全文、能复制；交给秘书的结果写明只回一句话、不要重复全文', async () => {
+    const { result, card } = await write('zh');
+    expect(card).toEqual({ title: '周报助手', blocks: [{ type: 'text', text: '本周完成：登录页改版', copyable: true }] });
+    expect(result).toEqual({
+      text: '本周完成：登录页改版',
+      note: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',
+    });
+  });
+
+  it('英文给出 "Here it is." 这样的说法', async () => {
+    const { result } = await write('en');
+    expect((result as any).note).toBe('The full text is already on the card below your reply. Reply with one short sentence such as "Here it is." and don\'t repeat the text');
+  });
+
+  it('别的卡片没有能复制的标记', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const saved = await p.capabilities[0].invoke(makeCtx(), { f1: 2 });
+    await book.add('2026-12-23', { f1: 1 }, waterPkg.record!.fields, 'zh');
+    const recent = await p.capabilities[1].invoke(makeCtx(), {});
+    expect(JSON.stringify([saved.card, recent.card])).not.toContain('copyable');
+  });
+});
+
 // ─── 单独调用模型时给了什么 ──────────────────────────────────────────────────
 
 describe('单独调用模型的输入', () => {
