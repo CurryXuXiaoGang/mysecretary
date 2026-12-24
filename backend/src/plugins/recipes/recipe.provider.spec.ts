@@ -71,6 +71,12 @@ class InMemoryRecordBook implements RecipeRecordBook {
     this.dailyMap.set(day, { body, hash });
   }
 
+  async dailyTexts(fromDay: string, beforeDay: string): Promise<Array<{ day: string; text: string }>> {
+    return [...this.dailyMap].map(([day, e]) => ({ day, text: e.body }))
+      .filter(x => x.day >= fromDay && x.day < beforeDay && x.text !== '')
+      .sort((a, b) => (a.day < b.day ? 1 : -1));
+  }
+
   // 自己写好的内容都在连库的用例里测，这里用不到
   async lastPoolContent(): Promise<null> { return null; }
   async savePoolContent(): Promise<void> {}
@@ -912,107 +918,125 @@ describe('Scenario: 模型写的卡片一天只扣一次', () => {
   });
 });
 
-describe('records_summary 每日卡片', () => {
-  it('今天 count 和数字字段周合计正确', async () => {
-    vi.useFakeTimers();
-    // 周三 2026-12-23，本周一为 2026-12-21
-    vi.setSystemTime(new Date('2026-12-23T10:00:00Z')); // CN = 2026-12-23 18:00
+describe('Scenario 每天现写的不重样', () => {
+  const dailyAi: RecipePackage = {
+    version: 1, language: 'zh', name: '每日一句', icon: { glyph: '句', color: '#D97706' }, intro: '每天由 AI 写一条',
+    abilities: [], daily: { source: 'model', prompt: '写一句打气的话' },
+  };
 
-    const summaryPkg: RecipePackage = {
-      version: 1, language: 'zh', name: '汇总', icon: { glyph: '汇', color: '#059669' },
-      intro: '汇总记录',
-      record: { fields: [{ key: 'f1', label: '杯数', type: 'number', unit: '杯' }] },
-      abilities: [],
-      daily: { source: 'records_summary' },
-    };
+  it('带上前 7 天写过的内容；没写出来的那天和 7 天前的不带；写好的能复制', async () => {
     const book = makeBook();
-    const p = new RecipeProvider(
-      'u-sum00001', 'u1', summaryPkg,
-      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
-    );
-
-    // 本周一和周二各加一条，今天（周三）加两条
-    await book.add('2026-12-21', { f1: 3 }, summaryPkg.record!.fields, 'zh'); // Mon
-    await book.add('2026-12-22', { f1: 2 }, summaryPkg.record!.fields, 'zh'); // Tue
-    await book.add('2026-12-23', { f1: 4 }, summaryPkg.record!.fields, 'zh'); // Wed
-    await book.add('2026-12-23', { f1: 1 }, summaryPkg.record!.fields, 'zh'); // Wed
-
-    const ctx = makeCtx({ now: new Date() });
-    const card = await p.dailyCard!(ctx);
-
-    expect(card).not.toBeNull();
-    const textBlock = (card!.blocks[0] as any);
-    expect(textBlock.text).toContain('今天 2 条');
-    // 本周合计 = 3 + 2 + 4 + 1 = 10；今天合计 = 5
-    expect(textBlock.text).toContain('今天合计 5杯');
-    expect(textBlock.text).toContain('本周 10杯');
-
-    vi.useRealTimers();
+    const model = makeModel('今天写的', 50);
+    await book.saveDailyContent('2026-12-15', 'h', '八天前写的');
+    await book.saveDailyContent('2026-12-16', 'h', '七天前写的');
+    await book.saveDailyContent('2026-12-20', 'h', '慢慢来');
+    await book.saveDailyContent('2026-12-21', 'h', '');           // 这天没写出来
+    await book.saveDailyContent('2026-12-22', 'h', '先完成再完美');
+    const [p] = makeProvider(dailyAi, { model } as any, book);
+    const card = await p.dailyCard!(makeCtx());
+    const human = model.invoke.mock.calls[0][0][1].content as string;
+    expect(human).toContain('—— 前几天写过的，今天换一条，不要重复 ——\n12-22：先完成再完美\n12-20：慢慢来\n12-16：七天前写的');
+    expect(human).not.toContain('八天前写的');
+    expect(card).toEqual({ title: '每日一句', blocks: [{ type: 'text', text: '今天写的', copyable: true }] });
+    // 同一天再取用保存的，一样能复制
+    expect(await p.dailyCard!(makeCtx())).toEqual(card);
   });
 
-  it('今天还没记时是/否字段从昨天开始数连续天数', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-23T10:00:00Z'));
+  it('第一天没有写过的内容：不提不要重复', async () => {
+    const model = makeModel('今天写的', 50);
+    const [p] = makeProvider(dailyAi, { model } as any);
+    await p.dailyCard!(makeCtx());
+    expect(model.invoke.mock.calls[0][0][1].content).not.toContain('不要重复');
+  });
+});
 
-    const streakPkg: RecipePackage = {
-      version: 1, language: 'zh', name: '打卡', icon: { glyph: '卡', color: '#059669' },
-      intro: '打卡',
-      record: { fields: [
-        { key: 'f1', label: '完成', type: 'boolean' },
-      ]},
-      abilities: [],
-      daily: { source: 'records_summary' },
-    };
+describe('记录本汇总的每日卡片：说昨天和昨天所在的那一周', () => {
+  // makeCtx 的今天是 2026-12-23（周三），昨天 12-22，这一周从 12-21 起
+  type Row = [day: string, data: Record<string, unknown>];
+  const summaryPkg = (fields: RecipeField[], language: Language = 'zh', example = '刚喝了两杯水'): RecipePackage => ({
+    ...waterPkg, language, record: { fields }, daily: { source: 'records_summary' },
+    abilities: [{ action: 'add_record', when: '用户说喝了水时', example }],
+  });
+  const summary = async (pkg: RecipePackage, rows: Row[], now = '2026-12-23T02:00:00Z') => {
     const book = makeBook();
-    const p = new RecipeProvider(
-      'u-streak01', 'u1', streakPkg,
-      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
-    );
+    for (const [day, data] of rows) await book.add(day, data, pkg.record!.fields, 'zh');
+    const [p] = makeProvider(pkg, undefined, book);
+    const card = await p.dailyCard!(makeCtx({ now: new Date(now), language: pkg.language }));
+    return validateChatCard(card).blocks.map(b => (b as any).text).join('\n');
+  };
+  const cups: RecipeField = { key: 'f1', label: '杯数', type: 'number', unit: '杯' };
+  const weight: RecipeField = { key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' };
+  const done: RecipeField = { key: 'f1', label: '完成', type: 'boolean' };
+  const note: RecipeField = { key: 'f1', label: '内容', type: 'text' };
 
-    // 昨天和前天打卡 true，今天还没记
-    await book.add('2026-12-21', { f1: true }, streakPkg.record!.fields, 'zh');
-    await book.add('2026-12-22', { f1: true }, streakPkg.record!.fields, 'zh');
-    // 2026-12-23 今天：没有记录
-
-    const card = await p.dailyCard!(makeCtx({ now: new Date() }));
-    const text = (card!.blocks[0] as any).text as string;
-
-    // 今天没记，从昨天(22)开始：22 true、21 true → 2 天
-    expect(text).toContain('完成连续 2 天');
-
-    vi.useRealTimers();
+  it('Scenario 早上说的是昨天：昨天 6 杯、这周到昨天 12 杯；今天记的和上周的都不算', async () => {
+    const text = await summary(summaryPkg([cups]), [
+      ['2026-12-20', { f1: 9 }], ['2026-12-21', { f1: 6 }], ['2026-12-22', { f1: 4 }], ['2026-12-22', { f1: 2 }], ['2026-12-23', { f1: 5 }],
+    ]);
+    expect(text).toBe('昨天 6 杯，这周一共 12 杯');
   });
 
-  it('跨周时本周合计只算本周', async () => {
-    vi.useFakeTimers();
-    // 周一 2026-12-21，本周只有这一天
-    vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+  it('Scenario 周一说上周：昨天 6 杯、上周一共 40 杯；早上不会把今天当成新的一周', async () => {
+    const text = await summary(summaryPkg([cups]), [['2026-12-20', { f1: 6 }], ['2026-12-17', { f1: 34 }]], '2026-12-21T00:30:00Z');
+    expect(text).toBe('昨天 6 杯，上周一共 40 杯');
+  });
 
-    const pkg2: RecipePackage = {
-      version: 1, language: 'zh', name: '跨周', icon: { glyph: '跨', color: '#059669' },
-      intro: '测试',
-      record: { fields: [{ key: 'f1', label: '次', type: 'number', unit: '次' }] },
-      abilities: [],
-      daily: { source: 'records_summary' },
-    };
-    const book = makeBook();
-    const p = new RecipeProvider(
-      'u-week0001', 'u1', pkg2,
-      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
-    );
+  it('加起来的数，昨天没有记：写明昨天没有记', async () => {
+    expect(await summary(summaryPkg([cups]), [['2026-12-21', { f1: 12 }]])).toBe('昨天没有记，这周一共 12 杯');
+  });
 
-    // 上周日（2026-12-20）加 10 次，本周一（2026-12-21）加 3 次
-    await book.add('2026-12-20', { f1: 10 }, pkg2.record!.fields, 'zh');
-    await book.add('2026-12-21', { f1: 3 }, pkg2.record!.fields, 'zh');
+  it('只看最近一次的数字：最近一次的数和是哪一天；没有单位时不留空格', async () => {
+    expect(await summary(summaryPkg([weight]), [['2026-12-21', { f1: 63 }], ['2026-12-22', { f1: 62.5 }]])).toBe('最近一次 62.5 公斤（12-22）');
+    expect(await summary(summaryPkg([{ ...weight, unit: undefined }]), [['2026-12-22', { f1: 62.5 }]])).toBe('最近一次 62.5（12-22）');
+  });
 
-    const card = await p.dailyCard!(makeCtx({ now: new Date() }));
-    const text = (card!.blocks[0] as any).text as string;
+  it('数字不止一个时每个一行、写上名字；这周没填过的加起来是 0，最近一次可以是更早的那天', async () => {
+    const fields: RecipeField[] = [cups, { key: 'f2', label: '体重', type: 'number', agg: 'latest' }, { key: 'f3', label: '跑步', type: 'number', unit: '公里' }];
+    expect(await summary(summaryPkg(fields), [['2026-12-10', { f2: 62 }], ['2026-12-22', { f1: 6 }]]))
+      .toBe('杯数：昨天 6 杯，这周一共 6 杯\n体重：最近一次 62（12-10）\n跑步：昨天没有记，这周一共 0 公里');
+  });
 
-    // 本周（周一）合计 = 3，不含上周的 10
-    expect(text).toContain('本周 3次');
-    expect(text).not.toContain('13');
+  it('只看最近一次的数从来没填过、又没有别的可说时：说记了几条', async () => {
+    const fields: RecipeField[] = [weight, { key: 'f2', label: '备注', type: 'text' }];
+    expect(await summary(summaryPkg(fields), [['2026-12-22', { f2: '忘了称' }]])).toBe('昨天记了 1 条，这周一共 1 条');
+  });
 
-    vi.useRealTimers();
+  it('这周到昨天没有记、今天已经记了：不说这几天没有记', async () => {
+    expect(await summary(summaryPkg([cups]), [['2026-12-23', { f1: 2 }]])).toBe('昨天没有记，这周一共 0 杯');
+    expect(await summary(summaryPkg([done]), [['2026-12-23', { f1: true }]])).toBe('完成：连续 1 天');
+  });
+
+  it('是/否：连续几天；昨天没有就写昨天没有；今天已经记了就算到今天', async () => {
+    const two: Row[] = [['2026-12-21', { f1: true }], ['2026-12-22', { f1: true }]];
+    expect(await summary(summaryPkg([done]), two)).toBe('完成：连续 2 天');
+    expect(await summary(summaryPkg([done]), [...two, ['2026-12-23', { f1: true }]])).toBe('完成：连续 3 天');
+    expect(await summary(summaryPkg([done]), [['2026-12-21', { f1: true }], ['2026-12-22', { f1: false }]])).toBe('完成：昨天没有');
+  });
+
+  it('没有数字和是/否：昨天和这周各记了几条', async () => {
+    const rows: Row[] = [['2026-12-21', { f1: 'a' }], ['2026-12-21', { f1: 'b' }], ['2026-12-22', { f1: 'c' }]];
+    expect(await summary(summaryPkg([note]), rows)).toBe('昨天记了 1 条，这周一共 3 条');
+    expect(await summary(summaryPkg([note]), rows.slice(0, 2))).toBe('昨天没有记，这周一共 2 条');
+  });
+
+  it('那一周一条都没有：只写一句，带上"记一条"的例句；没有例句时不带', async () => {
+    const old: Row[] = [['2026-12-01', { f1: 9 }]];
+    expect(await summary(summaryPkg([cups]), old)).toBe('这几天没有记。说"刚喝了两杯水"就能记');
+    expect(await summary(summaryPkg([cups], 'zh', ''), old)).toBe('这几天没有记');
+  });
+
+  it('英文界面用英文', async () => {
+    const en = (f: RecipeField) => summaryPkg([f], 'en', 'Just had two cups');
+    const c: RecipeField = { ...cups, unit: 'cups' };
+    expect(await summary(en(c), [['2026-12-21', { f1: 6 }], ['2026-12-22', { f1: 6 }]])).toBe('Yesterday: 6 cups. This week: 12 cups');
+    expect(await summary(en(c), [['2026-12-20', { f1: 6 }]], '2026-12-21T02:00:00Z')).toBe('Yesterday: 6 cups. Last week: 6 cups');
+    expect(await summary(en(c), [['2026-12-21', { f1: 12 }]])).toBe('Nothing yesterday. This week: 12 cups');
+    expect(await summary(en({ ...weight, unit: 'kg' }), [['2026-12-22', { f1: 62.5 }]])).toBe('Latest: 62.5 kg (12-22)');
+    expect(await summary(en({ ...done, label: 'Done' }), [['2026-12-21', { f1: true }], ['2026-12-22', { f1: true }]])).toBe('Done: 2 days in a row');
+    expect(await summary(en({ ...done, label: 'Done' }), [['2026-12-22', { f1: true }]])).toBe('Done: 1 day in a row');
+    expect(await summary(en({ ...done, label: 'Done' }), [['2026-12-22', { f1: false }]])).toBe('Done: not yesterday');
+    expect(await summary(en(note), [['2026-12-22', { f1: 'x' }], ['2026-12-22', { f1: 'y' }], ['2026-12-21', { f1: 'z' }]])).toBe('Yesterday: 2 saved. This week: 3');
+    expect(await summary(en(c), [])).toBe('Nothing saved lately. Say "Just had two cups" to start');
   });
 });
 

@@ -41,6 +41,8 @@ export interface RecipeRecordBook {
   dailyContent(day: string, settingsHash: string): Promise<string | null>;
   /** 存 AI 写的内容：upsert (user_id, plugin_id, day) */
   saveDailyContent(day: string, settingsHash: string, body: string): Promise<void>;
+  /** 这几天（fromDay 起、beforeDay 之前）出过的内容，新的在前；没写出来的那天不算 */
+  dailyTexts(fromDay: string, beforeDay: string): Promise<Array<{ day: string; text: string }>>;
   /** 自己写好的内容最近一次出到哪了（这一天或之前）；AI 写的那几天不算；从没出过是 null */
   lastPoolContent(onOrBefore: string): Promise<PoolContent | null>;
   /** 存自己写好的内容出到哪了：同样按天 upsert，两台手机同时存也只有一行 */
@@ -207,6 +209,16 @@ export class RecipeRecordsService {
       },
 
       saveDailyContent: (day, settingsHash, body) => upsertDaily(day, settingsHash, body, null, null),
+
+      async dailyTexts(fromDay, beforeDay) {
+        return await ds.query(
+          `SELECT day::text, body AS text
+           FROM plugin_daily_content
+           WHERE user_id = $1 AND plugin_id = $2 AND day >= $3::date AND day < $4::date AND body <> ''
+           ORDER BY day DESC`,
+          [userId, pluginId, fromDay, beforeDay],
+        ) as Array<{ day: string; text: string }>;
+      },
 
       async lastPoolContent(onOrBefore) {
         const rows = await ds.query(

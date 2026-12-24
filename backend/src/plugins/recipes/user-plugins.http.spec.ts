@@ -103,7 +103,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     await startAllowingA();
     const res = await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userA)).send(WATER_DRAFT);
     expect(res.status).toBe(200);
-    expect(res.body.dailyCard).toEqual({ title: '喝水记录', blocks: [{ type: 'text', text: '（AI 会按你的要求写在这里）' }] });
+    expect(res.body.dailyCard).toEqual({ title: '喝水记录', blocks: [{ type: 'text', text: '（AI 会按你的要求写在这里）', copyable: true }] });
     expect(model.invoke).not.toHaveBeenCalled();
     expect(credits.consume).not.toHaveBeenCalled();
     const [{ n }] = await ds!.query('SELECT (SELECT count(*) FROM user_plugins) + (SELECT count(*) FROM plugin_records) + (SELECT count(*) FROM plugin_daily_content) AS n');

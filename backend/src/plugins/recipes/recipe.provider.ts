@@ -15,7 +15,7 @@ import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
 import type { RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
 import { RecipeRecordError } from './recipe-records.service';
-import { latestOf, numbersOf, sumOf } from './recipe-stats';
+import { latestOf, numbersOf, subDays, sumOf, summaryText } from './recipe-stats';
 import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
@@ -58,20 +58,6 @@ const LIST_LIMIT = 50;
 const REMOVE_LIMIT = 20;
 /** "已拿走"卡片上每条最多显示几个字：20 条都写满也不超过整张卡片 64 KB 的上限（20 × 400 × 3 字节） */
 const REMOVED_LINE_MAX = 400;
-
-function subDays(date: string, n: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d) - n * 86400000).toISOString().slice(0, 10);
-}
-
-// 辅助：获取 YYYY-MM-DD 对应那一周的周一日期
-function getMondayDate(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const utcMs = Date.UTC(y, m - 1, d);
-  const dow = new Date(utcMs).getUTCDay(); // 0=Sun
-  const daysFromMon = dow === 0 ? 6 : dow - 1;
-  return new Date(utcMs - daysFromMon * 86400000).toISOString().slice(0, 10);
-}
 
 function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -406,7 +392,7 @@ export class RecipeProvider implements PluginProvider {
         if (cached === '') {
           return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
         }
-        return { title: pkg.name, blocks: [{ type: 'text', text: cached }] };
+        return { title: pkg.name, blocks: [{ type: 'text', text: cached, copyable: true }] };
       }
 
       const ok = await deps.credits.hasBalance(ctx.userId);
@@ -415,12 +401,14 @@ export class RecipeProvider implements PluginProvider {
         return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
       }
 
+      // 前 7 天写过的一起给，不然同样的要求每天写出来都很像
+      const recent = await book.dailyTexts(subDays(today, 7), today);
       // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
       let output: AuthorPromptOutput;
       try {
         output = await runAuthorPrompt(
           deps.model,
-          { mode: 'write', prompt: daily.prompt, material: '', today },
+          { mode: 'write', prompt: daily.prompt, material: '', today, recent },
           pkg.language,
         );
       } catch {
@@ -430,54 +418,12 @@ export class RecipeProvider implements PluginProvider {
       const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
       await book.saveDailyContent(today, hash, text);
       await deps.credits.consume(ctx.userId, output.outputTokens);
-      return { title: pkg.name, blocks: [{ type: 'text', text }] };
+      return { title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] };
     }
 
-    // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）
-    {
-      const fields = pkg.record?.fields ?? [];
-      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-      const monday = getMondayDate(today);
-      // 本周（周一起）的记录：今天条数、数字字段今天和本周合计
-      const weekRecords = await book.recent(monday, RECIPE_LIMITS.records);
-      // 是/否字段的连续天数最多往前看 366 天
-      const farBack = subDays(today, 365);
-      const longRecords = fields.some(f => f.type === 'boolean')
-        ? await book.recent(farBack, RECIPE_LIMITS.records)
-        : [];
-
-      const todayRecords = weekRecords.filter(r => r.day === today);
-      const lines: string[] = [
-        t('recipe.summary.today', { count: todayRecords.length }, ctx.language),
-      ];
-
-      for (const f of fields) {
-        if (f.type === 'number') {
-          const todaySum = todayRecords.reduce((acc, r) => acc + Number(r.data[f.key] ?? 0), 0);
-          const weekSum = weekRecords.reduce((acc, r) => acc + Number(r.data[f.key] ?? 0), 0);
-          lines.push(t('recipe.summary.number', {
-            label: f.label,
-            today: todaySum,
-            week: weekSum,
-            unit: f.unit ?? '',
-          }, ctx.language));
-        } else if (f.type === 'boolean') {
-          const trueDays = new Set(
-            longRecords.filter(r => r.data[f.key] === true).map(r => r.day),
-          );
-          const todayHasTrue = trueDays.has(today);
-          let streak = 0;
-          let cur = todayHasTrue ? today : subDays(today, 1);
-          while (trueDays.has(cur)) {
-            streak++;
-            cur = subDays(cur, 1);
-          }
-          lines.push(t('recipe.summary.streak', { label: f.label, days: streak }, ctx.language));
-        }
-      }
-
-      return { title: pkg.name, blocks: [{ type: 'text', text: lines.join('\n') }] };
-    }
+    // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）。往前取一年：连续天数、好久没记的"最近一次"都用得上
+    const records = await deps.records.bookFor(ctx.userId, id).recent(subDays(today, 365), RECIPE_LIMITS.records);
+    return { title: pkg.name, blocks: [{ type: 'text', text: summaryText(pkg, records, today, ctx.language) }] };
   }
 
   /** 自己写好的内容今天该出哪一条：接着上次往后一条，没打开的日子不算；同一天再取还是这一条 */

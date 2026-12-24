@@ -163,6 +163,15 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
       expect(await book.lastPoolContent('2026-12-24')).toEqual(first);
     });
 
+    it('前几天写过的内容：按范围取，新的在前；没写出来的那天不算', async () => {
+      const book = service.bookFor('9', 'u-daily004');
+      const hash = 'e'.repeat(64);
+      for (const [day, body] of [['2026-12-16', '太早的'], ['2026-12-17', '甲'], ['2026-12-20', ''], ['2026-12-23', '乙'], ['2026-12-24', '今天的']]) {
+        await book.saveDailyContent(day, hash, body);
+      }
+      expect(await book.dailyTexts('2026-12-17', '2026-12-24')).toEqual([{ day: '2026-12-23', text: '乙' }, { day: '2026-12-17', text: '甲' }]);
+    });
+
     it('body 是空串时也能存取（写失败的占位符）', async () => {
       const book = service.bookFor('5', 'u-daily002');
       const hash = 'c'.repeat(64);

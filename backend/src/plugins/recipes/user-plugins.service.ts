@@ -92,6 +92,7 @@ function previewDeps(pkg: RecipePackage, today: string, language: Language): Rec
       return entry && entry.hash === hash ? entry.body : null;
     },
     async saveDailyContent(day, hash, body) { daily.set(day, { hash, body }); },
+    async dailyTexts() { return []; },
     // 从来没出过：预览里就是第一条
     async lastPoolContent() { return null; },
     async savePoolContent() {},
