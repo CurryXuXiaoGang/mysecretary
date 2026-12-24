@@ -8,7 +8,7 @@ import { dateToCN } from '../../common/date.util';
 import { t } from '../../i18n/messages';
 import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } from '../plugin-output';
 import {
-  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription,
+  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
 import { RECIPE_LIMITS, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
@@ -49,8 +49,10 @@ export function poolIndexFor(pluginId: string, day: string, size: number): numbe
 
 /** 比任何记录都早的合法日期，取"全部记录"时用（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错） */
 const FIRST_DAY = '1970-01-01';
-/** 看最近、带给模型、插件页最多各取这么多条 */
+/** 看最近、带给模型、列出还存着的、插件页最多各取这么多条 */
 const LIST_LIMIT = 50;
+/** 一次最多拿走几条 */
+const REMOVE_LIMIT = 20;
 
 function subDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number);
@@ -302,25 +304,76 @@ export class RecipeProvider implements PluginProvider {
             }
             const suggestions = parseSuggestions(output.text, today);
             await deps.credits.consume(ctx.userId, output.outputTokens);
+            // 不附卡片：秘书下一轮只看得到自己写过的文字，建议得写在回复里
             const note = [
               t(suggestions.length > 0 ? 'recipe.suggest.note' : 'recipe.suggest.none', {}, ctx.language),
               ...(stored.length > LIST_LIMIT ? [t('recipe.suggest.more', { max: LIST_LIMIT }, ctx.language)] : []),
             ].join(ctx.language === 'zh' ? '；' : '. ');
-            if (suggestions.length === 0) return { result: { suggestions, note } };
-            const cardItems = suggestions.map(s => {
-              const parts: string[] = [];
-              if (s.date) parts.push(s.date);
-              if (s.startTime) parts.push(s.startTime);
-              if (s.durationMin) parts.push(t('recipe.suggest.minutes', { n: s.durationMin }, ctx.language));
-              return { title: s.title, body: parts.join(' · ') || undefined };
-            });
-            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'card_list', items: cardItems }] });
-            return { result: { suggestions, note }, card };
+            return { result: { suggestions, note } };
           },
         });
       }
     }
+    if (pkg.record && pkg.abilities.some(a => a.action === 'suggest_tasks')) caps.push(...this.storedCapabilities());
     return caps;
+  }
+
+  /** 收集箱自动多的两项：列出还存着的（带编号）、按编号拿走几条。秘书到下一轮就不记得编号了，所以要先列再拿 */
+  private storedCapabilities(): PluginCapability[] {
+    const { pkg, id, deps } = this;
+    const fields = pkg.record!.fields;
+    return [
+      {
+        name: 'list_records',
+        description: storedCapabilityDescription(pkg, 'list_records'),
+        changesData: false,
+        schema: z.object({}),
+        invoke: async ctx => {
+          const book = deps.records.bookFor(ctx.userId, id);
+          const records = await book.recent(FIRST_DAY, LIST_LIMIT);
+          return {
+            result: {
+              total: await book.count(),
+              records: records.map(r => ({ id: r.id, day: r.day, values: dataToLabels(r.data, fields) })),
+            },
+          };
+        },
+      },
+      {
+        name: 'remove_records',
+        description: storedCapabilityDescription(pkg, 'remove_records'),
+        changesData: true,
+        schema: z.object({ ids: z.array(z.string()).min(1).max(REMOVE_LIMIT) }),
+        invoke: async (ctx, args) => {
+          const ids = args['ids'] as string[];
+          const removed = await deps.records.bookFor(ctx.userId, id).removeMany(ids);
+          if (removed.length === 0) return { result: { error: t('recipe.remove.none', {}, ctx.language) } };
+          const notFound = ids.filter(x => !removed.some(r => r.id === x));
+          return {
+            result: {
+              removed: removed.map(r => ({ day: r.day, values: dataToLabels(r.data, fields) })),
+              ...(notFound.length > 0 ? { notFound, note: t('recipe.remove.notFound', {}, ctx.language) } : {}),
+            },
+            card: this.removedCard(removed.map(r => formatItems(r.data, fields, ctx.language)), ctx.language),
+          };
+        },
+      },
+    ];
+  }
+
+  /** "已拿走"卡片：列出每一条的原文；一个文字积木最多 2000 字，放不下就接着放下一个 */
+  private removedCard(items: string[], language: Language): PluginChatCard {
+    const sep = language === 'zh' ? '、' : '; ';
+    const texts: string[] = [];
+    for (const item of [t('recipe.removed', { items: items[0] }, language), ...items.slice(1)]) {
+      const last = texts[texts.length - 1];
+      if (last !== undefined && last.length + sep.length + item.length <= PLUGIN_LIMITS.text) {
+        texts[texts.length - 1] = last + sep + item;
+      } else {
+        texts.push(item);
+      }
+    }
+    return validateChatCard({ title: this.pkg.name, blocks: texts.map(text => ({ type: 'text', text })) });
   }
 
   /** 带给模型的记录：按字段名给，新的在前 */

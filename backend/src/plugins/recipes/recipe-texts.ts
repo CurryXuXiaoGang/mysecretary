@@ -35,4 +35,15 @@ export const RECIPE_TEXTS = {
     ask_model:            { zh: '把用户的原话或你整理的材料交给这个插件，它按自己的提示词写一段', en: "Passes the user's words or material you prepared to this plugin, which writes a reply from its own prompt" },
     suggest_tasks:        { zh: '把材料交给这个插件，它给出建议任务；拿到后逐条问用户，同意后再用 create_task 建', en: 'Passes material to this plugin, which suggests tasks; ask the user about each one and create only the agreed ones with create_task' },
   },
+  // 记录本加"建议任务"的插件自动多的两项，也只给秘书看；写上插件名，装了两个这样的插件时秘书才分得清
+  stored: {
+    list_records: {
+      zh: '列出"{name}"里还存着的内容和编号，新的在前，最多 50 条。用户问还有什么没安排时用；要拿走几条，也先用它拿到编号',
+      en: 'Lists what\'s still stored in "{name}" with record ids, newest first, up to 50. Use it when the user asks what\'s left, and to get ids before removing any',
+    },
+    remove_records: {
+      zh: '按编号从"{name}"里拿走几条，一次最多 20 条。建成任务后用它拿走建好的那几条，没建的留着；用户要删掉几条时也用它',
+      en: 'Removes records from "{name}" by id, up to 20 at a time. Use it to take out the ones that became tasks, leaving the rest, or when the user asks to delete some',
+    },
+  },
 } as const;

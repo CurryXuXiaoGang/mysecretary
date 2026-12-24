@@ -90,6 +90,34 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
   });
 
   // ----------------------------------------------------------------
+  // 规格 plugin/recipes「秘书的本事」：拿走几条
+  // ----------------------------------------------------------------
+
+  describe('removeMany()', () => {
+    const fields = [{ key: 'f1', label: '内容', type: 'text' as const }];
+    const texts = (records: Array<{ data: Record<string, unknown> }>) => records.map(r => r.data.f1);
+
+    it('按给的顺序拿走，返回拿走的原文；重复的编号只算一次', async () => {
+      const book = service.bookFor('6', 'u-inbox001');
+      const a = await book.add('2026-12-23', { f1: '周五前交报销单' }, fields, 'zh');
+      const b = await book.add('2026-12-24', { f1: '给妈妈买生日礼物' }, fields, 'zh');
+      const c = await book.add('2026-12-24', { f1: '约牙医' }, fields, 'zh');
+      expect(texts(await book.removeMany([b.id, a.id, b.id]))).toEqual(['给妈妈买生日礼物', '周五前交报销单']);
+      expect((await book.recent('2026-12-01', 50)).map(r => r.id)).toEqual([c.id]);
+    });
+
+    it('Scenario 别人的编号拿不走：别的用户、别的插件的记录都还在；不是数字的编号当作没有', async () => {
+      const mine = service.bookFor('6', 'u-inbox001');
+      const otherUser = service.bookFor('7', 'u-inbox001');
+      const otherPlugin = service.bookFor('6', 'u-inbox002');
+      const x = await otherUser.add('2026-12-24', { f1: '别人的' }, fields, 'zh');
+      const y = await otherPlugin.add('2026-12-24', { f1: '别的插件的' }, fields, 'zh');
+      expect(await mine.removeMany([x.id, y.id, 'abc', '99999999999999999999999'])).toEqual([]);
+      expect([await otherUser.count(), await otherPlugin.count()]).toEqual([1, 1]);
+    });
+  });
+
+  // ----------------------------------------------------------------
   // 规格 plugin/storage「每日内容缓存」
   // ----------------------------------------------------------------
 

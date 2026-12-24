@@ -268,15 +268,23 @@ export const MESSAGES = {
     en: 'The full text is already on the card below your reply. Reply with one short sentence such as "Here it is." and don\'t repeat the text',
   },
   'recipe.suggest.note': {
-    zh: '逐条问用户，用户同意后再用 create_task 建',
-    en: 'Ask the user about each one; create only the agreed ones with create_task',
+    zh: '在回复里带序号把这几条逐条列出来（一条一行），问用户要建哪几条、什么时候做；用户同意后再用 create_task 建',
+    en: 'List these in your reply as numbered lines, one per line, and ask the user which to create and when; create only the agreed ones with create_task',
   },
   'recipe.suggest.more': {
     zh: '只带了最近 {max} 条，还有更早的没列进来，告诉用户',
     en: "Only the latest {max} items were included and there are older ones; tell the user",
   },
   'recipe.suggest.none': { zh: '没有给出建议', en: 'No suggestions' },
-  'recipe.suggest.minutes': { zh: '{n} 分钟', en: '{n} min' },
+  'recipe.removed': { zh: '已拿走：{items}', en: 'Removed: {items}' },
+  'recipe.remove.none': {
+    zh: '没找到这几条，先用 list_records 看看还存着哪些',
+    en: "Couldn't find these. Call list_records to see what's still stored",
+  },
+  'recipe.remove.notFound': {
+    zh: '有几个编号没找到，先用 list_records 看看还存着哪些',
+    en: "Some of these ids weren't found. Call list_records to see what's still stored",
+  },
   'recipe.noCredits': {
     zh: '点数不够，充值后才能让 AI 写',
     en: 'Not enough points. Top up to let AI write.',

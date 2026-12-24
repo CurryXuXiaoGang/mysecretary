@@ -25,6 +25,13 @@ export function recipeCapabilityDescription(pkg: RecipePackage, ability: RecipeA
   };
 }
 
+/** 记录本加"建议任务"的插件自动多的两项能力的说明，带插件名 */
+export function storedCapabilityDescription(pkg: RecipePackage, name: 'list_records' | 'remove_records'): Localized {
+  const text = RECIPE_TEXTS.stored[name];
+  const fill = (s: string) => s.replace('{name}', () => pkg.name);
+  return { zh: fill(text.zh), en: fill(text.en) };
+}
+
 /** "它会"的一行：有例句用例句写，没有用"什么时候用"写。替换用函数，用户写的 $& 这类字符才会原样出来 */
 function willDoLine(ability: RecipeAbility): Localized {
   const { example, when, action } = ability;

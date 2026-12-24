@@ -26,10 +26,27 @@ export interface RecipeRecordBook {
   count(): Promise<number>;
   get(id: string): Promise<RecipeRecord | null>;
   remove(id: string): Promise<boolean>;
+  /** 删掉几条，按给的编号顺序返回删掉的；不是数字的、别人的、别的插件的编号当作没有 */
+  removeMany(ids: string[]): Promise<RecipeRecord[]>;
   /** day 和 settingsHash 都对上才返回 body（body 可以是空串）；否则 null */
   dailyContent(day: string, settingsHash: string): Promise<string | null>;
   /** upsert (user_id, plugin_id, day) */
   saveDailyContent(day: string, settingsHash: string, body: string): Promise<void>;
+}
+
+function toRecord(r: Record<string, unknown>): RecipeRecord {
+  return {
+    id: String(r.id),
+    day: String(r.day),
+    data: r.data as Record<string, unknown>,
+    createdAt: new Date(r.created_at as string),
+  };
+}
+
+/** TypeORM 的 postgres 驱动对 DELETE 返回 [行, 受影响行数]，这里取行 */
+function deletedRows(result: unknown): Array<Record<string, unknown>> {
+  const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result;
+  return Array.isArray(rows) ? rows : [];
 }
 
 @Injectable()
@@ -97,14 +114,8 @@ export class RecipeRecordsService {
            VALUES ($1, $2, $3::date, $4)
            RETURNING id, day::text, data, created_at`,
           [userId, pluginId, day, JSON.stringify(data)],
-        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
-        const r = rows[0];
-        return {
-          id: String(r.id),
-          day: String(r.day),
-          data: r.data as Record<string, unknown>,
-          createdAt: new Date(r.created_at as string),
-        };
+        ) as Array<Record<string, unknown>>;
+        return toRecord(rows[0]);
       },
 
       async recent(fromDay, limit) {
@@ -115,13 +126,8 @@ export class RecipeRecordsService {
            ORDER BY day DESC, id DESC
            LIMIT $4`,
           [userId, pluginId, fromDay, limit],
-        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
-        return rows.map((r) => ({
-          id: String(r.id),
-          day: String(r.day),
-          data: r.data as Record<string, unknown>,
-          createdAt: new Date(r.created_at as string),
-        }));
+        ) as Array<Record<string, unknown>>;
+        return rows.map(toRecord);
       },
 
       async count() {
@@ -138,15 +144,8 @@ export class RecipeRecordsService {
            FROM plugin_records
            WHERE id = $1 AND user_id = $2 AND plugin_id = $3`,
           [id, userId, pluginId],
-        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
-        if (rows.length === 0) return null;
-        const r = rows[0];
-        return {
-          id: String(r.id),
-          day: String(r.day),
-          data: r.data as Record<string, unknown>,
-          createdAt: new Date(r.created_at as string),
-        };
+        ) as Array<Record<string, unknown>>;
+        return rows.length > 0 ? toRecord(rows[0]) : null;
       },
 
       async remove(id) {
@@ -155,9 +154,19 @@ export class RecipeRecordsService {
           'DELETE FROM plugin_records WHERE id = $1 AND user_id = $2 AND plugin_id = $3 RETURNING id',
           [id, userId, pluginId],
         ) as unknown;
-        // TypeORM 的 postgres 驱动对 DELETE 返回 [行, 受影响行数]
-        const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result;
-        return Array.isArray(rows) && rows.length > 0;
+        return deletedRows(result).length > 0;
+      },
+
+      async removeMany(ids) {
+        // 按文字比编号：不是数字或太大的编号只是对不上，不会让整条语句报错
+        const result = await ds.query(
+          `DELETE FROM plugin_records
+           WHERE user_id = $1 AND plugin_id = $2 AND id::text = ANY($3)
+           RETURNING id, day::text, data, created_at`,
+          [userId, pluginId, ids],
+        ) as unknown;
+        const removed = deletedRows(result).map(toRecord);
+        return [...new Set(ids)].flatMap(id => removed.filter(r => r.id === id));
       },
 
       async dailyContent(day, settingsHash) {

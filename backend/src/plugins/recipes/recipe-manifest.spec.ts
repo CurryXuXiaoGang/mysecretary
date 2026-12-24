@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
-import { buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription } from './recipe-manifest';
+import {
+  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
+} from './recipe-manifest';
 import { RECIPE_TEXTS } from './recipe-texts';
 import { validateProviders } from '../plugin-registry';
 import { RECIPE_COLORS, RECIPE_LIMITS } from './recipe-package';
@@ -297,6 +299,17 @@ describe('recipeCapabilityDescription', () => {
     }
     for (const [action, text] of Object.entries(RECIPE_TEXTS.capability)) {
       expect(text.en.length, action).toBeLessThanOrEqual(138);
+    }
+  });
+
+  it('自动多的两项能力的说明写着插件名，名字最长时也不超过 200 个字符', () => {
+    const named = { ...validateTestPkg, name: '名'.repeat(RECIPE_LIMITS.name) };
+    for (const name of ['list_records', 'remove_records'] as const) {
+      const desc = storedCapabilityDescription(named, name);
+      for (const text of [desc.zh, desc.en]) {
+        expect(text).toContain(`"${named.name}"`);
+        expect(text.length, name).toBeLessThanOrEqual(200);
+      }
     }
   });
 });

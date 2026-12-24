@@ -82,6 +82,11 @@ function previewDeps(pkg: RecipePackage, today: string, language: Language): Rec
       records.splice(i, 1);
       return true;
     },
+    async removeMany(ids) {
+      const removed = [...new Set(ids)].flatMap(id => records.filter(r => r.id === id));
+      for (const r of removed) records.splice(records.indexOf(r), 1);
+      return removed;
+    },
     async dailyContent(day, hash) {
       const entry = daily.get(day);
       return entry && entry.hash === hash ? entry.body : null;

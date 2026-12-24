@@ -4,6 +4,7 @@ import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
 import { validateChatCard, validatePage } from '../plugin-output';
+import { validateProviders } from '../plugin-registry';
 import {
   RecipeProvider, dailySettingsHash, poolIndexFor,
   type RecipeDeps,
@@ -52,6 +53,12 @@ class InMemoryRecordBook implements RecipeRecordBook {
     if (idx === -1) return false;
     this.records.splice(idx, 1);
     return true;
+  }
+
+  async removeMany(ids: string[]): Promise<RecipeRecord[]> {
+    const removed = [...new Set(ids)].flatMap(id => this.records.filter(r => r.id === id));
+    this.records = this.records.filter(r => !removed.includes(r));
+    return removed;
   }
 
   async dailyContent(day: string, hash: string): Promise<string | null> {
@@ -419,17 +426,17 @@ describe('Scenario: 建议任务不写任务', () => {
 
     const { result } = await cap.invoke(makeCtx(), { material: '收集箱内容' });
     expect((result as any).suggestions).toHaveLength(3);
-    // 交给秘书的结果里带着规格写的那句话，秘书据此先问再建
-    expect((result as any).note).toBe('逐条问用户，用户同意后再用 create_task 建');
+    // 秘书下一轮只看得到自己写过的文字，所以要它把建议写进回复里，先问再建
+    expect((result as any).note).toBe('在回复里带序号把这几条逐条列出来（一条一行），问用户要建哪几条、什么时候做；用户同意后再用 create_task 建');
   });
 
-  it('suggest_tasks 卡片通过 validateChatCard', async () => {
-    const suggestions = [{ title: '完成报告', date: '2026-12-24', durationMin: 60 }];
-    const model = makeModel(JSON.stringify(suggestions), 100);
+  it('不附卡片：建议写在秘书的回复里', async () => {
+    const model = makeModel(JSON.stringify([{ title: '完成报告', date: '2026-12-24', durationMin: 60 }]), 100);
     const [p] = makeProvider(inboxPkg, { model } as any);
     const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
-    const { card } = await cap.invoke(makeCtx(), { material: '测试' });
-    expect(() => validateChatCard(card)).not.toThrow();
+    const { result, card } = await cap.invoke(makeCtx(), { material: '测试' });
+    expect((result as any).suggestions).toEqual([{ title: '完成报告', date: '2026-12-24', durationMin: 60 }]);
+    expect(card).toBeUndefined();
   });
 
   it('没有合格建议时返回空数组和 none 提示', async () => {
@@ -439,6 +446,97 @@ describe('Scenario: 建议任务不写任务', () => {
     const { result, card } = await cap.invoke(makeCtx(), { material: '测试' });
     expect((result as any).suggestions).toHaveLength(0);
     expect(card).toBeUndefined(); // 没有建议时无卡片
+  });
+});
+
+// ─── 收集箱：列出还存着的、拿走几条 ──────────────────────────────────────────
+
+describe('自动多的两项能力', () => {
+  const namesOf = (pkg: RecipePackage) => makeProvider(pkg)[0].capabilities.map(c => c.name);
+  const add = { action: 'add_record' as const, when: '用户说先记下来时' };
+  const recent = { action: 'show_recent' as const, when: '用户问最近记了什么时' };
+
+  it('同时有记录本和建议任务时才有；加上三项本事正好五项，通过登记检查', () => {
+    const full: RecipePackage = { ...inboxPkg, abilities: [add, recent, inboxPkg.abilities[0]] };
+    expect(namesOf(full)).toEqual(['add_record', 'show_recent', 'suggest_tasks', 'list_records', 'remove_records']);
+    expect(() => validateProviders([makeProvider(full)[0]])).not.toThrow();
+    expect(namesOf(waterPkg)).toEqual(['add_record', 'show_recent']);
+    expect(namesOf({ ...inboxPkg, record: undefined })).toEqual(['suggest_tasks']);
+  });
+
+  it('列出只读，拿走算改动了数据', () => {
+    const [p] = makeProvider(inboxPkg);
+    const changes = Object.fromEntries(p.capabilities.map(c => [c.name, c.changesData]));
+    expect(changes).toEqual({ suggest_tasks: false, list_records: false, remove_records: true });
+  });
+
+  it('一次最多拿走 20 条，至少 1 条', () => {
+    const [p] = makeProvider(inboxPkg);
+    const { schema } = p.capabilities.find(c => c.name === 'remove_records')!;
+    const ids = (n: number) => ({ ids: Array.from({ length: n }, (_, i) => String(i)) });
+    expect([0, 1, 20, 21].map(n => schema.safeParse(ids(n)).success)).toEqual([false, true, true, false]);
+  });
+
+  it('拿走很多条很长的内容时，卡片照样合格，每一条都在', async () => {
+    const [p, book] = makeProvider(inboxPkg);
+    for (let i = 0; i < 20; i++) await book.add('2026-12-23', { f1: `${i}`.padEnd(200, '长') }, inboxPkg.record!.fields, 'zh');
+    const { card } = await p.capabilities.find(c => c.name === 'remove_records')!.invoke(makeCtx(), { ids: book.records.map(r => r.id) });
+    expect(book.records).toHaveLength(0);
+    const text = validateChatCard(card).blocks.map(b => (b as any).text).join('\n');
+    for (let i = 0; i < 20; i++) expect(text).toContain(`${i}`.padEnd(200, '长'));
+  });
+});
+
+describe.skipIf(!ds)('收集箱（真的连库）', () => {
+  const setup = async () => {
+    await ds!.query('TRUNCATE plugin_records RESTART IDENTITY');
+    const records = new RecipeRecordsService(ds!);
+    const p = new RecipeProvider('u-inbox001', '1', inboxPkg, new Date('2026-12-01T00:00:00Z'), {
+      records, credits: makeCredits(), model: makeModel(''),
+    } as unknown as RecipeDeps);
+    const call = (name: string, args: Record<string, unknown> = {}) =>
+      p.capabilities.find(c => c.name === name)!.invoke(makeCtx({ userId: '1' }), args) as Promise<{ result: any; card?: any }>;
+    const book = records.bookFor('1', 'u-inbox001');
+    const save = (text: string) => book.add('2026-12-23', { f1: text }, inboxPkg.record!.fields, 'zh');
+    return { records, call, book, save };
+  };
+
+  it('Scenario 问还有什么没安排：列出还存着的和编号，新的在前，不改动任何东西', async () => {
+    const { call, book, save } = await setup();
+    await save('周五前交报销单');
+    await save('给妈妈买生日礼物');
+    const { result, card } = await call('list_records');
+    expect(result).toEqual({ total: 2, records: [
+      { id: '2', day: '2026-12-23', values: { 内容: '给妈妈买生日礼物' } },
+      { id: '1', day: '2026-12-23', values: { 内容: '周五前交报销单' } },
+    ] });
+    expect(card).toBeUndefined();
+    expect(await book.count()).toBe(2);
+  });
+
+  it('Scenario 拿走建成任务的几条：收集箱空了，卡片列出这两条的原文', async () => {
+    const { call, book, save } = await setup();
+    const a = await save('周五前交报销单');
+    const b = await save('给妈妈买生日礼物');
+    const { result, card } = await call('remove_records', { ids: [a.id, b.id] });
+    expect(await book.count()).toBe(0);
+    expect(result.removed.map((r: any) => r.values)).toEqual([{ 内容: '周五前交报销单' }, { 内容: '给妈妈买生日礼物' }]);
+    expect(result).not.toHaveProperty('notFound');
+    expect(card.title).toBe('收集箱');
+    expect(card.blocks[0].text).toMatch(/^已拿走：.*周五前交报销单.*给妈妈买生日礼物/);
+  });
+
+  it('Scenario 别人的编号拿不走：结果说明没找到，其余照常拿走；一条都没找到时算没办成', async () => {
+    const { records, call, book, save } = await setup();
+    const mine = await save('约牙医');
+    const others = await records.bookFor('2', 'u-inbox001').add('2026-12-23', { f1: '别人的' }, inboxPkg.record!.fields, 'zh');
+    const part = await call('remove_records', { ids: [mine.id, others.id] });
+    expect(part.result.notFound).toEqual([others.id]);
+    expect(part.result.note).toContain('没找到');
+    expect(await book.count()).toBe(0);
+    const none = await call('remove_records', { ids: [others.id] });
+    expect(none).toEqual({ result: { error: '没找到这几条，先用 list_records 看看还存着哪些' } });
+    expect(await records.bookFor('2', 'u-inbox001').count()).toBe(1);
   });
 });
 
