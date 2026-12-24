@@ -1,5 +1,5 @@
-import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
-import { DataSource } from 'typeorm';
+import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { DataSource, Repository } from 'typeorm';
 import { Logger } from '@nestjs/common';
 import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
 import { User } from '../users/entities/user.entity';
@@ -7,6 +7,7 @@ import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { BatchComputeService } from './batch-compute.service';
 import { todayCN } from '../common/date.util';
+import { addDays } from './overdue-reschedule';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -930,6 +931,264 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     expect(row.title).toBe('自定义标题');
     expect(row.plan_practice).toBeNull();
     expect(row.description == null || !row.description.includes('来源：')).toBe(true);
+  });
+});
+
+describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
+  // 北京时间 2026-12-23 02:00 = UTC 2026-12-22 18:00
+  const NIGHT = new Date('2026-12-22T18:00:00.000Z');
+  const TODAY = '2026-12-23';
+  const D22 = '2026-12-22';
+  const D24 = '2026-12-24';
+
+  let taskRepo: Repository<Task>;
+  let userId: string;
+  let llmInvoke: ReturnType<typeof vi.fn>;
+  let service: BatchComputeService;
+
+  const insertUser = async (email: string) =>
+    String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ($1, 'h') RETURNING id`, [email]))[0].id);
+  const insertTask = async (owner: string, over: Record<string, unknown> = {}) => {
+    const t = {
+      level: 4, title: '读书', date: D22, start: '18:00', end: '19:00', source: 1, status: 1,
+      minutes: 60, practice: null, parent: null, description: null, ...over,
+    };
+    return String(
+      (
+        await ds!.query(
+          `INSERT INTO tasks (user_id, level, title, period_start, period_end, start_time, end_time, source, status,
+                              estimated_duration_min, plan_practice, parent_id, description)
+           VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
+          [owner, t.level, t.title, t.date, t.start, t.end, t.source, t.status, t.minutes, t.practice, t.parent, t.description],
+        )
+      )[0].id,
+    );
+  };
+  const snap = async (id: string) =>
+    (
+      await ds!.query(
+        `SELECT title, period_start::text AS date, period_end::text AS date_end,
+                to_char(start_time, 'HH24:MI') AS start, to_char(end_time, 'HH24:MI') AS "end",
+                status, source, parent_id, description, estimated_duration_min AS minutes
+         FROM tasks WHERE id = $1`,
+        [id],
+      )
+    )[0];
+  const count = async (owner: string) =>
+    (await ds!.query('SELECT count(*)::int AS n FROM tasks WHERE user_id = $1 AND level = 4', [owner]))[0].n;
+  const lastLog = async () =>
+    (await ds!.query('SELECT status, tasks_created, tasks_updated FROM batch_compute_logs ORDER BY id DESC LIMIT 1'))[0];
+  const run = async () => service.runForUser(await ds!.getRepository(User).findOneByOrFail({ id: userId }));
+
+  beforeEach(async () => {
+    vi.restoreAllMocks();
+    await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
+    userId = await insertUser('a@example.com');
+    taskRepo = ds!.getRepository(Task);
+    llmInvoke = vi.fn(async () => ({ content: '[]' }));
+    service = new BatchComputeService(ds!.getRepository(User), taskRepo, ds!.getRepository(BatchComputeLog), { llm: { invoke: llmInvoke } } as never);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NIGHT);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('昨天未完成的手动任务原地挪到今天同一钟点，其余字段不变，不新建任务', async () => {
+    const goal = await insertTask(userId, { level: 3, title: '周目标', start: null, end: null, minutes: null });
+    const id = await insertTask(userId, { parent: goal, description: '第三章', minutes: 45 });
+    const before = await snap(id);
+    const total = await count(userId);
+
+    await run();
+
+    expect(await snap(id)).toEqual({ ...before, title: '[2026-12-22未完成]读书', date: TODAY, date_end: TODAY });
+    expect(await count(userId)).toBe(total);
+  });
+
+  it('今天起 7 天每天同一钟点都已有任务时，落在今天、清掉钟点、保留预估时长', async () => {
+    const id = await insertTask(userId, { start: '21:00', end: '22:00', minutes: 60 });
+    for (let i = 0; i < 7; i++) {
+      await insertTask(userId, { title: `占位${i}`, date: addDays(TODAY, i), start: '21:00', end: '22:00', status: 2 });
+    }
+
+    await run();
+
+    expect(await snap(id)).toMatchObject({ title: '[2026-12-22未完成]读书', date: TODAY, date_end: TODAY, start: null, end: null, minutes: 60 });
+  });
+
+  it('英文用户的前缀是英文', async () => {
+    await ds!.query(`UPDATE users SET language = 'en' WHERE id = $1`, [userId]);
+    const id = await insertTask(userId, { title: 'Reading' });
+
+    await run();
+
+    expect((await snap(id)).title).toBe('[2026-12-22 not done]Reading');
+  });
+
+  it('只处理本人的任务：别的用户同一钟点的任务不算占用，也不被改动', async () => {
+    const other = await insertUser('b@example.com');
+    const otherToday = await insertTask(other, { title: '别人今天的', date: TODAY });
+    const otherOverdue = await insertTask(other, { title: '别人逾期的' });
+    const mine = await insertTask(userId, {});
+    const otherBefore = [await snap(otherToday), await snap(otherOverdue)];
+
+    await run();
+
+    expect((await snap(mine)).date).toBe(TODAY);
+    expect([await snap(otherToday), await snap(otherOverdue)]).toEqual(otherBefore);
+  });
+
+  it('某条挪动失败不影响同一用户的其他任务和日志状态，并记下用户和原因', async () => {
+    const a = await insertTask(userId, { title: 'A', start: '08:00', end: '09:00' });
+    const b = await insertTask(userId, { title: 'B', start: '10:00', end: '11:00' });
+    const c = await insertTask(userId, { title: 'C', start: '12:00', end: '13:00' });
+    const realUpdate = taskRepo.update.bind(taskRepo);
+    vi.spyOn(taskRepo, 'update').mockImplementation((async (criteria: { id: string }, set: never) => {
+      if (criteria.id === b) throw new Error('boom');
+      return realUpdate(criteria as never, set);
+    }) as never);
+    const errors: string[] = [];
+    vi.spyOn(Logger.prototype, 'error').mockImplementation((msg: unknown) => void errors.push(String(msg)));
+
+    await run();
+
+    expect((await snap(a)).date).toBe(TODAY);
+    expect(await snap(b)).toMatchObject({ date: D22, title: 'B' });
+    expect((await snap(c)).date).toBe(TODAY);
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 0, tasks_updated: 2 });
+    expect(errors.some((l) => l.includes(`用户 ${userId}`) && l.includes(`挪动逾期任务 ${b} 失败`) && l.includes('boom'))).toBe(true);
+  });
+
+  it('读完之后任务被用户勾成已完成时，不被覆盖，也不计入挪动条数', async () => {
+    const id = await insertTask(userId, {});
+    const realUpdate = taskRepo.update.bind(taskRepo);
+    vi.spyOn(taskRepo, 'update').mockImplementation((async (criteria: never, set: never) => {
+      await ds!.query('UPDATE tasks SET status = 2 WHERE id = $1', [id]);
+      return realUpdate(criteria, set);
+    }) as never);
+
+    await run();
+
+    expect(await snap(id)).toMatchObject({ status: 2, date: D22, title: '读书' });
+    expect((await lastLog()).tasks_updated).toBe(0);
+  });
+
+  it('没有年月周目标的用户同样被挪动，不调用模型，日志记下挪动条数', async () => {
+    await insertTask(userId, { title: 'A', start: '08:00', end: '09:00' });
+    await insertTask(userId, { title: 'B', date: '2026-12-21', start: '08:00', end: '09:00' });
+
+    await run();
+
+    expect(llmInvoke).not.toHaveBeenCalled();
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 0, tasks_updated: 2 });
+  });
+
+  it('没有逾期任务时什么都不改，tasks_updated 为 0', async () => {
+    const today = await insertTask(userId, { title: '今天的', date: TODAY });
+    const before = await snap(today);
+
+    await run();
+
+    expect(await snap(today)).toEqual(before);
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 0, tasks_updated: 0 });
+  });
+
+  it('模型调用失败时逾期任务照常挪动，日志 status 为 2', async () => {
+    await insertTask(userId, { level: 2, title: '月目标', date: TODAY, start: null, end: null, minutes: null });
+    const id = await insertTask(userId, {});
+    llmInvoke.mockRejectedValue(new Error('模型超时'));
+
+    await run();
+
+    expect((await snap(id)).date).toBe(TODAY);
+    expect(await lastLog()).toEqual({ status: 2, tasks_created: 0, tasks_updated: 1 });
+  });
+
+  it('补排和挪动同一晚发生：tasks_created 和 tasks_updated 各记各的', async () => {
+    await insertTask(userId, { level: 2, title: '月目标', date: TODAY, start: null, end: null, minutes: null });
+    const id = await insertTask(userId, {});
+    llmInvoke.mockResolvedValue({
+      content: JSON.stringify([{ title: '晨读', period_start: D24, start_time: '07:00', end_time: '08:00', estimated_duration_min: 60, level: 4 }]),
+    });
+
+    await run();
+
+    expect((await snap(id)).date).toBe(TODAY);
+    expect(await lastLog()).toEqual({ status: 1, tasks_created: 1, tasks_updated: 1 });
+  });
+
+  it('已完成、已取消、今天及以后、早于回看范围、带练习代号的任务都不动', async () => {
+    const ids = [
+      await insertTask(userId, { title: '已完成', status: 2 }),
+      await insertTask(userId, { title: '已取消', status: 3 }),
+      await insertTask(userId, { title: '今天的', date: TODAY }),
+      await insertTask(userId, { title: '以后的', date: D24 }),
+      await insertTask(userId, { title: '太早的', date: '2026-12-15' }),
+      await insertTask(userId, { title: '方案练习', practice: 's1-read' }),
+    ];
+    const before = await Promise.all(ids.map(snap));
+
+    await run();
+
+    expect(await Promise.all(ids.map(snap))).toEqual(before);
+    expect((await lastLog()).tasks_updated).toBe(0);
+  });
+
+  it('挪入已有夜间排期任务的日子：当天已有任务不变，只多出被挪入的这一条', async () => {
+    const existing = await insertTask(userId, { title: '健身', date: TODAY, start: '07:00', end: '08:00', source: 3 });
+    const before = await snap(existing);
+    const id = await insertTask(userId, {});
+
+    await run();
+
+    expect(await snap(existing)).toEqual(before);
+    expect((await snap(id)).date).toBe(TODAY);
+    expect((await ds!.query('SELECT count(*)::int AS n FROM tasks WHERE user_id = $1 AND period_start = $2', [userId, TODAY]))[0].n).toBe(2);
+  });
+
+  it('同一天连续运行两次：第二次不再改动，标题不叠加前缀', async () => {
+    const id = await insertTask(userId, {});
+
+    await run();
+    const afterFirst = await snap(id);
+    await run();
+
+    expect(await snap(id)).toEqual(afterFirst);
+    expect((await lastLog()).tasks_updated).toBe(0);
+  });
+
+  it('再次逾期：挪过去仍未完成，第二天再挪，前缀保留最初的日期', async () => {
+    const id = await insertTask(userId, {});
+    await run();
+    expect(await snap(id)).toMatchObject({ date: TODAY, title: '[2026-12-22未完成]读书' });
+
+    vi.setSystemTime(new Date('2026-12-23T18:00:00.000Z')); // 北京时间 2026-12-24 02:00
+    await run();
+
+    expect(await snap(id)).toMatchObject({ date: D24, title: '[2026-12-22未完成]读书' });
+    expect((await lastLog()).tasks_updated).toBe(1);
+  });
+
+  it.each([
+    [3, 0, '夜间排期任务（source=3）挪入后，落点那天被视为已排好，模型不再补'],
+    [1, 1, '手动任务（source=1）挪入后，落点那天仍被补'],
+  ])('source=%i 的逾期任务挪入此前空着的日子后，下一晚模型生成的任务被写入 %i 条（%s）', async (source, created) => {
+    await insertTask(userId, { level: 3, title: '周目标', date: TODAY, start: null, end: null, minutes: null });
+    await insertTask(userId, { title: '会议', date: TODAY, start: '18:00', end: '19:00', status: 2 });
+    const id = await insertTask(userId, { source });
+
+    await run();
+    expect((await snap(id)).date).toBe(D24);
+
+    vi.setSystemTime(new Date('2026-12-23T18:00:00.000Z')); // 北京时间 2026-12-24 02:00
+    llmInvoke.mockResolvedValue({
+      content: JSON.stringify([{ title: '晨读', period_start: D24, start_time: '07:00', end_time: '08:00', estimated_duration_min: 60, level: 4 }]),
+    });
+    await run();
+
+    expect((await lastLog()).tasks_created).toBe(created);
   });
 });
 
