@@ -59,7 +59,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         // 建满了一进来就说，免得填完了才知道存不了
         final max = info.limits['plugins'];
         final mine = ref.watch(pluginsProvider.select((s) => s.plugins.where((p) => p.mine).length));
-        if (widget.pluginId == null && _controller == null && max != null && mine >= max) {
+        if (widget.pluginId == null && (_controller?.untouched ?? true) && max != null && mine >= max) {
           return _message(l, Text(l.pluginBuilderFull(max)));
         }
         // 还没选用途就换成新取回来的；已经在填的不动，保持开始时的语言
@@ -146,7 +146,12 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
 
   Widget _message(AppLocalizations l, Widget child) => Scaffold(
         appBar: AppBar(title: Text(widget.pluginId == null ? l.pluginBuilderTitleNew : l.pluginBuilderTitleEdit)),
-        body: Center(child: child),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: DefaultTextStyle.merge(textAlign: TextAlign.center, child: child),
+          ),
+        ),
       );
 
   Widget _page(AppLocalizations l, BuilderController c) {

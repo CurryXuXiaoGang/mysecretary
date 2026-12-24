@@ -647,7 +647,7 @@
   "pluginBuilderFieldsTitle": "What to save each time",
   "pluginBuilderFieldHint": "e.g. Reps",
   "pluginBuilderFieldHintText": "e.g. Thoughts",
-  "pluginBuilderFieldHintBoolean": "e.g. Finished",
+  "pluginBuilderFieldHintBoolean": "e.g. Worked out",
   "pluginBuilderFieldHintChoice": "e.g. Spent on",
   "pluginBuilderUnitHint": "Unit, optional",
   "pluginBuilderOptionsHint": "Options, separated by commas",

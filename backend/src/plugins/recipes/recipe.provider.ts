@@ -197,8 +197,8 @@ export class RecipeProvider implements PluginProvider {
           schema: z.object({
             days: z.number().int().min(1).max(RECIPE_LIMITS.recentMaxDays).optional().describe(
               pkg.language === 'zh'
-                ? `看最近几天的，含今天；不填是 ${RECIPE_LIMITS.recentDefaultDays}。问"这周"的不用管这个，看结果里的 thisWeek`
-                : `How many days to look back, today included; ${RECIPE_LIMITS.recentDefaultDays} if omitted. For "this week" use thisWeek in the result`,
+                ? `看最近几天的，含今天；不填是 ${RECIPE_LIMITS.recentDefaultDays}。问"这周""上周"的不用管这个，看结果里的 thisWeek、lastWeek`
+                : `How many days to look back, today included; ${RECIPE_LIMITS.recentDefaultDays} if omitted. For "this week" or "last week" use thisWeek or lastWeek in the result`,
             ),
           }),
           invoke: async (ctx, args) => {
@@ -207,11 +207,11 @@ export class RecipeProvider implements PluginProvider {
             const days = typeof args['days'] === 'number' ? args['days'] : RECIPE_LIMITS.recentDefaultDays;
             const fromDay = subDays(today, days - 1);
             // 条数和合计按这几天的全部记录算，列出来的才限 50 条。
-            // "这周"从周一算起，和每日汇总一样：最近 7 天会带上上周的几天，秘书拿它答"这周"就说多了
+            // "这周""上周"从周一算起，和每日汇总一样：最近 7 天跨着两周，秘书拿它答哪一周都不对
             const monday = mondayOf(today);
-            const all = await book.recent(fromDay < monday ? fromDay : monday, RECIPE_LIMITS.records);
+            const lastMonday = subDays(monday, 7);
+            const all = await book.recent(fromDay < lastMonday ? fromDay : lastMonday, RECIPE_LIMITS.records);
             const records = all.filter(r => r.day >= fromDay);
-            const ofWeek = all.filter(r => r.day >= monday);
             const numberFields = pkg.record!.fields.filter(f => f.type === 'number');
             const sumFields = numberFields.filter(f => f.agg !== 'latest');
             const latestFields = numberFields.filter(f => f.agg === 'latest');
@@ -228,6 +228,10 @@ export class RecipeProvider implements PluginProvider {
             const totalsOf = (of: RecipeRecord[]) => {
               const totals = numbersOf(sumFields, of, sumOf);
               return Object.keys(totals).length > 0 ? { totals } : {};
+            };
+            const weekOf = (from: string, to: string) => {
+              const ofWeek = all.filter(r => r.day >= from && r.day <= to);
+              return { from, to, count: ofWeek.length, ...totalsOf(ofWeek) };
             };
 
             const recordsOut = records.slice(0, LIST_LIMIT).map(r => ({
@@ -264,7 +268,8 @@ export class RecipeProvider implements PluginProvider {
             return {
               result: {
                 from: fromDay, to: today, days: daysArr, ...totalsOf(records),
-                thisWeek: { from: monday, count: ofWeek.length, ...totalsOf(ofWeek) },
+                thisWeek: weekOf(monday, today),
+                lastWeek: weekOf(lastMonday, subDays(monday, 1)),
                 records: recordsOut,
               },
               card,
@@ -308,12 +313,12 @@ export class RecipeProvider implements PluginProvider {
           name: capName,
           description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
-          schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
+          schema: z.object({ material: z.string().max(RECIPE_LIMITS.material).optional() }),
           invoke: async (ctx, args) => {
             const ok = await deps.credits.hasBalance(ctx.userId);
             if (!ok) return { result: { error: t('recipe.noCredits', {}, ctx.language) } };
 
-            const material = args['material'] as string;
+            const material = (args['material'] as string | undefined) ?? '';
             const today = dateToCN(ctx.now, ctx.timezone);
             // 选了带记录就带上还存着的全部，不管是哪天记的：拿走了的已经不在，剩下的都该列。多取一条好知道还有没有更早的
             const stored = ability.recentDays ? await this.recordsForModel(ctx, FIRST_DAY, LIST_LIMIT + 1) : [];
@@ -329,11 +334,14 @@ export class RecipeProvider implements PluginProvider {
             }
             const all = parseSuggestions(output.text, today);
             const suggestions = all.slice(0, RECIPE_LIMITS.suggestions);
+            // 模型只要求给 10 条（每条都写会超时）：给满了、存着的又不止这些，也是还有没列的
+            const full = suggestions.length === RECIPE_LIMITS.suggestions;
+            const more = all.length > suggestions.length || (full && stored.length > suggestions.length);
             await deps.credits.consume(ctx.userId, output.outputTokens);
             // 不附卡片：秘书下一轮只看得到自己写过的文字，建议得写在回复里
             const note = [
               t(suggestions.length > 0 ? 'recipe.suggest.note' : 'recipe.suggest.none', {}, ctx.language),
-              ...(all.length > suggestions.length ? [t('recipe.suggest.rest', { n: all.length - suggestions.length }, ctx.language)] : []),
+              ...(more ? [t('recipe.suggest.rest', {}, ctx.language)] : []),
               ...(stored.length > LIST_LIMIT ? [t('recipe.suggest.more', { max: LIST_LIMIT }, ctx.language)] : []),
             ].join(ctx.language === 'zh' ? '；' : '. ');
             return { result: { suggestions, note } };

@@ -120,6 +120,17 @@ void main() {
       expect(find.text('记东西，回头看'), findsNothing);
     });
 
+    testWidgets('进来时插件列表还没加载好、之后才知道满了：还没选用途就改口', (tester) async {
+      final plugins = _FullPlugins();
+      final full = plugins.debugState;
+      plugins.state = const PluginsState();
+      await pumpBuilder(tester, plugins: plugins);
+      expect(find.text('记东西，回头看'), findsOneWidget);
+      plugins.state = full;
+      await tester.pumpAndSettle();
+      expect(find.text('最多建 20 个插件，先删掉一个再来'), findsOneWidget);
+    });
+
     testWidgets('不能新建时不显示用途', (tester) async {
       await pumpBuilder(tester, builder: {...builderJson(), 'canCreate': false});
       expect(find.text('记东西，回头看'), findsNothing);
@@ -324,6 +335,8 @@ void main() {
       expect(find.text('比如：想法'), findsOneWidget);
       await choose(tester, 'field-0-type', '数字');
       expect(find.text('比如：个数'), findsOneWidget);
+      await choose(tester, 'field-0-type', '是/否');
+      expect(find.text('比如：早起'), findsOneWidget);
     });
 
     testWidgets('清空了简介或图标：那一行自己展开，按钮上方写还差什么', (tester) async {

@@ -44,8 +44,8 @@ export const RECIPE_TEXTS = {
       en: 'Lists what\'s still stored in "{name}" with record ids, newest first, up to 50. Use it when the user asks what\'s left, and to get ids before removing any',
     },
     remove_records: {
-      zh: '按编号从"{name}"里拿走几条，一次最多 20 条：已经建成任务的那几条，或者用户要删掉的。没建的留着；运动、花销这类要留着看的记录不要拿',
-      en: 'Removes records from "{name}" by id, up to 20 at a time: the ones that became tasks, or ones the user asks to delete. Leave the rest; never take out logs like workouts or spending',
+      zh: '按编号从"{name}"里拿走几条，一次最多 20 条：已经建成任务的那几条，和用户明说要删掉的。没建的留着；别因为建了任务就拿走运动、花销这类要留着看的记录',
+      en: 'Removes records from "{name}" by id, up to 20 at a time: ones that became tasks, and any the user asks to delete. Leave the rest; creating a task is no reason to remove workout or spending logs',
     },
   },
 } as const;

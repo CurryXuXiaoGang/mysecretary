@@ -1383,7 +1383,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderFieldHintText => '比如：想法';
 
   @override
-  String get pluginBuilderFieldHintBoolean => '比如：做完了';
+  String get pluginBuilderFieldHintBoolean => '比如：早起';
 
   @override
   String get pluginBuilderFieldHintChoice => '比如：花在哪';

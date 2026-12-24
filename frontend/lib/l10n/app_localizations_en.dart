@@ -1489,7 +1489,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderFieldHintText => 'e.g. Thoughts';
 
   @override
-  String get pluginBuilderFieldHintBoolean => 'e.g. Finished';
+  String get pluginBuilderFieldHintBoolean => 'e.g. Worked out';
 
   @override
   String get pluginBuilderFieldHintChoice => 'e.g. Spent on';

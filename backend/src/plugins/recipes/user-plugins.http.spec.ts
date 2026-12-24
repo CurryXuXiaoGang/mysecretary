@@ -190,6 +190,16 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       }
     });
 
+    it('喝水这类再加上整理成任务：建好了不画"拿走"，历史记录要留着', async () => {
+      await startAllowingA();
+      const water = exampleDraft('log', 'water');
+      const plan = { action: 'suggest_tasks', example: '帮我安排一下', prompt: '整理成任务', recentDays: 31 };
+      const organize = (await preview({ ...water, abilities: [...water.abilities, plan] })).find(s => s.type === 'organize')!;
+      expect(organize.say).toBe('帮我安排一下');
+      expect(organize.done).toBe('建好了');
+      expect(organize).not.toHaveProperty('card');
+    });
+
     it('先存着：改了要存的那件事，整理时列的也是它，日子挪到后面', async () => {
       await startAllowingA();
       const draft = exampleDraft('inbox', 'inbox');

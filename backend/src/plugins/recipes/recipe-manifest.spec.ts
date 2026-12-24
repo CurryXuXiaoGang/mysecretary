@@ -315,6 +315,13 @@ describe('recipeCapabilityDescription', () => {
     expect(suggest().zh).toContain('把材料交给这个插件');
   });
 
+  it('拿走几条的说明：用户明说要删的都能删，只是别因为建了任务就把历史记录拿走', () => {
+    const { zh, en } = storedCapabilityDescription(poolDailyPkg, 'remove_records');
+    expect(zh).toContain('用户明说要删掉的');
+    expect(zh).toContain('别因为建了任务就拿走运动、花销这类要留着看的记录');
+    expect(en).toContain('any the user asks to delete');
+  });
+
   it('自动多的两项能力的说明写着插件名，名字最长时也不超过 200 个字符', () => {
     const named = { ...validateTestPkg, name: '名'.repeat(RECIPE_LIMITS.name) };
     for (const name of ['list_records', 'remove_records'] as const) {

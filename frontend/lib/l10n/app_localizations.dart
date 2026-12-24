@@ -2693,7 +2693,7 @@ abstract class AppLocalizations {
   /// No description provided for @pluginBuilderFieldHintBoolean.
   ///
   /// In zh, this message translates to:
-  /// **'比如：做完了'**
+  /// **'比如：早起'**
   String get pluginBuilderFieldHintBoolean;
 
   /// No description provided for @pluginBuilderFieldHintChoice.

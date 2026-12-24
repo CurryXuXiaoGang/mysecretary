@@ -136,7 +136,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
 
     await loader.loadIfDue((cards) {
-      if (!mounted) return false;
+      // 切到别的页时，要等切换动画放完才真正关掉；这段时间取回来的用户也看不到
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return false;
       ref.read(chatProvider.notifier).addPluginDailyCards(cards);
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
       return true;

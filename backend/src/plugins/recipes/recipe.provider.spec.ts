@@ -403,13 +403,16 @@ describe('看最近：数字怎么算', () => {
   it('写明从哪天到哪天，另给从周一算起的条数和合计：问"这周"时和每日卡片是同一个算法', async () => {
     // makeCtx 的今天是 2026-12-23（周三），周一是 12-21
     const [p, book] = makeProvider(waterPkg);
-    for (const [day, n] of [['2026-12-20', 10], ['2026-12-21', 3], ['2026-12-23', 2]] as const) {
+    for (const [day, n] of [['2026-12-13', 7], ['2026-12-14', 1], ['2026-12-20', 10], ['2026-12-21', 3], ['2026-12-23', 2]] as const) {
       await book.add(day, { f1: n }, waterPkg.record!.fields, 'zh');
     }
-    const thisWeek = { from: '2026-12-21', count: 2, totals: { 杯数: 5 } };
-    expect((await recentOf(p)).result).toMatchObject({ from: '2026-12-17', to: '2026-12-23', totals: { 杯数: 15 }, thisWeek });
+    const weeks = {
+      thisWeek: { from: '2026-12-21', to: '2026-12-23', count: 2, totals: { 杯数: 5 } },
+      lastWeek: { from: '2026-12-14', to: '2026-12-20', count: 2, totals: { 杯数: 11 } },
+    };
+    expect((await recentOf(p)).result).toMatchObject({ from: '2026-12-17', to: '2026-12-23', totals: { 杯数: 15 }, ...weeks });
     const { result } = await recentOf(p, { days: 1 });
-    expect(result).toMatchObject({ from: '2026-12-23', to: '2026-12-23', totals: { 杯数: 2 }, thisWeek });
+    expect(result).toMatchObject({ from: '2026-12-23', to: '2026-12-23', totals: { 杯数: 2 }, ...weeks });
     expect(result.records).toHaveLength(1);
   });
 
@@ -472,12 +475,22 @@ describe('Scenario: 建议任务不写任务', () => {
     expect((result as any).note).toBe('在回复里带序号把这几条逐条列出来（一条一行），问用户要建哪几条、什么时候做；用户同意后再用 create_task 建');
   });
 
-  it('一次最多列 10 条：多出来的写明还有几条，让秘书告诉用户', async () => {
-    const model = makeModel(JSON.stringify(Array.from({ length: 13 }, (_, i) => ({ title: `第 ${i + 1} 件事` }))), 150);
-    const [p] = makeProvider(inboxPkg, { model } as any);
-    const { result } = await p.capabilities.find(c => c.name === 'suggest_tasks')!.invoke(makeCtx(), { material: '' }) as { result: any };
-    expect(result.suggestions).toHaveLength(10);
-    expect(result.note).toContain('；还有 3 条这次没列，告诉用户处理完这几条再整理一次');
+  it('一次最多列 10 条：模型多给的、存着还没轮到的，都写明还有没列的，让秘书告诉用户', async () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `第 ${i + 1} 件事` }));
+    const more = '还有没列的，告诉用户处理完这几条再整理一次';
+    const plan = async (given: number, stored: number) => {
+      const [p, book] = makeProvider(inboxPkg, { model: makeModel(JSON.stringify(items(given)), 150) } as any);
+      for (let i = 0; i < stored; i++) await book.add('2026-12-23', { f1: `第 ${i + 1} 件事` }, inboxPkg.record!.fields, 'zh');
+      const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+      expect(cap.schema.safeParse({}).success, '存着的会自动带上，可以不填 material').toBe(true);
+      return (await cap.invoke(makeCtx(), {}) as { result: any }).result;
+    };
+    const tooMany = await plan(13, 0);
+    expect(tooMany.suggestions).toHaveLength(10);
+    expect(tooMany.note).toContain(more);
+    expect((await plan(10, 12)).note).toContain(more);
+    expect((await plan(10, 10)).note).not.toContain(more);
+    expect((await plan(3, 3)).note).not.toContain(more);
   });
 
   it('不附卡片：建议写在秘书的回复里', async () => {

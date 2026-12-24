@@ -119,8 +119,10 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
     const say = organizes.example && !stored
       ? text('recipe.scene.sayWith', { say: organizes.example.replace(/\s*[：:]$/, ''), first, second: text('recipe.scene.secondItem') })
       : organizes.example;
-    const remove = stored ? provider.capabilities.find(c => c.name === 'remove_records') : undefined;
-    const ids = stored ? (await book.recent!('1970-01-01', 2)).map(r => r.id) : [];
+    // 只记文字的才像待办，建好会拿走；喝水、花销这类历史记录要留着，给秘书的说明也是这么写的
+    const remove = stored && fields.every(f => f.type === 'text')
+      ? provider.capabilities.find(c => c.name === 'remove_records') : undefined;
+    const ids = remove ? (await book.recent!('1970-01-01', 2)).map(r => r.id) : [];
     scenes.push({
       type: 'organize',
       ...(say ? { say } : {}),

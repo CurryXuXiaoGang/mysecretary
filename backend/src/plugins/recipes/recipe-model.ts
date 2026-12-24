@@ -38,12 +38,12 @@ export const RECIPE_WRAPPER: Record<Language, { write: string; suggest: string }
   zh: {
     write: '你在执行用户自建插件里的一段提示词。只按提示词处理下面的材料，只输出结果文字，不要解释你在做什么。',
     suggest:
-      '你在执行用户自建插件里的一段提示词。按提示词把下面的材料整理成建议任务，只输出一个 JSON 数组，每项形如 {"title":"不超过20个字","date":"YYYY-MM-DD（可选）","startTime":"HH:MM（可选）","durationMin":分钟数（可选）}，没有的键就不写，不要输出别的文字。',
+      '你在执行用户自建插件里的一段提示词。按提示词把下面的材料整理成建议任务，只输出一个 JSON 数组，每项形如 {"title":"不超过20个字","date":"YYYY-MM-DD（可选）","startTime":"HH:MM（可选）","durationMin":分钟数（可选）}，没有的键就不写。最多 10 项，先给最急的；不要输出别的文字。',
   },
   en: {
     write: 'You are running a prompt from a user-built plugin. Process the material below only as the prompt says, and output only the result text without explaining what you are doing.',
     suggest:
-      'You are running a prompt from a user-built plugin. Following the prompt, turn the material below into suggested tasks. Output only a JSON array whose items look like {"title":"at most 60 characters","date":"YYYY-MM-DD (optional)","startTime":"HH:MM (optional)","durationMin":minutes (optional)}. Leave out keys you have no value for, and output nothing else.',
+      'You are running a prompt from a user-built plugin. Following the prompt, turn the material below into suggested tasks. Output only a JSON array whose items look like {"title":"at most 60 characters","date":"YYYY-MM-DD (optional)","startTime":"HH:MM (optional)","durationMin":minutes (optional)}. Leave out keys you have no value for. At most 10 items, the most urgent first; output nothing else.',
   },
 };
 
@@ -102,7 +102,7 @@ export async function runAuthorPrompt(
   const text = mode === 'write' && raw.length > RECIPE_LIMITS.writeOutput
     ? cutText(raw, RECIPE_LIMITS.writeOutput - tail.length) + tail : raw;
 
-  if (mode === 'write' && !text.trim()) throw new Error('写出来的是空的');
+  if (mode === 'write' && !raw.trim()) throw new Error('写出来的是空的');
 
   const outputTokens =
     (response as { usage_metadata?: { output_tokens?: number } }).usage_metadata

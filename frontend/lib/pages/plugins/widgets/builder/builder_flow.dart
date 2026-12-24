@@ -49,7 +49,6 @@ PurposeKind? purposeOf(RecipeDraft d) {
   }
   if (d.hasRecord) return null;
   if (does(const [RecipeAction.askModel]) &&
-      d.abilities.first.recentDays == 0 &&
       d.daily == RecipeDailySource.none &&
       d.page == RecipePageShow.none) {
     return PurposeKind.write;

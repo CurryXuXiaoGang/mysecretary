@@ -673,7 +673,7 @@
   "pluginBuilderFieldsTitle": "每次记什么",
   "pluginBuilderFieldHint": "比如：个数",
   "pluginBuilderFieldHintText": "比如：想法",
-  "pluginBuilderFieldHintBoolean": "比如：做完了",
+  "pluginBuilderFieldHintBoolean": "比如：早起",
   "pluginBuilderFieldHintChoice": "比如：花在哪",
   "pluginBuilderUnitHint": "单位，可以不写",
   "pluginBuilderOptionsHint": "选项，用逗号分开",

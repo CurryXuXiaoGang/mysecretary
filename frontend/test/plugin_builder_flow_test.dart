@@ -48,7 +48,9 @@ void main() {
         '记东西又每天有 AI 写的卡片': draftOf(PurposeKind.log, 'water')..daily = RecipeDailySource.model,
         '记东西但点开是一段说明': draftOf(PurposeKind.log, 'water')..page = RecipePageShow.text,
         '记东西但只会记': draftOf(PurposeKind.log, 'water')..abilities.removeLast(),
-        '帮我写东西又带上记过的': draftOf(PurposeKind.write, 'report')..abilities.first.recentDays = 7,
+        '帮我写东西又带上记过的': draftOf(PurposeKind.write, 'report')
+          ..hasRecord = true
+          ..abilities.first.recentDays = 7,
         '帮我写东西有两种写法': draftOf(PurposeKind.write, 'report')..abilities.add(RecipeAbilityDraft(action: RecipeAction.askModel)),
         '每天给我一条但点开什么都没有': draftOf(PurposeKind.daily, 'line')..page = RecipePageShow.none,
         '每天给我一条又会写东西': draftOf(PurposeKind.daily, 'line')..abilities.add(RecipeAbilityDraft(action: RecipeAction.askModel)),
@@ -192,6 +194,10 @@ void main() {
       ]);
     });
 
+    test('帮我写东西点错"要记东西"、勾了带最近的、又改回不记：还认得出是帮我写', () {
+      expect(purposeOf(draftOf(PurposeKind.write, 'report')..abilities.first.recentDays = 7), PurposeKind.write);
+    });
+
     test('不记东西时，勾着的"带上记过的"不算，也不发给后端；改回来还在', () {
       final draft = draftOf(PurposeKind.inbox, 'inbox')
         ..hasRecord = false
@@ -289,6 +295,16 @@ void main() {
       for (final step in stepsOf(PurposeKind.log)) {
         expect(issues(step, draft), isEmpty, reason: step.name);
       }
+    });
+
+    test('"是/否"的提示照着填，替用户写好的话是通顺的', () {
+      final draft = draftOf(PurposeKind.log, 'custom');
+      final auto = start(PurposeKind.log, 'custom', draft);
+      draft.fields.first
+        ..label = '早起'
+        ..type = RecipeFieldType.boolean;
+      auto.apply(draft);
+      expect(draft.abilities.first.example, '记一下，早起了');
     });
 
     test('"记的时候"按第一项的类型写', () {

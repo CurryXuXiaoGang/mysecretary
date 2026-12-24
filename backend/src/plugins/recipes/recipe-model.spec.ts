@@ -30,6 +30,9 @@ describe('RECIPE_WRAPPER', () => {
   it('zh.suggest 逐字一致', () => {
     expect(RECIPE_WRAPPER.zh.suggest).toContain('JSON 数组');
     expect(RECIPE_WRAPPER.zh.suggest).toContain('YYYY-MM-DD');
+    // 收集箱存了几十条时，每条都写会超过 25 秒，整理就一直失败
+    expect(RECIPE_WRAPPER.zh.suggest).toContain('最多 10 项，先给最急的');
+    expect(RECIPE_WRAPPER.en.suggest).toContain('At most 10 items, the most urgent first');
   });
   it('en.write 逐字一致', () => {
     expect(RECIPE_WRAPPER.en.write).toBe(
@@ -83,6 +86,7 @@ describe('runAuthorPrompt', () => {
 
   it('"写"的结果是空的：当作没写出来，抛错；"建议"照旧交给解析', async () => {
     await expect(runAuthorPrompt(makeModel(' \n '), input, 'zh')).rejects.toThrow('写出来的是空的');
+    await expect(runAuthorPrompt(makeModel(' '.repeat(2100)), input, 'zh')).rejects.toThrow('写出来的是空的');
     await expect(runAuthorPrompt(makeModel(''), { ...input, mode: 'suggest' }, 'zh')).resolves.toMatchObject({ text: '' });
   });
 

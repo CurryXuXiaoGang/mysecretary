@@ -264,6 +264,9 @@ describe('撤销只撤任务：只动了插件里的内容时不调用撤销', (
     const zh = service.buildSystemPrompt(USER, 'zh');
     const en = service.buildSystemPrompt(USER, 'en');
     expect(zh).toContain('没有动任务时，不要调用 undo_last_change：它撤的会是更早一次对任务的修改');
+    expect(zh).toContain('让插件写了或改了一段文字');
+    expect(zh).toContain('用户说的是自己在页面上删掉的任务时，照常调用');
+    expect(en).toContain('if they mean a task they deleted on a page themselves, call it as usual');
     expect(zh).toContain('自己建的插件，打开后点那一条就能删；拿走的可以再存一次');
     expect(en).toContain("no task changed, don't call undo_last_change: it would undo an earlier change to tasks");
     expect(en).toContain('items that were taken out can be saved again');
