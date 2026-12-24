@@ -38,6 +38,9 @@ import { PluginConnection } from './plugins/entities/plugin-connection.entity';
 import { PluginOAuthState } from './plugins/entities/plugin-oauth-state.entity';
 import { AiNewsDigest } from './plugins/ai-news/entities/ai-news-digest.entity';
 import { FeishuNotesTarget } from './plugins/feishu-notes/entities/feishu-notes-target.entity';
+import { UserPlugin } from './plugins/recipes/entities/user-plugin.entity';
+import { PluginRecord } from './plugins/recipes/entities/plugin-record.entity';
+import { PluginDailyContent } from './plugins/recipes/entities/plugin-daily-content.entity';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { HealthController } from './health/health.controller';
 
@@ -81,6 +84,9 @@ import { HealthController } from './health/health.controller';
           PluginOAuthState,
           AiNewsDigest,
           FeishuNotesTarget,
+          UserPlugin,
+          PluginRecord,
+          PluginDailyContent,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         logging: configService.get<string>('app.env') === 'development',
