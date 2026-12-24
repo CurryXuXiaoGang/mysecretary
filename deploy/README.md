@@ -6,10 +6,13 @@
 - 当前云端的运行方式：`app.env=production`（不自动改表结构）、`app.mode=production`（走真实的支付宝支付，付款成功才加点数）、DeepSeek、邮件走 SES、进程时区 `Asia/Shanghai`
 - 机器人 / 机械臂 / 摄像头功能没有部署（代码保留在 `backend/src/robot|arm|camera`，今后放到单独的容器）
 
+网页版随后端发布：`backend/Dockerfile` 里构建 `web/`，产物放进后端镜像，由后端在同一个域名下提供，没有单独的部署步骤和 AWS 资源。回滚后端镜像时网页一起回滚。
+
 ## 结构
 
 ```
  手机 App --HTTPS--> ALB (2 个可用区, 80 跳 443, ACM 证书)
+ 浏览器   --HTTPS-->  |   (网页文件由同一个 Fargate 任务提供)
                        |
                        v  只放行 ALB 的流量
                    Fargate 任务 x1 (ARM64, 0.5 vCPU / 1 GB)  --> SES 发验证码邮件
@@ -47,7 +50,7 @@ deploy/deploy.sh all
 
 | 改动了 | workflow | 做什么 |
 |---|---|---|
-| 后端相关：`backend/src`、`backend/package*.json`、`backend/tsconfig*.json`、`backend/nest-cli.json`、`backend/Dockerfile`、`backend/migrations`、`deploy/docker`、`.dockerignore`、`deploy/cfn/app.yaml`（不含 `*.spec.ts`、`*.test.js`） | `deploy-backend.yml` | 测试 → 执行新增的迁移 → `deploy/release.sh` 部署 → 发布 `backend-<镜像标签>` release（不占 Latest） |
+| 后端相关：`backend/src`、`backend/package*.json`、`backend/tsconfig*.json`、`backend/nest-cli.json`、`backend/Dockerfile`、`backend/migrations`、`deploy/docker`、`.dockerignore`、`deploy/cfn/app.yaml`、`web/`（不含 `*.spec.ts`、`*.test.js`、`web/` 下的 `*.test.ts(x)`） | `deploy-backend.yml` | 测试 → 执行新增的迁移 → `deploy/release.sh` 部署 → 发布 `backend-<镜像标签>` release（不占 Latest） |
 | 前端相关：`frontend/lib`、`frontend/android`、`frontend/assets`、`frontend/pubspec.yaml`、`frontend/pubspec.lock` | `release-android.yml` | 测试 → 构建并签名 APK → 校验签名证书指纹 → 发布 `app-v<版本>-<SHA>` release（占 Latest，资产固定叫 `mysecretary.apk`） |
 
 两个 workflow 也可以在 Actions 页面手动运行（`workflow_dispatch`），但只有在 main 上才能成功：迁移、部署和 APK 构建用的 `production` Environment 只允许 main。PR 上的检查在 `ci.yml`，必选的检查只有一个 `ci-ok`。
@@ -113,7 +116,7 @@ deploy/release.sh
 
 构建 `linux/arm64` 镜像 → 推送（标签已存在就跳过）→ 滚动更新（新任务通过 `/health` 后才替换旧任务）→ 等稳定。新版本起不来时断路器会自动回滚到上一版，脚本以非 0 退出并说明。
 
-镜像标签是 git 短 SHA；工作区有未提交的改动时是 `<sha>-dirty-<哈希>`，哈希只覆盖会进入镜像的文件（`backend/`、`deploy/docker/`、`.dockerignore`），所以改文档、改部署脚本不会触发重新发布。
+镜像标签是 git 短 SHA；工作区有未提交的改动时是 `<sha>-dirty-<哈希>`，哈希只覆盖会进入镜像的文件（`backend/`、`deploy/docker/`、`.dockerignore`），所以改文档、改部署脚本不会触发重新发布。这个哈希目前不含 `web/`：本机发版前先提交网页改动，否则可能沿用已推送的旧镜像。
 
 ## 其他命令
 

@@ -4,6 +4,10 @@
 
 任务内容的编辑只走聊天：不用学任何表单，也不会有「手动改了一半又被 AI 覆盖」的困扰。日历页和任务详情页的底部也有聊天框，看着哪一天、哪条任务，直接对秘书说就行。页面上能直接动手的只有两件事：日级任务的勾选框（做完一件事顺手点掉），以及删除（日历页向左滑，或在详情页点右上角的垃圾桶；删错了对秘书说「撤销刚才的修改」就能恢复）。
 
+## 网页版
+
+电脑上可以用浏览器打开 <https://mysecretary.curryxu.com/login>，和 App 用同一套账号。目前支持登录、注册、找回密码、协议确认、聊天、日历和任务详情（勾选完成、删除日级任务）；设置、插件页、语音、充值、到点提醒和写入系统日历还没有。
+
 ## 下载安装（Android）
 
 | 文件 | 系统要求 |
@@ -59,6 +63,7 @@
 ```mermaid
 flowchart LR
   App["Flutter App<br/>(Android / iOS)"] -- "HTTPS + SSE" --> ALB["AWS ALB"]
+  Browser["浏览器（网页版）"] -- "HTTPS + SSE" --> ALB
   ALB --> API["NestJS 后端<br/>ECS Fargate"]
   API --> DB[("PostgreSQL<br/>RDS")]
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
@@ -114,6 +119,7 @@ mysecretary/
 │   └── Dockerfile
 ├── frontend/                  Flutter App（Android + iOS 同一套代码）
 │   └── lib/                   pages / providers / services / models
+├── web/                       网页版（React + Vite），打包后由后端提供
 ├── deploy/                    AWS 部署：bash 脚本 + CloudFormation 模板
 │   ├── cfn/                   base.yaml（有状态）/ app.yaml（应用）/ ops.yaml（错误分诊，可选）
 │   ├── lambda/error-triage/   错误分诊：把 ERROR 日志变成 GitHub Issue；也接收用户反馈
@@ -134,6 +140,8 @@ cd backend && cp config.example.yaml config.yaml    # 填 jwt.secret、database.
 npm install --legacy-peer-deps && npm run start:dev
 ```
 
+网页版另开一个终端：`cd web && npm ci && npm run dev`。
+
 完整步骤、App 怎么连本机后端见 [docs/local-development.md](docs/local-development.md)。
 
 **部署到自己的 AWS**（约 20 分钟，约 71 美元/月）：
@@ -151,6 +159,7 @@ deploy/deploy.sh all
 ```bash
 cd backend && npm test          # 后端（需要 Node 24；部分用例连本机 PostgreSQL，连不上会跳过）
 cd frontend && flutter test     # 前端
+cd web && npm test              # 网页
 deploy/tests/run.sh             # 部署脚本（用假的 aws/docker 命令，不碰真实 AWS）
 ```
 
