@@ -6,6 +6,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { LlmService } from './llm.service';
 import { PluginChatBridge, toolNameFor, MAX_PLUGIN_CARDS_PER_MESSAGE } from '../plugins/plugin-chat.bridge';
+import { t } from '../i18n/messages';
 import { TasksService } from '../tasks/tasks.service';
 import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
@@ -106,7 +107,7 @@ describe('PluginChatBridge.buildTools', () => {
 
   it('卡片放不下时告诉秘书这张没显示，要把内容写进回复；放得下时不带这句', async () => {
     const card = { title: '周报助手', blocks: [{ type: 'text', text: '本周完成：登录页改版' }] };
-    const result = { text: '本周完成：登录页改版', note: '全文已经在卡片上' };
+    const result = { text: '本周完成：登录页改版', note: t('recipe.ask.note', {}, 'zh') };
     const runtime = makeFakeRuntime({ invokeResult: async () => ({ result, card }) });
     const bridge = new PluginChatBridge(runtime as never);
     const cards: unknown[] = Array.from({ length: MAX_PLUGIN_CARDS_PER_MESSAGE - 1 }, () => ({}));
@@ -114,9 +115,9 @@ describe('PluginChatBridge.buildTools', () => {
       JSON.parse(await (bridge.buildTools(user, [fakeProvider] as never[], cards as never, language)[0] as any).invoke({}));
     expect(await call('zh')).toEqual(result);
     expect(await call('zh')).toEqual({
-      ...result, cardNotShown: '一条回复最多显示 3 张卡片，这一张没有显示出来，用户看不到。把这次的内容写进你的回复里。',
+      ...result, cardNotShown: '一条回复最多显示 3 张卡片，这一张没有显示出来，用户看不到。结果里说内容已经在卡片上、不用重复的，这次不算：把这次的内容全部写进你的回复里。',
     });
-    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. Put this result in your reply.");
+    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. If this result says the text is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.");
   });
 
   it('运行时抛错时返回带 error 字段的 JSON，原因是错误的 message', async () => {
