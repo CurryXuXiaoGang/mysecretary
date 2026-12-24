@@ -43,9 +43,11 @@ function Bubble({ message }: { message: Message }) {
   );
 }
 
-export function Chat({ context, hint }: { context?: Context; hint: string }) {
+type Draft = [string, (value: string) => void];
+export function Chat({ context, hint, draft: kept }: { context?: Context; hint: string; draft?: Draft }) {
   const chat = useChat();
-  const [draft, setDraft] = useState('');
+  const own = useState('');
+  const [draft, setDraft] = kept ?? own;
   const [warning, setWarning] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置

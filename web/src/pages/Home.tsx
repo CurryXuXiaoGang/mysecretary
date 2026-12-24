@@ -28,10 +28,9 @@ export function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
   useEffect(() => { saved = { ...view, userId: user.id }; }, [view, user.id]);
   const { tab, date = todayKey() } = view;
   const { open } = useChat();
+  const draft = useState(''); // 放在这里，聊天框卸载后草稿还在
   useEffect(() => { void open(user); }, [open, user]);
 
-  const calendar = <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d }))} /></div>;
-  const chat = <Chat context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} />;
   return (
     <div className="app">
       <header className="bar row between">
@@ -47,7 +46,15 @@ export function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           ))}
         </nav>
       )}
-      <div className="cols">{wide ? <>{calendar}{chat}</> : tab === 'chat' ? chat : calendar}</div>
+      {/* 两栏各占固定位置，跨过 900 像素时不重建 */}
+      <div className="cols">
+        {(wide || tab === 'calendar') && (
+          <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d }))} /></div>
+        )}
+        {(wide || tab === 'chat') && (
+          <Chat context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
+        )}
+      </div>
     </div>
   );
 }

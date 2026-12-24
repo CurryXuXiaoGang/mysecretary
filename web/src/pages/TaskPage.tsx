@@ -35,14 +35,14 @@ function Detail({ id, user }: { id: string; user: User }) {
   useEffect(() => { if (replies) void detail.reload(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const task = detail.data && !detail.data.error ? detail.data : null;
-  const { done, deleted, error, toggle, remove } = useTaskActions(task, detail.reload, back);
+  const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, detail.reload, back);
   const ancestors = (task?.ancestors ?? []).map(normalize).filter((a) => a.id !== task?.id);
   return (
     <div className="app page">
       <header className="bar row">
         <button aria-label={t('back')} onClick={back}>‹</button>
         <h2 className="grow">{t('detailTitle')}</h2>
-        {task?.level === 4 && !deleted && <button onClick={remove}>{t('remove')}</button>}
+        {task?.level === 4 && !deleted && <button disabled={pending} onClick={remove}>{t('remove')}</button>}
       </header>
       <div className="detail">
         {detail.error && <p className="error">{detail.error} <button onClick={() => detail.reload()}>{t('retry')}</button></p>}
@@ -58,7 +58,7 @@ function Detail({ id, user }: { id: string; user: User }) {
             )}
             <div className="card">
               <div className="row">
-                <TaskCheckbox task={task} done={done} onToggle={toggle} />
+                <TaskCheckbox task={task} done={done} disabled={pending} onToggle={toggle} />
                 <h2 className={task.status === 3 || (task.level === 4 && done) ? 'grow struck' : 'grow'}>{task.title}</h2>
               </div>
               <div>{when(task.level === 4 && task.status !== 3 ? { ...task, status: done ? 2 : 1 } : task)}</div>

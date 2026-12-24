@@ -31,6 +31,8 @@ function deferred() {
 }
 
 let wide: boolean;
+let mediaListeners: Set<() => void>;
+const resizeTo = async (value: boolean) => { wide = value; await act(async () => mediaListeners.forEach((f) => f())); };
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 24, 8));
@@ -40,7 +42,12 @@ beforeEach(() => {
   tasks = [task()];
   marks = { '2026-12-24': 1 };
   override = () => undefined;
-  vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }));
+  mediaListeners = new Set();
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return wide; },
+    addEventListener: (_: string, f: () => void) => mediaListeners.add(f),
+    removeEventListener: (_: string, f: () => void) => mediaListeners.delete(f),
+  }));
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
     const special = override(url, init);
@@ -332,5 +339,107 @@ describe('聊天框大小变化', () => {
     fireEvent.scroll(msgs);
     act(() => resized());
     expect(msgs.scrollTop).toBe(500);
+  });
+});
+
+describe('重取和操作失败', () => {
+  const failGets = (part: string): Handler => (url, init) => (init.method === 'GET' && url.includes(part) ? fail() : undefined);
+  const alerts = () => screen.queryByText('服务器开小差了');
+
+  it('当天任务重取失败：保留旧内容并给出原因和重试', async () => {
+    await show();
+    override = failGets('date=');
+    await say('加一个');
+    expect(screen.getByText('部门周会')).toBeTruthy();
+    expect(alerts()).toBeTruthy();
+    override = () => undefined;
+    await click(screen.getByRole('button', { name: '重试' }));
+    expect(alerts()).toBeNull();
+  });
+
+  it('原来是空的，重取失败后不再说暂无安排', async () => {
+    tasks = [];
+    await show();
+    override = failGets('date=');
+    await say('加一个');
+    expect(alerts()).toBeTruthy();
+    expect(screen.queryByText(/暂无安排/)).toBeNull();
+  });
+
+  it('打点取不到也给出原因和重试', async () => {
+    override = failGets('calendar-marks');
+    await show();
+    expect(alerts()).toBeTruthy();
+    override = () => undefined;
+    await click(screen.getByRole('button', { name: '重试' }));
+    expect(alerts()).toBeNull();
+    expect(screen.getByRole('button', { name: '24' }).className).toContain('marked');
+  });
+
+  it('详情重取失败：保留内容并给出原因和重试', async () => {
+    await show('/task/1');
+    override = failGets('/api/tasks/1');
+    await say('改一下');
+    expect(screen.getByText('部门周会')).toBeTruthy();
+    expect(alerts()).toBeTruthy();
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+  });
+
+  it('请求在途时勾选框和删除不可点', async () => {
+    const patch = deferred();
+    override = (_, init) => (init.method === 'PATCH' ? patch.promise : undefined);
+    await show();
+    await click(box());
+    expect(box().disabled).toBe(true);
+    expect((remove() as HTMLButtonElement).disabled).toBe(true);
+    await patch.resolve(json({}));
+    expect(box().disabled).toBe(false);
+    expect((remove() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('第二次操作失败时退回上一次成功的状态', async () => {
+    await show();
+    override = failGets('/tasks');
+    await click(box()); // 成功，重取失败，仍显示已完成
+    override = (url, init) => (init.method === 'PATCH' || url.includes('/tasks') && init.method === 'GET' ? fail() : undefined);
+    await click(box());
+    expect(box().checked).toBe(true);
+  });
+
+  it('操作失败后重取一次；数据没变时提示保留，数据变了提示消失', async () => {
+    override = (_, init) => (init.method === 'PATCH' ? json({ message: '没改成' }, 500) : undefined);
+    await show();
+    const before = calls('GET', 'date=').length;
+    await click(box());
+    expect(calls('GET', 'date=').length).toBe(before + 1);
+    expect(screen.getByText('没改成')).toBeTruthy();
+    tasks = [task({ status: 2 })];
+    await say('帮我勾掉');
+    expect(screen.queryByText('没改成')).toBeNull();
+    expect(box().checked).toBe(true);
+  });
+});
+
+describe('聊天草稿', () => {
+  const input = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+  const type = (value: string) => fireEvent.change(input(), { target: { value } });
+
+  it('跨过 900 像素时保留', async () => {
+    wide = false;
+    await show();
+    type('写到一半');
+    await resizeTo(true);
+    expect(input().value).toBe('写到一半');
+    await resizeTo(false);
+    expect(input().value).toBe('写到一半');
+  });
+
+  it('窄屏切标签后保留', async () => {
+    wide = false;
+    await show();
+    type('写到一半');
+    await click(screen.getByRole('button', { name: '日历' }));
+    await click(screen.getByRole('button', { name: '聊天' }));
+    expect(input().value).toBe('写到一半');
   });
 });

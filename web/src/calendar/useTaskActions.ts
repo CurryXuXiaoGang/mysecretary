@@ -8,7 +8,8 @@ type Change = 'done' | 'open' | 'deleted';
 export function useTaskActions(task: Task | null, onChange: () => unknown, onDeleted?: () => void) {
   // base 为空表示请求在途；请求成功后记下当时的任务对象，重取到新对象之前一直按 next 显示
   const [local, setLocal] = useState<{ next: Change; base?: Task | null }>();
-  const [error, setError] = useState('');
+  // of 是出错时的任务内容：重取到不一样的内容后提示就过时了
+  const [failure, setFailure] = useState<{ message: string; of: string }>();
   const latest = useRef(task);
   useLayoutEffect(() => { latest.current = task; });
   const busy = useRef(false);
@@ -24,15 +25,19 @@ export function useTaskActions(task: Task | null, onChange: () => unknown, onDel
   const run = async (next: Change, call: () => Promise<unknown>) => {
     if (busy.current) return;
     busy.current = true;
+    const previous = local;
     setLocal({ next });
-    setError('');
+    setFailure(undefined);
     try {
       await call();
     } catch (e) {
       if (!(next === 'deleted' && e instanceof ApiError && e.code === 'task_not_found')) {
         busy.current = false;
-        setLocal(undefined);
-        return setError((e as Error).message);
+        setLocal(previous);
+        setFailure({ message: (e as Error).message, of: JSON.stringify(latest.current) });
+        // 失败也重取：请求可能已经在服务端生效
+        await onChange();
+        return;
       }
     }
     busy.current = false;
@@ -45,7 +50,8 @@ export function useTaskActions(task: Task | null, onChange: () => unknown, onDel
   return {
     done,
     deleted: shown === 'deleted',
-    error,
+    pending: local !== undefined && local.base === undefined,
+    error: failure && failure.of === JSON.stringify(task) ? failure.message : '',
     toggle: () => run(done ? 'open' : 'done', () => api(`/tasks/${task!.id}/completion`, 'PATCH', { completed: !done })),
     remove: () => run('deleted', () => api(`/tasks/${task!.id}`, 'DELETE')),
   };

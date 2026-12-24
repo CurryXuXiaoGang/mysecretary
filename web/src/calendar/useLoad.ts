@@ -1,4 +1,4 @@
-// 换地址清空；同一地址重取失败时保留旧内容。path 为 null 时不取
+// 换地址清空；同一地址重取失败时保留旧内容并记下原因。path 为 null 时不取
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '../api';
 
@@ -16,7 +16,7 @@ export function useLoad<T>(path: string | null) {
       if (request === latest.current) setState({ path, data });
     } catch (e) {
       if (request === latest.current) {
-        setState((s) => (s.path === path && s.data !== undefined ? s : { path, error: (e as Error).message }));
+        setState((s) => ({ path, data: s.path === path ? s.data : undefined, error: (e as Error).message }));
       }
     }
   }, [path]);

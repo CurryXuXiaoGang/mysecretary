@@ -9,13 +9,13 @@ import { useLoad } from './useLoad';
 import { useTaskActions } from './useTaskActions';
 
 export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknown }) {
-  const { done, deleted, error, toggle, remove } = useTaskActions(task, onChange);
+  const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, onChange);
   if (deleted) return null;
   const meta = [task.startTime && hm(task.startTime), task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
     task.status === 3 && t('cancelled')].filter(Boolean).join(' · ');
   return (
     <div className="card row">
-      <TaskCheckbox task={task} done={done} onToggle={toggle} />
+      <TaskCheckbox task={task} done={done} disabled={pending} onToggle={toggle} />
       <div className="grow">
         <Link className="title" to={`/task/${task.id}`}>
           <div className={done || task.status === 3 ? 'struck' : ''}>{task.title}</div>
@@ -23,7 +23,7 @@ export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknow
         </Link>
         {error && <div className="error">{error}</div>}
       </div>
-      <button onClick={remove}>{t('remove')}</button>
+      <button disabled={pending} onClick={remove}>{t('remove')}</button>
     </div>
   );
 }
@@ -40,6 +40,7 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
   const move = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const tasks = day.data?.tasks ?? [];
+  const error = day.error ?? marks.error;
   return (
     <>
       <div className="row between">
@@ -62,8 +63,8 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
         <h2>{date === todayKey() ? t('today') : new Date(`${date}T00:00:00`).toLocaleDateString(locale, { month: 'short', day: 'numeric' })}</h2>
         {tasks.length > 0 && <span className="weak">{t('progress', { done: tasks.filter((x) => x.status === 2).length, total: tasks.length })}</span>}
       </div>
-      {day.error && <p className="error">{day.error} <button onClick={refresh}>{t('retry')}</button></p>}
-      {day.data && !tasks.length && <p className="weak">{t('empty')} · {t('emptyHint')}</p>}
+      {error && <p className="error">{error} <button onClick={refresh}>{t('retry')}</button></p>}
+      {day.data && !day.error && !tasks.length && <p className="weak">{t('empty')} · {t('emptyHint')}</p>}
       {!day.data && !day.error && <p className="weak">{t('loading')}</p>}
       {tasks.map((task) => <TaskRow key={task.id} task={task} onChange={refresh} />)}
     </>
