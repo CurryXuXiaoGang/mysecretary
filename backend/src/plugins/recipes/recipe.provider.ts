@@ -15,6 +15,7 @@ import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
 import type { RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
 import { RecipeRecordError } from './recipe-records.service';
+import { latestOf, numbersOf, sumOf } from './recipe-stats';
 import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
@@ -190,27 +191,24 @@ export class RecipeProvider implements PluginProvider {
             const today = dateToCN(ctx.now, ctx.timezone);
             const days = typeof args['days'] === 'number' ? args['days'] : RECIPE_LIMITS.recentDefaultDays;
             const fromDay = subDays(today, days - 1);
-            const records = await book.recent(fromDay, LIST_LIMIT);
+            // 条数和合计按这几天的全部记录算，列出来的才限 50 条
+            const records = await book.recent(fromDay, RECIPE_LIMITS.records);
             const numberFields = pkg.record!.fields.filter(f => f.type === 'number');
+            const sumFields = numberFields.filter(f => f.agg !== 'latest');
+            const latestFields = numberFields.filter(f => f.agg === 'latest');
 
-            // Per-day aggregation
-            const dayMap = new Map<string, { count: number; sums: Record<string, number> }>();
-            for (const rec of records) {
-              if (!dayMap.has(rec.day)) {
-                dayMap.set(rec.day, { count: 0, sums: {} });
-              }
-              const entry = dayMap.get(rec.day)!;
-              entry.count++;
-              for (const f of numberFields) {
-                const v = Number(rec.data[f.key] ?? 0);
-                entry.sums[f.label] = (entry.sums[f.label] ?? 0) + v;
-              }
-            }
-            const daysArr = Array.from(dayMap.entries())
-              .map(([day, { count, sums }]) => ({ day, count, sums }))
-              .sort((a, b) => b.day.localeCompare(a.day));
+            const daysArr = [...new Set(records.map(r => r.day))].map(day => {
+              const ofDay = records.filter(r => r.day === day);
+              return {
+                day,
+                count: ofDay.length,
+                ...(sumFields.length > 0 ? { sums: numbersOf(sumFields, ofDay, sumOf) } : {}),
+                ...(latestFields.length > 0 ? { latest: numbersOf(latestFields, ofDay, latestOf) } : {}),
+              };
+            });
+            const totals = numbersOf(sumFields, records, sumOf);
 
-            const recordsOut = records.map(r => ({
+            const recordsOut = records.slice(0, LIST_LIMIT).map(r => ({
               day: r.day,
               values: dataToLabels(r.data, pkg.record!.fields),
             }));
@@ -222,14 +220,15 @@ export class RecipeProvider implements PluginProvider {
                 blocks: [{ type: 'text', text: t('recipe.recent.none', {}, ctx.language) }],
               });
             } else {
-              const items = daysArr.slice(0, 7).map(({ day, count, sums }) => {
-                const sumParts = numberFields
-                  .filter(f => sums[f.label] !== undefined)
-                  .map(f => ` · ${f.label} ${sums[f.label]}${f.unit ?? ''}`)
+              const items = daysArr.slice(0, 7).map(({ day, count, sums, latest }) => {
+                const numbers: Record<string, number> = { ...sums, ...latest };
+                const parts = numberFields
+                  .filter(f => numbers[f.label] !== undefined)
+                  .map(f => ` · ${f.label} ${numbers[f.label]}${f.unit ?? ''}`)
                   .join('');
                 return {
                   title: day.slice(5),
-                  body: t('recipe.recent.day', { count }, ctx.language) + sumParts,
+                  body: t('recipe.recent.day', { count }, ctx.language) + parts,
                 };
               });
               card = validateChatCard({
@@ -240,7 +239,10 @@ export class RecipeProvider implements PluginProvider {
               });
             }
 
-            return { result: { days: daysArr, records: recordsOut }, card };
+            return {
+              result: { days: daysArr, ...(Object.keys(totals).length > 0 ? { totals } : {}), records: recordsOut },
+              card,
+            };
           },
         });
       } else if (action === 'ask_model') {

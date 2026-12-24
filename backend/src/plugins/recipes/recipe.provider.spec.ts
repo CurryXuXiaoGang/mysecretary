@@ -1,5 +1,6 @@
 // backend/src/plugins/recipes/recipe.provider.spec.ts
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
 import { validateChatCard, validatePage } from '../plugin-output';
@@ -9,9 +10,16 @@ import {
 } from './recipe.provider';
 import type { RecipePackage, RecipeField } from './recipe-package';
 import type { RecipeRecordBook, RecipeRecord } from './recipe-records.service';
-import { RecipeRecordError } from './recipe-records.service';
+import { RecipeRecordError, RecipeRecordsService } from './recipe-records.service';
+import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { PluginRecord } from './entities/plugin-record.entity';
+import { PluginDailyContent } from './entities/plugin-daily-content.entity';
 import type { PluginUserContext } from '../plugin.types';
 import type { Language } from '../../i18n/language';
+
+// 要真的连库的用例用它；本机没有库时这些用例跳过
+const ds: DataSource | null = await createTestDataSource([PluginRecord, PluginDailyContent]);
+afterAll(async () => { await destroyTestDataSource(ds); });
 
 // ─── 内存记录本 ────────────────────────────────────────────────────────────────
 
@@ -327,6 +335,70 @@ describe('Scenario: 看最近', () => {
     const validated = validateChatCard(card);
     const textBlock = validated.blocks.find(b => b.type === 'text') as any;
     expect(textBlock.text).toContain('这几天没有记录');
+  });
+});
+
+describe('看最近：数字怎么算', () => {
+  const recentOf = (p: RecipeProvider, args: Record<string, unknown> = {}) =>
+    p.capabilities.find(c => c.name === 'show_recent')!.invoke(makeCtx(), args) as Promise<{ result: any; card: any }>;
+
+  it('Scenario 只看最近一次的数字不加起来：给当天最后一次，也没有总数', async () => {
+    const weightPkg: RecipePackage = {
+      ...waterPkg, name: '体重记录',
+      record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }] },
+    };
+    const [p, book] = makeProvider(weightPkg);
+    await book.add('2026-12-22', { f1: 62.5 }, weightPkg.record!.fields, 'zh');   // 昨天早上
+    await book.add('2026-12-22', { f1: 63 }, weightPkg.record!.fields, 'zh');     // 昨天晚上
+    const { result, card } = await recentOf(p);
+    expect(result.days).toEqual([{ day: '2026-12-22', count: 2, latest: { 体重: 63 } }]);
+    expect(result.totals).toBeUndefined();
+    expect(card.blocks[0].items).toEqual([{ title: '12-22', body: '2 条 · 体重 63公斤' }]);
+  });
+
+  it('加起来的给每天合计和这几天的总数；没填这个数字的那天不写它；小数相加不带尾巴', async () => {
+    const pkg: RecipePackage = { ...waterPkg, record: { fields: [
+      { key: 'f1', label: '金额', type: 'number', unit: '元', agg: 'sum' }, { key: 'f2', label: '备注', type: 'text' },
+    ] } };
+    const [p, book] = makeProvider(pkg);
+    await book.add('2026-12-21', { f2: '只写了备注' }, pkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f1: 12.9 }, pkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f1: 8.8 }, pkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p);
+    expect(result.days).toEqual([
+      { day: '2026-12-22', count: 2, sums: { 金额: 21.7 } },
+      { day: '2026-12-21', count: 1, sums: {} },
+    ]);
+    expect(result.totals).toEqual({ 金额: 21.7 });
+    expect(card.blocks[0].items.map((i: any) => i.body)).toEqual(['2 条 · 金额 21.7元', '1 条']);
+  });
+
+  it('卡片最多 7 天，最后一句是点"打开插件"看全部', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: 1 }, waterPkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p, { days: 31 });
+    expect(result.days).toHaveLength(14);
+    expect(card.blocks[0].items).toHaveLength(7);
+    expect(card.blocks[1]).toEqual({ type: 'text', text: '点"打开插件"看全部' });
+  });
+});
+
+describe.skipIf(!ds)('看最近（真的连库）', () => {
+  it('Scenario 记得多的时候合计也是全的：60 条都算进合计，列出来的最多 50 条', async () => {
+    await ds!.query('TRUNCATE plugin_records RESTART IDENTITY');
+    await ds!.query(
+      `INSERT INTO plugin_records (user_id, plugin_id, day, data)
+       SELECT 1, 'u-test0001', '2026-12-22'::date - (i % 3), '{"f1": 1}' FROM generate_series(1, 60) i`,
+    );
+    const p = new RecipeProvider('u-test0001', '1', waterPkg, new Date('2026-12-01T00:00:00Z'), {
+      records: new RecipeRecordsService(ds!), credits: makeCredits(), model: makeModel(''),
+    } as unknown as RecipeDeps);
+    const { result } = await p.capabilities.find(c => c.name === 'show_recent')!.invoke(makeCtx({ userId: '1' }), {}) as { result: any };
+    expect(result.totals).toEqual({ 杯数: 60 });
+    expect(result.days.map((d: any) => [d.day, d.count, d.sums])).toEqual([
+      ['2026-12-22', 20, { 杯数: 20 }], ['2026-12-21', 20, { 杯数: 20 }], ['2026-12-20', 20, { 杯数: 20 }],
+    ]);
+    expect(result.records).toHaveLength(50);
   });
 });
 
