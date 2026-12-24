@@ -4,7 +4,7 @@ import { t } from '../i18n/messages';
 import type { PluginChatCard, PluginPage } from './plugin-output';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
 import type { RECIPE_LIMITS } from './recipes/recipe-package';
-import type { RecipeTemplate } from './recipes/recipe-templates';
+import type { RecipePurpose } from './recipes/recipe-purposes';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
@@ -91,10 +91,10 @@ export interface RecipePreviewDto {
   examples: string[];
 }
 
-/** GET /plugins/builder：能不能建、模板、颜色和上限（上限只在后端定义一处，表单从这里取） */
+/** GET /plugins/builder：能不能建、四类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */
 export interface BuilderInfoDto {
   canCreate: boolean;
-  templates: RecipeTemplate[];
+  purposes: RecipePurpose[];
   colors: readonly string[];
   limits: typeof RECIPE_LIMITS;
 }
