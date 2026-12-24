@@ -283,6 +283,10 @@ git commit -m "语音输入：识别文字超过 4 行时，输入框自动滚�
       expectInputAtEnd(tester);
       await gesture.moveBy(const Offset(0, -120));
       await advance(tester);
+      // 先拖回最上面。不拖的话，文字变短时输入框会自己收到末尾，取消后没滚也测不出来
+      await tester.drag(input, const Offset(0, 300));
+      await advance(tester);
+      expect(inputScroll(tester).pixels, 0);
       await gesture.up();
       await advance(tester, 2);
 
