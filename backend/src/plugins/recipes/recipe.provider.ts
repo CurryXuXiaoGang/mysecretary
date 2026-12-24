@@ -302,9 +302,11 @@ export class RecipeProvider implements PluginProvider {
             }
             const suggestions = parseSuggestions(output.text, today);
             await deps.credits.consume(ctx.userId, output.outputTokens);
-            if (suggestions.length === 0) {
-              return { result: { suggestions: [], note: t('recipe.suggest.none', {}, ctx.language) } };
-            }
+            const note = [
+              t(suggestions.length > 0 ? 'recipe.suggest.note' : 'recipe.suggest.none', {}, ctx.language),
+              ...(stored.length > LIST_LIMIT ? [t('recipe.suggest.more', { max: LIST_LIMIT }, ctx.language)] : []),
+            ].join(ctx.language === 'zh' ? '；' : '. ');
+            if (suggestions.length === 0) return { result: { suggestions, note } };
             const cardItems = suggestions.map(s => {
               const parts: string[] = [];
               if (s.date) parts.push(s.date);
@@ -313,10 +315,6 @@ export class RecipeProvider implements PluginProvider {
               return { title: s.title, body: parts.join(' · ') || undefined };
             });
             const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'card_list', items: cardItems }] });
-            const note = [
-              t('recipe.suggest.note', {}, ctx.language),
-              ...(stored.length > LIST_LIMIT ? [t('recipe.suggest.more', { max: LIST_LIMIT }, ctx.language)] : []),
-            ].join(ctx.language === 'zh' ? '；' : '. ');
             return { result: { suggestions, note }, card };
           },
         });

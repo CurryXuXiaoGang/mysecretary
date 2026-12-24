@@ -476,10 +476,11 @@ describe('单独调用模型的输入', () => {
     expect(humanOf(model)).not.toContain('太早的');
   });
 
-  it('建议任务：带上还存着的全部记录，早就记下的也带；没超过 50 条时不提还有更早的', async () => {
+  it('建议任务：带上还存着的全部记录，早就记下的也带；正好 50 条时不提还有更早的', async () => {
     const model = suggestionModel();
     const [p, book] = makeProvider(inboxPkg, { model } as any);
     await book.add('2026-10-01', { f1: '两个多月前记的' }, inboxPkg.record!.fields, 'zh');
+    for (let i = 2; i <= 50; i++) await book.add('2026-12-23', { f1: `第${i}件` }, inboxPkg.record!.fields, 'zh');
     const { result } = await p.capabilities[0].invoke(makeCtx(), { material: '整理一下' });
     expect(humanOf(model)).toContain('两个多月前记的');
     expect((result as any).note).not.toContain('更早');
@@ -493,6 +494,13 @@ describe('单独调用模型的输入', () => {
     expect(humanOf(model)).toContain('第51件');
     expect(humanOf(model)).not.toContain('"第1件"');
     expect((result as any).note).toContain('只带了最近 50 条，还有更早的没列进来，告诉用户');
+  });
+
+  it('建议任务：存了 51 条、这次一条建议都没给出时，也说明还有更早的没列进来', async () => {
+    const [p, book] = makeProvider(inboxPkg, { model: makeModel('没有要做的事', 100) } as any);
+    for (let i = 1; i <= 51; i++) await book.add('2026-12-23', { f1: `第${i}件` }, inboxPkg.record!.fields, 'zh');
+    const { result } = await p.capabilities[0].invoke(makeCtx(), { material: '整理一下' });
+    expect(result).toEqual({ suggestions: [], note: '没有给出建议；只带了最近 50 条，还有更早的没列进来，告诉用户' });
   });
 });
 
