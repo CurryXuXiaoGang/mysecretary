@@ -27,7 +27,7 @@
 
 ## 5. 前端：数据和卡片
 
-- [ ] 5.1 模型和接口：`BuilderInfo.purposes`、场合、`agg`、`TextBlock.copyable`；`ApiService` 加试写，预览换成场合；没有 `purposes` 时按不能新建处理。验证：`cd frontend && flutter test test/plugin_models_test.dart test/plugin_api_test.dart` 新增用例通过——不认识的用途、场合跳过不报错
+- [x] 5.1 模型和接口：`BuilderInfo.purposes`、场合、`agg`、`TextBlock.copyable`；`ApiService` 加试写，预览换成场合；没有 `purposes` 时按不能新建处理。验证：`cd frontend && flutter test test/plugin_models_test.dart test/plugin_api_test.dart` 新增用例通过——不认识的用途、场合跳过不报错
 - [ ] 5.2 复制：聊天卡片和插件页里带标记的文字下方显示"复制"，点了提示"已复制"（用 `add-copy-actions` 的 `copyTextWithToast` 和文字键）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart` 新增用例通过——规格「复制一段文字」「没有标明的文字」；对照 design.md 线框 [F2] 编号 3
 
 ## 6. 前端：新建和编辑插件

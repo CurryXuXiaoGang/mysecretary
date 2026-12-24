@@ -408,39 +408,143 @@ void main() {
     });
   });
 
+  group('RecipeDraft：数字怎么汇总、什么时候用', () {
+    RecipeDraft weight({String? agg, String when = ''}) => RecipeDraft.fromJson({
+          'name': '体重记录', 'icon': {'glyph': '重', 'color': '#2563EB'}, 'intro': '…',
+          'record': {'fields': [
+            {'key': 'f1', 'label': '体重', 'type': 'number', 'unit': '公斤', if (agg != null) 'agg': agg},
+          ]},
+          'abilities': [{'action': 'add_record', if (when.isNotEmpty) 'when': when, 'example': '今天早上 62.5 公斤'}],
+        });
+    Map<String, dynamic> fieldOf(RecipeDraft d) => ((d.toJson()['record'] as Map)['fields'] as List).first as Map<String, dynamic>;
+    Map<String, dynamic> abilityOf(RecipeDraft d) => (d.toJson()['abilities'] as List).first as Map<String, dynamic>;
+
+    test('只看最近一次：读得出、发得回；没标明的旧插件包是加起来', () {
+      expect(weight(agg: 'latest').fields.first.latestOnly, isTrue);
+      expect(fieldOf(weight(agg: 'latest'))['agg'], 'latest');
+      expect(weight().fields.first.latestOnly, isFalse);
+      expect(weight(agg: 'sum').fields.first.latestOnly, isFalse);
+      expect(fieldOf(weight()).containsKey('agg'), isFalse, reason: '不写就是加起来');
+    });
+
+    test('改成别的类型后不带这个标记', () {
+      final draft = weight(agg: 'latest')..fields.first.type = RecipeFieldType.text;
+      expect(fieldOf(draft), {'key': 'f1', 'label': '体重', 'type': 'text'});
+    });
+
+    test('没有"什么时候用"时不发，后端按例句生成；用户自己写过的照发', () {
+      expect(abilityOf(weight()), {'action': 'add_record', 'example': '今天早上 62.5 公斤'});
+      expect(abilityOf(weight(when: '用户说体重时'))['when'], '用户说体重时');
+    });
+
+    test('copy：改了副本，原来的不变', () {
+      final original = weight();
+      final copy = original.copy()
+        ..name = '改过'
+        ..fields.first.label = '改过'
+        ..abilities.first.example = '改过';
+      expect([original.name, original.fields.first.label, original.abilities.first.example], ['体重记录', '体重', '今天早上 62.5 公斤']);
+      expect(copy.fields.first.key, 'f1');
+    });
+  });
+
   // ─── BuilderInfo ─────────────────────────────────────────────────────────────
 
   group('BuilderInfo', () {
-    test('fromJson 解析 canCreate、模板列表、颜色、限制', () {
+    Map<String, dynamic> purpose(String id) => {
+          'id': id, 'title': '记东西，回头看', 'description': '你说一句，它记下来', 'glyph': '记', 'color': '#2563EB',
+          'examples': [
+            {
+              'id': 'water', 'label': '喝水', 'sample': '',
+              'draft': {
+                'name': '喝水记录', 'icon': {'glyph': '水', 'color': '#2563EB'}, 'intro': '…', 'abilities': [],
+              },
+            },
+          ],
+        };
+
+    test('fromJson 解析 canCreate、用途和例子、颜色、限制', () {
       final info = BuilderInfo.fromJson({
         'canCreate': true,
-        'templates': [
-          {
-            'id': 'checkin', 'title': '打卡本', 'description': '每天打个卡',
-            'draft': {
-              'name': '', 'icon': {'glyph': '', 'color': '#7C3AED'}, 'intro': '', 'abilities': [],
-            },
-          },
-        ],
+        'purposes': [purpose('log')],
         'colors': ['#7C3AED', '#2563EB'],
         'limits': {'name': 12, 'fields': 6},
       });
-      expect(info.canCreate,             isTrue);
-      expect(info.templates.length,      1);
-      expect(info.templates.first.id,    'checkin');
-      expect(info.templates.first.title, '打卡本');
-      expect(info.colors,                ['#7C3AED', '#2563EB']);
-      expect(info.limits['name'],        12);
+      expect(info.canCreate, isTrue);
+      final log = info.purposes.single;
+      expect([log.kind, log.title, log.description, log.glyph, log.color], [PurposeKind.log, '记东西，回头看', '你说一句，它记下来', '记', '#2563EB']);
+      expect([log.examples.single.id, log.examples.single.label, log.examples.single.sample], ['water', '喝水', '']);
+      expect(log.examples.single.draft.name, '喝水记录');
+      expect(info.colors, ['#7C3AED', '#2563EB']);
+      expect(info.limits['name'], 12);
+    });
+
+    test('Scenario App 不认识的用途：跳过，不报错', () {
+      final info = BuilderInfo.fromJson({
+        'canCreate': true,
+        'purposes': [{'id': 'remind', 'schedule': '以后才有的东西'}, purpose('write'), purpose('inbox')],
+        'colors': <String>[], 'limits': <String, int>{},
+      });
+      expect(info.purposes.map((p) => p.kind), [PurposeKind.write, PurposeKind.inbox]);
+    });
+
+    test('旧后端没有 purposes：按不能新建处理', () {
+      final info = BuilderInfo.fromJson({
+        'canCreate': true, 'templates': [], 'colors': <String>[], 'limits': <String, int>{},
+      });
+      expect(info.canCreate, isFalse);
+      expect(info.purposes, isEmpty);
     });
 
     test('limits 值为 double 时解析为 int', () {
       final info = BuilderInfo.fromJson({
-        'canCreate': true,
-        'templates': [],
-        'colors':    <String>[],
-        'limits':    {'name': 12.0},
+        'canCreate': true, 'purposes': [], 'colors': <String>[], 'limits': {'name': 12.0},
       });
       expect(info.limits['name'], 12);
+    });
+  });
+
+  // ─── 建好以后的样子 ───────────────────────────────────────────────────────────
+
+  group('RecipeScene', () {
+    final card = {'title': '喝水记录', 'blocks': [{'type': 'text', 'text': '已记下：杯数 2杯'}]};
+
+    test('四种场合都解析得出来', () {
+      final scenes = RecipeScene.listFromJson([
+        {'type': 'chat', 'say': '刚喝了两杯水', 'reply': '记好了', 'card': card, 'ai': false, 'alsoAsk': '这周喝了多少水'},
+        {'type': 'daily', 'card': card, 'ai': true},
+        {'type': 'page', 'blocks': [{'type': 'empty', 'title': '还没有记录'}]},
+        {'type': 'organize', 'say': '把收集箱整理一下', 'list': '整理出 2 条', 'agree': '都建', 'done': '建好了', 'card': card},
+      ]);
+      final chat = scenes[0] as ChatScene;
+      expect([chat.say, chat.reply, chat.ai, chat.alsoAsk], ['刚喝了两杯水', '记好了', false, '这周喝了多少水']);
+      expect((chat.card.blocks.single as TextBlock).text, '已记下：杯数 2杯');
+      expect((scenes[1] as DailyScene).ai, isTrue);
+      expect((scenes[2] as PageScene).blocks.single, isA<EmptyBlock>());
+      final organize = scenes[3] as OrganizeScene;
+      expect([organize.say, organize.list, organize.agree, organize.done], ['把收集箱整理一下', '整理出 2 条', '都建', '建好了']);
+      expect(organize.card, isNotNull);
+    });
+
+    test('没有例句、没有"也可以问"、没有卡片时是空的', () {
+      final scenes = RecipeScene.listFromJson([
+        {'type': 'chat', 'reply': '写好了', 'card': card, 'ai': true},
+        {'type': 'organize', 'list': '…', 'agree': '…', 'done': '…'},
+      ]);
+      expect((scenes[0] as ChatScene).say, isNull);
+      expect((scenes[0] as ChatScene).alsoAsk, isNull);
+      expect((scenes[1] as OrganizeScene).card, isNull);
+    });
+
+    test('不认识的场合跳过，不报错', () {
+      expect(RecipeScene.listFromJson([{'type': 'chart', 'points': 3}, {'type': 'daily', 'card': card, 'ai': false}]), [isA<DailyScene>()]);
+    });
+  });
+
+  group('TextBlock：能复制的文字', () {
+    test('带标记的能复制，没带的不能', () {
+      expect((PluginBlock.fromJson({'type': 'text', 'text': '周报', 'copyable': true}) as TextBlock).copyable, isTrue);
+      expect((PluginBlock.fromJson({'type': 'text', 'text': '已记下'}) as TextBlock).copyable, isFalse);
     });
   });
 

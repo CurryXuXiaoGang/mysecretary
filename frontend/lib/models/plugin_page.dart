@@ -87,7 +87,7 @@ sealed class PluginBlock {
     final type = json['type'] as String? ?? '';
     return switch (type) {
       'section' => SectionBlock(title: json['title'] as String? ?? ''),
-      'text' => TextBlock(text: json['text'] as String? ?? ''),
+      'text' => TextBlock(text: json['text'] as String? ?? '', copyable: json['copyable'] == true),
       'card_list' => CardListBlock(
           items: (json['items'] as List<dynamic>? ?? [])
               .map((e) => PluginCard.fromJson(e as Map<String, dynamic>))
@@ -123,7 +123,9 @@ final class SectionBlock extends PluginBlock {
 
 final class TextBlock extends PluginBlock {
   final String text;
-  const TextBlock({required this.text});
+  /// 下面显示"复制"（AI 写好的内容）
+  final bool copyable;
+  const TextBlock({required this.text, this.copyable = false});
 }
 
 final class CardListBlock extends PluginBlock {

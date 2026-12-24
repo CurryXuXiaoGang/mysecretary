@@ -1,6 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/services/api_error.dart';
+import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'support/fake_http.dart';
 
@@ -195,7 +196,7 @@ void main() {
   test('getPluginBuilder：GET /plugins/builder', () async {
     http.body = {
       'canCreate': true,
-      'templates': [],
+      'purposes':  [],
       'colors':    ['#7C3AED', '#2563EB'],
       'limits':    {'name': 12},
     };
@@ -246,6 +247,60 @@ void main() {
           .having((e) => e.issues.first.path,   'path',          'name')
           .having((e) => e.issues.first.reason, 'reason',        '名字要 1–12 个字符')),
     );
+  });
+
+  // ─── previewScenes 和 tryRecipe ─────────────────────────────────────────────
+
+  test('previewScenes：POST /plugins/mine/preview，返回按场合排好的样子', () async {
+    http.body = {
+      'scenes': [
+        {'type': 'daily', 'ai': false, 'card': {'title': '每日一句', 'blocks': [{'type': 'text', 'text': '先完成，再完美'}]}},
+        {'type': 'page', 'blocks': []},
+      ],
+    };
+    final scenes = await ApiService().previewScenes({'name': '每日一句'});
+    expect(http.requests.single.method, 'POST');
+    expect(http.requests.single.path, '/plugins/mine/preview');
+    expect(http.requests.single.data, {'name': '每日一句'});
+    expect(scenes.map((s) => s.runtimeType), [DailyScene, PageScene]);
+  });
+
+  test('previewScenes 400 时抛 RecipeInvalidException', () async {
+    http.statusOf = (_) => 400;
+    http.body = {'message': '还没写名字', 'issues': [{'path': 'name', 'reason': '还没写名字'}]};
+    await expectLater(
+      ApiService().previewScenes({'name': ''}),
+      throwsA(isA<RecipeInvalidException>().having((e) => e.issues.single.reason, 'reason', '还没写名字')),
+    );
+  });
+
+  test('tryRecipe：POST /plugins/mine/try，带要求和给的内容，返回写好的文字', () async {
+    http.body = {'text': '本周完成：登录页改版'};
+    final text = await ApiService().tryRecipe(daily: false, prompt: '写成三段', material: '改了登录页');
+    expect(http.requests.single.method, 'POST');
+    expect(http.requests.single.path, '/plugins/mine/try');
+    expect(http.requests.single.data, {'mode': 'write', 'prompt': '写成三段', 'material': '改了登录页'});
+    expect(text, '本周完成：登录页改版');
+  });
+
+  test('tryRecipe：每天现写的不带材料', () async {
+    http.body = {'text': '慢慢来'};
+    await ApiService().tryRecipe(daily: true, prompt: '写一句打气的话');
+    expect(http.requests.single.data, {'mode': 'daily', 'prompt': '写一句打气的话'});
+  });
+
+  test('tryRecipe：点数不够、没写出来时，errorMessageOf 取得到后端写的原因', () async {
+    for (final (status, message) in [(402, '点数不够，充值后才能让 AI 写'), (502, '这次没写出来，没有扣点。稍后再试')]) {
+      http.statusOf = (_) => status;
+      http.body = {'message': message, 'code': 'INSUFFICIENT_CREDITS'};
+      Object? err;
+      try {
+        await ApiService().tryRecipe(daily: true, prompt: '写一句');
+      } catch (e) {
+        err = e;
+      }
+      expect(errorMessageOf(err!), message);
+    }
   });
 
   // ─── createRecipe ────────────────────────────────────────────────────────────
