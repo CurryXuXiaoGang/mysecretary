@@ -203,6 +203,23 @@ describe.skipIf(!ds)('GET/PUT/DELETE /api/plugins/mine/:id（Task 6.3）', () =>
     expect(other.body.message).toBe('插件不存在');
   });
 
+  it('GET：按例句生成的"什么时候用"不带出来，自己写过的原样给；改了例句再存，"什么时候用"跟着变', async () => {
+    await start({ allowedUserIds: [userA] });
+    const draft = { ...WATER_DRAFT, abilities: [
+      { action: 'add_record', example: '刚喝了两杯水' },
+      { action: 'show_recent', when: '用户问最近喝了多少水时', example: '这周喝了多少水' },
+    ] };
+    const id = (await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(draft)).body.id as string;
+    const stored = async () => (await ds!.query('SELECT package FROM user_plugins WHERE id = $1', [id]))[0].package.abilities;
+    expect((await stored())[0].when).toBe('用户说类似"刚喝了两杯水"的话时');
+
+    const pkg = await loaded(id);
+    expect(pkg.abilities).toEqual(draft.abilities);
+
+    expect((await put(id, { ...pkg, abilities: [{ ...pkg.abilities[0], example: '喝了一杯水' }, pkg.abilities[1]] })).status).toBe(204);
+    expect((await stored()).map((a: { when: string }) => a.when)).toEqual(['用户说类似"喝了一杯水"的话时', '用户问最近喝了多少水时']);
+  });
+
   it('GET：读不出来的插件包也能取出来编辑，needsFix 为真', async () => {
     await start({ allowedUserIds: [userA] });
     const id = await insertRecipe(ds!, userA, { name: '坏了的' });

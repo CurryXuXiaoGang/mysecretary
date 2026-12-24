@@ -1,7 +1,7 @@
 ## 1. 插件包和数据库
 
 - [x] 1.1 迁移：新增 `backend/migrations/2026-12-25-plugin-daily-pool.sql`，给 `plugin_daily_content` 加可空列 `pool_pos integer`、`pool_round integer`，用 `ADD COLUMN IF NOT EXISTS`；实体同步。验证：`cd backend && ./node_modules/.bin/vitest run src/plugins/recipes/user-plugins.migration.spec.ts` 新增用例通过（真的连库）——两列存在，连续执行两次不报错，原有的行还在、两列为空
-- [ ] 1.2 插件包检查：数字字段可带 `agg`（`sum` / `latest`）；本事只有例句时生成"什么时候用"（中英文句式），两样都没有时不合格；所有文字去掉首尾空格；`GET /plugins/mine/:id` 返回前去掉按例句生成的"什么时候用"。验证：`vitest run src/plugins/recipes/recipe-package.spec.ts src/plugins/recipes/user-plugins.http.spec.ts` 通过——规格「只写了例句」「名字只有空格」；没有 `agg` 的旧插件包照常合格；用户自己写过的"什么时候用"原样返回
+- [x] 1.2 插件包检查：数字字段可带 `agg`（`sum` / `latest`）；本事只有例句时生成"什么时候用"（中英文句式），两样都没有时不合格；所有文字去掉首尾空格；`GET /plugins/mine/:id` 返回前去掉按例句生成的"什么时候用"。验证：`vitest run src/plugins/recipes/recipe-package.spec.ts src/plugins/recipes/user-plugins.http.spec.ts` 通过——规格「只写了例句」「名字只有空格」；没有 `agg` 的旧插件包照常合格；用户自己写过的"什么时候用"原样返回
 - [ ] 1.3 不合格原因换成大白话：`messages.ts` 的 `recipe.*` 中英文。验证：`recipe-package.spec.ts` 里逐条断言新文字；新增用例扫一遍 `recipe.*` 的全部文字，中文没有"内容池""提示词""记录本""插件页""模型"，英文没有 "pool"、"prompt"、"record book"、"plugin page"、"model"
 
 ## 2. 执行器

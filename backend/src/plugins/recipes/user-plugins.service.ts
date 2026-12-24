@@ -18,7 +18,7 @@ import type { PluginUserContext } from '../plugin.types';
 import { UserPlugin } from './entities/user-plugin.entity';
 import { PluginNotFoundError } from '../plugin-errors';
 import {
-  assignFieldKeys, checkRecipePackage, newRecipeId, RECIPE_LIMITS,
+  assignFieldKeys, checkRecipePackage, newRecipeId, RECIPE_LIMITS, withoutGeneratedWhen,
   type RecipeCheck, type RecipeField, type RecipeIssue, type RecipePackage,
 } from './recipe-package';
 import { RecipeProvider, type RecipeDeps } from './recipe.provider';
@@ -246,7 +246,7 @@ export class UserPluginsService {
     const row = await this.repo.findOneBy({ id, userId });
     if (!row) return null;
     const hasRecords = (await this.records.bookFor(userId, id).count()) > 0;
-    return { package: row.package, needsFix: !this.check(row).ok, hasRecords };
+    return { package: withoutGeneratedWhen(row.package), needsFix: !this.check(row).ok, hasRecords };
   }
 
   /** 保存修改：重新检查；有记录时按编辑规则锁字段；编号和安装状态不变；当天的每日缓存靠设置摘要自动作废，这里不删 */

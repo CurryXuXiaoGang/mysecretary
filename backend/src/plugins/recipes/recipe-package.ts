@@ -30,6 +30,8 @@ export interface RecipeField {
   label: string;
   type: RecipeFieldType;
   unit?: string;
+  /** 数字怎么汇总：加起来（不写就是它），或者只看最近一次 */
+  agg?: 'sum' | 'latest';
   options?: string[];
 }
 
@@ -78,41 +80,45 @@ const EN_GLYPH_RE = /^[A-Z]{1,2}$/;
 
 const FIELD_KEY_RE = /^f\d{1,2}$/;
 
+// 首尾空格在解析时就去掉，后面的长度、重名检查和存库的都是去掉之后的
+const trimmed = z.string().trim();
+
 // 只管"形状"（类型、枚举值）；长度、数量、互相依赖的规则在 checkRecipePackage 里逐条查，好给出具体原因
 const fieldSchema = z.object({
   key: z.string().optional(),
-  label: z.string(),
+  label: trimmed,
   type: z.enum(['text', 'number', 'boolean', 'choice']),
-  unit: z.string().optional(),
-  options: z.array(z.string()).optional(),
+  unit: trimmed.optional(),
+  agg: z.enum(['sum', 'latest']).optional(),
+  options: z.array(trimmed).optional(),
 });
 
 const abilitySchema = z.object({
   action: z.enum(['add_record', 'show_recent', 'ask_model', 'suggest_tasks']),
-  when: z.string(),
-  example: z.string().optional(),
-  prompt: z.string().optional(),
+  when: trimmed.optional(),
+  example: trimmed.optional(),
+  prompt: trimmed.optional(),
   recentDays: z.number().optional(),
 });
 
 const dailySchema = z.discriminatedUnion('source', [
-  z.object({ source: z.literal('pool'), pool: z.array(z.string()), order: z.enum(['sequential', 'random']) }),
-  z.object({ source: z.literal('model'), prompt: z.string() }),
+  z.object({ source: z.literal('pool'), pool: z.array(trimmed), order: z.enum(['sequential', 'random']) }),
+  z.object({ source: z.literal('model'), prompt: trimmed }),
   z.object({ source: z.literal('records_summary') }),
 ]);
 
 const pageSchema = z.discriminatedUnion('show', [
   z.object({ show: z.literal('records') }),
   z.object({ show: z.literal('pool') }),
-  z.object({ show: z.literal('text'), text: z.string() }),
+  z.object({ show: z.literal('text'), text: trimmed }),
 ]);
 
 const rawSchema = z.object({
   version: z.literal(1),
   language: z.enum(['zh', 'en']),
-  name: z.string(),
-  icon: z.object({ glyph: z.string(), color: z.string() }),
-  intro: z.string(),
+  name: trimmed,
+  icon: z.object({ glyph: trimmed, color: trimmed }),
+  intro: trimmed,
   record: z.object({ fields: z.array(fieldSchema) }).optional(),
   abilities: z.array(abilitySchema),
   daily: dailySchema.optional(),
@@ -121,6 +127,28 @@ const rawSchema = z.object({
 
 function msg(key: MessageKey, params: Record<string, string | number>, lang: Language): string {
   return t(key, params, lang);
+}
+
+// ─── "什么时候用" ──────────────────────────────────────────────────────────────
+
+/** 只写了例句时的"什么时候用"：句式只在后端有这一份，按插件包的语言 */
+export function whenFromExample(example: string, language: Language): string {
+  return language === 'zh' ? `用户说类似"${example}"的话时` : `When the user says e.g. "${example}"`;
+}
+
+/** 给表单看的插件包：按例句生成的"什么时候用"去掉，用户改了例句，保存时重新生成；自己写过的原样留着 */
+export function withoutGeneratedWhen(raw: unknown): unknown {
+  const abilities = (raw as { abilities?: unknown } | null)?.abilities;
+  if (!Array.isArray(abilities)) return raw;
+  return {
+    ...(raw as object),
+    abilities: abilities.map((a: Partial<RecipeAbility> | null) => {
+      const example = a?.example;
+      if (!example || !(['zh', 'en'] as const).some(lang => a.when === whenFromExample(example, lang))) return a;
+      const { when: _generated, ...rest } = a;
+      return rest;
+    }),
+  };
 }
 
 // ─── checkRecipePackage ───────────────────────────────────────────────────────
@@ -162,10 +190,14 @@ export function checkRecipePackage(
     });
   }
 
-  // name
-  if (data.name.length < 1 || data.name.length > RECIPE_LIMITS.name) {
-    addIssue('name', 'recipe.invalid.name', { max: RECIPE_LIMITS.name });
+  // 没填和太长分开说
+  function checkText(path: string, value: string, max: number, missing: MessageKey, tooLong: MessageKey): void {
+    if (!value) addIssue(path, missing);
+    else if (value.length > max) addIssue(path, tooLong, { max });
   }
+
+  // name
+  checkText('name', data.name, RECIPE_LIMITS.name, 'recipe.missing.name', 'recipe.invalid.name');
 
   // icon.glyph
   if (lang === 'zh' && !HAN_RE.test(data.icon.glyph)) {
@@ -246,11 +278,15 @@ export function checkRecipePackage(
       const a = data.abilities[i];
       const apath = `abilities.${i}`;
 
-      if (a.when.length < 1 || a.when.length > RECIPE_LIMITS.when) {
+      const when = a.when ?? '';
+      const ex = a.example ?? '';
+      // 两样至少要有一样；只有例句时"什么时候用"由例句生成，见下面整理插件包的地方
+      if (!when && !ex) {
+        addIssue(`${apath}.example`, 'recipe.missing.example');
+      }
+      if (when.length > RECIPE_LIMITS.when) {
         addIssue(`${apath}.when`, 'recipe.invalid.when', { max: RECIPE_LIMITS.when });
       }
-
-      const ex = a.example ?? '';
       if (ex.length > RECIPE_LIMITS.example) {
         addIssue(`${apath}.example`, 'recipe.invalid.example', { max: RECIPE_LIMITS.example });
       }
@@ -338,6 +374,7 @@ export function checkRecipePackage(
           label: f.label,
           type: f.type,
           ...(f.type === 'number' && f.unit ? { unit: f.unit } : {}),
+          ...(f.type === 'number' && f.agg ? { agg: f.agg } : {}),
           ...(f.type === 'choice' ? { options: f.options } : {}),
         })),
       }
@@ -347,7 +384,7 @@ export function checkRecipePackage(
     const usesPrompt = a.action === 'ask_model' || a.action === 'suggest_tasks';
     return {
       action: a.action,
-      when: a.when,
+      when: a.when || whenFromExample(a.example ?? '', lang),
       ...(a.example ? { example: a.example } : {}),
       ...(usesPrompt ? { prompt: a.prompt } : {}),
       ...(usesPrompt && a.recentDays ? { recentDays: a.recentDays } : {}),

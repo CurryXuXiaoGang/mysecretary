@@ -181,6 +181,9 @@ export const MESSAGES = {
     zh: '练习代号”{code}”在方案里不存在',
     en: 'Practice code “{code}” does not exist in the plan.',
   },
+  // ─── 自建插件：recipe.missing.* ────────────────────────────────────────────
+  'recipe.missing.name': { zh: '还没写名字', en: 'Add a name' },
+  'recipe.missing.example': { zh: '还没写跟秘书说的那句话', en: "Add what you'll say to your secretary" },
   // ─── 自建插件：recipe.invalid.* ────────────────────────────────────────────
   'recipe.invalid.format': { zh: '插件包格式不对', en: 'The plugin package is malformed' },
   'recipe.invalid.name': { zh: '名字要 1–{max} 个字符', en: 'Name must be 1–{max} characters' },

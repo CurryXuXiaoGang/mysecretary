@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  checkRecipePackage, assignFieldKeys, newRecipeId,
-  RECIPE_COLORS,
+  checkRecipePackage, assignFieldKeys, newRecipeId, whenFromExample, withoutGeneratedWhen,
+  RECIPE_COLORS, RECIPE_LIMITS,
 } from './recipe-package';
 import type { RecipePackage, RecipeFieldType } from './recipe-package';
 
@@ -94,24 +94,19 @@ describe('checkRecipePackage: 格式错误', () => {
 // ─── 名字规则 ─────────────────────────────────────────────────────────────────
 
 describe('checkRecipePackage: 名字', () => {
-  it('名字为空字符串 → recipe.invalid.name（zh）', () => {
+  it('名字为空字符串 → 原因说还没写名字（zh）', () => {
     const result = checkRecipePackage({ ...validZhPkg, name: '' }, 'zh', 'zh');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      const issue = result.issues.find(i => i.path === 'name');
-      expect(issue).toBeDefined();
-      expect(issue!.reason).toContain('12');
-    }
+    expect(result.issues).toEqual([{ path: 'name', reason: '还没写名字' }]);
   });
 
-  it('名字为空字符串 → recipe.invalid.name（en）', () => {
+  it('名字为空字符串 → 原因说还没写名字（en）', () => {
     const result = checkRecipePackage({ ...validZhPkg, name: '' }, 'zh', 'en');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      const issue = result.issues.find(i => i.path === 'name');
-      expect(issue!.reason).toContain('12');
-      expect(issue!.reason).toContain('1');
-    }
+    expect(result.issues).toEqual([{ path: 'name', reason: 'Add a name' }]);
+  });
+
+  it('Scenario 名字只有空格：不合格，原因指出名字没有填', () => {
+    const result = checkRecipePackage({ ...validZhPkg, name: '   ' }, 'zh', 'zh');
+    expect(result.issues).toEqual([{ path: 'name', reason: '还没写名字' }]);
   });
 
   // ── Scenario: 名字太长 ────────────────────────────────────────────────────
@@ -780,6 +775,113 @@ describe('checkRecipePackage：格式和整理', () => {
       ]);
       expect(result.pkg).not.toHaveProperty('extra');
     }
+  });
+});
+
+// ─── 只写例句、去空格、数字怎么汇总 ────────────────────────────────────────────
+
+describe('checkRecipePackage：只写例句', () => {
+  const check = (language: 'zh' | 'en', ability: Record<string, unknown>) => checkRecipePackage(
+    { ...(language === 'zh' ? validZhPkg : validEnPkg), abilities: [{ action: 'add_record', ...ability }] },
+    language, language,
+  );
+
+  it('Scenario 只写了例句：按例句生成"什么时候用"', () => {
+    expect(check('zh', { example: '刚喝了两杯水' }).pkg?.abilities).toEqual([
+      { action: 'add_record', when: '用户说类似"刚喝了两杯水"的话时', example: '刚喝了两杯水' },
+    ]);
+  });
+
+  it('英文插件用英文句式', () => {
+    expect(check('en', { example: 'Just had two cups' }).pkg?.abilities[0].when).toBe('When the user says e.g. "Just had two cups"');
+  });
+
+  it('自己写过"什么时候用"的不动', () => {
+    expect(check('zh', { when: '用户说喝了水时', example: '刚喝了两杯水' }).pkg?.abilities[0].when).toBe('用户说喝了水时');
+  });
+
+  it('例句取最长时，生成的"什么时候用"也不超过 60 个字符', () => {
+    const longest = '字'.repeat(RECIPE_LIMITS.example);
+    for (const language of ['zh', 'en'] as const) {
+      expect(whenFromExample(longest, language).length).toBeLessThanOrEqual(RECIPE_LIMITS.when);
+    }
+  });
+
+  it('例句和"什么时候用"都没有：不合格，path 指到例句', () => {
+    expect(check('zh', {}).issues).toEqual([{ path: 'abilities.0.example', reason: '还没写跟秘书说的那句话' }]);
+    expect(check('zh', { when: ' ', example: ' ' }).issues).toEqual([{ path: 'abilities.0.example', reason: '还没写跟秘书说的那句话' }]);
+    expect(check('en', {}).issues).toEqual([{ path: 'abilities.0.example', reason: "Add what you'll say to your secretary" }]);
+  });
+});
+
+describe('withoutGeneratedWhen：给表单看的插件包', () => {
+  it('按例句生成的"什么时候用"去掉，自己写过的留着', () => {
+    const generated = { action: 'add_record', when: whenFromExample('刚喝了两杯水', 'zh'), example: '刚喝了两杯水' };
+    const own = { action: 'show_recent', when: '用户问最近喝了多少水时', example: '这周喝了多少水' };
+    expect(withoutGeneratedWhen({ name: '喝水记录', abilities: [generated, own] })).toEqual({
+      name: '喝水记录',
+      abilities: [{ action: 'add_record', example: '刚喝了两杯水' }, own],
+    });
+  });
+
+  it('形状不对的插件包原样返回', () => {
+    for (const raw of [null, 'x', { name: '坏了的' }, { abilities: [null, 1, { action: 'add_record' }] }]) {
+      expect(withoutGeneratedWhen(raw)).toEqual(raw);
+    }
+  });
+});
+
+describe('checkRecipePackage：首尾空格', () => {
+  it('所有文字的首尾空格都去掉', () => {
+    const raw = {
+      name: ' 喝水记录 ', icon: { glyph: ' 水 ', color: ` ${RECIPE_COLORS[0]} ` }, intro: ' 记喝水 ',
+      record: { fields: [
+        { label: ' 杯数 ', type: 'number', unit: ' 杯 ' },
+        { label: ' 哪种 ', type: 'choice', options: [' 茶 ', ' 水 '] },
+      ] },
+      abilities: [{ action: 'ask_model', example: ' 写一句 ', prompt: ' 写短一点 ' }],
+      daily: { source: 'pool', pool: [' 多喝水 '], order: 'sequential' },
+      page: { show: 'text', text: ' 说明 ' },
+    };
+    expect(checkRecipePackage(raw, 'zh', 'zh').pkg).toEqual({
+      version: 1, language: 'zh', name: '喝水记录', icon: { glyph: '水', color: RECIPE_COLORS[0] }, intro: '记喝水',
+      record: { fields: [
+        { key: 'f1', label: '杯数', type: 'number', unit: '杯' },
+        { key: 'f2', label: '哪种', type: 'choice', options: ['茶', '水'] },
+      ] },
+      abilities: [{ action: 'ask_model', when: '用户说类似"写一句"的话时', example: '写一句', prompt: '写短一点' }],
+      daily: { source: 'pool', pool: ['多喝水'], order: 'sequential' },
+      page: { show: 'text', text: '说明' },
+    });
+  });
+
+  it('只差空格的两个名字算重复；只有空格的一条内容算没填', () => {
+    const fields = [{ label: '杯数', type: 'number' }, { label: ' 杯数', type: 'number' }];
+    expect(checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh').issues?.[0].path).toBe('record.fields.1.label');
+    const daily = { source: 'pool', pool: ['第一条', '  '], order: 'sequential' };
+    expect(checkRecipePackage({ ...validZhPkg, daily }, 'zh', 'zh').issues?.[0].path).toBe('daily.pool.1');
+  });
+});
+
+describe('checkRecipePackage：数字怎么汇总', () => {
+  const fieldsOf = (fields: unknown[]) => checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh');
+
+  it('数字字段可以标明只看最近一次或加起来；不标也合格', () => {
+    const result = fieldsOf([
+      { label: '体重', type: 'number', unit: '公斤', agg: 'latest' },
+      { label: '杯数', type: 'number', agg: 'sum' },
+      { label: '次数', type: 'number' },
+    ]);
+    expect(result.pkg?.record?.fields).toEqual([
+      { key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' },
+      { key: 'f2', label: '杯数', type: 'number', agg: 'sum' },
+      { key: 'f3', label: '次数', type: 'number' },
+    ]);
+  });
+
+  it('不是数字的字段不留这个标记；不认识的写法不合格', () => {
+    expect(fieldsOf([{ label: '备注', type: 'text', agg: 'latest' }]).pkg?.record?.fields).toEqual([{ key: 'f1', label: '备注', type: 'text' }]);
+    expect(fieldsOf([{ label: '体重', type: 'number', agg: 'average' }]).issues?.[0].path).toBe('record.fields.0.agg');
   });
 });
 
