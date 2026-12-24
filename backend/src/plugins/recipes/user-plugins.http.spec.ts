@@ -4,6 +4,7 @@ import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb, type PluginsAppOptions } from '../testing/plugins-http-fixture';
 import { RECIPE_COLORS } from './recipe-package';
+import { TestAccountOwners } from '../../test-account/test-account-owners';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -313,5 +314,41 @@ describe.skipIf(!ds)('GET/PUT/DELETE /api/plugins/mine/:id（Task 6.3）', () =>
       expect(n, table).toBe(0);
     }
     expect((await request(ctx!.baseUrl).get(`/api/plugins/${id}`).set(auth(userA))).status).toBe(404);
+  });
+});
+
+describe.skipIf(!ds)('测试账户跟着主人能不能新建（Task 6.4）', () => {
+  // 用户 B 当测试账户；ownerIds 是 test_account.owner_user_ids
+  const startAsTestAccount = async (allowedUserIds: string[], ownerIds: string[]) => {
+    const owners = { all: () => ownerIds, includes: (id: string) => ownerIds.includes(String(id)) };
+    ctx = await createPluginsApp(ds!, [], [{ provide: TestAccountOwners, useValue: owners }], { allowedUserIds });
+    await ds!.query('UPDATE users SET is_test = true WHERE id = $1', [userB]);
+  };
+
+  it('Scenario 主人能新建，测试账户也能：编号不在白名单里，照样能看到入口、预览、新建、编辑', async () => {
+    await startAsTestAccount([userA], [userA]);
+    const builder = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userB));
+    expect(builder.body.canCreate).toBe(true);
+    expect((await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userB)).send(WATER_DRAFT)).status).toBe(200);
+    const created = await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userB)).send(WATER_DRAFT);
+    expect(created.status).toBe(201);
+    const pkg = (await request(ctx!.baseUrl).get(`/api/plugins/mine/${created.body.id}`).set(auth(userB))).body.package;
+    const edited = await request(ctx!.baseUrl).put(`/api/plugins/mine/${created.body.id}`).set(auth(userB)).send({ ...pkg, name: '喝水打卡' });
+    expect(edited.status).toBe(204);
+  });
+
+  it('Scenario 主人都不能新建：测试账户看不到入口，新建返回无权限', async () => {
+    await startAsTestAccount([userA], ['999']);
+    const builder = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userB));
+    expect(builder.body.canCreate).toBe(false);
+    const created = await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userB)).send(WATER_DRAFT);
+    expect(created.status).toBe(403);
+  });
+
+  it('只有测试账户跟着主人走：主人在白名单里，别的普通用户照样不能建', async () => {
+    const owners = { all: () => [userA], includes: (id: string) => id === userA };
+    ctx = await createPluginsApp(ds!, [], [{ provide: TestAccountOwners, useValue: owners }], { allowedUserIds: [userA] });
+    const builder = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userB));
+    expect(builder.body.canCreate).toBe(false);
   });
 });

@@ -59,7 +59,7 @@ export class PluginsController {
   @ApiOperation({ summary: '新建插件表单要的东西：能不能建、模板、颜色、上限' })
   getBuilder(@CurrentUser() user: User): BuilderInfoDto {
     return {
-      canCreate: this.userPlugins.canCreate(user.id),
+      canCreate: this.userPlugins.canCreate(user),
       templates: recipeTemplates(currentLanguage()),
       colors: RECIPE_COLORS,
       limits: RECIPE_LIMITS,

@@ -1,5 +1,5 @@
 // backend/src/plugins/recipes/user-plugins.service.ts
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, Repository } from 'typeorm';
@@ -7,6 +7,7 @@ import { AIMessage } from '@langchain/core/messages';
 // Nest 按构造函数参数的类型注入，这几个类必须值导入，不能写成 import type
 import { CreditService } from '../../billing/credit.service';
 import { PluginInstallationsService } from '../plugin-installations.service';
+import { TestAccountOwners } from '../../test-account/test-account-owners';
 import type { User } from '../../users/entities/user.entity';
 import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
@@ -137,6 +138,7 @@ export class UserPluginsService {
     private readonly installations: PluginInstallationsService,
     private readonly config: ConfigService,
     private readonly dataSource: DataSource,
+    @Optional() private readonly testAccountOwners?: TestAccountOwners,
   ) {}
 
   // --- Task 4.6：读取 ---
@@ -182,17 +184,19 @@ export class UserPluginsService {
 
   // --- Task 6.1：白名单 ---
 
-  /** 配置 user_plugins.allowed_user_ids：编号数组，或 ["*"] 表示所有人；没配时谁都不能建。只管新建、编辑、预览 */
-  canCreate(userId: string): boolean {
+  /** 配置 user_plugins.allowed_user_ids：编号数组，或 ["*"] 表示所有人；没配时谁都不能建。只管新建、编辑、预览。
+   *  测试账户跟着主人走：test_account.owner_user_ids 里有一个人能建，它就能建，自己的编号不用写进名单 */
+  canCreate(user: Pick<User, 'id' | 'isTest'>): boolean {
     const ids = (this.config.get<Array<string | number>>('user_plugins.allowed_user_ids') ?? []).map(String);
-    return ids.includes('*') || ids.includes(String(userId));
+    if (ids.includes('*') || ids.includes(String(user.id))) return true;
+    return user.isTest === true && (this.testAccountOwners?.all() ?? []).some(owner => ids.includes(owner));
   }
 
   // --- Task 6.2：预览和新建 ---
 
   /** 按草稿生成预览：和保存后同一个执行器，只是依赖换成替身 */
   async preview(user: User, raw: unknown, language: Language): Promise<RecipePreviewDto> {
-    if (!this.canCreate(user.id)) throw new RecipeForbiddenError();
+    if (!this.canCreate(user)) throw new RecipeForbiddenError();
     const check = checkRecipePackage(raw, language, language);
     if (!check.ok) throw new RecipeInvalidError(check.issues);
     const pkg = check.pkg;
@@ -213,7 +217,7 @@ export class UserPluginsService {
 
   /** 新建：检查、登记检查、20 个上限、生成编号、写库、装上 */
   async create(user: User, raw: unknown, language: Language): Promise<{ id: string }> {
-    if (!this.canCreate(user.id)) throw new RecipeForbiddenError();
+    if (!this.canCreate(user)) throw new RecipeForbiddenError();
     const check = checkRecipePackage(raw, language, language);
     if (!check.ok) throw new RecipeInvalidError(check.issues);
     if (await this.repo.count({ where: { userId: user.id } }) >= RECIPE_LIMITS.plugins) {
@@ -247,7 +251,7 @@ export class UserPluginsService {
 
   /** 保存修改：重新检查；有记录时按编辑规则锁字段；编号和安装状态不变；当天的每日缓存靠设置摘要自动作废，这里不删 */
   async update(user: User, id: string, raw: unknown, language: Language): Promise<void> {
-    if (!this.canCreate(user.id)) throw new RecipeForbiddenError();
+    if (!this.canCreate(user)) throw new RecipeForbiddenError();
     const row = await this.repo.findOneBy({ id, userId: user.id });
     if (!row) throw new PluginNotFoundError();
     const old = this.check(row);

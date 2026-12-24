@@ -149,6 +149,12 @@ getAvailable(id: string, audience: PluginAudience): Promise<PluginProvider>  // 
 
 放弃的方案：在 `/users/me` 加 `canCreatePlugins` —— 用户资料和插件无关，模板、颜色、上限还得另外取一次。
 
+测试账户（`users.is_test` 为真）能不能建，看 `test_account.owner_user_ids` 里有没有人能建：有一个人在 `user_plugins.allowed_user_ids` 里（或名单是 `["*"]`）就能建，`canCreate` 的四个地方（`GET /plugins/builder`、预览、新建、编辑）都按这个判断，主人名单用现有的 `TestAccountOwners`。测试账户建的插件每天 04:00 随其他数据一起清掉（三张表在 `PERSONAL_TABLES` 里）。
+
+原因：和 `plugin/test-account` 的做法一致——测试账户能看到主人能看到的名单插件，它自己的编号不用写进任何名单。
+
+放弃的方案：把测试账户的编号也写进 `user_plugins.allowed_user_ids` —— 能用，但和上面那条规则不一致：开发者得先查测试账户的编号，重建测试账户后编号还会变。
+
 ### 9. 表单接口和预览
 
 | 接口 | 作用 |

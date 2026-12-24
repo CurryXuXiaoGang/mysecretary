@@ -6,7 +6,7 @@
 
 ### Requirement: 谁能新建
 
-只有配置 `user_plugins.allowed_user_ids` 里的用户 SHALL 能新建和编辑插件；配置里写 `"*"` 时对所有用户开放。不在里面的用户 SHALL NOT 看到"新建插件"入口和"编辑"按钮，调用新建、编辑、预览接口时 SHALL 返回无权限。已经建好的插件不受影响：照常可用，也可以删除。App SHALL 从后端得知当前用户能不能新建。
+只有配置 `user_plugins.allowed_user_ids` 里的用户 SHALL 能新建和编辑插件；配置里写 `"*"` 时对所有用户开放。测试账户（`auth/test-account`）在 `test_account.owner_user_ids` 里至少有一个用户能新建时 SHALL 也能新建和编辑，测试账户的编号 SHALL NOT 需要写进 `user_plugins.allowed_user_ids`；测试账户建的插件和它的其他数据一样，每天清空时一起删除（`user/test-account-reset`）。不在里面的用户 SHALL NOT 看到"新建插件"入口和"编辑"按钮，调用新建、编辑、预览接口时 SHALL 返回无权限。已经建好的插件不受影响：照常可用，也可以删除。App SHALL 从后端得知当前用户能不能新建。
 
 #### Scenario: 不在白名单看不到入口
 
@@ -17,6 +17,16 @@
 
 - **WHEN** 不在白名单里的用户直接调用新建接口
 - **THEN** 系统 SHALL 返回无权限，SHALL NOT 保存任何东西
+
+#### Scenario: 主人能新建，测试账户也能
+
+- **WHEN** `user_plugins.allowed_user_ids` 里有 `test_account.owner_user_ids` 中的某个用户，测试账户打开插件列表
+- **THEN** 页面 SHALL 显示"新建插件"，测试账户 SHALL 能新建插件，即使它的编号不在 `user_plugins.allowed_user_ids` 里
+
+#### Scenario: 主人都不能新建
+
+- **WHEN** `test_account.owner_user_ids` 里没有任何人能新建（不在 `user_plugins.allowed_user_ids` 里，名单也不是 `"*"`）
+- **THEN** 测试账户 SHALL NOT 看到"新建插件"，调用新建接口 SHALL 返回无权限
 
 ### Requirement: 模板
 
