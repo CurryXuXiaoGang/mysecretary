@@ -115,9 +115,9 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     const res = await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userA)).send(WATER_DRAFT);
     expect(res.body.detail).toMatchObject({ name: '喝水记录', kind: 'recipe', mine: true });
     expect(res.body.detail.willDo).toEqual([
-      '用户说喝了水时：记一条记录',
-      '用户问最近喝了多少水时：给你看最近的记录',
-      '每天第一次打开聊天页时出一张卡片',
+      '你说"刚喝了两杯水"，它就记一条',
+      '用户问最近喝了多少水时：告诉你最近记了什么',
+      '每天第一次打开聊天时，给你一张卡片',
     ]);
     const list = res.body.page.blocks.find((b: { type: string }) => b.type === 'card_list');
     expect(list.items).toHaveLength(2);

@@ -6,7 +6,7 @@
 
 ## 2. 执行器
 
-- [ ] 2.1 详情页文字：`recipe-texts.ts`、`recipe-manifest.ts` 按规格「由插件包生成详情页文字」，有例句用例句写；同时有"建议任务"时"记一条"的能力说明写明只存下来、不建任务。验证：`vitest run src/plugins/recipes/recipe-manifest.spec.ts` 通过——固定文字与规格逐字一致，规格「没有例句的旧插件」；例句和"什么时候用"都取最长时，中英文能力说明不超过 200 个字符
+- [x] 2.1 详情页文字：`recipe-texts.ts`、`recipe-manifest.ts` 按规格「由插件包生成详情页文字」，有例句用例句写；同时有"建议任务"时"记一条"的能力说明写明只存下来、不建任务。验证：`vitest run src/plugins/recipes/recipe-manifest.spec.ts` 通过——固定文字与规格逐字一致，规格「没有例句的旧插件」；例句和"什么时候用"都取最长时，中英文能力说明不超过 200 个字符
 - [ ] 2.2 单独调用模型的输入：用户消息里加今天的日期和星期（按用户时区），记录按字段名给，"建议任务"带上还存着的全部记录（最多 50 条，超过时说明）。验证：`vitest run src/plugins/recipes/recipe-model.spec.ts src/plugins/recipes/recipe.provider.spec.ts` 通过——规格「知道今天是几号」场景；输入里没有 `f1` 这样的编号；外层说明和"没有工具"的原有断言不变
 - [ ] 2.3 看最近：按 `agg` 给每天的数，加起来的再给总数，都按这几天的全部记录算；卡片最后一句改成点"打开插件"看全部。验证：`recipe.provider.spec.ts` 新增用例——规格「只看最近一次的数字不加起来」「记得多的时候合计也是全的」（60 条，真的连库）
 - [ ] 2.4 让模型写：结果卡片的文字积木带 `copyable`，交给秘书的结果写明只回一句话；`plugin-output.ts` 的 `text` 积木允许这个标记。验证：`vitest run src/plugins/plugin-output.spec.ts src/plugins/recipes/recipe.provider.spec.ts` 通过——带标记的卡片通过检查且标记保留，别的卡片没有标记；结果里有"只回一句话"的说明（规格「写好的内容不重复一遍」，秘书是否照做在 9.2 看）

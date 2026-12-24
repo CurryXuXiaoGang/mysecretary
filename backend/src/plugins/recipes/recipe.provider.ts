@@ -138,7 +138,7 @@ export class RecipeProvider implements PluginProvider {
         );
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: true,
           schema: z.object(shape),
           invoke: async (ctx, args) => {
@@ -175,7 +175,7 @@ export class RecipeProvider implements PluginProvider {
       } else if (action === 'show_recent') {
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
           schema: z.object({
             days: z.number().int().min(1).max(RECIPE_LIMITS.recentMaxDays).optional(),
@@ -241,7 +241,7 @@ export class RecipeProvider implements PluginProvider {
       } else if (action === 'ask_model') {
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
           schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
           invoke: async (ctx, args) => {
@@ -275,7 +275,7 @@ export class RecipeProvider implements PluginProvider {
       } else if (action === 'suggest_tasks') {
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
           schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
           invoke: async (ctx, args) => {

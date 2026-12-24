@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription } from './recipe-manifest';
 import { RECIPE_TEXTS } from './recipe-texts';
 import { validateProviders } from '../plugin-registry';
-import { RECIPE_COLORS } from './recipe-package';
+import { RECIPE_COLORS, RECIPE_LIMITS } from './recipe-package';
 import type { RecipePackage, RecipeAbility } from './recipe-package';
 import type { PluginProvider } from '../plugin.types';
 
@@ -50,91 +50,93 @@ const validateTestPkg: RecipePackage = {
 // ─── RECIPE_TEXTS 逐字校验 ────────────────────────────────────────────────────
 
 describe('RECIPE_TEXTS: 固定文字逐字与规格一致', () => {
-  it('willDo.add_record.zh', () => {
-    expect(RECIPE_TEXTS.willDo.add_record.zh).toBe('{when}：记一条记录');
+  it('"它会"：有例句时', () => {
+    expect(RECIPE_TEXTS.willDo.byExample).toEqual({
+      add_record: { zh: '你说"{example}"，它就记一条', en: 'Say "{example}" and it saves a record' },
+      show_recent: { zh: '你问"{example}"，它告诉你最近记了什么', en: 'Ask "{example}" and it tells you what you saved recently' },
+      ask_model: { zh: '你说"{example}"，它按你的要求写', en: 'Say "{example}" and it writes what you asked for' },
+      suggest_tasks: { zh: '你说"{example}"，它整理出几条任务，你同意后才建', en: 'Say "{example}" and it suggests tasks, created only after you agree' },
+    });
   });
-  it('willDo.add_record.en', () => {
-    expect(RECIPE_TEXTS.willDo.add_record.en).toBe('{when}: adds a record');
+
+  it('"它会"：没有例句时，和每日卡片', () => {
+    expect(RECIPE_TEXTS.willDo.byWhen).toEqual({
+      add_record: { zh: '{when}：记一条', en: '{when}: saves a record' },
+      show_recent: { zh: '{when}：告诉你最近记了什么', en: '{when}: tells you what you saved recently' },
+      ask_model: { zh: '{when}：按你的要求写', en: '{when}: writes what you asked for' },
+      suggest_tasks: { zh: '{when}：整理出几条任务，你同意后才建', en: '{when}: suggests tasks, created only after you agree' },
+    });
+    expect(RECIPE_TEXTS.willDo.daily).toEqual({
+      zh: '每天第一次打开聊天时，给你一张卡片', en: 'Shows you a card the first time you open the chat each day',
+    });
   });
-  it('willDo.show_recent.zh', () => {
-    expect(RECIPE_TEXTS.willDo.show_recent.zh).toBe('{when}：给你看最近的记录');
+
+  it('"它碰不到"', () => {
+    expect(RECIPE_TEXTS.cannotDo).toEqual({
+      tasksAndChat: { zh: '你的任务和聊天记录', en: 'Your tasks and chat history' },
+      noTaskWithoutAgreement: { zh: '不经你同意不会建任何任务', en: 'It never creates a task without your agreement' },
+    });
   });
-  it('willDo.show_recent.en', () => {
-    expect(RECIPE_TEXTS.willDo.show_recent.en).toBe('{when}: shows your recent records');
+
+  it('"数据存在哪"', () => {
+    expect(RECIPE_TEXTS.dataLocation).toEqual({
+      withRecord: {
+        zh: '你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。',
+        en: 'What you record in this plugin is stored in your account and deleted along with the plugin.',
+      },
+      noRecord: { zh: '这个插件不保存你的数据。', en: "This plugin doesn't store any of your data." },
+    });
   });
-  it('willDo.ask_model.zh', () => {
-    expect(RECIPE_TEXTS.willDo.ask_model.zh).toBe('{when}：按你写的提示词写一段');
+
+  it('扣点说明', () => {
+    expect(RECIPE_TEXTS.billing).toEqual({
+      zh: '让 AI 写的内容按用量扣点，和聊天一样；记一条、看记录不扣点。',
+      en: 'What AI writes is charged by usage, the same as chat. Saving and viewing records is free.',
+    });
   });
-  it('willDo.ask_model.en', () => {
-    expect(RECIPE_TEXTS.willDo.ask_model.en).toBe('{when}: writes a reply from your prompt');
-  });
-  it('willDo.suggest_tasks.zh', () => {
-    expect(RECIPE_TEXTS.willDo.suggest_tasks.zh).toBe('{when}：给出几条建议任务，你同意后才建');
-  });
-  it('willDo.suggest_tasks.en', () => {
-    expect(RECIPE_TEXTS.willDo.suggest_tasks.en).toBe('{when}: suggests tasks and creates them only after you agree');
-  });
-  it('willDo.daily.zh', () => {
-    expect(RECIPE_TEXTS.willDo.daily.zh).toBe('每天第一次打开聊天页时出一张卡片');
-  });
-  it('willDo.daily.en', () => {
-    expect(RECIPE_TEXTS.willDo.daily.en).toBe('Shows a card the first time you open the chat each day');
-  });
-  it('cannotDo.tasksAndChat.zh', () => {
-    expect(RECIPE_TEXTS.cannotDo.tasksAndChat.zh).toBe('你的任务和聊天记录');
-  });
-  it('cannotDo.tasksAndChat.en', () => {
-    expect(RECIPE_TEXTS.cannotDo.tasksAndChat.en).toBe('Your tasks and chat history');
-  });
-  it('cannotDo.noTaskWithoutAgreement.zh', () => {
-    expect(RECIPE_TEXTS.cannotDo.noTaskWithoutAgreement.zh).toBe('不经你同意不会建任何任务');
-  });
-  it('cannotDo.noTaskWithoutAgreement.en', () => {
-    expect(RECIPE_TEXTS.cannotDo.noTaskWithoutAgreement.en).toBe('It never creates a task without your agreement');
-  });
-  it('dataLocation.withRecord.zh', () => {
-    expect(RECIPE_TEXTS.dataLocation.withRecord.zh).toBe('你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。');
-  });
-  it('dataLocation.withRecord.en', () => {
-    expect(RECIPE_TEXTS.dataLocation.withRecord.en).toBe('What you record in this plugin is stored in your account and deleted along with the plugin.');
-  });
-  it('dataLocation.noRecord.zh', () => {
-    expect(RECIPE_TEXTS.dataLocation.noRecord.zh).toBe('这个插件不保存你的数据。');
-  });
-  it('dataLocation.noRecord.en', () => {
-    expect(RECIPE_TEXTS.dataLocation.noRecord.en).toBe("This plugin doesn't store any of your data.");
-  });
-  it('billing.zh', () => {
-    expect(RECIPE_TEXTS.billing.zh).toBe('用模型写的内容按用量扣点，和聊天一样；记一条、看记录不扣点。');
-  });
-  it('billing.en', () => {
-    expect(RECIPE_TEXTS.billing.en).toBe('Content written by the model is charged by usage, the same as chat. Adding and viewing records is free.');
+
+  it('用户看得到的固定文字里没有内容池、提示词、记录本、插件页、模型这几个词（英文同样）', () => {
+    const { willDo, cannotDo, dataLocation, billing } = RECIPE_TEXTS;
+    const seen = JSON.stringify({ willDo, cannotDo, dataLocation, billing });
+    expect(seen).not.toMatch(/内容池|提示词|记录本|插件页|模型|\bpool\b|\bprompt|record book|plugin page|\bmodel\b/i);
   });
 });
 
 // ─── Scenario: 生成"它会" ──────────────────────────────────────────────────────
 
 describe('buildRecipeManifest: Scenario 生成"它会"', () => {
-  it('"它会"两行：记一条 + 每日卡片；详细说明不含扣点文字', () => {
-    const manifest = buildRecipeManifest('recipe-water', poolDailyPkg);
-    expect(manifest.willDo).toHaveLength(2);
-    expect(manifest.willDo[0].zh).toBe('用户说喝了水时：记一条记录');
-    expect(manifest.willDo[0].en).toBe('用户说喝了水时: adds a record');
-    expect(manifest.willDo[1].zh).toBe(RECIPE_TEXTS.willDo.daily.zh);
-    expect(manifest.willDo[1].en).toBe(RECIPE_TEXTS.willDo.daily.en);
+  it('"它会"两行：记一条（用例句写）+ 每日卡片；详细说明不含扣点文字', () => {
+    const manifest = buildRecipeManifest('recipe-water', {
+      ...poolDailyPkg, abilities: [{ ...addRecordAbility, example: '刚喝了两杯水' }],
+    });
+    expect(manifest.willDo).toEqual([
+      { zh: '你说"刚喝了两杯水"，它就记一条', en: 'Say "刚喝了两杯水" and it saves a record' },
+      { zh: '每天第一次打开聊天时，给你一张卡片', en: 'Shows you a card the first time you open the chat each day' },
+    ]);
     expect(manifest.description.zh).not.toContain('扣点');
     expect(manifest.description.en).not.toContain('charged');
+  });
+
+  it('Scenario 没有例句的旧插件：用"什么时候用"写', () => {
+    const manifest = buildRecipeManifest('recipe-water', poolDailyPkg);
+    expect(manifest.willDo[0]).toEqual({ zh: '用户说喝了水时：记一条', en: '用户说喝了水时: saves a record' });
+  });
+
+  it('例句里带 $ 这类特殊字符时原样写出来', () => {
+    const manifest = buildRecipeManifest('recipe-water', {
+      ...poolDailyPkg, abilities: [{ ...addRecordAbility, example: "午饭花了 $& $' 35" }],
+    });
+    expect(manifest.willDo[0].zh).toBe(`你说"午饭花了 $& $' 35"，它就记一条`);
   });
 });
 
 // ─── Scenario: 用到模型时写明扣点 ────────────────────────────────────────────
 
 describe('buildRecipeManifest: Scenario 用到模型时写明扣点', () => {
-  it('let模型写：description 含扣点说明', () => {
+  it('让模型写：扣点说明在简介后面另起一段', () => {
     const manifest = buildRecipeManifest('recipe-qa', askModelPkg);
-    expect(manifest.description.zh).toContain('按提示词回答');
-    expect(manifest.description.zh).toContain(RECIPE_TEXTS.billing.zh);
-    expect(manifest.description.en).toContain(RECIPE_TEXTS.billing.en);
+    expect(manifest.description.zh).toBe('按提示词回答\n\n让 AI 写的内容按用量扣点，和聊天一样；记一条、看记录不扣点。');
+    expect(manifest.description.en).toBe('按提示词回答\n\nWhat AI writes is charged by usage, the same as chat. Saving and viewing records is free.');
   });
 
   it('suggest_tasks 也触发扣点说明', () => {
@@ -264,26 +266,37 @@ describe('recipeCapabilityNames', () => {
 // ─── recipeCapabilityDescription ──────────────────────────────────────────────
 
 describe('recipeCapabilityDescription', () => {
-  it('zh: when + 冒号 + 固定说明', () => {
-    const desc = recipeCapabilityDescription({ action: 'add_record', when: '用户说喝了水时' });
-    expect(desc.zh).toBe('用户说喝了水时：把用户说的记进这个插件的记录本，字段按用户的话填');
-  });
+  const pkgWith = (...abilities: RecipeAbility[]): RecipePackage => ({ ...validateTestPkg, abilities });
 
-  it('en: when + colon + 固定说明', () => {
-    const desc = recipeCapabilityDescription({ action: 'add_record', when: '用户说喝了水时' });
+  it('"什么时候用" + 冒号 + 固定说明，中英文各一份', () => {
+    const pkg = pkgWith(addRecordAbility);
+    const desc = recipeCapabilityDescription(pkg, pkg.abilities[0]);
+    expect(desc.zh).toBe('用户说喝了水时：把用户说的记进这个插件的记录本，字段按用户的话填');
     expect(desc.en).toBe("用户说喝了水时: Saves what the user said into this plugin's record book, filling the fields from their words");
   });
 
-  it('60 字 when 下所有做法描述 ≤ 200', () => {
-    const longWhen = '字'.repeat(60);
-    const actions: Array<RecipeAbility['action']> = ['add_record', 'show_recent', 'ask_model', 'suggest_tasks'];
-    for (const action of actions) {
-      const ability: RecipeAbility = action === 'ask_model' || action === 'suggest_tasks'
-        ? { action, when: longWhen, prompt: '提示词' }
-        : { action, when: longWhen };
-      const desc = recipeCapabilityDescription(ability);
-      expect(desc.zh.length, `${action} zh desc`).toBeLessThanOrEqual(200);
-      expect(desc.en.length, `${action} en desc`).toBeLessThanOrEqual(200);
+  it('同时有"建议任务"时，"记一条"写明只存下来、不建任务；别的做法不变', () => {
+    const suggest: RecipeAbility = { action: 'suggest_tasks', when: '用户说整理时', prompt: '整理' };
+    const inbox = pkgWith(addRecordAbility, suggest);
+    const saved = recipeCapabilityDescription(inbox, addRecordAbility);
+    expect(saved.zh).toBe('用户说喝了水时：把用户说的记进这个插件的记录本，字段按用户的话填；这时只存下来，不要建任务');
+    expect(saved.en).toBe("用户说喝了水时: Saves what the user said into this plugin's record book, filling its fields. Only save it here; don't create a task");
+    expect(recipeCapabilityDescription(inbox, suggest)).toEqual(recipeCapabilityDescription(pkgWith(suggest), suggest));
+  });
+
+  it('例句和"什么时候用"都取最长时，中英文能力说明都不超过 200 个字符；英文固定说明不超过 138 个', () => {
+    const longest = { when: '字'.repeat(RECIPE_LIMITS.when), example: '字'.repeat(RECIPE_LIMITS.example) };
+    const inbox = pkgWith({ action: 'add_record', ...longest }, { action: 'suggest_tasks', ...longest, prompt: '整理' });
+    const other = pkgWith({ action: 'add_record', ...longest }, { action: 'show_recent', ...longest }, { action: 'ask_model', ...longest, prompt: '写' });
+    for (const pkg of [inbox, other]) {
+      for (const ability of pkg.abilities) {
+        const desc = recipeCapabilityDescription(pkg, ability);
+        expect(desc.zh.length, `${ability.action} zh`).toBeLessThanOrEqual(200);
+        expect(desc.en.length, `${ability.action} en`).toBeLessThanOrEqual(200);
+      }
+    }
+    for (const [action, text] of Object.entries(RECIPE_TEXTS.capability)) {
+      expect(text.en.length, action).toBeLessThanOrEqual(138);
     }
   });
 });
@@ -295,7 +308,7 @@ describe('buildRecipeManifest 生成的 PluginManifest 通过 validateProviders'
     const manifest = buildRecipeManifest('u-abc12345', validateTestPkg);
     const capabilities = recipeCapabilityNames(validateTestPkg).map((name, i) => ({
       name,
-      description: recipeCapabilityDescription(validateTestPkg.abilities[i]),
+      description: recipeCapabilityDescription(validateTestPkg, validateTestPkg.abilities[i]),
       changesData: false,
       schema: z.object({}),
       invoke: async () => ({ result: {} }),
