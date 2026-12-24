@@ -45,12 +45,15 @@ describe('网页静态托管', () => {
     const res = await request(url).get('/assets/a.js');
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toContain('immutable');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
-  it.each(['/api', '/api/no-such', '/assets/missing.js'])('%s 是 404', async (path) => {
+  it.each(['/api', '/api/no-such', '/API', '/API/no-such', '/Api/', '/assets/missing.js'])('%s 是 404', async (path) => {
     expect((await request(url).get(path)).status).toBe(404);
   });
-  it('/health 不受影响', async () => {
-    expect((await request(url).get('/health')).text).not.toContain('id="root"');
+  it.each(['/health', '/health/', '/HEALTH'])('%s 不受影响', async (path) => {
+    const res = await request(url).get(path);
+    expect(res.status).toBe(200);
+    expect(res.text).not.toContain('id="root"');
   });
   it('WEB_DIR 是相对路径、路径里带点开头的目录时也能返回网页', async () => {
     const hidden = join(dir, '.hidden');

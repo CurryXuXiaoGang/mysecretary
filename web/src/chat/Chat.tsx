@@ -33,7 +33,7 @@ function Bubble({ message }: { message: Message }) {
           <div key={`${pluginId}-${n}`} className="card">
             <b>{card.title ?? pluginName}</b>
             {card.blocks.map((b, i) => b.type === 'card_list'
-              ? b.items?.map((item, j) => <div key={`${i}-${j}`}>{item.title} <span className="weak">{item.body ?? item.meta}</span></div>)
+              ? b.items?.map((item, j) => <div key={`${i}-${j}`}>{item.title} <span className="weak">{[item.body, item.meta].filter(Boolean).join(' · ')}</span></div>)
               : <div key={i}>{b.text}</div>)}
           </div>
         ))}

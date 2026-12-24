@@ -121,6 +121,14 @@ describe('聊天界面', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
+  it('插件卡片条目同时显示正文和来源', async () => {
+    const card = { blocks: [{ type: 'card_list', items: [{ title: '标题', body: '正文', meta: '来源' }] }] };
+    history = [msg(1, { pluginCards: [{ pluginId: 'p', pluginName: '插件', card }] })];
+    const { container } = await show();
+    expect(container.querySelector('.card')?.textContent).toContain('正文');
+    expect(container.querySelector('.card')?.textContent).toContain('来源');
+  });
+
   // jsdom 不排版：每条消息高 100，流式气泡另按文字长度增高，可视区高 500
   beforeEach(() => {
     const rows = (box: Element) => [...box.querySelectorAll('.msg')];

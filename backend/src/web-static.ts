@@ -19,11 +19,16 @@ const CSP = [
 export function serveWeb(app: NestExpressApplication, dir = process.env.WEB_DIR ?? join(process.cwd(), 'web-dist')): void {
   if (!existsSync(join(dir, 'index.html'))) return; // 本地只跑后端时没有网页产物
 
+  app.use('/assets', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
   app.useStaticAssets(join(dir, 'assets'), { prefix: '/assets/', immutable: true, maxAge: '1y' });
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const path = req.path;
+    // 和 Express 路由一致：不分大小写、忽略结尾斜杠，否则 /API/... 和 /health/ 会拿到网页
+    const path = req.path.toLowerCase();
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    if (path === '/api' || path.startsWith('/api/') || path === '/health') return next();
+    if (path === '/api' || path.startsWith('/api/') || path === '/health' || path === '/health/') return next();
     if (path.startsWith('/assets/')) return void res.status(404).end();
     res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Content-Security-Policy', CSP);
