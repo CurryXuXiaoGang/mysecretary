@@ -303,5 +303,72 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('识别结果被改写：变短、变长都停在最后一行，短到不足 4 行也不出错', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      for (final count in [450, 300, 400]) {
+        await recognize(tester, count);
+        expectInputAtEnd(tester);
+      }
+      await recognize(tester, 1);
+      expect(inputScroll(tester).pixels, 0);
+
+      await gesture.up();
+      await advance(tester);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('松开后停在最后一行，之后自己往上翻不会被拉回去', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 300);
+      await gesture.up();
+      await advance(tester, 4);
+      connector.connections.single.serverSends(VoiceDone('说' * 400, 'stop'));
+      await advance(tester, 2);
+      expect(field(tester).controller!.text, hasLength(400));
+      expectInputAtEnd(tester);
+
+      await tester.drag(input, const Offset(0, 60));
+      await tester.pump(const Duration(seconds: 2));
+      expect(inputScroll(tester).pixels, lessThan(inputScroll(tester).maxScrollExtent));
+    });
+
+    testWidgets('原来就有很长的文字，说话后上滑取消：回到原来的文字，停在末尾', (tester) async {
+      await pumpComposer(tester);
+      await tester.enterText(input, '原' * 250);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 200);
+      expectInputAtEnd(tester);
+      await gesture.moveBy(const Offset(0, -120));
+      await advance(tester);
+      await gesture.up();
+      await advance(tester, 2);
+
+      expect(field(tester).controller!.text, '原' * 250);
+      expectInputAtEnd(tester);
+    });
+
+    testWidgets('日历页和详情页的用法（自己的占位文字、带页面上下文）：同样滚到最后一行', (tester) async {
+      await pumpComposer(
+        tester,
+        hintText: '跟秘书说说这一天…',
+        contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 24)),
+      );
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 300);
+      expectInputAtEnd(tester);
+
+      await gesture.up();
+      await advance(tester);
+    });
   });
 }
