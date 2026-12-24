@@ -19,8 +19,9 @@ backend_paths=(
   backend/src backend/package.json backend/package-lock.json
   backend/tsconfig.json backend/tsconfig.build.json backend/nest-cli.json
   backend/Dockerfile backend/migrations
-  deploy/docker .dockerignore deploy/cfn/app.yaml
+  deploy/docker .dockerignore deploy/cfn/app.yaml web
   ':(exclude,glob)**/*.spec.ts' ':(exclude,glob)**/*.test.js'
+  ':(exclude,glob)web/**/*.test.ts' ':(exclude,glob)web/**/*.test.tsx'
 )
 
 prev_tag="$(git describe --tags --abbrev=0 --match 'backend-*' HEAD 2>/dev/null || true)"

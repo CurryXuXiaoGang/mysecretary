@@ -13,6 +13,14 @@ COPY backend/tsconfig.json backend/tsconfig.build.json backend/nest-cli.json ./
 COPY backend/src ./src
 RUN npm run build && npm prune --omit=dev --legacy-peer-deps
 
+# ---- 网页 ----
+FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
 # ---- 运行阶段 ----
 FROM public.ecr.aws/docker/library/node:24-bookworm-slim
 ENV NODE_ENV=production \
@@ -22,6 +30,8 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
+# 网页静态文件，由后端同域提供（见 backend/src/web-static.ts）
+COPY --from=web --chown=node:node /web/dist ./web-dist
 COPY --chown=node:node deploy/docker/entrypoint.js deploy/docker/db-init.js ./deploy/
 COPY --chown=node:node deploy/docker/admin ./deploy/admin
 

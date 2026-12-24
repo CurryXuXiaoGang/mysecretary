@@ -8,10 +8,18 @@
 !backend/nest-cli.json
 !backend/src/
 !deploy/docker/
+!web/package.json
+!web/package-lock.json
+!web/index.html
+!web/vite.config.ts
+!web/tsconfig*.json
+!web/src/
 
 # 放行的目录里仍然不要的东西（后面的规则覆盖前面的）
 **/*.spec.ts
 **/*.test.js
+**/*.test.ts
+**/*.test.tsx
 **/node_modules
 **/*.tsbuildinfo
 **/config.yaml
