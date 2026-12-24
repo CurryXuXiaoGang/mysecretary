@@ -324,6 +324,21 @@ export const MESSAGES = {
   'recipe.limit': { zh: '最多建 {max} 个插件', en: 'You can create up to {max} plugins' },
   'recipe.preview.modelPlaceholder': { zh: '（AI 会按你的要求写在这里）', en: '(AI will write this the way you asked)' },
   'recipe.preview.sampleText': { zh: '示例', en: 'Sample' },
+  // 建好以后的样子里秘书和用户说的话
+  'recipe.scene.saved': { zh: '记好了', en: 'Saved' },
+  'recipe.scene.savedForLater': { zh: '存好了，先不排进日程', en: 'Kept it. Not on your schedule yet' },
+  'recipe.scene.recent': { zh: '最近记的都在下面', en: "Here's what you saved lately" },
+  'recipe.scene.written': { zh: '写好了', en: 'Here it is.' },
+  'recipe.scene.firstItem': { zh: '周五前交报销单', en: 'expenses by Friday' },
+  'recipe.scene.secondItem': { zh: '给妈妈买生日礼物', en: 'birthday gift for Mom' },
+  'recipe.scene.secondTask': { zh: '买生日礼物，周六，1 小时', en: 'buy a birthday gift, Saturday, 1 hour' },
+  'recipe.scene.list': {
+    zh: '整理出 2 条：\n1. {first}\n2. {second}\n要建哪几条？什么时候做？',
+    en: 'Here are 2:\n1. {first}\n2. {second}\nWhich ones should I create, and when?',
+  },
+  'recipe.scene.agree': { zh: '都建，礼物改到周日', en: 'Both, but move the gift to Sunday' },
+  'recipe.scene.done': { zh: '建好了', en: 'Both are on your schedule' },
+  'recipe.scene.doneAndRemoved': { zh: '建好了，这两条已经从{name}拿走', en: 'Both are on your schedule and out of {name}' },
   'batch.overdueTitlePrefix': {
     zh: '[{date}未完成]',
     en: '[{date} not done]',

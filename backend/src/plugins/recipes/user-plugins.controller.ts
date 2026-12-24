@@ -28,7 +28,7 @@ export class UserPluginsController {
 
   @Post('preview')
   @HttpCode(200)
-  @ApiOperation({ summary: '按草稿生成详情页、插件页、每日卡片和聊天例句（不调模型、不扣点、不写库）' })
+  @ApiOperation({ summary: '按草稿生成建好以后的样子，按用户会遇到的场合排（不调模型、不扣点、不写库）' })
   async preview(@CurrentUser() user: User, @Body() body: unknown): Promise<RecipePreviewDto> {
     try {
       return await this.userPlugins.preview(user, body, currentLanguage());

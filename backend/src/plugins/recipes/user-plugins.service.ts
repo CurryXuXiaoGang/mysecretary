@@ -3,7 +3,6 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, Repository } from 'typeorm';
-import { AIMessage } from '@langchain/core/messages';
 // Nest 按构造函数参数的类型注入，这几个类必须值导入，不能写成 import type
 import { CreditService } from '../../billing/credit.service';
 import { PluginInstallationsService } from '../plugin-installations.service';
@@ -11,18 +10,17 @@ import { TestAccountOwners } from '../../test-account/test-account-owners';
 import type { User } from '../../users/entities/user.entity';
 import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
-import { dateToCN } from '../../common/date.util';
 import { validateProviders } from '../plugin-registry';
-import { toDetail, type RecipePreviewDto } from '../plugins.dto';
-import type { PluginUserContext } from '../plugin.types';
+import type { RecipePreviewDto } from '../plugins.dto';
 import { UserPlugin } from './entities/user-plugin.entity';
 import { PluginNotFoundError } from '../plugin-errors';
 import {
   assignFieldKeys, checkRecipePackage, newRecipeId, RECIPE_LIMITS, withoutGeneratedWhen,
   type RecipeCheck, type RecipeField, type RecipeIssue, type RecipePackage,
 } from './recipe-package';
-import { RecipeProvider, type RecipeDeps } from './recipe.provider';
-import { RecipeRecordsService, type RecipeRecord, type RecipeRecordBook } from './recipe-records.service';
+import { previewScenes } from './recipe-preview';
+import { RecipeProvider } from './recipe.provider';
+import { RecipeRecordsService } from './recipe-records.service';
 import { RECIPE_CHAT_MODEL, type RecipeModel } from './recipe-model';
 
 /** provider 为 null 表示插件包读不出来（检查不合格） */
@@ -43,71 +41,6 @@ export class RecipeInvalidError extends Error {
 function languageOf(raw: unknown): Language | null {
   const lang = (raw as { language?: unknown } | null)?.language;
   return lang === 'zh' || lang === 'en' ? lang : null;
-}
-
-const PREVIEW_ID = 'u-preview0';
-
-/**
- * 预览用的依赖：记录本在内存里，先放两条示例记录（今天、昨天），写入只进内存；
- * 余额永远够、扣点什么都不做；模型直接回占位文字——不碰注入的模型，不扣点，不写库
- */
-function previewDeps(pkg: RecipePackage, today: string, language: Language): RecipeDeps {
-  const fields = pkg.record?.fields ?? [];
-  const sample = (): Record<string, unknown> => Object.fromEntries(fields.map(f => [
-    f.key,
-    f.type === 'number' ? 1
-      : f.type === 'boolean' ? true
-        : f.type === 'choice' ? (f.options ?? [])[0]
-          : t('recipe.preview.sampleText', {}, language),
-  ]));
-  const [y, m, d] = today.split('-').map(Number);
-  const yesterday = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
-  const records: RecipeRecord[] = fields.length === 0 ? [] : [
-    { id: '2', day: today, data: sample(), createdAt: new Date() },
-    { id: '1', day: yesterday, data: sample(), createdAt: new Date() },
-  ];
-  const daily = new Map<string, { hash: string; body: string }>();
-  const book: RecipeRecordBook = {
-    async add(day, values) {
-      const record = { id: String(records.length + 1), day, data: values, createdAt: new Date() };
-      records.unshift(record);
-      return record;
-    },
-    async recent(fromDay, limit) { return records.filter(r => r.day >= fromDay).slice(0, limit); },
-    async count() { return records.length; },
-    async get(id) { return records.find(r => r.id === id) ?? null; },
-    async remove(id) {
-      const i = records.findIndex(r => r.id === id);
-      if (i < 0) return false;
-      records.splice(i, 1);
-      return true;
-    },
-    async removeMany(ids) {
-      const removed = [...new Set(ids)].flatMap(id => records.filter(r => r.id === id));
-      for (const r of removed) records.splice(records.indexOf(r), 1);
-      return removed;
-    },
-    async dailyContent(day, hash) {
-      const entry = daily.get(day);
-      return entry && entry.hash === hash ? entry.body : null;
-    },
-    async saveDailyContent(day, hash, body) { daily.set(day, { hash, body }); },
-    async dailyTexts() { return []; },
-    // 从来没出过：预览里就是第一条
-    async lastPoolContent() { return null; },
-    async savePoolContent() {},
-  };
-  const placeholder = t('recipe.preview.modelPlaceholder', {}, language);
-  return {
-    records: { bookFor: () => book, clear: async () => {} } as unknown as RecipeRecordsService,
-    credits: { hasBalance: async () => true, consume: async () => {} },
-    model: {
-      invoke: async () => new AIMessage({
-        content: placeholder,
-        usage_metadata: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
-      }),
-    } as unknown as RecipeModel,
-  };
 }
 
 /** 编辑时先按旧字段认 key：带着旧 key 的保留，新字段分配旧字段没用过的 key；字段列表形状不对时原样交给检查去报错 */
@@ -203,24 +136,15 @@ export class UserPluginsService {
 
   // --- Task 6.2：预览和新建 ---
 
-  /** 按草稿生成预览：和保存后同一个执行器，只是依赖换成替身 */
+  /** 按草稿生成"建好以后是这样"：不调模型、不扣点、不写库 */
   async preview(user: User, raw: unknown, language: Language): Promise<RecipePreviewDto> {
     if (!this.canCreate(user)) throw new RecipeForbiddenError();
     const check = checkRecipePackage(raw, language, language);
     if (!check.ok) throw new RecipeInvalidError(check.issues);
-    const pkg = check.pkg;
-    const ctx: PluginUserContext = {
-      userId: user.id,
-      timezone: user.timezone || 'Asia/Shanghai',
-      language,
-      now: new Date(),
-    };
-    const provider = new RecipeProvider(PREVIEW_ID, user.id, pkg, previewDeps(pkg, dateToCN(ctx.now, ctx.timezone), language));
     return {
-      detail: toDetail(provider.manifest, true, language, { serviceName: null, connection: null, mine: true }),
-      page: await provider.getPage(ctx, 'home'),
-      dailyCard: provider.dailyCard ? await provider.dailyCard(ctx) : null,
-      examples: pkg.abilities.map(a => a.example ?? a.when),
+      scenes: await previewScenes(check.pkg, {
+        userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language, now: new Date(),
+      }),
     };
   }
 

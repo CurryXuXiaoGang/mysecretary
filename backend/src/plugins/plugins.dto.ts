@@ -1,9 +1,9 @@
 import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
-import type { PluginChatCard, PluginPage } from './plugin-output';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
 import type { RECIPE_LIMITS } from './recipes/recipe-package';
+import type { RecipeScene } from './recipes/recipe-preview';
 import type { RecipePurpose } from './recipes/recipe-purposes';
 
 export type PluginSummaryDto = {
@@ -82,13 +82,9 @@ export function brokenSummary(id: string, raw: unknown, installed: boolean, lang
   };
 }
 
-/** POST /plugins/mine/preview：和保存后同一个执行器生成的样子 */
+/** POST /plugins/mine/preview：建好以后的样子，按用户会遇到的场合排 */
 export interface RecipePreviewDto {
-  detail: PluginDetailDto;
-  page: PluginPage;
-  dailyCard: PluginChatCard | null;
-  /** "在聊天里可以这样说"：每项本事一行，有例句用例句，没有用"什么时候用" */
-  examples: string[];
+  scenes: RecipeScene[];
 }
 
 /** GET /plugins/builder：能不能建、四类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */
