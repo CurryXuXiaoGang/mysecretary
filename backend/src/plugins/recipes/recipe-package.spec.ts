@@ -4,6 +4,7 @@ import {
   RECIPE_COLORS, RECIPE_LIMITS,
 } from './recipe-package';
 import type { RecipePackage, RecipeFieldType } from './recipe-package';
+import { MESSAGES } from '../../i18n/messages';
 
 // ─── 合格样例（最小合法插件包）────────────────────────────────────────────────
 const validZhPkg: RecipePackage = {
@@ -214,12 +215,12 @@ describe('checkRecipePackage: 简介', () => {
 // ─── 记录本规则 ───────────────────────────────────────────────────────────────
 
 describe('checkRecipePackage: 记录本字段', () => {
-  it('字段为空数组 → recipe.invalid.fieldCount（zh）', () => {
+  it('字段为空数组 → 原因说还没写每次记什么（zh）', () => {
     const result = checkRecipePackage({ ...validZhPkg, record: { fields: [] } }, 'zh', 'zh');
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'record.fields');
-      expect(issue!.reason).toContain('1');
+      expect(issue!.reason).toBe('还没写每次记什么');
     }
   });
 
@@ -374,7 +375,7 @@ describe('checkRecipePackage: 本事', () => {
   });
 
   // ── Scenario: 记一条但没有记录本 ───────────────────────────────────────────
-  it('add_record 但无记录本 → recipe.invalid.needsRecord（zh），包含"记一条"', () => {
+  it('Scenario 记一条但没有记录本：原因说要先写好记什么（zh）', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -385,12 +386,11 @@ describe('checkRecipePackage: 本事', () => {
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'abilities.0.action');
       expect(issue).toBeDefined();
-      expect(issue!.reason).toContain('记一条');
-      expect(issue!.reason).toContain('记录本');
+      expect(issue!.reason).toBe('"记一条"要先写好每次记什么');
     }
   });
 
-  it('add_record 但无记录本 → recipe.invalid.needsRecord（en），包含"Add a record"', () => {
+  it('add_record 但无记录本 → 原因说要先写好记什么（en）', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -400,12 +400,11 @@ describe('checkRecipePackage: 本事', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'abilities.0.action');
-      expect(issue!.reason).toContain('Add a record');
-      expect(issue!.reason).toContain('record book');
+      expect(issue!.reason).toBe('"Save a record" needs to know what to save first');
     }
   });
 
-  it('show_recent 但无记录本 → recipe.invalid.needsRecord（zh），包含"看最近"', () => {
+  it('show_recent 但无记录本 → recipe.invalid.needsRecord（zh），写明是哪一项', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -415,11 +414,11 @@ describe('checkRecipePackage: 本事', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'abilities.0.action');
-      expect(issue!.reason).toContain('看最近');
+      expect(issue!.reason).toBe('"告诉我最近的"要先写好每次记什么');
     }
   });
 
-  it('suggest_tasks recentDays > 0 但无记录本 → recipe.invalid.needsRecord（zh），包含"带上最近的记录"', () => {
+  it('suggest_tasks recentDays > 0 但无记录本 → recipe.invalid.needsRecord（zh），写明是哪一项', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -429,7 +428,7 @@ describe('checkRecipePackage: 本事', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'abilities.0.recentDays');
-      expect(issue!.reason).toContain('带上最近的记录');
+      expect(issue!.reason).toBe('"带上记过的内容"要先写好每次记什么');
     }
   });
 });
@@ -469,13 +468,13 @@ describe('checkRecipePackage: 每日卡片', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('records_summary 但无记录本 → recipe.invalid.needsRecord（zh），包含"记录本汇总"', () => {
+  it('records_summary 但无记录本 → recipe.invalid.needsRecord（zh），写明是哪一项', () => {
     const pkg = { ...validZhPkg, record: undefined, abilities: [], daily: { source: 'records_summary' as const } };
     const result = checkRecipePackage(pkg, 'zh', 'zh');
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'daily.source');
-      expect(issue!.reason).toContain('记录本汇总');
+      expect(issue!.reason).toBe('"昨天和这周的数"要先写好每次记什么');
     }
   });
 });
@@ -483,7 +482,7 @@ describe('checkRecipePackage: 每日卡片', () => {
 // ─── 插件页规则 ───────────────────────────────────────────────────────────────
 
 describe('checkRecipePackage: 插件页', () => {
-  it('page.show=records 但无记录本 → recipe.invalid.needsRecord（zh），包含"插件页显示记录"', () => {
+  it('page.show=records 但无记录本 → recipe.invalid.needsRecord（zh），写明是哪一项', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -494,7 +493,7 @@ describe('checkRecipePackage: 插件页', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'page.show');
-      expect(issue!.reason).toContain('插件页显示记录');
+      expect(issue!.reason).toBe('"点开看到记过的内容"要先写好每次记什么');
     }
   });
 
@@ -509,7 +508,7 @@ describe('checkRecipePackage: 插件页', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'page.show');
-      expect(issue!.reason).toContain('内容池');
+      expect(issue!.reason).toBe('要在点开插件时看到写好的内容，每天那张卡片也得用写好的内容');
     }
   });
 
@@ -524,7 +523,7 @@ describe('checkRecipePackage: 插件页', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'page.show');
-      expect(issue!.reason).toContain('pool');
+      expect(issue!.reason).toBe('To see your lines when you open it, the daily card has to use them too');
     }
   });
 
@@ -547,7 +546,7 @@ describe('checkRecipePackage: 插件页', () => {
 // ─── Scenario: 什么都没有 ─────────────────────────────────────────────────────
 
 describe('checkRecipePackage: 至少要有一样', () => {
-  it('abilities=[]、无 daily、无 page → recipe.invalid.empty（zh）', () => {
+  it('Scenario 什么都没有：原因说三样里至少要有一样（zh）', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -560,7 +559,7 @@ describe('checkRecipePackage: 至少要有一样', () => {
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === '');
       expect(issue).toBeDefined();
-      expect(issue!.reason).toContain('至少要有一样');
+      expect(issue!.reason).toBe('秘书会做的事、每天一张卡片、点开看到的内容，至少要有一样');
     }
   });
 
@@ -576,7 +575,7 @@ describe('checkRecipePackage: 至少要有一样', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === '');
-      expect(issue!.reason).toContain('ability');
+      expect(issue!.reason).toBe('Add at least one: something your secretary does, a daily card, or something to see when you open it');
     }
   });
 });
@@ -589,7 +588,7 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       'fieldLabel',
       { ...validZhPkg, record: { fields: [{ label: '字'.repeat(9), type: 'text' as RecipeFieldType }] } },
       'record.fields.0.label',
-      'Field names must be 1–8 characters',
+      'Each name can be at most 8 characters',
     ],
     [
       'unit',
@@ -613,19 +612,19 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       'when',
       { ...validZhPkg, abilities: [{ action: 'add_record' as const, when: '字'.repeat(61) }] },
       'abilities.0.when',
-      '"When to use" must be 1–60 characters',
+      '"When your secretary uses it" can be at most 60 characters',
     ],
     [
       'example',
       { ...validZhPkg, abilities: [{ action: 'add_record' as const, when: '测试', example: '字'.repeat(31) }] },
       'abilities.0.example',
-      'The example can be at most 30 characters',
+      'What you say to your secretary can be at most 30 characters',
     ],
     [
       'prompt',
-      { ...validZhPkg, record: undefined, abilities: [{ action: 'ask_model' as const, when: '测试' }] },
+      { ...validZhPkg, record: undefined, abilities: [{ action: 'ask_model' as const, when: '测试', prompt: '字'.repeat(501) }] },
       'abilities.0.prompt',
-      'The prompt must be 1–500 characters',
+      'What you ask AI to write can be at most 500 characters',
     ],
     [
       'recentDays',
@@ -635,39 +634,39 @@ describe('checkRecipePackage: 英文原因（en）', () => {
     ],
     [
       'pool',
-      { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool: [], order: 'sequential' as const } },
+      { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool: Array.from({ length: 101 }, () => '一条'), order: 'sequential' as const } },
       'daily.pool',
-      'The content pool needs 1–100 lines',
+      'You can add at most 100 lines',
     ],
     [
       'poolItem',
       { ...validZhPkg, abilities: [], daily: { source: 'pool' as const, pool: ['字'.repeat(201)], order: 'sequential' as const } },
       'daily.pool.0',
-      'Each pool line must be 1–200 characters',
+      'Line 1 is too long: 200 characters at most',
     ],
     [
       'pageText',
-      { ...validZhPkg, page: { show: 'text' as const, text: '' } },
+      { ...validZhPkg, page: { show: 'text' as const, text: '字'.repeat(501) } },
       'page.text',
-      'The plugin page text must be 1–500 characters',
+      'The text you see when you open it can be at most 500 characters',
     ],
     [
       'fieldCount',
-      { ...validZhPkg, record: { fields: [] } },
+      { ...validZhPkg, record: { fields: Array.from({ length: 7 }, (_, i) => ({ label: `第${i}项`, type: 'text' as RecipeFieldType })) } },
       'record.fields',
-      'A record book needs 1–6 fields',
+      'You can save at most 6 things each time',
     ],
     [
       'abilityCount',
       { ...validZhPkg, abilities: Array.from({ length: 4 }, () => ({ action: 'add_record' as const, when: '测试' })) },
       'abilities',
-      'At most 3 abilities',
+      'Your secretary can do at most 3 things with it',
     ],
     [
       'needsRecord (daily.source=records_summary)',
       { ...validZhPkg, record: undefined, abilities: [], daily: { source: 'records_summary' as const } },
       'daily.source',
-      '"Record summary" needs a record book first',
+      '"Yesterday and this week" needs to know what to save first',
     ],
   ])('规则 %s：英文原因', (_, pkg, path, expected) => {
     const result = checkRecipePackage(pkg, 'zh', 'en');
@@ -676,6 +675,48 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       const issue = result.issues.find(i => i.path === path);
       expect(issue).toBeDefined();
       expect(issue!.reason).toBe(expected);
+    }
+  });
+});
+
+// ─── 没填的和写太长的分开说 ───────────────────────────────────────────────────
+
+describe('checkRecipePackage：没填的写明还差什么', () => {
+  const daily = (extra: object) => ({ ...validZhPkg, abilities: [], page: undefined, daily: extra });
+  it.each<[string, unknown, string, string]>([
+    ['简介', { ...validZhPkg, intro: '' }, '还没写一句话简介', 'Add a one-line intro'],
+    ['每次记什么', { ...validZhPkg, record: { fields: [] } }, '还没写每次记什么', 'Add what to save each time'],
+    ['第 2 项的名字', { ...validZhPkg, record: { fields: [{ label: '杯数', type: 'number' }, { label: '', type: 'text' }] } }, '第 2 项还没写名字', 'Item 2 needs a name'],
+    ['让 AI 写什么', { ...validZhPkg, abilities: [{ action: 'ask_model', when: '测试', prompt: '' }] }, '还没写想让 AI 写什么', 'Add what you want AI to write'],
+    ['每天让 AI 写什么', daily({ source: 'model', prompt: '' }), '还没写想让 AI 写什么', 'Add what you want AI to write'],
+    ['一条内容都没有', daily({ source: 'pool', pool: [], order: 'sequential' }), '还没写内容', 'Add at least one line'],
+    ['第 2 条是空的', daily({ source: 'pool', pool: ['第一条', ''], order: 'sequential' }), '第 2 条是空的', 'Line 2 is empty'],
+    ['点开看到的说明', { ...validZhPkg, page: { show: 'text', text: '' } }, '还没写点开插件看到的说明', 'Add the text to show when you open it'],
+  ])('%s', (_, pkg, zh, en) => {
+    expect(checkRecipePackage(pkg, 'zh', 'zh').issues?.map(i => i.reason)).toEqual([zh]);
+    expect(checkRecipePackage(pkg, 'zh', 'en').issues?.map(i => i.reason)).toEqual([en]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['名字', { ...validZhPkg, name: '字'.repeat(13) }, '名字最多 12 个字符'],
+    ['简介', { ...validZhPkg, intro: '字'.repeat(31) }, '一句话简介最多 30 个字符'],
+    ['一项的名字', { ...validZhPkg, record: { fields: [{ label: '字'.repeat(9), type: 'text' }] } }, '每一项的名字最多 8 个字符'],
+    ['跟秘书说的话', { ...validZhPkg, abilities: [{ action: 'add_record', example: '字'.repeat(31) }] }, '跟秘书说的那句话最多 30 个字符'],
+    ['让 AI 写什么', { ...validZhPkg, abilities: [{ action: 'ask_model', when: '测试', prompt: '字'.repeat(501) }] }, '想让 AI 写什么最多 500 个字符'],
+    ['一条内容', daily({ source: 'pool', pool: ['第一条', '字'.repeat(201)], order: 'sequential' }), '第 2 条太长了，最多 200 个字符'],
+  ])('写太长：%s', (_, pkg, zh) => {
+    expect(checkRecipePackage(pkg, 'zh', 'zh').issues?.map(i => i.reason)).toContain(zh);
+  });
+});
+
+describe('自建插件的文字用大白话', () => {
+  const texts = Object.entries(MESSAGES).filter(([key]) => key.startsWith('recipe.'));
+
+  it('中文没有内容池、提示词、记录本、插件页、模型；英文没有 pool、prompt、record book、plugin page、model', () => {
+    expect(texts.length).toBeGreaterThan(50);
+    for (const [key, { zh, en }] of texts) {
+      expect(zh, key).not.toMatch(/内容池|提示词|记录本|插件页|模型/);
+      expect(en, key).not.toMatch(/\bpool\b|\bprompt|record book|plugin page|\bmodel\b/i);
     }
   });
 });
@@ -733,7 +774,7 @@ describe('checkRecipePackage：格式和整理', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.issues[0].path).toBe('abilities.0.action');
-      expect(result.issues[0].reason).toBe('插件包格式不对');
+      expect(result.issues[0].reason).toBe('内容的格式不对，关掉这一页重新打开再试');
     }
   });
 

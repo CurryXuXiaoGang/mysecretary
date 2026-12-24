@@ -190,10 +190,10 @@ export function checkRecipePackage(
     });
   }
 
-  // 没填和太长分开说
-  function checkText(path: string, value: string, max: number, missing: MessageKey, tooLong: MessageKey): void {
-    if (!value) addIssue(path, missing);
-    else if (value.length > max) addIssue(path, tooLong, { max });
+  // 没填和太长分开说；n 是第几项、第几条（从 1 起），用不到的文字不管它
+  function checkText(path: string, value: string | undefined, max: number, missing: MessageKey, tooLong: MessageKey, n = 1): void {
+    if (!value) addIssue(path, missing, { n });
+    else if (value.length > max) addIssue(path, tooLong, { max, n });
   }
 
   // name
@@ -214,28 +214,26 @@ export function checkRecipePackage(
 
   // intro
   const maxIntro = lang === 'zh' ? RECIPE_LIMITS.introZh : RECIPE_LIMITS.introEn;
-  if (data.intro.length < 1 || data.intro.length > maxIntro) {
-    addIssue('intro', 'recipe.invalid.intro', { max: maxIntro });
-  }
+  checkText('intro', data.intro, maxIntro, 'recipe.missing.intro', 'recipe.invalid.intro');
 
   // record fields
   const hasRecord = !!data.record;
   if (data.record) {
     const { fields } = data.record;
-    if (fields.length < 1 || fields.length > RECIPE_LIMITS.fields) {
+    if (fields.length === 0) {
+      addIssue('record.fields', 'recipe.missing.fields');
+    } else if (fields.length > RECIPE_LIMITS.fields) {
       addIssue('record.fields', 'recipe.invalid.fieldCount', { max: RECIPE_LIMITS.fields });
     } else {
       const seenLabels = new Set<string>();
       for (let i = 0; i < fields.length; i++) {
         const f = fields[i];
         const fpath = `record.fields.${i}`;
-        if (f.label.length < 1 || f.label.length > RECIPE_LIMITS.fieldLabel) {
-          addIssue(`${fpath}.label`, 'recipe.invalid.fieldLabel', { max: RECIPE_LIMITS.fieldLabel });
-        } else if (seenLabels.has(f.label)) {
+        checkText(`${fpath}.label`, f.label, RECIPE_LIMITS.fieldLabel, 'recipe.missing.fieldLabel', 'recipe.invalid.fieldLabel', i + 1);
+        if (f.label && seenLabels.has(f.label)) {
           addIssue(`${fpath}.label`, 'recipe.invalid.fieldDuplicate', { label: f.label });
-        } else {
-          seenLabels.add(f.label);
         }
+        seenLabels.add(f.label);
 
         if (f.type === 'number') {
           if (f.unit !== undefined && f.unit !== '' && f.unit.length > RECIPE_LIMITS.unit) {
@@ -292,10 +290,7 @@ export function checkRecipePackage(
       }
 
       if (a.action === 'ask_model' || a.action === 'suggest_tasks') {
-        const p = a.prompt ?? '';
-        if (p.length < 1 || p.length > RECIPE_LIMITS.prompt) {
-          addIssue(`${apath}.prompt`, 'recipe.invalid.prompt', { max: RECIPE_LIMITS.prompt });
-        }
+        checkText(`${apath}.prompt`, a.prompt, RECIPE_LIMITS.prompt, 'recipe.missing.prompt', 'recipe.invalid.prompt');
         const rd = a.recentDays ?? 0;
         if (!Number.isInteger(rd) || rd < 0 || rd > RECIPE_LIMITS.recentDays) {
           addIssue(`${apath}.recentDays`, 'recipe.invalid.recentDays', { max: RECIPE_LIMITS.recentDays });
@@ -317,20 +312,17 @@ export function checkRecipePackage(
   if (data.daily) {
     const d = data.daily;
     if (d.source === 'pool') {
-      if (d.pool.length < 1 || d.pool.length > RECIPE_LIMITS.pool) {
+      // 只报第一条不合格的
+      const bad = d.pool.findIndex(line => !line || line.length > RECIPE_LIMITS.poolItem);
+      if (d.pool.length === 0) {
+        addIssue('daily.pool', 'recipe.missing.pool');
+      } else if (d.pool.length > RECIPE_LIMITS.pool) {
         addIssue('daily.pool', 'recipe.invalid.pool', { max: RECIPE_LIMITS.pool });
-      } else {
-        for (let i = 0; i < d.pool.length; i++) {
-          if (d.pool[i].length < 1 || d.pool[i].length > RECIPE_LIMITS.poolItem) {
-            addIssue(`daily.pool.${i}`, 'recipe.invalid.poolItem', { max: RECIPE_LIMITS.poolItem });
-            break; // 只报第一条
-          }
-        }
+      } else if (bad >= 0) {
+        checkText(`daily.pool.${bad}`, d.pool[bad], RECIPE_LIMITS.poolItem, 'recipe.missing.poolItem', 'recipe.invalid.poolItem', bad + 1);
       }
     } else if (d.source === 'model') {
-      if (d.prompt.length < 1 || d.prompt.length > RECIPE_LIMITS.prompt) {
-        addIssue('daily.prompt', 'recipe.invalid.prompt', { max: RECIPE_LIMITS.prompt });
-      }
+      checkText('daily.prompt', d.prompt, RECIPE_LIMITS.prompt, 'recipe.missing.prompt', 'recipe.invalid.prompt');
     } else if (d.source === 'records_summary') {
       if (!hasRecord) {
         needsRecordError('daily.source', 'recipe.feature.recordsSummary');
@@ -350,10 +342,7 @@ export function checkRecipePackage(
         addIssue('page.show', 'recipe.invalid.pagePool');
       }
     } else if (p.show === 'text') {
-      const pText = (p as { show: 'text'; text: string }).text;
-      if (pText.length < 1 || pText.length > RECIPE_LIMITS.pageText) {
-        addIssue('page.text', 'recipe.invalid.pageText', { max: RECIPE_LIMITS.pageText });
-      }
+      checkText('page.text', p.text, RECIPE_LIMITS.pageText, 'recipe.missing.pageText', 'recipe.invalid.pageText');
     }
   }
 

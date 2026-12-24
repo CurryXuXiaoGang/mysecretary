@@ -194,7 +194,7 @@ describe('recipeTemplates: blank 填上基本信息后仍因无内容而不合�
     const result = checkRecipePackage(filled, 'en', 'en');
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.issues.some(i => i.path === '' && i.reason.includes('ability'))).toBe(true);
+      expect(result.issues.some(i => i.path === '' && i.reason.startsWith('Add at least one'))).toBe(true);
     }
   });
 });
