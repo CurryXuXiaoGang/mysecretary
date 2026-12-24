@@ -1,12 +1,12 @@
 // backend/src/plugins/recipes/recipe.provider.spec.ts
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
 import { validateChatCard, validatePage } from '../plugin-output';
 import { validateProviders } from '../plugin-registry';
 import {
-  RecipeProvider, dailySettingsHash, poolIndexFor,
+  RecipeProvider, dailySettingsHash, shuffledOrder,
   type RecipeDeps,
 } from './recipe.provider';
 import type { RecipePackage, RecipeField } from './recipe-package';
@@ -70,6 +70,10 @@ class InMemoryRecordBook implements RecipeRecordBook {
   async saveDailyContent(day: string, hash: string, body: string): Promise<void> {
     this.dailyMap.set(day, { body, hash });
   }
+
+  // 自己写好的内容都在连库的用例里测，这里用不到
+  async lastPoolContent(): Promise<null> { return null; }
+  async savePoolContent(): Promise<void> {}
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -149,13 +153,12 @@ function makeProvider(pkg: RecipePackage, deps?: Partial<RecipeDeps>, book?: InM
     'u-test0001',
     'u1',
     pkg,
-    new Date('2026-12-01T00:00:00Z'),
     { records: makeRecordsDep(b) as any, credits, model, ...deps },
   );
   return [provider, b, credits];
 }
 
-// ─── dailySettingsHash / poolIndexFor ────────────────────────────────────────
+// ─── dailySettingsHash / shuffledOrder ────────────────────────────────────────
 
 describe('dailySettingsHash', () => {
   it('返回 64 个十六进制字符', () => {
@@ -175,28 +178,26 @@ describe('dailySettingsHash', () => {
   });
 });
 
-describe('poolIndexFor', () => {
-  it('同一天同一插件编号同一大小返回相同值', () => {
-    const a = poolIndexFor('u-abc12345', '2026-12-23', 10);
-    const b = poolIndexFor('u-abc12345', '2026-12-23', 10);
-    expect(a).toBe(b);
-  });
-
-  it('返回值在 [0, size) 范围内', () => {
-    for (let size = 1; size <= 10; size++) {
-      const idx = poolIndexFor('u-test0001', '2026-12-23', size);
-      expect(idx).toBeGreaterThanOrEqual(0);
-      expect(idx).toBeLessThan(size);
+describe('shuffledOrder：打乱时一轮的顺序', () => {
+  it('每一轮每条正好出一次；连着两次不是同一条，两轮交界也是', () => {
+    for (const size of [2, 3, 5, 100]) {
+      const shown: number[] = [];
+      for (let round = 0; round < 12; round++) {
+        const order = shuffledOrder('u-abc12345', round, size);
+        expect([...order].sort((x, y) => x - y)).toEqual(Array.from({ length: size }, (_, i) => i));
+        shown.push(...order);
+      }
+      expect(shown.some((line, i) => i > 0 && line === shown[i - 1]), `${size} 条`).toBe(false);
     }
   });
 
-  it('不同日期可能不同（允许碰撞，但两天应有不同）', () => {
-    const days = Array.from({ length: 30 }, (_, i) => {
-      const d = new Date(Date.UTC(2026, 11, 1) + i * 86400000);
-      return d.toISOString().slice(0, 10);
-    });
-    const indices = new Set(days.map(d => poolIndexFor('u-test0001', d, 100)));
-    expect(indices.size).toBeGreaterThan(1); // 30天里至少有不同值
+  it('同样的编号和轮次每次算出来都一样；只有一条时一直是它', () => {
+    expect(shuffledOrder('u-abc12345', 3, 10)).toEqual(shuffledOrder('u-abc12345', 3, 10));
+    expect(shuffledOrder('u-abc12345', 40, 1)).toEqual([0]);
+  });
+
+  it('不同的轮次顺序不一样', () => {
+    expect(new Set([0, 1, 2, 3].map(r => shuffledOrder('u-abc12345', r, 20).join())).size).toBe(4);
   });
 });
 
@@ -397,7 +398,7 @@ describe.skipIf(!ds)('看最近（真的连库）', () => {
       `INSERT INTO plugin_records (user_id, plugin_id, day, data)
        SELECT 1, 'u-test0001', '2026-12-22'::date - (i % 3), '{"f1": 1}' FROM generate_series(1, 60) i`,
     );
-    const p = new RecipeProvider('u-test0001', '1', waterPkg, new Date('2026-12-01T00:00:00Z'), {
+    const p = new RecipeProvider('u-test0001', '1', waterPkg, {
       records: new RecipeRecordsService(ds!), credits: makeCredits(), model: makeModel(''),
     } as unknown as RecipeDeps);
     const { result } = await p.capabilities.find(c => c.name === 'show_recent')!.invoke(makeCtx({ userId: '1' }), {}) as { result: any };
@@ -491,7 +492,7 @@ describe.skipIf(!ds)('收集箱（真的连库）', () => {
   const setup = async () => {
     await ds!.query('TRUNCATE plugin_records RESTART IDENTITY');
     const records = new RecipeRecordsService(ds!);
-    const p = new RecipeProvider('u-inbox001', '1', inboxPkg, new Date('2026-12-01T00:00:00Z'), {
+    const p = new RecipeProvider('u-inbox001', '1', inboxPkg, {
       records, credits: makeCredits(), model: makeModel(''),
     } as unknown as RecipeDeps);
     const call = (name: string, args: Record<string, unknown> = {}) =>
@@ -758,54 +759,90 @@ describe('dailyCard 只在有每日卡片时存在', () => {
   });
 });
 
-describe('Scenario: 内容池同一天是同一条', () => {
-  it('随机内容池：同一天三次取得相同内容', async () => {
-    const poolPkg: RecipePackage = {
-      version: 1, language: 'zh', name: '每日一句', icon: { glyph: '句', color: '#059669' },
-      intro: '每天一句话',
-      abilities: [],
-      daily: { source: 'pool', pool: ['内容A', '内容B', '内容C', '内容D', '内容E'], order: 'random' },
-    };
-    const [p] = makeProvider(poolPkg);
-    const ctx = makeCtx();
+describe.skipIf(!ds)('自己写好的内容（真的连库）', () => {
+  const LINES = ['第一条', '第二条', '第三条'];
+  const linesPkg = (pool: string[], order: 'sequential' | 'random' = 'sequential'): RecipePackage => ({
+    version: 1, language: 'zh', name: '每日一句', icon: { glyph: '句', color: '#D97706' }, intro: '每天给你一条',
+    abilities: [], daily: { source: 'pool', pool, order }, page: { show: 'pool' },
+  });
+  const providerOf = (pkg: RecipePackage) => new RecipeProvider('u-lines001', '1', pkg, {
+    records: new RecipeRecordsService(ds!), credits: makeCredits(), model: makeModel(''),
+  } as unknown as RecipeDeps);
+  const textOn = async (p: RecipeProvider, day: string) => {
+    const card = await p.dailyCard!(makeCtx({ userId: '1', now: new Date(`${day}T02:00:00Z`) }));
+    return (card.blocks[0] as any).text as string;
+  };
+  beforeEach(async () => { await ds!.query('TRUNCATE plugin_daily_content'); });
 
-    const c1 = await p.dailyCard!(ctx);
-    const c2 = await p.dailyCard!(ctx);
-    const c3 = await p.dailyCard!(ctx);
-
-    // 三次结果相同
-    expect(c1).not.toBeNull();
-    const text1 = (c1!.blocks[0] as any).text as string;
-    const text2 = (c2!.blocks[0] as any).text as string;
-    const text3 = (c3!.blocks[0] as any).text as string;
-    expect(text1).toBe(text2);
-    expect(text1).toBe(text3);
-    // 内容来自 pool
-    expect(poolPkg.daily!.pool as string[]).toContain(text1);
+  it('Scenario 从第一条开始；Scenario 没打开的日子不跳过：周一第一条，周四才打开就是第二条；出完从头再来', async () => {
+    const p = providerOf(linesPkg(LINES));
+    expect(await textOn(p, '2026-12-21')).toBe('第一条');
+    expect(await textOn(p, '2026-12-24')).toBe('第二条');
+    expect(await textOn(p, '2026-12-25')).toBe('第三条');
+    expect(await textOn(p, '2026-12-28')).toBe('第一条');
   });
 
-  it('顺序内容池：第 0 天出第 0 条，次日出第 1 条', async () => {
-    const poolPkg: RecipePackage = {
-      version: 1, language: 'zh', name: '顺序', icon: { glyph: '序', color: '#059669' },
-      intro: '顺序出',
-      abilities: [],
-      daily: { source: 'pool', pool: ['第0条', '第1条', '第2条'], order: 'sequential' },
-    };
-    // createdAt = 2026-12-21 → dayIndex(2026-12-21) = 0
-    const pFixed = new RecipeProvider(
-      'u-seq00001', 'u1', poolPkg,
-      new Date('2026-12-21T00:00:00Z'), // CN = 2026-12-21
-      { records: makeRecordsDep(makeBook()) as any, credits: makeCredits(), model: makeModel('') },
-    );
+  it('Scenario 内容池同一天是同一条：打乱时同一天取三次都一样', async () => {
+    const p = providerOf(linesPkg(LINES, 'random'));
+    const texts = [await textOn(p, '2026-12-24'), await textOn(p, '2026-12-24'), await textOn(p, '2026-12-24')];
+    expect(new Set(texts).size).toBe(1);
+    expect(LINES).toContain(texts[0]);
+  });
 
-    const ctx0 = makeCtx({ now: new Date('2026-12-21T10:00:00Z') }); // CN date = 2026-12-21
-    const ctx1 = makeCtx({ now: new Date('2026-12-22T10:00:00Z') }); // CN date = 2026-12-22
+  it('同时取两次（两台手机）只往后一条', async () => {
+    const p = providerOf(linesPkg(LINES));
+    expect(await Promise.all([textOn(p, '2026-12-24'), textOn(p, '2026-12-24')])).toEqual(['第一条', '第一条']);
+    expect(await textOn(p, '2026-12-25')).toBe('第二条');
+  });
 
-    const card0 = await pFixed.dailyCard!(ctx0);
-    const card1 = await pFixed.dailyCard!(ctx1);
+  it('打乱：连着两轮，每轮每条各一次，两轮交界不重复', async () => {
+    const pool = ['甲', '乙', '丙', '丁'];
+    const p = providerOf(linesPkg(pool, 'random'));
+    const shown: string[] = [];
+    for (let i = 0; i < 8; i++) shown.push(await textOn(p, `2026-12-${10 + i}`));
+    expect(shown.slice(0, 4).sort()).toEqual([...pool].sort());
+    expect(shown.slice(4).sort()).toEqual([...pool].sort());
+    expect(shown[4]).not.toBe(shown[3]);
+  });
 
-    expect((card0!.blocks[0] as any).text).toBe('第0条');
-    expect((card1!.blocks[0] as any).text).toBe('第1条');
+  it('Scenario 当天改了内容不会跳过：下午看到改后的第一条，第二天看到改后的第二条', async () => {
+    expect(await textOn(providerOf(linesPkg(LINES)), '2026-12-24')).toBe('第一条');
+    const edited = providerOf(linesPkg(['改过的第一条', '改过的第二条', '第三条']));
+    expect(await textOn(edited, '2026-12-24')).toBe('改过的第一条');
+    expect(await textOn(edited, '2026-12-24')).toBe('改过的第一条');
+    expect(await textOn(edited, '2026-12-25')).toBe('改过的第二条');
+  });
+
+  it('打乱时加了内容，第二天也不会和今天是同一条', async () => {
+    const pool = ['甲', '乙', '丙', '丁', '戊'];
+    for (let shown = 1; shown <= 4; shown++) {
+      await ds!.query('TRUNCATE plugin_daily_content');
+      const p = providerOf(linesPkg(pool, 'random'));
+      let today = '';
+      for (let i = 0; i < shown; i++) today = await textOn(p, `2026-12-${10 + i}`);
+      for (const extra of [['新一'], ['新一', '新二'], ['新一', '新二', '新三', '新四']]) {
+        await ds!.query('DELETE FROM plugin_daily_content WHERE day = $1', [`2026-12-${10 + shown}`]);
+        expect(await textOn(providerOf(linesPkg([...pool, ...extra], 'random')), `2026-12-${10 + shown}`)).not.toBe(today);
+      }
+    }
+  });
+
+  it('内容改短了：当天取最后一条，第二天从头再来', async () => {
+    const p = providerOf(linesPkg(LINES));
+    for (const day of ['2026-12-21', '2026-12-22', '2026-12-23']) await textOn(p, day);   // 今天是第三条
+    const shorter = providerOf(linesPkg(['甲', '乙']));
+    expect(await textOn(shorter, '2026-12-23')).toBe('乙');
+    expect(await textOn(shorter, '2026-12-24')).toBe('甲');
+  });
+
+  it('改成让 AI 写再改回来：从上次出到的地方接着往后', async () => {
+    const p = providerOf(linesPkg(LINES));
+    expect(await textOn(p, '2026-12-22')).toBe('第一条');
+    const ai = new RecipeProvider('u-lines001', '1', { ...linesPkg(LINES), daily: { source: 'model', prompt: '写一句' }, page: undefined }, {
+      records: new RecipeRecordsService(ds!), credits: makeCredits(), model: makeModel('AI 写的', 10),
+    } as unknown as RecipeDeps);
+    expect(await textOn(ai, '2026-12-23')).toBe('AI 写的');
+    expect(await textOn(p, '2026-12-23')).toBe('第二条');
   });
 });
 
@@ -822,7 +859,6 @@ describe('Scenario: 模型写的卡片一天只扣一次', () => {
     const credits = makeCredits();
     const p = new RecipeProvider(
       'u-model001', 'u1', modelPkg,
-      new Date('2026-12-01T00:00:00Z'),
       { records: makeRecordsDep(book) as any, credits, model },
     );
     const ctx = makeCtx();
@@ -850,7 +886,6 @@ describe('Scenario: 模型写的卡片一天只扣一次', () => {
     const model = makeModel('x', 10);
     const p = new RecipeProvider(
       'u-model002', 'u1', modelPkg,
-      new Date('2026-12-01T00:00:00Z'),
       { records: makeRecordsDep(makeBook()) as any, credits, model },
     );
     const card = await p.dailyCard!(makeCtx());
@@ -878,7 +913,6 @@ describe('records_summary 每日卡片', () => {
     const book = makeBook();
     const p = new RecipeProvider(
       'u-sum00001', 'u1', summaryPkg,
-      new Date('2026-12-01T00:00:00Z'),
       { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
     );
 
@@ -917,7 +951,6 @@ describe('records_summary 每日卡片', () => {
     const book = makeBook();
     const p = new RecipeProvider(
       'u-streak01', 'u1', streakPkg,
-      new Date('2026-12-01T00:00:00Z'),
       { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
     );
 
@@ -950,7 +983,6 @@ describe('records_summary 每日卡片', () => {
     const book = makeBook();
     const p = new RecipeProvider(
       'u-week0001', 'u1', pkg2,
-      new Date('2026-12-01T00:00:00Z'),
       { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
     );
 

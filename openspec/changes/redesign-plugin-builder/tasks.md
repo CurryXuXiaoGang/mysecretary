@@ -11,7 +11,7 @@
 - [x] 2.3 看最近：按 `agg` 给每天的数，加起来的再给总数，都按这几天的全部记录算；卡片最后一句改成点"打开插件"看全部。验证：`recipe.provider.spec.ts` 新增用例——规格「只看最近一次的数字不加起来」「记得多的时候合计也是全的」（60 条，真的连库）
 - [x] 2.4 让模型写：结果卡片的文字积木带 `copyable`，交给秘书的结果写明只回一句话；`plugin-output.ts` 的 `text` 积木允许这个标记。验证：`vitest run src/plugins/plugin-output.spec.ts src/plugins/recipes/recipe.provider.spec.ts` 通过——带标记的卡片通过检查且标记保留，别的卡片没有标记；结果里有"只回一句话"的说明（规格「写好的内容不重复一遍」，秘书是否照做在 9.2 看）
 - [x] 2.5 收集箱：`suggest_tasks` 不附卡片，结果要求在回复里带序号逐条列出；有记录本和建议任务时自动多 `list_records`、`remove_records`。验证：`recipe.provider.spec.ts`、`recipe-records.service.spec.ts` 新增用例（真的连库）——规格「拿走建成任务的几条」「别人的编号拿不走」「问还有什么没安排」；能力总数不超过 5，登记检查通过
-- [ ] 2.6 自己写好的内容：按 `pool_pos`、`pool_round` 往后出，打乱时一轮不重复。验证：`recipe.provider.spec.ts`、`recipe-records.service.spec.ts` 新增用例（真的连库）——规格「从第一条开始」「没打开的日子不跳过」「内容池同一天是同一条」「当天改了内容不会跳过」；同时取两次只往后一条；打乱走完两轮，每轮每条各一次，两轮交界不重复
+- [x] 2.6 自己写好的内容：按 `pool_pos`、`pool_round` 往后出，打乱时一轮不重复。验证：`recipe.provider.spec.ts`、`recipe-records.service.spec.ts` 新增用例（真的连库）——规格「从第一条开始」「没打开的日子不跳过」「内容池同一天是同一条」「当天改了内容不会跳过」；同时取两次只往后一条；打乱走完两轮，每轮每条各一次，两轮交界不重复
 - [ ] 2.7 汇总和 AI 每天写的卡片：汇总说昨天和那一周，按字段类型和 `agg`；让 AI 写时带最近 7 天写过的内容，卡片带 `copyable`。验证：`recipe.provider.spec.ts` 新增用例——规格「早上说的是昨天」「周一说上周」「每天现写的不重样」；是/否字段、只有文字字段、昨天没记、一周没记四种各一个用例
 - [ ] 2.8 插件页：简介后面一行可以怎么说；没有记录时写明说哪句话就会记；要记的只有一个文字字段时，记录和"已记下"卡片都不写字段名。验证：`recipe.provider.spec.ts` 新增用例——规格「还没有记录」；页面通过 `validatePage`；对照 design.md 线框 [F3] 编号 2、3
 

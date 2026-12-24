@@ -144,6 +144,25 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
       expect(await book.dailyContent(day, hash1)).toBeNull();
     });
 
+    it('自己写好的内容：记住出到第几轮第几条；取的是不晚于这一天的最近一次；AI 写的不算', async () => {
+      const book = service.bookFor('8', 'u-daily003');
+      const hash = 'd'.repeat(64);
+      expect(await book.lastPoolContent('2026-12-24')).toBeNull();
+      const first = { day: '2026-12-22', round: 0, pos: 0, settingsHash: hash, body: '第一条' };
+      await book.savePoolContent(first);
+      await book.saveDailyContent('2026-12-23', hash, 'AI 写的');
+      expect(await book.lastPoolContent('2026-12-24')).toEqual(first);
+      expect(await book.lastPoolContent('2026-12-21')).toBeNull();
+
+      // 同一天再存是更新；这一天改成 AI 写之后就不再算"出过一条"
+      const second = { ...first, day: '2026-12-24', round: 1, pos: 2, body: '第三条' };
+      await book.savePoolContent({ ...second, pos: 1 });
+      await book.savePoolContent(second);
+      expect(await book.lastPoolContent('2026-12-24')).toEqual(second);
+      await book.saveDailyContent('2026-12-24', hash, 'AI 写的');
+      expect(await book.lastPoolContent('2026-12-24')).toEqual(first);
+    });
+
     it('body 是空串时也能存取（写失败的占位符）', async () => {
       const book = service.bookFor('5', 'u-daily002');
       const hash = 'c'.repeat(64);

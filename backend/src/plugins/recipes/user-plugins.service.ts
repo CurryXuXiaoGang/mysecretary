@@ -92,6 +92,9 @@ function previewDeps(pkg: RecipePackage, today: string, language: Language): Rec
       return entry && entry.hash === hash ? entry.body : null;
     },
     async saveDailyContent(day, hash, body) { daily.set(day, { hash, body }); },
+    // 从来没出过：预览里就是第一条
+    async lastPoolContent() { return null; },
+    async savePoolContent() {},
   };
   const placeholder = t('recipe.preview.modelPlaceholder', {}, language);
   return {
@@ -176,11 +179,11 @@ export class UserPluginsService {
       this.logger.error(`自建插件 ${row.id} 读不出来：${reasons}`);
       return null;
     }
-    return this.toProvider(row.id, row.userId, check.pkg, row.createdAt);
+    return this.toProvider(row.id, row.userId, check.pkg);
   }
 
-  private toProvider(id: string, ownerId: string, pkg: RecipePackage, createdAt: Date): RecipeProvider {
-    return new RecipeProvider(id, ownerId, pkg, createdAt, {
+  private toProvider(id: string, ownerId: string, pkg: RecipePackage): RecipeProvider {
+    return new RecipeProvider(id, ownerId, pkg, {
       records: this.records,
       credits: this.credits,
       model: this.model,
@@ -211,7 +214,7 @@ export class UserPluginsService {
       language,
       now: new Date(),
     };
-    const provider = new RecipeProvider(PREVIEW_ID, user.id, pkg, ctx.now, previewDeps(pkg, dateToCN(ctx.now, ctx.timezone), language));
+    const provider = new RecipeProvider(PREVIEW_ID, user.id, pkg, previewDeps(pkg, dateToCN(ctx.now, ctx.timezone), language));
     return {
       detail: toDetail(provider.manifest, true, language, { serviceName: null, connection: null, mine: true }),
       page: await provider.getPage(ctx, 'home'),
@@ -230,7 +233,7 @@ export class UserPluginsService {
     }
     const id = await this.unusedId();
     // 和官方插件同一套登记检查，自建插件编号的 u- 前缀不会被拦（只有 PluginRegistry 的构造函数拦）
-    validateProviders([this.toProvider(id, user.id, check.pkg, new Date())]);
+    validateProviders([this.toProvider(id, user.id, check.pkg)]);
     await this.repo.insert({ id, userId: user.id, package: check.pkg });
     await this.installations.install(user.id, id);
     return { id };
@@ -269,7 +272,7 @@ export class UserPluginsService {
       const locked = lockedFieldIssues(oldFields, check.pkg.record?.fields ?? [], language);
       if (locked.length > 0) throw new RecipeInvalidError(locked);
     }
-    validateProviders([this.toProvider(id, user.id, check.pkg, row.createdAt)]);
+    validateProviders([this.toProvider(id, user.id, check.pkg)]);
     await this.repo.update({ id, userId: user.id }, { package: check.pkg, updatedAt: new Date() });
   }
 

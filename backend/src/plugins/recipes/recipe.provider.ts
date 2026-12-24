@@ -35,16 +35,19 @@ export function dailySettingsHash(daily: RecipeDaily): string {
   return createHash('sha256').update(JSON.stringify(daily)).digest('hex');
 }
 
-/** FNV-1a 32 位，输入 `${pluginId}|${day}` UTF-8 */
-export function poolIndexFor(pluginId: string, day: string, size: number): number {
-  const bytes = Buffer.from(`${pluginId}|${day}`, 'utf8');
-  let hash = 2166136261; // FNV offset basis
-  for (const byte of bytes) {
-    hash ^= byte;
-    hash = Math.imul(hash, 16777619);
-    hash >>>= 0;
-  }
-  return hash % size;
+/**
+ * 打乱时第 round 轮（从 0 起）的顺序，返回第几条的下标：按编号和轮次算出来，不存，再算一次也一样。
+ * 新一轮的第一条和上一轮最后一条相同时把头两条对调；只有两条时每轮用同一个顺序，不然换轮时会连着两次一样
+ */
+export function shuffledOrder(pluginId: string, round: number, size: number): number[] {
+  const shuffle = (r: number) => Array.from({ length: size }, (_, i) => i)
+    .map(i => ({ i, rank: createHash('sha256').update(`${pluginId}|${r}|${i}`).digest('hex') }))
+    .sort((x, y) => (x.rank < y.rank ? -1 : 1))
+    .map(x => x.i);
+  if (size <= 2) return shuffle(0);
+  const order = shuffle(round);
+  if (round > 0 && order[0] === shuffle(round - 1)[size - 1]) [order[0], order[1]] = [order[1], order[0]];
+  return order;
 }
 
 /** 比任何记录都早的合法日期，取"全部记录"时用（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错） */
@@ -103,7 +106,6 @@ export class RecipeProvider implements PluginProvider {
     readonly id: string,
     readonly ownerId: string,
     readonly pkg: RecipePackage,
-    readonly createdAt: Date,
     private readonly deps: RecipeDeps,
   ) {
     this.manifest = buildRecipeManifest(id, pkg);
@@ -390,19 +392,7 @@ export class RecipeProvider implements PluginProvider {
     const today = dateToCN(ctx.now, ctx.timezone);
 
     if (daily.source === 'pool') {
-      const { pool, order } = daily;
-      let idx: number;
-      if (order === 'sequential') {
-        const createdDay = dateToCN(this.createdAt, ctx.timezone);
-        const [cy, cm, cd] = createdDay.split('-').map(Number);
-        const [ty, tm, td] = today.split('-').map(Number);
-        const diffMs = Date.UTC(ty, tm - 1, td) - Date.UTC(cy, cm - 1, cd);
-        const dayIndex = Math.max(0, Math.round(diffMs / 86400000));
-        idx = dayIndex % pool.length;
-      } else {
-        idx = poolIndexFor(id, today, pool.length);
-      }
-      return { title: pkg.name, blocks: [{ type: 'text', text: pool[idx] }] };
+      return { title: pkg.name, blocks: [{ type: 'text', text: await this.poolLine(ctx, daily, today) }] };
     }
 
     if (daily.source === 'model') {
@@ -485,6 +475,33 @@ export class RecipeProvider implements PluginProvider {
 
       return { title: pkg.name, blocks: [{ type: 'text', text: lines.join('\n') }] };
     }
+  }
+
+  /** 自己写好的内容今天该出哪一条：接着上次往后一条，没打开的日子不算；同一天再取还是这一条 */
+  private async poolLine(
+    ctx: PluginUserContext, daily: Extract<RecipeDaily, { source: 'pool' }>, today: string,
+  ): Promise<string> {
+    const { pool, order } = daily;
+    const book = this.deps.records.bookFor(ctx.userId, this.id);
+    const settingsHash = dailySettingsHash(daily);
+    const last = await book.lastPoolContent(today);
+    if (last?.day === today && last.settingsHash === settingsHash) return last.body;
+
+    type Place = { round: number; pos: number };
+    const lineAt = ({ round, pos }: Place) => pool[order === 'random' ? shuffledOrder(this.id, round, pool.length)[pos] : pos];
+    const after = ({ round, pos }: Place): Place => (pos + 1 < pool.length ? { round, pos: pos + 1 } : { round: round + 1, pos: 0 });
+    let place: Place = { round: 0, pos: 0 };
+    if (last?.day === today) {
+      // 今天出过、之后改了内容：同一个位置，内容变短了就取最后一条
+      place = { round: last.round, pos: Math.min(last.pos, pool.length - 1) };
+    } else if (last) {
+      place = after(last);
+      // 打乱时加减过内容，这一轮的顺序会变：碰上刚出过的那条就再往后一条
+      if (order === 'random' && pool.length > 1 && lineAt(place) === last.body) place = after(place);
+    }
+    const body = lineAt(place);
+    await book.savePoolContent({ day: today, ...place, settingsHash, body });
+    return body;
   }
 
   // 插件只有一页，name 是什么都返回这一页

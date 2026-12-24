@@ -12,6 +12,15 @@ export interface RecipeRecord {
   createdAt: Date;
 }
 
+/** 自己写好的内容哪天出的、第几轮的第几个（都从 0 起） */
+export interface PoolContent {
+  day: string;
+  round: number;
+  pos: number;
+  settingsHash: string;
+  body: string;
+}
+
 export class RecipeRecordError extends Error {
   constructor(readonly reason: string) {
     super(reason);
@@ -30,8 +39,12 @@ export interface RecipeRecordBook {
   removeMany(ids: string[]): Promise<RecipeRecord[]>;
   /** day 和 settingsHash 都对上才返回 body（body 可以是空串）；否则 null */
   dailyContent(day: string, settingsHash: string): Promise<string | null>;
-  /** upsert (user_id, plugin_id, day) */
+  /** 存 AI 写的内容：upsert (user_id, plugin_id, day) */
   saveDailyContent(day: string, settingsHash: string, body: string): Promise<void>;
+  /** 自己写好的内容最近一次出到哪了（这一天或之前）；AI 写的那几天不算；从没出过是 null */
+  lastPoolContent(onOrBefore: string): Promise<PoolContent | null>;
+  /** 存自己写好的内容出到哪了：同样按天 upsert，两台手机同时存也只有一行 */
+  savePoolContent(content: PoolContent): Promise<void>;
 }
 
 function toRecord(r: Record<string, unknown>): RecipeRecord {
@@ -56,6 +69,17 @@ export class RecipeRecordsService {
   /** 绑定 (userId, pluginId) 的句柄；所有查询都带这两个条件 */
   bookFor(userId: string, pluginId: string): RecipeRecordBook {
     const ds = this.dataSource;
+    // pos、round 为空表示这一天是 AI 写的
+    const upsertDaily = async (day: string, settingsHash: string, body: string, pos: number | null, round: number | null) => {
+      await ds.query(
+        `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash, pool_pos, pool_round)
+         VALUES ($1, $2, $3::date, $4, $5, $6, $7)
+         ON CONFLICT (user_id, plugin_id, day)
+         DO UPDATE SET body = EXCLUDED.body, settings_hash = EXCLUDED.settings_hash,
+                       pool_pos = EXCLUDED.pool_pos, pool_round = EXCLUDED.pool_round, created_at = now()`,
+        [userId, pluginId, day, body, settingsHash, pos, round],
+      );
+    };
 
     return {
       async add(day, values, fields, language) {
@@ -182,15 +206,22 @@ export class RecipeRecordsService {
         return r.body as string;
       },
 
-      async saveDailyContent(day, settingsHash, body) {
-        await ds.query(
-          `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash)
-           VALUES ($1, $2, $3::date, $4, $5)
-           ON CONFLICT (user_id, plugin_id, day)
-           DO UPDATE SET body = EXCLUDED.body, settings_hash = EXCLUDED.settings_hash, created_at = now()`,
-          [userId, pluginId, day, body, settingsHash],
-        );
+      saveDailyContent: (day, settingsHash, body) => upsertDaily(day, settingsHash, body, null, null),
+
+      async lastPoolContent(onOrBefore) {
+        const rows = await ds.query(
+          `SELECT day::text, pool_round, pool_pos, settings_hash, body
+           FROM plugin_daily_content
+           WHERE user_id = $1 AND plugin_id = $2 AND day <= $3::date AND pool_pos IS NOT NULL
+           ORDER BY day DESC
+           LIMIT 1`,
+          [userId, pluginId, onOrBefore],
+        ) as Array<{ day: string; pool_round: number; pool_pos: number; settings_hash: string; body: string }>;
+        const r = rows[0];
+        return r ? { day: r.day, round: r.pool_round, pos: r.pool_pos, settingsHash: r.settings_hash, body: r.body } : null;
       },
+
+      savePoolContent: ({ day, round, pos, settingsHash, body }) => upsertDaily(day, settingsHash, body, pos, round),
     };
   }
 
