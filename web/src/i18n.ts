@@ -23,6 +23,7 @@ const zh = {
   emptyHint: '通过聊天添加任务', about: '约{minutes}分钟', remove: '删除', checkDone: '「{title}」已完成，点击取消',
   checkUndo: '标记「{title}」为已完成', detailTitle: '任务详情', notFound: '任务不存在', ancestors: '来源链路',
   done: '已完成', cancelled: '已取消', notStarted: '未开始', inProgress: '进行中', unconfirmed: '未确认',
+  prevMonth: '上个月', nextMonth: '下个月', levelYear: '年', levelMonth: '月', levelWeek: '周',
   back: '返回', and: '和', termsTitle: '用户协议', privacyTitle: '隐私政策',
 };
 export type Key = keyof typeof zh;
@@ -54,7 +55,8 @@ const en: Record<Key, string> = {
   empty: 'Nothing planned', emptyHint: 'Add tasks by chatting', about: '~{minutes} min', remove: 'Delete',
   checkDone: '"{title}" is done. Tap to undo.', checkUndo: 'Mark "{title}" as done', detailTitle: 'Task detail', notFound: 'Task not found',
   ancestors: 'From', done: 'Done', cancelled: 'Cancelled', notStarted: 'Not started', inProgress: 'In progress',
-  unconfirmed: 'Unconfirmed', back: 'Back',
+  unconfirmed: 'Unconfirmed', back: 'Back', prevMonth: 'Previous month', nextMonth: 'Next month', levelYear: 'Year',
+  levelMonth: 'Month', levelWeek: 'Week',
   and: ' and ', termsTitle: 'Terms of Service', privacyTitle: 'Privacy Policy',
 };
 

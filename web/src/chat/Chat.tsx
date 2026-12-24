@@ -50,6 +50,18 @@ export function Chat({ context, hint }: { context?: Context; hint: string }) {
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
   const stick = useRef(true); // 贴着底部时才跟着新内容滚
+  // 消息区自己变高变矮时（任务详情加载完、手机键盘弹出）也要贴住底部
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      height.current = el.clientHeight;
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const height = useRef(0); // 消息区当前高度
   const firstId = chat.messages[0]?.id;
   const lastId = chat.messages[chat.messages.length - 1]?.id;
 
@@ -79,7 +91,10 @@ export function Chat({ context, hint }: { context?: Context; hint: string }) {
       {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
       <div className="msgs" ref={box} onScroll={(e) => {
         const el = e.currentTarget;
-        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        // 高度刚变、还没重新贴底时到达的滚动事件不代表用户往上翻
+        if (typeof ResizeObserver === 'undefined' || el.clientHeight === height.current) {
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        }
         const first = el.querySelector<HTMLElement>('.msg');
         if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
         anchor.current = { el: first, top: first.offsetTop };
