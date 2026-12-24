@@ -132,6 +132,17 @@
 - **能力**：三处聊天框（聊天页、日历页、详情页）共用同一份 `chatProvider`，同一段 `chat_messages`，全部聊天能力一致（流式回复、语音输入、回复朗读、任务卡片、余额不足提示）。
 - **朗读**：每个页面各自持有朗读器，只有当前可见的页面出声，详情页压在日历页上时一条回复只朗读一遍（`frontend/lib/pages/chat/widgets/chat_speaker.dart`，D6）。
 
+## 4c. 复制交互约定
+
+规格在变更 `add-copy-actions` 的 `user/copy-text` 里，归档后移进 `openspec/specs/user/`。复制只做整块，不做选中其中一段。
+
+- **长按弹菜单**：长按聊天气泡、插件卡片、插件页的文字块和提示条，在手指按下的位置附近弹出一个只有「复制」一项的小菜单（`frontend/lib/widgets/copy_actions.dart` 的 `CopyOnLongPress`，长按时有一次轻触觉反馈）。菜单底色 `card`、1px `border` 边框、圆角 `md`、elevation 0、无阴影，图标 `Icons.content_copy_outlined`（18px、`textSecondary`），文字 `AppText.body`、`textPrimary`；点菜单以外只收起菜单，不复制。
+- **备注用按钮**：任务详情页「备注」标题行最右边有一个图标按钮（同一个图标，18px、`textSecondary`，点击区域不小于 40×40，提示文字「复制」），点一下复制整段备注。
+- **复制后的提示**：用主题里现成的 `snackBarTheme`（`ink` 底），文字「已复制」，显示约 1.5 秒，连续复制时先收掉上一条再弹新的；菜单项和提示都放在 ARB 里（`commonCopy`、`commonCopied`）。
+- **复制什么**：气泡复制消息原文，不含流式输出时的光标、时间和「智能问候」标签；卡片有专供复制的全文就复制全文，没有就按「标题、正文、链接网址」各占一行；文字块、提示条、备注复制原文。
+- **不提供复制**：正在流式输出的那条气泡、文字为空的气泡、一项内容都没有的卡片；按钮、输入框、搜索框、分组标题、空状态也不接长按。
+- **手势**：最里层的目标优先——长按气泡里的卡片复制这张卡片，长按卡片以外的地方复制整条消息；长按带动作的卡片只弹菜单，不触发卡片动作，点一下仍触发。
+
 ## 5. 插件界面约定
 
 规格还在进行中的变更 `add-plugin-framework` 里（`plugin/catalog`、`plugin/page`、`plugin/chat`、`plugin/ai-news`），归档后移进 `openspec/specs/plugin/`。
@@ -141,6 +152,7 @@
 - **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
 - **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。
 - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
+- **卡片可以带专供复制的全文**：卡片格式有一个可选字段 `copy_text`（不超过 2000 字，计入整份说明书的 64 KB 上限），不显示在卡片上、不朗读、不交给模型，只在长按复制时用；没有这个字段的卡片按显示的内容复制。飞书笔记在笔记比卡片显示的更长时填它，插件页上全文合计有上限（`backend/src/plugins/feishu-notes/feishu-notes.page.ts`）。规格见 `user/copy-text`，复制的交互见第 4c 节。
 - **外部链接**只用系统浏览器打开，只认 http 和 https（`services/link_opener.dart`）。
 - **每日卡片**：装了插件的用户每天第一次打开聊天页时显示；同一台设备同一天显示过就不再请求（`services/plugin_daily_cards.dart`）。
 
@@ -163,3 +175,4 @@
 | 内嵌聊天框的形态、能力和朗读机制 | `chat/inline-chat` |
 | 聊天请求携带页面上下文：格式、服务端校验与解析、提示词小节 | `chat/page-context` |
 | 插件目录、页面说明书、聊天里的插件卡片 | 变更 `add-plugin-framework` 里的 `plugin/*`（归档后进 `openspec/specs/plugin/`） |
+| 哪些地方能复制、复制什么、复制后的提示、插件卡片的专供复制全文 | 变更 `add-copy-actions` 里的 `user/copy-text`（归档后进 `openspec/specs/user/`） |

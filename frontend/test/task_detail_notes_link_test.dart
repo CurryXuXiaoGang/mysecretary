@@ -1,11 +1,19 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mysecretary/pages/calendar/task_detail_page.dart';
+import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/link_opener.dart';
+import 'package:mysecretary/theme/app_theme.dart';
 import 'package:mysecretary/widgets/notes_text.dart';
+import 'support/clipboard_mock.dart';
+import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
+import 'support/task_fixtures.dart';
 
 void main() {
   Widget buildApp(String notes, {LinkOpener? opener}) {
@@ -180,6 +188,112 @@ void main() {
       final richText = tester.widget<RichText>(richTextFinder);
       expect(richText.textScaler, const TextScaler.linear(2.0),
           reason: 'RichText 应使用 MediaQuery.textScalerOf(context) 以支持无障碍字号');
+    });
+  });
+
+  group('任务详情页的备注复制', () {
+    const notes = '周报模板：https://example.com/t 先写本周完成，再写下周计划';
+
+    Future<void> pumpDetail(
+      WidgetTester tester, {
+      String? description,
+      Locale locale = testZh,
+      LinkOpener? opener,
+    }) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      ApiService().init(
+        httpClientAdapter: FakeHttp()
+          ..bodyOf = (RequestOptions _) => {
+                ...taskToJson(makeTask(id: 't1', title: '写周报')),
+                'description': description,
+                'ancestors': [],
+              },
+      );
+      await tester.pumpWidget(ProviderScope(
+        overrides: [linkOpenerProvider.overrideWithValue(opener ?? LinkOpener())],
+        child: testMaterialApp(theme: AppTheme.light, home: const TaskDetailPage(taskId: 't1'), locale: locale),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    final copyButton = find.byKey(const Key('task-notes-copy'));
+
+    testWidgets('点「备注」旁的复制按钮：剪贴板是整段备注原文，并弹出「已复制」', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpDetail(tester, description: notes);
+
+      expect(find.text('备注'), findsOneWidget);
+      await tester.tap(copyButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(clipboard.text, notes);
+      expect(find.text('已复制'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('复制按钮和「备注」标题在同一行，点击区域不小于 40×40', (tester) async {
+      mockClipboard();
+      await pumpDetail(tester, description: notes);
+
+      final size = tester.getSize(copyButton);
+      expect(size.width, greaterThanOrEqualTo(40));
+      expect(size.height, greaterThanOrEqualTo(40));
+      expect((tester.getCenter(copyButton).dy - tester.getCenter(find.text('备注')).dy).abs(), lessThan(8));
+      expect(tester.getCenter(copyButton).dx, greaterThan(tester.getCenter(find.text('备注')).dx));
+    });
+
+    testWidgets('没有备注：不显示备注区，也没有复制按钮', (tester) async {
+      mockClipboard();
+      await pumpDetail(tester, description: null);
+
+      expect(find.text('写周报'), findsOneWidget);
+      expect(find.text('备注'), findsNothing);
+      expect(copyButton, findsNothing);
+    });
+
+    testWidgets('备注是空字符串：同样没有备注区和复制按钮', (tester) async {
+      mockClipboard();
+      await pumpDetail(tester, description: '');
+
+      expect(find.text('备注'), findsNothing);
+      expect(copyButton, findsNothing);
+    });
+
+    testWidgets('备注里的 https 链接点击仍然打开', (tester) async {
+      mockClipboard();
+      final opened = <Uri>[];
+      final opener = LinkOpener(launch: (uri, {mode = LaunchMode.platformDefault}) async {
+        opened.add(uri);
+        return true;
+      });
+      await pumpDetail(tester, description: notes, opener: opener);
+
+      final rich = tester.widget<RichText>(find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText().contains('周报模板'),
+      ));
+      final link = (rich.text as TextSpan)
+          .children!
+          .whereType<TextSpan>()
+          .firstWhere((s) => s.text?.startsWith('https://') == true);
+      (link.recognizer as TapGestureRecognizer).onTap!();
+      await tester.pump();
+
+      expect(opened, [Uri.parse('https://example.com/t')]);
+    });
+
+    testWidgets('英文界面：复制按钮的提示是 Copy，复制后弹出 Copied', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpDetail(tester, description: 'Plan the week https://example.com/t', locale: testEn);
+
+      expect(find.byTooltip('Copy'), findsOneWidget);
+      await tester.tap(copyButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(clipboard.text, 'Plan the week https://example.com/t');
+      expect(find.text('Copied'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
     });
   });
 }

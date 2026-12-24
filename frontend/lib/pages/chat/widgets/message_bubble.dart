@@ -6,6 +6,7 @@ import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_message.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/avatar_widget.dart';
+import '../../../widgets/copy_actions.dart';
 import 'package:go_router/go_router.dart';
 import '../../../models/plugin_page.dart';
 import '../../../providers/plugins_provider.dart';
@@ -48,7 +49,7 @@ class MessageBubble extends ConsumerWidget {
             const SizedBox(width: 8),
           ],
           Flexible(
-            child: Container(
+            child: _copyable(Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: isUser ? c.primary : c.card,
@@ -102,7 +103,7 @@ class MessageBubble extends ConsumerWidget {
                   ),
                 ],
               ),
-            ),
+            )),
           ),
           if (isUser) ...[
             const SizedBox(width: 8),
@@ -112,6 +113,10 @@ class MessageBubble extends ConsumerWidget {
       ),
     );
   }
+
+  // 复制的是消息原文，不是带光标的展示串；还在流式输出的那条不提供复制
+  Widget _copyable(Widget bubble) =>
+      CopyOnLongPress(text: message.content, enabled: !isStreaming, child: bubble);
 
   Widget _buildContent(BuildContext context, bool isUser) {
     final c = context.colors;

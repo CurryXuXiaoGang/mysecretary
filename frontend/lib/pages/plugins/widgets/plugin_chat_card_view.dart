@@ -4,6 +4,7 @@ import '../../../l10n/l10n_ext.dart';
 import '../../../models/plugin_page.dart';
 import '../../../services/link_opener.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/copy_actions.dart';
 
 /// 聊天气泡中的插件卡片：只渲染 text / card_list / notice 三种积木
 class PluginChatCardView extends ConsumerWidget {
@@ -65,9 +66,12 @@ class PluginChatCardView extends ConsumerWidget {
 
   Widget _renderBlock(BuildContext context, WidgetRef ref, PluginBlock block, AppColors c) {
     return switch (block) {
-      TextBlock(:final text) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-        child: Text(text, style: AppText.body.copyWith(color: c.textPrimary)),
+      TextBlock(:final text) => CopyOnLongPress(
+        text: text,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Text(text, style: AppText.body.copyWith(color: c.textPrimary)),
+        ),
       ),
       CardListBlock(:final items) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -78,14 +82,17 @@ class PluginChatCardView extends ConsumerWidget {
           ],
         ),
       ),
-      NoticeBlock(:final warning, :final text) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: warning ? c.warningSoft : c.primarySoft,
-          borderRadius: AppRadius.sm,
+      NoticeBlock(:final warning, :final text) => CopyOnLongPress(
+        text: text,
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: warning ? c.warningSoft : c.primarySoft,
+            borderRadius: AppRadius.sm,
+          ),
+          child: Text(text, style: AppText.caption.copyWith(color: warning ? c.warning : c.primary)),
         ),
-        child: Text(text, style: AppText.caption.copyWith(color: warning ? c.warning : c.primary)),
       ),
       // 聊天卡片只含以上三种；其他类型已被服务端校验拦截，此处防御性忽略
       _ => const SizedBox.shrink(),
@@ -100,30 +107,33 @@ class _ChatCardItem extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (card.title != null)
-            Text(card.title!, style: AppText.captionStrong.copyWith(color: c.textPrimary)),
-          if (card.body != null) ...[
-            const SizedBox(height: 2),
-            Text(card.body!, style: AppText.caption.copyWith(color: c.textSecondary)),
-          ],
-          if (card.link != null) ...[
-            const SizedBox(height: 4),
-            GestureDetector(
-              onTap: () => openLinkOrToast(context, ref, card.link!.url),
-              child: Text(
-                card.link!.label ?? card.link!.url,
-                style: AppText.caption.copyWith(color: c.primary),
+    return CopyOnLongPress(
+      text: card.copyContent,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 6),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (card.title != null)
+              Text(card.title!, style: AppText.captionStrong.copyWith(color: c.textPrimary)),
+            if (card.body != null) ...[
+              const SizedBox(height: 2),
+              Text(card.body!, style: AppText.caption.copyWith(color: c.textSecondary)),
+            ],
+            if (card.link != null) ...[
+              const SizedBox(height: 4),
+              GestureDetector(
+                onTap: () => openLinkOrToast(context, ref, card.link!.url),
+                child: Text(
+                  card.link!.label ?? card.link!.url,
+                  style: AppText.caption.copyWith(color: c.primary),
+                ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

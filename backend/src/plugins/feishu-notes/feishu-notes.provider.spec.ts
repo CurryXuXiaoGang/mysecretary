@@ -405,9 +405,9 @@ describe('FeishuNotesProvider: search_notes', () => {
     const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
     const ctx = makeCtx();
     const { card } = await provider.capabilities[1].invoke(ctx, { keyword: '字' });
-    const json = JSON.stringify(card);
-    expect(json).toContain('字'.repeat(200));
-    expect(json).not.toContain('字'.repeat(201));
+    const blocks = (card as { blocks: Array<{ type: string; items?: Array<{ body?: string }> }> }).blocks;
+    const items = blocks.flatMap((b) => (b.type === 'card_list' ? b.items! : []));
+    expect(items[0].body).toBe('字'.repeat(200));
   });
 });
 
@@ -590,5 +590,71 @@ describe('FeishuNotesProvider: 聊天卡片里的笔记列表最多 3 条', () =
     const { card } = await provider.capabilities[2].invoke(makeCtx({ language: 'en' }), { days: 7 });
     expect(JSON.stringify(card)).toContain('9 more — tap “Open plugin” to see all.');
     expect(JSON.stringify(card)).not.toMatch(/[一-鿿]/);
+  });
+});
+
+// ── 聊天卡片带专供复制的全文 ───────────────────────────────────────────────
+
+describe('FeishuNotesProvider: 聊天笔记卡片的 copy_text', () => {
+  function noteOf(len: number, i = 0): FeishuNote {
+    return { ...fakeNote, recordId: `rec-${i}`, title: `标题${i}`, content: '字'.repeat(len) };
+  }
+
+  function cardItems(card: unknown): Array<Record<string, unknown>> {
+    const blocks = (card as { blocks: Array<{ type: string; items?: Array<Record<string, unknown>> }> }).blocks;
+    return blocks.flatMap((b) => (b.type === 'card_list' ? b.items! : []));
+  }
+
+  function providerWith(notes: FeishuNote[]): FeishuNotesProvider {
+    const client = makeClient();
+    (client.searchNotes as ReturnType<typeof vi.fn>).mockResolvedValue(notes);
+    (client.recentNotes as ReturnType<typeof vi.fn>).mockResolvedValue(notes);
+    return new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+  }
+
+  it('搜笔记：500 字的笔记带 500 字全文，卡片正文仍只有前 200 字', async () => {
+    const provider = providerWith([noteOf(500)]);
+    const { card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    const [item] = cardItems(card);
+    expect(item.copy_text).toBe('字'.repeat(500));
+    expect(item.body).toBe('字'.repeat(200));
+  });
+
+  it('搜笔记：不超过 200 字的笔记不带全文（100 字和恰好 200 字）', async () => {
+    const provider = providerWith([noteOf(100, 1), noteOf(200, 2)]);
+    const { card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    const items = cardItems(card);
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item).not.toHaveProperty('copy_text');
+  });
+
+  it('看最近的笔记：长笔记同样带全文', async () => {
+    const provider = providerWith([noteOf(500)]);
+    const { card } = await provider.capabilities[2].invoke(makeCtx(), {});
+    expect(cardItems(card)[0].copy_text).toBe('字'.repeat(500));
+  });
+
+  it('3 张各 2000 字的卡片：全文都带上，整张卡片过 validateChatCard', async () => {
+    const provider = providerWith([noteOf(2000, 1), noteOf(2000, 2), noteOf(2000, 3), noteOf(2000, 4)]);
+    const { card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    const items = cardItems(card);
+    expect(items).toHaveLength(3);
+    for (const item of items) expect((item.copy_text as string).length).toBe(2000);
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('飞书里被改到超过 2000 字的笔记：全文只取前 2000 字，卡片仍合格', async () => {
+    const provider = providerWith([noteOf(2600)]);
+    const { card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    expect((cardItems(card)[0].copy_text as string).length).toBe(2000);
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('交给模型的结果不带全文字段', async () => {
+    const provider = providerWith([noteOf(500)]);
+    const { result } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    const notes = (result as { notes: Array<Record<string, unknown>> }).notes;
+    expect(notes[0]).not.toHaveProperty('copy_text');
+    expect(JSON.stringify(result)).not.toContain('copy_text');
   });
 });

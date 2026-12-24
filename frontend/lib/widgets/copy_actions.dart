@@ -1,0 +1,73 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../l10n/l10n_ext.dart';
+import '../theme/app_theme.dart';
+
+/// 把文字放进剪贴板，并弹出约 1.5 秒的「已复制」；连续复制时先收掉上一条
+Future<void> copyTextWithToast(BuildContext context, String text) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final copiedLabel = context.l10n.commonCopied;
+  await Clipboard.setData(ClipboardData(text: text));
+  messenger
+    ..clearSnackBars()
+    ..showSnackBar(SnackBar(content: Text(copiedLabel), duration: const Duration(milliseconds: 1500)));
+}
+
+/// 长按 [child]，在手指按下的位置弹出只有「复制」一项的小菜单，点它复制 [text]。
+/// [text] 为空或 [enabled] 为 false 时不接任何手势，原样显示 [child]。
+class CopyOnLongPress extends StatelessWidget {
+  const CopyOnLongPress({
+    super.key,
+    required this.text,
+    required this.child,
+    this.enabled = true,
+  });
+
+  final String? text;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = text;
+    if (!enabled || content == null || content.isEmpty) return child;
+    return GestureDetector(
+      onLongPressStart: (details) => _openMenu(context, details.globalPosition, content),
+      child: child,
+    );
+  }
+
+  Future<void> _openMenu(BuildContext context, Offset at, String content) async {
+    final c = context.colors;
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    await HapticFeedback.selectionClick();
+    if (!context.mounted) return;
+    final picked = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
+      color: c.card,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.md,
+        side: BorderSide(color: c.border),
+      ),
+      items: [
+        PopupMenuItem<bool>(
+          value: true,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.content_copy_outlined, size: 18, color: c.textSecondary),
+              const SizedBox(width: 8),
+              Text(context.l10n.commonCopy, style: AppText.body.copyWith(color: c.textPrimary)),
+            ],
+          ),
+        ),
+      ],
+    );
+    if (picked != true || !context.mounted) return;
+    await copyTextWithToast(context, content);
+  }
+}

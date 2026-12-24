@@ -504,4 +504,46 @@ void main() {
       expect(updated.isPluginDailyCard, isFalse);
     });
   });
+
+  // ---- PluginCard 的复制内容 ----
+  group('PluginCard 复制内容', () {
+    test('fromJson 读 copy_text；没有这个字段时为 null', () {
+      final withFull = PluginCard.fromJson({'title': '标题', 'copy_text': '全文'});
+      final without = PluginCard.fromJson({'title': '标题'});
+      expect(withFull.copyText, '全文');
+      expect(without.copyText, isNull);
+    });
+
+    test('带全文时复制内容是全文，不是显示的标题和正文', () {
+      final card = PluginCard.fromJson({'title': '标题', 'body': '前半截', 'copy_text': '前半截加后半截'});
+      expect(card.copyContent, '前半截加后半截');
+    });
+
+    test('没有全文时是标题、正文、链接网址各占一行，不含附注、标签和链接的显示文字', () {
+      final card = PluginCard.fromJson({
+        'title': 'Claude 发布新模型',
+        'body': '今天发布……',
+        'meta': '09:30',
+        'tags': ['AI'],
+        'link': {'url': 'https://example.com/a', 'label': '查看原文'},
+        'action': {'id': 'do'},
+      });
+      expect(card.copyContent, 'Claude 发布新模型\n今天发布……\nhttps://example.com/a');
+    });
+
+    test('没有的项直接跳过，不留空行', () {
+      final card = PluginCard.fromJson({'body': '只有正文', 'link': {'url': 'https://example.com/a'}});
+      expect(card.copyContent, '只有正文\nhttps://example.com/a');
+    });
+
+    test('空字符串的全文当作没有全文', () {
+      final card = PluginCard.fromJson({'title': '标题', 'copy_text': ''});
+      expect(card.copyContent, '标题');
+    });
+
+    test('只有附注和标签的卡片复制内容为空', () {
+      final card = PluginCard.fromJson({'meta': '09:30', 'tags': ['AI']});
+      expect(card.copyContent, isEmpty);
+    });
+  });
 }

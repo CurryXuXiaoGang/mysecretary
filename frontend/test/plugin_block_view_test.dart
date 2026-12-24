@@ -7,6 +7,7 @@ import 'package:mysecretary/pages/plugins/widgets/plugin_block_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chat_card_view.dart';
 import 'package:mysecretary/services/link_opener.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
 // 测试用的假 LinkOpener，只记录被打开的链接
@@ -327,6 +328,135 @@ void main() {
       await tester.pump();
 
       expect(fakeLinkOpener.opened, contains('https://news.example.com'));
+    });
+  });
+
+  group('长按复制', () {
+    Future<void> copyVia(WidgetTester tester, Finder target) async {
+      await tester.longPress(target);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('复制'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+    }
+
+    testWidgets('文字块：长按复制这段文字', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpBlocks(tester, [const TextBlock(text: '这是一段文字内容')]);
+      await copyVia(tester, find.text('这是一段文字内容'));
+      expect(clipboard.text, '这是一段文字内容');
+    });
+
+    testWidgets('提示条：长按复制这段文字', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpBlocks(tester, [const NoticeBlock(warning: true, text: '飞书暂时不可用')]);
+      await copyVia(tester, find.text('飞书暂时不可用'));
+      expect(clipboard.text, '飞书暂时不可用');
+    });
+
+    testWidgets('带全文的卡片：复制的是全文', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpBlocks(tester, [
+        const CardListBlock(items: [
+          PluginCard(title: '周五评审会', body: '先过需求……', copyText: '先过需求，再过排期，最后讲风险。'),
+        ]),
+      ]);
+      expect(find.text('周五评审会'), findsOneWidget);
+      expect(find.text('先过需求……'), findsOneWidget);
+      expect(find.text('先过需求，再过排期，最后讲风险。'), findsNothing, reason: '全文只在复制时用，不显示在卡片上');
+      await copyVia(tester, find.text('周五评审会'));
+      expect(clipboard.text, '先过需求，再过排期，最后讲风险。');
+    });
+
+    testWidgets('长按卡片里的链接文字：只弹复制菜单，不打开链接；点一下仍然打开', (tester) async {
+      mockClipboard();
+      await pumpBlocks(tester, [
+        const CardListBlock(items: [
+          PluginCard(title: '原文', link: PluginLink(url: 'https://example.com/a', label: '阅读原文')),
+        ]),
+      ]);
+
+      await tester.longPress(find.text('阅读原文'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制'), findsOneWidget);
+      expect(fakeLinkOpener.opened, isEmpty);
+
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('阅读原文'));
+      await tester.pump();
+      expect(fakeLinkOpener.opened, ['https://example.com/a']);
+    });
+
+    testWidgets('没有全文的卡片：复制标题、正文、链接网址三行，不含附注和标签', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpBlocks(tester, [
+        const CardListBlock(items: [
+          PluginCard(
+            title: 'Claude 发布新模型',
+            body: '今天发布……',
+            meta: '09:30',
+            tags: ['AI'],
+            link: PluginLink(url: 'https://example.com/a', label: '查看原文'),
+          ),
+        ]),
+      ]);
+      await copyVia(tester, find.text('Claude 发布新模型'));
+      expect(clipboard.text, 'Claude 发布新模型\n今天发布……\nhttps://example.com/a');
+    });
+
+    testWidgets('带动作的卡片：长按只弹菜单、不触发动作；点一下仍然触发动作', (tester) async {
+      mockClipboard();
+      await pumpBlocks(tester, [
+        const CardListBlock(items: [
+          PluginCard(title: '可点击', action: PluginAction(id: 'view_detail')),
+        ]),
+      ]);
+
+      await tester.longPress(find.text('可点击'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制'), findsOneWidget);
+      expect(captured, isEmpty);
+
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('可点击'));
+      await tester.pump();
+      expect(captured.map((c) => c.action.id), ['view_detail']);
+    });
+
+    testWidgets('只有附注和标签的卡片：长按没有菜单', (tester) async {
+      mockClipboard();
+      await pumpBlocks(tester, [
+        const CardListBlock(items: [PluginCard(meta: '09:30', tags: ['AI'])]),
+      ]);
+      await tester.longPress(find.text('09:30'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制'), findsNothing);
+    });
+
+    testWidgets('按钮、分组标题、空状态、输入框和搜索框：长按没有菜单', (tester) async {
+      mockClipboard();
+      await pumpBlocks(tester, [
+        const SectionBlock(title: '分组标题文字'),
+        const ButtonsBlock(buttons: [
+          PluginButton(label: '按钮文字', primary: true, action: PluginAction(id: 'go')),
+        ]),
+        const EmptyBlock(title: '空状态标题', body: '空状态说明'),
+        const InputBlock(
+          placeholder: '输入框提示',
+          multiline: false,
+          submitLabel: '提交',
+          action: PluginAction(id: 'submit'),
+        ),
+        const SearchBlock(placeholder: '搜索框提示', action: PluginAction(id: 'search')),
+      ]);
+
+      for (final label in ['分组标题文字', '按钮文字', '空状态标题', '空状态说明']) {
+        await tester.longPress(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.text('复制'), findsNothing, reason: '$label 上不该有复制菜单');
+      }
     });
   });
 }

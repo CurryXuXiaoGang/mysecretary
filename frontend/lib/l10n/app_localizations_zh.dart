@@ -60,6 +60,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonSave => '保存';
 
   @override
+  String get commonCopy => '复制';
+
+  @override
+  String get commonCopied => '已复制';
+
+  @override
   String get nameEnter => '请输入名字';
 
   @override
