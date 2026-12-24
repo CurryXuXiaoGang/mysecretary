@@ -78,6 +78,14 @@ void main() {
 
   TextField field(WidgetTester tester) => tester.widget<TextField>(input);
   IconButton sendButton(WidgetTester tester) => tester.widget<IconButton>(send);
+  // 输入框内部的滚动位置：pixels 是现在滚到哪，maxScrollExtent 是最底
+  ScrollPosition inputScroll(WidgetTester tester) =>
+      tester.state<ScrollableState>(find.descendant(of: input, matching: find.byType(Scrollable))).position;
+  void expectInputAtEnd(WidgetTester tester) {
+    final scroll = inputScroll(tester);
+    expect(scroll.maxScrollExtent, greaterThan(0), reason: '文字要超过 4 行，这条断言才有意义');
+    expect(scroll.pixels, scroll.maxScrollExtent);
+  }
   Future<void> advance(WidgetTester tester, [int times = 1]) async {
     for (var i = 0; i < times; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -261,6 +269,110 @@ void main() {
 
       expect(find.text('需要麦克风权限才能语音输入，请在系统设置中开启'), findsOneWidget);
       expect(field(tester).controller!.text, isEmpty);
+    });
+
+    // 服务端推来 count 个字的中间结果，整段替换上一次的
+    Future<void> recognize(WidgetTester tester, int count) async {
+      connector.connections.single.serverSends(VoicePartial(0, '说' * count));
+      await advance(tester);
+    }
+
+    testWidgets('说得超过 4 行：识别文字每变一次，输入框都滚到最后一行', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 300);
+      expectInputAtEnd(tester);
+      final before = inputScroll(tester).pixels;
+
+      await recognize(tester, 450);
+      expectInputAtEnd(tester);
+      expect(inputScroll(tester).pixels, greaterThan(before));
+
+      await gesture.up();
+      await advance(tester);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('识别文字刚到就离开页面：不出错', (tester) async {
+      await pumpComposer(tester);
+      await holdMic(tester);
+
+      connector.connections.single.serverSends(VoicePartial(0, '说' * 300));
+      await tester.pumpWidget(const SizedBox());
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('识别结果被改写：变短、变长都停在最后一行，短到不足 4 行也不出错', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      for (final count in [450, 300, 400]) {
+        await recognize(tester, count);
+        expectInputAtEnd(tester);
+      }
+      await recognize(tester, 1);
+      expect(inputScroll(tester).pixels, 0);
+
+      await gesture.up();
+      await advance(tester);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('松开后停在最后一行，之后自己往上翻不会被拉回去', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 300);
+      await gesture.up();
+      await advance(tester, 4);
+      connector.connections.single.serverSends(VoiceDone('说' * 400, 'stop'));
+      await advance(tester, 2);
+      expect(field(tester).controller!.text, hasLength(400));
+      expectInputAtEnd(tester);
+
+      await tester.drag(input, const Offset(0, 60));
+      await tester.pump(const Duration(seconds: 2));
+      expect(inputScroll(tester).pixels, lessThan(inputScroll(tester).maxScrollExtent));
+    });
+
+    testWidgets('原来就有很长的文字，说话后上滑取消：回到原来的文字，停在末尾', (tester) async {
+      await pumpComposer(tester);
+      await tester.enterText(input, '原' * 250);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 200);
+      expectInputAtEnd(tester);
+      await gesture.moveBy(const Offset(0, -120));
+      await advance(tester);
+      // 先拖回最上面。不拖的话，文字变短时输入框会自己收到末尾，取消后没滚也测不出来
+      await tester.drag(input, const Offset(0, 300));
+      await advance(tester);
+      expect(inputScroll(tester).pixels, 0);
+      await gesture.up();
+      await advance(tester, 2);
+
+      expect(field(tester).controller!.text, '原' * 250);
+      expectInputAtEnd(tester);
+    });
+
+    testWidgets('日历页和详情页的用法（自己的占位文字、带页面上下文）：同样滚到最后一行', (tester) async {
+      await pumpComposer(
+        tester,
+        hintText: '跟秘书说说这一天…',
+        contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 24)),
+      );
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 300);
+      expectInputAtEnd(tester);
+
+      await gesture.up();
+      await advance(tester);
     });
   });
 }
