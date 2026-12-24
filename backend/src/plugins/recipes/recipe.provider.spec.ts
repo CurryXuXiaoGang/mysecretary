@@ -507,6 +507,17 @@ describe('自动多的两项能力', () => {
     expect(lines).toHaveLength(20);
     expect(lines.every(l => l.startsWith('第1项 长长') && l.endsWith('…'))).toBe(true);
   });
+
+  it('截短的地方正好是一个 emoji：不留下半个，不然这条回复存不进聊天记录', async () => {
+    const fields: RecipeField[] = ['a', 'b', 'c'].map((label, i) => ({ key: `f${i + 1}`, label, type: 'text' }));
+    const [p, book] = makeProvider({ ...inboxPkg, record: { fields } });
+    for (const pad of ['', '长']) {
+      const { id } = await book.add('2026-12-23', { f1: `${pad}${'💧'.repeat(99)}`, f2: '💧'.repeat(100), f3: '💧'.repeat(100) }, fields, 'zh');
+      const { card } = await p.capabilities.find(c => c.name === 'remove_records')!.invoke(makeCtx(), { ids: [id] });
+      expect((card as any).blocks[0].text).toMatch(/…$/);
+      expect(JSON.stringify(card)).not.toMatch(/\\ud[89a-f]/i);
+    }
+  });
 });
 
 describe.skipIf(!ds)('收集箱（真的连库）', () => {

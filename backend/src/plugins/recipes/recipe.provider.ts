@@ -5,6 +5,7 @@ import type { EntityManager } from 'typeorm';
 import type { Language } from '../../i18n/language';
 import type { CreditService } from '../../billing/credit.service';
 import { dateToCN } from '../../common/date.util';
+import { cutText } from '../../common/text.util';
 import { t } from '../../i18n/messages';
 import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } from '../plugin-output';
 import {
@@ -56,7 +57,7 @@ const FIRST_DAY = '1970-01-01';
 const LIST_LIMIT = 50;
 /** 一次最多拿走几条 */
 const REMOVE_LIMIT = 20;
-/** "已拿走"卡片上每条最多显示几个字：20 条都写满也不超过整张卡片 64 KB 的上限（20 × 400 × 3 字节） */
+/** "已拿走"卡片上每条最多显示几个字：20 条都写满也不超过整张卡片 64 KB 的上限（最多 20 × 400 × 6 字节，控制字符转义后占 6 个） */
 const REMOVED_LINE_MAX = 400;
 
 function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Record<string, unknown> {
@@ -356,7 +357,7 @@ export class RecipeProvider implements PluginProvider {
    * REMOVED_LINE_MAX 个字（全文在交给秘书的结果里），一个文字积木最多 2000 字，放不下就接着放下一个
    */
   private removedCard(items: string[], language: Language): PluginChatCard {
-    const lines = items.map(s => (s.length > REMOVED_LINE_MAX ? `${s.slice(0, REMOVED_LINE_MAX - 1)}…` : s));
+    const lines = items.map(s => (s.length > REMOVED_LINE_MAX ? `${cutText(s, REMOVED_LINE_MAX - 1)}…` : s));
     const all = lines.length === 1 ? [t('recipe.removed', { items: lines[0] }, language)] : [t('recipe.removed', { items: '' }, language).trimEnd(), ...lines];
     const texts: string[] = [];
     for (const line of all) {
