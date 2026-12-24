@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../models/task.dart';
 import '../../theme/app_theme.dart';
 import '../chat/widgets/inline_chat.dart';
+import '../../widgets/copy_actions.dart';
 import '../../widgets/notes_text.dart';
 
 class TaskDetailPage extends ConsumerStatefulWidget {
@@ -240,7 +241,19 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         _infoRow(Icons.info_outline, l.taskDetailStatus, task.statusLabel(l)),
         if (task.description != null && task.description!.isNotEmpty) ...[
           const SizedBox(height: 16),
-          Text(l.taskDetailNotes, style: AppText.caption.copyWith(color: c.textWeak)),
+          Row(
+            children: [
+              Expanded(child: Text(l.taskDetailNotes, style: AppText.caption.copyWith(color: c.textWeak))),
+              IconButton(
+                key: const Key('task-notes-copy'),
+                icon: Icon(Icons.content_copy_outlined, size: 18, color: c.textSecondary),
+                tooltip: l.commonCopy,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                onPressed: () => copyTextWithToast(context, task.description!),
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           NotesText(task.description!),
         ],

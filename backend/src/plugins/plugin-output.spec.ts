@@ -362,3 +362,52 @@ describe('validateActionResult', () => {
     expect(result).not.toHaveProperty('extra');
   });
 });
+
+describe('卡片的专供复制全文 copy_text', () => {
+  const pageWith = (card: Record<string, unknown>) => ({
+    title: '首页',
+    blocks: [{ type: 'card_list', items: [card] }],
+  });
+
+  it('页面里的卡片带 copy_text 通过且字段保留', () => {
+    const result = validatePage(pageWith({ title: '标题', body: '前半截', copy_text: '前半截加后半截' }));
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.items[0].copy_text).toBe('前半截加后半截');
+  });
+
+  it('聊天卡片里的卡片带 copy_text 通过且字段保留', () => {
+    const result = validateChatCard({
+      blocks: [{ type: 'card_list', items: [{ title: '标题', copy_text: '全文' }] }],
+    });
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.items[0].copy_text).toBe('全文');
+  });
+
+  it('copy_text 恰好 2000 字通过，2001 字被拒', () => {
+    expect(() =>
+      validatePage(pageWith({ copy_text: 'x'.repeat(PLUGIN_LIMITS.text) })),
+    ).not.toThrow();
+    expect(() =>
+      validatePage(pageWith({ copy_text: 'x'.repeat(PLUGIN_LIMITS.text + 1) })),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('不带 copy_text 的卡片行为不变，结果里没有这个字段', () => {
+    const result = validatePage(pageWith({ title: '标题', body: '正文' }));
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.items[0]).toEqual({ title: '标题', body: '正文' });
+  });
+
+  it('copy_text 计入整份 64 KB：全文撑过上限时整页被拒', () => {
+    const items = Array.from({ length: 12 }, () => ({ copy_text: '字'.repeat(PLUGIN_LIMITS.text) }));
+    expect(() =>
+      validatePage({ title: '首页', blocks: [{ type: 'card_list', items }] }),
+    ).toThrow(PluginOutputError);
+  });
+
+  it('不认识的字段仍被丢弃', () => {
+    const result = validatePage(pageWith({ title: '标题', copyText: '写错了名字', extra: 1 }));
+    const block = result.blocks[0] as Extract<PluginBlock, { type: 'card_list' }>;
+    expect(block.items[0]).toEqual({ title: '标题' });
+  });
+});

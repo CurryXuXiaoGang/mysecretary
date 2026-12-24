@@ -200,6 +200,18 @@ abstract class AppLocalizations {
   /// **'保存'**
   String get commonSave;
 
+  /// No description provided for @commonCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get commonCopy;
+
+  /// No description provided for @commonCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制'**
+  String get commonCopied;
+
   /// No description provided for @nameEnter.
   ///
   /// In zh, this message translates to:
