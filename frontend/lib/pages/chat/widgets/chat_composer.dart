@@ -48,6 +48,7 @@ class ChatComposer extends ConsumerStatefulWidget {
 
 class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBindingObserver {
   final _textController = TextEditingController();
+  final _inputScrollController = ScrollController();
   final _draft = VoiceDraft();
   final _inputAreaKey = GlobalKey();
   late final VoiceInputController _voice;
@@ -76,6 +77,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     _voice.dispose();
     unawaited(_voice.capture.dispose());
     _textController.dispose();
+    _inputScrollController.dispose();
     super.dispose();
   }
 
@@ -135,8 +137,14 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     }
   }
 
+  // 程序写进去的文字，输入框不会自己滚过去（获得焦点、用户打字时才会），所以写完要手动滚到最后一行。
+  // 等这一帧排完版才知道新的最底在哪；识别结果变得很快，直接跳过去，不做动画
   void _setInputText(String text) {
     _textController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_inputScrollController.hasClients) return;
+      _inputScrollController.jumpTo(_inputScrollController.position.maxScrollExtent);
+    });
   }
 
   // 切后台、来电、系统弹窗都会让应用离开前台：取消本次录音
@@ -190,6 +198,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
                 child: TextField(
                   key: const Key('chat-input'),
                   controller: _textController,
+                  scrollController: _inputScrollController,
                   enabled: !isInputDisabled,
                   readOnly: recording,
                   maxLines: 4,

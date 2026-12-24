@@ -78,6 +78,14 @@ void main() {
 
   TextField field(WidgetTester tester) => tester.widget<TextField>(input);
   IconButton sendButton(WidgetTester tester) => tester.widget<IconButton>(send);
+  // 输入框内部的滚动位置：pixels 是现在滚到哪，maxScrollExtent 是最底
+  ScrollPosition inputScroll(WidgetTester tester) =>
+      tester.state<ScrollableState>(find.descendant(of: input, matching: find.byType(Scrollable))).position;
+  void expectInputAtEnd(WidgetTester tester) {
+    final scroll = inputScroll(tester);
+    expect(scroll.maxScrollExtent, greaterThan(0), reason: '文字要超过 4 行，这条断言才有意义');
+    expect(scroll.pixels, scroll.maxScrollExtent);
+  }
   Future<void> advance(WidgetTester tester, [int times = 1]) async {
     for (var i = 0; i < times; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -261,6 +269,39 @@ void main() {
 
       expect(find.text('需要麦克风权限才能语音输入，请在系统设置中开启'), findsOneWidget);
       expect(field(tester).controller!.text, isEmpty);
+    });
+
+    // 服务端推来 count 个字的中间结果，整段替换上一次的
+    Future<void> recognize(WidgetTester tester, int count) async {
+      connector.connections.single.serverSends(VoicePartial(0, '说' * count));
+      await advance(tester);
+    }
+
+    testWidgets('说得超过 4 行：识别文字每变一次，输入框都滚到最后一行', (tester) async {
+      await pumpComposer(tester);
+
+      final gesture = await holdMic(tester);
+      connector.connections.single.serverSends(const VoiceReady());
+      await recognize(tester, 300);
+      expectInputAtEnd(tester);
+      final before = inputScroll(tester).pixels;
+
+      await recognize(tester, 450);
+      expectInputAtEnd(tester);
+      expect(inputScroll(tester).pixels, greaterThan(before));
+
+      await gesture.up();
+      await advance(tester);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+    testWidgets('识别文字刚到就离开页面：不出错', (tester) async {
+      await pumpComposer(tester);
+      await holdMic(tester);
+
+      connector.connections.single.serverSends(VoicePartial(0, '说' * 300));
+      await tester.pumpWidget(const SizedBox());
+
+      expect(tester.takeException(), isNull);
     });
   });
 }
