@@ -257,6 +257,31 @@ void main() {
       final tf = tester.widget<TextField>(glyphTextField);
       expect(tf.controller?.text, equals('W'), reason: '英文名字首字母大写自动填进图标字');
     });
+
+    testWidgets('"做出来的样子"在最下面：图标、名字、简介跟着输入变；字段顺序照原型', (tester) async {
+      await pumpBuilder(tester, templateId: 'checkin');
+      await tester.tap(find.text('下一步'));
+      await tester.pumpAndSettle();
+
+      final nameField = find.ancestor(of: find.text('名字'), matching: find.byType(TextField)).first;
+      final introField = find.ancestor(of: find.text('一句话简介'), matching: find.byType(TextField)).first;
+      await tester.enterText(nameField, '喝水记录');
+      await tester.enterText(introField, '每天记一记喝了几杯水');
+      await tester.pumpAndSettle();
+
+      final preview = find.byKey(const ValueKey('basics-preview'));
+      expect(preview, findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.text('喝水记录')), findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.text('每天记一记喝了几杯水')), findsOneWidget);
+      expect(find.descendant(of: preview, matching: find.byType(PluginIconView)), findsOneWidget);
+
+      // 名字 → 简介 → 图标上的字 → 颜色 → 做出来的样子
+      final y = (Finder f) => tester.getTopLeft(f).dy;
+      expect(y(nameField), lessThan(y(introField)));
+      expect(y(introField), lessThan(y(find.byType(GlyphField))));
+      expect(y(find.byType(GlyphField)), lessThan(y(find.byType(ColorDots))));
+      expect(y(find.byType(ColorDots)), lessThan(y(preview)));
+    });
   });
 
   // ─── Task 8.4 步骤组件独立测试 ─────────────────────────────────────────────

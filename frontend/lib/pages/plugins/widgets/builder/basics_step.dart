@@ -7,7 +7,7 @@ import '../../../../models/plugin.dart';
 import 'color_dots.dart';
 import 'glyph_field.dart';
 
-/// 步骤 1：名字、图标字形、颜色、一句话简介，以及实时图标预览
+/// 步骤 1：名字、一句话简介、图标字形、颜色，底部是"做出来的样子"（图标、名字、简介）
 /// StatefulWidget：_nameCtrl / _introCtrl 在 initState 创建，dispose 时释放
 /// 父级通过 key: ValueKey(_draftVersion) 在模板选择或编辑数据加载后触发重建
 class BasicsStep extends StatefulWidget {
@@ -85,45 +85,6 @@ class _BasicsStepState extends State<BasicsStep> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 实时图标预览
-          Center(
-            child: Column(
-              children: [
-                PluginIconView(
-                  icon: PluginIcon(glyph: draft.glyph, color: draft.color),
-                  size: 56,
-                ),
-                const SizedBox(height: 6),
-                Text(l.pluginBuilderPreviewLabel,
-                    style: AppText.caption.copyWith(color: c.textSecondary)),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          // 颜色
-          Text(l.pluginBuilderColor,
-              style: AppText.captionStrong.copyWith(color: c.textSecondary)),
-          const SizedBox(height: 8),
-          ColorDots(
-            colors: widget.colors,
-            selected: draft.color,
-            onChanged: (hex) {
-              draft.color = hex;
-              widget.onDraftChanged(draft);
-            },
-          ),
-          const SizedBox(height: 16),
-          // 字形
-          GlyphField(
-            language: widget.language,
-            value: draft.glyph,
-            onChanged: (v) {
-              _glyphEdited = true;   // 用户手动编辑，之后名字变化不再自动填
-              draft.glyph = v;
-              widget.onDraftChanged(draft);
-            },
-          ),
-          const SizedBox(height: 16),
           // 名字
           TextField(
             controller: _nameCtrl,
@@ -160,6 +121,68 @@ class _BasicsStepState extends State<BasicsStep> {
               draft.intro = v;
               widget.onDraftChanged(draft);
             },
+          ),
+          const SizedBox(height: 16),
+          // 字形
+          GlyphField(
+            language: widget.language,
+            value: draft.glyph,
+            onChanged: (v) {
+              _glyphEdited = true;   // 用户手动编辑，之后名字变化不再自动填
+              draft.glyph = v;
+              widget.onDraftChanged(draft);
+            },
+          ),
+          const SizedBox(height: 16),
+          // 颜色
+          Text(l.pluginBuilderColor,
+              style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+          const SizedBox(height: 8),
+          ColorDots(
+            colors: widget.colors,
+            selected: draft.color,
+            onChanged: (hex) {
+              draft.color = hex;
+              widget.onDraftChanged(draft);
+            },
+          ),
+          const SizedBox(height: 16),
+          // 底部本地预览：图标、名字、简介，和插件列表里的一行一样
+          Container(
+            key: const ValueKey('basics-preview'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: c.card,
+              borderRadius: AppRadius.md,
+              border: Border.all(color: c.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l.pluginBuilderPreviewLabel,
+                    style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    PluginIconView(icon: PluginIcon(glyph: draft.glyph, color: draft.color)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(draft.name.isNotEmpty ? draft.name : '…',
+                              style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
+                          if (draft.intro.isNotEmpty)
+                            Text(draft.intro,
+                                style: AppText.caption.copyWith(color: c.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
