@@ -259,8 +259,8 @@ describe('系统提示词（联网搜索已开启）', () => {
 });
 
 describe('建议任务先问再建（Task 7.1）', () => {
-  const ZH_RULE = '插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条。';
-  const EN_RULE = 'When a plugin suggests tasks, list them for the user one by one and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees.';
+  const ZH_RULE = '插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。';
+  const EN_RULE = "When a plugin suggests tasks, list them for the user one by one and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's.";
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });

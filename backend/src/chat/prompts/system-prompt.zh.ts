@@ -23,7 +23,7 @@ function nameSectionZh(ctx: PromptContext): string {
 function pluginSuggestZh(n: number): string {
   return `═══ 插件建议任务 ═══
 
-${n}. 插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条。
+${n}. 插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。
 
 `;
 }
