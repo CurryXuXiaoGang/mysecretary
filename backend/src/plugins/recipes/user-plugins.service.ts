@@ -55,12 +55,18 @@ function languageOf(raw: unknown): Language | null {
 }
 
 /** 编辑时先按旧字段认 key：带着旧 key 的保留，新字段分配旧字段没用过的 key；字段列表形状不对时原样交给检查去报错 */
-function withAssignedKeys(raw: unknown, oldFields: RecipeField[]): unknown {
+function withAssignedKeys(raw: unknown, oldFields: Array<{ key: string }>): unknown {
   if (typeof raw !== 'object' || raw === null) return raw;
   const record = (raw as { record?: unknown }).record as { fields?: unknown } | undefined;
   const fields = record?.fields;
   if (!Array.isArray(fields) || !fields.every(f => typeof f === 'object' && f !== null)) return raw;
   return { ...raw, record: { ...record, fields: assignFieldKeys(fields as Array<{ key?: string }>, oldFields) } };
+}
+
+/** 整体不合格的插件包，也尽量认出它原来有哪几项（只要编号） */
+function fieldKeysOf(raw: unknown): Array<{ key: string }> {
+  const fields = (raw as { record?: { fields?: unknown } | null } | null)?.record?.fields;
+  return Array.isArray(fields) ? fields.filter(f => typeof (f as { key?: unknown } | null)?.key === 'string') : [];
 }
 
 /** 记录本里已经有记录时：旧字段不能删、不能改类型；选项字段的旧选项都要还在（只能加） */
@@ -174,7 +180,7 @@ export class UserPluginsService {
     const today = dateToCN(new Date(), user.timezone || 'Asia/Shanghai');
     let output: AuthorPromptOutput;
     try {
-      output = await runAuthorPrompt(this.model, { mode: 'write', prompt, material, today }, language);
+      output = await runAuthorPrompt(this.model, { mode: 'write', prompt, material, today }, dto.language ?? language);
     } catch (err) {
       this.logger.warn(`试写失败 user=${user.id}：${(err as Error).message}`);
       throw new RecipeTryFailedError();
@@ -231,8 +237,9 @@ export class UserPluginsService {
     const old = this.check(row);
     // 保持原插件包的语言；原包读不出语言时用请求语言
     const packageLanguage = old.ok ? old.pkg.language : languageOf(row.package) ?? language;
+    // 原包读不出来时不锁字段，才改得好；但还按原来的编号认，旧记录才不会跑到别的名目下
     const oldFields = old.ok ? old.pkg.record?.fields ?? [] : [];
-    const check = checkRecipePackage(withAssignedKeys(raw, oldFields), packageLanguage, language);
+    const check = checkRecipePackage(withAssignedKeys(raw, old.ok ? oldFields : fieldKeysOf(row.package)), packageLanguage, language);
     if (!check.ok) throw new RecipeInvalidError(check.issues);
     if (oldFields.length > 0 && (await this.records.bookFor(user.id, id).count()) > 0) {
       const locked = lockedFieldIssues(oldFields, check.pkg.record?.fields ?? [], language);

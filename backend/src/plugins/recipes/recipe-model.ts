@@ -2,6 +2,7 @@ import { SystemMessage, HumanMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { cutText } from '../../common/text.util';
 import type { Language } from '../../i18n/language';
+import { t } from '../../i18n/messages';
 import { RECIPE_LIMITS } from './recipe-package';
 
 export const RECIPE_CHAT_MODEL = Symbol('RECIPE_CHAT_MODEL');
@@ -20,7 +21,7 @@ export interface AuthorPromptInput {
   recent?: Array<{ day: string; text: string }>;
 }
 
-/** text："写"的结果最多 RECIPE_LIMITS.writeOutput 个字符 */
+/** text："写"的结果最多 RECIPE_LIMITS.writeOutput 个字符，太长时末尾写明后面的没放下 */
 export interface AuthorPromptOutput { text: string; outputTokens: number }
 
 /** 单独调用模型的超时：比插件框架的 30 秒短。超时先在这里取消请求，晚到的回复就不会再被扣点 */
@@ -37,12 +38,12 @@ export const RECIPE_WRAPPER: Record<Language, { write: string; suggest: string }
   zh: {
     write: '你在执行用户自建插件里的一段提示词。只按提示词处理下面的材料，只输出结果文字，不要解释你在做什么。',
     suggest:
-      '你在执行用户自建插件里的一段提示词。按提示词把下面的材料整理成建议任务，只输出一个 JSON 数组，每项形如 {"title":"不超过20个字","date":"YYYY-MM-DD（可选）","startTime":"HH:MM（可选）","durationMin":分钟数（可选）}，不要输出别的文字。',
+      '你在执行用户自建插件里的一段提示词。按提示词把下面的材料整理成建议任务，只输出一个 JSON 数组，每项形如 {"title":"不超过20个字","date":"YYYY-MM-DD（可选）","startTime":"HH:MM（可选）","durationMin":分钟数（可选）}，没有的键就不写，不要输出别的文字。',
   },
   en: {
     write: 'You are running a prompt from a user-built plugin. Process the material below only as the prompt says, and output only the result text without explaining what you are doing.',
     suggest:
-      'You are running a prompt from a user-built plugin. Following the prompt, turn the material below into suggested tasks. Output only a JSON array whose items look like {"title":"at most 20 characters","date":"YYYY-MM-DD (optional)","startTime":"HH:MM (optional)","durationMin":minutes (optional)}, and nothing else.',
+      'You are running a prompt from a user-built plugin. Following the prompt, turn the material below into suggested tasks. Output only a JSON array whose items look like {"title":"at most 60 characters","date":"YYYY-MM-DD (optional)","startTime":"HH:MM (optional)","durationMin":minutes (optional)}. Leave out keys you have no value for, and output nothing else.',
   },
 };
 
@@ -96,7 +97,10 @@ export async function runAuthorPrompt(
     typeof response.content === 'string'
       ? response.content
       : JSON.stringify(response.content);
-  const text = mode === 'write' ? cutText(raw, RECIPE_LIMITS.writeOutput) : raw;
+  // 卡片上显示的、点"复制"拿到的都是这一份，截掉了就得写明，不能让人以为是全文
+  const tail = t('recipe.write.cut', {}, language);
+  const text = mode === 'write' && raw.length > RECIPE_LIMITS.writeOutput
+    ? cutText(raw, RECIPE_LIMITS.writeOutput - tail.length) + tail : raw;
 
   if (mode === 'write' && !text.trim()) throw new Error('写出来的是空的');
 
@@ -107,6 +111,7 @@ export async function runAuthorPrompt(
   return { text, outputTokens };
 }
 
+/** 模型给的建议，有几条给几条。标题在就留下；日期、时间、时长写得不对（或者写成 null）只去掉那一项，不然整条会悄悄没了 */
 export function parseSuggestions(text: string, today: string): RecipeSuggestion[] {
   const stripped = text.replace(/^```(?:json)?\n?/, '').replace(/\n?```$/, '').trim();
   const match = stripped.match(/\[[\s\S]*\]/);
@@ -120,39 +125,18 @@ export function parseSuggestions(text: string, today: string): RecipeSuggestion[
   }
   if (!Array.isArray(raw)) return [];
 
-  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
-  const timeRe = /^\d{2}:\d{2}$/;
-  const result: RecipeSuggestion[] = [];
-
-  for (const item of raw as unknown[]) {
-    if (!item || typeof item !== 'object') continue;
-    const obj = item as Record<string, unknown>;
-
-    const title = typeof obj['title'] === 'string' ? obj['title'].trim() : '';
-    if (!title || title.length > RECIPE_LIMITS.suggestionTitle) continue;
-
-    if (obj['date'] !== undefined) {
-      if (typeof obj['date'] !== 'string' || !dateRe.test(obj['date'])) continue;
-      if (obj['date'] < today) continue;
-    }
-
-    if (obj['startTime'] !== undefined) {
-      if (typeof obj['startTime'] !== 'string' || !timeRe.test(obj['startTime'])) continue;
-    }
-
-    if (obj['durationMin'] !== undefined) {
-      const dur = Number(obj['durationMin']);
-      if (!Number.isInteger(dur) || dur < RECIPE_LIMITS.durationMin || dur > RECIPE_LIMITS.durationMax) continue;
-    }
-
-    const suggestion: RecipeSuggestion = { title };
-    if (typeof obj['date'] === 'string') suggestion.date = obj['date'];
-    if (typeof obj['startTime'] === 'string') suggestion.startTime = obj['startTime'];
-    if (obj['durationMin'] !== undefined) suggestion.durationMin = Number(obj['durationMin']);
-
-    result.push(suggestion);
-    if (result.length >= RECIPE_LIMITS.suggestions) break;
-  }
-
-  return result;
+  return (raw as unknown[]).flatMap((item): RecipeSuggestion[] => {
+    const { title, date, startTime, durationMin } = (item ?? {}) as Record<string, unknown>;
+    const name = typeof title === 'string' ? cutText(title.trim(), RECIPE_LIMITS.suggestionTitle) : '';
+    if (!name) return [];
+    const time = typeof startTime === 'string' ? /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(startTime.trim()) : null;
+    const minutes = Number(durationMin ?? NaN);
+    const minutesOk = Number.isInteger(minutes) && minutes >= RECIPE_LIMITS.durationMin && minutes <= RECIPE_LIMITS.durationMax;
+    return [{
+      title: name,
+      ...(typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today ? { date } : {}),
+      ...(time ? { startTime: `${time[1].padStart(2, '0')}:${time[2]}` } : {}),
+      ...(minutesOk ? { durationMin: minutes } : {}),
+    }];
+  });
 }

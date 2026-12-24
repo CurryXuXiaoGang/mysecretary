@@ -195,7 +195,6 @@ export const MESSAGES = {
   'recipe.missing.example': { zh: '还没写跟秘书说的那句话', en: "Add what you'll say to your secretary" },
   'recipe.missing.prompt': { zh: '还没写想让 AI 写什么', en: 'Add what you want AI to write' },
   'recipe.missing.pool': { zh: '还没写内容', en: 'Add at least one line' },
-  'recipe.missing.poolItem': { zh: '第 {n} 条是空的', en: 'Line {n} is empty' },
   'recipe.missing.pageText': { zh: '还没写点开插件看到的说明', en: 'Add the text to show when you open it' },
   // ─── 自建插件：recipe.invalid.* ────────────────────────────────────────────
   'recipe.invalid.format': { zh: '内容的格式不对，关掉这一页重新打开再试', en: 'The content is malformed. Close this page, open it again and retry' },
@@ -233,8 +232,8 @@ export const MESSAGES = {
   'recipe.invalid.optionLocked': { zh: '"{label}"已经有记录，只能加选项，不能删改', en: '"{label}" already has records; you can only add options' },
   // ─── 自建插件：recipe.invalid.needsRecord 里的 {what} ───────────────────────
   'recipe.action.add_record': { zh: '记一条', en: 'Save a record' },
-  'recipe.action.show_recent': { zh: '告诉我最近的', en: "Tell me what's recent" },
-  'recipe.feature.recordsSummary': { zh: '昨天和这周的数', en: 'Yesterday and this week' },
+  'recipe.action.show_recent': { zh: '告诉我最近的', en: 'Show me recent records' },
+  'recipe.feature.recordsSummary': { zh: '昨天和这周的数', en: "Yesterday's and this week's numbers" },
   'recipe.feature.pageRecords': { zh: '点开看到记过的内容', en: 'Showing what you saved' },
   'recipe.feature.recentRecords': { zh: '带上记过的内容', en: 'Including what you saved' },
   'recipe.record.full': {
@@ -280,6 +279,11 @@ export const MESSAGES = {
     zh: '只带了最近 {max} 条，还有更早的没列进来，告诉用户',
     en: "Only the latest {max} items were included and there are older ones; tell the user",
   },
+  'recipe.suggest.rest': {
+    zh: '还有 {n} 条这次没列，告诉用户处理完这几条再整理一次',
+    en: '{n} more were left out this time; tell the user to ask again after dealing with these',
+  },
+  'recipe.write.cut': { zh: '\n\n（太长了，后面的没放下）', en: "\n\n(Too long: the rest didn't fit)" },
   'recipe.suggest.none': { zh: '没有给出建议', en: 'No suggestions' },
   'recipe.removed': { zh: '已拿走：{items}', en: 'Removed: {items}' },
   'recipe.remove.none': {
@@ -340,6 +344,7 @@ export const MESSAGES = {
   'recipe.scene.written': { zh: '写好了', en: 'Here it is.' },
   'recipe.scene.firstItem': { zh: '周五前交报销单', en: 'expenses by Friday' },
   'recipe.scene.secondItem': { zh: '给妈妈买生日礼物', en: 'birthday gift for Mom' },
+  'recipe.scene.sayWith': { zh: '{say}：{first}，{second}', en: '{say}: {first}, {second}' },
   'recipe.scene.secondTask': { zh: '买生日礼物，周六，1 小时', en: 'buy a birthday gift, Saturday, 1 hour' },
   'recipe.scene.list': {
     zh: '整理出 2 条：\n1. {first}\n2. {second}\n要建哪几条？什么时候做？',

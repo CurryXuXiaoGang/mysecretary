@@ -293,6 +293,9 @@ describe('PluginChatBridge.dataChangingToolNames', () => {
     };
     const bridge = new PluginChatBridge({} as never);
     expect([...bridge.dataChangingToolNames([provider] as never[])]).toEqual(['plugin_my_notes__add_note']);
+    // 写好了东西交给用户的（让 AI 写）也算：秘书说"改好了，在下面"是实话
+    const writer = { ...provider, capabilities: [{ ...provider.capabilities[0], name: 'ask_model', changesData: false, delivers: true }] };
+    expect([...bridge.dataChangingToolNames([writer] as never[])]).toEqual(['plugin_my_notes__ask_model']);
   });
 
   it('没装插件时为空集合', () => {

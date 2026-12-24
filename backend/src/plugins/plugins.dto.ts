@@ -98,6 +98,10 @@ export class RecipeTryDto {
 
   @IsOptional() @IsString()
   material?: string;
+
+  /** 插件自己的语言，不写就是界面语言：在英文界面编辑中文插件时，试出来的才和真的用起来一样 */
+  @IsOptional() @IsIn(['zh', 'en'])
+  language?: 'zh' | 'en';
 }
 
 /** GET /plugins/builder：能不能建、四类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */

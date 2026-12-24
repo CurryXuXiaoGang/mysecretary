@@ -18,7 +18,8 @@ export function recipeCapabilityNames(pkg: RecipePackage): string[] {
 /** 能力说明：zh `${when}：${capability.zh}`，en `${when}: ${capability.en}`；插件还能"建议任务"时，"记一条"写明只存下来 */
 export function recipeCapabilityDescription(pkg: RecipePackage, ability: RecipeAbility): Localized {
   const saveOnly = ability.action === 'add_record' && pkg.abilities.some(a => a.action === 'suggest_tasks');
-  const cap = RECIPE_TEXTS.capability[saveOnly ? 'add_record_save_only' : ability.action];
+  const withStored = ability.action === 'suggest_tasks' && !!ability.recentDays;
+  const cap = RECIPE_TEXTS.capability[saveOnly ? 'add_record_save_only' : withStored ? 'suggest_tasks_stored' : ability.action];
   return {
     zh: `${ability.when}：${cap.zh}`,
     en: `${ability.when}: ${cap.en}`,

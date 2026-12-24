@@ -92,8 +92,12 @@ const EN_UNDO = new RegExp(
   'im',
 );
 
+// "插件里的内容没法撤销了"：上一次只动了插件里的内容时，规则要秘书这样如实说、不去调用撤销工具（系统提示词第 12 条）。
+// 去掉这样的半句再判断；不说是插件的"不能撤销了"照旧要先调用工具问过才算数
+const ZH_PLUGIN_CANNOT_UNDO = /插件[^，。！？\n]*(?:不能|没法|无法|没办法)撤(?:销|回)(?:了|的)?/g;
+
 export function claimsUndoChange(text: string, language: Language = 'zh'): boolean {
-  return (language === 'en' ? EN_UNDO : ZH_UNDO).test(text);
+  return language === 'en' ? EN_UNDO.test(text) : ZH_UNDO.test(text.replace(ZH_PLUGIN_CANNOT_UNDO, ''));
 }
 
 export function claimsOtherChange(text: string, language: Language = 'zh', afterSearch = false): boolean {

@@ -175,6 +175,21 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       ]);
     });
 
+    it('整理成任务没带上存着的内容、或者根本不记东西：画成用户自己说出要整理的事，不画从插件里拿走', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('inbox', 'inbox');
+      const plan = { ...draft.abilities[1], recentDays: undefined };
+      for (const changed of [
+        { ...draft, abilities: [draft.abilities[0], plan] },
+        { ...draft, record: undefined, page: undefined, abilities: [plan] },
+      ]) {
+        const organize = (await preview(changed)).find(s => s.type === 'organize')!;
+        expect(organize.say).toBe('把收集箱整理一下：周五前交报销单，给妈妈买生日礼物');
+        expect(organize.done).toBe('建好了');
+        expect(organize).not.toHaveProperty('card');
+      }
+    });
+
     it('先存着：改了要存的那件事，整理时列的也是它，日子挪到后面', async () => {
       await startAllowingA();
       const draft = exampleDraft('inbox', 'inbox');
@@ -202,7 +217,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
         ...await preview(exampleDraft('inbox', 'inbox', 'en'), 'en'),
       ];
       expect(JSON.stringify(scenes)).not.toMatch(/[一-鿿]/);
-      expect(scenes[0].card.blocks[0].text).toBe('Saved: Water 2cups');
+      expect(scenes[0].card.blocks[0].text).toBe('Saved: Water 2 cups');
     });
   });
 
@@ -297,13 +312,21 @@ describe.skipIf(!ds)('POST /api/plugins/mine/try：试写一次', () => {
     expect(Number(n)).toBe(0);
   });
 
-  it('给 AI 的和保存后使用时一样：只有要求、给的内容和今天的日期，没有工具；太长的结果截到 800 个字符', async () => {
-    model.invoke.mockResolvedValue(reply('长'.repeat(900), 900));
+  it('给 AI 的和保存后使用时一样：只有要求、给的内容和今天的日期，没有工具；太长的结果写明后面没放下', async () => {
+    model.invoke.mockResolvedValue(reply('长'.repeat(2100), 1500));
     const res = await tryWrite(REPORT);
     expect(humanText()).toMatch(/^今天是 \d{4}-\d{2}-\d{2} 星期.\n\n写成三段\n\n—— 材料 ——\n改了登录页，修了两个 bug$/);
     expect(model.invoke.mock.calls[0][0]).toHaveLength(2);
     expect(Object.keys(model.invoke.mock.calls[0][1])).toEqual(['signal']);
-    expect(res.body.text).toBe('长'.repeat(800));
+    expect(res.body.text).toHaveLength(2000);
+    expect(res.body.text).toMatch(/长\n\n（太长了，后面的没放下）$/);
+  });
+
+  it('在英文界面试中文插件：带上插件的语言，和真的用起来一样', async () => {
+    const res = await request(ctx!.baseUrl).post('/api/plugins/mine/try').set(auth(userA)).set('Accept-Language', 'en').send({ ...REPORT, language: 'zh' });
+    expect(res.status).toBe(200);
+    expect(humanText()).toMatch(/^今天是 /);
+    expect((await tryWrite({ ...REPORT, language: 'fr' })).status).toBe(400);
   });
 
   it('每天现写的：不带材料', async () => {
@@ -404,6 +427,22 @@ describe.skipIf(!ds)('GET/PUT/DELETE /api/plugins/mine/:id（Task 6.3）', () =>
     const id = await insertRecipe(ds!, userA, { name: '坏了的' });
     const res = await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userA));
     expect(res.body).toMatchObject({ id, needsFix: true, package: { name: '坏了的' } });
+  });
+
+  it('原来的插件包读不出来、又有记录：删掉第一项再保存，第二项的旧记录还在第二项名下', async () => {
+    await start({ allowedUserIds: [userA] });
+    const broken = {
+      version: 1, language: 'zh', name: '名字长得超过了十二个字的读书记录', icon: { glyph: '书', color: '#2563EB' }, intro: '记读了什么',
+      record: { fields: [{ key: 'f1', label: '页数', type: 'number' }, { key: 'f2', label: '书名', type: 'text' }] },
+      abilities: [{ action: 'add_record', when: '用户说读了书时' }], page: { show: 'records' },
+    };
+    const id = await insertRecipe(ds!, userA, broken, { install: true });
+    await addRecord(id, { f1: 30, f2: '活着' });
+    const res = await put(id, { ...broken, name: '读书', record: { fields: [broken.record.fields[1], { label: '感想', type: 'text' }] } });
+    expect(res.status).toBe(204);
+    expect((await loaded(id)).record.fields.map((f: { key: string; label: string }) => [f.key, f.label])).toEqual([['f2', '书名'], ['f3', '感想']]);
+    const page = await request(ctx!.baseUrl).get(`/api/plugins/${id}/page`).set(auth(userA));
+    expect(page.body.blocks.find((b: { type: string }) => b.type === 'card_list').items[0].title).toBe('书名 活着');
   });
 
   it('PUT：改名字，编号和安装都不变', async () => {

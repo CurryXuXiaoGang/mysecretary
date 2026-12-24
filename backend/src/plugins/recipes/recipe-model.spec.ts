@@ -70,9 +70,14 @@ describe('runAuthorPrompt', () => {
     await expect(runAuthorPrompt(model, input, 'zh', 20)).rejects.toThrow('aborted');
   });
 
-  it('"写"的结果最多 800 个字符，不把 emoji 切成两半；"建议"的 JSON 不截', async () => {
-    const long = `${'长'.repeat(799)}💧`;
-    expect((await runAuthorPrompt(makeModel(long), input, 'zh')).text).toBe('长'.repeat(799));
+  it('"写"的结果最多 2000 个字符：太长的从末尾截，写明后面没放下，不把 emoji 切成两半；"建议"的 JSON 不截', async () => {
+    const whole = '长'.repeat(2000);
+    expect((await runAuthorPrompt(makeModel(whole), input, 'zh')).text).toBe(whole);
+    const tail = '\n\n（太长了，后面的没放下）';
+    const kept = '长'.repeat(2000 - tail.length - 1);
+    const long = `${kept}💧${'长'.repeat(100)}`;
+    expect((await runAuthorPrompt(makeModel(long), input, 'zh')).text).toBe(kept + tail);
+    expect((await runAuthorPrompt(makeModel('a'.repeat(2001)), input, 'en')).text).toMatch(/a\n\n\(Too long: the rest didn't fit\)$/);
     expect((await runAuthorPrompt(makeModel(long), { ...input, mode: 'suggest' }, 'zh')).text).toBe(long);
   });
 
@@ -182,45 +187,26 @@ describe('parseSuggestions', () => {
     expect(parseSuggestions(text, today)).toHaveLength(1);
   });
 
-  it('丢掉标题超过 20 字的项', () => {
-    const longTitle = '这个标题超过二十个字符很长很长很长很长很长';
-    const text = `[{"title":"${longTitle}"},{"title":"短标题"}]`;
-    const result = parseSuggestions(text, today);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe('短标题');
+  it('标题太长只截短，不丢掉：英文标题二十多个字符很常见', () => {
+    expect(parseSuggestions('[{"title":"Submit the expense report by Friday"}]', today)).toEqual([{ title: 'Submit the expense report by Friday' }]);
+    expect(parseSuggestions(`[{"title":"${'长'.repeat(61)}"}]`, today)).toEqual([{ title: '长'.repeat(60) }]);
   });
 
-  it('丢掉日期早于 today 的项', () => {
-    const text = '[{"title":"过期任务","date":"2026-12-22"},{"title":"今日","date":"2026-12-23"}]';
-    const result = parseSuggestions(text, today);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe('今日');
+  it.each([
+    ['日期已经过去', { date: '2026-12-22' }],
+    ['日期格式不对', { date: '23/12/2026' }],
+    ['时间不存在', { startTime: '25:00' }],
+    ['时长太短', { durationMin: 4 }],
+    ['时长太长', { durationMin: 481 }],
+    ['没有的写成 null', { date: null, startTime: null, durationMin: null }],
+    ['没有的写成空的', { date: '', startTime: '', durationMin: '' }],
+  ])('%s：只去掉那一项，这条还在', (_, bad) => {
+    expect(parseSuggestions(JSON.stringify([{ title: '交报销单', ...bad }]), today)).toEqual([{ title: '交报销单' }]);
   });
 
-  it('丢掉日期格式不是 YYYY-MM-DD 的项', () => {
-    const text = '[{"title":"格式错","date":"23/12/2026"},{"title":"正确","date":"2026-12-24"}]';
-    const result = parseSuggestions(text, today);
-    expect(result).toHaveLength(1);
-  });
-
-  it('丢掉时间格式不是 HH:MM 的项', () => {
-    const text = '[{"title":"格式错","startTime":"9:00"},{"title":"正确","startTime":"09:00"}]';
-    const result = parseSuggestions(text, today);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe('正确');
-  });
-
-  it('丢掉时长不在 5–480 的项', () => {
-    const text = '[{"title":"太短","durationMin":4},{"title":"太长","durationMin":481},{"title":"OK","durationMin":60}]';
-    const result = parseSuggestions(text, today);
-    expect(result).toHaveLength(1);
-    expect(result[0].title).toBe('OK');
-  });
-
-  it('最多 10 条', () => {
-    const items = Array.from({ length: 15 }, (_, i) => ({ title: `任务${i + 1}` }));
-    const text = JSON.stringify(items);
-    expect(parseSuggestions(text, today)).toHaveLength(10);
+  it('时间少写一个 0 补上，时长写成文字也认', () => {
+    expect(parseSuggestions('[{"title":"开会","date":"2026-12-24","startTime":"9:00","durationMin":"30"}]', today))
+      .toEqual([{ title: '开会', date: '2026-12-24', startTime: '09:00', durationMin: 30 }]);
   });
 
   it('文字中取出第一个 JSON 数组', () => {

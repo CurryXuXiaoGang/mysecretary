@@ -400,6 +400,28 @@ describe('看最近：数字怎么算', () => {
     expect(card.blocks[0].items[0].body).toBe('2 条 · 体重 62.5公斤 · 杯数 5杯');
   });
 
+  it('写明从哪天到哪天，另给从周一算起的条数和合计：问"这周"时和每日卡片是同一个算法', async () => {
+    // makeCtx 的今天是 2026-12-23（周三），周一是 12-21
+    const [p, book] = makeProvider(waterPkg);
+    for (const [day, n] of [['2026-12-20', 10], ['2026-12-21', 3], ['2026-12-23', 2]] as const) {
+      await book.add(day, { f1: n }, waterPkg.record!.fields, 'zh');
+    }
+    const thisWeek = { from: '2026-12-21', count: 2, totals: { 杯数: 5 } };
+    expect((await recentOf(p)).result).toMatchObject({ from: '2026-12-17', to: '2026-12-23', totals: { 杯数: 15 }, thisWeek });
+    const { result } = await recentOf(p, { days: 1 });
+    expect(result).toMatchObject({ from: '2026-12-23', to: '2026-12-23', totals: { 杯数: 2 }, thisWeek });
+    expect(result.records).toHaveLength(1);
+  });
+
+  it('英文单位和数字之间空一格', async () => {
+    const pkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: 'kg' }] } };
+    const [p, book] = makeProvider(pkg);
+    await book.add('2026-12-23', { f1: 62.5 }, pkg.record!.fields, 'zh');
+    expect((await recentOf(p)).card.blocks[0].items[0].body).toBe('1 条 · 体重 62.5 kg');
+    const { card } = await p.capabilities.find(c => c.name === 'add_record')!.invoke(makeCtx(), { f1: 62.5 }) as { card: any };
+    expect(card.blocks[0].text).toBe('已记下：体重 62.5 kg');
+  });
+
   it('卡片最多 7 天，最后一句是点"打开插件"看全部', async () => {
     const [p, book] = makeProvider(waterPkg);
     for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: 1 }, waterPkg.record!.fields, 'zh');
@@ -448,6 +470,14 @@ describe('Scenario: 建议任务不写任务', () => {
     expect((result as any).suggestions).toHaveLength(3);
     // 秘书下一轮只看得到自己写过的文字，所以要它把建议写进回复里，先问再建
     expect((result as any).note).toBe('在回复里带序号把这几条逐条列出来（一条一行），问用户要建哪几条、什么时候做；用户同意后再用 create_task 建');
+  });
+
+  it('一次最多列 10 条：多出来的写明还有几条，让秘书告诉用户', async () => {
+    const model = makeModel(JSON.stringify(Array.from({ length: 13 }, (_, i) => ({ title: `第 ${i + 1} 件事` }))), 150);
+    const [p] = makeProvider(inboxPkg, { model } as any);
+    const { result } = await p.capabilities.find(c => c.name === 'suggest_tasks')!.invoke(makeCtx(), { material: '' }) as { result: any };
+    expect(result.suggestions).toHaveLength(10);
+    expect(result.note).toContain('；还有 3 条这次没列，告诉用户处理完这几条再整理一次');
   });
 
   it('不附卡片：建议写在秘书的回复里', async () => {
@@ -612,6 +642,12 @@ describe('Scenario 写好的内容不重复一遍', () => {
     const [p] = makeProvider(weeklyReport, { model: makeModel(' \n ', 100), credits } as any);
     expect(await p.capabilities[0].invoke(makeCtx(), { material: '改了登录页' })).toEqual({ result: { error: '这次没写出来，稍后再试' } });
     expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  it('这项能力标明写好的东西会交给用户，秘书说"改好了"才不会被当成没办事；别的能力没有', () => {
+    const [writer] = makeProvider(weeklyReport);
+    expect(writer.capabilities.map(c => [c.name, c.delivers ?? false])).toEqual([['ask_model', true]]);
+    expect(makeProvider(inboxPkg)[0].capabilities.some(c => c.delivers)).toBe(false);
   });
 
   it('英文给出 "Here it is." 这样的说法', async () => {
@@ -972,6 +1008,21 @@ describe('Scenario 每天现写的不重样', () => {
     expect(card).toEqual({ title: '每日一句', blocks: [{ type: 'text', text: '今天写的', copyable: true }] });
     // 同一天再取用保存的，一样能复制
     expect(await p.dailyCard!(makeCtx())).toEqual(card);
+  });
+
+  it('还没写完又来取一次（切走再切回来）：等同一份，只写一次、只扣一次；写完再取用存好的', async () => {
+    const reply = new AIMessage({ content: '慢慢来', usage_metadata: { input_tokens: 1, output_tokens: 50, total_tokens: 51 } });
+    const model = { invoke: vi.fn(async () => { await new Promise(done => setTimeout(done, 20)); return reply; }) };
+    const credits = makeCredits();
+    const book = makeBook();
+    // 每次请求的 provider 都是新建的
+    const card = () => makeProvider(dailyAi, { model, credits } as any, book)[0].dailyCard!(makeCtx());
+    const [first, second] = await Promise.all([card(), card()]);
+    expect(first.blocks).toEqual([{ type: 'text', text: '慢慢来', copyable: true }]);
+    expect(second).toEqual(first);
+    expect(await card()).toEqual(first);
+    expect(model.invoke).toHaveBeenCalledTimes(1);
+    expect(credits.consume).toHaveBeenCalledTimes(1);
   });
 
   it('写出来是空的：这一天显示没写出来的提示，不扣点，当天不再调用', async () => {

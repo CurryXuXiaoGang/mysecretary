@@ -114,11 +114,16 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   if (organizes) {
     const textKey = fields.find(f => f.type === 'text')?.key;
     const first = (textKey && (sample[textKey] as string)) || text('recipe.scene.firstItem');
-    const remove = provider.capabilities.find(c => c.name === 'remove_records');
-    const ids = fields.length > 0 ? (await book.recent!('1970-01-01', 2)).map(r => r.id) : [];
+    // 带着存着的内容一起整理，说一句就行，建好还会拿走；没带的（或者不记东西的）要用户自己说出是哪些事
+    const stored = fields.length > 0 && !!organizes.recentDays;
+    const say = organizes.example && !stored
+      ? text('recipe.scene.sayWith', { say: organizes.example.replace(/\s*[：:]$/, ''), first, second: text('recipe.scene.secondItem') })
+      : organizes.example;
+    const remove = stored ? provider.capabilities.find(c => c.name === 'remove_records') : undefined;
+    const ids = stored ? (await book.recent!('1970-01-01', 2)).map(r => r.id) : [];
     scenes.push({
       type: 'organize',
-      ...(organizes.example ? { say: organizes.example } : {}),
+      ...(say ? { say } : {}),
       list: text('recipe.scene.list', { first: asTask(first), second: text('recipe.scene.secondTask') }),
       agree: text('recipe.scene.agree'),
       done: remove ? text('recipe.scene.doneAndRemoved', { name: pkg.name }) : text('recipe.scene.done'),

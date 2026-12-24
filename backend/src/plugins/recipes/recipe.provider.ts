@@ -14,9 +14,9 @@ import {
 import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
-import type { RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
+import type { RecipeRecord, RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
 import { RecipeRecordError } from './recipe-records.service';
-import { latestOf, numbersOf, subDays, sumOf, summaryText } from './recipe-stats';
+import { latestOf, mondayOf, numbersOf, subDays, sumOf, summaryText } from './recipe-stats';
 import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
@@ -68,6 +68,11 @@ function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Rec
   return result;
 }
 
+/** "2杯"；英文单位空一格："2 cups" */
+function withUnit(value: string | number, unit = ''): string {
+  return /^[a-z]/i.test(unit) ? `${value} ${unit}` : `${value}${unit}`;
+}
+
 function formatItems(data: Record<string, unknown>, fields: RecipeField[], language: Language): string {
   // 只有一个文字字段（比如收集箱）时，"内容 周五前交报销单"里的字段名是多余的
   if (fields.length === 1 && fields[0].type === 'text') return String(data[fields[0].key] ?? '');
@@ -79,10 +84,21 @@ function formatItems(data: Record<string, unknown>, fields: RecipeField[], langu
       const displayVal =
         typeof val === 'boolean'
           ? t(val ? 'recipe.yes' : 'recipe.no', {}, language)
-          : String(val);
-      return `${f.label} ${displayVal}${f.unit ?? ''}`;
+          : withUnit(String(val), f.unit);
+      return `${f.label} ${displayVal}`;
     })
     .join(sep);
+}
+
+/** 正在写的那几份。还没写完又来取（打开聊天、切走、再切回来）时等同一份，不再写一遍、不再扣点；后端只有一个实例，记在进程里就够 */
+const writing = new Map<string, Promise<string>>();
+
+function onlyOnce(key: string, write: () => Promise<string>): Promise<string> {
+  const running = writing.get(key);
+  if (running) return running;
+  const job = write().finally(() => writing.delete(key));
+  writing.set(key, job);
+  return job;
 }
 
 // ── RecipeProvider ────────────────────────────────────────────────────────────
@@ -179,15 +195,23 @@ export class RecipeProvider implements PluginProvider {
           description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
           schema: z.object({
-            days: z.number().int().min(1).max(RECIPE_LIMITS.recentMaxDays).optional(),
+            days: z.number().int().min(1).max(RECIPE_LIMITS.recentMaxDays).optional().describe(
+              pkg.language === 'zh'
+                ? `看最近几天的，含今天；不填是 ${RECIPE_LIMITS.recentDefaultDays}。问"这周"的不用管这个，看结果里的 thisWeek`
+                : `How many days to look back, today included; ${RECIPE_LIMITS.recentDefaultDays} if omitted. For "this week" use thisWeek in the result`,
+            ),
           }),
           invoke: async (ctx, args) => {
             const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
             const today = dateToCN(ctx.now, ctx.timezone);
             const days = typeof args['days'] === 'number' ? args['days'] : RECIPE_LIMITS.recentDefaultDays;
             const fromDay = subDays(today, days - 1);
-            // 条数和合计按这几天的全部记录算，列出来的才限 50 条
-            const records = await book.recent(fromDay, RECIPE_LIMITS.records);
+            // 条数和合计按这几天的全部记录算，列出来的才限 50 条。
+            // "这周"从周一算起，和每日汇总一样：最近 7 天会带上上周的几天，秘书拿它答"这周"就说多了
+            const monday = mondayOf(today);
+            const all = await book.recent(fromDay < monday ? fromDay : monday, RECIPE_LIMITS.records);
+            const records = all.filter(r => r.day >= fromDay);
+            const ofWeek = all.filter(r => r.day >= monday);
             const numberFields = pkg.record!.fields.filter(f => f.type === 'number');
             const sumFields = numberFields.filter(f => f.agg !== 'latest');
             const latestFields = numberFields.filter(f => f.agg === 'latest');
@@ -201,7 +225,10 @@ export class RecipeProvider implements PluginProvider {
                 ...(latestFields.length > 0 ? { latest: numbersOf(latestFields, ofDay, latestOf) } : {}),
               };
             });
-            const totals = numbersOf(sumFields, records, sumOf);
+            const totalsOf = (of: RecipeRecord[]) => {
+              const totals = numbersOf(sumFields, of, sumOf);
+              return Object.keys(totals).length > 0 ? { totals } : {};
+            };
 
             const recordsOut = records.slice(0, LIST_LIMIT).map(r => ({
               day: r.day,
@@ -219,7 +246,7 @@ export class RecipeProvider implements PluginProvider {
                 const numbers: Record<string, number> = { ...sums, ...latest };
                 const parts = numberFields
                   .filter(f => numbers[f.label] !== undefined)
-                  .map(f => ` · ${f.label} ${numbers[f.label]}${f.unit ?? ''}`)
+                  .map(f => ` · ${f.label} ${withUnit(numbers[f.label], f.unit)}`)
                   .join('');
                 return {
                   title: day.slice(5),
@@ -235,7 +262,11 @@ export class RecipeProvider implements PluginProvider {
             }
 
             return {
-              result: { days: daysArr, ...(Object.keys(totals).length > 0 ? { totals } : {}), records: recordsOut },
+              result: {
+                from: fromDay, to: today, days: daysArr, ...totalsOf(records),
+                thisWeek: { from: monday, count: ofWeek.length, ...totalsOf(ofWeek) },
+                records: recordsOut,
+              },
               card,
             };
           },
@@ -245,6 +276,7 @@ export class RecipeProvider implements PluginProvider {
           name: capName,
           description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
+          delivers: true,
           schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
           invoke: async (ctx, args) => {
             const ok = await deps.credits.hasBalance(ctx.userId);
@@ -295,11 +327,13 @@ export class RecipeProvider implements PluginProvider {
             } catch {
               return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
             }
-            const suggestions = parseSuggestions(output.text, today);
+            const all = parseSuggestions(output.text, today);
+            const suggestions = all.slice(0, RECIPE_LIMITS.suggestions);
             await deps.credits.consume(ctx.userId, output.outputTokens);
             // 不附卡片：秘书下一轮只看得到自己写过的文字，建议得写在回复里
             const note = [
               t(suggestions.length > 0 ? 'recipe.suggest.note' : 'recipe.suggest.none', {}, ctx.language),
+              ...(all.length > suggestions.length ? [t('recipe.suggest.rest', { n: all.length - suggestions.length }, ctx.language)] : []),
               ...(stored.length > LIST_LIMIT ? [t('recipe.suggest.more', { max: LIST_LIMIT }, ctx.language)] : []),
             ].join(ctx.language === 'zh' ? '；' : '. ');
             return { result: { suggestions, note } };
@@ -388,45 +422,42 @@ export class RecipeProvider implements PluginProvider {
     }
 
     if (daily.source === 'model') {
-      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
       const hash = dailySettingsHash(daily);
-      const cached = await book.dailyContent(today, hash);
-      if (cached !== null) {
-        if (cached === '') {
-          return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
-        }
-        return { title: pkg.name, blocks: [{ type: 'text', text: cached, copyable: true }] };
-      }
-
-      const ok = await deps.credits.hasBalance(ctx.userId);
-      if (!ok) {
-        await book.saveDailyContent(today, hash, '');
-        return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
-      }
-
-      // 前 7 天写过的一起给，不然同样的要求每天写出来都很像
-      const recent = await book.dailyTexts(subDays(today, 7), today);
-      // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
-      let output: AuthorPromptOutput;
-      try {
-        output = await runAuthorPrompt(
-          deps.model,
-          { mode: 'write', prompt: daily.prompt, material: '', today, recent },
-          pkg.language,
-        );
-      } catch {
-        await book.saveDailyContent(today, hash, '');
-        return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
-      }
-      const { text } = output;
-      await book.saveDailyContent(today, hash, text);
-      await deps.credits.consume(ctx.userId, output.outputTokens);
-      return { title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] };
+      const text = await onlyOnce(`${ctx.userId}/${id}/${today}/${hash}`, () => this.writtenToday(ctx, daily.prompt, today, hash));
+      return text === ''
+        ? { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] }
+        : { title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] };
     }
 
     // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）。往前取一年：连续天数、好久没记的"最近一次"都用得上
     const records = await deps.records.bookFor(ctx.userId, id).recent(subDays(today, 365), RECIPE_LIMITS.records);
     return { title: pkg.name, blocks: [{ type: 'text', text: summaryText(pkg, records, today, ctx.language) }] };
+  }
+
+  /** AI 今天写的那一条：写过就用存好的，没写过就写、存、扣点。空的表示今天没写出来（余额不够、出错、超时、写了空的），当天不再试 */
+  private async writtenToday(ctx: PluginUserContext, prompt: string, today: string, hash: string): Promise<string> {
+    const { pkg, id, deps } = this;
+    const book = deps.records.bookFor(ctx.userId, id);
+    const saved = await book.dailyContent(today, hash);
+    if (saved !== null) return saved;
+
+    if (!(await deps.credits.hasBalance(ctx.userId))) {
+      await book.saveDailyContent(today, hash, '');
+      return '';
+    }
+    // 前 7 天写过的一起给，不然同样的要求每天写出来都很像
+    const recent = await book.dailyTexts(subDays(today, 7), today);
+    // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
+    let output: AuthorPromptOutput;
+    try {
+      output = await runAuthorPrompt(deps.model, { mode: 'write', prompt, material: '', today, recent }, pkg.language);
+    } catch {
+      await book.saveDailyContent(today, hash, '');
+      return '';
+    }
+    await book.saveDailyContent(today, hash, output.text);
+    await deps.credits.consume(ctx.userId, output.outputTokens);
+    return output.text;
   }
 
   /** 自己写好的内容今天该出哪一条：接着上次往后一条，没打开的日子不算；同一天再取还是这一条 */

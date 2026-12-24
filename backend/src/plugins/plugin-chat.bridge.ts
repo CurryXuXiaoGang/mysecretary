@@ -82,11 +82,11 @@ export class PluginChatBridge {
     );
   }
 
-  /** 声明会改动数据的能力对应的工具名；这些工具成功后按"改动过"计入「声称办好」的检查 */
+  /** 会改动数据、或者有写好的东西交给用户的能力对应的工具名；这些工具成功后按"办了事"计入「声称办好」的检查 */
   dataChangingToolNames(providers: PluginProvider[]): Set<string> {
     return new Set(
       providers.flatMap((p) =>
-        p.capabilities.filter((c) => c.changesData).map((c) => toolNameFor(p.manifest.id, c.name)),
+        p.capabilities.filter((c) => c.changesData || c.delivers).map((c) => toolNameFor(p.manifest.id, c.name)),
       ),
     );
   }

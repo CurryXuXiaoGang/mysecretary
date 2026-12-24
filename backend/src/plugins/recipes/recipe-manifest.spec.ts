@@ -306,6 +306,15 @@ describe('recipeCapabilityDescription', () => {
     }
   });
 
+  it('建议任务带着存着的内容时，说明写明会自动带上，免得秘书又列一遍当材料交进来', () => {
+    const suggest = (recentDays?: number) => recipeCapabilityDescription(poolDailyPkg, {
+      action: 'suggest_tasks', when: '用户说整理一下时', prompt: '整理成任务', ...(recentDays ? { recentDays } : {}),
+    });
+    expect(suggest(31).zh).toContain('存着的会自动带上');
+    expect(suggest(31).en).toContain('included automatically');
+    expect(suggest().zh).toContain('把材料交给这个插件');
+  });
+
   it('自动多的两项能力的说明写着插件名，名字最长时也不超过 200 个字符', () => {
     const named = { ...validateTestPkg, name: '名'.repeat(RECIPE_LIMITS.name) };
     for (const name of ['list_records', 'remove_records'] as const) {

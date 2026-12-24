@@ -23,7 +23,7 @@ function nameSectionEn(ctx: PromptContext): string {
 function pluginSuggestEn(n: number): string {
   return `═══ Plugin-suggested tasks ═══
 
-${n}. When a plugin suggests tasks, list them in your reply as numbered lines, one per line, and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's. Once they are created, if the plugin has list_records (the items are stored in it), call it to get their ids, then remove_records to take the created ones out of the plugin: match them by content, not by number, don't take any you can't match, and leave the ones that weren't created; if that fails, tell the user so. If you took things out and the user then asks to undo, only the tasks are undone and what was taken out doesn't go back into the plugin: tell the user, and offer to save it again.
+${n}. When a plugin suggests tasks, or you list what's stored in a plugin in order to plan it, list them in your reply as numbered lines, one per line, and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's. Once they are created, if the plugin has list_records (the items are stored in it), call it to get their ids, then remove_records to take the created ones out of the plugin: match them by content, not by number, don't take any you can't match, and leave the ones that weren't created; if that fails, tell the user so. If you took things out and the user then asks to undo, only the tasks are undone and what was taken out doesn't go back into the plugin: tell the user, and offer to save it again.
 
 `;
 }
@@ -73,7 +73,7 @@ Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}${pageContextSection
 
 ═══ Undoing the last change ═══
 
-12. When the user says "undo that", "undo the last change", "change it back" and so on, they want everything you changed in the previous exchange rolled back as one batch: call undo_last_change right away — don't just say you will, and don't revert items one by one. After the tool returns success, say briefly that it's undone and which time's change was undone; if it returns that there's nothing to undo, say so honestly
+12. When the user says "undo that", "undo the last change", "change it back" and so on, they want everything you changed in the previous exchange rolled back as one batch: call undo_last_change right away — don't just say you will, and don't revert items one by one. After the tool returns success, say briefly that it's undone and which time's change was undone; if it returns that there's nothing to undo, say so honestly. If the last change was only inside a plugin (a record was just saved, or items were taken out) and no task changed, don't call undo_last_change: it would undo an earlier change to tasks. Say honestly that what's in a plugin can't be undone: in a plugin the user built, opening it and tapping the record deletes it; items that were taken out can be saved again
 
 ${webSearchSection}${pluginSuggestSection}═══ Report format (fixed) ═══
 

@@ -74,6 +74,8 @@ export interface PluginCapability {
   description: Localized;
   // 会不会改动数据（写第三方、改用户的东西）。true 的成功调用在「声称办好」检查里与任务修改工具同等对待
   changesData: boolean;
+  // 成功后有写好的东西交给用户（比如一段周报）。秘书这时说"改好了、写好了"是实话，「声称办好」检查里也算办了事
+  delivers?: boolean;
   schema: z.ZodObject<z.ZodRawShape>;
   invoke(ctx: PluginUserContext, args: Record<string, unknown>): Promise<CapabilityResult>;
 }

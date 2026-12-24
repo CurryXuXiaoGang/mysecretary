@@ -11,8 +11,8 @@ export const RECIPE_LIMITS = {
   fields: 6, fieldLabel: 8, unit: 4, options: 6, optionLabel: 8, textValue: 200,
   abilities: 3, when: 60, example: 30, prompt: 500, recentDays: 31,
   pool: 100, poolItem: 200, pageText: 500,
-  records: 5000, backfillDays: 30, material: 2000, writeOutput: 800,
-  suggestions: 10, suggestionTitle: 20, durationMin: 5, durationMax: 480,
+  records: 5000, backfillDays: 30, material: 2000, writeOutput: 2000,
+  suggestions: 10, suggestionTitle: 60, durationMin: 5, durationMax: 480,
   recentMaxDays: 31, recentDefaultDays: 7,
 } as const;
 
@@ -102,7 +102,12 @@ const abilitySchema = z.object({
 });
 
 const dailySchema = z.discriminatedUnion('source', [
-  z.object({ source: z.literal('pool'), pool: z.array(trimmed), order: z.enum(['sequential', 'random']) }),
+  z.object({
+    source: z.literal('pool'),
+    // 只有空格的行当作没有这一行：以前的表单会把它们存进来，那些插件要照常能用
+    pool: z.array(trimmed).transform(lines => lines.filter(line => line !== '')),
+    order: z.enum(['sequential', 'random']),
+  }),
   z.object({ source: z.literal('model'), prompt: trimmed }),
   z.object({ source: z.literal('records_summary') }),
 ]);
@@ -312,13 +317,13 @@ export function checkRecipePackage(
     const d = data.daily;
     if (d.source === 'pool') {
       // 只报第一条不合格的
-      const bad = d.pool.findIndex(line => !line || line.length > RECIPE_LIMITS.poolItem);
+      const long = d.pool.findIndex(line => line.length > RECIPE_LIMITS.poolItem);
       if (d.pool.length === 0) {
         addIssue('daily.pool', 'recipe.missing.pool');
       } else if (d.pool.length > RECIPE_LIMITS.pool) {
         addIssue('daily.pool', 'recipe.invalid.pool', { max: RECIPE_LIMITS.pool });
-      } else if (bad >= 0) {
-        checkText(`daily.pool.${bad}`, d.pool[bad], RECIPE_LIMITS.poolItem, 'recipe.missing.poolItem', 'recipe.invalid.poolItem', bad + 1);
+      } else if (long >= 0) {
+        addIssue(`daily.pool.${long}`, 'recipe.invalid.poolItem', { max: RECIPE_LIMITS.poolItem, n: long + 1 });
       }
     } else if (d.source === 'model') {
       checkText('daily.prompt', d.prompt, RECIPE_LIMITS.prompt, 'recipe.missing.prompt', 'recipe.invalid.prompt');
@@ -399,7 +404,7 @@ export function checkRecipePackage(
 // 按 key 认字段：改名不换 key，记录按 key 存值，所以改名不影响旧记录
 export function assignFieldKeys<F extends { key?: string }>(
   fields: F[],
-  existing?: RecipeField[],
+  existing?: Array<{ key: string }>,
 ): Array<F & { key: string }> {
   const existingKeys = new Set(existing?.map(f => f.key) ?? []);
   const taken = new Set<string>();

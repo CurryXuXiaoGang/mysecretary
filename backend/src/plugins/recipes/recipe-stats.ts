@@ -12,7 +12,7 @@ export function subDays(date: string, n: number): string {
 }
 
 /** 这一天所在那一周的周一 */
-function mondayOf(date: string): string {
+export function mondayOf(date: string): string {
   return subDays(date, (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7);
 }
 

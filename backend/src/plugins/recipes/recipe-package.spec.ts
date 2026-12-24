@@ -672,7 +672,7 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       'needsRecord (daily.source=records_summary)',
       { ...validZhPkg, record: undefined, abilities: [], daily: { source: 'records_summary' as const } },
       'daily.source',
-      '"Yesterday and this week" needs to know what to save first',
+      '"Yesterday\'s and this week\'s numbers" needs to know what to save first',
     ],
   ])('规则 %s：英文原因', (_, pkg, path, expected) => {
     const result = checkRecipePackage(pkg, 'zh', 'en');
@@ -697,7 +697,6 @@ describe('checkRecipePackage：没填的写明还差什么', () => {
     ['让 AI 写什么', { ...validZhPkg, abilities: [{ action: 'ask_model', when: '测试', prompt: '' }] }, '还没写想让 AI 写什么', 'Add what you want AI to write'],
     ['每天让 AI 写什么', daily({ source: 'model', prompt: '' }), '还没写想让 AI 写什么', 'Add what you want AI to write'],
     ['一条内容都没有', daily({ source: 'pool', pool: [], order: 'sequential' }), '还没写内容', 'Add at least one line'],
-    ['第 2 条是空的', daily({ source: 'pool', pool: ['第一条', ''], order: 'sequential' }), '第 2 条是空的', 'Line 2 is empty'],
     ['点开看到的说明', { ...validZhPkg, page: { show: 'text', text: '' } }, '还没写点开插件看到的说明', 'Add the text to show when you open it'],
   ])('%s', (_, pkg, zh, en) => {
     expect(checkRecipePackage(pkg, 'zh', 'zh').issues?.map(i => i.reason)).toEqual([zh]);
@@ -918,11 +917,16 @@ describe('checkRecipePackage：首尾空格', () => {
     });
   });
 
-  it('只差空格的两个字段名算重复；只有空格的一条内容算没填', () => {
+  it('只差空格的两个字段名算重复', () => {
     const fields = [{ label: '杯数', type: 'number' }, { label: ' 杯数', type: 'number' }];
     expect(checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh').issues?.[0].path).toBe('record.fields.1.label');
-    const daily = { source: 'pool', pool: ['第一条', '  '], order: 'sequential' };
-    expect(checkRecipePackage({ ...validZhPkg, daily }, 'zh', 'zh').issues?.[0].path).toBe('daily.pool.1');
+  });
+
+  it('写好的内容里只有空格的行当作没有：以前的表单会存进这种行，那些插件要照常能用；全是空行才算没填', () => {
+    const daily = (pool: string[]) => checkRecipePackage({ ...validZhPkg, daily: { source: 'pool', pool, order: 'sequential' } }, 'zh', 'zh');
+    expect(daily(['第一条', '  ', ' 第二条\r', ''])).toMatchObject({ ok: true, pkg: { daily: { pool: ['第一条', '第二条'] } } });
+    expect(daily(['', '字'.repeat(201)]).issues?.[0].path).toBe('daily.pool.0');
+    expect(daily([' ', '']).issues?.[0].path).toBe('daily.pool');
   });
 });
 

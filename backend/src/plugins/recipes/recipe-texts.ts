@@ -34,6 +34,8 @@ export const RECIPE_TEXTS = {
     show_recent:          { zh: '查这个插件记录本里最近几天的记录', en: "Looks up this plugin's records from the last few days" },
     ask_model:            { zh: '把用户的原话或你整理的材料交给这个插件，它按自己的提示词写一段', en: "Passes the user's words or material you prepared to this plugin, which writes a reply from its own prompt" },
     suggest_tasks:        { zh: '把材料交给这个插件，它给出建议任务；拿到后逐条问用户，同意后再用 create_task 建', en: 'Passes material to this plugin, which suggests tasks; ask the user about each one and create only the agreed ones with create_task' },
+    // 带着存着的内容一起整理时用这一条：不说会自动带上，秘书会先列一遍、再当材料交进来，同一件事就成了两条
+    suggest_tasks_stored: { zh: '把存在这个插件里的内容整理成建议任务；存着的会自动带上，不用先列出来，也不用写进 material；拿到后逐条问用户，同意后再用 create_task 建', en: "Turns what's stored here into suggested tasks. Stored items are included automatically; ask the user, then create only the agreed ones" },
   },
   // 记录本加"建议任务"的插件自动多的两项，也只给秘书看；写上插件名，装了两个这样的插件时秘书才分得清
   stored: {
@@ -42,8 +44,8 @@ export const RECIPE_TEXTS = {
       en: 'Lists what\'s still stored in "{name}" with record ids, newest first, up to 50. Use it when the user asks what\'s left, and to get ids before removing any',
     },
     remove_records: {
-      zh: '按编号从"{name}"里拿走几条，一次最多 20 条。建成任务后用它拿走建好的那几条，没建的留着；用户要删掉几条时也用它',
-      en: 'Removes records from "{name}" by id, up to 20 at a time. Use it to take out the ones that became tasks, leaving the rest, or when the user asks to delete some',
+      zh: '按编号从"{name}"里拿走几条，一次最多 20 条：已经建成任务的那几条，或者用户要删掉的。没建的留着；运动、花销这类要留着看的记录不要拿',
+      en: 'Removes records from "{name}" by id, up to 20 at a time: the ones that became tasks, or ones the user asks to delete. Leave the rest; never take out logs like workouts or spending',
     },
   },
 } as const;

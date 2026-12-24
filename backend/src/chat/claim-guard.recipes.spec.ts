@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { claimsChangeAfterLookup, claimsTaskChange } from './claim-guard';
+import { claimsChangeAfterLookup, claimsTaskChange, claimsUndoChange } from './claim-guard';
 
 // 自建插件"让模型写"交给秘书的说明里给的说法：写完只回一句话，不能被当成没办事却说办好了，不然会多调一次模型
 describe('防编造守卫：插件写好文字之后的一句话', () => {
@@ -11,5 +11,27 @@ describe('防编造守卫：插件写好文字之后的一句话', () => {
   it.each(['写好了', '写好了，在下面。'])('中文 %s 不算声称办好', (text) => {
     expect(claimsTaskChange(text, 'zh')).toBe(false);
     expect(claimsChangeAfterLookup(text, 'zh')).toBe(false);
+  });
+});
+
+// 只动了插件里的内容时，提示词要秘书如实说撤不了、不去调用 undo_last_change。
+// 这样说要是被当成编造，纠正提示会催它去调用撤销，撤掉的是更早一次对任务的修改
+describe('防编造守卫：如实说插件里的内容撤不了', () => {
+  it.each([
+    '插件里的内容没法撤销了，打开"喝水记录"点那一条就能删。', '插件里记的不能撤销了，要删的话打开插件点一下。',
+    '这一条记在插件里，撤不了。打开插件点那一条就能删。',
+  ])('不算声称撤销过：%s', (text) => {
+    expect(claimsUndoChange(text, 'zh')).toBe(false);
+    expect(claimsTaskChange(text, 'zh')).toBe(false);
+  });
+
+  it('英文同样不算', () => {
+    const text = "What's in a plugin can't be undone, but you can open it and tap the record to delete it.";
+    expect(claimsUndoChange(text, 'en')).toBe(false);
+    expect(claimsTaskChange(text, 'en')).toBe(false);
+  });
+
+  it.each(['撤销好了', '已经撤销了刚才的修改', '不能撤销了', '插件里的内容没法撤销了，任务已经撤销好了'])('没调用工具就这样说，还是算：%s', (text) => {
+    expect(claimsUndoChange(text, 'zh')).toBe(true);
   });
 });
