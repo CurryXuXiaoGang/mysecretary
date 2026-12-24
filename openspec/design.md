@@ -109,8 +109,8 @@
 | `/legal/reconfirm` | 协议更新确认页 | 路由守卫自动跳转 | 协议版本变化后必须重新确认才能继续使用 |
 | `/plugins` | 插件列表页 | 聊天页插件抽屉的「全部插件」 | 官方插件目录 |
 | `/plugins/:id` | 插件详情页 | 插件列表；插件页里的 `app:open_detail` 动作；聊天里的插件卡片 | 登记表（数据存在哪、能做什么、碰不到什么）、安装和卸载 |
-| `/plugins/new` | 新建插件页 | 插件列表页右上角"新建插件"按钮（`canCreate` 为真时显示）；可带 `?template=` 参数 | 七步表单：选模板、基本信息、记录本、秘书的本事、每日卡片、插件页、预览并保存；保存后自动安装，进详情页 |
-| `/plugins/:id/edit` | 编辑插件页 | 自建插件详情页的"编辑"按钮（`canCreate` 为真时显示） | 同上（从第 2 步开始，内容预填）；有记录的字段不能删或改类型 |
+| `/plugins/new` | 新建插件页 | 插件列表页右上角"新建插件"按钮（`canCreate` 为真时显示） | 第一步选用途（记东西、每天给我一条、帮我写东西、先存着回头再安排），之后只问这一类要的几步，每一步当场检查；最后一步按用户会遇到的场合画出建好以后的样子，可以进"更多设置"改全部选项；保存后自动安装，进详情页 |
+| `/plugins/:id/edit` | 编辑插件页 | 自建插件详情页的"编辑"按钮（`canCreate` 为真时显示） | 同上，内容预填：认得出是哪类用途就从那一类的第 2 步开始，认不出直接打开"更多设置"；有记录的几项不能删、不能改类型，选项只能加 |
 | `/plugin/:id` | 通用插件页 | 插件抽屉里已安装的插件；插件详情页；聊天里的插件卡片 | 按插件返回的页面说明书画出插件的页面，按钮点击回传给插件 |
 | `/settings/plugins` | 管理插件页 | 插件抽屉的「管理插件」；「我的」页的插件分区 | 查看已安装的插件并卸载 |
 
@@ -137,6 +137,7 @@
 规格在变更 `add-copy-actions` 的 `user/copy-text` 里，归档后移进 `openspec/specs/user/`。复制只做整块，不做选中其中一段。
 
 - **长按弹菜单**：长按聊天气泡、插件卡片、插件页的文字块和提示条，在手指按下的位置附近弹出一个只有「复制」一项的小菜单（`frontend/lib/widgets/copy_actions.dart` 的 `CopyOnLongPress`，长按时有一次轻触觉反馈）。菜单底色 `card`、1px `border` 边框、圆角 `md`、elevation 0、无阴影，图标 `Icons.content_copy_outlined`（18px、`textSecondary`），文字 `AppText.body`、`textPrimary`；点菜单以外只收起菜单，不复制。
+- **AI 写好的内容直接看得见「复制」**：`text` 积木带 `copyable` 时（自建插件里 AI 写的内容），除了能长按，文字下面还有一个「复制」（同一个文件的 `CopyTextLink`，`AppText.captionStrong`、`primary`，点击区域不小于 40×40，读屏时是单独一个按钮），点一下复制整段。规格见 `plugin/page`「页面说明书的格式」。
 - **备注用按钮**：任务详情页「备注」标题行最右边有一个图标按钮（同一个图标，18px、`textSecondary`，点击区域不小于 40×40，提示文字「复制」），点一下复制整段备注。
 - **复制后的提示**：用主题里现成的 `snackBarTheme`（`ink` 底），文字「已复制」，显示约 1.5 秒，连续复制时先收掉上一条再弹新的；菜单项和提示都放在 ARB 里（`commonCopy`、`commonCopied`）。
 - **复制什么**：气泡复制消息原文，不含流式输出时的光标、时间和「智能问候」标签；卡片有专供复制的全文就复制全文，没有就按「标题、正文、链接网址」各占一行；文字块、提示条、备注复制原文。
@@ -153,6 +154,7 @@
 - **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。
 - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
 - **卡片可以带专供复制的全文**：卡片格式有一个可选字段 `copy_text`（不超过 2000 字，计入整份说明书的 64 KB 上限），不显示在卡片上、不朗读、不交给模型，只在长按复制时用；没有这个字段的卡片按显示的内容复制。飞书笔记在笔记比卡片显示的更长时填它，插件页上全文合计有上限（`backend/src/plugins/feishu-notes/feishu-notes.page.ts`）。规格见 `user/copy-text`，复制的交互见第 4c 节。
+- **新建、编辑插件的文字用大白话**：界面和后端返回的原因里不出现内容池、提示词、记录本、插件页、模型（英文 pool、prompt、record book、plugin page、model），由 `test/l10n_parity_test.dart` 和 `recipe-package.spec.ts` 检查。
 - **外部链接**只用系统浏览器打开，只认 http 和 https（`services/link_opener.dart`）。
 - **每日卡片**：装了插件的用户每天第一次打开聊天页时显示；同一台设备同一天显示过就不再请求（`services/plugin_daily_cards.dart`）。
 
