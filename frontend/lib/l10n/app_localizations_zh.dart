@@ -1601,9 +1601,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get pluginBuilderTemplateTitle => '从哪里开始？';
-
-  @override
   String get pluginBuilderName => '名字';
 
   @override
@@ -1616,28 +1613,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderColor => '颜色';
 
   @override
-  String get pluginBuilderPreviewLabel => '做出来的样子';
-
-  @override
   String pluginBuilderTooLong(int max) {
     return '最多 $max 个字';
-  }
-
-  @override
-  String get pluginBuilderRequired => '这里要填';
-
-  @override
-  String get pluginBuilderRecordTitle => '要记什么？';
-
-  @override
-  String get pluginBuilderRecordNone => '不记';
-
-  @override
-  String get pluginBuilderRecordBook => '记录本';
-
-  @override
-  String pluginBuilderAddField(int max) {
-    return '＋ 加一个字段（最多 $max 个）';
   }
 
   @override
@@ -1653,129 +1630,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderFieldChoice => '选项';
 
   @override
-  String get pluginBuilderUnit => '单位';
-
-  @override
-  String get pluginBuilderOptions => '选项（用逗号分开）';
-
-  @override
-  String get pluginBuilderAbilitiesTitle => '秘书什么时候用它？';
-
-  @override
-  String get pluginBuilderAbilityAction => '做法';
-
-  @override
-  String get pluginBuilderActionAddRecord => '记一条';
-
-  @override
-  String get pluginBuilderActionShowRecent => '看最近';
-
-  @override
-  String get pluginBuilderActionAskModel => '让模型写';
-
-  @override
-  String get pluginBuilderActionSuggestTasks => '建议任务';
-
-  @override
-  String get pluginBuilderWhen => '什么时候用';
-
-  @override
-  String get pluginBuilderExample => '你可以这样说（可选）';
-
-  @override
-  String get pluginBuilderPrompt => '提示词';
-
-  @override
-  String get pluginBuilderRecentDays => '带上最近几天的记录';
-
-  @override
-  String pluginBuilderAddAbility(int max) {
-    return '＋ 再加一项（最多 $max 项）';
-  }
-
-  @override
-  String pluginBuilderSayExample(String text) {
-    return '你可以对秘书说：\"$text\"';
-  }
-
-  @override
-  String get pluginBuilderDailyTitle => '每天出一张卡片吗？';
-
-  @override
-  String get pluginBuilderDailyNone => '不出';
-
-  @override
-  String get pluginBuilderDailyPool => '内容池';
-
-  @override
-  String get pluginBuilderDailyModel => '模型写';
-
-  @override
-  String get pluginBuilderDailySummary => '记录本汇总';
-
-  @override
-  String get pluginBuilderPoolHint => '每行一条';
-
-  @override
   String get pluginBuilderPoolOrderSequential => '按顺序';
-
-  @override
-  String get pluginBuilderPoolOrderRandom => '随机';
-
-  @override
-  String get pluginBuilderPageTitle => '插件页显示什么？';
-
-  @override
-  String get pluginBuilderPageNone => '不要插件页';
-
-  @override
-  String get pluginBuilderPageRecords => '最近的记录';
-
-  @override
-  String get pluginBuilderPagePool => '内容池';
-
-  @override
-  String get pluginBuilderPageText => '一段说明';
-
-  @override
-  String get pluginBuilderModelPlaceholder => '（这里是模型按你的提示词写的内容）';
-
-  @override
-  String pluginBuilderPreviewToday(int count) {
-    return '今天 $count 条';
-  }
-
-  @override
-  String pluginBuilderPreviewSumField(
-      String label, int today, String unit, int week) {
-    return '$label今天合计 $today$unit，本周 $week$unit';
-  }
-
-  @override
-  String pluginBuilderPreviewStreakField(String label, int days) {
-    return '$label连续 $days 天';
-  }
-
-  @override
-  String get pluginBuilderPreviewSampleToday => '今天';
-
-  @override
-  String get pluginBuilderPreviewSampleYesterday => '昨天';
-
-  @override
-  String get pluginBuilderPreviewSampleText => '示例';
-
-  @override
-  String get pluginBuilderPreviewSampleYes => '是';
-
-  @override
-  String get pluginBuilderFieldLabel => '字段名';
-
-  @override
-  String get pluginBuilderAppendOptionsHint => '再加几个选项（用逗号分开）';
-
-  @override
-  String get pluginBuilderAppendOption => '加上';
 
   @override
   String pluginBuilderTooManyOptions(int max) {
@@ -1788,32 +1643,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String pluginBuilderRecentDaysTooMany(int max) {
-    return '最多 $max 天';
-  }
-
-  @override
   String pluginBuilderTooManyPool(int max) {
     return '最多 $max 条';
   }
-
-  @override
-  String pluginBuilderPoolItemTooLong(int max) {
-    return '每条最多 $max 个字';
-  }
-
-  @override
-  String get pluginBuilderTabDetail => '详情页';
-
-  @override
-  String get pluginBuilderTabPage => '插件页';
-
-  @override
-  String get pluginBuilderTabDaily => '每日卡片';
-
-  @override
-  String get pluginBuilderTabChat => '聊天里';
-
-  @override
-  String get pluginBuilderNoDailyCard => '这个插件不出每日卡片';
 }

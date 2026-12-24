@@ -44,7 +44,7 @@
 
 ## 7. 文字
 
-- [ ] 7.1 新建、编辑、插件详情页的中英文文字：删掉不再用的 `pluginBuilder*` 键。验证：`flutter test test/l10n_parity_test.dart` 通过；新增用例扫 `pluginBuilder*` 的全部文字，没有 1.3 里列的那几个词；`dart analyze --no-fatal-warnings` 没有错误和警告
+- [x] 7.1 新建、编辑、插件详情页的中英文文字：删掉不再用的 `pluginBuilder*` 键。验证：`flutter test test/l10n_parity_test.dart` 通过；新增用例扫 `pluginBuilder*` 的全部文字，没有 1.3 里列的那几个词；`dart analyze --no-fatal-warnings` 没有错误和警告
 
 ## 8. 文档和收尾
 

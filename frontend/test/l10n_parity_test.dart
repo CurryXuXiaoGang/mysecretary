@@ -25,6 +25,24 @@ void main() {
     }
   });
 
+  test('新建、编辑插件的文字用大白话：没有内容池、提示词、记录本、插件页、模型（英文同样）', () {
+    final keys = _keys(zh).where((k) => k.startsWith('pluginBuilder')).toList();
+    expect(keys.length, greaterThan(100));
+    for (final key in keys) {
+      expect(zh[key], isNot(matches(RegExp('内容池|提示词|记录本|插件页|模型'))), reason: key);
+      expect(en[key], isNot(matches(RegExp(r'\bpool\b|\bprompt|record book|plugin page|\bmodel\b', caseSensitive: false))), reason: key);
+    }
+  });
+
+  test('ARB 里 pluginBuilder 开头的文字都有地方在用', () {
+    final source = [
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart') && !f.path.contains('app_localizations')) f.readAsStringSync(),
+    ].join('\n');
+    final unused = _keys(zh).where((k) => k.startsWith('pluginBuilder') && !RegExp('\\b$k\\b').hasMatch(source)).toList();
+    expect(unused, isEmpty);
+  });
+
   test('英文资源里没有汉字', () {
     final cjk = RegExp(r'[一-鿿]');
     final offenders = _keys(en).where((k) => cjk.hasMatch(en[k] as String)).toList();
