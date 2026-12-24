@@ -582,5 +582,126 @@
   },
   "pluginStatusConnected": "Connected",
   "pluginStatusNotConnected": "Not connected",
-  "pluginStatusNeedsReauth": "Reconnect required"
+  "pluginStatusNeedsReauth": "Reconnect required",
+  "pluginBuilderNew": "New plugin",
+  "pluginTagMine": "Mine",
+  "pluginTagNeedsFix": "Needs editing",
+  "pluginEdit": "Edit",
+  "pluginDelete": "Delete",
+  "pluginDeleteConfirm": "Deleting removes this plugin and everything it recorded.",
+  "pluginBuilderTitleNew": "New plugin",
+  "pluginBuilderTitleEdit": "Edit plugin",
+  "pluginBuilderPrev": "Back",
+  "pluginBuilderNext": "Next",
+  "pluginBuilderSave": "Save",
+  "pluginBuilderTemplateTitle": "Where do you want to start?",
+  "pluginBuilderName": "Name",
+  "pluginBuilderIntro": "One-line intro",
+  "pluginBuilderGlyph": "Icon character",
+  "pluginBuilderColor": "Color",
+  "pluginBuilderPreviewLabel": "How it will look",
+  "pluginBuilderTooLong": "At most {max} characters",
+  "@pluginBuilderTooLong": {
+    "placeholders": {
+      "max": {"type": "int"}
+    }
+  },
+  "pluginBuilderRequired": "This is required",
+  "pluginBuilderRecordTitle": "What should it record?",
+  "pluginBuilderRecordNone": "Nothing",
+  "pluginBuilderRecordBook": "Record book",
+  "pluginBuilderAddField": "+ Add a field (up to {max})",
+  "@pluginBuilderAddField": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderFieldText": "Text",
+  "pluginBuilderFieldNumber": "Number",
+  "pluginBuilderFieldBoolean": "Yes/No",
+  "pluginBuilderFieldChoice": "Choice",
+  "pluginBuilderUnit": "Unit",
+  "pluginBuilderOptions": "Options (comma-separated)",
+  "pluginBuilderAbilitiesTitle": "When should the secretary use it?",
+  "pluginBuilderAbilityAction": "Action",
+  "pluginBuilderActionAddRecord": "Add a record",
+  "pluginBuilderActionShowRecent": "Show recent",
+  "pluginBuilderActionAskModel": "Have the model write",
+  "pluginBuilderActionSuggestTasks": "Suggest tasks",
+  "pluginBuilderWhen": "When to use",
+  "pluginBuilderExample": "You could say (optional)",
+  "pluginBuilderPrompt": "Prompt",
+  "pluginBuilderRecentDays": "Include records from the last few days",
+  "pluginBuilderAddAbility": "+ Add another (up to {max})",
+  "@pluginBuilderAddAbility": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderSayExample": "You could tell your secretary: \"{text}\"",
+  "@pluginBuilderSayExample": {
+    "placeholders": {"text": {"type": "String"}}
+  },
+  "pluginBuilderDailyTitle": "Show a card every day?",
+  "pluginBuilderDailyNone": "No",
+  "pluginBuilderDailyModel": "Written by the model",
+  "pluginBuilderDailyPool": "Content pool",
+  "pluginBuilderDailySummary": "Record summary",
+  "pluginBuilderPoolHint": "One line per entry",
+  "pluginBuilderPoolOrderSequential": "In order",
+  "pluginBuilderPoolOrderRandom": "Random",
+  "pluginBuilderPageTitle": "What should the plugin page show?",
+  "pluginBuilderPageNone": "No plugin page",
+  "pluginBuilderPageRecords": "Recent records",
+  "pluginBuilderPagePool": "Content pool",
+  "pluginBuilderPageText": "A short text",
+  "pluginBuilderModelPlaceholder": "(The model's reply from your prompt will appear here)",
+  "pluginBuilderPreviewToday": "Today: {count} entries",
+  "@pluginBuilderPreviewToday": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "pluginBuilderPreviewSumField": "{label}: {today}{unit} today, {week}{unit} this week",
+  "@pluginBuilderPreviewSumField": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "today": {"type": "int"},
+      "unit": {"type": "String"},
+      "week": {"type": "int"}
+    }
+  },
+  "pluginBuilderPreviewStreakField": "{label}: {days}-day streak",
+  "@pluginBuilderPreviewStreakField": {
+    "placeholders": {
+      "label": {"type": "String"},
+      "days": {"type": "int"}
+    }
+  },
+  "pluginBuilderPreviewSampleToday": "Today",
+  "pluginBuilderPreviewSampleYesterday": "Yesterday",
+  "pluginBuilderPreviewSampleText": "Sample",
+  "pluginBuilderPreviewSampleYes": "Yes",
+  "pluginBuilderFieldLabel": "Field name",
+  "pluginBuilderAppendOptionsHint": "More options (comma-separated)",
+  "pluginBuilderAppendOption": "Add",
+  "pluginBuilderTooManyOptions": "At most {max} options",
+  "@pluginBuilderTooManyOptions": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderOptionTooLong": "Each option: at most {max} characters",
+  "@pluginBuilderOptionTooLong": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderRecentDaysTooMany": "At most {max} days",
+  "@pluginBuilderRecentDaysTooMany": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderTooManyPool": "At most {max} entries",
+  "@pluginBuilderTooManyPool": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderPoolItemTooLong": "Each entry: at most {max} characters",
+  "@pluginBuilderPoolItemTooLong": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderTabDetail": "Details",
+  "pluginBuilderTabPage": "Plugin page",
+  "pluginBuilderTabDaily": "Daily card",
+  "pluginBuilderTabChat": "In chat",
+  "pluginBuilderNoDailyCard": "This plugin has no daily card"
 }

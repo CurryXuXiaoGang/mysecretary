@@ -30,6 +30,7 @@ import 'pages/legal/legal_reconfirm_page.dart';
 import 'pages/plugins/plugin_page.dart';
 import 'pages/plugins/plugin_list_page.dart';
 import 'pages/plugins/plugin_detail_page.dart';
+import 'pages/plugins/plugin_builder_page.dart';
 import 'pages/settings/plugins_manage_page.dart';
 import 'widgets/main_scaffold.dart';
 import 'theme/app_theme.dart';
@@ -204,6 +205,18 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         GoRoute(
           path: '/plugins',
           builder: (ctx, state) => const PluginListPage(),
+        ),
+        GoRoute(
+          path: '/plugins/new',
+          builder: (ctx, state) => PluginBuilderPage(
+            templateId: state.uri.queryParameters['template'],
+          ),
+        ),
+        GoRoute(
+          path: '/plugins/:id/edit',
+          builder: (ctx, state) => PluginBuilderPage(
+            pluginId: state.pathParameters['id']!,
+          ),
         ),
         GoRoute(
           path: '/plugins/:id',

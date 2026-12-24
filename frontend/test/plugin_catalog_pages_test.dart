@@ -10,6 +10,8 @@ import 'package:mysecretary/pages/plugins/plugin_list_page.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'package:mysecretary/models/recipe_draft.dart';
+import 'package:mysecretary/providers/plugin_builder_provider.dart';
 import 'support/english_render.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
@@ -63,6 +65,8 @@ PluginSummary makePluginSummary({
   bool needsAccount = false,
   bool installed = false,
   String kind = 'plugin',
+  bool mine = false,
+  bool needsFix = false,
 }) =>
     PluginSummary(
       id: id,
@@ -73,22 +77,32 @@ PluginSummary makePluginSummary({
       hasDailyCard: true,
       installed: installed,
       kind: kind,
+      mine: mine,
+      needsFix: needsFix,
     );
 
-Map<String, dynamic> makeDetailJson({bool installed = false, String kind = 'plugin'}) => {
-  'id': 'ai-news',
-  'name': '每日AI新闻',
-  'intro': '每天精选 AI 资讯',
-  'icon': {'glyph': '📰', 'color': '#F59E0B'},
-  'needsAccount': false,
-  'hasDailyCard': true,
-  'installed': installed,
-  'kind': kind,
-  'description': '每天用 AI 为你精选最新的人工智能资讯。',
-  'dataLocation': '摘要存在你的账号里，原文在各新闻网站上。',
-  'willDo': ['查看今日 AI 新闻'],
-  'cannotDo': ['访问你的任务', '读取聊天记录'],
-};
+Map<String, dynamic> makeDetailJson({
+  bool installed = false,
+  String kind = 'plugin',
+  bool mine = false,
+  bool needsFix = false,
+}) =>
+    {
+      'id': 'ai-news',
+      'name': '每日AI新闻',
+      'intro': '每天精选 AI 资讯',
+      'icon': {'glyph': '📰', 'color': '#F59E0B'},
+      'needsAccount': false,
+      'hasDailyCard': true,
+      'installed': installed,
+      'kind': kind,
+      'mine': mine,
+      'needsFix': needsFix,
+      'description': '每天用 AI 为你精选最新的人工智能资讯。',
+      'dataLocation': '摘要存在你的账号里，原文在各新闻网站上。',
+      'willDo': ['查看今日 AI 新闻'],
+      'cannotDo': ['访问你的任务', '读取聊天记录'],
+    };
 
 void main() {
   late FakeHttp http;
@@ -103,11 +117,22 @@ void main() {
     WidgetTester tester,
     List<PluginSummary> plugins, {
     Locale locale = testZh,
+    bool canCreate = false,
   }) async {
     final fake = _FakePluginsNotifier(plugins);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [pluginsProvider.overrideWith((_) => fake)],
+        overrides: [
+          pluginsProvider.overrideWith((_) => fake),
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => BuilderInfo(
+              canCreate: canCreate,
+              templates: [],
+              colors: [],
+              limits: {},
+            ),
+          ),
+        ],
         child: testMaterialApp(
           theme: AppTheme.light,
           home: const PluginListPage(),
@@ -124,12 +149,23 @@ void main() {
     Map<String, dynamic>? detailJson,
     _FakePluginsNotifier? fakeNotifier,
     Locale locale = testZh,
+    bool canCreate = false,
   }) async {
     http.body = detailJson ?? makeDetailJson();
     final fake = fakeNotifier ?? _FakePluginsNotifier(plugins);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [pluginsProvider.overrideWith((_) => fake)],
+        overrides: [
+          pluginsProvider.overrideWith((_) => fake),
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => BuilderInfo(
+              canCreate: canCreate,
+              templates: [],
+              colors: [],
+              limits: {},
+            ),
+          ),
+        ],
         child: testMaterialApp(
           theme: AppTheme.light,
           home: const PluginDetailPage(pluginId: 'ai-news'),
@@ -342,6 +378,210 @@ void main() {
         locale: testEn,
       );
       expect(find.text('Plan'), findsOneWidget);
+    });
+  });
+
+  // ─── Task 8.2 — 列表页自建标签和新建按钮 ───────────────────────────────────
+
+  group('列表页自建插件标签和新建按钮', () {
+    testWidgets('canCreate=true 时 AppBar 显示"新建插件"', (tester) async {
+      await pumpList(tester, [], canCreate: true);
+      expect(find.text('新建插件'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 不在白名单看不到入口：canCreate=false 时不显示"新建插件"', (tester) async {
+      await pumpList(tester, [makePluginSummary()]);
+      expect(find.text('新建插件'), findsNothing);
+    });
+
+    testWidgets('Scenario 列表里认出自建插件：mine=true 显示"我建的"标签', (tester) async {
+      await pumpList(tester, [makePluginSummary(id: 'u-abc', mine: true)]);
+      expect(find.text('我建的'), findsOneWidget);
+    });
+
+    testWidgets('needsFix=true 时"我建的"换成"需要修改"（线框 [F1] 编号 3）', (tester) async {
+      await pumpList(
+          tester, [makePluginSummary(id: 'u-abc', mine: true, needsFix: true)]);
+      expect(find.text('需要修改'), findsOneWidget);
+      expect(find.text('我建的'),    findsNothing);
+    });
+
+    testWidgets('needsFix 且不在白名单：点这一行出删除确认（读不出来的插件只能删）', (tester) async {
+      await pumpList(
+          tester, [makePluginSummary(id: 'u-abc', mine: true, needsFix: true)]);
+      await tester.tap(find.text('需要修改'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除后，这个插件和它记下的内容都会删除'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除后，这个插件和它记下的内容都会删除'), findsNothing);
+    });
+  });
+
+  // ─── Task 8.2 — 详情页自建标签和删除 ───────────────────────────────────────
+
+  group('详情页自建插件标签和删除', () {
+    testWidgets('mine=true 显示"我建的"标签', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(id: 'ai-news', installed: true, mine: true)],
+        detailJson: makeDetailJson(installed: true, mine: true),
+      );
+      expect(find.text('我建的'), findsOneWidget);
+    });
+
+    testWidgets('mine=true 显示"删除"按钮', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(id: 'ai-news', installed: true, mine: true)],
+        detailJson: makeDetailJson(installed: true, mine: true),
+      );
+      expect(find.text('删除'), findsOneWidget);
+    });
+
+    testWidgets('canCreate=true 且 mine=true 显示"编辑"按钮', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(id: 'ai-news', installed: true, mine: true)],
+        detailJson: makeDetailJson(installed: true, mine: true),
+        canCreate: true,
+      );
+      expect(find.text('编辑'), findsOneWidget);
+      expect(find.text('删除'), findsOneWidget);
+    });
+
+    testWidgets('点击"删除"显示内联确认文字', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(id: 'ai-news', installed: true, mine: true)],
+        detailJson: makeDetailJson(installed: true, mine: true),
+      );
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('删除后'), findsOneWidget);
+    });
+
+    testWidgets('点击"取消"隐藏确认块', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(id: 'ai-news', installed: true, mine: true)],
+        detailJson: makeDetailJson(installed: true, mine: true),
+      );
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('删除后'), findsNothing);
+      expect(find.text('删除'), findsOneWidget);
+    });
+  });
+
+  // ─── Task 8.5 — 详情页导航（编辑返回 + 删除退栈）────────────────────────────
+
+  group('详情页导航', () {
+    testWidgets('编辑页返回 true 后重新取了一次详情', (tester) async {
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.body = makeDetailJson(installed: true, mine: true, needsFix: false);
+
+      final fake = _FakePluginsNotifier([
+        makePluginSummary(id: 'ai-news', installed: true, mine: true),
+      ]);
+
+      final router = GoRouter(
+        initialLocation: '/plugins/ai-news',
+        routes: [
+          GoRoute(
+            path: '/plugins/:id',
+            builder: (_, state) =>
+                PluginDetailPage(pluginId: state.pathParameters['id']!),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, __) => Builder(builder: (ctx) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (ctx.mounted && ctx.canPop()) ctx.pop(true);
+                  });
+                  return const SizedBox();
+                }),
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginsProvider.overrideWith((_) => fake),
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => BuilderInfo(canCreate: true, templates: [], colors: [], limits: {}),
+          ),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+
+      // 点"编辑"，编辑页立即 pop(true)
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+
+      // 应重新发了 GET /plugins/ai-news（第 2 次）
+      final detailGets = http.requests.where(
+        (r) => r.method == 'GET' && r.uri.path.endsWith('/plugins/ai-news'),
+      );
+      expect(detailGets.length, 2,
+          reason: '编辑页返回 true 后应重新 load 详情');
+    });
+
+    testWidgets('删除成功后退回上一页（栈里上一页还在），不是 go', (tester) async {
+      final http = FakeHttp();
+      ApiService().init(httpClientAdapter: http);
+      http.bodyOf = (opts) {
+        if (opts.method == 'DELETE') return {'success': true};
+        return makeDetailJson(installed: false, mine: true);
+      };
+
+      final fake = _FakePluginsNotifier([
+        makePluginSummary(id: 'ai-news', mine: true),
+      ]);
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(path: '/', builder: (_, __) => const Text('上一页内容')),
+          GoRoute(
+            path: '/plugins/:id',
+            builder: (_, state) =>
+                PluginDetailPage(pluginId: state.pathParameters['id']!),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          pluginsProvider.overrideWith((_) => fake),
+          pluginBuilderInfoProvider.overrideWith(
+            (_) async => BuilderInfo(canCreate: false, templates: [], colors: [], limits: {}),
+          ),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+
+      // push 进详情页（栈里有"上一页"）
+      router.push('/plugins/ai-news');
+      await tester.pumpAndSettle();
+
+      // 执行删除
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除').last); // confirm
+      await tester.pumpAndSettle();
+
+      // 应退回上一页，而不是 go('/plugins')
+      expect(find.text('上一页内容'), findsOneWidget,
+          reason: '删除后应 pop 回上一页，不是 go');
+      expect(find.text('每日AI新闻'), findsNothing);
     });
   });
 }

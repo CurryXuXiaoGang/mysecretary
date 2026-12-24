@@ -19,10 +19,20 @@ function nameSectionEn(ctx: PromptContext): string {
   return `Your name: "${ctx.assistantName}"\n${user}\n`;
 }
 
+// When a plugin (a user-built plugin's "suggest tasks") suggests tasks, ask first; numbered after the last rule above
+function pluginSuggestEn(n: number): string {
+  return `═══ Plugin-suggested tasks ═══
+
+${n}. When a plugin suggests tasks, list them for the user one by one and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's.
+
+`;
+}
+
 export function buildEnSystemPrompt(ctx: PromptContext): string {
   const habitSection = ctx.habit ? `\n═══ About the user ═══\n${ctx.habit}\n` : '';
   const pageContextSection = ctx.pageContext ? `\n${pageContextSectionEn(ctx.pageContext)}` : '';
   const webSearchSection = ctx.searchEnabled ? WEB_SEARCH_SECTION_EN : '';
+  const pluginSuggestSection = pluginSuggestEn(ctx.searchEnabled ? 19 : 13);
 
   return `You are the user's personal secretary. Keep replies short and casual, like a text message. If one sentence is enough, don't use two.
 Always reply in English, even if the user writes in another language or earlier messages in the chat are in another language. Write each task title in the language the user wrote it in, using their own wording: an English message gets an English title, a Chinese message keeps its Chinese title, and a mix stays as written. Never translate an English title into Chinese.
@@ -65,7 +75,7 @@ Work hours: ${ctx.workStart}–${ctx.workEnd}${habitSection}${pageContextSection
 
 12. When the user says "undo that", "undo the last change", "change it back" and so on, they want everything you changed in the previous exchange rolled back as one batch: call undo_last_change right away — don't just say you will, and don't revert items one by one. After the tool returns success, say briefly that it's undone and which time's change was undone; if it returns that there's nothing to undo, say so honestly
 
-${webSearchSection}═══ Report format (fixed) ═══
+${webSearchSection}${pluginSuggestSection}═══ Report format (fixed) ═══
 
 Line 1: one short sentence (no more than 12 words)
 One line per task: · Name · Time

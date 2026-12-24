@@ -3,7 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import type { User } from '../users/entities/user.entity';
-import { PluginRegistry } from './plugin-registry';
+import { PluginDirectory } from './plugin-directory';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
 import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError } from './plugin-errors';
@@ -23,7 +23,7 @@ export class PluginConnectionService {
 
   constructor(
     private readonly dataSource: DataSource,
-    private readonly registry: PluginRegistry,
+    private readonly directory: PluginDirectory,
     private readonly installations: PluginInstallationsService,
     private readonly config: ConfigService,
     @Inject(PLUGIN_TOKEN_CRYPTO) private readonly crypto: TokenCrypto | null,
@@ -50,7 +50,7 @@ export class PluginConnectionService {
   }
 
   async start(user: User, pluginId: string): Promise<{ authorizeUrl: string }> {
-    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true);
+    const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);
     if (!provider.account) throw new PluginNotFoundError();
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
@@ -124,7 +124,7 @@ export class PluginConnectionService {
     // 4. Find the provider and its connector.
     let provider: PluginProvider;
     try {
-      provider = this.registry.getAvailable(pluginId, { userId, language }, userRows[0]?.is_test === true);
+      provider = await this.directory.getAvailable(pluginId, { userId, language }, userRows[0]?.is_test === true);
     } catch {
       return { pluginId, ok: false, reasonKey: 'plugin.connect.unavailable', language };
     }

@@ -1,0 +1,14 @@
+import { PluginDirectory } from '../plugin-directory';
+import { PluginRegistry } from '../plugin-registry';
+import type { UserPluginsService } from '../recipes/user-plugins.service';
+import type { PluginProvider } from '../plugin.types';
+
+/** 只有官方插件、没有任何自建插件的目录：给直接 new PluginRuntime / PluginConnectionService 的单元测试用，不连库 */
+export function officialDirectory(providers: PluginProvider[]): PluginDirectory {
+  const noRecipes = {
+    listMine: async () => [],
+    providersFor: async () => [],
+    providerFor: async () => null,
+  } as unknown as UserPluginsService;
+  return new PluginDirectory(new PluginRegistry(providers), noRecipes);
+}

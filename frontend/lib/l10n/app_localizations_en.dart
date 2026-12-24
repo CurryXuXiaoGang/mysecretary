@@ -1274,4 +1274,257 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginStatusNeedsReauth => 'Reconnect required';
+
+  @override
+  String get pluginBuilderNew => 'New plugin';
+
+  @override
+  String get pluginTagMine => 'Mine';
+
+  @override
+  String get pluginTagNeedsFix => 'Needs editing';
+
+  @override
+  String get pluginEdit => 'Edit';
+
+  @override
+  String get pluginDelete => 'Delete';
+
+  @override
+  String get pluginDeleteConfirm =>
+      'Deleting removes this plugin and everything it recorded.';
+
+  @override
+  String get pluginBuilderTitleNew => 'New plugin';
+
+  @override
+  String get pluginBuilderTitleEdit => 'Edit plugin';
+
+  @override
+  String get pluginBuilderPrev => 'Back';
+
+  @override
+  String get pluginBuilderNext => 'Next';
+
+  @override
+  String get pluginBuilderSave => 'Save';
+
+  @override
+  String get pluginBuilderTemplateTitle => 'Where do you want to start?';
+
+  @override
+  String get pluginBuilderName => 'Name';
+
+  @override
+  String get pluginBuilderIntro => 'One-line intro';
+
+  @override
+  String get pluginBuilderGlyph => 'Icon character';
+
+  @override
+  String get pluginBuilderColor => 'Color';
+
+  @override
+  String get pluginBuilderPreviewLabel => 'How it will look';
+
+  @override
+  String pluginBuilderTooLong(int max) {
+    return 'At most $max characters';
+  }
+
+  @override
+  String get pluginBuilderRequired => 'This is required';
+
+  @override
+  String get pluginBuilderRecordTitle => 'What should it record?';
+
+  @override
+  String get pluginBuilderRecordNone => 'Nothing';
+
+  @override
+  String get pluginBuilderRecordBook => 'Record book';
+
+  @override
+  String pluginBuilderAddField(int max) {
+    return '+ Add a field (up to $max)';
+  }
+
+  @override
+  String get pluginBuilderFieldText => 'Text';
+
+  @override
+  String get pluginBuilderFieldNumber => 'Number';
+
+  @override
+  String get pluginBuilderFieldBoolean => 'Yes/No';
+
+  @override
+  String get pluginBuilderFieldChoice => 'Choice';
+
+  @override
+  String get pluginBuilderUnit => 'Unit';
+
+  @override
+  String get pluginBuilderOptions => 'Options (comma-separated)';
+
+  @override
+  String get pluginBuilderAbilitiesTitle => 'When should the secretary use it?';
+
+  @override
+  String get pluginBuilderAbilityAction => 'Action';
+
+  @override
+  String get pluginBuilderActionAddRecord => 'Add a record';
+
+  @override
+  String get pluginBuilderActionShowRecent => 'Show recent';
+
+  @override
+  String get pluginBuilderActionAskModel => 'Have the model write';
+
+  @override
+  String get pluginBuilderActionSuggestTasks => 'Suggest tasks';
+
+  @override
+  String get pluginBuilderWhen => 'When to use';
+
+  @override
+  String get pluginBuilderExample => 'You could say (optional)';
+
+  @override
+  String get pluginBuilderPrompt => 'Prompt';
+
+  @override
+  String get pluginBuilderRecentDays =>
+      'Include records from the last few days';
+
+  @override
+  String pluginBuilderAddAbility(int max) {
+    return '+ Add another (up to $max)';
+  }
+
+  @override
+  String pluginBuilderSayExample(String text) {
+    return 'You could tell your secretary: \"$text\"';
+  }
+
+  @override
+  String get pluginBuilderDailyTitle => 'Show a card every day?';
+
+  @override
+  String get pluginBuilderDailyNone => 'No';
+
+  @override
+  String get pluginBuilderDailyPool => 'Content pool';
+
+  @override
+  String get pluginBuilderDailyModel => 'Written by the model';
+
+  @override
+  String get pluginBuilderDailySummary => 'Record summary';
+
+  @override
+  String get pluginBuilderPoolHint => 'One line per entry';
+
+  @override
+  String get pluginBuilderPoolOrderSequential => 'In order';
+
+  @override
+  String get pluginBuilderPoolOrderRandom => 'Random';
+
+  @override
+  String get pluginBuilderPageTitle => 'What should the plugin page show?';
+
+  @override
+  String get pluginBuilderPageNone => 'No plugin page';
+
+  @override
+  String get pluginBuilderPageRecords => 'Recent records';
+
+  @override
+  String get pluginBuilderPagePool => 'Content pool';
+
+  @override
+  String get pluginBuilderPageText => 'A short text';
+
+  @override
+  String get pluginBuilderModelPlaceholder =>
+      '(The model\'s reply from your prompt will appear here)';
+
+  @override
+  String pluginBuilderPreviewToday(int count) {
+    return 'Today: $count entries';
+  }
+
+  @override
+  String pluginBuilderPreviewSumField(
+      String label, int today, String unit, int week) {
+    return '$label: $today$unit today, $week$unit this week';
+  }
+
+  @override
+  String pluginBuilderPreviewStreakField(String label, int days) {
+    return '$label: $days-day streak';
+  }
+
+  @override
+  String get pluginBuilderPreviewSampleToday => 'Today';
+
+  @override
+  String get pluginBuilderPreviewSampleYesterday => 'Yesterday';
+
+  @override
+  String get pluginBuilderPreviewSampleText => 'Sample';
+
+  @override
+  String get pluginBuilderPreviewSampleYes => 'Yes';
+
+  @override
+  String get pluginBuilderFieldLabel => 'Field name';
+
+  @override
+  String get pluginBuilderAppendOptionsHint => 'More options (comma-separated)';
+
+  @override
+  String get pluginBuilderAppendOption => 'Add';
+
+  @override
+  String pluginBuilderTooManyOptions(int max) {
+    return 'At most $max options';
+  }
+
+  @override
+  String pluginBuilderOptionTooLong(int max) {
+    return 'Each option: at most $max characters';
+  }
+
+  @override
+  String pluginBuilderRecentDaysTooMany(int max) {
+    return 'At most $max days';
+  }
+
+  @override
+  String pluginBuilderTooManyPool(int max) {
+    return 'At most $max entries';
+  }
+
+  @override
+  String pluginBuilderPoolItemTooLong(int max) {
+    return 'Each entry: at most $max characters';
+  }
+
+  @override
+  String get pluginBuilderTabDetail => 'Details';
+
+  @override
+  String get pluginBuilderTabPage => 'Plugin page';
+
+  @override
+  String get pluginBuilderTabDaily => 'Daily card';
+
+  @override
+  String get pluginBuilderTabChat => 'In chat';
+
+  @override
+  String get pluginBuilderNoDailyCard => 'This plugin has no daily card';
 }

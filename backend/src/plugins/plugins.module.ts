@@ -37,6 +37,14 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import type { PluginProvider } from './plugin.types';
 import type { TokenCrypto } from './token-crypto';
 import type { FeishuConfig } from './feishu-notes/feishu.config';
+import { PluginDirectory } from './plugin-directory';
+import { UserPlugin } from './recipes/entities/user-plugin.entity';
+import { PluginRecord } from './recipes/entities/plugin-record.entity';
+import { PluginDailyContent } from './recipes/entities/plugin-daily-content.entity';
+import { RecipeRecordsService } from './recipes/recipe-records.service';
+import { UserPluginsService } from './recipes/user-plugins.service';
+import { UserPluginsController } from './recipes/user-plugins.controller';
+import { RECIPE_CHAT_MODEL } from './recipes/recipe-model';
 
 // 模块内部的候选来源令牌；外部不使用
 const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
@@ -51,16 +59,28 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
       PluginConnection,
       PluginOAuthState,
       FeishuNotesTarget,
+      UserPlugin,
+      PluginRecord,
+      PluginDailyContent,
     ]),
     BillingModule,
     TestAccountOwnersModule,
   ],
-  controllers: [PluginsController, PluginOAuthController],
+  controllers: [PluginsController, PluginOAuthController, UserPluginsController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
     PluginRuntime,
     PluginChatBridge,
+    // --- 用户自建插件 ---
+    PluginDirectory,
+    RecipeRecordsService,
+    UserPluginsService,
+    {
+      provide: RECIPE_CHAT_MODEL,
+      useFactory: (config: ConfigService) => createChatModel(config),
+      inject: [ConfigService],
+    },
     // --- 插件连接（通用）---
     // NestJS resolves PLUGIN_TOKEN_CRYPTO via @Inject on the last constructor param
     PluginConnectionService,
@@ -160,6 +180,6 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
       inject: [AiNewsProvider, FeishuNotesProvider, GOAL_PLANS],
     },
   ],
-  exports: [PluginRuntime, PluginRegistry, PluginInstallationsService, PluginChatBridge, GoalPlanCatalog],
+  exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, GoalPlanCatalog],
 })
 export class PluginsModule {}

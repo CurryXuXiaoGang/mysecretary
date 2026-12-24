@@ -109,6 +109,8 @@
 | `/legal/reconfirm` | 协议更新确认页 | 路由守卫自动跳转 | 协议版本变化后必须重新确认才能继续使用 |
 | `/plugins` | 插件列表页 | 聊天页插件抽屉的「全部插件」 | 官方插件目录 |
 | `/plugins/:id` | 插件详情页 | 插件列表；插件页里的 `app:open_detail` 动作；聊天里的插件卡片 | 登记表（数据存在哪、能做什么、碰不到什么）、安装和卸载 |
+| `/plugins/new` | 新建插件页 | 插件列表页右上角"新建插件"按钮（`canCreate` 为真时显示）；可带 `?template=` 参数 | 七步表单：选模板、基本信息、记录本、秘书的本事、每日卡片、插件页、预览并保存；保存后自动安装，进详情页 |
+| `/plugins/:id/edit` | 编辑插件页 | 自建插件详情页的"编辑"按钮（`canCreate` 为真时显示） | 同上（从第 2 步开始，内容预填）；有记录的字段不能删或改类型 |
 | `/plugin/:id` | 通用插件页 | 插件抽屉里已安装的插件；插件详情页；聊天里的插件卡片 | 按插件返回的页面说明书画出插件的页面，按钮点击回传给插件 |
 | `/settings/plugins` | 管理插件页 | 插件抽屉的「管理插件」；「我的」页的插件分区 | 查看已安装的插件并卸载 |
 
@@ -135,6 +137,8 @@
 规格还在进行中的变更 `add-plugin-framework` 里（`plugin/catalog`、`plugin/page`、`plugin/chat`、`plugin/ai-news`），归档后移进 `openspec/specs/plugin/`。
 
 - **入口**：聊天页左上角的按钮打开插件抽屉（`pages/chat/chat_page.dart` 的 `drawer`，内容在 `pages/chat/widgets/plugin_drawer.dart`），列出已安装的插件、「全部插件」和「管理插件」；「我的」页有插件分区。
+- **自建插件入口**：`GET /plugins/builder` 的 `canCreate` 为真时，插件列表页 AppBar 右侧显示文字按钮"新建插件"（主色），点击进 `/plugins/new`。
+- **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
 - **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。
 - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
 - **外部链接**只用系统浏览器打开，只认 http 和 https（`services/link_opener.dart`）。

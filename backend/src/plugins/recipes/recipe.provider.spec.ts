@@ -1,0 +1,882 @@
+// backend/src/plugins/recipes/recipe.provider.spec.ts
+import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { AIMessage } from '@langchain/core/messages';
+import { validateChatCard, validatePage } from '../plugin-output';
+import {
+  RecipeProvider, dailySettingsHash, poolIndexFor,
+  type RecipeDeps,
+} from './recipe.provider';
+import type { RecipePackage, RecipeField } from './recipe-package';
+import type { RecipeRecordBook, RecipeRecord } from './recipe-records.service';
+import { RecipeRecordError } from './recipe-records.service';
+import type { PluginUserContext } from '../plugin.types';
+import type { Language } from '../../i18n/language';
+
+// ─── 内存记录本 ────────────────────────────────────────────────────────────────
+
+class InMemoryRecordBook implements RecipeRecordBook {
+  records: RecipeRecord[] = [];
+  dailyMap = new Map<string, { body: string; hash: string }>();
+  private nextId = 1;
+
+  async add(_day: string, values: Record<string, unknown>, fields: RecipeField[], language: Language): Promise<RecipeRecord> {
+    if (this.records.length >= 5000) throw new RecipeRecordError(language === 'zh' ? '记录本满了' : 'full');
+    const hasVal = fields.some(f => values[f.key] !== undefined && values[f.key] !== null);
+    if (!hasVal) throw new RecipeRecordError(language === 'zh' ? '至少填一个' : 'empty');
+    const record: RecipeRecord = { id: String(this.nextId++), day: _day, data: { ...values }, createdAt: new Date() };
+    this.records.unshift(record);
+    return record;
+  }
+
+  async recent(fromDay: string, limit: number): Promise<RecipeRecord[]> {
+    return this.records.filter(r => r.day >= fromDay).slice(0, limit);
+  }
+
+  async count(): Promise<number> { return this.records.length; }
+
+  async get(id: string): Promise<RecipeRecord | null> {
+    return this.records.find(r => r.id === id) ?? null;
+  }
+
+  async remove(id: string): Promise<boolean> {
+    const idx = this.records.findIndex(r => r.id === id);
+    if (idx === -1) return false;
+    this.records.splice(idx, 1);
+    return true;
+  }
+
+  async dailyContent(day: string, hash: string): Promise<string | null> {
+    const e = this.dailyMap.get(day);
+    if (!e || e.hash !== hash) return null;
+    return e.body;
+  }
+
+  async saveDailyContent(day: string, hash: string, body: string): Promise<void> {
+    this.dailyMap.set(day, { body, hash });
+  }
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function makeBook(): InMemoryRecordBook { return new InMemoryRecordBook(); }
+
+function makeRecordsDep(book: InMemoryRecordBook) {
+  return {
+    bookFor: vi.fn().mockReturnValue(book),
+    clear: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function makeCredits(opts: { hasBalance?: boolean } = {}) {
+  return {
+    hasBalance: vi.fn().mockResolvedValue(opts.hasBalance ?? true),
+    consume: vi.fn().mockResolvedValue(undefined),
+  };
+}
+
+function makeModel(content: string, outputTokens?: number) {
+  return {
+    invoke: vi.fn().mockResolvedValue(
+      new AIMessage({
+        content,
+        ...(outputTokens !== undefined
+          ? { usage_metadata: { input_tokens: 5, output_tokens: outputTokens, total_tokens: 5 + outputTokens } }
+          : {}),
+      }),
+    ),
+  };
+}
+
+function makeCtx(overrides: Partial<PluginUserContext> = {}): PluginUserContext {
+  return {
+    userId: 'u1',
+    timezone: 'Asia/Shanghai',
+    language: 'zh',
+    now: new Date('2026-12-23T10:00:00Z'), // CN = 2026-12-23 18:00
+    ...overrides,
+  };
+}
+
+// 最小合法插件包（喝水打卡）
+const waterPkg: RecipePackage = {
+  version: 1,
+  language: 'zh',
+  name: '喝水打卡',
+  icon: { glyph: '水', color: '#2563EB' },
+  intro: '记录每天喝水量',
+  record: { fields: [{ key: 'f1', label: '杯数', type: 'number', unit: '杯' }] },
+  abilities: [
+    { action: 'add_record', when: '用户说喝了水时', example: '刚喝了两杯水' },
+    { action: 'show_recent', when: '用户问最近喝水时' },
+  ],
+  page: { show: 'records' },
+};
+
+// 收集箱插件（建议任务）
+const inboxPkg: RecipePackage = {
+  version: 1,
+  language: 'zh',
+  name: '收集箱',
+  icon: { glyph: '收', color: '#059669' },
+  intro: '先记下，再变成建议任务',
+  record: { fields: [{ key: 'f1', label: '内容', type: 'text' }] },
+  abilities: [
+    { action: 'suggest_tasks', when: '用户说整理收集箱时', prompt: '整理成可执行的任务', recentDays: 7 },
+  ],
+};
+
+function makeProvider(pkg: RecipePackage, deps?: Partial<RecipeDeps>, book?: InMemoryRecordBook): [RecipeProvider, InMemoryRecordBook, ReturnType<typeof makeCredits>] {
+  const b = book ?? makeBook();
+  const credits = makeCredits();
+  const model = makeModel('模型回复', 100);
+  const provider = new RecipeProvider(
+    'u-test0001',
+    'u1',
+    pkg,
+    new Date('2026-12-01T00:00:00Z'),
+    { records: makeRecordsDep(b) as any, credits, model, ...deps },
+  );
+  return [provider, b, credits];
+}
+
+// ─── dailySettingsHash / poolIndexFor ────────────────────────────────────────
+
+describe('dailySettingsHash', () => {
+  it('返回 64 个十六进制字符', () => {
+    const h = dailySettingsHash({ source: 'pool', pool: ['a', 'b'], order: 'sequential' });
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('设置相同时哈希相同', () => {
+    const d = { source: 'model' as const, prompt: 'xxx' };
+    expect(dailySettingsHash(d)).toBe(dailySettingsHash(d));
+  });
+
+  it('设置不同时哈希不同', () => {
+    expect(dailySettingsHash({ source: 'model' as const, prompt: 'a' })).not.toBe(
+      dailySettingsHash({ source: 'model' as const, prompt: 'b' }),
+    );
+  });
+});
+
+describe('poolIndexFor', () => {
+  it('同一天同一插件编号同一大小返回相同值', () => {
+    const a = poolIndexFor('u-abc12345', '2026-12-23', 10);
+    const b = poolIndexFor('u-abc12345', '2026-12-23', 10);
+    expect(a).toBe(b);
+  });
+
+  it('返回值在 [0, size) 范围内', () => {
+    for (let size = 1; size <= 10; size++) {
+      const idx = poolIndexFor('u-test0001', '2026-12-23', size);
+      expect(idx).toBeGreaterThanOrEqual(0);
+      expect(idx).toBeLessThan(size);
+    }
+  });
+
+  it('不同日期可能不同（允许碰撞，但两天应有不同）', () => {
+    const days = Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(Date.UTC(2026, 11, 1) + i * 86400000);
+      return d.toISOString().slice(0, 10);
+    });
+    const indices = new Set(days.map(d => poolIndexFor('u-test0001', d, 100)));
+    expect(indices.size).toBeGreaterThan(1); // 30天里至少有不同值
+  });
+});
+
+// ─── manifest & isAvailableTo ─────────────────────────────────────────────────
+
+describe('RecipeProvider: manifest & isAvailableTo', () => {
+  it('manifest.id = id', () => {
+    const [p] = makeProvider(waterPkg);
+    expect(p.manifest.id).toBe('u-test0001');
+  });
+
+  it('isAvailableTo 自己 → true', () => {
+    const [p] = makeProvider(waterPkg);
+    expect(p.isAvailableTo({ userId: 'u1', language: 'zh' })).toBe(true);
+  });
+
+  it('isAvailableTo 其他人 → false', () => {
+    const [p] = makeProvider(waterPkg);
+    expect(p.isAvailableTo({ userId: 'u2', language: 'zh' })).toBe(false);
+  });
+
+  it('capabilities 数量等于 abilities 数量', () => {
+    const [p] = makeProvider(waterPkg);
+    expect(p.capabilities).toHaveLength(waterPkg.abilities.length);
+  });
+
+  it('add_record changesData = true', () => {
+    const [p] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'add_record')!;
+    expect(cap.changesData).toBe(true);
+  });
+
+  it('show_recent changesData = false', () => {
+    const [p] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'show_recent')!;
+    expect(cap.changesData).toBe(false);
+  });
+});
+
+// ─── Scenario: 记一条 ─────────────────────────────────────────────────────────
+
+describe('Scenario: 记一条', () => {
+  it('调用后记录本多一条，result 有 saved 字段', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'add_record')!;
+    const ctx = makeCtx();
+    const { result } = await cap.invoke(ctx, { f1: 2 });
+
+    expect(book.records).toHaveLength(1);
+    expect(book.records[0].day).toBe('2026-12-23');
+    expect(book.records[0].data['f1']).toBe(2);
+    expect((result as any).saved).toBeDefined();
+    expect((result as any).saved.values['杯数']).toBe(2);
+  });
+
+  it('返回的卡片包含记录内容且通过 validateChatCard', async () => {
+    const [p] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'add_record')!;
+    const { card } = await cap.invoke(makeCtx(), { f1: 3 });
+
+    expect(card).toBeDefined();
+    const validated = validateChatCard(card);
+    const textBlock = validated.blocks.find(b => b.type === 'text') as any;
+    expect(textBlock.text).toContain('杯数');
+    expect(textBlock.text).toContain('3');
+  });
+
+  it('RecipeRecordError → result.error（无卡片）', async () => {
+    const [p] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'add_record')!;
+    // 不传任何字段值 → book.add 抛 RecipeRecordError
+    const { result, card } = await cap.invoke(makeCtx(), {});
+    expect((result as any).error).toBeDefined();
+    expect(card).toBeUndefined();
+  });
+
+  it('补记 3 天前：记在那一天', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'add_record')!;
+    const { result } = await cap.invoke(makeCtx(), { f1: 1, date: '2026-12-20' });
+    expect((result as any).saved.day).toBe('2026-12-20');
+    expect(book.records[0].day).toBe('2026-12-20');
+  });
+
+  it('日期是明天、31 天前或格式不对：不写入，返回日期错误', async () => {
+    for (const date of ['2026-12-24', '2026-11-22', '12-20']) {
+      const [p, book] = makeProvider(waterPkg);
+      const cap = p.capabilities.find(c => c.name === 'add_record')!;
+      const { result, card } = await cap.invoke(makeCtx(), { f1: 1, date });
+      expect((result as any).error, date).toBe('日期只能是今天或之前 30 天内');
+      expect(card).toBeUndefined();
+      expect(book.records).toHaveLength(0);
+    }
+  });
+
+  it('工具参数说明跟插件包语言走：英文插件的 date 说明里没有汉字', () => {
+    const enPkg: RecipePackage = {
+      ...waterPkg, language: 'en', name: 'Water', icon: { glyph: 'W', color: '#2563EB' }, intro: 'Water log',
+      record: { fields: [{ key: 'f1', label: 'Cups', type: 'number', unit: 'cups' }] },
+      abilities: [{ action: 'add_record', when: 'When the user drinks water' }],
+    };
+    const [p] = makeProvider(enPkg);
+    const schema = p.capabilities[0].schema as z.ZodObject<Record<string, z.ZodTypeAny>>;
+    expect(schema.shape.date.description).not.toMatch(/[一-鿿]/);
+  });
+});
+
+// ─── Scenario: 看最近 ─────────────────────────────────────────────────────────
+
+describe('Scenario: 看最近', () => {
+  it('返回 days 数组含每天杯数合计', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'show_recent')!;
+
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    await book.add('2026-12-23', { f1: 3 }, waterPkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f1: 1 }, waterPkg.record!.fields, 'zh');
+
+    const { result } = await cap.invoke(makeCtx(), { days: 7 });
+    const days = (result as any).days as Array<{ day: string; count: number; sums: Record<string, number> }>;
+
+    const dec23 = days.find(d => d.day === '2026-12-23')!;
+    expect(dec23.count).toBe(2);
+    expect(dec23.sums['杯数']).toBe(5);
+
+    const dec22 = days.find(d => d.day === '2026-12-22')!;
+    expect(dec22.count).toBe(1);
+    expect(dec22.sums['杯数']).toBe(1);
+  });
+
+  it('卡片通过 validateChatCard', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'show_recent')!;
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const { card } = await cap.invoke(makeCtx(), {});
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('这几天没有记录时卡片含 recipe.recent.none 文字', async () => {
+    const [p] = makeProvider(waterPkg);
+    const cap = p.capabilities.find(c => c.name === 'show_recent')!;
+    const { card } = await cap.invoke(makeCtx(), {});
+    const validated = validateChatCard(card);
+    const textBlock = validated.blocks.find(b => b.type === 'text') as any;
+    expect(textBlock.text).toContain('这几天没有记录');
+  });
+});
+
+// ─── Scenario: 建议任务不写任务 ───────────────────────────────────────────────
+
+describe('Scenario: 建议任务不写任务', () => {
+  it('返回 3 条建议且 changesData = false', async () => {
+    const suggestions = [
+      { title: '买菜', date: '2026-12-24' },
+      { title: '整理书架' },
+      { title: '回邮件' },
+    ];
+    const model = makeModel(JSON.stringify(suggestions), 150);
+    const [p] = makeProvider(inboxPkg, { model } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+
+    expect(cap.changesData).toBe(false);
+
+    const { result } = await cap.invoke(makeCtx(), { material: '收集箱内容' });
+    expect((result as any).suggestions).toHaveLength(3);
+    // 交给秘书的结果里带着规格写的那句话，秘书据此先问再建
+    expect((result as any).note).toBe('逐条问用户，用户同意后再用 create_task 建');
+  });
+
+  it('suggest_tasks 卡片通过 validateChatCard', async () => {
+    const suggestions = [{ title: '完成报告', date: '2026-12-24', durationMin: 60 }];
+    const model = makeModel(JSON.stringify(suggestions), 100);
+    const [p] = makeProvider(inboxPkg, { model } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+    const { card } = await cap.invoke(makeCtx(), { material: '测试' });
+    expect(() => validateChatCard(card)).not.toThrow();
+  });
+
+  it('没有合格建议时返回空数组和 none 提示', async () => {
+    const model = makeModel('这里没有 JSON 数组', 20);
+    const [p] = makeProvider(inboxPkg, { model } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+    const { result, card } = await cap.invoke(makeCtx(), { material: '测试' });
+    expect((result as any).suggestions).toHaveLength(0);
+    expect(card).toBeUndefined(); // 没有建议时无卡片
+  });
+});
+
+// ─── Scenario: 余额不够 ───────────────────────────────────────────────────────
+
+describe('Scenario: 余额不够', () => {
+  it('ask_model：hasBalance=false → 不调用模型，返回 noCredits 错误', async () => {
+    const model = makeModel('x', 10);
+    const credits = makeCredits({ hasBalance: false });
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '问题' });
+
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect((result as any).error).toContain('点数不够');
+  });
+
+  it('suggest_tasks：hasBalance=false → 不调用模型', async () => {
+    const model = makeModel('[]', 10);
+    const credits = makeCredits({ hasBalance: false });
+    const [p] = makeProvider(inboxPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '内容' });
+
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect((result as any).error).toBeDefined();
+    expect((result as any).error).toContain('点数不够');
+  });
+});
+
+// ─── Scenario: 失败不扣点 ─────────────────────────────────────────────────────
+
+describe('Scenario: 失败不扣点', () => {
+  it('ask_model：模型抛错 → consume 不被调用，返回 modelFailed 错误', async () => {
+    const model = { invoke: vi.fn().mockRejectedValue(new Error('timeout')) };
+    const credits = makeCredits();
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '问题' });
+
+    expect(credits.consume).not.toHaveBeenCalled();
+    expect((result as any).error).toContain('没写出来');
+  });
+
+  it('ask_model：成功后 consume(userId, outputTokens) 被调用', async () => {
+    const model = makeModel('回复内容', 200);
+    const credits = makeCredits();
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+    await cap.invoke(makeCtx(), { material: '问题' });
+
+    expect(credits.consume).toHaveBeenCalledWith('u1', 200);
+  });
+
+  it('suggest_tasks：模型抛错 → consume 不被调用，返回 modelFailed 错误', async () => {
+    const model = { invoke: vi.fn().mockRejectedValue(new Error('timeout')) };
+    const credits = makeCredits();
+    const [p] = makeProvider(inboxPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+    const { result } = await cap.invoke(makeCtx(), { material: '内容' });
+
+    expect(credits.consume).not.toHaveBeenCalled();
+    expect((result as any).error).toContain('没写出来');
+  });
+});
+
+// ─── Scenario: 扣点失败不吞掉 ────────────────────────────────────────────────
+
+describe('Scenario: 扣点失败不吞掉', () => {
+  it('ask_model：consume 抛错 → invoke 拒绝，不返回 modelFailed', async () => {
+    const model = makeModel('回复内容', 50);
+    const credits = {
+      hasBalance: vi.fn().mockResolvedValue(true),
+      consume: vi.fn().mockRejectedValue(new Error('db down')),
+    };
+    const askPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '问答', icon: { glyph: '答', color: '#7C3AED' },
+      intro: '回答问题',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(askPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'ask_model')!;
+
+    await expect(cap.invoke(makeCtx(), { material: '问题' })).rejects.toThrow('db down');
+  });
+
+  it('suggest_tasks：consume 抛错 → invoke 拒绝，不返回 modelFailed', async () => {
+    const model = makeModel(JSON.stringify([{ title: '整理桌面' }]), 80);
+    const credits = {
+      hasBalance: vi.fn().mockResolvedValue(true),
+      consume: vi.fn().mockRejectedValue(new Error('db down')),
+    };
+    const [p] = makeProvider(inboxPkg, { model, credits } as any);
+    const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
+
+    await expect(cap.invoke(makeCtx(), { material: '内容' })).rejects.toThrow('db down');
+  });
+});
+
+// ─── Scenario: 每日卡片 ───────────────────────────────────────────────────────
+
+describe('dailyCard 只在有每日卡片时存在', () => {
+  it('没有 daily：dailyCard 是 undefined（运行时据此跳过）', () => {
+    const [p] = makeProvider(waterPkg);
+    expect(p.dailyCard).toBeUndefined();
+    expect(p.manifest.hasDailyCard).toBe(false);
+  });
+});
+
+describe('Scenario: 内容池同一天是同一条', () => {
+  it('随机内容池：同一天三次取得相同内容', async () => {
+    const poolPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '每日一句', icon: { glyph: '句', color: '#059669' },
+      intro: '每天一句话',
+      abilities: [],
+      daily: { source: 'pool', pool: ['内容A', '内容B', '内容C', '内容D', '内容E'], order: 'random' },
+    };
+    const [p] = makeProvider(poolPkg);
+    const ctx = makeCtx();
+
+    const c1 = await p.dailyCard!(ctx);
+    const c2 = await p.dailyCard!(ctx);
+    const c3 = await p.dailyCard!(ctx);
+
+    // 三次结果相同
+    expect(c1).not.toBeNull();
+    const text1 = (c1!.blocks[0] as any).text as string;
+    const text2 = (c2!.blocks[0] as any).text as string;
+    const text3 = (c3!.blocks[0] as any).text as string;
+    expect(text1).toBe(text2);
+    expect(text1).toBe(text3);
+    // 内容来自 pool
+    expect(poolPkg.daily!.pool as string[]).toContain(text1);
+  });
+
+  it('顺序内容池：第 0 天出第 0 条，次日出第 1 条', async () => {
+    const poolPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '顺序', icon: { glyph: '序', color: '#059669' },
+      intro: '顺序出',
+      abilities: [],
+      daily: { source: 'pool', pool: ['第0条', '第1条', '第2条'], order: 'sequential' },
+    };
+    // createdAt = 2026-12-21 → dayIndex(2026-12-21) = 0
+    const pFixed = new RecipeProvider(
+      'u-seq00001', 'u1', poolPkg,
+      new Date('2026-12-21T00:00:00Z'), // CN = 2026-12-21
+      { records: makeRecordsDep(makeBook()) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    const ctx0 = makeCtx({ now: new Date('2026-12-21T10:00:00Z') }); // CN date = 2026-12-21
+    const ctx1 = makeCtx({ now: new Date('2026-12-22T10:00:00Z') }); // CN date = 2026-12-22
+
+    const card0 = await pFixed.dailyCard!(ctx0);
+    const card1 = await pFixed.dailyCard!(ctx1);
+
+    expect((card0!.blocks[0] as any).text).toBe('第0条');
+    expect((card1!.blocks[0] as any).text).toBe('第1条');
+  });
+});
+
+describe('Scenario: 模型写的卡片一天只扣一次', () => {
+  it('同一天第二次取卡片不调用模型也不扣点', async () => {
+    const modelPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '模型卡片', icon: { glyph: '模', color: '#7C3AED' },
+      intro: '模型写',
+      abilities: [],
+      daily: { source: 'model', prompt: '写一句励志的话' },
+    };
+    const book = makeBook();
+    const model = makeModel('今天要加油！', 50);
+    const credits = makeCredits();
+    const p = new RecipeProvider(
+      'u-model001', 'u1', modelPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits, model },
+    );
+    const ctx = makeCtx();
+
+    const card1 = await p.dailyCard!(ctx);
+    const card2 = await p.dailyCard!(ctx);
+
+    // 模型只被调用一次
+    expect(model.invoke).toHaveBeenCalledOnce();
+    // 扣点只一次
+    expect(credits.consume).toHaveBeenCalledOnce();
+    // 两次卡片内容相同
+    expect((card1!.blocks[0] as any).text).toBe('今天要加油！');
+    expect((card2!.blocks[0] as any).text).toBe('今天要加油！');
+  });
+
+  it('余额不够时模型卡片返回失败提示', async () => {
+    const modelPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '模型卡片', icon: { glyph: '模', color: '#7C3AED' },
+      intro: '模型写',
+      abilities: [],
+      daily: { source: 'model', prompt: '写一句话' },
+    };
+    const credits = makeCredits({ hasBalance: false });
+    const model = makeModel('x', 10);
+    const p = new RecipeProvider(
+      'u-model002', 'u1', modelPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(makeBook()) as any, credits, model },
+    );
+    const card = await p.dailyCard!(makeCtx());
+
+    expect(model.invoke).not.toHaveBeenCalled();
+    // 应该返回 notice 类型的失败提示
+    expect(card!.blocks[0].type).toBe('notice');
+    expect((card!.blocks[0] as any).tone).toBe('warning');
+  });
+});
+
+describe('records_summary 每日卡片', () => {
+  it('今天 count 和数字字段周合计正确', async () => {
+    vi.useFakeTimers();
+    // 周三 2026-12-23，本周一为 2026-12-21
+    vi.setSystemTime(new Date('2026-12-23T10:00:00Z')); // CN = 2026-12-23 18:00
+
+    const summaryPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '汇总', icon: { glyph: '汇', color: '#059669' },
+      intro: '汇总记录',
+      record: { fields: [{ key: 'f1', label: '杯数', type: 'number', unit: '杯' }] },
+      abilities: [],
+      daily: { source: 'records_summary' },
+    };
+    const book = makeBook();
+    const p = new RecipeProvider(
+      'u-sum00001', 'u1', summaryPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    // 本周一和周二各加一条，今天（周三）加两条
+    await book.add('2026-12-21', { f1: 3 }, summaryPkg.record!.fields, 'zh'); // Mon
+    await book.add('2026-12-22', { f1: 2 }, summaryPkg.record!.fields, 'zh'); // Tue
+    await book.add('2026-12-23', { f1: 4 }, summaryPkg.record!.fields, 'zh'); // Wed
+    await book.add('2026-12-23', { f1: 1 }, summaryPkg.record!.fields, 'zh'); // Wed
+
+    const ctx = makeCtx({ now: new Date() });
+    const card = await p.dailyCard!(ctx);
+
+    expect(card).not.toBeNull();
+    const textBlock = (card!.blocks[0] as any);
+    expect(textBlock.text).toContain('今天 2 条');
+    // 本周合计 = 3 + 2 + 4 + 1 = 10；今天合计 = 5
+    expect(textBlock.text).toContain('今天合计 5杯');
+    expect(textBlock.text).toContain('本周 10杯');
+
+    vi.useRealTimers();
+  });
+
+  it('今天还没记时是/否字段从昨天开始数连续天数', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-23T10:00:00Z'));
+
+    const streakPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '打卡', icon: { glyph: '卡', color: '#059669' },
+      intro: '打卡',
+      record: { fields: [
+        { key: 'f1', label: '完成', type: 'boolean' },
+      ]},
+      abilities: [],
+      daily: { source: 'records_summary' },
+    };
+    const book = makeBook();
+    const p = new RecipeProvider(
+      'u-streak01', 'u1', streakPkg,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    // 昨天和前天打卡 true，今天还没记
+    await book.add('2026-12-21', { f1: true }, streakPkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f1: true }, streakPkg.record!.fields, 'zh');
+    // 2026-12-23 今天：没有记录
+
+    const card = await p.dailyCard!(makeCtx({ now: new Date() }));
+    const text = (card!.blocks[0] as any).text as string;
+
+    // 今天没记，从昨天(22)开始：22 true、21 true → 2 天
+    expect(text).toContain('完成连续 2 天');
+
+    vi.useRealTimers();
+  });
+
+  it('跨周时本周合计只算本周', async () => {
+    vi.useFakeTimers();
+    // 周一 2026-12-21，本周只有这一天
+    vi.setSystemTime(new Date('2026-12-21T10:00:00Z'));
+
+    const pkg2: RecipePackage = {
+      version: 1, language: 'zh', name: '跨周', icon: { glyph: '跨', color: '#059669' },
+      intro: '测试',
+      record: { fields: [{ key: 'f1', label: '次', type: 'number', unit: '次' }] },
+      abilities: [],
+      daily: { source: 'records_summary' },
+    };
+    const book = makeBook();
+    const p = new RecipeProvider(
+      'u-week0001', 'u1', pkg2,
+      new Date('2026-12-01T00:00:00Z'),
+      { records: makeRecordsDep(book) as any, credits: makeCredits(), model: makeModel('') },
+    );
+
+    // 上周日（2026-12-20）加 10 次，本周一（2026-12-21）加 3 次
+    await book.add('2026-12-20', { f1: 10 }, pkg2.record!.fields, 'zh');
+    await book.add('2026-12-21', { f1: 3 }, pkg2.record!.fields, 'zh');
+
+    const card = await p.dailyCard!(makeCtx({ now: new Date() }));
+    const text = (card!.blocks[0] as any).text as string;
+
+    // 本周（周一）合计 = 3，不含上周的 10
+    expect(text).toContain('本周 3次');
+    expect(text).not.toContain('13');
+
+    vi.useRealTimers();
+  });
+});
+
+// （validatePage 已在文件顶部从 '../plugin-output' 导入，这里不再导入）
+
+// ─── Scenario: 插件页和动作 ───────────────────────────────────────────────────
+
+describe('Scenario: 删除一条记录要确认', () => {
+  it('pick_record → 页面含确认提示和删除/取消按钮，通过 validatePage', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+
+    // 先记一条
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const recordId = book.records[0].id;
+
+    const result = await p.handleAction(ctx, { action: 'pick_record', payload: { recordId } });
+    const page = (result as any).page;
+
+    expect(() => validatePage(page)).not.toThrow();
+    const hasNotice = page.blocks.some((b: any) => b.type === 'notice' && b.text.includes('删除这条记录'));
+    const hasButtons = page.blocks.some((b: any) => b.type === 'buttons');
+    expect(hasNotice).toBe(true);
+    expect(hasButtons).toBe(true);
+
+    // 确认块插在简介后面，下面仍是记录列表
+    expect(page.blocks[0]).toEqual({ type: 'text', text: waterPkg.intro });
+    expect(page.blocks[1].type).toBe('notice');
+    expect(page.blocks[2].type).toBe('buttons');
+    expect(page.blocks.some((b: any) => b.type === 'card_list')).toBe(true);
+
+    // 按钮包含 delete_record 和 cancel 动作
+    const buttonsBlock = page.blocks.find((b: any) => b.type === 'buttons');
+    const deleteBtn = buttonsBlock.buttons.find((btn: any) => btn.action.id === 'delete_record');
+    const cancelBtn = buttonsBlock.buttons.find((btn: any) => btn.action.id === 'cancel');
+    expect(deleteBtn).toBeDefined();
+    expect(cancelBtn).toBeDefined();
+    expect(deleteBtn.action.payload.recordId).toBe(recordId);
+  });
+
+  it('delete_record → 记录被删除，返回正常页面和 toast', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const recordId = book.records[0].id;
+
+    const result = await p.handleAction(ctx, { action: 'delete_record', payload: { recordId } });
+
+    expect(book.records).toHaveLength(0); // 已删除
+    expect((result as any).toast).toContain('已删除');
+    expect(() => validatePage((result as any).page)).not.toThrow();
+  });
+
+  it('cancel → 返回正常插件页', async () => {
+    const [p] = makeProvider(waterPkg);
+    const result = await p.handleAction(makeCtx(), { action: 'cancel' });
+    expect(() => validatePage((result as any).page)).not.toThrow();
+  });
+});
+
+describe('getPage 插件页', () => {
+  it('show records：有记录时 card_list，无时 empty；通过 validatePage', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+
+    // 无记录
+    const pageEmpty = await p.getPage(ctx, 'home');
+    expect(() => validatePage(pageEmpty)).not.toThrow();
+    const emptyBlock = (pageEmpty as any).blocks.find((b: any) => b.type === 'empty');
+    expect(emptyBlock).toBeDefined();
+
+    // 有记录
+    await book.add('2026-12-23', { f1: 5 }, waterPkg.record!.fields, 'zh');
+    const pageFull = await p.getPage(ctx, 'home');
+    expect(() => validatePage(pageFull)).not.toThrow();
+    const listBlock = (pageFull as any).blocks.find((b: any) => b.type === 'card_list');
+    expect(listBlock).toBeDefined();
+    expect(listBlock.items).toHaveLength(1);
+    expect(listBlock.items[0].meta).toBe('2026-12-23');
+  });
+
+  it('show pool：card_list 含全部内容池条目', async () => {
+    const poolShowPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '内容展示', icon: { glyph: '展', color: '#059669' },
+      intro: '展示内容池',
+      abilities: [],
+      daily: { source: 'pool', pool: ['第一条', '第二条', '第三条'], order: 'sequential' },
+      page: { show: 'pool' },
+    };
+    const [p] = makeProvider(poolShowPkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const listBlock = (page as any).blocks.find((b: any) => b.type === 'card_list');
+    expect(listBlock.items).toHaveLength(3);
+  });
+
+  it('show pool：100 条内容池分成两个列表（每个列表最多 50 项），仍通过 validatePage', async () => {
+    const pool = Array.from({ length: 100 }, (_, i) => `第${i + 1}条`);
+    const bigPoolPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '内容展示', icon: { glyph: '展', color: '#059669' },
+      intro: '展示内容池',
+      abilities: [],
+      daily: { source: 'pool', pool, order: 'sequential' },
+      page: { show: 'pool' },
+    };
+    const [p] = makeProvider(bigPoolPkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const lists = (page as any).blocks.filter((b: any) => b.type === 'card_list');
+    expect(lists).toHaveLength(2);
+    expect(lists[0].items.length + lists[1].items.length).toBe(100);
+  });
+
+  it('show text：text 块含用户写的说明', async () => {
+    const textPkg: RecipePackage = {
+      version: 1, language: 'zh', name: '说明', icon: { glyph: '说', color: '#059669' },
+      intro: '介绍',
+      abilities: [],
+      page: { show: 'text', text: '这是这个插件的详细说明' },
+    };
+    const [p] = makeProvider(textPkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    const textBlock = (page as any).blocks.find((b: any) => b.type === 'text' && b.text === '这是这个插件的详细说明');
+    expect(textBlock).toBeDefined();
+  });
+});
+
+describe('onUninstall', () => {
+  it('调用 deps.records.clear(userId, id)', async () => {
+    const book = makeBook();
+    const recordsDep = makeRecordsDep(book);
+    const [p] = makeProvider(waterPkg, { records: recordsDep as any });
+    await p.onUninstall('u1', {} as any);
+    expect(recordsDep.clear).toHaveBeenCalledWith('u1', 'u-test0001', {});
+  });
+});
+
+describe('delete_record 和 pick_record 边界用例', () => {
+  it('delete_record 没有 recordId → 正常页，toast 为 undefined', async () => {
+    const [p] = makeProvider(waterPkg);
+    const result = await p.handleAction(makeCtx(), { action: 'delete_record' });
+    expect(() => validatePage((result as any).page)).not.toThrow();
+    expect((result as any).toast).toBeUndefined();
+  });
+
+  it('delete_record 传了已不存在的 id → toast 为 undefined，记录本不变', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+    await book.add('2026-12-23', { f1: 1 }, waterPkg.record!.fields, 'zh');
+    const result = await p.handleAction(ctx, { action: 'delete_record', payload: { recordId: 'stale-999' } });
+    expect((result as any).toast).toBeUndefined();
+    expect(book.records).toHaveLength(1); // 未删除
+  });
+
+  it('pick_record 传了已不存在的 id → 正常页（无确认 notice）', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    const ctx = makeCtx();
+    await book.add('2026-12-23', { f1: 1 }, waterPkg.record!.fields, 'zh');
+    const result = await p.handleAction(ctx, { action: 'pick_record', payload: { recordId: 'stale-999' } });
+    const page = (result as any).page;
+    expect(() => validatePage(page)).not.toThrow();
+    const hasNotice = page.blocks.some((b: any) => b.type === 'notice');
+    expect(hasNotice).toBe(false);
+  });
+});
+
+describe('getPage 无 page 字段', () => {
+  it('插件包没有 page → getPage 恰好返回一个块（intro 文字块）', async () => {
+    const noPagePkg: RecipePackage = {
+      version: 1, language: 'zh', name: '无页插件', icon: { glyph: '无', color: '#059669' },
+      intro: '只有本事',
+      abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }],
+    };
+    const [p] = makeProvider(noPagePkg);
+    const page = await p.getPage(makeCtx(), 'home');
+    expect(() => validatePage(page)).not.toThrow();
+    expect((page as any).blocks).toHaveLength(1);
+    expect((page as any).blocks[0]).toEqual({ type: 'text', text: '只有本事' });
+  });
+});

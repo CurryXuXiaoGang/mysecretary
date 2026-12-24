@@ -2,7 +2,7 @@ import type { EntityManager } from 'typeorm';
 import type { z } from 'zod';
 import type { Language } from '../i18n/language';
 
-export type PluginKind = 'plugin' | 'plan';
+export type PluginKind = 'plugin' | 'plan' | 'recipe';
 
 export const PLUGIN_PROVIDERS = Symbol('PLUGIN_PROVIDERS');
 

@@ -9,7 +9,7 @@ import {
 } from './plugin-output';
 import { pick, audienceOf, type CapabilityResult, type PluginActionRequest, type PluginCapability, type PluginProvider, type PluginUserContext } from './plugin.types';
 import { PluginInstallationsService } from './plugin-installations.service';
-import { PluginRegistry } from './plugin-registry';
+import { PluginDirectory } from './plugin-directory';
 import { currentLanguage } from '../i18n/language-context';
 
 export const PLUGIN_RUNTIME_TIMEOUT = Symbol('PLUGIN_RUNTIME_TIMEOUT');
@@ -20,7 +20,7 @@ export class PluginRuntime {
   private readonly logger = new Logger(PluginRuntime.name);
 
   constructor(
-    private readonly registry: PluginRegistry,
+    private readonly directory: PluginDirectory,
     private readonly installations: PluginInstallationsService,
     @Optional() @Inject(PLUGIN_RUNTIME_TIMEOUT) private readonly timeoutMs: number = PluginRuntime.TIMEOUT_MS,
     @Optional() private readonly connections?: PluginConnectionService,
@@ -44,11 +44,12 @@ export class PluginRuntime {
 
   async installedProviders(user: User): Promise<PluginProvider[]> {
     const installedIds = await this.installations.installedIds(user.id);
-    return this.registry.availableTo(audienceOf(user), user.isTest === true).filter(p => installedIds.has(p.manifest.id));
+    // 官方 + 自建，一次请求只读一次库；聊天时同一份交给提示词和工具
+    return (await this.directory.available(audienceOf(user), user.isTest === true)).filter(p => installedIds.has(p.manifest.id));
   }
 
   async getPage(user: User, pluginId: string, name: string): Promise<PluginPage> {
-    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true); // 不存在抛 PluginNotFoundError
+    const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true); // 不存在抛 PluginNotFoundError
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
@@ -71,7 +72,7 @@ export class PluginRuntime {
   }
 
   async handleAction(user: User, pluginId: string, req: PluginActionRequest): Promise<PluginActionResult> {
-    const provider = this.registry.getAvailable(pluginId, audienceOf(user), user.isTest === true);
+    const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }

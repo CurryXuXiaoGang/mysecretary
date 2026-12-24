@@ -3,42 +3,47 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallationsService } from './plugin-installations.service';
-import { PluginRegistry } from './plugin-registry';
+import { PluginDirectory } from './plugin-directory';
 import { PluginRuntime } from './plugin-runtime';
-import { PluginActionDto, toDetail, toSummary, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
+import { PluginActionDto, brokenSummary, toDetail, toSummary, type BuilderInfoDto, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
 import { PluginConnectionService } from './plugin-connection.service';
 import { pick, audienceOf, type ConnectionStatus } from './plugin.types';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
+import { UserPluginsService } from './recipes/user-plugins.service';
+import { recipeTemplates } from './recipes/recipe-templates';
+import { RECIPE_COLORS, RECIPE_LIMITS } from './recipes/recipe-package';
 
 @ApiTags('插件')
 @ApiBearerAuth()
 @Controller('plugins')
 export class PluginsController {
   constructor(
-    private readonly registry: PluginRegistry,
+    private readonly directory: PluginDirectory,
     private readonly installations: PluginInstallationsService,
     private readonly runtime: PluginRuntime,
+    private readonly userPlugins: UserPluginsService,
     @Optional() private readonly connections?: PluginConnectionService,
   ) {}
 
   @Get()
-  @ApiOperation({ summary: '获取当前用户可用的全部插件列表（含安装状态）' })
+  @ApiOperation({ summary: '获取当前用户可用的全部插件列表（含安装状态）：官方插件 + 自己建的插件' })
   async getAll(@CurrentUser() user: User): Promise<PluginSummaryDto[]> {
-    const providers = this.registry.availableTo(audienceOf(user), user.isTest === true);
+    const items = await this.directory.catalog(audienceOf(user), user.isTest === true);
     const installedIds = await this.installations.installedIds(user.id);
     const lang = currentLanguage();
     // 只对账号插件调用 statusFor
-    const accountIds = providers.filter(p => p.account).map(p => p.manifest.id);
+    const accountIds = items.filter(i => i.provider?.account).map(i => i.id);
     const statusMap = accountIds.length > 0 && this.connections
       ? await this.connections.statusFor(user.id, accountIds)
       : new Map<string, string>();
-    return providers.map(p => {
-      const extra = p.account
-        ? { serviceName: pick(p.account.serviceName, lang), connection: (statusMap.get(p.manifest.id) ?? 'none') as ConnectionStatus }
-        : { serviceName: null as null, connection: null as null };
-      return toSummary(p.manifest, installedIds.has(p.manifest.id), lang, extra);
+    return items.map(({ id, provider, mine, raw }) => {
+      if (!provider) return brokenSummary(id, raw, installedIds.has(id), lang);
+      const extra = provider.account
+        ? { serviceName: pick(provider.account.serviceName, lang), connection: (statusMap.get(id) ?? 'none') as ConnectionStatus, mine }
+        : { serviceName: null as null, connection: null as null, mine };
+      return toSummary(provider.manifest, installedIds.has(id), lang, extra);
     });
   }
 
@@ -49,14 +54,27 @@ export class PluginsController {
     return this.runtime.dailyCards(user);
   }
 
+  // ⚠️ 和 daily-cards 一样必须写在 @Get(':id') 之前，否则 /builder 会被当成插件编号
+  @Get('builder')
+  @ApiOperation({ summary: '新建插件表单要的东西：能不能建、模板、颜色、上限' })
+  getBuilder(@CurrentUser() user: User): BuilderInfoDto {
+    return {
+      canCreate: this.userPlugins.canCreate(user),
+      templates: recipeTemplates(currentLanguage()),
+      colors: RECIPE_COLORS,
+      limits: RECIPE_LIMITS,
+    };
+  }
+
   @Get(':id')
   @ApiOperation({ summary: '获取插件详情（含安装状态）' })
   async getOne(@CurrentUser() user: User, @Param('id') id: string): Promise<PluginDetailDto> {
     try {
-      const provider = this.registry.getAvailable(id, audienceOf(user), user.isTest === true);
+      const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);
       const installed = await this.installations.isInstalled(user.id, id);
       const lang = currentLanguage();
-      let extra: { serviceName: string | null; connection: ConnectionStatus | null };
+      const mine = provider.manifest.kind === 'recipe'; // 自建插件只有主人查得到
+      let extra: { serviceName: string | null; connection: ConnectionStatus | null; mine: boolean };
       if (provider.account) {
         const statusMap = this.connections
           ? await this.connections.statusFor(user.id, [id])
@@ -64,9 +82,10 @@ export class PluginsController {
         extra = {
           serviceName: pick(provider.account.serviceName, lang),
           connection: (statusMap.get(id) ?? 'none') as ConnectionStatus,
+          mine,
         };
       } else {
-        extra = { serviceName: null, connection: null };
+        extra = { serviceName: null, connection: null, mine };
       }
       return toDetail(provider.manifest, installed, lang, extra);
     } catch (err) {
@@ -79,7 +98,7 @@ export class PluginsController {
   @ApiOperation({ summary: '安装插件（幂等）' })
   async install(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: true }> {
     try {
-      this.registry.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError
+      await this.directory.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError
       await this.installations.install(user.id, id);
       return { installed: true };
     } catch (err) {
@@ -91,7 +110,7 @@ export class PluginsController {
   @ApiOperation({ summary: '卸载插件（幂等）' })
   async uninstall(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: false }> {
     try {
-      const provider = this.registry.getAvailable(id, audienceOf(user), user.isTest === true);
+      const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);
       await this.installations.uninstall(user.id, provider);
       return { installed: false };
     } catch (err) {
@@ -120,7 +139,7 @@ export class PluginsController {
     @Param('id') id: string,
   ): Promise<{ connected: false }> {
     try {
-      this.registry.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError → 404
+      await this.directory.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError → 404
       if (this.connections) {
         await this.connections.disconnect(user.id, id);
       }

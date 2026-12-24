@@ -9,40 +9,81 @@ import { DataSource } from 'typeorm';
 import { setupApp } from '../../app.setup';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { User } from '../../users/entities/user.entity';
+import { CreditService } from '../../billing/credit.service';
 import { AiNewsDigest } from '../ai-news/entities/ai-news-digest.entity';
 import { PluginInstallation } from '../entities/plugin-installation.entity';
 import { PluginConnection } from '../entities/plugin-connection.entity';
 import { PluginOAuthState } from '../entities/plugin-oauth-state.entity';
 import { FeishuNotesTarget } from '../feishu-notes/entities/feishu-notes-target.entity';
+import { UserPlugin } from '../recipes/entities/user-plugin.entity';
+import { PluginRecord } from '../recipes/entities/plugin-record.entity';
+import { PluginDailyContent } from '../recipes/entities/plugin-daily-content.entity';
+import { RecipeRecordsService } from '../recipes/recipe-records.service';
+import { UserPluginsService } from '../recipes/user-plugins.service';
+import { RECIPE_CHAT_MODEL, type RecipeModel } from '../recipes/recipe-model';
+import { newRecipeId } from '../recipes/recipe-package';
 import { PluginInstallationsService } from '../plugin-installations.service';
 import { PluginRegistry } from '../plugin-registry';
+import { PluginDirectory } from '../plugin-directory';
 import { PluginRuntime } from '../plugin-runtime';
+import { PluginChatBridge } from '../plugin-chat.bridge';
 import { PLUGIN_PROVIDERS, type PluginProvider } from '../plugin.types';
 import { PluginsController } from '../plugins.controller';
+import { UserPluginsController } from '../recipes/user-plugins.controller';
 import { PluginConnectionService } from '../plugin-connection.service';
 import { PLUGIN_TOKEN_CRYPTO } from '../token-crypto';
 
-export const PLUGINS_ENTITIES = [User, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget];
+export const PLUGINS_ENTITIES = [
+  User, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
+  UserPlugin, PluginRecord, PluginDailyContent,
+];
+
+export interface PluginsAppOptions {
+  /** 配置 user_plugins.allowed_user_ids 的值；不给就是没配（谁都不能新建） */
+  allowedUserIds?: string[];
+  /** 自建插件用的模型；缺省是谁调用谁失败的替身 */
+  model?: RecipeModel;
+  /** 余额；缺省是余额够、扣点什么都不做 */
+  credits?: Pick<CreditService, 'hasBalance' | 'consume'>;
+}
 
 // 用线上同款的 HTTP 配置和真实全局登录守卫起一个仅含插件控制器的应用
 // providers：传入的假插件方列表，注入为 PLUGIN_PROVIDERS
-// extraProviders：可追加额外依赖，如 { provide: PLUGIN_RUNTIME_TIMEOUT, useValue: 100 }
+// extraProviders：可追加额外依赖，如 { provide: PLUGIN_RUNTIME_TIMEOUT, useValue: 100 }；和前面同名的会覆盖前面的
+// options：自建插件用的白名单、模型和余额替身；自建插件走真的 UserPluginsService 和真库
 export async function createPluginsApp(
   ds: DataSource,
   providers: PluginProvider[] = [],
   extraProviders: Provider[] = [],
+  options: PluginsAppOptions = {},
 ) {
+  const model = options.model
+    ?? ({ invoke: async () => { throw new Error('测试里不该调用模型'); } } as unknown as RecipeModel);
+  const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
     imports: [JwtModule.register({})],
-    controllers: [PluginsController],
+    controllers: [PluginsController, UserPluginsController],
     providers: [
       PluginRegistry,
+      PluginDirectory,
       PluginInstallationsService,
       PluginRuntime,
+      PluginChatBridge,
+      RecipeRecordsService,
+      UserPluginsService,
       { provide: PLUGIN_PROVIDERS, useFactory: () => providers },
-      { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
+      {
+        provide: ConfigService,
+        useValue: {
+          get: (key: string, fallback?: unknown) =>
+            key === 'user_plugins.allowed_user_ids' ? (options.allowedUserIds ?? fallback) : fallback,
+        },
+      },
       { provide: DataSource, useValue: ds },
       { provide: getRepositoryToken(User), useValue: ds.getRepository(User) },
+      { provide: getRepositoryToken(UserPlugin), useValue: ds.getRepository(UserPlugin) },
+      { provide: CreditService, useValue: credits },
+      { provide: RECIPE_CHAT_MODEL, useValue: model },
       PluginConnectionService,
       { provide: PLUGIN_TOKEN_CRYPTO, useValue: null },
       { provide: APP_GUARD, useClass: JwtAuthGuard },
@@ -59,16 +100,32 @@ export async function createPluginsApp(
     app,
     baseUrl: await app.getUrl(),
     tokenFor: (userId: string) => jwt.sign({ sub: userId }, { secret: 'default-secret' }),
+    moduleRef,
   };
 }
 
-// 清空两张表并建两个用户，返回 [userAId, userBId]
+// 清空插件相关的表并建两个用户，返回 [userAId, userBId]（RESTART IDENTITY，编号总是 '1' 和 '2'）
 export async function resetPluginsDb(ds: DataSource): Promise<[string, string]> {
-  await ds.query('TRUNCATE plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
+  await ds.query('TRUNCATE plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
   const ids: string[] = [];
   for (const email of ['a@example.com', 'b@example.com']) {
     const rows = await ds.query(`INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id`, [email]);
     ids.push(String(rows[0].id));
   }
   return [ids[0], ids[1]];
+}
+
+// 直接往 user_plugins 写一行插件包（不过检查，用来造合格的和读不出来的插件）；install 为真时同时装上
+export async function insertRecipe(
+  ds: DataSource,
+  userId: string,
+  pkg: unknown,
+  opts: { id?: string; install?: boolean } = {},
+): Promise<string> {
+  const id = opts.id ?? newRecipeId();
+  await ds.query('INSERT INTO user_plugins (id, user_id, package) VALUES ($1, $2, $3)', [id, userId, JSON.stringify(pkg)]);
+  if (opts.install) {
+    await ds.query('INSERT INTO plugin_installations (user_id, plugin_id) VALUES ($1, $2)', [userId, id]);
+  }
+  return id;
 }
