@@ -600,6 +600,35 @@
   "pluginBuilderFirstStep": "第 1 步",
   "pluginBuilderResultTitle": "建好以后是这样",
   "pluginBuilderMore": "更多设置",
+  "pluginBuilderFix": "去改",
+  "pluginBuilderSceneChat": "平时聊天时",
+  "pluginBuilderSceneStore": "想到一件事时",
+  "pluginBuilderSceneDaily": "每天第一次打开聊天时",
+  "pluginBuilderSceneDailyNote": "今天没看到的话，从明天开始",
+  "pluginBuilderScenePageLog": "想翻以前的记录时",
+  "pluginBuilderScenePageInbox": "想看还有什么没安排时",
+  "pluginBuilderScenePageLines": "想看全部内容时",
+  "pluginBuilderScenePageOther": "点开插件时",
+  "pluginBuilderScenePageNote": "点聊天页左上角的按钮，再点\"{name}\"",
+  "@pluginBuilderScenePageNote": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pluginBuilderSceneOrganize": "想安排时",
+  "pluginBuilderAlsoAsk": "也可以问\"{text}\"",
+  "@pluginBuilderAlsoAsk": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "pluginBuilderSayWith": "{say}：{material}",
+  "@pluginBuilderSayWith": {
+    "placeholders": {
+      "say": { "type": "String" },
+      "material": { "type": "String" }
+    }
+  },
   "pluginBuilderDone": "改好了",
   "pluginBuilderExamplesHint": "点一个现成的，改改就行",
   "pluginBuilderReady": "图标、颜色、简介已经配好",

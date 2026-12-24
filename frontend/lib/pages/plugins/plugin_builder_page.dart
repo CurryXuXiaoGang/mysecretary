@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/recipe_draft.dart';
 import '../../providers/language_provider.dart';
 import '../../providers/plugin_builder_provider.dart';
+import '../../providers/plugins_provider.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/builder/builder_controller.dart';
@@ -14,6 +16,7 @@ import 'widgets/builder/daily_steps.dart';
 import 'widgets/builder/inbox_steps.dart';
 import 'widgets/builder/log_steps.dart';
 import 'widgets/builder/purpose_step.dart';
+import 'widgets/builder/result_step.dart';
 import 'widgets/builder/write_steps.dart';
 
 /// 新建、编辑插件：先选用途，再走这一类的几步，最后看建好以后的样子
@@ -53,6 +56,13 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
   }
 
   BuilderController _start(BuilderInfo info) => BuilderController(info, ref.read(languageProvider).code);
+
+  Future<void> _save(BuilderController c) async {
+    final id = await c.save();
+    if (id == null || !mounted) return;
+    await ref.read(pluginsProvider.notifier).load();
+    if (mounted) context.pushReplacement('/plugins/$id');
+  }
 
   Widget _message(AppLocalizations l, Widget child) => Scaffold(
         appBar: AppBar(title: Text(widget.pluginId == null ? l.pluginBuilderTitleNew : l.pluginBuilderTitleEdit)),
@@ -114,6 +124,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.writeSetup => WriteSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.writeTalk => WriteTalkStep(c),
         BuilderStep.inboxSetup => InboxSetupStep(c),
+        BuilderStep.result => ResultStep(c),
         _ => const SizedBox.shrink(),
       };
 
@@ -137,12 +148,14 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (!isMore) ...[
-                  Expanded(child: OutlinedButton(onPressed: c.back, child: Text(l.pluginBuilderPrev))),
+                  Expanded(
+                    child: OutlinedButton(onPressed: c.saving ? null : c.back, child: Text(l.pluginBuilderPrev)),
+                  ),
                   const SizedBox(width: 8),
                 ],
                 Expanded(
                   child: FilledButton(
-                    onPressed: issues.isNotEmpty || isResult ? null : c.next,
+                    onPressed: isResult ? (c.canSave ? () => _save(c) : null) : (issues.isEmpty ? c.next : null),
                     child: Text(isResult ? l.pluginBuilderSave : isMore ? l.pluginBuilderDone : l.pluginBuilderNext),
                   ),
                 ),

@@ -1,0 +1,221 @@
+import 'package:flutter/material.dart';
+import '../../../../l10n/app_localizations.dart';
+import '../../../../l10n/l10n_ext.dart';
+import '../../../../models/plugin_page.dart';
+import '../../../../models/recipe_draft.dart';
+import '../../../../theme/app_theme.dart';
+import '../plugin_chat_card_view.dart';
+import 'builder_controller.dart';
+import 'builder_flow.dart';
+import 'builder_parts.dart';
+
+/// 最后一步：建好以后是这样。按用户会遇到的场合一块一块画，内容由后端按草稿生成
+class ResultStep extends StatelessWidget {
+  const ResultStep(this.controller, {super.key});
+
+  final BuilderController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final scenes = c.scenes;
+    return StepColumn(
+      children: [
+        for (final issue in c.rejected) _Rejected(c, issue),
+        if (c.failure != null) Text(c.failure!, style: AppText.body.copyWith(color: context.colors.danger)),
+        if (c.failure != null && scenes == null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(onPressed: c.reload, child: Text(context.l10n.commonRetry)),
+          ),
+        if (scenes != null)
+          ..._sceneViews(context.l10n, scenes)
+        else if (c.failure == null && c.rejected.isEmpty)
+          const Center(child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator())),
+      ],
+    );
+  }
+
+  List<Widget> _sceneViews(AppLocalizations l, List<RecipeScene> scenes) {
+    final draft = controller.draft;
+    final kind = purposeOf(draft);
+    // AI 写的几段对话和"让 AI 写"的几项一一对应，按要求找试写的结果
+    final requests = draft.abilities.where((a) => a.action == RecipeAction.askModel).map((a) => a.prompt).iterator;
+    Widget cardView(PluginChatCard card) =>
+        PluginChatCardView(record: PluginCardRecord(pluginId: '', pluginName: draft.name, card: card));
+    final views = <Widget>[];
+    for (final scene in scenes) {
+      if (views.isNotEmpty) views.add(const Divider());
+      views.add(switch (scene) {
+        ChatScene() => _Scene(
+            title: kind == PurposeKind.inbox ? l.pluginBuilderSceneStore : l.pluginBuilderSceneChat,
+            children: [
+              if (scene.say != null) _Bubble.me(_said(l, scene)),
+              _Bubble.secretary(scene.reply),
+              cardView(scene.ai && requests.moveNext() ? _written(scene.card, requests.current) : scene.card),
+              if (scene.alsoAsk != null) StepNote(l.pluginBuilderAlsoAsk(scene.alsoAsk!)),
+            ],
+          ),
+        DailyScene() => _Scene(
+            title: l.pluginBuilderSceneDaily,
+            children: [
+              cardView(scene.ai ? _written(scene.card, draft.dailyPrompt) : scene.card),
+              StepNote(l.pluginBuilderSceneDailyNote),
+            ],
+          ),
+        PageScene() => _Scene(
+            title: switch (kind) {
+              PurposeKind.log => l.pluginBuilderScenePageLog,
+              PurposeKind.inbox => l.pluginBuilderScenePageInbox,
+              PurposeKind.daily => l.pluginBuilderScenePageLines,
+              _ => l.pluginBuilderScenePageOther,
+            },
+            children: [_PageRows(scene.blocks), StepNote(l.pluginBuilderScenePageNote(draft.name))],
+          ),
+        OrganizeScene() => _Scene(
+            title: l.pluginBuilderSceneOrganize,
+            children: [
+              if (scene.say != null) _Bubble.me(scene.say!),
+              _Bubble.secretary(scene.list),
+              _Bubble.me(scene.agree),
+              _Bubble.secretary(scene.done),
+              if (scene.card != null) cardView(scene.card!),
+            ],
+          ),
+      });
+    }
+    return views;
+  }
+
+  /// 用户说的话；让 AI 写时后面带上给它的内容
+  String _said(AppLocalizations l, ChatScene scene) {
+    final material = controller.material.trim();
+    return scene.ai && material.isNotEmpty ? l.pluginBuilderSayWith(scene.say!, material) : scene.say!;
+  }
+
+  /// AI 写的内容：试写过、之后没改过要求就用试写的结果，不然是后端给的占位文字（不用复制）
+  PluginChatCard _written(PluginChatCard card, String request) {
+    final text = controller.triedFor(request);
+    return PluginChatCard(blocks: [
+      for (final block in card.blocks)
+        block is TextBlock ? TextBlock(text: text ?? block.text, copyable: text != null) : block,
+    ]);
+  }
+}
+
+/// 后端说不合格的一处：原因，和回到能改的那一步的"去改"
+class _Rejected extends StatelessWidget {
+  const _Rejected(this.controller, this.issue);
+
+  final BuilderController controller;
+  final RecipeIssueInfo issue;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(child: Text(issue.reason, style: AppText.body.copyWith(color: context.colors.danger))),
+          if (controller.stepFor(issue.path) != null)
+            TextButton(
+              onPressed: () => controller.fix(issue.path),
+              child: Text(context.l10n.pluginBuilderFix, style: AppText.captionStrong),
+            ),
+        ],
+      );
+}
+
+class _Scene extends StatelessWidget {
+  const _Scene({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [Text(title, style: AppText.bodyStrong.copyWith(color: context.colors.textPrimary)), ...children],
+      );
+}
+
+/// 聊天气泡，样子照 message_bubble.dart
+class _Bubble extends StatelessWidget {
+  const _Bubble.me(this.text) : me = true;
+  const _Bubble.secretary(this.text) : me = false;
+
+  final String text;
+  final bool me;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    const big = Radius.circular(AppRadius.lgValue);
+    const small = Radius.circular(AppRadius.smValue);
+    return Align(
+      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+      child: FractionallySizedBox(
+        widthFactor: 0.88,
+        child: Align(
+          alignment: me ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: me ? c.primary : c.card,
+              border: me ? null : Border.all(color: c.border),
+              borderRadius: BorderRadius.only(
+                topLeft: big,
+                topRight: big,
+                bottomLeft: me ? big : small,
+                bottomRight: me ? small : big,
+              ),
+            ),
+            child: Text(text, style: AppText.body.copyWith(color: me ? c.onPrimary : c.textPrimary)),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 点开插件看到的内容，一条一行，日期只写月和日
+class _PageRows extends StatelessWidget {
+  const _PageRows(this.blocks);
+
+  final List<PluginBlock> blocks;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final rows = <(String, String?)>[
+      for (final block in blocks)
+        ...switch (block) {
+          CardListBlock(:final items) => [for (final i in items) (i.title ?? i.body ?? '', i.meta)],
+          TextBlock(:final text) => [(text, null)],
+          _ => const [],
+        },
+    ];
+    return BuilderCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(
+        children: [
+          for (final (i, (text, day)) in rows.indexed) ...[
+            if (i > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(child: Text(text, style: AppText.body.copyWith(color: c.textPrimary))),
+                  if (day != null)
+                    Text(
+                      day.replaceFirst(RegExp(r'^\d{4}-'), ''),
+                      style: AppText.caption.copyWith(color: c.textWeak),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

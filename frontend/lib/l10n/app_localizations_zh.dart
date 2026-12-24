@@ -1232,6 +1232,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderMore => '更多设置';
 
   @override
+  String get pluginBuilderFix => '去改';
+
+  @override
+  String get pluginBuilderSceneChat => '平时聊天时';
+
+  @override
+  String get pluginBuilderSceneStore => '想到一件事时';
+
+  @override
+  String get pluginBuilderSceneDaily => '每天第一次打开聊天时';
+
+  @override
+  String get pluginBuilderSceneDailyNote => '今天没看到的话，从明天开始';
+
+  @override
+  String get pluginBuilderScenePageLog => '想翻以前的记录时';
+
+  @override
+  String get pluginBuilderScenePageInbox => '想看还有什么没安排时';
+
+  @override
+  String get pluginBuilderScenePageLines => '想看全部内容时';
+
+  @override
+  String get pluginBuilderScenePageOther => '点开插件时';
+
+  @override
+  String pluginBuilderScenePageNote(String name) {
+    return '点聊天页左上角的按钮，再点\"$name\"';
+  }
+
+  @override
+  String get pluginBuilderSceneOrganize => '想安排时';
+
+  @override
+  String pluginBuilderAlsoAsk(String text) {
+    return '也可以问\"$text\"';
+  }
+
+  @override
+  String pluginBuilderSayWith(String say, String material) {
+    return '$say：$material';
+  }
+
+  @override
   String get pluginBuilderDone => '改好了';
 
   @override

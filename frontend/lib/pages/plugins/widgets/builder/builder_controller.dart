@@ -45,6 +45,9 @@ class BuilderController extends ChangeNotifier {
 
   bool _trying = false;
   String? _tryError;
+  bool _saving = false;
+  List<RecipeIssueInfo> _rejected = const [];
+  String? _failure;
 
   PurposeInfo? get purpose => _purpose;
   RecipeDraft get draft => _work!.draft;
@@ -52,6 +55,12 @@ class BuilderController extends ChangeNotifier {
   String get exampleId => _work!.exampleId;
   /// 后端按现在的草稿画出来的样子，进到要画样子的那一步时取；没取到是 null
   List<RecipeScene>? get scenes => _scenes;
+  /// 最后一步，后端说不合格的几处
+  List<RecipeIssueInfo> get rejected => _rejected;
+  /// 最后一步，连不上这类说不清是哪一处的原因
+  String? get failure => _failure;
+  bool get saving => _saving;
+  bool get canSave => _scenes != null && !_saving;
   /// null 是第一步"选用途"
   BuilderStep? get step => _step;
 
@@ -76,24 +85,73 @@ class BuilderController extends ChangeNotifier {
     _step = step;
     _detour = detour;
     _tryError = null;
-    _scenes = null;
-    _ticket++;
-    if (step == BuilderStep.logDaily) _loadScenes();
+    _reset();
+    if (step == BuilderStep.logDaily || step == BuilderStep.result) _loadScenes();
     notifyListeners();
+  }
+
+  void _reset() {
+    _scenes = null;
+    _rejected = const [];
+    _failure = null;
+    _ticket++;
   }
 
   Future<void> _loadScenes() async {
     final ticket = _ticket;
-    // "每天要不要看一眼"画的是打开之后的样子
-    final draft = this.draft.copy()..daily = RecipeDailySource.recordsSummary;
+    // "每天要不要看一眼"画的是打开之后的样子；那一步取不到就不画，不影响往下走
+    final glance = _step == BuilderStep.logDaily;
+    final json = glance ? (draft.copy()..daily = RecipeDailySource.recordsSummary).toJson() : draft.toJson();
+    List<RecipeScene>? scenes;
+    Object? error;
     try {
-      final scenes = await ApiService().previewScenes(draft.toJson());
-      if (_disposed || ticket != _ticket) return;
-      _scenes = scenes;
-      notifyListeners();
-    } catch (_) {
-      // 这一步取不到就不画，不影响往下走
+      scenes = await ApiService().previewScenes(json);
+    } catch (e) {
+      error = e;
     }
+    if (_disposed || ticket != _ticket) return;
+    _scenes = scenes;
+    if (error != null && !glance) _explain(error);
+    notifyListeners();
+  }
+
+  void _explain(Object error) {
+    if (error is RecipeInvalidException) {
+      _rejected = error.issues;
+    } else {
+      _failure = errorMessageOf(error);
+    }
+  }
+
+  void reload() {
+    _reset();
+    _loadScenes();
+    notifyListeners();
+  }
+
+  /// 这一处该回哪一步改；没有地方可改是 null
+  BuilderStep? stepFor(String path) => stepForPath(_fits ? _purpose!.kind : null, path);
+
+  void fix(String path) {
+    final step = stepFor(path)!;
+    _go(step, detour: step == BuilderStep.more);
+  }
+
+  /// 保存，成功返回插件编号（之后一直算正在保存，等页面离开，免得再点一次又建一个）；
+  /// 不成功返回 null，原因在 rejected 或 failure 里
+  Future<String?> save() async {
+    _saving = true;
+    _rejected = const [];
+    _failure = null;
+    notifyListeners();
+    try {
+      return await ApiService().createRecipe(draft.toJson());
+    } catch (e) {
+      _explain(e);
+    }
+    _saving = false;
+    if (!_disposed) notifyListeners();
+    return null;
   }
 
   // ─── 试写 ───
@@ -108,7 +166,8 @@ class BuilderController extends ChangeNotifier {
   set material(String value) => _work!.material = value;
 
   /// 试写的结果；没试过、试过之后又改了要求是 null
-  String? get tried => _work!.tried?.prompt == _request ? _work!.tried?.text : null;
+  String? get tried => triedFor(_request);
+  String? triedFor(String request) => _work!.tried?.prompt == request.trim() ? _work!.tried?.text : null;
   String? get tryError => _tryError;
   bool get trying => _trying;
   bool get canTry =>
@@ -160,6 +219,7 @@ class BuilderController extends ChangeNotifier {
   void next() => _go(_step == BuilderStep.more ? BuilderStep.result : _steps[_steps.indexOf(_step!) + 1]);
 
   void back() {
+    if (_saving) return;
     if (_detour) return _go(BuilderStep.result);
     final i = _steps.indexOf(_step!);
     _go(i > 0 ? _steps[i - 1] : null);

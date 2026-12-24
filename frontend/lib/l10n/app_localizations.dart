@@ -2408,6 +2408,84 @@ abstract class AppLocalizations {
   /// **'更多设置'**
   String get pluginBuilderMore;
 
+  /// No description provided for @pluginBuilderFix.
+  ///
+  /// In zh, this message translates to:
+  /// **'去改'**
+  String get pluginBuilderFix;
+
+  /// No description provided for @pluginBuilderSceneChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'平时聊天时'**
+  String get pluginBuilderSceneChat;
+
+  /// No description provided for @pluginBuilderSceneStore.
+  ///
+  /// In zh, this message translates to:
+  /// **'想到一件事时'**
+  String get pluginBuilderSceneStore;
+
+  /// No description provided for @pluginBuilderSceneDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天第一次打开聊天时'**
+  String get pluginBuilderSceneDaily;
+
+  /// No description provided for @pluginBuilderSceneDailyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天没看到的话，从明天开始'**
+  String get pluginBuilderSceneDailyNote;
+
+  /// No description provided for @pluginBuilderScenePageLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'想翻以前的记录时'**
+  String get pluginBuilderScenePageLog;
+
+  /// No description provided for @pluginBuilderScenePageInbox.
+  ///
+  /// In zh, this message translates to:
+  /// **'想看还有什么没安排时'**
+  String get pluginBuilderScenePageInbox;
+
+  /// No description provided for @pluginBuilderScenePageLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'想看全部内容时'**
+  String get pluginBuilderScenePageLines;
+
+  /// No description provided for @pluginBuilderScenePageOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'点开插件时'**
+  String get pluginBuilderScenePageOther;
+
+  /// No description provided for @pluginBuilderScenePageNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'点聊天页左上角的按钮，再点\"{name}\"'**
+  String pluginBuilderScenePageNote(String name);
+
+  /// No description provided for @pluginBuilderSceneOrganize.
+  ///
+  /// In zh, this message translates to:
+  /// **'想安排时'**
+  String get pluginBuilderSceneOrganize;
+
+  /// No description provided for @pluginBuilderAlsoAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可以问\"{text}\"'**
+  String pluginBuilderAlsoAsk(String text);
+
+  /// No description provided for @pluginBuilderSayWith.
+  ///
+  /// In zh, this message translates to:
+  /// **'{say}：{material}'**
+  String pluginBuilderSayWith(String say, String material);
+
   /// No description provided for @pluginBuilderDone.
   ///
   /// In zh, this message translates to:

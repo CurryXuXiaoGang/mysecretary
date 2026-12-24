@@ -1328,6 +1328,53 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderMore => 'More settings';
 
   @override
+  String get pluginBuilderFix => 'Fix it';
+
+  @override
+  String get pluginBuilderSceneChat => 'In everyday chat';
+
+  @override
+  String get pluginBuilderSceneStore => 'When something comes to mind';
+
+  @override
+  String get pluginBuilderSceneDaily =>
+      'The first time you open the chat each day';
+
+  @override
+  String get pluginBuilderSceneDailyNote =>
+      'If you don\'t see it today, it starts tomorrow';
+
+  @override
+  String get pluginBuilderScenePageLog => 'When you want to look back';
+
+  @override
+  String get pluginBuilderScenePageInbox => 'When you want to see what\'s left';
+
+  @override
+  String get pluginBuilderScenePageLines => 'When you want to see every line';
+
+  @override
+  String get pluginBuilderScenePageOther => 'When you open it';
+
+  @override
+  String pluginBuilderScenePageNote(String name) {
+    return 'Tap the button at the top left of the chat, then \"$name\"';
+  }
+
+  @override
+  String get pluginBuilderSceneOrganize => 'When you want to plan';
+
+  @override
+  String pluginBuilderAlsoAsk(String text) {
+    return 'You can also ask \"$text\"';
+  }
+
+  @override
+  String pluginBuilderSayWith(String say, String material) {
+    return '$say: $material';
+  }
+
+  @override
   String get pluginBuilderDone => 'Done';
 
   @override

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'support/builder_fixtures.dart';
@@ -465,6 +466,194 @@ void main() {
       expect(find.text('先存着，有空再安排'), findsOneWidget);
       await tapText(tester, '下一步');
       expect(find.text('3/3'), findsOneWidget);
+    });
+  });
+
+  group('最后一步：建好以后是这样', () {
+    /// 选一类，什么都不改（每天给我一条除外），走到最后一步
+    Future<FakeHttp> open(
+      WidgetTester tester,
+      PurposeKind kind, {
+      Object? Function(String method, String path)? answer,
+      int Function(String path)? statusOf,
+      FakePlugins? plugins,
+    }) async {
+      final http = await pumpBuilder(
+        tester,
+        answer: (method, path) => answer?.call(method, path) ?? (path == '/plugins/mine/preview' ? scenesJson(kind) : null),
+        statusOf: statusOf,
+        plugins: plugins,
+      );
+      await tapText(tester, builderInfo().purposes.firstWhere((p) => p.kind == kind).title);
+      await tapText(tester, '下一步');
+      if (kind == PurposeKind.daily) {
+        await tester.enterText(find.byKey(const ValueKey('input-lines')), '先完成，再完美\n今天也要记得喝水\n难的事，拆小一点就不难了');
+        await tester.pumpAndSettle();
+      }
+      while (find.text('下一步').evaluate().isNotEmpty) {
+        await tapText(tester, '下一步');
+      }
+      return http;
+    }
+
+    void expectInOrder(WidgetTester tester, List<String> texts) {
+      final tops = [for (final text in texts) tester.getTopLeft(find.text(text).first).dy];
+      expect(tops, [...tops]..sort(), reason: texts.join(' → '));
+    }
+
+    testWidgets('记东西：三个场合按顺序；Scenario 示例和说的话对得上', (tester) async {
+      await open(tester, PurposeKind.log);
+      expect(find.text('建好以后是这样'), findsOneWidget);
+      expect(find.text('5/5'), findsOneWidget);
+      expectInOrder(tester, [
+        '平时聊天时', '刚喝了两杯水', '记好了', '已记下：杯数 2杯', '也可以问"这周喝了多少水"',
+        '每天第一次打开聊天时', '昨天 6 杯，这周一共 12 杯', '今天没看到的话，从明天开始',
+        '想翻以前的记录时', '杯数 2杯', '点聊天页左上角的按钮，再点"喝水记录"',
+      ]);
+      expect(find.text('12-24'), findsOneWidget, reason: '日期只写月和日');
+    });
+
+    testWidgets('每天给我一条：卡片，和想看全部内容时', (tester) async {
+      await open(tester, PurposeKind.daily);
+      expectInOrder(tester, ['每天第一次打开聊天时', '先完成，再完美', '想看全部内容时', '今天也要记得喝水', '难的事，拆小一点就不难了']);
+      expect(find.text('平时聊天时'), findsNothing, reason: '没有的场合不显示');
+    });
+
+    testWidgets('先存着：存一件事、看还有什么、安排到从这里拿走为止', (tester) async {
+      await open(tester, PurposeKind.inbox);
+      expectInOrder(tester, [
+        '想到一件事时', '先记下来：周五前交报销单', '存好了，先不排进日程',
+        '想看还有什么没安排时', '给妈妈买生日礼物',
+        '想安排时', '把收集箱整理一下', '都建，礼物改到周日', '建好了，这两条已经从收集箱拿走', '已拿走：\n周五前交报销单\n给妈妈买生日礼物',
+      ]);
+      expect(find.textContaining('1. 交报销单，周五'), findsOneWidget);
+    });
+
+    testWidgets('帮我写东西：没试过就是占位文字；用户说的话带上那段内容', (tester) async {
+      await open(tester, PurposeKind.write);
+      expect(find.text('帮我把这周写成周报：改了登录页，修了两个 bug，和产品对了下周需求'), findsOneWidget);
+      expect(find.text('（AI 会按你的要求写在这里）'), findsOneWidget);
+      expect(find.text('复制'), findsNothing, reason: '占位文字不用复制');
+    });
+
+    testWidgets('试写过、没改过要求：最后一步显示试写的结果，能复制；改了要求又变回占位文字', (tester) async {
+      await open(tester, PurposeKind.write, answer: (_, path) => path == '/plugins/mine/try' ? {'text': '本周完成：登录页改版'} : null);
+      await tapText(tester, '上一步');
+      await tapText(tester, '试写一次（约 1 点）');
+      await tapText(tester, '下一步');
+      expect(find.text('本周完成：登录页改版'), findsOneWidget);
+      expect(find.text('复制'), findsOneWidget);
+      await tapText(tester, '上一步');
+      await tapText(tester, '上一步');
+      await type(tester, '你的要求', '写成两段');
+      await tapText(tester, '下一步');
+      await tapText(tester, '下一步');
+      expect(find.text('（AI 会按你的要求写在这里）'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 全部用预填的内容：先存着一个字不改，保存成功，打开这个插件的详情页', (tester) async {
+      final plugins = FakePlugins();
+      final http = await open(
+        tester, PurposeKind.inbox, plugins: plugins,
+        answer: (method, path) => method == 'POST' && path == '/plugins/mine' ? {'id': 'u-abc12345'} : null,
+      );
+      final loadsBefore = plugins.loads;
+      await tapText(tester, '保存');
+      final saved = http.requests.lastWhere((r) => r.path == '/plugins/mine').data as Map;
+      expect(saved['name'], '收集箱');
+      expect((saved['abilities'] as List).map((a) => a['example']), ['先记下来：周五前交报销单', '把收集箱整理一下']);
+      expect((saved['abilities'] as List).any((a) => (a as Map).containsKey('when')), isFalse, reason: '由后端按例句生成');
+      expect(plugins.loads, loadsBefore + 1, reason: '目录要重新取一次');
+      expect(find.text('DETAIL u-abc12345'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 后端发现的问题能直接去改：名字不合格，"去改"回到填名字的那一步，内容都还在', (tester) async {
+      await open(
+        tester, PurposeKind.log,
+        statusOf: (path) => path == '/plugins/mine' ? 400 : 200,
+        answer: (method, path) => path == '/plugins/mine'
+            ? {'message': '名字最多 12 个字符', 'issues': [
+                {'path': 'name', 'reason': '名字最多 12 个字符'},
+                {'path': 'abilities.0.example', 'reason': '跟秘书说的那句话最多 30 个字符'},
+              ]}
+            : null,
+      );
+      await tapText(tester, '保存');
+      expect(find.text('名字最多 12 个字符'), findsOneWidget);
+      expect(find.text('跟秘书说的那句话最多 30 个字符'), findsOneWidget);
+      expect(find.text('去改'), findsNWidgets(2));
+      await tester.tap(find.text('去改').first);
+      await tester.pumpAndSettle();
+      expect(find.text('2/5'), findsOneWidget);
+      expect(textOf(tester, '名字'), '喝水记录');
+      await tapText(tester, '下一步');
+      await tapText(tester, '下一步');
+      await tapText(tester, '下一步');
+      expect(find.text('名字最多 12 个字符'), findsNothing, reason: '重新走到最后一步，旧的原因不再显示');
+      await tapText(tester, '保存');
+      await tester.tap(find.text('去改').last);
+      await tester.pumpAndSettle();
+      expect(find.text('3/5'), findsOneWidget);
+    });
+
+    testWidgets('到 20 个上限：显示原因，没有"去改"', (tester) async {
+      await open(
+        tester, PurposeKind.log,
+        statusOf: (path) => path == '/plugins/mine' ? 400 : 200,
+        answer: (_, path) => path == '/plugins/mine'
+            ? {'message': '最多建 20 个插件', 'issues': [{'path': 'plugins', 'reason': '最多建 20 个插件'}]}
+            : null,
+      );
+      await tapText(tester, '保存');
+      expect(find.text('最多建 20 个插件'), findsOneWidget);
+      expect(find.text('去改'), findsNothing);
+    });
+
+    testWidgets('生成样子时后端就说不合格：原因和"去改"照样显示，保存点不了', (tester) async {
+      await open(
+        tester, PurposeKind.log,
+        statusOf: (path) => path == '/plugins/mine/preview' ? 400 : 200,
+        answer: (_, path) => path == '/plugins/mine/preview'
+            ? {'message': 'x', 'issues': [{'path': 'record.fields.0.label', 'reason': '每一项的名字最多 8 个字符'}]}
+            : null,
+      );
+      expect(find.text('每一项的名字最多 8 个字符'), findsOneWidget);
+      expect(enabled(tester, '保存'), isFalse);
+      await tapText(tester, '去改');
+      expect(find.text('2/5'), findsOneWidget);
+    });
+
+    testWidgets('连不上网：说明原因，能重试；保存失败也说明原因，内容还在', (tester) async {
+      var broken = true;
+      final http = await open(
+        tester, PurposeKind.log,
+        statusOf: (path) => broken && path.startsWith('/plugins/mine') ? 500 : 200,
+        answer: (_, path) => broken && path.startsWith('/plugins/mine') ? {'message': '服务器开小差了'} : null,
+      );
+      expect(find.text('服务器开小差了'), findsOneWidget);
+      expect(enabled(tester, '保存'), isFalse);
+      broken = false;
+      await tapText(tester, '重试');
+      expect(find.text('平时聊天时'), findsOneWidget);
+      broken = true;
+      await tapText(tester, '保存');
+      expect(find.text('服务器开小差了'), findsOneWidget);
+      expect(find.text('平时聊天时'), findsOneWidget);
+      expect(enabled(tester, '保存'), isTrue, reason: '能再点一次');
+      expect(http.requests.where((r) => r.path == '/plugins/mine'), hasLength(1));
+    });
+
+    testWidgets('保存的时候按钮不能点，不会存两次', (tester) async {
+      final http = await open(tester, PurposeKind.inbox, answer: (method, path) => path == '/plugins/mine' ? {'id': 'u-abc12345'} : null);
+      final wait = Completer<void>();
+      http.beforeFetch = (_) => wait.future;
+      await tester.tap(find.text('保存'));
+      await tester.pump();
+      expect(enabled(tester, '保存'), isFalse);
+      expect(enabled(tester, '上一步'), isFalse);
+      wait.complete();
+      await tester.pumpAndSettle();
+      expect(http.requests.where((r) => r.path == '/plugins/mine'), hasLength(1));
     });
   });
 }
