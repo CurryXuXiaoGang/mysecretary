@@ -478,13 +478,28 @@ describe('自动多的两项能力', () => {
     expect([0, 1, 20, 21].map(n => schema.safeParse(ids(n)).success)).toEqual([false, true, true, false]);
   });
 
-  it('拿走很多条很长的内容时，卡片照样合格，每一条都在', async () => {
+  it('拿走很多条很长的内容时，卡片照样合格，每一条都在；一条一行', async () => {
     const [p, book] = makeProvider(inboxPkg);
     for (let i = 0; i < 20; i++) await book.add('2026-12-23', { f1: `${i}`.padEnd(200, '长') }, inboxPkg.record!.fields, 'zh');
     const { card } = await p.capabilities.find(c => c.name === 'remove_records')!.invoke(makeCtx(), { ids: book.records.map(r => r.id) });
     expect(book.records).toHaveLength(0);
-    const text = validateChatCard(card).blocks.map(b => (b as any).text).join('\n');
-    for (let i = 0; i < 20; i++) expect(text).toContain(`${i}`.padEnd(200, '长'));
+    const lines = validateChatCard(card).blocks.flatMap(b => (b as any).text.split('\n'));
+    expect(lines[0]).toBe('已拿走：');
+    expect(lines.slice(1).map((l: string) => l.slice(-200))).toEqual(Array.from({ length: 20 }, (_, i) => `${19 - i}`.padEnd(200, '长')));
+  });
+
+  it('六项都写满、一次拿走 20 条：已经删掉了，不能因为卡片放不下报没办成；卡片上截短，结果里是全文', async () => {
+    const fields: RecipeField[] = Array.from({ length: 6 }, (_, i) => ({ key: `f${i + 1}`, label: `第${i + 1}项`, type: 'text' }));
+    const [p, book] = makeProvider({ ...inboxPkg, record: { fields } });
+    const full = Object.fromEntries(fields.map(f => [f.key, '长'.repeat(200)]));
+    for (let i = 0; i < 20; i++) await book.add('2026-12-23', full, fields, 'zh');
+    const { result, card } = await p.capabilities.find(c => c.name === 'remove_records')!.invoke(makeCtx(), { ids: book.records.map(r => r.id) });
+    expect(book.records).toHaveLength(0);
+    expect((result as any).removed).toHaveLength(20);
+    expect((result as any).removed[0].values).toEqual(Object.fromEntries(fields.map(f => [f.label, '长'.repeat(200)])));
+    const lines = validateChatCard(card).blocks.flatMap(b => (b as any).text.split('\n')).slice(1);
+    expect(lines).toHaveLength(20);
+    expect(lines.every(l => l.startsWith('第1项 长长') && l.endsWith('…'))).toBe(true);
   });
 });
 
@@ -524,7 +539,7 @@ describe.skipIf(!ds)('收集箱（真的连库）', () => {
     expect(result.removed.map((r: any) => r.values)).toEqual([{ 内容: '周五前交报销单' }, { 内容: '给妈妈买生日礼物' }]);
     expect(result).not.toHaveProperty('notFound');
     expect(card.title).toBe('收集箱');
-    expect(card.blocks[0].text).toMatch(/^已拿走：.*周五前交报销单.*给妈妈买生日礼物/);
+    expect(card.blocks[0].text).toMatch(/^已拿走：\n.*周五前交报销单\n.*给妈妈买生日礼物$/);
   });
 
   it('Scenario 别人的编号拿不走：结果说明没找到，其余照常拿走；一条都没找到时算没办成', async () => {

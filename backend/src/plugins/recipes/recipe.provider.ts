@@ -56,6 +56,8 @@ const FIRST_DAY = '1970-01-01';
 const LIST_LIMIT = 50;
 /** 一次最多拿走几条 */
 const REMOVE_LIMIT = 20;
+/** "已拿走"卡片上每条最多显示几个字：20 条都写满也不超过整张卡片 64 KB 的上限（20 × 400 × 3 字节） */
+const REMOVED_LINE_MAX = 400;
 
 function subDays(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number);
@@ -363,17 +365,18 @@ export class RecipeProvider implements PluginProvider {
     ];
   }
 
-  /** "已拿走"卡片：列出每一条的原文；一个文字积木最多 2000 字，放不下就接着放下一个 */
+  /**
+   * "已拿走"卡片：只有一条时写在一行里，几条时一条一行。这时记录已经删掉了，卡片一定要放得下：每条最多显示
+   * REMOVED_LINE_MAX 个字（全文在交给秘书的结果里），一个文字积木最多 2000 字，放不下就接着放下一个
+   */
   private removedCard(items: string[], language: Language): PluginChatCard {
-    const sep = language === 'zh' ? '、' : '; ';
+    const lines = items.map(s => (s.length > REMOVED_LINE_MAX ? `${s.slice(0, REMOVED_LINE_MAX - 1)}…` : s));
+    const all = lines.length === 1 ? [t('recipe.removed', { items: lines[0] }, language)] : [t('recipe.removed', { items: '' }, language).trimEnd(), ...lines];
     const texts: string[] = [];
-    for (const item of [t('recipe.removed', { items: items[0] }, language), ...items.slice(1)]) {
+    for (const line of all) {
       const last = texts[texts.length - 1];
-      if (last !== undefined && last.length + sep.length + item.length <= PLUGIN_LIMITS.text) {
-        texts[texts.length - 1] = last + sep + item;
-      } else {
-        texts.push(item);
-      }
+      if (last !== undefined && last.length + 1 + line.length <= PLUGIN_LIMITS.text) texts[texts.length - 1] = `${last}\n${line}`;
+      else texts.push(line);
     }
     return validateChatCard({ title: this.pkg.name, blocks: texts.map(text => ({ type: 'text', text })) });
   }
