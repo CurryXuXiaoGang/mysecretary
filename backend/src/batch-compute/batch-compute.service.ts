@@ -13,6 +13,15 @@ import { buildPlannedDays } from './planned-days';
 import { buildScheduleSystemPrompt, buildPlanGoalsNote } from './schedule-prompt';
 import type { PlanGoalNote, PlanWeekNote } from './schedule-prompt';
 import { todayCN } from '../common/date.util';
+import {
+  OVERDUE_CANDIDATE_DAYS,
+  OVERDUE_LOOKBACK_DAYS,
+  addDays,
+  buildOccupancy,
+  planMoves,
+  selectOverdue,
+  withOverduePrefix,
+} from './overdue-reschedule';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
 import { findPractice, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';
 import { planWindow, practiceCountInWeek } from './plan-goal-context';
@@ -399,14 +408,73 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
       return { tasksCreated: created, tasksUpdated: 0 };
     };
 
+    // 放在最后：读最新数据，避开刚补出来的任务；挪过去的 source=3 任务也不会让同一晚的空日子提前变成「已排好」
+    const rescheduleOverdue = async (state: typeof StateAnnotation.State): Promise<Partial<typeof StateAnnotation.State>> => {
+      let moved = 0;
+      try {
+        const today = state.runDate;
+        const candidates = await this.taskRepo
+          .createQueryBuilder('t')
+          .where('t.user_id = :userId', { userId: state.userId })
+          .andWhere('t.level = 4')
+          .andWhere('t.period_start >= :from AND t.period_start < :today', {
+            from: addDays(today, -OVERDUE_LOOKBACK_DAYS),
+            today,
+          })
+          .orderBy('t.id', 'ASC')
+          .getMany();
+        const overdue = selectOverdue(candidates, today);
+        if (overdue.length === 0) return { tasksUpdated: 0 };
+
+        const upcoming = await this.taskRepo
+          .createQueryBuilder('t')
+          .where('t.user_id = :userId', { userId: state.userId })
+          .andWhere('t.level = 4')
+          .andWhere('t.period_start BETWEEN :today AND :end', {
+            today,
+            end: addDays(today, OVERDUE_CANDIDATE_DAYS - 1),
+          })
+          .getMany();
+
+        const taskById = new Map(overdue.map((task) => [task.id, task]));
+        for (const move of planMoves(overdue, today, buildOccupancy(upcoming))) {
+          const task = taskById.get(move.taskId);
+          if (!task) continue;
+          try {
+            const result = await this.taskRepo.update(
+              { id: move.taskId, userId: state.userId, status: 1, periodStart: move.fromDate },
+              {
+                periodStart: move.toDate,
+                periodEnd: move.toDate,
+                startTime: move.startTime,
+                endTime: move.endTime,
+                title: withOverduePrefix(task.title, move.fromDate, state.user.language),
+              },
+            );
+            if (result.affected) moved++;
+          } catch (err: unknown) {
+            const message = err instanceof Error ? err.message : String(err);
+            this.logger.error(`用户 ${state.userId}：挪动逾期任务 ${move.taskId} 失败: ${message}`);
+          }
+        }
+        if (moved > 0) this.logger.log(`用户 ${state.userId}：挪动了 ${moved} 个逾期未完成的任务`);
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.error(`用户 ${state.userId}：重排逾期任务失败: ${message}`);
+      }
+      return { tasksUpdated: moved };
+    };
+
     const workflow = new StateGraph(StateAnnotation)
       .addNode('fetchData', fetchData)
       .addNode('generateSchedule', generateSchedule)
       .addNode('writeTasks', writeTasks)
+      .addNode('rescheduleOverdue', rescheduleOverdue)
       .addEdge('__start__', 'fetchData')
       .addEdge('fetchData', 'generateSchedule')
       .addEdge('generateSchedule', 'writeTasks')
-      .addEdge('writeTasks', END);
+      .addEdge('writeTasks', 'rescheduleOverdue')
+      .addEdge('rescheduleOverdue', END);
 
     return workflow.compile();
   }
