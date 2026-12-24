@@ -259,8 +259,8 @@ describe('系统提示词（联网搜索已开启）', () => {
 });
 
 describe('建议任务先问再建（Task 7.1）', () => {
-  const ZH_RULE = '插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。';
-  const EN_RULE = "When a plugin suggests tasks, list them for the user one by one and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's.";
+  const ZH_RULE = '插件给出建议任务时，先在回复里逐条列给用户，一条一行、带序号，问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。建好之后，这些内容是插件里存着的（插件有 list_records）时，先用 list_records 拿到编号，再用 remove_records 把建好的那几条从插件里拿走，没建的留着；没拿走成功就如实告诉用户。';
+  const EN_RULE = "When a plugin suggests tasks, list them in your reply as numbered lines, one per line, and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's. Once they are created, if those items are stored in the plugin (it has list_records), call list_records to get their ids, then remove_records to take the created ones out of the plugin and leave the rest; if that fails, tell the user so.";
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });

@@ -23,7 +23,7 @@ function nameSectionZh(ctx: PromptContext): string {
 function pluginSuggestZh(n: number): string {
   return `═══ 插件建议任务 ═══
 
-${n}. 插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。
+${n}. 插件给出建议任务时，先在回复里逐条列给用户，一条一行、带序号，问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。建好之后，这些内容是插件里存着的（插件有 list_records）时，先用 list_records 拿到编号，再用 remove_records 把建好的那几条从插件里拿走，没建的留着；没拿走成功就如实告诉用户。
 
 `;
 }
