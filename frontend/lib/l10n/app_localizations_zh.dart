@@ -1220,6 +1220,89 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderSave => '保存';
 
   @override
+  String get pluginBuilderPurposeTitle => '你想让它帮你做什么？';
+
+  @override
+  String get pluginBuilderFirstStep => '第 1 步';
+
+  @override
+  String get pluginBuilderResultTitle => '建好以后是这样';
+
+  @override
+  String get pluginBuilderMore => '更多设置';
+
+  @override
+  String get pluginBuilderDone => '改好了';
+
+  @override
+  String get pluginBuilderCantCreate => '你还不能新建插件';
+
+  @override
+  String pluginBuilderMissing(String items) {
+    return '还差：$items';
+  }
+
+  @override
+  String get pluginBuilderNeedName => '写一下名字';
+
+  @override
+  String get pluginBuilderNeedGlyph => '图标上的字';
+
+  @override
+  String get pluginBuilderNeedIntro => '写一句简介';
+
+  @override
+  String get pluginBuilderNeedFields => '写一下每次记什么';
+
+  @override
+  String get pluginBuilderNeedOptions => '写几个选项';
+
+  @override
+  String get pluginBuilderNeedTalk => '写一句你会怎么说';
+
+  @override
+  String get pluginBuilderNeedRequest => '写一句要求';
+
+  @override
+  String get pluginBuilderNeedLines => '至少写一条内容';
+
+  @override
+  String get pluginBuilderNeedPageText => '写一段说明';
+
+  @override
+  String get pluginBuilderNeedAnything => '至少选一样它要做的事';
+
+  @override
+  String get pluginBuilderDuplicate => '和别的重名了';
+
+  @override
+  String pluginBuilderTooManyItems(int max) {
+    return '每次最多记 $max 项';
+  }
+
+  @override
+  String pluginBuilderTooManyDoes(int max) {
+    return '秘书最多做 $max 件事';
+  }
+
+  @override
+  String get pluginBuilderWhenTooLong => '有一项以前写的\"什么时候用\"太长了，改一下\"你会怎么说\"就好';
+
+  @override
+  String get pluginBuilderTooFewOptions => '至少写两个选项';
+
+  @override
+  String get pluginBuilderOptionDuplicate => '有两个选项一样';
+
+  @override
+  String pluginBuilderLineTooLong(int n, int max) {
+    return '第 $n 条太长了，最多 $max 个字';
+  }
+
+  @override
+  String get pluginBuilderPageNeedsLines => '每天那张用你写好的内容时，这里才看得到';
+
+  @override
   String pluginBuilderAutoIntroLog(String item) {
     return '说一句，就记下$item';
   }

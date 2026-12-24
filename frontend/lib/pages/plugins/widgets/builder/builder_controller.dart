@@ -1,0 +1,84 @@
+import 'package:flutter/foundation.dart';
+import '../../../../models/recipe_draft.dart';
+import 'builder_flow.dart';
+
+/// 一个例子改到什么样了
+class _Work {
+  _Work(PurposeInfo purpose, String language, ExampleInfo example)
+      : exampleId = example.id,
+        draft = example.draft.copy(),
+        autoFill = AutoFill(purpose, language, example.draft) {
+    autoFill.apply(draft);
+  }
+
+  final String exampleId;
+  final RecipeDraft draft;
+  final AutoFill autoFill;
+}
+
+/// 新建、编辑一个插件时的状态。界面只读它、调它的方法；每类有哪几步、查什么在 builder_flow.dart
+class BuilderController extends ChangeNotifier {
+  BuilderController(this.info, this.language);
+
+  final BuilderInfo info;
+  /// 插件的语言：新建时是界面语言
+  final String language;
+
+  PurposeInfo? _purpose;
+  _Work? _work;
+  BuilderStep? _step;
+  /// 从最后一步点进"更多设置"：返回时回最后一步
+  bool _detour = false;
+
+  PurposeInfo? get purpose => _purpose;
+  RecipeDraft get draft => _work!.draft;
+  /// null 是第一步"选用途"
+  BuilderStep? get step => _step;
+
+  /// 现在的内容还能用这一类的几步改；混着搭过的只能用"更多设置"改
+  bool get _fits => _purpose != null && purposeOf(draft) == _purpose!.kind;
+  List<BuilderStep> get _steps => _fits ? stepsOf(_purpose!.kind) : const [BuilderStep.more, BuilderStep.result];
+
+  /// 第几步、一共几步；第一步、"更多设置"和混着搭过的没有
+  (int, int)? get progress {
+    if (_step == null || _step == BuilderStep.more || !_fits) return null;
+    return (_steps.indexOf(_step!) + 2, _steps.length + 1);
+  }
+
+  /// 在开头那一步，再返回就离开这一页
+  bool get atEntry => _step == null;
+
+  List<StepIssue> get issues => _step == null ? const [] : issuesOf(_step!, draft, info.limits, language);
+
+  void _go(BuilderStep? step, {bool detour = false}) {
+    _step = step;
+    _detour = detour;
+    notifyListeners();
+  }
+
+  /// 选用途：再选同一类保留填过的，选另一类从头开始
+  void choose(PurposeInfo purpose) {
+    if (_purpose?.kind != purpose.kind) {
+      _purpose = purpose;
+      _work = _Work(purpose, language, purpose.examples.first);
+    }
+    _go(_steps.first);
+  }
+
+  void next() => _go(_step == BuilderStep.more ? BuilderStep.result : _steps[_steps.indexOf(_step!) + 1]);
+
+  void back() {
+    if (_detour) return _go(BuilderStep.result);
+    final i = _steps.indexOf(_step!);
+    _go(i > 0 ? _steps[i - 1] : null);
+  }
+
+  void openMore() => _go(BuilderStep.more, detour: true);
+
+  /// 改草稿都走这里：改完把还归我们管的几处代填一遍
+  void edit(void Function(RecipeDraft draft) change) {
+    change(draft);
+    _work!.autoFill.apply(draft);
+    notifyListeners();
+  }
+}

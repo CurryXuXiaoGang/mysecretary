@@ -1316,6 +1316,91 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderSave => 'Save';
 
   @override
+  String get pluginBuilderPurposeTitle => 'What should it do for you?';
+
+  @override
+  String get pluginBuilderFirstStep => 'Step 1';
+
+  @override
+  String get pluginBuilderResultTitle => 'This is how it will look';
+
+  @override
+  String get pluginBuilderMore => 'More settings';
+
+  @override
+  String get pluginBuilderDone => 'Done';
+
+  @override
+  String get pluginBuilderCantCreate => 'You can\'t create plugins yet';
+
+  @override
+  String pluginBuilderMissing(String items) {
+    return 'Still needed: $items';
+  }
+
+  @override
+  String get pluginBuilderNeedName => 'a name';
+
+  @override
+  String get pluginBuilderNeedGlyph => 'the icon character';
+
+  @override
+  String get pluginBuilderNeedIntro => 'a one-line intro';
+
+  @override
+  String get pluginBuilderNeedFields => 'what to save each time';
+
+  @override
+  String get pluginBuilderNeedOptions => 'the options';
+
+  @override
+  String get pluginBuilderNeedTalk => 'what you\'ll say';
+
+  @override
+  String get pluginBuilderNeedRequest => 'what you want it to write';
+
+  @override
+  String get pluginBuilderNeedLines => 'at least one line';
+
+  @override
+  String get pluginBuilderNeedPageText => 'the text to show';
+
+  @override
+  String get pluginBuilderNeedAnything => 'at least one thing for it to do';
+
+  @override
+  String get pluginBuilderDuplicate => 'This name is used twice';
+
+  @override
+  String pluginBuilderTooManyItems(int max) {
+    return 'You can save at most $max things each time';
+  }
+
+  @override
+  String pluginBuilderTooManyDoes(int max) {
+    return 'Your secretary can do at most $max things with it';
+  }
+
+  @override
+  String get pluginBuilderWhenTooLong =>
+      'One \"when to use it\" from before is too long. Change what you\'ll say and it will be rewritten';
+
+  @override
+  String get pluginBuilderTooFewOptions => 'Write at least two options';
+
+  @override
+  String get pluginBuilderOptionDuplicate => 'Two options are the same';
+
+  @override
+  String pluginBuilderLineTooLong(int n, int max) {
+    return 'Line $n is too long: $max characters at most';
+  }
+
+  @override
+  String get pluginBuilderPageNeedsLines =>
+      'You can only see your lines here when the daily card uses them';
+
+  @override
   String pluginBuilderAutoIntroLog(String item) {
     return 'Say it and your $item is saved';
   }

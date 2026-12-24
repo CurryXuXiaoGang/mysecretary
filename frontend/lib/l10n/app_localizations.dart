@@ -2384,6 +2384,156 @@ abstract class AppLocalizations {
   /// **'保存'**
   String get pluginBuilderSave;
 
+  /// No description provided for @pluginBuilderPurposeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你想让它帮你做什么？'**
+  String get pluginBuilderPurposeTitle;
+
+  /// No description provided for @pluginBuilderFirstStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 1 步'**
+  String get pluginBuilderFirstStep;
+
+  /// No description provided for @pluginBuilderResultTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'建好以后是这样'**
+  String get pluginBuilderResultTitle;
+
+  /// No description provided for @pluginBuilderMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多设置'**
+  String get pluginBuilderMore;
+
+  /// No description provided for @pluginBuilderDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'改好了'**
+  String get pluginBuilderDone;
+
+  /// No description provided for @pluginBuilderCantCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'你还不能新建插件'**
+  String get pluginBuilderCantCreate;
+
+  /// No description provided for @pluginBuilderMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'还差：{items}'**
+  String pluginBuilderMissing(String items);
+
+  /// No description provided for @pluginBuilderNeedName.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下名字'**
+  String get pluginBuilderNeedName;
+
+  /// No description provided for @pluginBuilderNeedGlyph.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标上的字'**
+  String get pluginBuilderNeedGlyph;
+
+  /// No description provided for @pluginBuilderNeedIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句简介'**
+  String get pluginBuilderNeedIntro;
+
+  /// No description provided for @pluginBuilderNeedFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下每次记什么'**
+  String get pluginBuilderNeedFields;
+
+  /// No description provided for @pluginBuilderNeedOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'写几个选项'**
+  String get pluginBuilderNeedOptions;
+
+  /// No description provided for @pluginBuilderNeedTalk.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句你会怎么说'**
+  String get pluginBuilderNeedTalk;
+
+  /// No description provided for @pluginBuilderNeedRequest.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句要求'**
+  String get pluginBuilderNeedRequest;
+
+  /// No description provided for @pluginBuilderNeedLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少写一条内容'**
+  String get pluginBuilderNeedLines;
+
+  /// No description provided for @pluginBuilderNeedPageText.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一段说明'**
+  String get pluginBuilderNeedPageText;
+
+  /// No description provided for @pluginBuilderNeedAnything.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少选一样它要做的事'**
+  String get pluginBuilderNeedAnything;
+
+  /// No description provided for @pluginBuilderDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'和别的重名了'**
+  String get pluginBuilderDuplicate;
+
+  /// No description provided for @pluginBuilderTooManyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次最多记 {max} 项'**
+  String pluginBuilderTooManyItems(int max);
+
+  /// No description provided for @pluginBuilderTooManyDoes.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书最多做 {max} 件事'**
+  String pluginBuilderTooManyDoes(int max);
+
+  /// No description provided for @pluginBuilderWhenTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'有一项以前写的\"什么时候用\"太长了，改一下\"你会怎么说\"就好'**
+  String get pluginBuilderWhenTooLong;
+
+  /// No description provided for @pluginBuilderTooFewOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少写两个选项'**
+  String get pluginBuilderTooFewOptions;
+
+  /// No description provided for @pluginBuilderOptionDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'有两个选项一样'**
+  String get pluginBuilderOptionDuplicate;
+
+  /// No description provided for @pluginBuilderLineTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 条太长了，最多 {max} 个字'**
+  String pluginBuilderLineTooLong(int n, int max);
+
+  /// No description provided for @pluginBuilderPageNeedsLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天那张用你写好的内容时，这里才看得到'**
+  String get pluginBuilderPageNeedsLines;
+
   /// No description provided for @pluginBuilderAutoIntroLog.
   ///
   /// In zh, this message translates to:
