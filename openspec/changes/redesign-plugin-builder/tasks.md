@@ -50,7 +50,7 @@
 
 - [ ] 8.1 基线：`openspec/design.md` 第 3 节 `/plugins/new`、`/plugins/:id/edit` 两行改成按用途走，第 4c 节加"AI 写好的内容直接看得见的复制"；`openspec/arch.md` 的 `plugins` 一行"模板"改成"用途和例子"；`openspec/prd.md` 能力地图 `plugin` 行加本变更的规格位置。验证：`grep -n "七步" openspec/design.md` 没有结果，`grep -n "redesign-plugin-builder" openspec/prd.md` 有结果
 - [ ] 8.2 其他文档：`docs/agent-architecture.md`（两项自动的能力、建议任务规则）、`docs/architecture.md`（试写接口）、`docs/database.md` 和 `deploy/README.md`（两列、迁移文件）。验证：`grep -n "remove_records" docs/agent-architecture.md`、`grep -n "mine/try" docs/architecture.md`、`grep -n "2026-12-25-plugin-daily-pool" docs/database.md deploy/README.md` 都有结果
-- [ ] 8.3 收尾（执行时逐个任务审查攒下的几处）：AI 写出空的内容按没写出来处理，不出空卡片、不扣点；一条回复已有 3 张卡片时告诉秘书这张没显示、把内容写进回复；AI 写的内容和插件页标题截短时不把 emoji 切成两半；提示怎么记时用第一个写了例句的"记一条"；补上英文原因、特殊字符、周日和跨年汇总等用例。验证：`cd backend && ./node_modules/.bin/vitest run src/plugins src/chat/llm.service.plugins.spec.ts` 通过，新增用例先失败再通过（规格「写出来是空的」「第四张卡片」）
+- [ ] 8.3 收尾（执行时逐个任务审查攒下的几处）：AI 写出空的内容按没写出来处理，不出空卡片、不扣点；试写写完才发现余额不够扣时按点数不够处理；一条回复已有 3 张卡片时告诉秘书这张没显示、把内容写进回复；AI 写的内容和插件页标题截短时不把 emoji 切成两半；提示怎么记时用第一个写了例句的"记一条"；补上英文原因、特殊字符、周日和跨年汇总等用例。验证：`cd backend && ./node_modules/.bin/vitest run src/plugins src/chat/llm.service.plugins.spec.ts` 通过，新增用例先失败再通过（规格「写出来是空的」「第四张卡片」）
 
 ## 9. 整体验证与上线
 
