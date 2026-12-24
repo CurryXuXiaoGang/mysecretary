@@ -66,7 +66,11 @@ class _Saves extends StatelessWidget {
       spacing: 8,
       children: [
         BuilderChips(
-          options: [(true, l.pluginBuilderSavesYes), (false, l.pluginBuilderSavesNo)],
+          options: [
+            (true, l.pluginBuilderSavesYes),
+            // 已经有记录的不能改成不记
+            if (controller.recorded.isEmpty) (false, l.pluginBuilderSavesNo),
+          ],
           selected: saves,
           onSelected: (v) => controller.edit((d) {
             d.hasRecord = v;

@@ -4,19 +4,25 @@ import '../../../../services/api_error.dart';
 import '../../../../services/api_service.dart';
 import 'builder_flow.dart';
 
-/// 一个例子改到什么样了
+/// 一个例子（或正在编辑的插件）改到什么样了
 class _Work {
   _Work(PurposeInfo purpose, String language, ExampleInfo example)
       : exampleId = example.id,
         material = example.sample,
         draft = example.draft.copy(),
         autoFill = AutoFill(purpose, language, example.draft) {
-    autoFill.apply(draft);
+    autoFill!.apply(draft);
   }
+
+  _Work.edit(this.draft)
+      : exampleId = '',
+        material = '',
+        autoFill = null;
 
   final String exampleId;
   final RecipeDraft draft;
-  final AutoFill autoFill;
+  /// 编辑时没有：以前写好的都算用户自己写的，不替他改
+  final AutoFill? autoFill;
   /// 试写时给它的内容
   String material;
   /// 最近一次试写的结果，和当时的要求：要求改了，旧结果就不再用
@@ -25,11 +31,27 @@ class _Work {
 
 /// 新建、编辑一个插件时的状态。界面只读它、调它的方法；每类有哪几步、查什么在 builder_flow.dart
 class BuilderController extends ChangeNotifier {
-  BuilderController(this.info, this.language);
+  BuilderController(this.info, this.language)
+      : pluginId = null,
+        recorded = const [];
+
+  /// 编辑：认得出是哪类用途就从那一类的第 2 步开始，认不出直接打开"更多设置"
+  BuilderController.edit(this.info, this.language, String id, RecipeDraft draft, {required bool hasRecords})
+      : pluginId = id,
+        recorded = hasRecords ? draft.copy().fields : const [] {
+    final kind = purposeOf(draft);
+    _purpose = info.purposes.where((p) => p.kind == kind).firstOrNull;
+    _work = _Work.edit(draft);
+    _step = _steps.first;
+  }
 
   final BuilderInfo info;
-  /// 插件的语言：新建时是界面语言
+  /// 插件的语言：新建时是界面语言，编辑时是插件自己的
   final String language;
+  /// 编辑的是哪个插件；新建是 null
+  final String? pluginId;
+  /// 已经有记录的插件，编辑前要记的几项：不能删、不能改类型，选项只能加
+  final List<RecipeFieldDraft> recorded;
 
   PurposeInfo? _purpose;
   _Work? _work;
@@ -51,7 +73,8 @@ class BuilderController extends ChangeNotifier {
 
   PurposeInfo? get purpose => _purpose;
   RecipeDraft get draft => _work!.draft;
-  List<ExampleInfo> get examples => _purpose!.examples;
+  /// 现成的例子，编辑时没有
+  List<ExampleInfo> get examples => pluginId == null ? _purpose!.examples : const [];
   String get exampleId => _work!.exampleId;
   /// 后端按现在的草稿画出来的样子，进到要画样子的那一步时取；没取到是 null
   List<RecipeScene>? get scenes => _scenes;
@@ -74,10 +97,14 @@ class BuilderController extends ChangeNotifier {
     return (_steps.indexOf(_step!) + 2, _steps.length + 1);
   }
 
-  /// 在开头那一步，再返回就离开这一页
-  bool get atEntry => _step == null;
+  /// 在开头那一步，再返回就离开这一页：新建是第一步，编辑是打开时的那一步
+  bool get atEntry => pluginId == null ? _step == null : !_detour && _step == _steps.first;
 
-  List<StepIssue> get issues => _step == null ? const [] : issuesOf(_step!, draft, info.limits, language);
+  List<StepIssue> get issues =>
+      _step == null ? const [] : issuesOf(_step!, draft, info.limits, language, recorded: recorded);
+
+  /// 这一项已经有记录
+  bool isRecorded(RecipeFieldDraft field) => field.key != null && recorded.any((f) => f.key == field.key);
 
   StepIssue? issueAt(String path) => issues.where((i) => i.path == path).firstOrNull;
 
@@ -145,7 +172,10 @@ class BuilderController extends ChangeNotifier {
     _failure = null;
     notifyListeners();
     try {
-      return await ApiService().createRecipe(draft.toJson());
+      final id = pluginId;
+      if (id == null) return await ApiService().createRecipe(draft.toJson());
+      await ApiService().updateRecipe(id, draft.toJson());
+      return id;
     } catch (e) {
       _explain(e);
     }
@@ -230,7 +260,7 @@ class BuilderController extends ChangeNotifier {
   /// 改草稿都走这里：改完把还归我们管的几处代填一遍
   void edit(void Function(RecipeDraft draft) change) {
     change(draft);
-    _work!.autoFill.apply(draft);
+    _work!.autoFill?.apply(draft);
     notifyListeners();
   }
 }

@@ -388,16 +388,6 @@ class ApiService implements BillingApi {
     return (resp.data as Map<String, dynamic>)['text'] as String;
   }
 
-  /// 预览自建插件（不调模型、不写库）
-  Future<RecipePreview> previewRecipe(Map<String, dynamic> draft) async {
-    try {
-      final resp = await _dio.post('/plugins/mine/preview', data: draft);
-      return RecipePreview.fromJson(resp.data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      throw _recipeError(e);
-    }
-  }
-
   /// 新建自建插件（同时自动装上）
   Future<String> createRecipe(Map<String, dynamic> draft) async {
     try {

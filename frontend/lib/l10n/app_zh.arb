@@ -755,6 +755,7 @@
   "pluginBuilderWhenTooLong": "有一项以前写的\"什么时候用\"太长了，改一下\"你会怎么说\"就好",
   "pluginBuilderTooFewOptions": "至少写两个选项",
   "pluginBuilderOptionDuplicate": "有两个选项一样",
+  "pluginBuilderOptionLocked": "已经有记录，原来的选项不能删改，只能加",
   "pluginBuilderLineTooLong": "第 {n} 条太长了，最多 {max} 个字",
   "@pluginBuilderLineTooLong": {
     "placeholders": {

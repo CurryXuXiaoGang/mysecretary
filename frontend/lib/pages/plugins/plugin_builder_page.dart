@@ -8,6 +8,7 @@ import '../../providers/language_provider.dart';
 import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_error.dart';
+import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/builder/builder_controller.dart';
 import 'widgets/builder/builder_flow.dart';
@@ -33,6 +34,8 @@ class PluginBuilderPage extends ConsumerStatefulWidget {
 
 class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
   BuilderController? _controller;
+  /// 编辑时取不到这个插件的原因
+  String? _loadError;
 
   @override
   void dispose() {
@@ -50,19 +53,73 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
       error: (e, _) => _message(l, Text(errorMessageOf(e))),
       data: (info) {
         if (!info.canCreate) return _message(l, Text(l.pluginBuilderCantCreate));
-        final controller = _controller ??= _start(info);
+        final controller = _controller ??= _new(info);
+        if (controller == null) {
+          if (_loadError != null) return _message(l, _retry(l));
+          _loadExisting(info);
+          return _message(l, const CircularProgressIndicator());
+        }
         return ListenableBuilder(listenable: controller, builder: (_, __) => _page(l, controller));
       },
     );
   }
 
-  BuilderController _start(BuilderInfo info) => BuilderController(info, ref.read(languageProvider).code);
+  String get _uiLanguage => ref.read(languageProvider).code;
+
+  /// 新建马上能开始；编辑要先取回这个插件现在的内容
+  BuilderController? _new(BuilderInfo info) =>
+      widget.pluginId == null ? BuilderController(info, _uiLanguage) : null;
+
+  bool _loading = false;
+
+  Future<void> _loadExisting(BuilderInfo info) async {
+    if (_loading) return;
+    _loading = true;
+    BuilderController? controller;
+    String? error;
+    try {
+      final saved = await ApiService().getRecipe(widget.pluginId!);
+      controller = BuilderController.edit(
+        info,
+        saved.package['language'] as String? ?? _uiLanguage,
+        widget.pluginId!,
+        RecipeDraft.fromJson(saved.package),
+        hasRecords: saved.hasRecords,
+      );
+    } catch (e) {
+      error = errorMessageOf(e);
+    }
+    _loading = false;
+    if (!mounted) return controller?.dispose();
+    setState(() {
+      _controller = controller;
+      _loadError = error;
+    });
+  }
+
+  Widget _retry(AppLocalizations l) => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          Text(_loadError!, style: AppText.body),
+          OutlinedButton(
+            onPressed: () => setState(() => _loadError = null),
+            child: Text(l.commonRetry),
+          ),
+        ],
+      );
 
   Future<void> _save(BuilderController c) async {
     final id = await c.save();
     if (id == null || !mounted) return;
     await ref.read(pluginsProvider.notifier).load();
-    if (mounted) context.pushReplacement('/plugins/$id');
+    if (!mounted) return;
+    // 编辑是从详情页或列表进来的，回去，true 让那一页重新取内容；没有上一页就直接去详情页
+    if (widget.pluginId != null && context.canPop()) {
+      context.pop(true);
+    } else {
+      context.pushReplacement('/plugins/$id');
+    }
   }
 
   Widget _message(AppLocalizations l, Widget child) => Scaffold(
@@ -148,7 +205,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!isMore) ...[
+                if (!isMore && !c.atEntry) ...[
                   Expanded(
                     child: OutlinedButton(onPressed: c.saving ? null : c.back, child: Text(l.pluginBuilderPrev)),
                   ),

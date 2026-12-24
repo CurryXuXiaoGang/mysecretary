@@ -1661,6 +1661,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderOptionDuplicate => 'Two options are the same';
 
   @override
+  String get pluginBuilderOptionLocked =>
+      'It already has records, so you can only add options';
+
+  @override
   String pluginBuilderLineTooLong(int n, int max) {
     return 'Line $n is too long: $max characters at most';
   }

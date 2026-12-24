@@ -102,6 +102,7 @@ class _FieldCardState extends State<_FieldCard> {
   Widget _editor(AppLocalizations l) {
     final limits = c.info.limits;
     void edit(void Function(RecipeFieldDraft f) change) => c.edit((d) => change(d.fields[widget.index]));
+    final locked = c.isRecorded(_field);
     final optionSeparator = c.language == 'zh' ? '，' : ', ';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,7 +121,7 @@ class _FieldCardState extends State<_FieldCard> {
                 onChanged: (v) => edit((f) => f.label = v),
               ),
             ),
-            if (c.draft.fields.length > 1)
+            if (c.draft.fields.length > 1 && !locked)
               IconButton(
                 key: ValueKey('field-${widget.index}-remove'),
                 tooltip: l.pluginDelete,
@@ -133,11 +134,11 @@ class _FieldCardState extends State<_FieldCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 12,
           children: [
-            _menu(
+            _menu<RecipeFieldType>(
               key: 'field-${widget.index}-type',
               value: _field.type,
               items: [for (final t in RecipeFieldType.values) (t, _typeName(l, t))],
-              onChanged: (t) => edit((f) => f.type = t),
+              onChanged: locked ? null : (t) => edit((f) => f.type = t),
             ),
             if (_field.type == RecipeFieldType.number) ...[
               Expanded(
@@ -177,7 +178,7 @@ class _FieldCardState extends State<_FieldCard> {
     required String key,
     required T value,
     required List<(T, String)> items,
-    required ValueChanged<T> onChanged,
+    required ValueChanged<T>? onChanged,
   }) =>
       DropdownButton<T>(
         key: ValueKey(key),
@@ -185,7 +186,7 @@ class _FieldCardState extends State<_FieldCard> {
         underline: const SizedBox.shrink(),
         style: AppText.caption.copyWith(color: context.colors.textPrimary),
         items: [for (final (v, label) in items) DropdownMenuItem(value: v, child: Text(label))],
-        onChanged: (v) => onChanged(v as T),
+        onChanged: onChanged == null ? null : (v) => onChanged(v as T),
       );
 }
 

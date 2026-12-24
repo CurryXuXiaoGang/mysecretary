@@ -24,6 +24,7 @@ String issueText(AppLocalizations l, StepIssue issue) {
     BuilderProblem.tooManyOptions => l.pluginBuilderTooManyOptions(max),
     BuilderProblem.optionTooLong => l.pluginBuilderOptionTooLong(max),
     BuilderProblem.optionDuplicate => l.pluginBuilderOptionDuplicate,
+    BuilderProblem.optionLocked => l.pluginBuilderOptionLocked,
     BuilderProblem.tooManyLines => l.pluginBuilderTooManyPool(max),
     BuilderProblem.lineTooLong => l.pluginBuilderLineTooLong(int.parse(issue.path.split('.').last) + 1, max),
     BuilderProblem.pagePool => l.pluginBuilderPageNeedsLines,

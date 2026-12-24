@@ -697,6 +697,7 @@
   "pluginBuilderWhenTooLong": "One \"when to use it\" from before is too long. Change what you'll say and it will be rewritten",
   "pluginBuilderTooFewOptions": "Write at least two options",
   "pluginBuilderOptionDuplicate": "Two options are the same",
+  "pluginBuilderOptionLocked": "It already has records, so you can only add options",
   "pluginBuilderLineTooLong": "Line {n} is too long: {max} characters at most",
   "pluginBuilderPageNeedsLines": "You can only see your lines here when the daily card uses them",
   "pluginBuilderAutoIntroLog": "Say it and your {item} is saved",

@@ -2990,6 +2990,12 @@ abstract class AppLocalizations {
   /// **'有两个选项一样'**
   String get pluginBuilderOptionDuplicate;
 
+  /// No description provided for @pluginBuilderOptionLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已经有记录，原来的选项不能删改，只能加'**
+  String get pluginBuilderOptionLocked;
+
   /// No description provided for @pluginBuilderLineTooLong.
   ///
   /// In zh, this message translates to:

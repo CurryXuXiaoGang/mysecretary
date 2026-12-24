@@ -1,4 +1,3 @@
-import '../models/plugin.dart';
 import '../models/plugin_page.dart';
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
@@ -273,28 +272,7 @@ class RecipeDraft {
   }
 }
 
-// ─── Info 和 Preview 模型 ─────────────────────────────────────────────────────
-
-class RecipeTemplateInfo {
-  final String id;
-  final String title;
-  final String description;
-  final RecipeDraft draft;
-
-  const RecipeTemplateInfo({
-    required this.id,
-    required this.title,
-    required this.description,
-    required this.draft,
-  });
-
-  factory RecipeTemplateInfo.fromJson(Map<String, dynamic> json) => RecipeTemplateInfo(
-        id:          json['id']          as String,
-        title:       json['title']       as String,
-        description: json['description'] as String,
-        draft:       RecipeDraft.fromJson(json['draft'] as Map<String, dynamic>),
-      );
-}
+// ─── 新建插件要的信息 ─────────────────────────────────────────────────────
 
 /// 用途：每一类有哪几步写在 App 里（builder_flow.dart），所以 App 认得的才显示
 enum PurposeKind {
@@ -362,14 +340,12 @@ class PurposeInfo {
 class BuilderInfo {
   final bool canCreate;
   final List<PurposeInfo> purposes;
-  final List<RecipeTemplateInfo> templates;
   final List<String> colors;
   final Map<String, int> limits;
 
   const BuilderInfo({
     required this.canCreate,
     this.purposes = const [],
-    this.templates = const [],
     required this.colors,
     required this.limits,
   });
@@ -395,29 +371,6 @@ class RecipeIssueInfo {
   factory RecipeIssueInfo.fromJson(Map<String, dynamic> json) => RecipeIssueInfo(
         path:   json['path']   as String,
         reason: json['reason'] as String,
-      );
-}
-
-class RecipePreview {
-  final PluginDetail detail;
-  final PluginPageSpec page;
-  final PluginChatCard? dailyCard;
-  final List<String> examples;
-
-  const RecipePreview({
-    required this.detail,
-    required this.page,
-    required this.dailyCard,
-    required this.examples,
-  });
-
-  factory RecipePreview.fromJson(Map<String, dynamic> json) => RecipePreview(
-        detail:    PluginDetail.fromJson(json['detail'] as Map<String, dynamic>),
-        page:      PluginPageSpec.fromJson(json['page'] as Map<String, dynamic>),
-        dailyCard: json['dailyCard'] != null
-                       ? PluginChatCard.fromJson(json['dailyCard'] as Map<String, dynamic>)
-                       : null,
-        examples: (json['examples'] as List<dynamic>).map((e) => e as String).toList(),
       );
 }
 

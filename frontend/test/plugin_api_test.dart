@@ -207,48 +207,6 @@ void main() {
     expect(info.colors.length,          2);
   });
 
-  // ─── previewRecipe ───────────────────────────────────────────────────────────
-
-  test('previewRecipe：POST /plugins/mine/preview，返回 RecipePreview', () async {
-    http.body = {
-      'detail': {
-        'id': 'u-preview0', 'name': '测试插件', 'intro': '…',
-        'icon': {'glyph': '测', 'color': '#7C3AED'},
-        'needsAccount': false, 'hasDailyCard': false, 'installed': true, 'mine': true,
-        'description': '测试说明', 'dataLocation': '账号里', 'willDo': [], 'cannotDo': [],
-      },
-      'page':      {'title': '测试', 'blocks': []},
-      'dailyCard': null,
-      'examples':  ['记录一下'],
-    };
-    final preview = await ApiService().previewRecipe({
-      'name': '测试插件', 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '…', 'abilities': [],
-    });
-    expect(http.requests.single.method,         'POST');
-    expect(http.requests.single.path,           '/plugins/mine/preview');
-    expect(preview.detail.summary.name,         '测试插件');
-    expect(preview.detail.summary.mine,         isTrue);
-    expect(preview.examples,                    ['记录一下']);
-    expect(preview.dailyCard,                   isNull);
-  });
-
-  test('previewRecipe 400 时抛 RecipeInvalidException，issues 解析正确', () async {
-    http.statusOf = (_) => 400;
-    http.body = {
-      'message': '名字太长',
-      'issues':  [{'path': 'name', 'reason': '名字要 1–12 个字符'}],
-    };
-    await expectLater(
-      ApiService().previewRecipe({
-        'name': '名' * 13, 'icon': {'glyph': '测', 'color': '#7C3AED'}, 'intro': '',
-      }),
-      throwsA(isA<RecipeInvalidException>()
-          .having((e) => e.issues.length,       'issues.length', 1)
-          .having((e) => e.issues.first.path,   'path',          'name')
-          .having((e) => e.issues.first.reason, 'reason',        '名字要 1–12 个字符')),
-    );
-  });
-
   // ─── previewScenes 和 tryRecipe ─────────────────────────────────────────────
 
   test('previewScenes：POST /plugins/mine/preview，返回按场合排好的样子', () async {

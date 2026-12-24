@@ -191,6 +191,27 @@ void main() {
     });
   });
 
+  group('有记录时', () {
+    test('原来的选项少了一个或改了：不对；只加没有问题；新加的项不管', () {
+      final before = [
+        RecipeFieldDraft(key: 'f1', label: '花在哪', type: RecipeFieldType.choice, options: ['吃饭', '交通']),
+      ];
+      List<String> check(List<String> options) => issuesOf(
+            BuilderStep.logSetup,
+            draftOf(PurposeKind.log, 'water')
+              ..fields = [
+                RecipeFieldDraft(key: 'f1', label: '花在哪', type: RecipeFieldType.choice, options: options),
+                RecipeFieldDraft(label: '和谁', type: RecipeFieldType.choice, options: ['家人', '同事']),
+              ],
+            info.limits, 'zh',
+            recorded: before,
+          ).map((i) => '${i.path} ${i.problem.name}').toList();
+      expect(check(['吃饭', '交通', '看病']), isEmpty);
+      expect(check(['交通', '吃饭']), isEmpty);
+      expect(check(['吃饭', '看病']), ['record.fields.0.options optionLocked']);
+    });
+  });
+
   group('按 path 找到能改的那一步', () {
     BuilderStep? go(PurposeKind? kind, String path) => stepForPath(kind, path);
 

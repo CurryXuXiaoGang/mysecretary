@@ -1545,6 +1545,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderOptionDuplicate => '有两个选项一样';
 
   @override
+  String get pluginBuilderOptionLocked => '已经有记录，原来的选项不能删改，只能加';
+
+  @override
   String pluginBuilderLineTooLong(int n, int max) {
     return '第 $n 条太长了，最多 $max 个字';
   }

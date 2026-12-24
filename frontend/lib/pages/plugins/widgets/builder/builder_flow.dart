@@ -82,6 +82,8 @@ enum BuilderProblem {
   tooManyOptions,
   optionTooLong,
   optionDuplicate,
+  /// 已经有记录，原来的选项被删改了
+  optionLocked,
   tooManyLines,
   lineTooLong,
   tooManyAbilities,
@@ -99,9 +101,16 @@ class StepIssue {
   final int? max;
 }
 
-/// 这一步的全部问题；没有问题才能点下一步。上限从 GET /plugins/builder 来，language 是插件的语言
-List<StepIssue> issuesOf(BuilderStep step, RecipeDraft draft, Map<String, int> limits, String language) {
-  final check = _Checker(draft, limits, language);
+/// 这一步的全部问题；没有问题才能点下一步。上限从 GET /plugins/builder 来，language 是插件的语言；
+/// recorded 是已经有记录的插件编辑前要记的几项，那几项的选项只能加
+List<StepIssue> issuesOf(
+  BuilderStep step,
+  RecipeDraft draft,
+  Map<String, int> limits,
+  String language, {
+  List<RecipeFieldDraft> recorded = const [],
+}) {
+  final check = _Checker(draft, limits, language, recorded);
   switch (step) {
     case BuilderStep.logSetup:
       check
@@ -135,11 +144,12 @@ List<StepIssue> issuesOf(BuilderStep step, RecipeDraft draft, Map<String, int> l
 }
 
 class _Checker {
-  _Checker(this.d, this.limits, this.language);
+  _Checker(this.d, this.limits, this.language, this.recorded);
 
   final RecipeDraft d;
   final Map<String, int> limits;
   final String language;
+  final List<RecipeFieldDraft> recorded;
   final List<StepIssue> issues = [];
 
   void _missing(String path, BuilderProblem problem) => issues.add(StepIssue(path, problem, missing: true));
@@ -179,7 +189,14 @@ class _Checker {
       if (f.type == RecipeFieldType.number && _over(f.unit.trim().length, 'unit')) {
         _wrong('$path.unit', BuilderProblem.tooLong, limits['unit']);
       }
-      if (f.type == RecipeFieldType.choice) _options('$path.options', f.options);
+      if (f.type == RecipeFieldType.choice) {
+        final before = recorded.where((r) => f.key != null && r.key == f.key).firstOrNull?.options ?? const [];
+        if (before.every(f.options.contains)) {
+          _options('$path.options', f.options);
+        } else {
+          _wrong('$path.options', BuilderProblem.optionLocked);
+        }
+      }
     }
   }
 

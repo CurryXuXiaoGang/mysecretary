@@ -805,4 +805,174 @@ void main() {
       expect(enabled(tester, '改好了'), isTrue, reason: '点开看到的自动换回记过的内容');
     });
   });
+
+  group('编辑', () {
+    Map<String, dynamic> packageOf(PurposeKind kind, {Map<String, dynamic> change = const {}}) => {
+          'version': 1, 'language': 'zh',
+          ...builderInfo().purposes.firstWhere((p) => p.kind == kind).examples.first.draft.toJson(),
+          ...change,
+        };
+
+    /// 打开编辑页；package 是 GET /plugins/mine/:id 给的插件包
+    Future<FakeHttp> open(
+      WidgetTester tester,
+      Map<String, dynamic> package, {
+      bool hasRecords = false,
+      String language = 'zh',
+      int Function(String path)? statusOf,
+    }) =>
+        pumpBuilder(
+          tester,
+          pluginId: 'u-abc12345',
+          language: language,
+          statusOf: statusOf,
+          answer: (method, path) => method == 'GET' && path == '/plugins/mine/u-abc12345'
+              ? {'id': 'u-abc12345', 'package': package, 'needsFix': false, 'hasRecords': hasRecords}
+              : null,
+        );
+
+    Map<String, dynamic> sentOf(FakeHttp http) =>
+        http.requests.lastWhere((r) => r.method == 'PUT').data as Map<String, dynamic>;
+
+    testWidgets('Scenario 按用途打开：从第 2 步开始，全都填好；不显示例子；在这一步返回就离开', (tester) async {
+      await open(tester, packageOf(PurposeKind.log));
+      expect(find.text('2/5'), findsOneWidget);
+      expect(textOf(tester, '名字'), '喝水记录');
+      expect(find.text('杯数'), findsOneWidget);
+      expect(find.text('点一个现成的，改改就行'), findsNothing);
+      expect(find.text('上一步'), findsNothing);
+      await tapText(tester, '下一步');
+      expect([textOf(tester, '记的时候'), textOf(tester, '问的时候')], ['刚喝了两杯水', '这周喝了多少水']);
+      await tapText(tester, '上一步');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('OPEN'), findsOneWidget);
+    });
+
+    testWidgets('改完保存：发到这个插件，改过名字图标不跟着变，回到来的那一页', (tester) async {
+      final plugins = FakePlugins();
+      final http = await pumpBuilder(
+        tester, pluginId: 'u-abc12345', plugins: plugins,
+        answer: (method, path) => method == 'GET' && path == '/plugins/mine/u-abc12345'
+            ? {'id': 'u-abc12345', 'package': packageOf(PurposeKind.log), 'needsFix': false, 'hasRecords': false}
+            : null,
+      );
+      await type(tester, '名字', '多喝水');
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
+      final loadsBefore = plugins.loads;
+      await tapText(tester, '保存');
+      final put = http.requests.lastWhere((r) => r.method == 'PUT');
+      expect(put.path, '/plugins/mine/u-abc12345');
+      expect((put.data as Map)['name'], '多喝水');
+      expect(((put.data as Map)['icon'] as Map)['glyph'], '水');
+      expect(plugins.loads, loadsBefore + 1);
+      expect(find.text('OPEN'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 混着搭过的插件：直接打开更多设置，内容都在；返回就离开', (tester) async {
+      await open(tester, packageOf(PurposeKind.log, change: {'daily': {'source': 'model', 'prompt': '写一句提醒喝水的话'}}));
+      expect(find.text('更多设置'), findsOneWidget);
+      expect(textOf(tester, '名字'), '喝水记录');
+      expect(find.text('写一句提醒喝水的话'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ability-0-example')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('OPEN'), findsOneWidget);
+    });
+
+    testWidgets('以前写过的"秘书什么时候用"：没碰的原样发回去，改了说法的那项不带', (tester) async {
+      final package = packageOf(PurposeKind.log);
+      package['abilities'] = [
+        {'action': 'add_record', 'when': '用户说喝了水时', 'example': '刚喝了两杯水'},
+        {'action': 'show_recent', 'when': '用户问最近喝了多少水时'},
+      ];
+      final http = await open(tester, package);
+      await tapText(tester, '下一步');
+      expect(enabled(tester, '下一步'), isTrue, reason: '旧插件没有例句也能过');
+      await type(tester, '记的时候', '喝了一杯水');
+      await tapText(tester, '下一步');
+      await tapText(tester, '下一步');
+      await tapText(tester, '保存');
+      expect(sentOf(http)['abilities'], [
+        {'action': 'add_record', 'example': '喝了一杯水'},
+        {'action': 'show_recent', 'when': '用户问最近喝了多少水时'},
+      ]);
+    });
+
+    testWidgets('Scenario 有记录时不能删字段：已有的项不能删、不能改类型、选项只能加；能改名字、加新的', (tester) async {
+      final package = {
+        ...packageOf(PurposeKind.log),
+        ...exampleOf(PurposeKind.log, 'spending').draft.toJson(),
+      };
+      (package['record'] as Map)['fields'] = [
+        for (final (i, f) in ((package['record'] as Map)['fields'] as List).indexed) {...f as Map<String, dynamic>, 'key': 'f${i + 1}'},
+      ];
+      final http = await open(tester, package, hasRecords: true);
+      await tapText(tester, '金额');
+      expect(find.byKey(const ValueKey('field-0-remove')), findsNothing);
+      expect(tester.widget<DropdownButton<RecipeFieldType>>(find.byKey(const ValueKey('field-0-type'))).onChanged, isNull);
+      await tapText(tester, '花在哪');
+      final options = find.byKey(const ValueKey('field-1-options'));
+      await tester.enterText(options, '吃饭，交通');
+      await tester.pumpAndSettle();
+      expect(find.text('已经有记录，原来的选项不能删改，只能加'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      await tester.enterText(options, '吃饭，交通，购物，其他，看病');
+      await tester.pumpAndSettle();
+      await tapText(tester, '＋ 再记一项（最多 6 项）');
+      expect(find.byKey(const ValueKey('field-3-remove')), findsOneWidget, reason: '新加的还能删');
+      await tester.enterText(find.byKey(const ValueKey('field-3-label')), '和谁');
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
+      await tapText(tester, '保存');
+      final fields = (sentOf(http)['record'] as Map)['fields'] as List;
+      expect(fields.map((f) => (f as Map)['key']), ['f1', 'f2', 'f3', null]);
+      expect((fields[1] as Map)['options'], hasLength(5));
+    });
+
+    testWidgets('有记录时在更多设置里也不能改成不记', (tester) async {
+      await open(tester, packageOf(PurposeKind.log, change: {'daily': {'source': 'model', 'prompt': '写一句'}}), hasRecords: true);
+      expect(find.text('不记东西'), findsNothing);
+    });
+
+    testWidgets('存着的内容超过现在的数量上限：按钮上方说清楚是哪里超了，删到够为止', (tester) async {
+      final package = packageOf(PurposeKind.log);
+      (package['record'] as Map)['fields'] = [for (var i = 1; i <= 7; i++) {'label': '第$i项', 'type': 'text'}];
+      await open(tester, package);
+      expect(find.text('每次最多记 6 项'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      await tapText(tester, '第7项');
+      await tester.tap(find.byKey(const ValueKey('field-6-remove')));
+      await tester.pumpAndSettle();
+      expect(find.text('每次最多记 6 项'), findsNothing);
+      expect(enabled(tester, '下一步'), isTrue);
+    });
+
+    testWidgets('插件是中文的，界面是英文：上限和图标的规则按插件的语言', (tester) async {
+      await open(tester, packageOf(PurposeKind.log), language: 'en');
+      await tapText(tester, 'Edit');
+      expect(find.text('9/30'), findsOneWidget);
+      expect(enabled(tester, 'Next'), isTrue);
+    });
+
+    testWidgets('取不到这个插件：说明原因，能重试', (tester) async {
+      var broken = true;
+      final http = await pumpBuilder(
+        tester, pluginId: 'u-abc12345',
+        statusOf: (path) => broken && path == '/plugins/mine/u-abc12345' ? 500 : 200,
+        answer: (method, path) => path != '/plugins/mine/u-abc12345' ? null : broken
+            ? {'message': '服务器开小差了'}
+            : {'id': 'u-abc12345', 'package': packageOf(PurposeKind.log), 'needsFix': false, 'hasRecords': false},
+      );
+      expect(find.text('服务器开小差了'), findsOneWidget);
+      broken = false;
+      await tapText(tester, '重试');
+      expect(textOf(tester, '名字'), '喝水记录');
+      expect(http.requests.where((r) => r.path == '/plugins/mine/u-abc12345'), hasLength(2));
+    });
+  });
 }
