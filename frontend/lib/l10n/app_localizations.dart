@@ -2414,6 +2414,108 @@ abstract class AppLocalizations {
   /// **'改好了'**
   String get pluginBuilderDone;
 
+  /// No description provided for @pluginBuilderExamplesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点一个现成的，改改就行'**
+  String get pluginBuilderExamplesHint;
+
+  /// No description provided for @pluginBuilderReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标、颜色、简介已经配好'**
+  String get pluginBuilderReady;
+
+  /// No description provided for @pluginBuilderChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'改'**
+  String get pluginBuilderChange;
+
+  /// No description provided for @pluginBuilderCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get pluginBuilderCollapse;
+
+  /// No description provided for @pluginBuilderFieldsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次记什么'**
+  String get pluginBuilderFieldsTitle;
+
+  /// No description provided for @pluginBuilderFieldHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：个数'**
+  String get pluginBuilderFieldHint;
+
+  /// No description provided for @pluginBuilderUnitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'单位，可以不写'**
+  String get pluginBuilderUnitHint;
+
+  /// No description provided for @pluginBuilderOptionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选项，用逗号分开'**
+  String get pluginBuilderOptionsHint;
+
+  /// No description provided for @pluginBuilderAggSum.
+  ///
+  /// In zh, this message translates to:
+  /// **'加起来'**
+  String get pluginBuilderAggSum;
+
+  /// No description provided for @pluginBuilderAggLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'只看最近一次'**
+  String get pluginBuilderAggLatest;
+
+  /// No description provided for @pluginBuilderAddItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再记一项（最多 {max} 项）'**
+  String pluginBuilderAddItem(int max);
+
+  /// No description provided for @pluginBuilderTalkTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你会怎么跟秘书说？'**
+  String get pluginBuilderTalkTitle;
+
+  /// No description provided for @pluginBuilderSaySave.
+  ///
+  /// In zh, this message translates to:
+  /// **'记的时候'**
+  String get pluginBuilderSaySave;
+
+  /// No description provided for @pluginBuilderSayAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'问的时候'**
+  String get pluginBuilderSayAsk;
+
+  /// No description provided for @pluginBuilderTalkHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'替你写好了，改成你平时的说法就行。说类似的话它也听得懂'**
+  String get pluginBuilderTalkHint;
+
+  /// No description provided for @pluginBuilderGlanceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天要不要看一眼？'**
+  String get pluginBuilderGlanceTitle;
+
+  /// No description provided for @pluginBuilderGlance.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天第一次打开聊天时，告诉我昨天和这周的数'**
+  String get pluginBuilderGlance;
+
   /// No description provided for @pluginBuilderCantCreate.
   ///
   /// In zh, this message translates to:

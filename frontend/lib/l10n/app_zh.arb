@@ -601,6 +601,28 @@
   "pluginBuilderResultTitle": "建好以后是这样",
   "pluginBuilderMore": "更多设置",
   "pluginBuilderDone": "改好了",
+  "pluginBuilderExamplesHint": "点一个现成的，改改就行",
+  "pluginBuilderReady": "图标、颜色、简介已经配好",
+  "pluginBuilderChange": "改",
+  "pluginBuilderCollapse": "收起",
+  "pluginBuilderFieldsTitle": "每次记什么",
+  "pluginBuilderFieldHint": "比如：个数",
+  "pluginBuilderUnitHint": "单位，可以不写",
+  "pluginBuilderOptionsHint": "选项，用逗号分开",
+  "pluginBuilderAggSum": "加起来",
+  "pluginBuilderAggLatest": "只看最近一次",
+  "pluginBuilderAddItem": "＋ 再记一项（最多 {max} 项）",
+  "@pluginBuilderAddItem": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderTalkTitle": "你会怎么跟秘书说？",
+  "pluginBuilderSaySave": "记的时候",
+  "pluginBuilderSayAsk": "问的时候",
+  "pluginBuilderTalkHint": "替你写好了，改成你平时的说法就行。说类似的话它也听得懂",
+  "pluginBuilderGlanceTitle": "每天要不要看一眼？",
+  "pluginBuilderGlance": "每天第一次打开聊天时，告诉我昨天和这周的数",
   "pluginBuilderCantCreate": "你还不能新建插件",
   "pluginBuilderMissing": "还差：{items}",
   "@pluginBuilderMissing": {

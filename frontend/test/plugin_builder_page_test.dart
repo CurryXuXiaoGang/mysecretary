@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
+import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'support/builder_fixtures.dart';
 import 'support/builder_host.dart';
 
@@ -87,6 +89,195 @@ void main() {
       expect(find.text('3/4'), findsOneWidget);
       expect(enabled(tester, '下一步'), isFalse);
       expect(find.text('还差：至少写一条内容'), findsOneWidget);
+    });
+  });
+
+  group('返回第一步', () {
+    testWidgets('再选同一类，填过的还在；选另一类再选回来，从头开始', (tester) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '记东西，回头看');
+      await type(tester, '名字', '多喝水');
+      await tapText(tester, '上一步');
+      await tapText(tester, '记东西，回头看');
+      expect(textOf(tester, '名字'), '多喝水');
+      await tapText(tester, '上一步');
+      await tapText(tester, '先存着，回头再安排');
+      await tapText(tester, '上一步');
+      await tapText(tester, '记东西，回头看');
+      expect(textOf(tester, '名字'), '喝水记录');
+    });
+  });
+
+  group('记东西：第 2 步', () {
+    Future<void> open(WidgetTester tester, [String? example]) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '记东西，回头看');
+      if (example != null) await tapText(tester, example);
+    }
+
+    testWidgets('Scenario 点一个现成的例子：名字、要记的、第 3 步的两句话都填好', (tester) async {
+      await open(tester, '体重');
+      await tapText(tester, '喝水');
+      expect(textOf(tester, '名字'), '喝水记录');
+      expect(find.text('杯数'), findsOneWidget);
+      expect(find.text('数字 · 杯'), findsOneWidget);
+      expect(find.text('加起来'), findsOneWidget);
+      await tapText(tester, '下一步');
+      expect(textOf(tester, '记的时候'), '刚喝了两杯水');
+      expect(textOf(tester, '问的时候'), '这周喝了多少水');
+    });
+
+    testWidgets('在例子之间切换，各自改过的都还在', (tester) async {
+      await open(tester);
+      await type(tester, '名字', '多喝水');
+      await tapText(tester, '记账');
+      expect(textOf(tester, '名字'), '记账本');
+      expect(find.text('数字 · 元'), findsOneWidget);
+      expect(find.text('选项 · 吃饭、交通、购物、其他'), findsOneWidget);
+      await tapText(tester, '喝水');
+      expect(textOf(tester, '名字'), '多喝水');
+    });
+
+    testWidgets('图标、颜色、简介收成一行"已经配好"，点"改"才展开', (tester) async {
+      await open(tester);
+      expect(find.text('喝水，说一句就记下'), findsOneWidget);
+      expect(find.text('图标、颜色、简介已经配好'), findsOneWidget);
+      expect(find.byType(ColorDots), findsNothing);
+      await tapText(tester, '改');
+      expect(find.byType(ColorDots), findsOneWidget);
+      expect(textOf(tester, '一句话简介'), '喝水，说一句就记下');
+      expect(textOf(tester, '图标上的字'), '水');
+      await tester.tap(find.byType(ColorDots));
+      await tapText(tester, '收起');
+      expect(find.byType(ColorDots), findsNothing);
+    });
+
+    testWidgets('清空了简介或图标：那一行自己展开，按钮上方写还差什么', (tester) async {
+      await open(tester);
+      await tapText(tester, '改');
+      await type(tester, '一句话简介', '');
+      await tapText(tester, '收起');
+      expect(find.text('还差：写一句简介'), findsOneWidget);
+      expect(textOf(tester, '一句话简介'), '', reason: '没填好就不收起');
+    });
+
+    testWidgets('Scenario 输入时提示超长：第 13 个字当场标红，下一步点不了', (tester) async {
+      await open(tester);
+      await type(tester, '名字', '一二三四五六七八九十一二三');
+      expect(find.text('最多 12 个字'), findsOneWidget);
+      expect(find.text('13/12'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      expect(find.textContaining('还差'), findsNothing);
+    });
+
+    testWidgets('Scenario 只写了名字和一项：图标是"俯"，别的都写好了，能一路点到最后一步', (tester) async {
+      await open(tester, '自己定');
+      expect(find.text('还差：写一下名字、写一下每次记什么'), findsOneWidget);
+      await type(tester, '名字', '俯卧撑');
+      await tester.enterText(find.byKey(const ValueKey('field-0-label')), '个数');
+      await tester.pumpAndSettle();
+      await choose(tester, 'field-0-type', '数字');
+      await tester.enterText(find.byKey(const ValueKey('field-0-unit')), '个');
+      await tester.pumpAndSettle();
+      expect(tester.widget<PluginIconView>(find.byType(PluginIconView)).icon.glyph, '俯');
+      expect(find.text('说一句，就记下个数'), findsOneWidget);
+      for (final progress in ['3/5', '4/5', '5/5']) {
+        await tapText(tester, '下一步');
+        expect(find.text(progress), findsOneWidget);
+      }
+    });
+
+    testWidgets('加一项、删一项；到 6 项就不能再加；两项重名当场标红', (tester) async {
+      await open(tester);
+      await tapText(tester, '＋ 再记一项（最多 6 项）');
+      await tester.enterText(find.byKey(const ValueKey('field-1-label')), '杯数');
+      await tester.pumpAndSettle();
+      expect(find.text('和别的重名了'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      await tester.enterText(find.byKey(const ValueKey('field-1-label')), '备注');
+      await tester.pumpAndSettle();
+      expect(enabled(tester, '下一步'), isTrue);
+      for (var i = 2; i < 6; i++) {
+        await tapText(tester, '＋ 再记一项（最多 6 项）');
+      }
+      expect(find.text('＋ 再记一项（最多 6 项）'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('field-5-remove')));
+      await tester.pumpAndSettle();
+      expect(find.text('＋ 再记一项（最多 6 项）'), findsOneWidget);
+    });
+
+    testWidgets('收起的一行整行好点，点了展开；"×"读屏念得出"删除"', (tester) async {
+      await open(tester, '记账');
+      final note = find.ancestor(of: find.text('备注'), matching: find.byType(InkWell)).first;
+      expect(tester.getSize(note).height, greaterThanOrEqualTo(40), reason: '没有下拉菜单的一行也要够高');
+      await tester.tap(note);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('field-2-label')), findsOneWidget);
+      expect(find.byTooltip('删除'), findsOneWidget);
+    });
+
+    testWidgets('只剩一项时不能删；数字能改成只看最近一次', (tester) async {
+      await open(tester);
+      expect(find.byKey(const ValueKey('field-0-remove')), findsNothing);
+      await choose(tester, 'field-0-agg', '只看最近一次');
+      expect(find.text('只看最近一次'), findsOneWidget);
+    });
+
+    testWidgets('选项用逗号分开写；太少、重复当场说', (tester) async {
+      await open(tester, '记账');
+      await tapText(tester, '花在哪');
+      final options = find.byKey(const ValueKey('field-1-options'));
+      await tester.ensureVisible(options);
+      expect(tester.widget<TextField>(options).controller!.text, '吃饭，交通，购物，其他');
+      await tester.enterText(options, '吃饭');
+      await tester.pumpAndSettle();
+      expect(find.text('至少写两个选项'), findsOneWidget);
+      await tester.enterText(options, '吃饭，吃饭');
+      await tester.pumpAndSettle();
+      expect(find.text('有两个选项一样'), findsOneWidget);
+      await tester.enterText(options, '吃饭、交通,打车');
+      await tester.pumpAndSettle();
+      expect(enabled(tester, '下一步'), isTrue);
+    });
+  });
+
+  group('记东西：第 3、4 步', () {
+    testWidgets('两句话清空了：写还差什么；改名字、改要记的，没碰过的那句跟着变', (tester) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '记东西，回头看');
+      await tapText(tester, '自己定');
+      await type(tester, '名字', '跑步');
+      await tester.enterText(find.byKey(const ValueKey('field-0-label')), '公里数');
+      await tester.pumpAndSettle();
+      await tapText(tester, '下一步');
+      expect(textOf(tester, '记的时候'), '记一下公里数');
+      expect(textOf(tester, '问的时候'), '最近跑步怎么样');
+      expect(find.text('替你写好了，改成你平时的说法就行。说类似的话它也听得懂'), findsOneWidget);
+      await type(tester, '问的时候', '');
+      expect(find.text('还差：写一句你会怎么说'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      await tapText(tester, '上一步');
+      await type(tester, '名字', '夜跑');
+      await tapText(tester, '下一步');
+      expect(textOf(tester, '问的时候'), '', reason: '清空过，不再自动写');
+      expect(textOf(tester, '记的时候'), '记一下公里数');
+    });
+
+    testWidgets('每天看一眼：画的是后端按草稿算出来的样子；关掉就不画了', (tester) async {
+      await pumpBuilder(tester, answer: (_, path) => path != '/plugins/mine/preview' ? null : {
+        'scenes': [
+          {'type': 'daily', 'ai': false, 'card': {'title': '喝水记录', 'blocks': [{'type': 'text', 'text': '昨天 6 杯，这周一共 12 杯'}]}},
+        ],
+      });
+      await tapText(tester, '记东西，回头看');
+      await tapText(tester, '下一步');
+      await tapText(tester, '下一步');
+      expect(find.text('每天要不要看一眼？'), findsOneWidget);
+      expect(find.text('昨天 6 杯，这周一共 12 杯'), findsOneWidget);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(find.text('昨天 6 杯，这周一共 12 杯'), findsNothing);
+      expect(enabled(tester, '下一步'), isTrue);
     });
   });
 }

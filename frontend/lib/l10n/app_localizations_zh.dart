@@ -1235,6 +1235,59 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderDone => '改好了';
 
   @override
+  String get pluginBuilderExamplesHint => '点一个现成的，改改就行';
+
+  @override
+  String get pluginBuilderReady => '图标、颜色、简介已经配好';
+
+  @override
+  String get pluginBuilderChange => '改';
+
+  @override
+  String get pluginBuilderCollapse => '收起';
+
+  @override
+  String get pluginBuilderFieldsTitle => '每次记什么';
+
+  @override
+  String get pluginBuilderFieldHint => '比如：个数';
+
+  @override
+  String get pluginBuilderUnitHint => '单位，可以不写';
+
+  @override
+  String get pluginBuilderOptionsHint => '选项，用逗号分开';
+
+  @override
+  String get pluginBuilderAggSum => '加起来';
+
+  @override
+  String get pluginBuilderAggLatest => '只看最近一次';
+
+  @override
+  String pluginBuilderAddItem(int max) {
+    return '＋ 再记一项（最多 $max 项）';
+  }
+
+  @override
+  String get pluginBuilderTalkTitle => '你会怎么跟秘书说？';
+
+  @override
+  String get pluginBuilderSaySave => '记的时候';
+
+  @override
+  String get pluginBuilderSayAsk => '问的时候';
+
+  @override
+  String get pluginBuilderTalkHint => '替你写好了，改成你平时的说法就行。说类似的话它也听得懂';
+
+  @override
+  String get pluginBuilderGlanceTitle => '每天要不要看一眼？';
+
+  @override
+  String get pluginBuilderGlance => '每天第一次打开聊天时，告诉我昨天和这周的数';
+
+  @override
   String get pluginBuilderCantCreate => '你还不能新建插件';
 
   @override

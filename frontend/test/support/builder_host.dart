@@ -76,6 +76,24 @@ Future<FakeHttp> pumpBuilder(
 /// 标签下面的输入框，比如"名字"
 Finder inputOf(String label) => find.byKey(ValueKey('input-$label'));
 
+String textOf(WidgetTester tester, String label) => tester.widget<TextField>(inputOf(label)).controller!.text;
+
+Future<void> type(WidgetTester tester, String label, String text) async {
+  await tester.ensureVisible(inputOf(label));
+  await tester.enterText(inputOf(label), text);
+  await tester.pumpAndSettle();
+}
+
+/// 从下拉菜单里选一项
+Future<void> choose(WidgetTester tester, String key, String item) async {
+  await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(item).last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> tapText(WidgetTester tester, String text) async {
   final target = find.text(text).last;
   await tester.ensureVisible(target);

@@ -11,12 +11,13 @@ class PluginChatCardView extends ConsumerWidget {
   const PluginChatCardView({
     super.key,
     required this.record,
-    required this.onOpenPlugin,
+    this.onOpenPlugin,
     this.dailyCard = false,
   });
 
   final PluginCardRecord record;
-  final VoidCallback onOpenPlugin;
+  /// 不给就没有"打开插件"（新建插件时画样子用）
+  final VoidCallback? onOpenPlugin;
   final bool dailyCard;
 
   @override
@@ -52,13 +53,16 @@ class PluginChatCardView extends ConsumerWidget {
           // 卡片内容积木
           for (final block in record.card.blocks) _renderBlock(context, ref, block, c),
           // 底部打开插件入口
-          GestureDetector(
-            onTap: onOpenPlugin,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              child: Text(l.pluginOpenPlugin, style: AppText.captionStrong.copyWith(color: c.primary)),
+          if (onOpenPlugin == null)
+            const SizedBox(height: 6)
+          else
+            GestureDetector(
+              onTap: onOpenPlugin,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                child: Text(l.pluginOpenPlugin, style: AppText.captionStrong.copyWith(color: c.primary)),
+              ),
             ),
-          ),
         ],
       ),
     );

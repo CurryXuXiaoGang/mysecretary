@@ -1331,6 +1331,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderDone => 'Done';
 
   @override
+  String get pluginBuilderExamplesHint => 'Pick one and tweak it';
+
+  @override
+  String get pluginBuilderReady => 'Icon, color and intro are set';
+
+  @override
+  String get pluginBuilderChange => 'Edit';
+
+  @override
+  String get pluginBuilderCollapse => 'Close';
+
+  @override
+  String get pluginBuilderFieldsTitle => 'What to save each time';
+
+  @override
+  String get pluginBuilderFieldHint => 'e.g. Reps';
+
+  @override
+  String get pluginBuilderUnitHint => 'Unit, optional';
+
+  @override
+  String get pluginBuilderOptionsHint => 'Options, separated by commas';
+
+  @override
+  String get pluginBuilderAggSum => 'Add up';
+
+  @override
+  String get pluginBuilderAggLatest => 'Latest only';
+
+  @override
+  String pluginBuilderAddItem(int max) {
+    return '+ Save another (up to $max)';
+  }
+
+  @override
+  String get pluginBuilderTalkTitle => 'How will you tell your secretary?';
+
+  @override
+  String get pluginBuilderSaySave => 'When you save';
+
+  @override
+  String get pluginBuilderSayAsk => 'When you ask';
+
+  @override
+  String get pluginBuilderTalkHint =>
+      'Already written for you. Change it to how you\'d say it; similar phrases work too';
+
+  @override
+  String get pluginBuilderGlanceTitle => 'Want a look every day?';
+
+  @override
+  String get pluginBuilderGlance =>
+      'When I first open the chat each day, tell me yesterday\'s and this week\'s numbers';
+
+  @override
   String get pluginBuilderCantCreate => 'You can\'t create plugins yet';
 
   @override

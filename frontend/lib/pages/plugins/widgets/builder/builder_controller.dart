@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../../../models/recipe_draft.dart';
+import '../../../../services/api_service.dart';
 import 'builder_flow.dart';
 
 /// 一个例子改到什么样了
@@ -26,12 +27,22 @@ class BuilderController extends ChangeNotifier {
 
   PurposeInfo? _purpose;
   _Work? _work;
+  /// 这一类用途里各个例子改到什么样，来回切换都留着
+  final Map<String, _Work> _works = {};
   BuilderStep? _step;
   /// 从最后一步点进"更多设置"：返回时回最后一步
   bool _detour = false;
 
+  List<RecipeScene>? _scenes;
+  /// 每取一次样子加一，离开那一步也加一：晚到的结果对不上就不用
+  int _ticket = 0;
+
   PurposeInfo? get purpose => _purpose;
   RecipeDraft get draft => _work!.draft;
+  List<ExampleInfo> get examples => _purpose!.examples;
+  String get exampleId => _work!.exampleId;
+  /// 后端按现在的草稿画出来的样子，进到要画样子的那一步时取；没取到是 null
+  List<RecipeScene>? get scenes => _scenes;
   /// null 是第一步"选用途"
   BuilderStep? get step => _step;
 
@@ -50,19 +61,53 @@ class BuilderController extends ChangeNotifier {
 
   List<StepIssue> get issues => _step == null ? const [] : issuesOf(_step!, draft, info.limits, language);
 
+  StepIssue? issueAt(String path) => issues.where((i) => i.path == path).firstOrNull;
+
   void _go(BuilderStep? step, {bool detour = false}) {
     _step = step;
     _detour = detour;
+    _scenes = null;
+    _ticket++;
+    if (step == BuilderStep.logDaily) _loadScenes();
     notifyListeners();
+  }
+
+  Future<void> _loadScenes() async {
+    final ticket = _ticket;
+    // "每天要不要看一眼"画的是打开之后的样子
+    final draft = this.draft.copy()..daily = RecipeDailySource.recordsSummary;
+    try {
+      final scenes = await ApiService().previewScenes(draft.toJson());
+      if (ticket != _ticket) return;
+      _scenes = scenes;
+      notifyListeners();
+    } catch (_) {
+      // 这一步取不到就不画，不影响往下走
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticket++;
+    super.dispose();
   }
 
   /// 选用途：再选同一类保留填过的，选另一类从头开始
   void choose(PurposeInfo purpose) {
     if (_purpose?.kind != purpose.kind) {
       _purpose = purpose;
-      _work = _Work(purpose, language, purpose.examples.first);
+      _works.clear();
+      _open(purpose.examples.first);
     }
     _go(_steps.first);
+  }
+
+  void _open(ExampleInfo example) =>
+      _work = _works.putIfAbsent(example.id, () => _Work(_purpose!, language, example));
+
+  void chooseExample(String id) {
+    _open(examples.firstWhere((e) => e.id == id));
+    notifyListeners();
   }
 
   void next() => _go(_step == BuilderStep.more ? BuilderStep.result : _steps[_steps.indexOf(_step!) + 1]);
