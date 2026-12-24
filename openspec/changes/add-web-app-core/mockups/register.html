@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>原型：注册页 /register</title>
+<style>
+  /* ---------- 页面外框：不属于 App，只用来摆放手机框 ---------- */
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+  .gallery { margin-top: 32px; }
+
+  /* ---------- 令牌 ---------- */
+  .mk {
+    /* 颜色 AppColors.light：app_theme.dart:55-76；带透明度的写成 #RRGGBBAA */
+    --mk-background: #F7F8F8;
+    --mk-card: #FFFFFF;
+    --mk-subtle: #F3F4F5;
+    --mk-border: #E6E6E6;
+    --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011;
+    --mk-textSecondary: #5B6068;
+    --mk-textWeak: #6B7078;
+    --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0;
+    --mk-onPrimary: #FFFFFF;
+    --mk-onPrimaryWeak: #FFFFFF99;
+    --mk-primarySoft: #4F6AF01A;
+    --mk-success: #10B981;
+    --mk-successSoft: #10B9811A;
+    --mk-warning: #F59E0B;
+    --mk-warningSoft: #F59E0B1A;
+    --mk-danger: #EF4444;
+    --mk-dangerSoft: #EF44441A;
+    --mk-ink: #0F1011;
+    --mk-onInk: #FFFFFF;
+    --mk-onInkWeak: #FFFFFFB3;
+    /* 支付宝按钮专用，深浅色相同：app_theme.dart:103-104 */
+    --mk-alipayBlue: #1677FF;
+    --mk-onAlipayBlue: #FFFFFF;
+    /* 圆角 AppRadius：app_theme.dart:156-166 */
+    --mk-r-sm: 8px;
+    --mk-r-md: 12px;
+    --mk-r-lg: 20px;
+    --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    /* 颜色 AppColors.dark：app_theme.dart:78-101 */
+    --mk-background: #0F1011;
+    --mk-card: #191A1B;
+    --mk-subtle: #232427;
+    --mk-border: #23252A;
+    --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8;
+    --mk-textSecondary: #D0D6E0;
+    --mk-textWeak: #8A8F98;
+    --mk-disabled: #62666D;
+    --mk-primary: #8296F7;
+    --mk-onPrimary: #0F1011;
+    --mk-onPrimaryWeak: #0F1011CC;
+    --mk-primarySoft: #8296F729;
+    --mk-success: #34D399;
+    --mk-successSoft: #34D39929;
+    --mk-warning: #FBBF24;
+    --mk-warningSoft: #FBBF2429;
+    --mk-danger: #F87171;
+    --mk-dangerSoft: #F8717129;
+    --mk-ink: #2A2C31;
+    --mk-onInk: #F7F8F8;
+    --mk-onInkWeak: #F7F8F8B3;
+  }
+  /* 字号 AppText：app_theme.dart:145-154 */
+  .t-display { font-size: 32px; font-weight: 600; line-height: 1.2; }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素：每条注释写明照的是哪段代码 ---------- */
+  .phone { width: 360px; max-width: 100%; box-sizing: border-box; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 28px; font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
+  .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ic.s20 { width: 20px; height: 20px; }
+  .avatar { border-radius: 50%; background: var(--mk-primarySoft); color: var(--mk-primary); display: flex; align-items: center; justify-content: center; flex: none; }
+  /* 顶栏：app_theme.dart:227-237（底色 background，无阴影、无底线，标题 heading）
+     聊天页顶栏：chat_page.dart:329-367（左边插件按钮；头像 36 + 名字 heading + 绿点 6px 和状态 micro textWeak；右边朗读开关 primary） */
+  .appbar { display: flex; align-items: center; min-height: 56px; padding: 8px 4px 0; border-radius: 27px 27px 0 0; background: var(--mk-background); }
+  .icon-btn { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--mk-textPrimary); flex: none; }
+  .who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .status { display: flex; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--mk-success); }
+  /* 聊天气泡：message_bubble.dart:41-62（每行左右 12、上下 4；头像 32；内边距 14/10；助手 card 底加 1px border，用户 primary 底；圆角 20，靠头像的下角 8）
+     时间：message_bubble.dart:92-102（micro；助手 textWeak，用户 onPrimaryWeak） */
+  .msgs { padding: 8px 0; }
+  .msg { display: flex; gap: 8px; padding: 4px 12px; align-items: flex-start; }
+  .msg.me { justify-content: flex-end; }
+  .bubble { padding: 10px 14px; max-width: 76%; box-sizing: border-box; }
+  .msg.ai .bubble { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm); }
+  .msg.me .bubble { background: var(--mk-primary); color: var(--mk-onPrimary); border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm) var(--mk-r-lg); }
+  .time { display: block; margin-top: 4px; color: var(--mk-textWeak); }
+  .msg.me .time { color: var(--mk-onPrimaryWeak); }
+  /* 「·」开头的任务卡片：message_bubble.dart:161-188（subtle 底、圆角 sm、左边 3px primary 竖线、内边距 10/7；标题 body 500，时间 captionStrong primary） */
+  .task { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 7px 10px; background: var(--mk-subtle); border-left: 3px solid var(--mk-primary); border-radius: var(--mk-r-sm); }
+  .task b { flex: 1; font-weight: 500; }
+  .task span { color: var(--mk-primary); }
+  /* 输入栏：chat_page.dart:446-492（background 底、顶部 1px border、内边距 12/8/12/12；输入框全圆角加 1px border、填充 card、提示文字 textWeak；发送按钮 primary）
+     麦克风：voice_mic_button.dart:79-91（44 圆形，平时无底色，图标 textSecondary） */
+  .inputbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px 12px; background: var(--mk-background); border-top: 1px solid var(--mk-border); }
+  .mic { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-textSecondary); flex: none; }
+  .field { flex: 1; min-height: 44px; display: flex; align-items: center; padding: 0 16px; box-sizing: border-box; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-full); color: var(--mk-textWeak); }
+  .send { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-primary); flex: none; }
+  /* 底部三标签：main_scaffold.dart:23-53（顶部 1px border；聊天、日历、我的）；app_theme.dart:238-255（card 底、无选中底色、图标 24、选中 primary 且字重 600、未选中 textWeak、标签 micro） */
+  .tabs { display: flex; padding: 12px 0 16px; background: var(--mk-card); border-top: 1px solid var(--mk-border); border-radius: 0 0 27px 27px; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .tab.on { color: var(--mk-primary); }
+  .tab.on .ic { fill: currentColor; }
+  .tab.on .t-micro { font-weight: 600; }
+  /* 列表分组：settings_page.dart:321-345（分组标题 captionStrong textWeak，左 4 下 8；分割线缩进 56、右 16）
+     卡片：app_theme.dart:256-264（card 底、1px border、圆角 md、无阴影）；分割线：app_theme.dart:332 */
+  .section { padding: 16px; }
+  .section-title { padding: 0 0 8px 4px; color: var(--mk-textWeak); }
+  .card { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .divider { height: 1px; margin: 0 16px 0 56px; background: var(--mk-border); }
+  /* 列表行：settings_page.dart:491-504（左边图标底、标题 body、副标题 caption textSecondary、右边箭头 20 textWeak）
+     图标底：settings_page.dart:506-517（36×36、subtle 底、圆角 sm、图标 20 textSecondary） */
+  .row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; box-sizing: border-box; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .sub { color: var(--mk-textSecondary); }
+  .row .chev { color: var(--mk-textWeak); display: flex; align-items: center; gap: 2px; }
+  .badge { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: var(--mk-r-sm); background: var(--mk-subtle); color: var(--mk-textSecondary); flex: none; }
+  /* 主按钮：app_theme.dart:265-276（primary 底、onPrimary 字、圆角 md、bodyStrong、无阴影） */
+  .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: var(--mk-r-md); background: var(--mk-primary); color: var(--mk-onPrimary); }
+  /* 胶囊按钮：settings_page.dart:306-313（primarySoft 底、全圆角、captionStrong primary、内边距 12/4） */
+  .pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: var(--mk-r-full); background: var(--mk-primarySoft); color: var(--mk-primary); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 0; }
+
+  /* ---------- 标注：不是 App 的样式。黄 = 修改，绿 = 新增，红 = 删除，和 design.md 里 mermaid 图的颜色一致 ---------- */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl.del { outline-color: #DC2626; }
+  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .hl.del::after { background: #DC2626; }
+  .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .notes li.add::before { background: #16A34A; }
+  .notes li.del::before { background: #DC2626; }
+</style><style>
+.web{width:400px;max-width:100%;box-sizing:border-box;background:var(--mk-background);color:var(--mk-textPrimary);border:1px solid var(--mk-borderStrong);border-radius:var(--mk-r-md);padding:24px;display:flex;flex-direction:column;gap:14px;font-family:system-ui,"PingFang SC",sans-serif}
+.web.wide{width:900px;padding:0;gap:0}
+.in{background:var(--mk-card);border:1px solid var(--mk-border);border-radius:var(--mk-r-md);padding:12px;color:var(--mk-textWeak)}
+.weak{color:var(--mk-textWeak)} .link{color:var(--mk-primary)} .center{text-align:center} .row2{display:flex;justify-content:space-between;gap:8px}
+.cols{display:flex;border-top:1px solid var(--mk-border)} .cols>div{padding:16px;display:flex;flex-direction:column;gap:12px} .left{width:380px;border-right:1px solid var(--mk-border)} .right{flex:1}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center} .grid b{font-weight:500;border-radius:var(--mk-r-full);padding:4px 0} .grid b.on{background:var(--mk-primary);color:var(--mk-onPrimary)}
+</style></head><body class="standalone">
+<div class="head"><h1>原型：注册页 /register</h1><p>网页是新增的，没有改前。</p></div>
+<div class="bar"><button type="button" id="b">切换深色</button></div>
+<div class="mk" data-theme="light"><div class="web "><div class="hl add " data-n="1"><div class="t-display center">注册账号</div></div><div class="hl add " data-n="2"><div class="in t-body">邮箱</div></div><div class="hl add " data-n="3"><div class="row2"><div class="in t-body" style="flex:1">验证码</div><span class="t-caption link">获取验证码</span></div></div><div class="hl add " data-n="4"><div class="in t-body">昵称</div></div><div class="hl add " data-n="5"><div class="in t-body">密码</div></div><div class="hl add " data-n="6"><div class="t-caption">☐ 同意《用户协议》和《隐私政策》</div></div><div class="hl add " data-n="7"><div class="btn t-bodyStrong">注册并登录</div></div></div><ol class="notes"><li class="add" data-n="1">新增：标题</li><li class="add" data-n="2">新增：邮箱</li><li class="add" data-n="3">新增：验证码和倒计时</li><li class="add" data-n="4">新增：昵称</li><li class="add" data-n="5">新增：密码</li><li class="add" data-n="6">新增：协议勾选</li><li class="add" data-n="7">新增：提交</li></ol></div>
+<script>const m=document.querySelector('.mk');document.getElementById('b').onclick=()=>m.dataset.theme=m.dataset.theme==='dark'?'light':'dark'</script>
+</body></html>
