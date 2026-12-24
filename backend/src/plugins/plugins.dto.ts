@@ -1,4 +1,4 @@
-import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsIn, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
@@ -85,6 +85,19 @@ export function brokenSummary(id: string, raw: unknown, installed: boolean, lang
 /** POST /plugins/mine/preview：建好以后的样子，按用户会遇到的场合排 */
 export interface RecipePreviewDto {
   scenes: RecipeScene[];
+}
+
+/** POST /plugins/mine/try：试写一次。长度在服务里按 RECIPE_LIMITS 查，好给出大白话的原因 */
+export class RecipeTryDto {
+  /** write：帮我写东西；daily：每天给我一条，由 AI 现写（没有材料） */
+  @IsIn(['write', 'daily'])
+  mode!: 'write' | 'daily';
+
+  @IsString()
+  prompt!: string;
+
+  @IsOptional() @IsString()
+  material?: string;
 }
 
 /** GET /plugins/builder：能不能建、四类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */

@@ -211,6 +211,7 @@ export const MESSAGES = {
   'recipe.invalid.when': { zh: '"秘书什么时候用"最多 {max} 个字符', en: '"When your secretary uses it" can be at most {max} characters' },
   'recipe.invalid.example': { zh: '跟秘书说的那句话最多 {max} 个字符', en: 'What you say to your secretary can be at most {max} characters' },
   'recipe.invalid.prompt': { zh: '想让 AI 写什么最多 {max} 个字符', en: 'What you ask AI to write can be at most {max} characters' },
+  'recipe.invalid.material': { zh: '给的内容最多 {max} 个字符', en: 'What you give it can be at most {max} characters' },
   'recipe.invalid.recentDays': { zh: '带上的记录天数要在 0–{max} 之间', en: 'Record days must be between 0 and {max}' },
   'recipe.invalid.needsRecord': { zh: '"{what}"要先写好每次记什么', en: '"{what}" needs to know what to save first' },
   'recipe.invalid.pool': { zh: '内容最多写 {max} 条', en: 'You can add at most {max} lines' },
@@ -292,6 +293,10 @@ export const MESSAGES = {
   'recipe.modelFailed': {
     zh: '这次没写出来，稍后再试',
     en: "Couldn't write it this time. Try again later.",
+  },
+  'recipe.tryFailed': {
+    zh: '这次没写出来，没有扣点。稍后再试',
+    en: "It couldn't be written this time and nothing was charged. Try again later",
   },
   'recipe.daily.failed': {
     zh: '今天的内容没写出来，明天再试',

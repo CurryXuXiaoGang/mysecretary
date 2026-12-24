@@ -9,9 +9,10 @@ import { PluginInstallationsService } from '../plugin-installations.service';
 import { TestAccountOwners } from '../../test-account/test-account-owners';
 import type { User } from '../../users/entities/user.entity';
 import type { Language } from '../../i18n/language';
-import { t } from '../../i18n/messages';
+import { t, type MessageKey } from '../../i18n/messages';
+import { dateToCN } from '../../common/date.util';
 import { validateProviders } from '../plugin-registry';
-import type { RecipePreviewDto } from '../plugins.dto';
+import type { RecipePreviewDto, RecipeTryDto } from '../plugins.dto';
 import { UserPlugin } from './entities/user-plugin.entity';
 import { PluginNotFoundError } from '../plugin-errors';
 import {
@@ -21,7 +22,7 @@ import {
 import { previewScenes } from './recipe-preview';
 import { RecipeProvider } from './recipe.provider';
 import { RecipeRecordsService } from './recipe-records.service';
-import { RECIPE_CHAT_MODEL, type RecipeModel } from './recipe-model';
+import { RECIPE_CHAT_MODEL, runAuthorPrompt, type AuthorPromptOutput, type RecipeModel } from './recipe-model';
 
 /** provider 为 null 表示插件包读不出来（检查不合格） */
 export interface MinePluginRow { id: string; provider: RecipeProvider | null; raw: unknown }
@@ -35,6 +36,16 @@ export class RecipeInvalidError extends Error {
     super(issues[0]?.reason ?? '插件包不合格');
     this.name = 'RecipeInvalidError';
   }
+}
+
+/** 试写时点数不够 */
+export class RecipeNoCreditsError extends Error {
+  constructor() { super('点数不够'); this.name = 'RecipeNoCreditsError'; }
+}
+
+/** 试写时模型没写出来（出错、25 秒超时、写了空的） */
+export class RecipeTryFailedError extends Error {
+  constructor() { super('试写失败'); this.name = 'RecipeTryFailedError'; }
 }
 
 /** 插件包里写的语言；读不出来时为 null */
@@ -146,6 +157,32 @@ export class UserPluginsService {
         userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language, now: new Date(),
       }),
     };
+  }
+
+  /** 试写一次：真的调一次模型并按输出扣点，方式和保存后使用时一样；不保存任何东西 */
+  async tryWrite(user: User, dto: RecipeTryDto, language: Language): Promise<{ text: string }> {
+    if (!this.canCreate(user)) throw new RecipeForbiddenError();
+    const prompt = dto.prompt.trim();
+    const material = dto.mode === 'write' ? (dto.material ?? '').trim() : '';
+    const invalid = (path: string, key: MessageKey, max = 0) =>
+      new RecipeInvalidError([{ path, reason: t(key, { max }, language) }]);
+    if (!prompt) throw invalid('prompt', 'recipe.missing.prompt');
+    if (prompt.length > RECIPE_LIMITS.prompt) throw invalid('prompt', 'recipe.invalid.prompt', RECIPE_LIMITS.prompt);
+    if (material.length > RECIPE_LIMITS.material) throw invalid('material', 'recipe.invalid.material', RECIPE_LIMITS.material);
+
+    if (!(await this.credits.hasBalance(user.id))) throw new RecipeNoCreditsError();
+    const today = dateToCN(new Date(), user.timezone || 'Asia/Shanghai');
+    let output: AuthorPromptOutput;
+    try {
+      output = await runAuthorPrompt(this.model, { mode: 'write', prompt, material, today }, language);
+    } catch (err) {
+      this.logger.warn(`试写失败 user=${user.id}：${(err as Error).message}`);
+      throw new RecipeTryFailedError();
+    }
+    const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
+    if (!text.trim()) throw new RecipeTryFailedError();
+    await this.credits.consume(user.id, output.outputTokens);
+    return { text };
   }
 
   /** 新建：检查、登记检查、20 个上限、生成编号、写库、装上 */

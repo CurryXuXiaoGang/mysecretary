@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import request from 'supertest';
+import { AIMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb, type PluginsAppOptions } from '../testing/plugins-http-fixture';
@@ -254,6 +255,84 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(res.status).toBe(400);
     expect(res.body.issues).toEqual([{ path: 'plugins', reason: '最多建 20 个插件' }]);
     expect(res.body.message).toBe('最多建 20 个插件');
+  });
+});
+
+describe.skipIf(!ds)('POST /api/plugins/mine/try：试写一次', () => {
+  const reply = (content: string, outputTokens: number) => new AIMessage({
+    content, usage_metadata: { input_tokens: 10, output_tokens: outputTokens, total_tokens: 10 + outputTokens },
+  });
+  const model = { invoke: vi.fn() };
+  const credits = { hasBalance: vi.fn(), consume: vi.fn() };
+  const REPORT = { mode: 'write', prompt: '写成三段', material: '改了登录页，修了两个 bug' };
+  const tryWrite = (body: object, userId = userA) =>
+    request(ctx!.baseUrl).post('/api/plugins/mine/try').set(auth(userId)).send(body);
+  const humanText = () => model.invoke.mock.calls[0][0][1].content as string;
+
+  beforeEach(async () => {
+    model.invoke.mockReset().mockResolvedValue(reply('本周完成：登录页改版', 120));
+    credits.hasBalance.mockReset().mockResolvedValue(true);
+    credits.consume.mockReset();
+    await start({ allowedUserIds: [userA], model: model as never, credits });
+  });
+
+  it('Scenario 试写成功：返回写好的内容，按输出扣一次点，不保存任何东西', async () => {
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ text: '本周完成：登录页改版' });
+    expect(credits.consume.mock.calls).toEqual([[userA, 120]]);
+    const [{ n }] = await ds!.query('SELECT (SELECT count(*) FROM user_plugins) + (SELECT count(*) FROM plugin_records) + (SELECT count(*) FROM plugin_daily_content) AS n');
+    expect(Number(n)).toBe(0);
+  });
+
+  it('给 AI 的和保存后使用时一样：只有要求、给的内容和今天的日期，没有工具；太长的结果截到 800 个字符', async () => {
+    model.invoke.mockResolvedValue(reply('长'.repeat(900), 900));
+    const res = await tryWrite(REPORT);
+    expect(humanText()).toMatch(/^今天是 \d{4}-\d{2}-\d{2} 星期.\n\n写成三段\n\n—— 材料 ——\n改了登录页，修了两个 bug$/);
+    expect(model.invoke.mock.calls[0][0]).toHaveLength(2);
+    expect(Object.keys(model.invoke.mock.calls[0][1])).toEqual(['signal']);
+    expect(res.body.text).toBe('长'.repeat(800));
+  });
+
+  it('每天现写的：不带材料', async () => {
+    expect((await tryWrite({ mode: 'daily', prompt: '写一句打气的话' })).status).toBe(200);
+    expect(humanText()).toMatch(/\n\n写一句打气的话\n\n—— 材料 ——\n$/);
+  });
+
+  it('Scenario 试写时点数不够：402，不调模型、不扣点', async () => {
+    credits.hasBalance.mockResolvedValue(false);
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(402);
+    expect(res.body).toMatchObject({ code: 'INSUFFICIENT_CREDITS', message: '点数不够，充值后才能让 AI 写' });
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  it('Scenario 试写失败不扣点：502，写明没有扣点', async () => {
+    model.invoke.mockRejectedValue(new Error('aborted'));
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(502);
+    expect(res.body.message).toBe('这次没写出来，没有扣点。稍后再试');
+    expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  it('不能新建插件的用户：403，不调模型', async () => {
+    expect((await tryWrite(REPORT, userB)).status).toBe(403);
+    expect(model.invoke).not.toHaveBeenCalled();
+  });
+
+  it('要求没写、要求或内容太长、类型不对：400，写明原因，不调模型', async () => {
+    const reasonOf = async (body: object) => {
+      const res = await tryWrite(body);
+      expect(res.status).toBe(400);
+      return res.body.message;
+    };
+    expect(await reasonOf({ ...REPORT, prompt: '  ' })).toBe('还没写想让 AI 写什么');
+    expect(await reasonOf({ ...REPORT, prompt: '字'.repeat(501) })).toBe('想让 AI 写什么最多 500 个字符');
+    expect(await reasonOf({ ...REPORT, material: '字'.repeat(2001) })).toBe('给的内容最多 2000 个字符');
+    await reasonOf({ ...REPORT, mode: 'suggest' });
+    await reasonOf({ mode: 'write' });
+    expect(model.invoke).not.toHaveBeenCalled();
   });
 });
 

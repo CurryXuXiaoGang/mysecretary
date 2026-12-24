@@ -19,7 +19,7 @@
 
 - [x] 3.1 用途和例子：新增 `recipe-purposes.ts`（四类用途、全部例子，中英文），`GET /plugins/builder` 用 `purposes` 换掉 `templates`，删掉 `recipe-templates.ts` 和它的测试。验证：`vitest run src/plugins/recipes/recipe-purposes.spec.ts src/plugins/recipes/user-plugins.http.spec.ts` 通过——每个例子的内容与规格「每一类问什么」一致；除"自己定""自己写"外，每个例子不改任何内容就能通过插件包检查（"每天给我一条"补上内容后）；文字不超过上限
 - [x] 3.2 预览按场合返回：`POST /plugins/mine/preview` 返回 `scenes`，示例从例句里取数字、选项和冒号后面的内容。验证：`user-plugins.http.spec.ts` 新增用例——规格「示例和说的话对得上」「预览不扣点」；四类用途各一个用例，场合的顺序和内容对照 `mockups/plugin-builder-page.html`；三张表里没有多出数据
-- [ ] 3.3 试写：新增 `POST /plugins/mine/try`。验证：`user-plugins.http.spec.ts` 新增用例——规格「试写成功」「试写时点数不够」（402，不调模型）「试写失败不扣点」（502，文字写明没有扣点）；不在白名单返回 403；要求超长返回 400
+- [x] 3.3 试写：新增 `POST /plugins/mine/try`。验证：`user-plugins.http.spec.ts` 新增用例——规格「试写成功」「试写时点数不够」（402，不调模型）「试写失败不扣点」（502，文字写明没有扣点）；不在白名单返回 403；要求超长返回 400
 
 ## 4. 聊天
 
