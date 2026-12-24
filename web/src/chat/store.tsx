@@ -39,7 +39,7 @@ function useChatState() {
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
     update(merged.messages);
-    if (initial || merged.gap) setHasMore(page.length >= 20);
+    if (merged.reset) setHasMore(page.length >= 20);
   }, [update]);
   const loadQuota = useCallback(
     () => api<{ balance: number }>('/billing/quota').then((q) => setNoCredits(q.balance <= 0), () => {}), []);
@@ -57,10 +57,10 @@ function useChatState() {
     const talking = () => busy.current || sent.current !== before;
     if (talking()) return;
     const now = new Date();
-    const kind = pickGreeting(now, user);
-    // 同一两小时内来回切换页面，不接着问候第二次
+    // 同一两小时内来回切换页面，不接着问候进展
     const slot = `${now.toDateString()}:${Math.floor(now.getHours() / 2)}`;
-    if (!kind || (kind !== 'evening' && greetedSlot.current === slot)) return;
+    const kind = pickGreeting(now, user, greetedSlot.current === slot);
+    if (!kind) return;
     let text = t(kind === 'evening' ? 'greetEvening' : 'greetProgress');
     if (kind === 'morning') {
       const tasks = await api<{ tasks: Task[] }>('/tasks/today').then((r) => r.tasks, () => null);

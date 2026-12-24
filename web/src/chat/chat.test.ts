@@ -6,6 +6,7 @@ import { Message, User } from '../types';
 import { readSse } from './sse';
 import { pickGreeting } from './greeting';
 import { ChatProvider, useChat } from './store';
+import { mergeLatest } from './merge';
 
 const streamOf = (...parts: Uint8Array[]) =>
   new ReadableStream<Uint8Array>({ start(c) { parts.forEach((p) => c.enqueue(p)); c.close(); } });
@@ -35,6 +36,29 @@ describe('pickGreeting', () => {
   });
 });
 
+describe('mergeLatest', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 11, 24, 0, minute)).toISOString();
+  const rec = (id: string, content: string, minute: number, role: 1 | 2 = 1): Message =>
+    ({ id, role, content, createdAt: at(minute) });
+  const order = (prev: Message[], page: Message[], initial = false) =>
+    mergeLatest(prev, page, initial).messages.map((m) => m.id);
+  const s1 = rec('s1', '旧', 0, 2);
+
+  it('发送失败后同样的话重发：成功的那条认领服务端记录', () => {
+    const prev = [s1, rec('local_1', 'q', 1), rec('local_2', 'q', 2), rec('local_3', 'r', 2, 2)];
+    expect(order(prev, [s1, rec('s2', 'q', 2), rec('s3', 'r', 2, 2)])).toEqual(['s1', 'local_1', 's2', 's3']);
+  });
+  it('前一条已存库、后一条没发出去：后一条排在后面', () => {
+    const prev = [s1, rec('local_1', 'q1', 1), rec('local_2', 'q2', 2)];
+    expect(order(prev, [s1, rec('s2', 'q1', 1)])).toEqual(['s1', 's2', 'local_2']);
+  });
+  it('早于本地消息的同内容记录不能认领它（容许几分钟时钟偏差）', () => {
+    const old = rec('s0', 'q', 0);
+    expect(order([rec('local_1', 'q', 60)], [old], true)).toEqual(['s0', 'local_1']);
+    expect(order([rec('local_1', 'q', 62)], [rec('s2', 'q', 60)], true)).toEqual(['s2']);
+  });
+});
+
 describe('聊天状态', () => {
   const user = { morningGreetingTime: '07:00:00', nightSummaryTime: '21:00:00' } as User;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -51,7 +75,8 @@ describe('聊天状态', () => {
   // 服务端：保存问题和回复后返回 done
   const answer = (content: string, text: string) => () => {
     const n = history.length + 1;
-    history.push(msg(n, 1, content), msg(n + 1, 2, text));
+    const createdAt = new Date().toISOString();
+    history.push({ ...msg(n, 1, content), createdAt }, { ...msg(n + 1, 2, text), createdAt });
     return sse({ type: 'text', content: text }, { type: 'done' });
   };
 
@@ -214,5 +239,31 @@ describe('聊天状态', () => {
     expect(chat.current.error).not.toBe('');
     await act(() => chat.current.open(user));
     expect(chat.current.error).toBe('');
+  });
+
+  it('原来没有任何服务端消息时，刷新后按这一页决定是否还有更早的', async () => {
+    const chat = setup();
+    await act(() => chat.current.open(user));
+    expect(chat.current.hasMore).toBe(false);
+    seed(30);
+    await act(() => chat.current.open(user));
+    expect(chat.current.hasMore).toBe(true);
+  });
+
+  it('晚间总结之后同一时段再打开，晨间问候照常补上', async () => {
+    vi.setSystemTime(new Date(2026, 11, 24, 22));
+    const chat = setup();
+    await act(() => chat.current.open(user));
+    await act(() => chat.current.open(user));
+    expect(count(chat)).toBe(2);
+    expect(contents(chat)[1]).toContain('周会');
+  });
+
+  it('同一时段压下的进展问候不记为已显示', async () => {
+    const chat = setup();
+    await act(() => chat.current.open(user));
+    await act(() => chat.current.open(user));
+    expect(count(chat)).toBe(1);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('progress:'))).toEqual([]);
   });
 });

@@ -58,7 +58,7 @@ describe('聊天界面', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
   });
-  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   function Page() {
     const { open } = useChat();
@@ -121,36 +121,102 @@ describe('聊天界面', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  // jsdom 不排版：用消息条数当高度，每条 100
-  const measure = (box: HTMLElement) =>
-    Object.defineProperty(box, 'scrollHeight', { get: () => box.querySelectorAll('.msg').length * 100 });
+  // jsdom 不排版：每条消息高 100，流式气泡另按文字长度增高，可视区高 500
+  beforeEach(() => {
+    const rows = (box: Element) => [...box.querySelectorAll('.msg')];
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      const tail = rows(this).find((m) => m.textContent?.includes('▌'));
+      return rows(this).length * 100 + (tail?.textContent?.length ?? 0);
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return rows(this.parentElement!).indexOf(this) * 100;
+    });
+  });
+  const scrollTo = async (box: HTMLElement, top: number) => {
+    box.scrollTop = top;
+    await act(async () => { fireEvent.scroll(box); });
+  };
 
   it('打开停在最新处；滚到顶加载更早，阅读位置不动', async () => {
     history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
-    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.querySelectorAll('.msg').length * 100;
-    });
     const { container } = await show();
     const box = container.querySelector('.msgs') as HTMLElement;
     expect(box.scrollTop).toBe(2000);
-    box.scrollTop = 30;
-    await act(async () => { fireEvent.scroll(box); });
+    await scrollTo(box, 30);
     expect(screen.getByText('m1')).toBeTruthy();
     expect(box.scrollTop).toBe(1030);
-    vi.restoreAllMocks();
   });
 
   it('加载更早失败后，再滚到顶还能重试', async () => {
     history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
     const { container } = await show();
     const box = container.querySelector('.msgs') as HTMLElement;
-    measure(box);
     fetchMock.mockImplementationOnce(async () => new Response('{}', { status: 500 }));
-    box.scrollTop = 0;
-    await act(async () => { fireEvent.scroll(box); });
+    await scrollTo(box, 0);
     expect(screen.getByText(t('errorGeneric'))).toBeTruthy();
-    box.scrollTop = 0;
-    await act(async () => { fireEvent.scroll(box); });
+    await scrollTo(box, 0);
     expect(screen.getByText('m1')).toBeTruthy();
+  });
+
+  it('回复进行中往上翻不被拉回底部；贴着底部时跟随；发送时回到底部', async () => {
+    history = Array.from({ length: 10 }, (_, i) => msg(i + 1));
+    const { container } = await show();
+    const box = container.querySelector('.msgs') as HTMLElement;
+    type('你好');
+    await act(async () => { fireEvent.click(button()); });
+    await act(async () => push({ type: 'text', content: '好' }));
+    expect(box.scrollTop).toBe(box.scrollHeight);
+    await scrollTo(box, 100);
+    await act(async () => push({ type: 'text', content: '的，这就安排' }));
+    expect(box.scrollTop).toBe(100);
+    await scrollTo(box, box.scrollHeight - 500 - 20);
+    await act(async () => push({ type: 'text', content: '。' }));
+    expect(box.scrollTop).toBe(box.scrollHeight);
+    await act(async () => { push({ type: 'error', message: '断了' }); end(); });
+    await scrollTo(box, 100);
+    type('再来');
+    await act(async () => { fireEvent.click(button()); });
+    expect(box.scrollTop).toBe(box.scrollHeight);
+  });
+
+  it('回复进行中加载更早：下面变长不影响阅读位置', async () => {
+    history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+    const { container } = await show();
+    const box = container.querySelector('.msgs') as HTMLElement;
+    type('你好');
+    await act(async () => { fireEvent.click(button()); });
+    let release!: () => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = () => r(json(history.slice(0, 10))); }));
+    await scrollTo(box, 0);
+    await act(async () => push({ type: 'text', content: '很长的一段回复'.repeat(20) }));
+    await act(async () => release());
+    expect(screen.getByText('m1')).toBeTruthy();
+    expect(box.scrollTop).toBe(1000);
+  });
+
+  it('同一插件两张卡片不报重复 key', async () => {
+    const card = (text: string) => ({ pluginId: 'p', pluginName: '插件', card: { blocks: [{ type: 'text', text }] } });
+    history = [msg(1, { pluginCards: [card('甲'), card('乙')] })];
+    const errors = vi.spyOn(console, 'error');
+    await show();
+    expect(screen.getByText('乙')).toBeTruthy();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('超长提示在修改内容后消失', async () => {
+    await show();
+    type('字'.repeat(501));
+    fireEvent.click(button());
+    type('字');
+    expect(screen.queryByText(t('tooLong'))).toBeNull();
+  });
+
+  it('组字中按 Enter 不发送，草稿保留', async () => {
+    await show();
+    type('nihao');
+    await act(async () => { fireEvent.keyDown(input(), { key: 'Enter', keyCode: 13, isComposing: true }); });
+    expect(sends()).toHaveLength(0);
+    expect(input().value).toBe('nihao');
   });
 });

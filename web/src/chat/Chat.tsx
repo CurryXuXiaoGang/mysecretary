@@ -29,8 +29,8 @@ function Bubble({ message }: { message: Message }) {
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
         {message.role === 1 ? message.content : <MessageText text={message.content} />}
         {/* 插件卡片本批只读 */}
-        {message.pluginCards?.map(({ pluginId, pluginName, card }) => (
-          <div key={pluginId} className="card">
+        {message.pluginCards?.map(({ pluginId, pluginName, card }, n) => (
+          <div key={`${pluginId}-${n}`} className="card">
             <b>{card.title ?? pluginName}</b>
             {card.blocks.map((b, i) => b.type === 'card_list'
               ? b.items?.map((item, j) => <div key={`${i}-${j}`}>{item.title} <span className="weak">{item.body ?? item.meta}</span></div>)
@@ -48,17 +48,19 @@ export function Chat({ context, hint }: { context?: Context; hint: string }) {
   const [draft, setDraft] = useState('');
   const [warning, setWarning] = useState('');
   const box = useRef<HTMLDivElement>(null);
-  const before = useRef(0); // 加载更早消息前的高度
+  const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
+  const stick = useRef(true); // 贴着底部时才跟着新内容滚
   const firstId = chat.messages[0]?.id;
   const lastId = chat.messages[chat.messages.length - 1]?.id;
 
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+    if (box.current && stick.current) box.current.scrollTop = box.current.scrollHeight;
   }, [lastId, chat.partial, chat.error]);
   useLayoutEffect(() => {
-    // 按新增的高度下移，阅读位置不动
-    if (box.current && before.current) box.current.scrollTop += box.current.scrollHeight - before.current;
-    before.current = 0;
+    // 原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
+    const a = anchor.current;
+    if (box.current && a?.el.isConnected) box.current.scrollTop += a.el.offsetTop - a.top;
+    anchor.current = null;
   }, [firstId]);
 
   const submit = () => {
@@ -67,6 +69,7 @@ export function Chat({ context, hint }: { context?: Context; hint: string }) {
     if (text.length > 500) return setWarning(t('tooLong'));
     setDraft('');
     setWarning('');
+    stick.current = true;
     void chat.send(text, context);
   };
 
@@ -75,10 +78,13 @@ export function Chat({ context, hint }: { context?: Context; hint: string }) {
       <div className="weak" style={{ padding: '4px 12px' }}>{chat.streaming ? chat.status || t('thinking') : t('idle')}</div>
       {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
       <div className="msgs" ref={box} onScroll={(e) => {
-        if (e.currentTarget.scrollTop > 40 || !chat.hasMore || before.current) return;
-        before.current = e.currentTarget.scrollHeight;
+        const el = e.currentTarget;
+        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        const first = el.querySelector<HTMLElement>('.msg');
+        if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
+        anchor.current = { el: first, top: first.offsetTop };
         // 什么都没补进来时清掉记录，免得下次错用
-        void chat.loadOlder().then((added) => { if (!added) before.current = 0; });
+        void chat.loadOlder().then((added) => { if (!added) anchor.current = null; });
       }}>
         {chat.messages.map((m) => <Bubble key={m.id} message={m} />)}
         {chat.streaming && <div className="msg"><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>}
@@ -88,7 +94,7 @@ export function Chat({ context, hint }: { context?: Context; hint: string }) {
       <div className="composer">
         <textarea rows={1} aria-label={hint} value={draft} disabled={chat.noCredits}
           placeholder={chat.noCredits ? t('noCreditsHint') : hint}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => { setDraft(e.target.value); setWarning(''); }}
           onKeyDown={(e) => {
             if (!shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
             e.preventDefault();
