@@ -13,6 +13,25 @@ Future<void> copyTextWithToast(BuildContext context, String text) async {
     ..showSnackBar(SnackBar(content: Text(copiedLabel), duration: const Duration(milliseconds: 1500)));
 }
 
+/// 一段文字下面看得见的「复制」：给 AI 写好、拿来就要用的内容，不用先知道能长按
+class CopyTextLink extends StatelessWidget {
+  const CopyTextLink({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => copyTextWithToast(context, text),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Text(context.l10n.commonCopy, style: AppText.captionStrong.copyWith(color: context.colors.primary)),
+      ),
+    );
+  }
+}
+
 /// 长按 [child]，在手指按下的位置弹出只有「复制」一项的小菜单，点它复制 [text]。
 /// [text] 为空或 [enabled] 为 false 时不接任何手势，原样显示 [child]。
 class CopyOnLongPress extends StatelessWidget {

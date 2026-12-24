@@ -71,6 +71,28 @@ void main() {
       await pumpBlocks(tester, [TextBlock(text: '这是一段文字内容')]);
       expect(find.text('这是一段文字内容'), findsOneWidget);
     });
+
+    testWidgets('标明能复制时，下面有"复制"，点了复制整段并提示已复制', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpBlocks(tester, [const TextBlock(text: '本周完成：登录页改版\n下周计划：上线', copyable: true)]);
+      await tester.tap(find.text('复制'));
+      await tester.pump();
+      expect(clipboard.text, '本周完成：登录页改版\n下周计划：上线');
+      expect(find.text('已复制'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 没有标明的文字：下面不显示"复制"', (tester) async {
+      await pumpBlocks(tester, [const TextBlock(text: '已记下：杯数 2杯')]);
+      expect(find.text('复制'), findsNothing);
+    });
+
+    testWidgets('英文界面是 Copy 和 Copied', (tester) async {
+      mockClipboard();
+      await pumpBlocks(tester, [const TextBlock(text: 'Done: login page', copyable: true)], locale: testEn);
+      await tester.tap(find.text('Copy'));
+      await tester.pump();
+      expect(find.text('Copied'), findsOneWidget);
+    });
   });
 
   group('卡片列表 (CardListBlock)', () {

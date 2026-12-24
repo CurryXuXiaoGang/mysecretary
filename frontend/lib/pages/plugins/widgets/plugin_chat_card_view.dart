@@ -66,11 +66,17 @@ class PluginChatCardView extends ConsumerWidget {
 
   Widget _renderBlock(BuildContext context, WidgetRef ref, PluginBlock block, AppColors c) {
     return switch (block) {
-      TextBlock(:final text) => CopyOnLongPress(
+      TextBlock(:final text, :final copyable) => CopyOnLongPress(
         text: text,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Text(text, style: AppText.body.copyWith(color: c.textPrimary)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: AppText.body.copyWith(color: c.textPrimary)),
+              if (copyable) CopyTextLink(text: text),
+            ],
+          ),
         ),
       ),
       CardListBlock(:final items) => Padding(
