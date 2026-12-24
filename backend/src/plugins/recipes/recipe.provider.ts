@@ -334,9 +334,9 @@ export class RecipeProvider implements PluginProvider {
             }
             const all = parseSuggestions(output.text, today);
             const suggestions = all.slice(0, RECIPE_LIMITS.suggestions);
-            // 模型只要求给 10 条（每条都写会超时）：给满了、存着的又不止这些，也是还有没列的
+            // 模型只要求给 10 条（每条都写会超时）：给满了，存着的又不止这些、或者用户当场说了一串，就可能还有没列的
             const full = suggestions.length === RECIPE_LIMITS.suggestions;
-            const more = all.length > suggestions.length || (full && stored.length > suggestions.length);
+            const more = all.length > suggestions.length || (full && (stored.length > suggestions.length || material.trim() !== ''));
             await deps.credits.consume(ctx.userId, output.outputTokens);
             // 不附卡片：秘书下一轮只看得到自己写过的文字，建议得写在回复里
             const note = [

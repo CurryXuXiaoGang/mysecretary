@@ -280,8 +280,8 @@ export const MESSAGES = {
     en: "Only the latest {max} items were included and there are older ones; tell the user",
   },
   'recipe.suggest.rest': {
-    zh: '还有没列的，告诉用户处理完这几条再整理一次',
-    en: 'There are more that were left out; tell the user to ask again after dealing with these',
+    zh: '可能还有没列的，告诉用户处理完这几条再整理一次',
+    en: 'Some may have been left out; tell the user to ask again after dealing with these',
   },
   'recipe.write.cut': { zh: '\n\n（太长了，后面的没放下）', en: "\n\n(Too long: the rest didn't fit)" },
   'recipe.suggest.none': { zh: '没有给出建议', en: 'No suggestions' },

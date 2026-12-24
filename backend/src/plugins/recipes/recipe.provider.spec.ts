@@ -475,21 +475,23 @@ describe('Scenario: 建议任务不写任务', () => {
     expect((result as any).note).toBe('在回复里带序号把这几条逐条列出来（一条一行），问用户要建哪几条、什么时候做；用户同意后再用 create_task 建');
   });
 
-  it('一次最多列 10 条：模型多给的、存着还没轮到的，都写明还有没列的，让秘书告诉用户', async () => {
+  it('一次最多列 10 条：模型多给的、存着还没轮到的、用户当场说了一大串的，都写明可能还有没列的，让秘书告诉用户', async () => {
     const items = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `第 ${i + 1} 件事` }));
-    const more = '还有没列的，告诉用户处理完这几条再整理一次';
-    const plan = async (given: number, stored: number) => {
+    const more = '可能还有没列的，告诉用户处理完这几条再整理一次';
+    const plan = async (given: number, stored: number, material?: string) => {
       const [p, book] = makeProvider(inboxPkg, { model: makeModel(JSON.stringify(items(given)), 150) } as any);
       for (let i = 0; i < stored; i++) await book.add('2026-12-23', { f1: `第 ${i + 1} 件事` }, inboxPkg.record!.fields, 'zh');
       const cap = p.capabilities.find(c => c.name === 'suggest_tasks')!;
       expect(cap.schema.safeParse({}).success, '存着的会自动带上，可以不填 material').toBe(true);
-      return (await cap.invoke(makeCtx(), {}) as { result: any }).result;
+      return (await cap.invoke(makeCtx(), material === undefined ? {} : { material }) as { result: any }).result;
     };
     const tooMany = await plan(13, 0);
     expect(tooMany.suggestions).toHaveLength(10);
     expect(tooMany.note).toContain(more);
     expect((await plan(10, 12)).note).toContain(more);
+    expect((await plan(10, 0, '十五件事……')).note).toContain(more);
     expect((await plan(10, 10)).note).not.toContain(more);
+    expect((await plan(3, 0, '三件事')).note).not.toContain(more);
     expect((await plan(3, 3)).note).not.toContain(more);
   });
 
