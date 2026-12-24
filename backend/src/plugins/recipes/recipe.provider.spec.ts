@@ -347,6 +347,8 @@ describe('Scenario: 建议任务不写任务', () => {
 
     const { result } = await cap.invoke(makeCtx(), { material: '收集箱内容' });
     expect((result as any).suggestions).toHaveLength(3);
+    // 交给秘书的结果里带着规格写的那句话，秘书据此先问再建
+    expect((result as any).note).toBe('逐条问用户，用户同意后再用 create_task 建');
   });
 
   it('suggest_tasks 卡片通过 validateChatCard', async () => {
