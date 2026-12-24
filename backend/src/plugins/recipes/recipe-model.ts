@@ -1,5 +1,6 @@
 import { SystemMessage, HumanMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { cutText } from '../../common/text.util';
 import type { Language } from '../../i18n/language';
 import { RECIPE_LIMITS } from './recipe-package';
 
@@ -19,6 +20,7 @@ export interface AuthorPromptInput {
   recent?: Array<{ day: string; text: string }>;
 }
 
+/** text："写"的结果最多 RECIPE_LIMITS.writeOutput 个字符 */
 export interface AuthorPromptOutput { text: string; outputTokens: number }
 
 /** 单独调用模型的超时：比插件框架的 30 秒短。超时先在这里取消请求，晚到的回复就不会再被扣点 */
@@ -66,6 +68,7 @@ const SECTIONS: Record<Language, { today: string; material: string; records: str
   },
 };
 
+// "写"的结果是空的当作没写出来，抛错：调用方按失败处理，不扣点。
 // 作者提示词单独运行：不 bindTools，不带秘书的系统提示词、聊天记录和任务
 export async function runAuthorPrompt(
   model: RecipeModel,
@@ -89,14 +92,17 @@ export async function runAuthorPrompt(
     { signal: AbortSignal.timeout(timeoutMs) },
   );
 
-  const text =
+  const raw =
     typeof response.content === 'string'
       ? response.content
       : JSON.stringify(response.content);
+  const text = mode === 'write' ? cutText(raw, RECIPE_LIMITS.writeOutput) : raw;
+
+  if (mode === 'write' && !text.trim()) throw new Error('写出来的是空的');
 
   const outputTokens =
     (response as { usage_metadata?: { output_tokens?: number } }).usage_metadata
-      ?.output_tokens ?? Math.ceil(text.length / 2);
+      ?.output_tokens ?? Math.ceil(raw.length / 2);
 
   return { text, outputTokens };
 }

@@ -70,6 +70,17 @@ describe('runAuthorPrompt', () => {
     await expect(runAuthorPrompt(model, input, 'zh', 20)).rejects.toThrow('aborted');
   });
 
+  it('"写"的结果最多 800 个字符，不把 emoji 切成两半；"建议"的 JSON 不截', async () => {
+    const long = `${'长'.repeat(799)}💧`;
+    expect((await runAuthorPrompt(makeModel(long), input, 'zh')).text).toBe('长'.repeat(799));
+    expect((await runAuthorPrompt(makeModel(long), { ...input, mode: 'suggest' }, 'zh')).text).toBe(long);
+  });
+
+  it('"写"的结果是空的：当作没写出来，抛错；"建议"照旧交给解析', async () => {
+    await expect(runAuthorPrompt(makeModel(' \n '), input, 'zh')).rejects.toThrow('写出来的是空的');
+    await expect(runAuthorPrompt(makeModel(''), { ...input, mode: 'suggest' }, 'zh')).resolves.toMatchObject({ text: '' });
+  });
+
   it('第一条是 SystemMessage，内容是 RECIPE_WRAPPER[language][mode]', async () => {
     const model = makeModel('x', 10);
     await runAuthorPrompt(model, input, 'zh');

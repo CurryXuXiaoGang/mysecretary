@@ -38,6 +38,18 @@ describe('recipePurposes：四类用途', () => {
 });
 
 describe('recipePurposes：例子与规格一致', () => {
+  it('例子的编号、图标上的字和一句话简介', () => {
+    const rows = (language: Language) => recipePurposes(language).flatMap(p => p.examples.map(e => [e.id, e.draft.icon.glyph, e.draft.intro]));
+    const written = '按你的要求写，写好直接用';
+    expect(rows('zh')).toEqual([
+      ['water', '水', '喝水，说一句就记下'], ['weight', '重', '体重，说一句就记下'], ['spending', '账', '花了多少，说一句就记下'],
+      ['checkin', '卡', '打卡，说一句就记下'], ['custom', '记', ''],
+      ['line', '句', '每天给你一条'],
+      ['report', '周', written], ['email', '邮', written], ['translate', '译', written], ['own', '写', ''],
+      ['inbox', '收', '先存着，有空再安排'],
+    ]);
+  });
+
   it('记东西：喝水、体重、记账、打卡、自己定', () => {
     const rows = purpose('log').examples.map(({ label, draft }) => ({
       label, name: draft.name, fields: draft.record!.fields, say: draft.abilities.map(a => [a.action, a.example]),
@@ -122,7 +134,7 @@ describe('recipePurposes：例子拿来就能用', () => {
       e.label, e.sample, e.draft.name, e.draft.intro, ...e.draft.abilities.flatMap(a => [a.example, a.prompt ?? '']),
     ])]).join('\n');
     expect(texts('zh')).not.toMatch(/内容池|提示词|记录本|插件页|模型/);
-    expect(texts('en')).not.toMatch(/\bpool\b|\bprompt|record book|plugin page|\bmodel\b/i);
+    expect(texts('en')).not.toMatch(/\bpools?\b|\bprompt|record book|plugin page|\bmodels?\b/i);
     expect(texts('en')).not.toMatch(/[一-鿿]/);
   });
 });

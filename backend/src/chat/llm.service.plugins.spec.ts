@@ -104,6 +104,21 @@ describe('PluginChatBridge.buildTools', () => {
     expect(cards).toHaveLength(MAX_PLUGIN_CARDS_PER_MESSAGE);
   });
 
+  it('卡片放不下时告诉秘书这张没显示，要把内容写进回复；放得下时不带这句', async () => {
+    const card = { title: '周报助手', blocks: [{ type: 'text', text: '本周完成：登录页改版' }] };
+    const result = { text: '本周完成：登录页改版', note: '全文已经在卡片上' };
+    const runtime = makeFakeRuntime({ invokeResult: async () => ({ result, card }) });
+    const bridge = new PluginChatBridge(runtime as never);
+    const cards: unknown[] = Array.from({ length: MAX_PLUGIN_CARDS_PER_MESSAGE - 1 }, () => ({}));
+    const call = async (language: 'zh' | 'en') =>
+      JSON.parse(await (bridge.buildTools(user, [fakeProvider] as never[], cards as never, language)[0] as any).invoke({}));
+    expect(await call('zh')).toEqual(result);
+    expect(await call('zh')).toEqual({
+      ...result, cardNotShown: '一条回复最多显示 3 张卡片，这一张没有显示出来，用户看不到。把这次的内容写进你的回复里。',
+    });
+    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. Put this result in your reply.");
+  });
+
   it('运行时抛错时返回带 error 字段的 JSON，原因是错误的 message', async () => {
     const runtime = {
       installedProviders: vi.fn(),

@@ -2,7 +2,7 @@
 // 记过的内容怎么算、每日汇总怎么说
 import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
-import type { RecipeField, RecipePackage } from './recipe-package';
+import { saveExample, type RecipeField, type RecipePackage } from './recipe-package';
 import type { RecipeRecord } from './recipe-records.service';
 
 /** 往前 n 天的日期，YYYY-MM-DD */
@@ -27,8 +27,11 @@ export function latestOf(key: string, records: RecipeRecord[]): number | undefin
   return records.map(r => r.data[key]).find((v): v is number => typeof v === 'number');
 }
 
+/** 从几条记录里算出一个字段的数：合计，或者最近一次 */
+type PickNumber = (key: string, records: RecipeRecord[]) => number | undefined;
+
 /** 每个字段一个数，按字段名放；没有一条填过这个字段的不放 */
-export function numbersOf(fields: RecipeField[], records: RecipeRecord[], pickNumber: typeof sumOf): Record<string, number> {
+export function numbersOf(fields: RecipeField[], records: RecipeRecord[], pickNumber: PickNumber): Record<string, number> {
   return Object.fromEntries(fields.flatMap(f => {
     const n = pickNumber(f.key, records);
     return n === undefined ? [] : [[f.label, n]];
@@ -44,7 +47,7 @@ export function summaryText(pkg: RecipePackage, records: RecipeRecord[], today: 
   const yesterday = subDays(today, 1);
   const monday = mondayOf(yesterday);
   if (!records.some(r => r.day >= monday)) {
-    const example = pkg.abilities.find(a => a.action === 'add_record')?.example;
+    const example = saveExample(pkg);
     return example ? say('recipe.summary.noneHint', { example }) : say('recipe.summary.none');
   }
 

@@ -179,10 +179,14 @@ export class UserPluginsService {
       this.logger.warn(`试写失败 user=${user.id}：${(err as Error).message}`);
       throw new RecipeTryFailedError();
     }
-    const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
-    if (!text.trim()) throw new RecipeTryFailedError();
-    await this.credits.consume(user.id, output.outputTokens);
-    return { text };
+    try {
+      await this.credits.consume(user.id, output.outputTokens);
+    } catch (err) {
+      // 上面只查了余额大于 0：不到 1 点，或者写的时候被别处用掉，扣点时才知道不够
+      if ((err as Error).message === 'INSUFFICIENT_CREDITS') throw new RecipeNoCreditsError();
+      throw err;
+    }
+    return { text: output.text };
   }
 
   /** 新建：检查、登记检查、20 个上限、生成编号、写库、装上 */

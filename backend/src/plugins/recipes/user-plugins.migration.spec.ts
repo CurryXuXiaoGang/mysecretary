@@ -128,6 +128,10 @@ describe.skipIf(!ds)('2026-12-24-user-plugins.sql', () => {
     expect(await cols('plugin_daily_content')).toEqual([
       'body', 'created_at', 'day', 'plugin_id', 'pool_pos', 'pool_round', 'settings_hash', 'user_id',
     ]);
+    expect(await ds!.query(
+      `SELECT data_type, is_nullable FROM information_schema.columns
+       WHERE table_name = 'plugin_daily_content' AND column_name LIKE 'pool_%'`,
+    )).toEqual([{ data_type: 'integer', is_nullable: 'YES' }, { data_type: 'integer', is_nullable: 'YES' }]);
     const rows = await ds!.query(`SELECT body, pool_pos, pool_round FROM plugin_daily_content`);
     expect(rows).toEqual([{ body: 'AI 写的', pool_pos: null, pool_round: null }]);
   });

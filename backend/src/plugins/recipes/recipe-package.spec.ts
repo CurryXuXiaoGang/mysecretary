@@ -609,6 +609,12 @@ describe('checkRecipePackage: 英文原因（en）', () => {
       'Option 1 is too long: 8 characters at most',
     ],
     [
+      'optionDuplicate',
+      { ...validZhPkg, record: { fields: [{ label: '类型', type: 'choice' as RecipeFieldType, options: ['甲', '甲'] }] } },
+      'record.fields.0.options',
+      'Two options are both called "甲"',
+    ],
+    [
       'when',
       { ...validZhPkg, abilities: [{ action: 'add_record' as const, when: '字'.repeat(61) }] },
       'abilities.0.when',
@@ -873,10 +879,11 @@ describe('checkRecipePackage：只写例句', () => {
 describe('withoutGeneratedWhen：给表单看的插件包', () => {
   it('按例句生成的"什么时候用"去掉，自己写过的留着', () => {
     const generated = { action: 'add_record', when: whenFromExample('刚喝了两杯水', 'zh'), example: '刚喝了两杯水' };
+    const generatedEn = { action: 'add_record', when: whenFromExample('Just had two cups', 'en'), example: 'Just had two cups' };
     const own = { action: 'show_recent', when: '用户问最近喝了多少水时', example: '这周喝了多少水' };
-    expect(withoutGeneratedWhen({ name: '喝水记录', abilities: [generated, own] })).toEqual({
+    expect(withoutGeneratedWhen({ name: '喝水记录', abilities: [generated, own, generatedEn] })).toEqual({
       name: '喝水记录',
-      abilities: [{ action: 'add_record', example: '刚喝了两杯水' }, own],
+      abilities: [{ action: 'add_record', example: '刚喝了两杯水' }, own, { action: 'add_record', example: 'Just had two cups' }],
     });
   });
 
@@ -911,7 +918,7 @@ describe('checkRecipePackage：首尾空格', () => {
     });
   });
 
-  it('只差空格的两个名字算重复；只有空格的一条内容算没填', () => {
+  it('只差空格的两个字段名算重复；只有空格的一条内容算没填', () => {
     const fields = [{ label: '杯数', type: 'number' }, { label: ' 杯数', type: 'number' }];
     expect(checkRecipePackage({ ...validZhPkg, record: { fields } }, 'zh', 'zh').issues?.[0].path).toBe('record.fields.1.label');
     const daily = { source: 'pool', pool: ['第一条', '  '], order: 'sequential' };

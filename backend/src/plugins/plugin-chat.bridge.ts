@@ -48,7 +48,7 @@ export class PluginChatBridge {
 
   /**
    * 为每个插件的每项能力生成一个 LangChain 工具。
-   * 卡片合格时推入 cards（不超过 MAX_PLUGIN_CARDS_PER_MESSAGE）；
+   * 卡片合格时推入 cards（不超过 MAX_PLUGIN_CARDS_PER_MESSAGE，放不下时在结果里告诉秘书把内容写进回复）；
    * 任何错误返回带 error 字段的 JSON，原因用错误的 message。
    */
   buildTools(user: User, providers: PluginProvider[], cards: PluginCardRecord[], language: Language = 'zh'): ReturnType<typeof tool>[] {
@@ -58,9 +58,11 @@ export class PluginChatBridge {
           async (args: Record<string, unknown>) => {
             try {
               const { result, card } = await this.runtime.invokeCapability(user, provider, cap, args);
-              if (card !== null && cards.length < MAX_PLUGIN_CARDS_PER_MESSAGE) {
-                cards.push({ pluginId: provider.manifest.id, pluginName: pick(provider.manifest.name, language), card });
+              if (card === null) return JSON.stringify(result);
+              if (cards.length >= MAX_PLUGIN_CARDS_PER_MESSAGE) {
+                return JSON.stringify({ ...result, cardNotShown: t('plugin.cardNotShown', { max: MAX_PLUGIN_CARDS_PER_MESSAGE }, language) });
               }
+              cards.push({ pluginId: provider.manifest.id, pluginName: pick(provider.manifest.name, language), card });
               return JSON.stringify(result);
             } catch (e) {
               if (e instanceof PluginNotConnectedError) {

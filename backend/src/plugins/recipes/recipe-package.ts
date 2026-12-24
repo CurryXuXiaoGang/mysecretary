@@ -151,6 +151,11 @@ export function withoutGeneratedWhen(raw: unknown): unknown {
   };
 }
 
+/** 说哪句话就会记：第一个写了例句的"记一条"；都没写是 undefined */
+export function saveExample(pkg: RecipePackage): string | undefined {
+  return pkg.abilities.find(a => a.action === 'add_record' && a.example)?.example;
+}
+
 // ─── checkRecipePackage ───────────────────────────────────────────────────────
 
 export function checkRecipePackage(

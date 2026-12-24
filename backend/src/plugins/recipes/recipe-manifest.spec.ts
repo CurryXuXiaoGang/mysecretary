@@ -100,7 +100,7 @@ describe('RECIPE_TEXTS: 固定文字逐字与规格一致', () => {
   it('用户看得到的固定文字里没有内容池、提示词、记录本、插件页、模型这几个词（英文同样）', () => {
     const { willDo, cannotDo, dataLocation, billing } = RECIPE_TEXTS;
     const seen = JSON.stringify({ willDo, cannotDo, dataLocation, billing });
-    expect(seen).not.toMatch(/内容池|提示词|记录本|插件页|模型|\bpool\b|\bprompt|record book|plugin page|\bmodel\b/i);
+    expect(seen).not.toMatch(/内容池|提示词|记录本|插件页|模型|\bpools?\b|\bprompt|record book|plugin page|\bmodels?\b/i);
   });
 });
 
@@ -124,7 +124,11 @@ describe('buildRecipeManifest: Scenario 生成"它会"', () => {
     expect(manifest.willDo[0]).toEqual({ zh: '用户说喝了水时：记一条', en: '用户说喝了水时: saves a record' });
   });
 
-  it('例句里带 $ 这类特殊字符时原样写出来', () => {
+  it('例句、"什么时候用"里带 $ 这类特殊字符时原样写出来', () => {
+    const byWhen = buildRecipeManifest('recipe-water', {
+      ...poolDailyPkg, abilities: [{ ...addRecordAbility, when: '用户说花了 $& 时' }],
+    });
+    expect(byWhen.willDo[0].zh).toBe('用户说花了 $& 时：记一条');
     const manifest = buildRecipeManifest('recipe-water', {
       ...poolDailyPkg, abilities: [{ ...addRecordAbility, example: "午饭花了 $& $' 35" }],
     });

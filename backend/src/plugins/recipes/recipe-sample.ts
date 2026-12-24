@@ -23,7 +23,7 @@ const NOT_AMOUNTS = [
   '\\d{1,2}[:：][0-5]\\d(?:\\s*[ap]m\\b)?', "\\d{1,2}\\s*(?:[ap]m\\b|o'clock)",
   `${N}\\s*月(?:\\s*${N}\\s*[日号])?`, `${N}\\s*[日号]`, '(?:19|20)\\d\\d\\s*年',
   '(?:周|星期|礼拜)[一二三四五六日天](?!\\s*[次回遍杯个顿趟])', `第\\s*${N}`,
-  '\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? \\d{1,2}\\b', '\\d+(?:st|nd|rd|th)\\b',
+  '\\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.? \\d{1,2}\\b', '\\d+(?:st|nd|rd|th)\\b',
 ].map(source => new RegExp(source, 'gi'));
 
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -65,10 +65,11 @@ interface Amount { at: number; n: number; after: string; counted: boolean; vague
 
 function amountsIn(say: string, units: string[]): Amount[] {
   const unit = units.map(u => `${escaped(u)}|`).join('');
-  // "10,000"去掉逗号，"三点五公里"换成 3.5（"下午三点五杯"里的是几点）
+  // "10,000"去掉逗号；"三点五公里""三十七点二"换成 3.5、37.2（"下午三点五杯""三点五分"里的是几点）
   const plain = say.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').replace(
-    new RegExp(`(?<![午上晚晨早])(${ZH_NUMBER})点([${ZH_DIGITS}]+)(?=\\s*(?:${unit}(?![分刻])${MEASURE}))`, 'g'),
-    (_, whole: string, rest: string) => `${zhToNumber(whole)}.${[...rest].map(ch => ZH_DIGITS.indexOf(ch)).join('')}`,
+    new RegExp(`(?<![午上晚晨早])(${ZH_NUMBER})点([${ZH_DIGITS}]+)(\\s*(?:${unit}(?![分刻])${MEASURE}))?`, 'g'),
+    (all: string, whole: string, rest: string, measure = '') => (measure !== '' || zhToNumber(whole) > 24
+      ? `${zhToNumber(whole)}.${[...rest].map(ch => ZH_DIGITS.indexOf(ch)).join('')}${measure}` : all),
   );
   const text = NOT_AMOUNTS.reduce((s, re) => s.replace(re, ' '), plain);
 
@@ -77,9 +78,9 @@ function amountsIn(say: string, units: string[]): Amount[] {
   for (let m = re.exec(text); m; m = re.exec(text)) {
     let n = toNumber(m[0]);
     let after = text.slice(re.lastIndex).trimStart();
-    // "七个半小时""两杯半"多半个；"十二块五"多五毛
+    // "七个半小时""两杯半"多半个；"十二块五"多五毛，"35 块一份"不多
     const half = new RegExp(`^(?:个半|(?:${unit}${MEASURE})半)`).exec(after);
-    const cents = new RegExp(`^[块元]\\s*([\\d${ZH_DIGITS}])(?![\\d.十百])`).exec(after);
+    const cents = new RegExp(`^[块元]\\s*([\\d${ZH_DIGITS}])(?=[毛角钱\\s]|$|[^\\p{L}\\d.])`, 'u').exec(after);
     if (half) n += 0.5;
     if (cents) n += (/\d/.test(cents[1]) ? Number(cents[1]) : ZH_DIGITS.indexOf(cents[1])) / 10;
     if (half || cents) re.lastIndex = text.length - after.length + (half ?? cents)![0].length;
@@ -119,7 +120,7 @@ export function sampleValues(fields: RecipeField[], say: string, fallbackText: s
   // 冒号后面的内容给第一个文字字段（8:30 里的冒号不算）；还有别的项时，那段只是一个数或一个选项就不算它的
   const tail = /(?:(?<!\d)\s*[:：]|[:：](?!\s*\d))\s*(.+)$/.exec(say)?.[1];
   const onlyNumber = new RegExp(`^(?:${NUMBER})\\s*(?:${units.map(u => `${escaped(u)}|`).join('')}${MEASURE}[钟钱里斤时]?|[a-z]*)[\\s。.!！]*$`, 'i');
-  const isOther = (s: string) => onlyNumber.test(s.replace(/,/g, '')) || fields.some(f => f.options?.includes(s));
+  const isOther = (s: string) => onlyNumber.test(s.replace(/,/g, '')) || fields.some(f => f.options?.some(o => o.toLowerCase() === s.toLowerCase()));
   const onlyText = fields.every(f => f.type === 'text');
   const text = onlyText ? tail ?? fallbackText : tail && !isOther(tail) ? tail : undefined;
   const firstText = fields.find(f => f.type === 'text');

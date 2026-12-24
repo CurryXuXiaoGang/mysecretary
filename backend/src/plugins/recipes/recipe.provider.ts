@@ -11,7 +11,7 @@ import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } f
 import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
-import { RECIPE_LIMITS, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
+import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
 import type { RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
@@ -265,7 +265,7 @@ export class RecipeProvider implements PluginProvider {
             } catch {
               return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
             }
-            const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
+            const { text } = output;
             await deps.credits.consume(ctx.userId, output.outputTokens);
             const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] });
             return { result: { text, note: t('recipe.ask.note', {}, ctx.language) }, card };
@@ -418,7 +418,7 @@ export class RecipeProvider implements PluginProvider {
         await book.saveDailyContent(today, hash, '');
         return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
       }
-      const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
+      const { text } = output;
       await book.saveDailyContent(today, hash, text);
       await deps.credits.consume(ctx.userId, output.outputTokens);
       return { title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] };
@@ -478,7 +478,7 @@ export class RecipeProvider implements PluginProvider {
       const { fields } = pkg.record;
       const records = await deps.records.bookFor(ctx.userId, id).recent(FIRST_DAY, LIST_LIMIT);
       if (records.length === 0) {
-        const example = pkg.abilities.find(a => a.action === 'add_record')?.example;
+        const example = saveExample(pkg);
         return [{
           type: 'empty',
           title: t('recipe.page.empty', {}, ctx.language),

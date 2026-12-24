@@ -320,6 +320,13 @@ describe.skipIf(!ds)('POST /api/plugins/mine/try：试写一次', () => {
     expect(credits.consume).not.toHaveBeenCalled();
   });
 
+  it('余额不到 1 点，或者写的时候被别处用掉：扣不成就按点数不够返回 402，不给写好的内容', async () => {
+    credits.consume.mockRejectedValue(new Error('INSUFFICIENT_CREDITS'));
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(402);
+    expect(res.body).toEqual({ code: 'INSUFFICIENT_CREDITS', message: '点数不够，充值后才能让 AI 写' });
+  });
+
   it('Scenario 试写失败不扣点：502，写明没有扣点', async () => {
     model.invoke.mockRejectedValue(new Error('aborted'));
     const res = await tryWrite(REPORT);

@@ -70,6 +70,10 @@ export const MESSAGES = {
   'plugin.notInstalled': { zh: '请先安装这个插件', en: 'Install this plugin first' },
   'plugin.unavailable': { zh: '插件暂时不可用，请稍后再试', en: 'The plugin is unavailable right now. Please try again later.' },
   'plugin.badOutput': { zh: '插件返回的内容有问题，暂时打不开', en: "The plugin sent something we can't show right now." },
+  'plugin.cardNotShown': {
+    zh: '一条回复最多显示 {max} 张卡片，这一张没有显示出来，用户看不到。把这次的内容写进你的回复里。',
+    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. Put this result in your reply.",
+  },
   'plugin.payloadTooLarge': { zh: '附带数据超过 4 KB', en: 'The attached data is larger than 4 KB.' },
   'plugin.aiNews.cardTitle': { zh: '今日 AI 新闻', en: "Today's AI News" },
   'plugin.aiNews.generating': {

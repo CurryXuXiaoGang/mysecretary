@@ -19,6 +19,7 @@ describe('sampleValues：示例从例句里取', () => {
     ['睡了七个半小时', '小时', 7.5], ['睡了半个小时', '小时', 0.5], ['喝了两杯半', '杯', 2.5],
     ['跑了三点五公里', '公里', 3.5], ['体重六十二点五公斤', '公斤', 62.5], ['午饭十二块五', '元', 12.5],
     ['花了一百二', '元', 120], ['花了一百零五', '元', 105],
+    ['午饭 35 块 5', '元', 35.5], ['午饭35块一份', '元', 35], ['花了35块3个人吃', '元', 35], ['体温三十七点二', '度', 37.2],
     // 大一点的数
     ['走了一万步', '步', 10000], ['走了1万步', '步', 10000], ['走了一万两千步', '步', 12000], ['走了 10,000 步', '步', 10000], ['走了 8,500 步', '步', 8500],
     // "三次"前面正好是"周"；几点、第几次不算
@@ -27,7 +28,7 @@ describe('sampleValues：示例从例句里取', () => {
     // 词里的数字；别的东西的数量
     ['吃了零食和三明治', '元', 1], ['一口气跑了 5', '公里', 5], ['两杯咖啡 35 块', '元', 35], ['两杯咖啡，35', '元', 35],
     ['walked two hundred steps', 'steps', 200], ['did twenty-five', 'pushups', 25], ['slept seven and a half hours', 'hours', 7.5],
-    ['had one cup', 'cups', 1], ['at 8 pm had 2 cups', 'cups', 2], ['Dec 25: ran 5 km', 'km', 5], ['half an hour', 'hours', 0.5],
+    ['had one cup', 'cups', 1], ['at 8 pm had 2 cups', 'cups', 2], ['Dec 25: ran 5 km', 'km', 5], ['had decaf 2 cups', 'cups', 2], ['maybe 3 cups', 'cups', 3], ['half an hour', 'hours', 0.5],
   ])('%s（%s）→ %s', (say, unit, n) => {
     expect(sampleValues([{ ...cups, unit }], say, '示例')).toEqual({ f1: n });
   });
@@ -76,6 +77,7 @@ describe('sampleValues：示例从例句里取', () => {
     expect(sampleValues(money, '花了35：星巴克两杯拿铁', '示例')).toEqual({ f1: 35, f2: '吃饭', f3: '星巴克两杯拿铁' });
     expect(sampleValues(money, '8:30 花了：35 块钱', '示例')).toEqual({ f1: 35, f2: '吃饭' });
     expect(sampleValues(money, '记一下花在哪：交通', '示例')).toEqual({ f1: 1, f2: '交通' });
+    expect(sampleValues([field('f1', 'choice', { options: ['Food'] }), field('f2', 'text')], 'Spent on: food', 'Sample')).toEqual({ f1: 'Food' });
     const note = [field('f1', 'text')];
     expect(sampleValues(note, '记一下房间302：灯坏了', '示例')).toEqual({ f1: '灯坏了' });
     expect(sampleValues(note, '先记下来：8:30 开会', '示例')).toEqual({ f1: '8:30 开会' });

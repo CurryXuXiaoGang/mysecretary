@@ -23,7 +23,7 @@ function nameSectionEn(ctx: PromptContext): string {
 function pluginSuggestEn(n: number): string {
   return `═══ Plugin-suggested tasks ═══
 
-${n}. When a plugin suggests tasks, list them in your reply as numbered lines, one per line, and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's. Once they are created, if those items are stored in the plugin (it has list_records), call list_records to get their ids, then remove_records to take the created ones out of the plugin and leave the rest; if that fails, tell the user so.
+${n}. When a plugin suggests tasks, list them in your reply as numbered lines, one per line, and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's. Once they are created, if the created ones are stored in the plugin (it has list_records and they show up there), call list_records to get their ids, then remove_records to take them out of the plugin: match them by content, not by number, don't take any you can't match, and leave the ones that weren't created; if that fails, tell the user so. If the user then asks to undo, only the tasks are undone: what was taken out doesn't go back into the plugin, so tell the user.
 
 `;
 }

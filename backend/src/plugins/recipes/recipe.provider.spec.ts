@@ -387,6 +387,19 @@ describe('看最近：数字怎么算', () => {
     expect(card.blocks[0].items.map((i: any) => i.body)).toEqual(['2 条 · 金额 21.7元', '1 条']);
   });
 
+  it('既有加起来的、又有只看最近一次的：卡片按字段顺序写，总数里只有加起来的；当天最后一条没称体重时用上一条的', async () => {
+    const pkg: RecipePackage = { ...waterPkg, record: { fields: [
+      { key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }, { key: 'f2', label: '杯数', type: 'number', unit: '杯' },
+    ] } };
+    const [p, book] = makeProvider(pkg);
+    await book.add('2026-12-22', { f1: 62.5, f2: 2 }, pkg.record!.fields, 'zh');
+    await book.add('2026-12-22', { f2: 3 }, pkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p);
+    expect(result.days).toEqual([{ day: '2026-12-22', count: 2, sums: { 杯数: 5 }, latest: { 体重: 62.5 } }]);
+    expect(result.totals).toEqual({ 杯数: 5 });
+    expect(card.blocks[0].items[0].body).toBe('2 条 · 体重 62.5公斤 · 杯数 5杯');
+  });
+
   it('卡片最多 7 天，最后一句是点"打开插件"看全部', async () => {
     const [p, book] = makeProvider(waterPkg);
     for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: 1 }, waterPkg.record!.fields, 'zh');
@@ -592,6 +605,13 @@ describe('Scenario 写好的内容不重复一遍', () => {
       text: '本周完成：登录页改版',
       note: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',
     });
+  });
+
+  it('写出来是空的：算没写出来，不出空卡片，不扣点', async () => {
+    const credits = makeCredits();
+    const [p] = makeProvider(weeklyReport, { model: makeModel(' \n ', 100), credits } as any);
+    expect(await p.capabilities[0].invoke(makeCtx(), { material: '改了登录页' })).toEqual({ result: { error: '这次没写出来，稍后再试' } });
+    expect(credits.consume).not.toHaveBeenCalled();
   });
 
   it('英文给出 "Here it is." 这样的说法', async () => {
@@ -845,6 +865,7 @@ describe.skipIf(!ds)('自己写好的内容（真的连库）', () => {
     expect(await textOn(edited, '2026-12-25')).toBe('改过的第二条');
   });
 
+  // 这几种组合里，"看过 4 条再加 1 条"真的撞上刚出过的那条、要再往后一条，其余的不会撞上
   it('打乱时加了内容，第二天也不会和今天是同一条', async () => {
     const pool = ['甲', '乙', '丙', '丁', '戊'];
     for (let shown = 1; shown <= 4; shown++) {
@@ -953,6 +974,17 @@ describe('Scenario 每天现写的不重样', () => {
     expect(await p.dailyCard!(makeCtx())).toEqual(card);
   });
 
+  it('写出来是空的：这一天显示没写出来的提示，不扣点，当天不再调用', async () => {
+    const model = makeModel('  ', 50);
+    const credits = makeCredits();
+    const [p] = makeProvider(dailyAi, { model, credits } as any);
+    const card = await p.dailyCard!(makeCtx());
+    expect(card.blocks).toEqual([{ type: 'notice', tone: 'warning', text: '今天的内容没写出来，明天再试' }]);
+    expect(await p.dailyCard!(makeCtx())).toEqual(card);
+    expect(model.invoke).toHaveBeenCalledTimes(1);
+    expect(credits.consume).not.toHaveBeenCalled();
+  });
+
   it('第一天没有写过的内容：不提不要重复', async () => {
     const model = makeModel('今天写的', 50);
     const [p] = makeProvider(dailyAi, { model } as any);
@@ -1034,6 +1066,19 @@ describe('记录本汇总的每日卡片：说昨天和昨天所在的那一周'
     const old: Row[] = [['2026-12-01', { f1: 9 }]];
     expect(await summary(summaryPkg([cups]), old)).toBe('这几天没有记。说"刚喝了两杯水"就能记');
     expect(await summary(summaryPkg([cups], 'zh', ''), old)).toBe('这几天没有记');
+  });
+
+  it('今天是周日说这周；一月一日说去年那几天也对；同一天既有是又有否算是', async () => {
+    // 2026-12-27 是周日，这一周从 12-21 起；2027-01-01 是周五，这一周从 2026-12-28 起
+    expect(await summary(summaryPkg([cups]), [['2026-12-21', { f1: 4 }], ['2026-12-26', { f1: 2 }]], '2026-12-27T02:00:00Z')).toBe('昨天 2 杯，这周一共 6 杯');
+    expect(await summary(summaryPkg([cups]), [['2026-12-27', { f1: 9 }], ['2026-12-28', { f1: 4 }], ['2026-12-31', { f1: 2 }]], '2027-01-01T02:00:00Z')).toBe('昨天 2 杯，这周一共 6 杯');
+    expect(await summary(summaryPkg([done]), [['2026-12-22', { f1: true }], ['2026-12-22', { f1: false }]])).toBe('完成：连续 1 天');
+  });
+
+  it('有两项"记一条"、第一项没写例句时，用写了的那句', async () => {
+    const pkg = summaryPkg([cups]);
+    pkg.abilities = [{ action: 'add_record', when: '用户说喝了水时' }, ...pkg.abilities];
+    expect(await summary(pkg, [])).toBe('这几天没有记。说"刚喝了两杯水"就能记');
   });
 
   it('英文界面用英文', async () => {
@@ -1157,6 +1202,13 @@ describe('插件页写明怎么说', () => {
 });
 
 describe('getPage 插件页', () => {
+  it('记录太长时标题截到 80 个字符，不留半个 emoji', async () => {
+    const [p, book] = makeProvider({ ...inboxPkg, page: { show: 'records' } });
+    await book.add('2026-12-23', { f1: `${'长'.repeat(79)}💧` }, inboxPkg.record!.fields, 'zh');
+    const list = (await p.getPage(makeCtx(), 'home')).blocks.find(b => b.type === 'card_list') as any;
+    expect(list.items[0].title).toBe('长'.repeat(79));
+  });
+
   it('show records：有记录时 card_list，无时 empty；通过 validatePage', async () => {
     const [p, book] = makeProvider(waterPkg);
     const ctx = makeCtx();
