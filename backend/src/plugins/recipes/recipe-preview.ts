@@ -45,9 +45,9 @@ function memoryBook(records: RecipeRecord[]): Partial<RecipeRecordBook> {
 
 /** "周五前交报销单"整理成任务是"交报销单，周五"；认不出日子的原样列 */
 function asTask(item: string): string {
-  const zh = /^([这下]?(?:周|星期)[一二三四五六日天]|今天|明天|后天)(?:之?前)?(.+)$/.exec(item);
+  const zh = /^([这下]?(?:周|星期)[一二三四五六日天]|今天|明天|后天)(?:之前|前(?![台往面后]))?[，,、\s]*(.+)$/.exec(item);
   if (zh) return `${zh[2]}，${zh[1]}`;
-  const en = /^(.+) (?:by|on|before) (\w+day|tomorrow)$/i.exec(item);
+  const en = /^(.+) (?:by|on|before) ((?:mon|tues|wednes|thurs|fri|satur|sun|to)day|tomorrow)$/i.exec(item);
   return en ? `${en[1]}, ${en[2]}` : item;
 }
 

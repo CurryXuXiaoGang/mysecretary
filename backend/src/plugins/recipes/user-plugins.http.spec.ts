@@ -175,12 +175,24 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       ]);
     });
 
-    it('先存着：改了要存的那件事，整理时列的也是它', async () => {
+    it('先存着：改了要存的那件事，整理时列的也是它，日子挪到后面', async () => {
       await startAllowingA();
       const draft = exampleDraft('inbox', 'inbox');
-      const scenes = await preview({ ...draft, name: '杂事', abilities: [{ ...draft.abilities[0], example: '帮我存一下：给车做保养' }, draft.abilities[1]] });
-      expect(scenes[2].list).toContain('1. 给车做保养\n');
-      expect(scenes[2].done).toBe('建好了，这两条已经从杂事拿走');
+      for (const [say, task] of [
+        ['帮我存一下：给车做保养', '给车做保养'], ['先记着：下周三之前交报告', '交报告，下周三'], ['先记着：周五，交材料', '交材料，周五'],
+        ['先记着：明天前台取快递', '前台取快递，明天'], ['Save: pay rent by Friday', 'pay rent, Friday'], ['Save: a cake before birthday', 'a cake before birthday'],
+      ]) {
+        const scenes = await preview({ ...draft, name: '杂事', abilities: [{ ...draft.abilities[0], example: say }, draft.abilities[1]] });
+        expect(scenes[2].list).toContain(`1. ${task}\n`);
+        expect(scenes[2].done).toBe('建好了，这两条已经从杂事拿走');
+      }
+    });
+
+    it('日期按用户的时区：世界标准时间还是 24 号，上海已经是 25 号', async () => {
+      vi.setSystemTime(new Date('2026-12-24T17:00:00Z'));
+      await startAllowingA();
+      const page = (await preview(exampleDraft('log', 'water'))).find(s => s.type === 'page')!;
+      expect(page.blocks[0].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
     });
 
     it('英文界面用英文', async () => {
