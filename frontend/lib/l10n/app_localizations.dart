@@ -2384,6 +2384,72 @@ abstract class AppLocalizations {
   /// **'保存'**
   String get pluginBuilderSave;
 
+  /// No description provided for @pluginBuilderAutoIntroLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'说一句，就记下{item}'**
+  String pluginBuilderAutoIntroLog(String item);
+
+  /// No description provided for @pluginBuilderAutoIntroLogEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'说一句，就记下'**
+  String get pluginBuilderAutoIntroLogEmpty;
+
+  /// No description provided for @pluginBuilderAutoIntroDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天给你一条'**
+  String get pluginBuilderAutoIntroDaily;
+
+  /// No description provided for @pluginBuilderAutoIntroDailyAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天由 AI 写一条'**
+  String get pluginBuilderAutoIntroDailyAi;
+
+  /// No description provided for @pluginBuilderAutoIntroWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'按你的要求写，写好直接用'**
+  String get pluginBuilderAutoIntroWrite;
+
+  /// No description provided for @pluginBuilderAutoIntroInbox.
+  ///
+  /// In zh, this message translates to:
+  /// **'先存着，有空再安排'**
+  String get pluginBuilderAutoIntroInbox;
+
+  /// No description provided for @pluginBuilderAutoSayText.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下{item}'**
+  String pluginBuilderAutoSayText(String item);
+
+  /// No description provided for @pluginBuilderAutoSayNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下{item} 10{unit}'**
+  String pluginBuilderAutoSayNumber(String item, String unit);
+
+  /// No description provided for @pluginBuilderAutoSayBoolean.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下，{item}了'**
+  String pluginBuilderAutoSayBoolean(String item);
+
+  /// No description provided for @pluginBuilderAutoSayChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下{item}：{option}'**
+  String pluginBuilderAutoSayChoice(String item, String option);
+
+  /// No description provided for @pluginBuilderAutoAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近{name}怎么样'**
+  String pluginBuilderAutoAsk(String name);
+
   /// No description provided for @pluginBuilderTemplateTitle.
   ///
   /// In zh, this message translates to:

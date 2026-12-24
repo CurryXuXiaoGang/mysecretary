@@ -1316,6 +1316,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderSave => 'Save';
 
   @override
+  String pluginBuilderAutoIntroLog(String item) {
+    return 'Say it and your $item is saved';
+  }
+
+  @override
+  String get pluginBuilderAutoIntroLogEmpty => 'Say it and it\'s saved';
+
+  @override
+  String get pluginBuilderAutoIntroDaily => 'One for you every day';
+
+  @override
+  String get pluginBuilderAutoIntroDailyAi => 'Written by AI every day';
+
+  @override
+  String get pluginBuilderAutoIntroWrite => 'Writes it your way, ready to use';
+
+  @override
+  String get pluginBuilderAutoIntroInbox => 'Save it now, plan it later';
+
+  @override
+  String pluginBuilderAutoSayText(String item) {
+    return 'Log $item';
+  }
+
+  @override
+  String pluginBuilderAutoSayNumber(String item, String unit) {
+    return 'Log $item: 10 $unit';
+  }
+
+  @override
+  String pluginBuilderAutoSayBoolean(String item) {
+    return 'Log it: $item';
+  }
+
+  @override
+  String pluginBuilderAutoSayChoice(String item, String option) {
+    return 'Log $item: $option';
+  }
+
+  @override
+  String pluginBuilderAutoAsk(String name) {
+    return 'How\'s $name lately?';
+  }
+
+  @override
   String get pluginBuilderTemplateTitle => 'Where do you want to start?';
 
   @override

@@ -1220,6 +1220,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderSave => '保存';
 
   @override
+  String pluginBuilderAutoIntroLog(String item) {
+    return '说一句，就记下$item';
+  }
+
+  @override
+  String get pluginBuilderAutoIntroLogEmpty => '说一句，就记下';
+
+  @override
+  String get pluginBuilderAutoIntroDaily => '每天给你一条';
+
+  @override
+  String get pluginBuilderAutoIntroDailyAi => '每天由 AI 写一条';
+
+  @override
+  String get pluginBuilderAutoIntroWrite => '按你的要求写，写好直接用';
+
+  @override
+  String get pluginBuilderAutoIntroInbox => '先存着，有空再安排';
+
+  @override
+  String pluginBuilderAutoSayText(String item) {
+    return '记一下$item';
+  }
+
+  @override
+  String pluginBuilderAutoSayNumber(String item, String unit) {
+    return '记一下$item 10$unit';
+  }
+
+  @override
+  String pluginBuilderAutoSayBoolean(String item) {
+    return '记一下，$item了';
+  }
+
+  @override
+  String pluginBuilderAutoSayChoice(String item, String option) {
+    return '记一下$item：$option';
+  }
+
+  @override
+  String pluginBuilderAutoAsk(String name) {
+    return '最近$name怎么样';
+  }
+
+  @override
   String get pluginBuilderTemplateTitle => '从哪里开始？';
 
   @override

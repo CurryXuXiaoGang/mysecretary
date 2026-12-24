@@ -596,6 +596,49 @@
   "pluginBuilderPrev": "上一步",
   "pluginBuilderNext": "下一步",
   "pluginBuilderSave": "保存",
+  "pluginBuilderAutoIntroLog": "说一句，就记下{item}",
+  "@pluginBuilderAutoIntroLog": {
+    "placeholders": {
+      "item": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoIntroLogEmpty": "说一句，就记下",
+  "pluginBuilderAutoIntroDaily": "每天给你一条",
+  "pluginBuilderAutoIntroDailyAi": "每天由 AI 写一条",
+  "pluginBuilderAutoIntroWrite": "按你的要求写，写好直接用",
+  "pluginBuilderAutoIntroInbox": "先存着，有空再安排",
+  "pluginBuilderAutoSayText": "记一下{item}",
+  "@pluginBuilderAutoSayText": {
+    "placeholders": {
+      "item": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoSayNumber": "记一下{item} 10{unit}",
+  "@pluginBuilderAutoSayNumber": {
+    "placeholders": {
+      "item": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoSayBoolean": "记一下，{item}了",
+  "@pluginBuilderAutoSayBoolean": {
+    "placeholders": {
+      "item": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoSayChoice": "记一下{item}：{option}",
+  "@pluginBuilderAutoSayChoice": {
+    "placeholders": {
+      "item": { "type": "String" },
+      "option": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoAsk": "最近{name}怎么样",
+  "@pluginBuilderAutoAsk": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "pluginBuilderTemplateTitle": "从哪里开始？",
   "pluginBuilderName": "名字",
   "pluginBuilderIntro": "一句话简介",
