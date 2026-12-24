@@ -2438,6 +2438,12 @@ abstract class AppLocalizations {
   /// **'不记东西'**
   String get pluginBuilderSavesNo;
 
+  /// No description provided for @pluginBuilderUsesSaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一项要用到记下的东西'**
+  String get pluginBuilderUsesSaves;
+
   /// No description provided for @pluginBuilderPartDoes.
   ///
   /// In zh, this message translates to:
@@ -2678,6 +2684,24 @@ abstract class AppLocalizations {
   /// **'比如：个数'**
   String get pluginBuilderFieldHint;
 
+  /// No description provided for @pluginBuilderFieldHintText.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：想法'**
+  String get pluginBuilderFieldHintText;
+
+  /// No description provided for @pluginBuilderFieldHintBoolean.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：做完了'**
+  String get pluginBuilderFieldHintBoolean;
+
+  /// No description provided for @pluginBuilderFieldHintChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：花在哪'**
+  String get pluginBuilderFieldHintChoice;
+
   /// No description provided for @pluginBuilderUnitHint.
   ///
   /// In zh, this message translates to:
@@ -2731,6 +2755,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'替你写好了，改成你平时的说法就行。说类似的话它也听得懂'**
   String get pluginBuilderTalkHint;
+
+  /// No description provided for @pluginBuilderTalkOld.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前设好的还在用。写一句平时的说法，就改成听这句'**
+  String get pluginBuilderTalkOld;
 
   /// No description provided for @pluginBuilderSayStore.
   ///
@@ -2893,6 +2923,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你还不能新建插件'**
   String get pluginBuilderCantCreate;
+
+  /// No description provided for @pluginBuilderFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多建 {max} 个插件，先删掉一个再来'**
+  String pluginBuilderFull(int max);
 
   /// No description provided for @pluginBuilderMissing.
   ///
@@ -3109,6 +3145,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'颜色'**
   String get pluginBuilderColor;
+
+  /// No description provided for @pluginBuilderColorN.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 种颜色'**
+  String pluginBuilderColorN(int n);
 
   /// No description provided for @pluginBuilderTooLong.
   ///

@@ -26,4 +26,36 @@ void main() {
     await container.read(pluginBuilderInfoProvider.future);
     expect(http.requests.map((r) => r.headers['Accept-Language']), ['zh', 'en']);
   });
+
+  test('没取到的不留着：离开列表再进来会重新取，"新建插件"不会一直不见；取到了就不再取', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    var broken = true;
+    final http = FakeHttp()
+      ..statusOf = ((_) => broken ? 500 : 200)
+      ..body = {'canCreate': true, 'purposes': [], 'colors': <String>[], 'limits': <String, int>{}};
+    ApiService().init(httpClientAdapter: http);
+    final container = ProviderContainer(
+      overrides: [languageProvider.overrideWith((ref) => LanguageNotifier(system: 'zh'))],
+    );
+    addTearDown(container.dispose);
+    /// 进一次列表页再离开
+    Future<bool> visit() async {
+      final page = container.listen(pluginBuilderInfoProvider, (_, __) {});
+      try {
+        return (await container.read(pluginBuilderInfoProvider.future)).canCreate;
+      } catch (_) {
+        return false;
+      } finally {
+        page.close();
+        await container.pump();
+      }
+    }
+    expect(await visit(), isFalse);
+    broken = false;
+    expect(await visit(), isTrue);
+    final requests = http.requests.length;
+    expect(await visit(), isTrue);
+    expect(http.requests, hasLength(requests));
+  });
 }

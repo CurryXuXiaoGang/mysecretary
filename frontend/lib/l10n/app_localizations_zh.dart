@@ -1247,6 +1247,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderSavesNo => '不记东西';
 
   @override
+  String get pluginBuilderUsesSaves => '这一项要用到记下的东西';
+
+  @override
   String get pluginBuilderPartDoes => '秘书会做什么';
 
   @override
@@ -1377,6 +1380,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderFieldHint => '比如：个数';
 
   @override
+  String get pluginBuilderFieldHintText => '比如：想法';
+
+  @override
+  String get pluginBuilderFieldHintBoolean => '比如：做完了';
+
+  @override
+  String get pluginBuilderFieldHintChoice => '比如：花在哪';
+
+  @override
   String get pluginBuilderUnitHint => '单位，可以不写';
 
   @override
@@ -1404,6 +1416,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderTalkHint => '替你写好了，改成你平时的说法就行。说类似的话它也听得懂';
+
+  @override
+  String get pluginBuilderTalkOld => '以前设好的还在用。写一句平时的说法，就改成听这句';
 
   @override
   String get pluginBuilderSayStore => '想到一件事时，说';
@@ -1491,6 +1506,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderCantCreate => '你还不能新建插件';
+
+  @override
+  String pluginBuilderFull(int max) {
+    return '最多建 $max 个插件，先删掉一个再来';
+  }
 
   @override
   String pluginBuilderMissing(String items) {
@@ -1619,6 +1639,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderColor => '颜色';
+
+  @override
+  String pluginBuilderColorN(int n) {
+    return '第 $n 种颜色';
+  }
 
   @override
   String pluginBuilderTooLong(int max) {

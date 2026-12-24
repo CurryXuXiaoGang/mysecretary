@@ -37,7 +37,7 @@ class LogTalkStep extends StatelessWidget {
       children: [
         TalkInput(controller, 0, label: l.pluginBuilderSaySave),
         TalkInput(controller, 1, label: l.pluginBuilderSayAsk),
-        StepNote(l.pluginBuilderTalkHint),
+        TalkNote(controller, l.pluginBuilderTalkHint),
       ],
     );
   }

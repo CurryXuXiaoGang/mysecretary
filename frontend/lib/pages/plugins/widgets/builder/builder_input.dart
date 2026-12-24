@@ -20,6 +20,7 @@ class BuilderInput extends StatefulWidget {
     this.minLines = 1,
     this.maxLines = 1,
     this.clean,
+    this.cleanAtOnce = false,
     this.same,
   });
 
@@ -35,8 +36,10 @@ class BuilderInput extends StatefulWidget {
   final StepIssue? issue;
   final int minLines;
   final int? maxLines;
-  /// 只收某几种字符时，把输入的整理成合格的；拼音还没选好字时不整理
+  /// 只收某几种字符时，把输入的整理成合格的；拼音还没选好字时先不动它
   final String Function(String raw)? clean;
+  /// 不等拼完就整理：英文键盘联想时，打的字母一直算在"拼"，提交了文字也不变
+  final bool cleanAtOnce;
   /// 输入框里的文字和 value 算不算一样：一行多个选项时，结尾多个逗号不算变
   final bool Function(String text, String value)? same;
 
@@ -49,6 +52,22 @@ class _BuilderInputState extends State<BuilderInput> {
   bool _typed = false;
 
   bool get _composing => _text.value.isComposingRangeValid && !_text.value.composing.isCollapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.clean != null) _text.addListener(_tidy);
+  }
+
+  /// 整理输入的内容。听控制器而不用 onChanged：拼完时文字没变的话，onChanged 不会再来
+  void _tidy() {
+    if (_composing && !widget.cleanAtOnce) return;
+    final tidy = widget.clean!(_text.text);
+    if (tidy != _text.text) return _set(tidy); // 会再进来一次，那时才往外说
+    if (tidy == widget.value) return;
+    setState(() => _typed = true);
+    widget.onChanged(tidy);
+  }
 
   @override
   void didUpdateWidget(BuilderInput oldWidget) {
@@ -68,13 +87,9 @@ class _BuilderInputState extends State<BuilderInput> {
   void _set(String text) =>
       _text.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
 
-  void _onChanged(String raw) {
-    if (widget.clean != null) {
-      if (_composing) return;
-      _set(widget.clean!(raw));
-    }
+  void _onChanged(String text) {
     setState(() => _typed = true);
-    widget.onChanged(_text.text);
+    widget.onChanged(text);
   }
 
   @override
@@ -100,7 +115,7 @@ class _BuilderInputState extends State<BuilderInput> {
         suffixText: widget.max == null ? null : '${_text.text.trim().length}/${widget.max}',
         suffixStyle: AppText.micro.copyWith(color: c.textWeak),
       ),
-      onChanged: _onChanged,
+      onChanged: widget.clean == null ? _onChanged : null,
     );
     if (widget.label == null) return input;
     return Column(

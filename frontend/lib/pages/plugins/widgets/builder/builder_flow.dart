@@ -241,10 +241,7 @@ class _Checker {
       return _wrong('abilities', BuilderProblem.tooManyAbilities, limits['abilities']);
     }
     for (final (i, a) in d.abilities.indexed) {
-      final usesRecords = switch (a.action) {
-        RecipeAction.addRecord || RecipeAction.showRecent => true,
-        RecipeAction.askModel || RecipeAction.suggestTasks => a.recentDays > 0,
-      };
+      final usesRecords = a.action == RecipeAction.addRecord || a.action == RecipeAction.showRecent;
       if (usesRecords && !d.hasRecord) _missing('abilities.$i.action', BuilderProblem.saves);
       if (_over(a.when.trim().length, 'when')) _wrong('abilities.$i.when', BuilderProblem.tooLong, limits['when']);
       _talkOf(i, a);
@@ -313,7 +310,8 @@ class AutoFill {
         _exampleName = example.name,
         _exampleItem = _firstItem(example),
         _exampleGlyph = example.glyph,
-        _exampleIntro = example.intro {
+        _exampleIntro = example.intro,
+        _exampleDaily = example.daily {
     final values = _valuesOf(example);
     for (final slot in values.keys) {
       final own = _read(slot, example) ?? '';
@@ -329,6 +327,7 @@ class AutoFill {
   final String _exampleItem;
   final String _exampleGlyph;
   final String _exampleIntro;
+  final RecipeDailySource _exampleDaily;
   /// 还归我们管的几处，和上次填的内容
   final Map<_Slot, String> _filled = {};
 
@@ -358,9 +357,13 @@ class AutoFill {
 
   String _introOf(RecipeDraft d) {
     final item = _firstItem(d);
-    final asExample = _exampleIntro.isNotEmpty && d.name.trim() == _exampleName && item == _exampleItem;
+    // 内容还是例子原来的：用例子的简介。"每天给我一条"换了内容从哪来也算改过
+    final asExample = _exampleIntro.isNotEmpty &&
+        d.name.trim() == _exampleName &&
+        item == _exampleItem &&
+        (purpose.kind != PurposeKind.daily || d.daily == _exampleDaily);
     return switch (purpose.kind) {
-      PurposeKind.log when asExample => _exampleIntro,
+      _ when asExample => _exampleIntro,
       PurposeKind.log => item.isEmpty ? _l.pluginBuilderAutoIntroLogEmpty : _l.pluginBuilderAutoIntroLog(item),
       PurposeKind.daily =>
         d.daily == RecipeDailySource.model ? _l.pluginBuilderAutoIntroDailyAi : _l.pluginBuilderAutoIntroDaily,

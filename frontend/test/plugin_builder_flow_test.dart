@@ -192,6 +192,17 @@ void main() {
       ]);
     });
 
+    test('不记东西时，勾着的"带上记过的"不算，也不发给后端；改回来还在', () {
+      final draft = draftOf(PurposeKind.inbox, 'inbox')
+        ..hasRecord = false
+        ..page = RecipePageShow.none;
+      draft.abilities.removeAt(0);
+      expect(issues(BuilderStep.more, draft), isEmpty);
+      expect((draft.toJson()['abilities'] as List).single, isNot(contains('recentDays')));
+      draft.hasRecord = true;
+      expect((draft.toJson()['abilities'] as List).single, containsPair('recentDays', 31));
+    });
+
     test('点开看写好的内容，每天那张却不是写好的内容；三样都没有', () {
       expect(issues(BuilderStep.more, draftOf(PurposeKind.daily, 'line')..daily = RecipeDailySource.none), ['page.show pagePool']);
       final empty = RecipeDraft(name: '空的', glyph: '空', intro: '空的');
@@ -371,6 +382,15 @@ void main() {
         ..name = '喝水本';
       auto.apply(draft);
       expect(draft.intro, '多喝水，少生病', reason: '自己写过的不动');
+    });
+
+    test('例子的简介以后端给的为准：每一类没改过内容时都不换成 App 里那句', () {
+      for (final purpose in builderInfo().purposes) {
+        final example = purpose.examples.first.draft.copy()..intro = '后端新写的一句';
+        final draft = example.copy();
+        AutoFill(purpose, 'zh', example).apply(draft);
+        expect(draft.intro, '后端新写的一句', reason: purpose.kind.name);
+      }
     });
 
     test('每天给我一条：换成让 AI 写，简介跟着换；换回来也换回来', () {

@@ -332,6 +332,20 @@ void main() {
       expect(find.text('今日头条'), findsOneWidget);
     });
 
+    testWidgets('插件名太长、屏幕又窄：名字用省略号，不会顶出去', (tester) async {
+      tester.view
+        ..physicalSize = const Size(200, 400)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpCard(
+        tester,
+        PluginCardRecord(pluginId: 'u-1', pluginName: '一二三四五六七八九十一二', card: testRecord.card),
+        dailyCard: true,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('每日卡片'), findsOneWidget);
+    });
+
     testWidgets('显示"打开插件"且点击触发 onOpenPlugin', (tester) async {
       bool called = false;
       await pumpCard(tester, testRecord, onOpenPlugin: () => called = true);

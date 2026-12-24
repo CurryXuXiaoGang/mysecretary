@@ -19,7 +19,7 @@ class _Work {
         material = '',
         autoFill = null {
     for (final a in draft.abilities) {
-      _saved[a] = (action: a.action, example: a.example, when: a.when);
+      _saved[a] = (action: a.action, example: a.example, when: a.when, recentDays: a.recentDays);
     }
   }
 
@@ -27,15 +27,15 @@ class _Work {
   final RecipeDraft draft;
   /// 编辑时没有：以前写好的都算用户自己写的，不替他改
   final AutoFill? autoFill;
-  /// 编辑前每项本事的说法和"秘书什么时候用"
-  final Map<RecipeAbilityDraft, ({RecipeAction action, String example, String when})> _saved = {};
+  /// 编辑前的每项本事，换了做法、改了说法又改回来时用
+  final Map<RecipeAbilityDraft, ({RecipeAction action, String example, String when, int recentDays})> _saved = {};
   /// 试写时给它的内容
   String material;
   /// 最近一次试写：当时的要求、给它的内容，和写出来的。要求改了，旧结果就不再用
   ({String prompt, String material, String text})? tried;
-  /// 正在试写；上一次没写出来的原因
+  /// 正在试写；上一次没写出来的原因，和当时的要求：要求改了就不再显示
   bool trying = false;
-  String? tryError;
+  ({String prompt, String reason})? tryError;
 }
 
 /// 新建、编辑一个插件时的状态。界面只读它、调它的方法；每类有哪几步、查什么在 builder_flow.dart
@@ -210,7 +210,7 @@ class BuilderController extends ChangeNotifier {
   String? get tried => triedFor(_request)?.text;
   ({String prompt, String material, String text})? triedFor(String request) =>
       _work!.tried?.prompt == request.trim() ? _work!.tried : null;
-  String? get tryError => _work!.tryError;
+  String? get tryError => _work!.tryError?.prompt == _request ? _work!.tryError?.reason : null;
   bool get trying => _work!.trying;
   bool get canTry =>
       !trying && _request.isNotEmpty && _request.length <= (info.limits['prompt'] ?? _request.length);
@@ -227,10 +227,10 @@ class BuilderController extends ChangeNotifier {
     notifyListeners();
     try {
       final daily = draft.daily == RecipeDailySource.model;
-      final text = await ApiService().tryRecipe(daily: daily, prompt: prompt, material: material);
+      final text = await ApiService().tryRecipe(daily: daily, prompt: prompt, material: material, language: language);
       work.tried = (prompt: prompt, material: material, text: text);
     } catch (e) {
-      work.tryError = errorMessageOf(e);
+      work.tryError = (prompt: prompt, reason: errorMessageOf(e));
     }
     work.trying = false;
     if (!_disposed) notifyListeners();
@@ -274,11 +274,22 @@ class BuilderController extends ChangeNotifier {
   void openMore() => _go(BuilderStep.more, detour: true);
 
   /// 改第 index 项"你会怎么跟秘书说"。换了说法，"秘书什么时候用"由后端按新的这句重新写；改回原来的，原来写的也回来
-  void say(int index, String text) => edit((d) {
-        final a = d.abilities[index]..example = text;
+  void say(int index, String text) => edit((d) => _restoreWhen(d.abilities[index]..example = text));
+
+  /// 换第 index 项的做法。整理成任务默认带上还存着的内容，不然整理不出什么；换回编辑前的做法，原来的设置也回来
+  void does(int index, RecipeAction action) => edit((d) {
+        final a = d.abilities[index]..action = action;
         final saved = _work!._saved[a];
-        a.when = saved != null && saved.action == a.action && saved.example.trim() == text.trim() ? saved.when : '';
+        a.recentDays = saved?.action == action
+            ? saved!.recentDays
+            : action == RecipeAction.suggestTasks ? info.limits['recentDays'] ?? 31 : 0;
+        _restoreWhen(a);
       });
+
+  void _restoreWhen(RecipeAbilityDraft a) {
+    final saved = _work!._saved[a];
+    a.when = saved != null && saved.action == a.action && saved.example.trim() == a.example.trim() ? saved.when : '';
+  }
 
   /// 改草稿都走这里：改完把还归我们管的几处代填一遍
   void edit(void Function(RecipeDraft draft) change) {

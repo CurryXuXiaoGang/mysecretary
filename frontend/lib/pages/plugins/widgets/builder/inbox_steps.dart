@@ -18,7 +18,7 @@ class InboxSetupStep extends StatelessWidget {
         BasicsFields(controller),
         TalkInput(controller, 0, label: l.pluginBuilderSayStore),
         TalkInput(controller, 1, label: l.pluginBuilderSayPlan),
-        StepNote(l.pluginBuilderInboxHint),
+        TalkNote(controller, l.pluginBuilderInboxHint),
       ],
     );
   }

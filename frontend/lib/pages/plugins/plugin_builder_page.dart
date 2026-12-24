@@ -56,6 +56,12 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
       error: (e, _) => _message(l, Text(errorMessageOf(e))),
       data: (info) {
         if (!info.canCreate) return _message(l, Text(l.pluginBuilderCantCreate));
+        // 建满了一进来就说，免得填完了才知道存不了
+        final max = info.limits['plugins'];
+        final mine = ref.watch(pluginsProvider.select((s) => s.plugins.where((p) => p.mine).length));
+        if (widget.pluginId == null && _controller == null && max != null && mine >= max) {
+          return _message(l, Text(l.pluginBuilderFull(max)));
+        }
         // 还没选用途就换成新取回来的；已经在填的不动，保持开始时的语言
         if (_controller case final c? when c.untouched && c.info != info) {
           c.dispose();
@@ -87,9 +93,10 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
     String? error;
     try {
       final saved = await ApiService().getRecipe(widget.pluginId!);
+      final language = saved.package['language'];
       controller = BuilderController.edit(
         info,
-        saved.package['language'] as String? ?? _uiLanguage,
+        language == 'zh' || language == 'en' ? language as String : _uiLanguage,
         widget.pluginId!,
         RecipeDraft.fromJson(saved.package),
         // 读不出来的旧插件，后端认不出原来有哪几项，不锁；这里也不锁，才改得好

@@ -99,7 +99,8 @@ class ResultStep extends StatelessWidget {
   String _said(AppLocalizations l, ChatScene scene, String? request) {
     if (request == null) return scene.say!;
     final material = controller.triedFor(request)?.material ?? controller.material.trim();
-    return material.isEmpty ? scene.say! : l.pluginBuilderSayWith(scene.say!, material);
+    // 说法本来就以冒号结尾的，不再多加一个
+    return material.isEmpty ? scene.say! : l.pluginBuilderSayWith(scene.say!.replaceFirst(RegExp(r'\s*[：:]$'), ''), material);
   }
 
   /// AI 写的内容：试写过、之后没改过要求就用试写的结果，不然是后端给的占位文字（不用复制）

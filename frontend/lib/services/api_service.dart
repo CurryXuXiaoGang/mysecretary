@@ -379,11 +379,12 @@ class ApiService implements BillingApi {
   }
 
   /// 按要求试写一次，约扣 1 点；daily 是每天现写的（没有材料）
-  Future<String> tryRecipe({required bool daily, required String prompt, String material = ''}) async {
+  Future<String> tryRecipe({required bool daily, required String prompt, String material = '', String? language}) async {
     final resp = await _dio.post('/plugins/mine/try', data: {
       'mode': daily ? 'daily' : 'write',
       'prompt': prompt,
       if (!daily) 'material': material,
+      if (language != null) 'language': language,
     });
     return (resp.data as Map<String, dynamic>)['text'] as String;
   }

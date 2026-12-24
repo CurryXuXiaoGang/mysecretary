@@ -135,12 +135,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       today: _todayStr,
     );
 
-    final cards = await loader.loadIfDue();
-    if (!mounted) return;
-    if (cards.isNotEmpty) {
+    await loader.loadIfDue((cards) {
+      if (!mounted) return false;
       ref.read(chatProvider.notifier).addPluginDailyCards(cards);
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-    }
+      return true;
+    });
   }
 
   void _scrollToBottom({bool animate = true}) {

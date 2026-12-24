@@ -38,7 +38,14 @@ class PluginChatCardView extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             child: Row(
               children: [
-                Text(record.pluginName, style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+                Flexible(
+                  child: Text(
+                    record.pluginName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.captionStrong.copyWith(color: c.textSecondary),
+                  ),
+                ),
                 if (dailyCard) ...[
                   const SizedBox(width: 6),
                   Container(

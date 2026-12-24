@@ -6,6 +6,7 @@ import '../../../../theme/app_theme.dart';
 import 'basics_fields.dart';
 import 'builder_chips.dart';
 import 'builder_controller.dart';
+import 'builder_flow.dart';
 import 'builder_input.dart';
 import 'builder_parts.dart';
 import 'daily_steps.dart';
@@ -75,18 +76,25 @@ class _Saves extends StatelessWidget {
           onSelected: (v) => controller.edit((d) {
             d.hasRecord = v;
             if (v && d.fields.isEmpty) d.fields.add(RecipeFieldDraft());
-            // 不记了，"带上记过的"也就没有了；那个勾不再显示，留着会说不清为什么"改好了"点不了
-            if (!v) {
-              for (final a in d.abilities) {
-                a.recentDays = 0;
-              }
-            }
           }),
         ),
         if (saves) RecordFields(controller),
       ],
     );
   }
+}
+
+/// 选了不记东西、这一项却要用到记下的东西：在它旁边标出来，不用猜是哪几项
+class _UsesSaves extends StatelessWidget {
+  const _UsesSaves(this.controller, this.path);
+
+  final BuilderController controller;
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => controller.issueAt(path)?.problem == BuilderProblem.saves
+      ? Text(context.l10n.pluginBuilderUsesSaves, style: AppText.caption.copyWith(color: context.colors.danger))
+      : const SizedBox.shrink();
 }
 
 /// 秘书会做的几件事
@@ -158,11 +166,7 @@ class _AbilityCard extends StatelessWidget {
                       DropdownMenuItem(value: action, child: Text(_actionName(l, action), overflow: TextOverflow.ellipsis)),
                   ],
                   onChanged: (v) {
-                    if (v == a.action) return; // 又选了一遍原来的
-                    edit((a) => a
-                      ..action = v!
-                      ..recentDays = 0
-                      ..when = '');
+                    if (v != a.action) c.does(index, v!); // 又选了一遍原来的不算
                   },
                 ),
               ),
@@ -174,6 +178,7 @@ class _AbilityCard extends StatelessWidget {
               ),
             ],
           ),
+          _UsesSaves(c, 'abilities.$index.action'),
           TalkInput(c, index, inputKey: 'ability-$index-example', hint: l.pluginBuilderSayHint),
           if (byAi) ...[
             BuilderInput(
@@ -245,6 +250,7 @@ class _Daily extends StatelessWidget {
             if (v == RecipeDailySource.pool && !d.hasRecord && d.page == RecipePageShow.none) d.page = RecipePageShow.pool;
           }),
         ),
+        _UsesSaves(controller, 'daily.source'),
         if (d.daily == RecipeDailySource.pool) ...[LinesInput(controller), OrderChips(controller)],
         if (d.daily == RecipeDailySource.model) DailyRequestInput(controller),
       ],
@@ -276,6 +282,7 @@ class _Page extends StatelessWidget {
           selected: d.page,
           onSelected: (v) => controller.edit((d) => d.page = v),
         ),
+        _UsesSaves(controller, 'page.show'),
         if (d.page == RecipePageShow.text)
           BuilderInput(
             inputKey: 'input-page-text',

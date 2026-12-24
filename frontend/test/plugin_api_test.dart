@@ -241,10 +241,10 @@ void main() {
     expect(text, '本周完成：登录页改版');
   });
 
-  test('tryRecipe：每天现写的不带材料', () async {
+  test('tryRecipe：每天现写的不带材料；带上插件的语言，界面是别的语言时试出来的才一样', () async {
     http.body = {'text': '慢慢来'};
-    await ApiService().tryRecipe(daily: true, prompt: '写一句打气的话');
-    expect(http.requests.single.data, {'mode': 'daily', 'prompt': '写一句打气的话'});
+    await ApiService().tryRecipe(daily: true, prompt: '写一句打气的话', language: 'zh');
+    expect(http.requests.single.data, {'mode': 'daily', 'prompt': '写一句打气的话', 'language': 'zh'});
   });
 
   test('tryRecipe：点数不够、没写出来时，errorMessageOf 取得到后端写的原因', () async {

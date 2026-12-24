@@ -125,7 +125,12 @@ class _FieldCardState extends State<_FieldCard> {
             Expanded(
               child: BuilderInput(
                 inputKey: 'field-${widget.index}-label',
-                hint: l.pluginBuilderFieldHint,
+                hint: switch (_field.type) {
+                  RecipeFieldType.number => l.pluginBuilderFieldHint,
+                  RecipeFieldType.text => l.pluginBuilderFieldHintText,
+                  RecipeFieldType.boolean => l.pluginBuilderFieldHintBoolean,
+                  RecipeFieldType.choice => l.pluginBuilderFieldHintChoice,
+                },
                 value: _field.label,
                 max: limits['fieldLabel'],
                 issue: c.issueAt('$_path.label'),

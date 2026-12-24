@@ -118,7 +118,8 @@ class RecipeAbilityDraft {
         recentDays: json['recentDays'] as int?    ?? 0,
       );
 
-  Map<String, dynamic> toJson() {
+  /// withRecords：这个插件记不记东西；不记时"带上最近记过的"不发，勾还留着，改回来接着用
+  Map<String, dynamic> toJson({bool withRecords = true}) {
     final m = <String, dynamic>{
       'action': action.toJsonString(),
       // 没有就不发，后端按例句生成
@@ -126,7 +127,7 @@ class RecipeAbilityDraft {
     };
     if (example.isNotEmpty)  m['example']    = example;
     if (prompt.isNotEmpty)   m['prompt']     = prompt;
-    if (recentDays > 0)      m['recentDays'] = recentDays;
+    if (withRecords && recentDays > 0) m['recentDays'] = recentDays;
     return m;
   }
 }
@@ -244,7 +245,7 @@ class RecipeDraft {
       m['record'] = {'fields': fields.map((f) => f.toJson()).toList()};
     }
 
-    m['abilities'] = abilities.map((a) => a.toJson()).toList();
+    m['abilities'] = abilities.map((a) => a.toJson(withRecords: hasRecord)).toList();
 
     switch (daily) {
       case RecipeDailySource.pool:

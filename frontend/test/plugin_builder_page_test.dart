@@ -2,15 +2,30 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'package:mysecretary/providers/language_provider.dart';
+import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/builder_fixtures.dart';
 import 'support/builder_host.dart';
 import 'support/fake_http.dart';
+
+/// 已经建了 20 个自己的插件
+class _FullPlugins extends FakePlugins {
+  _FullPlugins() {
+    state = PluginsState(plugins: [
+      for (var i = 0; i < 20; i++)
+        PluginSummary.fromJson({
+          'id': 'u-full$i', 'name': '插件$i', 'intro': '…', 'icon': {'glyph': '插', 'color': '#2563EB'},
+          'needsAccount': false, 'hasDailyCard': false, 'installed': true, 'mine': true, 'needsFix': false,
+        }),
+    ]);
+  }
+}
 
 void main() {
   group('第一步选用途', () {
@@ -99,6 +114,12 @@ void main() {
       expect(find.text('Keep a log'), findsOneWidget);
     });
 
+    testWidgets('已经建满 20 个：一进来就说，不等填完保存才说', (tester) async {
+      await pumpBuilder(tester, plugins: _FullPlugins());
+      expect(find.text('最多建 20 个插件，先删掉一个再来'), findsOneWidget);
+      expect(find.text('记东西，回头看'), findsNothing);
+    });
+
     testWidgets('不能新建时不显示用途', (tester) async {
       await pumpBuilder(tester, builder: {...builderJson(), 'canCreate': false});
       expect(find.text('记东西，回头看'), findsNothing);
@@ -178,6 +199,53 @@ void main() {
     });
   }
 
+  group('图标上的字，正在打的时候', () {
+    /// 键盘给的内容；composing 是字还带着下划线：拼音没选字，或者英文键盘在联想
+    Future<void> ime(WidgetTester tester, String text, {required bool composing}) async {
+      tester.testTextInput.updateEditingValue(TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+        composing: composing ? TextRange(start: 0, end: text.length) : TextRange.empty,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> focus(WidgetTester tester, String label) async {
+      await tester.ensureVisible(inputOf(label));
+      await tester.tap(inputOf(label));
+      await tester.pumpAndSettle();
+    }
+
+    String glyph(WidgetTester tester) => tester.widget<PluginIconView>(find.byType(PluginIconView)).icon.glyph;
+
+    testWidgets('英文插件：带联想的键盘打的字母马上算数，不会卡在"还差"', (tester) async {
+      await pumpBuilder(tester, language: 'en');
+      await tapText(tester, 'Keep a log');
+      await tapText(tester, 'Edit');
+      await focus(tester, 'Letters on the icon');
+      await ime(tester, '', composing: false);
+      expect(enabled(tester, 'Next'), isFalse);
+      await ime(tester, 'd', composing: true);
+      expect([textOf(tester, 'Letters on the icon'), glyph(tester)], ['D', 'D']);
+      expect(enabled(tester, 'Next'), isTrue);
+    });
+
+    testWidgets('中文插件：拼音选好字才整理；没选字、直接留下字母的算没填', (tester) async {
+      await pumpBuilder(tester);
+      await tapText(tester, '记东西，回头看');
+      await tapText(tester, '改');
+      await focus(tester, '图标上的字');
+      await ime(tester, 'wo', composing: true);
+      expect(textOf(tester, '图标上的字'), 'wo', reason: '拼音还没选字，不能动它');
+      await ime(tester, '我', composing: false);
+      expect(glyph(tester), '我');
+      await ime(tester, 'ab', composing: true);
+      await ime(tester, 'ab', composing: false);
+      expect(textOf(tester, '图标上的字'), '');
+      expect(find.text('还差：图标上的字'), findsOneWidget);
+    });
+  });
+
   group('返回第一步', () {
     testWidgets('再选同一类，填过的还在；选另一类再选回来，从头开始', (tester) async {
       await pumpBuilder(tester);
@@ -236,6 +304,26 @@ void main() {
       await tester.tap(find.byType(ColorDots));
       await tapText(tester, '收起');
       expect(find.byType(ColorDots), findsNothing);
+    });
+
+    testWidgets('颜色一个个点得准，读屏念得出第几种、选没选', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      await tapText(tester, '改');
+      final second = find.bySemanticsLabel('第 2 种颜色');
+      expect(tester.getSize(second), const Size(40, 40));
+      await tester.ensureVisible(second);
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      expect(tester.getSemantics(second), containsSemantics(isButton: true, isSelected: true));
+      semantics.dispose();
+    });
+
+    testWidgets('"自己定"：提示跟着类型换，照着填不会对不上', (tester) async {
+      await open(tester, '自己定');
+      expect(find.text('比如：想法'), findsOneWidget);
+      await choose(tester, 'field-0-type', '数字');
+      expect(find.text('比如：个数'), findsOneWidget);
     });
 
     testWidgets('清空了简介或图标：那一行自己展开，按钮上方写还差什么', (tester) async {
@@ -554,6 +642,7 @@ void main() {
         'mode': 'write',
         'prompt': '写成三段：本周完成、遇到的问题、下周计划。语气正式，300 字以内。',
         'material': '改了登录页，修了两个 bug，和产品对了下周需求',
+        'language': 'zh',
       });
       expect(find.text(report), findsOneWidget);
       expect(find.text('不满意就回上一步改要求，再试一次'), findsOneWidget);
@@ -625,6 +714,15 @@ void main() {
       expect(find.text(report), findsOneWidget);
     });
 
+    testWidgets('没写出来之后改了要求：上次的原因不再显示', (tester) async {
+      await open(tester, status: 402, reply: {'message': '点数不够，充值后才能让 AI 写', 'code': 'INSUFFICIENT_CREDITS'});
+      await tapText(tester, '试写一次（约 1 点）');
+      await tapText(tester, '上一步');
+      await type(tester, '你的要求', '写成两段');
+      await tapText(tester, '下一步');
+      expect(find.text('点数不够，充值后才能让 AI 写'), findsNothing);
+    });
+
     testWidgets('还在写就离开这一页：结果回来不出错', (tester) async {
       final http = await open(tester);
       final wait = Completer<void>();
@@ -649,7 +747,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('input-request')), '写一句打气的话');
       await tester.pumpAndSettle();
       await tapText(tester, '试写一次（约 1 点）');
-      expect(tried(http).single, {'mode': 'daily', 'prompt': '写一句打气的话'});
+      expect(tried(http).single, {'mode': 'daily', 'prompt': '写一句打气的话', 'language': 'zh'});
       expect(find.text('先挑最小的那件。'), findsOneWidget);
       expect(find.byKey(const ValueKey('input-material')), findsNothing);
     });
@@ -866,6 +964,16 @@ void main() {
       expect(http.requests.where((r) => r.path == '/plugins/mine'), hasLength(1));
     });
 
+    testWidgets('说法本来就以冒号结尾：后面接内容时不会有两个冒号', (tester) async {
+      await open(tester, PurposeKind.write, answer: (_, path) => path != '/plugins/mine/preview' ? null : {
+        'scenes': [
+          {'type': 'chat', 'say': '帮我翻译：', 'reply': '写好了', 'ai': true,
+            'card': {'title': '翻译助手', 'blocks': [{'type': 'text', 'text': '（AI 会按你的要求写在这里）', 'copyable': true}]}},
+        ],
+      });
+      expect(find.text('帮我翻译：改了登录页，修了两个 bug，和产品对了下周需求'), findsOneWidget);
+    });
+
     testWidgets('滚到下面点保存没成：自己滚回上面，看得到原因', (tester) async {
       tester.view
         ..physicalSize = const Size(390, 500)
@@ -1066,6 +1174,34 @@ void main() {
       await tapText(tester, '只有简介');
       expect(find.textContaining('还差'), findsNothing);
       expect(enabled(tester, '改好了'), isTrue);
+    });
+
+    testWidgets('收集箱点了"不记东西"又点回来：还带着存着的内容，不会悄悄没了', (tester) async {
+      final http = await pumpBuilder(tester, answer: (_, path) => path == '/plugins/mine/preview' ? lines : null);
+      await tapText(tester, '先存着，回头再安排');
+      await tapText(tester, '下一步');
+      await tapText(tester, '更多设置');
+      await tapText(tester, '不记东西');
+      await tapText(tester, '要记东西');
+      await tapText(tester, '改好了');
+      expect((((http.requests.last.data as Map)['abilities'] as List)[1] as Map)['recentDays'], 31);
+      expect(find.text('3/3'), findsOneWidget);
+    });
+
+    testWidgets('选"整理成任务"：默认带上存着的内容，不然整理不出什么', (tester) async {
+      await open(tester);
+      await tapText(tester, '＋ 再加一项（最多 3 项）');
+      await choose(tester, 'ability-2-action', '整理成任务');
+      expect(find.text('带上存着的全部内容'), findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isTrue);
+    });
+
+    testWidgets('不记东西时，要用到记录的那几项旁边都标出来', (tester) async {
+      await open(tester);
+      expect(find.text('这一项要用到记下的东西'), findsNothing);
+      await tapText(tester, '不记东西');
+      // 记一条、告诉我最近的、昨天和这周的数、记过的内容
+      expect(find.text('这一项要用到记下的东西'), findsNWidgets(4));
     });
 
     testWidgets('又选了一遍原来的做法：什么都不变，还认得出是哪一类', (tester) async {
@@ -1321,6 +1457,7 @@ void main() {
         'abilities': [{'action': 'add_record', 'when': '用户说喝了水时'}, {'action': 'show_recent', 'when': '用户问喝了多少时'}],
       }));
       await tapText(tester, '下一步');
+      expect(find.text('以前设好的还在用。写一句平时的说法，就改成听这句'), findsOneWidget);
       await type(tester, '记的时候', '喝');
       await type(tester, '记的时候', '');
       expect(enabled(tester, '下一步'), isTrue);
@@ -1332,6 +1469,37 @@ void main() {
         {'action': 'add_record', 'when': '用户说喝了水时'},
         {'action': 'show_recent', 'example': '这周喝了多少'},
       ]);
+    });
+
+    testWidgets('换了做法又换回来：没碰过的说法和"什么时候用"都还是原来的', (tester) async {
+      final http = await open(tester, packageOf(PurposeKind.log, change: {
+        'abilities': [{'action': 'add_record', 'when': '用户说喝了水时'}],
+      }));
+      await choose(tester, 'ability-0-action', '告诉我最近的');
+      expect(enabled(tester, '改好了'), isFalse, reason: '换成别的做法，要重新写怎么说');
+      await choose(tester, 'ability-0-action', '记一条');
+      await tapText(tester, '改好了');
+      await tapText(tester, '保存');
+      expect(sentOf(http)['abilities'], [{'action': 'add_record', 'when': '用户说喝了水时'}]);
+    });
+
+    testWidgets('带着最近 14 天记录的那一项，换了做法又换回来：还是 14 天', (tester) async {
+      await open(tester, packageOf(PurposeKind.log, change: {
+        'abilities': [{'action': 'ask_model', 'example': '帮我写个总结', 'prompt': '写短一点', 'recentDays': 14}],
+      }));
+      await choose(tester, 'ability-0-action', '告诉我最近的');
+      await choose(tester, 'ability-0-action', '按我的要求写');
+      expect(find.text('带上最近 14 天记过的'), findsOneWidget);
+      expect(tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value, isTrue);
+    });
+
+    testWidgets('插件包里的语言认不出来：按界面的语言，存得上', (tester) async {
+      final http = await open(tester, packageOf(PurposeKind.log, change: {'language': 'fr'}), needsFix: true);
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
+      await tapText(tester, '保存');
+      expect(sentOf(http)['language'], 'zh');
     });
 
     testWidgets('读不出来的旧插件：后端不锁，这里也不锁，才改得好', (tester) async {

@@ -1343,6 +1343,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderSavesNo => 'Saves nothing';
 
   @override
+  String get pluginBuilderUsesSaves => 'This uses saved records';
+
+  @override
   String get pluginBuilderPartDoes => 'What your secretary does';
 
   @override
@@ -1483,6 +1486,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderFieldHint => 'e.g. Reps';
 
   @override
+  String get pluginBuilderFieldHintText => 'e.g. Thoughts';
+
+  @override
+  String get pluginBuilderFieldHintBoolean => 'e.g. Finished';
+
+  @override
+  String get pluginBuilderFieldHintChoice => 'e.g. Spent on';
+
+  @override
   String get pluginBuilderUnitHint => 'Unit, optional';
 
   @override
@@ -1511,6 +1523,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pluginBuilderTalkHint =>
       'Already written for you. Change it to how you\'d say it; similar phrases work too';
+
+  @override
+  String get pluginBuilderTalkOld =>
+      'What you set before still works. Write what you\'d say and it will go by that instead';
 
   @override
   String get pluginBuilderSayStore => 'When something comes to mind, say';
@@ -1613,6 +1629,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderCantCreate => 'You can\'t create plugins yet';
+
+  @override
+  String pluginBuilderFull(int max) {
+    return 'You can have at most $max plugins of your own. Delete one first';
+  }
 
   @override
   String pluginBuilderMissing(String items) {
@@ -1745,6 +1766,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderColor => 'Color';
+
+  @override
+  String pluginBuilderColorN(int n) {
+    return 'Color $n';
+  }
 
   @override
   String pluginBuilderTooLong(int max) {

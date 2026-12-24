@@ -14,7 +14,15 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('PluginDailyCardsLoader', () {
-    test('今天已显示过：直接返回空列表，不调用 fetch', () async {
+    /// 画出来的卡片都记在这里
+    final shown = <PluginCardRecord>[];
+    bool show(List<PluginCardRecord> cards) {
+      shown.addAll(cards);
+      return true;
+    }
+    setUp(shown.clear);
+
+    test('今天已显示过：不调用 fetch，也不画', () async {
       SharedPreferences.setMockInitialValues({
         PluginDailyCardsLoader.keyFor('2026-12-20'): true,
       });
@@ -25,13 +33,13 @@ void main() {
         today: () => '2026-12-20',
       );
 
-      final result = await loader.loadIfDue();
+      await loader.loadIfDue(show);
 
-      expect(result, isEmpty);
+      expect(shown, isEmpty);
       expect(fetchCalls, 0);
     });
 
-    test('今天未显示，请求成功有卡片：返回卡片并记为已显示', () async {
+    test('今天未显示，请求成功有卡片：画出来并记为已显示', () async {
       SharedPreferences.setMockInitialValues({});
       final loader = PluginDailyCardsLoader(
         fetch: () async => [_card()],
@@ -39,14 +47,42 @@ void main() {
         today: () => '2026-12-20',
       );
 
-      final result = await loader.loadIfDue();
+      await loader.loadIfDue(show);
 
-      expect(result, hasLength(1));
+      expect(shown, hasLength(1));
       final sp = await SharedPreferences.getInstance();
       expect(sp.getBool(PluginDailyCardsLoader.keyFor('2026-12-20')), isTrue);
     });
 
-    test('请求失败：返回空列表，不记为已显示', () async {
+    test('取的时候用户切走了、没画出来：不记为已显示，切回来还看得到', () async {
+      SharedPreferences.setMockInitialValues({});
+      final loader = PluginDailyCardsLoader(
+        fetch: () async => [_card()],
+        prefs: SharedPreferences.getInstance,
+        today: () => '2026-12-20',
+      );
+
+      await loader.loadIfDue((_) => false);
+      final sp = await SharedPreferences.getInstance();
+      expect(sp.getBool(PluginDailyCardsLoader.keyFor('2026-12-20')), isNull);
+
+      await loader.loadIfDue(show);
+      expect(shown, hasLength(1));
+    });
+
+    test('两次同时在取：只画一次', () async {
+      SharedPreferences.setMockInitialValues({});
+      final loader = PluginDailyCardsLoader(
+        fetch: () => Future.delayed(const Duration(milliseconds: 5), () => [_card()]),
+        prefs: SharedPreferences.getInstance,
+        today: () => '2026-12-20',
+      );
+
+      await Future.wait([loader.loadIfDue(show), loader.loadIfDue(show)]);
+      expect(shown, hasLength(1));
+    });
+
+    test('请求失败：什么都不画，不记为已显示', () async {
       SharedPreferences.setMockInitialValues({});
       final loader = PluginDailyCardsLoader(
         fetch: () async => throw Exception('网络错误'),
@@ -54,9 +90,9 @@ void main() {
         today: () => '2026-12-20',
       );
 
-      final result = await loader.loadIfDue();
+      await loader.loadIfDue(show);
 
-      expect(result, isEmpty);
+      expect(shown, isEmpty);
       final sp = await SharedPreferences.getInstance();
       expect(sp.getBool(PluginDailyCardsLoader.keyFor('2026-12-20')), isNull);
     });
@@ -70,8 +106,8 @@ void main() {
         today: () => '2026-12-20',
       );
 
-      await loader.loadIfDue();
-      await loader.loadIfDue();
+      await loader.loadIfDue(show);
+      await loader.loadIfDue(show);
 
       expect(calls, 2);
       final sp = await SharedPreferences.getInstance();

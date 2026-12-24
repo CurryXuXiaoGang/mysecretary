@@ -74,6 +74,20 @@ class ExampleChips extends StatelessWidget {
   }
 }
 
+/// 说法下面的一行说明。以前建的插件没写过例句、用的是当时设的"什么时候用"：说清楚还在用，别说"替你写好了"
+class TalkNote extends StatelessWidget {
+  const TalkNote(this.controller, this.text, {super.key});
+
+  final BuilderController controller;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final old = controller.draft.abilities.any((a) => a.example.trim().isEmpty && a.when.isNotEmpty);
+    return StepNote(old ? context.l10n.pluginBuilderTalkOld : text);
+  }
+}
+
 /// 第 index 项本事"你会怎么跟秘书说"
 class TalkInput extends StatelessWidget {
   const TalkInput(this.controller, this.index, {super.key, this.label, this.inputKey, this.hint});

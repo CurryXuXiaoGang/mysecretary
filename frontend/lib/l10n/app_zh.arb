@@ -605,6 +605,7 @@
   "pluginBuilderPartSaves": "要记的",
   "pluginBuilderSavesYes": "要记东西",
   "pluginBuilderSavesNo": "不记东西",
+  "pluginBuilderUsesSaves": "这一项要用到记下的东西",
   "pluginBuilderPartDoes": "秘书会做什么",
   "pluginBuilderDoesSave": "记一条",
   "pluginBuilderDoesRecent": "告诉我最近的",
@@ -671,6 +672,9 @@
   "pluginBuilderCollapse": "收起",
   "pluginBuilderFieldsTitle": "每次记什么",
   "pluginBuilderFieldHint": "比如：个数",
+  "pluginBuilderFieldHintText": "比如：想法",
+  "pluginBuilderFieldHintBoolean": "比如：做完了",
+  "pluginBuilderFieldHintChoice": "比如：花在哪",
   "pluginBuilderUnitHint": "单位，可以不写",
   "pluginBuilderOptionsHint": "选项，用逗号分开",
   "pluginBuilderAggSum": "加起来",
@@ -685,6 +689,7 @@
   "pluginBuilderSaySave": "记的时候",
   "pluginBuilderSayAsk": "问的时候",
   "pluginBuilderTalkHint": "替你写好了，改成你平时的说法就行。说类似的话它也听得懂",
+  "pluginBuilderTalkOld": "以前设好的还在用。写一句平时的说法，就改成听这句",
   "pluginBuilderSayStore": "想到一件事时，说",
   "pluginBuilderSayPlan": "想安排时，说",
   "pluginBuilderInboxHint": "都替你写好了，不想改就直接下一步",
@@ -729,6 +734,12 @@
   "pluginBuilderTryAgainHere": "不满意就改改要求，再试一次",
   "pluginBuilderMaterialHint": "给它一段内容，比如这周做了什么",
   "pluginBuilderCantCreate": "你还不能新建插件",
+  "pluginBuilderFull": "最多建 {max} 个插件，先删掉一个再来",
+  "@pluginBuilderFull": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
   "pluginBuilderMissing": "还差：{items}",
   "@pluginBuilderMissing": {
     "placeholders": {
@@ -818,6 +829,12 @@
   "pluginBuilderIntro": "一句话简介",
   "pluginBuilderGlyph": "图标上的字",
   "pluginBuilderColor": "颜色",
+  "pluginBuilderColorN": "第 {n} 种颜色",
+  "@pluginBuilderColorN": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
   "pluginBuilderTooLong": "最多 {max} 个字",
   "@pluginBuilderTooLong": {
     "placeholders": {
