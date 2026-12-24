@@ -451,7 +451,7 @@ sequenceDiagram
 2. 从后端发布到装上新版 App 之间，旧版看不到"新建插件"和"编辑"，已有插件照常。
 3. 回退：退回旧镜像即可；新列留着。新版存的插件包里多出的 `agg`，旧版检查时会去掉，插件照常能用，体重类汇总回到加起来。
 
-会改的原有测试断言（对应的规格文字变了）：`recipe-package.spec.ts` 里原因的文字（没填的和写太长的分开说，还有英文原因表），`recipe-manifest.spec.ts` 的固定文字，`recipe-model.spec.ts` 里记录那一段的标题，`recipes.framework.http.spec.ts` 的"它会"一行，`recipe.provider.spec.ts` 里汇总、内容池顺序、建议任务卡片、删除确认的积木顺序几处，`user-plugins.http.spec.ts` 的模板和预览，提示词基准文件；`recipe-templates.spec.ts` 和 `plugin_builder_page_test.dart` 随旧文件一起换掉。其余原有测试不改断言。
+会改的原有测试断言（对应的规格文字变了）：`recipe-package.spec.ts` 里原因的文字（没填的和写太长的分开说，还有英文原因表），`recipe-manifest.spec.ts` 的固定文字，`recipe-model.spec.ts` 里记录那一段的标题，`recipes.framework.http.spec.ts` 的"它会"一行，`recipe.provider.spec.ts` 里汇总、内容池顺序、建议任务卡片、删除确认的积木顺序几处，`user-plugins.http.spec.ts` 的模板和预览，提示词基准文件，`recipe-model.spec.ts` 里建议任务怎么取舍（只去掉写得不对的那一项）和写的上限（800 改成 2000），`chat_daily_cards_test.dart` 里每日卡片什么时候算显示过；`recipe-templates.spec.ts` 和 `plugin_builder_page_test.dart` 随旧文件一起换掉。其余原有测试不改断言。
 
 ## 与旧文档不一致的地方
 
