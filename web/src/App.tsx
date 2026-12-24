@@ -4,6 +4,7 @@ import { api, onSignedOut, tokens, tokenSubject } from './api';
 import { t, useLang } from './i18n';
 import { afterSignIn, needsTerms } from './session';
 import { User } from './types';
+import { ChatProvider } from './chat/store';
 import { Forgot, Login, Register } from './pages/Auth';
 import { Legal, Reconfirm } from './pages/Legal';
 import { Home } from './pages/Home';
@@ -90,10 +91,12 @@ export function App() {
     );
   }
   return (
-    <Routes>
-      <Route path="/" element={<Home user={user} onLogout={logout} />} />
-      <Route path="/task/:id" element={<TaskPage user={user} />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <ChatProvider key={user.id}>
+      <Routes>
+        <Route path="/" element={<Home user={user} onLogout={logout} />} />
+        <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </ChatProvider>
   );
 }
