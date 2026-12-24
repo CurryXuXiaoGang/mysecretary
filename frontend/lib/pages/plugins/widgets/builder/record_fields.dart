@@ -64,9 +64,11 @@ class _FieldCardState extends State<_FieldCard> {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final bad = ['label', 'unit', 'options'].any((part) => c.issueAt('$_path.$part') != null);
+    // 有错就展开；改好了也不自己收起，免得正打着字输入框没了
+    if (bad) _open = true;
     return BuilderCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: _open || bad ? _editor(context.l10n) : _summary(context.l10n, colors),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: _open ? 8 : 4),
+      child: _open ? _editor(context.l10n) : _summary(context.l10n, colors),
     );
   }
 
@@ -80,19 +82,28 @@ class _FieldCardState extends State<_FieldCard> {
       onTap: () => setState(() => _open = true),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 44),
-        child: Row(
+        // 一行放不下时，类型那一半换到下一行
+        child: Wrap(
           spacing: 8,
+          alignment: WrapAlignment.spaceBetween,
+          runAlignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(_field.label, style: AppText.body.copyWith(color: colors.textPrimary)),
-            Expanded(
-              child: Text(
-                '${_typeName(l, _field.type)}$extra',
-                textAlign: TextAlign.end,
-                style: AppText.caption.copyWith(color: colors.textSecondary),
-                overflow: TextOverflow.ellipsis,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                Flexible(
+                  child: Text(
+                    '${_typeName(l, _field.type)}$extra',
+                    style: AppText.caption.copyWith(color: colors.textSecondary),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (_field.type == RecipeFieldType.number) _aggMenu(l),
+              ],
             ),
-            if (_field.type == RecipeFieldType.number) _aggMenu(l),
           ],
         ),
       ),
@@ -130,9 +141,9 @@ class _FieldCardState extends State<_FieldCard> {
               ),
           ],
         ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
+        // 放得下就一行，小屏或大字号时往下换
+        Wrap(
+          spacing: 8,
           children: [
             _menu<RecipeFieldType>(
               key: 'field-${widget.index}-type',
@@ -141,7 +152,8 @@ class _FieldCardState extends State<_FieldCard> {
               onChanged: locked ? null : (t) => edit((f) => f.type = t),
             ),
             if (_field.type == RecipeFieldType.number) ...[
-              Expanded(
+              SizedBox(
+                width: 140,
                 child: BuilderInput(
                   inputKey: 'field-${widget.index}-unit',
                   hint: l.pluginBuilderUnitHint,

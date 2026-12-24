@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show Locale;
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/recipe_draft.dart';
@@ -30,8 +31,7 @@ List<BuilderStep> stepsOf(PurposeKind kind) => switch (kind) {
 /// 按结构认出是哪类用途；这几步表达不了的（混着搭过的）返回 null，用"更多设置"改
 PurposeKind? purposeOf(RecipeDraft d) {
   final actions = d.abilities.map((a) => a.action).toList();
-  bool does(List<RecipeAction> want) =>
-      actions.length == want.length && [for (var i = 0; i < want.length; i++) actions[i] == want[i]].every((same) => same);
+  bool does(List<RecipeAction> want) => listEquals(actions, want);
   final showsRecords = d.hasRecord && d.page == RecipePageShow.records;
 
   if (showsRecords &&
@@ -67,6 +67,8 @@ enum BuilderProblem {
   glyph,
   intro,
   fields,
+  /// 要用到记过的内容，却选了不记东西
+  saves,
   fieldLabel,
   options,
   talk,
@@ -243,7 +245,7 @@ class _Checker {
         RecipeAction.addRecord || RecipeAction.showRecent => true,
         RecipeAction.askModel || RecipeAction.suggestTasks => a.recentDays > 0,
       };
-      if (usesRecords && !d.hasRecord) _missing('abilities.$i.action', BuilderProblem.fields);
+      if (usesRecords && !d.hasRecord) _missing('abilities.$i.action', BuilderProblem.saves);
       if (_over(a.when.trim().length, 'when')) _wrong('abilities.$i.when', BuilderProblem.tooLong, limits['when']);
       _talkOf(i, a);
       _promptOf(i, a);
@@ -255,7 +257,7 @@ class _Checker {
       case RecipeDailySource.none:
         break;
       case RecipeDailySource.recordsSummary:
-        if (!d.hasRecord) _missing('daily.source', BuilderProblem.fields);
+        if (!d.hasRecord) _missing('daily.source', BuilderProblem.saves);
       case RecipeDailySource.model:
         _text('daily.prompt', d.dailyPrompt, 'prompt', BuilderProblem.prompt);
       case RecipeDailySource.pool:
@@ -271,7 +273,7 @@ class _Checker {
       case RecipePageShow.none:
         if (d.abilities.isEmpty && d.daily == RecipeDailySource.none) _missing('abilities', BuilderProblem.nothing);
       case RecipePageShow.records:
-        if (!d.hasRecord) _missing('page.show', BuilderProblem.fields);
+        if (!d.hasRecord) _missing('page.show', BuilderProblem.saves);
       case RecipePageShow.pool:
         if (d.daily != RecipeDailySource.pool) _wrong('page.show', BuilderProblem.pagePool);
       case RecipePageShow.text:
@@ -303,17 +305,20 @@ BuilderStep? stepForPath(PurposeKind? kind, String path) {
 enum _Slot { glyph, intro, say, ask }
 
 /// 替用户配好图标上的字、简介和"自己定"的两句话，随填的内容变；用户自己改过（包括清空）的那一处以后不再动。
-/// 每个例子一份，example 是例子原来的草稿：例子里特意写好的简介和说法原样留着
+/// 每个例子一份，example 是例子原来的草稿：例子特意写好的图标字和简介，名字和第一项没改时留着；说法一直留着
 class AutoFill {
   AutoFill(this.purpose, String language, RecipeDraft example)
       : _zh = language == 'zh',
         _l = lookupAppLocalizations(Locale(language)),
         _exampleName = example.name,
-        _exampleGlyph = example.glyph {
+        _exampleItem = _firstItem(example),
+        _exampleGlyph = example.glyph,
+        _exampleIntro = example.intro {
     final values = _valuesOf(example);
     for (final slot in values.keys) {
       final own = _read(slot, example) ?? '';
-      if (slot == _Slot.glyph || own.isEmpty || own == values[slot]) _filled[slot] = own;
+      final always = slot == _Slot.glyph || slot == _Slot.intro;
+      if (always || own.isEmpty || own == values[slot]) _filled[slot] = own;
     }
   }
 
@@ -321,7 +326,9 @@ class AutoFill {
   final bool _zh;
   final AppLocalizations _l;
   final String _exampleName;
+  final String _exampleItem;
   final String _exampleGlyph;
+  final String _exampleIntro;
   /// 还归我们管的几处，和上次填的内容
   final Map<_Slot, String> _filled = {};
 
@@ -351,7 +358,9 @@ class AutoFill {
 
   String _introOf(RecipeDraft d) {
     final item = _firstItem(d);
+    final asExample = _exampleIntro.isNotEmpty && d.name.trim() == _exampleName && item == _exampleItem;
     return switch (purpose.kind) {
+      PurposeKind.log when asExample => _exampleIntro,
       PurposeKind.log => item.isEmpty ? _l.pluginBuilderAutoIntroLogEmpty : _l.pluginBuilderAutoIntroLog(item),
       PurposeKind.daily =>
         d.daily == RecipeDailySource.model ? _l.pluginBuilderAutoIntroDailyAi : _l.pluginBuilderAutoIntroDaily,
@@ -360,7 +369,7 @@ class AutoFill {
     };
   }
 
-  String _firstItem(RecipeDraft d) => d.fields.isEmpty ? '' : d.fields.first.label.trim();
+  static String _firstItem(RecipeDraft d) => d.fields.isEmpty ? '' : d.fields.first.label.trim();
 
   String _sayOf(RecipeDraft d) {
     final item = _firstItem(d);

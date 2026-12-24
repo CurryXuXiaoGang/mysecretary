@@ -1220,6 +1220,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderSave => '保存';
 
   @override
+  String get pluginBuilderSaving => '正在保存…';
+
+  @override
   String get pluginBuilderPurposeTitle => '你想让它帮你做什么？';
 
   @override
@@ -1264,13 +1267,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String pluginBuilderWithRecent(int days) {
+    return '带上最近 $days 天记过的';
+  }
+
+  @override
   String get pluginBuilderSayHint => '你会怎么说';
 
   @override
-  String get pluginBuilderWithRecent => '带上最近 7 天记过的';
-
-  @override
-  String get pluginBuilderWithStored => '带上还存着的';
+  String get pluginBuilderWithStored => '带上存着的全部内容';
 
   @override
   String get pluginBuilderPartDaily => '每天给我一张';
@@ -1503,6 +1508,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderNeedFields => '写一下每次记什么';
+
+  @override
+  String get pluginBuilderNeedSaves => '选上\"要记东西\"，或者去掉要用到它的几项';
 
   @override
   String get pluginBuilderNeedOptions => '写几个选项';

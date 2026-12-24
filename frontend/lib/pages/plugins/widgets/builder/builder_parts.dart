@@ -91,9 +91,6 @@ class TalkInput extends StatelessWidget {
         hint: hint,
         value: controller.draft.abilities[index].example,
         issue: controller.issueAt('abilities.$index.example'),
-        onChanged: (v) => controller.edit((d) => d.abilities[index]
-          ..example = v
-          // 换了说法，"秘书什么时候用"由后端按新的这句重新生成
-          ..when = ''),
+        onChanged: (v) => controller.say(index, v),
       );
 }

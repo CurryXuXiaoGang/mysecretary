@@ -53,13 +53,14 @@ class ResultStep extends StatelessWidget {
     final views = <Widget>[];
     for (final scene in scenes) {
       if (views.isNotEmpty) views.add(const Divider());
+      final request = scene is ChatScene && scene.ai && requests.moveNext() ? requests.current : null;
       views.add(switch (scene) {
         ChatScene() => _Scene(
             title: kind == PurposeKind.inbox ? l.pluginBuilderSceneStore : l.pluginBuilderSceneChat,
             children: [
-              if (scene.say != null) _Bubble.me(_said(l, scene)),
+              if (scene.say != null) _Bubble.me(_said(l, scene, request)),
               _Bubble.secretary(scene.reply),
-              cardView(scene.ai && requests.moveNext() ? _written(scene.card, requests.current) : scene.card),
+              cardView(request == null ? scene.card : _written(scene.card, request)),
               if (scene.alsoAsk != null) StepNote(l.pluginBuilderAlsoAsk(scene.alsoAsk!)),
             ],
           ),
@@ -94,15 +95,16 @@ class ResultStep extends StatelessWidget {
     return views;
   }
 
-  /// 用户说的话；让 AI 写时后面带上给它的内容
-  String _said(AppLocalizations l, ChatScene scene) {
-    final material = controller.material.trim();
-    return scene.ai && material.isNotEmpty ? l.pluginBuilderSayWith(scene.say!, material) : scene.say!;
+  /// 用户说的话；让 AI 写时后面带上给它的内容，显示的是试写结果时就用试写那次给的
+  String _said(AppLocalizations l, ChatScene scene, String? request) {
+    if (request == null) return scene.say!;
+    final material = controller.triedFor(request)?.material ?? controller.material.trim();
+    return material.isEmpty ? scene.say! : l.pluginBuilderSayWith(scene.say!, material);
   }
 
   /// AI 写的内容：试写过、之后没改过要求就用试写的结果，不然是后端给的占位文字（不用复制）
   PluginChatCard _written(PluginChatCard card, String request) {
-    final text = controller.triedFor(request);
+    final text = controller.triedFor(request)?.text;
     return PluginChatCard(blocks: [
       for (final block in card.blocks)
         block is TextBlock ? TextBlock(text: text ?? block.text, copyable: text != null) : block,

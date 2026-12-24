@@ -17,16 +17,25 @@ class _Work {
   _Work.edit(this.draft)
       : exampleId = '',
         material = '',
-        autoFill = null;
+        autoFill = null {
+    for (final a in draft.abilities) {
+      _saved[a] = (action: a.action, example: a.example, when: a.when);
+    }
+  }
 
   final String exampleId;
   final RecipeDraft draft;
   /// 编辑时没有：以前写好的都算用户自己写的，不替他改
   final AutoFill? autoFill;
+  /// 编辑前每项本事的说法和"秘书什么时候用"
+  final Map<RecipeAbilityDraft, ({RecipeAction action, String example, String when})> _saved = {};
   /// 试写时给它的内容
   String material;
-  /// 最近一次试写的结果，和当时的要求：要求改了，旧结果就不再用
-  ({String prompt, String text})? tried;
+  /// 最近一次试写：当时的要求、给它的内容，和写出来的。要求改了，旧结果就不再用
+  ({String prompt, String material, String text})? tried;
+  /// 正在试写；上一次没写出来的原因
+  bool trying = false;
+  String? tryError;
 }
 
 /// 新建、编辑一个插件时的状态。界面只读它、调它的方法；每类有哪几步、查什么在 builder_flow.dart
@@ -65,12 +74,12 @@ class BuilderController extends ChangeNotifier {
   /// 每取一次样子加一，离开那一步也加一：晚到的结果对不上就不用
   int _ticket = 0;
 
-  bool _trying = false;
-  String? _tryError;
   bool _saving = false;
   List<RecipeIssueInfo> _rejected = const [];
   String? _failure;
 
+  /// 新建，还没选过用途：什么都没填
+  bool get untouched => pluginId == null && _purpose == null;
   PurposeInfo? get purpose => _purpose;
   RecipeDraft get draft => _work!.draft;
   /// 现成的例子，编辑时没有
@@ -111,7 +120,6 @@ class BuilderController extends ChangeNotifier {
   void _go(BuilderStep? step, {bool detour = false}) {
     _step = step;
     _detour = detour;
-    _tryError = null;
     _reset();
     if (step == BuilderStep.logDaily || step == BuilderStep.result) _loadScenes();
     notifyListeners();
@@ -124,11 +132,14 @@ class BuilderController extends ChangeNotifier {
     _ticket++;
   }
 
+  /// 发给后端的插件包，带上插件自己的语言：界面是别的语言时，检查还按插件的来
+  Map<String, dynamic> _packageOf(RecipeDraft d) => {'language': language, ...d.toJson()};
+
   Future<void> _loadScenes() async {
     final ticket = _ticket;
     // "每天要不要看一眼"画的是打开之后的样子；那一步取不到就不画，不影响往下走
     final glance = _step == BuilderStep.logDaily;
-    final json = glance ? (draft.copy()..daily = RecipeDailySource.recordsSummary).toJson() : draft.toJson();
+    final json = _packageOf(glance ? (draft.copy()..daily = RecipeDailySource.recordsSummary) : draft);
     List<RecipeScene>? scenes;
     Object? error;
     try {
@@ -173,8 +184,8 @@ class BuilderController extends ChangeNotifier {
     notifyListeners();
     try {
       final id = pluginId;
-      if (id == null) return await ApiService().createRecipe(draft.toJson());
-      await ApiService().updateRecipe(id, draft.toJson());
+      if (id == null) return await ApiService().createRecipe(_packageOf(draft));
+      await ApiService().updateRecipe(id, _packageOf(draft));
       return id;
     } catch (e) {
       _explain(e);
@@ -196,27 +207,32 @@ class BuilderController extends ChangeNotifier {
   set material(String value) => _work!.material = value;
 
   /// 试写的结果；没试过、试过之后又改了要求是 null
-  String? get tried => triedFor(_request);
-  String? triedFor(String request) => _work!.tried?.prompt == request.trim() ? _work!.tried?.text : null;
-  String? get tryError => _tryError;
-  bool get trying => _trying;
+  String? get tried => triedFor(_request)?.text;
+  ({String prompt, String material, String text})? triedFor(String request) =>
+      _work!.tried?.prompt == request.trim() ? _work!.tried : null;
+  String? get tryError => _work!.tryError;
+  bool get trying => _work!.trying;
   bool get canTry =>
-      !_trying && _request.isNotEmpty && _request.length <= (info.limits['prompt'] ?? _request.length);
+      !trying && _request.isNotEmpty && _request.length <= (info.limits['prompt'] ?? _request.length);
 
+  /// 写的时候可以去看别的例子，结果和没写出来的原因都记在点的那个例子上
   Future<void> tryWrite() async {
+    if (!canTry) return;
     final work = _work!;
     final prompt = _request;
-    _trying = true;
-    _tryError = null;
+    final material = work.material.trim();
+    work
+      ..trying = true
+      ..tryError = null;
     notifyListeners();
     try {
       final daily = draft.daily == RecipeDailySource.model;
-      final text = await ApiService().tryRecipe(daily: daily, prompt: prompt, material: work.material.trim());
-      work.tried = (prompt: prompt, text: text);
+      final text = await ApiService().tryRecipe(daily: daily, prompt: prompt, material: material);
+      work.tried = (prompt: prompt, material: material, text: text);
     } catch (e) {
-      _tryError = errorMessageOf(e);
+      work.tryError = errorMessageOf(e);
     }
-    _trying = false;
+    work.trying = false;
     if (!_disposed) notifyListeners();
   }
 
@@ -256,6 +272,13 @@ class BuilderController extends ChangeNotifier {
   }
 
   void openMore() => _go(BuilderStep.more, detour: true);
+
+  /// 改第 index 项"你会怎么跟秘书说"。换了说法，"秘书什么时候用"由后端按新的这句重新写；改回原来的，原来写的也回来
+  void say(int index, String text) => edit((d) {
+        final a = d.abilities[index]..example = text;
+        final saved = _work!._saved[a];
+        a.when = saved != null && saved.action == a.action && saved.example.trim() == text.trim() ? saved.when : '';
+      });
 
   /// 改草稿都走这里：改完把还归我们管的几处代填一遍
   void edit(void Function(RecipeDraft draft) change) {

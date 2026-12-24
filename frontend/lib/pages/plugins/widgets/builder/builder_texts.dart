@@ -10,6 +10,7 @@ String issueText(AppLocalizations l, StepIssue issue) {
     BuilderProblem.glyph => l.pluginBuilderNeedGlyph,
     BuilderProblem.intro => l.pluginBuilderNeedIntro,
     BuilderProblem.fields || BuilderProblem.fieldLabel => l.pluginBuilderNeedFields,
+    BuilderProblem.saves => l.pluginBuilderNeedSaves,
     BuilderProblem.options => l.pluginBuilderNeedOptions,
     BuilderProblem.talk => l.pluginBuilderNeedTalk,
     BuilderProblem.prompt => l.pluginBuilderNeedRequest,

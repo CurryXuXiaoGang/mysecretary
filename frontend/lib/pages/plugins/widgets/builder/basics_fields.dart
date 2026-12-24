@@ -15,7 +15,7 @@ String cleanGlyph(String raw, String language) {
   return letters.length > 2 ? letters.substring(0, 2) : letters;
 }
 
-/// 名字，和收成一行的图标、颜色、简介：都替用户配好了，点"改"才展开；有没填好的就一直展开
+/// 名字，和收成一行的图标、颜色、简介：都替用户配好了，点"改"才展开；有没填好的就展开，填好了才能收起
 class BasicsFields extends StatefulWidget {
   const BasicsFields(this.controller, {super.key});
 
@@ -34,7 +34,8 @@ class _BasicsFieldsState extends State<BasicsFields> {
     final l = context.l10n;
     final colors = context.colors;
     final draft = c.draft;
-    final open = _open || ['icon.glyph', 'icon.color', 'intro'].any((path) => c.issueAt(path) != null);
+    final bad = ['icon.glyph', 'icon.color', 'intro'].any((path) => c.issueAt(path) != null);
+    if (bad) _open = true;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -62,13 +63,13 @@ class _BasicsFieldsState extends State<BasicsFields> {
                 ),
               ),
               TextButton(
-                onPressed: () => setState(() => _open = !open),
-                child: Text(open ? l.pluginBuilderCollapse : l.pluginBuilderChange, style: AppText.captionStrong),
+                onPressed: bad ? null : () => setState(() => _open = !_open),
+                child: Text(_open ? l.pluginBuilderCollapse : l.pluginBuilderChange, style: AppText.captionStrong),
               ),
             ],
           ),
         ),
-        if (open) ...[
+        if (_open) ...[
           BuilderInput(
             label: l.pluginBuilderIntro,
             value: draft.intro,

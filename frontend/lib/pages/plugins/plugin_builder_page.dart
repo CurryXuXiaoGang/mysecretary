@@ -34,12 +34,14 @@ class PluginBuilderPage extends ConsumerStatefulWidget {
 
 class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
   BuilderController? _controller;
+  final _scroll = ScrollController();
   /// 编辑时取不到这个插件的原因
   String? _loadError;
 
   @override
   void dispose() {
     _controller?.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -48,11 +50,17 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
     final l = context.l10n;
     final info = ref.watch(pluginBuilderInfoProvider);
     return info.when(
-      skipLoadingOnReload: true,
+      // 换了界面语言会重新取。已经打开的不闪成加载中；刚进来的等新的，不拿旧语言的例子
+      skipLoadingOnReload: _controller != null,
       loading: () => _message(l, const CircularProgressIndicator()),
       error: (e, _) => _message(l, Text(errorMessageOf(e))),
       data: (info) {
         if (!info.canCreate) return _message(l, Text(l.pluginBuilderCantCreate));
+        // 还没选用途就换成新取回来的；已经在填的不动，保持开始时的语言
+        if (_controller case final c? when c.untouched && c.info != info) {
+          c.dispose();
+          _controller = null;
+        }
         final controller = _controller ??= _new(info);
         if (controller == null) {
           if (_loadError != null) return _message(l, _retry(l));
@@ -84,7 +92,8 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         saved.package['language'] as String? ?? _uiLanguage,
         widget.pluginId!,
         RecipeDraft.fromJson(saved.package),
-        hasRecords: saved.hasRecords,
+        // 读不出来的旧插件，后端认不出原来有哪几项，不锁；这里也不锁，才改得好
+        hasRecords: saved.hasRecords && !saved.needsFix,
       );
     } catch (e) {
       error = errorMessageOf(e);
@@ -110,8 +119,14 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
       );
 
   Future<void> _save(BuilderController c) async {
+    if (c.saving) return; // 同一帧里连点两下，按钮还没来得及变灰
     final id = await c.save();
-    if (id == null || !mounted) return;
+    if (!mounted) return;
+    if (id == null) {
+      // 原因写在最上面，保存按钮在最下面：滚回去才看得到
+      if (_scroll.hasClients) await _scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      return;
+    }
     await ref.read(pluginsProvider.notifier).load();
     if (!mounted) return;
     // 编辑是从详情页或列表进来的，回去，true 让那一页重新取内容；没有上一页就直接去详情页
@@ -160,6 +175,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
               Expanded(
                 child: SingleChildScrollView(
                   key: ValueKey(step),
+                  controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                   child: SizedBox(width: double.infinity, child: _body(c)),
                 ),
@@ -200,24 +216,31 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(line, style: AppText.caption.copyWith(color: context.colors.danger)),
             ),
-          SizedBox(
-            height: 52,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!isMore && !c.atEntry) ...[
+          ConstrainedBox(
+            // 至少 52 高；字号放得很大时跟着变高，不裁字
+            constraints: const BoxConstraints(minHeight: 52),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!isMore && !c.atEntry) ...[
+                    Expanded(
+                      child: OutlinedButton(onPressed: c.saving ? null : c.back, child: Text(l.pluginBuilderPrev)),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
-                    child: OutlinedButton(onPressed: c.saving ? null : c.back, child: Text(l.pluginBuilderPrev)),
+                    child: FilledButton(
+                      onPressed: isResult ? (c.canSave ? () => _save(c) : null) : (issues.isEmpty ? c.next : null),
+                      child: Text(switch (c.step) {
+                        BuilderStep.result => c.saving ? l.pluginBuilderSaving : l.pluginBuilderSave,
+                        BuilderStep.more => l.pluginBuilderDone,
+                        _ => l.pluginBuilderNext,
+                      }),
+                    ),
                   ),
-                  const SizedBox(width: 8),
                 ],
-                Expanded(
-                  child: FilledButton(
-                    onPressed: isResult ? (c.canSave ? () => _save(c) : null) : (issues.isEmpty ? c.next : null),
-                    child: Text(isResult ? l.pluginBuilderSave : isMore ? l.pluginBuilderDone : l.pluginBuilderNext),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ],

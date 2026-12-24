@@ -1316,6 +1316,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderSave => 'Save';
 
   @override
+  String get pluginBuilderSaving => 'Saving…';
+
+  @override
   String get pluginBuilderPurposeTitle => 'What should it do for you?';
 
   @override
@@ -1334,10 +1337,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderPartSaves => 'What it saves';
 
   @override
-  String get pluginBuilderSavesYes => 'It saves things';
+  String get pluginBuilderSavesYes => 'Saves things';
 
   @override
-  String get pluginBuilderSavesNo => 'It saves nothing';
+  String get pluginBuilderSavesNo => 'Saves nothing';
 
   @override
   String get pluginBuilderPartDoes => 'What your secretary does';
@@ -1346,7 +1349,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderDoesSave => 'Save a record';
 
   @override
-  String get pluginBuilderDoesRecent => 'Tell me what\'s recent';
+  String get pluginBuilderDoesRecent => 'Show me recent records';
 
   @override
   String get pluginBuilderDoesWrite => 'Write what I want';
@@ -1360,14 +1363,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String pluginBuilderWithRecent(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return 'Include what I saved in the last $_temp0';
+  }
+
+  @override
   String get pluginBuilderSayHint => 'What you\'ll say';
 
   @override
-  String get pluginBuilderWithRecent =>
-      'Include what I saved in the last 7 days';
-
-  @override
-  String get pluginBuilderWithStored => 'Include what\'s still saved';
+  String get pluginBuilderWithStored => 'Include everything saved so far';
 
   @override
   String get pluginBuilderPartDaily => 'A card every day';
@@ -1376,7 +1386,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderCardNone => 'None';
 
   @override
-  String get pluginBuilderCardSummary => 'Yesterday and this week';
+  String get pluginBuilderCardSummary =>
+      'Yesterday\'s and this week\'s numbers';
 
   @override
   String get pluginBuilderCardOwn => 'Lines I wrote';
@@ -1423,7 +1434,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderScenePageLog => 'When you want to look back';
 
   @override
-  String get pluginBuilderScenePageInbox => 'When you want to see what\'s left';
+  String get pluginBuilderScenePageInbox =>
+      'When you want to see what\'s not planned yet';
 
   @override
   String get pluginBuilderScenePageLines => 'When you want to see every line';
@@ -1462,7 +1474,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderChange => 'Edit';
 
   @override
-  String get pluginBuilderCollapse => 'Close';
+  String get pluginBuilderCollapse => 'Hide';
 
   @override
   String get pluginBuilderFieldsTitle => 'What to save each time';
@@ -1508,7 +1520,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderInboxHint =>
-      'All written for you. If you\'re happy with it, just go on';
+      'All written for you. If you\'re happy with it, just tap Next';
 
   @override
   String get pluginBuilderGlanceTitle => 'Want a look every day?';
@@ -1575,7 +1587,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pluginBuilderRequestNote(int count, int max) {
-    return '$count/$max. Every reply follows this';
+    return '$count/$max. Every time it writes, it follows this';
   }
 
   @override
@@ -1611,13 +1623,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderNeedName => 'a name';
 
   @override
-  String get pluginBuilderNeedGlyph => 'the icon character';
+  String get pluginBuilderNeedGlyph => 'the letters on the icon';
 
   @override
   String get pluginBuilderNeedIntro => 'a one-line intro';
 
   @override
   String get pluginBuilderNeedFields => 'what to save each time';
+
+  @override
+  String get pluginBuilderNeedSaves =>
+      'turn on \"Saves things\", or remove what needs it';
 
   @override
   String get pluginBuilderNeedOptions => 'the options';
@@ -1662,7 +1678,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderOptionLocked =>
-      'It already has records, so you can only add options';
+      'It already has records: you can add options, but not change or remove them';
 
   @override
   String pluginBuilderLineTooLong(int n, int max) {
@@ -1725,7 +1741,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderIntro => 'One-line intro';
 
   @override
-  String get pluginBuilderGlyph => 'Icon character';
+  String get pluginBuilderGlyph => 'Letters on the icon';
 
   @override
   String get pluginBuilderColor => 'Color';

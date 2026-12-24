@@ -30,7 +30,7 @@ void main() {
     expect(keys.length, greaterThan(100));
     for (final key in keys) {
       expect(zh[key], isNot(matches(RegExp('内容池|提示词|记录本|插件页|模型'))), reason: key);
-      expect(en[key], isNot(matches(RegExp(r'\bpool\b|\bprompt|record book|plugin page|\bmodel\b', caseSensitive: false))), reason: key);
+      expect(en[key], isNot(matches(RegExp(r'\bpools?\b|\bprompt|record book|plugin page|\bmodels?\b', caseSensitive: false))), reason: key);
     }
   });
 

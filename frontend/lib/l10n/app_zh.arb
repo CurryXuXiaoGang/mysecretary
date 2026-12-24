@@ -596,6 +596,7 @@
   "pluginBuilderPrev": "上一步",
   "pluginBuilderNext": "下一步",
   "pluginBuilderSave": "保存",
+  "pluginBuilderSaving": "正在保存…",
   "pluginBuilderPurposeTitle": "你想让它帮你做什么？",
   "pluginBuilderFirstStep": "第 1 步",
   "pluginBuilderResultTitle": "建好以后是这样",
@@ -615,9 +616,14 @@
       "max": { "type": "int" }
     }
   },
+  "pluginBuilderWithRecent": "带上最近 {days} 天记过的",
+  "@pluginBuilderWithRecent": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
   "pluginBuilderSayHint": "你会怎么说",
-  "pluginBuilderWithRecent": "带上最近 7 天记过的",
-  "pluginBuilderWithStored": "带上还存着的",
+  "pluginBuilderWithStored": "带上存着的全部内容",
   "pluginBuilderPartDaily": "每天给我一张",
   "pluginBuilderCardNone": "不给",
   "pluginBuilderCardSummary": "昨天和这周的数",
@@ -733,6 +739,7 @@
   "pluginBuilderNeedGlyph": "图标上的字",
   "pluginBuilderNeedIntro": "写一句简介",
   "pluginBuilderNeedFields": "写一下每次记什么",
+  "pluginBuilderNeedSaves": "选上\"要记东西\"，或者去掉要用到它的几项",
   "pluginBuilderNeedOptions": "写几个选项",
   "pluginBuilderNeedTalk": "写一句你会怎么说",
   "pluginBuilderNeedRequest": "写一句要求",

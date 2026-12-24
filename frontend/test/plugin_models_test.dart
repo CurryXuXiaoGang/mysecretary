@@ -446,6 +446,19 @@ void main() {
       expect([original.name, original.fields.first.label, original.abilities.first.example], ['体重记录', '体重', '今天早上 62.5 公斤']);
       expect(copy.fields.first.key, 'f1');
     });
+
+    test('copy：选项和自己写的内容也是新的一份', () {
+      final original = RecipeDraft.fromJson({
+        'name': '记账本', 'icon': {'glyph': '账', 'color': '#2563EB'}, 'intro': '…', 'abilities': [],
+        'record': {'fields': [{'key': 'f1', 'label': '花在哪', 'type': 'choice', 'options': ['吃饭', '交通']}]},
+        'daily': {'source': 'pool', 'pool': ['先完成，再完美'], 'order': 'sequential'},
+      });
+      original.copy()
+        ..fields.first.options.add('购物')
+        ..pool.add('今天也要记得喝水');
+      expect(original.fields.first.options, ['吃饭', '交通']);
+      expect(original.pool, ['先完成，再完美']);
+    });
   });
 
   // ─── BuilderInfo ─────────────────────────────────────────────────────────────

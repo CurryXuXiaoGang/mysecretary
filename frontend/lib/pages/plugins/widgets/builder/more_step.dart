@@ -75,6 +75,12 @@ class _Saves extends StatelessWidget {
           onSelected: (v) => controller.edit((d) {
             d.hasRecord = v;
             if (v && d.fields.isEmpty) d.fields.add(RecipeFieldDraft());
+            // 不记了，"带上记过的"也就没有了；那个勾不再显示，留着会说不清为什么"改好了"点不了
+            if (!v) {
+              for (final a in d.abilities) {
+                a.recentDays = 0;
+              }
+            }
           }),
         ),
         if (saves) RecordFields(controller),
@@ -104,7 +110,8 @@ class _Does extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              onPressed: () => c.edit((d) => d.abilities.add(RecipeAbilityDraft())),
+              onPressed: () => c.edit((d) => d.abilities.add(
+                  RecipeAbilityDraft(action: d.hasRecord ? RecipeAction.addRecord : RecipeAction.askModel))),
               child: Text(l.pluginBuilderAddDoes(max), style: AppText.captionStrong),
             ),
           ),
@@ -127,8 +134,10 @@ class _AbilityCard extends StatelessWidget {
     final a = c.draft.abilities[index];
     void edit(void Function(RecipeAbilityDraft a) change) => c.edit((d) => change(d.abilities[index]));
     final byAi = a.action == RecipeAction.askModel || a.action == RecipeAction.suggestTasks;
-    // 整理成任务带的是还存着的全部，天数只表示"带"；让 AI 写带最近 7 天
-    final days = a.action == RecipeAction.suggestTasks ? (c.info.limits['recentDays'] ?? 31) : 7;
+    // 整理成任务带的是还存着的全部，天数只表示"带"；让 AI 写带最近几天的，以前设过的照旧，没有就是 7 天
+    final days = a.action == RecipeAction.suggestTasks
+        ? (c.info.limits['recentDays'] ?? 31)
+        : a.recentDays > 0 ? a.recentDays : 7;
     return BuilderCard(
       padding: const EdgeInsets.fromLTRB(12, 4, 8, 10),
       child: Column(
@@ -148,10 +157,13 @@ class _AbilityCard extends StatelessWidget {
                     for (final action in RecipeAction.values)
                       DropdownMenuItem(value: action, child: Text(_actionName(l, action), overflow: TextOverflow.ellipsis)),
                   ],
-                  onChanged: (v) => edit((a) => a
-                    ..action = v!
-                    ..recentDays = 0
-                    ..when = ''),
+                  onChanged: (v) {
+                    if (v == a.action) return; // 又选了一遍原来的
+                    edit((a) => a
+                      ..action = v!
+                      ..recentDays = 0
+                      ..when = '');
+                  },
                 ),
               ),
               IconButton(
@@ -180,7 +192,7 @@ class _AbilityCard extends StatelessWidget {
                 dense: true,
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(
-                  a.action == RecipeAction.suggestTasks ? l.pluginBuilderWithStored : l.pluginBuilderWithRecent,
+                  a.action == RecipeAction.suggestTasks ? l.pluginBuilderWithStored : l.pluginBuilderWithRecent(days),
                   style: AppText.caption.copyWith(color: colors.textPrimary),
                 ),
                 value: a.recentDays > 0,
@@ -229,6 +241,8 @@ class _Daily extends StatelessWidget {
             if (v != RecipeDailySource.pool && d.page == RecipePageShow.pool) {
               d.page = d.hasRecord ? RecipePageShow.records : RecipePageShow.none;
             }
+            // 换成写好的一批，点开还什么都没有：就看全部内容
+            if (v == RecipeDailySource.pool && !d.hasRecord && d.page == RecipePageShow.none) d.page = RecipePageShow.pool;
           }),
         ),
         if (d.daily == RecipeDailySource.pool) ...[LinesInput(controller), OrderChips(controller)],

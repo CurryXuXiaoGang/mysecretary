@@ -250,7 +250,7 @@ void main() {
   test('tryRecipe：点数不够、没写出来时，errorMessageOf 取得到后端写的原因', () async {
     for (final (status, message) in [(402, '点数不够，充值后才能让 AI 写'), (502, '这次没写出来，没有扣点。稍后再试')]) {
       http.statusOf = (_) => status;
-      http.body = {'message': message, 'code': 'INSUFFICIENT_CREDITS'};
+      http.body = {'message': message, if (status == 402) 'code': 'INSUFFICIENT_CREDITS'};
       Object? err;
       try {
         await ApiService().tryRecipe(daily: true, prompt: '写一句');

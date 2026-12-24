@@ -164,6 +164,16 @@ void main() {
       ]);
     });
 
+    test('超长：每天现写的要求、点开看的说明、以前写过的"秘书什么时候用"', () {
+      final draft = draftOf(PurposeKind.log, 'water')
+        ..daily = RecipeDailySource.model
+        ..dailyPrompt = '字' * 501
+        ..page = RecipePageShow.text
+        ..pageText = '字' * 501;
+      draft.abilities.last.when = '字' * 61;
+      expect(issues(BuilderStep.more, draft), ['abilities.1.when tooLong 60', 'daily.prompt tooLong 500', 'page.text tooLong 500']);
+    });
+
     test('以前写过"秘书什么时候用"的旧插件，没有例句也可以', () {
       final draft = draftOf(PurposeKind.log, 'water');
       draft.abilities.last
@@ -178,7 +188,7 @@ void main() {
         ..hasRecord = false
         ..fields.clear();
       expect(issues(BuilderStep.more, draft), [
-        '还差 abilities.0.action fields', '还差 abilities.1.action fields', '还差 daily.source fields', '还差 page.show fields',
+        '还差 abilities.0.action saves', '还差 abilities.1.action saves', '还差 daily.source saves', '还差 page.show saves',
       ]);
     });
 
@@ -336,19 +346,31 @@ void main() {
       auto.apply(draft..name = '跑步');
     });
 
-    test('例子自带的图标、简介和说法先不动；改了名字，图标跟着变', () {
+    test('例子自带的图标和简介：名字和第一项没改时先不动，改了就照新内容写；说法一直留着', () {
       final draft = draftOf(PurposeKind.log, 'water');
       final auto = start(PurposeKind.log, 'water', draft);
-      expect(draft.glyph, '水');
-      draft.name = '多喝水';
-      draft.fields.first.label = '水量';
+      draft.fields.first.unit = '毫升';
       auto.apply(draft);
-      expect(draft.glyph, '多');
-      expect(draft.intro, '喝水，说一句就记下');
+      expect([draft.glyph, draft.intro], ['水', '喝水，说一句就记下']);
+      draft
+        ..name = '俯卧撑'
+        ..fields.first.label = '个数';
+      auto.apply(draft);
+      expect([draft.glyph, draft.intro], ['俯', '说一句，就记下个数'], reason: '不能还写着喝水');
       expect(draft.abilities.first.example, '刚喝了两杯水');
       draft.name = '';
       auto.apply(draft);
       expect(draft.glyph, '记', reason: '名字里没有字时用这一类自己的字');
+      draft
+        ..name = '喝水记录'
+        ..fields.first.label = '杯数';
+      auto.apply(draft);
+      expect([draft.glyph, draft.intro], ['水', '喝水，说一句就记下'], reason: '改回来还是原来的');
+      draft
+        ..intro = '多喝水，少生病'
+        ..name = '喝水本';
+      auto.apply(draft);
+      expect(draft.intro, '多喝水，少生病', reason: '自己写过的不动');
     });
 
     test('每天给我一条：换成让 AI 写，简介跟着换；换回来也换回来', () {

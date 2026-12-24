@@ -2384,6 +2384,12 @@ abstract class AppLocalizations {
   /// **'保存'**
   String get pluginBuilderSave;
 
+  /// No description provided for @pluginBuilderSaving.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在保存…'**
+  String get pluginBuilderSaving;
+
   /// No description provided for @pluginBuilderPurposeTitle.
   ///
   /// In zh, this message translates to:
@@ -2468,22 +2474,22 @@ abstract class AppLocalizations {
   /// **'＋ 再加一项（最多 {max} 项）'**
   String pluginBuilderAddDoes(int max);
 
+  /// No description provided for @pluginBuilderWithRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'带上最近 {days} 天记过的'**
+  String pluginBuilderWithRecent(int days);
+
   /// No description provided for @pluginBuilderSayHint.
   ///
   /// In zh, this message translates to:
   /// **'你会怎么说'**
   String get pluginBuilderSayHint;
 
-  /// No description provided for @pluginBuilderWithRecent.
-  ///
-  /// In zh, this message translates to:
-  /// **'带上最近 7 天记过的'**
-  String get pluginBuilderWithRecent;
-
   /// No description provided for @pluginBuilderWithStored.
   ///
   /// In zh, this message translates to:
-  /// **'带上还存着的'**
+  /// **'带上存着的全部内容'**
   String get pluginBuilderWithStored;
 
   /// No description provided for @pluginBuilderPartDaily.
@@ -2917,6 +2923,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'写一下每次记什么'**
   String get pluginBuilderNeedFields;
+
+  /// No description provided for @pluginBuilderNeedSaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'选上\"要记东西\"，或者去掉要用到它的几项'**
+  String get pluginBuilderNeedSaves;
 
   /// No description provided for @pluginBuilderNeedOptions.
   ///
