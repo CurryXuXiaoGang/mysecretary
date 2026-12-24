@@ -41,10 +41,11 @@ function refresh(): Promise<boolean> {
     const refreshToken = localStorage.getItem('refresh');
     if (refreshToken) {
       const res = await send('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) });
+      // 响应体要在比对之前读完：比对和写入之间不能有 await
+      const body = res.ok ? await res.json() : null;
       if (localStorage.getItem('refresh') === refreshToken) {
         if (res.status !== 401) {
           if (!res.ok) throw await toError(res);
-          const body = await res.json();
           tokens.save(body.accessToken, body.refreshToken);
           return true;
         }
@@ -59,6 +60,15 @@ function refresh(): Promise<boolean> {
   return refreshing;
 }
 
+// 令牌所属账号；解不出来返回 undefined
+function subject(token: string | null): string | undefined {
+  try {
+    return JSON.parse(atob(token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub;
+  } catch {
+    return undefined;
+  }
+}
+
 async function toError(res: Response): Promise<ApiError> {
   const data = await res.json().catch(() => ({}));
   let message = t('errorGeneric');
@@ -70,13 +80,19 @@ async function toError(res: Response): Promise<ApiError> {
 }
 
 export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const sentAs = subject(localStorage.getItem('access'));
   let res = await send(path, init);
-  if (res.status === 401 && !path.startsWith('/auth/') && (await refresh())) res = await send(path, init);
+  if (res.status === 401 && !path.startsWith('/auth/') && (await refresh())) {
+    // 别的标签页换了账号时不重发，免得把这个请求记到另一个账号上
+    const now = subject(localStorage.getItem('access'));
+    if (!sentAs || !now || sentAs === now) res = await send(path, init);
+  }
   if (!res.ok) throw await toError(res);
   return res;
 }
 
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await authFetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-  return res.json() as Promise<T>;
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }

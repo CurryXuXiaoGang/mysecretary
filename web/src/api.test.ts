@@ -4,6 +4,8 @@ import { setLang } from './i18n';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
+const jwt = (sub: string, iat = 0) => `h.${btoa(JSON.stringify({ sub, iat })).replace(/=+$/, "")}.s`;
+
 describe('api', () => {
   const fetchMock = vi.fn();
   const signedOut = vi.fn();
@@ -101,5 +103,41 @@ describe('api', () => {
     fetchMock.mockResolvedValueOnce(json(200, {}));
     await authFetch("/chat", { headers: { Accept: "text/event-stream" } });
     expect(fetchMock.mock.calls[0][1].headers).toMatchObject({ Accept: "text/event-stream", Authorization: "Bearer a1" });
+  });
+  it("读刷新响应体期间别的标签页退出了：不把令牌写回去", async () => {
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce({
+      ok: true,
+      status: 201,
+      json: async () => {
+        tokens.clear();
+        return { accessToken: "a2", refreshToken: "r2" };
+      },
+    });
+    await expect(api("/users/me")).rejects.toMatchObject({ status: 401 });
+    expect(tokens.has()).toBe(false);
+    expect(signedOut).toHaveBeenCalled();
+  });
+  it("别的标签页换了账号：不用新账号重发请求", async () => {
+    tokens.save(jwt("u1"), "r1");
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockImplementationOnce(async () => {
+      tokens.save(jwt("u2"), "s1");
+      return json(401, {});
+    });
+    await expect(api("/chat", "POST", {})).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(tokens.has()).toBe(true);
+    expect(signedOut).not.toHaveBeenCalled();
+  });
+  it("同一账号的新令牌：照常重发", async () => {
+    tokens.save(jwt("u1", 1), "r1");
+    fetchMock
+      .mockResolvedValueOnce(json(401, {}))
+      .mockResolvedValueOnce(json(201, { accessToken: jwt("u1", 2), refreshToken: "r2" }))
+      .mockResolvedValueOnce(json(200, { ok: 1 }));
+    await expect(api("/chat", "POST", {})).resolves.toEqual({ ok: 1 });
+  });
+  it("空响应体（204）", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await expect(api("/x", "DELETE")).resolves.toBeUndefined();
   });
 });
