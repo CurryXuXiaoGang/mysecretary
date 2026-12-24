@@ -1,7 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { api, onSignedOut, tokens, tokenSubject } from './api';
 import { t, useLang } from './i18n';
+import { afterSignIn, needsTerms } from './session';
+import { User } from './types';
+import { Forgot, Login, Register } from './pages/Auth';
+import { Legal, Reconfirm } from './pages/Legal';
+import { Home } from './pages/Home';
+import { TaskPage } from './pages/TaskPage';
 
-// 占位入口，后续任务替换
-export default function App() {
-  useLang();
-  return <h1>{t('appName')}</h1>;
+export function App() {
+  useLang(); // 语言变化时整棵树重新渲染，输入框内容保留
+  const [user, setUser] = useState<User | null | undefined>(tokens.has() ? undefined : null);
+  const [terms, setTerms] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const userId = useRef<string | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const signedOut = useCallback(() => {
+    userId.current = null;
+    setUser(null);
+  }, []);
+  const signedIn = useCallback(async (u: User) => {
+    await afterSignIn(u);
+    const version = await needsTerms(u.id);
+    // 等待期间退出了或换了账号（含别的标签页）：这份结果作废
+    if (!tokens.has()) return signedOut();
+    const owner = tokenSubject();
+    if (owner && owner !== u.id) return;
+    userId.current = u.id;
+    setTerms(version);
+    setUser(u);
+  }, [signedOut]);
+  const restore = useCallback(() => {
+    api<User>('/users/me').then(signedIn, (e: Error) => (tokens.has() ? setError(e.message) : signedOut()));
+  }, [signedIn, signedOut]);
+
+  useEffect(() => {
+    onSignedOut(signedOut);
+    if (tokens.has()) restore();
+  }, [restore, signedOut]);
+
+  // 别的标签页退出、登录或换了账号；同一账号续期令牌不处理
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== 'access') return;
+      if (!tokens.has()) return signedOut();
+      if (userId.current !== null && tokenSubject() === userId.current) return;
+      setUser(undefined); // 先卸掉原账号的页面
+      setError('');
+      restore();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [restore, signedOut]);
+
+  const logout = () => {
+    void api('/auth/logout', 'POST').catch(() => {});
+    tokens.clear();
+    signedOut();
+  };
+  const done = async (u: User) => {
+    await signedIn(u);
+    navigate('/');
+  };
+
+  if (location.pathname === '/legal/terms') return <Legal key="terms" type="terms" />;
+  if (location.pathname === '/legal/privacy') return <Legal key="privacy" type="privacy" />;
+  if (user === undefined) {
+    return <div className="auth">{error ? <>{error}<button onClick={() => { setError(''); restore(); }}>{t('retry')}</button></> : t('loading')}</div>;
+  }
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login onDone={done} notice={location.state?.reset} />} />
+        <Route path="/register" element={<Register onDone={done} />} />
+        <Route path="/forgot-password" element={<Forgot />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+  if (terms) {
+    return (
+      <Routes>
+        <Route path="/legal/reconfirm" element={<Reconfirm userId={user.id} version={terms} onDone={() => setTerms(null)} />} />
+        <Route path="*" element={<Navigate to="/legal/reconfirm" replace />} />
+      </Routes>
+    );
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<Home user={user} onLogout={logout} />} />
+      <Route path="/task/:id" element={<TaskPage user={user} />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
 }

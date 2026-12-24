@@ -60,6 +60,9 @@ function refresh(): Promise<boolean> {
   return refreshing;
 }
 
+// 本机现存令牌所属账号
+export const tokenSubject = () => subject(localStorage.getItem('access'));
+
 // 令牌所属账号；解不出来返回 undefined
 function subject(token: string | null): string | undefined {
   try {

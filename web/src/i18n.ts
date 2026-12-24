@@ -23,7 +23,7 @@ const zh = {
   emptyHint: '通过聊天添加任务', about: '约{minutes}分钟', remove: '删除', checkDone: '「{title}」已完成，点击取消',
   checkUndo: '标记「{title}」为已完成', detailTitle: '任务详情', notFound: '任务不存在', ancestors: '来源链路',
   done: '已完成', cancelled: '已取消', notStarted: '未开始', inProgress: '进行中', unconfirmed: '未确认',
-  back: '返回',
+  back: '返回', and: '和', termsTitle: '用户协议', privacyTitle: '隐私政策',
 };
 export type Key = keyof typeof zh;
 export type Lang = 'zh' | 'en';
@@ -55,12 +55,14 @@ const en: Record<Key, string> = {
   checkDone: '"{title}" is done. Tap to undo.', checkUndo: 'Mark "{title}" as done', detailTitle: 'Task detail', notFound: 'Task not found',
   ancestors: 'From', done: 'Done', cancelled: 'Cancelled', notStarted: 'Not started', inProgress: 'In progress',
   unconfirmed: 'Unconfirmed', back: 'Back',
+  and: ' and ', termsTitle: 'Terms of Service', privacyTitle: 'Privacy Policy',
 };
 
 const dict = { zh, en };
 const listeners = new Set<() => void>();
 const stored = () => localStorage.getItem('lang') as Lang | null;
 let current: Lang = stored() ?? (navigator.language.startsWith('zh') ? 'zh' : 'en');
+document.documentElement.lang = current;
 
 export const getLang = () => current;
 export const hasExplicitLang = () => stored() !== null;

@@ -10,6 +10,8 @@ input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px 
 button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text2);padding:4px 8px}
 button.primary{background:var(--primary);color:var(--on-primary);border-radius:12px;font-weight:600;padding:12px 20px}
 button:disabled{opacity:.5;cursor:default}
+input[type=checkbox]{width:auto;margin:0 6px 0 0;accent-color:var(--primary);vertical-align:middle}
+select{font:inherit;color:var(--text2);background:var(--background);border:0;cursor:pointer}
 .auth{max-width:420px;margin:0 auto;padding:48px 32px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}.grow{flex:1;min-width:0}
 .weak{color:var(--weak);font-size:13px}.error{color:var(--danger)}
