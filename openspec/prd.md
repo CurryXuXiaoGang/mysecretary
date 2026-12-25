@@ -46,6 +46,7 @@
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除 | `hierarchy` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块和备注旁的按钮一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`（在变更 `add-copy-actions` 里，归档后移进 `openspec/specs/user/`）、`test-account-mode`、`test-account-reset` |
 | `voice` | 按住说话（中英文混说也能识别），回复可语音朗读 | `input` |
+| `web` | 网页版：邮箱登录注册和协议确认、聊天、月历和任务详情；和 App 同一套账号 | `access`、`chat`、`calendar` |
 
 规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
 
