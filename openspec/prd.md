@@ -44,7 +44,7 @@
 | `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块；用户自建插件（白名单用户可建，只供本人使用，`add-plugin-recipes`；先选用途、只问相关的几步，AI 写的可以先试写一次，`redesign-plugin-builder`）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；自建插件规格见变更 `add-plugin-recipes/specs/`，新建流程和之后的改动见 `redesign-plugin-builder/specs/`；测试账户的插件可见性和飞书笔记前缀见 `test-account`（在 `openspec/specs/plugin/`） |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除 | `hierarchy` |
-| `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块和备注旁的按钮一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`（在变更 `add-copy-actions` 里，归档后移进 `openspec/specs/user/`）、`test-account-mode`、`test-account-reset` |
+| `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块和备注旁的按钮一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`、`test-account-mode`、`test-account-reset` |
 | `voice` | 按住说话（中英文混说也能识别），回复可语音朗读 | `input` |
 | `web` | 网页版：邮箱登录注册和协议确认、聊天、月历和任务详情；和 App 同一套账号 | `access`、`chat`、`calendar` |
 
