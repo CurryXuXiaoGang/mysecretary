@@ -16,7 +16,7 @@
 - [x] 3.1 `models/plugin_page.dart` 认得 `chart`；不认识的 `kind` 按不认识的积木跳过。验证：`cd frontend && flutter test test/plugin_models_test.dart` 新增用例通过——三种图各解析一份；规格 `plugin/page`「不认识的图」；缺了 `title`、`suffix`、`unit` 不报错
 - [x] 3.2 新组件 `pages/plugins/widgets/plugin_chart_view.dart`：大字、小字、说明，折线、柱子、格子，刻度和起止日期；每一天画在哪放在 `chart_layout.dart`。验证：新增 `test/plugin_chart_view_test.dart` 通过——规格「深色下也看得清」（三种图的浅色、深色各画一遍，颜色取自 `context.colors`）；负数的柱子往下画；宽 320 加 2 倍字号不溢出；左边留的宽度跟着最长的刻度走；对照 `mockups/plugin-page.html` 编号 1、2、3 和 design.md 线框 [F1]
 - [x] 3.3 点一天、横着滑、长按复制、读屏；"没记""做了""没做"写进两份 ARB。验证：`plugin_chart_view_test.dart` 新增用例——规格「点一天看那天的数」「点没记的那天」「长按图复制」；还没到的日子点了没反应，哪天算没到看图的 `to`，不看手机日期（规格 `plugin/chat`「卡片里的图过几天再看」）；提示条在最左、最右一天都不出边界；竖着滑仍能滚动页面；读屏念得到每天的数；`flutter test test/l10n_parity_test.dart` 通过；对照编号 4
-- [x] 3.4 插件页和聊天卡片画图；插件页的记录卡片撑满一行，和图对齐；提示条和紧跟着的按钮刚出现时滚到看得见（决定 7）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart test/plugin_page_test.dart` 通过——插件页上图在记录上面；规格 `plugin/recipes`「点屏幕最下面的一条」，本来就看得见时页面不动；聊天卡片里长按图复制的是图上的文字，不是整条消息；每日卡片照旧；对照线框 [F1]、[F2]
+- [x] 3.4 插件页和聊天卡片画图；插件页的记录卡片撑满一行，和图对齐；提示条和紧跟着的按钮刚出现时滚到看得见、不压在系统导航栏下面（决定 7）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart test/plugin_page_test.dart` 通过——插件页上图在记录上面；规格 `plugin/recipes`「点屏幕最下面的一条」，本来就看得见时页面不动；聊天卡片里长按图复制的是图上的文字，不是整条消息；每日卡片照旧；对照线框 [F1]、[F2]
 - [x] 3.5 新建最后一步：点开插件的那一块先画图，记录只列 3 条；夹具 `plugin_scenes_zh.json` 换成后端真的返回的内容。验证：`flutter test test/plugin_builder_page_test.dart` 通过——"喝水"一路点到最后有柱子图和 3 条记录；"收集箱""每日一句"的这一块不变；对照线框 [F3]
 
 ## 4. 网页版
@@ -24,11 +24,12 @@
 - [ ] 4.1 新文件 `web/src/chat/Chart.tsx` 画同样的三种图，颜色用 `theme.css` 的变量，不加依赖。验证：`cd web && npx vitest run src/chat/Chart.test.tsx` 通过——三种图各画出该有的点、柱子、格子和刻度；不认识的 `kind` 什么都不画；对照 `mockups/plugin-page.html` 编号 1、2、3
 - [ ] 4.2 聊天卡片里画图：鼠标移到、点、左右键选到某一天显示那天的数；图上的文字能复制。验证：`npx vitest run src/chat` 通过——规格 `web/chat`「卡片里有图」；键盘能选到每一天；`npm run lint && npm run build` 通过；对照线框 [F4]
 
-## 5. 文档
+## 5. 文档和收尾
 
 - [ ] 5.1 基线文档：`openspec/design.md` 第 5 节"只能用八种积木"改成九种，加一条图的画法约定（三种图各配哪种内容、用哪些颜色和字号、不引图表库）；`openspec/prd.md` 能力地图的 `plugin` 行补上趋势图和规格位置。验证：`grep -n "八种积木" openspec/design.md` 没有结果；两份里写到的文件路径都存在
 - [ ] 5.2 `docs/agent-architecture.md` 里"看最近"一句写明会附图、结果里的 `note`。验证：和 `recipe.provider.ts` 的返回内容逐项核对
 - [ ] 5.3 收尾：各任务审查时攒下的小问题一起改。同一天混进一条超过 1 万亿的数时只去掉那一条；算刻度的循环有上限，两个很大又几乎一样的数刻度也不重复；画图要的记录没取到时只是没有图；警告日志里不带别的错误的文字；能力说明写成"有数可画时"才附图；英文"再记一天"的说法改顺。补上审查指出测试拦不住的地方。验证：`vitest run src/plugins src/chat/llm.service.plugins.spec.ts` 通过——规格「同一天里混进一个大得离谱的数」；真的连库点一条、确认、删掉走一遍
+- [ ] 5.4 App 收尾：各任务审查时攒下的小问题一起改。屏幕窄、字很大、刻度又很长时，头尾两个日期各自缩小、不叠在一起；系统开了粗体文字时，左边给刻度留的地方跟着变宽；量文字用的对象用完就释放；画图区变了也重画。补上审查指出测试拦不住的地方。验证：`flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart` 通过——宽 320、字放大一倍、刻度到 100000、31 根柱子时文字都在图里；同一页两张图，点第二张收起第一张的提示
 
 ## 6. 整体验证与上线
 
