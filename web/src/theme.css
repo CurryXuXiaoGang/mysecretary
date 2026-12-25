@@ -78,6 +78,12 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
   .me .bubble>.copybox,.me .bubble>.copybox>.copy{color:var(--text2)}
   .card .copyable>.copybox{top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
 }
+/* 插件卡片里的图 */
+.chart{padding:4px 0;white-space:normal}.chart .big{font-size:20px;line-height:1.3}
+.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;width:100%;overflow:visible}
+.plot text{fill:var(--weak);font-size:11px;font-weight:500}.plot .day{fill:var(--text2)}
+.plot .grid{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
+.plot .stroke,.plot .tick{fill:none;stroke:var(--primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.plot .tick{stroke:var(--on-primary)}
 /* 反馈和关于 */
 .form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
 .submit{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:8px 0;background:var(--background)}

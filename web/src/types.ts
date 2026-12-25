@@ -12,6 +12,11 @@ export type Task = {
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number;
 };
 export type CardBlock = { type: string; title?: string; text?: string; items?: CardItem[] };
+// 图：数、文字和刻度都是服务端算好的。points 只有有数的日子，格子（month）里 1 是做了、0 是没做
+export type ChartBlock = {
+  type: 'chart'; kind: 'line' | 'bar' | 'month'; title?: string; value: string; suffix?: string; unit?: string; note?: string;
+  from: string; to: string; ticks?: number[]; points: { day: string; value: number }[];
+};
 // copy_text：专供复制的全文，不显示在卡片上
 export type CardItem = { title?: string; body?: string; meta?: string; link?: { url: string }; copy_text?: string };
 export type Message = {
