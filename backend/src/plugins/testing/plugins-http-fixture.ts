@@ -1,13 +1,10 @@
 import { Provider } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { JwtModule, JwtService } from '@nestjs/jwt';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { setupApp } from '../../app.setup';
-import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { User } from '../../users/entities/user.entity';
 import { CreditService } from '../../billing/credit.service';
 import { AiNewsDigest } from '../ai-news/entities/ai-news-digest.entity';
@@ -32,6 +29,7 @@ import { PluginsController } from '../plugins.controller';
 import { UserPluginsController } from '../recipes/user-plugins.controller';
 import { PluginConnectionService } from '../plugin-connection.service';
 import { PLUGIN_TOKEN_CRYPTO } from '../token-crypto';
+import { testGuardProvider, tokenFor } from '../../testing/session';
 
 export const PLUGINS_ENTITIES = [
   User, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
@@ -61,7 +59,6 @@ export async function createPluginsApp(
     ?? ({ invoke: async () => { throw new Error('测试里不该调用模型'); } } as unknown as RecipeModel);
   const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
-    imports: [JwtModule.register({})],
     controllers: [PluginsController, UserPluginsController],
     providers: [
       PluginRegistry,
@@ -86,7 +83,7 @@ export async function createPluginsApp(
       { provide: RECIPE_CHAT_MODEL, useValue: model },
       PluginConnectionService,
       { provide: PLUGIN_TOKEN_CRYPTO, useValue: null },
-      { provide: APP_GUARD, useClass: JwtAuthGuard },
+      testGuardProvider(ds),
       ...extraProviders,
     ],
   }).compile();
@@ -94,12 +91,10 @@ export async function createPluginsApp(
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   setupApp(app);
   await app.listen(0);
-
-  const jwt = moduleRef.get(JwtService);
   return {
     app,
     baseUrl: await app.getUrl(),
-    tokenFor: (userId: string) => jwt.sign({ sub: userId }, { secret: 'default-secret' }),
+    tokenFor,
     moduleRef,
   };
 }
@@ -109,7 +104,7 @@ export async function resetPluginsDb(ds: DataSource): Promise<[string, string]> 
   await ds.query('TRUNCATE plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
   const ids: string[] = [];
   for (const email of ['a@example.com', 'b@example.com']) {
-    const rows = await ds.query(`INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id`, [email]);
+    const rows = await ds.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     ids.push(String(rows[0].id));
   }
   return [ids[0], ids[1]];

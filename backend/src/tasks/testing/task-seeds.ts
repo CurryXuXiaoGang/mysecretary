@@ -1,7 +1,7 @@
 import { DataSource } from 'typeorm';
 
 export async function seedUser(ds: DataSource, email = 'a@example.com'): Promise<string> {
-  const rows = await ds.query('INSERT INTO users (email) VALUES ($1) RETURNING id', [email]);
+  const rows = await ds.query('INSERT INTO users (nickname) VALUES (NULL) RETURNING id');
   return String(rows[0].id);
 }
 

@@ -21,8 +21,6 @@ const USER_YAML = `
 deepseek:
   api_key: sk-test-123
   model: deepseek-reasoner
-jwt:
-  access_token_expires_in: 1h
 batch_compute:
   cron_start: "0 2 * * *"
 ${ALIPAY_YAML}`;
@@ -36,9 +34,8 @@ const goodEnv = () => ({
   DB_NAME: 'mysecretary',
   DB_USER: 'app',
   DB_PASSWORD: 'p@ss:w/rd#1',
-  JWT_SECRET: 'jwt-secret-from-secrets-manager',
-  SES_REGION: 'ap-southeast-1',
-  SES_FROM_ADDRESS: 'no-reply@curryxu.com',
+  PUBLIC_URL: 'https://mysecretary.curryxu.com',
+  LOGIN_URL: 'https://curryxu.com',
 });
 
 test('merges the user YAML with the injected secrets and settings', () => {
@@ -47,22 +44,18 @@ test('merges the user YAML with the injected secrets and settings', () => {
   assert.equal(config.deepseek.api_key, 'sk-test-123');
   assert.equal(config.deepseek.model, 'deepseek-reasoner', 'user values for optional keys are kept');
   assert.equal(config.deepseek.base_url, 'https://api.deepseek.com/v1', 'defaults fill the gaps');
-  assert.equal(config.jwt.access_token_expires_in, '1h');
-  assert.equal(config.jwt.refresh_token_expires_in, '30d');
-  assert.equal(config.jwt.secret, 'jwt-secret-from-secrets-manager');
+  assert.equal(config.app.public_url, 'https://mysecretary.curryxu.com');
   assert.equal(config.batch_compute.cron_start, '0 2 * * *', 'unrelated sections pass through');
-  assert.deepEqual(config.aws_ses, { region: 'ap-southeast-1', from_address: 'no-reply@curryxu.com' });
   assert.equal(config.alipay.app_id, '2021000000000000', 'the payment settings pass through untouched');
   assert.equal(config.alipay.app_private_key, 'FAKE-PRIVATE-KEY-DO-NOT-LOG');
   assert.equal(config.alipay.notify_url, 'https://mysecretary.curryxu.com/api/billing/alipay/notify');
 });
 
-test('auth.trusted_client_ip_keys 原样带进 config.auth，不产生任何问题', () => {
-  const keys = ['test-service-key-0123456789abcdefXYZ', 'other-service-key-0123456789abcdefXYZ'];
-  const yaml = `${USER_YAML}auth:\n  trusted_client_ip_keys:\n${keys.map((key) => `    - "${key}"\n`).join('')}`;
+test('auth 由环境变量决定：线上配置里遗留的 auth、jwt 内容不能改签发方', () => {
+  const yaml = `${USER_YAML}auth:\n  login_url: https://evil.example\n  trusted_client_ip_keys:\n    - "test-service-key-0123456789abcdefXYZ"\n`;
   const { config, problems } = buildConfig({ ...goodEnv(), APP_CONFIG_YAML: yaml });
   assert.deepEqual(problems, []);
-  assert.deepEqual(config.auth, { trusted_client_ip_keys: keys });
+  assert.deepEqual(config.auth, { login_url: 'https://curryxu.com' });
 });
 
 test('FEEDBACK_SYNC_FUNCTION 注入后写进 feedback.sync_function，覆盖用户 YAML 里手写的值', () => {
@@ -104,8 +97,7 @@ test('the user YAML cannot override the fixed cloud settings', () => {
 deepseek: { api_key: sk-test-123 }
 app: { env: development, mode: dev_test, port: 9999 }
 llm: { provider: claude }
-email: { provider: mock }
-jwt: { secret: attacker-controlled }
+auth: { login_url: "https://evil.example" }
 database: { url: "postgresql://evil" }
 ${ALIPAY_YAML}`;
   const { config, problems } = buildConfig(env);
@@ -114,8 +106,7 @@ ${ALIPAY_YAML}`;
   assert.equal(config.app.mode, 'production', 'the cloud always runs in production billing mode, even if the YAML asks for dev_test');
   assert.equal(config.app.port, 3000);
   assert.equal(config.llm.provider, 'deepseek');
-  assert.equal(config.email.provider, 'ses');
-  assert.equal(config.jwt.secret, 'jwt-secret-from-secrets-manager');
+  assert.equal(config.auth.login_url, 'https://curryxu.com');
   assert.match(config.database.url, /^postgresql:\/\/app:/);
 });
 
@@ -190,7 +181,7 @@ test('treats a placeholder API key as missing', () => {
 
 test('reports every missing item at once, not just the first', () => {
   const { problems } = buildConfig({ APP_CONFIG_YAML: USER_YAML });
-  for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'JWT_SECRET', 'SES_REGION', 'SES_FROM_ADDRESS']) {
+  for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'PUBLIC_URL', 'LOGIN_URL']) {
     assert.ok(problems.includes(name), `${name} should be reported`);
   }
 });
@@ -210,7 +201,7 @@ test('never puts secret values into the problems list', () => {
   const { problems } = buildConfig(env);
   assert.deepEqual(problems, ['deepseek.api_key', 'alipay.notify_url']);
   const text = JSON.stringify(problems);
-  for (const secret of ['p@ss', 'jwt-secret-from-secrets-manager', 'sk-test-123', 'FAKE-PRIVATE-KEY-DO-NOT-LOG', 'FAKE-ALIPAY-PUBLIC-KEY', '2021000000000000', '2088000000000000']) {
+  for (const secret of ['p@ss', 'sk-test-123', 'FAKE-PRIVATE-KEY-DO-NOT-LOG', 'FAKE-ALIPAY-PUBLIC-KEY', '2021000000000000', '2088000000000000']) {
     assert.ok(!text.includes(secret), `${secret} must not appear`);
   }
 });
@@ -279,7 +270,7 @@ test('process: a missing payment setting also stops the container, naming it wit
   assert.equal(r.status, 1);
   assert.match(r.stderr, /alipay\.seller_id/);
   assert.ok(!fs.existsSync(r.configPath));
-  for (const secret of ['FAKE-PRIVATE-KEY-DO-NOT-LOG', 'FAKE-ALIPAY-PUBLIC-KEY', 'jwt-secret-from-secrets-manager']) {
+  for (const secret of ['FAKE-PRIVATE-KEY-DO-NOT-LOG', 'FAKE-ALIPAY-PUBLIC-KEY']) {
     assert.ok(!r.stderr.includes(secret) && !r.stdout.includes(secret), `${secret} must not be printed`);
   }
 });
@@ -288,7 +279,7 @@ test('process: writes a private config.yaml, runs the command, and passes its ex
   const r = run(goodEnv(), [
     'node',
     '-e',
-    "const y=require('fs').readFileSync(process.env.CONFIG_PATH,'utf8'); console.log(y.includes('provider: ses')); process.exit(3)",
+    "const y=require('fs').readFileSync(process.env.CONFIG_PATH,'utf8'); console.log(y.includes('login_url: https://curryxu.com')); process.exit(3)",
   ]);
 
   assert.equal(r.status, 3, 'the child exit code is propagated');

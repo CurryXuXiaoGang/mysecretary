@@ -3,7 +3,7 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { createPluginsApp, PLUGINS_ENTITIES, resetPluginsDb } from './testing/plugins-http-fixture';
 import { FakePluginProvider } from './testing/fake-plugin';
 import { AiNewsProvider } from './ai-news/ai-news.provider';

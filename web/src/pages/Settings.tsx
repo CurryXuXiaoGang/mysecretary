@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, tokens, tokenSubject } from '../api';
+import { api, deleteAccount, LOGIN_URL } from '../api';
 import { AI_AVATARS, Avatar, AvatarKind, USER_AVATARS } from '../avatar';
 import { useLoad } from '../calendar/useLoad';
 import { Dialog } from '../Dialog';
@@ -63,14 +63,12 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
       busy.current.delete(name);
     }
   };
-  const mine = () => (tokenSubject() ?? user.id) === user.id;
   const remove = () => {
     close();
     void once('delete', 'deleteFailed', async () => {
-      // 别处刚换了账号：不能删到另一个账号上，返回后也不能清掉它的登录
-      if (!mine()) return;
-      await api('/users/me', 'DELETE');
-      if (mine()) onDeleted();
+      // 账号在登录服务里删；返回 false 是登录已失效，账号还在，去登录页重新登录
+      await deleteAccount();
+      onDeleted();
     });
   };
   const row = (label: string, what: Open, value?: ReactNode, danger?: boolean) => (
@@ -79,7 +77,6 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
     </button>
   );
   const nickname = user.nickname || t('defaultNickname');
-  const canSwitchBack = user.isTestAccount && tokens.hasOwner();
   const chevron = <span className="weak" aria-hidden>›</span>;
 
   return (
@@ -127,15 +124,15 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
       <div className="card group">
         <Link className="kv" to="/feedback"><span>{t('feedback')}</span>{chevron}</Link>
         <Link className="kv" to="/about"><span>{t('aboutUs')}</span>{chevron}</Link>
-        <Link className="kv" to="/legal/terms" target="_blank"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></Link>
-        <Link className="kv" to="/legal/privacy" target="_blank"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></Link>
+        <a className="kv" href={`${LOGIN_URL}/legal/terms`} target="_blank" rel="noreferrer"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></a>
+        <a className="kv" href={`${LOGIN_URL}/legal/privacy`} target="_blank" rel="noreferrer"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></a>
       </div>
       <div className="card group">
         {!user.isTestAccount && user.canUseTestAccount &&
           <button className="kv" onClick={() => void once('switch', 'switchFailed', onSwitchToTest)}>
             <span>{t('switchToTest')}</span>{chevron}
           </button>}
-        {canSwitchBack
+        {user.isTestAccount
           ? <button className="kv" onClick={onSwitchBack}><span>{t('testBannerSwitchBack')}</span>{chevron}</button>
           : row(t('logoutRow'), 'logout')}
         {user.isTestAccount && row(t('resetTestData'), 'reset', undefined, true)}
@@ -153,7 +150,7 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
             void apply(open === 'user' ? { userAvatar: id } : { assistantAvatar: id }).catch(() => {});
           }} />
       )}
-      {open === 'habit' && <HabitDialog userId={user.id} onClose={close} onCleared={() => setNotice(t('habitCleared'))} />}
+      {open === 'habit' && <HabitDialog onClose={close} onCleared={() => setNotice(t('habitCleared'))} />}
       {open === 'logout' && (
         <Confirm title={t('logoutRow')} body={t('logoutConfirm')} action={t('logout')} onClose={close} onConfirm={onLogout} />
       )}
@@ -237,14 +234,14 @@ function AvatarDialog(p: { kind: AvatarKind; current: string | null; onClose: ()
   );
 }
 
-function HabitDialog({ userId, onClose, onCleared }: { userId: string; onClose: () => void; onCleared: () => void }) {
+function HabitDialog({ onClose, onCleared }: { onClose: () => void; onCleared: () => void }) {
   const { data, error, reload } = useLoad<{ habit: string | null }>('/users/me/habit');
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
   const mounted = useMounted();
   const clear = async () => {
-    if (busy.current || (tokenSubject() ?? userId) !== userId) return;
+    if (busy.current) return;
     busy.current = true;
     setFailed(false);
     try {

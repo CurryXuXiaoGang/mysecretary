@@ -10,7 +10,6 @@ import { TaskUndoBatch } from '../../tasks/entities/task-undo-batch.entity';
 import { TaskUndoOperation } from '../../tasks/entities/task-undo-operation.entity';
 import { CalendarSyncAck } from '../../calendar-sync/entities/calendar-sync-ack.entity';
 import { BatchComputeLog } from '../../batch-compute/entities/batch-compute-log.entity';
-import { VerificationCode } from '../../auth/entities/verification-code.entity';
 import { UserFeedback } from '../../feedback/entities/user-feedback.entity';
 import { PluginInstallation } from '../../plugins/entities/plugin-installation.entity';
 import { AiNewsDigest } from '../../plugins/ai-news/entities/ai-news-digest.entity';
@@ -22,4 +21,4 @@ import { PluginRecord } from '../../plugins/recipes/entities/plugin-record.entit
 import { PluginDailyContent } from '../../plugins/recipes/entities/plugin-daily-content.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, VerificationCode, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent];

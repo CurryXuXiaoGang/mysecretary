@@ -2,14 +2,11 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { JwtModule, JwtService } from '@nestjs/jwt';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { setupApp } from '../app.setup';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { User } from '../users/entities/user.entity';
 import { Task } from './entities/task.entity';
 import { TaskUndoBatch } from './entities/task-undo-batch.entity';
@@ -18,6 +15,7 @@ import { TaskUndoService } from './task-undo.service';
 import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
+import { testGuardProvider, tokenFor as signFor } from '../testing/session';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -30,7 +28,6 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [JwtModule.register({})],
       controllers: [TasksController],
       providers: [
         TasksService,
@@ -39,15 +36,14 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
         { provide: DataSource, useValue: ds },
         { provide: getRepositoryToken(User), useValue: ds!.getRepository(User) },
         { provide: getRepositoryToken(Task), useValue: ds!.getRepository(Task) },
-        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        testGuardProvider(ds!),
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     setupApp(app);
     await app.listen(0);
     baseUrl = await app.getUrl();
-    const jwt = moduleRef.get(JwtService);
-    tokenFor = (id) => jwt.sign({ sub: id }, { secret: 'default-secret' });
+    tokenFor = signFor;
   });
   afterAll(async () => {
     await app?.close();

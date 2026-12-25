@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { FeishuNotesTarget } from './entities/feishu-notes-target.entity';
 import { FeishuNotesTargets } from './feishu-notes.targets';
 

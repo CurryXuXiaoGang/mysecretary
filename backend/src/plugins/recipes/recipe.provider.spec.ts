@@ -12,7 +12,7 @@ import {
 import type { RecipePackage, RecipeField } from './recipe-package';
 import type { RecipeRecordBook, RecipeRecord } from './recipe-records.service';
 import { RecipeRecordError, RecipeRecordsService } from './recipe-records.service';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { PluginRecord } from './entities/plugin-record.entity';
 import { PluginDailyContent } from './entities/plugin-daily-content.entity';
 import type { PluginUserContext } from '../plugin.types';

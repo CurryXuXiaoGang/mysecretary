@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { User } from '../types';
 import { PageHeader } from './PageHeader';
 
-// 与 AgreementLinks 指向的用户协议里的联系邮箱一致
+// 与用户协议里的联系邮箱一致
 const EMAIL = 'support@curryxu.com';
 
 export function About({ user }: { user: User }) {

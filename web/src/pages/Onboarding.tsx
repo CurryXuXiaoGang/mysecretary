@@ -21,7 +21,7 @@ export function Onboarding({ save, onDone }: { save: (patch: Patch) => Promise<v
     setBusy(true);
     setError('');
     try {
-      await save(times);
+      await save({ ...times, onboardingCompleted: true });
       onDone();
     } catch {
       setError(t('saveFailed'));

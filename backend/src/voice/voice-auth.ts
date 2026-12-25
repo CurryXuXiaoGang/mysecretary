@@ -1,32 +1,21 @@
-import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { isSessionRevoked } from '../auth/session.util';
-import { User } from '../users/entities/user.entity';
+import { HttpException, Injectable } from '@nestjs/common';
+import { SessionService } from '../session/session.service';
 
-// 规则与 JwtAuthGuard 一致：令牌有效、用户存在、会话没有被撤销。
-// WebSocket 握手不经过 Nest 的守卫，所以在这里单独做一遍。
+// 握手通过返回用户编号；拒绝时返回要回给客户端的 HTTP 状态
+export type VoiceAuthResult = { userId: string } | { status: 401 | 403 | 503 };
+
+// WebSocket 握手不经过 Nest 的守卫，所以在这里单独走一遍同一套会话解析。只认 Authorization 头，不认 Cookie。
 @Injectable()
 export class VoiceAuth {
-  constructor(
-    private readonly jwt: JwtService,
-    private readonly config: ConfigService,
-    @InjectRepository(User)
-    private readonly users: Repository<User>,
-  ) {}
+  constructor(private readonly session: SessionService) {}
 
-  async authenticate(authorization: string | undefined): Promise<string | null> {
-    if (!authorization?.startsWith('Bearer ')) return null;
+  async authenticate(authorization: string | undefined, testHeader?: string): Promise<VoiceAuthResult> {
+    if (!authorization?.startsWith('Bearer ')) return { status: 401 };
     try {
-      const secret = this.config.get<string>('jwt.secret', 'default-secret');
-      const payload = this.jwt.verify(authorization.slice(7), { secret }) as { sub: string; iat?: number };
-      const user = await this.users.findOne({ where: { id: payload.sub } });
-      if (!user || isSessionRevoked(user, payload.iat)) return null;
-      return user.id;
-    } catch {
-      return null;
+      return { userId: (await this.session.resolve(authorization.slice(7), testHeader)).id };
+    } catch (err) {
+      const status = err instanceof HttpException ? err.getStatus() : 0;
+      return { status: status === 401 || status === 403 ? status : 503 };
     }
   }
 }

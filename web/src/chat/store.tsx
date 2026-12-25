@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
-import { api, ApiError, authFetch, tokenSubject } from '../api';
+import { api, ApiError, authFetch } from '../api';
 import { t } from '../i18n';
 import { Context, Message, Task, User } from '../types';
 import { pickGreeting } from './greeting';
@@ -56,7 +56,7 @@ function useChatState(onReset: () => void) {
     }
     // 用户已经开口了就不再问候
     // 账户已经换掉时也停下：这份问候不会显示，不能占掉它当天的记录
-    const talking = () => busy.current || sent.current !== before || (tokenSubject() ?? user.id) !== user.id;
+    const talking = () => busy.current || sent.current !== before;
     if (talking()) return;
     const now = new Date();
     // 同一两小时内来回切换页面，不接着问候进展

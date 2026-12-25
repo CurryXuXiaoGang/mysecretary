@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { Task } from './entities/task.entity';
 
@@ -49,7 +49,7 @@ describe.skipIf(!ds)('2026-12-23-task-plan.sql', () => {
   it('四列均为可空，可以不填这些字段插入任务', async () => {
     await ds!.query(SQL);
     const [{ id: userId }] = await ds!.query(
-      `INSERT INTO users (email) VALUES ('plan-migrate@example.com') RETURNING id`,
+      `INSERT INTO users (nickname) VALUES (NULL) RETURNING id`,
     );
     await expect(
       ds!.query(
@@ -76,7 +76,7 @@ describe.skipIf(!ds)('2026-12-23-task-plan.sql', () => {
   it('连续执行两次不报错，已有数据不变', async () => {
     await ds!.query(SQL);
     const [{ id: userId }] = await ds!.query(
-      `INSERT INTO users (email) VALUES ('idempotent@example.com') RETURNING id`,
+      `INSERT INTO users (nickname) VALUES (NULL) RETURNING id`,
     );
     await ds!.query(
       `INSERT INTO tasks (user_id, level, title, period_start, period_end, status, source, plan_id)

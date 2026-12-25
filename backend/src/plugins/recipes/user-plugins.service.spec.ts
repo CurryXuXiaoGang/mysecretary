@@ -2,7 +2,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { User } from '../../users/entities/user.entity';
 import { UserPlugin } from './entities/user-plugin.entity';
 import { PluginRecord } from './entities/plugin-record.entity';
@@ -46,7 +46,7 @@ describe.skipIf(!ds)('UserPluginsService 读取', () => {
   beforeEach(async () => {
     await ds!.query('TRUNCATE user_plugins, users RESTART IDENTITY CASCADE');
     const rows = await ds!.query(
-      `INSERT INTO users (email, password_hash) VALUES ('a@test.com', 'x'), ('b@test.com', 'x') RETURNING id`,
+      `INSERT INTO users (nickname) VALUES (NULL), (NULL) RETURNING id`,
     );
     userId = String(rows[0].id);
     otherUserId = String(rows[1].id);

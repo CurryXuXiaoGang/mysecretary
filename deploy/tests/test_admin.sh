@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一次性任务和管理工具：db-init、list-users、run-sql。
+# 一次性任务和管理工具：db-init、run-sql。
 # shellcheck source=helpers.sh
 . "$(dirname "$0")/helpers.sh"
 
@@ -53,12 +53,6 @@ EOF
   assert_out_contains "提示没取到日志" "没有取到任务日志"
 }
 
-test_list_users_runs_the_listing_script() {
-  stub_happy_environment
-  run "$DEPLOY_DIR/admin-list-users.sh"
-  assert_rc "成功" 0
-  assert_called "跑的是用户列表脚本" 'run-task .*list-users.js'
-}
 
 test_run_sql_sends_the_file_content_and_prints_the_output() {
   stub_happy_environment

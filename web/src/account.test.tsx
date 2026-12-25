@@ -2,11 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
 import { setLang } from './i18n';
+import { resetSession, signIn } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.s`;
 const fetchMock = vi.fn();
 const writeText = vi.fn();
 const posts = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/feedback').map((c) => JSON.parse(c[1].body));
@@ -46,8 +45,8 @@ const openChat = async () => { await open('/'); await click(button('聊天')); }
 beforeEach(() => {
   localStorage.clear();
   setLang('zh', false);
-  tokens.save(jwt('u1'), 'r');
-  localStorage.setItem('terms:u1', 'v2');
+  resetSession();
+  signIn();
   intercept = () => undefined;
   notes = '周报模板\n先写本周完成';
   history = [message('s1', 2, '回复\n· 开会 · 10:00'), message('s2', 1, '我说')];
@@ -57,7 +56,6 @@ beforeEach(() => {
     const special = intercept(url);
     if (special) return special;
     if (url === '/api/users/me') return json(user);
-    if (url === '/api/legal/version') return json({ termsVersion: 'v2' });
     if (url === '/api/billing/quota') return json({ balance: 128 });
     if (url === '/api/feedback') return json({ id: '1' }, 201);
     if (url.startsWith('/api/chat/messages')) return json(history);

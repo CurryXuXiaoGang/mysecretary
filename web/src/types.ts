@@ -3,10 +3,12 @@ export type User = {
   morningGreetingTime: string; nightSummaryTime: string; sleepStartTime: string; sleepEndTime: string;
   workStartTime: string; workEndTime: string; assistantAvatar: string | null; userAvatar: string | null;
   isTestAccount: boolean; canUseTestAccount: boolean;
+  needsOnboarding: boolean;
 };
 // PATCH /users/me/settings 能改的字段
 export type Settings = Partial<Pick<User, 'nickname' | 'assistantName' | 'language' | 'assistantAvatar' | 'userAvatar'
-  | 'morningGreetingTime' | 'nightSummaryTime' | 'sleepStartTime' | 'sleepEndTime' | 'workStartTime' | 'workEndTime'>>;
+  | 'morningGreetingTime' | 'nightSummaryTime' | 'sleepStartTime' | 'sleepEndTime' | 'workStartTime' | 'workEndTime'>>
+  & { onboardingCompleted?: boolean };
 export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number;

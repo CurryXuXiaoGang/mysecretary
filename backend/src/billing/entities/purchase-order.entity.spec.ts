@@ -6,7 +6,7 @@ import { CreditPackage } from './credit-package.entity';
 import { PurchaseOrder } from './purchase-order.entity';
 import { CreditTransaction } from './credit-transaction.entity';
 import { UserCredits } from './user-credits.entity';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -17,7 +17,7 @@ describe.skipIf(!ds)('purchase order and ledger schema', () => {
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE credit_transactions, purchase_orders, credit_packages, users RESTART IDENTITY CASCADE');
-    const rows = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'x') RETURNING id`);
+    const rows = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     userId = String(rows[0].id);
   });
 

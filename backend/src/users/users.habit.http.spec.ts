@@ -2,19 +2,17 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { JwtModule, JwtService } from '@nestjs/jwt';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { setupApp } from '../app.setup';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { User } from './entities/user.entity';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { AccountPurgeService } from './account-purge.service';
 import { PURGE_ENTITIES } from './testing/purge-entities';
+import { testGuardProvider, tokenFor as signFor } from '../testing/session';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -27,7 +25,6 @@ describe.skipIf(!ds)('GET/DELETE /users/me/habit（真实登录守卫，线上�
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [JwtModule.register({})],
       controllers: [UsersController],
       providers: [
         UsersService,
@@ -35,15 +32,14 @@ describe.skipIf(!ds)('GET/DELETE /users/me/habit（真实登录守卫，线上�
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
         { provide: DataSource, useValue: ds },
         { provide: getRepositoryToken(User), useValue: ds!.getRepository(User) },
-        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        testGuardProvider(ds!),
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     setupApp(app);
     await app.listen(0);
     baseUrl = await app.getUrl();
-    const jwt = moduleRef.get(JwtService);
-    tokenFor = (id) => jwt.sign({ sub: id }, { secret: 'default-secret' });
+    tokenFor = signFor;
   });
   afterAll(async () => {
     await app?.close();
@@ -54,7 +50,7 @@ describe.skipIf(!ds)('GET/DELETE /users/me/habit（真实登录守卫，线上�
   });
 
   const seed = async (email: string, habit: string | null) =>
-    String((await ds!.query(`INSERT INTO users (email, password_hash, user_prompt_habit) VALUES ($1, 'h', $2) RETURNING id`, [email, habit]))[0].id);
+    String((await ds!.query(`INSERT INTO users (user_prompt_habit) VALUES ($1) RETURNING id`, [habit]))[0].id);
   const auth = (id: string) => ({ Authorization: `Bearer ${tokenFor(id)}` });
   const habitInDb = async (id: string) => (await ds!.query('SELECT user_prompt_habit AS h FROM users WHERE id = $1', [id]))[0].h;
 

@@ -1,14 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
 import { AI_AVATARS, USER_AVATARS } from './avatar';
 import { setLang } from './i18n';
+import { cookie, gone, LOGIN, resetSession, signIn, subOf } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.s`;
-const sub = () => JSON.parse(atob(localStorage.getItem('access')!.split('.')[1])).sub as string;
 const fetchMock = vi.fn();
 const calls = (url: string, method = 'GET') => fetchMock.mock.calls.filter((c) => c[0] === url && (c[1].method ?? 'GET') === method);
 const patches = () => calls('/api/users/me/settings', 'PATCH').map((c) => JSON.parse(c[1].body));
@@ -30,18 +28,14 @@ function server() {
   fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     const body = init.body ? JSON.parse(init.body as string) : {};
+    const sub = () => subOf(init);
     const special = intercept(url, method, body);
     if (special) return special;
-    if (url === '/api/users/me' && method === 'DELETE') return json({ success: true });
     if (url === '/api/users/me') return json(accounts[sub()]);
     if (url === '/api/users/me/settings') return json({ success: true, user: Object.assign(accounts[sub()], body) });
     if (url === '/api/users/me/habit' && method === 'DELETE') { habit = ''; return json({ success: true }); }
     if (url === '/api/users/me/habit') return json({ habit });
     if (url === '/api/billing/quota') return json({ balance: 128, estimatedReplies: 64 });
-    if (url === '/api/legal/version') return json({ termsVersion: 'v2' });
-    if (url === '/api/auth/register' || url === '/api/auth/login') {
-      return json({ accessToken: jwt('u1'), refreshToken: 'r', user: accounts.u1 });
-    }
     if (url.startsWith('/api/chat/messages')) {
       return json([{ id: 's1', role: 2, content: '回复', createdAt: '2026-01-01T00:00:00Z' },
         { id: 's2', role: 1, content: '我说', createdAt: '2026-01-01T00:00:01Z' }]);
@@ -57,7 +51,6 @@ const open = async (at: string) => {
   await act(async () => {});
   return view;
 };
-const signIn = (id = 'u1') => { tokens.save(jwt(id), 'r'); localStorage.setItem(`terms:${id}`, 'v2'); };
 const click = async (el: Element) => { await act(async () => { fireEvent.click(el); }); };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const dialog = () => screen.getByRole('dialog');
@@ -76,6 +69,7 @@ beforeEach(() => {
   habit = '喜欢早起';
   intercept = () => undefined;
   fetchMock.mockReset();
+  resetSession();
   server();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -91,8 +85,8 @@ describe('设置页', () => {
     expect(screen.getByText('128 点')).toBeTruthy();
     expect(screen.getByText('充值请用手机 App')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/语音|插件|日历权限/);
-    expect(screen.getByRole('link', { name: '用户协议' }).getAttribute('href')).toBe('/legal/terms');
-    expect(screen.getByRole('link', { name: '隐私政策' }).getAttribute('href')).toBe('/legal/privacy');
+    expect(screen.getByRole('link', { name: '用户协议' }).getAttribute('href')).toBe('https://curryxu.com/legal/terms');
+    expect(screen.getByRole('link', { name: '隐私政策' }).getAttribute('href')).toBe('https://curryxu.com/legal/privacy');
     await click(screen.getByRole('link', { name: '返回' }));
     expect(path()).toBe('/');
   });
@@ -211,34 +205,40 @@ describe('设置页', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls('/api/users/me', 'DELETE')).toHaveLength(0);
   });
-  it('注销确认：清掉登录信息回登录页', async () => {
+  it('注销确认：调登录服务，回登录页', async () => {
     signIn();
     await open('/settings');
     await click(button('注销账户'));
     await click(inDialog('确认注销'));
-    expect(calls('/api/users/me', 'DELETE')).toHaveLength(1);
-    expect(path()).toBe('/login');
-    expect(tokens.has()).toBe(false);
+    expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(1);
+    expect(gone[0]).toContain('https://curryxu.com/login?next=');
+  });
+  it('注销时登录已经失效：去登录页重新登录', async () => {
+    intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? Promise.resolve(json({}, 401)) : undefined);
+    signIn();
+    await open('/settings');
+    await click(button('注销账户'));
+    await click(inDialog('确认注销'));
+    expect(gone).toHaveLength(1);
   });
   it('注销失败：提示并保持登录', async () => {
-    intercept = (url, method) => (url === '/api/users/me' && method === 'DELETE' ? fail() : undefined);
+    intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? fail() : undefined);
     signIn();
     await open('/settings');
     await click(button('注销账户'));
     await click(inDialog('确认注销'));
     expect(screen.getByRole('alert').textContent).toBe('注销失败，请稍后重试');
     expect(path()).toBe('/settings');
-    expect(tokens.has()).toBe(true);
+    expect(gone).toHaveLength(0);
   });
-  it('退出：确认后回登录页', async () => {
+  it('退出：确认后调登录服务退出，回登录页', async () => {
     signIn();
     await open('/settings');
     await click(button('退出登录'));
-    expect(tokens.has()).toBe(true);
+    expect(gone).toHaveLength(0);
     await click(inDialog('退出'));
-    expect(path()).toBe('/login');
-    expect(tokens.has()).toBe(false);
-    expect(calls('/api/auth/logout', 'POST')).toHaveLength(1);
+    expect(calls(`${LOGIN}/auth/logout`, 'POST')).toHaveLength(1);
+    expect(gone).toHaveLength(1);
   });
   it('测试账户没有注销', async () => {
     accounts.u1.isTestAccount = true;
@@ -307,7 +307,6 @@ describe('头像', () => {
   });
   it('换账号后，上一个账号晚到的资料和保存结果都不串进来', async () => {
     signIn();
-    localStorage.setItem('terms:u2', 'v2');
     await open('/settings');
     const get = defer();
     const patch = defer();
@@ -320,8 +319,8 @@ describe('头像', () => {
     await visible();
     await type(time('工作结束'), '19:00');
     await act(async () => {
-      tokens.save(jwt('u2'), 's');
-      window.dispatchEvent(new StorageEvent('storage', { key: 'access' }));
+      cookie.user = 'u2';
+      document.dispatchEvent(new Event('visibilitychange'));
     });
     await act(async () => {
       get.resolve(json(accounts.u1));
@@ -332,18 +331,10 @@ describe('头像', () => {
   });
 });
 
-describe('注册后引导', () => {
-  const register = async () => {
-    await open('/register');
-    await click(screen.getByRole('checkbox'));
-    await type(screen.getByLabelText('邮箱'), 'a@b.co');
-    await type(screen.getByLabelText('邮箱验证码'), '123456');
-    await type(screen.getByLabelText('昵称'), '小明');
-    await type(screen.getByLabelText('密码'), 'abcd1234');
-    await click(button('注册并登录'));
-  };
-  it('注册后进引导，两步默认值同手机端，完成后保存并进主页，不问时区', async () => {
-    await register();
+describe('首次进入的引导', () => {
+  beforeEach(() => { accounts.u1.needsOnboarding = true; signIn(); });
+  it('先进引导，两步默认值同手机端，完成后带上完成标记保存并进主页，不问时区', async () => {
+    await open('/');
     expect(path()).toBe('/onboarding');
     expect([time('晨间问候').value, time('晚间总结').value]).toEqual(['07:00', '21:00']);
     expect(patches()).toEqual([]);
@@ -352,32 +343,16 @@ describe('注册后引导', () => {
     await click(button('完成设置'));
     expect(patches()).toEqual([{
       morningGreetingTime: '07:00', nightSummaryTime: '21:00', sleepStartTime: '23:00', sleepEndTime: '07:00',
-      workStartTime: '09:00', workEndTime: '18:00',
+      workStartTime: '09:00', workEndTime: '18:00', onboardingCompleted: true,
     }]);
     expect(path()).toBe('/');
   });
   it('保存失败：提示并停留', async () => {
     intercept = (url) => (url === '/api/users/me/settings' ? fail() : undefined);
-    await register();
+    await open('/');
     await click(button('下一步'));
     await click(button('完成设置'));
     expect(path()).toBe('/onboarding');
     expect(screen.getByRole('alert').textContent).toBe('保存失败，请稍后重试');
-  });
-  it('协议版本没记上：确认后仍进引导', async () => {
-    intercept = (url) => (url === '/api/legal/agree' && !localStorage.getItem('tried') ? (localStorage.setItem('tried', '1'), fail()) : undefined);
-    await register();
-    expect(path()).toBe('/legal/reconfirm');
-    await click(screen.getByRole('checkbox'));
-    await click(button('确认并继续'));
-    await waitFor(() => expect(path()).toBe('/onboarding'));
-  });
-  it('登录不进引导', async () => {
-    localStorage.setItem('terms:u1', 'v2');
-    await open('/login');
-    await type(screen.getByLabelText('邮箱'), 'a@b.co');
-    await type(screen.getByLabelText('密码'), 'abcd1234');
-    await click(button('登录'));
-    expect(path()).toBe('/');
   });
 });

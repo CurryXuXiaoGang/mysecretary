@@ -7,7 +7,7 @@ import { CreditPackage } from './entities/credit-package.entity';
 import { PurchaseOrder } from './entities/purchase-order.entity';
 import { CreditTransaction } from './entities/credit-transaction.entity';
 import { UserCredits } from './entities/user-credits.entity';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -76,7 +76,7 @@ describe.skipIf(!ds)('2026-12-01-alipay-orders.sql', () => {
   });
 
   it('keeps existing orders and marks them as Apple IAP', async () => {
-    const [{ id: userId }] = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'x') RETURNING id`);
+    const [{ id: userId }] = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     const [{ id: packageId }] = await ds!.query(
       `INSERT INTO credit_packages (code, name, credit_count, billing_type, price_ios_cents, price_android_cents) VALUES ('old', 'old', 100, 2, 100, 100) RETURNING id`,
     );
@@ -93,7 +93,7 @@ describe.skipIf(!ds)('2026-12-01-alipay-orders.sql', () => {
 
   it('after the migration an order without a package can be stored and a second purchase ledger row for the same order is refused', async () => {
     await ds!.query(SQL);
-    const [{ id: userId }] = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`);
+    const [{ id: userId }] = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     const [{ id: orderId }] = await ds!.query(
       `INSERT INTO purchase_orders (user_id, platform, channel, idempotency_key, amount_cents, credit_count) VALUES ($1, 'android', 'alipay', 'ap1', 1000, 1000) RETURNING id`,
       [userId],

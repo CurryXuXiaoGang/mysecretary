@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
 import { types } from 'pg';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { User } from '../../users/entities/user.entity';
 import { AiNewsDigest } from './entities/ai-news-digest.entity';
 import { AiNewsDigestStore, type AiNewsItem } from './ai-news.digest';
@@ -19,8 +19,7 @@ describe.skipIf(!ds)('AiNewsDigestStore（真实数据库）', () => {
   // 插入一个测试用户，邮箱随机避免冲突
   async function seedUser(): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email) VALUES ($1) RETURNING id`,
-      [`u-${Math.random().toString(36).slice(2, 10)}@test.example`],
+      `INSERT INTO users (nickname) VALUES (NULL) RETURNING id`,
     );
     return String(rows[0].id);
   }

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { insertOrder, ledger, ORDER_ENTITIES, orderRow, resetOrdersDb } from './testing/orders-fixture';
 import { createBillingApp } from './testing/billing-http-fixture';
 import { successNotification } from './testing/alipay-test-kit';
@@ -92,7 +92,7 @@ describe.skipIf(!ds)('充值记录和自助退款的 HTTP 接口（真实登录�
     });
 
     it('别人的订单：404，如同不存在', async () => {
-      const other = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`))[0].id);
+      const other = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
       const theirs = await insertOrder(ds!, other, { credits: 500, amountCents: 500 });
       await ctx.orders.settleOrder(theirs.id, 'T');
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { CreditService, NEW_USER_GIFT_POINTS } from '../billing/credit.service';
 import { CreditTransaction } from '../billing/entities/credit-transaction.entity';
 import { UserCredits } from '../billing/entities/user-credits.entity';
@@ -23,7 +23,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
     );
     credits = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!);
     service = new TestAccountService(ds!.getRepository(User), ds!, credits);
@@ -35,9 +35,9 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
   // 什么个人数据都有的账户；isTest 为假时是普通账户（用来确认不会被动到）
   async function seedAccount(opts: { isTest: boolean; balance?: number }): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email, is_test, nickname, assistant_name, avatar_url, user_prompt_habit, timezone, language, voice_reply_enabled, night_summary_time, terms_version, assistant_avatar, user_avatar)
-       VALUES ($1, $2, '改过的昵称', '阿福', 'avatar-3', '习惯', 'America/New_York', 'en', false, '22:30:00', '2026-12-02', 'line_1', 'owner_2') RETURNING id`,
-      [opts.isTest ? null : `u${Math.random()}@example.com`, opts.isTest],
+      `INSERT INTO users (is_test, nickname, assistant_name, avatar_url, user_prompt_habit, timezone, language, voice_reply_enabled, night_summary_time, assistant_avatar, user_avatar)
+       VALUES ($1, '改过的昵称', '阿福', 'avatar-3', '习惯', 'America/New_York', 'en', false, '22:30:00', 'line_1', 'owner_2') RETURNING id`,
+      [opts.isTest],
     );
     const id = String(rows[0].id);
     const balance = opts.balance ?? 5000;
@@ -83,7 +83,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
     expect(await count('plugin_installations', id)).toBe(0);
   });
 
-  it('资料恢复成初始值，时区、语言和协议同意记录不动，账户本身还在', async () => {
+  it('资料恢复成初始值，时区和语言不动，账户本身还在', async () => {
     const id = await seedAccount({ isTest: true });
     await service.reset(id);
     const row = (await ds!.query('SELECT * FROM users WHERE id = $1', [id]))[0];
@@ -100,7 +100,6 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
       night_summary_time: '21:00:00',
       timezone: 'America/New_York',
       language: 'en',
-      terms_version: '2026-12-02',
     });
   });
 

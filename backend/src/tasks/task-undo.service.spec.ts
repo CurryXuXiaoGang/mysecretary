@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { Task } from './entities/task.entity';
 import { TaskUndoBatch } from './entities/task-undo-batch.entity';
@@ -27,7 +27,7 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
   });
 
   async function seedUser(email = 'a@example.com'): Promise<string> {
-    const rows = await ds!.query('INSERT INTO users (email) VALUES ($1) RETURNING id', [email]);
+    const rows = await ds!.query('INSERT INTO users (nickname) VALUES (NULL) RETURNING id');
     return String(rows[0].id);
   }
 

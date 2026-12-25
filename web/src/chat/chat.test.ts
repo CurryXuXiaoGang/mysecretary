@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { tokens } from '../api';
 import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
 import { readSse } from './sse';
@@ -96,7 +95,7 @@ describe('聊天状态', () => {
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
       if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00' }] });
-      if (url === '/api/auth/refresh') return json({ accessToken: 'new', refreshToken: 'r2' });
+      if (url === 'https://curryxu.com/api/auth/refresh') return json({ success: true });
       if (init.method === 'POST') return reply();
       const before = new URL(url, 'http://x').searchParams.get('before_id');
       const end = before ? history.findIndex((m) => m.id === before) : history.length;
@@ -140,14 +139,12 @@ describe('聊天状态', () => {
     expect(contents(chat)).toEqual(['你好']);
   });
 
-  it('发送遇到 401：刷新令牌后重发一次', async () => {
-    tokens.save('old', 'r');
+  it('发送遇到 401：续期后重发一次', async () => {
     const chat = setup();
     const ok = answer('你好', '在');
     reply = () => (sends().length === 1 ? json({}, 401) : ok());
     await act(() => chat.current.send('你好'));
     expect(sends()).toHaveLength(2);
-    expect(sends()[1][1].headers.Authorization).toBe('Bearer new');
     expect(contents(chat)).toEqual(['你好', '在']);
     expect(chat.current.error).toBe('');
   });
