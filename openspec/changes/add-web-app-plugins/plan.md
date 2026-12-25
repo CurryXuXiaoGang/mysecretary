@@ -8,6 +8,8 @@
 
 **Tech Stack:** NestJS、React + Vitest、Flutter + Riverpod。
 
+**注意:** 实现和评审中有几条规则改过（例如每日卡片什么时候算显示过、插件不在了怎么办、手机的修复有几处），以 `specs/` 和 `design.md` 为准，下文没有逐处改。
+
 **Spec:** 同目录 `proposal.md`、`design.md`、`specs/`、`mockups/`。规格是验收依据；本计划给接口、关键代码和必测场景，实现者按 TDD 写其余代码。
 
 ## Global Constraints
