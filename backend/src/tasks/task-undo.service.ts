@@ -63,6 +63,9 @@ const TASK_COLUMNS = [
   'plan_start_stage',
   'plan_started_on',
   'plan_practice',
+  'original_date',
+  'postpone_count',
+  'completed_at',
 ] as const;
 
 // 统一按文本取日期和时间，快照写回时不会因为时区换算把日期挪一天
@@ -91,6 +94,9 @@ function taskSelect(alias = ''): string {
     `${p}plan_start_stage`,
     `${p}plan_started_on::text AS plan_started_on`,
     `${p}plan_practice`,
+    `${p}original_date::text AS original_date`,
+    `${p}postpone_count`,
+    `${p}completed_at::text AS completed_at`,
   ].join(', ');
 }
 
@@ -282,7 +288,8 @@ export class TaskUndoService {
   }
 
   private async restoreSnapshot(manager: EntityManager, snapshot: TaskSnapshot): Promise<void> {
-    const values = TASK_COLUMNS.map((column) => snapshot[column] ?? null);
+    // 加延期次数之前记下的快照里没有这一项，而这一列不能为空
+    const values = TASK_COLUMNS.map((column) => snapshot[column] ?? (column === 'postpone_count' ? 0 : null));
     const placeholders = TASK_COLUMNS.map((_, index) => `$${index + 1}`).join(', ');
     const updates = TASK_COLUMNS.filter((column) => column !== 'id')
       .map((column) => `${column} = EXCLUDED.${column}`)

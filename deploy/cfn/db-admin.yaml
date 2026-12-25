@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: mysecretary 拆库和搬账号用的一次性任务定义（能读数据库主账号和三个应用账号的密钥，常驻服务没有这些权限；切换稳定后整个删掉）
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: mysecretary
+  ImageUri:
+    Type: String
+    Description: 带 db-split.js 的后端镜像（脚本按当前代码版本查出后传入）
+  DbSslMode:
+    Type: String
+    Default: verify-full
+    AllowedValues: [verify-full, no-verify]
+
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/ecs/${ProjectName}-db-admin'
+      RetentionInDays: 30
+
+  ExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ecs-tasks.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub 'arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy'
+      Policies:
+        - PolicyName: read-database-secrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-CurryxuDbSecretArn'
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-BlogDbSecretArn'
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub '${ProjectName}-db-admin'
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '256'
+      Memory: '512'
+      RuntimePlatform:
+        CpuArchitecture: ARM64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !GetAtt ExecutionRole.Arn
+      ContainerDefinitions:
+        - Name: backend
+          Image: !Ref ImageUri
+          Essential: true
+          # 不走应用的入口脚本：它要应用配置，这里只连数据库
+          EntryPoint: [node, /app/deploy/admin/db-split.js]
+          Environment:
+            - { Name: TZ, Value: Asia/Shanghai }
+            - Name: DB_HOST
+              Value:
+                Fn::ImportValue: !Sub '${ProjectName}-base-DbEndpoint'
+            - { Name: DB_PORT, Value: '5432' }
+            - { Name: DB_NAME, Value: mysecretary }
+            - { Name: DB_SSLMODE, Value: !Ref DbSslMode }
+          Secrets:
+            - Name: DB_USER
+              ValueFrom: !Sub
+                - '${Arn}:username::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+            - Name: DB_PASSWORD
+              ValueFrom: !Sub
+                - '${Arn}:password::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+            - Name: MYSECRETARY_DB_PASSWORD
+              ValueFrom: !Sub
+                - '${Arn}:password::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
+            - Name: CURRYXU_DB_PASSWORD
+              ValueFrom: !Sub
+                - '${Arn}:password::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-CurryxuDbSecretArn'
+            - Name: BLOG_DB_PASSWORD
+              ValueFrom: !Sub
+                - '${Arn}:password::'
+                - Arn:
+                    Fn::ImportValue: !Sub '${ProjectName}-base-BlogDbSecretArn'
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref LogGroup
+              awslogs-region: !Ref 'AWS::Region'
+              awslogs-stream-prefix: backend
