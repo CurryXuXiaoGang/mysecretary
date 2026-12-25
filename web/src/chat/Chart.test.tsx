@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { setLang } from '../i18n';
 import { ChartBlock } from '../types';
 import { Chart } from './Chart';
@@ -7,7 +7,7 @@ import { checkin, water, weight } from './chart.fixtures';
 
 describe('图', () => {
   beforeEach(() => setLang('zh', false));
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   const show = (chart: object) => render(<Chart chart={chart as ChartBlock} />).container;
   const texts = (box: HTMLElement) => [...box.querySelectorAll('svg text')].map((e) => e.textContent);
   const at = (e: Element | null, ...names: string[]) => names.map((n) => Number(e?.getAttribute(n)));
@@ -24,7 +24,43 @@ describe('图', () => {
     expect(line.match(/[ML]/g)).toHaveLength(3);
     expect(line.endsWith(at(box.querySelector('circle'), 'cx', 'cy').join(','))).toBe(true);
     expect(texts(box)).toEqual(['62', '63', '64', '11-26', '12-25']);
-    expect(box.querySelectorAll('line.grid')).toHaveLength(3);
+    expect(box.querySelectorAll('line.rule')).toHaveLength(3);
+  });
+
+  it('名字、小字、说明各有自己的样式名：颜色和粗细在 theme.css 里跟手机端对齐', () => {
+    const box = show({ ...weight, title: '体重' });
+    expect([...box.querySelectorAll('.chart > .weak, .chart > div > .weak')].map((e) => e.textContent)).toEqual(['体重', ' 公斤', '12-24，比 11-26 少了 1.6 公斤']);
+    expect(box.querySelector('.name')?.textContent).toBe('体重');
+    expect(box.querySelector('.big')?.textContent).toBe('62.4');
+  });
+
+  /** 图放在多宽的地方；to 是之后窗口变了 */
+  const resizeTo = (width: number) => {
+    let changed = () => {};
+    const measured = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(run: () => void) { changed = run; }
+      observe() {}
+      disconnect() {}
+    });
+    return { to: (w: number) => { measured.mockReturnValue(w); act(changed); } };
+  };
+
+  it('手机上的卡片窄：图按实际的宽度画，字不跟着缩小；高度不变，两头的日期仍在图里', () => {
+    const size = resizeTo(200);
+    const box = show(water), svg = box.querySelector('svg')!;
+    expect(at(svg, 'width', 'height')).toEqual([200, 160]);
+    expect(svg.hasAttribute('viewBox')).toBe(false);
+    expect(at(box.querySelector('line.rule'), 'x2')).toEqual([200]);
+    size.to(260);
+    expect(at(svg, 'width')).toEqual([260]);
+    cleanup();
+    resizeTo(200);
+    const cells = show(checkin);
+    expect(at(cells.querySelectorAll('rect')[6], 'x', 'width').reduce((a, b) => a + b)).toBeCloseTo(200, 1);
+    cleanup();
+    resizeTo(600);
+    expect(at(show(checkin).querySelector('rect'), 'width')).toEqual([40]);
   });
 
   it('只有一天有数：只有一个点，没有线', () => {
@@ -37,12 +73,11 @@ describe('图', () => {
     expect(show(water).querySelectorAll('.mark')).toHaveLength(12);
     cleanup();
     const box = show({ ...water, ticks: [-5, 0, 5], points: [{ day: '2026-12-12', value: 3 }, { day: '2026-12-13', value: -3 }] });
-    const [zero] = at(box.querySelectorAll('line.grid')[1], 'y1');
-    // 每根从 0 那条线画起：M 左边,0 的高度 V 快到头的地方，再拐圆角
+    const [zero] = at(box.querySelectorAll('line.rule')[1], 'y1');
     // 每根的路径：从 0 那条线竖着走到快到头的地方，再往外拐个圆角、横过去。拐的方向反了，圆角就凹进去
     const [up, down] = [...box.querySelectorAll('.mark')].map((e) => /^M([\d.]+),([\d.]+)V([\d.]+)q0,(-?[\d.]+) /.exec(e.getAttribute('d')!)!.slice(1).map(Number));
     expect([up[1], down[1]]).toEqual([zero, zero]);
-    const [top, bottom] = at(box.querySelectorAll('line.grid')[2], 'y1').concat(at(box.querySelectorAll('line.grid')[0], 'y1'));
+    const [top, bottom] = at(box.querySelectorAll('line.rule')[2], 'y1').concat(at(box.querySelectorAll('line.rule')[0], 'y1'));
     expect(up[2] + up[3]).toBeCloseTo(zero - (zero - top) * 3 / 5, 1);
     expect(down[2] + down[3]).toBeCloseTo(zero + (bottom - zero) * 3 / 5, 1);
     expect([up[3] < 0, down[3] > 0]).toEqual([true, true]);
@@ -53,7 +88,7 @@ describe('图', () => {
     const [r, across] = /q0,-?[\d.]+ ([\d.]+),-?[\d.]+h([\d.]+)/.exec(wide)!.slice(1).map(Number);
     expect(across + 2 * r).toBeCloseTo(24);
     cleanup();
-    const grid = (ticks: number[]) => { const [x] = at(show({ ...water, ticks }).querySelector('line.grid'), 'x1'); cleanup(); return x; };
+    const grid = (ticks: number[]) => { const [x] = at(show({ ...water, ticks }).querySelector('line.rule'), 'x1'); cleanup(); return x; };
     expect(grid([0, 50_000, 100_000]) - grid([0, 5, 10])).toBeCloseTo(4 * 7);
   });
 
@@ -71,11 +106,28 @@ describe('图', () => {
     expect(texts(show(checkin)).slice(0, 7)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
   });
 
+  it('起始日不是周一：前面空着，还是从那一周的周一排起', () => {
+    const box = show({ ...checkin, from: '2026-11-25' });
+    const cells = [...box.querySelectorAll('rect')];
+    const [x, y, width] = at(cells[0], 'x', 'y', 'width');
+    expect(x).toBeCloseTo(2 * (width + 4), 1);
+    expect(at(cells[5], 'x')[0]).toBe(0);
+    expect(at(cells[5], 'y')[0]).toBeGreaterThan(y);
+    expect(cells).toHaveLength(33);
+  });
+
+  it('起止是同一天、一个数都没有：不出错，也没有算坏的数', () => {
+    for (const chart of [{ ...weight, from: '2026-12-25', points: [{ day: '2026-12-25', value: 63 }] }, { ...weight, points: [] }, { ...water, points: [] }]) {
+      expect(show(chart).innerHTML).not.toContain('NaN');
+      cleanup();
+    }
+  });
+
   describe('选一天看那天的数', () => {
-    /** 图在屏幕上正好 300 宽，和算位置用的一样，坐标可以直接用 */
+    /** 没有量宽度的浏览器里图是 300 宽，坐标可以直接用 */
     const open = (chart: ChartBlock) => {
       const box = show(chart), svg = box.querySelector('svg')!;
-      const [, , width, height] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+      const [width, height] = at(svg, 'width', 'height');
       svg.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => '' });
       const move = (x: number, y = 50) => fireEvent.pointerMove(svg, { clientX: x, clientY: y, pointerType: 'mouse' });
       return { box, svg, move, tip: () => box.querySelector('.tip')?.textContent ?? null };
@@ -124,12 +176,13 @@ describe('图', () => {
       expect(box.querySelector('.dim')).toBe(cells[(Date.parse('2026-12-22') - Date.parse(checkin.from)) / 864e5]);
     });
 
-    it('图被缩小显示时，选到的还是鼠标下面那天', () => {
-      const { svg, move, tip } = open(water);
-      const half = svg.getBoundingClientRect().width / 2;
-      svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: half, height: 80, right: half, bottom: 80, x: 0, y: 0, toJSON: () => '' });
-      move(half - 2);
+    it('图画得窄时，选到的还是鼠标下面那天', () => {
+      resizeTo(200);
+      const { box, move, tip } = open(water);
+      move(198);
       expect(tip()).toBe('3 杯12-25');
+      move(Number(/^M([\d.]+)/.exec(box.querySelectorAll('.mark')[3].getAttribute('d')!)![1]) + 1);
+      expect(tip()).toBe('8 杯12-16');
     });
 
     it('点最左、最右那天：提示一边对齐，文字多长都不出图的边', () => {
