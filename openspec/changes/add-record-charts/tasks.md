@@ -30,7 +30,7 @@
 - [x] 5.2 `docs/agent-architecture.md` 里"看最近"一句写明会附图、结果里的 `note`。验证：和 `recipe.provider.ts` 的返回内容逐项核对
 - [x] 5.3 收尾：各任务审查时攒下的小问题一起改。同一天混进一条超过 1 万亿的数时只去掉那一条；算刻度的循环有上限，两个很大又几乎一样的数刻度也不重复；画图要的记录没取到时只是没有图；警告日志里不带别的错误的文字；能力说明写成"有数可画时"才附图；英文"再记一天"的说法改顺。补上审查指出测试拦不住的地方。验证：`vitest run src/plugins src/chat/llm.service.plugins.spec.ts` 通过——规格「同一天里混进一个大得离谱的数」；真的连库点一条、确认、删掉走一遍
 - [x] 5.4 App 收尾：各任务审查时攒下的小问题一起改。屏幕窄、字很大、刻度又很长时，头尾两个日期各自缩小、不叠在一起；系统开了粗体文字时，左边给刻度留的地方跟着变宽；量文字用的对象用完就释放；画图区变了也重画。补上审查指出测试拦不住的地方。验证：`flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart` 通过——宽 320、字放大一倍、刻度到 100000、31 根柱子时文字都在图里；同一页两张图，点第二张收起第一张的提示
-- [ ] 5.5 整体审查提的几处一起改："看最近"的结果带上图上写的大字和说明，秘书说的和图对得上；能画图的插件这次没有图时写明没有；英文给一句现成的说法；App 读不出来的图跳过、不抛错；网页版竖着滑时横着抖了一下的不留提示，切到别的应用再回来不自己弹出最后一天。验证：`vitest run src/plugins/recipes src/chat/claim-guard.recipes.spec.ts` 通过——规格 `plugin/recipes`「问连续几天」「好几天没记再问」；`flutter test test/plugin_models_test.dart` 通过；`npx vitest run src/chat` 通过
+- [x] 5.5 整体审查提的几处一起改："看最近"的结果带上图上写的大字和说明，秘书说的和图对得上；能画图的插件这次没有图时写明没有；英文给一句现成的说法；App 读不出来的图跳过、不抛错；网页版竖着滑时横着抖了一下的不留提示，切到别的应用再回来不自己弹出最后一天。验证：`vitest run src/plugins/recipes src/chat/claim-guard.recipes.spec.ts` 通过——规格 `plugin/recipes`「问连续几天」「好几天没记再问」；`flutter test test/plugin_models_test.dart` 通过；`npx vitest run src/chat` 通过
 
 ## 6. 整体验证与上线
 

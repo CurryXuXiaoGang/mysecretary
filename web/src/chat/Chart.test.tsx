@@ -140,12 +140,16 @@ describe('图', () => {
   });
 
   describe('选一天看那天的数', () => {
+    let byKeyboard = true;
+    beforeEach(() => { byKeyboard = true; });
     /** 没有量宽度的浏览器里图是 300 宽，坐标可以直接用 */
     const open = (chart: ChartBlock) => {
       const box = show(chart), svg = box.querySelector('svg')!;
       const [width, height] = at(svg, 'width', 'height');
       svg.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => '' });
       const move = (x: number, y = 50) => fireEvent.pointerMove(svg, { clientX: x, clientY: y, pointerType: 'mouse' });
+      // jsdom 分不清焦点是键盘带来的还是点上去的（一律当成键盘），测试里替它说；真的浏览器里另外验过
+      svg.matches = ((selector: string) => selector === ':focus-visible' && byKeyboard) as typeof svg.matches;
       return { box, svg, move, tip: () => box.querySelector('.tip')?.textContent ?? null };
     };
 
@@ -220,6 +224,7 @@ describe('图', () => {
       if (end === 'cancel') fireEvent.pointerCancel(svg, on(points[points.length - 1]));
       else fireEvent.pointerUp(svg, on(points[points.length - 1]));
       fireEvent.pointerLeave(svg, { pointerType: 'touch' });
+      byKeyboard = false;
       if (end === 'up') { fireEvent.focus(svg); fireEvent.click(svg, on(points[points.length - 1])); }
     };
 
@@ -242,11 +247,31 @@ describe('图', () => {
         expect(tip()).toBeNull();
         cleanup();
       }
+      // 起手时横着抖了一下，浏览器才认出是在滚动：已经弹出来的也收起
+      const { svg, tip } = open(water);
+      touch(svg, [[150, 90], [158, 91], [160, 60]], 'cancel');
+      expect(tip()).toBeNull();
+    });
+
+    it('点过图以后切到别的应用再回来：浏览器把焦点还给图，不自己弹出最后一天', () => {
+      const { svg, tip } = open(water);
+      touch(svg, [[299, 50]]);
+      fireEvent.blur(svg);
+      fireEvent.focus(svg);
+      expect(tip()).toBeNull();
     });
 
     it('触屏上按住横着滑：折线和柱子一天一天跟着变，松手后还留着；竖着滑仍归页面', () => {
       const { svg, tip } = open(water);
-      touch(svg, [[100, 50], [120, 50], [299, 52]]);
+      const on = (x: number, y: number) => ({ clientX: x, clientY: y, pointerType: 'touch' });
+      fireEvent.pointerDown(svg, on(120, 50));
+      expect(tip()).toBeNull();
+      fireEvent.pointerMove(svg, on(280, 51));
+      expect(tip()).toBe('8 杯12-24');
+      fireEvent.pointerMove(svg, on(299, 52));
+      expect(tip()).toBe('3 杯12-25');
+      fireEvent.pointerUp(svg, on(299, 52));
+      fireEvent.pointerLeave(svg, { pointerType: 'touch' });
       expect(tip()).toBe('3 杯12-25');
       expect(svg.classList.contains('slide')).toBe(true);
       cleanup();
@@ -254,6 +279,7 @@ describe('图', () => {
     });
 
     it('点还没到的日子、点星期那一行：没有反应，也不会因为得到焦点就跳出最后一天', () => {
+      byKeyboard = false;
       for (const pointerType of ['touch', 'mouse']) {
         const { svg, tip } = open(checkin);
         for (const [x, y] of [[290, 220], [20, 8]]) {

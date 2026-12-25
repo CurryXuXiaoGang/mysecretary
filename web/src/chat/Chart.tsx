@@ -36,7 +36,7 @@ function said(chart: ChartBlock, day: string) {
 function usePick(chart: ChartBlock, width: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
   const [day, setDay] = useState<string | null>(null);
   const svg = useRef<SVGSVGElement>(null);
-  // 按下去的地方，和有没有横着滑起来；点完清掉，之后再得到焦点就是键盘来的
+  // 手指按下去的地方，和有没有横着滑起来
   const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
   const slides = chart.kind !== 'month', height = heightAt(chart, width);
   const dayOf = (e: React.PointerEvent) => {
@@ -62,8 +62,8 @@ function usePick(chart: ChartBlock, width: number, order: string[], at: (x: numb
   };
   const lift = (e: React.PointerEvent) => {
     if (e.pointerType === 'mouse') return;
-    if (press.current?.slid) { press.current = null; return; }
-    const next = dayOf(e);
+    const next = press.current?.slid ? null : dayOf(e); // 滑完抬手，停在最后那天
+    press.current = null;
     if (next) setDay((now) => (now === next ? null : next)); // 再点一次收起
   };
   const step = (e: React.KeyboardEvent) => {
@@ -81,11 +81,12 @@ function usePick(chart: ChartBlock, width: number, order: string[], at: (x: numb
       'aria-label': [chartText(chart), ...chart.points.map((p) => `${p.day.slice(5)} ${said(chart, p.day)}`)].join('\n'),
       onPointerDown: (e: React.PointerEvent) => { press.current = { x: e.clientX, y: e.clientY, slid: false }; },
       onPointerMove: move, onPointerUp: lift, onKeyDown: step,
-      onPointerCancel: () => { press.current = null; }, // 浏览器接手去滚动页面了
+      // 浏览器接手去滚动页面了：起手时横着抖了一下、已经弹出来的也收起
+      onPointerCancel: () => { if (press.current?.slid) setDay(null); press.current = null; },
       onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setDay(null); }, // 触屏松手后还留着
-      onClick: () => { press.current = null; },
-      onFocus: () => { if (!press.current) setDay((now) => now ?? order[order.length - 1] ?? null); },
-      onBlur: () => { press.current = null; setDay(null); },
+      // 只有键盘走过来的才先选最后一天：点上去的、切到别的应用再回来的都不算
+      onFocus: (e: React.FocusEvent) => { if (e.currentTarget.matches(':focus-visible')) setDay(order[order.length - 1] ?? null); },
+      onBlur: () => setDay(null),
     },
     // 横着往回挪的比例和位置一样：在最左时左边对齐、最右时右边对齐，文字多长都不出图的左右边
     tip: day && (
