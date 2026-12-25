@@ -429,3 +429,16 @@ test('ISO 时间戳跟在凭证词后面不被误抹', () => {
   ];
   for (const s of isoInputs) assert.equal(run(s), s, `被误抹：${s}`);
 });
+
+test('用户编号', () => {
+  for (const [input, expected] of [
+    ['聊天回复失败 user=3：boom', '聊天回复失败 user=<n>：boom'],
+    ['用户 10001 批量计算失败: boom', '用户 <n> 批量计算失败: boom'],
+    ['userId: 3, userId=3', 'userId: <n>, userId=<n>'],
+    ['{"userId":"3","user_id":3}', '{"userId":"<n>","user_id":<n>}'],
+    [`WHERE user_id = '3'`, `WHERE user_id = '<n>'`],
+    ['Key (user_id)=(3) already exists.', 'Key (user_id)=(<n>) already exists.'],
+  ]) assert.equal(redact(input), expected);
+  const keep = '反馈 5 失败 order=12 挪动逾期任务 7 失败 superuser=1 用户 abc';
+  assert.equal(redact(keep), keep);
+});
