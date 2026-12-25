@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import type { FeishuClient } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import type { FeishuConfig } from './feishu.config';
@@ -222,7 +223,7 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
 
   it.each([
     new FeishuRateLimitError(), new FeishuUnavailableError(), new FeishuTableMissingError(), new FeishuAuthError(),
-  ])('addNote 成功后 recentNotes 抛 $name → 仍是保存成功的 toast，page 有输入框和「飞书暂时不可用」', async (err) => {
+  ])('addNote 成功后 recentNotes 抛 $name → 仍是保存成功的 toast，page 有输入框，写明已经存好、不说飞书不可用', async (err) => {
     const recentNotes = vi.fn().mockRejectedValue(err);
     const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
 
@@ -232,7 +233,20 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
 
     expect(toast).toBe('已记到飞书');
     expect(page?.blocks.map((b) => b.type)).toEqual(['input', 'notice']);
-    expect(JSON.stringify(page)).toContain('飞书暂时不可用，请稍后再试');
+    expect(JSON.stringify(page)).toContain('已经记到飞书了');
+    expect(JSON.stringify(page)).not.toContain('飞书暂时不可用');
+  });
+
+  it('addNote 成功后 recentNotes 抛错 → 记一条警告，只有错误的名字和原因，没有凭证和笔记内容', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const recentNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError());
+      const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
+      await provider.handleAction(makeCtx({}), { action: 'add_note', text: '银行卡密码 1234' });
+      expect(warn.mock.calls).toEqual([['笔记已存，取最近笔记失败：FeishuRateLimitError: 飞书请求频率过高']]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('建了新表、写进去了、取列表失败 → toast 仍说明新建了一张，page 有输入框', async () => {

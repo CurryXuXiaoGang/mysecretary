@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
+import { cutText } from '../../common/text.util';
 import { t } from '../../i18n/messages';
 import type { Language } from '../../i18n/language';
 import type {
@@ -17,7 +19,8 @@ import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
 import {
-  buildNotConnectedPage, buildNeedsReauthPage, buildHomePage, buildTableMissingPage, buildUnavailablePage,
+  buildNotConnectedPage, buildNeedsReauthPage, buildHomePage,
+  buildTableMissingPage, buildUnavailablePage, buildSavedListFailedPage, noteCardText,
 } from './feishu-notes.page';
 import {
   FeishuAuthError,
@@ -71,11 +74,9 @@ function toCardItems(notes: FeishuNote[]): Array<{
   title: string; body: string; tags: string[]; meta?: string; copy_text?: string;
 }> {
   return notes.map(n => ({
-    title: n.title,
-    body:  n.content.slice(0, CHAT_CARD_BODY_MAX),
-    tags:  n.tags,
+    ...noteCardText(n, CHAT_CARD_BODY_MAX),
     ...(n.recordedAt != null ? { meta: n.recordedAt.toISOString() } : {}),
-    ...(n.content.length > CHAT_CARD_BODY_MAX ? { copy_text: n.content.slice(0, PLUGIN_LIMITS.text) } : {}),
+    ...(n.content.length > CHAT_CARD_BODY_MAX ? { copy_text: cutText(n.content, PLUGIN_LIMITS.text) } : {}),
   }));
 }
 
@@ -97,6 +98,8 @@ function chatListCard(notes: FeishuNote[], language: Language) {
 // ── provider ──────────────────────────────────────────────────────────────
 
 export class FeishuNotesProvider implements PluginProvider {
+  private readonly logger = new Logger(FeishuNotesProvider.name);
+
   readonly manifest: PluginManifest = {
     id:   'feishu-notes',
     name: { zh: '飞书笔记', en: 'Feishu Notes' },
@@ -472,9 +475,11 @@ export class FeishuNotesProvider implements PluginProvider {
         page: buildHomePage(ctx, freshNotes, actualTarget.tableUrl),
         toast,
       };
-    } catch {
-      // 笔记已经写进去了，只是列表没取到。两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
-      return { page: buildUnavailablePage(ctx.language), toast };
+    } catch (err) {
+      const { name, message } = err as Error;
+      this.logger.warn(`笔记已存，取最近笔记失败：${name}: ${message}`);
+      // 两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
+      return { page: buildSavedListFailedPage(ctx.language), toast };
     }
   }
 

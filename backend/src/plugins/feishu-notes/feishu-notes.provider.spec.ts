@@ -659,6 +659,41 @@ describe('FeishuNotesProvider: 聊天笔记卡片的 copy_text', () => {
   });
 });
 
+// ── 在飞书里直接改过、超过允许长度的笔记 ─────────────────────────────────
+
+describe.each([
+  { name: 'search_notes', args: { keyword: '合同' } },
+  { name: 'recent_notes', args: {} },
+])('FeishuNotesProvider: $name 遇到超过允许长度的笔记', ({ name, args }) => {
+  async function invokeWith(over: Partial<FeishuNote>) {
+    const notes = [{ ...fakeNote, ...over }, fakeNote];
+    const client = makeClient();
+    vi.mocked(client.searchNotes).mockResolvedValue(notes);
+    vi.mocked(client.recentNotes).mockResolvedValue(notes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities.find((c) => c.name === name)!.invoke(makeCtx(), args);
+    const list = validateChatCard(card).blocks.find((b) => b.type === 'card_list');
+    return { items: list?.type === 'card_list' ? list.items : [], results: (result as { notes: Array<Record<string, unknown>> }).notes };
+  }
+
+  it('标题 100 字、8 个标签、标签 25 字：卡片合格，只在卡片上截短；交给模型的结果是原样', async () => {
+    const title = '一二三四五六七八九十'.repeat(10);
+    const tags = ['标'.repeat(25), '二', '三', '四', '五', '六', '七', '八'];
+    const { items, results } = await invokeWith({ title, tags });
+    expect(items[0]).toMatchObject({ title: title.slice(0, 80), tags: ['标'.repeat(20), '二', '三', '四', '五'] });
+    expect(items[1]).toMatchObject({ title: fakeNote.title, tags: fakeNote.tags });
+    expect(results[0]).toMatchObject({ title, tags });
+  });
+
+  // 半个 emoji 存不进 jsonb，带着卡片的那条聊天消息会存失败
+  it('截到的地方正好是一个 emoji：整个不要，不留半个', async () => {
+    const { items } = await invokeWith({ title: `${'题'.repeat(79)}💧`, tags: [`${'标'.repeat(19)}💧`], content: `${'字'.repeat(199)}💧` });
+    expect(items[0]).toMatchObject({ title: '题'.repeat(79), tags: ['标'.repeat(19)], body: '字'.repeat(199) });
+    const { items: [long] } = await invokeWith({ content: `${'字'.repeat(1999)}💧` });
+    expect(long.copy_text).toBe('字'.repeat(1999));
+  });
+});
+
 // ── 记一条之后的确认卡片带全文 ───────────────────────────────────────────
 
 describe('FeishuNotesProvider: add_note 确认卡片的 copy_text', () => {

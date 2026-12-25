@@ -148,6 +148,10 @@ export const MESSAGES = {
     zh: '飞书暂时不可用，请稍后再试',
     en: 'Feishu is temporarily unavailable. Please try again later.',
   },
+  'plugin.feishuNotes.savedListFailed': {
+    zh: '已经记到飞书了，只是最近的笔记没取到，稍后再打开看',
+    en: "Saved to Feishu. Your recent notes couldn't be loaded, so check back later.",
+  },
   'plugin.feishuNotes.noSearchResults': { zh: '没有找到相关的笔记', en: 'No matching notes found.' },
   'plugin.feishuNotes.noRecentNotes': {
     zh: '最近 {days} 天没有笔记',

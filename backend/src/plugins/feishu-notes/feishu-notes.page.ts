@@ -1,3 +1,4 @@
+import { cutText } from '../../common/text.util';
 import type { Language } from '../../i18n/language';
 import { t, type MessageKey } from '../../i18n/messages';
 import type { FeishuNote } from './feishu.client';
@@ -47,13 +48,23 @@ function pickCopyTexts(notes: FeishuNote[]): Map<FeishuNote, string> {
   let usedBytes = 0;
   for (const note of notes) {
     if (note.content.length <= CARD_BODY_MAX) continue;
-    const copyText = note.content.slice(0, PLUGIN_LIMITS.text);
+    const copyText = cutText(note.content, PLUGIN_LIMITS.text);
     const bytes = Buffer.byteLength(copyText, 'utf8');
     if (usedBytes + bytes > COPY_TEXT_BUDGET_BYTES) continue;
     picked.set(note, copyText);
     usedBytes += bytes;
   }
   return picked;
+}
+
+/** 一条笔记在卡片上的标题、正文和标签，插件页和聊天卡片共用。
+ *  标题和标签可以直接在飞书里改，超过插件输出允许的长度时整页打不开、整张聊天卡片不显示，所以显示时截短 */
+export function noteCardText(note: FeishuNote, bodyMax: number): { title: string; body: string; tags: string[] } {
+  return {
+    title: cutText(note.title, PLUGIN_LIMITS.title),
+    body: cutText(note.content, bodyMax),
+    tags: note.tags.slice(0, PLUGIN_LIMITS.tagsPerCard).map((tag) => cutText(tag, PLUGIN_LIMITS.tagLength)),
+  };
 }
 
 function noteToCard(
@@ -63,12 +74,10 @@ function noteToCard(
   tableUrl: string | undefined,
   copyText: string | undefined,
 ): Record<string, unknown> {
-  const card: Record<string, unknown> = {
-    title: note.title,
-    body: note.content.slice(0, CARD_BODY_MAX),
-  };
+  const { title, body, tags } = noteCardText(note, CARD_BODY_MAX);
+  const card: Record<string, unknown> = { title, body };
   if (copyText !== undefined) card.copy_text = copyText;
-  if (note.tags.length > 0) card.tags = note.tags;
+  if (tags.length > 0) card.tags = tags;
   if (note.recordedAt) card.meta = formatTime(note.recordedAt, timezone);
   if (tableUrl) card.link = { url: tableUrl, label: text('openInFeishu', language) };
   return card;
@@ -129,7 +138,7 @@ function noteInput(language: Language): PluginBlock {
 }
 
 // 笔记列表没取到时用：说明原因，输入框留着，还能接着记
-function inputWithWarning(key: 'unavailable' | 'tableMissing', language: Language): PluginPage {
+function inputWithWarning(key: 'unavailable' | 'tableMissing' | 'savedListFailed', language: Language): PluginPage {
   return {
     title: text('title', language),
     blocks: [noteInput(language), { type: 'notice', tone: 'warning', text: text(key, language) }],
@@ -142,6 +151,11 @@ export function buildUnavailablePage(language: Language): PluginPage {
 
 export function buildTableMissingPage(language: Language): PluginPage {
   return inputWithWarning('tableMissing', language);
+}
+
+/** 刚记下的一条已经存好，只是列表没取到。不能只说飞书不可用，会让人以为没存上，再记一遍 */
+export function buildSavedListFailedPage(language: Language): PluginPage {
+  return inputWithWarning('savedListFailed', language);
 }
 
 export function buildHomePage(
