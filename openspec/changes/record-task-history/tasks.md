@@ -1,6 +1,6 @@
 ## 1. 数据表
 
-- [ ] 1.1 `Task` 实体加 `originalDate`、`postponeCount`、`completedAt`，新增 `backend/migrations/2026-12-25-task-history.sql`（`ADD COLUMN IF NOT EXISTS`）。验证：仿照现有迁移测试写一个，断言三列和默认值、和实体定义一致、可重复执行。
+- [x] 1.1 `Task` 实体加 `originalDate`、`postponeCount`、`completedAt`，新增 `backend/migrations/2026-12-25-task-history.sql`（`ADD COLUMN IF NOT EXISTS`）。验证：仿照现有迁移测试写一个，断言三列和默认值、和实体定义一致、可重复执行。
 
 ## 2. 写入路径（每项先写失败的测试）
 
