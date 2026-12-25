@@ -4,10 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:mysecretary/widgets/avatar_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'support/auth_fakes.dart';
 import 'support/english_render.dart';
+import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 
 const _expectedIds = [
@@ -17,10 +21,20 @@ const _expectedIds = [
   'icon_briefcase', 'icon_clock', 'icon_pen', 'icon_laptop',
 ];
 
-Future<ProviderContainer> _container(Map<String, Object> prefs) async {
-  SharedPreferences.setMockInitialValues(prefs);
-  final c = ProviderContainer();
+ProviderContainer _loggedIn({String? assistantAvatar, String? userAvatar}) {
+  final c = ProviderContainer(overrides: [
+    authProvider.overrideWith((ref) => LoggedInAuth()
+      ..avatarSaved(testUser.id, assistantAvatar: assistantAvatar, userAvatar: userAvatar)),
+  ]);
   addTearDown(c.dispose);
+  return c;
+}
+
+Future<ProviderContainer> _container(Map<String, Object> prefs,
+    {String? assistantAvatar, String? userAvatar}) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  ApiService().init(httpClientAdapter: FakeHttp());
+  final c = _loggedIn(assistantAvatar: assistantAvatar, userAvatar: userAvatar);
   c.read(avatarProvider);
   await pumpEventQueue();
   return c;
@@ -50,13 +64,13 @@ void main() {
       expect(c.read(avatarProvider).aiId, 'suit_1');
     });
 
-    test('读取已保存的标识', () async {
-      final c = await _container({'assistant_avatar_id': 'line_2'});
+    test('读取账号上的标识', () async {
+      final c = await _container({}, assistantAvatar: 'line_2');
       expect(c.read(avatarProvider).aiId, 'line_2');
     });
 
-    test('保存了不认识的标识时回退默认', () async {
-      final c = await _container({'assistant_avatar_id': 'rocket'});
+    test('账号上是不认识的标识时回退默认', () async {
+      final c = await _container({}, assistantAvatar: 'rocket');
       expect(c.read(avatarProvider).aiId, 'suit_1');
     });
 
@@ -65,19 +79,18 @@ void main() {
       expect(c.read(avatarProvider).aiId, 'suit_1');
     });
 
-    test('选择后写入新键，重启后还在，不改旧键，也不动用户头像', () async {
-      final c = await _container({'ai_avatar_index': 6, 'user_avatar_id': 'owner_5'});
+    test('选择后按用户缓存，重启后还在，不动用户头像', () async {
+      final c = await _container({'ai_avatar_index': 6}, userAvatar: 'owner_5');
       await c.read(avatarProvider.notifier).setAiAvatar('icon_pen');
+      await pumpEventQueue();
       expect(c.read(avatarProvider).aiId, 'icon_pen');
       expect(c.read(avatarProvider).userId, 'owner_5');
 
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getString('assistant_avatar_id'), 'icon_pen');
+      expect(prefs.getString('assistant_avatar_id:1'), 'icon_pen');
       expect(prefs.getInt('ai_avatar_index'), 6);
-      expect(prefs.getString('user_avatar_id'), 'owner_5');
 
-      final again = ProviderContainer();
-      addTearDown(again.dispose);
+      final again = _loggedIn(assistantAvatar: 'icon_pen');
       again.read(avatarProvider);
       await pumpEventQueue();
       expect(again.read(avatarProvider).aiId, 'icon_pen');

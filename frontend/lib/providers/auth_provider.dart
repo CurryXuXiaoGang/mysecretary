@@ -159,10 +159,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
     unawaited(checkAuth().then((_) => _onAccountChanged?.call(true)));
   }
 
+  // 头像已经写到账号上：让内存里的资料跟上，免得之后拿旧值盖回去
+  void avatarSaved(String userId, {String? assistantAvatar, String? userAvatar}) {
+    final user = state.user;
+    if (user == null || user.id != userId) return;
+    state = state.copyWith(user: user.copyWith(assistantAvatar: assistantAvatar, userAvatar: userAvatar));
+  }
+
   // 尽力而为地重新取资料；失败就保留现有的
   Future<void> refreshProfile() async {
+    final before = state.user?.id;
     try {
       final user = await _api.getMe();
+      // 请求途中退出或换了账户：这份资料已经过时
+      if (state.user?.id != before) return;
       TestMode.active = user.isTestAccount;
       state = state.copyWith(user: user);
     } catch (_) {}
@@ -177,6 +187,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
           'nickname': state.user!.nickname,
           'assistantName': state.user!.assistantName,
           'avatarUrl': state.user!.avatarUrl,
+          'assistantAvatar': state.user!.assistantAvatar,
+          'userAvatar': state.user!.userAvatar,
+          'isTestAccount': state.user!.isTestAccount,
+          'canUseTestAccount': state.user!.canUseTestAccount,
           'timezone': state.user!.timezone,
           ...settings,
         }),

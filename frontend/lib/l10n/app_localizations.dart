@@ -1346,17 +1346,11 @@ abstract class AppLocalizations {
   /// **'联系我们'**
   String get aboutSectionContact;
 
-  /// No description provided for @aboutFeedbackLabel.
+  /// No description provided for @aboutContactEmail.
   ///
   /// In zh, this message translates to:
-  /// **'产品反馈'**
-  String get aboutFeedbackLabel;
-
-  /// No description provided for @aboutBusinessLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'商务合作'**
-  String get aboutBusinessLabel;
+  /// **'联系邮箱'**
+  String get aboutContactEmail;
 
   /// No description provided for @aboutCopyright.
   ///

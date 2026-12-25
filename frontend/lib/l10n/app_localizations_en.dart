@@ -713,10 +713,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutSectionContact => 'Contact us';
 
   @override
-  String get aboutFeedbackLabel => 'Feedback';
-
-  @override
-  String get aboutBusinessLabel => 'Business';
+  String get aboutContactEmail => 'Email';
 
   @override
   String get aboutCopyright =>

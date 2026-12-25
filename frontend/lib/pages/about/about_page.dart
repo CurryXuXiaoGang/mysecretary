@@ -75,8 +75,7 @@ class AboutPage extends StatelessWidget {
                   _SectionTitle(title: l.aboutSectionContact),
                   const SizedBox(height: 8),
                   _InfoCard(children: [
-                    _InfoRow(label: l.aboutFeedbackLabel, value: 'feedback@mysecretary.app'),
-                    _InfoRow(label: l.aboutBusinessLabel, value: 'business@mysecretary.app'),
+                    _InfoRow(label: l.aboutContactEmail, value: 'support@curryxu.com'),
                   ]),
                   const SizedBox(height: 32),
 

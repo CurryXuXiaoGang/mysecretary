@@ -669,10 +669,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutSectionContact => '联系我们';
 
   @override
-  String get aboutFeedbackLabel => '产品反馈';
-
-  @override
-  String get aboutBusinessLabel => '商务合作';
+  String get aboutContactEmail => '联系邮箱';
 
   @override
   String get aboutCopyright => '© 2026 我的秘书开源项目  保留所有权利';
