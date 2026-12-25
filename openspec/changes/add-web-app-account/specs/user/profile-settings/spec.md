@@ -34,6 +34,13 @@
 - **WHEN** 用户打开关于页
 - **THEN** SHALL 看到 `support@curryxu.com`，SHALL NOT 看到 `feedback@mysecretary.app` 或 `business@mysecretary.app`
 
+### Requirement: 保存设置的响应只含资料字段
+`PATCH /users/me/settings` 响应里的 `user` SHALL 只包含资料字段（与 `GET /users/me` 相同），SHALL NOT 包含密码摘要、邮箱或其他内部字段。
+
+#### Scenario: 保存任意设置
+- **WHEN** 用户调用 `PATCH /users/me/settings` 保存任意一项设置
+- **THEN** 响应里的 `user` SHALL NOT 含 `passwordHash` 和 `email`
+
 ## MODIFIED Requirements
 
 ### Requirement: 秘书头像
@@ -126,3 +133,68 @@ App SHALL 在「我的」页顶部显示用户自己的头像，点击后以每�
 
 - **WHEN** 用户更换自己的头像
 - **THEN** 秘书头像（聊天页顶部、助手消息旁、「关于」页和「我的」页的「秘书头像」入口行）SHALL 保持不变
+
+### Requirement: 更新用户设置
+
+`PATCH /users/me/settings` SHALL 接受以下可选字段（均为可选，仅传入字段会被更新）：
+
+| 字段 | 类型 | 数据库默认值 |
+|------|------|------------|
+| `nightSummaryTime` | 时间字符串 | `21:00:00` |
+| `morningGreetingTime` | 时间字符串 | `07:00:00` |
+| `voiceReplyEnabled` | 布尔值 | `true` |
+| `sleepStartTime` | 时间字符串 | `23:00` |
+| `sleepEndTime` | 时间字符串 | `07:00` |
+| `workStartTime` | 时间字符串 | `09:00` |
+| `workEndTime` | 时间字符串 | `18:00` |
+| `timezone` | 字符串 | `Asia/Shanghai` |
+| `language` | 字符串，只能是 `zh` 或 `en` | `zh` |
+| `nickname` | 字符串，须符合昵称规则 | 无（注册时填写） |
+| `assistantName` | 字符串，须符合昵称规则 | 空（使用默认名） |
+
+`language` 传入 `zh` 和 `en` 之外的值时 SHALL 返回 HTTP 400，且不修改任何字段。`nickname` 或 `assistantName` 不符合「昵称和秘书名字的规则」时 SHALL 返回 HTTP 400，且不修改任何字段（包括同一个请求里的其他字段）；`nickname` 传 `null` 同样 SHALL 返回 HTTP 400，昵称只能改成新的合格值，不能被清空。更新成功后 SHALL 返回 `{ success: true, user: <更新后的用户资料> }`，其中 `user` 的字段与 `GET /users/me` 的响应一致。
+
+#### Scenario: 更新语音播报开关
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ voiceReplyEnabled: false }`
+- **THEN** 系统 SHALL 将该用户的 `voice_reply_enabled` 更新为 `false` 并返回更新后的用户对象
+
+#### Scenario: 仅传部分字段
+
+- **WHEN** 用户只传入 `{ nightSummaryTime: "22:00" }`
+- **THEN** 系统 SHALL 只更新 `night_summary_time`，其他字段保持不变
+
+#### Scenario: 更新语言
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ language: "en" }`
+- **THEN** 系统 SHALL 将该用户的语言更新为 `en`，其他字段保持不变，并返回更新后的用户对象
+
+#### Scenario: 不支持的语言
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ language: "fr" }`
+- **THEN** 系统 SHALL 返回 HTTP 400，该用户的语言和其他字段 SHALL 保持不变
+
+#### Scenario: 更新昵称
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ nickname: "  小明 " }`
+- **THEN** 系统 SHALL 将昵称保存为"小明"，其他字段保持不变，并返回更新后的用户对象
+
+#### Scenario: 昵称不合格
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ nickname: "   ", workStartTime: "10:00" }`
+- **THEN** 系统 SHALL 返回 HTTP 400，昵称和 `workStartTime` 都 SHALL 保持不变
+
+#### Scenario: 昵称不能被清空
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ nickname: null }`
+- **THEN** 系统 SHALL 返回 HTTP 400，昵称 SHALL 保持不变
+
+#### Scenario: 更新秘书名字
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ assistantName: "阿福" }`
+- **THEN** 系统 SHALL 将秘书名字保存为"阿福"，并返回的用户对象里 `assistantName` 为"阿福"
+
+#### Scenario: 秘书名字不合格
+
+- **WHEN** 用户调用 `PATCH /users/me/settings` 传入 `{ assistantName: "" }`
+- **THEN** 系统 SHALL 返回 HTTP 400，秘书名字 SHALL 保持不变

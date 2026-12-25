@@ -161,6 +161,15 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     expect((await me(fresh)).body.nickname).toBe('小明');
   });
 
+  it('保存设置的响应和 GET /users/me 字段一致，不带邮箱和密码哈希', async () => {
+    const id = await seed('a@example.com');
+    const res = await patch(id, { workStartTime: '10:00' });
+    expect(res.status).toBe(200);
+    expect(res.body.user).toEqual((await me(id)).body);
+    expect(res.body.user).not.toHaveProperty('passwordHash');
+    expect(res.body.user).not.toHaveProperty('email');
+  });
+
   it('返回 18 个字段，且没有邮箱和密码哈希', async () => {
     const id = await seed('a@example.com');
     const body = (await me(id)).body;
