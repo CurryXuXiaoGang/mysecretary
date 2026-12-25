@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { languageMiddleware } from './i18n/language-context';
+import { serveWeb } from './web-static';
 
 // main.ts 和集成测试共用，保证测试跑的就是线上的 HTTP 配置
 export function setupApp(app: NestExpressApplication): void {
@@ -19,6 +20,8 @@ export function setupApp(app: NestExpressApplication): void {
     preflightContinue: false,
     optionsSuccessStatus: 204,
   });
+
+  serveWeb(app);
 
   app.useGlobalPipes(
     new ValidationPipe({

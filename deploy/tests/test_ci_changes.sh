@@ -79,6 +79,7 @@ test_workflow_change_runs_everything() {
   assert_out_contains "后端组要跑" "backend=true"
   assert_out_contains "前端组要跑" "frontend=true"
   assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
+  assert_out_contains "网页组要跑" "web=true"
 }
 
 test_backend_and_frontend_together() {
@@ -106,6 +107,18 @@ test_compares_against_merge_base_not_the_tip_of_main() {
 test_missing_arguments_fail() {
   run "$DEPLOY_DIR/ci/changes.sh"
   assert_rc_nonzero "缺参数时退出"
+}
+
+test_only_web_changed() {
+  changes_for web/src/App.tsx
+  assert_out_contains "网页组要跑" "web=true"
+  assert_out_contains "后端组跳过" "backend=false"
+  assert_out_contains "前端组跳过" "frontend=false"
+}
+
+test_backend_only_change_skips_web() {
+  changes_for backend/src/app.ts
+  assert_out_contains "网页组跳过" "web=false"
 }
 
 run_tests

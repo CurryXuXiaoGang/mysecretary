@@ -17,8 +17,11 @@ on:
       - 'deploy/docker/**'
       - '.dockerignore'
       - 'deploy/cfn/app.yaml'
+      - 'web/**'
       - '!**/*.spec.ts'
       - '!**/*.test.js'
+      - '!web/**/*.test.ts'
+      - '!web/**/*.test.tsx'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,42 @@
+:root{--background:#F7F8F8;--card:#FFF;--subtle:#F3F4F5;--border:#E6E6E6;--text:#0F1011;--text2:#5B6068;--weak:#6B7078;
+  --primary:#4F6AF0;--on-primary:#FFF;--danger:#EF4444;--warning-soft:#F59E0B1A;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--background:#0F1011;--card:#191A1B;--subtle:#232427;--border:#23252A;--text:#F7F8F8;
+  --text2:#D0D6E0;--weak:#8A8F98;--primary:#8296F7;--on-primary:#0F1011;--danger:#F87171;--warning-soft:#FBBF2429}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--text);font:400 15px/1.5 system-ui,"PingFang SC",sans-serif}
+h1{font-size:32px;line-height:1.2;text-align:center;margin:0}h2{font-size:17px;margin:0}
+a{color:var(--primary);text-decoration:none}
+input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;width:100%}
+button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text2);padding:4px 8px}
+button.primary{background:var(--primary);color:var(--on-primary);border-radius:12px;font-weight:600;padding:12px 20px}
+button:disabled{opacity:.5;cursor:default}
+input[type=checkbox]{width:auto;margin:0 6px 0 0;accent-color:var(--primary);vertical-align:middle}
+select{font:inherit;color:var(--text2);background:var(--background);border:0;cursor:pointer}
+.auth{max-width:420px;margin:0 auto;padding:48px 32px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}.grow{flex:1;min-width:0}
+.weak{color:var(--weak);font-size:13px}.error{color:var(--danger)}
+.app{height:100dvh;display:flex;flex-direction:column}.bar{padding:12px 16px;border-bottom:1px solid var(--border)}
+.cols{flex:1;display:flex;min-height:0}.side{width:380px;border-right:1px solid var(--border);overflow:auto;padding:16px}
+.main{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
+.msgs{position:relative;flex:1;overflow:auto;padding:12px;overflow-anchor:none}
+.msg{display:flex;margin:6px 0}.msg.me{justify-content:flex-end}
+.bubble{max-width:76%;padding:10px 14px;border-radius:20px;background:var(--card);border:1px solid var(--border);white-space:pre-wrap;overflow-wrap:anywhere}
+.me .bubble{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+.taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
+.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}.composer textarea{resize:none;border-radius:20px}
+.banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin:8px 0 16px}
+.grid button{border-radius:999px;color:var(--text)}.grid button.on{background:var(--primary);color:var(--on-primary)}
+.grid button.marked::after{content:"•";display:block;line-height:6px}.grid button:not(.marked)::after{content:"";display:block;height:6px}
+/* 主页两栏和任务详情 */
+.side .grid{gap:2px 0}.side .grid button{padding:4px 0}
+input[type=checkbox].check{width:22px;height:22px;flex:none}
+a.title{display:block;color:inherit;overflow-wrap:anywhere}
+.tabs button{flex:1}.tabs button[aria-pressed=true]{color:var(--primary);font-weight:600}
+@media (max-width:899px){.side{flex:1;width:auto;border-right:0}}
+.page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
+.detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
+.notes{white-space:pre-wrap}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
+.struck{text-decoration:line-through;color:var(--weak)}
+iframe.legal{width:100%;height:75dvh;border:1px solid var(--border);border-radius:12px}
