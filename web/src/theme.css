@@ -25,6 +25,11 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
 .composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}.composer textarea{resize:none;border-radius:20px}
 .banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}
+/* 测试模式：横条占掉顶部，页面用剩下的高度 */
+.testmode{height:100dvh;display:flex;flex-direction:column}
+.testmode>.banner{border-bottom:1px solid var(--border)}
+.testmode>.banner+*{flex:1;min-height:0;width:100%;overflow:auto}
+.switchback{flex:none;color:var(--primary);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin:8px 0 16px}
 .grid button{border-radius:999px;color:var(--text)}.grid button.on{background:var(--primary);color:var(--on-primary)}
 .grid button.marked::after{content:"•";display:block;line-height:6px}.grid button:not(.marked)::after{content:"";display:block;height:6px}

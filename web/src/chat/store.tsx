@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
-import { api, ApiError, authFetch } from '../api';
+import { api, ApiError, authFetch, tokenSubject } from '../api';
 import { t } from '../i18n';
 import { Context, Message, Task, User } from '../types';
 import { pickGreeting } from './greeting';
@@ -10,7 +10,7 @@ let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
   ({ id: `local_${++seq}`, role, content, createdAt: new Date().toISOString(), ...extra });
 
-function useChatState() {
+function useChatState(onReset: () => void) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [streaming, setStreaming] = useState(false);
@@ -55,12 +55,13 @@ function useChatState() {
       return setError((e as Error).message);
     }
     // 用户已经开口了就不再问候
-    const talking = () => busy.current || sent.current !== before;
+    // 账户已经换掉时也停下：这份问候不会显示，不能占掉它当天的记录
+    const talking = () => busy.current || sent.current !== before || (tokenSubject() ?? user.id) !== user.id;
     if (talking()) return;
     const now = new Date();
     // 同一两小时内来回切换页面，不接着问候进展
     const slot = `${now.toDateString()}:${Math.floor(now.getHours() / 2)}`;
-    const kind = pickGreeting(now, user, greetedSlot.current === slot);
+    const kind = pickGreeting(now, user, user.id, greetedSlot.current === slot);
     if (!kind) return;
     let text = t(kind === 'evening' ? 'greetEvening' : 'greetProgress');
     if (kind === 'morning') {
@@ -110,11 +111,13 @@ function useChatState() {
     let text = '';
     let finished = false;
     let failed = false;
+    let reset = false; // 秘书执行了清空测试数据
     try {
       const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context }) });
       await readSse(res.body!, (e) => {
         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
         else if (e.type === 'status') setStatus(e.message);
+        else if (e.type === 'tool_result') reset ||= e.tool === 'reset_test_account';
         else if (e.type === 'done') finished = true;
         else if (e.type === 'error') {
           failed = true;
@@ -129,6 +132,14 @@ function useChatState() {
     }
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) append(local(2, text));
+    if (finished && reset) {
+      // 清空前的记录和草稿整段丢掉，下面按服务端现有的重读
+      loaded.current = false;
+      update([]);
+      setHasMore(false);
+      draft[1]('');
+      onReset();
+    }
     busy.current = false;
     setStreaming(false);
     setPartial('');
@@ -136,14 +147,15 @@ function useChatState() {
     setReplies((n) => n + 1);
     void loadQuota();
     if (finished) await loadLatest().catch((e: Error) => setError(e.message));
-  }, [loadLatest, loadQuota, append]);
+  }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);
-export function ChatProvider({ children }: { children: ReactNode }) {
-  return <ChatContext.Provider value={useChatState()}>{children}</ChatContext.Provider>;
+const noop = () => {};
+export function ChatProvider({ children, onReset = noop }: { children: ReactNode; onReset?: () => void }) {
+  return <ChatContext.Provider value={useChatState(onReset)}>{children}</ChatContext.Provider>;
 }
 // oxlint-disable-next-line react/only-export-components
 export const useChat = () => useContext(ChatContext)!;

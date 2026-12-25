@@ -24,15 +24,19 @@ describe('pickGreeting', () => {
   const user = { morningGreetingTime: '07:00:00', nightSummaryTime: '21:00:00' };
   const at = (h: number) => new Date(2026, 11, 24, h);
   beforeEach(() => localStorage.clear());
-  it('时间不到不问候', () => expect(pickGreeting(at(6), user)).toBeNull());
+  it('时间不到不问候', () => expect(pickGreeting(at(6), user, 'u1')).toBeNull());
   it('晨间一次，之后每两小时一次进展', () => {
-    expect(pickGreeting(at(8), user)).toBe('morning');
-    expect(pickGreeting(at(10), user)).toBe('progress');
-    expect(pickGreeting(at(11), user)).toBeNull();
+    expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
+    expect(pickGreeting(at(10), user, 'u1')).toBe('progress');
+    expect(pickGreeting(at(11), user, 'u1')).toBeNull();
   });
   it('晚间总结一次', () => {
-    expect(pickGreeting(at(22), user)).toBe('evening');
-    expect(pickGreeting(at(22), user)).toBe('morning');
+    expect(pickGreeting(at(22), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(22), user, 'u1')).toBe('morning');
+  });
+  it('当天记录按账户分开', () => {
+    expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
+    expect(pickGreeting(at(8), user, 't1')).toBe('morning');
   });
 });
 

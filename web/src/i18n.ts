@@ -37,6 +37,10 @@ const zh = {
   workEnd: '工作结束', language: '语言', logoutRow: '退出登录', logoutConfirm: '确认退出吗？退出后需重新登录',
   deleteAccount: '注销账户', deleteConfirm: '确认注销', deleteFailed: '注销失败，请稍后重试',
   deleteWarning: '注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？',
+  testBannerText: '测试账户 · 每天 04:00 自动清空', testBannerSwitchBack: '切回我的账户', switchToTest: '切换到测试账户',
+  switchFailed: '切换失败，请稍后重试', resetTestData: '清空测试数据', resetTestAction: '清空', resetTestDone: '测试数据已清空',
+  resetTestConfirm: '测试账户里的聊天、任务和已安装的插件都会被删除，点数恢复到初始值。确认清空吗？',
+  resetTestFailed: '清空失败，请稍后重试',
   greetingTitle: '设置问候时间', greetingHint: '助手会在合适的时间主动为你打招呼', scheduleTitle: '设置时间段',
   scheduleHint: '自动排期时将默认避开这两个时段（除非你明确指定）', next: '下一步', finish: '完成设置',
 };
@@ -89,6 +93,11 @@ const en: Record<Key, string> = {
   greetingTitle: 'Set greeting times', greetingHint: 'The assistant greets you at a good time', scheduleTitle: 'Set time blocks',
   scheduleHint: 'The assistant avoids these blocks when scheduling (unless you specify otherwise)', next: 'Next',
   finish: 'Finish setup',
+  testBannerText: 'Test account · cleared daily at 04:00', testBannerSwitchBack: 'Back to my account',
+  switchToTest: 'Switch to test account', switchFailed: "Couldn't switch. Please try again later.",
+  resetTestData: 'Clear test data', resetTestAction: 'Clear', resetTestDone: 'Test data cleared',
+  resetTestConfirm: 'Chats, tasks and installed plugins in the test account will be deleted and points restored to the starting balance. Clear now?',
+  resetTestFailed: "Couldn't clear. Please try again later.",
 };
 
 const dict = { zh, en };

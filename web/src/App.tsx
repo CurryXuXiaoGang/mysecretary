@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { api, onSignedOut, onTestSessionLost, tokens, tokenSubject } from './api';
 import { t, useLang } from './i18n';
@@ -11,6 +11,7 @@ import { Home } from './pages/Home';
 import { TaskPage } from './pages/TaskPage';
 import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
+import { TestBanner } from './TestBanner';
 
 export function App() {
   useLang(); // 语言变化时整棵树重新渲染，输入框内容保留
@@ -20,15 +21,24 @@ export function App() {
   const userId = useRef<string | null>(null);
   const version = useRef(0); // 资料每变一次加一：之前发出的读取作废
   const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const switching = useRef(false);
+  const session = useRef(0); // 换账户加一：上一个账户排队中的保存作废
+  // 清空测试数据后整页重建；flash 是该显示「已清空」的那个地址
+  const [data, setData] = useState<{ v: number; flash?: string }>({ v: 0 });
   const [registered, setRegistered] = useState(false); // 刚在本页注册、还没做完引导
   const navigate = useNavigate();
   const location = useLocation();
 
+  const resetQueue = useCallback(() => {
+    session.current++;
+    saving.current = Promise.resolve(); // 上一个账户没回来的保存不能堵住下一个
+  }, []);
   const signedOut = useCallback(() => {
+    resetQueue();
     userId.current = null;
     setUser(null);
     setRegistered(false);
-  }, []);
+  }, [resetQueue]);
   // 请求返回时还是同一个账号才算数
   const current = useCallback((id: string) => userId.current === id && (tokenSubject() ?? id) === id, []);
   const refreshUser = useCallback(async () => {
@@ -41,8 +51,9 @@ export function App() {
   // 逐个发送，后改的后到；只把这次改的字段并进现有资料
   const saveSettings = useCallback((patch: SettingsPatch): Promise<void> => {
     const id = userId.current!;
+    const asked = session.current;
     const job = saving.current.catch(() => {}).then(async () => {
-      if (!current(id)) throw new Error('account changed');
+      if (session.current !== asked || !current(id)) throw new Error('account changed');
       version.current++;
       const { user: saved } = await api<{ user: User }>('/users/me/settings', 'PATCH', patch);
       if (!current(id)) return;
@@ -62,7 +73,7 @@ export function App() {
   }, [refreshUser]);
   const signedIn = useCallback(async (u: User) => {
     await afterSignIn(u);
-    const version = await needsTerms(u.id);
+    const version = u.isTestAccount ? null : await needsTerms(u.id); // 测试账户不弹协议确认
     // 等待期间退出了或换了账号（含别的标签页）：这份结果作废
     if (!tokens.has()) return signedOut();
     const owner = tokenSubject();
@@ -80,27 +91,40 @@ export function App() {
     });
   }, [signedIn, signedOut]);
   const reload = useCallback(() => {
+    resetQueue();
     userId.current = null; // 重读期间又换回原账号时，storage 事件不能当作没变
     setUser(undefined); // 先卸掉原账号的页面
     setRegistered(false);
     setError('');
     restore();
-  }, [restore]);
+  }, [resetQueue, restore]);
+
+  // 账户换了（切换、切回、别的标签页）：旧界面整个卸掉，回主页
+  const goHome = useCallback(() => {
+    navigate('/');
+    reload();
+  }, [navigate, reload]);
+  // 测试数据清空了：账户没变，资料和界面重新加载
+  const reloadData = useCallback(async (flash?: string) => {
+    await refreshUser();
+    setData((d) => ({ v: d.v + 1, flash }));
+  }, [refreshUser]);
+  // 聊天里清空的：聊天自己重读，这里只管资料和别的标签页（日历、点数随这次回复刷新）
+  const resetInChat = useCallback(() => {
+    localStorage.setItem('testReset', String(Date.now()));
+    void refreshUser();
+  }, [refreshUser]);
 
   useEffect(() => {
     onSignedOut(signedOut);
     if (tokens.has()) restore();
   }, [restore, signedOut]);
-  useEffect(() => {
-    onTestSessionLost(() => {
-      navigate('/');
-      reload();
-    });
-  }, [navigate, reload]);
+  useEffect(() => { onTestSessionLost(goHome); }, [goHome]);
 
   // 别的标签页退出、登录或换了账号；同一账号续期令牌不处理
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
+      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
       if (e.key !== null && e.key !== 'access') return;
       if (!tokens.has()) return signedOut();
       if (userId.current !== null && tokenSubject() === userId.current) return;
@@ -109,7 +133,7 @@ export function App() {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [navigate, reload, signedOut]);
+  }, [navigate, reload, reloadData, signedOut]);
 
   const logout = () => {
     void api('/auth/logout', 'POST').catch(() => {});
@@ -127,8 +151,41 @@ export function App() {
     navigate('/onboarding');
   };
 
-  if (location.pathname === '/legal/terms') return <Legal key="terms" type="terms" />;
-  if (location.pathname === '/legal/privacy') return <Legal key="privacy" type="privacy" />;
+  const switchToTest = async () => {
+    if (switching.current) return;
+    switching.current = true;
+    try {
+      const asked = tokenSubject(); // 必须在发请求之前记下
+      const next = await api<{ accessToken: string; refreshToken: string }>('/test-account/switch', 'POST');
+      if (tokens.enterTest(next.accessToken, next.refreshToken, asked)) goHome();
+    } finally {
+      switching.current = false;
+    }
+  };
+  const switchBack = () => {
+    // 别处已经换过账户、本页还没收到通知：跟过去就行，不能当成没得切回而退出
+    if (user && (tokenSubject() ?? user.id) !== user.id) return goHome();
+    if (tokens.leaveTest()) goHome();
+    else logout();
+  };
+  const resetTest = async () => {
+    const id = user!.id;
+    if (!current(id)) return;
+    await api('/test-account/reset', 'POST');
+    if (!current(id)) return;
+    localStorage.setItem('testReset', String(Date.now()));
+    await reloadData(location.key);
+  };
+  // 登录后的页面都套这一层；是否带横条随账户固定，不会中途改变结构
+  const frame = (page: ReactNode) => (
+    <div className={user?.isTestAccount ? 'testmode' : undefined}>
+      {user?.isTestAccount && <TestBanner onBack={switchBack} />}
+      {page}
+    </div>
+  );
+
+  const legal = location.pathname === '/legal/terms' ? 'terms' : location.pathname === '/legal/privacy' ? 'privacy' : null;
+  if (legal) return frame(<Legal key={legal} type={legal} />);
   if (user === undefined) {
     return <div className="auth">{error ? <>{error}<button onClick={() => { setError(''); restore(); }}>{t('retry')}</button></> : t('loading')}</div>;
   }
@@ -145,7 +202,7 @@ export function App() {
   // 资料先到、地址还没跳时停在注册页或确认页：由这里决定去向
   const landing = <Navigate to={registered ? '/onboarding' : '/'} replace />;
   if (terms) {
-    return (
+    return frame(
       <Routes>
         <Route path="/legal/reconfirm" element={<Reconfirm userId={user.id} version={terms} onDone={() => setTerms(null)} />} />
         <Route path="*" element={<Navigate to="/legal/reconfirm" replace />} />
@@ -153,18 +210,20 @@ export function App() {
     );
   }
   return (
-    <ChatProvider key={user.id}>
-      <Routes>
+    <ChatProvider key={`${user.id}:${data.v}`} onReset={resetInChat}>
+      {frame(<Routes>
         <Route path="/" element={<Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={logout}
-          onDeleted={() => { tokens.clear(); signedOut(); }} />} />
+          onDeleted={() => { tokens.clear(); signedOut(); }}
+          onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
+          initialNotice={data.flash === location.key ? t('resetTestDone') : ''} />} />
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setRegistered(false); navigate('/', { replace: true }); }} />} />
         <Route path="/register" element={landing} />
         <Route path="/legal/reconfirm" element={landing} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      </Routes>)}
     </ChatProvider>
   );
 }

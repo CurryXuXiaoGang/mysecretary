@@ -1,6 +1,6 @@
-import { ReactNode, useRef, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, tokenSubject } from '../api';
+import { api, tokens, tokenSubject } from '../api';
 import { AI_AVATARS, Avatar, AvatarKind, USER_AVATARS } from '../avatar';
 import { useLoad } from '../calendar/useLoad';
 import { Dialog } from '../Dialog';
@@ -13,19 +13,33 @@ const times = [
   ['sleepEndTime', 'sleepEnd'], ['workStartTime', 'workStart'], ['workEndTime', 'workEnd'],
 ] as const;
 
-type Open = 'nickname' | 'assistantName' | AvatarKind | 'habit' | 'logout' | 'delete' | null;
+type Open = 'nickname' | 'assistantName' | AvatarKind | 'habit' | 'logout' | 'delete' | 'reset' | null;
 type Props = {
   user: User;
   save: (patch: Patch) => Promise<void>;
   onLogout: () => void;
   onDeleted: () => void;
-  accountRows?: ReactNode; // 账户分组里排在退出之前的行
+  onSwitchToTest: () => Promise<void>;
+  onSwitchBack: () => void;
+  onResetTest: () => Promise<void>;
+  initialNotice?: string; // 清空后整页重建，提示由外面带进来
 };
 
-export function Settings({ user, save, onLogout, onDeleted, accountRows }: Props) {
+// 请求返回时这个组件还在不在：晚到的结果不能去关别的对话框
+function useMounted() {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  return mounted;
+}
+
+export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '' }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(initialNotice);
+  const busy = useRef(new Set<string>()); // 正在进行的账户操作，挡住重复点击
   const quota = useLoad<{ balance: number }>('/billing/quota');
   const close = () => setOpen(null);
   const show = (what: Open) => { setError(''); setNotice(''); setOpen(what); };
@@ -34,16 +48,28 @@ export function Settings({ user, save, onLogout, onDeleted, accountRows }: Props
     setNotice('');
     return save(patch).catch((e: Error) => { setError(t('saveFailed')); throw e; });
   };
-  const remove = async () => {
-    close();
-    // 别处刚换了账号：不能删到另一个账号上
-    if ((tokenSubject() ?? user.id) !== user.id) return;
+  const once = async (name: string, failure: Key, run: () => Promise<void>) => {
+    if (busy.current.has(name)) return;
+    busy.current.add(name);
+    setError('');
+    setNotice('');
     try {
-      await api('/users/me', 'DELETE');
-      onDeleted();
+      await run();
     } catch {
-      setError(t('deleteFailed'));
+      setError(t(failure));
+    } finally {
+      busy.current.delete(name);
     }
+  };
+  const mine = () => (tokenSubject() ?? user.id) === user.id;
+  const remove = () => {
+    close();
+    void once('delete', 'deleteFailed', async () => {
+      // 别处刚换了账号：不能删到另一个账号上，返回后也不能清掉它的登录
+      if (!mine()) return;
+      await api('/users/me', 'DELETE');
+      if (mine()) onDeleted();
+    });
   };
   const row = (label: string, what: Open, value?: ReactNode, danger?: boolean) => (
     <button className={danger ? 'kv error' : 'kv'} onClick={() => show(what)}>
@@ -51,6 +77,8 @@ export function Settings({ user, save, onLogout, onDeleted, accountRows }: Props
     </button>
   );
   const nickname = user.nickname || t('defaultNickname');
+  const canSwitchBack = user.isTestAccount && tokens.hasOwner();
+  const chevron = <span className="weak" aria-hidden>›</span>;
 
   return (
     <div className="page settings">
@@ -95,12 +123,18 @@ export function Settings({ user, save, onLogout, onDeleted, accountRows }: Props
         </label>
       </div>
       <div className="card group">
-        <Link className="kv" to="/legal/terms"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></Link>
-        <Link className="kv" to="/legal/privacy"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></Link>
+        <Link className="kv" to="/legal/terms" target="_blank"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></Link>
+        <Link className="kv" to="/legal/privacy" target="_blank"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></Link>
       </div>
       <div className="card group">
-        {accountRows}
-        {row(t('logoutRow'), 'logout')}
+        {!user.isTestAccount && user.canUseTestAccount &&
+          <button className="kv" onClick={() => void once('switch', 'switchFailed', onSwitchToTest)}>
+            <span>{t('switchToTest')}</span>{chevron}
+          </button>}
+        {canSwitchBack
+          ? <button className="kv" onClick={onSwitchBack}><span>{t('testBannerSwitchBack')}</span>{chevron}</button>
+          : row(t('logoutRow'), 'logout')}
+        {user.isTestAccount && row(t('resetTestData'), 'reset', undefined, true)}
         {!user.isTestAccount && row(t('deleteAccount'), 'delete', undefined, true)}
       </div>
 
@@ -115,13 +149,17 @@ export function Settings({ user, save, onLogout, onDeleted, accountRows }: Props
             void apply(open === 'user' ? { userAvatar: id } : { assistantAvatar: id }).catch(() => {});
           }} />
       )}
-      {open === 'habit' && <HabitDialog userId={user.id} onClose={close} onCleared={() => { close(); setNotice(t('habitCleared')); }} />}
+      {open === 'habit' && <HabitDialog userId={user.id} onClose={close} onCleared={() => setNotice(t('habitCleared'))} />}
       {open === 'logout' && (
         <Confirm title={t('logoutRow')} body={t('logoutConfirm')} action={t('logout')} onClose={close} onConfirm={onLogout} />
       )}
       {open === 'delete' && (
         <Confirm title={t('deleteAccount')} body={t('deleteWarning')} action={t('deleteConfirm')} danger onClose={close}
-          onConfirm={() => void remove()} />
+          onConfirm={remove} />
+      )}
+      {open === 'reset' && (
+        <Confirm title={t('resetTestData')} body={t('resetTestConfirm')} action={t('resetTestAction')} danger onClose={close}
+          onConfirm={() => { close(); void once('reset', 'resetTestFailed', onResetTest); }} />
       )}
     </div>
   );
@@ -150,6 +188,7 @@ function NameDialog(p: { title: string; initial: string; save: (name: string) =>
   const [value, setValue] = useState(p.initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const mounted = useMounted();
   return (
     <Dialog title={p.title} onClose={p.onClose}>
       <form onSubmit={(e) => {
@@ -159,7 +198,7 @@ function NameDialog(p: { title: string; initial: string; save: (name: string) =>
         if (problem) return setError(t(problem));
         setBusy(true);
         setError('');
-        p.save(name).then(p.onClose, () => { setBusy(false); setError(t('saveFailed')); });
+        p.save(name).then(() => { if (mounted.current) p.onClose(); }, () => { setBusy(false); setError(t('saveFailed')); });
       }}>
         <input aria-label={p.title} autoFocus value={value} onChange={(e) => setValue(e.target.value)} />
         <p className="error" role="alert">{error}</p>
@@ -199,6 +238,7 @@ function HabitDialog({ userId, onClose, onCleared }: { userId: string; onClose: 
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
+  const mounted = useMounted();
   const clear = async () => {
     if (busy.current || (tokenSubject() ?? userId) !== userId) return;
     busy.current = true;
@@ -206,6 +246,7 @@ function HabitDialog({ userId, onClose, onCleared }: { userId: string; onClose: 
     try {
       await api('/users/me/habit', 'DELETE');
       onCleared();
+      if (mounted.current) onClose();
     } catch {
       busy.current = false;
       setFailed(true);
