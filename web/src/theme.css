@@ -67,7 +67,17 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 /* 复制：触屏常显，指针设备悬停或键盘聚焦时显示 */
 .copybox{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:12px}
 .copy{font-size:12px}.me .copy{color:inherit}
-@media (hover:hover){.copybox:not(.on){opacity:0}.copyable:hover>.copybox,.copyable:hover>.row>.copybox,.copybox:focus-within{opacity:1}}
+@media (hover:hover){
+  .copybox:not(.on){opacity:0;pointer-events:none}
+  .copyable:hover:not(:has(.copyable:hover))>.copybox,.copyable:hover>.row>.copybox,.copybox:has(:focus-visible){opacity:1;pointer-events:auto}
+  /* 气泡和卡片条目的按钮浮在气泡外侧，不占位；留白用 padding，鼠标移过去时悬停不中断 */
+  .bubble,.card .copyable{position:relative}
+  .bubble>.copybox,.card .copyable>.copybox{position:absolute;left:100%;flex-direction:column;gap:0;white-space:nowrap}
+  .bubble>.copybox{bottom:0;padding-left:4px}
+  .me .bubble>.copybox{left:auto;right:100%;padding:0 4px 0 0}
+  .me .bubble>.copybox,.me .bubble>.copybox>.copy{color:var(--text2)}
+  .card .copyable>.copybox{top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
+}
 /* 反馈和关于 */
 .form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
 .submit{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:8px 0;background:var(--background)}
