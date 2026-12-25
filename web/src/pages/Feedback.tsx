@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { Key, t } from '../i18n';
-import { PageHeader, useBackToSettings } from './PageHeader';
+import { PageHeader, useBack } from './PageHeader';
 
 const categories: [string, Key][] = [['bug', 'categoryBug'], ['idea', 'categoryIdea'], ['other', 'categoryOther']];
 const MAX = 2000;
@@ -11,7 +11,7 @@ export function Feedback({ onSent }: { onSent: () => void }) {
   const [category, setCategory] = useState('bug');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const back = useBackToSettings();
+  const back = useBack();
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;

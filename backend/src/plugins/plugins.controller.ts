@@ -120,13 +120,14 @@ export class PluginsController {
 
   @Post(':id/connection/start')
   @HttpCode(200)
-  @ApiOperation({ summary: '发起第三方账号授权，返回授权地址' })
+  @ApiOperation({ summary: "发起第三方账号授权，返回授权地址；网页带 { client: 'web' }，授权结束后跳回网页" })
   async startConnection(
     @CurrentUser() user: User,
     @Param('id') id: string,
+    @Body('client') client: unknown,
   ): Promise<{ authorizeUrl: string }> {
     try {
-      return await this.connections!.start(user, id);
+      return await this.connections!.start(user, id, client === 'web' ? 'web' : undefined);
     } catch (err) {
       throw toHttpException(err);
     }

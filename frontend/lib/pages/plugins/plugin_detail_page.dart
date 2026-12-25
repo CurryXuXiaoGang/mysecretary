@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/plugin.dart';
 import '../../providers/plugin_builder_provider.dart';
+import '../../providers/plugin_page_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/api_error.dart';
@@ -40,11 +41,23 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
 
   Future<void> _loadDetail() async {
     try {
-      final detail = await ApiService().getPlugin(widget.pluginId);
+      final detail = await ref.read(pluginsProvider.notifier).fetchDetail(widget.pluginId);
       if (mounted) setState(() => _detail = detail);
     } catch (e) {
       if (mounted) setState(() => _loadError = errorMessageOf(e));
     }
+  }
+
+  /// 还留在这一页后面的插件页，没有就是 null
+  PluginPageNotifier? get _pageBehind {
+    final page = pluginPageProvider(widget.pluginId);
+    return ref.exists(page) ? ref.read(page.notifier) : null;
+  }
+
+  void _open() {
+    // 在网页上重新连接的，这边的状态一直是已连接，后面的插件页不知道要更新
+    _pageBehind?.refreshConnectPrompt();
+    context.push('/plugin/${widget.pluginId}');
   }
 
   Future<void> _install() async {
@@ -97,9 +110,13 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       _showingDisconnectConfirm = false;
       _actionLoading = true;
     });
+    // 先取好：还没断开完就返回插件页的，那一页和列表也要更新
+    final page = _pageBehind;
+    final plugins = ref.read(pluginsProvider.notifier);
     try {
       await ApiService().disconnectPlugin(widget.pluginId);
-      await ref.read(pluginsProvider.notifier).load();
+      if (page != null && page.mounted) page.load();
+      await plugins.load();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
@@ -253,12 +270,12 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   ),
                 ],
               )
-            else if (needsAccount && connection == PluginConnection.connected)
+            else if (needsAccount && installed)
               Row(
                 children: [
                   Expanded(
                     child: FilledButton(
-                      onPressed: _actionLoading ? null : () => context.push('/plugin/${widget.pluginId}'),
+                      onPressed: _actionLoading ? null : _open,
                       child: Text(l.pluginOpen),
                     ),
                   ),
@@ -276,7 +293,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 children: [
                   Expanded(
                     child: FilledButton(
-                      onPressed: _actionLoading ? null : () => context.push('/plugin/${widget.pluginId}'),
+                      onPressed: _actionLoading ? null : _open,
                       child: Text(l.pluginOpen),
                     ),
                   ),
@@ -290,6 +307,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 ],
               )
             else
+              // 需要账号、连接还在但没装的也走这里（测试账户清空数据之后），不用重新授权
               FilledButton(
                 onPressed: _actionLoading ? null : _install,
                 child: Text(l.pluginInstall),

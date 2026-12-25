@@ -13,6 +13,9 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { PluginDetail } from './pages/PluginDetail';
+import { PluginPage } from './pages/PluginPage';
+import { Plugins } from './pages/Plugins';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -24,6 +27,7 @@ export function App() {
   const version = useRef(0); // 资料每变一次加一：之前发出的读取作废
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const switching = useRef(false);
+  const restoring = useRef<{ subject?: string } | null>(null); // 正在读取谁的资料
   const session = useRef(0); // 换账户加一：上一个账户排队中的保存作废
   // 清空测试数据后整页重建；flash 是该显示「已清空」的那个地址
   const [data, setData] = useState<{ v: number; flash?: string }>({ v: 0 });
@@ -41,6 +45,7 @@ export function App() {
   const signedOut = useCallback(() => {
     resetQueue();
     userId.current = null;
+    restoring.current = null;
     setUser(null);
     setRegistered(false);
   }, [resetQueue]);
@@ -88,12 +93,13 @@ export function App() {
     setUser(u);
   }, [signedOut]);
   const restore = useCallback(() => {
-    const asked = tokenSubject();
-    api<User>('/users/me').then(signedIn, (e: Error) => {
+    const asked = { subject: tokenSubject() };
+    restoring.current = asked;
+    void api<User>('/users/me').then(signedIn, (e: Error) => {
       if (!tokens.has()) return signedOut();
       // 期间换了账户：这个失败是上一个账户的
-      if (tokenSubject() === asked) setError(e.message);
-    });
+      if (tokenSubject() === asked.subject) setError(e.message);
+    }).finally(() => { if (restoring.current === asked) restoring.current = null; });
   }, [signedIn, signedOut]);
   const reload = useCallback(() => {
     resetQueue();
@@ -128,16 +134,25 @@ export function App() {
 
   // 别的标签页退出、登录或换了账号；同一账号续期令牌不处理
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
-      if (e.key !== null && e.key !== 'access') return;
+    const sync = () => {
       if (!tokens.has()) return signedOut();
-      if (userId.current !== null && tokenSubject() === userId.current) return;
+      const loaded = userId.current !== null ? { subject: userId.current } : restoring.current;
+      if (loaded && loaded.subject === tokenSubject()) return; // 还是这个账户，或者正在读的就是它
       if (userId.current !== null) navigate('/'); // 原账号的任务详情等地址对新账号没有意义
       reload();
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
+      if (e.key === null || e.key === 'access') sync();
+    };
+    // 浏览器原样恢复的页面（从第三方的授权页按后退回来），离开期间的通知不一定还会来：自己核对一次
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) sync(); };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener('pageshow', onShow);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onShow);
+    };
   }, [navigate, reload, reloadData, signedOut]);
 
   const logout = () => {
@@ -230,6 +245,9 @@ export function App() {
         <Route path="/register" element={landing} />
         <Route path="/legal/reconfirm" element={landing} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/plugins" element={<Plugins user={user} />} />
+        <Route path="/plugins/:id" element={<PluginDetail user={user} />} />
+        <Route path="/plugin/:id" element={<PluginPage user={user} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>)}
     </ChatProvider>

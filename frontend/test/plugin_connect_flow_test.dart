@@ -283,6 +283,33 @@ void main() {
     expect(find.text('断开连接'), findsOneWidget);
   });
 
+  // ── 连接还在但没安装（测试账户清空数据之后）──────────────────────────────
+
+  testWidgets('Scenario 测试账户清空后重新安装：显示「安装」，装完直接能用，不用再去飞书授权', (tester) async {
+    await pump(tester, [_installedConnected().copyWith(installed: false)], connection: 'connected');
+
+    expect(find.text('已连接飞书'), findsOneWidget);
+    expect(find.text('安装'), findsOneWidget);
+    for (final label in ['打开', '断开连接', '同意并连接飞书']) {
+      expect(find.text(label), findsNothing);
+    }
+
+    await tester.tap(find.text('安装'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('打开'), findsOneWidget);
+    expect(find.text('断开连接'), findsOneWidget);
+    expect(find.text('安装'), findsNothing);
+    expect(http.requests.where((r) => r.method == 'POST').map((r) => r.path), ['/plugins/feishu-notes/installation']);
+    expect(launchedUri, isNull);
+  });
+
+  testWidgets('没装、授权也失效了：还是「同意并连接」，不是「安装」', (tester) async {
+    await pump(tester, [_installedNeedsReauth().copyWith(installed: false)], connection: 'needs_reauth');
+    expect(find.text('同意并连接飞书'), findsOneWidget);
+    expect(find.text('安装'), findsNothing);
+  });
+
   // ── F9：断开确认流程 ───────────────────────────────────────────────────────
 
   testWidgets('F9：已连接 → 断开 → 确认 → DELETE 发出、load 被调用、页面回到连接按钮', (tester) async {

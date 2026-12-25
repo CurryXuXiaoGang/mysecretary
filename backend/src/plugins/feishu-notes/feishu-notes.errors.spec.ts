@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { FeishuClient } from './feishu.client';
+import { Logger } from '@nestjs/common';
+import { FeishuClient } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import type { FeishuConfig } from './feishu.config';
 import type { AccessHandle, PluginUserContext } from '../plugin.types';
@@ -198,14 +199,16 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
     expect((result as any).toast).toBe('飞书暂时不可用，请稍后再试');
   });
 
-  it('addNote 抛 FeishuAuthError → result.page 为需要重连页，含「飞书连接已失效」', async () => {
+  it('addNote 抛 FeishuAuthError → result.page 为需要重连页，含「飞书连接已失效」；连接标为需要重连，详情页才会给出重新连接', async () => {
     const addNote = vi.fn().mockRejectedValue(new FeishuAuthError('auth error'));
     const provider = new FeishuNotesProvider(makeClient({ addNote }), makeTargets(), CFG);
+    const ctx = makeCtx({});
 
-    const result = await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' });
+    const result = await provider.handleAction(ctx, { action: 'add_note', text: '测试' });
 
     expect(() => validateActionResult(result)).not.toThrow();
     expect(JSON.stringify((result as any).page)).toContain('飞书连接已失效，请重新连接');
+    expect(ctx.account!.access.invalidate).toHaveBeenCalledOnce();
   });
 
   it('access.token() 抛 ReauthRequiredError → result.page 为需要重连页，addNote 不被调用', async () => {
@@ -220,15 +223,61 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
     expect(addNote).not.toHaveBeenCalled();
   });
 
-  it('addNote 成功后 recentNotes 抛 FeishuRateLimitError → 仍返回保存成功 toast，无 page', async () => {
-    const recentNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate limit'));
+  it.each([
+    new FeishuRateLimitError(), new FeishuUnavailableError(), new FeishuTableMissingError(), new FeishuAuthError(),
+  ])('addNote 成功后 recentNotes 抛 $name → 仍是保存成功的 toast，page 有输入框，写明已经存好、不说飞书不可用', async (err) => {
+    const recentNotes = vi.fn().mockRejectedValue(err);
     const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
 
-    const result = await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' });
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' }),
+    );
 
-    expect(() => validateActionResult(result)).not.toThrow();
-    expect((result as any).toast).toBeTruthy();
-    expect((result as any).page).toBeUndefined();
+    expect(toast).toBe('已记到飞书');
+    expect(page?.blocks.map((b) => b.type)).toEqual(['input', 'notice']);
+    expect(JSON.stringify(page)).toContain('已经记到飞书了');
+    expect(JSON.stringify(page)).not.toContain('飞书暂时不可用');
+  });
+
+  it('addNote 成功后 recentNotes 抛错 → 记一条警告，只有错误的名字和原因，没有凭证和笔记内容', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const recentNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError());
+      const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
+      await provider.handleAction(makeCtx({}), { action: 'add_note', text: '银行卡密码 1234' });
+      expect(warn.mock.calls).toEqual([['笔记已存，取最近笔记失败：FeishuRateLimitError: 飞书请求频率过高']]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('飞书返回的 JSON 坏了，解析错误的说明里引用了笔记内容 → 警告只写错误的名字', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    try {
+      const fetchImpl = vi.fn()
+        .mockResolvedValueOnce(new Response('{"code":0,"data":{"record":{"record_id":"r1"}}}'))
+        .mockResolvedValueOnce(new Response('{"code":0,"data":{"items":[{"fields":{"内容":银行卡密码1234}}]}}'));
+      const provider = new FeishuNotesProvider(new FeishuClient(CFG, fetchImpl), makeTargets(), CFG);
+      const { toast } = validateActionResult(
+        await provider.handleAction(makeCtx({}), { action: 'add_note', text: '银行卡密码1234' }),
+      );
+      expect(toast).toBe('已记到飞书');
+      expect(warn.mock.calls).toEqual([['笔记已存，取最近笔记失败：SyntaxError']]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('建了新表、写进去了、取列表失败 → toast 仍说明新建了一张，page 有输入框', async () => {
+    const recentNotes = vi.fn().mockRejectedValue(new FeishuUnavailableError());
+    const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(null), CFG);
+
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' }),
+    );
+
+    expect(toast).toBe('原来的笔记表找不到了，已经新建了一张');
+    expect(page?.blocks[0]).toMatchObject({ type: 'input', action: { id: 'add_note' } });
   });
 
   it('FeishuTableMissingError 恢复分支中 createNotesBase 抛 FeishuRateLimitError → toast=「飞书暂时不可用」，无 page', async () => {
@@ -242,6 +291,76 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
     expect((result as any).toast).toBe('飞书暂时不可用，请稍后再试');
     expect((result as any).page).toBeUndefined();
   });
+});
+
+// ── 点「记下」时才发现授权失效：换了页面输入框就没了，写的字要带回去 ──────────
+
+describe.each([
+  {
+    path: '没有账号信息',
+    client: () => ({}),
+    account: () => undefined,
+  },
+  {
+    path: '拿凭证时发现要重新授权',
+    client: () => ({}),
+    account: () => ({
+      status: 'connected' as const,
+      access: { token: vi.fn().mockRejectedValue(new ReauthRequiredError()), invalidate: vi.fn() },
+    }),
+  },
+  {
+    path: '写入时飞书说凭证失效',
+    client: () => ({ addNote: vi.fn().mockRejectedValue(new FeishuAuthError()) }),
+    account: () => makeCtx({}).account,
+  },
+])('FeishuNotesProvider.handleAction(add_note) — 授权失效时写好的笔记不丢：$path', ({ client: overrides, account }) => {
+  async function submit(text: string, language: 'zh' | 'en' = 'zh') {
+    const client = makeClient(overrides());
+    const provider = new FeishuNotesProvider(client, makeTargets(), CFG);
+    const result = await provider.handleAction({ ...makeCtx({ language }), account: account() }, { action: 'add_note', text });
+    // 飞书里没有多出这条：没有一次写入成功，也没有另建一张表
+    expect(client.addNote).not.toHaveResolved();
+    expect(client.createNotesBase).not.toHaveBeenCalled();
+    return validateActionResult(result);
+  }
+
+  it('页面说明要重新连接、这条还没记下，带上全文和一直显示的「复制」', async () => {
+    expect(await submit('周末给爸妈打电话')).toEqual({
+      page: {
+        title: '飞书笔记',
+        blocks: [
+          { type: 'notice', tone: 'warning', text: '飞书连接已失效，请重新连接' },
+          { type: 'text', text: '这条笔记还没记下。先复制下面的文字，重新连接飞书后再粘贴进来' },
+          { type: 'text', text: '周末给爸妈打电话', copyable: true },
+          { type: 'buttons', buttons: [{ label: '连接飞书', style: 'primary', action: { id: 'app:open_detail' } }] },
+        ],
+      },
+    });
+  });
+
+  it('英文界面', async () => {
+    expect((await submit('Call mom', 'en')).page?.blocks).toEqual([
+      { type: 'notice', tone: 'warning', text: 'Your Feishu connection has expired. Please reconnect.' },
+      { type: 'text', text: "This note wasn't saved. Copy the text below, reconnect Feishu, then paste it in again." },
+      { type: 'text', text: 'Call mom', copyable: true },
+      { type: 'buttons', buttons: [{ label: 'Connect Feishu', style: 'primary', action: { id: 'app:open_detail' } }] },
+    ]);
+  });
+
+  it('写满 2000 字又带 emoji：一个字不少', async () => {
+    const text = `${'字'.repeat(100)}${'💧'.repeat(10)}${'字'.repeat(1886)}结尾四字`;
+    expect([...text]).toHaveLength(2000);
+    expect((await submit(text)).page?.blocks[2]).toEqual({ type: 'text', text, copyable: true });
+  });
+});
+
+it('授权失效时，提交收得下、页面放不下的笔记（❤️ 提交时算 1 个字，页面算 2 个）：截到放得下，页面仍合格', async () => {
+  const provider = new FeishuNotesProvider(makeClient({ addNote: vi.fn().mockRejectedValue(new FeishuAuthError()) }), makeTargets(), CFG);
+  const { page } = validateActionResult(
+    await provider.handleAction(makeCtx({}), { action: 'add_note', text: `${'❤️'.repeat(5)}${'字'.repeat(1995)}` }),
+  );
+  expect(page?.blocks[2]).toEqual({ type: 'text', text: `${'❤️'.repeat(5)}${'字'.repeat(1990)}`, copyable: true });
 });
 
 // ── F2：能力 invoke 出错路径 ──────────────────────────────────────────────────

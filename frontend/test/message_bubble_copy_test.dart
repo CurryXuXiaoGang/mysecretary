@@ -88,6 +88,21 @@ void main() {
     expect(clipboard.text, '早上好，今天有两件事');
   });
 
+  testWidgets('菜单开着时聊天被清空：点「复制」照样复制按住的那条', (tester) async {
+    final clipboard = mockClipboard();
+    final notifier = await pumpList(tester, ChatState(messages: [chatMessage('1', '明天十点开会')]));
+    await tester.longPress(find.text('明天十点开会'));
+    await tester.pumpAndSettle();
+    notifier.emit(const ChatState());
+    await tester.pumpAndSettle();
+    expect(find.text('明天十点开会'), findsNothing);
+
+    await tester.tap(find.text('复制'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(clipboard.text, '明天十点开会');
+  });
+
   testWidgets('正在流式输出的那条没有复制菜单；输出结束后有，复制的不含光标', (tester) async {
     final clipboard = mockClipboard();
     final notifier = await pumpList(

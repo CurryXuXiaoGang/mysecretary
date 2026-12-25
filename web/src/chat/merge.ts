@@ -4,7 +4,7 @@ const CLOCK_SKEW = 5 * 60_000;
 
 export const isLocal = (m: Message) => m.id.startsWith('local_');
 
-// 把最新一页并进现有列表：保留已加载的更早消息和还没进服务端记录的本地消息（问候、发送失败的问题）。
+// 把最新一页并进现有列表：保留已加载的更早消息和还没进服务端记录的本地消息（问候、每日卡片、发送失败的问题）。
 // initial：此前还没读到过历史。gap：两边接不上，旧的整段丢掉，免得中间缺消息
 export function mergeLatest(prev: Message[], page: Message[], initial: boolean) {
   const server = prev.filter((m) => !isLocal(m));
@@ -18,17 +18,23 @@ export function mergeLatest(prev: Message[], page: Message[], initial: boolean) 
   const seen = new Set(server.map((m) => m.id));
   const fresh = page.filter((m) => !seen.has(m.id));
   const matches = new Map<string, string>(); // 本地 id -> 顶替它的服务端 id
-  for (const m of prev.filter((x) => isLocal(x) && !x.isProactiveGreeting).reverse()) {
+  for (const m of prev.filter((x) => isLocal(x) && !x.isProactiveGreeting && !x.isDailyCard).reverse()) {
     const earliest = Date.parse(m.createdAt) - CLOCK_SKEW;
     const i = fresh.findLastIndex((f) => f.role === m.role && f.content === m.content && Date.parse(f.createdAt) >= earliest);
     if (i >= 0) matches.set(m.id, fresh.splice(i, 1)[0].id);
   }
 
+  // 紧跟在这个问题后面的回答；不是问题、还没有回答时就是它自己
+  const answerTo = (id?: string) => {
+    const i = merged.findIndex((m) => m.id === id);
+    return merged[i]?.role === 1 && merged[i + 1]?.role === 2 ? merged[i + 1].id : id;
+  };
   let anchor: string | undefined; // 本地消息前面最近的那条服务端消息
   const after = new Map<string | undefined, Message[]>();
   const before = new Map<string, Message[]>();
   for (const m of prev) {
     if (!isLocal(m)) { anchor = m.id; continue; }
+    if (m.isDailyCard) anchor = answerTo(anchor); // 断线、回复中刷新时，回答比卡片晚到：卡片让到它后面
     const match = matches.get(m.id);
     if (match === undefined) {
       after.set(anchor, [...(after.get(anchor) ?? []), m]);

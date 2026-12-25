@@ -42,7 +42,10 @@ export function Home({ user }: { user: User }) {
           <Avatar kind="assistant" id={user.assistantAvatar} size={36} />
           <h2>{user.assistantName}</h2>
         </div>
-        <Link to="/settings">{user.nickname || t('defaultNickname')}</Link>
+        <div className="entries">
+          <Link to="/plugins">{t('pluginsTitle')}</Link>
+          <Link to="/settings">{user.nickname || t('defaultNickname')}</Link>
+        </div>
       </header>
       {!wide && (
         <nav className="row bar tabs">
