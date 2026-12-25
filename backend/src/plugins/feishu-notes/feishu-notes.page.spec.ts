@@ -423,7 +423,35 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect(client.addNote).not.toHaveBeenCalled();
   });
 
-  it('addNote 抛错 → toast 含「飞书暂时不可用」，addNote 只调用一次（不重复写入）', async () => {
+  it('写进去了、取列表失败 → 给带输入框和警告的新页面（两端收到新页面才清空输入框），toast 仍是「已记到飞书」，只写入一次', async () => {
+    vi.mocked(client.recentNotes).mockRejectedValue(new Error('timeout'));
+    const ctx = makeCtx({ status: 'connected' });
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(ctx, { action: 'add_note', text: '周末给爸妈打电话' }),
+    );
+    expect(toast).toBe('已记到飞书');
+    expect(page?.blocks).toEqual([
+      { type: 'input', placeholder: '写一条笔记', multiline: true, submitLabel: '记下', action: { id: 'add_note' } },
+      { type: 'notice', tone: 'warning', text: '飞书暂时不可用，请稍后再试' },
+    ]);
+    expect(client.addNote).toHaveBeenCalledOnce();
+  });
+
+  it('写进去了、取列表失败：标题和输入框与首页相同；英文界面没有汉字', async () => {
+    vi.mocked(client.recentNotes).mockRejectedValue(new Error('timeout'));
+    for (const language of ['zh', 'en'] as const) {
+      const ctx = makeCtx({ status: 'connected', language });
+      const { page, toast } = validateActionResult(
+        await provider.handleAction(ctx, { action: 'add_note', text: 'Buy milk' }),
+      );
+      const home = buildHomePage(ctx, []);
+      expect(page?.title).toBe(home.title);
+      expect(page?.blocks[0]).toEqual(home.blocks[0]);
+      if (language === 'en') expect(JSON.stringify({ page, toast })).not.toMatch(/[一-鿿]/);
+    }
+  });
+
+  it('addNote 抛错 → toast 含「飞书暂时不可用」，没有 page（写的字要留着），addNote 只调用一次（不重复写入）', async () => {
     const failingClient = {
       recentNotes: vi.fn().mockResolvedValue([]),
       addNote: vi.fn().mockRejectedValue(new Error('timeout')),
@@ -438,6 +466,7 @@ describe('FeishuNotesProvider.handleAction', () => {
     const result = await failingProvider.handleAction(ctx, { action: 'add_note', text: '测试内容' });
     expect(() => validateActionResult(result)).not.toThrow();
     expect((result as any).toast).toContain('飞书暂时不可用');
+    expect(result).not.toHaveProperty('page');
     expect((failingClient as any).addNote).toHaveBeenCalledOnce();
   });
 });

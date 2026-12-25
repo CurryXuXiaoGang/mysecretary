@@ -220,15 +220,31 @@ describe('FeishuNotesProvider.handleAction(add_note) — 出错路径', () => {
     expect(addNote).not.toHaveBeenCalled();
   });
 
-  it('addNote 成功后 recentNotes 抛 FeishuRateLimitError → 仍返回保存成功 toast，无 page', async () => {
-    const recentNotes = vi.fn().mockRejectedValue(new FeishuRateLimitError('rate limit'));
+  it.each([
+    new FeishuRateLimitError(), new FeishuUnavailableError(), new FeishuTableMissingError(), new FeishuAuthError(),
+  ])('addNote 成功后 recentNotes 抛 $name → 仍是保存成功的 toast，page 有输入框和「飞书暂时不可用」', async (err) => {
+    const recentNotes = vi.fn().mockRejectedValue(err);
     const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(), CFG);
 
-    const result = await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' });
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' }),
+    );
 
-    expect(() => validateActionResult(result)).not.toThrow();
-    expect((result as any).toast).toBeTruthy();
-    expect((result as any).page).toBeUndefined();
+    expect(toast).toBe('已记到飞书');
+    expect(page?.blocks.map((b) => b.type)).toEqual(['input', 'notice']);
+    expect(JSON.stringify(page)).toContain('飞书暂时不可用，请稍后再试');
+  });
+
+  it('建了新表、写进去了、取列表失败 → toast 仍说明新建了一张，page 有输入框', async () => {
+    const recentNotes = vi.fn().mockRejectedValue(new FeishuUnavailableError());
+    const provider = new FeishuNotesProvider(makeClient({ recentNotes }), makeTargets(null), CFG);
+
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(makeCtx({}), { action: 'add_note', text: '测试' }),
+    );
+
+    expect(toast).toBe('原来的笔记表找不到了，已经新建了一张');
+    expect(page?.blocks[0]).toMatchObject({ type: 'input', action: { id: 'add_note' } });
   });
 
   it('FeishuTableMissingError 恢复分支中 createNotesBase 抛 FeishuRateLimitError → toast=「飞书暂时不可用」，无 page', async () => {

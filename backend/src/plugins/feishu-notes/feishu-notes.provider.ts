@@ -16,7 +16,9 @@ import type { FeishuClient, FeishuNote } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
-import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage } from './feishu-notes.page';
+import {
+  buildNotConnectedPage, buildNeedsReauthPage, buildHomePage, buildTableMissingPage, buildUnavailablePage,
+} from './feishu-notes.page';
 import {
   FeishuAuthError,
   FeishuTableMissingError,
@@ -413,35 +415,13 @@ export class FeishuNotesProvider implements PluginProvider {
       const notes = await this.client.recentNotes(token, target, 30);
       return buildHomePage(ctx, notes, target.tableUrl);
     } catch (err) {
-      const pageTitle = t('plugin.feishuNotes.title', undefined, ctx.language);
-      const inputBlock = {
-        type: 'input' as const,
-        placeholder: t('plugin.feishuNotes.inputPlaceholder', undefined, ctx.language),
-        multiline: true,
-        submitLabel: t('plugin.feishuNotes.submitLabel', undefined, ctx.language),
-        action: { id: 'add_note' },
-      };
       if (err instanceof FeishuAuthError) {
         await ctx.account?.access.invalidate();
         return buildNeedsReauthPage(ctx.language);
       }
-      if (err instanceof FeishuTableMissingError) {
-        return {
-          title: pageTitle,
-          blocks: [
-            inputBlock,
-            { type: 'notice', tone: 'warning', text: t('plugin.feishuNotes.tableMissing', undefined, ctx.language) },
-          ],
-        };
-      }
+      if (err instanceof FeishuTableMissingError) return buildTableMissingPage(ctx.language);
       // FeishuRateLimitError, FeishuUnavailableError, other
-      return {
-        title: pageTitle,
-        blocks: [
-          inputBlock,
-          { type: 'notice', tone: 'warning', text: t('plugin.feishuNotes.unavailable', undefined, ctx.language) },
-        ],
-      };
+      return buildUnavailablePage(ctx.language);
     }
   }
 
@@ -493,8 +473,8 @@ export class FeishuNotesProvider implements PluginProvider {
         toast,
       };
     } catch {
-      // Note was already saved; return the success toast without a refreshed page
-      return { toast };
+      // 笔记已经写进去了，只是列表没取到。两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
+      return { page: buildUnavailablePage(ctx.language), toast };
     }
   }
 

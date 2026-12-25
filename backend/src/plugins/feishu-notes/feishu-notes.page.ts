@@ -2,7 +2,7 @@ import type { Language } from '../../i18n/language';
 import { t, type MessageKey } from '../../i18n/messages';
 import type { FeishuNote } from './feishu.client';
 import type { PluginUserContext } from '../plugin.types';
-import { PLUGIN_LIMITS, type PluginPage } from '../plugin-output';
+import { PLUGIN_LIMITS, type PluginBlock, type PluginPage } from '../plugin-output';
 
 const CARD_BODY_MAX = 100;
 // 带全文的笔记合计上限（UTF-8 字节）：整页 64 KB 里要给卡片本身留足位置
@@ -118,13 +118,30 @@ export function buildNeedsReauthPage(language: Language): PluginPage {
   };
 }
 
-export function buildUnavailablePage(language: Language): PluginPage {
+function noteInput(language: Language): PluginBlock {
+  return {
+    type: 'input',
+    placeholder: text('inputPlaceholder', language),
+    multiline: true,
+    submitLabel: text('submitLabel', language),
+    action: { id: 'add_note' },
+  };
+}
+
+// 笔记列表没取到时用：说明原因，输入框留着，还能接着记
+function inputWithWarning(key: 'unavailable' | 'tableMissing', language: Language): PluginPage {
   return {
     title: text('title', language),
-    blocks: [
-      { type: 'notice', tone: 'warning', text: text('unavailable', language) },
-    ],
+    blocks: [noteInput(language), { type: 'notice', tone: 'warning', text: text(key, language) }],
   };
+}
+
+export function buildUnavailablePage(language: Language): PluginPage {
+  return inputWithWarning('unavailable', language);
+}
+
+export function buildTableMissingPage(language: Language): PluginPage {
+  return inputWithWarning('tableMissing', language);
 }
 
 export function buildHomePage(
@@ -132,19 +149,11 @@ export function buildHomePage(
   notes: FeishuNote[],
   tableUrl?: string,
 ): PluginPage {
-  const inputBlock = {
-    type: 'input' as const,
-    placeholder: text('inputPlaceholder', ctx.language),
-    multiline: true,
-    submitLabel: text('submitLabel', ctx.language),
-    action: { id: 'add_note' },
-  };
-
   if (notes.length === 0) {
     return {
       title: text('title', ctx.language),
       blocks: [
-        inputBlock,
+        noteInput(ctx.language),
         { type: 'empty', title: text('emptyState', ctx.language) },
       ],
     };
@@ -163,6 +172,6 @@ export function buildHomePage(
 
   return {
     title: text('title', ctx.language),
-    blocks: [inputBlock, ...noteBlocks] as PluginPage['blocks'],
+    blocks: [noteInput(ctx.language), ...noteBlocks] as PluginPage['blocks'],
   };
 }
