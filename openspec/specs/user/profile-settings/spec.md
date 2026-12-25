@@ -45,8 +45,10 @@
 | `language` | 字符串，只能是 `zh` 或 `en` | `zh` |
 | `nickname` | 字符串，须符合昵称规则 | 无（注册时填写） |
 | `assistantName` | 字符串，须符合昵称规则 | 空（使用默认名） |
+| `assistantAvatar` | 字符串，只能是预置秘书头像的编号 | 空（默认头像） |
+| `userAvatar` | 字符串，只能是预置用户头像的编号 | 空（默认头像） |
 
-`language` 传入 `zh` 和 `en` 之外的值时 SHALL 返回 HTTP 400，且不修改任何字段。`nickname` 或 `assistantName` 不符合「昵称和秘书名字的规则」时 SHALL 返回 HTTP 400，且不修改任何字段（包括同一个请求里的其他字段）；`nickname` 传 `null` 同样 SHALL 返回 HTTP 400，昵称只能改成新的合格值，不能被清空。更新成功后 SHALL 返回 `{ success: true, user: <更新后的完整用户对象> }`。
+`language` 传入 `zh` 和 `en` 之外的值时 SHALL 返回 HTTP 400，且不修改任何字段。`nickname` 或 `assistantName` 不符合「昵称和秘书名字的规则」时 SHALL 返回 HTTP 400，且不修改任何字段（包括同一个请求里的其他字段）；`nickname` 传 `null` 同样 SHALL 返回 HTTP 400，昵称只能改成新的合格值，不能被清空。更新成功后 SHALL 返回 `{ success: true, user: <更新后的用户资料> }`，其中 `user` 的字段与 `GET /users/me` 的响应一致。
 
 #### Scenario: 更新语音播报开关
 
@@ -232,7 +234,7 @@
 
 App SHALL 在「我的」页的「助手设置」分组里提供「秘书头像」入口，点开后以每行 4 个的网格列出 20 个预置头像：8 个西装款人像、4 个线条款人像、8 个中性款（3 个西装人像、1 个 App 品牌图标、4 个办公图标）。每个头像 SHALL 带名称，名称随当前界面语言显示中文或英文。用户选中某个头像并点「确认」后才生效；不点「确认」就关闭选择器，头像 SHALL 保持不变。
 
-预置头像 SHALL 全部随 App 一起发布，显示和选择时 MUST NOT 联网下载，App SHALL NOT 提供上传、拍照或从相册选择自己图片的入口，断网时选择器同样可用。选择结果 SHALL 只保存在当前设备上，不同步到服务端，也 SHALL NOT 改变 `GET /users/me` 返回的 `avatarUrl`。
+预置头像 SHALL 全部随 App 一起发布，显示和选择时 MUST NOT 联网下载，App SHALL NOT 提供上传、拍照或从相册选择自己图片的入口，断网时选择器同样可用。选择结果 SHALL 保存在账号上并在各设备间同步（见「头像选择跨设备同步」），断网时 SHALL 仍能选择并在本机立即生效；它 SHALL NOT 改变 `GET /users/me` 返回的 `avatarUrl`。
 
 用户选中的头像 SHALL 在聊天页顶部、聊天里每条助手消息旁、「关于」页和「我的」页的「秘书头像」入口行同时显示，各处 SHALL 保持一致。用户从未选过时，App SHALL 显示默认头像，即第 1 个西装款人像。更换秘书头像 SHALL NOT 影响用户自己的头像。
 
@@ -275,7 +277,7 @@ App SHALL 在「我的」页的「助手设置」分组里提供「秘书头像�
 
 App SHALL 在「我的」页顶部显示用户自己的头像，点击后以每行 4 个的网格列出 12 个预置头像：4 个黑西装人像、4 个换了西装颜色的人像、4 个戴墨镜的人像，全部为圆形显示，背景全部是深色，和秘书头像的浅色底一眼能分开。每个头像 SHALL 带名称，名称随当前界面语言显示中文或英文。用户选中某个头像并点「确认」后才生效；不点「确认」就关闭选择器，头像 SHALL 保持不变。
 
-预置头像 SHALL 全部随 App 一起发布，显示和选择时 MUST NOT 联网下载，App SHALL NOT 提供上传、拍照或从相册选择自己图片的入口，断网时选择器同样可用。选择结果 SHALL 只保存在当前设备上，不同步到服务端，也 SHALL NOT 改变 `GET /users/me` 返回的 `avatarUrl`。
+预置头像 SHALL 全部随 App 一起发布，显示和选择时 MUST NOT 联网下载，App SHALL NOT 提供上传、拍照或从相册选择自己图片的入口，断网时选择器同样可用。选择结果 SHALL 保存在账号上并在各设备间同步（见「头像选择跨设备同步」），断网时 SHALL 仍能选择并在本机立即生效；它 SHALL NOT 改变 `GET /users/me` 返回的 `avatarUrl`。
 
 用户选中的头像 SHALL 在「我的」页顶部和聊天里每条用户自己的消息旁同时显示，两处 SHALL 保持一致。用户从未选过时，App SHALL 显示默认头像，即第 1 个。更换用户头像 SHALL NOT 影响秘书头像。
 
@@ -405,3 +407,44 @@ App SHALL 在「我的」页顶部显示用户自己的头像，点击后以每�
 
 - **WHEN** 用户点击保存，请求失败
 - **THEN** 客户端 SHALL 提示"保存失败，请稍后重试"，页面上的名字 SHALL 保持原样，输入框 SHALL 仍然打开
+
+### Requirement: 头像选择跨设备同步
+账号 SHALL 记录选中的秘书头像和用户头像（预置头像的编号）。`GET /users/me` 和登录、注册、切换测试账户的响应 SHALL 带 `assistantAvatar` 和 `userAvatar`，没选过为 `null`；`PATCH /users/me/settings` SHALL 接受这两个字段，不是预置编号时返回 HTTP 400 且不修改任何字段。App 在登录、启动和回到前台时，网页在打开和标签页重新可见时，SHALL 取账号上的选择。上传失败时手机 SHALL 保留本机选择并在下次同步时重试。账号上没有记录而手机本机有升级前的选择时，App SHALL 把它上传一次；测试账户 SHALL NOT 接收这种上传。
+
+#### Scenario: 手机改，电脑同步
+- **WHEN** 用户在手机上换了秘书头像，之后打开网页
+- **THEN** 网页 SHALL 显示新头像
+
+#### Scenario: 电脑改，手机同步
+- **WHEN** 用户在网页上换了自己的头像，之后手机 App 回到前台
+- **THEN** App SHALL 显示新头像
+
+#### Scenario: 升级前选过头像
+- **WHEN** 手机上早已选过头像、账号上没有记录，用户升级 App 后打开
+- **THEN** 账号 SHALL 记下手机上的选择，网页随后显示它
+
+#### Scenario: 断网时更换
+- **WHEN** 手机断网时换头像，之后恢复联网并回到前台
+- **THEN** 账号 SHALL 记下这个选择，SHALL NOT 被账号上的旧值覆盖
+
+#### Scenario: 测试账户不串头像
+- **WHEN** 从自己的账户切到测试账户
+- **THEN** SHALL 显示测试账户自己的头像（没选过为默认），测试账户 SHALL NOT 被写入我的选择
+
+#### Scenario: 不认识的编号
+- **WHEN** 请求把 `userAvatar` 设为 `abc`
+- **THEN** 系统 SHALL 返回 HTTP 400
+
+### Requirement: 关于页的联系邮箱
+「关于」页的联系方式 SHALL 只列 `support@curryxu.com`，与用户协议一致，SHALL NOT 出现 `mysecretary.app` 域名的邮箱。
+
+#### Scenario: 打开关于页
+- **WHEN** 用户打开关于页
+- **THEN** SHALL 看到 `support@curryxu.com`，SHALL NOT 看到 `feedback@mysecretary.app` 或 `business@mysecretary.app`
+
+### Requirement: 保存设置的响应只含资料字段
+`PATCH /users/me/settings` 响应里的 `user` SHALL 只包含资料字段（与 `GET /users/me` 相同），SHALL NOT 包含密码摘要、邮箱或其他内部字段。
+
+#### Scenario: 保存任意设置
+- **WHEN** 用户调用 `PATCH /users/me/settings` 保存任意一项设置
+- **THEN** 响应里的 `user` SHALL NOT 含 `passwordHash` 和 `email`
