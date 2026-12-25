@@ -6,9 +6,10 @@ import '../services/copy_hint.dart';
 import '../theme/app_theme.dart';
 
 /// 把文字放进剪贴板，并弹出约 1.5 秒的「已复制」；连续复制时先收掉上一条
-Future<void> copyTextWithToast(BuildContext context, String text) async {
-  final messenger = ScaffoldMessenger.of(context);
-  final copiedLabel = context.l10n.commonCopied;
+Future<void> copyTextWithToast(BuildContext context, String text) =>
+    _copyWithToast(ScaffoldMessenger.of(context), context.l10n.commonCopied, text);
+
+Future<void> _copyWithToast(ScaffoldMessengerState messenger, String copiedLabel, String text) async {
   await Clipboard.setData(ClipboardData(text: text));
   messenger
     ..clearSnackBars()
@@ -71,6 +72,10 @@ class CopyOnLongPress extends StatelessWidget {
   Future<void> _openMenu(BuildContext context, Offset at, String content) async {
     final c = context.colors;
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    // 菜单开着时这段内容可能被换掉（插件页收到了新页面），复制要用的先取好，不靠 context
+    final messenger = ScaffoldMessenger.of(context);
+    final copiedLabel = context.l10n.commonCopied;
+    final page = ModalRoute.of(context);
     await HapticFeedback.selectionClick();
     if (!context.mounted) return;
     // 用户自己发现了长按复制，就不用再提示「长按可以复制」了
@@ -100,7 +105,7 @@ class CopyOnLongPress extends StatelessWidget {
         ),
       ],
     );
-    if (picked != true || !context.mounted) return;
-    await copyTextWithToast(context, content);
+    if (picked != true || page?.isActive == false) return; // 没点「复制」，或者整页都不在了
+    await _copyWithToast(messenger, copiedLabel, content);
   }
 }

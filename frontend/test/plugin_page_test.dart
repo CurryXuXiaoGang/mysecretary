@@ -10,6 +10,7 @@ import 'package:mysecretary/pages/plugins/plugin_page.dart';
 import 'package:mysecretary/providers/plugin_page_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/clipboard_mock.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 
@@ -358,6 +359,36 @@ void main() {
       await tester.tap(find.byIcon(Icons.search));
       await tester.pumpAndSettle();
       expect(boxText(tester), '王老师');
+    });
+
+    testWidgets('长按弹出了「复制」，这时换成了新页面：点「复制」照样复制按住的那段', (tester) async {
+      final clipboard = mockClipboard();
+      final reply = Completer<void>();
+      http.beforeFetch = (o) => o.path.contains('/actions') ? reply.future : Future<void>.value();
+      const hint = '生成一次按输出 token 扣点，通常约 1 点';
+      await open(
+        tester,
+        pageJson(title: '今日 AI 新闻', blocks: [
+          {'type': 'notice', 'tone': 'info', 'text': hint},
+          {'type': 'buttons', 'buttons': [
+            {'label': '生成今日新闻', 'style': 'primary', 'action': {'id': 'generate'}},
+          ]},
+        ]),
+        onAction: {'page': pageJson(title: '今日 AI 新闻', blocks: [{'type': 'text', 'text': '生成于 09:30'}])},
+      );
+      await tester.tap(find.text('生成今日新闻'));
+      await tester.pump();
+      await tester.longPress(find.text(hint));
+      await tester.pumpAndSettle();
+      reply.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('生成于 09:30'), findsOneWidget);
+      expect(find.text(hint), findsNothing);
+
+      await tester.tap(find.text('复制'));
+      await tester.pumpAndSettle();
+      expect(clipboard.text, hint);
+      expect(find.text('已复制'), findsOneWidget);
     });
 
     // 下面两条的结果都回得比下一帧还快：「忙」和「加载中」没来得及画，屏幕上还是原来的输入框，键盘也还开着
