@@ -54,6 +54,8 @@ class PluginPageScreen extends ConsumerWidget {
     if (page == null) return const SizedBox.shrink();
 
     return SingleChildScrollView(
+      // 底下留出系统导航栏的地方：最后一条记录、点它出来的按钮都不压在导航栏下面
+      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
       child: PluginBlocksView(
         blocks: page.blocks,
         busy: state.busy,

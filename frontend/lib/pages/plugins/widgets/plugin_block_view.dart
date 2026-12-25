@@ -57,7 +57,11 @@ class _QuestionState extends State<_Question> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.findRenderObject()!.showOnScreen(duration: const Duration(milliseconds: 200));
+      if (!mounted) return;
+      final box = context.findRenderObject()! as RenderBox;
+      // 连系统导航栏占的那一截也算上：只滚到屏幕底边，按钮还压在导航栏下面
+      final shown = Offset.zero & Size(box.size.width, box.size.height + MediaQuery.paddingOf(context).bottom);
+      box.showOnScreen(rect: shown, duration: const Duration(milliseconds: 200));
     });
   }
 

@@ -271,6 +271,40 @@ void main() {
       expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(inside.bottom));
     });
 
+    testWidgets('手机底下有系统导航栏：按钮要滚到导航栏上面，不是压在它底下', (tester) async {
+      tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
+      addTearDown(tester.view.reset);
+      await openRecords(tester);
+      double cancelBottom() => tester.getRect(find.widgetWithText(OutlinedButton, '取消')).bottom;
+      await tester.tap(find.text('第 ${seen(tester).last} 条'));
+      await tester.pumpAndSettle();
+      expect(cancelBottom(), lessThanOrEqualTo(screen(tester).bottom - 48));
+      // 点最后一条：页面底下要留出导航栏的地方，不然已经到底、滚不上来
+      await tester.scrollUntilVisible(find.text('第 60 条'), 400, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('第 60 条'));
+      await tester.pumpAndSettle();
+      expect(cancelBottom(), lessThanOrEqualTo(screen(tester).bottom - 48));
+    });
+
+    testWidgets('问出来以后自己滚走了，点"删除"等结果时页面不会又滚回去', (tester) async {
+      await openRecords(tester);
+      await tester.tap(find.text('第 ${seen(tester).last} 条'));
+      await tester.pumpAndSettle();
+      final delete = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '删除')).onPressed!;
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 500));
+      await tester.pumpAndSettle();
+      final before = tester.getRect(find.text('第 2 条'));
+      http.statusOf = (_) => 500; // 等结果时按钮变灰、失败后变回来，都是同一份页面重画
+      delete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getRect(find.text('第 2 条')), before);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('第 2 条')), before);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('本来就看得见时，页面不动', (tester) async {
       await openRecords(tester);
       final middle = seen(tester)[2];
