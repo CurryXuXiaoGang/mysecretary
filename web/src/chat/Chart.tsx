@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
 import { ChartBlock } from '../types';
@@ -9,6 +9,15 @@ const DAY = 864e5;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const dayAt = (chart: ChartBlock, i: number) => new Date(Date.parse(chart.from) + i * DAY).toISOString().slice(0, 10);
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/** 第一天是星期几，周一是 0：格子前面空几格 */
+const leadOf = (chart: ChartBlock) => (new Date(chart.from).getUTCDay() + 6) % 7;
+const rowsOf = (chart: ChartBlock) => Math.ceil((leadOf(chart) + days(chart.from, chart.to) + 1) / 7);
+/** 这么宽时一个格子多大 */
+const cellAt = (width: number) => Math.min(40, (width - 6 * GAP) / 7);
+/** 这么宽时图多高：折线和柱子不变，格子跟着宽度走 */
+const heightAt = (chart: ChartBlock, width: number) =>
+  (chart.kind === 'month' ? round(HEAD + rowsOf(chart) * (cellAt(width) + GAP) - GAP) : HEIGHT + FOOT);
 
 /** 图上面的文字，各占一行：复制和读屏都用它 */
 const chartText = (c: ChartBlock) => [c.title, [c.value, c.suffix].filter(Boolean).join(' '), c.note].filter(Boolean).join('\n');
@@ -21,19 +30,45 @@ function said(chart: ChartBlock, day: string) {
 }
 
 /**
- * 选某一天：鼠标移上去、手指点、键盘左右键。order 是能选的那几天，at 把图里的位置换成哪一天（点在空处是 null），
+ * 选某一天：鼠标移上去、手指点或者横着滑、键盘左右键。order 是能选的那几天，at 把图里的位置换成哪一天（点在空处是 null），
  * anchor 是提示指着的地方
  */
-function usePick(chart: ChartBlock, width: number, height: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
+function usePick(chart: ChartBlock, width: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
   const [day, setDay] = useState<string | null>(null);
-  const point = (e: React.PointerEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    const next = at(e.clientX - box.left, e.clientY - box.top);
+  const svg = useRef<SVGSVGElement>(null);
+  // 按下去的地方，和有没有横着滑起来；点完清掉，之后再得到焦点就是键盘来的
+  const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
+  const slides = chart.kind !== 'month', height = heightAt(chart, width);
+  const dayOf = (e: React.PointerEvent) => {
+    const box = svg.current!.getBoundingClientRect();
+    return at(e.clientX - box.left, e.clientY - box.top);
+  };
+  // 点图外面就收起：手机上点别处，图不一定会失去焦点
+  useEffect(() => {
+    if (!day) return;
+    const away = (e: Event) => { if (!svg.current?.contains(e.target as Node)) setDay(null); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [day]);
+  const move = (e: React.PointerEvent) => {
+    const from = press.current;
+    if (e.pointerType !== 'mouse') {
+      // 手指竖着滑是要滚动页面；横着滑起来才一天一天跟着变，格子不接横滑
+      const across = from ? Math.abs(e.clientX - from.x) : 0;
+      if (!from || !slides || !(from.slid ||= across > 6 && across > Math.abs(e.clientY - from.y))) return;
+    }
+    const next = dayOf(e);
     if (next) setDay(next);
+  };
+  const lift = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    if (press.current?.slid) { press.current = null; return; }
+    const next = dayOf(e);
+    if (next) setDay((now) => (now === next ? null : next)); // 再点一次收起
   };
   const step = (e: React.KeyboardEvent) => {
     const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (!by) return;
+    if (!by || e.altKey || e.metaKey || e.ctrlKey) return; // 带着这几个键是浏览器的后退、前进
     e.preventDefault();
     // 没有选中的（鼠标刚移开）从最后一天选起
     setDay(order[Math.min(order.length - 1, Math.max(0, (day ? order.indexOf(day) : order.length) + by))]);
@@ -42,11 +77,15 @@ function usePick(chart: ChartBlock, width: number, height: number, order: string
   return {
     day,
     svg: {
-      width, height: round(height), role: 'img', tabIndex: 0,
+      ref: svg, width, height, role: 'img', tabIndex: 0, className: slides ? 'slide' : undefined,
       'aria-label': [chartText(chart), ...chart.points.map((p) => `${p.day.slice(5)} ${said(chart, p.day)}`)].join('\n'),
-      onPointerMove: point, onPointerDown: point, onKeyDown: step,
+      onPointerDown: (e: React.PointerEvent) => { press.current = { x: e.clientX, y: e.clientY, slid: false }; },
+      onPointerMove: move, onPointerUp: lift, onKeyDown: step,
+      onPointerCancel: () => { press.current = null; }, // 浏览器接手去滚动页面了
       onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setDay(null); }, // 触屏松手后还留着
-      onFocus: () => setDay((now) => now ?? order[order.length - 1] ?? null), onBlur: () => setDay(null),
+      onClick: () => { press.current = null; },
+      onFocus: () => { if (!press.current) setDay((now) => now ?? order[order.length - 1] ?? null); },
+      onBlur: () => { press.current = null; setDay(null); },
     },
     // 横着往回挪的比例和位置一样：在最左时左边对齐、最右时右边对齐，文字多长都不出图的左右边
     tip: day && (
@@ -58,24 +97,29 @@ function usePick(chart: ChartBlock, width: number, height: number, order: string
 }
 
 /** 这块地方有多宽，量不到时按 300。画到屏幕上之前就量好，不会先画宽的再缩一下；之后窗口变了再量 */
-function useWidth() {
+function useWidth(chart: ChartBlock) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(WIDTH);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const measure = () => setWidth(el.clientWidth || WIDTH);
+    const measure = () => {
+      const now = el.clientWidth || WIDTH;
+      // 高度当场定下来，不等重画：聊天翻出更早的消息时，紧接着就要按高度把阅读位置挪回去
+      el.style.height = `${heightAt(chart, now)}px`;
+      setWidth(now);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [chart]);
   return [box, width] as const;
 }
 
 export function Chart({ chart }: { chart: ChartBlock }) {
-  const [box, width] = useWidth();
+  const [box, width] = useWidth(chart);
   // 以后新加的画法，旧页面跳过
   if (!['line', 'bar', 'month'].includes(chart.kind)) return null;
   return (
@@ -112,7 +156,7 @@ function Lines({ chart, width }: { chart: ChartBlock; width: number }) {
   const all = isLine ? chart.points.map((p) => p.day) : Array.from({ length: count }, (_, i) => dayAt(chart, i));
   // 整条竖带都算那一天；折线上取最近的有数的那天
   const near = (x: number) => all.reduce<string | undefined>((a, b) => (a && Math.abs(xOf(a) - x) <= Math.abs(xOf(b) - x) ? a : b), undefined);
-  const { day, svg, tip } = usePick(chart, width, HEIGHT + FOOT, all, near, (d) => [xOf(d), yOf(d)]);
+  const { day, svg, tip } = usePick(chart, width, all, near, (d) => [xOf(d), yOf(d)]);
   // 圆点平时在最近一次，选了某一天就挪过去
   const dot = day && isLine ? [xOf(day), yOf(day)] : dots[dots.length - 1];
   return (
@@ -139,15 +183,14 @@ function Lines({ chart, width }: { chart: ChartBlock; width: number }) {
 
 // 一行一周，从周一排起；最后一周还没到的日子只有边框
 function Cells({ chart, width }: { chart: ChartBlock; width: number }) {
-  const cell = Math.min(40, (width - 6 * GAP) / 7), step = cell + GAP;
-  const lead = (new Date(chart.from).getUTCDay() + 6) % 7;
-  const count = days(chart.from, chart.to) + 1, rows = Math.ceil((lead + count) / 7);
+  const cell = cellAt(width), step = cell + GAP, lead = leadOf(chart), rows = rowsOf(chart);
+  const count = days(chart.from, chart.to) + 1;
   const value = new Map(chart.points.map((p) => [p.day, p.value]));
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
   const place = (i: number) => [round((lead + i) % 7 * step), round(HEAD + Math.floor((lead + i) / 7) * step)];
   const all = Array.from({ length: count }, (_, i) => dayAt(chart, i));
   const at = (x: number, y: number) => (y < HEAD || x >= 7 * step ? null : all[Math.floor((y - HEAD) / step) * 7 + Math.floor(x / step) - lead]);
-  const { day: picked, svg, tip } = usePick(chart, width, HEAD + rows * step - GAP, all, at, (d) => {
+  const { day: picked, svg, tip } = usePick(chart, width, all, at, (d) => {
     const [x, y] = place(days(chart.from, d));
     return [x + cell / 2, y];
   });

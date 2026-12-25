@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { setLang } from '../i18n';
@@ -61,6 +62,21 @@ describe('图', () => {
     cleanup();
     resizeTo(600);
     expect(at(show(checkin).querySelector('rect'), 'width')).toEqual([40]);
+  });
+
+  it('聊天按高度校正阅读位置时，图已经是最后的高度：手机上格子会矮一截', () => {
+    resizeTo(200);
+    let seen = '';
+    const Chat = ({ chart }: { chart: ChartBlock }) => {
+      const box = useRef<HTMLDivElement>(null);
+      useLayoutEffect(() => { seen = box.current!.querySelector<HTMLElement>('.plot')!.style.height; });
+      return <div ref={box}><Chart chart={chart} /></div>;
+    };
+    for (const chart of [checkin, water]) {
+      const { container, unmount } = render(<Chat chart={chart} />);
+      expect(seen).toBe(`${container.querySelector('svg')!.getAttribute('height')}px`);
+      unmount();
+    }
   });
 
   it('只有一天有数：只有一个点，没有线', () => {
@@ -186,21 +202,69 @@ describe('图', () => {
     });
 
     it('点最左、最右那天：提示一边对齐，文字多长都不出图的边', () => {
-      const { box, svg, move } = open(water);
+      const { box, move } = open(water);
       const place = () => { const { left, transform } = box.querySelector<HTMLElement>('.tip')!.style; return [parseFloat(left), parseFloat(transform.slice('translate(-'.length))]; };
       move(299);
       expect(place()[0]).toBeGreaterThan(90);
       expect(place()[1]).toBe(place()[0]);
-      fireEvent.pointerDown(svg, { clientX: 0, clientY: 50, pointerType: 'touch' });
+      move(0);
       expect(place()[0]).toBeLessThan(15);
       expect(place()[1]).toBe(place()[0]);
     });
 
-    it('触屏点一下就显示，手指抬起、离开都还留着', () => {
-      const { svg, tip } = open(water);
-      fireEvent.pointerDown(svg, { clientX: 299, clientY: 50, pointerType: 'touch' });
+    /** 手指在图上按下、挪几下、抬起，和手机浏览器给的事件一样：抬起后才有点击；被当成滚动时没有抬起和点击，只有取消 */
+    const touch = (svg: Element, points: number[][], end: 'up' | 'cancel' = 'up') => {
+      const on = ([x, y]: number[]) => ({ clientX: x, clientY: y, pointerType: 'touch' });
+      fireEvent.pointerDown(svg, on(points[0]));
+      for (const p of points.slice(1)) fireEvent.pointerMove(svg, on(p));
+      if (end === 'cancel') fireEvent.pointerCancel(svg, on(points[points.length - 1]));
+      else fireEvent.pointerUp(svg, on(points[points.length - 1]));
       fireEvent.pointerLeave(svg, { pointerType: 'touch' });
+      if (end === 'up') { fireEvent.focus(svg); fireEvent.click(svg, on(points[points.length - 1])); }
+    };
+
+    it('触屏点一下就显示，手指抬起后还留着；再点一次收起，点图外面也收起', () => {
+      const { svg, tip } = open(water);
+      touch(svg, [[299, 50]]);
       expect(tip()).toBe('3 杯12-25');
+      touch(svg, [[299, 50]]);
+      expect(tip()).toBeNull();
+      touch(svg, [[299, 50]]);
+      expect(tip()).toBe('3 杯12-25');
+      fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+      expect(tip()).toBeNull();
+    });
+
+    it('触屏上竖着滑是要滚动页面：经过图时不弹出提示', () => {
+      for (const chart of [weight, water, checkin]) {
+        const { svg, tip } = open(chart);
+        touch(svg, [[150, 90], [151, 80]], 'cancel');
+        expect(tip()).toBeNull();
+        cleanup();
+      }
+    });
+
+    it('触屏上按住横着滑：折线和柱子一天一天跟着变，松手后还留着；竖着滑仍归页面', () => {
+      const { svg, tip } = open(water);
+      touch(svg, [[100, 50], [120, 50], [299, 52]]);
+      expect(tip()).toBe('3 杯12-25');
+      expect(svg.classList.contains('slide')).toBe(true);
+      cleanup();
+      expect(open(checkin).svg.classList.contains('slide')).toBe(false);
+    });
+
+    it('点还没到的日子、点星期那一行：没有反应，也不会因为得到焦点就跳出最后一天', () => {
+      for (const pointerType of ['touch', 'mouse']) {
+        const { svg, tip } = open(checkin);
+        for (const [x, y] of [[290, 220], [20, 8]]) {
+          fireEvent.pointerDown(svg, { clientX: x, clientY: y, pointerType });
+          fireEvent.focus(svg);
+          fireEvent.pointerUp(svg, { clientX: x, clientY: y, pointerType });
+          fireEvent.click(svg, { clientX: x, clientY: y });
+          expect(tip()).toBeNull();
+        }
+        cleanup();
+      }
     });
 
     it.each([['折线', weight, ['62.4 公斤12-24', '63.5 公斤12-08', '64 公斤11-26', '64 公斤11-26']], ['柱子', water, ['3 杯12-25', '8 杯12-24', '6 杯12-23', '5 杯12-22']]])(
@@ -215,6 +279,17 @@ describe('图', () => {
         fireEvent.blur(svg);
         expect(tip()).toBeNull();
       });
+
+    it('按着 Alt、Cmd、Ctrl 的左右键是浏览器的后退、前进，不拦', () => {
+      const { svg, tip } = open(water);
+      fireEvent.focus(svg);
+      for (const held of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }]) {
+        expect(fireEvent.keyDown(svg, { key: 'ArrowLeft', ...held })).toBe(true);
+      }
+      expect(tip()).toBe('3 杯12-25');
+      expect(fireEvent.keyDown(svg, { key: 'ArrowLeft' })).toBe(false);
+      expect(tip()).toBe('8 杯12-24');
+    });
 
     it('鼠标点过、移开以后再按左右键，从最后一天选起', () => {
       const { svg, tip } = open(water);

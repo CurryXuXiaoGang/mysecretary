@@ -81,7 +81,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 /* 插件卡片里的图 */
 .chart{padding:4px 0;white-space:normal}.chart .big{font-weight:600;font-size:20px;line-height:1.3}
 .chart .weak{color:var(--text2)}.chart .name{font-weight:600}
-.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}
+.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}.plot .slide{touch-action:pan-y pinch-zoom} /* 横着滑留给图，竖着滑、捏合归页面 */
 .plot text{fill:var(--weak);font-size:11px;font-weight:500}.plot .day{fill:var(--text2)}
 .plot .rule{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
 .plot .cross{stroke:var(--weak)}.plot .dim{opacity:.6}.plot svg:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
