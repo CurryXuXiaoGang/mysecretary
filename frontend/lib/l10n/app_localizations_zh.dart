@@ -66,6 +66,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonCopied => '已复制';
 
   @override
+  String get copyHint => '长按消息或卡片可以复制';
+
+  @override
   String get nameEnter => '请输入名字';
 
   @override

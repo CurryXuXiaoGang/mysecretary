@@ -16,6 +16,7 @@ import 'greetings.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_message_list.dart';
 import 'widgets/chat_speaker.dart';
+import 'widgets/copy_hint_host.dart';
 import 'widgets/insufficient_credits_banner.dart';
 import 'widgets/plugin_drawer.dart';
 import '../../providers/plugins_provider.dart';
@@ -216,7 +217,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 onTap: () => context.push('/billing'),
               ),
             Expanded(
-              child: ChatMessageList(controller: _scrollController),
+              child: CopyHintHost(child: ChatMessageList(controller: _scrollController)),
             ),
             ChatComposer(
               onSend: () => WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom()),

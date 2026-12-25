@@ -197,6 +197,8 @@ export class FeishuNotesProvider implements PluginProvider {
                     {
                       title: effectiveTitle,
                       body:  content.slice(0, 100),
+                      // 笔记比卡片显示的长时带上全文供复制；add_note 收的笔记本来就 ≤ 2000 字
+                      ...(content.length > 100 ? { copy_text: content } : {}),
                       tags,
                       link:  {
                         url:   target.tableUrl,

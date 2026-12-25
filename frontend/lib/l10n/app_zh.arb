@@ -19,6 +19,7 @@
   "commonSave": "保存",
   "commonCopy": "复制",
   "commonCopied": "已复制",
+  "copyHint": "长按消息或卡片可以复制",
   "nameEnter": "请输入名字",
   "nameTooLong": "名字最多 20 个字符",
   "nameBadChars": "名字不能包含换行",

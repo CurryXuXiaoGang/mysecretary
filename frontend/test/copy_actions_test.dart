@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mysecretary/services/copy_hint.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:mysecretary/widgets/copy_actions.dart';
 import 'support/clipboard_mock.dart';
@@ -169,5 +171,42 @@ void main() {
     expect(clipboard.text, '整段备注');
     expect(find.text('已复制'), findsOneWidget);
     await _flushToast(tester);
+  });
+
+  group('弹出复制菜单就记为已提示过（之后不再弹「长按可以复制」）', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
+
+    testWidgets('长按弹出菜单：标记写入，不再该提示', (tester) async {
+      mockClipboard();
+      await _pump(tester);
+      expect(await shouldShowCopyHint(), isTrue);
+
+      await _longPress(tester);
+
+      expect(find.text('复制'), findsOneWidget);
+      expect(await shouldShowCopyHint(), isFalse);
+    });
+
+    testWidgets('菜单弹出后点菜单以外收起、没复制：标记也已写入', (tester) async {
+      final clipboard = mockClipboard();
+      await _pump(tester);
+      await _longPress(tester);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+
+      expect(clipboard.text, isNull);
+      expect(await shouldShowCopyHint(), isFalse);
+    });
+
+    testWidgets('没有弹出菜单（文字为空或不可复制）：标记不写', (tester) async {
+      mockClipboard();
+      await _pump(tester, text: '');
+      await _longPress(tester);
+      await _pump(tester, enabled: false);
+      await _longPress(tester);
+
+      expect(find.text('复制'), findsNothing);
+      expect(await shouldShowCopyHint(), isTrue);
+    });
   });
 }

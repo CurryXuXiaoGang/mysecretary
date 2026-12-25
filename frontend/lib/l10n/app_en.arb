@@ -19,6 +19,7 @@
   "commonSave": "Save",
   "commonCopy": "Copy",
   "commonCopied": "Copied",
+  "copyHint": "Long-press a message or card to copy",
   "nameEnter": "Enter a name",
   "nameTooLong": "Names can be at most 20 characters",
   "nameBadChars": "Names can't contain line breaks",

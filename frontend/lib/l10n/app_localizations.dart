@@ -212,6 +212,12 @@ abstract class AppLocalizations {
   /// **'已复制'**
   String get commonCopied;
 
+  /// No description provided for @copyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'长按消息或卡片可以复制'**
+  String get copyHint;
+
   /// No description provided for @nameEnter.
   ///
   /// In zh, this message translates to:

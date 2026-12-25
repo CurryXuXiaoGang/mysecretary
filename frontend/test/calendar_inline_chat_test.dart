@@ -11,6 +11,7 @@ import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/providers/calendar_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/services/copy_hint.dart';
 import 'package:mysecretary/services/speech_output.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -194,5 +195,16 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
 
     expect(clipboard.text, '明天下午三点开会\n· 评审 · 15:00');
+  });
+
+  testWidgets('内嵌聊天框里收到回复：不弹「长按可以复制」，也没用掉那一次机会', (tester) async {
+    await pumpCalendar(tester);
+
+    chat.emit(const ChatState(completedReplies: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('长按消息或卡片可以复制'), findsNothing);
+    expect(await shouldShowCopyHint(), isTrue);
   });
 }
