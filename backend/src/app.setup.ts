@@ -12,6 +12,11 @@ export function setupApp(app: NestExpressApplication): void {
   // 线上只有 ALB 一跳（本地是 ngrok / Nginx）：取 X-Forwarded-For 最右边那个当客户端 IP，客户端自己写的改不了它（登录限流依赖）
   app.set('trust proxy', 1);
 
+  // 要长于 ALB 的空闲超时（deploy/cfn/base.yaml 的 idle_timeout.timeout_seconds，120 秒），否则后端先关连接会偶发 502；两处要一起改
+  const server = app.getHttpServer();
+  server.keepAliveTimeout = 125_000;
+  server.headersTimeout = 126_000;
+
   app.use(languageMiddleware);
 
   app.enableCors({
