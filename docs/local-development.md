@@ -1,12 +1,12 @@
 # 本地开发与运行
 
-在自己电脑上把后端和 App 都跑起来，不需要 AWS 和支付宝账号：充值会直接到账，验证码直接打印在后端日志里。需要的只有一个大模型的 API Key。
+在自己电脑上把后端、网页和 App 都跑起来，不需要 AWS 和支付宝账号：充值会直接到账，验证码直接打印在后端日志里。需要的只有一个大模型的 API Key。
 
 ## 1. 准备
 
 | 工具 | 版本 | 用途 |
 |---|---|---|
-| Node.js | 24（与线上镜像、测试一致） | 后端 |
+| Node.js | 24（与线上镜像、测试一致） | 后端、网页 |
 | PostgreSQL | 14+（云端用 16） | 数据库 |
 | Flutter | stable（作者用 3.47.2；`pubspec.yaml` 要求 Dart ≥ 3.3） | App |
 | Android Studio（SDK + 模拟器）、JDK 17+ | | 构建 Android；真机再装 `adb` |
@@ -127,6 +127,16 @@ App 默认连云端 `https://mysecretary.curryxu.com/api`，连本机后端要�
 进入 App → 注册（验证码看后端日志）→ 对话。要加点数：我的 → 充值 → 任选套餐，`dev_test` 模式下直接到账。
 
 前端测试：`flutter test`。
+
+## 3b. 运行网页版
+
+先按第 2 节启动后端，再另开一个终端（Node 24）：
+
+```bash
+cd web && npm ci && npm run dev
+```
+
+打开终端里打印的地址；`/api` 请求由 Vite 代理到 `localhost:3000`。检查：`npm run lint`、`npm test`、`npm run build`。
 
 ## 4. 打包自己的 Android 安装包
 

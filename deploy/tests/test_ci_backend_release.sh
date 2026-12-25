@@ -75,6 +75,24 @@ test_spec_only_commits_are_left_out() {
   assert_notes_do_not_contain "只改测试的提交不在" '只改测试 (#12)'
 }
 
+test_web_commits_appear_in_backend_notes() {
+  new_repo_with_previous_release
+  commit_file web/src/App.tsx "export const a = 1;" "网页改动 (#14)"
+  release
+  assert_notes_contain "网页提交在" '- 网页改动 (#14)'
+}
+
+test_web_test_only_commits_are_left_out() {
+  new_repo_with_previous_release
+  commit_file web/src/App.test.tsx "// test" "只改网页测试 (#15)"
+  commit_file web/src/api.test.ts "// test" "只改接口测试 (#16)"
+  commit_file web/src/App.tsx "export const a = 1;" "真正的网页改动 (#17)"
+  release
+  assert_notes_contain "真正的改动在" '- 真正的网页改动 (#17)'
+  assert_notes_do_not_contain "组件测试提交不在" '只改网页测试 (#15)'
+  assert_notes_do_not_contain "接口测试提交不在" '只改接口测试 (#16)'
+}
+
 test_first_release_lists_only_this_commit() {
   REPO="$(make_git_repo)"
   commit_file backend/src/app.ts "export const a = 1;" "更早的后端改动 (#1)"

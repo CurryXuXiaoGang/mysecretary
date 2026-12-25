@@ -1,0 +1,80 @@
+import { useEffect } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { hm, normalize, statusKind } from '../calendar/model';
+import { TaskCheckbox } from '../calendar/TaskCheckbox';
+import { useLoad } from '../calendar/useLoad';
+import { useTaskActions } from '../calendar/useTaskActions';
+import { Chat } from '../chat/Chat';
+import { useChat } from '../chat/store';
+import { getLang, t } from '../i18n';
+import { Task, User } from '../types';
+
+const levels = ['levelYear', 'levelMonth', 'levelWeek'] as const;
+
+function when(task: Task) {
+  const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
+  const day = (date: string, year?: 'numeric') =>
+    new Date(`${date}T00:00:00`).toLocaleDateString(locale, { year, month: 'short', day: 'numeric' });
+  const dates = task.periodStart === task.periodEnd
+    ? day(task.periodStart)
+    : `${day(task.periodStart, 'numeric')} – ${day(task.periodEnd, 'numeric')}`;
+  const time = task.startTime ? ` ${hm(task.startTime)}${task.endTime ? `-${hm(task.endTime)}` : ''}` : '';
+  return [dates + time, task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
+    t(statusKind(task, new Date()))].filter(Boolean).join(' · ');
+}
+
+function Detail({ id, user }: { id: string; user: User }) {
+  const navigate = useNavigate();
+  const { key } = useLocation();
+  // 直接打开这个地址时没有上一页
+  const back = () => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
+  const valid = /^\d{1,18}$/.test(id);
+  const detail = useLoad<Task & { ancestors?: Record<string, unknown>[]; error?: string }>(valid ? `/tasks/${id}` : null);
+  const { replies, open, messages } = useChat();
+  useEffect(() => { if (!messages.length) void open(user); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (replies) void detail.reload(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const task = detail.data && !detail.data.error ? detail.data : null;
+  const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, detail.reload, back);
+  const ancestors = (task?.ancestors ?? []).map(normalize).filter((a) => a.id !== task?.id);
+  return (
+    <div className="app page">
+      <header className="bar row">
+        <button aria-label={t('back')} onClick={back}>‹</button>
+        <h2 className="grow">{t('detailTitle')}</h2>
+        {task?.level === 4 && !deleted && <button disabled={pending} onClick={remove}>{t('remove')}</button>}
+      </header>
+      <div className="detail">
+        {detail.error && <p className="error">{detail.error} <button onClick={() => detail.reload()}>{t('retry')}</button></p>}
+        {(!valid || detail.data?.error) && <p>{t('notFound')}</p>}
+        {task && !deleted && (
+          <>
+            {ancestors.length > 0 && (
+              <p className="weak">
+                {ancestors.map((a, i) => (
+                  <span key={a.id}>{i > 0 && ' › '}<span>{levels[a.level - 1] && `${t(levels[a.level - 1])}：`}{a.title}</span></span>
+                ))}
+              </p>
+            )}
+            <div className="card">
+              <div className="row">
+                <TaskCheckbox task={task} done={done} disabled={pending} onToggle={toggle} />
+                <h2 className={task.status === 3 || (task.level === 4 && done) ? 'grow struck' : 'grow'}>{task.title}</h2>
+              </div>
+              <div>{when(task.level === 4 && task.status !== 3 ? { ...task, status: done ? 2 : 1 } : task)}</div>
+              {error && <div className="error">{error}</div>}
+            </div>
+            {task.description && <p className="notes">{task.description}</p>}
+          </>
+        )}
+        {valid && !detail.data && !detail.error && <p className="weak">{t('loading')}</p>}
+      </div>
+      <Chat context={valid ? { type: 'task', taskId: id } : undefined} hint={t('hintTask')} />
+    </div>
+  );
+}
+
+export function TaskPage({ user }: { user: User }) {
+  const { id = '' } = useParams();
+  return <Detail key={id} id={id} user={user} />;
+}

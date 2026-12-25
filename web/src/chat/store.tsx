@@ -1,0 +1,148 @@
+import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
+import { api, ApiError, authFetch } from '../api';
+import { t } from '../i18n';
+import { Context, Message, Task, User } from '../types';
+import { pickGreeting } from './greeting';
+import { isLocal, mergeLatest } from './merge';
+import { readSse } from './sse';
+
+let seq = 0;
+const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
+  ({ id: `local_${++seq}`, role, content, createdAt: new Date().toISOString(), ...extra });
+
+function useChatState() {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [partial, setPartial] = useState('');
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [noCredits, setNoCredits] = useState(false);
+  const [replies, setReplies] = useState(0);
+  const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
+  const loaded = useRef(false);
+  const busy = useRef(false);
+  const sent = useRef(0);
+  const loading = useRef(false);
+  const opening = useRef<Promise<void> | null>(null);
+  const greetedSlot = useRef('');
+
+  const update = useCallback((next: Message[]) => {
+    list.current = next;
+    setMessages(next);
+  }, []);
+  const append = useCallback((m: Message) => update([...list.current, m]), [update]);
+
+  const loadLatest = useCallback(async () => {
+    const page = await api<Message[]>('/chat/messages?limit=20');
+    const initial = !loaded.current;
+    const merged = mergeLatest(list.current, page, initial);
+    loaded.current = true;
+    update(merged.messages);
+    if (merged.reset) setHasMore(page.length >= 20);
+  }, [update]);
+  const loadQuota = useCallback(
+    () => api<{ balance: number }>('/billing/quota').then((q) => setNoCredits(q.balance <= 0), () => {}), []);
+
+  const greet = useCallback(async (user: User) => {
+    const before = sent.current;
+    void loadQuota();
+    if (!busy.current) setError('');
+    try {
+      await loadLatest();
+    } catch (e) {
+      return setError((e as Error).message);
+    }
+    // 用户已经开口了就不再问候
+    const talking = () => busy.current || sent.current !== before;
+    if (talking()) return;
+    const now = new Date();
+    // 同一两小时内来回切换页面，不接着问候进展
+    const slot = `${now.toDateString()}:${Math.floor(now.getHours() / 2)}`;
+    const kind = pickGreeting(now, user, greetedSlot.current === slot);
+    if (!kind) return;
+    let text = t(kind === 'evening' ? 'greetEvening' : 'greetProgress');
+    if (kind === 'morning') {
+      const tasks = await api<{ tasks: Task[] }>('/tasks/today').then((r) => r.tasks, () => null);
+      if (!tasks || talking()) return;
+      const titles = tasks.slice(0, 3).map((x) => `• ${x.title}${x.startTime ? t('greetAt', { time: x.startTime }) : ''}`).join('\n');
+      const more = tasks.length > 3 ? `\n${t('greetTotal', { count: tasks.length })}` : '';
+      text = tasks.length ? t('greetMorning', { titles, more }) : t('greetEmpty');
+    }
+    greetedSlot.current = slot;
+    append(local(2, text, { isProactiveGreeting: true }));
+  }, [loadLatest, loadQuota, append]);
+
+  const open = useCallback((user: User) => {
+    opening.current ??= greet(user).finally(() => { opening.current = null; });
+    return opening.current;
+  }, [greet]);
+
+  // 返回是否真的补进了更早的消息
+  const loadOlder = useCallback(async () => {
+    const first = list.current.find((m) => !isLocal(m));
+    if (!hasMore || !first || loading.current) return false;
+    loading.current = true;
+    try {
+      const page = await api<Message[]>(`/chat/messages?limit=20&before_id=${first.id}`);
+      // 等待期间列表因缺口整段换过：这一页接不上了
+      if (list.current.find((m) => !isLocal(m))?.id !== first.id) return false;
+      update([...page, ...list.current]);
+      setHasMore(page.length >= 20);
+      return page.length > 0;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    } finally {
+      loading.current = false;
+    }
+  }, [hasMore, update]);
+
+  const send = useCallback(async (content: string, context?: Context) => {
+    if (busy.current) return;
+    busy.current = true;
+    sent.current++;
+    append(local(1, content));
+    setStreaming(true);
+    setPartial('');
+    setError('');
+    let text = '';
+    let finished = false;
+    let failed = false;
+    try {
+      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context }) });
+      await readSse(res.body!, (e) => {
+        if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
+        else if (e.type === 'status') setStatus(e.message);
+        else if (e.type === 'done') finished = true;
+        else if (e.type === 'error') {
+          failed = true;
+          if (e.code === 'insufficient_credits') setNoCredits(true);
+          else setError(e.message ?? t('errorGeneric'));
+        }
+      });
+      if (!finished && !failed) setError(t('errorNetwork'));
+    } catch (e) {
+      // 读流中断抛的是浏览器自带的英文错误
+      if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
+    }
+    // 先把回复留在列表里，刷新历史失败也看得见
+    if (finished && text) append(local(2, text));
+    busy.current = false;
+    setStreaming(false);
+    setPartial('');
+    setStatus('');
+    setReplies((n) => n + 1);
+    void loadQuota();
+    if (finished) await loadLatest().catch((e: Error) => setError(e.message));
+  }, [loadLatest, loadQuota, append]);
+
+  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, open, loadOlder, send };
+}
+
+const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);
+export function ChatProvider({ children }: { children: ReactNode }) {
+  return <ChatContext.Provider value={useChatState()}>{children}</ChatContext.Provider>;
+}
+// oxlint-disable-next-line react/only-export-components
+export const useChat = () => useContext(ChatContext)!;

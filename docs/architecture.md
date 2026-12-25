@@ -8,6 +8,7 @@
 | 层 | 选型 |
 |---|---|
 | 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts（朗读）、record（麦克风 PCM 流）、web_socket_channel（语音转写连接）、webview_flutter（协议页）、url_launcher（在系统浏览器打开链接）、tobias（支付宝 SDK，仅 Android） |
+| 网页 | React、React Router、Vite、TypeScript、Vitest（`web/`） |
 | 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
@@ -25,6 +26,7 @@ flowchart LR
     Cal["系统日历"]
     Pay["支付宝 App"]
   end
+  Browser["浏览器（网页版）"]
   subgraph AWS["AWS ap-southeast-1"]
     ALB["ALB"]
     API["NestJS 后端<br/>(Fargate)"]
@@ -37,6 +39,7 @@ flowchart LR
   Alipay["支付宝开放平台"]
 
   App -- "REST + SSE" --> ALB --> API
+  Browser -- "网页文件 + REST + SSE" --> ALB
   API --> DB
   API -- "工具调用" --> LLM
   API -- "联网搜索" --> Search
@@ -168,6 +171,10 @@ frontend/lib/
 
 任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（只在 Android，需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧通知再重排，所以聊天里改了任务（无论在聊天页，还是在日历页、详情页的聊天框里）、或在详情页和日历页勾选了完成、或在页面上删除了日级任务，通知都会跟着变（勾选只重取任务并重排通知，不重写系统日历、不上报同步确认；删除则做一次完整同步，系统日历里对应的事件也一并清掉）；夜间排期只补新日子、只挪已经过期的任务（它们没有待发通知），所以已排的通知不会因它过期；它补上的新任务和挪过去的任务要等用户下次打开 App 才有通知。点通知打开该任务的详情页。
 
+### 网页版（`web/`）
+
+React 单页应用，和 App 调同一套 `/api` 接口，目前有登录注册、找回密码、协议、聊天、日历和任务详情。聊天用 `fetch` 读 SSE 流；令牌存 `localStorage`。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
+
 ## 7. 部署架构（AWS）
 
 ### 7.1 拓扑
@@ -175,6 +182,7 @@ frontend/lib/
 ```mermaid
 flowchart TB
   User["手机 App"] -- "HTTPS 443" --> ALB
+  Browser["浏览器"] -- "HTTPS 443" --> ALB
   Alipay["支付宝"] -- "POST notify" --> ALB
   subgraph VPC["默认 VPC · ap-southeast-1"]
     ALB["ALB（2 个可用区）<br/>80 跳 443 · ACM 证书"]
