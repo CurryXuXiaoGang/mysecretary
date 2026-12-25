@@ -734,3 +734,40 @@ describe('FeishuNotesProvider: add_note 确认卡片的 copy_text', () => {
     expect(JSON.stringify(result)).not.toContain('copy_text');
   });
 });
+
+describe('FeishuNotesProvider: add_note 截短的位置正好是一个 emoji，整个不要，不留半个', () => {
+  async function invokeAddNote(args: Record<string, unknown>, ctx: Partial<PluginUserContext> = {}) {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities[0].invoke(makeCtx(ctx), args);
+    // 半个 emoji 在 JSON 里是 \ud83d 这样的转义，jsonb 不收：带着卡片的那条回复就存不进聊天记录
+    expect(JSON.stringify({ result, card })).not.toMatch(/\\ud[89a-f]/i);
+    const { title: cardTitle, blocks } = validateChatCard(card);
+    const [item] = blocks.flatMap((b) => (b.type === 'card_list' ? b.items : []));
+    return { written: vi.mocked(client.addNote).mock.calls[0][2], result, cardTitle, item };
+  }
+
+  it('正文第 100 个字的位置：卡片正文到第 99 个字，写进飞书的和供复制的都是全文', async () => {
+    const content = `${'字'.repeat(99)}💧后面还有字`;
+    const { written, item } = await invokeAddNote({ content, title: '标题' });
+    expect(item.body).toBe('字'.repeat(99));
+    expect(item.copy_text).toBe(content);
+    expect(written.content).toBe(content);
+  });
+
+  it.each([
+    { isTestAccount: false, prefix: '' },
+    { isTestAccount: true, prefix: '【测试账户添加】' },
+  ])('没给标题，内容第 20 个字的位置：飞书、结果和卡片里的标题都是前 19 个字，前缀照旧（测试账户：$isTestAccount）', async ({ isTestAccount, prefix }) => {
+    const { written, result, cardTitle, item } = await invokeAddNote({ content: `${'字'.repeat(19)}💧后面还有字` }, { isTestAccount });
+    const title = `${prefix}${'字'.repeat(19)}`;
+    expect([written.title, result.title, cardTitle, item.title]).toEqual([title, title, title, title]);
+  });
+
+  it('标题第 80 个字的位置：卡片上到第 79 个字，写进飞书的是原样', async () => {
+    const title = `${'题'.repeat(79)}💧`;
+    const { written, cardTitle, item } = await invokeAddNote({ content: '内容', title });
+    expect([cardTitle, item.title]).toEqual(['题'.repeat(79), '题'.repeat(79)]);
+    expect(written.title).toBe(title);
+  });
+});

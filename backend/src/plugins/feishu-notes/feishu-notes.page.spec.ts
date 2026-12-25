@@ -5,7 +5,7 @@ import type { FeishuClient } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import type { FeishuConfig } from './feishu.config';
 import type { AccessHandle, PluginUserContext } from '../plugin.types';
-import { validatePage, validateActionResult } from '../plugin-output';
+import { PLUGIN_LIMITS, validatePage, validateActionResult, type PluginPage } from '../plugin-output';
 import {
   buildNotConnectedPage,
   buildNeedsReauthPage,
@@ -438,6 +438,19 @@ describe('FeishuNotesProvider.handleAction', () => {
     );
   });
 
+  it.each([
+    { isTestAccount: false, prefix: '' },
+    { isTestAccount: true, prefix: '【测试账户添加】' },
+  ])('action=add_note, 第 20 个字的位置正好是 emoji → 标题是前 19 个字，不留半个，前缀照旧（测试账户：$isTestAccount）', async ({ isTestAccount, prefix }) => {
+    const text = `${'字'.repeat(19)}💧后面还有字`;
+    await provider.handleAction({ ...makeCtx({ status: 'connected' }), isTestAccount }, { action: 'add_note', text });
+    expect(client.addNote).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Object),
+      expect.objectContaining({ title: `${prefix}${'字'.repeat(19)}`, content: text }),
+    );
+  });
+
   it('action=other → 返回 {}，validateActionResult 通过，不调用 addNote', async () => {
     const ctx = makeCtx({ status: 'connected' });
     const result = await provider.handleAction(ctx, { action: 'other' });
@@ -494,5 +507,44 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect((result as any).toast).toContain('飞书暂时不可用');
     expect(result).not.toHaveProperty('page');
     expect((failingClient as any).addNote).toHaveBeenCalledOnce();
+  });
+});
+
+describe('FeishuNotesProvider – 最近 30 条笔记在 30 个不同的日子，一页放不下', () => {
+  // 从新到旧每天一条，都写到允许的最大长度：积木个数和整页大小一起查
+  const notes = Array.from({ length: 30 }, (_, i): FeishuNote => ({
+    recordId: `r${i}`,
+    title: `第${i}天前`.padEnd(80, '题'),
+    content: '字'.repeat(2000),
+    tags: Array.from({ length: 5 }, () => '标'.repeat(20)),
+    recordedAt: new Date(Date.UTC(2026, 11, 21 - i, 2)),
+    source: '聊天',
+  }));
+
+  function expectOldestDaysLeftOut(page: PluginPage) {
+    const shown = cardsOf(page).map((c) => c.title);
+    expect(shown).toEqual(notes.slice(0, shown.length).map((n) => n.title));
+    // 每天两块：日期和当天的笔记。留下的每天都是完整的一对，再多一天就放不下了
+    const days = page.blocks.slice(-2 * shown.length).map((b) => b.type);
+    expect(days).toEqual(shown.flatMap(() => ['section', 'card_list']));
+    expect(page.blocks.length + 2).toBeGreaterThan(PLUGIN_LIMITS.pageBlocks);
+  }
+
+  it('打开页面：页面合格，从最早的日期开始省略，其余都在', async () => {
+    const provider = new FeishuNotesProvider(makeClient(notes), makeTargets(), CFG);
+    const page = validatePage(await provider.getPage(makeCtx({ status: 'connected' }), 'home'));
+    expect(page.blocks[0]).toMatchObject({ type: 'input', action: { id: 'add_note' } });
+    expectOldestDaysLeftOut(page);
+  });
+
+  it('再记一条：结果合格，toast 是「已记到飞书」，有新页面，只写入一次', async () => {
+    const client = makeClient(notes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), CFG);
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(makeCtx({ status: 'connected' }), { action: 'add_note', text: '今天的笔记' }),
+    );
+    expect(toast).toBe('已记到飞书');
+    expectOldestDaysLeftOut(page!);
+    expect(client.addNote).toHaveBeenCalledOnce();
   });
 });

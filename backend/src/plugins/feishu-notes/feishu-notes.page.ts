@@ -59,7 +59,10 @@ function pickCopyTexts(notes: FeishuNote[]): Map<FeishuNote, string> {
 
 /** 一条笔记在卡片上的标题、正文和标签，插件页和聊天卡片共用。
  *  标题和标签可以直接在飞书里改，超过插件输出允许的长度时整页打不开、整张聊天卡片不显示，所以显示时截短 */
-export function noteCardText(note: FeishuNote, bodyMax: number): { title: string; body: string; tags: string[] } {
+export function noteCardText(
+  note: Pick<FeishuNote, 'title' | 'content' | 'tags'>,
+  bodyMax: number,
+): { title: string; body: string; tags: string[] } {
   return {
     title: cutText(note.title, PLUGIN_LIMITS.title),
     body: cutText(note.content, bodyMax),
@@ -174,18 +177,19 @@ export function buildHomePage(
   }
 
   const copyTexts = pickCopyTexts(notes);
-  const groups = groupNotesByDate(notes, ctx.timezone);
-  const noteBlocks: unknown[] = [];
-  for (const group of groups) {
-    noteBlocks.push({ type: 'section', title: formatDateSection(group.isoDate, ctx.language) });
-    noteBlocks.push({
-      type: 'card_list',
-      items: group.notes.map((n) => noteToCard(n, ctx.timezone, ctx.language, tableUrl, copyTexts.get(n))),
-    });
+  const blocks: unknown[] = [noteInput(ctx.language)];
+  for (const group of groupNotesByDate(notes, ctx.timezone)) {
+    const dayBlocks = [
+      { type: 'section', title: formatDateSection(group.isoDate, ctx.language) },
+      {
+        type: 'card_list',
+        items: group.notes.map((n) => noteToCard(n, ctx.timezone, ctx.language, tableUrl, copyTexts.get(n))),
+      },
+    ];
+    // 从新到旧排，放不下就停，省掉的是最早的日期；多出一块整页都过不了检查
+    if (blocks.length + dayBlocks.length > PLUGIN_LIMITS.pageBlocks) break;
+    blocks.push(...dayBlocks);
   }
 
-  return {
-    title: text('title', ctx.language),
-    blocks: [noteInput(ctx.language), ...noteBlocks] as PluginPage['blocks'],
-  };
+  return { title: text('title', ctx.language), blocks: blocks as PluginPage['blocks'] };
 }

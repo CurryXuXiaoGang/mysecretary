@@ -182,7 +182,7 @@ export class FeishuNotesProvider implements PluginProvider {
           }
 
           const noteArgs = {
-            title:      withTestPrefix(title ?? content.slice(0, 20), ctx.isTestAccount),
+            title:      withTestPrefix(title ?? cutText(content, 20), ctx.isTestAccount),
             content,
             tags,
             recordedAt: ctx.now,
@@ -193,18 +193,17 @@ export class FeishuNotesProvider implements PluginProvider {
           try {
             const { target, rebuilt } = await this.writeNote(accessToken, ctx.userId, noteArgs);
             const effectiveTitle = noteArgs.title;
+            const cardText = noteCardText(noteArgs, 100);
             const card = {
-              title:  effectiveTitle.slice(0, 80),
+              title:  cardText.title,
               blocks: [
                 {
                   type:  'card_list' as const,
                   items: [
                     {
-                      title: effectiveTitle,
-                      body:  content.slice(0, 100),
+                      ...cardText,
                       // 笔记比卡片显示的长时带上全文供复制；add_note 收的笔记本来就 ≤ 2000 字
                       ...(content.length > 100 ? { copy_text: content } : {}),
-                      tags,
                       link:  {
                         url:   target.tableUrl,
                         label: fn('plugin.feishuNotes.openInFeishu', undefined, lang),
@@ -445,7 +444,7 @@ export class FeishuNotesProvider implements PluginProvider {
     }
 
     const noteArgs = {
-      title: withTestPrefix(content.slice(0, 20), ctx.isTestAccount),
+      title: withTestPrefix(cutText(content, 20), ctx.isTestAccount),
       content,
       tags: [] as string[],
       recordedAt: ctx.now,
