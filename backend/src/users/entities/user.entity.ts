@@ -50,6 +50,13 @@ export class User {
   @Column({ name: 'avatar_url', type: 'varchar', length: 255, nullable: true })
   avatarUrl: string;
 
+  // 选中的预置头像编号（见 avatar-ids.ts）；NULL 表示没选过
+  @Column({ name: 'assistant_avatar', type: 'varchar', length: 32, nullable: true })
+  assistantAvatar: string | null;
+
+  @Column({ name: 'user_avatar', type: 'varchar', length: 32, nullable: true })
+  userAvatar: string | null;
+
   @Column({ type: 'varchar', length: 64, default: 'Asia/Shanghai' })
   timezone: string;
 

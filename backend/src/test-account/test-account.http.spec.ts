@@ -105,6 +105,8 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     expect(typeof res.body.accessToken).toBe('string');
     expect(typeof res.body.refreshToken).toBe('string');
     expect(res.body.user).toMatchObject({ isTestAccount: true, nickname: '测试账户' });
+    expect(res.body.user.assistantAvatar).toBeNull();
+    expect(res.body.user.userAvatar).toBeNull();
     const rows = await testAccounts();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ email: null, password_hash: null, nickname: '测试账户', status: 1, timezone: 'America/New_York', language: 'en' });

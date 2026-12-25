@@ -1,12 +1,19 @@
 export type User = {
   id: string; nickname: string | null; assistantName: string; timezone: string; language: 'zh' | 'en';
-  morningGreetingTime: string; nightSummaryTime: string;
+  morningGreetingTime: string; nightSummaryTime: string; sleepStartTime: string; sleepEndTime: string;
+  workStartTime: string; workEndTime: string; assistantAvatar: string | null; userAvatar: string | null;
+  isTestAccount: boolean; canUseTestAccount: boolean;
 };
+// PATCH /users/me/settings 能改的字段
+export type Settings = Partial<Pick<User, 'nickname' | 'assistantName' | 'language' | 'assistantAvatar' | 'userAvatar'
+  | 'morningGreetingTime' | 'nightSummaryTime' | 'sleepStartTime' | 'sleepEndTime' | 'workStartTime' | 'workEndTime'>>;
 export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number;
 };
-export type CardBlock = { type: string; title?: string; text?: string; items?: { title?: string; body?: string; meta?: string }[] };
+export type CardBlock = { type: string; title?: string; text?: string; items?: CardItem[] };
+// copy_text：专供复制的全文，不显示在卡片上
+export type CardItem = { title?: string; body?: string; meta?: string; link?: { url: string }; copy_text?: string };
 export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean;
   pluginCards?: { pluginId: string; pluginName: string; card: { title?: string; blocks: CardBlock[] } }[] | null;

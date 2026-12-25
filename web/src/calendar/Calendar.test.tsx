@@ -74,7 +74,7 @@ const show = async (path: string | string[] = '/') => {
     <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
       <ChatProvider>
         <Routes>
-          <Route path="/" element={<Home user={me} onLogout={() => {}} />} />
+          <Route path="/" element={<Home user={me} />} />
           <Route path="/task/:id" element={<TaskPage user={me} />} />
           <Route path="/elsewhere" element={<p>别处</p>} />
         </Routes>

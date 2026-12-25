@@ -32,6 +32,9 @@ class ApiService implements BillingApi {
   ApiService._internal();
 
   final _storage = const FlutterSecureStorage();
+  // 每次换账户令牌（登录、退出、切测试账户、切回）加一；刷新同一账户的令牌不算
+  int _accountEpoch = 0;
+  int get accountEpoch => _accountEpoch;
   late Dio _dio;
   HttpClientAdapter? _adapter;
   void Function()? _on402;
@@ -66,6 +69,11 @@ class ApiService implements BillingApi {
         final token = await _storage.read(key: 'access_token');
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
+        }
+        // 指定了账户的请求：取令牌的时候账户已经换了就不发
+        final epoch = options.extra['accountEpoch'];
+        if (epoch != null && epoch != _accountEpoch) {
+          return handler.reject(DioException(requestOptions: options, type: DioExceptionType.cancel));
         }
         return handler.next(options);
       },
@@ -124,11 +132,13 @@ class ApiService implements BillingApi {
   }
 
   Future<void> saveTokens(String accessToken, String refreshToken) async {
+    _accountEpoch++;
     await _storage.write(key: 'access_token', value: accessToken);
     await _storage.write(key: 'refresh_token', value: refreshToken);
   }
 
   Future<void> logout() async {
+    _accountEpoch++;
     await _storage.deleteAll();
   }
 
@@ -151,6 +161,7 @@ class ApiService implements BillingApi {
   Future<bool> leaveTestMode() async {
     final refresh = await _storage.read(key: _ownerRefreshKey);
     if (refresh == null) return false;
+    _accountEpoch++; // 在写任何令牌之前
     final access = await _storage.read(key: _ownerAccessKey);
     if (access != null) {
       await _storage.write(key: 'access_token', value: access);
@@ -202,8 +213,12 @@ class ApiService implements BillingApi {
     return AppUser.fromJson(resp.data as Map<String, dynamic>);
   }
 
-  Future<void> updateSettings(Map<String, dynamic> settings) async {
-    await _dio.patch('/users/me/settings', data: settings);
+  // 返回服务端保存后的资料；accountEpoch 给定时，账户换过就不发
+  Future<Map<String, dynamic>?> updateSettings(Map<String, dynamic> settings, {int? accountEpoch}) async {
+    final resp = await _dio.patch('/users/me/settings',
+        data: settings, options: Options(extra: {if (accountEpoch != null) 'accountEpoch': accountEpoch}));
+    final data = resp.data;
+    return data is Map ? data['user'] as Map<String, dynamic>? : null;
   }
 
   // 助手记住的习惯文字（没有就是空字符串）

@@ -8,6 +8,8 @@ export function toUserProfile(user: User, opts: { canUseTestAccount?: boolean } 
     id: user.id,
     nickname: user.nickname,
     avatarUrl: user.avatarUrl,
+    assistantAvatar: user.assistantAvatar,
+    userAvatar: user.userAvatar,
     voiceReplyEnabled: user.voiceReplyEnabled,
     nightSummaryTime: user.nightSummaryTime,
     morningGreetingTime: user.morningGreetingTime,
