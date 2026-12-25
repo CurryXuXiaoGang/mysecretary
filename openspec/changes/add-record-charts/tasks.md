@@ -16,7 +16,7 @@
 - [x] 3.1 `models/plugin_page.dart` 认得 `chart`；不认识的 `kind` 按不认识的积木跳过。验证：`cd frontend && flutter test test/plugin_models_test.dart` 新增用例通过——三种图各解析一份；规格 `plugin/page`「不认识的图」；缺了 `title`、`suffix`、`unit` 不报错
 - [x] 3.2 新组件 `pages/plugins/widgets/plugin_chart_view.dart`：大字、小字、说明，折线、柱子、格子，刻度和起止日期；每一天画在哪放在 `chart_layout.dart`。验证：新增 `test/plugin_chart_view_test.dart` 通过——规格「深色下也看得清」（三种图的浅色、深色各画一遍，颜色取自 `context.colors`）；负数的柱子往下画；宽 320 加 2 倍字号不溢出；左边留的宽度跟着最长的刻度走；对照 `mockups/plugin-page.html` 编号 1、2、3 和 design.md 线框 [F1]
 - [x] 3.3 点一天、横着滑、长按复制、读屏；"没记""做了""没做"写进两份 ARB。验证：`plugin_chart_view_test.dart` 新增用例——规格「点一天看那天的数」「点没记的那天」「长按图复制」；还没到的日子点了没反应，哪天算没到看图的 `to`，不看手机日期（规格 `plugin/chat`「卡片里的图过几天再看」）；提示条在最左、最右一天都不出边界；竖着滑仍能滚动页面；读屏念得到每天的数；`flutter test test/l10n_parity_test.dart` 通过；对照编号 4
-- [ ] 3.4 插件页和聊天卡片画图；插件页的记录卡片撑满一行，和图对齐；提示条和紧跟着的按钮刚出现时滚到看得见（决定 7）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart test/plugin_page_test.dart` 通过——插件页上图在记录上面；规格 `plugin/recipes`「点屏幕最下面的一条」，本来就看得见时页面不动；聊天卡片里长按图复制的是图上的文字，不是整条消息；每日卡片照旧；对照线框 [F1]、[F2]
+- [x] 3.4 插件页和聊天卡片画图；插件页的记录卡片撑满一行，和图对齐；提示条和紧跟着的按钮刚出现时滚到看得见（决定 7）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart test/plugin_page_test.dart` 通过——插件页上图在记录上面；规格 `plugin/recipes`「点屏幕最下面的一条」，本来就看得见时页面不动；聊天卡片里长按图复制的是图上的文字，不是整条消息；每日卡片照旧；对照线框 [F1]、[F2]
 - [ ] 3.5 新建最后一步：点开插件的那一块先画图，记录只列 3 条；夹具 `plugin_scenes_zh.json` 换成后端真的返回的内容。验证：`flutter test test/plugin_builder_page_test.dart` 通过——"喝水"一路点到最后有柱子图和 3 条记录；"收集箱""每日一句"的这一块不变；对照线框 [F3]
 
 ## 4. 网页版

@@ -211,4 +211,74 @@ void main() {
       expect(find.text('提交成功'), findsOneWidget);
     });
   });
+
+  group('点一条记录，问要不要删', () {
+    /// 60 条记录；点第 n 条，返回的页面在第 n 条后面断开，中间是确认
+    Future<void> openRecords(WidgetTester tester) async {
+      Map<String, dynamic> records(int from, int to) => {
+            'type': 'card_list',
+            'items': [
+              for (var i = from; i <= to; i++)
+                {'title': '第 $i 条', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
+            ],
+          };
+      http.bodyOf = (options) {
+        if (!options.path.contains('/actions')) return pageJson(title: '喝水记录', blocks: [records(1, 60)]);
+        final picked = int.parse(((options.data as Map)['payload'] as Map)['recordId'] as String);
+        return {
+          'page': pageJson(title: '喝水记录', blocks: [
+            records(1, picked),
+            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
+            {'type': 'buttons', 'buttons': [
+              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+            ]},
+            records(picked + 1, 60),
+          ]),
+        };
+      };
+      await pumpPluginPage(tester, 'u-abcd1234');
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+    }
+
+    Rect screen(WidgetTester tester) => tester.getRect(find.byType(SingleChildScrollView));
+
+    /// 现在整条都看得见的那几条
+    List<int> seen(WidgetTester tester) => [
+          for (var i = 1; i <= 60; i++)
+            if (tester.getRect(find.text('第 $i 条')) case final r when r.top > screen(tester).top && r.bottom < screen(tester).bottom) i,
+        ];
+
+    testWidgets('Scenario 点屏幕最下面的一条：页面往下滚到问的话和两个按钮都看得见，点的那条也还在', (tester) async {
+      await openRecords(tester);
+      final last = seen(tester).last;
+      await tester.tap(find.text('第 $last 条'));
+      await tester.pumpAndSettle();
+      final inside = screen(tester);
+      for (final text in ['第 $last 条', '删除这条记录？', '删除', '取消']) {
+        final at = tester.getRect(find.text(text));
+        expect(at.top >= inside.top && at.bottom <= inside.bottom, isTrue, reason: '$text 在 $at，屏幕是 $inside');
+      }
+      // 往下翻一点，换一条点，照样滚到看得见
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      final next = seen(tester).last;
+      expect(next, greaterThan(last));
+      await tester.tap(find.text('第 $next 条'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(inside.bottom));
+    });
+
+    testWidgets('本来就看得见时，页面不动', (tester) async {
+      await openRecords(tester);
+      final middle = seen(tester)[2];
+      final before = tester.getRect(find.text('第 $middle 条'));
+      await tester.tap(find.text('第 $middle 条'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除这条记录？'), findsOneWidget);
+      expect(tester.getRect(find.text('第 $middle 条')), before);
+    });
+  });
 }

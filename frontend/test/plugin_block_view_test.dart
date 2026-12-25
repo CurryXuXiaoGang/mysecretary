@@ -4,10 +4,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_block_view.dart';
+import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chat_card_view.dart';
 import 'package:mysecretary/services/link_opener.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:mysecretary/widgets/copy_actions.dart';
+import 'support/chart_fixtures.dart';
 import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
@@ -269,6 +271,32 @@ void main() {
     testWidgets('warning 提示条显示文字', (tester) async {
       await pumpBlocks(tester, [NoticeBlock(warning: true, text: '警告内容')]);
       expect(find.text('警告内容'), findsOneWidget);
+    });
+  });
+
+  group('图 (ChartBlock)', () {
+    testWidgets('图在上、记录在下，左右和记录对齐；点图上的一天不触发记录的动作', (tester) async {
+      await pumpBlocks(tester, [
+        chartOf(waterJson),
+        const CardListBlock(items: [PluginCard(title: '杯数 3杯', meta: '2026-12-25', action: PluginAction(id: 'pick_record'))]),
+      ]);
+      final chart = tester.getRect(find.byType(PluginChartView));
+      final record = tester.getRect(find.byWidgetPredicate((w) => w is CopyOnLongPress && w.text == '杯数 3杯'));
+      expect(chart.bottom, lessThan(record.top));
+      expect([chart.left, chart.right], [record.left, record.right]);
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('chart-plot'))));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('chart-tip')), findsOneWidget);
+      expect(captured, isEmpty);
+    });
+
+    testWidgets('Scenario 不认识的图：不显示它，下面的记录照常显示', (tester) async {
+      await pumpBlocks(tester, [
+        PluginBlock.fromJson({'type': 'chart', 'kind': 'radar', 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []}),
+        const CardListBlock(items: [PluginCard(title: '杯数 3杯')]),
+      ]);
+      expect(find.byType(PluginChartView), findsNothing);
+      expect(find.text('杯数 3杯'), findsOneWidget);
     });
   });
 
