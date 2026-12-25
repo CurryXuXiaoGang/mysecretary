@@ -69,7 +69,7 @@ function Detail({ id, user }: { id: string; user: User }) {
         )}
         {valid && !detail.data && !detail.error && <p className="weak">{t('loading')}</p>}
       </div>
-      <Chat context={valid ? { type: 'task', taskId: id } : undefined} hint={t('hintTask')} />
+      <Chat user={user} context={valid ? { type: 'task', taskId: id } : undefined} hint={t('hintTask')} />
     </div>
   );
 }

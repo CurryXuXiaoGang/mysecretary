@@ -19,6 +19,7 @@ function useChatState() {
   const [error, setError] = useState('');
   const [noCredits, setNoCredits] = useState(false);
   const [replies, setReplies] = useState(0);
+  const draft = useState(''); // 主页输入框：去别的页面再回来还在
   const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
   const loaded = useRef(false);
   const busy = useRef(false);
@@ -137,7 +138,7 @@ function useChatState() {
     if (finished) await loadLatest().catch((e: Error) => setError(e.message));
   }, [loadLatest, loadQuota, append]);
 
-  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, open, loadOlder, send };
+  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

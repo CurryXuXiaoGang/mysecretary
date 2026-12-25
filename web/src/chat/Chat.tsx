@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Avatar } from '../avatar';
 import { getLang, t } from '../i18n';
-import { Context, Message } from '../types';
+import { Context, Message, User } from '../types';
 import { useChat } from './store';
 
 // oxlint-disable-next-line react/only-export-components
@@ -20,11 +21,12 @@ export function MessageText({ text }: { text: string }) {
   );
 }
 
-function Bubble({ message }: { message: Message }) {
+function Bubble({ message, user }: { message: Message; user?: User }) {
   const when = new Date(message.createdAt).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-US',
     { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
     <div className={message.role === 1 ? 'msg me' : 'msg'}>
+      {message.role !== 1 && <Avatar kind="assistant" id={user?.assistantAvatar} size={32} />}
       <div className="bubble">
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
         {message.role === 1 ? message.content : <MessageText text={message.content} />}
@@ -39,12 +41,13 @@ function Bubble({ message }: { message: Message }) {
         ))}
         <div style={{ fontSize: 11, opacity: 0.6 }}>{when}</div>
       </div>
+      {message.role === 1 && <Avatar kind="user" id={user?.userAvatar} size={32} />}
     </div>
   );
 }
 
 type Draft = [string, (value: string) => void];
-export function Chat({ context, hint, draft: kept }: { context?: Context; hint: string; draft?: Draft }) {
+export function Chat({ context, hint, draft: kept, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
   const chat = useChat();
   const own = useState('');
   const [draft, setDraft] = kept ?? own;
@@ -103,8 +106,8 @@ export function Chat({ context, hint, draft: kept }: { context?: Context; hint: 
         // 什么都没补进来时清掉记录，免得下次错用
         void chat.loadOlder().then((added) => { if (!added) anchor.current = null; });
       }}>
-        {chat.messages.map((m) => <Bubble key={m.id} message={m} />)}
-        {chat.streaming && <div className="msg"><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>}
+        {chat.messages.map((m) => <Bubble key={m.id} message={m} user={user} />)}
+        {chat.streaming && <div className="msg"><Avatar kind="assistant" id={user?.assistantAvatar} size={32} /><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>}
         {chat.error && <p className="error">{chat.error}</p>}
       </div>
       {warning && <div className="banner">{warning}</div>}

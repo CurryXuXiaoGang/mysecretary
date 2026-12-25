@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Avatar } from '../avatar';
 import { Calendar } from '../calendar/Calendar';
 import { todayKey } from '../calendar/model';
 import { Chat } from '../chat/Chat';
@@ -22,20 +24,25 @@ type View = { tab: 'chat' | 'calendar'; date?: string }; // date 为空表示今
 // 进详情页再返回时停在原来的标签和日期；刷新页面后回到默认
 let saved: View & { userId?: string } = { tab: 'chat' };
 
-export function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
+export function Home({ user }: { user: User }) {
   const wide = useWide();
   const [view, setView] = useState<View>(() => (saved.userId === user.id ? saved : { tab: 'chat' }));
   useEffect(() => { saved = { ...view, userId: user.id }; }, [view, user.id]);
   const { tab, date = todayKey() } = view;
-  const { open } = useChat();
-  const draft = useState(''); // 放在这里，聊天框卸载后草稿还在
-  useEffect(() => { void open(user); }, [open, user]);
+  const { open, draft } = useChat();
+  // 资料刷新不重新问候：只在进主页时读一次最新的
+  const latest = useRef(user);
+  useEffect(() => { latest.current = user; });
+  useEffect(() => { void open(latest.current); }, [open, user.id]);
 
   return (
     <div className="app">
       <header className="bar row between">
-        <h2>{user.assistantName}</h2>
-        <span className="weak">{user.nickname && `${user.nickname} · `}<button onClick={onLogout}>{t('logout')}</button></span>
+        <div className="row">
+          <Avatar kind="assistant" id={user.assistantAvatar} size={36} />
+          <h2>{user.assistantName}</h2>
+        </div>
+        <Link to="/settings">{user.nickname || t('defaultNickname')}</Link>
       </header>
       {!wide && (
         <nav className="row bar tabs">
@@ -52,7 +59,7 @@ export function Home({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d }))} /></div>
         )}
         {(wide || tab === 'chat') && (
-          <Chat context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
+          <Chat user={user} context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
         )}
       </div>
     </div>

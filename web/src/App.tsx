@@ -3,12 +3,14 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import { api, onSignedOut, onTestSessionLost, tokens, tokenSubject } from './api';
 import { t, useLang } from './i18n';
 import { afterSignIn, needsTerms } from './session';
-import { User } from './types';
+import { Settings as SettingsPatch, User } from './types';
 import { ChatProvider } from './chat/store';
 import { Forgot, Login, Register } from './pages/Auth';
 import { Legal, Reconfirm } from './pages/Legal';
 import { Home } from './pages/Home';
 import { TaskPage } from './pages/TaskPage';
+import { Settings } from './pages/Settings';
+import { Onboarding } from './pages/Onboarding';
 
 export function App() {
   useLang(); // 语言变化时整棵树重新渲染，输入框内容保留
@@ -16,13 +18,48 @@ export function App() {
   const [terms, setTerms] = useState<string | null>(null);
   const [error, setError] = useState('');
   const userId = useRef<string | null>(null);
+  const version = useRef(0); // 资料每变一次加一：之前发出的读取作废
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const [registered, setRegistered] = useState(false); // 刚在本页注册、还没做完引导
   const navigate = useNavigate();
   const location = useLocation();
 
   const signedOut = useCallback(() => {
     userId.current = null;
     setUser(null);
+    setRegistered(false);
   }, []);
+  // 请求返回时还是同一个账号才算数
+  const current = useCallback((id: string) => userId.current === id && (tokenSubject() ?? id) === id, []);
+  const refreshUser = useCallback(async () => {
+    const id = userId.current;
+    if (id === null) return;
+    const asked = ++version.current;
+    const next = await api<User>('/users/me').catch(() => null); // 取不到就继续用现在的
+    if (next?.id === id && asked === version.current && current(id)) setUser(next);
+  }, [current]);
+  // 逐个发送，后改的后到；只把这次改的字段并进现有资料
+  const saveSettings = useCallback((patch: SettingsPatch): Promise<void> => {
+    const id = userId.current!;
+    const job = saving.current.catch(() => {}).then(async () => {
+      if (!current(id)) throw new Error('account changed');
+      version.current++;
+      const { user: saved } = await api<{ user: User }>('/users/me/settings', 'PATCH', patch);
+      if (!current(id)) return;
+      version.current++;
+      const keys = Object.keys(patch) as (keyof User)[];
+      if (patch.language) keys.push('assistantName'); // 默认的秘书名字随语言变
+      setUser((u) => u && { ...u, ...Object.fromEntries(keys.map((k) => [k, saved[k]])) });
+    });
+    saving.current = job;
+    return job;
+  }, [current]);
+
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') void refreshUser(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshUser]);
   const signedIn = useCallback(async (u: User) => {
     await afterSignIn(u);
     const version = await needsTerms(u.id);
@@ -45,6 +82,7 @@ export function App() {
   const reload = useCallback(() => {
     userId.current = null; // 重读期间又换回原账号时，storage 事件不能当作没变
     setUser(undefined); // 先卸掉原账号的页面
+    setRegistered(false);
     setError('');
     restore();
   }, [restore]);
@@ -79,8 +117,14 @@ export function App() {
     signedOut();
   };
   const done = async (u: User) => {
+    setRegistered(false);
     await signedIn(u);
     navigate('/');
+  };
+  const registeredDone = async (u: User) => {
+    setRegistered(true);
+    await signedIn(u);
+    navigate('/onboarding');
   };
 
   if (location.pathname === '/legal/terms') return <Legal key="terms" type="terms" />;
@@ -92,12 +136,14 @@ export function App() {
     return (
       <Routes>
         <Route path="/login" element={<Login onDone={done} notice={location.state?.reset} />} />
-        <Route path="/register" element={<Register onDone={done} />} />
+        <Route path="/register" element={<Register onDone={registeredDone} />} />
         <Route path="/forgot-password" element={<Forgot />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
   }
+  // 资料先到、地址还没跳时停在注册页或确认页：由这里决定去向
+  const landing = <Navigate to={registered ? '/onboarding' : '/'} replace />;
   if (terms) {
     return (
       <Routes>
@@ -109,7 +155,13 @@ export function App() {
   return (
     <ChatProvider key={user.id}>
       <Routes>
-        <Route path="/" element={<Home user={user} onLogout={logout} />} />
+        <Route path="/" element={<Home user={user} />} />
+        <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={logout}
+          onDeleted={() => { tokens.clear(); signedOut(); }} />} />
+        <Route path="/onboarding" element={<Onboarding save={saveSettings}
+          onDone={() => { setRegistered(false); navigate('/', { replace: true }); }} />} />
+        <Route path="/register" element={landing} />
+        <Route path="/legal/reconfirm" element={landing} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
