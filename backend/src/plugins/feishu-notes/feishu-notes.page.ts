@@ -42,6 +42,11 @@ function isoDateKey(date: Date, timezone: string): string {
   return date.toLocaleDateString('en-CA', { timeZone: timezone });
 }
 
+/** 聊天卡片上的记录时间，按用户的时区：「12月24日 09:30」/「Dec 24 09:30」。插件页的日期在分组标题里，卡片只写时分 */
+export function formatNoteTime(date: Date, timezone: string, language: Language): string {
+  return `${formatDateSection(isoDateKey(date, timezone), language)} ${formatTime(date, timezone)}`;
+}
+
 // 笔记比卡片显示的长时带上全文供复制；notes 已按时间从新到旧排好，放不下的较旧笔记不带
 function pickCopyTexts(notes: FeishuNote[]): Map<FeishuNote, string> {
   const picked = new Map<FeishuNote, string>();

@@ -694,6 +694,57 @@ describe.each([
   });
 });
 
+// ── 聊天卡片上的记录时间 ─────────────────────────────────────────────────
+
+describe.each([
+  { name: 'search_notes', args: { keyword: '合同' } },
+  { name: 'recent_notes', args: {} },
+])('FeishuNotesProvider: $name 的卡片写用户时区的记录时间', ({ name, args }) => {
+  it.each([
+    { language: 'zh', timezone: 'Asia/Shanghai', utc: '2026-12-20T01:30:00.000Z', meta: '12月20日 09:30' },
+    { language: 'en', timezone: 'Asia/Shanghai', utc: '2026-12-20T01:30:00.000Z', meta: 'Dec 20 09:30' },
+    // UTC 还是 19 日，上海已经是 20 日凌晨
+    { language: 'zh', timezone: 'Asia/Shanghai', utc: '2026-12-19T16:30:00.000Z', meta: '12月20日 00:30' },
+    { language: 'en', timezone: 'Asia/Shanghai', utc: '2026-12-19T16:30:00.000Z', meta: 'Dec 20 00:30' },
+    // UTC 已经是 20 日，纽约还是 19 日晚上
+    { language: 'zh', timezone: 'America/New_York', utc: '2026-12-20T02:05:00.000Z', meta: '12月19日 21:05' },
+    { language: 'en', timezone: 'America/New_York', utc: '2026-12-20T02:05:00.000Z', meta: 'Dec 19 21:05' },
+  ] as const)('$timezone $language：$utc → $meta，交给模型的仍是 UTC 时间', async ({ language, timezone, utc, meta }) => {
+    const notes = [{ ...fakeNote, recordedAt: new Date(utc) }];
+    const client = makeClient();
+    vi.mocked(client.searchNotes).mockResolvedValue(notes);
+    vi.mocked(client.recentNotes).mockResolvedValue(notes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities.find((c) => c.name === name)!.invoke(makeCtx({ language, timezone }), args);
+    expect(validateChatCard(card).blocks[0]).toMatchObject({ type: 'card_list', items: [{ meta }] });
+    expect(result).toMatchObject({ notes: [{ recordedAt: utc }] });
+  });
+});
+
+describe('FeishuNotesProvider: 聊天卡片上的记录时间', () => {
+  // 看最近的笔记不会列出没有时间的，只有搜索会
+  it('搜到没有记录时间的笔记：卡片没有 meta，交给模型的是 null', async () => {
+    const client = makeClient();
+    vi.mocked(client.searchNotes).mockResolvedValue([{ ...fakeNote, recordedAt: null }]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    const [list] = validateChatCard(card).blocks;
+    expect(list.type === 'card_list' && list.items[0]).not.toHaveProperty('meta');
+    expect(result).toMatchObject({ notes: [{ recordedAt: null }] });
+  });
+
+  it.each(['zh', 'en'] as const)('哪张聊天卡片里都没有 2026-12-20T01:30 这样的时间（%s）', async (language) => {
+    const args: Record<string, Record<string, unknown>> = {
+      add_note: { content: '买牛奶' }, search_notes: { keyword: '合同' }, recent_notes: {},
+    };
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    for (const capability of provider.capabilities) {
+      const { card } = await capability.invoke(makeCtx({ language }), args[capability.name]);
+      expect(JSON.stringify(validateChatCard(card)), capability.name).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
+    }
+  });
+});
+
 // ── 记一条之后的确认卡片带全文 ───────────────────────────────────────────
 
 describe('FeishuNotesProvider: add_note 确认卡片的 copy_text', () => {

@@ -20,7 +20,7 @@ import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
 import {
   buildNotConnectedPage, buildNeedsReauthPage, buildNotSavedReauthPage, buildHomePage,
-  buildTableMissingPage, buildUnavailablePage, buildSavedListFailedPage, noteCardText,
+  buildTableMissingPage, buildUnavailablePage, buildSavedListFailedPage, formatNoteTime, noteCardText,
 } from './feishu-notes.page';
 import {
   FeishuAuthError,
@@ -71,12 +71,12 @@ function toNoteResults(notes: FeishuNote[]): Array<{
 
 const CHAT_CARD_BODY_MAX = 200;
 
-function toCardItems(notes: FeishuNote[]): Array<{
+function toCardItems(notes: FeishuNote[], ctx: PluginUserContext): Array<{
   title: string; body: string; tags: string[]; meta?: string; copy_text?: string;
 }> {
   return notes.map(n => ({
     ...noteCardText(n, CHAT_CARD_BODY_MAX),
-    ...(n.recordedAt != null ? { meta: n.recordedAt.toISOString() } : {}),
+    ...(n.recordedAt != null ? { meta: formatNoteTime(n.recordedAt, ctx.timezone, ctx.language) } : {}),
     ...(n.content.length > CHAT_CARD_BODY_MAX ? { copy_text: cutText(n.content, PLUGIN_LIMITS.text) } : {}),
   }));
 }
@@ -84,13 +84,13 @@ function toCardItems(notes: FeishuNote[]): Array<{
 /** 聊天里的笔记列表只列最新几条，多的到插件页看；交给模型的结果不截 */
 const CHAT_LIST_MAX = 3;
 
-function chatListCard(notes: FeishuNote[], language: Language) {
+function chatListCard(notes: FeishuNote[], ctx: PluginUserContext) {
   const more = notes.length - CHAT_LIST_MAX;
   return {
     blocks: [
-      { type: 'card_list' as const, items: toCardItems(notes.slice(0, CHAT_LIST_MAX)) },
+      { type: 'card_list' as const, items: toCardItems(notes.slice(0, CHAT_LIST_MAX), ctx) },
       ...(more > 0
-        ? [{ type: 'text' as const, text: fn('plugin.feishuNotes.moreInPlugin', { count: more }, language) }]
+        ? [{ type: 'text' as const, text: fn('plugin.feishuNotes.moreInPlugin', { count: more }, ctx.language) }]
         : []),
     ],
   };
@@ -268,7 +268,7 @@ export class FeishuNotesProvider implements PluginProvider {
             }
             return {
               result: { notes: toNoteResults(notes) },
-              card:   chatListCard(notes, lang),
+              card:   chatListCard(notes, ctx),
             };
           } catch (err) {
             if (err instanceof FeishuAuthError) {
@@ -331,7 +331,7 @@ export class FeishuNotesProvider implements PluginProvider {
             }
             return {
               result: { notes: toNoteResults(notes) },
-              card:   chatListCard(notes, lang),
+              card:   chatListCard(notes, ctx),
             };
           } catch (err) {
             if (err instanceof FeishuAuthError) {
