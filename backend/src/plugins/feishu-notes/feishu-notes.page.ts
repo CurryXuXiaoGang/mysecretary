@@ -130,6 +130,22 @@ export function buildNeedsReauthPage(language: Language): PluginPage {
   };
 }
 
+/** 点「记下」时才发现授权失效：这条没存上，换成这一页后输入框也没了，所以把写的全文带回去给用户复制 */
+export function buildNotSavedReauthPage(content: string, language: Language): PluginPage {
+  const { title, blocks: [warning, ...connect] } = buildNeedsReauthPage(language);
+  // 不用 cutText：它把一个 emoji 算两个字，写满 2000 字又带 emoji 的会少掉结尾；提交和页面检查都只算一个
+  const full = Array.from(content).slice(0, PLUGIN_LIMITS.text).join('');
+  return {
+    title,
+    blocks: [
+      warning,
+      { type: 'text', text: text('notSavedCopy', language) },
+      { type: 'text', text: full, copyable: true },
+      ...connect,
+    ],
+  };
+}
+
 function noteInput(language: Language): PluginBlock {
   return {
     type: 'input',
@@ -176,20 +192,19 @@ export function buildHomePage(
     };
   }
 
-  const copyTexts = pickCopyTexts(notes);
-  const blocks: unknown[] = [noteInput(ctx.language)];
-  for (const group of groupNotesByDate(notes, ctx.timezone)) {
-    const dayBlocks = [
-      { type: 'section', title: formatDateSection(group.isoDate, ctx.language) },
-      {
-        type: 'card_list',
-        items: group.notes.map((n) => noteToCard(n, ctx.timezone, ctx.language, tableUrl, copyTexts.get(n))),
-      },
-    ];
-    // 从新到旧排，放不下就停，省掉的是最早的日期；多出一块整页都过不了检查
-    if (blocks.length + dayBlocks.length > PLUGIN_LIMITS.pageBlocks) break;
-    blocks.push(...dayBlocks);
-  }
+  const above = [noteInput(ctx.language)];
+  // 每天占两块：日期和当天的笔记。放不下时从最早的日期开始省略，多出一块整页都过不了检查
+  const room = Math.floor((PLUGIN_LIMITS.pageBlocks - above.length) / 2);
+  const days = groupNotesByDate(notes, ctx.timezone).slice(0, room);
+  // 先定下显示哪些天再分全文的额度，没显示的笔记不占
+  const copyTexts = pickCopyTexts(days.flatMap((day) => day.notes));
+  const dayBlocks: unknown[] = days.flatMap((day) => [
+    { type: 'section', title: formatDateSection(day.isoDate, ctx.language) },
+    {
+      type: 'card_list',
+      items: day.notes.map((n) => noteToCard(n, ctx.timezone, ctx.language, tableUrl, copyTexts.get(n))),
+    },
+  ]);
 
-  return { title: text('title', ctx.language), blocks: blocks as PluginPage['blocks'] };
+  return { title: text('title', ctx.language), blocks: [...above, ...dayBlocks] as PluginPage['blocks'] };
 }

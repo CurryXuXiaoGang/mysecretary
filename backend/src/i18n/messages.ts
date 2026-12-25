@@ -134,6 +134,10 @@ export const MESSAGES = {
     zh: '飞书连接已失效，请重新连接',
     en: 'Your Feishu connection has expired. Please reconnect.',
   },
+  'plugin.feishuNotes.notSavedCopy': {
+    zh: '这条笔记还没记下。先复制下面的文字，重新连接飞书后再粘贴进来',
+    en: "This note wasn't saved. Copy the text below, reconnect Feishu, then paste it in again.",
+  },
   'plugin.feishuNotes.connectButton': { zh: '连接飞书', en: 'Connect Feishu' },
   'plugin.feishuNotes.openInFeishu': { zh: '在飞书打开', en: 'Open in Feishu' },
   'plugin.feishuNotes.tableMissing': {

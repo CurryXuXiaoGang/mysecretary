@@ -19,11 +19,12 @@ import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
 import {
-  buildNotConnectedPage, buildNeedsReauthPage, buildHomePage,
+  buildNotConnectedPage, buildNeedsReauthPage, buildNotSavedReauthPage, buildHomePage,
   buildTableMissingPage, buildUnavailablePage, buildSavedListFailedPage, noteCardText,
 } from './feishu-notes.page';
 import {
   FeishuAuthError,
+  FeishuError,
   FeishuTableMissingError,
 } from './feishu.errors';
 import { ReauthRequiredError } from '../plugin-errors';
@@ -431,15 +432,16 @@ export class FeishuNotesProvider implements PluginProvider {
     if (req.action !== 'add_note') return {};
     const content = req.text ?? '';
 
-    // 缺失 account → 返回需要重连页（和 getPage 一致）
-    if (!ctx.account) return { page: buildNeedsReauthPage(ctx.language) };
+    // 授权失效（含缺失 account）→ 返回需要重连页，带上这条没存上的全文
+    const notSaved = () => ({ page: buildNotSavedReauthPage(content, ctx.language) });
+    if (!ctx.account) return notSaved();
     const access = ctx.account.access;
 
     let token: string;
     try {
       token = await access.token();
     } catch (err) {
-      if (err instanceof ReauthRequiredError) return { page: buildNeedsReauthPage(ctx.language) };
+      if (err instanceof ReauthRequiredError) return notSaved();
       throw err;
     }
 
@@ -463,7 +465,7 @@ export class FeishuNotesProvider implements PluginProvider {
     } catch (err) {
       if (err instanceof FeishuAuthError) {
         await access.invalidate();
-        return { page: buildNeedsReauthPage(ctx.language) };
+        return notSaved();
       }
       return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
     }
@@ -475,8 +477,9 @@ export class FeishuNotesProvider implements PluginProvider {
         toast,
       };
     } catch (err) {
-      const { name, message } = err as Error;
-      this.logger.warn(`笔记已存，取最近笔记失败：${name}: ${message}`);
+      // 飞书错误类的说明是固定文字；JSON 解析错误的说明会引用一小段原文，可能就是笔记内容，只写名字
+      const reason = err instanceof FeishuError ? `${err.name}: ${err.message}` : (err as Error).name;
+      this.logger.warn(`笔记已存，取最近笔记失败：${reason}`);
       // 两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
       return { page: buildSavedListFailedPage(ctx.language), toast };
     }

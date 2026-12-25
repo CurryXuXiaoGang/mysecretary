@@ -257,6 +257,16 @@ describe('buildHomePage – 专供复制的全文 copy_text', () => {
     expect(cards.map((c) => 'copy_text' in c)).toEqual([true, true, true, true, false, true]);
   });
 
+  it('没显示出来的长笔记不占全文的额度：显示的 4 条长笔记都带全文', () => {
+    // 24 KB 正好够 4 条 2000 字的。29 天占满一页，没日期的那条取回来时排在最前面，但显示不下
+    const undated = note(99, 2000, { recordedAt: null });
+    const dated = Array.from({ length: 29 }, (_, i) =>
+      note(i, i < 4 ? 2000 : 60, { recordedAt: new Date(Date.UTC(2026, 11, 21 - i, 1)) }));
+    const cards = cardsOf(validatePage(buildHomePage(ctx, [undated, ...dated], TABLE_URL)));
+    expect(cards.map((c) => c.title)).toEqual(dated.map((n) => n.title));
+    expect(cards.map((c) => 'copy_text' in c)).toEqual(dated.map((_, i) => i < 4));
+  });
+
   it('最坏情况：30 条笔记，标题 80 字、5 个 20 字的标签、很长的链接、2000 字正文，整页仍不超过 64 KB', () => {
     const longUrl = `https://base.feishu.cn/${'a'.repeat(180)}`;
     const notes = Array.from({ length: 30 }, (_, i) =>
@@ -507,6 +517,28 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect((result as any).toast).toContain('飞书暂时不可用');
     expect(result).not.toHaveProperty('page');
     expect((failingClient as any).addNote).toHaveBeenCalledOnce();
+  });
+});
+
+describe('buildHomePage – 没有日期的笔记', () => {
+  const ctx = makeCtx({ status: 'connected' });
+  // 取回来时没日期的在最前面；其余从 12月21日 往前每天一条
+  const withDays = (days: number): FeishuNote[] => [
+    { ...NOTE_2, recordId: 'undated', title: '没有日期', recordedAt: null },
+    ...Array.from({ length: days }, (_, i) => ({
+      ...NOTE_2, recordId: `r${i}`, title: `第${i}天前`, recordedAt: new Date(Date.UTC(2026, 11, 21 - i, 2)),
+    })),
+  ];
+  const home = (days: number) => validatePage(buildHomePage(ctx, withDays(days), TABLE_URL));
+
+  it('放得下时排在最后，日期写「未知日期」', () => {
+    const page = home(28);
+    expect(cardsOf(page).map((c) => c.title)).toEqual([...withDays(28).slice(1).map((n) => n.title), '没有日期']);
+    expect(page.blocks.at(-2)).toEqual({ type: 'section', title: '未知日期' });
+  });
+
+  it('29 天已经放满一页时，最先省略的是它', () => {
+    expect(cardsOf(home(29)).map((c) => c.title)).toEqual(withDays(29).slice(1).map((n) => n.title));
   });
 });
 
