@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
 import { AIMessageChunk, HumanMessage } from '@langchain/core/messages';
 import { LlmService, claimsTaskChange } from './llm.service';
 import { correctionPrompt } from './claim-guard';
@@ -235,6 +236,14 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     expect(invokeCalls[1][invokeCalls[1].length - 1]).toBeInstanceOf(HumanMessage);
     expect(reminder).toContain('没有调用任何工具');
     for (const name of ['create_task', 'decompose_task', 'update_task', 'delete_task', 'undo_last_change', 'query_tasks']) expect(reminder).toContain(name);
+  });
+
+  it('拦下回复时记的日志不带回复内容', async () => {
+    const warn = vi.spyOn((service as unknown as { logger: Logger }).logger, 'warn');
+    script = [reply('和王医生的复诊排好了'), reply('和王医生的复诊排好了')];
+    for await (const _ of service.streamChat(user, '帮我排复诊', [])) { /* 读完即可 */ }
+    expect(warn.mock.calls[0][0]).toBe('模型没有调用工具就声称已办好，已要求它重做');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('王医生');
   });
 
   it('纠正之后模型仍然不动手：如实告诉用户没有成功，不创建任何任务，不发出编造的成功', async () => {

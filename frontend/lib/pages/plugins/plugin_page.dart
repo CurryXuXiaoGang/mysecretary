@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -54,9 +55,12 @@ class PluginPageScreen extends ConsumerWidget {
     if (page == null) return const SizedBox.shrink();
 
     return SingleChildScrollView(
+      // 收到新页面就从头画：输入框和搜索框按新页面重来，回到顶部
+      key: ValueKey(state.version),
       // 底下留出系统导航栏的地方：最后一条记录、点它出来的按钮都不压在导航栏下面
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
-      child: PluginBlocksView(
+      child: _PageBlocks(
+        fromAction: state.fromAction,
         blocks: page.blocks,
         busy: state.busy,
         onAction: (PluginAction action, {String? text}) async {
@@ -86,4 +90,58 @@ class PluginPageScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// 页面上的积木。动作换来的新页面刚出现的半秒里，手指按下的不触发动作：多半是双击的第二下，
+/// 落在了用户还没看到的按钮上，比如「删除」。只拦动作，滚动、点输入框照常；
+/// 读屏软件和键盘没有「按下」这一步，也照常
+class _PageBlocks extends StatefulWidget {
+  const _PageBlocks({
+    required this.fromAction,
+    required this.blocks,
+    required this.busy,
+    required this.onAction,
+  });
+
+  final bool fromAction;
+  final List<PluginBlock> blocks;
+  final bool busy;
+  final PluginActionHandler onAction;
+
+  @override
+  State<_PageBlocks> createState() => _PageBlocksState();
+}
+
+class _PageBlocksState extends State<_PageBlocks> {
+  Timer? _justShown; // 只看它走完没有
+  bool _tooSoon = false; // 正在处理的这一下，是在刚出现时按下的
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fromAction) _justShown = Timer(const Duration(milliseconds: 500), () {});
+  }
+
+  @override
+  void dispose() {
+    _justShown?.cancel();
+    super.dispose();
+  }
+
+  // 松手先到这里，接着才触发点击，所以等这次松手处理完再清掉
+  void _released(PointerEvent _) => scheduleMicrotask(() => _tooSoon = false);
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) => _tooSoon = _justShown?.isActive ?? false,
+        onPointerUp: _released,
+        onPointerCancel: _released,
+        child: PluginBlocksView(
+          blocks: widget.blocks,
+          busy: widget.busy,
+          onAction: (action, {text}) async {
+            if (!_tooSoon) await widget.onAction(action, text: text);
+          },
+        ),
+      );
 }

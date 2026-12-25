@@ -136,7 +136,7 @@ App 默认连云端 `https://mysecretary.curryxu.com/api`，连本机后端要�
 cd web && npm ci && npm run dev
 ```
 
-打开终端里打印的地址；`/api` 请求由 Vite 代理到 `localhost:3000`。检查：`npm run lint`、`npm test`、`npm run build`。
+打开终端里打印的地址；`/api` 请求由 Vite 代理到 `localhost:3000`。从这里连接第三方账号时，授权完会回到 `localhost:3000/plugins/…`，后端没有打包好的网页时这里是 404，但连接已经成功，回开发页面刷新即可。检查：`npm run lint`、`npm test`、`npm run build`。
 
 ## 4. 打包自己的 Android 安装包
 

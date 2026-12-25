@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
-import { ChartBlock } from '../types';
+import { ChartBlock } from './types';
 
 // 插件卡片里的图，样子和手机端的 plugin_chart_view.dart 一致：宽度跟着卡片，字号、线宽和高度不变
 const WIDTH = 300, HEIGHT = 140, FOOT = 20, LEFT = 8, DOT = 4.5, GAP = 4, HEAD = 20;

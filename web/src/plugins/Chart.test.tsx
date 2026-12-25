@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { setLang } from '../i18n';
-import { ChartBlock } from '../types';
+import { ChartBlock } from './types';
 import { Chart } from './Chart';
 import { checkin, water, weight } from './chart.fixtures';
 

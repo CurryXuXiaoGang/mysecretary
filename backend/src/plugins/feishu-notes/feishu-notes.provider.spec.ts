@@ -659,6 +659,92 @@ describe('FeishuNotesProvider: 聊天笔记卡片的 copy_text', () => {
   });
 });
 
+// ── 在飞书里直接改过、超过允许长度的笔记 ─────────────────────────────────
+
+describe.each([
+  { name: 'search_notes', args: { keyword: '合同' } },
+  { name: 'recent_notes', args: {} },
+])('FeishuNotesProvider: $name 遇到超过允许长度的笔记', ({ name, args }) => {
+  async function invokeWith(over: Partial<FeishuNote>) {
+    const notes = [{ ...fakeNote, ...over }, fakeNote];
+    const client = makeClient();
+    vi.mocked(client.searchNotes).mockResolvedValue(notes);
+    vi.mocked(client.recentNotes).mockResolvedValue(notes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities.find((c) => c.name === name)!.invoke(makeCtx(), args);
+    const list = validateChatCard(card).blocks.find((b) => b.type === 'card_list');
+    return { items: list?.type === 'card_list' ? list.items : [], results: (result as { notes: Array<Record<string, unknown>> }).notes };
+  }
+
+  it('标题 100 字、8 个标签、标签 25 字：卡片合格，只在卡片上截短；交给模型的结果是原样', async () => {
+    const title = '一二三四五六七八九十'.repeat(10);
+    const tags = ['标'.repeat(25), '二', '三', '四', '五', '六', '七', '八'];
+    const { items, results } = await invokeWith({ title, tags });
+    expect(items[0]).toMatchObject({ title: title.slice(0, 80), tags: ['标'.repeat(20), '二', '三', '四', '五'] });
+    expect(items[1]).toMatchObject({ title: fakeNote.title, tags: fakeNote.tags });
+    expect(results[0]).toMatchObject({ title, tags });
+  });
+
+  // 半个 emoji 存不进 jsonb，带着卡片的那条聊天消息会存失败
+  it('截到的地方正好是一个 emoji：整个不要，不留半个', async () => {
+    const { items } = await invokeWith({ title: `${'题'.repeat(79)}💧`, tags: [`${'标'.repeat(19)}💧`], content: `${'字'.repeat(199)}💧` });
+    expect(items[0]).toMatchObject({ title: '题'.repeat(79), tags: ['标'.repeat(19)], body: '字'.repeat(199) });
+    const { items: [long] } = await invokeWith({ content: `${'字'.repeat(1999)}💧` });
+    expect(long.copy_text).toBe('字'.repeat(1999));
+  });
+});
+
+// ── 聊天卡片上的记录时间 ─────────────────────────────────────────────────
+
+describe.each([
+  { name: 'search_notes', args: { keyword: '合同' } },
+  { name: 'recent_notes', args: {} },
+])('FeishuNotesProvider: $name 的卡片写用户时区的记录时间', ({ name, args }) => {
+  it.each([
+    { language: 'zh', timezone: 'Asia/Shanghai', utc: '2026-12-20T01:30:00.000Z', meta: '12月20日 09:30' },
+    { language: 'en', timezone: 'Asia/Shanghai', utc: '2026-12-20T01:30:00.000Z', meta: 'Dec 20 09:30' },
+    // UTC 还是 19 日，上海已经是 20 日凌晨
+    { language: 'zh', timezone: 'Asia/Shanghai', utc: '2026-12-19T16:30:00.000Z', meta: '12月20日 00:30' },
+    { language: 'en', timezone: 'Asia/Shanghai', utc: '2026-12-19T16:30:00.000Z', meta: 'Dec 20 00:30' },
+    // UTC 已经是 20 日，纽约还是 19 日晚上
+    { language: 'zh', timezone: 'America/New_York', utc: '2026-12-20T02:05:00.000Z', meta: '12月19日 21:05' },
+    { language: 'en', timezone: 'America/New_York', utc: '2026-12-20T02:05:00.000Z', meta: 'Dec 19 21:05' },
+  ] as const)('$timezone $language：$utc → $meta，交给模型的仍是 UTC 时间', async ({ language, timezone, utc, meta }) => {
+    const notes = [{ ...fakeNote, recordedAt: new Date(utc) }];
+    const client = makeClient();
+    vi.mocked(client.searchNotes).mockResolvedValue(notes);
+    vi.mocked(client.recentNotes).mockResolvedValue(notes);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities.find((c) => c.name === name)!.invoke(makeCtx({ language, timezone }), args);
+    expect(validateChatCard(card).blocks[0]).toMatchObject({ type: 'card_list', items: [{ meta }] });
+    expect(result).toMatchObject({ notes: [{ recordedAt: utc }] });
+  });
+});
+
+describe('FeishuNotesProvider: 聊天卡片上的记录时间', () => {
+  // 看最近的笔记不会列出没有时间的，只有搜索会
+  it('搜到没有记录时间的笔记：卡片没有 meta，交给模型的是 null', async () => {
+    const client = makeClient();
+    vi.mocked(client.searchNotes).mockResolvedValue([{ ...fakeNote, recordedAt: null }]);
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
+    const [list] = validateChatCard(card).blocks;
+    expect(list.type === 'card_list' && list.items[0]).not.toHaveProperty('meta');
+    expect(result).toMatchObject({ notes: [{ recordedAt: null }] });
+  });
+
+  it.each(['zh', 'en'] as const)('哪张聊天卡片里都没有 2026-12-20T01:30 这样的时间（%s）', async (language) => {
+    const args: Record<string, Record<string, unknown>> = {
+      add_note: { content: '买牛奶' }, search_notes: { keyword: '合同' }, recent_notes: {},
+    };
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    for (const capability of provider.capabilities) {
+      const { card } = await capability.invoke(makeCtx({ language }), args[capability.name]);
+      expect(JSON.stringify(validateChatCard(card)), capability.name).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
+    }
+  });
+});
+
 // ── 记一条之后的确认卡片带全文 ───────────────────────────────────────────
 
 describe('FeishuNotesProvider: add_note 确认卡片的 copy_text', () => {
@@ -697,5 +783,42 @@ describe('FeishuNotesProvider: add_note 确认卡片的 copy_text', () => {
   it('交给模型的返回结果里没有全文字段', async () => {
     const { result } = await invokeAddNote({ content: '字'.repeat(300) });
     expect(JSON.stringify(result)).not.toContain('copy_text');
+  });
+});
+
+describe('FeishuNotesProvider: add_note 截短的位置正好是一个 emoji，整个不要，不留半个', () => {
+  async function invokeAddNote(args: Record<string, unknown>, ctx: Partial<PluginUserContext> = {}) {
+    const client = makeClient();
+    const provider = new FeishuNotesProvider(client, makeTargets(), allowedCfg);
+    const { result, card } = await provider.capabilities[0].invoke(makeCtx(ctx), args);
+    // 半个 emoji 在 JSON 里是 \ud83d 这样的转义，jsonb 不收：带着卡片的那条回复就存不进聊天记录
+    expect(JSON.stringify({ result, card })).not.toMatch(/\\ud[89a-f]/i);
+    const { title: cardTitle, blocks } = validateChatCard(card);
+    const [item] = blocks.flatMap((b) => (b.type === 'card_list' ? b.items : []));
+    return { written: vi.mocked(client.addNote).mock.calls[0][2], result, cardTitle, item };
+  }
+
+  it('正文第 100 个字的位置：卡片正文到第 99 个字，写进飞书的和供复制的都是全文', async () => {
+    const content = `${'字'.repeat(99)}💧后面还有字`;
+    const { written, item } = await invokeAddNote({ content, title: '标题' });
+    expect(item.body).toBe('字'.repeat(99));
+    expect(item.copy_text).toBe(content);
+    expect(written.content).toBe(content);
+  });
+
+  it.each([
+    { isTestAccount: false, prefix: '' },
+    { isTestAccount: true, prefix: '【测试账户添加】' },
+  ])('没给标题，内容第 20 个字的位置：飞书、结果和卡片里的标题都是前 19 个字，前缀照旧（测试账户：$isTestAccount）', async ({ isTestAccount, prefix }) => {
+    const { written, result, cardTitle, item } = await invokeAddNote({ content: `${'字'.repeat(19)}💧后面还有字` }, { isTestAccount });
+    const title = `${prefix}${'字'.repeat(19)}`;
+    expect([written.title, result.title, cardTitle, item.title]).toEqual([title, title, title, title]);
+  });
+
+  it('标题第 80 个字的位置：卡片上到第 79 个字，写进飞书的是原样', async () => {
+    const title = `${'题'.repeat(79)}💧`;
+    const { written, cardTitle, item } = await invokeAddNote({ content: '内容', title });
+    expect([cardTitle, item.title]).toEqual(['题'.repeat(79), '题'.repeat(79)]);
+    expect(written.title).toBe(title);
   });
 });

@@ -134,6 +134,10 @@ export const MESSAGES = {
     zh: '飞书连接已失效，请重新连接',
     en: 'Your Feishu connection has expired. Please reconnect.',
   },
+  'plugin.feishuNotes.notSavedCopy': {
+    zh: '这条笔记还没记下。先复制下面的文字，重新连接飞书后再粘贴进来',
+    en: "This note wasn't saved. Copy the text below, reconnect Feishu, then paste it in again.",
+  },
   'plugin.feishuNotes.connectButton': { zh: '连接飞书', en: 'Connect Feishu' },
   'plugin.feishuNotes.openInFeishu': { zh: '在飞书打开', en: 'Open in Feishu' },
   'plugin.feishuNotes.earlier': { zh: '更早', en: 'Earlier' },
@@ -148,6 +152,10 @@ export const MESSAGES = {
   'plugin.feishuNotes.unavailable': {
     zh: '飞书暂时不可用，请稍后再试',
     en: 'Feishu is temporarily unavailable. Please try again later.',
+  },
+  'plugin.feishuNotes.savedListFailed': {
+    zh: '已经记到飞书了，只是最近的笔记没取到，稍后再打开看',
+    en: "Saved to Feishu. Your recent notes couldn't be loaded, so check back later.",
   },
   'plugin.feishuNotes.noSearchResults': { zh: '没有找到相关的笔记', en: 'No matching notes found.' },
   'plugin.feishuNotes.noRecentNotes': {

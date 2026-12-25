@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
+import { tokens, tokenSubject } from './api';
 import { setLang } from './i18n';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -185,6 +185,15 @@ describe('复制', () => {
     // 三个：两张有内容的卡片和提示条
     expect(screen.getAllByRole('button', { name: '复制' })).toHaveLength(3);
   });
+  it('插件写好的周报：「复制」不随悬停隐藏，复制的是整份', async () => {
+    const report = `本周完成\n${'· 登录和注册\n'.repeat(100)}下周计划`;
+    history = [message('s1', 2, '写好了', { pluginCards: [card('u-7', [{ type: 'text', text: report, copyable: true }])] })];
+    await openChat();
+    const copy = copyIn(screen.getByText(/本周完成/).closest('.copyable')!);
+    expect(copy.closest('.copybox')!.classList.contains('always')).toBe(true);
+    await click(copy);
+    expect(writeText).toHaveBeenLastCalledWith(report);
+  });
   it('备注复制整段原文；没有备注不显示备注区', async () => {
     await open('/task/7');
     const section = screen.getByText('备注').closest('.copyable')!;
@@ -194,5 +203,148 @@ describe('复制', () => {
     notes = null;
     await open('/task/7');
     expect(screen.queryByText('备注')).toBeNull();
+  });
+});
+
+describe('聊天里的插件卡片和每日卡片', () => {
+  const plugin = {
+    id: 'ai-news', name: '每日AI新闻', intro: '', icon: { glyph: '智', color: '#3B82F6' }, needsAccount: false, hasDailyCard: true, installed: true,
+    serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false, description: '', dataLocation: '', willDo: [], cannotDo: [],
+  };
+  // 插件接口：没安装时页面返回 403
+  const shelf = (installed: boolean) => (url: string) => {
+    if (url === '/api/plugins/ai-news') return Promise.resolve(json({ ...plugin, installed }));
+    if (url !== '/api/plugins/ai-news/page') return undefined;
+    return Promise.resolve(installed ? json({ title: '今日 AI 新闻', blocks: [] }) : json({ message: '请先安装这个插件' }, 403));
+  };
+  // 屏幕上有哪些每日卡片：插件名加标签
+  const shown = (tab: Pick<typeof screen, 'queryAllByText'> = screen) => tab.queryAllByText('每日卡片').map((x) => x.parentElement!.textContent);
+  beforeEach(() => { history = [message('s1', 2, '看下面', { pluginCards: [card('ai-news', [{ type: 'text', text: '新模型发布' }])] })]; });
+
+  it('「打开插件」进插件自己的页面，返回还是聊天', async () => {
+    intercept = shelf(true);
+    await openChat();
+    await click(link('打开插件'));
+    expect(path()).toBe('/plugin/ai-news');
+    expect(screen.getByRole('heading', { name: '今日 AI 新闻' })).toBeTruthy();
+    await click(button('返回'));
+    expect(screen.getByText('新模型发布')).toBeTruthy();
+  });
+  it('插件已经卸载：卡片还在，「打开插件」到它的详情页', async () => {
+    intercept = shelf(false);
+    await openChat();
+    expect(screen.getByText('新模型发布')).toBeTruthy();
+    await click(link('打开插件'));
+    expect(path()).toBe('/plugins/ai-news');
+    expect(button('安装')).toBeTruthy();
+  });
+  it('看过自己的每日卡片后切到测试账户：换成测试账户的；切回来，当天不再显示', async () => {
+    intercept = (url) => {
+      const id = tokenSubject()!;
+      if (url === '/api/users/me') return Promise.resolve(json({ ...user, id, canUseTestAccount: id === 'u1', isTestAccount: id === 't1' }));
+      if (url === '/api/test-account/switch') return Promise.resolve(json({ accessToken: jwt('t1'), refreshToken: 'tr' }));
+      return url === '/api/plugins/daily-cards' ? Promise.resolve(json([card(`${id} 的插件`, [])])) : undefined;
+    };
+    await openChat();
+    expect(shown()).toEqual(['u1 的插件每日卡片']);
+    await click(link('阿明'));
+    await click(button('切换到测试账户'));
+    expect(shown()).toEqual(['t1 的插件每日卡片']);
+    await click(button('切回我的账户'));
+    expect(shown()).toEqual([]);
+  });
+
+  describe('每日卡片显示出来才算显示过', () => {
+    let arrive: () => Promise<void>; // 让取卡片的请求返回。之后再取的马上返回
+    let fails: boolean;
+    const turnTo = (state: DocumentVisibilityState) => act(async () => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    // 取到时用户不在聊天前：怎么离开，怎么回来
+    const ways: [string, () => Promise<void>, () => Promise<void>][] = [
+      ['在设置页', () => click(link('阿明')), () => click(link('返回'))],
+      ['在设置页切走又切回来', async () => { await click(link('阿明')); await turnTo('hidden'); await turnTo('visible'); }, () => click(link('返回'))],
+      ['在看日历', () => click(button('日历')), () => click(button('聊天'))],
+      ['切到了别的浏览器标签页', () => turnTo('hidden'), () => turnTo('visible')],
+    ];
+    const reopen = async () => { cleanup(); vi.restoreAllMocks(); await openChat(); }; // 关掉标签页，过一会儿再打开
+    const tab = async () => {
+      const view = within(render(<MemoryRouter><App /></MemoryRouter>).container);
+      await flush();
+      await click(view.getByRole('button', { name: '聊天' }));
+      return view;
+    };
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 24, 8));
+      const slow = defer();
+      arrive = async () => { await act(async () => slow.resolve(json(null))); await flush(); };
+      fails = false;
+      intercept = (url) => (url !== '/api/plugins/daily-cards' ? undefined
+        : slow.promise.then(() => (fails ? fail() : json([card(`${new Date().getDate()} 日的新闻`, [])]))));
+    });
+    afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+    it.each(ways)('取到时用户%s，没回来就关掉了：不算，下次打开还能看到', async (_, leave) => {
+      await openChat();
+      await leave();
+      await arrive();
+      await reopen();
+      expect(shown()).toEqual(['24 日的新闻每日卡片']);
+    });
+    it.each(ways)('取到时用户%s，回来看得到；再来回、重新打开都不会多出来', async (_, leave, back) => {
+      await openChat();
+      await leave();
+      await arrive();
+      await back();
+      expect(shown()).toEqual(['24 日的新闻每日卡片']);
+      await leave();
+      await back();
+      expect(shown()).toEqual(['24 日的新闻每日卡片']);
+      await reopen();
+      expect(shown()).toEqual([]);
+    });
+    it('标签页开着过夜，昨天的卡片还在：再回主页，今天的照样出现，而且只有一次', async () => {
+      await openChat();
+      await arrive();
+      vi.setSystemTime(new Date(2026, 11, 25, 8));
+      await click(link('阿明'));
+      await click(link('返回'));
+      expect(shown()).toEqual(['24 日的新闻每日卡片', '25 日的新闻每日卡片']);
+      await reopen();
+      expect(shown()).toEqual([]);
+    });
+    it('昨天取到时用户不在、今天才回来：出现的是今天的', async () => {
+      await openChat();
+      await click(link('阿明'));
+      await arrive();
+      vi.setSystemTime(new Date(2026, 11, 25, 8));
+      await click(link('返回'));
+      expect(shown()).toEqual(['25 日的新闻每日卡片']);
+    });
+    it('两个标签页同时打开：只有一个显示', async () => {
+      const tabs = [await tab(), await tab()];
+      await arrive();
+      expect(tabs.flatMap((x) => shown(x))).toEqual(['24 日的新闻每日卡片']);
+    });
+    it('取到时这个标签页在设置页，另一个标签页显示过了：回来不再显示', async () => {
+      const here = await tab();
+      await click(here.getByRole('link', { name: '阿明' }));
+      await arrive();
+      expect(shown(await tab())).toEqual(['24 日的新闻每日卡片']);
+      await click(here.getByRole('link', { name: '返回' }));
+      expect(shown(here)).toEqual([]);
+    });
+    it('卡片还在等着，又取了一次没取到：等着的那张不丢', async () => {
+      await openChat();
+      await click(button('日历'));
+      await arrive();
+      fails = true;
+      await click(link('阿明'));
+      await click(link('返回'));
+      await click(button('聊天'));
+      expect(shown()).toEqual(['24 日的新闻每日卡片']);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { ChartBlock } from '../types';
+import { ChartBlock } from './types';
 
 const points = (from: string, values: (number | null)[]) => values.flatMap((value, i) =>
   (value === null ? [] : [{ day: new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10), value }]));

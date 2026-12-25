@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { tokens } from '../api';
 import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
+import { Chat } from './Chat';
 import { readSse } from './sse';
 import { pickGreeting } from './greeting';
 import { ChatProvider, useChat } from './store';
@@ -61,10 +64,30 @@ describe('mergeLatest', () => {
     expect(order([rec('local_1', 'q', 60)], [old], true)).toEqual(['s0', 'local_1']);
     expect(order([rec('local_1', 'q', 62)], [rec('s2', 'q', 60)], true)).toEqual(['s2']);
   });
+
+  describe('每日卡片上面的问题，回答晚到', () => {
+    const q = rec('s2', 'q', 1);
+    const a = rec('s3', 'a', 3, 2);
+    const card: Message = { ...rec('local_card', '', 2, 2), isDailyCard: true };
+    it('卡片让到回答后面，问题是刚存进去的也一样', () => {
+      expect(order([s1, q, card], [s1, q, a])).toEqual(['s1', 's2', 's3', 'local_card']);
+      expect(order([s1, rec('local_1', 'q', 1), card], [s1, q, a])).toEqual(['s1', 's2', 's3', 'local_card']);
+    });
+    it('还是没有回答，或者后面又是一个问题：不动', () => {
+      expect(order([s1, q, card], [s1, q])).toEqual(['s1', 's2', 'local_card']);
+      expect(order([s1, q, card], [s1, q, rec('s4', 'q2', 4)])).toEqual(['s1', 's2', 'local_card', 's4']);
+    });
+    it('问候还在原来的位置；卡片之后没发出去的问题，还在卡片之后', () => {
+      const greeting: Message = { ...rec('local_hi', '早上好', 2, 2), isProactiveGreeting: true };
+      expect(order([s1, q, greeting, card, rec('local_2', '没发出去', 4)], [s1, q, a]))
+        .toEqual(['s1', 's2', 'local_hi', 's3', 'local_card', 'local_2']);
+      expect(order([s1, q, greeting, rec('local_2', '没发出去', 4)], [s1, q, a])).toEqual(['s1', 's2', 'local_hi', 'local_2', 's3']);
+    });
+  });
 });
 
 describe('聊天状态', () => {
-  const user = { morningGreetingTime: '07:00:00', nightSummaryTime: '21:00:00' } as User;
+  const user = { id: 'u1', morningGreetingTime: '07:00:00', nightSummaryTime: '21:00:00' } as User;
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const msg = (n: number, role: 1 | 2 = 2, content = `m${n}`): Message =>
     ({ id: `s${n}`, role, content, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString() });
@@ -74,6 +97,7 @@ describe('聊天状态', () => {
   let history: Message[];
   let balance: number;
   let reply: () => Response | Promise<Response>;
+  let daily: () => Response | Promise<Response>; // 取每日卡片的结果
   const fetchMock = vi.fn();
   const sends = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/chat/messages' && c[1].method === 'POST');
   // 服务端：保存问题和回复后返回 done
@@ -92,11 +116,13 @@ describe('聊天状态', () => {
     history = [];
     balance = 10;
     reply = () => sse({ type: 'done' });
+    daily = () => json([]);
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
       if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00' }] });
       if (url === '/api/auth/refresh') return json({ accessToken: 'new', refreshToken: 'r2' });
+      if (url === '/api/plugins/daily-cards') return daily();
       if (init.method === 'POST') return reply();
       const before = new URL(url, 'http://x').searchParams.get('before_id');
       const end = before ? history.findIndex((m) => m.id === before) : history.length;
@@ -104,7 +130,7 @@ describe('聊天状态', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
   });
-  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   const setup = () => renderHook(useChat, { wrapper: ChatProvider }).result;
   const contents = (chat: ReturnType<typeof setup>) => chat.current.messages.map((m) => m.content);
@@ -269,5 +295,215 @@ describe('聊天状态', () => {
     await act(() => chat.current.open(user));
     expect(count(chat)).toBe(1);
     expect(Object.keys(localStorage).filter((k) => k.startsWith('progress:'))).toEqual([]);
+  });
+
+  describe('每日卡片', () => {
+    // 聊天界面也画出来：用户看不到聊天时，卡片不会放进列表
+    const setup = () => renderHook(useChat, {
+      wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { hint: '' }), children)),
+    }).result;
+    const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+    const card = (id: string) => ({ pluginId: id, pluginName: id, card: { blocks: [{ type: 'text', text: id }] } });
+    const asked = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/plugins/daily-cards').length;
+    const list = (chat: ReturnType<typeof setup>) => chat.current.messages.map((m) =>
+      m.isDailyCard ? `卡片 ${m.pluginCards!.map((c) => c.pluginId)}` : m.isProactiveGreeting ? '问候' : m.content);
+    const flush = () => act(async () => { await new Promise((r) => setTimeout(r)); });
+    const open = async (chat: ReturnType<typeof setup>) => { await act(() => chat.current.open(user)); await flush(); };
+    const say = async (chat: ReturnType<typeof setup>, text: string) => { await act(async () => { void chat.current.send(text); }); await flush(); };
+    const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
+    const settle = async (slow: ReturnType<typeof defer>, res: Response) => { await act(async () => slow.resolve(res)); await flush(); };
+    // 打开主页，卡片还没取到
+    const waiting = async () => {
+      seed(1);
+      const slow = defer();
+      daily = () => slow.promise;
+      const chat = setup();
+      await open(chat);
+      expect(list(chat)).toEqual(['m1', '问候']);
+      return { chat, arrive: () => settle(slow, json([card('ai-news')])) };
+    };
+
+    it('问候之后每张卡片各一条，按服务端给的顺序；当天再打开、刷新都不再取，第二天又有', async () => {
+      seed(1);
+      daily = () => json([card('ai-news'), card('u-7')]);
+      const chat = setup();
+      await open(chat);
+      expect(list(chat)).toEqual(['m1', '问候', '卡片 ai-news', '卡片 u-7']);
+      await open(chat);
+      const reloaded = setup();
+      await open(reloaded);
+      expect(list(reloaded)).toEqual(['m1', '问候']);
+      expect(asked()).toBe(1);
+      vi.setSystemTime(new Date(2026, 11, 25, 8));
+      await open(reloaded);
+      expect(list(reloaded)).toEqual(['m1', '问候', '问候', '卡片 ai-news', '卡片 u-7']);
+      // 只读取，不触发生成
+      expect(fetchMock.mock.calls.every((c) => c[1].method === 'GET')).toBe(true);
+    });
+    it('不到问候的时间，也显示卡片', async () => {
+      vi.setSystemTime(new Date(2026, 11, 24, 6));
+      daily = () => json([card('ai-news')]);
+      const chat = setup();
+      await open(chat);
+      expect(list(chat)).toEqual(['卡片 ai-news']);
+    });
+    it('取的时候照常聊天', async () => {
+      const { chat, arrive } = await waiting();
+      reply = answer('你好', '在');
+      await say(chat, '你好');
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '在']);
+      await arrive();
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '在', '卡片 ai-news']);
+    });
+    it.each([
+      ['有文字', '在'],
+      ['没有文字、只带卡片', ''],
+    ])('正在回复时取到：等回复结束，排在回答后面（回答%s）', async (_, text) => {
+      const { chat, arrive } = await waiting();
+      const talk = defer();
+      reply = () => talk.promise;
+      await say(chat, '你好');
+      await arrive();
+      expect(list(chat)).toEqual(['m1', '问候', '你好']);
+      await settle(talk, answer('你好', text)());
+      expect(list(chat)).toEqual(['m1', '问候', '你好', text, '卡片 ai-news']);
+    });
+    it('回复还没结束，用户就切走了：回来时才显示，排在回答后面', async () => {
+      const turnTo = (state: DocumentVisibilityState) => act(() => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      const { chat, arrive } = await waiting();
+      const talk = defer();
+      reply = () => talk.promise;
+      await say(chat, '你好');
+      await arrive();
+      turnTo('hidden');
+      await settle(talk, answer('你好', '在')());
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '在']);
+      turnTo('visible');
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '在', '卡片 ai-news']);
+    });
+    it('回复失败也算结束', async () => {
+      const { chat, arrive } = await waiting();
+      const talk = defer();
+      reply = () => talk.promise;
+      await say(chat, '你好');
+      await arrive();
+      await settle(talk, sse({ type: 'error', message: '回复失败了' }));
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '卡片 ai-news']);
+      expect(chat.current.error).toBe('回复失败了');
+    });
+    it('等的时候又问了一句：等第二句也答完', async () => {
+      const { chat, arrive } = await waiting();
+      const [first, reread, second] = [defer(), defer(), defer()];
+      reply = () => (sends().length === 1 ? first.promise : second.promise);
+      await say(chat, '一');
+      await arrive();
+      const server = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init: RequestInit) =>
+        url.startsWith('/api/chat/messages?') ? reread.promise : server(url, init));
+      await settle(first, answer('一', '一的回答')());
+      await say(chat, '二'); // 第一句的记录还没重读完，已经能发下一句
+      fetchMock.mockImplementation(server);
+      await settle(reread, json(history));
+      expect(list(chat)).toEqual(['m1', '问候', '一', '一的回答', '二']);
+      await settle(second, answer('二', '二的回答')());
+      expect(list(chat)).toEqual(['m1', '问候', '一', '一的回答', '二', '二的回答', '卡片 ai-news']);
+    });
+    it('发消息之后还在原来的位置，只有一张', async () => {
+      seed(1);
+      daily = () => json([card('ai-news')]);
+      const chat = setup();
+      await open(chat);
+      for (const text of ['', '不客气']) { // 只带卡片的回答和每日卡片一样没有文字，不能顶替它
+        reply = answer('谢谢', text);
+        await say(chat, '谢谢');
+      }
+      expect(list(chat)).toEqual(['m1', '问候', '卡片 ai-news', '谢谢', '', '谢谢', '不客气']);
+    });
+    it('连着打开两次、离开又回来：只有一个请求，只显示一次', async () => {
+      const slow = defer();
+      daily = () => slow.promise;
+      const chat = setup();
+      await act(async () => { await Promise.all([chat.current.open(user), chat.current.open(user)]); });
+      await open(chat);
+      expect(asked()).toBe(1);
+      await settle(slow, json([card('ai-news')]));
+      expect(list(chat)).toEqual(['问候', '卡片 ai-news']);
+    });
+    it.each([
+      ['断网', () => Promise.reject(new TypeError('offline'))],
+      ['服务端出错', () => json({ message: '出错了' }, 500)],
+      ['一张都没有', () => json([])],
+    ])('%s：不提示，也不算显示过，下次打开再取', async (_, respond) => {
+      daily = respond;
+      const chat = setup();
+      await open(chat);
+      expect(list(chat)).toEqual(['问候']);
+      expect(chat.current.error).toBe('');
+      daily = () => json([card('ai-news')]);
+      await open(chat);
+      expect(list(chat)).toEqual(['问候', '卡片 ai-news']);
+    });
+    it('聊天记录没取到：不取卡片', async () => {
+      const chat = setup();
+      fetchMock.mockImplementationOnce(async () => json({ balance: 1 })).mockImplementationOnce(async () => json({}, 500));
+      await open(chat);
+      expect(asked()).toBe(0);
+    });
+    it('取的时候另一个标签页已经显示过：这边不再显示', async () => {
+      const { chat, arrive } = await waiting();
+      localStorage.setItem('dailyCards:u1', '2026-12-24');
+      await arrive();
+      expect(list(chat)).toEqual(['m1', '问候']);
+    });
+    it.each([
+      ['页面已经换掉', cleanup],
+      ['还没收到通知', () => tokens.save(jwt('u2'), 'r')],
+    ])('取的时候换了账户，%s：不显示；换回来再打开还能看到', async (_, leave) => {
+      tokens.save(jwt('u1'), 'r');
+      const { chat, arrive } = await waiting();
+      act(leave);
+      await arrive();
+      expect(list(chat)).toEqual(['m1', '问候']);
+      act(() => tokens.save(jwt('u1'), 'r'));
+      daily = () => json([card('ai-news')]);
+      const back = setup();
+      await open(back);
+      expect(list(back)).toEqual(['m1', '问候', '卡片 ai-news']);
+    });
+    it('令牌已经是另一个账户的：不拿它去取', async () => {
+      tokens.save(jwt('u2'), 'r');
+      const chat = setup();
+      await open(chat);
+      expect(asked()).toBe(0);
+    });
+    it.each([
+      ['已经取到、在等回复结束', true],
+      ['还没取到', false],
+    ])('聊天里清空了测试数据，卡片%s：不显示；重新装上插件再打开还能看到', async (_, arrived) => {
+      const { chat, arrive } = await waiting();
+      const talk = defer();
+      reply = () => talk.promise;
+      await say(chat, '清理数据');
+      if (arrived) await arrive();
+      history = [msg(2, 2, '清空了')];
+      await settle(talk, sse({ type: 'tool_result', tool: 'reset_test_account' }, { type: 'done' }));
+      if (!arrived) await arrive();
+      expect(list(chat)).toEqual(['清空了']);
+      daily = () => json([card('u-7')]);
+      await open(chat);
+      expect(list(chat)).toEqual(['清空了', '卡片 u-7']);
+    });
+    it('零点前打开、零点后才显示：算第二天的', async () => {
+      vi.setSystemTime(new Date(2026, 11, 24, 23, 59));
+      const { chat, arrive } = await waiting();
+      vi.setSystemTime(new Date(2026, 11, 25, 0, 1));
+      await arrive();
+      expect(list(chat)).toEqual(['m1', '问候', '卡片 ai-news']);
+      await open(chat);
+      expect(asked()).toBe(1);
+    });
   });
 });

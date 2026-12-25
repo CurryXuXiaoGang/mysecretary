@@ -10,6 +10,10 @@ import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError } fro
 import { audienceOf, type ConnectionStatus, type AccessHandle, type TokenSet, type PluginProvider, type PluginUserContext } from './plugin.types';
 import type { Language } from '../i18n/language';
 
+/** 网页版发起的授权，标识带这个前缀：结束后跳回网页，不是停在「回到 App」的页面。
+ *  写在标识里而不是表里：链接失效时表里已经没有这一行，仍要知道该回哪里 */
+export const WEB_STATE_PREFIX = 'w.';
+
 /** Generates a PKCE pair per RFC 7636 S256. */
 export function createPkcePair(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString('base64url');   // 43 chars — within [43, 128]
@@ -49,14 +53,14 @@ export class PluginConnectionService {
     return result;
   }
 
-  async start(user: User, pluginId: string): Promise<{ authorizeUrl: string }> {
+  async start(user: User, pluginId: string, client?: 'web'): Promise<{ authorizeUrl: string }> {
     const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);
     if (!provider.account) throw new PluginNotFoundError();
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
 
-    const state = randomBytes(32).toString('base64url');
+    const state = `${client === 'web' ? WEB_STATE_PREFIX : ''}${randomBytes(32).toString('base64url')}`;
     const { verifier, challenge } = createPkcePair();
     const redirectUri = this.config.get<string>('plugins.oauth_redirect_url') ?? '';
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);   // 10 minutes
