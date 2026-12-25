@@ -15,7 +15,7 @@ flowchart LR
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
   API -- "联网搜索（可选）" --> Search["Tavily"]
   API -- "语音转写" --> Transcribe["Amazon Transcribe"]
-  API -- "验证码邮件" --> SES["AWS SES"]
+  API -- "取公钥校验令牌" --> Login["curryxu.com 登录服务"]
   API -- "读新闻数据（只读）" --> S3["S3（ai-daily 桶）"]
   App -- "拉起支付" --> Alipay["支付宝"]
   Alipay -- "异步通知" --> ALB
@@ -28,7 +28,7 @@ flowchart LR
 | 后端 `backend/` | NestJS + TypeScript，TypeORM + PostgreSQL；LangChain.js 做工具调用，LangGraph.js 做夜间排期；SSE 流式回复，WebSocket 做语音转写；测试用 vitest |
 | 前端 `frontend/` | Flutter（Android 和 iOS 同一套代码），Riverpod 管状态，go_router 管路由，dio 做网络，flutter_secure_storage 存令牌，flutter_local_notifications 发本地通知 |
 | 网页 `web/` | React + TypeScript，React Router，Vite 构建，Vitest 测试；打包产物随后端镜像发布 |
-| 云端 `deploy/` | AWS 新加坡区域；ECS Fargate（ARM64）、ALB、RDS PostgreSQL、ECR、Secrets Manager、SES、CloudFormation；另只读一个新闻数据的 S3 桶 |
+| 云端 `deploy/` | AWS 新加坡区域；ECS Fargate（ARM64）、ALB、RDS PostgreSQL、ECR、Secrets Manager、CloudFormation；另只读一个新闻数据的 S3 桶 |
 | 流水线 `.github/workflows/` | GitHub Actions，OIDC 取 AWS 权限 |
 
 README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶四处，以本图为准。
@@ -39,20 +39,18 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 | 模块 | 职责 | 路由前缀 | 依赖的模块 |
 |---|---|---|---|
-| `auth` | 验证码、注册、登录、刷新、重置密码、限流、JWT 校验；登录响应带测试账户标记 | `/auth` | `billing`、`email`、`test-account`（只读名单） |
-| `users` | 个人资料与设置、习惯文本、账号注销与数据清除；`/users/me` 带测试账户标记，测试账户不能注销 | `/users` | `test-account`（只读名单） |
+| `session` | 只用公钥校验登录服务签发的访问令牌（守卫和语音握手共用）、第一次访问时建资料并赠点、测试账户请求头 | 无 | `billing`、`test-account`（只读名单） |
+| `users` | 个人资料与设置、习惯文本、注销时的数据清除；接收登录服务的注销通知 | `/users`、`/internal/account-events` | `test-account`（只读名单） |
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account` |
 | `tasks` | 四级任务查询、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款；Apple IAP 验证 | `/billing` | - |
 | `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
-| `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `auth`、`billing`；清空时用 `users` 的个人数据表清单 |
-| `legal` | 协议版本、同意记录；启动时灌入协议文本 | `/legal` | `users` |
+| `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
-| `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `auth` |
+| `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `session` |
 | `search` | 封装 Tavily，没配密钥时关闭 | 无 | - |
-| `email` | 发邮件抽象，按配置选 SES 或 mock | 无 | - |
 | `health` | `GET /health`，不依赖数据库和外部服务 | `/health`（在全局前缀之外） | - |
 
 `common/`（鉴权守卫、装饰器、日期和错误工具）和 `i18n/`（面向用户的中英文文案）不是 Nest 模块，是被各模块直接引用的共享代码。`robot`、`arm`、`camera` 有模块文件，但没有被 `AppModule` 或任何运行中的模块引入，`backend/src/startup-without-zeromq.spec.ts` 保证应用启动时不会加载 zeromq（`chat/robot-tools`）。
@@ -80,14 +78,14 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 红线 | 现状出处 |
 |---|---|
 | 所有接口在 `/api` 前缀下，只有 `/health` 在根路径 | `backend/src/app.setup.ts` 的 `setGlobalPrefix('api', { exclude: ['health'] })` |
-| 默认全部接口要登录，只有标了 `@Public()` 的才豁免；豁免清单见 `auth/session-guard`，目前是登录注册相关、协议文本、支付宝通知、健康检查 | `backend/src/app.module.ts` 把 `JwtAuthGuard` 注册为全局 `APP_GUARD`；每一处 `@Public()` 都在规格白名单里，白名单里的每条也都有 `@Public()` |
+| 默认全部接口要登录，只有标了 `@Public()` 的才豁免：支付宝通知、插件授权回调、账号注销通知（另认事件令牌）、健康检查。秘书只用公钥校验令牌，没有签发能力，库里不放密码和邮箱 | `backend/src/app.module.ts` 的全局 `APP_GUARD`；`backend/src/session/token-verifier.ts`；`auth/session-guard` |
 | 所有按用户的数据查询必须带 `user_id`，不得越权。现存一处例外：iOS 内购的幂等键查询按幂等键找订单、不带 `user_id`（`billing.service.ts`，该路径目前对外不可用）；新代码不得照此处理 | `task/hierarchy`、`auth/session-guard`；上面一处是现状 |
 | 点数以「毫点」整数存储；入账和扣点用数据库条件更新保证恰好一次 | 回复扣点 `billing/credit.service.ts` 的 `consume`，搜索扣点 `chargeSearch`，订单入账 `billing/alipay/alipay-orders.service.ts` 的条件更新 |
 | 不依赖 Redis | `backend/src` 没有任何 `ioredis` 的 import；`package.json` 里的 `ioredis` 依赖和 `config.example.yaml` 的 `redis` 段是遗留，没有代码使用 |
 | 应用不在生产环境自动改表结构；改表用 `backend/migrations/` 下可重复执行的 SQL，合并后由流水线执行新增的文件 | `backend/src/app.module.ts` 里 `synchronize` 只在 `app.env` 不是 `production` 时开启；`.github/workflows/deploy-backend.yml` 的 `migrate` 任务 |
 | 密钥、私钥不进仓库和镜像：配置在 `backend/config.yaml`（不提交，只提交 `config.example.yaml`），云端从 Secrets Manager 取；代码里没有打印密钥的日志调用，进入 Issue 的内容先脱敏 | `.gitignore`、`.dockerignore`；`deploy/cfn/app.yaml`；`ops/error-triage` |
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
-| 网页的令牌存在 `localStorage`，因此 CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/web-static.ts` 的 `CSP`；`web/src/api.ts` |
+| 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求要求 `Origin` 是秘书自己；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/guards/jwt-auth.guard.ts`、`backend/src/web-static.ts`；`web/src/api.ts` |
 | 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
 
 ## 4. 关键决策
@@ -100,15 +98,13 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 网页由现有后端容器提供，不单独走 S3 和 CloudFront | `backend/src/web-static.ts`、`backend/Dockerfile`；变更 `add-web-app-core` 的 design D2：「放弃 S3 + CloudFront：要改 DNS 和证书，登录限流依赖的「只有 ALB 一跳」也得改。」 |
 | 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |
 | 点数扣减用一条带条件的 UPDATE | `billing/credit.service.ts` | "This eliminates the need for SELECT-then-UPDATE and is safe under concurrent requests because PostgreSQL row-level locking serializes competing updates to the same row."（`changes/archive/2026-09-12-charging-by-token/design.md` D2） |
-| 验证码存数据库，不引入 Redis | `auth/verification-code.service.ts`；`auth/verification-code` | 「当前没有任何 Redis 接线，树莓派部署也未必有 Redis；为一个 6 位码引入新的运行时依赖不值得，且用 SQL 数行比维护多套 Redis key 更直观。」（`changes/archive/2026-12-01-email-password-login/design.md`） |
 | 联网搜索是可选能力，没配密钥就关闭 | `search/search.service.ts` 的 `isEnabled()`；`chat/web-search` | 「没配置密钥时对现有行为零影响，方便分步上线和随时关闭。」（`changes/archive/2026-12-20-add-web-search/design.md`） |
 | 云端用 CloudFormation，拆成 `base` 和 `app` 两个栈 | `deploy/cfn/`；`deploy/aws-hosting` | 「CloudFormation 本身就是幂等的，没变化就什么都不做。」「服务要等镜像才能起来，而镜像仓库在同一个栈里创建，会造成先后依赖；拆开后"建仓库 → 推镜像 → 建服务"顺理成章，也避免发版时 CloudFormation 去评估数据库。」（`changes/archive/2026-12-01-deploy-backend-to-aws/design.md`） |
 | 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
-| 测试账户是 `users` 表里带 `is_test` 的一行，没有邮箱和密码，不造假邮箱也不另建库 | `users.is_test` 和部分唯一索引 `uq_users_single_test_account`；`auth/test-account` | 「找回密码会往不存在的地址发信，也会让「没有邮箱的账户一律失效」这条规则看起来没变，实际靠假邮箱绕过去，更难读。」「要多一套连接和迁移，对一个人用的功能太重」（`changes/archive/2026-12-23-add-test-account/design.md` D1） |
+| 账号归独立的登录服务（curryxu 仓库），秘书的 `users` 只是资料表，编号取自访问令牌；协议文案和同意记录也在登录服务 | 变更 `split-login-service` | 「秘书只校验、不签发；秘书库里没有任何凭证和邮箱」（`changes/split-login-service/design.md`） |
+| 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入 | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
 | 「数据只留一天」做成整号清空，不做逐行过期 | `test-account/test-account.service.ts` 的 `reset`；`user/test-account-reset` | 「逐行按时间删，会让月、周计划比日任务先消失（它们更早创建），留下残缺的数据。」（`changes/archive/2026-12-23-add-test-account/design.md` D4） |
 | 清空时保留测试账户的飞书连接和笔记表位置 | 清空的表清单是 `PERSONAL_TABLES` 减去 `plugin_connections` 和 `plugin_feishu_notes_targets`；`user/test-account-reset` | 「每天要重新走一遍飞书授权，重连后因为表位置没了又会在作者的飞书里新建一张笔记表，旧表留在原地，每天多一张孤儿表。」（`changes/archive/2026-12-23-add-test-account/design.md` D5） |
-| 「我的」令牌另存在客户端本地，切回不联网 | `frontend/lib/services/api_service.dart` 的 `enterTestMode`、`leaveTestMode`；`user/test-account-mode` | 「所有读取令牌的地方（请求拦截器、语音 WebSocket、刷新）仍然只读 `access_token`、`refresh_token`，一处都不用改。」（`changes/archive/2026-12-23-add-test-account/design.md` D8） |
-| 网页同样另存「我的」令牌：放在 `localStorage`，切回不联网；续期被拒且存有自己的令牌时换回自己的账户 | `web/src/api.ts` 的 `enterTest`、`leaveTest`；`web/test-account` | 「放弃按标签页各用一个账户（sessionStorage）：关掉标签页就回不去，且两套续期逻辑更容易串号。」（`changes/archive/2026-12-25-add-web-app-account/design.md` D1） |
 | 测试模式用内存里的一个开关关掉系统日历同步和本地通知 | `frontend/lib/services/test_mode.dart`；`calendar_provider.dart`、`task_reminder_provider.dart` 里的三个出口；`user/test-account-mode` | 「三个出口是最小面：不改 `CalendarService` 和 `TaskReminderScheduler` 本身，也就不会影响它们的测试。」（`changes/archive/2026-12-23-add-test-account/design.md` D9） |
 | 测试账户能看到的插件、能不能新建自建插件，都按主人名单派生，不手填测试账户编号 | `plugins/plugin-registry.ts` 的 `availableTo(audience, isTestAccount)`、`plugins/recipes/user-plugins.service.ts` 的 `canCreate`；`plugin/test-account`、`plugin/builder`「谁能新建」 | 「编号要先建出账户才知道，要改线上配置、重启，一个环节出错就看不到插件；重建账户后编号还会变。」（`changes/archive/2026-12-23-add-test-account/design.md` D11） |
 
@@ -124,7 +120,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 |---|---|---|
 | DeepSeek 或 Claude | 聊天 Agent 和夜间排期（`chat/llm.service.ts`） | 选中的供应商没配密钥，启动失败 |
 | Tavily | 联网搜索（`search/`） | 可选，关闭，不向模型提供搜索工具 |
-| AWS SES | 验证码邮件（`email/`） | 开发可用 mock；生产环境用 mock 会被拒绝 |
+| curryxu.com 登录服务 | 校验访问令牌用的公钥、账号注销通知（`session/`） | 取不到公钥时接口返回 503 |
 | Amazon Transcribe | 语音转写（`voice/`） | 未核实 |
 | 支付宝 | 下单、验签、对账、退款（`billing/alipay/`） | 生产模式缺任何一项会启动失败；开发测试模式可不填 |
 | GitHub | 错误分诊和反馈同步，经 Lambda 调用，令牌在 Secrets Manager | 可选，反馈同步未配置时只存库 |

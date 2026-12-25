@@ -10,7 +10,7 @@ context: |
 
   技术栈：
     - 后端 backend/：NestJS + TypeScript、TypeORM + PostgreSQL、LangChain.js（工具调用）+ LangGraph.js（夜间批量）、
-      DeepSeek（默认）或 Claude（配置 llm.provider 切换）、AWS SES 发验证码邮件、alipay-sdk、SSE 流式回复、vitest 测试。
+      DeepSeek（默认）或 Claude（配置 llm.provider 切换）、账号和登录在 curryxu.com 的独立服务、alipay-sdk、SSE 流式回复、vitest 测试。
     - 前端 frontend/：Flutter（iOS 和 Android 同一套代码）、Riverpod 状态管理、go_router、dio、flutter_secure_storage 存令牌。
     - 云端 deploy/：AWS 新加坡区域，ECS Fargate + ALB + RDS，CloudFormation，域名 mysecretary.curryxu.com。
     - 界面：支持中文和英文，语言入口在「我的」页和登录页（见 user/language）；界面文案在 frontend/lib/l10n/ 的两份 ARB，后端面向用户的文案在 backend/src/i18n/messages.ts，新增文案中英文要一起写。底部三个标签（聊天、日历、我的）；样式集中在 frontend/lib/theme/app_theme.dart（颜色 AppColors、字号 AppText、圆角 AppRadius），
@@ -19,8 +19,8 @@ context: |
 
   约定：
     - 所有接口都在 /api 前缀下，只有 /health 在根路径（给负载均衡器检查用）。
-    - 默认全部接口要登录；只有登录注册相关、协议文本、健康检查、支付宝通知这几处用 @Public() 豁免。
-    - 登录、注册、发验证码、重置密码按客户端 IP 限流（每分钟 10 次）；博客服务器带服务密钥时按它转交的访客 IP 计数（见 auth/trusted-client-ip）。
+    - 默认全部接口要登录；只有健康检查、支付宝通知、插件授权回调、账号注销通知这几处用 @Public() 豁免。
+    - 秘书只用公钥校验登录服务的令牌，不签发、不存密码和邮箱；账号、协议、限流都在登录服务（curryxu 仓库）。
     - 所有按用户的数据查询都必须带 user_id，不得越权。
     - 点数以"毫点"整数存储（1 点 = 1000 毫点）；入账和扣点都用数据库条件更新保证恰好一次，不依赖 Redis。
     - 配置在 backend/config.yaml（不提交，只提交 config.example.yaml）；云端配置在 AWS Secrets Manager；密钥、私钥不进仓库、镜像或日志。
