@@ -32,7 +32,7 @@
 - [x] 5.4 App 收尾：各任务审查时攒下的小问题一起改。屏幕窄、字很大、刻度又很长时，头尾两个日期各自缩小、不叠在一起；系统开了粗体文字时，左边给刻度留的地方跟着变宽；量文字用的对象用完就释放；画图区变了也重画。补上审查指出测试拦不住的地方。验证：`flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart` 通过——宽 320、字放大一倍、刻度到 100000、31 根柱子时文字都在图里；同一页两张图，点第二张收起第一张的提示
 - [x] 5.5 整体审查提的几处一起改："看最近"的结果带上图上写的大字和说明，秘书说的和图对得上；能画图的插件这次没有图时写明没有；英文给一句现成的说法；App 读不出来的图跳过、不抛错；网页版竖着滑时横着抖了一下的不留提示，切到别的应用再回来不自己弹出最后一天。验证：`vitest run src/plugins/recipes src/chat/claim-guard.recipes.spec.ts` 通过——规格 `plugin/recipes`「问连续几天」「好几天没记再问」；`flutter test test/plugin_models_test.dart` 通过；`npx vitest run src/chat` 通过
 
-- [ ] 5.6 合进主线，把网页的插件页接上：主线多了第 3A 批（#123），网页有了自己的插件页，手机和网页收到新页面都会回到顶部。合并冲突；图的组件挪到 `web/src/plugins/`，插件页和聊天卡片共用；动作换来的页面在问用户一件事时留在原来的位置、滚到看得见，答完也留在原处；网页上的图和记录一样宽，「复制」不压住日期，点图不出现焦点框；规格 `plugin/page`、`web/plugins` 接着第 3A 批的改。验证：`flutter test test/plugin_page_test.dart test/plugin_page_connection_test.dart test/plugin_block_view_test.dart` 通过——规格 `plugin/page`「往下翻着点一条记录」；`npx vitest run src/pluginpage.test.tsx src/plugins src/chat` 通过——规格 `web/plugins`「删除自建插件的一条记录」「插件页上的图」「卡片里有图」；真的后端加真的浏览器，桌面宽、手机宽、测试模式各走一遍，对照 design.md [F4]、[F5]
+- [x] 5.6 合进主线，把网页的插件页接上：主线多了第 3A 批（#123），网页有了自己的插件页，手机和网页收到新页面都会回到顶部。合并冲突；图的组件挪到 `web/src/plugins/`，插件页和聊天卡片共用；动作换来的页面在问用户一件事时留在原来的位置、滚到看得见，答完也留在原处；网页上的图和记录一样宽，「复制」不压住日期，点图不出现焦点框；规格 `plugin/page`、`web/plugins` 接着第 3A 批的改。验证：`flutter test test/plugin_page_test.dart test/plugin_page_connection_test.dart test/plugin_block_view_test.dart` 通过——规格 `plugin/page`「往下翻着点一条记录」；`npx vitest run src/pluginpage.test.tsx src/plugins src/chat` 通过——规格 `web/plugins`「删除自建插件的一条记录」「插件页上的图」「卡片里有图」；真的后端加真的浏览器，桌面宽、手机宽、测试模式各走一遍，对照 design.md [F4]、[F5]
 
 ## 6. 整体验证与上线
 

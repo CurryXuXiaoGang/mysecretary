@@ -261,6 +261,13 @@ class PluginPageSpec {
 
   const PluginPageSpec({required this.title, required this.blocks});
 
+  /// 在问用户一件事，比如要不要删这条记录
+  bool get asks => Iterable<int>.generate(blocks.length).any((i) => isQuestion(blocks, i));
+
+  /// 第 i 块是不是一问的开头：提示条，紧跟着让用户选的按钮
+  static bool isQuestion(List<PluginBlock> blocks, int i) =>
+      blocks[i] is NoticeBlock && i + 1 < blocks.length && blocks[i + 1] is ButtonsBlock;
+
   factory PluginPageSpec.fromJson(Map<String, dynamic> json) => PluginPageSpec(
         title: json['title'] as String? ?? '',
         blocks: (json['blocks'] as List<dynamic>? ?? [])

@@ -117,5 +117,11 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
 // 插件页和聊天卡片共用。不传 onAction 时只能看：带动作的卡片是普通卡片，按钮、搜索、输入不画。
 // 积木之间的间距由外层定
 export function Blocks({ blocks, ...rest }: Props & { blocks: PluginBlock[] }) {
-  return blocks.map((block, i) => <Block key={i} block={block} {...rest} />);
+  const draw = (i: number) => <Block key={i} block={blocks[i]} {...rest} />;
+  // 提示条和紧跟着的按钮是在问用户一件事，合成一组，插件页好让整组都露出来
+  const asks = (i: number) => blocks[i]?.type === 'notice' && blocks[i + 1]?.type === 'buttons';
+  return blocks.map((_, i) => {
+    if (asks(i)) return <div key={i} className="question">{draw(i)}{draw(i + 1)}</div>;
+    return asks(i - 1) ? null : draw(i); // 上一块是提示条的，按钮已经画了
+  });
 }

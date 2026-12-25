@@ -89,7 +89,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}.plot .slide{touch-action:pan-y pinch-zoom} /* 横着滑留给图，竖着滑、捏合归页面 */
 .plot text{fill:var(--weak);font-size:11px;font-weight:500}.plot .day{fill:var(--text2)}
 .plot .rule{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
-.plot .cross{stroke:var(--weak)}.plot .dim{opacity:.6}.plot svg:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
+.plot .cross{stroke:var(--weak)}.plot .dim{opacity:.6}.plot svg:focus{outline:none}.plot svg:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
 .tip{position:absolute;display:flex;gap:6px;padding:3px 10px;border-radius:8px;font-size:12px;white-space:nowrap;pointer-events:none;background:var(--text);color:var(--background)}
 .plot .stroke,.plot .tick{fill:none;stroke:var(--primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.plot .tick{stroke:var(--on-primary)}
 /* 反馈和关于 */
@@ -139,13 +139,17 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .page .bar>a:last-child{flex:none;font-size:13px}
 .blocks{display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}
 .blocks>p{margin:0}.blocks>h3{margin:8px 0 0;font-size:13px;color:var(--text2)}
-.blocks>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
+.question{display:flex;flex-direction:column;gap:12px;scroll-margin:16px 0} /* 提示条和它的按钮；滚过来时离屏幕边留一点 */
+:is(.blocks,.question)>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
 @media (hover:hover){
   /* 平时藏着的不能放在文字后面：正好写满一行时会空出一行。浮在右下角，和卡片一样 */
-  .blocks>.copyable{position:relative}
-  .blocks>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
-  .blocks>.notice>.copybox:not(.always){right:8px;bottom:7px}
+  :is(.blocks,.question)>.copyable{position:relative}
+  :is(.blocks,.question)>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
+  :is(.blocks,.question)>.notice>.copybox:not(.always){right:8px;bottom:7px}
 }
+/* 图和手机一样铺满一行（聊天气泡的宽度跟着内容，那里还是 300）；右下角是最后一天的日期，「复制」放右上角 */
+.blocks>.chart{position:relative}.blocks>.chart>.plot{width:auto}
+.blocks>.chart>.copybox:not(.always){position:absolute;inset:0 0 auto auto;margin:0}
 .toasts{position:fixed;z-index:2;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
 .toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
 @media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}

@@ -28,10 +28,10 @@ class PluginBlocksView extends ConsumerWidget {
     Widget viewOf(PluginBlock b) => _PluginBlockView(block: b, onAction: onAction, busy: busy);
     final views = <Widget>[];
     for (var i = 0; i < blocks.length; i++) {
-      final next = i + 1 < blocks.length ? blocks[i + 1] : null;
-      if (blocks[i] is NoticeBlock && next is ButtonsBlock) {
+      if (PluginPageSpec.isQuestion(blocks, i)) {
+        final buttons = blocks[i + 1];
         // 换了一份页面就是新的一问；同一份页面重画（等结果时按钮变灰）不算
-        views.add(_Question(key: ObjectKey(next), children: [viewOf(blocks[i]), viewOf(next)]));
+        views.add(_Question(key: ObjectKey(buttons), children: [viewOf(blocks[i]), viewOf(buttons)]));
         i++;
       } else {
         views.add(viewOf(blocks[i]));
