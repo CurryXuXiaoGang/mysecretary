@@ -42,7 +42,7 @@ test.after(async () => {
 
 const run = (script, extraEnv = {}) =>
   spawnSync(process.execPath, [path.join(__dirname, script)], {
-    env: { PATH: process.env.PATH, USER: process.env.USER, NODE_PATH: path.join(backend, 'node_modules'), CONFIG_PATH: configPath, APP_ROOT: backend, ...extraEnv },
+    env: { PATH: process.env.PATH, USER: process.env.USER, NODE_PATH: path.join(backend, 'node_modules'), CONFIG_PATH: configPath, APP_ROOT: backend, EXPECTED_DB_NAME: dbName, ...extraEnv },
     encoding: 'utf8',
   });
 
@@ -99,4 +99,28 @@ test('run-sql: executes the given SQL and prints the result, and fails loudly on
   const empty = run('admin/run-sql.js');
   assert.equal(empty.status, 1);
   assert.match(empty.stderr, /SQL_BASE64/);
+});
+
+const tableNames = async () =>
+  (await query("select tablename from pg_tables where schemaname='public' order by 1")).rows.map((r) => r.tablename);
+
+test('db-init: tables but no users table (renamed or dropped) changes nothing', async (t) => {
+  if (!ready) return t.skip('no local postgres');
+  await query('alter table users rename to users_moved');
+  const before = await tableNames();
+
+  const r = run('db-init.js');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /已初始化.*跳过/);
+  assert.deepEqual(await tableNames(), before);
+});
+
+test('db-init: refuses a database that is not the app database, even when it is empty', async (t) => {
+  if (!ready) return t.skip('no local postgres');
+  await query('drop schema public cascade; create schema public');
+
+  const r = run('db-init.js', { EXPECTED_DB_NAME: '' });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /mysecretary/);
+  assert.deepEqual(await tableNames(), []);
 });

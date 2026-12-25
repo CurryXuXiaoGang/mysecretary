@@ -196,7 +196,7 @@ erDiagram
 | 环境 | 做法 |
 |---|---|
 | 本地开发（`app.env` 非 `production`） | TypeORM `synchronize: true`，启动时自动建表、改表 |
-| 云端首次部署 | `deploy/db-init.sh`（部署脚本会自动调用）：只有库里还没有 `users` 表时才按实体建表，已有就跳过，绝不对有数据的库再 `synchronize` |
+| 云端首次部署 | `deploy/db-init.sh`（部署脚本会自动调用）：只有连的是 `mysecretary` 库且里面一张表都没有时才按实体建表；有任何一张表就跳过，绝不对有数据的库再 `synchronize` |
 | 云端之后的变更 | `app.env=production` 时 `synchronize` 关闭，表结构变更靠手写、可重复执行的 SQL：`deploy/admin-run-sql.sh 文件.sql` |
 
 `backend/migrations/` 下的脚本都可以重复执行：
