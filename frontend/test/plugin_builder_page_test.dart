@@ -843,8 +843,8 @@ void main() {
       final records = [for (final text in ['杯数 2杯', '杯数 6杯', '杯数 4杯']) tester.getTopLeft(find.text(text)).dy];
       expect([tester.getBottomLeft(chart).dy, ...records], [tester.getBottomLeft(chart).dy, ...records]..sort());
       expect(find.textContaining(RegExp(r'^杯数 \d+杯$')), findsNWidgets(3));
-      expect(find.ancestor(of: chart, matching: find.byType(Card)), findsOneWidget);
-      expect(find.ancestor(of: find.text('杯数 4杯'), matching: find.byType(Card)), findsOneWidget);
+      final card = tester.element(find.ancestor(of: chart, matching: find.byType(Card)));
+      expect(tester.element(find.ancestor(of: find.text('杯数 4杯'), matching: find.byType(Card))), same(card), reason: '图和记录在同一张卡片里');
     });
 
     testWidgets('每天给我一条：卡片，和想看全部内容时', (tester) async {

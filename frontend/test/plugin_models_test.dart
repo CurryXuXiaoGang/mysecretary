@@ -192,6 +192,7 @@ void main() {
       expect(line.ticks, [62.0, 62.5, 63.0]);
       expect(line.points, {DateTime.utc(2026, 11, 26): 64.0, DateTime.utc(2026, 12, 24): 62.4});
       expect(line.days, 30);
+      expect(line.points[line.dayAt(28)], 62.4, reason: '按第几天算出来的日期查得到数');
       expect(line.copyText, '体重\n62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
       for (final (name, kind) in [('bar', ChartKind.bar), ('month', ChartKind.month)]) {
         final chart = PluginBlock.fromJson({'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
@@ -211,6 +212,10 @@ void main() {
     test('Scenario 不认识的图：以后新加的画法按不认识的积木跳过', () {
       final chart = PluginBlock.fromJson({'type': 'chart', 'kind': 'radar', 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
       expect(chart, isA<UnsupportedBlock>());
+      for (final kind in [null, 3]) {
+        final odd = PluginBlock.fromJson({'type': 'chart', 'kind': kind, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+        expect(odd, isA<UnsupportedBlock>(), reason: 'kind 是 $kind');
+      }
     });
 
     test('不认识的积木类型：返回 UnsupportedBlock，不抛错', () {

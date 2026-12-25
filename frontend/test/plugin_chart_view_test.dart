@@ -182,6 +182,24 @@ void main() {
         expect(tester.getSize(find.byType(PluginChartView)).width, 288);
       });
     }
+
+    testWidgets('宽 320、字放大一倍、刻度很长、31 根柱子：文字都在图里，头尾两个日期不叠，柱子分得开', (tester) async {
+      final month = {...waterJson, 'from': '2026-11-25', 'ticks': [0, 50000, 100000], 'points': pointsFrom('2026-11-25', [for (var i = 0; i < 31; i++) 90000])};
+      await pumpChart(tester, chartOf(month), width: 320, textScale: 2);
+      final box = tester.getRect(plot);
+      for (final text in ['0', '50000', '100000', '11-25', '12-25']) {
+        final at = tester.getRect(find.text(text));
+        expect(at.left >= box.left - 0.01 && at.right <= box.right + 0.01 && at.bottom <= box.bottom + 0.01, isTrue, reason: '$text 在 $at，图在 $box');
+      }
+      expect(tester.getRect(find.text('11-25')).right, lessThan(tester.getRect(find.text('12-25')).left));
+      final bars = <Rect>[];
+      expect(painted(tester), paints..everything((method, args) {
+        if (method == #drawRRect) bars.add((args[0] as RRect).outerRect);
+        return true;
+      }));
+      expect(bars, hasLength(31));
+      expect([for (var i = 1; i < 31; i++) bars[i].left - bars[i - 1].right], everyElement(greaterThan(1)));
+    });
   });
 
   group('点一天看那天的数', () {
@@ -283,27 +301,45 @@ void main() {
       expect(said(tester), '8 杯  12-24');
     });
 
-    testWidgets('手指在图上竖着滑，照样能滚动页面', (tester) async {
-      await pumpChart(tester, chartOf(waterJson));
-      tester.view.physicalSize = const Size(390, 200);
+    for (final (name, json, day) in [('折线', weightJson, '2026-12-08'), ('柱子', waterJson, '2026-12-16'), ('格子', checkinJson, '2026-12-09')]) {
+      testWidgets('$name：手指在图上竖着滑，照样能滚动页面', (tester) async {
+        await pumpChart(tester, chartOf(json));
+        tester.view.physicalSize = const Size(390, 200);
+        await tester.pump();
+        await tester.dragFrom(at(tester, json, day), const Offset(0, -60));
+        await tester.pump();
+        expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels, greaterThan(20));
+        expect(tip, findsNothing);
+      });
+    }
+
+    testWidgets('同一页有两张图：点第二张，第一张的提示就收起', (tester) async {
+      await tester.pumpWidget(testMaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(body: ListView(children: [PluginChartView(chart: chartOf(weightJson)), PluginChartView(chart: chartOf(waterJson))])),
+      ));
+      await tester.tapAt(tester.getCenter(plot.first));
       await tester.pump();
-      await tester.dragFrom(at(tester, waterJson, '2026-12-16'), const Offset(0, -60));
+      expect(find.descendant(of: plot.first, matching: tip), findsOneWidget);
+      await tester.tapAt(tester.getCenter(plot.last));
       await tester.pump();
-      expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels, greaterThan(20));
-      expect(tip, findsNothing);
+      expect(tip, findsOneWidget);
+      expect(find.descendant(of: plot.last, matching: tip), findsOneWidget);
     });
 
     for (final (name, json, first, last) in [
       ('折线', weightJson, '2026-11-26', '2026-12-24'), ('柱子', waterJson, '2026-12-12', '2026-12-25'), ('格子', checkinJson, '2026-11-23', '2026-11-29'),
     ]) {
-      testWidgets('$name：点最左、最右那天，提示都不出图的边', (tester) async {
-        await pumpChart(tester, chartOf(json), width: 320);
-        for (final day in [first, last]) {
-          await tester.tapAt(at(tester, json, day));
-          await tester.pump();
-          final (box, inside) = (tester.getRect(plot), tester.getRect(tip));
-          expect(inside.left, greaterThanOrEqualTo(box.left - 0.01), reason: day);
-          expect(inside.right, lessThanOrEqualTo(box.right + 0.01), reason: day);
+      testWidgets('$name：点最左、最右那天，提示都不出图的边；字放大一倍也一样', (tester) async {
+        for (final textScale in [1.0, 2.0]) {
+          await pumpChart(tester, chartOf(json), width: 320, textScale: textScale);
+          for (final day in [first, last]) {
+            await tester.tapAt(at(tester, json, day));
+            await tester.pump();
+            final (box, inside) = (tester.getRect(plot), tester.getRect(tip));
+            expect(inside.left, greaterThanOrEqualTo(box.left - 0.01), reason: '$day，字放大 $textScale 倍');
+            expect(inside.right, lessThanOrEqualTo(box.right + 0.01), reason: '$day，字放大 $textScale 倍');
+          }
         }
       });
     }
@@ -356,6 +392,7 @@ void main() {
 
     testWidgets('读屏念得到图上面的文字和每天的数，不念刻度', (tester) async {
       await pumpChart(tester, chartOf({...checkinJson, 'title': '完成'}));
+      expect(tester.getSemantics(find.byType(PluginChartView)).getSemanticsData().hasAction(SemanticsAction.longPress), isTrue, reason: '读屏时也能长按复制');
       final label = tester.getSemantics(find.byType(PluginChartView)).label;
       expect(label, startsWith('完成\n1 天连续\n最近 5 周做了 24 天\n11-23 做了'));
       expect(label, contains('12-23 没做'));

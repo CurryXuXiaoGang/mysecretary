@@ -87,14 +87,15 @@ class _PlotState extends State<_Plot> {
     final _Plot(:chart, :width) = widget;
     final c = context.colors;
     final scaler = MediaQuery.textScalerOf(context);
-    // 和 Text 一样并上外面的样式：量出来的宽度才包括主题里的字间距
-    final style = DefaultTextStyle.of(context).style.merge(AppText.micro.copyWith(color: c.textWeak));
-    Size measure(String text) => (TextPainter(
-          text: TextSpan(text: text, style: style),
-          textDirection: TextDirection.ltr,
-          textScaler: scaler,
-        )..layout())
-            .size;
+    // 和 Text 一样并上外面的样式、跟着系统的粗体设置：量出来的宽度才和画出来的一样
+    var style = DefaultTextStyle.of(context).style.merge(AppText.micro.copyWith(color: c.textWeak));
+    if (MediaQuery.boldTextOf(context)) style = style.copyWith(fontWeight: FontWeight.bold);
+    Size measure(String text) {
+      final painter = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+      final size = painter.size;
+      painter.dispose();
+      return size;
+    }
     final isMonth = chart.kind == ChartKind.month;
     final line = measure('0').height;
     final layout = ChartLayout(chart, width, ChartLabels(
@@ -133,7 +134,7 @@ class _PlotState extends State<_Plot> {
                     rect: Rect.fromLTWH(layout.cellOf(0).width * i + ChartLayout.cellGap * i, 0, layout.cellOf(0).width, line),
                     child: Center(child: label(name)),
                   ),
-                for (var i = 0; i < layout.rows * 7 - (chart.from.weekday - 1); i++)
+                for (var i = 0; i < layout.cells; i++)
                   if (chart.points[chart.dayAt(i)] != 1)
                     Positioned.fromRect(
                       rect: layout.cellOf(i),
@@ -148,8 +149,20 @@ class _PlotState extends State<_Plot> {
                     top: layout.yOf(t) - line / 2,
                     child: label(chartNumber(t)),
                   ),
-                Positioned(left: layout.plot.left, bottom: 0, child: label(_monthDay(chart.from))),
-                Positioned(right: 0, bottom: 0, child: label(_monthDay(chart.to))),
+                // 字很大、刻度又很长时两个日期放不下：各缩小一点，不叠在一起
+                Positioned(
+                  left: layout.plot.left,
+                  right: 0,
+                  bottom: 0,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: label(_monthDay(chart.from)))),
+                      const SizedBox(width: 8),
+                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: label(_monthDay(chart.to)))),
+                    ],
+                  ),
+                ),
               ],
               if (_picked case final day?)
                 Positioned.fill(
@@ -214,8 +227,8 @@ class _ChartPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final chart = layout.chart;
-    final days = [for (final MapEntry(key: day, :value) in chart.points.entries) (day.difference(chart.from).inDays, value)];
     if (chart.kind == ChartKind.month) return _paintCells(canvas);
+    final days = [for (final MapEntry(key: day, :value) in chart.points.entries) (day.difference(chart.from).inDays, value)];
     final grid = Paint()..color = colors.border;
     for (final t in chart.ticks) {
       canvas.drawLine(Offset(layout.plot.left, layout.yOf(t)), Offset(size.width, layout.yOf(t)), grid);
@@ -256,7 +269,7 @@ class _ChartPainter extends CustomPainter {
 
   void _paintCells(Canvas canvas) {
     final chart = layout.chart;
-    for (var i = 0; i < layout.rows * 7 - (chart.from.weekday - 1); i++) {
+    for (var i = 0; i < layout.cells; i++) {
       final cell = layout.cellOf(i);
       final box = RRect.fromRectAndRadius(cell, const Radius.circular(AppRadius.smValue));
       // 哪天算还没到看图上的最后一天，不看手机今天几号：聊天里的图过几天再看，还是当时的样子
@@ -286,5 +299,9 @@ class _ChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ChartPainter old) =>
-      old.layout.chart != layout.chart || old.layout.size != layout.size || old.colors != colors || old.picked != picked;
+      old.layout.chart != layout.chart ||
+      old.layout.size != layout.size ||
+      old.layout.plot != layout.plot ||
+      old.colors != colors ||
+      old.picked != picked;
 }

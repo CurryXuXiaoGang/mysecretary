@@ -208,7 +208,8 @@ final class ChartBlock extends PluginBlock {
     required this.points,
   });
 
-  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它
+  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它。
+  /// 别的必填字段服务端下发前检查过，缺了照样抛错
   static ChartBlock? tryParse(Map<String, dynamic> json) {
     final kind = ChartKind.values.asNameMap()[json['kind']];
     if (kind == null) return null;

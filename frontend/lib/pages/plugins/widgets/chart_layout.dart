@@ -42,6 +42,9 @@ class ChartLayout {
 
   int get rows => ((_lead + chart.days) / 7).ceil();
 
+  /// 要画几个格子：从第一天到最后一周的周日
+  int get cells => rows * 7 - _lead;
+
   double yOf(double value) {
     final (low, high) = (chart.ticks.first, chart.ticks.last);
     return plot.bottom - plot.height * (value - low) / (high - low);
