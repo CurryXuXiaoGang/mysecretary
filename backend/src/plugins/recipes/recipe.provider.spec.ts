@@ -368,7 +368,7 @@ describe('看最近：数字怎么算', () => {
     const { result, card } = await recentOf(p);
     expect(result.days).toEqual([{ day: '2026-12-22', count: 2, latest: { 体重: 63 } }]);
     expect(result.totals).toBeUndefined();
-    expect(card.blocks[0].items).toEqual([{ title: '12-22', body: '2 条 · 体重 63公斤' }]);
+    expect(card.blocks[0]).toMatchObject({ type: 'chart', kind: 'line', value: '63', points: [{ day: '2026-12-22', value: 63 }] });
   });
 
   it('加起来的给每天合计和这几天的总数；没填这个数字的那天不写它；小数相加不带尾巴', async () => {
@@ -379,16 +379,15 @@ describe('看最近：数字怎么算', () => {
     await book.add('2026-12-21', { f2: '只写了备注' }, pkg.record!.fields, 'zh');
     await book.add('2026-12-22', { f1: 12.9 }, pkg.record!.fields, 'zh');
     await book.add('2026-12-22', { f1: 8.8 }, pkg.record!.fields, 'zh');
-    const { result, card } = await recentOf(p);
+    const { result } = await recentOf(p);
     expect(result.days).toEqual([
       { day: '2026-12-22', count: 2, sums: { 金额: 21.7 } },
       { day: '2026-12-21', count: 1, sums: {} },
     ]);
     expect(result.totals).toEqual({ 金额: 21.7 });
-    expect(card.blocks[0].items.map((i: any) => i.body)).toEqual(['2 条 · 金额 21.7元', '1 条']);
   });
 
-  it('既有加起来的、又有只看最近一次的：卡片按字段顺序写，总数里只有加起来的；当天最后一条没称体重时用上一条的', async () => {
+  it('既有加起来的、又有只看最近一次的：卡片按字段顺序放图，总数里只有加起来的；当天最后一条没称体重时用上一条的', async () => {
     const pkg: RecipePackage = { ...waterPkg, record: { fields: [
       { key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }, { key: 'f2', label: '杯数', type: 'number', unit: '杯' },
     ] } };
@@ -398,7 +397,7 @@ describe('看最近：数字怎么算', () => {
     const { result, card } = await recentOf(p);
     expect(result.days).toEqual([{ day: '2026-12-22', count: 2, sums: { 杯数: 5 }, latest: { 体重: 62.5 } }]);
     expect(result.totals).toEqual({ 杯数: 5 });
-    expect(card.blocks[0].items[0].body).toBe('2 条 · 体重 62.5公斤 · 杯数 5杯');
+    expect(card.blocks.slice(0, 2).map((b: any) => [b.kind, b.title, b.value])).toEqual([['line', '体重', '62.5'], ['bar', '杯数', '5']]);
   });
 
   it('写明从哪天到哪天，另给从周一算起的条数和合计：问"这周"时和每日卡片是同一个算法', async () => {
@@ -421,18 +420,57 @@ describe('看最近：数字怎么算', () => {
     const pkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: 'kg' }] } };
     const [p, book] = makeProvider(pkg);
     await book.add('2026-12-23', { f1: 62.5 }, pkg.record!.fields, 'zh');
-    expect((await recentOf(p)).card.blocks[0].items[0].body).toBe('1 条 · 体重 62.5 kg');
     const { card } = await p.capabilities.find(c => c.name === 'add_record')!.invoke(makeCtx(), { f1: 62.5 }) as { card: any };
     expect(card.blocks[0].text).toBe('已记下：体重 62.5 kg');
   });
 
-  it('卡片最多 7 天，最后一句是点"打开插件"看全部', async () => {
+  const more = { type: 'text', text: '点"打开插件"看全部' };
+
+  it('Scenario 问最近情况时给图：和打开插件看到的一样，不逐天列；结果写明图在下面、不用逐天复述', async () => {
     const [p, book] = makeProvider(waterPkg);
-    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: 1 }, waterPkg.record!.fields, 'zh');
+    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: d % 4 }, waterPkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p);
+    const onPage = (await p.getPage(makeCtx(), 'home')).blocks.find(b => b.type === 'chart');
+    expect(card.blocks).toEqual([onPage, more]);
+    expect(result.note).toBe('走势图已经在回复下方的卡片上，用户看得到。直接回答用户问的，不用逐天复述，也不要用文字画图');
+  });
+
+  it('Scenario 问得比平时画的久：图画到问的那么多天；问得少时照平时画', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-01', { f1: 3 }, waterPkg.record!.fields, 'zh');
+    await book.add('2026-12-20', { f1: 5 }, waterPkg.record!.fields, 'zh');
+    expect((await recentOf(p, { days: 23 })).card.blocks[0]).toMatchObject({ from: '2026-12-01', note: '最近 23 天一共 8 杯，记了 2 天' });
+    expect((await recentOf(p, { days: 1 })).card.blocks[0]).toMatchObject({ from: '2026-12-10', note: '最近 14 天一共 5 杯，记了 1 天' });
+  });
+
+  it('问的那几天没记、图里别的日子有数时，也给图，不说这几天没有记录', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-12', { f1: 5 }, waterPkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p, { days: 3 });
+    expect(result.days).toEqual([]);
+    expect(card.blocks.map((b: any) => b.type)).toEqual(['chart', 'text']);
+    expect(card.blocks[1]).toEqual(more);
+  });
+
+  it('图多取了一年的记录，也不混进这几天的数里', async () => {
+    const pkg: RecipePackage = { ...waterPkg, record: { fields: [waterPkg.record!.fields[0], { key: 'f2', label: '完成', type: 'boolean' }] } };
+    const [p, book] = makeProvider(pkg);
+    for (const day of ['2026-03-01', '2026-12-10', '2026-12-22']) await book.add(day, { f1: 2, f2: true }, pkg.record!.fields, 'zh');
+    const { result } = await recentOf(p);
+    expect(result).toMatchObject({ totals: { 杯数: 2 }, thisWeek: { count: 1 }, lastWeek: { count: 0 } });
+    expect(result.records).toHaveLength(1);
+  });
+
+  it('Scenario 没有能画的内容：照旧每天一行，最多 7 行，结果不说有图', async () => {
+    const notes: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '内容', type: 'text' }] } };
+    const [p, book] = makeProvider(notes);
+    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: '一件事' }, notes.record!.fields, 'zh');
     const { result, card } = await recentOf(p, { days: 31 });
     expect(result.days).toHaveLength(14);
     expect(card.blocks[0].items).toHaveLength(7);
-    expect(card.blocks[1]).toEqual({ type: 'text', text: '点"打开插件"看全部' });
+    expect(card.blocks[0].items[0]).toEqual({ title: '12-23', body: '1 条' });
+    expect(card.blocks[1]).toEqual(more);
+    expect(result).not.toHaveProperty('note');
   });
 });
 

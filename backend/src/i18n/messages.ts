@@ -268,6 +268,11 @@ export const MESSAGES = {
   'recipe.recent.day': { zh: '{count} 条', en: '{count} entries' },
   'recipe.recent.more': { zh: '点"打开插件"看全部', en: 'Tap "Open plugin" to see them all' },
   'recipe.recent.none': { zh: '这几天没有记录', en: 'No records in these days' },
+  // 只给秘书看：它看不到卡片
+  'recipe.recent.chartNote': {
+    zh: '走势图已经在回复下方的卡片上，用户看得到。直接回答用户问的，不用逐天复述，也不要用文字画图',
+    en: "The chart is already on the card below your reply and the user can see it. Just answer what they asked; don't list the days one by one or draw a chart in text",
+  },
   'recipe.ask.note': {
     zh: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',
     en: 'The full text is already on the card below your reply. Reply with one short sentence such as "Here it is." and don\'t repeat the text',

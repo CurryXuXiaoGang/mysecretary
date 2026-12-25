@@ -281,6 +281,24 @@ describe('recipeCapabilityDescription', () => {
     expect(desc.en).toBe("用户说喝了水时: Saves what the user said into this plugin's record book, filling the fields from their words");
   });
 
+  it('"看最近"：能画图的写明会附图、要看走势时也用它；只记文字和选项的照旧', () => {
+    const recent: RecipeAbility = { action: 'show_recent', when: '用户问最近记了什么时' };
+    const describeWith = (...types: Array<'text' | 'number' | 'boolean' | 'choice'>) => recipeCapabilityDescription({
+      ...pkgWith(recent),
+      record: { fields: types.map((type, i) => ({ key: `f${i + 1}`, label: `第${i + 1}项`, type, ...(type === 'choice' ? { options: ['甲', '乙'] } : {}) })) },
+    }, recent);
+    const withChart = {
+      zh: '用户问最近记了什么时：查这个插件记录本里最近几天的记录，回复下方会附一张走势图；用户要看变化、看走势、要图时也用它',
+      en: "用户问最近记了什么时: Looks up this plugin's records from the last few days, with a chart below the reply. Also use it when the user asks for a trend or chart",
+    };
+    expect(describeWith('text', 'number')).toEqual(withChart);
+    expect(describeWith('boolean')).toEqual(withChart);
+    expect(describeWith('text', 'choice')).toEqual({
+      zh: '用户问最近记了什么时：查这个插件记录本里最近几天的记录',
+      en: "用户问最近记了什么时: Looks up this plugin's records from the last few days",
+    });
+  });
+
   it('同时有"建议任务"时，"记一条"写明只存下来、不建任务；别的做法不变', () => {
     const suggest: RecipeAbility = { action: 'suggest_tasks', when: '用户说整理时', prompt: '整理' };
     const inbox = pkgWith(addRecordAbility, suggest);

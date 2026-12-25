@@ -211,7 +211,9 @@ export class RecipeProvider implements PluginProvider {
             // "这周""上周"从周一算起，和每日汇总一样：最近 7 天跨着两周，秘书拿它答哪一周都不对
             const monday = mondayOf(today);
             const lastMonday = subDays(monday, 7);
-            const all = await book.recent(fromDay < lastMonday ? fromDay : lastMonday, RECIPE_LIMITS.records);
+            // 图可能要看得更早，一次取够
+            const starts = [fromDay, lastMonday, chartRecordsFrom(pkg.record!.fields, today, days) ?? fromDay];
+            const all = await book.recent(starts.sort()[0], RECIPE_LIMITS.records);
             const records = all.filter(r => r.day >= fromDay);
             const numberFields = pkg.record!.fields.filter(f => f.type === 'number');
             const sumFields = numberFields.filter(f => f.agg !== 'latest');
@@ -240,9 +242,12 @@ export class RecipeProvider implements PluginProvider {
               values: dataToLabels(r.data, pkg.record!.fields),
             }));
 
-            // Build card
+            // 有图就不再逐天列：点图上的某一天就看得到那天的数
+            const charts = recipeCharts(id, pkg.record!.fields, all, today, ctx.language, days);
             let card: PluginChatCard | undefined;
-            if (daysArr.length === 0) {
+            if (charts.length > 0) {
+              card = validateChatCard({ blocks: [...charts, { type: 'text', text: t('recipe.recent.more', {}, ctx.language) }] });
+            } else if (daysArr.length === 0) {
               card = validateChatCard({
                 blocks: [{ type: 'text', text: t('recipe.recent.none', {}, ctx.language) }],
               });
@@ -272,6 +277,7 @@ export class RecipeProvider implements PluginProvider {
                 thisWeek: weekOf(monday, today),
                 lastWeek: weekOf(lastMonday, subDays(monday, 1)),
                 records: recordsOut,
+                ...(charts.length > 0 ? { note: t('recipe.recent.chartNote', {}, ctx.language) } : {}),
               },
               card,
             };
