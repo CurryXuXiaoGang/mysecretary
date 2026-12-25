@@ -11,6 +11,8 @@ import { Home } from './pages/Home';
 import { TaskPage } from './pages/TaskPage';
 import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
+import { Feedback } from './pages/Feedback';
+import { About } from './pages/About';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -26,12 +28,15 @@ export function App() {
   // 清空测试数据后整页重建；flash 是该显示「已清空」的那个地址
   const [data, setData] = useState<{ v: number; flash?: string }>({ v: 0 });
   const [registered, setRegistered] = useState(false); // 刚在本页注册、还没做完引导
+  const [sent, setSent] = useState(false); // 反馈刚提交成功，回到设置页提示一次
   const navigate = useNavigate();
   const location = useLocation();
 
   const resetQueue = useCallback(() => {
     session.current++;
     saving.current = Promise.resolve(); // 上一个账户没回来的保存不能堵住下一个
+    setData((d) => ({ v: d.v })); // 上一个账户的提示不带过来
+    setSent(false);
   }, []);
   const signedOut = useCallback(() => {
     resetQueue();
@@ -216,7 +221,10 @@ export function App() {
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={logout}
           onDeleted={() => { tokens.clear(); signedOut(); }}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
-          initialNotice={data.flash === location.key ? t('resetTestDone') : ''} />} />
+          initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
+          onNoticeShown={() => setSent(false)} />} />
+        <Route path="/feedback" element={<Feedback onSent={() => setSent(true)} />} />
+        <Route path="/about" element={<About user={user} />} />
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setRegistered(false); navigate('/', { replace: true }); }} />} />
         <Route path="/register" element={landing} />

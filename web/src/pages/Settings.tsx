@@ -22,7 +22,8 @@ type Props = {
   onSwitchToTest: () => Promise<void>;
   onSwitchBack: () => void;
   onResetTest: () => Promise<void>;
-  initialNotice?: string; // 清空后整页重建，提示由外面带进来
+  initialNotice?: string; // 清空后整页重建或从反馈页回来，提示由外面带进来
+  onNoticeShown?: () => void;
 };
 
 // 请求返回时这个组件还在不在：晚到的结果不能去关别的对话框
@@ -35,11 +36,12 @@ function useMounted() {
   return mounted;
 }
 
-export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '' }: Props) {
+export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '', onNoticeShown }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(initialNotice);
   const busy = useRef(new Set<string>()); // 正在进行的账户操作，挡住重复点击
+  useEffect(() => { onNoticeShown?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const quota = useLoad<{ balance: number }>('/billing/quota');
   const close = () => setOpen(null);
   const show = (what: Open) => { setError(''); setNotice(''); setOpen(what); };
@@ -123,6 +125,8 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
         </label>
       </div>
       <div className="card group">
+        <Link className="kv" to="/feedback"><span>{t('feedback')}</span>{chevron}</Link>
+        <Link className="kv" to="/about"><span>{t('aboutUs')}</span>{chevron}</Link>
         <Link className="kv" to="/legal/terms" target="_blank"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></Link>
         <Link className="kv" to="/legal/privacy" target="_blank"><span>{t('privacyTitle')}</span><span className="weak" aria-hidden>›</span></Link>
       </div>

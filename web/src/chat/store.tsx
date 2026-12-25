@@ -132,7 +132,8 @@ function useChatState(onReset: () => void) {
     }
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) append(local(2, text));
-    if (finished && reset) {
+    // 工具执行过数据就已经删了，回复没正常结束也一样
+    if (reset) {
       // 清空前的记录和草稿整段丢掉，下面按服务端现有的重读
       loaded.current = false;
       update([]);
@@ -146,7 +147,7 @@ function useChatState(onReset: () => void) {
     setStatus('');
     setReplies((n) => n + 1);
     void loadQuota();
-    if (finished) await loadLatest().catch((e: Error) => setError(e.message));
+    if (finished || reset) await loadLatest().catch((e: Error) => setError(e.message));
   }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send };

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { tokens } from './api';
 import { setLang } from './i18n';
@@ -51,7 +51,10 @@ function server() {
   });
 }
 
-const Probe = () => <output data-testid="path">{useLocation().pathname}</output>;
+function Probe() {
+  const navigate = useNavigate();
+  return <><output data-testid="path">{useLocation().pathname}</output><button data-testid="back" onClick={() => navigate(-1)} /></>;
+}
 const path = () => screen.getByTestId('path').textContent;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r)); });
 const open = async (at: string) => {
@@ -256,6 +259,18 @@ describe('清空测试数据', () => {
     await click(link('新测试员'));
     expect(screen.queryByText('测试数据已清空')).toBeNull();
   });
+  it('清空后换了账户，返回到原来的设置页不再提示已清空', async () => {
+    inTest();
+    await open('/');
+    await click(link('测试员'));
+    await ask();
+    await click(inDialog('清空'));
+    expect(screen.getByText('测试数据已清空')).toBeTruthy();
+    await click(bannerBack());
+    await click(screen.getByTestId('back'));
+    expect(path()).toBe('/settings');
+    expect(screen.queryByText('测试数据已清空')).toBeNull();
+  });
   it('失败：提示，数据不动', async () => {
     intercept = (url) => (url === '/api/test-account/reset' ? fail() : undefined);
     inTest();
@@ -295,11 +310,19 @@ describe('清空测试数据', () => {
     expect(screen.getByRole('heading', { name: '默认秘书' })).toBeTruthy();
     expect(localStorage.getItem('testReset')).not.toBeNull();
   });
-  it('没有 done 不当作清空', async () => {
+  // 工具执行过数据就已经删了，回复有没有正常结束都要重读
+  it.each([
+    ['没有 done', [], '网络连接失败，请检查网络后重试'],
+    ['以 error 结束', [{ type: 'error', message: '出错了' }], '出错了'],
+  ])('清空后回复%s：照样重读，错误提示还在', async (_, tail, message) => {
     inTest();
     await openChat();
-    await say(sse({ type: 'tool_result', tool: 'reset_test_account' }));
-    expect(screen.getByText('测试记录')).toBeTruthy();
+    await type(input(), '清理数据');
+    await say(sse({ type: 'tool_result', tool: 'reset_test_account' }, ...tail));
+    expect(screen.getByText('清空完成')).toBeTruthy();
+    expect(screen.queryByText('测试记录')).toBeNull();
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(localStorage.getItem('testReset')).not.toBeNull();
   });
 });
 

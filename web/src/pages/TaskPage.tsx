@@ -6,6 +6,7 @@ import { useLoad } from '../calendar/useLoad';
 import { useTaskActions } from '../calendar/useTaskActions';
 import { Chat } from '../chat/Chat';
 import { useChat } from '../chat/store';
+import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
 import { Task, User } from '../types';
 
@@ -64,7 +65,12 @@ function Detail({ id, user }: { id: string; user: User }) {
               <div>{when(task.level === 4 && task.status !== 3 ? { ...task, status: done ? 2 : 1 } : task)}</div>
               {error && <div className="error">{error}</div>}
             </div>
-            {task.description && <p className="notes">{task.description}</p>}
+            {task.description && (
+              <div className="copyable">
+                <div className="row between"><span className="weak">{t('notes')}</span><CopyButton text={task.description} /></div>
+                <p className="notes">{task.description}</p>
+              </div>
+            )}
           </>
         )}
         {valid && !detail.data && !detail.error && <p className="weak">{t('loading')}</p>}

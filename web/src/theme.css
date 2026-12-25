@@ -64,3 +64,12 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .avatars .avatar{border:3px solid transparent}
 .avatars input:checked+.avatar{border-color:var(--primary)}.avatars input:checked~span{color:var(--primary);font-weight:600}
 .avatars input:focus-visible+.avatar{outline:2px solid var(--primary)}
+/* 复制：触屏常显，指针设备悬停或键盘聚焦时显示 */
+.copybox{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:12px}
+.copy{font-size:12px}.me .copy{color:inherit}
+@media (hover:hover){.copybox:not(.on){opacity:0}.copyable:hover>.copybox,.copyable:hover>.row>.copybox,.copybox:focus-within{opacity:1}}
+/* 反馈和关于 */
+.form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
+.submit{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:8px 0;background:var(--background)}
+.hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px 16px}.product{font-size:20px;font-weight:600}
+.copyright{text-align:center}

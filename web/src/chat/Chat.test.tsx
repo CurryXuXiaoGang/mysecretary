@@ -118,7 +118,8 @@ describe('聊天界面', () => {
     await show();
     expect(screen.getByText('插件')).toBeTruthy();
     expect(screen.getByText('卡片内容')).toBeTruthy();
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    // 除发送外只有复制
+    expect(screen.getAllByRole('button').map((b) => b.textContent).filter((x) => x !== t('copy'))).toEqual([t('send')]);
   });
 
   it('插件卡片条目同时显示正文和来源', async () => {

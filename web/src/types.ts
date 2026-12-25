@@ -11,7 +11,9 @@ export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number;
 };
-export type CardBlock = { type: string; title?: string; text?: string; items?: { title?: string; body?: string; meta?: string }[] };
+export type CardBlock = { type: string; title?: string; text?: string; items?: CardItem[] };
+// copy_text：专供复制的全文，不显示在卡片上
+export type CardItem = { title?: string; body?: string; meta?: string; link?: { url: string }; copy_text?: string };
 export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean;
   pluginCards?: { pluginId: string; pluginName: string; card: { title?: string; blocks: CardBlock[] } }[] | null;
