@@ -55,6 +55,8 @@ load_config() {
   LOG_GROUP="/ecs/${PROJECT_NAME}"
   APP_CONFIG_SECRET_NAME="${PROJECT_NAME}/app-config"
   TOKEN_SECRET_NAME="${PROJECT_NAME}/github-issue-token"
+  DB_ADMIN_STACK="${PROJECT_NAME}-db-admin"
+  DB_ADMIN_FAMILY="${PROJECT_NAME}-db-admin"
   TRIAGE_FUNCTION="${PROJECT_NAME}-error-triage"
   TRIAGE_FILTER_NAME="${PROJECT_NAME}-error-triage"
 
@@ -223,10 +225,10 @@ cfn_deploy() {
 # ---------------------------------------------------------------- 密钥
 
 # 栈被删除后，它创建的密钥会进入"待删除"等待期，同名密钥在期间无法重建。
-# 这里只处理数据库密码和 JWT 密钥：它们属于已不存在的栈，里面的值对新栈没有用。
+# 这里只处理基础栈生成的密钥：它们属于已不存在的栈，里面的值对新栈没有用。
 purge_scheduled_secrets() {
   local name deleted
-  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt"; do
+  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db" curryxu/db blog/db; do
     deleted="$(aws secretsmanager describe-secret --secret-id "$name" --query DeletedDate --output text 2>/dev/null || true)"
     if [ -n "$deleted" ] && [ "$deleted" != "None" ]; then
       log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
@@ -243,7 +245,7 @@ require_task_definition() {
 }
 
 # 用法：run_oneoff_task 标签 命令JSON数组 [环境变量JSON数组]
-# 用已发布的任务定义、同一套网络和密钥跑一条命令，等它结束，把日志打印到本地，退出码就是容器退出码。
+# 用 TASK_FAMILY 指定的任务定义（默认是已发布的后端）、同一套网络跑一条命令，等它结束，把日志打印到本地，退出码就是容器退出码。
 run_oneoff_task() {
   local label="$1" command_json="$2" env_json="${3:-[]}"
   local cluster sg overrides started task_arn task_id exit_code reason logs attempt

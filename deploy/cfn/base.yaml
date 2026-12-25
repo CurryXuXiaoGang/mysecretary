@@ -120,6 +120,40 @@ Resources:
         PasswordLength: 48
         ExcludePunctuation: true
 
+  # ---------------- 三个库各自的应用账号（拆分登录服务；账号和库由 deploy/db-split.sh 建） ----------------
+  AppDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${ProjectName}/app-db'
+      Description: Application database account mysecretary_app (generated once, not rotated)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"mysecretary_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  CurryxuDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: curryxu/db
+      Description: Application database account curryxu_app (generated once, not rotated)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"curryxu_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  BlogDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: blog/db
+      Description: Application database account blog_app (generated once, not rotated)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"blog_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
   # ---------------- 数据库 ----------------
   DbSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
@@ -397,6 +431,22 @@ Outputs:
   JwtSecretArn:
     Value: !Ref JwtSecret
     Export: { Name: !Sub '${ProjectName}-base-JwtSecretArn' }
+  AppDbSecretArn:
+    Value: !Ref AppDbSecret
+    Export: { Name: !Sub '${ProjectName}-base-AppDbSecretArn' }
+  CurryxuDbSecretArn:
+    Value: !Ref CurryxuDbSecret
+    Export: { Name: !Sub '${ProjectName}-base-CurryxuDbSecretArn' }
+  BlogDbSecretArn:
+    Value: !Ref BlogDbSecret
+    Export: { Name: !Sub '${ProjectName}-base-BlogDbSecretArn' }
+  # 下面几个给登录服务和博客当栈参数用（它们不用 ImportValue，以免本栈删改被卡住）
+  HttpsListenerArn:
+    Value: !Ref HttpsListener
+  AlbSecurityGroupId:
+    Value: !Ref AlbSecurityGroup
+  DbSecurityGroupId:
+    Value: !Ref DbSecurityGroup
   SesIdentityArn:
     Value: !Sub 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${HostedZoneName}'
     Export: { Name: !Sub '${ProjectName}-base-SesIdentityArn' }
