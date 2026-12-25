@@ -644,7 +644,7 @@ export class LlmService {
       if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup)) {
         if (!correctionUsed) {
           correctionUsed = true;
-          this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做：${text.slice(0, 40).replace(/\s+/g, ' ')}`);
+          this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做`);
           const hint = user.isTest ? resetCorrectionHint(language) : '';
           messages.push(new HumanMessage((noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)) + hint));
           continue;
