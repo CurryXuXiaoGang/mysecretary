@@ -270,8 +270,13 @@ export const MESSAGES = {
   'recipe.recent.none': { zh: '这几天没有记录', en: 'No records in these days' },
   // 只给秘书看：它看不到卡片
   'recipe.recent.chartNote': {
-    zh: '走势图已经在回复下方的卡片上，用户看得到。直接回答用户问的，不用逐天复述，也不要用文字画图',
-    en: "The chart is already on the card below your reply and the user can see it. Just answer what they asked; don't list the days one by one or draw a chart in text",
+    zh: '走势图已经在回复下方的卡片上，用户看得到。chart 是图上写的字：说到最近一次、平均、连续几天时用它的数；用户问的是别的几天时，用 days、thisWeek、lastWeek 的。直接回答用户问的，不用逐天复述，也不要用文字画图；图上没有的内容（比如备注）用户问到照常说',
+    en: 'The chart is already on the card below your reply and the user can see it. `chart` is the text shown on it: use those numbers for the latest value, the average or the days in a row, and days, thisWeek and lastWeek when the user asks about other days. Just answer what they asked; if they only want the chart, say something short like "Here\'s your chart." Don\'t list the days one by one or draw a chart in text. If they ask about something that isn\'t on the chart, such as notes, answer as usual',
+  },
+  // 能画图的插件，这次没有数可画
+  'recipe.recent.noChart': {
+    zh: '这几天没有数可画，回复下方没有图，不要说有图',
+    en: "There's nothing to chart for these days, so there's no chart below your reply. Don't say there is one",
   },
   'recipe.ask.note': {
     zh: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',

@@ -12,7 +12,7 @@ import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } f
 import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
-import { chartRecordsFrom, recipeCharts } from './recipe-chart';
+import { chartKind, chartRecordsFrom, chartSentence, recipeCharts } from './recipe-chart';
 import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
@@ -280,7 +280,10 @@ export class RecipeProvider implements PluginProvider {
                 thisWeek: weekOf(monday, today),
                 lastWeek: weekOf(lastMonday, subDays(monday, 1)),
                 records: recordsOut,
-                ...(charts.length > 0 ? { note: t('recipe.recent.chartNote', {}, ctx.language) } : {}),
+                // 秘书看不到图：把图上写的字也给它，免得文字说"最近没有记录"、图上写着 62.4 公斤
+                ...(charts.length > 0
+                  ? { chart: charts.map(c => chartSentence(c, ctx.language)), note: t('recipe.recent.chartNote', {}, ctx.language) }
+                  : pkg.record!.fields.some(f => chartKind(f) !== null) ? { note: t('recipe.recent.noChart', {}, ctx.language) } : {}),
               },
               card,
             };

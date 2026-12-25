@@ -137,6 +137,12 @@ function chartWords(
   };
 }
 
+/** 图上写的字连成一句，交给秘书：它看不到图，说的数要和图上的一样 */
+export function chartSentence({ title, value, suffix, note }: PluginChart, language: Language): string {
+  const said = [[value, suffix].filter(Boolean).join(' '), note].filter(Boolean).join(language === 'zh' ? '，' : '; ');
+  return title ? `${title}${language === 'zh' ? '：' : ': '}${said}` : said;
+}
+
 /**
  * 记过的内容画成图，最多 3 张，按字段的先后取有数的；有几张时每张写明是哪一项。
  * records 新的在前，要从 chartRecordsFrom 那天取起。

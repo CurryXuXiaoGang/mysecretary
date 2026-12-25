@@ -433,7 +433,49 @@ describe('看最近：数字怎么算', () => {
     const { result, card } = await recentOf(p);
     const onPage = (await p.getPage(makeCtx(), 'home')).blocks.find(b => b.type === 'chart');
     expect(card.blocks).toEqual([onPage, more]);
-    expect(result.note).toBe('走势图已经在回复下方的卡片上，用户看得到。直接回答用户问的，不用逐天复述，也不要用文字画图');
+    expect(result.note).toBe('走势图已经在回复下方的卡片上，用户看得到。chart 是图上写的字：说到最近一次、平均、连续几天时用它的数；用户问的是别的几天时，用 days、thisWeek、lastWeek 的。直接回答用户问的，不用逐天复述，也不要用文字画图；图上没有的内容（比如备注）用户问到照常说');
+  });
+
+  describe('秘书拿得到图上写的字：说的和图对得上', () => {
+    const checkinPkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '完成', type: 'boolean' }] } };
+    const weightPkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }] } };
+
+    it('Scenario 问连续几天：只查了 7 天，也知道已经连着 23 天', async () => {
+      const [p, book] = makeProvider(checkinPkg);
+      for (let n = 23; n >= 1; n--) await book.add(subDays('2026-12-23', n), { f1: true }, checkinPkg.record!.fields, 'zh');
+      const { result, card } = await recentOf(p);
+      expect(result.days).toHaveLength(6);
+      expect(card.blocks[0]).toMatchObject({ value: '23', suffix: '天连续' });
+      expect(result.chart).toEqual(['23 天连续，最近 5 周做了 23 天']);
+    });
+
+    it('Scenario 好几天没记再问：这几天是空的，也说得出最近一次是多少', async () => {
+      const [p, book] = makeProvider(weightPkg);
+      await book.add('2026-12-01', { f1: 64 }, weightPkg.record!.fields, 'zh');
+      await book.add('2026-12-12', { f1: 62.4 }, weightPkg.record!.fields, 'zh');
+      const { result } = await recentOf(p);
+      expect(result.days).toEqual([]);
+      expect(result.chart).toEqual(['62.4 公斤，12-12，比 12-01 少了 1.6 公斤']);
+    });
+
+    it('有几张图时每一条写明是哪一项；英文插件用英文的标点', async () => {
+      const fields: RecipePackage['record'] = { fields: [
+        { key: 'f1', label: 'Weight', type: 'number', unit: 'kg', agg: 'latest' }, { key: 'f2', label: 'Water', type: 'number', unit: 'cups' },
+      ] };
+      const [p, book] = makeProvider({ ...waterPkg, language: 'en', record: fields });
+      await book.add('2026-12-22', { f1: 62.5, f2: 4 }, fields!.fields, 'en');
+      const { result } = await p.capabilities.find(c => c.name === 'show_recent')!.invoke(makeCtx({ language: 'en' }), {}) as { result: any };
+      expect(result.chart).toEqual(['Weight: 62.5 kg; 12-22. Record one more day to draw a line', 'Water: 4 cups a day; Last 14 days: 4 cups. Days saved: 1']);
+      expect(result.note).toContain('"Here\'s your chart."');
+    });
+
+    it('能画图的插件这次没有数可画：告诉秘书下面没有图，免得它说有', async () => {
+      const [p] = makeProvider(waterPkg);
+      const { result, card } = await recentOf(p);
+      expect(card.blocks.map((b: any) => b.type)).toEqual(['text']);
+      expect(result).not.toHaveProperty('chart');
+      expect(result.note).toBe('这几天没有数可画，回复下方没有图，不要说有图');
+    });
   });
 
   it('Scenario 问得比平时画的久：图画到问的那么多天；问得少时照平时画', async () => {
