@@ -27,7 +27,7 @@
 ## 5. 文档和收尾
 
 - [x] 5.1 基线文档：`openspec/design.md` 第 5 节"只能用八种积木"改成九种，加一条图的画法约定（三种图各配哪种内容、用哪些颜色和字号、不引图表库）；`openspec/prd.md` 能力地图的 `plugin` 行补上趋势图和规格位置。验证：`grep -n "八种积木" openspec/design.md` 没有结果；两份里写到的文件路径都存在
-- [ ] 5.2 `docs/agent-architecture.md` 里"看最近"一句写明会附图、结果里的 `note`。验证：和 `recipe.provider.ts` 的返回内容逐项核对
+- [x] 5.2 `docs/agent-architecture.md` 里"看最近"一句写明会附图、结果里的 `note`。验证：和 `recipe.provider.ts` 的返回内容逐项核对
 - [ ] 5.3 收尾：各任务审查时攒下的小问题一起改。同一天混进一条超过 1 万亿的数时只去掉那一条；算刻度的循环有上限，两个很大又几乎一样的数刻度也不重复；画图要的记录没取到时只是没有图；警告日志里不带别的错误的文字；能力说明写成"有数可画时"才附图；英文"再记一天"的说法改顺。补上审查指出测试拦不住的地方。验证：`vitest run src/plugins src/chat/llm.service.plugins.spec.ts` 通过——规格「同一天里混进一个大得离谱的数」；真的连库点一条、确认、删掉走一遍
 - [ ] 5.4 App 收尾：各任务审查时攒下的小问题一起改。屏幕窄、字很大、刻度又很长时，头尾两个日期各自缩小、不叠在一起；系统开了粗体文字时，左边给刻度留的地方跟着变宽；量文字用的对象用完就释放；画图区变了也重画。补上审查指出测试拦不住的地方。验证：`flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart` 通过——宽 320、字放大一倍、刻度到 100000、31 根柱子时文字都在图里；同一页两张图，点第二张收起第一张的提示
 
