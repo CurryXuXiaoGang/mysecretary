@@ -461,27 +461,38 @@ describe('图', () => {
     expect(() => pageOf(bad)).toThrow('图里的日期不在起止日期之间');
   });
 
+  // 每一例只违反一条规则，后面是报出来的原因：那条检查没了就会漏过去，不会被别的规则顶上
   it.each([
-    ['日期没有从早到晚', { ...line, points: [...line.points].reverse() }],
-    ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }],
-    ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }],
-    ['日期写法不对', { ...line, from: '2026-11-6' }],
-    ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }],
-    ['超过 62 天', { ...line, from: '2026-10-24', points: [] }],
-    ['折线没有刻度', { ...line, ticks: undefined }],
-    ['刻度只有一个', { ...line, ticks: [62] }],
-    ['刻度超过 6 个', { ...line, ticks: [59, 60, 61, 62, 63, 64, 65] }],
-    ['刻度不是从小到大', { ...line, ticks: [64, 63, 62] }],
-    ['刻度没有包住所有的数', { ...line, ticks: [62, 63] }],
-    ['格子带了刻度', { ...month, ticks: [0, 1] }],
-    ['格子里的数不是 0 或 1', { ...month, points: [{ day: '2026-12-22', value: 2 }] }],
-    ['数不是有限的数', { ...line, points: [{ day: '2026-12-24', value: Infinity }] }],
-    ['大字太长', { ...line, value: '1'.repeat(25) }],
-    ['说明太长', { ...line, note: '长'.repeat(121) }],
-    ['不认识的画法', { ...line, kind: 'pie' }],
-  ])('%s：不合格', (_, chart) => {
-    expect(() => pageOf(chart)).toThrow(PluginOutputError);
-    expect(() => cardOf(chart)).toThrow(PluginOutputError);
+    ['日期没有从早到晚', { ...line, points: [...line.points].reverse() }, '从早到晚'],
+    ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }, '从早到晚'],
+    ['有一天比第一天还早', { ...bar, points: [{ day: '2026-12-11', value: 2 }, ...bar.points] }, '起止日期之间'],
+    ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }, 'YYYY-MM-DD'],
+    ['日期写法不对', { ...line, from: '2026-12-6', points: [] }, 'YYYY-MM-DD'],
+    ['日期后面带着时间', { ...line, to: '2026-12-25T00:00:00Z', points: [] }, 'YYYY-MM-DD'],
+    ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }, '1 到 62 天'],
+    ['超过 62 天', { ...line, from: '2026-10-24', points: [] }, '1 到 62 天'],
+    ['折线没有刻度', { ...line, ticks: undefined }, '要有刻度'],
+    ['柱子没有刻度', { ...bar, ticks: undefined }, '要有刻度'],
+    ['刻度只有一个', { ...line, ticks: [64], points: [line.points[0]] }, '>=2 items'],
+    ['刻度超过 6 个', { ...line, ticks: [59, 60, 61, 62, 63, 64, 65] }, '<=6 items'],
+    ['刻度不是从小到大', { ...line, ticks: [62, 64, 63, 65] }, '从小到大'],
+    ['刻度有重复的', { ...line, ticks: [62, 63, 63, 64] }, '从小到大'],
+    ['有个数比最小的刻度还小', { ...line, ticks: [63, 64] }, '包住'],
+    ['有个数比最大的刻度还大', { ...line, ticks: [62, 63] }, '包住'],
+    ['格子带了刻度', { ...month, ticks: [0, 1] }, '格子没有刻度'],
+    ['格子里的数不是 0 或 1', { ...month, points: [{ day: '2026-12-22', value: 0.5 }] }, '0 或 1'],
+    ['数不是有限的数', { ...line, points: [{ day: '2026-12-24', value: NaN }] }, 'expected number'],
+    ['名字太长', { ...line, title: '长'.repeat(81) }, '<=80 characters'],
+    ['大字太长', { ...line, value: '1'.repeat(25) }, '<=24 characters'],
+    ['小字太长', { ...line, suffix: '长'.repeat(25) }, '<=24 characters'],
+    ['单位太长', { ...line, unit: '长'.repeat(25) }, '<=24 characters'],
+    ['说明太长', { ...line, note: '长'.repeat(121) }, '<=120 characters'],
+    ['不认识的画法', { ...line, kind: 'pie' }, 'expected one of'],
+  ])('%s：不合格', (_, chart, reason) => {
+    for (const check of [pageOf, cardOf]) {
+      expect(() => check(chart)).toThrow(PluginOutputError);
+      expect(() => check(chart)).toThrow(reason);
+    }
   });
 
   it('正好 62 天、6 个刻度合格', () => {

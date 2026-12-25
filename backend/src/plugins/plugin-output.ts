@@ -149,10 +149,7 @@ const noticeSchema = z
   .strip();
 
 /** 日历上真有这一天的 YYYY-MM-DD */
-const daySchema = z.string().refine(s => {
-  const at = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === s;
-}, '日期要写成 YYYY-MM-DD');
+const daySchema = z.iso.date('日期要写成 YYYY-MM-DD');
 
 const chartSchema = z
   .object({
