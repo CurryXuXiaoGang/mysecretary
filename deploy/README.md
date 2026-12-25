@@ -286,7 +286,7 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
 deploy/teardown.sh
 ```
 
-必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、基础栈、四个密钥（含 GitHub 令牌）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 Issue 仓库里已有的 Issue。
+必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、拆库任务栈、基础栈、七个密钥（含 GitHub 令牌和三个应用数据库账号）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 Issue 仓库里已有的 Issue。
 
 ## 费用
 
@@ -300,7 +300,7 @@ deploy/teardown.sh
 | Fargate ARM 0.5 vCPU / 1 GB | 18.0 |
 | RDS db.t4g.micro | 18.3 |
 | RDS 存储 20 GB gp3 | 2.8 |
-| 3 个 Secrets Manager 密钥 | 1.2 |
+| 6 个 Secrets Manager 密钥 | 2.4 |
 | 错误分诊（可选）：Lambda、DynamoDB 按需、1 个令牌密钥 | 不到 1.5 |
 
 没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在 `deploy.local.env` 的 `BUDGET_LIMIT_USD`，实际花费超过 80% 或预测超过 100% 时发邮件。不用的时候运行 `teardown.sh` 可以停掉全部费用。
@@ -640,6 +640,20 @@ deploy/admin-run-sql.sh /tmp/alipay-refund.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql   # 4 个套餐的最终点数和价格
 ```
+
+## 拆三库和搬账号（切换登录服务用）
+
+一个数据库实例分 `curryxu`、`mysecretary`、`blog` 三个库，各有自己的应用账号。`deploy/db-split.sh` 用单独的任务定义（`cfn/db-admin.yaml`，只有它能读数据库主账号和三个应用账号的密钥）执行，跑之前要输入项目名确认。三步都在线上生产库上，逐步做、不要连着跑：
+
+| 步骤 | 什么时候 | 做什么 |
+|---|---|---|
+| `db-split.sh step1` | 早做 | 建 `curryxu`、`blog` 库和账号，不碰秘书库 |
+| `db-split.sh step2` | 切换窗口 | 建 `mysecretary_app`，把秘书库的表交给它。主账号保留成员身份，回退到旧版本照常读写 |
+| `db-split.sh move-users` | 切换窗口，登录服务已上线建好表 | 搬有邮箱、未注销、非测试的账户。任何冲突都停下，一行不写 |
+
+前提：`deploy.sh infra` 已按当前模板更新过基础栈；在一个已经发布过的提交上运行。切换稳定后删掉任务栈：`aws cloudformation delete-stack --stack-name mysecretary-db-admin`。
+
+本地验证脚本：起一个一次性的 PostgreSQL 16（会删库删账号，别对着常用的库跑），`SPLIT_TEST_PG=postgres://postgres:postgres@localhost:55432/postgres node --test deploy/docker/db-split.test.js`。
 
 ## 博客服务器的访客 IP 通道
 
