@@ -13,6 +13,8 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { PluginDetail } from './pages/PluginDetail';
+import { Plugins } from './pages/Plugins';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -230,6 +232,8 @@ export function App() {
         <Route path="/register" element={landing} />
         <Route path="/legal/reconfirm" element={landing} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/plugins" element={<Plugins user={user} />} />
+        <Route path="/plugins/:id" element={<PluginDetail user={user} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>)}
     </ChatProvider>
