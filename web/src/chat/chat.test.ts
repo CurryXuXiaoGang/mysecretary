@@ -64,6 +64,26 @@ describe('mergeLatest', () => {
     expect(order([rec('local_1', 'q', 60)], [old], true)).toEqual(['s0', 'local_1']);
     expect(order([rec('local_1', 'q', 62)], [rec('s2', 'q', 60)], true)).toEqual(['s2']);
   });
+
+  describe('每日卡片上面的问题，回答晚到', () => {
+    const q = rec('s2', 'q', 1);
+    const a = rec('s3', 'a', 3, 2);
+    const card: Message = { ...rec('local_card', '', 2, 2), isDailyCard: true };
+    it('卡片让到回答后面，问题是刚存进去的也一样', () => {
+      expect(order([s1, q, card], [s1, q, a])).toEqual(['s1', 's2', 's3', 'local_card']);
+      expect(order([s1, rec('local_1', 'q', 1), card], [s1, q, a])).toEqual(['s1', 's2', 's3', 'local_card']);
+    });
+    it('还是没有回答，或者后面又是一个问题：不动', () => {
+      expect(order([s1, q, card], [s1, q])).toEqual(['s1', 's2', 'local_card']);
+      expect(order([s1, q, card], [s1, q, rec('s4', 'q2', 4)])).toEqual(['s1', 's2', 'local_card', 's4']);
+    });
+    it('问候还在原来的位置；卡片之后没发出去的问题，还在卡片之后', () => {
+      const greeting: Message = { ...rec('local_hi', '早上好', 2, 2), isProactiveGreeting: true };
+      expect(order([s1, q, greeting, card, rec('local_2', '没发出去', 4)], [s1, q, a]))
+        .toEqual(['s1', 's2', 'local_hi', 's3', 'local_card', 'local_2']);
+      expect(order([s1, q, greeting, rec('local_2', '没发出去', 4)], [s1, q, a])).toEqual(['s1', 's2', 'local_hi', 'local_2', 's3']);
+    });
+  });
 });
 
 describe('聊天状态', () => {

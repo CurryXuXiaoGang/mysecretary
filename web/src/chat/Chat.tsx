@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../avatar';
+import { dateKey } from '../calendar/model';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
@@ -20,11 +21,11 @@ export function MessageText({ text }: { text: string }) {
   );
 }
 
-function Bubble({ message, user }: { message: Message; user?: User }) {
+function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: Ref<HTMLDivElement> }) {
   const when = new Date(message.createdAt).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-US',
     { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
-    <div className={message.role === 1 ? 'msg me' : 'msg'}>
+    <div className={message.role === 1 ? 'msg me' : 'msg'} ref={ref}>
       {message.role !== 1 && <Avatar kind="assistant" id={user?.assistantAvatar} size={32} />}
       <div className="bubble copyable">
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
@@ -38,6 +39,12 @@ function Bubble({ message, user }: { message: Message; user?: User }) {
   );
 }
 
+const HEAD = 80; // 每日卡片至少露出这么高，看得到插件名和标签
+// 消息区滚到哪里算「最新处」。平时是最底下。最后是每日卡片时只到它的开头：卡片常常比消息区还高，
+// 滚到底会把上面的问候或回答顶出画面。上面那条太长、放不下它的全部时，露出它的结尾和卡片的开头
+const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | null) =>
+  card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
+
 type Draft = [string, (value: string) => void];
 export function Chat({ context, hint, draft: kept, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
   const chat = useChat();
@@ -46,19 +53,29 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
   const [warning, setWarning] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
-  const stick = useRef(true); // 贴着底部时才跟着新内容滚
-  // 消息区自己变高变矮时（任务详情加载完、手机键盘弹出）也要贴住底部
+  const stick = useRef(true); // 停在最新处时才跟着新内容滚
+  const height = useRef(0); // 消息区当前高度
+  const card = useRef<HTMLDivElement>(null); // 最后那批每日卡片的第一张
+  const above = useRef<HTMLDivElement>(null); // 它上面那条消息
+  const follow = useCallback(() => {
+    const el = box.current;
+    if (!el || !stick.current) return;
+    const to = newest(el, card.current, above.current);
+    // 用户已经翻过卡片开头、停在最底下的，消息区变高变矮后还贴着底
+    const passed = el.scrollTop > to && el.scrollHeight - el.scrollTop - height.current < 40;
+    el.scrollTop = passed ? el.scrollHeight : to;
+  }, []);
+  // 消息区自己变高变矮时（任务详情加载完、手机键盘弹出）也要停在最新处
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
+      follow();
       height.current = el.clientHeight;
-      if (stick.current) el.scrollTop = el.scrollHeight;
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-  const height = useRef(0); // 消息区当前高度
+  }, [follow]);
   // 每日卡片等用户看得到聊天才放出来。去了别的页面、切到别的浏览器标签页都算看不到
   const { setVisible } = chat;
   useEffect(() => {
@@ -71,11 +88,13 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
     };
   }, [setVisible]);
   const firstId = chat.messages[0]?.id;
-  const lastId = chat.messages[chat.messages.length - 1]?.id;
+  const last = chat.messages[chat.messages.length - 1];
+  const day = (m: Message) => dateKey(new Date(m.createdAt));
+  // 最后那批每日卡片从第几条开始；最后不是每日卡片时就是总条数。前一天的不算同一批
+  const tail = chat.messages.findLastIndex((m) => !m.isDailyCard || day(m) !== day(last)) + 1;
+  const aboveId = chat.messages[tail - 1]?.id;
 
-  useLayoutEffect(() => {
-    if (box.current && stick.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [lastId, chat.partial, chat.error]);
+  useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error]);
   useLayoutEffect(() => {
     // 原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
     const a = anchor.current;
@@ -93,15 +112,23 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
     void chat.send(text, context);
   };
 
+  const rows: ReactNode[] = chat.messages.map((m, i) =>
+    <Bubble key={m.id} message={m} user={user} ref={i === tail ? card : i === tail - 1 ? above : undefined} />);
+  // 正在输出的回答、出错的原因接着上面的问题，不能跟在每日卡片后面：那里在画面外
+  rows.splice(tail, 0,
+    chat.streaming && <div key="streaming" className="msg"><Avatar kind="assistant" id={user?.assistantAvatar} size={32} /><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>,
+    chat.error && <p key="error" className="error">{chat.error}</p>);
+
   return (
     <div className="main">
       <div className="weak" style={{ padding: '4px 12px' }}>{chat.streaming ? chat.status || t('thinking') : t('idle')}</div>
       {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
       <div className="msgs" ref={box} onScroll={(e) => {
         const el = e.currentTarget;
-        // 高度刚变、还没重新贴底时到达的滚动事件不代表用户往上翻
+        // 高度刚变、还没重新停好时到达的滚动事件不代表用户往上翻
         if (typeof ResizeObserver === 'undefined' || el.clientHeight === height.current) {
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+            || Math.abs(el.scrollTop - newest(el, card.current, above.current)) < 2; // 浏览器缩放时会差不到 1
         }
         const first = el.querySelector<HTMLElement>('.msg');
         if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
@@ -109,9 +136,7 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
         // 什么都没补进来时清掉记录，免得下次错用
         void chat.loadOlder().then((added) => { if (!added) anchor.current = null; });
       }}>
-        {chat.messages.map((m) => <Bubble key={m.id} message={m} user={user} />)}
-        {chat.streaming && <div className="msg"><Avatar kind="assistant" id={user?.assistantAvatar} size={32} /><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>}
-        {chat.error && <p className="error">{chat.error}</p>}
+        {rows}
       </div>
       {warning && <div className="banner">{warning}</div>}
       <div className="composer">

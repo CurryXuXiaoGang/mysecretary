@@ -24,11 +24,17 @@ export function mergeLatest(prev: Message[], page: Message[], initial: boolean) 
     if (i >= 0) matches.set(m.id, fresh.splice(i, 1)[0].id);
   }
 
+  // 紧跟在这个问题后面的回答；不是问题、还没有回答时就是它自己
+  const answerTo = (id?: string) => {
+    const i = merged.findIndex((m) => m.id === id);
+    return merged[i]?.role === 1 && merged[i + 1]?.role === 2 ? merged[i + 1].id : id;
+  };
   let anchor: string | undefined; // 本地消息前面最近的那条服务端消息
   const after = new Map<string | undefined, Message[]>();
   const before = new Map<string, Message[]>();
   for (const m of prev) {
     if (!isLocal(m)) { anchor = m.id; continue; }
+    if (m.isDailyCard) anchor = answerTo(anchor); // 断线、回复中刷新时，回答比卡片晚到：卡片让到它后面
     const match = matches.get(m.id);
     if (match === undefined) {
       after.set(anchor, [...(after.get(anchor) ?? []), m]);
