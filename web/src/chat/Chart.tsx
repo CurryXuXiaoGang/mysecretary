@@ -1,4 +1,6 @@
-import { getLang } from '../i18n';
+import { useState } from 'react';
+import { CopyButton } from '../copy';
+import { getLang, t } from '../i18n';
 import { ChartBlock } from '../types';
 
 // 插件卡片里的图，样子和手机端的 plugin_chart_view.dart 一致。算位置用的宽度是定的，画出来跟着卡片缩放
@@ -9,15 +11,63 @@ const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.par
 const dayAt = (chart: ChartBlock, i: number) => new Date(Date.parse(chart.from) + i * DAY).toISOString().slice(0, 10);
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** 图上面的文字，各占一行：复制和读屏都用它 */
+const chartText = (c: ChartBlock) => [c.title, [c.value, c.suffix].filter(Boolean).join(' '), c.note].filter(Boolean).join('\n');
+
+/** 那一天的数怎么说；没有数的是没记 */
+function said(chart: ChartBlock, day: string) {
+  const value = chart.points.find((p) => p.day === day)?.value;
+  if (value === undefined) return t('notSaved');
+  return chart.kind === 'month' ? t(value === 1 ? 'didIt' : 'didNot') : [value, chart.unit].filter((x) => x !== undefined).join(' ');
+}
+
+/**
+ * 选某一天：鼠标移上去、手指点、键盘左右键。order 是能选的那几天，at 把图里的位置换成哪一天（点在空处是 null），
+ * anchor 是提示指着的地方
+ */
+function usePick(chart: ChartBlock, height: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
+  const [day, setDay] = useState<string | null>(null);
+  const point = (e: React.PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect(), k = WIDTH / box.width;
+    const next = at((e.clientX - box.left) * k, (e.clientY - box.top) * k);
+    if (next) setDay(next);
+  };
+  const step = (e: React.KeyboardEvent) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    // 没有选中的（鼠标刚移开）从最后一天选起
+    setDay(order[Math.min(order.length - 1, Math.max(0, (day ? order.indexOf(day) : order.length) + by))]);
+  };
+  const [x, y] = day ? anchor(day) : [0, 0], across = round(x / WIDTH * 100);
+  return {
+    day,
+    svg: {
+      viewBox: `0 0 ${WIDTH} ${round(height)}`, role: 'img', tabIndex: 0,
+      'aria-label': [chartText(chart), ...chart.points.map((p) => `${p.day.slice(5)} ${said(chart, p.day)}`)].join('\n'),
+      onPointerMove: point, onPointerDown: point, onKeyDown: step,
+      onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setDay(null); }, // 触屏松手后还留着
+      onFocus: () => setDay((now) => now ?? order[order.length - 1] ?? null), onBlur: () => setDay(null),
+    },
+    // 横着往回挪的比例和位置一样：在最左时左边对齐、最右时右边对齐，文字多长都不出图的左右边
+    tip: day && (
+      <div className="tip" style={{ left: `${across}%`, top: `${round(y / height * 100)}%`, transform: `translate(-${across}%,calc(-100% - 8px))` }}>
+        <b>{said(chart, day)}</b><span>{day.slice(5)}</span>
+      </div>
+    ),
+  };
+}
+
 export function Chart({ chart }: { chart: ChartBlock }) {
   // 以后新加的画法，旧页面跳过
   if (!['line', 'bar', 'month'].includes(chart.kind)) return null;
   return (
-    <div className="chart">
+    <div className="chart copyable">
       {chart.title && <div className="weak">{chart.title}</div>}
       <div><b className="big">{chart.value}</b>{chart.suffix && <span className="weak"> {chart.suffix}</span>}</div>
       {chart.note && <div className="weak">{chart.note}</div>}
       <div className="plot">{chart.kind === 'month' ? <Cells chart={chart} /> : <Lines chart={chart} />}</div>
+      <CopyButton text={chartText(chart)} />
     </div>
   );
 }
@@ -39,22 +89,34 @@ function Lines({ chart }: { chart: ChartBlock }) {
   const y = (v: number) => round(HEIGHT - (HEIGHT - DOT) * (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]));
   const marks = chart.points.map((p) => ({ ...p, i: days(chart.from, p.day) }));
   const dots = marks.map((p) => [round(left + slot * p.i), y(p.value)]);
-  const width = round(Math.min(24, slot * 0.68)), dot = dots[dots.length - 1];
+  const width = round(Math.min(24, slot * 0.68));
+  const xOf = (day: string) => round(left + slot * (days(chart.from, day) + (isLine ? 0 : 0.5)));
+  const yOf = (day: string) => y(chart.points.find((p) => p.day === day)?.value ?? 0);
+  const all = isLine ? chart.points.map((p) => p.day) : Array.from({ length: count }, (_, i) => dayAt(chart, i));
+  // 整条竖带都算那一天；折线上取最近的有数的那天
+  const near = (x: number) => all.reduce<string | undefined>((a, b) => (a && Math.abs(xOf(a) - x) <= Math.abs(xOf(b) - x) ? a : b), undefined);
+  const { day, svg, tip } = usePick(chart, HEIGHT + FOOT, all, near, (d) => [xOf(d), yOf(d)]);
+  // 圆点平时在最近一次，选了某一天就挪过去
+  const dot = day && isLine ? [xOf(day), yOf(day)] : dots[dots.length - 1];
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT + FOOT}`}>
-      {ticks.map((v) => <line key={v} className="grid" x1={left} x2={WIDTH} y1={y(v)} y2={y(v)} />)}
-      {ticks.map((v) => <text key={v} x={left - 6} y={y(v) + 4} textAnchor="end">{v}</text>)}
-      <text x={left} y={HEIGHT + FOOT - 4}>{chart.from.slice(5)}</text>
-      <text x={WIDTH} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
-      {isLine ? (
-        <>
-          {dots.length > 1 && <path className="stroke" d={`M${dots.map((d) => d.join(',')).join('L')}`} />}
-          {dot && <circle className="mark" cx={dot[0]} cy={dot[1]} r={DOT} />}
-        </>
-      ) : marks.map((p) => (
-        <path key={p.day} className="mark" d={bar(round(left + slot * p.i + (slot - width) / 2), width, y(0), y(p.value))} />
-      ))}
-    </svg>
+    <>
+      <svg {...svg}>
+        {ticks.map((v) => <line key={v} className="grid" x1={left} x2={WIDTH} y1={y(v)} y2={y(v)} />)}
+        {ticks.map((v) => <text key={v} x={left - 6} y={y(v) + 4} textAnchor="end">{v}</text>)}
+        {day && isLine && <line className="cross" x1={dot[0]} x2={dot[0]} y1={DOT} y2={HEIGHT} />}
+        <text x={left} y={HEIGHT + FOOT - 4}>{chart.from.slice(5)}</text>
+        <text x={WIDTH} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
+        {isLine ? (
+          <>
+            {dots.length > 1 && <path className="stroke" d={`M${dots.map((d) => d.join(',')).join('L')}`} />}
+            {dot && <circle className="mark" cx={dot[0]} cy={dot[1]} r={DOT} />}
+          </>
+        ) : marks.map((p) => (
+          <path key={p.day} className={p.day === day ? 'mark dim' : 'mark'} d={bar(round(left + slot * p.i + (slot - width) / 2), width, y(0), y(p.value))} />
+        ))}
+      </svg>
+      {tip}
+    </>
   );
 }
 
@@ -64,26 +126,36 @@ function Cells({ chart }: { chart: ChartBlock }) {
   const count = days(chart.from, chart.to) + 1, rows = Math.ceil((lead + count) / 7);
   const value = new Map(chart.points.map((p) => [p.day, p.value]));
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
+  const step = CELL + GAP;
+  const place = (i: number) => [round((lead + i) % 7 * step), round(HEAD + Math.floor((lead + i) / 7) * step)];
+  const all = Array.from({ length: count }, (_, i) => dayAt(chart, i));
+  const at = (x: number, y: number) => (y < HEAD || x >= WIDTH ? null : all[Math.floor((y - HEAD) / step) * 7 + Math.floor(x / step) - lead]);
+  const { day: picked, svg, tip } = usePick(chart, HEAD + rows * step - GAP, all, at, (d) => {
+    const [x, y] = place(days(chart.from, d));
+    return [x + CELL / 2, y];
+  });
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${round(HEAD + rows * (CELL + GAP) - GAP)}`}>
-      {/* 2024-01-01 是星期一 */}
-      {Array.from({ length: 7 }, (_, i) => (
-        <text key={`w${i}`} x={round(i * (CELL + GAP) + CELL / 2)} y={12} textAnchor="middle">
-          {new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}
-        </text>
-      ))}
-      {Array.from({ length: rows * 7 - lead }, (_, i) => {
-        const at = lead + i, day = dayAt(chart, i), done = value.get(day) === 1;
-        const x = round(at % 7 * (CELL + GAP)), y = round(HEAD + Math.floor(at / 7) * (CELL + GAP));
-        return (
-          <g key={day}>
-            <rect className={done ? 'mark' : i < count ? 'blank' : 'future'} x={x} y={y} width={round(CELL)} height={round(CELL)} rx={8} />
-            {done
-              ? <path className="tick" d={`M${x + CELL * 0.3},${y + CELL * 0.52}l${CELL * 0.15},${CELL * 0.15}l${CELL * 0.25},${-CELL * 0.3}`} />
-              : <text className="day" x={round(x + CELL / 2)} y={round(y + CELL / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
-          </g>
-        );
-      })}
-    </svg>
+    <>
+      <svg {...svg}>
+        {/* 2024-01-01 是星期一 */}
+        {Array.from({ length: 7 }, (_, i) => (
+          <text key={`w${i}`} x={round(i * step + CELL / 2)} y={12} textAnchor="middle">
+            {new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}
+          </text>
+        ))}
+        {Array.from({ length: rows * 7 - lead }, (_, i) => {
+          const day = dayAt(chart, i), done = value.get(day) === 1, [x, y] = place(i);
+          return (
+            <g key={day}>
+              <rect className={done ? (day === picked ? 'mark dim' : 'mark') : i < count ? 'blank' : 'future'} x={x} y={y} width={round(CELL)} height={round(CELL)} rx={8} />
+              {done
+                ? <path className="tick" d={`M${x + CELL * 0.3},${y + CELL * 0.52}l${CELL * 0.15},${CELL * 0.15}l${CELL * 0.25},${-CELL * 0.3}`} />
+                : <text className="day" x={round(x + CELL / 2)} y={round(y + CELL / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
+            </g>
+          );
+        })}
+      </svg>
+      {tip}
+    </>
   );
 }

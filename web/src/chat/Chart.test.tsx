@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { setLang } from '../i18n';
 import { ChartBlock } from '../types';
 import { Chart } from './Chart';
@@ -69,6 +69,116 @@ describe('图', () => {
     cleanup();
     setLang('en', false);
     expect(texts(show(checkin)).slice(0, 7)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+  });
+
+  describe('选一天看那天的数', () => {
+    /** 图在屏幕上正好 300 宽，和算位置用的一样，坐标可以直接用 */
+    const open = (chart: ChartBlock) => {
+      const box = show(chart), svg = box.querySelector('svg')!;
+      const [, , width, height] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+      svg.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => '' });
+      const move = (x: number, y = 50) => fireEvent.pointerMove(svg, { clientX: x, clientY: y, pointerType: 'mouse' });
+      return { box, svg, move, tip: () => box.querySelector('.tip')?.textContent ?? null };
+    };
+
+    it('折线：鼠标移过去显示那天的数，没记的取最近有数的那天；移开就收起', () => {
+      const { svg, move, tip, box } = open(weight);
+      expect(tip()).toBeNull();
+      move(150);
+      expect(tip()).toBe('63.5 公斤12-08');
+      expect(box.querySelectorAll('line.cross')).toHaveLength(1);
+      // 12-08 是折线上三个点里中间那个：圆点和竖线都挪到它那里
+      const middle = box.querySelector('path.stroke')!.getAttribute('d')!.slice(1).split('L')[1].split(',').map(Number);
+      expect(at(box.querySelector('circle'), 'cx', 'cy')).toEqual(middle);
+      expect(at(box.querySelector('line.cross'), 'x1')).toEqual([middle[0]]);
+      move(299);
+      expect(tip()).toBe('62.4 公斤12-24');
+      fireEvent.pointerLeave(svg, { pointerType: 'mouse' });
+      expect(tip()).toBeNull();
+    });
+
+    it('柱子：没记的那天写没记，选中的那根变淡', () => {
+      const { move, tip, box } = open(water);
+      const bars = [...box.querySelectorAll('.mark')], fourth = bars[3];
+      const left = Number(/^M([\d.]+)/.exec(fourth.getAttribute('d')!)![1]);
+      move(left + 2);
+      expect(tip()).toBe('8 杯12-16');
+      expect(bars.filter((b) => b.classList.contains('dim'))).toEqual([fourth]);
+      move(left - 20);
+      expect(tip()).toBe('没记12-15');
+    });
+
+    it('格子：做了、没做、没记分得清，还没到的日子没有反应', () => {
+      const { move, tip, box } = open(checkin);
+      const cells = [...box.querySelectorAll('rect')];
+      const over = (day: string) => {
+        const cell = cells[(Date.parse(day) - Date.parse(checkin.from)) / 864e5];
+        move(Number(cell.getAttribute('x')) + 5, Number(cell.getAttribute('y')) + 5);
+      };
+      for (const [day, said] of [['2026-12-24', '做了12-24'], ['2026-12-23', '没做12-23'], ['2026-12-20', '没记12-20'], ['2026-12-26', '没记12-20']]) {
+        over(day);
+        expect(tip()).toBe(said);
+      }
+      over('2026-12-22');
+      expect(box.querySelectorAll('.dim')).toHaveLength(1);
+      expect(box.querySelector('.dim')).toBe(cells[(Date.parse('2026-12-22') - Date.parse(checkin.from)) / 864e5]);
+    });
+
+    it('图被缩小显示时，选到的还是鼠标下面那天', () => {
+      const { svg, move, tip } = open(water);
+      const half = svg.getBoundingClientRect().width / 2;
+      svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: half, height: 80, right: half, bottom: 80, x: 0, y: 0, toJSON: () => '' });
+      move(half - 2);
+      expect(tip()).toBe('3 杯12-25');
+    });
+
+    it('点最左、最右那天：提示一边对齐，文字多长都不出图的边', () => {
+      const { box, svg, move } = open(water);
+      const place = () => { const { left, transform } = box.querySelector<HTMLElement>('.tip')!.style; return [parseFloat(left), parseFloat(transform.slice('translate(-'.length))]; };
+      move(299);
+      expect(place()[0]).toBeGreaterThan(90);
+      expect(place()[1]).toBe(place()[0]);
+      fireEvent.pointerDown(svg, { clientX: 0, clientY: 50, pointerType: 'touch' });
+      expect(place()[0]).toBeLessThan(15);
+      expect(place()[1]).toBe(place()[0]);
+    });
+
+    it('触屏点一下就显示，手指抬起、离开都还留着', () => {
+      const { svg, tip } = open(water);
+      fireEvent.pointerDown(svg, { clientX: 299, clientY: 50, pointerType: 'touch' });
+      fireEvent.pointerLeave(svg, { pointerType: 'touch' });
+      expect(tip()).toBe('3 杯12-25');
+    });
+
+    it.each([['折线', weight, ['62.4 公斤12-24', '63.5 公斤12-08', '64 公斤11-26', '64 公斤11-26']], ['柱子', water, ['3 杯12-25', '8 杯12-24', '6 杯12-23', '5 杯12-22']]])(
+      '%s：键盘左右键选得到每一天，到头就停', (_, chart, said) => {
+        const { svg, tip } = open(chart);
+        expect(svg.getAttribute('tabindex')).toBe('0');
+        fireEvent.focus(svg);
+        for (const words of said) {
+          expect(tip()).toBe(words);
+          fireEvent.keyDown(svg, { key: 'ArrowLeft' });
+        }
+        fireEvent.blur(svg);
+        expect(tip()).toBeNull();
+      });
+
+    it('鼠标点过、移开以后再按左右键，从最后一天选起', () => {
+      const { svg, tip } = open(water);
+      fireEvent.focus(svg);
+      fireEvent.pointerLeave(svg, { pointerType: 'mouse' });
+      expect(tip()).toBeNull();
+      fireEvent.keyDown(svg, { key: 'ArrowLeft' });
+      expect(tip()).toBe('3 杯12-25');
+    });
+
+    it('图上面的文字能复制', () => {
+      expect(show(weight).querySelector('.chart > .copybox button')?.textContent).toBe('复制');
+    });
+
+    it('读屏念得到上面的文字和每天的数', () => {
+      expect(open(checkin).svg.getAttribute('aria-label')).toBe('1 天连续\n最近 5 周做了 3 天\n12-21 做了\n12-22 做了\n12-23 没做\n12-24 做了');
+    });
   });
 
   it('Scenario 不认识的图：什么都不画', () => {

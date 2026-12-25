@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
 import { Chat, MessageText, shouldSend } from './Chat';
+import { weight } from './chart.fixtures';
 import { ChatProvider, useChat } from './store';
 
 describe('聊天呈现', () => {
@@ -128,6 +129,21 @@ describe('聊天界面', () => {
     const { container } = await show();
     expect(container.querySelector('.card')?.textContent).toContain('正文');
     expect(container.querySelector('.card')?.textContent).toContain('来源');
+  });
+
+  it('Scenario 卡片里有图：画出来，图上面的文字能复制；不认识的积木跳过，不留空的复制按钮', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const blocks = [weight, { type: 'text', text: '点"打开插件"看全部' }, { type: 'gauge', value: 3 }];
+    history = [msg(1, { content: '比上个月少了 1.6 公斤', pluginCards: [{ pluginId: 'u-abcd1234', pluginName: '体重记录', card: { blocks: blocks as never } }] })];
+    const { container } = await show();
+    const card = container.querySelector('.card')!;
+    expect(card.querySelectorAll('svg')).toHaveLength(1);
+    expect(card.textContent).toContain('点"打开插件"看全部');
+    const copies = [...card.querySelectorAll('button')];
+    expect(copies).toHaveLength(2);
+    fireEvent.click(copies[0]);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('62.4 公斤\n12-24，比 11-26 少了 1.6 公斤'));
   });
 
   // jsdom 不排版：每条消息高 100，流式气泡另按文字长度增高，可视区高 500

@@ -22,7 +22,7 @@
 ## 4. 网页版
 
 - [x] 4.1 新文件 `web/src/chat/Chart.tsx` 画同样的三种图，颜色用 `theme.css` 的变量，不加依赖。验证：`cd web && npx vitest run src/chat/Chart.test.tsx` 通过——三种图各画出该有的点、柱子、格子和刻度；不认识的 `kind` 什么都不画；对照 `mockups/plugin-page.html` 编号 1、2、3
-- [ ] 4.2 聊天卡片里画图：鼠标移到、点、左右键选到某一天显示那天的数；图上的文字能复制。验证：`npx vitest run src/chat` 通过——规格 `web/chat`「卡片里有图」；键盘能选到每一天；`npm run lint && npm run build` 通过；对照线框 [F4]
+- [x] 4.2 聊天卡片里画图：鼠标移到、点、左右键选到某一天显示那天的数；图上的文字能复制。验证：`npx vitest run src/chat` 通过——规格 `web/chat`「卡片里有图」；键盘能选到每一天；`npm run lint && npm run build` 通过；对照线框 [F4]
 
 ## 5. 文档和收尾
 

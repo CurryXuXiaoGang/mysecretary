@@ -11,7 +11,7 @@ export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number;
 };
-export type CardBlock = { type: string; title?: string; text?: string; items?: CardItem[] };
+export type CardBlock = ChartBlock | { type: 'text' | 'notice'; text: string } | { type: 'card_list'; items: CardItem[] };
 // 图：数、文字和刻度都是服务端算好的。points 只有有数的日子，格子（month）里 1 是做了、0 是没做
 export type ChartBlock = {
   type: 'chart'; kind: 'line' | 'bar' | 'month'; title?: string; value: string; suffix?: string; unit?: string; note?: string;

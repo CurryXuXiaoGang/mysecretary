@@ -3,6 +3,7 @@ import { Avatar } from '../avatar';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
 import { CardItem, Context, Message, User } from '../types';
+import { Chart } from './Chart';
 import { useChat } from './store';
 
 // oxlint-disable-next-line react/only-export-components
@@ -38,14 +39,17 @@ function Bubble({ message, user }: { message: Message; user?: User }) {
         {message.pluginCards?.map(({ pluginId, pluginName, card }, n) => (
           <div key={`${pluginId}-${n}`} className="card">
             <b>{card.title ?? pluginName}</b>
-            {card.blocks.map((b, i) => b.type === 'card_list'
-              ? b.items?.map((item, j) => (
+            {card.blocks.map((b, i) => {
+              if (b.type === 'card_list') return b.items.map((item, j) => (
                 <div key={`${i}-${j}`} className="copyable">
                   {item.title} <span className="weak">{[item.body, item.meta].filter(Boolean).join(' · ')}</span>
                   {cardCopy(item) && <CopyButton text={cardCopy(item)} />}
                 </div>
-              ))
-              : <div key={i} className="copyable">{b.text}{b.text && <CopyButton text={b.text} />}</div>)}
+              ));
+              if (b.type === 'chart') return <Chart key={i} chart={b} />;
+              // 不认识的积木没有 text，跳过
+              return b.text && <div key={i} className="copyable">{b.text}<CopyButton text={b.text} /></div>;
+            })}
           </div>
         ))}
         <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{when}</span>
