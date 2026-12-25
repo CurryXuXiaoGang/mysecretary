@@ -40,6 +40,13 @@ describe.skipIf(!ds)('聊天修改任务时记下初定日期、延期次数和�
     expect(await moveTo(id, '2026-12-29')).toMatchObject({ periodStart: '2026-12-29', originalDate: '2026-12-26', postponeCount: 2 });
   });
 
+  it('延期过的任务再提前：延期次数和初定日期都保留', async () => {
+    const id = await seedDay();
+    await moveTo(id, '2026-12-29');
+
+    expect(await moveTo(id, '2026-12-28')).toMatchObject({ periodStart: '2026-12-28', originalDate: '2026-12-26', postponeCount: 1 });
+  });
+
   it('提前、日期不变、只改钟点都不计数', async () => {
     const id = await seedDay();
 
