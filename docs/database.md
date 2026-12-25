@@ -45,6 +45,7 @@ erDiagram
 | `nickname` | 昵称，注册时由用户自己填写（1–20 个字符，允许重名）；2026-12-20 之前注册的账号这一列被迁移清空（为 NULL），由用户自己取 |
 | `assistant_name` | 用户给助手起的名字（1–20 个字符）；NULL 表示用默认名（中文「小白」，英文 `Xiaobai`）。助手提示词和聊天页顶部使用 |
 | `avatar_url` | 资料 |
+| `assistant_avatar`、`user_avatar` | 选中的预置头像编号（秘书 20 个、用户 12 个，见 `backend/src/users/avatar-ids.ts`），手机和网页同步；NULL 表示没选过 |
 | `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
 | `language` | 界面、助手回复和验证码邮件使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
 | `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
@@ -211,11 +212,12 @@ erDiagram
 | `2026-12-22-test-account.sql` | `users` 增加 `is_test` 列和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-24-user-plugins.sql` | 新建 `user_plugins`、`plugin_records`、`plugin_daily_content` 三张表和索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-25-plugin-daily-pool.sql` | `plugin_daily_content` 增加 `pool_pos`、`pool_round` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-26-user-avatars.sql` | `users` 增加 `assistant_avatar`、`user_avatar` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 8. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、秘书名字、头像、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

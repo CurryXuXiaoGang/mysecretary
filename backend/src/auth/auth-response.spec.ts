@@ -31,6 +31,12 @@ describe('toUserProfile', () => {
     expect(toUserProfile({ ...user, assistantName: '阿福' } as User).assistantName).toBe('阿福');
   });
 
+  it('带账号上选中的头像，没选过为 null', () => {
+    expect(toUserProfile({ ...user, assistantAvatar: null, userAvatar: null } as User)).toMatchObject({ assistantAvatar: null, userAvatar: null });
+    const chosen = { ...user, assistantAvatar: 'line_1', userAvatar: 'owner_2' } as User;
+    expect(toAuthResponse({ accessToken: 'a', refreshToken: 'r', user: chosen, isNew: false }).user).toMatchObject({ assistantAvatar: 'line_1', userAvatar: 'owner_2' });
+  });
+
   it('仍然不包含凭证', () => {
     const body = JSON.stringify(toAuthResponse({ accessToken: 'a', refreshToken: 'r', user, isNew: false }));
     expect(body).not.toContain('SECRET-HASH');

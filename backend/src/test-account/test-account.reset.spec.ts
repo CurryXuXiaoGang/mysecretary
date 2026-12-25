@@ -35,8 +35,8 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
   // 什么个人数据都有的账户；isTest 为假时是普通账户（用来确认不会被动到）
   async function seedAccount(opts: { isTest: boolean; balance?: number }): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email, is_test, nickname, assistant_name, avatar_url, user_prompt_habit, timezone, language, voice_reply_enabled, night_summary_time, terms_version)
-       VALUES ($1, $2, '改过的昵称', '阿福', 'avatar-3', '习惯', 'America/New_York', 'en', false, '22:30:00', '2026-12-02') RETURNING id`,
+      `INSERT INTO users (email, is_test, nickname, assistant_name, avatar_url, user_prompt_habit, timezone, language, voice_reply_enabled, night_summary_time, terms_version, assistant_avatar, user_avatar)
+       VALUES ($1, $2, '改过的昵称', '阿福', 'avatar-3', '习惯', 'America/New_York', 'en', false, '22:30:00', '2026-12-02', 'line_1', 'owner_2') RETURNING id`,
       [opts.isTest ? null : `u${Math.random()}@example.com`, opts.isTest],
     );
     const id = String(rows[0].id);
@@ -93,6 +93,8 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
       nickname: '测试账户',
       assistant_name: null,
       avatar_url: null,
+      assistant_avatar: null,
+      user_avatar: null,
       user_prompt_habit: null,
       voice_reply_enabled: true,
       night_summary_time: '21:00:00',

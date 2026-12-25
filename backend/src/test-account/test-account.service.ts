@@ -57,6 +57,7 @@ export class TestAccountService {
       }
       await em.query(
         `UPDATE users SET nickname = $2, assistant_name = NULL, avatar_url = NULL, user_prompt_habit = NULL,
+                assistant_avatar = NULL, user_avatar = NULL,
                 night_summary_time = DEFAULT, morning_greeting_time = DEFAULT, voice_reply_enabled = DEFAULT,
                 sleep_start_time = DEFAULT, sleep_end_time = DEFAULT, work_start_time = DEFAULT, work_end_time = DEFAULT,
                 updated_at = now()

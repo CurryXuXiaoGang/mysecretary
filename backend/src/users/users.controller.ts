@@ -24,6 +24,8 @@ export class UsersController {
       id: user.id,
       nickname: user.nickname,
       avatarUrl: user.avatarUrl,
+      assistantAvatar: user.assistantAvatar,
+      userAvatar: user.userAvatar,
       timezone: user.timezone,
       language: user.language,
       assistantName: resolveAssistantName(user.assistantName, currentLanguage()),

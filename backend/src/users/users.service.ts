@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from 'class-validator';
 import { IsProfileName } from './profile-name';
+import { AI_AVATAR_IDS, USER_AVATAR_IDS } from './avatar-ids';
 import { AccountPurgeService } from './account-purge.service';
 
 export class UpdateSettingsDto {
@@ -19,6 +20,8 @@ export class UpdateSettingsDto {
   // null 要和 undefined 区分开（IsOptional 会放过 null）：昵称和秘书名字都不能被清空
   @ValidateIf((o: UpdateSettingsDto) => o.nickname !== undefined) @IsProfileName() nickname?: string;
   @ValidateIf((o: UpdateSettingsDto) => o.assistantName !== undefined) @IsProfileName() assistantName?: string;
+  @ValidateIf((o: UpdateSettingsDto) => o.assistantAvatar !== undefined) @IsIn(AI_AVATAR_IDS) assistantAvatar?: string;
+  @ValidateIf((o: UpdateSettingsDto) => o.userAvatar !== undefined) @IsIn(USER_AVATAR_IDS) userAvatar?: string;
 }
 
 @Injectable()
@@ -46,6 +49,8 @@ export class UsersService {
       ...(dto.language !== undefined && { language: dto.language }),
       ...(dto.nickname !== undefined && { nickname: dto.nickname }),
       ...(dto.assistantName !== undefined && { assistantName: dto.assistantName }),
+      ...(dto.assistantAvatar !== undefined && { assistantAvatar: dto.assistantAvatar }),
+      ...(dto.userAvatar !== undefined && { userAvatar: dto.userAvatar }),
     });
     return this.userRepo.findOne({ where: { id: userId } });
   }

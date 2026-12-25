@@ -126,6 +126,34 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     expect((await me(id, 'en')).body.assistantName).toBe('阿福');
   });
 
+  it('没选过头像：两个字段都是 null', async () => {
+    const id = await seed('a@example.com');
+    expect((await me(id)).body).toMatchObject({ assistantAvatar: null, userAvatar: null });
+  });
+
+  it('头像写入后能读出，只改一个不影响另一个', async () => {
+    const id = await seed('a@example.com');
+    const res = await patch(id, { assistantAvatar: 'icon_laptop', userAvatar: 'owner_12' });
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ assistantAvatar: 'icon_laptop', userAvatar: 'owner_12' });
+    await patch(id, { assistantAvatar: 'brand' });
+    expect((await me(id)).body).toMatchObject({ assistantAvatar: 'brand', userAvatar: 'owner_12', avatarUrl: null });
+  });
+
+  it.each([
+    ['assistantAvatar', 'abc'],
+    ['assistantAvatar', null],
+    ['assistantAvatar', 'owner_1'],
+    ['userAvatar', 'abc'],
+    ['userAvatar', null],
+    ['userAvatar', 'suit_1'],
+  ])('%s = %s：400，同一个请求里的其他字段也不修改', async (field, value) => {
+    const id = await seed('a@example.com');
+    await patch(id, { assistantAvatar: 'line_1', userAvatar: 'owner_2' });
+    expect((await patch(id, { [field]: value, workStartTime: '10:00' })).status).toBe(400);
+    expect((await me(id)).body).toMatchObject({ assistantAvatar: 'line_1', userAvatar: 'owner_2', workStartTime: '09:00:00' });
+  });
+
   it('老账号的昵称是 null，注册时填的昵称原样返回', async () => {
     const old = await seed('old@example.com', null);
     const fresh = await seed('new@example.com', '小明');
@@ -133,14 +161,14 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     expect((await me(fresh)).body.nickname).toBe('小明');
   });
 
-  it('返回 16 个字段，且没有邮箱和密码哈希', async () => {
+  it('返回 18 个字段，且没有邮箱和密码哈希', async () => {
     const id = await seed('a@example.com');
     const body = (await me(id)).body;
     expect(Object.keys(body).sort()).toEqual(
       [
         'id', 'nickname', 'avatarUrl', 'timezone', 'language', 'assistantName', 'voiceReplyEnabled', 'nightSummaryTime',
         'morningGreetingTime', 'sleepStartTime', 'sleepEndTime', 'workStartTime', 'workEndTime', 'createdAt',
-        'isTestAccount', 'canUseTestAccount',
+        'isTestAccount', 'canUseTestAccount', 'assistantAvatar', 'userAvatar',
       ].sort(),
     );
     expect(JSON.stringify(body)).not.toContain('a@example.com');
