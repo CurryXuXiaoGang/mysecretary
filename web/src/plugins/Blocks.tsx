@@ -1,6 +1,7 @@
-import { ChangeEvent, KeyboardEvent, MouseEvent, useState } from 'react';
+import { ChangeEvent, KeyboardEvent, useState } from 'react';
 import { CopyButton } from '../copy';
 import { t } from '../i18n';
+import { onTap } from '../onTap';
 import { shouldSend } from '../shouldSend';
 import { PluginAction, PluginBlock, PluginCardItem } from './types';
 import { isUrl } from './url';
@@ -13,9 +14,6 @@ type Acting<T extends PluginBlock['type']> = { block: Of<T>; onAction: OnAction;
 // oxlint-disable-next-line react/only-export-components
 export const cardCopy = (c: PluginCardItem) => c.copy_text || [c.title, c.body, c.link?.url].filter(Boolean).join('\n');
 
-// 双击只算一次：第一下可能已经换来新页面，第二下会落在那里刚出现的按钮上，比如「删除」。
-// detail 是同一处连点的第几下，用键盘按的是 0
-const onTap = (run: () => void) => (e: MouseEvent) => { if (e.detail <= 1) run(); };
 // 按住回车不放会一直触发，只认第一下
 const onEnter = (submit: () => void) => (e: KeyboardEvent) => {
   if (e.repeat || !shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;

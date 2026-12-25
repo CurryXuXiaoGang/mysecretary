@@ -781,7 +781,7 @@ describe('请求没回来时', () => {
     });
     it.each([
       ['加载时在别处换了账户', async () => {}],
-      ['去了、换了账户、又按后退回来', async () => { swapTokens('u2'); await pageshow(true); }],
+      ['去了、换了账户、又按后退回来', async () => { signIn('u2'); await pageshow(true); }],
     ])('%s：不停，免得掐断新账户正在取的资料', async (_, before) => {
       await open('/plugins/feishu-notes');
       await click(button(connect));
@@ -883,6 +883,15 @@ describe('请求没回来时', () => {
     swapTokens('u2');
     await pageshow(true);
     expect(calls(detailUrl)).toHaveLength(reads);
+  });
+  it('恢复时已经在别处退出：回到登录页，不拿空的令牌来取', async () => {
+    await open('/plugins/feishu-notes');
+    await click(button(connect));
+    const before = fetchMock.mock.calls.length;
+    tokens.clear();
+    await pageshow(true);
+    expect(path()).toBe('/login');
+    expect(fetchMock.mock.calls).toHaveLength(before);
   });
   it('恢复之前没做完的操作作废：晚到的结果不会突然跳走', async () => {
     const slow = hold(installUrl);

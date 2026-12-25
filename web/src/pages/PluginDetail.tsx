@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, tokens } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
@@ -39,7 +39,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   // 在第三方的页面按后退回来时，浏览器可能原样恢复这一页：按钮还停在不可用，连接状态也可能变了
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted || !mine()) return;
+      if (!e.persisted || !tokens.has() || !mine()) return; // 退出或换了账户的，App 会把这一页换掉
       leaving.current = false;
       reset();
       void reload();
