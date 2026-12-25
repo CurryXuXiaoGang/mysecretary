@@ -160,7 +160,7 @@ frontend/lib/
 │                         task_reminder/（到点通知的调度器和插件适配器）
 ├── models/               user、task、chat_message、credit_*、order_record ...
 └── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、
-                          avatar（秘书头像 20 张、用户头像 12 张，都是 assets/images/avatars/ 下打包的图片，各自按标识存在本机）
+                          avatar（秘书头像 20 张、用户头像 12 张，都是 assets/images/avatars/ 下打包的图片，选中的编号记在账号上、和网页同步，本机按用户缓存）
 ```
 
 聊天页是主界面：发消息后以 SSE 读取 `text`、`status`（顶部状态行显示联网进度）、`tool_result`、`done`、`error` 五类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
@@ -173,7 +173,7 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有登录注册、找回密码、协议、聊天、日历和任务详情。聊天用 `fetch` 读 SSE 流；令牌存 `localStorage`。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有登录注册、找回密码、协议、聊天、日历、任务详情、设置、新手引导、意见反馈、关于、注销账号、复制和测试账户。聊天用 `fetch` 读 SSE 流；令牌存 `localStorage`。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
 
 ## 7. 部署架构（AWS）
 
@@ -282,6 +282,6 @@ flowchart LR
 
 ## 8. 测试账户（作者自用）
 
-测试账户是 `users` 表里 `is_test` 为真的一行（全库至多一行），没有邮箱和密码，只能经 `POST /test-account/switch` 进入：调用者要在配置项 `test_account.owner_user_ids` 的名单里。客户端切换时把「我的」令牌另存在 secure storage 的 `owner_access_token`、`owner_refresh_token`，换上测试令牌；切回时本地换回，不需要联网。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。
+测试账户是 `users` 表里 `is_test` 为真的一行（全库至多一行），没有邮箱和密码，只能经 `POST /test-account/switch` 进入：调用者要在配置项 `test_account.owner_user_ids` 的名单里。客户端切换时把「我的」令牌另存在 secure storage 的 `owner_access_token`、`owner_refresh_token`，换上测试令牌；切回时本地换回，不需要联网。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。网页版做法相同，「我的」令牌另存在 `localStorage` 的 `ownerAccess`、`ownerRefresh`，退出和注销时一并清掉。
 
 数据每天 04:00 整号清空，也可以在测试账户的聊天里说「清理数据」（`reset_test_account` 工具）或在「我的」页点「清空测试数据」。清空复用注销用的个人数据表清单，保留飞书连接和笔记表位置，点数恢复到新用户的初始值。夜间排期不处理测试账户。设计见 `openspec/changes/archive/2026-12-23-add-test-account/design.md`，规格见 `openspec/specs/auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`。
