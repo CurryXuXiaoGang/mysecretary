@@ -969,7 +969,8 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
       await ds!.query(
         `SELECT title, period_start::text AS date, period_end::text AS date_end,
                 to_char(start_time, 'HH24:MI') AS start, to_char(end_time, 'HH24:MI') AS "end",
-                status, source, parent_id, description, estimated_duration_min AS minutes
+                status, source, parent_id, description, estimated_duration_min AS minutes,
+                original_date::text AS original, postpone_count AS postponed
          FROM tasks WHERE id = $1`,
         [id],
       )
@@ -1003,7 +1004,7 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
 
     await run();
 
-    expect(await snap(id)).toEqual({ ...before, title: '[2026-12-22未完成]读书', date: TODAY, date_end: TODAY });
+    expect(await snap(id)).toEqual({ ...before, title: '[2026-12-22未完成]读书', date: TODAY, date_end: TODAY, original: D22, postponed: 1 });
     expect(await count(userId)).toBe(total);
   });
 
@@ -1159,7 +1160,7 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     expect((await lastLog()).tasks_updated).toBe(0);
   });
 
-  it('再次逾期：挪过去仍未完成，第二天再挪，前缀保留最初的日期', async () => {
+  it('再次逾期：挪过去仍未完成，第二天再挪，前缀和初定日期保留最初的日期，延期次数为 2', async () => {
     const id = await insertTask(userId, {});
     await run();
     expect(await snap(id)).toMatchObject({ date: TODAY, title: '[2026-12-22未完成]读书' });
@@ -1167,7 +1168,7 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     vi.setSystemTime(new Date('2026-12-23T18:00:00.000Z')); // 北京时间 2026-12-24 02:00
     await run();
 
-    expect(await snap(id)).toMatchObject({ date: D24, title: '[2026-12-22未完成]读书' });
+    expect(await snap(id)).toMatchObject({ date: D24, title: '[2026-12-22未完成]读书', original: D22, postponed: 2 });
     expect((await lastLog()).tasks_updated).toBe(1);
   });
 

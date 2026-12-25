@@ -6,6 +6,7 @@ import { StateGraph, Annotation, END } from '@langchain/langgraph';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
+import { withTaskHistory } from '../tasks/task-history';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { LlmService } from '../chat/llm.service';
 import { buildManualSlots, overlapsManual } from './manual-task-conflict';
@@ -443,13 +444,13 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
           try {
             const result = await this.taskRepo.update(
               { id: move.taskId, userId: state.userId, status: 1, periodStart: move.fromDate },
-              {
+              withTaskHistory({
                 periodStart: move.toDate,
                 periodEnd: move.toDate,
                 startTime: move.startTime,
                 endTime: move.endTime,
                 title: withOverduePrefix(task.title, move.fromDate, state.user.language),
-              },
+              }),
             );
             if (result.affected) moved++;
           } catch (err: unknown) {

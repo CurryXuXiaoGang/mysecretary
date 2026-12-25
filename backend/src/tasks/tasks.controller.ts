@@ -70,7 +70,7 @@ export class TasksController {
   }
 
   @Patch(':id/completion')
-  @ApiOperation({ summary: '勾选或取消勾选日级任务的完成状态（只改完成状态）' })
+  @ApiOperation({ summary: '勾选或取消勾选日级任务的完成状态（只改完成状态和完成时间）' })
   async setCompletion(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetCompletionDto) {
     if (!/^\d{1,18}$/.test(id)) throw new NotFoundException(t('task.notFound'));
     return this.tasksService.setDailyTaskCompletion(id, user.id, body.completed);

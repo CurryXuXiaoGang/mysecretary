@@ -74,6 +74,17 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
     expect(row.title).toBe('晨跑');
   });
 
+  it('勾选和任务详情返回的任务都带初定日期、延期次数和完成时间', async () => {
+    const user = await seedUser(ds!);
+    const task = await seedTask(ds!, user);
+
+    const checked = (await complete(user, String(task.id), { completed: true })).body;
+    const detail = (await request(baseUrl).get(`/api/tasks/${task.id}`).set(auth(user))).body;
+
+    expect(checked).toMatchObject({ originalDate: null, postponeCount: 0, completedAt: expect.any(String) });
+    expect(detail).toMatchObject({ originalDate: null, postponeCount: 0, completedAt: checked.completedAt });
+  });
+
   it('取消勾选：200，status 回到 1', async () => {
     const user = await seedUser(ds!);
     const task = await seedTask(ds!, user, { status: 2 });

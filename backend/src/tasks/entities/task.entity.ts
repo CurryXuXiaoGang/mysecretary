@@ -93,6 +93,18 @@ export class Task {
   @Column({ name: 'plan_practice', type: 'varchar', length: 40, nullable: true })
   planPractice: string | null;
 
+  // 第一次延期之前的日期；没延期过为空，读的时候用 originalDate ?? periodStart
+  @Column({ name: 'original_date', type: 'date', nullable: true })
+  originalDate: string | null;
+
+  // 日级任务改到更晚日期的累计次数
+  @Column({ name: 'postpone_count', type: 'smallint', default: 0 })
+  postponeCount: number;
+
+  // 标记为已完成的时刻；未完成、已取消时为空
+  @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
+  completedAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

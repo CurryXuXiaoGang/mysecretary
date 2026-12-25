@@ -25,8 +25,8 @@ describe.skipIf(!ds)('设置日级任务完成状态（服务层）', () => {
     await destroyTestDataSource(ds);
   });
 
-  // 除 status 和 updated_at 之外的所有列
-  const withoutStatus = ({ status: _s, updated_at: _u, ...rest }: Record<string, any>) => rest;
+  // 除 status、completed_at 和 updated_at 之外的所有列
+  const withoutStatus = ({ status: _s, completed_at: _c, updated_at: _u, ...rest }: Record<string, any>) => rest;
 
   it('勾选完成：status 置 2，其他字段不变，返回更新后的任务', async () => {
     const user = await seedUser(ds!);
@@ -61,6 +61,17 @@ describe.skipIf(!ds)('设置日级任务完成状态（服务层）', () => {
     expect(withoutStatus(await taskRow(ds!, before.id))).toEqual(withoutStatus(before));
   });
 
+  it('完成时间：勾选时记下，重复勾选不变，取消勾选清空', async () => {
+    const user = await seedUser(ds!);
+    const id = String((await seedTask(ds!, user)).id);
+    const completedAt = async (completed: boolean) => (await tasks.setDailyTaskCompletion(id, user, completed)).completedAt;
+
+    const first = await completedAt(true);
+    expect(Math.abs(Date.now() - first!.getTime())).toBeLessThan(60_000);
+    expect(await completedAt(true)).toEqual(first);
+    expect(await completedAt(false)).toBeNull();
+  });
+
   it('月任务被拒绝：400，status 不变', async () => {
     const user = await seedUser(ds!);
     const month = await seedTask(ds!, user, { level: 2, title: '健身月', start_time: null, end_time: null });
@@ -76,7 +87,7 @@ describe.skipIf(!ds)('设置日级任务完成状态（服务层）', () => {
 
     await expect(tasks.setDailyTaskCompletion(String(cancelled.id), user, true)).rejects.toThrow('已取消的任务不能勾选完成');
     await expect(tasks.setDailyTaskCompletion(String(cancelled.id), user, false)).rejects.toThrow(BadRequestException);
-    expect((await taskRow(ds!, cancelled.id)).status).toBe(3);
+    expect(await taskRow(ds!, cancelled.id)).toEqual(cancelled);
   });
 
   it('别人的任务：404，对方任务不变', async () => {

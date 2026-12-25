@@ -76,7 +76,7 @@ describe('selectOverdue（哪些任务算逾期未完成）', () => {
     expect(selectOverdue([row({ planPractice: 's1-read' })], TODAY)).toEqual([]);
   });
 
-  it('按初定日期从早到晚排，同一天按开始时间从早到晚，没有开始时间的排最后', () => {
+  it('按原日期从早到晚排，同一天按开始时间从早到晚，没有开始时间的排最后', () => {
     const picked = selectOverdue(
       [
         row({ id: 'a', periodStart: '2026-12-22', startTime: '09:00:00' }),

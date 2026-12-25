@@ -5,6 +5,7 @@ import { Repository, DataSource, In } from 'typeorm';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { taskNotFound } from './task-errors';
+import { withTaskHistory } from './task-history';
 import {
   PAGE_CONTEXT_MAX_DESCRIPTION,
   PAGE_CONTEXT_MAX_TASKS,
@@ -162,7 +163,7 @@ export class TasksService {
       const existing = await repo.findOne({ where: { id: taskId, userId } });
       if (!existing) return null;
       const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
-      await repo.update({ id: taskId, userId }, fields);
+      await repo.update({ id: taskId, userId }, withTaskHistory(fields));
       const updated = await repo.findOne({ where: { id: taskId, userId } });
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
@@ -181,7 +182,7 @@ export class TasksService {
   async setDailyTaskCompletion(taskId: string, userId: string, completed: boolean): Promise<Task> {
     const result = await this.taskRepo.update(
       { id: taskId, userId, level: 4, status: In([1, 2]) },
-      { status: completed ? 2 : 1 },
+      withTaskHistory({ status: completed ? 2 : 1 }),
     );
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
     if (!task) throw new NotFoundException(t('task.notFound'));
