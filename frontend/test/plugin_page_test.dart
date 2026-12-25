@@ -416,6 +416,121 @@ void main() {
     });
   });
 
+  group('动作还没有结果，页面又重新取过', () {
+    const doing = {'label': '生成', 'style': 'primary', 'action': {'id': 'generate'}};
+    Map<String, dynamic> page(String text, {int cards = 0}) => pageJson(title: '测试', blocks: [
+          {'type': 'text', 'text': text},
+          {'type': 'buttons', 'buttons': [doing]},
+          if (cards > 0) {'type': 'card_list', 'items': [for (var i = 1; i <= cards; i++) {'title': '第 $i 条'}]},
+        ]);
+
+    /// 点了「生成」、结果还没回来时重新取一次页面，取回来的是 [reloaded]；返回的函数放行动作的结果
+    Future<Future<void> Function()> reloadWhileWaiting(
+      WidgetTester tester, {
+      required Map<String, dynamic> reloaded,
+      required Object result,
+      int status = 200,
+      int reloadStatus = 200,
+    }) async {
+      final reply = Completer<void>();
+      http.beforeFetch = (o) => o.path.contains('/actions') ? reply.future : Future<void>.value();
+      http.bodyOf = (o) => o.path.contains('/actions') ? result : page('原来的内容');
+      await pumpPluginPage(tester, 'some-plugin');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('生成'));
+      await tester.pump();
+
+      http.bodyOf = (o) => o.path.contains('/actions') ? result : reloaded;
+      http.statusOf = (o) => o.path.contains('/actions') ? status : reloadStatus;
+      final container = ProviderScope.containerOf(tester.element(find.byType(PluginPageScreen)));
+      unawaited(container.read(pluginPageProvider('some-plugin').notifier).load());
+      await tester.pumpAndSettle();
+      return () async {
+        reply.complete();
+        await tester.pumpAndSettle();
+      };
+    }
+
+    int actions() => http.requests.where((r) => r.path.contains('/actions')).length;
+
+    for (final (name, status, result) in [
+      ('只返回提示', 200, {'toast': '稍后再试'}),
+      ('失败了', 500, {'message': '稍后再试'}),
+    ]) {
+      testWidgets('$name：留在新取的页面，不退回原来的', (tester) async {
+        final release = await reloadWhileWaiting(tester, reloaded: page('新取的内容'), result: result, status: status);
+        await release();
+        expect(find.text('稍后再试'), findsOneWidget);
+        expect(find.text('新取的内容'), findsOneWidget);
+        expect(find.text('原来的内容'), findsNothing);
+      });
+    }
+
+    testWidgets('重新取失败了，动作才返回提示：失败的原因和「重试」还在', (tester) async {
+      final release = await reloadWhileWaiting(
+        tester,
+        reloaded: {'message': '插件暂时不可用'},
+        reloadStatus: 502,
+        result: {'toast': '稍后再试'},
+      );
+      await release();
+      expect(find.text('稍后再试'), findsOneWidget);
+      expect(find.text('插件暂时不可用'), findsOneWidget);
+      expect(find.text('重试'), findsOneWidget);
+    });
+
+    testWidgets('返回新页面：在新取的页面上翻到了下面，也回到顶部', (tester) async {
+      final release = await reloadWhileWaiting(
+        tester,
+        reloaded: page('新取的内容', cards: 50),
+        result: {'page': page('生成好了', cards: 50)},
+      );
+      await tester.ensureVisible(find.text('第 40 条'));
+      await tester.pump();
+      await release();
+      expect(tester.getTopLeft(find.text('生成好了')).dy, inInclusiveRange(0, 600));
+    });
+
+    testWidgets('新取的页面上也不能再点一次；有结果之后才可以', (tester) async {
+      final release = await reloadWhileWaiting(tester, reloaded: page('新取的内容'), result: {'toast': '稍后再试'});
+      await tester.tap(find.text('生成'), warnIfMissed: false);
+      await tester.pump();
+      await release();
+      expect(actions(), 1);
+
+      await tester.tap(find.text('生成'));
+      await tester.pumpAndSettle();
+      expect(actions(), 2);
+    });
+  });
+
+  for (final (name, status) in [('后到', 200), ('后来才失败', 500)]) {
+    testWidgets('连着重新取两次，先问的$name：留着后问的那份', (tester) async {
+      final slow = Completer<void>();
+      http.statusOf = (o) => o.extra['turn'] == 2 ? status : 200;
+      var asked = 0;
+      http.beforeFetch = (o) {
+        if (!o.path.endsWith('/page')) return Future<void>.value();
+        o.extra['turn'] = ++asked;
+        return asked == 2 ? slow.future : Future<void>.value();
+      };
+      http.bodyOf = (o) => pageJson(blocks: [{'type': 'text', 'text': '第 ${o.extra['turn']} 次问到的'}]);
+      await pumpPluginPage(tester, 'some-plugin');
+      await tester.pumpAndSettle();
+
+      final notifier = ProviderScope.containerOf(tester.element(find.byType(PluginPageScreen)))
+          .read(pluginPageProvider('some-plugin').notifier);
+      unawaited(notifier.load());
+      unawaited(notifier.load());
+      await tester.pumpAndSettle();
+      expect(find.text('第 3 次问到的'), findsOneWidget);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('第 3 次问到的'), findsOneWidget);
+    });
+  }
+
   group('结果回来时已经离开这一页：丢掉，不报错', () {
     for (final (name, holding, status) in [
       ('页面还在加载', '/page', 200),

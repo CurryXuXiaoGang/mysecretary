@@ -41,7 +41,9 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
   Future<void> _loadDetail() async {
     try {
       final detail = await ApiService().getPlugin(widget.pluginId);
-      if (mounted) setState(() => _detail = detail);
+      if (!mounted) return;
+      ref.read(pluginsProvider.notifier).update(detail.summary);
+      setState(() => _detail = detail);
     } catch (e) {
       if (mounted) setState(() => _loadError = errorMessageOf(e));
     }

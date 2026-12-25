@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
@@ -96,6 +97,15 @@ void main() {
     final n = build();
     await n.load();
     expect(n.state.hasDailyCardPlugin, isFalse);
+  });
+
+  test('update()：只换掉列表里的这一行；列表里没有的不加进去', () async {
+    http.body = [_summaryJson(installed: true), _summaryJson(id: 'feishu-notes')];
+    final n = build();
+    await n.load();
+    n.update(PluginSummary.fromJson(_summaryJson(id: 'feishu-notes', installed: true)));
+    n.update(PluginSummary.fromJson(_summaryJson(id: 'someone-else')));
+    expect(n.state.plugins.map((p) => (p.id, p.installed)), [('ai-news', true), ('feishu-notes', true)]);
   });
 
   test('install() 成功：调用 POST /plugins/:id/installation，之后列表里该插件变为 installed', () async {

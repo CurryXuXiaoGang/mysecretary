@@ -14,6 +14,9 @@ class PluginsState {
   /// 已安装的插件子集
   List<PluginSummary> get installed => plugins.where((p) => p.installed).toList();
 
+  /// 已安装的插件现在的连接状态；列表还没加载出来、没有安装的都是 null
+  PluginConnection? connectionOf(String id) => installed.where((p) => p.id == id).firstOrNull?.connection;
+
   /// 已安装插件中是否有声明了每日卡片的
   bool get hasDailyCardPlugin => installed.any((p) => p.hasDailyCard);
 
@@ -53,6 +56,12 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
       if (!mounted) return;
       state = state.copyWith(loading: false, error: e.toString());
     }
+  }
+
+  /// 详情页刚取到的比列表新，换掉列表里的这一行：授权过期要等用到时服务端才发现（比如打开插件页），
+  /// 列表是在那之前取的，还写着已连接
+  void update(PluginSummary plugin) {
+    state = state.copyWith(plugins: [for (final p in state.plugins) p.id == plugin.id ? plugin : p]);
   }
 
   /// 安装插件；成功后刷新目录；失败还原状态并 rethrow

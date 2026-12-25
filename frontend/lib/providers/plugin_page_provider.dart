@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/plugin.dart';
 import '../models/plugin_page.dart';
 import '../services/api_service.dart';
 import '../services/api_error.dart';
+import 'plugins_provider.dart';
 
 class PluginPageState {
   const PluginPageState({this.page, this.loading = false, this.error, this.busy = false, this.version = 0});
@@ -14,6 +16,9 @@ class PluginPageState {
   /// 收到过几份页面，内容和上一份一样也算；只有提示、失败、加载中都不变。
   /// 插件页看它变了就从头画：输入框清空，回到顶部
   final int version;
+
+  PluginPageState withBusy(bool busy) =>
+      PluginPageState(page: page, loading: loading, error: error, busy: busy, version: version);
 }
 
 class PluginPageNotifier extends StateNotifier<PluginPageState> {
@@ -25,16 +30,19 @@ class PluginPageNotifier extends StateNotifier<PluginPageState> {
 
   final String _pluginId;
   final ApiService _api;
+  int _loads = 0;
 
+  /// 取页面。动作可能还没有结果，busy 照旧；几次叠在一起时只认最后一次的
   Future<void> load() async {
-    state = PluginPageState(loading: true, version: state.version);
+    final turn = ++_loads;
+    state = PluginPageState(loading: true, busy: state.busy, version: state.version);
     try {
       final page = await _api.getPluginPage(_pluginId);
-      if (!mounted) return; // 结果回来时已经离开这一页
-      state = PluginPageState(page: page, version: state.version + 1);
+      if (!mounted || turn != _loads) return; // 已经离开这一页，或者之后又取过
+      state = PluginPageState(page: page, busy: state.busy, version: state.version + 1);
     } catch (e) {
-      if (!mounted) return;
-      state = PluginPageState(error: errorMessageOf(e), version: state.version);
+      if (!mounted || turn != _loads) return;
+      state = PluginPageState(error: errorMessageOf(e), busy: state.busy, version: state.version);
     }
   }
 
@@ -42,8 +50,7 @@ class PluginPageNotifier extends StateNotifier<PluginPageState> {
   /// 结果回来时已经离开这一页的，丢掉，返回 null
   Future<String?> runAction(PluginAction action, {String? text}) async {
     if (state.busy) return null;
-    final before = state;
-    state = PluginPageState(page: before.page, version: before.version, busy: true);
+    state = state.withBusy(true);
     try {
       final result = await _api.runPluginAction(
         _pluginId,
@@ -53,18 +60,24 @@ class PluginPageNotifier extends StateNotifier<PluginPageState> {
       );
       if (!mounted) return null;
       final page = result.page;
-      // 没有新页面就恢复到动作之前（busy=false）
-      state = page == null ? before : PluginPageState(page: page, version: before.version + 1);
+      // 等结果时页面可能又取过一次，所以都接着现在的状态改，不退回动作之前
+      state = page == null ? state.withBusy(false) : PluginPageState(page: page, version: state.version + 1);
       return result.toast;
     } catch (e) {
       if (!mounted) return null;
-      state = before;
+      state = state.withBusy(false);
       return errorMessageOf(e);
     }
   }
 }
 
 final pluginPageProvider =
-    StateNotifierProvider.autoDispose.family<PluginPageNotifier, PluginPageState, String>(
-  (ref, pluginId) => PluginPageNotifier(pluginId),
-);
+    StateNotifierProvider.autoDispose.family<PluginPageNotifier, PluginPageState, String>((ref, pluginId) {
+  final notifier = PluginPageNotifier(pluginId);
+  // 插件页可能一直留在详情页后面，在那边连接、断开之后要按新的状态重新取。两种情况不取：
+  // 列表刚加载出来（before 是 null），状态没有变；授权过期了，页面上可能正写着、或者正显示着没记下的那条笔记
+  ref.listen(pluginsProvider.select((s) => s.connectionOf(pluginId)), (before, now) {
+    if (before != null && now != null && now != PluginConnection.needsReauth) notifier.load();
+  });
+  return notifier;
+});
