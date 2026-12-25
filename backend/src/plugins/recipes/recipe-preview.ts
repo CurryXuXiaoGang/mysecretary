@@ -6,11 +6,12 @@ import { dateToCN } from '../../common/date.util';
 import { t } from '../../i18n/messages';
 import { validateChatCard, type PluginBlock, type PluginChatCard } from '../plugin-output';
 import type { PluginUserContext } from '../plugin.types';
+import { chartKind } from './recipe-chart';
 import type { RecipeAction, RecipePackage } from './recipe-package';
 import type { RecipeModel } from './recipe-model';
 import type { RecipeRecord, RecipeRecordBook, RecipeRecordsService } from './recipe-records.service';
 import { RecipeProvider } from './recipe.provider';
-import { sampleValues } from './recipe-sample';
+import { sampleValues, samplesBefore } from './recipe-sample';
 import { subDays } from './recipe-stats';
 
 /**
@@ -23,6 +24,9 @@ export type RecipeScene =
   | { type: 'page'; blocks: PluginBlock[] }
   /** 整理成任务的一段对话：秘书列出来、用户同意、建好、从这里拿走 */
   | { type: 'organize'; say?: string; list: string; agree: string; done: string; card?: PluginChatCard };
+
+/** 最后一步里点开插件的那一块，记录只列这么多条 */
+const PAGE_RECORDS = 3;
 
 /** 放在内存里的记录本，只有预览用得到的几样；records 新的在前 */
 function memoryBook(records: RecipeRecord[]): Partial<RecipeRecordBook> {
@@ -62,16 +66,14 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   const sampleOf = (example = '') =>
     sampleValues(fields, example, text(organizes ? 'recipe.scene.firstItem' : 'recipe.preview.sampleText'));
   const sample = sampleOf(saves?.example);
-  // 前几天的示例：要加起来的数多一些，看得出是一天的合计；收集箱换成另一件事
-  const earlier = Object.fromEntries(fields.filter(f => sample[f.key] !== undefined).map(f => {
-    const value = sample[f.key];
-    if (f.type === 'number' && f.agg !== 'latest') return [f.key, Math.round((value as number) * 3e6) / 1e6];
-    return [f.key, organizes && f.type === 'text' ? text('recipe.scene.secondItem') : value];
-  }));
+  // 前几天的示例：能画图的给两周，看得出图的样子；只记文字的给两条；收集箱给一条，换成另一件事
+  const secondItem = Object.fromEntries(fields.filter(f => organizes && f.type === 'text').map(f => [f.key, text('recipe.scene.secondItem')]));
+  const earlier = samplesBefore(fields, sample).slice(0, organizes ? 1 : fields.some(f => chartKind(f) !== null) ? undefined : 2);
   const seed = (n: number, data: Record<string, unknown>): RecipeRecord =>
-    ({ id: `${10 + n}`, day: subDays(today, n), data, createdAt: ctx.now });
+    ({ id: `${100 + n}`, day: subDays(today, n), data, createdAt: ctx.now });
   const book = memoryBook(fields.length === 0 ? [] : [
-    ...(organizes && !saves ? [seed(0, sample)] : []), seed(1, earlier), ...(organizes ? [] : [seed(2, earlier)]),
+    ...(organizes && !saves ? [seed(0, sample)] : []),
+    ...earlier.flatMap((data, i) => (data ? [seed(i + 1, { ...data, ...secondItem })] : [])),
   ]);
 
   const provider = new RecipeProvider('u-preview0', ctx.userId, pkg, {
@@ -104,9 +106,10 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   if (daily) scenes.push({ type: 'daily', card: daily, ai: pkg.daily?.source === 'model' });
 
   if (pkg.page) {
-    // 这里只是看样子，去掉"点一条就问要不要删"的动作
+    // 这里只是看样子：去掉"点一条就问要不要删"的动作，记录只列几条，自己写好的内容还是全列
+    const most = pkg.page.show === 'records' ? PAGE_RECORDS : undefined;
     const blocks = (await provider.pageBody(ctx)).map((block): PluginBlock => (block.type === 'card_list'
-      ? { ...block, items: block.items.map(({ action: _action, ...item }) => item) }
+      ? { ...block, items: block.items.slice(0, most).map(({ action: _action, ...item }) => item) }
       : block));
     scenes.push({ type: 'page', blocks });
   }

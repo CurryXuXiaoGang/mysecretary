@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sampleValues } from './recipe-sample';
+import { sampleValues, samplesBefore } from './recipe-sample';
 import type { RecipeField } from './recipe-package';
 
 const cups: RecipeField = { key: 'f1', label: '杯数', type: 'number', unit: '杯' };
@@ -82,5 +82,27 @@ describe('sampleValues：示例从例句里取', () => {
     expect(sampleValues(note, '记一下房间302：灯坏了', '示例')).toEqual({ f1: '灯坏了' });
     expect(sampleValues(note, '先记下来：8:30 开会', '示例')).toEqual({ f1: '8:30 开会' });
     expect(sampleValues(note, '8:30 开会', '示例')).toEqual({ f1: '示例' });
+  });
+});
+
+describe('前两周的示例：看得出图的样子', () => {
+  const valuesOf = (field: Partial<RecipeField>, value: unknown) =>
+    samplesBefore([{ key: 'f1', label: '项', type: 'number', ...field } as RecipeField], { f1: value }).map(day => day?.f1);
+
+  it('从昨天往前 13 天，空两天；要加起来的是那句话里的数的一到四倍', () => {
+    expect(valuesOf({}, 2)).toEqual([6, 4, 8, 4, undefined, 6, 6, 4, 8, undefined, 6, 6, 4]);
+    expect(valuesOf({}, 0.1)[2]).toBe(0.4);
+  });
+
+  it('只看最近一次的按那句话里最后一位慢慢变：62.5 差零点几，130 不会冒出小数', () => {
+    expect(valuesOf({ agg: 'latest' }, 62.5)).toEqual([62.5, 62.6, 62.6, 62.5, undefined, 62.7, 62.6, 62.7, 62.8, undefined, 62.7, 62.8, 62.8]);
+    expect(Math.max(...valuesOf({ agg: 'latest' }, 62.5).filter((v): v is number => v !== undefined))).toBeLessThan(62.5 * 1.01);
+    expect(valuesOf({ agg: 'latest' }, 130).slice(0, 4)).toEqual([130, 131, 131, 130]);
+  });
+
+  it('是/否、文字、选项照那句话里的；那句话里没有的不写', () => {
+    expect(valuesOf({ type: 'boolean' }, true).filter(v => v === true)).toHaveLength(11);
+    expect(valuesOf({ type: 'text' }, '午饭')[0]).toBe('午饭');
+    expect(samplesBefore([{ key: 'f1', label: '备注', type: 'text' }], {})[0]).toEqual({});
   });
 });
