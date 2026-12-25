@@ -76,13 +76,18 @@ erDiagram
 | `period_start`、`period_end` | 覆盖的起止日期（`date`）；日级两者相同 |
 | `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
 | `status` | 1 未完成、2 已完成、3 已取消 |
-| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只会改过期未完成任务的日期、起止时间和标题（`source` 不变），不改别的 |
+| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只会改过期未完成任务的日期、起止时间和标题，并记一次延期（`source` 不变），不改别的 |
 | `source_message_id` | 来自哪条聊天消息 |
 | `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
 | `plan_id` | 目标绑定的方案编号（`varchar(40)`，可空）；日级任务不使用 |
 | `plan_start_stage` | 起步阶段序号（`smallint`，可空，从 1 起）；与 `plan_id` 一起记录，日级任务不使用 |
 | `plan_started_on` | 方案开始日期（`date`，可空，`YYYY-MM-DD`）；按用户时区的建目标当天填入 |
 | `plan_practice` | 练习代号（`varchar(40)`，可空）；仅日级任务使用，按方案生成时记下，夜间排期据此计数 |
+| `original_date` | 初定日期（`date`，可空）：日级任务第一次改到更晚日期之前的 `period_start`；没延期过为 NULL，读的时候用 `original_date ?? period_start` |
+| `postpone_count` | 延期次数（`smallint`，默认 0）：日级任务改到更晚日期的累计次数，聊天里改的和夜间排期挪的都算；提前不算，年、月、周任务不记 |
+| `completed_at` | 完成时间（`timestamptz`，可空）：标记为已完成的时刻；重复标记不变，改回未完成或取消时清空 |
+
+`original_date`、`postpone_count`、`completed_at` 的规则写在 `backend/src/tasks/task-history.ts`，聊天修改、勾选和夜间挪动都经过它；撤销时按改动前的快照原样写回。加这三列之前的任务不回填。
 
 索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
 
@@ -212,6 +217,7 @@ erDiagram
 | `2026-12-22-test-account.sql` | `users` 增加 `is_test` 列和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-24-user-plugins.sql` | 新建 `user_plugins`、`plugin_records`、`plugin_daily_content` 三张表和索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-25-plugin-daily-pool.sql` | `plugin_daily_content` 增加 `pool_pos`、`pool_round` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-25-task-history.sql` | `tasks` 增加 `original_date`、`postpone_count`（默认 0）、`completed_at` 三列，已有的任务不回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-26-user-avatars.sql` | `users` 增加 `assistant_avatar`、`user_avatar` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。

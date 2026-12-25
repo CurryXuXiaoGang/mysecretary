@@ -272,6 +272,33 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     expect(await tasks.undoLastChange(userB)).toMatchObject({ done: true, reverted: { created: 1, updated: 0, deleted: 0 } });
   });
 
+  it('撤销把初定日期、延期次数和完成时间还原到那一批改动之前', async () => {
+    const user = await seedUser();
+    const id = String((await seedTask(user)).id);
+    const original = await taskRow(id);
+    await tasks.updateTask(id, user, { periodStart: '2026-12-21', periodEnd: '2026-12-21', status: 2 }, { userId: user, batchKey: 'b1' });
+    const afterFirst = await taskRow(id);
+    expect(afterFirst).toMatchObject({ postpone_count: 1, completed_at: expect.any(Date) });
+    await tasks.updateTask(id, user, { periodStart: '2026-12-22', periodEnd: '2026-12-22', status: 1 }, { userId: user, batchKey: 'b2' });
+
+    await tasks.undoLastChange(user);
+    expect(await taskRow(id)).toEqual(afterFirst);
+    await tasks.undoLastChange(user);
+    expect(await taskRow(id)).toEqual(original);
+  });
+
+  it('加这三项之前记下的快照里没有它们，照样能撤销，延期次数按 0 处理', async () => {
+    const user = await seedUser();
+    const id = String((await seedTask(user, { title: '旧标题' })).id);
+    await tasks.updateTask(id, user, { title: '新标题' }, { userId: user, batchKey: 'b1' });
+    await ds!.query(
+      `UPDATE task_undo_operations SET before_state = before_state - ARRAY['original_date', 'postpone_count', 'completed_at']`,
+    );
+
+    expect((await tasks.undoLastChange(user)).done).toBe(true);
+    expect(await taskRow(id)).toMatchObject({ title: '旧标题', original_date: null, postpone_count: 0, completed_at: null });
+  });
+
   it('修改或删除不存在的任务不产生撤销记录', async () => {
     const user = await seedUser();
     const change = { userId: user, batchKey: 'b1' };
