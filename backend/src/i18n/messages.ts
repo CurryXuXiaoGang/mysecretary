@@ -323,6 +323,16 @@ export const MESSAGES = {
   'recipe.summary.streakNone': { zh: '{label}：昨天没有', en: '{label}: not yesterday' },
   'recipe.summary.none': { zh: '这几天没有记', en: 'Nothing saved lately' },
   'recipe.summary.noneHint': { zh: '这几天没有记。说"{example}"就能记', en: 'Nothing saved lately. Say "{example}" to start' },
+  // 图上面的大字后面的小字，和一行说明
+  'recipe.chart.perDay': { zh: '{unit}一天', en: '{unit} a day' },
+  'recipe.chart.inARow': { zh: '天连续', en: 'days in a row' },
+  'recipe.chart.inARowOne': { zh: '天连续', en: 'day in a row' },
+  'recipe.chart.less': { zh: '{day}，比 {first} 少了 {n}', en: '{day}, down {n} from {first}' },
+  'recipe.chart.more': { zh: '{day}，比 {first} 多了 {n}', en: '{day}, up {n} from {first}' },
+  'recipe.chart.same': { zh: '{day}，和 {first} 一样', en: '{day}, same as {first}' },
+  'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Save another day to draw a line' },
+  'recipe.chart.total': { zh: '最近 {days} 天一共 {n}，记了 {count} 天', en: 'Last {days} days: {n}. Days saved: {count}' },
+  'recipe.chart.done': { zh: '最近 {weeks} 周做了 {count} 天', en: 'Days done in the last {weeks} weeks: {count}' },
   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
   'recipe.page.empty': { zh: '还没有记录', en: 'Nothing saved yet' },
   'recipe.page.emptyHint': {

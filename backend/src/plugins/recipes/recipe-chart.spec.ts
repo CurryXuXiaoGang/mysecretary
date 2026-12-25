@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { chartData, chartKind, chartRecordsFrom, ticksFor } from './recipe-chart';
+import { Logger } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Language } from '../../i18n/language';
+import { chartData, chartKind, chartRecordsFrom, recipeCharts, ticksFor } from './recipe-chart';
 import type { RecipeField } from './recipe-package';
 import type { RecipeRecord } from './recipe-records.service';
 import { streakOf, subDays } from './recipe-stats';
@@ -129,5 +131,112 @@ describe('连续几天', () => {
     expect(streakOf('f1', [...saved([TODAY, true]), ...days], TODAY)).toBe(4);
     expect(streakOf('f1', [...saved([TODAY, false]), ...days], TODAY)).toBe(3);
     expect(streakOf('f1', saved(['2026-12-23', true]), TODAY)).toBe(0);
+  });
+});
+
+describe('图上的文字', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const chartsOf = (fields: RecipeField[], records: RecipeRecord[], language: Language = 'zh', askedDays?: number) =>
+    recipeCharts('u-abcd1234', fields, records, TODAY, language, askedDays);
+  /** 大字和小字连起来，和说明 */
+  const words = (...args: Parameters<typeof chartsOf>) => chartsOf(...args).map(c => [[c.value, c.suffix].filter(Boolean).join(' '), c.note]);
+
+  it('Scenario 体重画成一条线：大字是最近一次，说明写是哪天、比最早那天差多少；只有一张时不写是哪一项', () => {
+    const records = saved(['2026-11-26', 64], ['2026-12-24', 62.6], ['2026-12-24', 62.4]);
+    expect(chartsOf([weight], records)).toEqual([{
+      type: 'chart', kind: 'line', value: '62.4', suffix: '公斤', unit: '公斤', note: '12-24，比 11-26 少了 1.6 公斤',
+      from: '2026-11-26', to: TODAY, ticks: [62, 63, 64],
+      points: [{ day: '2026-11-26', value: 64 }, { day: '2026-12-24', value: 62.4 }],
+    }]);
+  });
+
+  it('多了、没变、没有单位', () => {
+    expect(words([weight], saved(['2026-12-01', 62], ['2026-12-24', 62.3]))).toEqual([['62.3 公斤', '12-24，比 12-01 多了 0.3 公斤']]);
+    expect(words([weight], saved(['2026-12-01', 62], ['2026-12-10', 65], ['2026-12-24', 62]))).toEqual([['62 公斤', '12-24，和 12-01 一样']]);
+    expect(words([{ ...weight, unit: undefined }], saved(['2026-12-01', 7], ['2026-12-24', 5]))).toEqual([['5', '12-24，比 12-01 少了 2']]);
+  });
+
+  it('Scenario 只记过一天：已经有图，说明写再记一天就能连成线', () => {
+    expect(words([weight], saved([TODAY, 62.5]))).toEqual([['62.5 公斤', '12-25，再记一天就能连成线']]);
+  });
+
+  it('喝水：大字是记了的那几天平均一天多少，说明写一共多少、记了几天；问得久就写问的天数', () => {
+    const records = saved(['2026-12-02', 10], ['2026-12-23', 5], ['2026-12-25', 3]);
+    expect(words([water], records)).toEqual([['4 杯一天', '最近 14 天一共 8 杯，记了 2 天']]);
+    expect(words([water], records, 'zh', 25)).toEqual([['6 杯一天', '最近 25 天一共 18 杯，记了 3 天']]);
+    expect(chartsOf([water], records)[0].unit).toBe('杯');
+  });
+
+  it('平均数不到 100 最多留一位小数，100 以上取整；没有单位也读得通', () => {
+    const average = (field: RecipeField, ...values: number[]) =>
+      words([field], saved(...values.map((v, i): [string, number] => [`2026-12-${20 + i}`, v])))[0][0];
+    expect(average(water, 6, 5, 7, 8)).toBe('6.5 杯一天');
+    expect(average(water, 1, 1, 2)).toBe('1.3 杯一天');
+    expect(average({ ...water, unit: '元' }, 100, 101)).toBe('101 元一天');
+    expect(average({ ...water, unit: undefined }, 3, 4)).toBe('3.5 一天');
+    expect(average({ ...water, unit: 'km' }, 5, 5.4)).toBe('5.2 km 一天');
+  });
+
+  it('打卡：大字是连续几天，和每日卡片同一个算法；说明写最近 5 周做了几天', () => {
+    const records = saved(['2026-11-20', true], ['2026-11-30', true], ['2026-12-22', true], ['2026-12-23', true], ['2026-12-24', true]);
+    expect(words([checkin], records)).toEqual([['3 天连续', '最近 5 周做了 4 天']]);
+    expect(chartsOf([checkin], records)[0]).not.toHaveProperty('ticks');
+    expect(chartsOf([checkin], records)[0]).not.toHaveProperty('unit');
+  });
+
+  it('Scenario 好久没记：没有图；一条记录都没有也没有图', () => {
+    expect(chartsOf([weight], saved(['2026-11-15', 62]))).toEqual([]);
+    expect(chartsOf([weight, checkin], [])).toEqual([]);
+  });
+
+  it('Scenario 记账只画金额：选项和文字不画，只有一张时不写"金额"', () => {
+    const fields: RecipeField[] = [
+      { key: 'f1', label: '金额', type: 'number', unit: '元' },
+      { key: 'f2', label: '花在哪', type: 'choice', options: ['吃饭', '交通'] },
+      { key: 'f3', label: '备注', type: 'text' },
+    ];
+    const charts = chartsOf(fields, saved(['2026-12-24', { f1: 35, f2: '吃饭', f3: '午饭' }]));
+    expect(charts.map(c => [c.kind, c.title, c.value])).toEqual([['bar', undefined, '35']]);
+  });
+
+  it('Scenario 要记的数很多：最多三张，按先后取有数的，每张写明是哪一项', () => {
+    const fields = ['高压', '低压', '心率', '体温'].map((label, i): RecipeField => ({ key: `f${i + 1}`, label, type: 'number', agg: 'latest' }));
+    expect(chartsOf(fields, saved([TODAY, { f1: 120, f2: 80, f3: 70, f4: 36.5 }])).map(c => c.title)).toEqual(['高压', '低压', '心率']);
+    expect(chartsOf(fields, saved([TODAY, { f1: 120, f4: 36.5 }])).map(c => c.title)).toEqual(['高压', '体温']);
+  });
+
+  it('Scenario 记错了一个大得离谱的数：别的日子照画，大字是画得出来的最近一次', () => {
+    const records = saved(['2026-12-20', 63], ['2026-12-23', 62.5], ['2026-12-24', 9e20]);
+    expect(words([weight], records)).toEqual([['62.5 公斤', '12-23，比 12-20 少了 0.5 公斤']]);
+  });
+
+  it('有一张算坏了只少这一张，记一条警告，里面没有记录的内容', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const broken: RecipeField = { key: 'f2', label: '步数', type: 'number', unit: '步'.repeat(30) };
+    const charts = chartsOf([weight, broken], saved([TODAY, { f1: 62.5, f2: 8642 }]));
+    expect(charts.map(c => c.kind)).toEqual(['line']);
+    expect(charts[0]).not.toHaveProperty('title');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('u-abcd1234 的 f2');
+    expect(warn.mock.calls[0][0]).not.toMatch(/8642|步/);
+  });
+
+  it('英文：读得通，没有汉字', () => {
+    const kg: RecipeField = { key: 'f1', label: 'Weight', type: 'number', unit: 'kg', agg: 'latest' };
+    const cups: RecipeField = { key: 'f1', label: 'Water', type: 'number', unit: 'cups' };
+    const done: RecipeField = { key: 'f1', label: 'Done', type: 'boolean' };
+    const all = [
+      ...words([kg], saved(['2026-11-26', 64], ['2026-12-24', 62.4]), 'en'), ...words([kg], saved(['2026-11-26', 62], ['2026-12-24', 62.4]), 'en'),
+      ...words([kg], saved(['2026-11-26', 62], ['2026-12-24', 62]), 'en'), ...words([kg], saved([TODAY, 62.5]), 'en'),
+      ...words([cups], saved(['2026-12-23', 5], [TODAY, 3]), 'en'), ...words([{ ...cups, unit: undefined }], saved([TODAY, 3]), 'en'),
+      ...words([done], saved(['2026-12-23', true], ['2026-12-24', true]), 'en'), ...words([done], saved([TODAY, true]), 'en'),
+    ];
+    expect(all).toEqual([
+      ['62.4 kg', '12-24, down 1.6 kg from 11-26'], ['62.4 kg', '12-24, up 0.4 kg from 11-26'],
+      ['62 kg', '12-24, same as 11-26'], ['62.5 kg', '12-25. Save another day to draw a line'],
+      ['4 cups a day', 'Last 14 days: 8 cups. Days saved: 2'], ['3 a day', 'Last 14 days: 3. Days saved: 1'],
+      ['2 days in a row', 'Days done in the last 5 weeks: 2'], ['1 day in a row', 'Days done in the last 5 weeks: 1'],
+    ]);
   });
 });

@@ -1,9 +1,12 @@
 // backend/src/plugins/recipes/recipe-chart.ts
 // 记过的内容自动画成图。画哪种图由字段类型决定；每天的数和刻度都在这里算好，App 和网页版只负责画
-import type { PluginChart } from '../plugin-output';
+import { Logger } from '@nestjs/common';
+import type { Language } from '../../i18n/language';
+import { t } from '../../i18n/messages';
+import { validateChatCard, type PluginChart } from '../plugin-output';
 import type { RecipeField } from './recipe-package';
 import type { RecipeRecord } from './recipe-records.service';
-import { latestOf, mondayOf, round6, subDays, sumOf } from './recipe-stats';
+import { latestOf, mondayOf, round6, streakOf, subDays, sumOf } from './recipe-stats';
 
 /** 平时画多少天；格子固定画这一周和前 4 周 */
 const LINE_DAYS = 30;
@@ -11,6 +14,10 @@ const BAR_DAYS = 14;
 const WEEKS_BEFORE = 4;
 /** 绝对值比它还大的数不画：多半是记错了，坐标也会写成科学计数法 */
 const MAX_VALUE = 1e12;
+/** 一个插件最多画几张 */
+const MAX_CHARTS = 3;
+
+const logger = new Logger('RecipeChart');
 
 /** 这个字段画哪种图；文字和选项不画 */
 export function chartKind(field: RecipeField): PluginChart['kind'] | null {
@@ -78,4 +85,68 @@ export function chartData(field: RecipeField, records: RecipeRecord[], today: st
   // 柱子从 0 画起，刻度要带上 0
   const ticks = kind === 'bar' ? ticksFor(Math.min(0, ...values), Math.max(0, ...values)) : ticksFor(Math.min(...values), Math.max(...values));
   return { kind, from, to: today, ...(kind === 'month' ? {} : { ticks }), points };
+}
+
+/** 图上面的大字、后面的小字和一行说明 */
+function chartWords(
+  field: RecipeField, data: ChartData, records: RecipeRecord[], language: Language,
+): Pick<PluginChart, 'value' | 'suffix' | 'unit' | 'note'> {
+  const say = (key: Parameters<typeof t>[0], params = {}) => t(key, params, language);
+  const withUnit = (n: number) => (field.unit ? `${n} ${field.unit}` : `${n}`);
+  const { kind, from, to, points } = data;
+  const unit = field.unit ? { unit: field.unit } : {};
+
+  if (kind === 'month') {
+    const days = streakOf(field.key, records, to);
+    const count = points.filter(p => p.value === 1).length;
+    return {
+      value: `${days}`, suffix: say(days === 1 ? 'recipe.chart.inARowOne' : 'recipe.chart.inARow'),
+      note: say('recipe.chart.done', { weeks: WEEKS_BEFORE + 1, count }),
+    };
+  }
+  if (kind === 'bar') {
+    const total = round6(points.reduce((sum, p) => sum + p.value, 0));
+    const average = total / points.length;
+    // 中文里 km、ml 这样的单位后面空一格："5.2 km 一天"
+    const gap = language === 'zh' && /[a-z]$/i.test(field.unit ?? '') ? ' ' : '';
+    return {
+      value: `${Math.abs(average) < 100 ? Math.round(average * 10) / 10 : Math.round(average)}`,
+      suffix: say('recipe.chart.perDay', { unit: (field.unit ?? '') + gap }).trim(), ...unit,
+      note: say('recipe.chart.total', {
+        days: (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1, n: withUnit(total), count: points.length,
+      }),
+    };
+  }
+  const first = points[0];
+  const last = points[points.length - 1];
+  const change = round6(last.value - first.value);
+  const key = points.length === 1 ? 'single' : change === 0 ? 'same' : change < 0 ? 'less' : 'more';
+  return {
+    value: `${last.value}`, ...(field.unit ? { suffix: field.unit } : {}), ...unit,
+    note: say(`recipe.chart.${key}`, { day: last.day.slice(5), first: first.day.slice(5), n: withUnit(Math.abs(change)) }),
+  };
+}
+
+/**
+ * 记过的内容画成图，最多 3 张，按字段的先后取有数的；有几张时每张写明是哪一项。
+ * records 新的在前，要从 chartRecordsFrom 那天取起。
+ * 服务端检查是"一处不合格整页打不开"，所以每张各自先过一遍，算坏的只少这一张：不能让人连删掉那条记录都做不到
+ */
+export function recipeCharts(
+  pluginId: string, fields: RecipeField[], records: RecipeRecord[], today: string, language: Language, askedDays = 0,
+): PluginChart[] {
+  const drawn: Array<{ label: string; chart: PluginChart }> = [];
+  for (const field of fields) {
+    if (drawn.length === MAX_CHARTS) break;
+    try {
+      const data = chartData(field, records, today, askedDays);
+      if (data === null) continue;
+      const chart: PluginChart = { type: 'chart', ...data, ...chartWords(field, data, records, language) };
+      validateChatCard({ blocks: [chart] });
+      drawn.push({ label: field.label, chart });
+    } catch (err) {
+      logger.warn(`自建插件 ${pluginId} 的 ${field.key} 画不出图：${(err as Error).message}`);
+    }
+  }
+  return drawn.map(({ label, chart }) => (drawn.length > 1 ? { ...chart, title: label } : chart));
 }
