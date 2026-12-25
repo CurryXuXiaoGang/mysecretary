@@ -159,10 +159,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
     unawaited(checkAuth().then((_) => _onAccountChanged?.call(true)));
   }
 
+  // 写成功的次数：用来认出「写之前发出、写之后才到」的资料响应
+  int _assistantSaves = 0;
+  int _userSaves = 0;
+
+  Future<AppUser> _fetchMe() async {
+    final assistantSaves = _assistantSaves;
+    final userSaves = _userSaves;
+    final user = await _api.getMe();
+    return user.copyWith(
+      assistantAvatar: assistantSaves != _assistantSaves ? state.user?.assistantAvatar : null,
+      userAvatar: userSaves != _userSaves ? state.user?.userAvatar : null,
+    );
+  }
+
   // 头像已经写到账号上：让内存里的资料跟上，免得之后拿旧值盖回去
   void avatarSaved(String userId, {String? assistantAvatar, String? userAvatar}) {
     final user = state.user;
     if (user == null || user.id != userId) return;
+    if (assistantAvatar != null) _assistantSaves++;
+    if (userAvatar != null) _userSaves++;
     state = state.copyWith(user: user.copyWith(assistantAvatar: assistantAvatar, userAvatar: userAvatar));
   }
 
@@ -170,7 +186,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> refreshProfile() async {
     final before = state.user?.id;
     try {
-      final user = await _api.getMe();
+      final user = await _fetchMe();
       // 请求途中退出或换了账户：这份资料已经过时
       if (state.user?.id != before) return;
       TestMode.active = user.isTestAccount;
@@ -187,8 +203,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
           'nickname': state.user!.nickname,
           'assistantName': state.user!.assistantName,
           'avatarUrl': state.user!.avatarUrl,
-          'assistantAvatar': state.user!.assistantAvatar,
-          'userAvatar': state.user!.userAvatar,
+          if (state.user!.hasAvatarFields) 'assistantAvatar': state.user!.assistantAvatar,
+          if (state.user!.hasAvatarFields) 'userAvatar': state.user!.userAvatar,
           'isTestAccount': state.user!.isTestAccount,
           'canUseTestAccount': state.user!.canUseTestAccount,
           'timezone': state.user!.timezone,
@@ -196,7 +212,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }),
       );
       // 刷新用户信息
-      final user = await _api.getMe();
+      final user = await _fetchMe();
       state = state.copyWith(user: user);
     }
   }

@@ -73,7 +73,7 @@ AvatarDef _avatarById(List<AvatarDef> options, String? id) =>
 // ---------------------------------------------------------------------------
 
 // 秘书头像和用户头像各自的一套键。本机缓存按用户编号分开；
-// legacyKey 是升级前全机共用的旧键，只用来上传一次。
+// legacyKey 是升级前全机共用的旧键，只给升级后第一个非测试账户用一次。
 enum _Slot {
   ai('assistant_avatar_id', 'assistant_avatar_pending', 'assistantAvatar'),
   user('user_avatar_id', 'user_avatar_pending', 'userAvatar');
@@ -110,14 +110,16 @@ class AvatarNotifier extends StateNotifier<AvatarState> {
   final void Function(String userId, {String? assistantAvatar, String? userAvatar}) _onSaved;
   final _api = ApiService();
   String? _accountId;
+  // 认到这个账户时的令牌代次；和 ApiService 的对不上说明令牌已经换人，停止上传
+  int _epoch = 0;
   // 键是「用户编号/字段」
   final _uploading = <String>{};
-  final _legacyWanted = <String>{};
 
   // 当前账号的资料变了（登录、启动、回到前台、切换账户、退出）
   Future<void> accountChanged(AppUser? user) async {
     if (user?.id != _accountId) {
       _accountId = user?.id;
+      _epoch = _api.accountEpoch;
       state = const AvatarState(); // 不让上一个账户的头像留在屏幕上
     }
     if (user == null) return;
@@ -129,30 +131,33 @@ class AvatarNotifier extends StateNotifier<AvatarState> {
   }
 
   void _sync(SharedPreferences prefs, AppUser user, _Slot slot) {
-    final key = '${user.id}/${slot.name}';
     final cacheKey = slot.cacheKey(user.id);
-    if (prefs.getBool(slot.pendingKey(user.id)) ?? false) {
+    var pending = prefs.getBool(slot.pendingKey(user.id)) ?? false;
+    final server = slot.serverValue(user);
+    // 测试账户绝不接收这台手机升级前的选择
+    final legacy = user.isTestAccount ? null : prefs.getString(slot.legacyKey);
+    // 旧键归升级后第一个非测试账户：账号没记录就转成它的待上传，有记录就作废。
+    // 旧后端（没有头像字段）时分不清有没有记录，先留着。
+    if (legacy != null && user.hasAvatarFields) {
+      if (!pending && server == null && slot.known(legacy) != null) {
+        pending = true;
+        unawaited(prefs.setString(cacheKey, legacy));
+        unawaited(prefs.setBool(slot.pendingKey(user.id), true));
+      }
+      unawaited(prefs.remove(slot.legacyKey));
+    }
+    if (pending) {
       _show(slot, prefs.getString(cacheKey));
       unawaited(_upload(prefs, user.id, slot));
-      return;
-    }
-    final server = slot.serverValue(user);
-    if (server != null) {
-      _legacyWanted.remove(key);
+    } else if (!user.hasAvatarFields) {
+      _show(slot, prefs.getString(cacheKey) ?? legacy);
+    } else if (server != null) {
       unawaited(prefs.setString(cacheKey, server));
       _show(slot, server);
-      return;
+    } else {
+      unawaited(prefs.remove(cacheKey));
+      _show(slot, null);
     }
-    // 测试账户绝不接收这台手机升级前的选择
-    final legacy = user.isTestAccount ? null : slot.known(prefs.getString(slot.legacyKey));
-    if (legacy != null) {
-      _legacyWanted.add(key);
-      _show(slot, legacy);
-      unawaited(_upload(prefs, user.id, slot));
-      return;
-    }
-    unawaited(prefs.remove(cacheKey));
-    _show(slot, null);
   }
 
   void _show(_Slot slot, String? id) {
@@ -174,38 +179,31 @@ class AvatarNotifier extends StateNotifier<AvatarState> {
       prefs.setString(slot.cacheKey(accountId), id),
       prefs.setBool(slot.pendingKey(accountId), true),
     ]);
-    _legacyWanted.remove('$accountId/${slot.name}');
     if (!mounted || accountId != _accountId) return;
     _show(slot, id);
     unawaited(_upload(prefs, accountId, slot));
   }
 
   // 同一账户的同一字段同时只有一个请求在途，发完再看有没有更新的选择，所以以最后一次为准。
-  // 账户一换就停：请求带的是当前账户的令牌。
+  // 账户或令牌一换就停：请求带的是当前账户的令牌。
   Future<void> _upload(SharedPreferences prefs, String accountId, _Slot slot) async {
     final key = '$accountId/${slot.name}';
     if (!_uploading.add(key)) return;
     String? picked() =>
         (prefs.getBool(slot.pendingKey(accountId)) ?? false) ? prefs.getString(slot.cacheKey(accountId)) : null;
     try {
-      while (mounted && accountId == _accountId) {
-        final pending = picked();
-        final value = pending ?? (_legacyWanted.contains(key) ? prefs.getString(slot.legacyKey) : null);
+      while (mounted && accountId == _accountId && _epoch == _api.accountEpoch) {
+        final value = picked();
         if (value == null) break;
+        var saved = false;
         try {
-          await _api.updateSettings({slot.apiField: value});
-        } catch (_) {
-          if (picked() != pending) continue; // 途中又换过，试最新的
-          break;
-        }
-        _legacyWanted.remove(key);
-        if (pending == null) await prefs.remove(slot.legacyKey);
-        final latest = picked();
-        if (latest != null && latest != value) continue;
-        if (latest != null) await prefs.remove(slot.pendingKey(accountId));
-        if (picked() != null) continue;
-        await prefs.setString(slot.cacheKey(accountId), value);
-        if (picked() != null) continue;
+          final user = await _api.updateSettings({slot.apiField: value}, accountEpoch: _epoch);
+          // 旧后端会丢掉不认识的字段但照样 200：返回的资料里是这个值才算存上了
+          saved = user?[slot.apiField] == value;
+        } catch (_) {}
+        if (picked() != value) continue; // 途中又换过，发最新的
+        if (!saved) break;
+        unawaited(prefs.remove(slot.pendingKey(accountId)));
         if (mounted) {
           _onSaved(
             accountId,

@@ -6,6 +6,8 @@ class AppUser {
   // 账号上记录的预置头像编号，没选过为 null
   final String? assistantAvatar;
   final String? userAvatar;
+  // 资料里到底有没有这两个字段：旧后端没有，这时的 null 不代表没选过
+  final bool hasAvatarFields;
   final String timezone;
   final String language;
   final bool voiceReplyEnabled;
@@ -26,6 +28,7 @@ class AppUser {
     this.avatarUrl,
     this.assistantAvatar,
     this.userAvatar,
+    this.hasAvatarFields = true,
     required this.timezone,
     this.language = 'zh',
     required this.voiceReplyEnabled,
@@ -46,6 +49,7 @@ class AppUser {
         avatarUrl: json['avatarUrl'] as String?,
         assistantAvatar: json['assistantAvatar'] as String?,
         userAvatar: json['userAvatar'] as String?,
+        hasAvatarFields: json.containsKey('assistantAvatar') || json.containsKey('userAvatar'),
         timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
         language: json['language'] as String? ?? 'zh',
         voiceReplyEnabled: json['voiceReplyEnabled'] as bool? ?? true,
@@ -81,6 +85,7 @@ class AppUser {
         avatarUrl: avatarUrl,
         assistantAvatar: assistantAvatar ?? this.assistantAvatar,
         userAvatar: userAvatar ?? this.userAvatar,
+        hasAvatarFields: hasAvatarFields,
         timezone: timezone ?? this.timezone,
         language: language ?? this.language,
         voiceReplyEnabled: voiceReplyEnabled ?? this.voiceReplyEnabled,

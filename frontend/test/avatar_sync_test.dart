@@ -24,6 +24,11 @@ class _Server {
   bool offline = false;
   final patches = <(String, Map<String, dynamic>)>[];
   Completer<void>? holdPatch;
+  Completer<void>? holdMe;
+  // 资料请求发出那一刻的快照：模拟「先发出、后到达」的旧响应
+  Map<String, dynamic>? staleMe;
+  // 旧后端：不认识头像字段，PATCH 照样 200 但什么也不存
+  bool oldBackend = false;
 
   Map<String, String?> account(String id) =>
       accounts.putIfAbsent(id, () => {'assistantAvatar': null, 'userAvatar': null});
@@ -36,12 +41,13 @@ class _Server {
         'timezone': 'Asia/Shanghai',
         'isTestAccount': id == '99',
         'canUseTestAccount': id != '99',
-        ...account(id),
+        if (!oldBackend) ...account(id),
       };
 
   late final http = FakeHttp()
     ..beforeFetch = (o) async {
       if (o.method == 'PATCH' && holdPatch != null) await holdPatch!.future;
+      if (o.method == 'GET' && o.path.endsWith('/users/me') && holdMe != null) await holdMe!.future;
     }
     ..statusOf = ((o) => offline ? 500 : 200)
     ..bodyOf = (o) {
@@ -58,15 +64,15 @@ class _Server {
         final data = Map<String, dynamic>.from(o.data as Map);
         if (data.keys.any((k) => k.endsWith('Avatar'))) {
           patches.add((id, data));
-          if (!offline) {
+          if (!offline && !oldBackend) {
             for (final e in data.entries) {
               account(id)[e.key] = e.value as String?;
             }
           }
         }
-        return {'success': true};
+        return {'success': true, 'user': profile(id)};
       }
-      return profile(id);
+      return staleMe ?? profile(id);
     };
 }
 
@@ -188,7 +194,7 @@ void main() {
     expect(server.patches, hasLength(2));
   });
 
-  test('升级上传失败：保留旧键并显示它，下次再传', () async {
+  test('升级上传失败：转成这个账户的待上传并删掉旧键，下次再传', () async {
     start({'assistant_avatar_id': 'line_3'});
     server.holdPatch = Completer();
     await open();
@@ -197,12 +203,33 @@ void main() {
     server.holdPatch!.complete();
     server.holdPatch = null;
     await pumpEventQueue();
-    expect((await prefs()).getString('assistant_avatar_id'), 'line_3');
+    final p = await prefs();
+    expect(p.getString('assistant_avatar_id'), isNull);
+    expect(p.getString('assistant_avatar_id:1'), 'line_3');
+    expect(p.getBool('assistant_avatar_pending:1'), isTrue);
+    expect(shown().aiId, 'line_3');
 
     server.offline = false;
     await resume();
     expect(server.account('1')['assistantAvatar'], 'line_3');
-    expect((await prefs()).getString('assistant_avatar_id'), isNull);
+    expect(p.getBool('assistant_avatar_pending:1'), isNull);
+  });
+
+  test('升级上传失败后换账户登录，旧选择不会传给另一个账户', () async {
+    start({'assistant_avatar_id': 'line_3'});
+    server.holdPatch = Completer();
+    await open();
+    server.offline = true;
+    server.holdPatch!.complete();
+    server.holdPatch = null;
+    await pumpEventQueue();
+    server.offline = false;
+
+    await auth().logout();
+    await auth().login('2', 'pw');
+    await pumpEventQueue();
+    expect(shown().aiId, 'suit_1');
+    expect(server.account('2')['assistantAvatar'], isNull);
   });
 
   test('升级上传在途时用户换了头像，以用户的为准', () async {
@@ -223,6 +250,96 @@ void main() {
     expect(shown().aiId, 'line_1');
     expect(shown().userId, 'owner_1');
     expect(server.patches, isEmpty);
+    // 升级后第一个非测试账户用掉旧键
+    final p = await prefs();
+    expect(p.getString('assistant_avatar_id'), isNull);
+    expect(p.getString('user_avatar_id'), isNull);
+  });
+
+  test('旧后端（200 但什么也没存、资料里没有字段）：旧键、缓存、待上传都留着', () async {
+    server.oldBackend = true;
+    start({'user_avatar_id': 'owner_4'});
+    await open();
+    expect(shown().userId, 'owner_4');
+    await avatars().setAiAvatar('line_2');
+    await pumpEventQueue();
+    await resume();
+    await auth().updateSettings({'nickname': 'x'});
+    await pumpEventQueue();
+
+    expect(shown().aiId, 'line_2');
+    expect(shown().userId, 'owner_4');
+    final p = await prefs();
+    expect(p.getString('user_avatar_id'), 'owner_4');
+    expect(p.getString('assistant_avatar_id:1'), 'line_2');
+    expect(p.getBool('assistant_avatar_pending:1'), isTrue);
+
+    server.oldBackend = false;
+    await resume();
+    expect(server.account('1'), {'assistantAvatar': 'line_2', 'userAvatar': 'owner_4'});
+    expect(p.getString('user_avatar_id'), isNull);
+    expect(p.getBool('assistant_avatar_pending:1'), isNull);
+  });
+
+  test('旧后端的资料里没有字段：不删缓存、不回默认', () async {
+    server.account('1')['assistantAvatar'] = 'line_2';
+    start({});
+    await open();
+    server.oldBackend = true;
+    await resume();
+    expect(shown().aiId, 'line_2');
+    expect((await prefs()).getString('assistant_avatar_id:1'), 'line_2');
+  });
+
+  for (final (name, swap) in <(String, Future<void> Function(AuthNotifier))>[
+    ('切回我的账户', (a) => a.switchBack()),
+    ('测试会话失效', (a) async {
+      await ApiService().leaveTestMode();
+    }),
+  ]) {
+    test('$name换令牌时，测试账户排队的上传不会用我的令牌发出去', () async {
+      start({}, token: '99');
+      await const FlutterSecureStorage().write(key: 'owner_access_token', value: 'token-1');
+      await const FlutterSecureStorage().write(key: 'owner_refresh_token', value: 'r1');
+      await open();
+      server.holdPatch = Completer();
+      await avatars().setAiAvatar('line_1');
+      await pumpEventQueue();
+      await avatars().setAiAvatar('line_2');
+      await pumpEventQueue();
+
+      // 令牌已经换回，资料还没回来：界面上的账户仍是测试账户
+      server.holdMe = Completer();
+      final swapping = swap(auth());
+      await pumpEventQueue();
+      server.holdPatch!.complete();
+      server.holdPatch = null;
+      await pumpEventQueue();
+      expect(server.patches.where((p) => p.$1 == '1'), isEmpty);
+      expect(server.account('1')['assistantAvatar'], isNull);
+
+      server.holdMe!.complete();
+      await swapping;
+      await pumpEventQueue(); // 让切回后重新加载的聊天记录跑完
+    });
+  }
+
+  test('上传之前发出、之后才到的资料响应不盖掉新选择', () async {
+    server.account('1').addAll({'assistantAvatar': 'line_1', 'userAvatar': 'owner_2'});
+    start({});
+    await open();
+    server.staleMe = server.profile('1');
+    server.holdMe = Completer();
+    final refreshing = auth().refreshProfile();
+    await pumpEventQueue();
+    await avatars().setAiAvatar('line_2');
+    await pumpEventQueue();
+    server.holdMe!.complete();
+    await refreshing;
+    await pumpEventQueue();
+    expect(shown().aiId, 'line_2');
+    expect(container.read(authProvider).user?.assistantAvatar, 'line_2');
+    expect((await prefs()).getString('assistant_avatar_id:1'), 'line_2');
   });
 
   test('测试账户不串头像：显示自己的，不接收旧键和本账户待传的选择', () async {
