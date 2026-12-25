@@ -1,0 +1,27 @@
+// 换地址清空；同一地址重取失败时保留旧内容并记下原因。path 为 null 时不取
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { api } from '../api';
+
+export function useLoad<T>(path: string | null) {
+  const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path });
+  const wanted = useRef(path);
+  useLayoutEffect(() => { wanted.current = path; });
+  const latest = useRef(0); // 只认最后发出的那次请求
+  const reload = useCallback(async () => {
+    // 旧地址的 reload（闭包里留下的）不能作废当前地址的请求
+    if (path === null || wanted.current !== path) return;
+    const request = ++latest.current;
+    try {
+      const data = await api<T>(path);
+      if (request === latest.current) setState({ path, data });
+    } catch (e) {
+      if (request === latest.current) {
+        setState((s) => ({ path, data: s.path === path ? s.data : undefined, error: (e as Error).message }));
+      }
+    }
+  }, [path]);
+  // setState 都在请求返回之后
+  // oxlint-disable-next-line react/set-state-in-effect
+  useEffect(() => { void reload(); }, [reload]);
+  return state.path === path ? { ...state, reload } : { path, data: undefined, error: undefined, reload };
+}

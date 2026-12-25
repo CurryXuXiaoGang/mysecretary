@@ -312,7 +312,7 @@ run_oneoff_task() {
 IMAGE_INPUT_PATHS=(
   backend/Dockerfile backend/package.json backend/package-lock.json
   backend/tsconfig.json backend/tsconfig.build.json backend/nest-cli.json backend/src
-  deploy/docker .dockerignore
+  deploy/docker .dockerignore web
 )
 
 compute_image_tag() {

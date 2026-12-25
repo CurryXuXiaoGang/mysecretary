@@ -9,6 +9,7 @@
 ```mermaid
 flowchart LR
   App["Flutter App<br/>(Android / iOS)"] -- "HTTPS + SSE / WebSocket" --> ALB["AWS ALB"]
+  Browser["浏览器<br/>(web/ 网页版)"] -- "HTTPS + SSE" --> ALB
   ALB --> API["NestJS 后端<br/>ECS Fargate"]
   API --> DB[("PostgreSQL<br/>RDS")]
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
@@ -26,6 +27,7 @@ flowchart LR
 |---|---|
 | 后端 `backend/` | NestJS + TypeScript，TypeORM + PostgreSQL；LangChain.js 做工具调用，LangGraph.js 做夜间排期；SSE 流式回复，WebSocket 做语音转写；测试用 vitest |
 | 前端 `frontend/` | Flutter（Android 和 iOS 同一套代码），Riverpod 管状态，go_router 管路由，dio 做网络，flutter_secure_storage 存令牌，flutter_local_notifications 发本地通知 |
+| 网页 `web/` | React + TypeScript，React Router，Vite 构建，Vitest 测试；打包产物随后端镜像发布 |
 | 云端 `deploy/` | AWS 新加坡区域；ECS Fargate（ARM64）、ALB、RDS PostgreSQL、ECR、Secrets Manager、SES、CloudFormation；另只读一个新闻数据的 S3 桶 |
 | 流水线 `.github/workflows/` | GitHub Actions，OIDC 取 AWS 权限 |
 
@@ -67,6 +69,12 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `l10n/` | 中英文 ARB 和生成代码 |
 | `widgets/`、`config/` | 复用组件；编译期配置（`API_BASE_URL` 可用 `--dart-define` 覆盖） |
 
+### 网页（`web/src/`）
+
+单页应用：`pages/`（登录注册、协议、主页、任务详情）、`chat/`（流式读取、消息合并、问候）、`calendar/`、`api.ts`（请求和令牌刷新）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+
+后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；没有网页产物时整段跳过。
+
 ## 3. 架构红线
 
 | 红线 | 现状出处 |
@@ -79,6 +87,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 应用不在生产环境自动改表结构；改表用 `backend/migrations/` 下可重复执行的 SQL，合并后由流水线执行新增的文件 | `backend/src/app.module.ts` 里 `synchronize` 只在 `app.env` 不是 `production` 时开启；`.github/workflows/deploy-backend.yml` 的 `migrate` 任务 |
 | 密钥、私钥不进仓库和镜像：配置在 `backend/config.yaml`（不提交，只提交 `config.example.yaml`），云端从 Secrets Manager 取；代码里没有打印密钥的日志调用，进入 Issue 的内容先脱敏 | `.gitignore`、`.dockerignore`；`deploy/cfn/app.yaml`；`ops/error-triage` |
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
+| 网页的令牌存在 `localStorage`，因此 CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/web-static.ts` 的 `CSP`；`web/src/api.ts` |
 | 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
 
 ## 4. 关键决策
@@ -88,6 +97,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 决策 | 事实 | 理由（原文，出处） |
 |---|---|---|
 | 提醒和日历同步都在客户端，不做服务端推送 | 前端只依赖本地通知；`notification/task-reminder` | 「服务端推送（FCM、厂商通道）：能解决「过期通知」，但与「不做任何推送」的产品立场冲突，国内手机也没有统一通道，还要后端存设备令牌。」（`changes/archive/2026-12-16-add-task-notifications/design.md`） |
+| 网页由现有后端容器提供，不单独走 S3 和 CloudFront | `backend/src/web-static.ts`、`backend/Dockerfile`；变更 `add-web-app-core` 的 design D2：「放弃 S3 + CloudFront：要改 DNS 和证书，登录限流依赖的「只有 ALB 一跳」也得改。」 |
 | 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |
 | 点数扣减用一条带条件的 UPDATE | `billing/credit.service.ts` | "This eliminates the need for SELECT-then-UPDATE and is safe under concurrent requests because PostgreSQL row-level locking serializes competing updates to the same row."（`changes/archive/2026-09-12-charging-by-token/design.md` D2） |
 | 验证码存数据库，不引入 Redis | `auth/verification-code.service.ts`；`auth/verification-code` | 「当前没有任何 Redis 接线，树莓派部署也未必有 Redis；为一个 6 位码引入新的运行时依赖不值得，且用 SQL 数行比维护多套 Redis key 更直观。」（`changes/archive/2026-12-01-email-password-login/design.md`） |
@@ -127,8 +137,8 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
   - `base.yaml`（有状态）：镜像仓库、安全组、数据库和密钥、证书、ALB 和监听器、DNS 和邮件身份、ECS 集群、告警和预算。
   - `app.yaml`（应用）：日志和告警、IAM 角色（含可选的新闻桶只读权限）、Fargate 任务定义和服务。发版只改它。
   - `ops.yaml`（可选）：错误分诊的 Lambda、去重表、日志订阅和告警。
-- **工作流**：`ci.yml` 在 PR 上按改动范围跑后端、前端、部署脚本三条检查，汇总任务 `ci-ok` 是合并 `main` 的唯一必选检查（`deploy/branch-protection`）；`deploy-backend.yml` 在合并后依次测试、执行新增迁移、构建部署、发 release（`deploy/backend-pipeline`）；`release-android.yml` 构建签名 APK 并发布到 GitHub Releases（`deploy/android-pipeline`）。
-- **上线路径**：后端改动合并到 `main` 后自动部署，不依赖某一台本机；Android 安装包随前端改动自动构建发布，用户自己下载安装，没有自动推送。
+- **工作流**：`ci.yml` 在 PR 上按改动范围跑后端、前端、网页、部署脚本四条检查，汇总任务 `ci-ok` 是合并 `main` 的唯一必选检查（`deploy/branch-protection`）；`deploy-backend.yml` 在合并后依次测试、执行新增迁移、构建部署、发 release（`deploy/backend-pipeline`）；`release-android.yml` 构建签名 APK 并发布到 GitHub Releases（`deploy/android-pipeline`）。
+- **上线路径**：后端或网页改动合并到 `main` 后自动部署，不依赖某一台本机；Android 安装包随前端改动自动构建发布，用户自己下载安装，没有自动推送。
 - 部署步骤、脚本和回滚见 `deploy/README.md` 和 `docs/aws-deployment.md`。
 
 ## 7. 细节导览

@@ -21,6 +21,7 @@ jobs:
       backend: ${{ steps.detect.outputs.backend }}
       frontend: ${{ steps.detect.outputs.frontend }}
       deploy_scripts: ${{ steps.detect.outputs.deploy_scripts }}
+      web: ${{ steps.detect.outputs.web }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,6 +96,29 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
 
+  web:
+    name: web
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
   deploy-scripts:
     name: deploy-scripts
     needs: changes
@@ -112,7 +136,7 @@ jobs:
 
   ci-ok:
     name: ci-ok
-    needs: [changes, backend, frontend, deploy-scripts]
+    needs: [changes, backend, frontend, deploy-scripts, web]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -125,4 +149,5 @@ jobs:
           BACKEND: ${{ needs.backend.result }}
           FRONTEND: ${{ needs.frontend.result }}
           DEPLOY_SCRIPTS: ${{ needs.deploy-scripts.result }}
-        run: bash deploy/ci/ci-ok.sh "$CHANGES" "$BACKEND" "$FRONTEND" "$DEPLOY_SCRIPTS"
+          WEB: ${{ needs.web.result }}
+        run: bash deploy/ci/ci-ok.sh "$CHANGES" "$BACKEND" "$FRONTEND" "$DEPLOY_SCRIPTS" "$WEB"

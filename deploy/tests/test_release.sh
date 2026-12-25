@@ -64,6 +64,18 @@ test_only_docs_changed_is_dirty_with_a_stable_tag() {
   assert_eq "镜像输入没变，标签不变" "$first" "$second"
 }
 
+test_web_source_changes_the_dirty_tag() {
+  local repo first second
+  repo="$(make_git_repo)"
+  printf 'docs\n' >>"$repo/file.txt"
+  compute_tag_in "$repo"
+  first="$OUT"
+  mkdir -p "$repo/web/src" && printf 'export {}\n' >"$repo/web/src/new.ts"
+  compute_tag_in "$repo"
+  second="$OUT"
+  [ "$first" != "$second" ] || fail "网页改动会进镜像，标签应当变化，两次都是：$first"
+}
+
 test_dirty_tag_depends_on_the_content_of_the_changes() {
   local repo first second third
   repo="$(make_git_repo)"
