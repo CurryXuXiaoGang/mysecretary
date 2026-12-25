@@ -20,6 +20,8 @@ class AppUser {
   // 测试账户标记，来自 GET /users/me 和登录响应
   final bool isTestAccount;
   final bool canUseTestAccount;
+  // 还没做过基础设置：进来先走引导页
+  final bool needsOnboarding;
 
   const AppUser({
     required this.id,
@@ -40,6 +42,7 @@ class AppUser {
     required this.workEndTime,
     this.isTestAccount = false,
     this.canUseTestAccount = false,
+    this.needsOnboarding = false,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
@@ -61,6 +64,7 @@ class AppUser {
         workEndTime: json['workEndTime'] as String? ?? '18:00',
         isTestAccount: json['isTestAccount'] as bool? ?? false,
         canUseTestAccount: json['canUseTestAccount'] as bool? ?? false,
+        needsOnboarding: json['needsOnboarding'] as bool? ?? false,
       );
 
   AppUser copyWith({
@@ -77,6 +81,7 @@ class AppUser {
     String? workEndTime,
     String? assistantAvatar,
     String? userAvatar,
+    bool? needsOnboarding,
   }) =>
       AppUser(
         id: id,
@@ -97,5 +102,6 @@ class AppUser {
         workEndTime: workEndTime ?? this.workEndTime,
         isTestAccount: isTestAccount,
         canUseTestAccount: canUseTestAccount,
+        needsOnboarding: needsOnboarding ?? this.needsOnboarding,
       );
 }

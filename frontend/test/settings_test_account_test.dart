@@ -23,7 +23,6 @@ void main() {
   Future<void> pumpSettings(
     WidgetTester tester,
     FakeAccountAuth auth, {
-    bool hasOwnerTokens = true,
     Locale locale = testZh,
   }) async {
     SharedPreferences.setMockInitialValues({});
@@ -42,7 +41,6 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         authProvider.overrideWith((ref) => auth),
-        ownerTokensProvider.overrideWith((ref) async => hasOwnerTokens),
         billingApiProvider.overrideWithValue(FakeBillingApi()),
         taskReminderSchedulerProvider.overrideWithValue(makeScheduler(FakeReminderPlatform())),
       ],
@@ -123,14 +121,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(auth.resetCalls, 1);
     expect(find.text('测试数据已清空'), findsOneWidget);
-  });
-
-  testWidgets('测试模式但本机没有另存的令牌：显示「退出登录」，不显示「切回我的账户」', (tester) async {
-    await pumpSettings(tester, FakeAccountAuth(testAccountUser(isTest: true)), hasOwnerTokens: false);
-
-    expect(find.text('退出登录'), findsOneWidget);
-    expect(find.text('切回我的账户'), findsNothing);
-    expect(find.text('清空测试数据'), findsOneWidget);
   });
 
   testWidgets('英文渲染：测试模式下「我的」页没有汉字（昵称除外）', (tester) async {
