@@ -1,9 +1,12 @@
 import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import request from 'supertest';
+import { AIMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb, type PluginsAppOptions } from '../testing/plugins-http-fixture';
 import { RECIPE_COLORS } from './recipe-package';
+import { recipePurposes } from './recipe-purposes';
+import type { Language } from '../../i18n/language';
 import { TestAccountOwners } from '../../test-account/test-account-owners';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -30,12 +33,14 @@ afterEach(async () => {
 });
 
 describe.skipIf(!ds)('GET /api/plugins/builder（Task 6.1）', () => {
-  it('白名单里的用户：canCreate 为真，拿到六个模板、8 种颜色和上限', async () => {
+  it('白名单里的用户：canCreate 为真，拿到四类用途、8 种颜色和上限', async () => {
     await start({ allowedUserIds: [userA] });
     const res = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userA));
     expect(res.status).toBe(200);
     expect(res.body.canCreate).toBe(true);
-    expect(res.body.templates.map((t: { id: string }) => t.id)).toEqual(['checkin', 'log', 'daily_line', 'qa', 'inbox', 'blank']);
+    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox']);
+    expect(res.body.purposes[0].examples[0]).toMatchObject({ id: 'water', label: '喝水', draft: { name: '喝水记录' } });
+    expect(res.body).not.toHaveProperty('templates');
     expect(res.body.colors).toEqual([...RECIPE_COLORS]);
     expect(res.body.limits).toMatchObject({ plugins: 20, unit: 4, optionLabel: 8, example: 30 });
   });
@@ -61,10 +66,11 @@ describe.skipIf(!ds)('GET /api/plugins/builder（Task 6.1）', () => {
     expect(res.body.canCreate).toBe(false);
   });
 
-  it('模板文字跟请求语言走', async () => {
+  it('用途和例子的文字跟请求语言走', async () => {
     await start({ allowedUserIds: [userA] });
     const res = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userA)).set('Accept-Language', 'en');
-    expect(res.body.templates[0].title).toBe('Check-in book');
+    expect(res.body.purposes[0].title).toBe('Keep a log');
+    expect(res.body.purposes[0].examples[0].draft.name).toBe('Water log');
   });
 });
 
@@ -99,38 +105,151 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(create.body.message).toBe('你还不能新建或编辑插件');
   });
 
-  it('Scenario 预览不扣点：模型写的地方是占位文字，不调模型、不扣点、不写库', async () => {
-    await startAllowingA();
-    const res = await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userA)).send(WATER_DRAFT);
+  const preview = async (draft: object, language = 'zh') => {
+    const res = await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userA)).set('Accept-Language', language).send(draft);
     expect(res.status).toBe(200);
-    expect(res.body.dailyCard).toEqual({ title: '喝水记录', blocks: [{ type: 'text', text: '（这里是模型按你的提示词写的内容）' }] });
+    return res.body.scenes as Array<Record<string, any>>;
+  };
+  const exampleDraft = (purpose: string, id: string, language: Language = 'zh') =>
+    recipePurposes(language).find(p => p.id === purpose)!.examples.find(e => e.id === id)!.draft;
+  const text = (s: string, extra = {}) => ({ type: 'text', text: s, ...extra });
+
+  describe('预览按场合（今天是 2026-12-24 星期四）', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T02:00:00Z') }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('记东西；Scenario 示例和说的话对得上：说两杯，卡片上就是 2 杯', async () => {
+      await startAllowingA();
+      expect(await preview(exampleDraft('log', 'water'))).toEqual([
+        {
+          type: 'chat', say: '刚喝了两杯水', reply: '记好了', ai: false, alsoAsk: '这周喝了多少水',
+          card: { title: '喝水记录', blocks: [text('已记下：杯数 2杯')] },
+        },
+        { type: 'daily', ai: false, card: { title: '喝水记录', blocks: [text('昨天 6 杯，这周一共 12 杯')] } },
+        { type: 'page', blocks: [{ type: 'card_list', items: [
+          { title: '杯数 2杯', meta: '2026-12-24' }, { title: '杯数 6杯', meta: '2026-12-23' }, { title: '杯数 6杯', meta: '2026-12-22' },
+        ] }] },
+      ]);
+    });
+
+    it('记东西：体重这类只看最近一次的数，前几天的示例是同一个数，不会冒出 187.5 公斤', async () => {
+      await startAllowingA();
+      const [chat, page] = await preview(exampleDraft('log', 'weight'));
+      expect(chat.card.blocks).toEqual([text('已记下：体重 62.5公斤')]);
+      expect(page.blocks[0].items.map((i: any) => i.title)).toEqual(['体重 62.5公斤', '体重 62.5公斤', '体重 62.5公斤']);
+    });
+
+    it('每天给我一条：先是第一条，再是全部内容', async () => {
+      await startAllowingA();
+      const draft = { ...exampleDraft('daily', 'line'), daily: { source: 'pool', pool: ['先完成，再完美', '今天也要记得喝水'], order: 'sequential' } };
+      expect(await preview(draft)).toEqual([
+        { type: 'daily', ai: false, card: { title: '每日一句', blocks: [text('先完成，再完美')] } },
+        { type: 'page', blocks: [{ type: 'card_list', items: [{ body: '先完成，再完美' }, { body: '今天也要记得喝水' }] }] },
+      ]);
+    });
+
+    it('帮我写东西：AI 写的地方是占位文字，标明 ai', async () => {
+      await startAllowingA();
+      expect(await preview(exampleDraft('write', 'report'))).toEqual([{
+        type: 'chat', say: '帮我把这周写成周报', reply: '写好了', ai: true,
+        card: { title: '周报助手', blocks: [text('（AI 会按你的要求写在这里）', { copyable: true })] },
+      }]);
+    });
+
+    it('先存着：存一件事、看还有什么、安排到从这里拿走为止', async () => {
+      await startAllowingA();
+      expect(await preview(exampleDraft('inbox', 'inbox'))).toEqual([
+        {
+          type: 'chat', say: '先记下来：周五前交报销单', reply: '存好了，先不排进日程', ai: false,
+          card: { title: '收集箱', blocks: [text('已记下：周五前交报销单')] },
+        },
+        { type: 'page', blocks: [{ type: 'card_list', items: [
+          { title: '周五前交报销单', meta: '2026-12-24' }, { title: '给妈妈买生日礼物', meta: '2026-12-23' },
+        ] }] },
+        {
+          type: 'organize', say: '把收集箱整理一下',
+          list: '整理出 2 条：\n1. 交报销单，周五\n2. 买生日礼物，周六，1 小时\n要建哪几条？什么时候做？',
+          agree: '都建，礼物改到周日', done: '建好了，这两条已经从收集箱拿走',
+          card: { title: '收集箱', blocks: [text('已拿走：\n周五前交报销单\n给妈妈买生日礼物')] },
+        },
+      ]);
+    });
+
+    it('整理成任务没带上存着的内容、或者根本不记东西：画成用户自己说出要整理的事，不画从插件里拿走', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('inbox', 'inbox');
+      const plan = { ...draft.abilities[1], recentDays: undefined };
+      for (const changed of [
+        { ...draft, abilities: [draft.abilities[0], plan] },
+        { ...draft, record: undefined, page: undefined, abilities: [plan] },
+      ]) {
+        const organize = (await preview(changed)).find(s => s.type === 'organize')!;
+        expect(organize.say).toBe('把收集箱整理一下：周五前交报销单，给妈妈买生日礼物');
+        expect(organize.done).toBe('建好了');
+        expect(organize).not.toHaveProperty('card');
+      }
+    });
+
+    it('喝水这类再加上整理成任务：建好了不画"拿走"，历史记录要留着', async () => {
+      await startAllowingA();
+      const water = exampleDraft('log', 'water');
+      const plan = { action: 'suggest_tasks', example: '帮我安排一下', prompt: '整理成任务', recentDays: 31 };
+      const organize = (await preview({ ...water, abilities: [...water.abilities, plan] })).find(s => s.type === 'organize')!;
+      expect(organize.say).toBe('帮我安排一下');
+      expect(organize.done).toBe('建好了');
+      expect(organize).not.toHaveProperty('card');
+    });
+
+    it('先存着：改了要存的那件事，整理时列的也是它，日子挪到后面', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('inbox', 'inbox');
+      for (const [say, task] of [
+        ['帮我存一下：给车做保养', '给车做保养'], ['先记着：下周三之前交报告', '交报告，下周三'], ['先记着：周五，交材料', '交材料，周五'],
+        ['先记着：明天前台取快递', '前台取快递，明天'], ['Save: pay rent by Friday', 'pay rent, Friday'], ['Save: a cake before birthday', 'a cake before birthday'],
+      ]) {
+        const scenes = await preview({ ...draft, name: '杂事', abilities: [{ ...draft.abilities[0], example: say }, draft.abilities[1]] });
+        expect(scenes[2].list).toContain(`1. ${task}\n`);
+        expect(scenes[2].done).toBe('建好了，这两条已经从杂事拿走');
+      }
+    });
+
+    it('日期按用户的时区：世界标准时间还是 24 号，上海已经是 25 号', async () => {
+      vi.setSystemTime(new Date('2026-12-24T17:00:00Z'));
+      await startAllowingA();
+      const page = (await preview(exampleDraft('log', 'water'))).find(s => s.type === 'page')!;
+      expect(page.blocks[0].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
+    });
+
+    it('英文界面用英文', async () => {
+      await startAllowingA();
+      const scenes = [
+        ...await preview(exampleDraft('log', 'water', 'en'), 'en'), ...await preview(exampleDraft('write', 'report', 'en'), 'en'),
+        ...await preview(exampleDraft('inbox', 'inbox', 'en'), 'en'),
+      ];
+      expect(JSON.stringify(scenes)).not.toMatch(/[一-鿿]/);
+      expect(scenes[0].card.blocks[0].text).toBe('Saved: Water 2 cups');
+    });
+  });
+
+  it('混着搭的也能预览：没有的场合不出现；没有例句的那项不编一句话', async () => {
+    await startAllowingA();
+    const scenes = await preview(WATER_DRAFT);
+    expect(scenes.map(s => [s.type, s.ai])).toEqual([['chat', false], ['daily', true], ['page', undefined]]);
+    expect(scenes[0]).not.toHaveProperty('alsoAsk');
+    expect((await preview({ ...WATER_DRAFT, daily: undefined, page: undefined })).map(s => s.type)).toEqual(['chat']);
+    const onlyRecent = { ...WATER_DRAFT, daily: undefined, page: undefined, abilities: [{ action: 'show_recent', example: '这周喝了多少水' }] };
+    expect(await preview(onlyRecent)).toMatchObject([{ type: 'chat', say: '这周喝了多少水', card: { blocks: [{ type: 'card_list' }, { type: 'text' }] } }]);
+  });
+
+  it('Scenario 预览不扣点：四类用途各预览一次，不调模型、不扣点，三张表里没有多出数据', async () => {
+    await startAllowingA();
+    for (const [purpose, id] of [['log', 'water'], ['write', 'report'], ['inbox', 'inbox']]) await preview(exampleDraft(purpose, id));
+    await preview({ ...exampleDraft('daily', 'line'), daily: { source: 'model', prompt: '写一句打气的话' }, page: undefined });
     expect(model.invoke).not.toHaveBeenCalled();
+    expect(credits.hasBalance).not.toHaveBeenCalled();
     expect(credits.consume).not.toHaveBeenCalled();
     const [{ n }] = await ds!.query('SELECT (SELECT count(*) FROM user_plugins) + (SELECT count(*) FROM plugin_records) + (SELECT count(*) FROM plugin_daily_content) AS n');
     expect(Number(n)).toBe(0);
-  });
-
-  it('预览：详情页由插件包生成；插件页是两条示例记录；聊天里的说法有例句用例句、没有用"什么时候用"', async () => {
-    await startAllowingA();
-    const res = await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userA)).send(WATER_DRAFT);
-    expect(res.body.detail).toMatchObject({ name: '喝水记录', kind: 'recipe', mine: true });
-    expect(res.body.detail.willDo).toEqual([
-      '用户说喝了水时：记一条记录',
-      '用户问最近喝了多少水时：给你看最近的记录',
-      '每天第一次打开聊天页时出一张卡片',
-    ]);
-    const list = res.body.page.blocks.find((b: { type: string }) => b.type === 'card_list');
-    expect(list.items).toHaveLength(2);
-    expect(list.items[0].title).toBe('杯数 1杯');
-    expect(res.body.examples).toEqual(['刚喝了两杯水', '用户问最近喝了多少水时']);
-  });
-
-  it('预览：没有每日卡片时 dailyCard 为 null', async () => {
-    await startAllowingA();
-    const noDaily = { ...WATER_DRAFT, daily: undefined };   // JSON 里不带 daily
-    const res = await request(ctx!.baseUrl).post('/api/plugins/mine/preview').set(auth(userA)).send(noDaily);
-    expect(res.status).toBe(200);
-    expect(res.body.dailyCard).toBeNull();
   });
 
   it('Scenario 保存后自动装上：返回编号，存的是整理过的插件包，目录里是"我建的"、已安装', async () => {
@@ -163,7 +282,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     const res = await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send({ ...WATER_DRAFT, name: '一二三四五六七八九十一二三' });
     expect(res.status).toBe(400);
     expect(res.body.issues[0].path).toBe('name');
-    expect(res.body.message).toBe('名字要 1–12 个字符');
+    expect(res.body.message).toBe('名字最多 12 个字符');
   });
 
   it('Scenario 到 20 个上限：第 21 个返回 400，原因写明上限', async () => {
@@ -173,6 +292,99 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(res.status).toBe(400);
     expect(res.body.issues).toEqual([{ path: 'plugins', reason: '最多建 20 个插件' }]);
     expect(res.body.message).toBe('最多建 20 个插件');
+  });
+});
+
+describe.skipIf(!ds)('POST /api/plugins/mine/try：试写一次', () => {
+  const reply = (content: string, outputTokens: number) => new AIMessage({
+    content, usage_metadata: { input_tokens: 10, output_tokens: outputTokens, total_tokens: 10 + outputTokens },
+  });
+  const model = { invoke: vi.fn() };
+  const credits = { hasBalance: vi.fn(), consume: vi.fn() };
+  const REPORT = { mode: 'write', prompt: '写成三段', material: '改了登录页，修了两个 bug' };
+  const tryWrite = (body: object, userId = userA) =>
+    request(ctx!.baseUrl).post('/api/plugins/mine/try').set(auth(userId)).send(body);
+  const humanText = () => model.invoke.mock.calls[0][0][1].content as string;
+
+  beforeEach(async () => {
+    model.invoke.mockReset().mockResolvedValue(reply('本周完成：登录页改版', 120));
+    credits.hasBalance.mockReset().mockResolvedValue(true);
+    credits.consume.mockReset();
+    await start({ allowedUserIds: [userA], model: model as never, credits });
+  });
+
+  it('Scenario 试写成功：返回写好的内容，按输出扣一次点，不保存任何东西', async () => {
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ text: '本周完成：登录页改版' });
+    expect(credits.consume.mock.calls).toEqual([[userA, 120]]);
+    const [{ n }] = await ds!.query('SELECT (SELECT count(*) FROM user_plugins) + (SELECT count(*) FROM plugin_records) + (SELECT count(*) FROM plugin_daily_content) AS n');
+    expect(Number(n)).toBe(0);
+  });
+
+  it('给 AI 的和保存后使用时一样：只有要求、给的内容和今天的日期，没有工具；太长的结果写明后面没放下', async () => {
+    model.invoke.mockResolvedValue(reply('长'.repeat(2100), 1500));
+    const res = await tryWrite(REPORT);
+    expect(humanText()).toMatch(/^今天是 \d{4}-\d{2}-\d{2} 星期.\n\n写成三段\n\n—— 材料 ——\n改了登录页，修了两个 bug$/);
+    expect(model.invoke.mock.calls[0][0]).toHaveLength(2);
+    expect(Object.keys(model.invoke.mock.calls[0][1])).toEqual(['signal']);
+    expect(res.body.text).toHaveLength(2000);
+    expect(res.body.text).toMatch(/长\n\n（太长了，后面的没放下）$/);
+  });
+
+  it('在英文界面试中文插件：带上插件的语言，和真的用起来一样', async () => {
+    const res = await request(ctx!.baseUrl).post('/api/plugins/mine/try').set(auth(userA)).set('Accept-Language', 'en').send({ ...REPORT, language: 'zh' });
+    expect(res.status).toBe(200);
+    expect(humanText()).toMatch(/^今天是 /);
+    expect((await tryWrite({ ...REPORT, language: 'fr' })).status).toBe(400);
+  });
+
+  it('每天现写的：不带材料', async () => {
+    expect((await tryWrite({ mode: 'daily', prompt: '写一句打气的话' })).status).toBe(200);
+    expect(humanText()).toMatch(/\n\n写一句打气的话\n\n—— 材料 ——\n$/);
+  });
+
+  it('Scenario 试写时点数不够：402，不调模型、不扣点', async () => {
+    credits.hasBalance.mockResolvedValue(false);
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(402);
+    expect(res.body).toMatchObject({ code: 'INSUFFICIENT_CREDITS', message: '点数不够，充值后才能让 AI 写' });
+    expect(model.invoke).not.toHaveBeenCalled();
+    expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  it('余额不到 1 点，或者写的时候被别处用掉：扣不成就按点数不够返回 402，不给写好的内容', async () => {
+    credits.consume.mockRejectedValue(new Error('INSUFFICIENT_CREDITS'));
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(402);
+    expect(res.body).toEqual({ code: 'INSUFFICIENT_CREDITS', message: '点数不够，充值后才能让 AI 写' });
+  });
+
+  it('Scenario 试写失败不扣点：502，写明没有扣点', async () => {
+    model.invoke.mockRejectedValue(new Error('aborted'));
+    const res = await tryWrite(REPORT);
+    expect(res.status).toBe(502);
+    expect(res.body.message).toBe('这次没写出来，没有扣点。稍后再试');
+    expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  it('不能新建插件的用户：403，不调模型', async () => {
+    expect((await tryWrite(REPORT, userB)).status).toBe(403);
+    expect(model.invoke).not.toHaveBeenCalled();
+  });
+
+  it('要求没写、要求或内容太长、类型不对：400，写明原因，不调模型', async () => {
+    const reasonOf = async (body: object) => {
+      const res = await tryWrite(body);
+      expect(res.status).toBe(400);
+      return res.body.message;
+    };
+    expect(await reasonOf({ ...REPORT, prompt: '  ' })).toBe('还没写想让 AI 写什么');
+    expect(await reasonOf({ ...REPORT, prompt: '字'.repeat(501) })).toBe('想让 AI 写什么最多 500 个字符');
+    expect(await reasonOf({ ...REPORT, material: '字'.repeat(2001) })).toBe('给的内容最多 2000 个字符');
+    await reasonOf({ ...REPORT, mode: 'suggest' });
+    await reasonOf({ mode: 'write' });
+    expect(model.invoke).not.toHaveBeenCalled();
   });
 });
 
@@ -203,11 +415,44 @@ describe.skipIf(!ds)('GET/PUT/DELETE /api/plugins/mine/:id（Task 6.3）', () =>
     expect(other.body.message).toBe('插件不存在');
   });
 
+  it('GET：按例句生成的"什么时候用"不带出来，自己写过的原样给；改了例句再存，"什么时候用"跟着变', async () => {
+    await start({ allowedUserIds: [userA] });
+    const draft = { ...WATER_DRAFT, abilities: [
+      { action: 'add_record', example: '刚喝了两杯水' },
+      { action: 'show_recent', when: '用户问最近喝了多少水时', example: '这周喝了多少水' },
+    ] };
+    const id = (await request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(draft)).body.id as string;
+    const stored = async () => (await ds!.query('SELECT package FROM user_plugins WHERE id = $1', [id]))[0].package.abilities;
+    expect((await stored())[0].when).toBe('用户说类似"刚喝了两杯水"的话时');
+
+    const pkg = await loaded(id);
+    expect(pkg.abilities).toEqual(draft.abilities);
+
+    expect((await put(id, { ...pkg, abilities: [{ ...pkg.abilities[0], example: '喝了一杯水' }, pkg.abilities[1]] })).status).toBe(204);
+    expect((await stored()).map((a: { when: string }) => a.when)).toEqual(['用户说类似"喝了一杯水"的话时', '用户问最近喝了多少水时']);
+  });
+
   it('GET：读不出来的插件包也能取出来编辑，needsFix 为真', async () => {
     await start({ allowedUserIds: [userA] });
     const id = await insertRecipe(ds!, userA, { name: '坏了的' });
     const res = await request(ctx!.baseUrl).get(`/api/plugins/mine/${id}`).set(auth(userA));
     expect(res.body).toMatchObject({ id, needsFix: true, package: { name: '坏了的' } });
+  });
+
+  it('原来的插件包读不出来、又有记录：删掉第一项再保存，第二项的旧记录还在第二项名下', async () => {
+    await start({ allowedUserIds: [userA] });
+    const broken = {
+      version: 1, language: 'zh', name: '名字长得超过了十二个字的读书记录', icon: { glyph: '书', color: '#2563EB' }, intro: '记读了什么',
+      record: { fields: [{ key: 'f1', label: '页数', type: 'number' }, { key: 'f2', label: '书名', type: 'text' }] },
+      abilities: [{ action: 'add_record', when: '用户说读了书时' }], page: { show: 'records' },
+    };
+    const id = await insertRecipe(ds!, userA, broken, { install: true });
+    await addRecord(id, { f1: 30, f2: '活着' });
+    const res = await put(id, { ...broken, name: '读书', record: { fields: [broken.record.fields[1], { label: '感想', type: 'text' }] } });
+    expect(res.status).toBe(204);
+    expect((await loaded(id)).record.fields.map((f: { key: string; label: string }) => [f.key, f.label])).toEqual([['f2', '书名'], ['f3', '感想']]);
+    const page = await request(ctx!.baseUrl).get(`/api/plugins/${id}/page`).set(auth(userA));
+    expect(page.body.blocks.find((b: { type: string }) => b.type === 'card_list').items[0].title).toBe('书名 活着');
   });
 
   it('PUT：改名字，编号和安装都不变', async () => {

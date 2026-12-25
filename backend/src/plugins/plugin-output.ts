@@ -27,7 +27,8 @@ export type PluginCard = {
 };
 export type PluginBlock =
   | { type: 'section'; title: string }
-  | { type: 'text'; text: string }
+  /** copyable：App 在下面显示"复制"；不认识这个标记的旧版 App 照常显示文字 */
+  | { type: 'text'; text: string; copyable?: boolean }
   | { type: 'card_list'; items: PluginCard[] }
   | { type: 'buttons'; buttons: { label: string; style: 'primary' | 'secondary'; action: PluginAction }[] }
   | { type: 'search'; placeholder: string; value?: string; action: PluginAction }
@@ -92,7 +93,7 @@ const sectionSchema = z
   .object({ type: z.literal('section'), title: z.string().max(PLUGIN_LIMITS.title) })
   .strip();
 const textSchema = z
-  .object({ type: z.literal('text'), text: z.string().max(PLUGIN_LIMITS.text) })
+  .object({ type: z.literal('text'), text: z.string().max(PLUGIN_LIMITS.text), copyable: z.boolean().optional() })
   .strip();
 const cardListSchema = z
   .object({ type: z.literal('card_list'), items: z.array(cardSchema).max(PLUGIN_LIMITS.cardsPerList) })

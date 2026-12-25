@@ -26,7 +26,8 @@ const ZH_CLAIMS_OTHER: RegExp[] = [
   ...ZH_SAVED_NOTE,
   /(?:创建|建|记|改|调整|挪|删|安排|写进|写入|加进|加到)好了/,
   /(?:都|已)(?:写进|写入|加到|加进)(?:了)?(?:日程|日历|任务)/,
-  /(?:都)?(?:删了|删除了|记完了|标记完成)/,
+  // "点那一条就能删了"是在教用户怎么删，不算说已经删了
+  /(?<!能|可以)(?:删了|删除了)|记完了|标记完成/,
   REPORT_LINE,
 ];
 // 普通回合：「已经+动词」不要求有「帮你/为你/给你」（宽泛匹配）
@@ -92,8 +93,12 @@ const EN_UNDO = new RegExp(
   'im',
 );
 
+// "插件里的内容没法撤销了"：上一次只动了插件里的内容时，规则要秘书这样如实说、不去调用撤销工具（系统提示词第 12 条）。
+// 去掉这样的半句再判断；不说是插件的"不能撤销了"照旧要先调用工具问过才算数
+const ZH_PLUGIN_CANNOT_UNDO = /插件[^，。！？\n撤]*(?:不能|没法|无法|没办法)撤(?:销|回)(?:了|的)?/g;
+
 export function claimsUndoChange(text: string, language: Language = 'zh'): boolean {
-  return (language === 'en' ? EN_UNDO : ZH_UNDO).test(text);
+  return language === 'en' ? EN_UNDO.test(text) : ZH_UNDO.test(text.replace(ZH_PLUGIN_CANNOT_UNDO, ''));
 }
 
 export function claimsOtherChange(text: string, language: Language = 'zh', afterSearch = false): boolean {
@@ -133,7 +138,7 @@ const CORRECTION_PROMPTS: Record<Language, string> = {
   zh:
     '（系统提醒）你刚才没有调用任何工具就说事情已经办好了，但这样任务并没有真的创建、修改、删除或撤销。' +
     '请现在这样做：如果用户是要安排、修改、删除任务，立刻调用 create_task / decompose_task / update_task / delete_task 真正完成，成功之后再回复；' +
-    '如果用户是要撤销上一次修改，调用 undo_last_change 回退，成功之后再回复；' +
+    '如果用户是要撤销上一次对任务的修改，调用 undo_last_change 回退，成功之后再回复；上一次只动了插件里的内容、没有动任务时不要调用它，如实说插件里的内容撤不了；' +
     '如果用户是要记笔记（比如记到飞书），调用对应插件的能力，成功之后再回复；' +
     '如果用户只是在询问情况，先调用 query_tasks 查一下，再如实回答。' +
     '如果你是在给预览、等用户确认，就重新给预览，不要说排好了，也不要建任务。' +
@@ -142,7 +147,8 @@ const CORRECTION_PROMPTS: Record<Language, string> = {
   en:
     '(System notice) You said the task was done without calling any tool, but nothing was actually created, changed, deleted or undone. ' +
     'Do this now: if the user wants to schedule, change or delete tasks, call create_task / decompose_task / update_task / delete_task right away and reply only after it succeeds; ' +
-    'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
+    'if the user wants to undo the last change to tasks, call undo_last_change and reply after it succeeds; ' +
+    "if the last change was only inside a plugin and no task changed, don't call it: say honestly that what's in a plugin can't be undone; " +
     "if the user wants to save a note (e.g. to Feishu), call that plugin's capability and reply only after it succeeds; " +
     'if the user is only asking, call query_tasks first and then answer truthfully. ' +
     "If you were giving a preview and waiting for the user to confirm, give the preview again — don't say it's scheduled and don't create any tasks. " +
@@ -154,14 +160,15 @@ const LOOKUP_CORRECTION_PROMPTS: Record<Language, string> = {
   zh:
     '（系统提醒）你这一轮只查询了任务，没有成功调用创建、修改、删除或撤销任务的工具，就说事情已经办好了，但任务并没有变化。' +
     '请现在这样做：如果用户是要删除、修改或安排任务，用查到的任务编号立刻调用 delete_task / update_task / create_task / decompose_task 真正完成，成功之后再回复；' +
-    '如果用户是要撤销上一次修改，调用 undo_last_change，成功之后再回复；' +
+    '如果用户是要撤销上一次对任务的修改，调用 undo_last_change，成功之后再回复；上一次只动了插件里的内容、没有动任务时不要调用它，如实说插件里的内容撤不了；' +
     '如果其实没有可以操作的任务，就如实说明。' +
     '如果你是在给预览、等用户确认，就重新给预览，不要说排好了，也不要建任务。' +
     '不要重复你上一条的内容。',
   en:
     '(System notice) This turn you only looked tasks up — no create_task / update_task / delete_task / decompose_task / undo_last_change call succeeded — yet you said the change was done, so nothing actually changed. ' +
     'Do this now: if the user wants to delete, change or schedule tasks, call delete_task / update_task / create_task / decompose_task right away with the task id you found, and reply only after it succeeds; ' +
-    'if the user wants to undo the last change, call undo_last_change and reply after it succeeds; ' +
+    'if the user wants to undo the last change to tasks, call undo_last_change and reply after it succeeds; ' +
+    "if the last change was only inside a plugin and no task changed, don't call it: say honestly that what's in a plugin can't be undone; " +
     'if there is genuinely nothing to act on, say so plainly. ' +
     "If you were giving a preview and waiting for the user to confirm, give the preview again — don't say it's scheduled and don't create any tasks. " +
     'Do not repeat your previous message. Reply in English.',

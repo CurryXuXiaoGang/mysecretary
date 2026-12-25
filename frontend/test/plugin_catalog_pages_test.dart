@@ -127,7 +127,6 @@ void main() {
           pluginBuilderInfoProvider.overrideWith(
             (_) async => BuilderInfo(
               canCreate: canCreate,
-              templates: [],
               colors: [],
               limits: {},
             ),
@@ -160,7 +159,6 @@ void main() {
           pluginBuilderInfoProvider.overrideWith(
             (_) async => BuilderInfo(
               canCreate: canCreate,
-              templates: [],
               colors: [],
               limits: {},
             ),
@@ -514,7 +512,7 @@ void main() {
         overrides: [
           pluginsProvider.overrideWith((_) => fake),
           pluginBuilderInfoProvider.overrideWith(
-            (_) async => BuilderInfo(canCreate: true, templates: [], colors: [], limits: {}),
+            (_) async => BuilderInfo(canCreate: true, colors: [], limits: {}),
           ),
         ],
         child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
@@ -561,7 +559,7 @@ void main() {
         overrides: [
           pluginsProvider.overrideWith((_) => fake),
           pluginBuilderInfoProvider.overrideWith(
-            (_) async => BuilderInfo(canCreate: false, templates: [], colors: [], limits: {}),
+            (_) async => BuilderInfo(canCreate: false, colors: [], limits: {}),
           ),
         ],
         child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),

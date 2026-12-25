@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型：新建插件页（redesign-plugin-builder）</title>
+<!--
+  按 openspec/mockup-template.html 的格式画。
+  「改前」照现在的代码：frontend/lib/pages/plugins/plugin_builder_page.dart 和 widgets/builder/ 下的 template_step、abilities_step、daily_step、page_step、preview_step。
+  插件图标的颜色是插件内容（见 plugin_icon_view.dart 的注释），不是界面令牌；其余颜色、字号、圆角只用 mk 开头的变量和 t- 开头的字号类。
+  编号和 design.md「前端线框 [F1]」一致。
+-->
+<style>
+  /* ---------- 页面外框：不属于 App，只用来摆放手机框 ---------- */
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+  .gallery { margin-top: 32px; }
+
+  /* ---------- 令牌 ---------- */
+  .mk {
+    /* 颜色 AppColors.light：app_theme.dart:55-76；带透明度的写成 #RRGGBBAA */
+    --mk-background: #F7F8F8;
+    --mk-card: #FFFFFF;
+    --mk-subtle: #F3F4F5;
+    --mk-border: #E6E6E6;
+    --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011;
+    --mk-textSecondary: #5B6068;
+    --mk-textWeak: #6B7078;
+    --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0;
+    --mk-onPrimary: #FFFFFF;
+    --mk-onPrimaryWeak: #FFFFFF99;
+    --mk-primarySoft: #4F6AF01A;
+    --mk-success: #10B981;
+    --mk-successSoft: #10B9811A;
+    --mk-warning: #F59E0B;
+    --mk-warningSoft: #F59E0B1A;
+    --mk-danger: #EF4444;
+    --mk-dangerSoft: #EF44441A;
+    --mk-ink: #0F1011;
+    --mk-onInk: #FFFFFF;
+    --mk-onInkWeak: #FFFFFFB3;
+    /* 支付宝按钮专用，深浅色相同：app_theme.dart:103-104 */
+    --mk-alipayBlue: #1677FF;
+    --mk-onAlipayBlue: #FFFFFF;
+    /* 圆角 AppRadius：app_theme.dart:156-166 */
+    --mk-r-sm: 8px;
+    --mk-r-md: 12px;
+    --mk-r-lg: 20px;
+    --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    /* 颜色 AppColors.dark：app_theme.dart:78-101 */
+    --mk-background: #0F1011;
+    --mk-card: #191A1B;
+    --mk-subtle: #232427;
+    --mk-border: #23252A;
+    --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8;
+    --mk-textSecondary: #D0D6E0;
+    --mk-textWeak: #8A8F98;
+    --mk-disabled: #62666D;
+    --mk-primary: #8296F7;
+    --mk-onPrimary: #0F1011;
+    --mk-onPrimaryWeak: #0F1011CC;
+    --mk-primarySoft: #8296F729;
+    --mk-success: #34D399;
+    --mk-successSoft: #34D39929;
+    --mk-warning: #FBBF24;
+    --mk-warningSoft: #FBBF2429;
+    --mk-danger: #F87171;
+    --mk-dangerSoft: #F8717129;
+    --mk-ink: #2A2C31;
+    --mk-onInk: #F7F8F8;
+    --mk-onInkWeak: #F7F8F8B3;
+  }
+  /* 字号 AppText：app_theme.dart:145-154 */
+  .t-display { font-size: 32px; font-weight: 600; line-height: 1.2; }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素：每条注释写明照的是哪段代码 ---------- */
+  .group h2 { margin: 28px 0 12px; font-size: 15px; }
+  .phones { display: flex; flex-wrap: wrap; gap: 28px 24px; align-items: flex-start; }
+  .phone { width: 312px; box-sizing: border-box; display: flex; flex-direction: column; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 24px; font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
+  /* 顶栏：app_theme.dart 的 appBarTheme（底色 background，标题 heading）；右边步数 captionStrong：plugin_builder_page.dart 的 actions */
+  .appbar { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 16px 0; }
+  .appbar .ttl { flex: 1; }
+  .pbar { height: 4px; background: var(--mk-primarySoft); }
+  .pbar i { display: block; height: 4px; background: var(--mk-primary); }
+  .content { padding: 20px 20px 4px; display: flex; flex-direction: column; gap: 12px; }
+  .stack { display: flex; flex-direction: column; gap: 8px; }
+  .label, .sub { color: var(--mk-textSecondary); }
+  .weak { color: var(--mk-textWeak); }
+  .danger { color: var(--mk-danger); }
+  .link { color: var(--mk-primary); }
+  /* 输入框：app_theme.dart 的 inputDecorationTheme（card 底、1px border、圆角 md；出错 danger 边框） */
+  .input { padding: 10px 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); display: flex; justify-content: space-between; gap: 8px; }
+  .input.err { border-color: var(--mk-danger); }
+  .input.area { display: block; min-height: 66px; box-sizing: border-box; }
+  .input .ph { color: var(--mk-textWeak); }
+  /* 选择标签：feedback_page.dart:116-120 的 ChoiceChip（选中 primarySoft 底、primary 字） */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 5px 12px; border: 1px solid var(--mk-border); border-radius: var(--mk-r-sm); background: var(--mk-card); }
+  .chip.on { background: var(--mk-primarySoft); border-color: var(--mk-primary); color: var(--mk-primary); }
+  /* 选项卡片：现在 template_step.dart 的写法（card 底、1px border、圆角 md；选中 primary 边框加 primarySoft 底） */
+  .opt { padding: 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .opt.on { background: var(--mk-primarySoft); border-color: var(--mk-primary); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .fieldrow { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  /* 插件图标：plugin_icon_view.dart（圆角 sm，底色是图标色 15%，字是图标色；图标色是插件内容，不是令牌） */
+  .ico { width: 36px; height: 36px; border-radius: var(--mk-r-sm); display: flex; align-items: center; justify-content: center; font-size: 18px; flex: none; }
+  .line { display: flex; align-items: center; gap: 10px; }
+  .dots { display: flex; gap: 8px; } .dot { width: 22px; height: 22px; border-radius: 50%; }
+  .dot.on { outline: 2px solid var(--mk-primary); outline-offset: 2px; }
+  /* 开关：app_theme.dart 的 switchTheme（选中 primary 轨道、onPrimary 圆点） */
+  .sw { width: 44px; height: 26px; border-radius: var(--mk-r-full); background: var(--mk-primary); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--mk-onPrimary); }
+  .radio { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .radio span { display: inline-flex; align-items: center; gap: 6px; }
+  .radio b { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--mk-textWeak); box-sizing: border-box; }
+  .radio b.on { border-color: var(--mk-primary); background: var(--mk-primary); }
+  .seg { display: flex; border-bottom: 1px solid var(--mk-border); }
+  .seg span { flex: 1; text-align: center; padding: 8px 0; color: var(--mk-textWeak); }
+  .seg span.on { color: var(--mk-primary); box-shadow: inset 0 -2px 0 var(--mk-primary); }
+  /* 聊天气泡：message_bubble.dart:41-62（助手 card 底加 1px border，用户 primary 底；圆角 20，靠头像的下角 8） */
+  .me { display: flex; justify-content: flex-end; }
+  .me span { background: var(--mk-primary); color: var(--mk-onPrimary); padding: 8px 12px; border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm) var(--mk-r-lg); max-width: 86%; }
+  .ai span { display: inline-block; background: var(--mk-card); border: 1px solid var(--mk-border); padding: 8px 12px; border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm); max-width: 92%; white-space: pre-line; }
+  /* 插件卡片：plugin_chat_card_view.dart:24-60（card 底、1px border、圆角 md；名字 captionStrong textSecondary；"打开插件" captionStrong primary） */
+  .plug { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .plug .acts { display: flex; gap: 16px; }
+  .li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid var(--mk-border); }
+  .li:first-child { border-top: 0; }
+  .scene { padding-top: 12px; border-top: 1px solid var(--mk-border); display: flex; flex-direction: column; gap: 8px; }
+  .scene:first-child { padding-top: 0; border-top: 0; }
+  /* 底部按钮：plugin_builder_page.dart（高 52；主按钮 primary，上一步描边）；不可点：app_theme.dart 的 disabledBackgroundColor border、disabledForegroundColor textWeak */
+  .foot { padding: 14px 20px 20px; display: flex; flex-direction: column; gap: 8px; }
+  .btns { display: flex; gap: 8px; }
+  .btn, .btn-o { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: var(--mk-r-md); }
+  .btn { background: var(--mk-primary); color: var(--mk-onPrimary); }
+  .btn.off { background: var(--mk-border); color: var(--mk-textWeak); }
+  .btn-o { background: var(--mk-card); border: 1px solid var(--mk-borderStrong); }
+
+  /* ---------- 标注：不是 App 的样式。黄 = 修改，绿 = 新增，红 = 删除，和 design.md 里 mermaid 图的颜色一致 ---------- */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl.del { outline-color: #DC2626; }
+  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .hl.del::after { background: #DC2626; }
+  .notes { padding: 0; list-style: none; font-size: 13px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .notes li.add::before { background: #16A34A; }
+  .notes li.del::before { background: #DC2626; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>原型：新建插件页</h1>
+  <p>变更 redesign-plugin-builder，编号和 design.md [F1] 一致。编辑插件用同一套页面：能认出用途的从第 2 步开始，认不出的直接打开"更多设置"。同一个控件在几类里都出现时只标一次。</p>
+</div>
+<div class="bar">
+  <span class="key"><i style="border-color:#D97706"></i>修改</span>
+  <span class="key"><i style="border-color:#16A34A"></i>新增</span>
+  <span class="key"><i style="border-color:#DC2626"></i>删除（画在改前）</span>
+  <button type="button" id="mk-theme">切换到深色</button>
+</div>
+<div class="mk" data-theme="light">
+<div class="group"><h2>改前：不管做什么插件，都走这 7 步（以"问答助手"为例，图里画第 1、4、5、6、7 步）</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">1/7</span></div>
+          <div class="pbar"><i style="width:14%"></i></div>
+          <div class="content"><div class="stack hl del" data-n="1"><div class="t-title">从哪里开始？</div><div class="grid">
+    <div class="opt"><div class="t-bodyStrong">打卡本</div><div class="t-caption sub">每天打个卡，看连续几天</div></div><div class="opt"><div class="t-bodyStrong">记录本</div><div class="t-caption sub">记一笔，按天看</div></div>
+    <div class="opt"><div class="t-bodyStrong">每日一句</div><div class="t-caption sub">每天出一张卡片</div></div><div class="opt on"><div class="t-bodyStrong">问答助手</div><div class="t-caption sub">按你写的提示词回答</div></div>
+    <div class="opt"><div class="t-bodyStrong">收集箱</div><div class="t-caption sub">先记下，再变成建议任务</div></div><div class="opt"><div class="t-bodyStrong">空白</div><div class="t-caption sub">自己一块块拼</div></div></div></div></div>
+          <div class="foot"><div class="btns"><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">4/7</span></div>
+          <div class="pbar"><i style="width:57%"></i></div>
+          <div class="content"><div class="stack hl del" data-n="2"><div class="t-title">秘书什么时候用它？</div>
+    <div class="opt stack"><div class="line t-body"><span>做法</span><span class="grow">让模型写</span><span class="weak">&#9662;</span><span class="weak">&#10005;</span></div>
+    <div class="input t-body"><span class="ph">什么时候用</span><span class="t-micro weak">0/60</span></div><div class="input t-body"><span class="ph">你可以这样说（可选）</span><span class="t-micro weak">0/30</span></div><div class="input t-body" style="min-height:66px;box-sizing:border-box"><span class="ph">提示词</span><span class="t-micro weak">0/500</span></div></div>
+    <div class="btn-o t-bodyStrong">＋ 再加一项（最多 3 项）</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">5/7</span></div>
+          <div class="pbar"><i style="width:71%"></i></div>
+          <div class="content"><div class="stack hl del" data-n="2"><div class="t-title">每天出一张卡片吗？</div><div class="stack t-body"><div class="line"><span class="radio"><span><b class="on"></b>不出</span></span></div><div class="line"><span class="radio"><span><b class=""></b>内容池</span></span></div><div class="line"><span class="radio"><span><b class=""></b>模型写</span></span></div></div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">6/7</span></div>
+          <div class="pbar"><i style="width:86%"></i></div>
+          <div class="content"><div class="stack hl del" data-n="2"><div class="t-title">插件页显示什么？</div><div class="stack t-body"><div class="line"><span class="radio"><span><b class=""></b>不要插件页</span></span></div><div class="line"><span class="radio"><span><b class="on"></b>一段说明</span></span></div></div><div class="input t-body" style="min-height:66px;box-sizing:border-box"><span class="ph"></span><span class="t-micro weak">0/500</span></div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">7/7</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div class="stack hl del" data-n="3"><div class="t-body danger">一句话简介要 1–30 个字符</div><div class="t-body danger">……</div><div class="btn-o t-bodyStrong" style="max-width:96px">重试</div></div><div class="t-caption weak">前面没填的，到这一步才告诉你</div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong off">保存</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">7/7</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div class="stack hl del" data-n="3"><div class="seg t-caption"><span class="on">详情页</span><span>插件页</span><span>每日卡片</span><span>聊天里</span></div><div class="line"><div class="ico" style="background:#7C3AED26;color:#7C3AED">周</div><div><div class="t-heading">周报助手</div><div class="t-caption sub">按提示词写周报</div></div></div><div class="t-captionStrong label">它会</div><div class="t-body">· 用户要写周报时：按你写的提示词写一段</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">保存</div></div></div>
+        </div>
+</div></div>
+<div class="group"><h2>改后：第 1 步，四类共用</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">新建插件</span><span class="t-captionStrong">第 1 步</span></div>
+          <div class="pbar"><i style="width:8%"></i></div>
+          <div class="content"><div class="t-title">你想让它帮你做什么？</div><div class="stack hl add" data-n="4">
+  <div class="opt"><div class="t-bodyStrong">记东西，回头看</div><div class="t-caption sub">你说"刚喝了两杯水"，它记下来；想看时告诉你这周一共喝了多少</div></div>
+  <div class="opt"><div class="t-bodyStrong">每天给我一条</div><div class="t-caption sub">每天打开聊天，先看到一句你喜欢的话</div></div>
+  <div class="opt"><div class="t-bodyStrong">帮我写东西</div><div class="t-caption sub">你说这周干了什么，它按你定的格式写成周报</div></div>
+  <div class="opt"><div class="t-bodyStrong">先存着，回头再安排</div><div class="t-caption sub">想到一件事，说一句先存着；有空了让秘书一起排进日程</div></div></div></div>
+          <div class="foot" style="padding-top:0"></div>
+        </div>
+</div></div>
+<div class="group"><h2>改后：记东西（5 步；第二张是没填好的样子）</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">记东西</span><span class="t-captionStrong">2/5</span></div>
+          <div class="pbar"><i style="width:40%"></i></div>
+          <div class="content"><div class="stack hl add" data-n="5"><div class="t-caption label">点一个现成的，改改就行</div><div class="chips t-caption"><span class="chip on">喝水</span><span class="chip">体重</span><span class="chip">记账</span><span class="chip">打卡</span><span class="chip">自己定</span></div></div>
+    <div class="t-captionStrong label">名字</div><div class="input t-body"><span>喝水记录</span><span class="t-micro weak">4/12</span></div>
+    <div class="fieldrow hl" data-n="6"><div class="ico" style="background:#2563EB26;color:#2563EB">水</div><div class="grow"><div class="t-caption">喝水，说一句就记下</div><div class="t-caption weak">图标、颜色、简介已经配好</div></div><span class="link t-captionStrong">改</span></div>
+    <div class="stack hl" data-n="7"><div class="t-captionStrong label">每次记什么</div><div class="fieldrow"><span class="grow t-body">杯数</span><span class="t-caption sub">数字 · 杯</span><span class="chip t-caption">加起来 &#9662;</span></div><div class="link t-captionStrong">＋ 再记一项（最多 6 项）</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">记东西</span><span class="t-captionStrong">2/5</span></div>
+          <div class="pbar"><i style="width:40%"></i></div>
+          <div class="content"><div class="chips t-caption"><span class="chip">喝水</span><span class="chip">体重</span><span class="chip">记账</span><span class="chip">打卡</span><span class="chip on">自己定</span></div>
+    <div class="t-captionStrong label">名字</div><div class="input t-body"><span>俯卧撑</span><span class="t-micro weak">3/12</span></div>
+    <div class="fieldrow"><div class="ico" style="background:#2563EB26;color:#2563EB">俯</div><div class="grow"><div class="t-caption">说一句，就记下</div><div class="t-caption weak">图标、颜色、简介已经配好</div></div><span class="link t-captionStrong">改</span></div>
+    <div class="t-captionStrong label">每次记什么</div><div class="fieldrow"><span class="grow t-body ph weak">比如：个数</span><span class="t-caption sub">文字 &#9662;</span></div></div>
+          <div class="foot"><div class="t-caption danger hl add" data-n="8">还差：写一下每次记什么</div><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong off">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">记东西</span><span class="t-captionStrong">3/5</span></div>
+          <div class="pbar"><i style="width:60%"></i></div>
+          <div class="content"><div class="t-title">你会怎么跟秘书说？</div><div class="stack hl" data-n="9"><div class="t-captionStrong label">记的时候</div><div class="input t-body"><span>刚喝了两杯水</span></div><div class="t-captionStrong label">问的时候</div><div class="input t-body"><span>这周喝了多少水</span></div><div class="t-caption weak">替你写好了，改成你平时的说法就行。说类似的话它也听得懂</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">记东西</span><span class="t-captionStrong">4/5</span></div>
+          <div class="pbar"><i style="width:80%"></i></div>
+          <div class="content"><div class="t-title">每天要不要看一眼？</div><div class="stack hl" data-n="10"><div class="fieldrow"><span class="grow t-body">每天第一次打开聊天时，告诉我昨天和这周的数</span><span class="sw"></span></div></div>
+    <div class="plug"><div class="t-captionStrong label">喝水记录</div><div class="t-body">昨天 6 杯，这周一共 12 杯</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">建好以后是这样</span><span class="t-captionStrong">5/5</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div class="hl add" data-n="11" style="display:flex;flex-direction:column;gap:12px">
+    <div class="scene"><div class="t-bodyStrong">平时聊天时</div><div class="me"><span class="t-body">刚喝了两杯水</span></div><div class="ai"><span class="t-body">记好了</span></div><div class="plug"><div class="t-captionStrong label">喝水记录</div><div class="t-body">已记下：杯数 2杯</div></div><div class="t-caption sub">也可以问"这周喝了多少水"</div></div>
+    <div class="scene"><div class="t-bodyStrong">每天第一次打开聊天时</div><div class="plug"><div class="t-captionStrong label">喝水记录</div><div class="t-body">昨天 6 杯，这周一共 12 杯</div></div><div class="t-caption weak">今天没看到的话，从明天开始</div></div>
+    <div class="scene"><div class="t-bodyStrong">想翻以前的记录时</div><div class="plug" style="gap:0"><div class="li t-body"><span>杯数 2杯</span><span class="t-caption weak">12-24</span></div><div class="li t-body"><span>杯数 6杯</span><span class="t-caption weak">12-23</span></div></div><div class="t-caption weak">点聊天页左上角的按钮，再点"喝水记录"</div></div></div>
+    <div class="link t-captionStrong hl add" data-n="12">更多设置</div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">保存</div></div></div>
+        </div>
+</div></div>
+<div class="group"><h2>改后：每天给我一条（4 步；第 3 步按上一步的选择二选一）</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">每天给我一条</span><span class="t-captionStrong">2/4</span></div>
+          <div class="pbar"><i style="width:50%"></i></div>
+          <div class="content"><div class="t-captionStrong label">名字</div><div class="input t-body"><span>每日一句</span><span class="t-micro weak">4/12</span></div>
+    <div class="fieldrow hl" data-n="6"><div class="ico" style="background:#D9770626;color:#D97706">句</div><div class="grow"><div class="t-caption">每天给我一条</div><div class="t-caption weak">图标、颜色、简介已经配好</div></div><span class="link t-captionStrong">改</span></div>
+    <div class="stack hl" data-n="14"><div class="t-captionStrong label">每天的内容从哪来？</div><div class="opt on"><div class="t-bodyStrong">我自己写好一批</div><div class="t-caption sub">每天出一条，出完从头再来。不扣点</div></div><div class="opt"><div class="t-bodyStrong">让 AI 每天现写</div><div class="t-caption sub">你说清楚要什么，它每天写一条新的。每天约 1 点</div></div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">每天给我一条</span><span class="t-captionStrong">3/4</span></div>
+          <div class="pbar"><i style="width:75%"></i></div>
+          <div class="content"><div class="t-title">把内容写进来</div><div class="input area t-body">先完成，再完美<br>今天也要记得喝水<br>难的事，拆小一点就不难了</div><div class="t-caption weak">一行一条。写了 3 条，够 3 天</div>
+    <div class="t-captionStrong label">怎么出</div><div class="chips t-caption"><span class="chip on">按顺序</span><span class="chip">打乱</span></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">每天给我一条</span><span class="t-captionStrong">3/4</span></div>
+          <div class="pbar"><i style="width:75%"></i></div>
+          <div class="content"><div class="t-title">你想让它写什么？</div><div class="input area t-body">写一句给上班族打气的话，30 个字以内</div><div class="t-caption weak">19/500，每天按这个写，不和前几天重复</div>
+    <div class="stack hl add" data-n="13"><div class="btn-o t-bodyStrong">试写一次（约 1 点）</div><div class="plug"><div class="t-body">事情再多，也是一件一件做完的。先挑最小的那件。</div></div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">建好以后是这样</span><span class="t-captionStrong">4/4</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div style="display:flex;flex-direction:column;gap:12px"><div class="scene"><div class="t-bodyStrong">每天第一次打开聊天时</div><div class="plug"><div class="t-captionStrong label">每日一句</div><div class="t-body">先完成，再完美</div></div><div class="t-caption weak">今天没看到的话，从明天开始</div></div>
+    <div class="scene"><div class="t-bodyStrong">想看全部内容时</div><div class="plug" style="gap:0"><div class="li t-body">先完成，再完美</div><div class="li t-body">今天也要记得喝水</div><div class="li t-body">难的事，拆小一点就不难了</div></div></div></div><div class="link t-captionStrong">更多设置</div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">保存</div></div></div>
+        </div>
+</div></div>
+<div class="group"><h2>改后：帮我写东西（4 步）</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">帮我写东西</span><span class="t-captionStrong">2/4</span></div>
+          <div class="pbar"><i style="width:50%"></i></div>
+          <div class="content"><div class="chips t-caption"><span class="chip on">周报</span><span class="chip">回邮件</span><span class="chip">翻译</span><span class="chip">自己写</span></div>
+    <div class="t-captionStrong label">名字</div><div class="input t-body"><span>周报助手</span><span class="t-micro weak">4/12</span></div>
+    <div class="fieldrow hl" data-n="6"><div class="ico" style="background:#05966926;color:#059669">周</div><div class="grow"><div class="t-caption">按你的要求写，写好直接用</div><div class="t-caption weak">图标、颜色、简介已经配好</div></div><span class="link t-captionStrong">改</span></div>
+    <div class="t-captionStrong label">你的要求</div><div class="input area t-body">写成三段：本周完成、遇到的问题、下周计划。语气正式，300 字以内。</div><div class="t-caption weak">34/500，以后每次都按这个写</div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">帮我写东西</span><span class="t-captionStrong">3/4</span></div>
+          <div class="pbar"><i style="width:75%"></i></div>
+          <div class="content"><div class="t-title">你会怎么跟秘书说？</div><div class="input t-body"><span>帮我把这周写成周报</span></div>
+    <div class="stack hl add" data-n="13"><div class="t-captionStrong label">先试一次？（可以跳过）</div><div class="input area t-body">改了登录页，修了两个 bug，和产品对了下周需求</div><div class="btn-o t-bodyStrong">试写一次（约 1 点）</div><div class="plug"><div class="t-body">本周完成：完成登录页改版，修复 2 个缺陷。</div><div class="t-body">遇到的问题：暂无。</div><div class="t-body">下周计划：按与产品确认的需求推进。</div></div><div class="t-caption weak">不满意就回上一步改要求，再试一次</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">建好以后是这样</span><span class="t-captionStrong">4/4</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div class="scene"><div class="t-bodyStrong">平时聊天时</div><div class="me"><span class="t-body">帮我把这周写成周报：改了登录页，修了两个 bug，和产品对了下周需求</span></div><div class="ai"><span class="t-body">写好了</span></div><div class="plug"><div class="t-captionStrong label">周报助手</div><div class="t-body">本周完成：完成登录页改版，修复 2 个缺陷。</div><div class="t-body">遇到的问题：暂无。</div><div class="t-body">下周计划：按与产品确认的需求推进。</div><div class="acts"><span class="link t-captionStrong">复制</span></div></div></div><div class="link t-captionStrong">更多设置</div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">保存</div></div></div>
+        </div>
+</div></div>
+<div class="group"><h2>改后：先存着，回头再安排（3 步）</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">先存着，回头再安排</span><span class="t-captionStrong">2/3</span></div>
+          <div class="pbar"><i style="width:67%"></i></div>
+          <div class="content"><div class="t-captionStrong label">名字</div><div class="input t-body"><span>收集箱</span><span class="t-micro weak">3/12</span></div>
+    <div class="fieldrow hl" data-n="6"><div class="ico" style="background:#7C3AED26;color:#7C3AED">收</div><div class="grow"><div class="t-caption">先存着，有空再安排</div><div class="t-caption weak">图标、颜色、简介已经配好</div></div><span class="link t-captionStrong">改</span></div>
+    <div class="stack hl" data-n="9"><div class="t-captionStrong label">想到一件事时，说</div><div class="input t-body"><span>先记下来：周五前交报销单</span></div><div class="t-captionStrong label">想安排时，说</div><div class="input t-body"><span>把收集箱整理一下</span></div><div class="t-caption weak">都替你写好了，不想改就直接下一步</div></div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">下一步</div></div></div>
+        </div>
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">建好以后是这样</span><span class="t-captionStrong">3/3</span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div style="display:flex;flex-direction:column;gap:12px"><div class="scene"><div class="t-bodyStrong">想到一件事时</div><div class="me"><span class="t-body">先记下来：周五前交报销单</span></div><div class="ai"><span class="t-body">存好了，先不排进日程</span></div><div class="plug"><div class="t-captionStrong label">收集箱</div><div class="t-body">已记下：周五前交报销单</div></div></div>
+    <div class="scene"><div class="t-bodyStrong">想看还有什么没安排时</div><div class="plug" style="gap:0"><div class="li t-body"><span>周五前交报销单</span><span class="t-caption weak">12-24</span></div><div class="li t-body"><span>给妈妈买生日礼物</span><span class="t-caption weak">12-23</span></div></div><div class="t-caption weak">点聊天页左上角的按钮，再点"收集箱"</div></div>
+    <div class="scene"><div class="t-bodyStrong">想安排时</div><div class="me"><span class="t-body">把收集箱整理一下</span></div><div class="ai"><span class="t-body">整理出 2 条：&#10;1. 交报销单，周五&#10;2. 买生日礼物，周六，1 小时&#10;要建哪几条？什么时候做？</span></div><div class="me"><span class="t-body">都建，礼物改到周日</span></div><div class="ai"><span class="t-body">建好了，这两条已经从收集箱拿走</span></div><div class="plug"><div class="t-captionStrong label">收集箱</div><div class="t-body">已拿走：周五前交报销单、给妈妈买生日礼物</div></div></div></div><div class="link t-captionStrong">更多设置</div></div>
+          <div class="foot"><div class="btns"><div class="btn-o t-bodyStrong">上一步</div><div class="btn t-bodyStrong">保存</div></div></div>
+        </div>
+</div></div>
+<div class="group"><h2>改后：更多设置（给想混着搭的人）</h2><div class="phones">
+        <div class="phone">
+          <div class="appbar"><span class="t-heading">&#8592;</span><span class="ttl t-heading">更多设置</span><span class="t-captionStrong"></span></div>
+          <div class="pbar"><i style="width:100%"></i></div>
+          <div class="content"><div class="stack hl add" data-n="12">
+  <div class="opt stack"><div class="t-bodyStrong">名字和图标</div><div class="line"><div class="ico" style="background:#2563EB26;color:#2563EB">水</div><span class="grow t-body">喝水记录</span></div><div class="dots"><i class="dot" style="background:#7C3AED"></i><i class="dot on" style="background:#2563EB"></i><i class="dot" style="background:#0891B2"></i><i class="dot" style="background:#059669"></i><i class="dot" style="background:#D97706"></i><i class="dot" style="background:#DC2626"></i><i class="dot" style="background:#DB2777"></i><i class="dot" style="background:#4B5563"></i></div></div>
+  <div class="opt stack"><div class="t-bodyStrong">要记的</div><div class="fieldrow"><span class="grow t-body">杯数</span><span class="t-caption sub">数字 · 杯 · 加起来</span></div></div>
+  <div class="opt stack"><div class="t-bodyStrong">秘书会做什么</div><div class="fieldrow"><span class="grow t-body">记一条</span><span class="t-caption sub">"刚喝了两杯水"</span></div><div class="fieldrow"><span class="grow t-body">告诉我最近的</span><span class="t-caption sub">"这周喝了多少水"</span></div><div class="link t-captionStrong">＋ 再加一项（最多 3 项）</div></div>
+  <div class="opt stack"><div class="t-bodyStrong">每天给我一张</div><div class="radio t-caption"><span><b></b>不给</span><span><b class="on"></b>昨天和这周的数</span><span><b></b>我写好的一批</span><span><b></b>AI 每天现写</span></div></div>
+  <div class="opt stack"><div class="t-bodyStrong">点开插件看到什么</div><div class="radio t-caption"><span><b class="on"></b>记过的内容</span><span><b></b>一段说明</span><span><b></b>只有简介</span></div></div></div></div>
+          <div class="foot"><div class="btns"><div class="btn t-bodyStrong">改好了</div></div></div>
+        </div>
+</div></div>
+</div>
+<ol class="notes" style="max-width:720px;margin-top:24px">
+  <li class="del" data-n="1">删除：选模板。</li>
+  <li class="del" data-n="2">删除：人人都走的五步（图里画了其中三步，另外两步是基本信息和记录本），全部选项搬进"更多设置"。</li>
+  <li class="del" data-n="3">删除：四个标签的预览；没填的到这里才提示。</li>
+  <li class="add" data-n="4">新增：第一步选用途，点了直接进第 2 步。</li>
+  <li class="add" data-n="5">新增：现成的例子，点一个就把后面几步都填好；只有"记东西"和"帮我写东西"有。</li>
+  <li data-n="6">修改：图标、颜色、简介合成一行"已经配好"，点"改"展开。</li>
+  <li data-n="7">修改：要记的几项；数字多一个"加起来 / 只看最近一次"。</li>
+  <li class="add" data-n="8">新增：没填好时按钮上方写还差什么，"下一步"不可点。</li>
+  <li data-n="9">修改：由"什么时候用"换成"你会怎么跟秘书说"。</li>
+  <li data-n="10">修改：由四选一换成一个开关。</li>
+  <li class="add" data-n="11">新增：按场合画出用起来的样子。</li>
+  <li class="add" data-n="12">新增：更多设置，一页列出全部选项，改完回到最后一步。</li>
+  <li class="add" data-n="13">新增：试写一次，结果显示在下面，不保存。</li>
+  <li data-n="14">修改：每天的内容从哪来，由四选一换成二选一，写明扣不扣点。</li>
+</ol>
+
+<script>
+  // 浅色、深色切换只为看图方便；App 本身跟随系统深浅色，没有这个开关
+  const mk = document.querySelector('.mk');
+  const toggle = document.getElementById('mk-theme');
+  toggle.addEventListener('click', () => {
+    const dark = mk.dataset.theme !== 'dark';
+    mk.dataset.theme = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '切换到浅色' : '切换到深色';
+  });
+  // 单独用浏览器打开时加页边距；在 Orca 对话里显示时不加
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+    document.body.classList.add('standalone');
+  }
+</script>
+</body>
+</html>

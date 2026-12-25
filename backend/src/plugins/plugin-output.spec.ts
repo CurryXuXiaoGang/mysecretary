@@ -411,3 +411,17 @@ describe('卡片的专供复制全文 copy_text', () => {
     expect(block.items[0]).toEqual({ title: '标题' });
   });
 });
+
+describe('能复制的文字', () => {
+  const copyable = { type: 'text', text: '本周完成：登录页改版', copyable: true };
+  const plain = { type: 'text', text: '已记下：杯数 2杯' };
+
+  it('卡片和页面里标明能复制的文字通过检查，标记保留；没标的不多出标记', () => {
+    expect(validateChatCard({ blocks: [copyable, plain] }).blocks).toEqual([copyable, plain]);
+    expect(validatePage({ title: '周报', blocks: [copyable, plain] }).blocks).toEqual([copyable, plain]);
+  });
+
+  it('标记不是真假值：不合格', () => {
+    expect(() => validateChatCard({ blocks: [{ ...copyable, copyable: 'yes' }] })).toThrow(PluginOutputError);
+  });
+});

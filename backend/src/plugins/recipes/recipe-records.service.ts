@@ -12,6 +12,15 @@ export interface RecipeRecord {
   createdAt: Date;
 }
 
+/** 自己写好的内容哪天出的、第几轮的第几个（都从 0 起） */
+export interface PoolContent {
+  day: string;
+  round: number;
+  pos: number;
+  settingsHash: string;
+  body: string;
+}
+
 export class RecipeRecordError extends Error {
   constructor(readonly reason: string) {
     super(reason);
@@ -26,10 +35,33 @@ export interface RecipeRecordBook {
   count(): Promise<number>;
   get(id: string): Promise<RecipeRecord | null>;
   remove(id: string): Promise<boolean>;
+  /** 删掉几条，按给的编号顺序返回删掉的；不是数字的、别人的、别的插件的编号当作没有 */
+  removeMany(ids: string[]): Promise<RecipeRecord[]>;
   /** day 和 settingsHash 都对上才返回 body（body 可以是空串）；否则 null */
   dailyContent(day: string, settingsHash: string): Promise<string | null>;
-  /** upsert (user_id, plugin_id, day) */
+  /** 存 AI 写的内容：upsert (user_id, plugin_id, day) */
   saveDailyContent(day: string, settingsHash: string, body: string): Promise<void>;
+  /** 这几天（fromDay 起、beforeDay 之前）出过的内容，新的在前；没写出来的那天不算 */
+  dailyTexts(fromDay: string, beforeDay: string): Promise<Array<{ day: string; text: string }>>;
+  /** 自己写好的内容最近一次出到哪了（这一天或之前）；AI 写的那几天不算；从没出过是 null */
+  lastPoolContent(onOrBefore: string): Promise<PoolContent | null>;
+  /** 存自己写好的内容出到哪了：同样按天 upsert，两台手机同时存也只有一行 */
+  savePoolContent(content: PoolContent): Promise<void>;
+}
+
+function toRecord(r: Record<string, unknown>): RecipeRecord {
+  return {
+    id: String(r.id),
+    day: String(r.day),
+    data: r.data as Record<string, unknown>,
+    createdAt: new Date(r.created_at as string),
+  };
+}
+
+/** TypeORM 的 postgres 驱动对 DELETE 返回 [行, 受影响行数]，这里取行 */
+function deletedRows(result: unknown): Array<Record<string, unknown>> {
+  const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result;
+  return Array.isArray(rows) ? rows : [];
 }
 
 @Injectable()
@@ -39,6 +71,17 @@ export class RecipeRecordsService {
   /** 绑定 (userId, pluginId) 的句柄；所有查询都带这两个条件 */
   bookFor(userId: string, pluginId: string): RecipeRecordBook {
     const ds = this.dataSource;
+    // pos、round 为空表示这一天是 AI 写的
+    const upsertDaily = async (day: string, settingsHash: string, body: string, pos: number | null, round: number | null) => {
+      await ds.query(
+        `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash, pool_pos, pool_round)
+         VALUES ($1, $2, $3::date, $4, $5, $6, $7)
+         ON CONFLICT (user_id, plugin_id, day)
+         DO UPDATE SET body = EXCLUDED.body, settings_hash = EXCLUDED.settings_hash,
+                       pool_pos = EXCLUDED.pool_pos, pool_round = EXCLUDED.pool_round, created_at = now()`,
+        [userId, pluginId, day, body, settingsHash, pos, round],
+      );
+    };
 
     return {
       async add(day, values, fields, language) {
@@ -97,14 +140,8 @@ export class RecipeRecordsService {
            VALUES ($1, $2, $3::date, $4)
            RETURNING id, day::text, data, created_at`,
           [userId, pluginId, day, JSON.stringify(data)],
-        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
-        const r = rows[0];
-        return {
-          id: String(r.id),
-          day: String(r.day),
-          data: r.data as Record<string, unknown>,
-          createdAt: new Date(r.created_at as string),
-        };
+        ) as Array<Record<string, unknown>>;
+        return toRecord(rows[0]);
       },
 
       async recent(fromDay, limit) {
@@ -115,13 +152,8 @@ export class RecipeRecordsService {
            ORDER BY day DESC, id DESC
            LIMIT $4`,
           [userId, pluginId, fromDay, limit],
-        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
-        return rows.map((r) => ({
-          id: String(r.id),
-          day: String(r.day),
-          data: r.data as Record<string, unknown>,
-          createdAt: new Date(r.created_at as string),
-        }));
+        ) as Array<Record<string, unknown>>;
+        return rows.map(toRecord);
       },
 
       async count() {
@@ -138,15 +170,8 @@ export class RecipeRecordsService {
            FROM plugin_records
            WHERE id = $1 AND user_id = $2 AND plugin_id = $3`,
           [id, userId, pluginId],
-        ) as Array<{ id: unknown; day: unknown; data: unknown; created_at: unknown }>;
-        if (rows.length === 0) return null;
-        const r = rows[0];
-        return {
-          id: String(r.id),
-          day: String(r.day),
-          data: r.data as Record<string, unknown>,
-          createdAt: new Date(r.created_at as string),
-        };
+        ) as Array<Record<string, unknown>>;
+        return rows.length > 0 ? toRecord(rows[0]) : null;
       },
 
       async remove(id) {
@@ -155,9 +180,19 @@ export class RecipeRecordsService {
           'DELETE FROM plugin_records WHERE id = $1 AND user_id = $2 AND plugin_id = $3 RETURNING id',
           [id, userId, pluginId],
         ) as unknown;
-        // TypeORM 的 postgres 驱动对 DELETE 返回 [行, 受影响行数]
-        const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : result;
-        return Array.isArray(rows) && rows.length > 0;
+        return deletedRows(result).length > 0;
+      },
+
+      async removeMany(ids) {
+        // 按文字比编号：不是数字或太大的编号只是对不上，不会让整条语句报错
+        const result = await ds.query(
+          `DELETE FROM plugin_records
+           WHERE user_id = $1 AND plugin_id = $2 AND id::text = ANY($3)
+           RETURNING id, day::text, data, created_at`,
+          [userId, pluginId, ids],
+        ) as unknown;
+        const removed = deletedRows(result).map(toRecord);
+        return [...new Set(ids)].flatMap(id => removed.filter(r => r.id === id));
       },
 
       async dailyContent(day, settingsHash) {
@@ -173,15 +208,32 @@ export class RecipeRecordsService {
         return r.body as string;
       },
 
-      async saveDailyContent(day, settingsHash, body) {
-        await ds.query(
-          `INSERT INTO plugin_daily_content (user_id, plugin_id, day, body, settings_hash)
-           VALUES ($1, $2, $3::date, $4, $5)
-           ON CONFLICT (user_id, plugin_id, day)
-           DO UPDATE SET body = EXCLUDED.body, settings_hash = EXCLUDED.settings_hash, created_at = now()`,
-          [userId, pluginId, day, body, settingsHash],
-        );
+      saveDailyContent: (day, settingsHash, body) => upsertDaily(day, settingsHash, body, null, null),
+
+      async dailyTexts(fromDay, beforeDay) {
+        return await ds.query(
+          `SELECT day::text, body AS text
+           FROM plugin_daily_content
+           WHERE user_id = $1 AND plugin_id = $2 AND day >= $3::date AND day < $4::date AND body <> ''
+           ORDER BY day DESC`,
+          [userId, pluginId, fromDay, beforeDay],
+        ) as Array<{ day: string; text: string }>;
       },
+
+      async lastPoolContent(onOrBefore) {
+        const rows = await ds.query(
+          `SELECT day::text, pool_round, pool_pos, settings_hash, body
+           FROM plugin_daily_content
+           WHERE user_id = $1 AND plugin_id = $2 AND day <= $3::date AND pool_pos IS NOT NULL
+           ORDER BY day DESC
+           LIMIT 1`,
+          [userId, pluginId, onOrBefore],
+        ) as Array<{ day: string; pool_round: number; pool_pos: number; settings_hash: string; body: string }>;
+        const r = rows[0];
+        return r ? { day: r.day, round: r.pool_round, pos: r.pool_pos, settingsHash: r.settings_hash, body: r.body } : null;
+      },
+
+      savePoolContent: ({ day, round, pos, settingsHash, body }) => upsertDaily(day, settingsHash, body, pos, round),
     };
   }
 

@@ -23,7 +23,7 @@ const DEPS = {
 const OWNER = '1';
 const OTHER = '2';
 const official = new FakePluginProvider({ id: 'test-plugin' });
-const mine = new RecipeProvider('u-abc12345', OWNER, WATER, new Date('2026-12-01T00:00:00Z'), DEPS);
+const mine = new RecipeProvider('u-abc12345', OWNER, WATER, DEPS);
 const ROWS: MinePluginRow[] = [
   { id: 'u-abc12345', provider: mine, raw: WATER },
   { id: 'u-broken01', provider: null, raw: { name: '坏的' } },

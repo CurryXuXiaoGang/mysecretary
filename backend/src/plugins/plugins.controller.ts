@@ -12,7 +12,7 @@ import { pick, audienceOf, type ConnectionStatus } from './plugin.types';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
 import { UserPluginsService } from './recipes/user-plugins.service';
-import { recipeTemplates } from './recipes/recipe-templates';
+import { recipePurposes } from './recipes/recipe-purposes';
 import { RECIPE_COLORS, RECIPE_LIMITS } from './recipes/recipe-package';
 
 @ApiTags('插件')
@@ -56,11 +56,11 @@ export class PluginsController {
 
   // ⚠️ 和 daily-cards 一样必须写在 @Get(':id') 之前，否则 /builder 会被当成插件编号
   @Get('builder')
-  @ApiOperation({ summary: '新建插件表单要的东西：能不能建、模板、颜色、上限' })
+  @ApiOperation({ summary: '新建插件表单要的东西：能不能建、四类用途和例子、颜色、上限' })
   getBuilder(@CurrentUser() user: User): BuilderInfoDto {
     return {
       canCreate: this.userPlugins.canCreate(user),
-      templates: recipeTemplates(currentLanguage()),
+      purposes: recipePurposes(currentLanguage()),
       colors: RECIPE_COLORS,
       limits: RECIPE_LIMITS,
     };

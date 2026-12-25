@@ -1316,7 +1316,444 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderSave => 'Save';
 
   @override
-  String get pluginBuilderTemplateTitle => 'Where do you want to start?';
+  String get pluginBuilderSaving => 'Saving…';
+
+  @override
+  String get pluginBuilderPurposeTitle => 'What should it do for you?';
+
+  @override
+  String get pluginBuilderFirstStep => 'Step 1';
+
+  @override
+  String get pluginBuilderResultTitle => 'This is how it will look';
+
+  @override
+  String get pluginBuilderMore => 'More settings';
+
+  @override
+  String get pluginBuilderPartBasics => 'Name and icon';
+
+  @override
+  String get pluginBuilderPartSaves => 'What it saves';
+
+  @override
+  String get pluginBuilderSavesYes => 'Saves things';
+
+  @override
+  String get pluginBuilderSavesNo => 'Saves nothing';
+
+  @override
+  String get pluginBuilderUsesSaves => 'This uses saved records';
+
+  @override
+  String get pluginBuilderPartDoes => 'What your secretary does';
+
+  @override
+  String get pluginBuilderDoesSave => 'Save a record';
+
+  @override
+  String get pluginBuilderDoesRecent => 'Show me recent records';
+
+  @override
+  String get pluginBuilderDoesWrite => 'Write what I want';
+
+  @override
+  String get pluginBuilderDoesPlan => 'Turn it into tasks';
+
+  @override
+  String pluginBuilderAddDoes(int max) {
+    return '+ Add another (up to $max)';
+  }
+
+  @override
+  String pluginBuilderWithRecent(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days days',
+      one: '1 day',
+    );
+    return 'Include what I saved in the last $_temp0';
+  }
+
+  @override
+  String get pluginBuilderSayHint => 'What you\'ll say';
+
+  @override
+  String get pluginBuilderWithStored => 'Include everything saved so far';
+
+  @override
+  String get pluginBuilderPartDaily => 'A card every day';
+
+  @override
+  String get pluginBuilderCardNone => 'None';
+
+  @override
+  String get pluginBuilderCardSummary =>
+      'Yesterday\'s and this week\'s numbers';
+
+  @override
+  String get pluginBuilderCardOwn => 'Lines I wrote';
+
+  @override
+  String get pluginBuilderCardAi => 'AI writes it daily';
+
+  @override
+  String get pluginBuilderPartPage => 'What you see when you open it';
+
+  @override
+  String get pluginBuilderSeeSaved => 'What I saved';
+
+  @override
+  String get pluginBuilderSeeLines => 'The lines I wrote';
+
+  @override
+  String get pluginBuilderSeeText => 'A short text';
+
+  @override
+  String get pluginBuilderSeeIntro => 'Just the intro';
+
+  @override
+  String get pluginBuilderPageTextHint => 'A note to yourself';
+
+  @override
+  String get pluginBuilderFix => 'Fix it';
+
+  @override
+  String get pluginBuilderSceneChat => 'In everyday chat';
+
+  @override
+  String get pluginBuilderSceneStore => 'When something comes to mind';
+
+  @override
+  String get pluginBuilderSceneDaily =>
+      'The first time you open the chat each day';
+
+  @override
+  String get pluginBuilderSceneDailyNote =>
+      'If you don\'t see it today, it starts tomorrow';
+
+  @override
+  String get pluginBuilderScenePageLog => 'When you want to look back';
+
+  @override
+  String get pluginBuilderScenePageInbox =>
+      'When you want to see what\'s not planned yet';
+
+  @override
+  String get pluginBuilderScenePageLines => 'When you want to see every line';
+
+  @override
+  String get pluginBuilderScenePageOther => 'When you open it';
+
+  @override
+  String pluginBuilderScenePageNote(String name) {
+    return 'Tap the button at the top left of the chat, then \"$name\"';
+  }
+
+  @override
+  String get pluginBuilderSceneOrganize => 'When you want to plan';
+
+  @override
+  String pluginBuilderAlsoAsk(String text) {
+    return 'You can also ask \"$text\"';
+  }
+
+  @override
+  String pluginBuilderSayWith(String say, String material) {
+    return '$say: $material';
+  }
+
+  @override
+  String get pluginBuilderDone => 'Done';
+
+  @override
+  String get pluginBuilderExamplesHint => 'Pick one and tweak it';
+
+  @override
+  String get pluginBuilderReady => 'Icon, color and intro are set';
+
+  @override
+  String get pluginBuilderChange => 'Edit';
+
+  @override
+  String get pluginBuilderCollapse => 'Hide';
+
+  @override
+  String get pluginBuilderFieldsTitle => 'What to save each time';
+
+  @override
+  String get pluginBuilderFieldHint => 'e.g. Reps';
+
+  @override
+  String get pluginBuilderFieldHintText => 'e.g. Thoughts';
+
+  @override
+  String get pluginBuilderFieldHintBoolean => 'e.g. Worked out';
+
+  @override
+  String get pluginBuilderFieldHintChoice => 'e.g. Spent on';
+
+  @override
+  String get pluginBuilderUnitHint => 'Unit, optional';
+
+  @override
+  String get pluginBuilderOptionsHint => 'Options, separated by commas';
+
+  @override
+  String get pluginBuilderAggSum => 'Add up';
+
+  @override
+  String get pluginBuilderAggLatest => 'Latest only';
+
+  @override
+  String pluginBuilderAddItem(int max) {
+    return '+ Save another (up to $max)';
+  }
+
+  @override
+  String get pluginBuilderTalkTitle => 'How will you tell your secretary?';
+
+  @override
+  String get pluginBuilderSaySave => 'When you save';
+
+  @override
+  String get pluginBuilderSayAsk => 'When you ask';
+
+  @override
+  String get pluginBuilderTalkHint =>
+      'Already written for you. Change it to how you\'d say it; similar phrases work too';
+
+  @override
+  String get pluginBuilderTalkOld =>
+      'What you set before still works. Write what you\'d say and it will go by that instead';
+
+  @override
+  String get pluginBuilderSayStore => 'When something comes to mind, say';
+
+  @override
+  String get pluginBuilderSayPlan => 'When you want to plan, say';
+
+  @override
+  String get pluginBuilderInboxHint =>
+      'All written for you. If you\'re happy with it, just tap Next';
+
+  @override
+  String get pluginBuilderGlanceTitle => 'Want a look every day?';
+
+  @override
+  String get pluginBuilderGlance =>
+      'When I first open the chat each day, tell me yesterday\'s and this week\'s numbers';
+
+  @override
+  String get pluginBuilderSourceTitle =>
+      'Where does each day\'s line come from?';
+
+  @override
+  String get pluginBuilderSourceOwn => 'I\'ll write them';
+
+  @override
+  String get pluginBuilderSourceOwnHint =>
+      'One a day, starting over when they run out. Free';
+
+  @override
+  String get pluginBuilderSourceAi => 'AI writes a new one each day';
+
+  @override
+  String get pluginBuilderSourceAiHint =>
+      'Say what you want and it writes a fresh one daily. About 1 point a day';
+
+  @override
+  String get pluginBuilderLinesTitle => 'Write your lines';
+
+  @override
+  String get pluginBuilderLinesHint => 'One per line';
+
+  @override
+  String pluginBuilderLinesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count lines, enough for $count days',
+      one: '1 line, enough for 1 day',
+    );
+    return 'One per line. $_temp0';
+  }
+
+  @override
+  String get pluginBuilderOrderTitle => 'In what order';
+
+  @override
+  String get pluginBuilderOrderShuffled => 'Shuffled';
+
+  @override
+  String get pluginBuilderRequestTitle => 'What should it write?';
+
+  @override
+  String get pluginBuilderRequestHint =>
+      'e.g. One line to cheer up office workers, under 20 words';
+
+  @override
+  String pluginBuilderRequestDailyNote(int count, int max) {
+    return '$count/$max. It follows this every day and never repeats the last few days';
+  }
+
+  @override
+  String get pluginBuilderRequestLabel => 'What you want';
+
+  @override
+  String pluginBuilderRequestNote(int count, int max) {
+    return '$count/$max. Every time it writes, it follows this';
+  }
+
+  @override
+  String get pluginBuilderTryTitle => 'Try it first? (optional)';
+
+  @override
+  String get pluginBuilderTry => 'Try it (about 1 point)';
+
+  @override
+  String get pluginBuilderTrying => 'Writing…';
+
+  @override
+  String get pluginBuilderTryAgain =>
+      'Not happy with it? Go back, change what you want and try again';
+
+  @override
+  String get pluginBuilderTryAgainHere =>
+      'Not happy with it? Change what you want and try again';
+
+  @override
+  String get pluginBuilderMaterialHint =>
+      'Give it something to work with, like what you did this week';
+
+  @override
+  String get pluginBuilderCantCreate => 'You can\'t create plugins yet';
+
+  @override
+  String pluginBuilderFull(int max) {
+    return 'You can have at most $max plugins of your own. Delete one first';
+  }
+
+  @override
+  String pluginBuilderMissing(String items) {
+    return 'Still needed: $items';
+  }
+
+  @override
+  String get pluginBuilderNeedName => 'a name';
+
+  @override
+  String get pluginBuilderNeedGlyph => 'the letters on the icon';
+
+  @override
+  String get pluginBuilderNeedIntro => 'a one-line intro';
+
+  @override
+  String get pluginBuilderNeedFields => 'what to save each time';
+
+  @override
+  String get pluginBuilderNeedSaves =>
+      'turn on \"Saves things\", or remove what needs it';
+
+  @override
+  String get pluginBuilderNeedOptions => 'the options';
+
+  @override
+  String get pluginBuilderNeedTalk => 'what you\'ll say';
+
+  @override
+  String get pluginBuilderNeedRequest => 'what you want it to write';
+
+  @override
+  String get pluginBuilderNeedLines => 'at least one line';
+
+  @override
+  String get pluginBuilderNeedPageText => 'the text to show';
+
+  @override
+  String get pluginBuilderNeedAnything => 'at least one thing for it to do';
+
+  @override
+  String get pluginBuilderDuplicate => 'This name is used twice';
+
+  @override
+  String pluginBuilderTooManyItems(int max) {
+    return 'You can save at most $max things each time';
+  }
+
+  @override
+  String pluginBuilderTooManyDoes(int max) {
+    return 'Your secretary can do at most $max things with it';
+  }
+
+  @override
+  String get pluginBuilderWhenTooLong =>
+      'One \"when to use it\" from before is too long. Change what you\'ll say and it will be rewritten';
+
+  @override
+  String get pluginBuilderTooFewOptions => 'Write at least two options';
+
+  @override
+  String get pluginBuilderOptionDuplicate => 'Two options are the same';
+
+  @override
+  String get pluginBuilderOptionLocked =>
+      'It already has records: you can add options, but not change or remove them';
+
+  @override
+  String pluginBuilderLineTooLong(int n, int max) {
+    return 'Line $n is too long: $max characters at most';
+  }
+
+  @override
+  String get pluginBuilderPageNeedsLines =>
+      'You can only see your lines here when the daily card uses them';
+
+  @override
+  String pluginBuilderAutoIntroLog(String item) {
+    return 'Say it and your $item is saved';
+  }
+
+  @override
+  String get pluginBuilderAutoIntroLogEmpty => 'Say it and it\'s saved';
+
+  @override
+  String get pluginBuilderAutoIntroDaily => 'One for you every day';
+
+  @override
+  String get pluginBuilderAutoIntroDailyAi => 'Written by AI every day';
+
+  @override
+  String get pluginBuilderAutoIntroWrite => 'Writes it your way, ready to use';
+
+  @override
+  String get pluginBuilderAutoIntroInbox => 'Save it now, plan it later';
+
+  @override
+  String pluginBuilderAutoSayText(String item) {
+    return 'Log $item';
+  }
+
+  @override
+  String pluginBuilderAutoSayNumber(String item, String unit) {
+    return 'Log $item: 10 $unit';
+  }
+
+  @override
+  String pluginBuilderAutoSayBoolean(String item) {
+    return 'Log it: $item';
+  }
+
+  @override
+  String pluginBuilderAutoSayChoice(String item, String option) {
+    return 'Log $item: $option';
+  }
+
+  @override
+  String pluginBuilderAutoAsk(String name) {
+    return 'How\'s $name lately?';
+  }
 
   @override
   String get pluginBuilderName => 'Name';
@@ -1325,34 +1762,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderIntro => 'One-line intro';
 
   @override
-  String get pluginBuilderGlyph => 'Icon character';
+  String get pluginBuilderGlyph => 'Letters on the icon';
 
   @override
   String get pluginBuilderColor => 'Color';
 
   @override
-  String get pluginBuilderPreviewLabel => 'How it will look';
+  String pluginBuilderColorN(int n) {
+    return 'Color $n';
+  }
 
   @override
   String pluginBuilderTooLong(int max) {
     return 'At most $max characters';
-  }
-
-  @override
-  String get pluginBuilderRequired => 'This is required';
-
-  @override
-  String get pluginBuilderRecordTitle => 'What should it record?';
-
-  @override
-  String get pluginBuilderRecordNone => 'Nothing';
-
-  @override
-  String get pluginBuilderRecordBook => 'Record book';
-
-  @override
-  String pluginBuilderAddField(int max) {
-    return '+ Add a field (up to $max)';
   }
 
   @override
@@ -1368,131 +1790,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginBuilderFieldChoice => 'Choice';
 
   @override
-  String get pluginBuilderUnit => 'Unit';
-
-  @override
-  String get pluginBuilderOptions => 'Options (comma-separated)';
-
-  @override
-  String get pluginBuilderAbilitiesTitle => 'When should the secretary use it?';
-
-  @override
-  String get pluginBuilderAbilityAction => 'Action';
-
-  @override
-  String get pluginBuilderActionAddRecord => 'Add a record';
-
-  @override
-  String get pluginBuilderActionShowRecent => 'Show recent';
-
-  @override
-  String get pluginBuilderActionAskModel => 'Have the model write';
-
-  @override
-  String get pluginBuilderActionSuggestTasks => 'Suggest tasks';
-
-  @override
-  String get pluginBuilderWhen => 'When to use';
-
-  @override
-  String get pluginBuilderExample => 'You could say (optional)';
-
-  @override
-  String get pluginBuilderPrompt => 'Prompt';
-
-  @override
-  String get pluginBuilderRecentDays =>
-      'Include records from the last few days';
-
-  @override
-  String pluginBuilderAddAbility(int max) {
-    return '+ Add another (up to $max)';
-  }
-
-  @override
-  String pluginBuilderSayExample(String text) {
-    return 'You could tell your secretary: \"$text\"';
-  }
-
-  @override
-  String get pluginBuilderDailyTitle => 'Show a card every day?';
-
-  @override
-  String get pluginBuilderDailyNone => 'No';
-
-  @override
-  String get pluginBuilderDailyPool => 'Content pool';
-
-  @override
-  String get pluginBuilderDailyModel => 'Written by the model';
-
-  @override
-  String get pluginBuilderDailySummary => 'Record summary';
-
-  @override
-  String get pluginBuilderPoolHint => 'One line per entry';
-
-  @override
   String get pluginBuilderPoolOrderSequential => 'In order';
-
-  @override
-  String get pluginBuilderPoolOrderRandom => 'Random';
-
-  @override
-  String get pluginBuilderPageTitle => 'What should the plugin page show?';
-
-  @override
-  String get pluginBuilderPageNone => 'No plugin page';
-
-  @override
-  String get pluginBuilderPageRecords => 'Recent records';
-
-  @override
-  String get pluginBuilderPagePool => 'Content pool';
-
-  @override
-  String get pluginBuilderPageText => 'A short text';
-
-  @override
-  String get pluginBuilderModelPlaceholder =>
-      '(The model\'s reply from your prompt will appear here)';
-
-  @override
-  String pluginBuilderPreviewToday(int count) {
-    return 'Today: $count entries';
-  }
-
-  @override
-  String pluginBuilderPreviewSumField(
-      String label, int today, String unit, int week) {
-    return '$label: $today$unit today, $week$unit this week';
-  }
-
-  @override
-  String pluginBuilderPreviewStreakField(String label, int days) {
-    return '$label: $days-day streak';
-  }
-
-  @override
-  String get pluginBuilderPreviewSampleToday => 'Today';
-
-  @override
-  String get pluginBuilderPreviewSampleYesterday => 'Yesterday';
-
-  @override
-  String get pluginBuilderPreviewSampleText => 'Sample';
-
-  @override
-  String get pluginBuilderPreviewSampleYes => 'Yes';
-
-  @override
-  String get pluginBuilderFieldLabel => 'Field name';
-
-  @override
-  String get pluginBuilderAppendOptionsHint => 'More options (comma-separated)';
-
-  @override
-  String get pluginBuilderAppendOption => 'Add';
 
   @override
   String pluginBuilderTooManyOptions(int max) {
@@ -1505,32 +1803,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String pluginBuilderRecentDaysTooMany(int max) {
-    return 'At most $max days';
-  }
-
-  @override
   String pluginBuilderTooManyPool(int max) {
     return 'At most $max entries';
   }
-
-  @override
-  String pluginBuilderPoolItemTooLong(int max) {
-    return 'Each entry: at most $max characters';
-  }
-
-  @override
-  String get pluginBuilderTabDetail => 'Details';
-
-  @override
-  String get pluginBuilderTabPage => 'Plugin page';
-
-  @override
-  String get pluginBuilderTabDaily => 'Daily card';
-
-  @override
-  String get pluginBuilderTabChat => 'In chat';
-
-  @override
-  String get pluginBuilderNoDailyCard => 'This plugin has no daily card';
 }

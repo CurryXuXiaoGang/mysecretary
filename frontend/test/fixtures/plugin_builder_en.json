@@ -1,0 +1,54 @@
+{
+  "canCreate": true,
+  "purposes": [
+    {
+      "id": "log",
+      "glyph": "L",
+      "color": "#2563EB",
+      "title": "Keep a log",
+      "description": "Say \"Just had two cups of water\" and it saves it; ask later and it tells you how much you had this week",
+      "examples": [
+        {"id": "water", "label": "Water", "sample": "", "draft": {"name": "Water log", "intro": "Say it and your water is saved", "icon": {"glyph": "W", "color": "#2563EB"}, "record": {"fields": [{"label": "Water", "type": "number", "unit": "cups", "agg": "sum"}]}, "abilities": [{"action": "add_record", "example": "Just had two cups of water"}, {"action": "show_recent", "example": "How much water this week?"}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}},
+        {"id": "weight", "label": "Weight", "sample": "", "draft": {"name": "Weight log", "intro": "Say it and your weight is saved", "icon": {"glyph": "W", "color": "#2563EB"}, "record": {"fields": [{"label": "Weight", "type": "number", "unit": "kg", "agg": "latest"}]}, "abilities": [{"action": "add_record", "example": "62.5 kg this morning"}, {"action": "show_recent", "example": "How's my weight lately?"}], "page": {"show": "records"}}},
+        {"id": "spending", "label": "Spending", "sample": "", "draft": {"name": "Spending log", "intro": "Say it and your spending is saved", "icon": {"glyph": "S", "color": "#2563EB"}, "record": {"fields": [{"label": "Amount", "type": "number", "unit": "USD", "agg": "sum"}, {"label": "Spent on", "type": "choice", "options": ["Food", "Travel", "Shopping", "Other"]}, {"label": "Note", "type": "text"}]}, "abilities": [{"action": "add_record", "example": "Lunch was 35 dollars"}, {"action": "show_recent", "example": "What did I spend this week?"}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}},
+        {"id": "checkin", "label": "Check-in", "sample": "", "draft": {"name": "Check-ins", "intro": "Say it and your check-in is saved", "icon": {"glyph": "C", "color": "#2563EB"}, "record": {"fields": [{"label": "Done", "type": "boolean"}, {"label": "Note", "type": "text"}]}, "abilities": [{"action": "add_record", "example": "Done for today"}, {"action": "show_recent", "example": "How are my check-ins going?"}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}},
+        {"id": "custom", "label": "My own", "sample": "", "draft": {"name": "", "intro": "", "icon": {"glyph": "L", "color": "#2563EB"}, "record": {"fields": [{"label": "", "type": "text"}]}, "abilities": [{"action": "add_record", "example": ""}, {"action": "show_recent", "example": ""}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}}
+      ]
+    },
+    {
+      "id": "daily",
+      "glyph": "D",
+      "color": "#D97706",
+      "title": "One line a day",
+      "description": "Open the chat each day and start with a line you like",
+      "examples": [
+        {"id": "line", "label": "Daily line", "sample": "", "draft": {"name": "Daily line", "intro": "One for you every day", "icon": {"glyph": "D", "color": "#D97706"}, "abilities": [], "daily": {"source": "pool", "pool": [], "order": "sequential"}, "page": {"show": "pool"}}}
+      ]
+    },
+    {
+      "id": "write",
+      "glyph": "W",
+      "color": "#059669",
+      "title": "Write for me",
+      "description": "Tell it what you did this week and it writes the report in the format you set",
+      "examples": [
+        {"id": "report", "label": "Weekly report", "sample": "Redid the login page, fixed two bugs, agreed next week's requirements with product", "draft": {"name": "Week report", "intro": "Writes it your way, ready to use", "icon": {"glyph": "W", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "Turn my week into a report", "prompt": "Write three parts: done this week, problems, plans for next week. Formal tone, under 200 words."}]}},
+        {"id": "email", "label": "Email reply", "sample": "Tell the client I can't make Wednesday's meeting and ask about Thursday afternoon", "draft": {"name": "Email helper", "intro": "Writes it your way, ready to use", "icon": {"glyph": "E", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "Help me reply to an email", "prompt": "Write a reply that says what I mean, polite and short. Greet them at the start and leave out the signature."}]}},
+        {"id": "translate", "label": "Translate", "sample": "¿Cenamos juntos este fin de semana? Yo invito", "draft": {"name": "Translator", "intro": "Writes it your way, ready to use", "icon": {"glyph": "T", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "Translate this to English", "prompt": "Translate what I give you into English, natural and conversational. Give only the translation."}]}},
+        {"id": "own", "label": "My own", "sample": "", "draft": {"name": "", "intro": "", "icon": {"glyph": "W", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "", "prompt": ""}]}}
+      ]
+    },
+    {
+      "id": "inbox",
+      "glyph": "I",
+      "color": "#7C3AED",
+      "title": "Save now, plan later",
+      "description": "Say what crosses your mind and it is kept; when you have time, your secretary schedules it all together",
+      "examples": [
+        {"id": "inbox", "label": "Inbox", "sample": "", "draft": {"name": "Inbox", "intro": "Save it now, plan it later", "icon": {"glyph": "I", "color": "#7C3AED"}, "record": {"fields": [{"label": "Content", "type": "text"}]}, "abilities": [{"action": "add_record", "example": "Save this: expenses by Friday"}, {"action": "suggest_tasks", "example": "Sort out my inbox", "prompt": "Turn these scattered notes into doable tasks, each with a short title", "recentDays": 31}], "page": {"show": "records"}}}
+      ]
+    }
+  ],
+  "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"],
+  "limits": {"plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "textValue": 200, "abilities": 3, "when": 60, "example": 30, "prompt": 500, "recentDays": 31, "pool": 100, "poolItem": 200, "pageText": 500, "records": 5000, "backfillDays": 30, "material": 2000, "writeOutput": 800, "suggestions": 10, "suggestionTitle": 20, "durationMin": 5, "durationMax": 480, "recentMaxDays": 31, "recentDefaultDays": 7}
+}

@@ -11,12 +11,13 @@ class PluginChatCardView extends ConsumerWidget {
   const PluginChatCardView({
     super.key,
     required this.record,
-    required this.onOpenPlugin,
+    this.onOpenPlugin,
     this.dailyCard = false,
   });
 
   final PluginCardRecord record;
-  final VoidCallback onOpenPlugin;
+  /// 不给就没有"打开插件"（新建插件时画样子用）
+  final VoidCallback? onOpenPlugin;
   final bool dailyCard;
 
   @override
@@ -37,7 +38,14 @@ class PluginChatCardView extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
             child: Row(
               children: [
-                Text(record.pluginName, style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+                Flexible(
+                  child: Text(
+                    record.pluginName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.captionStrong.copyWith(color: c.textSecondary),
+                  ),
+                ),
                 if (dailyCard) ...[
                   const SizedBox(width: 6),
                   Container(
@@ -52,13 +60,16 @@ class PluginChatCardView extends ConsumerWidget {
           // 卡片内容积木
           for (final block in record.card.blocks) _renderBlock(context, ref, block, c),
           // 底部打开插件入口
-          GestureDetector(
-            onTap: onOpenPlugin,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-              child: Text(l.pluginOpenPlugin, style: AppText.captionStrong.copyWith(color: c.primary)),
+          if (onOpenPlugin == null)
+            const SizedBox(height: 6)
+          else
+            GestureDetector(
+              onTap: onOpenPlugin,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                child: Text(l.pluginOpenPlugin, style: AppText.captionStrong.copyWith(color: c.primary)),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -66,11 +77,17 @@ class PluginChatCardView extends ConsumerWidget {
 
   Widget _renderBlock(BuildContext context, WidgetRef ref, PluginBlock block, AppColors c) {
     return switch (block) {
-      TextBlock(:final text) => CopyOnLongPress(
+      TextBlock(:final text, :final copyable) => CopyOnLongPress(
         text: text,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Text(text, style: AppText.body.copyWith(color: c.textPrimary)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(text, style: AppText.body.copyWith(color: c.textPrimary)),
+              if (copyable) CopyTextLink(text: text),
+            ],
+          ),
         ),
       ),
       CardListBlock(:final items) => Padding(

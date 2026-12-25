@@ -58,7 +58,7 @@ describe.skipIf(!ds)('自建插件接入插件框架（Task 5.2）', () => {
     const res = await request(ctx.baseUrl).get(`/api/plugins/${id}`).set(auth(userA));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id, kind: 'recipe', mine: true, installed: false });
-    expect(res.body.willDo).toEqual(['用户说喝了水时：记一条记录']);
+    expect(res.body.willDo).toEqual(['用户说喝了水时：记一条']);
     expect(res.body.dataLocation).toBe('你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。');
   });
 

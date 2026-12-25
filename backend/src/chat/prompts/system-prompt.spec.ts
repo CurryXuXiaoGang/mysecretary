@@ -258,9 +258,24 @@ describe('系统提示词（联网搜索已开启）', () => {
   });
 });
 
+describe('撤销只撤任务：只动了插件里的内容时不调用撤销', () => {
+  it('中英文的撤销规则都写明这时不要调用 undo_last_change，和怎么告诉用户', async () => {
+    const service = (await buildModule(false)).get(LlmService);
+    const zh = service.buildSystemPrompt(USER, 'zh');
+    const en = service.buildSystemPrompt(USER, 'en');
+    expect(zh).toContain('没有动任务时，不要调用 undo_last_change：它撤的会是更早一次对任务的修改');
+    expect(zh).toContain('让插件写了或改了一段文字');
+    expect(zh).toContain('用户说的是自己在页面上删掉的任务时，照常调用');
+    expect(en).toContain('if they mean a task they deleted on a page themselves, call it as usual');
+    expect(zh).toContain('自己建的插件，打开后点那一条就能删；拿走的可以再存一次');
+    expect(en).toContain("no task changed, don't call undo_last_change: it would undo an earlier change to tasks");
+    expect(en).toContain('items that were taken out can be saved again');
+  });
+});
+
 describe('建议任务先问再建（Task 7.1）', () => {
-  const ZH_RULE = '插件给出建议任务时，先逐条列给用户、问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。';
-  const EN_RULE = "When a plugin suggests tasks, list them for the user one by one and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's.";
+  const ZH_RULE = '插件给出建议任务时，或者你从插件里列出存着的内容来安排时，先在回复里逐条列给用户，一条一行、带序号，问要建哪几条和什么时候做，用户同意后才用 create_task 建，只建用户同意的那几条；日期和时间按用户说的，用户没说就用建议里的。建好之后，插件有 list_records 时（这些内容存在插件里），先用它拿到编号，再用 remove_records 把建好的那几条从插件里拿走：按内容对，不按序号对，对不上的不要拿，没建的留着；没拿走成功就如实告诉用户。拿走过内容、之后用户又要撤销时，撤销的只有任务，拿走的内容不会回到插件里：告诉用户，要的话可以再存一次。';
+  const EN_RULE = "When a plugin suggests tasks, or you list what's stored in a plugin in order to plan it, list them in your reply as numbered lines, one per line, and ask which to create and when; create only the agreed ones with create_task, and only after the user agrees. Use the date and time the user gives; if the user doesn't give one, use the suggestion's. Once they are created, if the plugin has list_records (the items are stored in it), call it to get their ids, then remove_records to take the created ones out of the plugin: match them by content, not by number, don't take any you can't match, and leave the ones that weren't created; if that fails, tell the user so. If you took things out and the user then asks to undo, only the tasks are undone and what was taken out doesn't go back into the plugin: tell the user, and offer to save it again.";
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });

@@ -352,27 +352,41 @@ class ApiService implements BillingApi {
     await _dio.delete('/plugins/$id/connection');
   }
 
-  /// 获取插件构建器信息（模板、颜色、字数限制）
+  /// 新建插件要的信息：能不能建、四类用途和例子、颜色、上限
   Future<BuilderInfo> getPluginBuilder() async {
     final resp = await _dio.get('/plugins/builder');
     return BuilderInfo.fromJson(resp.data as Map<String, dynamic>);
   }
 
-  /// 预览自建插件（不调模型、不写库）
-  Future<RecipePreview> previewRecipe(Map<String, dynamic> draft) async {
+  /// 插件包不合格的 400 换成逐条的原因，其他错误原样
+  Object _recipeError(DioException e) {
+    final data = e.response?.data;
+    final issues = e.response?.statusCode == 400 && data is Map ? data['issues'] : null;
+    if (issues is! List) return e;
+    return RecipeInvalidException(
+      issues.map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>)).toList(),
+    );
+  }
+
+  /// 建好以后的样子，按用户会遇到的场合排（不调模型、不扣点、不写库）
+  Future<List<RecipeScene>> previewScenes(Map<String, dynamic> draft) async {
     try {
       final resp = await _dio.post('/plugins/mine/preview', data: draft);
-      return RecipePreview.fromJson(resp.data as Map<String, dynamic>);
+      return RecipeScene.listFromJson((resp.data as Map<String, dynamic>)['scenes'] as List<dynamic>);
     } on DioException catch (e) {
-      if (e.response?.statusCode == 400) {
-        throw RecipeInvalidException(
-          (e.response!.data['issues'] as List<dynamic>)
-              .map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>))
-              .toList(),
-        );
-      }
-      rethrow;
+      throw _recipeError(e);
     }
+  }
+
+  /// 按要求试写一次，约扣 1 点；daily 是每天现写的（没有材料）
+  Future<String> tryRecipe({required bool daily, required String prompt, String material = '', String? language}) async {
+    final resp = await _dio.post('/plugins/mine/try', data: {
+      'mode': daily ? 'daily' : 'write',
+      'prompt': prompt,
+      if (!daily) 'material': material,
+      if (language != null) 'language': language,
+    });
+    return (resp.data as Map<String, dynamic>)['text'] as String;
   }
 
   /// 新建自建插件（同时自动装上）
@@ -381,14 +395,7 @@ class ApiService implements BillingApi {
       final resp = await _dio.post('/plugins/mine', data: draft);
       return (resp.data as Map<String, dynamic>)['id'] as String;
     } on DioException catch (e) {
-      if (e.response?.statusCode == 400) {
-        throw RecipeInvalidException(
-          (e.response!.data['issues'] as List<dynamic>)
-              .map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>))
-              .toList(),
-        );
-      }
-      rethrow;
+      throw _recipeError(e);
     }
   }
 
@@ -409,14 +416,7 @@ class ApiService implements BillingApi {
     try {
       await _dio.put('/plugins/mine/$id', data: draft);
     } on DioException catch (e) {
-      if (e.response?.statusCode == 400) {
-        throw RecipeInvalidException(
-          (e.response!.data['issues'] as List<dynamic>)
-              .map((i) => RecipeIssueInfo.fromJson(i as Map<String, dynamic>))
-              .toList(),
-        );
-      }
-      rethrow;
+      throw _recipeError(e);
     }
   }
 
