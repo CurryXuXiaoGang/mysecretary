@@ -68,6 +68,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commonCopied => 'Copied';
 
   @override
+  String get copyHint => 'Long-press a message or card to copy';
+
+  @override
   String get nameEnter => 'Enter a name';
 
   @override
