@@ -54,6 +54,8 @@ class PluginPageScreen extends ConsumerWidget {
     if (page == null) return const SizedBox.shrink();
 
     return SingleChildScrollView(
+      // 收到新页面就从头画：输入框和搜索框按新页面重来，回到顶部
+      key: ValueKey(state.version),
       child: PluginBlocksView(
         blocks: page.blocks,
         busy: state.busy,

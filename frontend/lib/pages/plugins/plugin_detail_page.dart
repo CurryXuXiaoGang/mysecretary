@@ -253,7 +253,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   ),
                 ],
               )
-            else if (needsAccount && connection == PluginConnection.connected)
+            else if (needsAccount && installed)
               Row(
                 children: [
                   Expanded(
@@ -290,6 +290,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 ],
               )
             else
+              // 需要账号、连接还在但没装的也走这里（测试账户清空数据之后），不用重新授权
               FilledButton(
                 onPressed: _actionLoading ? null : _install,
                 child: Text(l.pluginInstall),

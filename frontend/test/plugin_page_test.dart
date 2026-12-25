@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -203,6 +204,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), '你好世界');
+      await tester.pump();
       await tester.tap(find.text('发送'));
       await tester.pumpAndSettle();
 
@@ -210,5 +212,225 @@ void main() {
       expect((actionReq.data as Map<String, dynamic>)['text'], '你好世界');
       expect(find.text('提交成功'), findsOneWidget);
     });
+  });
+
+  group('动作返回新页面后的显示', () {
+    // 飞书笔记的插件页（feishu-notes.page.ts）：输入框在最上面，下面是笔记
+    Map<String, dynamic> notesPage({List<String> notes = const [], String? warning}) => pageJson(title: '飞书笔记', blocks: [
+          {'type': 'input', 'placeholder': '写一条笔记', 'multiline': true, 'submitLabel': '记下', 'action': {'id': 'add_note'}},
+          if (warning != null) {'type': 'notice', 'tone': 'warning', 'text': warning},
+          if (notes.isNotEmpty) ...[
+            {'type': 'section', 'title': '12月25日'},
+            {'type': 'card_list', 'items': [for (final note in notes) {'title': note}]},
+          ],
+        ]);
+
+    // 自建插件的插件页（recipe.provider.ts）：50 条记录，点一条就在记录上面问要不要删
+    Map<String, dynamic> recordsPage({String? asking}) => pageJson(title: '喝水', blocks: [
+          {'type': 'text', 'text': '记下每天喝了几杯水'},
+          if (asking != null) ...[
+            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？ $asking'},
+            {'type': 'buttons', 'buttons': [
+              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+            ]},
+          ],
+          {'type': 'card_list', 'items': [
+            for (var i = 1; i <= 50; i++)
+              {'title': '第 $i 杯', 'meta': '2026-12-25', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
+          ]},
+        ]);
+
+    // onAction、status：点了动作之后服务端返回什么
+    Future<void> open(
+      WidgetTester tester,
+      Map<String, dynamic> page, {
+      Object onAction = const <String, dynamic>{},
+      int status = 200,
+    }) async {
+      bool isAction(String path) => path.contains('/actions');
+      http.bodyOf = (o) => isAction(o.path) ? onAction : page;
+      http.statusOf = (o) => isAction(o.path) ? status : 200;
+      await pumpPluginPage(tester, 'some-plugin');
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> write(WidgetTester tester, String text) async {
+      await tester.enterText(find.byType(TextField), text);
+      await tester.pump();
+    }
+
+    String boxText(WidgetTester tester) => tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    List<Object?> sentTexts() => [
+          for (final r in http.requests)
+            if (r.path.contains('/actions')) (r.data as Map<String, dynamic>)['text'],
+        ];
+
+    testWidgets('Scenario 记下一条笔记：存上后输入框清空，再点「记下」不会再存一条', (tester) async {
+      await open(tester, notesPage(), onAction: {
+        'page': notesPage(notes: ['王老师推荐《置身事内》']),
+        'toast': '已记到飞书',
+      });
+      await write(tester, '王老师推荐《置身事内》');
+      await tester.tap(find.text('记下'));
+      await tester.pumpAndSettle();
+
+      expect(boxText(tester), isEmpty);
+      expect(find.text('已记到飞书'), findsOneWidget);
+
+      await tester.tap(find.text('记下'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(sentTexts(), ['王老师推荐《置身事内》']);
+    });
+
+    testWidgets('Scenario 存上了但列表没取回来：输入框也清空，页面说明已经存好', (tester) async {
+      const notice = '已经记到飞书了，只是最近的笔记没取到，稍后再打开看';
+      await open(tester, notesPage(notes: ['旧笔记']), onAction: {
+        'page': notesPage(warning: notice),
+        'toast': '已记到飞书',
+      });
+      await write(tester, '买牛奶');
+      await tester.tap(find.text('记下'));
+      await tester.pumpAndSettle();
+
+      expect(boxText(tester), isEmpty);
+      expect(find.text('已记到飞书'), findsOneWidget);
+      expect(find.text(notice), findsOneWidget);
+    });
+
+    testWidgets('返回的内容和原来一模一样，也算新页面：输入框清空', (tester) async {
+      await open(tester, notesPage(), onAction: {'page': notesPage(), 'toast': '已记到飞书'});
+      await write(tester, '买牛奶');
+      await tester.tap(find.text('记下'));
+      await tester.pumpAndSettle();
+      expect(boxText(tester), isEmpty);
+    });
+
+    for (final (name, status, reply) in [
+      ('Scenario 没存上（只返回提示）', 200, {'toast': '飞书暂时不可用，请稍后再试'}),
+      ('请求失败（500）', 500, {'message': '飞书暂时不可用，请稍后再试'}),
+    ]) {
+      testWidgets('$name：显示原因，写好的字还在，再点一次就能重新提交', (tester) async {
+        await open(tester, notesPage(), onAction: reply, status: status);
+        await write(tester, '买牛奶');
+        await tester.tap(find.text('记下'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('飞书暂时不可用，请稍后再试'), findsOneWidget);
+        expect(boxText(tester), '买牛奶');
+
+        await tester.tap(find.text('记下'));
+        await tester.pumpAndSettle();
+        expect(sentTexts(), ['买牛奶', '买牛奶']);
+      });
+    }
+
+    testWidgets('Scenario 往下翻着点一条记录：回到顶部，看得到「删除这条记录？」', (tester) async {
+      await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: '第 40 杯')});
+      await tester.ensureVisible(find.text('第 40 杯'));
+      await tester.pump();
+      await tester.tap(find.text('第 40 杯'));
+      await tester.pumpAndSettle();
+
+      final screenHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(tester.getTopLeft(find.text('删除这条记录？ 第 40 杯')).dy, inInclusiveRange(0, screenHeight));
+    });
+
+    testWidgets('翻到下面点一条，只返回提示：停在原来的位置', (tester) async {
+      await open(tester, recordsPage(), onAction: {'toast': '这条记录刚刚改过'});
+      await tester.ensureVisible(find.text('第 40 杯'));
+      await tester.pump();
+      final before = tester.getTopLeft(find.text('第 40 杯'));
+      await tester.tap(find.text('第 40 杯'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('这条记录刚刚改过'), findsOneWidget);
+      expect(tester.getTopLeft(find.text('第 40 杯')), before);
+    });
+
+    testWidgets('搜索之后，搜索框里是新页面给的搜索词', (tester) async {
+      Map<String, dynamic> searchPage({String? value}) => pageJson(blocks: [
+            {'type': 'search', 'placeholder': '搜笔记', if (value != null) 'value': value, 'action': {'id': 'search'}},
+          ]);
+      await open(tester, searchPage(), onAction: {'page': searchPage(value: '王老师')});
+      await write(tester, '  王老师 ');
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      expect(boxText(tester), '王老师');
+    });
+
+    // 下面两条的结果都回得比下一帧还快：「忙」和「加载中」没来得及画，屏幕上还是原来的输入框，键盘也还开着
+    testWidgets('键盘还开着就换成新页面：键盘收起，再点开时里面没有刚才的字', (tester) async {
+      await open(tester, notesPage(), onAction: {'page': notesPage(notes: ['买牛奶'])});
+      await write(tester, '买牛奶');
+      await tester.tap(find.text('记下'));
+      await tester.binding.delayed(const Duration(milliseconds: 100));
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isFalse);
+
+      await tester.showKeyboard(find.byType(TextField));
+      expect(tester.testTextInput.editingState!['text'], '');
+    });
+
+    testWidgets('重新加载也算收到新页面：输入框清空', (tester) async {
+      await open(tester, notesPage());
+      await write(tester, '写了一半');
+      final container = ProviderScope.containerOf(tester.element(find.byType(PluginPageScreen)));
+      unawaited(container.read(pluginPageProvider('some-plugin').notifier).load());
+      await tester.binding.delayed(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(boxText(tester), isEmpty);
+    });
+  });
+
+  group('结果回来时已经离开这一页：丢掉，不报错', () {
+    for (final (name, holding, status) in [
+      ('页面还在加载', '/page', 200),
+      ('页面还在加载，后来失败了', '/page', 500),
+      ('动作还没有结果', '/actions', 200),
+      ('动作还没有结果，后来失败了', '/actions', 500),
+    ]) {
+      testWidgets(name, (tester) async {
+        final reply = Completer<void>();
+        final page = pageJson(title: '测试', blocks: [
+          {'type': 'buttons', 'buttons': [
+            {'label': '触发', 'style': 'primary', 'action': {'id': 'generate'}},
+          ]},
+        ]);
+        http
+          ..beforeFetch = ((o) => o.path.contains(holding) ? reply.future : Future<void>.value())
+          ..statusOf = ((o) => o.path.contains(holding) ? status : 200)
+          ..bodyOf = ((o) => o.path.contains('/actions') ? {'page': page, 'toast': '好了'} : page);
+        await tester.pumpWidget(ProviderScope(
+          child: testMaterialApp(
+            theme: AppTheme.light,
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const PluginPageScreen(pluginId: 'ai-news')),
+                ),
+                child: const Text('进插件页'),
+              ),
+            ),
+          ),
+        ));
+        await tester.tap(find.text('进插件页'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        if (holding == '/actions') await tester.tap(find.text('触发'));
+        await tester.pump();
+
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(PluginPageScreen), findsNothing);
+
+        // 这时才有结果；有没处理的异常，测试自己会失败
+        reply.complete();
+        await tester.pumpAndSettle();
+        expect(http.requests.where((r) => r.path.contains(holding)), hasLength(1));
+      });
+    }
   });
 }
