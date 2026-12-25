@@ -6,20 +6,56 @@ export class ApiError extends Error {
   }
 }
 
+// access 最后写：别的标签页靠它的 storage 事件感知换账号
+function write(access: string, refresh: string) {
+  localStorage.setItem('refresh', refresh);
+  localStorage.setItem('access', access);
+}
+function dropOwner() {
+  localStorage.removeItem('ownerAccess');
+  localStorage.removeItem('ownerRefresh');
+}
+
 export const tokens = {
   has: () => localStorage.getItem('access') !== null,
+  // 登录和注册用；上一个人另存的令牌一并丢掉
   save(access: string, refresh: string) {
-    localStorage.setItem('access', access);
-    localStorage.setItem('refresh', refresh);
+    dropOwner();
+    write(access, refresh);
   },
   clear() {
     localStorage.removeItem('access');
     localStorage.removeItem('refresh');
+    dropOwner();
+  },
+  hasOwner: () => localStorage.getItem('ownerRefresh') !== null,
+  // 切到测试账户：先另存自己的令牌，已经另存过就不覆盖
+  enterTest(access: string, refresh: string) {
+    const mine = localStorage.getItem('access');
+    const mineRefresh = localStorage.getItem('refresh');
+    // 切换请求返回前别处已经退出：不装上测试令牌
+    if (mine === null || mineRefresh === null) return;
+    if (!tokens.hasOwner()) {
+      localStorage.setItem('ownerAccess', mine);
+      localStorage.setItem('ownerRefresh', mineRefresh);
+    }
+    write(access, refresh);
+  },
+  leaveTest(): boolean {
+    const access = localStorage.getItem('ownerAccess');
+    const refresh = localStorage.getItem('ownerRefresh');
+    if (access === null || refresh === null) return false;
+    dropOwner();
+    write(access, refresh);
+    return true;
   },
 };
 
 let signedOut = () => {};
 export const onSignedOut = (fn: () => void) => { signedOut = fn; };
+// 本页的测试会话失效、已换回自己的账户（本页收不到 storage 事件）
+let testSessionLost = () => {};
+export const onTestSessionLost = (fn: () => void) => { testSessionLost = fn; };
 
 async function send(path: string, init: RequestInit): Promise<Response> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'Accept-Language': getLang() };
@@ -46,8 +82,12 @@ function refresh(): Promise<boolean> {
       if (localStorage.getItem('refresh') === refreshToken) {
         if (res.status !== 401) {
           if (!res.ok) throw await toError(res);
-          tokens.save(body.accessToken, body.refreshToken);
+          write(body.accessToken, body.refreshToken);
           return true;
+        }
+        if (tokens.leaveTest()) {
+          testSessionLost();
+          return false; // 账户换了，原请求不重发
         }
         tokens.clear();
       }

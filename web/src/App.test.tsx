@@ -90,6 +90,23 @@ describe('App', () => {
     await otherTab(() => tokens.clear());
     await waitFor(() => expect(path()).toBe('/login'));
   });
+  it('测试账户续期被拒：本页回到自己账户的主页', async () => {
+    tokens.save(jwt('u1'), 'r');
+    tokens.enterTest(jwt('t1'), 'tr');
+    localStorage.setItem('terms:u1', 'v2');
+    localStorage.setItem('terms:t1', 'v2');
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init) =>
+      url === '/api/auth/refresh' || (url === '/api/users/me' && localStorage.getItem('access') === jwt('t1'))
+        ? new Response('{}', { status: 401 })
+        : base(url, init));
+    open('/task/123');
+    await waitFor(() => expect(calls('/api/legal/version')).toHaveLength(1));
+    await waitFor(() => expect(path()).toBe('/'));
+    expect(tokens.hasOwner()).toBe(false);
+    expect(screen.queryByRole('button', { name: '重试' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '登录' })).toBeNull();
+  });
   it('别的标签页换了账号：重新读取账号；同账号续期不重读', async () => {
     tokens.save(jwt('u1'), 'r');
     localStorage.setItem('terms:u1', 'v2');

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { api, onSignedOut, tokens, tokenSubject } from './api';
+import { api, onSignedOut, onTestSessionLost, tokens, tokenSubject } from './api';
 import { t, useLang } from './i18n';
 import { afterSignIn, needsTerms } from './session';
 import { User } from './types';
@@ -35,13 +35,29 @@ export function App() {
     setUser(u);
   }, [signedOut]);
   const restore = useCallback(() => {
-    api<User>('/users/me').then(signedIn, (e: Error) => (tokens.has() ? setError(e.message) : signedOut()));
+    const asked = tokenSubject();
+    api<User>('/users/me').then(signedIn, (e: Error) => {
+      if (!tokens.has()) return signedOut();
+      // 期间换了账户：这个失败是上一个账户的
+      if (tokenSubject() === asked) setError(e.message);
+    });
   }, [signedIn, signedOut]);
+  const reload = useCallback(() => {
+    setUser(undefined); // 先卸掉原账号的页面
+    setError('');
+    restore();
+  }, [restore]);
 
   useEffect(() => {
     onSignedOut(signedOut);
     if (tokens.has()) restore();
   }, [restore, signedOut]);
+  useEffect(() => {
+    onTestSessionLost(() => {
+      navigate('/');
+      reload();
+    });
+  }, [navigate, reload]);
 
   // 别的标签页退出、登录或换了账号；同一账号续期令牌不处理
   useEffect(() => {
@@ -49,13 +65,11 @@ export function App() {
       if (e.key !== null && e.key !== 'access') return;
       if (!tokens.has()) return signedOut();
       if (userId.current !== null && tokenSubject() === userId.current) return;
-      setUser(undefined); // 先卸掉原账号的页面
-      setError('');
-      restore();
+      reload();
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [restore, signedOut]);
+  }, [reload, signedOut]);
 
   const logout = () => {
     void api('/auth/logout', 'POST').catch(() => {});
