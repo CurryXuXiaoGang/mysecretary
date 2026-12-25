@@ -57,7 +57,7 @@ class _PluginBlockView extends ConsumerWidget {
         _InputBlockView(placeholder: placeholder, multiline: multiline, submitLabel: submitLabel, action: action, onAction: onAction, busy: busy),
       EmptyBlock(:final title, :final body) => _EmptyBlockView(title: title, body: body),
       NoticeBlock(:final warning, :final text) => _NoticeBlockView(warning: warning, text: text),
-      UnsupportedBlock() => const SizedBox.shrink(),
+      ChartBlock() || UnsupportedBlock() => const SizedBox.shrink(),
     };
   }
 }

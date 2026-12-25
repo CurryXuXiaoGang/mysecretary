@@ -180,6 +180,39 @@ void main() {
       expect((b as NoticeBlock).warning, isFalse);
     });
 
+    test('chart：折线、柱子、格子都认得，数和文字照服务端给的', () {
+      final line = PluginBlock.fromJson({
+        'type': 'chart', 'kind': 'line', 'title': '体重', 'value': '62.4', 'suffix': '公斤', 'unit': '公斤',
+        'note': '12-24，比 11-26 少了 1.6 公斤', 'from': '2026-11-26', 'to': '2026-12-25', 'ticks': [62, 62.5, 63],
+        'points': [{'day': '2026-11-26', 'value': 64}, {'day': '2026-12-24', 'value': 62.4}],
+      }) as ChartBlock;
+      expect(line.kind, ChartKind.line);
+      expect([line.title, line.value, line.suffix, line.unit, line.note], ['体重', '62.4', '公斤', '公斤', '12-24，比 11-26 少了 1.6 公斤']);
+      expect([line.from, line.to], [DateTime.utc(2026, 11, 26), DateTime.utc(2026, 12, 25)]);
+      expect(line.ticks, [62.0, 62.5, 63.0]);
+      expect(line.points, {DateTime.utc(2026, 11, 26): 64.0, DateTime.utc(2026, 12, 24): 62.4});
+      expect(line.days, 30);
+      expect(line.copyText, '体重\n62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
+      for (final (name, kind) in [('bar', ChartKind.bar), ('month', ChartKind.month)]) {
+        final chart = PluginBlock.fromJson({'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+        expect((chart as ChartBlock).kind, kind);
+      }
+    });
+
+    test('chart 缺了名字、小字、单位、说明、刻度也不报错，复制时跳过没有的', () {
+      final chart = PluginBlock.fromJson({
+        'type': 'chart', 'kind': 'month', 'value': '3', 'from': '2026-11-23', 'to': '2026-12-25', 'points': [{'day': '2026-12-24', 'value': 1}],
+      }) as ChartBlock;
+      expect([chart.title, chart.suffix, chart.unit, chart.note], everyElement(isNull));
+      expect(chart.ticks, isEmpty);
+      expect(chart.copyText, '3');
+    });
+
+    test('Scenario 不认识的图：以后新加的画法按不认识的积木跳过', () {
+      final chart = PluginBlock.fromJson({'type': 'chart', 'kind': 'radar', 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+      expect(chart, isA<UnsupportedBlock>());
+    });
+
     test('不认识的积木类型：返回 UnsupportedBlock，不抛错', () {
       final b = PluginBlock.fromJson({'type': 'fancy_widget', 'data': 'x'});
       expect(b, isA<UnsupportedBlock>());

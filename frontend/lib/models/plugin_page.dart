@@ -79,7 +79,7 @@ class PluginButton {
       );
 }
 
-/// 积木：密封类，共八种子类，另有 UnsupportedBlock 兜底
+/// 积木：密封类，共九种子类，另有 UnsupportedBlock 兜底
 sealed class PluginBlock {
   const PluginBlock();
 
@@ -111,6 +111,7 @@ sealed class PluginBlock {
       'notice' => NoticeBlock(
           warning: (json['tone'] as String?) == 'warning',
           text: json['text'] as String? ?? ''),
+      'chart' => ChartBlock.tryParse(json) ?? UnsupportedBlock(type: type),
       _ => UnsupportedBlock(type: type),
     };
   }
@@ -170,6 +171,76 @@ final class NoticeBlock extends PluginBlock {
   const NoticeBlock({required this.warning, required this.text});
 }
 
+enum ChartKind { line, bar, month }
+
+/// 图。大字、说明、刻度和每天的数都是服务端算好的，App 只负责画
+final class ChartBlock extends PluginBlock {
+  final ChartKind kind;
+
+  /// 有几张图时写明是哪一项
+  final String? title;
+
+  /// 图上面的大字，和后面的小字
+  final String value;
+  final String? suffix;
+
+  /// 每天那个数的单位，点到某一天时写在数后面
+  final String? unit;
+  final String? note;
+
+  /// 从哪天画到哪天，都含
+  final DateTime from, to;
+  final List<double> ticks;
+
+  /// 有数的日子；格子里 1 是做了，0 是没做
+  final Map<DateTime, double> points;
+
+  const ChartBlock({
+    required this.kind,
+    this.title,
+    required this.value,
+    this.suffix,
+    this.unit,
+    this.note,
+    required this.from,
+    required this.to,
+    this.ticks = const [],
+    required this.points,
+  });
+
+  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它
+  static ChartBlock? tryParse(Map<String, dynamic> json) {
+    final kind = ChartKind.values.asNameMap()[json['kind']];
+    if (kind == null) return null;
+    return ChartBlock(
+      kind: kind,
+      title: json['title'] as String?,
+      value: json['value'] as String,
+      suffix: json['suffix'] as String?,
+      unit: json['unit'] as String?,
+      note: json['note'] as String?,
+      from: _day(json['from']),
+      to: _day(json['to']),
+      ticks: [for (final t in json['ticks'] as List<dynamic>? ?? []) (t as num).toDouble()],
+      points: {
+        for (final p in (json['points'] as List<dynamic>).cast<Map<String, dynamic>>())
+          _day(p['day']): (p['value'] as num).toDouble(),
+      },
+    );
+  }
+
+  /// 只有日期，按世界标准时间存：换算天数时不受夏令时影响
+  static DateTime _day(Object? text) => DateTime.parse('${text}T00:00:00Z');
+
+  int get days => to.difference(from).inDays + 1;
+
+  DateTime dayAt(int index) => from.add(Duration(days: index));
+
+  /// 长按复制：图上面的文字，各占一行
+  String get copyText =>
+      [title, suffix == null ? value : '$value $suffix', note].whereType<String>().join('\n');
+}
+
 /// 未知积木类型：不显示，不报错
 final class UnsupportedBlock extends PluginBlock {
   final String type;
@@ -191,7 +262,7 @@ class PluginPageSpec {
       );
 }
 
-/// 聊天卡片：只含 text、card_list、notice（由渲染层过滤）
+/// 聊天卡片：只含 text、card_list、notice、chart（由渲染层过滤）
 class PluginChatCard {
   final String? title;
   final List<PluginBlock> blocks;
