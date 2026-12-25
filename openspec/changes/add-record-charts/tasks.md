@@ -1,6 +1,6 @@
 ## 1. 后端：图这种积木和算法
 
-- [ ] 1.1 `plugins/plugin-output.ts` 新增积木 `chart`（字段见 design.md 决定 1），插件页和聊天卡片都允许。验证：`cd backend && ./node_modules/.bin/vitest run src/plugins/plugin-output.spec.ts` 通过——三种图各一份合格的原样通过；规格 `plugin/page`「图里的日期不对」；日期乱序、同一天两个数、超过 62 天、折线没有刻度、刻度没包住数、`month` 带了刻度，各一例不合格；多余的字段被去掉；允许的积木正好九种，聊天卡片正好四种
+- [x] 1.1 `plugins/plugin-output.ts` 新增积木 `chart`（字段见 design.md 决定 1），插件页和聊天卡片都允许。验证：`cd backend && ./node_modules/.bin/vitest run src/plugins/plugin-output.spec.ts` 通过——三种图各一份合格的原样通过；规格 `plugin/page`「图里的日期不对」；日期乱序、同一天两个数、超过 62 天、折线没有刻度、刻度没包住数、`month` 带了刻度，各一例不合格；多余的字段被去掉；允许的积木正好九种，聊天卡片正好四种
 - [ ] 1.2 新文件 `plugins/recipes/recipe-chart.ts`：刻度，以及三种图每天的数（只看最近一次的取当天最后一次，加起来的取合计，是/否同一天有"是"就算做了）；连续几天的算法从 `recipe-stats.ts` 的 `summaryText` 里提出来共用。验证：新增 `recipe-chart.spec.ts` 通过——刻度用 design.md 决定 2 的规则覆盖整数、小数、负数、全都一样、全是 0 几组，每组都不超过 4 个、包住全部的数；规格 `plugin/recipes`「没记的那天空着」「打卡今天还没记」「月初打开也看得到前几周」；原有的每日汇总用例不改断言照样通过
 - [ ] 1.3 图上的文字：大字、小字、说明，中英文写进 `i18n/messages.ts` 的 `recipe.chart.*`；最多 3 张、按字段顺序取、只有一张不写字段名；每张各自先过一遍检查，算坏的丢掉并记警告日志（日志里没有记录内容）。验证：`recipe-chart.spec.ts` 新增用例——规格「体重画成一条线」「只记过一天」「好久没记」「记账只画金额」「要记的数很多」「记错了一个大得离谱的数」；英文插件的文字里没有汉字；`recipe-package.spec.ts` 里扫 `recipe.*` 用词的用例照样通过
 
