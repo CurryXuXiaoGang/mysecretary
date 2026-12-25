@@ -1223,8 +1223,8 @@ describe('Scenario: 删除一条记录要确认', () => {
     expect(hasNotice).toBe(true);
     expect(hasButtons).toBe(true);
 
-    // 确认块插在简介和"你可以说"后面，下面仍是记录列表
-    expect(page.blocks.map((b: any) => b.type)).toEqual(['text', 'text', 'notice', 'buttons', 'chart', 'card_list']);
+    // 确认在点的那一条下面，图和别的记录留在原处
+    expect(page.blocks.map((b: any) => b.type)).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons']);
     expect(page.blocks[0]).toEqual({ type: 'text', text: waterPkg.intro });
 
     // 按钮包含 delete_record 和 cancel 动作
@@ -1234,6 +1234,52 @@ describe('Scenario: 删除一条记录要确认', () => {
     expect(deleteBtn).toBeDefined();
     expect(cancelBtn).toBeDefined();
     expect(deleteBtn.action.payload.recordId).toBe(recordId);
+  });
+
+  describe('确认出现在点的那一条下面', () => {
+    /** 记 n 天，第 1 条是最新的；点第几条，返回页面上的每一块：列表写成里面的日期 */
+    async function pick(nth: number, n = 60) {
+      const [p, book] = makeProvider(waterPkg);
+      for (let i = n; i >= 1; i--) await book.add(subDays('2026-12-23', i), { f1: i }, waterPkg.record!.fields, 'zh');
+      const recent = vi.spyOn(book, 'recent');
+      const { page } = await p.handleAction(makeCtx(), { action: 'pick_record', payload: { recordId: book.records[nth - 1].id } });
+      const blocks = validatePage(page).blocks;
+      return {
+        types: blocks.map(b => b.type), notice: (blocks.find(b => b.type === 'notice') as any).text as string, reads: recent.mock.calls.length,
+        lists: blocks.flatMap(b => (b.type === 'card_list' ? [b.items.map(i => i.meta)] : [])),
+      };
+    }
+    const days = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => subDays('2026-12-23', from + i));
+
+    it('Scenario 点很靠下的一条：点第 30 条，确认在第 30 条和第 31 条之间；图和记录只各取一次', async () => {
+      const { types, notice, lists, reads } = await pick(30);
+      expect(types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
+      expect(notice).toBe('删除这条记录？ 杯数 30杯');
+      expect(lists).toEqual([days(1, 30), days(31, 50)]);
+      expect(reads).toBe(2);
+    });
+
+    it('点第一条、点最后一条：不留空的列表', async () => {
+      expect((await pick(1)).lists).toEqual([days(1, 1), days(2, 50)]);
+      const last = await pick(50);
+      expect(last.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons']);
+      expect(last.lists).toEqual([days(1, 50)]);
+    });
+
+    it('点的那条已经不在列表里了（别的手机又记了很多）：确认放在列表最前面', async () => {
+      const { types, notice, lists } = await pick(51);
+      expect(types).toEqual(['text', 'text', 'chart', 'notice', 'buttons', 'card_list']);
+      expect(notice).toBe('删除这条记录？ 杯数 51杯');
+      expect(lists).toEqual([days(1, 50)]);
+    });
+
+    it('插件在别的手机上改成不列记录了：照新的样子显示，不问要不要删', async () => {
+      const pool = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 句`);
+      const [p, book] = makeProvider({ ...waterPkg, daily: { source: 'pool', pool, order: 'sequential' }, page: { show: 'pool' } });
+      const { id } = await book.add('2026-12-22', { f1: 6 }, waterPkg.record!.fields, 'zh');
+      const { page } = await p.handleAction(makeCtx(), { action: 'pick_record', payload: { recordId: id } });
+      expect(page).toEqual(await p.getPage(makeCtx(), 'home'));
+    });
   });
 
   it('delete_record → 记录被删除，返回正常页面和 toast', async () => {

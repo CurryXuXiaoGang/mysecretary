@@ -564,20 +564,17 @@ export class RecipeProvider implements PluginProvider {
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<PluginActionResult> {
     const { pkg, id, deps } = this;
-    const normalPage = await this.getPage(ctx, 'home');
 
     if (req.action === 'pick_record') {
       const recordId = req.payload?.['recordId'] as string | undefined;
       const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
       const record = recordId ? await book.get(recordId) : null;
-      if (!record) return validateActionResult({ page: normalPage });
-      if (!pkg.record) return validateActionResult({ page: normalPage });
+      // 这条已经不在了，或者插件改成不列记录了：照现在的样子显示，不问要不要删
+      if (!record || !pkg.record || pkg.page?.show !== 'records') return validateActionResult({ page: await this.getPage(ctx, 'home') });
 
       const items = formatItems(record.data, pkg.record.fields, ctx.language);
       const confirmText = `${t('recipe.page.deleteConfirm', {}, ctx.language)} ${items}`;
-      // 确认块插在开头那几行后面，下面照旧是记录列表
       const confirmBlocks: PluginBlock[] = [
-        ...this.pageHead(ctx.language),
         { type: 'notice', tone: 'warning', text: confirmText },
         {
           type: 'buttons',
@@ -594,10 +591,16 @@ export class RecipeProvider implements PluginProvider {
             },
           ],
         },
-        ...await this.pageBody(ctx),
       ];
+      // 确认放在点的那一条下面：把列表在它后面断开，往下翻了很远再点也看得到。它已经不在列表里时放在列表最前面
+      const body = (await this.pageBody(ctx)).flatMap((block): PluginBlock[] => {
+        if (block.type !== 'card_list') return [block];
+        const after = block.items.findIndex(item => item.action?.payload?.['recordId'] === record.id) + 1;
+        const listOf = (part: typeof block.items): PluginBlock[] => (part.length > 0 ? [{ ...block, items: part }] : []);
+        return [...listOf(block.items.slice(0, after)), ...confirmBlocks, ...listOf(block.items.slice(after))];
+      });
       return validateActionResult({
-        page: validatePage({ title: pkg.name, blocks: confirmBlocks }),
+        page: validatePage({ title: pkg.name, blocks: [...this.pageHead(ctx.language), ...body] }),
       });
     }
 
@@ -611,7 +614,7 @@ export class RecipeProvider implements PluginProvider {
       });
     }
 
-    return validateActionResult({ page: normalPage });
+    return validateActionResult({ page: await this.getPage(ctx, 'home') });
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {
