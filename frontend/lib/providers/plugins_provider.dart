@@ -37,6 +37,11 @@ class PluginsState {
 class PluginsNotifier extends StateNotifier<PluginsState> {
   final ApiService _api;
 
+  // 请求按发出的先后编号，每一行只用最后发出的那次问到的：网络慢时，先发的可能后到
+  int _sent = 0;
+  int _listTurn = 0; // 现在的列表是第几次问到的
+  final _rows = <String, (int, PluginSummary)>{}; // 详情页单独问到的那一行，和是第几次问的
+
   /// 构造时自动触发 load()，初始 state 为 loading: true；
   /// PluginListPage / PluginDrawer 均为 ConsumerWidget，不需要手动调用 load()
   PluginsNotifier({ApiService? api})
@@ -47,47 +52,49 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
 
   /// 从服务端拉取目录（带当前用户安装状态）
   Future<void> load() async {
+    final turn = ++_sent;
     state = state.copyWith(loading: true, clearError: true);
     try {
-      final plugins = await _api.getPlugins();
-      if (!mounted) return; // 异步回来时 notifier 已被 dispose（切换账户 / 容器销毁）
-      state = PluginsState(plugins: plugins);
+      _apply(turn, await _api.getPlugins());
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || turn < _listTurn) return;
       state = state.copyWith(loading: false, error: e.toString());
     }
   }
 
-  /// 详情页刚取到的比列表新，换掉列表里的这一行：授权过期要等用到时服务端才发现（比如打开插件页），
+  void _apply(int turn, List<PluginSummary> plugins) {
+    if (!mounted || turn < _listTurn) return; // 已被 dispose（切换账户 / 容器销毁），或者后发的列表先到了
+    _listTurn = turn;
+    state = PluginsState(plugins: [
+      for (final p in plugins)
+        if (_rows[p.id] case (final at, final row) when at > turn) row else p,
+    ]);
+  }
+
+  /// 取一个插件的详情，顺便换掉列表里的这一行：授权过期要等用到时服务端才发现（比如打开插件页），
   /// 列表是在那之前取的，还写着已连接
-  void update(PluginSummary plugin) {
-    state = state.copyWith(plugins: [for (final p in state.plugins) p.id == plugin.id ? plugin : p]);
+  Future<PluginDetail> fetchDetail(String id) async {
+    final turn = ++_sent;
+    final detail = await _api.getPlugin(id);
+    if (mounted && turn > _listTurn && turn > (_rows[id]?.$1 ?? 0)) {
+      _rows[id] = (turn, detail.summary);
+      state = state.copyWith(plugins: [for (final p in state.plugins) p.id == id ? detail.summary : p]);
+    }
+    return detail;
   }
 
-  /// 安装插件；成功后刷新目录；失败还原状态并 rethrow
+  /// 安装插件；成功后刷新目录；失败时抛错，状态不变
   Future<void> install(String id) async {
-    final prev = state;
-    try {
-      await _api.installPlugin(id);
-      final plugins = await _api.getPlugins();
-      state = PluginsState(plugins: plugins);
-    } catch (e) {
-      state = prev;
-      rethrow;
-    }
+    await _api.installPlugin(id);
+    final turn = ++_sent;
+    _apply(turn, await _api.getPlugins());
   }
 
-  /// 卸载插件；成功后刷新目录；失败还原状态并 rethrow
+  /// 卸载插件；成功后刷新目录；失败时抛错，状态不变
   Future<void> uninstall(String id) async {
-    final prev = state;
-    try {
-      await _api.uninstallPlugin(id);
-      final plugins = await _api.getPlugins();
-      state = PluginsState(plugins: plugins);
-    } catch (e) {
-      state = prev;
-      rethrow;
-    }
+    await _api.uninstallPlugin(id);
+    final turn = ++_sent;
+    _apply(turn, await _api.getPlugins());
   }
 }
 

@@ -1,8 +1,8 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
@@ -99,13 +99,91 @@ void main() {
     expect(n.state.hasDailyCardPlugin, isFalse);
   });
 
-  test('update()：只换掉列表里的这一行；列表里没有的不加进去', () async {
-    http.body = [_summaryJson(installed: true), _summaryJson(id: 'feishu-notes')];
+  test('fetchDetail()：只换掉列表里的这一行；列表里没有的不加进去', () async {
+    http.bodyOf = (o) => o.path == '/plugins'
+        ? [_summaryJson(installed: true), _summaryJson(id: 'feishu-notes')]
+        : {..._summaryJson(id: o.path.split('/').last, installed: true), 'description': '', 'dataLocation': ''};
     final n = build();
     await n.load();
-    n.update(PluginSummary.fromJson(_summaryJson(id: 'feishu-notes', installed: true)));
-    n.update(PluginSummary.fromJson(_summaryJson(id: 'someone-else')));
+    await n.fetchDetail('feishu-notes');
+    await n.fetchDetail('someone-else');
     expect(n.state.plugins.map((p) => (p.id, p.installed)), [('ai-news', true), ('feishu-notes', true)]);
+  });
+
+  group('先发的请求后到，不盖掉后发的', () {
+    /// 服务端收到请求时就答好了：第一次问到的 ai-news 是已安装，之后都是没安装。
+    /// 第一次的回答（[status]）扣着，等到完成返回的 Completer 才送到。列表里的 other 一直是已安装
+    Completer<void> delayFirst({int status = 200}) {
+      final arrives = Completer<void>();
+      var asked = 0;
+      http
+        ..beforeFetch = (o) {
+          final turn = ++asked;
+          final row = _summaryJson(installed: turn == 1);
+          o.extra['status'] = turn == 1 ? status : 200;
+          o.extra['answer'] = o.path == '/plugins'
+              ? [row, _summaryJson(id: 'other', installed: true)]
+              : {...row, 'description': '', 'dataLocation': ''};
+          return turn == 1 ? arrives.future : Future<void>.value();
+        }
+        ..statusOf = ((o) => o.extra['status'] as int)
+        ..bodyOf = (o) => o.extra['answer'] as Object;
+      return arrives;
+    }
+
+    Future<PluginsNotifier> loaded() async {
+      http.body = [_summaryJson(), _summaryJson(id: 'other')];
+      final n = build();
+      await n.load();
+      return n;
+    }
+
+    bool installed(PluginsNotifier n, String id) => n.state.plugins.singleWhere((p) => p.id == id).installed;
+
+    for (final (first, second) in [('列表', '列表'), ('列表', '详情'), ('详情', '列表'), ('详情', '详情')]) {
+      test('先问$first，后问$second', () async {
+        final n = await loaded();
+        final arrives = delayFirst();
+        Future<void> ask(String what) => what == '列表' ? n.load() : n.fetchDetail('ai-news');
+        final early = ask(first);
+        await ask(second);
+        arrives.complete();
+        await early;
+        expect(installed(n, 'ai-news'), isFalse);
+        expect(n.state.loading, isFalse);
+      });
+    }
+
+    test('旧列表里，详情没有单独问过的插件照常更新', () async {
+      final n = await loaded();
+      final arrives = delayFirst();
+      final early = n.load();
+      await n.fetchDetail('ai-news');
+      arrives.complete();
+      await early;
+      expect(installed(n, 'other'), isTrue);
+    });
+
+    test('卸载失败之前列表又取过一次：留着新取的，不退回点卸载时的', () async {
+      final n = await loaded();
+      final arrives = delayFirst(status: 500);
+      final uninstalling = n.uninstall('ai-news');
+      await n.load();
+      arrives.complete();
+      await expectLater(uninstalling, throwsA(isA<DioException>()));
+      expect(installed(n, 'other'), isTrue);
+    });
+
+    test('先发的列表后来才失败：不把已经取到的列表换成出错', () async {
+      final n = await loaded();
+      final arrives = delayFirst(status: 500);
+      final early = n.load();
+      await n.load();
+      arrives.complete();
+      await early;
+      expect(n.state.error, isNull);
+      expect(installed(n, 'other'), isTrue);
+    });
   });
 
   test('install() 成功：调用 POST /plugins/:id/installation，之后列表里该插件变为 installed', () async {

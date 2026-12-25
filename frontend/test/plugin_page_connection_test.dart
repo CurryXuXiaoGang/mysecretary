@@ -30,6 +30,9 @@ class _Server {
   bool expired = false;
   int pageFetches = 0;
 
+  /// 接下来取页面失败几次
+  int failPages = 0;
+
   /// 用户在飞书的页面上点了同意
   void agree() {
     connection = 'connected';
@@ -85,6 +88,11 @@ class _Server {
         return {..._summary, 'description': '说一句就记下', 'dataLocation': '你自己的飞书', 'willDo': ['记笔记'], 'cannotDo': ['看日程']};
       case 'GET /plugins/feishu-notes/page':
         pageFetches++;
+        if (failPages > 0) {
+          failPages--;
+          o.extra['status'] = 502;
+          return {'message': '插件暂时不可用，请稍后再试'};
+        }
         return _page();
       case 'POST /plugins/feishu-notes/actions':
         final page = _page();
@@ -105,12 +113,21 @@ void main() {
   late _Server server;
   late FakeHttp http;
   late List<Uri> opened;
+  late Map<String, Completer<void>> delayed;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
     server = _Server();
-    http = FakeHttp()..bodyOf = (o) => server.answer(o);
+    delayed = {};
+    // 服务端收到请求时就按那时的情况答好了；送到可能很晚
+    http = FakeHttp()
+      ..beforeFetch = (o) {
+        o.extra['answer'] = server.answer(o);
+        return delayed.remove('${o.method} ${o.path}')?.future ?? Future<void>.value();
+      }
+      ..statusOf = ((o) => o.extra['status'] as int? ?? 200)
+      ..bodyOf = (o) => o.extra['answer'] as Object;
     opened = [];
     ApiService().init(httpClientAdapter: http);
   });
@@ -130,7 +147,19 @@ void main() {
       ],
       child: MySecretaryApp(initialLocation: location),
     ));
-    await tester.pumpAndSettle();
+    // 不用 pumpAndSettle：页面扣着没送到时一直在转圈，停不下来
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// 下一个 [request] 的回答先扣着，等到调用返回的函数才送到
+  Future<void> Function() delay(WidgetTester tester, String request) {
+    final arrive = delayed[request] = Completer<void>();
+    return () async {
+      arrive.complete();
+      await tester.pumpAndSettle();
+    };
   }
 
   /// 和插件抽屉里点一下一样，压在现在这一页上面
@@ -142,6 +171,11 @@ void main() {
   Future<void> tapText(WidgetTester tester, String text) async {
     await tester.tap(find.text(text));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> write(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pump();
   }
 
   Future<void> goBack(WidgetTester tester) async {
@@ -191,57 +225,161 @@ void main() {
     });
   }
 
-  testWidgets('Scenario 断开后返回：看到还没有连接的提示，不再列着之前的笔记', (tester) async {
+  testWidgets('重新连接后直接返回，不点「打开」：插件页也已经是新的', (tester) async {
+    server.expired = true;
+    await openApp(tester);
+    await openPluginPage(tester);
+    await tapText(tester, '连接飞书');
+    await connectInFeishu(tester);
+    await goBack(tester);
+    expect(find.text(_needsReauth), findsNothing);
+    expect(find.text(_input), findsOneWidget);
+  });
+
+  testWidgets('重新连接后那一次没取到：点「打开」再取', (tester) async {
+    server.expired = true;
+    await openApp(tester);
+    await openPluginPage(tester);
+    await tapText(tester, '连接飞书');
+    server.failPages = 1;
+    await connectInFeishu(tester);
+    await tapText(tester, '打开');
+    expect(find.text(_input), findsOneWidget);
+  });
+
+  testWidgets('还没断开完就一路返回到插件列表：不报错，列表写着未连接', (tester) async {
     server.connection = 'none';
     await openApp(tester);
     await openPluginPage(tester);
     await tapText(tester, '连接飞书');
     await connectInFeishu(tester);
-    await tapText(tester, '打开');
-    expect(find.text('王老师推荐《置身事内》'), findsOneWidget);
-    await goBack(tester);
-
+    final disconnected = delay(tester, 'DELETE /plugins/feishu-notes/connection');
     await tapText(tester, '断开连接');
     await tapText(tester, '断开连接'); // 确认
     await goBack(tester);
+    await goBack(tester);
+    expect(find.text('已连接'), findsOneWidget);
 
-    expect(find.text(_notConnected), findsOneWidget);
-    expect(find.text('王老师推荐《置身事内》'), findsNothing);
-    expect(find.text(_input), findsNothing);
+    await disconnected();
+    expect(find.text('未连接'), findsOneWidget);
   });
 
-  testWidgets('记下时才发现授权过期：没记下的那条一直在，看过详情页、切出去再回来都还在', (tester) async {
+  for (final (situation, early) in [('断开完了再返回', false), ('还没断开完就返回', true)]) {
+    testWidgets('Scenario 断开后返回（$situation）：看到还没有连接的提示，不再列着之前的笔记', (tester) async {
+      server.connection = 'none';
+      await openApp(tester);
+      await openPluginPage(tester);
+      await tapText(tester, '连接飞书');
+      await connectInFeishu(tester);
+      await tapText(tester, '打开');
+      expect(find.text('王老师推荐《置身事内》'), findsOneWidget);
+      await goBack(tester);
+
+      final disconnected = delay(tester, 'DELETE /plugins/feishu-notes/connection');
+      await tapText(tester, '断开连接');
+      await tapText(tester, '断开连接'); // 确认
+      if (early) await goBack(tester);
+      await disconnected();
+      if (!early) await goBack(tester);
+
+      expect(find.text(_notConnected), findsOneWidget);
+      expect(find.text('王老师推荐《置身事内》'), findsNothing);
+      expect(find.text(_input), findsNothing);
+    });
+  }
+
+  for (final (situation, disconnected) in [('记下时才发现授权过期', false), ('在网页上断开了，手机上才点「记下」', true)]) {
+    testWidgets('$situation：没记下的那条一直在，看过详情页、切出去再回来都还在', (tester) async {
+      await openApp(tester);
+      await openPluginPage(tester);
+      disconnected ? server.connection = 'none' : server.expired = true;
+      await write(tester, '买牛奶');
+      await tapText(tester, '记下');
+      expect(find.text(_needsReauth), findsOneWidget);
+      expect(find.text('买牛奶'), findsOneWidget);
+
+      await tapText(tester, '连接飞书');
+      expect(find.text('同意并连接飞书'), findsOneWidget);
+      await goBack(tester);
+      expect(find.text('买牛奶'), findsOneWidget);
+
+      await leaveAndReturn(tester);
+      expect(find.text('买牛奶'), findsOneWidget);
+    });
+  }
+
+  testWidgets('正写着的时候在网页上断开了：切出去再回来，写了一半的字还在', (tester) async {
     await openApp(tester);
     await openPluginPage(tester);
-    server.expired = true;
-    await tester.enterText(find.byType(TextField), '买牛奶');
-    await tester.pump();
-    await tapText(tester, '记下');
-    expect(find.text(_needsReauth), findsOneWidget);
-    expect(find.text('买牛奶'), findsOneWidget);
+    await write(tester, '写了一半');
+    server.connection = 'none';
+    await leaveAndReturn(tester);
+    expect(find.text('写了一半'), findsOneWidget);
+  });
 
+  testWidgets('先发的列表请求后到，还写着已连接：「同意并连接」不消失，没记下的那条还在', (tester) async {
+    await openApp(tester);
+    await openPluginPage(tester);
+    await write(tester, '买牛奶');
+    final listArrives = delay(tester, 'GET /plugins');
+    await leaveAndReturn(tester);
+    server.expired = true;
+    await tapText(tester, '记下');
     await tapText(tester, '连接飞书');
+    expect(find.text('同意并连接飞书'), findsOneWidget);
+
+    await listArrives();
+    expect(find.text('同意并连接飞书'), findsOneWidget);
     await goBack(tester);
     expect(find.text('买牛奶'), findsOneWidget);
+  });
 
+  testWidgets('Scenario 在网页上重新连接：手机上的列表一直写着已连接，点「打开」也看到输入框和最近的笔记', (tester) async {
+    server.expired = true;
+    await openApp(tester);
+    await openPluginPage(tester);
+    expect(find.text(_needsReauth), findsOneWidget);
+    server.agree();
     await leaveAndReturn(tester);
-    expect(find.text('买牛奶'), findsOneWidget);
+
+    await tapText(tester, '连接飞书');
+    await tapText(tester, '打开');
+    expect(find.text(_needsReauth), findsNothing);
+    expect(find.text(_input), findsOneWidget);
+    expect(find.text('王老师推荐《置身事内》'), findsOneWidget);
   });
 
   testWidgets('插件列表这时才加载出来，或者切出去再回来、连接没变：不重新取，写了一半的字还在', (tester) async {
-    final list = Completer<void>();
-    http.beforeFetch = (o) => o.path == '/plugins' ? list.future : Future<void>.value();
+    final listArrives = delay(tester, 'GET /plugins');
     await openApp(tester, location: '/plugin/feishu-notes');
-    await tester.enterText(find.byType(TextField), '写了一半');
-    await tester.pump();
+    await write(tester, '写了一半');
 
-    list.complete();
-    await tester.pumpAndSettle();
+    await listArrives();
     expect(find.text('写了一半'), findsOneWidget);
 
     await leaveAndReturn(tester);
     expect(find.text('写了一半'), findsOneWidget);
     expect(server.pageFetches, 1);
+  });
+
+  testWidgets('页面还没取到，插件列表先加载出来：不多取一次', (tester) async {
+    final pageArrives = delay(tester, 'GET /plugins/feishu-notes/page');
+    await openApp(tester, location: '/plugin/feishu-notes');
+    expect(http.requests.map((r) => r.path), contains('/plugins')); // 列表已经送到了
+    expect(server.pageFetches, 1);
+
+    await pageArrives();
+    expect(find.text(_input), findsOneWidget);
+  });
+
+  testWidgets('页面已经是连上之后的，列表才跟上：不重新取，写了一半的字还在', (tester) async {
+    server.connection = 'needs_reauth';
+    await openApp(tester);
+    server.agree(); // 在网页上重新连接的，手机没切出去过
+    await openPluginPage(tester);
+    await write(tester, '写了一半');
+    await leaveAndReturn(tester);
+    expect(find.text('写了一半'), findsOneWidget);
   });
 
   testWidgets('在别处卸载了：不重新取', (tester) async {

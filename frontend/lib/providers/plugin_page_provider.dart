@@ -46,6 +46,13 @@ class PluginPageNotifier extends StateNotifier<PluginPageState> {
     }
   }
 
+  /// 账号已经连上了：页面还停在"去连接"的提示上（有打开详情页的按钮），或者上次没取到，就重新取。
+  /// 正常的页面不动，上面可能正写着字
+  void refreshConnectPrompt() {
+    final buttons = state.page?.blocks.whereType<ButtonsBlock>().expand((b) => b.buttons);
+    if (buttons == null || buttons.any((b) => b.action.id == 'app:open_detail')) load();
+  }
+
   /// 执行动作；busy 时直接返回 null；成功时返回 toast（可为 null）；失败时返回错误提示。
   /// 结果回来时已经离开这一页的，丢掉，返回 null
   Future<String?> runAction(PluginAction action, {String? text}) async {
@@ -74,10 +81,10 @@ class PluginPageNotifier extends StateNotifier<PluginPageState> {
 final pluginPageProvider =
     StateNotifierProvider.autoDispose.family<PluginPageNotifier, PluginPageState, String>((ref, pluginId) {
   final notifier = PluginPageNotifier(pluginId);
-  // 插件页可能一直留在详情页后面，在那边连接、断开之后要按新的状态重新取。两种情况不取：
-  // 列表刚加载出来（before 是 null），状态没有变；授权过期了，页面上可能正写着、或者正显示着没记下的那条笔记
+  // 插件页可能一直留在详情页后面，连上账号之后要更新。列表刚加载出来（before 是 null）不算变了。
+  // 授权过期、在别处断开了都不动：页面上可能正写着、或者正显示着没记下的那条笔记。在详情页断开的由那边更新
   ref.listen(pluginsProvider.select((s) => s.connectionOf(pluginId)), (before, now) {
-    if (before != null && now != null && now != PluginConnection.needsReauth) notifier.load();
+    if (before != null && now == PluginConnection.connected) notifier.refreshConnectPrompt();
   });
   return notifier;
 });
