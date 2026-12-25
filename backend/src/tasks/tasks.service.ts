@@ -182,7 +182,7 @@ export class TasksService {
   async setDailyTaskCompletion(taskId: string, userId: string, completed: boolean): Promise<Task> {
     const result = await this.taskRepo.update(
       { id: taskId, userId, level: 4, status: In([1, 2]) },
-      { status: completed ? 2 : 1 },
+      withTaskHistory({ status: completed ? 2 : 1 }),
     );
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
     if (!task) throw new NotFoundException(t('task.notFound'));
