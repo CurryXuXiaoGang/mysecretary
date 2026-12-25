@@ -140,6 +140,7 @@ export const MESSAGES = {
   },
   'plugin.feishuNotes.connectButton': { zh: '连接飞书', en: 'Connect Feishu' },
   'plugin.feishuNotes.openInFeishu': { zh: '在飞书打开', en: 'Open in Feishu' },
+  'plugin.feishuNotes.earlier': { zh: '更早', en: 'Earlier' },
   'plugin.feishuNotes.tableMissing': {
     zh: '笔记表找不到了，记下一条新笔记时会自动新建',
     en: 'The notes table is missing. It will be recreated next time you save a note.',
