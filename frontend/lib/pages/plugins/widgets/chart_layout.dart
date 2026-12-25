@@ -60,6 +60,32 @@ class ChartLayout {
     return Rect.fromLTRB(left, math.min(a, b), left + width, math.max(a, b));
   }
 
+  /// 手指落在哪一天。整条竖带都算那一天，不用点中线；折线上取最近的有数的那天；格子上还没到的日子是 null
+  DateTime? dayAt(Offset at) {
+    switch (chart.kind) {
+      case ChartKind.line:
+        double far(DateTime day) => (pointOf(_indexOf(day), 0).dx - at.dx).abs();
+        return chart.points.isEmpty ? null : chart.points.keys.reduce((a, b) => far(b) < far(a) ? b : a);
+      case ChartKind.bar:
+        return chart.dayAt(((at.dx - plot.left) / _slot).floor().clamp(0, chart.days - 1));
+      case ChartKind.month:
+        final index = Iterable<int>.generate(chart.days).where((i) => cellOf(i).inflate(cellGap / 2).contains(at)).firstOrNull;
+        return index == null ? null : chart.dayAt(index);
+    }
+  }
+
+  /// 那一天的提示指着哪里：点、柱子顶上（没记的在 0 那条线上）、格子上边
+  Offset anchorOf(DateTime day) {
+    final index = _indexOf(day);
+    return switch (chart.kind) {
+      ChartKind.line => pointOf(index, chart.points[day] ?? chart.ticks.first),
+      ChartKind.bar => barOf(index, chart.points[day] ?? 0).topCenter,
+      ChartKind.month => cellOf(index).topCenter,
+    };
+  }
+
+  int _indexOf(DateTime day) => day.difference(chart.from).inDays;
+
   /// 格子：一行一周；最后一周还没到的日子也有位置
   Rect cellOf(int index) {
     final step = (plot.width + cellGap) / 7;

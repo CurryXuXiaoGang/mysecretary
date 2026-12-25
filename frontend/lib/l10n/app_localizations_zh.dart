@@ -1152,6 +1152,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginOpenPlugin => '打开插件';
 
   @override
+  String get pluginChartEmpty => '没记';
+
+  @override
+  String get pluginChartDone => '做了';
+
+  @override
+  String get pluginChartNotDone => '没做';
+
+  @override
   String get linkOpenFailed => '打不开这个链接';
 
   @override

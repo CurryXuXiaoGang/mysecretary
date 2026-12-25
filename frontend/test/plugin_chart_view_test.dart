@@ -6,6 +6,7 @@ import 'package:mysecretary/pages/plugins/widgets/chart_layout.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/chart_fixtures.dart';
+import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
 Future<void> pumpChart(WidgetTester tester, ChartBlock chart, {ThemeData? theme, double width = 390, double textScale = 1, Locale locale = testZh}) async {
@@ -181,5 +182,194 @@ void main() {
         expect(tester.getSize(find.byType(PluginChartView)).width, 288);
       });
     }
+  });
+
+  group('点一天看那天的数', () {
+    final tip = find.byKey(const ValueKey('chart-tip'));
+    String said(WidgetTester tester) => tester.widgetList<Text>(find.descendant(of: tip, matching: find.byType(Text))).map((t) => t.textSpan?.toPlainText() ?? t.data).join();
+
+    /// 那一天在屏幕上的位置
+    Offset at(WidgetTester tester, Map<String, dynamic> json, String day, {double dy = 60}) {
+      final chart = chartOf(json);
+      final index = DateTime.parse('${day}T00:00:00Z').difference(chart.from).inDays;
+      final layout = ChartLayout(chart, tester.getSize(plot).width, const ChartLabels(left: 24, bottom: 20, top: 20));
+      final x = switch (chart.kind) {
+        ChartKind.line => layout.pointOf(index, chart.ticks.first).dx,
+        ChartKind.bar => layout.barOf(index, 0).center.dx,
+        ChartKind.month => layout.cellOf(index).center.dx,
+      };
+      return tester.getTopLeft(plot) + Offset(x, chart.kind == ChartKind.month ? layout.cellOf(index).center.dy : dy);
+    }
+
+    testWidgets('Scenario 点一天看那天的数：体重折线点 12 月 8 日；再点一次收起', (tester) async {
+      await pumpChart(tester, chartOf(weightJson));
+      expect(tip, findsNothing);
+      await tester.tapAt(at(tester, weightJson, '2026-12-08'));
+      await tester.pump();
+      expect(said(tester), '63.5 公斤  12-08');
+      bool upright(Symbol method, List<dynamic> args) => method == #drawLine && (args[0] as Offset).dx == (args[1] as Offset).dx;
+      expect(painted(tester), paints..something(upright), reason: '多一条竖线');
+      final picked = ChartLayout(chartOf(weightJson), tester.getSize(plot).width, const ChartLabels(left: 24, bottom: 20, top: 20)).pointOf(12, 63.5);
+      expect(tester.getRect(tip).bottom, lessThan(tester.getTopLeft(plot).dy + picked.dy - ChartLayout.dotRadius), reason: '提示在那个点上面，不压着它');
+      bool onPicked(Symbol method, List<dynamic> args) => method == #drawCircle && ((args[0] as Offset).dx - picked.dx).abs() < 5;
+      expect(painted(tester), paints..something(onPicked), reason: '圆点挪到那一天');
+      await tester.tapAt(at(tester, weightJson, '2026-12-08'));
+      await tester.pump();
+      expect(tip, findsNothing);
+    });
+
+    test('柱子：一天的竖带从左到右都算那一天，点到图边上算头尾那天', () {
+      final bars = ChartLayout(chartOf(waterJson), 358, const ChartLabels(left: 24, bottom: 20, top: 20));
+      final band = bars.plot.width / 14;
+      String dayAt(double x) => bars.dayAt(Offset(x, 60))!.toIso8601String().substring(5, 10);
+      expect([dayAt(24 + band * 4.05), dayAt(24 + band * 4.95)], ['12-16', '12-16']);
+      expect([dayAt(0), dayAt(358)], ['12-12', '12-25']);
+    });
+
+    testWidgets('折线上没记的那天：显示离它最近、有数的那天', (tester) async {
+      await pumpChart(tester, chartOf(weightJson));
+      await tester.tapAt(at(tester, weightJson, '2026-12-25'));
+      await tester.pump();
+      expect(said(tester), '62.4 公斤  12-24');
+    });
+
+    testWidgets('Scenario 点没记的那天：柱子图上空着的 12 月 20 日写没记', (tester) async {
+      await pumpChart(tester, chartOf(waterJson));
+      await tester.tapAt(at(tester, waterJson, '2026-12-20'));
+      await tester.pump();
+      expect(said(tester), '没记  12-20');
+      await tester.tapAt(at(tester, waterJson, '2026-12-16'));
+      await tester.pump();
+      expect(said(tester), '8 杯  12-16');
+      final bars = ChartLayout(chartOf(waterJson), tester.getSize(plot).width, const ChartLabels(left: 24, bottom: 20, top: 20));
+      expect(tester.getRect(tip).bottom, lessThan(tester.getTopLeft(plot).dy + bars.barOf(4, 8).top), reason: '提示在柱子上面，不压着它');
+      final faded = <double>[];
+      expect(painted(tester), paints..everything((method, args) {
+        if (method == #drawRRect && (args[1] as Paint).color.a < 1) faded.add((args[0] as RRect).center.dx);
+        return true;
+      }));
+      expect(faded, [closeTo(bars.barOf(4, 8).center.dx, bars.plot.width / 14 / 2)], reason: '只有选中的那根变淡');
+    });
+
+    testWidgets('格子：做了、没做、没记分得清；还没到的日子点了没反应', (tester) async {
+      await pumpChart(tester, chartOf(checkinJson));
+      for (final (day, words) in [('2026-12-24', '做了'), ('2026-12-23', '没做'), ('2026-12-20', '没记')]) {
+        await tester.tapAt(at(tester, checkinJson, day));
+        await tester.pump();
+        expect(said(tester), '$words  ${day.substring(5)}');
+      }
+      await tester.tapAt(at(tester, checkinJson, '2026-12-26'));
+      await tester.pump();
+      expect(said(tester), '没记  12-20', reason: '还是刚才点的那天');
+    });
+
+    testWidgets('Scenario 卡片里的图过几天再看：哪天算没到看图的最后一天，不看手机今天几号', (tester) async {
+      final old = {...checkinJson, 'from': '2020-11-23', 'to': '2020-12-25', 'points': [{'day': '2020-12-24', 'value': 1}]};
+      await pumpChart(tester, chartOf(old));
+      await tester.tapAt(at(tester, old, '2020-12-26'));
+      await tester.pump();
+      expect(tip, findsNothing);
+    });
+
+    testWidgets('按住横着滑，一天一天跟着变；松手后还留着', (tester) async {
+      await pumpChart(tester, chartOf(waterJson));
+      final finger = await tester.startGesture(at(tester, waterJson, '2026-12-14'));
+      await finger.moveTo(at(tester, waterJson, '2026-12-16'));
+      await tester.pump();
+      expect(said(tester), '8 杯  12-16');
+      await finger.moveTo(at(tester, waterJson, '2026-12-24'));
+      await finger.up();
+      await tester.pump();
+      expect(said(tester), '8 杯  12-24');
+    });
+
+    testWidgets('手指在图上竖着滑，照样能滚动页面', (tester) async {
+      await pumpChart(tester, chartOf(waterJson));
+      tester.view.physicalSize = const Size(390, 200);
+      await tester.pump();
+      await tester.dragFrom(at(tester, waterJson, '2026-12-16'), const Offset(0, -60));
+      await tester.pump();
+      expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels, greaterThan(20));
+      expect(tip, findsNothing);
+    });
+
+    for (final (name, json, first, last) in [
+      ('折线', weightJson, '2026-11-26', '2026-12-24'), ('柱子', waterJson, '2026-12-12', '2026-12-25'), ('格子', checkinJson, '2026-11-23', '2026-11-29'),
+    ]) {
+      testWidgets('$name：点最左、最右那天，提示都不出图的边', (tester) async {
+        await pumpChart(tester, chartOf(json), width: 320);
+        for (final day in [first, last]) {
+          await tester.tapAt(at(tester, json, day));
+          await tester.pump();
+          final (box, inside) = (tester.getRect(plot), tester.getRect(tip));
+          expect(inside.left, greaterThanOrEqualTo(box.left - 0.01), reason: day);
+          expect(inside.right, lessThanOrEqualTo(box.right + 0.01), reason: day);
+        }
+      });
+    }
+
+    testWidgets('选了一天、换成深色，图都会重画', (tester) async {
+      CustomPainter painter() => tester.widget<CustomPaint>(find.descendant(of: plot, matching: find.byType(CustomPaint)).first).painter!;
+      final chart = chartOf(waterJson);
+      await pumpChart(tester, chart);
+      final before = painter();
+      await tester.tapAt(at(tester, waterJson, '2026-12-16'));
+      await tester.pump();
+      final picked = painter();
+      expect(picked.shouldRepaint(before), isTrue);
+      await pumpChart(tester, chart, theme: AppTheme.dark);
+      await tester.pumpAndSettle();
+      expect(painter().shouldRepaint(picked), isTrue);
+    });
+
+    testWidgets('点图外面，提示就收起', (tester) async {
+      await pumpChart(tester, chartOf(waterJson));
+      await tester.tapAt(at(tester, waterJson, '2026-12-16'));
+      await tester.pump();
+      expect(tip, findsOneWidget);
+      await tester.tapAt(const Offset(200, 700));
+      await tester.pump();
+      expect(tip, findsNothing);
+    });
+
+    testWidgets('换了一张图，提示就收起', (tester) async {
+      await pumpChart(tester, chartOf(waterJson));
+      await tester.tapAt(at(tester, waterJson, '2026-12-16'));
+      await tester.pump();
+      expect(tip, findsOneWidget);
+      await pumpChart(tester, chartOf({...waterJson, 'to': '2026-12-26'}));
+      expect(tip, findsNothing);
+    });
+  });
+
+  group('复制和读屏', () {
+    testWidgets('Scenario 长按图复制：图上面的文字，各占一行', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpChart(tester, chartOf(weightJson));
+      await tester.longPress(plot);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('复制'));
+      await tester.pumpAndSettle();
+      expect(clipboard.text, '62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
+      await tester.pump(const Duration(seconds: 2));
+    });
+
+    testWidgets('读屏念得到图上面的文字和每天的数，不念刻度', (tester) async {
+      await pumpChart(tester, chartOf({...checkinJson, 'title': '完成'}));
+      final label = tester.getSemantics(find.byType(PluginChartView)).label;
+      expect(label, startsWith('完成\n1 天连续\n最近 5 周做了 24 天\n11-23 做了'));
+      expect(label, contains('12-23 没做'));
+      await pumpChart(tester, chartOf(weightJson));
+      final line = tester.getSemantics(find.byType(PluginChartView)).label;
+      expect(line, contains('12-08 63.5 公斤'));
+      expect(line, isNot(contains('65')));
+    });
+
+    testWidgets('英文界面', (tester) async {
+      await pumpChart(tester, chartOf(checkinJson), locale: testEn);
+      await tester.tapAt(tester.getTopLeft(plot) + const Offset(20, 40));
+      await tester.pump();
+      expect(find.text('Done  11-23', findRichText: true), findsOneWidget);
+    });
   });
 }
