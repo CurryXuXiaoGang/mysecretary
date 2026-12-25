@@ -28,6 +28,11 @@ while IFS= read -r path; do
       deploy_scripts=true
       ;;
     deploy/*) deploy_scripts=true ;;
+    # backend/src/users/avatar-ids.spec.ts 读这个文件比对头像编号
+    frontend/lib/widgets/avatar_widget.dart)
+      backend=true
+      frontend=true
+      ;;
     frontend/*) frontend=true ;;
     web/*) web=true ;;
   esac

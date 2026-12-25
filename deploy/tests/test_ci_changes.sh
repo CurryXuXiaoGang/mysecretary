@@ -121,4 +121,12 @@ test_backend_only_change_skips_web() {
   assert_out_contains "网页组跳过" "web=false"
 }
 
+test_avatar_list_runs_backend_too() {
+  changes_for frontend/lib/widgets/avatar_widget.dart
+  assert_rc "成功" 0
+  assert_out_contains "后端组要跑（avatar-ids.spec.ts 读这个文件）" "backend=true"
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+}
+
 run_tests
