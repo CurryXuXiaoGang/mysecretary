@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/l10n_ext.dart';
+import '../services/copy_hint.dart';
 import '../theme/app_theme.dart';
 
 /// 把文字放进剪贴板，并弹出约 1.5 秒的「已复制」；连续复制时先收掉上一条
@@ -71,6 +73,8 @@ class CopyOnLongPress extends StatelessWidget {
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
     await HapticFeedback.selectionClick();
     if (!context.mounted) return;
+    // 用户自己发现了长按复制，就不用再提示「长按可以复制」了
+    unawaited(markCopyHintDone());
     final picked = await showMenu<bool>(
       context: context,
       position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
