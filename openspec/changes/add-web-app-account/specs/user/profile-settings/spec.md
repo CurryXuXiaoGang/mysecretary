@@ -151,6 +151,8 @@ App SHALL 在「我的」页顶部显示用户自己的头像，点击后以每�
 | `language` | 字符串，只能是 `zh` 或 `en` | `zh` |
 | `nickname` | 字符串，须符合昵称规则 | 无（注册时填写） |
 | `assistantName` | 字符串，须符合昵称规则 | 空（使用默认名） |
+| `assistantAvatar` | 字符串，只能是预置秘书头像的编号 | 空（默认头像） |
+| `userAvatar` | 字符串，只能是预置用户头像的编号 | 空（默认头像） |
 
 `language` 传入 `zh` 和 `en` 之外的值时 SHALL 返回 HTTP 400，且不修改任何字段。`nickname` 或 `assistantName` 不符合「昵称和秘书名字的规则」时 SHALL 返回 HTTP 400，且不修改任何字段（包括同一个请求里的其他字段）；`nickname` 传 `null` 同样 SHALL 返回 HTTP 400，昵称只能改成新的合格值，不能被清空。更新成功后 SHALL 返回 `{ success: true, user: <更新后的用户资料> }`，其中 `user` 的字段与 `GET /users/me` 的响应一致。
 

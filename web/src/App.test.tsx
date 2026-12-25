@@ -92,7 +92,7 @@ describe('App', () => {
   });
   it('测试账户续期被拒：本页回到自己账户的主页', async () => {
     tokens.save(jwt('u1'), 'r');
-    tokens.enterTest(jwt('t1'), 'tr');
+    tokens.enterTest(jwt('t1'), 'tr', 'u1');
     localStorage.setItem('terms:u1', 'v2');
     localStorage.setItem('terms:t1', 'v2');
     const base = fetchMock.getMockImplementation()!;
@@ -119,5 +119,30 @@ describe('App', () => {
     // u2 在本浏览器没确认过协议
     await waitFor(() => expect(path()).toBe('/legal/reconfirm'));
     expect(calls('/api/users/me')).toHaveLength(2);
+  });
+  it('换账号的重读还没回来就换回原账号：不会一直停在加载中', async () => {
+    tokens.save(jwt('u1'), 'r');
+    localStorage.setItem('terms:u1', 'v2');
+    open('/');
+    await waitFor(() => expect(calls('/api/legal/version')).toHaveLength(1));
+    await act(async () => {});
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string) =>
+      url === '/api/users/me' && localStorage.getItem('access') === jwt('u2') ? new Promise(() => {}) : base(url));
+    await otherTab(() => tokens.save(jwt('u2'), 's'));
+    expect(screen.queryByText('加载中…')).not.toBeNull();
+    await otherTab(() => tokens.save(jwt('u1'), 'r'));
+    await waitFor(() => expect(screen.queryByText('加载中…')).toBeNull());
+    expect(calls('/api/users/me')).toHaveLength(3);
+  });
+  it('别的标签页换了账号：本页回主页', async () => {
+    tokens.save(jwt('u1'), 'r');
+    localStorage.setItem('terms:u1', 'v2');
+    localStorage.setItem('terms:u2', 'v2');
+    open('/task/123');
+    await waitFor(() => expect(calls('/api/legal/version')).toHaveLength(1));
+    await act(async () => {});
+    await otherTab(() => tokens.save(jwt('u2'), 's'));
+    await waitFor(() => expect(path()).toBe('/'));
   });
 });

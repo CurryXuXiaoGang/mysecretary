@@ -43,6 +43,7 @@ export function App() {
     });
   }, [signedIn, signedOut]);
   const reload = useCallback(() => {
+    userId.current = null; // 重读期间又换回原账号时，storage 事件不能当作没变
     setUser(undefined); // 先卸掉原账号的页面
     setError('');
     restore();
@@ -65,11 +66,12 @@ export function App() {
       if (e.key !== null && e.key !== 'access') return;
       if (!tokens.has()) return signedOut();
       if (userId.current !== null && tokenSubject() === userId.current) return;
+      if (userId.current !== null) navigate('/'); // 原账号的任务详情等地址对新账号没有意义
       reload();
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [reload, signedOut]);
+  }, [navigate, reload, signedOut]);
 
   const logout = () => {
     void api('/auth/logout', 'POST').catch(() => {});
