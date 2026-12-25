@@ -122,7 +122,7 @@ beforeEach(() => {
   shelf = { u1: [news({ installed: true }), notes(), plan()], u2: [news()], t1: [] };
   intercept = () => undefined;
   fetchMock.mockReset();
-  vi.mocked(leave).mockReset();
+  vi.mocked(leave).mockReset().mockReturnValue(new Promise(() => {})); // 走成了：这一页不会再收到什么
   server();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -221,6 +221,13 @@ describe('插件列表', () => {
     expect(screen.getByText('每日AI新闻')).toBeTruthy();
     expect(screen.queryByText('网络连接失败，请检查网络后重试')).toBeNull();
   });
+  it('取回失败后账户已经在别处换掉、还没收到通知：重试不拿另一个账户的令牌来取', async () => {
+    intercept = (url) => (url === '/api/plugins' ? offline() : undefined);
+    await open('/plugins');
+    tokens.save(jwt('u2'), 's');
+    await click(button('重试'));
+    expect(calls('/api/plugins')).toHaveLength(1);
+  });
   it('换了账户，上一个账户晚到的列表不显示', async () => {
     const slow = defer();
     intercept = (url, _, sub) => (url === '/api/plugins' && sub() === 'u1' ? slow.promise : undefined);
@@ -276,6 +283,15 @@ describe('读不出来的自建插件', () => {
     await click(button(/背单词/));
     await click(inDialog('删除'));
     expect(writes()).toEqual(['DELETE /api/plugins/mine/u-8']);
+    expect(screen.queryByText('背单词')).toBeNull();
+    expect(screen.getByText('每日AI新闻')).toBeTruthy();
+  });
+  it('已经在手机上删掉了：在这里删除后这一行也不在了', async () => {
+    shelf.u1 = [news({ installed: true }), broken()];
+    await open('/plugins');
+    shelf.u1 = [news({ installed: true })];
+    await click(button(/背单词/));
+    await click(inDialog('删除'));
     expect(screen.queryByText('背单词')).toBeNull();
     expect(screen.getByText('每日AI新闻')).toBeTruthy();
   });
@@ -525,6 +541,14 @@ describe('连接第三方账号', () => {
     await click(button(connect));
     expect(screen.queryByRole('alert')).toBeNull();
   });
+  it('没成功回来、第一次取详情又失败：重试成功后仍说明授权为什么没成', async () => {
+    intercept = (url) => (url === '/api/plugins/feishu-notes' ? offline() : undefined);
+    await open('/plugins/feishu-notes?connect=denied');
+    expect(screen.queryByText('你在飞书里取消了授权')).toBeNull(); // 还不知道是哪家
+    intercept = () => undefined;
+    await click(button('重试'));
+    expect(alert()).toBe('你在飞书里取消了授权');
+  });
   it('没成功回来后改做别的，上一次授权的提示也清掉', async () => {
     shelf.u1 = [notes({ installed: true })];
     await open('/plugins/feishu-notes?connect=denied');
@@ -571,6 +595,28 @@ describe('连接第三方账号', () => {
     expect(screen.getByText('未连接')).toBeTruthy();
     expect(button(connect)).toBeTruthy();
     expect(button('卸载')).toBeTruthy();
+  });
+  it.each([['断开连接', '断开连接'], ['卸载', '卸载']])('%s成功但重取失败：不再写着已连接；重试后是未连接', async (name, confirm) => {
+    shelf.u1 = [notes({ installed: true, connection: 'connected' })];
+    await open('/plugins/feishu-notes');
+    intercept = (url, method) => (method === 'GET' && url === '/api/plugins/feishu-notes' ? offline() : undefined);
+    await click(button(name));
+    await click(inDialog(confirm));
+    expect(screen.getByRole('alert').textContent).toContain(NETWORK);
+    expect(screen.queryByText('已连接飞书')).toBeNull();
+    intercept = () => undefined;
+    await click(button('重试'));
+    expect(screen.getByText('未连接')).toBeTruthy();
+  });
+  it('断开失败：还连着，仍写着已连接', async () => {
+    shelf.u1 = [notes({ installed: true, connection: 'connected' })];
+    await open('/plugins/feishu-notes');
+    intercept = () => offline();
+    await click(button('断开连接'));
+    await click(inDialog('断开连接'));
+    expect(screen.getByRole('alert').textContent).toContain(NETWORK);
+    expect(screen.getByText('已连接飞书')).toBeTruthy();
+    expect(button('断开连接').disabled).toBe(false);
   });
   it('测试账户清空后没装但还连着：显示「安装」，装上直接能用，不再去授权', async () => {
     signIn('t1');
@@ -619,6 +665,14 @@ describe('自建插件的详情', () => {
     expect(screen.queryByText('喝水')).toBeNull();
     await browserBack();
     expect(path()).toBe('/plugins');
+  });
+  it.each(['删除', '卸载'])('已经在手机上删掉了，在这里点「%s」：说明不存在，不再留着它和按钮', async (name) => {
+    await open('/plugins/u-7');
+    shelf.u1 = [news()];
+    await click(button(name));
+    await click(inDialog(name));
+    expect(screen.getByText('插件不存在')).toBeTruthy();
+    for (const other of ['删除', '卸载']) noButton(other);
   });
   it('删除失败：说明原因，留在详情，可以再点', async () => {
     intercept = (url) => (url === removeUrl ? offline() : undefined);
@@ -669,6 +723,64 @@ describe('请求没回来时', () => {
     expect(calls(startUrl, 'POST')).toHaveLength(0);
     expect(calls(detailUrl)).toHaveLength(reads);
     expect(path()).toBe('/plugins');
+  });
+  it.each([['安装', 'POST'], ['卸载', 'DELETE']])('点了%s就离开：结果回来后不再重取', async (name, method) => {
+    shelf.u1 = [news({ installed: name === '卸载' })];
+    const slow = hold('/api/plugins/ai-news/installation', method);
+    await open('/plugins/ai-news');
+    await click(button(name));
+    if (name === '卸载') await click(inDialog(name));
+    await click(button('返回'));
+    const reads = calls('/api/plugins/ai-news').length;
+    await settle(slow, json({}));
+    expect(calls('/api/plugins/ai-news')).toHaveLength(reads);
+  });
+  it('第三方的页面没打开（加载被停下）：按钮重新可用，能再点', async () => {
+    let stay!: () => void;
+    vi.mocked(leave).mockReturnValueOnce(new Promise<void>((r) => { stay = r; }));
+    await open('/plugins/feishu-notes');
+    await click(button(connect));
+    expect(button(connect).disabled).toBe(true);
+    await act(async () => stay());
+    expect(button(connect).disabled).toBe(false);
+    await click(button(connect));
+    expect(leave).toHaveBeenCalledTimes(2);
+  });
+  describe('离开时停不停加载', () => {
+    const stop = vi.fn();
+    beforeEach(() => { stop.mockReset(); vi.stubGlobal('stop', stop); });
+    it('第三方的页面还在加载：停下它，不会看到列表后又被带走', async () => {
+      const at: (string | null)[] = [];
+      stop.mockImplementation(() => { at.push(path()); });
+      await open('/plugins/feishu-notes');
+      await click(button(connect));
+      expect(at).toEqual([]);
+      await click(button('返回'));
+      expect(at).toEqual(['/plugins/feishu-notes']); // 换了地址再停就晚了：浏览器照样把人带走
+      expect(path()).toBe('/plugins');
+    });
+    it.each([
+      ['从没去过', async () => {}],
+      ['已经知道没走成', async () => { vi.mocked(leave).mockResolvedValueOnce(); await click(button(connect)); }],
+      ['去了又按后退回来', async () => { await click(button(connect)); await pageshow(true); }],
+    ])('%s：不停，免得掐断聊天里正在输出的回复', async (_, before) => {
+      await open('/plugins/feishu-notes');
+      await before();
+      await click(button('返回'));
+      expect(path()).toBe('/plugins');
+      expect(stop).not.toHaveBeenCalled();
+    });
+    it.each([
+      ['加载时在别处换了账户', async () => {}],
+      ['去了、换了账户、又按后退回来', async () => { swapTokens('u2'); await pageshow(true); }],
+    ])('%s：不停，免得掐断新账户正在取的资料', async (_, before) => {
+      await open('/plugins/feishu-notes');
+      await click(button(connect));
+      await before();
+      await switchAccount('u2');
+      expect(path()).toBe('/');
+      expect(stop).not.toHaveBeenCalled();
+    });
   });
   it('授权地址回来时已经离开：不跳去第三方', async () => {
     const slow = hold(startUrl);

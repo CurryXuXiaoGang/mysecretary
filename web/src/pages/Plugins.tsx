@@ -27,12 +27,13 @@ export function Plugins({ user }: { user: User }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [mine, reload]);
 
+  // 失败也重取：可能已经在手机上删掉了
   const remove = (id: string) => run(async (live) => {
     setAsking(null);
     setTarget(id);
     await api(`/plugins/mine/${encodeURIComponent(id)}`, 'DELETE');
     if (live()) await reload();
-  });
+  }, reload);
   const chevron = <span className="weak" aria-hidden>›</span>;
   const row = (p: PluginSummary) => {
     const detail = `/plugins/${encodeURIComponent(p.id)}`;
@@ -79,7 +80,7 @@ export function Plugins({ user }: { user: User }) {
       <div className="plugins">
         {/* 这里不知道是哪家服务，说不出更具体的原因 */}
         {connect !== null && <p className="error" role="alert">{t(connect === 'linkExpired' ? 'connectExpired' : 'errorGeneric')}</p>}
-        {error && <p className="error">{error} <button onClick={() => void reload()}>{t('retry')}</button></p>}
+        {error && <p className="error">{error} <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button></p>}
         {!data && !error && <p className="weak">{t('loading')}</p>}
         {data && group(t('pluginsInstalled'), data.filter((p) => p.installed))}
         {rest.length > 0 && group(t('pluginsNotInstalled'), rest)}

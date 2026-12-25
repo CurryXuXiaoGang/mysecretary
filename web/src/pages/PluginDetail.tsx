@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLoad } from '../calendar/useLoad';
@@ -31,6 +31,8 @@ function Detail({ id, user }: { id: string; user: User }) {
   const { busy, error: failure, run, reset, mine } = useAction(user.id);
   const [connect, setConnect] = useConnectResult();
   const [asking, setAsking] = useState<'uninstall' | 'disconnect' | 'remove' | null>(null);
+  const [outdated, setOutdated] = useState<Info>(); // 断开或卸载已经成功、还没重取到新的那份
+  const leaving = useRef(false); // 第三方的页面正在加载
   const navigate = useNavigate();
   const { state } = useLocation(); // 列表是从哪个入口进来的，带回去
   // 接口下的 builder、daily-cards 这些固定地址返回的不是插件
@@ -39,11 +41,13 @@ function Detail({ id, user }: { id: string; user: User }) {
   const service = plugin?.serviceName ?? '';
   const refusal = plugin?.needsAccount ? refusals.get(connect) : undefined;
   const toConnect = plugin?.needsAccount && plugin.connection !== 'connected';
+  const statusKnown = !(error && plugin === outdated); // 重取也失败时，上面的连接状态是旧的，不能再写
 
   // 在第三方的页面按后退回来时，浏览器可能原样恢复这一页：按钮还停在不可用，连接状态也可能变了
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted || !mine()) return;
+      leaving.current = false;
       reset();
       void reload();
     };
@@ -56,30 +60,40 @@ function Detail({ id, user }: { id: string; user: User }) {
     setConnect(null);
     return run(job, onFailure);
   };
-  const change = (method: string, what: string) => act(async (live) => {
+  // 失败也重取：可能已经在手机上装过、卸载过，或者整个删掉了
+  const change = (method: 'POST' | 'DELETE', what: string) => act(async (live) => {
     await api(`${path}/${what}`, method);
-    if (live()) await reload();
-  });
-  // 失败也重取：安装可能刚成功，也可能在别处被卸载了
+    if (!live()) return;
+    if (method === 'DELETE') setOutdated(plugin); // 断开和卸载都会删掉连接
+    await reload();
+  }, reload);
   const authorize = () => act(async (live) => {
     if (!plugin?.installed) await api(`${path}/installation`, 'POST');
     if (!live()) return;
     const { authorizeUrl } = await api<{ authorizeUrl: string }>(`${path}/connection/start`, 'POST', { client: 'web' });
     if (!live()) return;
     if (!isHttps(authorizeUrl)) throw new Error(t('linkOpenFailed'));
-    leave(authorizeUrl);
-    return true;
+    leaving.current = true;
+    await leave(authorizeUrl); // 走成了就等不到
+    if (live()) leaving.current = false;
   }, reload);
   const remove = () => act(async (live) => {
     await api(`/plugins/mine/${encodeURIComponent(id)}`, 'DELETE');
     if (!live()) return;
     navigate('/plugins', { replace: true, state }); // 换掉这条历史：后退时不会回到已经删掉的插件
     return true;
-  });
-  const retry = <button disabled={busy} onClick={() => void act(() => reload())}>{t('retry')}</button>;
+  }, reload);
+  // 第三方的页面还在加载时点返回，就是不去了。要在换地址之前停下加载：换了再停就晚了，看到列表以后又会被带走。
+  // 别的时候不能停：聊天里正在输出的回复也会被掐断。浏览器自己的后退不用管，它会取消加载
+  const back = () => {
+    if (leaving.current) window.stop();
+    navigate('/plugins', { state });
+  };
+  // 不经过 act：授权没成功的原因可能还没机会显示
+  const retry = <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button>;
   return (
     <div className="page">
-      <PageHeader title={plugin?.name ?? t('pluginsTitle')} onBack={() => navigate('/plugins', { state })} />
+      <PageHeader title={plugin?.name ?? t('pluginsTitle')} onBack={back} />
       <div className="plugins">
         {missing && <p>{t('pluginNotFound')}</p>}
         {!plugin && !missing && (error ? <p className="error">{error} {retry}</p> : <p className="weak">{t('loading')}</p>)}
@@ -92,7 +106,7 @@ function Detail({ id, user }: { id: string; user: User }) {
                 <b>{plugin.name}</b>
                 <PluginTags plugin={plugin} />
                 <span className="intro">{plugin.intro}</span>
-                {plugin.needsAccount && <PluginStatus plugin={plugin} named />}
+                {plugin.needsAccount && statusKnown && <PluginStatus plugin={plugin} named />}
               </div>
             </div>
             <p className="notes">{plugin.description}</p>
@@ -103,7 +117,7 @@ function Detail({ id, user }: { id: string; user: User }) {
             <h3>{t('pluginCannotDo')}</h3>
             <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
             <div className="ops">
-              {plugin.connection === 'needs_reauth' && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
+              {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
               {(failure || error) && <p className="error" role="alert">{failure || error}{error && <> {retry}</>}</p>}
               {toConnect && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
               {!toConnect && !plugin.installed &&
