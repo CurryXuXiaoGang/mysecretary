@@ -141,6 +141,46 @@ describe('当天任务', () => {
     expect(screen.getByText('服务器开小差了')).toBeTruthy();
   });
 
+  describe('双击', () => {
+    // 浏览器给的 detail 是同一处连点的第几下；用键盘按的是 0
+    const tap = async (el: Element, detail: number) => { await act(async () => { fireEvent.click(el, { detail }); }); };
+    const deleted = () => calls('DELETE', '/tasks/').map((c) => c[0]);
+    beforeEach(() => {
+      tasks = ['第一条', '第二条', '第三条'].map((title, i) => task({ id: String(i + 1), title }));
+      override = (url, init) => {
+        if (init.method === 'DELETE') tasks = tasks.filter((x) => !url.endsWith(`/${x.id}`));
+        return undefined;
+      };
+    });
+    const first = () => screen.getAllByRole('button', { name: '删除' })[0];
+
+    it('双击第一条的「删除」：只删这一条，顶上来的那条还在；过一会儿再点、用键盘按都照常删', async () => {
+      await show();
+      await tap(first(), 1);
+      expect(screen.queryByText('第一条')).toBeNull();
+      await tap(first(), 2); // 下一条已经顶到了鼠标下面
+      expect(deleted()).toEqual(['/api/tasks/1']);
+      expect(screen.getByText('第二条')).toBeTruthy();
+      expect(screen.getByText('第三条')).toBeTruthy();
+      await tap(first(), 1);
+      await tap(first(), 0);
+      expect(deleted()).toEqual(['/api/tasks/1', '/api/tasks/2', '/api/tasks/3']);
+    });
+    it('勾选框不一样：第二下照旧把第一下取消', async () => {
+      tasks = [task()];
+      override = (_, init) => {
+        if (init.method === 'PATCH') tasks = [task({ status: JSON.parse(init.body as string).completed ? 2 : 1 })];
+        return undefined;
+      };
+      await show();
+      await tap(box(), 1);
+      expect(box().checked).toBe(true);
+      await tap(box(), 2);
+      expect(box().checked).toBe(false);
+      expect(calls('PATCH', '/completion').map((c) => JSON.parse(c[1].body))).toEqual([{ completed: true }, { completed: false }]);
+    });
+  });
+
   it('任务已经不在时保持删除', async () => {
     override = (url, init) => {
       if (init.method === 'DELETE') return json({ message: '任务不存在', code: 'task_not_found' }, 404);

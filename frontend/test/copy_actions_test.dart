@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,6 +100,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('复制'), findsNothing);
+    expect(clipboard.text, isNull);
+    expect(find.text('已复制'), findsNothing);
+  });
+
+  testWidgets('菜单开着时整页已经不在了：点「复制」什么也不做', (tester) async {
+    final clipboard = mockClipboard();
+    await tester.pumpWidget(testMaterialApp(theme: AppTheme.light, home: const Scaffold(body: Text('上一页'))));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    final page = MaterialPageRoute<void>(
+      builder: (_) => const Scaffold(
+        body: Center(child: CopyOnLongPress(text: '要复制的文字', child: SizedBox(width: 200, height: 60, child: Text('气泡内容')))),
+      ),
+    );
+    unawaited(navigator.push(page));
+    await tester.pumpAndSettle();
+    await _longPress(tester);
+    navigator.removeRoute(page);
+    await tester.pumpAndSettle();
+    expect(find.text('上一页'), findsOneWidget);
+
+    await tester.tap(find.text('复制'));
+    await tester.pumpAndSettle();
     expect(clipboard.text, isNull);
     expect(find.text('已复制'), findsNothing);
   });

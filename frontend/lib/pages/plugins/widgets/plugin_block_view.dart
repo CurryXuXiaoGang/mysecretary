@@ -335,10 +335,11 @@ class _InputBlockViewState extends State<_InputBlockView> {
     super.dispose();
   }
 
+  bool get _canSubmit => !widget.busy && _ctrl.text.trim().isNotEmpty;
+
   void _submit() {
-    if (widget.busy) return;
-    final text = _ctrl.text;
-    widget.onAction(widget.action, text: text.isEmpty ? null : text);
+    if (!_canSubmit) return;
+    widget.onAction(widget.action, text: _ctrl.text);
   }
 
   @override
@@ -353,11 +354,12 @@ class _InputBlockViewState extends State<_InputBlockView> {
             enabled: !widget.busy,
             maxLines: widget.multiline ? null : 1,
             decoration: InputDecoration(hintText: widget.placeholder),
+            onChanged: (_) => setState(() {}),
             onSubmitted: widget.multiline ? null : (_) => _submit(),
           ),
           const SizedBox(height: 8),
           FilledButton(
-            onPressed: widget.busy ? null : _submit,
+            onPressed: _canSubmit ? _submit : null,
             child: Text(widget.submitLabel),
           ),
         ],

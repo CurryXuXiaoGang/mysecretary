@@ -118,12 +118,15 @@
 
 网页版（`web/`）沿用第 2 节令牌，用原生 CSS 变量实现（`web/src/theme.css`，只定义用到的角色），深浅色跟随系统。
 
-- **主页 `/`**：顶栏是秘书头像和秘书名、右侧昵称（点击进设置页）；聊天里两边气泡带头像。视口宽度不小于 900 像素时左日历（月历加当天任务）右聊天；更窄时分「聊天」「日历」两个标签（`web/src/pages/Home.tsx`）。
+- **主页 `/`**：顶栏是秘书头像和秘书名、右侧「插件」和昵称（点击进设置页）；聊天里两边气泡带头像。视口宽度不小于 900 像素时左日历（月历加当天任务）右聊天；更窄时分「聊天」「日历」两个标签（`web/src/pages/Home.tsx`）。
 - **内嵌聊天**：宽屏主页的聊天带选中日期的页面上下文；任务详情页 `/task/:id` 下方是带任务编号的聊天框。窄屏的日历标签下没有聊天框。
 - **删除日级任务**：当天任务行和详情页顶栏各有「删除」按钮，没有左滑手势。
 - **账号页面**：`/settings`（设置，退出在这里）、`/onboarding`（注册后的两步引导：问候时间、睡眠和工作时段）、`/feedback`、`/about`（`web/src/pages/`）。预置头像和手机端是同一套（`web/src/avatar.tsx`）。
 - **测试模式**：登录后的页面顶部有常驻横条，带「切回我的账户」（`web/src/TestBanner.tsx`）。
-- **复制**：消息、插件卡片和任务备注旁有复制按钮（`web/src/copy.tsx`）。
+- **复制**：消息、插件卡片、插件页的文字和提示条、任务备注旁有复制按钮（`web/src/copy.tsx`）；标明能复制的文字下方一直显示「复制」。
+- **插件**：入口是主页顶栏和设置页的「插件」。`/plugins` 是列表，分「已安装」和「还没安装」，已安装的点开进插件页、「管理」进详情；`/plugins/<编号>` 是详情，装卸、连接和断开账号、删除自建插件，操作按钮在「数据存在哪」「它会」「它碰不到」之后；`/plugin/<编号>` 是插件页，没安装时转到详情页（`web/src/pages/`）。授权在当前标签页打开第三方页面。没有新建和修改自建插件。
+- **插件卡片**：聊天气泡里显示插件名、内容和「打开插件」，和插件页用同一套积木组件（`web/src/plugins/PluginCard.tsx`、`Blocks.tsx`）。
+- **每日卡片**：打开主页时在问候之后显示，每个浏览器每个账户每天一次，记在 `localStorage` 的 `dailyCards:<用户编号>`（`web/src/plugins/daily.ts`）。
 - **其他页面**：`/login`、`/register`、`/forgot-password`（右上角切换语言）、`/legal/terms`、`/legal/privacy`（沙盒 iframe 展示）、`/legal/reconfirm`。
 
 ## 4. 聊天界面约定
@@ -149,7 +152,7 @@
 规格见 `user/copy-text`。复制只做整块，不做选中其中一段。
 
 - **长按弹菜单**：长按聊天气泡、插件卡片、插件页的文字块和提示条，在手指按下的位置附近弹出一个只有「复制」一项的小菜单（`frontend/lib/widgets/copy_actions.dart` 的 `CopyOnLongPress`，长按时有一次轻触觉反馈）。菜单底色 `card`、1px `border` 边框、圆角 `md`、elevation 0、无阴影，图标 `Icons.content_copy_outlined`（18px、`textSecondary`），文字 `AppText.body`、`textPrimary`；点菜单以外只收起菜单，不复制。
-- **AI 写好的内容直接看得见「复制」**：`text` 积木带 `copyable` 时（自建插件里 AI 写的内容），除了能长按，文字下面还有一个「复制」（同一个文件的 `CopyTextLink`，`AppText.captionStrong`、`primary`，点击区域不小于 40×40，读屏时是单独一个按钮），点一下复制整段。规格见 `plugin/page`「页面说明书的格式」。
+- **AI 写好的内容直接看得见「复制」**：`text` 积木带 `copyable` 时（自建插件里 AI 写的内容，以及飞书笔记授权失效时带回的没记下的全文），除了能长按，文字下面还有一个「复制」（同一个文件的 `CopyTextLink`，`AppText.captionStrong`、`primary`，点击区域不小于 40×40，读屏时是单独一个按钮），点一下复制整段。规格见 `plugin/page`「页面说明书的格式」。
 - **备注用按钮**：任务详情页「备注」标题行最右边有一个图标按钮（同一个图标，18px、`textSecondary`，点击区域不小于 40×40，提示文字「复制」），点一下复制整段备注。
 - **关于页的联系邮箱**：「联系我们」里两行邮箱整行可点，右边一个复制图标（同一个图标，18px、`textSecondary`，提示文字「复制」），点一下复制这一行的邮箱，不打开邮件应用；窄屏或大字号下邮箱在自己那一格里换行，不把图标挤出屏幕。「版本」「更新时间」两行不可点（`frontend/lib/pages/about/about_page.dart`）。
 - **第一次回复后的提示**：用户在聊天页第一次看到秘书正常答完一条回复时，弹一条约 3 秒的提示「长按消息或卡片可以复制」，样式是现成的 `snackBarTheme`；每台设备只提示一次（本机存 `copy_hint_done`），用户自己长按弹出过复制菜单的设备不再提示；回复出错结束、聊天页被别的页面盖住、日历页和详情页的内嵌聊天框里收到的回复都不触发（`pages/chat/widgets/copy_hint_host.dart`，只挂在聊天页的消息列表外面）。
@@ -160,12 +163,14 @@
 
 ## 5. 插件界面约定
 
-规格还在进行中的变更 `add-plugin-framework` 里（`plugin/catalog`、`plugin/page`、`plugin/chat`、`plugin/ai-news`），归档后移进 `openspec/specs/plugin/`。
+规格还在进行中的变更 `add-plugin-framework` 里（`plugin/catalog`、`plugin/page`、`plugin/chat`、`plugin/ai-news`），归档后移进 `openspec/specs/plugin/`；动作返回新页面和账号连接状态变化的要求在变更 `add-web-app-plugins` 的 `plugin/page`、`plugin/account-link` 里。
 
 - **入口**：聊天页左上角的按钮打开插件抽屉（`pages/chat/chat_page.dart` 的 `drawer`，内容在 `pages/chat/widgets/plugin_drawer.dart`），列出已安装的插件、「全部插件」和「管理插件」；「我的」页有插件分区。
 - **自建插件入口**：`GET /plugins/builder` 的 `canCreate` 为真时，插件列表页 AppBar 右侧显示文字按钮"新建插件"（主色），点击进 `/plugins/new`。
 - **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
-- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。
+- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空），网页同样跳过（`web/src/plugins/Blocks.tsx`）。新增积木要后端、手机和网页一起改。
+- **动作之后**：返回新页面时，手机和网页都整页替换、回到顶部、清空输入框；只返回提示或动作失败时，保留原来的页面和已输入的文字。输入框没有内容时不能提交。
+- **账号连接状态变了**：在这台手机上连接、重新连接或断开账号之后，插件页重新取；发现授权过期、或者在别处断开时不重取，页面上没记下的内容还在（`providers/plugin_page_provider.dart`）。
 - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
 - **卡片可以带专供复制的全文**：卡片格式有一个可选字段 `copy_text`（不超过 2000 字，计入整份说明书的 64 KB 上限），不显示在卡片上、不朗读、不交给模型，只在长按复制时用；没有这个字段的卡片按显示的内容复制。飞书笔记在笔记比卡片显示的更长时填它，插件页上全文合计有上限（`backend/src/plugins/feishu-notes/feishu-notes.page.ts`）；聊天里搜笔记、看最近的笔记，以及「记一条」之后的确认卡片，也在笔记比卡片显示的更长时填它（`feishu-notes.provider.ts`）。规格见 `user/copy-text`，复制的交互见第 4c 节。
 - **新建、编辑插件的文字用大白话**：界面和后端返回的原因里不出现内容池、提示词、记录本、插件页、模型（英文 pool、prompt、record book、plugin page、model），由 `test/l10n_parity_test.dart` 和 `recipe-package.spec.ts` 检查。

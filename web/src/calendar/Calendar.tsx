@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useChat } from '../chat/store';
 import { getLang, t } from '../i18n';
+import { onTap } from '../onTap';
 import { Task } from '../types';
 import { dateKey, hm, monthCells, todayKey } from './model';
 import { TaskCheckbox } from './TaskCheckbox';
@@ -23,7 +24,7 @@ export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknow
         </Link>
         {error && <div className="error">{error}</div>}
       </div>
-      <button disabled={pending} onClick={remove}>{t('remove')}</button>
+      <button disabled={pending} onClick={onTap(remove)}>{t('remove')}</button>
     </div>
   );
 }

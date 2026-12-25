@@ -93,6 +93,10 @@ const CFG: FeishuConfig = {
   allowedUserIds: ['u1'],
 };
 
+function cardsOf(page: ReturnType<typeof buildHomePage>): Array<Record<string, unknown>> {
+  return page.blocks.flatMap((b) => (b.type === 'card_list' ? (b.items as Array<Record<string, unknown>>) : []));
+}
+
 // ── pure function tests ───────────────────────────────────────────────────────
 
 describe('buildNotConnectedPage', () => {
@@ -216,10 +220,6 @@ describe('buildHomePage – 专供复制的全文 copy_text', () => {
     };
   }
 
-  function cardsOf(page: ReturnType<typeof buildHomePage>): Array<Record<string, unknown>> {
-    return page.blocks.flatMap((b) => (b.type === 'card_list' ? (b.items as Array<Record<string, unknown>>) : []));
-  }
-
   const byteLen = (s: string) => Buffer.byteLength(s, 'utf8');
 
   it('比 100 字长的笔记带全文，内容是正文全部，不含标题、标签和时间', () => {
@@ -257,6 +257,17 @@ describe('buildHomePage – 专供复制的全文 copy_text', () => {
     expect(cards.map((c) => 'copy_text' in c)).toEqual([true, true, true, true, false, true]);
   });
 
+  it('没有日期的长笔记排在最后，取回来时在最前面也不占前面的额度：最新的 4 条长笔记都带全文', () => {
+    // 24 KB 正好够 4 条 2000 字的
+    const undated = note(99, 2000, { recordedAt: null });
+    const dated = Array.from({ length: 29 }, (_, i) =>
+      note(i, i < 4 ? 2000 : 60, { recordedAt: new Date(Date.UTC(2026, 11, 21 - i, 1)) }));
+    const shown = [...dated, undated];
+    const cards = cardsOf(validatePage(buildHomePage(ctx, [undated, ...dated], TABLE_URL)));
+    expect(cards.map((c) => c.title)).toEqual(shown.map((n) => n.title));
+    expect(cards.map((c) => 'copy_text' in c)).toEqual(shown.map((_, i) => i < 4));
+  });
+
   it('最坏情况：30 条笔记，标题 80 字、5 个 20 字的标签、很长的链接、2000 字正文，整页仍不超过 64 KB', () => {
     const longUrl = `https://base.feishu.cn/${'a'.repeat(180)}`;
     const notes = Array.from({ length: 30 }, (_, i) =>
@@ -274,6 +285,29 @@ describe('buildHomePage – 专供复制的全文 copy_text', () => {
     const page = buildHomePage(ctx, [n], TABLE_URL);
     expect(() => validatePage(page)).not.toThrow();
     expect((cardsOf(page)[0].copy_text as string).length).toBe(2000);
+  });
+});
+
+describe('buildHomePage – 在飞书里直接改过、超过允许长度的笔记', () => {
+  const ctx = makeCtx({ status: 'connected' });
+  const home = (over: Partial<FeishuNote>) => validatePage(buildHomePage(ctx, [{ ...NOTE_1, ...over }, NOTE_2], TABLE_URL));
+
+  it('标题 100 字：页面合格，显示前 80 个字，其余笔记照常', () => {
+    const title = '一二三四五六七八九十'.repeat(10);
+    const cards = cardsOf(home({ title }));
+    expect(cards.map((c) => c.title)).toEqual([title.slice(0, 80), NOTE_2.title]);
+  });
+
+  it('8 个标签：页面合格，显示前 5 个；超过 20 字的标签显示前 20 个字', () => {
+    const tags = ['标'.repeat(25), '二', '三', '四', '五', '六', '七', '八'];
+    expect(cardsOf(home({ tags }))[0].tags).toEqual(['标'.repeat(20), '二', '三', '四', '五']);
+  });
+
+  it('截到的地方正好是一个 emoji：整个不要，不留半个', () => {
+    const [card] = cardsOf(home({ title: `${'题'.repeat(79)}💧`, tags: [`${'标'.repeat(19)}💧`], content: `${'字'.repeat(99)}💧` }));
+    expect(card).toMatchObject({ title: '题'.repeat(79), tags: ['标'.repeat(19)], body: '字'.repeat(99) });
+    const [long] = cardsOf(home({ content: `${'字'.repeat(1999)}💧` }));
+    expect(long.copy_text).toBe('字'.repeat(1999));
   });
 });
 
@@ -415,6 +449,19 @@ describe('FeishuNotesProvider.handleAction', () => {
     );
   });
 
+  it.each([
+    { isTestAccount: false, prefix: '' },
+    { isTestAccount: true, prefix: '【测试账户添加】' },
+  ])('action=add_note, 第 20 个字的位置正好是 emoji → 标题是前 19 个字，不留半个，前缀照旧（测试账户：$isTestAccount）', async ({ isTestAccount, prefix }) => {
+    const text = `${'字'.repeat(19)}💧后面还有字`;
+    await provider.handleAction({ ...makeCtx({ status: 'connected' }), isTestAccount }, { action: 'add_note', text });
+    expect(client.addNote).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Object),
+      expect.objectContaining({ title: `${prefix}${'字'.repeat(19)}`, content: text }),
+    );
+  });
+
   it('action=other → 返回 {}，validateActionResult 通过，不调用 addNote', async () => {
     const ctx = makeCtx({ status: 'connected' });
     const result = await provider.handleAction(ctx, { action: 'other' });
@@ -423,7 +470,38 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect(client.addNote).not.toHaveBeenCalled();
   });
 
-  it('addNote 抛错 → toast 含「飞书暂时不可用」，addNote 只调用一次（不重复写入）', async () => {
+  it('写进去了、取列表失败 → 给带输入框和警告的新页面（两端收到新页面才清空输入框），toast 仍是「已记到飞书」，只写入一次', async () => {
+    vi.mocked(client.recentNotes).mockRejectedValue(new Error('timeout'));
+    const ctx = makeCtx({ status: 'connected' });
+    const { page, toast } = validateActionResult(
+      await provider.handleAction(ctx, { action: 'add_note', text: '周末给爸妈打电话' }),
+    );
+    expect(toast).toBe('已记到飞书');
+    expect(page?.blocks).toEqual([
+      { type: 'input', placeholder: '写一条笔记', multiline: true, submitLabel: '记下', action: { id: 'add_note' } },
+      { type: 'notice', tone: 'warning', text: '已经记到飞书了，只是最近的笔记没取到，稍后再打开看' },
+    ]);
+    expect(client.addNote).toHaveBeenCalledOnce();
+  });
+
+  it('写进去了、取列表失败：标题和输入框与首页相同；英文界面没有汉字', async () => {
+    vi.mocked(client.recentNotes).mockRejectedValue(new Error('timeout'));
+    for (const language of ['zh', 'en'] as const) {
+      const ctx = makeCtx({ status: 'connected', language });
+      const { page, toast } = validateActionResult(
+        await provider.handleAction(ctx, { action: 'add_note', text: 'Buy milk' }),
+      );
+      const home = buildHomePage(ctx, []);
+      expect(page?.title).toBe(home.title);
+      expect(page?.blocks[0]).toEqual(home.blocks[0]);
+      if (language === 'en') {
+        expect(page?.blocks[1]).toMatchObject({ text: "Saved to Feishu. Your recent notes couldn't be loaded, so check back later." });
+        expect(JSON.stringify({ page, toast })).not.toMatch(/[一-鿿]/);
+      }
+    }
+  });
+
+  it('addNote 抛错 → toast 含「飞书暂时不可用」，没有 page（写的字要留着），addNote 只调用一次（不重复写入）', async () => {
     const failingClient = {
       recentNotes: vi.fn().mockResolvedValue([]),
       addNote: vi.fn().mockRejectedValue(new Error('timeout')),
@@ -438,6 +516,7 @@ describe('FeishuNotesProvider.handleAction', () => {
     const result = await failingProvider.handleAction(ctx, { action: 'add_note', text: '测试内容' });
     expect(() => validateActionResult(result)).not.toThrow();
     expect((result as any).toast).toContain('飞书暂时不可用');
+    expect(result).not.toHaveProperty('page');
     expect((failingClient as any).addNote).toHaveBeenCalledOnce();
   });
 });
