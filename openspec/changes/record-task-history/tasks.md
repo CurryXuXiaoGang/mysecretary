@@ -12,5 +12,5 @@
 ## 3. 文档和收尾
 
 - [x] 3.1 更新 `docs/database.md`、`docs/architecture.md`、`docs/agent-architecture.md`、`README.md`、`deploy/README.md` 迁移表、`openspec/prd.md` 第 2 节原则 3。验证：对照 design.md D1 的字段表逐项核对。
-- [ ] 3.2 在 `backend/` 跑全部测试和 `tsc --noEmit -p tsconfig.build.json`。验证：全部通过。
+- [x] 3.2 在 `backend/` 跑全部测试和 `tsc --noEmit -p tsconfig.build.json`。验证：全部通过。
 - [ ] 3.3 变更归档并同步增量规格之后，手工改 `openspec/specs/planning/nightly-batch/spec.md` 里两处旧说法：开头 Purpose 的「标出初定日期」改成「标出原日期」（增量规格里写 Purpose 会被忽略）；场景标题「同一晚多条任务按初定日期先后落位」改成「同一晚多条任务按挪动前的日期先后落位」（在增量规格里改场景名过不了严格校验）。验证：`grep -n "初定日期" openspec/specs/planning/nightly-batch/spec.md` 只剩两处，指的都是新字段。
