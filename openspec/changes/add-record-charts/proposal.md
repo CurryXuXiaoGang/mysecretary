@@ -12,8 +12,8 @@
   - 是/否（打卡）：最近 5 周的格子，一行一周，做了的打勾，上面写连续几天、这 5 周做了几天。不按自然月画：那样每月 1 号打开几乎是空的
 - 点图上的某一天，看那天的数。
 - 在聊天里问"最近体重怎么样"，回复下方的卡片里也有图；有图时不再逐天列出来。
-- 点一条记录要删除时，确认就出现在那一条下面，在屏幕外时自动滚过去。现在固定出现在页面最上面，加了图以后记录更靠下，会看不到。
-- 聊天里的图在网页版也能看。
+- 点一条记录要删除时，确认就出现在那一条下面，在屏幕外时自动滚过去，点「取消」或「删除」以后也还在原来的位置。现在固定出现在页面最上面，加了图以后记录更靠下，会看不到。
+- 网页版也能看：聊天里的卡片，和网页上插件自己的页面。
 - 新建插件最后一步"建好以后是这样"里，点开插件看到的那一块也带图（示例数据）。
 
 **不做**
@@ -35,21 +35,21 @@
 
 ### Modified Capabilities
 
-`plugin/*` 的规格还在没归档的变更里，本变更以 `redesign-plugin-builder` 的版本为基础修改（它没改到的那条以 `add-plugin-framework` 的为准）；`web/chat` 以主规格为准。
+`plugin/*` 的规格还在没归档的变更里，本变更以 `redesign-plugin-builder` 的版本为基础修改（它没改到的以 `add-plugin-framework` 的为准）；`plugin/page`「动作返回新页面后的显示」和 `web/plugins` 以 `add-web-app-plugins` 的为准。
 
-- `plugin/page`：积木从八种变成九种，多一种"图"（折线、柱子、月历格子）；怎么画、点一下看那天的数、服务端检查什么。
+- `plugin/page`：积木从八种变成九种，多一种"图"（折线、柱子、月历格子）；怎么画、点一下看那天的数、服务端检查什么；动作换来的页面在问用户一件事时，留在原来的位置。
 - `plugin/recipes`：新增"记过的内容自动画成图"（哪种内容画哪种图、多少天、上面写什么、什么时候不画）；"自建插件的插件页"在记录上面加图；"秘书的本事"里"看最近"的卡片带图。
 - `plugin/chat`：聊天卡片允许的积木从三种变成四种。
 - `plugin/builder`：最后一步"建好以后是这样"里，点开插件看到的那一块带图。
-- `web/chat`：网页版聊天里的插件卡片也画图。
+- `web/plugins`：网页上插件自己的页面和聊天里的插件卡片都画图；删除确认留在原来的位置。
 
 ## Impact
 
 - **后端**：`plugins/plugin-output.ts`（图这种积木和它的检查）、`plugins/recipes/`（按记录算出图、插件页和"看最近"的卡片用上它）、`i18n/messages.ts`（图上的文字，中英文）。不改接口地址，不改插件包格式。
 - **数据库**：不改。图每次按 `plugin_records` 现算，不另存。
 - **前端**：`models/plugin_page.dart` 多认一种积木；新增一个画图的组件，插件页、聊天卡片、新建最后一步共用；不引入图表库。
-- **网页版**：`web/src/chat/` 画同样的三种图。
+- **网页版**：`web/src/plugins/` 画同样的三种图，插件页和聊天卡片共用；插件页收到要问用户的页面时不回到顶部。
 - **扣点**：不变。画图不调模型。
 - **已有插件**：不用迁移，升级 App 后点开就有图。旧版 App 看不到图，其余照常。
 - **基线文档**：改变 `openspec/design.md`（第 5 节"页面只用规定的积木"从八种改成九种，并写明图的画法约定）；`openspec/prd.md` 只在能力地图的 `plugin` 行补一句和规格位置，产品范围不变；`openspec/arch.md` 不改，红线"页面和卡片只能用规定的积木"照旧。另外 `docs/agent-architecture.md` 里"看最近"一句同步。
-- **归档顺序**：`add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → `add-plugin-recipes` → `redesign-plugin-builder` → 本变更。
+- **归档顺序**：`add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → `add-plugin-recipes` → `redesign-plugin-builder` → `add-web-app-plugins` → 本变更。

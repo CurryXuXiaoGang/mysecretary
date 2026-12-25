@@ -8,7 +8,7 @@
 
 **Tech Stack:** NestJS + TypeORM + PostgreSQL、zod 4、vitest；Flutter 3.47.2（Riverpod）、ARB 中英文；React + TypeScript + Vite、Testing Library。
 
-**Spec:** `openspec/changes/add-record-charts/` 的 `proposal.md`、`design.md`、`specs/plugin/page/spec.md`、`specs/plugin/recipes/spec.md`、`specs/plugin/chat/spec.md`、`specs/plugin/builder/spec.md`、`specs/web/chat/spec.md`、`tasks.md`、`mockups/plugin-page.html`。
+**Spec:** `openspec/changes/add-record-charts/` 的 `proposal.md`、`design.md`、`specs/plugin/page/spec.md`、`specs/plugin/recipes/spec.md`、`specs/plugin/chat/spec.md`、`specs/plugin/builder/spec.md`、`specs/web/plugins/spec.md`、`tasks.md`、`mockups/plugin-page.html`。
 
 计划里的代码都在一份副本里按任务顺序真的写过、跑过：每个任务先只放测试（失败输出就是文中贴的那段），再放实现，再跑通过。照着做，每个任务提交后都能编译、测试都能过。
 
@@ -28,7 +28,7 @@
 - 网页版不用 `dangerouslySetInnerHTML`，不用内联脚本（CSP 只允许同源脚本）。
 - 测试先行；数据库测试真的连本机 PostgreSQL（`describe.skipIf(!ds)` 只是没有库时的兜底）。vitest 不查类型，后端每个任务都要跑 `npx tsc --noEmit -p tsconfig.build.json`，网页版跑 `npx tsc -b`；后端编译目标较旧，`Array.prototype.at`、`new Error(msg, { cause })` 不能用。前端用 `dart analyze`（中文路径下 `flutter analyze` 会崩），`flutter` 不在默认 PATH 里，先把 Flutter SDK 的 `bin` 加进去。`web/` 第一次用要先 `npm ci`。
 - 前后端整套测试按顺序跑，不并行。
-- 本变更建在主线 `07beecc`（含 #108 新建插件流程、#112 复制优化、#113 网页版第 2 批、#118 任务记录）上。
+- 本变更建在主线 `07beecc`（含 #108 新建插件流程、#112 复制优化、#113 网页版第 2 批、#118 任务记录）上；1.1–5.5 做完后主线多了 #121、#123（网页版第 3A 批）、#124、#125，在 5.6 合进来，到 `d8389bb`。
 - 原有测试只改 design.md「Migration Plan」列出的那几处断言，其余不改断言；测试的搭建代码可以改。
 - diff 代码块可以存成文件后在仓库根 `git apply --recount` 直接用；对不上时照内容手改，以文中"改后"的样子为准。
 - 提交信息 `趋势图：<做了什么>`，结尾 `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`；只 `git add` 本任务的文件，不加 `untitled.excalidraw`；不推送。
@@ -43,7 +43,7 @@
 | Task 3.1 – 3.4 | 3.1 – 3.4 | 1.1 的 JSON 形状，按编号顺序做 |
 | Task 3.5 | 3.5 | 2.4、3.4 |
 | Task 4.1 – 4.2 | 4.1 – 4.2 | 1.1 的 JSON 形状，可以和第 3 组同时做 |
-| Task 5.1 – 5.5 | 5.1 – 5.5 | 1–4；5.3 改第 1、2 组写好的后端代码，5.4 改第 3 组写好的 App 代码，5.5 三处都有 |
+| Task 5.1 – 5.6 | 5.1 – 5.6 | 1–4；5.3 改第 1、2 组写好的后端代码，5.4 改第 3 组写好的 App 代码，5.5 三处都有，5.6 在其余全部做完之后合进主线 |
 | Task 6.1 – 6.3 | 6.1 – 6.3 | 全部 |
 
 ## 文件地图
@@ -67,7 +67,8 @@
 | `models/plugin_page.dart` | 多一种积木 `ChartBlock` | 3.1 |
 | `pages/plugins/widgets/chart_layout.dart`（新） | 每一天画在哪、点的是哪天，只算位置 | 3.2、3.3 |
 | `pages/plugins/widgets/plugin_chart_view.dart`（新） | 画图、点一天、复制、读屏 | 3.2、3.3、5.4 |
-| `pages/plugins/widgets/plugin_block_view.dart`、`plugin_chat_card_view.dart` | 插件页、聊天卡片里用上图；删除确认滚到看得见 | 3.4 |
+| `pages/plugins/widgets/plugin_block_view.dart`、`plugin_chat_card_view.dart` | 插件页、聊天卡片里用上图；删除确认滚到看得见 | 3.4、5.6 |
+| `pages/plugins/plugin_page.dart` | 底下留出系统导航栏的地方；问用户时留在原来的位置 | 3.4、5.6 |
 | `pages/plugins/widgets/builder/result_step.dart` | 新建最后一步画图 | 3.5 |
 | `l10n/app_zh.arb`、`app_en.arb` | 没记、做了、没做 | 3.3 |
 
@@ -75,7 +76,8 @@
 
 | 文件 | 管什么 | 任务 |
 |---|---|---|
-| `chat/Chart.tsx`（新） | 三种图、选一天看数 | 4.1、4.2 |
+| `chat/Chart.tsx`（新，5.6 挪到 `plugins/Chart.tsx`） | 三种图、选一天看数 | 4.1、4.2、5.6 |
+| `plugins/Blocks.tsx`、`pages/PluginPage.tsx`（第 3A 批的） | 插件页和聊天卡片里用上图；问用户时留在原来的位置 | 5.6 |
 | `chat/Chat.tsx`、`types.ts`、`i18n.ts`、`theme.css` | 卡片里用上图、类型、词条、样式 | 4.1、4.2 |
 
 ---
@@ -6685,6 +6687,838 @@ git add web openspec/changes/add-record-charts/tasks.md
 git commit -m "趋势图：网页版竖着滑时抖一下不留提示，切走再回来不自己弹出" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
+### Task 5.6: 合进主线，把网页的插件页接上
+
+> **对应 tasks.md 5.6**：合进主线，把网页的插件页接上：主线多了第 3A 批（#123），网页有了自己的插件页，手机和网页收到新页面都会回到顶部。合并冲突；图的组件挪到 `web/src/plugins/`，插件页和聊天卡片共用；动作换来的页面在问用户一件事时留在原来的位置、滚到看得见，答完也留在原处；网页上的图和记录一样宽，「复制」不压住日期，点图不出现焦点框；规格 `plugin/page`、`web/plugins` 接着第 3A 批的改。验证：`flutter test test/plugin_page_test.dart test/plugin_page_connection_test.dart test/plugin_block_view_test.dart` 通过——规格 `plugin/page`「往下翻着点一条记录」；`npx vitest run src/pluginpage.test.tsx src/plugins src/chat` 通过——规格 `web/plugins`「删除自建插件的一条记录」「插件页上的图」「卡片里有图」；真的后端加真的浏览器，桌面宽、手机宽、测试模式各走一遍，对照 design.md [F4]、[F5]
+
+**Files:**
+- Move（合并时）: `web/src/chat/Chart.tsx`、`Chart.test.tsx`、`chart.fixtures.ts` → `web/src/plugins/`
+- Modify: `frontend/lib/models/plugin_page.dart:264`
+- Modify: `frontend/lib/pages/plugins/plugin_page.dart:57-62, 95-99`
+- Modify: `frontend/lib/pages/plugins/widgets/plugin_block_view.dart:31-34`
+- Test: `frontend/test/plugin_page_test.dart:229-243, 330-338, 508-525, 535-545, 579-580, 782`
+- Modify: `openspec/design.md:171-173`
+- Modify: `web/src/pages/PluginPage.tsx:20-26`
+- Test: `web/src/pluginpage.test.tsx:9, 86, 234, 262, 349, 415-420 等 8 处`
+- Modify: `web/src/plugins/Blocks.tsx:120`
+- Modify: `web/src/theme.css:92, 142-148`
+- Modify: `openspec/changes/add-record-charts/tasks.md`（5.6 打勾）
+
+**Interfaces:**
+- Consumes: 主线 `d8389bb`（#121、#123 网页版第 3A 批、#124、#125）；3.4 的 `_Question`；4.1、4.2 的 `Chart`、`ChartBlock`；第 3A 批的 `web/src/plugins/Blocks.tsx`、`web/src/pages/PluginPage.tsx`、App 的 `PluginPageState.version`、`fromAction` 和 `_PageBlocks`。
+- Produces: 图的组件、示例和测试在 `web/src/plugins/`（`Chart.tsx`、`Chart.test.tsx`、`chart.fixtures.ts`），`ChartBlock` 在 `web/src/plugins/types.ts`；App 的 `PluginPageSpec.asks` 和 `PluginPageSpec.isQuestion(blocks, i)`；网页上要问的一组外面是 `.question`。
+
+- [ ] **Step 1: 合并主线，解决冲突，单独提交**
+
+这是一个合并提交，不是补丁。`git merge --no-commit --no-ff origin/main` 有 6 个文件冲突，逐个这样解决：
+
+| 文件 | 怎么解决 |
+|---|---|
+| `frontend/lib/pages/plugins/plugin_page.dart` | 两边都留：第 3A 批的 `key: ValueKey(state.version)` 和 `_PageBlocks`，加上本变更底下给系统导航栏留的 `padding` |
+| `frontend/test/plugin_page_test.dart` | 两边的用例都留；「本来就看得见时，页面不动」先去掉，Step 2 换个写法放回来 |
+| `web/src/chat/Chat.tsx`、`web/src/types.ts` | 用主线的。第 3A 批把卡片挪到了 `web/src/plugins/PluginCard.tsx` 和 `Blocks.tsx`，类型在 `web/src/plugins/types.ts` |
+| `web/src/chat/Chat.test.tsx` | 主线的，加上本变更「卡片里有图」那一例，选择器换成 `.plugincard` |
+| `openspec/design.md` | 第 5 节两边都留：九种积木和图的画法，加上第 3A 批的「动作之后」 |
+
+图的三个文件从 `web/src/chat/` 挪到 `web/src/plugins/`，`ChartBlock` 放进 `web/src/plugins/types.ts` 并加进 `PluginBlock`，`Blocks.tsx` 的 `switch` 里加一行 `case 'chart': return <Chart chart={block} />;`。
+
+```bash
+cd frontend && flutter test test/plugin_page_test.dart test/plugin_page_connection_test.dart test/plugin_block_view_test.dart
+cd ../web && npx vitest run src/plugins src/chat src/pluginpage.test.tsx && npx tsc -b && npm run lint
+```
+
+预期：全过。这时测试是绿的，页面还不对：网页点了靠下的一条会跳回顶部，看不到确认。下面几步补上。
+
+- [ ] **Step 2: 写会失败的测试**
+
+第 3A 批的示例页面把确认放在列表最上面，后端现在是放在点的那条下面，所以先把示例改对。
+
+改 `frontend/test/plugin_page_test.dart`：
+
+```diff
+--- a/frontend/test/plugin_page_test.dart
++++ b/frontend/test/plugin_page_test.dart
+@@ -226,21 +226,29 @@ void main() {
+           ],
+         ]);
+ 
+-    // 自建插件的插件页（recipe.provider.ts）：50 条记录，点一条就在记录上面问要不要删
+-    Map<String, dynamic> recordsPage({String? asking}) => pageJson(title: '喝水', blocks: [
+-          {'type': 'text', 'text': '记下每天喝了几杯水'},
+-          if (asking != null) ...[
+-            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？ $asking'},
+-            {'type': 'buttons', 'buttons': [
+-              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+-              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+-            ]},
+-          ],
+-          {'type': 'card_list', 'items': [
+-            for (var i = 1; i <= 50; i++)
+-              {'title': '第 $i 杯', 'meta': '2026-12-25', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
++    // 自建插件的插件页（recipe.provider.ts）：50 条记录，点一条就在它下面问要不要删；gone 是删掉的那条
++    Map<String, dynamic> recordsPage({int? asking, int? gone}) {
++      Map<String, dynamic> records(int from, int to) => {
++            'type': 'card_list',
++            'items': [
++              for (var i = from; i <= to; i++)
++                if (i != gone)
++                  {'title': '第 $i 杯', 'meta': '2026-12-25', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
++            ],
++          };
++      return pageJson(title: '喝水', blocks: [
++        {'type': 'text', 'text': '记下每天喝了几杯水'},
++        records(1, asking ?? 50),
++        if (asking != null) ...[
++          {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？ 第 $asking 杯'},
++          {'type': 'buttons', 'buttons': [
++            {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
++            {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+           ]},
+-        ]);
++          records(asking + 1, 50),
++        ],
++      ]);
++    }
+ 
+     // onAction、status：点了动作之后服务端返回什么
+     Future<void> open(
+@@ -327,15 +335,59 @@ void main() {
+       });
+     }
+ 
+-    testWidgets('Scenario 往下翻着点一条记录：回到顶部，看得到「删除这条记录？」', (tester) async {
+-      await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: '第 40 杯')});
++    testWidgets('Scenario 往下翻着点一条记录：留在原来的位置，确认就在那一条下面', (tester) async {
++      await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: 40)});
+       await tester.ensureVisible(find.text('第 40 杯'));
+       await tester.pump();
++      final before = tester.getRect(find.text('第 40 杯'));
+       await tester.tap(find.text('第 40 杯'));
+       await tester.pumpAndSettle();
+-
++      expect(tester.getRect(find.text('第 40 杯')), before);
+       final screenHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+-      expect(tester.getTopLeft(find.text('删除这条记录？ 第 40 杯')).dy, inInclusiveRange(0, screenHeight));
++      expect(tester.getRect(find.text('删除这条记录？ 第 40 杯')).top, greaterThan(before.bottom));
++      expect(tester.getRect(find.widgetWithText(OutlinedButton, '取消')).bottom, lessThanOrEqualTo(screenHeight));
++    });
++
++    for (final (label, page) in [('取消', recordsPage()), ('删除', recordsPage(gone: 40))]) {
++      testWidgets('接着点「$label」：还在原来的位置，不跳回顶部', (tester) async {
++        await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: 40)});
++        await tester.ensureVisible(find.text('第 40 杯'));
++        await tester.pump();
++        final before = tester.getRect(find.text('第 39 杯'));
++        await tester.tap(find.text('第 40 杯'));
++        await tester.pumpAndSettle();
++        await tester.pump(const Duration(milliseconds: 500)); // 刚出来的半秒里点了不算
++        http.bodyOf = (_) => {'page': page};
++        await tester.tap(find.text(label));
++        await tester.pumpAndSettle();
++        expect(find.textContaining('删除这条记录？'), findsNothing);
++        expect(find.text('第 40 杯'), label == '取消' ? findsOneWidget : findsNothing);
++        expect(tester.getRect(find.text('第 39 杯')), before);
++      });
++    }
++
++    testWidgets('新页面只有提示条、没有要选的按钮：照旧回到顶部', (tester) async {
++      final blocks = [
++        ...recordsPage()['blocks'] as List,
++        {'type': 'notice', 'tone': 'warning', 'text': '最近的笔记没取到'},
++        {'type': 'text', 'text': '过一会儿再试'},
++      ];
++      await open(tester, recordsPage(), onAction: {'page': {...recordsPage(), 'blocks': blocks}});
++      await tester.ensureVisible(find.text('第 40 杯'));
++      await tester.pump();
++      await tester.tap(find.text('第 40 杯'));
++      await tester.pumpAndSettle();
++      expect(find.text('最近的笔记没取到'), findsOneWidget);
++      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 0);
++    });
++
++    testWidgets('打开时就有提示和按钮的（比如飞书没连上），不是在问刚点的那条：点了别的照旧回到顶部', (tester) async {
++      await open(tester, recordsPage(asking: 1), onAction: {'page': recordsPage()});
++      await tester.ensureVisible(find.text('第 40 杯'));
++      await tester.pump();
++      await tester.tap(find.text('第 40 杯'));
++      await tester.pumpAndSettle();
++      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 0);
+     });
+ 
+     testWidgets('翻到下面点一条，只返回提示：停在原来的位置', (tester) async {
+@@ -505,24 +557,29 @@ void main() {
+   });
+ 
+   group('连点两下只算一次：第二下不点中新页面上刚出现的按钮', () {
+-    /// 自建插件的插件页（recipe.provider.ts）：开头两行，然后是记录；点一条，就在记录上面问要不要删
+-    Map<String, dynamic> records({bool asking = false}) => pageJson(title: '喝水', blocks: [
+-          {'type': 'text', 'text': '记下每天喝了几杯水'},
+-          {'type': 'text', 'text': '你可以说"喝了两杯水"'},
+-          if (asking) ...[
+-            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
+-            {'type': 'buttons', 'buttons': [
+-              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+-              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+-            ]},
+-          ],
+-          {'type': 'card_list', 'items': [
+-            for (var i = 1; i <= 50; i++) {'title': '第 $i 条：早上起床先喝了一杯温水，下午又喝了两杯', 'action': {'id': 'pick_record'}},
++    /// 自建插件的插件页（recipe.provider.ts）：开头两行，然后是记录；点一条，就在它下面问要不要删
++    Map<String, dynamic> records({int? asking}) {
++      Map<String, dynamic> list(int from, int to) => {'type': 'card_list', 'items': [
++            for (var i = from; i <= to; i++)
++              {'title': '第 $i 条：早上起床先喝了一杯温水，下午又喝了两杯', 'action': {'id': 'pick_record', 'payload': {'recordId': i}}},
++          ]};
++      return pageJson(title: '喝水', blocks: [
++        {'type': 'text', 'text': '记下每天喝了几杯水'},
++        {'type': 'text', 'text': '你可以说"喝了两杯水"'},
++        list(1, asking ?? 50),
++        if (asking != null) ...[
++          {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
++          {'type': 'buttons', 'buttons': [
++            {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
++            {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+           ]},
+-        ]);
++          list(asking + 1, 50),
++        ],
++      ]);
++    }
+ 
+-    /// 评审重现时的屏幕和位置：点中一条记录，确认出来以后同一个位置是「删除」
+-    const spot = Offset(100, 225);
++    /// 屏幕最下面：点中的那条下面放不下确认，页面往上让，同一个位置变成「删除」
++    const spot = Offset(100, 885);
+ 
+     Future<void> openRecords(WidgetTester tester) async {
+       tester.view
+@@ -532,17 +589,18 @@ void main() {
+       http.bodyOf = (o) => !o.path.contains('/actions')
+           ? records()
+           : (o.data as Map)['action'] == 'pick_record'
+-              ? {'page': records(asking: true)}
++              ? {'page': records(asking: ((o.data as Map)['payload'] as Map)['recordId'] as int)}
+               : {'page': records(), 'toast': '已删除'};
+       await pumpPluginPage(tester, 'u-1');
+       await tester.pumpAndSettle();
+     }
+ 
+-    /// 点一下 [spot]，0.1 秒后确认已经出来了
++    /// 点一下 [spot]，0.1 秒后确认出来，再过 0.2 秒页面让好了位置
+     Future<void> pickRecord(WidgetTester tester) async {
+       await tester.tapAt(spot);
+       await tester.pump(const Duration(milliseconds: 100));
+       await tester.pump();
++      await tester.pump(const Duration(milliseconds: 200));
+       expect(tester.getRect(find.widgetWithText(FilledButton, '删除')).contains(spot), isTrue);
+     }
+ 
+@@ -576,8 +634,8 @@ void main() {
+ 
+     testWidgets('新页面出来 0.3 秒时再点还不算，过了半秒点「删除」照常删除', (tester) async {
+       await openRecords(tester);
+-      await pickRecord(tester);
+-      await tester.pump(const Duration(milliseconds: 300));
++      await pickRecord(tester); // 这时已经出来 0.2 秒
++      await tester.pump(const Duration(milliseconds: 100));
+       await tester.tapAt(spot);
+       await tester.pump(const Duration(milliseconds: 100)); // 要是算了，请求这时已经送到
+       expect(sent('action'), ['pick_record']);
+@@ -779,6 +837,16 @@ void main() {
+       expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(inside.bottom));
+     });
+ 
++    testWidgets('本来就看得见时，页面不动', (tester) async {
++      await openRecords(tester);
++      final middle = seen(tester)[2];
++      final before = tester.getRect(find.text('第 $middle 条'));
++      await tester.tap(find.text('第 $middle 条'));
++      await tester.pumpAndSettle();
++      expect(find.text('删除这条记录？'), findsOneWidget);
++      expect(tester.getRect(find.text('第 $middle 条')), before);
++    });
++
+     testWidgets('手机底下有系统导航栏：按钮要滚到导航栏上面，不是压在它底下', (tester) async {
+       tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
+       addTearDown(tester.view.reset);
+```
+
+改 `web/src/pluginpage.test.tsx`：
+
+```diff
+--- a/web/src/pluginpage.test.tsx
++++ b/web/src/pluginpage.test.tsx
+@@ -6,6 +6,7 @@ import { App } from './App';
+ import { tokens } from './api';
+ import { setLang } from './i18n';
+ import { Blocks } from './plugins/Blocks';
++import { water } from './plugins/chart.fixtures';
+ import { PluginBlock, PluginDetail, PluginPageSpec } from './plugins/types';
+ 
+ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+@@ -83,6 +84,10 @@ const copied = () => writeText.mock.calls.at(-1)?.[0];
+ const note = { title: '王老师推荐的书', body: '《置身事内》，先看前三章。', meta: '09:12', tags: ['读书', '经济'],
+   link: { url: 'https://example.feishu.cn/base/1', label: '在飞书打开' } };
+ const record = (id: number) => ({ title: `杯数 ${id}`, meta: '2026-12-25', action: { id: 'pick_record', payload: { recordId: `r${id}` } } });
++const list = (...items: object[]): PluginBlock => ({ type: 'card_list', items });
++const records = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => record(from + i));
++/** 自建插件（recipe.provider.ts）：点了第 n 条，在它下面问要不要删 */
++const asking = (n: number) => page('喝水', list(...records(1, n)), { type: 'notice', tone: 'warning', text: `删除这条记录？ 杯数 ${n}` }, buttons, list(...records(n + 1, 50)));
+ const input = (extra = {}): PluginBlock =>
+   ({ type: 'input', placeholder: '写一条笔记', multiline: true, submitLabel: '记下', action: { id: 'add_note' }, ...extra });
+ const search = (extra = {}): PluginBlock => ({ type: 'search', placeholder: '搜笔记', action: { id: 'search' }, ...extra });
+@@ -231,7 +236,7 @@ describe('打开插件自己的页面', () => {
+   });
+ });
+ 
+-describe('八种积木', () => {
++describe('九种积木', () => {
+   it('按说明书的顺序显示，文字原样、换行保留', async () => {
+     await show(
+       input(), search({ value: '周会' }), { type: 'section', title: '12月25日' }, { type: 'card_list', items: [note, { title: '周会要点' }] },
+@@ -259,7 +264,7 @@ describe('八种积木', () => {
+     expect([tone('还没有连接飞书'), tone('飞书暂时不可用')]).toEqual([false, true]);
+   });
+   it('不认识的积木跳过，其余照常', async () => {
+-    await show({ type: 'section', title: '上面' }, { type: 'chart', points: [1] } as unknown as PluginBlock, { type: 'section', title: '下面' });
++    await show({ type: 'section', title: '上面' }, { type: 'map', points: [1] } as unknown as PluginBlock, { type: 'section', title: '下面' });
+     expect(heading('上面')).toBeTruthy();
+     expect(heading('下面')).toBeTruthy();
+   });
+@@ -346,7 +351,6 @@ describe('动作', () => {
+   const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
+   const settle = async (slow: ReturnType<typeof defer>, res: Response) => { await act(async () => slow.resolve(res)); await flush(); };
+   const hold = () => { const slow = defer(); respond = () => slow.promise; return slow; };
+-  const list = (...items: object[]): PluginBlock => ({ type: 'card_list', items });
+ 
+   it('记一条笔记：发出原文；成功后列表有这条，输入框清空，底部有提示', async () => {
+     respond = ({ text }) => ({ page: page('我的笔记', input(), list({ title: text!.trim() })), toast: '已记到飞书' });
+@@ -412,12 +416,12 @@ describe('动作', () => {
+     expect(box('写一条笔记').readOnly).toBe(false);
+   });
+   it('点一条记录：带上它的数据，新页面里有确认，再点删除', async () => {
+-    respond = ({ action }) => (action === 'pick_record'
+-      ? { page: page('喝水', { type: 'notice', tone: 'warning', text: '删除这条记录？ 杯数 40' }, buttons, list(record(40))) }
+-      : { page: page('喝水'), toast: '已删除' });
+-    await show(list(...Array.from({ length: 50 }, (_, i) => record(i + 1))));
++    respond = ({ action }) => (action === 'pick_record' ? { page: asking(40) } : { page: page('喝水'), toast: '已删除' });
++    await show(list(...records(1, 50)));
+     await click(button(/^杯数 40/));
+-    expect(screen.getByText('删除这条记录？ 杯数 40')).toBeTruthy();
++    const [picked, question, next] = [button(/^杯数 40/), screen.getByText('删除这条记录？ 杯数 40'), button(/^杯数 41/)];
++    const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
++    expect([before(picked, question), before(question, next)]).toEqual([true, true]);
+     await click(button('删除'));
+     expect(sent()).toEqual([
+       { action: 'pick_record', payload: { recordId: 'r40' } }, { action: 'delete_record', payload: { recordId: 'r1' } },
+@@ -608,6 +612,18 @@ describe('动作', () => {
+     expect(sent()).toHaveLength(1);
+   });
+ 
++  it('Scenario 插件页上的图：画在记录上面，点一天看得到那天的数，不发请求；不认识的图跳过', async () => {
++    await show(water, { ...water, kind: 'radar' } as never, list(record(1)));
++    const charts = [...document.querySelectorAll('.chart')];
++    expect(charts).toHaveLength(1);
++    expect(charts[0].compareDocumentPosition(button(/^杯数 1/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
++    const svg = charts[0].querySelector('svg')!;
++    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 160 }) as DOMRect;
++    await act(async () => { fireEvent.pointerMove(svg, { clientX: 299, clientY: 50, pointerType: 'mouse' }); });
++    expect(charts[0].querySelector('.tip')?.textContent).toBe('3 杯12-25');
++    expect(sent()).toEqual([]);
++  });
++
+   describe('回到顶部', () => {
+     const scrollIntoView = vi.fn();
+     beforeEach(() => { scrollIntoView.mockReset(); Element.prototype.scrollIntoView = scrollIntoView; });
+@@ -627,5 +643,37 @@ describe('动作', () => {
+       await click(button('取消'));
+       expect(scrollIntoView).toHaveBeenCalledTimes(2);
+     });
++
++    it('Scenario 删除自建插件的一条记录：滚到问的那一组看得见，本来就看得见时不动；答完留在原处', async () => {
++      respond = ({ action }) => ({ page: action === 'pick_record' ? asking(40) : page('喝水', list(...records(1, 50))) });
++      await show(list(...records(1, 50)));
++      await click(button(/^杯数 40/));
++      expect(scrollIntoView).toHaveBeenCalledTimes(1);
++      const group = scrollIntoView.mock.contexts[0] as Element;
++      expect([group.contains(screen.getByText('删除这条记录？ 杯数 40')), group.contains(button('删除')), group.contains(button(/^杯数 41/))]).toEqual([true, true, false]);
++      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }); // 已经看得见时浏览器不滚
++      // 答完也留在原处；之后别的动作换来的页面照旧回到顶部
++      await click(button('取消'));
++      expect(scrollIntoView).toHaveBeenCalledTimes(1);
++      respond = () => ({ page: page('喝水', list(record(1))) });
++      await click(button(/^杯数 40/));
++      expect(scrollIntoView).toHaveBeenCalledTimes(2);
++      expect(scrollIntoView.mock.contexts[1]).toBe(document.querySelector('.page')!.firstElementChild);
++    });
++
++    it('新页面只有提示条、没有要选的按钮：照旧回到顶部', async () => {
++      respond = () => ({ page: page('我的笔记', { type: 'notice', tone: 'warning', text: '最近的笔记没取到' }, list(note), buttons) });
++      await show(list(...records(1, 50)));
++      await click(button(/^杯数 40/));
++      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.page')!.firstElementChild]);
++    });
++
++    it('打开页面时本来就有提示和按钮（比如去连接飞书）：不滚；点了以后照旧回到顶部', async () => {
++      respond = () => ({ page: page('我的笔记', list(note)) });
++      await show({ type: 'notice', tone: 'info', text: '还没连接飞书' }, buttons);
++      expect(scrollIntoView).not.toHaveBeenCalled();
++      await click(button('取消'));
++      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.page')!.firstElementChild]);
++    });
+   });
+ });
+```
+
+- [ ] **Step 3: 两处各跑一遍，确认按预期失败**
+
+```bash
+cd frontend && flutter test test/plugin_page_test.dart
+cd ../web && npx vitest run src/pluginpage.test.tsx
+```
+
+预期失败：
+
+```text
+App 4 例：Scenario 往下翻着点一条记录：留在原来的位置，确认就在那一条下面、接着点「取消」：还在原来的位置，不跳回顶部、接着点「删除」：还在原来的位置，不跳回顶部、本来就看得见时，页面不动
+网页版 1 例：Scenario 删除自建插件的一条记录：滚到问的那一组看得见，本来就看得见时不动；答完留在原处（AssertionError: expected [ false, false, false ] to deeply equal [ true, true, false ]）
+```
+
+- [ ] **Step 4: 写实现**
+
+改 `frontend/lib/models/plugin_page.dart`：
+
+```diff
+--- a/frontend/lib/models/plugin_page.dart
++++ b/frontend/lib/models/plugin_page.dart
+@@ -261,6 +261,13 @@ class PluginPageSpec {
+ 
+   const PluginPageSpec({required this.title, required this.blocks});
+ 
++  /// 在问用户一件事，比如要不要删这条记录
++  bool get asks => Iterable<int>.generate(blocks.length).any((i) => isQuestion(blocks, i));
++
++  /// 第 i 块是不是一问的开头：提示条，紧跟着让用户选的按钮
++  static bool isQuestion(List<PluginBlock> blocks, int i) =>
++      blocks[i] is NoticeBlock && i + 1 < blocks.length && blocks[i + 1] is ButtonsBlock;
++
+   factory PluginPageSpec.fromJson(Map<String, dynamic> json) => PluginPageSpec(
+         title: json['title'] as String? ?? '',
+         blocks: (json['blocks'] as List<dynamic>? ?? [])
+```
+
+改 `frontend/lib/pages/plugins/plugin_page.dart`：
+
+```diff
+--- a/frontend/lib/pages/plugins/plugin_page.dart
++++ b/frontend/lib/pages/plugins/plugin_page.dart
+@@ -54,12 +54,12 @@ class PluginPageScreen extends ConsumerWidget {
+     final page = state.page;
+     if (page == null) return const SizedBox.shrink();
+ 
+-    return SingleChildScrollView(
+-      // 收到新页面就从头画：输入框和搜索框按新页面重来，回到顶部
+-      key: ValueKey(state.version),
+-      // 底下留出系统导航栏的地方：最后一条记录、点它出来的按钮都不压在导航栏下面
+-      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
++    return _PageScroll(
++      version: state.version,
++      asks: state.fromAction && page.asks,
+       child: _PageBlocks(
++        // 收到新页面就从头画：输入框和搜索框按新页面重来
++        key: ValueKey(state.version),
+         fromAction: state.fromAction,
+         blocks: page.blocks,
+         busy: state.busy,
+@@ -92,11 +92,43 @@ class PluginPageScreen extends ConsumerWidget {
+   }
+ }
+ 
++/// 收到新页面就回到顶部。动作换来的页面在问用户一件事（要不要删这条记录）时留在原处：
++/// 问的就在刚点的那条下面，由那一组自己滚到看得见；答完也留在原处，好接着往下看
++class _PageScroll extends StatefulWidget {
++  const _PageScroll({required this.version, required this.asks, required this.child});
++
++  final int version;
++  final bool asks;
++  final Widget child;
++
++  @override
++  State<_PageScroll> createState() => _PageScrollState();
++}
++
++class _PageScrollState extends State<_PageScroll> {
++  int _fromTop = 0; // 从顶部看起过几次；变了就换一个新的滚动区
++
++  @override
++  void didUpdateWidget(_PageScroll old) {
++    super.didUpdateWidget(old);
++    if (widget.version != old.version && !widget.asks && !old.asks) _fromTop++;
++  }
++
++  @override
++  Widget build(BuildContext context) => SingleChildScrollView(
++        key: ValueKey(_fromTop),
++        // 底下留出系统导航栏的地方：最后一条记录、点它出来的按钮都不压在导航栏下面
++        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
++        child: widget.child,
++      );
++}
++
+ /// 页面上的积木。动作换来的新页面刚出现的半秒里，手指按下的不触发动作：多半是双击的第二下，
+ /// 落在了用户还没看到的按钮上，比如「删除」。只拦动作，滚动、点输入框照常；
+ /// 读屏软件和键盘没有「按下」这一步，也照常
+ class _PageBlocks extends StatefulWidget {
+   const _PageBlocks({
++    super.key,
+     required this.fromAction,
+     required this.blocks,
+     required this.busy,
+```
+
+改 `frontend/lib/pages/plugins/widgets/plugin_block_view.dart`：
+
+```diff
+--- a/frontend/lib/pages/plugins/widgets/plugin_block_view.dart
++++ b/frontend/lib/pages/plugins/widgets/plugin_block_view.dart
+@@ -28,10 +28,10 @@ class PluginBlocksView extends ConsumerWidget {
+     Widget viewOf(PluginBlock b) => _PluginBlockView(block: b, onAction: onAction, busy: busy);
+     final views = <Widget>[];
+     for (var i = 0; i < blocks.length; i++) {
+-      final next = i + 1 < blocks.length ? blocks[i + 1] : null;
+-      if (blocks[i] is NoticeBlock && next is ButtonsBlock) {
++      if (PluginPageSpec.isQuestion(blocks, i)) {
++        final buttons = blocks[i + 1];
+         // 换了一份页面就是新的一问；同一份页面重画（等结果时按钮变灰）不算
+-        views.add(_Question(key: ObjectKey(next), children: [viewOf(blocks[i]), viewOf(next)]));
++        views.add(_Question(key: ObjectKey(buttons), children: [viewOf(blocks[i]), viewOf(buttons)]));
+         i++;
+       } else {
+         views.add(viewOf(blocks[i]));
+```
+
+改 `openspec/design.md`：
+
+```diff
+--- a/openspec/design.md
++++ b/openspec/design.md
+@@ -168,9 +168,9 @@
+ - **入口**：聊天页左上角的按钮打开插件抽屉（`pages/chat/chat_page.dart` 的 `drawer`，内容在 `pages/chat/widgets/plugin_drawer.dart`），列出已安装的插件、「全部插件」和「管理插件」；「我的」页有插件分区。
+ - **自建插件入口**：`GET /plugins/builder` 的 `canCreate` 为真时，插件列表页 AppBar 右侧显示文字按钮"新建插件"（主色），点击进 `/plugins/new`。
+ - **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
+-- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用九种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`、图 `chart`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空），网页同样跳过（`web/src/plugins/Blocks.tsx`）。新增积木要后端、手机和网页一起改。提示条和紧跟着的按钮是在问用户一件事，合成一组，刚出现时滚到整组都看得见（`plugin_block_view.dart` 的 `_Question`）。
++- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用九种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`、图 `chart`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空），网页同样跳过（`web/src/plugins/Blocks.tsx`）。新增积木要后端、手机和网页一起改。提示条和紧跟着的按钮是在问用户一件事，合成一组，刚出现时滚到整组都看得见（手机 `plugin_block_view.dart` 的 `_Question`，网页 `Blocks.tsx` 的 `.question`）。
+ - **图**：`chart` 积木有三种画法，自建插件按记的内容自动选：只看最近一次的数画折线（`line`），要加起来的数画柱子（`bar`），是/否画格子（`month`，一行一周，从周一排起）。数、文字和刻度都由服务端算好（`backend/src/plugins/recipes/recipe-chart.ts`），App（`frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`，位置在 `chart_layout.dart`）和网页版（`web/src/plugins/Chart.tsx`）只负责画，不引图表库。名字 `AppText.captionStrong`、`textSecondary`，大字 `title`、`textPrimary`，小字和说明 `caption`、`textSecondary`，刻度、日期和星期 `micro`、`textWeak`，格子里的几号 `micro`、`textSecondary`；线、柱子和打勾的格子用 `primary`，网格线和没做的格子用 `border`，还没到的日子只有 `border` 边框。画图区高 140，线宽 2，柱子不宽过 24、顶上圆角 4，格子不大过 40。点一天在那一天上方出提示（`ink` 底，数用 `onInk`、日期用 `onInkWeak`，圆角 `sm`），松手不收，再点同一天或者点图外面才收；折线和柱子能横着滑，竖着滑留给页面滚动。复制图上面的文字：App 长按，网页版点图旁边的「复制」。规格在变更 `add-record-charts` 里（`plugin/page`「图的画法」、`plugin/recipes`「记过的内容自动画成图」），归档后移进 `openspec/specs/plugin/`。
+-- **动作之后**：返回新页面时，手机和网页都整页替换、回到顶部、清空输入框；只返回提示或动作失败时，保留原来的页面和已输入的文字。输入框没有内容时不能提交。
++- **动作之后**：返回新页面时，手机和网页都整页替换、回到顶部、清空输入框；新页面在问用户一件事（提示条和紧跟着的按钮）时不回顶部，留在原来的位置，那一组看不见时滚到看得见，答完也留在原处；只返回提示或动作失败时，保留原来的页面和已输入的文字。输入框没有内容时不能提交。
+ - **账号连接状态变了**：在这台手机上连接、重新连接或断开账号之后，插件页重新取；发现授权过期、或者在别处断开时不重取，页面上没记下的内容还在（`providers/plugin_page_provider.dart`）。
+ - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
+ - **卡片可以带专供复制的全文**：卡片格式有一个可选字段 `copy_text`（不超过 2000 字，计入整份说明书的 64 KB 上限），不显示在卡片上、不朗读、不交给模型，只在长按复制时用；没有这个字段的卡片按显示的内容复制。飞书笔记在笔记比卡片显示的更长时填它，插件页上全文合计有上限（`backend/src/plugins/feishu-notes/feishu-notes.page.ts`）；聊天里搜笔记、看最近的笔记，以及「记一条」之后的确认卡片，也在笔记比卡片显示的更长时填它（`feishu-notes.provider.ts`）。规格见 `user/copy-text`，复制的交互见第 4c 节。
+```
+
+改 `web/src/pages/PluginPage.tsx`：
+
+```diff
+--- a/web/src/pages/PluginPage.tsx
++++ b/web/src/pages/PluginPage.tsx
+@@ -17,13 +17,19 @@ function Page({ id, user }: { id: string; user: User }) {
+   const [latest, setLatest] = useState<{ n: number; page?: PluginPageSpec }>({ n: 0 });
+   const [toast, setToast] = useState<{ text: string } | null>(null);
+   const root = useRef<HTMLDivElement>(null);
++  const asked = useRef(false); // 上一份新页面在问用户一件事
+   const navigate = useNavigate();
+   const { state } = useLocation(); // 列表是从哪个入口进来的，带着走
+   const page = latest.page ?? data;
+ 
+   useLayoutEffect(() => {
+-    // 平时滚动的是窗口，测试模式下是 .page 自己。让里面最上面的那个露出来，两种都管用
+-    if (latest.n) root.current?.firstElementChild?.scrollIntoView?.();
++    // 平时滚动的是窗口，测试模式下是 .page 自己。让要看的那个露出来，两种都管用
++    if (!latest.n) return;
++    const question = root.current?.querySelector('.question');
++    // 在问用户一件事（要不要删这条记录）：就在刚点的那条下面，让整组露出来，已经露着就不动
++    if (question) question.scrollIntoView?.({ block: 'nearest' });
++    else if (!asked.current) root.current?.firstElementChild?.scrollIntoView?.(); // 刚答完的留在原处，其余回到顶部
++    asked.current = !!question;
+   }, [latest.n]);
+   useEffect(() => {
+     if (!toast) return;
+```
+
+改 `web/src/plugins/Blocks.tsx`：
+
+```diff
+--- a/web/src/plugins/Blocks.tsx
++++ b/web/src/plugins/Blocks.tsx
+@@ -117,5 +117,11 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
+ // 插件页和聊天卡片共用。不传 onAction 时只能看：带动作的卡片是普通卡片，按钮、搜索、输入不画。
+ // 积木之间的间距由外层定
+ export function Blocks({ blocks, ...rest }: Props & { blocks: PluginBlock[] }) {
+-  return blocks.map((block, i) => <Block key={i} block={block} {...rest} />);
++  const draw = (i: number) => <Block key={i} block={blocks[i]} {...rest} />;
++  // 提示条和紧跟着的按钮是在问用户一件事，合成一组，插件页好让整组都露出来
++  const asks = (i: number) => blocks[i]?.type === 'notice' && blocks[i + 1]?.type === 'buttons';
++  return blocks.map((_, i) => {
++    if (asks(i)) return <div key={i} className="question">{draw(i)}{draw(i + 1)}</div>;
++    return asks(i - 1) ? null : draw(i); // 上一块是提示条的，按钮已经画了
++  });
+ }
+```
+
+改 `web/src/theme.css`：
+
+```diff
+--- a/web/src/theme.css
++++ b/web/src/theme.css
+@@ -89,7 +89,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
+ .plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}.plot .slide{touch-action:pan-y pinch-zoom} /* 横着滑留给图，竖着滑、捏合归页面 */
+ .plot text{fill:var(--weak);font-size:11px;font-weight:500}.plot .day{fill:var(--text2)}
+ .plot .rule{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
+-.plot .cross{stroke:var(--weak)}.plot .dim{opacity:.6}.plot svg:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
++.plot .cross{stroke:var(--weak)}.plot .dim{opacity:.6}.plot svg:focus{outline:none}.plot svg:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
+ .tip{position:absolute;display:flex;gap:6px;padding:3px 10px;border-radius:8px;font-size:12px;white-space:nowrap;pointer-events:none;background:var(--text);color:var(--background)}
+ .plot .stroke,.plot .tick{fill:none;stroke:var(--primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.plot .tick{stroke:var(--on-primary)}
+ /* 反馈和关于 */
+@@ -139,13 +139,17 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
+ .page .bar>a:last-child{flex:none;font-size:13px}
+ .blocks{display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}
+ .blocks>p{margin:0}.blocks>h3{margin:8px 0 0;font-size:13px;color:var(--text2)}
+-.blocks>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
++.question{display:flex;flex-direction:column;gap:12px;scroll-margin:16px 0} /* 提示条和它的按钮；滚过来时离屏幕边留一点 */
++:is(.blocks,.question)>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
+ @media (hover:hover){
+   /* 平时藏着的不能放在文字后面：正好写满一行时会空出一行。浮在右下角，和卡片一样 */
+-  .blocks>.copyable{position:relative}
+-  .blocks>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
+-  .blocks>.notice>.copybox:not(.always){right:8px;bottom:7px}
++  :is(.blocks,.question)>.copyable{position:relative}
++  :is(.blocks,.question)>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
++  :is(.blocks,.question)>.notice>.copybox:not(.always){right:8px;bottom:7px}
+ }
++/* 图和手机一样铺满一行（聊天气泡的宽度跟着内容，那里还是 300）；右下角是最后一天的日期，「复制」放右上角 */
++.blocks>.chart{position:relative}.blocks>.chart>.plot{width:auto}
++.blocks>.chart>.copybox:not(.always){position:absolute;inset:0 0 auto auto;margin:0}
+ .toasts{position:fixed;z-index:2;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
+ .toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
+ @media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}
+```
+
+- [ ] **Step 5: 跑测试和静态检查，确认通过**
+
+```bash
+cd frontend && flutter test test/plugin_page_test.dart test/plugin_page_connection_test.dart test/plugin_block_view_test.dart && dart analyze --no-fatal-warnings lib test
+cd ../web && npx vitest run src/pluginpage.test.tsx src/plugins src/chat && npx tsc -b && npm run lint && npm run build
+```
+
+预期：App 104 例、网页版 274 例全过；静态检查、类型检查、lint 没有 error 和 warning。
+
+- [ ] **Step 6: 真的后端、真的浏览器里走一遍**
+
+组件测试量不到位置，页面停在哪、「复制」压没压住字，只有真的浏览器才看得出来。先存四个脚本（检查用的，不进仓库）：
+
+`/tmp/charts-check/web/run.sh`：
+
+```bash
+#!/bin/zsh
+# 用法：run.sh <编译好的后端> <打包好的网页> <截图放哪> [desktop phone test testphone]。HOLD=1 时后端先不停，等 <截图目录>/stop 出现
+set -u
+BE=$1; WEB=$2; OUT=$3; shift 3; LOOKS=($@); [ $#LOOKS = 0 ] && LOOKS=(desktop phone test testphone); HERE=${0:A:h}
+DB=mysecretary_webpage_$$_test; PORT=3979; SITE=5201; RUN=$(mktemp -d /tmp/charts-check.XXXX); mkdir -p $OUT; rm -f $OUT/stop $OUT/state.json
+psql -q postgresql://localhost:5432/postgres -c "CREATE DATABASE \"$DB\"" || exit 1
+cat > $RUN/config.yaml <<Y
+app: { port: $PORT, env: development, mode: dev_test }
+jwt: { secret: boot-check-secret, access_token_expires_in: 2h, refresh_token_expires_in: 30d }
+database: { url: "postgresql://localhost:5432/$DB" }
+redis: { url: "redis://localhost:6379" }
+llm: { provider: deepseek }
+deepseek: { api_key: not-a-key, base_url: "http://127.0.0.1:9/v1", model: deepseek-chat }
+email: { provider: mock }
+user_plugins: { allowed_user_ids: ["*"] }
+Y
+(cd $RUN && exec node $BE/dist/main.js > $RUN/server.log 2>&1) & PID=$!
+for i in {1..240}; do curl -s -o /dev/null http://localhost:$PORT/health && break; kill -0 $PID 2>/dev/null || break; sleep 0.25; done
+echo "后端启动用了 ${SECONDS} 秒"
+psql -q postgresql://localhost:5432/$DB -c "INSERT INTO users (id, email, password_hash, is_test) VALUES (1, 'boot@example.com', 'x', false), (2, 'boot2@example.com', 'x', true)"
+T=($(cd $BE && node -e "for (const sub of ['1', '2']) console.log(require('jsonwebtoken').sign({ sub, email: 'boot@example.com' }, 'boot-check-secret', { expiresIn: '60m' }))"))
+node $HERE/prepare.mjs $PORT $DB $WEB $OUT/state.json $SITE $T & S=$!
+for i in {1..60}; do [ -f $OUT/state.json ] && break; kill -0 $S 2>/dev/null || break; sleep 0.25; done
+FAIL=0; P=()
+# 两个两个跑：四个浏览器一起开，机器忙的时候会互相拖到超时
+for a b in $LOOKS; do
+  P=(); for l in $a $b; do (exec node $HERE/look.mjs $OUT/state.json $OUT $l > $OUT/$l.log 2>&1) & P+=($!); done
+  for p in $P; do wait $p || FAIL=1; done
+done
+for l in $LOOKS; do echo "—— $l"; cat $OUT/$l.log; done
+rm -rf $OUT/profile-*(N)
+grep -E "ERROR|EntityMetadataNotFound" $RUN/server.log | cut -c1-240 | head -8
+[ "${HOLD:-}" = 1 ] && { echo "停着，等 $OUT/stop"; until [ -f $OUT/stop ]; do sleep 0.5; done; }
+kill $S $PID; wait $S $PID 2>/dev/null
+psql -q postgresql://localhost:5432/postgres -c "DROP DATABASE IF EXISTS \"$DB\" WITH (FORCE)"
+echo "一共 ${SECONDS} 秒"; exit $FAIL
+```
+
+`/tmp/charts-check/web/prepare.mjs`：
+
+```js
+// 给两个用户各建三个插件、记很多天，再把打包好的网页和后端接在一个地址上
+import http from 'node:http';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+const [, , API, DB, WEB, STATE, PORT, ...tokens] = process.argv;
+const day = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(Date.now() + n * 864e5));
+const users = [];
+for (const [i, token] of tokens.entries()) {
+  const api = async (method, path, body) => (await fetch(`http://127.0.0.1:${API}/api${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Accept-Language': 'zh' }, ...(body ? { body: JSON.stringify(body) } : {}) })).json();
+  const { purposes } = await api('GET', '/plugins/builder'), ids = {}, rows = [];
+  for (const e of ['water', 'weight', 'checkin']) ids[e] = (await api('POST', '/plugins/mine', purposes.find((p) => p.id === 'log').examples.find((x) => x.id === e).draft)).id;
+  for (let d = 0; d < 14; d++) for (let k = 0; k < 4; k++) if (d !== 5) rows.push([ids.water, day(-d), { f1: 1 + ((d * 5 + k * k + (d % 3)) % 4) }]);
+  for (let d = 0; d < 30; d += 3) rows.push([ids.weight, day(-d), { f1: +(62.4 + d * 0.05 + (d % 2) * 0.3).toFixed(1) }]);
+  for (let d = 0; d < 33; d++) if (d % 4) rows.push([ids.checkin, day(-d), { f1: true }]);
+  const sql = `INSERT INTO plugin_records (user_id, plugin_id, day, data) VALUES ${rows.map(([p, d, v]) => `('${i + 1}','${p}','${d}','${JSON.stringify(v)}')`).join(',')}`;
+  if (spawnSync('psql', ['-q', '-v', 'ON_ERROR_STOP=1', `postgresql://localhost:5432/${DB}`, '-c', sql], { stdio: 'inherit' }).status) process.exit(1);
+  // 聊天里的卡片：图和插件页上的一样，下面一句「打开插件」由界面自己写
+  const names = { water: '喝水记录', weight: '体重记录', checkin: '打卡本' }, cards = [];
+  for (const [e, id] of Object.entries(ids)) cards.push({ pluginId: id, pluginName: names[e], card: { title: names[e], blocks: [(await api('GET', `/plugins/${id}/page`)).blocks.find((b) => b.type === 'chart'), { type: 'text', text: '点"打开插件"看全部' }] } });
+  const said = `INSERT INTO chat_messages (user_id, role, content, plugin_cards) VALUES ('${i + 1}', 1, '最近怎么样', NULL), ('${i + 1}', 2, '图在下面。', '${JSON.stringify(cards).replaceAll("'", "''")}')`;
+  if (spawnSync('psql', ['-q', '-v', 'ON_ERROR_STOP=1', `postgresql://localhost:5432/${DB}`, '-c', said], { stdio: 'inherit' }).status) process.exit(1);
+  users.push({ id: i + 1, token, ids, terms: (await api('GET', '/legal/version')).termsVersion });
+}
+const type = { js: 'text/javascript', css: 'text/css', html: 'text/html', svg: 'image/svg+xml', png: 'image/png' };
+http.createServer((q, s) => {
+  if (q.url.startsWith('/api')) {
+    const p = http.request({ port: API, path: q.url, method: q.method, headers: q.headers }, (r) => { s.writeHead(r.statusCode, r.headers); r.pipe(s); });
+    p.on('error', () => { s.writeHead(502); s.end(); }); q.pipe(p); return;
+  }
+  const f = `${WEB}/dist${q.url.split('?')[0]}`, file = existsSync(f) && /\.\w+$/.test(f) ? f : `${WEB}/dist/index.html`;
+  s.writeHead(200, { 'Content-Type': type[file.split('.').pop()] ?? 'application/octet-stream' }); s.end(readFileSync(file));
+}).listen(PORT, () => writeFileSync(STATE, JSON.stringify({ port: PORT, users, today: day(0).slice(5) })));
+```
+
+`/tmp/charts-check/web/chrome.mjs`：
+
+```js
+// 起一个真的 Chrome，给出几个动作：打开、点、移、截图
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export const until = async (what, f, n = 100) => { for (let i = 0; i < n; i++) { try { const v = await f(); if (v) return v; } catch { /* 还没好 */ } await wait(200); } throw new Error(`等太久：${what}`); };
+export async function open(statePath, out, name, debugPort, userAt, width, height, touch) {
+  const state = JSON.parse(readFileSync(statePath)), user = state.users[userAt], base = `http://127.0.0.1:${state.port}`;
+  const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--disable-gpu', '--no-first-run', '--hide-scrollbars', `--remote-debugging-port=${debugPort}`, `--user-data-dir=${out}/profile-${name}`, 'about:blank'], { stdio: 'ignore' });
+  process.on('exit', () => chrome.kill()); // 半路出错也要关掉
+  const tab = await until('Chrome', async () => (await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json()).find((t) => t.type === 'page'));
+  const ws = new WebSocket(tab.webSocketDebuggerUrl); await new Promise((r) => { ws.onopen = r; });
+  let id = 0; const pending = new Map(), errors = [];
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') errors.push(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text); if (pending.has(d.id)) { pending.get(d.id)(d.result ?? d); pending.delete(d.id); } };
+  const cdp = (method, params = {}) => new Promise((r) => { pending.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const js = async (e) => { const r = await cdp('Runtime.evaluate', { expression: e, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result?.value; };
+  await cdp('Runtime.enable'); await cdp('Page.enable'); await cdp('Page.bringToFront');
+  await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: touch });
+  if (touch) await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const theme = async (v) => { await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: v }] }); await wait(80); };
+  await theme('light');
+  // Chrome 刚起来时，第一次跳转可能被它自己打开的空白页顶掉：没到就再跳
+  await until('登录页', async () => { await cdp('Page.navigate', { url: `${base}/login` }); await wait(300); return js('location.pathname === "/login" && document.readyState === "complete"'); }, 40);
+  await js(`localStorage.setItem('access', ${JSON.stringify(user.token)}); localStorage.setItem('refresh', 'x'); localStorage.setItem('terms:${user.id}', ${JSON.stringify(user.terms)})`);
+  const go = async (which) => { await js('window.old = true'); await cdp('Page.navigate', { url: `${base}/plugin/${user.ids[which]}` }); await until(which, () => js('!window.old && !!document.querySelector(".cards")')); await wait(150); };
+  const home = async () => { await js('window.old = true'); await cdp('Page.navigate', { url: `${base}/` }); await until('主页', () => js('!window.old && document.querySelectorAll(".plugincard .chart").length === 3')); await wait(300); };
+  const shot = async (file, full = false) => {
+    const clip = full && { x: 0, y: 0, width, height: Math.min(await js('document.documentElement.scrollHeight'), 900), scale: 1 };
+    writeFileSync(`${out}/${file}.png`, Buffer.from((await cdp('Page.captureScreenshot', clip ? { captureBeyondViewport: true, clip } : {})).data, 'base64'));
+  };
+  const click = async (x, y) => {
+    if (touch) { await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await wait(40); await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); return; }
+    for (const type of ['mousePressed', 'mouseReleased']) await cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  };
+  const middleOf = (sel) => js(`(() => { const r = [...document.querySelectorAll(${JSON.stringify(sel)})].at(-1).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+  return { state, cdp, js, theme, go, home, shot, click, middleOf, errors, close: () => { ws.close(); chrome.kill(); } };
+}
+let failed = 0;
+export const ok = (name, cond, got) => { if (!cond) failed++; console.log(`${cond ? '✓' : '✗'} ${name}${cond ? '' : '  ' + JSON.stringify(got)?.slice(0, 500)}`); };
+export const finish = (name) => { console.log(failed ? `${name}：${failed} 项没通过` : `${name}：全部通过`); process.exit(failed ? 1 : 0); };
+export const crash = (e) => { failed++; console.log('✗ 没跑完', e.stack); };
+```
+
+`/tmp/charts-check/web/look.mjs`：
+
+```js
+import { crash, finish, ok, open, until, wait } from './chrome.mjs';
+const [, , STATE, OUT, name] = process.argv;
+const kinds = { water: '喝水', weight: '体重', checkin: '打卡' };
+const setups = { desktop: [9341, 0, 1000, 800, false], phone: [9342, 0, 390, 844, true], test: [9343, 1, 1000, 800, false], testphone: [9344, 1, 390, 844, true] };
+const [debugPort, userAt, width, height, touch] = setups[name], isTest = name.startsWith('test');
+const c = await open(STATE, OUT, name, debugPort, userAt, width, height, touch); const { js, cdp } = c;
+// 平时滚动的是窗口，测试模式下是 .page 自己
+const scroller = isTest ? 'document.querySelector(".page")' : 'document.scrollingElement', at = () => js(`Math.round(${scroller}.scrollTop)`);
+try {
+  if (!isTest) for (const [e, title] of Object.entries(kinds)) {
+    await c.go(e);
+    const g = await js(`(() => { const s = document.querySelector('.blocks .chart svg').getBoundingClientRect(), l = document.querySelector('.cards').getBoundingClientRect(); return { left: Math.round(s.left - l.left), right: Math.round(l.right - s.right), w: Math.round(s.width), h: Math.round(s.height), above: s.bottom <= l.top, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
+    ok(`${title}：图在记录上面，和记录一样宽，页面不能左右滑`, g.above && !g.left && !g.right && g.wide, g);
+    for (const t of ['light', 'dark']) { await c.theme(t); await c.shot(`${name}-${e}-${t}`, true); } await c.theme('light');
+  }
+  await c.go('water');
+  if (isTest) ok('进了测试模式', await js('!!document.querySelector(".testmode")'));
+  const pick = async (which) => { // 屏幕里露出来的第几条，-1 是最下面那条
+    const [x, y] = await js(`(() => { const all = [...document.querySelectorAll('.cards>.card')].map((e) => e.getBoundingClientRect()).filter((r) => r.top > 60 && r.top < innerHeight - 12); const r = all.at(${which}); return [r.left + 60, Math.min(r.top + 10, innerHeight - 4)]; })()`);
+    await c.click(x, y); await until('确认', () => js('!!document.querySelector(".question")')); await wait(150);
+    return js(`(() => { const r = document.querySelector('.question').getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight }; })()`);
+  };
+  await js(`${scroller}.scrollTop = 1600`); await wait(150); const y0 = await at();
+  let q = await pick(2);
+  ok('点屏幕中间的一条：页面不动，确认看得见', y0 > 1000 && (await at()) === y0 && q.top >= 0 && q.bottom <= q.h, { q, y0, now: await at() }); await c.shot(`${name}-ask-middle`);
+  await wait(400); await c.click(...await c.middleOf('.question button.outlined')); await until('取消以后', () => js('!document.querySelector(".question")')); await wait(150);
+  ok('点「取消」：留在原处', (await at()) === y0, [y0, await at()]);
+  await js(`${scroller}.scrollTop = 1600`); await wait(150); const y1 = await at();
+  q = await pick(-1);
+  ok('点屏幕最下面的一条：往下滚一点，确认和两个按钮都看得见', (await at()) > y1 && (await at()) < y1 + 250 && q.bottom <= q.h && q.top >= 0, { q, y1, now: await at() }); await c.shot(`${name}-ask-bottom`);
+  const y3 = await at();
+  await wait(400); await c.click(...await c.middleOf('.question button.primary')); await until('删掉以后', () => js('!document.querySelector(".question")')); await wait(150);
+  ok('点「删除」：留在原处，图还在', Math.abs((await at()) - y3) < 120 && await js('!!document.querySelector(".blocks .chart")'), [y3, await at()]);
+  // 图上选一天，和「复制」放在哪
+  await c.go('water');
+  const [x, y] = await js('(() => { const r = document.querySelector(".chart svg").getBoundingClientRect(); return [r.right - 4, r.top + 60]; })()');
+  if (touch) await c.click(x, y); else await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await wait(1200); const tip = await js('document.querySelector(".tip")?.textContent');
+  ok(`${touch ? '点' : '鼠标移到'}最右那天：显示那天的数和日期`, !!tip?.includes('杯') && tip.includes(c.state.today), tip); await c.shot(`${name}-tip`);
+  if (!touch) await c.click(x, y);
+  const ring = () => js('(() => { const s = document.querySelector(".chart svg"); return [document.activeElement === s, getComputedStyle(s).outlineStyle]; })()');
+  const tapped = await ring(); ok('点图：图外面不出现焦点框', tapped[1] === 'none', tapped);
+  const copy = await js(`(() => { const b = document.querySelector('.chart .copybox'), r = b.getBoundingClientRect(), over = [...document.querySelectorAll('.chart svg text, .chart>div:not(.plot)>*, .chart>div.weak')].filter((e) => { const g = document.createRange(); g.selectNodeContents(e); const t = g.getBoundingClientRect(); return t.right > r.left && t.left < r.right && t.bottom > r.top + 1 && t.top < r.bottom - 1; }).map((e) => e.textContent); const next = document.querySelector('.cards').getBoundingClientRect(); return { opacity: getComputedStyle(b).opacity, over, gap: Math.round(next.top - r.bottom), text: b.innerText }; })()`);
+  ok('「复制」看得到，没有压在图的字上，也没压着记录', copy.opacity === '1' && !copy.over.length && copy.gap >= 0, copy);
+  await js('document.activeElement.blur(); document.querySelector(".chart>div").tabIndex = -1; document.querySelector(".chart>div").focus()');
+  for (const type of ['rawKeyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await wait(150); const tabbed = await ring(); ok('用键盘走到图上：有焦点框', tabbed[0] && tabbed[1] === 'solid', tabbed);
+  // 聊天里的卡片
+  await c.home();
+  const cards = await js(`(() => [...document.querySelectorAll('.plugincard')].filter((k) => k.querySelector('.chart')).map((k) => { const s = k.querySelector('.chart svg').getBoundingClientRect(), r = k.getBoundingClientRect(), b = (k.querySelector('.chart>.copybox') ?? k.querySelector('.copybox')).getBoundingClientRect(); const over = [...k.querySelectorAll('.chart svg text')].filter((e) => { const t = e.getBoundingClientRect(); return t.right > b.left && t.left < b.right && t.bottom > b.top + 1 && t.top < b.bottom - 1; }).map((e) => e.textContent); return { inside: s.left >= r.left && s.right <= r.right, w: Math.round(s.width), card: Math.round(r.width), over, out: Math.round(b.right - innerWidth) }; }))()`);
+  ok('聊天卡片：三张图都在卡片里，「复制」不压图上的字、不出屏幕', cards.length === 3 && cards.every((k) => k.inside && !k.over.length && k.out <= 0), cards); console.log('   ', JSON.stringify(cards));
+  for (const i of [0, 1, 2]) { await js(`document.querySelectorAll('.plugincard')[${i}].scrollIntoView({ block: 'end' })`); await wait(120); await c.shot(`${name}-chat-${i}`); }
+  const chatAt = await js('(() => { const k = document.querySelectorAll(".plugincard .chart svg")[2]; k.scrollIntoView({ block: "center" }); const r = k.getBoundingClientRect(); return [r.left + r.width * 3.5 / 7, r.top + 40]; })()'); await wait(200);
+  if (touch) await c.click(...chatAt); else await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: chatAt[0], y: chatAt[1] });
+  await wait(300); const said = await js('document.querySelector(".plugincard .tip")?.textContent'); ok('聊天卡片：选一天，显示那天', /做了|没记/.test(said ?? ''), said);
+  ok('页面没有报错', !c.errors.length, c.errors);
+} catch (e) { crash(e); } finally { c.close(); }
+finish(name);
+```
+
+```bash
+cd backend && npm run build && cd ../web && npm run build && cd ..
+chmod +x /tmp/charts-check/web/run.sh
+/tmp/charts-check/web/run.sh "$PWD/backend" "$PWD/web" /tmp/charts-check/shots
+```
+
+预期：桌面宽、手机宽、测试模式的桌面和手机四份都是「全部通过」，约 40 秒到 1 分半。再打开 `/tmp/charts-check/shots/` 里的截图，对照 design.md [F4]、[F5]，浅色和深色都看一眼。
+
+- [ ] **Step 7: 勾上 tasks.md 的 5.6，提交**
+
+规格、设计、提案跟着这一步的行为改，已经和计划一起提交。
+
+```bash
+git add frontend web openspec/design.md openspec/changes/add-record-charts/tasks.md
+git commit -m "趋势图：网页的插件页也有图；问要不要删时留在原来的位置，答完也不跳回顶部" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+```
+
 ---
 
 ## 6. 整体验证与上线
@@ -6903,7 +7737,7 @@ git commit -m "趋势图：整体验证通过" -m "Co-Authored-By: Claude Opus 5
 
 ### Task 6.2: 真机验收（开发者）
 
-> **对应 tasks.md 6.2**：真机验收（需要开发者）：装上新版 App，打开已经在用的插件，上面有图；体重、喝水、打卡各看一个，点几天看数；对秘书说"最近体重怎么样""把这个月喝水画个图"，卡片里有图、秘书不逐天念、不用字符画图；翻到很靠下、点屏幕最下面的一条删除；浅色、深色各看一遍；英文界面看一个；用浏览器打开网页版看同一条回复。验证：开发者逐条确认
+> **对应 tasks.md 6.2**：真机验收（需要开发者）：装上新版 App，打开已经在用的插件，上面有图；体重、喝水、打卡各看一个，点几天看数；对秘书说"最近体重怎么样""把这个月喝水画个图"，卡片里有图、秘书不逐天念、不用字符画图；翻到很靠下、点屏幕最下面的一条删除；浅色、深色各看一遍；英文界面看一个；用浏览器打开网页版，看同一条回复和这个插件的页面，在网页上翻到下面删一条。验证：开发者逐条确认
 
 **Files:** 无代码改动；发现问题另开任务。
 
@@ -6915,7 +7749,7 @@ git commit -m "趋势图：整体验证通过" -m "Co-Authored-By: Claude Opus 5
 
 ### Task 6.3: 归档
 
-> **对应 tasks.md 6.3**：归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → `add-plugin-recipes` → `redesign-plugin-builder` → 本变更。验证：前五个都归档后才归档本变更；归档后 `openspec validate --all` 通过
+> **对应 tasks.md 6.3**：归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → `add-plugin-recipes` → `redesign-plugin-builder` → `add-web-app-plugins` → 本变更。验证：前六个都归档后才归档本变更；归档后 `openspec validate --all` 通过
 
 **Files:** `openspec/changes/` 下的五个前置变更和本变更。
 
