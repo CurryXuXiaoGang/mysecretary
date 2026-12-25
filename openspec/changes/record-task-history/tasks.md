@@ -11,5 +11,5 @@
 
 ## 3. 文档和收尾
 
-- [ ] 3.1 更新 `docs/database.md`、`docs/agent-architecture.md`、`README.md`、`deploy/README.md` 迁移表、`openspec/prd.md` 第 2 节原则 3。验证：对照 design.md D1 的字段表逐项核对。
+- [x] 3.1 更新 `docs/database.md`、`docs/agent-architecture.md`、`README.md`、`deploy/README.md` 迁移表、`openspec/prd.md` 第 2 节原则 3。验证：对照 design.md D1 的字段表逐项核对。
 - [ ] 3.2 在 `backend/` 跑全部测试和 `tsc --noEmit -p tsconfig.build.json`。验证：全部通过。
