@@ -2,6 +2,7 @@
 import type { Language } from '../../i18n/language';
 import type { PluginManifest, Localized } from '../plugin.types';
 import type { RecipePackage, RecipeAbility } from './recipe-package';
+import { chartKind } from './recipe-chart';
 import { RECIPE_TEXTS } from './recipe-texts';
 
 /** 能力名：做法名，同一做法第二、三次加 _2、_3 */
@@ -19,7 +20,9 @@ export function recipeCapabilityNames(pkg: RecipePackage): string[] {
 export function recipeCapabilityDescription(pkg: RecipePackage, ability: RecipeAbility): Localized {
   const saveOnly = ability.action === 'add_record' && pkg.abilities.some(a => a.action === 'suggest_tasks');
   const withStored = ability.action === 'suggest_tasks' && !!ability.recentDays;
-  const cap = RECIPE_TEXTS.capability[saveOnly ? 'add_record_save_only' : withStored ? 'suggest_tasks_stored' : ability.action];
+  const withChart = ability.action === 'show_recent' && !!pkg.record?.fields.some(f => chartKind(f) !== null);
+  const cap = RECIPE_TEXTS.capability[
+    saveOnly ? 'add_record_save_only' : withStored ? 'suggest_tasks_stored' : withChart ? 'show_recent_chart' : ability.action];
   return {
     zh: `${ability.when}：${cap.zh}`,
     en: `${ability.when}: ${cap.en}`,

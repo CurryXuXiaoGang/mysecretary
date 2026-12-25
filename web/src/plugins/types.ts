@@ -12,6 +12,11 @@ export type PluginCardItem = {
   title?: string; body?: string; meta?: string; tags?: string[]; link?: { url: string; label?: string };
   action?: PluginAction; copy_text?: string;
 };
+// 图：数、文字和刻度都是服务端算好的。points 只有有数的日子，格子（month）里 1 是做了、0 是没做
+export type ChartBlock = {
+  type: 'chart'; kind: 'line' | 'bar' | 'month'; title?: string; value: string; suffix?: string; unit?: string; note?: string;
+  from: string; to: string; ticks?: number[]; points: { day: string; value: number }[];
+};
 export type PluginBlock =
   | { type: 'section'; title: string }
   | { type: 'text'; text: string; copyable?: boolean }
@@ -20,6 +25,7 @@ export type PluginBlock =
   | { type: 'search'; placeholder: string; value?: string; action: PluginAction }
   | { type: 'input'; placeholder: string; multiline: boolean; submitLabel: string; action: PluginAction }
   | { type: 'empty'; title: string; body?: string }
-  | { type: 'notice'; tone: 'info' | 'warning'; text: string };
+  | { type: 'notice'; tone: 'info' | 'warning'; text: string }
+  | ChartBlock;
 export type PluginPageSpec = { title: string; blocks: PluginBlock[] };
 export type PluginCardRecord = { pluginId: string; pluginName: string; card: { title?: string; blocks: PluginBlock[] } };

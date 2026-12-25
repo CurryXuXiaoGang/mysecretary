@@ -4,6 +4,7 @@ import '../../../../l10n/l10n_ext.dart';
 import '../../../../models/plugin_page.dart';
 import '../../../../models/recipe_draft.dart';
 import '../../../../theme/app_theme.dart';
+import '../plugin_chart_view.dart';
 import '../plugin_chat_card_view.dart';
 import 'builder_controller.dart';
 import 'builder_flow.dart';
@@ -186,7 +187,7 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// 点开插件看到的内容，一条一行，日期只写月和日
+/// 点开插件看到的内容：有图先画图，下面一条一行，日期只写月和日
 class _PageRows extends StatelessWidget {
   const _PageRows(this.blocks);
 
@@ -206,7 +207,10 @@ class _PageRows extends StatelessWidget {
     return BuilderCard(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          for (final chart in blocks.whereType<ChartBlock>())
+            Padding(padding: const EdgeInsets.only(top: 12, bottom: 8), child: PluginChartView(chart: chart)),
           for (final (i, (text, day)) in rows.indexed) ...[
             if (i > 0) const Divider(height: 1),
             Padding(

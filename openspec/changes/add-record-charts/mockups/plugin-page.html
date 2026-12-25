@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型：自建插件的插件页（add-record-charts）</title>
+<!--
+  按 openspec/mockup-template.html 的格式画。
+  「改前」照现在的代码：frontend/lib/pages/plugins/plugin_page.dart、widgets/plugin_block_view.dart，页面内容照 backend/src/plugins/recipes/recipe.provider.ts 的 pageHead、pageBody 和 handleAction。
+  编号和 design.md「前端线框 [F1]」一致。图能点、能按住左右滑，也能用键盘左右键选。
+-->
+<style>
+  /* ---------- 页面外框：不属于 App，只用来摆放手机框 ---------- */
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+  .gallery { margin-top: 32px; }
+
+  /* ---------- 令牌 ---------- */
+  .mk {
+    /* 颜色 AppColors.light：app_theme.dart:55-76；带透明度的写成 #RRGGBBAA */
+    --mk-background: #F7F8F8;
+    --mk-card: #FFFFFF;
+    --mk-subtle: #F3F4F5;
+    --mk-border: #E6E6E6;
+    --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011;
+    --mk-textSecondary: #5B6068;
+    --mk-textWeak: #6B7078;
+    --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0;
+    --mk-onPrimary: #FFFFFF;
+    --mk-onPrimaryWeak: #FFFFFF99;
+    --mk-primarySoft: #4F6AF01A;
+    --mk-success: #10B981;
+    --mk-successSoft: #10B9811A;
+    --mk-warning: #F59E0B;
+    --mk-warningSoft: #F59E0B1A;
+    --mk-danger: #EF4444;
+    --mk-dangerSoft: #EF44441A;
+    --mk-ink: #0F1011;
+    --mk-onInk: #FFFFFF;
+    --mk-onInkWeak: #FFFFFFB3;
+    /* 支付宝按钮专用，深浅色相同：app_theme.dart:103-104 */
+    --mk-alipayBlue: #1677FF;
+    --mk-onAlipayBlue: #FFFFFF;
+    /* 圆角 AppRadius：app_theme.dart:156-166 */
+    --mk-r-sm: 8px;
+    --mk-r-md: 12px;
+    --mk-r-lg: 20px;
+    --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    /* 颜色 AppColors.dark：app_theme.dart:78-101 */
+    --mk-background: #0F1011;
+    --mk-card: #191A1B;
+    --mk-subtle: #232427;
+    --mk-border: #23252A;
+    --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8;
+    --mk-textSecondary: #D0D6E0;
+    --mk-textWeak: #8A8F98;
+    --mk-disabled: #62666D;
+    --mk-primary: #8296F7;
+    --mk-onPrimary: #0F1011;
+    --mk-onPrimaryWeak: #0F1011CC;
+    --mk-primarySoft: #8296F729;
+    --mk-success: #34D399;
+    --mk-successSoft: #34D39929;
+    --mk-warning: #FBBF24;
+    --mk-warningSoft: #FBBF2429;
+    --mk-danger: #F87171;
+    --mk-dangerSoft: #F8717129;
+    --mk-ink: #2A2C31;
+    --mk-onInk: #F7F8F8;
+    --mk-onInkWeak: #F7F8F8B3;
+  }
+  /* 字号 AppText：app_theme.dart:145-154 */
+  .t-display { font-size: 32px; font-weight: 600; line-height: 1.2; }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素：每条注释写明照的是哪段代码 ---------- */
+  .phone { width: 360px; max-width: 100%; box-sizing: border-box; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 28px; font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
+  .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ic.s20 { width: 20px; height: 20px; }
+  .avatar { border-radius: 50%; background: var(--mk-primarySoft); color: var(--mk-primary); display: flex; align-items: center; justify-content: center; flex: none; }
+  /* 顶栏：app_theme.dart:227-237（底色 background，无阴影、无底线，标题 heading）
+     聊天页顶栏：chat_page.dart:329-367（左边插件按钮；头像 36 + 名字 heading + 绿点 6px 和状态 micro textWeak；右边朗读开关 primary） */
+  .appbar { display: flex; align-items: center; min-height: 56px; padding: 8px 4px 0; border-radius: 27px 27px 0 0; background: var(--mk-background); }
+  .icon-btn { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--mk-textPrimary); flex: none; }
+  .who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .status { display: flex; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--mk-success); }
+  /* 聊天气泡：message_bubble.dart:41-62（每行左右 12、上下 4；头像 32；内边距 14/10；助手 card 底加 1px border，用户 primary 底；圆角 20，靠头像的下角 8）
+     时间：message_bubble.dart:92-102（micro；助手 textWeak，用户 onPrimaryWeak） */
+  .msgs { padding: 8px 0; }
+  .msg { display: flex; gap: 8px; padding: 4px 12px; align-items: flex-start; }
+  .msg.me { justify-content: flex-end; }
+  .bubble { padding: 10px 14px; max-width: 76%; box-sizing: border-box; }
+  .msg.ai .bubble { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm); }
+  .msg.me .bubble { background: var(--mk-primary); color: var(--mk-onPrimary); border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm) var(--mk-r-lg); }
+  .time { display: block; margin-top: 4px; color: var(--mk-textWeak); }
+  .msg.me .time { color: var(--mk-onPrimaryWeak); }
+  /* 「·」开头的任务卡片：message_bubble.dart:161-188（subtle 底、圆角 sm、左边 3px primary 竖线、内边距 10/7；标题 body 500，时间 captionStrong primary） */
+  .task { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 7px 10px; background: var(--mk-subtle); border-left: 3px solid var(--mk-primary); border-radius: var(--mk-r-sm); }
+  .task b { flex: 1; font-weight: 500; }
+  .task span { color: var(--mk-primary); }
+  /* 输入栏：chat_page.dart:446-492（background 底、顶部 1px border、内边距 12/8/12/12；输入框全圆角加 1px border、填充 card、提示文字 textWeak；发送按钮 primary）
+     麦克风：voice_mic_button.dart:79-91（44 圆形，平时无底色，图标 textSecondary） */
+  .inputbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px 12px; background: var(--mk-background); border-top: 1px solid var(--mk-border); }
+  .mic { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-textSecondary); flex: none; }
+  .field { flex: 1; min-height: 44px; display: flex; align-items: center; padding: 0 16px; box-sizing: border-box; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-full); color: var(--mk-textWeak); }
+  .send { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-primary); flex: none; }
+  /* 底部三标签：main_scaffold.dart:23-53（顶部 1px border；聊天、日历、我的）；app_theme.dart:238-255（card 底、无选中底色、图标 24、选中 primary 且字重 600、未选中 textWeak、标签 micro） */
+  .tabs { display: flex; padding: 12px 0 16px; background: var(--mk-card); border-top: 1px solid var(--mk-border); border-radius: 0 0 27px 27px; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .tab.on { color: var(--mk-primary); }
+  .tab.on .ic { fill: currentColor; }
+  .tab.on .t-micro { font-weight: 600; }
+  /* 列表分组：settings_page.dart:321-345（分组标题 captionStrong textWeak，左 4 下 8；分割线缩进 56、右 16）
+     卡片：app_theme.dart:256-264（card 底、1px border、圆角 md、无阴影）；分割线：app_theme.dart:332 */
+  .section { padding: 16px; }
+  .section-title { padding: 0 0 8px 4px; color: var(--mk-textWeak); }
+  .card { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .divider { height: 1px; margin: 0 16px 0 56px; background: var(--mk-border); }
+  /* 列表行：settings_page.dart:491-504（左边图标底、标题 body、副标题 caption textSecondary、右边箭头 20 textWeak）
+     图标底：settings_page.dart:506-517（36×36、subtle 底、圆角 sm、图标 20 textSecondary） */
+  .row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; box-sizing: border-box; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .sub { color: var(--mk-textSecondary); }
+  .row .chev { color: var(--mk-textWeak); display: flex; align-items: center; gap: 2px; }
+  .badge { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: var(--mk-r-sm); background: var(--mk-subtle); color: var(--mk-textSecondary); flex: none; }
+  /* 主按钮：app_theme.dart:265-276（primary 底、onPrimary 字、圆角 md、bodyStrong、无阴影） */
+  .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: var(--mk-r-md); background: var(--mk-primary); color: var(--mk-onPrimary); }
+  /* 胶囊按钮：settings_page.dart:306-313（primarySoft 底、全圆角、captionStrong primary、内边距 12/4） */
+  .pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: var(--mk-r-full); background: var(--mk-primarySoft); color: var(--mk-primary); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 0; }
+
+  /* ---------- 标注：不是 App 的样式。黄 = 修改，绿 = 新增，红 = 删除，和 design.md 里 mermaid 图的颜色一致 ---------- */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl.del { outline-color: #DC2626; }
+  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .hl.del::after { background: #DC2626; }
+  .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .notes li.add::before { background: #16A34A; }
+  .notes li.del::before { background: #DC2626; }
+
+  /* ---------- 插件页：plugin_block_view.dart（文字 左右 16、上下 8；卡片列表 左右 16、上下 6，每张下 8、内边距 12；提示条 左右 16、上下 6、内边距 12；按钮行 左右 16、上下 8、间隔 8） ---------- */
+  .tx { padding: 8px 16px; }
+  .rec { margin: 0 16px 8px; padding: 12px; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .rec .m { margin-top: 4px; color: var(--mk-textWeak); }
+  .ask { margin: 0 16px 8px; }
+  .nt { display: flex; gap: 8px; padding: 12px; border-radius: var(--mk-r-md); background: var(--mk-warningSoft); color: var(--mk-warning); }
+  .two { display: flex; gap: 8px; margin-top: 8px; }
+  .two span { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 40px; box-sizing: border-box; border-radius: var(--mk-r-md); }
+  .two .p { background: var(--mk-primary); color: var(--mk-onPrimary); }
+  .two .o { border: 1px solid var(--mk-border); color: var(--mk-primary); }
+  .foot { height: 16px; }
+  /* 新增：图。大字 title、小字和说明 caption、刻度和日期 micro */
+  .ch { padding: 8px 16px 14px; }
+  .ch .big { display: inline-flex; align-items: baseline; gap: 4px; }
+  .ch .big span, .ch .note { color: var(--mk-textSecondary); }
+  .ch .note { margin: 2px 0 10px; width: fit-content; }
+  .plot { position: relative; }
+  .plot svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; }
+  .plot svg:focus-visible { outline: 2px solid var(--mk-primary); outline-offset: 4px; border-radius: 4px; }
+  .g { stroke: var(--mk-border); stroke-width: 1; }
+  .a { fill: var(--mk-textWeak); font-size: 11px; font-weight: 500; }
+  .l { fill: none; stroke: var(--mk-primary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .d { fill: var(--mk-primary); stroke: var(--mk-background); stroke-width: 2; }
+  .b, .y { fill: var(--mk-primary); }
+  .dim { opacity: .6; }
+  .x { stroke: var(--mk-textWeak); stroke-width: 1; }
+  .n { fill: var(--mk-border); } .f { fill: none; stroke: var(--mk-border); }
+  .k { fill: none; stroke: var(--mk-onPrimary); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .nn { fill: var(--mk-textSecondary); font-size: 11px; font-weight: 500; text-anchor: middle; }
+  .tip { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none; padding: 4px 10px; border-radius: var(--mk-r-sm); background: var(--mk-ink); color: var(--mk-onInk); }
+  .tip b { font-weight: 600; margin-right: 6px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17v.2"/></symbol>
+</svg>
+
+<div class="head">
+  <h1>原型：自建插件的插件页</h1>
+  <p>点开"记东西"的插件，记录上面自动有图。今天是 2026 年 12 月 25 日，数字都是示例，点图上的某一天能看那天的数。</p>
+</div>
+<div class="bar">
+  <span class="key"><i style="border-color:#D97706"></i>修改</span>
+  <span class="key"><i style="border-color:#16A34A"></i>新增</span>
+  <span class="key"><i style="border-color:#DC2626"></i>删除（画在改前）</span>
+  <button type="button" id="mk-theme">切换到深色</button>
+</div>
+
+<div class="mk" data-theme="light">
+  <div class="compare">
+    <div class="side">
+      <h2>改前：点了 12 月 22 日那条</h2>
+      <div class="phone"><div class="appbar"><div class="icon-btn"><svg class="ic"><use href="#i-back"/></svg></div><div class="t-heading">体重记录</div></div><div class="tx t-body">体重，说一句就记下</div><div class="tx t-body">你可以说"今天早上 62.5 公斤""最近体重怎么样"</div><div class="ask hl del" data-n="6"><div class="nt t-caption"><svg class="ic" style="width:16px;height:16px"><use href="#i-warn"/></svg><span>删除这条记录？ 体重 62.6公斤</span></div><div class="two t-bodyStrong"><span class="p">删除</span><span class="o">取消</span></div></div><div class="rec"><div class="t-bodyStrong">体重 62.4公斤</div><div class="m t-caption">2026-12-24</div></div><div class="rec"><div class="t-bodyStrong">体重 62.6公斤</div><div class="m t-caption">2026-12-22</div></div><div class="rec"><div class="t-bodyStrong">体重 62.5公斤</div><div class="m t-caption">2026-12-21</div></div><div class="rec"><div class="t-bodyStrong">体重 62.6公斤</div><div class="m t-caption">2026-12-20</div></div><div class="foot"></div></div>
+      <ol class="notes"><li class="del" data-n="6">删除：确认固定出现在最上面，点很靠下的一条时看不到</li></ol>
+    </div>
+    <div class="side">
+      <h2>改后：点了 12 月 22 日那条</h2>
+      <div class="phone"><div class="appbar"><div class="icon-btn"><svg class="ic"><use href="#i-back"/></svg></div><div class="t-heading">体重记录</div></div><div class="tx t-body">体重，说一句就记下</div><div class="tx t-body">你可以说"今天早上 62.5 公斤""最近体重怎么样"</div><div class="ch"><div><span class="big hl add" data-n="1"><b class="t-title">62.4</b><span class="t-caption">公斤</span></span></div><div class="note t-caption hl add" data-n="2">12-24，比 11-26 少了 1.6 公斤</div><div class="plot hl add" data-n="3" data-kind="line" data-sel=""></div></div><div class="rec"><div class="t-bodyStrong">体重 62.4公斤</div><div class="m t-caption">2026-12-24</div></div><div class="rec"><div class="t-bodyStrong">体重 62.6公斤</div><div class="m t-caption">2026-12-22</div></div><div class="ask hl" data-n="5"><div class="nt t-caption"><svg class="ic" style="width:16px;height:16px"><use href="#i-warn"/></svg><span>删除这条记录？ 体重 62.6公斤</span></div><div class="two t-bodyStrong"><span class="p">删除</span><span class="o">取消</span></div></div><div class="rec"><div class="t-bodyStrong">体重 62.5公斤</div><div class="m t-caption">2026-12-21</div></div><div class="foot"></div></div>
+      <ol class="notes">
+        <li class="add" data-n="1">新增：最近一次的数</li>
+        <li class="add" data-n="2">新增：是哪天记的，和最近 30 天里最早那天比差多少</li>
+        <li class="add" data-n="3">新增：图。体重是折线，喝水是柱子，打卡是格子</li>
+        <li data-n="5">修改：确认出现在点的那一条下面</li>
+      </ol>
+    </div>
+  </div>
+  <div class="gallery">
+    <div class="compare">
+<div class="side"><h2>点体重图上的 12 月 8 日</h2><div class="phone"><div class="appbar"><div class="icon-btn"><svg class="ic"><use href="#i-back"/></svg></div><div class="t-heading">体重记录</div></div><div class="tx t-body">体重，说一句就记下</div><div class="tx t-body">你可以说"今天早上 62.5 公斤""最近体重怎么样"</div><div class="ch"><div><span class="big"><b class="t-title">62.4</b><span class="t-caption">公斤</span></span></div><div class="note t-caption">12-24，比 11-26 少了 1.6 公斤</div><div class="plot" data-kind="line" data-sel="2026-12-08"></div></div><div class="rec"><div class="t-bodyStrong">体重 62.4公斤</div><div class="m t-caption">2026-12-24</div></div><div class="foot"></div></div></div>
+<div class="side"><h2>喝水：一天一根柱子，点没记的那天</h2><div class="phone"><div class="appbar"><div class="icon-btn"><svg class="ic"><use href="#i-back"/></svg></div><div class="t-heading">喝水记录</div></div><div class="tx t-body">喝水，说一句就记下</div><div class="tx t-body">你可以说"刚喝了两杯水""这周喝了多少水"</div><div class="ch"><div><span class="big"><b class="t-title">5.9</b><span class="t-caption">杯一天</span></span></div><div class="note t-caption">最近 14 天一共 71 杯，记了 12 天</div><div class="plot" data-kind="bar" data-sel="2026-12-20"></div></div><div class="rec"><div class="t-bodyStrong">杯数 3杯</div><div class="m t-caption">2026-12-25</div></div><div class="foot"></div></div></div>
+<div class="side"><h2>打卡：最近 5 周，点 12 月 9 日</h2><div class="phone"><div class="appbar"><div class="icon-btn"><svg class="ic"><use href="#i-back"/></svg></div><div class="t-heading">打卡本</div></div><div class="tx t-body">打卡，说一句就记下</div><div class="tx t-body">你可以说"今天的打卡完成了""最近打卡怎么样"</div><div class="ch"><div><span class="big"><b class="t-title">4</b><span class="t-caption">天连续</span></span></div><div class="note t-caption">最近 5 周做了 25 天</div><div class="plot" data-kind="month" data-sel="2026-12-09"></div></div><div class="rec"><div class="t-bodyStrong">完成 是</div><div class="m t-caption">2026-12-24</div></div><div class="foot"></div></div></div>
+    </div>
+    <ol class="notes"><li class="add" data-n="4">新增：点一天，显示那天的数和日期</li></ol>
+  </div>
+</div>
+
+<script>
+  // 浅色、深色切换只为看图方便；App 本身跟随系统深浅色，没有这个开关
+  const mk = document.querySelector('.mk');
+  const toggle = document.getElementById('mk-theme');
+  toggle.addEventListener('click', () => {
+    const dark = mk.dataset.theme !== 'dark';
+    mk.dataset.theme = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '切换到浅色' : '切换到深色';
+  });
+  // 单独用浏览器打开时加页边距；在 Orca 对话里显示时不加
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+    document.body.classList.add('standalone');
+  }
+
+(() => {
+  const NS = 'http://www.w3.org/2000/svg', TODAY = Date.UTC(2026, 11, 25), DAY = 864e5;
+  const el = (n, a = {}, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; return e; };
+  const iso = ms => new Date(ms).toISOString().slice(0, 10), md = s => s.slice(5);
+  const ending = (list, last) => list.map((v, i) => ({ day: iso(last - (list.length - 1 - i) * DAY), v }));
+  // 示例数据：上面写的大字和说明都是从这里算出来的
+  const DATA = {
+    line: ending([64, 63.8, null, 63.9, 63.7, null, 63.8, 63.5, 63.6, 63.4, null, null, 63.5, 63.2, 63.1, 63.3, 63, null, 62.9, 63, 62.8, 62.7, null, 62.9, 62.6, 62.5, 62.6, null, 62.4, null], TODAY),
+    bar: ending([6, 5, 7, null, 8, 6, 4, 6, null, 7, 5, 6, 8, 3], TODAY),
+    month: ending([...Array(33).keys()].map(i => ([3, 6, 11, 12, 17, 20, 27, 32].includes(i) ? null : 1)), TODAY),
+  };
+  const W = 328, H = 140, FOOT = 20;
+
+  function setup(box, h, label) {
+    const svg = el('svg', { viewBox: `0 0 ${W} ${h}`, role: 'img', tabindex: 0, 'aria-label': label });
+    const tip = document.createElement('div'); tip.className = 'tip t-caption hl add'; tip.dataset.n = '4'; tip.hidden = true;
+    box.append(svg, tip);
+    return { svg, show(x, y, strong, day) {
+      const b = document.createElement('b'); b.textContent = strong; tip.replaceChildren(b, md(day)); tip.hidden = false;
+      const k = box.clientWidth / W, half = tip.offsetWidth / 2;
+      tip.style.left = Math.min(Math.max(x * k, half), box.clientWidth - half) + 'px'; tip.style.top = (y * k - 10) + 'px';
+    } };
+  }
+  function axes(svg, ticks, y, L) {
+    for (const t of ticks) svg.append(el('line', { x1: L, x2: W, y1: y(t), y2: y(t), class: 'g' }), el('text', { x: L - 6, y: y(t) + 4, 'text-anchor': 'end', class: 'a' }, t));
+  }
+  function ends(svg, pts, L) {
+    svg.append(el('text', { x: L, y: H + FOOT - 4, class: 'a' }, md(pts[0].day)), el('text', { x: W, y: H + FOOT - 4, 'text-anchor': 'end', class: 'a' }, md(pts[pts.length - 1].day)));
+  }
+  // 点一天、按住左右滑、方向键
+  function pickable(svg, n, at, pick) {
+    let i = n - 1;
+    const go = j => { i = Math.min(n - 1, Math.max(0, j)); pick(i); };
+    const from = e => { const r = svg.getBoundingClientRect(); return at((e.clientX - r.left) * W / r.width, (e.clientY - r.top) * W / r.width); };
+    svg.addEventListener('pointerdown', e => { const j = from(e); if (j != null) go(j); });
+    svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) { const j = from(e); if (j != null) go(j); } });
+    svg.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); go(i + d); } });
+    return go;
+  }
+
+  const draw = {
+    line(box, pts) {
+      const ticks = [62, 63, 64], L = 24, T = 6, B = H - 4, y = v => B - (B - T) * (v - 62) / 2, x = i => L + (W - L - 5) * i / (pts.length - 1);
+      const has = pts.map((p, i) => ({ ...p, i })).filter(p => p.v != null), last = has[has.length - 1];
+      const { svg, show } = setup(box, H + FOOT, '体重，最近 30 天');
+      axes(svg, ticks, y, L); ends(svg, pts, L);
+      const cross = el('line', { y1: T, y2: B, class: 'x', visibility: 'hidden' }), dot = el('circle', { r: 4.5, cx: x(last.i), cy: y(last.v), class: 'd' });
+      svg.append(cross, el('path', { class: 'l', d: 'M' + has.map(p => `${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join('L') }), dot);
+      const near = mx => has.reduce((b, p, j) => (Math.abs(x(p.i) - mx) < Math.abs(x(has[b].i) - mx) ? j : b), 0);
+      const go = pickable(svg, has.length, near, j => { const p = has[j]; for (const k of ['x1', 'x2']) cross.setAttribute(k, x(p.i)); cross.setAttribute('visibility', 'visible'); dot.setAttribute('cx', x(p.i)); dot.setAttribute('cy', y(p.v)); show(x(p.i), y(p.v), `${p.v} 公斤`, p.day); });
+      return day => go(has.findIndex(p => p.day === day));
+    },
+    bar(box, pts) {
+      const ticks = [0, 5, 10], L = 24, T = 6, B = H - 4, y = v => B - (B - T) * v / 10, slot = (W - L) / pts.length, w = Math.min(24, slot * .68);
+      const { svg, show } = setup(box, H + FOOT, '喝水，最近 14 天');
+      axes(svg, ticks, y, L); ends(svg, pts, L);
+      const bars = pts.map((p, i) => { if (p.v == null) return null; const a = L + slot * i + (slot - w) / 2, t = y(p.v), r = 4;
+        const e = el('path', { class: 'b', d: `M${a},${B}V${t + r}Q${a},${t} ${a + r},${t}H${a + w - r}Q${a + w},${t} ${a + w},${t + r}V${B}Z` }); svg.append(e); return e; });
+      const go = pickable(svg, pts.length, mx => Math.min(pts.length - 1, Math.max(0, Math.floor((mx - L) / slot))), i => { bars.forEach((b, j) => b && b.classList.toggle('dim', j === i)); const p = pts[i]; show(L + slot * (i + .5), p.v == null ? B : y(p.v), p.v == null ? '没记' : `${p.v} 杯`, p.day); });
+      return day => go(pts.findIndex(p => p.day === day));
+    },
+    month(box, pts) {
+      const S = 40, G = 4, T = 20, rows = 5, h = T + rows * (S + G) - G;
+      const { svg, show } = setup(box, h, '打卡，最近 5 周');
+      '一二三四五六日'.split('').forEach((c, i) => svg.append(el('text', { x: i * (S + G) + S / 2, y: 11, class: 'a', 'text-anchor': 'middle' }, c)));
+      const pos = i => [(i % 7) * (S + G), T + Math.floor(i / 7) * (S + G)], start = Date.parse(pts[0].day);
+      const cells = Array.from({ length: rows * 7 }, (_, i) => {
+        const [cx, cy] = pos(i), p = pts[i], done = p && p.v === 1, o = p ? 0 : .5;
+        const c = el('rect', { x: cx + o, y: cy + o, width: S - 2 * o, height: S - 2 * o, rx: 8, class: done ? 'y' : p ? 'n' : 'f' }); svg.append(c);
+        if (done) svg.append(el('path', { class: 'k', d: `M${cx + 12},${cy + 21}l6,6l10,-12` }));
+        else svg.append(el('text', { x: cx + S / 2, y: cy + S / 2 + 4, class: 'nn' }, new Date(start + i * DAY).getUTCDate()));
+        return c;
+      });
+      const at = (mx, my) => { const c = Math.floor(mx / (S + G)), r = Math.floor((my - T) / (S + G)), i = r * 7 + c; return c >= 0 && c < 7 && r >= 0 && i < pts.length ? i : null; };
+      const go = pickable(svg, pts.length, at, i => { cells.forEach((c, j) => c.classList.toggle('dim', j === i)); const [cx, cy] = pos(i); show(cx + S / 2, cy + 2, pts[i].v === 1 ? '做了' : '没记', pts[i].day); });
+      return day => go(pts.findIndex(p => p.day === day));
+    },
+  };
+  for (const box of document.querySelectorAll('.plot')) { const select = draw[box.dataset.kind](box, DATA[box.dataset.kind]); if (box.dataset.sel) requestAnimationFrame(() => select(box.dataset.sel)); }
+})();
+</script>
+</body>
+</html>

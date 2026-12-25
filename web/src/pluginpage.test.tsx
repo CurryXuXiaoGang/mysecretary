@@ -6,6 +6,7 @@ import { App } from './App';
 import { tokens } from './api';
 import { setLang } from './i18n';
 import { Blocks } from './plugins/Blocks';
+import { water } from './plugins/chart.fixtures';
 import { PluginBlock, PluginDetail, PluginPageSpec } from './plugins/types';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -83,6 +84,10 @@ const copied = () => writeText.mock.calls.at(-1)?.[0];
 const note = { title: '王老师推荐的书', body: '《置身事内》，先看前三章。', meta: '09:12', tags: ['读书', '经济'],
   link: { url: 'https://example.feishu.cn/base/1', label: '在飞书打开' } };
 const record = (id: number) => ({ title: `杯数 ${id}`, meta: '2026-12-25', action: { id: 'pick_record', payload: { recordId: `r${id}` } } });
+const list = (...items: object[]): PluginBlock => ({ type: 'card_list', items });
+const records = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => record(from + i));
+/** 自建插件（recipe.provider.ts）：点了第 n 条，在它下面问要不要删 */
+const asking = (n: number) => page('喝水', list(...records(1, n)), { type: 'notice', tone: 'warning', text: `删除这条记录？ 杯数 ${n}` }, buttons, list(...records(n + 1, 50)));
 const input = (extra = {}): PluginBlock =>
   ({ type: 'input', placeholder: '写一条笔记', multiline: true, submitLabel: '记下', action: { id: 'add_note' }, ...extra });
 const search = (extra = {}): PluginBlock => ({ type: 'search', placeholder: '搜笔记', action: { id: 'search' }, ...extra });
@@ -231,7 +236,7 @@ describe('打开插件自己的页面', () => {
   });
 });
 
-describe('八种积木', () => {
+describe('九种积木', () => {
   it('按说明书的顺序显示，文字原样、换行保留', async () => {
     await show(
       input(), search({ value: '周会' }), { type: 'section', title: '12月25日' }, { type: 'card_list', items: [note, { title: '周会要点' }] },
@@ -259,7 +264,7 @@ describe('八种积木', () => {
     expect([tone('还没有连接飞书'), tone('飞书暂时不可用')]).toEqual([false, true]);
   });
   it('不认识的积木跳过，其余照常', async () => {
-    await show({ type: 'section', title: '上面' }, { type: 'chart', points: [1] } as unknown as PluginBlock, { type: 'section', title: '下面' });
+    await show({ type: 'section', title: '上面' }, { type: 'map', points: [1] } as unknown as PluginBlock, { type: 'section', title: '下面' });
     expect(heading('上面')).toBeTruthy();
     expect(heading('下面')).toBeTruthy();
   });
@@ -346,7 +351,6 @@ describe('动作', () => {
   const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
   const settle = async (slow: ReturnType<typeof defer>, res: Response) => { await act(async () => slow.resolve(res)); await flush(); };
   const hold = () => { const slow = defer(); respond = () => slow.promise; return slow; };
-  const list = (...items: object[]): PluginBlock => ({ type: 'card_list', items });
 
   it('记一条笔记：发出原文；成功后列表有这条，输入框清空，底部有提示', async () => {
     respond = ({ text }) => ({ page: page('我的笔记', input(), list({ title: text!.trim() })), toast: '已记到飞书' });
@@ -412,12 +416,12 @@ describe('动作', () => {
     expect(box('写一条笔记').readOnly).toBe(false);
   });
   it('点一条记录：带上它的数据，新页面里有确认，再点删除', async () => {
-    respond = ({ action }) => (action === 'pick_record'
-      ? { page: page('喝水', { type: 'notice', tone: 'warning', text: '删除这条记录？ 杯数 40' }, buttons, list(record(40))) }
-      : { page: page('喝水'), toast: '已删除' });
-    await show(list(...Array.from({ length: 50 }, (_, i) => record(i + 1))));
+    respond = ({ action }) => (action === 'pick_record' ? { page: asking(40) } : { page: page('喝水'), toast: '已删除' });
+    await show(list(...records(1, 50)));
     await click(button(/^杯数 40/));
-    expect(screen.getByText('删除这条记录？ 杯数 40')).toBeTruthy();
+    const [picked, question, next] = [button(/^杯数 40/), screen.getByText('删除这条记录？ 杯数 40'), button(/^杯数 41/)];
+    const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect([before(picked, question), before(question, next)]).toEqual([true, true]);
     await click(button('删除'));
     expect(sent()).toEqual([
       { action: 'pick_record', payload: { recordId: 'r40' } }, { action: 'delete_record', payload: { recordId: 'r1' } },
@@ -608,6 +612,18 @@ describe('动作', () => {
     expect(sent()).toHaveLength(1);
   });
 
+  it('Scenario 插件页上的图：画在记录上面，点一天看得到那天的数，不发请求；不认识的图跳过', async () => {
+    await show(water, { ...water, kind: 'radar' } as never, list(record(1)));
+    const charts = [...document.querySelectorAll('.chart')];
+    expect(charts).toHaveLength(1);
+    expect(charts[0].compareDocumentPosition(button(/^杯数 1/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const svg = charts[0].querySelector('svg')!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 300, height: 160 }) as DOMRect;
+    await act(async () => { fireEvent.pointerMove(svg, { clientX: 299, clientY: 50, pointerType: 'mouse' }); });
+    expect(charts[0].querySelector('.tip')?.textContent).toBe('3 杯12-25');
+    expect(sent()).toEqual([]);
+  });
+
   describe('回到顶部', () => {
     const scrollIntoView = vi.fn();
     beforeEach(() => { scrollIntoView.mockReset(); Element.prototype.scrollIntoView = scrollIntoView; });
@@ -626,6 +642,38 @@ describe('动作', () => {
       respond = () => ({ page: page('喝水', buttons) }); // 内容一模一样的页面也算新页面
       await click(button('取消'));
       expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    });
+
+    it('Scenario 删除自建插件的一条记录：滚到问的那一组看得见，本来就看得见时不动；答完留在原处', async () => {
+      respond = ({ action }) => ({ page: action === 'pick_record' ? asking(40) : page('喝水', list(...records(1, 50))) });
+      await show(list(...records(1, 50)));
+      await click(button(/^杯数 40/));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      const group = scrollIntoView.mock.contexts[0] as Element;
+      expect([group.contains(screen.getByText('删除这条记录？ 杯数 40')), group.contains(button('删除')), group.contains(button(/^杯数 41/))]).toEqual([true, true, false]);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }); // 已经看得见时浏览器不滚
+      // 答完也留在原处；之后别的动作换来的页面照旧回到顶部
+      await click(button('取消'));
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      respond = () => ({ page: page('喝水', list(record(1))) });
+      await click(button(/^杯数 40/));
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView.mock.contexts[1]).toBe(document.querySelector('.page')!.firstElementChild);
+    });
+
+    it('新页面只有提示条、没有要选的按钮：照旧回到顶部', async () => {
+      respond = () => ({ page: page('我的笔记', { type: 'notice', tone: 'warning', text: '最近的笔记没取到' }, list(note), buttons) });
+      await show(list(...records(1, 50)));
+      await click(button(/^杯数 40/));
+      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.page')!.firstElementChild]);
+    });
+
+    it('打开页面时本来就有提示和按钮（比如去连接飞书）：不滚；点了以后照旧回到顶部', async () => {
+      respond = () => ({ page: page('我的笔记', list(note)) });
+      await show({ type: 'notice', tone: 'info', text: '还没连接飞书' }, buttons);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      await click(button('取消'));
+      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.page')!.firstElementChild]);
     });
   });
 });

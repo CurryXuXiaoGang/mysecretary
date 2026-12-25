@@ -117,7 +117,7 @@ describe('PluginChatBridge.buildTools', () => {
     expect(await call('zh')).toEqual({
       ...result, cardNotShown: '一条回复最多显示 3 张卡片，这一张没有显示出来，用户看不到。结果里说内容已经在卡片上、不用重复的，这次不算：把这次的内容全部写进你的回复里。',
     });
-    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. If this result says the text is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.");
+    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. If this result says the content is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.");
   });
 
   it('运行时抛错时返回带 error 字段的 JSON，原因是错误的 message', async () => {

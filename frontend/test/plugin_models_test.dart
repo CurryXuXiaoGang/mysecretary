@@ -180,6 +180,59 @@ void main() {
       expect((b as NoticeBlock).warning, isFalse);
     });
 
+    test('chart：折线、柱子、格子都认得，数和文字照服务端给的', () {
+      final line = PluginBlock.fromJson({
+        'type': 'chart', 'kind': 'line', 'title': '体重', 'value': '62.4', 'suffix': '公斤', 'unit': '公斤',
+        'note': '12-24，比 11-26 少了 1.6 公斤', 'from': '2026-11-26', 'to': '2026-12-25', 'ticks': [62, 62.5, 63],
+        'points': [{'day': '2026-11-26', 'value': 64}, {'day': '2026-12-24', 'value': 62.4}],
+      }) as ChartBlock;
+      expect(line.kind, ChartKind.line);
+      expect([line.title, line.value, line.suffix, line.unit, line.note], ['体重', '62.4', '公斤', '公斤', '12-24，比 11-26 少了 1.6 公斤']);
+      expect([line.from, line.to], [DateTime.utc(2026, 11, 26), DateTime.utc(2026, 12, 25)]);
+      expect(line.ticks, [62.0, 62.5, 63.0]);
+      expect(line.points, {DateTime.utc(2026, 11, 26): 64.0, DateTime.utc(2026, 12, 24): 62.4});
+      expect(line.days, 30);
+      expect(line.points[line.dayAt(28)], 62.4, reason: '按第几天算出来的日期查得到数');
+      expect(line.copyText, '体重\n62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
+      for (final (name, kind) in [('bar', ChartKind.bar), ('month', ChartKind.month)]) {
+        final chart = PluginBlock.fromJson({
+          'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': [], if (name == 'bar') 'ticks': [0, 1],
+        });
+        expect((chart as ChartBlock).kind, kind);
+      }
+    });
+
+    test('chart 缺了名字、小字、单位、说明、刻度也不报错，复制时跳过没有的', () {
+      final chart = PluginBlock.fromJson({
+        'type': 'chart', 'kind': 'month', 'value': '3', 'from': '2026-11-23', 'to': '2026-12-25', 'points': [{'day': '2026-12-24', 'value': 1}],
+      }) as ChartBlock;
+      expect([chart.title, chart.suffix, chart.unit, chart.note], everyElement(isNull));
+      expect(chart.ticks, isEmpty);
+      expect(chart.copyText, '3');
+    });
+
+    test('Scenario 不认识的图：以后新加的画法按不认识的积木跳过', () {
+      final chart = PluginBlock.fromJson({'type': 'chart', 'kind': 'radar', 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+      expect(chart, isA<UnsupportedBlock>());
+      for (final kind in [null, 3]) {
+        final odd = PluginBlock.fromJson({'type': 'chart', 'kind': kind, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+        expect(odd, isA<UnsupportedBlock>(), reason: 'kind 是 $kind');
+      }
+    });
+
+    test('图缺了必填的、或者写法变了：只跳过这一张，不连累整段聊天记录', () {
+      const ok = {'type': 'chart', 'kind': 'line', 'value': '62.4', 'from': '2026-12-24', 'to': '2026-12-25', 'ticks': [62, 63], 'points': [{'day': '2026-12-24', 'value': 62.4}]};
+      expect(PluginBlock.fromJson(ok), isA<ChartBlock>());
+      for (final (name, change) in [
+        ('没有大字', {'value': null}), ('大字变成了数', {'value': 62.4}), ('没有起始日', {'from': null}), ('日期写法变了', {'to': '2026/12/25'}),
+        ('没有每天的数', {'points': null}), ('每天的数变成了文字', {'points': [{'day': '2026-12-24', 'value': '62.4'}]}), ('折线没有刻度', {'ticks': null}), ('只有一个刻度', {'ticks': [62]}),
+      ]) {
+        final card = PluginChatCard.fromJson({'blocks': [{...ok, ...change}, {'type': 'text', 'text': '看全部'}]});
+        expect(card.blocks.first, isA<UnsupportedBlock>(), reason: name);
+        expect(card.blocks.last, isA<TextBlock>(), reason: name);
+      }
+    });
+
     test('不认识的积木类型：返回 UnsupportedBlock，不抛错', () {
       final b = PluginBlock.fromJson({'type': 'fancy_widget', 'data': 'x'});
       expect(b, isA<UnsupportedBlock>());

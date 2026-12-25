@@ -16,15 +16,26 @@ export function mondayOf(date: string): string {
   return subDays(date, (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7);
 }
 
-/** 这几条里这个字段的合计；没有一条填过是 undefined。0.1 + 0.2 这样的小数相加会带一长串尾巴，统一收到 6 位小数 */
+/** 0.1 + 0.2 这样的小数算出来会带一长串尾巴，统一收到 6 位小数 */
+export const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** 这几条里这个字段的合计；没有一条填过是 undefined */
 export function sumOf(key: string, records: RecipeRecord[]): number | undefined {
   const values = records.map(r => r.data[key]).filter((v): v is number => typeof v === 'number');
-  return values.length > 0 ? Math.round(values.reduce((a, b) => a + b, 0) * 1e6) / 1e6 : undefined;
+  return values.length > 0 ? round6(values.reduce((a, b) => a + b, 0)) : undefined;
 }
 
 /** 这个字段最近一次的数：记录是新的在前，第一个填了的就是 */
 export function latestOf(key: string, records: RecipeRecord[]): number | undefined {
   return records.map(r => r.data[key]).find((v): v is number => typeof v === 'number');
+}
+
+/** 是/否连续几天：今天记了"是"就从今天往回数，还没有就从昨天数 */
+export function streakOf(key: string, records: RecipeRecord[], today: string): number {
+  const yes = new Set(records.filter(r => r.data[key] === true).map(r => r.day));
+  let days = 0;
+  for (let day = yes.has(today) ? today : subDays(today, 1); yes.has(day); day = subDays(day, 1)) days++;
+  return days;
 }
 
 /** 从几条记录里算出一个字段的数：合计，或者最近一次 */
@@ -62,9 +73,7 @@ export function summaryText(pkg: RecipePackage, records: RecipeRecord[], today: 
     fields.filter(x => x.type === 'number').length > 1 ? f.label + (language === 'zh' ? '：' : ': ') : '';
   const lines = fields.flatMap(f => {
     if (f.type === 'boolean') {
-      const yes = new Set(records.filter(r => r.data[f.key] === true).map(r => r.day));
-      let days = 0;
-      for (let day = yes.has(today) ? today : yesterday; yes.has(day); day = subDays(day, 1)) days++;
+      const days = streakOf(f.key, records, today);
       if (days === 0) return [say('recipe.summary.streakNone', { label: f.label })];
       return [say(days === 1 ? 'recipe.summary.streakOne' : 'recipe.summary.streak', { label: f.label, days })];
     }

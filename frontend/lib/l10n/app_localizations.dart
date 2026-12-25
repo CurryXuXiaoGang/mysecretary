@@ -2264,6 +2264,24 @@ abstract class AppLocalizations {
   /// **'打开插件'**
   String get pluginOpenPlugin;
 
+  /// No description provided for @pluginChartEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没记'**
+  String get pluginChartEmpty;
+
+  /// No description provided for @pluginChartDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'做了'**
+  String get pluginChartDone;
+
+  /// No description provided for @pluginChartNotDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'没做'**
+  String get pluginChartNotDone;
+
   /// No description provided for @linkOpenFailed.
   ///
   /// In zh, this message translates to:

@@ -2,6 +2,7 @@
 // 最后一步"建好以后是这样"里的示例数据：从用户写的那句话里取，说"刚喝了两杯水"，卡片上就是 2 杯。
 // 只求常见的说法对得上，认不出的用默认值；保存以后真的记录由秘书的模型来填，不走这里
 import type { RecipeField } from './recipe-package';
+import { round6 } from './recipe-stats';
 
 const ZH_DIGITS = '零一二三四五六七八九';
 const EN_ONES = [
@@ -132,4 +133,24 @@ export function sampleValues(fields: RecipeField[], say: string, fallbackText: s
     if (f.type === 'choice') return [[f.key, f.options?.find(o => said.includes(o.toLowerCase())) ?? f.options?.[0]]];
     return f === firstText && text !== undefined ? [[f.key, text]] : [];
   }));
+}
+
+/** 前两周每天和那句话里的数差多少，从昨天往前：times 是要加起来的数的几倍，more 是只看最近一次的数多几个最小单位；空的那天没记 */
+const BEFORE: Array<{ times: number; more: number } | null> = [
+  { times: 3, more: 0 }, { times: 2, more: 1 }, { times: 4, more: 1 }, { times: 2, more: 0 }, null,
+  { times: 3, more: 2 }, { times: 3, more: 1 }, { times: 2, more: 2 }, { times: 4, more: 3 }, null,
+  { times: 3, more: 2 }, { times: 3, more: 3 }, { times: 2, more: 3 },
+];
+
+/** 那句话里的数的最后一位是多少：62.5 是 0.1，130 是 1 */
+const lastDigit = (n: number) => 10 ** -(`${n}`.split('.')[1]?.length ?? 0);
+
+/** 前两周每天的示例，从昨天往前，没记的那天是 null。由那句话里的数（sampleValues 的结果）推出来，有高有低，看得出图的样子；是 0 时按 1 推 */
+export function samplesBefore(fields: RecipeField[], sample: Record<string, unknown>): Array<Record<string, unknown> | null> {
+  return BEFORE.map(day => day && Object.fromEntries(fields.flatMap((f): Array<[string, unknown]> => {
+    const said = sample[f.key];
+    if (said === undefined) return [];
+    if (typeof said !== 'number') return [[f.key, said]];
+    return [[f.key, round6(f.agg === 'latest' ? said + day.more * lastDigit(said) : (said || 1) * day.times)]];
+  })));
 }

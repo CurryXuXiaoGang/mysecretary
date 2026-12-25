@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { ReactNode, useEffect } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { setLang, t } from '../i18n';
+import { weight } from '../plugins/chart.fixtures';
 import { PluginBlock, PluginCardRecord } from '../plugins/types';
 import { shouldSend } from '../shouldSend';
 import { Message, User } from '../types';
@@ -158,6 +159,21 @@ describe('聊天界面', () => {
     history = [msg(1, { pluginCards: [card([], { pluginId: '../a?b' })] })];
     await show();
     expect(link('打开插件').getAttribute('href')).toBe('/plugin/..%2Fa%3Fb');
+  });
+
+  it('Scenario 卡片里有图：画出来，图上面的文字能复制；不认识的积木跳过，不留空的复制按钮', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const blocks = [weight, { type: 'text', text: '点"打开插件"看全部' }, { type: 'gauge', value: 3 }] as PluginBlock[];
+    history = [msg(1, { content: '比上个月少了 1.6 公斤', pluginCards: [card(blocks, { pluginId: 'u-abcd1234', pluginName: '体重记录' })] })];
+    const { container } = await show();
+    const box = container.querySelector('.plugincard')!;
+    expect(box.querySelectorAll('svg')).toHaveLength(1);
+    expect(box.textContent).toContain('点"打开插件"看全部');
+    const copies = [...box.querySelectorAll('button')];
+    expect(copies).toHaveLength(2);
+    fireEvent.click(copies[0]);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('62.4 公斤\n12-24，比 11-26 少了 1.6 公斤'));
   });
 
   it('只有卡片、没有文字的消息：气泡里不留空行', async () => {

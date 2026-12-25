@@ -95,6 +95,25 @@ describe.skipIf(!ds)('自建插件接入插件框架（Task 5.2）', () => {
     expect(toolNames).toContain(toolNameFor(id, 'add_record'));
   });
 
+  it('点一条记录、确认删除：记录真的存在库里，编号来回都对得上', async () => {
+    const id = await insertRecipe(ds!, userA, WATER, { install: true });
+    await ds!.query(
+      `INSERT INTO plugin_records (user_id, plugin_id, day, data) VALUES ($1, $2, CURRENT_DATE - 1, '{"f1": 2}'), ($1, $2, CURRENT_DATE - 2, '{"f1": 3}')`,
+      [userA, id],
+    );
+    const act = async (action: { id: string; payload?: object }) => {
+      const res = await request(ctx.baseUrl).post(`/api/plugins/${id}/actions`).set(auth(userA)).send({ action: action.id, payload: action.payload });
+      return res.body.page.blocks as any[];
+    };
+    const shown = (await request(ctx.baseUrl).get(`/api/plugins/${id}/page`).set(auth(userA))).body.blocks as any[];
+    const asking = await act(shown.find(b => b.type === 'card_list').items[0].action);
+    expect(asking.map(b => b.type)).toEqual(['text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
+    expect(asking[2].items.map((i: any) => i.title)).toEqual(['杯数 2杯']);
+    expect(asking[3].text).toBe('删除这条记录？ 杯数 2杯');
+    const left = await act(asking[4].buttons[0].action);
+    expect(left.find(b => b.type === 'card_list').items.map((i: any) => i.title)).toEqual(['杯数 3杯']);
+  });
+
   it('每日卡片：有每日卡片的自建插件出一张，没有的不出也不报错', async () => {
     const dailyId = await insertRecipe(ds!, userA, DAILY_LINE, { install: true });
     const waterId = await insertRecipe(ds!, userA, WATER, { install: true });
