@@ -504,6 +504,146 @@ void main() {
     });
   });
 
+  group('连点两下只算一次：第二下不点中新页面上刚出现的按钮', () {
+    /// 自建插件的插件页（recipe.provider.ts）：开头两行，然后是记录；点一条，就在记录上面问要不要删
+    Map<String, dynamic> records({bool asking = false}) => pageJson(title: '喝水', blocks: [
+          {'type': 'text', 'text': '记下每天喝了几杯水'},
+          {'type': 'text', 'text': '你可以说"喝了两杯水"'},
+          if (asking) ...[
+            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
+            {'type': 'buttons', 'buttons': [
+              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+            ]},
+          ],
+          {'type': 'card_list', 'items': [
+            for (var i = 1; i <= 50; i++) {'title': '第 $i 条：早上起床先喝了一杯温水，下午又喝了两杯', 'action': {'id': 'pick_record'}},
+          ]},
+        ]);
+
+    /// 评审重现时的屏幕和位置：点中一条记录，确认出来以后同一个位置是「删除」
+    const spot = Offset(100, 225);
+
+    Future<void> openRecords(WidgetTester tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      http.bodyOf = (o) => !o.path.contains('/actions')
+          ? records()
+          : (o.data as Map)['action'] == 'pick_record'
+              ? {'page': records(asking: true)}
+              : {'page': records(), 'toast': '已删除'};
+      await pumpPluginPage(tester, 'u-1');
+      await tester.pumpAndSettle();
+    }
+
+    /// 点一下 [spot]，0.1 秒后确认已经出来了
+    Future<void> pickRecord(WidgetTester tester) async {
+      await tester.tapAt(spot);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(tester.getRect(find.widgetWithText(FilledButton, '删除')).contains(spot), isTrue);
+    }
+
+    List<Object?> sent(String field) => [
+          for (final r in http.requests)
+            if (r.path.contains('/actions')) (r.data as Map<String, dynamic>)[field],
+        ];
+
+    for (final (where, scrolled) in [('在顶部', false), ('翻到下面', true)]) {
+      testWidgets('$where双击一条记录：只出现确认，不删除', (tester) async {
+        await openRecords(tester);
+        if (scrolled) await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -2000));
+        await tester.pumpAndSettle();
+        await pickRecord(tester);
+        await tester.tapAt(spot);
+        await tester.pumpAndSettle();
+        expect(sent('action'), ['pick_record']);
+        expect(find.text('删除这条记录？'), findsOneWidget);
+      });
+    }
+
+    testWidgets('新页面刚出来时按下、过一会儿才松手，也不算', (tester) async {
+      await openRecords(tester);
+      await pickRecord(tester);
+      final finger = await tester.startGesture(spot);
+      await tester.pump(const Duration(milliseconds: 600));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(sent('action'), ['pick_record']);
+    });
+
+    testWidgets('新页面出来 0.3 秒时再点还不算，过了半秒点「删除」照常删除', (tester) async {
+      await openRecords(tester);
+      await pickRecord(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tapAt(spot);
+      await tester.pump(const Duration(milliseconds: 100)); // 要是算了，请求这时已经送到
+      expect(sent('action'), ['pick_record']);
+
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(spot);
+      await tester.pumpAndSettle();
+      expect(sent('action'), ['pick_record', 'delete_record']);
+    });
+
+    testWidgets('就在那一下里：按钮看不出不能用，能滚动，读屏软件点「删除」有效', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openRecords(tester);
+      await pickRecord(tester);
+      expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '删除')).onPressed, isNotNull);
+
+      final before = tester.getTopLeft(find.text('删除这条记录？')).dy;
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -60));
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('删除这条记录？')).dy, lessThan(before));
+
+      final finger = await tester.startGesture(spot);
+      await finger.cancel(); // 比如系统的返回手势接走了
+      tester.semantics.tap(find.semantics.byLabel('删除'));
+      await tester.pumpAndSettle();
+      expect(sent('action'), ['pick_record', 'delete_record']);
+      semantics.dispose();
+    });
+
+    Future<void> openInput(WidgetTester tester, {required bool multiline}) async {
+      final page = pageJson(title: '飞书笔记', blocks: [
+        {'type': 'input', 'placeholder': '写一条笔记', 'multiline': multiline, 'submitLabel': '记下', 'action': {'id': 'add_note'}},
+      ]);
+      http.bodyOf = (o) => o.path.contains('/actions') ? {'page': page} : page;
+      await pumpPluginPage(tester, 'feishu-notes');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '第一条');
+      await tester.pump();
+      await tester.tap(find.text('记下'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+    }
+
+    testWidgets('连着记两条不同的笔记：都存上', (tester) async {
+      await openInput(tester, multiline: true);
+      await tester.tap(find.byType(TextField));
+      await tester.pump(const Duration(milliseconds: 500)); // 打字的时间
+      tester.testTextInput.enterText('第二条');
+      await tester.pump();
+      await tester.tap(find.text('记下'));
+      await tester.pumpAndSettle();
+      expect(sent('text'), ['第一条', '第二条']);
+    });
+
+    testWidgets('存上之后马上点输入框：键盘照常打开，写完按回车也照常提交', (tester) async {
+      await openInput(tester, multiline: false);
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+      tester.testTextInput.enterText('第二条');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(sent('text'), ['第一条', '第二条']);
+    });
+  });
+
   for (final (name, status) in [('后到', 200), ('后来才失败', 500)]) {
     testWidgets('连着重新取两次，先问的$name：留着后问的那份', (tester) async {
       final slow = Completer<void>();

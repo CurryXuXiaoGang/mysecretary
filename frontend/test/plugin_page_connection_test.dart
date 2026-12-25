@@ -298,6 +298,7 @@ void main() {
       expect(find.text(_needsReauth), findsOneWidget);
       expect(find.text('买牛奶'), findsOneWidget);
 
+      await tester.pump(const Duration(milliseconds: 500));
       await tapText(tester, '连接飞书');
       expect(find.text('同意并连接飞书'), findsOneWidget);
       await goBack(tester);
@@ -325,6 +326,7 @@ void main() {
     await leaveAndReturn(tester);
     server.expired = true;
     await tapText(tester, '记下');
+    await tester.pump(const Duration(milliseconds: 500));
     await tapText(tester, '连接飞书');
     expect(find.text('同意并连接飞书'), findsOneWidget);
 

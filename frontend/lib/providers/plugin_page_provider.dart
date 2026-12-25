@@ -6,7 +6,14 @@ import '../services/api_error.dart';
 import 'plugins_provider.dart';
 
 class PluginPageState {
-  const PluginPageState({this.page, this.loading = false, this.error, this.busy = false, this.version = 0});
+  const PluginPageState({
+    this.page,
+    this.loading = false,
+    this.error,
+    this.busy = false,
+    this.version = 0,
+    this.fromAction = false,
+  });
 
   final PluginPageSpec? page;
   final bool loading;
@@ -17,8 +24,11 @@ class PluginPageState {
   /// 插件页看它变了就从头画：输入框清空，回到顶部
   final int version;
 
-  PluginPageState withBusy(bool busy) =>
-      PluginPageState(page: page, loading: loading, error: error, busy: busy, version: version);
+  /// 这一份是动作换来的，不是打开时或重新取来的
+  final bool fromAction;
+
+  PluginPageState withBusy(bool busy) => PluginPageState(
+      page: page, loading: loading, error: error, busy: busy, version: version, fromAction: fromAction);
 }
 
 class PluginPageNotifier extends StateNotifier<PluginPageState> {
@@ -68,7 +78,9 @@ class PluginPageNotifier extends StateNotifier<PluginPageState> {
       if (!mounted) return null;
       final page = result.page;
       // 等结果时页面可能又取过一次，所以都接着现在的状态改，不退回动作之前
-      state = page == null ? state.withBusy(false) : PluginPageState(page: page, version: state.version + 1);
+      state = page == null
+          ? state.withBusy(false)
+          : PluginPageState(page: page, version: state.version + 1, fromAction: true);
       return result.toast;
     } catch (e) {
       if (!mounted) return null;
