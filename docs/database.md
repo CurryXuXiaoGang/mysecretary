@@ -87,7 +87,7 @@ erDiagram
 | `postpone_count` | 延期次数（`smallint`，默认 0）：日级任务改到更晚日期的累计次数，聊天里改的和夜间排期挪的都算；提前不算，年、月、周任务不记 |
 | `completed_at` | 完成时间（`timestamptz`，可空）：标记为已完成的时刻；重复标记不变，改回未完成或取消时清空 |
 
-`original_date`、`postpone_count`、`completed_at` 由 `backend/src/tasks/task-history.ts` 统一维护；加这三列之前的任务不回填。
+`original_date`、`postpone_count`、`completed_at` 的规则写在 `backend/src/tasks/task-history.ts`，聊天修改、勾选和夜间挪动都经过它；撤销时按改动前的快照原样写回。加这三列之前的任务不回填。
 
 索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
 

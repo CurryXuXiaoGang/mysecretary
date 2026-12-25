@@ -26,12 +26,12 @@
 ### Modified Capabilities
 
 - `task/hierarchy`：新增要求「记录初定日期、延期次数和完成时间」；「手动设置日级任务完成状态」改为勾选时同时维护完成时间。
-- `planning/nightly-batch`：「重排逾期未完成的任务」挪动时同时维护初定日期和延期次数。
+- `planning/nightly-batch`：「重排逾期未完成的任务」挪动时同时维护初定日期和延期次数；「不覆盖用户手动创建的任务」里的例外补上记一次延期。
 
 ## Impact
 
 - 数据表：`tasks` 加三列，新增迁移 `backend/migrations/2026-12-25-task-history.sql`。
 - 后端：`tasks`（任务服务、撤销服务、实体）、`batch-compute`（挪动过期任务）。
-- 文档：`docs/database.md`、`docs/agent-architecture.md`、`README.md`、`deploy/README.md` 的迁移表。
+- 文档：`docs/database.md`、`docs/architecture.md`、`docs/agent-architecture.md`、`README.md`、`deploy/README.md` 的迁移表。
 - 基线：`openspec/prd.md` 第 2 节原则 3 写的是挪动「只改日期、钟点和标题」，需要补上延期记录；`design.md`、`arch.md` 不变。
 - 隐私政策不用改：这三项是任务记录的一部分，随任务保存、随账号注销清除。
