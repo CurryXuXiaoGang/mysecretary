@@ -1,8 +1,8 @@
 {
   "log": [
     {"type": "chat", "say": "刚喝了两杯水", "reply": "记好了", "card": {"title": "喝水记录", "blocks": [{"type": "text", "text": "已记下：杯数 2杯"}]}, "ai": false, "alsoAsk": "这周喝了多少水"},
-    {"type": "daily", "card": {"title": "喝水记录", "blocks": [{"type": "text", "text": "昨天 6 杯，这周一共 12 杯"}]}, "ai": false},
-    {"type": "page", "blocks": [{"type": "card_list", "items": [{"title": "杯数 2杯", "meta": "2026-12-24"}, {"title": "杯数 6杯", "meta": "2026-12-23"}, {"title": "杯数 6杯", "meta": "2026-12-22"}]}]}
+    {"type": "daily", "card": {"title": "喝水记录", "blocks": [{"type": "text", "text": "昨天 6 杯，这周一共 18 杯"}]}, "ai": false},
+    {"type": "page", "blocks": [{"type": "chart", "kind": "bar", "from": "2026-12-11", "to": "2026-12-24", "ticks": [0, 5, 10], "points": [{"day": "2026-12-11", "value": 4}, {"day": "2026-12-12", "value": 6}, {"day": "2026-12-13", "value": 6}, {"day": "2026-12-15", "value": 8}, {"day": "2026-12-16", "value": 4}, {"day": "2026-12-17", "value": 6}, {"day": "2026-12-18", "value": 6}, {"day": "2026-12-20", "value": 4}, {"day": "2026-12-21", "value": 8}, {"day": "2026-12-22", "value": 4}, {"day": "2026-12-23", "value": 6}, {"day": "2026-12-24", "value": 2}], "value": "5.3", "suffix": "杯一天", "unit": "杯", "note": "最近 14 天一共 64 杯，记了 12 天"}, {"type": "card_list", "items": [{"title": "杯数 2杯", "meta": "2026-12-24"}, {"title": "杯数 6杯", "meta": "2026-12-23"}, {"title": "杯数 4杯", "meta": "2026-12-22"}]}]}
   ],
   "daily": [
     {"type": "daily", "card": {"title": "每日一句", "blocks": [{"type": "text", "text": "先完成，再完美"}]}, "ai": false},

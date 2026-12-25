@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
+import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'package:mysecretary/providers/language_provider.dart';
@@ -829,16 +830,28 @@ void main() {
       expect(find.text('5/5'), findsOneWidget);
       expectInOrder(tester, [
         '平时聊天时', '刚喝了两杯水', '记好了', '已记下：杯数 2杯', '也可以问"这周喝了多少水"',
-        '每天第一次打开聊天时', '昨天 6 杯，这周一共 12 杯', '今天没看到的话，从明天开始',
-        '想翻以前的记录时', '杯数 2杯', '点聊天页左上角的按钮，再点"喝水记录"',
+        '每天第一次打开聊天时', '昨天 6 杯，这周一共 18 杯', '今天没看到的话，从明天开始',
+        '想翻以前的记录时', '最近 14 天一共 64 杯，记了 12 天', '杯数 2杯', '点聊天页左上角的按钮，再点"喝水记录"',
       ]);
-      expect(find.text('12-24'), findsOneWidget, reason: '日期只写月和日');
+      expect(find.text('12-24'), findsNWidgets(2), reason: '图的最后一天，和今天那条记录；日期只写月和日');
+    });
+
+    testWidgets('Scenario 最后一步也有图：先是图，下面只列 3 条记录，都在同一块里', (tester) async {
+      await open(tester, PurposeKind.log);
+      final chart = find.byType(PluginChartView);
+      expect(chart, findsOneWidget);
+      final records = [for (final text in ['杯数 2杯', '杯数 6杯', '杯数 4杯']) tester.getTopLeft(find.text(text)).dy];
+      expect([tester.getBottomLeft(chart).dy, ...records], [tester.getBottomLeft(chart).dy, ...records]..sort());
+      expect(find.textContaining(RegExp(r'^杯数 \d+杯$')), findsNWidgets(3));
+      expect(find.ancestor(of: chart, matching: find.byType(Card)), findsOneWidget);
+      expect(find.ancestor(of: find.text('杯数 4杯'), matching: find.byType(Card)), findsOneWidget);
     });
 
     testWidgets('每天给我一条：卡片，和想看全部内容时', (tester) async {
       await open(tester, PurposeKind.daily);
       expectInOrder(tester, ['每天第一次打开聊天时', '先完成，再完美', '想看全部内容时', '今天也要记得喝水', '难的事，拆小一点就不难了']);
       expect(find.text('平时聊天时'), findsNothing, reason: '没有的场合不显示');
+      expect(find.byType(PluginChartView), findsNothing, reason: '不记东西就没有图');
     });
 
     testWidgets('先存着：存一件事、看还有什么、安排到从这里拿走为止', (tester) async {
