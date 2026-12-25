@@ -143,7 +143,7 @@
 
 ## 4c. 复制交互约定
 
-规格在变更 `add-copy-actions` 的 `user/copy-text` 里，归档后移进 `openspec/specs/user/`。复制只做整块，不做选中其中一段。
+规格见 `user/copy-text`。复制只做整块，不做选中其中一段。
 
 - **长按弹菜单**：长按聊天气泡、插件卡片、插件页的文字块和提示条，在手指按下的位置附近弹出一个只有「复制」一项的小菜单（`frontend/lib/widgets/copy_actions.dart` 的 `CopyOnLongPress`，长按时有一次轻触觉反馈）。菜单底色 `card`、1px `border` 边框、圆角 `md`、elevation 0、无阴影，图标 `Icons.content_copy_outlined`（18px、`textSecondary`），文字 `AppText.body`、`textPrimary`；点菜单以外只收起菜单，不复制。
 - **AI 写好的内容直接看得见「复制」**：`text` 积木带 `copyable` 时（自建插件里 AI 写的内容），除了能长按，文字下面还有一个「复制」（同一个文件的 `CopyTextLink`，`AppText.captionStrong`、`primary`，点击区域不小于 40×40，读屏时是单独一个按钮），点一下复制整段。规格见 `plugin/page`「页面说明书的格式」。
@@ -186,4 +186,4 @@
 | 内嵌聊天框的形态、能力和朗读机制 | `chat/inline-chat` |
 | 聊天请求携带页面上下文：格式、服务端校验与解析、提示词小节 | `chat/page-context` |
 | 插件目录、页面说明书、聊天里的插件卡片 | 变更 `add-plugin-framework` 里的 `plugin/*`（归档后进 `openspec/specs/plugin/`） |
-| 哪些地方能复制、复制什么、复制后的提示、插件卡片的专供复制全文 | 变更 `add-copy-actions` 里的 `user/copy-text`（归档后进 `openspec/specs/user/`） |
+| 哪些地方能复制、复制什么、复制后的提示、插件卡片的专供复制全文 | `user/copy-text` |
