@@ -11,6 +11,7 @@ import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } f
 import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
+import { chartRecordsFrom, recipeCharts } from './recipe-chart';
 import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
@@ -21,7 +22,7 @@ import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
 } from '../plugin.types';
-import type { PluginActionResult, PluginBlock, PluginChatCard, PluginPage } from '../plugin-output';
+import type { PluginActionResult, PluginBlock, PluginChart, PluginChatCard, PluginPage } from '../plugin-output';
 
 export interface RecipeDeps {
   records: RecipeRecordsService;
@@ -510,7 +511,17 @@ export class RecipeProvider implements PluginProvider {
     ];
   }
 
-  /** 插件页下面的内容：最近的记录、全部内容或一段说明；没选显示什么时是空的 */
+  /** 记过的内容画成图；没有能画的、或者这段时间没记时是空的。图要的是一段时间的全部记录，和列表的 50 条分开取 */
+  private async charts(ctx: PluginUserContext): Promise<PluginChart[]> {
+    const fields = this.pkg.record?.fields ?? [];
+    const today = dateToCN(ctx.now, ctx.timezone);
+    const from = chartRecordsFrom(fields, today);
+    if (from === null) return [];
+    const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(from, RECIPE_LIMITS.records);
+    return recipeCharts(this.id, fields, records, today, ctx.language);
+  }
+
+  /** 插件页下面的内容：最近的记录（上面放图）、全部内容或一段说明；没选显示什么时是空的 */
   async pageBody(ctx: PluginUserContext): Promise<PluginBlock[]> {
     const { pkg, id, deps } = this;
     if (pkg.page?.show === 'records' && pkg.record) {
@@ -524,7 +535,7 @@ export class RecipeProvider implements PluginProvider {
           ...(example ? { body: t('recipe.page.emptyHint', { example }, ctx.language) } : {}),
         }];
       }
-      return [{
+      return [...await this.charts(ctx), {
         type: 'card_list',
         items: records.map(rec => ({
           title: cutText(formatItems(rec.data, fields, ctx.language), PLUGIN_LIMITS.title),

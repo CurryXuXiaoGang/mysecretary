@@ -126,9 +126,16 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
           card: { title: '喝水记录', blocks: [text('已记下：杯数 2杯')] },
         },
         { type: 'daily', ai: false, card: { title: '喝水记录', blocks: [text('昨天 6 杯，这周一共 12 杯')] } },
-        { type: 'page', blocks: [{ type: 'card_list', items: [
-          { title: '杯数 2杯', meta: '2026-12-24' }, { title: '杯数 6杯', meta: '2026-12-23' }, { title: '杯数 6杯', meta: '2026-12-22' },
-        ] }] },
+        { type: 'page', blocks: [
+          {
+            type: 'chart', kind: 'bar', value: '4.7', suffix: '杯一天', unit: '杯', note: '最近 14 天一共 14 杯，记了 3 天',
+            from: '2026-12-11', to: '2026-12-24', ticks: [0, 2, 4, 6],
+            points: [{ day: '2026-12-22', value: 6 }, { day: '2026-12-23', value: 6 }, { day: '2026-12-24', value: 2 }],
+          },
+          { type: 'card_list', items: [
+            { title: '杯数 2杯', meta: '2026-12-24' }, { title: '杯数 6杯', meta: '2026-12-23' }, { title: '杯数 6杯', meta: '2026-12-22' },
+          ] },
+        ] },
       ]);
     });
 
@@ -136,7 +143,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       await startAllowingA();
       const [chat, page] = await preview(exampleDraft('log', 'weight'));
       expect(chat.card.blocks).toEqual([text('已记下：体重 62.5公斤')]);
-      expect(page.blocks[0].items.map((i: any) => i.title)).toEqual(['体重 62.5公斤', '体重 62.5公斤', '体重 62.5公斤']);
+      expect(page.blocks[1].items.map((i: any) => i.title)).toEqual(['体重 62.5公斤', '体重 62.5公斤', '体重 62.5公斤']);
     });
 
     it('每天给我一条：先是第一条，再是全部内容', async () => {
@@ -217,7 +224,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       vi.setSystemTime(new Date('2026-12-24T17:00:00Z'));
       await startAllowingA();
       const page = (await preview(exampleDraft('log', 'water'))).find(s => s.type === 'page')!;
-      expect(page.blocks[0].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
+      expect(page.blocks[1].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
     });
 
     it('英文界面用英文', async () => {
