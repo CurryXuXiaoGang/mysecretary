@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
+import '../../widgets/copy_actions.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -75,8 +76,8 @@ class AboutPage extends StatelessWidget {
                   _SectionTitle(title: l.aboutSectionContact),
                   const SizedBox(height: 8),
                   _InfoCard(children: [
-                    _InfoRow(label: l.aboutFeedbackLabel, value: 'feedback@mysecretary.app'),
-                    _InfoRow(label: l.aboutBusinessLabel, value: 'business@mysecretary.app'),
+                    _InfoRow(label: l.aboutFeedbackLabel, value: 'feedback@mysecretary.app', copyable: true),
+                    _InfoRow(label: l.aboutBusinessLabel, value: 'business@mysecretary.app', copyable: true),
                   ]),
                   const SizedBox(height: 32),
 
@@ -119,6 +120,7 @@ class _InfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
       child: Column(
         children: children.asMap().entries.map((e) {
           final isLast = e.key == children.length - 1;
@@ -135,21 +137,40 @@ class _InfoCard extends StatelessWidget {
 class _InfoRow extends StatelessWidget {
   final String label;
   final String value;
-  const _InfoRow({required this.label, required this.value});
+  // 为真时整行可点，点一下复制 value，右边带一个复制图标（不打开邮件应用）
+  final bool copyable;
+  const _InfoRow({required this.label, required this.value, this.copyable = false});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: AppText.body.copyWith(color: c.textPrimary)),
-          Text(value, style: AppText.body.copyWith(color: c.textWeak)),
+          const SizedBox(width: 12),
+          // 窄屏或大字号时，值放不下就在自己这一格里换行，不把复制图标挤出屏幕
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(child: Text(value, textAlign: TextAlign.end, style: AppText.body.copyWith(color: c.textWeak))),
+                if (copyable) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: context.l10n.commonCopy,
+                    child: Icon(Icons.content_copy_outlined, size: 18, color: c.textSecondary),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
+    if (!copyable) return row;
+    return InkWell(onTap: () => copyTextWithToast(context, value), child: row);
   }
 }
 

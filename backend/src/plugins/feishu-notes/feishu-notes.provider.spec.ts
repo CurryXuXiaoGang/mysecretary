@@ -306,9 +306,9 @@ describe('FeishuNotesProvider: add_note', () => {
     const ctx = makeCtx();
     const longContent = '字'.repeat(200);
     const { card } = await provider.capabilities[0].invoke(ctx, { content: longContent });
-    const json = JSON.stringify(card);
-    expect(json).toContain('字'.repeat(100));
-    expect(json).not.toContain('字'.repeat(101));
+    const blocks = (card as { blocks: Array<{ type: string; items?: Array<{ body?: string }> }> }).blocks;
+    const items = blocks.flatMap((b) => (b.type === 'card_list' ? b.items! : []));
+    expect(items[0].body).toBe('字'.repeat(100));
   });
 
   it('card link url = tableUrl, label = "在飞书打开" (zh)', async () => {
@@ -655,6 +655,47 @@ describe('FeishuNotesProvider: 聊天笔记卡片的 copy_text', () => {
     const { result } = await provider.capabilities[1].invoke(makeCtx(), { keyword: '合同' });
     const notes = (result as { notes: Array<Record<string, unknown>> }).notes;
     expect(notes[0]).not.toHaveProperty('copy_text');
+    expect(JSON.stringify(result)).not.toContain('copy_text');
+  });
+});
+
+// ── 记一条之后的确认卡片带全文 ───────────────────────────────────────────
+
+describe('FeishuNotesProvider: add_note 确认卡片的 copy_text', () => {
+  function addNoteCard(card: unknown): Record<string, unknown> {
+    const blocks = (card as { blocks: Array<{ type: string; items?: Array<Record<string, unknown>> }> }).blocks;
+    return blocks.flatMap((b) => (b.type === 'card_list' ? b.items! : []))[0];
+  }
+
+  async function invokeAddNote(args: Record<string, unknown>) {
+    const provider = new FeishuNotesProvider(makeClient(), makeTargets(), allowedCfg);
+    return provider.capabilities[0].invoke(makeCtx(), args);
+  }
+
+  it('300 字的笔记：卡片 body 仍是前 100 字，copy_text 是 300 字全文且不含标题', async () => {
+    const content = '字'.repeat(300);
+    const { card } = await invokeAddNote({ content, title: '会议纪要' });
+    const item = addNoteCard(card);
+    expect(item.body).toBe('字'.repeat(100));
+    expect(item.copy_text).toBe(content);
+    expect(item.copy_text as string).not.toContain('会议纪要');
+  });
+
+  it('不超过 100 字的笔记（60 字和恰好 100 字）：没有 copy_text', async () => {
+    for (const len of [60, 100]) {
+      const { card } = await invokeAddNote({ content: '字'.repeat(len) });
+      expect(addNoteCard(card)).not.toHaveProperty('copy_text');
+    }
+  });
+
+  it('2000 字的笔记：整张卡片过 validateChatCard，全文是 2000 字', async () => {
+    const { card } = await invokeAddNote({ content: '字'.repeat(2000) });
+    expect(() => validateChatCard(card)).not.toThrow();
+    expect((addNoteCard(card).copy_text as string).length).toBe(2000);
+  });
+
+  it('交给模型的返回结果里没有全文字段', async () => {
+    const { result } = await invokeAddNote({ content: '字'.repeat(300) });
     expect(JSON.stringify(result)).not.toContain('copy_text');
   });
 });
