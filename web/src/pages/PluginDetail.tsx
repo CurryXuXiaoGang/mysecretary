@@ -25,7 +25,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   const [connect, setConnect] = useConnectResult();
   const [asking, setAsking] = useState<'uninstall' | 'disconnect' | 'remove' | null>(null);
   const [outdated, setOutdated] = useState<Info>(); // 断开或卸载已经成功、还没重取到新的那份
-  const leaving = useRef(false); // 第三方的页面正在加载
+  const leaving = useRef(false); // 第三方的页面可能还在加载
   const navigate = useNavigate();
   const { state } = useLocation(); // 列表是从哪个入口进来的，带回去
   // 接口下的 builder、daily-cards 这些固定地址返回的不是插件
@@ -67,8 +67,8 @@ function Detail({ id, user }: { id: string; user: User }) {
     if (!live()) return;
     if (!isUrl(authorizeUrl, 'https:')) throw new Error(t('linkOpenFailed'));
     leaving.current = true;
-    await leave(authorizeUrl); // 走成了就等不到
-    if (live()) leaving.current = false;
+    const result = await leave(authorizeUrl); // 走成了就等不到
+    if (result === 'stopped' && live()) leaving.current = false; // 只是等久了的话，对方可能还在加载
   }, reload);
   const remove = () => act(async (live) => {
     await api(`/plugins/mine/${encodeURIComponent(id)}`, 'DELETE');

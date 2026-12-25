@@ -737,7 +737,7 @@ describe('请求没回来时', () => {
   });
   it('第三方的页面没打开（加载被停下）：按钮重新可用，能再点', async () => {
     let stay!: () => void;
-    vi.mocked(leave).mockReturnValueOnce(new Promise<void>((r) => { stay = r; }));
+    vi.mocked(leave).mockReturnValueOnce(new Promise((r) => { stay = () => r('stopped'); }));
     await open('/plugins/feishu-notes');
     await click(button(connect));
     expect(button(connect).disabled).toBe(true);
@@ -759,9 +759,18 @@ describe('请求没回来时', () => {
       expect(at).toEqual(['/plugins/feishu-notes']); // 换了地址再停就晚了：浏览器照样把人带走
       expect(path()).toBe('/plugins');
     });
+    it('等久了按钮已经可用，但对方可能还在加载：点返回照样停下', async () => {
+      vi.mocked(leave).mockResolvedValueOnce('unknown');
+      await open('/plugins/feishu-notes');
+      await click(button(connect));
+      expect(button(connect).disabled).toBe(false);
+      await click(button('返回'));
+      expect(stop).toHaveBeenCalledTimes(1);
+    });
     it.each([
       ['从没去过', async () => {}],
-      ['已经知道没走成', async () => { vi.mocked(leave).mockResolvedValueOnce(); await click(button(connect)); }],
+      ['加载被停下了', async () => { vi.mocked(leave).mockResolvedValueOnce('stopped'); await click(button(connect)); }],
+      ['等久了、后来去成了又按后退回来', async () => { vi.mocked(leave).mockResolvedValueOnce('unknown'); await click(button(connect)); await pageshow(true); }],
       ['去了又按后退回来', async () => { await click(button(connect)); await pageshow(true); }],
     ])('%s：不停，免得掐断聊天里正在输出的回复', async (_, before) => {
       await open('/plugins/feishu-notes');
