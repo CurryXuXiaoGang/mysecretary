@@ -34,6 +34,6 @@
 
 ## 6. 整体验证与上线
 
-- [ ] 6.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build && npx tsc --noEmit -p tsconfig.build.json`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，再 `cd web && npm ci && npm run lint && npm test && npm run build`，`openspec validate add-record-charts --strict`。验证：全部成功，lint 警告数不超过 main；用应用真实的模块配置启动后端，新建一个喝水插件、记三天、取插件页，返回的第一张图三根柱子和记的数一样
+- [x] 6.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build && npx tsc --noEmit -p tsconfig.build.json`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，再 `cd web && npm ci && npm run lint && npm test && npm run build`，`openspec validate add-record-charts --strict`。验证：全部成功，lint 警告数不超过 main；用应用真实的模块配置启动后端，新建一个喝水插件、记三天、取插件页，返回的第一张图三根柱子和记的数一样
 - [ ] 6.2 真机验收（需要开发者）：装上新版 App，打开已经在用的插件，上面有图；体重、喝水、打卡各看一个，点几天看数；对秘书说"最近体重怎么样""把这个月喝水画个图"，卡片里有图、秘书不逐天念、不用字符画图；翻到很靠下、点屏幕最下面的一条删除；浅色、深色各看一遍；英文界面看一个；用浏览器打开网页版看同一条回复。验证：开发者逐条确认
 - [ ] 6.3 归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → `add-plugin-recipes` → `redesign-plugin-builder` → 本变更。验证：前五个都归档后才归档本变更；归档后 `openspec validate --all` 通过

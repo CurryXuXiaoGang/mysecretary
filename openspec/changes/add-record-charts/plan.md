@@ -43,7 +43,7 @@
 | Task 3.1 – 3.4 | 3.1 – 3.4 | 1.1 的 JSON 形状，按编号顺序做 |
 | Task 3.5 | 3.5 | 2.4、3.4 |
 | Task 4.1 – 4.2 | 4.1 – 4.2 | 1.1 的 JSON 形状，可以和第 3 组同时做 |
-| Task 5.1 – 5.3 | 5.1 – 5.3 | 1–4；5.3 改的是第 1、2 组写好的后端代码 |
+| Task 5.1 – 5.5 | 5.1 – 5.5 | 1–4；5.3 改第 1、2 组写好的后端代码，5.4 改第 3 组写好的 App 代码，5.5 三处都有 |
 | Task 6.1 – 6.3 | 6.1 – 6.3 | 全部 |
 
 ## 文件地图
@@ -66,7 +66,7 @@
 |---|---|---|
 | `models/plugin_page.dart` | 多一种积木 `ChartBlock` | 3.1 |
 | `pages/plugins/widgets/chart_layout.dart`（新） | 每一天画在哪、点的是哪天，只算位置 | 3.2、3.3 |
-| `pages/plugins/widgets/plugin_chart_view.dart`（新） | 画图、点一天、复制、读屏 | 3.2、3.3 |
+| `pages/plugins/widgets/plugin_chart_view.dart`（新） | 画图、点一天、复制、读屏 | 3.2、3.3、5.4 |
 | `pages/plugins/widgets/plugin_block_view.dart`、`plugin_chat_card_view.dart` | 插件页、聊天卡片里用上图；删除确认滚到看得见 | 3.4 |
 | `pages/plugins/widgets/builder/result_step.dart` | 新建最后一步画图 | 3.5 |
 | `l10n/app_zh.arb`、`app_en.arb` | 没记、做了、没做 | 3.3 |
@@ -3563,9 +3563,10 @@ git commit -m "趋势图：点图上的一天看那天的数，长按能复制�
 
 ### Task 3.4: 插件页和聊天卡片画图
 
-> **对应 tasks.md 3.4**：插件页和聊天卡片画图；插件页的记录卡片撑满一行，和图对齐；提示条和紧跟着的按钮刚出现时滚到看得见（决定 7）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart test/plugin_page_test.dart` 通过——插件页上图在记录上面；规格 `plugin/recipes`「点屏幕最下面的一条」，本来就看得见时页面不动；聊天卡片里长按图复制的是图上的文字，不是整条消息；每日卡片照旧；对照线框 [F1]、[F2]
+> **对应 tasks.md 3.4**：插件页和聊天卡片画图；插件页的记录卡片撑满一行，和图对齐；提示条和紧跟着的按钮刚出现时滚到看得见、不压在系统导航栏下面（决定 7）。验证：`flutter test test/plugin_block_view_test.dart test/message_bubble_plugin_card_test.dart test/plugin_page_test.dart` 通过——插件页上图在记录上面；规格 `plugin/recipes`「点屏幕最下面的一条」，本来就看得见时页面不动；聊天卡片里长按图复制的是图上的文字，不是整条消息；每日卡片照旧；对照线框 [F1]、[F2]
 
 **Files:**
+- Modify: `frontend/lib/pages/plugins/plugin_page.dart:57`
 - Modify: `frontend/lib/pages/plugins/widgets/plugin_block_view.dart:7-11, 26-35, 60, 119`
 - Modify: `frontend/lib/pages/plugins/widgets/plugin_chat_card_view.dart:8-9, 114`
 - Test: `frontend/test/message_bubble_plugin_card_test.dart:9-12, 325`
@@ -3697,7 +3698,7 @@ git commit -m "趋势图：点图上的一天看那天的数，长按能复制�
 ```diff
 --- a/frontend/test/plugin_page_test.dart
 +++ b/frontend/test/plugin_page_test.dart
-@@ -211,4 +211,74 @@ void main() {
+@@ -211,4 +211,108 @@ void main() {
        expect(find.text('提交成功'), findsOneWidget);
      });
    });
@@ -3761,6 +3762,40 @@ git commit -m "趋势图：点图上的一天看那天的数，长按能复制�
 +      expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(inside.bottom));
 +    });
 +
++    testWidgets('手机底下有系统导航栏：按钮要滚到导航栏上面，不是压在它底下', (tester) async {
++      tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
++      addTearDown(tester.view.reset);
++      await openRecords(tester);
++      double cancelBottom() => tester.getRect(find.widgetWithText(OutlinedButton, '取消')).bottom;
++      await tester.tap(find.text('第 ${seen(tester).last} 条'));
++      await tester.pumpAndSettle();
++      expect(cancelBottom(), lessThanOrEqualTo(screen(tester).bottom - 48));
++      // 点最后一条：页面底下要留出导航栏的地方，不然已经到底、滚不上来
++      await tester.scrollUntilVisible(find.text('第 60 条'), 400, scrollable: find.byType(Scrollable).first);
++      await tester.pumpAndSettle();
++      await tester.tap(find.text('第 60 条'));
++      await tester.pumpAndSettle();
++      expect(cancelBottom(), lessThanOrEqualTo(screen(tester).bottom - 48));
++    });
++
++    testWidgets('问出来以后自己滚走了，点"删除"等结果时页面不会又滚回去', (tester) async {
++      await openRecords(tester);
++      await tester.tap(find.text('第 ${seen(tester).last} 条'));
++      await tester.pumpAndSettle();
++      final delete = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '删除')).onPressed!;
++      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 500));
++      await tester.pumpAndSettle();
++      final before = tester.getRect(find.text('第 2 条'));
++      http.statusOf = (_) => 500; // 等结果时按钮变灰、失败后变回来，都是同一份页面重画
++      delete();
++      await tester.pump();
++      await tester.pump(const Duration(milliseconds: 300));
++      expect(tester.getRect(find.text('第 2 条')), before);
++      await tester.pumpAndSettle();
++      expect(tester.getRect(find.text('第 2 条')), before);
++      await tester.pump(const Duration(seconds: 5));
++    });
++
 +    testWidgets('本来就看得见时，页面不动', (tester) async {
 +      await openRecords(tester);
 +      final middle = seen(tester)[2];
@@ -3787,9 +3822,26 @@ cd frontend && flutter test test/plugin_block_view_test.dart test/message_bubble
 × 卡片里的图 图画在卡片里，下面是那句"看全部"；点一天看得到那天的数
 × 卡片里的图 Scenario 长按图复制：复制的是图上面的文字，不是整条消息
 × 点一条记录，问要不要删 Scenario 点屏幕最下面的一条：页面往下滚到问的话和两个按钮都看得见，点的那条也还在
+× 点一条记录，问要不要删 手机底下有系统导航栏：按钮要滚到导航栏上面，不是压在它底下
 ```
 
 - [ ] **Step 3: 写实现**
+
+改 `frontend/lib/pages/plugins/plugin_page.dart`：
+
+```diff
+--- a/frontend/lib/pages/plugins/plugin_page.dart
++++ b/frontend/lib/pages/plugins/plugin_page.dart
+@@ -54,6 +54,8 @@ class PluginPageScreen extends ConsumerWidget {
+     if (page == null) return const SizedBox.shrink();
+ 
+     return SingleChildScrollView(
++      // 底下留出系统导航栏的地方：最后一条记录、点它出来的按钮都不压在导航栏下面
++      padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+       child: PluginBlocksView(
+         blocks: page.blocks,
+         busy: state.busy,
+```
 
 改 `frontend/lib/pages/plugins/widgets/plugin_block_view.dart`：
 
@@ -3811,7 +3863,7 @@ cd frontend && flutter test test/plugin_block_view_test.dart test/message_bubble
  class PluginBlocksView extends ConsumerWidget {
    const PluginBlocksView({
      super.key,
-@@ -23,16 +25,46 @@ class PluginBlocksView extends ConsumerWidget {
+@@ -23,16 +25,50 @@ class PluginBlocksView extends ConsumerWidget {
  
    @override
    Widget build(BuildContext context, WidgetRef ref) {
@@ -3854,7 +3906,11 @@ cd frontend && flutter test test/plugin_block_view_test.dart test/message_bubble
 +  void initState() {
 +    super.initState();
 +    WidgetsBinding.instance.addPostFrameCallback((_) {
-+      if (mounted) context.findRenderObject()!.showOnScreen(duration: const Duration(milliseconds: 200));
++      if (!mounted) return;
++      final box = context.findRenderObject()! as RenderBox;
++      // 连系统导航栏占的那一截也算上：只滚到屏幕底边，按钮还压在导航栏下面
++      final shown = Offset.zero & Size(box.size.width, box.size.height + MediaQuery.paddingOf(context).bottom);
++      box.showOnScreen(rect: shown, duration: const Duration(milliseconds: 200));
 +    });
 +  }
 +
@@ -3865,7 +3921,7 @@ cd frontend && flutter test test/plugin_block_view_test.dart test/message_bubble
  // ——— 路由积木 ———
  
  class _PluginBlockView extends ConsumerWidget {
-@@ -57,7 +89,11 @@ class _PluginBlockView extends ConsumerWidget {
+@@ -57,7 +93,11 @@ class _PluginBlockView extends ConsumerWidget {
          _InputBlockView(placeholder: placeholder, multiline: multiline, submitLabel: submitLabel, action: action, onAction: onAction, busy: busy),
        EmptyBlock(:final title, :final body) => _EmptyBlockView(title: title, body: body),
        NoticeBlock(:final warning, :final text) => _NoticeBlockView(warning: warning, text: text),
@@ -3878,7 +3934,7 @@ cd frontend && flutter test test/plugin_block_view_test.dart test/message_bubble
      };
    }
  }
-@@ -116,6 +152,8 @@ class _CardListBlockView extends ConsumerWidget {
+@@ -116,6 +156,8 @@ class _CardListBlockView extends ConsumerWidget {
      return Padding(
        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
        child: Column(
@@ -3930,7 +3986,7 @@ dart analyze --no-fatal-warnings lib test
 预期：
 
 ```text
-+96: All tests passed!
++98: All tests passed!
 ```
 
 静态检查没有 error 和 warning（info 级别的提示不算）。
@@ -3938,7 +3994,8 @@ dart analyze --no-fatal-warnings lib test
 - [ ] **Step 5: 勾上 tasks.md 的 3.4，提交**
 
 ```bash
-git add frontend/lib/pages/plugins/widgets/plugin_block_view.dart \
+git add frontend/lib/pages/plugins/plugin_page.dart \
+  frontend/lib/pages/plugins/widgets/plugin_block_view.dart \
   frontend/lib/pages/plugins/widgets/plugin_chat_card_view.dart \
   frontend/test/message_bubble_plugin_card_test.dart \
   frontend/test/plugin_block_view_test.dart \
@@ -4121,15 +4178,16 @@ git commit -m "趋势图：新建最后一步里，点开插件那一块先画�
 
 **Interfaces:**
 - Consumes: Task 1.1 的 JSON 形状；`theme.css` 的变量。
-- Produces: `types.ts` 的 `ChartBlock`；`chat/Chart.tsx` 的 `Chart({ chart })`（不认识的 `kind` 返回 null）；示例 `chat/chart.fixtures.ts`：`weight`、`water`、`checkin`。
+- Produces: `types.ts` 的 `ChartBlock`；`chat/Chart.tsx` 的 `Chart({ chart })`（不认识的 `kind` 返回 null），按卡片的实际宽度画（`useWidth`、`heightAt`）；示例 `chat/chart.fixtures.ts`：`weight`、`water`、`checkin`。
 
 - [ ] **Step 1: 写会失败的测试**
 
 新建 `web/src/chat/Chart.test.tsx`：
 
 ```tsx
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { useLayoutEffect, useRef } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render } from '@testing-library/react';
 import { setLang } from '../i18n';
 import { ChartBlock } from '../types';
 import { Chart } from './Chart';
@@ -4137,7 +4195,7 @@ import { checkin, water, weight } from './chart.fixtures';
 
 describe('图', () => {
   beforeEach(() => setLang('zh', false));
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   const show = (chart: object) => render(<Chart chart={chart as ChartBlock} />).container;
   const texts = (box: HTMLElement) => [...box.querySelectorAll('svg text')].map((e) => e.textContent);
   const at = (e: Element | null, ...names: string[]) => names.map((n) => Number(e?.getAttribute(n)));
@@ -4154,7 +4212,58 @@ describe('图', () => {
     expect(line.match(/[ML]/g)).toHaveLength(3);
     expect(line.endsWith(at(box.querySelector('circle'), 'cx', 'cy').join(','))).toBe(true);
     expect(texts(box)).toEqual(['62', '63', '64', '11-26', '12-25']);
-    expect(box.querySelectorAll('line.grid')).toHaveLength(3);
+    expect(box.querySelectorAll('line.rule')).toHaveLength(3);
+  });
+
+  it('名字、小字、说明各有自己的样式名：颜色和粗细在 theme.css 里跟手机端对齐', () => {
+    const box = show({ ...weight, title: '体重' });
+    expect([...box.querySelectorAll('.chart > .weak, .chart > div > .weak')].map((e) => e.textContent)).toEqual(['体重', ' 公斤', '12-24，比 11-26 少了 1.6 公斤']);
+    expect(box.querySelector('.name')?.textContent).toBe('体重');
+    expect(box.querySelector('.big')?.textContent).toBe('62.4');
+  });
+
+  /** 图放在多宽的地方；to 是之后窗口变了 */
+  const resizeTo = (width: number) => {
+    let changed = () => {};
+    const measured = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(width);
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(run: () => void) { changed = run; }
+      observe() {}
+      disconnect() {}
+    });
+    return { to: (w: number) => { measured.mockReturnValue(w); act(changed); } };
+  };
+
+  it('手机上的卡片窄：图按实际的宽度画，字不跟着缩小；高度不变，两头的日期仍在图里', () => {
+    const size = resizeTo(200);
+    const box = show(water), svg = box.querySelector('svg')!;
+    expect(at(svg, 'width', 'height')).toEqual([200, 160]);
+    expect(svg.hasAttribute('viewBox')).toBe(false);
+    expect(at(box.querySelector('line.rule'), 'x2')).toEqual([200]);
+    size.to(260);
+    expect(at(svg, 'width')).toEqual([260]);
+    cleanup();
+    resizeTo(200);
+    const cells = show(checkin);
+    expect(at(cells.querySelectorAll('rect')[6], 'x', 'width').reduce((a, b) => a + b)).toBeCloseTo(200, 1);
+    cleanup();
+    resizeTo(600);
+    expect(at(show(checkin).querySelector('rect'), 'width')).toEqual([40]);
+  });
+
+  it('聊天按高度校正阅读位置时，图已经是最后的高度：手机上格子会矮一截', () => {
+    resizeTo(200);
+    let seen = '';
+    const Chat = ({ chart }: { chart: ChartBlock }) => {
+      const box = useRef<HTMLDivElement>(null);
+      useLayoutEffect(() => { seen = box.current!.querySelector<HTMLElement>('.plot')!.style.height; });
+      return <div ref={box}><Chart chart={chart} /></div>;
+    };
+    for (const chart of [checkin, water]) {
+      const { container, unmount } = render(<Chat chart={chart} />);
+      expect(seen).toBe(`${container.querySelector('svg')!.getAttribute('height')}px`);
+      unmount();
+    }
   });
 
   it('只有一天有数：只有一个点，没有线', () => {
@@ -4167,12 +4276,23 @@ describe('图', () => {
     expect(show(water).querySelectorAll('.mark')).toHaveLength(12);
     cleanup();
     const box = show({ ...water, ticks: [-5, 0, 5], points: [{ day: '2026-12-12', value: 3 }, { day: '2026-12-13', value: -3 }] });
-    const [zero] = at(box.querySelectorAll('line.grid')[1], 'y1');
-    // 每根从 0 那条线画起：M 左边,0 的高度 V 快到头的地方，再拐圆角
-    const [up, down] = [...box.querySelectorAll('.mark')].map((e) => /^M[\d.]+,([\d.]+)V([\d.]+)q/.exec(e.getAttribute('d')!)!.slice(1).map(Number));
-    expect([up[0], down[0]]).toEqual([zero, zero]);
-    expect(up[1]).toBeLessThan(zero - 20);
-    expect(down[1] - zero).toBeCloseTo(zero - up[1]);
+    const [zero] = at(box.querySelectorAll('line.rule')[1], 'y1');
+    // 每根的路径：从 0 那条线竖着走到快到头的地方，再往外拐个圆角、横过去。拐的方向反了，圆角就凹进去
+    const [up, down] = [...box.querySelectorAll('.mark')].map((e) => /^M([\d.]+),([\d.]+)V([\d.]+)q0,(-?[\d.]+) /.exec(e.getAttribute('d')!)!.slice(1).map(Number));
+    expect([up[1], down[1]]).toEqual([zero, zero]);
+    const [top, bottom] = at(box.querySelectorAll('line.rule')[2], 'y1').concat(at(box.querySelectorAll('line.rule')[0], 'y1'));
+    expect(up[2] + up[3]).toBeCloseTo(zero - (zero - top) * 3 / 5, 1);
+    expect(down[2] + down[3]).toBeCloseTo(zero + (bottom - zero) * 3 / 5, 1);
+    expect([up[3] < 0, down[3] > 0]).toEqual([true, true]);
+  });
+
+  it('柱子再少也不超过 24 宽；左边留的地方跟着最长的刻度走', () => {
+    const wide = show({ ...water, from: '2026-12-24', points: water.points.slice(-2) }).querySelector('.mark')!.getAttribute('d')!;
+    const [r, across] = /q0,-?[\d.]+ ([\d.]+),-?[\d.]+h([\d.]+)/.exec(wide)!.slice(1).map(Number);
+    expect(across + 2 * r).toBeCloseTo(24);
+    cleanup();
+    const grid = (ticks: number[]) => { const [x] = at(show({ ...water, ticks }).querySelector('line.rule'), 'x1'); cleanup(); return x; };
+    expect(grid([0, 50_000, 100_000]) - grid([0, 5, 10])).toBeCloseTo(4 * 7);
   });
 
   it('格子：一行一周，做了的打勾，其余写几号，这周还没到的两天只有边框', () => {
@@ -4187,6 +4307,23 @@ describe('图', () => {
     cleanup();
     setLang('en', false);
     expect(texts(show(checkin)).slice(0, 7)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+  });
+
+  it('起始日不是周一：前面空着，还是从那一周的周一排起', () => {
+    const box = show({ ...checkin, from: '2026-11-25' });
+    const cells = [...box.querySelectorAll('rect')];
+    const [x, y, width] = at(cells[0], 'x', 'y', 'width');
+    expect(x).toBeCloseTo(2 * (width + 4), 1);
+    expect(at(cells[5], 'x')[0]).toBe(0);
+    expect(at(cells[5], 'y')[0]).toBeGreaterThan(y);
+    expect(cells).toHaveLength(33);
+  });
+
+  it('起止是同一天、一个数都没有：不出错，也没有算坏的数', () => {
+    for (const chart of [{ ...weight, from: '2026-12-25', points: [{ day: '2026-12-25', value: 63 }] }, { ...weight, points: [] }, { ...water, points: [] }]) {
+      expect(show(chart).innerHTML).not.toContain('NaN');
+      cleanup();
+    }
   });
 
   it('Scenario 不认识的图：什么都不画', () => {
@@ -4237,26 +4374,58 @@ Tests  no tests
 新建 `web/src/chat/Chart.tsx`：
 
 ```tsx
+import { useLayoutEffect, useRef, useState } from 'react';
 import { getLang } from '../i18n';
 import { ChartBlock } from '../types';
 
-// 插件卡片里的图，样子和手机端的 plugin_chart_view.dart 一致。算位置用的宽度是定的，画出来跟着卡片缩放
-const WIDTH = 300, HEIGHT = 140, FOOT = 20, LEFT = 8, DOT = 4.5, GAP = 4;
-const CELL = (WIDTH - 6 * GAP) / 7, HEAD = 20;
+// 插件卡片里的图，样子和手机端的 plugin_chart_view.dart 一致：宽度跟着卡片，字号、线宽和高度不变
+const WIDTH = 300, HEIGHT = 140, FOOT = 20, LEFT = 8, DOT = 4.5, GAP = 4, HEAD = 20;
 const DAY = 864e5;
 const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 const dayAt = (chart: ChartBlock, i: number) => new Date(Date.parse(chart.from) + i * DAY).toISOString().slice(0, 10);
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** 第一天是星期几，周一是 0：格子前面空几格 */
+const leadOf = (chart: ChartBlock) => (new Date(chart.from).getUTCDay() + 6) % 7;
+const rowsOf = (chart: ChartBlock) => Math.ceil((leadOf(chart) + days(chart.from, chart.to) + 1) / 7);
+/** 这么宽时一个格子多大 */
+const cellAt = (width: number) => Math.min(40, (width - 6 * GAP) / 7);
+/** 这么宽时图多高：折线和柱子不变，格子跟着宽度走 */
+const heightAt = (chart: ChartBlock, width: number) =>
+  (chart.kind === 'month' ? round(HEAD + rowsOf(chart) * (cellAt(width) + GAP) - GAP) : HEIGHT + FOOT);
+
+/** 这块地方有多宽，量不到时按 300。画到屏幕上之前就量好，不会先画宽的再缩一下；之后窗口变了再量 */
+function useWidth(chart: ChartBlock) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(WIDTH);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const now = el.clientWidth || WIDTH;
+      // 高度当场定下来，不等重画：聊天翻出更早的消息时，紧接着就要按高度把阅读位置挪回去
+      el.style.height = `${heightAt(chart, now)}px`;
+      setWidth(now);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [chart]);
+  return [box, width] as const;
+}
+
 export function Chart({ chart }: { chart: ChartBlock }) {
+  const [box, width] = useWidth(chart);
   // 以后新加的画法，旧页面跳过
   if (!['line', 'bar', 'month'].includes(chart.kind)) return null;
   return (
     <div className="chart">
-      {chart.title && <div className="weak">{chart.title}</div>}
+      {chart.title && <div className="weak name">{chart.title}</div>}
       <div><b className="big">{chart.value}</b>{chart.suffix && <span className="weak"> {chart.suffix}</span>}</div>
       {chart.note && <div className="weak">{chart.note}</div>}
-      <div className="plot">{chart.kind === 'month' ? <Cells chart={chart} /> : <Lines chart={chart} />}</div>
+      <div ref={box} className="plot">{chart.kind === 'month' ? <Cells chart={chart} width={width} /> : <Lines chart={chart} width={width} />}</div>
     </div>
   );
 }
@@ -4268,58 +4437,59 @@ function bar(x: number, width: number, zero: number, end: number) {
 }
 
 // 折线和柱子
-function Lines({ chart }: { chart: ChartBlock }) {
+function Lines({ chart, width }: { chart: ChartBlock; width: number }) {
   const ticks = chart.ticks ?? [];
   // 左边留的宽度跟着最长的刻度走，一个数字约 7
   const left = LEFT + Math.max(...ticks.map((v) => String(v).length)) * 7;
-  const isLine = chart.kind === 'line', right = WIDTH - (isLine ? DOT : 0);
+  const isLine = chart.kind === 'line', right = width - (isLine ? DOT : 0);
   const count = days(chart.from, chart.to) + 1;
   const slot = (right - left) / (isLine ? Math.max(1, count - 1) : count);
   const y = (v: number) => round(HEIGHT - (HEIGHT - DOT) * (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]));
   const marks = chart.points.map((p) => ({ ...p, i: days(chart.from, p.day) }));
   const dots = marks.map((p) => [round(left + slot * p.i), y(p.value)]);
-  const width = round(Math.min(24, slot * 0.68)), dot = dots[dots.length - 1];
+  const thick = round(Math.min(24, slot * 0.68));
+  const dot = dots[dots.length - 1];
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${HEIGHT + FOOT}`}>
-      {ticks.map((v) => <line key={v} className="grid" x1={left} x2={WIDTH} y1={y(v)} y2={y(v)} />)}
+    <svg width={width} height={HEIGHT + FOOT}>
+      {ticks.map((v) => <line key={v} className="rule" x1={left} x2={width} y1={y(v)} y2={y(v)} />)}
       {ticks.map((v) => <text key={v} x={left - 6} y={y(v) + 4} textAnchor="end">{v}</text>)}
       <text x={left} y={HEIGHT + FOOT - 4}>{chart.from.slice(5)}</text>
-      <text x={WIDTH} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
+      <text x={width} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
       {isLine ? (
         <>
           {dots.length > 1 && <path className="stroke" d={`M${dots.map((d) => d.join(',')).join('L')}`} />}
           {dot && <circle className="mark" cx={dot[0]} cy={dot[1]} r={DOT} />}
         </>
       ) : marks.map((p) => (
-        <path key={p.day} className="mark" d={bar(round(left + slot * p.i + (slot - width) / 2), width, y(0), y(p.value))} />
+        <path key={p.day} className="mark" d={bar(round(left + slot * p.i + (slot - thick) / 2), thick, y(0), y(p.value))} />
       ))}
     </svg>
   );
 }
 
 // 一行一周，从周一排起；最后一周还没到的日子只有边框
-function Cells({ chart }: { chart: ChartBlock }) {
-  const lead = (new Date(chart.from).getUTCDay() + 6) % 7;
-  const count = days(chart.from, chart.to) + 1, rows = Math.ceil((lead + count) / 7);
+function Cells({ chart, width }: { chart: ChartBlock; width: number }) {
+  const cell = cellAt(width), step = cell + GAP, lead = leadOf(chart), rows = rowsOf(chart);
+  const count = days(chart.from, chart.to) + 1;
   const value = new Map(chart.points.map((p) => [p.day, p.value]));
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
+  const place = (i: number) => [round((lead + i) % 7 * step), round(HEAD + Math.floor((lead + i) / 7) * step)];
   return (
-    <svg viewBox={`0 0 ${WIDTH} ${round(HEAD + rows * (CELL + GAP) - GAP)}`}>
+    <svg width={width} height={heightAt(chart, width)}>
       {/* 2024-01-01 是星期一 */}
       {Array.from({ length: 7 }, (_, i) => (
-        <text key={`w${i}`} x={round(i * (CELL + GAP) + CELL / 2)} y={12} textAnchor="middle">
+        <text key={`w${i}`} x={round(i * step + cell / 2)} y={12} textAnchor="middle">
           {new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}
         </text>
       ))}
       {Array.from({ length: rows * 7 - lead }, (_, i) => {
-        const at = lead + i, day = dayAt(chart, i), done = value.get(day) === 1;
-        const x = round(at % 7 * (CELL + GAP)), y = round(HEAD + Math.floor(at / 7) * (CELL + GAP));
+        const day = dayAt(chart, i), done = value.get(day) === 1, [x, y] = place(i);
         return (
           <g key={day}>
-            <rect className={done ? 'mark' : i < count ? 'blank' : 'future'} x={x} y={y} width={round(CELL)} height={round(CELL)} rx={8} />
+            <rect className={done ? 'mark' : i < count ? 'blank' : 'future'} x={x} y={y} width={round(cell)} height={round(cell)} rx={8} />
             {done
-              ? <path className="tick" d={`M${x + CELL * 0.3},${y + CELL * 0.52}l${CELL * 0.15},${CELL * 0.15}l${CELL * 0.25},${-CELL * 0.3}`} />
-              : <text className="day" x={round(x + CELL / 2)} y={round(y + CELL / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
+              ? <path className="tick" d={`M${round(x + cell * 0.3)},${round(y + cell * 0.52)}l${round(cell * 0.15)},${round(cell * 0.15)}l${round(cell * 0.25)},${round(-cell * 0.3)}`} />
+              : <text className="day" x={round(x + cell / 2)} y={round(y + cell / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
           </g>
         );
       })}
@@ -4333,15 +4503,16 @@ function Cells({ chart }: { chart: ChartBlock }) {
 ```diff
 --- a/web/src/theme.css
 +++ b/web/src/theme.css
-@@ -78,6 +78,12 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
+@@ -78,6 +78,13 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
    .me .bubble>.copybox,.me .bubble>.copybox>.copy{color:var(--text2)}
    .card .copyable>.copybox{top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
  }
 +/* 插件卡片里的图 */
-+.chart{padding:4px 0;white-space:normal}.chart .big{font-size:20px;line-height:1.3}
-+.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;width:100%;overflow:visible}
++.chart{padding:4px 0;white-space:normal}.chart .big{font-weight:600;font-size:20px;line-height:1.3}
++.chart .weak{color:var(--text2)}.chart .name{font-weight:600}
++.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}
 +.plot text{fill:var(--weak);font-size:11px;font-weight:500}.plot .day{fill:var(--text2)}
-+.plot .grid{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
++.plot .rule{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
 +.plot .stroke,.plot .tick{fill:none;stroke:var(--primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.plot .tick{stroke:var(--on-primary)}
  /* 反馈和关于 */
  .form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
@@ -4378,7 +4549,7 @@ npx tsc -b && npm run lint
 
 ```text
 Test Files  1 passed (1)
-Tests  6 passed (6)
+Tests  12 passed (12)
 ```
 
 类型检查没有输出、退出码 0；lint 不多出警告。
@@ -4400,17 +4571,17 @@ git commit -m "趋势图：网页版画折线、柱子和格子" -m "Co-Authored
 > **对应 tasks.md 4.2**：聊天卡片里画图：鼠标移到、点、左右键选到某一天显示那天的数；图上的文字能复制。验证：`npx vitest run src/chat` 通过——规格 `web/chat`「卡片里有图」；键盘能选到每一天；`npm run lint && npm run build` 通过；对照线框 [F4]
 
 **Files:**
-- Test: `web/src/chat/Chart.test.tsx:1-2, 62`
-- Modify: `web/src/chat/Chart.tsx:1, 12-20, 42-57, 67-86`
+- Test: `web/src/chat/Chart.test.tsx:1-3, 142`
+- Modify: `web/src/chat/Chart.tsx:1-2, 21, 48-52, 75-90, 101-119`
 - Test: `web/src/chat/Chat.test.tsx:7, 133`
 - Modify: `web/src/chat/Chat.tsx:6, 41-48`
 - Modify: `web/src/i18n.ts:46, 104`
-- Modify: `web/src/theme.css:86`
+- Modify: `web/src/theme.css:84-86`
 - Modify: `web/src/types.ts:14`
 - Modify: `openspec/changes/add-record-charts/tasks.md`（4.2 打勾）
 
 **Interfaces:**
-- Consumes: `Chart`、`ChartBlock`（4.1）；`CopyButton`（`copy.tsx`）。
+- Consumes: `Chart`、`ChartBlock`、`useWidth`、`heightAt`（4.1）；`CopyButton`（`copy.tsx`）。
 - Produces: 图自己带「复制」按钮（`Chart` 外层是 `.chart.copyable`），`Chat.tsx` 里直接放 `<Chart>`；`CardBlock` 改成 `ChartBlock | { type: 'text' | 'notice'; text } | { type: 'card_list'; items }`；词条 `notSaved`、`didIt`、`didNot`。
 
 - [ ] **Step 1: 写会失败的测试**
@@ -4420,22 +4591,23 @@ git commit -m "趋势图：网页版画折线、柱子和格子" -m "Co-Authored
 ```diff
 --- a/web/src/chat/Chart.test.tsx
 +++ b/web/src/chat/Chart.test.tsx
-@@ -1,5 +1,5 @@
- import { afterEach, beforeEach, describe, expect, it } from 'vitest';
--import { cleanup, render } from '@testing-library/react';
-+import { cleanup, fireEvent, render } from '@testing-library/react';
+@@ -1,6 +1,6 @@
+ import { useLayoutEffect, useRef } from 'react';
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+-import { act, cleanup, render } from '@testing-library/react';
++import { act, cleanup, fireEvent, render } from '@testing-library/react';
  import { setLang } from '../i18n';
  import { ChartBlock } from '../types';
  import { Chart } from './Chart';
-@@ -59,6 +59,97 @@ describe('图', () => {
-     expect(texts(show(checkin)).slice(0, 7)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+@@ -139,6 +139,176 @@ describe('图', () => {
+     }
    });
  
 +  describe('选一天看那天的数', () => {
-+    /** 图在屏幕上正好 300 宽，和算位置用的一样，坐标可以直接用 */
++    /** 没有量宽度的浏览器里图是 300 宽，坐标可以直接用 */
 +    const open = (chart: ChartBlock) => {
 +      const box = show(chart), svg = box.querySelector('svg')!;
-+      const [, , width, height] = svg.getAttribute('viewBox')!.split(' ').map(Number);
++      const [width, height] = at(svg, 'width', 'height');
 +      svg.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => '' });
 +      const move = (x: number, y = 50) => fireEvent.pointerMove(svg, { clientX: x, clientY: y, pointerType: 'mouse' });
 +      return { box, svg, move, tip: () => box.querySelector('.tip')?.textContent ?? null };
@@ -4447,6 +4619,10 @@ git commit -m "趋势图：网页版画折线、柱子和格子" -m "Co-Authored
 +      move(150);
 +      expect(tip()).toBe('63.5 公斤12-08');
 +      expect(box.querySelectorAll('line.cross')).toHaveLength(1);
++      // 12-08 是折线上三个点里中间那个：圆点和竖线都挪到它那里
++      const middle = box.querySelector('path.stroke')!.getAttribute('d')!.slice(1).split('L')[1].split(',').map(Number);
++      expect(at(box.querySelector('circle'), 'cx', 'cy')).toEqual(middle);
++      expect(at(box.querySelector('line.cross'), 'x1')).toEqual([middle[0]]);
 +      move(299);
 +      expect(tip()).toBe('62.4 公斤12-24');
 +      fireEvent.pointerLeave(svg, { pointerType: 'mouse' });
@@ -4475,24 +4651,84 @@ git commit -m "趋势图：网页版画折线、柱子和格子" -m "Co-Authored
 +        over(day);
 +        expect(tip()).toBe(said);
 +      }
++      over('2026-12-22');
++      expect(box.querySelectorAll('.dim')).toHaveLength(1);
++      expect(box.querySelector('.dim')).toBe(cells[(Date.parse('2026-12-22') - Date.parse(checkin.from)) / 864e5]);
++    });
++
++    it('图画得窄时，选到的还是鼠标下面那天', () => {
++      resizeTo(200);
++      const { box, move, tip } = open(water);
++      move(198);
++      expect(tip()).toBe('3 杯12-25');
++      move(Number(/^M([\d.]+)/.exec(box.querySelectorAll('.mark')[3].getAttribute('d')!)![1]) + 1);
++      expect(tip()).toBe('8 杯12-16');
 +    });
 +
 +    it('点最左、最右那天：提示一边对齐，文字多长都不出图的边', () => {
-+      const { box, svg, move } = open(water);
++      const { box, move } = open(water);
 +      const place = () => { const { left, transform } = box.querySelector<HTMLElement>('.tip')!.style; return [parseFloat(left), parseFloat(transform.slice('translate(-'.length))]; };
 +      move(299);
 +      expect(place()[0]).toBeGreaterThan(90);
 +      expect(place()[1]).toBe(place()[0]);
-+      fireEvent.pointerDown(svg, { clientX: 0, clientY: 50, pointerType: 'touch' });
++      move(0);
 +      expect(place()[0]).toBeLessThan(15);
 +      expect(place()[1]).toBe(place()[0]);
 +    });
 +
-+    it('触屏点一下就显示，手指抬起、离开都还留着', () => {
-+      const { svg, tip } = open(water);
-+      fireEvent.pointerDown(svg, { clientX: 299, clientY: 50, pointerType: 'touch' });
++    /** 手指在图上按下、挪几下、抬起，和手机浏览器给的事件一样：抬起后才有点击；被当成滚动时没有抬起和点击，只有取消 */
++    const touch = (svg: Element, points: number[][], end: 'up' | 'cancel' = 'up') => {
++      const on = ([x, y]: number[]) => ({ clientX: x, clientY: y, pointerType: 'touch' });
++      fireEvent.pointerDown(svg, on(points[0]));
++      for (const p of points.slice(1)) fireEvent.pointerMove(svg, on(p));
++      if (end === 'cancel') fireEvent.pointerCancel(svg, on(points[points.length - 1]));
++      else fireEvent.pointerUp(svg, on(points[points.length - 1]));
 +      fireEvent.pointerLeave(svg, { pointerType: 'touch' });
++      if (end === 'up') { fireEvent.focus(svg); fireEvent.click(svg, on(points[points.length - 1])); }
++    };
++
++    it('触屏点一下就显示，手指抬起后还留着；再点一次收起，点图外面也收起', () => {
++      const { svg, tip } = open(water);
++      touch(svg, [[299, 50]]);
 +      expect(tip()).toBe('3 杯12-25');
++      touch(svg, [[299, 50]]);
++      expect(tip()).toBeNull();
++      touch(svg, [[299, 50]]);
++      expect(tip()).toBe('3 杯12-25');
++      fireEvent.pointerDown(document.body, { pointerType: 'touch' });
++      expect(tip()).toBeNull();
++    });
++
++    it('触屏上竖着滑是要滚动页面：经过图时不弹出提示', () => {
++      for (const chart of [weight, water, checkin]) {
++        const { svg, tip } = open(chart);
++        touch(svg, [[150, 90], [151, 80]], 'cancel');
++        expect(tip()).toBeNull();
++        cleanup();
++      }
++    });
++
++    it('触屏上按住横着滑：折线和柱子一天一天跟着变，松手后还留着；竖着滑仍归页面', () => {
++      const { svg, tip } = open(water);
++      touch(svg, [[100, 50], [120, 50], [299, 52]]);
++      expect(tip()).toBe('3 杯12-25');
++      expect(svg.classList.contains('slide')).toBe(true);
++      cleanup();
++      expect(open(checkin).svg.classList.contains('slide')).toBe(false);
++    });
++
++    it('点还没到的日子、点星期那一行：没有反应，也不会因为得到焦点就跳出最后一天', () => {
++      for (const pointerType of ['touch', 'mouse']) {
++        const { svg, tip } = open(checkin);
++        for (const [x, y] of [[290, 220], [20, 8]]) {
++          fireEvent.pointerDown(svg, { clientX: x, clientY: y, pointerType });
++          fireEvent.focus(svg);
++          fireEvent.pointerUp(svg, { clientX: x, clientY: y, pointerType });
++          fireEvent.click(svg, { clientX: x, clientY: y });
++          expect(tip()).toBeNull();
++        }
++        cleanup();
++      }
 +    });
 +
 +    it.each([['折线', weight, ['62.4 公斤12-24', '63.5 公斤12-08', '64 公斤11-26', '64 公斤11-26']], ['柱子', water, ['3 杯12-25', '8 杯12-24', '6 杯12-23', '5 杯12-22']]])(
@@ -4508,6 +4744,17 @@ git commit -m "趋势图：网页版画折线、柱子和格子" -m "Co-Authored
 +        expect(tip()).toBeNull();
 +      });
 +
++    it('按着 Alt、Cmd、Ctrl 的左右键是浏览器的后退、前进，不拦', () => {
++      const { svg, tip } = open(water);
++      fireEvent.focus(svg);
++      for (const held of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }]) {
++        expect(fireEvent.keyDown(svg, { key: 'ArrowLeft', ...held })).toBe(true);
++      }
++      expect(tip()).toBe('3 杯12-25');
++      expect(fireEvent.keyDown(svg, { key: 'ArrowLeft' })).toBe(false);
++      expect(tip()).toBe('8 杯12-24');
++    });
++
 +    it('鼠标点过、移开以后再按左右键，从最后一天选起', () => {
 +      const { svg, tip } = open(water);
 +      fireEvent.focus(svg);
@@ -4515,6 +4762,10 @@ git commit -m "趋势图：网页版画折线、柱子和格子" -m "Co-Authored
 +      expect(tip()).toBeNull();
 +      fireEvent.keyDown(svg, { key: 'ArrowLeft' });
 +      expect(tip()).toBe('3 杯12-25');
++    });
++
++    it('图上面的文字能复制', () => {
++      expect(show(weight).querySelector('.chart > .copybox button')?.textContent).toBe('复制');
 +    });
 +
 +    it('读屏念得到上面的文字和每天的数', () => {
@@ -4576,187 +4827,242 @@ cd web && npx vitest run src/chat
 × 折线：鼠标移过去显示那天的数，没记的取最近有数的那天；移开就收起
 × 柱子：没记的那天写没记，选中的那根变淡
 × 格子：做了、没做、没记分得清，还没到的日子没有反应
+× 图画得窄时，选到的还是鼠标下面那天
 × 点最左、最右那天：提示一边对齐，文字多长都不出图的边
-× 触屏点一下就显示，手指抬起、离开都还留着
+× 触屏点一下就显示，手指抬起后还留着；再点一次收起，点图外面也收起
+× 触屏上按住横着滑：折线和柱子一天一天跟着变，松手后还留着；竖着滑仍归页面
 × 折线：键盘左右键选得到每一天，到头就停
 × 柱子：键盘左右键选得到每一天，到头就停
+× 按着 Alt、Cmd、Ctrl 的左右键是浏览器的后退、前进，不拦
 × 鼠标点过、移开以后再按左右键，从最后一天选起
+× 图上面的文字能复制
 × 读屏念得到上面的文字和每天的数
 × Scenario 卡片里有图：画出来，图上面的文字能复制；不认识的积木跳过，不留空的复制按钮
 AssertionError: expected null to be '63.5 公斤12-08' // Object.is equality
 AssertionError: expected null to be '8 杯12-16' // Object.is equality
 AssertionError: expected null to be '做了12-24' // Object.is equality
-TypeError: Cannot read properties of null (reading 'style')
+AssertionError: expected null to be '3 杯12-25' // Object.is equality
 Test Files  2 failed | 1 passed (3)
-Tests  10 failed | 43 passed (53)
+Tests  14 failed | 51 passed (65)
 ```
 
 - [ ] **Step 3: 写实现**
 
-`web/src/chat/Chart.tsx` 整个换成：
+改 `web/src/chat/Chart.tsx`：
 
-```tsx
-import { useState } from 'react';
-import { CopyButton } from '../copy';
-import { getLang, t } from '../i18n';
-import { ChartBlock } from '../types';
-
-// 插件卡片里的图，样子和手机端的 plugin_chart_view.dart 一致。算位置用的宽度是定的，画出来跟着卡片缩放
-const WIDTH = 300, HEIGHT = 140, FOOT = 20, LEFT = 8, DOT = 4.5, GAP = 4;
-const CELL = (WIDTH - 6 * GAP) / 7, HEAD = 20;
-const DAY = 864e5;
-const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
-const dayAt = (chart: ChartBlock, i: number) => new Date(Date.parse(chart.from) + i * DAY).toISOString().slice(0, 10);
-const round = (n: number) => Math.round(n * 100) / 100;
-
-/** 图上面的文字，各占一行：复制和读屏都用它 */
-const chartText = (c: ChartBlock) => [c.title, [c.value, c.suffix].filter(Boolean).join(' '), c.note].filter(Boolean).join('\n');
-
-/** 那一天的数怎么说；没有数的是没记 */
-function said(chart: ChartBlock, day: string) {
-  const value = chart.points.find((p) => p.day === day)?.value;
-  if (value === undefined) return t('notSaved');
-  return chart.kind === 'month' ? t(value === 1 ? 'didIt' : 'didNot') : [value, chart.unit].filter((x) => x !== undefined).join(' ');
-}
-
-/**
- * 选某一天：鼠标移上去、手指点、键盘左右键。order 是能选的那几天，at 把图里的位置换成哪一天（点在空处是 null），
- * anchor 是提示指着的地方
- */
-function usePick(chart: ChartBlock, height: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
-  const [day, setDay] = useState<string | null>(null);
-  const point = (e: React.PointerEvent<SVGSVGElement>) => {
-    const box = e.currentTarget.getBoundingClientRect(), k = WIDTH / box.width;
-    const next = at((e.clientX - box.left) * k, (e.clientY - box.top) * k);
-    if (next) setDay(next);
-  };
-  const step = (e: React.KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (!by) return;
-    e.preventDefault();
-    // 没有选中的（鼠标刚移开）从最后一天选起
-    setDay(order[Math.min(order.length - 1, Math.max(0, (day ? order.indexOf(day) : order.length) + by))]);
-  };
-  const [x, y] = day ? anchor(day) : [0, 0], across = round(x / WIDTH * 100);
-  return {
-    day,
-    svg: {
-      viewBox: `0 0 ${WIDTH} ${round(height)}`, role: 'img', tabIndex: 0,
-      'aria-label': [chartText(chart), ...chart.points.map((p) => `${p.day.slice(5)} ${said(chart, p.day)}`)].join('\n'),
-      onPointerMove: point, onPointerDown: point, onKeyDown: step,
-      onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setDay(null); }, // 触屏松手后还留着
-      onFocus: () => setDay((now) => now ?? order[order.length - 1] ?? null), onBlur: () => setDay(null),
-    },
-    // 横着往回挪的比例和位置一样：在最左时左边对齐、最右时右边对齐，文字多长都不出图的左右边
-    tip: day && (
-      <div className="tip" style={{ left: `${across}%`, top: `${round(y / height * 100)}%`, transform: `translate(-${across}%,calc(-100% - 8px))` }}>
-        <b>{said(chart, day)}</b><span>{day.slice(5)}</span>
-      </div>
-    ),
-  };
-}
-
-export function Chart({ chart }: { chart: ChartBlock }) {
-  // 以后新加的画法，旧页面跳过
-  if (!['line', 'bar', 'month'].includes(chart.kind)) return null;
-  return (
-    <div className="chart copyable">
-      {chart.title && <div className="weak">{chart.title}</div>}
-      <div><b className="big">{chart.value}</b>{chart.suffix && <span className="weak"> {chart.suffix}</span>}</div>
-      {chart.note && <div className="weak">{chart.note}</div>}
-      <div className="plot">{chart.kind === 'month' ? <Cells chart={chart} /> : <Lines chart={chart} />}</div>
-      <CopyButton text={chartText(chart)} />
-    </div>
-  );
-}
-
-/** 一根柱子：贴着 0 的那头是平的，另一头是圆角，负数往下 */
-function bar(x: number, width: number, zero: number, end: number) {
-  const r = round(Math.min(4, width / 2, Math.abs(end - zero))), back = end < zero ? r : -r;
-  return `M${x},${zero}V${round(end + back)}q0,${-back} ${r},${-back}h${round(width - 2 * r)}q${r},0 ${r},${back}V${zero}z`;
-}
-
-// 折线和柱子
-function Lines({ chart }: { chart: ChartBlock }) {
-  const ticks = chart.ticks ?? [];
-  // 左边留的宽度跟着最长的刻度走，一个数字约 7
-  const left = LEFT + Math.max(...ticks.map((v) => String(v).length)) * 7;
-  const isLine = chart.kind === 'line', right = WIDTH - (isLine ? DOT : 0);
-  const count = days(chart.from, chart.to) + 1;
-  const slot = (right - left) / (isLine ? Math.max(1, count - 1) : count);
-  const y = (v: number) => round(HEIGHT - (HEIGHT - DOT) * (v - ticks[0]) / (ticks[ticks.length - 1] - ticks[0]));
-  const marks = chart.points.map((p) => ({ ...p, i: days(chart.from, p.day) }));
-  const dots = marks.map((p) => [round(left + slot * p.i), y(p.value)]);
-  const width = round(Math.min(24, slot * 0.68));
-  const xOf = (day: string) => round(left + slot * (days(chart.from, day) + (isLine ? 0 : 0.5)));
-  const yOf = (day: string) => y(chart.points.find((p) => p.day === day)?.value ?? 0);
-  const all = isLine ? chart.points.map((p) => p.day) : Array.from({ length: count }, (_, i) => dayAt(chart, i));
-  // 整条竖带都算那一天；折线上取最近的有数的那天
-  const near = (x: number) => all.reduce<string | undefined>((a, b) => (a && Math.abs(xOf(a) - x) <= Math.abs(xOf(b) - x) ? a : b), undefined);
-  const { day, svg, tip } = usePick(chart, HEIGHT + FOOT, all, near, (d) => [xOf(d), yOf(d)]);
-  // 圆点平时在最近一次，选了某一天就挪过去
-  const dot = day && isLine ? [xOf(day), yOf(day)] : dots[dots.length - 1];
-  return (
-    <>
-      <svg {...svg}>
-        {ticks.map((v) => <line key={v} className="grid" x1={left} x2={WIDTH} y1={y(v)} y2={y(v)} />)}
-        {ticks.map((v) => <text key={v} x={left - 6} y={y(v) + 4} textAnchor="end">{v}</text>)}
-        {day && isLine && <line className="cross" x1={dot[0]} x2={dot[0]} y1={DOT} y2={HEIGHT} />}
-        <text x={left} y={HEIGHT + FOOT - 4}>{chart.from.slice(5)}</text>
-        <text x={WIDTH} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
-        {isLine ? (
-          <>
-            {dots.length > 1 && <path className="stroke" d={`M${dots.map((d) => d.join(',')).join('L')}`} />}
-            {dot && <circle className="mark" cx={dot[0]} cy={dot[1]} r={DOT} />}
-          </>
-        ) : marks.map((p) => (
-          <path key={p.day} className={p.day === day ? 'mark dim' : 'mark'} d={bar(round(left + slot * p.i + (slot - width) / 2), width, y(0), y(p.value))} />
-        ))}
-      </svg>
-      {tip}
-    </>
-  );
-}
-
-// 一行一周，从周一排起；最后一周还没到的日子只有边框
-function Cells({ chart }: { chart: ChartBlock }) {
-  const lead = (new Date(chart.from).getUTCDay() + 6) % 7;
-  const count = days(chart.from, chart.to) + 1, rows = Math.ceil((lead + count) / 7);
-  const value = new Map(chart.points.map((p) => [p.day, p.value]));
-  const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
-  const step = CELL + GAP;
-  const place = (i: number) => [round((lead + i) % 7 * step), round(HEAD + Math.floor((lead + i) / 7) * step)];
-  const all = Array.from({ length: count }, (_, i) => dayAt(chart, i));
-  const at = (x: number, y: number) => (y < HEAD || x >= WIDTH ? null : all[Math.floor((y - HEAD) / step) * 7 + Math.floor(x / step) - lead]);
-  const { day: picked, svg, tip } = usePick(chart, HEAD + rows * step - GAP, all, at, (d) => {
-    const [x, y] = place(days(chart.from, d));
-    return [x + CELL / 2, y];
-  });
-  return (
-    <>
-      <svg {...svg}>
-        {/* 2024-01-01 是星期一 */}
-        {Array.from({ length: 7 }, (_, i) => (
-          <text key={`w${i}`} x={round(i * step + CELL / 2)} y={12} textAnchor="middle">
-            {new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}
-          </text>
-        ))}
-        {Array.from({ length: rows * 7 - lead }, (_, i) => {
-          const day = dayAt(chart, i), done = value.get(day) === 1, [x, y] = place(i);
-          return (
-            <g key={day}>
-              <rect className={done ? (day === picked ? 'mark dim' : 'mark') : i < count ? 'blank' : 'future'} x={x} y={y} width={round(CELL)} height={round(CELL)} rx={8} />
-              {done
-                ? <path className="tick" d={`M${x + CELL * 0.3},${y + CELL * 0.52}l${CELL * 0.15},${CELL * 0.15}l${CELL * 0.25},${-CELL * 0.3}`} />
-                : <text className="day" x={round(x + CELL / 2)} y={round(y + CELL / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
-            </g>
-          );
-        })}
-      </svg>
-      {tip}
-    </>
-  );
-}
+```diff
+--- a/web/src/chat/Chart.tsx
++++ b/web/src/chat/Chart.tsx
+@@ -1,5 +1,6 @@
+-import { useLayoutEffect, useRef, useState } from 'react';
+-import { getLang } from '../i18n';
++import { useEffect, useLayoutEffect, useRef, useState } from 'react';
++import { CopyButton } from '../copy';
++import { getLang, t } from '../i18n';
+ import { ChartBlock } from '../types';
+ 
+ // 插件卡片里的图，样子和手机端的 plugin_chart_view.dart 一致：宽度跟着卡片，字号、线宽和高度不变
+@@ -18,6 +19,83 @@ const cellAt = (width: number) => Math.min(40, (width - 6 * GAP) / 7);
+ const heightAt = (chart: ChartBlock, width: number) =>
+   (chart.kind === 'month' ? round(HEAD + rowsOf(chart) * (cellAt(width) + GAP) - GAP) : HEIGHT + FOOT);
+ 
++/** 图上面的文字，各占一行：复制和读屏都用它 */
++const chartText = (c: ChartBlock) => [c.title, [c.value, c.suffix].filter(Boolean).join(' '), c.note].filter(Boolean).join('\n');
++
++/** 那一天的数怎么说；没有数的是没记 */
++function said(chart: ChartBlock, day: string) {
++  const value = chart.points.find((p) => p.day === day)?.value;
++  if (value === undefined) return t('notSaved');
++  return chart.kind === 'month' ? t(value === 1 ? 'didIt' : 'didNot') : [value, chart.unit].filter((x) => x !== undefined).join(' ');
++}
++
++/**
++ * 选某一天：鼠标移上去、手指点或者横着滑、键盘左右键。order 是能选的那几天，at 把图里的位置换成哪一天（点在空处是 null），
++ * anchor 是提示指着的地方
++ */
++function usePick(chart: ChartBlock, width: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
++  const [day, setDay] = useState<string | null>(null);
++  const svg = useRef<SVGSVGElement>(null);
++  // 按下去的地方，和有没有横着滑起来；点完清掉，之后再得到焦点就是键盘来的
++  const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
++  const slides = chart.kind !== 'month', height = heightAt(chart, width);
++  const dayOf = (e: React.PointerEvent) => {
++    const box = svg.current!.getBoundingClientRect();
++    return at(e.clientX - box.left, e.clientY - box.top);
++  };
++  // 点图外面就收起：手机上点别处，图不一定会失去焦点
++  useEffect(() => {
++    if (!day) return;
++    const away = (e: Event) => { if (!svg.current?.contains(e.target as Node)) setDay(null); };
++    document.addEventListener('pointerdown', away);
++    return () => document.removeEventListener('pointerdown', away);
++  }, [day]);
++  const move = (e: React.PointerEvent) => {
++    const from = press.current;
++    if (e.pointerType !== 'mouse') {
++      // 手指竖着滑是要滚动页面；横着滑起来才一天一天跟着变，格子不接横滑
++      const across = from ? Math.abs(e.clientX - from.x) : 0;
++      if (!from || !slides || !(from.slid ||= across > 6 && across > Math.abs(e.clientY - from.y))) return;
++    }
++    const next = dayOf(e);
++    if (next) setDay(next);
++  };
++  const lift = (e: React.PointerEvent) => {
++    if (e.pointerType === 'mouse') return;
++    if (press.current?.slid) { press.current = null; return; }
++    const next = dayOf(e);
++    if (next) setDay((now) => (now === next ? null : next)); // 再点一次收起
++  };
++  const step = (e: React.KeyboardEvent) => {
++    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
++    if (!by || e.altKey || e.metaKey || e.ctrlKey) return; // 带着这几个键是浏览器的后退、前进
++    e.preventDefault();
++    // 没有选中的（鼠标刚移开）从最后一天选起
++    setDay(order[Math.min(order.length - 1, Math.max(0, (day ? order.indexOf(day) : order.length) + by))]);
++  };
++  const [x, y] = day ? anchor(day) : [0, 0], across = round(x / width * 100);
++  return {
++    day,
++    svg: {
++      ref: svg, width, height, role: 'img', tabIndex: 0, className: slides ? 'slide' : undefined,
++      'aria-label': [chartText(chart), ...chart.points.map((p) => `${p.day.slice(5)} ${said(chart, p.day)}`)].join('\n'),
++      onPointerDown: (e: React.PointerEvent) => { press.current = { x: e.clientX, y: e.clientY, slid: false }; },
++      onPointerMove: move, onPointerUp: lift, onKeyDown: step,
++      onPointerCancel: () => { press.current = null; }, // 浏览器接手去滚动页面了
++      onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setDay(null); }, // 触屏松手后还留着
++      onClick: () => { press.current = null; },
++      onFocus: () => { if (!press.current) setDay((now) => now ?? order[order.length - 1] ?? null); },
++      onBlur: () => { press.current = null; setDay(null); },
++    },
++    // 横着往回挪的比例和位置一样：在最左时左边对齐、最右时右边对齐，文字多长都不出图的左右边
++    tip: day && (
++      <div className="tip" style={{ left: `${across}%`, top: `${round(y / height * 100)}%`, transform: `translate(-${across}%,calc(-100% - 8px))` }}>
++        <b>{said(chart, day)}</b><span>{day.slice(5)}</span>
++      </div>
++    ),
++  };
++}
++
+ /** 这块地方有多宽，量不到时按 300。画到屏幕上之前就量好，不会先画宽的再缩一下；之后窗口变了再量 */
+ function useWidth(chart: ChartBlock) {
+   const box = useRef<HTMLDivElement>(null);
+@@ -45,11 +123,12 @@ export function Chart({ chart }: { chart: ChartBlock }) {
+   // 以后新加的画法，旧页面跳过
+   if (!['line', 'bar', 'month'].includes(chart.kind)) return null;
+   return (
+-    <div className="chart">
++    <div className="chart copyable">
+       {chart.title && <div className="weak name">{chart.title}</div>}
+       <div><b className="big">{chart.value}</b>{chart.suffix && <span className="weak"> {chart.suffix}</span>}</div>
+       {chart.note && <div className="weak">{chart.note}</div>}
+       <div ref={box} className="plot">{chart.kind === 'month' ? <Cells chart={chart} width={width} /> : <Lines chart={chart} width={width} />}</div>
++      <CopyButton text={chartText(chart)} />
+     </div>
+   );
+ }
+@@ -72,22 +151,33 @@ function Lines({ chart, width }: { chart: ChartBlock; width: number }) {
+   const marks = chart.points.map((p) => ({ ...p, i: days(chart.from, p.day) }));
+   const dots = marks.map((p) => [round(left + slot * p.i), y(p.value)]);
+   const thick = round(Math.min(24, slot * 0.68));
+-  const dot = dots[dots.length - 1];
++  const xOf = (day: string) => round(left + slot * (days(chart.from, day) + (isLine ? 0 : 0.5)));
++  const yOf = (day: string) => y(chart.points.find((p) => p.day === day)?.value ?? 0);
++  const all = isLine ? chart.points.map((p) => p.day) : Array.from({ length: count }, (_, i) => dayAt(chart, i));
++  // 整条竖带都算那一天；折线上取最近的有数的那天
++  const near = (x: number) => all.reduce<string | undefined>((a, b) => (a && Math.abs(xOf(a) - x) <= Math.abs(xOf(b) - x) ? a : b), undefined);
++  const { day, svg, tip } = usePick(chart, width, all, near, (d) => [xOf(d), yOf(d)]);
++  // 圆点平时在最近一次，选了某一天就挪过去
++  const dot = day && isLine ? [xOf(day), yOf(day)] : dots[dots.length - 1];
+   return (
+-    <svg width={width} height={HEIGHT + FOOT}>
+-      {ticks.map((v) => <line key={v} className="rule" x1={left} x2={width} y1={y(v)} y2={y(v)} />)}
+-      {ticks.map((v) => <text key={v} x={left - 6} y={y(v) + 4} textAnchor="end">{v}</text>)}
+-      <text x={left} y={HEIGHT + FOOT - 4}>{chart.from.slice(5)}</text>
+-      <text x={width} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
+-      {isLine ? (
+-        <>
+-          {dots.length > 1 && <path className="stroke" d={`M${dots.map((d) => d.join(',')).join('L')}`} />}
+-          {dot && <circle className="mark" cx={dot[0]} cy={dot[1]} r={DOT} />}
+-        </>
+-      ) : marks.map((p) => (
+-        <path key={p.day} className="mark" d={bar(round(left + slot * p.i + (slot - thick) / 2), thick, y(0), y(p.value))} />
+-      ))}
+-    </svg>
++    <>
++      <svg {...svg}>
++        {ticks.map((v) => <line key={v} className="rule" x1={left} x2={width} y1={y(v)} y2={y(v)} />)}
++        {ticks.map((v) => <text key={v} x={left - 6} y={y(v) + 4} textAnchor="end">{v}</text>)}
++        {day && isLine && <line className="cross" x1={dot[0]} x2={dot[0]} y1={DOT} y2={HEIGHT} />}
++        <text x={left} y={HEIGHT + FOOT - 4}>{chart.from.slice(5)}</text>
++        <text x={width} y={HEIGHT + FOOT - 4} textAnchor="end">{chart.to.slice(5)}</text>
++        {isLine ? (
++          <>
++            {dots.length > 1 && <path className="stroke" d={`M${dots.map((d) => d.join(',')).join('L')}`} />}
++            {dot && <circle className="mark" cx={dot[0]} cy={dot[1]} r={DOT} />}
++          </>
++        ) : marks.map((p) => (
++          <path key={p.day} className={p.day === day ? 'mark dim' : 'mark'} d={bar(round(left + slot * p.i + (slot - thick) / 2), thick, y(0), y(p.value))} />
++        ))}
++      </svg>
++      {tip}
++    </>
+   );
+ }
+ 
+@@ -98,25 +188,34 @@ function Cells({ chart, width }: { chart: ChartBlock; width: number }) {
+   const value = new Map(chart.points.map((p) => [p.day, p.value]));
+   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
+   const place = (i: number) => [round((lead + i) % 7 * step), round(HEAD + Math.floor((lead + i) / 7) * step)];
++  const all = Array.from({ length: count }, (_, i) => dayAt(chart, i));
++  const at = (x: number, y: number) => (y < HEAD || x >= 7 * step ? null : all[Math.floor((y - HEAD) / step) * 7 + Math.floor(x / step) - lead]);
++  const { day: picked, svg, tip } = usePick(chart, width, all, at, (d) => {
++    const [x, y] = place(days(chart.from, d));
++    return [x + cell / 2, y];
++  });
+   return (
+-    <svg width={width} height={heightAt(chart, width)}>
+-      {/* 2024-01-01 是星期一 */}
+-      {Array.from({ length: 7 }, (_, i) => (
+-        <text key={`w${i}`} x={round(i * step + cell / 2)} y={12} textAnchor="middle">
+-          {new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}
+-        </text>
+-      ))}
+-      {Array.from({ length: rows * 7 - lead }, (_, i) => {
+-        const day = dayAt(chart, i), done = value.get(day) === 1, [x, y] = place(i);
+-        return (
+-          <g key={day}>
+-            <rect className={done ? 'mark' : i < count ? 'blank' : 'future'} x={x} y={y} width={round(cell)} height={round(cell)} rx={8} />
+-            {done
+-              ? <path className="tick" d={`M${round(x + cell * 0.3)},${round(y + cell * 0.52)}l${round(cell * 0.15)},${round(cell * 0.15)}l${round(cell * 0.25)},${round(-cell * 0.3)}`} />
+-              : <text className="day" x={round(x + cell / 2)} y={round(y + cell / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
+-          </g>
+-        );
+-      })}
+-    </svg>
++    <>
++      <svg {...svg}>
++        {/* 2024-01-01 是星期一 */}
++        {Array.from({ length: 7 }, (_, i) => (
++          <text key={`w${i}`} x={round(i * step + cell / 2)} y={12} textAnchor="middle">
++            {new Date(Date.UTC(2024, 0, 1 + i)).toLocaleDateString(locale, { weekday: 'narrow', timeZone: 'UTC' })}
++          </text>
++        ))}
++        {Array.from({ length: rows * 7 - lead }, (_, i) => {
++          const day = dayAt(chart, i), done = value.get(day) === 1, [x, y] = place(i);
++          return (
++            <g key={day}>
++              <rect className={done ? (day === picked ? 'mark dim' : 'mark') : i < count ? 'blank' : 'future'} x={x} y={y} width={round(cell)} height={round(cell)} rx={8} />
++              {done
++                ? <path className="tick" d={`M${round(x + cell * 0.3)},${round(y + cell * 0.52)}l${round(cell * 0.15)},${round(cell * 0.15)}l${round(cell * 0.25)},${round(-cell * 0.3)}`} />
++                : <text className="day" x={round(x + cell / 2)} y={round(y + cell / 2 + 4)} textAnchor="middle">{Number(day.slice(8))}</text>}
++            </g>
++          );
++        })}
++      </svg>
++      {tip}
++    </>
+   );
+ }
 ```
 
 改 `web/src/chat/Chat.tsx`：
@@ -4824,10 +5130,14 @@ function Cells({ chart }: { chart: ChartBlock }) {
 ```diff
 --- a/web/src/theme.css
 +++ b/web/src/theme.css
-@@ -83,6 +83,8 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
- .plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;width:100%;overflow:visible}
+@@ -81,9 +81,11 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
+ /* 插件卡片里的图 */
+ .chart{padding:4px 0;white-space:normal}.chart .big{font-weight:600;font-size:20px;line-height:1.3}
+ .chart .weak{color:var(--text2)}.chart .name{font-weight:600}
+-.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}
++.plot{position:relative;width:300px;max-width:100%;margin-top:8px}.plot svg{display:block;overflow:visible}.plot .slide{touch-action:pan-y pinch-zoom} /* 横着滑留给图，竖着滑、捏合归页面 */
  .plot text{fill:var(--weak);font-size:11px;font-weight:500}.plot .day{fill:var(--text2)}
- .plot .grid{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
+ .plot .rule{stroke:var(--border)}.plot .mark{fill:var(--primary)}.plot .blank{fill:var(--border)}.plot .future{fill:none;stroke:var(--border)}
 +.plot .cross{stroke:var(--weak)}.plot .dim{opacity:.6}.plot svg:focus-visible{outline:2px solid var(--primary);outline-offset:4px;border-radius:4px}
 +.tip{position:absolute;display:flex;gap:6px;padding:3px 10px;border-radius:8px;font-size:12px;white-space:nowrap;pointer-events:none;background:var(--text);color:var(--background)}
  .plot .stroke,.plot .tick{fill:none;stroke:var(--primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.plot .tick{stroke:var(--on-primary)}
@@ -4862,7 +5172,7 @@ npx tsc -b && npm run lint
 
 ```text
 Test Files  3 passed (3)
-Tests  53 passed (53)
+Tests  65 passed (65)
 ```
 
 类型检查没有输出、退出码 0；lint 不多出警告。
@@ -4908,7 +5218,7 @@ git commit -m "趋势图：网页版聊天卡片里有图，能选一天看数�
  - **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
 -- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用八种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。
 +- **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用九种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`、图 `chart`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空）。新增积木要前后端一起改。提示条和紧跟着的按钮是在问用户一件事，合成一组，刚出现时滚到整组都看得见（`plugin_block_view.dart` 的 `_Question`）。
-+- **图**：`chart` 积木有三种画法，自建插件按记的内容自动选：只看最近一次的数画折线（`line`），要加起来的数画柱子（`bar`），是/否画格子（`month`，一行一周，从周一排起）。数、文字和刻度都由服务端算好（`backend/src/plugins/recipes/recipe-chart.ts`），App（`frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`，位置在 `chart_layout.dart`）和网页版（`web/src/chat/Chart.tsx`）只负责画，不引图表库。大字 `AppText.title`、`textPrimary`，小字和说明 `caption`、`textSecondary`，刻度、日期和星期 `micro`、`textWeak`；线、柱子和打勾的格子用 `primary`，网格线和没做的格子用 `border`，还没到的日子只有 `border` 边框。画图区高 140，线宽 2，柱子不宽过 24、顶上圆角 4，格子不大过 40。点一天在那一天上方出提示（`ink` 底、`onInk` 字、圆角 `sm`），松手不收，点图外面才收；长按复制图上面的文字；竖着滑留给页面滚动。规格见 `plugin/page`「图的画法」、`plugin/recipes`「记过的内容自动画成图」。
++- **图**：`chart` 积木有三种画法，自建插件按记的内容自动选：只看最近一次的数画折线（`line`），要加起来的数画柱子（`bar`），是/否画格子（`month`，一行一周，从周一排起）。数、文字和刻度都由服务端算好（`backend/src/plugins/recipes/recipe-chart.ts`），App（`frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`，位置在 `chart_layout.dart`）和网页版（`web/src/chat/Chart.tsx`）只负责画，不引图表库。名字 `AppText.captionStrong`、`textSecondary`，大字 `title`、`textPrimary`，小字和说明 `caption`、`textSecondary`，刻度、日期和星期 `micro`、`textWeak`，格子里的几号 `micro`、`textSecondary`；线、柱子和打勾的格子用 `primary`，网格线和没做的格子用 `border`，还没到的日子只有 `border` 边框。画图区高 140，线宽 2，柱子不宽过 24、顶上圆角 4，格子不大过 40。点一天在那一天上方出提示（`ink` 底，数用 `onInk`、日期用 `onInkWeak`，圆角 `sm`），松手不收，再点同一天或者点图外面才收；折线和柱子能横着滑，竖着滑留给页面滚动。复制图上面的文字：App 长按，网页版点图旁边的「复制」。规格在变更 `add-record-charts` 里（`plugin/page`「图的画法」、`plugin/recipes`「记过的内容自动画成图」），归档后移进 `openspec/specs/plugin/`。
  - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
  - **卡片可以带专供复制的全文**：卡片格式有一个可选字段 `copy_text`（不超过 2000 字，计入整份说明书的 64 KB 上限），不显示在卡片上、不朗读、不交给模型，只在长按复制时用；没有这个字段的卡片按显示的内容复制。飞书笔记在笔记比卡片显示的更长时填它，插件页上全文合计有上限（`backend/src/plugins/feishu-notes/feishu-notes.page.ts`）；聊天里搜笔记、看最近的笔记，以及「记一条」之后的确认卡片，也在笔记比卡片显示的更长时填它（`feishu-notes.provider.ts`）。规格见 `user/copy-text`，复制的交互见第 4c 节。
  - **新建、编辑插件的文字用大白话**：界面和后端返回的原因里不出现内容池、提示词、记录本、插件页、模型（英文 pool、prompt、record book、plugin page、model），由 `test/l10n_parity_test.dart` 和 `recipe-package.spec.ts` 检查。
@@ -4966,7 +5276,7 @@ git commit -m "趋势图：设计规范写上图的画法，产品文档补上�
  `PluginChatBridge.buildTools(user, providers, cards, language)` 把已安装插件的能力变成 LangChain 工具注入 `streamChat`。工具执行结果的卡片走旁路：写进 `cards` 数组（最多 3 张），**不**进交给模型的工具结果，避免 token 浪费和提示词注入。已经有 3 张时，后面那张不存，结果里多一个 `cardNotShown`，要秘书把内容写进回复。不合格的卡片（不通过 `validateChatCard`）静默丢弃，文字照常下发。
  
 -自建插件（`RecipeProvider`）的本事有四种：`add_record`（记一条到记录本）、`show_recent`（查记录本最近 N 天，按全部记录算合计或最近一次；另给从周一算起的 `thisWeek`、`lastWeek`，问"这周""上周"时和每日卡片对得上）、`ask_model`（让模型按作者提示词处理材料，输出最多 2000 字，超过时末尾写明后面没放下；全文放在能复制的卡片上，结果里要求秘书只回一句话）、`suggest_tasks`（让模型给出建议任务列表，日期、时间写得不对的只去掉那一项；不附卡片，结果里要求秘书在回复里带序号逐条列出、问过再建）。插件同时有记录本和 `suggest_tasks` 时自动多两项：`list_records`（只读，列出还存着的内容和编号，最多 50 条）和 `remove_records`（按编号拿走 1–20 条，算改动数据，附“已拿走”卡片）。`suggest_tasks` 的结果只含建议文本，不含任何任务工具调用；是否建任务完全由系统提示词规则（规则 13/19）和用户的回答决定。
-+自建插件（`RecipeProvider`）的本事有四种：`add_record`（记一条到记录本）、`show_recent`（查记录本最近 N 天，按全部记录算合计或最近一次；另给从周一算起的 `thisWeek`、`lastWeek`，问"这周""上周"时和每日卡片对得上；有数字或是/否可画时，卡片放走势图、不再逐天列，结果多一个 `note` 告诉秘书图已经在回复下方，不用逐天复述，也不要用文字画图）、`ask_model`（让模型按作者提示词处理材料，输出最多 2000 字，超过时末尾写明后面没放下；全文放在能复制的卡片上，结果里要求秘书只回一句话）、`suggest_tasks`（让模型给出建议任务列表，日期、时间写得不对的只去掉那一项；不附卡片，结果里要求秘书在回复里带序号逐条列出、问过再建）。插件同时有记录本和 `suggest_tasks` 时自动多两项：`list_records`（只读，列出还存着的内容和编号，最多 50 条）和 `remove_records`（按编号拿走 1–20 条，算改动数据，附“已拿走”卡片）。`suggest_tasks` 的结果只含建议文本，不含任何任务工具调用；是否建任务完全由系统提示词规则（规则 13/19）和用户的回答决定。
++自建插件（`RecipeProvider`）的本事有四种：`add_record`（记一条到记录本）、`show_recent`（查记录本最近 N 天，按全部记录算合计或最近一次；另给从周一算起的 `thisWeek`、`lastWeek`，问"这周""上周"时和每日卡片对得上；有数字或是/否可画时，卡片放走势图、不再逐天列，结果里每天的数照给，另多一个 `note` 告诉秘书图已经在回复下方，不用逐天复述，也不要用文字画图）、`ask_model`（让模型按作者提示词处理材料，输出最多 2000 字，超过时末尾写明后面没放下；全文放在能复制的卡片上，结果里要求秘书只回一句话）、`suggest_tasks`（让模型给出建议任务列表，日期、时间写得不对的只去掉那一项；不附卡片，结果里要求秘书在回复里带序号逐条列出、问过再建）。插件同时有记录本和 `suggest_tasks` 时自动多两项：`list_records`（只读，列出还存着的内容和编号，最多 50 条）和 `remove_records`（按编号拿走 1–20 条，算改动数据，附“已拿走”卡片）。`suggest_tasks` 的结果只含建议文本，不含任何任务工具调用；是否建任务完全由系统提示词规则（规则 13/19）和用户的回答决定。
  
  AI 每天现写的卡片一天只写一次：还没写完又来取的等同一份（记在进程里，后端只有一个实例）。
  
@@ -5599,6 +5909,782 @@ git add backend/src/chat/llm.service.plugins.spec.ts \
 git commit -m "趋势图：收尾：离谱的数只去掉那一条，算不出刻度就停，没取到数只是没有图" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
+### Task 5.4: App 收尾：审查攒下的小问题
+
+> **对应 tasks.md 5.4**：App 收尾：各任务审查时攒下的小问题一起改。屏幕窄、字很大、刻度又很长时，头尾两个日期各自缩小、不叠在一起；系统开了粗体文字时，左边给刻度留的地方跟着变宽；量文字用的对象用完就释放；画图区变了也重画。补上审查指出测试拦不住的地方。验证：`flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart` 通过——宽 320、字放大一倍、刻度到 100000、31 根柱子时文字都在图里；同一页两张图，点第二张收起第一张的提示
+
+**Files:**
+- Modify: `frontend/lib/models/plugin_page.dart:211`
+- Modify: `frontend/lib/pages/plugins/widgets/chart_layout.dart:45`
+- Modify: `frontend/lib/pages/plugins/widgets/plugin_chart_view.dart:90-97, 136, 151-152, 217-218, 259, 289`
+- Test: `frontend/test/plugin_builder_page_test.dart:846-847`
+- Test: `frontend/test/plugin_chart_view_test.dart:185, 286-306, 359`
+- Test: `frontend/test/plugin_models_test.dart:195, 214`
+- Modify: `openspec/changes/add-record-charts/tasks.md`（5.4 打勾）
+
+**Interfaces:**
+- Consumes: 3.1–3.3 的 `ChartBlock`、`ChartLayout`、`PluginChartView`。
+- Produces: `ChartLayout.cells`（要画几个格子，原来两处各算一遍）；其余行为见上面那一项，用法不变。
+
+- [ ] **Step 1: 写会失败的测试**
+
+改 `frontend/test/plugin_builder_page_test.dart`：
+
+```diff
+--- a/frontend/test/plugin_builder_page_test.dart
++++ b/frontend/test/plugin_builder_page_test.dart
+@@ -843,8 +843,8 @@ void main() {
+       final records = [for (final text in ['杯数 2杯', '杯数 6杯', '杯数 4杯']) tester.getTopLeft(find.text(text)).dy];
+       expect([tester.getBottomLeft(chart).dy, ...records], [tester.getBottomLeft(chart).dy, ...records]..sort());
+       expect(find.textContaining(RegExp(r'^杯数 \d+杯$')), findsNWidgets(3));
+-      expect(find.ancestor(of: chart, matching: find.byType(Card)), findsOneWidget);
+-      expect(find.ancestor(of: find.text('杯数 4杯'), matching: find.byType(Card)), findsOneWidget);
++      final card = tester.element(find.ancestor(of: chart, matching: find.byType(Card)));
++      expect(tester.element(find.ancestor(of: find.text('杯数 4杯'), matching: find.byType(Card))), same(card), reason: '图和记录在同一张卡片里');
+     });
+ 
+     testWidgets('每天给我一条：卡片，和想看全部内容时', (tester) async {
+```
+
+改 `frontend/test/plugin_chart_view_test.dart`：
+
+```diff
+--- a/frontend/test/plugin_chart_view_test.dart
++++ b/frontend/test/plugin_chart_view_test.dart
+@@ -182,6 +182,24 @@ void main() {
+         expect(tester.getSize(find.byType(PluginChartView)).width, 288);
+       });
+     }
++
++    testWidgets('宽 320、字放大一倍、刻度很长、31 根柱子：文字都在图里，头尾两个日期不叠，柱子分得开', (tester) async {
++      final month = {...waterJson, 'from': '2026-11-25', 'ticks': [0, 50000, 100000], 'points': pointsFrom('2026-11-25', [for (var i = 0; i < 31; i++) 90000])};
++      await pumpChart(tester, chartOf(month), width: 320, textScale: 2);
++      final box = tester.getRect(plot);
++      for (final text in ['0', '50000', '100000', '11-25', '12-25']) {
++        final at = tester.getRect(find.text(text));
++        expect(at.left >= box.left - 0.01 && at.right <= box.right + 0.01 && at.bottom <= box.bottom + 0.01, isTrue, reason: '$text 在 $at，图在 $box');
++      }
++      expect(tester.getRect(find.text('11-25')).right, lessThan(tester.getRect(find.text('12-25')).left));
++      final bars = <Rect>[];
++      expect(painted(tester), paints..everything((method, args) {
++        if (method == #drawRRect) bars.add((args[0] as RRect).outerRect);
++        return true;
++      }));
++      expect(bars, hasLength(31));
++      expect([for (var i = 1; i < 31; i++) bars[i].left - bars[i - 1].right], everyElement(greaterThan(1)));
++    });
+   });
+ 
+   group('点一天看那天的数', () {
+@@ -283,27 +301,45 @@ void main() {
+       expect(said(tester), '8 杯  12-24');
+     });
+ 
+-    testWidgets('手指在图上竖着滑，照样能滚动页面', (tester) async {
+-      await pumpChart(tester, chartOf(waterJson));
+-      tester.view.physicalSize = const Size(390, 200);
++    for (final (name, json, day) in [('折线', weightJson, '2026-12-08'), ('柱子', waterJson, '2026-12-16'), ('格子', checkinJson, '2026-12-09')]) {
++      testWidgets('$name：手指在图上竖着滑，照样能滚动页面', (tester) async {
++        await pumpChart(tester, chartOf(json));
++        tester.view.physicalSize = const Size(390, 200);
++        await tester.pump();
++        await tester.dragFrom(at(tester, json, day), const Offset(0, -60));
++        await tester.pump();
++        expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels, greaterThan(20));
++        expect(tip, findsNothing);
++      });
++    }
++
++    testWidgets('同一页有两张图：点第二张，第一张的提示就收起', (tester) async {
++      await tester.pumpWidget(testMaterialApp(
++        theme: AppTheme.light,
++        home: Scaffold(body: ListView(children: [PluginChartView(chart: chartOf(weightJson)), PluginChartView(chart: chartOf(waterJson))])),
++      ));
++      await tester.tapAt(tester.getCenter(plot.first));
+       await tester.pump();
+-      await tester.dragFrom(at(tester, waterJson, '2026-12-16'), const Offset(0, -60));
++      expect(find.descendant(of: plot.first, matching: tip), findsOneWidget);
++      await tester.tapAt(tester.getCenter(plot.last));
+       await tester.pump();
+-      expect(tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels, greaterThan(20));
+-      expect(tip, findsNothing);
++      expect(tip, findsOneWidget);
++      expect(find.descendant(of: plot.last, matching: tip), findsOneWidget);
+     });
+ 
+     for (final (name, json, first, last) in [
+       ('折线', weightJson, '2026-11-26', '2026-12-24'), ('柱子', waterJson, '2026-12-12', '2026-12-25'), ('格子', checkinJson, '2026-11-23', '2026-11-29'),
+     ]) {
+-      testWidgets('$name：点最左、最右那天，提示都不出图的边', (tester) async {
+-        await pumpChart(tester, chartOf(json), width: 320);
+-        for (final day in [first, last]) {
+-          await tester.tapAt(at(tester, json, day));
+-          await tester.pump();
+-          final (box, inside) = (tester.getRect(plot), tester.getRect(tip));
+-          expect(inside.left, greaterThanOrEqualTo(box.left - 0.01), reason: day);
+-          expect(inside.right, lessThanOrEqualTo(box.right + 0.01), reason: day);
++      testWidgets('$name：点最左、最右那天，提示都不出图的边；字放大一倍也一样', (tester) async {
++        for (final textScale in [1.0, 2.0]) {
++          await pumpChart(tester, chartOf(json), width: 320, textScale: textScale);
++          for (final day in [first, last]) {
++            await tester.tapAt(at(tester, json, day));
++            await tester.pump();
++            final (box, inside) = (tester.getRect(plot), tester.getRect(tip));
++            expect(inside.left, greaterThanOrEqualTo(box.left - 0.01), reason: '$day，字放大 $textScale 倍');
++            expect(inside.right, lessThanOrEqualTo(box.right + 0.01), reason: '$day，字放大 $textScale 倍');
++          }
+         }
+       });
+     }
+@@ -356,6 +392,7 @@ void main() {
+ 
+     testWidgets('读屏念得到图上面的文字和每天的数，不念刻度', (tester) async {
+       await pumpChart(tester, chartOf({...checkinJson, 'title': '完成'}));
++      expect(tester.getSemantics(find.byType(PluginChartView)).getSemanticsData().hasAction(SemanticsAction.longPress), isTrue, reason: '读屏时也能长按复制');
+       final label = tester.getSemantics(find.byType(PluginChartView)).label;
+       expect(label, startsWith('完成\n1 天连续\n最近 5 周做了 24 天\n11-23 做了'));
+       expect(label, contains('12-23 没做'));
+```
+
+改 `frontend/test/plugin_models_test.dart`：
+
+```diff
+--- a/frontend/test/plugin_models_test.dart
++++ b/frontend/test/plugin_models_test.dart
+@@ -192,6 +192,7 @@ void main() {
+       expect(line.ticks, [62.0, 62.5, 63.0]);
+       expect(line.points, {DateTime.utc(2026, 11, 26): 64.0, DateTime.utc(2026, 12, 24): 62.4});
+       expect(line.days, 30);
++      expect(line.points[line.dayAt(28)], 62.4, reason: '按第几天算出来的日期查得到数');
+       expect(line.copyText, '体重\n62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
+       for (final (name, kind) in [('bar', ChartKind.bar), ('month', ChartKind.month)]) {
+         final chart = PluginBlock.fromJson({'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+@@ -211,6 +212,10 @@ void main() {
+     test('Scenario 不认识的图：以后新加的画法按不认识的积木跳过', () {
+       final chart = PluginBlock.fromJson({'type': 'chart', 'kind': 'radar', 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+       expect(chart, isA<UnsupportedBlock>());
++      for (final kind in [null, 3]) {
++        final odd = PluginBlock.fromJson({'type': 'chart', 'kind': kind, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
++        expect(odd, isA<UnsupportedBlock>(), reason: 'kind 是 $kind');
++      }
+     });
+ 
+     test('不认识的积木类型：返回 UnsupportedBlock，不抛错', () {
+```
+
+- [ ] **Step 2: 跑测试，确认按预期失败**
+
+```bash
+cd frontend && flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart
+```
+
+预期失败：
+
+```text
+× 画出来 宽 320、字放大一倍、刻度很长、31 根柱子：文字都在图里，头尾两个日期不叠，柱子分得开
+```
+
+- [ ] **Step 3: 写实现**
+
+改 `frontend/lib/models/plugin_page.dart`：
+
+```diff
+--- a/frontend/lib/models/plugin_page.dart
++++ b/frontend/lib/models/plugin_page.dart
+@@ -208,7 +208,8 @@ final class ChartBlock extends PluginBlock {
+     required this.points,
+   });
+ 
+-  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它
++  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它。
++  /// 别的必填字段服务端下发前检查过，缺了照样抛错
+   static ChartBlock? tryParse(Map<String, dynamic> json) {
+     final kind = ChartKind.values.asNameMap()[json['kind']];
+     if (kind == null) return null;
+```
+
+改 `frontend/lib/pages/plugins/widgets/chart_layout.dart`：
+
+```diff
+--- a/frontend/lib/pages/plugins/widgets/chart_layout.dart
++++ b/frontend/lib/pages/plugins/widgets/chart_layout.dart
+@@ -42,6 +42,9 @@ class ChartLayout {
+ 
+   int get rows => ((_lead + chart.days) / 7).ceil();
+ 
++  /// 要画几个格子：从第一天到最后一周的周日
++  int get cells => rows * 7 - _lead;
++
+   double yOf(double value) {
+     final (low, high) = (chart.ticks.first, chart.ticks.last);
+     return plot.bottom - plot.height * (value - low) / (high - low);
+```
+
+改 `frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`：
+
+```diff
+--- a/frontend/lib/pages/plugins/widgets/plugin_chart_view.dart
++++ b/frontend/lib/pages/plugins/widgets/plugin_chart_view.dart
+@@ -87,14 +87,15 @@ class _PlotState extends State<_Plot> {
+     final _Plot(:chart, :width) = widget;
+     final c = context.colors;
+     final scaler = MediaQuery.textScalerOf(context);
+-    // 和 Text 一样并上外面的样式：量出来的宽度才包括主题里的字间距
+-    final style = DefaultTextStyle.of(context).style.merge(AppText.micro.copyWith(color: c.textWeak));
+-    Size measure(String text) => (TextPainter(
+-          text: TextSpan(text: text, style: style),
+-          textDirection: TextDirection.ltr,
+-          textScaler: scaler,
+-        )..layout())
+-            .size;
++    // 和 Text 一样并上外面的样式、跟着系统的粗体设置：量出来的宽度才和画出来的一样
++    var style = DefaultTextStyle.of(context).style.merge(AppText.micro.copyWith(color: c.textWeak));
++    if (MediaQuery.boldTextOf(context)) style = style.copyWith(fontWeight: FontWeight.bold);
++    Size measure(String text) {
++      final painter = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
++      final size = painter.size;
++      painter.dispose();
++      return size;
++    }
+     final isMonth = chart.kind == ChartKind.month;
+     final line = measure('0').height;
+     final layout = ChartLayout(chart, width, ChartLabels(
+@@ -133,7 +134,7 @@ class _PlotState extends State<_Plot> {
+                     rect: Rect.fromLTWH(layout.cellOf(0).width * i + ChartLayout.cellGap * i, 0, layout.cellOf(0).width, line),
+                     child: Center(child: label(name)),
+                   ),
+-                for (var i = 0; i < layout.rows * 7 - (chart.from.weekday - 1); i++)
++                for (var i = 0; i < layout.cells; i++)
+                   if (chart.points[chart.dayAt(i)] != 1)
+                     Positioned.fromRect(
+                       rect: layout.cellOf(i),
+@@ -148,8 +149,20 @@ class _PlotState extends State<_Plot> {
+                     top: layout.yOf(t) - line / 2,
+                     child: label(chartNumber(t)),
+                   ),
+-                Positioned(left: layout.plot.left, bottom: 0, child: label(_monthDay(chart.from))),
+-                Positioned(right: 0, bottom: 0, child: label(_monthDay(chart.to))),
++                // 字很大、刻度又很长时两个日期放不下：各缩小一点，不叠在一起
++                Positioned(
++                  left: layout.plot.left,
++                  right: 0,
++                  bottom: 0,
++                  child: Row(
++                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
++                    children: [
++                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: label(_monthDay(chart.from)))),
++                      const SizedBox(width: 8),
++                      Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: label(_monthDay(chart.to)))),
++                    ],
++                  ),
++                ),
+               ],
+               if (_picked case final day?)
+                 Positioned.fill(
+@@ -214,8 +227,8 @@ class _ChartPainter extends CustomPainter {
+   @override
+   void paint(Canvas canvas, Size size) {
+     final chart = layout.chart;
+-    final days = [for (final MapEntry(key: day, :value) in chart.points.entries) (day.difference(chart.from).inDays, value)];
+     if (chart.kind == ChartKind.month) return _paintCells(canvas);
++    final days = [for (final MapEntry(key: day, :value) in chart.points.entries) (day.difference(chart.from).inDays, value)];
+     final grid = Paint()..color = colors.border;
+     for (final t in chart.ticks) {
+       canvas.drawLine(Offset(layout.plot.left, layout.yOf(t)), Offset(size.width, layout.yOf(t)), grid);
+@@ -256,7 +269,7 @@ class _ChartPainter extends CustomPainter {
+ 
+   void _paintCells(Canvas canvas) {
+     final chart = layout.chart;
+-    for (var i = 0; i < layout.rows * 7 - (chart.from.weekday - 1); i++) {
++    for (var i = 0; i < layout.cells; i++) {
+       final cell = layout.cellOf(i);
+       final box = RRect.fromRectAndRadius(cell, const Radius.circular(AppRadius.smValue));
+       // 哪天算还没到看图上的最后一天，不看手机今天几号：聊天里的图过几天再看，还是当时的样子
+@@ -286,5 +299,9 @@ class _ChartPainter extends CustomPainter {
+ 
+   @override
+   bool shouldRepaint(_ChartPainter old) =>
+-      old.layout.chart != layout.chart || old.layout.size != layout.size || old.colors != colors || old.picked != picked;
++      old.layout.chart != layout.chart ||
++      old.layout.size != layout.size ||
++      old.layout.plot != layout.plot ||
++      old.colors != colors ||
++      old.picked != picked;
+ }
+```
+
+- [ ] **Step 4: 跑测试和静态检查，确认通过**
+
+```bash
+cd frontend && flutter test test/plugin_chart_view_test.dart test/plugin_models_test.dart test/plugin_builder_page_test.dart
+dart analyze --no-fatal-warnings lib test
+```
+
+预期：
+
+```text
++196: All tests passed!
+```
+
+静态检查没有 error 和 warning（info 级别的提示不算）。
+
+- [ ] **Step 5: 勾上 tasks.md 的 5.4，提交**
+
+```bash
+git add frontend/lib/models/plugin_page.dart \
+  frontend/lib/pages/plugins/widgets/chart_layout.dart \
+  frontend/lib/pages/plugins/widgets/plugin_chart_view.dart \
+  frontend/test/plugin_builder_page_test.dart \
+  frontend/test/plugin_chart_view_test.dart \
+  frontend/test/plugin_models_test.dart \
+  openspec/changes/add-record-charts/tasks.md
+git commit -m "趋势图：App 收尾：字很大时头尾两个日期不叠在一起，系统开了粗体时刻度也放得下" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+```
+
+### Task 5.5: 整体审查提的几处
+
+> **对应 tasks.md 5.5**：整体审查提的几处一起改："看最近"的结果带上图上写的大字和说明，秘书说的和图对得上；能画图的插件这次没有图时写明没有；英文给一句现成的说法；App 读不出来的图跳过、不抛错；网页版竖着滑时横着抖了一下的不留提示，切到别的应用再回来不自己弹出最后一天。验证：`vitest run src/plugins/recipes src/chat/claim-guard.recipes.spec.ts` 通过——规格 `plugin/recipes`「问连续几天」「好几天没记再问」；`flutter test test/plugin_models_test.dart` 通过；`npx vitest run src/chat` 通过
+
+**Files:**
+- Test: `backend/src/chat/claim-guard.recipes.spec.ts:1-11`
+- Modify: `backend/src/i18n/messages.ts:273-274`
+- Modify: `backend/src/plugins/recipes/recipe-chart.ts:140`
+- Test: `backend/src/plugins/recipes/recipe.provider.spec.ts:436`
+- Modify: `backend/src/plugins/recipes/recipe.provider.ts:15, 283`
+- Modify: `docs/agent-architecture.md:186`
+- Modify: `frontend/lib/models/plugin_page.dart:211-230`
+- Test: `frontend/test/plugin_models_test.dart:198, 221`
+- Test: `web/src/chat/Chart.test.tsx:143-148, 223, 245-249, 257`
+- Modify: `web/src/chat/Chart.tsx:39, 65-66, 84-88`
+- Modify: `openspec/changes/add-record-charts/tasks.md`（5.5 打勾）
+
+**Interfaces:**
+- Consumes: 1–4 组和 5.3、5.4 的全部代码。
+- Produces: `recipe-chart.ts` 多 `chartSentence(chart: PluginChart, language: Language): string`；`show_recent` 的结果有图时多 `chart: string[]`（图上写的大字和说明，一张图一句）；文字键 `recipe.recent.noChart`；`ChartBlock.tryParse` 读不出来时返回 null，不再抛错。
+
+- [ ] **Step 1: 写会失败的测试**
+
+改 `backend/src/chat/claim-guard.recipes.spec.ts`：
+
+```diff
+--- a/backend/src/chat/claim-guard.recipes.spec.ts
++++ b/backend/src/chat/claim-guard.recipes.spec.ts
+@@ -1,14 +1,14 @@
+ import { describe, expect, it } from 'vitest';
+ import { claimsChangeAfterLookup, claimsTaskChange, claimsUndoChange, correctionPrompt, lookupCorrectionPrompt } from './claim-guard';
+ 
+-// 自建插件"让模型写"交给秘书的说明里给的说法：写完只回一句话，不能被当成没办事却说办好了，不然会多调一次模型
++// 自建插件"让模型写"和"看最近"交给秘书的说明里给的说法：写完只回一句话，不能被当成没办事却说办好了，不然会多调一次模型
+ describe('防编造守卫：插件写好文字之后的一句话', () => {
+-  it.each(['Here it is.', 'Here it is!', "Here's your report."])('英文 %s 不算声称办好', (text) => {
++  it.each(['Here it is.', 'Here it is!', "Here's your report.", "Here's your chart."])('英文 %s 不算声称办好', (text) => {
+     expect(claimsTaskChange(text, 'en')).toBe(false);
+     expect(claimsChangeAfterLookup(text, 'en')).toBe(false);
+   });
+ 
+-  it.each(['写好了', '写好了，在下面。'])('中文 %s 不算声称办好', (text) => {
++  it.each(['写好了', '写好了，在下面。', '画好了，图在下面。', '已经连着打了 23 天，图在下面。'])('中文 %s 不算声称办好', (text) => {
+     expect(claimsTaskChange(text, 'zh')).toBe(false);
+     expect(claimsChangeAfterLookup(text, 'zh')).toBe(false);
+   });
+```
+
+改 `backend/src/plugins/recipes/recipe.provider.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe.provider.spec.ts
++++ b/backend/src/plugins/recipes/recipe.provider.spec.ts
+@@ -433,7 +433,49 @@ describe('看最近：数字怎么算', () => {
+     const { result, card } = await recentOf(p);
+     const onPage = (await p.getPage(makeCtx(), 'home')).blocks.find(b => b.type === 'chart');
+     expect(card.blocks).toEqual([onPage, more]);
+-    expect(result.note).toBe('走势图已经在回复下方的卡片上，用户看得到。直接回答用户问的，不用逐天复述，也不要用文字画图');
++    expect(result.note).toBe('走势图已经在回复下方的卡片上，用户看得到。chart 是图上写的字：说到最近一次、平均、连续几天时用它的数；用户问的是别的几天时，用 days、thisWeek、lastWeek 的。直接回答用户问的，不用逐天复述，也不要用文字画图；图上没有的内容（比如备注）用户问到照常说');
++  });
++
++  describe('秘书拿得到图上写的字：说的和图对得上', () => {
++    const checkinPkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '完成', type: 'boolean' }] } };
++    const weightPkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }] } };
++
++    it('Scenario 问连续几天：只查了 7 天，也知道已经连着 23 天', async () => {
++      const [p, book] = makeProvider(checkinPkg);
++      for (let n = 23; n >= 1; n--) await book.add(subDays('2026-12-23', n), { f1: true }, checkinPkg.record!.fields, 'zh');
++      const { result, card } = await recentOf(p);
++      expect(result.days).toHaveLength(6);
++      expect(card.blocks[0]).toMatchObject({ value: '23', suffix: '天连续' });
++      expect(result.chart).toEqual(['23 天连续，最近 5 周做了 23 天']);
++    });
++
++    it('Scenario 好几天没记再问：这几天是空的，也说得出最近一次是多少', async () => {
++      const [p, book] = makeProvider(weightPkg);
++      await book.add('2026-12-01', { f1: 64 }, weightPkg.record!.fields, 'zh');
++      await book.add('2026-12-12', { f1: 62.4 }, weightPkg.record!.fields, 'zh');
++      const { result } = await recentOf(p);
++      expect(result.days).toEqual([]);
++      expect(result.chart).toEqual(['62.4 公斤，12-12，比 12-01 少了 1.6 公斤']);
++    });
++
++    it('有几张图时每一条写明是哪一项；英文插件用英文的标点', async () => {
++      const fields: RecipePackage['record'] = { fields: [
++        { key: 'f1', label: 'Weight', type: 'number', unit: 'kg', agg: 'latest' }, { key: 'f2', label: 'Water', type: 'number', unit: 'cups' },
++      ] };
++      const [p, book] = makeProvider({ ...waterPkg, language: 'en', record: fields });
++      await book.add('2026-12-22', { f1: 62.5, f2: 4 }, fields!.fields, 'en');
++      const { result } = await p.capabilities.find(c => c.name === 'show_recent')!.invoke(makeCtx({ language: 'en' }), {}) as { result: any };
++      expect(result.chart).toEqual(['Weight: 62.5 kg; 12-22. Record one more day to draw a line', 'Water: 4 cups a day; Last 14 days: 4 cups. Days saved: 1']);
++      expect(result.note).toContain('"Here\'s your chart."');
++    });
++
++    it('能画图的插件这次没有数可画：告诉秘书下面没有图，免得它说有', async () => {
++      const [p] = makeProvider(waterPkg);
++      const { result, card } = await recentOf(p);
++      expect(card.blocks.map((b: any) => b.type)).toEqual(['text']);
++      expect(result).not.toHaveProperty('chart');
++      expect(result.note).toBe('这几天没有数可画，回复下方没有图，不要说有图');
++    });
+   });
+ 
+   it('Scenario 问得比平时画的久：图画到问的那么多天；问得少时照平时画', async () => {
+```
+
+改 `frontend/test/plugin_models_test.dart`：
+
+```diff
+--- a/frontend/test/plugin_models_test.dart
++++ b/frontend/test/plugin_models_test.dart
+@@ -195,7 +195,9 @@ void main() {
+       expect(line.points[line.dayAt(28)], 62.4, reason: '按第几天算出来的日期查得到数');
+       expect(line.copyText, '体重\n62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
+       for (final (name, kind) in [('bar', ChartKind.bar), ('month', ChartKind.month)]) {
+-        final chart = PluginBlock.fromJson({'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
++        final chart = PluginBlock.fromJson({
++          'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': [], if (name == 'bar') 'ticks': [0, 1],
++        });
+         expect((chart as ChartBlock).kind, kind);
+       }
+     });
+@@ -218,6 +220,19 @@ void main() {
+       }
+     });
+ 
++    test('图缺了必填的、或者写法变了：只跳过这一张，不连累整段聊天记录', () {
++      const ok = {'type': 'chart', 'kind': 'line', 'value': '62.4', 'from': '2026-12-24', 'to': '2026-12-25', 'ticks': [62, 63], 'points': [{'day': '2026-12-24', 'value': 62.4}]};
++      expect(PluginBlock.fromJson(ok), isA<ChartBlock>());
++      for (final (name, change) in [
++        ('没有大字', {'value': null}), ('大字变成了数', {'value': 62.4}), ('没有起始日', {'from': null}), ('日期写法变了', {'to': '2026/12/25'}),
++        ('没有每天的数', {'points': null}), ('每天的数变成了文字', {'points': [{'day': '2026-12-24', 'value': '62.4'}]}), ('折线没有刻度', {'ticks': null}), ('只有一个刻度', {'ticks': [62]}),
++      ]) {
++        final card = PluginChatCard.fromJson({'blocks': [{...ok, ...change}, {'type': 'text', 'text': '看全部'}]});
++        expect(card.blocks.first, isA<UnsupportedBlock>(), reason: name);
++        expect(card.blocks.last, isA<TextBlock>(), reason: name);
++      }
++    });
++
+     test('不认识的积木类型：返回 UnsupportedBlock，不抛错', () {
+       final b = PluginBlock.fromJson({'type': 'fancy_widget', 'data': 'x'});
+       expect(b, isA<UnsupportedBlock>());
+```
+
+改 `web/src/chat/Chart.test.tsx`：
+
+```diff
+--- a/web/src/chat/Chart.test.tsx
++++ b/web/src/chat/Chart.test.tsx
+@@ -140,12 +140,16 @@ describe('图', () => {
+   });
+ 
+   describe('选一天看那天的数', () => {
++    let byKeyboard = true;
++    beforeEach(() => { byKeyboard = true; });
+     /** 没有量宽度的浏览器里图是 300 宽，坐标可以直接用 */
+     const open = (chart: ChartBlock) => {
+       const box = show(chart), svg = box.querySelector('svg')!;
+       const [width, height] = at(svg, 'width', 'height');
+       svg.getBoundingClientRect = () => ({ left: 0, top: 0, width, height, right: width, bottom: height, x: 0, y: 0, toJSON: () => '' });
+       const move = (x: number, y = 50) => fireEvent.pointerMove(svg, { clientX: x, clientY: y, pointerType: 'mouse' });
++      // jsdom 分不清焦点是键盘带来的还是点上去的（一律当成键盘），测试里替它说；真的浏览器里另外验过
++      svg.matches = ((selector: string) => selector === ':focus-visible' && byKeyboard) as typeof svg.matches;
+       return { box, svg, move, tip: () => box.querySelector('.tip')?.textContent ?? null };
+     };
+ 
+@@ -220,6 +224,7 @@ describe('图', () => {
+       if (end === 'cancel') fireEvent.pointerCancel(svg, on(points[points.length - 1]));
+       else fireEvent.pointerUp(svg, on(points[points.length - 1]));
+       fireEvent.pointerLeave(svg, { pointerType: 'touch' });
++      byKeyboard = false;
+       if (end === 'up') { fireEvent.focus(svg); fireEvent.click(svg, on(points[points.length - 1])); }
+     };
+ 
+@@ -242,11 +247,31 @@ describe('图', () => {
+         expect(tip()).toBeNull();
+         cleanup();
+       }
++      // 起手时横着抖了一下，浏览器才认出是在滚动：已经弹出来的也收起
++      const { svg, tip } = open(water);
++      touch(svg, [[150, 90], [158, 91], [160, 60]], 'cancel');
++      expect(tip()).toBeNull();
++    });
++
++    it('点过图以后切到别的应用再回来：浏览器把焦点还给图，不自己弹出最后一天', () => {
++      const { svg, tip } = open(water);
++      touch(svg, [[299, 50]]);
++      fireEvent.blur(svg);
++      fireEvent.focus(svg);
++      expect(tip()).toBeNull();
+     });
+ 
+     it('触屏上按住横着滑：折线和柱子一天一天跟着变，松手后还留着；竖着滑仍归页面', () => {
+       const { svg, tip } = open(water);
+-      touch(svg, [[100, 50], [120, 50], [299, 52]]);
++      const on = (x: number, y: number) => ({ clientX: x, clientY: y, pointerType: 'touch' });
++      fireEvent.pointerDown(svg, on(120, 50));
++      expect(tip()).toBeNull();
++      fireEvent.pointerMove(svg, on(280, 51));
++      expect(tip()).toBe('8 杯12-24');
++      fireEvent.pointerMove(svg, on(299, 52));
++      expect(tip()).toBe('3 杯12-25');
++      fireEvent.pointerUp(svg, on(299, 52));
++      fireEvent.pointerLeave(svg, { pointerType: 'touch' });
+       expect(tip()).toBe('3 杯12-25');
+       expect(svg.classList.contains('slide')).toBe(true);
+       cleanup();
+@@ -254,6 +279,7 @@ describe('图', () => {
+     });
+ 
+     it('点还没到的日子、点星期那一行：没有反应，也不会因为得到焦点就跳出最后一天', () => {
++      byKeyboard = false;
+       for (const pointerType of ['touch', 'mouse']) {
+         const { svg, tip } = open(checkin);
+         for (const [x, y] of [[290, 220], [20, 8]]) {
+```
+
+- [ ] **Step 2: 三处各跑一遍，确认按预期失败**（前后端不要同时跑）
+
+```bash
+cd backend && ./node_modules/.bin/vitest run src/plugins/recipes/recipe.provider.spec.ts src/chat/claim-guard.recipes.spec.ts
+cd ../frontend && flutter test test/plugin_models_test.dart
+cd ../web && npx vitest run src/chat/Chart.test.tsx
+```
+
+预期失败：
+
+```text
+后端 5 例：Scenario 问最近情况时给图…、Scenario 问连续几天：只查了 7 天，也知道已经连着 23 天、Scenario 好几天没记再问…、有几张图时每一条写明是哪一项…、能画图的插件这次没有数可画…
+App 1 例：图缺了必填的、或者写法变了：只跳过这一张，不连累整段聊天记录（type 'Null' is not a subtype of type 'String' in type cast）
+网页版 2 例：触屏上竖着滑是要滚动页面：经过图时不弹出提示、点过图以后切到别的应用再回来：浏览器把焦点还给图，不自己弹出最后一天
+```
+
+- [ ] **Step 3: 写实现**
+
+改 `backend/src/i18n/messages.ts`：
+
+```diff
+--- a/backend/src/i18n/messages.ts
++++ b/backend/src/i18n/messages.ts
+@@ -270,8 +270,13 @@ export const MESSAGES = {
+   'recipe.recent.none': { zh: '这几天没有记录', en: 'No records in these days' },
+   // 只给秘书看：它看不到卡片
+   'recipe.recent.chartNote': {
+-    zh: '走势图已经在回复下方的卡片上，用户看得到。直接回答用户问的，不用逐天复述，也不要用文字画图',
+-    en: "The chart is already on the card below your reply and the user can see it. Just answer what they asked; don't list the days one by one or draw a chart in text",
++    zh: '走势图已经在回复下方的卡片上，用户看得到。chart 是图上写的字：说到最近一次、平均、连续几天时用它的数；用户问的是别的几天时，用 days、thisWeek、lastWeek 的。直接回答用户问的，不用逐天复述，也不要用文字画图；图上没有的内容（比如备注）用户问到照常说',
++    en: 'The chart is already on the card below your reply and the user can see it. `chart` is the text shown on it: use those numbers for the latest value, the average or the days in a row, and days, thisWeek and lastWeek when the user asks about other days. Just answer what they asked; if they only want the chart, say something short like "Here\'s your chart." Don\'t list the days one by one or draw a chart in text. If they ask about something that isn\'t on the chart, such as notes, answer as usual',
++  },
++  // 能画图的插件，这次没有数可画
++  'recipe.recent.noChart': {
++    zh: '这几天没有数可画，回复下方没有图，不要说有图',
++    en: "There's nothing to chart for these days, so there's no chart below your reply. Don't say there is one",
+   },
+   'recipe.ask.note': {
+     zh: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',
+```
+
+改 `backend/src/plugins/recipes/recipe-chart.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-chart.ts
++++ b/backend/src/plugins/recipes/recipe-chart.ts
+@@ -137,6 +137,12 @@ function chartWords(
+   };
+ }
+ 
++/** 图上写的字连成一句，交给秘书：它看不到图，说的数要和图上的一样 */
++export function chartSentence({ title, value, suffix, note }: PluginChart, language: Language): string {
++  const said = [[value, suffix].filter(Boolean).join(' '), note].filter(Boolean).join(language === 'zh' ? '，' : '; ');
++  return title ? `${title}${language === 'zh' ? '：' : ': '}${said}` : said;
++}
++
+ /**
+  * 记过的内容画成图，最多 3 张，按字段的先后取有数的；有几张时每张写明是哪一项。
+  * records 新的在前，要从 chartRecordsFrom 那天取起。
+```
+
+改 `backend/src/plugins/recipes/recipe.provider.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe.provider.ts
++++ b/backend/src/plugins/recipes/recipe.provider.ts
+@@ -12,7 +12,7 @@ import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } f
+ import {
+   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
+ } from './recipe-manifest';
+-import { chartRecordsFrom, recipeCharts } from './recipe-chart';
++import { chartKind, chartRecordsFrom, chartSentence, recipeCharts } from './recipe-chart';
+ import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
+ import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
+ import { runAuthorPrompt, parseSuggestions } from './recipe-model';
+@@ -280,7 +280,10 @@ export class RecipeProvider implements PluginProvider {
+                 thisWeek: weekOf(monday, today),
+                 lastWeek: weekOf(lastMonday, subDays(monday, 1)),
+                 records: recordsOut,
+-                ...(charts.length > 0 ? { note: t('recipe.recent.chartNote', {}, ctx.language) } : {}),
++                // 秘书看不到图：把图上写的字也给它，免得文字说"最近没有记录"、图上写着 62.4 公斤
++                ...(charts.length > 0
++                  ? { chart: charts.map(c => chartSentence(c, ctx.language)), note: t('recipe.recent.chartNote', {}, ctx.language) }
++                  : pkg.record!.fields.some(f => chartKind(f) !== null) ? { note: t('recipe.recent.noChart', {}, ctx.language) } : {}),
+               },
+               card,
+             };
+```
+
+改 `docs/agent-architecture.md`：
+
+```diff
+--- a/docs/agent-architecture.md
++++ b/docs/agent-architecture.md
+@@ -183,7 +183,7 @@ flowchart TD
+ 
+ `PluginChatBridge.buildTools(user, providers, cards, language)` 把已安装插件的能力变成 LangChain 工具注入 `streamChat`。工具执行结果的卡片走旁路：写进 `cards` 数组（最多 3 张），**不**进交给模型的工具结果，避免 token 浪费和提示词注入。已经有 3 张时，后面那张不存，结果里多一个 `cardNotShown`，要秘书把内容写进回复。不合格的卡片（不通过 `validateChatCard`）静默丢弃，文字照常下发。
+ 
+-自建插件（`RecipeProvider`）的本事有四种：`add_record`（记一条到记录本）、`show_recent`（查记录本最近 N 天，按全部记录算合计或最近一次；另给从周一算起的 `thisWeek`、`lastWeek`，问"这周""上周"时和每日卡片对得上；有数字或是/否可画时，卡片放走势图、不再逐天列，结果里每天的数照给，另多一个 `note` 告诉秘书图已经在回复下方，不用逐天复述，也不要用文字画图）、`ask_model`（让模型按作者提示词处理材料，输出最多 2000 字，超过时末尾写明后面没放下；全文放在能复制的卡片上，结果里要求秘书只回一句话）、`suggest_tasks`（让模型给出建议任务列表，日期、时间写得不对的只去掉那一项；不附卡片，结果里要求秘书在回复里带序号逐条列出、问过再建）。插件同时有记录本和 `suggest_tasks` 时自动多两项：`list_records`（只读，列出还存着的内容和编号，最多 50 条）和 `remove_records`（按编号拿走 1–20 条，算改动数据，附“已拿走”卡片）。`suggest_tasks` 的结果只含建议文本，不含任何任务工具调用；是否建任务完全由系统提示词规则（规则 13/19）和用户的回答决定。
++自建插件（`RecipeProvider`）的本事有四种：`add_record`（记一条到记录本）、`show_recent`（查记录本最近 N 天，按全部记录算合计或最近一次；另给从周一算起的 `thisWeek`、`lastWeek`，问"这周""上周"时和每日卡片对得上；有数字或是/否可画时，卡片放走势图、不再逐天列，结果里每天的数照给，另多 `chart`（图上写的大字和说明，一张图一句，秘书说最近一次、平均、连续几天时用它，和图对得上）和 `note`（图已经在回复下方，不用逐天复述，也不要用文字画图；能画图、这次却没有数可画时写明没有图））、`ask_model`（让模型按作者提示词处理材料，输出最多 2000 字，超过时末尾写明后面没放下；全文放在能复制的卡片上，结果里要求秘书只回一句话）、`suggest_tasks`（让模型给出建议任务列表，日期、时间写得不对的只去掉那一项；不附卡片，结果里要求秘书在回复里带序号逐条列出、问过再建）。插件同时有记录本和 `suggest_tasks` 时自动多两项：`list_records`（只读，列出还存着的内容和编号，最多 50 条）和 `remove_records`（按编号拿走 1–20 条，算改动数据，附“已拿走”卡片）。`suggest_tasks` 的结果只含建议文本，不含任何任务工具调用；是否建任务完全由系统提示词规则（规则 13/19）和用户的回答决定。
+ 
+ AI 每天现写的卡片一天只写一次：还没写完又来取的等同一份（记在进程里，后端只有一个实例）。
+ 
+```
+
+改 `frontend/lib/models/plugin_page.dart`：
+
+```diff
+--- a/frontend/lib/models/plugin_page.dart
++++ b/frontend/lib/models/plugin_page.dart
+@@ -208,26 +208,32 @@ final class ChartBlock extends PluginBlock {
+     required this.points,
+   });
+ 
+-  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它。
+-  /// 别的必填字段服务端下发前检查过，缺了照样抛错
++  /// 读不出来的返回 null：不认识的画法，或者少了哪一项、写法变了。
++  /// 图存在聊天记录里，抛错会让整段记录都打不开；以后服务端改了，旧版 App 只是少一张图
+   static ChartBlock? tryParse(Map<String, dynamic> json) {
+     final kind = ChartKind.values.asNameMap()[json['kind']];
+     if (kind == null) return null;
+-    return ChartBlock(
+-      kind: kind,
+-      title: json['title'] as String?,
+-      value: json['value'] as String,
+-      suffix: json['suffix'] as String?,
+-      unit: json['unit'] as String?,
+-      note: json['note'] as String?,
+-      from: _day(json['from']),
+-      to: _day(json['to']),
+-      ticks: [for (final t in json['ticks'] as List<dynamic>? ?? []) (t as num).toDouble()],
+-      points: {
+-        for (final p in (json['points'] as List<dynamic>).cast<Map<String, dynamic>>())
+-          _day(p['day']): (p['value'] as num).toDouble(),
+-      },
+-    );
++    try {
++      final ticks = [for (final t in json['ticks'] as List<dynamic>? ?? []) (t as num).toDouble()];
++      if (kind != ChartKind.month && ticks.length < 2) return null;
++      return ChartBlock(
++        kind: kind,
++        title: json['title'] as String?,
++        value: json['value'] as String,
++        suffix: json['suffix'] as String?,
++        unit: json['unit'] as String?,
++        note: json['note'] as String?,
++        from: _day(json['from']),
++        to: _day(json['to']),
++        ticks: ticks,
++        points: {
++          for (final p in (json['points'] as List<dynamic>).cast<Map<String, dynamic>>())
++            _day(p['day']): (p['value'] as num).toDouble(),
++        },
++      );
++    } catch (_) {
++      return null;
++    }
+   }
+ 
+   /// 只有日期，按世界标准时间存：换算天数时不受夏令时影响
+```
+
+改 `web/src/chat/Chart.tsx`：
+
+```diff
+--- a/web/src/chat/Chart.tsx
++++ b/web/src/chat/Chart.tsx
+@@ -36,7 +36,7 @@ function said(chart: ChartBlock, day: string) {
+ function usePick(chart: ChartBlock, width: number, order: string[], at: (x: number, y: number) => string | null | undefined, anchor: (day: string) => number[]) {
+   const [day, setDay] = useState<string | null>(null);
+   const svg = useRef<SVGSVGElement>(null);
+-  // 按下去的地方，和有没有横着滑起来；点完清掉，之后再得到焦点就是键盘来的
++  // 手指按下去的地方，和有没有横着滑起来
+   const press = useRef<{ x: number; y: number; slid: boolean } | null>(null);
+   const slides = chart.kind !== 'month', height = heightAt(chart, width);
+   const dayOf = (e: React.PointerEvent) => {
+@@ -62,8 +62,8 @@ function usePick(chart: ChartBlock, width: number, order: string[], at: (x: numb
+   };
+   const lift = (e: React.PointerEvent) => {
+     if (e.pointerType === 'mouse') return;
+-    if (press.current?.slid) { press.current = null; return; }
+-    const next = dayOf(e);
++    const next = press.current?.slid ? null : dayOf(e); // 滑完抬手，停在最后那天
++    press.current = null;
+     if (next) setDay((now) => (now === next ? null : next)); // 再点一次收起
+   };
+   const step = (e: React.KeyboardEvent) => {
+@@ -81,11 +81,12 @@ function usePick(chart: ChartBlock, width: number, order: string[], at: (x: numb
+       'aria-label': [chartText(chart), ...chart.points.map((p) => `${p.day.slice(5)} ${said(chart, p.day)}`)].join('\n'),
+       onPointerDown: (e: React.PointerEvent) => { press.current = { x: e.clientX, y: e.clientY, slid: false }; },
+       onPointerMove: move, onPointerUp: lift, onKeyDown: step,
+-      onPointerCancel: () => { press.current = null; }, // 浏览器接手去滚动页面了
++      // 浏览器接手去滚动页面了：起手时横着抖了一下、已经弹出来的也收起
++      onPointerCancel: () => { if (press.current?.slid) setDay(null); press.current = null; },
+       onPointerLeave: (e: React.PointerEvent) => { if (e.pointerType === 'mouse') setDay(null); }, // 触屏松手后还留着
+-      onClick: () => { press.current = null; },
+-      onFocus: () => { if (!press.current) setDay((now) => now ?? order[order.length - 1] ?? null); },
+-      onBlur: () => { press.current = null; setDay(null); },
++      // 只有键盘走过来的才先选最后一天：点上去的、切到别的应用再回来的都不算
++      onFocus: (e: React.FocusEvent) => { if (e.currentTarget.matches(':focus-visible')) setDay(order[order.length - 1] ?? null); },
++      onBlur: () => setDay(null),
+     },
+     // 横着往回挪的比例和位置一样：在最左时左边对齐、最右时右边对齐，文字多长都不出图的左右边
+     tip: day && (
+```
+
+- [ ] **Step 4: 跑测试和静态检查，确认通过**
+
+```bash
+cd backend && ./node_modules/.bin/vitest run src/plugins/recipes src/chat/claim-guard.recipes.spec.ts && npx tsc --noEmit -p tsconfig.build.json && npx oxlint src/plugins src/i18n
+cd ../frontend && flutter test test/plugin_models_test.dart test/plugin_block_view_test.dart test/plugin_chart_view_test.dart test/message_bubble_plugin_card_test.dart && dart analyze --no-fatal-warnings lib test
+cd ../web && npx vitest run src/chat && npx tsc -b && npm run lint && npm run build
+```
+
+预期：三处测试全过；类型检查、lint、静态检查没有 error，不多出警告。
+
+- [ ] **Step 5: 勾上 tasks.md 的 5.5，分三个提交**
+
+```bash
+git add backend docs/agent-architecture.md
+git commit -m "趋势图：秘书拿得到图上写的字，说的和图对得上；没有图时写明没有" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+git add frontend
+git commit -m "趋势图：App 读不出来的图跳过，不连累整段聊天记录" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+git add web openspec/changes/add-record-charts/tasks.md
+git commit -m "趋势图：网页版竖着滑时抖一下不留提示，切走再回来不自己弹出" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+```
+
 ---
 
 ## 6. 整体验证与上线
@@ -5669,7 +6755,7 @@ globalThis.fetch = (url, ...rest) => (String(url?.url ?? url).includes('tiktoken
 J
 cd $RUN && NODE_OPTIONS="--require $RUN/offline.cjs" node $BE/dist/main.js > $RUN/server.log 2>&1 &
 PID=$!
-for i in {1..80}; do curl -s -o /dev/null http://localhost:$PORT/health && break; kill -0 $PID 2>/dev/null || break; sleep 0.5; done
+for i in {1..240}; do curl -s -o /dev/null http://localhost:$PORT/health && break; kill -0 $PID 2>/dev/null || break; sleep 0.5; done
 TOKEN=$(cd $BE && node -e "console.log(require('jsonwebtoken').sign({ sub: '1', email: 'boot@example.com' }, 'boot-check-secret', { expiresIn: '10m' }))")
 psql -q postgresql://localhost:5432/$DB -c "INSERT INTO users (id, email, password_hash) VALUES (1, 'boot@example.com', 'x'); INSERT INTO user_credits (user_id, balance) VALUES ('1', 50000)"
 node $HERE/charts_e2e.mjs $PORT $LLM $TOKEN; FAIL=$?
@@ -5699,6 +6785,9 @@ const script = {
   '昨天 63.1 公斤': [() => call('weight', 'add_record', { f1: 63.1, date: day(-1) }), '记好了'],
   '今天 62.5 公斤': [() => call('weight', 'add_record', { f1: 62.5 }), '记好了'],
   '昨天打卡了': [() => call('checkin', 'add_record', { f1: true, date: day(-1) }), '记好了'],
+  '最近打卡怎么样': [() => call('checkin', 'show_recent', {}), '已经连着打了几天，图在下面。'],
+  '最近体重怎么样': [() => call('weight', 'show_recent', {}), '图在下面。'],
+  '记一条很早的体重': [() => call('weight', 'add_record', { f1: 64, date: day(-20) }), '记好了'],
 };
 const server = http.createServer((req, res) => {
   let body = ''; req.on('data', c => { body += c; }); req.on('end', () => {
@@ -5755,6 +6844,13 @@ const last = asked.filter(a => a.said === '这几天喝了多少水').at(-1);
 ok('问最近：告诉秘书图已经在下面，数也给全了', JSON.parse(last.results[0]).note?.includes('不用逐天复述') && JSON.parse(last.results[0]).totals['杯数'] === 12, last.results);
 ok('能力说明写着要图时也用它', last.tools.some(t => t.function.name.endsWith('show_recent') && t.function.description.includes('要图时也用它')), last.tools.map(t => t.function.name));
 
+const toolResult = said => JSON.parse(asked.filter(a => a.said === said).at(-1).results[0]);
+const wordsOn = c => [[c.value, c.suffix].filter(Boolean).join(' '), c.note].filter(Boolean).join('，');
+const cells2 = await chat('最近打卡怎么样');
+ok('问打卡：秘书拿到的和图上写的字一样', same(toolResult('最近打卡怎么样').chart, [wordsOn(cells2[0])]) && toolResult('最近打卡怎么样').chart[0].startsWith('1 天连续'), toolResult('最近打卡怎么样'));
+await chat('记一条很早的体重');
+const line2 = await chat('最近体重怎么样');
+ok('问体重：图往前看 30 天，秘书拿到的也是图上那句', same(toolResult('最近体重怎么样').chart, [wordsOn(line2[0])]) && toolResult('最近体重怎么样').chart[0].includes('少了 1.5 公斤'), toolResult('最近体重怎么样'));
 const second = water.find(b => b.type === 'card_list').items[1];
 const picked = (await api('POST', `/plugins/${ids.water}/actions`, { action: second.action.id, payload: second.action.payload })).json.page.blocks;
 ok('点第二条：确认在它下面，图还在原处', picked.map(b => b.type).join() === 'text,text,chart,card_list,notice,buttons,card_list' && picked[3].items.length === 2, picked.map(b => b.type));
@@ -5783,6 +6879,8 @@ zsh /tmp/charts-check/charts_check.sh "$PWD/backend"
 ✓ 问最近：卡片里的图和插件页一样，没有逐天的列表
 ✓ 问最近：告诉秘书图已经在下面，数也给全了
 ✓ 能力说明写着要图时也用它
+✓ 问打卡：秘书拿到的和图上写的字一样
+✓ 问体重：图往前看 30 天，秘书拿到的也是图上那句
 ✓ 点第二条：确认在它下面，图还在原处
 ✓ 删掉以后图跟着变：只剩两根
 全部通过
