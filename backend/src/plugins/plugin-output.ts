@@ -5,6 +5,7 @@ import { z } from 'zod';
 export const PLUGIN_LIMITS = {
   pageBlocks: 60, cardsPerList: 50, buttonsPerRow: 3, title: 80, text: 2000,
   tagsPerCard: 5, tagLength: 20, maxBytes: 64 * 1024, chatCardsPerMessage: 3,
+  chartDays: 62, chartTicks: 6, chartValue: 24, chartNote: 120,
 } as const;
 
 export const APP_ACTIONS = ['app:open_detail'] as const;
@@ -25,6 +26,19 @@ export type PluginCard = {
   link?: PluginLink; action?: PluginAction;
   copy_text?: string;
 };
+/**
+ * 图。数和文字都由插件方算好、排好版，App 和网页版只负责画：
+ * - line 折线、bar 一天一根柱子，要有刻度 ticks；month 是一行一周的格子，points 里 1 是做了、0 是没做
+ * - value、suffix 是图上面的大字和后面的小字；unit 是每天那个数的单位，点到某一天时写在数后面
+ */
+export interface PluginChart {
+  type: 'chart'; kind: 'line' | 'bar' | 'month';
+  title?: string; value: string; suffix?: string; unit?: string; note?: string;
+  /** YYYY-MM-DD，都含；points 只放有数的日子，从早到晚 */
+  from: string; to: string;
+  ticks?: number[];
+  points: Array<{ day: string; value: number }>;
+}
 export type PluginBlock =
   | { type: 'section'; title: string }
   /** copyable：App 在下面显示"复制"；不认识这个标记的旧版 App 照常显示文字 */
@@ -34,11 +48,12 @@ export type PluginBlock =
   | { type: 'search'; placeholder: string; value?: string; action: PluginAction }
   | { type: 'input'; placeholder: string; multiline: boolean; submitLabel: string; action: PluginAction }
   | { type: 'empty'; title: string; body?: string }
-  | { type: 'notice'; tone: 'info' | 'warning'; text: string };
+  | { type: 'notice'; tone: 'info' | 'warning'; text: string }
+  | PluginChart;
 export type PluginPage = { title: string; blocks: PluginBlock[] };
 export type PluginChatCard = {
   title?: string;
-  blocks: Extract<PluginBlock, { type: 'text' | 'card_list' | 'notice' }>[];
+  blocks: Extract<PluginBlock, { type: 'text' | 'card_list' | 'notice' | 'chart' }>[];
 };
 export type PluginActionResult = { page?: PluginPage; toast?: string };
 export type PluginCardRecord = { pluginId: string; pluginName: string; card: PluginChatCard };
@@ -133,14 +148,49 @@ const noticeSchema = z
   .object({ type: z.literal('notice'), tone: z.enum(['info', 'warning']), text: z.string().max(PLUGIN_LIMITS.text) })
   .strip();
 
-// 页面可用的全部八种积木
+/** 日历上真有这一天的 YYYY-MM-DD */
+const daySchema = z.iso.date('日期要写成 YYYY-MM-DD');
+
+const chartSchema = z
+  .object({
+    type: z.literal('chart'),
+    kind: z.enum(['line', 'bar', 'month']),
+    title: z.string().max(PLUGIN_LIMITS.title).optional(),
+    value: z.string().max(PLUGIN_LIMITS.chartValue),
+    suffix: z.string().max(PLUGIN_LIMITS.chartValue).optional(),
+    unit: z.string().max(PLUGIN_LIMITS.chartValue).optional(),
+    note: z.string().max(PLUGIN_LIMITS.chartNote).optional(),
+    from: daySchema,
+    to: daySchema,
+    ticks: z.array(z.number()).min(2).max(PLUGIN_LIMITS.chartTicks).optional(),
+    points: z.array(z.object({ day: daySchema, value: z.number() }).strip()),
+  })
+  .strip()
+  .superRefine(({ kind, from, to, ticks, points }, ctx) => {
+    const wrong = (message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, message });
+    // 写法固定的日期按文字比就是按先后比
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+    if (!(days >= 1 && days <= PLUGIN_LIMITS.chartDays)) wrong(`图要画 1 到 ${PLUGIN_LIMITS.chartDays} 天`);
+    if (points.some(p => p.day < from || p.day > to)) wrong('图里的日期不在起止日期之间');
+    if (points.some((p, i) => i > 0 && p.day <= points[i - 1].day)) wrong('图里的日期要从早到晚，一天一个数');
+    if (kind === 'month') {
+      if (ticks) wrong('格子没有刻度');
+      if (points.some(p => p.value !== 0 && p.value !== 1)) wrong('格子里的数只能是 0 或 1');
+      return;
+    }
+    if (!ticks) return wrong('折线和柱子要有刻度');
+    if (ticks.some((v, i) => i > 0 && v <= ticks[i - 1])) wrong('刻度要从小到大');
+    if (points.some(p => p.value < ticks[0] || p.value > ticks[ticks.length - 1])) wrong('刻度没有包住所有的数');
+  });
+
+// 页面可用的全部九种积木
 const blockSchema = z.discriminatedUnion('type', [
   sectionSchema, textSchema, cardListSchema, buttonsSchema,
-  searchSchema, inputSchema, emptySchema, noticeSchema,
+  searchSchema, inputSchema, emptySchema, noticeSchema, chartSchema,
 ]);
 
-// 聊天卡片只允许三种积木
-const chatBlockSchema = z.discriminatedUnion('type', [textSchema, cardListSchema, noticeSchema]);
+// 聊天卡片只允许四种积木
+const chatBlockSchema = z.discriminatedUnion('type', [textSchema, cardListSchema, noticeSchema, chartSchema]);
 
 const pageSchema = z
   .object({

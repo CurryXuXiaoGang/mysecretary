@@ -17,13 +17,19 @@ function Page({ id, user }: { id: string; user: User }) {
   const [latest, setLatest] = useState<{ n: number; page?: PluginPageSpec }>({ n: 0 });
   const [toast, setToast] = useState<{ text: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const asked = useRef(false); // 上一份新页面在问用户一件事
   const navigate = useNavigate();
   const { state } = useLocation(); // 列表是从哪个入口进来的，带着走
   const page = latest.page ?? data;
 
   useLayoutEffect(() => {
-    // 平时滚动的是窗口，测试模式下是 .page 自己。让里面最上面的那个露出来，两种都管用
-    if (latest.n) root.current?.firstElementChild?.scrollIntoView?.();
+    // 平时滚动的是窗口，测试模式下是 .page 自己。让要看的那个露出来，两种都管用
+    if (!latest.n) return;
+    const question = root.current?.querySelector('.question');
+    // 在问用户一件事（要不要删这条记录）：就在刚点的那条下面，让整组露出来，已经露着就不动
+    if (question) question.scrollIntoView?.({ block: 'nearest' });
+    else if (!asked.current) root.current?.firstElementChild?.scrollIntoView?.(); // 刚答完的留在原处，其余回到顶部
+    asked.current = !!question;
   }, [latest.n]);
   useEffect(() => {
     if (!toast) return;

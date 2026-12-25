@@ -1,5 +1,6 @@
 // backend/src/plugins/recipes/recipe.provider.ts
 import { createHash } from 'crypto';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import type { EntityManager } from 'typeorm';
 import type { Language } from '../../i18n/language';
@@ -11,6 +12,7 @@ import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } f
 import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
+import { chartKind, chartRecordsFrom, chartSentence, recipeCharts } from './recipe-chart';
 import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
@@ -21,7 +23,7 @@ import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
 } from '../plugin.types';
-import type { PluginActionResult, PluginBlock, PluginChatCard, PluginPage } from '../plugin-output';
+import type { PluginActionResult, PluginBlock, PluginChart, PluginChatCard, PluginPage } from '../plugin-output';
 
 export interface RecipeDeps {
   records: RecipeRecordsService;
@@ -50,6 +52,8 @@ export function shuffledOrder(pluginId: string, round: number, size: number): nu
   if (round > 0 && order[0] === shuffle(round - 1)[size - 1]) [order[0], order[1]] = [order[1], order[0]];
   return order;
 }
+
+const logger = new Logger('RecipeProvider');
 
 /** 比任何记录都早的合法日期，取"全部记录"时用（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错） */
 const FIRST_DAY = '1970-01-01';
@@ -210,7 +214,9 @@ export class RecipeProvider implements PluginProvider {
             // "这周""上周"从周一算起，和每日汇总一样：最近 7 天跨着两周，秘书拿它答哪一周都不对
             const monday = mondayOf(today);
             const lastMonday = subDays(monday, 7);
-            const all = await book.recent(fromDay < lastMonday ? fromDay : lastMonday, RECIPE_LIMITS.records);
+            // 图可能要看得更早，一次取够
+            const starts = [fromDay, lastMonday, chartRecordsFrom(pkg.record!.fields, today, days) ?? fromDay];
+            const all = await book.recent(starts.sort()[0], RECIPE_LIMITS.records);
             const records = all.filter(r => r.day >= fromDay);
             const numberFields = pkg.record!.fields.filter(f => f.type === 'number');
             const sumFields = numberFields.filter(f => f.agg !== 'latest');
@@ -239,9 +245,12 @@ export class RecipeProvider implements PluginProvider {
               values: dataToLabels(r.data, pkg.record!.fields),
             }));
 
-            // Build card
+            // 有图就不再逐天列：点图上的某一天就看得到那天的数
+            const charts = recipeCharts(id, pkg.record!.fields, all, today, ctx.language, days);
             let card: PluginChatCard | undefined;
-            if (daysArr.length === 0) {
+            if (charts.length > 0) {
+              card = validateChatCard({ blocks: [...charts, { type: 'text', text: t('recipe.recent.more', {}, ctx.language) }] });
+            } else if (daysArr.length === 0) {
               card = validateChatCard({
                 blocks: [{ type: 'text', text: t('recipe.recent.none', {}, ctx.language) }],
               });
@@ -271,6 +280,10 @@ export class RecipeProvider implements PluginProvider {
                 thisWeek: weekOf(monday, today),
                 lastWeek: weekOf(lastMonday, subDays(monday, 1)),
                 records: recordsOut,
+                // 秘书看不到图：把图上写的字也给它，免得文字说"最近没有记录"、图上写着 62.4 公斤
+                ...(charts.length > 0
+                  ? { chart: charts.map(c => chartSentence(c, ctx.language)), note: t('recipe.recent.chartNote', {}, ctx.language) }
+                  : pkg.record!.fields.some(f => chartKind(f) !== null) ? { note: t('recipe.recent.noChart', {}, ctx.language) } : {}),
               },
               card,
             };
@@ -510,7 +523,23 @@ export class RecipeProvider implements PluginProvider {
     ];
   }
 
-  /** 插件页下面的内容：最近的记录、全部内容或一段说明；没选显示什么时是空的 */
+  /** 记过的内容画成图；没有能画的、或者这段时间没记时是空的。图要的是一段时间的全部记录，和列表的 50 条分开取 */
+  private async charts(ctx: PluginUserContext): Promise<PluginChart[]> {
+    const fields = this.pkg.record?.fields ?? [];
+    const today = dateToCN(ctx.now, ctx.timezone);
+    const from = chartRecordsFrom(fields, today);
+    if (from === null) return [];
+    try {
+      const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(from, RECIPE_LIMITS.records);
+      return recipeCharts(this.id, fields, records, today, ctx.language);
+    } catch (err) {
+      // 下面的列表已经取到了：没有图也让人看得到、删得掉
+      logger.warn(`自建插件 ${this.id} 没取到画图要的记录：${(err as Error).name}`);
+      return [];
+    }
+  }
+
+  /** 插件页下面的内容：最近的记录（上面放图）、全部内容或一段说明；没选显示什么时是空的 */
   async pageBody(ctx: PluginUserContext): Promise<PluginBlock[]> {
     const { pkg, id, deps } = this;
     if (pkg.page?.show === 'records' && pkg.record) {
@@ -524,7 +553,7 @@ export class RecipeProvider implements PluginProvider {
           ...(example ? { body: t('recipe.page.emptyHint', { example }, ctx.language) } : {}),
         }];
       }
-      return [{
+      return [...await this.charts(ctx), {
         type: 'card_list',
         items: records.map(rec => ({
           title: cutText(formatItems(rec.data, fields, ctx.language), PLUGIN_LIMITS.title),
@@ -547,20 +576,17 @@ export class RecipeProvider implements PluginProvider {
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<PluginActionResult> {
     const { pkg, id, deps } = this;
-    const normalPage = await this.getPage(ctx, 'home');
 
     if (req.action === 'pick_record') {
       const recordId = req.payload?.['recordId'] as string | undefined;
       const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
       const record = recordId ? await book.get(recordId) : null;
-      if (!record) return validateActionResult({ page: normalPage });
-      if (!pkg.record) return validateActionResult({ page: normalPage });
+      // 这条已经不在了，或者插件改成不列记录了：照现在的样子显示，不问要不要删
+      if (!record || !pkg.record || pkg.page?.show !== 'records') return validateActionResult({ page: await this.getPage(ctx, 'home') });
 
       const items = formatItems(record.data, pkg.record.fields, ctx.language);
       const confirmText = `${t('recipe.page.deleteConfirm', {}, ctx.language)} ${items}`;
-      // 确认块插在开头那几行后面，下面照旧是记录列表
       const confirmBlocks: PluginBlock[] = [
-        ...this.pageHead(ctx.language),
         { type: 'notice', tone: 'warning', text: confirmText },
         {
           type: 'buttons',
@@ -577,10 +603,16 @@ export class RecipeProvider implements PluginProvider {
             },
           ],
         },
-        ...await this.pageBody(ctx),
       ];
+      // 确认放在点的那一条下面：把列表在它后面断开，往下翻了很远再点也看得到。它已经不在列表里时放在列表最前面
+      const body = (await this.pageBody(ctx)).flatMap((block): PluginBlock[] => {
+        if (block.type !== 'card_list') return [block];
+        const after = block.items.findIndex(item => item.action?.payload?.['recordId'] === record.id) + 1;
+        const listOf = (part: typeof block.items): PluginBlock[] => (part.length > 0 ? [{ ...block, items: part }] : []);
+        return [...listOf(block.items.slice(0, after)), ...confirmBlocks, ...listOf(block.items.slice(after))];
+      });
       return validateActionResult({
-        page: validatePage({ title: pkg.name, blocks: confirmBlocks }),
+        page: validatePage({ title: pkg.name, blocks: [...this.pageHead(ctx.language), ...body] }),
       });
     }
 
@@ -594,7 +626,7 @@ export class RecipeProvider implements PluginProvider {
       });
     }
 
-    return validateActionResult({ page: normalPage });
+    return validateActionResult({ page: await this.getPage(ctx, 'home') });
   }
 
   async onUninstall(userId: string, manager: EntityManager): Promise<void> {

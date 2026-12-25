@@ -548,6 +548,9 @@
   "pluginCannotDo": "What it can't access",
   "pluginDailyCardLabel": "Daily card",
   "pluginOpenPlugin": "Open plugin",
+  "pluginChartEmpty": "Nothing saved",
+  "pluginChartDone": "Done",
+  "pluginChartNotDone": "Not done",
   "linkOpenFailed": "Couldn't open this link",
   "pluginConnect": "Agree and connect {service}",
   "@pluginConnect": {

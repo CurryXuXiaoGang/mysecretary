@@ -118,25 +118,51 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T02:00:00Z') }); });
     afterEach(() => { vi.useRealTimers(); });
 
-    it('记东西；Scenario 示例和说的话对得上：说两杯，卡片上就是 2 杯', async () => {
+    it('记东西；Scenario 示例和说的话对得上：说两杯，卡片上就是 2 杯；Scenario 最后一步也有图：昨天那根和每日卡片一样', async () => {
       await startAllowingA();
       expect(await preview(exampleDraft('log', 'water'))).toEqual([
         {
           type: 'chat', say: '刚喝了两杯水', reply: '记好了', ai: false, alsoAsk: '这周喝了多少水',
           card: { title: '喝水记录', blocks: [text('已记下：杯数 2杯')] },
         },
-        { type: 'daily', ai: false, card: { title: '喝水记录', blocks: [text('昨天 6 杯，这周一共 12 杯')] } },
-        { type: 'page', blocks: [{ type: 'card_list', items: [
-          { title: '杯数 2杯', meta: '2026-12-24' }, { title: '杯数 6杯', meta: '2026-12-23' }, { title: '杯数 6杯', meta: '2026-12-22' },
-        ] }] },
+        { type: 'daily', ai: false, card: { title: '喝水记录', blocks: [text('昨天 6 杯，这周一共 18 杯')] } },
+        { type: 'page', blocks: [
+          {
+            type: 'chart', kind: 'bar', value: '5.3', suffix: '杯一天', unit: '杯', note: '最近 14 天一共 64 杯，记了 12 天',
+            from: '2026-12-11', to: '2026-12-24', ticks: [0, 5, 10],
+            points: [4, 6, 6, 0, 8, 4, 6, 6, 0, 4, 8, 4, 6, 2].flatMap((value, i) => (value ? [{ day: `2026-12-${11 + i}`, value }] : [])),
+          },
+          { type: 'card_list', items: [
+            { title: '杯数 2杯', meta: '2026-12-24' }, { title: '杯数 6杯', meta: '2026-12-23' }, { title: '杯数 4杯', meta: '2026-12-22' },
+          ] },
+        ] },
       ]);
     });
 
-    it('记东西：体重这类只看最近一次的数，前几天的示例是同一个数，不会冒出 187.5 公斤', async () => {
+    it('记东西：体重这类只看最近一次的数，前几天的示例只差一点点，不会冒出 187.5 公斤', async () => {
       await startAllowingA();
       const [chat, page] = await preview(exampleDraft('log', 'weight'));
       expect(chat.card.blocks).toEqual([text('已记下：体重 62.5公斤')]);
-      expect(page.blocks[0].items.map((i: any) => i.title)).toEqual(['体重 62.5公斤', '体重 62.5公斤', '体重 62.5公斤']);
+      expect(page.blocks[1].items.map((i: any) => i.title)).toEqual(['体重 62.5公斤', '体重 62.5公斤', '体重 62.6公斤']);
+      expect(page.blocks[0]).toMatchObject({ kind: 'line', value: '62.5', note: '12-24，比 12-11 少了 0.3 公斤', ticks: [62.5, 62.6, 62.7, 62.8] });
+    });
+
+    it('记东西：打卡是格子，断过两次；记账只有金额一张图，列表里照样写花在哪', async () => {
+      await startAllowingA();
+      const pageOf = async (id: string) => (await preview(exampleDraft('log', id))).find(s => s.type === 'page')!.blocks;
+      expect((await pageOf('checkin'))[0]).toMatchObject({ kind: 'month', value: '5', suffix: '天连续', note: '最近 5 周做了 12 天' });
+      const [chart, list, ...rest] = await pageOf('spending');
+      expect(rest).toEqual([]);
+      expect(chart).toMatchObject({ kind: 'bar', unit: '元' });
+      expect(chart).not.toHaveProperty('title');
+      expect(list.items.map((i: any) => i.title)).toEqual(['金额 35元，花在哪 吃饭', '金额 105元，花在哪 吃饭', '金额 70元，花在哪 吃饭']);
+    });
+
+    it('只记文字的和以前一样：今天和前两天各一条，没有图', async () => {
+      await startAllowingA();
+      const draft = { ...exampleDraft('log', 'custom'), name: '读书', intro: '读了什么', record: { fields: [{ label: '书名', type: 'text' }] } };
+      const page = (await preview({ ...draft, abilities: [{ action: 'add_record', example: '记一下：活着' }] })).find(s => s.type === 'page')!;
+      expect(page.blocks).toEqual([{ type: 'card_list', items: ['2026-12-24', '2026-12-23', '2026-12-22'].map(meta => ({ title: '活着', meta })) }]);
     });
 
     it('每天给我一条：先是第一条，再是全部内容', async () => {
@@ -213,11 +239,22 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       }
     });
 
+    it('能整理成任务、又记数字的：图同样看得出高低，不是只有两天', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('inbox', 'inbox');
+      const priced = { ...draft, record: { fields: [...draft.record!.fields, { label: '花多少', type: 'number', unit: '元' }] } };
+      const page = (await preview(priced)).find(s => s.type === 'page')!;
+      const chart = page.blocks.find((b: any) => b.type === 'chart');
+      expect(chart.points.length).toBeGreaterThan(10);
+      expect(new Set(chart.points.map((p: any) => p.value)).size).toBeGreaterThan(2);
+    });
+
     it('日期按用户的时区：世界标准时间还是 24 号，上海已经是 25 号', async () => {
       vi.setSystemTime(new Date('2026-12-24T17:00:00Z'));
       await startAllowingA();
       const page = (await preview(exampleDraft('log', 'water'))).find(s => s.type === 'page')!;
-      expect(page.blocks[0].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
+      expect(page.blocks[1].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
+      expect(page.blocks[0]).toMatchObject({ from: '2026-12-12', to: '2026-12-25' });
     });
 
     it('英文界面用英文', async () => {
@@ -238,7 +275,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(scenes[0]).not.toHaveProperty('alsoAsk');
     expect((await preview({ ...WATER_DRAFT, daily: undefined, page: undefined })).map(s => s.type)).toEqual(['chat']);
     const onlyRecent = { ...WATER_DRAFT, daily: undefined, page: undefined, abilities: [{ action: 'show_recent', example: '这周喝了多少水' }] };
-    expect(await preview(onlyRecent)).toMatchObject([{ type: 'chat', say: '这周喝了多少水', card: { blocks: [{ type: 'card_list' }, { type: 'text' }] } }]);
+    expect(await preview(onlyRecent)).toMatchObject([{ type: 'chat', say: '这周喝了多少水', card: { blocks: [{ type: 'chart' }, { type: 'text' }] } }]);
   });
 
   it('Scenario 预览不扣点：四类用途各预览一次，不调模型、不扣点，三张表里没有多出数据', async () => {

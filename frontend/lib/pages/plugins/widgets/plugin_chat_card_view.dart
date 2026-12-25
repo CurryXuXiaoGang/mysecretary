@@ -5,8 +5,9 @@ import '../../../models/plugin_page.dart';
 import '../../../services/link_opener.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/copy_actions.dart';
+import 'plugin_chart_view.dart';
 
-/// 聊天气泡中的插件卡片：只渲染 text / card_list / notice 三种积木
+/// 聊天气泡中的插件卡片：只渲染 text / card_list / notice / chart 四种积木
 class PluginChatCardView extends ConsumerWidget {
   const PluginChatCardView({
     super.key,
@@ -111,7 +112,11 @@ class PluginChatCardView extends ConsumerWidget {
           child: Text(text, style: AppText.caption.copyWith(color: warning ? c.warning : c.primary)),
         ),
       ),
-      // 聊天卡片只含以上三种；其他类型已被服务端校验拦截，此处防御性忽略
+      final ChartBlock chart => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+        child: PluginChartView(chart: chart),
+      ),
+      // 聊天卡片只含以上四种；其他类型已被服务端校验拦截，此处防御性忽略
       _ => const SizedBox.shrink(),
     };
   }

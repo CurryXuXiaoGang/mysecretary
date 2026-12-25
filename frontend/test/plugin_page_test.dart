@@ -226,21 +226,29 @@ void main() {
           ],
         ]);
 
-    // 自建插件的插件页（recipe.provider.ts）：50 条记录，点一条就在记录上面问要不要删
-    Map<String, dynamic> recordsPage({String? asking}) => pageJson(title: '喝水', blocks: [
-          {'type': 'text', 'text': '记下每天喝了几杯水'},
-          if (asking != null) ...[
-            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？ $asking'},
-            {'type': 'buttons', 'buttons': [
-              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
-              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
-            ]},
-          ],
-          {'type': 'card_list', 'items': [
-            for (var i = 1; i <= 50; i++)
-              {'title': '第 $i 杯', 'meta': '2026-12-25', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
+    // 自建插件的插件页（recipe.provider.ts）：50 条记录，点一条就在它下面问要不要删；gone 是删掉的那条
+    Map<String, dynamic> recordsPage({int? asking, int? gone}) {
+      Map<String, dynamic> records(int from, int to) => {
+            'type': 'card_list',
+            'items': [
+              for (var i = from; i <= to; i++)
+                if (i != gone)
+                  {'title': '第 $i 杯', 'meta': '2026-12-25', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
+            ],
+          };
+      return pageJson(title: '喝水', blocks: [
+        {'type': 'text', 'text': '记下每天喝了几杯水'},
+        records(1, asking ?? 50),
+        if (asking != null) ...[
+          {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？ 第 $asking 杯'},
+          {'type': 'buttons', 'buttons': [
+            {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+            {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
           ]},
-        ]);
+          records(asking + 1, 50),
+        ],
+      ]);
+    }
 
     // onAction、status：点了动作之后服务端返回什么
     Future<void> open(
@@ -327,15 +335,59 @@ void main() {
       });
     }
 
-    testWidgets('Scenario 往下翻着点一条记录：回到顶部，看得到「删除这条记录？」', (tester) async {
-      await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: '第 40 杯')});
+    testWidgets('Scenario 往下翻着点一条记录：留在原来的位置，确认就在那一条下面', (tester) async {
+      await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: 40)});
+      await tester.ensureVisible(find.text('第 40 杯'));
+      await tester.pump();
+      final before = tester.getRect(find.text('第 40 杯'));
+      await tester.tap(find.text('第 40 杯'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('第 40 杯')), before);
+      final screenHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+      expect(tester.getRect(find.text('删除这条记录？ 第 40 杯')).top, greaterThan(before.bottom));
+      expect(tester.getRect(find.widgetWithText(OutlinedButton, '取消')).bottom, lessThanOrEqualTo(screenHeight));
+    });
+
+    for (final (label, page) in [('取消', recordsPage()), ('删除', recordsPage(gone: 40))]) {
+      testWidgets('接着点「$label」：还在原来的位置，不跳回顶部', (tester) async {
+        await open(tester, recordsPage(), onAction: {'page': recordsPage(asking: 40)});
+        await tester.ensureVisible(find.text('第 40 杯'));
+        await tester.pump();
+        final before = tester.getRect(find.text('第 39 杯'));
+        await tester.tap(find.text('第 40 杯'));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 500)); // 刚出来的半秒里点了不算
+        http.bodyOf = (_) => {'page': page};
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('删除这条记录？'), findsNothing);
+        expect(find.text('第 40 杯'), label == '取消' ? findsOneWidget : findsNothing);
+        expect(tester.getRect(find.text('第 39 杯')), before);
+      });
+    }
+
+    testWidgets('新页面只有提示条、没有要选的按钮：照旧回到顶部', (tester) async {
+      final blocks = [
+        ...recordsPage()['blocks'] as List,
+        {'type': 'notice', 'tone': 'warning', 'text': '最近的笔记没取到'},
+        {'type': 'text', 'text': '过一会儿再试'},
+      ];
+      await open(tester, recordsPage(), onAction: {'page': {...recordsPage(), 'blocks': blocks}});
       await tester.ensureVisible(find.text('第 40 杯'));
       await tester.pump();
       await tester.tap(find.text('第 40 杯'));
       await tester.pumpAndSettle();
+      expect(find.text('最近的笔记没取到'), findsOneWidget);
+      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 0);
+    });
 
-      final screenHeight = tester.view.physicalSize.height / tester.view.devicePixelRatio;
-      expect(tester.getTopLeft(find.text('删除这条记录？ 第 40 杯')).dy, inInclusiveRange(0, screenHeight));
+    testWidgets('打开时就有提示和按钮的（比如飞书没连上），不是在问刚点的那条：点了别的照旧回到顶部', (tester) async {
+      await open(tester, recordsPage(asking: 1), onAction: {'page': recordsPage()});
+      await tester.ensureVisible(find.text('第 40 杯'));
+      await tester.pump();
+      await tester.tap(find.text('第 40 杯'));
+      await tester.pumpAndSettle();
+      expect(tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels, 0);
     });
 
     testWidgets('翻到下面点一条，只返回提示：停在原来的位置', (tester) async {
@@ -505,24 +557,29 @@ void main() {
   });
 
   group('连点两下只算一次：第二下不点中新页面上刚出现的按钮', () {
-    /// 自建插件的插件页（recipe.provider.ts）：开头两行，然后是记录；点一条，就在记录上面问要不要删
-    Map<String, dynamic> records({bool asking = false}) => pageJson(title: '喝水', blocks: [
-          {'type': 'text', 'text': '记下每天喝了几杯水'},
-          {'type': 'text', 'text': '你可以说"喝了两杯水"'},
-          if (asking) ...[
-            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
-            {'type': 'buttons', 'buttons': [
-              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
-              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
-            ]},
-          ],
-          {'type': 'card_list', 'items': [
-            for (var i = 1; i <= 50; i++) {'title': '第 $i 条：早上起床先喝了一杯温水，下午又喝了两杯', 'action': {'id': 'pick_record'}},
+    /// 自建插件的插件页（recipe.provider.ts）：开头两行，然后是记录；点一条，就在它下面问要不要删
+    Map<String, dynamic> records({int? asking}) {
+      Map<String, dynamic> list(int from, int to) => {'type': 'card_list', 'items': [
+            for (var i = from; i <= to; i++)
+              {'title': '第 $i 条：早上起床先喝了一杯温水，下午又喝了两杯', 'action': {'id': 'pick_record', 'payload': {'recordId': i}}},
+          ]};
+      return pageJson(title: '喝水', blocks: [
+        {'type': 'text', 'text': '记下每天喝了几杯水'},
+        {'type': 'text', 'text': '你可以说"喝了两杯水"'},
+        list(1, asking ?? 50),
+        if (asking != null) ...[
+          {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
+          {'type': 'buttons', 'buttons': [
+            {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+            {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
           ]},
-        ]);
+          list(asking + 1, 50),
+        ],
+      ]);
+    }
 
-    /// 评审重现时的屏幕和位置：点中一条记录，确认出来以后同一个位置是「删除」
-    const spot = Offset(100, 225);
+    /// 屏幕最下面：点中的那条下面放不下确认，页面往上让，同一个位置变成「删除」
+    const spot = Offset(100, 885);
 
     Future<void> openRecords(WidgetTester tester) async {
       tester.view
@@ -532,17 +589,18 @@ void main() {
       http.bodyOf = (o) => !o.path.contains('/actions')
           ? records()
           : (o.data as Map)['action'] == 'pick_record'
-              ? {'page': records(asking: true)}
+              ? {'page': records(asking: ((o.data as Map)['payload'] as Map)['recordId'] as int)}
               : {'page': records(), 'toast': '已删除'};
       await pumpPluginPage(tester, 'u-1');
       await tester.pumpAndSettle();
     }
 
-    /// 点一下 [spot]，0.1 秒后确认已经出来了
+    /// 点一下 [spot]，0.1 秒后确认出来，再过 0.2 秒页面让好了位置
     Future<void> pickRecord(WidgetTester tester) async {
       await tester.tapAt(spot);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(tester.getRect(find.widgetWithText(FilledButton, '删除')).contains(spot), isTrue);
     }
 
@@ -576,8 +634,8 @@ void main() {
 
     testWidgets('新页面出来 0.3 秒时再点还不算，过了半秒点「删除」照常删除', (tester) async {
       await openRecords(tester);
-      await pickRecord(tester);
-      await tester.pump(const Duration(milliseconds: 300));
+      await pickRecord(tester); // 这时已经出来 0.2 秒
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.tapAt(spot);
       await tester.pump(const Duration(milliseconds: 100)); // 要是算了，请求这时已经送到
       expect(sent('action'), ['pick_record']);
@@ -718,5 +776,109 @@ void main() {
         expect(http.requests.where((r) => r.path.contains(holding)), hasLength(1));
       });
     }
+  });
+
+  group('点一条记录，问要不要删', () {
+    /// 60 条记录；点第 n 条，返回的页面在第 n 条后面断开，中间是确认
+    Future<void> openRecords(WidgetTester tester) async {
+      Map<String, dynamic> records(int from, int to) => {
+            'type': 'card_list',
+            'items': [
+              for (var i = from; i <= to; i++)
+                {'title': '第 $i 条', 'action': {'id': 'pick_record', 'payload': {'recordId': '$i'}}},
+            ],
+          };
+      http.bodyOf = (options) {
+        if (!options.path.contains('/actions')) return pageJson(title: '喝水记录', blocks: [records(1, 60)]);
+        final picked = int.parse(((options.data as Map)['payload'] as Map)['recordId'] as String);
+        return {
+          'page': pageJson(title: '喝水记录', blocks: [
+            records(1, picked),
+            {'type': 'notice', 'tone': 'warning', 'text': '删除这条记录？'},
+            {'type': 'buttons', 'buttons': [
+              {'label': '删除', 'style': 'primary', 'action': {'id': 'delete_record'}},
+              {'label': '取消', 'style': 'secondary', 'action': {'id': 'cancel'}},
+            ]},
+            records(picked + 1, 60),
+          ]),
+        };
+      };
+      await pumpPluginPage(tester, 'u-abcd1234');
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -1000));
+      await tester.pumpAndSettle();
+    }
+
+    Rect screen(WidgetTester tester) => tester.getRect(find.byType(SingleChildScrollView));
+
+    /// 现在整条都看得见的那几条
+    List<int> seen(WidgetTester tester) => [
+          for (var i = 1; i <= 60; i++)
+            if (tester.getRect(find.text('第 $i 条')) case final r when r.top > screen(tester).top && r.bottom < screen(tester).bottom) i,
+        ];
+
+    testWidgets('Scenario 点屏幕最下面的一条：页面往下滚到问的话和两个按钮都看得见，点的那条也还在', (tester) async {
+      await openRecords(tester);
+      final last = seen(tester).last;
+      await tester.tap(find.text('第 $last 条'));
+      await tester.pumpAndSettle();
+      final inside = screen(tester);
+      for (final text in ['第 $last 条', '删除这条记录？', '删除', '取消']) {
+        final at = tester.getRect(find.text(text));
+        expect(at.top >= inside.top && at.bottom <= inside.bottom, isTrue, reason: '$text 在 $at，屏幕是 $inside');
+      }
+      // 往下翻一点，换一条点，照样滚到看得见
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      final next = seen(tester).last;
+      expect(next, greaterThan(last));
+      await tester.tap(find.text('第 $next 条'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(inside.bottom));
+    });
+
+    testWidgets('本来就看得见时，页面不动', (tester) async {
+      await openRecords(tester);
+      final middle = seen(tester)[2];
+      final before = tester.getRect(find.text('第 $middle 条'));
+      await tester.tap(find.text('第 $middle 条'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除这条记录？'), findsOneWidget);
+      expect(tester.getRect(find.text('第 $middle 条')), before);
+    });
+
+    testWidgets('手机底下有系统导航栏：按钮要滚到导航栏上面，不是压在它底下', (tester) async {
+      tester.view.padding = FakeViewPadding(bottom: 48 * tester.view.devicePixelRatio);
+      addTearDown(tester.view.reset);
+      await openRecords(tester);
+      double cancelBottom() => tester.getRect(find.widgetWithText(OutlinedButton, '取消')).bottom;
+      await tester.tap(find.text('第 ${seen(tester).last} 条'));
+      await tester.pumpAndSettle();
+      expect(cancelBottom(), lessThanOrEqualTo(screen(tester).bottom - 48));
+      // 点最后一条：页面底下要留出导航栏的地方，不然已经到底、滚不上来
+      await tester.scrollUntilVisible(find.text('第 60 条'), 400, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('第 60 条'));
+      await tester.pumpAndSettle();
+      expect(cancelBottom(), lessThanOrEqualTo(screen(tester).bottom - 48));
+    });
+
+    testWidgets('问出来以后自己滚走了，点"删除"等结果时页面不会又滚回去', (tester) async {
+      await openRecords(tester);
+      await tester.tap(find.text('第 ${seen(tester).last} 条'));
+      await tester.pumpAndSettle();
+      final delete = tester.widget<FilledButton>(find.widgetWithText(FilledButton, '删除')).onPressed!;
+      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 500));
+      await tester.pumpAndSettle();
+      final before = tester.getRect(find.text('第 2 条'));
+      http.statusOf = (_) => 500; // 等结果时按钮变灰、失败后变回来，都是同一份页面重画
+      delete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getRect(find.text('第 2 条')), before);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('第 2 条')), before);
+      await tester.pump(const Duration(seconds: 5));
+    });
   });
 }
