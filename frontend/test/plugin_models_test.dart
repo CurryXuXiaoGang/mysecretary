@@ -195,7 +195,9 @@ void main() {
       expect(line.points[line.dayAt(28)], 62.4, reason: '按第几天算出来的日期查得到数');
       expect(line.copyText, '体重\n62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
       for (final (name, kind) in [('bar', ChartKind.bar), ('month', ChartKind.month)]) {
-        final chart = PluginBlock.fromJson({'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
+        final chart = PluginBlock.fromJson({
+          'type': 'chart', 'kind': name, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': [], if (name == 'bar') 'ticks': [0, 1],
+        });
         expect((chart as ChartBlock).kind, kind);
       }
     });
@@ -215,6 +217,19 @@ void main() {
       for (final kind in [null, 3]) {
         final odd = PluginBlock.fromJson({'type': 'chart', 'kind': kind, 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []});
         expect(odd, isA<UnsupportedBlock>(), reason: 'kind 是 $kind');
+      }
+    });
+
+    test('图缺了必填的、或者写法变了：只跳过这一张，不连累整段聊天记录', () {
+      const ok = {'type': 'chart', 'kind': 'line', 'value': '62.4', 'from': '2026-12-24', 'to': '2026-12-25', 'ticks': [62, 63], 'points': [{'day': '2026-12-24', 'value': 62.4}]};
+      expect(PluginBlock.fromJson(ok), isA<ChartBlock>());
+      for (final (name, change) in [
+        ('没有大字', {'value': null}), ('大字变成了数', {'value': 62.4}), ('没有起始日', {'from': null}), ('日期写法变了', {'to': '2026/12/25'}),
+        ('没有每天的数', {'points': null}), ('每天的数变成了文字', {'points': [{'day': '2026-12-24', 'value': '62.4'}]}), ('折线没有刻度', {'ticks': null}), ('只有一个刻度', {'ticks': [62]}),
+      ]) {
+        final card = PluginChatCard.fromJson({'blocks': [{...ok, ...change}, {'type': 'text', 'text': '看全部'}]});
+        expect(card.blocks.first, isA<UnsupportedBlock>(), reason: name);
+        expect(card.blocks.last, isA<TextBlock>(), reason: name);
       }
     });
 

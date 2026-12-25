@@ -208,26 +208,32 @@ final class ChartBlock extends PluginBlock {
     required this.points,
   });
 
-  /// 不认识的画法返回 null：以后服务端新加一种，旧版 App 跳过它。
-  /// 别的必填字段服务端下发前检查过，缺了照样抛错
+  /// 读不出来的返回 null：不认识的画法，或者少了哪一项、写法变了。
+  /// 图存在聊天记录里，抛错会让整段记录都打不开；以后服务端改了，旧版 App 只是少一张图
   static ChartBlock? tryParse(Map<String, dynamic> json) {
     final kind = ChartKind.values.asNameMap()[json['kind']];
     if (kind == null) return null;
-    return ChartBlock(
-      kind: kind,
-      title: json['title'] as String?,
-      value: json['value'] as String,
-      suffix: json['suffix'] as String?,
-      unit: json['unit'] as String?,
-      note: json['note'] as String?,
-      from: _day(json['from']),
-      to: _day(json['to']),
-      ticks: [for (final t in json['ticks'] as List<dynamic>? ?? []) (t as num).toDouble()],
-      points: {
-        for (final p in (json['points'] as List<dynamic>).cast<Map<String, dynamic>>())
-          _day(p['day']): (p['value'] as num).toDouble(),
-      },
-    );
+    try {
+      final ticks = [for (final t in json['ticks'] as List<dynamic>? ?? []) (t as num).toDouble()];
+      if (kind != ChartKind.month && ticks.length < 2) return null;
+      return ChartBlock(
+        kind: kind,
+        title: json['title'] as String?,
+        value: json['value'] as String,
+        suffix: json['suffix'] as String?,
+        unit: json['unit'] as String?,
+        note: json['note'] as String?,
+        from: _day(json['from']),
+        to: _day(json['to']),
+        ticks: ticks,
+        points: {
+          for (final p in (json['points'] as List<dynamic>).cast<Map<String, dynamic>>())
+            _day(p['day']): (p['value'] as num).toDouble(),
+        },
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 只有日期，按世界标准时间存：换算天数时不受夏令时影响
