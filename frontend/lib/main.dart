@@ -208,9 +208,7 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         ),
         GoRoute(
           path: '/plugins/new',
-          builder: (ctx, state) => PluginBuilderPage(
-            templateId: state.uri.queryParameters['template'],
-          ),
+          builder: (ctx, state) => const PluginBuilderPage(),
         ),
         GoRoute(
           path: '/plugins/:id/edit',

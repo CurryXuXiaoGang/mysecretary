@@ -5,16 +5,18 @@ import type { EntityManager } from 'typeorm';
 import type { Language } from '../../i18n/language';
 import type { CreditService } from '../../billing/credit.service';
 import { dateToCN } from '../../common/date.util';
+import { cutText } from '../../common/text.util';
 import { t } from '../../i18n/messages';
 import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } from '../plugin-output';
 import {
-  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription,
+  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
-import { RECIPE_LIMITS, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
+import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
-import type { RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
+import type { RecipeRecord, RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
 import { RecipeRecordError } from './recipe-records.service';
+import { latestOf, mondayOf, numbersOf, subDays, sumOf, summaryText } from './recipe-stats';
 import type {
   PluginProvider, PluginCapability, PluginManifest, PluginUserContext,
   PluginActionRequest, PluginAudience,
@@ -34,31 +36,29 @@ export function dailySettingsHash(daily: RecipeDaily): string {
   return createHash('sha256').update(JSON.stringify(daily)).digest('hex');
 }
 
-/** FNV-1a 32 位，输入 `${pluginId}|${day}` UTF-8 */
-export function poolIndexFor(pluginId: string, day: string, size: number): number {
-  const bytes = Buffer.from(`${pluginId}|${day}`, 'utf8');
-  let hash = 2166136261; // FNV offset basis
-  for (const byte of bytes) {
-    hash ^= byte;
-    hash = Math.imul(hash, 16777619);
-    hash >>>= 0;
-  }
-  return hash % size;
+/**
+ * 打乱时第 round 轮（从 0 起）的顺序，返回第几条的下标：按编号和轮次算出来，不存，再算一次也一样。
+ * 新一轮的第一条和上一轮最后一条相同时把头两条对调；只有两条时每轮用同一个顺序，不然换轮时会连着两次一样
+ */
+export function shuffledOrder(pluginId: string, round: number, size: number): number[] {
+  const shuffle = (r: number) => Array.from({ length: size }, (_, i) => i)
+    .map(i => ({ i, rank: createHash('sha256').update(`${pluginId}|${r}|${i}`).digest('hex') }))
+    .sort((x, y) => (x.rank < y.rank ? -1 : 1))
+    .map(x => x.i);
+  if (size <= 2) return shuffle(0);
+  const order = shuffle(round);
+  if (round > 0 && order[0] === shuffle(round - 1)[size - 1]) [order[0], order[1]] = [order[1], order[0]];
+  return order;
 }
 
-function subDays(date: string, n: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d) - n * 86400000).toISOString().slice(0, 10);
-}
-
-// 辅助：获取 YYYY-MM-DD 对应那一周的周一日期
-function getMondayDate(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const utcMs = Date.UTC(y, m - 1, d);
-  const dow = new Date(utcMs).getUTCDay(); // 0=Sun
-  const daysFromMon = dow === 0 ? 6 : dow - 1;
-  return new Date(utcMs - daysFromMon * 86400000).toISOString().slice(0, 10);
-}
+/** 比任何记录都早的合法日期，取"全部记录"时用（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错） */
+const FIRST_DAY = '1970-01-01';
+/** 看最近、带给模型、列出还存着的、插件页最多各取这么多条 */
+const LIST_LIMIT = 50;
+/** 一次最多拿走几条 */
+const REMOVE_LIMIT = 20;
+/** "已拿走"卡片上每条最多显示几个字：20 条都写满也不超过整张卡片 64 KB 的上限（最多 20 × 400 × 6 字节，控制字符转义后占 6 个） */
+const REMOVED_LINE_MAX = 400;
 
 function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Record<string, unknown> {
   const result: Record<string, unknown> = {};
@@ -68,7 +68,14 @@ function dataToLabels(data: Record<string, unknown>, fields: RecipeField[]): Rec
   return result;
 }
 
+/** "2杯"；英文单位空一格："2 cups" */
+function withUnit(value: string | number, unit = ''): string {
+  return /^[a-z]/i.test(unit) ? `${value} ${unit}` : `${value}${unit}`;
+}
+
 function formatItems(data: Record<string, unknown>, fields: RecipeField[], language: Language): string {
+  // 只有一个文字字段（比如收集箱）时，"内容 周五前交报销单"里的字段名是多余的
+  if (fields.length === 1 && fields[0].type === 'text') return String(data[fields[0].key] ?? '');
   const sep = language === 'zh' ? '，' : ', ';
   return fields
     .filter(f => data[f.key] !== undefined)
@@ -77,10 +84,21 @@ function formatItems(data: Record<string, unknown>, fields: RecipeField[], langu
       const displayVal =
         typeof val === 'boolean'
           ? t(val ? 'recipe.yes' : 'recipe.no', {}, language)
-          : String(val);
-      return `${f.label} ${displayVal}${f.unit ?? ''}`;
+          : withUnit(String(val), f.unit);
+      return `${f.label} ${displayVal}`;
     })
     .join(sep);
+}
+
+/** 正在写的那几份。还没写完又来取（打开聊天、切走、再切回来）时等同一份，不再写一遍、不再扣点；后端只有一个实例，记在进程里就够 */
+const writing = new Map<string, Promise<string>>();
+
+function onlyOnce(key: string, write: () => Promise<string>): Promise<string> {
+  const running = writing.get(key);
+  if (running) return running;
+  const job = write().finally(() => writing.delete(key));
+  writing.set(key, job);
+  return job;
 }
 
 // ── RecipeProvider ────────────────────────────────────────────────────────────
@@ -95,7 +113,6 @@ export class RecipeProvider implements PluginProvider {
     readonly id: string,
     readonly ownerId: string,
     readonly pkg: RecipePackage,
-    readonly createdAt: Date,
     private readonly deps: RecipeDeps,
   ) {
     this.manifest = buildRecipeManifest(id, pkg);
@@ -138,7 +155,7 @@ export class RecipeProvider implements PluginProvider {
         );
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: true,
           schema: z.object(shape),
           invoke: async (ctx, args) => {
@@ -175,37 +192,49 @@ export class RecipeProvider implements PluginProvider {
       } else if (action === 'show_recent') {
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
           schema: z.object({
-            days: z.number().int().min(1).max(RECIPE_LIMITS.recentMaxDays).optional(),
+            days: z.number().int().min(1).max(RECIPE_LIMITS.recentMaxDays).optional().describe(
+              pkg.language === 'zh'
+                ? `看最近几天的，含今天；不填是 ${RECIPE_LIMITS.recentDefaultDays}。问"这周""上周"的不用管这个，看结果里的 thisWeek、lastWeek`
+                : `How many days to look back, today included; ${RECIPE_LIMITS.recentDefaultDays} if omitted. For "this week" or "last week" use thisWeek or lastWeek in the result`,
+            ),
           }),
           invoke: async (ctx, args) => {
             const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
             const today = dateToCN(ctx.now, ctx.timezone);
             const days = typeof args['days'] === 'number' ? args['days'] : RECIPE_LIMITS.recentDefaultDays;
             const fromDay = subDays(today, days - 1);
-            const records = await book.recent(fromDay, 50);
+            // 条数和合计按这几天的全部记录算，列出来的才限 50 条。
+            // "这周""上周"从周一算起，和每日汇总一样：最近 7 天跨着两周，秘书拿它答哪一周都不对
+            const monday = mondayOf(today);
+            const lastMonday = subDays(monday, 7);
+            const all = await book.recent(fromDay < lastMonday ? fromDay : lastMonday, RECIPE_LIMITS.records);
+            const records = all.filter(r => r.day >= fromDay);
             const numberFields = pkg.record!.fields.filter(f => f.type === 'number');
+            const sumFields = numberFields.filter(f => f.agg !== 'latest');
+            const latestFields = numberFields.filter(f => f.agg === 'latest');
 
-            // Per-day aggregation
-            const dayMap = new Map<string, { count: number; sums: Record<string, number> }>();
-            for (const rec of records) {
-              if (!dayMap.has(rec.day)) {
-                dayMap.set(rec.day, { count: 0, sums: {} });
-              }
-              const entry = dayMap.get(rec.day)!;
-              entry.count++;
-              for (const f of numberFields) {
-                const v = Number(rec.data[f.key] ?? 0);
-                entry.sums[f.label] = (entry.sums[f.label] ?? 0) + v;
-              }
-            }
-            const daysArr = Array.from(dayMap.entries())
-              .map(([day, { count, sums }]) => ({ day, count, sums }))
-              .sort((a, b) => b.day.localeCompare(a.day));
+            const daysArr = [...new Set(records.map(r => r.day))].map(day => {
+              const ofDay = records.filter(r => r.day === day);
+              return {
+                day,
+                count: ofDay.length,
+                ...(sumFields.length > 0 ? { sums: numbersOf(sumFields, ofDay, sumOf) } : {}),
+                ...(latestFields.length > 0 ? { latest: numbersOf(latestFields, ofDay, latestOf) } : {}),
+              };
+            });
+            const totalsOf = (of: RecipeRecord[]) => {
+              const totals = numbersOf(sumFields, of, sumOf);
+              return Object.keys(totals).length > 0 ? { totals } : {};
+            };
+            const weekOf = (from: string, to: string) => {
+              const ofWeek = all.filter(r => r.day >= from && r.day <= to);
+              return { from, to, count: ofWeek.length, ...totalsOf(ofWeek) };
+            };
 
-            const recordsOut = records.map(r => ({
+            const recordsOut = records.slice(0, LIST_LIMIT).map(r => ({
               day: r.day,
               values: dataToLabels(r.data, pkg.record!.fields),
             }));
@@ -217,14 +246,15 @@ export class RecipeProvider implements PluginProvider {
                 blocks: [{ type: 'text', text: t('recipe.recent.none', {}, ctx.language) }],
               });
             } else {
-              const items = daysArr.slice(0, 7).map(({ day, count, sums }) => {
-                const sumParts = numberFields
-                  .filter(f => sums[f.label] !== undefined)
-                  .map(f => ` · ${f.label} ${sums[f.label]}${f.unit ?? ''}`)
+              const items = daysArr.slice(0, 7).map(({ day, count, sums, latest }) => {
+                const numbers: Record<string, number> = { ...sums, ...latest };
+                const parts = numberFields
+                  .filter(f => numbers[f.label] !== undefined)
+                  .map(f => ` · ${f.label} ${withUnit(numbers[f.label], f.unit)}`)
                   .join('');
                 return {
                   title: day.slice(5),
-                  body: t('recipe.recent.day', { count }, ctx.language) + sumParts,
+                  body: t('recipe.recent.day', { count }, ctx.language) + parts,
                 };
               });
               card = validateChatCard({
@@ -235,48 +265,23 @@ export class RecipeProvider implements PluginProvider {
               });
             }
 
-            return { result: { days: daysArr, records: recordsOut }, card };
+            return {
+              result: {
+                from: fromDay, to: today, days: daysArr, ...totalsOf(records),
+                thisWeek: weekOf(monday, today),
+                lastWeek: weekOf(lastMonday, subDays(monday, 1)),
+                records: recordsOut,
+              },
+              card,
+            };
           },
         });
       } else if (action === 'ask_model') {
         caps.push({
           name: capName,
-          description: recipeCapabilityDescription(ability),
+          description: recipeCapabilityDescription(pkg, ability),
           changesData: false,
-          schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
-          invoke: async (ctx, args) => {
-            const ok = await deps.credits.hasBalance(ctx.userId);
-            if (!ok) return { result: { error: t('recipe.noCredits', {}, ctx.language) } };
-
-            const material = args['material'] as string;
-            let recentRecords: Array<{ day: string; data: Record<string, unknown> }> | undefined;
-            if ((ability.recentDays ?? 0) > 0 && pkg.record) {
-              const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-              const today = dateToCN(ctx.now, ctx.timezone);
-              const fromDay = subDays(today, (ability.recentDays ?? 1) - 1);
-              recentRecords = (await book.recent(fromDay, 50)).map(r => ({ day: r.day, data: r.data }));
-            }
-            let output;
-            try {
-              output = await runAuthorPrompt(
-                deps.model,
-                { mode: 'write', prompt: ability.prompt!, material, records: recentRecords },
-                pkg.language,
-              );
-            } catch {
-              return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
-            }
-            const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
-            await deps.credits.consume(ctx.userId, output.outputTokens);
-            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text }] });
-            return { result: { text }, card };
-          },
-        });
-      } else if (action === 'suggest_tasks') {
-        caps.push({
-          name: capName,
-          description: recipeCapabilityDescription(ability),
-          changesData: false,
+          delivers: true,
           schema: z.object({ material: z.string().max(RECIPE_LIMITS.material) }),
           invoke: async (ctx, args) => {
             const ok = await deps.credits.hasBalance(ctx.userId);
@@ -284,41 +289,136 @@ export class RecipeProvider implements PluginProvider {
 
             const material = args['material'] as string;
             const today = dateToCN(ctx.now, ctx.timezone);
-            let recentRecords: Array<{ day: string; data: Record<string, unknown> }> | undefined;
-            if ((ability.recentDays ?? 0) > 0 && pkg.record) {
-              const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-              const fromDay = subDays(today, (ability.recentDays ?? 1) - 1);
-              recentRecords = (await book.recent(fromDay, 50)).map(r => ({ day: r.day, data: r.data }));
-            }
+            const records = ability.recentDays
+              ? await this.recordsForModel(ctx, subDays(today, ability.recentDays - 1), LIST_LIMIT)
+              : undefined;
             let output;
             try {
               output = await runAuthorPrompt(
                 deps.model,
-                { mode: 'suggest', prompt: ability.prompt!, material, records: recentRecords },
+                { mode: 'write', prompt: ability.prompt!, material, today, records },
                 pkg.language,
               );
             } catch {
               return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
             }
-            const suggestions = parseSuggestions(output.text, today);
+            const { text } = output;
             await deps.credits.consume(ctx.userId, output.outputTokens);
-            if (suggestions.length === 0) {
-              return { result: { suggestions: [], note: t('recipe.suggest.none', {}, ctx.language) } };
+            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] });
+            return { result: { text, note: t('recipe.ask.note', {}, ctx.language) }, card };
+          },
+        });
+      } else if (action === 'suggest_tasks') {
+        caps.push({
+          name: capName,
+          description: recipeCapabilityDescription(pkg, ability),
+          changesData: false,
+          schema: z.object({ material: z.string().max(RECIPE_LIMITS.material).optional() }),
+          invoke: async (ctx, args) => {
+            const ok = await deps.credits.hasBalance(ctx.userId);
+            if (!ok) return { result: { error: t('recipe.noCredits', {}, ctx.language) } };
+
+            const material = (args['material'] as string | undefined) ?? '';
+            const today = dateToCN(ctx.now, ctx.timezone);
+            // 选了带记录就带上还存着的全部，不管是哪天记的：拿走了的已经不在，剩下的都该列。多取一条好知道还有没有更早的
+            const stored = ability.recentDays ? await this.recordsForModel(ctx, FIRST_DAY, LIST_LIMIT + 1) : [];
+            let output;
+            try {
+              output = await runAuthorPrompt(
+                deps.model,
+                { mode: 'suggest', prompt: ability.prompt!, material, today, records: stored.slice(0, LIST_LIMIT) },
+                pkg.language,
+              );
+            } catch {
+              return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
             }
-            const cardItems = suggestions.map(s => {
-              const parts: string[] = [];
-              if (s.date) parts.push(s.date);
-              if (s.startTime) parts.push(s.startTime);
-              if (s.durationMin) parts.push(t('recipe.suggest.minutes', { n: s.durationMin }, ctx.language));
-              return { title: s.title, body: parts.join(' · ') || undefined };
-            });
-            const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'card_list', items: cardItems }] });
-            return { result: { suggestions, note: t('recipe.suggest.note', {}, ctx.language) }, card };
+            const all = parseSuggestions(output.text, today);
+            const suggestions = all.slice(0, RECIPE_LIMITS.suggestions);
+            // 模型只要求给 10 条（每条都写会超时）：给满了，存着的又不止这些、或者用户当场说了一串，就可能还有没列的
+            const full = suggestions.length === RECIPE_LIMITS.suggestions;
+            const more = all.length > suggestions.length || (full && (stored.length > suggestions.length || material.trim() !== ''));
+            await deps.credits.consume(ctx.userId, output.outputTokens);
+            // 不附卡片：秘书下一轮只看得到自己写过的文字，建议得写在回复里
+            const note = [
+              t(suggestions.length > 0 ? 'recipe.suggest.note' : 'recipe.suggest.none', {}, ctx.language),
+              ...(more ? [t('recipe.suggest.rest', {}, ctx.language)] : []),
+              ...(stored.length > LIST_LIMIT ? [t('recipe.suggest.more', { max: LIST_LIMIT }, ctx.language)] : []),
+            ].join(ctx.language === 'zh' ? '；' : '. ');
+            return { result: { suggestions, note } };
           },
         });
       }
     }
+    if (pkg.record && pkg.abilities.some(a => a.action === 'suggest_tasks')) caps.push(...this.storedCapabilities());
     return caps;
+  }
+
+  /** 收集箱自动多的两项：列出还存着的（带编号）、按编号拿走几条。秘书到下一轮就不记得编号了，所以要先列再拿 */
+  private storedCapabilities(): PluginCapability[] {
+    const { pkg, id, deps } = this;
+    const fields = pkg.record!.fields;
+    return [
+      {
+        name: 'list_records',
+        description: storedCapabilityDescription(pkg, 'list_records'),
+        changesData: false,
+        schema: z.object({}),
+        invoke: async ctx => {
+          const book = deps.records.bookFor(ctx.userId, id);
+          const records = await book.recent(FIRST_DAY, LIST_LIMIT);
+          return {
+            result: {
+              total: await book.count(),
+              records: records.map(r => ({ id: r.id, day: r.day, values: dataToLabels(r.data, fields) })),
+            },
+          };
+        },
+      },
+      {
+        name: 'remove_records',
+        description: storedCapabilityDescription(pkg, 'remove_records'),
+        changesData: true,
+        schema: z.object({ ids: z.array(z.string()).min(1).max(REMOVE_LIMIT) }),
+        invoke: async (ctx, args) => {
+          const ids = args['ids'] as string[];
+          const removed = await deps.records.bookFor(ctx.userId, id).removeMany(ids);
+          if (removed.length === 0) return { result: { error: t('recipe.remove.none', {}, ctx.language) } };
+          const notFound = ids.filter(x => !removed.some(r => r.id === x));
+          return {
+            result: {
+              removed: removed.map(r => ({ day: r.day, values: dataToLabels(r.data, fields) })),
+              ...(notFound.length > 0 ? { notFound, note: t('recipe.remove.notFound', {}, ctx.language) } : {}),
+            },
+            card: this.removedCard(removed.map(r => formatItems(r.data, fields, ctx.language)), ctx.language),
+          };
+        },
+      },
+    ];
+  }
+
+  /**
+   * "已拿走"卡片：只有一条时写在一行里，几条时一条一行。这时记录已经删掉了，卡片一定要放得下：每条最多显示
+   * REMOVED_LINE_MAX 个字（全文在交给秘书的结果里），一个文字积木最多 2000 字，放不下就接着放下一个
+   */
+  private removedCard(items: string[], language: Language): PluginChatCard {
+    const lines = items.map(s => (s.length > REMOVED_LINE_MAX ? `${cutText(s, REMOVED_LINE_MAX - 1)}…` : s));
+    const all = lines.length === 1 ? [t('recipe.removed', { items: lines[0] }, language)] : [t('recipe.removed', { items: '' }, language).trimEnd(), ...lines];
+    const texts: string[] = [];
+    for (const line of all) {
+      const last = texts[texts.length - 1];
+      if (last !== undefined && last.length + 1 + line.length <= PLUGIN_LIMITS.text) texts[texts.length - 1] = `${last}\n${line}`;
+      else texts.push(line);
+    }
+    return validateChatCard({ title: this.pkg.name, blocks: texts.map(text => ({ type: 'text', text })) });
+  }
+
+  /** 带给模型的记录：按字段名给，新的在前 */
+  private async recordsForModel(
+    ctx: PluginUserContext, fromDay: string, limit: number,
+  ): Promise<Array<{ day: string; data: Record<string, unknown> }>> {
+    const fields = this.pkg.record?.fields ?? [];
+    const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(fromDay, limit);
+    return records.map(r => ({ day: r.day, data: dataToLabels(r.data, fields) }));
   }
 
   private async makeDailyCard(ctx: PluginUserContext, daily: RecipeDaily): Promise<PluginChatCard> {
@@ -326,140 +426,123 @@ export class RecipeProvider implements PluginProvider {
     const today = dateToCN(ctx.now, ctx.timezone);
 
     if (daily.source === 'pool') {
-      const { pool, order } = daily;
-      let idx: number;
-      if (order === 'sequential') {
-        const createdDay = dateToCN(this.createdAt, ctx.timezone);
-        const [cy, cm, cd] = createdDay.split('-').map(Number);
-        const [ty, tm, td] = today.split('-').map(Number);
-        const diffMs = Date.UTC(ty, tm - 1, td) - Date.UTC(cy, cm - 1, cd);
-        const dayIndex = Math.max(0, Math.round(diffMs / 86400000));
-        idx = dayIndex % pool.length;
-      } else {
-        idx = poolIndexFor(id, today, pool.length);
-      }
-      return { title: pkg.name, blocks: [{ type: 'text', text: pool[idx] }] };
+      return { title: pkg.name, blocks: [{ type: 'text', text: await this.poolLine(ctx, daily, today) }] };
     }
 
     if (daily.source === 'model') {
-      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
       const hash = dailySettingsHash(daily);
-      const cached = await book.dailyContent(today, hash);
-      if (cached !== null) {
-        if (cached === '') {
-          return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
-        }
-        return { title: pkg.name, blocks: [{ type: 'text', text: cached }] };
-      }
-
-      const ok = await deps.credits.hasBalance(ctx.userId);
-      if (!ok) {
-        await book.saveDailyContent(today, hash, '');
-        return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
-      }
-
-      // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
-      let output: AuthorPromptOutput;
-      try {
-        output = await runAuthorPrompt(
-          deps.model,
-          { mode: 'write', prompt: daily.prompt, material: '' },
-          pkg.language,
-        );
-      } catch {
-        await book.saveDailyContent(today, hash, '');
-        return { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] };
-      }
-      const text = output.text.slice(0, RECIPE_LIMITS.writeOutput);
-      await book.saveDailyContent(today, hash, text);
-      await deps.credits.consume(ctx.userId, output.outputTokens);
-      return { title: pkg.name, blocks: [{ type: 'text', text }] };
+      const text = await onlyOnce(`${ctx.userId}/${id}/${today}/${hash}`, () => this.writtenToday(ctx, daily.prompt, today, hash));
+      return text === ''
+        ? { blocks: [{ type: 'notice', tone: 'warning', text: t('recipe.daily.failed', {}, ctx.language) }] }
+        : { title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] };
     }
 
-    // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）
-    {
-      const fields = pkg.record?.fields ?? [];
-      const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-      const monday = getMondayDate(today);
-      // 本周（周一起）的记录：今天条数、数字字段今天和本周合计
-      const weekRecords = await book.recent(monday, RECIPE_LIMITS.records);
-      // 是/否字段的连续天数最多往前看 366 天
-      const farBack = subDays(today, 365);
-      const longRecords = fields.some(f => f.type === 'boolean')
-        ? await book.recent(farBack, RECIPE_LIMITS.records)
-        : [];
+    // 剩下的只有记录本汇总（插件包检查保证它一定有记录本）。往前取一年：连续天数、好久没记的"最近一次"都用得上
+    const records = await deps.records.bookFor(ctx.userId, id).recent(subDays(today, 365), RECIPE_LIMITS.records);
+    return { title: pkg.name, blocks: [{ type: 'text', text: summaryText(pkg, records, today, ctx.language) }] };
+  }
 
-      const todayRecords = weekRecords.filter(r => r.day === today);
-      const lines: string[] = [
-        t('recipe.summary.today', { count: todayRecords.length }, ctx.language),
-      ];
+  /** AI 今天写的那一条：写过就用存好的，没写过就写、存、扣点。空的表示今天没写出来（余额不够、出错、超时、写了空的），当天不再试 */
+  private async writtenToday(ctx: PluginUserContext, prompt: string, today: string, hash: string): Promise<string> {
+    const { pkg, id, deps } = this;
+    const book = deps.records.bookFor(ctx.userId, id);
+    const saved = await book.dailyContent(today, hash);
+    if (saved !== null) return saved;
 
-      for (const f of fields) {
-        if (f.type === 'number') {
-          const todaySum = todayRecords.reduce((acc, r) => acc + Number(r.data[f.key] ?? 0), 0);
-          const weekSum = weekRecords.reduce((acc, r) => acc + Number(r.data[f.key] ?? 0), 0);
-          lines.push(t('recipe.summary.number', {
-            label: f.label,
-            today: todaySum,
-            week: weekSum,
-            unit: f.unit ?? '',
-          }, ctx.language));
-        } else if (f.type === 'boolean') {
-          const trueDays = new Set(
-            longRecords.filter(r => r.data[f.key] === true).map(r => r.day),
-          );
-          const todayHasTrue = trueDays.has(today);
-          let streak = 0;
-          let cur = todayHasTrue ? today : subDays(today, 1);
-          while (trueDays.has(cur)) {
-            streak++;
-            cur = subDays(cur, 1);
-          }
-          lines.push(t('recipe.summary.streak', { label: f.label, days: streak }, ctx.language));
-        }
-      }
-
-      return { title: pkg.name, blocks: [{ type: 'text', text: lines.join('\n') }] };
+    if (!(await deps.credits.hasBalance(ctx.userId))) {
+      await book.saveDailyContent(today, hash, '');
+      return '';
     }
+    // 前 7 天写过的一起给，不然同样的要求每天写出来都很像
+    const recent = await book.dailyTexts(subDays(today, 7), today);
+    // 只有模型调用失败（含 25 秒超时）才算"今天没写出来"；存正文和扣点出错照常往上抛，不吞成失败提示
+    let output: AuthorPromptOutput;
+    try {
+      output = await runAuthorPrompt(deps.model, { mode: 'write', prompt, material: '', today, recent }, pkg.language);
+    } catch {
+      await book.saveDailyContent(today, hash, '');
+      return '';
+    }
+    await book.saveDailyContent(today, hash, output.text);
+    await deps.credits.consume(ctx.userId, output.outputTokens);
+    return output.text;
+  }
+
+  /** 自己写好的内容今天该出哪一条：接着上次往后一条，没打开的日子不算；同一天再取还是这一条 */
+  private async poolLine(
+    ctx: PluginUserContext, daily: Extract<RecipeDaily, { source: 'pool' }>, today: string,
+  ): Promise<string> {
+    const { pool, order } = daily;
+    const book = this.deps.records.bookFor(ctx.userId, this.id);
+    const settingsHash = dailySettingsHash(daily);
+    const last = await book.lastPoolContent(today);
+    if (last?.day === today && last.settingsHash === settingsHash) return last.body;
+
+    type Place = { round: number; pos: number };
+    const lineAt = ({ round, pos }: Place) => pool[order === 'random' ? shuffledOrder(this.id, round, pool.length)[pos] : pos];
+    const after = ({ round, pos }: Place): Place => (pos + 1 < pool.length ? { round, pos: pos + 1 } : { round: round + 1, pos: 0 });
+    let place: Place = { round: 0, pos: 0 };
+    if (last?.day === today) {
+      // 今天出过、之后改了内容：同一个位置，内容变短了就取最后一条
+      place = { round: last.round, pos: Math.min(last.pos, pool.length - 1) };
+    } else if (last) {
+      place = after(last);
+      // 打乱时加减过内容，这一轮的顺序会变：碰上刚出过的那条就再往后一条
+      if (order === 'random' && pool.length > 1 && lineAt(place) === last.body) place = after(place);
+    }
+    const body = lineAt(place);
+    await book.savePoolContent({ day: today, ...place, settingsHash, body });
+    return body;
   }
 
   // 插件只有一页，name 是什么都返回这一页
   async getPage(ctx: PluginUserContext, _name: string): Promise<PluginPage> {
+    return validatePage({ title: this.pkg.name, blocks: [...this.pageHead(ctx.language), ...await this.pageBody(ctx)] });
+  }
+
+  /** 插件页开头：一句话简介，本事有例句时接着写可以怎么说 */
+  private pageHead(language: Language): PluginBlock[] {
+    const { pkg } = this;
+    const examples = pkg.abilities.flatMap(a => (a.example ? [`"${a.example}"`] : [])).join(language === 'zh' ? '' : ' or ');
+    return [
+      { type: 'text', text: pkg.intro },
+      ...(examples ? [{ type: 'text' as const, text: t('recipe.page.say', { examples }, language) }] : []),
+    ];
+  }
+
+  /** 插件页下面的内容：最近的记录、全部内容或一段说明；没选显示什么时是空的 */
+  async pageBody(ctx: PluginUserContext): Promise<PluginBlock[]> {
     const { pkg, id, deps } = this;
-    const intro: PluginBlock = { type: 'text', text: pkg.intro };
-    const blocks: PluginBlock[] = [intro];
-
-    if (pkg.page) {
-      if (pkg.page.show === 'records' && pkg.record) {
-        const book: RecipeRecordBook = deps.records.bookFor(ctx.userId, id);
-        // 最近 50 条；起始日期取一个足够早的合法日期（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错）
-        const records = await book.recent('1970-01-01', 50);
-        if (records.length === 0) {
-          blocks.push({ type: 'empty', title: t('recipe.page.empty', {}, ctx.language) });
-        } else {
-          const items = records.map(rec => {
-            const rawItems = formatItems(rec.data, pkg.record!.fields, ctx.language);
-            const title = rawItems.length > 80 ? rawItems.slice(0, 80) : rawItems;
-            return {
-              title,
-              meta: rec.day,
-              action: { id: 'pick_record', payload: { recordId: rec.id } },
-            };
-          });
-          blocks.push({ type: 'card_list', items });
-        }
-      } else if (pkg.page.show === 'pool' && pkg.daily?.source === 'pool') {
-        // 一个列表最多 50 项，内容池最多 100 条，所以按 50 条一段分开放
-        const pool = pkg.daily.pool;
-        for (let i = 0; i < pool.length; i += PLUGIN_LIMITS.cardsPerList) {
-          blocks.push({ type: 'card_list', items: pool.slice(i, i + PLUGIN_LIMITS.cardsPerList).map(body => ({ body })) });
-        }
-      } else if (pkg.page.show === 'text') {
-        blocks.push({ type: 'text', text: pkg.page.text });
+    if (pkg.page?.show === 'records' && pkg.record) {
+      const { fields } = pkg.record;
+      const records = await deps.records.bookFor(ctx.userId, id).recent(FIRST_DAY, LIST_LIMIT);
+      if (records.length === 0) {
+        const example = saveExample(pkg);
+        return [{
+          type: 'empty',
+          title: t('recipe.page.empty', {}, ctx.language),
+          ...(example ? { body: t('recipe.page.emptyHint', { example }, ctx.language) } : {}),
+        }];
       }
+      return [{
+        type: 'card_list',
+        items: records.map(rec => ({
+          title: cutText(formatItems(rec.data, fields, ctx.language), PLUGIN_LIMITS.title),
+          meta: rec.day,
+          action: { id: 'pick_record', payload: { recordId: rec.id } },
+        })),
+      }];
     }
-
-    return validatePage({ title: pkg.name, blocks });
+    if (pkg.page?.show === 'pool' && pkg.daily?.source === 'pool') {
+      // 一个列表最多 50 项，内容最多 100 条，所以按 50 条一段分开放
+      const { pool } = pkg.daily;
+      const blocks: PluginBlock[] = [];
+      for (let i = 0; i < pool.length; i += PLUGIN_LIMITS.cardsPerList) {
+        blocks.push({ type: 'card_list', items: pool.slice(i, i + PLUGIN_LIMITS.cardsPerList).map(body => ({ body })) });
+      }
+      return blocks;
+    }
+    return pkg.page?.show === 'text' ? [{ type: 'text', text: pkg.page.text }] : [];
   }
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<PluginActionResult> {
@@ -475,10 +558,9 @@ export class RecipeProvider implements PluginProvider {
 
       const items = formatItems(record.data, pkg.record.fields, ctx.language);
       const confirmText = `${t('recipe.page.deleteConfirm', {}, ctx.language)} ${items}`;
-      // 确认块插在简介后面，下面照旧是普通页面的其余部分
-      const [intro, ...rest] = normalPage.blocks;
+      // 确认块插在开头那几行后面，下面照旧是记录列表
       const confirmBlocks: PluginBlock[] = [
-        intro,
+        ...this.pageHead(ctx.language),
         { type: 'notice', tone: 'warning', text: confirmText },
         {
           type: 'buttons',
@@ -495,7 +577,7 @@ export class RecipeProvider implements PluginProvider {
             },
           ],
         },
-        ...rest,
+        ...await this.pageBody(ctx),
       ];
       return validateActionResult({
         page: validatePage({ title: pkg.name, blocks: confirmBlocks }),

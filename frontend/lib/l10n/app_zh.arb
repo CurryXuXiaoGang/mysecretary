@@ -596,91 +596,256 @@
   "pluginBuilderPrev": "上一步",
   "pluginBuilderNext": "下一步",
   "pluginBuilderSave": "保存",
-  "pluginBuilderTemplateTitle": "从哪里开始？",
+  "pluginBuilderSaving": "正在保存…",
+  "pluginBuilderPurposeTitle": "你想让它帮你做什么？",
+  "pluginBuilderFirstStep": "第 1 步",
+  "pluginBuilderResultTitle": "建好以后是这样",
+  "pluginBuilderMore": "更多设置",
+  "pluginBuilderPartBasics": "名字和图标",
+  "pluginBuilderPartSaves": "要记的",
+  "pluginBuilderSavesYes": "要记东西",
+  "pluginBuilderSavesNo": "不记东西",
+  "pluginBuilderUsesSaves": "这一项要用到记下的东西",
+  "pluginBuilderPartDoes": "秘书会做什么",
+  "pluginBuilderDoesSave": "记一条",
+  "pluginBuilderDoesRecent": "告诉我最近的",
+  "pluginBuilderDoesWrite": "按我的要求写",
+  "pluginBuilderDoesPlan": "整理成任务",
+  "pluginBuilderAddDoes": "＋ 再加一项（最多 {max} 项）",
+  "@pluginBuilderAddDoes": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderWithRecent": "带上最近 {days} 天记过的",
+  "@pluginBuilderWithRecent": {
+    "placeholders": {
+      "days": { "type": "int" }
+    }
+  },
+  "pluginBuilderSayHint": "你会怎么说",
+  "pluginBuilderWithStored": "带上存着的全部内容",
+  "pluginBuilderPartDaily": "每天给我一张",
+  "pluginBuilderCardNone": "不给",
+  "pluginBuilderCardSummary": "昨天和这周的数",
+  "pluginBuilderCardOwn": "我写好的一批",
+  "pluginBuilderCardAi": "AI 每天现写",
+  "pluginBuilderPartPage": "点开插件看到什么",
+  "pluginBuilderSeeSaved": "记过的内容",
+  "pluginBuilderSeeLines": "我写好的内容",
+  "pluginBuilderSeeText": "一段说明",
+  "pluginBuilderSeeIntro": "只有简介",
+  "pluginBuilderPageTextHint": "写给自己看的说明",
+  "pluginBuilderFix": "去改",
+  "pluginBuilderSceneChat": "平时聊天时",
+  "pluginBuilderSceneStore": "想到一件事时",
+  "pluginBuilderSceneDaily": "每天第一次打开聊天时",
+  "pluginBuilderSceneDailyNote": "今天没看到的话，从明天开始",
+  "pluginBuilderScenePageLog": "想翻以前的记录时",
+  "pluginBuilderScenePageInbox": "想看还有什么没安排时",
+  "pluginBuilderScenePageLines": "想看全部内容时",
+  "pluginBuilderScenePageOther": "点开插件时",
+  "pluginBuilderScenePageNote": "点聊天页左上角的按钮，再点\"{name}\"",
+  "@pluginBuilderScenePageNote": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pluginBuilderSceneOrganize": "想安排时",
+  "pluginBuilderAlsoAsk": "也可以问\"{text}\"",
+  "@pluginBuilderAlsoAsk": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "pluginBuilderSayWith": "{say}：{material}",
+  "@pluginBuilderSayWith": {
+    "placeholders": {
+      "say": { "type": "String" },
+      "material": { "type": "String" }
+    }
+  },
+  "pluginBuilderDone": "改好了",
+  "pluginBuilderExamplesHint": "点一个现成的，改改就行",
+  "pluginBuilderReady": "图标、颜色、简介已经配好",
+  "pluginBuilderChange": "改",
+  "pluginBuilderCollapse": "收起",
+  "pluginBuilderFieldsTitle": "每次记什么",
+  "pluginBuilderFieldHint": "比如：个数",
+  "pluginBuilderFieldHintText": "比如：想法",
+  "pluginBuilderFieldHintBoolean": "比如：早起",
+  "pluginBuilderFieldHintChoice": "比如：花在哪",
+  "pluginBuilderUnitHint": "单位，可以不写",
+  "pluginBuilderOptionsHint": "选项，用逗号分开",
+  "pluginBuilderAggSum": "加起来",
+  "pluginBuilderAggLatest": "只看最近一次",
+  "pluginBuilderAddItem": "＋ 再记一项（最多 {max} 项）",
+  "@pluginBuilderAddItem": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderTalkTitle": "你会怎么跟秘书说？",
+  "pluginBuilderSaySave": "记的时候",
+  "pluginBuilderSayAsk": "问的时候",
+  "pluginBuilderTalkHint": "替你写好了，改成你平时的说法就行。说类似的话它也听得懂",
+  "pluginBuilderTalkOld": "以前设好的还在用。写一句平时的说法，就改成听这句",
+  "pluginBuilderSayStore": "想到一件事时，说",
+  "pluginBuilderSayPlan": "想安排时，说",
+  "pluginBuilderInboxHint": "都替你写好了，不想改就直接下一步",
+  "pluginBuilderGlanceTitle": "每天要不要看一眼？",
+  "pluginBuilderGlance": "每天第一次打开聊天时，告诉我昨天和这周的数",
+  "pluginBuilderSourceTitle": "每天的内容从哪来？",
+  "pluginBuilderSourceOwn": "我自己写好一批",
+  "pluginBuilderSourceOwnHint": "每天出一条，出完从头再来。不扣点",
+  "pluginBuilderSourceAi": "让 AI 每天现写",
+  "pluginBuilderSourceAiHint": "你说清楚要什么，它每天写一条新的。每天约 1 点",
+  "pluginBuilderLinesTitle": "把内容写进来",
+  "pluginBuilderLinesHint": "一行一条",
+  "pluginBuilderLinesCount": "一行一条。写了 {count} 条，够 {count} 天",
+  "@pluginBuilderLinesCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "pluginBuilderOrderTitle": "怎么出",
+  "pluginBuilderOrderShuffled": "打乱",
+  "pluginBuilderRequestTitle": "你想让它写什么？",
+  "pluginBuilderRequestHint": "比如：写一句给上班族打气的话，30 个字以内",
+  "pluginBuilderRequestDailyNote": "{count}/{max}，每天按这个写，不和前几天重复",
+  "@pluginBuilderRequestDailyNote": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderRequestLabel": "你的要求",
+  "pluginBuilderRequestNote": "{count}/{max}，以后每次都按这个写",
+  "@pluginBuilderRequestNote": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderTryTitle": "先试一次？（可以跳过）",
+  "pluginBuilderTry": "试写一次（约 1 点）",
+  "pluginBuilderTrying": "正在写…",
+  "pluginBuilderTryAgain": "不满意就回上一步改要求，再试一次",
+  "pluginBuilderTryAgainHere": "不满意就改改要求，再试一次",
+  "pluginBuilderMaterialHint": "给它一段内容，比如这周做了什么",
+  "pluginBuilderCantCreate": "你还不能新建插件",
+  "pluginBuilderFull": "最多建 {max} 个插件，先删掉一个再来",
+  "@pluginBuilderFull": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderMissing": "还差：{items}",
+  "@pluginBuilderMissing": {
+    "placeholders": {
+      "items": { "type": "String" }
+    }
+  },
+  "pluginBuilderNeedName": "写一下名字",
+  "pluginBuilderNeedGlyph": "图标上的字",
+  "pluginBuilderNeedIntro": "写一句简介",
+  "pluginBuilderNeedFields": "写一下每次记什么",
+  "pluginBuilderNeedSaves": "选上\"要记东西\"，或者去掉要用到它的几项",
+  "pluginBuilderNeedOptions": "写几个选项",
+  "pluginBuilderNeedTalk": "写一句你会怎么说",
+  "pluginBuilderNeedRequest": "写一句要求",
+  "pluginBuilderNeedLines": "至少写一条内容",
+  "pluginBuilderNeedPageText": "写一段说明",
+  "pluginBuilderNeedAnything": "至少选一样它要做的事",
+  "pluginBuilderDuplicate": "和别的重名了",
+  "pluginBuilderTooManyItems": "每次最多记 {max} 项",
+  "@pluginBuilderTooManyItems": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderTooManyDoes": "秘书最多做 {max} 件事",
+  "@pluginBuilderTooManyDoes": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderWhenTooLong": "有一项以前写的\"什么时候用\"太长了，改一下\"你会怎么说\"就好",
+  "pluginBuilderTooFewOptions": "至少写两个选项",
+  "pluginBuilderOptionDuplicate": "有两个选项一样",
+  "pluginBuilderOptionLocked": "已经有记录，原来的选项不能删改，只能加",
+  "pluginBuilderLineTooLong": "第 {n} 条太长了，最多 {max} 个字",
+  "@pluginBuilderLineTooLong": {
+    "placeholders": {
+      "n": { "type": "int" },
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderPageNeedsLines": "每天那张用你写好的内容时，这里才看得到",
+  "pluginBuilderAutoIntroLog": "说一句，就记下{item}",
+  "@pluginBuilderAutoIntroLog": {
+    "placeholders": {
+      "item": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoIntroLogEmpty": "说一句，就记下",
+  "pluginBuilderAutoIntroDaily": "每天给你一条",
+  "pluginBuilderAutoIntroDailyAi": "每天由 AI 写一条",
+  "pluginBuilderAutoIntroWrite": "按你的要求写，写好直接用",
+  "pluginBuilderAutoIntroInbox": "先存着，有空再安排",
+  "pluginBuilderAutoSayText": "记一下{item}",
+  "@pluginBuilderAutoSayText": {
+    "placeholders": {
+      "item": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoSayNumber": "记一下{item} 10{unit}",
+  "@pluginBuilderAutoSayNumber": {
+    "placeholders": {
+      "item": { "type": "String" },
+      "unit": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoSayBoolean": "记一下，{item}了",
+  "@pluginBuilderAutoSayBoolean": {
+    "placeholders": {
+      "item": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoSayChoice": "记一下{item}：{option}",
+  "@pluginBuilderAutoSayChoice": {
+    "placeholders": {
+      "item": { "type": "String" },
+      "option": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoAsk": "最近{name}怎么样",
+  "@pluginBuilderAutoAsk": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
   "pluginBuilderName": "名字",
   "pluginBuilderIntro": "一句话简介",
   "pluginBuilderGlyph": "图标上的字",
   "pluginBuilderColor": "颜色",
-  "pluginBuilderPreviewLabel": "做出来的样子",
+  "pluginBuilderColorN": "第 {n} 种颜色",
+  "@pluginBuilderColorN": {
+    "placeholders": {
+      "n": { "type": "int" }
+    }
+  },
   "pluginBuilderTooLong": "最多 {max} 个字",
   "@pluginBuilderTooLong": {
     "placeholders": {
       "max": {"type": "int"}
     }
   },
-  "pluginBuilderRequired": "这里要填",
-  "pluginBuilderRecordTitle": "要记什么？",
-  "pluginBuilderRecordNone": "不记",
-  "pluginBuilderRecordBook": "记录本",
-  "pluginBuilderAddField": "＋ 加一个字段（最多 {max} 个）",
-  "@pluginBuilderAddField": {
-    "placeholders": {"max": {"type": "int"}}
-  },
   "pluginBuilderFieldText": "文字",
   "pluginBuilderFieldNumber": "数字",
   "pluginBuilderFieldBoolean": "是/否",
   "pluginBuilderFieldChoice": "选项",
-  "pluginBuilderUnit": "单位",
-  "pluginBuilderOptions": "选项（用逗号分开）",
-  "pluginBuilderAbilitiesTitle": "秘书什么时候用它？",
-  "pluginBuilderAbilityAction": "做法",
-  "pluginBuilderActionAddRecord": "记一条",
-  "pluginBuilderActionShowRecent": "看最近",
-  "pluginBuilderActionAskModel": "让模型写",
-  "pluginBuilderActionSuggestTasks": "建议任务",
-  "pluginBuilderWhen": "什么时候用",
-  "pluginBuilderExample": "你可以这样说（可选）",
-  "pluginBuilderPrompt": "提示词",
-  "pluginBuilderRecentDays": "带上最近几天的记录",
-  "pluginBuilderAddAbility": "＋ 再加一项（最多 {max} 项）",
-  "@pluginBuilderAddAbility": {
-    "placeholders": {"max": {"type": "int"}}
-  },
-  "pluginBuilderSayExample": "你可以对秘书说：\"{text}\"",
-  "@pluginBuilderSayExample": {
-    "placeholders": {"text": {"type": "String"}}
-  },
-  "pluginBuilderDailyTitle": "每天出一张卡片吗？",
-  "pluginBuilderDailyNone": "不出",
-  "pluginBuilderDailyPool": "内容池",
-  "pluginBuilderDailyModel": "模型写",
-  "pluginBuilderDailySummary": "记录本汇总",
-  "pluginBuilderPoolHint": "每行一条",
   "pluginBuilderPoolOrderSequential": "按顺序",
-  "pluginBuilderPoolOrderRandom": "随机",
-  "pluginBuilderPageTitle": "插件页显示什么？",
-  "pluginBuilderPageNone": "不要插件页",
-  "pluginBuilderPageRecords": "最近的记录",
-  "pluginBuilderPagePool": "内容池",
-  "pluginBuilderPageText": "一段说明",
-  "pluginBuilderModelPlaceholder": "（这里是模型按你的提示词写的内容）",
-  "pluginBuilderPreviewToday": "今天 {count} 条",
-  "@pluginBuilderPreviewToday": {
-    "placeholders": {"count": {"type": "int"}}
-  },
-  "pluginBuilderPreviewSumField": "{label}今天合计 {today}{unit}，本周 {week}{unit}",
-  "@pluginBuilderPreviewSumField": {
-    "placeholders": {
-      "label": {"type": "String"},
-      "today": {"type": "int"},
-      "unit": {"type": "String"},
-      "week": {"type": "int"}
-    }
-  },
-  "pluginBuilderPreviewStreakField": "{label}连续 {days} 天",
-  "@pluginBuilderPreviewStreakField": {
-    "placeholders": {
-      "label": {"type": "String"},
-      "days": {"type": "int"}
-    }
-  },
-  "pluginBuilderPreviewSampleToday": "今天",
-  "pluginBuilderPreviewSampleYesterday": "昨天",
-  "pluginBuilderPreviewSampleText": "示例",
-  "pluginBuilderPreviewSampleYes": "是",
-  "pluginBuilderFieldLabel": "字段名",
-  "pluginBuilderAppendOptionsHint": "再加几个选项（用逗号分开）",
-  "pluginBuilderAppendOption": "加上",
   "pluginBuilderTooManyOptions": "最多 {max} 个选项",
   "@pluginBuilderTooManyOptions": {
     "placeholders": {"max": {"type": "int"}}
@@ -689,21 +854,8 @@
   "@pluginBuilderOptionTooLong": {
     "placeholders": {"max": {"type": "int"}}
   },
-  "pluginBuilderRecentDaysTooMany": "最多 {max} 天",
-  "@pluginBuilderRecentDaysTooMany": {
-    "placeholders": {"max": {"type": "int"}}
-  },
   "pluginBuilderTooManyPool": "最多 {max} 条",
   "@pluginBuilderTooManyPool": {
     "placeholders": {"max": {"type": "int"}}
-  },
-  "pluginBuilderPoolItemTooLong": "每条最多 {max} 个字",
-  "@pluginBuilderPoolItemTooLong": {
-    "placeholders": {"max": {"type": "int"}}
-  },
-  "pluginBuilderTabDetail": "详情页",
-  "pluginBuilderTabPage": "插件页",
-  "pluginBuilderTabDaily": "每日卡片",
-  "pluginBuilderTabChat": "聊天里",
-  "pluginBuilderNoDailyCard": "这个插件不出每日卡片"
+  }
 }

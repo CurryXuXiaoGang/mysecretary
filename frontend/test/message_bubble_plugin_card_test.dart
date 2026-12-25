@@ -106,6 +106,39 @@ void main() {
     expect(find.text('打开插件'), findsOneWidget);
   });
 
+  testWidgets('Scenario 复制一段文字：卡片里写好的周报下面有"复制"，在"打开插件"上面；点了复制整份', (tester) async {
+    final clipboard = mockClipboard();
+    const report = '本周完成：登录页改版\n遇到的问题：暂无';
+    final msg = ChatMessage(
+      id: 'm7', userId: 'u1', role: 2, content: '写好了',
+      inputType: 1, isProactiveGreeting: false,
+      countedInQuota: false, createdAt: DateTime(2026, 12, 20),
+      pluginCards: const [
+        PluginCardRecord(
+          pluginId: 'u-abc12345', pluginName: '周报助手',
+          card: PluginChatCard(blocks: [TextBlock(text: report, copyable: true)]),
+        ),
+      ],
+    );
+    await pumpBubble(tester, msg);
+    expect(tester.getTopLeft(find.text('复制')).dy, lessThan(tester.getTopLeft(find.text('打开插件')).dy));
+    await tester.tap(find.text('复制'));
+    await tester.pump();
+    expect(clipboard.text, report);
+    expect(find.text('已复制'), findsOneWidget);
+  });
+
+  testWidgets('没有标明能复制的卡片：下面没有"复制"', (tester) async {
+    final msg = ChatMessage(
+      id: 'm8', userId: 'u1', role: 2, content: '记好了',
+      inputType: 1, isProactiveGreeting: false,
+      countedInQuota: false, createdAt: DateTime(2026, 12, 20),
+      pluginCards: [_record()],
+    );
+    await pumpBubble(tester, msg);
+    expect(find.text('复制'), findsNothing);
+  });
+
   testWidgets('已安装插件：点击"打开插件"导航到 /plugin/:id', (tester) async {
     final msg = ChatMessage(
       id: 'm3', userId: 'u1', role: 2, content: '回复',

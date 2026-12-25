@@ -135,12 +135,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       today: _todayStr,
     );
 
-    final cards = await loader.loadIfDue();
-    if (!mounted) return;
-    if (cards.isNotEmpty) {
+    await loader.loadIfDue((cards) {
+      // 切到别的页时，要等切换动画放完才真正关掉；这段时间取回来的用户也看不到
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return false;
       ref.read(chatProvider.notifier).addPluginDailyCards(cards);
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-    }
+      return true;
+    });
   }
 
   void _scrollToBottom({bool animate = true}) {

@@ -1,0 +1,19 @@
+{
+  "log": [
+    {"type": "chat", "say": "刚喝了两杯水", "reply": "记好了", "card": {"title": "喝水记录", "blocks": [{"type": "text", "text": "已记下：杯数 2杯"}]}, "ai": false, "alsoAsk": "这周喝了多少水"},
+    {"type": "daily", "card": {"title": "喝水记录", "blocks": [{"type": "text", "text": "昨天 6 杯，这周一共 12 杯"}]}, "ai": false},
+    {"type": "page", "blocks": [{"type": "card_list", "items": [{"title": "杯数 2杯", "meta": "2026-12-24"}, {"title": "杯数 6杯", "meta": "2026-12-23"}, {"title": "杯数 6杯", "meta": "2026-12-22"}]}]}
+  ],
+  "daily": [
+    {"type": "daily", "card": {"title": "每日一句", "blocks": [{"type": "text", "text": "先完成，再完美"}]}, "ai": false},
+    {"type": "page", "blocks": [{"type": "card_list", "items": [{"body": "先完成，再完美"}, {"body": "今天也要记得喝水"}, {"body": "难的事，拆小一点就不难了"}]}]}
+  ],
+  "write": [
+    {"type": "chat", "say": "帮我把这周写成周报", "reply": "写好了", "card": {"title": "周报助手", "blocks": [{"type": "text", "text": "（AI 会按你的要求写在这里）", "copyable": true}]}, "ai": true}
+  ],
+  "inbox": [
+    {"type": "chat", "say": "先记下来：周五前交报销单", "reply": "存好了，先不排进日程", "card": {"title": "收集箱", "blocks": [{"type": "text", "text": "已记下：周五前交报销单"}]}, "ai": false},
+    {"type": "page", "blocks": [{"type": "card_list", "items": [{"title": "周五前交报销单", "meta": "2026-12-24"}, {"title": "给妈妈买生日礼物", "meta": "2026-12-23"}]}]},
+    {"type": "organize", "say": "把收集箱整理一下", "list": "整理出 2 条：\n1. 交报销单，周五\n2. 买生日礼物，周六，1 小时\n要建哪几条？什么时候做？", "agree": "都建，礼物改到周日", "done": "建好了，这两条已经从收集箱拿走", "card": {"title": "收集箱", "blocks": [{"type": "text", "text": "已拿走：\n周五前交报销单\n给妈妈买生日礼物"}]}}
+  ]
+}

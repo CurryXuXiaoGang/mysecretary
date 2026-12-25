@@ -1220,7 +1220,413 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderSave => '保存';
 
   @override
-  String get pluginBuilderTemplateTitle => '从哪里开始？';
+  String get pluginBuilderSaving => '正在保存…';
+
+  @override
+  String get pluginBuilderPurposeTitle => '你想让它帮你做什么？';
+
+  @override
+  String get pluginBuilderFirstStep => '第 1 步';
+
+  @override
+  String get pluginBuilderResultTitle => '建好以后是这样';
+
+  @override
+  String get pluginBuilderMore => '更多设置';
+
+  @override
+  String get pluginBuilderPartBasics => '名字和图标';
+
+  @override
+  String get pluginBuilderPartSaves => '要记的';
+
+  @override
+  String get pluginBuilderSavesYes => '要记东西';
+
+  @override
+  String get pluginBuilderSavesNo => '不记东西';
+
+  @override
+  String get pluginBuilderUsesSaves => '这一项要用到记下的东西';
+
+  @override
+  String get pluginBuilderPartDoes => '秘书会做什么';
+
+  @override
+  String get pluginBuilderDoesSave => '记一条';
+
+  @override
+  String get pluginBuilderDoesRecent => '告诉我最近的';
+
+  @override
+  String get pluginBuilderDoesWrite => '按我的要求写';
+
+  @override
+  String get pluginBuilderDoesPlan => '整理成任务';
+
+  @override
+  String pluginBuilderAddDoes(int max) {
+    return '＋ 再加一项（最多 $max 项）';
+  }
+
+  @override
+  String pluginBuilderWithRecent(int days) {
+    return '带上最近 $days 天记过的';
+  }
+
+  @override
+  String get pluginBuilderSayHint => '你会怎么说';
+
+  @override
+  String get pluginBuilderWithStored => '带上存着的全部内容';
+
+  @override
+  String get pluginBuilderPartDaily => '每天给我一张';
+
+  @override
+  String get pluginBuilderCardNone => '不给';
+
+  @override
+  String get pluginBuilderCardSummary => '昨天和这周的数';
+
+  @override
+  String get pluginBuilderCardOwn => '我写好的一批';
+
+  @override
+  String get pluginBuilderCardAi => 'AI 每天现写';
+
+  @override
+  String get pluginBuilderPartPage => '点开插件看到什么';
+
+  @override
+  String get pluginBuilderSeeSaved => '记过的内容';
+
+  @override
+  String get pluginBuilderSeeLines => '我写好的内容';
+
+  @override
+  String get pluginBuilderSeeText => '一段说明';
+
+  @override
+  String get pluginBuilderSeeIntro => '只有简介';
+
+  @override
+  String get pluginBuilderPageTextHint => '写给自己看的说明';
+
+  @override
+  String get pluginBuilderFix => '去改';
+
+  @override
+  String get pluginBuilderSceneChat => '平时聊天时';
+
+  @override
+  String get pluginBuilderSceneStore => '想到一件事时';
+
+  @override
+  String get pluginBuilderSceneDaily => '每天第一次打开聊天时';
+
+  @override
+  String get pluginBuilderSceneDailyNote => '今天没看到的话，从明天开始';
+
+  @override
+  String get pluginBuilderScenePageLog => '想翻以前的记录时';
+
+  @override
+  String get pluginBuilderScenePageInbox => '想看还有什么没安排时';
+
+  @override
+  String get pluginBuilderScenePageLines => '想看全部内容时';
+
+  @override
+  String get pluginBuilderScenePageOther => '点开插件时';
+
+  @override
+  String pluginBuilderScenePageNote(String name) {
+    return '点聊天页左上角的按钮，再点\"$name\"';
+  }
+
+  @override
+  String get pluginBuilderSceneOrganize => '想安排时';
+
+  @override
+  String pluginBuilderAlsoAsk(String text) {
+    return '也可以问\"$text\"';
+  }
+
+  @override
+  String pluginBuilderSayWith(String say, String material) {
+    return '$say：$material';
+  }
+
+  @override
+  String get pluginBuilderDone => '改好了';
+
+  @override
+  String get pluginBuilderExamplesHint => '点一个现成的，改改就行';
+
+  @override
+  String get pluginBuilderReady => '图标、颜色、简介已经配好';
+
+  @override
+  String get pluginBuilderChange => '改';
+
+  @override
+  String get pluginBuilderCollapse => '收起';
+
+  @override
+  String get pluginBuilderFieldsTitle => '每次记什么';
+
+  @override
+  String get pluginBuilderFieldHint => '比如：个数';
+
+  @override
+  String get pluginBuilderFieldHintText => '比如：想法';
+
+  @override
+  String get pluginBuilderFieldHintBoolean => '比如：早起';
+
+  @override
+  String get pluginBuilderFieldHintChoice => '比如：花在哪';
+
+  @override
+  String get pluginBuilderUnitHint => '单位，可以不写';
+
+  @override
+  String get pluginBuilderOptionsHint => '选项，用逗号分开';
+
+  @override
+  String get pluginBuilderAggSum => '加起来';
+
+  @override
+  String get pluginBuilderAggLatest => '只看最近一次';
+
+  @override
+  String pluginBuilderAddItem(int max) {
+    return '＋ 再记一项（最多 $max 项）';
+  }
+
+  @override
+  String get pluginBuilderTalkTitle => '你会怎么跟秘书说？';
+
+  @override
+  String get pluginBuilderSaySave => '记的时候';
+
+  @override
+  String get pluginBuilderSayAsk => '问的时候';
+
+  @override
+  String get pluginBuilderTalkHint => '替你写好了，改成你平时的说法就行。说类似的话它也听得懂';
+
+  @override
+  String get pluginBuilderTalkOld => '以前设好的还在用。写一句平时的说法，就改成听这句';
+
+  @override
+  String get pluginBuilderSayStore => '想到一件事时，说';
+
+  @override
+  String get pluginBuilderSayPlan => '想安排时，说';
+
+  @override
+  String get pluginBuilderInboxHint => '都替你写好了，不想改就直接下一步';
+
+  @override
+  String get pluginBuilderGlanceTitle => '每天要不要看一眼？';
+
+  @override
+  String get pluginBuilderGlance => '每天第一次打开聊天时，告诉我昨天和这周的数';
+
+  @override
+  String get pluginBuilderSourceTitle => '每天的内容从哪来？';
+
+  @override
+  String get pluginBuilderSourceOwn => '我自己写好一批';
+
+  @override
+  String get pluginBuilderSourceOwnHint => '每天出一条，出完从头再来。不扣点';
+
+  @override
+  String get pluginBuilderSourceAi => '让 AI 每天现写';
+
+  @override
+  String get pluginBuilderSourceAiHint => '你说清楚要什么，它每天写一条新的。每天约 1 点';
+
+  @override
+  String get pluginBuilderLinesTitle => '把内容写进来';
+
+  @override
+  String get pluginBuilderLinesHint => '一行一条';
+
+  @override
+  String pluginBuilderLinesCount(int count) {
+    return '一行一条。写了 $count 条，够 $count 天';
+  }
+
+  @override
+  String get pluginBuilderOrderTitle => '怎么出';
+
+  @override
+  String get pluginBuilderOrderShuffled => '打乱';
+
+  @override
+  String get pluginBuilderRequestTitle => '你想让它写什么？';
+
+  @override
+  String get pluginBuilderRequestHint => '比如：写一句给上班族打气的话，30 个字以内';
+
+  @override
+  String pluginBuilderRequestDailyNote(int count, int max) {
+    return '$count/$max，每天按这个写，不和前几天重复';
+  }
+
+  @override
+  String get pluginBuilderRequestLabel => '你的要求';
+
+  @override
+  String pluginBuilderRequestNote(int count, int max) {
+    return '$count/$max，以后每次都按这个写';
+  }
+
+  @override
+  String get pluginBuilderTryTitle => '先试一次？（可以跳过）';
+
+  @override
+  String get pluginBuilderTry => '试写一次（约 1 点）';
+
+  @override
+  String get pluginBuilderTrying => '正在写…';
+
+  @override
+  String get pluginBuilderTryAgain => '不满意就回上一步改要求，再试一次';
+
+  @override
+  String get pluginBuilderTryAgainHere => '不满意就改改要求，再试一次';
+
+  @override
+  String get pluginBuilderMaterialHint => '给它一段内容，比如这周做了什么';
+
+  @override
+  String get pluginBuilderCantCreate => '你还不能新建插件';
+
+  @override
+  String pluginBuilderFull(int max) {
+    return '最多建 $max 个插件，先删掉一个再来';
+  }
+
+  @override
+  String pluginBuilderMissing(String items) {
+    return '还差：$items';
+  }
+
+  @override
+  String get pluginBuilderNeedName => '写一下名字';
+
+  @override
+  String get pluginBuilderNeedGlyph => '图标上的字';
+
+  @override
+  String get pluginBuilderNeedIntro => '写一句简介';
+
+  @override
+  String get pluginBuilderNeedFields => '写一下每次记什么';
+
+  @override
+  String get pluginBuilderNeedSaves => '选上\"要记东西\"，或者去掉要用到它的几项';
+
+  @override
+  String get pluginBuilderNeedOptions => '写几个选项';
+
+  @override
+  String get pluginBuilderNeedTalk => '写一句你会怎么说';
+
+  @override
+  String get pluginBuilderNeedRequest => '写一句要求';
+
+  @override
+  String get pluginBuilderNeedLines => '至少写一条内容';
+
+  @override
+  String get pluginBuilderNeedPageText => '写一段说明';
+
+  @override
+  String get pluginBuilderNeedAnything => '至少选一样它要做的事';
+
+  @override
+  String get pluginBuilderDuplicate => '和别的重名了';
+
+  @override
+  String pluginBuilderTooManyItems(int max) {
+    return '每次最多记 $max 项';
+  }
+
+  @override
+  String pluginBuilderTooManyDoes(int max) {
+    return '秘书最多做 $max 件事';
+  }
+
+  @override
+  String get pluginBuilderWhenTooLong => '有一项以前写的\"什么时候用\"太长了，改一下\"你会怎么说\"就好';
+
+  @override
+  String get pluginBuilderTooFewOptions => '至少写两个选项';
+
+  @override
+  String get pluginBuilderOptionDuplicate => '有两个选项一样';
+
+  @override
+  String get pluginBuilderOptionLocked => '已经有记录，原来的选项不能删改，只能加';
+
+  @override
+  String pluginBuilderLineTooLong(int n, int max) {
+    return '第 $n 条太长了，最多 $max 个字';
+  }
+
+  @override
+  String get pluginBuilderPageNeedsLines => '每天那张用你写好的内容时，这里才看得到';
+
+  @override
+  String pluginBuilderAutoIntroLog(String item) {
+    return '说一句，就记下$item';
+  }
+
+  @override
+  String get pluginBuilderAutoIntroLogEmpty => '说一句，就记下';
+
+  @override
+  String get pluginBuilderAutoIntroDaily => '每天给你一条';
+
+  @override
+  String get pluginBuilderAutoIntroDailyAi => '每天由 AI 写一条';
+
+  @override
+  String get pluginBuilderAutoIntroWrite => '按你的要求写，写好直接用';
+
+  @override
+  String get pluginBuilderAutoIntroInbox => '先存着，有空再安排';
+
+  @override
+  String pluginBuilderAutoSayText(String item) {
+    return '记一下$item';
+  }
+
+  @override
+  String pluginBuilderAutoSayNumber(String item, String unit) {
+    return '记一下$item 10$unit';
+  }
+
+  @override
+  String pluginBuilderAutoSayBoolean(String item) {
+    return '记一下，$item了';
+  }
+
+  @override
+  String pluginBuilderAutoSayChoice(String item, String option) {
+    return '记一下$item：$option';
+  }
+
+  @override
+  String pluginBuilderAutoAsk(String name) {
+    return '最近$name怎么样';
+  }
 
   @override
   String get pluginBuilderName => '名字';
@@ -1235,28 +1641,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderColor => '颜色';
 
   @override
-  String get pluginBuilderPreviewLabel => '做出来的样子';
+  String pluginBuilderColorN(int n) {
+    return '第 $n 种颜色';
+  }
 
   @override
   String pluginBuilderTooLong(int max) {
     return '最多 $max 个字';
-  }
-
-  @override
-  String get pluginBuilderRequired => '这里要填';
-
-  @override
-  String get pluginBuilderRecordTitle => '要记什么？';
-
-  @override
-  String get pluginBuilderRecordNone => '不记';
-
-  @override
-  String get pluginBuilderRecordBook => '记录本';
-
-  @override
-  String pluginBuilderAddField(int max) {
-    return '＋ 加一个字段（最多 $max 个）';
   }
 
   @override
@@ -1272,129 +1663,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginBuilderFieldChoice => '选项';
 
   @override
-  String get pluginBuilderUnit => '单位';
-
-  @override
-  String get pluginBuilderOptions => '选项（用逗号分开）';
-
-  @override
-  String get pluginBuilderAbilitiesTitle => '秘书什么时候用它？';
-
-  @override
-  String get pluginBuilderAbilityAction => '做法';
-
-  @override
-  String get pluginBuilderActionAddRecord => '记一条';
-
-  @override
-  String get pluginBuilderActionShowRecent => '看最近';
-
-  @override
-  String get pluginBuilderActionAskModel => '让模型写';
-
-  @override
-  String get pluginBuilderActionSuggestTasks => '建议任务';
-
-  @override
-  String get pluginBuilderWhen => '什么时候用';
-
-  @override
-  String get pluginBuilderExample => '你可以这样说（可选）';
-
-  @override
-  String get pluginBuilderPrompt => '提示词';
-
-  @override
-  String get pluginBuilderRecentDays => '带上最近几天的记录';
-
-  @override
-  String pluginBuilderAddAbility(int max) {
-    return '＋ 再加一项（最多 $max 项）';
-  }
-
-  @override
-  String pluginBuilderSayExample(String text) {
-    return '你可以对秘书说：\"$text\"';
-  }
-
-  @override
-  String get pluginBuilderDailyTitle => '每天出一张卡片吗？';
-
-  @override
-  String get pluginBuilderDailyNone => '不出';
-
-  @override
-  String get pluginBuilderDailyPool => '内容池';
-
-  @override
-  String get pluginBuilderDailyModel => '模型写';
-
-  @override
-  String get pluginBuilderDailySummary => '记录本汇总';
-
-  @override
-  String get pluginBuilderPoolHint => '每行一条';
-
-  @override
   String get pluginBuilderPoolOrderSequential => '按顺序';
-
-  @override
-  String get pluginBuilderPoolOrderRandom => '随机';
-
-  @override
-  String get pluginBuilderPageTitle => '插件页显示什么？';
-
-  @override
-  String get pluginBuilderPageNone => '不要插件页';
-
-  @override
-  String get pluginBuilderPageRecords => '最近的记录';
-
-  @override
-  String get pluginBuilderPagePool => '内容池';
-
-  @override
-  String get pluginBuilderPageText => '一段说明';
-
-  @override
-  String get pluginBuilderModelPlaceholder => '（这里是模型按你的提示词写的内容）';
-
-  @override
-  String pluginBuilderPreviewToday(int count) {
-    return '今天 $count 条';
-  }
-
-  @override
-  String pluginBuilderPreviewSumField(
-      String label, int today, String unit, int week) {
-    return '$label今天合计 $today$unit，本周 $week$unit';
-  }
-
-  @override
-  String pluginBuilderPreviewStreakField(String label, int days) {
-    return '$label连续 $days 天';
-  }
-
-  @override
-  String get pluginBuilderPreviewSampleToday => '今天';
-
-  @override
-  String get pluginBuilderPreviewSampleYesterday => '昨天';
-
-  @override
-  String get pluginBuilderPreviewSampleText => '示例';
-
-  @override
-  String get pluginBuilderPreviewSampleYes => '是';
-
-  @override
-  String get pluginBuilderFieldLabel => '字段名';
-
-  @override
-  String get pluginBuilderAppendOptionsHint => '再加几个选项（用逗号分开）';
-
-  @override
-  String get pluginBuilderAppendOption => '加上';
 
   @override
   String pluginBuilderTooManyOptions(int max) {
@@ -1407,32 +1676,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String pluginBuilderRecentDaysTooMany(int max) {
-    return '最多 $max 天';
-  }
-
-  @override
   String pluginBuilderTooManyPool(int max) {
     return '最多 $max 条';
   }
-
-  @override
-  String pluginBuilderPoolItemTooLong(int max) {
-    return '每条最多 $max 个字';
-  }
-
-  @override
-  String get pluginBuilderTabDetail => '详情页';
-
-  @override
-  String get pluginBuilderTabPage => '插件页';
-
-  @override
-  String get pluginBuilderTabDaily => '每日卡片';
-
-  @override
-  String get pluginBuilderTabChat => '聊天里';
-
-  @override
-  String get pluginBuilderNoDailyCard => '这个插件不出每日卡片';
 }

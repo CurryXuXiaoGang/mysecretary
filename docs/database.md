@@ -181,7 +181,7 @@ erDiagram
 | `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）、`table_url`（在飞书里打开的地址）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时一并清除。 |
 | `user_plugins` | 用户自建插件包。主键 `id`（`varchar(10)`，`u-` 加 8 个小写字母或数字）；`user_id bigint`；`package jsonb`（插件包，读出来先过 `checkRecipePackage`）；`created_at`、`updated_at`。索引 `user_id`。每人最多 20 个。 |
 | `plugin_records` | 自建插件记录本。主键 `id bigserial`；`user_id`、`plugin_id varchar(40)`；`day date`（按用户时区）；`data jsonb`（按字段 `key` 存值）；`created_at`。索引 `(user_id, plugin_id, day DESC, id DESC)`。每个插件最多 5000 条。 |
-| `plugin_daily_content` | 自建插件模型写的每日卡片缓存。联合主键 `(user_id, plugin_id, day)`；`body text`；`settings_hash varchar(64)`（插件包每日卡片设置的 SHA-256，对不上时作废重写）；`created_at`。 |
+| `plugin_daily_content` | 自建插件每天的卡片内容。联合主键 `(user_id, plugin_id, day)`；`body text`（AI 写的，或者自己写好的那一条）；`settings_hash varchar(64)`（插件包每日卡片设置的 SHA-256；AI 写的对不上时作废重写，自己写好的当天出过之后改了内容、对不上时，在新内容里取同一个位置）；`pool_pos`、`pool_round`（自己写好的内容出到第几轮的第几个，从 0 起，AI 写的为空）；`created_at`。以前各天的行留着：接着往后出、避免重复都要用。 |
 
 账号注销时，以上八张插件表随其他个人表一并清除（见第 8 节）。
 
@@ -210,6 +210,7 @@ erDiagram
 | `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-22-test-account.sql` | `users` 增加 `is_test` 列和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-24-user-plugins.sql` | 新建 `user_plugins`、`plugin_records`、`plugin_daily_content` 三张表和索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-25-plugin-daily-pool.sql` | `plugin_daily_content` 增加 `pool_pos`、`pool_round` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

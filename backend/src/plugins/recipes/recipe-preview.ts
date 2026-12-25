@@ -1,0 +1,136 @@
+// backend/src/plugins/recipes/recipe-preview.ts
+// 新建插件最后一步"建好以后是这样"：用真的 RecipeProvider 生成，只是记录本在内存里、AI 写的地方是占位文字，
+// 所以样子和保存后一样，又不调模型、不扣点、不写库
+import { AIMessage } from '@langchain/core/messages';
+import { dateToCN } from '../../common/date.util';
+import { t } from '../../i18n/messages';
+import { validateChatCard, type PluginBlock, type PluginChatCard } from '../plugin-output';
+import type { PluginUserContext } from '../plugin.types';
+import type { RecipeAction, RecipePackage } from './recipe-package';
+import type { RecipeModel } from './recipe-model';
+import type { RecipeRecord, RecipeRecordBook, RecipeRecordsService } from './recipe-records.service';
+import { RecipeProvider } from './recipe.provider';
+import { sampleValues } from './recipe-sample';
+import { subDays } from './recipe-stats';
+
+/**
+ * 用户会遇到的场合，按顺序排；没有的不出现。App 不认识的 type 跳过。
+ * ai：卡片里的文字该由 AI 写，App 有试写结果就换上去；say 没有时表示这项本事没写例句（以前建的插件）
+ */
+export type RecipeScene =
+  | { type: 'chat'; say?: string; reply: string; card: PluginChatCard; ai: boolean; alsoAsk?: string }
+  | { type: 'daily'; card: PluginChatCard; ai: boolean }
+  | { type: 'page'; blocks: PluginBlock[] }
+  /** 整理成任务的一段对话：秘书列出来、用户同意、建好、从这里拿走 */
+  | { type: 'organize'; say?: string; list: string; agree: string; done: string; card?: PluginChatCard };
+
+/** 放在内存里的记录本，只有预览用得到的几样；records 新的在前 */
+function memoryBook(records: RecipeRecord[]): Partial<RecipeRecordBook> {
+  return {
+    async add(day, data) {
+      const record = { id: `${records.length + 1}`, day, data, createdAt: new Date() };
+      records.unshift(record);
+      return record;
+    },
+    recent: async (fromDay, limit) => records.filter(r => r.day >= fromDay).slice(0, limit),
+    removeMany: async ids => ids.flatMap(id => records.filter(r => r.id === id)),
+    // 每日内容：从来没出过，也不存
+    dailyContent: async () => null,
+    saveDailyContent: async () => {},
+    dailyTexts: async () => [],
+    lastPoolContent: async () => null,
+    savePoolContent: async () => {},
+  };
+}
+
+/** "周五前交报销单"整理成任务是"交报销单，周五"；认不出日子的原样列 */
+function asTask(item: string): string {
+  const zh = /^([这下]?(?:周|星期)[一二三四五六日天]|今天|明天|后天)(?:之前|前(?![台往面后]))?[，,、\s]*(.+)$/.exec(item);
+  if (zh) return `${zh[2]}，${zh[1]}`;
+  const en = /^(.+) (?:by|on|before) ((?:mon|tues|wednes|thurs|fri|satur|sun|to)day|tomorrow)$/i.exec(item);
+  return en ? `${en[1]}, ${en[2]}` : item;
+}
+
+export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext): Promise<RecipeScene[]> {
+  const text = (key: Parameters<typeof t>[0], params = {}) => t(key, params, ctx.language);
+  const abilityOf = (action: RecipeAction) => pkg.abilities.find(a => a.action === action);
+  const today = dateToCN(ctx.now, ctx.timezone);
+  const fields = pkg.record?.fields ?? [];
+  const saves = abilityOf('add_record');
+  const organizes = abilityOf('suggest_tasks');
+
+  const sampleOf = (example = '') =>
+    sampleValues(fields, example, text(organizes ? 'recipe.scene.firstItem' : 'recipe.preview.sampleText'));
+  const sample = sampleOf(saves?.example);
+  // 前几天的示例：要加起来的数多一些，看得出是一天的合计；收集箱换成另一件事
+  const earlier = Object.fromEntries(fields.filter(f => sample[f.key] !== undefined).map(f => {
+    const value = sample[f.key];
+    if (f.type === 'number' && f.agg !== 'latest') return [f.key, Math.round((value as number) * 3e6) / 1e6];
+    return [f.key, organizes && f.type === 'text' ? text('recipe.scene.secondItem') : value];
+  }));
+  const seed = (n: number, data: Record<string, unknown>): RecipeRecord =>
+    ({ id: `${10 + n}`, day: subDays(today, n), data, createdAt: ctx.now });
+  const book = memoryBook(fields.length === 0 ? [] : [
+    ...(organizes && !saves ? [seed(0, sample)] : []), seed(1, earlier), ...(organizes ? [] : [seed(2, earlier)]),
+  ]);
+
+  const provider = new RecipeProvider('u-preview0', ctx.userId, pkg, {
+    records: { bookFor: () => book } as unknown as RecipeRecordsService,
+    credits: { hasBalance: async () => true, consume: async () => {} },
+    model: { invoke: async () => new AIMessage(text('recipe.preview.modelPlaceholder')) } as unknown as RecipeModel,
+  });
+
+  // 每日卡片出现在早上，那时今天还没记，所以在下面"记一条"之前生成
+  const daily = provider.dailyCard ? await provider.dailyCard(ctx) : null;
+
+  const scenes: RecipeScene[] = [];
+  for (const [i, { action, example }] of pkg.abilities.entries()) {
+    // 能记的插件，"看最近"只在记的那一段后面写一行"也可以问"；"建议任务"在最后单独一段
+    if (action === 'suggest_tasks' || (action === 'show_recent' && saves)) continue;
+    const args = action === 'add_record' ? sampleOf(example) : action === 'ask_model' ? { material: '' } : {};
+    const { card } = await provider.capabilities[i].invoke(ctx, args);
+    const reply = {
+      add_record: organizes ? 'recipe.scene.savedForLater' : 'recipe.scene.saved',
+      show_recent: 'recipe.scene.recent',
+      ask_model: 'recipe.scene.written',
+    } as const;
+    const alsoAsk = action === 'add_record' ? abilityOf('show_recent')?.example : undefined;
+    scenes.push({
+      type: 'chat', ...(example ? { say: example } : {}), reply: text(reply[action]), card: validateChatCard(card),
+      ai: action === 'ask_model', ...(alsoAsk ? { alsoAsk } : {}),
+    });
+  }
+
+  if (daily) scenes.push({ type: 'daily', card: daily, ai: pkg.daily?.source === 'model' });
+
+  if (pkg.page) {
+    // 这里只是看样子，去掉"点一条就问要不要删"的动作
+    const blocks = (await provider.pageBody(ctx)).map((block): PluginBlock => (block.type === 'card_list'
+      ? { ...block, items: block.items.map(({ action: _action, ...item }) => item) }
+      : block));
+    scenes.push({ type: 'page', blocks });
+  }
+
+  if (organizes) {
+    const textKey = fields.find(f => f.type === 'text')?.key;
+    const first = (textKey && (sample[textKey] as string)) || text('recipe.scene.firstItem');
+    // 带着存着的内容一起整理，说一句就行，建好还会拿走；没带的（或者不记东西的）要用户自己说出是哪些事
+    const stored = fields.length > 0 && !!organizes.recentDays;
+    const say = organizes.example && !stored
+      ? text('recipe.scene.sayWith', { say: organizes.example.replace(/\s*[：:]$/, ''), first, second: text('recipe.scene.secondItem') })
+      : organizes.example;
+    // 只记文字的才像待办，建好会拿走；喝水、花销这类历史记录要留着，给秘书的说明也是这么写的
+    const remove = stored && fields.every(f => f.type === 'text')
+      ? provider.capabilities.find(c => c.name === 'remove_records') : undefined;
+    const ids = remove ? (await book.recent!('1970-01-01', 2)).map(r => r.id) : [];
+    scenes.push({
+      type: 'organize',
+      ...(say ? { say } : {}),
+      list: text('recipe.scene.list', { first: asTask(first), second: text('recipe.scene.secondTask') }),
+      agree: text('recipe.scene.agree'),
+      done: remove ? text('recipe.scene.doneAndRemoved', { name: pkg.name }) : text('recipe.scene.done'),
+      ...(remove ? { card: validateChatCard((await remove.invoke(ctx, { ids })).card) } : {}),
+    });
+  }
+  return scenes;
+}

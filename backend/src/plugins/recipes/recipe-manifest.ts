@@ -15,13 +15,30 @@ export function recipeCapabilityNames(pkg: RecipePackage): string[] {
   });
 }
 
-/** 能力说明：zh `${when}：${capability.zh}`，en `${when}: ${capability.en}` */
-export function recipeCapabilityDescription(ability: RecipeAbility): Localized {
-  const cap = RECIPE_TEXTS.capability[ability.action];
+/** 能力说明：zh `${when}：${capability.zh}`，en `${when}: ${capability.en}`；插件还能"建议任务"时，"记一条"写明只存下来 */
+export function recipeCapabilityDescription(pkg: RecipePackage, ability: RecipeAbility): Localized {
+  const saveOnly = ability.action === 'add_record' && pkg.abilities.some(a => a.action === 'suggest_tasks');
+  const withStored = ability.action === 'suggest_tasks' && !!ability.recentDays;
+  const cap = RECIPE_TEXTS.capability[saveOnly ? 'add_record_save_only' : withStored ? 'suggest_tasks_stored' : ability.action];
   return {
     zh: `${ability.when}：${cap.zh}`,
     en: `${ability.when}: ${cap.en}`,
   };
+}
+
+/** 记录本加"建议任务"的插件自动多的两项能力的说明，带插件名 */
+export function storedCapabilityDescription(pkg: RecipePackage, name: 'list_records' | 'remove_records'): Localized {
+  const text = RECIPE_TEXTS.stored[name];
+  const fill = (s: string) => s.replace('{name}', () => pkg.name);
+  return { zh: fill(text.zh), en: fill(text.en) };
+}
+
+/** "它会"的一行：有例句用例句写，没有用"什么时候用"写。替换用函数，用户写的 $& 这类字符才会原样出来 */
+function willDoLine(ability: RecipeAbility): Localized {
+  const { example, when, action } = ability;
+  const tpl = example ? RECIPE_TEXTS.willDo.byExample[action] : RECIPE_TEXTS.willDo.byWhen[action];
+  const fill = (text: string) => text.replace(/\{(?:example|when)\}/, () => example || when);
+  return { zh: fill(tpl.zh), en: fill(tpl.en) };
 }
 
 /**
@@ -38,13 +55,7 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
   const hasSuggestTasks = pkg.abilities.some(a => a.action === 'suggest_tasks');
 
   // "它会"：每项本事一行，有 daily 时再加一行
-  const willDo: Localized[] = pkg.abilities.map(a => {
-    const tpl = RECIPE_TEXTS.willDo[a.action];
-    return {
-      zh: tpl.zh.replace('{when}', a.when),
-      en: tpl.en.replace('{when}', a.when),
-    };
-  });
+  const willDo: Localized[] = pkg.abilities.map(willDoLine);
   if (pkg.daily) {
     willDo.push({
       zh: RECIPE_TEXTS.willDo.daily.zh,

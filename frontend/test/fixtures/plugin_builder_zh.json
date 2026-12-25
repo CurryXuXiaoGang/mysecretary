@@ -1,0 +1,54 @@
+{
+  "canCreate": true,
+  "purposes": [
+    {
+      "id": "log",
+      "glyph": "记",
+      "color": "#2563EB",
+      "title": "记东西，回头看",
+      "description": "你说\"刚喝了两杯水\"，它记下来；想看时告诉你这周一共喝了多少",
+      "examples": [
+        {"id": "water", "label": "喝水", "sample": "", "draft": {"name": "喝水记录", "intro": "喝水，说一句就记下", "icon": {"glyph": "水", "color": "#2563EB"}, "record": {"fields": [{"label": "杯数", "type": "number", "unit": "杯", "agg": "sum"}]}, "abilities": [{"action": "add_record", "example": "刚喝了两杯水"}, {"action": "show_recent", "example": "这周喝了多少水"}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}},
+        {"id": "weight", "label": "体重", "sample": "", "draft": {"name": "体重记录", "intro": "体重，说一句就记下", "icon": {"glyph": "重", "color": "#2563EB"}, "record": {"fields": [{"label": "体重", "type": "number", "unit": "公斤", "agg": "latest"}]}, "abilities": [{"action": "add_record", "example": "今天早上 62.5 公斤"}, {"action": "show_recent", "example": "最近体重怎么样"}], "page": {"show": "records"}}},
+        {"id": "spending", "label": "记账", "sample": "", "draft": {"name": "记账本", "intro": "花了多少，说一句就记下", "icon": {"glyph": "账", "color": "#2563EB"}, "record": {"fields": [{"label": "金额", "type": "number", "unit": "元", "agg": "sum"}, {"label": "花在哪", "type": "choice", "options": ["吃饭", "交通", "购物", "其他"]}, {"label": "备注", "type": "text"}]}, "abilities": [{"action": "add_record", "example": "午饭花了 35 块"}, {"action": "show_recent", "example": "这周花了多少钱"}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}},
+        {"id": "checkin", "label": "打卡", "sample": "", "draft": {"name": "打卡本", "intro": "打卡，说一句就记下", "icon": {"glyph": "卡", "color": "#2563EB"}, "record": {"fields": [{"label": "完成", "type": "boolean"}, {"label": "备注", "type": "text"}]}, "abilities": [{"action": "add_record", "example": "今天的打卡完成了"}, {"action": "show_recent", "example": "最近打卡怎么样"}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}},
+        {"id": "custom", "label": "自己定", "sample": "", "draft": {"name": "", "intro": "", "icon": {"glyph": "记", "color": "#2563EB"}, "record": {"fields": [{"label": "", "type": "text"}]}, "abilities": [{"action": "add_record", "example": ""}, {"action": "show_recent", "example": ""}], "daily": {"source": "records_summary"}, "page": {"show": "records"}}}
+      ]
+    },
+    {
+      "id": "daily",
+      "glyph": "句",
+      "color": "#D97706",
+      "title": "每天给我一条",
+      "description": "每天打开聊天，先看到一句你喜欢的话",
+      "examples": [
+        {"id": "line", "label": "每日一句", "sample": "", "draft": {"name": "每日一句", "intro": "每天给你一条", "icon": {"glyph": "句", "color": "#D97706"}, "abilities": [], "daily": {"source": "pool", "pool": [], "order": "sequential"}, "page": {"show": "pool"}}}
+      ]
+    },
+    {
+      "id": "write",
+      "glyph": "写",
+      "color": "#059669",
+      "title": "帮我写东西",
+      "description": "你说这周干了什么，它按你定的格式写成周报",
+      "examples": [
+        {"id": "report", "label": "周报", "sample": "改了登录页，修了两个 bug，和产品对了下周需求", "draft": {"name": "周报助手", "intro": "按你的要求写，写好直接用", "icon": {"glyph": "周", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "帮我把这周写成周报", "prompt": "写成三段：本周完成、遇到的问题、下周计划。语气正式，300 字以内。"}]}},
+        {"id": "email", "label": "回邮件", "sample": "告诉客户周三的会我去不了，问能不能改到周四下午", "draft": {"name": "邮件助手", "intro": "按你的要求写，写好直接用", "icon": {"glyph": "邮", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "帮我回一封邮件", "prompt": "按我说的意思写一封回信，语气礼貌、简短，开头称呼对方，结尾不用署名。"}]}},
+        {"id": "translate", "label": "翻译", "sample": "这个周末一起吃饭吗？我请客", "draft": {"name": "翻译助手", "intro": "按你的要求写，写好直接用", "icon": {"glyph": "译", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "帮我翻译成英文", "prompt": "把我给的内容翻译成英文，自然、口语化，只给译文。"}]}},
+        {"id": "own", "label": "自己写", "sample": "", "draft": {"name": "", "intro": "", "icon": {"glyph": "写", "color": "#059669"}, "abilities": [{"action": "ask_model", "example": "", "prompt": ""}]}}
+      ]
+    },
+    {
+      "id": "inbox",
+      "glyph": "收",
+      "color": "#7C3AED",
+      "title": "先存着，回头再安排",
+      "description": "想到一件事，说一句先存着；有空了让秘书一起排进日程",
+      "examples": [
+        {"id": "inbox", "label": "收集箱", "sample": "", "draft": {"name": "收集箱", "intro": "先存着，有空再安排", "icon": {"glyph": "收", "color": "#7C3AED"}, "record": {"fields": [{"label": "内容", "type": "text"}]}, "abilities": [{"action": "add_record", "example": "先记下来：周五前交报销单"}, {"action": "suggest_tasks", "example": "把收集箱整理一下", "prompt": "把这些零散的事整理成可以执行的任务，每条一个简短的标题", "recentDays": 31}], "page": {"show": "records"}}}
+      ]
+    }
+  ],
+  "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"],
+  "limits": {"plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "textValue": 200, "abilities": 3, "when": 60, "example": 30, "prompt": 500, "recentDays": 31, "pool": 100, "poolItem": 200, "pageText": 500, "records": 5000, "backfillDays": 30, "material": 2000, "writeOutput": 800, "suggestions": 10, "suggestionTitle": 20, "durationMin": 5, "durationMax": 480, "recentMaxDays": 31, "recentDefaultDays": 7}
+}

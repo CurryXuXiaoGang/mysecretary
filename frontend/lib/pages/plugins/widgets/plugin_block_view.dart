@@ -46,7 +46,7 @@ class _PluginBlockView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (block) {
       SectionBlock(:final title) => _SectionBlockView(title: title),
-      TextBlock(:final text) => _TextBlockView(text: text),
+      TextBlock(:final text, :final copyable) => _TextBlockView(text: text, copyable: copyable),
       CardListBlock(:final items) =>
         _CardListBlockView(items: items, onAction: onAction, busy: busy),
       ButtonsBlock(:final buttons) =>
@@ -80,8 +80,9 @@ class _SectionBlockView extends StatelessWidget {
 // ——— 文字 ———
 
 class _TextBlockView extends StatelessWidget {
-  const _TextBlockView({required this.text});
+  const _TextBlockView({required this.text, required this.copyable});
   final String text;
+  final bool copyable;
 
   @override
   Widget build(BuildContext context) {
@@ -89,7 +90,13 @@ class _TextBlockView extends StatelessWidget {
       text: text,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Text(text, style: AppText.body.copyWith(color: context.colors.textPrimary)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(text, style: AppText.body.copyWith(color: context.colors.textPrimary)),
+            if (copyable) CopyTextLink(text: text),
+          ],
+        ),
       ),
     );
   }

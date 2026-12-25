@@ -1,10 +1,10 @@
-import { IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsIn, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
-import type { PluginChatCard, PluginPage } from './plugin-output';
 import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
 import type { RECIPE_LIMITS } from './recipes/recipe-package';
-import type { RecipeTemplate } from './recipes/recipe-templates';
+import type { RecipeScene } from './recipes/recipe-preview';
+import type { RecipePurpose } from './recipes/recipe-purposes';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
@@ -82,19 +82,32 @@ export function brokenSummary(id: string, raw: unknown, installed: boolean, lang
   };
 }
 
-/** POST /plugins/mine/preview：和保存后同一个执行器生成的样子 */
+/** POST /plugins/mine/preview：建好以后的样子，按用户会遇到的场合排 */
 export interface RecipePreviewDto {
-  detail: PluginDetailDto;
-  page: PluginPage;
-  dailyCard: PluginChatCard | null;
-  /** "在聊天里可以这样说"：每项本事一行，有例句用例句，没有用"什么时候用" */
-  examples: string[];
+  scenes: RecipeScene[];
 }
 
-/** GET /plugins/builder：能不能建、模板、颜色和上限（上限只在后端定义一处，表单从这里取） */
+/** POST /plugins/mine/try：试写一次。长度在服务里按 RECIPE_LIMITS 查，好给出大白话的原因 */
+export class RecipeTryDto {
+  /** write：帮我写东西；daily：每天给我一条，由 AI 现写（没有材料） */
+  @IsIn(['write', 'daily'])
+  mode!: 'write' | 'daily';
+
+  @IsString()
+  prompt!: string;
+
+  @IsOptional() @IsString()
+  material?: string;
+
+  /** 插件自己的语言，不写就是界面语言：在英文界面编辑中文插件时，试出来的才和真的用起来一样 */
+  @IsOptional() @IsIn(['zh', 'en'])
+  language?: 'zh' | 'en';
+}
+
+/** GET /plugins/builder：能不能建、四类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */
 export interface BuilderInfoDto {
   canCreate: boolean;
-  templates: RecipeTemplate[];
+  purposes: RecipePurpose[];
   colors: readonly string[];
   limits: typeof RECIPE_LIMITS;
 }

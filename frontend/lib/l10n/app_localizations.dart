@@ -2384,11 +2384,743 @@ abstract class AppLocalizations {
   /// **'保存'**
   String get pluginBuilderSave;
 
-  /// No description provided for @pluginBuilderTemplateTitle.
+  /// No description provided for @pluginBuilderSaving.
   ///
   /// In zh, this message translates to:
-  /// **'从哪里开始？'**
-  String get pluginBuilderTemplateTitle;
+  /// **'正在保存…'**
+  String get pluginBuilderSaving;
+
+  /// No description provided for @pluginBuilderPurposeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你想让它帮你做什么？'**
+  String get pluginBuilderPurposeTitle;
+
+  /// No description provided for @pluginBuilderFirstStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 1 步'**
+  String get pluginBuilderFirstStep;
+
+  /// No description provided for @pluginBuilderResultTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'建好以后是这样'**
+  String get pluginBuilderResultTitle;
+
+  /// No description provided for @pluginBuilderMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多设置'**
+  String get pluginBuilderMore;
+
+  /// No description provided for @pluginBuilderPartBasics.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字和图标'**
+  String get pluginBuilderPartBasics;
+
+  /// No description provided for @pluginBuilderPartSaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'要记的'**
+  String get pluginBuilderPartSaves;
+
+  /// No description provided for @pluginBuilderSavesYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'要记东西'**
+  String get pluginBuilderSavesYes;
+
+  /// No description provided for @pluginBuilderSavesNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'不记东西'**
+  String get pluginBuilderSavesNo;
+
+  /// No description provided for @pluginBuilderUsesSaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一项要用到记下的东西'**
+  String get pluginBuilderUsesSaves;
+
+  /// No description provided for @pluginBuilderPartDoes.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书会做什么'**
+  String get pluginBuilderPartDoes;
+
+  /// No description provided for @pluginBuilderDoesSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一条'**
+  String get pluginBuilderDoesSave;
+
+  /// No description provided for @pluginBuilderDoesRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'告诉我最近的'**
+  String get pluginBuilderDoesRecent;
+
+  /// No description provided for @pluginBuilderDoesWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'按我的要求写'**
+  String get pluginBuilderDoesWrite;
+
+  /// No description provided for @pluginBuilderDoesPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理成任务'**
+  String get pluginBuilderDoesPlan;
+
+  /// No description provided for @pluginBuilderAddDoes.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再加一项（最多 {max} 项）'**
+  String pluginBuilderAddDoes(int max);
+
+  /// No description provided for @pluginBuilderWithRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'带上最近 {days} 天记过的'**
+  String pluginBuilderWithRecent(int days);
+
+  /// No description provided for @pluginBuilderSayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'你会怎么说'**
+  String get pluginBuilderSayHint;
+
+  /// No description provided for @pluginBuilderWithStored.
+  ///
+  /// In zh, this message translates to:
+  /// **'带上存着的全部内容'**
+  String get pluginBuilderWithStored;
+
+  /// No description provided for @pluginBuilderPartDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天给我一张'**
+  String get pluginBuilderPartDaily;
+
+  /// No description provided for @pluginBuilderCardNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不给'**
+  String get pluginBuilderCardNone;
+
+  /// No description provided for @pluginBuilderCardSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天和这周的数'**
+  String get pluginBuilderCardSummary;
+
+  /// No description provided for @pluginBuilderCardOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'我写好的一批'**
+  String get pluginBuilderCardOwn;
+
+  /// No description provided for @pluginBuilderCardAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 每天现写'**
+  String get pluginBuilderCardAi;
+
+  /// No description provided for @pluginBuilderPartPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'点开插件看到什么'**
+  String get pluginBuilderPartPage;
+
+  /// No description provided for @pluginBuilderSeeSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'记过的内容'**
+  String get pluginBuilderSeeSaved;
+
+  /// No description provided for @pluginBuilderSeeLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'我写好的内容'**
+  String get pluginBuilderSeeLines;
+
+  /// No description provided for @pluginBuilderSeeText.
+  ///
+  /// In zh, this message translates to:
+  /// **'一段说明'**
+  String get pluginBuilderSeeText;
+
+  /// No description provided for @pluginBuilderSeeIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有简介'**
+  String get pluginBuilderSeeIntro;
+
+  /// No description provided for @pluginBuilderPageTextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'写给自己看的说明'**
+  String get pluginBuilderPageTextHint;
+
+  /// No description provided for @pluginBuilderFix.
+  ///
+  /// In zh, this message translates to:
+  /// **'去改'**
+  String get pluginBuilderFix;
+
+  /// No description provided for @pluginBuilderSceneChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'平时聊天时'**
+  String get pluginBuilderSceneChat;
+
+  /// No description provided for @pluginBuilderSceneStore.
+  ///
+  /// In zh, this message translates to:
+  /// **'想到一件事时'**
+  String get pluginBuilderSceneStore;
+
+  /// No description provided for @pluginBuilderSceneDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天第一次打开聊天时'**
+  String get pluginBuilderSceneDaily;
+
+  /// No description provided for @pluginBuilderSceneDailyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天没看到的话，从明天开始'**
+  String get pluginBuilderSceneDailyNote;
+
+  /// No description provided for @pluginBuilderScenePageLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'想翻以前的记录时'**
+  String get pluginBuilderScenePageLog;
+
+  /// No description provided for @pluginBuilderScenePageInbox.
+  ///
+  /// In zh, this message translates to:
+  /// **'想看还有什么没安排时'**
+  String get pluginBuilderScenePageInbox;
+
+  /// No description provided for @pluginBuilderScenePageLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'想看全部内容时'**
+  String get pluginBuilderScenePageLines;
+
+  /// No description provided for @pluginBuilderScenePageOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'点开插件时'**
+  String get pluginBuilderScenePageOther;
+
+  /// No description provided for @pluginBuilderScenePageNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'点聊天页左上角的按钮，再点\"{name}\"'**
+  String pluginBuilderScenePageNote(String name);
+
+  /// No description provided for @pluginBuilderSceneOrganize.
+  ///
+  /// In zh, this message translates to:
+  /// **'想安排时'**
+  String get pluginBuilderSceneOrganize;
+
+  /// No description provided for @pluginBuilderAlsoAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可以问\"{text}\"'**
+  String pluginBuilderAlsoAsk(String text);
+
+  /// No description provided for @pluginBuilderSayWith.
+  ///
+  /// In zh, this message translates to:
+  /// **'{say}：{material}'**
+  String pluginBuilderSayWith(String say, String material);
+
+  /// No description provided for @pluginBuilderDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'改好了'**
+  String get pluginBuilderDone;
+
+  /// No description provided for @pluginBuilderExamplesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点一个现成的，改改就行'**
+  String get pluginBuilderExamplesHint;
+
+  /// No description provided for @pluginBuilderReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标、颜色、简介已经配好'**
+  String get pluginBuilderReady;
+
+  /// No description provided for @pluginBuilderChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'改'**
+  String get pluginBuilderChange;
+
+  /// No description provided for @pluginBuilderCollapse.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get pluginBuilderCollapse;
+
+  /// No description provided for @pluginBuilderFieldsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次记什么'**
+  String get pluginBuilderFieldsTitle;
+
+  /// No description provided for @pluginBuilderFieldHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：个数'**
+  String get pluginBuilderFieldHint;
+
+  /// No description provided for @pluginBuilderFieldHintText.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：想法'**
+  String get pluginBuilderFieldHintText;
+
+  /// No description provided for @pluginBuilderFieldHintBoolean.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：早起'**
+  String get pluginBuilderFieldHintBoolean;
+
+  /// No description provided for @pluginBuilderFieldHintChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：花在哪'**
+  String get pluginBuilderFieldHintChoice;
+
+  /// No description provided for @pluginBuilderUnitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'单位，可以不写'**
+  String get pluginBuilderUnitHint;
+
+  /// No description provided for @pluginBuilderOptionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'选项，用逗号分开'**
+  String get pluginBuilderOptionsHint;
+
+  /// No description provided for @pluginBuilderAggSum.
+  ///
+  /// In zh, this message translates to:
+  /// **'加起来'**
+  String get pluginBuilderAggSum;
+
+  /// No description provided for @pluginBuilderAggLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'只看最近一次'**
+  String get pluginBuilderAggLatest;
+
+  /// No description provided for @pluginBuilderAddItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再记一项（最多 {max} 项）'**
+  String pluginBuilderAddItem(int max);
+
+  /// No description provided for @pluginBuilderTalkTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你会怎么跟秘书说？'**
+  String get pluginBuilderTalkTitle;
+
+  /// No description provided for @pluginBuilderSaySave.
+  ///
+  /// In zh, this message translates to:
+  /// **'记的时候'**
+  String get pluginBuilderSaySave;
+
+  /// No description provided for @pluginBuilderSayAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'问的时候'**
+  String get pluginBuilderSayAsk;
+
+  /// No description provided for @pluginBuilderTalkHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'替你写好了，改成你平时的说法就行。说类似的话它也听得懂'**
+  String get pluginBuilderTalkHint;
+
+  /// No description provided for @pluginBuilderTalkOld.
+  ///
+  /// In zh, this message translates to:
+  /// **'以前设好的还在用。写一句平时的说法，就改成听这句'**
+  String get pluginBuilderTalkOld;
+
+  /// No description provided for @pluginBuilderSayStore.
+  ///
+  /// In zh, this message translates to:
+  /// **'想到一件事时，说'**
+  String get pluginBuilderSayStore;
+
+  /// No description provided for @pluginBuilderSayPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'想安排时，说'**
+  String get pluginBuilderSayPlan;
+
+  /// No description provided for @pluginBuilderInboxHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'都替你写好了，不想改就直接下一步'**
+  String get pluginBuilderInboxHint;
+
+  /// No description provided for @pluginBuilderGlanceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天要不要看一眼？'**
+  String get pluginBuilderGlanceTitle;
+
+  /// No description provided for @pluginBuilderGlance.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天第一次打开聊天时，告诉我昨天和这周的数'**
+  String get pluginBuilderGlance;
+
+  /// No description provided for @pluginBuilderSourceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天的内容从哪来？'**
+  String get pluginBuilderSourceTitle;
+
+  /// No description provided for @pluginBuilderSourceOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'我自己写好一批'**
+  String get pluginBuilderSourceOwn;
+
+  /// No description provided for @pluginBuilderSourceOwnHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天出一条，出完从头再来。不扣点'**
+  String get pluginBuilderSourceOwnHint;
+
+  /// No description provided for @pluginBuilderSourceAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'让 AI 每天现写'**
+  String get pluginBuilderSourceAi;
+
+  /// No description provided for @pluginBuilderSourceAiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'你说清楚要什么，它每天写一条新的。每天约 1 点'**
+  String get pluginBuilderSourceAiHint;
+
+  /// No description provided for @pluginBuilderLinesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'把内容写进来'**
+  String get pluginBuilderLinesTitle;
+
+  /// No description provided for @pluginBuilderLinesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一条'**
+  String get pluginBuilderLinesHint;
+
+  /// No description provided for @pluginBuilderLinesCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一条。写了 {count} 条，够 {count} 天'**
+  String pluginBuilderLinesCount(int count);
+
+  /// No description provided for @pluginBuilderOrderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'怎么出'**
+  String get pluginBuilderOrderTitle;
+
+  /// No description provided for @pluginBuilderOrderShuffled.
+  ///
+  /// In zh, this message translates to:
+  /// **'打乱'**
+  String get pluginBuilderOrderShuffled;
+
+  /// No description provided for @pluginBuilderRequestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你想让它写什么？'**
+  String get pluginBuilderRequestTitle;
+
+  /// No description provided for @pluginBuilderRequestHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'比如：写一句给上班族打气的话，30 个字以内'**
+  String get pluginBuilderRequestHint;
+
+  /// No description provided for @pluginBuilderRequestDailyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count}/{max}，每天按这个写，不和前几天重复'**
+  String pluginBuilderRequestDailyNote(int count, int max);
+
+  /// No description provided for @pluginBuilderRequestLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的要求'**
+  String get pluginBuilderRequestLabel;
+
+  /// No description provided for @pluginBuilderRequestNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count}/{max}，以后每次都按这个写'**
+  String pluginBuilderRequestNote(int count, int max);
+
+  /// No description provided for @pluginBuilderTryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'先试一次？（可以跳过）'**
+  String get pluginBuilderTryTitle;
+
+  /// No description provided for @pluginBuilderTry.
+  ///
+  /// In zh, this message translates to:
+  /// **'试写一次（约 1 点）'**
+  String get pluginBuilderTry;
+
+  /// No description provided for @pluginBuilderTrying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在写…'**
+  String get pluginBuilderTrying;
+
+  /// No description provided for @pluginBuilderTryAgain.
+  ///
+  /// In zh, this message translates to:
+  /// **'不满意就回上一步改要求，再试一次'**
+  String get pluginBuilderTryAgain;
+
+  /// No description provided for @pluginBuilderTryAgainHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'不满意就改改要求，再试一次'**
+  String get pluginBuilderTryAgainHere;
+
+  /// No description provided for @pluginBuilderMaterialHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'给它一段内容，比如这周做了什么'**
+  String get pluginBuilderMaterialHint;
+
+  /// No description provided for @pluginBuilderCantCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'你还不能新建插件'**
+  String get pluginBuilderCantCreate;
+
+  /// No description provided for @pluginBuilderFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多建 {max} 个插件，先删掉一个再来'**
+  String pluginBuilderFull(int max);
+
+  /// No description provided for @pluginBuilderMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'还差：{items}'**
+  String pluginBuilderMissing(String items);
+
+  /// No description provided for @pluginBuilderNeedName.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下名字'**
+  String get pluginBuilderNeedName;
+
+  /// No description provided for @pluginBuilderNeedGlyph.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标上的字'**
+  String get pluginBuilderNeedGlyph;
+
+  /// No description provided for @pluginBuilderNeedIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句简介'**
+  String get pluginBuilderNeedIntro;
+
+  /// No description provided for @pluginBuilderNeedFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下每次记什么'**
+  String get pluginBuilderNeedFields;
+
+  /// No description provided for @pluginBuilderNeedSaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'选上\"要记东西\"，或者去掉要用到它的几项'**
+  String get pluginBuilderNeedSaves;
+
+  /// No description provided for @pluginBuilderNeedOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'写几个选项'**
+  String get pluginBuilderNeedOptions;
+
+  /// No description provided for @pluginBuilderNeedTalk.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句你会怎么说'**
+  String get pluginBuilderNeedTalk;
+
+  /// No description provided for @pluginBuilderNeedRequest.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句要求'**
+  String get pluginBuilderNeedRequest;
+
+  /// No description provided for @pluginBuilderNeedLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少写一条内容'**
+  String get pluginBuilderNeedLines;
+
+  /// No description provided for @pluginBuilderNeedPageText.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一段说明'**
+  String get pluginBuilderNeedPageText;
+
+  /// No description provided for @pluginBuilderNeedAnything.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少选一样它要做的事'**
+  String get pluginBuilderNeedAnything;
+
+  /// No description provided for @pluginBuilderDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'和别的重名了'**
+  String get pluginBuilderDuplicate;
+
+  /// No description provided for @pluginBuilderTooManyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次最多记 {max} 项'**
+  String pluginBuilderTooManyItems(int max);
+
+  /// No description provided for @pluginBuilderTooManyDoes.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书最多做 {max} 件事'**
+  String pluginBuilderTooManyDoes(int max);
+
+  /// No description provided for @pluginBuilderWhenTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'有一项以前写的\"什么时候用\"太长了，改一下\"你会怎么说\"就好'**
+  String get pluginBuilderWhenTooLong;
+
+  /// No description provided for @pluginBuilderTooFewOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少写两个选项'**
+  String get pluginBuilderTooFewOptions;
+
+  /// No description provided for @pluginBuilderOptionDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'有两个选项一样'**
+  String get pluginBuilderOptionDuplicate;
+
+  /// No description provided for @pluginBuilderOptionLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已经有记录，原来的选项不能删改，只能加'**
+  String get pluginBuilderOptionLocked;
+
+  /// No description provided for @pluginBuilderLineTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 条太长了，最多 {max} 个字'**
+  String pluginBuilderLineTooLong(int n, int max);
+
+  /// No description provided for @pluginBuilderPageNeedsLines.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天那张用你写好的内容时，这里才看得到'**
+  String get pluginBuilderPageNeedsLines;
+
+  /// No description provided for @pluginBuilderAutoIntroLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'说一句，就记下{item}'**
+  String pluginBuilderAutoIntroLog(String item);
+
+  /// No description provided for @pluginBuilderAutoIntroLogEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'说一句，就记下'**
+  String get pluginBuilderAutoIntroLogEmpty;
+
+  /// No description provided for @pluginBuilderAutoIntroDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天给你一条'**
+  String get pluginBuilderAutoIntroDaily;
+
+  /// No description provided for @pluginBuilderAutoIntroDailyAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天由 AI 写一条'**
+  String get pluginBuilderAutoIntroDailyAi;
+
+  /// No description provided for @pluginBuilderAutoIntroWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'按你的要求写，写好直接用'**
+  String get pluginBuilderAutoIntroWrite;
+
+  /// No description provided for @pluginBuilderAutoIntroInbox.
+  ///
+  /// In zh, this message translates to:
+  /// **'先存着，有空再安排'**
+  String get pluginBuilderAutoIntroInbox;
+
+  /// No description provided for @pluginBuilderAutoSayText.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下{item}'**
+  String pluginBuilderAutoSayText(String item);
+
+  /// No description provided for @pluginBuilderAutoSayNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下{item} 10{unit}'**
+  String pluginBuilderAutoSayNumber(String item, String unit);
+
+  /// No description provided for @pluginBuilderAutoSayBoolean.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下，{item}了'**
+  String pluginBuilderAutoSayBoolean(String item);
+
+  /// No description provided for @pluginBuilderAutoSayChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'记一下{item}：{option}'**
+  String pluginBuilderAutoSayChoice(String item, String option);
+
+  /// No description provided for @pluginBuilderAutoAsk.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近{name}怎么样'**
+  String pluginBuilderAutoAsk(String name);
 
   /// No description provided for @pluginBuilderName.
   ///
@@ -2414,47 +3146,17 @@ abstract class AppLocalizations {
   /// **'颜色'**
   String get pluginBuilderColor;
 
-  /// No description provided for @pluginBuilderPreviewLabel.
+  /// No description provided for @pluginBuilderColorN.
   ///
   /// In zh, this message translates to:
-  /// **'做出来的样子'**
-  String get pluginBuilderPreviewLabel;
+  /// **'第 {n} 种颜色'**
+  String pluginBuilderColorN(int n);
 
   /// No description provided for @pluginBuilderTooLong.
   ///
   /// In zh, this message translates to:
   /// **'最多 {max} 个字'**
   String pluginBuilderTooLong(int max);
-
-  /// No description provided for @pluginBuilderRequired.
-  ///
-  /// In zh, this message translates to:
-  /// **'这里要填'**
-  String get pluginBuilderRequired;
-
-  /// No description provided for @pluginBuilderRecordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'要记什么？'**
-  String get pluginBuilderRecordTitle;
-
-  /// No description provided for @pluginBuilderRecordNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'不记'**
-  String get pluginBuilderRecordNone;
-
-  /// No description provided for @pluginBuilderRecordBook.
-  ///
-  /// In zh, this message translates to:
-  /// **'记录本'**
-  String get pluginBuilderRecordBook;
-
-  /// No description provided for @pluginBuilderAddField.
-  ///
-  /// In zh, this message translates to:
-  /// **'＋ 加一个字段（最多 {max} 个）'**
-  String pluginBuilderAddField(int max);
 
   /// No description provided for @pluginBuilderFieldText.
   ///
@@ -2480,234 +3182,11 @@ abstract class AppLocalizations {
   /// **'选项'**
   String get pluginBuilderFieldChoice;
 
-  /// No description provided for @pluginBuilderUnit.
-  ///
-  /// In zh, this message translates to:
-  /// **'单位'**
-  String get pluginBuilderUnit;
-
-  /// No description provided for @pluginBuilderOptions.
-  ///
-  /// In zh, this message translates to:
-  /// **'选项（用逗号分开）'**
-  String get pluginBuilderOptions;
-
-  /// No description provided for @pluginBuilderAbilitiesTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'秘书什么时候用它？'**
-  String get pluginBuilderAbilitiesTitle;
-
-  /// No description provided for @pluginBuilderAbilityAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'做法'**
-  String get pluginBuilderAbilityAction;
-
-  /// No description provided for @pluginBuilderActionAddRecord.
-  ///
-  /// In zh, this message translates to:
-  /// **'记一条'**
-  String get pluginBuilderActionAddRecord;
-
-  /// No description provided for @pluginBuilderActionShowRecent.
-  ///
-  /// In zh, this message translates to:
-  /// **'看最近'**
-  String get pluginBuilderActionShowRecent;
-
-  /// No description provided for @pluginBuilderActionAskModel.
-  ///
-  /// In zh, this message translates to:
-  /// **'让模型写'**
-  String get pluginBuilderActionAskModel;
-
-  /// No description provided for @pluginBuilderActionSuggestTasks.
-  ///
-  /// In zh, this message translates to:
-  /// **'建议任务'**
-  String get pluginBuilderActionSuggestTasks;
-
-  /// No description provided for @pluginBuilderWhen.
-  ///
-  /// In zh, this message translates to:
-  /// **'什么时候用'**
-  String get pluginBuilderWhen;
-
-  /// No description provided for @pluginBuilderExample.
-  ///
-  /// In zh, this message translates to:
-  /// **'你可以这样说（可选）'**
-  String get pluginBuilderExample;
-
-  /// No description provided for @pluginBuilderPrompt.
-  ///
-  /// In zh, this message translates to:
-  /// **'提示词'**
-  String get pluginBuilderPrompt;
-
-  /// No description provided for @pluginBuilderRecentDays.
-  ///
-  /// In zh, this message translates to:
-  /// **'带上最近几天的记录'**
-  String get pluginBuilderRecentDays;
-
-  /// No description provided for @pluginBuilderAddAbility.
-  ///
-  /// In zh, this message translates to:
-  /// **'＋ 再加一项（最多 {max} 项）'**
-  String pluginBuilderAddAbility(int max);
-
-  /// No description provided for @pluginBuilderSayExample.
-  ///
-  /// In zh, this message translates to:
-  /// **'你可以对秘书说：\"{text}\"'**
-  String pluginBuilderSayExample(String text);
-
-  /// No description provided for @pluginBuilderDailyTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'每天出一张卡片吗？'**
-  String get pluginBuilderDailyTitle;
-
-  /// No description provided for @pluginBuilderDailyNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'不出'**
-  String get pluginBuilderDailyNone;
-
-  /// No description provided for @pluginBuilderDailyPool.
-  ///
-  /// In zh, this message translates to:
-  /// **'内容池'**
-  String get pluginBuilderDailyPool;
-
-  /// No description provided for @pluginBuilderDailyModel.
-  ///
-  /// In zh, this message translates to:
-  /// **'模型写'**
-  String get pluginBuilderDailyModel;
-
-  /// No description provided for @pluginBuilderDailySummary.
-  ///
-  /// In zh, this message translates to:
-  /// **'记录本汇总'**
-  String get pluginBuilderDailySummary;
-
-  /// No description provided for @pluginBuilderPoolHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'每行一条'**
-  String get pluginBuilderPoolHint;
-
   /// No description provided for @pluginBuilderPoolOrderSequential.
   ///
   /// In zh, this message translates to:
   /// **'按顺序'**
   String get pluginBuilderPoolOrderSequential;
-
-  /// No description provided for @pluginBuilderPoolOrderRandom.
-  ///
-  /// In zh, this message translates to:
-  /// **'随机'**
-  String get pluginBuilderPoolOrderRandom;
-
-  /// No description provided for @pluginBuilderPageTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件页显示什么？'**
-  String get pluginBuilderPageTitle;
-
-  /// No description provided for @pluginBuilderPageNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'不要插件页'**
-  String get pluginBuilderPageNone;
-
-  /// No description provided for @pluginBuilderPageRecords.
-  ///
-  /// In zh, this message translates to:
-  /// **'最近的记录'**
-  String get pluginBuilderPageRecords;
-
-  /// No description provided for @pluginBuilderPagePool.
-  ///
-  /// In zh, this message translates to:
-  /// **'内容池'**
-  String get pluginBuilderPagePool;
-
-  /// No description provided for @pluginBuilderPageText.
-  ///
-  /// In zh, this message translates to:
-  /// **'一段说明'**
-  String get pluginBuilderPageText;
-
-  /// No description provided for @pluginBuilderModelPlaceholder.
-  ///
-  /// In zh, this message translates to:
-  /// **'（这里是模型按你的提示词写的内容）'**
-  String get pluginBuilderModelPlaceholder;
-
-  /// No description provided for @pluginBuilderPreviewToday.
-  ///
-  /// In zh, this message translates to:
-  /// **'今天 {count} 条'**
-  String pluginBuilderPreviewToday(int count);
-
-  /// No description provided for @pluginBuilderPreviewSumField.
-  ///
-  /// In zh, this message translates to:
-  /// **'{label}今天合计 {today}{unit}，本周 {week}{unit}'**
-  String pluginBuilderPreviewSumField(
-      String label, int today, String unit, int week);
-
-  /// No description provided for @pluginBuilderPreviewStreakField.
-  ///
-  /// In zh, this message translates to:
-  /// **'{label}连续 {days} 天'**
-  String pluginBuilderPreviewStreakField(String label, int days);
-
-  /// No description provided for @pluginBuilderPreviewSampleToday.
-  ///
-  /// In zh, this message translates to:
-  /// **'今天'**
-  String get pluginBuilderPreviewSampleToday;
-
-  /// No description provided for @pluginBuilderPreviewSampleYesterday.
-  ///
-  /// In zh, this message translates to:
-  /// **'昨天'**
-  String get pluginBuilderPreviewSampleYesterday;
-
-  /// No description provided for @pluginBuilderPreviewSampleText.
-  ///
-  /// In zh, this message translates to:
-  /// **'示例'**
-  String get pluginBuilderPreviewSampleText;
-
-  /// No description provided for @pluginBuilderPreviewSampleYes.
-  ///
-  /// In zh, this message translates to:
-  /// **'是'**
-  String get pluginBuilderPreviewSampleYes;
-
-  /// No description provided for @pluginBuilderFieldLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'字段名'**
-  String get pluginBuilderFieldLabel;
-
-  /// No description provided for @pluginBuilderAppendOptionsHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'再加几个选项（用逗号分开）'**
-  String get pluginBuilderAppendOptionsHint;
-
-  /// No description provided for @pluginBuilderAppendOption.
-  ///
-  /// In zh, this message translates to:
-  /// **'加上'**
-  String get pluginBuilderAppendOption;
 
   /// No description provided for @pluginBuilderTooManyOptions.
   ///
@@ -2721,53 +3200,11 @@ abstract class AppLocalizations {
   /// **'每个选项最多 {max} 个字'**
   String pluginBuilderOptionTooLong(int max);
 
-  /// No description provided for @pluginBuilderRecentDaysTooMany.
-  ///
-  /// In zh, this message translates to:
-  /// **'最多 {max} 天'**
-  String pluginBuilderRecentDaysTooMany(int max);
-
   /// No description provided for @pluginBuilderTooManyPool.
   ///
   /// In zh, this message translates to:
   /// **'最多 {max} 条'**
   String pluginBuilderTooManyPool(int max);
-
-  /// No description provided for @pluginBuilderPoolItemTooLong.
-  ///
-  /// In zh, this message translates to:
-  /// **'每条最多 {max} 个字'**
-  String pluginBuilderPoolItemTooLong(int max);
-
-  /// No description provided for @pluginBuilderTabDetail.
-  ///
-  /// In zh, this message translates to:
-  /// **'详情页'**
-  String get pluginBuilderTabDetail;
-
-  /// No description provided for @pluginBuilderTabPage.
-  ///
-  /// In zh, this message translates to:
-  /// **'插件页'**
-  String get pluginBuilderTabPage;
-
-  /// No description provided for @pluginBuilderTabDaily.
-  ///
-  /// In zh, this message translates to:
-  /// **'每日卡片'**
-  String get pluginBuilderTabDaily;
-
-  /// No description provided for @pluginBuilderTabChat.
-  ///
-  /// In zh, this message translates to:
-  /// **'聊天里'**
-  String get pluginBuilderTabChat;
-
-  /// No description provided for @pluginBuilderNoDailyCard.
-  ///
-  /// In zh, this message translates to:
-  /// **'这个插件不出每日卡片'**
-  String get pluginBuilderNoDailyCard;
 }
 
 class _AppLocalizationsDelegate

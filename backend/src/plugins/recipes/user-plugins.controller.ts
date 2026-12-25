@@ -1,6 +1,6 @@
 import {
-  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException,
-  NotFoundException, Param, Post, Put,
+  BadGatewayException, BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException,
+  HttpStatus, NotFoundException, Param, Post, Put,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -8,14 +8,21 @@ import { User } from '../../users/entities/user.entity';
 import { currentLanguage } from '../../i18n/language-context';
 import { t } from '../../i18n/messages';
 import { toHttpException } from '../plugin-errors';
-import type { RecipePreviewDto } from '../plugins.dto';
-import { RecipeForbiddenError, RecipeInvalidError, UserPluginsService } from './user-plugins.service';
+import { RecipeTryDto, type RecipePreviewDto } from '../plugins.dto';
+import {
+  RecipeForbiddenError, RecipeInvalidError, RecipeNoCreditsError, RecipeTryFailedError, UserPluginsService,
+} from './user-plugins.service';
 
 // 不在白名单 403；插件包不合格 400（message 是第一条原因，issues 是全部，App 直接显示 message）；
+// 试写时点数不够 402（code 和聊天一样）、没写出来 502；
 // 找不到 404 等其他插件错误交给 toHttpException（不认识的错误它会原样抛出）
 function toRecipeHttpException(err: unknown): HttpException {
   if (err instanceof RecipeForbiddenError) return new ForbiddenException({ message: t('recipe.forbidden') });
   if (err instanceof RecipeInvalidError) return new BadRequestException({ message: err.issues[0]?.reason, issues: err.issues });
+  if (err instanceof RecipeNoCreditsError) {
+    return new HttpException({ message: t('recipe.noCredits'), code: 'INSUFFICIENT_CREDITS' }, HttpStatus.PAYMENT_REQUIRED);
+  }
+  if (err instanceof RecipeTryFailedError) return new BadGatewayException({ message: t('recipe.tryFailed') });
   return toHttpException(err);
 }
 
@@ -28,10 +35,21 @@ export class UserPluginsController {
 
   @Post('preview')
   @HttpCode(200)
-  @ApiOperation({ summary: '按草稿生成详情页、插件页、每日卡片和聊天例句（不调模型、不扣点、不写库）' })
+  @ApiOperation({ summary: '按草稿生成建好以后的样子，按用户会遇到的场合排（不调模型、不扣点、不写库）' })
   async preview(@CurrentUser() user: User, @Body() body: unknown): Promise<RecipePreviewDto> {
     try {
       return await this.userPlugins.preview(user, body, currentLanguage());
+    } catch (err) {
+      throw toRecipeHttpException(err);
+    }
+  }
+
+  @Post('try')
+  @HttpCode(200)
+  @ApiOperation({ summary: '按写给 AI 的要求试写一次：调一次模型、按输出扣点，不保存；点数不够 402，没写出来 502（不扣点）' })
+  async tryWrite(@CurrentUser() user: User, @Body() body: RecipeTryDto): Promise<{ text: string }> {
+    try {
+      return await this.userPlugins.tryWrite(user, body, currentLanguage());
     } catch (err) {
       throw toRecipeHttpException(err);
     }

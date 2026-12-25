@@ -90,6 +90,34 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
   });
 
   // ----------------------------------------------------------------
+  // 规格 plugin/recipes「秘书的本事」：拿走几条
+  // ----------------------------------------------------------------
+
+  describe('removeMany()', () => {
+    const fields = [{ key: 'f1', label: '内容', type: 'text' as const }];
+    const texts = (records: Array<{ data: Record<string, unknown> }>) => records.map(r => r.data.f1);
+
+    it('按给的顺序拿走，返回拿走的原文；重复的编号只算一次', async () => {
+      const book = service.bookFor('6', 'u-inbox001');
+      const a = await book.add('2026-12-23', { f1: '周五前交报销单' }, fields, 'zh');
+      const b = await book.add('2026-12-24', { f1: '给妈妈买生日礼物' }, fields, 'zh');
+      const c = await book.add('2026-12-24', { f1: '约牙医' }, fields, 'zh');
+      expect(texts(await book.removeMany([b.id, a.id, b.id]))).toEqual(['给妈妈买生日礼物', '周五前交报销单']);
+      expect((await book.recent('2026-12-01', 50)).map(r => r.id)).toEqual([c.id]);
+    });
+
+    it('Scenario 别人的编号拿不走：别的用户、别的插件的记录都还在；不是数字的编号当作没有', async () => {
+      const mine = service.bookFor('6', 'u-inbox001');
+      const otherUser = service.bookFor('7', 'u-inbox001');
+      const otherPlugin = service.bookFor('6', 'u-inbox002');
+      const x = await otherUser.add('2026-12-24', { f1: '别人的' }, fields, 'zh');
+      const y = await otherPlugin.add('2026-12-24', { f1: '别的插件的' }, fields, 'zh');
+      expect(await mine.removeMany([x.id, y.id, 'abc', '99999999999999999999999'])).toEqual([]);
+      expect([await otherUser.count(), await otherPlugin.count()]).toEqual([1, 1]);
+    });
+  });
+
+  // ----------------------------------------------------------------
   // 规格 plugin/storage「每日内容缓存」
   // ----------------------------------------------------------------
 
@@ -114,6 +142,34 @@ describe.skipIf(!ds)('RecipeRecordsService', () => {
       expect(await book.dailyContent(day, hash2)).toBe('下午用新提示词写的内容');
       // 旧 hash 再也取不到
       expect(await book.dailyContent(day, hash1)).toBeNull();
+    });
+
+    it('自己写好的内容：记住出到第几轮第几条；取的是不晚于这一天的最近一次；AI 写的不算', async () => {
+      const book = service.bookFor('8', 'u-daily003');
+      const hash = 'd'.repeat(64);
+      expect(await book.lastPoolContent('2026-12-24')).toBeNull();
+      const first = { day: '2026-12-22', round: 0, pos: 0, settingsHash: hash, body: '第一条' };
+      await book.savePoolContent(first);
+      await book.saveDailyContent('2026-12-23', hash, 'AI 写的');
+      expect(await book.lastPoolContent('2026-12-24')).toEqual(first);
+      expect(await book.lastPoolContent('2026-12-21')).toBeNull();
+
+      // 同一天再存是更新；这一天改成 AI 写之后就不再算"出过一条"
+      const second = { ...first, day: '2026-12-24', round: 1, pos: 2, body: '第三条' };
+      await book.savePoolContent({ ...second, pos: 1 });
+      await book.savePoolContent(second);
+      expect(await book.lastPoolContent('2026-12-24')).toEqual(second);
+      await book.saveDailyContent('2026-12-24', hash, 'AI 写的');
+      expect(await book.lastPoolContent('2026-12-24')).toEqual(first);
+    });
+
+    it('前几天写过的内容：按范围取，新的在前；没写出来的那天不算', async () => {
+      const book = service.bookFor('9', 'u-daily004');
+      const hash = 'e'.repeat(64);
+      for (const [day, body] of [['2026-12-16', '太早的'], ['2026-12-17', '甲'], ['2026-12-20', ''], ['2026-12-23', '乙'], ['2026-12-24', '今天的']]) {
+        await book.saveDailyContent(day, hash, body);
+      }
+      expect(await book.dailyTexts('2026-12-17', '2026-12-24')).toEqual([{ day: '2026-12-23', text: '乙' }, { day: '2026-12-17', text: '甲' }]);
     });
 
     it('body 是空串时也能存取（写失败的占位符）', async () => {

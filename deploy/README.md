@@ -76,6 +76,7 @@ deploy/deploy.sh all
 | `2026-12-22-test-account.sql` | `users` 加 `is_test` 列（默认 false）和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-23-task-plan.sql` | 给 `tasks` 表加四列：`plan_id varchar(40) NULL`、`plan_start_stage smallint NULL`、`plan_started_on date NULL`、`plan_practice varchar(40) NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-24-user-plugins.sql` | 新建 `user_plugins`（主键 `id`，索引 `user_id`）、`plugin_records`（主键 `id`，索引 `(user_id, plugin_id, day DESC, id DESC)`）、`plugin_daily_content`（主键 `(user_id, plugin_id, day)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-25-plugin-daily-pool.sql` | 给 `plugin_daily_content` 加两列：`pool_pos integer NULL`、`pool_round integer NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
@@ -502,7 +503,7 @@ deploy/restart.sh
 
 ## 自建插件（可选，白名单）
 
-白名单里的用户可以在 App 里新建、编辑、预览自建插件；不在白名单的人看不到"新建插件"入口。已经建好的插件不看白名单：照常可用，也可以删除。配置项是 `user_plugins.allowed_user_ids`（编号数组，或 `["*"]` 表示所有人）；不配就谁都不能新建，等于功能关闭。先只填自己的 user_id 验证全流程。测试账户不用写进名单：`test_account.owner_user_ids` 里有人在名单里，测试账户就能新建；它建的插件每天 04:00 随测试数据一起清掉。
+白名单里的用户可以在 App 里新建、编辑、预览、试写自建插件；不在白名单的人看不到"新建插件"入口。已经建好的插件不看白名单：照常可用，也可以删除。配置项是 `user_plugins.allowed_user_ids`（编号数组，或 `["*"]` 表示所有人）；不配就谁都不能新建，等于功能关闭。先只填自己的 user_id 验证全流程。测试账户不用写进名单：`test_account.owner_user_ids` 里有人在名单里，测试账户就能新建；它建的插件每天 04:00 随测试数据一起清掉。
 
 1. **合并后确认迁移已执行**：流水线会先执行 `2026-12-24-user-plugins.sql`，日志里能看到这个文件名。
 2. **查自己的用户编号**：同「测试账户」一节第 2 步。
