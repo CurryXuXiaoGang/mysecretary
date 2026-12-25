@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../avatar';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
-import { cardCopy } from '../plugins/Blocks';
+import { PluginCard } from '../plugins/PluginCard';
 import { shouldSend } from '../shouldSend';
 import { Context, Message, User } from '../types';
 import { useChat } from './store';
@@ -28,21 +28,8 @@ function Bubble({ message, user }: { message: Message; user?: User }) {
       {message.role !== 1 && <Avatar kind="assistant" id={user?.assistantAvatar} size={32} />}
       <div className="bubble copyable">
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
-        {message.role === 1 ? message.content : <MessageText text={message.content} />}
-        {/* 插件卡片本批只读 */}
-        {message.pluginCards?.map(({ pluginId, pluginName, card }, n) => (
-          <div key={`${pluginId}-${n}`} className="card">
-            <b>{card.title ?? pluginName}</b>
-            {card.blocks.map((b, i) => b.type === 'card_list'
-              ? b.items?.map((item, j) => (
-                <div key={`${i}-${j}`} className="copyable">
-                  {item.title} <span className="weak">{[item.body, item.meta].filter(Boolean).join(' · ')}</span>
-                  {cardCopy(item) && <CopyButton text={cardCopy(item)} />}
-                </div>
-              ))
-              : <div key={i} className="copyable">{b.text}{b.text && <CopyButton text={b.text} />}</div>)}
-          </div>
-        ))}
+        {message.content && (message.role === 1 ? message.content : <MessageText text={message.content} />)}
+        {message.pluginCards?.map((record, i) => <PluginCard key={i} record={record} daily={message.isDailyCard} />)}
         <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{when}</span>
         {message.content && <CopyButton text={message.content} />}
       </div>

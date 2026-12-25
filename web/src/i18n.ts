@@ -63,7 +63,7 @@ const zh = {
   pluginDisconnectConfirm: '断开后秘书不能再读写你在{service}里的内容，已经存进去的不会被删除。要彻底取消授权，请到{service}里操作。',
   pluginDeleteConfirm: '删除后，这个插件和它记下的内容都会删除', pluginEditOnPhone: '要修改请用手机 App',
   pluginNeedsFixHint: '这个插件的内容读不出来，请在手机 App 里修改，或者删除它', linkOpenFailed: '打不开这个链接',
-  viewOriginal: '查看原文', search: '搜索',
+  viewOriginal: '查看原文', search: '搜索', pluginDailyCardLabel: '每日卡片', pluginOpenPlugin: '打开插件',
   connectDenied: '你在{service}里取消了授权', connectUnavailable: '{service}暂时连不上，请稍后再试',
   connectSetupFailed: '在{service}里准备笔记表失败，请稍后重试', connectExpired: '链接已失效，请重新连接',
 };
@@ -144,7 +144,7 @@ const en: Record<Key, string> = {
   pluginDisconnectConfirm: 'After disconnecting, the assistant can no longer read or write in your {service}. Content already saved there will not be deleted. To revoke access completely, do it in {service}.',
   pluginDeleteConfirm: 'Deleting removes this plugin and everything it recorded.', pluginEditOnPhone: 'Use the mobile app to edit it',
   pluginNeedsFixHint: "This plugin can't be read. Fix it in the mobile app, or delete it", linkOpenFailed: "Couldn't open this link",
-  viewOriginal: 'View original', search: 'Search',
+  viewOriginal: 'View original', search: 'Search', pluginDailyCardLabel: 'Daily card', pluginOpenPlugin: 'Open plugin',
   connectDenied: 'You cancelled authorization in {service}',
   connectUnavailable: '{service} is temporarily unavailable. Please try again later',
   connectSetupFailed: "Couldn't set things up in {service}. Please try again later",

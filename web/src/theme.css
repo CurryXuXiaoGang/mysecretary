@@ -73,13 +73,13 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 @media (hover:hover){
   .copybox:not(.on,.always){opacity:0;pointer-events:none}
   .copyable:hover:not(:has(.copyable:hover))>.copybox,.copyable:hover>.row>.copybox,.copybox:has(:focus-visible){opacity:1;pointer-events:auto}
-  /* 气泡和卡片条目的按钮浮在气泡外侧，不占位；留白用 padding，鼠标移过去时悬停不中断 */
-  .bubble,.card .copyable{position:relative}
-  .bubble>.copybox,.card .copyable>.copybox:not(.always){position:absolute;left:100%;flex-direction:column;gap:0;white-space:nowrap}
+  /* 气泡，和插件卡片里文字、提示条的按钮，浮在气泡外侧，不占位；留白用 padding，鼠标移过去时悬停不中断 */
+  .bubble,.plugincard>.copyable{position:relative}
+  .bubble>.copybox,.plugincard>.copyable>.copybox:not(.always){position:absolute;left:100%;flex-direction:column;gap:0;white-space:nowrap}
   .bubble>.copybox{bottom:0;padding-left:4px}
   .me .bubble>.copybox{left:auto;right:100%;padding:0 4px 0 0}
   .me .bubble>.copybox,.me .bubble>.copybox>.copy{color:var(--text2)}
-  .card .copyable>.copybox:not(.always){top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
+  .plugincard>.copyable>.copybox:not(.always){top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
   /* 卡片最下面只有「复制」时浮在角上，不为它空出一行 */
   .foot>.copybox:only-child{position:absolute;right:12px;bottom:10px;background:var(--card)}
 }
@@ -120,6 +120,12 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .notice.warning{border-color:var(--warning);background:var(--warning-soft)}
 .empty{padding:16px 0;text-align:center}
 .copybox.always{flex-direction:row-reverse;justify-content:flex-end}.always .copy{padding:8px 0;color:var(--primary);font-size:13px;font-weight:600}
+/* 聊天里的插件卡片：条目用底色分开，不再套一层边框，和手机一样 */
+.plugincard{display:flex;flex-direction:column;gap:8px}
+.plugincard>.row,.plugincard>a{font-size:13px;font-weight:600}.plugincard>.row{flex-wrap:wrap;gap:4px 6px;color:var(--text2)}
+.plugincard>a{align-self:flex-start;padding:4px 0}.tag.daily{background:var(--primary-soft);color:var(--primary)}
+.plugincard .cards>.card{padding:10px;border:0;border-radius:8px;background:var(--subtle)}
+.plugincard .foot>.tag{background:var(--card)}.plugincard .foot>.copybox:only-child{background:var(--subtle)}
 /* 插件自己的页面 */
 .page .bar>a:last-child{flex:none;font-size:13px}
 .blocks{display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}

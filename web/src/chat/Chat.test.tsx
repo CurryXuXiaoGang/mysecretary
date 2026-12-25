@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { setLang, t } from '../i18n';
+import { PluginBlock, PluginCardRecord } from '../plugins/types';
 import { shouldSend } from '../shouldSend';
 import { Message, User } from '../types';
 import { Chat, MessageText } from './Chat';
@@ -27,8 +29,9 @@ describe('聊天界面', () => {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   const msg = (n: number, extra: Partial<Message> = {}): Message =>
     ({ id: `s${n}`, role: 2, content: `m${n}`, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(), ...extra });
-  const user = { morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
+  const user = { id: 'u1', morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
   let history: Message[];
+  let dailyCards: PluginCardRecord[];
   let balance: number;
   let push: (event: object) => void;
   let end: () => void;
@@ -41,10 +44,12 @@ describe('聊天界面', () => {
     localStorage.clear();
     setLang('zh', false);
     history = [msg(1)];
+    dailyCards = [];
     balance = 10;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
+      if (url === '/api/plugins/daily-cards') return json(dailyCards);
       if (init.method === 'POST') {
         return new Response(new ReadableStream({
           start(c) {
@@ -67,7 +72,7 @@ describe('聊天界面', () => {
     return <Chat hint="说点什么" />;
   }
   const show = async () => {
-    const view = render(<ChatProvider><Page /></ChatProvider>);
+    const view = render(<MemoryRouter><ChatProvider><Page /></ChatProvider></MemoryRouter>);
     await screen.findByText(history[history.length - 1].content);
     return view;
   };
@@ -114,21 +119,58 @@ describe('聊天界面', () => {
     expect(screen.getByText(t('noCreditsBanner'))).toBeTruthy();
   });
 
-  it('插件卡片只读显示', async () => {
-    history = [msg(1, { pluginCards: [{ pluginId: 'p', pluginName: '插件', card: { blocks: [{ type: 'text', text: '卡片内容' }] } }] })];
+  const link = (name: string) => screen.getByRole('link', { name });
+  const card = (blocks: PluginBlock[], extra: Partial<PluginCardRecord> = {}): PluginCardRecord =>
+    ({ pluginId: 'ai-news', pluginName: '每日AI新闻', card: { title: '今日 AI 新闻', blocks }, ...extra });
+  const news = card([{ type: 'card_list', items: [
+    { title: '新模型发布', body: '长任务更稳', meta: '官方博客', link: { url: 'https://example.com/a' } },
+    { title: '怎么评估智能体', body: '有能照着做的清单', meta: '某技术周刊' },
+  ] }]);
+
+  it('插件卡片在文字下方：插件名、每条新闻的标题、理由和来源，最后是「打开插件」', async () => {
+    history = [msg(1, { content: '今天有两条值得看', pluginCards: [news] })];
     await show();
-    expect(screen.getByText('插件')).toBeTruthy();
-    expect(screen.getByText('卡片内容')).toBeTruthy();
-    // 除发送外只有复制
-    expect(screen.getAllByRole('button').map((b) => b.textContent).filter((x) => x !== t('copy'))).toEqual([t('send')]);
+    const order = ['今天有两条值得看', '每日AI新闻', '新模型发布', '长任务更稳', '官方博客', '查看原文', '怎么评估智能体', '有能照着做的清单', '某技术周刊', '打开插件']
+      .map((x) => screen.getByText(x));
+    order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    expect(link('查看原文').getAttribute('href')).toBe('https://example.com/a');
+    expect(link('查看原文').getAttribute('target')).toBe('_blank');
+    expect(link('查看原文').getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link('打开插件').getAttribute('href')).toBe('/plugin/ai-news');
+    // 卡片自己的标题不显示，和手机一样；不是每日卡片就没有标签
+    expect(screen.queryByText('今日 AI 新闻')).toBeNull();
+    expect(screen.queryByText('每日卡片')).toBeNull();
   });
 
-  it('插件卡片条目同时显示正文和来源', async () => {
-    const card = { blocks: [{ type: 'card_list', items: [{ title: '标题', body: '正文', meta: '来源' }] }] };
-    history = [msg(1, { pluginCards: [{ pluginId: 'p', pluginName: '插件', card }] })];
-    const { container } = await show();
-    expect(container.querySelector('.card')?.textContent).toContain('正文');
-    expect(container.querySelector('.card')?.textContent).toContain('来源');
+  it('插件卡片只能看：带动作的不是按钮，能点的只有「打开插件」', async () => {
+    history = [msg(1, { pluginCards: [card([
+      { type: 'text', text: '卡片内容' }, { type: 'card_list', items: [{ title: '一条记录', action: { id: 'pick_record' } }] }, { type: 'notice', tone: 'info', text: '提示' },
+    ])] })];
+    await show();
+    for (const text of ['每日AI新闻', '卡片内容', '一条记录', '提示']) expect(screen.getByText(text)).toBeTruthy();
+    // 除发送外只有复制
+    expect(screen.getAllByRole('button').map((b) => b.textContent).filter((x) => x !== t('copy'))).toEqual([t('send')]);
+    expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['打开插件']);
+  });
+
+  it('插件编号里的特殊字符不会打开别的地址', async () => {
+    history = [msg(1, { pluginCards: [card([], { pluginId: '../a?b' })] })];
+    await show();
+    expect(link('打开插件').getAttribute('href')).toBe('/plugin/..%2Fa%3Fb');
+  });
+
+  it('只有卡片、没有文字的消息：气泡里不留空行', async () => {
+    history = [msg(1, { content: '', pluginCards: [news] }), msg(2)];
+    await show();
+    expect(screen.getByText('每日AI新闻').closest('.bubble')!.textContent).toMatch(/^每日AI新闻/);
+  });
+
+  it('每日卡片：带标签和插件名，没有空行，也不能整条复制', async () => {
+    dailyCards = [card([{ type: 'card_list', items: [{ meta: '没有可复制的内容' }] }])];
+    await show();
+    const bubble = (await screen.findByText('每日卡片')).closest('.bubble') as HTMLElement;
+    expect(bubble.textContent).toMatch(/^每日AI新闻每日卡片没有可复制的内容打开插件/);
+    expect(bubble.querySelector('button')).toBeNull();
   });
 
   // jsdom 不排版：每条消息高 100，流式气泡另按文字长度增高，可视区高 500
@@ -206,8 +248,7 @@ describe('聊天界面', () => {
   });
 
   it('同一插件两张卡片不报重复 key', async () => {
-    const card = (text: string) => ({ pluginId: 'p', pluginName: '插件', card: { blocks: [{ type: 'text', text }] } });
-    history = [msg(1, { pluginCards: [card('甲'), card('乙')] })];
+    history = [msg(1, { pluginCards: ['甲', '乙'].map((text) => card([{ type: 'text', text }])) })];
     const errors = vi.spyOn(console, 'error');
     await show();
     expect(screen.getByText('乙')).toBeTruthy();

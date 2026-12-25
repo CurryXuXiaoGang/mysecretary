@@ -1,7 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
 import { api, ApiError, authFetch, tokenSubject } from '../api';
 import { t } from '../i18n';
+import { markShown, shownToday } from '../plugins/daily';
+import { PluginCardRecord } from '../plugins/types';
 import { Context, Message, Task, User } from '../types';
+import { useMounted } from '../useMounted';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
 import { readSse } from './sse';
@@ -27,6 +30,10 @@ function useChatState(onReset: () => void) {
   const loading = useRef(false);
   const opening = useRef<Promise<void> | null>(null);
   const greetedSlot = useRef('');
+  const mounted = useMounted();
+  const lastReply = useRef<Promise<void>>(undefined); // 最近一次回复，到结束后的记录也重读完为止
+  const resets = useRef(0); // 清空过几次测试数据
+  const fetchingDaily = useRef(false); // 从去取每日卡片，到放进列表或不要了
 
   const update = useCallback((next: Message[]) => {
     list.current = next;
@@ -45,15 +52,7 @@ function useChatState(onReset: () => void) {
   const loadQuota = useCallback(
     () => api<{ balance: number }>('/billing/quota').then((q) => setNoCredits(q.balance <= 0), () => {}), []);
 
-  const greet = useCallback(async (user: User) => {
-    const before = sent.current;
-    void loadQuota();
-    if (!busy.current) setError('');
-    try {
-      await loadLatest();
-    } catch (e) {
-      return setError((e as Error).message);
-    }
+  const greet = useCallback(async (user: User, before: number) => {
     // 用户已经开口了就不再问候
     // 账户已经换掉时也停下：这份问候不会显示，不能占掉它当天的记录
     const talking = () => busy.current || sent.current !== before || (tokenSubject() ?? user.id) !== user.id;
@@ -73,12 +72,42 @@ function useChatState(onReset: () => void) {
     }
     greetedSlot.current = slot;
     append(local(2, text, { isProactiveGreeting: true }));
-  }, [loadLatest, loadQuota, append]);
+  }, [append]);
+
+  const showDailyCards = useCallback(async (userId: string) => {
+    const before = resets.current;
+    // 页面还在、账户没换、测试数据没清空，今天也还没显示过（可能是另一个标签页显示的）
+    const due = () => mounted.current && (tokenSubject() ?? userId) === userId && resets.current === before && !shownToday(userId, new Date());
+    if (fetchingDaily.current || !due()) return;
+    fetchingDaily.current = true;
+    // 没取到不提示，也不算显示过，下次打开主页再取
+    const cards = await api<PluginCardRecord[]>('/plugins/daily-cards').catch(() => []);
+    // 正在回复就等它结束，不插在问题和回答中间；等的时候又问了一句，就接着等
+    let waited: Promise<void> | undefined;
+    while (waited !== lastReply.current) await (waited = lastReply.current);
+    fetchingDaily.current = false;
+    if (!cards.length || !due()) return;
+    update([...list.current, ...cards.map((card) => local(2, '', { isDailyCard: true, pluginCards: [card] }))]);
+    markShown(userId, new Date());
+  }, [mounted, update]);
+
+  const enter = useCallback(async (user: User) => {
+    const before = sent.current;
+    void loadQuota();
+    if (!busy.current) setError('');
+    try {
+      await loadLatest();
+    } catch (e) {
+      return setError((e as Error).message);
+    }
+    await greet(user, before);
+    void showDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
+  }, [loadLatest, loadQuota, greet, showDailyCards]);
 
   const open = useCallback((user: User) => {
-    opening.current ??= greet(user).finally(() => { opening.current = null; });
+    opening.current ??= enter(user).finally(() => { opening.current = null; });
     return opening.current;
-  }, [greet]);
+  }, [enter]);
 
   // 返回是否真的补进了更早的消息
   const loadOlder = useCallback(async () => {
@@ -103,6 +132,8 @@ function useChatState(onReset: () => void) {
   const send = useCallback(async (content: string, context?: Context) => {
     if (busy.current) return;
     busy.current = true;
+    let over = () => {};
+    lastReply.current = new Promise((resolve) => { over = resolve; });
     sent.current++;
     append(local(1, content));
     setStreaming(true);
@@ -135,6 +166,7 @@ function useChatState(onReset: () => void) {
     // 工具执行过数据就已经删了，回复没正常结束也一样
     if (reset) {
       // 清空前的记录和草稿整段丢掉，下面按服务端现有的重读
+      resets.current++;
       loaded.current = false;
       update([]);
       setHasMore(false);
@@ -148,6 +180,7 @@ function useChatState(onReset: () => void) {
     setReplies((n) => n + 1);
     void loadQuota();
     if (finished || reset) await loadLatest().catch((e: Error) => setError(e.message));
+    over(); // 重读完才算：只带卡片、没有文字的回答，这时才进列表
   }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send };

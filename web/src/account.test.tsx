@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
+import { tokens, tokenSubject } from './api';
 import { setLang } from './i18n';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -185,6 +185,15 @@ describe('复制', () => {
     // 三个：两张有内容的卡片和提示条
     expect(screen.getAllByRole('button', { name: '复制' })).toHaveLength(3);
   });
+  it('插件写好的周报：「复制」不随悬停隐藏，复制的是整份', async () => {
+    const report = `本周完成\n${'· 登录和注册\n'.repeat(100)}下周计划`;
+    history = [message('s1', 2, '写好了', { pluginCards: [card('u-7', [{ type: 'text', text: report, copyable: true }])] })];
+    await openChat();
+    const copy = copyIn(screen.getByText(/本周完成/).closest('.copyable')!);
+    expect(copy.closest('.copybox')!.classList.contains('always')).toBe(true);
+    await click(copy);
+    expect(writeText).toHaveBeenLastCalledWith(report);
+  });
   it('备注复制整段原文；没有备注不显示备注区', async () => {
     await open('/task/7');
     const section = screen.getByText('备注').closest('.copyable')!;
@@ -194,5 +203,53 @@ describe('复制', () => {
     notes = null;
     await open('/task/7');
     expect(screen.queryByText('备注')).toBeNull();
+  });
+});
+
+describe('聊天里的插件卡片和每日卡片', () => {
+  const plugin = {
+    id: 'ai-news', name: '每日AI新闻', intro: '', icon: { glyph: '智', color: '#3B82F6' }, needsAccount: false, hasDailyCard: true, installed: true,
+    serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false, description: '', dataLocation: '', willDo: [], cannotDo: [],
+  };
+  // 插件接口：没安装时页面返回 403
+  const shelf = (installed: boolean) => (url: string) => {
+    if (url === '/api/plugins/ai-news') return Promise.resolve(json({ ...plugin, installed }));
+    if (url !== '/api/plugins/ai-news/page') return undefined;
+    return Promise.resolve(installed ? json({ title: '今日 AI 新闻', blocks: [] }) : json({ message: '请先安装这个插件' }, 403));
+  };
+  beforeEach(() => { history = [message('s1', 2, '看下面', { pluginCards: [card('ai-news', [{ type: 'text', text: '新模型发布' }])] })]; });
+
+  it('「打开插件」进插件自己的页面，返回还是聊天', async () => {
+    intercept = shelf(true);
+    await openChat();
+    await click(link('打开插件'));
+    expect(path()).toBe('/plugin/ai-news');
+    expect(screen.getByRole('heading', { name: '今日 AI 新闻' })).toBeTruthy();
+    await click(button('返回'));
+    expect(screen.getByText('新模型发布')).toBeTruthy();
+  });
+  it('插件已经卸载：卡片还在，「打开插件」到它的详情页', async () => {
+    intercept = shelf(false);
+    await openChat();
+    expect(screen.getByText('新模型发布')).toBeTruthy();
+    await click(link('打开插件'));
+    expect(path()).toBe('/plugins/ai-news');
+    expect(button('安装')).toBeTruthy();
+  });
+  it('看过自己的每日卡片后切到测试账户：换成测试账户的；切回来，当天不再显示', async () => {
+    intercept = (url) => {
+      const id = tokenSubject()!;
+      if (url === '/api/users/me') return Promise.resolve(json({ ...user, id, canUseTestAccount: id === 'u1', isTestAccount: id === 't1' }));
+      if (url === '/api/test-account/switch') return Promise.resolve(json({ accessToken: jwt('t1'), refreshToken: 'tr' }));
+      return url === '/api/plugins/daily-cards' ? Promise.resolve(json([card(`${id} 的插件`, [])])) : undefined;
+    };
+    const shown = () => screen.queryAllByText('每日卡片').map((x) => x.parentElement!.textContent);
+    await openChat();
+    expect(shown()).toEqual(['u1 的插件每日卡片']);
+    await click(link('阿明'));
+    await click(button('切换到测试账户'));
+    expect(shown()).toEqual(['t1 的插件每日卡片']);
+    await click(button('切回我的账户'));
+    expect(shown()).toEqual([]);
   });
 });
