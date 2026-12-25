@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../avatar';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
@@ -59,6 +59,17 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
     return () => observer.disconnect();
   }, []);
   const height = useRef(0); // 消息区当前高度
+  // 每日卡片等用户看得到聊天才放出来。去了别的页面、切到别的浏览器标签页都算看不到
+  const { setVisible } = chat;
+  useEffect(() => {
+    const tell = () => setVisible(document.visibilityState === 'visible');
+    tell();
+    document.addEventListener('visibilitychange', tell);
+    return () => {
+      document.removeEventListener('visibilitychange', tell);
+      setVisible(false);
+    };
+  }, [setVisible]);
   const firstId = chat.messages[0]?.id;
   const lastId = chat.messages[chat.messages.length - 1]?.id;
 

@@ -1,14 +1,15 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
 import { api, ApiError, authFetch, tokenSubject } from '../api';
+import { todayKey } from '../calendar/model';
 import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
 import { Context, Message, Task, User } from '../types';
-import { useMounted } from '../useMounted';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
 import { readSse } from './sse';
 
+const noop = () => {};
 let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
   ({ id: `local_${++seq}`, role, content, createdAt: new Date().toISOString(), ...extra });
@@ -30,10 +31,11 @@ function useChatState(onReset: () => void) {
   const loading = useRef(false);
   const opening = useRef<Promise<void> | null>(null);
   const greetedSlot = useRef('');
-  const mounted = useMounted();
-  const lastReply = useRef<Promise<void>>(undefined); // 最近一次回复，到结束后的记录也重读完为止
+  const ended = useRef(0); // 最近结束的是第几次发送，记录也重读完才算。和 sent 不同就是正在回复
   const resets = useRef(0); // 清空过几次测试数据
-  const fetchingDaily = useRef(false); // 从去取每日卡片，到放进列表或不要了
+  const visible = useRef(false); // 用户看得到聊天
+  const fetchingDaily = useRef(false);
+  const placeDaily = useRef(noop); // 把取到的每日卡片放进列表。还不到时候就先不动，下次再调
 
   const update = useCallback((next: Message[]) => {
     list.current = next;
@@ -74,22 +76,31 @@ function useChatState(onReset: () => void) {
     append(local(2, text, { isProactiveGreeting: true }));
   }, [append]);
 
-  const showDailyCards = useCallback(async (userId: string) => {
+  const fetchDailyCards = useCallback(async (userId: string) => {
     const before = resets.current;
-    // 页面还在、账户没换、测试数据没清空，今天也还没显示过（可能是另一个标签页显示的）
-    const due = () => mounted.current && (tokenSubject() ?? userId) === userId && resets.current === before && !shownToday(userId, new Date());
+    // 账户没换、测试数据没清空，今天也还没显示过（可能是另一个标签页显示的）
+    const due = () => (tokenSubject() ?? userId) === userId && resets.current === before && !shownToday(userId, new Date());
     if (fetchingDaily.current || !due()) return;
     fetchingDaily.current = true;
     // 没取到不提示，也不算显示过，下次打开主页再取
     const cards = await api<PluginCardRecord[]>('/plugins/daily-cards').catch(() => []);
-    // 正在回复就等它结束，不插在问题和回答中间；等的时候又问了一句，就接着等
-    let waited: Promise<void> | undefined;
-    while (waited !== lastReply.current) await (waited = lastReply.current);
     fetchingDaily.current = false;
-    if (!cards.length || !due()) return;
-    update([...list.current, ...cards.map((card) => local(2, '', { isDailyCard: true, pluginCards: [card] }))]);
-    markShown(userId, new Date());
-  }, [mounted, update]);
+    if (!cards.length) return;
+    const day = todayKey();
+    placeDaily.current = () => {
+      // 放进列表就算显示过，所以要等用户看得到。正在回复时也等着，不插在问题和回答中间
+      if (!visible.current || ended.current !== sent.current) return;
+      placeDaily.current = noop;
+      if (!due() || day !== todayKey()) return; // 隔夜的不要了，再打开主页会取当天的
+      update([...list.current, ...cards.map((card) => local(2, '', { isDailyCard: true, pluginCards: [card] }))]);
+      markShown(userId, new Date());
+    };
+    placeDaily.current();
+  }, [update]);
+  const setVisible = useCallback((now: boolean) => {
+    visible.current = now;
+    placeDaily.current();
+  }, []);
 
   const enter = useCallback(async (user: User) => {
     const before = sent.current;
@@ -101,8 +112,8 @@ function useChatState(onReset: () => void) {
       return setError((e as Error).message);
     }
     await greet(user, before);
-    void showDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
-  }, [loadLatest, loadQuota, greet, showDailyCards]);
+    void fetchDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
+  }, [loadLatest, loadQuota, greet, fetchDailyCards]);
 
   const open = useCallback((user: User) => {
     opening.current ??= enter(user).finally(() => { opening.current = null; });
@@ -132,9 +143,7 @@ function useChatState(onReset: () => void) {
   const send = useCallback(async (content: string, context?: Context) => {
     if (busy.current) return;
     busy.current = true;
-    let over = () => {};
-    lastReply.current = new Promise((resolve) => { over = resolve; });
-    sent.current++;
+    const turn = ++sent.current;
     append(local(1, content));
     setStreaming(true);
     setPartial('');
@@ -180,14 +189,15 @@ function useChatState(onReset: () => void) {
     setReplies((n) => n + 1);
     void loadQuota();
     if (finished || reset) await loadLatest().catch((e: Error) => setError(e.message));
-    over(); // 重读完才算：只带卡片、没有文字的回答，这时才进列表
+    if (turn !== sent.current) return; // 重读时又问了一句，等那一句
+    ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
+    placeDaily.current();
   }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send };
+  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);
-const noop = () => {};
 export function ChatProvider({ children, onReset = noop }: { children: ReactNode; onReset?: () => void }) {
   return <ChatContext.Provider value={useChatState(onReset)}>{children}</ChatContext.Provider>;
 }

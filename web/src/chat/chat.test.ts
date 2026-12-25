@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { tokens } from '../api';
 import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
+import { Chat } from './Chat';
 import { readSse } from './sse';
 import { pickGreeting } from './greeting';
 import { ChatProvider, useChat } from './store';
@@ -107,7 +110,7 @@ describe('聊天状态', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
   });
-  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   const setup = () => renderHook(useChat, { wrapper: ChatProvider }).result;
   const contents = (chat: ReturnType<typeof setup>) => chat.current.messages.map((m) => m.content);
@@ -275,6 +278,10 @@ describe('聊天状态', () => {
   });
 
   describe('每日卡片', () => {
+    // 聊天界面也画出来：用户看不到聊天时，卡片不会放进列表
+    const setup = () => renderHook(useChat, {
+      wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { hint: '' }), children)),
+    }).result;
     const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
     const card = (id: string) => ({ pluginId: id, pluginName: id, card: { blocks: [{ type: 'text', text: id }] } });
     const asked = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/plugins/daily-cards').length;
@@ -340,6 +347,22 @@ describe('聊天状态', () => {
       expect(list(chat)).toEqual(['m1', '问候', '你好']);
       await settle(talk, answer('你好', text)());
       expect(list(chat)).toEqual(['m1', '问候', '你好', text, '卡片 ai-news']);
+    });
+    it('回复还没结束，用户就切走了：回来时才显示，排在回答后面', async () => {
+      const turnTo = (state: DocumentVisibilityState) => act(() => {
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      const { chat, arrive } = await waiting();
+      const talk = defer();
+      reply = () => talk.promise;
+      await say(chat, '你好');
+      await arrive();
+      turnTo('hidden');
+      await settle(talk, answer('你好', '在')());
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '在']);
+      turnTo('visible');
+      expect(list(chat)).toEqual(['m1', '问候', '你好', '在', '卡片 ai-news']);
     });
     it('回复失败也算结束', async () => {
       const { chat, arrive } = await waiting();
