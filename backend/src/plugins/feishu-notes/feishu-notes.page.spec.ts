@@ -5,7 +5,7 @@ import type { FeishuClient } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import type { FeishuConfig } from './feishu.config';
 import type { AccessHandle, PluginUserContext } from '../plugin.types';
-import { validatePage, validateActionResult } from '../plugin-output';
+import { validatePage, validateActionResult, type PluginPage } from '../plugin-output';
 import {
   buildNotConnectedPage,
   buildNeedsReauthPage,
@@ -439,5 +439,124 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect(() => validateActionResult(result)).not.toThrow();
     expect((result as any).toast).toContain('飞书暂时不可用');
     expect((failingClient as any).addNote).toHaveBeenCalledOnce();
+  });
+});
+
+describe('buildHomePage – 分组封顶（一页最多 60 个积木，最多 29 组）', () => {
+  // 第 i 条笔记记在 12 月 25 日往前数 daysAgo 天（上海时间上午 11 点前后）；daysAgo 为 null 表示记录时间未知
+  function noteAt(i: number, daysAgo: number | null, over: Partial<FeishuNote> = {}): FeishuNote {
+    return {
+      recordId: `r${i}`,
+      title: `笔记${i}`,
+      content: `内容${i}`,
+      tags: [],
+      recordedAt: daysAgo === null ? null : new Date(Date.UTC(2026, 11, 25 - daysAgo, 3, 0, 0) - i * 60_000),
+      source: '聊天',
+      ...over,
+    };
+  }
+
+  const sectionTitles = (page: PluginPage) =>
+    page.blocks.filter((b) => b.type === 'section').map((b) => (b as { title: string }).title);
+  const listTitles = (page: PluginPage) =>
+    page.blocks
+      .filter((b) => b.type === 'card_list')
+      .map((b) => (b as { items: Array<{ title: string }> }).items.map((c) => c.title));
+
+  it('最近 30 条笔记落在 30 个不同的日期：页面合格，28 个日期组加 1 个「更早」，30 条笔记一条不少', () => {
+    const ctx = makeCtx({ status: 'connected' });
+    const notes = Array.from({ length: 30 }, (_, i) => noteAt(i, i));
+    const page = buildHomePage(ctx, notes, TABLE_URL);
+
+    expect(() => validatePage(page)).not.toThrow();
+    expect(page.blocks.length).toBe(1 + 29 * 2);
+    const titles = sectionTitles(page);
+    expect(titles).toHaveLength(29);
+    expect(titles[0]).toBe('12月25日');
+    expect(titles[27]).toBe('11月28日');
+    expect(titles[28]).toBe('更早');
+    expect(titles).not.toContain('未知日期');
+
+    const lists = listTitles(page);
+    expect(lists[28]).toEqual(['笔记28', '笔记29']); // 最早的 2 条，最新在前
+    expect(lists.flat().sort()).toEqual(notes.map((n) => n.title).sort());
+  });
+
+  it('最近 30 条笔记落在 29 个不同的日期（有一天记了两条）：29 组，没有「更早」', () => {
+    const ctx = makeCtx({ status: 'connected' });
+    const offsets = [0, 0, ...Array.from({ length: 28 }, (_, k) => k + 1)];
+    const notes = offsets.map((d, i) => noteAt(i, d));
+    const page = buildHomePage(ctx, notes, TABLE_URL);
+
+    expect(() => validatePage(page)).not.toThrow();
+    expect(page.blocks.length).toBe(59);
+    const titles = sectionTitles(page);
+    expect(titles).toHaveLength(29);
+    expect(titles).not.toContain('更早');
+    expect(listTitles(page)[0]).toEqual(['笔记0', '笔记1']);
+  });
+
+  it('29 个日期再加 1 条记录时间未知的笔记：28 个日期组加「更早」，未知的并进「更早」，不再单独出现「未知日期」', () => {
+    const ctx = makeCtx({ status: 'connected' });
+    const notes = [...Array.from({ length: 29 }, (_, i) => noteAt(i, i)), noteAt(29, null)];
+    const page = buildHomePage(ctx, notes, TABLE_URL);
+
+    expect(() => validatePage(page)).not.toThrow();
+    const titles = sectionTitles(page);
+    expect(titles).toHaveLength(29);
+    expect(titles[28]).toBe('更早');
+    expect(titles).not.toContain('未知日期');
+    expect(listTitles(page)[28]).toEqual(['笔记28', '笔记29']);
+  });
+
+  it('不到上限时，记录时间未知的笔记仍然单独一组「未知日期」，和以前一样', () => {
+    const ctx = makeCtx({ status: 'connected' });
+    const page = buildHomePage(ctx, [noteAt(0, 0), noteAt(1, null)], TABLE_URL);
+    expect(sectionTitles(page)).toEqual(['12月25日', '未知日期']);
+  });
+
+  it('英文界面：合并出来的那一组标题是 Earlier，整页没有汉字', () => {
+    const ctx = makeCtx({ status: 'connected', language: 'en' });
+    const notes = Array.from({ length: 30 }, (_, i) =>
+      noteAt(i, i, { title: `note ${i}`, content: `text ${i}` }),
+    );
+    const page = buildHomePage(ctx, notes);
+
+    expect(() => validatePage(page)).not.toThrow();
+    expect(sectionTitles(page)[28]).toBe('Earlier');
+    expect(JSON.stringify(page)).not.toMatch(/[一-鿿]/);
+  });
+
+  it('最坏情况：30 条笔记各在不同日期，标题 80 字、5 个 20 字的标签、很长的链接、2000 字正文，整页仍合格且全文合计不超过 24 KB', () => {
+    const ctx = makeCtx({ status: 'connected' });
+    const notes = Array.from({ length: 30 }, (_, i) =>
+      noteAt(i, i, { title: '题'.repeat(80), content: '字'.repeat(2000), tags: Array.from({ length: 5 }, () => '标'.repeat(20)) }),
+    );
+    const page = buildHomePage(ctx, notes, `https://base.feishu.cn/${'a'.repeat(180)}`);
+
+    expect(() => validatePage(page)).not.toThrow();
+    const cards = page.blocks.flatMap((b) => (b.type === 'card_list' ? (b.items as Array<Record<string, unknown>>) : []));
+    expect(cards).toHaveLength(30);
+    const fullBytes = cards.reduce((sum, c) => sum + (typeof c.copy_text === 'string' ? Buffer.byteLength(c.copy_text, 'utf8') : 0), 0);
+    expect(fullBytes).toBeLessThanOrEqual(24 * 1024);
+  });
+});
+
+describe('FeishuNotesProvider.handleAction – 30 个不同日期时「写一条」之后的页面', () => {
+  it('add_note 之后刷新出来的页面合格，toast 仍是「已记到飞书」，页面里有「更早」', async () => {
+    const notes = Array.from({ length: 30 }, (_, i): FeishuNote => ({
+      recordId: `r${i}`,
+      title: `笔记${i}`,
+      content: `内容${i}`,
+      tags: [],
+      recordedAt: new Date(Date.UTC(2026, 11, 25 - i, 3, 0, 0)),
+      source: '聊天',
+    }));
+    const provider = new FeishuNotesProvider(makeClient(notes), makeTargets(), CFG);
+    const result = await provider.handleAction(makeCtx({ status: 'connected' }), { action: 'add_note', text: '周末给爸妈打电话' });
+
+    expect(() => validateActionResult(result)).not.toThrow();
+    expect((result as { toast?: string }).toast).toBe('已记到飞书');
+    expect(JSON.stringify((result as { page?: unknown }).page)).toContain('更早');
   });
 });

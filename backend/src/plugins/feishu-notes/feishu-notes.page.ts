@@ -76,6 +76,12 @@ function noteToCard(
 
 type DateGroup = { isoDate: string; notes: FeishuNote[] };
 
+// 超限时并出来的那一组：isoDate 用这个占位值，标题显示「更早」
+const EARLIER_GROUP = 'earlier';
+
+// 一页最多放几组：整页积木不超过 PLUGIN_LIMITS.pageBlocks，「写一条」输入框占 1 个，每组占 2 个（组标题和笔记列表）
+const MAX_GROUPS = Math.floor((PLUGIN_LIMITS.pageBlocks - 1) / 2);
+
 function groupNotesByDate(notes: FeishuNote[], timezone: string): DateGroup[] {
   const groups = new Map<string, FeishuNote[]>();
   for (const note of notes) {
@@ -90,6 +96,14 @@ function groupNotesByDate(notes: FeishuNote[], timezone: string): DateGroup[] {
       return b[0].localeCompare(a[0]);
     })
     .map(([isoDate, groupNotes]) => ({ isoDate, notes: groupNotes }));
+}
+
+// 分组超过一页放得下的数量时，保留最新的 MAX_GROUPS - 1 组，其余较早的（含记录时间未知的）并成一组「更早」，一条笔记都不丢
+function capGroups(groups: DateGroup[]): DateGroup[] {
+  if (groups.length <= MAX_GROUPS) return groups;
+  const kept = groups.slice(0, MAX_GROUPS - 1);
+  const earlier = groups.slice(MAX_GROUPS - 1).flatMap((g) => g.notes);
+  return [...kept, { isoDate: EARLIER_GROUP, notes: earlier }];
 }
 
 export function buildNotConnectedPage(language: Language): PluginPage {
@@ -151,10 +165,13 @@ export function buildHomePage(
   }
 
   const copyTexts = pickCopyTexts(notes);
-  const groups = groupNotesByDate(notes, ctx.timezone);
+  const groups = capGroups(groupNotesByDate(notes, ctx.timezone));
   const noteBlocks: unknown[] = [];
   for (const group of groups) {
-    noteBlocks.push({ type: 'section', title: formatDateSection(group.isoDate, ctx.language) });
+    const sectionTitle = group.isoDate === EARLIER_GROUP
+      ? text('earlier', ctx.language)
+      : formatDateSection(group.isoDate, ctx.language);
+    noteBlocks.push({ type: 'section', title: sectionTitle });
     noteBlocks.push({
       type: 'card_list',
       items: group.notes.map((n) => noteToCard(n, ctx.timezone, ctx.language, tableUrl, copyTexts.get(n))),
