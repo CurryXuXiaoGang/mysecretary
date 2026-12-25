@@ -174,13 +174,16 @@ describe('聊天界面', () => {
     expect(bubble.querySelector('button')).toBeNull();
   });
 
-  // jsdom 不排版：每条消息高 100，每日卡片高 900，「很长的回答」高 700；流式气泡另按文字长度增高，可视区高 500
+  // jsdom 不排版：每条消息高 100，每日卡片高 900，「很长的回答」高 700；流式气泡另按文字长度增高，可视区高 500。
+  // wrap：转屏后文字重新折行，都变成几倍高
   let view = 500;
+  let wrap = 1;
   const rows = (box: Element) => [...box.querySelectorAll('.msg')];
   const tall = (list: Element[]) => list.reduce((sum, m) =>
-    sum + (m.querySelector('.tag.daily') ? 900 : m.textContent!.includes('很长的回答') ? 700 : 100), 0);
+    sum + (m.querySelector('.tag.daily') ? 900 : m.textContent!.includes('很长的回答') ? 700 : 100) * wrap, 0);
   beforeEach(() => {
     view = 500;
+    wrap = 1;
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
       const tail = rows(this).find((m) => m.textContent?.includes('▌'));
       return tall(rows(this)) + (tail?.textContent?.length ?? 0);
@@ -258,10 +261,10 @@ describe('聊天界面', () => {
     const box = () => document.querySelector('.msgs') as HTMLElement; // 离开再回来就是新的一个
     let rerender: (ui: ReactNode) => void;
     // 打开主页，有十条记录，卡片还没取到
-    const start = async () => {
+    const start = async (cards = [news]) => {
       history = Array.from({ length: 10 }, (_, i) => msg(i + 1));
       let release!: () => void;
-      dailyCards = new Promise((r) => { release = () => r([news]); });
+      dailyCards = new Promise((r) => { release = () => r(cards); });
       arrive = () => act(async () => release());
       rerender = (await show()).rerender;
     };
@@ -346,7 +349,20 @@ describe('聊天界面', () => {
 
     describe('消息区的高度会变', () => {
       let resized: () => void; // 浏览器通知高度变了。开始观察时先通知一次
-      const resize = (to: number) => act(async () => { view = to; resized(); });
+      // 和浏览器一样：滚动位置最多到底，滚过之后通知一次
+      const settle = () => act(async () => {
+        box().scrollTop = Math.min(box().scrollTop, box().scrollHeight - view);
+        fireEvent.scroll(box());
+      });
+      // 滚动的通知在「高度变了」的通知前后都可能来
+      const resize = async (to: number, times = 1) => {
+        view = to;
+        wrap = times;
+        await settle();
+        await act(async () => resized());
+        await settle();
+      };
+      const left = () => box().scrollHeight - box().scrollTop - view; // 离最底下还有多远
       beforeEach(() => {
         vi.stubGlobal('ResizeObserver', class {
           constructor(callback: () => void) { resized = callback; }
@@ -361,7 +377,7 @@ describe('聊天界面', () => {
         rerender(page(false));
         rerender(page());
         await screen.findByText('每日卡片');
-        await act(async () => { fireEvent.scroll(box()); });
+        await settle();
         await resize(300);
         expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
       });
@@ -370,7 +386,7 @@ describe('聊天界面', () => {
         await say('你好');
         await arrive();
         await finish('你好', '很长的回答');
-        await act(async () => { fireEvent.scroll(box()); }); // 浏览器通知刚才滚过
+        await settle();
         await resize(300);
         expect(at('每日卡片')).toBeGreaterThan(100);
         expect(at('每日卡片')).toBeLessThan(250);
@@ -381,16 +397,68 @@ describe('聊天界面', () => {
         rerender(page(false));
         history = [...history, msg(11, { content: '手机上说的', createdAt: new Date().toISOString() })];
         rerender(page());
-        await act(async () => { fireEvent.scroll(box()); });
+        await settle();
         await screen.findByText('手机上说的');
         expect(box().scrollTop).toBe(box().scrollHeight);
       });
-      it('翻到卡片最底下之后变矮：还贴着底', async () => {
+
+      // 每一步：消息区多高、文字几倍高
+      const changes: [string, [number, number][]][] = [
+        ['变矮再变高', [[440, 1], [500, 1], [300, 1], [800, 1]]],
+        ['转屏再转回来', [[800, 2], [500, 1], [300, 0.5], [500, 1]]],
+      ];
+      it.each(changes)('翻到了卡片最底下，之后%s：一直贴着底', async (_, steps) => {
         await start();
         await arrive();
         await scrollTo(box(), box().scrollHeight - 500);
-        await resize(300);
-        expect(box().scrollTop).toBe(box().scrollHeight);
+        for (const step of steps) {
+          await resize(...step);
+          expect(left()).toBe(0);
+        }
+      });
+      it.each(changes)('停在卡片开头，之后%s：上面那条和卡片的开头一直看得到', async (_, steps) => {
+        await start();
+        await arrive();
+        await settle();
+        for (const step of steps) {
+          await resize(...step);
+          expect([at('m10'), at('每日卡片')]).toEqual([0, 100 * step[1]]);
+        }
+      });
+      it('翻到底又翻回卡片中间，之后变矮再变高：不动', async () => {
+        await start();
+        await arrive();
+        await scrollTo(box(), box().scrollHeight - 500);
+        await scrollTo(box(), 1100);
+        for (const to of [440, 500]) {
+          await resize(to);
+          expect(box().scrollTop).toBe(1100);
+        }
+      });
+      it.each(changes)('没有每日卡片，之后%s：一直贴着底', async (_, steps) => {
+        await start([]);
+        await arrive();
+        await settle();
+        for (const step of steps) {
+          await resize(...step);
+          expect(left()).toBe(0);
+        }
+      });
+      it('卡片原来放得下，变矮后放不下了：露出上面那条和卡片的开头，不是卡片的结尾', async () => {
+        view = 1200;
+        await start();
+        await arrive();
+        await settle();
+        expect(left()).toBe(0);
+        await resize(500);
+        expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
+      });
+      it('卡片放出来的同时，消息区变矮了一点（点数不足的横幅）：照样露出上面那条和卡片的开头', async () => {
+        await start();
+        await settle();
+        await arrive();
+        await resize(460);
+        expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
       });
     });
   });

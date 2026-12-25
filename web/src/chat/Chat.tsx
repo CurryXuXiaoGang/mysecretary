@@ -54,23 +54,21 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
   const stick = useRef(true); // 停在最新处时才跟着新内容滚
+  const passed = useRef(false); // 用户翻过了每日卡片的开头，已经翻到最底下
   const height = useRef(0); // 消息区当前高度
   const card = useRef<HTMLDivElement>(null); // 最后那批每日卡片的第一张
   const above = useRef<HTMLDivElement>(null); // 它上面那条消息
   const follow = useCallback(() => {
     const el = box.current;
-    if (!el || !stick.current) return;
-    const to = newest(el, card.current, above.current);
-    // 用户已经翻过卡片开头、停在最底下的，消息区变高变矮后还贴着底
-    const passed = el.scrollTop > to && el.scrollHeight - el.scrollTop - height.current < 40;
-    el.scrollTop = passed ? el.scrollHeight : to;
+    if (el && stick.current) el.scrollTop = newest(el, card.current, above.current);
   }, []);
-  // 消息区自己变高变矮时（任务详情加载完、手机键盘弹出）也要停在最新处
+  // 消息区自己变高变矮时（任务详情加载完、手机键盘弹出、转屏）也要停在原来的地方：最底下，或者每日卡片的开头
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => {
-      follow();
+      if (passed.current) el.scrollTop = el.scrollHeight;
+      else follow();
       height.current = el.clientHeight;
     });
     observer.observe(el);
@@ -127,8 +125,10 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
         const el = e.currentTarget;
         // 高度刚变、还没重新停好时到达的滚动事件不代表用户往上翻
         if (typeof ResizeObserver === 'undefined' || el.clientHeight === height.current) {
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-            || Math.abs(el.scrollTop - newest(el, card.current, above.current)) < 2; // 浏览器缩放时会差不到 1
+          const end = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          const beyond = el.scrollTop - newest(el, card.current, above.current); // 浏览器缩放时会差不到 1
+          stick.current = end || Math.abs(beyond) < 2;
+          passed.current = end && beyond >= 2;
         }
         const first = el.querySelector<HTMLElement>('.msg');
         if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
