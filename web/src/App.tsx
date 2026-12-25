@@ -14,6 +14,7 @@ import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
 import { PluginDetail } from './pages/PluginDetail';
+import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
 import { TestBanner } from './TestBanner';
 
@@ -234,6 +235,7 @@ export function App() {
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="/plugins" element={<Plugins user={user} />} />
         <Route path="/plugins/:id" element={<PluginDetail user={user} />} />
+        <Route path="/plugin/:id" element={<PluginPage user={user} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>)}
     </ChatProvider>

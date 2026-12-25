@@ -7,6 +7,7 @@ import { Key, t } from '../i18n';
 import { leave } from '../plugins/leave';
 import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
 import { PluginDetail as Info } from '../plugins/types';
+import { isUrl } from '../plugins/url';
 import { useAction } from '../plugins/useAction';
 import { useConnectResult } from '../plugins/useConnectResult';
 import { User } from '../types';
@@ -16,14 +17,6 @@ import { PageHeader } from './PageHeader';
 const refusals = new Map<string | null, Key>([
   ['denied', 'connectDenied'], ['unavailable', 'connectUnavailable'], ['setupFailed', 'connectSetupFailed'], ['linkExpired', 'connectExpired'],
 ]);
-
-function isHttps(url: string) {
-  try {
-    return new URL(url).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 function Detail({ id, user }: { id: string; user: User }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
@@ -72,7 +65,7 @@ function Detail({ id, user }: { id: string; user: User }) {
     if (!live()) return;
     const { authorizeUrl } = await api<{ authorizeUrl: string }>(`${path}/connection/start`, 'POST', { client: 'web' });
     if (!live()) return;
-    if (!isHttps(authorizeUrl)) throw new Error(t('linkOpenFailed'));
+    if (!isUrl(authorizeUrl, 'https:')) throw new Error(t('linkOpenFailed'));
     leaving.current = true;
     await leave(authorizeUrl); // 走成了就等不到
     if (live()) leaving.current = false;
@@ -123,7 +116,7 @@ function Detail({ id, user }: { id: string; user: User }) {
               {!toConnect && !plugin.installed &&
                 <button className="primary" disabled={busy} onClick={() => void change('POST', 'installation')}>{t('pluginInstall')}</button>}
               {!toConnect && plugin.installed &&
-                <Link className="primary" to={`/plugin/${encodeURIComponent(id)}`} aria-disabled={busy}
+                <Link className="primary" to={`/plugin/${encodeURIComponent(id)}`} state={state} aria-disabled={busy}
                   onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginOpen')}</Link>}
               {!toConnect && plugin.installed && plugin.needsAccount &&
                 <button disabled={busy} onClick={() => setAsking('disconnect')}>{t('pluginDisconnect')}</button>}

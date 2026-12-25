@@ -2,12 +2,10 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Avatar } from '../avatar';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
-import { CardItem, Context, Message, User } from '../types';
+import { cardCopy } from '../plugins/Blocks';
+import { shouldSend } from '../shouldSend';
+import { Context, Message, User } from '../types';
 import { useChat } from './store';
-
-// oxlint-disable-next-line react/only-export-components
-export const shouldSend = (e: { key: string; shiftKey: boolean; isComposing: boolean; keyCode: number }) =>
-  e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229;
 
 export function MessageText({ text }: { text: string }) {
   return (
@@ -21,9 +19,6 @@ export function MessageText({ text }: { text: string }) {
     </>
   );
 }
-
-// 与手机端一致：有全文用全文，否则标题、正文、链接网址各一行
-const cardCopy = (c: CardItem) => c.copy_text || [c.title, c.body, c.link?.url].filter(Boolean).join('\n');
 
 function Bubble({ message, user }: { message: Message; user?: User }) {
   const when = new Date(message.createdAt).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-US',

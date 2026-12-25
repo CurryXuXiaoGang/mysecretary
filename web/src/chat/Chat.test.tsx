@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { setLang, t } from '../i18n';
+import { shouldSend } from '../shouldSend';
 import { Message, User } from '../types';
-import { Chat, MessageText, shouldSend } from './Chat';
+import { Chat, MessageText } from './Chat';
 import { ChatProvider, useChat } from './store';
 
 describe('聊天呈现', () => {

@@ -11,7 +11,7 @@ a{color:var(--primary);text-decoration:none}
 input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;width:100%}
 button{font:inherit;cursor:pointer;background:none;border:0;color:var(--text2);padding:4px 8px}
 button.primary{background:var(--primary);color:var(--on-primary);border-radius:12px;font-weight:600;padding:12px 20px}
-button:disabled{opacity:.5;cursor:default}
+button:disabled{opacity:.5;cursor:default}input[readonly],textarea[readonly]{opacity:.5}
 input[type=checkbox]{width:auto;margin:0 6px 0 0;accent-color:var(--primary);vertical-align:middle}
 select{font:inherit;color:var(--text2);background:var(--background);border:0;cursor:pointer}
 .auth{max-width:420px;margin:0 auto;padding:48px 32px;display:flex;flex-direction:column;gap:14px}
@@ -71,15 +71,17 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .copybox{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:12px}
 .copy{font-size:12px}.me .copy{color:inherit}
 @media (hover:hover){
-  .copybox:not(.on){opacity:0;pointer-events:none}
+  .copybox:not(.on,.always){opacity:0;pointer-events:none}
   .copyable:hover:not(:has(.copyable:hover))>.copybox,.copyable:hover>.row>.copybox,.copybox:has(:focus-visible){opacity:1;pointer-events:auto}
   /* 气泡和卡片条目的按钮浮在气泡外侧，不占位；留白用 padding，鼠标移过去时悬停不中断 */
   .bubble,.card .copyable{position:relative}
-  .bubble>.copybox,.card .copyable>.copybox{position:absolute;left:100%;flex-direction:column;gap:0;white-space:nowrap}
+  .bubble>.copybox,.card .copyable>.copybox:not(.always){position:absolute;left:100%;flex-direction:column;gap:0;white-space:nowrap}
   .bubble>.copybox{bottom:0;padding-left:4px}
   .me .bubble>.copybox{left:auto;right:100%;padding:0 4px 0 0}
   .me .bubble>.copybox,.me .bubble>.copybox>.copy{color:var(--text2)}
-  .card .copyable>.copybox{top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
+  .card .copyable>.copybox:not(.always){top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
+  /* 卡片最下面只有「复制」时浮在角上，不为它空出一行 */
+  .foot>.copybox:only-child{position:absolute;right:12px;bottom:10px;background:var(--card)}
 }
 /* 反馈和关于 */
 .form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
@@ -106,3 +108,23 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .ops>button,.ops>a{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}
 .ops>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
 a[aria-disabled=true]{opacity:.5;cursor:default}
+/* 插件积木：插件页和聊天卡片共用，积木之间的间距由外层定 */
+.outlined{flex:none;min-height:44px;padding:4px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-weight:600}
+.entry{display:flex;flex-direction:column;gap:8px}.entry textarea{min-height:72px;max-height:50dvh;resize:vertical;field-sizing:content}
+.choices>button{flex:1}.row>.outlined,.choices>button{align-self:stretch}
+.cards{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}.cards>.card{position:relative;margin:0}
+.cards b,.empty b{display:block;font-weight:600}.body{display:block;white-space:pre-wrap;color:var(--text2)}
+.hit{display:block;width:100%;padding:0;color:inherit;text-align:left}.hit::after{content:"";position:absolute;inset:0;border-radius:12px} /* 整张卡片都能点 */
+.foot{flex-wrap:wrap;margin-top:4px;font-size:13px}.foot .tag{margin:0}.foot>a,.foot>.copybox{position:relative;z-index:1}
+.notice{padding:10px 12px;border-left:3px solid var(--primary);border-radius:8px;background:var(--primary-soft);font-size:13px}
+.notice.warning{border-color:var(--warning);background:var(--warning-soft)}
+.empty{padding:16px 0;text-align:center}
+.copybox.always{flex-direction:row-reverse;justify-content:flex-end}.always .copy{padding:8px 0;color:var(--primary);font-size:13px;font-weight:600}
+/* 插件自己的页面 */
+.page .bar>a:last-child{flex:none;font-size:13px}
+.blocks{display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}
+.blocks>p{margin:0}.blocks>h3{margin:8px 0 0;font-size:13px;color:var(--text2)}
+.blocks>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
+.toasts{position:fixed;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
+.toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
+@media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}

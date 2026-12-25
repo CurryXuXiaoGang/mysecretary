@@ -61,7 +61,7 @@ export function Plugins({ user }: { user: User }) {
     if (!p.installed) return <li key={p.id}><Link className="open" to={detail} state={state}>{body}{chevron}</Link></li>;
     return (
       <li key={p.id}>
-        <Link className="open" to={`/plugin/${encodeURIComponent(p.id)}`}>{body}</Link>
+        <Link className="open" to={`/plugin/${encodeURIComponent(p.id)}`} state={state}>{body}</Link>
         <Link className="manage" to={detail} state={state} aria-label={`${t('pluginManage')} ${p.name}`}>{t('pluginManage')}</Link>
       </li>
     );
