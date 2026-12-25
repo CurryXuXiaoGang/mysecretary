@@ -9,6 +9,7 @@ import 'providers/task_reminder_provider.dart';
 import 'services/task_reminder/task_reminder_scheduler.dart';
 import 'widgets/pending_task_opener.dart';
 import 'widgets/test_mode_banner.dart';
+import 'widgets/avatar_widget.dart';
 import 'providers/billing_provider.dart';
 import 'providers/legal_provider.dart';
 import 'l10n/app_localizations.dart';
@@ -78,6 +79,7 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.read(avatarProvider); // 一启动就跟着账号同步头像，不等第一个头像控件出现
   }
 
   @override
@@ -90,6 +92,7 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
     if (lifecycleState == AppLifecycleState.resumed && ref.read(authProvider).isLoggedIn) {
       ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
+      ref.read(authProvider.notifier).refreshProfile(); // ignore: discarded_futures
     }
   }
 

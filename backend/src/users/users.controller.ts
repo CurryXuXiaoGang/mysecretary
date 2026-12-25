@@ -20,10 +20,17 @@ export class UsersController {
   @Get('me')
   @ApiOperation({ summary: '获取当前用户信息' })
   getMe(@CurrentUser() user: User) {
+    return this.profile(user);
+  }
+
+  // 返回给客户端的用户字段白名单：实体里的密码摘要、邮箱等不能带出去
+  private profile(user: User) {
     return {
       id: user.id,
       nickname: user.nickname,
       avatarUrl: user.avatarUrl,
+      assistantAvatar: user.assistantAvatar,
+      userAvatar: user.userAvatar,
       timezone: user.timezone,
       language: user.language,
       assistantName: resolveAssistantName(user.assistantName, currentLanguage()),
@@ -44,7 +51,7 @@ export class UsersController {
   @ApiOperation({ summary: '更新用户设置' })
   async updateSettings(@CurrentUser() user: User, @Body() dto: UpdateSettingsDto) {
     const updated = await this.usersService.updateSettings(user.id, dto);
-    return { success: true, user: updated };
+    return { success: true, user: this.profile(updated) };
   }
 
   @Get('me/habit')

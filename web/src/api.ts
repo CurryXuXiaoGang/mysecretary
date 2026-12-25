@@ -6,20 +6,57 @@ export class ApiError extends Error {
   }
 }
 
+// access 最后写：别的标签页靠它的 storage 事件感知换账号
+function write(access: string, refresh: string) {
+  localStorage.setItem('refresh', refresh);
+  localStorage.setItem('access', access);
+}
+function dropOwner() {
+  localStorage.removeItem('ownerAccess');
+  localStorage.removeItem('ownerRefresh');
+}
+
 export const tokens = {
   has: () => localStorage.getItem('access') !== null,
+  // 登录和注册用；上一个人另存的令牌一并丢掉
   save(access: string, refresh: string) {
-    localStorage.setItem('access', access);
-    localStorage.setItem('refresh', refresh);
+    dropOwner();
+    write(access, refresh);
   },
   clear() {
     localStorage.removeItem('access');
     localStorage.removeItem('refresh');
+    dropOwner();
+  },
+  hasOwner: () => localStorage.getItem('ownerRefresh') !== null,
+  // 切到测试账户：先另存自己的令牌，已经另存过就不覆盖
+  // askedSubject：发切换请求时的账号；返回前别处换了账号或退出了就不装，返回 false
+  enterTest(access: string, refresh: string, askedSubject: string | undefined): boolean {
+    const mine = localStorage.getItem('access');
+    const mineRefresh = localStorage.getItem('refresh');
+    if (mine === null || mineRefresh === null || tokenSubject() !== askedSubject) return false;
+    if (!tokens.hasOwner()) {
+      localStorage.setItem('ownerAccess', mine);
+      localStorage.setItem('ownerRefresh', mineRefresh);
+    }
+    write(access, refresh);
+    return true;
+  },
+  leaveTest(): boolean {
+    const access = localStorage.getItem('ownerAccess');
+    const refresh = localStorage.getItem('ownerRefresh');
+    if (access === null || refresh === null) return false;
+    write(access, refresh);
+    dropOwner(); // 先写后删：写失败时另存的还在
+    return true;
   },
 };
 
 let signedOut = () => {};
 export const onSignedOut = (fn: () => void) => { signedOut = fn; };
+// 本页的测试会话失效、已换回自己的账户（本页收不到 storage 事件）
+let testSessionLost = () => {};
+export const onTestSessionLost = (fn: () => void) => { testSessionLost = fn; };
 
 async function send(path: string, init: RequestInit): Promise<Response> {
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'Accept-Language': getLang() };
@@ -33,31 +70,40 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   }
 }
 
-// 并发的 401 共用一次刷新。返回 true 表示可以重试。
+// 同一个刷新令牌的并发 401 共用一次刷新。返回 true 表示可以重试。
 // 多个标签页共用 localStorage：刷新期间别处退出或换了令牌时，以本机现存的为准，不覆盖、不误清
-let refreshing: Promise<boolean> | null = null;
+let refreshing: { token: string | null; done: Promise<boolean> } | null = null;
 function refresh(): Promise<boolean> {
-  refreshing ??= (async () => {
-    const refreshToken = localStorage.getItem('refresh');
-    if (refreshToken) {
-      const res = await send('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) });
-      // 响应体要在比对之前读完：比对和写入之间不能有 await
-      const body = res.ok ? await res.json() : null;
-      if (localStorage.getItem('refresh') === refreshToken) {
-        if (res.status !== 401) {
-          if (!res.ok) throw await toError(res);
-          tokens.save(body.accessToken, body.refreshToken);
-          return true;
-        }
-        tokens.clear();
+  const token = localStorage.getItem('refresh');
+  if (refreshing && refreshing.token === token) return refreshing.done;
+  const done: Promise<boolean> = renew(token).finally(() => {
+    if (refreshing?.done === done) refreshing = null;
+  });
+  refreshing = { token, done };
+  return done;
+}
+async function renew(refreshToken: string | null): Promise<boolean> {
+  if (refreshToken) {
+    const res = await send('/auth/refresh', { method: 'POST', body: JSON.stringify({ refreshToken }) });
+    // 响应体要在比对之前读完：比对和写入之间不能有 await
+    const body = res.ok ? await res.json() : null;
+    if (localStorage.getItem('refresh') === refreshToken) {
+      if (res.status !== 401) {
+        if (!res.ok) throw await toError(res);
+        write(body.accessToken, body.refreshToken);
+        return true;
       }
-      if (tokens.has()) return true;
+      if (tokens.leaveTest()) {
+        testSessionLost();
+        return false; // 账户换了，原请求不重发
+      }
+      tokens.clear();
     }
-    tokens.clear();
-    signedOut();
-    return false;
-  })().finally(() => { refreshing = null; });
-  return refreshing;
+    if (tokens.has()) return true;
+  }
+  tokens.clear();
+  signedOut();
+  return false;
 }
 
 // 本机现存令牌所属账号

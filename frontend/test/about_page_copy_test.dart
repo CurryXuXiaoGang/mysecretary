@@ -34,40 +34,39 @@ void main() {
 
   Future<void> flushToast(WidgetTester tester) => tester.pump(const Duration(seconds: 3));
 
-  testWidgets('点「产品反馈」那一行：复制反馈邮箱，弹出「已复制」，不打开邮件应用', (tester) async {
+  testWidgets('点「联系邮箱」那一行：复制邮箱，弹出「已复制」，不打开邮件应用', (tester) async {
     final clipboard = mockClipboard();
     await pumpAbout(tester);
 
-    await tester.tap(find.text('产品反馈'));
+    await tester.tap(find.text('联系邮箱'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(clipboard.text, 'feedback@mysecretary.app');
+    expect(clipboard.text, 'support@curryxu.com');
     expect(find.text('已复制'), findsOneWidget);
     expect(opened, isEmpty);
     await flushToast(tester);
   });
 
-  testWidgets('点「商务合作」那一行的邮箱文字：复制商务邮箱', (tester) async {
+  testWidgets('点邮箱文字本身也复制', (tester) async {
     final clipboard = mockClipboard();
     await pumpAbout(tester);
 
-    await tester.tap(find.text('business@mysecretary.app'));
+    await tester.tap(find.text('support@curryxu.com'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(clipboard.text, 'business@mysecretary.app');
-    expect(find.text('已复制'), findsOneWidget);
+    expect(clipboard.text, 'support@curryxu.com');
     await flushToast(tester);
   });
 
-  testWidgets('只有两行联系邮箱有复制图标，版本和更新时间没有', (tester) async {
+  testWidgets('只有联系邮箱那一行有复制图标，版本和更新时间没有', (tester) async {
     mockClipboard();
     await pumpAbout(tester);
 
-    expect(find.byIcon(Icons.content_copy_outlined), findsNWidgets(2));
-    expect(find.byTooltip('复制'), findsNWidgets(2));
-    final icon = tester.widget<Icon>(find.byIcon(Icons.content_copy_outlined).first);
+    expect(find.byIcon(Icons.content_copy_outlined), findsOneWidget);
+    expect(find.byTooltip('复制'), findsOneWidget);
+    final icon = tester.widget<Icon>(find.byIcon(Icons.content_copy_outlined));
     expect(icon.size, 18);
     expect(icon.color, AppColors.light.textSecondary);
   });
@@ -88,13 +87,13 @@ void main() {
     final clipboard = mockClipboard();
     await pumpAbout(tester, locale: testEn);
 
-    expect(find.byTooltip('Copy'), findsNWidgets(2));
+    expect(find.byTooltip('Copy'), findsOneWidget);
     expectNoCjk(tester);
 
-    await tester.tap(find.text('feedback@mysecretary.app'));
+    await tester.tap(find.text('support@curryxu.com'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(clipboard.text, 'feedback@mysecretary.app');
+    expect(clipboard.text, 'support@curryxu.com');
     expect(find.text('Copied'), findsOneWidget);
     await flushToast(tester);
   });
@@ -116,7 +115,7 @@ void main() {
       // 页面别的区块在窄屏下本来就有溢出的报错，和本测试要看的无关，取走即可
       tester.takeException();
 
-      for (final email in ['feedback@mysecretary.app', 'business@mysecretary.app']) {
+      for (final email in ['support@curryxu.com']) {
         expect(tester.getTopRight(find.text(email)).dx, lessThanOrEqualTo(360 - 16 + 0.5), reason: '$email 被挤出屏幕右边');
       }
       for (final icon in tester.widgetList(find.byIcon(Icons.content_copy_outlined)).toList().asMap().keys) {

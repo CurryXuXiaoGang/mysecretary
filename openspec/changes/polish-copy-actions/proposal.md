@@ -50,3 +50,5 @@
   - `openspec/arch.md`：不改。
   - 同一个变更的任务里包含更新它们。
 - **上线顺序**：没有先后要求。老版本 App 看到带 `copy_text` 的确认卡片只是忽略这个字段；新版本 App 遇到没有这个字段的确认卡片，按显示的内容复制。
+
+> 2026-12-25 补记：`add-web-app-account` 把两个 `mysecretary.app` 邮箱（没有这个域名）换成了一行 `support@curryxu.com`，可点击复制的行为不变。上文提到两个旧邮箱和两行的地方按此理解，规格以本变更的 `specs/user/copy-text/spec.md` 为准。

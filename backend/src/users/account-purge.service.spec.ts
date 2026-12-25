@@ -28,8 +28,8 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   // 一个什么个人数据都有的用户
   async function seedUser(email: string, opts: { status?: number } = {}): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email, password_hash, nickname, assistant_name, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status)
-       VALUES ($1, 'hash', '小明', '阿福', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3) RETURNING id`,
+      `INSERT INTO users (email, password_hash, nickname, assistant_name, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status, assistant_avatar, user_avatar)
+       VALUES ($1, 'hash', '小明', '阿福', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3, 'line_1', 'owner_2') RETURNING id`,
       [email, `unionid-${email}`, opts.status ?? 1],
     );
     const id = String(rows[0].id);
@@ -152,7 +152,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       await service.purgeUser(id);
 
       const user = await userRow(id);
-      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null });
+      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null, assistant_avatar: null, user_avatar: null });
       expect(user).toMatchObject({ timezone: 'America/New_York', terms_version: '2026-12-02' });
     });
 
@@ -286,6 +286,16 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       await service.purgeDeactivated();
 
       expect(await count('chat_messages', id)).toBe(0);
+    });
+
+    it.each(['assistant_avatar', 'user_avatar'])('已注销账号只剩 %s 时也会被清掉', async (column) => {
+      const id = await seedUser('a@example.com');
+      await service.purgeUser(id);
+      await ds!.query(`UPDATE users SET ${column} = 'x' WHERE id = $1`, [id]);
+
+      await service.purgeDeactivated();
+
+      expect((await userRow(id))[column]).toBeNull();
     });
 
     it('不动正常账号和已封禁账号', async () => {

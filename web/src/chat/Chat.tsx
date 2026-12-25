@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { Avatar } from '../avatar';
+import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
-import { Context, Message } from '../types';
+import { CardItem, Context, Message, User } from '../types';
 import { useChat } from './store';
 
 // oxlint-disable-next-line react/only-export-components
@@ -20,12 +22,16 @@ export function MessageText({ text }: { text: string }) {
   );
 }
 
-function Bubble({ message }: { message: Message }) {
+// 与手机端一致：有全文用全文，否则标题、正文、链接网址各一行
+const cardCopy = (c: CardItem) => c.copy_text || [c.title, c.body, c.link?.url].filter(Boolean).join('\n');
+
+function Bubble({ message, user }: { message: Message; user?: User }) {
   const when = new Date(message.createdAt).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-US',
     { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
     <div className={message.role === 1 ? 'msg me' : 'msg'}>
-      <div className="bubble">
+      {message.role !== 1 && <Avatar kind="assistant" id={user?.assistantAvatar} size={32} />}
+      <div className="bubble copyable">
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
         {message.role === 1 ? message.content : <MessageText text={message.content} />}
         {/* 插件卡片本批只读 */}
@@ -33,18 +39,25 @@ function Bubble({ message }: { message: Message }) {
           <div key={`${pluginId}-${n}`} className="card">
             <b>{card.title ?? pluginName}</b>
             {card.blocks.map((b, i) => b.type === 'card_list'
-              ? b.items?.map((item, j) => <div key={`${i}-${j}`}>{item.title} <span className="weak">{[item.body, item.meta].filter(Boolean).join(' · ')}</span></div>)
-              : <div key={i}>{b.text}</div>)}
+              ? b.items?.map((item, j) => (
+                <div key={`${i}-${j}`} className="copyable">
+                  {item.title} <span className="weak">{[item.body, item.meta].filter(Boolean).join(' · ')}</span>
+                  {cardCopy(item) && <CopyButton text={cardCopy(item)} />}
+                </div>
+              ))
+              : <div key={i} className="copyable">{b.text}{b.text && <CopyButton text={b.text} />}</div>)}
           </div>
         ))}
-        <div style={{ fontSize: 11, opacity: 0.6 }}>{when}</div>
+        <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{when}</span>
+        {message.content && <CopyButton text={message.content} />}
       </div>
+      {message.role === 1 && <Avatar kind="user" id={user?.userAvatar} size={32} />}
     </div>
   );
 }
 
 type Draft = [string, (value: string) => void];
-export function Chat({ context, hint, draft: kept }: { context?: Context; hint: string; draft?: Draft }) {
+export function Chat({ context, hint, draft: kept, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
   const chat = useChat();
   const own = useState('');
   const [draft, setDraft] = kept ?? own;
@@ -103,8 +116,8 @@ export function Chat({ context, hint, draft: kept }: { context?: Context; hint: 
         // 什么都没补进来时清掉记录，免得下次错用
         void chat.loadOlder().then((added) => { if (!added) anchor.current = null; });
       }}>
-        {chat.messages.map((m) => <Bubble key={m.id} message={m} />)}
-        {chat.streaming && <div className="msg"><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>}
+        {chat.messages.map((m) => <Bubble key={m.id} message={m} user={user} />)}
+        {chat.streaming && <div className="msg"><Avatar kind="assistant" id={user?.assistantAvatar} size={32} /><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>}
         {chat.error && <p className="error">{chat.error}</p>}
       </div>
       {warning && <div className="banner">{warning}</div>}

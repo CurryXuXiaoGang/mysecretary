@@ -2,22 +2,17 @@
 
 ### Requirement: 关于页的联系邮箱可以复制
 
-「关于」页「联系我们」里的每个联系邮箱（产品反馈、商务合作）那一行，右边 SHALL 有一个复制图标。点这一行的任何位置，App SHALL 把这个邮箱地址放进系统剪贴板，并弹出「已复制」提示（见「复制后的提示和菜单文案」）。点邮箱 SHALL NOT 打开邮件应用。图标的提示文字 SHALL 是「复制」（英文界面为「Copy」）。复制 SHALL NOT 向服务端发请求。
+「关于」页「联系我们」里的联系邮箱那一行，右边 SHALL 有一个复制图标。点这一行的任何位置，App SHALL 把这个邮箱地址放进系统剪贴板，并弹出「已复制」提示（见「复制后的提示和菜单文案」）。点邮箱 SHALL NOT 打开邮件应用。图标的提示文字 SHALL 是「复制」（英文界面为「Copy」）。复制 SHALL NOT 向服务端发请求。
 
-#### Scenario: 复制产品反馈邮箱
+#### Scenario: 复制联系邮箱
 
-- **WHEN** 用户在「关于」页点「产品反馈」那一行
-- **THEN** 剪贴板里 SHALL 是 `feedback@mysecretary.app`，App SHALL 弹出「已复制」，SHALL NOT 打开邮件应用
-
-#### Scenario: 复制商务合作邮箱
-
-- **WHEN** 用户在「关于」页点「商务合作」那一行的邮箱文字
-- **THEN** 剪贴板里 SHALL 是 `business@mysecretary.app`，App SHALL 弹出「已复制」
+- **WHEN** 用户在「关于」页点「联系邮箱」那一行
+- **THEN** 剪贴板里 SHALL 是 `support@curryxu.com`，App SHALL 弹出「已复制」，SHALL NOT 打开邮件应用
 
 #### Scenario: 英文界面
 
 - **WHEN** 界面语言为 English，用户打开「关于」页
-- **THEN** 两行的复制图标提示文字 SHALL 是「Copy」，点击后的提示 SHALL 是「Copied」
+- **THEN** 复制图标提示文字 SHALL 是「Copy」，点击后的提示 SHALL 是「Copied」
 
 ### Requirement: 记一条之后的确认卡片带笔记全文
 

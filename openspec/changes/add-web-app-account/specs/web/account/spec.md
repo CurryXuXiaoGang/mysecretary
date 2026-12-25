@@ -1,0 +1,73 @@
+## Purpose
+
+规定网页版上的账号设置：资料和偏好、头像、习惯文字、意见反馈、关于页、注销账号，以及消息和卡片的复制。
+
+## ADDED Requirements
+
+### Requirement: 设置页
+已登录用户点主页顶栏的昵称 SHALL 进入 `/settings`。页面 SHALL 显示点数余额（并说明充值请用手机 App）、昵称、秘书名字、两种头像、习惯文字、六项时间偏好、语言、意见反馈、关于、两份协议、退出和注销。语音回复开关、插件、日历权限 SHALL NOT 出现。
+
+#### Scenario: 进入和返回
+- **WHEN** 用户点昵称，再点返回
+- **THEN** SHALL 先显示设置页，再回到主页
+
+### Requirement: 修改资料和偏好
+昵称和秘书名字的规则和失败处理 SHALL 与 `user/profile-settings` 一致：不合格不发请求并说明原因，失败保留原值。时间偏好改完 SHALL 立即保存，失败 SHALL 提示并恢复原值。语言选择 SHALL 立即生效并写回账号。
+
+#### Scenario: 改昵称
+- **WHEN** 用户把昵称改成「小红」并保存
+- **THEN** 设置页和主页顶栏 SHALL 显示「小红」
+
+#### Scenario: 时间保存失败
+- **WHEN** 改晨间问候时间时网络失败
+- **THEN** SHALL 提示失败并显示原来的时间
+
+### Requirement: 头像
+网页 SHALL 提供与 App 相同的 20 个秘书头像和 12 个用户头像，选中并确认后生效，显示在聊天气泡、顶栏、设置页和关于页。选择 SHALL 保存在账号上、与手机一致（见 `user/profile-settings` 的「头像选择跨设备同步」），保存失败 SHALL 提示并保留原头像；SHALL NOT 提供上传图片。
+
+#### Scenario: 换秘书头像
+- **WHEN** 用户选一个秘书头像并确认，刷新页面
+- **THEN** 聊天里助手消息旁 SHALL 仍是这个头像
+
+#### Scenario: 没选过
+- **WHEN** 账号从没选过头像
+- **THEN** SHALL 显示默认的第 1 个头像
+
+### Requirement: 助手记住的习惯
+设置页 SHALL 能查看和清除习惯文字，清除前 SHALL 确认；没有内容时 SHALL 说明还没有记住任何习惯；清除失败 SHALL 保留原内容并提示。
+
+#### Scenario: 清除
+- **WHEN** 用户确认清除
+- **THEN** 再次打开 SHALL 显示没有记住任何习惯
+
+### Requirement: 意见反馈
+`/feedback` SHALL 按 `feedback/submit` 的规则提交：分类默认「问题」，内容为空时不能提交，公开提示常驻，失败保留内容，每天上限时说明原因。成功 SHALL 回设置页并提示已收到。
+
+#### Scenario: 提交成功
+- **WHEN** 用户填写内容后提交
+- **THEN** SHALL 回到设置页并显示「已收到，感谢反馈」
+
+### Requirement: 关于页
+`/about` SHALL 介绍产品，只列网页上可用的功能，联系邮箱 SHALL 与用户协议里的一致。
+
+#### Scenario: 打开关于页
+- **WHEN** 用户打开 `/about`
+- **THEN** SHALL 看到产品介绍和 `support@curryxu.com`
+
+### Requirement: 注销账号
+设置页的注销 SHALL 先弹确认，写明不可逆、清除什么、订单匿名保留。确认成功后 SHALL 清除本浏览器的登录信息并回登录页；失败 SHALL 提示并保持登录。
+
+#### Scenario: 取消
+- **WHEN** 在确认框点取消
+- **THEN** SHALL NOT 发任何请求
+
+#### Scenario: 确认注销
+- **WHEN** 用户确认
+- **THEN** SHALL 回到登录页，原邮箱和密码 SHALL 无法登录
+
+### Requirement: 复制
+聊天气泡、插件卡片和任务备注 SHALL 有「复制」按钮（指针设备悬停时显示，触屏常显）。复制内容与 App 一致：气泡是原文；卡片优先用专供复制的全文，否则标题、正文、链接各一行；备注是整段原文。正在输出的回复 SHALL NOT 提供复制。成功 SHALL 提示「已复制」。
+
+#### Scenario: 复制回复
+- **WHEN** 用户点一条助手消息的复制
+- **THEN** 剪贴板 SHALL 是消息原文，不含时间

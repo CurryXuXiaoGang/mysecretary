@@ -25,6 +25,11 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
 .composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}.composer textarea{resize:none;border-radius:20px}
 .banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}
+/* 测试模式：横条占掉顶部，页面用剩下的高度 */
+.testmode{height:100dvh;display:flex;flex-direction:column}
+.testmode>.banner{border-bottom:1px solid var(--border)}
+.testmode>.banner+*{flex:1;min-height:0;width:100%;overflow:auto}
+.switchback{flex:none;color:var(--primary);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin:8px 0 16px}
 .grid button{border-radius:999px;color:var(--text)}.grid button.on{background:var(--primary);color:var(--on-primary)}
 .grid button.marked::after{content:"•";display:block;line-height:6px}.grid button:not(.marked)::after{content:"";display:block;height:6px}
@@ -40,3 +45,41 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
 .struck{text-decoration:line-through;color:var(--weak)}
 iframe.legal{width:100%;height:75dvh;border:1px solid var(--border);border-radius:12px}
+/* 头像、设置页和对话框 */
+.avatar{border-radius:50%;flex:none;vertical-align:middle;object-fit:cover}
+.msg{gap:8px;align-items:flex-start}
+.settings{padding-bottom:24px}.settings>.card,.settings>p,.profile{margin:12px 16px}.settings>p:empty{margin:0}
+.profile button{padding:0}.profile .name{font-size:20px;font-weight:600;color:var(--text);overflow-wrap:anywhere;min-width:0}
+.card.group{padding:0;overflow:hidden}
+.kv{display:flex;width:100%;min-height:52px;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;color:var(--text);text-align:left}
+.kv.error{color:var(--danger)}.kv+.kv{border-top:1px solid var(--border)}.kv>span:last-child{overflow-wrap:anywhere;min-width:0}
+.kv input[type=time]{width:auto;padding:4px 8px}
+dialog{width:min(420px,calc(100% - 32px));max-height:85dvh;overflow:auto;padding:20px;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:20px}
+dialog::backdrop{background:#0008}
+dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.avatars{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px;margin-top:12px}
+.avatars label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;text-align:center;color:var(--weak);cursor:pointer}
+.avatars input{position:absolute;width:1px;height:1px;padding:0;opacity:0;pointer-events:none}
+.avatars .avatar{border:3px solid transparent}
+.avatars input:checked+.avatar{border-color:var(--primary)}.avatars input:checked~span{color:var(--primary);font-weight:600}
+.avatars input:focus-visible+.avatar{outline:2px solid var(--primary)}
+/* 复制：触屏常显，指针设备悬停或键盘聚焦时显示 */
+.copybox{display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:12px}
+.copy{font-size:12px}.me .copy{color:inherit}
+@media (hover:hover){
+  .copybox:not(.on){opacity:0;pointer-events:none}
+  .copyable:hover:not(:has(.copyable:hover))>.copybox,.copyable:hover>.row>.copybox,.copybox:has(:focus-visible){opacity:1;pointer-events:auto}
+  /* 气泡和卡片条目的按钮浮在气泡外侧，不占位；留白用 padding，鼠标移过去时悬停不中断 */
+  .bubble,.card .copyable{position:relative}
+  .bubble>.copybox,.card .copyable>.copybox{position:absolute;left:100%;flex-direction:column;gap:0;white-space:nowrap}
+  .bubble>.copybox{bottom:0;padding-left:4px}
+  .me .bubble>.copybox{left:auto;right:100%;padding:0 4px 0 0}
+  .me .bubble>.copybox,.me .bubble>.copybox>.copy{color:var(--text2)}
+  .card .copyable>.copybox{top:-2px;flex-direction:column-reverse;padding-left:28px} /* 28 = 卡片和气泡的内边距加边框 */
+}
+/* 反馈和关于 */
+.form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
+.submit{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:8px 0;background:var(--background)}
+.hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px 16px}.product{font-size:20px;font-weight:600}
+.copyright{text-align:center}

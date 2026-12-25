@@ -189,3 +189,5 @@ flowchart LR
 ## 与旧文档的关系
 
 没有与 `openspec/design.md`、`prd.md`、`arch.md` 现有内容冲突的地方。基线要补的内容见 `tasks.md` 第 4 组。
+
+> 2026-12-25 补记：`add-web-app-account` 把两个 `mysecretary.app` 邮箱（没有这个域名）换成了一行 `support@curryxu.com`，可点击复制的行为不变。上文提到两个旧邮箱和两行的地方按此理解，规格以本变更的 `specs/user/copy-text/spec.md` 为准。
