@@ -55,6 +55,6 @@
 
 ## 9. 整体验证与上线
 
-- [ ] 9.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build && npx tsc --noEmit -p tsconfig.build.json`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，`openspec validate redesign-plugin-builder --strict`。验证：全部成功，lint 警告数不超过 main；用应用真实的模块配置连本机库启动后端，请求一次 `GET /plugins/builder` 和 `GET /plugins` 都成功（上次漏登记实体，只有真启动才看得出来）
+- [x] 9.1 整体通过（前后端按顺序跑，不并行）：`cd backend && npm test && npm run lint && npm run build && npx tsc --noEmit -p tsconfig.build.json`，然后 `cd frontend && dart analyze --no-fatal-warnings && flutter test`，`openspec validate redesign-plugin-builder --strict`。验证：全部成功，lint 警告数不超过 main；用应用真实的模块配置连本机库启动后端，请求一次 `GET /plugins/builder` 和 `GET /plugins` 都成功（上次漏登记实体，只有真启动才看得出来）
 - [ ] 9.2 真机验收（需要开发者，和 `add-plugin-recipes` 的 10.3 一起做）：装上新版 App，四类各建一个，每一类都一路用到第二天。逐条看：没填时每一步当场提示；周报能试写、能复制；收集箱整理时先列出来问、同意后才建、建好的拿走、没建的还在；第二天的卡片说的是昨天，自己写的内容从第一条开始；用"更多设置"混着搭一个，再编辑；浅色、深色各看一遍；切到英文界面建一个。验证：开发者逐条确认
 - [ ] 9.3 归档：顺序为 `add-plugin-framework` → `add-feishu-notes-plugin` → `add-goal-plans` → `add-plugin-recipes` → 本变更。验证：前四个都归档后才归档本变更；归档后 `openspec validate --all` 通过
