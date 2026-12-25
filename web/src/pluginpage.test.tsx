@@ -194,6 +194,23 @@ describe('打开插件自己的页面', () => {
     await click(button('返回'));
     expect(path()).toBe('/settings');
   });
+  it.each([
+    ['打开时发现没安装', async () => { shelf[0].installed = false; await click(link(/^飞书笔记/)); }],
+    ['点了打开详情的按钮', async () => { await click(link(/^飞书笔记/)); await click(button('连接飞书')); }],
+    ['点按钮时发现刚卸载了', async () => { await click(link(/^飞书笔记/)); shelf[0].installed = false; await click(button('取消')); }],
+  ])('从设置页进来，%s而转到详情：一路返回仍回到设置页', async (_, turn) => {
+    const connect: PluginBlock = { type: 'buttons', buttons: [{ label: '连接飞书', style: 'primary', action: { id: 'app:open_detail' } }] };
+    pages['feishu-notes'] = page('我的笔记', connect, buttons);
+    await open('/');
+    await click(link('阿明'));
+    await click(link('插件'));
+    await turn();
+    expect(path()).toBe('/plugins/feishu-notes');
+    await click(button('返回'));
+    expect(path()).toBe('/plugins');
+    await click(button('返回'));
+    expect(path()).toBe('/settings');
+  });
   it('从第三方授权回来再打开：一路返回都不会退到第三方的页面', async () => {
     await open('/about', '/plugins/feishu-notes?connect=ok'); // 前一条当作第三方的授权页
     await click(link('打开'));
@@ -407,6 +424,42 @@ describe('动作', () => {
     ]);
     expect(toast()).toBe('已删除');
   });
+  describe('双击只算一次点击', () => {
+    // 浏览器给的 detail 是同一处连点的第几下；键盘触发的是 0
+    const tap = async (el: Element, detail: number) => { await act(async () => { fireEvent.click(el, { detail }); }); await flush(); };
+
+    it('双击一条记录：第二下落在新出现的「删除」上不算；隔一会儿再点、用键盘按都算', async () => {
+      respond = ({ action }) => (action === 'pick_record' ? { page: page('喝水', buttons, list(record(1))) } : {});
+      await show(list(record(1)));
+      await tap(button(/^杯数 1/), 1);
+      await tap(button('删除'), 2);
+      expect(sent().map((x) => x.action)).toEqual(['pick_record']);
+      await tap(button('删除'), 1);
+      await tap(button('删除'), 0);
+      expect(sent().map((x) => x.action)).toEqual(['pick_record', 'delete_record', 'delete_record']);
+    });
+    it('第二下落在新出现的记录上也不算', async () => {
+      respond = () => ({ page: page('喝水', list(record(1))) });
+      await show(buttons);
+      await tap(button('取消'), 1);
+      await tap(button(/^杯数 1/), 2);
+      expect(sent().map((x) => x.action)).toEqual(['cancel']);
+      await tap(button(/^杯数 1/), 1);
+      expect(sent()).toHaveLength(2);
+    });
+    it('只返回提示、按钮马上又能点时，「记下」和「搜索」的第二下也不算', async () => {
+      respond = () => ({ toast: '飞书暂时不可用，请稍后再试' });
+      await show(input(), search());
+      await write(box('写一条笔记'), '买书');
+      for (const name of ['记下', '搜索']) {
+        await tap(button(name), 1);
+        await tap(button(name), 2);
+      }
+      expect(sent().map((x) => x.action)).toEqual(['add_note', 'search']);
+      await tap(button('记下'), 1);
+      expect(sent()).toHaveLength(3);
+    });
+  });
   it('输入框没有内容、只有空白时不能提交', async () => {
     await show(input({ multiline: false }));
     expect(button('记下').disabled).toBe(true);
@@ -428,6 +481,19 @@ describe('动作', () => {
     await write(box('写一条笔记'), '买书');
     await enter(box('写一条笔记'));
     expect(sent()).toHaveLength(1);
+  });
+  it('按住回车不放：只提交一次，不会每次失败后又自动重发', async () => {
+    respond = () => ({ toast: '飞书暂时不可用，请稍后再试' });
+    await show(input({ multiline: false }), search());
+    await write(box('写一条笔记'), '买书');
+    for (const name of ['写一条笔记', '搜笔记']) {
+      await enter(box(name));
+      await enter(box(name), { repeat: true });
+      await enter(box(name), { repeat: true });
+    }
+    expect(sent()).toEqual([{ action: 'add_note', text: '买书' }, { action: 'search' }]);
+    await enter(box('写一条笔记')); // 松开再按算新的一次
+    expect(sent()).toHaveLength(3);
   });
   it('搜索：带去掉首尾空白的字；新页面的框里是这次搜的；清空后也能提交，不带文字', async () => {
     respond = ({ text }) => ({ page: page('我的笔记', search({ value: text })) });
@@ -458,6 +524,22 @@ describe('动作', () => {
     expect(button('安装')).toBeTruthy();
     await goTo(-1);
     expect(path()).toBe('/about');
+  });
+  it.each([
+    ['卸载', () => { shelf[0].installed = false; }, '请先安装这个插件'],
+    ['删掉', () => { shelf = []; }, '插件不存在'],
+  ])('提交文字时发现刚在别处%s了：说明原因，留在这一页，写好的字还在', async (_, change, reason) => {
+    await show(input(), search());
+    await write(box('写一条笔记'), '买生日蛋糕');
+    change();
+    await click(button('记下'));
+    expect(toast()).toBe(reason);
+    expect(path()).toBe('/plugin/feishu-notes');
+    expect(box('写一条笔记').value).toBe('买生日蛋糕');
+    await write(box('搜笔记'), '周会');
+    await click(button('搜索'));
+    expect(path()).toBe('/plugin/feishu-notes');
+    expect([box('写一条笔记').value, box('搜笔记').value]).toEqual(['买生日蛋糕', '周会']);
   });
   it('点的时候发现已经在手机上删掉了：说明插件不存在，不留着点不动的页面', async () => {
     pages['feishu-notes'] = page('我的笔记', buttons);

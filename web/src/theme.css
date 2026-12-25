@@ -131,6 +131,12 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .blocks{display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}
 .blocks>p{margin:0}.blocks>h3{margin:8px 0 0;font-size:13px;color:var(--text2)}
 .blocks>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
-.toasts{position:fixed;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
+@media (hover:hover){
+  /* 平时藏着的不能放在文字后面：正好写满一行时会空出一行。浮在右下角，和卡片一样 */
+  .blocks>.copyable{position:relative}
+  .blocks>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
+  .blocks>.notice>.copybox:not(.always){right:8px;bottom:7px}
+}
+.toasts{position:fixed;z-index:2;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
 .toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
 @media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}

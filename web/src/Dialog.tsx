@@ -11,7 +11,9 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
     return () => el.close?.();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}>
+    // 双击打开对话框时，第二下可能正好落在「确认」上：同一处连点的后几下都不算（detail 是第几下，键盘是 0）
+    <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClickCapture={(e) => { if (e.detail > 1) { e.preventDefault(); e.stopPropagation(); } }}>
       <h2>{title}</h2>
       {children}
     </dialog>

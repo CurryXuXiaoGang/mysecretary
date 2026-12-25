@@ -1,4 +1,4 @@
-import { ChangeEvent, KeyboardEvent, useState } from 'react';
+import { ChangeEvent, KeyboardEvent, MouseEvent, useState } from 'react';
 import { CopyButton } from '../copy';
 import { t } from '../i18n';
 import { shouldSend } from '../shouldSend';
@@ -12,6 +12,16 @@ type Acting<T extends PluginBlock['type']> = { block: Of<T>; onAction: OnAction;
 // 与手机端一致：有全文用全文，否则标题、正文、链接网址各一行
 // oxlint-disable-next-line react/only-export-components
 export const cardCopy = (c: PluginCardItem) => c.copy_text || [c.title, c.body, c.link?.url].filter(Boolean).join('\n');
+
+// 双击只算一次：第一下可能已经换来新页面，第二下会落在那里刚出现的按钮上，比如「删除」。
+// detail 是同一处连点的第几下，用键盘按的是 0
+const onTap = (run: () => void) => (e: MouseEvent) => { if (e.detail <= 1) run(); };
+// 按住回车不放会一直触发，只认第一下
+const onEnter = (submit: () => void) => (e: KeyboardEvent) => {
+  if (e.repeat || !shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
+  e.preventDefault();
+  submit();
+};
 
 function Card({ item, onAction, busy }: { item: PluginCardItem; onAction?: OnAction; busy: boolean }) {
   const { title, body, meta, tags = [], link, action } = item;
@@ -28,7 +38,7 @@ function Card({ item, onAction, busy }: { item: PluginCardItem; onAction?: OnAct
   return (
     <li className="card copyable">
       {action && onAction && main
-        ? <button className="hit" disabled={busy} onClick={() => onAction(action)}>{main}</button>
+        ? <button className="hit" disabled={busy} onClick={onTap(() => onAction(action))}>{main}</button>
         : main && <div>{main}</div>}
       {(rest || (!href && copy)) && <div className="row foot">{rest}{!href && copy}</div>}
       {href && (
@@ -41,12 +51,6 @@ function Card({ item, onAction, busy }: { item: PluginCardItem; onAction?: OnAct
   );
 }
 
-const onEnter = (submit: () => void) => (e: KeyboardEvent) => {
-  if (!shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
-  e.preventDefault();
-  submit();
-};
-
 // 等结果时两种框都用 readOnly，不用 disabled：disabled 会让正在写字的人丢掉焦点
 function Search({ block, onAction, busy }: Acting<'search'>) {
   const [text, setText] = useState(block.value ?? '');
@@ -56,7 +60,7 @@ function Search({ block, onAction, busy }: Acting<'search'>) {
     <div className="row">
       <input type="search" aria-label={block.placeholder} placeholder={block.placeholder} value={text} readOnly={busy}
         onChange={(e) => setText(e.target.value)} onKeyDown={onEnter(submit)} />
-      <button className="outlined" disabled={busy} onClick={submit}>{t('search')}</button>
+      <button className="outlined" disabled={busy} onClick={onTap(submit)}>{t('search')}</button>
     </div>
   );
 }
@@ -72,7 +76,7 @@ function Input({ block, onAction, busy }: Acting<'input'>) {
   return (
     <div className="entry">
       {block.multiline ? <textarea rows={2} {...field} /> : <input {...field} onKeyDown={onEnter(submit)} />}
-      <button className="primary" disabled={!ready} onClick={submit}>{block.submitLabel}</button>
+      <button className="primary" disabled={!ready} onClick={onTap(submit)}>{block.submitLabel}</button>
     </div>
   );
 }
@@ -93,7 +97,7 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
     case 'buttons': return onAction && (
       <div className="row choices">
         {block.buttons.map((b, i) => (
-          <button key={i} className={b.style === 'primary' ? 'primary' : 'outlined'} disabled={busy} onClick={() => onAction(b.action)}>{b.label}</button>
+          <button key={i} className={b.style === 'primary' ? 'primary' : 'outlined'} disabled={busy} onClick={onTap(() => onAction(b.action))}>{b.label}</button>
         ))}
       </div>
     );

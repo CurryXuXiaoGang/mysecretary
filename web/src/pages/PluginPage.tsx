@@ -45,8 +45,9 @@ function Page({ id, user }: { id: string; user: User }) {
       } catch (e) {
         if (!live()) return;
         const failure = e as ApiError;
-        // 刚在别处卸载或删掉了：这一页已经没用，详情页会说明
-        if (failure.status === 403 || failure.status === 404) return void navigate(detail, { replace: true, state });
+        // 刚在别处卸载或删掉了：这一页已经没用，详情页会说明。正在提交文字的不转，写好的字不能丢
+        const gone = failure.status === 403 || failure.status === 404;
+        if (gone && text === undefined) return void navigate(detail, { replace: true, state });
         setToast({ text: failure.message });
       }
     });
