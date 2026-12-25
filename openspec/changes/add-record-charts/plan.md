@@ -43,7 +43,7 @@
 | Task 3.1 – 3.4 | 3.1 – 3.4 | 1.1 的 JSON 形状，按编号顺序做 |
 | Task 3.5 | 3.5 | 2.4、3.4 |
 | Task 4.1 – 4.2 | 4.1 – 4.2 | 1.1 的 JSON 形状，可以和第 3 组同时做 |
-| Task 5.1 – 5.2 | 5.1 – 5.2 | 1–4 |
+| Task 5.1 – 5.3 | 5.1 – 5.3 | 1–4；5.3 改的是第 1、2 组写好的后端代码 |
 | Task 6.1 – 6.3 | 6.1 – 6.3 | 全部 |
 
 ## 文件地图
@@ -53,7 +53,7 @@
 | 文件 | 管什么 | 任务 |
 |---|---|---|
 | `plugin-output.ts` | 积木的形状和检查，多一种 `chart` | 1.1 |
-| `recipes/recipe-chart.ts`（新） | 哪种字段画哪种图、画多少天、每天的数、刻度、图上的文字 | 1.2、1.3 |
+| `recipes/recipe-chart.ts`（新） | 哪种字段画哪种图、画多少天、每天的数、刻度、图上的文字 | 1.2、1.3、5.3 |
 | `recipes/recipe-stats.ts` | 合计、最近一次、连续几天；图和每日卡片共用 | 1.2 |
 | `recipes/recipe.provider.ts` | 插件页放图、看最近的卡片、删除确认的位置 | 2.1–2.3 |
 | `recipes/recipe-texts.ts`、`recipe-manifest.ts` | 能画图的插件，"看最近"换一条能力说明 | 2.2 |
@@ -67,7 +67,7 @@
 | `models/plugin_page.dart` | 多一种积木 `ChartBlock` | 3.1 |
 | `pages/plugins/widgets/chart_layout.dart`（新） | 每一天画在哪、点的是哪天，只算位置 | 3.2、3.3 |
 | `pages/plugins/widgets/plugin_chart_view.dart`（新） | 画图、点一天、复制、读屏 | 3.2、3.3 |
-| `pages/plugins/widgets/plugin_block_view.dart`、`plugin_chat_card_view.dart` | 插件页、聊天卡片里用上图 | 3.4 |
+| `pages/plugins/widgets/plugin_block_view.dart`、`plugin_chat_card_view.dart` | 插件页、聊天卡片里用上图；删除确认滚到看得见 | 3.4 |
 | `pages/plugins/widgets/builder/result_step.dart` | 新建最后一步画图 | 3.5 |
 | `l10n/app_zh.arb`、`app_en.arb` | 没记、做了、没做 | 3.3 |
 
@@ -120,7 +120,7 @@
      const result = validateChatCard({
        title: '今日新闻',
        blocks: [
-@@ -425,3 +425,80 @@ describe('能复制的文字', () => {
+@@ -425,3 +425,91 @@ describe('能复制的文字', () => {
      expect(() => validateChatCard({ blocks: [{ ...copyable, copyable: 'yes' }] })).toThrow(PluginOutputError);
    });
  });
@@ -160,27 +160,38 @@
 +    expect(() => pageOf(bad)).toThrow('图里的日期不在起止日期之间');
 +  });
 +
++  // 每一例只违反一条规则，后面是报出来的原因：那条检查没了就会漏过去，不会被别的规则顶上
 +  it.each([
-+    ['日期没有从早到晚', { ...line, points: [...line.points].reverse() }],
-+    ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }],
-+    ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }],
-+    ['日期写法不对', { ...line, from: '2026-11-6' }],
-+    ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }],
-+    ['超过 62 天', { ...line, from: '2026-10-24', points: [] }],
-+    ['折线没有刻度', { ...line, ticks: undefined }],
-+    ['刻度只有一个', { ...line, ticks: [62] }],
-+    ['刻度超过 6 个', { ...line, ticks: [59, 60, 61, 62, 63, 64, 65] }],
-+    ['刻度不是从小到大', { ...line, ticks: [64, 63, 62] }],
-+    ['刻度没有包住所有的数', { ...line, ticks: [62, 63] }],
-+    ['格子带了刻度', { ...month, ticks: [0, 1] }],
-+    ['格子里的数不是 0 或 1', { ...month, points: [{ day: '2026-12-22', value: 2 }] }],
-+    ['数不是有限的数', { ...line, points: [{ day: '2026-12-24', value: Infinity }] }],
-+    ['大字太长', { ...line, value: '1'.repeat(25) }],
-+    ['说明太长', { ...line, note: '长'.repeat(121) }],
-+    ['不认识的画法', { ...line, kind: 'pie' }],
-+  ])('%s：不合格', (_, chart) => {
-+    expect(() => pageOf(chart)).toThrow(PluginOutputError);
-+    expect(() => cardOf(chart)).toThrow(PluginOutputError);
++    ['日期没有从早到晚', { ...line, points: [...line.points].reverse() }, '从早到晚'],
++    ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }, '从早到晚'],
++    ['有一天比第一天还早', { ...bar, points: [{ day: '2026-12-11', value: 2 }, ...bar.points] }, '起止日期之间'],
++    ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }, 'YYYY-MM-DD'],
++    ['日期写法不对', { ...line, from: '2026-12-6', points: [] }, 'YYYY-MM-DD'],
++    ['日期后面带着时间', { ...line, to: '2026-12-25T00:00:00Z', points: [] }, 'YYYY-MM-DD'],
++    ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }, '1 到 62 天'],
++    ['超过 62 天', { ...line, from: '2026-10-24', points: [] }, '1 到 62 天'],
++    ['折线没有刻度', { ...line, ticks: undefined }, '要有刻度'],
++    ['柱子没有刻度', { ...bar, ticks: undefined }, '要有刻度'],
++    ['刻度只有一个', { ...line, ticks: [64], points: [line.points[0]] }, '>=2 items'],
++    ['刻度超过 6 个', { ...line, ticks: [59, 60, 61, 62, 63, 64, 65] }, '<=6 items'],
++    ['刻度不是从小到大', { ...line, ticks: [62, 64, 63, 65] }, '从小到大'],
++    ['刻度有重复的', { ...line, ticks: [62, 63, 63, 64] }, '从小到大'],
++    ['有个数比最小的刻度还小', { ...line, ticks: [63, 64] }, '包住'],
++    ['有个数比最大的刻度还大', { ...line, ticks: [62, 63] }, '包住'],
++    ['格子带了刻度', { ...month, ticks: [0, 1] }, '格子没有刻度'],
++    ['格子里的数不是 0 或 1', { ...month, points: [{ day: '2026-12-22', value: 0.5 }] }, '0 或 1'],
++    ['数不是有限的数', { ...line, points: [{ day: '2026-12-24', value: NaN }] }, 'expected number'],
++    ['名字太长', { ...line, title: '长'.repeat(81) }, '<=80 characters'],
++    ['大字太长', { ...line, value: '1'.repeat(25) }, '<=24 characters'],
++    ['小字太长', { ...line, suffix: '长'.repeat(25) }, '<=24 characters'],
++    ['单位太长', { ...line, unit: '长'.repeat(25) }, '<=24 characters'],
++    ['说明太长', { ...line, note: '长'.repeat(121) }, '<=120 characters'],
++    ['不认识的画法', { ...line, kind: 'pie' }, 'expected one of'],
++  ])('%s：不合格', (_, chart, reason) => {
++    for (const check of [pageOf, cardOf]) {
++      expect(() => check(chart)).toThrow(PluginOutputError);
++      expect(() => check(chart)).toThrow(reason);
++    }
 +  });
 +
 +  it('正好 62 天、6 个刻度合格', () => {
@@ -276,16 +287,13 @@ Tests  7 failed | 62 passed (69)
  };
  export type PluginActionResult = { page?: PluginPage; toast?: string };
  export type PluginCardRecord = { pluginId: string; pluginName: string; card: PluginChatCard };
-@@ -133,14 +148,52 @@ const noticeSchema = z
+@@ -133,14 +148,49 @@ const noticeSchema = z
    .object({ type: z.literal('notice'), tone: z.enum(['info', 'warning']), text: z.string().max(PLUGIN_LIMITS.text) })
    .strip();
  
 -// 页面可用的全部八种积木
 +/** 日历上真有这一天的 YYYY-MM-DD */
-+const daySchema = z.string().refine(s => {
-+  const at = new Date(`${s}T00:00:00Z`);
-+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === s;
-+}, '日期要写成 YYYY-MM-DD');
++const daySchema = z.iso.date('日期要写成 YYYY-MM-DD');
 +
 +const chartSchema = z
 +  .object({
@@ -1818,7 +1826,7 @@ git commit -m "趋势图：删除确认出现在点的那一条下面，不用�
 
 ### Task 2.4: 最后一步的示例看得出图的样子
 
-> **对应 tasks.md 2.4**：最后一步的示例：往前两周左右、有高有低、空两三天，从用户那句话里的数推出来；每日卡片用同一批；插件页那一块只列最近 3 条。验证：`vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——规格 `plugin/builder`「最后一步也有图」「示例和说的话对得上」「预览不扣点」；体重的示例都在那句话里的数上下 1% 以内；只记文字的插件和收集箱的预览不变
+> **对应 tasks.md 2.4**：最后一步的示例：往前两周左右、有高有低、空两三天，从用户那句话里的数推出来；每日卡片用同一批；插件页那一块只列最近 3 条。验证：`vitest run src/plugins/recipes/user-plugins.http.spec.ts` 通过——规格 `plugin/builder`「最后一步也有图」「示例和说的话对得上」「预览不扣点」；体重的示例和那句话里的数最多差最后一位的 3 个（62.5 时在 1% 以内）；只记文字的插件和收集箱的预览不变
 
 **Files:**
 - Modify: `backend/src/plugins/recipes/recipe-preview.ts:9-13, 27, 65-74, 107-109`
@@ -2399,6 +2407,7 @@ void main() {
       expect(line.pointOf(0, 62).dy, line.plot.bottom);
       expect(line.plot.left, 24);
       expect(358 - line.plot.right, greaterThanOrEqualTo(ChartLayout.dotRadius));
+      expect(line.plot.top, greaterThanOrEqualTo(ChartLayout.dotRadius), reason: '最高的那个点也画得全');
       expect(line.size.height, ChartLayout.plotHeight + 20);
     });
 
@@ -2411,6 +2420,7 @@ void main() {
       expect(bars.barOf(1, -3).bottom, greaterThan(zero));
       expect(layoutOf(waterJson, 900).barOf(0, 6).width, closeTo(24, 0.01));
       expect(bars.barOf(13, 6).right, lessThanOrEqualTo(bars.plot.right));
+      expect(bars.barOf(0, 6).left - bars.plot.left, closeTo(bars.plot.right - bars.barOf(13, 6).right, 0.01), reason: '每根都在自己那一格中间');
     });
 
     test('格子：一行一周，从那一周的周一排起；窄屏跟着变小，不超过 40', () {
@@ -2479,6 +2489,8 @@ void main() {
       for (final day in ['一', '二', '三', '四', '五', '六', '日']) {
         expect(find.text(day), findsOneWidget);
       }
+      final lefts = [for (final day in ['一', '二', '三', '四', '五', '六', '日']) tester.getRect(find.text(day)).left];
+      expect(lefts, [...lefts]..sort(), reason: '从周一排到周日');
       expect(painted(tester), paintsExactlyCountTimes(#drawPath, 24), reason: '24 天打勾');
       for (final n in ['23', '25', '26', '27']) {
         expect(find.text(n), findsWidgets, reason: '$n 号');
@@ -2486,6 +2498,31 @@ void main() {
       expect(find.text('24'), findsNothing, reason: '24 号做了，是勾');
       await pumpChart(tester, chartOf(checkinJson), locale: testEn);
       expect(find.text('M'), findsOneWidget);
+    });
+
+    testWidgets('柱子离 0 远的那一头是圆角：正的在上面，负的在下面', (tester) async {
+      await pumpChart(tester, chartOf({...waterJson, 'ticks': [-5, 0, 5], 'points': [{'day': '2026-12-12', 'value': 3}, {'day': '2026-12-13', 'value': -3}]}));
+      bool rounded(List<dynamic> args, {required bool top}) {
+        final bar = args[0] as RRect;
+        return (bar.tlRadiusY > 0) == top && (bar.blRadiusY > 0) == !top;
+      }
+      expect(
+        painted(tester),
+        paints
+          ..something((method, args) => method == #drawRRect && rounded(args, top: true))
+          ..something((method, args) => method == #drawRRect && rounded(args, top: false)),
+      );
+    });
+
+    testWidgets('格子：还没到的日子只有边框；哪天算没到看图的最后一天，不看手机今天几号', (tester) async {
+      // 这张图在很久以前：照手机的今天算，就没有还没到的日子了
+      await pumpChart(tester, chartOf({...checkinJson, 'from': '2020-11-23', 'to': '2020-12-25', 'points': []}));
+      var filled = 0, outlined = 0;
+      expect(painted(tester), paints..everything((method, args) {
+        if (method == #drawRRect) (args[1] as Paint).style == PaintingStyle.fill ? filled++ : outlined++;
+        return true;
+      }));
+      expect((filled, outlined), (33, 2));
     });
 
     testWidgets('只有一天有数：画一个点，不画线', (tester) async {
@@ -2849,7 +2886,7 @@ dart analyze --no-fatal-warnings lib test
 预期：
 
 ```text
-+13: All tests passed!
++15: All tests passed!
 ```
 
 静态检查没有 error 和 warning（info 级别的提示不算）。
@@ -2874,7 +2911,7 @@ git commit -m "趋势图：App 自己画折线、柱子和格子" -m "Co-Authore
 - Modify: `frontend/lib/l10n/app_zh.arb:551`
 - Modify: `frontend/lib/pages/plugins/widgets/chart_layout.dart:63`
 - Modify: `frontend/lib/pages/plugins/widgets/plugin_chart_view.dart:1-8, 19-33, 41-48, 68-99, 111-116, 127 等 10 处`
-- Test: `frontend/test/plugin_chart_view_test.dart:9, 156`
+- Test: `frontend/test/plugin_chart_view_test.dart:9, 185`
 - 生成（不手写）: `frontend/lib/l10n/app_localizations*.dart`，由 `flutter gen-l10n` 从 ARB 生成，一起提交
 - Modify: `openspec/changes/add-record-charts/tasks.md`（3.3 打勾）
 
@@ -2897,7 +2934,7 @@ git commit -m "趋势图：App 自己画折线、柱子和格子" -m "Co-Authore
  import 'support/l10n_host.dart';
  
  Future<void> pumpChart(WidgetTester tester, ChartBlock chart, {ThemeData? theme, double width = 390, double textScale = 1, Locale locale = testZh}) async {
-@@ -153,4 +154,159 @@ void main() {
+@@ -182,4 +183,193 @@ void main() {
        });
      }
    });
@@ -2927,9 +2964,21 @@ git commit -m "趋势图：App 自己画折线、柱子和格子" -m "Co-Authore
 +      expect(said(tester), '63.5 公斤  12-08');
 +      bool upright(Symbol method, List<dynamic> args) => method == #drawLine && (args[0] as Offset).dx == (args[1] as Offset).dx;
 +      expect(painted(tester), paints..something(upright), reason: '多一条竖线');
++      final picked = ChartLayout(chartOf(weightJson), tester.getSize(plot).width, const ChartLabels(left: 24, bottom: 20, top: 20)).pointOf(12, 63.5);
++      expect(tester.getRect(tip).bottom, lessThan(tester.getTopLeft(plot).dy + picked.dy - ChartLayout.dotRadius), reason: '提示在那个点上面，不压着它');
++      bool onPicked(Symbol method, List<dynamic> args) => method == #drawCircle && ((args[0] as Offset).dx - picked.dx).abs() < 5;
++      expect(painted(tester), paints..something(onPicked), reason: '圆点挪到那一天');
 +      await tester.tapAt(at(tester, weightJson, '2026-12-08'));
 +      await tester.pump();
 +      expect(tip, findsNothing);
++    });
++
++    test('柱子：一天的竖带从左到右都算那一天，点到图边上算头尾那天', () {
++      final bars = ChartLayout(chartOf(waterJson), 358, const ChartLabels(left: 24, bottom: 20, top: 20));
++      final band = bars.plot.width / 14;
++      String dayAt(double x) => bars.dayAt(Offset(x, 60))!.toIso8601String().substring(5, 10);
++      expect([dayAt(24 + band * 4.05), dayAt(24 + band * 4.95)], ['12-16', '12-16']);
++      expect([dayAt(0), dayAt(358)], ['12-12', '12-25']);
 +    });
 +
 +    testWidgets('折线上没记的那天：显示离它最近、有数的那天', (tester) async {
@@ -2947,6 +2996,14 @@ git commit -m "趋势图：App 自己画折线、柱子和格子" -m "Co-Authore
 +      await tester.tapAt(at(tester, waterJson, '2026-12-16'));
 +      await tester.pump();
 +      expect(said(tester), '8 杯  12-16');
++      final bars = ChartLayout(chartOf(waterJson), tester.getSize(plot).width, const ChartLabels(left: 24, bottom: 20, top: 20));
++      expect(tester.getRect(tip).bottom, lessThan(tester.getTopLeft(plot).dy + bars.barOf(4, 8).top), reason: '提示在柱子上面，不压着它');
++      final faded = <double>[];
++      expect(painted(tester), paints..everything((method, args) {
++        if (method == #drawRRect && (args[1] as Paint).color.a < 1) faded.add((args[0] as RRect).center.dx);
++        return true;
++      }));
++      expect(faded, [closeTo(bars.barOf(4, 8).center.dx, bars.plot.width / 14 / 2)], reason: '只有选中的那根变淡');
 +    });
 +
 +    testWidgets('格子：做了、没做、没记分得清；还没到的日子点了没反应', (tester) async {
@@ -3005,6 +3062,20 @@ git commit -m "趋势图：App 自己画折线、柱子和格子" -m "Co-Authore
 +        }
 +      });
 +    }
++
++    testWidgets('选了一天、换成深色，图都会重画', (tester) async {
++      CustomPainter painter() => tester.widget<CustomPaint>(find.descendant(of: plot, matching: find.byType(CustomPaint)).first).painter!;
++      final chart = chartOf(waterJson);
++      await pumpChart(tester, chart);
++      final before = painter();
++      await tester.tapAt(at(tester, waterJson, '2026-12-16'));
++      await tester.pump();
++      final picked = painter();
++      expect(picked.shouldRepaint(before), isTrue);
++      await pumpChart(tester, chart, theme: AppTheme.dark);
++      await tester.pumpAndSettle();
++      expect(painter().shouldRepaint(picked), isTrue);
++    });
 +
 +    testWidgets('点图外面，提示就收起', (tester) async {
 +      await pumpChart(tester, chartOf(waterJson));
@@ -3068,19 +3139,9 @@ cd frontend && flutter test test/plugin_chart_view_test.dart test/l10n_parity_te
 预期失败：
 
 ```text
-× 点一天看那天的数 Scenario 点一天看那天的数：体重折线点 12 月 8 日；再点一次收起
-× 点一天看那天的数 折线上没记的那天：显示离它最近、有数的那天
-× 点一天看那天的数 Scenario 点没记的那天：柱子图上空着的 12 月 20 日写没记
-× 点一天看那天的数 格子：做了、没做、没记分得清；还没到的日子点了没反应
-× 点一天看那天的数 按住横着滑，一天一天跟着变；松手后还留着
-× 点一天看那天的数 折线：点最左、最右那天，提示都不出图的边
-× 点一天看那天的数 柱子：点最左、最右那天，提示都不出图的边
-× 点一天看那天的数 格子：点最左、最右那天，提示都不出图的边
-× 点一天看那天的数 点图外面，提示就收起
-× 点一天看那天的数 换了一张图，提示就收起
-× 复制和读屏 Scenario 长按图复制：图上面的文字，各占一行
-× 复制和读屏 读屏念得到图上面的文字和每天的数，不念刻度
-× 复制和读屏 英文界面
+× loading test/plugin_chart_view_test.dart
+test/plugin_chart_view_test.dart:224:38: Error: The method 'dayAt' isn't defined for the type 'ChartLayout'.
+Compilation failed for testPath=frontend/test/plugin_chart_view_test.dart: test/plugin_chart_view_test.dart:224:38: Error: The method 'dayAt' isn't defined for the type '
 ```
 
 - [ ] **Step 3: 写实现**
@@ -3482,7 +3543,7 @@ dart analyze --no-fatal-warnings lib test
 预期：
 
 ```text
-+33: All tests passed!
++37: All tests passed!
 ```
 
 静态检查没有 error 和 warning（info 级别的提示不算）。
@@ -3636,7 +3697,7 @@ git commit -m "趋势图：点图上的一天看那天的数，长按能复制�
 ```diff
 --- a/frontend/test/plugin_page_test.dart
 +++ b/frontend/test/plugin_page_test.dart
-@@ -211,4 +211,71 @@ void main() {
+@@ -211,4 +211,74 @@ void main() {
        expect(find.text('提交成功'), findsOneWidget);
      });
    });
@@ -3690,8 +3751,11 @@ git commit -m "趋势图：点图上的一天看那天的数，长按能复制�
 +        final at = tester.getRect(find.text(text));
 +        expect(at.top >= inside.top && at.bottom <= inside.bottom, isTrue, reason: '$text 在 $at，屏幕是 $inside');
 +      }
-+      // 换一条点，照样滚到看得见
++      // 往下翻一点，换一条点，照样滚到看得见
++      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -400));
++      await tester.pumpAndSettle();
 +      final next = seen(tester).last;
++      expect(next, greaterThan(last));
 +      await tester.tap(find.text('第 $next 条'));
 +      await tester.pumpAndSettle();
 +      expect(tester.getRect(find.text('取消')).bottom, lessThanOrEqualTo(inside.bottom));
@@ -4819,7 +4883,7 @@ git commit -m "趋势图：网页版聊天卡片里有图，能选一天看数�
 
 ---
 
-## 5. 文档
+## 5. 文档和收尾
 
 ### Task 5.1: 基线文档
 
@@ -4919,6 +4983,620 @@ grep -n "图已经在回复下方" docs/agent-architecture.md   # 有结果；�
 ```bash
 git add docs/agent-architecture.md openspec/changes/add-record-charts/tasks.md
 git commit -m "趋势图：说明文档写上看最近会附图" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+```
+
+### Task 5.3: 收尾：审查攒下的小问题
+
+> **对应 tasks.md 5.3**：收尾：各任务审查时攒下的小问题一起改。同一天混进一条超过 1 万亿的数时只去掉那一条；算刻度的循环有上限，两个很大又几乎一样的数刻度也不重复；画图要的记录没取到时只是没有图；警告日志里不带别的错误的文字；能力说明写成"有数可画时"才附图；英文"再记一天"的说法改顺。补上审查指出测试拦不住的地方。验证：`vitest run src/plugins src/chat/llm.service.plugins.spec.ts` 通过——规格「同一天里混进一个大得离谱的数」；真的连库点一条、确认、删掉走一遍
+
+**Files:**
+- Test: `backend/src/chat/llm.service.plugins.spec.ts:120`
+- Modify: `backend/src/i18n/messages.ts:75, 338`
+- Test: `backend/src/plugins/plugin-output.spec.ts:456, 470`
+- Test: `backend/src/plugins/recipes/recipe-chart.spec.ts:60, 99, 113, 179, 225, 237`
+- Modify: `backend/src/plugins/recipes/recipe-chart.ts:6, 44-49, 59-62, 70, 80, 138-149`
+- Test: `backend/src/plugins/recipes/recipe-manifest.spec.ts:291-292`
+- Modify: `backend/src/plugins/recipes/recipe-preview.ts:69-71`
+- Test: `backend/src/plugins/recipes/recipe-sample.spec.ts:92-100`
+- Modify: `backend/src/plugins/recipes/recipe-sample.ts:148-153`
+- Modify: `backend/src/plugins/recipes/recipe-texts.ts:36`
+- Test: `backend/src/plugins/recipes/recipe.provider.spec.ts:1-3, 1263, 1468`
+- Modify: `backend/src/plugins/recipes/recipe.provider.ts:1-2, 55, 526-527`
+- Test: `backend/src/plugins/recipes/recipes.framework.http.spec.ts:98`
+- Test: `backend/src/plugins/recipes/user-plugins.http.spec.ts:242-246`
+- Modify: `openspec/changes/add-record-charts/tasks.md`（5.3 打勾）
+
+**Interfaces:**
+- Consumes: 1.1–2.4 的全部后端代码。
+- Produces: 行为见上面那一项；导出的函数和类型不变。先跑测试时，「不是有限的数」那一例会让进程一直算下去（这正是要修的问题），Step 2 的命令带了 `-t` 把它排除在外。
+
+- [ ] **Step 1: 写会失败的测试**
+
+改 `backend/src/chat/llm.service.plugins.spec.ts`：
+
+```diff
+--- a/backend/src/chat/llm.service.plugins.spec.ts
++++ b/backend/src/chat/llm.service.plugins.spec.ts
+@@ -117,7 +117,7 @@ describe('PluginChatBridge.buildTools', () => {
+     expect(await call('zh')).toEqual({
+       ...result, cardNotShown: '一条回复最多显示 3 张卡片，这一张没有显示出来，用户看不到。结果里说内容已经在卡片上、不用重复的，这次不算：把这次的内容全部写进你的回复里。',
+     });
+-    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. If this result says the text is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.");
++    expect((await call('en')).cardNotShown).toBe("A reply shows at most 3 cards, so this one isn't shown and the user can't see it. If this result says the content is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.");
+   });
+ 
+   it('运行时抛错时返回带 error 字段的 JSON，原因是错误的 message', async () => {
+```
+
+改 `backend/src/plugins/plugin-output.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/plugin-output.spec.ts
++++ b/backend/src/plugins/plugin-output.spec.ts
+@@ -453,6 +453,7 @@ describe('图', () => {
+     expect(() => pageOf({ ...line, points: [line.points[1]] })).not.toThrow();
+     expect(() => pageOf({ ...line, points: [] })).not.toThrow();
+     expect(() => pageOf({ ...month, from: '2026-12-25', to: '2026-12-25', points: [] })).not.toThrow();
++    expect(() => pageOf({ ...month, from: '2028-02-29', to: '2028-02-29', points: [] })).not.toThrow();
+   });
+ 
+   it('Scenario 图里的日期不对：有一天在起止日期外面，整份不合格', () => {
+@@ -467,6 +468,7 @@ describe('图', () => {
+     ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }, '从早到晚'],
+     ['有一天比第一天还早', { ...bar, points: [{ day: '2026-12-11', value: 2 }, ...bar.points] }, '起止日期之间'],
+     ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }, 'YYYY-MM-DD'],
++    ['这一年没有 2 月 29 日', { ...line, from: '2026-02-29', to: '2026-03-01', points: [] }, 'YYYY-MM-DD'],
+     ['日期写法不对', { ...line, from: '2026-12-6', points: [] }, 'YYYY-MM-DD'],
+     ['日期后面带着时间', { ...line, to: '2026-12-25T00:00:00Z', points: [] }, 'YYYY-MM-DD'],
+     ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }, '1 到 62 天'],
+```
+
+改 `backend/src/plugins/recipes/recipe-chart.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-chart.spec.ts
++++ b/backend/src/plugins/recipes/recipe-chart.spec.ts
+@@ -57,6 +57,18 @@ describe('刻度', () => {
+       }
+     }
+   });
++
++  it('两个很大又几乎一样的数：刻度也不重复', () => {
++    const ticks = ticksFor(19_546_880_962.596348, 19_546_880_962.59635);
++    expect(new Set(ticks).size).toBe(ticks.length);
++    expect(ticks[0]).toBeLessThanOrEqual(19_546_880_962.596348);
++    expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(19_546_880_962.59635);
++  });
++
++  it('不是有限的数：报错，不会一直算下去', () => {
++    expect(() => ticksFor(0, Infinity)).toThrow('算不出刻度');
++    expect(() => ticksFor(NaN, NaN)).toThrow('算不出刻度');
++  });
+ });
+ 
+ describe('每天的数', () => {
+@@ -96,6 +108,13 @@ describe('每天的数', () => {
+     expect(chart.points).toHaveLength(20);
+   });
+ 
++  it('格子从这一周的周一往前 4 周画起：今天是周一、周日、闰年 2 月底都对', () => {
++    const fromOf = (today: string) => chartData(checkin, saved([today, true]), today)!.from;
++    expect(fromOf('2026-12-21')).toBe('2026-11-23');
++    expect(fromOf('2026-12-27')).toBe('2026-11-23');
++    expect(fromOf('2028-02-29')).toBe('2028-01-31');
++  });
++
+   it('问的天数比平时画的多就画那么多天，不够时照平时画；格子总是 5 周', () => {
+     const fromOf = (field: RecipeField, asked: number) =>
+       chartData(field, saved(['2026-12-25', field.type === 'boolean' ? true : 1]), TODAY, asked)!.from;
+@@ -110,6 +129,12 @@ describe('每天的数', () => {
+     expect(chartData(weight, saved(['2026-12-23', 63], ['2026-12-24', 9e20]), TODAY)!.points).toEqual([{ day: '2026-12-23', value: 63 }]);
+     expect(chartData(water, saved(['2026-12-24', 9e20]), TODAY)).toBeNull();
+   });
++
++  it('同一天有一条大得离谱：只去掉那一条，别的照样算；几条加起来才超过的也不画', () => {
++    expect(chartData(water, saved(['2026-12-24', 3], ['2026-12-24', 9e20]), TODAY)!.points).toEqual([{ day: '2026-12-24', value: 3 }]);
++    expect(chartData(weight, saved(['2026-12-24', 62.5], ['2026-12-24', 9e20]), TODAY)!.points).toEqual([{ day: '2026-12-24', value: 62.5 }]);
++    expect(chartData(water, saved(['2026-12-24', 6e11], ['2026-12-24', 6e11], ['2026-12-25', 1]), TODAY)!.points).toEqual([{ day: '2026-12-25', value: 1 }]);
++  });
+ });
+ 
+ describe('画图要取多早的记录', () => {
+@@ -176,6 +201,18 @@ describe('图上的文字', () => {
+     expect(average({ ...water, unit: '元' }, 100, 101)).toBe('101 元一天');
+     expect(average({ ...water, unit: undefined }, 3, 4)).toBe('3.5 一天');
+     expect(average({ ...water, unit: 'km' }, 5, 5.4)).toBe('5.2 km 一天');
++    expect(average({ ...water, unit: '元' }, -100, -101.4)).toBe('-101 元一天');
++    expect(average({ ...water, unit: '元' }, 99.96)).toBe('100 元一天');
++  });
++
++  it('小数加起来不带一长串尾巴', () => {
++    expect(words([water], saved(['2026-12-23', 0.1], ['2026-12-24', 0.2], ['2026-12-25', 0.3]))).toEqual([['0.2 杯一天', '最近 14 天一共 0.6 杯，记了 3 天']]);
++  });
++
++  it('打卡：连着的日子比格子还早也数得到；只记了"否"的那天不算做了', () => {
++    const long = Array.from({ length: 50 }, (_, i): [string, boolean] => [subDays(TODAY, 50 - i), true]);
++    expect(words([checkin], saved(...long))).toEqual([['50 天连续', '最近 5 周做了 32 天']]);
++    expect(words([checkin], saved(['2026-12-22', false], ['2026-12-23', true], ['2026-12-24', true]))).toEqual([['2 天连续', '最近 5 周做了 2 天']]);
+   });
+ 
+   it('打卡：大字是连续几天，和每日卡片同一个算法；说明写最近 5 周做了几天', () => {
+@@ -222,6 +259,15 @@ describe('图上的文字', () => {
+     expect(warn.mock.calls[0][0]).not.toMatch(/8642|步/);
+   });
+ 
++  it('算的时候出了别的错：警告里只写错误的名字，不带里面的文字', () => {
++    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
++    const odd = { id: '1', day: TODAY, createdAt: new Date(0), get data(): Record<string, unknown> { throw new TypeError('记的是 8642 步'); } };
++    expect(chartsOf([weight], [odd])).toEqual([]);
++    expect(warn).toHaveBeenCalledTimes(1);
++    expect(warn.mock.calls[0][0]).toContain('TypeError');
++    expect(warn.mock.calls[0][0]).not.toContain('8642');
++  });
++
+   it('英文：读得通，没有汉字', () => {
+     const kg: RecipeField = { key: 'f1', label: 'Weight', type: 'number', unit: 'kg', agg: 'latest' };
+     const cups: RecipeField = { key: 'f1', label: 'Water', type: 'number', unit: 'cups' };
+@@ -234,7 +280,7 @@ describe('图上的文字', () => {
+     ];
+     expect(all).toEqual([
+       ['62.4 kg', '12-24, down 1.6 kg from 11-26'], ['62.4 kg', '12-24, up 0.4 kg from 11-26'],
+-      ['62 kg', '12-24, same as 11-26'], ['62.5 kg', '12-25. Save another day to draw a line'],
++      ['62 kg', '12-24, same as 11-26'], ['62.5 kg', '12-25. Record one more day to draw a line'],
+       ['4 cups a day', 'Last 14 days: 8 cups. Days saved: 2'], ['3 a day', 'Last 14 days: 3. Days saved: 1'],
+       ['2 days in a row', 'Days done in the last 5 weeks: 2'], ['1 day in a row', 'Days done in the last 5 weeks: 1'],
+     ]);
+```
+
+改 `backend/src/plugins/recipes/recipe-manifest.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-manifest.spec.ts
++++ b/backend/src/plugins/recipes/recipe-manifest.spec.ts
+@@ -288,8 +288,8 @@ describe('recipeCapabilityDescription', () => {
+       record: { fields: types.map((type, i) => ({ key: `f${i + 1}`, label: `第${i + 1}项`, type, ...(type === 'choice' ? { options: ['甲', '乙'] } : {}) })) },
+     }, recent);
+     const withChart = {
+-      zh: '用户问最近记了什么时：查这个插件记录本里最近几天的记录，回复下方会附一张走势图；用户要看变化、看走势、要图时也用它',
+-      en: "用户问最近记了什么时: Looks up this plugin's records from the last few days, with a chart below the reply. Also use it when the user asks for a trend or chart",
++      zh: '用户问最近记了什么时：查这个插件记录本里最近几天的记录，有数可画时回复下方附走势图；用户要看变化、看走势、要图时也用它',
++      en: "用户问最近记了什么时: Looks up this plugin's recent records; if any can be charted, a chart appears below the reply. Also use it when asked for a trend or chart",
+     };
+     expect(describeWith('text', 'number')).toEqual(withChart);
+     expect(describeWith('boolean')).toEqual(withChart);
+```
+
+改 `backend/src/plugins/recipes/recipe-sample.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-sample.spec.ts
++++ b/backend/src/plugins/recipes/recipe-sample.spec.ts
+@@ -89,15 +89,19 @@ describe('前两周的示例：看得出图的样子', () => {
+   const valuesOf = (field: Partial<RecipeField>, value: unknown) =>
+     samplesBefore([{ key: 'f1', label: '项', type: 'number', ...field } as RecipeField], { f1: value }).map(day => day?.f1);
+ 
+-  it('从昨天往前 13 天，空两天；要加起来的是那句话里的数的一到四倍', () => {
++  it('从昨天往前 13 天，空两天；要加起来的是那句话里的数的二到四倍', () => {
+     expect(valuesOf({}, 2)).toEqual([6, 4, 8, 4, undefined, 6, 6, 4, 8, undefined, 6, 6, 4]);
+     expect(valuesOf({}, 0.1)[2]).toBe(0.4);
+   });
+ 
+-  it('只看最近一次的按那句话里最后一位慢慢变：62.5 差零点几，130 不会冒出小数', () => {
++  it('那句话里是 0（今天抽了 0 支）：前几天按 1 推，图不是平的', () => {
++    expect(valuesOf({}, 0).slice(0, 4)).toEqual([3, 2, 4, 2]);
++  });
++
++  it('只看最近一次的按那句话里最后一位慢慢变，最多差 3 个：62.5 差零点几，130 不会冒出小数', () => {
+     expect(valuesOf({ agg: 'latest' }, 62.5)).toEqual([62.5, 62.6, 62.6, 62.5, undefined, 62.7, 62.6, 62.7, 62.8, undefined, 62.7, 62.8, 62.8]);
+     expect(Math.max(...valuesOf({ agg: 'latest' }, 62.5).filter((v): v is number => v !== undefined))).toBeLessThan(62.5 * 1.01);
+-    expect(valuesOf({ agg: 'latest' }, 130).slice(0, 4)).toEqual([130, 131, 131, 130]);
++    expect(valuesOf({ agg: 'latest' }, 130)).toEqual([130, 131, 131, 130, undefined, 132, 131, 132, 133, undefined, 132, 133, 133]);
+   });
+ 
+   it('是/否、文字、选项照那句话里的；那句话里没有的不写', () => {
+```
+
+改 `backend/src/plugins/recipes/recipe.provider.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe.provider.spec.ts
++++ b/backend/src/plugins/recipes/recipe.provider.spec.ts
+@@ -1,6 +1,7 @@
+ // backend/src/plugins/recipes/recipe.provider.spec.ts
+ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import type { DataSource } from 'typeorm';
++import { Logger } from '@nestjs/common';
+ import { z } from 'zod';
+ import { AIMessage } from '@langchain/core/messages';
+ import { validateChatCard, validatePage } from '../plugin-output';
+@@ -1260,7 +1261,9 @@ describe('Scenario: 删除一条记录要确认', () => {
+     });
+ 
+     it('点第一条、点最后一条：不留空的列表', async () => {
+-      expect((await pick(1)).lists).toEqual([days(1, 1), days(2, 50)]);
++      const first = await pick(1);
++      expect(first.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
++      expect(first.lists).toEqual([days(1, 1), days(2, 50)]);
+       const last = await pick(50);
+       expect(last.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons']);
+       expect(last.lists).toEqual([days(1, 50)]);
+@@ -1465,6 +1468,31 @@ describe('插件页上的图', () => {
+     expect((await blocksOf(inbox)).map(b => b.type)).not.toContain('chart');
+   });
+ 
++  it('没有能画的、还没有记录时，不多查一次', async () => {
++    const readsOf = async (pkg: RecipePackage, value?: unknown) => {
++      const [p, book] = makeProvider(pkg);
++      if (value !== undefined) await book.add('2026-12-23', { f1: value }, pkg.record!.fields, 'zh');
++      const recent = vi.spyOn(book, 'recent');
++      await blocksOf(p);
++      return recent.mock.calls.length;
++    };
++    expect(await readsOf({ ...inboxPkg, page: { show: 'records' } }, '交报销单')).toBe(1);
++    expect(await readsOf(waterPkg)).toBe(1);
++    expect(await readsOf(waterPkg, 2)).toBe(2);
++  });
++
++  it('画图要的记录没取到：只是没有图，列表照常打开；警告里只写错误的名字', async () => {
++    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
++    const [p, book] = makeProvider(waterPkg);
++    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
++    const list = await book.recent('1970-01-01', 50);
++    vi.spyOn(book, 'recent').mockResolvedValueOnce(list).mockRejectedValueOnce(new Error('Query read timeout: 杯数'));
++    expect((await blocksOf(p)).map(b => b.type)).toEqual(['text', 'text', 'card_list']);
++    expect(warn).toHaveBeenCalledTimes(1);
++    expect(warn.mock.calls[0][0]).toBe('自建插件 u-test0001 没取到画图要的记录：Error');
++    warn.mockRestore();
++  });
++
+   it('没选"显示最近的记录"的不放图；每日卡片也没有图', async () => {
+     const [p, book] = makeProvider({ ...waterPkg, page: { show: 'text', text: '说明' }, daily: { source: 'records_summary' } });
+     await book.add('2026-12-22', { f1: 6 }, waterPkg.record!.fields, 'zh');
+```
+
+改 `backend/src/plugins/recipes/recipes.framework.http.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipes.framework.http.spec.ts
++++ b/backend/src/plugins/recipes/recipes.framework.http.spec.ts
+@@ -95,6 +95,25 @@ describe.skipIf(!ds)('自建插件接入插件框架（Task 5.2）', () => {
+     expect(toolNames).toContain(toolNameFor(id, 'add_record'));
+   });
+ 
++  it('点一条记录、确认删除：记录真的存在库里，编号来回都对得上', async () => {
++    const id = await insertRecipe(ds!, userA, WATER, { install: true });
++    await ds!.query(
++      `INSERT INTO plugin_records (user_id, plugin_id, day, data) VALUES ($1, $2, CURRENT_DATE - 1, '{"f1": 2}'), ($1, $2, CURRENT_DATE - 2, '{"f1": 3}')`,
++      [userA, id],
++    );
++    const act = async (action: { id: string; payload?: object }) => {
++      const res = await request(ctx.baseUrl).post(`/api/plugins/${id}/actions`).set(auth(userA)).send({ action: action.id, payload: action.payload });
++      return res.body.page.blocks as any[];
++    };
++    const shown = (await request(ctx.baseUrl).get(`/api/plugins/${id}/page`).set(auth(userA))).body.blocks as any[];
++    const asking = await act(shown.find(b => b.type === 'card_list').items[0].action);
++    expect(asking.map(b => b.type)).toEqual(['text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
++    expect(asking[2].items.map((i: any) => i.title)).toEqual(['杯数 2杯']);
++    expect(asking[3].text).toBe('删除这条记录？ 杯数 2杯');
++    const left = await act(asking[4].buttons[0].action);
++    expect(left.find(b => b.type === 'card_list').items.map((i: any) => i.title)).toEqual(['杯数 3杯']);
++  });
++
+   it('每日卡片：有每日卡片的自建插件出一张，没有的不出也不报错', async () => {
+     const dailyId = await insertRecipe(ds!, userA, DAILY_LINE, { install: true });
+     const waterId = await insertRecipe(ds!, userA, WATER, { install: true });
+```
+
+改 `backend/src/plugins/recipes/user-plugins.http.spec.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/user-plugins.http.spec.ts
++++ b/backend/src/plugins/recipes/user-plugins.http.spec.ts
+@@ -239,11 +239,22 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine
+       }
+     });
+ 
++    it('能整理成任务、又记数字的：图同样看得出高低，不是只有两天', async () => {
++      await startAllowingA();
++      const draft = exampleDraft('inbox', 'inbox');
++      const priced = { ...draft, record: { fields: [...draft.record!.fields, { label: '花多少', type: 'number', unit: '元' }] } };
++      const page = (await preview(priced)).find(s => s.type === 'page')!;
++      const chart = page.blocks.find((b: any) => b.type === 'chart');
++      expect(chart.points.length).toBeGreaterThan(10);
++      expect(new Set(chart.points.map((p: any) => p.value)).size).toBeGreaterThan(2);
++    });
++
+     it('日期按用户的时区：世界标准时间还是 24 号，上海已经是 25 号', async () => {
+       vi.setSystemTime(new Date('2026-12-24T17:00:00Z'));
+       await startAllowingA();
+       const page = (await preview(exampleDraft('log', 'water'))).find(s => s.type === 'page')!;
+       expect(page.blocks[1].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
++      expect(page.blocks[0]).toMatchObject({ from: '2026-12-12', to: '2026-12-25' });
+     });
+ 
+     it('英文界面用英文', async () => {
+```
+
+- [ ] **Step 2: 跑测试，确认按预期失败**
+
+```bash
+cd backend && ./node_modules/.bin/vitest run src/plugins/plugin-output.spec.ts src/plugins/recipes/recipe-chart.spec.ts src/plugins/recipes/recipe.provider.spec.ts src/plugins/recipes/recipe-manifest.spec.ts src/plugins/recipes/recipe-sample.spec.ts src/plugins/recipes/user-plugins.http.spec.ts src/plugins/recipes/recipes.framework.http.spec.ts src/chat/llm.service.plugins.spec.ts -t '^(?!.*不是有限的数).*$'
+```
+
+预期失败：
+
+```text
+× 那句话里是 0（今天抽了 0 支）：前几天按 1 推，图不是平的
+× 两个很大又几乎一样的数：刻度也不重复
+× 同一天有一条大得离谱：只去掉那一条，别的照样算；几条加起来才超过的也不画
+× 算的时候出了别的错：警告里只写错误的名字，不带里面的文字
+× 英文：读得通，没有汉字
+× "看最近"：能画图的写明会附图、要看走势时也用它；只记文字和选项的照旧
+× 画图要的记录没取到：只是没有图，列表照常打开；警告里只写错误的名字
+× 卡片放不下时告诉秘书这张没显示，要把内容写进回复；放得下时不带这句
+× 能整理成任务、又记数字的：图同样看得出高低，不是只有两天
+AssertionError: expected 'A reply shows at most 3 cards, so thi…' to be 'A reply shows at most 3 cards, so thi…' // Object.is equality
+AssertionError: expected 2 to be 3 // Object.is equality
+TypeError: Cannot read properties of null (reading 'points')
+AssertionError: expected '自建插件 u-abcd1234 的 f1 画不出图：记的是 8642 步' to contain 'TypeError'
+Test Files  6 failed | 2 passed (8)
+Tests  9 failed | 395 passed | 2 skipped (406)
+```
+
+- [ ] **Step 3: 写实现**
+
+改 `backend/src/i18n/messages.ts`：
+
+```diff
+--- a/backend/src/i18n/messages.ts
++++ b/backend/src/i18n/messages.ts
+@@ -72,7 +72,7 @@ export const MESSAGES = {
+   'plugin.badOutput': { zh: '插件返回的内容有问题，暂时打不开', en: "The plugin sent something we can't show right now." },
+   'plugin.cardNotShown': {
+     zh: '一条回复最多显示 {max} 张卡片，这一张没有显示出来，用户看不到。结果里说内容已经在卡片上、不用重复的，这次不算：把这次的内容全部写进你的回复里。',
+-    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. If this result says the text is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.",
++    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. If this result says the content is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.",
+   },
+   'plugin.payloadTooLarge': { zh: '附带数据超过 4 KB', en: 'The attached data is larger than 4 KB.' },
+   'plugin.aiNews.cardTitle': { zh: '今日 AI 新闻', en: "Today's AI News" },
+@@ -335,7 +335,7 @@ export const MESSAGES = {
+   'recipe.chart.less': { zh: '{day}，比 {first} 少了 {n}', en: '{day}, down {n} from {first}' },
+   'recipe.chart.more': { zh: '{day}，比 {first} 多了 {n}', en: '{day}, up {n} from {first}' },
+   'recipe.chart.same': { zh: '{day}，和 {first} 一样', en: '{day}, same as {first}' },
+-  'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Save another day to draw a line' },
++  'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Record one more day to draw a line' },
+   'recipe.chart.total': { zh: '最近 {days} 天一共 {n}，记了 {count} 天', en: 'Last {days} days: {n}. Days saved: {count}' },
+   'recipe.chart.done': { zh: '最近 {weeks} 周做了 {count} 天', en: 'Days done in the last {weeks} weeks: {count}' },
+   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
+```
+
+改 `backend/src/plugins/recipes/recipe-chart.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-chart.ts
++++ b/backend/src/plugins/recipes/recipe-chart.ts
+@@ -3,7 +3,7 @@
+ import { Logger } from '@nestjs/common';
+ import type { Language } from '../../i18n/language';
+ import { t } from '../../i18n/messages';
+-import { validateChatCard, type PluginChart } from '../plugin-output';
++import { PluginOutputError, validateChatCard, type PluginChart } from '../plugin-output';
+ import type { RecipeField } from './recipe-package';
+ import type { RecipeRecord } from './recipe-records.service';
+ import { latestOf, mondayOf, round6, streakOf, subDays, sumOf } from './recipe-stats';
+@@ -41,12 +41,14 @@ export function chartRecordsFrom(fields: RecipeField[], today: string, askedDays
+   return days.length > 0 ? days.sort()[0] : null;
+ }
+ 
+-/** 刻度：1、2、5 乘 10 的几次方里最小、又不超过 4 个刻度的那一档，上下各取到整格 */
++/** 刻度：1、2、5 乘 10 的几次方里最小、又不超过 4 个刻度的那一档，上下各取到整格。算不出来时抛错 */
+ export function ticksFor(min: number, max: number): number[] {
+   // 只有一个数或者全都一样：上下各放宽 1，线画在中间；都是 0 时画 0 到 1
+   const [low, high] = min < max ? [min, max] : min === 0 ? [0, 1] : [min - 1, max + 1];
+-  // 数都收到了 6 位小数，一格最小就是 0.000001
+-  for (let power = Math.max(-6, Math.floor(Math.log10(high - low)) - 1); ; power++) {
++  // 数都收到了 6 位小数，一格最小就是 0.000001；数很大时浮点数分不出那么细，一格也跟着变大，免得相邻两个刻度一样
++  const finest = Math.max(-6, Math.floor(Math.log10(Math.max(Math.abs(low), Math.abs(high)))) - 14);
++  // 数都是有限的，十几档以内一定找得到；写上头，是怕万一传进来无穷大时停不下来，把整个后端卡住
++  for (let power = Math.max(finest, Math.floor(Math.log10(high - low)) - 1); power <= 20; power++) {
+     for (const unit of [1, 2, 5]) {
+       const at = (i: number) => round6(i * unit * 10 ** power);
+       let first = Math.round(low / at(1));
+@@ -56,10 +58,14 @@ export function ticksFor(min: number, max: number): number[] {
+       if (last - first < 4) return Array.from({ length: last - first + 1 }, (_, i) => at(first + i));
+     }
+   }
++  throw new RangeError('算不出刻度');
+ }
+ 
+ export type ChartData = Pick<PluginChart, 'kind' | 'from' | 'to' | 'ticks' | 'points'>;
+ 
++/** 这条记录里这一项的数大得离谱，不画 */
++const isHuge = (r: RecipeRecord, key: string) => typeof r.data[key] === 'number' && Math.abs(r.data[key]) > MAX_VALUE;
++
+ /** 一个字段的图上每天的数和刻度；records 新的在前。这段时间一天都没有数、或者这个字段不画时是 null */
+ export function chartData(field: RecipeField, records: RecipeRecord[], today: string, askedDays = 0): ChartData | null {
+   const kind = chartKind(field);
+@@ -67,7 +73,10 @@ export function chartData(field: RecipeField, records: RecipeRecord[], today: st
+   const from = startOf(kind, today, askedDays);
+   const byDay = new Map<string, RecipeRecord[]>();
+   for (const r of records) {
+-    if (r.day >= from && r.day <= today) byDay.set(r.day, [...(byDay.get(r.day) ?? []), r]);
++    if (r.day < from || r.day > today || isHuge(r, field.key)) continue;
++    const ofDay = byDay.get(r.day);
++    if (ofDay) ofDay.push(r);
++    else byDay.set(r.day, [r]);
+   }
+   const numberOf = (ofDay: RecipeRecord[]): number | undefined => {
+     if (kind === 'line') return latestOf(field.key, ofDay);
+@@ -77,6 +86,7 @@ export function chartData(field: RecipeField, records: RecipeRecord[], today: st
+   };
+   const points = [...byDay].flatMap(([day, ofDay]) => {
+     const value = numberOf(ofDay);
++    // 每条都不大、一天加起来却超过的也不画
+     return value === undefined || Math.abs(value) > MAX_VALUE ? [] : [{ day, value: round6(value) }];
+   }).sort((a, b) => (a.day < b.day ? -1 : 1));
+   if (points.length === 0) return null;
+@@ -135,18 +145,20 @@ function chartWords(
+ export function recipeCharts(
+   pluginId: string, fields: RecipeField[], records: RecipeRecord[], today: string, language: Language, askedDays = 0,
+ ): PluginChart[] {
+-  const drawn: Array<{ label: string; chart: PluginChart }> = [];
++  const drawn: PluginChart[] = [];
+   for (const field of fields) {
+     if (drawn.length === MAX_CHARTS) break;
+     try {
+       const data = chartData(field, records, today, askedDays);
+       if (data === null) continue;
+-      const chart: PluginChart = { type: 'chart', ...data, ...chartWords(field, data, records, language) };
++      const chart: PluginChart = { type: 'chart', title: field.label, ...data, ...chartWords(field, data, records, language) };
+       validateChatCard({ blocks: [chart] });
+-      drawn.push({ label: field.label, chart });
++      drawn.push(chart);
+     } catch (err) {
+-      logger.warn(`自建插件 ${pluginId} 的 ${field.key} 画不出图：${(err as Error).message}`);
++      // 检查报的原因里没有记录的内容；别的错误不一定，只写名字
++      logger.warn(`自建插件 ${pluginId} 的 ${field.key} 画不出图：${err instanceof PluginOutputError ? err.message : (err as Error).name}`);
+     }
+   }
+-  return drawn.map(({ label, chart }) => (drawn.length > 1 ? { ...chart, title: label } : chart));
++  // 只有一张时不用写是哪一项
++  return drawn.length > 1 ? drawn : drawn.map(({ title: _title, ...chart }) => chart);
+ }
+```
+
+改 `backend/src/plugins/recipes/recipe-preview.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-preview.ts
++++ b/backend/src/plugins/recipes/recipe-preview.ts
+@@ -66,9 +66,9 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
+   const sampleOf = (example = '') =>
+     sampleValues(fields, example, text(organizes ? 'recipe.scene.firstItem' : 'recipe.preview.sampleText'));
+   const sample = sampleOf(saves?.example);
+-  // 前几天的示例：能画图的给两周，看得出图的样子；只记文字的给两条；收集箱给一条，换成另一件事
++  // 前几天的示例：能画图的给两周，看得出图的样子；不能画图的，收集箱给一条、别的给两条。收集箱里的文字换成另一件事
+   const secondItem = Object.fromEntries(fields.filter(f => organizes && f.type === 'text').map(f => [f.key, text('recipe.scene.secondItem')]));
+-  const earlier = samplesBefore(fields, sample).slice(0, organizes ? 1 : fields.some(f => chartKind(f) !== null) ? undefined : 2);
++  const earlier = samplesBefore(fields, sample).slice(0, fields.some(f => chartKind(f) !== null) ? undefined : organizes ? 1 : 2);
+   const seed = (n: number, data: Record<string, unknown>): RecipeRecord =>
+     ({ id: `${100 + n}`, day: subDays(today, n), data, createdAt: ctx.now });
+   const book = memoryBook(fields.length === 0 ? [] : [
+```
+
+改 `backend/src/plugins/recipes/recipe-sample.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-sample.ts
++++ b/backend/src/plugins/recipes/recipe-sample.ts
+@@ -145,12 +145,12 @@ const BEFORE: Array<{ times: number; more: number } | null> = [
+ /** 那句话里的数的最后一位是多少：62.5 是 0.1，130 是 1 */
+ const lastDigit = (n: number) => 10 ** -(`${n}`.split('.')[1]?.length ?? 0);
+ 
+-/** 前两周每天的示例，从昨天往前，没记的那天是 null。由那句话里的数（sampleValues 的结果）推出来，有高有低，看得出图的样子 */
++/** 前两周每天的示例，从昨天往前，没记的那天是 null。由那句话里的数（sampleValues 的结果）推出来，有高有低，看得出图的样子；是 0 时按 1 推 */
+ export function samplesBefore(fields: RecipeField[], sample: Record<string, unknown>): Array<Record<string, unknown> | null> {
+   return BEFORE.map(day => day && Object.fromEntries(fields.flatMap((f): Array<[string, unknown]> => {
+     const said = sample[f.key];
+     if (said === undefined) return [];
+     if (typeof said !== 'number') return [[f.key, said]];
+-    return [[f.key, round6(f.agg === 'latest' ? said + day.more * lastDigit(said) : said * day.times)]];
++    return [[f.key, round6(f.agg === 'latest' ? said + day.more * lastDigit(said) : (said || 1) * day.times)]];
+   })));
+ }
+```
+
+改 `backend/src/plugins/recipes/recipe-texts.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe-texts.ts
++++ b/backend/src/plugins/recipes/recipe-texts.ts
+@@ -33,7 +33,7 @@ export const RECIPE_TEXTS = {
+     add_record_save_only: { zh: '把用户说的记进这个插件的记录本，字段按用户的话填；这时只存下来，不要建任务', en: "Saves what the user said into this plugin's record book, filling its fields. Only save it here; don't create a task" },
+     show_recent:          { zh: '查这个插件记录本里最近几天的记录', en: "Looks up this plugin's records from the last few days" },
+     // 有能画图的字段时用这一条：用户说"画个图""看看走势"也该用它，不是让秘书自己拿文字画
+-    show_recent_chart:    { zh: '查这个插件记录本里最近几天的记录，回复下方会附一张走势图；用户要看变化、看走势、要图时也用它', en: "Looks up this plugin's records from the last few days, with a chart below the reply. Also use it when the user asks for a trend or chart" },
++    show_recent_chart:    { zh: '查这个插件记录本里最近几天的记录，有数可画时回复下方附走势图；用户要看变化、看走势、要图时也用它', en: "Looks up this plugin's recent records; if any can be charted, a chart appears below the reply. Also use it when asked for a trend or chart" },
+     ask_model:            { zh: '把用户的原话或你整理的材料交给这个插件，它按自己的提示词写一段', en: "Passes the user's words or material you prepared to this plugin, which writes a reply from its own prompt" },
+     suggest_tasks:        { zh: '把材料交给这个插件，它给出建议任务；拿到后逐条问用户，同意后再用 create_task 建', en: 'Passes material to this plugin, which suggests tasks; ask the user about each one and create only the agreed ones with create_task' },
+     // 带着存着的内容一起整理时用这一条：不说会自动带上，秘书会先列一遍、再当材料交进来，同一件事就成了两条
+```
+
+改 `backend/src/plugins/recipes/recipe.provider.ts`：
+
+```diff
+--- a/backend/src/plugins/recipes/recipe.provider.ts
++++ b/backend/src/plugins/recipes/recipe.provider.ts
+@@ -1,5 +1,6 @@
+ // backend/src/plugins/recipes/recipe.provider.ts
+ import { createHash } from 'crypto';
++import { Logger } from '@nestjs/common';
+ import { z } from 'zod';
+ import type { EntityManager } from 'typeorm';
+ import type { Language } from '../../i18n/language';
+@@ -52,6 +53,8 @@ export function shuffledOrder(pluginId: string, round: number, size: number): nu
+   return order;
+ }
+ 
++const logger = new Logger('RecipeProvider');
++
+ /** 比任何记录都早的合法日期，取"全部记录"时用（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错） */
+ const FIRST_DAY = '1970-01-01';
+ /** 看最近、带给模型、列出还存着的、插件页最多各取这么多条 */
+@@ -523,8 +526,14 @@ export class RecipeProvider implements PluginProvider {
+     const today = dateToCN(ctx.now, ctx.timezone);
+     const from = chartRecordsFrom(fields, today);
+     if (from === null) return [];
+-    const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(from, RECIPE_LIMITS.records);
+-    return recipeCharts(this.id, fields, records, today, ctx.language);
++    try {
++      const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(from, RECIPE_LIMITS.records);
++      return recipeCharts(this.id, fields, records, today, ctx.language);
++    } catch (err) {
++      // 下面的列表已经取到了：没有图也让人看得到、删得掉
++      logger.warn(`自建插件 ${this.id} 没取到画图要的记录：${(err as Error).name}`);
++      return [];
++    }
+   }
+ 
+   /** 插件页下面的内容：最近的记录（上面放图）、全部内容或一段说明；没选显示什么时是空的 */
+```
+
+- [ ] **Step 4: 跑测试和静态检查，确认通过**
+
+```bash
+cd backend && ./node_modules/.bin/vitest run src/plugins/plugin-output.spec.ts src/plugins/recipes/recipe-chart.spec.ts src/plugins/recipes/recipe.provider.spec.ts src/plugins/recipes/recipe-manifest.spec.ts src/plugins/recipes/recipe-sample.spec.ts src/plugins/recipes/user-plugins.http.spec.ts src/plugins/recipes/recipes.framework.http.spec.ts src/chat/llm.service.plugins.spec.ts
+npx tsc --noEmit -p tsconfig.build.json && npx oxlint src/plugins src/i18n
+```
+
+预期：
+
+```text
+Test Files  8 passed (8)
+Tests  406 passed (406)
+```
+
+类型检查没有输出、退出码 0；lint 不多出警告。
+
+- [ ] **Step 5: 勾上 tasks.md 的 5.3，提交**
+
+```bash
+git add backend/src/chat/llm.service.plugins.spec.ts \
+  backend/src/i18n/messages.ts \
+  backend/src/plugins/plugin-output.spec.ts \
+  backend/src/plugins/recipes/recipe-chart.spec.ts \
+  backend/src/plugins/recipes/recipe-chart.ts \
+  backend/src/plugins/recipes/recipe-manifest.spec.ts \
+  backend/src/plugins/recipes/recipe-preview.ts \
+  backend/src/plugins/recipes/recipe-sample.spec.ts \
+  backend/src/plugins/recipes/recipe-sample.ts \
+  backend/src/plugins/recipes/recipe-texts.ts \
+  backend/src/plugins/recipes/recipe.provider.spec.ts \
+  backend/src/plugins/recipes/recipe.provider.ts \
+  backend/src/plugins/recipes/recipes.framework.http.spec.ts \
+  backend/src/plugins/recipes/user-plugins.http.spec.ts \
+  openspec/changes/add-record-charts/tasks.md
+git commit -m "趋势图：收尾：离谱的数只去掉那一条，算不出刻度就停，没取到数只是没有图" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
 ```
 
 ---
