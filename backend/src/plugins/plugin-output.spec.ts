@@ -453,6 +453,7 @@ describe('图', () => {
     expect(() => pageOf({ ...line, points: [line.points[1]] })).not.toThrow();
     expect(() => pageOf({ ...line, points: [] })).not.toThrow();
     expect(() => pageOf({ ...month, from: '2026-12-25', to: '2026-12-25', points: [] })).not.toThrow();
+    expect(() => pageOf({ ...month, from: '2028-02-29', to: '2028-02-29', points: [] })).not.toThrow();
   });
 
   it('Scenario 图里的日期不对：有一天在起止日期外面，整份不合格', () => {
@@ -467,6 +468,7 @@ describe('图', () => {
     ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }, '从早到晚'],
     ['有一天比第一天还早', { ...bar, points: [{ day: '2026-12-11', value: 2 }, ...bar.points] }, '起止日期之间'],
     ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }, 'YYYY-MM-DD'],
+    ['这一年没有 2 月 29 日', { ...line, from: '2026-02-29', to: '2026-03-01', points: [] }, 'YYYY-MM-DD'],
     ['日期写法不对', { ...line, from: '2026-12-6', points: [] }, 'YYYY-MM-DD'],
     ['日期后面带着时间', { ...line, to: '2026-12-25T00:00:00Z', points: [] }, 'YYYY-MM-DD'],
     ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }, '1 到 62 天'],

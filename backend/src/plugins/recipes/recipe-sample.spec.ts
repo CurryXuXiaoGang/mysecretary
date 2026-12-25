@@ -89,15 +89,19 @@ describe('前两周的示例：看得出图的样子', () => {
   const valuesOf = (field: Partial<RecipeField>, value: unknown) =>
     samplesBefore([{ key: 'f1', label: '项', type: 'number', ...field } as RecipeField], { f1: value }).map(day => day?.f1);
 
-  it('从昨天往前 13 天，空两天；要加起来的是那句话里的数的一到四倍', () => {
+  it('从昨天往前 13 天，空两天；要加起来的是那句话里的数的二到四倍', () => {
     expect(valuesOf({}, 2)).toEqual([6, 4, 8, 4, undefined, 6, 6, 4, 8, undefined, 6, 6, 4]);
     expect(valuesOf({}, 0.1)[2]).toBe(0.4);
   });
 
-  it('只看最近一次的按那句话里最后一位慢慢变：62.5 差零点几，130 不会冒出小数', () => {
+  it('那句话里是 0（今天抽了 0 支）：前几天按 1 推，图不是平的', () => {
+    expect(valuesOf({}, 0).slice(0, 4)).toEqual([3, 2, 4, 2]);
+  });
+
+  it('只看最近一次的按那句话里最后一位慢慢变，最多差 3 个：62.5 差零点几，130 不会冒出小数', () => {
     expect(valuesOf({ agg: 'latest' }, 62.5)).toEqual([62.5, 62.6, 62.6, 62.5, undefined, 62.7, 62.6, 62.7, 62.8, undefined, 62.7, 62.8, 62.8]);
     expect(Math.max(...valuesOf({ agg: 'latest' }, 62.5).filter((v): v is number => v !== undefined))).toBeLessThan(62.5 * 1.01);
-    expect(valuesOf({ agg: 'latest' }, 130).slice(0, 4)).toEqual([130, 131, 131, 130]);
+    expect(valuesOf({ agg: 'latest' }, 130)).toEqual([130, 131, 131, 130, undefined, 132, 131, 132, 133, undefined, 132, 133, 133]);
   });
 
   it('是/否、文字、选项照那句话里的；那句话里没有的不写', () => {

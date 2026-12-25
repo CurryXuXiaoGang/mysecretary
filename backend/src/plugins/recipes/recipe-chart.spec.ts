@@ -57,6 +57,18 @@ describe('刻度', () => {
       }
     }
   });
+
+  it('两个很大又几乎一样的数：刻度也不重复', () => {
+    const ticks = ticksFor(19_546_880_962.596348, 19_546_880_962.59635);
+    expect(new Set(ticks).size).toBe(ticks.length);
+    expect(ticks[0]).toBeLessThanOrEqual(19_546_880_962.596348);
+    expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(19_546_880_962.59635);
+  });
+
+  it('不是有限的数：报错，不会一直算下去', () => {
+    expect(() => ticksFor(0, Infinity)).toThrow('算不出刻度');
+    expect(() => ticksFor(NaN, NaN)).toThrow('算不出刻度');
+  });
 });
 
 describe('每天的数', () => {
@@ -96,6 +108,13 @@ describe('每天的数', () => {
     expect(chart.points).toHaveLength(20);
   });
 
+  it('格子从这一周的周一往前 4 周画起：今天是周一、周日、闰年 2 月底都对', () => {
+    const fromOf = (today: string) => chartData(checkin, saved([today, true]), today)!.from;
+    expect(fromOf('2026-12-21')).toBe('2026-11-23');
+    expect(fromOf('2026-12-27')).toBe('2026-11-23');
+    expect(fromOf('2028-02-29')).toBe('2028-01-31');
+  });
+
   it('问的天数比平时画的多就画那么多天，不够时照平时画；格子总是 5 周', () => {
     const fromOf = (field: RecipeField, asked: number) =>
       chartData(field, saved(['2026-12-25', field.type === 'boolean' ? true : 1]), TODAY, asked)!.from;
@@ -109,6 +128,12 @@ describe('每天的数', () => {
     expect(chartData(water, saved(['2026-12-26', 5]), TODAY)).toBeNull();
     expect(chartData(weight, saved(['2026-12-23', 63], ['2026-12-24', 9e20]), TODAY)!.points).toEqual([{ day: '2026-12-23', value: 63 }]);
     expect(chartData(water, saved(['2026-12-24', 9e20]), TODAY)).toBeNull();
+  });
+
+  it('同一天有一条大得离谱：只去掉那一条，别的照样算；几条加起来才超过的也不画', () => {
+    expect(chartData(water, saved(['2026-12-24', 3], ['2026-12-24', 9e20]), TODAY)!.points).toEqual([{ day: '2026-12-24', value: 3 }]);
+    expect(chartData(weight, saved(['2026-12-24', 62.5], ['2026-12-24', 9e20]), TODAY)!.points).toEqual([{ day: '2026-12-24', value: 62.5 }]);
+    expect(chartData(water, saved(['2026-12-24', 6e11], ['2026-12-24', 6e11], ['2026-12-25', 1]), TODAY)!.points).toEqual([{ day: '2026-12-25', value: 1 }]);
   });
 });
 
@@ -176,6 +201,18 @@ describe('图上的文字', () => {
     expect(average({ ...water, unit: '元' }, 100, 101)).toBe('101 元一天');
     expect(average({ ...water, unit: undefined }, 3, 4)).toBe('3.5 一天');
     expect(average({ ...water, unit: 'km' }, 5, 5.4)).toBe('5.2 km 一天');
+    expect(average({ ...water, unit: '元' }, -100, -101.4)).toBe('-101 元一天');
+    expect(average({ ...water, unit: '元' }, 99.96)).toBe('100 元一天');
+  });
+
+  it('小数加起来不带一长串尾巴', () => {
+    expect(words([water], saved(['2026-12-23', 0.1], ['2026-12-24', 0.2], ['2026-12-25', 0.3]))).toEqual([['0.2 杯一天', '最近 14 天一共 0.6 杯，记了 3 天']]);
+  });
+
+  it('打卡：连着的日子比格子还早也数得到；只记了"否"的那天不算做了', () => {
+    const long = Array.from({ length: 50 }, (_, i): [string, boolean] => [subDays(TODAY, 50 - i), true]);
+    expect(words([checkin], saved(...long))).toEqual([['50 天连续', '最近 5 周做了 32 天']]);
+    expect(words([checkin], saved(['2026-12-22', false], ['2026-12-23', true], ['2026-12-24', true]))).toEqual([['2 天连续', '最近 5 周做了 2 天']]);
   });
 
   it('打卡：大字是连续几天，和每日卡片同一个算法；说明写最近 5 周做了几天', () => {
@@ -222,6 +259,15 @@ describe('图上的文字', () => {
     expect(warn.mock.calls[0][0]).not.toMatch(/8642|步/);
   });
 
+  it('算的时候出了别的错：警告里只写错误的名字，不带里面的文字', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const odd = { id: '1', day: TODAY, createdAt: new Date(0), get data(): Record<string, unknown> { throw new TypeError('记的是 8642 步'); } };
+    expect(chartsOf([weight], [odd])).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('TypeError');
+    expect(warn.mock.calls[0][0]).not.toContain('8642');
+  });
+
   it('英文：读得通，没有汉字', () => {
     const kg: RecipeField = { key: 'f1', label: 'Weight', type: 'number', unit: 'kg', agg: 'latest' };
     const cups: RecipeField = { key: 'f1', label: 'Water', type: 'number', unit: 'cups' };
@@ -234,7 +280,7 @@ describe('图上的文字', () => {
     ];
     expect(all).toEqual([
       ['62.4 kg', '12-24, down 1.6 kg from 11-26'], ['62.4 kg', '12-24, up 0.4 kg from 11-26'],
-      ['62 kg', '12-24, same as 11-26'], ['62.5 kg', '12-25. Save another day to draw a line'],
+      ['62 kg', '12-24, same as 11-26'], ['62.5 kg', '12-25. Record one more day to draw a line'],
       ['4 cups a day', 'Last 14 days: 8 cups. Days saved: 2'], ['3 a day', 'Last 14 days: 3. Days saved: 1'],
       ['2 days in a row', 'Days done in the last 5 weeks: 2'], ['1 day in a row', 'Days done in the last 5 weeks: 1'],
     ]);

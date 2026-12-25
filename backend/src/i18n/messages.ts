@@ -72,7 +72,7 @@ export const MESSAGES = {
   'plugin.badOutput': { zh: '插件返回的内容有问题，暂时打不开', en: "The plugin sent something we can't show right now." },
   'plugin.cardNotShown': {
     zh: '一条回复最多显示 {max} 张卡片，这一张没有显示出来，用户看不到。结果里说内容已经在卡片上、不用重复的，这次不算：把这次的内容全部写进你的回复里。',
-    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. If this result says the text is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.",
+    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. If this result says the content is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.",
   },
   'plugin.payloadTooLarge': { zh: '附带数据超过 4 KB', en: 'The attached data is larger than 4 KB.' },
   'plugin.aiNews.cardTitle': { zh: '今日 AI 新闻', en: "Today's AI News" },
@@ -335,7 +335,7 @@ export const MESSAGES = {
   'recipe.chart.less': { zh: '{day}，比 {first} 少了 {n}', en: '{day}, down {n} from {first}' },
   'recipe.chart.more': { zh: '{day}，比 {first} 多了 {n}', en: '{day}, up {n} from {first}' },
   'recipe.chart.same': { zh: '{day}，和 {first} 一样', en: '{day}, same as {first}' },
-  'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Save another day to draw a line' },
+  'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Record one more day to draw a line' },
   'recipe.chart.total': { zh: '最近 {days} 天一共 {n}，记了 {count} 天', en: 'Last {days} days: {n}. Days saved: {count}' },
   'recipe.chart.done': { zh: '最近 {weeks} 周做了 {count} 天', en: 'Days done in the last {weeks} weeks: {count}' },
   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },

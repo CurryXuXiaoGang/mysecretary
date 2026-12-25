@@ -239,11 +239,22 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       }
     });
 
+    it('能整理成任务、又记数字的：图同样看得出高低，不是只有两天', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('inbox', 'inbox');
+      const priced = { ...draft, record: { fields: [...draft.record!.fields, { label: '花多少', type: 'number', unit: '元' }] } };
+      const page = (await preview(priced)).find(s => s.type === 'page')!;
+      const chart = page.blocks.find((b: any) => b.type === 'chart');
+      expect(chart.points.length).toBeGreaterThan(10);
+      expect(new Set(chart.points.map((p: any) => p.value)).size).toBeGreaterThan(2);
+    });
+
     it('日期按用户的时区：世界标准时间还是 24 号，上海已经是 25 号', async () => {
       vi.setSystemTime(new Date('2026-12-24T17:00:00Z'));
       await startAllowingA();
       const page = (await preview(exampleDraft('log', 'water'))).find(s => s.type === 'page')!;
       expect(page.blocks[1].items.map((i: any) => i.meta)).toEqual(['2026-12-25', '2026-12-24', '2026-12-23']);
+      expect(page.blocks[0]).toMatchObject({ from: '2026-12-12', to: '2026-12-25' });
     });
 
     it('英文界面用英文', async () => {

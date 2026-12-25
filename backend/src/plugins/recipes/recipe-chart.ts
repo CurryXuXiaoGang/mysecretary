@@ -3,7 +3,7 @@
 import { Logger } from '@nestjs/common';
 import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
-import { validateChatCard, type PluginChart } from '../plugin-output';
+import { PluginOutputError, validateChatCard, type PluginChart } from '../plugin-output';
 import type { RecipeField } from './recipe-package';
 import type { RecipeRecord } from './recipe-records.service';
 import { latestOf, mondayOf, round6, streakOf, subDays, sumOf } from './recipe-stats';
@@ -41,12 +41,14 @@ export function chartRecordsFrom(fields: RecipeField[], today: string, askedDays
   return days.length > 0 ? days.sort()[0] : null;
 }
 
-/** 刻度：1、2、5 乘 10 的几次方里最小、又不超过 4 个刻度的那一档，上下各取到整格 */
+/** 刻度：1、2、5 乘 10 的几次方里最小、又不超过 4 个刻度的那一档，上下各取到整格。算不出来时抛错 */
 export function ticksFor(min: number, max: number): number[] {
   // 只有一个数或者全都一样：上下各放宽 1，线画在中间；都是 0 时画 0 到 1
   const [low, high] = min < max ? [min, max] : min === 0 ? [0, 1] : [min - 1, max + 1];
-  // 数都收到了 6 位小数，一格最小就是 0.000001
-  for (let power = Math.max(-6, Math.floor(Math.log10(high - low)) - 1); ; power++) {
+  // 数都收到了 6 位小数，一格最小就是 0.000001；数很大时浮点数分不出那么细，一格也跟着变大，免得相邻两个刻度一样
+  const finest = Math.max(-6, Math.floor(Math.log10(Math.max(Math.abs(low), Math.abs(high)))) - 14);
+  // 数都是有限的，十几档以内一定找得到；写上头，是怕万一传进来无穷大时停不下来，把整个后端卡住
+  for (let power = Math.max(finest, Math.floor(Math.log10(high - low)) - 1); power <= 20; power++) {
     for (const unit of [1, 2, 5]) {
       const at = (i: number) => round6(i * unit * 10 ** power);
       let first = Math.round(low / at(1));
@@ -56,9 +58,13 @@ export function ticksFor(min: number, max: number): number[] {
       if (last - first < 4) return Array.from({ length: last - first + 1 }, (_, i) => at(first + i));
     }
   }
+  throw new RangeError('算不出刻度');
 }
 
 export type ChartData = Pick<PluginChart, 'kind' | 'from' | 'to' | 'ticks' | 'points'>;
+
+/** 这条记录里这一项的数大得离谱，不画 */
+const isHuge = (r: RecipeRecord, key: string) => typeof r.data[key] === 'number' && Math.abs(r.data[key]) > MAX_VALUE;
 
 /** 一个字段的图上每天的数和刻度；records 新的在前。这段时间一天都没有数、或者这个字段不画时是 null */
 export function chartData(field: RecipeField, records: RecipeRecord[], today: string, askedDays = 0): ChartData | null {
@@ -67,7 +73,10 @@ export function chartData(field: RecipeField, records: RecipeRecord[], today: st
   const from = startOf(kind, today, askedDays);
   const byDay = new Map<string, RecipeRecord[]>();
   for (const r of records) {
-    if (r.day >= from && r.day <= today) byDay.set(r.day, [...(byDay.get(r.day) ?? []), r]);
+    if (r.day < from || r.day > today || isHuge(r, field.key)) continue;
+    const ofDay = byDay.get(r.day);
+    if (ofDay) ofDay.push(r);
+    else byDay.set(r.day, [r]);
   }
   const numberOf = (ofDay: RecipeRecord[]): number | undefined => {
     if (kind === 'line') return latestOf(field.key, ofDay);
@@ -77,6 +86,7 @@ export function chartData(field: RecipeField, records: RecipeRecord[], today: st
   };
   const points = [...byDay].flatMap(([day, ofDay]) => {
     const value = numberOf(ofDay);
+    // 每条都不大、一天加起来却超过的也不画
     return value === undefined || Math.abs(value) > MAX_VALUE ? [] : [{ day, value: round6(value) }];
   }).sort((a, b) => (a.day < b.day ? -1 : 1));
   if (points.length === 0) return null;
@@ -135,18 +145,20 @@ function chartWords(
 export function recipeCharts(
   pluginId: string, fields: RecipeField[], records: RecipeRecord[], today: string, language: Language, askedDays = 0,
 ): PluginChart[] {
-  const drawn: Array<{ label: string; chart: PluginChart }> = [];
+  const drawn: PluginChart[] = [];
   for (const field of fields) {
     if (drawn.length === MAX_CHARTS) break;
     try {
       const data = chartData(field, records, today, askedDays);
       if (data === null) continue;
-      const chart: PluginChart = { type: 'chart', ...data, ...chartWords(field, data, records, language) };
+      const chart: PluginChart = { type: 'chart', title: field.label, ...data, ...chartWords(field, data, records, language) };
       validateChatCard({ blocks: [chart] });
-      drawn.push({ label: field.label, chart });
+      drawn.push(chart);
     } catch (err) {
-      logger.warn(`自建插件 ${pluginId} 的 ${field.key} 画不出图：${(err as Error).message}`);
+      // 检查报的原因里没有记录的内容；别的错误不一定，只写名字
+      logger.warn(`自建插件 ${pluginId} 的 ${field.key} 画不出图：${err instanceof PluginOutputError ? err.message : (err as Error).name}`);
     }
   }
-  return drawn.map(({ label, chart }) => (drawn.length > 1 ? { ...chart, title: label } : chart));
+  // 只有一张时不用写是哪一项
+  return drawn.length > 1 ? drawn : drawn.map(({ title: _title, ...chart }) => chart);
 }

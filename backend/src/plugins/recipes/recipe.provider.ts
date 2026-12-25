@@ -1,5 +1,6 @@
 // backend/src/plugins/recipes/recipe.provider.ts
 import { createHash } from 'crypto';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import type { EntityManager } from 'typeorm';
 import type { Language } from '../../i18n/language';
@@ -51,6 +52,8 @@ export function shuffledOrder(pluginId: string, round: number, size: number): nu
   if (round > 0 && order[0] === shuffle(round - 1)[size - 1]) [order[0], order[1]] = [order[1], order[0]];
   return order;
 }
+
+const logger = new Logger('RecipeProvider');
 
 /** 比任何记录都早的合法日期，取"全部记录"时用（PostgreSQL 没有公元 0 年，'0000-01-01' 会报错） */
 const FIRST_DAY = '1970-01-01';
@@ -523,8 +526,14 @@ export class RecipeProvider implements PluginProvider {
     const today = dateToCN(ctx.now, ctx.timezone);
     const from = chartRecordsFrom(fields, today);
     if (from === null) return [];
-    const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(from, RECIPE_LIMITS.records);
-    return recipeCharts(this.id, fields, records, today, ctx.language);
+    try {
+      const records = await this.deps.records.bookFor(ctx.userId, this.id).recent(from, RECIPE_LIMITS.records);
+      return recipeCharts(this.id, fields, records, today, ctx.language);
+    } catch (err) {
+      // 下面的列表已经取到了：没有图也让人看得到、删得掉
+      logger.warn(`自建插件 ${this.id} 没取到画图要的记录：${(err as Error).name}`);
+      return [];
+    }
   }
 
   /** 插件页下面的内容：最近的记录（上面放图）、全部内容或一段说明；没选显示什么时是空的 */

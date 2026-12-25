@@ -288,8 +288,8 @@ describe('recipeCapabilityDescription', () => {
       record: { fields: types.map((type, i) => ({ key: `f${i + 1}`, label: `第${i + 1}项`, type, ...(type === 'choice' ? { options: ['甲', '乙'] } : {}) })) },
     }, recent);
     const withChart = {
-      zh: '用户问最近记了什么时：查这个插件记录本里最近几天的记录，回复下方会附一张走势图；用户要看变化、看走势、要图时也用它',
-      en: "用户问最近记了什么时: Looks up this plugin's records from the last few days, with a chart below the reply. Also use it when the user asks for a trend or chart",
+      zh: '用户问最近记了什么时：查这个插件记录本里最近几天的记录，有数可画时回复下方附走势图；用户要看变化、看走势、要图时也用它',
+      en: "用户问最近记了什么时: Looks up this plugin's recent records; if any can be charted, a chart appears below the reply. Also use it when asked for a trend or chart",
     };
     expect(describeWith('text', 'number')).toEqual(withChart);
     expect(describeWith('boolean')).toEqual(withChart);

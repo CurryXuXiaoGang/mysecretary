@@ -33,7 +33,7 @@ export const RECIPE_TEXTS = {
     add_record_save_only: { zh: '把用户说的记进这个插件的记录本，字段按用户的话填；这时只存下来，不要建任务', en: "Saves what the user said into this plugin's record book, filling its fields. Only save it here; don't create a task" },
     show_recent:          { zh: '查这个插件记录本里最近几天的记录', en: "Looks up this plugin's records from the last few days" },
     // 有能画图的字段时用这一条：用户说"画个图""看看走势"也该用它，不是让秘书自己拿文字画
-    show_recent_chart:    { zh: '查这个插件记录本里最近几天的记录，回复下方会附一张走势图；用户要看变化、看走势、要图时也用它', en: "Looks up this plugin's records from the last few days, with a chart below the reply. Also use it when the user asks for a trend or chart" },
+    show_recent_chart:    { zh: '查这个插件记录本里最近几天的记录，有数可画时回复下方附走势图；用户要看变化、看走势、要图时也用它', en: "Looks up this plugin's recent records; if any can be charted, a chart appears below the reply. Also use it when asked for a trend or chart" },
     ask_model:            { zh: '把用户的原话或你整理的材料交给这个插件，它按自己的提示词写一段', en: "Passes the user's words or material you prepared to this plugin, which writes a reply from its own prompt" },
     suggest_tasks:        { zh: '把材料交给这个插件，它给出建议任务；拿到后逐条问用户，同意后再用 create_task 建', en: 'Passes material to this plugin, which suggests tasks; ask the user about each one and create only the agreed ones with create_task' },
     // 带着存着的内容一起整理时用这一条：不说会自动带上，秘书会先列一遍、再当材料交进来，同一件事就成了两条

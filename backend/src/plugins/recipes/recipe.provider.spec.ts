@@ -1,6 +1,7 @@
 // backend/src/plugins/recipes/recipe.provider.spec.ts
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataSource } from 'typeorm';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
 import { validateChatCard, validatePage } from '../plugin-output';
@@ -1260,7 +1261,9 @@ describe('Scenario: 删除一条记录要确认', () => {
     });
 
     it('点第一条、点最后一条：不留空的列表', async () => {
-      expect((await pick(1)).lists).toEqual([days(1, 1), days(2, 50)]);
+      const first = await pick(1);
+      expect(first.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
+      expect(first.lists).toEqual([days(1, 1), days(2, 50)]);
       const last = await pick(50);
       expect(last.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons']);
       expect(last.lists).toEqual([days(1, 50)]);
@@ -1463,6 +1466,31 @@ describe('插件页上的图', () => {
     const [inbox, inboxBook] = makeProvider({ ...inboxPkg, page: { show: 'records' } });
     await inboxBook.add('2026-12-23', { f1: '交报销单' }, inboxPkg.record!.fields, 'zh');
     expect((await blocksOf(inbox)).map(b => b.type)).not.toContain('chart');
+  });
+
+  it('没有能画的、还没有记录时，不多查一次', async () => {
+    const readsOf = async (pkg: RecipePackage, value?: unknown) => {
+      const [p, book] = makeProvider(pkg);
+      if (value !== undefined) await book.add('2026-12-23', { f1: value }, pkg.record!.fields, 'zh');
+      const recent = vi.spyOn(book, 'recent');
+      await blocksOf(p);
+      return recent.mock.calls.length;
+    };
+    expect(await readsOf({ ...inboxPkg, page: { show: 'records' } }, '交报销单')).toBe(1);
+    expect(await readsOf(waterPkg)).toBe(1);
+    expect(await readsOf(waterPkg, 2)).toBe(2);
+  });
+
+  it('画图要的记录没取到：只是没有图，列表照常打开；警告里只写错误的名字', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const list = await book.recent('1970-01-01', 50);
+    vi.spyOn(book, 'recent').mockResolvedValueOnce(list).mockRejectedValueOnce(new Error('Query read timeout: 杯数'));
+    expect((await blocksOf(p)).map(b => b.type)).toEqual(['text', 'text', 'card_list']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toBe('自建插件 u-test0001 没取到画图要的记录：Error');
+    warn.mockRestore();
   });
 
   it('没选"显示最近的记录"的不放图；每日卡片也没有图', async () => {

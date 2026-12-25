@@ -66,9 +66,9 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   const sampleOf = (example = '') =>
     sampleValues(fields, example, text(organizes ? 'recipe.scene.firstItem' : 'recipe.preview.sampleText'));
   const sample = sampleOf(saves?.example);
-  // 前几天的示例：能画图的给两周，看得出图的样子；只记文字的给两条；收集箱给一条，换成另一件事
+  // 前几天的示例：能画图的给两周，看得出图的样子；不能画图的，收集箱给一条、别的给两条。收集箱里的文字换成另一件事
   const secondItem = Object.fromEntries(fields.filter(f => organizes && f.type === 'text').map(f => [f.key, text('recipe.scene.secondItem')]));
-  const earlier = samplesBefore(fields, sample).slice(0, organizes ? 1 : fields.some(f => chartKind(f) !== null) ? undefined : 2);
+  const earlier = samplesBefore(fields, sample).slice(0, fields.some(f => chartKind(f) !== null) ? undefined : organizes ? 1 : 2);
   const seed = (n: number, data: Record<string, unknown>): RecipeRecord =>
     ({ id: `${100 + n}`, day: subDays(today, n), data, createdAt: ctx.now });
   const book = memoryBook(fields.length === 0 ? [] : [

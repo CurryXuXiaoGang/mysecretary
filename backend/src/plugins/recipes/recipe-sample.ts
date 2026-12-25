@@ -145,12 +145,12 @@ const BEFORE: Array<{ times: number; more: number } | null> = [
 /** 那句话里的数的最后一位是多少：62.5 是 0.1，130 是 1 */
 const lastDigit = (n: number) => 10 ** -(`${n}`.split('.')[1]?.length ?? 0);
 
-/** 前两周每天的示例，从昨天往前，没记的那天是 null。由那句话里的数（sampleValues 的结果）推出来，有高有低，看得出图的样子 */
+/** 前两周每天的示例，从昨天往前，没记的那天是 null。由那句话里的数（sampleValues 的结果）推出来，有高有低，看得出图的样子；是 0 时按 1 推 */
 export function samplesBefore(fields: RecipeField[], sample: Record<string, unknown>): Array<Record<string, unknown> | null> {
   return BEFORE.map(day => day && Object.fromEntries(fields.flatMap((f): Array<[string, unknown]> => {
     const said = sample[f.key];
     if (said === undefined) return [];
     if (typeof said !== 'number') return [[f.key, said]];
-    return [[f.key, round6(f.agg === 'latest' ? said + day.more * lastDigit(said) : said * day.times)]];
+    return [[f.key, round6(f.agg === 'latest' ? said + day.more * lastDigit(said) : (said || 1) * day.times)]];
   })));
 }
