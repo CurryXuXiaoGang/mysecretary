@@ -645,17 +645,17 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-01-alipay-orders.sql
 deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql   # 4 个套餐的最终点数和价格
 ```
 
-## 拆三库和搬账号（切换登录服务用）
+## 拆三库和收尾
 
-一个数据库实例分 `curryxu`、`mysecretary`、`blog` 三个库，各有自己的应用账号。`deploy/db-split.sh` 用单独的任务定义（`cfn/db-admin.yaml`，只有它能读数据库主账号和三个应用账号的密钥）执行，跑之前要输入项目名确认。三步都在线上生产库上，逐步做、不要连着跑：
+一个数据库实例分 `curryxu`、`mysecretary`、`blog` 三个库，各有自己的应用账号。`deploy/db-split.sh` 用单独的任务定义（`cfn/db-admin.yaml`，只有它能读数据库主账号和三个应用账号的密钥）执行，跑之前要输入项目名确认。每一步都在线上生产库上，逐步做、不要连着跑：
 
 | 步骤 | 什么时候 | 做什么 |
 |---|---|---|
 | `db-split.sh step1` | 早做 | 建 `curryxu`、`blog` 库和账号，不碰秘书库 |
-| `db-split.sh step2` | 切换窗口 | 建 `mysecretary_app`，把秘书库的表交给它。主账号保留成员身份，回退到旧版本照常读写 |
-| `db-split.sh move-users` | 切换窗口，登录服务已上线建好表 | 搬有邮箱、未注销、非测试的账户。任何冲突都停下，一行不写 |
+| `db-split.sh step2` | 切换窗口 | 建 `mysecretary_app`，把秘书库的表交给它。主账号在收尾前保留成员身份 |
+| `db-split.sh revoke` | 切换稳定后 | 撤掉主账号在三个应用账号里的成员身份。之后用主账号连库的旧版本读写不了表；重建环境时 `step1`、`step2` 之后也要跑这一步 |
 
-前提：共用栈和秘书的栈都已部署；在一个已经发布过的提交上运行。切换稳定后删掉任务栈：`aws cloudformation delete-stack --stack-name mysecretary-db-admin`。
+前提：共用栈和秘书的栈都已部署；在一个已经发布过的提交上运行。做完就删掉任务栈（它能读数据库主账号和几个库的密钥）：`aws cloudformation delete-stack --stack-name mysecretary-db-admin`。
 
 本地验证脚本：起一个一次性的 PostgreSQL 16（会删库删账号，别对着常用的库跑），`SPLIT_TEST_PG=postgres://postgres:postgres@localhost:55432/postgres node --test deploy/docker/db-split.test.js`。
 
