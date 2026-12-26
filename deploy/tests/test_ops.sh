@@ -35,6 +35,7 @@ case "$*" in
     echo CREATE_COMPLETE
     ;;
   *StackStatus*) echo CREATE_COMPLETE ;;
+  *OutputKey*AlertTopicArn*) echo arn:aws:sns:ap-southeast-1:123456789012:mysecretary-alerts ;;
   *) echo None ;;
 esac
 EOF
@@ -94,6 +95,7 @@ test_first_deploy_creates_the_token_secret_and_turns_triage_on_only_after_the_co
   assert_called "栈参数里默认不放行公开仓库" 'AllowPublicIssueRepo=false'
   assert_called "栈参数里有每日上限" 'DailyNewIssueLimit=10'
   assert_called "栈参数里有反馈每日上限" 'DailyFeedbackLimit=30'
+  assert_called "告警主题从基础栈读出后传入" 'AlertTopicArn=arn:aws:sns:ap-southeast-1:123456789012:mysecretary-alerts'
   assert_out_contains "最后显示反馈上限" "用户反馈：每天最多新开 30 个 Issue"
   assert_out_contains "最后显示分诊在运行" "错误分诊：运行中"
   assert_not_called "令牌不出现在命令行参数里" "$TOKEN_TEXT"
