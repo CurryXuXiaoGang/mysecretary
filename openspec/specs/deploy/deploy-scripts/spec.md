@@ -52,23 +52,27 @@ WHEN 在有未提交变更的情况下执行发布步骤
 THEN 镜像标签 SHALL 包含脏标记（dirty marker）。
 
 ### Requirement: 一次性步骤仅执行一次
-
-申请生产邮件发送权限的步骤和初始化数据库的步骤 SHALL 各自包含使重复执行安全的检查。处于待审、已批准或已拒绝状态的邮件访问申请 SHALL NOT 被再次提交，且其当前状态 SHALL 被打印出来。数据库 SHALL 仅在应用的表不存在时才被初始化。
+申请生产邮件发送权限和初始化数据库的步骤 SHALL 各自可安全重复执行。处于待审、已批准或已拒绝状态的邮件申请 SHALL NOT 再次提交，且打印当前状态。数据库初始化 SHALL 仅在目标库是秘书的库且里面一张表都没有时才建表；只要有任何一张表，SHALL NOT 增删改任何东西。
 
 #### Scenario: 邮件访问已申请
-
-WHEN 部署脚本执行时，生产访问申请已处于待审状态
-THEN SHALL NOT 提交新的申请，且脚本 SHALL 打印该申请处于待审状态。
+- **WHEN** 申请已在待审
+- **THEN** SHALL NOT 重复提交，并打印状态
 
 #### Scenario: 以正确信息提交申请
-
-WHEN 生产访问申请首次提交
-THEN 其 SHALL 是一个事务性邮件申请，将 `https://github.com/CurryXuXiaoGang` 列为网站地址，并将使用场景描述为仅在用户主动请求时发送的单一用途验证码邮件。
+- **WHEN** 首次提交
+- **THEN** SHALL 是事务性邮件申请，网站地址为 `https://github.com/CurryXuXiaoGang`
 
 #### Scenario: 数据库已初始化
+- **WHEN** 对已有表的库执行初始化
+- **THEN** SHALL 不做变更并说明已跳过
 
-WHEN 数据库初始化步骤对已有应用表的数据库执行
-THEN 其 SHALL 不做任何变更，且 SHALL 表明初始化已跳过。
+#### Scenario: 有表但没有 users 表
+- **WHEN** 库里有业务表、但 `users` 表被改名或删除
+- **THEN** 初始化 SHALL 不做任何变更
+
+#### Scenario: 连错了库
+- **WHEN** 配置指向 `curryxu` 或 `blog` 库
+- **THEN** 初始化 SHALL 失败退出且不建任何表
 
 ### Requirement: 密钥从仓库外部提供
 
@@ -83,20 +87,6 @@ THEN 脚本 SHALL 以非零状态退出，且不上传任何内容。
 
 WHEN 密钥文件缺少模型提供商 API 密钥
 THEN 脚本 SHALL 以非零状态退出，并指出缺失的条目名称。
-
-### Requirement: 管理工具
-
-脚本 SHALL 包含一个列出已注册用户的工具和一个对生产数据库执行指定 SQL 文件的工具。两者 SHALL 在运维人员的机器无法直接网络访问数据库的情况下正常工作，且 SHALL 在本地打印结果。用户列表 SHALL 显示每个账户的邮箱、状态和创建时间，且 SHALL NOT 显示密码哈希。
-
-#### Scenario: 列出用户
-
-WHEN 运维人员运行用户列表工具
-THEN 其 SHALL 每行打印一个已注册用户，包含邮箱、状态和创建时间，且不含密码哈希。
-
-#### Scenario: 执行 SQL 文件
-
-WHEN 运维人员以某个文件运行 SQL 工具
-THEN 语句 SHALL 对生产数据库执行，且输出或错误信息 SHALL 在本地打印。
 
 ### Requirement: 受保护的销毁操作
 
@@ -201,3 +191,10 @@ THEN 输出 SHALL 包含 URL `https://mysecretary.curryxu.com` 和当前邮件�
 
 - **WHEN** 运维人员确认销毁，而运维栈从未创建
 - **THEN** 销毁 SHALL 照常完成，且 SHALL NOT 因为找不到运维栈而失败。
+
+### Requirement: 秘书的数据库管理工具
+脚本 SHALL 包含对秘书生产库执行指定 SQL 文件的工具，在运维机器无法直连数据库时也能用，结果打印在本地。秘书 SHALL NOT 再提供列出注册用户邮箱的工具（账号在登录服务）。
+
+#### Scenario: 执行 SQL 文件
+- **WHEN** 运维人员用 SQL 工具运行某文件
+- **THEN** 语句 SHALL 在秘书库执行，输出或错误打印在本地

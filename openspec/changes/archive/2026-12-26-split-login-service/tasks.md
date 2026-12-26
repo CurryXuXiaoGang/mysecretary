@@ -11,7 +11,7 @@
 
 2.1 到 2.3 单独一个 PR，先于主体改动合并（登录服务要先有库）。2.1 的代码已写完，变更集要在线上核对后才算完成。
 
-- [ ] 2.1 `deploy/cfn/base.yaml` 增加 `mysecretary/app-db`、`curryxu/db`、`blog/db` 三个密钥，输出登录服务和博客要当参数用的值（监听器、数据库安全组等，不做 `Export` 依赖）；验证：变更集里数据库实例没有替换或重启
+- [x] 2.1 `deploy/cfn/base.yaml` 增加 `mysecretary/app-db`、`curryxu/db`、`blog/db` 三个密钥，输出登录服务和博客要当参数用的值（监听器、数据库安全组等，不做 `Export` 依赖）；验证：变更集里数据库实例没有替换或重启（2026-12-25 已部署）
 - [x] 2.2 写建库脚本，分两步（D7），第一步不碰秘书库；验证：本地 PostgreSQL 用只有 `CREATEDB`、`CREATEROLE` 的账号把两步各跑两遍成功，第一步后两个新库的所有者分别是 `curryxu_app`、`blog_app`、两者能在自己库的 `public` 建表、秘书表属主不变，第二步后 `mysecretary_app` 能 `ALTER TABLE`、连不了 `curryxu`，原账号仍能读写秘书表
 - [x] 2.3 写搬账号脚本（D9）；写登录库用 `curryxu_app`，临时读密钥权限只给这个一次性任务；验证：本地两库跑一遍行数一致、列值相同；最大编号不小于 10001、缺密码摘要、同邮箱三种情况和重复执行都报错且不写入任何行
 - [x] 2.4 迁移：加 `onboarded_at` 并回填老账号、停用旧测试账户（数据由补扫清掉）；验证：迁移测试跑两遍通过
@@ -24,7 +24,7 @@
 - [x] 3.4 `POST /api/internal/account-events`（认事件令牌），删 `DELETE /users/me`；验证：HTTP 测试覆盖 `auth/account-events` 全部场景
 - [x] 3.5 删 `auth/`、`email/`、限流和验证码清理，实体去掉身份字段和编号自增；验证：`npm test` 和 `tsc --noEmit -p tsconfig.build.json` 通过，`/api/auth/login` 返回 404
 - [x] 3.6 测试账户改用 `X-Test-Account` 头、编号固定为 0；验证：测试覆盖 `auth/test-account` 场景
-- [ ] 3.7 确认登录模块已从 `main` 读完四份协议 HTML 和 `legal/consent` 规格后，删 `legal/` 模块、`recordTermsConsent` 和实体里的两个同意字段；验证：`/api/legal/terms` 返回 404，`npm test` 通过
+- [x] 3.7 确认登录模块已从 `main` 读完四份协议 HTML 和 `legal/consent` 规格后，删 `legal/` 模块、`recordTermsConsent` 和实体里的两个同意字段；验证：`/api/legal/terms` 返回 404，`npm test` 通过（2026-12-26 随 PR 122 完成）
 
 ## 4. 网页
 
@@ -46,10 +46,19 @@
 
 线上建库的两步（7.1、7.3）执行前都要先问主人。
 
-- [ ] 7.1 问过主人后执行 2.1 和建库第一步；验证：秘书健康检查照常、表属主未变
-- [ ] 7.2 登录服务和主页单独上线；核对他们起草的协议里秘书部分（对照 `legal/consent` 规格、`add-plugin-framework` 的插件数据披露，以及飞书笔记和自建插件的数据），再交主人审；验证：公钥地址返回 JWKS，协议已上线，主人没有提前用自己的邮箱注册
-- [ ] 7.3 切换窗口：先确认登录服务和博客的切换都已上线并检查过（博客不再调秘书任何接口）；问过主人后执行建库第二步；确认秘书最大编号小于 10001；搬账号；合并秘书的切换 PR；先拉线上配置真值，删掉 `auth.trusted_client_ip_keys` 后上传；装新 App；验证：主人用原密码在 App、网页登录，在 curryxu.com 登录状态正常，被要求重新同意一次协议，数据都在，点数不变
-- [ ] 7.4 用一个临时账号注销；验证：秘书收到通知，数据清除
+- [x] 7.1 问过主人后执行 2.1 和建库第一步；验证：秘书健康检查照常、表属主未变（2026-12-25 完成）
+- [x] 7.2 登录服务和主页单独上线；核对他们起草的协议里秘书部分（对照 `legal/consent` 规格、`add-plugin-framework` 的插件数据披露，以及飞书笔记和自建插件的数据），再交主人审；验证：公钥地址返回 JWKS，协议已上线，主人没有提前用自己的邮箱注册（2026-12-26 完成，协议版本 2026-12-26）
+- [x] 7.3 切换窗口：先确认登录服务和博客的切换都已上线并检查过（博客不再调秘书任何接口）；问过主人后执行建库第二步；确认秘书最大编号小于 10001；搬账号；合并秘书的切换 PR；先拉线上配置真值，删掉 `auth.trusted_client_ip_keys` 后上传；装新 App；验证：主人用原密码在 App、网页登录，在 curryxu.com 登录状态正常，被要求重新同意一次协议，数据都在，点数不变（2026-12-26 完成：step2、move-users、迁移、release.sh、合并 PR 122、删线上访客 IP 密钥、装新 App；旧验证码表同日清空）
+- [x] 7.4 用一个临时账号注销；验证：秘书收到通知，数据清除（2026-12-26 临时账号编号 10002：聊天和任务清零，点数流水保留，编号 3 不变）
 - [ ] 7.5 观察稳定后单独 PR：删身份和同意字段、验证码表、`legal_documents`、编号默认值；撤销 `app` 对 `mysecretary_app` 的成员授权，收回搬账号任务读 `curryxu/db` 的权限，删 `mysecretary/jwt` 密钥；验证：迁移后线上登录和聊天正常
 - [ ] 7.6 和 curryxu 仓库商定并执行共享资源（ALB、集群、数据库）的移交，单独的变更，线上每一步先问主人；验证：资源没有重建，三站照常
-- [ ] 7.7 归档时删掉已清空的 `auth/`、`legal/consent` 规格目录，手改 `auth/session-guard` 的 Purpose；验证：`openspec validate --all --strict` 通过
+- [x] 7.7 归档时删掉已清空的 `auth/`、`legal/consent` 规格目录，手改 `auth/session-guard` 的 Purpose；验证：`openspec validate --all --strict` 通过
+
+## 8. 归档时遗留（2026-12-26）
+
+0.2、7.5、7.6 归档时没做，原样保留在上面，做的时候按这里办：
+
+- [ ] 8.1 `add-plugin-framework`、`add-feishu-notes-plugin` 归档时：两者的「账户注销」增量已过时（主规格里这条要求已换成 `user/profile-settings` 的「注销在登录服务发起、秘书清除数据」），改成修改新要求并保留插件数据的清除范围；`add-plugin-framework` 的 `legal/consent` 增量整个去掉（该规格已删除，协议在 curryxu 仓库）；飞书任务 5.4 由登录模块做（原任务 0.2）
+- [ ] 8.2 任务 7.5 单独开变更做
+- [ ] 8.3 任务 7.6 和 curryxu 仓库商定后做
+- [ ] 8.4 `deploy/restart.sh` 在 2026-12-26 重启成功后仍报「部署状态不对」，查原因

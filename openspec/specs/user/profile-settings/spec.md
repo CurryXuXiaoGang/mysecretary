@@ -5,28 +5,23 @@
 ## Requirements
 
 ### Requirement: 获取当前用户信息
-
-`GET /users/me` SHALL 返回已认证用户的以下字段：`id`、`nickname`、`avatarUrl`、`timezone`、`language`、`assistantName`、`voiceReplyEnabled`、`nightSummaryTime`、`morningGreetingTime`、`sleepStartTime`、`sleepEndTime`、`workStartTime`、`workEndTime`、`createdAt`。`assistantName` SHALL 始终是当前生效的秘书名字，不会为空（见「秘书名字的默认值」）；`nickname` 在用户还没有设置昵称时为 `null`。响应 SHALL NOT 包含 `email`、`passwordHash`、`termsVersion`、`status` 等敏感或内部字段。
+`GET /users/me` SHALL 返回已认证用户的以下字段：`id`、`nickname`、`avatarUrl`、`timezone`、`language`、`assistantName`、`voiceReplyEnabled`、`nightSummaryTime`、`morningGreetingTime`、`sleepStartTime`、`sleepEndTime`、`workStartTime`、`workEndTime`、`createdAt`、`needsOnboarding`。`assistantName` SHALL 始终是当前生效的秘书名字；`nickname` 没有时为 `null`；`createdAt` 是秘书资料的创建时间。响应 SHALL NOT 包含邮箱、密码摘要、`termsVersion`、`status` 等字段。
 
 #### Scenario: 获取资料成功
-
 - **WHEN** 已登录用户调用 `GET /users/me`
-- **THEN** 系统 SHALL 返回 HTTP 200，响应体包含上述 14 个字段，不包含密码哈希等敏感字段
+- **THEN** 系统 SHALL 返回 200 和上述字段
 
 #### Scenario: 老账号的语言字段
-
-- **WHEN** 一个在语言功能上线之前就存在的账号调用 `GET /users/me`
-- **THEN** 响应里的 `language` SHALL 为 `zh`
+- **WHEN** 语言功能上线前就存在的账号调用
+- **THEN** `language` SHALL 为 `zh`
 
 #### Scenario: 老账号的昵称为空
-
-- **WHEN** 一个在本能力上线之前注册的账号调用 `GET /users/me`
-- **THEN** 响应里的 `nickname` SHALL 为 `null`，该账号之前由系统自动取的昵称 SHALL 不再存在
+- **WHEN** 当年昵称被清空、之后没设过的账号调用
+- **THEN** `nickname` SHALL 为 `null`
 
 #### Scenario: 注册时填写的昵称
-
-- **WHEN** 一个注册时填写了昵称"小明"的账号调用 `GET /users/me`
-- **THEN** 响应里的 `nickname` SHALL 为"小明"
+- **WHEN** 在 curryxu.com 注册时填了昵称「小明」的账号第一次调用
+- **THEN** `nickname` SHALL 为「小明」
 
 ### Requirement: 更新用户设置
 
@@ -117,60 +112,6 @@
 
 - **WHEN** 用户在设置页的语言入口选择 English
 - **THEN** 系统 SHALL 调用 `PATCH /users/me/settings` 传入 `{ language: "en" }` 并更新服务端
-
-### Requirement: 账户注销
-
-`DELETE /users/me` SHALL 在同一个数据库事务内完成以下全部动作，要么全部成功，要么全部不生效：(1) 将当前用户的 `status` 置为 `2`（已注销）；(2) 清除该用户的个人数据：聊天消息、任务、任务撤销历史、日历同步回执、批量排期日志、配额使用日志、用户提交的反馈记录、该邮箱的验证码记录，以及账号上的邮箱、密码摘要、昵称、秘书名字、头像、习惯文本和旧的微信标识；(3) 保留充值订单、点数流水和点数余额，用于退款、开票和法律要求的交易记录保存。成功时 SHALL 返回 HTTP 200，响应体为 `{ success: true, message: '账户已注销，个人数据已清除' }`。注销后该账号已签发的令牌 SHALL 立即失效，且 SHALL NOT 能再登录；该邮箱 SHALL 被释放，可以重新注册为全新的账号。客户端在收到成功响应后 SHALL 清除本地所有 token 并跳转至登录页；注销前客户端 MUST 通过确认对话框（含文字"此操作不可逆"，并说明数据会被清除、订单记录会匿名保留）让用户二次确认。测试账户（见 `auth/test-account`）SHALL NOT 能被注销：它调用该接口时，系统 SHALL 返回 HTTP 403，账号状态和数据 SHALL 保持原样；它的数据只能按 `user/test-account-reset` 清空。
-
-#### Scenario: 用户确认注销
-
-- **WHEN** 用户在确认对话框中点击"确认注销"
-- **THEN** 系统 SHALL 调用 `DELETE /users/me`，服务端将 `status` 置为 `2` 并清除个人数据，客户端清除 token 并跳转至登录页
-
-#### Scenario: 用户取消注销
-
-- **WHEN** 用户在确认对话框中点击"取消"
-- **THEN** 系统 SHALL 不发送任何请求，账户保持正常状态
-
-#### Scenario: 注销后个人数据被清除
-
-- **WHEN** 一个有聊天消息、任务、任务撤销历史、日历回执、批量日志、配额日志、习惯文本、自定义秘书名字和未使用验证码的用户注销
-- **THEN** 这些数据 SHALL 全部不存在，该用户行上的邮箱、密码摘要、昵称、秘书名字、头像、习惯文本和微信标识 SHALL 为空，`status` SHALL 为 `2`
-
-#### Scenario: 注销后反馈记录被清除
-
-- **WHEN** 一个提交过反馈（含尚未同步成 GitHub Issue 的）的用户注销
-- **THEN** 该用户的反馈记录 SHALL 全部不存在，已经开出的 GitHub Issue SHALL 保持原样
-
-#### Scenario: 只清除当前用户自己的数据
-
-- **WHEN** 用户 A 注销，而用户 B 也有聊天消息、任务、任务撤销历史和订单
-- **THEN** 用户 B 的所有数据 SHALL 保持不变
-
-#### Scenario: 交易记录保留
-
-- **WHEN** 一个有充值订单、点数流水和点数余额的用户注销
-- **THEN** 这些订单、流水和余额 SHALL 原样保留，且已无法通过邮箱等信息关联到具体的人
-
-#### Scenario: 注销后邮箱可以重新注册
-
-- **WHEN** 用户注销后，有人用同一个邮箱注册
-- **THEN** 系统 SHALL 创建一个全新的账号，新账号 SHALL NOT 看到旧账号的任何数据
-
-#### Scenario: 注销账户后尝试登录
-
-- **WHEN** 已注销账户（`status=2`）的用户尝试用原邮箱和密码登录
-- **THEN** 系统 SHALL 返回 HTTP 401（登录被拒绝），且该账号所有已有令牌立即失效
-
-#### Scenario: 清除失败时整体回滚
-
-- **WHEN** 清除过程中任何一步失败
-- **THEN** 账号状态和所有数据 SHALL 保持注销前的样子，系统 SHALL 返回错误，用户可以重试
-
-#### Scenario: 测试账户不能注销
-
-- **WHEN** 测试账户的令牌调用 `DELETE /users/me`
-- **THEN** 系统 SHALL 返回 HTTP 403，测试账户的 `status` SHALL 仍为 `1`，它的数据 SHALL 不被清除
 
 ### Requirement: 已注销账号的数据补扫
 
@@ -409,7 +350,7 @@ App SHALL 在「我的」页顶部显示用户自己的头像，点击后以每�
 - **THEN** 客户端 SHALL 提示"保存失败，请稍后重试"，页面上的名字 SHALL 保持原样，输入框 SHALL 仍然打开
 
 ### Requirement: 头像选择跨设备同步
-账号 SHALL 记录选中的秘书头像和用户头像（预置头像的编号）。`GET /users/me` 和登录、注册、切换测试账户的响应 SHALL 带 `assistantAvatar` 和 `userAvatar`，没选过为 `null`；`PATCH /users/me/settings` SHALL 接受这两个字段，不是预置编号时返回 HTTP 400 且不修改任何字段。App 在登录、启动和回到前台时，网页在打开和标签页重新可见时，SHALL 取账号上的选择。上传失败时手机 SHALL 保留本机选择并在下次同步时重试。账号上没有记录而手机本机有升级前的选择时，App SHALL 把它上传一次；测试账户 SHALL NOT 接收这种上传。
+账号 SHALL 记录选中的秘书头像和用户头像（预置头像的编号）。`GET /users/me` 和切换测试账户的响应 SHALL 带 `assistantAvatar` 和 `userAvatar`，没选过为 `null`；`PATCH /users/me/settings` SHALL 接受这两个字段，不是预置编号时返回 HTTP 400 且不修改任何字段。App 在登录、启动和回到前台时，网页在打开和标签页重新可见时，SHALL 取账号上的选择。上传失败时手机 SHALL 保留本机选择并在下次同步时重试。账号上没有记录而手机本机有升级前的选择时，App SHALL 把它上传一次；测试账户 SHALL NOT 接收这种上传。
 
 #### Scenario: 手机改，电脑同步
 - **WHEN** 用户在手机上换了秘书头像，之后打开网页
@@ -448,3 +389,42 @@ App SHALL 在「我的」页顶部显示用户自己的头像，点击后以每�
 #### Scenario: 保存任意设置
 - **WHEN** 用户调用 `PATCH /users/me/settings` 保存任意一项设置
 - **THEN** 响应里的 `user` SHALL NOT 含 `passwordHash` 和 `email`
+
+### Requirement: 注销在登录服务发起、秘书清除数据
+注销 SHALL 由网页和 App 向登录服务发起，发起前 MUST 通过确认框二次确认（写明「此操作不可逆」、会清除的数据、订单匿名保留），注销请求 SHALL 用刷新令牌认证，访问令牌 SHALL NOT 能注销账号。成功后 SHALL 清除本机登录信息并回到登录；秘书数据由随后的通知清除。秘书 SHALL NOT 再提供 `DELETE /users/me`。秘书收到注销通知后（见 `auth/account-events`）SHALL 在一个事务里：把资料状态置为已注销；清除聊天消息、任务、任务撤销历史、日历同步回执、批量排期日志、配额使用日志、反馈记录、插件安装记录与插件数据、第三方账号连接，以及资料上的昵称、秘书名字、头像和习惯文本；保留充值订单、点数流水和余额。测试账户 SHALL NOT 能被注销。
+
+#### Scenario: 用户确认注销
+- **WHEN** 用户在确认框确认
+- **THEN** 客户端 SHALL 调用登录服务的注销接口，成功后回到登录
+
+#### Scenario: 用户取消
+- **WHEN** 用户取消
+- **THEN** SHALL NOT 发任何请求
+
+#### Scenario: 数据被清除、交易保留
+- **WHEN** 秘书处理完一个有任务、聊天和订单的用户的注销通知
+- **THEN** 任务和聊天 SHALL 不存在，订单和点数流水 SHALL 保留
+
+#### Scenario: 不影响别人
+- **WHEN** 用户 A 注销
+- **THEN** 用户 B 的数据 SHALL 不变
+
+#### Scenario: 注销发起失败
+- **WHEN** 登录服务返回错误
+- **THEN** 客户端 SHALL 提示失败并保持登录
+
+#### Scenario: 测试账户
+- **WHEN** 测试模式下打开设置页
+- **THEN** SHALL NOT 提供注销入口
+
+#### Scenario: 反馈记录
+- **WHEN** 注销用户提交过反馈
+- **THEN** 反馈记录 SHALL 被清除，已开出的 Issue 保持原样
+
+#### Scenario: 清除失败整体回滚
+- **WHEN** 清除中任一步失败
+- **THEN** 账号状态和数据 SHALL 保持原样
+
+#### Scenario: 注销后旧令牌
+- **WHEN** 注销通知处理完后旧令牌访问
+- **THEN** 系统 SHALL 返回 401
