@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: mysecretary 拆库和搬账号用的一次性任务定义（能读数据库主账号和三个应用账号的密钥，常驻服务没有这些权限；切换稳定后整个删掉）
+Description: mysecretary 建库和收尾用的一次性任务定义（能读数据库主账号和三个应用账号的密钥，常驻服务没有这些权限；做完就整个删掉）
 
 Parameters:
   ProjectName:

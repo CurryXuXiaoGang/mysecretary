@@ -65,7 +65,7 @@ test_confirmed_teardown_snapshots_first_and_leaves_the_domain_alone() {
   assert_before "先快照再删基础栈" 'create-db-snapshot' 'delete-stack --stack-name mysecretary-base'
   assert_before "先关删除保护再删基础栈" 'modify-db-instance .*--no-deletion-protection' 'delete-stack --stack-name mysecretary-base'
   assert_before "先删应用栈再删基础栈" 'delete-stack --stack-name mysecretary-app' 'delete-stack --stack-name mysecretary-base'
-  assert_call_count "秘书自己的五个密钥彻底删除（含 GitHub 令牌）" 'delete-secret .*--force-delete-without-recovery' 5
+  assert_call_count "秘书自己的四个密钥彻底删除（含 GitHub 令牌）" 'delete-secret .*--force-delete-without-recovery' 4
   assert_not_called "不按名字删登录服务和博客的密钥" 'delete-secret --secret-id (curryxu|blog)/db'
   assert_called "令牌密钥被删除" 'delete-secret --secret-id mysecretary/github-issue-token --force-delete-without-recovery'
   assert_called "删除沙盒收件人身份" 'delete-email-identity --email-identity a@example.com'
