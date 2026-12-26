@@ -270,7 +270,7 @@ purge_scheduled_secrets() {
       die "密钥 ${name} 还在删除等待期，新建基础栈会因为重名失败。它归登录服务或博客使用，秘书的脚本不删它。请主人确认后自行处理（等恢复期结束，或确认不再需要后彻底删除），再重新运行。"
     fi
   done
-  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db"; do
+  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/app-db"; do
     if secret_pending_deletion "$name"; then
       log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
       aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null

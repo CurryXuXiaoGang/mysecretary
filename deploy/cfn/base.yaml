@@ -117,17 +117,6 @@ Resources:
         PasswordLength: 32
         ExcludePunctuation: true
 
-  JwtSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Name: !Sub '${ProjectName}/jwt'
-      Description: JWT signing key, also used as the HMAC key for verification codes
-      GenerateSecretString:
-        SecretStringTemplate: '{}'
-        GenerateStringKey: secret
-        PasswordLength: 48
-        ExcludePunctuation: true
-
   # ---------------- 三个库各自的应用账号（拆分登录服务；账号和库由 deploy/db-split.sh 建） ----------------
   AppDbSecret:
     Type: AWS::SecretsManager::Secret
@@ -468,9 +457,6 @@ Outputs:
   DbSecretArn:
     Value: !Ref DbSecret
     Export: { Name: !Sub '${ProjectName}-base-DbSecretArn' }
-  JwtSecretArn:
-    Value: !Ref JwtSecret
-    Export: { Name: !Sub '${ProjectName}-base-JwtSecretArn' }
   AppDbSecretArn:
     Value: !Ref AppDbSecret
     Export: { Name: !Sub '${ProjectName}-base-AppDbSecretArn' }
