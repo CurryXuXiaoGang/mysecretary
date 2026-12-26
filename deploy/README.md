@@ -286,6 +286,8 @@ deploy/teardown.sh
 
 基础栈里的数据库、负载均衡器、集群是三个站共用的（秘书、curryxu.com 的登录服务和主页、blog.curryxu.com）。账号里还有 `curryxu-com-*` 或 `curryxu-blog-*` 的栈时（或查不到栈列表时），脚本直接拒绝运行，什么都不删；只想停掉秘书的应用，手工删 `mysecretary-app` 栈。`ai-daily` 也跑在这个集群里，脚本查不出来，删之前自己确认。
 
+基础栈开着终止保护，别站在用的资源带 `DeletionPolicy: Retain`，负载均衡开着删除保护，`teardown.sh` 发现终止保护开着会直接退出。真要整套关停：先确认别站都已下线，`aws cloudformation update-termination-protection --stack-name mysecretary-base --no-enable-termination-protection`；在本地去掉 `cfn/base.yaml` 里的 `Retain` 和 `deletion_protection.enabled` 后跑 `deploy/infra.sh`（它会把终止保护开回来，所以再关一次）；然后运行 `teardown.sh`。
+
 别站都下线后：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、拆库任务栈、基础栈、五个密钥（含 GitHub 令牌；`curryxu/db`、`blog/db` 不按名字删，随基础栈删除并保留默认恢复期）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 Issue 仓库里已有的 Issue。
 
 ## 费用

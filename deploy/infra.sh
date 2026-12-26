@@ -58,6 +58,7 @@ main() {
     "BudgetEmail=${BUDGET_EMAIL}" \
     "BudgetLimitUsd=${BUDGET_LIMIT_USD}"
 
+  ensure_termination_protection "$BASE_STACK"
   log "栈 ${BASE_STACK}：$(stack_status "$BASE_STACK")，地址 $(stack_output "$BASE_STACK" Url)"
 }
 

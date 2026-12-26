@@ -238,6 +238,20 @@ cfn_deploy() {
     --parameter-overrides "$@"
 }
 
+# ---------------------------------------------------------------- 终止保护
+
+termination_protected() {
+  [ "$(aws cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].EnableTerminationProtection' --output text 2>/dev/null)" = "True" ]
+}
+
+# 基础栈里有别的站在用的资源。开不了只告警：栈本身已经部署好了
+ensure_termination_protection() {
+  if termination_protected "$1"; then return 0; fi
+  log "开启栈 $1 的终止保护"
+  aws cloudformation update-termination-protection --stack-name "$1" --enable-termination-protection >/dev/null ||
+    warn "没能开启栈 $1 的终止保护（多半是权限不够）。请用有 cloudformation:UpdateTerminationProtection 权限的身份开启。"
+}
+
 # ---------------------------------------------------------------- 密钥
 
 # 栈被删除后，它创建的密钥会进入"待删除"等待期，同名密钥在期间无法重建。
