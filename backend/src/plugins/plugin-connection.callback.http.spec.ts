@@ -2,16 +2,13 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
-import { JwtModule, JwtService } from '@nestjs/jwt';
-import { APP_GUARD } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
 import { setupApp } from '../app.setup';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { PluginConnection } from './entities/plugin-connection.entity';
@@ -32,6 +29,7 @@ import { PluginConnectionService } from './plugin-connection.service';
 import { PluginOAuthController } from './plugin-oauth.controller';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
 import { ReauthRequiredError } from './plugin-errors';
+import { testGuardProvider, tokenFor } from '../testing/session';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -103,7 +101,6 @@ const CALLBACK_ENTITIES = [User, PluginInstallation, AiNewsDigest, PluginConnect
 async function createCallbackApp(ds: DataSource, fakePlugin: FakeAccountPlugin) {
   const moduleRef = await Test.createTestingModule({
     imports: [
-      JwtModule.register({}),
       ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 1_000 }] }),
     ],
     controllers: [PluginOAuthController],
@@ -127,19 +124,17 @@ async function createCallbackApp(ds: DataSource, fakePlugin: FakeAccountPlugin) 
       },
       { provide: DataSource, useValue: ds },
       { provide: getRepositoryToken(User), useValue: ds.getRepository(User) },
-      { provide: APP_GUARD, useClass: JwtAuthGuard },
+      testGuardProvider(ds!),
     ],
   }).compile();
 
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   setupApp(app);
   await app.listen(0);
-
-  const jwt = moduleRef.get(JwtService);
   return {
     app,
     baseUrl: await app.getUrl(),
-    tokenFor: (userId: string) => jwt.sign({ sub: userId }, { secret: 'default-secret' }),
+    tokenFor,
   };
 }
 
@@ -148,10 +143,10 @@ async function resetCallbackDb(ds: DataSource): Promise<{ zhUserId: string; enUs
     'TRUNCATE plugin_connections, plugin_oauth_states, plugin_installations, users RESTART IDENTITY CASCADE',
   );
   const [zhRow] = await ds.query(
-    `INSERT INTO users (email, password_hash) VALUES ('zh@example.com', 'x') RETURNING id`,
+    `INSERT INTO users (nickname) VALUES (NULL) RETURNING id`,
   );
   const [enRow] = await ds.query(
-    `INSERT INTO users (email, password_hash, language) VALUES ('en@example.com', 'x', 'en') RETURNING id`,
+    `INSERT INTO users (language) VALUES ('en') RETURNING id`,
   );
   return { zhUserId: String(zhRow.id), enUserId: String(enRow.id) };
 }

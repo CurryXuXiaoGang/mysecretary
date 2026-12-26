@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
-import { api, ApiError, authFetch, tokenSubject } from '../api';
+import { api, ApiError, authFetch, testMode } from '../api';
 import { todayKey } from '../calendar/model';
 import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
@@ -31,6 +31,7 @@ function useChatState(onReset: () => void) {
   const loading = useRef(false);
   const opening = useRef<Promise<void> | null>(null);
   const greetedSlot = useRef('');
+  const asTest = useRef(testMode.on()); // 这份聊天是哪个账户的（换账户会整个重建）
   const ended = useRef(0); // 最近结束的是第几次发送，记录也重读完才算。和 sent 不同就是正在回复
   const resets = useRef(0); // 清空过几次测试数据
   const visible = useRef(false); // 用户看得到聊天
@@ -57,7 +58,7 @@ function useChatState(onReset: () => void) {
   const greet = useCallback(async (user: User, before: number) => {
     // 用户已经开口了就不再问候
     // 账户已经换掉时也停下：这份问候不会显示，不能占掉它当天的记录
-    const talking = () => busy.current || sent.current !== before || (tokenSubject() ?? user.id) !== user.id;
+    const talking = () => busy.current || sent.current !== before;
     if (talking()) return;
     const now = new Date();
     // 同一两小时内来回切换页面，不接着问候进展
@@ -79,7 +80,7 @@ function useChatState(onReset: () => void) {
   const fetchDailyCards = useCallback(async (userId: string) => {
     const before = resets.current;
     // 账户没换、测试数据没清空，今天也还没显示过（可能是另一个标签页显示的）
-    const due = () => (tokenSubject() ?? userId) === userId && resets.current === before && !shownToday(userId, new Date());
+    const due = () => testMode.on() === asTest.current && resets.current === before && !shownToday(userId, new Date());
     if (fetchingDaily.current || !due()) return;
     fetchingDaily.current = true;
     // 没取到不提示，也不算显示过，下次打开主页再取

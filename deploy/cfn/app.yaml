@@ -14,6 +14,14 @@ Parameters:
   AppConfigSecretArn:
     Type: String
     Description: 存放你的配置 YAML（含 DeepSeek key）的 Secret 的完整 ARN，由 deploy 脚本上传后传入
+  PublicUrl:
+    Type: String
+    Default: https://mysecretary.curryxu.com
+    Description: 秘书自己的地址，用来校验网页写请求的 Origin
+  LoginUrl:
+    Type: String
+    Default: https://curryxu.com
+    Description: 登录服务的地址，令牌签发方和公钥地址都从它得出
   ContainerPort:
     Type: Number
     Default: 3000
@@ -113,7 +121,7 @@ Resources:
       OKActions:
         - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
 
-  # 执行角色：ECS 代你拉镜像、写日志、读取注入给容器的三个 Secret，且只能读这三个
+  # 执行角色：ECS 代你拉镜像、写日志、读取注入给容器的两个 Secret，且只能读这两个
   ExecutionRole:
     Type: AWS::IAM::Role
     Properties:
@@ -133,11 +141,10 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource:
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-JwtSecretArn'
+                  - Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
                   - !Ref AppConfigSecretArn
 
-  # 任务角色：容器里的程序自己的权限，只允许用 curryxu.com 这个发信身份、且只能用指定发件地址发信
+  # 任务角色：容器里的程序自己的权限
   TaskRole:
     Type: AWS::IAM::Role
     Properties:
@@ -148,18 +155,6 @@ Resources:
             Principal: { Service: ecs-tasks.amazonaws.com }
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: send-verification-email
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: ses:SendEmail
-                Resource:
-                  Fn::ImportValue: !Sub '${ProjectName}-base-SesIdentityArn'
-                Condition:
-                  StringEquals:
-                    ses:FromAddress:
-                      Fn::ImportValue: !Sub '${ProjectName}-base-SesFromAddress'
         - PolicyName: invoke-feedback-sync
           PolicyDocument:
             Version: '2012-10-17'
@@ -220,27 +215,20 @@ Resources:
             - { Name: DB_PORT, Value: '5432' }
             - { Name: DB_NAME, Value: mysecretary }
             - { Name: DB_SSLMODE, Value: !Ref DbSslMode }
-            - { Name: SES_REGION, Value: !Ref 'AWS::Region' }
             - { Name: FEEDBACK_SYNC_FUNCTION, Value: !Sub '${ProjectName}-error-triage' }
-            - Name: SES_FROM_ADDRESS
-              Value:
-                Fn::ImportValue: !Sub '${ProjectName}-base-SesFromAddress'
+            - { Name: PUBLIC_URL, Value: !Ref PublicUrl }
+            - { Name: LOGIN_URL, Value: !Ref LoginUrl }
           Secrets:
             - Name: DB_USER
               ValueFrom: !Sub
                 - '${Arn}:username::'
                 - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+                    Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
             - Name: DB_PASSWORD
               ValueFrom: !Sub
                 - '${Arn}:password::'
                 - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
-            - Name: JWT_SECRET
-              ValueFrom: !Sub
-                - '${Arn}:secret::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-JwtSecretArn'
+                    Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
             - Name: APP_CONFIG_YAML
               ValueFrom: !Ref AppConfigSecretArn
           LogConfiguration:

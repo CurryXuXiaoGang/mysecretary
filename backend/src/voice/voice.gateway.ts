@@ -1,4 +1,4 @@
-import { IncomingMessage, Server } from 'http';
+import { IncomingMessage, Server, STATUS_CODES } from 'http';
 import { Duplex } from 'stream';
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
@@ -60,12 +60,13 @@ export class VoiceGateway implements OnApplicationBootstrap, OnApplicationShutdo
       socket.destroy();
       return;
     }
-    const userId = await this.auth.authenticate(req.headers.authorization);
-    if (!userId) {
-      socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+    const testHeader = req.headers['x-test-account'];
+    const result = await this.auth.authenticate(req.headers.authorization, typeof testHeader === 'string' ? testHeader : undefined);
+    if (!('userId' in result)) {
+      socket.end(`HTTP/1.1 ${result.status} ${STATUS_CODES[result.status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       return;
     }
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, userId));
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, result.userId));
   }
 
   private onConnection(ws: WebSocket, userId: string): void {

@@ -3,14 +3,14 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useEffect } from 'react';
 import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
+import { testMode } from './api';
+import { resetSession, signIn as login } from './testSession';
 import { setLang } from './i18n';
 import { Blocks } from './plugins/Blocks';
 import { water } from './plugins/chart.fixtures';
 import { PluginBlock, PluginDetail, PluginPageSpec } from './plugins/types';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.s`;
 const fetchMock = vi.fn();
 const writeText = vi.fn();
 const calls = (url: string, method = 'GET') => fetchMock.mock.calls.filter((c) => c[0] === url && (c[1].method ?? 'GET') === method);
@@ -99,8 +99,8 @@ const buttons: PluginBlock = { type: 'buttons', buttons: [
 beforeEach(() => {
   localStorage.clear();
   setLang('zh', false);
-  tokens.save(jwt('u1'), 'r');
-  localStorage.setItem('terms:u1', 'v2');
+  resetSession();
+  login();
   shelf = [plugin('feishu-notes', '飞书笔记'), plugin('ai-news', '每日AI新闻')];
   pages = {
     'feishu-notes': page('我的笔记', { type: 'section', title: '12月25日' }),
@@ -115,7 +115,6 @@ beforeEach(() => {
     if (url.startsWith('/api/plugins')) return pluginsApi(url, method, init.body as string);
     if (url === '/api/users/me') return json(user);
     if (url === '/api/billing/quota') return json({ balance: 128 });
-    if (url === '/api/legal/version') return json({ termsVersion: 'v2' });
     if (url.startsWith('/api/chat/messages')) return json([]);
     return json({});
   });
@@ -180,7 +179,7 @@ describe('打开插件自己的页面', () => {
   it('取回失败后账户已经在别处换掉、还没收到通知：重试不拿另一个账户的令牌来取', async () => {
     intercept = (url) => (url === `${NOTES}/page` ? offline() : undefined);
     await open('/plugin/feishu-notes');
-    tokens.save(jwt('u2'), 's');
+    testMode.enter();
     await click(button('重试'));
     expect(calls(`${NOTES}/page`)).toHaveLength(1);
   });
@@ -601,13 +600,13 @@ describe('动作', () => {
     const slow = hold();
     await show(buttons);
     await click(button('取消'));
-    tokens.save(jwt('u2'), 's');
+    testMode.enter();
     await settle(slow, json({ page: page('晚到的页面') }));
     expect(heading('我的笔记')).toBeTruthy();
     cleanup();
-    tokens.save(jwt('u1'), 'r');
+    testMode.leave();
     await show(buttons);
-    tokens.save(jwt('u2'), 's');
+    testMode.enter();
     await click(button('取消'));
     expect(sent()).toHaveLength(1);
   });

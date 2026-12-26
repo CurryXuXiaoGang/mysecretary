@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { FEEDBACK_COLUMNS } from '../testing/feedback-columns';
 import { UserFeedback } from './user-feedback.entity';
 

@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { createPluginsApp, resetPluginsDb, PLUGINS_ENTITIES } from './testing/plugins-http-fixture';
 import { FakePluginProvider } from './testing/fake-plugin';
 import { PLUGIN_RUNTIME_TIMEOUT } from './plugin-runtime';

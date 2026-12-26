@@ -9,10 +9,10 @@
 |---|---|
 | 客户端 | Flutter（Dart ≥ 3.3）、Riverpod 状态管理、go_router 路由、dio（含 SSE 流式读取与 401 自动刷新）、flutter_secure_storage 存令牌、table_calendar、device_calendar（写系统日历）、flutter_tts（朗读）、record（麦克风 PCM 流）、web_socket_channel（语音转写连接）、webview_flutter（协议页）、url_launcher（在系统浏览器打开链接）、tobias（支付宝 SDK，仅 Android） |
 | 网页 | React、React Router、Vite、TypeScript、Vitest（`web/`） |
-| 后端 | NestJS 12、TypeScript、TypeORM、Passport JWT、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
+| 后端 | NestJS 12、TypeScript、TypeORM、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
-| 外部服务 | AWS SES（验证码邮件）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
+| 外部服务 | curryxu.com 登录服务（取公钥）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
 | 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
 | 部署 | bash 脚本 + CloudFormation（三个栈，第三个是可选的错误分诊）、Docker |
 | 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
@@ -31,7 +31,7 @@ flowchart LR
     ALB["ALB"]
     API["NestJS 后端<br/>(Fargate)"]
     DB[("RDS PostgreSQL")]
-    SES["SES"]
+    Login["curryxu.com 登录服务"]
     S3["S3（ai-daily 桶）"]
   end
   LLM["DeepSeek / Claude"]
@@ -43,7 +43,7 @@ flowchart LR
   API --> DB
   API -- "工具调用" --> LLM
   API -- "联网搜索" --> Search
-  API -- "验证码邮件" --> SES
+  API -- "取公钥校验令牌" --> Login
   App -- "写入日程" --> Cal
   App -- "拉起支付" --> Pay
   Alipay -- "异步通知" --> ALB
@@ -56,7 +56,7 @@ flowchart LR
 几条贯穿全局的约定（都写在 `openspec/config.yaml`）：
 
 - 所有接口都在 `/api` 前缀下，只有给负载均衡器用的 `GET /health` 留在根路径。
-- 默认所有接口要登录（全局 `JwtAuthGuard`），只有注册登录、协议文本、健康检查、支付宝回调这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
+- 默认所有接口要登录（全局 `JwtAuthGuard`），只有健康检查、支付宝回调、插件授权回调、账号注销通知这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
 - 所有按用户的查询都带 `user_id`，不得越权。
 - 点数以「毫点」整数存储（1 点 = 1000 毫点），入账和扣点都靠数据库条件更新保证恰好一次，不依赖 Redis。
 - 配置只读 `backend/config.yaml`（不提交，模板是 `config.example.yaml`）；云端的 `config.yaml` 在容器启动时现场生成。
@@ -67,8 +67,7 @@ flowchart LR
 
 | 模块 | 职责 |
 |---|---|
-| `auth` | 邮箱验证码、注册、登录、刷新令牌、重置密码、暴力破解锁定、JWT 策略 |
-| `email` | 发信抽象：`mock`（验证码打到日志）和 `ses` 两种实现，按 `email.provider` 选 |
+| `session` | 用公钥校验登录服务的访问令牌、第一次访问时建资料并赠点、测试账户请求头 |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
 | `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
 | `tasks` | 年/月/周/日四级任务的查询；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
@@ -85,7 +84,6 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 
 | 分组 | 接口 |
 |---|---|
-| 认证 | `POST /auth/email/send-code`、`/auth/register`、`/auth/login`、`/auth/password/reset`、`/auth/refresh`、`/auth/logout`（均公开，每 IP 每分钟 10 次限流，`refresh` 与 `logout` 除外；博客服务器带服务密钥时按它转交的访客 IP 计数，见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」） |
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
 | 测试账户 | `POST /test-account/switch`、`POST /test-account/reset`（都要登录；切换要求调用者在 `test_account.owner_user_ids` 名单里，清空只有测试账户自己能调；规格见 `auth/test-account`、`user/test-account-reset`） |
 | 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号）、`GET /chat/messages?before_id=&limit=` |
@@ -101,23 +99,19 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 
 ```mermaid
 sequenceDiagram
-  participant App
-  participant API as 后端
-  participant Mail as SES
-
-  App->>API: POST /auth/email/send-code {email, purpose}
-  API->>Mail: 发送 6 位验证码（库里只存 HMAC，不存明文）
-  App->>API: POST /auth/register {email, code, password, nickname}
-  API-->>App: accessToken（2 小时）+ refreshToken（30 天）+ 赠 50 点
-  App->>API: 带 Bearer accessToken 访问接口
-  API-->>App: 401（令牌过期）
-  App->>API: POST /auth/refresh（客户端只刷新一次，并发请求共用结果）
-  API-->>App: 新的一对令牌
+  participant App as App / 网页
+  participant Login as 登录服务
+  participant API as 秘书后端
+  App->>Login: 登录（邮箱、密码）
+  Login-->>App: 访问令牌（15 分钟）和刷新令牌
+  App->>API: 带访问令牌请求
+  API->>Login: 按 kid 取公钥（缓存）
+  API-->>App: 第一次访问时建资料、赠点
+  App->>Login: 访问令牌过期后续期
 ```
 
-- 验证码：同一邮箱 60 秒内只能发一次，每小时最多 5 次，每个码最多试错 5 次，只有最新的码有效且只能用一次；请求重置码不会泄露账号是否存在。
-- 登录失败有统一的提示，连续失败会临时锁定；重置密码或账号状态变化后，旧令牌立即失效。
-- 令牌存在 `flutter_secure_storage`；刷新令牌轮换后客户端会保存新的那个。
+- App 用 `Authorization` 头，网页用登录服务发的 Cookie；Cookie 写请求要求 `Origin` 是秘书自己。
+- 改密码和封禁最长 15 分钟后生效；注销由登录服务通知 `/api/internal/account-events`，立即生效。
 
 ## 5. 支付流程（支付宝 App 支付）
 
@@ -173,7 +167,7 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有登录注册、找回密码、协议、聊天、日历、任务详情、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片；页面在 `src/pages/`，积木和卡片在 `src/plugins/`）。聊天用 `fetch` 读 SSE 流；令牌存 `localStorage`。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片；页面在 `src/pages/`，积木和卡片在 `src/plugins/`）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
 
 ## 7. 部署架构（AWS）
 
@@ -191,24 +185,23 @@ flowchart TB
     ALB -- "安全组：只放行 ALB" --> Task
     Task -- "安全组：只放行任务" --> RDS
   end
-  Task --> SM["Secrets Manager × 3<br/>数据库 / JWT / 个人配置"]
-  Task --> SES["SES<br/>域名身份 + DKIM + DMARC"]
+  Task --> SM["Secrets Manager<br/>应用数据库账号 / 个人配置"]
   Task --> CW["CloudWatch Logs（保留 14 天）<br/>+ 告警 → SNS → 邮件"]
   ECR["ECR 镜像仓库"] -.-> Task
   R53["Route 53"] -.-> ALB
 ```
 
-- **没有 NAT 网关**：任务放在有公网 IP 的子网里（为了能访问 DeepSeek、Tavily、SES、支付宝），但安全组不开放任何入口，所以公网 IP 本身没有用，也省下 NAT 的月费。
+- **没有 NAT 网关**：任务放在有公网 IP 的子网里（为了能访问 DeepSeek、Tavily、支付宝），但安全组不开放任何入口，所以公网 IP 本身没有用，也省下 NAT 的月费。
 - **ALB 只用两个可用区**（AWS 的硬性下限），任务也只放在这两个可用区里。
 - **单任务**：夜间排期没有多实例互斥，所以服务只跑一个任务；发版的瞬间新旧各一个。
 - **数据库在私网**，本机连不上；所有碰数据库的运维操作（初始化、跑 SQL、列用户）都通过「一次性 Fargate 任务」完成，再把日志取回来。
-- 任务角色权限很小：只能用指定的 SES 身份和发件地址发信。
+- 任务角色权限很小：语音转写、调错误分诊函数、读新闻数据。
 
 ### 7.2 三个 CloudFormation 栈
 
 | 栈 | 模板 | 内容 | 变化频率 |
 |---|---|---|---|
-| `mysecretary-base` | `deploy/cfn/base.yaml` | ECR、安全组、RDS、数据库和 JWT 密钥、ACM 证书、ALB 与监听器、ALB 日志桶、Route 53 记录、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
+| `mysecretary-base` | `deploy/cfn/base.yaml` | ECR、安全组、RDS、数据库密钥、ACM 证书、ALB 与监听器、ALB 日志桶、Route 53 记录、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
 | `mysecretary-app` | `deploy/cfn/app.yaml` | 日志组、任务定义、两个 IAM 角色、ECS 服务、两条日志告警（支付宝连不上、退款异常） | 每次发版 |
 | `mysecretary-ops` | `deploy/cfn/ops.yaml` | 错误分诊（可选）：Lambda 与它的角色、DynamoDB 表、应用日志组上的日志订阅、两条告警（分诊出错、当日新 Issue 达上限）；同一个 Lambda 还有第二个入口，接收后端同步调用送来的用户反馈 | 按需；用管理员凭证 `deploy/deploy.sh ops` 部署，不经 CI |
 
@@ -218,11 +211,11 @@ flowchart TB
 flowchart LR
   A["deploy/secrets.local.yaml<br/>（你的个人配置）"] -- "deploy.sh secrets" --> SM1["Secrets Manager<br/>mysecretary/app-config"]
   SM1 --> E
-  SM2["数据库密钥 / JWT 密钥<br/>（CloudFormation 自动生成）"] --> E
+  SM2["数据库密钥<br/>（CloudFormation 自动生成）"] --> E
   E["entrypoint.js<br/>容器启动时拼出 /app/config.yaml"] --> N["node dist/main"]
 ```
 
-密钥不进镜像、模板和仓库。`entrypoint.js` 会强制写入 `app.env=production`、`app.mode=production`、`llm.provider=deepseek`、`email.provider=ses`，并检查 DeepSeek key 和支付宝五项是否填好，缺哪一项就在日志里只点名那一项然后退出。数据库连接串在这里拼出，带 `sslmode=verify-full`（镜像内置 RDS 根证书）和 `timezone=Asia/Shanghai`。
+密钥不进镜像、模板和仓库。`entrypoint.js` 会强制写入 `app.env=production`、`app.mode=production`、`llm.provider=deepseek`，并检查 DeepSeek key 和支付宝五项是否填好，缺哪一项就在日志里只点名那一项然后退出。数据库连接串在这里拼出，带 `sslmode=verify-full`（镜像内置 RDS 根证书）和 `timezone=Asia/Shanghai`。
 
 ### 7.4 发版与回滚
 
@@ -282,6 +275,6 @@ flowchart LR
 
 ## 8. 测试账户（作者自用）
 
-测试账户是 `users` 表里 `is_test` 为真的一行（全库至多一行），没有邮箱和密码，只能经 `POST /test-account/switch` 进入：调用者要在配置项 `test_account.owner_user_ids` 的名单里。客户端切换时把「我的」令牌另存在 secure storage 的 `owner_access_token`、`owner_refresh_token`，换上测试令牌；切回时本地换回，不需要联网。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。网页版做法相同，「我的」令牌另存在 `localStorage` 的 `ownerAccess`、`ownerRefresh`，退出和注销时一并清掉。
+测试账户是 `users` 表里编号 0、`is_test` 为真的一行，只存在于秘书。名单（配置项 `test_account.owner_user_ids`）里的人经 `POST /test-account/switch` 准备好它，之后用自己的令牌加请求头 `X-Test-Account: 1` 进入，服务端每次核对名单。客户端只在本机记一个测试模式的记号，切回时去掉记号即可。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。
 
 数据每天 04:00 整号清空，也可以在测试账户的聊天里说「清理数据」（`reset_test_account` 工具）或在「我的」页点「清空测试数据」。清空复用注销用的个人数据表清单，保留飞书连接和笔记表位置，点数恢复到新用户的初始值。夜间排期不处理测试账户。设计见 `openspec/changes/archive/2026-12-23-add-test-account/design.md`，规格见 `openspec/specs/auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`。

@@ -6,12 +6,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/services/api_service.dart';
 
 class _Server implements HttpClientAdapter {
+  final requests = <RequestOptions>[];
   final expired = <String>{};
   bool refreshRejected = false;
   bool switchRejected = false;
+  // 测试账户名单里已经没有我了
+  bool testForbidden = false;
+  int deleteStatus = 200;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    requests.add(options);
     ResponseBody json(int status, Object body) => ResponseBody.fromString(
           jsonEncode(body),
           status,
@@ -20,9 +25,10 @@ class _Server implements HttpClientAdapter {
     if (options.path.endsWith('/auth/refresh')) {
       return refreshRejected ? json(401, {'message': '过期'}) : json(200, {'accessToken': 'new-access', 'refreshToken': 'new-refresh'});
     }
-    if (options.path.endsWith('/test-account/switch') && switchRejected) {
-      return json(403, {'message': '不在名单内'});
-    }
+    if (options.path.endsWith('/auth/logout')) return json(200, {'success': true});
+    if (options.path.endsWith('/auth/account/delete')) return json(deleteStatus, {'success': true});
+    if (options.path.endsWith('/test-account/switch') && switchRejected) return json(403, {'message': '不在名单内'});
+    if (testForbidden && options.headers['X-Test-Account'] != null) return json(403, {'message': '没有权限'});
     final auth = options.headers['Authorization'] as String?;
     if (auth == null || expired.contains(auth.replaceFirst('Bearer ', ''))) return json(401, {'message': 'Unauthorized'});
     return json(200, {'id': '1'});
@@ -51,72 +57,89 @@ void main() {
     );
   });
 
-  test('enterTestMode：我的令牌另存一份，当前令牌换成测试令牌', () async {
-    await ApiService().enterTestMode('test-access', 'test-refresh');
+  test('测试模式只记个号：请求带 X-Test-Account，令牌不换；登录服务的请求不带', () async {
+    await ApiService().enterTestMode();
+    await ApiService().getMe();
+    await ApiService().deleteAccount();
 
-    expect(await storage.read(key: 'access_token'), 'test-access');
-    expect(await storage.read(key: 'refresh_token'), 'test-refresh');
-    expect(await storage.read(key: 'owner_access_token'), 'own-access');
-    expect(await storage.read(key: 'owner_refresh_token'), 'own-refresh');
-    expect(await ApiService().hasOwnerTokens(), isTrue);
+    expect(await storage.read(key: 'access_token'), 'own-access');
+    expect(server.requests.first.headers['X-Test-Account'], '1');
+    expect(server.requests.first.headers['Authorization'], 'Bearer own-access');
+    expect(server.requests.last.headers.containsKey('X-Test-Account'), isFalse);
   });
 
-  test('leaveTestMode：把我的令牌换回来，另存的副本删掉；再调一次返回 false', () async {
-    await ApiService().enterTestMode('test-access', 'test-refresh');
-
+  test('leaveTestMode 去掉记号；本来不在测试模式返回 false', () async {
+    expect(await ApiService().leaveTestMode(), isFalse);
+    await ApiService().enterTestMode();
     expect(await ApiService().leaveTestMode(), isTrue);
-
-    expect(await storage.read(key: 'access_token'), 'own-access');
-    expect(await storage.read(key: 'refresh_token'), 'own-refresh');
-    expect(await storage.read(key: 'owner_access_token'), isNull);
-    expect(await storage.read(key: 'owner_refresh_token'), isNull);
-    expect(await ApiService().hasOwnerTokens(), isFalse);
-    expect(await ApiService().leaveTestMode(), isFalse);
+    await ApiService().getMe();
+    expect(server.requests.last.headers.containsKey('X-Test-Account'), isFalse);
   });
 
-  test('没有另存的令牌时 leaveTestMode 什么也不改', () async {
-    expect(await ApiService().leaveTestMode(), isFalse);
-
-    expect(await storage.read(key: 'access_token'), 'own-access');
-    expect(await storage.read(key: 'refresh_token'), 'own-refresh');
-  });
-
-  test('测试模式里刷新被拒：换回我的令牌、通知界面回到我的账户，不当作退出登录', () async {
-    await ApiService().enterTestMode('test-access', 'test-refresh');
-    server.expired.add('test-access');
-    server.refreshRejected = true;
+  test('被移出名单（403）：回到我的账户并通知界面，令牌保留', () async {
+    await ApiService().enterTestMode();
+    server.testForbidden = true;
 
     await expectLater(ApiService().getMe(), throwsA(isA<DioException>()));
 
+    expect(await ApiService().isTestMode(), isFalse);
     expect(await storage.read(key: 'access_token'), 'own-access');
-    expect(await storage.read(key: 'refresh_token'), 'own-refresh');
-    expect(await storage.read(key: 'owner_refresh_token'), isNull);
     expect(testSessionLostCalls, 1);
     expect(sessionExpiredCalls, 0);
   });
 
-  // 切换失败：本地令牌 SHALL 保持不变，不写任何 owner_* 键
-  // 注：switchToTestAccount() 只做 POST，不修改本地令牌；本测试是回归保护，
-  //     初始实现下天然通过（RED 阶段无法自然产生失败），已用临时断言反转证明可失败，见报告。
-  test('切换失败：服务端 403 时 access_token 和 refresh_token 保持不变，无 owner_* 键', () async {
+  test('切换失败：不记号、令牌不变', () async {
     server.switchRejected = true;
 
     await expectLater(ApiService().switchToTestAccount(), throwsA(isA<DioException>()));
 
+    expect(await ApiService().isTestMode(), isFalse);
     expect(await storage.read(key: 'access_token'), 'own-access');
-    expect(await storage.read(key: 'refresh_token'), 'own-refresh');
-    expect(await storage.read(key: 'owner_access_token'), isNull);
-    expect(await storage.read(key: 'owner_refresh_token'), isNull);
   });
 
-  test('普通账户刷新被拒：照旧清空令牌并通知会话过期', () async {
+  test('续期被拒：清掉本机并通知会话过期', () async {
+    await ApiService().enterTestMode();
     server.expired.add('own-access');
     server.refreshRejected = true;
 
     await expectLater(ApiService().getMe(), throwsA(isA<DioException>()));
 
     expect(await storage.read(key: 'access_token'), isNull);
+    expect(await ApiService().isTestMode(), isFalse);
     expect(sessionExpiredCalls, 1);
-    expect(testSessionLostCalls, 0);
+  });
+
+  test('续期成功后仍是 401：原样抛出，不反复续期', () async {
+    server.expired.addAll(['own-access', 'new-access']);
+
+    await expectLater(ApiService().getMe(), throwsA(isA<DioException>()));
+
+    expect(server.requests.where((r) => r.path.endsWith('/auth/refresh')), hasLength(1));
+    expect(sessionExpiredCalls, 0);
+  });
+
+  test('退出：让登录服务作废刷新令牌，并清掉本机', () async {
+    await ApiService().logout();
+
+    expect(server.requests.single.uri.toString(), 'https://curryxu.com/api/auth/logout');
+    expect((server.requests.single.data as Map)['refreshToken'], 'own-refresh');
+    expect(await storage.read(key: 'access_token'), isNull);
+  });
+
+  test('注销用刷新令牌认证；登录已失效返回 false', () async {
+    expect(await ApiService().deleteAccount(), isTrue);
+    expect((server.requests.last.data as Map)['refreshToken'], 'own-refresh');
+    expect(server.requests.last.headers.containsKey('Authorization'), isFalse);
+
+    server.deleteStatus = 401;
+    expect(await ApiService().deleteAccount(), isFalse);
+  });
+
+  test('以前版本另存过「我的」令牌：升级后整套丢掉重新登录', () async {
+    FlutterSecureStorage.setMockInitialValues(
+        {'access_token': 'maybe-test', 'refresh_token': 'x', 'owner_refresh_token': 'y'});
+
+    expect(await ApiService().hasValidToken(), isFalse);
+    expect(await storage.read(key: 'access_token'), isNull);
   });
 }

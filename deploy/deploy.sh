@@ -30,7 +30,7 @@ print_next_steps() {
     echo "     生产权限审批通过后任何邮箱都能收到（运行 deploy/status.sh 查看进度）。"
   fi
   echo "  2. 在 DeepSeek 后台设置用量或余额告警，因为注册不设限；如果开启了联网搜索，也到 Tavily 后台设用量上限和告警。"
-  echo "  3. 用 deploy/admin-list-users.sh 随时查看有谁注册了。"
+  echo "  3. 账号在登录服务里（curryxu 仓库），秘书这边没有用户邮箱。"
 }
 
 all() {

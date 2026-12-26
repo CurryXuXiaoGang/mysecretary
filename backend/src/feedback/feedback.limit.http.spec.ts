@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { createFeedbackApp, FEEDBACK_ENTITIES, resetFeedbackDb } from './testing/feedback-http-fixture';
 
 vi.setConfig({ testTimeout: 30_000 });

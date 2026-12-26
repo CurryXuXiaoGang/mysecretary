@@ -14,32 +14,32 @@
 - [ ] 2.1 `deploy/cfn/base.yaml` 增加 `mysecretary/app-db`、`curryxu/db`、`blog/db` 三个密钥，输出登录服务和博客要当参数用的值（监听器、数据库安全组等，不做 `Export` 依赖）；验证：变更集里数据库实例没有替换或重启
 - [x] 2.2 写建库脚本，分两步（D7），第一步不碰秘书库；验证：本地 PostgreSQL 用只有 `CREATEDB`、`CREATEROLE` 的账号把两步各跑两遍成功，第一步后两个新库的所有者分别是 `curryxu_app`、`blog_app`、两者能在自己库的 `public` 建表、秘书表属主不变，第二步后 `mysecretary_app` 能 `ALTER TABLE`、连不了 `curryxu`，原账号仍能读写秘书表
 - [x] 2.3 写搬账号脚本（D9）；写登录库用 `curryxu_app`，临时读密钥权限只给这个一次性任务；验证：本地两库跑一遍行数一致、列值相同；最大编号不小于 10001、缺密码摘要、同邮箱三种情况和重复执行都报错且不写入任何行
-- [ ] 2.4 迁移：加 `onboarded_at` 并回填老账号、删测试账户及其数据；验证：迁移测试跑两遍通过
+- [x] 2.4 迁移：加 `onboarded_at` 并回填老账号、停用旧测试账户（数据由补扫清掉）；验证：迁移测试跑两遍通过
 
 ## 3. 后端
 
-- [ ] 3.1 令牌校验器（JWKS、RS256、`iss`/`aud`）替换 HS256，守卫和语音握手共用；取不到公钥返回 503；时间误差容忍 30 秒，令牌可以没有 `nickname`；配置加 `app.public_url`（必填）和 `auth.login_url`（默认线上），签发方和公钥地址由后者得出；验证：单测覆盖 `auth/session-guard` 的令牌场景（含 503、事件令牌被普通接口拒绝），用本地生成的密钥对
-- [ ] 3.2 Cookie 取令牌、来源校验、去掉 CORS、CSP 加登录域名、HSTS；验证：HTTP 测试覆盖来源校验和无跨域响应头
-- [ ] 3.3 资料按需创建并赠点、`needsOnboarding`；验证：并发首次请求只建一份、只赠一次
-- [ ] 3.4 `POST /api/internal/account-events`（认事件令牌），删 `DELETE /users/me`；验证：HTTP 测试覆盖 `auth/account-events` 全部场景
-- [ ] 3.5 删 `auth/`、`email/`、限流和验证码清理，实体去掉身份字段和编号自增；验证：`npm test` 和 `tsc --noEmit -p tsconfig.build.json` 通过，`/api/auth/login` 返回 404
-- [ ] 3.6 测试账户改用 `X-Test-Account` 头、编号固定为 0；验证：测试覆盖 `auth/test-account` 场景
+- [x] 3.1 令牌校验器（JWKS、RS256、`iss`/`aud`）替换 HS256，守卫和语音握手共用；取不到公钥返回 503；时间误差容忍 30 秒，令牌可以没有 `nickname`；配置加 `app.public_url`（必填）和 `auth.login_url`（默认线上），签发方和公钥地址由后者得出；验证：单测覆盖 `auth/session-guard` 的令牌场景（含 503、事件令牌被普通接口拒绝），用本地生成的密钥对
+- [x] 3.2 Cookie 取令牌、来源校验、去掉 CORS、CSP 加登录域名、HSTS；验证：HTTP 测试覆盖来源校验和无跨域响应头
+- [x] 3.3 资料按需创建并赠点、`needsOnboarding`；验证：并发首次请求只建一份、只赠一次
+- [x] 3.4 `POST /api/internal/account-events`（认事件令牌），删 `DELETE /users/me`；验证：HTTP 测试覆盖 `auth/account-events` 全部场景
+- [x] 3.5 删 `auth/`、`email/`、限流和验证码清理，实体去掉身份字段和编号自增；验证：`npm test` 和 `tsc --noEmit -p tsconfig.build.json` 通过，`/api/auth/login` 返回 404
+- [x] 3.6 测试账户改用 `X-Test-Account` 头、编号固定为 0；验证：测试覆盖 `auth/test-account` 场景
 - [ ] 3.7 确认登录模块已从 `main` 读完四份协议 HTML 和 `legal/consent` 规格后，删 `legal/` 模块、`recordTermsConsent` 和实体里的两个同意字段；验证：`/api/legal/terms` 返回 404，`npm test` 通过
 
 ## 4. 网页
 
-- [ ] 4.1 `web/src/api.ts` 改用 Cookie、向登录服务续期和退出、测试账户头、多标签页同步；调登录服务单独封装（带凭证、只带 `Content-Type` 和 `Accept-Language`、2xx 即成功、续期不读响应里的令牌）；清掉 `localStorage` 里的旧令牌；登录服务地址取构建变量 `VITE_LOGIN_URL`；验证：vitest 覆盖续期成功、续期后仍 401 显示错误不跳转、被拒跳转带 `next`、断网和 503 不退出
-- [ ] 4.2 删账号页面、协议页、确认页和路由，协议链接指向 curryxu.com，引导页按 `needsOnboarding`，注销调登录服务的 `account/delete`（直接跨域带凭证调，401 时跳登录）；验证：对照 design.md「界面」的编号 1、2、3，现有网页测试通过
+- [x] 4.1 `web/src/api.ts` 改用 Cookie、向登录服务续期和退出、测试账户头、多标签页同步；调登录服务单独封装（带凭证、只带 `Content-Type` 和 `Accept-Language`、2xx 即成功、续期不读响应里的令牌）；清掉 `localStorage` 里的旧令牌；登录服务地址取构建变量 `VITE_LOGIN_URL`；验证：vitest 覆盖续期成功、续期后仍 401 显示错误不跳转、被拒跳转带 `next`、断网和 503 不退出
+- [x] 4.2 删账号页面、协议页、确认页和路由，协议链接指向 curryxu.com，引导页按 `needsOnboarding`，注销调登录服务的 `account/delete`（直接跨域带凭证调，401 时跳登录）；验证：对照 design.md「界面」的编号 1、2、3，现有网页测试通过
 
 ## 5. App
 
-- [ ] 5.1 `app_config.dart` 加登录服务地址，登录、注册、重置、续期、退出、注销改发过去（带 `X-Client: app`），续期后两个令牌都存，登录后取资料；协议页、版本检查和同意改走登录服务，注册带 `termsVersion`；任何 2xx 算成功，退出请求失败也清本机令牌；限流 429 和发信上限 503 照常显示返回的提示，发码按钮按 `retryAfterSeconds` 倒计时；验证：测试覆盖 `auth/app-sign-in` 场景，页面外观无变化
-- [ ] 5.2 启动时清掉旧令牌，测试账户改用记号和请求头（含语音握手）；验证：`flutter test` 通过
+- [x] 5.1 `app_config.dart` 加登录服务地址，登录、注册、重置、续期、退出、注销改发过去（带 `X-Client: app`），续期后两个令牌都存，登录后取资料；协议页、版本检查和同意改走登录服务，注册带 `termsVersion`；任何 2xx 算成功，退出请求失败也清本机令牌；限流 429 和发信上限 503 照常显示返回的提示，发码按钮按 `retryAfterSeconds` 倒计时；验证：测试覆盖 `auth/app-sign-in` 场景，页面外观无变化
+- [x] 5.2 启动时清掉旧令牌，测试账户改用记号和请求头（含语音握手）；验证：`flutter test` 通过
 
 ## 6. 部署脚本和文档
 
-- [ ] 6.1 `app.yaml`、`entrypoint.js` 换成秘书应用账号、注入秘书和登录服务两个地址，去掉 `JWT_SECRET`、SES 权限和博客通道配置；删 `list-users`；验证：`deploy/tests` 和 `entrypoint.test.js` 通过
-- [ ] 6.2 更新 `openspec/prd.md`、`openspec/arch.md`、`openspec/config.yaml`、`docs/`、`deploy/README.md`、各 `SETUP.md`；验证：文档里不再描述秘书发令牌或收密码
+- [x] 6.1 `app.yaml`、`entrypoint.js` 换成秘书应用账号、注入秘书和登录服务两个地址，去掉 `JWT_SECRET`、SES 权限和博客通道配置；删 `list-users`；验证：`deploy/tests` 和 `entrypoint.test.js` 通过
+- [x] 6.2 更新 `openspec/prd.md`、`openspec/arch.md`、`openspec/config.yaml`、`docs/`、`deploy/README.md`、各 `SETUP.md`；验证：文档里不再描述秘书发令牌或收密码
 - [ ] 6.3 本机联调：按 A24 的地址配 `config.example.yaml`、`web/` 的构建变量和 App 的 `--dart-define`，写进各 `SETUP.md`（注明要先启动主页，本机登录服务地址是 `http://localhost:5174`）；验证：和本机登录服务一起跑，网页能登录、续期、收到注销通知
 
 ## 7. 切换

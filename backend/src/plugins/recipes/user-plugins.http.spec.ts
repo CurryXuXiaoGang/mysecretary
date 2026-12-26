@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { AIMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb, type PluginsAppOptions } from '../testing/plugins-http-fixture';
 import { RECIPE_COLORS } from './recipe-package';
 import { recipePurposes } from './recipe-purposes';

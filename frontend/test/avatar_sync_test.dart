@@ -59,7 +59,7 @@ class _Server {
         return {'accessToken': 'token-$id', 'refreshToken': 'r$id', 'user': profile(id)};
       }
       if (o.path.endsWith('/chat/messages')) return <dynamic>[];
-      final id = idOf(o.headers['Authorization'] as String?);
+      final id = o.headers['X-Test-Account'] == '1' ? '99' : idOf(o.headers['Authorization'] as String?);
       if (o.method == 'PATCH') {
         final data = Map<String, dynamic>.from(o.data as Map);
         if (data.keys.any((k) => k.endsWith('Avatar'))) {
@@ -298,8 +298,8 @@ void main() {
     }),
   ]) {
     test('$name换令牌时，测试账户排队的上传不会用我的令牌发出去', () async {
-      start({}, token: '99');
-      await const FlutterSecureStorage().write(key: 'owner_access_token', value: 'token-1');
+      start({});
+      await const FlutterSecureStorage().write(key: 'test_mode', value: '1');
       await const FlutterSecureStorage().write(key: 'owner_refresh_token', value: 'r1');
       await open();
       server.holdPatch = Completer();
@@ -372,7 +372,8 @@ void main() {
   });
 
   test('测试账户里启动也不接收旧键', () async {
-    start({'assistant_avatar_id': 'line_3'}, token: '99');
+    start({'assistant_avatar_id': 'line_3'});
+    await const FlutterSecureStorage().write(key: 'test_mode', value: '1');
     await open();
     expect(shown().aiId, 'suit_1');
     expect(server.patches, isEmpty);

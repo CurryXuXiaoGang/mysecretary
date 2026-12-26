@@ -15,7 +15,14 @@ iOS 模拟器和电脑共用网络，不需要 `adb reverse`，同样的命令�
 
 ## 2. 登录
 
-只有邮箱 + 密码一种方式（注册和找回密码都用邮箱验证码），没有任何第三方登录，也不需要在前端配置 AppID。后端发信方式见 `backend/SETUP.md`。
+只有邮箱 + 密码一种方式（注册和找回密码都用邮箱验证码），没有任何第三方登录。账号、令牌和协议都在登录服务（curryxu 仓库），`AppConfig.loginUrl` 默认 `https://curryxu.com`。
+
+本机联调要多覆盖一个地址，并且先启动 curryxu 仓库的主页（它把 `/api` 转给本机登录服务）：
+
+```bash
+# 手机用 USB 时再加 adb reverse tcp:5174 tcp:5174
+flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=LOGIN_URL=http://localhost:5174
+```
 
 ## 3. 支付
 

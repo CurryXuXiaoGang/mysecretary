@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { ConflictException, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { buildServices, insertOrder, ledger, ORDER_ENTITIES, orderRow, resetOrdersDb } from './testing/orders-fixture';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -140,7 +140,7 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
     });
 
     it('只列自己的订单', async () => {
-      const other = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`))[0].id);
+      const other = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
       await paid(500, 500, 'now()', { user: other });
       expect(await svc.refunds.listRecords(userId)).toEqual([]);
     });
@@ -203,7 +203,7 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
     });
 
     it('别人的订单、不存在的订单、不是数字的订单号：都当作不存在', async () => {
-      const other = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`))[0].id);
+      const other = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
       const theirs = await paid(500, 500, 'now()', { user: other });
       const before = await balance(other);
 

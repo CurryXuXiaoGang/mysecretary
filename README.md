@@ -6,7 +6,7 @@
 
 ## 网页版
 
-电脑上可以用浏览器打开 <https://mysecretary.curryxu.com/login>，和 App 用同一套账号。目前支持登录、注册、找回密码、协议确认、聊天、日历和任务详情（勾选完成、删除日级任务）、设置和新手引导、意见反馈、关于、注销账号、复制、使用插件（安装卸载、连接账号、插件页、聊天里的插件卡片和每日卡片）；头像选择和 App 同步。新建和修改自建插件、语音、充值、到点提醒和写入系统日历还没有。
+电脑上可以用浏览器打开 <https://mysecretary.curryxu.com>，和 App 用同一套账号（账号、登录页和用户协议在 <https://curryxu.com>，代码在 curryxu 仓库）。目前支持聊天、日历和任务详情（勾选完成、删除日级任务）、设置和新手引导、意见反馈、关于、注销账号、复制、使用插件（安装卸载、连接账号、插件页、聊天里的插件卡片和每日卡片）；头像选择和 App 同步。新建和修改自建插件、语音、充值、到点提醒和写入系统日历还没有。
 
 ## 下载安装（Android）
 
@@ -18,7 +18,7 @@
 - 包名 `com.curryxu.mysecretary`，已用发布密钥签名，直接安装即可（需要允许「安装未知来源应用」）。
 - 版本号、大小和 SHA-256 写在每个 release 的说明里，下载后可用 `shasum -a 256 mysecretary.apk` 核对。
 - 这个安装包连接的是作者自己部署的云端 `https://mysecretary.curryxu.com/api`，是个人运营的服务，不承诺长期可用。想连自己的后端，请按 [本地开发](docs/local-development.md) 或 [AWS 部署](docs/aws-deployment.md) 自己构建安装包。
-- 首次使用：用邮箱注册（会收到验证码邮件），注册即赠 50 点数。
+- 首次使用：用邮箱注册 curryxu.com 账号（会收到验证码邮件），第一次进入秘书赠 50 点数。
 
 ## 功能
 
@@ -48,7 +48,7 @@
 - 聊天页左上角插件抽屉：列出已安装的插件，快速打开插件页；"我的"页也可以查看和卸载已安装的插件。
 
 **账号与计费**
-- 邮箱 + 密码登录，注册与找回密码都用邮箱验证码；有暴力破解锁定、刷新令牌、改密后旧登录立即失效。
+- 账号由独立的登录服务管理（curryxu 仓库）：秘书只用公钥校验它签发的令牌，不保存邮箱和密码。
 - 点数计费：按每次回复的输出量扣点，注册赠送 50 点；4 档充值套餐，Android 用支付宝 App 支付，付款由服务端验签后才入账。
 - 自助退款：付款后两个月内、该笔点数一点没用，可在充值页一键原路退回。
 - 账号注销：立即清除个人数据，订单与流水匿名保留。
@@ -68,7 +68,7 @@ flowchart LR
   API --> DB[("PostgreSQL<br/>RDS")]
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
   API -- "联网搜索（可选）" --> Search["Tavily"]
-  API -- "验证码邮件" --> SES["AWS SES"]
+  API -- "取公钥校验令牌" --> Login["curryxu.com 登录服务"]
   Alipay["支付宝"] -- "异步通知" --> ALB
   App -- "拉起支付" --> Alipay
 ```
@@ -132,11 +132,11 @@ mysecretary/
 
 **只想试用**：装上面的 APK，注册即可。
 
-**在本机跑一遍**（后端 + App，不花钱，充值直接到账，验证码打在日志里）：
+**在本机跑一遍**（后端 + App，不花钱，充值直接到账，登录服务要另外在本机跑起来）：
 
 ```bash
 createdb mysecretary
-cd backend && cp config.example.yaml config.yaml    # 填 jwt.secret、database.url、deepseek.api_key
+cd backend && cp config.example.yaml config.yaml    # 填 database.url、deepseek.api_key
 npm install --legacy-peer-deps && npm run start:dev
 ```
 

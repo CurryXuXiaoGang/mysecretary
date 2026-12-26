@@ -1,5 +1,6 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import type { NextFunction, Request, Response } from 'express';
 import { languageMiddleware } from './i18n/language-context';
 import { serveWeb } from './web-static';
 
@@ -19,11 +20,10 @@ export function setupApp(app: NestExpressApplication): void {
 
   app.use(languageMiddleware);
 
-  app.enableCors({
-    origin: '*',
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    preflightContinue: false,
-    optionsSuccessStatus: 204,
+  // 不开跨域：网页同源调用，App 不受跨域限制。HTTPS 请求带 HSTS：登录 Cookie 对所有子域有效
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    next();
   });
 
   serveWeb(app);

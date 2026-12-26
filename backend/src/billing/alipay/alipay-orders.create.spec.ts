@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { BadRequestException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { buildServices, insertOrder, ledger, ORDER_ENTITIES, resetOrdersDb } from './testing/orders-fixture';
 import { TEST_APP_ID, TEST_NOTIFY_URL } from './testing/alipay-test-kit';
 import { PurchaseOrder } from '../entities/purchase-order.entity';

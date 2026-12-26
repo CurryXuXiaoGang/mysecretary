@@ -16,10 +16,12 @@ export class AccountPurgeService {
 
   constructor(private readonly dataSource: DataSource) {}
 
-  // 注销：置为已注销并清除个人数据，同一个事务，任何一步失败都整体回滚
+  // 收到注销通知：置为已注销并清除个人数据，同一个事务，任何一步失败都整体回滚。可重复执行。
+  // 还没进过秘书的编号插一行已注销的占位资料，这样它没过期的令牌建不出新资料
   async purgeUser(userId: string): Promise<void> {
     await this.dataSource.transaction(async (em) => {
-      await em.query('UPDATE users SET status = 2, updated_at = now() WHERE id = $1 AND status = 1', [userId]);
+      await em.query('INSERT INTO users (id, status) VALUES ($1, 2) ON CONFLICT (id) DO NOTHING', [userId]);
+      await em.query('UPDATE users SET status = 2, updated_at = now() WHERE id = $1 AND status <> 2 AND is_test = false', [userId]);
       await this.purgeWhere(em, ' AND id = $1', [userId]);
     });
   }
@@ -49,22 +51,28 @@ export class AccountPurgeService {
       if (Array.isArray(result) && typeof result[1] === 'number') affected += result[1];
     };
 
-    // 验证码按邮箱存，必须在邮箱被置空之前删
-    await run(`DELETE FROM auth_verification_codes WHERE email IN (SELECT email FROM users WHERE status = 2 AND email IS NOT NULL${extra})`);
     for (const table of PERSONAL_TABLES) {
       await run(`DELETE FROM ${table} WHERE user_id IN (${scope})`);
     }
     // 订单留着（退款、开票、交易记录保存），但苹果内购的原始凭据可能含个人信息，清掉
     await run(`UPDATE purchase_orders SET raw_receipt = NULL, updated_at = now() WHERE raw_receipt IS NOT NULL AND user_id IN (${scope})`);
     await run(
-      `UPDATE users SET email = NULL, password_hash = NULL, nickname = NULL, assistant_name = NULL, avatar_url = NULL, user_prompt_habit = NULL,
-              assistant_avatar = NULL, user_avatar = NULL,
-              wechat_unionid = NULL, wechat_openid = NULL, updated_at = now()
+      `UPDATE users SET nickname = NULL, assistant_name = NULL, avatar_url = NULL, user_prompt_habit = NULL,
+              assistant_avatar = NULL, user_avatar = NULL, updated_at = now()
         WHERE status = 2${extra}
-          AND (email IS NOT NULL OR password_hash IS NOT NULL OR nickname IS NOT NULL OR assistant_name IS NOT NULL OR avatar_url IS NOT NULL
-               OR assistant_avatar IS NOT NULL OR user_avatar IS NOT NULL
-               OR user_prompt_habit IS NOT NULL OR wechat_unionid IS NOT NULL OR wechat_openid IS NOT NULL)`,
+          AND (nickname IS NOT NULL OR assistant_name IS NOT NULL OR avatar_url IS NOT NULL
+               OR assistant_avatar IS NOT NULL OR user_avatar IS NOT NULL OR user_prompt_habit IS NOT NULL)`,
     );
+    // ponytail: 切换稳定前旧的身份列还在库里，注销仍要清掉；删列的那个迁移合并时把这段一起删掉
+    const legacy: unknown[] = await em.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_hash'",
+    );
+    if (legacy.length > 0) {
+      await run(
+        `UPDATE users SET email = NULL, password_hash = NULL, wechat_unionid = NULL, wechat_openid = NULL
+          WHERE status = 2${extra} AND (email IS NOT NULL OR password_hash IS NOT NULL OR wechat_unionid IS NOT NULL)`,
+      );
+    }
     return affected;
   }
 }

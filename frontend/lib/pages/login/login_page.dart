@@ -40,13 +40,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
     FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
-    final isNew = await ref.read(authProvider.notifier).login(_email.text.trim(), _password.text);
+    await ref.read(authProvider.notifier).login(_email.text.trim(), _password.text);
     if (!mounted) return;
     setState(() => _isLoading = false);
 
     final auth = ref.read(authProvider);
     if (auth.isLoggedIn) {
-      context.go(isNew ? '/onboarding' : '/chat');
+      context.go(auth.user!.needsOnboarding ? '/onboarding' : '/chat');
     } else {
       showAuthSnack(context, auth.error ?? context.l10n.loginFailed);
     }

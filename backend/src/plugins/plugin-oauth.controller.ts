@@ -14,9 +14,6 @@ function redirectToWeb(res: Response, pluginId: string | null, connect: string):
   res.header('Cache-Control', 'no-store').redirect(302, `${path}?connect=${connect}`);
 }
 
-// ThrottlerGuard is resolved from the global DI container: @nestjs/throttler v6 decorates
-// ThrottlerModule with @Global(), so its providers are available application-wide once
-// AuthModule imports ThrottlerModule.forRootAsync(). No local import needed in PluginsModule.
 @UseGuards(ThrottlerGuard)
 @Controller('plugins/oauth')
 export class PluginOAuthController {

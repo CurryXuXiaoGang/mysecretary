@@ -3,7 +3,7 @@
 全部用 bash 脚本 + CloudFormation，可以反复运行：每一步都先检查现状，已经是目标状态就什么都不做。
 
 - 地址：`https://mysecretary.curryxu.com`（区域 `ap-southeast-1` 新加坡）。所有接口都在 `/api` 下，App 的基础地址是 `https://mysecretary.curryxu.com/api`；只有给负载均衡器用的 `/health` 留在根路径
-- 当前云端的运行方式：`app.env=production`（不自动改表结构）、`app.mode=production`（走真实的支付宝支付，付款成功才加点数）、DeepSeek、邮件走 SES、进程时区 `Asia/Shanghai`
+- 当前云端的运行方式：`app.env=production`（不自动改表结构）、`app.mode=production`（走真实的支付宝支付，付款成功才加点数）、DeepSeek、进程时区 `Asia/Shanghai`
 - 机器人 / 机械臂 / 摄像头功能没有部署（代码保留在 `backend/src/robot|arm|camera`，今后放到单独的容器）
 
 网页版随后端发布：`backend/Dockerfile` 里构建 `web/`，产物放进后端镜像，由后端在同一个域名下提供，没有单独的部署步骤和 AWS 资源。回滚后端镜像时网页一起回滚。
@@ -15,7 +15,7 @@
  浏览器   --HTTPS-->  |   (网页文件由同一个 Fargate 任务提供)
                        |
                        v  只放行 ALB 的流量
-                   Fargate 任务 x1 (ARM64, 0.5 vCPU / 1 GB)  --> SES 发验证码邮件
+                   Fargate 任务 x1 (ARM64, 0.5 vCPU / 1 GB)  
                        |
                        v  只放行任务的流量
                    RDS PostgreSQL 16 (db.t4g.micro, 私网, 加密, 7 天备份, 删除保护)
@@ -96,7 +96,6 @@ deploy/admin-run-sql.sh /tmp/check-nicknames.sql
 
 `leftover` 应为 0。这条迁移只清「等于邮箱前缀」的昵称，用户改过的昵称不受影响。
 
-**发布顺序提醒**：`POST /auth/register` 的 `nickname` 变成必填后，旧版 App 的新用户无法注册（已登录用户不受影响）。后端合并之后要尽快发布新版 App；博客服务器的注册请求也要同步带上 `nickname`。
 
 ### CI 用的凭证
 
@@ -131,7 +130,6 @@ deploy/release.sh
 | `deploy/restart.sh` | 不换镜像，滚动重启服务；新任务起不来会自动回滚并以非 0 退出 |
 | `deploy/deploy.sh ses` | 只处理 SES 申请和沙盒收件人（已申请过不会重复提交） |
 | `deploy/deploy.sh ops` | 部署或更新错误分诊（运维栈、GitHub 令牌、分诊程序），要先发布应用；不包含在 `all` 里，见下文「错误分诊」 |
-| `deploy/admin-list-users.sh` | 列出已注册的用户：邮箱、状态、创建时间（不含密码哈希） |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库上执行 SQL 文件，输出打印到本机；文件不能超过约 5 KB |
 | `deploy/db-init.sh` | 初始化表结构（已初始化会明确说"跳过"） |
 | `deploy/teardown.sh` | 删除本项目的全部资源，见下文 |
@@ -654,86 +652,6 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 前提：`deploy.sh infra` 已按当前模板更新过基础栈；在一个已经发布过的提交上运行。切换稳定后删掉任务栈：`aws cloudformation delete-stack --stack-name mysecretary-db-admin`。
 
 本地验证脚本：起一个一次性的 PostgreSQL 16（会删库删账号，别对着常用的库跑），`SPLIT_TEST_PG=postgres://postgres:postgres@localhost:55432/postgres node --test deploy/docker/db-split.test.js`。
-
-## 博客服务器的访客 IP 通道
-
-curryxu 博客的站点服务器（只在服务端调用）代访客调用登录、注册、发验证码和重置密码接口。这些接口按客户端 IP 限流（每个 IP 每分钟 10 次），而博客服务器的请求从 ALB 看过去都是同一个 IP，整个博客每分钟一共只能登录 10 次。这条通道让博客服务器把访客的真实 IP 带过来，只用于限流。默认关闭，配置了服务密钥才开启；没带有效密钥的请求和以前完全一样。行为的规定见 `auth/trusted-client-ip` 规格。
-
-### 开启
-
-1. 在本机生成密钥（输出别贴进聊天、日志或仓库）：
-
-   ```bash
-   openssl rand -hex 32
-   ```
-
-2. 写进 `deploy/secrets.local.yaml`（已被 `.gitignore` 忽略），要加引号：
-
-   ```yaml
-   auth:
-     trusted_client_ip_keys:
-       - "刚才生成的那一串"
-   ```
-
-3. 上传并滚动重启，然后确认配置生效：
-
-   ```bash
-   deploy/deploy.sh secrets && deploy/restart.sh
-   aws logs tail /ecs/mysecretary --since 5m | grep 访客
-   ```
-
-   日志里应该有「受信访客 IP 通道：已开启，1 个密钥」。显示「未开启」说明键名写错了或没缩进对；新任务起不来（日志里有 `auth.trusted_client_ip_keys 第 N 项…`）说明配置写错了，`restart.sh` 会自动回滚，旧任务继续服务，改好再来。
-
-4. 把同一个密钥放进博客服务器的运行时环境变量。只给服务端用，不要用 `NEXT_PUBLIC_` 之类会被打进浏览器的前缀。
-
-### 博客侧要做的（博客代码不在本仓库）
-
-- 每次调用这几个接口都带两个请求头：`X-Service-Key: <密钥>`、`X-Trusted-Client-IP: <访客 IP>`（单个 IPv4 或 IPv6，不要逗号分隔的列表）。
-- 访客 IP 必须取自博客自己最外层的可信代理或托管平台写入的值，不能直接转发访客自己发来的 `X-Forwarded-For`，否则访客可以随便换 IP 绕过限流。具体怎么取取决于博客托管在哪里。
-- 取不到访客 IP 时不带第二个头：后端会回退到按博客服务器自己的 IP 计数，不会报错。
-
-### 行为
-
-| 请求 | 限流按谁计数 |
-|---|---|
-| 密钥有效，访客 IP 合法 | 访客 IP，每个每分钟 10 次，四个接口共用；IPv6 按 /64 归并 |
-| 密钥有效，访客 IP 缺失、不合法、有多个或头重复 | 博客服务器自己的 IP（和以前一样），仍计入下面的总上限 |
-| 没带密钥、密钥错误或密钥头重复 | 忽略两个头，行为和以前完全一样，不返回 401 |
-| 所有带有效密钥的请求合计 | 每分钟最多 60 次，超过返回 429 |
-
-`refresh` 和 `logout` 不限流，也不计入总上限。
-
-### 轮换和泄露
-
-1. 生成新密钥，**加进列表**（旧的先不动），`deploy/deploy.sh secrets && deploy/restart.sh`。
-2. 博客换成新密钥并发布。
-3. 确认博客正常后，从列表里删掉旧密钥，再上传并重启。
-
-怀疑泄露时按同样的顺序尽快做完。泄露期间最坏的情况：别人可以在博客通道里声称任意访客 IP，绕过「每个 IP 每分钟 10 次」，但所有带密钥的请求合计每分钟只有 60 次；他碰不到 App 直连用户的额度；账号锁定（连续 5 次失败锁 15 分钟）不受影响。
-
-### 关闭
-
-从 `secrets.local.yaml` 里删掉这个键（或写成 `trusted_client_ip_keys: []`），上传并重启。
-
-### 上线后验证
-
-用一个不存在的邮箱，同一个访客 IP 连发 11 次登录。密钥通过标准输入交给 curl，不会出现在进程参数里：
-
-```bash
-read -rs SERVICE_KEY; export SERVICE_KEY
-for i in $(seq 1 11); do
-  printf 'X-Service-Key: %s\nX-Trusted-Client-IP: 203.0.113.10\n' "$SERVICE_KEY" |
-    curl -s -o /dev/null -w "%{http_code}\n" -X POST https://mysecretary.curryxu.com/api/auth/login \
-      -H 'Content-Type: application/json' -H @- \
-      -d '{"email":"nobody@example.com","password":"Passw0rd1"}'
-done
-```
-
-前 10 次应该是 `401`，第 11 次是 `429`；把 `203.0.113.10` 换成 `203.0.113.11` 再发一次，应该又是 `401`。前 10 次请求会计入总上限，第 11 次被按访客 IP 限流拒绝，不计入；总上限一分钟后恢复。
-
-### 将来在 ALB 前面加代理
-
-现在是 Route 53 直接指向 ALB。如果以后在前面加 CloudFront 之类的代理，要确认它把 `X-Service-Key` 和 `X-Trusted-Client-IP` 原样转发给 ALB，否则这条通道会悄悄退回到按博客服务器自己的 IP 计数（和没开一样，不会报错）。
 
 ## 协议文本要跟着部署走
 

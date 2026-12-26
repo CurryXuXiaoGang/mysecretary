@@ -1,10 +1,9 @@
 import { Controller, ForbiddenException, HttpCode, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AuthService } from '../auth/auth.service';
-import { toAuthResponse } from '../auth/auth-response';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { t } from '../i18n/messages';
 import { User } from '../users/entities/user.entity';
+import { toUserProfile } from '../users/user-profile';
 import { TestAccountOwners } from './test-account-owners';
 import { TestAccountService } from './test-account.service';
 
@@ -15,16 +14,15 @@ export class TestAccountController {
   constructor(
     private readonly service: TestAccountService,
     private readonly owners: TestAccountOwners,
-    private readonly auth: AuthService,
   ) {}
 
   @Post('switch')
   @HttpCode(200)
-  @ApiOperation({ summary: '名单内的用户切换到测试账户，返回测试账户的令牌' })
+  @ApiOperation({ summary: '名单内的用户准备测试账户并取它的资料；之后请求带 X-Test-Account: 1' })
   async switchTo(@CurrentUser() user: User) {
     if (user.isTest || !this.owners.includes(user.id)) throw new ForbiddenException(t('testAccount.forbidden'));
     const account = await this.service.ensureAccount(user);
-    return toAuthResponse({ ...this.auth.generateTokens(account), user: account, isNew: false });
+    return { user: toUserProfile(account, false) };
   }
 
   @Post('reset')

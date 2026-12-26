@@ -1,3 +1,6 @@
+import 'support/fake_http.dart';
+import 'package:mysecretary/services/api_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +41,7 @@ DioException _apiError(int status, Map<String, dynamic> body) {
 class FakeAuthNotifier extends AuthNotifier {
   final calls = <String>[];
   bool loginSucceeds = true;
-  bool registerIsNew = true;
+  String? termsVersion;
   Object? sendCodeError;
   Object? resetError;
 
@@ -54,10 +57,11 @@ class FakeAuthNotifier extends AuthNotifier {
   }
 
   @override
-  Future<bool> register(String email, String code, String password, String nickname) async {
+  Future<bool> register(String email, String code, String password, String nickname, String termsVersion) async {
     calls.add('register:$email:$code:$password:$nickname');
-    state = const AuthState(user: _user);
-    return registerIsNew;
+    this.termsVersion = termsVersion;
+    state = AuthState(user: _user.copyWith(needsOnboarding: true));
+    return true;
   }
 
   @override
@@ -194,6 +198,11 @@ void main() {
   });
 
   group('RegisterPage', () {
+    setUp(() {
+      FlutterSecureStorage.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({});
+      ApiService().init(httpClientAdapter: FakeHttp()..body = const {'termsVersion': 'v1', 'privacyVersion': 'v1'});
+    });
     testWidgets('without the agreement ticked, get-code and register stay tappable but only show a prompt', (tester) async {
       _tallScreen(tester);
       final auth = FakeAuthNotifier();
@@ -336,6 +345,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(auth.calls, ['register:alice@example.com:123456:Passw0rd1:小明']);
+      expect(auth.termsVersion, 'v1');
       expect(find.text('ONBOARDING PAGE'), findsOneWidget);
     });
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { createElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { tokens } from '../api';
+import { testMode } from '../api';
 import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
 import { Chat } from './Chat';
@@ -121,7 +121,7 @@ describe('聊天状态', () => {
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
       if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00' }] });
-      if (url === '/api/auth/refresh') return json({ accessToken: 'new', refreshToken: 'r2' });
+      if (url === 'https://curryxu.com/api/auth/refresh') return json({ success: true });
       if (url === '/api/plugins/daily-cards') return daily();
       if (init.method === 'POST') return reply();
       const before = new URL(url, 'http://x').searchParams.get('before_id');
@@ -166,14 +166,12 @@ describe('聊天状态', () => {
     expect(contents(chat)).toEqual(['你好']);
   });
 
-  it('发送遇到 401：刷新令牌后重发一次', async () => {
-    tokens.save('old', 'r');
+  it('发送遇到 401：续期后重发一次', async () => {
     const chat = setup();
     const ok = answer('你好', '在');
     reply = () => (sends().length === 1 ? json({}, 401) : ok());
     await act(() => chat.current.send('你好'));
     expect(sends()).toHaveLength(2);
-    expect(sends()[1][1].headers.Authorization).toBe('Bearer new');
     expect(contents(chat)).toEqual(['你好', '在']);
     expect(chat.current.error).toBe('');
   });
@@ -302,7 +300,6 @@ describe('聊天状态', () => {
     const setup = () => renderHook(useChat, {
       wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { hint: '' }), children)),
     }).result;
-    const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
     const card = (id: string) => ({ pluginId: id, pluginName: id, card: { blocks: [{ type: 'text', text: id }] } });
     const asked = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/plugins/daily-cards').length;
     const list = (chat: ReturnType<typeof setup>) => chat.current.messages.map((m) =>
@@ -460,24 +457,17 @@ describe('聊天状态', () => {
     });
     it.each([
       ['页面已经换掉', cleanup],
-      ['还没收到通知', () => tokens.save(jwt('u2'), 'r')],
+      ['还没收到通知', () => testMode.enter()],
     ])('取的时候换了账户，%s：不显示；换回来再打开还能看到', async (_, leave) => {
-      tokens.save(jwt('u1'), 'r');
       const { chat, arrive } = await waiting();
       act(leave);
       await arrive();
       expect(list(chat)).toEqual(['m1', '问候']);
-      act(() => tokens.save(jwt('u1'), 'r'));
+      act(() => testMode.leave());
       daily = () => json([card('ai-news')]);
       const back = setup();
       await open(back);
       expect(list(back)).toEqual(['m1', '问候', '卡片 ai-news']);
-    });
-    it('令牌已经是另一个账户的：不拿它去取', async () => {
-      tokens.save(jwt('u2'), 'r');
-      const chat = setup();
-      await open(chat);
-      expect(asked()).toBe(0);
     });
     it.each([
       ['已经取到、在等回复结束', true],

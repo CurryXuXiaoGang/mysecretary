@@ -2,19 +2,17 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { JwtModule, JwtService } from '@nestjs/jwt';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { setupApp } from '../app.setup';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { User } from './entities/user.entity';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { AccountPurgeService } from './account-purge.service';
 import { PURGE_ENTITIES } from './testing/purge-entities';
+import { testGuardProvider, tokenFor as signFor } from '../testing/session';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -27,7 +25,6 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [JwtModule.register({})],
       controllers: [UsersController],
       providers: [
         UsersService,
@@ -35,15 +32,14 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
         { provide: DataSource, useValue: ds },
         { provide: getRepositoryToken(User), useValue: ds!.getRepository(User) },
-        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        testGuardProvider(ds!),
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>();
     setupApp(app);
     await app.listen(0);
     baseUrl = await app.getUrl();
-    const jwt = moduleRef.get(JwtService);
-    tokenFor = (id) => jwt.sign({ sub: id }, { secret: 'default-secret' });
+    tokenFor = signFor;
   });
   afterAll(async () => {
     await app?.close();
@@ -53,9 +49,9 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     await ds!.query('TRUNCATE users RESTART IDENTITY CASCADE');
   });
 
-  const seed = async (email: string, nickname: string | null = '旧昵称') =>
+  const seed = async (_who: string, nickname: string | null = '旧昵称') =>
     String(
-      (await ds!.query(`INSERT INTO users (email, password_hash, nickname) VALUES ($1, 'h', $2) RETURNING id`, [email, nickname]))[0].id,
+      (await ds!.query(`INSERT INTO users (nickname) VALUES ($1) RETURNING id`, [nickname]))[0].id,
     );
   const headers = (id: string, language?: string) => ({ Authorization: `Bearer ${tokenFor(id)}`, ...(language ? { 'Accept-Language': language } : {}) });
   const patch = (id: string, body: object, language?: string) =>
@@ -166,20 +162,27 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     const res = await patch(id, { workStartTime: '10:00' });
     expect(res.status).toBe(200);
     expect(res.body.user).toEqual((await me(id)).body);
-    expect(res.body.user).not.toHaveProperty('passwordHash');
     expect(res.body.user).not.toHaveProperty('email');
   });
 
-  it('返回 18 个字段，且没有邮箱和密码哈希', async () => {
+  it('返回 19 个字段，且没有邮箱和密码哈希', async () => {
     const id = await seed('a@example.com');
     const body = (await me(id)).body;
     expect(Object.keys(body).sort()).toEqual(
       [
         'id', 'nickname', 'avatarUrl', 'timezone', 'language', 'assistantName', 'voiceReplyEnabled', 'nightSummaryTime',
         'morningGreetingTime', 'sleepStartTime', 'sleepEndTime', 'workStartTime', 'workEndTime', 'createdAt',
-        'isTestAccount', 'canUseTestAccount', 'assistantAvatar', 'userAvatar',
+        'isTestAccount', 'canUseTestAccount', 'assistantAvatar', 'userAvatar', 'needsOnboarding',
       ].sort(),
     );
-    expect(JSON.stringify(body)).not.toContain('a@example.com');
+  });
+
+  it('引导页保存带 onboardingCompleted 后不再要求基础设置；只同步时区不算完成', async () => {
+    const id = await seed('a@example.com');
+    await patch(id, { timezone: 'Europe/London' });
+    expect((await me(id)).body.needsOnboarding).toBe(true);
+
+    await patch(id, { onboardingCompleted: true });
+    expect((await me(id)).body.needsOnboarding).toBe(false);
   });
 });

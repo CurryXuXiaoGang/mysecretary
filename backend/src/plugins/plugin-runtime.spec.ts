@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { PluginConnection } from './entities/plugin-connection.entity';
@@ -24,7 +24,7 @@ describe.skipIf(!ds)('PluginRuntime', () => {
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE plugin_connections, plugin_oauth_states, plugin_installations, users RESTART IDENTITY CASCADE');
-    const rows = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('u@test.com', 'x') RETURNING id`);
+    const rows = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     userId = String(rows[0].id);
     installations = new PluginInstallationsService(ds!);
   });
