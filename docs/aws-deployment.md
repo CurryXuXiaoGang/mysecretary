@@ -152,7 +152,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 | `deploy/deploy.sh ops` | 部署或更新可选的错误分诊（要先发布应用）。改了 `cfn/ops.yaml` 或 `deploy/lambda/` 后也用它，这些不经 CI |
 | `deploy/status.sh` | 查看状态 |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库执行 SQL，结果打印到本机 |
-| `deploy/teardown.sh` | 销毁本项目的全部资源：要手动输入项目名确认，先留一份数据库最终快照，不会删域名和托管区 |
+| `deploy/teardown.sh` | 销毁本项目的全部资源：账号里还有 `curryxu-com-*` 或 `curryxu-blog-*` 栈时拒绝运行；要手动输入项目名确认，先留一份数据库最终快照，不会删域名和托管区 |
 | `deploy/tests/run.sh` | 发版前跑一遍部署脚本的离线测试，不碰真实 AWS |
 
 退款、支付宝对账、告警、SES 发信细节、常见问题见 [`deploy/README.md`](../deploy/README.md)。
@@ -160,7 +160,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 ## 7. 上线后要留意
 
 - **账号在登录服务里**：谁能注册由 curryxu 仓库决定；任何能注册的人都能消耗你的 DeepSeek 额度，到 DeepSeek 后台设用量或余额告警。
-- **费用约 71 美元/月**（ALB、公网 IPv4、Fargate、RDS 为大头）。`BUDGET_LIMIT_USD` 设置的预算告警默认 70，想提前收到提醒就设低一点。不用时 `deploy/teardown.sh` 可以停掉全部费用。
+- **费用约 71 美元/月**（ALB、公网 IPv4、Fargate、RDS 为大头）。`BUDGET_LIMIT_USD` 设置的预算告警默认 70，想提前收到提醒就设低一点。不用时 `deploy/teardown.sh` 可以停掉全部费用（登录服务和博客的栈要先下线）。
 - **机器人功能没有部署**，云端后端不包含它。
 - **没有 NAT 网关、不需要 VPN**：数据库在私网里，本机连不上；要看库里的数据只能通过 `admin-*` 脚本。
 - 本机在公司网络上遇到 `SSL: UNEXPECTED_EOF_WHILE_READING`、`curl` 看到的证书不是 Amazon 签发等问题，是网络在解密 HTTPS，换个网络（如手机热点）重试，详见 `deploy/README.md` 的「常见问题」。
