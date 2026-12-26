@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import { api, deleteAccount, LOGIN_URL } from '../api';
 import { AI_AVATARS, Avatar, AvatarKind, USER_AVATARS } from '../avatar';
 import { useLoad } from '../calendar/useLoad';
+import { Confirm } from '../Confirm';
 import { Dialog } from '../Dialog';
 import { getLang, Key, Lang, setLang, t } from '../i18n';
 import { TimeRow } from '../TimeRow';
 import { Settings as Patch, User } from '../types';
+import { useMounted } from '../useMounted';
 
 const times = [
   ['morningGreetingTime', 'morningTime'], ['nightSummaryTime', 'nightTime'], ['sleepStartTime', 'sleepStart'],
@@ -25,16 +27,6 @@ type Props = {
   initialNotice?: string; // 清空后整页重建或从反馈页回来，提示由外面带进来
   onNoticeShown?: () => void;
 };
-
-// 请求返回时这个组件还在不在：晚到的结果不能去关别的对话框
-function useMounted() {
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-  return mounted;
-}
 
 export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '', onNoticeShown }: Props) {
   const [open, setOpen] = useState<Open>(null);
@@ -122,6 +114,9 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
         </label>
       </div>
       <div className="card group">
+        <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>{t('pluginsTitle')}</span>{chevron}</Link>
+      </div>
+      <div className="card group">
         <Link className="kv" to="/feedback"><span>{t('feedback')}</span>{chevron}</Link>
         <Link className="kv" to="/about"><span>{t('aboutUs')}</span>{chevron}</Link>
         <a className="kv" href={`${LOGIN_URL}/legal/terms`} target="_blank" rel="noreferrer"><span>{t('termsTitle')}</span><span className="weak" aria-hidden>›</span></a>
@@ -163,18 +158,6 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
           onConfirm={() => { close(); void once('reset', 'resetTestFailed', onResetTest); }} />
       )}
     </div>
-  );
-}
-
-function Confirm(p: { title: string; body: string; action: string; danger?: boolean; onClose: () => void; onConfirm: () => void }) {
-  return (
-    <Dialog title={p.title} onClose={p.onClose}>
-      <p>{p.body}</p>
-      <div className="actions">
-        <button onClick={p.onClose} autoFocus>{t('cancel')}</button>
-        <button className={p.danger ? 'error' : undefined} onClick={p.onConfirm}>{p.action}</button>
-      </div>
-    </Dialog>
   );
 }
 

@@ -4,11 +4,13 @@ import '../../../models/plugin_page.dart';
 import '../../../services/link_opener.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/copy_actions.dart';
+import 'plugin_chart_view.dart';
 
 /// 动作回调类型：按钮、卡片动作、搜索/输入提交
 typedef PluginActionHandler = Future<void> Function(PluginAction action, {String? text});
 
-/// 渲染插件页面积木列表，把动作回调统一向下传递
+/// 渲染插件页面积木列表，把动作回调统一向下传递。
+/// 提示条和紧跟着的按钮是在问用户一件事，合成一组，刚出现时滚到看得见
 class PluginBlocksView extends ConsumerWidget {
   const PluginBlocksView({
     super.key,
@@ -23,14 +25,48 @@ class PluginBlocksView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final b in blocks)
-          _PluginBlockView(block: b, onAction: onAction, busy: busy),
-      ],
-    );
+    Widget viewOf(PluginBlock b) => _PluginBlockView(block: b, onAction: onAction, busy: busy);
+    final views = <Widget>[];
+    for (var i = 0; i < blocks.length; i++) {
+      if (PluginPageSpec.isQuestion(blocks, i)) {
+        final buttons = blocks[i + 1];
+        // 换了一份页面就是新的一问；同一份页面重画（等结果时按钮变灰）不算
+        views.add(_Question(key: ObjectKey(buttons), children: [viewOf(blocks[i]), viewOf(buttons)]));
+        i++;
+      } else {
+        views.add(viewOf(blocks[i]));
+      }
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: views);
   }
+}
+
+/// 问用户的一组（比如要不要删这条记录），刚出现时滚到整组都看得见，本来就看得见时不动。
+/// 点的那条在屏幕最下面时，确认正好落在屏幕外面，不滚就像点了没反应
+class _Question extends StatefulWidget {
+  const _Question({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  State<_Question> createState() => _QuestionState();
+}
+
+class _QuestionState extends State<_Question> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final box = context.findRenderObject()! as RenderBox;
+      // 连系统导航栏占的那一截也算上：只滚到屏幕底边，按钮还压在导航栏下面
+      final shown = Offset.zero & Size(box.size.width, box.size.height + MediaQuery.paddingOf(context).bottom);
+      box.showOnScreen(rect: shown, duration: const Duration(milliseconds: 200));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children);
 }
 
 // ——— 路由积木 ———
@@ -57,6 +93,10 @@ class _PluginBlockView extends ConsumerWidget {
         _InputBlockView(placeholder: placeholder, multiline: multiline, submitLabel: submitLabel, action: action, onAction: onAction, busy: busy),
       EmptyBlock(:final title, :final body) => _EmptyBlockView(title: title, body: body),
       NoticeBlock(:final warning, :final text) => _NoticeBlockView(warning: warning, text: text),
+      final ChartBlock chart => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+          child: PluginChartView(chart: chart),
+        ),
       UnsupportedBlock() => const SizedBox.shrink(),
     };
   }
@@ -116,6 +156,8 @@ class _CardListBlockView extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Column(
+        // 每张都撑满：内容短的卡片原来缩在中间，和上面的图对不齐
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final card in items)
             _CardItemView(card: card, onAction: onAction, busy: busy),
@@ -335,10 +377,11 @@ class _InputBlockViewState extends State<_InputBlockView> {
     super.dispose();
   }
 
+  bool get _canSubmit => !widget.busy && _ctrl.text.trim().isNotEmpty;
+
   void _submit() {
-    if (widget.busy) return;
-    final text = _ctrl.text;
-    widget.onAction(widget.action, text: text.isEmpty ? null : text);
+    if (!_canSubmit) return;
+    widget.onAction(widget.action, text: _ctrl.text);
   }
 
   @override
@@ -353,11 +396,12 @@ class _InputBlockViewState extends State<_InputBlockView> {
             enabled: !widget.busy,
             maxLines: widget.multiline ? null : 1,
             decoration: InputDecoration(hintText: widget.placeholder),
+            onChanged: (_) => setState(() {}),
             onSubmitted: widget.multiline ? null : (_) => _submit(),
           ),
           const SizedBox(height: 8),
           FilledButton(
-            onPressed: widget.busy ? null : _submit,
+            onPressed: _canSubmit ? _submit : null,
             child: Text(widget.submitLabel),
           ),
         ],

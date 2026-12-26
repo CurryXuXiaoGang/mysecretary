@@ -74,7 +74,7 @@ export const MESSAGES = {
   'plugin.badOutput': { zh: '插件返回的内容有问题，暂时打不开', en: "The plugin sent something we can't show right now." },
   'plugin.cardNotShown': {
     zh: '一条回复最多显示 {max} 张卡片，这一张没有显示出来，用户看不到。结果里说内容已经在卡片上、不用重复的，这次不算：把这次的内容全部写进你的回复里。',
-    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. If this result says the text is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.",
+    en: "A reply shows at most {max} cards, so this one isn't shown and the user can't see it. If this result says the content is already on the card or not to repeat it, that doesn't apply this time: put the whole result in your reply.",
   },
   'plugin.payloadTooLarge': { zh: '附带数据超过 4 KB', en: 'The attached data is larger than 4 KB.' },
   'plugin.aiNews.cardTitle': { zh: '今日 AI 新闻', en: "Today's AI News" },
@@ -136,6 +136,10 @@ export const MESSAGES = {
     zh: '飞书连接已失效，请重新连接',
     en: 'Your Feishu connection has expired. Please reconnect.',
   },
+  'plugin.feishuNotes.notSavedCopy': {
+    zh: '这条笔记还没记下。先复制下面的文字，重新连接飞书后再粘贴进来',
+    en: "This note wasn't saved. Copy the text below, reconnect Feishu, then paste it in again.",
+  },
   'plugin.feishuNotes.connectButton': { zh: '连接飞书', en: 'Connect Feishu' },
   'plugin.feishuNotes.openInFeishu': { zh: '在飞书打开', en: 'Open in Feishu' },
   'plugin.feishuNotes.earlier': { zh: '更早', en: 'Earlier' },
@@ -150,6 +154,10 @@ export const MESSAGES = {
   'plugin.feishuNotes.unavailable': {
     zh: '飞书暂时不可用，请稍后再试',
     en: 'Feishu is temporarily unavailable. Please try again later.',
+  },
+  'plugin.feishuNotes.savedListFailed': {
+    zh: '已经记到飞书了，只是最近的笔记没取到，稍后再打开看',
+    en: "Saved to Feishu. Your recent notes couldn't be loaded, so check back later.",
   },
   'plugin.feishuNotes.noSearchResults': { zh: '没有找到相关的笔记', en: 'No matching notes found.' },
   'plugin.feishuNotes.noRecentNotes': {
@@ -270,6 +278,16 @@ export const MESSAGES = {
   'recipe.recent.day': { zh: '{count} 条', en: '{count} entries' },
   'recipe.recent.more': { zh: '点"打开插件"看全部', en: 'Tap "Open plugin" to see them all' },
   'recipe.recent.none': { zh: '这几天没有记录', en: 'No records in these days' },
+  // 只给秘书看：它看不到卡片
+  'recipe.recent.chartNote': {
+    zh: '走势图已经在回复下方的卡片上，用户看得到。chart 是图上写的字：说到最近一次、平均、连续几天时用它的数；用户问的是别的几天时，用 days、thisWeek、lastWeek 的。直接回答用户问的，不用逐天复述，也不要用文字画图；图上没有的内容（比如备注）用户问到照常说',
+    en: 'The chart is already on the card below your reply and the user can see it. `chart` is the text shown on it: use those numbers for the latest value, the average or the days in a row, and days, thisWeek and lastWeek when the user asks about other days. Just answer what they asked; if they only want the chart, say something short like "Here\'s your chart." Don\'t list the days one by one or draw a chart in text. If they ask about something that isn\'t on the chart, such as notes, answer as usual',
+  },
+  // 能画图的插件，这次没有数可画
+  'recipe.recent.noChart': {
+    zh: '这几天没有数可画，回复下方没有图，不要说有图',
+    en: "There's nothing to chart for these days, so there's no chart below your reply. Don't say there is one",
+  },
   'recipe.ask.note': {
     zh: '全文已经在回复下方的卡片上，用户看得到。你只回一句话（比如"写好了"），不要重复全文',
     en: 'The full text is already on the card below your reply. Reply with one short sentence such as "Here it is." and don\'t repeat the text',
@@ -325,6 +343,16 @@ export const MESSAGES = {
   'recipe.summary.streakNone': { zh: '{label}：昨天没有', en: '{label}: not yesterday' },
   'recipe.summary.none': { zh: '这几天没有记', en: 'Nothing saved lately' },
   'recipe.summary.noneHint': { zh: '这几天没有记。说"{example}"就能记', en: 'Nothing saved lately. Say "{example}" to start' },
+  // 图上面的大字后面的小字，和一行说明
+  'recipe.chart.perDay': { zh: '{unit}一天', en: '{unit} a day' },
+  'recipe.chart.inARow': { zh: '天连续', en: 'days in a row' },
+  'recipe.chart.inARowOne': { zh: '天连续', en: 'day in a row' },
+  'recipe.chart.less': { zh: '{day}，比 {first} 少了 {n}', en: '{day}, down {n} from {first}' },
+  'recipe.chart.more': { zh: '{day}，比 {first} 多了 {n}', en: '{day}, up {n} from {first}' },
+  'recipe.chart.same': { zh: '{day}，和 {first} 一样', en: '{day}, same as {first}' },
+  'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Record one more day to draw a line' },
+  'recipe.chart.total': { zh: '最近 {days} 天一共 {n}，记了 {count} 天', en: 'Last {days} days: {n}. Days saved: {count}' },
+  'recipe.chart.done': { zh: '最近 {weeks} 周做了 {count} 天', en: 'Days done in the last {weeks} weeks: {count}' },
   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
   'recipe.page.empty': { zh: '还没有记录', en: 'Nothing saved yet' },
   'recipe.page.emptyHint': {

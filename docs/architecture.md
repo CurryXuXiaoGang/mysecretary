@@ -92,7 +92,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
 | 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
-| 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录）；自建插件：`GET /plugins/builder`、`POST /plugins/mine/preview`（建好以后的样子，按场合排，不调模型）、`POST /plugins/mine/try`（试写一次：`{ mode: 'write'\|'daily', prompt, material? }` → `{ text }`，调模型、按输出扣点，不保存；不在名单 403，没写要求或太长 400，点数不够 402，没写出来 502 不扣点）、`POST /plugins/mine`、`GET /plugins/mine/:id`、`PUT /plugins/mine/:id`、`DELETE /plugins/mine/:id`（增删改查，仅限插件主人；`GET /plugins/builder` 写在 `plugins.controller.ts` 的 `@Get(':id')` 之前） |
+| 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录）；`connection/start` 可带 `client: 'web'`，回调对网页发起的授权返回 302 跳回网页版 `/plugins/<编号>?connect=<结果>`，对手机发起的返回 HTML 页面；自建插件：`GET /plugins/builder`、`POST /plugins/mine/preview`（建好以后的样子，按场合排，不调模型）、`POST /plugins/mine/try`（试写一次：`{ mode: 'write'\|'daily', prompt, material? }` → `{ text }`，调模型、按输出扣点，不保存；不在名单 403，没写要求或太长 400，点数不够 402，没写出来 502 不扣点）、`POST /plugins/mine`、`GET /plugins/mine/:id`、`PUT /plugins/mine/:id`、`DELETE /plugins/mine/:id`（增删改查，仅限插件主人；`GET /plugins/builder` 写在 `plugins.controller.ts` 的 `@Get(':id')` 之前） |
 | 运维 | `GET /health`（根路径，无前缀） |
 
 ## 4. 登录与会话
@@ -167,7 +167,7 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、设置、新手引导、意见反馈、关于、注销账号、复制和测试账户。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片；页面在 `src/pages/`，积木和卡片在 `src/plugins/`）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
 
 ## 7. 部署架构（AWS）
 

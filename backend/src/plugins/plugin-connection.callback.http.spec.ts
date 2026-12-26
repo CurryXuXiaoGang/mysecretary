@@ -439,4 +439,189 @@ describe.skipIf(!ds)('GET /api/plugins/oauth/callback', () => {
       spy.mockRestore();
     }
   });
+
+  const open = (query: string) => request(ctx.baseUrl).get(`/api/plugins/oauth/callback?${query}`);
+  const connections = () =>
+    ds!.query<{ status: string }[]>('SELECT status FROM plugin_connections WHERE user_id = $1', [zhUserId]);
+
+  // ── 手机发起（标识没有前缀）：仍是原来的页面，不跳转 ─────────────────────
+
+  describe('手机发起的授权：仍是「回到 App」的页面', () => {
+    function expectAppPage(res: request.Response, href: string) {
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+      expect(res.headers).not.toHaveProperty('location');
+      expect(res.text).toContain(`<a href="${href}">`);
+    }
+
+    it('成功', async () => {
+      const state = await insertState(ds!, zhUserId);
+      expectAppPage(await open(`code=test-code&state=${state}`), 'mysecretary://plugins/test-account-plugin/connected');
+    });
+
+    it('拒绝', async () => {
+      const state = await insertState(ds!, zhUserId);
+      expectAppPage(
+        await open(`state=${state}&error=access_denied`),
+        'mysecretary://plugins/test-account-plugin/connect-failed?reason=plugin.connect.denied',
+      );
+    });
+
+    it('链接失效', async () => {
+      const state = await insertState(ds!, zhUserId, { expiresOffset: -60_000 });
+      expectAppPage(
+        await open(`code=test-code&state=${state}`),
+        'mysecretary://connect-failed?reason=plugin.connect.linkExpired',
+      );
+    });
+  });
+
+  // ── 网页发起（标识以 w. 开头）：跳回网页 ─────────────────────────────────
+
+  describe('网页发起的授权：跳回网页', () => {
+    const webState = (expiresOffset?: number) =>
+      insertState(ds!, zhUserId, { state: `w.${Math.random().toString(36).slice(2)}`, expiresOffset });
+
+    function expectBackToWeb(res: request.Response, location: string) {
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toBe(location);
+      expect(res.headers['cache-control']).toBe('no-store');
+    }
+
+    it('成功：回到这个插件的详情页，连接已存库', async () => {
+      const res = await open(`code=test-code&state=${await webState()}`);
+      expectBackToWeb(res, '/plugins/test-account-plugin?connect=ok');
+      expect(await connections()).toEqual([{ status: 'connected' }]);
+    });
+
+    it('成功：响应头和正文里没有凭证、授权码、标识', async () => {
+      const state = await webState();
+      const res = await open(`code=test-code&state=${state}`);
+      expect(res.status).toBe(302);
+      const whole = JSON.stringify(res.headers) + res.text;
+      for (const secret of ['at-plaintext-secret', 'rt-plaintext-secret', 'test-code', state]) {
+        expect(whole).not.toContain(secret);
+      }
+    });
+
+    it('用户拒绝：denied，不换取凭证，不创建连接', async () => {
+      const res = await open(`state=${await webState()}&error=access_denied`);
+      expectBackToWeb(res, '/plugins/test-account-plugin?connect=denied');
+      expect(connector.exchangeCodeSpy).not.toHaveBeenCalled();
+      expect(await connections()).toEqual([]);
+    });
+
+    it('换取凭证失败：unavailable，不创建连接', async () => {
+      connector.exchangeCodeSpy = vi.fn().mockRejectedValue(new Error('feishu down'));
+      const res = await open(`code=test-code&state=${await webState()}`);
+      expectBackToWeb(res, '/plugins/test-account-plugin?connect=unavailable');
+      expect(await connections()).toEqual([]);
+    });
+
+    it('onConnected 抛错：setupFailed，不创建连接', async () => {
+      connector.onConnectedSpy = vi.fn().mockRejectedValue(new Error('build table failed'));
+      const res = await open(`code=test-code&state=${await webState()}`);
+      expectBackToWeb(res, '/plugins/test-account-plugin?connect=setupFailed');
+      expect(await connections()).toEqual([]);
+    });
+
+    it('过期：回到插件列表，linkExpired，不换取凭证，不创建连接', async () => {
+      const res = await open(`code=test-code&state=${await webState(-60_000)}`);
+      expectBackToWeb(res, '/plugins?connect=linkExpired');
+      expect(connector.exchangeCodeSpy).not.toHaveBeenCalled();
+      expect(await connections()).toEqual([]);
+    });
+
+    it('第二次打开：linkExpired，只换取过一次，第一次连上的还在', async () => {
+      const state = await webState();
+      await open(`code=first-code&state=${state}`);
+      const res = await open(`code=second-code&state=${state}`);
+      expectBackToWeb(res, '/plugins?connect=linkExpired');
+      expect(connector.exchangeCodeSpy).toHaveBeenCalledTimes(1);
+      expect(await connections()).toEqual([{ status: 'connected' }]);
+    });
+
+    it('查不到的标识：linkExpired', async () => {
+      expectBackToWeb(await open('code=test-code&state=w.no-such-state'), '/plugins?connect=linkExpired');
+    });
+
+    it('服务抛异常：unavailable', async () => {
+      const spy = vi.spyOn(PluginConnectionService.prototype, 'handleCallback')
+        .mockRejectedValue(new Error('simulated DB crash'));
+      try {
+        expectBackToWeb(await open('code=test-code&state=w.any'), '/plugins?connect=unavailable');
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('数据库真的报错（标识里带空字节）：unavailable，日志里没有标识和授权码', async () => {
+      const lines: string[] = [];
+      const capture = (chunk: unknown) => { lines.push(String(chunk)); return true; };
+      const out = vi.spyOn(process.stdout, 'write').mockImplementation(capture);
+      const err = vi.spyOn(process.stderr, 'write').mockImplementation(capture);
+      let res: request.Response;
+      try {
+        res = await open('code=secret-code&state=w.secret-state%00');
+      } finally {
+        out.mockRestore();
+        err.mockRestore();
+      }
+      expectBackToWeb(res, '/plugins?connect=unavailable');
+      const log = lines.join('');
+      expect(log).toContain('OAuth callback unexpected error');
+      expect(log).not.toContain('secret-code');
+      expect(log).not.toContain('secret-state');
+    });
+
+    // ── 请求里不管写什么，都不进跳转地址 ─────────────────────────────────
+
+    const EVIL = encodeURIComponent('https://evil.example/');
+
+    it.each([
+      ['外部网址', `w.${EVIL}`],
+      ['双斜杠', 'w.//evil.example'],
+      ['反斜杠', 'w.%5C%5Cevil.example'],
+      ['上级目录', 'w./../../evil'],
+      ['换行，想多塞一个响应头', 'w.%0D%0ALocation:%20https://evil.example'],
+    ])('标识里写%s：只跳 /plugins', async (_name, state) => {
+      expectBackToWeb(await open(`code=c&state=${state}`), '/plugins?connect=linkExpired');
+    });
+
+    it.each(['pluginId', 'plugin_id', 'connect', 'redirect_uri', 'next', 'returnTo'])(
+      '标识有效，另带 %s=外部网址：只跳这个插件的详情页',
+      async (name) => {
+        const res = await open(`code=c&state=${await webState()}&${name}=${EVIL}`);
+        expectBackToWeb(res, '/plugins/test-account-plugin?connect=ok');
+      },
+    );
+
+    it('error 里写外部网址：当作拒绝，不进地址', async () => {
+      const res = await open(`state=${await webState()}&error=${EVIL}`);
+      expectBackToWeb(res, '/plugins/test-account-plugin?connect=denied');
+    });
+  });
+
+  // ── 标识不是一个字符串 ───────────────────────────────────────────────────
+
+  it('标识传了两个（数组）：不当成网页发起的，按链接失效处理', async () => {
+    const res = await open('code=c&state=w.a&state=w.b');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('链接已失效');
+  });
+
+  it.each(['state[x]=w.a', 'state[toString]=w.a', 'state[]=w.a'])(
+    '标识是对象或数组（%s）：按链接失效处理，不报 500',
+    async (query) => {
+      // 现在用的 simple 解析不出对象；换成 extended 也不能出错
+      ctx.app.set('query parser', 'extended');
+      try {
+        const res = await open(`code=c&${query}`);
+        expect(res.status).toBe(200);
+        expect(res.text).toContain('链接已失效');
+      } finally {
+        ctx.app.set('query parser', 'simple');
+      }
+    },
+  );
 });

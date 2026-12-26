@@ -1,6 +1,7 @@
 // backend/src/plugins/recipes/recipe.provider.spec.ts
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataSource } from 'typeorm';
+import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
 import { validateChatCard, validatePage } from '../plugin-output';
@@ -15,6 +16,7 @@ import { RecipeRecordError, RecipeRecordsService } from './recipe-records.servic
 import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { PluginRecord } from './entities/plugin-record.entity';
 import { PluginDailyContent } from './entities/plugin-daily-content.entity';
+import { subDays } from './recipe-stats';
 import type { PluginUserContext } from '../plugin.types';
 import type { Language } from '../../i18n/language';
 
@@ -367,7 +369,7 @@ describe('看最近：数字怎么算', () => {
     const { result, card } = await recentOf(p);
     expect(result.days).toEqual([{ day: '2026-12-22', count: 2, latest: { 体重: 63 } }]);
     expect(result.totals).toBeUndefined();
-    expect(card.blocks[0].items).toEqual([{ title: '12-22', body: '2 条 · 体重 63公斤' }]);
+    expect(card.blocks[0]).toMatchObject({ type: 'chart', kind: 'line', value: '63', points: [{ day: '2026-12-22', value: 63 }] });
   });
 
   it('加起来的给每天合计和这几天的总数；没填这个数字的那天不写它；小数相加不带尾巴', async () => {
@@ -378,16 +380,15 @@ describe('看最近：数字怎么算', () => {
     await book.add('2026-12-21', { f2: '只写了备注' }, pkg.record!.fields, 'zh');
     await book.add('2026-12-22', { f1: 12.9 }, pkg.record!.fields, 'zh');
     await book.add('2026-12-22', { f1: 8.8 }, pkg.record!.fields, 'zh');
-    const { result, card } = await recentOf(p);
+    const { result } = await recentOf(p);
     expect(result.days).toEqual([
       { day: '2026-12-22', count: 2, sums: { 金额: 21.7 } },
       { day: '2026-12-21', count: 1, sums: {} },
     ]);
     expect(result.totals).toEqual({ 金额: 21.7 });
-    expect(card.blocks[0].items.map((i: any) => i.body)).toEqual(['2 条 · 金额 21.7元', '1 条']);
   });
 
-  it('既有加起来的、又有只看最近一次的：卡片按字段顺序写，总数里只有加起来的；当天最后一条没称体重时用上一条的', async () => {
+  it('既有加起来的、又有只看最近一次的：卡片按字段顺序放图，总数里只有加起来的；当天最后一条没称体重时用上一条的', async () => {
     const pkg: RecipePackage = { ...waterPkg, record: { fields: [
       { key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }, { key: 'f2', label: '杯数', type: 'number', unit: '杯' },
     ] } };
@@ -397,7 +398,7 @@ describe('看最近：数字怎么算', () => {
     const { result, card } = await recentOf(p);
     expect(result.days).toEqual([{ day: '2026-12-22', count: 2, sums: { 杯数: 5 }, latest: { 体重: 62.5 } }]);
     expect(result.totals).toEqual({ 杯数: 5 });
-    expect(card.blocks[0].items[0].body).toBe('2 条 · 体重 62.5公斤 · 杯数 5杯');
+    expect(card.blocks.slice(0, 2).map((b: any) => [b.kind, b.title, b.value])).toEqual([['line', '体重', '62.5'], ['bar', '杯数', '5']]);
   });
 
   it('写明从哪天到哪天，另给从周一算起的条数和合计：问"这周"时和每日卡片是同一个算法', async () => {
@@ -420,18 +421,99 @@ describe('看最近：数字怎么算', () => {
     const pkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: 'kg' }] } };
     const [p, book] = makeProvider(pkg);
     await book.add('2026-12-23', { f1: 62.5 }, pkg.record!.fields, 'zh');
-    expect((await recentOf(p)).card.blocks[0].items[0].body).toBe('1 条 · 体重 62.5 kg');
     const { card } = await p.capabilities.find(c => c.name === 'add_record')!.invoke(makeCtx(), { f1: 62.5 }) as { card: any };
     expect(card.blocks[0].text).toBe('已记下：体重 62.5 kg');
   });
 
-  it('卡片最多 7 天，最后一句是点"打开插件"看全部', async () => {
+  const more = { type: 'text', text: '点"打开插件"看全部' };
+
+  it('Scenario 问最近情况时给图：和打开插件看到的一样，不逐天列；结果写明图在下面、不用逐天复述', async () => {
     const [p, book] = makeProvider(waterPkg);
-    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: 1 }, waterPkg.record!.fields, 'zh');
+    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: d % 4 }, waterPkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p);
+    const onPage = (await p.getPage(makeCtx(), 'home')).blocks.find(b => b.type === 'chart');
+    expect(card.blocks).toEqual([onPage, more]);
+    expect(result.note).toBe('走势图已经在回复下方的卡片上，用户看得到。chart 是图上写的字：说到最近一次、平均、连续几天时用它的数；用户问的是别的几天时，用 days、thisWeek、lastWeek 的。直接回答用户问的，不用逐天复述，也不要用文字画图；图上没有的内容（比如备注）用户问到照常说');
+  });
+
+  describe('秘书拿得到图上写的字：说的和图对得上', () => {
+    const checkinPkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '完成', type: 'boolean' }] } };
+    const weightPkg: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '体重', type: 'number', unit: '公斤', agg: 'latest' }] } };
+
+    it('Scenario 问连续几天：只查了 7 天，也知道已经连着 23 天', async () => {
+      const [p, book] = makeProvider(checkinPkg);
+      for (let n = 23; n >= 1; n--) await book.add(subDays('2026-12-23', n), { f1: true }, checkinPkg.record!.fields, 'zh');
+      const { result, card } = await recentOf(p);
+      expect(result.days).toHaveLength(6);
+      expect(card.blocks[0]).toMatchObject({ value: '23', suffix: '天连续' });
+      expect(result.chart).toEqual(['23 天连续，最近 5 周做了 23 天']);
+    });
+
+    it('Scenario 好几天没记再问：这几天是空的，也说得出最近一次是多少', async () => {
+      const [p, book] = makeProvider(weightPkg);
+      await book.add('2026-12-01', { f1: 64 }, weightPkg.record!.fields, 'zh');
+      await book.add('2026-12-12', { f1: 62.4 }, weightPkg.record!.fields, 'zh');
+      const { result } = await recentOf(p);
+      expect(result.days).toEqual([]);
+      expect(result.chart).toEqual(['62.4 公斤，12-12，比 12-01 少了 1.6 公斤']);
+    });
+
+    it('有几张图时每一条写明是哪一项；英文插件用英文的标点', async () => {
+      const fields: RecipePackage['record'] = { fields: [
+        { key: 'f1', label: 'Weight', type: 'number', unit: 'kg', agg: 'latest' }, { key: 'f2', label: 'Water', type: 'number', unit: 'cups' },
+      ] };
+      const [p, book] = makeProvider({ ...waterPkg, language: 'en', record: fields });
+      await book.add('2026-12-22', { f1: 62.5, f2: 4 }, fields!.fields, 'en');
+      const { result } = await p.capabilities.find(c => c.name === 'show_recent')!.invoke(makeCtx({ language: 'en' }), {}) as { result: any };
+      expect(result.chart).toEqual(['Weight: 62.5 kg; 12-22. Record one more day to draw a line', 'Water: 4 cups a day; Last 14 days: 4 cups. Days saved: 1']);
+      expect(result.note).toContain('"Here\'s your chart."');
+    });
+
+    it('能画图的插件这次没有数可画：告诉秘书下面没有图，免得它说有', async () => {
+      const [p] = makeProvider(waterPkg);
+      const { result, card } = await recentOf(p);
+      expect(card.blocks.map((b: any) => b.type)).toEqual(['text']);
+      expect(result).not.toHaveProperty('chart');
+      expect(result.note).toBe('这几天没有数可画，回复下方没有图，不要说有图');
+    });
+  });
+
+  it('Scenario 问得比平时画的久：图画到问的那么多天；问得少时照平时画', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-01', { f1: 3 }, waterPkg.record!.fields, 'zh');
+    await book.add('2026-12-20', { f1: 5 }, waterPkg.record!.fields, 'zh');
+    expect((await recentOf(p, { days: 23 })).card.blocks[0]).toMatchObject({ from: '2026-12-01', note: '最近 23 天一共 8 杯，记了 2 天' });
+    expect((await recentOf(p, { days: 1 })).card.blocks[0]).toMatchObject({ from: '2026-12-10', note: '最近 14 天一共 5 杯，记了 1 天' });
+  });
+
+  it('问的那几天没记、图里别的日子有数时，也给图，不说这几天没有记录', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-12', { f1: 5 }, waterPkg.record!.fields, 'zh');
+    const { result, card } = await recentOf(p, { days: 3 });
+    expect(result.days).toEqual([]);
+    expect(card.blocks.map((b: any) => b.type)).toEqual(['chart', 'text']);
+    expect(card.blocks[1]).toEqual(more);
+  });
+
+  it('图多取了一年的记录，也不混进这几天的数里', async () => {
+    const pkg: RecipePackage = { ...waterPkg, record: { fields: [waterPkg.record!.fields[0], { key: 'f2', label: '完成', type: 'boolean' }] } };
+    const [p, book] = makeProvider(pkg);
+    for (const day of ['2026-03-01', '2026-12-10', '2026-12-22']) await book.add(day, { f1: 2, f2: true }, pkg.record!.fields, 'zh');
+    const { result } = await recentOf(p);
+    expect(result).toMatchObject({ totals: { 杯数: 2 }, thisWeek: { count: 1 }, lastWeek: { count: 0 } });
+    expect(result.records).toHaveLength(1);
+  });
+
+  it('Scenario 没有能画的内容：照旧每天一行，最多 7 行，结果不说有图', async () => {
+    const notes: RecipePackage = { ...waterPkg, record: { fields: [{ key: 'f1', label: '内容', type: 'text' }] } };
+    const [p, book] = makeProvider(notes);
+    for (let d = 10; d <= 23; d++) await book.add(`2026-12-${d}`, { f1: '一件事' }, notes.record!.fields, 'zh');
     const { result, card } = await recentOf(p, { days: 31 });
     expect(result.days).toHaveLength(14);
     expect(card.blocks[0].items).toHaveLength(7);
-    expect(card.blocks[1]).toEqual({ type: 'text', text: '点"打开插件"看全部' });
+    expect(card.blocks[0].items[0]).toEqual({ title: '12-23', body: '1 条' });
+    expect(card.blocks[1]).toEqual(more);
+    expect(result).not.toHaveProperty('note');
   });
 });
 
@@ -1184,8 +1266,8 @@ describe('Scenario: 删除一条记录要确认', () => {
     expect(hasNotice).toBe(true);
     expect(hasButtons).toBe(true);
 
-    // 确认块插在简介和"你可以说"后面，下面仍是记录列表
-    expect(page.blocks.map((b: any) => b.type)).toEqual(['text', 'text', 'notice', 'buttons', 'card_list']);
+    // 确认在点的那一条下面，图和别的记录留在原处
+    expect(page.blocks.map((b: any) => b.type)).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons']);
     expect(page.blocks[0]).toEqual({ type: 'text', text: waterPkg.intro });
 
     // 按钮包含 delete_record 和 cancel 动作
@@ -1195,6 +1277,54 @@ describe('Scenario: 删除一条记录要确认', () => {
     expect(deleteBtn).toBeDefined();
     expect(cancelBtn).toBeDefined();
     expect(deleteBtn.action.payload.recordId).toBe(recordId);
+  });
+
+  describe('确认出现在点的那一条下面', () => {
+    /** 记 n 天，第 1 条是最新的；点第几条，返回页面上的每一块：列表写成里面的日期 */
+    async function pick(nth: number, n = 60) {
+      const [p, book] = makeProvider(waterPkg);
+      for (let i = n; i >= 1; i--) await book.add(subDays('2026-12-23', i), { f1: i }, waterPkg.record!.fields, 'zh');
+      const recent = vi.spyOn(book, 'recent');
+      const { page } = await p.handleAction(makeCtx(), { action: 'pick_record', payload: { recordId: book.records[nth - 1].id } });
+      const blocks = validatePage(page).blocks;
+      return {
+        types: blocks.map(b => b.type), notice: (blocks.find(b => b.type === 'notice') as any).text as string, reads: recent.mock.calls.length,
+        lists: blocks.flatMap(b => (b.type === 'card_list' ? [b.items.map(i => i.meta)] : [])),
+      };
+    }
+    const days = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => subDays('2026-12-23', from + i));
+
+    it('Scenario 点很靠下的一条：点第 30 条，确认在第 30 条和第 31 条之间；图和记录只各取一次', async () => {
+      const { types, notice, lists, reads } = await pick(30);
+      expect(types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
+      expect(notice).toBe('删除这条记录？ 杯数 30杯');
+      expect(lists).toEqual([days(1, 30), days(31, 50)]);
+      expect(reads).toBe(2);
+    });
+
+    it('点第一条、点最后一条：不留空的列表', async () => {
+      const first = await pick(1);
+      expect(first.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons', 'card_list']);
+      expect(first.lists).toEqual([days(1, 1), days(2, 50)]);
+      const last = await pick(50);
+      expect(last.types).toEqual(['text', 'text', 'chart', 'card_list', 'notice', 'buttons']);
+      expect(last.lists).toEqual([days(1, 50)]);
+    });
+
+    it('点的那条已经不在列表里了（别的手机又记了很多）：确认放在列表最前面', async () => {
+      const { types, notice, lists } = await pick(51);
+      expect(types).toEqual(['text', 'text', 'chart', 'notice', 'buttons', 'card_list']);
+      expect(notice).toBe('删除这条记录？ 杯数 51杯');
+      expect(lists).toEqual([days(1, 50)]);
+    });
+
+    it('插件在别的手机上改成不列记录了：照新的样子显示，不问要不要删', async () => {
+      const pool = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 句`);
+      const [p, book] = makeProvider({ ...waterPkg, daily: { source: 'pool', pool, order: 'sequential' }, page: { show: 'pool' } });
+      const { id } = await book.add('2026-12-22', { f1: 6 }, waterPkg.record!.fields, 'zh');
+      const { page } = await p.handleAction(makeCtx(), { action: 'pick_record', payload: { recordId: id } });
+      expect(page).toEqual(await p.getPage(makeCtx(), 'home'));
+    });
   });
 
   it('delete_record → 记录被删除，返回正常页面和 toast', async () => {
@@ -1339,6 +1469,107 @@ describe('getPage 插件页', () => {
     expect(() => validatePage(page)).not.toThrow();
     const textBlock = (page as any).blocks.find((b: any) => b.type === 'text' && b.text === '这是这个插件的详细说明');
     expect(textBlock).toBeDefined();
+  });
+});
+
+describe('插件页上的图', () => {
+  const checkinPkg: RecipePackage = {
+    ...waterPkg, name: '打卡本', record: { fields: [{ key: 'f1', label: '完成', type: 'boolean' }] }, page: { show: 'records' },
+  };
+  const blocksOf = async (p: RecipeProvider) => validatePage(await p.getPage(makeCtx(), 'home')).blocks;
+
+  it('Scenario 图在记录上面：简介和"你可以说"下面先是图，再是一条一条的记录；不调模型、不扣点', async () => {
+    const credits = makeCredits();
+    const model = makeModel('不该用到');
+    const [p, book] = makeProvider(waterPkg, { credits, model } as any);
+    await book.add('2026-12-22', { f1: 6 }, waterPkg.record!.fields, 'zh');
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const blocks = await blocksOf(p);
+    expect(blocks.map(b => b.type)).toEqual(['text', 'text', 'chart', 'card_list']);
+    expect(blocks[2]).toEqual({
+      type: 'chart', kind: 'bar', value: '4', suffix: '杯一天', unit: '杯', note: '最近 14 天一共 8 杯，记了 2 天',
+      from: '2026-12-10', to: '2026-12-23', ticks: [0, 2, 4, 6], points: [{ day: '2026-12-22', value: 6 }, { day: '2026-12-23', value: 2 }],
+    });
+    expect(credits.hasBalance).not.toHaveBeenCalled();
+    expect(credits.consume).not.toHaveBeenCalled();
+    expect(model.invoke).not.toHaveBeenCalled();
+  });
+
+  it('打卡往前取一年的记录：连着 60 天就写 60 天，不会只数到格子里那几周', async () => {
+    const [p, book] = makeProvider(checkinPkg);
+    for (let n = 60; n >= 1; n--) await book.add(subDays('2026-12-23', n), { f1: true }, checkinPkg.record!.fields, 'zh');
+    expect((await blocksOf(p)).find(b => b.type === 'chart')).toMatchObject({ kind: 'month', value: '60', suffix: '天连续' });
+  });
+
+  it('好久没记、只记文字的没有图，以前的记录照常列出', async () => {
+    const [old, oldBook] = makeProvider(waterPkg);
+    await oldBook.add('2026-11-01', { f1: 6 }, waterPkg.record!.fields, 'zh');
+    expect((await blocksOf(old)).map(b => b.type)).toEqual(['text', 'text', 'card_list']);
+    const [inbox, inboxBook] = makeProvider({ ...inboxPkg, page: { show: 'records' } });
+    await inboxBook.add('2026-12-23', { f1: '交报销单' }, inboxPkg.record!.fields, 'zh');
+    expect((await blocksOf(inbox)).map(b => b.type)).not.toContain('chart');
+  });
+
+  it('没有能画的、还没有记录时，不多查一次', async () => {
+    const readsOf = async (pkg: RecipePackage, value?: unknown) => {
+      const [p, book] = makeProvider(pkg);
+      if (value !== undefined) await book.add('2026-12-23', { f1: value }, pkg.record!.fields, 'zh');
+      const recent = vi.spyOn(book, 'recent');
+      await blocksOf(p);
+      return recent.mock.calls.length;
+    };
+    expect(await readsOf({ ...inboxPkg, page: { show: 'records' } }, '交报销单')).toBe(1);
+    expect(await readsOf(waterPkg)).toBe(1);
+    expect(await readsOf(waterPkg, 2)).toBe(2);
+  });
+
+  it('画图要的记录没取到：只是没有图，列表照常打开；警告里只写错误的名字', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-23', { f1: 2 }, waterPkg.record!.fields, 'zh');
+    const list = await book.recent('1970-01-01', 50);
+    vi.spyOn(book, 'recent').mockResolvedValueOnce(list).mockRejectedValueOnce(new Error('Query read timeout: 杯数'));
+    expect((await blocksOf(p)).map(b => b.type)).toEqual(['text', 'text', 'card_list']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toBe('自建插件 u-test0001 没取到画图要的记录：Error');
+    warn.mockRestore();
+  });
+
+  it('没选"显示最近的记录"的不放图；每日卡片也没有图', async () => {
+    const [p, book] = makeProvider({ ...waterPkg, page: { show: 'text', text: '说明' }, daily: { source: 'records_summary' } });
+    await book.add('2026-12-22', { f1: 6 }, waterPkg.record!.fields, 'zh');
+    expect((await blocksOf(p)).map(b => b.type)).not.toContain('chart');
+    expect((await p.dailyCard!(makeCtx())).blocks.map(b => b.type)).toEqual(['text']);
+  });
+
+  it('Scenario 记错了一个大得离谱的数：页面照常打开，别的日子照画，这一条也列着、能删掉', async () => {
+    const [p, book] = makeProvider(waterPkg);
+    await book.add('2026-12-21', { f1: 6 }, waterPkg.record!.fields, 'zh');
+    const wrong = await book.add('2026-12-22', { f1: 9e20 }, waterPkg.record!.fields, 'zh');
+    const blocks = await blocksOf(p);
+    expect(blocks.find(b => b.type === 'chart')).toMatchObject({ points: [{ day: '2026-12-21', value: 6 }] });
+    expect((blocks.find(b => b.type === 'card_list') as any).items).toHaveLength(2);
+    await p.handleAction(makeCtx(), { action: 'delete_record', payload: { recordId: wrong.id } });
+    expect(book.records.map(r => r.data)).toEqual([{ f1: 6 }]);
+  });
+});
+
+describe.skipIf(!ds)('插件页上的图（真的连库）', () => {
+  it('图按全部记录算：60 条都算进去，下面的列表只列 50 条', async () => {
+    await ds!.query('TRUNCATE plugin_records RESTART IDENTITY');
+    await ds!.query(
+      `INSERT INTO plugin_records (user_id, plugin_id, day, data)
+       SELECT 1, 'u-test0001', '2026-12-22'::date - (i % 3), '{"f1": 1}' FROM generate_series(1, 60) i`,
+    );
+    const p = new RecipeProvider('u-test0001', '1', waterPkg, {
+      records: new RecipeRecordsService(ds!), credits: makeCredits(), model: makeModel(''),
+    } as unknown as RecipeDeps);
+    const { blocks } = await p.getPage(makeCtx({ userId: '1' }), 'home');
+    expect(blocks.find(b => b.type === 'chart')).toMatchObject({
+      note: '最近 14 天一共 60 杯，记了 3 天',
+      points: [{ day: '2026-12-20', value: 20 }, { day: '2026-12-21', value: 20 }, { day: '2026-12-22', value: 20 }],
+    });
+    expect((blocks.find(b => b.type === 'card_list') as any).items).toHaveLength(50);
   });
 });
 

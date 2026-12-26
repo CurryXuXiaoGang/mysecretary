@@ -6,10 +6,12 @@ import 'package:mysecretary/models/chat_message.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/chat/widgets/message_bubble.dart';
+import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
 import 'package:mysecretary/services/link_opener.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'support/chart_fixtures.dart';
 import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
@@ -321,5 +323,40 @@ void main() {
 
     expect(opened, [Uri.parse('https://example.com/a')]);
     expect(find.text('复制'), findsNothing);
+  });
+
+  group('卡片里的图', () {
+    ChatMessage answer() => ChatMessage(
+          id: '9', userId: '1', role: 2, content: '12 月 24 日 62.4 公斤，比上个月少了 1.6 公斤。', inputType: 1,
+          isProactiveGreeting: false, countedInQuota: true, createdAt: DateTime(2026, 12, 25),
+          pluginCards: [
+            PluginCardRecord(
+              pluginId: 'u-abcd1234',
+              pluginName: '体重记录',
+              card: PluginChatCard(blocks: [chartOf(weightJson), const TextBlock(text: '点"打开插件"看全部')]),
+            ),
+          ],
+        );
+
+    testWidgets('图画在卡片里，下面是那句"看全部"；点一天看得到那天的数', (tester) async {
+      await pumpBubble(tester, answer());
+      final chart = tester.getRect(find.byType(PluginChartView));
+      expect(chart.bottom, lessThan(tester.getRect(find.text('点"打开插件"看全部')).top));
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('chart-plot'))));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('chart-tip')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Scenario 长按图复制：复制的是图上面的文字，不是整条消息', (tester) async {
+      final clipboard = mockClipboard();
+      await pumpBubble(tester, answer());
+      await tester.longPress(find.byKey(const ValueKey('chart-plot')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('复制'));
+      await tester.pumpAndSettle();
+      expect(clipboard.text, '62.4 公斤\n12-24，比 11-26 少了 1.6 公斤');
+      await tester.pump(const Duration(seconds: 2));
+    });
   });
 }

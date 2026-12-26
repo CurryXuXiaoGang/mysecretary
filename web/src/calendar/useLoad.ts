@@ -1,9 +1,9 @@
-// 换地址清空；同一地址重取失败时保留旧内容并记下原因。path 为 null 时不取
+// 换地址清空；同一地址重取失败时保留旧内容并记下原因和状态码（断网为 0）。path 为 null 时不取
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 
 export function useLoad<T>(path: string | null) {
-  const [state, setState] = useState<{ path: string | null; data?: T; error?: string }>({ path });
+  const [state, setState] = useState<{ path: string | null; data?: T; error?: string; status?: number }>({ path });
   const wanted = useRef(path);
   useLayoutEffect(() => { wanted.current = path; });
   const latest = useRef(0); // 只认最后发出的那次请求
@@ -16,12 +16,13 @@ export function useLoad<T>(path: string | null) {
       if (request === latest.current) setState({ path, data });
     } catch (e) {
       if (request === latest.current) {
-        setState((s) => ({ path, data: s.path === path ? s.data : undefined, error: (e as Error).message }));
+        const { message, status } = e as ApiError;
+        setState((s) => ({ path, data: s.path === path ? s.data : undefined, error: message, status }));
       }
     }
   }, [path]);
   // setState 都在请求返回之后
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { void reload(); }, [reload]);
-  return state.path === path ? { ...state, reload } : { path, data: undefined, error: undefined, reload };
+  return state.path === path ? { ...state, reload } : { path, data: undefined, error: undefined, status: undefined, reload };
 }

@@ -1,9 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useEffect } from 'react';
+import { ReactNode, useEffect } from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import { setLang, t } from '../i18n';
+import { weight } from '../plugins/chart.fixtures';
+import { PluginBlock, PluginCardRecord } from '../plugins/types';
+import { shouldSend } from '../shouldSend';
 import { Message, User } from '../types';
-import { Chat, MessageText, shouldSend } from './Chat';
+import { Chat, MessageText } from './Chat';
 import { ChatProvider, useChat } from './store';
 
 describe('聊天呈现', () => {
@@ -26,8 +30,9 @@ describe('聊天界面', () => {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   const msg = (n: number, extra: Partial<Message> = {}): Message =>
     ({ id: `s${n}`, role: 2, content: `m${n}`, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(), ...extra });
-  const user = { morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
+  const user = { id: 'u1', morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
   let history: Message[];
+  let dailyCards: PluginCardRecord[] | Promise<PluginCardRecord[]>;
   let balance: number;
   let push: (event: object) => void;
   let end: () => void;
@@ -40,10 +45,12 @@ describe('聊天界面', () => {
     localStorage.clear();
     setLang('zh', false);
     history = [msg(1)];
+    dailyCards = [];
     balance = 10;
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
+      if (url === '/api/plugins/daily-cards') return json(await dailyCards);
       if (init.method === 'POST') {
         return new Response(new ReadableStream({
           start(c) {
@@ -65,8 +72,9 @@ describe('聊天界面', () => {
     useEffect(() => { void open(user); }, [open]);
     return <Chat hint="说点什么" />;
   }
+  const page = (here = true) => <MemoryRouter><ChatProvider>{here && <Page />}</ChatProvider></MemoryRouter>;
   const show = async () => {
-    const view = render(<ChatProvider><Page /></ChatProvider>);
+    const view = render(page());
     await screen.findByText(history[history.length - 1].content);
     return view;
   };
@@ -113,33 +121,93 @@ describe('聊天界面', () => {
     expect(screen.getByText(t('noCreditsBanner'))).toBeTruthy();
   });
 
-  it('插件卡片只读显示', async () => {
-    history = [msg(1, { pluginCards: [{ pluginId: 'p', pluginName: '插件', card: { blocks: [{ type: 'text', text: '卡片内容' }] } }] })];
+  const link = (name: string) => screen.getByRole('link', { name });
+  const card = (blocks: PluginBlock[], extra: Partial<PluginCardRecord> = {}): PluginCardRecord =>
+    ({ pluginId: 'ai-news', pluginName: '每日AI新闻', card: { title: '今日 AI 新闻', blocks }, ...extra });
+  const news = card([{ type: 'card_list', items: [
+    { title: '新模型发布', body: '长任务更稳', meta: '官方博客', link: { url: 'https://example.com/a' } },
+    { title: '怎么评估智能体', body: '有能照着做的清单', meta: '某技术周刊' },
+  ] }]);
+
+  it('插件卡片在文字下方：插件名、每条新闻的标题、理由和来源，最后是「打开插件」', async () => {
+    history = [msg(1, { content: '今天有两条值得看', pluginCards: [news] })];
     await show();
-    expect(screen.getByText('插件')).toBeTruthy();
-    expect(screen.getByText('卡片内容')).toBeTruthy();
+    const order = ['今天有两条值得看', '每日AI新闻', '新模型发布', '长任务更稳', '官方博客', '查看原文', '怎么评估智能体', '有能照着做的清单', '某技术周刊', '打开插件']
+      .map((x) => screen.getByText(x));
+    order.slice(1).forEach((el, i) => expect(order[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    expect(link('查看原文').getAttribute('href')).toBe('https://example.com/a');
+    expect(link('查看原文').getAttribute('target')).toBe('_blank');
+    expect(link('查看原文').getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link('打开插件').getAttribute('href')).toBe('/plugin/ai-news');
+    // 卡片自己的标题不显示，和手机一样；不是每日卡片就没有标签
+    expect(screen.queryByText('今日 AI 新闻')).toBeNull();
+    expect(screen.queryByText('每日卡片')).toBeNull();
+  });
+
+  it('插件卡片只能看：带动作的不是按钮，能点的只有「打开插件」', async () => {
+    history = [msg(1, { pluginCards: [card([
+      { type: 'text', text: '卡片内容' }, { type: 'card_list', items: [{ title: '一条记录', action: { id: 'pick_record' } }] }, { type: 'notice', tone: 'info', text: '提示' },
+    ])] })];
+    await show();
+    for (const text of ['每日AI新闻', '卡片内容', '一条记录', '提示']) expect(screen.getByText(text)).toBeTruthy();
     // 除发送外只有复制
     expect(screen.getAllByRole('button').map((b) => b.textContent).filter((x) => x !== t('copy'))).toEqual([t('send')]);
+    expect(screen.getAllByRole('link').map((a) => a.textContent)).toEqual(['打开插件']);
   });
 
-  it('插件卡片条目同时显示正文和来源', async () => {
-    const card = { blocks: [{ type: 'card_list', items: [{ title: '标题', body: '正文', meta: '来源' }] }] };
-    history = [msg(1, { pluginCards: [{ pluginId: 'p', pluginName: '插件', card }] })];
+  it('插件编号里的特殊字符不会打开别的地址', async () => {
+    history = [msg(1, { pluginCards: [card([], { pluginId: '../a?b' })] })];
+    await show();
+    expect(link('打开插件').getAttribute('href')).toBe('/plugin/..%2Fa%3Fb');
+  });
+
+  it('Scenario 卡片里有图：画出来，图上面的文字能复制；不认识的积木跳过，不留空的复制按钮', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const blocks = [weight, { type: 'text', text: '点"打开插件"看全部' }, { type: 'gauge', value: 3 }] as PluginBlock[];
+    history = [msg(1, { content: '比上个月少了 1.6 公斤', pluginCards: [card(blocks, { pluginId: 'u-abcd1234', pluginName: '体重记录' })] })];
     const { container } = await show();
-    expect(container.querySelector('.card')?.textContent).toContain('正文');
-    expect(container.querySelector('.card')?.textContent).toContain('来源');
+    const box = container.querySelector('.plugincard')!;
+    expect(box.querySelectorAll('svg')).toHaveLength(1);
+    expect(box.textContent).toContain('点"打开插件"看全部');
+    const copies = [...box.querySelectorAll('button')];
+    expect(copies).toHaveLength(2);
+    fireEvent.click(copies[0]);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('62.4 公斤\n12-24，比 11-26 少了 1.6 公斤'));
   });
 
-  // jsdom 不排版：每条消息高 100，流式气泡另按文字长度增高，可视区高 500
+  it('只有卡片、没有文字的消息：气泡里不留空行', async () => {
+    history = [msg(1, { content: '', pluginCards: [news] }), msg(2)];
+    await show();
+    expect(screen.getByText('每日AI新闻').closest('.bubble')!.textContent).toMatch(/^每日AI新闻/);
+  });
+
+  it('每日卡片：带标签和插件名，没有空行，也不能整条复制', async () => {
+    dailyCards = [card([{ type: 'card_list', items: [{ meta: '没有可复制的内容' }] }])];
+    await show();
+    const bubble = (await screen.findByText('每日卡片')).closest('.bubble') as HTMLElement;
+    expect(bubble.textContent).toMatch(/^每日AI新闻每日卡片没有可复制的内容打开插件/);
+    expect(bubble.querySelector('button')).toBeNull();
+  });
+
+  // jsdom 不排版：每条消息高 100，每日卡片高 900，「很长的回答」高 700；流式气泡另按文字长度增高，可视区高 500。
+  // wrap：转屏后文字重新折行，都变成几倍高
+  let view = 500;
+  let wrap = 1;
+  const rows = (box: Element) => [...box.querySelectorAll('.msg')];
+  const tall = (list: Element[]) => list.reduce((sum, m) =>
+    sum + (m.querySelector('.tag.daily') ? 900 : m.textContent!.includes('很长的回答') ? 700 : 100) * wrap, 0);
   beforeEach(() => {
-    const rows = (box: Element) => [...box.querySelectorAll('.msg')];
+    view = 500;
+    wrap = 1;
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
       const tail = rows(this).find((m) => m.textContent?.includes('▌'));
-      return rows(this).length * 100 + (tail?.textContent?.length ?? 0);
+      return tall(rows(this)) + (tail?.textContent?.length ?? 0);
     });
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => view);
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return rows(this.parentElement!).indexOf(this) * 100;
+      const all = rows(this.parentElement!);
+      return tall(all.slice(0, all.indexOf(this)));
     });
   });
   const scrollTo = async (box: HTMLElement, top: number) => {
@@ -204,9 +272,215 @@ describe('聊天界面', () => {
     expect(box.scrollTop).toBe(1000);
   });
 
+  describe('每日卡片比消息区还高', () => {
+    let arrive: () => Promise<void>; // 让取卡片的请求返回
+    const box = () => document.querySelector('.msgs') as HTMLElement; // 离开再回来就是新的一个
+    let rerender: (ui: ReactNode) => void;
+    // 打开主页，有十条记录，卡片还没取到
+    const start = async (cards = [news]) => {
+      history = Array.from({ length: 10 }, (_, i) => msg(i + 1));
+      let release!: () => void;
+      dailyCards = new Promise((r) => { release = () => r(cards); });
+      arrive = () => act(async () => release());
+      rerender = (await show()).rerender;
+    };
+    const say = async (text: string) => { type(text); await act(async () => { fireEvent.click(button()); }); };
+    // 服务端存好问题和回答，再结束这次回复
+    const finish = async (question: string, text: string) => {
+      const now = new Date().toISOString();
+      history = [...history, msg(11, { role: 1, content: question, createdAt: now }), msg(12, { content: text, createdAt: now })];
+      await act(async () => { push({ type: 'text', content: text }); push({ type: 'done' }); end(); });
+    };
+    // 这条消息的顶边离消息区顶边多远：0 到 500 之间就看得到
+    const at = (text: string | RegExp) => (screen.getByText(text).closest('.msg') as HTMLElement).offsetTop - box().scrollTop;
+
+    it('放出来时，上面那条消息还在画面里，卡片露出开头', async () => {
+      await start();
+      await arrive();
+      expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
+    });
+    it('回复结束时放出来：回答还在画面里', async () => {
+      await start();
+      await say('你好');
+      await arrive();
+      await finish('你好', '在的');
+      expect([at('在的'), at('每日卡片')]).toEqual([0, 100]);
+    });
+    it('回复失败时放出来：问题和原因还在画面里，原因在卡片上面', async () => {
+      await start();
+      await say('你好');
+      await arrive();
+      await act(async () => { push({ type: 'error', message: '回复失败了' }); end(); });
+      expect([at('你好'), at('每日卡片')]).toEqual([0, 100]);
+      expect(screen.getByText('回复失败了').compareDocumentPosition(screen.getByText('每日卡片')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    it('回答比消息区还高：停在它的结尾，再往下露出卡片的开头', async () => {
+      await start();
+      await say('你好');
+      await arrive();
+      await finish('你好', '很长的回答');
+      const top = at('每日卡片');
+      expect(top).toBeGreaterThan(300);
+      expect(top).toBeLessThan(450);
+    });
+    it('回复中途断线、回答后来才存好：再回来时，问题、回答、卡片依次排，回答在画面里', async () => {
+      await start();
+      await say('你好');
+      await arrive();
+      await act(async () => end());
+      expect(screen.getByText(t('errorNetwork'))).toBeTruthy();
+      const now = new Date().toISOString();
+      history = [...history, msg(11, { role: 1, content: '你好', createdAt: now }), msg(12, { content: '晚到的回答', createdAt: now })];
+      rerender(page(false));
+      rerender(page());
+      await screen.findByText('晚到的回答');
+      expect([at('你好'), at('晚到的回答'), at('每日卡片')]).toEqual([-100, 0, 100]);
+    });
+    it('用户往上翻着看旧消息：不动', async () => {
+      await start();
+      await scrollTo(box(), 200);
+      await arrive();
+      expect(box().scrollTop).toBe(200);
+    });
+    it('卡片之后又问一句：照常滚到底', async () => {
+      await start();
+      await arrive();
+      await say('哪条最值得看');
+      expect(box().scrollTop).toBe(box().scrollHeight);
+      await finish('哪条最值得看', '第一条');
+      expect(box().scrollTop).toBe(box().scrollHeight);
+    });
+    it('昨天的卡片下面直接来了今天的：露出今天这张的开头', async () => {
+      await start();
+      await arrive();
+      vi.setSystemTime(new Date(2026, 11, 25, 6));
+      rerender(page(false));
+      dailyCards = [card([{ type: 'text', text: '第二天的新闻' }])];
+      rerender(page());
+      await screen.findByText('第二天的新闻');
+      const top = at('第二天的新闻');
+      expect(top).toBeGreaterThan(300);
+      expect(top).toBeLessThan(450);
+    });
+
+    describe('消息区的高度会变', () => {
+      let resized: () => void; // 浏览器通知高度变了。开始观察时先通知一次
+      // 和浏览器一样：滚动位置最多到底，滚过之后通知一次
+      const settle = () => act(async () => {
+        box().scrollTop = Math.min(box().scrollTop, box().scrollHeight - view);
+        fireEvent.scroll(box());
+      });
+      // 滚动的通知在「高度变了」的通知前后都可能来
+      const resize = async (to: number, times = 1) => {
+        view = to;
+        wrap = times;
+        await settle();
+        await act(async () => resized());
+        await settle();
+      };
+      const left = () => box().scrollHeight - box().scrollTop - view; // 离最底下还有多远
+      beforeEach(() => {
+        vi.stubGlobal('ResizeObserver', class {
+          constructor(callback: () => void) { resized = callback; }
+          observe() { queueMicrotask(resized); }
+          disconnect() {}
+        });
+      });
+
+      it('离开再回来，还是露出卡片的开头；变矮也一样', async () => {
+        await start();
+        await arrive();
+        rerender(page(false));
+        rerender(page());
+        await screen.findByText('每日卡片');
+        await settle();
+        await resize(300);
+        expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
+      });
+      it('回答比消息区还高，之后又变矮（比如出现点数不足的横幅）：照样露出卡片的开头', async () => {
+        await start();
+        await say('你好');
+        await arrive();
+        await finish('你好', '很长的回答');
+        await settle();
+        await resize(300);
+        expect(at('每日卡片')).toBeGreaterThan(100);
+        expect(at('每日卡片')).toBeLessThan(250);
+      });
+      it('回来时手机上又聊过：到最新的那条', async () => {
+        await start();
+        await arrive();
+        rerender(page(false));
+        history = [...history, msg(11, { content: '手机上说的', createdAt: new Date().toISOString() })];
+        rerender(page());
+        await settle();
+        await screen.findByText('手机上说的');
+        expect(box().scrollTop).toBe(box().scrollHeight);
+      });
+
+      // 每一步：消息区多高、文字几倍高
+      const changes: [string, [number, number][]][] = [
+        ['变矮再变高', [[440, 1], [500, 1], [300, 1], [800, 1]]],
+        ['转屏再转回来', [[800, 2], [500, 1], [300, 0.5], [500, 1]]],
+      ];
+      it.each(changes)('翻到了卡片最底下，之后%s：一直贴着底', async (_, steps) => {
+        await start();
+        await arrive();
+        await scrollTo(box(), box().scrollHeight - 500);
+        for (const step of steps) {
+          await resize(...step);
+          expect(left()).toBe(0);
+        }
+      });
+      it.each(changes)('停在卡片开头，之后%s：上面那条和卡片的开头一直看得到', async (_, steps) => {
+        await start();
+        await arrive();
+        await settle();
+        for (const step of steps) {
+          await resize(...step);
+          expect([at('m10'), at('每日卡片')]).toEqual([0, 100 * step[1]]);
+        }
+      });
+      it('翻到底又翻回卡片中间，之后变矮再变高：不动', async () => {
+        await start();
+        await arrive();
+        await scrollTo(box(), box().scrollHeight - 500);
+        await scrollTo(box(), 1100);
+        for (const to of [440, 500]) {
+          await resize(to);
+          expect(box().scrollTop).toBe(1100);
+        }
+      });
+      it.each(changes)('没有每日卡片，之后%s：一直贴着底', async (_, steps) => {
+        await start([]);
+        await arrive();
+        await settle();
+        for (const step of steps) {
+          await resize(...step);
+          expect(left()).toBe(0);
+        }
+      });
+      it('卡片原来放得下，变矮后放不下了：露出上面那条和卡片的开头，不是卡片的结尾', async () => {
+        view = 1200;
+        await start();
+        await arrive();
+        await settle();
+        expect(left()).toBe(0);
+        await resize(500);
+        expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
+      });
+      it('卡片放出来的同时，消息区变矮了一点（点数不足的横幅）：照样露出上面那条和卡片的开头', async () => {
+        await start();
+        await settle();
+        await arrive();
+        await resize(460);
+        expect([at('m10'), at('每日卡片')]).toEqual([0, 100]);
+      });
+    });
+  });
+
   it('同一插件两张卡片不报重复 key', async () => {
-    const card = (text: string) => ({ pluginId: 'p', pluginName: '插件', card: { blocks: [{ type: 'text', text }] } });
-    history = [msg(1, { pluginCards: [card('甲'), card('乙')] })];
+    history = [msg(1, { pluginCards: ['甲', '乙'].map((text) => card([{ type: 'text', text }])) })];
     const errors = vi.spyOn(console, 'error');
     await show();
     expect(screen.getByText('乙')).toBeTruthy();

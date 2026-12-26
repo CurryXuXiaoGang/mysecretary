@@ -548,6 +548,9 @@
   "pluginCannotDo": "它碰不到",
   "pluginDailyCardLabel": "每日卡片",
   "pluginOpenPlugin": "打开插件",
+  "pluginChartEmpty": "没记",
+  "pluginChartDone": "做了",
+  "pluginChartNotDone": "没做",
   "linkOpenFailed": "打不开这个链接",
   "pluginConnect": "同意并连接{service}",
   "@pluginConnect": {

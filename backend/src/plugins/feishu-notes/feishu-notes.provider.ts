@@ -1,5 +1,7 @@
+import { Logger } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
+import { cutText } from '../../common/text.util';
 import { t } from '../../i18n/messages';
 import type { Language } from '../../i18n/language';
 import type {
@@ -16,9 +18,13 @@ import type { FeishuClient, FeishuNote } from './feishu.client';
 import type { FeishuNotesTargets } from './feishu-notes.targets';
 import { FeishuNotesConnector } from './feishu-notes.connector';
 import type { FeishuConfig } from './feishu.config';
-import { buildNotConnectedPage, buildNeedsReauthPage, buildHomePage } from './feishu-notes.page';
+import {
+  buildNotConnectedPage, buildNeedsReauthPage, buildNotSavedReauthPage, buildHomePage,
+  buildTableMissingPage, buildUnavailablePage, buildSavedListFailedPage, formatNoteTime, noteCardText,
+} from './feishu-notes.page';
 import {
   FeishuAuthError,
+  FeishuError,
   FeishuTableMissingError,
 } from './feishu.errors';
 import { ReauthRequiredError } from '../plugin-errors';
@@ -65,28 +71,26 @@ function toNoteResults(notes: FeishuNote[]): Array<{
 
 const CHAT_CARD_BODY_MAX = 200;
 
-function toCardItems(notes: FeishuNote[]): Array<{
+function toCardItems(notes: FeishuNote[], ctx: PluginUserContext): Array<{
   title: string; body: string; tags: string[]; meta?: string; copy_text?: string;
 }> {
   return notes.map(n => ({
-    title: n.title,
-    body:  n.content.slice(0, CHAT_CARD_BODY_MAX),
-    tags:  n.tags,
-    ...(n.recordedAt != null ? { meta: n.recordedAt.toISOString() } : {}),
-    ...(n.content.length > CHAT_CARD_BODY_MAX ? { copy_text: n.content.slice(0, PLUGIN_LIMITS.text) } : {}),
+    ...noteCardText(n, CHAT_CARD_BODY_MAX),
+    ...(n.recordedAt != null ? { meta: formatNoteTime(n.recordedAt, ctx.timezone, ctx.language) } : {}),
+    ...(n.content.length > CHAT_CARD_BODY_MAX ? { copy_text: cutText(n.content, PLUGIN_LIMITS.text) } : {}),
   }));
 }
 
 /** 聊天里的笔记列表只列最新几条，多的到插件页看；交给模型的结果不截 */
 const CHAT_LIST_MAX = 3;
 
-function chatListCard(notes: FeishuNote[], language: Language) {
+function chatListCard(notes: FeishuNote[], ctx: PluginUserContext) {
   const more = notes.length - CHAT_LIST_MAX;
   return {
     blocks: [
-      { type: 'card_list' as const, items: toCardItems(notes.slice(0, CHAT_LIST_MAX)) },
+      { type: 'card_list' as const, items: toCardItems(notes.slice(0, CHAT_LIST_MAX), ctx) },
       ...(more > 0
-        ? [{ type: 'text' as const, text: fn('plugin.feishuNotes.moreInPlugin', { count: more }, language) }]
+        ? [{ type: 'text' as const, text: fn('plugin.feishuNotes.moreInPlugin', { count: more }, ctx.language) }]
         : []),
     ],
   };
@@ -95,6 +99,8 @@ function chatListCard(notes: FeishuNote[], language: Language) {
 // ── provider ──────────────────────────────────────────────────────────────
 
 export class FeishuNotesProvider implements PluginProvider {
+  private readonly logger = new Logger(FeishuNotesProvider.name);
+
   readonly manifest: PluginManifest = {
     id:   'feishu-notes',
     name: { zh: '飞书笔记', en: 'Feishu Notes' },
@@ -177,7 +183,7 @@ export class FeishuNotesProvider implements PluginProvider {
           }
 
           const noteArgs = {
-            title:      withTestPrefix(title ?? content.slice(0, 20), ctx.isTestAccount),
+            title:      withTestPrefix(title ?? cutText(content, 20), ctx.isTestAccount),
             content,
             tags,
             recordedAt: ctx.now,
@@ -188,18 +194,17 @@ export class FeishuNotesProvider implements PluginProvider {
           try {
             const { target, rebuilt } = await this.writeNote(accessToken, ctx.userId, noteArgs);
             const effectiveTitle = noteArgs.title;
+            const cardText = noteCardText(noteArgs, 100);
             const card = {
-              title:  effectiveTitle.slice(0, 80),
+              title:  cardText.title,
               blocks: [
                 {
                   type:  'card_list' as const,
                   items: [
                     {
-                      title: effectiveTitle,
-                      body:  content.slice(0, 100),
+                      ...cardText,
                       // 笔记比卡片显示的长时带上全文供复制；add_note 收的笔记本来就 ≤ 2000 字
                       ...(content.length > 100 ? { copy_text: content } : {}),
-                      tags,
                       link:  {
                         url:   target.tableUrl,
                         label: fn('plugin.feishuNotes.openInFeishu', undefined, lang),
@@ -263,7 +268,7 @@ export class FeishuNotesProvider implements PluginProvider {
             }
             return {
               result: { notes: toNoteResults(notes) },
-              card:   chatListCard(notes, lang),
+              card:   chatListCard(notes, ctx),
             };
           } catch (err) {
             if (err instanceof FeishuAuthError) {
@@ -326,7 +331,7 @@ export class FeishuNotesProvider implements PluginProvider {
             }
             return {
               result: { notes: toNoteResults(notes) },
-              card:   chatListCard(notes, lang),
+              card:   chatListCard(notes, ctx),
             };
           } catch (err) {
             if (err instanceof FeishuAuthError) {
@@ -413,35 +418,13 @@ export class FeishuNotesProvider implements PluginProvider {
       const notes = await this.client.recentNotes(token, target, 30);
       return buildHomePage(ctx, notes, target.tableUrl);
     } catch (err) {
-      const pageTitle = t('plugin.feishuNotes.title', undefined, ctx.language);
-      const inputBlock = {
-        type: 'input' as const,
-        placeholder: t('plugin.feishuNotes.inputPlaceholder', undefined, ctx.language),
-        multiline: true,
-        submitLabel: t('plugin.feishuNotes.submitLabel', undefined, ctx.language),
-        action: { id: 'add_note' },
-      };
       if (err instanceof FeishuAuthError) {
         await ctx.account?.access.invalidate();
         return buildNeedsReauthPage(ctx.language);
       }
-      if (err instanceof FeishuTableMissingError) {
-        return {
-          title: pageTitle,
-          blocks: [
-            inputBlock,
-            { type: 'notice', tone: 'warning', text: t('plugin.feishuNotes.tableMissing', undefined, ctx.language) },
-          ],
-        };
-      }
+      if (err instanceof FeishuTableMissingError) return buildTableMissingPage(ctx.language);
       // FeishuRateLimitError, FeishuUnavailableError, other
-      return {
-        title: pageTitle,
-        blocks: [
-          inputBlock,
-          { type: 'notice', tone: 'warning', text: t('plugin.feishuNotes.unavailable', undefined, ctx.language) },
-        ],
-      };
+      return buildUnavailablePage(ctx.language);
     }
   }
 
@@ -449,20 +432,21 @@ export class FeishuNotesProvider implements PluginProvider {
     if (req.action !== 'add_note') return {};
     const content = req.text ?? '';
 
-    // 缺失 account → 返回需要重连页（和 getPage 一致）
-    if (!ctx.account) return { page: buildNeedsReauthPage(ctx.language) };
+    // 授权失效（含缺失 account）→ 返回需要重连页，带上这条没存上的全文
+    const notSaved = () => ({ page: buildNotSavedReauthPage(content, ctx.language) });
+    if (!ctx.account) return notSaved();
     const access = ctx.account.access;
 
     let token: string;
     try {
       token = await access.token();
     } catch (err) {
-      if (err instanceof ReauthRequiredError) return { page: buildNeedsReauthPage(ctx.language) };
+      if (err instanceof ReauthRequiredError) return notSaved();
       throw err;
     }
 
     const noteArgs = {
-      title: withTestPrefix(content.slice(0, 20), ctx.isTestAccount),
+      title: withTestPrefix(cutText(content, 20), ctx.isTestAccount),
       content,
       tags: [] as string[],
       recordedAt: ctx.now,
@@ -481,7 +465,7 @@ export class FeishuNotesProvider implements PluginProvider {
     } catch (err) {
       if (err instanceof FeishuAuthError) {
         await access.invalidate();
-        return { page: buildNeedsReauthPage(ctx.language) };
+        return notSaved();
       }
       return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
     }
@@ -492,9 +476,12 @@ export class FeishuNotesProvider implements PluginProvider {
         page: buildHomePage(ctx, freshNotes, actualTarget.tableUrl),
         toast,
       };
-    } catch {
-      // Note was already saved; return the success toast without a refreshed page
-      return { toast };
+    } catch (err) {
+      // 飞书错误类的说明是固定文字；JSON 解析错误的说明会引用一小段原文，可能就是笔记内容，只写名字
+      const reason = err instanceof FeishuError ? `${err.name}: ${err.message}` : (err as Error).name;
+      this.logger.warn(`笔记已存，取最近笔记失败：${reason}`);
+      // 两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
+      return { page: buildSavedListFailedPage(ctx.language), toast };
     }
   }
 

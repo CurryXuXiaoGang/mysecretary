@@ -170,6 +170,27 @@ describe('切换和切回', () => {
     expect(banner()).toBeNull();
     expect(screen.getByText('我的记录')).toBeTruthy();
   });
+  it('去了第三方的授权页，期间在别处切到测试账户，按后退回来：显示测试账户的主页，没有原来账户的内容', async () => {
+    signIn();
+    await openChat();
+    expect(screen.getByText('我的记录')).toBeTruthy();
+    testMode.enter();
+    await act(async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }); // 没有 storage 通知
+    await flush();
+    expect(path()).toBe('/');
+    expect(banner()).toBeTruthy();
+    expect(screen.getByText('测试记录')).toBeTruthy();
+    expect(screen.queryByText('我的记录')).toBeNull();
+  });
+  it('别处已经切回、本页还没收到通知时点横条：不退出自己的账户', async () => {
+    inTest();
+    await open('/');
+    testMode.leave();
+    await click(bannerBack());
+    expect(testMode.on()).toBe(false);
+    expect(calls('/api/auth/logout', 'POST')).toHaveLength(0);
+    expect(banner()).toBeNull();
+  });
 });
 
 describe('测试模式的界面', () => {

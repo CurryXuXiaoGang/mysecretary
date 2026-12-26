@@ -1247,6 +1247,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginOpenPlugin => 'Open plugin';
 
   @override
+  String get pluginChartEmpty => 'Nothing saved';
+
+  @override
+  String get pluginChartDone => 'Done';
+
+  @override
+  String get pluginChartNotDone => 'Not done';
+
+  @override
   String get linkOpenFailed => 'Couldn\'t open this link';
 
   @override

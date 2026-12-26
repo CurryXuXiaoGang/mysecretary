@@ -1,0 +1,99 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { useLoad } from '../calendar/useLoad';
+import { Dialog } from '../Dialog';
+import { t } from '../i18n';
+import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
+import { PluginSummary } from '../plugins/types';
+import { useAction } from '../plugins/useAction';
+import { useConnectResult } from '../plugins/useConnectResult';
+import { PageHeader } from './PageHeader';
+
+export function Plugins() {
+  const { data, error, reload } = useLoad<PluginSummary[]>('/plugins');
+  const [connect] = useConnectResult();
+  // from：从哪个入口进来的，返回去那里。不用上一页：上一页可能是详情，也可能是第三方的授权页
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState<PluginSummary | null>(null); // 点开的那个读不出来的插件
+  const [target, setTarget] = useState(''); // 最近一次删的是哪个，失败原因显示在它那一行
+  const { busy, error: failure, run, mine } = useAction();
+  // 可能刚在手机上装过
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible' && mine()) void reload(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [mine, reload]);
+
+  // 失败也重取：可能已经在手机上删掉了
+  const remove = (id: string) => run(async (live) => {
+    setAsking(null);
+    setTarget(id);
+    await api(`/plugins/mine/${encodeURIComponent(id)}`, 'DELETE');
+    if (live()) await reload();
+  }, reload);
+  const chevron = <span className="weak" aria-hidden>›</span>;
+  const row = (p: PluginSummary) => {
+    const detail = `/plugins/${encodeURIComponent(p.id)}`;
+    const body = (
+      <>
+        <PluginIcon icon={p.icon} />
+        <span className="grow">
+          <b>{p.name}</b>
+          <PluginTags plugin={p} />
+          {p.needsAccount && !p.installed && <span className="tag">{t('pluginNeedsAccount')}</span>}
+          <span className="intro">{p.intro}</span>
+          {p.needsAccount && p.installed && <PluginStatus plugin={p} />}
+        </span>
+      </>
+    );
+    if (p.needsFix) {
+      // 内容读不出来，它的详情和页面都打不开
+      return (
+        <li key={p.id}>
+          <button className="open" onClick={() => setAsking(p)}>{body}{chevron}</button>
+          {p.id === target && failure && <p className="error" role="alert">{failure}</p>}
+        </li>
+      );
+    }
+    if (!p.installed) return <li key={p.id}><Link className="open" to={detail} state={state}>{body}{chevron}</Link></li>;
+    return (
+      <li key={p.id}>
+        <Link className="open" to={`/plugin/${encodeURIComponent(p.id)}`} state={state}>{body}</Link>
+        <Link className="manage" to={detail} state={state} aria-label={`${t('pluginManage')} ${p.name}`}>{t('pluginManage')}</Link>
+      </li>
+    );
+  };
+  const group = (title: string, items: PluginSummary[]) => (
+    <section aria-label={title}>
+      <h3>{title}</h3>
+      {items.length ? <ul className="card group list">{items.map(row)}</ul> : <p className="weak">{t('pluginsEmpty')}</p>}
+    </section>
+  );
+  const rest = data?.filter((p) => !p.installed) ?? [];
+
+  return (
+    <div className="page">
+      <PageHeader title={t('pluginsTitle')} onBack={() => navigate(state?.from ?? '/')} />
+      <div className="plugins">
+        {/* 这里不知道是哪家服务，说不出更具体的原因 */}
+        {connect !== null && <p className="error" role="alert">{t(connect === 'linkExpired' ? 'connectExpired' : 'errorGeneric')}</p>}
+        {error && <p className="error">{error} <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button></p>}
+        {!data && !error && <p className="weak">{t('loading')}</p>}
+        {data && group(t('pluginsInstalled'), data.filter((p) => p.installed))}
+        {rest.length > 0 && group(t('pluginsNotInstalled'), rest)}
+      </div>
+      {asking && (
+        <Dialog title={asking.name} onClose={() => setAsking(null)}>
+          <p>{t('pluginNeedsFixHint')}</p>
+          <p className="weak">{t('pluginDeleteConfirm')}</p>
+          <div className="actions">
+            <button onClick={() => setAsking(null)} autoFocus>{t('cancel')}</button>
+            <button className="error" disabled={busy} onClick={() => void remove(asking.id)}>{t('remove')}</button>
+          </div>
+        </Dialog>
+      )}
+    </div>
+  );
+}

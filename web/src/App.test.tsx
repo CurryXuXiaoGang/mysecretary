@@ -14,7 +14,7 @@ function server() {
     if (url === `${LOGIN}/auth/refresh`) return json({}, 401);
     if (cookie.user === null) return json({}, 401);
     if (url === '/api/users/me') {
-      return json({ id: subOf(init), language: 'zh', needsOnboarding, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      return json({ id: subOf(init), language: 'zh', needsOnboarding, isTestAccount: subOf(init) === 't1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     }
     return json({});
   });
@@ -79,5 +79,38 @@ describe('App', () => {
     signIn('u2');
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/users/me').length).toBeGreaterThanOrEqual(3));
+  });
+  describe('按后退回来，浏览器原样恢复了页面', () => {
+    const restored = async (persisted = true) => {
+      await act(async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })); });
+      await act(async () => {});
+    };
+    const loads = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/users/me').length;
+    beforeEach(async () => {
+      signIn();
+      open('/task/123');
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tasks/123', expect.anything()));
+      await act(async () => {});
+    });
+
+    it('离开期间在登录页换了账户：换成那个账户的主页', async () => {
+      signIn('u2');
+      await restored();
+      await waitFor(() => expect(path()).toBe('/'));
+    });
+    it('账户没变：停在原处', async () => {
+      await restored();
+      expect(path()).toBe('/task/123');
+    });
+    it('离开期间退出了：去登录页', async () => {
+      cookie.user = null;
+      await restored();
+      await waitFor(() => expect(gone).toHaveLength(1));
+    });
+    it('正常加载不是恢复，不核对', async () => {
+      const before = loads();
+      await restored(false);
+      expect(loads()).toBe(before);
+    });
   });
 });

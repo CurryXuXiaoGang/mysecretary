@@ -11,6 +11,9 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { PluginDetail } from './pages/PluginDetail';
+import { PluginPage } from './pages/PluginPage';
+import { Plugins } from './pages/Plugins';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -22,6 +25,7 @@ export function App() {
   const version = useRef(0); // 资料每变一次加一：之前发出的读取作废
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const switching = useRef(false);
+  const testing = useRef(false); // 当前页面显示的是不是测试账户
   const session = useRef(0); // 换账户加一：上一个账户排队中的保存作废
   // 清空测试数据后整页重建；flash 是该显示「已清空」的那个地址
   const [data, setData] = useState<{ v: number; flash?: string }>({ v: 0 });
@@ -64,6 +68,7 @@ export function App() {
   const signedIn = useCallback(async (u: User) => {
     await afterSignIn(u);
     userId.current = u.id;
+    testing.current = u.isTestAccount;
     setUser(u);
   }, []);
   const restore = useCallback(() => {
@@ -121,15 +126,27 @@ export function App() {
 
   // 别的标签页切换了测试账户、清空了测试数据
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
-      if (e.key !== null && e.key !== 'testMode') return;
+    const sync = () => {
       if (userId.current !== null) navigate('/'); // 原账号的任务详情等地址对新账号没有意义
       reload();
     };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
+      if (e.key === null || e.key === 'testMode') sync();
+    };
+    // 浏览器原样恢复的页面（从第三方的授权页按后退回来），离开期间的通知不一定还会来：自己核对一次
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted || userId.current === null) return;
+      if (testMode.on() !== testing.current) sync();
+      else void refreshUser();
+    };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, [navigate, reload, reloadData]);
+    window.addEventListener('pageshow', onShow);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('pageshow', onShow);
+    };
+  }, [navigate, reload, reloadData, refreshUser]);
 
   const signOut = () => void logout().then(signedOut);
 
@@ -181,6 +198,9 @@ export function App() {
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/plugins" element={<Plugins />} />
+        <Route path="/plugins/:id" element={<PluginDetail />} />
+        <Route path="/plugin/:id" element={<PluginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>)}
     </ChatProvider>

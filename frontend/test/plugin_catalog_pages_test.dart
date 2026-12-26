@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -477,6 +478,28 @@ void main() {
   // ─── Task 8.5 — 详情页导航（编辑返回 + 删除退栈）────────────────────────────
 
   group('详情页导航', () {
+    /// 停在详情页，编辑页一打开就保存成功、返回
+    GoRouter editRouter() => GoRouter(
+          initialLocation: '/plugins/ai-news',
+          routes: [
+            GoRoute(
+              path: '/plugins/:id',
+              builder: (_, state) => PluginDetailPage(pluginId: state.pathParameters['id']!),
+              routes: [
+                GoRoute(
+                  path: 'edit',
+                  builder: (_, __) => Builder(builder: (ctx) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (ctx.mounted && ctx.canPop()) ctx.pop(true);
+                    });
+                    return const SizedBox();
+                  }),
+                ),
+              ],
+            ),
+          ],
+        );
+
     testWidgets('编辑页返回 true 后重新取了一次详情', (tester) async {
       final http = FakeHttp();
       ApiService().init(httpClientAdapter: http);
@@ -486,28 +509,6 @@ void main() {
         makePluginSummary(id: 'ai-news', installed: true, mine: true),
       ]);
 
-      final router = GoRouter(
-        initialLocation: '/plugins/ai-news',
-        routes: [
-          GoRoute(
-            path: '/plugins/:id',
-            builder: (_, state) =>
-                PluginDetailPage(pluginId: state.pathParameters['id']!),
-            routes: [
-              GoRoute(
-                path: 'edit',
-                builder: (_, __) => Builder(builder: (ctx) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (ctx.mounted && ctx.canPop()) ctx.pop(true);
-                  });
-                  return const SizedBox();
-                }),
-              ),
-            ],
-          ),
-        ],
-      );
-
       await tester.pumpWidget(ProviderScope(
         overrides: [
           pluginsProvider.overrideWith((_) => fake),
@@ -515,7 +516,7 @@ void main() {
             (_) async => BuilderInfo(canCreate: true, colors: [], limits: {}),
           ),
         ],
-        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: editRouter()),
       ));
       await tester.pumpAndSettle();
 
@@ -529,6 +530,43 @@ void main() {
       );
       expect(detailGets.length, 2,
           reason: '编辑页返回 true 后应重新 load 详情');
+    });
+
+    testWidgets('保存后又取的详情来得晚，这时已经卸载了：还是「安装」，不变回「打开」「卸载」', (tester) async {
+      var installed = true;
+      Completer<void>? slowDetail;
+      // 服务端收到请求时就按那时的情况答好了；送到可能很晚
+      final http = FakeHttp()
+        ..beforeFetch = (o) {
+          if (o.method == 'DELETE') installed = false;
+          final row = makeDetailJson(installed: installed, mine: true);
+          o.extra['answer'] = o.path == '/plugins' ? [row] : row;
+          return '${o.method} ${o.path}' == 'GET /plugins/ai-news' ? slowDetail?.future ?? Future<void>.value() : Future<void>.value();
+        }
+        ..bodyOf = (o) => o.extra['answer'] as Object;
+      ApiService().init(httpClientAdapter: http);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          testLanguageOverride,
+          pluginBuilderInfoProvider.overrideWith((_) async => const BuilderInfo(canCreate: true, colors: [], limits: {})),
+        ],
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: editRouter()),
+      ));
+      await tester.pumpAndSettle();
+
+      final slow = slowDetail = Completer<void>();
+      await tester.tap(find.text('编辑'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('卸载')); // 确认
+      await tester.pumpAndSettle();
+      expect(find.text('安装'), findsOneWidget);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('安装'), findsOneWidget);
+      expect(find.text('打开'), findsNothing);
     });
 
     testWidgets('删除成功后退回上一页（栈里上一页还在），不是 go', (tester) async {

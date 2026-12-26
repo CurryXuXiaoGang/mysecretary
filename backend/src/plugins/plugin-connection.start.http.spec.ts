@@ -134,6 +134,43 @@ describe.skipIf(!ds)('POST /api/plugins/:id/connection/start', () => {
     expect(rows[0].is_recent).toBe(true);
   });
 
+  // ── 网页发起：标识带前缀，回调据此跳回网页 ─────────────────────────────
+
+  async function startWith(send: (r: request.Test) => request.Test): Promise<{ status: number; state: string | null }> {
+    await request(ctx.baseUrl).post('/api/plugins/account-plugin/installation').set(auth(userA));
+    const res = await send(request(ctx.baseUrl).post('/api/plugins/account-plugin/connection/start').set(auth(userA)));
+    const url = res.body.authorizeUrl as string | undefined;
+    return { status: res.status, state: url ? new URL(url).searchParams.get('state') : null };
+  }
+
+  it("client: 'web' → 标识是 w. 加原来那 43 个字符，整串存进数据库", async () => {
+    const { status, state } = await startWith((r) => r.send({ client: 'web' }));
+
+    expect(status).toBe(200);
+    expect(state).toMatch(/^w\.[A-Za-z0-9_-]{43}$/);
+    const rows = await ds!.query(
+      'SELECT 1 FROM plugin_oauth_states WHERE user_id = $1::bigint AND state = $2',
+      [userA, state],
+    );
+    expect(rows).toHaveLength(1);
+  });
+
+  it.each<[string, (r: request.Test) => request.Test]>([
+    ['没有请求体', (r) => r],
+    ['声明了 JSON 但没有内容（手机 App 就是这样发的）', (r) => r.set('Content-Type', 'application/json')],
+    ['空对象', (r) => r.send({})],
+    ['client 是别的字', (r) => r.send({ client: 'app' })],
+    ['client 大小写不对', (r) => r.send({ client: 'WEB' })],
+    ['client 是 null', (r) => r.send({ client: null })],
+    ['client 是数组', (r) => r.send({ client: ['web'] })],
+    ['client 是对象', (r) => r.send({ client: { web: true } })],
+    ['请求体是数组', (r) => r.send(['web'])],
+  ])('%s → 当作手机发起：200，标识不带前缀', async (_name, send) => {
+    const { status, state } = await startWith(send);
+    expect(status).toBe(200);
+    expect(state).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
   it('ai-news（无 account）→ 404', async () => {
     // ai-news is available but has no account connector; start should return 404
     const res = await request(ctx.baseUrl)

@@ -11,7 +11,7 @@ import {
 // 合格的通用 action（非 app: 开头）
 const action = { id: 'do_something' };
 
-describe('validatePage – 八种积木合格样例', () => {
+describe('validatePage – 各种积木合格样例', () => {
   it('section 积木通过，多余字段被去掉', () => {
     const result = validatePage({
       title: '首页',
@@ -262,7 +262,7 @@ describe('validatePage – 被拒绝的情况', () => {
 });
 
 describe('validateChatCard', () => {
-  it('允许 text、card_list、notice 三种积木', () => {
+  it('允许 text、card_list、notice 这几种积木', () => {
     const result = validateChatCard({
       title: '今日新闻',
       blocks: [
@@ -423,5 +423,95 @@ describe('能复制的文字', () => {
 
   it('标记不是真假值：不合格', () => {
     expect(() => validateChatCard({ blocks: [{ ...copyable, copyable: 'yes' }] })).toThrow(PluginOutputError);
+  });
+});
+
+describe('图', () => {
+  const line = {
+    type: 'chart', kind: 'line', title: '体重', value: '62.4', suffix: '公斤', unit: '公斤', note: '12-24，比 11-26 少了 1.6 公斤',
+    from: '2026-11-26', to: '2026-12-25', ticks: [62, 63, 64],
+    points: [{ day: '2026-11-26', value: 64 }, { day: '2026-12-24', value: 62.4 }],
+  };
+  const bar = {
+    type: 'chart', kind: 'bar', value: '4', suffix: '杯一天', unit: '杯', note: '最近 14 天一共 8 杯，记了 2 天',
+    from: '2026-12-12', to: '2026-12-25', ticks: [0, 2, 4, 6], points: [{ day: '2026-12-23', value: 5 }, { day: '2026-12-25', value: 3 }],
+  };
+  const month = {
+    type: 'chart', kind: 'month', value: '3', suffix: '天连续', from: '2026-11-23', to: '2026-12-25',
+    points: [{ day: '2026-12-22', value: 1 }, { day: '2026-12-23', value: 0 }],
+  };
+  const pageOf = (chart: object) => validatePage({ title: '页', blocks: [chart] }).blocks[0];
+  const cardOf = (chart: object) => validateChatCard({ blocks: [chart] }).blocks[0];
+
+  it.each([['折线', line], ['柱子', bar], ['格子', month]])('%s：插件页和聊天卡片都原样通过，多余的字段去掉', (_, chart) => {
+    const extra = { ...chart, color: 'red', points: chart.points.map(p => ({ ...p, note: '多余' })) };
+    expect(pageOf(extra)).toEqual(chart);
+    expect(cardOf(extra)).toEqual(chart);
+  });
+
+  it('只有一个点、一个数都没有、起止是同一天也合格', () => {
+    expect(() => pageOf({ ...line, points: [line.points[1]] })).not.toThrow();
+    expect(() => pageOf({ ...line, points: [] })).not.toThrow();
+    expect(() => pageOf({ ...month, from: '2026-12-25', to: '2026-12-25', points: [] })).not.toThrow();
+    expect(() => pageOf({ ...month, from: '2028-02-29', to: '2028-02-29', points: [] })).not.toThrow();
+  });
+
+  it('Scenario 图里的日期不对：有一天在起止日期外面，整份不合格', () => {
+    const bad = { ...bar, points: [...bar.points, { day: '2026-12-30', value: 2 }] };
+    expect(() => pageOf(bad)).toThrow(PluginOutputError);
+    expect(() => pageOf(bad)).toThrow('图里的日期不在起止日期之间');
+  });
+
+  // 每一例只违反一条规则，后面是报出来的原因：那条检查没了就会漏过去，不会被别的规则顶上
+  it.each([
+    ['日期没有从早到晚', { ...line, points: [...line.points].reverse() }, '从早到晚'],
+    ['同一天有两个数', { ...line, points: [line.points[0], line.points[0]] }, '从早到晚'],
+    ['有一天比第一天还早', { ...bar, points: [{ day: '2026-12-11', value: 2 }, ...bar.points] }, '起止日期之间'],
+    ['日期不存在', { ...line, points: [{ day: '2026-11-31', value: 62 }] }, 'YYYY-MM-DD'],
+    ['这一年没有 2 月 29 日', { ...line, from: '2026-02-29', to: '2026-03-01', points: [] }, 'YYYY-MM-DD'],
+    ['日期写法不对', { ...line, from: '2026-12-6', points: [] }, 'YYYY-MM-DD'],
+    ['日期后面带着时间', { ...line, to: '2026-12-25T00:00:00Z', points: [] }, 'YYYY-MM-DD'],
+    ['开始比结束还晚', { ...line, from: '2026-12-26', points: [] }, '1 到 62 天'],
+    ['超过 62 天', { ...line, from: '2026-10-24', points: [] }, '1 到 62 天'],
+    ['折线没有刻度', { ...line, ticks: undefined }, '要有刻度'],
+    ['柱子没有刻度', { ...bar, ticks: undefined }, '要有刻度'],
+    ['刻度只有一个', { ...line, ticks: [64], points: [line.points[0]] }, '>=2 items'],
+    ['刻度超过 6 个', { ...line, ticks: [59, 60, 61, 62, 63, 64, 65] }, '<=6 items'],
+    ['刻度不是从小到大', { ...line, ticks: [62, 64, 63, 65] }, '从小到大'],
+    ['刻度有重复的', { ...line, ticks: [62, 63, 63, 64] }, '从小到大'],
+    ['有个数比最小的刻度还小', { ...line, ticks: [63, 64] }, '包住'],
+    ['有个数比最大的刻度还大', { ...line, ticks: [62, 63] }, '包住'],
+    ['格子带了刻度', { ...month, ticks: [0, 1] }, '格子没有刻度'],
+    ['格子里的数不是 0 或 1', { ...month, points: [{ day: '2026-12-22', value: 0.5 }] }, '0 或 1'],
+    ['数不是有限的数', { ...line, points: [{ day: '2026-12-24', value: NaN }] }, 'expected number'],
+    ['名字太长', { ...line, title: '长'.repeat(81) }, '<=80 characters'],
+    ['大字太长', { ...line, value: '1'.repeat(25) }, '<=24 characters'],
+    ['小字太长', { ...line, suffix: '长'.repeat(25) }, '<=24 characters'],
+    ['单位太长', { ...line, unit: '长'.repeat(25) }, '<=24 characters'],
+    ['说明太长', { ...line, note: '长'.repeat(121) }, '<=120 characters'],
+    ['不认识的画法', { ...line, kind: 'pie' }, 'expected one of'],
+  ])('%s：不合格', (_, chart, reason) => {
+    for (const check of [pageOf, cardOf]) {
+      expect(() => check(chart)).toThrow(PluginOutputError);
+      expect(() => check(chart)).toThrow(reason);
+    }
+  });
+
+  it('正好 62 天、6 个刻度合格', () => {
+    expect(() => pageOf({ ...line, from: '2026-10-25', ticks: [60, 61, 62, 63, 64, 65] })).not.toThrow();
+  });
+
+  it('插件页一共九种积木，聊天卡片只有文字、卡片列表、提示条和图四种', () => {
+    const samples: Record<string, object> = {
+      section: { type: 'section', title: '标题' }, text: { type: 'text', text: '文字' }, card_list: { type: 'card_list', items: [] },
+      buttons: { type: 'buttons', buttons: [{ label: '好', style: 'primary', action: { id: 'ok' } }] },
+      search: { type: 'search', placeholder: '搜', action: { id: 's' } },
+      input: { type: 'input', placeholder: '写', multiline: false, submitLabel: '好', action: { id: 'i' } },
+      empty: { type: 'empty', title: '空' }, notice: { type: 'notice', tone: 'info', text: '提示' }, chart: line,
+    };
+    const passes = (check: (block: object) => unknown) => Object.keys(samples).filter(k => { try { check(samples[k]); return true; } catch { return false; } });
+    expect(passes(pageOf)).toEqual(Object.keys(samples));
+    expect(Object.keys(samples)).toHaveLength(9);
+    expect(passes(cardOf)).toEqual(['text', 'card_list', 'notice', 'chart']);
   });
 });

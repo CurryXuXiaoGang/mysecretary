@@ -4,10 +4,12 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_block_view.dart';
+import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chat_card_view.dart';
 import 'package:mysecretary/services/link_opener.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:mysecretary/widgets/copy_actions.dart';
+import 'support/chart_fixtures.dart';
 import 'support/clipboard_mock.dart';
 import 'support/l10n_host.dart';
 
@@ -214,6 +216,19 @@ void main() {
       expect(captured.single.action.id, 'search');
       expect(captured.single.text, '人工智能');
     });
+
+    testWidgets('空着也能提交，用来清除搜索', (tester) async {
+      await pumpBlocks(tester, const [
+        SearchBlock(placeholder: '搜索', value: '人工智能', action: PluginAction(id: 'search')),
+      ]);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+
+      expect(captured.map((c) => c.text), [null, null]);
+    });
   });
 
   group('输入框 (InputBlock)', () {
@@ -231,6 +246,7 @@ void main() {
       ]);
 
       await tester.enterText(find.byType(TextField), '你好');
+      await tester.pump();
       await tester.tap(find.text('发送'));
       await tester.pump();
 
@@ -239,14 +255,67 @@ void main() {
     });
 
     testWidgets('busy=true 时提交按钮不触发动作', (tester) async {
-      await pumpBlocks(tester, [
+      const blocks = [
         InputBlock(placeholder: '', multiline: false, submitLabel: '发送', action: PluginAction(id: 'send')),
-      ], busy: true);
+      ];
+      await pumpBlocks(tester, blocks);
+      await tester.enterText(find.byType(TextField), '你好');
+      await pumpBlocks(tester, blocks, busy: true);
 
       await tester.tap(find.text('发送'), warnIfMissed: false);
       await tester.pump();
 
       expect(captured, isEmpty);
+    });
+
+    testWidgets('Scenario 空着点：没写字、只有空格和换行时提交按钮不可用，写了字才可用', (tester) async {
+      await pumpBlocks(tester, const [
+        InputBlock(placeholder: '写一条笔记', multiline: true, submitLabel: '记下', action: PluginAction(id: 'add_note')),
+      ]);
+      bool canSubmit() => tester.widget<FilledButton>(find.byType(FilledButton)).onPressed != null;
+      Future<void> write(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.pump();
+      }
+
+      expect(canSubmit(), isFalse);
+      // 最后一个是中文输入法打出来的全角空格
+      for (final blank in ['  ', '\n\n', '\u3000']) {
+        await write(blank);
+        expect(canSubmit(), isFalse, reason: '只有 ${blank.runes}');
+        await tester.tap(find.text('记下'), warnIfMissed: false);
+      }
+      expect(captured, isEmpty);
+
+      await write('买牛奶');
+      expect(canSubmit(), isTrue);
+      await write('');
+      expect(canSubmit(), isFalse);
+    });
+
+    testWidgets('单行输入框里只有空格，按回车也不提交；写了字按回车才提交', (tester) async {
+      await pumpBlocks(tester, const [
+        InputBlock(placeholder: '', multiline: false, submitLabel: '发送', action: PluginAction(id: 'send')),
+      ]);
+      await tester.enterText(find.byType(TextField), '  ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(captured, isEmpty);
+
+      await tester.enterText(find.byType(TextField), '你好');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(captured.single.text, '你好');
+    });
+
+    testWidgets('提交的是原文，首尾的空格和换行不去掉', (tester) async {
+      await pumpBlocks(tester, const [
+        InputBlock(placeholder: '', multiline: true, submitLabel: '记下', action: PluginAction(id: 'add_note')),
+      ]);
+      await tester.enterText(find.byType(TextField), '  买牛奶\n还书\n');
+      await tester.pump();
+      await tester.tap(find.text('记下'));
+      expect(captured.single.text, '  买牛奶\n还书\n');
     });
   });
 
@@ -269,6 +338,32 @@ void main() {
     testWidgets('warning 提示条显示文字', (tester) async {
       await pumpBlocks(tester, [NoticeBlock(warning: true, text: '警告内容')]);
       expect(find.text('警告内容'), findsOneWidget);
+    });
+  });
+
+  group('图 (ChartBlock)', () {
+    testWidgets('图在上、记录在下，左右和记录对齐；点图上的一天不触发记录的动作', (tester) async {
+      await pumpBlocks(tester, [
+        chartOf(waterJson),
+        const CardListBlock(items: [PluginCard(title: '杯数 3杯', meta: '2026-12-25', action: PluginAction(id: 'pick_record'))]),
+      ]);
+      final chart = tester.getRect(find.byType(PluginChartView));
+      final record = tester.getRect(find.byWidgetPredicate((w) => w is CopyOnLongPress && w.text == '杯数 3杯'));
+      expect(chart.bottom, lessThan(record.top));
+      expect([chart.left, chart.right], [record.left, record.right]);
+      await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('chart-plot'))));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('chart-tip')), findsOneWidget);
+      expect(captured, isEmpty);
+    });
+
+    testWidgets('Scenario 不认识的图：不显示它，下面的记录照常显示', (tester) async {
+      await pumpBlocks(tester, [
+        PluginBlock.fromJson({'type': 'chart', 'kind': 'radar', 'value': '3', 'from': '2026-12-25', 'to': '2026-12-25', 'points': []}),
+        const CardListBlock(items: [PluginCard(title: '杯数 3杯')]),
+      ]);
+      expect(find.byType(PluginChartView), findsNothing);
+      expect(find.text('杯数 3杯'), findsOneWidget);
     });
   });
 

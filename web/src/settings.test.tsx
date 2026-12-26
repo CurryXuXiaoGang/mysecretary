@@ -77,14 +77,14 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('设置页', () => {
-  it('点昵称进设置，返回回主页；显示余额和说明，没有语音、插件、日历权限', async () => {
+  it('点昵称进设置，返回回主页；显示余额和说明，没有语音、日历权限', async () => {
     signIn();
     await open('/');
     await click(screen.getByRole('link', { name: '阿明' }));
     expect(path()).toBe('/settings');
     expect(screen.getByText('128 点')).toBeTruthy();
     expect(screen.getByText('充值请用手机 App')).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/语音|插件|日历权限/);
+    expect(document.body.textContent).not.toMatch(/语音|日历权限/);
     expect(screen.getByRole('link', { name: '用户协议' }).getAttribute('href')).toBe('https://curryxu.com/legal/terms');
     expect(screen.getByRole('link', { name: '隐私政策' }).getAttribute('href')).toBe('https://curryxu.com/legal/privacy');
     await click(screen.getByRole('link', { name: '返回' }));
