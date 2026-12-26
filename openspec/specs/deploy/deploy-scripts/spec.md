@@ -20,17 +20,17 @@ THEN 脚本 SHALL 以非零状态退出，并告知运维人员安装版本 2。
 
 ### Requirement: 基础设施部署可重复执行
 
-重复执行基础设施部署 SHALL 收敛到相同的结果。当所有资源已与模板一致时，SHALL 不做任何更改并以状态 0 退出。当之前的某次执行中途失败时，下次执行 SHALL 仅创建缺失的资源。处于创建失败状态的 stack SHALL 在重新创建前被检测到并清理。
+基础设施部署 SHALL 只部署秘书自己的栈并维护秘书的解析记录。重复执行 SHALL 收敛到相同的结果；当所有资源已一致时，SHALL 不做任何更改并以状态 0 退出。当之前的某次执行中途失败时，下次执行 SHALL 仅创建缺失的资源。处于创建失败状态的 stack SHALL 在重新创建前被检测到并清理。
 
 #### Scenario: 第二次运行无变更
 
-WHEN 基础设施部署在未做任何编辑的情况下连续执行两次
-THEN 第二次执行 SHALL 报告没有需要更改的内容，并以状态 0 退出。
+- **WHEN** 基础设施部署在未做任何编辑的情况下连续执行两次
+- **THEN** 第二次执行 SHALL 报告没有需要更改的内容，并以状态 0 退出。
 
 #### Scenario: 首次运行失败后恢复
 
-WHEN 第一次部署失败并将 stack 遗留在回滚创建状态
-THEN 下次执行 SHALL 删除该 stack，重新创建，并在问题已修复的情况下成功完成。
+- **WHEN** 第一次部署失败并将 stack 遗留在回滚创建状态
+- **THEN** 下次执行 SHALL 删除该 stack，重新创建，并在问题已修复的情况下成功完成。
 
 ### Requirement: 发布新版本应用
 
@@ -87,35 +87,6 @@ THEN 脚本 SHALL 以非零状态退出，且不上传任何内容。
 
 WHEN 密钥文件缺少模型提供商 API 密钥
 THEN 脚本 SHALL 以非零状态退出，并指出缺失的条目名称。
-
-### Requirement: 受保护的销毁操作
-
-销毁脚本 SHALL 要求运维人员输入项目名称以确认。其 SHALL 在删除数据库前对其进行最终快照，SHALL 仅删除由这些脚本创建的资源，且 SHALL 保留已注册的域名及其托管区域不受影响。账号里还存在名字以 `curryxu-com-` 或 `curryxu-blog-` 开头的栈时，或无法确认是否存在时，销毁脚本 SHALL 以非零状态退出、说明原因，且 SHALL NOT 删除或修改任何资源。销毁脚本 SHALL NOT 按名字删除 `curryxu/db`、`blog/db` 密钥。
-
-#### Scenario: 未给出确认
-
-WHEN 运维人员运行销毁脚本但未输入项目名称
-THEN SHALL 不删除任何内容。
-
-#### Scenario: 已确认销毁
-
-WHEN 运维人员确认
-THEN 在数据库被删除前，SHALL 存在一个最终数据库快照，且 `curryxu.com` 及其托管区域 SHALL 在之后仍然存在。
-
-#### Scenario: 别站的栈还在
-
-- **WHEN** 账号里有 `curryxu-com-base` 或 `curryxu-blog-app` 这样的栈时运行销毁脚本
-- **THEN** 脚本 SHALL 以非零状态退出并列出这些栈，且 SHALL NOT 做任何删除或修改。
-
-#### Scenario: 查不到栈列表
-
-- **WHEN** 列出栈的查询失败
-- **THEN** 脚本 SHALL 以非零状态退出，且 SHALL NOT 做任何删除或修改。
-
-#### Scenario: 别站都已下线
-
-- **WHEN** 别站的栈都不存在且运维人员确认销毁
-- **THEN** 脚本 SHALL 按名字删除秘书自己的密钥，且 SHALL NOT 按名字删除 `curryxu/db`、`blog/db`。
 
 ### Requirement: 清晰的结果摘要
 
@@ -195,12 +166,12 @@ THEN 输出 SHALL 包含 URL `https://mysecretary.curryxu.com` 和当前邮件�
 
 ### Requirement: 销毁时先清理运维栈和令牌密钥
 
-销毁脚本 SHALL 在删除基础栈之前先删除运维栈，因为运维栈使用了基础栈提供的告警主题，不先删会让基础栈的删除失败。销毁脚本 SHALL 同时删除 GitHub 令牌所在的密钥。运维栈不存在时 SHALL 跳过这一步，SHALL NOT 报错。收件箱仓库中已有的 Issue SHALL NOT 被删除。
+销毁脚本 SHALL 在删除应用栈之前先删除运维栈。销毁脚本 SHALL 同时删除 GitHub 令牌所在的密钥。运维栈不存在时 SHALL 跳过这一步，SHALL NOT 报错。收件箱仓库中已有的 Issue SHALL NOT 被删除。
 
 #### Scenario: 运维栈存在时销毁
 
 - **WHEN** 运维人员确认销毁，且运维栈存在
-- **THEN** 运维栈 SHALL 先于基础栈被删除，基础栈 SHALL 删除成功，收件箱仓库里的 Issue SHALL 保持不变。
+- **THEN** 运维栈 SHALL 先于应用栈被删除，收件箱仓库里的 Issue SHALL 保持不变。
 
 #### Scenario: 运维栈不存在时销毁
 
@@ -214,20 +185,6 @@ THEN 输出 SHALL 包含 URL `https://mysecretary.curryxu.com` 和当前邮件�
 - **WHEN** 运维人员用 SQL 工具运行某文件
 - **THEN** 语句 SHALL 在秘书库执行，输出或错误打印在本地
 
-### Requirement: 基础栈部署不毁掉别站的东西
-
-基础栈部署 SHALL NOT 删除 `curryxu/db`、`blog/db` 密钥。需要新建基础栈而这两个密钥处于删除等待期时，SHALL 以非零状态退出并说明要由主人处理。需要清理创建失败的基础栈而别站的栈还在时，SHALL 以非零状态退出，且 SHALL NOT 删除栈或关闭数据库删除保护。
-
-#### Scenario: 别站密钥在删除等待期
-
-- **WHEN** 基础栈不存在、`curryxu/db` 处于删除等待期时运行基础设施部署
-- **THEN** 脚本 SHALL 以非零状态退出并指出该密钥，且 SHALL NOT 删除它。
-
-#### Scenario: 基础栈创建失败而别站还在
-
-- **WHEN** 基础栈处于创建失败状态且账号里有别站的栈
-- **THEN** 脚本 SHALL 以非零状态退出，且 SHALL NOT 删除栈或关闭删除保护。
-
 ### Requirement: 基础栈保持终止保护
 基础设施部署成功后 SHALL 保证基础栈开着终止保护；开不了时 SHALL 明确告警并说明要用有权限的身份开。销毁脚本发现基础栈开着终止保护时，SHALL 以非零状态退出、说明原因，且 SHALL NOT 删除或修改任何资源，SHALL NOT 自己关闭终止保护。
 
@@ -238,3 +195,88 @@ THEN 输出 SHALL 包含 URL `https://mysecretary.curryxu.com` 和当前邮件�
 #### Scenario: 开着终止保护时销毁
 - **WHEN** 基础栈开着终止保护时运行销毁脚本
 - **THEN** 脚本 SHALL 以非零状态退出，应用栈、数据库删除保护、日志桶和密钥 SHALL 不变
+
+### Requirement: 秘书自己的值先读新栈再读基础栈
+
+部署脚本取镜像仓库、目标组、任务安全组、应用库密钥时，SHALL 先读秘书自己的栈 `mysecretary-site` 的输出；该栈不存在、不处于就绪状态或没有这个输出时 SHALL 读基础栈。数据库地址、集群名、告警主题和其他库的密钥 SHALL 读基础栈。两处都取不到时脚本 SHALL 以非零状态退出并指出缺哪个值。查询栈失败（不是「栈不存在」）时 SHALL 以非零状态退出。应用栈、运维栈、拆库任务栈 SHALL NOT 引用别的栈的导出。
+
+#### Scenario: 新栈还不存在
+
+- **WHEN** `mysecretary-site` 不存在时发布应用
+- **THEN** 发布 SHALL 使用基础栈里的值并成功
+
+#### Scenario: 新栈刚建好还没有输出
+
+- **WHEN** `mysecretary-site` 就绪但没有镜像仓库输出时发布应用
+- **THEN** 发布 SHALL 使用基础栈里的值
+
+#### Scenario: 值已搬到新栈
+
+- **WHEN** `mysecretary-site` 输出了这 4 个值
+- **THEN** 脚本 SHALL 使用新栈的值
+
+#### Scenario: 没权限读新栈
+
+- **WHEN** 查询 `mysecretary-site` 返回拒绝访问
+- **THEN** 脚本 SHALL 以非零状态退出，且 SHALL NOT 改用基础栈的值继续
+
+### Requirement: 改秘书的栈之前先看变更集
+
+改动秘书自己的栈（含切换时段里的新建、更新和导入）SHALL 先列出变更清单，运维人员输入 `yes` 才执行这同一份变更。变更清单会删除资源、或替换（含有条件替换）任何资源时，脚本 SHALL 以非零状态退出且 SHALL NOT 执行。唯一例外是数据库入站规则：现有规则的所在安全组、来源安全组、协议、端口与要建的规则完全一致时，脚本 SHALL 列出核对结果并单独要求一次 `yes`，执行后 SHALL 核对规则编号未变。导入之前 SHALL 只读核对要导入资源的线上属性与模板一致，不一致 SHALL NOT 导入；导入之后 SHALL 做漂移检查，有漂移时 SHALL 以非零状态退出。
+
+#### Scenario: 没有输入 yes
+
+- **WHEN** 列出变更清单后运维人员输入的不是 `yes`
+- **THEN** 什么资源都 SHALL NOT 被改动
+
+#### Scenario: 数据库规则标成替换但现有规则一致
+
+- **WHEN** 变更清单把数据库入站规则标成替换，且现有规则与要建的规则完全一致
+- **THEN** 脚本 SHALL 先单独要求一次 `yes`；执行后规则编号变了 SHALL 以非零状态退出
+
+#### Scenario: 其他资源标成替换
+
+- **WHEN** 变更清单把主机名规则等任何其他资源标成替换，或数据库规则核对不一致
+- **THEN** 脚本 SHALL 以非零状态退出，且 SHALL NOT 执行
+
+#### Scenario: 导入前属性不一致
+
+- **WHEN** 某个要导入的资源线上属性和模板不同
+- **THEN** 脚本 SHALL 以非零状态退出并指出哪一项，且 SHALL NOT 导入
+
+### Requirement: 秘书的解析记录由脚本维护
+
+基础设施部署 SHALL 让秘书域名的别名记录指向共用负载均衡器：记录不存在或值不同时写入，一致时 SHALL NOT 改动。销毁脚本 SHALL 删除这条记录，记录不存在时 SHALL 跳过。脚本 SHALL NOT 改动托管区里的其他记录。
+
+#### Scenario: 值已经一致
+
+- **WHEN** 记录已指向当前负载均衡器时运行基础设施部署
+- **THEN** 记录 SHALL NOT 被改动
+
+#### Scenario: 记录指向别处
+
+- **WHEN** 记录指向别的地址时运行基础设施部署
+- **THEN** 记录 SHALL 改为指向当前负载均衡器
+
+### Requirement: 切换没做完时拒绝改动
+
+共用栈不存在，或共用栈里还有秘书的资源时，基础设施部署和销毁脚本 SHALL 以非零状态退出、说明原因，且 SHALL NOT 修改任何资源。
+
+#### Scenario: 切换之前运行新脚本
+
+- **WHEN** 共用栈还输出秘书的目标组时运行基础设施部署或销毁脚本
+- **THEN** 脚本 SHALL 以非零状态退出，且 SHALL NOT 做任何改动
+
+### Requirement: 销毁只删秘书自己的资源
+
+销毁脚本 SHALL 要求运维人员输入项目名称以确认。确认后 SHALL 只删除秘书的运维栈、应用栈、拆库任务栈、秘书自己的栈、秘书域名的解析记录、应用配置密钥、GitHub 令牌密钥和沙盒收件人身份；SHALL NOT 删除或修改共用栈、数据库、别的站的密钥和托管区。别的站的栈存在与否 SHALL NOT 影响销毁。
+
+#### Scenario: 未给出确认
+
+- **WHEN** 运维人员运行销毁脚本但未输入项目名称
+- **THEN** SHALL 不删除任何内容
+
+#### Scenario: 别的站还在运行
+
+- **WHEN** 账号里有别的站的栈且运维人员确认销毁
+- **THEN** 秘书的资源 SHALL 被删除，共用栈 SHALL 保持原样

@@ -3,11 +3,12 @@
 规定合并到 main 之后，后端相关的改动如何自动执行数据库迁移、部署到 AWS 并发布 release，让后端发版不再依赖某一台本机和管理员凭证。
 
 ## Requirements
+
 ### Requirement: 后端相关改动合并后自动部署
 
 当合并到 main 的改动涉及后端相关路径时，系统 SHALL 自动部署后端。后端相关路径是：后端源码（不含 `*.spec.ts`）、后端依赖与构建配置（`package.json`、`package-lock.json`、`tsconfig*.json`、`nest-cli.json`）、`backend/Dockerfile`、容器入口脚本目录 `deploy/docker`（不含 `*.test.js`）、`.dockerignore`、应用栈模板 `deploy/cfn/app.yaml`，以及数据库迁移目录 `backend/migrations`。
 
-改动只涉及其他路径时，系统 SHALL NOT 部署后端。基础栈模板 `deploy/cfn/base.yaml` 的改动 SHALL NOT 触发自动部署。
+改动只涉及其他路径时，系统 SHALL NOT 部署后端。秘书的栈模板 `deploy/cfn/site.yaml` 的改动 SHALL NOT 触发自动部署。
 
 #### Scenario: 改了后端业务代码
 
@@ -21,8 +22,8 @@
 
 #### Scenario: 只改基础栈模板
 
-- **WHEN** 合并到 main 的改动只修改了 `deploy/cfn/base.yaml`
-- **THEN** 后端 SHALL NOT 被部署，数据库、负载均衡器等基础资源 SHALL NOT 被修改。
+- **WHEN** 合并到 main 的改动只修改了 `deploy/cfn/site.yaml`
+- **THEN** 后端 SHALL NOT 被部署，秘书的栈 SHALL NOT 被修改。
 
 #### Scenario: 改了应用栈模板
 
