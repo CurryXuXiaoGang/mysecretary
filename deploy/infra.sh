@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
-# 部署 base 栈（镜像仓库、数据库、证书、负载均衡、DNS、发信域名、预算告警等）。可重复运行：
-# 栈已经和模板一致就什么都不改并以 0 退出；上次创建失败的栈会先清理再重建。
+# 部署秘书自己的栈 mysecretary-site（镜像仓库、任务安全组、目标组、应用库密钥、证书和主机名规则），并维护秘书域名的解析记录。
+# 可重复运行。负载均衡、数据库、集群、发信等共用资源在 mysecretary-base 里，归 curryxu 仓库管，这里只读它的输出。
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
 
-latest_postgres16() {
-  # shellcheck disable=SC2016
-  aws rds describe-db-engine-versions --engine postgres \
-    --query 'DBEngineVersions[?starts_with(EngineVersion, `16.`)].EngineVersion' --output text |
-    tr '\t' '\n' | sort -t. -k2,2n | tail -n 1
+# 域名 -> 负载均衡器的别名记录。记录不归任何栈管：值一致就不动，不一致或没有就 UPSERT。
+ensure_dns_record() {
+  local zone_id="$1" alb_dns="$2" alb_zone="$3" current want
+  current="$(aws route53 list-resource-record-sets --hosted-zone-id "$zone_id" \
+    --query "ResourceRecordSets[?Name=='${DOMAIN_NAME}.' && Type=='A'] | [0].AliasTarget.[DNSName,HostedZoneId,EvaluateTargetHealth]" \
+    --output text)"
+  want="$(printf '%s\t%s\tTrue' "${alb_dns%.}" "$alb_zone" | tr '[:upper:]' '[:lower:]')"
+  current="$(printf '%s' "$current" | sed 's/\.\([[:space:]]\)/\1/' | tr '[:upper:]' '[:lower:]')"
+  if [ "$current" = "$want" ]; then
+    log "解析记录 ${DOMAIN_NAME} 已经指向负载均衡器，不改"
+    return 0
+  fi
+  log "写解析记录 ${DOMAIN_NAME} -> ${alb_dns}"
+  aws route53 change-resource-record-sets --hosted-zone-id "$zone_id" --change-batch \
+    "{\"Changes\":[{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"${DOMAIN_NAME}.\",\"Type\":\"A\",\"AliasTarget\":{\"HostedZoneId\":\"${alb_zone}\",\"DNSName\":\"${alb_dns}\",\"EvaluateTargetHealth\":true}}}]}" >/dev/null
 }
 
 main() {
   load_config
   preflight
-  [ -n "$BUDGET_EMAIL" ] || die "deploy.local.env 里缺少 BUDGET_EMAIL（预算告警的收件邮箱）。参考 deploy.example.env。"
+  require_split_done
 
   local zone_line zone_id zone_name
   zone_line="$(aws route53 list-hosted-zones-by-name --dns-name "$HOSTED_ZONE_NAME" --max-items 1 \
@@ -26,45 +36,32 @@ main() {
     die "在 Route 53 里找不到域名 ${HOSTED_ZONE_NAME} 的托管区。请先确认域名已注册、托管区已创建。"
   zone_id="${zone_id##*/}"
 
-  local site_status
-  site_status="$(stack_status "$SITE_STACK")"
-  [ "$site_status" = "NONE" ] ||
-    die "栈 ${SITE_STACK} 已经存在：共用资源已经归 curryxu 仓库管，这里的旧模板不能再更新 ${BASE_STACK}。没有改动任何资源。"
+  local listener alb_sg db_sg alb_dns alb_zone
+  listener="$(shared_output HttpsListenerArn)"
+  alb_sg="$(shared_output AlbSecurityGroupId)"
+  db_sg="$(shared_output DbSecurityGroupId)"
+  alb_dns="$(shared_output LoadBalancerDnsName)"
+  alb_zone="$(shared_output LoadBalancerZoneId)"
 
-  prepare_stack "$BASE_STACK"
+  prepare_stack "$SITE_STACK"
   local status
-  status="$(stack_status "$BASE_STACK")"
-
-  # 已存在的栈沿用当前的数据库版本，避免这次脚本顺手把数据库升级了
-  local engine_version=""
-  if is_stack_ready "$status"; then
-    engine_version="$(stack_parameter "$BASE_STACK" DbEngineVersion)"
-  fi
-  if [ -z "$engine_version" ] || [ "$engine_version" = "None" ]; then
-    engine_version="$(latest_postgres16)"
-    [ -n "$engine_version" ] || die "查不到 PostgreSQL 16 的可用版本，请检查区域和权限。"
-  fi
-
+  status="$(stack_status "$SITE_STACK")"
   if [ "$status" = "NONE" ]; then
     purge_scheduled_secrets
   fi
 
   lookup_network
-  log "部署栈 ${BASE_STACK}（PostgreSQL ${engine_version}；首次创建约需 15–20 分钟，之后没有变化就是几秒）"
-  cfn_deploy "$BASE_STACK" "$DEPLOY_DIR/cfn/base.yaml" \
+  log "部署栈 ${SITE_STACK}"
+  cfn_deploy "$SITE_STACK" "$DEPLOY_DIR/cfn/site.yaml" \
     "ProjectName=${PROJECT_NAME}" \
     "DomainName=${DOMAIN_NAME}" \
-    "HostedZoneId=${zone_id}" \
-    "HostedZoneName=${HOSTED_ZONE_NAME}" \
-    "SesFromAddress=${SES_FROM_ADDRESS}" \
+    "HttpsListenerArn=${listener}" \
     "VpcId=${VPC_ID}" \
-    "SubnetIds=${SUBNET_IDS}" \
-    "DbEngineVersion=${engine_version}" \
-    "BudgetEmail=${BUDGET_EMAIL}" \
-    "BudgetLimitUsd=${BUDGET_LIMIT_USD}"
+    "AlbSecurityGroupId=${alb_sg}" \
+    "DbSecurityGroupId=${db_sg}"
 
-  ensure_termination_protection "$BASE_STACK"
-  log "栈 ${BASE_STACK}：$(stack_status "$BASE_STACK")，地址 $(stack_output "$BASE_STACK" Url)"
+  ensure_dns_record "$zone_id" "$alb_dns" "$alb_zone"
+  log "栈 ${SITE_STACK}：$(stack_status "$SITE_STACK")，地址 https://${DOMAIN_NAME}"
 }
 
 main "$@"

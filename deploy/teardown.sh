@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 删除秘书在 AWS 上的应用层资源。必须输入项目名确认。
-# 不动基础栈、数据库和域名 curryxu.com。登录服务或博客的栈还在时，直接拒绝运行。
+# 删除秘书自己在 AWS 上的资源。必须输入项目名确认。
+# 不动共用栈、数据库里的数据和域名 curryxu.com。
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -28,6 +28,24 @@ delete_secrets() {
   done
 }
 
+# 解析记录由 infra.sh 维护、不归任何栈。按线上现有的值原样删除；没有就跳过。
+delete_dns_record() {
+  local zone_id record
+  zone_id="$(aws route53 list-hosted-zones-by-name --dns-name "$HOSTED_ZONE_NAME" --max-items 1 \
+    --query "HostedZones[?Name=='${HOSTED_ZONE_NAME}.'] | [0].Id" --output text)"
+  [ -n "$zone_id" ] && [ "$zone_id" != "None" ] || die "在 Route 53 里找不到域名 ${HOSTED_ZONE_NAME} 的托管区，解析记录没有删。"
+  zone_id="${zone_id##*/}"
+  record="$(aws route53 list-resource-record-sets --hosted-zone-id "$zone_id" \
+    --query "ResourceRecordSets[?Name=='${DOMAIN_NAME}.' && Type=='A'] | [0]" --output json)"
+  if [ -z "$record" ] || [ "$record" = "null" ]; then
+    log "解析记录 ${DOMAIN_NAME} 不存在，跳过"
+    return 0
+  fi
+  log "删除解析记录 ${DOMAIN_NAME}"
+  aws route53 change-resource-record-sets --hosted-zone-id "$zone_id" \
+    --change-batch "{\"Changes\":[{\"Action\":\"DELETE\",\"ResourceRecordSet\":${record}}]}" >/dev/null
+}
+
 delete_sandbox_identities() {
   local addr
   # shellcheck disable=SC2046
@@ -42,17 +60,15 @@ delete_sandbox_identities() {
 main() {
   load_config
   preflight
-  require_no_sibling_stacks
-  if termination_protected "$BASE_STACK"; then
-    die "基础栈 ${BASE_STACK} 开着终止保护，什么都没删。整套关停的步骤见 deploy/README.md。"
-  fi
+  require_split_done
 
   cat <<EOF
 
-即将删除项目 ${PROJECT_NAME} 在 AWS（${AWS_REGION}，账号 ${ACCOUNT_ID}）上的应用层资源：
-  运维栈 ${OPS_STACK}（错误分诊，没有部署过就跳过）、应用栈 ${APP_STACK}、拆库用的任务栈、
+即将删除项目 ${PROJECT_NAME} 在 AWS（${AWS_REGION}，账号 ${ACCOUNT_ID}）上秘书自己的资源：
+  运维栈 ${OPS_STACK}（错误分诊，没有部署过就跳过）、应用栈 ${APP_STACK}、拆库用的任务栈、秘书的栈 ${SITE_STACK}
+  （镜像仓库和里面的镜像、任务安全组、目标组、应用库密钥、证书、监听器规则）、解析记录 ${DOMAIN_NAME}、
   应用配置和 GitHub 令牌两个 Secrets Manager 密钥、沙盒收件人邮箱身份。Issue 仓库里已有的 Issue 不会被删除。
-不会删除 ${BASE_STACK}（数据库、负载均衡器、集群、发信等是共用的），不会删除数据库密钥，也不会删除域名 ${HOSTED_ZONE_NAME} 和它的托管区。
+不会删除共用栈 ${BASE_STACK}、数据库里的数据和域名 ${HOSTED_ZONE_NAME}。ai-daily 借用任务安全组，删之前先确认它不再用。
 
 EOF
   printf '请输入项目名 %s 确认：' "$PROJECT_NAME"
@@ -66,10 +82,12 @@ EOF
   delete_stack_and_wait "$OPS_STACK"
   delete_stack_and_wait "$APP_STACK"
   delete_stack_and_wait "$DB_ADMIN_STACK"
+  delete_stack_and_wait "$SITE_STACK"
+  delete_dns_record
   delete_secrets
   delete_sandbox_identities
 
-  log "清理完成。${BASE_STACK}、数据库和域名 ${HOSTED_ZONE_NAME} 保持原样。"
+  log "清理完成。共用栈 ${BASE_STACK} 和域名 ${HOSTED_ZONE_NAME} 保持原样。"
 }
 
 main "$@"

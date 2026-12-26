@@ -20,8 +20,9 @@
                        v  只放行任务的流量
                    RDS PostgreSQL 16 (db.t4g.micro, 私网, 加密, 7 天备份, 删除保护)
 
- 三个 CloudFormation 栈：
-   mysecretary-base  有状态、很少变：ECR、安全组、RDS、密钥、证书、ALB、DNS、SES 域名身份、集群、预算
+ 四个 CloudFormation 栈：
+   mysecretary-base  共用（归 curryxu 仓库）：RDS、数据库密钥、ALB、集群、SES 域名身份、预算、告警
+   mysecretary-site  秘书自己的：ECR、任务安全组、目标组、应用库密钥、证书、主机名规则（解析记录由 infra.sh 维护）
    mysecretary-app   经常变：日志组、任务定义、角色、ECS 服务
    mysecretary-ops   可选：错误分诊（Lambda、DynamoDB、日志订阅、告警），用管理员凭证部署，不经 CI
 ```
@@ -30,8 +31,9 @@
 
 1. AWS CLI v2、Docker Desktop（要在运行）、`git`，本机已 `aws configure`（需要管理员权限）。
 2. 域名 `curryxu.com` 已在 Route 53 里有托管区。
-3. 复制两个示例文件并填写（都被 `.gitignore` 忽略，不会进入仓库）：
-   - `deploy/deploy.example.env` → `deploy/deploy.local.env`：预算告警邮箱、预算上限、SES 沙盒收件人、期望的 AWS 账号
+3. 共用栈 `mysecretary-base` 已由 curryxu 仓库部署。
+4. 复制两个示例文件并填写（都被 `.gitignore` 忽略，不会进入仓库）：
+   - `deploy/deploy.example.env` → `deploy/deploy.local.env`：SES 联系邮箱和沙盒收件人、期望的 AWS 账号
    - `deploy/secrets.example.yaml` → `deploy/secrets.local.yaml`：要填 `deepseek.api_key` 和 `alipay` 的五项（缺一项容器就起不来，见下面的"支付（支付宝）"）
 
 ## 第一次部署
@@ -40,7 +42,7 @@
 deploy/deploy.sh all
 ```
 
-按顺序做：基础栈 → 上传个人配置 → 申请 SES 生产权限 → 构建并推送镜像 → 初始化数据库 → 启动服务，结束时打印地址、栈状态、SES 状态和下一步。第一次约 20 分钟（RDS 和证书最慢），之后重复运行只要几分钟。
+按顺序做：秘书自己的栈 → 上传个人配置 → 申请 SES 生产权限 → 构建并推送镜像 → 初始化数据库 → 启动服务，结束时打印地址、栈状态、SES 状态和下一步。第一次约 10 分钟，之后重复运行只要几分钟。
 
 **为什么顺序是这样：** 后端启动时会读数据库（协议文本种子），空库会让进程起不来；建表要用一次性任务，它依赖应用栈里的任务定义。所以首次部署先用 0 个任务发布一次、建好表、再把任务数设为 1。
 
@@ -55,7 +57,7 @@ deploy/deploy.sh all
 
 两个 workflow 也可以在 Actions 页面手动运行（`workflow_dispatch`），但只有在 main 上才能成功：迁移、部署和 APK 构建用的 `production` Environment 只允许 main。PR 上的检查在 `ci.yml`，必选的检查只有一个 `ci-ok`。
 
-**不会自动发布的**：基础栈 `deploy/cfn/base.yaml`（数据库、负载均衡器、证书、DNS）、个人配置 `secrets.local.yaml`，以及运维栈 `deploy/cfn/ops.yaml` 和分诊程序 `deploy/lambda/`（它们需要 IAM 角色，CI 的角色故意没有 IAM 写权限），仍然手动运行 `deploy/deploy.sh infra` / `deploy/deploy.sh secrets` / `deploy/deploy.sh ops`。
+**不会自动发布的**：秘书的栈 `deploy/cfn/site.yaml` 和解析记录、个人配置 `secrets.local.yaml`，以及运维栈 `deploy/cfn/ops.yaml` 和分诊程序 `deploy/lambda/`（它们需要 IAM 角色，CI 的角色故意没有 IAM 写权限），仍然手动运行 `deploy/deploy.sh infra` / `deploy/deploy.sh secrets` / `deploy/deploy.sh ops`。
 
 ### 数据库迁移
 
@@ -101,7 +103,7 @@ deploy/admin-run-sql.sh /tmp/check-nicknames.sql
 
 - GitHub 里没有任何长期 AWS 访问密钥。流水线通过 OIDC 扮演 AWS 角色 `mysecretary-github-deploy`，信任策略只接受本仓库 `production` Environment 的任务，并且用账号和仓库的数字 ID 标识仓库（不可变主体声明），所以仓库改名或转让不会让信任关系漂移。权限清单和理由见 [`deploy/ci/README.md`](ci/README.md)。
 - `production` Environment（部署分支只允许 `main`）里的 secrets：`AWS_ROLE_ARN`、`EXPECTED_ACCOUNT_ID`、`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；变量：`ANDROID_CERT_SHA256`（证书指纹，不是密钥）。
-- 这个角色故意**没有** IAM 写权限（只有对应用栈两个角色的只读和 `PassRole`），也不能读密钥内容、删栈、改基础栈。如果一个 PR 改了 `deploy/cfn/app.yaml` 里的角色、告警或日志组，自动部署会因 AccessDenied 失败。CloudFormation 回滚时同样要 IAM 写权限，所以栈可能卡在 `UPDATE_ROLLBACK_FAILED`：线上服务不受影响，仍跑旧版本，但栈在解卡之前不能再更新，`release.sh` 也会拒绝运行。这时用本机的管理员凭证先解卡再发布：`aws cloudformation continue-update-rollback --stack-name mysecretary-app`，等 `aws cloudformation wait stack-rollback-complete --stack-name mysecretary-app` 返回，再运行 `deploy/release.sh`（CI 已经把镜像推到仓库的话它会跳过构建，但前置检查仍要求本机有在运行的 Docker）。
+- 这个角色故意**没有** IAM 写权限（只有对应用栈两个角色的只读和 `PassRole`），也不能读密钥内容、删栈、改共用栈。如果一个 PR 改了 `deploy/cfn/app.yaml` 里的角色、告警或日志组，自动部署会因 AccessDenied 失败。CloudFormation 回滚时同样要 IAM 写权限，所以栈可能卡在 `UPDATE_ROLLBACK_FAILED`：线上服务不受影响，仍跑旧版本，但栈在解卡之前不能再更新，`release.sh` 也会拒绝运行。这时用本机的管理员凭证先解卡再发布：`aws cloudformation continue-update-rollback --stack-name mysecretary-app`，等 `aws cloudformation wait stack-rollback-complete --stack-name mysecretary-app` 返回，再运行 `deploy/release.sh`（CI 已经把镜像推到仓库的话它会跳过构建，但前置检查仍要求本机有在运行的 Docker）。
 - GitHub secret 写入后读不出来，不能当备份。签名密钥库在本机的 `~/.android-keystores/mysecretary/`，见 [`frontend/SETUP.md`](../frontend/SETUP.md)。
 
 ### 回滚
@@ -125,7 +127,7 @@ deploy/release.sh
 | 命令 | 作用 |
 |---|---|
 | `deploy/deploy.sh status` 或 `deploy/status.sh` | 各栈状态、当前镜像、任务数、SES 申请状态、`/health` |
-| `deploy/deploy.sh infra` | 只更新基础栈（改了 `cfn/base.yaml` 之后） |
+| `deploy/deploy.sh infra` | 只更新秘书的栈和解析记录（改了 `cfn/site.yaml` 之后） |
 | `deploy/deploy.sh secrets` | 只上传个人配置（改了 `secrets.local.yaml` 之后）；容器启动时才读配置，上传后要再运行 `restart.sh` 才会生效 |
 | `deploy/restart.sh` | 不换镜像，滚动重启服务；新任务起不来会自动回滚并以非 0 退出 |
 | `deploy/deploy.sh ses` | 只处理 SES 申请和沙盒收件人（已申请过不会重复提交） |
@@ -284,13 +286,11 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
 deploy/teardown.sh
 ```
 
-基础栈里的数据库、负载均衡器、集群是三个站共用的（秘书、curryxu.com 的登录服务和主页、blog.curryxu.com）。账号里还有 `curryxu-com-*` 或 `curryxu-blog-*` 的栈时（或查不到栈列表时），脚本直接拒绝运行，什么都不删；只想停掉秘书的应用，手工删 `mysecretary-app` 栈。`ai-daily` 也跑在这个集群里，脚本查不出来，删之前自己确认。
+只删秘书自己的东西：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。依次删运维栈（部署过的话）、应用栈、拆库任务栈、秘书的栈（镜像仓库和里面的镜像、任务安全组、目标组、应用库密钥、证书、监听器规则）、秘书域名的解析记录、应用配置和 GitHub 令牌两个密钥、沙盒收件人身份。共用栈、数据库里的数据、域名 `curryxu.com` 和 Issue 仓库里已有的 Issue 都不动，别的站照常。`ai-daily` 借用任务安全组，删之前自己确认它不再用。
 
-`teardown.sh` 只删秘书的应用层：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。删运维栈（部署过的话）、应用栈、拆库任务栈、应用配置和 GitHub 令牌两个密钥、沙盒收件人身份。基础栈、数据库、数据库密钥、访问日志桶和域名 `curryxu.com` 都不动，Issue 仓库里已有的 Issue 也不删。基础栈开着终止保护时脚本直接退出。整套关停（包括共用资源）不归这个脚本管。
+## 共用资源归谁
 
-## 共用资源归属迁移（进行中）
-
-秘书自己的 4 个值（镜像仓库、目标组、任务安全组、应用库密钥）以后搬到 `mysecretary-site` 栈。脚本先读它、读不到再读 `mysecretary-base`，应用栈、运维栈、拆库任务栈用参数接收这些值，不再引用导出。`mysecretary-site` 存在后 `infra.sh` 拒绝运行。CI 角色要先能读这个栈（`ci/github-deploy-policy.template.json`）。
+共用栈 `mysecretary-base`（栈名和资源名沿用旧的）的模板和脚本在 curryxu 仓库（`infra/cfn/shared.yaml`、`infra/shared.sh`）。秘书的脚本只读它的输出，不改它。秘书的 4 个值（镜像仓库、目标组、任务安全组、应用库密钥）从 `mysecretary-site` 读，应用栈、运维栈、拆库任务栈用参数接收。数据库里秘书那条 5432 入站规则是 `mysecretary-site` 里的独立资源。负载均衡空闲超时（120 秒）在共用模板里，后端的 `keepAliveTimeout`（125 秒）要长于它。
 
 ## 费用
 
@@ -307,7 +307,7 @@ deploy/teardown.sh
 | 6 个 Secrets Manager 密钥 | 2.4 |
 | 错误分诊（可选）：Lambda、DynamoDB 按需、1 个令牌密钥 | 不到 1.5 |
 
-没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在 `deploy.local.env` 的 `BUDGET_LIMIT_USD`，实际花费超过 80% 或预测超过 100% 时发邮件。`teardown.sh` 只停应用层的费用，共用的负载均衡器和数据库照常计费。
+没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在共用栈里（curryxu 仓库），统计整个账号。`teardown.sh` 只停应用层的费用，共用的负载均衡器和数据库照常计费。
 
 ## SES 发信
 
@@ -655,7 +655,7 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 | `db-split.sh step2` | 切换窗口 | 建 `mysecretary_app`，把秘书库的表交给它。主账号保留成员身份，回退到旧版本照常读写 |
 | `db-split.sh move-users` | 切换窗口，登录服务已上线建好表 | 搬有邮箱、未注销、非测试的账户。任何冲突都停下，一行不写 |
 
-前提：`deploy.sh infra` 已按当前模板更新过基础栈；在一个已经发布过的提交上运行。切换稳定后删掉任务栈：`aws cloudformation delete-stack --stack-name mysecretary-db-admin`。
+前提：共用栈和秘书的栈都已部署；在一个已经发布过的提交上运行。切换稳定后删掉任务栈：`aws cloudformation delete-stack --stack-name mysecretary-db-admin`。
 
 本地验证脚本：起一个一次性的 PostgreSQL 16（会删库删账号，别对着常用的库跑），`SPLIT_TEST_PG=postgres://postgres:postgres@localhost:55432/postgres node --test deploy/docker/db-split.test.js`。
 
@@ -663,7 +663,7 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 
 用户协议和隐私政策（`backend/src/legal/seeds/` 下的四份 HTML）里写了保存期限、第三方接收方和所在地，这些数字和名字来自本目录的部署模板和后端配置。改下面这些东西时，要同时改协议并升 `backend/src/legal/legal.seed.ts` 里的 `LEGAL_CURRENT_VERSION`（所有用户下次打开 App 会被要求重新确认）：
 
-- 服务日志、负载均衡器访问日志、数据库备份的保留期（`cfn/app.yaml`、`cfn/ops.yaml`、`cfn/base.yaml`），协议里写的是 14 天、30 天、7 天。
+- 服务日志、负载均衡器访问日志、数据库备份的保留期（`cfn/app.yaml`、`cfn/ops.yaml`，访问日志和数据库备份在 curryxu 仓库的 `infra/cfn/shared.yaml`），协议里写的是 14 天、30 天、7 天。
 - 大模型供应商（`llm.provider`）：协议里写的接收方是 DeepSeek，切到 Claude 要换成 Anthropic。
 - 新增或更换会接触用户个人数据的第三方服务（语音转写、搜索、支付、邮件、错误分诊所在的 GitHub 仓库等），或更换托管区域。
 - 联系邮箱：四份协议里写的是同一个地址，要一起改。
@@ -673,7 +673,7 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 - **数据库时区**：RDS 默认是 UTC。入口脚本拼出的连接串带了 `options=-c timezone=Asia/Shanghai`，所以每个连接都用北京时间，`timestamp`（不带时区）列的 `now()` 默认值才不会比实际时间早 8 小时。
 - **证书校验**：后端用 `sslmode=verify-full` 连 RDS，镜像里内置了 RDS 的根证书包。如果哪天连不上，可以在 `deploy.local.env` 里设 `DB_SSLMODE=no-verify`，再 `deploy/release.sh`。
 - **失败的首次创建**：`ROLLBACK_COMPLETE` / `CREATE_FAILED` 的栈脚本会先删除再重建；`ROLLBACK_FAILED`（数据库删除保护让回滚删不掉）会先关保护再删；`DELETE_FAILED`、`UPDATE_ROLLBACK_FAILED` 可能发生在有数据的栈上，脚本不会自动处理，只给提示。
-- **栈删除后同名密钥**：CloudFormation 删掉的密钥会进入删除等待期，期间无法重建同名密钥。`infra.sh` 首次创建前会强制清理秘书自己的应用库密钥，`teardown.sh` 直接强制删除应用配置和 GitHub 令牌；`mysecretary/db`、`curryxu/db`、`blog/db` 是共用的，脚本不删，`infra.sh` 遇到它们在等待期会停下来让你处理。创建失败的基础栈脚本也不删。
+- **栈删除后同名密钥**：CloudFormation 删掉的密钥会进入删除等待期，期间无法重建同名密钥。`infra.sh` 首次创建秘书的栈前会强制清掉待删除的 `mysecretary/app-db`，`teardown.sh` 直接强制删除应用配置和 GitHub 令牌。共用密钥归 curryxu 仓库管。
 - **任务只放在 ALB 所在的两个可用区**：ALB 只开两个可用区（省一个公网 IPv4 的钱），所以 `app.yaml` 里的 ECS 服务也只用同样的前两个子网。曾经让服务用满三个子网，任务落到第三个可用区时 ALB 报 "Target is in an Availability Zone that is not enabled for the load balancer"，被判不健康并被替换，每次发版多等好几分钟。
 - **单任务**：夜间批处理任务只能跑一份，所以服务只有一个任务；发版的瞬间会短暂有两个（新旧各一个）。
 

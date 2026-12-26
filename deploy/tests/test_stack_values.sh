@@ -7,35 +7,9 @@
 OWN_KEYS="RepositoryUri TargetGroupArn TaskSecurityGroupId AppDbSecretArn"
 SHARED_KEYS="ClusterName DbEndpoint AlertTopicArn DbSecretArn CurryxuDbSecretArn BlogDbSecretArn"
 
-# 写一个样例栈：write_stack 栈名 状态 值前缀 输出名...
-write_stack() {
-  local name="$1" status="$2" prefix="$3" key outputs=""
-  shift 3
-  for key in "$@"; do
-    outputs="${outputs}${outputs:+,}{\"OutputKey\":\"${key}\",\"OutputValue\":\"${prefix}-${key}\"}"
-  done
-  mkdir -p "$STUB_DIR/stacks"
-  printf '{"Stacks":[{"StackName":"%s","StackStatus":"%s","Parameters":[{"ParameterKey":"ImageTag","ParameterValue":"abc12345"}],"Outputs":[%s]}]}\n' \
-    "$name" "$status" "$outputs" >"$STUB_DIR/stacks/$name.json"
-}
-
 stub_real_queries() {
-  python3 -c 'import jmespath' 2>/dev/null || fail "这组测试需要 python 的 jmespath：pip3 install jmespath"
   stub_happy_environment
-  touch "$STUB_DIR/site" # 让本测试自己决定 mysecretary-site 在不在
-  stub cloudformation_describe-stacks <<EOF
-name=""; query=""; prev=""
-for a in "\$@"; do
-  case "\$prev" in --stack-name) name="\$a" ;; --query) query="\$a" ;; esac
-  prev="\$a"
-done
-file="\$STUB_DIR/stacks/\$name.json"
-if [ ! -f "\$file" ]; then
-  echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id \$name does not exist" >&2
-  exit 254
-fi
-python3 -I "$TESTS_DIR/jmes.py" "\$query" "\$file"
-EOF
+  stub_stack_files
   # shellcheck disable=SC2086
   write_stack mysecretary-base UPDATE_COMPLETE base $OWN_KEYS $SHARED_KEYS
   write_stack mysecretary-app UPDATE_COMPLETE app TaskDefinitionArn
@@ -143,19 +117,6 @@ test_db_split_passes_every_value_to_the_admin_stack() {
   for pair in ImageUri=site-RepositoryUri: AppDbSecretArn=site-AppDbSecretArn DbEndpoint=base-DbEndpoint \
     DbSecretArn=base-DbSecretArn CurryxuDbSecretArn=base-CurryxuDbSecretArn BlogDbSecretArn=base-BlogDbSecretArn; do
     assert_called "传入 $pair" "cloudformation deploy --stack-name mysecretary-db-admin .* ${pair}"
-  done
-}
-
-test_infra_refuses_once_the_site_stack_exists() {
-  local status
-  for status in CREATE_COMPLETE REVIEW_IN_PROGRESS ROLLBACK_COMPLETE; do
-    stub_real_queries
-    write_stack mysecretary-site "$status" site
-    : >"$STUB_LOG"
-    run "$DEPLOY_DIR/infra.sh"
-    assert_rc_nonzero "$status：拒绝"
-    assert_out_contains "说明原因" "mysecretary-site 已经存在"
-    assert_no_mutation "$status"
   done
 }
 

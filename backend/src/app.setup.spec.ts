@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { readFileSync } from 'fs';
 import { Server } from 'http';
 import { AddressInfo, connect, Socket } from 'net';
 import { setTimeout as sleep } from 'timers/promises';
@@ -99,11 +98,10 @@ describe('HTTP keep-alive 要长于 ALB 空闲超时', () => {
     await app.close();
   });
 
-  it('keep-alive 长于 base.yaml 里的 ALB 空闲超时，请求头超时再长一点', () => {
-    const template = readFileSync(new URL('../../deploy/cfn/base.yaml', import.meta.url), 'utf8');
-    const albIdleSeconds = Number(/idle_timeout\.timeout_seconds, Value: '(\d+)'/.exec(template)?.[1]);
+  // ALB 的空闲超时在 curryxu 仓库的 infra/cfn/shared.yaml 里（idle_timeout.timeout_seconds），那边改了这里要跟着改
+  it('keep-alive 长于 ALB 空闲超时（120 秒），请求头超时再长一点', () => {
+    const albIdleSeconds = 120;
 
-    expect(albIdleSeconds).toBeGreaterThan(0);
     expect(server.keepAliveTimeout).toBeGreaterThan(albIdleSeconds * 1000);
     expect(server.headersTimeout).toBeGreaterThan(server.keepAliveTimeout);
   });

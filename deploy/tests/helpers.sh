@@ -160,6 +160,61 @@ echo "[task] ok"
 EOF
 }
 
+# 写一个样例栈：write_stack 栈名 状态 值前缀 输出名...
+write_stack() {
+  local name="$1" status="$2" prefix="$3" key outputs=""
+  shift 3
+  for key in "$@"; do
+    outputs="${outputs}${outputs:+,}{\"OutputKey\":\"${key}\",\"OutputValue\":\"${prefix}-${key}\"}"
+  done
+  mkdir -p "$STUB_DIR/stacks"
+  printf '{"Stacks":[{"StackName":"%s","StackStatus":"%s","Parameters":[{"ParameterKey":"ImageTag","ParameterValue":"abc12345"}],"Outputs":[%s]}]}\n' \
+    "$name" "$status" "$outputs" >"$STUB_DIR/stacks/$name.json"
+}
+
+# describe-stacks 改成用真的 jmespath 对 write_stack 写的样例执行 --query；没写过的栈就是不存在。
+# 假 aws 只按命令行匹配，--query 写错了测不出来。
+stub_stack_files() {
+  python3 -c 'import jmespath' 2>/dev/null || fail "这组测试需要 python 的 jmespath：pip3 install jmespath"
+  touch "$STUB_DIR/site" # 由样例决定 mysecretary-site 在不在
+  stub cloudformation_describe-stacks <<EOF
+name=""; query=""; prev=""
+for a in "\$@"; do
+  case "\$prev" in --stack-name) name="\$a" ;; --query) query="\$a" ;; esac
+  prev="\$a"
+done
+file="\$STUB_DIR/stacks/\$name.json"
+if [ ! -f "\$file" ]; then
+  echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id \$name does not exist" >&2
+  exit 254
+fi
+python3 -I "$TESTS_DIR/jmes.py" "\$query" "\$file"
+EOF
+}
+
+# 托管区和解析记录也走真的 jmespath。write_record 别名目标 [托管区ID]；不调用就是没有记录
+write_record() {
+  printf '{"ResourceRecordSets":[{"Name":"mysecretary.curryxu.com.","Type":"A","AliasTarget":{"DNSName":"%s","HostedZoneId":"%s","EvaluateTargetHealth":true}}]}\n' \
+    "$1" "${2:-ZALB}" >"$STUB_DIR/records.json"
+}
+
+stub_route53_files() {
+  printf '{"HostedZones":[{"Id":"/hostedzone/Z0TEST","Name":"curryxu.com."}]}\n' >"$STUB_DIR/zones.json"
+  printf '{"ResourceRecordSets":[]}\n' >"$STUB_DIR/records.json"
+  local op file
+  for op in list-hosted-zones-by-name:zones list-resource-record-sets:records; do
+    file="${op#*:}"
+    stub "route53_${op%%:*}" <<EOF
+query=""; format=""; prev=""
+for a in "\$@"; do
+  case "\$prev" in --query) query="\$a" ;; --output) format="\$a" ;; esac
+  prev="\$a"
+done
+python3 -I "$TESTS_DIR/jmes.py" "\$query" "\$STUB_DIR/$file.json" "\$format"
+EOF
+  done
+}
+
 # 在临时的 git 仓库里准备一个已提交的工作区，打印路径
 make_git_repo() {
   local dir="$TEST_TMP/repo"

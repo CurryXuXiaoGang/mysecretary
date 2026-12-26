@@ -35,7 +35,7 @@ main() {
 
   local base_status
   base_status="$(stack_status "$BASE_STACK")"
-  is_stack_ready "$base_status" || die "基础栈 ${BASE_STACK} 的状态是 ${base_status}。请先运行 deploy/infra.sh。"
+  is_stack_ready "$base_status" || die "共用栈 ${BASE_STACK} 的状态是 ${base_status}。它归 curryxu 仓库管，请到那边处理。"
 
   local secret_arn
   secret_arn="$(aws secretsmanager describe-secret --secret-id "$APP_CONFIG_SECRET_NAME" --query ARN --output text 2>/dev/null)" ||

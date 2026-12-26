@@ -244,8 +244,8 @@ test_unready_base_stack_stops_the_release() {
   release_env
   export STUB_STACK_STATUS=ROLLBACK_COMPLETE
   run_release
-  assert_rc_nonzero "基础栈没就绪时退出"
-  assert_out_contains "提示先部署基础栈" "infra.sh"
+  assert_rc_nonzero "共用栈没就绪时退出"
+  assert_out_contains "说明归谁管" "curryxu 仓库"
   assert_not_called "不构建" '^docker build'
 }
 

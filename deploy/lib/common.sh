@@ -29,11 +29,9 @@ load_config() {
   : "${PROJECT_NAME:=mysecretary}"
   : "${DOMAIN_NAME:=mysecretary.curryxu.com}"
   : "${HOSTED_ZONE_NAME:=curryxu.com}"
-  : "${SES_FROM_ADDRESS:=no-reply@curryxu.com}"
   : "${SES_WEBSITE_URL:=https://github.com/CurryXuXiaoGang}"
   : "${SES_SANDBOX_RECIPIENTS:=}"
-  : "${BUDGET_EMAIL:=}"
-  : "${BUDGET_LIMIT_USD:=70}"
+  : "${BUDGET_EMAIL:=}" # 只用作 SES 生产权限申请的联系邮箱
   : "${SECRETS_FILE:=$DEPLOY_DIR/secrets.local.yaml}"
   : "${DB_SSLMODE:=verify-full}"
   : "${EXPECTED_ACCOUNT_ID:=}"
@@ -53,7 +51,6 @@ load_config() {
   CLUSTER_NAME="${PROJECT_NAME}"
   SERVICE_NAME="${PROJECT_NAME}-backend"
   TASK_FAMILY="${PROJECT_NAME}-backend"
-  DB_INSTANCE_ID="${PROJECT_NAME}-db"
   LOG_GROUP="/ecs/${PROJECT_NAME}"
   APP_CONFIG_SECRET_NAME="${PROJECT_NAME}/app-config"
   TOKEN_SECRET_NAME="${PROJECT_NAME}/github-issue-token"
@@ -147,16 +144,16 @@ is_stack_ready() {
   esac
 }
 
-# 共用值（数据库地址、集群、告警主题、别的库的密钥）：读基础栈的输出
+# 共用值（数据库地址、集群、告警主题、别的库的密钥）：读共用栈的输出
 shared_output() {
   local value
   value="$(stack_output "$BASE_STACK" "$1")" || exit 1
-  [ -n "$value" ] && [ "$value" != "None" ] || die "基础栈 ${BASE_STACK} 没有输出 $1。"
+  [ -n "$value" ] && [ "$value" != "None" ] || die "共用栈 ${BASE_STACK} 没有输出 $1。"
   printf '%s\n' "$value"
 }
 
 # 注意：这两个函数在 $(…) 里运行，bash 在那里不继承 set -e，所以每次查询都要自己 || exit 1。
-# 秘书自己的值（镜像仓库、目标组、任务安全组、应用库密钥）：新栈有就用新栈的，否则读基础栈。
+# 秘书自己的值（镜像仓库、目标组、任务安全组、应用库密钥）：新栈有就用新栈的，否则读共用栈。
 # 新栈不存在、没就绪、没有这个输出，都当作没有；查栈状态报别的错（比如没权限）直接退出。
 own_output() {
   local status value=""
@@ -179,18 +176,17 @@ triage_filter_exists() {
   [ -n "$name" ] && [ "$name" != "None" ]
 }
 
-# ---------------------------------------------------------------- 三站共用资源
+# ---------------------------------------------------------------- 共用资源
 
-# 基础栈里的数据库、负载均衡器、集群还给 curryxu.com 的登录服务和主页、blog.curryxu.com 用。
-# 它们的栈还在（或者查不到栈列表）时退出。teardown.sh 动手前调用。
-require_no_sibling_stacks() {
-  local names found
-  names="$(aws cloudformation describe-stacks --query 'Stacks[].StackName' --output text)" ||
-    die "查不到栈列表，无法确认别的站是否还在用 ${BASE_STACK} 里的共用资源。没有删除任何东西。"
-  found="$(printf '%s\n' "$names" | tr '\t' '\n' | grep -E '^curryxu-(com|blog)-' | tr '\n' ' ' || true)"
-  [ -z "$found" ] ||
-    die "这些栈还在：${found}
-它们（登录服务和主页、博客）和秘书共用 ${BASE_STACK} 里的数据库、负载均衡器和集群，删掉会让它们一起下线、丢数据。没有删除任何东西。"
+# 共用栈 mysecretary-base 里还有秘书的资源时（搬到 mysecretary-site 的切换没做完）退出：
+# 这时建秘书的栈会重名，删解析记录会删掉共用栈正在管的那条。
+require_split_done() {
+  local status value
+  status="$(stack_status "$BASE_STACK")"
+  [ "$status" != "NONE" ] || die "共用栈 ${BASE_STACK} 不存在。它归 curryxu 仓库管，请先在那边部署。"
+  value="$(stack_output "$BASE_STACK" TargetGroupArn)"
+  [ -z "$value" ] || [ "$value" = "None" ] ||
+    die "共用栈 ${BASE_STACK} 里还有秘书的资源（切换没做完）。没有改动任何资源。"
 }
 
 # ---------------------------------------------------------------- 栈的幂等处理
@@ -222,9 +218,6 @@ prepare_stack() {
   case "$status" in
     NONE | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
     ROLLBACK_COMPLETE | CREATE_FAILED | ROLLBACK_FAILED)
-      # 基础栈里有别的站也在用的资源，脚本不删它
-      [ "$name" != "$BASE_STACK" ] ||
-        die "基础栈 ${name} 处于 ${status}。里面有别的站也在用的资源，脚本不删它。请主人到 CloudFormation 控制台查看原因后处理。"
       warn "栈 ${name} 处于 ${status}（上一次创建失败），先删除再重建。"
       aws cloudformation delete-stack --stack-name "$name"
       aws cloudformation wait stack-delete-complete --stack-name "$name" ||
@@ -249,25 +242,10 @@ cfn_deploy() {
     --parameter-overrides "$@"
 }
 
-# ---------------------------------------------------------------- 终止保护
-
-termination_protected() {
-  [ "$(aws cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].EnableTerminationProtection' --output text 2>/dev/null)" = "True" ]
-}
-
-# 基础栈里有别的站在用的资源。开不了只告警：栈本身已经部署好了
-ensure_termination_protection() {
-  if termination_protected "$1"; then return 0; fi
-  log "开启栈 $1 的终止保护"
-  aws cloudformation update-termination-protection --stack-name "$1" --enable-termination-protection >/dev/null ||
-    warn "没能开启栈 $1 的终止保护（多半是权限不够）。请用有 cloudformation:UpdateTerminationProtection 权限的身份开启。"
-}
-
 # ---------------------------------------------------------------- 密钥
 
 # 栈被删除后，它创建的密钥会进入"待删除"等待期，同名密钥在期间无法重建。
-# 只清秘书自己的密钥：它们属于已不存在的栈，里面的值对新栈没有用。
-# 数据库主账号 mysecretary/db 和 curryxu/db、blog/db 是共用的，秘书不删，只停下来让主人处理。
+# 只清秘书自己的应用库密钥：它属于已不存在的栈，里面的值对新栈没有用。
 secret_pending_deletion() {
   local deleted
   deleted="$(aws secretsmanager describe-secret --secret-id "$1" --query DeletedDate --output text 2>/dev/null || true)"
@@ -275,18 +253,11 @@ secret_pending_deletion() {
 }
 
 purge_scheduled_secrets() {
-  local name
-  for name in curryxu/db blog/db "${PROJECT_NAME}/db"; do
-    if secret_pending_deletion "$name"; then
-      die "密钥 ${name} 还在删除等待期，新建基础栈会因为重名失败。它是共用的，秘书的脚本不删它。请主人确认后自行处理（等恢复期结束，或确认不再需要后彻底删除），再重新运行。"
-    fi
-  done
-  for name in "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db"; do
-    if secret_pending_deletion "$name"; then
-      log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
-      aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null
-    fi
-  done
+  local name="${PROJECT_NAME}/app-db"
+  if secret_pending_deletion "$name"; then
+    log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
+    aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null
+  fi
 }
 
 # ---------------------------------------------------------------- 一次性 Fargate 任务

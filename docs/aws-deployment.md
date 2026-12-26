@@ -15,7 +15,7 @@
 | 支付宝开放平台应用 | **必需**，见第 2 步。云端永远是真实计费模式，五项支付宝配置缺一个容器就起不来 |
 | 区域 | 固定 `ap-southeast-1`（新加坡），脚本会拒绝其他区域；默认 VPC 里至少要有两个可用区的子网 |
 
-域名在该区域的 SES 里还没有身份，也没有 `_dmarc` TXT 记录最省心；已经有的话 CloudFormation 创建会冲突，需要先删掉或自行改 `deploy/cfn/base.yaml`。
+域名在该区域的 SES 里还没有身份，也没有 `_dmarc` TXT 记录最省心；已经有的话 CloudFormation 创建会冲突，需要先删掉或自行改共用栈的模板。共用资源（数据库、负载均衡、集群、发信）的栈 `mysecretary-base` 归 curryxu 仓库，要先在那边部署好。
 
 ## 2. 申请支付宝应用（拿到五项配置）
 
@@ -39,21 +39,19 @@
 cp deploy/deploy.example.env deploy/deploy.local.env
 ```
 
-模板里只有预算和 SES 收件人相关的几项，再把你自己的域名那几项补上：
+模板里只有 SES 相关的几项，再把你自己的域名那几项补上：
 
 ```bash
 # ---- 必填 ----
-BUDGET_EMAIL=you@example.com            # 预算告警、SES 申请的联系邮箱
 SES_SANDBOX_RECIPIENTS=you@example.com  # SES 还在沙盒时，只有这些邮箱收得到验证码（逗号分隔）
 
 # ---- 必须改成你自己的（脚本默认值是作者的域名）----
 DOMAIN_NAME=mysecretary.example.com     # 后端地址，必须在 HOSTED_ZONE_NAME 之下
 HOSTED_ZONE_NAME=example.com            # Route 53 里的托管区域名
-SES_FROM_ADDRESS=no-reply@example.com   # 发验证码的发件人，必须在 HOSTED_ZONE_NAME 之下
 SES_WEBSITE_URL=https://你的主页         # 提交 SES 生产权限申请时填的网站
 
 # ---- 可选 ----
-BUDGET_LIMIT_USD=70                     # 月预算（美元），实际超 80% 或预测超 100% 发邮件
+BUDGET_EMAIL=you@example.com            # SES 申请的联系邮箱
 EXPECTED_ACCOUNT_ID=123456789012        # 限定只能在这个 AWS 账号里运行
 # PROJECT_NAME=mysecretary              # 资源名前缀，一般不用改
 # SECRETS_FILE=/path/to/secrets.yaml    # 个人配置文件位置，默认 deploy/secrets.local.yaml
@@ -91,7 +89,7 @@ deploy/deploy.sh all
 
 按顺序做：
 
-1. **基础栈**（`infra.sh`）：数据库、负载均衡、证书、DNS、镜像仓库、发信域名（含 DKIM、DMARC）、预算告警。首次约 15–20 分钟，RDS 和证书最慢。
+1. **秘书的栈**（`infra.sh`）：镜像仓库、任务安全组、目标组、应用库密钥、证书、主机名规则和解析记录。
 2. **上传个人配置**（`secrets.sh`）：把 `secrets.local.yaml` 存进 Secrets Manager。
 3. **SES 生产权限**（`ses-access.sh`）：提交一次申请，并为沙盒收件人创建邮箱身份。**去 `SES_SANDBOX_RECIPIENTS` 的邮箱里点 AWS 发来的确认链接**，否则收不到验证码。
 4. **构建并推送镜像**，先以 0 个任务发布一次（只为建出任务定义）。
@@ -119,7 +117,7 @@ curl https://你的域名/health              # {"status":"ok"}
 aws logs tail /ecs/mysecretary --since 30m --follow     # 实时日志
 ```
 
-验证码邮件由登录服务发送（发信身份和 DKIM 仍在本项目的基础栈里）。
+验证码邮件由登录服务发送（发信身份和 DKIM 在共用栈里）。
 
 ### 可选：错误分诊
 
@@ -148,11 +146,11 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 |---|---|
 | `deploy/release.sh` | 发版：构建 arm64 镜像 → 推送 → 滚动更新（新任务通过 `/health` 才替换旧任务）；新版本起不来会自动回滚并以非 0 退出。本仓库的 GitHub Actions 合并到 main 后会自动运行它，本机运行用于首次部署和应急 |
 | `deploy/deploy.sh secrets` + `deploy/restart.sh` | 改了 `secrets.local.yaml` 后上传并滚动重启（容器启动时才读配置） |
-| `deploy/deploy.sh infra` | 改了 `cfn/base.yaml` 后只更新基础栈 |
+| `deploy/deploy.sh infra` | 改了 `cfn/site.yaml` 后只更新秘书的栈和解析记录 |
 | `deploy/deploy.sh ops` | 部署或更新可选的错误分诊（要先发布应用）。改了 `cfn/ops.yaml` 或 `deploy/lambda/` 后也用它，这些不经 CI |
 | `deploy/status.sh` | 查看状态 |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库执行 SQL，结果打印到本机 |
-| `deploy/teardown.sh` | 只销毁秘书的应用层（不动基础栈和数据库）：账号里还有 `curryxu-com-*` 或 `curryxu-blog-*` 栈时拒绝运行；基础栈开着终止保护时直接退出（见 `deploy/README.md`）；要手动输入项目名确认 |
+| `deploy/teardown.sh` | 只销毁秘书自己的资源（不动共用栈和数据库）；要手动输入项目名确认（见 `deploy/README.md`） |
 | `deploy/tests/run.sh` | 发版前跑一遍部署脚本的离线测试，不碰真实 AWS |
 
 退款、支付宝对账、告警、SES 发信细节、常见问题见 [`deploy/README.md`](../deploy/README.md)。
@@ -160,7 +158,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 ## 7. 上线后要留意
 
 - **账号在登录服务里**：谁能注册由 curryxu 仓库决定；任何能注册的人都能消耗你的 DeepSeek 额度，到 DeepSeek 后台设用量或余额告警。
-- **费用约 71 美元/月**（ALB、公网 IPv4、Fargate、RDS 为大头）。`BUDGET_LIMIT_USD` 设置的预算告警默认 70，想提前收到提醒就设低一点。`deploy/teardown.sh` 只停应用层的费用，共用的负载均衡器和数据库照常计费。
+- **费用约 71 美元/月**（ALB、公网 IPv4、Fargate、RDS 为大头）。预算告警在共用栈里（curryxu 仓库）。`deploy/teardown.sh` 只停应用层的费用，共用的负载均衡器和数据库照常计费。
 - **机器人功能没有部署**，云端后端不包含它。
 - **没有 NAT 网关、不需要 VPN**：数据库在私网里，本机连不上；要看库里的数据只能通过 `admin-*` 脚本。
 - 本机在公司网络上遇到 `SSL: UNEXPECTED_EOF_WHILE_READING`、`curl` 看到的证书不是 Amazon 签发等问题，是网络在解密 HTTPS，换个网络（如手机热点）重试，详见 `deploy/README.md` 的「常见问题」。

@@ -3,7 +3,7 @@
 #   step1        建 curryxu、blog 库和账号，不碰秘书库
 #   step2        建 mysecretary_app，把秘书库的表交给它（切换窗口执行）
 #   move-users   把账号搬到登录库（登录服务上线建好表之后，切换窗口执行）
-# 前提：基础栈已按当前模板更新过（deploy.sh infra，三个应用账号密钥在里面），当前代码版本的镜像已发布。
+# 前提：共用栈和秘书的栈都已部署（三个应用账号密钥在里面），当前代码版本的镜像已发布。
 # 跑之前要在终端里输入项目名确认。
 set -euo pipefail
 # shellcheck source=lib/common.sh

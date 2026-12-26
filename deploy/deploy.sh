@@ -9,7 +9,7 @@ usage() {
   cat <<'EOF'
 用法：deploy/deploy.sh <命令>
   all       基础设施 → 密钥 → SES 申请 → 发布 → 初始化数据库（可重复运行）
-  infra     只部署基础栈（数据库、负载均衡、DNS、证书、发信域名…）
+  infra     只部署秘书自己的栈（镜像仓库、目标组、证书…）和解析记录
   secrets   只上传你的个人配置（DeepSeek key 等）
   ses       只处理 SES 生产权限申请和沙盒收件人
   release   只构建镜像并发布后端

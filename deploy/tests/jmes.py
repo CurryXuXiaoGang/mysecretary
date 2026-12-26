@@ -1,4 +1,4 @@
-"""用真的 jmespath 对样例 JSON 执行一条 --query，按 aws --output text 的样子打印。用法：jmes.py 查询 JSON文件"""
+"""用真的 jmespath 对样例 JSON 执行一条 --query，按 aws --output text 的样子打印。用法：jmes.py 查询 JSON文件 [json]"""
 import json
 import sys
 
@@ -16,4 +16,7 @@ def text(value):
     return str(value)
 
 
-print("\t".join(text(v) for v in result) if isinstance(result, list) else text(result))
+if sys.argv[3:] == ["json"]:
+    print(json.dumps(result, ensure_ascii=False))
+else:
+    print("\t".join(text(v) for v in result) if isinstance(result, list) else text(result))
