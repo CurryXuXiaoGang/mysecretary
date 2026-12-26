@@ -10,5 +10,5 @@
 ## 2. 切换时段（不在本 PR 里做）
 
 - [ ] 2.1 管理员按 design.md「切换时段的操作」做步 6、8、9。验证：总方案各步的「怎么验证」。
-- [ ] 2.2 步 10 合并后运行 `deploy/infra.sh`。验证：`DbIngress`、`HostRule` 没有标成替换（标了就停下）；解析记录值前后一致。切换做完后删 `deploy/site-migrate.sh`、`deploy/cfn/migration/`。
+- [ ] 2.2 步 10 合并后运行 `deploy/infra.sh`。验证：只有 `DbIngress` 允许标替换且现有规则核对一致；执行后规则编号不变；解析记录值前后一致。切换做完后删 `deploy/site-migrate.sh`、`deploy/cfn/migration/`。
 - [ ] 2.3 归档时先归档 S1 再归档 S2。验证：`openspec validate --strict`。

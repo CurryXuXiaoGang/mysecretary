@@ -284,9 +284,21 @@ changeset_apply() {
     'Changes[].ResourceChange.[Action, LogicalResourceId, Replacement || `"-"`, PolicyAction || `"-"`, join(`","`, Scope || `[]`) || `"-"`]')"
   [ "$rows" != None ] || rows=""
   printf '栈 %s 的变更清单（动作 逻辑ID Replacement PolicyAction Scope）：\n%s\n' "$stack" "${rows:-（没有资源变更，只改输出）}"
+  DB_RULE_ID=""
   if ! "$check" "$rows"; then
     drop_change_set "$stack" "$name"
     die "变更清单不符合预期，没有执行。停下，把上面的清单告诉协调方。"
+  fi
+
+  if [ -n "$DB_RULE_ID" ]; then
+    printf '变更清单把 DbIngress 标成替换。已核对现有规则 %s：所在安全组、来源安全组（栈里的 TaskSecurityGroup）、协议 tcp、端口 5432 都和模板一致，判断是预览误报。\n' "$DB_RULE_ID"
+    printf '确认按误报处理，输入 yes：'
+    answer=""
+    read -r answer || true
+    if [ "$answer" != yes ]; then
+      drop_change_set "$stack" "$name"
+      die "没有输入 yes，什么都没改。"
+    fi
   fi
 
   printf '输入 yes 执行：'
@@ -305,6 +317,14 @@ changeset_apply() {
   aws cloudformation execute-change-set --stack-name "$stack" --change-set-name "$name" || die "执行变更集失败。"
   aws cloudformation wait "$waiter" --stack-name "$stack" ||
     die "没有等到栈 ${stack} 更新成功。请到 CloudFormation 控制台查看事件。"
+
+  if [ -n "$DB_RULE_ID" ]; then
+    local after
+    after="$(db_rule_ids "$DB_RULE_GROUP" "$DB_RULE_SOURCE")" || die "更新完成，但查不到数据库规则，请马上核对安全组 ${DB_RULE_GROUP}。"
+    [ "$after" = "$DB_RULE_ID" ] ||
+      die "更新完成，但数据库规则编号变了：之前 ${DB_RULE_ID}，现在 ${after:-没有}。请马上核对安全组 ${DB_RULE_GROUP}，并告诉协调方。"
+    log "数据库规则编号没变：${DB_RULE_ID}"
+  fi
 }
 
 # 清单里恰好是这些“动作:逻辑ID”，并且没有替换。用法：changes_are_exactly 清单 动作:逻辑ID...
@@ -327,9 +347,52 @@ changes_are_exactly() {
   return 1
 }
 
-# 平时更新秘书的栈：不许删除，不许替换带数据或接流量的资源
+# 安全组里“来自某安全组、tcp 5432”的入站规则编号（多条时用制表符隔开，没有就是空）
+db_rule_ids() { # 数据库安全组 来源安全组
+  local ids
+  ids="$(aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$1" \
+    --query "SecurityGroupRules[?IsEgress==\`false\` && IpProtocol=='tcp' && FromPort==\`5432\` && ToPort==\`5432\` && ReferencedGroupInfo.GroupId=='$2'].SecurityGroupRuleId" \
+    --output text)" || return 1
+  [ "$ids" = None ] || printf '%s' "$ids"
+}
+
+# 变更集把 DbIngress 标成替换时用：现有规则和模板要建的规则完全一样，才认为是预览误报。
+# 通过时设 DB_RULE_ID / DB_RULE_GROUP / DB_RULE_SOURCE；有一样不同返回 1。
+# 依赖 SITE_DB_SG（这次要传给模板的数据库安全组）。
+db_rule_matches() {
+  local current source ids physical
+  current="$(stack_parameter "$SITE_STACK" DbSecurityGroupId)" || return 1
+  if [ "$current" != "${SITE_DB_SG:-}" ]; then
+    warn "数据库安全组要从 ${current} 换成 ${SITE_DB_SG:-（空）}。"
+    return 1
+  fi
+  source="$(aws cloudformation describe-stack-resource --stack-name "$SITE_STACK" --logical-resource-id TaskSecurityGroup \
+    --query 'StackResourceDetail.PhysicalResourceId' --output text)" || return 1
+  ids="$(db_rule_ids "$current" "$source")" || return 1
+  case "$ids" in
+    "" | *[[:space:]]*)
+      warn "安全组 ${current} 里来自 ${source} 的 tcp 5432 规则应当恰好一条，现在是：${ids:-没有}。"
+      return 1
+      ;;
+  esac
+  physical="$(aws cloudformation describe-stack-resource --stack-name "$SITE_STACK" --logical-resource-id DbIngress \
+    --query 'StackResourceDetail.PhysicalResourceId' --output text)" || return 1
+  case "$physical" in
+    sgr-*)
+      if [ "$physical" != "$ids" ]; then
+        warn "栈里的 DbIngress 是规则 ${physical}，安全组里匹配的是 ${ids}。"
+        return 1
+      fi
+      ;;
+  esac
+  DB_RULE_ID="$ids"
+  DB_RULE_GROUP="$current"
+  DB_RULE_SOURCE="$source"
+}
+
+# 平时更新秘书的栈：不许删除；除了核对过的 DbIngress 误报，任何资源标成替换都停下
 site_changes_are_safe() {
-  local rows="$1" action id replacement rest bad=0
+  local rows="$1" action id replacement rest bad=0 db_flagged=""
   while IFS=$'\t' read -r action id replacement rest; do
     [ -n "$action" ] || continue
     case "$action" in
@@ -341,19 +404,22 @@ site_changes_are_safe() {
         continue
         ;;
     esac
-    case "$id:$replacement" in
-      DbIngress:True | DbIngress:Conditional | HostRule:True | HostRule:Conditional)
-        warn "${id}（数据库规则或主机名规则）会被替换（Replacement=${replacement}）。"
-        bad=1
-        ;;
-      Repository:True | Repository:Conditional | TargetGroup:True | TargetGroup:Conditional | \
-        TaskSecurityGroup:True | TaskSecurityGroup:Conditional | AppDbSecret:True | AppDbSecret:Conditional)
-        warn "${id} 会被替换（Replacement=${replacement}），里面的数据或引用会丢。"
-        bad=1
+    case "$replacement" in
+      True | Conditional)
+        if [ "$id" = DbIngress ]; then
+          db_flagged="$replacement"
+        else
+          warn "${id} 会被替换（Replacement=${replacement}）。"
+          bad=1
+        fi
         ;;
     esac
   done <<<"$rows"
-  return "$bad"
+  [ "$bad" = 0 ] || return 1
+  [ -z "$db_flagged" ] || db_rule_matches || {
+    warn "DbIngress 会被替换（Replacement=${db_flagged}），而且核对不通过。"
+    return 1
+  }
 }
 
 # ---------------------------------------------------------------- 密钥

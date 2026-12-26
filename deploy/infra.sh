@@ -52,6 +52,7 @@ main() {
 
   lookup_network
   log "部署栈 ${SITE_STACK}"
+  SITE_DB_SG="$db_sg"
   local type=UPDATE
   case "$status" in NONE | REVIEW_IN_PROGRESS) type=CREATE ;; esac
   changeset_apply "$SITE_STACK" "$DEPLOY_DIR/cfn/site.yaml" "$type" site_changes_are_safe --parameters \

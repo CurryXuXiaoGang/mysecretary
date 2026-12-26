@@ -58,11 +58,11 @@ aws ec2 revoke-security-group-ingress --group-id <数据库安全组> \
   --ip-permissions 'IpProtocol=tcp,FromPort=5432,ToPort=5433,UserIdGroupPairs=[{GroupId=<任务安全组>}]'
 ```
 
-**步 10 要注意**：最终模板把 `DbIngress` 的来源和 `HostRule` 的目标组从参数改成引用本栈资源。`SourceSecurityGroupId` 是只能在创建时设置的属性，变更集很可能把 `DbIngress` 标成有条件替换（`Replacement=Conditional`）。这时 `infra.sh` 会停下、什么都不改；停下后告诉协调方，不要绕过。
+**步 10 的 `DbIngress`**：最终模板把 `DbIngress` 的来源和 `HostRule` 的目标组从参数改成引用本栈资源。登录模块用这几份模板实测（R7）：变更集把 `DbIngress` 标成 `Replacement=True`（`SourceSecurityGroupId` 只能在创建时设置），`HostRule` 标 `False`；实际执行两者都没有事件，规则编号不变。所以 `infra.sh` 遇到 `DbIngress` 标替换时自己核对现有规则：所在安全组和这次要传的一致、来源是栈里的 `TaskSecurityGroup`、tcp 5432，且恰好一条。全部一致才列给运维看、单独问一次 `yes`，再照常问一次执行的 `yes`；执行后核对规则编号没变，变了就报错。有一样不一致，或任何别的资源标成替换，停下告诉协调方。
 
 ## Decisions
 
-- **改栈之前看变更集** —— 秘书的栈里有接流量和放行数据库的规则。数据库规则、主机名规则、4 个导入资源出现替换（含有条件替换）或任何删除时，脚本拒绝执行。放弃的方案：`cloudformation deploy` 直接执行。
+- **改栈之前看变更集** —— 秘书的栈里有接流量和放行数据库的规则。任何删除、任何资源的替换（含有条件替换）都拒绝执行，只有核对通过的 `DbIngress` 例外。放弃的方案：`cloudformation deploy` 直接执行。
 - **4 个导入的资源在最终模板里去掉 `Retain`** —— 总方案 D11：它们是秘书自己的，删秘书栈就该一起删。导入那一步必须带 `Retain`。
 - **解析记录脚本管** —— 总方案 D5：`RecordSet` 不能导入。一致性比较忽略大小写和末尾的点。
 - **`own_output` 保留「读不到新栈再读共用栈」** —— 删掉它 S2 在切换前就完全不能用，留着无害。

@@ -131,10 +131,10 @@ test_without_yes_nothing_is_changed() {
   assert_not_called "不执行、不改解析" 'execute-change-set|change-resource-record-sets'
 }
 
-test_replacing_the_db_rule_or_host_rule_stops() {
+test_replacing_anything_but_the_db_rule_stops() {
   local row
-  for row in "Modify DbIngress Conditional - Properties" "Modify HostRule True - Properties" \
-    "Modify AppDbSecret Conditional - Properties" "Remove Repository - Delete"; do
+  for row in "Modify HostRule True - Properties" "Modify HostRule Conditional - Properties" \
+    "Modify Certificate True - Properties" "Modify AppDbSecret Conditional - Properties" "Remove Repository - Delete"; do
     stub_infra_environment
     write_stack mysecretary-site UPDATE_COMPLETE site
     set_changes "$row"
@@ -144,6 +144,97 @@ test_replacing_the_db_rule_or_host_rule_stops() {
     assert_out_contains "让人告诉协调方" "协调方"
     assert_not_called "不执行、不改解析" 'execute-change-set|change-resource-record-sets'
   done
+}
+
+# 步 10 的实际清单：DbIngress 标替换、HostRule 不标。安全组规则和栈资源都用真的 jmespath 查样例
+stub_flagged_db_rule() {
+  stub_infra_environment
+  mkdir -p "$STUB_DIR/stacks"
+  printf '{"Stacks":[{"StackStatus":"UPDATE_COMPLETE","Parameters":[{"ParameterKey":"DbSecurityGroupId","ParameterValue":"base-DbSecurityGroupId"}],"Outputs":[]}]}\n' \
+    >"$STUB_DIR/stacks/mysecretary-site.json"
+  set_changes "Modify DbIngress True - Properties" "Modify HostRule False - Properties"
+  stub cloudformation_execute-change-set <<'EOF'
+:
+EOF
+  printf '{"StackResourceDetail":{"PhysicalResourceId":"sg-task"}}\n' >"$STUB_DIR/task.json"
+  printf '{"StackResourceDetail":{"PhysicalResourceId":"sgr-1"}}\n' >"$STUB_DIR/ingress.json"
+  stub cloudformation_describe-stack-resource <<EOF
+query=""; file=""; prev=""
+for a in "\$@"; do
+  case "\$prev" in
+    --query) query="\$a" ;;
+    --logical-resource-id) case "\$a" in TaskSecurityGroup) file=task.json ;; DbIngress) file=ingress.json ;; esac ;;
+  esac
+  prev="\$a"
+done
+python3 -I "$TESTS_DIR/jmes.py" "\$query" "\$STUB_DIR/\$file"
+EOF
+  write_rules '{"SecurityGroupRuleId":"sgr-1","IsEgress":false,"IpProtocol":"tcp","FromPort":5432,"ToPort":5432,"ReferencedGroupInfo":{"GroupId":"sg-task"}}'
+  stub_query ec2_describe-security-group-rules rules.json
+  RUN_STDIN=$'yes\nyes\n'
+}
+
+# 匹配规则之外固定放几条不该算数的：别人的 5432、临时端口段、出站
+write_rules() {
+  printf '{"SecurityGroupRules":[%s%s{"SecurityGroupRuleId":"sgr-login","IsEgress":false,"IpProtocol":"tcp","FromPort":5432,"ToPort":5432,"ReferencedGroupInfo":{"GroupId":"sg-login"}},{"SecurityGroupRuleId":"sgr-temp","IsEgress":false,"IpProtocol":"tcp","FromPort":5432,"ToPort":5433,"ReferencedGroupInfo":{"GroupId":"sg-task"}},{"SecurityGroupRuleId":"sgr-out","IsEgress":true,"IpProtocol":"-1"}]}\n' \
+    "$1" "${1:+,}" >"$STUB_DIR/rules.json"
+}
+
+test_flagged_db_rule_that_matches_is_applied_after_a_second_yes() {
+  stub_flagged_db_rule
+  run "$DEPLOY_DIR/infra.sh"
+  assert_rc "成功" 0
+  assert_out_contains "列给人看" "已核对现有规则 sgr-1"
+  assert_call_count "执行一次" 'execute-change-set' 1
+  assert_call_count "执行前后各查一次规则" 'describe-security-group-rules --filters Name=group-id,Values=base-DbSecurityGroupId' 2
+  assert_out_contains "说明编号没变" "规则编号没变：sgr-1"
+}
+
+test_flagged_db_rule_needs_both_yes() {
+  local input
+  for input in $'no\n' $'yes\nno\n'; do
+    stub_flagged_db_rule
+    RUN_STDIN="$input"
+    : >"$STUB_LOG"
+    run "$DEPLOY_DIR/infra.sh"
+    assert_rc_nonzero "少一个 yes 就停"
+    assert_not_called "不执行" 'execute-change-set'
+  done
+}
+
+test_flagged_db_rule_that_differs_stops() {
+  local rule
+  for rule in '' \
+    '{"SecurityGroupRuleId":"sgr-1","IsEgress":false,"IpProtocol":"tcp","FromPort":5432,"ToPort":5432,"ReferencedGroupInfo":{"GroupId":"sg-other"}}' \
+    '{"SecurityGroupRuleId":"sgr-1","IsEgress":false,"IpProtocol":"udp","FromPort":5432,"ToPort":5432,"ReferencedGroupInfo":{"GroupId":"sg-task"}}' \
+    '{"SecurityGroupRuleId":"sgr-1","IsEgress":false,"IpProtocol":"tcp","FromPort":5432,"ToPort":5440,"ReferencedGroupInfo":{"GroupId":"sg-task"}}' \
+    '{"SecurityGroupRuleId":"sgr-9","IsEgress":false,"IpProtocol":"tcp","FromPort":5432,"ToPort":5432,"ReferencedGroupInfo":{"GroupId":"sg-task"}}'; do
+    stub_flagged_db_rule
+    write_rules "$rule"
+    : >"$STUB_LOG"
+    run "$DEPLOY_DIR/infra.sh"
+    assert_rc_nonzero "核对不过就停：${rule:-没有匹配的规则}"
+    assert_out_contains "说明核对不通过" "核对不通过"
+    assert_not_called "不执行" 'execute-change-set'
+  done
+}
+
+test_flagged_db_rule_with_a_new_security_group_stops() {
+  stub_flagged_db_rule
+  write_stack mysecretary-site UPDATE_COMPLETE site
+  run "$DEPLOY_DIR/infra.sh"
+  assert_rc_nonzero "所在安全组对不上就停"
+  assert_not_called "不执行" 'execute-change-set'
+}
+
+test_changed_db_rule_id_after_execution_is_reported() {
+  stub_flagged_db_rule
+  stub cloudformation_execute-change-set <<'EOF'
+sed 's/sgr-1/sgr-2/' "$STUB_DIR/rules.json" >"$STUB_DIR/rules.new" && mv "$STUB_DIR/rules.new" "$STUB_DIR/rules.json"
+EOF
+  run "$DEPLOY_DIR/infra.sh"
+  assert_rc_nonzero "编号变了要报出来"
+  assert_out_contains "说出前后编号" "之前 sgr-1，现在 sgr-2"
 }
 
 test_in_place_changes_are_applied_after_yes() {
