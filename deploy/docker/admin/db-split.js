@@ -1,10 +1,10 @@
 'use strict';
 
-// 拆三库和搬账号的一次性脚本，用数据库主账号运行（见 deploy/db-split.sh 和 deploy/cfn/db-admin.yaml）。
+// 拆三库和收尾的一次性脚本，用数据库主账号运行（见 deploy/db-split.sh 和 deploy/cfn/db-admin.yaml）。
 //   step1        建 curryxu、blog 两个库和账号，不碰秘书库
-//   step2        建 mysecretary_app，把秘书库里的表交给它（主账号保留成员身份，旧版本照常读写）
-//   move-users   把秘书的账号搬到登录库的 users 表（表由登录服务自己建）
-// 三个都可以先看说明再跑；step1、step2 可重复执行。密码只从环境变量来，任何输出都不带密码和邮箱。
+//   step2        建 mysecretary_app，把秘书库里的表交给它（主账号在 revoke 之前保留成员身份，旧版本照常读写）
+//   revoke       撤掉主账号在三个应用账号里的成员身份（切换稳定后执行）
+// 三个都可重复执行。密码只从环境变量来，任何输出都不带密码。
 
 const path = require('path');
 const { buildDatabaseUrl } = require('../entrypoint.js');
@@ -19,8 +19,7 @@ function loadPg() {
 const { Client, escapeIdentifier: ident, escapeLiteral: literal } = loadPg();
 
 const env = process.env;
-// 新账号从这个编号开始（登录库 users.id 的起点），秘书的老编号必须都比它小
-const FIRST_NEW_ID = 10001;
+const APP_ROLES = ['curryxu_app', 'blog_app', 'mysecretary_app'];
 
 function need(name) {
   if (!env[name]) throw new Error(`缺少环境变量 ${name}`);
@@ -103,45 +102,26 @@ async function step2() {
   });
 }
 
-const COLUMNS = [
-  'id', 'email', 'password_hash', 'password_updated_at', 'nickname', 'status',
-  'failed_login_count', 'locked_until', 'terms_version', 'terms_agreed_at', 'created_at', 'updated_at',
-];
-
-async function moveUsers() {
-  // 时间列原样以文本搬运，避免经过 JS Date 丢掉微秒
-  const select = `select ${COLUMNS.map((c) => `${c}::text as ${c}`).join(', ')} from users
-                   where email is not null and status <> 2 and is_test = false order by id`;
-  const rows = await withClient([need('DB_NAME')], async (source) => {
-    const { rows: [{ max }] } = await source.query('select coalesce(max(id), 0)::bigint as max from users');
-    if (Number(max) >= FIRST_NEW_ID) throw new Error(`秘书库最大用户编号是 ${max}，不小于 ${FIRST_NEW_ID}，停止。`);
-    return (await source.query(select)).rows;
-  });
-  const missing = rows.filter((r) => !r.password_hash).map((r) => r.id);
-  if (missing.length) throw new Error(`这些账户没有密码摘要：${missing.join(', ')}，停止。`);
-
-  await withClient(['curryxu', 'curryxu_app', need('CURRYXU_DB_PASSWORD')], async (target) => {
-    if (!(await exists(target, 'select 1 from pg_tables where schemaname = \'public\' and tablename = $1', 'users'))) {
-      throw new Error('登录库里还没有 users 表：要等登录服务上线建好表再搬。');
+// 收尾：撤掉 step1、step2 为指定属主授给主账号的成员身份。主账号作为建账号的人仍留着 ADMIN（能重新授权），
+// 但平时不再带应用账号的权限。可重复执行
+async function revoke() {
+  const master = need('DB_USER');
+  await withClient([need('DB_NAME')], async (c) => {
+    await c.query('BEGIN');
+    for (const role of APP_ROLES) {
+      await c.query(`REVOKE ${ident(role)} FROM ${ident(master)}`);
+      const { rows: [{ still }] } = await c.query(
+        "select pg_has_role(current_user, $1, 'USAGE') or pg_has_role(current_user, $1, 'SET') as still",
+        [role],
+      );
+      if (still) throw new Error(`主账号仍带着 ${role} 的权限（可能是别的授权人给的），停止，一个都没撤。`);
+      console.log(`已撤销主账号在 ${role} 的成员身份`);
     }
-    await target.query('BEGIN');
-    const { rows: clash } = await target.query('select id from users where email = any($1) or id = any($2::bigint[])', [
-      rows.map((r) => r.email),
-      rows.map((r) => r.id),
-    ]);
-    if (clash.length) throw new Error(`登录库里已有同邮箱或同编号的账户（编号 ${clash.map((r) => r.id).join(', ')}），停止，一行都没写。`);
-    const placeholders = COLUMNS.map((_, i) => `$${i + 1}`).join(', ');
-    for (const row of rows) {
-      await target.query(`insert into users (${COLUMNS.join(', ')}) values (${placeholders})`, COLUMNS.map((c) => row[c]));
-    }
-    const { rows: [{ count }] } = await target.query('select count(*)::int as count from users where id < $1', [FIRST_NEW_ID]);
-    if (count < rows.length) throw new Error(`写入后核对不上：应有 ${rows.length}，实有 ${count}。`);
-    await target.query('COMMIT');
-    console.log(`搬了 ${rows.length} 个账户；登录库里编号小于 ${FIRST_NEW_ID} 的账户现在有 ${count} 个。`);
+    await c.query('COMMIT');
   });
 }
 
-const COMMANDS = { step1, step2, 'move-users': moveUsers };
+const COMMANDS = { step1, step2, revoke };
 
 const command = COMMANDS[process.argv[2]];
 if (!command) {

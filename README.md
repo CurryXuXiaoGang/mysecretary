@@ -98,7 +98,7 @@ flowchart LR
 | 怎么用 alipay-aipay skill 接入支付宝、踩过的坑 | [docs/alipay-integration.md](docs/alipay-integration.md) |
 | 整体技术架构、模块划分、部署架构、支付与登录流程 | [docs/architecture.md](docs/architecture.md) |
 | 秘书是怎么「动手」的：工具、系统提示词、防编造护栏、夜间排期 | [docs/agent-architecture.md](docs/agent-architecture.md) |
-| 15 张表、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
+| 表结构、字段含义、状态枚举、迁移脚本 | [docs/database.md](docs/database.md) |
 | 在自己电脑上跑起后端和 App、自己打 APK | [docs/local-development.md](docs/local-development.md) |
 | 部署到自己的 AWS 账号 | [docs/aws-deployment.md](docs/aws-deployment.md) |
 | 所有配置文件和参数速查（要建哪些文件、填什么） | [docs/configuration.md](docs/configuration.md) |
