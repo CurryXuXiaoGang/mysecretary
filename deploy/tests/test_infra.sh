@@ -169,4 +169,36 @@ EOF
   assert_before "先清理密钥再部署" 'delete-secret' 'cloudformation deploy'
 }
 
+test_other_sites_secrets_in_deletion_window_are_never_purged() {
+  local secret
+  for secret in curryxu/db blog/db; do
+    stub_happy_environment
+    stub_stack_created_by_deploy
+    stub secretsmanager_describe-secret <<EOF
+case "\$*" in *$secret*) echo 1700000000 ;; *) echo None ;; esac
+EOF
+    : >"$STUB_LOG"
+    run "$DEPLOY_DIR/infra.sh"
+    assert_rc_nonzero "$secret 在等待期时停下"
+    assert_out_contains "指出是哪个密钥" "$secret"
+    assert_not_called "不删任何密钥" 'delete-secret'
+    assert_not_called "不部署" 'cloudformation deploy'
+  done
+}
+
+test_failed_base_stack_is_not_cleaned_while_other_sites_exist() {
+  local status
+  for status in ROLLBACK_FAILED ROLLBACK_COMPLETE CREATE_FAILED; do
+    stub_happy_environment
+    stub cloudformation_describe-stacks <<EOF
+case "\$*" in *'Stacks[].StackName'*) echo curryxu-com-base ;; *StackStatus*) echo $status ;; *) echo None ;; esac
+EOF
+    : >"$STUB_LOG"
+    run "$DEPLOY_DIR/infra.sh"
+    assert_rc_nonzero "$status：别站还在时不清理"
+    assert_out_contains "说明原因" "curryxu-com-base"
+    assert_not_called "不删栈、不关删除保护" 'delete-stack|modify-db-instance|cloudformation deploy'
+  done
+}
+
 run_tests
