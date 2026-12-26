@@ -50,6 +50,8 @@ Mappings:
       AccountId: '114774131450'
 
 Resources:
+  # 带 DeletionPolicy: Retain 的是别的站（curryxu.com 登录服务、博客）也在用的资源：删栈、从模板拿掉、替换时都保留。
+  # 要整套关停，先关终止保护，部署一次去掉这些保护的模板，再拆（见 deploy/README.md）。
   # ---------------- 镜像仓库 ----------------
   Repository:
     Type: AWS::ECR::Repository
@@ -66,6 +68,8 @@ Resources:
   # ---------------- 安全组：公网 -> ALB -> 任务 -> 数据库，逐级只放行上一级 ----------------
   AlbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       GroupDescription: Load balancer - allow public 80 and 443
       VpcId: !Ref VpcId
@@ -88,6 +92,8 @@ Resources:
 
   DbSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       GroupDescription: Database - 5432 from backend tasks only
       VpcId: !Ref VpcId
@@ -100,6 +106,8 @@ Resources:
   # ---------------- 密钥：由 CloudFormation 生成并保存，更新栈时不会变 ----------------
   DbSecret:
     Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: !Sub '${ProjectName}/db'
       Description: Database account (generated once, deliberately not rotated - rotation would break the connection settings)
@@ -134,6 +142,8 @@ Resources:
 
   CurryxuDbSecret:
     Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: curryxu/db
       Description: Application database account curryxu_app (generated once, not rotated)
@@ -145,6 +155,8 @@ Resources:
 
   BlogDbSecret:
     Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Name: blog/db
       Description: Application database account blog_app (generated once, not rotated)
@@ -157,14 +169,16 @@ Resources:
   # ---------------- 数据库 ----------------
   DbSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       DBSubnetGroupDescription: !Sub '${ProjectName} database subnet group'
       SubnetIds: !Ref SubnetIds
 
   Database:
     Type: AWS::RDS::DBInstance
-    DeletionPolicy: Snapshot
-    UpdateReplacePolicy: Snapshot
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       DBInstanceIdentifier: !Sub '${ProjectName}-db'
       Engine: postgres
@@ -202,6 +216,8 @@ Resources:
   # 只保留 30 天；删除栈之前 teardown.sh 会先清空这个桶（有内容的桶 CloudFormation 删不掉）。
   AlbLogsBucket:
     Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       BucketName: !Sub '${ProjectName}-alb-logs-${AWS::AccountId}-${AWS::Region}'
       PublicAccessBlockConfiguration:
@@ -218,6 +234,8 @@ Resources:
 
   AlbLogsBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref AlbLogsBucket
       PolicyDocument:
@@ -244,6 +262,8 @@ Resources:
   # 告警邮件发到预算告警的同一个邮箱。第一次创建后 AWS 会发一封订阅确认邮件，点一下确认链接才会收到告警。
   AlertTopic:
     Type: AWS::SNS::Topic
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       TopicName: !Sub '${ProjectName}-alerts'
       Subscription:
@@ -252,6 +272,8 @@ Resources:
   # ---------------- 负载均衡 ----------------
   LoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     DependsOn: AlbLogsBucketPolicy  # 负载均衡器开日志时会校验桶的权限，所以桶策略必须先存在
     Properties:
       Name: !Sub '${ProjectName}-alb'
@@ -266,6 +288,7 @@ Resources:
       LoadBalancerAttributes:
         # 后端的 keepAliveTimeout 必须长于这里（backend/src/app.setup.ts，125 秒），否则会偶发 502；两处要一起改
         - { Key: idle_timeout.timeout_seconds, Value: '120' }
+        - { Key: deletion_protection.enabled, Value: 'true' }
         - { Key: access_logs.s3.enabled, Value: 'true' }
         - { Key: access_logs.s3.bucket, Value: !Ref AlbLogsBucket }
         - { Key: access_logs.s3.prefix, Value: alb }
@@ -291,6 +314,8 @@ Resources:
 
   HttpsListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LoadBalancerArn: !Ref LoadBalancer
       Port: 443
@@ -304,6 +329,8 @@ Resources:
 
   HttpListener:
     Type: AWS::ElasticLoadBalancingV2::Listener
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       LoadBalancerArn: !Ref LoadBalancer
       Port: 80
@@ -330,6 +357,8 @@ Resources:
   # ---------------- 发信：SES 域名身份 + DKIM + DMARC ----------------
   SesIdentity:
     Type: AWS::SES::EmailIdentity
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       EmailIdentity: !Ref HostedZoneName
       DkimAttributes:
@@ -337,6 +366,8 @@ Resources:
 
   DkimRecord1:
     Type: AWS::Route53::RecordSet
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !GetAtt SesIdentity.DkimDNSTokenName1
@@ -346,6 +377,8 @@ Resources:
 
   DkimRecord2:
     Type: AWS::Route53::RecordSet
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !GetAtt SesIdentity.DkimDNSTokenName2
@@ -355,6 +388,8 @@ Resources:
 
   DkimRecord3:
     Type: AWS::Route53::RecordSet
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !GetAtt SesIdentity.DkimDNSTokenName3
@@ -364,6 +399,8 @@ Resources:
 
   DmarcRecord:
     Type: AWS::Route53::RecordSet
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       HostedZoneId: !Ref HostedZoneId
       Name: !Sub '_dmarc.${HostedZoneName}'
@@ -375,6 +412,8 @@ Resources:
   # ---------------- 集群 ----------------
   Cluster:
     Type: AWS::ECS::Cluster
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       ClusterName: !Ref ProjectName
 
