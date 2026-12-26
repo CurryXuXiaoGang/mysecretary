@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import { Logger } from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { PurchaseOrder } from '../entities/purchase-order.entity';
 import { insertOrder, ledger, ORDER_ENTITIES, orderRow, resetOrdersDb } from './testing/orders-fixture';
 import { createBillingApp } from './testing/billing-http-fixture';
@@ -322,7 +322,7 @@ describe.skipIf(!ds)('billing HTTP interface (real login guard, production setup
     });
 
     it('answers 404 for another user\'s order', async () => {
-      const otherId = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`).then((r) => String(r[0].id));
+      const otherId = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`).then((r) => String(r[0].id));
       const order = await insertOrder(ds!, otherId);
       const res = await request(ctx.baseUrl).get(`/api/billing/alipay/orders/${order.id}`).set(auth);
       expect(res.status).toBe(404);

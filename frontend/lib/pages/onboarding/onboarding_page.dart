@@ -7,7 +7,7 @@ import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/task_reminder_provider.dart';
 import '../../services/calendar_permission.dart';
-import '../../services/legal_service.dart';
+import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 
 class OnboardingPage extends ConsumerStatefulWidget {
@@ -301,25 +301,21 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     if (_step < 3) {
       setState(() => _step++);
     } else {
-      await ref.read(authProvider.notifier).updateSettings({
-        'timezone': _timezone,
-        'morningGreetingTime': _morningGreetingTime,
-        'nightSummaryTime': _nightSummaryTime,
-        'sleepStartTime': _sleepStart,
-        'sleepEndTime': _sleepEnd,
-        'workStartTime': _workStart,
-        'workEndTime': _workEnd,
-      });
-      // Record legal agreement for new users completing onboarding.
       try {
-        final legalService = LegalService();
-        final versionData = await legalService.fetchVersion();
-        final version = versionData['termsVersion'] as String?;
-        if (version != null) {
-          await legalService.agreeToTerms(version);
+        await ref.read(authProvider.notifier).completeOnboarding({
+          'timezone': _timezone,
+          'morningGreetingTime': _morningGreetingTime,
+          'nightSummaryTime': _nightSummaryTime,
+          'sleepStartTime': _sleepStart,
+          'sleepEndTime': _sleepEnd,
+          'workStartTime': _workStart,
+          'workEndTime': _workEnd,
+        });
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
         }
-      } catch (_) {
-        // Non-fatal: user can confirm on next open if this fails.
+        return;
       }
       if (mounted) context.go('/chat');
     }

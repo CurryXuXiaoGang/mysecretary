@@ -6,13 +6,12 @@ import { t } from '../i18n';
 import { Blocks } from '../plugins/Blocks';
 import { PluginAction, PluginPageSpec } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
-import { User } from '../types';
 import { PageHeader } from './PageHeader';
 
-function Page({ id, user }: { id: string; user: User }) {
+function Page({ id }: { id: string }) {
   const detail = `/plugins/${encodeURIComponent(id)}`; // 详情页的地址，接口也以它开头
   const { data, error, status, reload } = useLoad<PluginPageSpec>(`${detail}/page`);
-  const { busy, run } = useAction(user.id);
+  const { busy, run } = useAction();
   // 动作给的新页面。每收到一份 n 加一，内容一样也算：从头画，输入框清空
   const [latest, setLatest] = useState<{ n: number; page?: PluginPageSpec }>({ n: 0 });
   const [toast, setToast] = useState<{ text: string } | null>(null);
@@ -77,7 +76,7 @@ function Page({ id, user }: { id: string; user: User }) {
   );
 }
 
-export function PluginPage({ user }: { user: User }) {
+export function PluginPage() {
   const { id = '' } = useParams();
-  return <Page key={id} id={id} user={user} />;
+  return <Page key={id} id={id} />;
 }

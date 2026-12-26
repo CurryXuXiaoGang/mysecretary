@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/profile_name.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/api_error.dart';
+import '../../services/legal_service.dart';
 import '../../theme/app_theme.dart';
 import 'auth_widgets.dart';
 
@@ -65,15 +67,28 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     }
     FocusScope.of(context).unfocus();
     setState(() => _isLoading = true);
-    final isNew = await ref
-        .read(authProvider.notifier)
-        .register(_email.text.trim(), _code.text.trim(), _password.text, ProfileName.normalize(_nickname.text));
+    // 注册要带用户看到的协议版本，由登录服务记同意
+    final legal = LegalService();
+    final String version;
+    try {
+      version = (await legal.fetchVersion())['termsVersion'] as String;
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      showAuthSnack(context, errorMessageOf(e, fallback: context.l10n.registerFailed));
+      return;
+    }
+    await ref.read(authProvider.notifier).register(
+        _email.text.trim(), _code.text.trim(), _password.text, ProfileName.normalize(_nickname.text), version);
     if (!mounted) return;
     setState(() => _isLoading = false);
 
     final auth = ref.read(authProvider);
     if (auth.isLoggedIn) {
-      context.go(isNew ? '/onboarding' : '/chat');
+      await legal.setLocalAgreedVersion(version);
+      await legal.setLatestKnownTermsVersion(version);
+      if (!mounted) return;
+      context.go(auth.user!.needsOnboarding ? '/onboarding' : '/chat');
     } else {
       showAuthSnack(context, auth.error ?? context.l10n.registerFailed);
     }

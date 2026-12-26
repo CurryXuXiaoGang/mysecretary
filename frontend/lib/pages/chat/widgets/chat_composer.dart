@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../services/api_service.dart';
 import '../../../config/app_config.dart';
 import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_context.dart';
@@ -61,7 +62,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     _voice = widget.voiceFactory?.call() ??
         VoiceInputController(
           capture: RecordAudioCapture(),
-          connector: WebSocketVoiceConnector(voiceSocketUri(AppConfig.apiBaseUrl)),
+          connector: WebSocketVoiceConnector(voiceSocketUri(AppConfig.apiBaseUrl), testMode: ApiService().isTestMode),
           tokens: ApiVoiceTokens(),
         );
     _voice.state.addListener(_onVoiceState);

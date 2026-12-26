@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { PURGE_ENTITIES } from './testing/purge-entities';
 import { AccountPurgeService } from './account-purge.service';
 
@@ -17,7 +17,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE auth_verification_codes, user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!);
   });
@@ -28,9 +28,9 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   // 一个什么个人数据都有的用户
   async function seedUser(email: string, opts: { status?: number } = {}): Promise<string> {
     const rows = await ds!.query(
-      `INSERT INTO users (email, password_hash, nickname, assistant_name, avatar_url, user_prompt_habit, wechat_unionid, wechat_openid, timezone, terms_version, status, assistant_avatar, user_avatar)
-       VALUES ($1, 'hash', '小明', '阿福', 'avatar-3', '喜欢早上开会', $2, 'openid', 'America/New_York', '2026-12-02', $3, 'line_1', 'owner_2') RETURNING id`,
-      [email, `unionid-${email}`, opts.status ?? 1],
+      `INSERT INTO users (nickname, assistant_name, avatar_url, user_prompt_habit, timezone, status, assistant_avatar, user_avatar)
+       VALUES ('小明', '阿福', 'avatar-3', '喜欢早上开会', 'America/New_York', $1, 'line_1', 'owner_2') RETURNING id`,
+      [opts.status ?? 1],
     );
     const id = String(rows[0].id);
     const msg = await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 1, '我想学钢琴'), ($1, 2, '好的') RETURNING id`, [id]);
@@ -57,7 +57,6 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       `INSERT INTO task_undo_operations (batch_id, kind, task_id, after_state) VALUES ($1, 'create', $2, '{"title":"练琴"}')`,
       [undoBatch[0].id, parent[0].id],
     );
-    await ds!.query(`INSERT INTO auth_verification_codes (email, purpose, code_hash, expires_at) VALUES ($1, 'reset_password', 'h', now() + interval '10 minutes')`, [email]);
     await ds!.query(
       `INSERT INTO purchase_orders (user_id, platform, channel, channel_order_id, trade_no, idempotency_key, status, amount_cents, credit_count, raw_receipt)
        VALUES ($1, 'android', 'alipay', $2, $3, $2, 2, 500, 500, 'RAW-RECEIPT-WITH-APPLE-DATA')`,
@@ -101,11 +100,9 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   }
 
   const count = async (table: string, userId: string) => Number((await ds!.query(`SELECT count(*)::int AS n FROM ${table} WHERE user_id = $1`, [userId]))[0].n);
-  const codeCount = async (email: string) => Number((await ds!.query(`SELECT count(*)::int AS n FROM auth_verification_codes WHERE email = $1`, [email]))[0].n);
   const userRow = async (id: string) => (await ds!.query('SELECT * FROM users WHERE id = $1', [id]))[0];
-  const snapshot = async (userId: string, email: string) => ({
+  const snapshot = async (userId: string) => ({
     tables: await Promise.all([...PERSONAL_TABLES, ...KEPT_TABLES].map((t) => count(t, userId))),
-    codes: await codeCount(email),
     user: await userRow(userId),
   });
 
@@ -136,24 +133,23 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(remainingOps).toHaveLength(0);
     });
 
-    it('把用户标成已注销，清掉所有个人数据表和该邮箱的验证码', async () => {
+    it('把用户标成已注销，清掉所有个人数据表', async () => {
       const id = await seedUser('a@example.com');
 
       await service.purgeUser(id);
 
       for (const table of PERSONAL_TABLES) expect(await count(table, id), table).toBe(0);
-      expect(await codeCount('a@example.com')).toBe(0);
       expect((await userRow(id)).status).toBe(2);
     });
 
-    it('清空账号上的邮箱、密码摘要、昵称、头像、习惯文本和微信标识，但保留不含身份的偏好和同意记录', async () => {
+    it('清空资料上的昵称、秘书名字、头像和习惯文本，保留不含身份的偏好', async () => {
       const id = await seedUser('a@example.com');
 
       await service.purgeUser(id);
 
       const user = await userRow(id);
-      expect(user).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, avatar_url: null, user_prompt_habit: null, wechat_unionid: null, wechat_openid: null, assistant_avatar: null, user_avatar: null });
-      expect(user).toMatchObject({ timezone: 'America/New_York', terms_version: '2026-12-02' });
+      expect(user).toMatchObject({ nickname: null, assistant_name: null, avatar_url: null, user_prompt_habit: null, assistant_avatar: null, user_avatar: null });
+      expect(user).toMatchObject({ timezone: 'America/New_York' });
     });
 
     it('保留充值订单、点数流水和点数余额，只清掉订单上的原始凭据', async () => {
@@ -170,29 +166,29 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
     it('不动其他用户的任何数据', async () => {
       const a = await seedUser('a@example.com');
       const b = await seedUser('b@example.com');
-      const before = await snapshot(b, 'b@example.com');
+      const before = await snapshot(b);
 
       await service.purgeUser(a);
 
-      expect(await snapshot(b, 'b@example.com')).toEqual(before);
+      expect(await snapshot(b)).toEqual(before);
       expect(before.tables.every((n) => n > 0)).toBe(true);
     });
 
-    it('不动已封禁（status=3）的账号', async () => {
+    it('不动别的状态的账号', async () => {
       const a = await seedUser('a@example.com');
       const banned = await seedUser('banned@example.com', { status: 3 });
-      const before = await snapshot(banned, 'banned@example.com');
+      const before = await snapshot(banned);
 
       await service.purgeUser(a);
 
-      expect(await snapshot(banned, 'banned@example.com')).toEqual(before);
+      expect(await snapshot(banned)).toEqual(before);
     });
 
-    it('释放邮箱：同一个邮箱可以重新注册成全新的账号，新账号看不到旧数据', async () => {
+    it('之后新建的账号看不到旧数据', async () => {
       const old = await seedUser('a@example.com');
       await service.purgeUser(old);
 
-      const created = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'new-hash') RETURNING id`);
+      const created = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
 
       expect(String(created[0].id)).not.toBe(old);
       for (const table of PERSONAL_TABLES) expect(await count(table, String(created[0].id)), table).toBe(0);
@@ -201,11 +197,11 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
     it('重复执行没有副作用，也不报错', async () => {
       const id = await seedUser('a@example.com');
       await service.purgeUser(id);
-      const after = await snapshot(id, 'a@example.com');
+      const after = await snapshot(id);
 
       await service.purgeUser(id);
 
-      expect(await snapshot(id, 'a@example.com')).toEqual(after);
+      expect(await snapshot(id)).toEqual(after);
     });
 
     it('只清掉当前用户的秘书名字，别人的不动', async () => {
@@ -224,7 +220,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
 
     it('清除途中任何一步失败，整体回滚：账号和所有数据保持注销前的样子', async () => {
       const id = await seedUser('a@example.com');
-      const before = await snapshot(id, 'a@example.com');
+      const before = await snapshot(id);
       await ds!.query('ALTER TABLE quota_usage_logs RENAME TO quota_usage_logs_moved');
 
       try {
@@ -233,9 +229,9 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
         await ds!.query('ALTER TABLE quota_usage_logs_moved RENAME TO quota_usage_logs');
       }
 
-      expect(await snapshot(id, 'a@example.com')).toEqual(before);
+      expect(await snapshot(id)).toEqual(before);
       expect((await userRow(id)).status).toBe(1);
-      expect((await userRow(id)).email).toBe('a@example.com');
+      expect((await userRow(id)).nickname).toBe('小明');
     });
 
     it('插件安装记录和每日AI新闻生成记录一并删除，其他用户的不动', async () => {
@@ -263,6 +259,32 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(await count('plugin_oauth_states', other)).toBe(1);
       expect(await count('plugin_feishu_notes_targets', other)).toBe(1);
     });
+
+    it('没进过秘书的编号也记成已注销，之后它的旧令牌建不出新资料', async () => {
+      await service.purgeUser('77');
+
+      expect((await userRow('77')).status).toBe(2);
+    });
+
+    it('测试账户不能被通知注销', async () => {
+      await ds!.query(`INSERT INTO users (id, is_test, nickname) VALUES (0, true, '测试账户')`);
+
+      await service.purgeUser('0');
+
+      expect(await userRow('0')).toMatchObject({ status: 1, nickname: '测试账户' });
+    });
+
+    it('切换期间旧的身份列还在库里时，一并清掉', async () => {
+      const id = await seedUser('a@example.com');
+      await ds!.query('ALTER TABLE users ADD COLUMN email varchar(254), ADD COLUMN password_hash text, ADD COLUMN wechat_unionid text, ADD COLUMN wechat_openid text');
+      try {
+        await ds!.query(`UPDATE users SET email = 'a@example.com', password_hash = 'h' WHERE id = $1`, [id]);
+        await service.purgeUser(id);
+        expect(await userRow(id)).toMatchObject({ email: null, password_hash: null });
+      } finally {
+        await ds!.query('ALTER TABLE users DROP COLUMN email, DROP COLUMN password_hash, DROP COLUMN wechat_unionid, DROP COLUMN wechat_openid');
+      }
+    });
   });
 
   describe('purgeDeactivated（每晚补扫）', () => {
@@ -272,8 +294,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       const result = await service.purgeDeactivated();
 
       for (const table of PERSONAL_TABLES) expect(await count(table, legacy), table).toBe(0);
-      expect(await codeCount('legacy@example.com')).toBe(0);
-      expect(await userRow(legacy)).toMatchObject({ email: null, password_hash: null, nickname: null, assistant_name: null, user_prompt_habit: null, status: 2 });
+      expect(await userRow(legacy)).toMatchObject({ nickname: null, assistant_name: null, user_prompt_habit: null, status: 2 });
       for (const table of KEPT_TABLES) expect(await count(table, legacy), table).toBe(1);
       expect(result.affectedRows).toBeGreaterThan(0);
     });
@@ -302,11 +323,11 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       const active = await seedUser('active@example.com');
       const banned = await seedUser('banned@example.com', { status: 3 });
       await seedUser('legacy@example.com', { status: 2 });
-      const before = [await snapshot(active, 'active@example.com'), await snapshot(banned, 'banned@example.com')];
+      const before = [await snapshot(active), await snapshot(banned)];
 
       await service.purgeDeactivated();
 
-      expect([await snapshot(active, 'active@example.com'), await snapshot(banned, 'banned@example.com')]).toEqual(before);
+      expect([await snapshot(active), await snapshot(banned)]).toEqual(before);
     });
 
     it('没有可清除的数据时什么都不改，返回 0，也不报错', async () => {

@@ -81,7 +81,7 @@ alipay:
   # gateway: https://openapi-sandbox.dl.alipaydev.com/gateway.do          # 沙箱联调才取消注释
 ```
 
-整个文件会原样上传到 AWS Secrets Manager，容器启动时读出来。数据库密码、JWT 密钥由 CloudFormation 自动生成，**不需要你填**；`app.env`、`app.mode`、`llm.provider`、`email.provider` 由部署固定注入，写在这里也会被覆盖。五项支付宝配置缺任何一项（或还是 `YOUR_` 开头的占位符）都会让容器启动失败，日志里只点名缺了哪一项，不会出现密钥内容。
+整个文件会原样上传到 AWS Secrets Manager，容器启动时读出来。数据库密码由 CloudFormation 自动生成，**不需要你填**；`app.env`、`app.mode`、`llm.provider` 由部署固定注入，写在这里也会被覆盖。五项支付宝配置缺任何一项（或还是 `YOUR_` 开头的占位符）都会让容器启动失败，日志里只点名缺了哪一项，不会出现密钥内容。
 
 ## 4. 部署
 
@@ -119,7 +119,7 @@ curl https://你的域名/health              # {"status":"ok"}
 aws logs tail /ecs/mysecretary --since 30m --follow     # 实时日志
 ```
 
-确认发信：用一个不在沙盒名单里的邮箱注册一次，看是否收到验证码（含垃圾箱）。SES 生产权限审批通过之前，只有 `SES_SANDBOX_RECIPIENTS` 里的邮箱能收到。
+验证码邮件由登录服务发送（发信身份和 DKIM 仍在本项目的基础栈里）。
 
 ### 可选：错误分诊
 
@@ -151,7 +151,6 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 | `deploy/deploy.sh infra` | 改了 `cfn/base.yaml` 后只更新基础栈 |
 | `deploy/deploy.sh ops` | 部署或更新可选的错误分诊（要先发布应用）。改了 `cfn/ops.yaml` 或 `deploy/lambda/` 后也用它，这些不经 CI |
 | `deploy/status.sh` | 查看状态 |
-| `deploy/admin-list-users.sh` | 列出已注册用户（邮箱、状态、创建时间） |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库执行 SQL，结果打印到本机 |
 | `deploy/teardown.sh` | 销毁本项目的全部资源：要手动输入项目名确认，先留一份数据库最终快照，不会删域名和托管区 |
 | `deploy/tests/run.sh` | 发版前跑一遍部署脚本的离线测试，不碰真实 AWS |
@@ -160,7 +159,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 
 ## 7. 上线后要留意
 
-- **注册不设限**：后端没有白名单，任何人都能注册并消耗你的 DeepSeek 额度。到 DeepSeek 后台设用量或余额告警，并用 `deploy/admin-list-users.sh` 看看谁注册了。
+- **账号在登录服务里**：谁能注册由 curryxu 仓库决定；任何能注册的人都能消耗你的 DeepSeek 额度，到 DeepSeek 后台设用量或余额告警。
 - **费用约 71 美元/月**（ALB、公网 IPv4、Fargate、RDS 为大头）。`BUDGET_LIMIT_USD` 设置的预算告警默认 70，想提前收到提醒就设低一点。不用时 `deploy/teardown.sh` 可以停掉全部费用。
 - **机器人功能没有部署**，云端后端不包含它。
 - **没有 NAT 网关、不需要 VPN**：数据库在私网里，本机连不上；要看库里的数据只能通过 `admin-*` 脚本。

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { buildServices, insertOrder, ledger, ORDER_ENTITIES, orderRow, resetOrdersDb } from './testing/orders-fixture';
 import { TradeSnapshot } from './alipay.service';
 import { successNotification } from './testing/alipay-test-kit';
@@ -279,7 +279,7 @@ describe.skipIf(!ds)('active confirmation of pending orders', () => {
 
     it('answers "not found" for another user\'s order, for an unknown order, for a non-numeric id and for an Apple IAP order', async () => {
       const { orders } = buildServices(ds!);
-      const other = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`).then((r) => String(r[0].id));
+      const other = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`).then((r) => String(r[0].id));
       const theirs = await insertOrder(ds!, other);
       const iap = await insertOrder(ds!, userId, { channel: 'apple_iap' });
       for (const id of [theirs.id, '99999', 'abc', "1; DROP TABLE users", iap.id]) {

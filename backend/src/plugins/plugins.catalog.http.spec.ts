@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { FakePluginProvider } from './testing/fake-plugin';
 import { createPluginsApp, PLUGINS_ENTITIES, resetPluginsDb } from './testing/plugins-http-fixture';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
@@ -390,11 +390,11 @@ describe.skipIf(!ds)('GET/POST /api/plugins：方案插件按用户语言过滤'
       'TRUNCATE plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE',
     );
     const [zhRow] = await ds!.query(
-      `INSERT INTO users (email, password_hash) VALUES ('zh@filter.com', 'x') RETURNING id`,
+      `INSERT INTO users (nickname) VALUES (NULL) RETURNING id`,
     );
     zhUserId = String(zhRow.id);
     const [enRow] = await ds!.query(
-      `INSERT INTO users (email, password_hash, language) VALUES ('en@filter.com', 'x', 'en') RETURNING id`,
+      `INSERT INTO users (language) VALUES ('en') RETURNING id`,
     );
     enUserId = String(enRow.id);
   });

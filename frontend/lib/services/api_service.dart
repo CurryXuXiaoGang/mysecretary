@@ -36,6 +36,8 @@ class ApiService implements BillingApi {
   int _accountEpoch = 0;
   int get accountEpoch => _accountEpoch;
   late Dio _dio;
+  // 账号和协议接口在登录服务：带 X-Client: app，令牌只走请求体和 JSON
+  late Dio _login;
   HttpClientAdapter? _adapter;
   void Function()? _on402;
   void Function()? _onSessionExpired;
@@ -61,7 +63,21 @@ class ApiService implements BillingApi {
       headers: {'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1'},
     ));
 
-    if (_adapter != null) _dio.httpClientAdapter = _adapter!;
+    _login = Dio(BaseOptions(
+      baseUrl: '${AppConfig.loginUrl}/api',
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+      headers: {'Content-Type': 'application/json', 'X-Client': 'app'},
+    ));
+    _login.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      options.headers['Accept-Language'] = AppLanguage.current;
+      return handler.next(options);
+    }));
+
+    if (_adapter != null) {
+      _dio.httpClientAdapter = _adapter!;
+      _login.httpClientAdapter = _adapter!;
+    }
 
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
@@ -70,6 +86,7 @@ class ApiService implements BillingApi {
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
         }
+        if (await isTestMode()) options.headers['X-Test-Account'] = '1';
         // 指定了账户的请求：取令牌的时候账户已经换了就不发
         final epoch = options.extra['accountEpoch'];
         if (epoch != null && epoch != _accountEpoch) {
@@ -78,16 +95,20 @@ class ApiService implements BillingApi {
         return handler.next(options);
       },
       onError: (e, handler) async {
-        // /auth/* 的 401 是"邮箱或密码错误"之类的业务错误，不是 token 过期，不能触发刷新
-        if (e.response?.statusCode == 401 && !e.requestOptions.path.startsWith('/auth/')) {
+        // 重发过的请求仍然 401 就原样抛出，不能一直续期重试
+        if (e.response?.statusCode == 401 && e.requestOptions.extra['retried'] != true) {
           final refreshed = await _refreshToken();
           if (refreshed) {
-            final token = await _storage.read(key: 'access_token');
-            e.requestOptions.headers['Authorization'] = 'Bearer $token';
-            final resp = await _dio.fetch(e.requestOptions);
-            return handler.resolve(resp);
+            e.requestOptions.extra['retried'] = true;
+            try {
+              return handler.resolve(await _dio.fetch(e.requestOptions));
+            } on DioException catch (again) {
+              return handler.next(again);
+            }
           }
         }
+        // 已经不在测试账户名单里：回到自己的账户
+        if (e.response?.statusCode == 403 && await leaveTestMode()) _onTestSessionLost?.call();
         if (e.response?.statusCode == 402) {
           _on402?.call();
         }
@@ -100,30 +121,19 @@ class ApiService implements BillingApi {
     final refreshToken = await _storage.read(key: 'refresh_token');
     if (refreshToken == null) return false;
     try {
-      final refreshDio = Dio();
-      if (_adapter != null) refreshDio.httpClientAdapter = _adapter!;
-      final resp = await refreshDio.post(
-        '${AppConfig.apiBaseUrl}/auth/refresh',
-        data: {'refreshToken': refreshToken},
-      );
+      final resp = await _login.post('/auth/refresh', data: {'refreshToken': refreshToken});
       await _storage.write(key: 'access_token', value: resp.data['accessToken']);
-      // 服务端每次刷新都会换发新的刷新令牌（有效期重新算 30 天），不保存的话活跃用户 30 天后也会被踢下线。
-      // 只在拿到非空值时才写：secure storage 写入 null 会把本地旧令牌删掉。
+      // 每次都存返回的刷新令牌，不假定它不变。只在非空时写：写入 null 会把本地旧令牌删掉
       final newRefreshToken = resp.data['refreshToken'];
       if (newRefreshToken is String && newRefreshToken.isNotEmpty) {
         await _storage.write(key: 'refresh_token', value: newRefreshToken);
       }
       return true;
     } on DioException catch (e) {
-      // 只有后端明确拒绝（401）才算会话失效；断网、超时这类错误不清 token、也不踢下线
+      // 只有登录服务明确拒绝（401）才算会话失效；断网、超时、5xx 不清 token、也不踢下线
       if (e.response?.statusCode == 401) {
-        // 测试账户的会话失效：换回我的令牌，不当作退出登录
-        if (await leaveTestMode()) {
-          _onTestSessionLost?.call();
-        } else {
-          await logout();
-          _onSessionExpired?.call();
-        }
+        await clearSession();
+        _onSessionExpired?.call();
       }
       return false;
     } catch (_) {
@@ -133,44 +143,42 @@ class ApiService implements BillingApi {
 
   Future<void> saveTokens(String accessToken, String refreshToken) async {
     _accountEpoch++;
+    await _storage.delete(key: _testModeKey); // 换账号登录一定回到本人账户
     await _storage.write(key: 'access_token', value: accessToken);
     await _storage.write(key: 'refresh_token', value: refreshToken);
   }
 
-  Future<void> logout() async {
+  // 只清本机
+  Future<void> clearSession() async {
     _accountEpoch++;
     await _storage.deleteAll();
   }
 
-  static const _ownerAccessKey = 'owner_access_token';
-  static const _ownerRefreshKey = 'owner_refresh_token';
-
-  // 切到测试账户：先另存我的令牌，再换上测试令牌（中途出错时我的令牌不会丢）
-  Future<void> enterTestMode(String testAccess, String testRefresh) async {
-    final access = await _storage.read(key: 'access_token');
-    final refresh = await _storage.read(key: 'refresh_token');
-    if (access != null) await _storage.write(key: _ownerAccessKey, value: access);
-    if (refresh != null) await _storage.write(key: _ownerRefreshKey, value: refresh);
-    await saveTokens(testAccess, testRefresh);
+  // 让登录服务作废刷新令牌，再清本机；请求失败也照样清
+  Future<void> logout() async {
+    final refreshToken = await _storage.read(key: 'refresh_token');
+    await clearSession();
+    if (refreshToken == null) return;
+    try {
+      await _login.post('/auth/logout', data: {'refreshToken': refreshToken});
+    } catch (_) {}
   }
 
-  // 本机有没有另存的「我的」令牌；没有就没法切回
-  Future<bool> hasOwnerTokens() async => (await _storage.read(key: _ownerRefreshKey)) != null;
+  static const _testModeKey = 'test_mode';
 
-  // 切回我的账户：把另存的令牌换回来并删掉另存的副本；没有另存的令牌时什么也不改，返回 false
+  Future<bool> isTestMode() async => (await _storage.read(key: _testModeKey)) != null;
+
+  // 测试账户用的还是我的令牌，只是记个号让请求带上 X-Test-Account
+  Future<void> enterTestMode() async {
+    _accountEpoch++;
+    await _storage.write(key: _testModeKey, value: '1');
+  }
+
+  // 本来就不在测试模式时返回 false
   Future<bool> leaveTestMode() async {
-    final refresh = await _storage.read(key: _ownerRefreshKey);
-    if (refresh == null) return false;
-    _accountEpoch++; // 在写任何令牌之前
-    final access = await _storage.read(key: _ownerAccessKey);
-    if (access != null) {
-      await _storage.write(key: 'access_token', value: access);
-    } else {
-      await _storage.delete(key: 'access_token');
-    }
-    await _storage.write(key: 'refresh_token', value: refresh);
-    await _storage.delete(key: _ownerAccessKey);
-    await _storage.delete(key: _ownerRefreshKey);
+    if (!await isTestMode()) return false;
+    _accountEpoch++; // 在改记号之前
+    await _storage.delete(key: _testModeKey);
     return true;
   }
 
@@ -180,6 +188,8 @@ class ApiService implements BillingApi {
   Future<bool> refreshAccessToken() => _refreshToken();
 
   Future<bool> hasValidToken() async {
+    // 以前版本另存过「我的」令牌：那时候当前令牌可能是测试账户的，整套丢掉重新登录
+    if (await _storage.read(key: 'owner_refresh_token') != null) await clearSession();
     final token = await _storage.read(key: 'access_token');
     return token != null;
   }
@@ -188,22 +198,29 @@ class ApiService implements BillingApi {
 
   // purpose: 'register' | 'reset_password'；返回多少秒后才能再次发送
   Future<int> sendEmailCode(String email, String purpose) async {
-    final resp = await _dio.post('/auth/email/send-code', data: {'email': email, 'purpose': purpose});
+    final resp = await _login.post('/auth/email/send-code', data: {'email': email, 'purpose': purpose});
     return (resp.data as Map<String, dynamic>)['resendAfterSeconds'] as int? ?? 60;
   }
 
-  Future<Map<String, dynamic>> register(String email, String code, String password, String nickname) async {
-    final resp = await _dio.post('/auth/register', data: {'email': email, 'code': code, 'password': password, 'nickname': nickname});
+  Future<Map<String, dynamic>> register(
+      String email, String code, String password, String nickname, String termsVersion) async {
+    final resp = await _login.post('/auth/register', data: {
+      'email': email,
+      'code': code,
+      'password': password,
+      'nickname': nickname,
+      'termsVersion': termsVersion,
+    });
     return resp.data as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> login(String email, String password) async {
-    final resp = await _dio.post('/auth/login', data: {'email': email, 'password': password});
+    final resp = await _login.post('/auth/login', data: {'email': email, 'password': password});
     return resp.data as Map<String, dynamic>;
   }
 
   Future<void> resetPassword(String email, String code, String newPassword) async {
-    await _dio.post('/auth/password/reset', data: {'email': email, 'code': code, 'newPassword': newPassword});
+    await _login.post('/auth/password/reset', data: {'email': email, 'code': code, 'newPassword': newPassword});
   }
 
   // ---- Users ----
@@ -231,11 +248,19 @@ class ApiService implements BillingApi {
     await _dio.delete('/users/me/habit');
   }
 
-  Future<void> deleteAccount() async {
-    await _dio.delete('/users/me');
+  // 账号在登录服务里，用刷新令牌认证。返回 false 表示登录已经失效、账号还在，要重新登录后再试
+  Future<bool> deleteAccount() async {
+    try {
+      await _login.post('/auth/account/delete',
+          data: {'refreshToken': await _storage.read(key: 'refresh_token')});
+      return true;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) return false;
+      rethrow;
+    }
   }
 
-  // 名单内的用户换测试账户的令牌；响应和登录同形
+  // 名单内的用户：让服务端准备好测试账户，返回它的资料
   Future<Map<String, dynamic>> switchToTestAccount() async {
     final resp = await _dio.post('/test-account/switch');
     return resp.data as Map<String, dynamic>;
@@ -566,11 +591,20 @@ class ApiService implements BillingApi {
   // ---- Legal ----
 
   Future<Map<String, dynamic>> legalGet(String path) async {
-    final resp = await _dio.get(path);
+    final resp = await _login.get(path);
     return resp.data as Map<String, dynamic>;
   }
 
   Future<void> legalAgree(String version) async {
-    await _dio.post('/legal/agree', data: {'version': version});
+    // 这个接口认访问令牌；过期了先续期再试一次
+    Future<void> send() async => _login.post('/legal/agree',
+        data: {'version': version},
+        options: Options(headers: {'Authorization': 'Bearer ${await readAccessToken()}'}));
+    try {
+      await send();
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 401 || !await _refreshToken()) rethrow;
+      await send();
+    }
   }
 }

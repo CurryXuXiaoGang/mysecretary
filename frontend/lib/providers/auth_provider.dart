@@ -72,12 +72,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  // 登录 / 注册成功返回 isNew，失败返回 false 并把原因放进 state.error
+  // 登录 / 注册成功返回 true；失败返回 false 并把原因放进 state.error。
+  // 令牌由登录服务给，资料再向秘书取；取资料失败时令牌保留，重开 App 可以进来
   Future<bool> login(String email, String password) =>
       _authenticate(() => _api.login(email, password));
 
-  Future<bool> register(String email, String code, String password, String nickname) =>
-      _authenticate(() => _api.register(email, code, password, nickname));
+  Future<bool> register(String email, String code, String password, String nickname, String termsVersion) =>
+      _authenticate(() => _api.register(email, code, password, nickname, termsVersion));
 
   Future<bool> _authenticate(Future<Map<String, dynamic>> Function() call) async {
     state = state.copyWith(isLoading: true);
@@ -87,14 +88,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
         resp['accessToken'] as String,
         resp['refreshToken'] as String,
       );
-      final user = AppUser.fromJson(resp['user'] as Map<String, dynamic>);
+      final user = await _api.getMe();
+      TestMode.active = false;
       state = AuthState(user: user);
       await _syncTimezoneIfNeeded(user);
-      return resp['isNew'] as bool? ?? false;
+      return true;
     } catch (e) {
       state = AuthState(error: errorMessageOf(e, fallback: currentL10n().loginFailed));
       return false;
     }
+  }
+
+  // 引导页保存完成
+  Future<void> completeOnboarding(Map<String, dynamic> settings) async {
+    await _api.updateSettings({...settings, 'onboardingCompleted': true});
+    final user = state.user;
+    if (user != null) state = state.copyWith(user: user.copyWith(needsOnboarding: false));
   }
 
   // 以下两个不改变登录状态，出错时直接抛出，由页面用 errorMessageOf 展示
@@ -117,11 +126,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = const AuthState();
   }
 
-  // 名单内的用户：切到测试账户。失败时本地令牌和状态都不动
+  // 名单内的用户：切到测试账户。失败时状态不动
   Future<bool> switchToTestAccount() async {
     try {
       final resp = await _api.switchToTestAccount();
-      await _api.enterTestMode(resp['accessToken'] as String, resp['refreshToken'] as String);
+      await _api.enterTestMode();
       TestMode.active = true;
       state = AuthState(user: AppUser.fromJson(resp['user'] as Map<String, dynamic>));
       _onAccountChanged?.call(true);
@@ -131,7 +140,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
-  // 切回我的账户：令牌在本地换回，随后重新加载我的资料；没有另存的令牌时返回 false
+  // 切回我的账户：去掉记号，重新加载我的资料
   Future<bool> switchBack() async {
     if (!await _api.leaveTestMode()) return false;
     TestMode.active = false;
@@ -153,7 +162,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _onAccountChanged?.call(false);
   }
 
-  // 测试账户的会话失效，ApiService 已经把我的令牌换回来了
+  // 已经不在测试账户名单里，ApiService 已经去掉了记号
   void testSessionLost() {
     TestMode.active = false;
     unawaited(checkAuth().then((_) => _onAccountChanged?.call(true)));
@@ -207,6 +216,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           if (state.user!.hasAvatarFields) 'userAvatar': state.user!.userAvatar,
           'isTestAccount': state.user!.isTestAccount,
           'canUseTestAccount': state.user!.canUseTestAccount,
+          'needsOnboarding': state.user!.needsOnboarding,
           'timezone': state.user!.timezone,
           ...settings,
         }),
@@ -221,6 +231,3 @@ class AuthNotifier extends StateNotifier<AuthState> {
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
   return AuthNotifier(onAccountChanged: (includeChat) => resetUserScopedState(ref, includeChat: includeChat));
 });
-
-// 本机有没有另存的「我的」令牌：没有的话，测试账户里不能显示「切回我的账户」
-final ownerTokensProvider = FutureProvider.autoDispose<bool>((ref) => ApiService().hasOwnerTokens());

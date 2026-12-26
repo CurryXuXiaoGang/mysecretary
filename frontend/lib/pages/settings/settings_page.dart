@@ -87,9 +87,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     if (user == null) return const SizedBox();
     final c = context.colors;
     final l = context.l10n;
-    // 默认当作有：避免令牌还没读出来时「切回我的账户」闪一下又变成「退出登录」
-    final hasOwnerTokens = ref.watch(ownerTokensProvider).valueOrNull ?? true;
-
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -265,13 +262,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
 
                   _buildSection(context, l.settingsSectionAccount, [
                     if (user.isTestAccount) ...[
-                      // 本机没有另存的令牌时没法切回，给「退出登录」，免得困在测试账户里
-                      if (hasOwnerTokens)
-                        _buildNavTile(icon: Icons.swap_horiz_rounded,
-                            title: l.settingsSwitchBack, onTap: _switchBack)
-                      else
-                        _buildNavTile(icon: Icons.logout_rounded,
-                            title: l.settingsLogout, onTap: _logout),
+                      _buildNavTile(icon: Icons.swap_horiz_rounded,
+                          title: l.settingsSwitchBack, onTap: _switchBack),
                       _buildNavTile(icon: Icons.cleaning_services_rounded,
                           title: l.settingsResetTestData, danger: true, onTap: _resetTestData),
                     ] else ...[
@@ -557,8 +549,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
 
   Future<void> _deleteAccount() async {
     if (!await confirmDeleteAccount(context) || !mounted) return;
+    final bool deleted;
     try {
-      await ApiService().deleteAccount();
+      deleted = await ApiService().deleteAccount();
     } catch (_) {
       // 服务端清除失败时整个注销会回滚，账号还在，用户可以重试
       if (mounted) {
@@ -567,7 +560,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
       return;
     }
     if (!mounted) return;
+    // 登录已失效时账号还在：同样回登录页，重新登录后再注销
+    final expired = context.l10n.settingsDeleteFailed;
+    final messenger = ScaffoldMessenger.of(context);
     await ref.read(authProvider.notifier).logout();
+    if (!deleted) messenger.showSnackBar(SnackBar(content: Text(expired)));
     if (mounted) context.go('/login');
   }
 

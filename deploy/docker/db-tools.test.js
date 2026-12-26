@@ -71,20 +71,6 @@ test('db-init: first run creates the tables, second run skips and changes nothin
   assert.equal(after, tables.length, 'no table was added or removed');
 });
 
-test('list-users: prints email, status and time, and never a password hash', async (t) => {
-  if (!ready) return t.skip('no local postgres');
-  await query("insert into users (email, password_hash, status) values ('b@example.com', 'scrypt$SECRET-HASH', 2)");
-  await query("insert into users (wechat_unionid, wechat_openid) values ('legacy', 'legacy')");
-
-  const r = run('admin/list-users.js');
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /已注册用户 2 个/);
-  assert.match(r.stdout, /keep@example\.com\t正常\t/);
-  assert.match(r.stdout, /b@example\.com\t已注销\t/);
-  assert.ok(!r.stdout.includes('SECRET-HASH') && !/password|scrypt/i.test(r.stdout), 'no credential material in the output');
-  assert.ok(!r.stdout.includes('legacy'), 'legacy accounts without an email are not listed');
-});
-
 test('run-sql: executes the given SQL and prints the result, and fails loudly on a bad statement', async (t) => {
   if (!ready) return t.skip('no local postgres');
   const ok = run('admin/run-sql.js', { SQL_BASE64: Buffer.from("select 1 as one; select 'x' as two;").toString('base64') });

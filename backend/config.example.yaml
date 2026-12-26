@@ -7,6 +7,8 @@
 # ---- 应用基础配置 ----
 app:
   port: 3000
+  # 秘书自己的地址（网页打开它的地址），用来校验网页写请求的 Origin。必填
+  public_url: http://localhost:5173
   env: development  # development | production
   # 运行模式（不写时按 production 处理）：
   #   dev_test   - 开发模式：充值订单创建后直接到账（不走真实支付，不联系支付宝），可使用 email.provider=mock
@@ -14,23 +16,11 @@ app:
   #                email.provider 必须是 ses，设为 mock 会拒绝启动
   mode: dev_test  # dev_test | production
 
-# ---- JWT 鉴权 ----
-jwt:
-  # 自行生成的随机字符串，建议 32 位以上
-  # 生成命令: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-  secret: "YOUR_JWT_SECRET_HERE"
-  access_token_expires_in: "2h"
-  refresh_token_expires_in: "30d"
-
-# ---- 博客服务器的访客 IP 通道（可选）----
-# 博客服务器代访客调用登录 / 注册 / 发验证码 / 重置密码接口时，带上 X-Service-Key（下面任一密钥）和
-# X-Trusted-Client-IP（访客 IP），限流就按访客 IP 计数，而不是把所有访客算成博客服务器一个 IP。
-# 不写或写成空列表 = 功能关闭。每个密钥至少 32 个字符，生成命令: openssl rand -hex 32
-# 轮换时先把新密钥加进列表，博客换完再删旧的。不要提交真实密钥；云端写在 deploy/secrets.local.yaml。
-# 下面的 YOUR_KEY 故意短于 32 个字符：不改就取消注释，后端会拒绝启动。
-# auth:
-#   trusted_client_ip_keys:
-#     - "YOUR_KEY"
+# ---- 登录 ----
+# 账号、密码和令牌签发都在独立的登录服务（curryxu 仓库），秘书只拿公钥校验令牌。
+# 本机联调：先启动登录服务和主页，login_url 写主页地址 http://localhost:5174。
+auth:
+  login_url: http://localhost:5174
 
 # ---- 数据库（阿里云 RDS PostgreSQL）----
 database:

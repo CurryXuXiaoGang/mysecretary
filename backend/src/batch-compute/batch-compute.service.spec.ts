@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { DataSource, Repository } from 'typeorm';
 import { Logger } from '@nestjs/common';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
@@ -26,7 +26,7 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
-    userId = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'h') RETURNING id`))[0].id);
+    userId = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
     llmOutput = [];
     const fakeLlmService = { llm: { invoke: async () => ({ content: JSON.stringify(llmOutput) }) } };
     service = new BatchComputeService(ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog), fakeLlmService as never);
@@ -98,7 +98,7 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
 
   it('别的用户的手动任务不阻止排期', async () => {
     await insertGoal();
-    const other = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'h') RETURNING id`))[0].id);
+    const other = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
     await insertTask(other, { start: '10:00', end: '11:00' });
     llmOutput = [gen('晨读', '10:00', '11:00')];
 
@@ -201,7 +201,7 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
 
   it('别的用户在同一天已有夜间排期任务，不影响这个用户被补，也不被改动', async () => {
     await insertGoal();
-    const other = String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'h') RETURNING id`))[0].id);
+    const other = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
     await insertTask(other, { title: '健身', start: '18:00', end: '19:00', source: 3 });
     llmOutput = [gen('晨读', '07:00', '08:00')];
 
@@ -253,7 +253,7 @@ describe.skipIf(!ds)('夜间排期：窗口起点按上海日期（Task 6.1）',
     vi.restoreAllMocks();
     await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
     u6userId = String(
-      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('tz@example.com', 'h') RETURNING id`))[0].id,
+      (await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id,
     );
   });
 
@@ -327,7 +327,7 @@ describe.skipIf(!ds)('夜间排期：读取阶段方案上下文（Task 6.2）',
     capturedLlmArgs = [];
     await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
     g2UserId = String(
-      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('plan@example.com', 'h') RETURNING id`))[0].id,
+      (await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id,
     );
     fakeCatalog = { usableFor: vi.fn().mockResolvedValue(null) };
   });
@@ -403,7 +403,7 @@ describe.skipIf(!ds)('夜间排期：方案目标附练习指导（Task 6.3）',
     capturedLlmArgs = [];
     await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
     g3UserId = String(
-      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('g3@example.com', 'h') RETURNING id`))[0].id,
+      (await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id,
     );
     fakeCatalog = { usableFor: vi.fn().mockResolvedValue(null) };
   });
@@ -499,7 +499,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     vi.restoreAllMocks();
     await ds!.query('TRUNCATE batch_compute_logs, tasks, users RESTART IDENTITY CASCADE');
     g4UserId = String(
-      (await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('g4@example.com', 'h') RETURNING id`))[0].id,
+      (await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id,
     );
     fakeCatalog = { usableFor: vi.fn().mockResolvedValue(null) };
   });
@@ -946,8 +946,8 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
   let llmInvoke: ReturnType<typeof vi.fn>;
   let service: BatchComputeService;
 
-  const insertUser = async (email: string) =>
-    String((await ds!.query(`INSERT INTO users (email, password_hash) VALUES ($1, 'h') RETURNING id`, [email]))[0].id);
+  const insertUser = async (_who: string) =>
+    String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
   const insertTask = async (owner: string, over: Record<string, unknown> = {}) => {
     const t = {
       level: 4, title: '读书', date: D22, start: '18:00', end: '19:00', source: 1, status: 1,

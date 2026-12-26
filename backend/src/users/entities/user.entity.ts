@@ -1,10 +1,9 @@
 import {
   Entity,
-  PrimaryGeneratedColumn,
+  PrimaryColumn,
   Column,
   CreateDateColumn,
   UpdateDateColumn,
-  OneToMany,
   Index,
 } from 'typeorm';
 
@@ -12,34 +11,11 @@ import {
 @Index('uq_users_single_test_account', ['isTest'], { unique: true, where: '"is_test" = true' })
 @Entity('users')
 export class User {
-  @PrimaryGeneratedColumn('increment', { type: 'bigint' })
+  // 编号来自登录服务（访问令牌的 sub），不自增；0 是测试账户
+  @PrimaryColumn({ type: 'bigint' })
   id: string;
 
-  // 微信登录已移除；旧账号保留这两列，新账号为 NULL
-  @Column({ name: 'wechat_unionid', type: 'varchar', length: 64, unique: true, nullable: true })
-  wechatUnionid: string | null;
-
-  @Column({ name: 'wechat_openid', type: 'varchar', length: 64, nullable: true })
-  wechatOpenid: string | null;
-
-  // 存规范化（trim + 小写）后的邮箱；旧账号为 NULL
-  @Column({ type: 'varchar', length: 254, unique: true, nullable: true })
-  email: string | null;
-
-  @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true })
-  passwordHash: string | null;
-
-  // 重置密码的时间；签发时间早于它的 token 一律作废
-  @Column({ name: 'password_updated_at', type: 'timestamptz', nullable: true })
-  passwordUpdatedAt: Date | null;
-
-  @Column({ name: 'failed_login_count', type: 'smallint', default: 0 })
-  failedLoginCount: number;
-
-  @Column({ name: 'locked_until', type: 'timestamptz', nullable: true })
-  lockedUntil: Date | null;
-
-  // 注册时由用户自己填写；2026-12-20 之前注册的账号这一列被迁移清空，为 NULL
+  // 建资料时取访问令牌里的昵称，之后在秘书里单独改；可以为 NULL
   @Column({ type: 'varchar', length: 64, nullable: true })
   nickname: string | null;
 
@@ -87,19 +63,18 @@ export class User {
   @Column({ name: 'user_prompt_habit', type: 'text', nullable: true })
   userPromptHabit: string | null;
 
-  @Column({ name: 'terms_version', type: 'varchar', length: 20, nullable: true })
-  termsVersion: string | null;
-
-  @Column({ name: 'terms_agreed_at', type: 'timestamptz', nullable: true })
-  termsAgreedAt: Date | null;
-
-  // 1 = 正常, 2 = 已注销, 3 = 已封禁
+  // 1 = 正常, 2 = 已注销（封禁只在登录服务做）
   @Column({ type: 'smallint', default: 1 })
   status: number;
 
-  // 测试账户：没有邮箱和密码，只能经 POST /test-account/switch 进入
+  // 测试账户只存在于秘书，名单内用户带 X-Test-Account 头进入
+  // （第一次基础设置完成的时间见下面的 onboardedAt）
   @Column({ name: 'is_test', type: 'boolean', default: false })
   isTest: boolean;
+
+  // 第一次基础设置完成的时间；NULL 表示还要走引导页
+  @Column({ name: 'onboarded_at', type: 'timestamptz', nullable: true })
+  onboardedAt: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

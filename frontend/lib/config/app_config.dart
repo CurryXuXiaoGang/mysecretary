@@ -11,6 +11,9 @@ class AppConfig {
     defaultValue: 'https://mysecretary.curryxu.com/api',
   );
 
+  // 登录服务地址（账号、令牌、用户协议）。本机联调：--dart-define=LOGIN_URL=http://localhost:5174（先启动主页）
+  static const String loginUrl = String.fromEnvironment('LOGIN_URL', defaultValue: 'https://curryxu.com');
+
   // 支付宝沙箱联调时用 --dart-define=ALIPAY_SANDBOX=true 构建，支付 SDK 才会连沙箱环境；正式包不要加
   static const bool alipaySandbox = bool.fromEnvironment('ALIPAY_SANDBOX');
 

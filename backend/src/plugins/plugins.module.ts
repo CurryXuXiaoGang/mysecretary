@@ -10,6 +10,7 @@ import { PLUGIN_PROVIDERS } from './plugin.types';
 import { PluginsController } from './plugins.controller';
 import { PluginChatBridge } from './plugin-chat.bridge';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { BillingModule } from '../billing/billing.module';
@@ -65,6 +66,8 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
     ]),
     BillingModule,
     TestAccountOwnersModule,
+    // 公开的授权回调按 IP 限流
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   controllers: [PluginsController, PluginOAuthController, UserPluginsController],
   providers: [

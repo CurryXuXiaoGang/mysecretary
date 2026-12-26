@@ -7,7 +7,7 @@ import { CreditPackage } from './entities/credit-package.entity';
 import { PurchaseOrder } from './entities/purchase-order.entity';
 import { CreditTransaction } from './entities/credit-transaction.entity';
 import { UserCredits } from './entities/user-credits.entity';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -80,7 +80,7 @@ describe.skipIf(!ds)('2026-12-02-alipay-package-pricing.sql', () => {
   });
 
   it('leaves existing orders with the amount and points they were bought at', async () => {
-    const [{ id: userId }] = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'x') RETURNING id`);
+    const [{ id: userId }] = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     const [{ id: packageId }] = await ds!.query(`SELECT id FROM credit_packages WHERE code = 'standard'`);
     await ds!.query(
       `INSERT INTO purchase_orders (user_id, package_id, platform, channel_order_id, idempotency_key, status, amount_cents, credit_count)

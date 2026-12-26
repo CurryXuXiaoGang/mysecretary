@@ -36,15 +36,20 @@ abstract class VoiceConnector {
 }
 
 class WebSocketVoiceConnector implements VoiceConnector {
-  const WebSocketVoiceConnector(this.uri);
+  const WebSocketVoiceConnector(this.uri, {this.testMode});
 
   final Uri uri;
+  // 测试模式下握手也要带 X-Test-Account
+  final Future<bool> Function()? testMode;
 
   @override
   Future<VoiceConnection> connect(String accessToken) async {
     final channel = IOWebSocketChannel.connect(
       uri,
-      headers: {'Authorization': 'Bearer $accessToken'},
+      headers: {
+        'Authorization': 'Bearer $accessToken',
+        if (await testMode?.call() ?? false) 'X-Test-Account': '1',
+      },
       connectTimeout: const Duration(seconds: 10),
     );
     try {

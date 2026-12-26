@@ -63,7 +63,8 @@ void main() {
   });
 
   Future<void> pumpSettings(WidgetTester tester, List<int> cleared, int deleteStatus) async {
-    final http = FakeHttp()..statusOf = (options) => options.method == 'DELETE' ? deleteStatus : 200;
+    final http = FakeHttp()..statusOf = (options) => options.path.endsWith('/auth/account/delete') ? deleteStatus : 200;
+    FlutterSecureStorage.setMockInitialValues({'access_token': 'a', 'refresh_token': 'r'});
     ApiService().init(httpClientAdapter: http);
     addTearDown(() => ApiService().init(httpClientAdapter: FakeHttp()));
     tester.view.physicalSize = const Size(800, 3200);

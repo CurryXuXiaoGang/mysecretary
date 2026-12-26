@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeAll, beforeEach, vi } from 'vites
 import request from 'supertest';
 import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb } from '../testing/plugins-http-fixture';
 import { FakePluginProvider } from '../testing/fake-plugin';
 import { PluginChatBridge, toolNameFor } from '../plugin-chat.bridge';

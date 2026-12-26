@@ -5,8 +5,7 @@ import { DataSource } from 'typeorm';
 import { User } from './entities/user.entity';
 import { UpdateSettingsDto, UsersService } from './users.service';
 import { UsersController } from './users.controller';
-import { AccountPurgeService } from './account-purge.service';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 
 const ds: DataSource | null = await createTestDataSource([User]);
 
@@ -33,10 +32,10 @@ describe.skipIf(!ds)('用户语言', () => {
   });
   beforeEach(async () => {
     await ds!.query('TRUNCATE users RESTART IDENTITY CASCADE');
-    service = new UsersService(ds!.getRepository(User), {} as AccountPurgeService);
+    service = new UsersService(ds!.getRepository(User));
   });
 
-  const createUser = () => ds!.getRepository(User).save(ds!.getRepository(User).create({ email: 'a@example.com' }));
+  const createUser = () => ds!.getRepository(User).save(ds!.getRepository(User).create({ id: '7', nickname: 'a' }));
 
   it('新用户的语言默认是 zh', async () => {
     const user = await createUser();

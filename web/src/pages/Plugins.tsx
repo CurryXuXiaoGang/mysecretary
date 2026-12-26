@@ -8,10 +8,9 @@ import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
 import { PluginSummary } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { useConnectResult } from '../plugins/useConnectResult';
-import { User } from '../types';
 import { PageHeader } from './PageHeader';
 
-export function Plugins({ user }: { user: User }) {
+export function Plugins() {
   const { data, error, reload } = useLoad<PluginSummary[]>('/plugins');
   const [connect] = useConnectResult();
   // from：从哪个入口进来的，返回去那里。不用上一页：上一页可能是详情，也可能是第三方的授权页
@@ -19,7 +18,7 @@ export function Plugins({ user }: { user: User }) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState<PluginSummary | null>(null); // 点开的那个读不出来的插件
   const [target, setTarget] = useState(''); // 最近一次删的是哪个，失败原因显示在它那一行
-  const { busy, error: failure, run, mine } = useAction(user.id);
+  const { busy, error: failure, run, mine } = useAction();
   // 可能刚在手机上装过
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible' && mine()) void reload(); };

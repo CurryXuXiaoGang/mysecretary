@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api, tokens } from '../api';
+import { api } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
@@ -10,7 +10,6 @@ import { PluginDetail as Info } from '../plugins/types';
 import { isUrl } from '../plugins/url';
 import { useAction } from '../plugins/useAction';
 import { useConnectResult } from '../plugins/useConnectResult';
-import { User } from '../types';
 import { PageHeader } from './PageHeader';
 
 // 授权没成功的原因。成功（ok）不在这里：连没连上只看服务端给的状态
@@ -18,10 +17,10 @@ const refusals = new Map<string | null, Key>([
   ['denied', 'connectDenied'], ['unavailable', 'connectUnavailable'], ['setupFailed', 'connectSetupFailed'], ['linkExpired', 'connectExpired'],
 ]);
 
-function Detail({ id, user }: { id: string; user: User }) {
+function Detail({ id }: { id: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
-  const { busy, error: failure, run, reset, mine } = useAction(user.id);
+  const { busy, error: failure, run, reset, mine } = useAction();
   const [connect, setConnect] = useConnectResult();
   const [asking, setAsking] = useState<'uninstall' | 'disconnect' | 'remove' | null>(null);
   const [outdated, setOutdated] = useState<Info>(); // 断开或卸载已经成功、还没重取到新的那份
@@ -39,7 +38,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   // 在第三方的页面按后退回来时，浏览器可能原样恢复这一页：按钮还停在不可用，连接状态也可能变了
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted || !tokens.has() || !mine()) return; // 退出或换了账户的，App 会把这一页换掉
+      if (!e.persisted || !mine()) return; // 换了账户的，App 会把这一页换掉；退出了的，重取时去登录页
       leaving.current = false;
       reset();
       void reload();
@@ -144,7 +143,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   );
 }
 
-export function PluginDetail({ user }: { user: User }) {
+export function PluginDetail() {
   const { id = '' } = useParams();
-  return <Detail key={id} id={id} user={user} />;
+  return <Detail key={id} id={id} />;
 }

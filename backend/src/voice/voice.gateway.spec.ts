@@ -54,7 +54,7 @@ describe('VoiceGateway', () => {
   const engine = new FakeEngine();
   const auth = {
     authenticate: vi.fn(async (header: string | undefined) =>
-      header === 'Bearer good-a' ? 'user-a' : header === 'Bearer good-b' ? 'user-b' : null,
+      header === 'Bearer good-a' ? { userId: 'user-a' } : header === 'Bearer good-b' ? { userId: 'user-b' } : { status: 401 as const },
     ),
   };
 

@@ -5,7 +5,6 @@ import { User } from './entities/user.entity';
 import { IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from 'class-validator';
 import { IsProfileName } from './profile-name';
 import { AI_AVATAR_IDS, USER_AVATAR_IDS } from './avatar-ids';
-import { AccountPurgeService } from './account-purge.service';
 
 export class UpdateSettingsDto {
   @IsOptional() @IsString() nightSummaryTime?: string;
@@ -22,6 +21,8 @@ export class UpdateSettingsDto {
   @ValidateIf((o: UpdateSettingsDto) => o.assistantName !== undefined) @IsProfileName() assistantName?: string;
   @ValidateIf((o: UpdateSettingsDto) => o.assistantAvatar !== undefined) @IsIn(AI_AVATAR_IDS) assistantAvatar?: string;
   @ValidateIf((o: UpdateSettingsDto) => o.userAvatar !== undefined) @IsIn(USER_AVATAR_IDS) userAvatar?: string;
+  // 引导页保存时带上。不能靠「保存过设置」判断：登录后的时区同步也走这个接口
+  @IsOptional() @IsBoolean() onboardingCompleted?: boolean;
 }
 
 @Injectable()
@@ -29,7 +30,6 @@ export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
-    private readonly accountPurge: AccountPurgeService,
   ) {}
 
   async findById(id: string): Promise<User | null> {
@@ -51,6 +51,7 @@ export class UsersService {
       ...(dto.assistantName !== undefined && { assistantName: dto.assistantName }),
       ...(dto.assistantAvatar !== undefined && { assistantAvatar: dto.assistantAvatar }),
       ...(dto.userAvatar !== undefined && { userAvatar: dto.userAvatar }),
+      ...(dto.onboardingCompleted === true && { onboardedAt: new Date() }),
     });
     return this.userRepo.findOne({ where: { id: userId } });
   }
@@ -72,17 +73,5 @@ export class UsersService {
     const existing = user.userPromptHabit ?? '';
     const appended = existing ? `${existing}\n${newContent}` : newContent;
     await this.userRepo.update(userId, { userPromptHabit: appended });
-  }
-
-  // 注销：置为已注销并清除个人数据（订单和点数流水留作交易记录），同一个事务
-  async deactivate(userId: string): Promise<void> {
-    await this.accountPurge.purgeUser(userId);
-  }
-
-  async recordTermsConsent(userId: string, version: string): Promise<void> {
-    await this.userRepo.update(userId, {
-      termsVersion: version,
-      termsAgreedAt: new Date(),
-    });
   }
 }

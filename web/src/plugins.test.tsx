@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useEffect } from 'react';
 import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
+import { testMode } from './api';
+import { cookie, gone as redirected, resetSession, signIn as login, subOf } from './testSession';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
 import { PluginDetail } from './plugins/types';
@@ -11,9 +12,6 @@ import { PluginDetail } from './plugins/types';
 vi.mock('./plugins/leave', () => ({ leave: vi.fn() })); // jsdom 不能真的跳转
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.s`;
-const subOf = (init: RequestInit) =>
-  JSON.parse(atob((init.headers as Record<string, string>).Authorization.split('.')[1])).sub as string;
 const fetchMock = vi.fn();
 const calls = (url: string, method = 'GET') => fetchMock.mock.calls.filter((c) => c[0] === url && (c[1].method ?? 'GET') === method);
 // 除了读取以外发出的请求，按先后
@@ -68,13 +66,13 @@ function pluginsApi(url: string, method: string, sub: string) {
 function server() {
   fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
+    if (cookie.user === null) return json({}, 401);
     const sub = () => subOf(init);
     const special = intercept(url, method, sub);
     if (special) return special;
     if (url.startsWith('/api/plugins')) return pluginsApi(url, method, sub());
     if (url === '/api/users/me') return json(accounts[sub()]);
     if (url === '/api/billing/quota') return json({ balance: 128 });
-    if (url === '/api/legal/version') return json({ termsVersion: 'v2' });
     if (url.startsWith('/api/chat/messages')) return json([]);
     return json({});
   });
@@ -107,19 +105,22 @@ const defer = () => { let resolve!: (r: Response) => void; const promise = new P
 const settle = async (slow: ReturnType<typeof defer>, res: Response) => { await act(async () => slow.resolve(res)); await flush(); };
 const offline = () => Promise.reject(new TypeError('offline'));
 const visible = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await flush(); };
-const signIn = (id = 'u1') => { tokens.save(jwt(id), 'r'); localStorage.setItem(`terms:${id}`, 'v2'); };
-// 别的标签页换了账号，通知也到了
-const switchAccount = async (id: string) => {
-  signIn(id);
-  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'access' })); });
+const signIn = (id = 'u1') => { if (id === 't1') testMode.enter(); else login(id); };
+// 别的标签页切到了测试账户、本页还没收到通知
+const swapped = () => testMode.enter();
+// 别的标签页切到了测试账户，通知也到了
+const switchAccount = async () => {
+  swapped();
+  await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'testMode' })); });
   await flush();
 };
 
 beforeEach(() => {
   localStorage.clear();
   setLang('zh', false);
+  resetSession();
   signIn();
-  shelf = { u1: [news({ installed: true }), notes(), plan()], u2: [news()], t1: [] };
+  shelf = { u1: [news({ installed: true }), notes(), plan()], u2: [news()], t1: [news()] };
   intercept = () => undefined;
   fetchMock.mockReset();
   vi.mocked(leave).mockReset().mockReturnValue(new Promise(() => {})); // 走成了：这一页不会再收到什么
@@ -205,11 +206,12 @@ describe('插件列表', () => {
     await visible();
     expect(group('已安装').getByText('表达力 12 周')).toBeTruthy();
   });
-  it('回到这个标签页时账户已经在别处换掉、还没收到通知：不拿另一个账户的令牌来取', async () => {
+  it('回到这个标签页时账户已经在别处换掉、还没收到通知：旧页面不再取，回主页', async () => {
     await open('/plugins');
-    tokens.save(jwt('u2'), 's');
+    swapped();
     await visible();
-    expect(calls('/api/plugins')).toHaveLength(1);
+    expect(path()).toBe('/'); // 应用发现换了账户，整页按新账户重读
+    expect(calls('/api/plugins')).toHaveLength(2); // 第二次是新账户的主页发的；旧的列表页自己没有再取
   });
   it('取回失败显示原因和重试，不说成没有插件', async () => {
     intercept = (url) => (url === '/api/plugins' ? offline() : undefined);
@@ -221,10 +223,10 @@ describe('插件列表', () => {
     expect(screen.getByText('每日AI新闻')).toBeTruthy();
     expect(screen.queryByText('网络连接失败，请检查网络后重试')).toBeNull();
   });
-  it('取回失败后账户已经在别处换掉、还没收到通知：重试不拿另一个账户的令牌来取', async () => {
+  it('取回失败后账户已经在别处换掉、还没收到通知：重试不替另一个账户取', async () => {
     intercept = (url) => (url === '/api/plugins' ? offline() : undefined);
     await open('/plugins');
-    tokens.save(jwt('u2'), 's');
+    swapped();
     await click(button('重试'));
     expect(calls('/api/plugins')).toHaveLength(1);
   });
@@ -232,7 +234,7 @@ describe('插件列表', () => {
     const slow = defer();
     intercept = (url, _, sub) => (url === '/api/plugins' && sub() === 'u1' ? slow.promise : undefined);
     await open('/plugins');
-    await switchAccount('u2');
+    await switchAccount();
     expect(path()).toBe('/');
     await click(link('插件'));
     await settle(slow, json([plan({ installed: true })]));
@@ -696,7 +698,7 @@ describe('请求没回来时', () => {
     return slow;
   };
   // 别的标签页换了账号，本页还没收到通知
-  const swapTokens = (id: string) => tokens.save(jwt(id), 's');
+  const swapTokens = () => swapped();
   const pageshow = async (persisted: boolean) => {
     await act(async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted })); });
     await flush();
@@ -781,12 +783,12 @@ describe('请求没回来时', () => {
     });
     it.each([
       ['加载时在别处换了账户', async () => {}],
-      ['去了、换了账户、又按后退回来', async () => { signIn('u2'); await pageshow(true); }],
+      ['去了、换了账户、又按后退回来', async () => { swapped(); await pageshow(true); }],
     ])('%s：不停，免得掐断新账户正在取的资料', async (_, before) => {
       await open('/plugins/feishu-notes');
       await click(button(connect));
       await before();
-      await switchAccount('u2');
+      await switchAccount();
       expect(path()).toBe('/');
       expect(stop).not.toHaveBeenCalled();
     });
@@ -827,36 +829,36 @@ describe('请求没回来时', () => {
     expect(screen.getByText('别家笔记的说明')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
-  it.each([['通知到了', switchAccount], ['还没收到通知', async (id: string) => swapTokens(id)]])(
+  it.each([['通知到了', switchAccount], ['还没收到通知', async () => swapTokens()]])(
     '换了账户（%s）：晚到的授权地址不打开', async (_, change) => {
       const slow = hold(startUrl);
       await open('/plugins/feishu-notes');
       await click(button(connect));
-      await change('u2');
+      await change();
       await settle(slow, json({ authorizeUrl: AUTHORIZE }));
       expect(leave).not.toHaveBeenCalled();
     });
   it('换了账户、还没收到通知：不把这次操作做到另一个账户上', async () => {
     shelf.u1 = [news({ installed: true }), notes()];
-    shelf.u2 = [news({ installed: true }), notes()];
+    shelf.t1 = [news({ installed: true }), notes()];
     const slow = hold(installUrl);
     await open('/plugins/feishu-notes');
     await click(button(connect));
-    swapTokens('u2');
+    swapTokens();
     await settle(slow, json({ installed: true }));
     expect(calls(startUrl, 'POST')).toHaveLength(0); // 安装是上一个账户的，不接着给这个账户发起授权
     cleanup();
-    swapTokens('u1');
+    testMode.leave();
     await open('/plugins/ai-news');
     await click(button('卸载'));
-    swapTokens('u2');
+    swapTokens();
     await click(inDialog('卸载'));
     expect(calls('/api/plugins/ai-news/installation', 'DELETE')).toHaveLength(0);
   });
   it('换了账户，上一个账户晚到的详情不显示', async () => {
     const slow = hold(detailUrl, 'GET');
     await open('/plugins/feishu-notes');
-    await switchAccount('u2');
+    await switchAccount();
     await settle(slow, json(notes()));
     expect(path()).toBe('/');
     expect(screen.queryByText('飞书笔记的说明')).toBeNull();
@@ -876,22 +878,20 @@ describe('请求没回来时', () => {
     expect(screen.getByText('已连接飞书')).toBeTruthy();
     expect(button('断开连接').disabled).toBe(false);
   });
-  it('恢复时账户已经在别处换掉、还没收到通知：不拿另一个账户的令牌来取', async () => {
+  it('恢复时账户已经在别处换掉、还没收到通知：不替另一个账户取', async () => {
     await open('/plugins/feishu-notes');
     await click(button(connect));
     const reads = calls(detailUrl).length;
-    swapTokens('u2');
+    swapTokens();
     await pageshow(true);
     expect(calls(detailUrl)).toHaveLength(reads);
   });
-  it('恢复时已经在别处退出：回到登录页，不拿空的令牌来取', async () => {
+  it('恢复时已经在别处退出：去登录页', async () => {
     await open('/plugins/feishu-notes');
     await click(button(connect));
-    const before = fetchMock.mock.calls.length;
-    tokens.clear();
+    cookie.user = null;
     await pageshow(true);
-    expect(path()).toBe('/login');
-    expect(fetchMock.mock.calls).toHaveLength(before);
+    expect(redirected.length).toBeGreaterThan(0);
   });
   it('恢复之前没做完的操作作废：晚到的结果不会突然跳走', async () => {
     const slow = hold(installUrl);
@@ -932,7 +932,7 @@ describe('删除读不出来的插件，请求没回来时', () => {
   it('换了账户、还没收到通知：不删到另一个账户上', async () => {
     await open('/plugins');
     const yes = await ask();
-    tokens.save(jwt('u2'), 's');
+    swapped();
     await click(yes);
     expect(calls(removeUrl, 'DELETE')).toHaveLength(0);
   });

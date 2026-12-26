@@ -21,10 +21,9 @@ cp config.example.yaml config.yaml
 |--------|---------|
 | `deepseek.api_key` | https://platform.deepseek.com/api_keys |
 | `tavily.api_key`（可选） | https://app.tavily.com ，填了才有联网搜索；不填就关闭，后端照常启动 |
-| `email.provider` | 开发用 `mock`（验证码打到后端日志）；生产必须是 `ses`，见第 7 节 |
-| `aws_ses.region` / `aws_ses.from_address` | 仅 `email.provider: ses` 时需要，见第 7 节 |
 | `aws_transcribe.region` / `languages` / `preferred_language` / `partial_results_stability` | 可选，语音输入用；默认区域 `ap-southeast-1`，默认语言 `zh-CN,en-US`（中英自动识别，只写一种就固定用它）。本地调试语音要有 AWS 凭证（例如 `AWS_PROFILE=xxx npm run start:dev`）和 `transcribe:StartStreamTranscription` 权限 |
-| `jwt.secret` | 自行生成随机字符串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `app.public_url` | 秘书自己的地址（网页打开它的地址），必填；本机 `http://localhost:5173` |
+| `auth.login_url` | 登录服务地址，默认 `https://curryxu.com`；本机联调写主页地址 `http://localhost:5174`，并且要先启动主页 |
 | `database.url` | 本地：`postgresql://postgres:密码@localhost:5432/mysecretary` |
 | `redis.url` | 本地：`redis://localhost:6379` |
 | `alipay.*` | 仅 `app.mode: production` 时需要，开发模式不用；获取方法见第 8 节 |
@@ -75,18 +74,11 @@ deploy/deploy.sh all    # 第一次部署（约 20 分钟）
 deploy/release.sh       # 之后每次发版（本仓库合并到 main 后由 GitHub Actions 自动运行，本机运行用于应急）
 ```
 
-前置条件、各个命令、销毁、费用和常见问题见 [`deploy/README.md`](../deploy/README.md)。云端用的配置不是这里的 `config.yaml`：容器启动时由 `deploy/docker/entrypoint.js` 用 Secrets Manager 里的值现场生成，生成时强制 `app.env=production`、`app.mode=production`（走真实的支付宝支付）、`llm.provider=deepseek`、`email.provider=ses`，并要求 `alipay` 的五项配置都填好。
+前置条件、各个命令、销毁、费用和常见问题见 [`deploy/README.md`](../deploy/README.md)。云端用的配置不是这里的 `config.yaml`：容器启动时由 `deploy/docker/entrypoint.js` 用 Secrets Manager 里的值现场生成，生成时强制 `app.env=production`、`app.mode=production`（走真实的支付宝支付）、`llm.provider=deepseek`，并要求 `alipay` 的五项配置都填好。
 
-## 7. 邮件验证码（注册 / 重置密码）
+## 7. 登录
 
-登录方式是邮箱 + 密码；注册和忘记密码都要先通过邮箱验证码验证。
-
-- **本地开发**：`email.provider: mock`。后端不发真实邮件，验证码会以 WARN 级别打印在日志里（`[MockEmail] ... 验证码是 123456`）。`app.mode: production` 时配置成 `mock` 会拒绝启动。
-- **真实发送**：`email.provider: ses`，通过 AWS SES 发送。
-  1. 在 SES 控制台验证发件域名（建议配好 SPF / DKIM）或发件地址，把它填到 `aws_ses.from_address`，区域填到 `aws_ses.region`。
-  2. 凭证不写进 `config.yaml`，走 AWS 默认凭证链：环境变量 `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`、`AWS_PROFILE`，或实例角色；需要 `ses:SendEmail` 权限。PM2 部署时把环境变量写进 ecosystem 文件。
-  3. 新 SES 账号默认在沙盒，只能发给已验证的收件地址；面向真实用户前要在 SES 控制台申请生产权限。
-  4. 上线前用 QQ、163、Gmail 邮箱各注册一次，确认验证码邮件能收到（包括垃圾箱）。
+账号、密码、验证码和令牌签发都在登录服务（curryxu 仓库），本后端只拿公钥校验令牌，取公钥的地址从 `auth.login_url` 得出。本机联调时三个项目的地址和启动顺序见 [`docs/local-development.md`](../docs/local-development.md)。
 
 ## 8. 支付（支付宝 App 支付，仅 Android）
 

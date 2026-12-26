@@ -31,11 +31,9 @@
 |---|---|---|---|
 | `app.port` | 3000 | 3000 | 监听端口 |
 | `app.env` | `development` | 固定 `production` | `development` 时自动建表改表并打印 SQL；`production` 时不自动改表 |
-| `app.mode` | `dev_test` | 固定 `production` | `dev_test`：充值直接到账、不联系支付宝、允许 `email.provider: mock`。`production`：走真实支付宝，必须配 `alipay`，邮件必须是 `ses`。**不写时按 `production` 处理** |
-| `jwt.secret` | **必改** | 部署自动生成 | 随机串：`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`；后端不会检查它是不是占位符 |
-| `jwt.access_token_expires_in` | `2h` | `2h` | 访问令牌有效期 |
-| `jwt.refresh_token_expires_in` | `30d` | `30d` | 刷新令牌有效期 |
-| `auth.trusted_client_ip_keys` | 不写（关闭） | 来自 `secrets.local.yaml`，不写 = 关闭 | 字符串列表，每个至少 32 个字符（`openssl rand -hex 32`）。博客服务器带其中任一个作为 `X-Service-Key`，登录、注册、发验证码、重置密码的限流就按它传来的 `X-Trusted-Client-IP` 计数；所有带有效密钥的请求合计每分钟最多 60 次。写错（不是列表、太短）后端拒绝启动。步骤见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
+| `app.mode` | `dev_test` | 固定 `production` | `dev_test`：充值直接到账、不联系支付宝、`production`：走真实支付宝，必须配 `alipay`，邮件必须是 `ses`。**不写时按 `production` 处理** |
+| `app.public_url` | `http://localhost:5173` | 部署注入 | 秘书自己的地址，校验网页写请求的 `Origin`；没配拒绝启动 |
+| `auth.login_url` | `http://localhost:5174` | 部署注入，默认 `https://curryxu.com` | 登录服务地址：令牌签发方、公钥地址、网页能连接的来源都从它得出 |
 | `database.url` | `postgresql://用户:密码@localhost:5432/mysecretary` | 部署拼出 | |
 | `llm.provider` | `deepseek` 或 `claude` | 固定 `deepseek` | |
 | `deepseek.api_key` | **必填**（选 deepseek 时） | 来自 `secrets.local.yaml` | 还是占位符 `YOUR_DEEPSEEK_API_KEY` 时后端启动失败 |
@@ -44,8 +42,6 @@
 | `claude.base_url`、`claude.model` | 空（官方地址）、`claude-sonnet-4-6` | | 可走 Anthropic 兼容代理 |
 | `tavily.api_key` | 可选，空或占位符 = 不开启联网搜索 | 来自 `secrets.local.yaml`，不写就是关闭 | 获取：https://app.tavily.com ，每月 1000 次免费；没配置时后端照常启动，只是不提供 `web_search` |
 | `search.points.quick`、`search.points.deep` | `15`、`30` | 同左 | 每次成功联网搜索额外扣的点数；不是正整数时用默认值；推导见 `openspec/changes/add-web-search/design.md` |
-| `email.provider` | `mock` | 固定 `ses` | `mock`：验证码只打在后端日志。`app.mode: production` 时设为 `mock` 会拒绝启动 |
-| `aws_ses.region`、`aws_ses.from_address` | 仅 `ses` 时需要 | 部署注入 | 凭证不写在这里，走 AWS 默认凭证链（环境变量 `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`、`AWS_PROFILE` 或实例角色），需要 `ses:SendEmail` 权限 |
 | `aws_transcribe.region`、`aws_transcribe.languages`、`aws_transcribe.preferred_language`、`aws_transcribe.partial_results_stability` | 可不写 | 可不写 | 语音输入的流式识别。区域默认 `ap-southeast-1`；`languages` 默认 `zh-CN,en-US`（逗号分隔或 YAML 列表），两种以上时 AWS 逐段判断说的是哪种、中英混说也能转写，只写一种就固定用它；`preferred_language` 默认 `zh-CN`，要在 `languages` 里；稳定化可选 `low`/`medium`/`high`/`off`，默认 `medium`。凭证走 AWS 默认凭证链，需要 `transcribe:StartStreamTranscription` 权限 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | `dev_test` 下不用 | **五项必填** | 获取方法见 [AWS 部署](aws-deployment.md) 第 2 步；缺一项后端拒绝启动并点名缺哪项 |
 | `alipay.gateway` | 不写 | 不写 | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
@@ -68,6 +64,7 @@
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
+| `LOGIN_URL` | `https://curryxu.com` | 登录服务地址（账号、令牌、协议）；本机联调用 `http://localhost:5174`。网页对应的构建变量是 `VITE_LOGIN_URL` |
 | `API_BASE_URL` | `https://mysecretary.curryxu.com/api` | 后端地址，**含 `/api` 前缀**。连本机、连你自己的云端都用它 |
 | `ALIPAY_SANDBOX` | `false` | 设为 `true` 时支付 SDK 连支付宝沙箱；正式包绝不能加 |
 
@@ -117,8 +114,6 @@ keyPassword=……
 | `search.points.quick`、`search.points.deep` | 否 | 每次联网搜索额外扣的点数，默认 15 / 30 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
 | `alipay.gateway` | 否 | 沙箱才写 |
-| `jwt.*` 等 | 否 | 可以覆盖开发期设置；`jwt.secret` 由部署注入，写了也被覆盖 |
-| `auth.trusted_client_ip_keys` | 否 | 博客服务器的访客 IP 通道的密钥，字符串列表，不写 = 关闭；改完要 `deploy/restart.sh` 才生效，写法见 [`deploy/README.md`](../deploy/README.md)「博客服务器的访客 IP 通道」 |
 | `feishu.app_id` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App ID（`cli_` 开头） |
 | `feishu.app_secret` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App Secret；**不能出现在日志、接口返回或 Git 历史里** |
 | `feishu.base_url` | 否（默认 `https://open.feishu.cn`） | 飞书 API 基础地址；仅在自建私有化部署或测试环境时覆盖 |

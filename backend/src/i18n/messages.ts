@@ -26,6 +26,8 @@ export const MESSAGES = {
   'auth.passwordTooLong': { zh: '密码最多 {max} 位', en: 'Password can be at most {max} characters' },
   'auth.passwordNeedsBoth': { zh: '密码需要同时包含字母和数字', en: 'Password needs both letters and numbers' },
   'auth.missingAuthHeader': { zh: '缺少 Authorization header', en: 'Missing Authorization header' },
+  'auth.badOrigin': { zh: '请求来源不被允许', en: 'This request origin is not allowed' },
+  'auth.unavailable': { zh: '登录服务暂时不可用，请稍后重试', en: 'Sign-in is temporarily unavailable. Please try again later.' },
   'auth.tokenInvalid': { zh: 'token 无效或已过期', en: 'Invalid or expired token' },
   'task.notFound': { zh: '任务不存在', en: 'Task not found' },
   'task.onlyDayCheckable': { zh: '只有日级任务可以勾选完成', en: 'Only day-level tasks can be checked off' },

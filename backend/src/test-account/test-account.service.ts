@@ -2,11 +2,11 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { isUniqueViolation } from '../auth/email.util';
+import { isUniqueViolation } from '../common/db.util';
 import { CreditService, NEW_USER_GIFT_POINTS } from '../billing/credit.service';
 import { PERSONAL_TABLES } from '../users/account-purge.service';
 import { User } from '../users/entities/user.entity';
-import { TEST_ACCOUNT_NICKNAME } from './test-account.constants';
+import { TEST_ACCOUNT_ID, TEST_ACCOUNT_NICKNAME } from './test-account.constants';
 
 // 清空时保留：已连接的第三方账号和飞书笔记表位置（每天重新授权、重新建表代价太大）
 const KEPT_TABLES: readonly string[] = ['plugin_connections', 'plugin_feishu_notes_targets'];
@@ -29,9 +29,9 @@ export class TestAccountService {
     try {
       const created = await this.userRepo.save(
         this.userRepo.create({
+          id: TEST_ACCOUNT_ID,
           isTest: true,
-          email: null,
-          passwordHash: null,
+          onboardedAt: new Date(),
           nickname: TEST_ACCOUNT_NICKNAME,
           timezone: owner.timezone,
           language: owner.language,

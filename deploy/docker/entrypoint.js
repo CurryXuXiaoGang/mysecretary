@@ -58,7 +58,7 @@ function buildConfig(env, yaml = loadYaml()) {
     }
   }
 
-  for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'JWT_SECRET', 'SES_REGION', 'SES_FROM_ADDRESS']) {
+  for (const name of ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'PUBLIC_URL', 'LOGIN_URL']) {
     if (isBlank(env[name])) problems.push(name);
   }
 
@@ -73,13 +73,11 @@ function buildConfig(env, yaml = loadYaml()) {
   // 下面这些是云端固定的设置，用户 YAML 里写了也会被覆盖
   const config = {
     ...base,
-    app: { ...(base.app || {}), port: Number(env.PORT || 3000), env: 'production', mode: 'production' },
-    jwt: { access_token_expires_in: '2h', refresh_token_expires_in: '30d', ...(base.jwt || {}), secret: env.JWT_SECRET },
+    app: { ...(base.app || {}), port: Number(env.PORT || 3000), env: 'production', mode: 'production', public_url: env.PUBLIC_URL },
+    auth: { login_url: env.LOGIN_URL },
     database: { ...(base.database || {}), url: problems.length ? undefined : buildDatabaseUrl(env) },
     llm: { ...(base.llm || {}), provider: 'deepseek' },
     deepseek,
-    email: { ...(base.email || {}), provider: 'ses' },
-    aws_ses: { ...(base.aws_ses || {}), region: env.SES_REGION, from_address: env.SES_FROM_ADDRESS },
     // 云端由应用栈注入分诊函数名；没注入（本地、测试）就不写，后端只存库
     ...(isBlank(env.FEEDBACK_SYNC_FUNCTION) ? {} : { feedback: { ...(base.feedback || {}), sync_function: env.FEEDBACK_SYNC_FUNCTION } }),
   };
@@ -99,7 +97,7 @@ function main(argv, env) {
 
   const configPath = env.CONFIG_PATH || '/app/config.yaml';
   fs.writeFileSync(configPath, yaml.dump(config), { mode: 0o600 });
-  console.log(`[entrypoint] 已生成 ${configPath}（app.env=production, app.mode=production, llm=deepseek, email=ses）`);
+  console.log(`[entrypoint] 已生成 ${configPath}（app.env=production, app.mode=production, llm=deepseek）`);
 
   const command = argv.slice(2);
   const [cmd, ...args] = command.length > 0 ? command : ['node', 'dist/main'];

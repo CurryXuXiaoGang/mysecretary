@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeEach } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 
 const SQL = readFileSync(join(__dirname, '../../migrations/2026-12-19-legal-language.sql'), 'utf8');
 const ds: DataSource | null = await createTestDataSource([]);

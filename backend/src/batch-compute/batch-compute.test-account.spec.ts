@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
@@ -28,14 +28,14 @@ describe.skipIf(!ds)('夜间批量排期：不处理测试账户', () => {
   });
 
   it('runBatchCompute 只处理普通账户：测试账户一次也不处理，也不写运行日志', async () => {
-    await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('a@example.com', 'h')`);
+    await ds!.query(`INSERT INTO users (nickname) VALUES (NULL)`);
     await ds!.query(`INSERT INTO users (is_test, nickname) VALUES (true, '测试账户')`);
     const spy = vi.spyOn(service, 'runForUser').mockResolvedValue(undefined);
 
     await service.runBatchCompute();
 
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0][0]).toMatchObject({ email: 'a@example.com', isTest: false });
+    expect(spy.mock.calls[0][0]).toMatchObject({ isTest: false });
     const logs = await ds!.query('SELECT count(*)::int AS n FROM batch_compute_logs');
     expect(logs[0].n).toBe(0);
   });

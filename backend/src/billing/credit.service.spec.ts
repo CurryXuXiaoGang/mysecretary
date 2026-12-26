@@ -6,7 +6,7 @@ import { PurchaseOrder } from './entities/purchase-order.entity';
 import { CreditTransaction } from './entities/credit-transaction.entity';
 import { UserCredits } from './entities/user-credits.entity';
 import { CreditService } from './credit.service';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 
 vi.setConfig({ testTimeout: 20_000 });
 

@@ -1,6 +1,6 @@
 # 本地开发与运行
 
-在自己电脑上把后端、网页和 App 都跑起来，不需要 AWS 和支付宝账号：充值会直接到账，验证码直接打印在后端日志里。需要的只有一个大模型的 API Key。
+在自己电脑上把后端、网页和 App 都跑起来，不需要 AWS 和支付宝账号：充值会直接到账；登录要另外把 curryxu 仓库的登录服务和主页跑起来。需要的只有一个大模型的 API Key。
 
 ## 1. 准备
 
@@ -33,16 +33,17 @@ npm run start:dev
 
 ### 编辑 `backend/config.yaml`
 
-本地只要改下面几项，其余保持模板里的占位符即可（`alipay`、`aws_ses`、`apple_iap`、`redis` 在本地模式下都用不到）：
+本地只要改下面几项，其余保持模板里的占位符即可（`alipay`、`apple_iap`、`redis` 在本地模式下都用不到）：
 
 ```yaml
 app:
   port: 3000
   env: development      # development 时 TypeORM 自动建表
-  mode: dev_test        # 充值直接到账，不联系支付宝；也允许 email.provider: mock
+  mode: dev_test        # 充值直接到账，不联系支付宝
+  public_url: http://localhost:5173   # 秘书网页的地址
 
-jwt:
-  secret: "换成随机串"   # node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+auth:
+  login_url: http://localhost:5174    # 本机的登录服务经主页开发服务器暴露，先启动主页
 
 database:
   url: "postgresql://postgres:postgres@localhost:5432/mysecretary"
@@ -51,12 +52,7 @@ llm:
   provider: deepseek     # 或 claude（再填下面的 claude 段）
 deepseek:
   api_key: "sk-你的key"
-
-email:
-  provider: mock         # 验证码只打印在后端日志
 ```
-
-> 后端不会检查 `jwt.secret` 是不是还是模板里的占位符，照样拿它当密钥，看过模板的人都能伪造登录令牌。哪怕只在本地用，也请改掉。
 
 所有配置项的完整说明见 [docs/configuration.md](configuration.md)。
 
@@ -77,25 +73,13 @@ curl http://localhost:3000/health                 # {"status":"ok"}
 open http://localhost:3000/api/docs               # Swagger 文档
 ```
 
-不装 App，用 curl 走一遍完整流程：
+不装 App，用网页走一遍完整流程：
 
-```bash
-# 发验证码，然后在后端日志里找 [MockEmail] ... 验证码是 123456
-curl -X POST localhost:3000/api/auth/email/send-code -H 'Content-Type: application/json' \
-  -d '{"email":"me@example.com","purpose":"register"}'
+1. 在 curryxu 仓库启动登录服务和主页（主页 `http://localhost:5174`，它把 `/api` 转给登录服务）。
+2. 本仓库启动后端（3000 端口）和网页：`cd web && VITE_LOGIN_URL=http://localhost:5174 npm run dev`（5173 端口）。
+3. 打开 `http://localhost:5173`，会跳到主页登录；注册登录后跳回秘书，第一次进入赠 50 点。
 
-# 注册（密码 8-64 位，需同时含字母和数字；昵称 1-20 个字符，必填），返回里有 accessToken，同时赠送 50 点
-curl -X POST localhost:3000/api/auth/register -H 'Content-Type: application/json' \
-  -d '{"email":"me@example.com","code":"123456","password":"abc12345","nickname":"小明"}'
-
-# 对话（SSE 流）
-curl -N -X POST localhost:3000/api/chat/messages \
-  -H "Authorization: Bearer <accessToken>" -H 'Content-Type: application/json' \
-  -d '{"content":"明天下午三点开会，一小时"}'
-
-# 看秘书排了什么
-curl localhost:3000/api/tasks/upcoming -H "Authorization: Bearer <accessToken>"
-```
+三个地址都要用 `localhost`，不要混用 `127.0.0.1`，登录 Cookie 才能共用。
 
 ### 运行测试
 
@@ -115,7 +99,7 @@ cd frontend
 flutter pub get
 ```
 
-App 默认连云端 `https://mysecretary.curryxu.com/api`，连本机后端要在运行时覆盖地址：
+App 默认连云端 `https://mysecretary.curryxu.com/api` 和登录服务 `https://curryxu.com`，连本机要在运行时覆盖两个地址（再加 `--dart-define=LOGIN_URL=http://localhost:5174`，手机连电脑时先 `adb reverse tcp:5174 tcp:5174`）：
 
 | 设备 | 命令 |
 |---|---|
@@ -124,7 +108,7 @@ App 默认连云端 `https://mysecretary.curryxu.com/api`，连本机后端要�
 | iOS 模拟器 | `flutter run -d <模拟器> --dart-define=API_BASE_URL=http://localhost:3000/api`（Flutter 3.47.2、Xcode 27.x；第一次构建会自动 `pod install`）。已在 iOS 26.5 模拟器上验证能构建、能启动，Dart 的明文 HTTP 访问本机不被拦。目录路径含中文时 `flutter analyze` 会崩，构建也可能出问题，请用纯 ASCII 路径 |
 | 真机走局域网 | 手机和电脑在同一 Wi-Fi，用 `http://电脑的局域网IP:3000/api`，并把这个 IP 加进 `frontend/android/app/src/main/res/xml/network_security_config.xml` 的明文白名单（目前只放行 `localhost`、`10.0.2.2` 和 `192.168.1.21`） |
 
-进入 App → 注册（验证码看后端日志）→ 对话。要加点数：我的 → 充值 → 任选套餐，`dev_test` 模式下直接到账。
+进入 App（构建时加 `--dart-define=LOGIN_URL=http://localhost:5174`）→ 注册 → 对话。要加点数：我的 → 充值 → 任选套餐，`dev_test` 模式下直接到账。
 
 前端测试：`flutter test`。
 
@@ -178,7 +162,6 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 |---|---|
 | `npm install` 报 `ERESOLVE` | 加 `--legacy-peer-deps` |
 | 后端启动就退出，提示 `deepseek.api_key 未配置` | `config.yaml` 里的 key 还是占位符 `YOUR_DEEPSEEK_API_KEY` |
-| 发了验证码但没有邮件 | 本地是 `mock`，验证码在后端日志里，以 WARN 级别打印 |
 | 聊天返回「系统正在为你计算今日安排，请稍后再试」 | 02:00–05:00 是夜间排期窗口，聊天暂停。本地调试可把 `batch_compute.window_start_hour` 和 `window_end_hour` 设成同一个值关掉它 |
 | 聊天提示余额不足（402） | 新用户赠 50 点；用完了就在 App 里充值（`dev_test` 直接到账） |
 | 充值页没有套餐 | 没执行上面「灌入充值套餐」的两个 SQL |

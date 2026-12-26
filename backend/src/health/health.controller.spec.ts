@@ -3,7 +3,6 @@ import { Test } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Reflector } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import { ExecutionContext } from '@nestjs/common';
 import request from 'supertest';
 import { HealthController } from './health.controller';
@@ -43,15 +42,9 @@ describe('GET /health', () => {
 
 describe('GET /health under the global JwtAuthGuard', () => {
   const makeGuard = () => {
-    const findOne = vi.fn();
-    const verify = vi.fn();
-    const guard = new JwtAuthGuard(
-      new Reflector(),
-      { verify } as unknown as JwtService,
-      new ConfigService({ jwt: { secret: 'test-secret' } }),
-      { findOne } as never,
-    );
-    return { guard, findOne, verify };
+    const resolve = vi.fn();
+    const guard = new JwtAuthGuard(new Reflector(), { resolve } as never, new ConfigService({ app: { public_url: 'http://secretary.test' } }));
+    return { guard, resolve };
   };
 
   const contextWith = (authorization?: string) =>
@@ -70,10 +63,9 @@ describe('GET /health under the global JwtAuthGuard', () => {
     ['an expired or garbage token', 'Bearer not-a-real-token'],
     ['a token that would belong to a deactivated account', 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI5OTkifQ.x'],
   ])('lets the request through with %s, without verifying the token or reading the user', async (_label, header) => {
-    const { guard, findOne, verify } = makeGuard();
+    const { guard, resolve } = makeGuard();
 
     await expect(guard.canActivate(contextWith(header))).resolves.toBe(true);
-    expect(verify).not.toHaveBeenCalled();
-    expect(findOne).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
   });
 });

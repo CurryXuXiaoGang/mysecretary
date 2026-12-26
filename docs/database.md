@@ -29,7 +29,7 @@ erDiagram
   user_plugins ||--o{ plugin_daily_content : "每日卡片缓存"
 ```
 
-`auth_verification_codes` 按邮箱而不是用户编号存（注册时还没有用户），`legal_documents` 是全局的协议文本，它们不挂在用户下面。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
+账号、邮箱和密码在登录服务自己的 `curryxu` 库里；本库的 `users` 只是秘书资料，编号来自访问令牌。`auth_verification_codes`、`legal_documents` 和旧的身份列已经不用，切换稳定后由下一个迁移删除。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
 
 ## 2. 用户与登录
 
@@ -42,12 +42,12 @@ erDiagram
 | `password_hash` | 密码哈希；旧账号为 NULL |
 | `password_updated_at` | 重置密码的时间，签发时间早于它的令牌一律作废 |
 | `failed_login_count`、`locked_until` | 连续登录失败计数与临时锁定截止时间 |
-| `nickname` | 昵称，注册时由用户自己填写（1–20 个字符，允许重名）；2026-12-20 之前注册的账号这一列被迁移清空（为 NULL），由用户自己取 |
+| `nickname` | 昵称，建资料时取访问令牌里的昵称，之后在秘书里单独改（1–20 个字符，允许重名）；2026-12-20 之前注册的账号这一列被迁移清空（为 NULL），由用户自己取 |
 | `assistant_name` | 用户给助手起的名字（1–20 个字符）；NULL 表示用默认名（中文「小白」，英文 `Xiaobai`）。助手提示词和聊天页顶部使用 |
 | `avatar_url` | 资料 |
 | `assistant_avatar`、`user_avatar` | 选中的预置头像编号（秘书 20 个、用户 12 个，见 `backend/src/users/avatar-ids.ts`），手机和网页同步；NULL 表示没选过 |
 | `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
-| `language` | 界面、助手回复和验证码邮件使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
+| `language` | 界面、助手回复使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
 | `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
 | `work_start_time`/`work_end_time` | 工作时段，默认 09:00–18:00，自动任务避开 |
 | `morning_greeting_time`、`night_summary_time` | 晨间问候 07:00、晚间总结 21:00 的触发时间 |

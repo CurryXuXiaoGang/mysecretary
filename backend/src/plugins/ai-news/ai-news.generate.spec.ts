@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AIMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { User } from '../../users/entities/user.entity';
 import { AiNewsDigest } from './entities/ai-news-digest.entity';
 import { AiNewsDigestStore } from './ai-news.digest';
@@ -60,7 +60,7 @@ describe.skipIf(!ds)('AiNewsGenerator', () => {
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE plugin_ai_news_digests, users RESTART IDENTITY CASCADE');
-    const rows = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('gen@test.com', 'x') RETURNING id`);
+    const rows = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     userId = String(rows[0].id);
     ctx = { userId, timezone: 'Asia/Shanghai', language: 'zh', now };
     store = new AiNewsDigestStore(ds!);

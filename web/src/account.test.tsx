@@ -2,11 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
-import { tokens, tokenSubject } from './api';
 import { setLang } from './i18n';
+import { resetSession, signIn } from './testSession';
+import { testMode } from './api';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.s`;
 const fetchMock = vi.fn();
 const writeText = vi.fn();
 const posts = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/feedback').map((c) => JSON.parse(c[1].body));
@@ -46,8 +46,8 @@ const openChat = async () => { await open('/'); await click(button('聊天')); }
 beforeEach(() => {
   localStorage.clear();
   setLang('zh', false);
-  tokens.save(jwt('u1'), 'r');
-  localStorage.setItem('terms:u1', 'v2');
+  resetSession();
+  signIn();
   intercept = () => undefined;
   notes = '周报模板\n先写本周完成';
   history = [message('s1', 2, '回复\n· 开会 · 10:00'), message('s2', 1, '我说')];
@@ -57,7 +57,6 @@ beforeEach(() => {
     const special = intercept(url);
     if (special) return special;
     if (url === '/api/users/me') return json(user);
-    if (url === '/api/legal/version') return json({ termsVersion: 'v2' });
     if (url === '/api/billing/quota') return json({ balance: 128 });
     if (url === '/api/feedback') return json({ id: '1' }, 201);
     if (url.startsWith('/api/chat/messages')) return json(history);
@@ -240,9 +239,9 @@ describe('聊天里的插件卡片和每日卡片', () => {
   });
   it('看过自己的每日卡片后切到测试账户：换成测试账户的；切回来，当天不再显示', async () => {
     intercept = (url) => {
-      const id = tokenSubject()!;
+      const id = testMode.on() ? 't1' : 'u1';
       if (url === '/api/users/me') return Promise.resolve(json({ ...user, id, canUseTestAccount: id === 'u1', isTestAccount: id === 't1' }));
-      if (url === '/api/test-account/switch') return Promise.resolve(json({ accessToken: jwt('t1'), refreshToken: 'tr' }));
+      if (url === '/api/test-account/switch') return Promise.resolve(json({ user: {} }));
       return url === '/api/plugins/daily-cards' ? Promise.resolve(json([card(`${id} 的插件`, [])])) : undefined;
     };
     await openChat();

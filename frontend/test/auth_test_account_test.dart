@@ -44,9 +44,9 @@ void main() {
       ..statusOf = ((o) => failSwitch && o.path.endsWith('/test-account/switch') ? 403 : 200)
       ..bodyOf = (o) {
         if (o.path.endsWith('/test-account/switch')) {
-          return {'accessToken': 'test-access', 'refreshToken': 'test-refresh', 'isNew': false, 'user': profile(isTest: true)};
+          return {'user': profile(isTest: true)};
         }
-        if (o.path.endsWith('/users/me')) return profile(isTest: o.headers['Authorization'] == 'Bearer test-access');
+        if (o.path.endsWith('/users/me')) return profile(isTest: o.headers['X-Test-Account'] == '1');
         if (o.path.endsWith('/chat/messages')) return <dynamic>[];
         return {'success': true};
       };
@@ -72,7 +72,7 @@ void main() {
   }
   List<String> requested() => http.requests.map((r) => '${r.method} ${r.path}').toList();
 
-  test('切换到测试账户：令牌另存并换上测试令牌，进入测试模式，用户相关状态重新创建', () async {
+  test('切换到测试账户：记下测试模式、令牌不变，用户相关状态重新创建', () async {
     final before = userScoped();
 
     expect(await auth().switchToTestAccount(), isTrue);
@@ -80,13 +80,12 @@ void main() {
 
     expect(container.read(authProvider).user?.isTestAccount, isTrue);
     expect(TestMode.active, isTrue);
-    expect(await storage.read(key: 'access_token'), 'test-access');
-    expect(await storage.read(key: 'owner_access_token'), 'own-access');
-    expect(await storage.read(key: 'owner_refresh_token'), 'own-refresh');
+    expect(await storage.read(key: 'access_token'), 'own-access');
+    expect(await ApiService().isTestMode(), isTrue);
     expectAllRecreated(before, userScoped());
   });
 
-  test('切换失败（服务端 403）：令牌不变、不进测试模式、状态不动', () async {
+  test('切换失败（服务端 403）：不进测试模式、状态不动', () async {
     failSwitch = true;
     final before = userScoped();
 
@@ -94,13 +93,13 @@ void main() {
 
     expect(TestMode.active, isFalse);
     expect(await storage.read(key: 'access_token'), 'own-access');
-    expect(await storage.read(key: 'owner_access_token'), isNull);
+    expect(await ApiService().isTestMode(), isFalse);
     for (var i = 0; i < before.length; i++) {
       expect(identical(before[i], userScoped()[i]), isTrue);
     }
   });
 
-  test('切回我的账户：令牌换回并删掉另存的，退出测试模式，加载的是我的资料', () async {
+  test('切回我的账户：去掉记号，退出测试模式，加载的是我的资料', () async {
     await auth().switchToTestAccount();
     await pumpEventQueue();
     final before = userScoped();
@@ -110,12 +109,11 @@ void main() {
 
     expect(TestMode.active, isFalse);
     expect(container.read(authProvider).user?.nickname, '小明');
-    expect(await storage.read(key: 'access_token'), 'own-access');
-    expect(await storage.read(key: 'owner_refresh_token'), isNull);
+    expect(await ApiService().isTestMode(), isFalse);
     expectAllRecreated(before, userScoped());
   });
 
-  test('没有另存的令牌时切回返回 false，状态不动', () async {
+  test('不在测试模式时切回返回 false，状态不动', () async {
     expect(await auth().switchBack(), isFalse);
     expect(TestMode.active, isFalse);
     expect(await storage.read(key: 'access_token'), 'own-access');
@@ -159,8 +157,8 @@ void main() {
     expect(container.read(authProvider).user?.nickname, '小明');
   });
 
-  test('启动时用测试令牌恢复登录态：测试模式随之打开', () async {
-    FlutterSecureStorage.setMockInitialValues({'access_token': 'test-access', 'refresh_token': 'test-refresh'});
+  test('启动时本机记着测试模式：恢复登录态后仍在测试账户', () async {
+    await storage.write(key: 'test_mode', value: '1');
 
     await auth().checkAuth();
 

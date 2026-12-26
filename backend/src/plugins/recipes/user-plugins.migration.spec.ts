@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 
 vi.setConfig({ testTimeout: 30_000 });
 

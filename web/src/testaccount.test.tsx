@@ -2,13 +2,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
-import { tokens } from './api';
 import { setLang } from './i18n';
+import { testMode } from './api';
+import { cookie, gone, inTest, LOGIN, resetSession, signIn, subOf } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-const jwt = (sub: string) => `h.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.s`;
-const subOf = (init: RequestInit) =>
-  JSON.parse(atob((init.headers as Record<string, string>).Authorization.split('.')[1])).sub as string;
 const fetchMock = vi.fn();
 const calls = (url: string, method = 'GET') => fetchMock.mock.calls.filter((c) => c[0] === url && (c[1].method ?? 'GET') === method);
 
@@ -33,15 +31,13 @@ function server() {
     const sub = () => subOf(init);
     const special = intercept(url, method, sub);
     if (special) return special;
-    if (url === '/api/users/me' && method === 'DELETE') return json({ success: true });
     if (url === '/api/users/me') return json(accounts[sub()]);
     if (url === '/api/users/me/settings') return json({ success: true, user: Object.assign(accounts[sub()], JSON.parse(init.body as string)) });
     if (url === '/api/users/me/habit' && method === 'DELETE') return json({ success: true });
     if (url === '/api/users/me/habit') return json({ habit: '喜欢早起' });
-    if (url === '/api/test-account/switch') return json({ accessToken: jwt('t1'), refreshToken: 'tr', user: accounts.t1 });
+    if (url === '/api/test-account/switch') return json({ user: accounts.t1 });
     if (url === '/api/test-account/reset') { chats.t1 = ''; tasks.t1 = ''; return json({ success: true }); }
     if (url === '/api/billing/quota') return json({ balance: sub() === 't1' ? 500 : 128 });
-    if (url === '/api/legal/version') return json({ termsVersion: 'v2' });
     if (url.startsWith('/api/chat/messages')) return json(chats[sub()] ? [record(`${sub()}-${chats[sub()]}`, chats[sub()])] : []);
     if (url.startsWith('/api/tasks/calendar-marks')) return json({ marks: {} });
     if (url.startsWith('/api/tasks?')) {
@@ -62,8 +58,6 @@ const open = async (at: string) => {
   await flush();
   return view;
 };
-const signIn = (id = 'u1') => { tokens.save(jwt(id), 'r'); localStorage.setItem(`terms:${id}`, 'v2'); };
-const inTest = () => { signIn(); tokens.enterTest(jwt('t1'), 'tr', 'u1'); };
 const click = async (el: Element) => { await act(async () => { fireEvent.click(el); }); await flush(); };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const link = (name: string) => screen.getByRole('link', { name });
@@ -93,6 +87,7 @@ beforeEach(() => {
   tasks = { u1: '我的任务', u2: '别人的任务', t1: '测试任务' };
   intercept = () => undefined;
   fetchMock.mockReset();
+  resetSession();
   server();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -107,7 +102,7 @@ describe('切换和切回', () => {
     expect(screen.queryByRole('button', { name: '切换到测试账户' })).toBeNull();
     expect(banner()).toBeNull();
   });
-  it('切换：回主页，显示测试账户的聊天和横条，不弹协议确认，草稿不带过去；切回不换令牌', async () => {
+  it('切换：回主页，显示测试账户的聊天和横条，不弹协议确认，草稿不带过去；切回不用重新登录', async () => {
     signIn();
     await open('/');
     await type(input(), '我的草稿');
@@ -118,7 +113,6 @@ describe('切换和切回', () => {
     expect(screen.getByText('测试记录')).toBeTruthy();
     expect(screen.queryByText('我的记录')).toBeNull();
     expect(input().value).toBe('');
-    expect(calls('/api/legal/version')).toHaveLength(1);
     await calendarTab();
     expect(screen.getByText('测试任务')).toBeTruthy();
     await click(button('聊天'));
@@ -129,19 +123,17 @@ describe('切换和切回', () => {
     expect(screen.getByText('我的记录')).toBeTruthy();
     expect(screen.queryByText('测试记录')).toBeNull();
     expect(input().value).toBe('');
-    expect(localStorage.getItem('access')).toBe(jwt('u1'));
-    expect(tokens.hasOwner()).toBe(false);
-    expect(calls('/api/auth/refresh', 'POST')).toHaveLength(0);
+    expect(testMode.on()).toBe(false);
+    expect(calls(`${LOGIN}/auth/refresh`, 'POST')).toHaveLength(0);
   });
-  it('切换失败：仍是原账户、令牌不动，并提示', async () => {
+  it('切换失败：仍是原账户，并提示', async () => {
     intercept = (url) => (url === '/api/test-account/switch' ? fail() : undefined);
     signIn();
     await open('/settings');
     await click(button('切换到测试账户'));
     expect(screen.getByRole('alert').textContent).toBe('切换失败，请稍后重试');
     expect(path()).toBe('/settings');
-    expect(localStorage.getItem('access')).toBe(jwt('u1'));
-    expect(tokens.hasOwner()).toBe(false);
+    expect(testMode.on()).toBe(false);
   });
   it('连点切换只发一次', async () => {
     const slow = defer();
@@ -151,20 +143,6 @@ describe('切换和切回', () => {
     await click(button('切换到测试账户'));
     await click(button('切换到测试账户'));
     expect(calls('/api/test-account/switch', 'POST')).toHaveLength(1);
-  });
-  it('切换返回前别处换了账号：不装测试令牌', async () => {
-    const slow = defer();
-    intercept = (url) => (url === '/api/test-account/switch' ? slow.promise : undefined);
-    signIn();
-    localStorage.setItem('terms:u2', 'v2');
-    await open('/settings');
-    await click(button('切换到测试账户'));
-    tokens.save(jwt('u2'), 's');
-    await storage('access');
-    await act(async () => slow.resolve(json({ accessToken: jwt('t1'), refreshToken: 'tr' })));
-    await flush();
-    expect(localStorage.getItem('access')).toBe(jwt('u2'));
-    expect(tokens.hasOwner()).toBe(false);
   });
   it('切换期间旧账户晚到的聊天和问候不显示', async () => {
     const slow = defer();
@@ -181,13 +159,13 @@ describe('切换和切回', () => {
   it('另一个标签页跟着换过去、再换回来', async () => {
     signIn();
     await open('/');
-    tokens.enterTest(jwt('t1'), 'tr', 'u1');
-    await storage('access');
+    testMode.enter();
+    await storage('testMode');
     await flush();
     expect(banner()).toBeTruthy();
     expect(screen.getByText('测试记录')).toBeTruthy();
-    tokens.leaveTest();
-    await storage('access');
+    testMode.leave();
+    await storage('testMode');
     await flush();
     expect(banner()).toBeNull();
     expect(screen.getByText('我的记录')).toBeTruthy();
@@ -196,7 +174,7 @@ describe('切换和切回', () => {
     signIn();
     await openChat();
     expect(screen.getByText('我的记录')).toBeTruthy();
-    tokens.enterTest(jwt('t1'), 'tr', 'u1');
+    testMode.enter();
     await act(async () => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }); // 没有 storage 通知
     await flush();
     expect(path()).toBe('/');
@@ -207,9 +185,9 @@ describe('切换和切回', () => {
   it('别处已经切回、本页还没收到通知时点横条：不退出自己的账户', async () => {
     inTest();
     await open('/');
-    tokens.leaveTest();
+    testMode.leave();
     await click(bannerBack());
-    expect(localStorage.getItem('access')).toBe(jwt('u1'));
+    expect(testMode.on()).toBe(false);
     expect(calls('/api/auth/logout', 'POST')).toHaveLength(0);
     expect(banner()).toBeNull();
   });
@@ -229,16 +207,16 @@ describe('测试模式的界面', () => {
     for (const name of ['退出登录', '注销账户', '切换到测试账户']) expect(screen.queryByRole('button', { name })).toBeNull();
     await click(rows().getByRole('button', { name: '切回我的账户' }));
     expect(path()).toBe('/');
-    expect(localStorage.getItem('access')).toBe(jwt('u1'));
+    expect(testMode.on()).toBe(false);
   });
-  it('没有另存自己的登录信息：显示退出登录代替切回；点横条也是退出', async () => {
-    signIn('t1');
+  it('被移出名单后操作（403）：回到自己的账户，不去登录页', async () => {
+    inTest();
+    intercept = (url, _, sub) => (url === '/api/billing/quota' && sub() === 't1' ? Promise.resolve(json({}, 403)) : undefined);
     await open('/settings');
-    expect(rows().queryByRole('button', { name: '切回我的账户' })).toBeNull();
-    expect(rows().getByRole('button', { name: '退出登录' })).toBeTruthy();
-    await click(bannerBack());
-    expect(path()).toBe('/login');
-    expect(tokens.has()).toBe(false);
+    await flush();
+    expect(banner()).toBeNull();
+    expect(testMode.on()).toBe(false);
+    expect(gone).toHaveLength(0);
   });
 });
 
@@ -339,33 +317,24 @@ describe('清空测试数据', () => {
 });
 
 describe('设置页的几处修正', () => {
-  it('协议链接在新标签页打开', async () => {
+  it('协议链接在新标签页打开登录服务的页面', async () => {
     signIn();
     await open('/settings');
-    for (const name of ['用户协议', '隐私政策']) expect(link(name).getAttribute('target')).toBe('_blank');
-  });
-  it('注销返回前别处换了账号：不清掉新账号的登录', async () => {
-    const slow = defer();
-    intercept = (url, method) => (url === '/api/users/me' && method === 'DELETE' ? slow.promise : undefined);
-    signIn();
-    await open('/settings');
-    await click(button('注销账户'));
-    await click(inDialog('确认注销'));
-    tokens.save(jwt('u2'), 's'); // storage 事件还没到
-    await act(async () => slow.resolve(json({ success: true })));
-    await flush();
-    expect(localStorage.getItem('access')).toBe(jwt('u2'));
+    for (const [name, page] of [['用户协议', 'terms'], ['隐私政策', 'privacy']]) {
+      expect(link(name).getAttribute('target')).toBe('_blank');
+      expect(link(name).getAttribute('href')).toBe(`https://curryxu.com/legal/${page}`);
+    }
   });
   it('注销请求没回来时再点一次：不重复发', async () => {
     const slow = defer();
-    intercept = (url, method) => (url === '/api/users/me' && method === 'DELETE' ? slow.promise : undefined);
+    intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? slow.promise : undefined);
     signIn();
     await open('/settings');
     for (let i = 0; i < 2; i++) {
       await click(button('注销账户'));
       await click(inDialog('确认注销'));
     }
-    expect(calls('/api/users/me', 'DELETE')).toHaveLength(1);
+    expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(1);
   });
   it('习惯清除晚到：不关掉别的对话框', async () => {
     const slow = defer();
@@ -398,11 +367,10 @@ describe('设置页的几处修正', () => {
   it('换账号后，上一个账号没回来的保存不堵住新账号的', async () => {
     intercept = (url, _, sub) => (url === '/api/users/me/settings' && sub() === 'u1' ? new Promise(() => {}) : undefined);
     signIn();
-    localStorage.setItem('terms:u2', 'v2');
     await open('/settings');
     await type(screen.getByLabelText('工作结束'), '19:00');
-    tokens.save(jwt('u2'), 's');
-    await storage('access');
+    cookie.user = 'u2';
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     await flush();
     await click(link('别人'));
     await type(screen.getByLabelText('工作结束'), '20:00');

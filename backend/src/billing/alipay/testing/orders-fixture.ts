@@ -29,7 +29,7 @@ export async function resetOrdersDb(ds: DataSource, email = 'a@example.com'): Pr
       [p.code, p.name, p.creditCount, p.price, p.sortOrder],
     );
   }
-  const rows = await ds.query(`INSERT INTO users (email, password_hash) VALUES ($1, 'x') RETURNING id`, [email]);
+  const rows = await ds.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
   return String(rows[0].id);
 }
 

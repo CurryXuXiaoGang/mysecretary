@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { buildServices, insertOrder, ledger, ORDER_ENTITIES, orderRow, resetOrdersDb } from './testing/orders-fixture';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -140,7 +140,7 @@ describe.skipIf(!ds)('AlipayOrdersService.refundOrder (full refund takes the poi
 
   it('keeps each user\'s points separate', async () => {
     const { orders, credit, order } = await paidOrder(600);
-    const other = await ds!.query(`INSERT INTO users (email, password_hash) VALUES ('b@example.com', 'x') RETURNING id`).then((r) => String(r[0].id));
+    const other = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`).then((r) => String(r[0].id));
     const theirs = await insertOrder(ds!, other, { credits: 100, amountCents: 100 });
     await orders.settleOrder(theirs.id, 'T');
 

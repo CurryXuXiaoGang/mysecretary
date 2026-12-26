@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { CronExpression } from '@nestjs/schedule';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { UserFeedback } from './entities/user-feedback.entity';
 import { FeedbackSyncClient, FeedbackSyncError, FeedbackSyncRequest, FeedbackSyncResult } from './feedback-sync.client';
 import { FeedbackSyncService, retryDelayMinutes } from './feedback-sync.service';

@@ -6,22 +6,18 @@ import { ScheduleModule } from '@nestjs/schedule';
 import * as yaml from 'js-yaml';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ChatModule } from './chat/chat.module';
 import { TasksModule } from './tasks/tasks.module';
 import { CalendarSyncModule } from './calendar-sync/calendar-sync.module';
 import { BillingModule } from './billing/billing.module';
 import { BatchComputeModule } from './batch-compute/batch-compute.module';
-import { LegalModule } from './legal/legal.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { PluginsModule } from './plugins/plugins.module';
 import { VoiceModule } from './voice/voice.module';
 import { TestAccountModule } from './test-account/test-account.module';
-import { LegalDocument } from './legal/entities/legal-document.entity';
 import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { User } from './users/entities/user.entity';
-import { VerificationCode } from './auth/entities/verification-code.entity';
 import { Task } from './tasks/entities/task.entity';
 import { TaskUndoBatch } from './tasks/entities/task-undo-batch.entity';
 import { TaskUndoOperation } from './tasks/entities/task-undo-operation.entity';
@@ -42,6 +38,7 @@ import { UserPlugin } from './plugins/recipes/entities/user-plugin.entity';
 import { PluginRecord } from './plugins/recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './plugins/recipes/entities/plugin-daily-content.entity';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
+import { SessionModule } from './session/session.module';
 import { HealthController } from './health/health.controller';
 
 @Module({
@@ -65,7 +62,6 @@ import { HealthController } from './health/health.controller';
         url: configService.get<string>('database.url'),
         entities: [
           User,
-          VerificationCode,
           Task,
           TaskUndoBatch,
           TaskUndoOperation,
@@ -77,7 +73,6 @@ import { HealthController } from './health/health.controller';
           CreditTransaction,
           BatchComputeLog,
           CalendarSyncAck,
-          LegalDocument,
           UserFeedback,
           PluginInstallation,
           PluginConnection,
@@ -94,23 +89,20 @@ import { HealthController } from './health/health.controller';
       inject: [ConfigService],
     }),
     ScheduleModule.forRoot(),
-    AuthModule,
+    SessionModule,
     UsersModule,
     ChatModule,
     TasksModule,
     CalendarSyncModule,
     BillingModule,
     BatchComputeModule,
-    LegalModule,
     FeedbackModule,
     PluginsModule,
     TestAccountModule,
     VoiceModule,
-    TypeOrmModule.forFeature([User]),
   ],
   controllers: [HealthController],
   providers: [
-    JwtAuthGuard,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
 })

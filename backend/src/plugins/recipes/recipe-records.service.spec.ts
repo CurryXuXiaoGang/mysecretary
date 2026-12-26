@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
-import { createTestDataSource, destroyTestDataSource } from '../../auth/testing/test-db';
+import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { PluginRecord } from './entities/plugin-record.entity';
 import { PluginDailyContent } from './entities/plugin-daily-content.entity';
 // 文件不存在时 import 失败 → 整个文件标红 —— RED 条件
