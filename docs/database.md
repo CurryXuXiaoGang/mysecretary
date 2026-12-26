@@ -29,19 +29,15 @@ erDiagram
   user_plugins ||--o{ plugin_daily_content : "每日卡片缓存"
 ```
 
-账号、邮箱和密码在登录服务自己的 `curryxu` 库里；本库的 `users` 只是秘书资料，编号来自访问令牌。`auth_verification_codes`、`legal_documents` 和旧的身份列已经不用，切换稳定后由下一个迁移删除。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
+账号、邮箱和密码在登录服务自己的 `curryxu` 库里；本库的 `users` 只是秘书资料，编号来自访问令牌。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
 
-## 2. 用户与登录
+## 2. 用户资料
 
 ### `users`
 
 | 字段 | 说明 |
 |---|---|
-| `id` | bigint 自增主键 |
-| `email` | 规范化（去空格、小写）后的邮箱，唯一；旧账号为 NULL |
-| `password_hash` | 密码哈希；旧账号为 NULL |
-| `password_updated_at` | 重置密码的时间，签发时间早于它的令牌一律作废 |
-| `failed_login_count`、`locked_until` | 连续登录失败计数与临时锁定截止时间 |
+| `id` | bigint 主键，取访问令牌里的用户编号，不自增；0 是测试账户 |
 | `nickname` | 昵称，建资料时取访问令牌里的昵称，之后在秘书里单独改（1–20 个字符，允许重名）；2026-12-20 之前注册的账号这一列被迁移清空（为 NULL），由用户自己取 |
 | `assistant_name` | 用户给助手起的名字（1–20 个字符）；NULL 表示用默认名（中文「小白」，英文 `Xiaobai`）。助手提示词和聊天页顶部使用 |
 | `avatar_url` | 资料 |
@@ -53,14 +49,8 @@ erDiagram
 | `morning_greeting_time`、`night_summary_time` | 晨间问候 07:00、晚间总结 21:00 的触发时间 |
 | `voice_reply_enabled` | 是否朗读助手回复 |
 | `user_prompt_habit` | 助手记住的习惯文本（多行追加），注入系统提示词 |
-| `terms_version`、`terms_agreed_at` | 已同意的协议版本和时间 |
-| `status` | 1 正常、2 已注销、3 已封禁 |
-| `is_test` | 测试账户标记，默认 false；全库至多一行为真（部分唯一索引）；测试账户没有邮箱和密码，只能经 `POST /test-account/switch` 进入 |
-| `wechat_unionid`、`wechat_openid` | 历史遗留：微信登录已移除，旧账号保留，新账号为 NULL |
-
-### `auth_verification_codes`
-
-注册和重置密码共用的邮箱验证码。`code_hash` 是 HMAC-SHA256，库里不存明文；`attempts` 记录试错次数；`consumed_at` 表示已使用或已被新码取代；`purpose` 是 `register` 或 `reset_password`。索引：`(email, purpose, created_at)`。每天 03:00 删除超过 24 小时的记录。
+| `status` | 1 正常、2 已注销（封禁只在登录服务做） |
+| `is_test` | 测试账户标记，默认 false；全库至多一行为真（部分唯一索引）；测试账户只存在于秘书，名单内用户带 `X-Test-Account` 头进入 |
 
 ## 3. 任务与对话
 
@@ -167,13 +157,12 @@ erDiagram
 
 历史遗留（按次数计费时代的每日免费额度记录）。实体仍在，当前代码不再写入；账号注销时会清掉它。
 
-## 5. 夜间排期、日历、协议与反馈
+## 5. 夜间排期、日历与反馈
 
 | 表 | 说明 |
 |---|---|
 | `batch_compute_logs` | 夜间排期每个用户每次一行：`run_date`、`window_start/end`、`status`（1 成功、2 失败、3 部分成功）、`tasks_created/updated`（`updated` 是当晚挪动的逾期未完成任务条数，没有挪动时为 0）、`error_message`、`duration_ms`。索引 `(user_id, run_date)` |
 | `calendar_sync_acks` | 客户端同步系统日历后的确认：`sync_date`、`task_count`、`status`（1 成功、2 失败） |
-| `legal_documents` | `type`（`terms` / `privacy`）、`version`、`html_content`、`is_active`、`language`（`zh` / `en`，默认 `zh`）；后端启动时把 `backend/src/legal/seeds/{type}.{language}.html` 灌入，中英四份共用一个版本号 |
 | `user_feedback` | 用户在「我的」页提交的意见反馈。`category`（`bug` / `idea` / `other`）、`content`（1 到 2000 字）、`platform`、`app_version`；同步状态 `status`（`pending` 待同步、`syncing` 同步中、`created` 已同步、`failed` 放弃）、`attempts`、`next_attempt_at`、`claimed_at`；同步成功后的 `issue_number`、`issue_url`、`synced_at`。索引 `(user_id, created_at)`、`(status, next_attempt_at)`。由后端定时任务同步成 GitHub Issue，见 [技术架构](architecture.md) 的 7.5 |
 
 ## 6. 插件
@@ -219,11 +208,13 @@ erDiagram
 | `2026-12-25-plugin-daily-pool.sql` | `plugin_daily_content` 增加 `pool_pos`、`pool_round` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-25-task-history.sql` | `tasks` 增加 `original_date`、`postpone_count`（默认 0）、`completed_at` 三列，已有的任务不回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-26-user-avatars.sql` | `users` 增加 `assistant_avatar`、`user_avatar` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-27-login-split.sql` | `users` 增加 `onboarded_at` 列；停用旧的测试账户行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-28-drop-login-legacy.sql` | 删 `users` 的身份列、同意字段和编号默认值，删 `auth_verification_codes`、`legal_documents` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 8. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，按邮箱删除验证码，把 `users` 里的邮箱、密码哈希、昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本、微信编号清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

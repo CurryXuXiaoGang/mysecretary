@@ -165,7 +165,7 @@ EOF
   run "$DEPLOY_DIR/infra.sh"
   assert_rc "首次创建成功" 0
   assert_called "强制删除等待期里的数据库密钥" 'delete-secret --secret-id mysecretary/db --force-delete-without-recovery'
-  assert_not_called "没有等待期的密钥不动" 'delete-secret --secret-id mysecretary/jwt'
+  assert_not_called "没有等待期的密钥不动" 'delete-secret --secret-id mysecretary/app-db'
   assert_before "先清理密钥再部署" 'delete-secret' 'cloudformation deploy'
 }
 

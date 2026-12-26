@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 拆三库和搬账号。用法：db-split.sh step1|step2|move-users
+# 拆三库和收尾。用法：db-split.sh step1|step2|revoke
 #   step1        建 curryxu、blog 库和账号，不碰秘书库
 #   step2        建 mysecretary_app，把秘书库的表交给它（切换窗口执行）
-#   move-users   把账号搬到登录库（登录服务上线建好表之后，切换窗口执行）
+#   revoke       撤掉主账号在三个应用账号里的成员身份（切换稳定后执行，做完删掉任务栈）
 # 前提：基础栈已按当前模板更新过（deploy.sh infra，三个应用账号密钥在里面），当前代码版本的镜像已发布。
 # 跑之前要在终端里输入项目名确认。
 set -euo pipefail
@@ -12,8 +12,8 @@ set -euo pipefail
 main() {
   local step="${1:-}"
   case "$step" in
-    step1 | step2 | move-users) ;;
-    *) die "用法：deploy/db-split.sh step1|step2|move-users" ;;
+    step1 | step2 | revoke) ;;
+    *) die "用法：deploy/db-split.sh step1|step2|revoke" ;;
   esac
 
   load_config

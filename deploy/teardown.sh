@@ -43,7 +43,7 @@ final_snapshot() {
 
 delete_secrets() {
   local name
-  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db" "$APP_CONFIG_SECRET_NAME" "$TOKEN_SECRET_NAME"; do
+  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/app-db" "$APP_CONFIG_SECRET_NAME" "$TOKEN_SECRET_NAME"; do
     if aws secretsmanager describe-secret --secret-id "$name" >/dev/null 2>&1; then
       log "彻底删除密钥 ${name}（不留等待期，之后才能重新部署同名密钥）"
       aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null
@@ -74,7 +74,7 @@ main() {
 
 即将删除项目 ${PROJECT_NAME} 在 AWS（${AWS_REGION}，账号 ${ACCOUNT_ID}）上的全部资源：
   运维栈 ${OPS_STACK}（错误分诊，没有部署过就跳过）、应用栈 ${APP_STACK}、基础栈 ${BASE_STACK}（数据库、负载均衡器及其访问日志桶、镜像仓库、证书、DNS 记录、发信域名身份、预算、告警主题）、
-  拆库用的任务栈、五个 Secrets Manager 密钥（含 GitHub 令牌）、沙盒收件人邮箱身份。Issue 仓库里已有的 Issue 不会被删除。
+  拆库用的任务栈、四个 Secrets Manager 密钥（含 GitHub 令牌）、沙盒收件人邮箱身份。Issue 仓库里已有的 Issue 不会被删除。
 基础栈里的 curryxu/db、blog/db 密钥随栈删除，保留默认恢复期。删除数据库之前会先留一份最终快照。不会删除域名 ${HOSTED_ZONE_NAME} 和它的托管区。
 
 EOF
