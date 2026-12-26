@@ -197,6 +197,11 @@ wait_stack_settled() {
   while :; do
     status="$(stack_status "$name")"
     case "$status" in
+      # 建了变更集还没执行的空栈，不会自己变化
+      REVIEW_IN_PROGRESS)
+        printf '%s\n' "$status"
+        return 0
+        ;;
       *_IN_PROGRESS)
         [ "$waited" -lt "$max" ] || die "等待栈 ${name} 结束超过 ${max} 秒（状态 ${status}），请到 CloudFormation 控制台查看。"
         log "栈 ${name} 状态 ${status}，等待…" >&2
@@ -216,7 +221,7 @@ prepare_stack() {
   local name="$1" status
   status="$(wait_stack_settled "$name")"
   case "$status" in
-    NONE | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
+    NONE | REVIEW_IN_PROGRESS | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
     ROLLBACK_COMPLETE | CREATE_FAILED | ROLLBACK_FAILED)
       warn "栈 ${name} 处于 ${status}（上一次创建失败），先删除再重建。"
       aws cloudformation delete-stack --stack-name "$name"
@@ -240,6 +245,115 @@ cfn_deploy() {
     --no-fail-on-empty-changeset \
     --tags "Project=${PROJECT_NAME}" \
     --parameter-overrides "$@"
+}
+
+# ---------------------------------------------------------------- 先看变更集再执行（秘书的栈 mysecretary-site）
+
+describe_change_set() { # 栈 变更集名 查询
+  aws cloudformation describe-change-set --stack-name "$1" --change-set-name "$2" --query "$3" --output text
+}
+
+drop_change_set() { # 栈 变更集名
+  aws cloudformation delete-change-set --stack-name "$1" --change-set-name "$2" >/dev/null ||
+    warn "变更集 $2 没有删掉，请手动删除。"
+}
+
+# 用法：changeset_apply 栈 模板 CREATE|UPDATE|IMPORT 检查函数 [create-change-set 的其他参数...]
+# 建变更集 → 列出清单 → 检查函数放行 → 输入 yes 才执行这同一份。其他情况删掉变更集，什么都不改。
+changeset_apply() {
+  local stack="$1" template="$2" type="$3" check="$4" name rows reason answer waiter
+  shift 4
+  name="site-$(date +%s)"
+  aws cloudformation create-change-set --stack-name "$stack" --change-set-name "$name" --change-set-type "$type" \
+    --template-body "file://${template}" --tags "Key=Project,Value=${PROJECT_NAME}" "$@" >/dev/null ||
+    die "建变更集失败。没有改动任何资源。"
+
+  if ! aws cloudformation wait change-set-create-complete --stack-name "$stack" --change-set-name "$name"; then
+    reason="$(describe_change_set "$stack" "$name" '[Status,StatusReason]')"
+    drop_change_set "$stack" "$name"
+    case "$reason" in
+      *"didn't contain changes"* | *"No updates are to be performed"*)
+        log "变更集为空，栈 ${stack} 没有要改的"
+        return 0
+        ;;
+      *) die "变更集生成失败：${reason}" ;;
+    esac
+  fi
+
+  rows="$(describe_change_set "$stack" "$name" \
+    'Changes[].ResourceChange.[Action, LogicalResourceId, Replacement || `"-"`, PolicyAction || `"-"`, join(`","`, Scope || `[]`) || `"-"`]')"
+  [ "$rows" != None ] || rows=""
+  printf '栈 %s 的变更清单（动作 逻辑ID Replacement PolicyAction Scope）：\n%s\n' "$stack" "${rows:-（没有资源变更，只改输出）}"
+  if ! "$check" "$rows"; then
+    drop_change_set "$stack" "$name"
+    die "变更清单不符合预期，没有执行。停下，把上面的清单告诉协调方。"
+  fi
+
+  printf '输入 yes 执行：'
+  answer=""
+  read -r answer || true
+  if [ "$answer" != yes ]; then
+    drop_change_set "$stack" "$name"
+    die "没有输入 yes，什么都没改。"
+  fi
+
+  case "$type" in
+    CREATE) waiter="stack-create-complete" ;;
+    IMPORT) waiter="stack-import-complete" ;;
+    *) waiter="stack-update-complete" ;;
+  esac
+  aws cloudformation execute-change-set --stack-name "$stack" --change-set-name "$name" || die "执行变更集失败。"
+  aws cloudformation wait "$waiter" --stack-name "$stack" ||
+    die "没有等到栈 ${stack} 更新成功。请到 CloudFormation 控制台查看事件。"
+}
+
+# 清单里恰好是这些“动作:逻辑ID”，并且没有替换。用法：changes_are_exactly 清单 动作:逻辑ID...
+changes_are_exactly() {
+  local rows="$1" action id replacement rest got="" want
+  shift
+  while IFS=$'\t' read -r action id replacement rest; do
+    [ -n "$action" ] || continue
+    case "$replacement" in
+      True | Conditional)
+        warn "${id} 会被替换（Replacement=${replacement}）。"
+        return 1
+        ;;
+    esac
+    got="${got}${action}:${id}"$'\n'
+  done <<<"$rows"
+  want="$([ "$#" -eq 0 ] || printf '%s\n' "$@" | sort)"
+  [ "$(printf '%s' "$got" | sort)" = "$want" ] && return 0
+  warn "清单应当恰好是：${*:-（没有资源变更）}"
+  return 1
+}
+
+# 平时更新秘书的栈：不许删除，不许替换带数据或接流量的资源
+site_changes_are_safe() {
+  local rows="$1" action id replacement rest bad=0
+  while IFS=$'\t' read -r action id replacement rest; do
+    [ -n "$action" ] || continue
+    case "$action" in
+      Add) continue ;;
+      Modify) ;;
+      *)
+        warn "不允许的变更：${action} ${id}。"
+        bad=1
+        continue
+        ;;
+    esac
+    case "$id:$replacement" in
+      DbIngress:True | DbIngress:Conditional | HostRule:True | HostRule:Conditional)
+        warn "${id}（数据库规则或主机名规则）会被替换（Replacement=${replacement}）。"
+        bad=1
+        ;;
+      Repository:True | Repository:Conditional | TargetGroup:True | TargetGroup:Conditional | \
+        TaskSecurityGroup:True | TaskSecurityGroup:Conditional | AppDbSecret:True | AppDbSecret:Conditional)
+        warn "${id} 会被替换（Replacement=${replacement}），里面的数据或引用会丢。"
+        bad=1
+        ;;
+    esac
+  done <<<"$rows"
+  return "$bad"
 }
 
 # ---------------------------------------------------------------- 密钥

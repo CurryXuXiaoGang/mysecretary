@@ -146,7 +146,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 |---|---|
 | `deploy/release.sh` | 发版：构建 arm64 镜像 → 推送 → 滚动更新（新任务通过 `/health` 才替换旧任务）；新版本起不来会自动回滚并以非 0 退出。本仓库的 GitHub Actions 合并到 main 后会自动运行它，本机运行用于首次部署和应急 |
 | `deploy/deploy.sh secrets` + `deploy/restart.sh` | 改了 `secrets.local.yaml` 后上传并滚动重启（容器启动时才读配置） |
-| `deploy/deploy.sh infra` | 改了 `cfn/site.yaml` 后只更新秘书的栈和解析记录 |
+| `deploy/deploy.sh infra` | 改了 `cfn/site.yaml` 后只更新秘书的栈和解析记录；先列变更集，输入 `yes` 才执行 |
 | `deploy/deploy.sh ops` | 部署或更新可选的错误分诊（要先发布应用）。改了 `cfn/ops.yaml` 或 `deploy/lambda/` 后也用它，这些不经 CI |
 | `deploy/status.sh` | 查看状态 |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库执行 SQL，结果打印到本机 |

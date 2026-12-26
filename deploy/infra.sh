@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 部署秘书自己的栈 mysecretary-site（镜像仓库、任务安全组、目标组、应用库密钥、证书和主机名规则），并维护秘书域名的解析记录。
-# 可重复运行。负载均衡、数据库、集群、发信等共用资源在 mysecretary-base 里，归 curryxu 仓库管，这里只读它的输出。
+# 可重复运行；改栈之前列出变更集，输入 yes 才执行。负载均衡、数据库、集群、发信等共用资源在 mysecretary-base 里，归 curryxu 仓库管，这里只读它的输出。
 set -euo pipefail
 # shellcheck source=lib/common.sh
 . "$(dirname "$0")/lib/common.sh"
@@ -46,19 +46,21 @@ main() {
   prepare_stack "$SITE_STACK"
   local status
   status="$(stack_status "$SITE_STACK")"
-  if [ "$status" = "NONE" ]; then
+  if [ "$status" = "NONE" ] || [ "$status" = "REVIEW_IN_PROGRESS" ]; then
     purge_scheduled_secrets
   fi
 
   lookup_network
   log "部署栈 ${SITE_STACK}"
-  cfn_deploy "$SITE_STACK" "$DEPLOY_DIR/cfn/site.yaml" \
-    "ProjectName=${PROJECT_NAME}" \
-    "DomainName=${DOMAIN_NAME}" \
-    "HttpsListenerArn=${listener}" \
-    "VpcId=${VPC_ID}" \
-    "AlbSecurityGroupId=${alb_sg}" \
-    "DbSecurityGroupId=${db_sg}"
+  local type=UPDATE
+  case "$status" in NONE | REVIEW_IN_PROGRESS) type=CREATE ;; esac
+  changeset_apply "$SITE_STACK" "$DEPLOY_DIR/cfn/site.yaml" "$type" site_changes_are_safe --parameters \
+    "ParameterKey=ProjectName,ParameterValue=${PROJECT_NAME}" \
+    "ParameterKey=DomainName,ParameterValue=${DOMAIN_NAME}" \
+    "ParameterKey=HttpsListenerArn,ParameterValue=${listener}" \
+    "ParameterKey=VpcId,ParameterValue=${VPC_ID}" \
+    "ParameterKey=AlbSecurityGroupId,ParameterValue=${alb_sg}" \
+    "ParameterKey=DbSecurityGroupId,ParameterValue=${db_sg}"
 
   ensure_dns_record "$zone_id" "$alb_dns" "$alb_zone"
   log "栈 ${SITE_STACK}：$(stack_status "$SITE_STACK")，地址 https://${DOMAIN_NAME}"

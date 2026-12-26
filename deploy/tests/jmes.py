@@ -19,4 +19,7 @@ def text(value):
 if sys.argv[3:] == ["json"]:
     print(json.dumps(result, ensure_ascii=False))
 else:
-    print("\t".join(text(v) for v in result) if isinstance(result, list) else text(result))
+    # 和 aws --output text 一样：列表的列表一行一条，单层列表用制表符分隔
+    rows = result if isinstance(result, list) and result and all(isinstance(r, list) for r in result) else [result]
+    for row in rows:
+        print("\t".join(text(v) for v in row) if isinstance(row, list) else text(row))

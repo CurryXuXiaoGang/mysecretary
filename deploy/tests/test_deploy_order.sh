@@ -20,8 +20,12 @@ EOF
 name=""; prev=""
 for a in "$@"; do if [ "$prev" = "--stack-name" ]; then name="$a"; fi; prev="$a"; done
 touch "$STUB_DIR/deployed_$name"
-if [ "$name" = "mysecretary-site" ]; then touch "$STUB_DIR/site"; fi
 EOF
+  stub_change_sets "Add HostRule"
+  stub cloudformation_execute-change-set <<'EOF'
+touch "$STUB_DIR/site"
+EOF
+  RUN_STDIN=$'yes\n'
   stub cloudformation_describe-stacks <<'EOF'
 name=""; prev=""
 for a in "$@"; do if [ "$prev" = "--stack-name" ]; then name="$a"; fi; prev="$a"; done
@@ -57,7 +61,7 @@ test_first_deployment_initializes_the_database_before_starting_the_service() {
   assert_before "初始化数据库之后才启动服务" 'ecs run-task' 'DesiredCount=1'
   assert_call_count "数据库初始化跑一次" 'ecs run-task' 1
   assert_called "初始化的是 db-init 脚本" 'run-task .*db-init.js'
-  assert_before "基础设施先于发布" 'cloudformation deploy --stack-name mysecretary-site' 'DesiredCount=0'
+  assert_before "基础设施先于发布" 'execute-change-set --stack-name mysecretary-site' 'DesiredCount=0'
   assert_call_count "SES 申请只提交一次" 'put-account-details' 1
   assert_not_called "all 不部署运维栈（它依赖应用栈和令牌，是可选的）" 'cloudformation deploy --stack-name mysecretary-ops'
   assert_not_called "all 不上传 GitHub 令牌" 'github-issue-token'

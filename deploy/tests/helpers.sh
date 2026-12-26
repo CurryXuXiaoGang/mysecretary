@@ -198,6 +198,37 @@ write_record() {
     "$1" "${2:-ZALB}" >"$STUB_DIR/records.json"
 }
 
+# 让一条 aws 命令用真的 jmespath 对 $STUB_DIR/文件 执行它收到的 --query：stub_query 服务_操作 文件
+stub_query() {
+  stub "$1" <<EOF
+query=""; format=""; prev=""
+for a in "\$@"; do
+  case "\$prev" in --query) query="\$a" ;; --output) format="\$a" ;; esac
+  prev="\$a"
+done
+python3 -I "$TESTS_DIR/jmes.py" "\$query" "\$STUB_DIR/$2" "\$format"
+EOF
+}
+
+# 变更集：set_changes "动作 逻辑ID [Replacement] [PolicyAction] [Scope]" ...
+set_changes() {
+  local row action id replacement policy scope out=""
+  for row in "$@"; do
+    read -r action id replacement policy scope <<<"$row"
+    out="${out}${out:+,}{\"ResourceChange\":{\"Action\":\"${action}\",\"LogicalResourceId\":\"${id}\""
+    [ -z "$replacement" ] || [ "$replacement" = - ] || out="${out},\"Replacement\":\"${replacement}\""
+    [ -z "$policy" ] || [ "$policy" = - ] || out="${out},\"PolicyAction\":\"${policy}\""
+    [ -z "$scope" ] || out="${out},\"Scope\":[\"${scope}\"]"
+    out="${out}}}"
+  done
+  printf '{"Status":"CREATE_COMPLETE","StatusReason":null,"Changes":[%s]}\n' "$out" >"$STUB_DIR/changes.json"
+}
+
+stub_change_sets() {
+  set_changes "$@"
+  stub_query cloudformation_describe-change-set changes.json
+}
+
 stub_route53_files() {
   printf '{"HostedZones":[{"Id":"/hostedzone/Z0TEST","Name":"curryxu.com."}]}\n' >"$STUB_DIR/zones.json"
   printf '{"ResourceRecordSets":[]}\n' >"$STUB_DIR/records.json"

@@ -127,7 +127,7 @@ deploy/release.sh
 | 命令 | 作用 |
 |---|---|
 | `deploy/deploy.sh status` 或 `deploy/status.sh` | 各栈状态、当前镜像、任务数、SES 申请状态、`/health` |
-| `deploy/deploy.sh infra` | 只更新秘书的栈和解析记录（改了 `cfn/site.yaml` 之后） |
+| `deploy/deploy.sh infra` | 只更新秘书的栈和解析记录（改了 `cfn/site.yaml` 之后）；先列变更集，输入 `yes` 才执行 |
 | `deploy/deploy.sh secrets` | 只上传个人配置（改了 `secrets.local.yaml` 之后）；容器启动时才读配置，上传后要再运行 `restart.sh` 才会生效 |
 | `deploy/restart.sh` | 不换镜像，滚动重启服务；新任务起不来会自动回滚并以非 0 退出 |
 | `deploy/deploy.sh ses` | 只处理 SES 申请和沙盒收件人（已申请过不会重复提交） |
