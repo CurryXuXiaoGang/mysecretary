@@ -244,6 +244,11 @@ THEN 输出 SHALL 包含 URL `https://mysecretary.curryxu.com` 和当前邮件�
 - **WHEN** 某个要导入的资源线上属性和模板不同
 - **THEN** 脚本 SHALL 以非零状态退出并指出哪一项，且 SHALL NOT 导入
 
+#### Scenario: 导入回滚之后重试
+
+- **WHEN** 导入失败、栈回滚到导入前的状态后再次运行导入步骤
+- **THEN** 脚本 SHALL 重新核对线上属性并允许重新导入
+
 ### Requirement: 秘书的解析记录由脚本维护
 
 基础设施部署 SHALL 让秘书域名的别名记录指向共用负载均衡器：记录不存在或值不同时写入，一致时 SHALL NOT 改动。销毁脚本 SHALL 删除这条记录，记录不存在时 SHALL 跳过。脚本 SHALL NOT 改动托管区里的其他记录。

@@ -137,9 +137,10 @@ stack_parameter() {
     --query "Stacks[0].Parameters[?ParameterKey=='$2'].ParameterValue | [0]" --output text
 }
 
+# IMPORT_ROLLBACK_COMPLETE：导入失败后栈退回到导入前的稳定状态，可以重新导入
 is_stack_ready() {
   case "$1" in
-    CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE) return 0 ;;
+    CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) return 0 ;;
     *) return 1 ;;
   esac
 }

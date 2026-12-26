@@ -149,6 +149,24 @@ secret.json|not rotated|rotated
 EOF
 }
 
+test_import_can_be_retried_after_an_import_rollback() {
+  stub_migrate_environment
+  write_site IMPORT_ROLLBACK_COMPLETE
+  migrate check
+  assert_rc "导入回滚后能重新核对" 0
+  migrate step9-import
+  assert_rc "导入回滚后能重新导入" 0
+  assert_call_count "导入执行一次" 'execute-change-set' 1
+}
+
+test_a_failed_import_rollback_is_still_refused() {
+  stub_migrate_environment
+  write_site IMPORT_ROLLBACK_FAILED
+  migrate step9-import
+  assert_rc_nonzero "回滚失败的栈拒绝"
+  assert_no_mutation "回滚失败时"
+}
+
 test_unexpected_import_changes_block_execution() {
   stub_migrate_environment
   set_changes "Import Repository" "Import TaskSecurityGroup" "Import TargetGroup" "Import AppDbSecret" "Modify HostRule Conditional - Properties"
