@@ -39,55 +39,6 @@ test_first_create_deploys_once_with_expected_parameters() {
   assert_not_called "没有删除任何栈" 'delete-stack'
 }
 
-test_rolled_back_creation_is_deleted_before_recreating() {
-  stub_happy_environment
-  stub cloudformation_delete-stack <<'EOF'
-touch "$STUB_DIR/deleted"
-EOF
-  stub cloudformation_deploy <<'EOF'
-touch "$STUB_DIR/deployed"
-EOF
-  stub cloudformation_describe-stacks <<EOF
-if [ -f "\$STUB_DIR/deployed" ]; then
-  case "\$*" in *StackStatus*) echo CREATE_COMPLETE ;; *) echo None ;; esac
-elif [ -f "\$STUB_DIR/deleted" ]; then
-  echo "$NOT_FOUND" >&2
-  exit 254
-else
-  case "\$*" in *StackStatus*) echo ROLLBACK_COMPLETE ;; *) echo None ;; esac
-fi
-EOF
-  run "$DEPLOY_DIR/infra.sh"
-  assert_rc "清理后重建成功" 0
-  assert_called "删除了失败的栈" 'cloudformation delete-stack --stack-name mysecretary-base'
-  assert_before "先删除再部署" 'cloudformation delete-stack' 'cloudformation deploy'
-  assert_called "等待删除完成" 'cloudformation wait stack-delete-complete'
-}
-
-test_rollback_failed_creation_disables_db_protection_then_deletes() {
-  stub_happy_environment
-  stub cloudformation_delete-stack <<'EOF'
-touch "$STUB_DIR/deleted"
-EOF
-  stub cloudformation_deploy <<'EOF'
-touch "$STUB_DIR/deployed"
-EOF
-  stub cloudformation_describe-stacks <<EOF
-if [ -f "\$STUB_DIR/deployed" ]; then
-  case "\$*" in *StackStatus*) echo CREATE_COMPLETE ;; *) echo None ;; esac
-elif [ -f "\$STUB_DIR/deleted" ]; then
-  echo "$NOT_FOUND" >&2
-  exit 254
-else
-  case "\$*" in *StackStatus*) echo ROLLBACK_FAILED ;; *) echo None ;; esac
-fi
-EOF
-  run "$DEPLOY_DIR/infra.sh"
-  assert_rc "清理后重建成功" 0
-  assert_before "先关删除保护再删栈" 'modify-db-instance .*--no-deletion-protection' 'cloudformation delete-stack'
-  assert_before "删除后才重建" 'cloudformation delete-stack' 'cloudformation deploy'
-}
-
 test_in_progress_stack_is_waited_for() {
   stub_happy_environment
   stub cloudformation_describe-stacks <<'EOF'
@@ -158,20 +109,20 @@ test_secret_left_in_deletion_window_is_purged_before_first_create() {
   stub_stack_created_by_deploy
   stub secretsmanager_describe-secret <<'EOF'
 case "$*" in
-  *mysecretary/db*) echo 1700000000 ;;
+  *mysecretary/app-db*) echo 1700000000 ;;
   *) echo None ;;
 esac
 EOF
   run "$DEPLOY_DIR/infra.sh"
   assert_rc "首次创建成功" 0
-  assert_called "强制删除等待期里的数据库密钥" 'delete-secret --secret-id mysecretary/db --force-delete-without-recovery'
+  assert_called "强制删除等待期里的应用库密钥" 'delete-secret --secret-id mysecretary/app-db --force-delete-without-recovery'
   assert_not_called "没有等待期的密钥不动" 'delete-secret --secret-id mysecretary/jwt'
   assert_before "先清理密钥再部署" 'delete-secret' 'cloudformation deploy'
 }
 
 test_other_sites_secrets_in_deletion_window_are_never_purged() {
   local secret
-  for secret in curryxu/db blog/db; do
+  for secret in curryxu/db blog/db mysecretary/db; do
     stub_happy_environment
     stub_stack_created_by_deploy
     stub secretsmanager_describe-secret <<EOF
@@ -186,18 +137,16 @@ EOF
   done
 }
 
-test_failed_base_stack_is_not_cleaned_while_other_sites_exist() {
+test_failed_base_stack_is_never_deleted() {
   local status
   for status in ROLLBACK_FAILED ROLLBACK_COMPLETE CREATE_FAILED; do
     stub_happy_environment
-    stub cloudformation_describe-stacks <<EOF
-case "\$*" in *'Stacks[].StackName'*) echo curryxu-com-base ;; *StackStatus*) echo $status ;; *) echo None ;; esac
-EOF
+    export STUB_STACK_STATUS="$status"
     : >"$STUB_LOG"
     run "$DEPLOY_DIR/infra.sh"
-    assert_rc_nonzero "$status：别站还在时不清理"
-    assert_out_contains "说明原因" "curryxu-com-base"
-    assert_not_called "不删栈、不关删除保护" 'delete-stack|modify-db-instance|cloudformation deploy'
+    assert_rc_nonzero "$status：交给主人处理"
+    assert_out_contains "说出状态" "$status"
+    assert_not_called "不删栈、不关删除保护、不部署" 'delete-stack|modify-db-instance|cloudformation deploy'
   done
 }
 

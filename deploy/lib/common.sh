@@ -45,6 +45,8 @@ load_config() {
   : "${GITHUB_TOKEN_FILE:=$DEPLOY_DIR/github-issue-token.local}"
 
   BASE_STACK="${PROJECT_NAME}-base"
+  # 秘书自己的资源以后住在这个栈里（还不存在也没关系，见 own_output）
+  SITE_STACK="${PROJECT_NAME}-site"
   APP_STACK="${PROJECT_NAME}-app"
   OPS_STACK="${PROJECT_NAME}-ops"
   ECR_REPO="${PROJECT_NAME}-backend"
@@ -145,6 +147,30 @@ is_stack_ready() {
   esac
 }
 
+# 共用值（数据库地址、集群、告警主题、别的库的密钥）：读基础栈的输出
+shared_output() {
+  local value
+  value="$(stack_output "$BASE_STACK" "$1")" || exit 1
+  [ -n "$value" ] && [ "$value" != "None" ] || die "基础栈 ${BASE_STACK} 没有输出 $1。"
+  printf '%s\n' "$value"
+}
+
+# 注意：这两个函数在 $(…) 里运行，bash 在那里不继承 set -e，所以每次查询都要自己 || exit 1。
+# 秘书自己的值（镜像仓库、目标组、任务安全组、应用库密钥）：新栈有就用新栈的，否则读基础栈。
+# 新栈不存在、没就绪、没有这个输出，都当作没有；查栈状态报别的错（比如没权限）直接退出。
+own_output() {
+  local status value=""
+  status="$(stack_status "$SITE_STACK")" || exit 1
+  if is_stack_ready "$status"; then
+    value="$(stack_output "$SITE_STACK" "$1")" || exit 1
+  fi
+  if [ -n "$value" ] && [ "$value" != "None" ]; then
+    printf '%s\n' "$value"
+    return 0
+  fi
+  shared_output "$1"
+}
+
 # 分诊是否在运行：应用日志组上有没有分诊的日志订阅
 triage_filter_exists() {
   local name
@@ -156,7 +182,7 @@ triage_filter_exists() {
 # ---------------------------------------------------------------- 三站共用资源
 
 # 基础栈里的数据库、负载均衡器、集群还给 curryxu.com 的登录服务和主页、blog.curryxu.com 用。
-# 它们的栈还在（或者查不到栈列表）时退出。在删除或清理基础栈之前调用。
+# 它们的栈还在（或者查不到栈列表）时退出。teardown.sh 动手前调用。
 require_no_sibling_stacks() {
   local names found
   names="$(aws cloudformation describe-stacks --query 'Stacks[].StackName' --output text)" ||
@@ -189,32 +215,17 @@ wait_stack_settled() {
   done
 }
 
-disable_db_deletion_protection() {
-  if aws rds describe-db-instances --db-instance-identifier "$DB_INSTANCE_ID" >/dev/null 2>&1; then
-    log "关闭数据库 ${DB_INSTANCE_ID} 的删除保护"
-    aws rds modify-db-instance --db-instance-identifier "$DB_INSTANCE_ID" --no-deletion-protection --apply-immediately >/dev/null
-    aws rds wait db-instance-available --db-instance-identifier "$DB_INSTANCE_ID"
-  fi
-}
-
 # 部署前把栈整理到可以 deploy 的状态。失败的"首次创建"必须先删掉才能重建（CloudFormation 的限制）。
 prepare_stack() {
   local name="$1" status
   status="$(wait_stack_settled "$name")"
   case "$status" in
     NONE | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
-    ROLLBACK_COMPLETE | CREATE_FAILED)
-      if [ "$name" = "$BASE_STACK" ]; then require_no_sibling_stacks; fi
+    ROLLBACK_COMPLETE | CREATE_FAILED | ROLLBACK_FAILED)
+      # 基础栈里有别的站也在用的资源，脚本不删它
+      [ "$name" != "$BASE_STACK" ] ||
+        die "基础栈 ${name} 处于 ${status}。里面有别的站也在用的资源，脚本不删它。请主人到 CloudFormation 控制台查看原因后处理。"
       warn "栈 ${name} 处于 ${status}（上一次创建失败），先删除再重建。"
-      aws cloudformation delete-stack --stack-name "$name"
-      aws cloudformation wait stack-delete-complete --stack-name "$name"
-      ;;
-    ROLLBACK_FAILED)
-      # 只会发生在"首次创建失败、回滚也失败"的栈上，里面没有任何有价值的数据。
-      # 常见原因是数据库有删除保护、回滚时删不掉。
-      if [ "$name" = "$BASE_STACK" ]; then require_no_sibling_stacks; fi
-      warn "栈 ${name} 处于 ROLLBACK_FAILED（首次创建失败且回滚没有成功），清理后重建。"
-      if [ "$name" = "$BASE_STACK" ]; then disable_db_deletion_protection; fi
       aws cloudformation delete-stack --stack-name "$name"
       aws cloudformation wait stack-delete-complete --stack-name "$name" ||
         die "栈 ${name} 清理失败，请在 CloudFormation 控制台查看原因，处理后重新运行。"
@@ -255,8 +266,8 @@ ensure_termination_protection() {
 # ---------------------------------------------------------------- 密钥
 
 # 栈被删除后，它创建的密钥会进入"待删除"等待期，同名密钥在期间无法重建。
-# 这里只处理基础栈生成的密钥：它们属于已不存在的栈，里面的值对新栈没有用。
-# curryxu/db、blog/db 归登录服务和博客，秘书不删，只停下来让主人处理。
+# 只清秘书自己的密钥：它们属于已不存在的栈，里面的值对新栈没有用。
+# 数据库主账号 mysecretary/db 和 curryxu/db、blog/db 是共用的，秘书不删，只停下来让主人处理。
 secret_pending_deletion() {
   local deleted
   deleted="$(aws secretsmanager describe-secret --secret-id "$1" --query DeletedDate --output text 2>/dev/null || true)"
@@ -265,12 +276,12 @@ secret_pending_deletion() {
 
 purge_scheduled_secrets() {
   local name
-  for name in curryxu/db blog/db; do
+  for name in curryxu/db blog/db "${PROJECT_NAME}/db"; do
     if secret_pending_deletion "$name"; then
-      die "密钥 ${name} 还在删除等待期，新建基础栈会因为重名失败。它归登录服务或博客使用，秘书的脚本不删它。请主人确认后自行处理（等恢复期结束，或确认不再需要后彻底删除），再重新运行。"
+      die "密钥 ${name} 还在删除等待期，新建基础栈会因为重名失败。它是共用的，秘书的脚本不删它。请主人确认后自行处理（等恢复期结束，或确认不再需要后彻底删除），再重新运行。"
     fi
   done
-  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db"; do
+  for name in "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db"; do
     if secret_pending_deletion "$name"; then
       log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
       aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null
@@ -291,8 +302,8 @@ run_oneoff_task() {
   local label="$1" command_json="$2" env_json="${3:-[]}"
   local cluster sg overrides started task_arn task_id exit_code reason logs attempt
 
-  cluster="$(stack_output "$BASE_STACK" ClusterName)"
-  sg="$(stack_output "$BASE_STACK" TaskSecurityGroupId)"
+  cluster="$(shared_output ClusterName)"
+  sg="$(own_output TaskSecurityGroupId)"
   lookup_network
 
   overrides="{\"containerOverrides\":[{\"name\":\"backend\",\"command\":${command_json},\"environment\":${env_json}}]}"

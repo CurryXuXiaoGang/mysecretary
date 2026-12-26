@@ -271,7 +271,7 @@ flowchart LR
 
 - 日志：`aws logs tail /ecs/mysecretary --since 30m --follow`。云端后端的日志是单行 JSON（任务定义里设了 `LOG_FORMAT=json`；本地开发不设，仍是彩色文本），读法见 [`deploy/README.md`](../deploy/README.md) 的「看日志」。
 - 告警（邮件）：连不上支付宝、退款失败或卡住；月度预算（实际超 80% 或预测超 100%）；开了错误分诊的话还有分诊本身出错、当日新 Issue 达上限。
-- 费用约 **71 美元/月**（ALB 约 18、公网 IPv4 约 11、Fargate 约 18、RDS 约 21、密钥约 1）。不用时 `deploy/teardown.sh` 可停掉全部费用（共用基础栈的登录服务和博客要先下线，否则脚本拒绝运行）。明细见 [`deploy/README.md`](../deploy/README.md)。
+- 费用约 **71 美元/月**（ALB 约 18、公网 IPv4 约 11、Fargate 约 18、RDS 约 21、密钥约 1）。`deploy/teardown.sh` 只删秘书的应用层，共用的负载均衡器和数据库照常计费。明细见 [`deploy/README.md`](../deploy/README.md)。
 
 ## 8. 测试账户（作者自用）
 

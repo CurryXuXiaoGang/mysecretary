@@ -131,6 +131,8 @@ jobs:
           persist-credentials: false
       # runner 上的 shellcheck 版本不固定，info 级的风格提示会随版本变化，所以只让 warning 及以上导致失败
       - run: shellcheck --severity=warning deploy/*.sh deploy/lib/*.sh deploy/tests/*.sh deploy/ci/*.sh
+      # 部署测试用真的 jmespath 执行脚本里的 --query
+      - run: python3 -c 'import jmespath' 2>/dev/null || pip install --quiet jmespath
       - if: ${{ !cancelled() }}
         run: deploy/tests/run.sh
 
