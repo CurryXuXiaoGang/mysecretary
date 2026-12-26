@@ -37,6 +37,7 @@ case "$*" in
   *OutputKey*RepositoryUri*) echo 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/mysecretary-backend ;;
   *OutputKey*TaskDefinitionArn*) echo arn:aws:ecs:ap-southeast-1:123456789012:task-definition/mysecretary-backend:7 ;;
   *OutputKey*Url*) echo https://mysecretary.curryxu.com ;;
+  *OutputKey*) echo value ;;
   *) echo None ;;
 esac
 EOF

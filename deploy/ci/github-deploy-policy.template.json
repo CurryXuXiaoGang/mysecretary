@@ -37,7 +37,8 @@
       "Action": "cloudformation:DescribeStacks",
       "Resource": [
         "arn:aws:cloudformation:__REGION__:__ACCOUNT_ID__:stack/mysecretary-app/*",
-        "arn:aws:cloudformation:__REGION__:__ACCOUNT_ID__:stack/mysecretary-base/*"
+        "arn:aws:cloudformation:__REGION__:__ACCOUNT_ID__:stack/mysecretary-base/*",
+        "arn:aws:cloudformation:__REGION__:__ACCOUNT_ID__:stack/mysecretary-site/*"
       ]
     },
     {

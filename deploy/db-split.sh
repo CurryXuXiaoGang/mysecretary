@@ -26,15 +26,27 @@ main() {
 
   local tag repo
   tag="$(compute_image_tag)"
-  repo="$(stack_output "$BASE_STACK" RepositoryUri)"
+  repo="$(own_output RepositoryUri)"
   aws ecr describe-images --repository-name "$ECR_REPO" --image-ids "imageTag=${tag}" >/dev/null 2>&1 ||
     die "镜像仓库里没有当前代码版本 ${tag}。要在已经发布过的提交上运行（发布见 deploy/release.sh）。"
+
+  local db_endpoint db_secret app_db_secret curryxu_db_secret blog_db_secret
+  db_endpoint="$(shared_output DbEndpoint)"
+  db_secret="$(shared_output DbSecretArn)"
+  app_db_secret="$(own_output AppDbSecretArn)"
+  curryxu_db_secret="$(shared_output CurryxuDbSecretArn)"
+  blog_db_secret="$(shared_output BlogDbSecretArn)"
 
   prepare_stack "$DB_ADMIN_STACK"
   cfn_deploy "$DB_ADMIN_STACK" "$DEPLOY_DIR/cfn/db-admin.yaml" \
     "ProjectName=${PROJECT_NAME}" \
     "ImageUri=${repo}:${tag}" \
-    "DbSslMode=${DB_SSLMODE}"
+    "DbSslMode=${DB_SSLMODE}" \
+    "DbEndpoint=${db_endpoint}" \
+    "DbSecretArn=${db_secret}" \
+    "AppDbSecretArn=${app_db_secret}" \
+    "CurryxuDbSecretArn=${curryxu_db_secret}" \
+    "BlogDbSecretArn=${blog_db_secret}"
 
   # 下面两个变量由 run_oneoff_task 使用
   # shellcheck disable=SC2034

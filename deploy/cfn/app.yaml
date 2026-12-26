@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: mysecretary 后端的应用层（经常变动）：日志组、任务定义、权限角色、ECS 服务。依赖 mysecretary-base 栈的输出
+Description: mysecretary 后端的应用层（经常变动）：日志组、任务定义、权限角色、ECS 服务。别的栈里的值（镜像仓库、集群、数据库地址等）由脚本读出后用参数传入
 
 Parameters:
   ProjectName:
@@ -44,6 +44,22 @@ Parameters:
     Default: ''
     Description: ai-daily 新闻桶名（空字符串表示未配置；桶须与任务在同一账号同一区域）
 
+  # 下面 7 个由 release.sh 从 mysecretary-site / mysecretary-base 的输出里读出后传入（见 lib/common.sh）
+  RepositoryUri:
+    Type: String
+  ClusterName:
+    Type: String
+  TargetGroupArn:
+    Type: String
+  TaskSecurityGroupId:
+    Type: String
+  DbEndpoint:
+    Type: String
+  AppDbSecretArn:
+    Type: String
+  AlertTopicArn:
+    Type: String
+
 Conditions:
   HasAiNewsBucket: !Not [!Equals [!Ref AiNewsBucketName, '']]
 
@@ -83,9 +99,9 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+        - !Ref AlertTopicArn
       OKActions:
-        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+        - !Ref AlertTopicArn
 
   # 用户自助退款出了问题时后端会打两种日志（见 order-refund.service.ts）：
   #   ALIPAY_REFUND_FAILED 支付宝拒绝了退款（最常见：你的支付宝账户余额不够退），点数已经加回，用户看到「暂时无法退款」
@@ -117,9 +133,9 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions:
-        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+        - !Ref AlertTopicArn
       OKActions:
-        - Fn::ImportValue: !Sub '${ProjectName}-base-AlertTopicArn'
+        - !Ref AlertTopicArn
 
   # 执行角色：ECS 代你拉镜像、写日志、读取注入给容器的两个 Secret，且只能读这两个
   ExecutionRole:
@@ -141,7 +157,7 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource:
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
+                  - !Ref AppDbSecretArn
                   - !Ref AppConfigSecretArn
 
   # 任务角色：容器里的程序自己的权限
@@ -197,10 +213,7 @@ Resources:
       TaskRoleArn: !GetAtt TaskRole.Arn
       ContainerDefinitions:
         - Name: backend
-          Image: !Sub
-            - '${RepositoryUri}:${ImageTag}'
-            - RepositoryUri:
-                Fn::ImportValue: !Sub '${ProjectName}-base-RepositoryUri'
+          Image: !Sub '${RepositoryUri}:${ImageTag}'
           Essential: true
           StopTimeout: 30
           PortMappings:
@@ -209,9 +222,7 @@ Resources:
           Environment:
             - { Name: TZ, Value: Asia/Shanghai }
             - { Name: LOG_FORMAT, Value: json }
-            - Name: DB_HOST
-              Value:
-                Fn::ImportValue: !Sub '${ProjectName}-base-DbEndpoint'
+            - { Name: DB_HOST, Value: !Ref DbEndpoint }
             - { Name: DB_PORT, Value: '5432' }
             - { Name: DB_NAME, Value: mysecretary }
             - { Name: DB_SSLMODE, Value: !Ref DbSslMode }
@@ -222,13 +233,11 @@ Resources:
             - Name: DB_USER
               ValueFrom: !Sub
                 - '${Arn}:username::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
+                - Arn: !Ref AppDbSecretArn
             - Name: DB_PASSWORD
               ValueFrom: !Sub
                 - '${Arn}:password::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
+                - Arn: !Ref AppDbSecretArn
             - Name: APP_CONFIG_YAML
               ValueFrom: !Ref AppConfigSecretArn
           LogConfiguration:
@@ -242,8 +251,7 @@ Resources:
     Type: AWS::ECS::Service
     Properties:
       ServiceName: !Sub '${ProjectName}-backend'
-      Cluster:
-        Fn::ImportValue: !Sub '${ProjectName}-base-ClusterName'
+      Cluster: !Ref ClusterName
       TaskDefinition: !Ref TaskDefinition
       LaunchType: FARGATE
       DesiredCount: !Ref DesiredCount
@@ -258,7 +266,7 @@ Resources:
         AwsvpcConfiguration:
           AssignPublicIp: ENABLED
           SecurityGroups:
-            - Fn::ImportValue: !Sub '${ProjectName}-base-TaskSecurityGroupId'
+            - !Ref TaskSecurityGroupId
           # 只用负载均衡器所在的那两个可用区（和 base.yaml 里 ALB 的 Select [0]、[1] 保持一致），
           # 否则任务落到第三个可用区会被 ALB 判为不健康，白白多等几分钟
           Subnets:
@@ -267,8 +275,7 @@ Resources:
       LoadBalancers:
         - ContainerName: backend
           ContainerPort: !Ref ContainerPort
-          TargetGroupArn:
-            Fn::ImportValue: !Sub '${ProjectName}-base-TargetGroupArn'
+          TargetGroupArn: !Ref TargetGroupArn
       PropagateTags: SERVICE
       EnableECSManagedTags: true
 

@@ -43,12 +43,21 @@ main() {
 
   local tag repo_uri count
   tag="$(compute_image_tag)"
-  repo_uri="$(stack_output "$BASE_STACK" RepositoryUri)"
+  repo_uri="$(own_output RepositoryUri)"
   count="${DESIRED_COUNT:-1}"
   log "镜像标签：${tag}"
   case "$tag" in
     *-dirty-*) warn "工作区有未提交的改动，镜像标签带 dirty 标记；这个版本无法对应到某一次干净的提交。" ;;
   esac
+
+  # 先把部署要用的值都读出来：缺哪个在构建镜像之前就停
+  local cluster target_group task_sg db_endpoint app_db_secret alert_topic
+  cluster="$(shared_output ClusterName)"
+  target_group="$(own_output TargetGroupArn)"
+  task_sg="$(own_output TaskSecurityGroupId)"
+  db_endpoint="$(shared_output DbEndpoint)"
+  app_db_secret="$(own_output AppDbSecretArn)"
+  alert_topic="$(shared_output AlertTopicArn)"
 
   push_image_if_needed "$repo_uri" "$tag"
 
@@ -61,7 +70,14 @@ main() {
     "SubnetIds=${SUBNET_IDS}" \
     "AppConfigSecretArn=${secret_arn}" \
     "DesiredCount=${count}" \
-    "DbSslMode=${DB_SSLMODE}"; then
+    "DbSslMode=${DB_SSLMODE}" \
+    "RepositoryUri=${repo_uri}" \
+    "ClusterName=${cluster}" \
+    "TargetGroupArn=${target_group}" \
+    "TaskSecurityGroupId=${task_sg}" \
+    "DbEndpoint=${db_endpoint}" \
+    "AppDbSecretArn=${app_db_secret}" \
+    "AlertTopicArn=${alert_topic}"; then
     report_failed_rollout
     die "发布失败（镜像 ${tag}）。"
   fi

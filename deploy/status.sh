@@ -15,6 +15,10 @@ main() {
   echo "====== ${PROJECT_NAME} 部署状态 ======"
   echo "基础栈 ${BASE_STACK}：${base_status}"
   echo "应用栈 ${APP_STACK}：${app_status}"
+  local site_status
+  site_status="$(stack_status "$SITE_STACK")"
+  [ "$site_status" != "NONE" ] || site_status="未部署"
+  echo "秘书自己的栈 ${SITE_STACK}：${site_status}"
 
   local ops_status
   ops_status="$(stack_status "$OPS_STACK")"

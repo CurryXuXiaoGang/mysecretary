@@ -26,6 +26,11 @@ main() {
     die "在 Route 53 里找不到域名 ${HOSTED_ZONE_NAME} 的托管区。请先确认域名已注册、托管区已创建。"
   zone_id="${zone_id##*/}"
 
+  local site_status
+  site_status="$(stack_status "$SITE_STACK")"
+  [ "$site_status" = "NONE" ] ||
+    die "栈 ${SITE_STACK} 已经存在：共用资源已经归 curryxu 仓库管，这里的旧模板不能再更新 ${BASE_STACK}。没有改动任何资源。"
+
   prepare_stack "$BASE_STACK"
   local status
   status="$(stack_status "$BASE_STACK")"
