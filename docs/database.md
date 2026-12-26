@@ -1,6 +1,6 @@
 # 数据库设计
 
-PostgreSQL，共 20 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+PostgreSQL，共 21 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
 
 ## 1. 关系图
 
