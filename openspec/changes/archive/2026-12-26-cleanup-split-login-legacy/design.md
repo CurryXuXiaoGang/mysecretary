@@ -25,7 +25,7 @@ PostgreSQL 16 里，建账号的主账号另有一条撤不掉的 `ADMIN` 授权
 只用一次，做完了；删列后它查的列也不存在了。`step1`、`step2` 留着给重建环境用。
 
 ### D5 JWT 密钥由 CloudFormation 删
-从 `base.yaml` 去掉资源和导出后跑 `deploy/infra.sh`。执行前先建变更集给主人看：应当只有 `JwtSecret` 一项 `Remove`；出现 RDS、ALB、监听器、集群的任何改动或替换就停下。CloudFormation 删密钥带恢复期，期内可以 `restore-secret`。
+从 `base.yaml` 去掉资源和导出后跑 `deploy/infra.sh`。执行前先建变更集给主人看：应当只有 `JwtSecret` 一项 `Remove`；出现 RDS、ALB、监听器、集群的任何改动或替换就停下。实测（2026-12-26）：CloudFormation 删掉的密钥立刻查不到，没有恢复期。
 
 ### D6 上锁单独一个 PR、单独部署
 两件事都改 `base.yaml`。放在一个版本里部署，变更集会同时带属性变化和删除，出问题分不清；所以上锁先合并先部署，清理的 PR 叠在它上面。19 个资源照登录模块 `refactor-shared-infra-ownership`（curryxu 提交 c32cd25）标「保」的清单；`JwtSecret` 不在里面，删得掉。放弃挂栈策略：以后要搬资源时会挡住。
@@ -81,7 +81,7 @@ flowchart LR
 | 5 | 合并清理 PR（流水线自动迁移、发布） | GitHub 合并 | 数据只能从快照找回 |
 | 6 | 在合并提交上 `deploy/db-split.sh revoke` | 管理员或本机部署身份 | 主账号可重新 `GRANT` |
 | 7 | 删 `mysecretary-db-admin` 栈 | 同上 | `db-split.sh` 会重建 |
-| 8 | 基础栈变更集：只许删 `JwtSecret` 和它的输出，确认后执行 | 同上 | 恢复期内 `restore-secret` |
+| 8 | 基础栈变更集：只许删 `JwtSecret` 和它的输出，确认后执行 | 同上 | 不可回退 |
 
 ## Open Questions
 

@@ -60,9 +60,9 @@ test('db-init: first run creates the tables, second run skips and changes nothin
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /初始化完成/);
   const tables = (await query("select table_name from information_schema.tables where table_schema='public'")).rows.map((r) => r.table_name);
-  for (const name of ['users', 'auth_verification_codes', 'chat_messages', 'tasks', 'user_credits']) assert.ok(tables.includes(name), `${name} should exist`);
+  for (const name of ['users', 'chat_messages', 'tasks', 'user_credits']) assert.ok(tables.includes(name), `${name} should exist`);
 
-  await query("insert into users (email, password_hash) values ('keep@example.com', 'x')");
+  await query("insert into users (id, nickname) values (1, 'keep')");
   const second = run('db-init.js');
   assert.equal(second.status, 0, second.stderr);
   assert.match(second.stdout, /已初始化.*跳过/);

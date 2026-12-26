@@ -273,18 +273,6 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
 
       expect(await userRow('0')).toMatchObject({ status: 1, nickname: '测试账户' });
     });
-
-    it('切换期间旧的身份列还在库里时，一并清掉', async () => {
-      const id = await seedUser('a@example.com');
-      await ds!.query('ALTER TABLE users ADD COLUMN email varchar(254), ADD COLUMN password_hash text, ADD COLUMN wechat_unionid text, ADD COLUMN wechat_openid text');
-      try {
-        await ds!.query(`UPDATE users SET email = 'a@example.com', password_hash = 'h' WHERE id = $1`, [id]);
-        await service.purgeUser(id);
-        expect(await userRow(id)).toMatchObject({ email: null, password_hash: null });
-      } finally {
-        await ds!.query('ALTER TABLE users DROP COLUMN email, DROP COLUMN password_hash, DROP COLUMN wechat_unionid, DROP COLUMN wechat_openid');
-      }
-    });
   });
 
   describe('purgeDeactivated（每晚补扫）', () => {

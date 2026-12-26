@@ -63,16 +63,6 @@ export class AccountPurgeService {
           AND (nickname IS NOT NULL OR assistant_name IS NOT NULL OR avatar_url IS NOT NULL
                OR assistant_avatar IS NOT NULL OR user_avatar IS NOT NULL OR user_prompt_habit IS NOT NULL)`,
     );
-    // ponytail: 切换稳定前旧的身份列还在库里，注销仍要清掉；删列的那个迁移合并时把这段一起删掉
-    const legacy: unknown[] = await em.query(
-      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'password_hash'",
-    );
-    if (legacy.length > 0) {
-      await run(
-        `UPDATE users SET email = NULL, password_hash = NULL, wechat_unionid = NULL, wechat_openid = NULL
-          WHERE status = 2${extra} AND (email IS NOT NULL OR password_hash IS NOT NULL OR wechat_unionid IS NOT NULL)`,
-      );
-    }
     return affected;
   }
 }
