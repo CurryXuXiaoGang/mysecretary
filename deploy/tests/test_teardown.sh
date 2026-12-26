@@ -11,6 +11,7 @@ for a in "$@"; do if [ "$prev" = "--stack-name" ]; then name="$a"; fi; prev="$a"
 touch "$STUB_DIR/deleted_$name"
 EOF
   stub cloudformation_describe-stacks <<'EOF'
+case "$*" in *'Stacks[].StackName'*) printf 'mysecretary-base\tmysecretary-app\n'; exit 0 ;; esac
 name=""; prev=""
 for a in "$@"; do if [ "$prev" = "--stack-name" ]; then name="$a"; fi; prev="$a"; done
 if [ -f "$STUB_DIR/deleted_$name" ]; then
@@ -64,7 +65,8 @@ test_confirmed_teardown_snapshots_first_and_leaves_the_domain_alone() {
   assert_before "先快照再删基础栈" 'create-db-snapshot' 'delete-stack --stack-name mysecretary-base'
   assert_before "先关删除保护再删基础栈" 'modify-db-instance .*--no-deletion-protection' 'delete-stack --stack-name mysecretary-base'
   assert_before "先删应用栈再删基础栈" 'delete-stack --stack-name mysecretary-app' 'delete-stack --stack-name mysecretary-base'
-  assert_call_count "七个密钥都彻底删除（含 GitHub 令牌和三个应用账号）" 'delete-secret .*--force-delete-without-recovery' 7
+  assert_call_count "秘书自己的五个密钥彻底删除（含 GitHub 令牌）" 'delete-secret .*--force-delete-without-recovery' 5
+  assert_not_called "不按名字删登录服务和博客的密钥" 'delete-secret --secret-id (curryxu|blog)/db'
   assert_called "令牌密钥被删除" 'delete-secret --secret-id mysecretary/github-issue-token --force-delete-without-recovery'
   assert_called "删除沙盒收件人身份" 'delete-email-identity --email-identity a@example.com'
   assert_called "清空负载均衡访问日志桶" 's3 rm s3://mysecretary-alb-logs-123456789012-ap-southeast-1 --recursive'
@@ -117,6 +119,7 @@ EOF
 test_teardown_is_safe_to_rerun_when_nothing_is_left() {
   stub_happy_environment
   stub cloudformation_describe-stacks <<'EOF'
+case "$*" in *'Stacks[].StackName'*) exit 0 ;; esac
 echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id x does not exist" >&2
 exit 254
 EOF
@@ -137,6 +140,43 @@ EOF
   RUN_STDIN=""
   assert_rc "什么都没有时也成功" 0
   assert_not_called "没有可删的东西" 'delete-stack|delete-secret|create-db-snapshot|delete-email-identity'
+}
+
+# 账号里还有别站的栈时，确认都不问，什么都不动
+assert_refused_for_sibling() { # 栈名
+  stub_happy_environment
+  stub cloudformation_describe-stacks <<EOF
+case "\$*" in *'Stacks[].StackName'*) printf 'mysecretary-base\\t$1\\n' ;; *StackStatus*) echo CREATE_COMPLETE ;; *) echo None ;; esac
+EOF
+  RUN_STDIN=$'mysecretary\n'
+  run "$DEPLOY_DIR/teardown.sh"
+  RUN_STDIN=""
+  assert_rc_nonzero "$1 还在时拒绝"
+  assert_out_contains "列出那个栈" "$1"
+  assert_no_mutation "$1 还在时"
+  assert_not_called "不清日志桶" 's3 rm'
+}
+
+test_login_service_stack_blocks_teardown() {
+  assert_refused_for_sibling curryxu-com-base
+}
+
+test_blog_stack_blocks_teardown() {
+  assert_refused_for_sibling curryxu-blog-app
+}
+
+test_unlistable_stacks_block_teardown() {
+  stub_happy_environment
+  stub cloudformation_describe-stacks <<'EOF'
+echo "AccessDenied" >&2
+exit 254
+EOF
+  RUN_STDIN=$'mysecretary\n'
+  run "$DEPLOY_DIR/teardown.sh"
+  RUN_STDIN=""
+  assert_rc_nonzero "查不到栈列表时拒绝"
+  assert_out_contains "说明原因" "无法确认"
+  assert_no_mutation "查不到栈列表时"
 }
 
 run_tests

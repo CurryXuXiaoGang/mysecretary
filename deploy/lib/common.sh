@@ -153,6 +153,20 @@ triage_filter_exists() {
   [ -n "$name" ] && [ "$name" != "None" ]
 }
 
+# ---------------------------------------------------------------- 三站共用资源
+
+# 基础栈里的数据库、负载均衡器、集群还给 curryxu.com 的登录服务和主页、blog.curryxu.com 用。
+# 它们的栈还在（或者查不到栈列表）时退出。在删除或清理基础栈之前调用。
+require_no_sibling_stacks() {
+  local names found
+  names="$(aws cloudformation describe-stacks --query 'Stacks[].StackName' --output text)" ||
+    die "查不到栈列表，无法确认别的站是否还在用 ${BASE_STACK} 里的共用资源。没有删除任何东西。"
+  found="$(printf '%s\n' "$names" | tr '\t' '\n' | grep -E '^curryxu-(com|blog)-' | tr '\n' ' ' || true)"
+  [ -z "$found" ] ||
+    die "这些栈还在：${found}
+它们（登录服务和主页、博客）和秘书共用 ${BASE_STACK} 里的数据库、负载均衡器和集群，删掉会让它们一起下线、丢数据。没有删除任何东西。"
+}
+
 # ---------------------------------------------------------------- 栈的幂等处理
 
 # 等到栈不再处于 *_IN_PROGRESS，打印最终状态
@@ -190,6 +204,7 @@ prepare_stack() {
   case "$status" in
     NONE | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
     ROLLBACK_COMPLETE | CREATE_FAILED)
+      if [ "$name" = "$BASE_STACK" ]; then require_no_sibling_stacks; fi
       warn "栈 ${name} 处于 ${status}（上一次创建失败），先删除再重建。"
       aws cloudformation delete-stack --stack-name "$name"
       aws cloudformation wait stack-delete-complete --stack-name "$name"
@@ -197,6 +212,7 @@ prepare_stack() {
     ROLLBACK_FAILED)
       # 只会发生在"首次创建失败、回滚也失败"的栈上，里面没有任何有价值的数据。
       # 常见原因是数据库有删除保护、回滚时删不掉。
+      if [ "$name" = "$BASE_STACK" ]; then require_no_sibling_stacks; fi
       warn "栈 ${name} 处于 ROLLBACK_FAILED（首次创建失败且回滚没有成功），清理后重建。"
       if [ "$name" = "$BASE_STACK" ]; then disable_db_deletion_protection; fi
       aws cloudformation delete-stack --stack-name "$name"
@@ -226,11 +242,22 @@ cfn_deploy() {
 
 # 栈被删除后，它创建的密钥会进入"待删除"等待期，同名密钥在期间无法重建。
 # 这里只处理基础栈生成的密钥：它们属于已不存在的栈，里面的值对新栈没有用。
+# curryxu/db、blog/db 归登录服务和博客，秘书不删，只停下来让主人处理。
+secret_pending_deletion() {
+  local deleted
+  deleted="$(aws secretsmanager describe-secret --secret-id "$1" --query DeletedDate --output text 2>/dev/null || true)"
+  [ -n "$deleted" ] && [ "$deleted" != "None" ]
+}
+
 purge_scheduled_secrets() {
-  local name deleted
-  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db" curryxu/db blog/db; do
-    deleted="$(aws secretsmanager describe-secret --secret-id "$name" --query DeletedDate --output text 2>/dev/null || true)"
-    if [ -n "$deleted" ] && [ "$deleted" != "None" ]; then
+  local name
+  for name in curryxu/db blog/db; do
+    if secret_pending_deletion "$name"; then
+      die "密钥 ${name} 还在删除等待期，新建基础栈会因为重名失败。它归登录服务或博客使用，秘书的脚本不删它。请主人确认后自行处理（等恢复期结束，或确认不再需要后彻底删除），再重新运行。"
+    fi
+  done
+  for name in "${PROJECT_NAME}/db" "${PROJECT_NAME}/jwt" "${PROJECT_NAME}/app-db"; do
+    if secret_pending_deletion "$name"; then
       log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
       aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null
     fi
