@@ -66,6 +66,9 @@ main() {
   load_config
   preflight
   require_no_sibling_stacks
+  if termination_protected "$BASE_STACK"; then
+    die "基础栈 ${BASE_STACK} 开着终止保护，什么都没删。整套关停的步骤见 deploy/README.md。"
+  fi
 
   cat <<EOF
 
