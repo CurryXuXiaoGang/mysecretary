@@ -132,7 +132,7 @@ deploy/release.sh
 | `deploy/deploy.sh ops` | 部署或更新错误分诊（运维栈、GitHub 令牌、分诊程序），要先发布应用；不包含在 `all` 里，见下文「错误分诊」 |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库上执行 SQL 文件，输出打印到本机；文件不能超过约 5 KB |
 | `deploy/db-init.sh` | 初始化表结构（已初始化会明确说"跳过"） |
-| `deploy/teardown.sh` | 删除本项目的全部资源，见下文 |
+| `deploy/teardown.sh` | 删除秘书的应用层资源，见下文 |
 
 数据库在私网里，本机连不上，上面所有碰数据库的命令都是通过"一次性 Fargate 任务"在 AWS 里执行，再把日志取回来打印。生产环境不会自动改表结构，之后的表结构变更靠 `admin-run-sql.sh` 执行手写的 SQL。
 
@@ -286,9 +286,11 @@ deploy/teardown.sh
 
 基础栈里的数据库、负载均衡器、集群是三个站共用的（秘书、curryxu.com 的登录服务和主页、blog.curryxu.com）。账号里还有 `curryxu-com-*` 或 `curryxu-blog-*` 的栈时（或查不到栈列表时），脚本直接拒绝运行，什么都不删；只想停掉秘书的应用，手工删 `mysecretary-app` 栈。`ai-daily` 也跑在这个集群里，脚本查不出来，删之前自己确认。
 
-基础栈开着终止保护，别站在用的资源带 `DeletionPolicy: Retain`，负载均衡开着删除保护，`teardown.sh` 发现终止保护开着会直接退出。真要整套关停：先确认别站都已下线，`aws cloudformation update-termination-protection --stack-name mysecretary-base --no-enable-termination-protection`；在本地去掉 `cfn/base.yaml` 里的 `Retain` 和 `deletion_protection.enabled` 后跑 `deploy/infra.sh`（它会把终止保护开回来，所以再关一次）；然后运行 `teardown.sh`。
+`teardown.sh` 只删秘书的应用层：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。删运维栈（部署过的话）、应用栈、拆库任务栈、应用配置和 GitHub 令牌两个密钥、沙盒收件人身份。基础栈、数据库、数据库密钥、访问日志桶和域名 `curryxu.com` 都不动，Issue 仓库里已有的 Issue 也不删。基础栈开着终止保护时脚本直接退出。整套关停（包括共用资源）不归这个脚本管。
 
-别站都下线后：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。会先给数据库留一份最终快照（`mysecretary-final-<时间>`，会一直保留，不需要时用 `aws rds delete-db-snapshot` 删除），再删运维栈（部署过的话）、应用栈、拆库任务栈、基础栈、五个密钥（含 GitHub 令牌；`curryxu/db`、`blog/db` 不按名字删，随基础栈删除并保留默认恢复期）和沙盒收件人身份。运维栈要先删，因为它用了基础栈的告警主题。**不会**删域名 `curryxu.com` 和它的托管区，也不会删 Issue 仓库里已有的 Issue。
+## 共用资源归属迁移（进行中）
+
+秘书自己的 4 个值（镜像仓库、目标组、任务安全组、应用库密钥）以后搬到 `mysecretary-site` 栈。脚本先读它、读不到再读 `mysecretary-base`，应用栈、运维栈、拆库任务栈用参数接收这些值，不再引用导出。`mysecretary-site` 存在后 `infra.sh` 拒绝运行。CI 角色要先能读这个栈（`ci/github-deploy-policy.template.json`）。
 
 ## 费用
 
@@ -305,7 +307,7 @@ deploy/teardown.sh
 | 6 个 Secrets Manager 密钥 | 2.4 |
 | 错误分诊（可选）：Lambda、DynamoDB 按需、1 个令牌密钥 | 不到 1.5 |
 
-没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在 `deploy.local.env` 的 `BUDGET_LIMIT_USD`，实际花费超过 80% 或预测超过 100% 时发邮件。不用的时候运行 `teardown.sh` 可以停掉全部费用。
+没有 NAT 网关（任务放在有公网 IP 的子网里，安全组不开放任何入口，所以公网 IP 本身没有用）。预算告警在 `deploy.local.env` 的 `BUDGET_LIMIT_USD`，实际花费超过 80% 或预测超过 100% 时发邮件。`teardown.sh` 只停应用层的费用，共用的负载均衡器和数据库照常计费。
 
 ## SES 发信
 
@@ -671,7 +673,7 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 - **数据库时区**：RDS 默认是 UTC。入口脚本拼出的连接串带了 `options=-c timezone=Asia/Shanghai`，所以每个连接都用北京时间，`timestamp`（不带时区）列的 `now()` 默认值才不会比实际时间早 8 小时。
 - **证书校验**：后端用 `sslmode=verify-full` 连 RDS，镜像里内置了 RDS 的根证书包。如果哪天连不上，可以在 `deploy.local.env` 里设 `DB_SSLMODE=no-verify`，再 `deploy/release.sh`。
 - **失败的首次创建**：`ROLLBACK_COMPLETE` / `CREATE_FAILED` 的栈脚本会先删除再重建；`ROLLBACK_FAILED`（数据库删除保护让回滚删不掉）会先关保护再删；`DELETE_FAILED`、`UPDATE_ROLLBACK_FAILED` 可能发生在有数据的栈上，脚本不会自动处理，只给提示。
-- **栈删除后同名密钥**：CloudFormation 删掉的密钥会进入删除等待期，期间无法重建同名密钥。`infra.sh` 首次创建前会强制清理秘书自己的，`teardown.sh` 也直接强制删除秘书自己的；`curryxu/db`、`blog/db` 归登录服务和博客，脚本不删，`infra.sh` 遇到它们在等待期会停下来让你处理。别站的栈还在时，脚本也不会清理创建失败的基础栈。
+- **栈删除后同名密钥**：CloudFormation 删掉的密钥会进入删除等待期，期间无法重建同名密钥。`infra.sh` 首次创建前会强制清理秘书自己的应用库密钥，`teardown.sh` 直接强制删除应用配置和 GitHub 令牌；`mysecretary/db`、`curryxu/db`、`blog/db` 是共用的，脚本不删，`infra.sh` 遇到它们在等待期会停下来让你处理。创建失败的基础栈脚本也不删。
 - **任务只放在 ALB 所在的两个可用区**：ALB 只开两个可用区（省一个公网 IPv4 的钱），所以 `app.yaml` 里的 ECS 服务也只用同样的前两个子网。曾经让服务用满三个子网，任务落到第三个可用区时 ALB 报 "Target is in an Availability Zone that is not enabled for the load balancer"，被判不健康并被替换，每次发版多等好几分钟。
 - **单任务**：夜间批处理任务只能跑一份，所以服务只有一个任务；发版的瞬间会短暂有两个（新旧各一个）。
 

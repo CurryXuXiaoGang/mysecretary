@@ -105,7 +105,8 @@ deploy_ops_stack() {
     "AllowPublicIssueRepo=${ALLOW_PUBLIC_ISSUE_REPO}" \
     "TriageEnabled=$1" \
     "DailyNewIssueLimit=${TRIAGE_DAILY_LIMIT}" \
-    "DailyFeedbackLimit=${FEEDBACK_DAILY_LIMIT}"
+    "DailyFeedbackLimit=${FEEDBACK_DAILY_LIMIT}" \
+    "AlertTopicArn=${ALERT_TOPIC_ARN}"
 }
 
 main() {
@@ -142,6 +143,7 @@ main() {
   { [ -n "$groups" ] && [ "$groups" != "None" ]; } ||
     die "找不到日志组 ${LOG_GROUP}。请先发布应用（deploy/release.sh），再运行本命令。"
 
+  ALERT_TOPIC_ARN="$(shared_output AlertTopicArn)"
   upload_token
 
   prepare_stack "$OPS_STACK"

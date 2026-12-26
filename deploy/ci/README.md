@@ -15,7 +15,7 @@ GitHub Actions 通过 OIDC 扮演一个 AWS 角色（`mysecretary-github-deploy`
 | 语句 | 动作 | 来源 |
 |---|---|---|
 | `EcrLogin`、`EcrPushBackendImage` | 登录 ECR、查标签是否已存在、推送镜像 | `release.sh` 的 `ecr get-login-password`、`ecr describe-images`、`docker push` |
-| `CfnUpdateAppStack`、`CfnReadStacks`、`CfnReadTemplateSummary` | 对应用栈建变更集并执行；读两个栈的状态和输出 | `release.sh` 的 `cloudformation deploy`、`describe-stacks`；CloudTrail 里的 `GetTemplateSummary` |
+| `CfnUpdateAppStack`、`CfnReadStacks`、`CfnReadTemplateSummary` | 对应用栈建变更集并执行；读应用栈、基础栈、秘书自己的栈（`mysecretary-site`）的状态和输出 | `release.sh` 的 `cloudformation deploy`、`describe-stacks`；CloudTrail 里的 `GetTemplateSummary` |
 | `EcsTaskDefinitionsAndReads` | 注册和注销任务定义、读集群和部署状态 | CloudFormation 更新任务定义时代发的调用（CloudTrail） |
 | `EcsUpdateBackendService` | 更新并读取后端服务 | CloudFormation 更新服务；`ecs wait services-stable`、`describe-services` |
 | `EcsRunOneOffTask`、`EcsDescribeTasks` | 在 `mysecretary` 集群里运行一次性任务并等它结束 | `common.sh` 的 `run_oneoff_task`（`admin-run-sql.sh` 用它执行迁移） |
@@ -31,7 +31,7 @@ GitHub Actions 通过 OIDC 扮演一个 AWS 角色（`mysecretary-github-deploy`
 
 - **任何 IAM 写操作**（创建角色、改角色策略、改信任关系、挂托管策略）：一次正常发版（换镜像标签）用不到。给了就等于这个角色能给自己提权，所以不给。唯一的 IAM 权限是上表里对应用栈两个角色的 4 个只读动作，和只能把这两个角色传给 ECS 的 `PassRole`。
 - **读取密钥内容**（`GetSecretValue`）：应用密钥只给运行中的容器，CI 只确认它存在。
-- **删栈、改基础栈**（`DeleteStack`、对 `mysecretary-base` 的任何变更）、**创建或删除服务**、**RDS、Route 53、SES、S3**。
+- **删栈、改基础栈**（`DeleteStack`、对 `mysecretary-base`、`mysecretary-site` 的任何变更）、**创建或删除服务**、**RDS、Route 53、SES、S3**。
 - **新增或修改告警、日志组、指标过滤器**：这些资源在 `deploy/cfn/app.yaml` 里，改它们时 CloudFormation 会需要额外权限。
 
 如果一个 PR 改了上述资源，自动部署会因 AccessDenied 失败，CloudFormation 自动回滚，线上不受影响；这时用本机的管理员凭证运行 `deploy/release.sh` 发布一次。

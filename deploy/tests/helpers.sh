@@ -38,6 +38,15 @@ counter="$STUB_DIR/count_$key"
 n=$(($(cat "$counter" 2>/dev/null || echo 0) + 1))
 echo "$n" >"$counter"
 STUB_CALL_N="$n"
+# mysecretary-site 默认不存在；要它存在的测试先 touch "$STUB_DIR/site" 并自己给响应
+if [ "$key" = "cloudformation_describe-stacks" ] && [ ! -f "$STUB_DIR/site" ]; then
+  case "$*" in
+    *"--stack-name mysecretary-site "*)
+      echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id mysecretary-site does not exist" >&2
+      exit 254
+      ;;
+  esac
+fi
 script="$STUB_DIR/responses/$key.sh"
 if [ -f "$script" ]; then
   # shellcheck disable=SC1090
@@ -100,6 +109,7 @@ case "$*" in
   *OutputKey*RepositoryUri*) echo 123456789012.dkr.ecr.ap-southeast-1.amazonaws.com/mysecretary-backend ;;
   *OutputKey*TaskDefinitionArn*) echo arn:aws:ecs:ap-southeast-1:123456789012:task-definition/mysecretary-backend:7 ;;
   *OutputKey*Url*) echo https://mysecretary.curryxu.com ;;
+  *OutputKey*) printf '%s\n' "$*" | sed -n "s/.*OutputKey=='\([A-Za-z]*\)'.*/value-\1/p" ;;
   *) echo None ;;
 esac
 EOF

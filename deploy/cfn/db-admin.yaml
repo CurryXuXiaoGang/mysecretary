@@ -12,6 +12,17 @@ Parameters:
     Type: String
     Default: verify-full
     AllowedValues: [verify-full, no-verify]
+  # 下面 5 个由 db-split.sh 从栈的输出里读出后传入
+  DbEndpoint:
+    Type: String
+  DbSecretArn:
+    Type: String
+  AppDbSecretArn:
+    Type: String
+  CurryxuDbSecretArn:
+    Type: String
+  BlogDbSecretArn:
+    Type: String
 
 Resources:
   LogGroup:
@@ -39,10 +50,10 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource:
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-CurryxuDbSecretArn'
-                  - Fn::ImportValue: !Sub '${ProjectName}-base-BlogDbSecretArn'
+                  - !Ref DbSecretArn
+                  - !Ref AppDbSecretArn
+                  - !Ref CurryxuDbSecretArn
+                  - !Ref BlogDbSecretArn
 
   TaskDefinition:
     Type: AWS::ECS::TaskDefinition
@@ -64,9 +75,7 @@ Resources:
           EntryPoint: [node, /app/deploy/admin/db-split.js]
           Environment:
             - { Name: TZ, Value: Asia/Shanghai }
-            - Name: DB_HOST
-              Value:
-                Fn::ImportValue: !Sub '${ProjectName}-base-DbEndpoint'
+            - { Name: DB_HOST, Value: !Ref DbEndpoint }
             - { Name: DB_PORT, Value: '5432' }
             - { Name: DB_NAME, Value: mysecretary }
             - { Name: DB_SSLMODE, Value: !Ref DbSslMode }
@@ -74,28 +83,23 @@ Resources:
             - Name: DB_USER
               ValueFrom: !Sub
                 - '${Arn}:username::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+                - Arn: !Ref DbSecretArn
             - Name: DB_PASSWORD
               ValueFrom: !Sub
                 - '${Arn}:password::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-DbSecretArn'
+                - Arn: !Ref DbSecretArn
             - Name: MYSECRETARY_DB_PASSWORD
               ValueFrom: !Sub
                 - '${Arn}:password::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-AppDbSecretArn'
+                - Arn: !Ref AppDbSecretArn
             - Name: CURRYXU_DB_PASSWORD
               ValueFrom: !Sub
                 - '${Arn}:password::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-CurryxuDbSecretArn'
+                - Arn: !Ref CurryxuDbSecretArn
             - Name: BLOG_DB_PASSWORD
               ValueFrom: !Sub
                 - '${Arn}:password::'
-                - Arn:
-                    Fn::ImportValue: !Sub '${ProjectName}-base-BlogDbSecretArn'
+                - Arn: !Ref BlogDbSecretArn
           LogConfiguration:
             LogDriver: awslogs
             Options:
