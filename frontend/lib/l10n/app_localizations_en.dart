@@ -1815,4 +1815,111 @@ class AppLocalizationsEn extends AppLocalizations {
   String pluginBuilderTooManyPool(int max) {
     return 'At most $max entries';
   }
+
+  @override
+  String get reviewTitle => 'Review';
+
+  @override
+  String get reviewPreviousMonth => 'Previous month';
+
+  @override
+  String get reviewNextMonth => 'Next month';
+
+  @override
+  String get reviewSoFar => 'So far this month';
+
+  @override
+  String reviewTotal(int planned, int done) {
+    return '$planned planned, $done checked off';
+  }
+
+  @override
+  String reviewPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get reviewHintNow =>
+      'Tasks you haven\'t checked off today don\'t count yet. If you did something but forgot to check it off, do it in the calendar and these numbers will update.';
+
+  @override
+  String get reviewHintPast =>
+      'If you did something but forgot to check it off, do it in the calendar and these numbers will update.';
+
+  @override
+  String get reviewPeriodsTitle => 'When you get things done';
+
+  @override
+  String get reviewMorning => 'Morning';
+
+  @override
+  String get reviewMorningHours => 'before 12:00';
+
+  @override
+  String get reviewAfternoon => 'Afternoon';
+
+  @override
+  String get reviewAfternoonHours => '12:00 to 18:00';
+
+  @override
+  String get reviewEvening => 'Evening';
+
+  @override
+  String get reviewEveningHours => 'after 18:00';
+
+  @override
+  String get reviewUntimed => 'No set time';
+
+  @override
+  String reviewCount(int done, int planned) {
+    return '$done / $planned';
+  }
+
+  @override
+  String reviewPeriodSpoken(String period, int planned, int done, int percent) {
+    return '$period: $planned planned, $done checked off, $percent%';
+  }
+
+  @override
+  String reviewPeriodWithHours(String period, String hours) {
+    return '$period ($hours)';
+  }
+
+  @override
+  String get reviewPostponedTitle => 'Postponed the most';
+
+  @override
+  String reviewPostponedLine(String date, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      one: 'once',
+    );
+    return 'Set for $date · postponed $_temp0';
+  }
+
+  @override
+  String reviewPostponedLineDone(String date, int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count times',
+      one: 'once',
+    );
+    return 'Set for $date · postponed $_temp0 · checked off';
+  }
+
+  @override
+  String get reviewEmpty => 'Nothing to review this month';
+
+  @override
+  String get reviewEmptyHint =>
+      'Tasks count once their day has passed or once you check them off';
+
+  @override
+  String get settingsSectionPlan => 'Schedule';
+
+  @override
+  String get settingsReviewHint => 'What you finished and postponed each month';
 }
