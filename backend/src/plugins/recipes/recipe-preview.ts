@@ -11,6 +11,7 @@ import type { RecipeAction, RecipePackage } from './recipe-package';
 import type { RecipeModel } from './recipe-model';
 import type { RecipeRecord, RecipeRecordBook, RecipeRecordsService } from './recipe-records.service';
 import { RecipeProvider } from './recipe.provider';
+import { scheduleText } from './recipe-remind';
 import { sampleValues, samplesBefore } from './recipe-sample';
 import { subDays } from './recipe-stats';
 
@@ -21,6 +22,8 @@ import { subDays } from './recipe-stats';
 export type RecipeScene =
   | { type: 'chat'; say?: string; reply: string; card: PluginChatCard; ai: boolean; alsoAsk?: string }
   | { type: 'daily'; card: PluginChatCard; ai: boolean }
+  /** 到点提醒：schedule 是哪几天几点。能记一条的，后面三样是点开以后的一问一答 */
+  | { type: 'remind'; schedule: string; text: string; answer?: string; reply?: string; card?: PluginChatCard }
   | { type: 'page'; blocks: PluginBlock[] }
   /** 整理成任务的一段对话：秘书列出来、用户同意、建好、从这里拿走 */
   | { type: 'organize'; say?: string; list: string; agree: string; done: string; card?: PluginChatCard };
@@ -85,7 +88,12 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   // 每日卡片出现在早上，那时今天还没记，所以在下面"记一条"之前生成
   const daily = provider.dailyCard ? await provider.dailyCard(ctx) : null;
 
+  // 记东西只有一项、是个数时，回那个数就够；别的照例句说
+  const [only, ...more] = fields;
+  const answer = saves && (only?.type === 'number' && more.length === 0 ? `${sample[only.key]}` : saves.example);
+
   const scenes: RecipeScene[] = [];
+  let answered: { answer: string; reply: string; card: PluginChatCard } | undefined;
   for (const [i, { action, example }] of pkg.abilities.entries()) {
     // 能记的插件，"看最近"只在记的那一段后面写一行"也可以问"；"建议任务"在最后单独一段
     if (action === 'suggest_tasks' || (action === 'show_recent' && saves)) continue;
@@ -97,13 +105,16 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
       ask_model: 'recipe.scene.written',
     } as const;
     const alsoAsk = action === 'add_record' ? abilityOf('show_recent')?.example : undefined;
+    const shown = { reply: text(reply[action]), card: validateChatCard(card) };
+    if (action === 'add_record' && answer) answered ??= { answer, ...shown };
     scenes.push({
-      type: 'chat', ...(example ? { say: example } : {}), reply: text(reply[action]), card: validateChatCard(card),
+      type: 'chat', ...(example ? { say: example } : {}), ...shown,
       ai: action === 'ask_model', ...(alsoAsk ? { alsoAsk } : {}),
     });
   }
 
   if (daily) scenes.push({ type: 'daily', card: daily, ai: pkg.daily?.source === 'model' });
+  if (pkg.remind) scenes.push({ type: 'remind', schedule: scheduleText(pkg.remind, ctx.language), text: pkg.remind.text, ...answered });
 
   if (pkg.page) {
     // 这里只是看样子：去掉"点一条就问要不要删"的动作，记录只列几条，自己写好的内容还是全列
