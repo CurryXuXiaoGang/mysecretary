@@ -1,3 +1,4 @@
+import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/services/task_reminder/reminder_permissions.dart';
 import 'package:mysecretary/services/task_reminder/reminder_platform.dart';
 import 'package:mysecretary/services/task_reminder/task_reminder_scheduler.dart';
@@ -48,6 +49,13 @@ class FakeReminderPlatform implements ReminderPlatform {
   var cancelAllCalls = 0;
   var calls = 0;
   final channelNames = <String>[];
+  /// 待响的最多的时候有几条（iPhone 上超过 64，系统会自己丢掉一些）
+  var mostWaiting = 0;
+
+  void _count() {
+    final n = pending.length + repeating.length;
+    if (n > mostWaiting) mostWaiting = n;
+  }
 
   @override
   Future<void> init({required void Function(String payload) onTap}) async {
@@ -88,6 +96,7 @@ class FakeReminderPlatform implements ReminderPlatform {
     if (failScheduleWith != null) throw failScheduleWith!;
     scheduleLog.add(id);
     pending[id] = ScheduledReminder(id: id, title: title, at: at, taskId: taskId, exact: exact);
+    _count();
   }
 
   @override
@@ -106,6 +115,7 @@ class FakeReminderPlatform implements ReminderPlatform {
     scheduleLog.add(id);
     repeating[id] = RepeatingReminder(
         title: title, body: body, payload: payload, first: first, weekly: weekly, timezone: timezone, exact: exact);
+    _count();
   }
 
   @override
@@ -140,6 +150,7 @@ class FakeReminderPermissions implements ReminderPermissions {
   NotificationAccess access = NotificationAccess.granted;
   NotificationAccess requestResult = NotificationAccess.granted;
   var requestCalls = 0;
+  var allowCalls = 0;
   var openNotificationSettingsCalls = 0;
   var openExactAlarmSettingsCalls = 0;
 
@@ -151,6 +162,12 @@ class FakeReminderPermissions implements ReminderPermissions {
     requestCalls++;
     access = requestResult;
     return access;
+  }
+
+  @override
+  Future<void> allowNotification() async {
+    allowCalls++;
+    access = requestResult;
   }
 
   @override
@@ -169,10 +186,33 @@ TaskReminderScheduler makeScheduler(
   FakeReminderPermissions? permissions,
   DateTime? now,
   bool supported = true,
+  String Function()? timezone,
 }) =>
     TaskReminderScheduler(
       platform: platform,
       permissions: permissions ?? FakeReminderPermissions(),
       supported: supported,
       now: () => now ?? DateTime(2026, 12, 16, 14),
+      timezone: () async => timezone?.call() ?? 'Asia/Shanghai',
+    );
+
+/// 装着、设了提醒的插件；默认每天 21:00 问体重
+PluginSummary remindingPlugin(
+  String id, {
+  String name = '体重记录',
+  List<String> times = const ['21:00'],
+  List<int> days = const [1, 2, 3, 4, 5, 6, 7],
+  String text = '今天体重多少？',
+  bool installed = true,
+}) =>
+    PluginSummary(
+      id: id,
+      name: name,
+      intro: '',
+      icon: const PluginIcon(glyph: '重', color: '#4F6AF0'),
+      needsAccount: false,
+      hasDailyCard: false,
+      installed: installed,
+      mine: true,
+      reminder: PluginReminder(times: times, days: days, text: text, schedule: '每天 21:00'),
     );

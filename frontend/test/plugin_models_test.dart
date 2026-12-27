@@ -41,6 +41,18 @@ void main() {
       expect(s.installed, isFalse);
     });
 
+    test('fromJson 解析到点提醒；没设的、旧后端没给的都是 null', () {
+      final r = PluginSummary.fromJson({
+        ...json,
+        'reminder': {'times': ['10:00', '15:00'], 'days': [1, 2, 3, 4, 5], 'text': '起来走走', 'schedule': '工作日 10:00、15:00'},
+      }).reminder!;
+      expect([r.times, r.days, r.text, r.schedule], [['10:00', '15:00'], [1, 2, 3, 4, 5], '起来走走', '工作日 10:00、15:00']);
+      expect(PluginSummary.fromJson({...json, 'reminder': null}).reminder, isNull);
+      expect(PluginSummary.fromJson(json).reminder, isNull);
+      expect(PluginSummary.fromJson({...json, 'reminder': {'times': ['08:00'], 'days': [1], 'text': '喝水', 'schedule': '周一 08:00'}})
+          .copyWith(installed: true).reminder?.text, '喝水');
+    });
+
     test('copyWith 只改 installed，其他字段不变', () {
       final s = PluginSummary.fromJson(json);
       final s2 = s.copyWith(installed: true);
