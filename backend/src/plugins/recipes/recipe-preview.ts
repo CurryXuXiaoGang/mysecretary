@@ -90,7 +90,8 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
 
   // 记东西只有一项、是个数时，回那个数就够；别的照例句说
   const [only, ...more] = fields;
-  const answer = saves && (only?.type === 'number' && more.length === 0 ? `${sample[only.key]}` : saves.example);
+  // 没写过例句的，不编一问一答：answer 只在有例句时才有
+  const answer = saves?.example ? (only?.type === 'number' && more.length === 0 ? `${sample[only.key]}` : saves.example) : undefined;
 
   const scenes: RecipeScene[] = [];
   let answered: { answer: string; reply: string; card: PluginChatCard } | undefined;

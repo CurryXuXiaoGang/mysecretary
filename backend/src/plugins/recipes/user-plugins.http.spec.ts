@@ -204,6 +204,15 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       expect((await preview(old)).find(s => s.type === 'remind')).toEqual({ type: 'remind', schedule: '周五 17:00', text: '这周干了什么？' });
     });
 
+    it('只记一个数、没写过例句的插件带提醒：只画通知，不编一问一答', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('log', 'weight');
+      const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？' };
+      const noExample = { ...draft, abilities: draft.abilities.map((a: { action: string; when: string }) => (a.action === 'add_record' ? { action: a.action, when: '用户说今天体重时' } : a)), remind };
+      const scene = (await preview(noExample)).find(s => s.type === 'remind');
+      expect(scene).toEqual({ type: 'remind', schedule: '每天 21:00', text: '今天体重多少？' });
+    });
+
     it('每天给我一条：先是第一条，再是全部内容', async () => {
       await startAllowingA();
       const draft = { ...exampleDraft('daily', 'line'), daily: { source: 'pool', pool: ['先完成，再完美', '今天也要记得喝水'], order: 'sequential' } };
