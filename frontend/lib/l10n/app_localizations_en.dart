@@ -510,6 +510,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reminderChannelName => 'Task reminders';
 
   @override
+  String get pluginReminderChannelName => 'Plugin reminders';
+
+  @override
   String get settingsReminder => 'Task reminders';
 
   @override

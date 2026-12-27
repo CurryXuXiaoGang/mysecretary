@@ -15,7 +15,7 @@
 
 ## 3. App：到点响
 
-- [ ] 3.1 通知分两种：任务的 payload 不变，插件的是 `plugin:<编号>`；重排任务只清任务的；支持每天、每周重复，时区用名字加当天的偏移；Android 多一个"插件提醒"渠道，换语言时两个渠道一起改名；多行的话在 Android 上展开看得全。验证：`flutter test test/task_reminder_scheduler_test.dart test/local_notifications_platform_test.dart` 通过——规格 `notification/plugin-reminder`「和秘书说完话以后」「关掉任务提醒」；升级前排好的旧通知算任务
+- [x] 3.1 通知分两种：任务的 payload 不变，插件的是 `plugin:<编号>`；重排任务只清任务的；支持每天、每周重复，时区用名字加当天的偏移；Android 多一个"插件提醒"渠道，换语言时两个渠道一起改名；多行的话在 Android 上展开看得全。验证：`flutter test test/task_reminder_scheduler_test.dart test/local_notifications_platform_test.dart` 通过——规格 `notification/plugin-reminder`「和秘书说完话以后」「关掉任务提醒」；升级前排好的旧通知算任务
 - [ ] 3.2 由插件列表算出该响的，多的取消、该有的重设一遍；同一次打开里没变就不重设；iPhone 40 条、Android 300 条，放不下的整个不排；iPhone 上任务用剩下的名额；没有权限不排；这台手机关掉的不排。验证：新测试 `plugin_reminder_test.dart` 通过——规格「改了时间」「卸载以后不再响」「只在选的那几天响」「一天响几次」「不想响了」「放不下的插件说清楚」，`notification/task-reminder`「和插件提醒合用」；没变的提醒不会被取消；换时区后按新的时区排
 - [ ] 3.3 接到插件列表上：每次取回列表后安排；取不回来不动；测试模式和已经退出登录时不排也不清；退出登录、注销时一起清掉。验证：`plugins_provider_test.dart`、`auth_logout_reminders_test.dart` 通过——规格「没有网络时保留」「退出登录以后不再响」，`user/test-account-mode`「测试账户里的插件提醒」；退出登录之后才到的列表不会又排上
 

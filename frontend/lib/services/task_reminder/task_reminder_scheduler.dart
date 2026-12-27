@@ -74,11 +74,11 @@ class TaskReminderScheduler {
     return _serial(_platform.cancelAllIncludingShown);
   }
 
-  Future<void> init({required void Function(String taskId) onTap}) async {
+  Future<void> init({required void Function(String payload) onTap}) async {
     if (_supported) await _platform.init(onTap: onTap);
   }
 
-  Future<String?> launchTaskId() async => _supported ? _platform.launchTaskId() : null;
+  Future<String?> launchPayload() async => _supported ? _platform.launchPayload() : null;
 
   Future<bool> exactAvailable() async => _supported && await _platform.canScheduleExact();
 
@@ -103,7 +103,7 @@ class TaskReminderScheduler {
   Future<ReminderStatus> disable() async {
     if (!_supported) return ReminderStatus.unsupported;
     await _preference.setEnabled(false);
-    await _serial(_cancelPending);
+    await _serial(_cancelTasks);
     return status();
   }
 
@@ -111,9 +111,9 @@ class TaskReminderScheduler {
 
   Future<void> openExactAlarmSettings() => _permissions.openExactAlarmSettings();
 
-  Future<void> onLanguageChanged(String name) {
+  Future<void> onLanguageChanged({required String tasks, required String plugins}) {
     if (!_supported) return Future.value();
-    return _platform.updateChannelName(name);
+    return _platform.updateChannelNames(tasks: tasks, plugins: plugins);
   }
 
   Future<void> _serial(Future<void> Function() job) {
@@ -126,16 +126,17 @@ class TaskReminderScheduler {
     });
   }
 
-  Future<void> _cancelPending() async {
-    for (final id in await _platform.pendingIds()) {
-      await _platform.cancel(id);
+  /// 只清任务的；插件的提醒由插件那边自己管
+  Future<void> _cancelTasks() async {
+    for (final MapEntry(key: id, value: payload) in (await _platform.pendingPayloads()).entries) {
+      if (pluginIdOf(payload) == null) await _platform.cancel(id);
     }
   }
 
   Future<void> _apply(List<Task> tasks) async {
     final enabled = await _preference.isEnabled();
     final access = await _permissions.notificationAccess();
-    await _cancelPending();
+    await _cancelTasks();
     if (!enabled || access != NotificationAccess.granted) return;
     final exact = await _platform.canScheduleExact();
     var due = remindableTasks(tasks, _now());

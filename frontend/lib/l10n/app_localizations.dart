@@ -1004,6 +1004,12 @@ abstract class AppLocalizations {
   /// **'任务提醒'**
   String get reminderChannelName;
 
+  /// No description provided for @pluginReminderChannelName.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件提醒'**
+  String get pluginReminderChannelName;
+
   /// No description provided for @settingsReminder.
   ///
   /// In zh, this message translates to:

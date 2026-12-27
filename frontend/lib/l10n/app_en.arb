@@ -258,6 +258,7 @@
   "settingsCalendarPermission": "Calendar permission",
   "settingsCalendarPermissionHint": "Allow adding tasks to your calendar",
   "reminderChannelName": "Task reminders",
+  "pluginReminderChannelName": "Plugin reminders",
   "settingsReminder": "Task reminders",
   "settingsReminderPermissionOff": "Notification permission is off",
   "settingsReminderHint": "Notify me when a task starts",

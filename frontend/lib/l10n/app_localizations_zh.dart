@@ -491,6 +491,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reminderChannelName => '任务提醒';
 
   @override
+  String get pluginReminderChannelName => '插件提醒';
+
+  @override
   String get settingsReminder => '任务提醒';
 
   @override

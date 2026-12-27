@@ -17,14 +17,31 @@ class ScheduledReminder {
   final bool exact;
 }
 
+/// 排好的一条插件提醒：从 first 起，每天或每周重复
+class RepeatingReminder {
+  const RepeatingReminder({
+    required this.title,
+    required this.body,
+    required this.payload,
+    required this.first,
+    required this.weekly,
+    required this.timezone,
+    required this.exact,
+  });
+  final String title, body, payload, timezone;
+  final DateTime first;
+  final bool weekly, exact;
+}
+
 class FakeReminderPlatform implements ReminderPlatform {
   @override
   int? pendingLimit;
   bool exactAvailable = true;
   Object? failScheduleWith;
   String? launchId;
-  void Function(String taskId)? onTap;
+  void Function(String payload)? onTap;
   final pending = <int, ScheduledReminder>{};
+  final repeating = <int, RepeatingReminder>{};
   final shown = <int>{};
   final scheduleLog = <int>[];
   final cancelCalls = <int>[];
@@ -33,13 +50,13 @@ class FakeReminderPlatform implements ReminderPlatform {
   final channelNames = <String>[];
 
   @override
-  Future<void> init({required void Function(String taskId) onTap}) async {
+  Future<void> init({required void Function(String payload) onTap}) async {
     calls++;
     this.onTap = onTap;
   }
 
   @override
-  Future<String?> launchTaskId() async {
+  Future<String?> launchPayload() async {
     calls++;
     return launchId;
   }
@@ -51,9 +68,12 @@ class FakeReminderPlatform implements ReminderPlatform {
   }
 
   @override
-  Future<List<int>> pendingIds() async {
+  Future<Map<int, String>> pendingPayloads() async {
     calls++;
-    return pending.keys.toList();
+    return {
+      for (final r in pending.values) r.id: r.taskId,
+      for (final MapEntry(:key, :value) in repeating.entries) key: value.payload,
+    };
   }
 
   @override
@@ -71,25 +91,48 @@ class FakeReminderPlatform implements ReminderPlatform {
   }
 
   @override
+  Future<void> repeat({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+    required DateTime first,
+    required bool weekly,
+    required String timezone,
+    required bool exact,
+  }) async {
+    calls++;
+    if (failScheduleWith != null) throw failScheduleWith!;
+    scheduleLog.add(id);
+    repeating[id] = RepeatingReminder(
+        title: title, body: body, payload: payload, first: first, weekly: weekly, timezone: timezone, exact: exact);
+  }
+
+  @override
   Future<void> cancel(int id) async {
     calls++;
     cancelCalls.add(id);
     pending.remove(id);
+    repeating.remove(id);
+    shown.remove(id); // 两个系统都会把已经弹出的那条一起收走
   }
 
   @override
-  Future<void> updateChannelName(String name) async => channelNames.add(name);
+  Future<void> updateChannelNames({required String tasks, required String plugins}) async =>
+      channelNames.addAll([tasks, plugins]);
 
   @override
   Future<void> cancelAllIncludingShown() async {
     calls++;
     cancelAllCalls++;
     pending.clear();
+    repeating.clear();
     shown.clear();
   }
 
+  /// 到点了：任务的只响一次，插件的响完还在待响列表里
   void fire(int id) {
-    if (pending.remove(id) != null) shown.add(id);
+    if (repeating.containsKey(id) || pending.remove(id) != null) shown.add(id);
   }
 }
 

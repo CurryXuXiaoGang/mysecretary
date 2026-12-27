@@ -48,8 +48,8 @@ Future<void> main() async {
 
   try {
     final reminders = TaskReminderScheduler.shared;
-    await reminders.init(onTap: (id) => container.read(pendingTaskOpenProvider.notifier).state = id);
-    container.read(pendingTaskOpenProvider.notifier).state = await reminders.launchTaskId();
+    await reminders.init(onTap: (payload) => container.read(pendingTaskOpenProvider.notifier).state = payload);
+    container.read(pendingTaskOpenProvider.notifier).state = await reminders.launchPayload();
   } catch (e) {
     debugPrint('任务通知初始化失败: $e');
   }
