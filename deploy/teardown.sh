@@ -61,6 +61,12 @@ main() {
   load_config
   preflight
   require_split_done
+  # 放在最前面：等删到秘书的栈才发现的话，运维栈和应用栈已经删掉了
+  local site_status
+  site_status="$(stack_status "$SITE_STACK")"
+  if [ "$site_status" != "NONE" ] && termination_protected "$SITE_STACK"; then
+    die "栈 ${SITE_STACK} 开着终止保护，什么都没删。确实要拆，先运行 aws cloudformation update-termination-protection --region ${AWS_REGION} --stack-name ${SITE_STACK} --no-enable-termination-protection，再运行本脚本。"
+  fi
 
   cat <<EOF
 
