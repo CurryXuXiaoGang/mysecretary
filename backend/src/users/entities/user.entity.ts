@@ -15,9 +15,13 @@ export class User {
   @PrimaryColumn({ type: 'bigint' })
   id: string;
 
-  // 建资料时取访问令牌里的昵称，之后在秘书里单独改；可以为 NULL
+  // 账号昵称的副本，以登录服务为准（见 session/nickname-sync.ts）；可以为 NULL
   @Column({ type: 'varchar', length: 64, nullable: true })
   nickname: string | null;
+
+  // 这份昵称对应账号的第几次修改（令牌里的 nickname_rev）；只增不减
+  @Column({ name: 'nickname_rev', type: 'int', default: 0 })
+  nicknameRev: number;
 
   // 用户给助手起的名字；NULL 表示使用默认名（见 assistant-name.ts）
   @Column({ name: 'assistant_name', type: 'varchar', length: 64, nullable: true })
