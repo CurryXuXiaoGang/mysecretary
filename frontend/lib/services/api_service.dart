@@ -38,7 +38,6 @@ class ApiService implements BillingApi {
   late Dio _dio;
   // 账号和协议接口在登录服务：带 X-Client: app，令牌只走请求体和 JSON
   late Dio _login;
-  HttpClientAdapter? _adapter;
   void Function()? _on402;
   void Function()? _onSessionExpired;
   void Function()? _onTestSessionLost;
@@ -55,7 +54,6 @@ class ApiService implements BillingApi {
     _on402 = on402;
     _onSessionExpired = onSessionExpired;
     _onTestSessionLost = onTestSessionLost;
-    _adapter = httpClientAdapter;
     _dio = Dio(BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -74,9 +72,9 @@ class ApiService implements BillingApi {
       return handler.next(options);
     }));
 
-    if (_adapter != null) {
-      _dio.httpClientAdapter = _adapter!;
-      _login.httpClientAdapter = _adapter!;
+    if (httpClientAdapter != null) {
+      _dio.httpClientAdapter = httpClientAdapter;
+      _login.httpClientAdapter = httpClientAdapter;
     }
 
     _dio.interceptors.add(InterceptorsWrapper(

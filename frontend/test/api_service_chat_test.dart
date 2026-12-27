@@ -104,15 +104,18 @@ void main() {
     expect(server.handled, 0);
   });
 
-  test('等续期的时候换了账户：不重发，免得写进另一个账户', () async {
-    server.expired.add('Bearer own-access');
-    server.onRefresh = ApiService().enterTestMode;
+  for (final (name, testing) in [('从测试账户切回自己的账户', true), ('从自己的账户切到测试账户', false)]) {
+    test('等续期的时候$name：不重发，免得写进另一个账户', () async {
+      if (testing) await ApiService().enterTestMode();
+      server.expired.add('Bearer own-access');
+      server.onRefresh = testing ? ApiService().leaveTestMode : ApiService().enterTestMode;
 
-    await expectLater(send(), throwsA(isA<DioException>()));
+      await expectLater(send(), throwsA(isA<DioException>()));
 
-    expect(server.sent.last.path, '/auth/refresh');
-    expect(server.handled, 0);
-  });
+      expect(server.sent.last.path, '/auth/refresh');
+      expect(server.handled, 0);
+    });
+  }
 
   test('发消息时才发现不在名单里：回到自己的账户并通知界面，这条消息没有写进任何账户', () async {
     await ApiService().enterTestMode();
@@ -148,7 +151,8 @@ void main() {
     Object? error;
     unawaited(ApiService().sendMessage('你好').forEach(events.add).catchError((Object e) { error = e; }));
     reply.add(_sse([{'type': 'text', 'content': '好'}]));
-    await tester.pump();
+    await tester.pump(Duration.zero);
+    expect(events, [{'type': 'text', 'content': '好'}]); // 正在回复
 
     await tester.pump(const Duration(minutes: 1));
     reply.add(_sse([{'type': 'text', 'content': '的'}, {'type': 'done'}]));
