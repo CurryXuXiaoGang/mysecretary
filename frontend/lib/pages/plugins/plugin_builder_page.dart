@@ -210,6 +210,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.writeSetup => WriteSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.writeTalk => WriteTalkStep(c),
         BuilderStep.inboxSetup => InboxSetupStep(c),
+        BuilderStep.logRemind || BuilderStep.remindSetup || BuilderStep.remindTime => const SizedBox.shrink(),
         BuilderStep.result => ResultStep(c),
         BuilderStep.more => MoreStep(c),
       };

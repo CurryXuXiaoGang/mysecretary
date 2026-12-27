@@ -1700,4 +1700,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginAskGone => '没找到这个提醒，插件可能已经卸载或者改过了';
+
+  @override
+  String get pluginBuilderNeedRemindTime => '加一个时间';
+
+  @override
+  String get pluginBuilderNeedRemindDay => '选一下哪几天';
+
+  @override
+  String get pluginBuilderNeedRemindText => '写一句到时候说什么';
+
+  @override
+  String pluginBuilderTooManyTimes(int max) {
+    return '最多 $max 个时间';
+  }
+
+  @override
+  String get pluginBuilderAutoIntroRemind => '到点叫你一声';
+
+  @override
+  String pluginBuilderAutoRemindNumber(String item) {
+    return '今天$item多少？';
+  }
+
+  @override
+  String pluginBuilderAutoRemindBoolean(String item) {
+    return '今天$item了吗？';
+  }
+
+  @override
+  String pluginBuilderAutoRemind(String name) {
+    return '该记$name了，说一句就行';
+  }
 }

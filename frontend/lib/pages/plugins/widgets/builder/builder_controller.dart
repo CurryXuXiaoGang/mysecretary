@@ -9,8 +9,8 @@ class _Work {
   _Work(PurposeInfo purpose, String language, ExampleInfo example)
       : exampleId = example.id,
         material = example.sample,
-        draft = example.draft.copy(),
-        autoFill = AutoFill(purpose, language, example.draft) {
+        draft = example.start(),
+        autoFill = AutoFill(purpose, language, example.start()) {
     autoFill!.apply(draft);
   }
 

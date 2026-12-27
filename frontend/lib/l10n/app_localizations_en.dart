@@ -1828,4 +1828,36 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pluginAskGone =>
       'This reminder is gone. The plugin may have been removed or changed.';
+
+  @override
+  String get pluginBuilderNeedRemindTime => 'a time';
+
+  @override
+  String get pluginBuilderNeedRemindDay => 'which days';
+
+  @override
+  String get pluginBuilderNeedRemindText => 'what it should say';
+
+  @override
+  String pluginBuilderTooManyTimes(int max) {
+    return 'At most $max times';
+  }
+
+  @override
+  String get pluginBuilderAutoIntroRemind => 'A nudge at the time you pick';
+
+  @override
+  String pluginBuilderAutoRemindNumber(String item) {
+    return '$item today?';
+  }
+
+  @override
+  String pluginBuilderAutoRemindBoolean(String item) {
+    return '$item today?';
+  }
+
+  @override
+  String pluginBuilderAutoRemind(String name) {
+    return 'Time for $name. One line is enough';
+  }
 }

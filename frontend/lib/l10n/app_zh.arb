@@ -864,5 +864,25 @@
   },
   "pluginAskTitle": "提醒",
   "pluginAskHint": "回一句就行",
-  "pluginAskGone": "没找到这个提醒，插件可能已经卸载或者改过了"
+  "pluginAskGone": "没找到这个提醒，插件可能已经卸载或者改过了",
+  "pluginBuilderNeedRemindTime": "加一个时间",
+  "pluginBuilderNeedRemindDay": "选一下哪几天",
+  "pluginBuilderNeedRemindText": "写一句到时候说什么",
+  "pluginBuilderTooManyTimes": "最多 {max} 个时间",
+  "@pluginBuilderTooManyTimes": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderAutoIntroRemind": "到点叫你一声",
+  "pluginBuilderAutoRemindNumber": "今天{item}多少？",
+  "@pluginBuilderAutoRemindNumber": {
+    "placeholders": {"item": {"type": "String"}}
+  },
+  "pluginBuilderAutoRemindBoolean": "今天{item}了吗？",
+  "@pluginBuilderAutoRemindBoolean": {
+    "placeholders": {"item": {"type": "String"}}
+  },
+  "pluginBuilderAutoRemind": "该记{name}了，说一句就行",
+  "@pluginBuilderAutoRemind": {
+    "placeholders": {"name": {"type": "String"}}
+  }
 }

@@ -30,7 +30,7 @@ class _FullPlugins extends FakePlugins {
 
 void main() {
   group('第一步选用途', () {
-    testWidgets('问"你想让它帮你做什么？"，四张卡写明名字和用起来的样子，没有"下一步"', (tester) async {
+    testWidgets('问"你想让它帮你做什么？"，每类一张卡，写明名字和用起来的样子，没有"下一步"', (tester) async {
       await pumpBuilder(tester);
       expect(find.text('你想让它帮你做什么？'), findsOneWidget);
       expect(find.text('第 1 步'), findsOneWidget);
@@ -53,9 +53,9 @@ void main() {
       expect(find.text('建好以后是这样'), findsOneWidget);
     });
 
-    testWidgets('每一类的步数对得上：记东西 5 步，每天给我一条 4 步，先存着 3 步', (tester) async {
+    testWidgets('每一类的步数对得上：记东西 6 步，每天给我一条 4 步，先存着 3 步，到点叫我 4 步', (tester) async {
       await pumpBuilder(tester);
-      for (final (title, progress) in [('记东西，回头看', '2/5'), ('每天给我一条', '2/4'), ('先存着，回头再安排', '2/3')]) {
+      for (final (title, progress) in [('记东西，回头看', '2/6'), ('每天给我一条', '2/4'), ('先存着，回头再安排', '2/3'), ('到点叫我', '2/4')]) {
         await tapText(tester, title);
         expect(find.text(progress), findsOneWidget);
         await tapText(tester, '上一步');
@@ -64,9 +64,9 @@ void main() {
 
     testWidgets('Scenario App 不认识的用途：只显示认识的，不报错', (tester) async {
       final json = builderJson();
-      (json['purposes'] as List).insert(0, {'id': 'remind', 'title': '定时提醒', 'when': '以后才有'});
+      (json['purposes'] as List).insert(0, {'id': 'someday', 'title': '以后才有的', 'when': '以后才有'});
       await pumpBuilder(tester, builder: json);
-      expect(find.text('定时提醒'), findsNothing);
+      expect(find.text('以后才有的'), findsNothing);
       expect(find.text('记东西，回头看'), findsOneWidget);
     });
 
@@ -77,7 +77,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('换了界面语言：还没选用途时四张卡跟着换；已经在填的不动', (tester) async {
+    testWidgets('换了界面语言：还没选用途时几张卡跟着换；已经在填的不动', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final http = await pumpBuilder(tester);
       final language = ProviderScope.containerOf(tester.element(find.byType(PluginBuilderPage))).read(languageProvider.notifier);
@@ -142,7 +142,7 @@ void main() {
       await pumpBuilder(tester, language: 'en');
       expect(find.text('What should it do for you?'), findsOneWidget);
       await tapText(tester, 'Keep a log');
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
     });
   });
 
@@ -151,10 +151,10 @@ void main() {
       await pumpBuilder(tester);
       await tapText(tester, '记东西，回头看');
       await tapText(tester, '下一步');
-      expect(find.text('3/5'), findsOneWidget);
+      expect(find.text('3/6'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('你想让它帮你做什么？'), findsOneWidget);
@@ -178,7 +178,7 @@ void main() {
   });
 
   for (final (language, scale) in [('zh', 2.0), ('en', 1.3)]) {
-    testWidgets('小屏加大字号，四类一路走到"更多设置"都放得下（$language，$scale 倍）', (tester) async {
+    testWidgets('小屏加大字号，每一类一路走到"更多设置"都放得下（$language，$scale 倍）', (tester) async {
       tester.view
         ..physicalSize = const Size(320, 568)
         ..devicePixelRatio = 1;
@@ -368,7 +368,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<PluginIconView>(find.byType(PluginIconView)).icon.glyph, '俯');
       expect(find.text('说一句，就记下个数'), findsOneWidget);
-      for (final progress in ['3/5', '4/5', '5/5']) {
+      for (final progress in ['3/6', '4/6', '5/6', '6/6']) {
         await tapText(tester, '下一步');
         expect(find.text(progress), findsOneWidget);
       }
@@ -827,7 +827,7 @@ void main() {
     testWidgets('记东西：三个场合按顺序；Scenario 示例和说的话对得上', (tester) async {
       await open(tester, PurposeKind.log);
       expect(find.text('建好以后是这样'), findsOneWidget);
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
       expectInOrder(tester, [
         '平时聊天时', '刚喝了两杯水', '记好了', '已记下：杯数 2杯', '也可以问"这周喝了多少水"',
         '每天第一次打开聊天时', '昨天 6 杯，这周一共 18 杯', '今天没看到的话，从明天开始',
@@ -931,16 +931,16 @@ void main() {
       expect(find.text('去改'), findsNWidgets(2));
       await tester.tap(find.text('去改').first);
       await tester.pumpAndSettle();
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       expect(textOf(tester, '名字'), '喝水记录');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
+      for (var i = 0; i < 4; i++) {
+        await tapText(tester, '下一步');
+      }
       expect(find.text('名字最多 12 个字符'), findsNothing, reason: '重新走到最后一步，旧的原因不再显示');
       await tapText(tester, '保存');
       await tester.tap(find.text('去改').last);
       await tester.pumpAndSettle();
-      expect(find.text('3/5'), findsOneWidget);
+      expect(find.text('3/6'), findsOneWidget);
     });
 
     testWidgets('到 20 个上限：显示原因，没有"去改"', (tester) async {
@@ -967,7 +967,7 @@ void main() {
       expect(find.text('每一项的名字最多 8 个字符'), findsOneWidget);
       expect(enabled(tester, '保存'), isFalse);
       await tapText(tester, '去改');
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
     });
 
     testWidgets('连不上网：说明原因，能重试；保存失败也说明原因，内容还在', (tester) async {
@@ -1075,7 +1075,7 @@ void main() {
             _ => null,
           });
       await tapText(tester, '记东西，回头看');
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '更多设置');
@@ -1087,11 +1087,11 @@ void main() {
       for (final title in ['名字和图标', '要记的', '每次记什么', '秘书会做什么', '每天给我一张', '点开插件看到什么']) {
         expect(find.text(title), findsOneWidget);
       }
-      expect(find.textContaining('/5'), findsNothing);
+      expect(find.textContaining(RegExp(r'^\d/6$')), findsNothing);
       expect(find.text('上一步'), findsNothing);
       final before = http.requests.where((r) => r.path == '/plugins/mine/preview').length;
       await tapText(tester, '改好了');
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
       expect(http.requests.where((r) => r.path == '/plugins/mine/preview').length, before + 1);
     });
 
@@ -1099,7 +1099,7 @@ void main() {
       await open(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
     });
 
     testWidgets('Scenario 混着搭：喝水记录的卡片改成让 AI 每天现写，保存后两样都有；最后一步的上一步也回到更多设置', (tester) async {
@@ -1111,7 +1111,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapText(tester, '改好了');
       expect(find.text('建好以后是这样'), findsOneWidget);
-      expect(find.textContaining('/5'), findsNothing, reason: '已经不是"记东西"的几步能表达的了');
+      expect(find.textContaining(RegExp(r'^\d/6$')), findsNothing, reason: '已经不是"记东西"的几步能表达的了');
       await tapText(tester, '上一步');
       expect(find.text('每天给我一张'), findsOneWidget);
       await tapText(tester, '改好了');
@@ -1126,7 +1126,7 @@ void main() {
       await open(tester);
       await tapText(tester, '不给');
       await tapText(tester, '改好了');
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
     });
 
     testWidgets('秘书会做什么：加一项、换做法、删一项，最多 3 项', (tester) async {
@@ -1154,7 +1154,7 @@ void main() {
       await type(tester, '名字', '俯卧撑');
       await tester.enterText(find.byKey(const ValueKey('field-0-label')), '个数');
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '更多设置');
@@ -1329,7 +1329,7 @@ void main() {
 
     testWidgets('Scenario 按用途打开：从第 2 步开始，全都填好；不显示例子；在这一步返回就离开', (tester) async {
       await open(tester, packageOf(PurposeKind.log));
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       expect(textOf(tester, '名字'), '喝水记录');
       expect(find.text('杯数'), findsOneWidget);
       expect(find.text('点一个现成的，改改就行'), findsNothing);
@@ -1351,7 +1351,7 @@ void main() {
             : null,
       );
       await type(tester, '名字', '多喝水');
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       final loadsBefore = plugins.loads;
@@ -1385,8 +1385,9 @@ void main() {
       await tapText(tester, '下一步');
       expect(enabled(tester, '下一步'), isTrue, reason: '旧插件没有例句也能过');
       await type(tester, '记的时候', '喝了一杯水');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
       await tapText(tester, '保存');
       expect(sentOf(http)['abilities'], [
         {'action': 'add_record', 'example': '喝了一杯水'},
@@ -1418,7 +1419,7 @@ void main() {
       expect(find.byKey(const ValueKey('field-3-remove')), findsOneWidget, reason: '新加的还能删');
       await tester.enterText(find.byKey(const ValueKey('field-3-label')), '和谁');
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '保存');
@@ -1449,7 +1450,7 @@ void main() {
       final http = await open(tester, packageOf(PurposeKind.log), language: 'en');
       await tapText(tester, 'Edit');
       expect(find.text('9/30'), findsOneWidget);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, 'Next');
       }
       final previews = http.requests.where((r) => r.path == '/plugins/mine/preview');
@@ -1488,8 +1489,9 @@ void main() {
       await type(tester, '记的时候', '');
       expect(enabled(tester, '下一步'), isTrue);
       await type(tester, '问的时候', '这周喝了多少');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
       await tapText(tester, '保存');
       expect(sentOf(http)['abilities'], [
         {'action': 'add_record', 'when': '用户说喝了水时'},
@@ -1521,7 +1523,7 @@ void main() {
 
     testWidgets('插件包里的语言认不出来：按界面的语言，存得上', (tester) async {
       final http = await open(tester, packageOf(PurposeKind.log, change: {'language': 'fr'}), needsFix: true);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '保存');

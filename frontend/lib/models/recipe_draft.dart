@@ -146,6 +146,11 @@ class RecipeDraft {
   String dailyPrompt;
   RecipePageShow page;
   String pageText;
+  /// 到点提醒开没开。和内容分开记：关掉再打开，改过的时间和话都还在；只有开着才发给后端
+  bool remindOn;
+  List<String> remindTimes; // HH:MM
+  List<int> remindDays; // 1 是周一，7 是周日
+  String remindText;
 
   RecipeDraft({
     this.name = '',
@@ -161,9 +166,15 @@ class RecipeDraft {
     this.dailyPrompt = '',
     this.page = RecipePageShow.none,
     this.pageText = '',
+    this.remindOn = false,
+    List<String>? remindTimes,
+    List<int>? remindDays,
+    this.remindText = '',
   })  : fields    = fields    ?? [],
         abilities = abilities ?? [],
-        pool      = pool      ?? [];
+        pool      = pool      ?? [],
+        remindTimes = remindTimes ?? [],
+        remindDays  = remindDays  ?? [];
 
   /// 一份新的草稿，改它不影响这一份；只带会发给后端的内容
   RecipeDraft copy() => RecipeDraft.fromJson(toJson());
@@ -211,6 +222,7 @@ class RecipeDraft {
     }
 
     final recordJson = json['record'] as Map<String, dynamic>?;
+    final remindJson = json['remind'] as Map<String, dynamic>?;
     return RecipeDraft(
       name:       json['name']  as String? ?? '',
       glyph:      icon['glyph'] as String? ?? '',
@@ -231,6 +243,10 @@ class RecipeDraft {
       dailyPrompt: dailyPrompt,
       page:       pageShow,
       pageText:   pageText,
+      remindOn:    remindJson != null,
+      remindTimes: (remindJson?['times'] as List<dynamic>?)?.map((e) => e as String).toList(),
+      remindDays:  (remindJson?['days'] as List<dynamic>?)?.map((e) => e as int).toList(),
+      remindText:  remindJson?['text'] as String? ?? '',
     );
   }
 
@@ -269,6 +285,8 @@ class RecipeDraft {
         break;
     }
 
+    if (remindOn) m['remind'] = {'times': remindTimes, 'days': remindDays, 'text': remindText};
+
     return m;
   }
 }
@@ -280,7 +298,8 @@ enum PurposeKind {
   log,
   daily,
   write,
-  inbox;
+  inbox,
+  remind;
 
   static PurposeKind? of(Object? id) => values.asNameMap()[id];
 }
@@ -292,15 +311,25 @@ class ExampleInfo {
   final RecipeDraft draft;
   /// 试写时预填的内容，没有是空串
   final String sample;
+  /// 记东西：打开到点提醒时先填好的一句问话；没有的是空串，由 App 按要记的第一项写
+  final String ask;
 
-  const ExampleInfo({required this.id, required this.label, required this.draft, this.sample = ''});
+  const ExampleInfo({required this.id, required this.label, required this.draft, this.sample = '', this.ask = ''});
 
   factory ExampleInfo.fromJson(Map<String, dynamic> json) => ExampleInfo(
         id:     json['id']    as String,
         label:  json['label'] as String,
         draft:  RecipeDraft.fromJson(json['draft'] as Map<String, dynamic>),
         sample: json['sample'] as String? ?? '',
+        ask:    json['ask']    as String? ?? '',
       );
+
+  /// 从这个例子开始填：一份新的草稿，问话先放好（提醒还是关着的，打开才用上）
+  RecipeDraft start() {
+    final d = draft.copy();
+    if (!d.remindOn) d.remindText = ask;
+    return d;
+  }
 }
 
 class PurposeInfo {

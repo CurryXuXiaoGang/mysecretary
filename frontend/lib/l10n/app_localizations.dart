@@ -3247,6 +3247,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'没找到这个提醒，插件可能已经卸载或者改过了'**
   String get pluginAskGone;
+
+  /// No description provided for @pluginBuilderNeedRemindTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'加一个时间'**
+  String get pluginBuilderNeedRemindTime;
+
+  /// No description provided for @pluginBuilderNeedRemindDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'选一下哪几天'**
+  String get pluginBuilderNeedRemindDay;
+
+  /// No description provided for @pluginBuilderNeedRemindText.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一句到时候说什么'**
+  String get pluginBuilderNeedRemindText;
+
+  /// No description provided for @pluginBuilderTooManyTimes.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 个时间'**
+  String pluginBuilderTooManyTimes(int max);
+
+  /// No description provided for @pluginBuilderAutoIntroRemind.
+  ///
+  /// In zh, this message translates to:
+  /// **'到点叫你一声'**
+  String get pluginBuilderAutoIntroRemind;
+
+  /// No description provided for @pluginBuilderAutoRemindNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天{item}多少？'**
+  String pluginBuilderAutoRemindNumber(String item);
+
+  /// No description provided for @pluginBuilderAutoRemindBoolean.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天{item}了吗？'**
+  String pluginBuilderAutoRemindBoolean(String item);
+
+  /// No description provided for @pluginBuilderAutoRemind.
+  ///
+  /// In zh, this message translates to:
+  /// **'该记{name}了，说一句就行'**
+  String pluginBuilderAutoRemind(String name);
 }
 
 class _AppLocalizationsDelegate

@@ -753,5 +753,25 @@
   },
   "pluginAskTitle": "Reminder",
   "pluginAskHint": "Just reply here",
-  "pluginAskGone": "This reminder is gone. The plugin may have been removed or changed."
+  "pluginAskGone": "This reminder is gone. The plugin may have been removed or changed.",
+  "pluginBuilderNeedRemindTime": "a time",
+  "pluginBuilderNeedRemindDay": "which days",
+  "pluginBuilderNeedRemindText": "what it should say",
+  "pluginBuilderTooManyTimes": "At most {max} times",
+  "@pluginBuilderTooManyTimes": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderAutoIntroRemind": "A nudge at the time you pick",
+  "pluginBuilderAutoRemindNumber": "{item} today?",
+  "@pluginBuilderAutoRemindNumber": {
+    "placeholders": {"item": {"type": "String"}}
+  },
+  "pluginBuilderAutoRemindBoolean": "{item} today?",
+  "@pluginBuilderAutoRemindBoolean": {
+    "placeholders": {"item": {"type": "String"}}
+  },
+  "pluginBuilderAutoRemind": "Time for {name}. One line is enough",
+  "@pluginBuilderAutoRemind": {
+    "placeholders": {"name": {"type": "String"}}
+  }
 }
