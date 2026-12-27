@@ -8,10 +8,11 @@ import 'support/l10n_host.dart';
 
 final formText = TextEditingController();
 
-Future<GoRouter> pumpApp(WidgetTester tester, ProviderContainer container, {Duration checking = Duration.zero}) async {
+Future<GoRouter> pumpApp(WidgetTester tester, ProviderContainer container, {Duration checking = Duration.zero,
+    String? Function(String path)? gate}) async {
   final router = GoRouter(
     // 和真的 App 一样，每次跳转前都要先查登录和协议，第一页要过一会儿才定下来
-    redirect: (_, __) => Future.delayed(checking, () => null),
+    redirect: (_, state) => Future.delayed(checking, () => gate?.call(state.uri.path)),
     routes: [
       GoRoute(path: '/', builder: (_, __) => const Text('首页')),
       GoRoute(path: '/task/:id', builder: (_, state) => Text('详情 ${state.pathParameters['id']}')),
@@ -169,5 +170,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('form')), findsOneWidget);
     expect(formText.text, '填了一半');
+  });
+
+  testWidgets('点了才被拦到重新同意协议的页面：同意以后接着打开；任务和插件的都是', (tester) async {
+    for (final (payload, page) in [('abc', '详情 abc'), ('plugin:u-1', '提问 u-1')]) {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      var agreed = false;
+      final router = await pumpApp(tester, container,
+          gate: (path) => agreed || path == '/' || path.startsWith('/legal') ? null : '/legal/reconfirm');
+      container.read(pendingTaskOpenProvider.notifier).state = payload;
+      await tester.pumpAndSettle();
+      expect(find.text('/legal/reconfirm'), findsOneWidget);
+
+      agreed = true;
+      router.go('/');
+      await tester.pumpAndSettle();
+      expect(find.text(page), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('首页'), findsOneWidget);
+      expect(container.read(pendingTaskOpenProvider), isNull);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('看完已经离开的，之后退出登录再登录：不会又打开', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = await pumpApp(tester, container);
+    container.read(pendingTaskOpenProvider.notifier).state = 'abc';
+    await tester.pumpAndSettle();
+    router.pop();
+    await tester.pumpAndSettle();
+    router.go('/login');
+    await tester.pumpAndSettle();
+    expect(container.read(pendingTaskOpenProvider), isNull);
+    router.go('/');
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
   });
 }

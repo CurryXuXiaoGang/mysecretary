@@ -40,23 +40,30 @@ class _PendingTaskOpenerState extends ConsumerState<PendingTaskOpener> {
     super.dispose();
   }
 
+  /// 刚跳过去的那条，和它的那一页。跳的时候可能被拦到登录页、重新同意协议的页面，那就放回去，过了再打开
+  ({String payload, String page})? _opened;
+
   void _open() {
-    if (!mounted) return;
-    final payload = ref.read(pendingTaskOpenProvider);
-    if (payload == null || _pages.currentConfiguration.isEmpty) return; // 刚启动，第一页还没定下来
+    if (!mounted || _pages.currentConfiguration.isEmpty) return; // 刚启动，第一页还没定下来
     final stack = [for (final m in _pages.currentConfiguration.matches) m.matchedLocation];
     // 现在打开，下面就没有聊天页可以返回：栈里只要有登录或重新同意协议的页面，就先等着（页面上点的服务条款等也算在里面），换页会再走到这里
-    if (stack.any(_waiting.contains)) return;
-    ref.read(pendingTaskOpenProvider.notifier).state = null;
-    final pluginId = pluginIdOf(payload);
-    if (pluginId == null) {
-      widget.router.push('/task/$payload');
+    if (stack.any(_waiting.contains)) {
+      final opened = _opened;
+      _opened = null;
+      if (opened != null) ref.read(pendingTaskOpenProvider.notifier).state ??= opened.payload;
       return;
     }
-    if (_pages.currentConfiguration.last.matchedLocation.startsWith('/ask/')) {
-      widget.router.pushReplacement('/ask/$pluginId');
+    if (!stack.contains(_opened?.page)) _opened = null; // 那一页已经离开了
+    final payload = ref.read(pendingTaskOpenProvider);
+    if (payload == null) return;
+    final pluginId = pluginIdOf(payload);
+    final page = pluginId == null ? '/task/$payload' : '/ask/$pluginId';
+    ref.read(pendingTaskOpenProvider.notifier).state = null; // 会马上再进来一次，所以下一行要在它后面
+    _opened = (payload: payload, page: page);
+    if (pluginId != null && _pages.currentConfiguration.last.matchedLocation.startsWith('/ask/')) {
+      widget.router.pushReplacement(page);
     } else {
-      widget.router.push('/ask/$pluginId');
+      widget.router.push(page);
     }
   }
 

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mysecretary/main.dart';
 import 'package:mysecretary/models/chat_context.dart';
+import 'package:mysecretary/pages/legal/legal_reconfirm_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
 import 'package:mysecretary/pages/plugins/plugin_ask_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
@@ -260,6 +261,60 @@ void main() {
     expect(onPage(find.text(_question)), findsOneWidget);
     await goBack(tester);
     expect(find.text('改好了'), findsOneWidget);
+  });
+
+  testWidgets('协议刚更新，点了才被拦下：同意以后接着打开', (tester) async {
+    await openApp(tester, tapped: null);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('lastAgreedTermsVersion', 'v1');
+    await prefs.setString('lastKnownTermsVersion', 'v2'); // App 打开以后才取回来的新版本
+    container.read(pendingTaskOpenProvider.notifier).state = 'plugin:u-1';
+    await settle(tester);
+    expect(find.byType(LegalReconfirmPage), findsOneWidget);
+    expect(find.byType(PluginAskPage), findsNothing);
+
+    await prefs.setString('lastAgreedTermsVersion', 'v2');
+    GoRouter.of(tester.element(find.byType(LegalReconfirmPage))).go('/chat'); // 同意以后那一页做的事
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsOneWidget);
+    await goBack(tester);
+    expect(find.text('改好了'), findsOneWidget);
+  });
+
+  testWidgets('App 还开着，点了才发现登录已经失效：登录以后接着打开', (tester) async {
+    final auth = LoggedInAuth();
+    await openApp(tester, tapped: null, auth: () => auth);
+    container.read(pendingTaskOpenProvider.notifier).state = 'plugin:u-1';
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsOneWidget);
+    auth.sessionExpired(); // 取数据时服务端说登录失效了
+    await settle(tester);
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(PluginAskPage), findsNothing);
+
+    auth.state = const AuthState(user: testUser);
+    GoRouter.of(tester.element(find.byType(LoginPage))).go('/chat'); // 登录成功以后那一页做的事
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsOneWidget);
+  });
+
+  testWidgets('App 完全退出、又没有网络：先到登录页；联网登录以后接着打开', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'access_token': 'a', 'refresh_token': 'r'});
+    var offline = true;
+    http.beforeFetch = (o) async {
+      if (offline) throw DioException.connectionError(requestOptions: o, reason: '断网了');
+    };
+    final auth = AuthNotifier(onSignedOut: () async {});
+    await tester.runAsync(auth.checkAuth); // main() 启动时做的事：取不到资料，当作没登录
+    await openApp(tester, auth: () => auth);
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(PluginAskPage), findsNothing);
+
+    offline = false;
+    auth.state = const AuthState(user: testUser);
+    GoRouter.of(tester.element(find.byType(LoginPage))).go('/chat');
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsOneWidget);
   });
 
   testWidgets('第一次取列表失败，点重试：转圈等着，不说没找到', (tester) async {
