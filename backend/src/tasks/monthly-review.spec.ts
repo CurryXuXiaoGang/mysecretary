@@ -66,7 +66,7 @@ describe('buildMonthlyReview：总数和各时段', () => {
 describe('buildMonthlyReview：延期最多的任务', () => {
   const postponed = (tasks: ReviewTask[]) => buildMonthlyReview(tasks, TODAY).postponed;
 
-  it('最多 5 条，次数多的在前，次数相同时日期早的在前；没延期过的不列', () => {
+  it('最多 5 条，次数多的在前，次数相同时日期早的在前', () => {
     const tasks = [
       ['a', 1, '2026-12-21'],
       ['b', 3, '2026-12-22'],
@@ -75,7 +75,6 @@ describe('buildMonthlyReview：延期最多的任务', () => {
       ['e', 1, '2026-12-24'],
       ['f', 3, '2026-12-21'],
       ['g', 1, '2026-12-25'],
-      ['没延期', 0, '2026-12-01'],
     ].map(([title, postponeCount, originalDate]) => task({ title, postponeCount, originalDate } as Partial<ReviewTask>));
 
     expect(postponed(tasks).map((p) => p.title)).toEqual(['f', 'b', 'd', 'c', 'a']);
@@ -92,6 +91,10 @@ describe('buildMonthlyReview：延期最多的任务', () => {
     ['前缀里的日期更晚（先在聊天里推后，再被夜间挪走）', '[2026-12-22未完成]跑步', '2026-12-20', '2026-12-20'],
   ])('%s：取早的那个', (_name, title, originalDate, date) => {
     expect(postponed([task({ title, originalDate, postponeCount: 1 })])[0].date).toBe(date);
+  });
+
+  it('没延期过的不列，哪怕不足 5 条', () => {
+    expect(postponed([task(), task({ status: 2 })])).toEqual([]);
   });
 
   it('原定的日子还没到、也没打勾的不列', () => {
