@@ -15,6 +15,9 @@ export function pick(text: Localized, language: Language): string {
 
 export interface PluginIcon { glyph: Localized; color: string }
 
+/** 到点提醒，由手机自己响，服务端不推送。times 是 HH:MM，days 里 1 是周一、7 是周日，都从小到大排好；text 可以有几行 */
+export interface PluginReminder { times: string[]; days: number[]; text: string }
+
 export interface PluginManifest {
   id: string; name: Localized; icon: PluginIcon; intro: Localized; description: Localized;
   dataLocation: Localized; willDo: Localized[]; cannotDo: Localized[];
