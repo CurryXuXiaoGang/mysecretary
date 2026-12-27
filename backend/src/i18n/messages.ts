@@ -358,6 +358,15 @@ export const MESSAGES = {
   'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Record one more day to draw a line' },
   'recipe.chart.total': { zh: '最近 {days} 天一共 {n}，记了 {count} 天', en: 'Last {days} days: {n}. Days saved: {count}' },
   'recipe.chart.done': { zh: '最近 {weeks} 周做了 {count} 天', en: 'Days done in the last {weeks} weeks: {count}' },
+  // ─── 自建插件：到点提醒 ────────────────────────────────────────────────────
+  'recipe.remind.everyDay': { zh: '每天', en: 'every day' },
+  'recipe.remind.workdays': { zh: '工作日', en: 'on weekdays' },
+  'recipe.remind.weekends': { zh: '周末', en: 'on weekends' },
+  'recipe.remind.someDays': { zh: '{days}', en: 'on {days}' },
+  // 周一到周日，用逗号隔开
+  'recipe.remind.weekdayNames': { zh: '周一,周二,周三,周四,周五,周六,周日', en: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun' },
+  'recipe.remind.schedule': { zh: '{days} {times}', en: '{days} at {times}' },
+  'recipe.remind.line': { zh: '{schedule} 提醒你："{text}"', en: 'Reminds you {schedule}: "{text}"' },
   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
   'recipe.page.empty': { zh: '还没有记录', en: 'Nothing saved yet' },
   'recipe.page.emptyHint': {
