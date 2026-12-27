@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/services/task_reminder/reminder_permissions.dart';
 import 'package:mysecretary/services/task_reminder/reminder_platform.dart';
@@ -151,6 +152,8 @@ class FakeReminderPermissions implements ReminderPermissions {
   NotificationAccess requestResult = NotificationAccess.granted;
   var requestCalls = 0;
   var allowCalls = 0;
+  /// 给了就停在系统弹窗上，完成了才算用户点了
+  Completer<void>? popup;
   var openNotificationSettingsCalls = 0;
   var openExactAlarmSettingsCalls = 0;
 
@@ -160,6 +163,7 @@ class FakeReminderPermissions implements ReminderPermissions {
   @override
   Future<NotificationAccess> requestNotification() async {
     requestCalls++;
+    await popup?.future;
     access = requestResult;
     return access;
   }

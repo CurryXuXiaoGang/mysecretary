@@ -884,5 +884,22 @@
   "pluginBuilderAutoRemind": "该记{name}了，说一句就行",
   "@pluginBuilderAutoRemind": {
     "placeholders": {"name": {"type": "String"}}
-  }
+  },
+  "pluginBuilderRemindTitle": "要不要到点提醒你？",
+  "pluginBuilderRemindSave": "到点提醒我记",
+  "pluginBuilderRemindLater": "不想要就关着，建好以后也能再加",
+  "pluginBuilderRemindTimes": "几点",
+  "pluginBuilderRemindAddTime": "＋ 再加一个时间",
+  "pluginBuilderRemindDays": "哪几天",
+  "pluginBuilderRemindEveryDay": "每天",
+  "pluginBuilderRemindWorkdays": "工作日",
+  "pluginBuilderRemindCustom": "自己选",
+  "pluginBuilderRemindDayNames": "一 二 三 四 五 六 日",
+  "pluginBuilderRemindText": "到时候说",
+  "pluginBuilderRemindPreview": "到时候手机上会显示",
+  "pluginBuilderRemindNow": "现在",
+  "pluginBuilderRemindCaution": "有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药",
+  "pluginReminderNoAccess": "没有通知权限，这台手机到点不会响",
+  "pluginReminderAllow": "去开启",
+  "pluginReminderTestAccount": "测试账户不发通知"
 }

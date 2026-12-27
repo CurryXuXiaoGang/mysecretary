@@ -773,5 +773,22 @@
   "pluginBuilderAutoRemind": "Time for {name}. One line is enough",
   "@pluginBuilderAutoRemind": {
     "placeholders": {"name": {"type": "String"}}
-  }
+  },
+  "pluginBuilderRemindTitle": "Want a reminder?",
+  "pluginBuilderRemindSave": "Remind me to log it",
+  "pluginBuilderRemindLater": "Leave it off if you like. You can add it later",
+  "pluginBuilderRemindTimes": "When",
+  "pluginBuilderRemindAddTime": "+ Add a time",
+  "pluginBuilderRemindDays": "Which days",
+  "pluginBuilderRemindEveryDay": "Every day",
+  "pluginBuilderRemindWorkdays": "Weekdays",
+  "pluginBuilderRemindCustom": "Pick days",
+  "pluginBuilderRemindDayNames": "Mon Tue Wed Thu Fri Sat Sun",
+  "pluginBuilderRemindText": "What it says",
+  "pluginBuilderRemindPreview": "What you will see on your phone",
+  "pluginBuilderRemindNow": "now",
+  "pluginBuilderRemindCaution": "Some phones block reminders to save power. Don't rely on this for anything you can't miss, like medicine",
+  "pluginReminderNoAccess": "Notifications are off, so this phone won't remind you",
+  "pluginReminderAllow": "Turn on",
+  "pluginReminderTestAccount": "Test accounts don't send notifications"
 }

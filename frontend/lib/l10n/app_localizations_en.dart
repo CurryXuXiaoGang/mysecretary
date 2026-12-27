@@ -1860,4 +1860,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String pluginBuilderAutoRemind(String name) {
     return 'Time for $name. One line is enough';
   }
+
+  @override
+  String get pluginBuilderRemindTitle => 'Want a reminder?';
+
+  @override
+  String get pluginBuilderRemindSave => 'Remind me to log it';
+
+  @override
+  String get pluginBuilderRemindLater =>
+      'Leave it off if you like. You can add it later';
+
+  @override
+  String get pluginBuilderRemindTimes => 'When';
+
+  @override
+  String get pluginBuilderRemindAddTime => '+ Add a time';
+
+  @override
+  String get pluginBuilderRemindDays => 'Which days';
+
+  @override
+  String get pluginBuilderRemindEveryDay => 'Every day';
+
+  @override
+  String get pluginBuilderRemindWorkdays => 'Weekdays';
+
+  @override
+  String get pluginBuilderRemindCustom => 'Pick days';
+
+  @override
+  String get pluginBuilderRemindDayNames => 'Mon Tue Wed Thu Fri Sat Sun';
+
+  @override
+  String get pluginBuilderRemindText => 'What it says';
+
+  @override
+  String get pluginBuilderRemindPreview => 'What you will see on your phone';
+
+  @override
+  String get pluginBuilderRemindNow => 'now';
+
+  @override
+  String get pluginBuilderRemindCaution =>
+      'Some phones block reminders to save power. Don\'t rely on this for anything you can\'t miss, like medicine';
+
+  @override
+  String get pluginReminderNoAccess =>
+      'Notifications are off, so this phone won\'t remind you';
+
+  @override
+  String get pluginReminderAllow => 'Turn on';
+
+  @override
+  String get pluginReminderTestAccount =>
+      'Test accounts don\'t send notifications';
 }

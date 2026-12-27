@@ -1732,4 +1732,55 @@ class AppLocalizationsZh extends AppLocalizations {
   String pluginBuilderAutoRemind(String name) {
     return '该记$name了，说一句就行';
   }
+
+  @override
+  String get pluginBuilderRemindTitle => '要不要到点提醒你？';
+
+  @override
+  String get pluginBuilderRemindSave => '到点提醒我记';
+
+  @override
+  String get pluginBuilderRemindLater => '不想要就关着，建好以后也能再加';
+
+  @override
+  String get pluginBuilderRemindTimes => '几点';
+
+  @override
+  String get pluginBuilderRemindAddTime => '＋ 再加一个时间';
+
+  @override
+  String get pluginBuilderRemindDays => '哪几天';
+
+  @override
+  String get pluginBuilderRemindEveryDay => '每天';
+
+  @override
+  String get pluginBuilderRemindWorkdays => '工作日';
+
+  @override
+  String get pluginBuilderRemindCustom => '自己选';
+
+  @override
+  String get pluginBuilderRemindDayNames => '一 二 三 四 五 六 日';
+
+  @override
+  String get pluginBuilderRemindText => '到时候说';
+
+  @override
+  String get pluginBuilderRemindPreview => '到时候手机上会显示';
+
+  @override
+  String get pluginBuilderRemindNow => '现在';
+
+  @override
+  String get pluginBuilderRemindCaution => '有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药';
+
+  @override
+  String get pluginReminderNoAccess => '没有通知权限，这台手机到点不会响';
+
+  @override
+  String get pluginReminderAllow => '去开启';
+
+  @override
+  String get pluginReminderTestAccount => '测试账户不发通知';
 }

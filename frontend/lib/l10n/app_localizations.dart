@@ -3295,6 +3295,108 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'该记{name}了，说一句就行'**
   String pluginBuilderAutoRemind(String name);
+
+  /// No description provided for @pluginBuilderRemindTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'要不要到点提醒你？'**
+  String get pluginBuilderRemindTitle;
+
+  /// No description provided for @pluginBuilderRemindSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'到点提醒我记'**
+  String get pluginBuilderRemindSave;
+
+  /// No description provided for @pluginBuilderRemindLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'不想要就关着，建好以后也能再加'**
+  String get pluginBuilderRemindLater;
+
+  /// No description provided for @pluginBuilderRemindTimes.
+  ///
+  /// In zh, this message translates to:
+  /// **'几点'**
+  String get pluginBuilderRemindTimes;
+
+  /// No description provided for @pluginBuilderRemindAddTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再加一个时间'**
+  String get pluginBuilderRemindAddTime;
+
+  /// No description provided for @pluginBuilderRemindDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'哪几天'**
+  String get pluginBuilderRemindDays;
+
+  /// No description provided for @pluginBuilderRemindEveryDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天'**
+  String get pluginBuilderRemindEveryDay;
+
+  /// No description provided for @pluginBuilderRemindWorkdays.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作日'**
+  String get pluginBuilderRemindWorkdays;
+
+  /// No description provided for @pluginBuilderRemindCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自己选'**
+  String get pluginBuilderRemindCustom;
+
+  /// No description provided for @pluginBuilderRemindDayNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'一 二 三 四 五 六 日'**
+  String get pluginBuilderRemindDayNames;
+
+  /// No description provided for @pluginBuilderRemindText.
+  ///
+  /// In zh, this message translates to:
+  /// **'到时候说'**
+  String get pluginBuilderRemindText;
+
+  /// No description provided for @pluginBuilderRemindPreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'到时候手机上会显示'**
+  String get pluginBuilderRemindPreview;
+
+  /// No description provided for @pluginBuilderRemindNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'现在'**
+  String get pluginBuilderRemindNow;
+
+  /// No description provided for @pluginBuilderRemindCaution.
+  ///
+  /// In zh, this message translates to:
+  /// **'有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药'**
+  String get pluginBuilderRemindCaution;
+
+  /// No description provided for @pluginReminderNoAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有通知权限，这台手机到点不会响'**
+  String get pluginReminderNoAccess;
+
+  /// No description provided for @pluginReminderAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'去开启'**
+  String get pluginReminderAllow;
+
+  /// No description provided for @pluginReminderTestAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试账户不发通知'**
+  String get pluginReminderTestAccount;
 }
 
 class _AppLocalizationsDelegate
