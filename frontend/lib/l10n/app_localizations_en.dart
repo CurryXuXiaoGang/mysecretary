@@ -1894,7 +1894,7 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count times',
-      one: 'once',
+      one: '$count time',
     );
     return 'Set for $date · postponed $_temp0';
   }
@@ -1905,7 +1905,7 @@ class AppLocalizationsEn extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count times',
-      one: 'once',
+      one: '$count time',
     );
     return 'Set for $date · postponed $_temp0 · checked off';
   }

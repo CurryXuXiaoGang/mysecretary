@@ -200,8 +200,8 @@ void main() {
     expectNoCjk(tester, allow: {'跑步', '整理报销'});
     expect(find.text('December 2026'), findsOneWidget);
     expect(find.text('42 planned, 27 checked off'), findsOneWidget);
-    expect(find.text('Set for Dec 25 · postponed twice'), findsNothing);
     expect(find.text('Set for Dec 25 · postponed 2 times'), findsOneWidget);
+    expect(find.text('Set for Dec 25 · postponed 1 time · checked off'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
