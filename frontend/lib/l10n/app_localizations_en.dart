@@ -1915,4 +1915,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pluginReminderTestAccount =>
       'Test accounts don\'t send notifications';
+
+  @override
+  String get pluginBuilderRemindTimeTitle => 'When should it nudge you?';
+
+  @override
+  String get pluginBuilderPartRemind => 'Reminder';
+
+  @override
+  String get pluginBuilderRemindMe => 'Remind me';
+
+  @override
+  String get pluginBuilderSceneRemind => 'When it reminds you';
+
+  @override
+  String get pluginBuilderSceneRemindNote => 'Open it and just reply';
 }

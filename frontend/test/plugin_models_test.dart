@@ -646,6 +646,18 @@ void main() {
     });
   });
 
+  test('RecipeScene：到点提醒，能答的带着答案、回答和卡片，只叫一声的没有', () {
+    final [asks, nudges] = RecipeScene.listFromJson([
+      {
+        'type': 'remind', 'schedule': '每天 21:00', 'text': '今天体重多少？', 'answer': '62.5', 'reply': '记好了',
+        'card': {'blocks': [{'type': 'text', 'text': '已记下：体重 62.5公斤'}]},
+      },
+      {'type': 'remind', 'schedule': '工作日 10:00', 'text': '起来走走'},
+    ]).cast<RemindScene>();
+    expect([asks.schedule, asks.text, asks.answer, asks.reply, asks.card?.blocks.length], ['每天 21:00', '今天体重多少？', '62.5', '记好了', 1]);
+    expect([nudges.schedule, nudges.text, nudges.answer, nudges.reply, nudges.card], ['工作日 10:00', '起来走走', null, null, null]);
+  });
+
   group('TextBlock：能复制的文字', () {
     test('带标记的能复制，没带的不能', () {
       expect((PluginBlock.fromJson({'type': 'text', 'text': '周报', 'copyable': true}) as TextBlock).copyable, isTrue);

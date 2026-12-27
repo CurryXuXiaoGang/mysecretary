@@ -1783,4 +1783,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginReminderTestAccount => '测试账户不发通知';
+
+  @override
+  String get pluginBuilderRemindTimeTitle => '什么时候叫你？';
+
+  @override
+  String get pluginBuilderPartRemind => '到点提醒';
+
+  @override
+  String get pluginBuilderRemindMe => '到点提醒我';
+
+  @override
+  String get pluginBuilderSceneRemind => '到点提醒你时';
+
+  @override
+  String get pluginBuilderSceneRemindNote => '点开，回一句就行';
 }

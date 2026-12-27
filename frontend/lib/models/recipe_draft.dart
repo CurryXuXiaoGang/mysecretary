@@ -424,6 +424,13 @@ sealed class RecipeScene {
           alsoAsk: json['alsoAsk'] as String?,
         ),
       'daily' => DailyScene(card: card(), ai: json['ai'] == true),
+      'remind' => RemindScene(
+          schedule: json['schedule'] as String,
+          text: json['text'] as String,
+          answer: json['answer'] as String?,
+          reply: json['reply'] as String?,
+          card: json['card'] == null ? null : card(),
+        ),
       'page' => PageScene(
           blocks: (json['blocks'] as List<dynamic>).map((b) => PluginBlock.fromJson(b as Map<String, dynamic>)).toList(),
         ),
@@ -456,6 +463,17 @@ final class DailyScene extends RecipeScene {
   final PluginChatCard card;
   final bool ai;
   const DailyScene({required this.card, this.ai = false});
+}
+
+/// 到点提醒：通知上写什么；能记一条的，再加点开以后的一问一答
+final class RemindScene extends RecipeScene {
+  /// 后端写好的"工作日 10:00、15:00"
+  final String schedule;
+  final String text;
+  final String? answer;
+  final String? reply;
+  final PluginChatCard? card;
+  const RemindScene({required this.schedule, required this.text, this.answer, this.reply, this.card});
 }
 
 /// 点开插件看到的内容

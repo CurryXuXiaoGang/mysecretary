@@ -8,6 +8,7 @@ import '../../../../services/test_mode.dart';
 import '../../../../theme/app_theme.dart';
 import '../plugin_icon_view.dart';
 import '../reminder_access.dart';
+import 'basics_fields.dart';
 import 'builder_chips.dart';
 import 'builder_controller.dart';
 import 'builder_flow.dart';
@@ -39,6 +40,65 @@ class LogRemindStep extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 到点叫我第 2 步：名字，到时候说什么
+class RemindSetupStep extends StatelessWidget {
+  const RemindSetupStep(this.controller, {super.key});
+
+  final BuilderController controller;
+
+  @override
+  Widget build(BuildContext context) => StepColumn(
+        children: [ExampleChips(controller), BasicsFields(controller), RemindTextInput(controller)],
+      );
+}
+
+/// 到点叫我第 3 步：什么时候叫你。走到这里就是要提醒，申请一次通知权限
+class RemindTimeStep extends ConsumerStatefulWidget {
+  const RemindTimeStep(this.controller, {super.key});
+
+  final BuilderController controller;
+
+  @override
+  ConsumerState<RemindTimeStep> createState() => _RemindTimeStepState();
+}
+
+class _RemindTimeStepState extends ConsumerState<RemindTimeStep> {
+  @override
+  void initState() {
+    super.initState();
+    if (!TestMode.active) Future.microtask(() => mounted ? ref.read(pluginReminderProvider.notifier).ask() : null);
+  }
+
+  @override
+  Widget build(BuildContext context) => StepColumn(
+        title: context.l10n.pluginBuilderRemindTimeTitle,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [const ReminderAccess(), RemindWhen(widget.controller)],
+          ),
+          RemindNotice(widget.controller),
+        ],
+      );
+}
+
+/// 更多设置里的到点提醒：给别的几类加上，样子到最后一步看
+class MoreRemind extends StatelessWidget {
+  const MoreRemind(this.controller, {super.key});
+
+  final BuilderController controller;
+
+  @override
+  Widget build(BuildContext context) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          RemindSwitch(controller, label: context.l10n.pluginBuilderRemindMe),
+          if (controller.draft.remindOn) ...[RemindWhen(controller), RemindTextInput(controller)],
+        ],
+      );
 }
 
 /// 要不要提醒，打开以后响不了的写在下面。打开时申请一次通知权限，「我的」页的「任务提醒」不跟着变

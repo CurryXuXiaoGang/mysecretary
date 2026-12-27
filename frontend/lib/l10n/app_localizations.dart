@@ -3397,6 +3397,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'测试账户不发通知'**
   String get pluginReminderTestAccount;
+
+  /// No description provided for @pluginBuilderRemindTimeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么时候叫你？'**
+  String get pluginBuilderRemindTimeTitle;
+
+  /// No description provided for @pluginBuilderPartRemind.
+  ///
+  /// In zh, this message translates to:
+  /// **'到点提醒'**
+  String get pluginBuilderPartRemind;
+
+  /// No description provided for @pluginBuilderRemindMe.
+  ///
+  /// In zh, this message translates to:
+  /// **'到点提醒我'**
+  String get pluginBuilderRemindMe;
+
+  /// No description provided for @pluginBuilderSceneRemind.
+  ///
+  /// In zh, this message translates to:
+  /// **'到点提醒你时'**
+  String get pluginBuilderSceneRemind;
+
+  /// No description provided for @pluginBuilderSceneRemindNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'点开，回一句就行'**
+  String get pluginBuilderSceneRemindNote;
 }
 
 class _AppLocalizationsDelegate

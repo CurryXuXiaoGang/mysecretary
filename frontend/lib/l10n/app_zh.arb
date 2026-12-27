@@ -901,5 +901,10 @@
   "pluginBuilderRemindCaution": "有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药",
   "pluginReminderNoAccess": "没有通知权限，这台手机到点不会响",
   "pluginReminderAllow": "去开启",
-  "pluginReminderTestAccount": "测试账户不发通知"
+  "pluginReminderTestAccount": "测试账户不发通知",
+  "pluginBuilderRemindTimeTitle": "什么时候叫你？",
+  "pluginBuilderPartRemind": "到点提醒",
+  "pluginBuilderRemindMe": "到点提醒我",
+  "pluginBuilderSceneRemind": "到点提醒你时",
+  "pluginBuilderSceneRemindNote": "点开，回一句就行"
 }

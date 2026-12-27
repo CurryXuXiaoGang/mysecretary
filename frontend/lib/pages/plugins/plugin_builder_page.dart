@@ -212,7 +212,8 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.writeTalk => WriteTalkStep(c),
         BuilderStep.inboxSetup => InboxSetupStep(c),
         BuilderStep.logRemind => LogRemindStep(c),
-        BuilderStep.remindSetup || BuilderStep.remindTime => const SizedBox.shrink(),
+        BuilderStep.remindSetup => RemindSetupStep(c, key: ValueKey(c.exampleId)),
+        BuilderStep.remindTime => RemindTimeStep(c),
         BuilderStep.result => ResultStep(c),
         BuilderStep.more => MoreStep(c),
       };

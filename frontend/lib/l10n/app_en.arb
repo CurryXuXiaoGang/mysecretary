@@ -790,5 +790,10 @@
   "pluginBuilderRemindCaution": "Some phones block reminders to save power. Don't rely on this for anything you can't miss, like medicine",
   "pluginReminderNoAccess": "Notifications are off, so this phone won't remind you",
   "pluginReminderAllow": "Turn on",
-  "pluginReminderTestAccount": "Test accounts don't send notifications"
+  "pluginReminderTestAccount": "Test accounts don't send notifications",
+  "pluginBuilderRemindTimeTitle": "When should it nudge you?",
+  "pluginBuilderPartRemind": "Reminder",
+  "pluginBuilderRemindMe": "Remind me",
+  "pluginBuilderSceneRemind": "When it reminds you",
+  "pluginBuilderSceneRemindNote": "Open it and just reply"
 }
