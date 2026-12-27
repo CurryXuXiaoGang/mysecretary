@@ -60,13 +60,14 @@ describe.skipIf(!ds)('GET /plugins/:id/page 和 POST /plugins/:id/actions', () =
     expect(res.body.blocks[0]).toMatchObject({ type: 'text', text: '欢迎' });
   });
 
-  it('未安装：403，message 为「请先安装这个插件」', async () => {
+  it('未安装：403，message 为「请先安装这个插件」，不带测试账户被拒的代码', async () => {
     const res = await request(baseUrl)
       .get('/api/plugins/test-plugin/page')
       .set(auth(userId));
 
     expect(res.status).toBe(403);
     expect(res.body.message).toBe('请先安装这个插件');
+    expect(res.body.code).toBeUndefined();
   });
 
   it('英文请求：未安装时 403，提示为英文', async () => {

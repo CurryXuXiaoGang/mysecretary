@@ -116,13 +116,26 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     expect(res.body).toMatchObject({ id: '0', isTestAccount: true, canUseTestAccount: false, nickname: '测试账户' });
   });
 
-  it('名单外的人带 X-Test-Account 头：403', async () => {
+  it('名单外的人带 X-Test-Account 头：403，带专门的代码，其余字段和原来一样', async () => {
     const owner = await seedUser('owner');
     const stranger = await seedUser('stranger');
     ownerIds = [owner];
     await post('/test-account/switch', tokenFor(owner));
 
-    expect((await asTest(get('/users/me', tokenFor(stranger)))).status).toBe(403);
+    const res = await asTest(get('/users/me', tokenFor(stranger)));
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ statusCode: 403, error: 'Forbidden', message: expect.any(String), code: 'test_account_forbidden' });
+  });
+
+  it('名单内但测试账户还没建过：带 X-Test-Account 头也是带代码的 403', async () => {
+    const owner = await seedUser('owner');
+    ownerIds = [owner];
+
+    const res = await asTest(get('/users/me', tokenFor(owner)));
+
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('test_account_forbidden');
   });
 
   it('再次切换复用同一个账户，里面的数据不动', async () => {
@@ -159,6 +172,7 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     const res = await post('/test-account/switch', tokenFor(stranger));
 
     expect(res.status).toBe(403);
+    expect(res.body.code).toBeUndefined();
     expect(await testAccounts()).toHaveLength(0);
   });
 
@@ -220,6 +234,7 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     const res = await post('/test-account/reset', tokenFor(owner));
 
     expect(res.status).toBe(403);
+    expect(res.body.code).toBeUndefined();
     const n = await ds!.query('SELECT user_id, count(*)::int AS n FROM chat_messages GROUP BY user_id ORDER BY user_id');
     expect(n.map((r: { n: number }) => r.n)).toEqual([1, 1]);
   });

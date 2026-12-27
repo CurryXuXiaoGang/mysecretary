@@ -35,14 +35,19 @@ export class SessionService {
     if (user.status !== 1) throw this.invalid();
 
     if (testHeader !== '1') return user;
-    if (!this.testAccountOwners.includes(user.id)) throw new ForbiddenException(t('testAccount.forbidden'));
+    if (!this.testAccountOwners.includes(user.id)) throw this.testForbidden();
     const test = await users.findOne({ where: { isTest: true } });
-    if (!test) throw new ForbiddenException(t('testAccount.forbidden'));
+    if (!test) throw this.testForbidden();
     return test;
   }
 
   private invalid() {
     return new UnauthorizedException(t('auth.tokenInvalid'));
+  }
+
+  // 客户端看到这个 code 才退回自己的账户；别的 403（例如插件没安装）不带
+  private testForbidden() {
+    return new ForbiddenException({ statusCode: 403, message: t('testAccount.forbidden'), error: 'Forbidden', code: 'test_account_forbidden' });
   }
 
   // 建资料和赠点在同一个事务里；并发的首次请求只有插入成功的那个赠点
