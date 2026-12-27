@@ -76,7 +76,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=L
 - **用途说明**：`Info.plist` 里写好了三条：`NSMicrophoneUsageDescription`（麦克风，语音输入用）、`NSCalendarsUsageDescription` 和 `NSCalendarsFullAccessUsageDescription`（日历读写）。语音和日历的行为见 `openspec/specs/voice/input`、`openspec/specs/calendar/sync`。
 - **启动**：用 UIScene 生命周期（`Info.plist` 的 `UIApplicationSceneManifest`，场景代理是 `SceneDelegate`）。日历和时区两个原生通道在 `AppDelegate.swift` 的 `didInitializeImplicitFlutterEngine` 里注册，不要再回到 `didFinishLaunching` 里取 `rootViewController`：用 Xcode 27 构建的应用在 iOS 27 上这样写会启动即崩。
 - **日历**：iOS 要申请「完整访问」，不是「仅添加」，因为同步要读取并删除本 App 写过的旧事件；引导页申请的也是完整访问（`lib/services/calendar_permission.dart`）。同步只动名叫「我的秘书」的专属日历，创建时依次尝试默认日历所在账户、本地账户。
-- **任务通知**：不需要额外的 `Info.plist` 键。初始化时不弹权限窗，通知权限由「我的」页的开关、引导页和给插件设提醒的地方申请；`AppDelegate.swift` 里设置了通知中心代理，应用在前台时通知才会显示。iOS 最多保留 64 条待发本地通知，插件提醒和任务合用：插件先占，最多 40 条，任务排开始最早的那些，其余在之后的同步里补上；iOS 没有精确闹钟的概念，不会出现「精确提醒未开启」的提示。
+- **任务通知**：不需要额外的 `Info.plist` 键。初始化时不弹权限窗，通知权限由「我的」页的开关、引导页和给插件设提醒的地方申请；`AppDelegate.swift` 里设置了通知中心代理，应用在前台时通知才会显示。iOS 最多保留 64 条待发本地通知，插件提醒和任务合用：插件先占，最多 40 条，任务排开始最早的那些，其余在之后的同步里补上；iOS 没有精确闹钟的概念，不会出现「精确提醒未开启」的提示。插件提醒的重复通知在 iPhone 模拟器（iOS 26.5）上试过：到点会响，响过还在待响列表里；没有在真机上试过。
 - **本机运行**：
   - 工具版本：Flutter 3.47.2（与 CI 一致）、Xcode 27.x、CocoaPods。
   - 目录路径含中文时 `flutter analyze` 会崩，构建也可能出问题，在路径纯 ASCII 的目录（比如 `/tmp` 下的检出）里构建和运行。
