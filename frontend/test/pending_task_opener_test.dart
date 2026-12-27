@@ -14,7 +14,7 @@ Future<GoRouter> pumpApp(WidgetTester tester, ProviderContainer container, {Dura
       GoRoute(path: '/', builder: (_, __) => const Text('首页')),
       GoRoute(path: '/task/:id', builder: (_, state) => Text('详情 ${state.pathParameters['id']}')),
       GoRoute(path: '/ask/:id', builder: (_, state) => Text('提问 ${state.pathParameters['id']}')),
-      for (final path in ['/login', '/legal/reconfirm']) GoRoute(path: path, builder: (_, __) => Text(path)),
+      for (final path in ['/login', '/legal/reconfirm', '/legal/terms', '/billing']) GoRoute(path: path, builder: (_, __) => Text(path)),
     ],
   );
   await tester.pumpWidget(UncontrolledProviderScope(
@@ -114,6 +114,54 @@ void main() {
     expect(find.text('提问 u-1'), findsOneWidget);
     await tap('plugin:u-2');
     expect(find.text('提问 u-2'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
+  });
+
+  testWidgets('登录页上点开服务条款：整个栈里有登录页就等着，不丢；回到登录页、再打开', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = await pumpApp(tester, container);
+    router.go('/login');
+    await tester.pumpAndSettle();
+    router.push('/legal/terms'); // 登录页上点"服务条款"
+    await tester.pumpAndSettle();
+
+    container.read(pendingTaskOpenProvider.notifier).state = 'abc';
+    await tester.pumpAndSettle();
+    expect(find.text('/legal/terms'), findsOneWidget);
+    expect(container.read(pendingTaskOpenProvider), 'abc');
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('/login'), findsOneWidget);
+    expect(container.read(pendingTaskOpenProvider), 'abc');
+
+    router.go('/');
+    await tester.pumpAndSettle();
+    expect(find.text('详情 abc'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
+  });
+
+  testWidgets('提问页上去了余额页，再点一条提醒：不叠出第二个提问页；返回一次回到点开之前那一页', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = await pumpApp(tester, container);
+    container.read(pendingTaskOpenProvider.notifier).state = 'plugin:u-1';
+    await tester.pumpAndSettle();
+    expect(find.text('提问 u-1'), findsOneWidget);
+
+    router.push('/billing'); // 提问页上点余额不足横幅
+    await tester.pumpAndSettle();
+    container.read(pendingTaskOpenProvider.notifier).state = 'plugin:u-2';
+    await tester.pumpAndSettle();
+    expect(find.text('提问 u-2'), findsOneWidget);
+    expect(find.text('提问 u-1'), findsNothing);
+    expect(find.text('/billing'), findsNothing);
 
     router.pop();
     await tester.pumpAndSettle();

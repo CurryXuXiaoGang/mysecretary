@@ -26,7 +26,7 @@ class PluginAskPage extends ConsumerStatefulWidget {
 class _PluginAskPageState extends ConsumerState<PluginAskPage> {
   final _scrollController = ScrollController();
   bool _answered = false;
-  bool _listed = false; // 插件列表有过结果；一次都还没取回来时才等
+  bool _listed = false; // 插件列表取成功过；一次都还没取回来时，转圈或者显示取失败
 
   @override
   void initState() {
@@ -35,7 +35,8 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
     Future.microtask(() {
       if (!mounted) return;
       final chat = ref.read(chatProvider);
-      if (chat.messages.isEmpty && chat.hasMore) unawaited(ref.read(chatProvider.notifier).loadHistory(refresh: true));
+      if (chat.messages.isEmpty && chat.hasMore)
+        unawaited(ref.read(chatProvider.notifier).loadHistory(refresh: true));
     });
   }
 
@@ -45,9 +46,10 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
     super.dispose();
   }
 
-  /// 回的第一句带上是在回答哪个插件；之后说的和聊天页一样
+  /// 回的第一句带上是在回答哪个插件；之后说的和聊天页一样。上一条还在回复时发不出去，就不算回答
   ChatContext? _takeContext(PluginReminder? reminder) {
-    if (_answered || reminder == null) return null;
+    if (_answered || reminder == null || ref.read(chatProvider).isStreaming)
+      return null;
     setState(() => _answered = true);
     return ChatContext.plugin(widget.pluginId, question: reminder.text);
   }
@@ -57,50 +59,69 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
     final c = context.colors;
     final l = context.l10n;
     // 没得到回复：重新问一次，再回还带着。后来说的别的话出错，不再问
-    ref.listen<int>(chatProvider.select((s) => s.completedReplies), (before, now) {
+    ref.listen<int>(chatProvider.select((s) => s.completedReplies),
+        (before, now) {
       final chat = ref.read(chatProvider);
-      if (now == before || (chat.error == null && chat.errorCode == null)) return;
+      if (now == before || (chat.error == null && chat.errorCode == null))
+        return;
+      // 最后一句用户的话，前面是问的那句：中间插进来的问候不影响
       final messages = chat.messages;
-      final answering = messages.length > 1 && messages.last.isUser && messages[messages.length - 2].isAsked;
+      final i = messages.lastIndexWhere((m) => m.isUser);
+      final answering = i > 0 && messages[i - 1].isAsked;
       if (answering) setState(() => _answered = false);
     });
 
     final state = ref.watch(pluginsProvider);
-    _listed = _listed || !state.loading || state.plugins.isNotEmpty;
-    final plugin = state.installed.where((p) => p.id == widget.pluginId && p.reminder != null).firstOrNull;
+    _listed = _listed ||
+        state.plugins.isNotEmpty ||
+        (!state.loading && state.error == null);
+    final plugin = state.installed
+        .where((p) => p.id == widget.pluginId && p.reminder != null)
+        .firstOrNull;
     final question = _answered ? null : plugin?.reminder!.text;
 
     return Scaffold(
       appBar: AppBar(
-        leading: BackButton(onPressed: () => context.canPop() ? context.pop() : context.go('/chat')),
+        leading: BackButton(
+            onPressed: () =>
+                context.canPop() ? context.pop() : context.go('/chat')),
         title: Text(plugin?.name ?? l.pluginAskTitle),
       ),
       body: !_listed
-          ? const Center(child: CircularProgressIndicator())
-          : plugin == null && state.error != null
-              ? _LoadFailed(message: state.error!, onRetry: ref.read(pluginsProvider.notifier).load)
-              : ChatSpeaker(
-                  child: Column(
-                    children: [
-                      if (plugin == null)
-                        Container(
-                          width: double.infinity,
-                          color: c.subtle,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: Text(l.pluginAskGone, style: AppText.caption.copyWith(color: c.textSecondary)),
-                        ),
-                      if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => context.push('/billing')),
-                      Expanded(child: ChatMessageList(controller: _scrollController, question: question)),
-                      SafeArea(
-                        top: false,
-                        child: ChatComposer(
-                          hintText: question == null ? null : l.pluginAskHint,
-                          contextBuilder: () => _takeContext(plugin?.reminder),
-                        ),
-                      ),
-                    ],
+          ? state.error != null && !state.loading
+              ? _LoadFailed(
+                  message: state.error!,
+                  onRetry: ref.read(pluginsProvider.notifier).load)
+              : const Center(child: CircularProgressIndicator())
+          : ChatSpeaker(
+              child: Column(
+                children: [
+                  if (plugin == null)
+                    Container(
+                      width: double.infinity,
+                      color: c.subtle,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                      child: Text(l.pluginAskGone,
+                          style:
+                              AppText.caption.copyWith(color: c.textSecondary)),
+                    ),
+                  if (showsCreditsBannerOf(ref))
+                    InsufficientCreditsBanner(
+                        onTap: () => context.push('/billing')),
+                  Expanded(
+                      child: ChatMessageList(
+                          controller: _scrollController, question: question)),
+                  SafeArea(
+                    top: false,
+                    child: ChatComposer(
+                      hintText: question == null ? null : l.pluginAskHint,
+                      contextBuilder: () => _takeContext(plugin?.reminder),
+                    ),
                   ),
-                ),
+                ],
+              ),
+            ),
     );
   }
 }
@@ -119,9 +140,12 @@ class _LoadFailed extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(message,
-                  style: AppText.body.copyWith(color: context.colors.textSecondary), textAlign: TextAlign.center),
+                  style: AppText.body
+                      .copyWith(color: context.colors.textSecondary),
+                  textAlign: TextAlign.center),
               const SizedBox(height: 16),
-              OutlinedButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
+              OutlinedButton(
+                  onPressed: onRetry, child: Text(context.l10n.commonRetry)),
             ],
           ),
         ),

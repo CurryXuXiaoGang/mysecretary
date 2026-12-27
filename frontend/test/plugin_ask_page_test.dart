@@ -262,6 +262,75 @@ void main() {
     expect(find.text('改好了'), findsOneWidget);
   });
 
+  testWidgets('第一次取列表失败，点重试：转圈等着，不说没找到', (tester) async {
+    pluginsStatus = 0;
+    http.beforeFetch = (o) async {
+      if (o.path == '/plugins' && pluginsStatus != 200) {
+        throw DioException.connectionError(requestOptions: o, reason: '断网了');
+      }
+    };
+    await openApp(tester);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsOneWidget);
+
+    final arrives = Completer<void>();
+    pluginsStatus = 200;
+    http.beforeFetch = (o) => o.path == '/plugins' ? arrives.future : Future.value();
+    await tester.tap(onPage(find.text('重试')));
+    await tester.pump();
+    expect(onPage(find.byType(CircularProgressIndicator)), findsOneWidget);
+    expect(onPage(find.text('没找到这个提醒，插件可能已经卸载或者改过了')), findsNothing);
+
+    arrives.complete();
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsOneWidget);
+  });
+
+  testWidgets('取过列表以后刷新失败：照样能聊，打了一半的字还在', (tester) async {
+    plugins = [];
+    await openApp(tester);
+    expect(onPage(find.text('没找到这个提醒，插件可能已经卸载或者改过了')), findsOneWidget);
+    await tester.enterText(onPage(find.byKey(const Key('chat-input'))), '打了一半');
+
+    http.beforeFetch = (o) async {
+      if (o.path == '/plugins') throw DioException.connectionError(requestOptions: o, reason: '断网了');
+    };
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsNothing);
+    expect(onPage(find.byKey(const Key('chat-input'))), findsOneWidget);
+    expect(onPage(find.text('打了一半')), findsOneWidget);
+  });
+
+  testWidgets('正在回复时提交（键盘的完成键）：问的那句还在；回复完再发，带着插件', (tester) async {
+    await openApp(tester);
+    unawaited(container.read(chatProvider.notifier).sendMessage('先说一句')); // 不是在提问页上发的，还没回答
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsOneWidget);
+
+    await tester.enterText(onPage(find.byKey(const Key('chat-input'))), '62.4');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    expect(sent.last, ('先说一句', null)); // 没有再发一次
+    expect(onPage(find.text(_question)), findsOneWidget);
+    expect(hint(tester), '回一句就行');
+
+    reply.add({'type': 'done'});
+    await settle(tester);
+    await say(tester, '62.4');
+    expect(sent.last, ('62.4', const ChatContext.plugin('u-1', question: _question)));
+  });
+
+  testWidgets('回答以后又来了一句问候，再出错：问的那句还会再出现', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    container.read(chatProvider.notifier).addProactiveGreeting('晚上好');
+    await settle(tester);
+    reply.add({'type': 'error', 'message': 'LLM 服务调用失败'});
+    await settle(tester);
+    expect(onPage(find.text(_question)), findsWidgets);
+    expect(hint(tester), '回一句就行');
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('${brightness.name}：320 宽、两倍字号，几行的话也不溢出', (tester) async {
       tester.view
