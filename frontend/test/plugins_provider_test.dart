@@ -3,16 +3,22 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
+import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/services/test_mode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'support/auth_fakes.dart';
 import 'support/fake_http.dart';
+import 'support/reminder_fakes.dart';
 
 Map<String, dynamic> _summaryJson({
   String id = 'ai-news',
   bool installed = false,
   bool hasDailyCard = true,
+  String? remindAt,
 }) =>
     {
       'id': id,
@@ -22,6 +28,8 @@ Map<String, dynamic> _summaryJson({
       'needsAccount': false,
       'hasDailyCard': hasDailyCard,
       'installed': installed,
+      if (remindAt != null)
+        'reminder': {'times': [remindAt], 'days': [1, 2, 3, 4, 5, 6, 7], 'text': '今天体重多少？', 'schedule': '每天 $remindAt'},
     };
 
 void main() {
@@ -260,5 +268,109 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(getPluginsCalls(), before + 1);
+  });
+
+  group('取回列表以后安排这台手机的提醒', () {
+    late FakeReminderPlatform platform;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      platform = FakeReminderPlatform();
+    });
+    tearDown(() => TestMode.active = false);
+
+    ProviderContainer signedIn() {
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith((_) => LoggedInAuth(onSignedOut: () async {})),
+        taskReminderSchedulerProvider.overrideWithValue(makeScheduler(platform)),
+      ]);
+      addTearDown(container.dispose);
+      return container;
+    }
+
+    /// 等排队的安排做完
+    Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 20));
+    Set<String> waiting() => platform.repeating.values.map((r) => '${r.payload} ${r.first.hour}点').toSet();
+
+    test('取回、安装、卸载之后都跟着列表', () async {
+      http.body = [_summaryJson(id: 'u-1', installed: true, remindAt: '21:00')];
+      final plugins = signedIn().read(pluginsProvider.notifier);
+      await plugins.load();
+      await settle();
+      expect(waiting(), {'plugin:u-1 21点'});
+
+      http.body = [_summaryJson(id: 'u-1', installed: true, remindAt: '21:00'), _summaryJson(id: 'u-2', installed: true, remindAt: '20:00')];
+      await plugins.install('u-2');
+      await settle();
+      expect(waiting(), {'plugin:u-1 21点', 'plugin:u-2 20点'});
+
+      http.body = [_summaryJson(id: 'u-1', remindAt: '21:00'), _summaryJson(id: 'u-2', installed: true, remindAt: '20:00')];
+      await plugins.uninstall('u-1');
+      await settle();
+      expect(waiting(), {'plugin:u-2 20点'});
+    });
+
+    test('没有网络、列表取不回来：已经安排好的都还在', () async {
+      http.body = [_summaryJson(id: 'u-1', installed: true, remindAt: '21:00')];
+      final plugins = signedIn().read(pluginsProvider.notifier);
+      await plugins.load();
+      await settle();
+
+      http.statusOf = (_) => 500;
+      await plugins.load();
+      await settle();
+
+      expect(waiting(), {'plugin:u-1 21点'});
+      expect(platform.cancelCalls, isEmpty);
+    });
+
+    test('在测试账户里：不为测试账户的插件响，自己原来的照常响', () async {
+      http.body = [_summaryJson(id: 'u-1', installed: true, remindAt: '21:00')];
+      final plugins = signedIn().read(pluginsProvider.notifier);
+      await plugins.load();
+      await settle();
+
+      TestMode.active = true;
+      http.body = [_summaryJson(id: 'u-test', installed: true, remindAt: '20:00')];
+      await plugins.load();
+      await settle();
+
+      expect(waiting(), {'plugin:u-1 21点'});
+      expect(platform.cancelCalls, isEmpty);
+    });
+
+    group('问的时候和到的时候不是同一个账号，不拿来安排', () {
+      /// 列表扣着，等 [meanwhile] 做完才送到
+      Future<void> arrivesAfter(void Function(ProviderContainer) meanwhile) async {
+        final container = signedIn();
+        container.read(pluginsProvider);
+        await settle();
+        final arrives = Completer<void>();
+        http
+          ..beforeFetch = ((_) => arrives.future)
+          ..body = [_summaryJson(id: 'u-late', installed: true, remindAt: '20:00')];
+        final loading = container.read(pluginsProvider.notifier).load();
+        meanwhile(container);
+        arrives.complete();
+        await loading;
+        await settle();
+      }
+
+      test('对照：中间什么都没发生，照常安排', () async {
+        await arrivesAfter((_) {});
+        expect(waiting(), {'plugin:u-late 20点'});
+      });
+
+      test('退出登录之后才到的列表，不会又排上', () async {
+        await arrivesAfter((c) => c.read(authProvider.notifier).sessionExpired());
+        expect(waiting(), isEmpty);
+      });
+
+      test('在测试账户里问的，切回以后才到', () async {
+        TestMode.active = true;
+        await arrivesAfter((_) => TestMode.active = false);
+        expect(waiting(), isEmpty);
+      });
+    });
   });
 }
