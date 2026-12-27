@@ -170,12 +170,13 @@ describe.skipIf(!ds)('PATCH /users/me/settings 改昵称以账号为准', () => 
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it('调登录服务途中账号被注销：昵称不写回', async () => {
+  it('调登录服务途中账号被注销：昵称和同一请求的其他字段都不写回', async () => {
     fetcher.mockImplementation(async () => {
       await ds!.query('UPDATE users SET status = 2, nickname = NULL WHERE id = 7');
       return ok('小红', 2)();
     });
-    await patch({ nickname: '小红' });
+    await patch({ nickname: '小红', assistantName: '阿福' });
     expect((await row()).nickname).toBeNull();
+    expect((await users().findOneByOrFail({ id: '7' })).assistantName).toBeNull();
   });
 });

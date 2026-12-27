@@ -54,7 +54,8 @@ export class UsersService {
       ...(dto.onboardingCompleted === true && { onboardedAt: new Date() }),
     };
     // 只改昵称时这里是空对象，TypeORM 不接受空更新
-    if (Object.keys(patch).length > 0) await this.userRepo.update(userId, patch);
+    // 带 status 条件：PATCH 等登录服务时账号可能已注销，注销的资料不能再写
+    if (Object.keys(patch).length > 0) await this.userRepo.update({ id: userId, status: 1 }, patch);
     return this.userRepo.findOne({ where: { id: userId } });
   }
 

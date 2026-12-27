@@ -119,6 +119,22 @@ describe.skipIf(!ds)('会话解析：昵称跟着账号', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('带测试账户头且需要首次对齐：用本人令牌和本人昵称对齐一次，测试账户不动', async () => {
+    await seed('7', { nickname: '阿明', nicknameRev: 0 });
+    await seed('0', { isTest: true, nickname: '测试账户', nicknameRev: 0 });
+    const { call, fetcher } = setup(ok('阿明', 1), ['7']);
+    const bearer = token('7', '小明', 0);
+    const request = await call(bearer, { 'x-test-account': '1' });
+    expect(request.user?.id).toBe('0');
+    expect(request.account).toBeUndefined();
+    await vi.waitFor(async () => expect(await row('7')).toEqual({ nickname: '阿明', nicknameRev: 1 }));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [, init] = fetcher.mock.calls[0];
+    expect(init.headers).toMatchObject({ Authorization: `Bearer ${bearer}` });
+    expect(JSON.parse(String(init.body))).toEqual({ nickname: '阿明', ifRev: 0 });
+    expect(await row('0')).toEqual({ nickname: '测试账户', nicknameRev: 0 });
+  });
+
   it('已注销的资料：401，昵称不写回，不外调', async () => {
     await seed('7', { status: 2, nickname: null, nicknameRev: 0 });
     const { call, fetcher } = setup();
