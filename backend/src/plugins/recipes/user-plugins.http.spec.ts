@@ -301,6 +301,21 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(list.body.find((p: { id: string }) => p.id === id)).toMatchObject({ mine: true, installed: true, needsFix: false });
   });
 
+  it('Scenario 列表里带上提醒：设了的带上几点、哪几天和说的话，列表和详情一样；没设的标明没有', async () => {
+    await startAllowingA();
+    const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天喝了几杯水？' };
+    const post = (body: object) => request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(body);
+    const { id } = (await post({ ...WATER_DRAFT, remind })).body;
+    const plain = (await post(WATER_DRAFT)).body.id;
+    const get = async (path: string, language = 'zh') =>
+      (await request(ctx!.baseUrl).get(`/api/plugins${path}`).set(auth(userA)).set('Accept-Language', language)).body;
+    const reminderOf = (list: Array<{ id: string; reminder: unknown }>, which: string) => list.find(p => p.id === which)!.reminder;
+    const list = await get('');
+    expect(reminderOf(list, id)).toEqual({ ...remind, schedule: '每天 21:00' });
+    expect(reminderOf(list, plain)).toBeNull();
+    expect((await get(`/${id}`, 'en')).reminder).toEqual({ ...remind, schedule: 'every day at 21:00' });
+  });
+
   it('英文界面新建：插件包的语言是 en', async () => {
     await startAllowingA();
     const draft = {

@@ -1,9 +1,10 @@
 import { IsIn, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
-import { pick, type ConnectionStatus, type PluginKind, type PluginManifest } from './plugin.types';
+import { pick, type ConnectionStatus, type PluginKind, type PluginManifest, type PluginReminder } from './plugin.types';
 import type { RECIPE_LIMITS } from './recipes/recipe-package';
 import type { RecipeScene } from './recipes/recipe-preview';
+import { scheduleText } from './recipes/recipe-remind';
 import type { RecipePurpose } from './recipes/recipe-purposes';
 
 export type PluginSummaryDto = {
@@ -16,6 +17,8 @@ export type PluginSummaryDto = {
   mine: boolean;
   /** 自建插件的插件包读不出来，要编辑改好 */
   needsFix: boolean;
+  /** 到点提醒，App 按它在手机上安排通知；schedule 是写好的"每天 21:00"。没有设的是 null */
+  reminder: (PluginReminder & { schedule: string }) | null;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
@@ -43,6 +46,7 @@ export function toSummary(
     kind: m.kind ?? 'plugin',
     mine: extra?.mine ?? false,
     needsFix: false,
+    reminder: m.reminder ? { ...m.reminder, schedule: scheduleText(m.reminder, language) } : null,
   };
 }
 
@@ -79,6 +83,7 @@ export function brokenSummary(id: string, raw: unknown, installed: boolean, lang
     kind: 'recipe',
     mine: true,
     needsFix: true,
+    reminder: null,
   };
 }
 

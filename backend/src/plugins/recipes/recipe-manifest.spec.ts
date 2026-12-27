@@ -136,6 +136,39 @@ describe('buildRecipeManifest: Scenario 生成"它会"', () => {
   });
 });
 
+// ─── 到点提醒 ─────────────────────────────────────────────────────────────────
+
+describe('buildRecipeManifest: 到点提醒', () => {
+  const everyDay = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？' };
+  const remindOnly: RecipePackage = {
+    version: 1, language: 'zh', name: '起来走走', icon: { glyph: '起', color: RECIPE_COLORS[2] }, intro: '到点叫你一声',
+    abilities: [], remind: { times: ['10:00', '15:00'], days: [1, 2, 3, 4, 5], text: '起来走走' },
+  };
+
+  it('Scenario 写明几点提醒："它会"最后一行；登记内容带上提醒，App 按它安排通知', () => {
+    const manifest = buildRecipeManifest('u-weight01', { ...poolDailyPkg, remind: everyDay });
+    expect(manifest.willDo).toHaveLength(3);
+    expect(manifest.willDo[2]).toEqual({ zh: '每天 21:00 提醒你："今天体重多少？"', en: 'Reminds you every day at 21:00: "今天体重多少？"' });
+    expect(manifest.reminder).toEqual(everyDay);
+  });
+
+  it('Scenario 工作日提醒两次', () => {
+    expect(buildRecipeManifest('u-walk0001', remindOnly).willDo).toEqual([
+      { zh: '工作日 10:00、15:00 提醒你："起来走走"', en: 'Reminds you on weekdays at 10:00 and 15:00: "起来走走"' },
+    ]);
+  });
+
+  it('没有提醒的登记内容里没有这一项', () => {
+    expect(buildRecipeManifest('u-water001', poolDailyPkg).reminder).toBeUndefined();
+  });
+
+  it('只有提醒的插件通过登记检查，不给秘书增加能力', () => {
+    const provider = { manifest: buildRecipeManifest('u-walk0001', remindOnly), capabilities: [] } as unknown as PluginProvider;
+    expect(() => validateProviders([provider])).not.toThrow();
+    expect(recipeCapabilityNames(remindOnly)).toEqual([]);
+  });
+});
+
 // ─── Scenario: 用到模型时写明扣点 ────────────────────────────────────────────
 
 describe('buildRecipeManifest: Scenario 用到模型时写明扣点', () => {

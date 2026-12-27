@@ -24,6 +24,8 @@ export interface PluginManifest {
   needsAccount: boolean; hasDailyCard: boolean;
   kind?: PluginKind;
   singleLanguage?: Language;
+  /** 到点提醒，目前只有自建插件有 */
+  reminder?: PluginReminder;
 }
 
 export interface TokenSet {
