@@ -100,6 +100,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 点数扣减用一条带条件的 UPDATE | `billing/credit.service.ts` | "This eliminates the need for SELECT-then-UPDATE and is safe under concurrent requests because PostgreSQL row-level locking serializes competing updates to the same row."（`changes/archive/2026-09-12-charging-by-token/design.md` D2） |
 | 联网搜索是可选能力，没配密钥就关闭 | `search/search.service.ts` 的 `isEnabled()`；`chat/web-search` | 「没配置密钥时对现有行为零影响，方便分步上线和随时关闭。」（`changes/archive/2026-12-20-add-web-search/design.md`） |
 | 云端用 CloudFormation，拆成 `base` 和 `app` 两个栈 | `deploy/cfn/`；`deploy/aws-hosting` | 「CloudFormation 本身就是幂等的，没变化就什么都不做。」「服务要等镜像才能起来，而镜像仓库在同一个栈里创建，会造成先后依赖；拆开后"建仓库 → 推镜像 → 建服务"顺理成章，也避免发版时 CloudFormation 去评估数据库。」（`changes/archive/2026-12-01-deploy-backend-to-aws/design.md`） |
+| 共用基础设施归 curryxu 仓库；秘书自己的资源在单独的 `mysecretary-site` 栈，只读共用栈的输出 | `deploy/cfn/site.yaml`；curryxu 仓库 `infra/` | 删掉或改动秘书时不影响同一负载均衡和数据库上的别的站（curryxu 仓库 `refactor-shared-infra-ownership`，主人 2026-12-26 决定「全部分干净」） |
 | 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
 | 账号归独立的登录服务（curryxu 仓库），秘书的 `users` 只是资料表，编号取自访问令牌；协议文案和同意记录也在登录服务 | 变更 `split-login-service` | 「秘书只校验、不签发；秘书库里没有任何凭证和邮箱」（`changes/split-login-service/design.md`） |
 | 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入 | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
@@ -130,9 +131,9 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 ## 6. 部署拓扑摘要
 
-- **区域和域名**：区域在 `deploy-backend.yml` 里定为 `ap-southeast-1`；域名是 `base.yaml` 的参数 `DomainName`，实际值在不入库的本地部署参数文件里。
-- **三个 CloudFormation 栈**（`deploy/cfn/`）：
-  - `base.yaml`（有状态）：镜像仓库、安全组、数据库和密钥、证书、ALB 和监听器、DNS 和邮件身份、ECS 集群、告警和预算。
+- **区域和域名**：区域在 `deploy-backend.yml` 里定为 `ap-southeast-1`；域名是 `site.yaml` 的参数 `DomainName`，实际值在不入库的本地部署参数文件里。
+- **CloudFormation 栈**：共用资源（数据库和密钥、ALB 和监听器、安全组、邮件身份、ECS 集群、告警和预算）在 `mysecretary-base`，模板和脚本归 curryxu 仓库，本仓库只读它的输出。本仓库的三个（`deploy/cfn/`）：
+  - `site.yaml`（秘书自己的）：镜像仓库、任务安全组、目标组、应用库密钥、证书、主机名规则、数据库入站规则；秘书域名的解析记录由 `infra.sh` 维护。
   - `app.yaml`（应用）：日志和告警、IAM 角色（含可选的新闻桶只读权限）、Fargate 任务定义和服务。发版只改它。
   - `ops.yaml`（可选）：错误分诊的 Lambda、去重表、日志订阅和告警。
 - **工作流**：`ci.yml` 在 PR 上按改动范围跑后端、前端、网页、部署脚本四条检查，汇总任务 `ci-ok` 是合并 `main` 的唯一必选检查（`deploy/branch-protection`）；`deploy-backend.yml` 在合并后依次测试、执行新增迁移、构建部署、发 release（`deploy/backend-pipeline`）；`release-android.yml` 构建签名 APK 并发布到 GitHub Releases（`deploy/android-pipeline`）。

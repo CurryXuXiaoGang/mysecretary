@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: mysecretary 秘书自己的资源：镜像仓库、任务安全组、目标组、应用库密钥、证书和主机名规则。负载均衡、数据库、集群等共用资源归 curryxu 仓库
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: mysecretary
+  DomainName:
+    Type: String
+    Default: mysecretary.curryxu.com
+    Description: 秘书对外的完整域名
+  HttpsListenerArn:
+    Type: String
+    Description: 共用栈的 443 监听器
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  ContainerPort:
+    Type: Number
+    Default: 3000
+  AlbSecurityGroupId:
+    Type: String
+    Description: 共用栈的负载均衡器安全组
+  DbSecurityGroupId:
+    Type: String
+    Description: 共用栈的数据库安全组
+
+Resources:
+  # 同一域名另申请一张：不写 DomainValidationOptions，沿用已有的 DNS 验证记录
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+
+  ListenerCertificate:
+    Type: AWS::ElasticLoadBalancingV2::ListenerCertificate
+    Properties:
+      ListenerArn: !Ref HttpsListenerArn
+      Certificates:
+        - CertificateArn: !Ref Certificate
+
+  HostRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref HttpsListenerArn
+      Priority: 120
+      Conditions:
+        - Field: host-header
+          Values: [!Ref DomainName]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  # 独立的规则资源：删本栈时规则跟着走，不会卡住任务安全组
+  DbIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref DbSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !Ref TaskSecurityGroup
+
+  Repository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub '${ProjectName}-backend'
+      ImageTagMutability: IMMUTABLE
+      EmptyOnDelete: true
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules":[{"rulePriority":1,"description":"只保留最近 10 个镜像","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":10},"action":{"type":"expire"}}]}
+
+  TaskSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Backend tasks - app port from the load balancer only (tasks have a public IP but no open inbound)
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: !Ref ContainerPort
+          ToPort: !Ref ContainerPort
+          SourceSecurityGroupId: !Ref AlbSecurityGroupId
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: !Sub '${ProjectName}-tg'
+      TargetType: ip
+      Protocol: HTTP
+      Port: !Ref ContainerPort
+      VpcId: !Ref VpcId
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /health
+      Matcher:
+        HttpCode: '200'
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      TargetGroupAttributes:
+        - { Key: deregistration_delay.timeout_seconds, Value: '30' }
+
+  AppDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: !Sub '${ProjectName}/app-db'
+      Description: Application database account mysecretary_app (generated once, not rotated)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"mysecretary_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+Outputs:
+  RepositoryUri:
+    Value: !GetAtt Repository.RepositoryUri
+  TargetGroupArn:
+    Value: !Ref TargetGroup
+  TaskSecurityGroupId:
+    Value: !Ref TaskSecurityGroup
+  AppDbSecretArn:
+    Value: !Ref AppDbSecret

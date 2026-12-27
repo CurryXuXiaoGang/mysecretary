@@ -267,7 +267,7 @@ Resources:
           AssignPublicIp: ENABLED
           SecurityGroups:
             - !Ref TaskSecurityGroupId
-          # 只用负载均衡器所在的那两个可用区（和 base.yaml 里 ALB 的 Select [0]、[1] 保持一致），
+          # 只用负载均衡器所在的那两个可用区（和共用栈里 ALB 的 Select [0]、[1] 保持一致），
           # 否则任务落到第三个可用区会被 ALB 判为不健康，白白多等几分钟
           Subnets:
             - !Select [0, !Ref SubnetIds]

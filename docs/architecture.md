@@ -197,11 +197,12 @@ flowchart TB
 - **数据库在私网**，本机连不上；所有碰数据库的运维操作（初始化、跑 SQL、列用户）都通过「一次性 Fargate 任务」完成，再把日志取回来。
 - 任务角色权限很小：语音转写、调错误分诊函数、读新闻数据。
 
-### 7.2 三个 CloudFormation 栈
+### 7.2 四个 CloudFormation 栈
 
 | 栈 | 模板 | 内容 | 变化频率 |
 |---|---|---|---|
-| `mysecretary-base` | `deploy/cfn/base.yaml` | ECR、安全组、RDS、数据库密钥、ACM 证书、ALB 与监听器、ALB 日志桶、Route 53 记录、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
+| `mysecretary-base` | curryxu 仓库 `infra/cfn/shared.yaml`（共用） | 安全组、RDS、数据库密钥、ALB 与监听器、ALB 日志桶、SES 域名身份与 DMARC、ECS 集群、SNS 告警主题、月度预算 | 很少 |
+| `mysecretary-site` | `deploy/cfn/site.yaml` | ECR、任务安全组、目标组、应用库密钥、ACM 证书、监听器证书与主机名规则、数据库入站规则 | 很少 |
 | `mysecretary-app` | `deploy/cfn/app.yaml` | 日志组、任务定义、两个 IAM 角色、ECS 服务、两条日志告警（支付宝连不上、退款异常） | 每次发版 |
 | `mysecretary-ops` | `deploy/cfn/ops.yaml` | 错误分诊（可选）：Lambda 与它的角色、DynamoDB 表、应用日志组上的日志订阅、两条告警（分诊出错、当日新 Issue 达上限）；同一个 Lambda 还有第二个入口，接收后端同步调用送来的用户反馈 | 按需；用管理员凭证 `deploy/deploy.sh ops` 部署，不经 CI |
 

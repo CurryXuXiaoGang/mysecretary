@@ -134,7 +134,7 @@ main() {
 
   local base_status app_status groups
   base_status="$(stack_status "$BASE_STACK")"
-  is_stack_ready "$base_status" || die "基础栈 ${BASE_STACK} 的状态是 ${base_status}。请先运行 deploy/infra.sh。"
+  is_stack_ready "$base_status" || die "共用栈 ${BASE_STACK} 的状态是 ${base_status}。它归 curryxu 仓库管，请到那边处理。"
   app_status="$(stack_status "$APP_STACK")"
   is_stack_ready "$app_status" ||
     die "应用栈 ${APP_STACK} 的状态是 ${app_status}。日志订阅要挂在应用的日志组上，请先发布应用（deploy/release.sh），再运行本命令。"

@@ -1,157 +1,79 @@
 #!/usr/bin/env bash
-# teardown.sh：确认不对就什么都不删；确认后只删秘书的应用层，不碰基础栈、数据库和域名。
+# teardown.sh：确认不对就什么都不删；确认后只删秘书自己的东西，不碰共用栈和数据库。
 # shellcheck source=helpers.sh
 . "$(dirname "$0")/helpers.sh"
 
-# 栈在 delete-stack 之前存在、之后消失
-stub_deletable_stacks() {
+stub_teardown_environment() {
+  stub_happy_environment
+  stub_stack_files
+  stub_route53_files
+  write_stack mysecretary-base UPDATE_COMPLETE base HttpsListenerArn
+  local name
+  for name in ops app site; do write_stack "mysecretary-$name" UPDATE_COMPLETE "$name"; done
   stub cloudformation_delete-stack <<'EOF'
 name=""; prev=""
 for a in "$@"; do if [ "$prev" = "--stack-name" ]; then name="$a"; fi; prev="$a"; done
-touch "$STUB_DIR/deleted_$name"
+mv "$STUB_DIR/stacks/$name.json" "$STUB_DIR/deleted-$name.json"
 EOF
-  stub cloudformation_describe-stacks <<'EOF'
-case "$*" in *'Stacks[].StackName'*) printf 'mysecretary-base\tmysecretary-app\n'; exit 0 ;; esac
-name=""; prev=""
-for a in "$@"; do if [ "$prev" = "--stack-name" ]; then name="$a"; fi; prev="$a"; done
-if [ -f "$STUB_DIR/deleted_$name" ]; then
-  echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id $name does not exist" >&2
-  exit 254
-fi
-case "$*" in *StackStatus*) echo CREATE_COMPLETE ;; *) echo None ;; esac
-EOF
+  write_record 'alb.example.com.'
 }
 
-test_wrong_confirmation_deletes_nothing() {
-  stub_happy_environment
-  stub_deletable_stacks
-  RUN_STDIN=$'not-the-name\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  assert_rc_nonzero "确认不对时退出"
-  assert_no_mutation "确认不对时"
-  assert_not_called "没有任何删除命令" 'delete-'
-  assert_not_called "没有关闭删除保护" 'modify-db-instance'
-  assert_not_called "没有创建快照" 'create-db-snapshot'
-  assert_out_contains "说明没有删除" "没有删除"
-}
-
-test_empty_confirmation_deletes_nothing() {
-  stub_happy_environment
-  stub_deletable_stacks
-  RUN_STDIN=""
-  run "$DEPLOY_DIR/teardown.sh"
-  assert_rc_nonzero "没有输入时退出"
-  assert_no_mutation "没有输入时"
-}
-
-test_project_name_prefix_is_not_enough() {
-  stub_happy_environment
-  stub_deletable_stacks
-  RUN_STDIN=$'mysecretary-extra\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  assert_rc_nonzero "项目名必须完全一致"
-  assert_no_mutation "项目名不完全一致时"
-}
-
-test_confirmed_teardown_removes_only_the_application_layer() {
-  stub_happy_environment
-  stub_deletable_stacks
-  RUN_STDIN=$'mysecretary\n'
+run_teardown() { # 输入
+  RUN_STDIN="$1"
   run "$DEPLOY_DIR/teardown.sh"
   RUN_STDIN=""
+}
+
+test_wrong_or_empty_confirmation_deletes_nothing() {
+  local input
+  for input in $'not-the-name\n' "" $'mysecretary-extra\n'; do
+    stub_teardown_environment
+    : >"$STUB_LOG"
+    run_teardown "$input"
+    assert_rc_nonzero "确认不对时退出"
+    assert_no_mutation "确认不对时"
+    assert_out_contains "说明没有删除" "没有删除"
+  done
+}
+
+test_confirmed_teardown_removes_everything_of_the_secretary_and_nothing_shared() {
+  stub_teardown_environment
+  run_teardown $'mysecretary\n'
   assert_rc "确认后成功" 0
-  assert_called "删应用栈" 'delete-stack --stack-name mysecretary-app'
-  assert_not_called "不删基础栈" 'delete-stack --stack-name mysecretary-base'
-  assert_not_called "不碰数据库" '^aws rds '
-  assert_not_called "不清日志桶" '^aws s3'
-  assert_call_count "只删应用配置和 GitHub 令牌两个密钥" 'delete-secret .*--force-delete-without-recovery' 2
-  assert_not_called "不删数据库密钥" 'delete-secret --secret-id [a-z]+/(db|app-db|jwt) '
-  assert_called "令牌密钥被删除" 'delete-secret --secret-id mysecretary/github-issue-token --force-delete-without-recovery'
-  assert_called "删除沙盒收件人身份" 'delete-email-identity --email-identity a@example.com'
-  assert_not_called "不碰托管区和域名" 'route53'
-}
-
-test_ops_stack_is_deleted_before_the_app_stack() {
-  stub_happy_environment
-  stub_deletable_stacks
-  RUN_STDIN=$'mysecretary\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  RUN_STDIN=""
-  assert_rc "确认后成功" 0
-  assert_call_count "运维栈被删除一次" 'delete-stack --stack-name mysecretary-ops' 1
   assert_before "先删运维栈再删应用栈" 'delete-stack --stack-name mysecretary-ops' 'delete-stack --stack-name mysecretary-app'
-  assert_not_called "不碰收件箱仓库里的 Issue" '^(gh|curl) '
+  assert_before "应用栈删完才能删秘书的栈（服务还在用目标组）" 'delete-stack --stack-name mysecretary-app' 'delete-stack --stack-name mysecretary-site'
+  assert_called "删解析记录，内容和线上一致" 'change-resource-record-sets --hosted-zone-id Z0TEST .*DELETE.*"Name": "mysecretary.curryxu.com.".*alb.example.com.'
+  assert_not_called "不删共用栈" 'delete-stack --stack-name mysecretary-base'
+  assert_not_called "不碰数据库和日志桶" '^aws (rds|s3|s3api) '
+  assert_call_count "只按名字删应用配置和 GitHub 令牌两个密钥" 'delete-secret .*--force-delete-without-recovery' 2
+  assert_not_called "不删数据库密钥" 'delete-secret --secret-id [a-z]+/(db|app-db) '
+  assert_called "删除沙盒收件人身份" 'delete-email-identity --email-identity a@example.com'
 }
 
-test_missing_ops_stack_is_skipped_without_error() {
-  stub_happy_environment
-  stub_deletable_stacks
-  touch "$STUB_DIR/deleted_mysecretary-ops"
-  RUN_STDIN=$'mysecretary\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  RUN_STDIN=""
-  assert_rc "运维栈不存在时销毁照常完成" 0
-  assert_not_called "没有尝试删除不存在的运维栈" 'delete-stack --stack-name mysecretary-ops'
-  assert_out_contains "说明跳过" "栈 mysecretary-ops 不存在，跳过"
-  assert_called "应用栈照常删除" 'delete-stack --stack-name mysecretary-app'
+test_teardown_needs_no_other_site_to_be_gone() {
+  stub_teardown_environment
+  write_stack curryxu-com-base UPDATE_COMPLETE other
+  write_stack curryxu-blog-app UPDATE_COMPLETE other
+  run_teardown $'mysecretary\n'
+  assert_rc "别的站在也能拆秘书" 0
 }
 
-test_teardown_is_safe_to_rerun_when_nothing_is_left() {
-  stub_happy_environment
-  stub cloudformation_describe-stacks <<'EOF'
-case "$*" in *'Stacks[].StackName'*) exit 0 ;; esac
-echo "An error occurred (ValidationError) when calling the DescribeStacks operation: Stack with id x does not exist" >&2
-exit 254
-EOF
-  stub secretsmanager_describe-secret <<'EOF'
-echo "ResourceNotFoundException" >&2
-exit 254
-EOF
-  stub sesv2_get-email-identity <<'EOF'
-echo "NotFoundException" >&2
-exit 254
-EOF
-  RUN_STDIN=$'mysecretary\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  RUN_STDIN=""
+test_unfinished_migration_blocks_teardown() {
+  stub_teardown_environment
+  write_stack mysecretary-base UPDATE_COMPLETE base TargetGroupArn
+  run_teardown $'mysecretary\n'
+  assert_rc_nonzero "共用栈里还有秘书的资源时拒绝"
+  assert_no_mutation "切换没做完时"
+}
+
+test_missing_stacks_and_record_are_skipped() {
+  stub_teardown_environment
+  mkdir "$STUB_DIR/gone" && mv "$STUB_DIR"/stacks/mysecretary-{ops,app,site}.json "$STUB_DIR/gone/"
+  printf '{"ResourceRecordSets":[]}\n' >"$STUB_DIR/records.json"
+  run_teardown $'mysecretary\n'
   assert_rc "什么都没有时也成功" 0
-  assert_not_called "没有可删的东西" 'delete-stack|delete-secret|delete-email-identity'
-}
-
-# 账号里还有别站的栈时，确认都不问，什么都不动
-assert_refused_for_sibling() { # 栈名
-  stub_happy_environment
-  stub cloudformation_describe-stacks <<EOF
-case "\$*" in *'Stacks[].StackName'*) printf 'mysecretary-base\\t$1\\n' ;; *StackStatus*) echo CREATE_COMPLETE ;; *) echo None ;; esac
-EOF
-  RUN_STDIN=$'mysecretary\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  RUN_STDIN=""
-  assert_rc_nonzero "$1 还在时拒绝"
-  assert_out_contains "列出那个栈" "$1"
-  assert_no_mutation "$1 还在时"
-}
-
-test_login_service_stack_blocks_teardown() {
-  assert_refused_for_sibling curryxu-com-base
-}
-
-test_blog_stack_blocks_teardown() {
-  assert_refused_for_sibling curryxu-blog-app
-}
-
-test_unlistable_stacks_block_teardown() {
-  stub_happy_environment
-  stub cloudformation_describe-stacks <<'EOF'
-echo "AccessDenied" >&2
-exit 254
-EOF
-  RUN_STDIN=$'mysecretary\n'
-  run "$DEPLOY_DIR/teardown.sh"
-  RUN_STDIN=""
-  assert_rc_nonzero "查不到栈列表时拒绝"
-  assert_out_contains "说明原因" "无法确认"
-  assert_no_mutation "查不到栈列表时"
+  assert_not_called "没有可删的栈和记录" 'delete-stack|change-resource-record-sets'
+  assert_out_contains "说明跳过" "栈 mysecretary-ops 不存在，跳过"
 }
 
 run_tests
