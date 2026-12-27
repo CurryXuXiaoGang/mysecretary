@@ -6,6 +6,7 @@ import { StateGraph, Annotation, END } from '@langchain/langgraph';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
+import { withOverduePrefix } from '../tasks/overdue-title';
 import { withTaskHistory } from '../tasks/task-history';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { LlmService } from '../chat/llm.service';
@@ -21,7 +22,6 @@ import {
   buildOccupancy,
   planMoves,
   selectOverdue,
-  withOverduePrefix,
 } from './overdue-reschedule';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
 import { findPractice, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';

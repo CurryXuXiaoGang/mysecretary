@@ -32,6 +32,7 @@ export const MESSAGES = {
   'task.notFound': { zh: '任务不存在', en: 'Task not found' },
   'task.onlyDayCheckable': { zh: '只有日级任务可以勾选完成', en: 'Only day-level tasks can be checked off' },
   'task.cancelledNotCheckable': { zh: '已取消的任务不能勾选完成', en: "Cancelled tasks can't be checked off" },
+  'task.badMonth': { zh: '月份格式不对，要写成 2026-12 这样', en: 'Invalid month. Use a format like 2026-12.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',
     en: 'Only day-level tasks can be deleted here. For year, month or week goals, ask the assistant.',

@@ -860,5 +860,52 @@
   "pluginBuilderTooManyPool": "最多 {max} 条",
   "@pluginBuilderTooManyPool": {
     "placeholders": {"max": {"type": "int"}}
-  }
+  },
+  "reviewTitle": "复盘",
+  "reviewPreviousMonth": "上个月",
+  "reviewNextMonth": "下个月",
+  "reviewSoFar": "到今天为止",
+  "reviewTotal": "安排 {planned} 件，打勾 {done} 件",
+  "@reviewTotal": {
+    "placeholders": {"planned": {"type": "int"}, "done": {"type": "int"}}
+  },
+  "reviewPercent": "{percent}%",
+  "@reviewPercent": {
+    "placeholders": {"percent": {"type": "int"}}
+  },
+  "reviewHintNow": "今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。",
+  "reviewHintPast": "做了但忘了打勾的，去日历补上，这里会跟着变。",
+  "reviewPeriodsTitle": "什么时候最容易做完",
+  "reviewMorning": "早上",
+  "reviewMorningHours": "12 点前",
+  "reviewAfternoon": "下午",
+  "reviewAfternoonHours": "12 到 18 点",
+  "reviewEvening": "晚上",
+  "reviewEveningHours": "18 点后",
+  "reviewUntimed": "没定时间",
+  "reviewCount": "{done} / {planned} 件",
+  "@reviewCount": {
+    "placeholders": {"done": {"type": "int"}, "planned": {"type": "int"}}
+  },
+  "reviewPeriodSpoken": "{period}，安排 {planned} 件，打勾 {done} 件，{percent}%",
+  "@reviewPeriodSpoken": {
+    "placeholders": {"period": {"type": "String"}, "planned": {"type": "int"}, "done": {"type": "int"}, "percent": {"type": "int"}}
+  },
+  "reviewPeriodWithHours": "{period}（{hours}）",
+  "@reviewPeriodWithHours": {
+    "placeholders": {"period": {"type": "String"}, "hours": {"type": "String"}}
+  },
+  "reviewPostponedTitle": "延期最多的",
+  "reviewPostponedLine": "原定 {date} · 延期 {count} 次",
+  "@reviewPostponedLine": {
+    "placeholders": {"date": {"type": "String"}, "count": {"type": "int"}}
+  },
+  "reviewPostponedLineDone": "原定 {date} · 延期 {count} 次 · 已打勾",
+  "@reviewPostponedLineDone": {
+    "placeholders": {"date": {"type": "String"}, "count": {"type": "int"}}
+  },
+  "reviewEmpty": "这个月没有可以复盘的任务",
+  "reviewEmptyHint": "过了原定日子的任务，或者打了勾的任务，才会算进来",
+  "settingsSectionPlan": "日程",
+  "settingsReviewHint": "按月看完成情况和延期"
 }

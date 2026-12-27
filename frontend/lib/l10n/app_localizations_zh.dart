@@ -1688,4 +1688,96 @@ class AppLocalizationsZh extends AppLocalizations {
   String pluginBuilderTooManyPool(int max) {
     return '最多 $max 条';
   }
+
+  @override
+  String get reviewTitle => '复盘';
+
+  @override
+  String get reviewPreviousMonth => '上个月';
+
+  @override
+  String get reviewNextMonth => '下个月';
+
+  @override
+  String get reviewSoFar => '到今天为止';
+
+  @override
+  String reviewTotal(int planned, int done) {
+    return '安排 $planned 件，打勾 $done 件';
+  }
+
+  @override
+  String reviewPercent(int percent) {
+    return '$percent%';
+  }
+
+  @override
+  String get reviewHintNow => '今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。';
+
+  @override
+  String get reviewHintPast => '做了但忘了打勾的，去日历补上，这里会跟着变。';
+
+  @override
+  String get reviewPeriodsTitle => '什么时候最容易做完';
+
+  @override
+  String get reviewMorning => '早上';
+
+  @override
+  String get reviewMorningHours => '12 点前';
+
+  @override
+  String get reviewAfternoon => '下午';
+
+  @override
+  String get reviewAfternoonHours => '12 到 18 点';
+
+  @override
+  String get reviewEvening => '晚上';
+
+  @override
+  String get reviewEveningHours => '18 点后';
+
+  @override
+  String get reviewUntimed => '没定时间';
+
+  @override
+  String reviewCount(int done, int planned) {
+    return '$done / $planned 件';
+  }
+
+  @override
+  String reviewPeriodSpoken(String period, int planned, int done, int percent) {
+    return '$period，安排 $planned 件，打勾 $done 件，$percent%';
+  }
+
+  @override
+  String reviewPeriodWithHours(String period, String hours) {
+    return '$period（$hours）';
+  }
+
+  @override
+  String get reviewPostponedTitle => '延期最多的';
+
+  @override
+  String reviewPostponedLine(String date, int count) {
+    return '原定 $date · 延期 $count 次';
+  }
+
+  @override
+  String reviewPostponedLineDone(String date, int count) {
+    return '原定 $date · 延期 $count 次 · 已打勾';
+  }
+
+  @override
+  String get reviewEmpty => '这个月没有可以复盘的任务';
+
+  @override
+  String get reviewEmptyHint => '过了原定日子的任务，或者打了勾的任务，才会算进来';
+
+  @override
+  String get settingsSectionPlan => '日程';
+
+  @override
+  String get settingsReviewHint => '按月看完成情况和延期';
 }
