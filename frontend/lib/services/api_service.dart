@@ -39,13 +39,12 @@ class ApiService implements BillingApi {
   late Dio _dio;
   // 账号和协议接口在登录服务：带 X-Client: app，令牌只走请求体和 JSON
   late Dio _login;
-  HttpClientAdapter? _adapter;
   void Function()? _on402;
   void Function()? _onSessionExpired;
   void Function()? _onTestSessionLost;
 
   // onSessionExpired：刷新 token 被后端明确拒绝（过期、改密、账号失效）时调用，用来把界面带回登录页
-  // onTestSessionLost：测试账户的刷新令牌被拒绝时，已经把我的令牌换回来了，用来让界面回到我的账户
+  // onTestSessionLost：已经不在测试账户名单里，记号已经去掉了，用来让界面回到我的账户
   // httpClientAdapter 只给测试用：让测试假装服务端
   void init({
     void Function()? on402,
@@ -56,7 +55,6 @@ class ApiService implements BillingApi {
     _on402 = on402;
     _onSessionExpired = onSessionExpired;
     _onTestSessionLost = onTestSessionLost;
-    _adapter = httpClientAdapter;
     _dio = Dio(BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
       connectTimeout: const Duration(seconds: 10),
@@ -75,9 +73,9 @@ class ApiService implements BillingApi {
       return handler.next(options);
     }));
 
-    if (_adapter != null) {
-      _dio.httpClientAdapter = _adapter!;
-      _login.httpClientAdapter = _adapter!;
+    if (httpClientAdapter != null) {
+      _dio.httpClientAdapter = httpClientAdapter;
+      _login.httpClientAdapter = httpClientAdapter;
     }
 
     _dio.interceptors.add(InterceptorsWrapper(
@@ -96,6 +94,7 @@ class ApiService implements BillingApi {
         return handler.next(options);
       },
       onError: (e, handler) async {
+        await _readStreamedError(e.response);
         // 重发过的请求仍然 401 就原样抛出，不能一直续期重试
         if (e.response?.statusCode == 401 && e.requestOptions.extra['retried'] != true) {
           final refreshed = await _refreshToken();
@@ -109,13 +108,25 @@ class ApiService implements BillingApi {
           }
         }
         // 已经不在测试账户名单里：回到自己的账户
-        if (e.response?.statusCode == 403 && await leaveTestMode()) _onTestSessionLost?.call();
+        if (isTestAccountForbidden(e) && await leaveTestMode()) _onTestSessionLost?.call();
         if (e.response?.statusCode == 402) {
           _on402?.call();
         }
         return handler.next(e);
       },
     ));
+  }
+
+  // 发聊天消息按流接收，出错时响应体还没读出来；读成 JSON，后面的判断才和普通请求一样。
+  // 聊天请求关掉了接收时限，所以这里自己限时：响应体一直不完的话，最多等 10 秒，不会一直卡在正在回复
+  Future<void> _readStreamedError(Response<dynamic>? response) async {
+    final body = response?.data;
+    if (body is! ResponseBody) return;
+    try {
+      response!.data = jsonDecode(await utf8.decodeStream(body.stream).timeout(const Duration(seconds: 10)));
+    } catch (_) {
+      response!.data = null;
+    }
   }
 
   Future<bool> _refreshToken() async {
@@ -495,30 +506,23 @@ class ApiService implements BillingApi {
   }
 
   Stream<Map<String, dynamic>> sendMessage(String content, {int inputType = 1, ChatContext? context}) async* {
-    final token = await _storage.read(key: 'access_token');
-    final client = Dio(BaseOptions(
-      baseUrl: AppConfig.apiBaseUrl,
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-        'ngrok-skip-browser-warning': '1',
-      },
-      responseType: ResponseType.stream,
-      validateStatus: (status) => status != null && status < 400,
-    ));
-    if (_adapter != null) client.httpClientAdapter = _adapter!;
-
     try {
-      final response = await client.post(
+      final response = await _dio.post<ResponseBody>(
         '/chat/messages',
         data: {'content': content, 'inputType': inputType, if (context != null) 'context': context.toJson()},
+        options: Options(
+          headers: {'Accept': 'text/event-stream'},
+          responseType: ResponseType.stream,
+          // 不限时：切到后台超过时限再回来，计时器会先到点，正在收的回复就断了
+          receiveTimeout: Duration.zero,
+          extra: {'accountEpoch': _accountEpoch},
+        ),
       );
 
-      final stream = response.data.stream as Stream<List<int>>;
       String buffer = '';
-      await for (final chunk in stream) {
-        buffer += utf8.decode(chunk);
+      // 一个字可能被切在前后两段里，要连着解码
+      await for (final text in utf8.decoder.bind(response.data!.stream)) {
+        buffer += text;
         while (buffer.contains('\n\n')) {
           final idx = buffer.indexOf('\n\n');
           final line = buffer.substring(0, idx).trim();
