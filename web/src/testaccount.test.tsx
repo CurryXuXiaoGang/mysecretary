@@ -218,6 +218,23 @@ describe('测试模式的界面', () => {
     expect(testMode.on()).toBe(false);
     expect(gone).toHaveLength(0);
   });
+  it('登录过期时在测试账户发消息，续期没回来就切回：这条消息不会发进自己的账户', async () => {
+    const slow = defer();
+    let expired = true;
+    intercept = (url, method) => {
+      if (url === `${LOGIN}/auth/refresh`) return slow.promise.then((r) => { expired = false; return r; });
+      return expired && url === '/api/chat/messages' && method === 'POST' ? Promise.resolve(json({}, 401)) : undefined;
+    };
+    inTest();
+    await openChat();
+    await type(input(), '明天三点开会');
+    await click(button('发送'));
+    await click(bannerBack());
+    await act(async () => slow.resolve(json({ success: true })));
+    await flush();
+    expect(calls('/api/chat/messages', 'POST').map((c) => subOf(c[1]))).toEqual(['t1']);
+    expect(screen.getByText('我的记录')).toBeTruthy();
+  });
   it('打开没安装的插件（别的 403）：转到它的详情页，仍在测试账户，横条还在', async () => {
     inTest();
     intercept = (url) => {

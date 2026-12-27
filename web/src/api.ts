@@ -78,12 +78,15 @@ export async function deleteAccount(): Promise<boolean> {
 }
 
 export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const asTest = testMode.on();
   let res = await send(path, init);
   if (res.status === 401) {
     if (!(await refresh())) {
       testMode.leave();
       signedOut();
     } else {
+      // 等续期的时候换了账户：不重发，免得记进另一个账户
+      if (testMode.on() !== asTest) throw new ApiError(0, t('errorNetwork'));
       // 续期成功后仍是 401：当成错误显示，不能再跳登录页，否则来回跳
       res = await send(path, init);
     }

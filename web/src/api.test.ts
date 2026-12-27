@@ -91,6 +91,17 @@ describe('api', () => {
     expect(lost).not.toHaveBeenCalled();
     expect(testMode.on()).toBe(testing);
   });
+  it.each([['切回自己的账户', true], ['切到测试账户', false]])('等续期的时候%s：不重发，免得记进另一个账户', async (_, testing) => {
+    if (testing) testMode.enter();
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.startsWith(LOGIN)) return json(401, {});
+      if (testing) testMode.leave(); else testMode.enter();
+      return json(200, {});
+    });
+    await expect(api('/x', 'POST')).rejects.toMatchObject({ status: 0 });
+    expect(urls()).toEqual(['/api/x', `${LOGIN}/auth/refresh`]);
+    expect(signedOut).not.toHaveBeenCalled();
+  });
   it('退出调登录服务；接口失败也算退出', async () => {
     testMode.enter();
     fetchMock.mockRejectedValueOnce(new TypeError('offline'));
