@@ -66,7 +66,8 @@ class _ReviewPageState extends State<ReviewPage> {
     final l = context.l10n;
     return Scaffold(
       appBar: AppBar(title: Text(l.reviewTitle)),
-      body: SafeArea(top: false, child: _body(l)),
+      // 底边不让出来：列表铺到屏幕最底下，手势条那一段留在列表的内边距里
+      body: SafeArea(top: false, bottom: false, child: _body(l)),
     );
   }
 
@@ -90,7 +91,7 @@ class _ReviewPageState extends State<ReviewPage> {
     }
     if (review == null) return const Center(child: CircularProgressIndicator());
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _MonthBar(review: review, onPick: _load),
         const SizedBox(height: 12),

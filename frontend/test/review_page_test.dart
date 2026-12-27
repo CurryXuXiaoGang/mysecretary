@@ -176,6 +176,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('列表铺到屏幕最底下，滚到底时最后一行不被手势条挡住', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    await pumpReview(tester, byMonth, size: const Size(400, 640));
+    expect(tester.getBottomLeft(find.byType(ListView)).dy, 640);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomLeft(find.byType(ListTile).last).dy, lessThanOrEqualTo(640 - 34));
+  });
+
   testWidgets('读屏：每个时段整体念出名字、安排数、打勾数和百分比', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpReview(tester, byMonth);
