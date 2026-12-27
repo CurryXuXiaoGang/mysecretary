@@ -1798,4 +1798,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderSceneRemindNote => '点开，回一句就行';
+
+  @override
+  String get pluginReminderOnThisPhone => '到点在这台手机提醒我';
+
+  @override
+  String get pluginReminderFull => '这台手机上的提醒满了，这个不会响。少设几个别的就行';
 }

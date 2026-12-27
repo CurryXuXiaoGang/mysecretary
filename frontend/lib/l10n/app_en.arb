@@ -795,5 +795,7 @@
   "pluginBuilderPartRemind": "Reminder",
   "pluginBuilderRemindMe": "Remind me",
   "pluginBuilderSceneRemind": "When it reminds you",
-  "pluginBuilderSceneRemindNote": "Open it and just reply"
+  "pluginBuilderSceneRemindNote": "Open it and just reply",
+  "pluginReminderOnThisPhone": "Remind me on this phone",
+  "pluginReminderFull": "This phone's reminders are full, so this one won't ring. Remove some others to make room"
 }

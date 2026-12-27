@@ -1930,4 +1930,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderSceneRemindNote => 'Open it and just reply';
+
+  @override
+  String get pluginReminderOnThisPhone => 'Remind me on this phone';
+
+  @override
+  String get pluginReminderFull =>
+      'This phone\'s reminders are full, so this one won\'t ring. Remove some others to make room';
 }

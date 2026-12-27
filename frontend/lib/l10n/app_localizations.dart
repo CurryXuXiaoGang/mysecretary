@@ -3427,6 +3427,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点开，回一句就行'**
   String get pluginBuilderSceneRemindNote;
+
+  /// No description provided for @pluginReminderOnThisPhone.
+  ///
+  /// In zh, this message translates to:
+  /// **'到点在这台手机提醒我'**
+  String get pluginReminderOnThisPhone;
+
+  /// No description provided for @pluginReminderFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'这台手机上的提醒满了，这个不会响。少设几个别的就行'**
+  String get pluginReminderFull;
 }
 
 class _AppLocalizationsDelegate

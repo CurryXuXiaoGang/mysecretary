@@ -906,5 +906,7 @@
   "pluginBuilderPartRemind": "到点提醒",
   "pluginBuilderRemindMe": "到点提醒我",
   "pluginBuilderSceneRemind": "到点提醒你时",
-  "pluginBuilderSceneRemindNote": "点开，回一句就行"
+  "pluginBuilderSceneRemindNote": "点开，回一句就行",
+  "pluginReminderOnThisPhone": "到点在这台手机提醒我",
+  "pluginReminderFull": "这台手机上的提醒满了，这个不会响。少设几个别的就行"
 }
