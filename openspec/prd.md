@@ -21,7 +21,7 @@
 1. **任务内容的编辑只走聊天（含页面内嵌的聊天框）。** 任务的创建、修改、删除（除下文说明的例外）、拆解都只走聊天；聊天可以在聊天页进行，也可以在日历页和任务详情页底部的内嵌聊天框里进行，三处共用同一段对话（`chat/inline-chat`）。页面上可以直接做的只有两件事：勾选日级任务的完成状态、删除日级任务（删除记入撤销历史，可以用「撤销上一次修改」恢复）（`task/hierarchy`）。代码里 `/tasks` 有查询接口、`PATCH :id/completion` 和 `DELETE :id`（`backend/src/tasks/tasks.controller.ts`）。
 2. **秘书说「办好了」，必须真的改了数据。** 回复里声称办好、这一轮却没有成功调用修改任务的工具时，这条回复不会发给用户，系统让模型纠正一次，仍然不行就如实告诉用户任务没有变化，不会只在嘴上答应（`backend/src/chat/claim-guard.ts`；`chat/llm-tools`、`chat/assistant-behavior`）。
 3. **夜间排期只补还没排的日子，不碰用户已经有的安排；唯一的例外是把过期没完成的任务挪到后面。** 已经有夜间排期任务的日子整天不动，补排时避开用户手动任务占用的时间段，同一目标同一天已有子任务就不再补排，这三条是代码里的硬保护，不靠模型自觉（`backend/src/batch-compute/planned-days.ts`、`manual-task-conflict.ts`；`planning/nightly-batch`）。过期没完成的日级任务由代码原地挪到后面的日子，标题加上原日期，只改日期、钟点和标题，并记一次延期，不调用模型（`backend/src/batch-compute/overdue-reschedule.ts`；`planning/nightly-batch`）。
-4. **所有提醒都在手机本地，不做服务端推送。** 日历同步和任务到点通知都由客户端自己完成；前端依赖里只有本地通知，没有任何推送服务（`notification/task-reminder`、`calendar/sync`）。
+4. **所有提醒都在手机本地，不做服务端推送。** 日历同步、任务到点通知和插件的到点提醒都由客户端自己完成；前端依赖里只有本地通知，没有任何推送服务（`notification/task-reminder`、`notification/plugin-reminder`、`calendar/sync`）。
 5. **用量按点数计费，钱和点数只在服务端确认后变动。** 价格由服务端定，付款以验签通知或服务端查单为准，每个订单只入账一次（`billing/*`）。
 6. **录音不落盘。** 语音输入的音频只经后端转发给识别服务，不保存（`voice/input`）。
 
@@ -38,10 +38,10 @@
 | `deploy` | 后端和 Android 安装包的自动构建发布、`main` 分支保护、流水线凭证存放、部署脚本、AWS 托管要求 | `backend-pipeline`、`android-pipeline`、`branch-protection`、`ci-credentials`、`deploy-scripts`、`aws-hosting` |
 | `feedback` | 在「我的」页提交意见反馈，定时脱敏后同步成 GitHub Issue | `submit`、`issue-sync` |
 | `legal` | 用户协议和隐私政策的查阅、版本化，协议升版后要求重新确认 | `consent` |
-| `notification` | Android 和 iOS 上任务开始时由 App 本地弹通知 | `task-reminder` |
+| `notification` | Android 和 iOS 上由 App 本地弹通知：任务开始时；自建插件设的时间到了，点开回一句就行 | `task-reminder`；`plugin-reminder` 在变更 `add-plugin-reminders` 里 |
 | `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查 | `error-triage`、`health-check` |
 | `planning` | 每晚为活跃用户补排近期还没排的日子；对有方案的目标按方案周排对应阶段的练习；三条硬检查：已有排期的日子不动、避开手动任务时间段、同一目标同一天不重复；把过期没完成的日级任务挪到后面并标出原日期 | `nightly-batch` |
-| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块；用户自建插件（白名单用户可建，只供本人使用，`add-plugin-recipes`；先选用途、只问相关的几步，AI 写的可以先试写一次，`redesign-plugin-builder`；记过的数字和打卡自动画成图，插件页和聊天卡片里都有，`add-record-charts`）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；自建插件规格见变更 `add-plugin-recipes/specs/`，新建流程和之后的改动见 `redesign-plugin-builder/specs/`，趋势图见 `add-record-charts/specs/`；测试账户的插件可见性和飞书笔记前缀见 `test-account`（在 `openspec/specs/plugin/`） |
+| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块；用户自建插件（白名单用户可建，只供本人使用，`add-plugin-recipes`；先选用途、只问相关的几步，AI 写的可以先试写一次，`redesign-plugin-builder`；记过的数字和打卡自动画成图，插件页和聊天卡片里都有，`add-record-charts`；能设到点提醒，`add-plugin-reminders`）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；自建插件规格见变更 `add-plugin-recipes/specs/`，新建流程和之后的改动见 `redesign-plugin-builder/specs/`，趋势图见 `add-record-charts/specs/`，到点提醒见 `add-plugin-reminders/specs/`；测试账户的插件可见性和飞书笔记前缀见 `test-account`（在 `openspec/specs/plugin/`） |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除 | `hierarchy` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块，点备注旁的按钮和关于页的联系邮箱，一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`、`test-account-mode`、`test-account-reset` |
@@ -73,6 +73,7 @@
 | 插件 | 有 | 代码相同 | 能用：列表、详情和装卸、账号连接、插件页、聊天卡片和每日卡片；新建和修改自建插件只能在手机上 |
 | 同步系统日历 | 有 | 有（iOS 用 EventKit，需要用户授予完整访问，`calendar/sync`） | 无 |
 | 任务到点通知 | 有 | 有（`notification/task-reminder`） | 无 |
+| 插件到点提醒 | 有 | 有（`notification/plugin-reminder`，变更 `add-plugin-reminders`） | 不响；插件页和详情上写着几点提醒，问过的话在聊天记录里看得到 |
 | 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） | 无 |
 | 苹果内购 | 无 | 后端 `POST /billing/iap/verify` 和前端调用封装还在，前端没有引入内购组件，实际用不了 | 无 |
 

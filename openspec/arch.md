@@ -46,7 +46,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款；Apple IAP 验证 | `/billing` | - |
-| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
+| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
 | `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `session` |
@@ -60,8 +60,8 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 目录 | 职责 |
 |---|---|
 | `pages/` | 页面，按功能分目录（登录、引导、聊天、日历、设置、充值、反馈、协议、关于）；页面清单见 [design.md](design.md) |
-| `providers/` | Riverpod 状态：登录态、聊天、日历、充值、语言、协议版本、任务提醒 |
-| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知调度（`task_reminder/`）、语音（`voice/`）、支付宝调起 |
+| `providers/` | Riverpod 状态：登录态、聊天、日历、充值、语言、协议版本、插件、任务提醒和插件提醒 |
+| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知和插件提醒的调度（`task_reminder/`）、语音（`voice/`）、支付宝调起 |
 | `models/` | 数据模型 |
 | `theme/` | 唯一的主题和令牌文件 `app_theme.dart` |
 | `l10n/` | 中英文 ARB 和生成代码 |
@@ -95,6 +95,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 决策 | 事实 | 理由（原文，出处） |
 |---|---|---|
 | 提醒和日历同步都在客户端，不做服务端推送 | 前端只依赖本地通知；`notification/task-reminder` | 「服务端推送（FCM、厂商通道）：能解决「过期通知」，但与「不做任何推送」的产品立场冲突，国内手机也没有统一通道，还要后端存设备令牌。」（`changes/archive/2026-12-16-add-task-notifications/design.md`） |
+| 插件提醒交给手机系统每天、每周重复，每次取回插件列表就全部重设一遍 | `frontend/lib/services/task_reminder/task_reminder_scheduler.dart` 的 `syncPlugins`；和任务通知靠通知带的内容（`plugin:<编号>`）分清，各清各的 | 「7 天没打开 App 就不响了，而提醒正是给想不起来打开的人用的。」「Android 上 App 被强行停止时（一些手机的省电会这么做），系统会清掉它的全部闹钟，而通知库的记录还写着"排好了"。」（变更 `add-plugin-reminders` 的 design 第 2 条） |
 | 网页由现有后端容器提供，不单独走 S3 和 CloudFront | `backend/src/web-static.ts`、`backend/Dockerfile`；变更 `add-web-app-core` 的 design D2：「放弃 S3 + CloudFront：要改 DNS 和证书，登录限流依赖的「只有 ALB 一跳」也得改。」 |
 | 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |
 | 点数扣减用一条带条件的 UPDATE | `billing/credit.service.ts` | "This eliminates the need for SELECT-then-UPDATE and is safe under concurrent requests because PostgreSQL row-level locking serializes competing updates to the same row."（`changes/archive/2026-09-12-charging-by-token/design.md` D2） |
@@ -107,7 +108,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 「数据只留一天」做成整号清空，不做逐行过期 | `test-account/test-account.service.ts` 的 `reset`；`user/test-account-reset` | 「逐行按时间删，会让月、周计划比日任务先消失（它们更早创建），留下残缺的数据。」（`changes/archive/2026-12-23-add-test-account/design.md` D4） |
 | 清空时保留测试账户的飞书连接和笔记表位置 | 清空的表清单是 `PERSONAL_TABLES` 减去 `plugin_connections` 和 `plugin_feishu_notes_targets`；`user/test-account-reset` | 「每天要重新走一遍飞书授权，重连后因为表位置没了又会在作者的飞书里新建一张笔记表，旧表留在原地，每天多一张孤儿表。」（`changes/archive/2026-12-23-add-test-account/design.md` D5） |
 | 网页发起的第三方授权靠一次性 `state` 的 `w.` 前缀认出来，回调 302 回站内的相对路径（插件编号取自数据库）；不为此加数据库列 | `plugins/plugin-connection.service.ts` 的 `WEB_STATE_PREFIX`、`plugins/plugin-oauth.controller.ts`；`plugin/account-link` | 「放弃给 `plugin_oauth_states` 加一列：要迁移，而且这一行用一次就删，链接失效或重复打开时查不到行，不知道该回哪里。」（变更 `add-web-app-plugins` 的 design D1） |
-| 测试模式用内存里的一个开关关掉系统日历同步和本地通知 | `frontend/lib/services/test_mode.dart`；`calendar_provider.dart`、`task_reminder_provider.dart` 里的三个出口；`user/test-account-mode` | 「三个出口是最小面：不改 `CalendarService` 和 `TaskReminderScheduler` 本身，也就不会影响它们的测试。」（`changes/archive/2026-12-23-add-test-account/design.md` D9） |
+| 测试模式用内存里的一个开关关掉系统日历同步和本地通知 | `frontend/lib/services/test_mode.dart`；`calendar_provider.dart`、`task_reminder_provider.dart` 里的三个出口，插件提醒在 `plugins_provider.dart` 和设提醒的界面里；`user/test-account-mode` | 「三个出口是最小面：不改 `CalendarService` 和 `TaskReminderScheduler` 本身，也就不会影响它们的测试。」（`changes/archive/2026-12-23-add-test-account/design.md` D9） |
 | 测试账户能看到的插件、能不能新建自建插件，都按主人名单派生，不手填测试账户编号 | `plugins/plugin-registry.ts` 的 `availableTo(audience, isTestAccount)`、`plugins/recipes/user-plugins.service.ts` 的 `canCreate`；`plugin/test-account`、`plugin/builder`「谁能新建」 | 「编号要先建出账户才知道，要改线上配置、重启，一个环节出错就看不到插件；重建账户后编号还会变。」（`changes/archive/2026-12-23-add-test-account/design.md` D11） |
 
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
