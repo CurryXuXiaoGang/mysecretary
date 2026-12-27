@@ -45,6 +45,18 @@ class ChatMessage {
         isPluginDailyCard: false, // 仅客户端本地，从服务端读取的消息不会有这个字段
       );
 
+  /// 秘书到点问的那句。没回之前由提问页画在最下面，回的时候先补进聊天里
+  factory ChatMessage.asked(String question) => ChatMessage(
+        id: 'asked_${DateTime.now().millisecondsSinceEpoch}',
+        userId: '',
+        role: 2,
+        content: question,
+        inputType: 1,
+        isProactiveGreeting: false,
+        countedInQuota: false,
+        createdAt: DateTime.now(),
+      );
+
   bool get isUser => role == 1;
   bool get isAssistant => role == 2;
 
