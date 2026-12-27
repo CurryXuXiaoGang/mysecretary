@@ -12,6 +12,7 @@ import '../models/user.dart';
 import '../models/credit_balance.dart';
 import '../models/credit_package.dart';
 import '../models/alipay_order.dart';
+import '../models/monthly_review.dart';
 import '../models/order_record.dart';
 import 'api_error.dart';
 import 'billing_api.dart';
@@ -313,6 +314,14 @@ class ApiService implements BillingApi {
     final data = resp.data as Map<String, dynamic>;
     final marks = data['marks'] as Map<String, dynamic>;
     return marks.map((k, v) => MapEntry(k, v as int));
+  }
+
+  /// 一个月的复盘；不给月份就是当月，按服务端记的用户时区算
+  Future<MonthlyReview> getMonthlyReview([DateTime? month]) async {
+    final resp = await _dio.get('/tasks/review', queryParameters: {
+      if (month != null) 'month': '${month.year}-${month.month.toString().padLeft(2, '0')}',
+    });
+    return MonthlyReview.fromJson(resp.data as Map<String, dynamic>);
   }
 
   Future<Map<String, dynamic>> getTaskDetail(String taskId) async {
