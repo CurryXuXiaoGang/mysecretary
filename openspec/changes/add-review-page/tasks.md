@@ -7,7 +7,7 @@
 ## 2. App（每项先写失败的测试）
 
 - [x] 2.1 新增数据模型和 `ApiService` 的请求方法。验证：解析测试覆盖有数据、空月份、百分比为空、不认识的时段被跳过。
-- [ ] 2.2 新增 `frontend/lib/pages/review/review_page.dart`、`/review` 路由和中英文文案。验证：组件测试覆盖规格「App 的复盘页」的每个场景，以及连着翻月时只显示最后一次的结果、英文界面没有汉字、大字号下不溢出；在模拟器上对照 `mockups/review-page.html` 核对编号 1 到 6，浅色深色各看一遍。
+- [x] 2.2 新增 `frontend/lib/pages/review/review_page.dart`、`/review` 路由和中英文文案。验证：组件测试覆盖规格「App 的复盘页」的每个场景，以及连着翻月时只显示最后一次的结果、英文界面没有汉字、大字号下不溢出；在模拟器上对照 `mockups/review-page.html` 核对编号 1 到 6，浅色深色各看一遍。
 - [x] 2.3 「我的」页加「日程」分组和「复盘」一行。验证：组件测试点击后进入 `/review`；对照 design.md [F1] 核对编号 1。
 
 ## 3. 文档
@@ -16,5 +16,5 @@
 
 ## 4. 收尾
 
-- [ ] 4.1 整体检查。验证：后端全部测试、`tsc --noEmit -p tsconfig.build.json` 和 lint 通过；前端 `flutter test` 通过，`dart analyze lib test` 没有新增提示；前后端测试不同时跑。
+- [x] 4.1 整体检查。验证：后端全部测试、`tsc --noEmit -p tsconfig.build.json` 和 lint 通过；前端 `flutter test` 通过，`dart analyze lib test` 没有新增提示；前后端测试不同时跑。
 - [ ] 4.2 上线后在手机上确认。验证：更新 App，从「我的」页进入复盘，12 月的数字和日历对得上；点开一条延期的任务打勾再返回，打勾数加 1。
