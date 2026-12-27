@@ -88,13 +88,14 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
       res = await send(path, init);
     }
   }
-  // 已经不在名单里：退回自己的账户，原请求不重发
-  if (res.status === 403 && testMode.on()) {
+  if (res.ok) return res;
+  const error = await toError(res);
+  // 已经不在名单里：退回自己的账户，原请求不重发。别的 403（例如插件没安装）不动账户
+  if (error.code === 'test_account_forbidden' && testMode.on()) {
     testMode.leave();
     testSessionLost();
   }
-  if (!res.ok) throw await toError(res);
-  return res;
+  throw error;
 }
 
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {

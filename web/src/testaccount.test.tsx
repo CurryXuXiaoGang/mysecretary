@@ -211,12 +211,28 @@ describe('测试模式的界面', () => {
   });
   it('被移出名单后操作（403）：回到自己的账户，不去登录页', async () => {
     inTest();
-    intercept = (url, _, sub) => (url === '/api/billing/quota' && sub() === 't1' ? Promise.resolve(json({}, 403)) : undefined);
+    intercept = (url, _, sub) => (url === '/api/billing/quota' && sub() === 't1' ? Promise.resolve(json({ code: 'test_account_forbidden' }, 403)) : undefined);
     await open('/settings');
     await flush();
     expect(banner()).toBeNull();
     expect(testMode.on()).toBe(false);
     expect(gone).toHaveLength(0);
+  });
+  it('打开没安装的插件（别的 403）：转到它的详情页，仍在测试账户，横条还在', async () => {
+    inTest();
+    intercept = (url) => {
+      if (url === '/api/plugins/ai-news/page') return Promise.resolve(json({ message: '请先安装这个插件' }, 403));
+      if (url !== '/api/plugins/ai-news') return undefined;
+      return Promise.resolve(json({
+        id: 'ai-news', name: '每日AI新闻', intro: '', icon: { glyph: '智', color: '#3B82F6' }, needsAccount: false, hasDailyCard: true, installed: false,
+        serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false, description: '', dataLocation: '', willDo: [], cannotDo: [],
+      }));
+    };
+    await open('/plugin/ai-news');
+    expect(path()).toBe('/plugins/ai-news');
+    expect(button('安装')).toBeTruthy();
+    expect(banner()).toBeTruthy();
+    expect(testMode.on()).toBe(true);
   });
 });
 
