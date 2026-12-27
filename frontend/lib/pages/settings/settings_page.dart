@@ -174,6 +174,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                   _buildQuotaCard(context),
                   const SizedBox(height: 12),
 
+                  _buildSection(context, l.settingsSectionPlan, [
+                    _buildNavTile(icon: Icons.bar_chart_rounded,
+                        title: l.reviewTitle, subtitle: l.settingsReviewHint,
+                        onTap: () => context.push('/review')),
+                  ]),
+                  const SizedBox(height: 12),
+
                   _buildSection(context, l.settingsSectionAssistant, [
                     _buildAvatarTile(context,
                       title: l.settingsAssistantAvatar,

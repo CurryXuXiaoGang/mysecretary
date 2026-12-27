@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
@@ -7,6 +7,8 @@ import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
 import { IsBoolean } from 'class-validator';
 import { t } from '../i18n/messages';
+
+const MONTH_PATTERN = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 
 class SetCompletionDto {
   @IsBoolean()
@@ -43,6 +45,18 @@ export class TasksController {
   async getCalendarMarks(@CurrentUser() user: User, @Query('month') month: string) {
     const marks = await this.tasksService.getCalendarMarks(user.id, month);
     return { month, marks };
+  }
+
+  // 要写在 :id 前面，不然 review 会被当成任务编号
+  @Get('review')
+  @ApiOperation({ summary: '按月复盘：安排和打勾的数量、各时段的打勾情况、延期最多的任务' })
+  @ApiQuery({ name: 'month', example: '2026-12', required: false })
+  async getReview(@CurrentUser() user: User, @Query('month') month?: string) {
+    const today = todayCN(user.timezone);
+    if (month !== undefined && !(typeof month === 'string' && MONTH_PATTERN.test(month))) {
+      throw new BadRequestException(t('task.badMonth'));
+    }
+    return this.tasksService.getMonthlyReview(user.id, month ?? today.slice(0, 7), today);
   }
 
   @Get('hierarchy')

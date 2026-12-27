@@ -32,6 +32,7 @@ import 'pages/plugins/plugin_page.dart';
 import 'pages/plugins/plugin_list_page.dart';
 import 'pages/plugins/plugin_detail_page.dart';
 import 'pages/plugins/plugin_builder_page.dart';
+import 'pages/review/review_page.dart';
 import 'pages/settings/plugins_manage_page.dart';
 import 'widgets/main_scaffold.dart';
 import 'theme/app_theme.dart';
@@ -180,6 +181,10 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         GoRoute(
           path: '/task/:id',
           builder: (ctx, state) => TaskDetailPage(taskId: state.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/review',
+          builder: (ctx, state) => const ReviewPage(),
         ),
         GoRoute(
           path: '/about',
