@@ -150,7 +150,7 @@ flutter build apk --release --dart-define=API_BASE_URL=https://你的域名/api
 | `deploy/deploy.sh ops` | 部署或更新可选的错误分诊（要先发布应用）。改了 `cfn/ops.yaml` 或 `deploy/lambda/` 后也用它，这些不经 CI |
 | `deploy/status.sh` | 查看状态 |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库执行 SQL，结果打印到本机 |
-| `deploy/teardown.sh` | 只销毁秘书自己的资源（不动共用栈和数据库）；要手动输入项目名确认（见 `deploy/README.md`） |
+| `deploy/teardown.sh` | 只销毁秘书自己的资源（不动共用栈和数据库）；要先关掉 `mysecretary-site` 的终止保护，并手动输入项目名确认（见 `deploy/README.md`） |
 | `deploy/tests/run.sh` | 发版前跑一遍部署脚本的离线测试，不碰真实 AWS |
 
 退款、支付宝对账、告警、SES 发信细节、常见问题见 [`deploy/README.md`](../deploy/README.md)。

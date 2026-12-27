@@ -63,6 +63,7 @@ main() {
     "ParameterKey=AlbSecurityGroupId,ParameterValue=${alb_sg}" \
     "ParameterKey=DbSecurityGroupId,ParameterValue=${db_sg}"
 
+  ensure_termination_protection "$SITE_STACK"
   ensure_dns_record "$zone_id" "$alb_dns" "$alb_zone"
   log "栈 ${SITE_STACK}：$(stack_status "$SITE_STACK")，地址 https://${DOMAIN_NAME}"
 }
