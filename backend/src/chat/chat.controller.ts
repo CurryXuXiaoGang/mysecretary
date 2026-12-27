@@ -29,7 +29,7 @@ class SendMessageDto {
   // 1=文字, 2=语音转文字
   inputType?: number;
 
-  // 用户此刻正在看的日期或任务；聊天页发的消息没有这个字段
+  // 用户此刻正在看的日期或任务，或者正在回答哪个插件到点的提问；聊天页发的消息没有这个字段
   @IsOptional()
   @ValidateNested()
   @Type(() => ChatContextDto)

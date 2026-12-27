@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
 import 'plugins_provider.dart';
@@ -30,6 +31,8 @@ class PluginReminderNotifier extends StateNotifier<PluginReminderStatus?> {
     state = null;
     try {
       await _scheduler.askNotification();
+    } catch (e) {
+      debugPrint('申请通知权限出错：$e'); // 没问成就当没允许，下面重新查一遍，照实说
     } finally {
       _asking = false;
     }

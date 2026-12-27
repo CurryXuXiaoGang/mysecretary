@@ -56,7 +56,7 @@ export class PluginsController {
 
   // ⚠️ 和 daily-cards 一样必须写在 @Get(':id') 之前，否则 /builder 会被当成插件编号
   @Get('builder')
-  @ApiOperation({ summary: '新建插件表单要的东西：能不能建、四类用途和例子、颜色、上限' })
+  @ApiOperation({ summary: '新建插件表单要的东西：能不能建、各类用途和例子、颜色、上限' })
   getBuilder(@CurrentUser() user: User): BuilderInfoDto {
     return {
       canCreate: this.userPlugins.canCreate(user),

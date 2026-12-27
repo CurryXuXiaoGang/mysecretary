@@ -41,11 +41,13 @@ export function lastAsked({ days, times }: Pick<PluginReminder, 'days' | 'times'
   // sv-SE 的写法正好是 2026-12-27 21:03
   const [today, clock] = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone, dateStyle: 'short', timeStyle: 'short' })
     .format(new Date(now.getTime() + CLOCK_SLACK_MS)).split(' ');
-  for (let back = 0; ; back++) {
+  // 最多往回 7 天：只在今天响、今天的还没到时，上一次正好是 7 天前
+  for (let back = 0; back <= 7; back++) {
     const day = subDays(today, back);
     const weekday = new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
     // 时间从小到大排好了；HH:MM 可以直接比大小
     const time = days.includes(weekday) ? times.filter(x => back > 0 || x <= clock).pop() : undefined;
     if (time) return { day, time };
   }
+  throw new Error('提醒没有选哪几天或者几点');
 }

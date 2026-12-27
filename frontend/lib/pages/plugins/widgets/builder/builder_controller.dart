@@ -137,9 +137,13 @@ class BuilderController extends ChangeNotifier {
 
   Future<void> _loadScenes() async {
     final ticket = _ticket;
-    // "每天要不要看一眼"画的是打开之后的样子；那一步取不到就不画，不影响往下走
+    // "每天要不要看一眼"画的是打开之后的样子；那一步取不到就不画，不影响往下走。提醒不画在这里，没填完的也不带
     final glance = _step == BuilderStep.logDaily;
-    final json = _packageOf(glance ? (draft.copy()..daily = RecipeDailySource.recordsSummary) : draft);
+    final json = _packageOf(glance
+        ? (draft.copy()
+          ..daily = RecipeDailySource.recordsSummary
+          ..remindOn = false)
+        : draft);
     List<RecipeScene>? scenes;
     Object? error;
     try {

@@ -96,7 +96,11 @@ class MoreRemind extends StatelessWidget {
         spacing: 12,
         children: [
           RemindSwitch(controller, label: context.l10n.pluginBuilderRemindMe),
-          if (controller.draft.remindOn) ...[RemindWhen(controller), RemindTextInput(controller)],
+          if (controller.draft.remindOn) ...[
+            RemindWhen(controller),
+            RemindTextInput(controller),
+            StepNote(context.l10n.pluginBuilderRemindCaution),
+          ],
         ],
       );
 }

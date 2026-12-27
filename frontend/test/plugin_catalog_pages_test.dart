@@ -616,7 +616,7 @@ void main() {
       expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isFalse);
     });
 
-    testWidgets('状态还没查出来：开关点不了，这台手机关过的不先显示成开', (tester) async {
+    testWidgets('状态还没查出来：开关点不了；查出来以后按这台手机关过的显示', (tester) async {
       final list = [remindingPlugin('ai-news')];
       final scheduler = makeScheduler(platform, permissions: permissions);
       await scheduler.syncPlugins(list);

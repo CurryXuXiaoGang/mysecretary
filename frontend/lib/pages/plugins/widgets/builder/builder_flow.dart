@@ -89,7 +89,7 @@ enum BuilderProblem {
   prompt,
   pool,
   pageText,
-  /// 秘书会做的事、每天一张、点开看到的内容一样都没有
+  /// 秘书会做的事、每天一张、点开看到的内容、到点提醒，一样都没有
   nothing,
   tooLong,
   duplicate,
@@ -389,7 +389,7 @@ void toggleRemindDay(RecipeDraft d, int day) => d.remindDays =
 enum _Slot { glyph, intro, say, ask, remind }
 
 /// 替用户配好图标上的字、简介、"自己定"的两句话和到点问的那句，随填的内容变；用户自己改过（包括清空）的那一处以后不再动。
-/// 每个例子一份，example 是例子原来的草稿：例子特意写好的图标字和简介，名字和第一项没改时留着；说法和问话一直留着
+/// 每个例子一份，example 是例子原来的草稿：例子特意写好的图标字和简介，名字和第一项没改时留着；说法和问话也留着；正好和按第一项写的一样的（中文"体重"的问话）跟着第一项变
 class AutoFill {
   AutoFill(this.purpose, String language, RecipeDraft example)
       : _zh = language == 'zh',

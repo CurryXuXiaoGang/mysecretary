@@ -65,6 +65,14 @@ describe('lastAsked：最近一次该响是哪天几点', () => {
     expect(lastAsked(remind(['00:00'], EVERY_DAY), at('2026-12-27T23:58'), CN)).toEqual({ day: '2026-12-28', time: '00:00' });
   });
 
+  it('只在星期天响、今天的还没到：是上个星期天', () => {
+    expect(lastAsked(remind(['21:00'], [7]), at('2026-12-27T20:00'), CN)).toEqual({ day: '2026-12-20', time: '21:00' });
+  });
+
+  it('没选哪几天的：报错，不会一直找下去', () => {
+    expect(() => lastAsked(remind(['21:00'], []), at('2026-12-27T20:00'), CN)).toThrow();
+  });
+
   it('跨年、按用户自己的时区', () => {
     expect(lastAsked(remind(['23:00'], EVERY_DAY), at('2027-01-01T08:00'), CN)).toEqual({ day: '2026-12-31', time: '23:00' });
     // 同一个时刻，纽约还是 12 月 31 日 19:00

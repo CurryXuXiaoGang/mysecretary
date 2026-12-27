@@ -103,6 +103,12 @@ describe.skipIf(!ds)('回答插件的提问', () => {
     expect(await at('2026-12-27T16:10:00Z')).toEqual(['2026-12-27', '23:30', '2026-12-28']); // 上海次日 0:10
   });
 
+  it('零点响的、手机的钟快几分钟：算出来是明天，按今天算，因为明天还不能记', async () => {
+    const id = await insertRecipe(ds!, userA, { ...WEIGHT, remind: { ...WEIGHT.remind!, times: ['00:00'] } }, { install: true });
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-27T15:58:00Z') }); // 上海 23:58
+    expect(await bridge.questionOf(userOf(userA), id)).toMatchObject({ day: '2026-12-27', time: '00:00', today: '2026-12-27' });
+  });
+
   it('Scenario 用提醒写周报：给的是"让 AI 写"那个工具，不是记一条的', async () => {
     const report: RecipePackage = {
       ...NO_REMIND, name: '周报助手', record: undefined, page: undefined,

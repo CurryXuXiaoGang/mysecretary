@@ -13,7 +13,8 @@ abstract class ReminderPlatform {
     required String taskId,
     required bool exact,
   });
-  /// 从 [first] 起一直重复：每天这个时间，[weekly] 时是每周这一天的这个时间。[timezone] 是手机所在的时区名
+  /// 每天这个时间响，[weekly] 时是每周这一天的这个时间。系统只取 [first] 的几点几分和星期几，所以 first 要给最近一次该响的时刻，
+  /// 不能用来推迟到以后某天才开始。[timezone] 是手机所在的时区名
   Future<void> repeat({
     required int id,
     required String title,

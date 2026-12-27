@@ -109,7 +109,7 @@ export class RecipeTryDto {
   language?: 'zh' | 'en';
 }
 
-/** GET /plugins/builder：能不能建、四类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */
+/** GET /plugins/builder：能不能建、各类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */
 export interface BuilderInfoDto {
   canCreate: boolean;
   purposes: RecipePurpose[];

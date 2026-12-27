@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin.dart';
@@ -588,6 +589,35 @@ void main() {
       expect(find.text('17:30'), findsNWidgets(2));
     });
 
+    testWidgets('提醒没填完就退回上一步：每天看一眼的样子照样画，不带没填完的提醒', (tester) async {
+      final http = await open(tester);
+      await turn(tester);
+      await type(tester, '到时候说', '');
+      expect(find.text('还差：写一句到时候说什么'), findsOneWidget);
+      await tapText(tester, '上一步');
+      expect(find.text('每天要不要看一眼？'), findsOneWidget);
+      expect(sent(http), isNull);
+    });
+
+    testWidgets('申请权限时出错：当没允许，写明到点不会响', (tester) async {
+      permissions
+        ..access = NotificationAccess.denied
+        ..popup = Completer();
+      await open(tester);
+      await turn(tester);
+      permissions.popup!.completeError(PlatformException(code: 'PermissionHandler.PermissionManager'));
+      await tester.pumpAndSettle();
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+    });
+
+    testWidgets('下班三问自己带着提醒：走到这一步不申请权限，只写明到点不会响', (tester) async {
+      permissions.access = NotificationAccess.denied;
+      await open(tester, example: '下班三问');
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(permissions.requestCalls, 0);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+    });
+
     testWidgets('加时间、去掉时间：按先后排，一样的不重复，最多 6 个；一个都没有时还差一个时间', (tester) async {
       await open(tester);
       await turn(tester);
@@ -1086,6 +1116,16 @@ void main() {
       expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
       await tapText(tester, '下一步');
       expect(enabled(tester, '保存'), isTrue);
+    });
+
+    testWidgets('测试账户里：走到选时间那一步不申请权限，写明不发通知', (tester) async {
+      TestMode.active = true;
+      addTearDown(() => TestMode.active = false);
+      permissions.access = NotificationAccess.denied;
+      await open(tester);
+      await tapText(tester, '下一步');
+      expect(find.text('测试账户不发通知'), findsOneWidget);
+      expect(permissions.requestCalls, 0);
     });
   });
 
@@ -1597,8 +1637,10 @@ void main() {
       await tapText(tester, '更多设置');
       final remind = find.widgetWithText(Card, '到点提醒我');
       await tester.ensureVisible(remind);
+      expect(find.text('有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药'), findsNothing);
       await tester.tap(find.descendant(of: remind, matching: find.byType(Switch)));
       await tester.pumpAndSettle();
+      expect(find.text('有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药'), findsOneWidget);
       expect(find.text('还差：写一句到时候说什么'), findsOneWidget);
       await tapText(tester, '自己选');
       for (final day in ['一', '二', '三', '四', '六', '日']) {
