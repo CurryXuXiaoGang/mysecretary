@@ -66,6 +66,16 @@ test_unfinished_migration_blocks_teardown() {
   assert_no_mutation "切换没做完时"
 }
 
+test_protected_site_stack_blocks_teardown_before_anything_is_deleted() {
+  stub_teardown_environment
+  printf '{"Stacks":[{"StackStatus":"UPDATE_COMPLETE","EnableTerminationProtection":true,"Outputs":[]}]}\n' \
+    >"$STUB_DIR/stacks/mysecretary-site.json"
+  run_teardown $'mysecretary\n'
+  assert_rc_nonzero "开着终止保护时退出"
+  assert_out_contains "说明怎么关" "--no-enable-termination-protection"
+  assert_no_mutation "开着终止保护时"
+}
+
 test_missing_stacks_and_record_are_skipped() {
   stub_teardown_environment
   mkdir "$STUB_DIR/gone" && mv "$STUB_DIR"/stacks/mysecretary-{ops,app,site}.json "$STUB_DIR/gone/"

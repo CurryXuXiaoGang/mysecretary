@@ -286,7 +286,13 @@ deploy/admin-run-sql.sh /tmp/feedback-retry.sql
 deploy/teardown.sh
 ```
 
-只删秘书自己的东西：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。依次删运维栈（部署过的话）、应用栈、拆库任务栈、秘书的栈（镜像仓库和里面的镜像、任务安全组、目标组、应用库密钥、证书、监听器规则）、秘书域名的解析记录、应用配置和 GitHub 令牌两个密钥、沙盒收件人身份。共用栈、数据库里的数据、域名 `curryxu.com` 和 Issue 仓库里已有的 Issue 都不动，别的站照常。`ai-daily` 借用任务安全组，删之前自己确认它不再用。
+`mysecretary-site` 开着终止保护（`infra.sh` 部署后会保证开着），脚本发现开着就直接退出、什么都不删。确实要拆，先关掉：
+
+```bash
+aws cloudformation update-termination-protection --region ap-southeast-1 --stack-name mysecretary-site --no-enable-termination-protection
+```
+
+然后运行脚本，它只删秘书自己的东西：必须手动输入项目名 `mysecretary` 确认，输错什么都不会删。依次删运维栈（部署过的话）、应用栈、拆库任务栈、秘书的栈（镜像仓库和里面的镜像、任务安全组、目标组、应用库密钥、证书、监听器规则）、秘书域名的解析记录、应用配置和 GitHub 令牌两个密钥、沙盒收件人身份。共用栈、数据库里的数据、域名 `curryxu.com` 和 Issue 仓库里已有的 Issue 都不动，别的站照常。`ai-daily` 借用任务安全组，删之前自己确认它不再用。
 
 ## 共用资源归谁
 

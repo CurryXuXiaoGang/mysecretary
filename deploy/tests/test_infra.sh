@@ -270,6 +270,45 @@ test_unexecuted_new_stack_is_created_again_without_waiting() {
   assert_not_called "不删栈" 'delete-stack'
 }
 
+# 终止保护：--query 用真的 jmespath 查样例栈
+site_stack() { # True|False
+  printf '{"Stacks":[{"StackStatus":"UPDATE_COMPLETE","EnableTerminationProtection":%s,"Outputs":[]}]}\n' "$1" \
+    >"$STUB_DIR/stacks/mysecretary-site.json"
+}
+
+test_protection_is_enabled_after_deploy() {
+  stub_infra_environment
+  site_stack false
+  run "$DEPLOY_DIR/infra.sh"
+  assert_rc "成功" 0
+  assert_called "开终止保护" 'update-termination-protection --stack-name mysecretary-site --enable-termination-protection'
+  assert_before "栈部署完再开" 'execute-change-set' 'update-termination-protection'
+}
+
+test_already_protected_stack_is_left_alone() {
+  stub_infra_environment
+  site_stack true
+  stub cloudformation_execute-change-set <<'EOF'
+:
+EOF
+  run "$DEPLOY_DIR/infra.sh"
+  assert_rc "成功" 0
+  assert_not_called "已经开着就不再开" 'update-termination-protection'
+}
+
+test_failing_to_enable_protection_only_warns() {
+  stub_infra_environment
+  site_stack false
+  stub cloudformation_update-termination-protection <<'EOF'
+echo "AccessDenied" >&2
+exit 254
+EOF
+  run "$DEPLOY_DIR/infra.sh"
+  assert_rc "部署仍算成功" 0
+  assert_out_contains "告警" "没能开启"
+  assert_called "解析记录照样维护" 'change-resource-record-sets'
+}
+
 # 最终模板不带保留策略（删秘书的栈要能删干净）；阶段模板和最终模板只差设计里写的那几步
 test_templates_of_each_stage_match() {
   local dir="$DEPLOY_DIR/cfn/migration"
