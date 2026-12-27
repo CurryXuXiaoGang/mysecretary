@@ -28,7 +28,8 @@ class PhoneReminder extends ConsumerWidget {
           title: Text(l.pluginReminderOnThisPhone, style: AppText.body.copyWith(color: c.textPrimary)),
           subtitle: Text(plugin.reminder!.schedule, style: AppText.caption.copyWith(color: c.textSecondary)),
           value: !off,
-          onChanged: TestMode.active
+          // 还没查出来（status 是 null）时不能点：不然这台手机关着的，点了会按错的状态去改
+          onChanged: TestMode.active || status == null
               ? null
               : (v) => ref.read(pluginReminderProvider.notifier).setOn(plugin.id, v),
         ),

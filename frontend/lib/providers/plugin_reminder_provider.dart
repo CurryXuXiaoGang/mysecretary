@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
+import 'plugins_provider.dart';
 import 'task_reminder_provider.dart';
 
 /// 插件提醒在这台手机上能不能响：有没有通知权限、关掉了哪几个、哪几个排不下。
@@ -48,6 +49,11 @@ class PluginReminderNotifier extends StateNotifier<PluginReminderStatus?> {
   }
 }
 
-final pluginReminderProvider = StateNotifierProvider.autoDispose<PluginReminderNotifier, PluginReminderStatus?>(
-  (ref) => PluginReminderNotifier(ref.watch(taskReminderSchedulerProvider)),
-);
+final pluginReminderProvider = StateNotifierProvider.autoDispose<PluginReminderNotifier, PluginReminderStatus?>((ref) {
+  final notifier = PluginReminderNotifier(ref.watch(taskReminderSchedulerProvider));
+  // 插件列表变了（从后台回来、改了提醒又返回），哪几个排得下也跟着变。先后：pluginsProvider 在 _fetchList 里
+  // 先更新 state（这里的监听同步触发），紧接着同一个同步段里才 syncPlugins(新列表)；refresh 的 _fit 在 await 之后
+  // 才读 _plugins，所以读到的一定是新列表。这个顺序靠的是 _fetchList 的写法，改那里时要保持
+  ref.listen(pluginsProvider.select((s) => s.plugins), (_, __) => notifier.refresh()); // ignore: discarded_futures
+  return notifier;
+});

@@ -496,6 +496,14 @@ void main() {
     });
     tearDown(() => TestMode.active = false);
 
+    Map<String, dynamic> detailOf(PluginSummary plugin) {
+      final r = plugin.reminder;
+      return {
+        ...makeDetailJson(installed: plugin.installed, mine: true),
+        'reminder': r == null ? null : {'times': r.times, 'days': r.days, 'text': r.text, 'schedule': r.schedule},
+      };
+    }
+
     /// 打开体重插件的详情页；[plugins] 是取回来的列表，手机上已经按它排好
     Future<void> open(WidgetTester tester, {List<PluginSummary>? plugins, ThemeData? theme}) async {
       final list = plugins ?? [remindingPlugin('ai-news')];
@@ -581,6 +589,46 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('列表变了，「满了」跟着变：少了插件就排上，又放不下就说出来', (tester) async {
+      platform.pendingLimit = 64;
+      final others = [for (var i = 0; i < 9; i++) remindingPlugin('u-$i', times: ['08:00', '12:00', '18:00', '22:00'])];
+      final mine = remindingPlugin('ai-news', times: ['10:00'], days: [1, 2, 3, 4, 5]);
+      final full = [...others, mine];
+      final fewer = [...others.take(5), mine];
+      final scheduler = makeScheduler(platform, permissions: permissions);
+      await scheduler.syncPlugins(full);
+      final fake = _FakePluginsNotifier(full);
+      await pumpDetail(tester, full, detailJson: detailOf(mine), fakeNotifier: fake, scheduler: scheduler);
+      expect(find.text('这台手机上的提醒满了，这个不会响。少设几个别的就行'), findsOneWidget);
+      expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isFalse);
+
+      fake.state = PluginsState(plugins: fewer);
+      await scheduler.syncPlugins(fewer);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('提醒满了'), findsNothing);
+      expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isTrue);
+
+      fake.state = PluginsState(plugins: full);
+      await scheduler.syncPlugins(full);
+      await tester.pumpAndSettle();
+      expect(find.text('这台手机上的提醒满了，这个不会响。少设几个别的就行'), findsOneWidget);
+      expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isFalse);
+    });
+
+    testWidgets('状态还没查出来：开关点不了，这台手机关过的不先显示成开', (tester) async {
+      final list = [remindingPlugin('ai-news')];
+      final scheduler = makeScheduler(platform, permissions: permissions);
+      await scheduler.syncPlugins(list);
+      await scheduler.setPluginOn('ai-news', false);
+      permissions.holdAccess();
+      await pumpDetail(tester, list, detailJson: detailOf(list.first), scheduler: scheduler);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNull);
+      permissions.releaseAccess();
+      await tester.pumpAndSettle();
+      expect([on(tester), platform.repeating.length], [false, 0]);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNotNull);
+    });
   });
 
   // ─── Task 8.5 — 详情页导航（编辑返回 + 删除退栈）────────────────────────────

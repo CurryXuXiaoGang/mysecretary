@@ -158,7 +158,16 @@ class FakeReminderPermissions implements ReminderPermissions {
   var openExactAlarmSettingsCalls = 0;
 
   @override
-  Future<NotificationAccess> notificationAccess() async => access;
+  /// 给了就先停在这里，直到 [releaseAccess]（模拟还没查出来）
+  Completer<void>? _gate;
+  void holdAccess() => _gate = Completer<void>();
+  void releaseAccess() => _gate?.complete();
+
+  @override
+  Future<NotificationAccess> notificationAccess() async {
+    await _gate?.future;
+    return access;
+  }
 
   @override
   Future<NotificationAccess> requestNotification() async {
