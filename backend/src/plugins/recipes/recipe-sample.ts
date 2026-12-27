@@ -123,6 +123,9 @@ export function sampleValues(fields: RecipeField[], say: string, fallbackText: s
   const onlyNumber = new RegExp(`^(?:${NUMBER})\\s*(?:${units.map(u => `${escaped(u)}|`).join('')}${MEASURE}[钟钱里斤时]?|[a-z]*)[\\s。.!！]*$`, 'i');
   const isOther = (s: string) => onlyNumber.test(s.replace(/,/g, '')) || fields.some(f => f.options?.some(o => o.toLowerCase() === s.toLowerCase()));
   const onlyText = fields.every(f => f.type === 'text');
+  // "登录页上线了；测试环境老是挂；明天先写周报"正好三段，记的也是三项：按顺序一段给一项
+  const parts = (tail ?? say).split(/[;；]/).map(s => s.trim()).filter(s => s !== '');
+  if (onlyText && fields.length > 1 && parts.length === fields.length) return Object.fromEntries(fields.map((f, i) => [f.key, parts[i]]));
   const text = onlyText ? tail ?? fallbackText : tail && !isOther(tail) ? tail : undefined;
   const firstText = fields.find(f => f.type === 'text');
 

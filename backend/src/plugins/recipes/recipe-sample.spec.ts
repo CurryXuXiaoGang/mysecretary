@@ -71,6 +71,21 @@ describe('sampleValues：示例从例句里取', () => {
     expect(sampleValues([field('f1', 'boolean'), field('f2', 'text')], '打卡：跑了步', '示例')).toEqual({ f1: true, f2: '跑了步' });
   });
 
+  it('Scenario 一句话分给三项：都是文字、分号分成同样多段时，按顺序一段给一项', () => {
+    const three = ['f1', 'f2', 'f3'].map(key => field(key, 'text'));
+    const split = { f1: '登录页上线了', f2: '测试环境老是挂', f3: '明天先写周报' };
+    expect(sampleValues(three, '登录页上线了；测试环境老是挂；明天先写周报', '示例')).toEqual(split);
+    expect(sampleValues(three, '下班三问：登录页上线了；测试环境老是挂； 明天先写周报；', '示例')).toEqual(split);
+    expect(sampleValues(three, 'Shipped it; CI broke; report', 'Sample')).toEqual({ f1: 'Shipped it', f2: 'CI broke', f3: 'report' });
+  });
+
+  it('段数对不上、不全是文字、只有一项时，还和以前一样', () => {
+    const [a, b, c] = ['f1', 'f2', 'f3'].map(key => field(key, 'text'));
+    expect(sampleValues([a, b, c], '登录页上线了；测试环境老是挂', '示例')).toEqual({ f1: '示例' });
+    expect(sampleValues([cups, field('f2', 'text')], '喝了两杯；加了柠檬', '示例')).toEqual({ f1: 2 });
+    expect(sampleValues([a], '先记下来：交报销单；买牛奶', '示例')).toEqual({ f1: '交报销单；买牛奶' });
+  });
+
   it('冒号后面带着数字也是内容，只有一个数或一个选项时才不算；8:30 里的冒号不算', () => {
     const money = [field('f1', 'number', { unit: '元' }), field('f2', 'choice', { options: ['吃饭', '交通'] }), field('f3', 'text')];
     expect(sampleValues(money, '午饭花了35块，备注：和同事一起吃的', '示例')).toEqual({ f1: 35, f2: '吃饭', f3: '和同事一起吃的' });

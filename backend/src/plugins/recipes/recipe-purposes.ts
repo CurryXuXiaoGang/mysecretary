@@ -1,5 +1,5 @@
 // backend/src/plugins/recipes/recipe-purposes.ts
-// 新建插件第一步的四类用途和现成的例子，内容见规格 plugin/builder「每一类问什么」。
+// 新建插件第一步的五类用途和现成的例子，内容见规格 plugin/builder「每一类问什么」。
 // 每一类有哪几步写在 App 里（按 id 认），所以改例子和文字不用发版，加一类用途才要
 import type { Language } from '../../i18n/language';
 import { RECIPE_LIMITS, type RecipeAbility, type RecipeField, type RecipePackage } from './recipe-package';
@@ -16,10 +16,12 @@ export interface RecipeExample {
   draft: RecipeDraft;
   /** 试写时预填的内容，最后一步也用它拼出用户说的话；不用试写的是空串 */
   sample: string;
+  /** 记东西：打开到点提醒时先填好的一句问话；没有的由 App 按要记的第一项写 */
+  ask?: string;
 }
 
 export interface RecipePurpose {
-  id: 'log' | 'daily' | 'write' | 'inbox';
+  id: 'log' | 'daily' | 'write' | 'inbox' | 'remind';
   title: string;
   description: string;
   /** 名字里取不出字时图标上用的字 */
@@ -31,7 +33,8 @@ export interface RecipePurpose {
 export function recipePurposes(language: Language): RecipePurpose[] {
   // 中英文挨着写，结构只有一份，两种语言不会对不上
   const tr = (zh: string, en: string) => (language === 'zh' ? zh : en);
-  const BLUE = '#2563EB', AMBER = '#D97706', GREEN = '#059669', PURPLE = '#7C3AED';
+  const BLUE = '#2563EB', AMBER = '#D97706', GREEN = '#059669', PURPLE = '#7C3AED', TEAL = '#0891B2';
+  const WORKDAYS = [1, 2, 3, 4, 5], EVERY_DAY = [...WORKDAYS, 6, 7];
 
   const log = (
     name: string, glyph: string, intro: string, fields: NonNullable<RecipeDraft['record']>['fields'],
@@ -46,6 +49,10 @@ export function recipePurposes(language: Language): RecipePurpose[] {
   const write = (name: string, glyph: string, intro: string, prompt: string, example: string): RecipeDraft => ({
     name, intro, icon: { glyph, color: GREEN }, abilities: [{ action: 'ask_model', example, prompt }],
   });
+  const callMe = (name: string, glyph: string, times: string[], days: number[], text: string): RecipeDraft => ({
+    name, intro: name && tr('到点叫你一声', 'A nudge at the time you pick'), icon: { glyph, color: TEAL },
+    abilities: [], remind: { times, days, text },
+  });
   const note = { label: tr('备注', 'Note'), type: 'text' } as const;
   const readyToUse = tr('按你的要求写，写好直接用', 'Writes it your way, ready to use');
 
@@ -59,7 +66,7 @@ export function recipePurposes(language: Language): RecipePurpose[] {
       ),
       examples: [
         {
-          id: 'water', label: tr('喝水', 'Water'), sample: '',
+          id: 'water', label: tr('喝水', 'Water'), sample: '', ask: tr('今天喝了几杯水？', 'How many cups of water today?'),
           draft: log(
             tr('喝水记录', 'Water log'), tr('水', 'W'), tr('喝水，说一句就记下', 'Say it and your water is saved'),
             [{ label: tr('杯数', 'Water'), type: 'number', unit: tr('杯', 'cups'), agg: 'sum' }],
@@ -67,7 +74,7 @@ export function recipePurposes(language: Language): RecipePurpose[] {
           ),
         },
         {
-          id: 'weight', label: tr('体重', 'Weight'), sample: '',
+          id: 'weight', label: tr('体重', 'Weight'), sample: '', ask: tr('今天体重多少？', "What's your weight today?"),
           draft: log(
             tr('体重记录', 'Weight log'), tr('重', 'W'), tr('体重，说一句就记下', 'Say it and your weight is saved'),
             [{ label: tr('体重', 'Weight'), type: 'number', unit: tr('公斤', 'kg'), agg: 'latest' }],
@@ -75,7 +82,7 @@ export function recipePurposes(language: Language): RecipePurpose[] {
           ),
         },
         {
-          id: 'spending', label: tr('记账', 'Spending'), sample: '',
+          id: 'spending', label: tr('记账', 'Spending'), sample: '', ask: tr('今天花了多少钱？', 'How much did you spend today?'),
           draft: log(
             tr('记账本', 'Spending log'), tr('账', 'S'), tr('花了多少，说一句就记下', 'Say it and your spending is saved'),
             [
@@ -90,12 +97,27 @@ export function recipePurposes(language: Language): RecipePurpose[] {
           ),
         },
         {
-          id: 'checkin', label: tr('打卡', 'Check-in'), sample: '',
+          id: 'checkin', label: tr('打卡', 'Check-in'), sample: '', ask: tr('今天打卡了吗？', 'Did you check in today?'),
           draft: log(
             tr('打卡本', 'Check-ins'), tr('卡', 'C'), tr('打卡，说一句就记下', 'Say it and your check-in is saved'),
             [{ label: tr('完成', 'Done'), type: 'boolean' }, note],
             tr('今天的打卡完成了', 'Done for today'), tr('最近打卡怎么样', 'How are my check-ins going?'),
           ),
+        },
+        {
+          id: 'after-work', label: tr('下班三问', 'After work'), sample: '',
+          draft: {
+            ...log(
+              tr('下班三问', 'After work'), tr('下', 'A'), tr('一天三句，说一次就记下', 'Three lines a day, saved in one go'),
+              [tr('满意的事', 'Win'), tr('卡住的地方', 'Stuck on'), tr('明天先做', 'Tomorrow')].map(label => ({ label, type: 'text' as const })),
+              tr('登录页上线了；测试环境老是挂；明天先写周报', 'Shipped it; CI broke; report'),
+              tr('最近下班三问写了什么', 'How did my days go?'), false,
+            ),
+            remind: {
+              times: ['17:30'], days: WORKDAYS,
+              text: tr('今天最满意的一件事？\n卡在哪了？\n明天先做什么？', 'Best thing today?\nWhere did you get stuck?\nWhat comes first tomorrow?'),
+            },
+          },
         },
         {
           id: 'custom', label: tr('自己定', 'My own'), sample: '',
@@ -190,6 +212,25 @@ export function recipePurposes(language: Language): RecipePurpose[] {
           page: { show: 'records' },
         },
       }],
+    },
+    {
+      id: 'remind', glyph: tr('叫', 'N'), color: TEAL,
+      title: tr('到点叫我', 'Nudge me'),
+      description: tr('到了时间手机响一声"起来走走"，只叫一声，不用回', 'Your phone says "Get up and walk" when it\'s time. Just a nudge, no reply needed'),
+      examples: [
+        {
+          id: 'walk', label: tr('起来走走', 'Get up'), sample: '',
+          draft: callMe(tr('起来走走', 'Get up'), tr('起', 'G'), ['10:00', '15:00'], WORKDAYS, tr('坐了好久，起来走走', "You've been sitting a while. Get up and walk")),
+        },
+        {
+          id: 'drink', label: tr('喝口水', 'Drink water'), sample: '',
+          draft: callMe(
+            tr('喝口水', 'Drink water'), tr('喝', 'D'), ['09:00', '11:00', '14:00', '16:00', '20:00'], EVERY_DAY,
+            tr('喝口水，歇一下眼睛', 'Have some water and rest your eyes'),
+          ),
+        },
+        { id: 'own', label: tr('自己写', 'My own'), sample: '', draft: callMe('', tr('叫', 'N'), ['09:00'], EVERY_DAY, '') },
+      ],
     },
   ];
 }

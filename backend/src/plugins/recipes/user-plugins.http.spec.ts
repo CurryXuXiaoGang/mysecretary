@@ -33,12 +33,12 @@ afterEach(async () => {
 });
 
 describe.skipIf(!ds)('GET /api/plugins/builder（Task 6.1）', () => {
-  it('白名单里的用户：canCreate 为真，拿到四类用途、8 种颜色和上限', async () => {
+  it('白名单里的用户：canCreate 为真，拿到五类用途、8 种颜色和上限', async () => {
     await start({ allowedUserIds: [userA] });
     const res = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userA));
     expect(res.status).toBe(200);
     expect(res.body.canCreate).toBe(true);
-    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox']);
+    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox', 'remind']);
     expect(res.body.purposes[0].examples[0]).toMatchObject({ id: 'water', label: '喝水', draft: { name: '喝水记录' } });
     expect(res.body).not.toHaveProperty('templates');
     expect(res.body.colors).toEqual([...RECIPE_COLORS]);
