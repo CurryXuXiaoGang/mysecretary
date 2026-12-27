@@ -10,7 +10,7 @@
 
 ## 2. 后端：回答插件的提问
 
-- [ ] 2.1 `POST /chat/messages` 的 `context` 多一种 `{ type: 'plugin', pluginId }`：查到装着、设了提醒的插件时，先存问的那句，再存用户的话。验证：`chat.context.http.spec.ts`、`chat.service.spec.ts` 和新的 `chat.plugin-question.spec.ts`（真的连库）——规格 `chat/page-context`「只回一个数」（两条的先后）、「插件已经删了」、「换一台设备也看得到」；别人的插件、没装的、没设提醒的都当普通消息；余额不够、编号不合格时一条都不存；客户端夹带的文字不用；`tsc --noEmit -p tsconfig.build.json` 通过
+- [x] 2.1 `POST /chat/messages` 的 `context` 多一种 `{ type: 'plugin', pluginId }`：查到装着、设了提醒的插件时，先存问的那句，再存用户的话。验证：`chat.context.http.spec.ts`、`chat.service.spec.ts` 和新的 `chat.plugin-question.spec.ts`（真的连库）——规格 `chat/page-context`「只回一个数」（两条的先后）、「插件已经删了」、「换一台设备也看得到」；别人的插件、没装的、没设提醒的都当普通消息；余额不够、编号不合格时一条都不存；客户端夹带的文字不用；`tsc --noEmit -p tsconfig.build.json` 通过
 - [ ] 2.2 提示词里告诉秘书：哪个插件、哪天几点问的、该用哪几个工具、没说日期记到哪天、说没有就不记、说别的事照常；只提醒的插件只回一句。中英文各一份。验证：`prompts/` 下的测试通过，不带上下文时提示词和现在逐字相同；用按剧本回话的假模型真的启动后端走一遍：装着喝水和体重两个插件，回答体重的提问，记进体重；0 点后回答记到前一天
 
 ## 3. App：到点响

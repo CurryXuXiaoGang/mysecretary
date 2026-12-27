@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { ChatMessage } from './entities/chat-message.entity';
@@ -6,11 +6,11 @@ import { LlmService } from './llm.service';
 import { QuotaService } from './quota.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
-import { MAX_PLUGIN_CARDS_PER_MESSAGE } from '../plugins/plugin-chat.bridge';
+import { MAX_PLUGIN_CARDS_PER_MESSAGE, PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import type { PluginCardRecord } from '../plugins/plugin-output';
 import { currentLanguage } from '../i18n/language-context';
 import { TasksService } from '../tasks/tasks.service';
-import { PageContextRequest } from '../tasks/page-context';
+import type { ChatContextRequest, ChatPageContext } from './chat-context';
 
 @Injectable()
 export class ChatService {
@@ -22,19 +22,27 @@ export class ChatService {
     private readonly llmService: LlmService,
     private readonly quotaService: QuotaService,
     private readonly tasksService: TasksService,
+    @Optional() private readonly pluginBridge?: PluginChatBridge,
   ) {}
 
   async *handleMessage(
     user: User,
     content: string,
     inputType: number,
-    context?: PageContextRequest,
+    context?: ChatContextRequest,
   ): AsyncGenerator<string> {
     // 发送前检查余额（余额不足抛 402）
     await this.quotaService.preCheck(user.id, user.timezone);
 
     // 页面上下文只用于这一轮的提示词，不进聊天记录；放在保存用户消息之前，解析出错时不会留下没有回复的用户消息
-    const pageContext = context ? await this.tasksService.resolvePageContext(user.id, context) : undefined;
+    const pageContext = await this.resolveContext(user, context);
+
+    // 在回答插件到点问的那句：先把问的存成秘书的话。和用户的话分两次存，先后才分得开
+    if (pageContext?.kind === 'plugin-question') {
+      await this.msgRepo.save(
+        this.msgRepo.create({ userId: user.id, role: 2, content: pageContext.text, inputType: 1, countedInQuota: false }),
+      );
+    }
 
     // 保存用户消息
     const userMsg = await this.msgRepo.save(
@@ -116,6 +124,13 @@ export class ChatService {
       }
       yield chunk;
     }
+  }
+
+  /** 插件没了、不再提醒时，当作没带上下文 */
+  private async resolveContext(user: User, context?: ChatContextRequest): Promise<ChatPageContext | undefined> {
+    if (!context) return undefined;
+    if (context.type === 'plugin') return (await this.pluginBridge?.questionOf(user, context.pluginId)) ?? undefined;
+    return this.tasksService.resolvePageContext(user.id, context);
   }
 
   async getHistory(userId: string, beforeId: string, limit: number) {

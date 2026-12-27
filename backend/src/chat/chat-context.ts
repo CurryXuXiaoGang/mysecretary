@@ -1,4 +1,6 @@
 import { IsIn, Matches, ValidateIf, ValidationOptions, registerDecorator } from 'class-validator';
+import type { PluginQuestion } from '../plugins/plugin-chat.bridge';
+import type { PageContextRequest, ResolvedPageContext } from '../tasks/page-context';
 
 // 'YYYY-MM-DD' 且是真实存在的日期（2026-02-30 这类不算）
 export function isRealDate(value: unknown): value is string {
@@ -22,11 +24,16 @@ function IsRealDate(options?: ValidationOptions) {
   };
 }
 
-// 用户此刻正在看什么：日历页带选中的日期，任务详情页带任务编号。全局校验管道开了 whitelist，
-// 所以每个字段都必须有装饰器，否则会被静默丢掉；客户端夹带的其他字段（标题、时间）会被剥掉
+/** 聊天请求带来的上下文：用户正在看哪一天、哪条任务，或者在回答哪个插件到点问的那句话 */
+export type ChatContextRequest = PageContextRequest | { type: 'plugin'; pluginId?: string };
+/** 服务端按当前用户查出来、只给这一轮用的内容 */
+export type ChatPageContext = ResolvedPageContext | PluginQuestion;
+
+// 用户此刻正在看什么：日历页带选中的日期，任务详情页带任务编号，点开插件提醒来回答的带插件编号。全局校验管道开了 whitelist，
+// 所以每个字段都必须有装饰器，否则会被静默丢掉；客户端夹带的其他字段（标题、时间、问的话）会被剥掉
 export class ChatContextDto {
-  @IsIn(['calendar', 'task'])
-  type: 'calendar' | 'task';
+  @IsIn(['calendar', 'task', 'plugin'])
+  type: 'calendar' | 'task' | 'plugin';
 
   @ValidateIf((o: ChatContextDto) => o.type === 'calendar')
   @IsRealDate()
@@ -35,4 +42,8 @@ export class ChatContextDto {
   @ValidateIf((o: ChatContextDto) => o.type === 'task')
   @Matches(/^\d{1,18}$/)
   taskId?: string;
+
+  @ValidateIf((o: ChatContextDto) => o.type === 'plugin')
+  @Matches(/^[a-z0-9-]{1,40}$/)
+  pluginId?: string;
 }
