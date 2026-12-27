@@ -19,7 +19,8 @@ import { UsersService } from '../users/users.service';
 import { TestAccountController } from './test-account.controller';
 import { TestAccountOwners } from './test-account-owners';
 import { TestAccountService } from './test-account.service';
-import { testSession, sessionConfig, tokenFor as signFor } from '../testing/session';
+import { NicknameSync } from '../session/nickname-sync';
+import { testSession, sessionConfig, tokenFor as signFor, testNicknameSync } from '../testing/session';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -39,6 +40,7 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
       providers: [
         TestAccountService,
         UsersService,
+        { provide: NicknameSync, useValue: testNicknameSync(ds!) },
         AccountPurgeService,
         CreditService,
         { provide: TestAccountOwners, useValue: ownersStub },
