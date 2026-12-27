@@ -52,6 +52,20 @@ describe('App', () => {
     await waitFor(() => expect(path()).toBe('/'));
     expect(gone).toHaveLength(0);
   });
+  it('电脑上的顶栏能回 curryxu.com 主页，在当前标签页打开；窄屏没有', async () => {
+    signIn();
+    const home = () => screen.queryByRole('link', { name: 'curryxu.com' });
+    open('/');
+    await screen.findByRole('link', { name: '插件' });
+    expect(home()).toBeNull();
+    cleanup();
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    open('/');
+    const plugins = await screen.findByRole('link', { name: '插件' });
+    expect(home()?.getAttribute('href')).toBe('https://curryxu.com');
+    expect(home()?.hasAttribute('target')).toBe(false);
+    expect(home()?.nextElementSibling).toBe(plugins);
+  });
   it('还没做过基础设置先进引导页', async () => {
     needsOnboarding = true;
     signIn();
