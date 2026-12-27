@@ -486,30 +486,23 @@ class ApiService implements BillingApi {
   }
 
   Stream<Map<String, dynamic>> sendMessage(String content, {int inputType = 1, ChatContext? context}) async* {
-    final token = await _storage.read(key: 'access_token');
-    final client = Dio(BaseOptions(
-      baseUrl: AppConfig.apiBaseUrl,
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-        'ngrok-skip-browser-warning': '1',
-      },
-      responseType: ResponseType.stream,
-      validateStatus: (status) => status != null && status < 400,
-    ));
-    if (_adapter != null) client.httpClientAdapter = _adapter!;
-
     try {
-      final response = await client.post(
+      final response = await _dio.post<ResponseBody>(
         '/chat/messages',
         data: {'content': content, 'inputType': inputType, if (context != null) 'context': context.toJson()},
+        options: Options(
+          headers: {'Accept': 'text/event-stream'},
+          responseType: ResponseType.stream,
+          // 不限时：切到后台超过时限再回来，计时器会先到点，正在收的回复就断了
+          receiveTimeout: Duration.zero,
+          extra: {'accountEpoch': _accountEpoch},
+        ),
       );
 
-      final stream = response.data.stream as Stream<List<int>>;
       String buffer = '';
-      await for (final chunk in stream) {
-        buffer += utf8.decode(chunk);
+      // 一个字可能被切在前后两段里，要连着解码
+      await for (final text in utf8.decoder.bind(response.data!.stream)) {
+        buffer += text;
         while (buffer.contains('\n\n')) {
           final idx = buffer.indexOf('\n\n');
           final line = buffer.substring(0, idx).trim();
