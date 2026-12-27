@@ -76,7 +76,7 @@ flowchart LR
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
 | `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
-| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块；`plugins/recipes` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、用途和例子、预览和试写、记录本服务）；`PluginDirectory` 按请求聚合官方 + 用户自建插件 |
+| `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块；`plugins/recipes` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、用途和例子、预览和试写、记录本服务）；`PluginDirectory` 按请求聚合官方 + 用户自建插件；`GET /plugins` 每一项带上设好的到点提醒（几点、哪几天、说什么），由手机自己排通知 |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 
@@ -86,7 +86,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 |---|---|
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
 | 测试账户 | `POST /test-account/switch`、`POST /test-account/reset`（都要登录；切换要求调用者在 `test_account.owner_user_ids` 名单里，清空只有测试账户自己能调；规格见 `auth/test-account`、`user/test-account-reset`） |
-| 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号）、`GET /chat/messages?before_id=&limit=` |
+| 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号，回答插件的到点提问时带插件编号）、`GET /chat/messages?before_id=&limit=` |
 | 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
 | 日历同步 | `POST /calendar-sync/ack` |
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
@@ -151,7 +151,7 @@ frontend/lib/
 ├── providers/            Riverpod：auth、chat、calendar、billing、legal
 ├── services/             api_service（dio、SSE、令牌与 401 刷新）、billing_api、
 │                         calendar_service（写系统日历）、alipay_payment、legal_service、
-│                         task_reminder/（到点通知的调度器和插件适配器）
+│                         task_reminder/（任务通知和插件提醒的调度器、通知库适配器）
 ├── models/               user、task、chat_message、credit_*、order_record ...
 └── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、
                           avatar（秘书头像 20 张、用户头像 12 张，都是 assets/images/avatars/ 下打包的图片，选中的编号记在账号上、和网页同步，本机按用户缓存）
@@ -163,7 +163,9 @@ frontend/lib/
 
 按住说话：手机把麦克风音频（16kHz、单声道、16 位 PCM）经 WebSocket（`/api/voice/transcribe`，握手带访问令牌）发给后端，后端转给 Amazon Transcribe 流式识别（新加坡区；识别语言不看界面语言，默认中文加英文由 AWS 逐段判断，协议里没有语言字段），中间结果和定稿文字原路推回，输入框边说边出字；松开后全文留在输入框里，用户可以修改，点发送才发出文字（`inputType: 2`）。音频只在内存中转发，不落盘、不进日志；每个用户同一时刻最多一路，单次最长 60 秒。
 
-任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（只在 Android，需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧通知再重排，所以聊天里改了任务（无论在聊天页，还是在日历页、详情页的聊天框里）、或在详情页和日历页勾选了完成、或在页面上删除了日级任务，通知都会跟着变（勾选只重取任务并重排通知，不重写系统日历、不上报同步确认；删除则做一次完整同步，系统日历里对应的事件也一并清掉）；夜间排期只补新日子、只挪已经过期的任务（它们没有待发通知），所以已排的通知不会因它过期；它补上的新任务和挪过去的任务要等用户下次打开 App 才有通知。点通知打开该任务的详情页。
+任务到点通知完全在客户端完成：每次同步拿到今天起 30 天的任务后，在写系统日历的同时，把最近 7 天里有具体时间、未完成的任务排成本地定时通知（需要用户在「我的」页或引导页开启），后端不参与。每次同步都会先取消待发的旧任务通知再重排，所以聊天里改了任务（无论在聊天页，还是在日历页、详情页的聊天框里）、或在详情页和日历页勾选了完成、或在页面上删除了日级任务，通知都会跟着变（勾选只重取任务并重排通知，不重写系统日历、不上报同步确认；删除则做一次完整同步，系统日历里对应的事件也一并清掉）；夜间排期只补新日子、只挪已经过期的任务（它们没有待发通知），所以已排的通知不会因它过期；它补上的新任务和挪过去的任务要等用户下次打开 App 才有通知。点通知打开该任务的详情页。
+
+自建插件的到点提醒也由同一个调度器排，和任务通知分开：任务的通知带任务编号，插件的带 `plugin:<编号>`，重排哪一种都只清自己的。插件提醒交给系统每天或每周重复，不用再打开 App；每次取回插件列表就按列表对齐一遍（多的取消，该有的重设）。iPhone 一个 App 只能同时排 64 条，插件最多占 40 条，任务用剩下的；Android 插件最多占 300 条；放不下的插件整个不排，详情页写明。没有通知权限、在测试账户里、这台手机上关掉了的都不排，退出登录时两种一起清掉。点开到提问页 `/ask/:id`，用户回的那句带上插件编号，服务端先把问的那句存成一条秘书消息，再存用户的话。
 
 ### 网页版（`web/`）
 

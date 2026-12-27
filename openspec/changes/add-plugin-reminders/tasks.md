@@ -34,7 +34,7 @@
 ## 6. 文档和整体验证
 
 - [x] 6.1 基线文档：`openspec/prd.md`（原则 4、能力地图加 `plugin-reminder`、平台对照表加"插件到点提醒"）、`openspec/design.md`（页面表加 `/ask/:id`、新建插件页的步骤、聊天框从三处改成四处）、`openspec/arch.md`（`services/` 一行，关键决策加一行"插件提醒由系统重复，取回列表就重设"）。验证：写到的文件路径都存在，和代码逐项核对
-- [ ] 6.2 `README.md`、`docs/architecture.md`、`docs/agent-architecture.md` 写上插件提醒和新的上下文；顺手把"任务到点通知仅 Android"改对。验证：和代码逐项核对
+- [x] 6.2 `README.md`、`docs/architecture.md`、`docs/agent-architecture.md` 写上插件提醒和新的上下文；顺手把"任务到点通知仅 Android"改对。验证：和代码逐项核对
 - [ ] 6.3 整体通过（前后端按顺序跑）：后端 `npm test`、`npm run lint`、`npm run build`、`npx tsc --noEmit -p tsconfig.build.json`；App `dart analyze --no-fatal-warnings`、`flutter test`；网页 `npm run lint`、`npm test`、`npm run build`；`openspec validate add-plugin-reminders --strict`。再在 iPhone 模拟器上连本机真的后端走一遍：建一个 2 分钟后提醒的插件，关掉 App，到点响，点开回一个数，插件里多一条。验证：全部成功，lint 警告数不超过 main；网页上看得到"几点提醒"和问过的那句
 
 ## 7. 验收和归档
