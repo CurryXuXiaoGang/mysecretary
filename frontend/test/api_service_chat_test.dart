@@ -19,6 +19,7 @@ class _Server implements HttpClientAdapter {
   bool noCredits = false;
   bool testForbidden = false; // 测试账户名单里已经没有我了
   Future<void> Function()? onRefresh;
+  Stream<Uint8List>? stalledError; // 下一次因令牌过期的 401：响应头到了，响应体一直不完
   Stream<Uint8List> reply = Stream.value(_sse([{'type': 'done'}]));
 
   @override
@@ -33,7 +34,12 @@ class _Server implements HttpClientAdapter {
       await onRefresh?.call();
       return refreshRejected ? json(401, {'message': '过期'}) : json(200, {'accessToken': 'new-access', 'refreshToken': 'new-refresh'});
     }
-    if (expired.contains(options.headers['Authorization'])) return json(401, {'message': 'Unauthorized'});
+    if (expired.contains(options.headers['Authorization'])) {
+      final stalled = stalledError;
+      stalledError = null;
+      if (stalled != null) return ResponseBody(stalled, 401, headers: {Headers.contentTypeHeader: ['application/json']});
+      return json(401, {'message': 'Unauthorized'});
+    }
     if (noCredits) return json(402, {'code': 'INSUFFICIENT_CREDITS'});
     if (testForbidden && options.headers['X-Test-Account'] != null) {
       return json(403, {'message': '没有权限', 'code': 'test_account_forbidden'});
@@ -151,5 +157,29 @@ void main() {
 
     expect(error, isNull);
     expect(events, [{'type': 'text', 'content': '好'}, {'type': 'text', 'content': '的'}, {'type': 'done'}]);
+  });
+
+  testWidgets('错误内容一直不完：最多等 10 秒，然后照常续期重发，不会一直卡在正在回复', (tester) async {
+    server.expired.add('Bearer own-access');
+    final stalled = StreamController<Uint8List>();
+    stalled.add(utf8.encode('{"message":'));
+    server.stalledError = stalled.stream;
+    final events = <Map<String, dynamic>>[];
+    var finished = false;
+    Object? error;
+    unawaited(ApiService().sendMessage('你好').forEach(events.add).then((_) { finished = true; }).catchError((Object e) {
+      error = e;
+      finished = true;
+    }));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(error, isNull);
+    expect(finished, isTrue);
+    expect(events, [{'type': 'done'}]);
+    expect(server.sent.map((r) => r.path), ['/chat/messages', '/auth/refresh', '/chat/messages']);
+    expect(server.handled, 1);
+    unawaited(stalled.close());
   });
 }

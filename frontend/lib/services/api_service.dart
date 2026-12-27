@@ -118,12 +118,13 @@ class ApiService implements BillingApi {
     ));
   }
 
-  // 发聊天消息按流接收，出错时响应体还没读出来；读成 JSON，后面的判断才和普通请求一样
+  // 发聊天消息按流接收，出错时响应体还没读出来；读成 JSON，后面的判断才和普通请求一样。
+  // 聊天请求关掉了接收时限，所以这里自己限时：响应体一直不完的话，最多等 10 秒，不会一直卡在正在回复
   Future<void> _readStreamedError(Response<dynamic>? response) async {
     final body = response?.data;
     if (body is! ResponseBody) return;
     try {
-      response!.data = jsonDecode(await utf8.decodeStream(body.stream));
+      response!.data = jsonDecode(await utf8.decodeStream(body.stream).timeout(const Duration(seconds: 10)));
     } catch (_) {
       response!.data = null;
     }
