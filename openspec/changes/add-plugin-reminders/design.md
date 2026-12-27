@@ -91,6 +91,8 @@ Android 的系统上限是一个 App 500 个闹钟，超了会抛错（`AlarmMan
 - 出错时问的那句重新出现，再发仍带着上下文。
 - 从通知冷启动时，聊天页在下面同时取历史，用户可能已经答完了。正在回复时到的历史不用，等回复完再取一次。
 - 已经在提问页上再点开一条，用替换，不叠。
+- 点通知时 App 还没走到能返回的页面（刚启动、停在登录页或重新同意协议的页面），先记着，过了这几页再打开。现在的任务通知没登录时会叠出两层登录页，登录以后也不打开了，一起修好。
+- 插件列表以前取过的马上就问，不等重新取回来；取回来发现没有了，再改口。
 
 放弃的方案：
 - **打开聊天页，把那句话当成一条消息加进去**：实验里直接打开会报错，跳过去会丢掉没填完的表单。
@@ -122,7 +124,7 @@ Android 的系统上限是一个 App 500 个闹钟，超了会抛错（`AlarmMan
 
 ### 10. 权限只在用户自己动手时要
 
-打开提醒的开关、"到点叫我"走到选时间那一步、点"去开启"时才申请，和任务提醒共用同一个系统权限，但不碰「任务提醒」开关。系统不再弹窗时改成打开系统设置。没给权限照样能保存：用户可能是给另一台手机设的。
+打开提醒的开关、"到点叫我"走到选时间那一步、点"去开启"时才申请，和任务提醒共用同一个系统权限，但不碰「任务提醒」开关。系统不再弹窗时改成打开系统设置；Android 12 及以下没有这个弹窗，申请了也不会弹，同样打开系统设置，不能点了没反应。弹窗还开着时不先说"没有权限"。没给权限照样能保存：用户可能是给另一台手机设的。
 
 "只在这台手机关掉"存在本机，按插件编号记。
 
@@ -142,12 +144,14 @@ flowchart LR
   subgraph FE["frontend/lib"]
     SCH["services/task_reminder<br/>插件提醒的安排；各清各的；名额合用"]:::chg
     PP["providers/plugins_provider<br/>取回列表后安排提醒"]:::chg
+    ACC["widgets/reminder_access、providers/plugin_reminder_provider<br/>这台手机能不能响、去开启"]:::add
     OPEN["main、widgets/pending_task_opener<br/>路由、点开去哪"]:::chg
     ASK["pages/plugins/plugin_ask_page<br/>提问页"]:::add
-    CHAT["providers/chat_provider、models/chat_context、chat_message_list<br/>带上插件、先补上问的那句"]:::chg
+    CHAT["providers/chat_provider、models/chat_context、chat_message、chat_message_list<br/>带上插件、先补上问的那句"]:::chg
     FLOW["builder_flow、recipe_draft、builder 各步<br/>新用途、新一步、检查、代填、更多设置、最后一步"]:::chg
     RS["widgets/builder/remind_steps<br/>几点、哪几天、说什么、通知的样子"]:::add
     DET["pages/plugins/plugin_detail_page、models/plugin<br/>这台手机的开关、响不了的原因"]:::chg
+    PH["widgets/phone_reminder<br/>详情页那一行开关"]:::add
     L10N["l10n ARB"]:::chg
   end
   subgraph BE["backend/src"]
@@ -155,8 +159,8 @@ flowchart LR
     REM["plugins/recipes/recipe-remind<br/>哪几天几点的写法、最近一次是哪天"]:::add
     PUR["plugins/recipes/recipe-purposes、recipe-sample、recipe-preview<br/>用途和例子、示例、最后一步"]:::chg
     PRO["plugins/recipes/recipe.provider、recipe-manifest、recipe-texts<br/>它会、插件页那一行"]:::chg
-    DTO["plugins/plugins.controller、plugins.dto、plugin.types<br/>列表带上提醒"]:::chg
-    RUN["plugins/plugin-runtime<br/>这个插件在问什么"]:::chg
+    DTO["plugins/plugins.dto、plugin.types<br/>列表带上提醒"]:::chg
+    RUN["plugins/plugin-chat.bridge<br/>这个插件在问什么"]:::chg
     CS["chat/chat-context、chat.service、chat/prompts<br/>新的上下文、存问的那句"]:::chg
     I18N["i18n/messages"]:::chg
     TASKS["tasks"]:::same
@@ -180,6 +184,10 @@ flowchart LR
   ASK --> CHAT
   CHAT -- "POST /chat/messages" --> CS
   FLOW --> RS
+  RS --> ACC
+  DET --> PH
+  PH --> ACC
+  ACC --> SCH
   PUR -- "用途、预览" --> FLOW
 ```
 
@@ -216,18 +224,18 @@ sequenceDiagram
 | `plugins/recipes/recipe-package` | `remind` 和检查、上限 | 1.1 |
 | `plugins/recipes/recipe-remind`（新） | "工作日 10:00、15:00"的写法；最近一次该响是哪天 | 1.2 |
 | `recipe.provider`、`recipe-manifest`、`recipe-texts` | "它会"和插件页写明几点提醒 | 1.3 |
-| `plugins.controller`、`plugins.dto`、`plugin.types` | 列表和详情带上提醒 | 1.3 |
+| `plugins.dto`、`plugin.types` | 列表和详情带上提醒，连同写好的"每天 21:00"（`schedule`），App 不用自己再写一遍 | 1.1、1.3 |
 | `recipe-purposes`、`recipe-sample`、`recipe-preview` | 新用途、下班三问、各例子的问话；一句话分给几项；最后一步的提醒 | 1.4、1.5 |
 | `i18n/messages` | 不合格的原因、插件页那一行、最后一步的文字 | 1.1–1.5 |
-| `plugins/plugin-runtime`、`chat/chat-context`、`chat.service` | 新的上下文、查插件在问什么、存问的那句 | 2.1 |
+| `plugins/plugin-chat.bridge`、`chat/chat-context`、`chat.service` | 新的上下文、查插件在问什么、存问的那句 | 2.1 |
 | `chat/prompts` | 告诉秘书用户在回答哪个插件 | 2.2 |
-| `services/task_reminder` | 各清各的；重复通知、时区、渠道；对齐、名额、本机开关、权限 | 3.1、3.2 |
+| `services/task_reminder`、`services/device_timezone`（新，从 `auth_provider` 搬出来） | 各清各的；重复通知、时区、渠道；对齐、名额、本机开关、权限 | 3.1、3.2 |
 | `providers/plugins_provider` | 取回列表后安排；退出登录、测试模式不排 | 3.3 |
-| `providers/chat_provider`、`models/chat_context`、`chat_message_list` | 带上插件、先补上问的那句、出错再问 | 4.1 |
+| `providers/chat_provider`、`models/chat_context`、`models/chat_message`、`chat_message_list` | 带上插件、先补上问的那句、出错再问；从通知打开时历史晚到，不冲掉刚说的 | 4.1 |
 | `pages/plugins/plugin_ask_page`（新）、`main`、`pending_task_opener` | 提问页、路由、点开去哪 | 4.2 |
 | `builder_flow`、`models/recipe_draft` | 新用途、新一步、检查、代填、认出用途 | 5.1 |
-| `widgets/builder/remind_steps`（新）、`log_steps`、`more_step`、`result_step` | 设提醒的界面、更多设置、最后一步 | 5.2、5.3 |
-| `plugin_detail_page`、`models/plugin` | 这台手机的开关、响不了的原因 | 5.4 |
+| `widgets/builder/remind_steps`（新）、`widgets/reminder_access`（新）、`providers/plugin_reminder_provider`（新）、`more_step`、`result_step` | 设提醒的界面、没有权限时怎么说、更多设置、最后一步 | 5.2、5.3 |
+| `widgets/phone_reminder`（新）、`plugin_detail_page`、`models/plugin` | 这台手机的开关、响不了的原因 | 5.4 |
 | `l10n` | 上面各处的中英文 | 3.1、4.2、5.2–5.4 |
 
 ## 前端线框
@@ -373,7 +381,12 @@ sequenceDiagram
 2. 部署后、装上新版 App 之前：旧版 App 看不到"到点叫我"；用"下班三问"的例子能建，但不会响。
 3. 回退：退回旧镜像，提醒的内容还在库里，只是不返回，新版 App 会把已经排好的清掉。例外是"到点叫我"建的插件：旧后端认为它什么都没有，列表里显示"需要修改"，每次取列表还会记一条 ERROR（会触发错误分诊）；重新发布新版就恢复。
 
-会改的原有测试断言：`plugins.catalog.http.spec.ts` 里逐字比对列表的几处多一个 `reminder`；`recipe-purposes.spec.ts` 里用途和例子的名单；`task_reminder_scheduler_test.dart` 和 `support/reminder_fakes.dart` 里待响列表带上 payload；`plugin_builder_flow_test.dart` 里"记东西"的步数。其余原有测试不改断言。
+会改的原有测试断言：
+
+- 后端：`recipe-package.spec.ts` 里"什么都没有"的原因（中英文各一处，多说一样"到点提醒"）；`recipe-purposes.spec.ts` 里用途、颜色和例子的名单；`user-plugins.http.spec.ts` 里用途的名单、预览覆盖的几类。
+- App：`task_reminder_scheduler_test.dart` 和 `support/reminder_fakes.dart` 里待响列表带上 payload、两个渠道一起改名；`plugin_builder_flow_test.dart`、`plugin_builder_page_test.dart` 里"记东西"的步数（5 步变 6 步）、用途的名单；`plugin_models_test.dart` 里当作"以后才有"的用途编号从 `remind` 换成别的；`auth_logout_reminders_test.dart` 退出登录时连插件的一起清。
+
+其余原有测试不改断言。
 
 ## 与旧文档不一致的地方
 

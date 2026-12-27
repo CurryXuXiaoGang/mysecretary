@@ -38,7 +38,7 @@
 
 `plugin/*` 和 iPhone 名额那一条还在没归档的变更里，本变更以各条最新的版本为基础修改；`chat/page-context` 和 `user/test-account-mode` 以主规格为准。
 
-- `notification/task-reminder`：iPhone 上待发通知的 64 条改成和插件提醒合起来算；iOS 申请通知权限的时机多一处，给插件开提醒时（都以 `add-ios-parity` 的为准）。
+- `notification/task-reminder`：iPhone 上待发通知的 64 条改成和插件提醒合起来算；iOS 申请通知权限的时机多一处，给插件开提醒时（都以 `add-ios-parity` 的为准）；没登录时点任务通知，登录以后接着打开那条任务，不再叠出两层登录页（现有的毛病，点开通知的地方一起改，顺手修）。
 - `plugin/recipes`：插件包可以有到点提醒，和它的检查；详情页"它会"和插件页写明几点提醒。
 - `plugin/builder`：多一类用途"到点叫我"；"记东西"多一步和一个例子；提醒的那句话能代填；最后一步画出通知的样子；"更多设置"里能加提醒。
 - `plugin/catalog`：插件列表带上到点提醒，App 按它安排通知。
