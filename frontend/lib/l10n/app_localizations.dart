@@ -3439,6 +3439,162 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'这台手机上的提醒满了，这个不会响。少设几个别的就行'**
   String get pluginReminderFull;
+
+  /// No description provided for @reviewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'复盘'**
+  String get reviewTitle;
+
+  /// No description provided for @reviewPreviousMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'上个月'**
+  String get reviewPreviousMonth;
+
+  /// No description provided for @reviewNextMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'下个月'**
+  String get reviewNextMonth;
+
+  /// No description provided for @reviewSoFar.
+  ///
+  /// In zh, this message translates to:
+  /// **'到今天为止'**
+  String get reviewSoFar;
+
+  /// No description provided for @reviewTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'安排 {planned} 件，打勾 {done} 件'**
+  String reviewTotal(int planned, int done);
+
+  /// No description provided for @reviewPercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}%'**
+  String reviewPercent(int percent);
+
+  /// No description provided for @reviewHintNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。'**
+  String get reviewHintNow;
+
+  /// No description provided for @reviewHintPast.
+  ///
+  /// In zh, this message translates to:
+  /// **'做了但忘了打勾的，去日历补上，这里会跟着变。'**
+  String get reviewHintPast;
+
+  /// No description provided for @reviewPeriodsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'什么时候最容易做完'**
+  String get reviewPeriodsTitle;
+
+  /// No description provided for @reviewMorning.
+  ///
+  /// In zh, this message translates to:
+  /// **'早上'**
+  String get reviewMorning;
+
+  /// No description provided for @reviewMorningHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'12 点前'**
+  String get reviewMorningHours;
+
+  /// No description provided for @reviewAfternoon.
+  ///
+  /// In zh, this message translates to:
+  /// **'下午'**
+  String get reviewAfternoon;
+
+  /// No description provided for @reviewAfternoonHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'12 到 18 点'**
+  String get reviewAfternoonHours;
+
+  /// No description provided for @reviewEvening.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚上'**
+  String get reviewEvening;
+
+  /// No description provided for @reviewEveningHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'18 点后'**
+  String get reviewEveningHours;
+
+  /// No description provided for @reviewUntimed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没定时间'**
+  String get reviewUntimed;
+
+  /// No description provided for @reviewCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{done} / {planned} 件'**
+  String reviewCount(int done, int planned);
+
+  /// No description provided for @reviewPeriodSpoken.
+  ///
+  /// In zh, this message translates to:
+  /// **'{period}，安排 {planned} 件，打勾 {done} 件，{percent}%'**
+  String reviewPeriodSpoken(String period, int planned, int done, int percent);
+
+  /// No description provided for @reviewPeriodWithHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{period}（{hours}）'**
+  String reviewPeriodWithHours(String period, String hours);
+
+  /// No description provided for @reviewPostponedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'延期最多的'**
+  String get reviewPostponedTitle;
+
+  /// No description provided for @reviewPostponedLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'原定 {date} · 延期 {count} 次'**
+  String reviewPostponedLine(String date, int count);
+
+  /// No description provided for @reviewPostponedLineDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'原定 {date} · 延期 {count} 次 · 已打勾'**
+  String reviewPostponedLineDone(String date, int count);
+
+  /// No description provided for @reviewEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个月没有可以复盘的任务'**
+  String get reviewEmpty;
+
+  /// No description provided for @reviewEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'过了原定日子的任务，或者打了勾的任务，才会算进来'**
+  String get reviewEmptyHint;
+
+  /// No description provided for @settingsSectionPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'日程'**
+  String get settingsSectionPlan;
+
+  /// No description provided for @settingsReviewHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'按月看完成情况和延期'**
+  String get settingsReviewHint;
 }
 
 class _AppLocalizationsDelegate

@@ -6,6 +6,8 @@ import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { taskNotFound } from './task-errors';
 import { withTaskHistory } from './task-history';
+import { buildMonthlyReview, shiftMonth } from './monthly-review';
+import type { MonthlyReview } from './monthly-review';
 import {
   PAGE_CONTEXT_MAX_DESCRIPTION,
   PAGE_CONTEXT_MAX_TASKS,
@@ -14,6 +16,9 @@ import {
   ResolvedPageContext,
 } from './page-context';
 import { t } from '../i18n/messages';
+
+// 任务最初定在哪天：延期过的看初定日期
+const FIRST_DATE = 'COALESCE(t.original_date, t.period_start)';
 
 @Injectable()
 export class TasksService {
@@ -60,6 +65,31 @@ export class TasksService {
       marks[row.date] = parseInt(row.count);
     }
     return marks;
+  }
+
+  // 一个月的复盘；month 和 today 都按用户时区算好传进来
+  async getMonthlyReview(
+    userId: string,
+    month: string,
+    today: string,
+  ): Promise<{ month: string; previousMonth: string | null; nextMonth: string | null } & MonthlyReview> {
+    const monthStart = `${month}-01`;
+    const nextMonth = shiftMonth(month, 1);
+    const daily = () => this.taskRepo.createQueryBuilder('t').where('t.user_id = :userId AND t.level = 4 AND t.status != 3', { userId });
+    const [tasks, hasEarlier] = await Promise.all([
+      daily()
+        .select(['t.id', 't.title', 't.periodStart', 't.startTime', 't.status', 't.originalDate', 't.postponeCount'])
+        .andWhere(`${FIRST_DATE} >= :monthStart AND ${FIRST_DATE} < :monthEnd`, { monthStart, monthEnd: `${nextMonth}-01` })
+        .orderBy('t.id', 'ASC')
+        .getMany(),
+      daily().andWhere(`${FIRST_DATE} < :monthStart`, { monthStart }).getExists(),
+    ]);
+    return {
+      month,
+      previousMonth: hasEarlier ? shiftMonth(month, -1) : null,
+      nextMonth: month < today.slice(0, 7) ? nextMonth : null,
+      ...buildMonthlyReview(tasks, today),
+    };
   }
 
   // 聊天框附带的「用户此刻正在看什么」：只读当前用户自己的数据，任务不存在和不属于当前用户时结果完全相同
