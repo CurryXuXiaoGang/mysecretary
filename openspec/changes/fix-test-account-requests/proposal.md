@@ -11,6 +11,7 @@
 - 手机 App 发聊天消息和其他请求走同一套：带测试账户记号和界面语言，令牌过期自动续期后重发。
 - 手机 App 把被切开的字拼完整再显示。
 - 后端拒绝进入测试账户时，403 多带一个代码；网页和手机只在看到这个代码时退回自己的账户。
+- 请求等续期的时候换了账户就不再重发。网页原来会：在测试账户发消息时登录正好过期，续期没回来就点「切回我的账户」，这条消息会记进自己的账户（整体评审时发现）。
 
 不做：改测试账户的进入方式；补手机上「发送失败」的提示（现在所有发送失败都没有提示，另开变更）；网页的语音（`add-web-app-voice`）。
 
@@ -22,14 +23,14 @@
 
 ### Modified Capabilities
 - `user/test-account-mode`：写明聊天消息也带测试账户记号；只在看到专门的代码时退回自己的账户。
-- `web/test-account`：同上，网页的退回条件。
+- `web/test-account`：同上，网页的退回条件；等续期时换了账户，请求不发到切换后的账户。
 - `auth/test-account`：被拒时带专门的代码。
 - `auth/session-guard`：写明发聊天消息也要续期。
 - `chat/streaming-reply`：回复的字被网络切开时照常显示。
 
 ## Impact
 
-- 代码：`frontend/lib/services/api_service.dart`；`backend/src/session/session.service.ts`；`web/src/api.ts`。
+- 代码：`frontend/lib/services/` 的 `api_service.dart`、`api_error.dart`；`backend/src/session/session.service.ts`；`web/src/api.ts`。
 - 接口：测试账户被拒的 403 多一个 `code` 字段，其余不变。旧版 App 行为和现在一样。
 - 数据库、依赖、部署配置：不变。合并后自动部署后端和网页，并构建 Android 安装包；手机上的修复要重装才有。
 - 基线：`openspec/prd.md`、`design.md`、`arch.md` 都不用改。

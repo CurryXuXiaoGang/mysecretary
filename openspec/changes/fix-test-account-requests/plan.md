@@ -10,6 +10,8 @@
 
 **规格：** `openspec/changes/fix-test-account-requests/` 下的 `proposal.md`、`design.md`、`tasks.md`，以及 `specs/` 里的 `user/test-account-mode`、`web/test-account`、`auth/test-account`、`auth/session-guard`、`chat/streaming-reply`。执行者要一起读。
 
+**评审后改过的地方**（下文没有逐处改，以 `design.md` 和规格为准）：手机读聊天请求的错误内容最多等 10 秒（D3）；网页等续期时换了账户就不重发（D4，`tasks.md` 1.5）；`ApiService` 去掉多余的 `_adapter` 字段；测试各补了几条，总数比文中多。
+
 ## 全局约束
 
 - **代码值**逐字是 `test_account_forbidden`。状态码仍是 403，`statusCode`、`error`、`message` 三个字段和原来一样，只多一个 `code`。
