@@ -70,7 +70,7 @@ flowchart LR
 | `session` | 用公钥校验登录服务的访问令牌、第一次访问时建资料并赠点、测试账户请求头 |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
 | `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
-| `tasks` | 年/月/周/日四级任务的查询；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
+| `tasks` | 年/月/周/日四级任务的查询；按月复盘的统计（只读，算在任务最初定的那个月）；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
 | `batch-compute` | 夜间排期 Agent，写批量运行日志；新增依赖 `plugins`：对有方案的目标从 `GoalPlanCatalog` 读方案内容，按方案周生成练习任务，硬检查同一目标同一天不重复及每周次数上限；排期之后把最近 7 天里日期已过、仍未完成的日级任务挪到后面（`overdue-reschedule.ts`，纯代码、不调用模型） |
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
@@ -87,7 +87,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
 | 测试账户 | `POST /test-account/switch`、`POST /test-account/reset`（都要登录；切换要求调用者在 `test_account.owner_user_ids` 名单里，清空只有测试账户自己能调；规格见 `auth/test-account`、`user/test-account-reset`） |
 | 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号）、`GET /chat/messages?before_id=&limit=` |
-| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
+| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/review`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
 | 日历同步 | `POST /calendar-sync/ack` |
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |

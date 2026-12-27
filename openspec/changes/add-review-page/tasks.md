@@ -12,7 +12,7 @@
 
 ## 3. 文档
 
-- [ ] 3.1 更新 `openspec/prd.md`（第 3 节能力表、第 5 节平台表）、`openspec/design.md`（第 3 节页面清单、复盘页横条的画法）、`openspec/arch.md`（第 2 节 `tasks` 模块的职责）、`docs/architecture.md`（模块表、接口清单）和 `README.md` 的功能介绍。验证：逐条对照代码，路由、接口和文件路径都存在。
+- [x] 3.1 更新 `openspec/prd.md`（第 3 节能力表、第 5 节平台表）、`openspec/design.md`（第 3 节页面清单、复盘页横条的画法）、`openspec/arch.md`（第 2 节 `tasks` 模块的职责）、`docs/architecture.md`（模块表、接口清单）和 `README.md` 的功能介绍。验证：逐条对照代码，路由、接口和文件路径都存在。
 
 ## 4. 收尾
 
