@@ -38,7 +38,8 @@ erDiagram
 | 字段 | 说明 |
 |---|---|
 | `id` | bigint 主键，取访问令牌里的用户编号，不自增；0 是测试账户 |
-| `nickname` | 昵称，建资料时取访问令牌里的昵称，之后在秘书里单独改（1–20 个字符，允许重名）；2026-12-20 之前注册的账号这一列被迁移清空（为 NULL），由用户自己取 |
+| `nickname` | curryxu.com 账号昵称的副本（登录服务侧上线后生效；测试账户的昵称只属于秘书）。建资料时取访问令牌里的昵称（1–20 个字符，允许重名）；2026-12-20 之前注册的账号这一列被迁移清空（为 NULL），由用户自己取 |
+| `nickname_rev` | 这份昵称副本对应账号的第几次修改，整数，默认 0；只往大写，旧令牌不会让昵称回退 |
 | `assistant_name` | 用户给助手起的名字（1–20 个字符）；NULL 表示用默认名（中文「小白」，英文 `Xiaobai`）。助手提示词和聊天页顶部使用 |
 | `avatar_url` | 资料 |
 | `assistant_avatar`、`user_avatar` | 选中的预置头像编号（秘书 20 个、用户 12 个，见 `backend/src/users/avatar-ids.ts`），手机和网页同步；NULL 表示没选过 |
@@ -210,6 +211,7 @@ erDiagram
 | `2026-12-26-user-avatars.sql` | `users` 增加 `assistant_avatar`、`user_avatar` 两列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-27-login-split.sql` | `users` 增加 `onboarded_at` 列；停用旧的测试账户行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-28-drop-login-legacy.sql` | 删 `users` 的身份列、同意字段和编号默认值，删 `auth_verification_codes`、`legal_documents` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-29-nickname-rev.sql` | `users` 增加 `nickname_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
