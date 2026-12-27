@@ -53,12 +53,6 @@ class _PendingTaskOpenerState extends ConsumerState<PendingTaskOpener> {
       widget.router.push('/task/$payload');
       return;
     }
-    // 提问页上去了别的页（比如余额页）再点的：先退回到那一页，再换成新的，返回一次就回到点开之前那一页
-    if (stack.any((l) => l.startsWith('/ask/'))) {
-      while (!_pages.currentConfiguration.last.matchedLocation.startsWith('/ask/') && widget.router.canPop()) {
-        widget.router.pop();
-      }
-    }
     if (_pages.currentConfiguration.last.matchedLocation.startsWith('/ask/')) {
       widget.router.pushReplacement('/ask/$pluginId');
     } else {

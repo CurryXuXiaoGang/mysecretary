@@ -6,6 +6,8 @@ import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/widgets/pending_task_opener.dart';
 import 'support/l10n_host.dart';
 
+final formText = TextEditingController();
+
 Future<GoRouter> pumpApp(WidgetTester tester, ProviderContainer container, {Duration checking = Duration.zero}) async {
   final router = GoRouter(
     // 和真的 App 一样，每次跳转前都要先查登录和协议，第一页要过一会儿才定下来
@@ -15,6 +17,7 @@ Future<GoRouter> pumpApp(WidgetTester tester, ProviderContainer container, {Dura
       GoRoute(path: '/task/:id', builder: (_, state) => Text('详情 ${state.pathParameters['id']}')),
       GoRoute(path: '/ask/:id', builder: (_, state) => Text('提问 ${state.pathParameters['id']}')),
       for (final path in ['/login', '/legal/reconfirm', '/legal/terms', '/billing']) GoRoute(path: path, builder: (_, __) => Text(path)),
+      GoRoute(path: '/form', builder: (_, __) => Material(child: TextField(key: const Key('form'), controller: formText))),
     ],
   );
   await tester.pumpWidget(UncontrolledProviderScope(
@@ -147,7 +150,7 @@ void main() {
     expect(find.text('首页'), findsOneWidget);
   });
 
-  testWidgets('提问页上去了余额页，再点一条提醒：不叠出第二个提问页；返回一次回到点开之前那一页', (tester) async {
+  testWidgets('提问页上面又开了一页（填了一半）：点另一条提醒，打开新的提问页；返回一次回到那一页，填的字还在', (tester) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     final router = await pumpApp(tester, container);
@@ -155,16 +158,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('提问 u-1'), findsOneWidget);
 
-    router.push('/billing'); // 提问页上点余额不足横幅
+    router.push('/form');
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('form')), '填了一半');
     container.read(pendingTaskOpenProvider.notifier).state = 'plugin:u-2';
     await tester.pumpAndSettle();
     expect(find.text('提问 u-2'), findsOneWidget);
-    expect(find.text('提问 u-1'), findsNothing);
-    expect(find.text('/billing'), findsNothing);
 
     router.pop();
     await tester.pumpAndSettle();
-    expect(find.text('首页'), findsOneWidget);
+    expect(find.byKey(const Key('form')), findsOneWidget);
+    expect(formText.text, '填了一半');
   });
 }
