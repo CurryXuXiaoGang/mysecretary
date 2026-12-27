@@ -750,5 +750,8 @@
   "pluginBuilderTooManyPool": "At most {max} entries",
   "@pluginBuilderTooManyPool": {
     "placeholders": {"max": {"type": "int"}}
-  }
+  },
+  "pluginAskTitle": "Reminder",
+  "pluginAskHint": "Just reply here",
+  "pluginAskGone": "This reminder is gone. The plugin may have been removed or changed."
 }

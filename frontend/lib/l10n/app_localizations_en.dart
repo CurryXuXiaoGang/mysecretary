@@ -1818,4 +1818,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String pluginBuilderTooManyPool(int max) {
     return 'At most $max entries';
   }
+
+  @override
+  String get pluginAskTitle => 'Reminder';
+
+  @override
+  String get pluginAskHint => 'Just reply here';
+
+  @override
+  String get pluginAskGone =>
+      'This reminder is gone. The plugin may have been removed or changed.';
 }

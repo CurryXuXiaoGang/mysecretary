@@ -861,5 +861,8 @@
   "pluginBuilderTooManyPool": "最多 {max} 条",
   "@pluginBuilderTooManyPool": {
     "placeholders": {"max": {"type": "int"}}
-  }
+  },
+  "pluginAskTitle": "提醒",
+  "pluginAskHint": "回一句就行",
+  "pluginAskGone": "没找到这个提醒，插件可能已经卸载或者改过了"
 }

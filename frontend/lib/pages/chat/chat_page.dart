@@ -146,7 +146,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   void _scrollToBottom({bool animate = true}) {
-    if (!_scrollController.hasClients) return;
+    if (!_scrollController.hasClients || !_scrollController.position.hasContentDimensions) return;
     // reverse=true: position 0.0 is the bottom (newest message).
     if (animate) {
       _scrollController.animateTo(

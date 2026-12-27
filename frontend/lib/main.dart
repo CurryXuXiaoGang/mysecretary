@@ -28,6 +28,7 @@ import 'pages/feedback/feedback_page.dart';
 import 'pages/feedback/feedback_submit.dart';
 import 'pages/legal/legal_page.dart';
 import 'pages/legal/legal_reconfirm_page.dart';
+import 'pages/plugins/plugin_ask_page.dart';
 import 'pages/plugins/plugin_page.dart';
 import 'pages/plugins/plugin_list_page.dart';
 import 'pages/plugins/plugin_detail_page.dart';
@@ -200,6 +201,13 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         GoRoute(
           path: '/legal/reconfirm',
           builder: (ctx, state) => const LegalReconfirmPage(),
+        ),
+        GoRoute(
+          path: '/ask/:id',
+          builder: (ctx, state) => PluginAskPage(
+            key: ValueKey(state.pageKey), // 换成另一条提醒时从头开始
+            pluginId: state.pathParameters['id']!,
+          ),
         ),
         GoRoute(
           path: '/plugin/:id',

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/plugin.dart';
+import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/test_mode.dart';
 import 'auth_provider.dart';
@@ -68,7 +69,7 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
       await _fetchList(turn);
     } catch (e) {
       if (!mounted || turn < _listTurn) return;
-      state = state.copyWith(loading: false, error: e.toString());
+      state = state.copyWith(loading: false, error: errorMessageOf(e));
     }
   }
 

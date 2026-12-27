@@ -3229,6 +3229,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 {max} 条'**
   String pluginBuilderTooManyPool(int max);
+
+  /// No description provided for @pluginAskTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒'**
+  String get pluginAskTitle;
+
+  /// No description provided for @pluginAskHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'回一句就行'**
+  String get pluginAskHint;
+
+  /// No description provided for @pluginAskGone.
+  ///
+  /// In zh, this message translates to:
+  /// **'没找到这个提醒，插件可能已经卸载或者改过了'**
+  String get pluginAskGone;
 }
 
 class _AppLocalizationsDelegate

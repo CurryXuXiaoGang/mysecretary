@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/task_reminder_provider.dart';
+import '../services/task_reminder/reminder_rules.dart';
 
+/// 点开通知以后去哪：任务的到任务详情页，插件的到提问页
 class PendingTaskOpener extends ConsumerStatefulWidget {
   const PendingTaskOpener({super.key, required this.router, required this.child});
 
@@ -14,18 +16,46 @@ class PendingTaskOpener extends ConsumerStatefulWidget {
 }
 
 class _PendingTaskOpenerState extends ConsumerState<PendingTaskOpener> {
+  static const _waiting = {'/login', '/register', '/forgot-password', '/onboarding', '/legal/reconfirm'};
+
+  GoRouterDelegate get _pages => widget.router.routerDelegate;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    _pages.addListener(_open);
+  }
+
+  @override
+  void didUpdateWidget(PendingTaskOpener old) {
+    super.didUpdateWidget(old);
+    if (old.router == widget.router) return;
+    old.router.routerDelegate.removeListener(_open);
+    _pages.addListener(_open);
+  }
+
+  @override
+  void dispose() {
+    _pages.removeListener(_open);
+    super.dispose();
   }
 
   void _open() {
     if (!mounted) return;
-    final taskId = ref.read(pendingTaskOpenProvider);
-    if (taskId == null) return;
+    final payload = ref.read(pendingTaskOpenProvider);
+    if (payload == null || _pages.currentConfiguration.isEmpty) return; // 刚启动，第一页还没定下来
+    final here = _pages.currentConfiguration.last.matchedLocation;
+    // 现在打开，下面就没有聊天页可以返回：没定下来的、停在登录或重新同意协议的都先等着，换页会再走到这里
+    if (_waiting.contains(here)) return;
     ref.read(pendingTaskOpenProvider.notifier).state = null;
-    widget.router.push('/task/$taskId');
+    final pluginId = pluginIdOf(payload);
+    if (pluginId == null) {
+      widget.router.push('/task/$payload');
+    } else if (here.startsWith('/ask/')) {
+      widget.router.pushReplacement('/ask/$pluginId');
+    } else {
+      widget.router.push('/ask/$pluginId');
+    }
   }
 
   @override

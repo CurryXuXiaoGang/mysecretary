@@ -6,11 +6,17 @@ import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/widgets/pending_task_opener.dart';
 import 'support/l10n_host.dart';
 
-Future<void> pumpApp(WidgetTester tester, ProviderContainer container) async {
-  final router = GoRouter(routes: [
-    GoRoute(path: '/', builder: (_, __) => const Text('首页')),
-    GoRoute(path: '/task/:id', builder: (_, state) => Text('详情 ${state.pathParameters['id']}')),
-  ]);
+Future<GoRouter> pumpApp(WidgetTester tester, ProviderContainer container, {Duration checking = Duration.zero}) async {
+  final router = GoRouter(
+    // 和真的 App 一样，每次跳转前都要先查登录和协议，第一页要过一会儿才定下来
+    redirect: (_, __) => Future.delayed(checking, () => null),
+    routes: [
+      GoRoute(path: '/', builder: (_, __) => const Text('首页')),
+      GoRoute(path: '/task/:id', builder: (_, state) => Text('详情 ${state.pathParameters['id']}')),
+      GoRoute(path: '/ask/:id', builder: (_, state) => Text('提问 ${state.pathParameters['id']}')),
+      for (final path in ['/login', '/legal/reconfirm']) GoRoute(path: path, builder: (_, __) => Text(path)),
+    ],
+  );
   await tester.pumpWidget(UncontrolledProviderScope(
     container: container,
     child: testMaterialAppRouter(
@@ -19,6 +25,7 @@ Future<void> pumpApp(WidgetTester tester, ProviderContainer container) async {
     ),
   ));
   await tester.pumpAndSettle();
+  return router;
 }
 
 void main() {
@@ -43,5 +50,73 @@ void main() {
     await pumpApp(tester, container);
 
     expect(find.text('详情 cold'), findsOneWidget);
+  });
+
+  testWidgets('冷启动：等第一页定下来再打开，返回能回到第一页', (tester) async {
+    for (final (payload, page) in [('cold', '详情 cold'), ('plugin:u-1', '提问 u-1')]) {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      container.read(pendingTaskOpenProvider.notifier).state = payload;
+
+      final router = await pumpApp(tester, container, checking: const Duration(milliseconds: 50));
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      expect(find.text(page), findsOneWidget);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(find.text('首页'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('正在启动、第一页还没定下来的时候点的：也等一下再打开', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    late GoRouter router;
+    final starting = pumpApp(tester, container, checking: const Duration(milliseconds: 50)).then((r) => router = r);
+    container.read(pendingTaskOpenProvider.notifier).state = 'plugin:u-1';
+    await starting;
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('提问 u-1'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
+  });
+
+  testWidgets('停在登录页、重新同意协议的页面时先等着，过了再打开；任务和插件的都是', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = await pumpApp(tester, container);
+    for (final (gate, payload, page) in [('/login', 'abc', '详情 abc'), ('/legal/reconfirm', 'plugin:u-1', '提问 u-1')]) {
+      router.go(gate);
+      await tester.pumpAndSettle();
+      container.read(pendingTaskOpenProvider.notifier).state = payload;
+      await tester.pumpAndSettle();
+      expect(find.text(gate), findsOneWidget);
+
+      router.go('/');
+      await tester.pumpAndSettle();
+      expect(find.text(page), findsOneWidget);
+    }
+  });
+
+  testWidgets('点开插件提醒：打开提问页；已经在提问页上就换掉，不叠起来', (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final router = await pumpApp(tester, container);
+    Future<void> tap(String payload) async {
+      container.read(pendingTaskOpenProvider.notifier).state = payload;
+      await tester.pumpAndSettle();
+    }
+
+    await tap('plugin:u-1');
+    expect(find.text('提问 u-1'), findsOneWidget);
+    await tap('plugin:u-2');
+    expect(find.text('提问 u-2'), findsOneWidget);
+
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('首页'), findsOneWidget);
   });
 }

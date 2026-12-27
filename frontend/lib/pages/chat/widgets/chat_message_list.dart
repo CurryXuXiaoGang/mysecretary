@@ -13,7 +13,8 @@ class ChatMessageList extends ConsumerWidget {
   final String? question;
 
   void _scrollToBottom() {
-    if (!controller.hasClients) return;
+    // 被别的页面盖住、还没排过版的（从通知打开 App，聊天页在下面）没有地方可滚
+    if (!controller.hasClients || !controller.position.hasContentDimensions) return;
     // reverse=true: position 0.0 is the bottom (newest message).
     controller.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }

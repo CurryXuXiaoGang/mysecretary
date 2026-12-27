@@ -1691,4 +1691,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String pluginBuilderTooManyPool(int max) {
     return '最多 $max 条';
   }
+
+  @override
+  String get pluginAskTitle => '提醒';
+
+  @override
+  String get pluginAskHint => '回一句就行';
+
+  @override
+  String get pluginAskGone => '没找到这个提醒，插件可能已经卸载或者改过了';
 }

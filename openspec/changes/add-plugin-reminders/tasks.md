@@ -22,7 +22,7 @@
 ## 4. App：点开就回答
 
 - [x] 4.1 `ChatContext` 多一种插件；发出时先补上问的那句再加用户的话；正在回复时到的历史不用。验证：`chat_context_test.dart`、`chat_provider` 的测试通过；冷启动时历史晚到，用户刚发的话不会从屏幕上消失
-- [ ] 4.2 提问页 `/ask/:id` 和路由；点开通知按 payload 去任务详情或提问页，已经在提问页上就换掉。停在登录页、重新同意协议的页面时先等着，过了再打开（任务通知也是）。验证：新测试 `plugin_ask_page_test.dart`、`pending_task_opener_test.dart` 通过——规格「点开提醒直接回答」的每个场景，包括正在新建插件时点开、返回后填的字还在；对照 `mockups/ask-page.html` 编号 1–5，浅色和深色
+- [x] 4.2 提问页 `/ask/:id` 和路由；点开通知按 payload 去任务详情或提问页，已经在提问页上就换掉。停在登录页、重新同意协议的页面时先等着，过了再打开（任务通知也是）。验证：新测试 `plugin_ask_page_test.dart`、`pending_task_opener_test.dart` 通过——规格「点开提醒直接回答」的每个场景，包括正在新建插件时点开、返回后填的字还在；对照 `mockups/ask-page.html` 编号 1–5，浅色和深色
 
 ## 5. App：设提醒
 
