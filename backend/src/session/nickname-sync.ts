@@ -62,7 +62,7 @@ export class NicknameSync {
     this.nextAlignAt.set(userId, Date.now() + ALIGN_RETRY_MS);
     try {
       const synced = await this.call(token, { nickname, ifRev: 0 }, ALIGN_TIMEOUT_MS);
-      await this.saveSynced(userId, synced.nickname, synced.nicknameRev);
+      await this.adopt(userId, synced.nickname, synced.nicknameRev);
     } catch (err) {
       const rejected = err instanceof NicknameRejected;
       this.nextAlignAt.set(userId, rejected ? Infinity : Date.now() + ALIGN_RETRY_MS);
@@ -70,13 +70,9 @@ export class NicknameSync {
     }
   }
 
+  // 只往大写：对齐不等回复，它的旧名可能比改名的回复晚到
   adopt(userId: string, nickname: string, rev: number): Promise<void> {
     return this.write(userId, nickname, rev, 'AND is_test = false AND nickname_rev < $3');
-  }
-
-  // 允许相等：昵称和原来一样时返回的次数可能不变
-  saveSynced(userId: string, nickname: string, rev: number): Promise<void> {
-    return this.write(userId, nickname, rev, 'AND is_test = false AND nickname_rev <= $3');
   }
 
   fillEmpty(userId: string, nickname: string): Promise<void> {

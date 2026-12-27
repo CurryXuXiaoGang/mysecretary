@@ -74,16 +74,13 @@ describe.skipIf(!ds)('NicknameSync', () => {
     await expect(sync(fetcher).push('tok', '小红')).rejects.toBeInstanceOf(NicknameUnavailable);
   });
 
-  it('adopt 只往大写；saveSynced 允许相等；fillEmpty 只填空的；saveLocal 只要求资料正常', async () => {
+  it('adopt 只往大写；fillEmpty 只填空的；saveLocal 只要求资料正常', async () => {
     const s = sync(ok('x', 1));
     await seed('1', { nicknameRev: 2 });
     await s.adopt('1', '旧', 1);
     await s.adopt('1', '旧', 2);
-    await s.saveSynced('1', '旧', 1);
     await s.fillEmpty('1', '旧');
     expect(await row('1')).toEqual({ nickname: '阿明', nicknameRev: 2 });
-    await s.saveSynced('1', '同次', 2);
-    expect(await row('1')).toEqual({ nickname: '同次', nicknameRev: 2 });
     await s.adopt('1', '小红', 3);
     expect(await row('1')).toEqual({ nickname: '小红', nicknameRev: 3 });
     await seed('2', { nickname: null });
@@ -97,7 +94,6 @@ describe.skipIf(!ds)('NicknameSync', () => {
     await seed('0', { isTest: true, nickname: null });
     for (const id of ['1', '0']) {
       await s.adopt(id, '小红', 5);
-      await s.saveSynced(id, '小红', 5);
       await s.fillEmpty(id, '小红');
       expect(await row(id)).toEqual({ nickname: null, nicknameRev: 0 });
     }
@@ -116,6 +112,20 @@ describe.skipIf(!ds)('NicknameSync', () => {
     expect(JSON.parse(String(init.body))).toEqual({ nickname: '阿明', ifRev: 0 });
     expect(timeout).toHaveBeenCalledWith(2_000);
     expect(await row('1')).toEqual({ nickname: '小红', nicknameRev: 1 });
+  });
+
+  it.each([
+    ['库里次数已经更大', 2],
+    ['库里次数相同', 1],
+  ])('align：回复（次数 1、旧名）晚到时%s，新名不被盖掉', async (_label, storedRev) => {
+    await seed('1');
+    const fetcher: NicknameFetch = async () => {
+      // 回复还在路上时，改名那次已经先存下了
+      await users().update('1', { nickname: '新名', nicknameRev: storedRev });
+      return ok('旧名', 1)();
+    };
+    await sync(fetcher).align('1', 'tok', '阿明');
+    expect(await row('1')).toEqual({ nickname: '新名', nicknameRev: storedRev });
   });
 
   it('align：同时发起只调一次；失败 1 分钟内不重试，之后重试', async () => {
