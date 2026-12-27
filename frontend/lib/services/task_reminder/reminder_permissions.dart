@@ -33,7 +33,8 @@ class DevicePermissions implements ReminderPermissions {
     if (before.isGranted) return;
     if (!before.isPermanentlyDenied) {
       final after = await permission.request();
-      // 说了「不」的不再追着打开设置。Android 12 及以下没有这个弹窗，申请了还是「拒绝」，也看不出说过「不」
+      // 说了「不」的不再追着打开设置。Android 12 及以下没有这个弹窗，申请了还是「拒绝」，也看不出说过「不」。
+      // Android 13 起，用户不选就关掉弹窗时也会接着打开设置（分不清）；用户点的本来就是「去开启」，可以接受
       if (after.isGranted || after.isPermanentlyDenied || await permission.shouldShowRequestRationale) return;
     }
     await openAppSettings();

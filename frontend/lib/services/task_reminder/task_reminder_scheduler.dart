@@ -85,9 +85,10 @@ class TaskReminderScheduler {
   Future<void> _tail = Future.value();
   List<Task>? _queued;
   List<Task>? _tasks; // 这次打开以后取回过的任务，插件占的条数变了就按它重排
-  int? _taskRoom; // 上次排任务时能用几条
+  var _tasksStale = false; // 任务还没按现在的列表和名额排完（中途报错的也算），下次对齐要重排
+  int? _taskRoom; // 上次排完任务时能用几条
   List<PluginSummary>? _plugins; // 最近一次取回的插件；没登录、还没取回来时是 null
-  final _pluginsSet = <int>{}; // 这次打开设过的插件提醒
+  final _pluginsSet = <int, (String, bool)>{}; // 这次打开设过的插件提醒：编号 → 设的时区、准不准时
 
   Future<void> reschedule(List<Task> tasks) {
     if (!_supported) return Future.value();
@@ -97,7 +98,8 @@ class TaskReminderScheduler {
       if (next == null) return;
       _queued = null;
       _tasks = next;
-      await _align(tasksChanged: true);
+      _tasksStale = true;
+      await _align();
     });
   }
 
@@ -209,12 +211,12 @@ class TaskReminderScheduler {
 
   /// 让手机里排着的和该有的一致。先取消不要的插件提醒，再排任务，最后排插件：
   /// iPhone 上两种合用一个上限，这样中间也不会超
-  Future<void> _align({bool tasksChanged = false}) async {
+  Future<void> _align() async {
     final granted = await _permissions.notificationAccess() == NotificationAccess.granted;
     final exact = await _platform.canScheduleExact();
     final waiting = await _platform.pendingPayloads();
     final waitingPlugins = {for (final e in waiting.entries) if (pluginIdOf(e.value) != null) e.key};
-    final wanted = _plugins == null ? null : (granted ? await _wantedPlugins(exact) : const <int, _Repeat>{});
+    final wanted = _plugins == null ? null : (granted ? await _wantedPlugins() : const <int, _Repeat>{});
 
     if (wanted != null) {
       for (final id in waitingPlugins.where((id) => !wanted.containsKey(id))) {
@@ -226,16 +228,21 @@ class TaskReminderScheduler {
     final pluginCount = wanted?.length ?? waitingPlugins.length;
     final room = limit == null ? null : limit - pluginCount;
     final tasks = _tasks;
-    if (tasks != null && (tasksChanged || room != _taskRoom)) {
-      _taskRoom = room;
+    if (tasks != null && (_tasksStale || room != _taskRoom)) {
+      _tasksStale = true; // 排到一半报错的话，手机上的任务是不全的，不能当排过了
       await _applyTasks(tasks, room, granted: granted, exact: exact);
+      _tasksStale = false;
+      _taskRoom = room;
     }
 
-    // 刚打开、任务列表还没取回来：不知道哪条任务最晚，不能乱取消。先等着，列表一到会再走一遍
-    final waitingTasks = waiting.length - waitingPlugins.length;
-    if (wanted == null || (tasks == null && limit != null && waitingTasks + pluginCount > limit)) return;
+    if (wanted == null) return;
+    // 刚打开、任务列表还没取回来：不知道哪条任务最晚，不能乱取消，插件只能用现在空着的
+    final noRoom = tasks == null && limit != null
+        ? _noRoom(wanted, waiting.keys.toSet(), limit - (waiting.length - waitingPlugins.length))
+        : const <int>{};
     for (final MapEntry(key: id, value: r) in wanted.entries) {
-      if (_pluginsSet.contains(id) && waiting.containsKey(id)) continue;
+      final setting = (r.timezone, exact);
+      if (noRoom.contains(id) || (_pluginsSet[id] == setting && waiting.containsKey(id))) continue;
       // 不先取消：同一个编号会直接换掉旧的，通知栏里还没看的那条也不会没了
       await _platform.repeat(
         id: id,
@@ -247,18 +254,38 @@ class TaskReminderScheduler {
         timezone: r.timezone,
         exact: exact,
       );
-      _pluginsSet.add(id);
+      _pluginsSet[id] = setting;
     }
   }
 
-  /// 该响的每一条，按编号。编号由会影响这条通知的东西一起算：哪样变了都是新的一条
-  Future<Map<int, _Repeat>> _wantedPlugins(bool exact) async {
+  /// 这次先不排的。[room] 是插件一共能用几条，手机上已经有、这次还要的先占着；
+  /// 剩下的按列表先后给，一个插件新增的几条要么全排要么都不排
+  Set<int> _noRoom(Map<int, _Repeat> wanted, Set<int> waiting, int room) {
+    var free = room - wanted.keys.where(waiting.contains).length;
+    final added = <String, List<int>>{};
+    for (final MapEntry(key: id, value: r) in wanted.entries) {
+      if (!waiting.contains(id)) (added[r.plugin.id] ??= []).add(id);
+    }
+    final noRoom = <int>{};
+    for (final ids in added.values) {
+      if (ids.length > free) {
+        noRoom.addAll(ids);
+      } else {
+        free -= ids.length;
+      }
+    }
+    return noRoom;
+  }
+
+  /// 该响的每一条，按编号。编号由通知上看得到的和什么时候响一起算：哪样变了都是新的一条。
+  /// 时区和准不准时不算在里面：它们变了用同一个编号重设，不用取消，通知栏里还没看的那条也就还在
+  Future<Map<int, _Repeat>> _wantedPlugins() async {
     final timezone = await _timezone();
     return {
       for (final plugin in _fit(await _preference.pluginsOff()).fits)
         for (final time in plugin.reminder!.times)
           for (final weekday in plugin.reminder!.everyDay ? const [null] : plugin.reminder!.days)
-            reminderIdOf([plugin.id, time, weekday, timezone, exact, plugin.name, plugin.reminder!.text].join('\n')):
+            reminderIdOf([plugin.id, time, weekday, plugin.name, plugin.reminder!.text].join('\n')):
                 (plugin: plugin, time: time, weekday: weekday, timezone: timezone),
     };
   }

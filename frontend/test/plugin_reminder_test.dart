@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/task.dart';
@@ -20,6 +21,30 @@ List<Task> _tasks(int n) => List.generate(n, (i) {
 PluginSummary _daily(String id, int n) => remindingPlugin(id, times: [
       for (var i = 0; i < n; i++) '${(i % 24).toString().padLeft(2, '0')}:${(i ~/ 24).toString().padLeft(2, '0')}',
     ]);
+
+/// 排第一条插件提醒时停住，放行才往下走
+class _HalfWayPlatform extends FakeReminderPlatform {
+  final reached = Completer<void>(), go = Completer<void>();
+
+  @override
+  Future<void> repeat({
+    required int id,
+    required String title,
+    required String body,
+    required String payload,
+    required DateTime first,
+    required bool weekly,
+    required String timezone,
+    required bool exact,
+  }) async {
+    if (!reached.isCompleted) {
+      reached.complete();
+      await go.future;
+    }
+    await super.repeat(
+        id: id, title: title, body: body, payload: payload, first: first, weekly: weekly, timezone: timezone, exact: exact);
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,6 +183,25 @@ void main() {
       expect(platform.repeating.values.single.timezone, 'America/New_York');
     });
 
+    test('换时区、给了精确闹钟：同一条直接重设，弹出来没看的那条还在通知栏里', () async {
+      var zone = 'Asia/Shanghai';
+      platform.exactAvailable = false;
+      final s = makeScheduler(platform, timezone: () => zone);
+      await s.syncPlugins([remindingPlugin('u-1')]);
+      platform.fire(platform.repeating.keys.single);
+
+      zone = 'America/New_York';
+      await s.syncPlugins();
+      platform.exactAvailable = true;
+      await s.syncPlugins();
+
+      final r = platform.repeating.values.single;
+      expect([r.timezone, r.exact], ['America/New_York', true]);
+      expect(platform.scheduleLog, hasLength(3));
+      expect(platform.cancelCalls, isEmpty);
+      expect(platform.shown, hasLength(1));
+    });
+
     test('几乎同时来了两份列表：按后来的那份', () async {
       final s = makeScheduler(platform);
       await Future.wait([
@@ -176,6 +220,40 @@ void main() {
       platform.failScheduleWith = null;
       await s.syncPlugins([remindingPlugin('u-1')]);
       expect(platform.repeating, hasLength(1));
+    });
+
+    test('任务列表取回来了但没排成：下一次对齐补上', () async {
+      final s = makeScheduler(platform);
+      platform.failScheduleWith = StateError('boom');
+      await s.reschedule(_tasks(3));
+      expect(platform.pending, isEmpty);
+
+      platform.failScheduleWith = null;
+      await s.syncPlugins();
+      expect(platform.pending, hasLength(3));
+    });
+
+    test('排到一半退出登录：什么都不剩', () async {
+      final halfWay = _HalfWayPlatform();
+      final s = makeScheduler(halfWay);
+      final syncing = s.syncPlugins([remindingPlugin('u-1'), remindingPlugin('u-2')]);
+      await halfWay.reached.future;
+      final clearing = s.clearAll();
+      halfWay.go.complete();
+      await Future.wait([syncing, clearing]);
+      expect(halfWay.repeating, isEmpty);
+    });
+
+    test('排到一半来了新列表、又在这台手机关掉一个：按最后的来', () async {
+      final halfWay = _HalfWayPlatform();
+      final s = makeScheduler(halfWay);
+      final first = s.syncPlugins([remindingPlugin('u-1'), remindingPlugin('u-2')]);
+      await halfWay.reached.future;
+      final second = s.syncPlugins([remindingPlugin('u-2'), remindingPlugin('u-3')]);
+      final off = s.setPluginOn('u-2', false);
+      halfWay.go.complete();
+      await Future.wait([first, second, off]);
+      expect(halfWay.repeating.values.map((r) => r.payload), ['plugin:u-3']);
     });
 
     test('退出登录全部清掉；再登录同一个账号，又排上', () async {
@@ -319,6 +397,36 @@ void main() {
         await s.reschedule(_tasks(70));
         await s.syncPlugins([]);
         expect(platform.pending, hasLength(64));
+      });
+
+      test('插件多了、任务没排完就报错：再取一次同样的插件列表就补回来', () async {
+        final s = makeScheduler(platform);
+        await s.reschedule(_tasks(70));
+        platform.failScheduleWith = StateError('boom');
+        await s.syncPlugins([_daily('u-1', 10)]);
+
+        platform.failScheduleWith = null;
+        await s.syncPlugins([_daily('u-1', 10)]);
+        expect(taskIds(), {for (var i = 0; i < 54; i++) 't$i'});
+        expect(platform.repeating, hasLength(10));
+      });
+
+      test('刚打开 App，任务列表还没取回来：放得下的插件先排，放不下的整个等着', () async {
+        final before = makeScheduler(platform);
+        await before.reschedule(_tasks(50));
+        await before.syncPlugins([_daily('u-1', 10)]);
+
+        final s = makeScheduler(platform); // 重新打开；别处改了 u-1 的话，又多了 u-2
+        final changed = remindingPlugin('u-1', text: '称了吗？', times: [for (var i = 0; i < 10; i++) '0$i:00']);
+        await s.syncPlugins([changed, _daily('u-2', 5)]);
+        expect(platform.repeating.values.map((r) => r.body), List.filled(10, '称了吗？'));
+        expect(payloads(), {'plugin:u-1'});
+        expect(platform.pending, hasLength(50));
+
+        await s.reschedule(_tasks(50));
+        expect(platform.repeating, hasLength(15));
+        expect(taskIds(), {for (var i = 0; i < 49; i++) 't$i'});
+        expect(platform.mostWaiting, 64);
       });
 
       test('刚打开 App，任务列表还没取回来：放不下的先等着，不乱动任务的；取回来就一起排好', () async {
