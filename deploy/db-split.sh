@@ -3,7 +3,7 @@
 #   step1        建 curryxu、blog 库和账号，不碰秘书库
 #   step2        建 mysecretary_app，把秘书库的表交给它（切换窗口执行）
 #   revoke       撤掉主账号在三个应用账号里的成员身份（切换稳定后执行，做完删掉任务栈）
-# 前提：基础栈已按当前模板更新过（deploy.sh infra，三个应用账号密钥在里面），当前代码版本的镜像已发布。
+# 前提：共用栈和秘书的栈都已部署（三个应用账号密钥在里面），当前代码版本的镜像已发布。
 # 跑之前要在终端里输入项目名确认。
 set -euo pipefail
 # shellcheck source=lib/common.sh

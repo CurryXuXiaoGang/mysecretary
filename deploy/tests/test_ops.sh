@@ -153,9 +153,9 @@ test_rerun_after_a_failed_first_run_uploads_the_code_before_turning_the_subscrip
 }
 
 test_app_container_cannot_read_the_github_token() {
-  # 应用容器的执行角色只列了固定的三个密钥；令牌密钥的名字不能出现在应用栈或基础栈里
+  # 应用容器的执行角色只列了固定的三个密钥；令牌密钥的名字不能出现在应用栈或秘书的栈里
   assert_eq "应用栈模板里没有令牌密钥" "0" "$(grep -c 'github-issue-token' "$DEPLOY_DIR/cfn/app.yaml" || true)"
-  assert_eq "基础栈模板里没有令牌密钥" "0" "$(grep -c 'github-issue-token' "$DEPLOY_DIR/cfn/base.yaml" || true)"
+  assert_eq "秘书的栈模板里没有令牌密钥" "0" "$(grep -c 'github-issue-token' "$DEPLOY_DIR/cfn/site.yaml" || true)"
   # 令牌也不会跟着个人配置一起上传：secrets.sh 只处理 app-config
   assert_eq "secrets.sh 不碰令牌密钥" "0" "$(grep -c 'github-issue-token\|TOKEN_SECRET_NAME' "$DEPLOY_DIR/secrets.sh" || true)"
   # 只有分诊函数的角色授权读它

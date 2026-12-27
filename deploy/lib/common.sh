@@ -29,11 +29,9 @@ load_config() {
   : "${PROJECT_NAME:=mysecretary}"
   : "${DOMAIN_NAME:=mysecretary.curryxu.com}"
   : "${HOSTED_ZONE_NAME:=curryxu.com}"
-  : "${SES_FROM_ADDRESS:=no-reply@curryxu.com}"
   : "${SES_WEBSITE_URL:=https://github.com/CurryXuXiaoGang}"
   : "${SES_SANDBOX_RECIPIENTS:=}"
-  : "${BUDGET_EMAIL:=}"
-  : "${BUDGET_LIMIT_USD:=70}"
+  : "${BUDGET_EMAIL:=}" # 只用作 SES 生产权限申请的联系邮箱
   : "${SECRETS_FILE:=$DEPLOY_DIR/secrets.local.yaml}"
   : "${DB_SSLMODE:=verify-full}"
   : "${EXPECTED_ACCOUNT_ID:=}"
@@ -53,7 +51,6 @@ load_config() {
   CLUSTER_NAME="${PROJECT_NAME}"
   SERVICE_NAME="${PROJECT_NAME}-backend"
   TASK_FAMILY="${PROJECT_NAME}-backend"
-  DB_INSTANCE_ID="${PROJECT_NAME}-db"
   LOG_GROUP="/ecs/${PROJECT_NAME}"
   APP_CONFIG_SECRET_NAME="${PROJECT_NAME}/app-config"
   TOKEN_SECRET_NAME="${PROJECT_NAME}/github-issue-token"
@@ -140,23 +137,24 @@ stack_parameter() {
     --query "Stacks[0].Parameters[?ParameterKey=='$2'].ParameterValue | [0]" --output text
 }
 
+# IMPORT_ROLLBACK_COMPLETE：导入失败后栈退回到导入前的稳定状态，可以重新导入
 is_stack_ready() {
   case "$1" in
-    CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE) return 0 ;;
+    CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) return 0 ;;
     *) return 1 ;;
   esac
 }
 
-# 共用值（数据库地址、集群、告警主题、别的库的密钥）：读基础栈的输出
+# 共用值（数据库地址、集群、告警主题、别的库的密钥）：读共用栈的输出
 shared_output() {
   local value
   value="$(stack_output "$BASE_STACK" "$1")" || exit 1
-  [ -n "$value" ] && [ "$value" != "None" ] || die "基础栈 ${BASE_STACK} 没有输出 $1。"
+  [ -n "$value" ] && [ "$value" != "None" ] || die "共用栈 ${BASE_STACK} 没有输出 $1。"
   printf '%s\n' "$value"
 }
 
 # 注意：这两个函数在 $(…) 里运行，bash 在那里不继承 set -e，所以每次查询都要自己 || exit 1。
-# 秘书自己的值（镜像仓库、目标组、任务安全组、应用库密钥）：新栈有就用新栈的，否则读基础栈。
+# 秘书自己的值（镜像仓库、目标组、任务安全组、应用库密钥）：新栈有就用新栈的，否则读共用栈。
 # 新栈不存在、没就绪、没有这个输出，都当作没有；查栈状态报别的错（比如没权限）直接退出。
 own_output() {
   local status value=""
@@ -179,18 +177,17 @@ triage_filter_exists() {
   [ -n "$name" ] && [ "$name" != "None" ]
 }
 
-# ---------------------------------------------------------------- 三站共用资源
+# ---------------------------------------------------------------- 共用资源
 
-# 基础栈里的数据库、负载均衡器、集群还给 curryxu.com 的登录服务和主页、blog.curryxu.com 用。
-# 它们的栈还在（或者查不到栈列表）时退出。teardown.sh 动手前调用。
-require_no_sibling_stacks() {
-  local names found
-  names="$(aws cloudformation describe-stacks --query 'Stacks[].StackName' --output text)" ||
-    die "查不到栈列表，无法确认别的站是否还在用 ${BASE_STACK} 里的共用资源。没有删除任何东西。"
-  found="$(printf '%s\n' "$names" | tr '\t' '\n' | grep -E '^curryxu-(com|blog)-' | tr '\n' ' ' || true)"
-  [ -z "$found" ] ||
-    die "这些栈还在：${found}
-它们（登录服务和主页、博客）和秘书共用 ${BASE_STACK} 里的数据库、负载均衡器和集群，删掉会让它们一起下线、丢数据。没有删除任何东西。"
+# 共用栈 mysecretary-base 里还有秘书的资源时（搬到 mysecretary-site 的切换没做完）退出：
+# 这时建秘书的栈会重名，删解析记录会删掉共用栈正在管的那条。
+require_split_done() {
+  local status value
+  status="$(stack_status "$BASE_STACK")"
+  [ "$status" != "NONE" ] || die "共用栈 ${BASE_STACK} 不存在。它归 curryxu 仓库管，请先在那边部署。"
+  value="$(stack_output "$BASE_STACK" TargetGroupArn)"
+  [ -z "$value" ] || [ "$value" = "None" ] ||
+    die "共用栈 ${BASE_STACK} 里还有秘书的资源（切换没做完）。没有改动任何资源。"
 }
 
 # ---------------------------------------------------------------- 栈的幂等处理
@@ -201,6 +198,11 @@ wait_stack_settled() {
   while :; do
     status="$(stack_status "$name")"
     case "$status" in
+      # 建了变更集还没执行的空栈，不会自己变化
+      REVIEW_IN_PROGRESS)
+        printf '%s\n' "$status"
+        return 0
+        ;;
       *_IN_PROGRESS)
         [ "$waited" -lt "$max" ] || die "等待栈 ${name} 结束超过 ${max} 秒（状态 ${status}），请到 CloudFormation 控制台查看。"
         log "栈 ${name} 状态 ${status}，等待…" >&2
@@ -220,11 +222,8 @@ prepare_stack() {
   local name="$1" status
   status="$(wait_stack_settled "$name")"
   case "$status" in
-    NONE | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
+    NONE | REVIEW_IN_PROGRESS | CREATE_COMPLETE | UPDATE_COMPLETE | UPDATE_ROLLBACK_COMPLETE | IMPORT_COMPLETE | IMPORT_ROLLBACK_COMPLETE) ;;
     ROLLBACK_COMPLETE | CREATE_FAILED | ROLLBACK_FAILED)
-      # 基础栈里有别的站也在用的资源，脚本不删它
-      [ "$name" != "$BASE_STACK" ] ||
-        die "基础栈 ${name} 处于 ${status}。里面有别的站也在用的资源，脚本不删它。请主人到 CloudFormation 控制台查看原因后处理。"
       warn "栈 ${name} 处于 ${status}（上一次创建失败），先删除再重建。"
       aws cloudformation delete-stack --stack-name "$name"
       aws cloudformation wait stack-delete-complete --stack-name "$name" ||
@@ -249,25 +248,185 @@ cfn_deploy() {
     --parameter-overrides "$@"
 }
 
-# ---------------------------------------------------------------- 终止保护
+# ---------------------------------------------------------------- 先看变更集再执行（秘书的栈 mysecretary-site）
 
-termination_protected() {
-  [ "$(aws cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].EnableTerminationProtection' --output text 2>/dev/null)" = "True" ]
+describe_change_set() { # 栈 变更集名 查询
+  aws cloudformation describe-change-set --stack-name "$1" --change-set-name "$2" --query "$3" --output text
 }
 
-# 基础栈里有别的站在用的资源。开不了只告警：栈本身已经部署好了
-ensure_termination_protection() {
-  if termination_protected "$1"; then return 0; fi
-  log "开启栈 $1 的终止保护"
-  aws cloudformation update-termination-protection --stack-name "$1" --enable-termination-protection >/dev/null ||
-    warn "没能开启栈 $1 的终止保护（多半是权限不够）。请用有 cloudformation:UpdateTerminationProtection 权限的身份开启。"
+drop_change_set() { # 栈 变更集名
+  aws cloudformation delete-change-set --stack-name "$1" --change-set-name "$2" >/dev/null ||
+    warn "变更集 $2 没有删掉，请手动删除。"
+}
+
+# 用法：changeset_apply 栈 模板 CREATE|UPDATE|IMPORT 检查函数 [create-change-set 的其他参数...]
+# 建变更集 → 列出清单 → 检查函数放行 → 输入 yes 才执行这同一份。其他情况删掉变更集，什么都不改。
+changeset_apply() {
+  local stack="$1" template="$2" type="$3" check="$4" name rows reason answer waiter
+  shift 4
+  name="site-$(date +%s)"
+  aws cloudformation create-change-set --stack-name "$stack" --change-set-name "$name" --change-set-type "$type" \
+    --template-body "file://${template}" --tags "Key=Project,Value=${PROJECT_NAME}" "$@" >/dev/null ||
+    die "建变更集失败。没有改动任何资源。"
+
+  if ! aws cloudformation wait change-set-create-complete --stack-name "$stack" --change-set-name "$name"; then
+    reason="$(describe_change_set "$stack" "$name" '[Status,StatusReason]')"
+    drop_change_set "$stack" "$name"
+    case "$reason" in
+      *"didn't contain changes"* | *"No updates are to be performed"*)
+        log "变更集为空，栈 ${stack} 没有要改的"
+        return 0
+        ;;
+      *) die "变更集生成失败：${reason}" ;;
+    esac
+  fi
+
+  rows="$(describe_change_set "$stack" "$name" \
+    'Changes[].ResourceChange.[Action, LogicalResourceId, Replacement || `"-"`, PolicyAction || `"-"`, join(`","`, Scope || `[]`) || `"-"`]')"
+  [ "$rows" != None ] || rows=""
+  printf '栈 %s 的变更清单（动作 逻辑ID Replacement PolicyAction Scope）：\n%s\n' "$stack" "${rows:-（没有资源变更，只改输出）}"
+  DB_RULE_ID=""
+  if ! "$check" "$rows"; then
+    drop_change_set "$stack" "$name"
+    die "变更清单不符合预期，没有执行。停下，把上面的清单告诉协调方。"
+  fi
+
+  if [ -n "$DB_RULE_ID" ]; then
+    printf '变更清单把 DbIngress 标成替换。已核对现有规则 %s：所在安全组、来源安全组（栈里的 TaskSecurityGroup）、协议 tcp、端口 5432 都和模板一致，判断是预览误报。\n' "$DB_RULE_ID"
+    printf '确认按误报处理，输入 yes：'
+    answer=""
+    read -r answer || true
+    if [ "$answer" != yes ]; then
+      drop_change_set "$stack" "$name"
+      die "没有输入 yes，什么都没改。"
+    fi
+  fi
+
+  printf '输入 yes 执行：'
+  answer=""
+  read -r answer || true
+  if [ "$answer" != yes ]; then
+    drop_change_set "$stack" "$name"
+    die "没有输入 yes，什么都没改。"
+  fi
+
+  case "$type" in
+    CREATE) waiter="stack-create-complete" ;;
+    IMPORT) waiter="stack-import-complete" ;;
+    *) waiter="stack-update-complete" ;;
+  esac
+  aws cloudformation execute-change-set --stack-name "$stack" --change-set-name "$name" || die "执行变更集失败。"
+  aws cloudformation wait "$waiter" --stack-name "$stack" ||
+    die "没有等到栈 ${stack} 更新成功。请到 CloudFormation 控制台查看事件。"
+
+  if [ -n "$DB_RULE_ID" ]; then
+    local after
+    after="$(db_rule_ids "$DB_RULE_GROUP" "$DB_RULE_SOURCE")" || die "更新完成，但查不到数据库规则，请马上核对安全组 ${DB_RULE_GROUP}。"
+    [ "$after" = "$DB_RULE_ID" ] ||
+      die "更新完成，但数据库规则编号变了：之前 ${DB_RULE_ID}，现在 ${after:-没有}。请马上核对安全组 ${DB_RULE_GROUP}，并告诉协调方。"
+    log "数据库规则编号没变：${DB_RULE_ID}"
+  fi
+}
+
+# 清单里恰好是这些“动作:逻辑ID”，并且没有替换。用法：changes_are_exactly 清单 动作:逻辑ID...
+changes_are_exactly() {
+  local rows="$1" action id replacement rest got="" want
+  shift
+  while IFS=$'\t' read -r action id replacement rest; do
+    [ -n "$action" ] || continue
+    case "$replacement" in
+      True | Conditional)
+        warn "${id} 会被替换（Replacement=${replacement}）。"
+        return 1
+        ;;
+    esac
+    got="${got}${action}:${id}"$'\n'
+  done <<<"$rows"
+  want="$([ "$#" -eq 0 ] || printf '%s\n' "$@" | sort)"
+  [ "$(printf '%s' "$got" | sort)" = "$want" ] && return 0
+  warn "清单应当恰好是：${*:-（没有资源变更）}"
+  return 1
+}
+
+# 安全组里“来自某安全组、tcp 5432”的入站规则编号（多条时用制表符隔开，没有就是空）
+db_rule_ids() { # 数据库安全组 来源安全组
+  local ids
+  ids="$(aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$1" \
+    --query "SecurityGroupRules[?IsEgress==\`false\` && IpProtocol=='tcp' && FromPort==\`5432\` && ToPort==\`5432\` && ReferencedGroupInfo.GroupId=='$2'].SecurityGroupRuleId" \
+    --output text)" || return 1
+  [ "$ids" = None ] || printf '%s' "$ids"
+}
+
+# 变更集把 DbIngress 标成替换时用：现有规则和模板要建的规则完全一样，才认为是预览误报。
+# 通过时设 DB_RULE_ID / DB_RULE_GROUP / DB_RULE_SOURCE；有一样不同返回 1。
+# 依赖 SITE_DB_SG（这次要传给模板的数据库安全组）。
+db_rule_matches() {
+  local current source ids physical
+  current="$(stack_parameter "$SITE_STACK" DbSecurityGroupId)" || return 1
+  if [ "$current" != "${SITE_DB_SG:-}" ]; then
+    warn "数据库安全组要从 ${current} 换成 ${SITE_DB_SG:-（空）}。"
+    return 1
+  fi
+  source="$(aws cloudformation describe-stack-resource --stack-name "$SITE_STACK" --logical-resource-id TaskSecurityGroup \
+    --query 'StackResourceDetail.PhysicalResourceId' --output text)" || return 1
+  ids="$(db_rule_ids "$current" "$source")" || return 1
+  case "$ids" in
+    "" | *[[:space:]]*)
+      warn "安全组 ${current} 里来自 ${source} 的 tcp 5432 规则应当恰好一条，现在是：${ids:-没有}。"
+      return 1
+      ;;
+  esac
+  physical="$(aws cloudformation describe-stack-resource --stack-name "$SITE_STACK" --logical-resource-id DbIngress \
+    --query 'StackResourceDetail.PhysicalResourceId' --output text)" || return 1
+  case "$physical" in
+    sgr-*)
+      if [ "$physical" != "$ids" ]; then
+        warn "栈里的 DbIngress 是规则 ${physical}，安全组里匹配的是 ${ids}。"
+        return 1
+      fi
+      ;;
+  esac
+  DB_RULE_ID="$ids"
+  DB_RULE_GROUP="$current"
+  DB_RULE_SOURCE="$source"
+}
+
+# 平时更新秘书的栈：不许删除；除了核对过的 DbIngress 误报，任何资源标成替换都停下
+site_changes_are_safe() {
+  local rows="$1" action id replacement rest bad=0 db_flagged=""
+  while IFS=$'\t' read -r action id replacement rest; do
+    [ -n "$action" ] || continue
+    case "$action" in
+      Add) continue ;;
+      Modify) ;;
+      *)
+        warn "不允许的变更：${action} ${id}。"
+        bad=1
+        continue
+        ;;
+    esac
+    case "$replacement" in
+      True | Conditional)
+        if [ "$id" = DbIngress ]; then
+          db_flagged="$replacement"
+        else
+          warn "${id} 会被替换（Replacement=${replacement}）。"
+          bad=1
+        fi
+        ;;
+    esac
+  done <<<"$rows"
+  [ "$bad" = 0 ] || return 1
+  [ -z "$db_flagged" ] || db_rule_matches || {
+    warn "DbIngress 会被替换（Replacement=${db_flagged}），而且核对不通过。"
+    return 1
+  }
 }
 
 # ---------------------------------------------------------------- 密钥
 
 # 栈被删除后，它创建的密钥会进入"待删除"等待期，同名密钥在期间无法重建。
-# 只清秘书自己的密钥：它们属于已不存在的栈，里面的值对新栈没有用。
-# 数据库主账号 mysecretary/db 和 curryxu/db、blog/db 是共用的，秘书不删，只停下来让主人处理。
+# 只清秘书自己的应用库密钥：它属于已不存在的栈，里面的值对新栈没有用。
 secret_pending_deletion() {
   local deleted
   deleted="$(aws secretsmanager describe-secret --secret-id "$1" --query DeletedDate --output text 2>/dev/null || true)"
@@ -275,13 +434,7 @@ secret_pending_deletion() {
 }
 
 purge_scheduled_secrets() {
-  local name
-  for name in curryxu/db blog/db "${PROJECT_NAME}/db"; do
-    if secret_pending_deletion "$name"; then
-      die "密钥 ${name} 还在删除等待期，新建基础栈会因为重名失败。它是共用的，秘书的脚本不删它。请主人确认后自行处理（等恢复期结束，或确认不再需要后彻底删除），再重新运行。"
-    fi
-  done
-  name="${PROJECT_NAME}/app-db"
+  local name="${PROJECT_NAME}/app-db"
   if secret_pending_deletion "$name"; then
     log "密钥 ${name} 还在删除等待期，彻底删除它，好让新栈重新创建同名密钥"
     aws secretsmanager delete-secret --secret-id "$name" --force-delete-without-recovery >/dev/null

@@ -13,7 +13,7 @@ main() {
   app_status="$(stack_status "$APP_STACK")"
   echo
   echo "====== ${PROJECT_NAME} 部署状态 ======"
-  echo "基础栈 ${BASE_STACK}：${base_status}"
+  echo "共用栈 ${BASE_STACK}：${base_status}"
   echo "应用栈 ${APP_STACK}：${app_status}"
   local site_status
   site_status="$(stack_status "$SITE_STACK")"

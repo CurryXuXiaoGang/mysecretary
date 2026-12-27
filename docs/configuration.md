@@ -83,13 +83,11 @@ keyPassword=……
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `BUDGET_EMAIL` | 无，**必填** | 预算告警、SES 申请的联系邮箱 |
+| `BUDGET_EMAIL` | 空 | SES 生产权限申请的联系邮箱 |
 | `SES_SANDBOX_RECIPIENTS` | 空 | SES 还在沙盒时能收到验证码的邮箱，逗号分隔；每个都要点 AWS 发来的确认链接 |
 | `DOMAIN_NAME` | `mysecretary.curryxu.com`（作者的） | **改成你的**。后端地址 |
 | `HOSTED_ZONE_NAME` | `curryxu.com`（作者的） | **改成你的**。Route 53 里的托管区域名；同时是 SES 发信身份 |
-| `SES_FROM_ADDRESS` | `no-reply@curryxu.com`（作者的） | **改成你的**。必须在 `HOSTED_ZONE_NAME` 之下 |
 | `SES_WEBSITE_URL` | 作者的主页 | **改成你的**。SES 生产权限申请里填的网站 |
-| `BUDGET_LIMIT_USD` | 70 | 月预算（美元） |
 | `EXPECTED_ACCOUNT_ID` | 空 | 非空时，凭证不属于这个账号就拒绝运行 |
 | `SECRETS_FILE` | `deploy/secrets.local.yaml` | 个人配置文件路径 |
 | `DB_SSLMODE` | `verify-full` | 连 RDS 的 TLS 校验强度，真连不上才改成 `no-verify` |

@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: 错误分诊和用户反馈：把 ERROR 日志去重、脱敏后开成 Issue 仓库（默认是本仓库）里的 GitHub Issue；同一个函数还有第二个入口，接收后端同步调用送来的用户反馈。用管理员凭证部署（deploy/deploy.sh ops），不经 CI。
 
-# 依赖：基础栈（告警主题）、应用栈（日志组 /ecs/<项目名>，订阅过滤器挂在它上面）。
+# 依赖：共用栈（告警主题）、应用栈（日志组 /ecs/<项目名>，订阅过滤器挂在它上面）。
 # 函数的真实代码不在模板里（超过内联上限）：模板只放一个占位处理程序，deploy/ops.sh 随后用 update-function-code 换成
 # deploy/lambda/error-triage/ 的代码。模板里的占位没变时，CloudFormation 更新不会覆盖脚本部署的代码。
 
@@ -36,7 +36,7 @@ Parameters:
 
   AlertTopicArn:
     Type: String
-    Description: 告警主题的 ARN（ops.sh 从基础栈的输出读出后传入）
+    Description: 告警主题的 ARN（ops.sh 从共用栈的输出读出后传入）
 
 Conditions:
   TriageOn: !Equals [!Ref TriageEnabled, 'true']
