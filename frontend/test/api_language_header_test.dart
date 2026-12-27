@@ -22,6 +22,12 @@ void main() {
     expect(http.requests.single.headers['Accept-Language'], 'en');
   });
 
+  test('发聊天消息也带当前语言', () async {
+    AppLanguage.current = 'en';
+    await ApiService().sendMessage('hi').drain<void>();
+    expect(http.requests.single.headers['Accept-Language'], 'en');
+  });
+
   test('语言切换后的下一个请求立刻用新语言', () async {
     http.body = {'resendAfterSeconds': 60};
     AppLanguage.current = 'en';

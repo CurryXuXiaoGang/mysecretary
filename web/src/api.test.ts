@@ -72,17 +72,35 @@ describe('api', () => {
     await Promise.all([api('/a'), api('/b')]);
     expect(urls().filter((u) => u === `${LOGIN}/auth/refresh`)).toHaveLength(1);
   });
-  it('测试模式下 403：回到自己的账户，原请求不重发；平时的 403 照常抛出', async () => {
+  it('测试模式下 403 带专门的代码：回到自己的账户，原请求不重发', async () => {
     const lost = vi.fn();
     onTestSessionLost(lost);
-    fetchMock.mockImplementation(async () => json(403, {}));
-    await expect(api('/x')).rejects.toMatchObject({ status: 403 });
-    expect(lost).not.toHaveBeenCalled();
     testMode.enter();
+    fetchMock.mockImplementation(async () => json(403, { code: 'test_account_forbidden' }));
     await expect(api('/x')).rejects.toMatchObject({ status: 403 });
     expect(lost).toHaveBeenCalledTimes(1);
     expect(testMode.on()).toBe(false);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it.each([['测试模式下', true], ['平时', false]])('%s别的 403（插件没安装）：照常抛出，账户不变', async (_, testing) => {
+    const lost = vi.fn();
+    onTestSessionLost(lost);
+    if (testing) testMode.enter();
+    fetchMock.mockImplementation(async () => json(403, { message: '请先安装这个插件' }));
+    await expect(api('/x')).rejects.toMatchObject({ status: 403, message: '请先安装这个插件' });
+    expect(lost).not.toHaveBeenCalled();
+    expect(testMode.on()).toBe(testing);
+  });
+  it.each([['切回自己的账户', true], ['切到测试账户', false]])('等续期的时候%s：不重发，免得记进另一个账户', async (_, testing) => {
+    if (testing) testMode.enter();
+    fetchMock.mockImplementation(async (url: string) => {
+      if (!url.startsWith(LOGIN)) return json(401, {});
+      if (testing) testMode.leave(); else testMode.enter();
+      return json(200, {});
+    });
+    await expect(api('/x', 'POST')).rejects.toMatchObject({ status: 0 });
+    expect(urls()).toEqual(['/api/x', `${LOGIN}/auth/refresh`]);
+    expect(signedOut).not.toHaveBeenCalled();
   });
   it('退出调登录服务；接口失败也算退出', async () => {
     testMode.enter();

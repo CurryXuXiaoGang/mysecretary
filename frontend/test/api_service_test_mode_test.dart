@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/services/api_error.dart';
 import 'package:mysecretary/services/api_service.dart';
 
 class _Server implements HttpClientAdapter {
@@ -28,7 +29,10 @@ class _Server implements HttpClientAdapter {
     if (options.path.endsWith('/auth/logout')) return json(200, {'success': true});
     if (options.path.endsWith('/auth/account/delete')) return json(deleteStatus, {'success': true});
     if (options.path.endsWith('/test-account/switch') && switchRejected) return json(403, {'message': '不在名单内'});
-    if (testForbidden && options.headers['X-Test-Account'] != null) return json(403, {'message': '没有权限'});
+    if (testForbidden && options.headers['X-Test-Account'] != null) {
+      return json(403, {'message': '没有权限', 'code': 'test_account_forbidden'});
+    }
+    if (options.path.endsWith('/page')) return json(403, {'message': '请先安装这个插件'});
     final auth = options.headers['Authorization'] as String?;
     if (auth == null || expired.contains(auth.replaceFirst('Bearer ', ''))) return json(401, {'message': 'Unauthorized'});
     return json(200, {'id': '1'});
@@ -76,7 +80,7 @@ void main() {
     expect(server.requests.last.headers.containsKey('X-Test-Account'), isFalse);
   });
 
-  test('被移出名单（403）：回到我的账户并通知界面，令牌保留', () async {
+  test('被移出名单（403 带专门的代码）：回到我的账户并通知界面，令牌保留', () async {
     await ApiService().enterTestMode();
     server.testForbidden = true;
 
@@ -86,6 +90,18 @@ void main() {
     expect(await storage.read(key: 'access_token'), 'own-access');
     expect(testSessionLostCalls, 1);
     expect(sessionExpiredCalls, 0);
+  });
+
+  test('测试模式下打开没安装的插件（别的 403）：照常报错，仍在测试账户', () async {
+    await ApiService().enterTestMode();
+
+    await expectLater(
+      ApiService().getPluginPage('ai-news'),
+      throwsA(predicate((Object e) => errorMessageOf(e) == '请先安装这个插件')),
+    );
+
+    expect(await ApiService().isTestMode(), isTrue);
+    expect(testSessionLostCalls, 0);
   });
 
   test('切换失败：不记号、令牌不变', () async {

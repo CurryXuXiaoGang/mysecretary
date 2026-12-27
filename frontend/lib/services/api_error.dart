@@ -47,3 +47,9 @@ bool isTaskNotFound(Object error) {
   final data = error.response?.data;
   return data is Map && data['code'] == 'task_not_found';
 }
+
+// 服务端拒绝进入测试账户（已经不在名单里）：403 并且带专门的代码。别的 403（例如插件没安装）不算
+bool isTestAccountForbidden(DioException error) {
+  final data = error.response?.data;
+  return error.response?.statusCode == 403 && data is Map && data['code'] == 'test_account_forbidden';
+}
