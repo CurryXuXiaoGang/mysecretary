@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - 只改 `backend/`、`openspec/`、`docs/`、`deploy/README.md`。`web/`、`frontend/`、`deploy/cfn/` 不改。接口的请求和响应形状不变。
-- 命令都在 `backend/` 下跑：测试 `./node_modules/.bin/vitest run <文件>`（不要用 `npx vitest`），类型 `./node_modules/.bin/tsc --noEmit -p tsconfig.build.json`，检查 `npm run lint`（基线有 5 条 warning，不许增加）。
+- 命令都在 `backend/` 下跑：测试 `./node_modules/.bin/vitest run <文件>`（不要用 `npx vitest`），类型 `./node_modules/.bin/tsc --noEmit -p tsconfig.build.json`，检查 `npm run lint`（基线有 12 条 warning，不许增加）。
 - 全量测试基线：144 个文件通过、1 个跳过；2665 条通过、1 条跳过。
 - 日志不打昵称和令牌。测试不许访问真实网络。
 - 面向用户的文案中英文一起写进 `src/i18n/messages.ts`。注释和测试名用中文。
@@ -41,8 +41,7 @@ class NicknameSync {
   constructor(config: ConfigService, dataSource: DataSource, fetcher?: NicknameFetch);
   push(token: string, nickname: string): Promise<SyncedNickname>;           // 5 秒，不带 ifRev
   align(userId: string, token: string, nickname: string): Promise<void>;    // 2 秒，带 ifRev: 0，从不抛错
-  adopt(userId: string, nickname: string, rev: number): Promise<void>;      // 只在库里次数更小时写
-  saveSynced(userId: string, nickname: string, rev: number): Promise<void>; // 库里次数 <= rev 时写
+  adopt(userId: string, nickname: string, rev: number): Promise<void>;      // 只在库里次数更小时写；令牌和登录服务返回值都用它
   fillEmpty(userId: string, nickname: string): Promise<void>;               // 次数 0 且昵称为空时写
   saveLocal(userId: string, nickname: string): Promise<void>;               // 只要求资料正常（测试账户也写）
 }
@@ -635,6 +634,18 @@ describe.skipIf(!ds)('会话解析：昵称跟着账号', () => {
       expect(await row('7')).toEqual({ nickname: '阿明', nicknameRev: 0 });
     });
 
+    it('对齐的回复比改名的回复晚到：不盖掉新昵称', async () => {
+      await old('阿明');
+      let release!: (res: Response) => void;
+      const { call, fetcher } = setup(() => new Promise<Response>((resolve) => (release = resolve)));
+      await call(token('7', '小明', 0));
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+      await ds!.query(`UPDATE users SET nickname = '新名', nickname_rev = 2 WHERE id = 7`);
+      release(new Response(JSON.stringify({ applied: true, nickname: '阿明', nicknameRev: 1 }), { status: 200 }));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(await row('7')).toEqual({ nickname: '新名', nicknameRev: 2 });
+    });
+
     it('对齐途中注销：返回结果不写进资料', async () => {
       await old('阿明');
       let release!: (res: Response) => void;
@@ -729,7 +740,7 @@ export interface Session {
 - Create: `backend/src/users/users.nickname.http.spec.ts`
 
 **Interfaces:**
-- Consumes: `NicknameSync.push/saveSynced/saveLocal`、`NicknameRejected`、`NicknameUnavailable`、`AccountRef`、`request.account`、`testGuardProvider(ds, { nicknames, owners })`。
+- Consumes: `NicknameSync.push/adopt/saveLocal`、`NicknameRejected`、`NicknameUnavailable`、`AccountRef`、`request.account`、`testGuardProvider(ds, { nicknames, owners })`。
 - Produces: `CurrentAccount` 参数装饰器；`UsersController` 构造函数 `(usersService, nicknames, testAccountOwners?)`。
 
 - [ ] **Step 1: `users.nickname.http.spec.ts`**
@@ -812,6 +823,17 @@ describe.skipIf(!ds)('PATCH /users/me/settings 改昵称以账号为准', () => 
     expect(JSON.parse(String(init.body))).toEqual({ nickname: '小红' });
   });
 
+  it('返回的次数不比库里大：不存昵称，仍算成功，其他字段照常', async () => {
+    fetcher.mockImplementation(async () => {
+      await ds!.query(`UPDATE users SET nickname = '更新的', nickname_rev = 3 WHERE id = 7`);
+      return ok('小红', 2)();
+    });
+    const res = await patch({ nickname: '小红', workStartTime: '10:00' });
+    expect(res.status).toBe(200);
+    expect(res.body.user.nickname).toBe('更新的');
+    expect(await row()).toEqual({ nickname: '更新的', nicknameRev: 3, workStartTime: '10:00:00' });
+  });
+
   it('改完之后旧令牌访问不让昵称回退', async () => {
     fetcher.mockImplementation(ok('小红', 2));
     await patch({ nickname: '小红' });
@@ -847,7 +869,7 @@ describe.skipIf(!ds)('PATCH /users/me/settings 改昵称以账号为准', () => 
   });
 
   it('登录服务返回 400：原样返回，什么都不改', async () => {
-    const body = { statusCode: 400, message: '账号说不行', error: 'Bad Request' };
+    const body = { statusCode: 400, message: '账号说不行' };
     fetcher.mockImplementation(reply(400, body));
     const res = await patch({ nickname: '小红', workStartTime: '10:00' });
     expect(res.status).toBe(400);
@@ -949,7 +971,8 @@ export const CurrentAccount = createParamDecorator((_data: unknown, ctx: Executi
       this.logger.warn(`改昵称时登录服务不可用 user=${userId}：${err.message}`);
       throw new ServiceUnavailableException(t('user.nicknameSyncFailed'));
     }
-    await this.nicknames.saveSynced(userId, synced.nickname, synced.nicknameRev);
+    // 次数不比库里大就不存（新令牌已经先带过来了），这次改名仍然算成功
+    await this.nicknames.adopt(userId, synced.nickname, synced.nicknameRev);
   }
 ```
 
