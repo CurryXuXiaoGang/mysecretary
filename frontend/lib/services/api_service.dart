@@ -44,7 +44,7 @@ class ApiService implements BillingApi {
   void Function()? _onTestSessionLost;
 
   // onSessionExpired：刷新 token 被后端明确拒绝（过期、改密、账号失效）时调用，用来把界面带回登录页
-  // onTestSessionLost：测试账户的刷新令牌被拒绝时，已经把我的令牌换回来了，用来让界面回到我的账户
+  // onTestSessionLost：已经不在测试账户名单里，记号已经去掉了，用来让界面回到我的账户
   // httpClientAdapter 只给测试用：让测试假装服务端
   void init({
     void Function()? on402,
@@ -95,6 +95,7 @@ class ApiService implements BillingApi {
         return handler.next(options);
       },
       onError: (e, handler) async {
+        await _readStreamedError(e.response);
         // 重发过的请求仍然 401 就原样抛出，不能一直续期重试
         if (e.response?.statusCode == 401 && e.requestOptions.extra['retried'] != true) {
           final refreshed = await _refreshToken();
@@ -108,13 +109,24 @@ class ApiService implements BillingApi {
           }
         }
         // 已经不在测试账户名单里：回到自己的账户
-        if (e.response?.statusCode == 403 && await leaveTestMode()) _onTestSessionLost?.call();
+        if (isTestAccountForbidden(e) && await leaveTestMode()) _onTestSessionLost?.call();
         if (e.response?.statusCode == 402) {
           _on402?.call();
         }
         return handler.next(e);
       },
     ));
+  }
+
+  // 发聊天消息按流接收，出错时响应体还没读出来；读成 JSON，后面的判断才和普通请求一样
+  Future<void> _readStreamedError(Response<dynamic>? response) async {
+    final body = response?.data;
+    if (body is! ResponseBody) return;
+    try {
+      response!.data = jsonDecode(await utf8.decodeStream(body.stream));
+    } catch (_) {
+      response!.data = null;
+    }
   }
 
   Future<bool> _refreshToken() async {

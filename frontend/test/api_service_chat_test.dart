@@ -17,6 +17,7 @@ class _Server implements HttpClientAdapter {
   final expired = <String>{};
   bool refreshRejected = false;
   bool noCredits = false;
+  bool testForbidden = false; // 测试账户名单里已经没有我了
   Future<void> Function()? onRefresh;
   Stream<Uint8List> reply = Stream.value(_sse([{'type': 'done'}]));
 
@@ -34,6 +35,9 @@ class _Server implements HttpClientAdapter {
     }
     if (expired.contains(options.headers['Authorization'])) return json(401, {'message': 'Unauthorized'});
     if (noCredits) return json(402, {'code': 'INSUFFICIENT_CREDITS'});
+    if (testForbidden && options.headers['X-Test-Account'] != null) {
+      return json(403, {'message': '没有权限', 'code': 'test_account_forbidden'});
+    }
     handled++;
     return ResponseBody(reply, 200, headers: {Headers.contentTypeHeader: ['text/event-stream']});
   }
@@ -46,12 +50,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Server server;
   var sessionExpiredCalls = 0;
+  var testSessionLostCalls = 0;
 
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({'access_token': 'own-access', 'refresh_token': 'own-refresh'});
     server = _Server();
     sessionExpiredCalls = 0;
-    ApiService().init(httpClientAdapter: server, onSessionExpired: () => sessionExpiredCalls++);
+    testSessionLostCalls = 0;
+    ApiService().init(
+      httpClientAdapter: server,
+      onSessionExpired: () => sessionExpiredCalls++,
+      onTestSessionLost: () => testSessionLostCalls++,
+    );
   });
 
   Future<List<Map<String, dynamic>>> send() => ApiService().sendMessage('明天三点开会').toList();
@@ -95,6 +105,18 @@ void main() {
     await expectLater(send(), throwsA(isA<DioException>()));
 
     expect(server.sent.last.path, '/auth/refresh');
+    expect(server.handled, 0);
+  });
+
+  test('发消息时才发现不在名单里：回到自己的账户并通知界面，这条消息没有写进任何账户', () async {
+    await ApiService().enterTestMode();
+    server.testForbidden = true;
+
+    await expectLater(send(), throwsA(isA<DioException>()));
+
+    expect(await ApiService().isTestMode(), isFalse);
+    expect(testSessionLostCalls, 1);
+    expect(server.sent, hasLength(1));
     expect(server.handled, 0);
   });
 
