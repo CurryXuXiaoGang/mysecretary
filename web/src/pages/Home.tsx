@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LOGIN_URL } from '../api';
 import { Avatar } from '../avatar';
 import { Calendar } from '../calendar/Calendar';
 import { todayKey } from '../calendar/model';
@@ -43,6 +44,7 @@ export function Home({ user }: { user: User }) {
           <h2>{user.assistantName}</h2>
         </div>
         <div className="entries">
+          {wide && <a href={LOGIN_URL}>curryxu.com</a>}
           <Link to="/plugins">{t('pluginsTitle')}</Link>
           <Link to="/settings">{user.nickname || t('defaultNickname')}</Link>
         </div>
