@@ -165,8 +165,26 @@ describe('账号', () => {
     t.signingOut();
     expect(sent().events.map((e: { name: string }) => e.name)).toEqual(['text_copied', 'signed_out']);
     expect(send.mock.calls[0][1]).toBe(true);
-    t.forget('u1');
+    t.forgetAll();
     expect(localStorage.getItem('usageQueue_u1')).toBeNull();
+  });
+  it('主动退出：本机所有账号没发出的都清掉', () => {
+    const t = make();
+    t.setAccount('u1', true);
+    copy(t);
+    t.setAccount(null, false); // 登录失效：留着
+    t.setAccount('u2', true);
+    copy(t);
+    t.forgetAll();
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('usage'))).toEqual([]);
+  });
+  it('开关关着：不留「最近登录的账号」', () => {
+    const t = make();
+    t.setAccount('u1', true);
+    t.setAccount('u1', false);
+    expect(localStorage.getItem('usageAccount')).toBeNull();
+    t.setAccount('u1', true);
+    expect(localStorage.getItem('usageAccount')).toBe('u1');
   });
   it('登录前只留打开和出错，登录后记到这个账号', () => {
     const t = make();

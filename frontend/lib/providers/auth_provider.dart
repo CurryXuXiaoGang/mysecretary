@@ -114,12 +114,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _api.resetPassword(email, code, newPassword);
 
   Future<void> logout() async {
-    final account = state.user?.id;
     await Usage.tracker?.signingOut(); // 在清掉令牌之前
     await _api.logout();
     TestMode.active = false;
     state = const AuthState();
-    if (account != null) Usage.tracker?.forget(account);
+    Usage.tracker?.forgetAll();
     await _onSignedOut();
   }
 

@@ -125,6 +125,18 @@ void main() {
     expect(uploads().last.headers['Authorization'], 'Bearer access-2');
   });
 
+  test('在测试账户里退出登录：本机所有账号没发出的都清掉', () async {
+    await start();
+    await auth().checkAuth();
+    copy();
+    Usage.tracker!.permission('microphone', true);
+    expect(await auth().switchToTestAccount(), isTrue);
+    expect(await stored('1'), isNotEmpty);
+    await auth().logout();
+    expect(await stored('1'), isEmpty);
+    expect(prefs.getKeys().where((k) => k.startsWith('usage_')), isEmpty);
+  });
+
   test('登录失效（不是用户退出）：留着，同一个账号回来再发', () async {
     await start();
     await auth().checkAuth();

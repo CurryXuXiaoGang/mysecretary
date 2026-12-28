@@ -134,8 +134,17 @@ class UsageTracker with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  /// 退出登录以后，本机不再留这个账号的记录
-  void forget(String account) => _quietly(() => _erase(account));
+  /// 用户主动退出登录以后，本机不再留任何账号的记录：
+  /// 在测试账户里退出时，当前账号不是本人账户，只清当前的会漏掉本人没发出的
+  void forgetAll() => _quietly(() {
+        for (final account in {..._queues.keys, ...UsageQueue.accounts(_prefs)}) {
+          _erase(account);
+        }
+        // 没有排队记录的账号也可能留着权限结果
+        for (final key in _prefs.getKeys().where((k) => k.startsWith(_permissionPrefix)).toList()) {
+          _erase(key.substring(_permissionPrefix.length));
+        }
+      });
 
   void _erase(String account) {
     _queueOf(account).clear();

@@ -1,6 +1,6 @@
 import { getLang } from '../i18n';
 import { cleanProps, EventName, PAGES } from './events';
-import { pruneQueues, QueuedEvent, readQueue, writeQueue } from './queue';
+import { clearQueues, pruneQueues, QueuedEvent, readQueue, writeQueue } from './queue';
 
 /** 发一批，返回 HTTP 状态码；网络不通时抛异常。keepalive：页面正在离开 */
 export type UsageSender = (body: string, keepalive: boolean) => Promise<number>;
@@ -64,7 +64,8 @@ export class UsageTracker {
       }
       this.on = on;
       if (id === null) return;
-      localStorage.setItem(ACCOUNT_KEY, id);
+      if (on) localStorage.setItem(ACCOUNT_KEY, id);
+      else localStorage.removeItem(ACCOUNT_KEY);
       const held = this.held;
       this.held = [];
       if (!on) writeQueue(id, []);
@@ -100,11 +101,11 @@ export class UsageTracker {
     });
   }
 
-  /** 退出登录、注销以后，本机不再留这个账号的记录 */
-  forget(account: string): void {
+  /** 用户主动退出登录、注销以后，本机不再留任何账号的记录 */
+  forgetAll(): void {
     this.quietly(() => {
-      writeQueue(account, []);
-      if (localStorage.getItem(ACCOUNT_KEY) === account) localStorage.removeItem(ACCOUNT_KEY);
+      clearQueues();
+      localStorage.removeItem(ACCOUNT_KEY);
     });
   }
 

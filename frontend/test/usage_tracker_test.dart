@@ -208,7 +208,7 @@ void main() {
       await t.signingOut();
       token = null;
       t.setAccount(null);
-      t.forget('1');
+      t.forgetAll();
       await tester.pump();
       expect(names(events()), ['text_copied', 'signed_out']);
       expect(sent.single.token, 'token-a');
