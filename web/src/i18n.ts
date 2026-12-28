@@ -73,6 +73,8 @@ const zh = {
   reviewPostponedTitle: '延期最多的', reviewPostponedLine: '原定 {date} · 延期 {count} 次',
   reviewPostponedLineDone: '原定 {date} · 延期 {count} 次 · 已打勾', reviewEmpty: '这个月没有可以复盘的任务',
   reviewEmptyHint: '过了原定日子的任务，或者打了勾的任务，才会算进来',
+  // 只有网页才有的说明
+  pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
 };
 export type Key = keyof typeof zh;
 export type Lang = 'zh' | 'en';
@@ -165,20 +167,26 @@ const en: Record<Key, string> = {
   reviewPostponedLine: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}}',
   reviewPostponedLineDone: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}} · checked off',
   reviewEmpty: 'Nothing to review this month', reviewEmptyHint: 'Tasks count once their day has passed or once you check them off',
+  pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
+  deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
 };
 
 const dict = { zh, en };
 const listeners = new Set<() => void>();
 const stored = () => localStorage.getItem('lang') as Lang | null;
 let current: Lang = stored() ?? (navigator.language.startsWith('zh') ? 'zh' : 'en');
-document.documentElement.lang = current;
+const show = () => {
+  document.documentElement.lang = current;
+  document.title = dict[current].appName; // 标签页的标题
+};
+show();
 
 export const getLang = () => current;
 export const hasExplicitLang = () => stored() !== null;
 export function setLang(lang: Lang, explicit: boolean) {
   current = lang;
   if (explicit) localStorage.setItem('lang', lang);
-  document.documentElement.lang = lang;
+  show();
   listeners.forEach((f) => f());
 }
 export const useLang = () =>

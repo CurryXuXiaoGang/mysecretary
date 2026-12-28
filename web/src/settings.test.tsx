@@ -91,6 +91,13 @@ describe('设置页', () => {
     await click(screen.getByRole('link', { name: '返回' }));
     expect(path()).toBe('/');
   });
+  it('Scenario 换成英文：标签页的标题跟着变', async () => {
+    signIn();
+    await open('/settings');
+    expect(document.title).toBe('我的秘书');
+    await type(screen.getByLabelText('语言'), 'en');
+    expect(document.title).toBe('mysecretary');
+  });
   it('昵称为空时顶栏显示「用户」', async () => {
     accounts.u1.nickname = null;
     signIn();
@@ -214,13 +221,20 @@ describe('设置页', () => {
     expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(1);
     expect(gone[0]).toContain('https://curryxu.com/login?next=');
   });
-  it('注销时登录已经失效：去登录页重新登录', async () => {
+  it('Scenario 登录已失效时注销：先说清楚账号还没有注销，点「去登录」才去登录页；取消就留在这里', async () => {
     intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? Promise.resolve(json({}, 401)) : undefined);
     signIn();
     await open('/settings');
-    await click(button('注销账户'));
-    await click(inDialog('确认注销'));
+    for (const answer of ['取消', '去登录']) {
+      await click(button('注销账户'));
+      await click(inDialog('确认注销'));
+      expect(gone).toHaveLength(0);
+      expect(dialog().textContent).toContain('登录已失效');
+      expect(dialog().textContent).toContain('账户还没有注销');
+      await click(inDialog(answer));
+    }
     expect(gone).toHaveLength(1);
+    expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(2);
   });
   it('注销失败：提示并保持登录', async () => {
     intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? fail() : undefined);

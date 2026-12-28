@@ -17,7 +17,7 @@ const times = [
   ['sleepEndTime', 'sleepEnd'], ['workStartTime', 'workStart'], ['workEndTime', 'workEnd'],
 ] as const;
 
-type Open = 'nickname' | 'assistantName' | AvatarKind | 'habit' | 'logout' | 'delete' | 'reset' | null;
+type Open = 'nickname' | 'assistantName' | AvatarKind | 'habit' | 'logout' | 'delete' | 'expired' | 'reset' | null;
 type Props = {
   user: User;
   save: (patch: Patch) => Promise<void>;
@@ -62,9 +62,9 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
   const remove = () => {
     close();
     void once('delete', 'deleteFailed', async () => {
-      // 账号在登录服务里删；返回 false 是登录已失效，账号还在，去登录页重新登录
-      await deleteAccount();
-      onDeleted();
+      // 账号在登录服务里删；返回 false 是登录已失效，账号还在。先说清楚再去登录页，不然看着像已经注销了
+      if (await deleteAccount()) onDeleted();
+      else setOpen('expired');
     });
   };
   const row = (label: string, what: Open, value?: ReactNode, danger?: boolean) => (
@@ -165,6 +165,9 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
       {open === 'delete' && (
         <Confirm title={t('deleteAccount')} body={t('deleteWarning')} action={t('deleteConfirm')} danger onClose={close}
           onConfirm={remove} />
+      )}
+      {open === 'expired' && (
+        <Confirm title={t('deleteAccount')} body={t('deleteExpired')} action={t('goToLogin')} onClose={close} onConfirm={onDeleted} />
       )}
       {open === 'reset' && (
         <Confirm title={t('resetTestData')} body={t('resetTestConfirm')} action={t('resetTestAction')} danger onClose={close}

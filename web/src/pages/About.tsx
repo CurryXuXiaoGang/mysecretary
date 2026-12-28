@@ -1,4 +1,5 @@
 import { Avatar } from '../avatar';
+import { CopyButton } from '../copy';
 import { t } from '../i18n';
 import { User } from '../types';
 import { PageHeader } from './PageHeader';
@@ -21,7 +22,7 @@ export function About({ user }: { user: User }) {
         <div className="kv"><span>{t('featureBreakdown')}</span><span className="weak">{t('featureBreakdownHint')}</span></div>
       </div>
       <div className="card group">
-        <div className="kv"><span>{t('contactEmail')}</span><a href={`mailto:${EMAIL}`}>{EMAIL}</a></div>
+        <div className="kv"><span>{t('contactEmail')}</span><span className="row"><a href={`mailto:${EMAIL}`}>{EMAIL}</a><CopyButton text={EMAIL} always /></span></div>
       </div>
       <p className="weak copyright">{t('copyright')}</p>
     </div>

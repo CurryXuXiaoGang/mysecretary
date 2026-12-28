@@ -32,6 +32,7 @@ function Detail({ id }: { id: string }) {
   // 接口下的 builder、daily-cards 这些固定地址返回的不是插件
   const missing = status === 404 || (data !== undefined && data.id !== id);
   const plugin = missing ? undefined : data;
+  const note = plugin?.reminder ? t('pluginStopsLater') : undefined; // 手机要等下次打开 App 才知道插件没了
   const service = plugin?.serviceName ?? '';
   const refusal = plugin?.needsAccount ? refusals.get(connect) : undefined;
   const toConnect = plugin?.needsAccount && plugin.connection !== 'connected';
@@ -130,7 +131,7 @@ function Detail({ id }: { id: string }) {
       </div>
       {plugin && asking === 'uninstall' && (
         <Confirm title={t('pluginUninstallTitle', { name: plugin.name })} danger action={t('pluginUninstall')}
-          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')}
+          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'installation'); }} />
       )}
       {plugin && asking === 'disconnect' && (
@@ -138,7 +139,7 @@ function Detail({ id }: { id: string }) {
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'connection'); }} />
       )}
       {plugin && asking === 'remove' && (
-        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')}
+        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void remove(); }} />
       )}
     </div>

@@ -34,6 +34,7 @@ const news = (extra = {}) => plugin('ai-news', '每日AI新闻', '每天挑几�
 const notes = (extra = {}) => plugin('feishu-notes', '飞书笔记', '说一句就记下', { needsAccount: true, serviceName: '飞书', connection: 'none', ...extra });
 const plan = (extra = {}) => plugin('speaking-12w', '表达力 12 周', '说得清楚、有条理', { kind: 'plan', ...extra });
 const water = (extra = {}) => plugin('u-7', '喝水', '说一句，就记下杯数', { kind: 'recipe', mine: true, ...extra });
+const weight = (extra = {}) => water({ reminder: { schedule: '每天 21:00' }, ...extra });
 const broken = (extra = {}) => plugin('u-8', '背单词', '', { kind: 'recipe', mine: true, needsFix: true, installed: true, ...extra });
 
 let shelf: Record<string, PluginDetail[]>; // 每个账户能用的插件
@@ -638,6 +639,20 @@ describe('连接第三方账号', () => {
 describe('自建插件的详情', () => {
   const removeUrl = '/api/plugins/mine/u-7';
   beforeEach(() => { shelf.u1 = [news({ installed: true }), water({ installed: true })]; });
+  it.each([['卸载', '卸载后，这个插件为你保存的数据会被删除'], ['删除', '删除后，这个插件和它记下的内容都会删除']])(
+    'Scenario 在网页上%s带提醒的插件：说清楚手机什么时候才不再响；没有提醒的不提', async (name, text) => {
+      shelf.u1 = [weight({ installed: true })];
+      await open('/plugins/u-7');
+      await click(button(name));
+      expect(dialog().textContent).toContain(text);
+      expect(dialog().textContent).toContain('手机下次打开 App 以后才不再响');
+      cleanup();
+      shelf.u1 = [water({ installed: true })];
+      await open('/plugins/u-7');
+      await click(button(name));
+      expect(dialog().textContent).toContain(text);
+      expect(dialog().textContent).not.toContain('响');
+    });
 
   it('带「我建的」，能打开、卸载、删除，说明要修改用手机；官方插件没有删除', async () => {
     await open('/plugins/u-7');
