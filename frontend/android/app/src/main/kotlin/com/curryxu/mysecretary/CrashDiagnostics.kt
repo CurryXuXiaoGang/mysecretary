@@ -59,15 +59,21 @@ object CrashDiagnostics {
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
         MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
-            if (call.method != "collect") {
-                result.notImplemented()
-                return@setMethodCallHandler
-            }
-            val since = call.argument<Number>("since")?.toLong() ?: 0L
-            // 记录可能有几兆，不在主线程读
-            thread {
-                val data = mapOf("java" to takeJavaCrash(app), "exits" to exits(app, since))
-                main.post { result.success(data) }
+            when (call.method) {
+                "collect" -> {
+                    val since = call.argument<Number>("since")?.toLong() ?: 0L
+                    // 记录可能有几兆，不在主线程读
+                    thread {
+                        val data = mapOf("java" to readJavaCrash(app), "exits" to exits(app, since))
+                        main.post { result.success(data) }
+                    }
+                }
+                // Dart 存好之后才来删
+                "clear" -> {
+                    File(app.filesDir, JAVA_CRASH_FILE).delete()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
             }
         }
     }
@@ -88,9 +94,9 @@ object CrashDiagnostics {
             .toString()
     }
 
-    private fun takeJavaCrash(app: Context): String? = try {
+    private fun readJavaCrash(app: Context): String? = try {
         val file = File(app.filesDir, JAVA_CRASH_FILE)
-        if (file.exists()) file.readText().also { file.delete() } else null
+        if (file.exists()) file.readText() else null
     } catch (_: Throwable) {
         null
     }

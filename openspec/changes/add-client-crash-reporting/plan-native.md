@@ -6,7 +6,7 @@
 
 **Spec:** `specs/ops/client-crash-reporting/spec.md`；决策见 `design.md` D6。`plan.md` 的 Global Constraints 全部适用。
 
-**决定：** 原生代码只负责取出系统给的原始记录交给 Dart，解析放在 Dart（可单元测试，不加 protobuf 依赖）。原始记录不离开设备：Dart 只取调用帧，取完即删。
+**决定：** 原生代码只负责取出系统给的原始记录交给 Dart，解析放在 Dart（可单元测试，不加 protobuf 依赖）。原始记录不离开设备：Dart 只取调用帧，存进上报队列后删除原始记录。
 
 ## 接口契约扩展（在 plan.md 的契约上增加）
 
@@ -39,14 +39,15 @@ Files: `frontend/lib/services/crash/native_crash.dart`（解析和收集）、`t
 
 Android：
 - `onCreate` 里装 `Thread.setDefaultUncaughtExceptionHandler`：把异常类全名、每个栈帧的类、方法、行号（**不写消息，不写 cause 的消息**）、版本号、时间写进 `filesDir` 下一个文件，再交还原来的处理器。有 cause 时取最内层 cause 的类名和栈。
-- API 30+：`setProcessStateSummary(版本号字节)`；通道方法返回上次之后的退出记录：reason、status（信号号）、timestamp、版本（来自 processStateSummary，没有为空）、trace（原生崩溃 API 31+ 为字节，ANR 为字节；超过 8MB 不给）。
-- `proguard-rules.pro`：`-dontobfuscate`、`-keepattributes SourceFile,LineNumberTable`。
+- API 30+：`setProcessStateSummary(版本号字节)`；通道方法返回上次之后的退出记录：reason、status（信号号）、timestamp、版本（来自 processStateSummary，没有为空）、trace（原生崩溃 API 31+ 为字节，ANR 为字节；合计超过 8MB 的不给）。
+- 通道方法 `clear`：删 Java 崩溃文件，Dart 存进队列后才调。
+- `proguard-rules.pro`：`-dontobfuscate`、`-dontoptimize`（否则函数被内联、行号变成指令位置）、`-keepattributes SourceFile,LineNumberTable`。
 
-iOS（部署版本 15.0）：订阅 `MXMetricManager`，`didReceive(_: [MXDiagnosticPayload])` 把 `jsonRepresentation()` 写进 Application Support 下的文件；通道方法返回并删除这些文件。旧接口在新 SDK 标了废弃，接受告警。
+iOS（部署版本 15.0）：订阅 `MXMetricManager`，`didReceive(_: [MXDiagnosticPayload])` 把 `jsonRepresentation()` 写进 Application Support 下的文件；通道方法 `collect` 返回这些文件，`clear` 按文件名删除，Dart 存进队列后才调。旧接口在新 SDK 标了废弃，接受告警。
 
 Dart：
-- 启动时（补发队列之后）收一次；iOS 另外在回到前台时不用再收。只在发布版、Android 和 iOS。
-- 超过 7 天的记录丢弃并删除。同一条退出记录只报一次（记下已处理到的时间点；首次运行也要处理最近 7 天的）。
+- 启动时先收一次、存进队列，再统一补发；入队时按时间升序，超过 10 条丢最旧的；iOS 另外在回到前台时不用再收。只在发布版、Android 和 iOS。
+- 超过 7 天的记录丢弃并删除。同一条退出记录只报一次（记下已处理到的时间点，比当前时间还晚时当作 0；首次运行也要处理最近 7 天的）。
 - 只处理 reason = 崩溃(4)、原生崩溃(5)、ANR(6)；划掉、内存回收、更新安装等一律忽略。有 Java 文件时忽略同一时刻附近（60 秒内）的 reason=4 记录。
 - tombstone：手写最小 protobuf 读取，只取崩溃线程（`Tombstone.tid`=字段 6，`threads`=字段 16 的 map，`Thread.current_backtrace`=字段 4，`BacktraceFrame`：rel_pc=1、function_name=4、function_offset=5、file_name=6、build_id=8），字段号以 AOSP `tombstone.proto` 为准，实现时用 WebFetch 再核对一遍。内存、日志缓冲、命令行、abort_message 等字段跳过不读。测试自己编码样例，含内存和日志字段，断言它们不出现在结果里。
 - ANR 文本：只取 `"main"` 线程的帧行（`at 类.方法(文件:行)` 和 `native: #NN pc <hex> <路径> (<符号>+<偏移>)`）。

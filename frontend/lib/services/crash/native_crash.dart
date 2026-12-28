@@ -12,6 +12,7 @@ import 'tombstone.dart';
 const _channel = MethodChannel('com.example.mysecretary/crash');
 const _sinceKey = 'native_crash_since';
 const _maxAge = Duration(days: 7);
+const _timeout = Duration(seconds: 10);
 const _sameCrash = Duration(seconds: 60);
 
 // android.app.ApplicationExitInfo 的退出原因，其余（划掉、内存回收、更新安装等）不是错误
@@ -19,14 +20,17 @@ const _reasonCrash = 4;
 const _reasonNativeCrash = 5;
 const _reasonAnr = 6;
 
-/// 启动时收一次，任何异常都吞掉
+/// 启动时收一次，存进上报队列，不发送；任何异常都吞掉
 Future<void> collectNativeCrashes(CrashReporter reporter, {DateTime Function() now = DateTime.now}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    final oldest = now().subtract(_maxAge).millisecondsSinceEpoch;
+    final present = now();
+    final oldest = present.subtract(_maxAge).millisecondsSinceEpoch;
     final last = prefs.getInt(_sinceKey) ?? 0;
-    final since = last > oldest ? last : oldest;
-    final data = await _channel.invokeMapMethod<String, Object?>('collect', {'since': since});
+    // 比现在还晚说明调过系统时间，不能信，否则之后的崩溃都会被跳过
+    final since = last > oldest && last <= present.millisecondsSinceEpoch ? last : oldest;
+    // 补发排在收集后面，通道没有回应时不能一直等
+    final data = await _channel.invokeMapMethod<String, Object?>('collect', {'since': since}).timeout(_timeout);
     if (data == null) return;
 
     final exits = _maps(data['exits']).where((e) => e['timestamp'] is int && (e['timestamp'] as int) > since).toList();
@@ -39,9 +43,11 @@ Future<void> collectNativeCrashes(CrashReporter reporter, {DateTime Function() n
     ].where((r) => r.at.millisecondsSinceEpoch >= oldest).toList();
 
     final newest = exits.fold(since, (max, e) => (e['timestamp'] as int) > max ? e['timestamp'] as int : max);
-    await reporter.captureRecords(records, onStored: () async {
-      if (newest > since) await prefs.setInt(_sinceKey, newest);
-    });
+    await reporter.storeRecords(records);
+    // 存好了才记时间点、删原始文件：中途退出最多重报一次，不会丢
+    if (newest > since) await prefs.setInt(_sinceKey, newest);
+    final files = [for (final item in _maps(data['diagnostics'])) if (item['file'] case final String file) file];
+    if (data['java'] != null || files.isNotEmpty) await _channel.invokeMethod<void>('clear', {'files': files});
   } catch (_) {
     // 不能让上报再产生错误
   }
@@ -87,6 +93,7 @@ CrashRecord? _parseJavaCrash(String json) {
 }
 
 final _anrNative = RegExp(r'^\s*native: #\d+ pc ([0-9a-fA-F]{1,16})\s+(\S+)(.*)$');
+final _anrOffset = RegExp(r' \(offset [^)]*\)'); // 库在安装包里的位置，不是函数名
 final _anrSymbol = RegExp(r' \((.+)\+\d+\)');
 final _anrBuildId = RegExp(r'\(BuildId: ([0-9a-fA-F]+)\)');
 final _anrJava = RegExp(r'^\s*at ([^\s(]+)\.([^\s.(]+)\([^():]*(?::(\d+))?\)$');
@@ -100,7 +107,7 @@ List<CrashFrame> parseAnrTrace(String trace) {
   for (final line in trace.substring(start, end < 0 ? null : end).split('\n')) {
     if (frames.length == maxCrashFrames) break;
     if (_anrNative.firstMatch(line) case final match?) {
-      final rest = match[3]!;
+      final rest = match[3]!.replaceFirst(_anrOffset, '');
       frames.add(androidFrame(
         match[2]!,
         int.tryParse(match[1]!, radix: 16) ?? 0,

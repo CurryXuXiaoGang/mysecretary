@@ -22,13 +22,19 @@ final class CrashDiagnostics: NSObject, MXMetricManagerSubscriber {
     func register(_ messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(name: "com.example.mysecretary/crash", binaryMessenger: messenger)
         channel.setMethodCallHandler { call, result in
-            guard call.method == "collect" else {
+            switch call.method {
+            case "collect":
+                DispatchQueue.global(qos: .utility).async {
+                    let diagnostics = self.readAll()
+                    DispatchQueue.main.async { result(["diagnostics": diagnostics]) }
+                }
+            case "clear":
+                // Dart 存好之后才来删，只删它取到的那几个
+                let arguments = call.arguments as? [String: Any]
+                self.remove(arguments?["files"] as? [String] ?? [])
+                result(nil)
+            default:
                 result(FlutterMethodNotImplemented)
-                return
-            }
-            DispatchQueue.global(qos: .utility).async {
-                let diagnostics = self.takeAll()
-                DispatchQueue.main.async { result(["diagnostics": diagnostics]) }
             }
         }
     }
@@ -49,16 +55,24 @@ final class CrashDiagnostics: NSObject, MXMetricManagerSubscriber {
         }
     }
 
-    private func takeAll() -> [[String: Any]] {
+    private func readAll() -> [[String: Any]] {
         guard let directory = directory,
               let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         else { return [] }
-        // 只认写好的 .json：系统写文件时用的临时文件不能动
-        return files.filter { $0.pathExtension == "json" }.compactMap { file in
-            defer { try? FileManager.default.removeItem(at: file) }
-            guard let time = Int64(file.lastPathComponent.prefix { $0 != "_" }),
-                  let json = try? String(contentsOf: file, encoding: .utf8) else { return nil }
-            return ["timestamp": time, "json": json]
+        // 只认写好的 .json，不动系统写文件时用的临时文件；读不出的也交出去，好让 Dart 一起删
+        return files.filter { $0.pathExtension == "json" }.map { file in
+            [
+                "file": file.lastPathComponent,
+                "timestamp": Int64(file.lastPathComponent.prefix { $0 != "_" }) ?? 0,
+                "json": (try? String(contentsOf: file, encoding: .utf8)) ?? "",
+            ]
+        }
+    }
+
+    private func remove(_ files: [String]) {
+        guard let directory = directory else { return }
+        for file in files {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(file))
         }
     }
 }

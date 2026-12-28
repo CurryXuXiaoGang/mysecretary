@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,6 +170,13 @@ void _expectAccepted(String body) {
   }
 }
 
+class _FailingReporter extends CrashReporter {
+  _FailingReporter() : super(platform: 'android', send: (_) async => 204);
+
+  @override
+  Future<void> storeRecords(List<CrashRecord> records) => throw StateError('disk full');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -232,6 +238,18 @@ void main() {
       expect('$frames', isNot(contains('secret-')));
     });
 
+    test('从安装包加载的库带 (offset N)，不当成函数名', () {
+      final frames = parseAnrTrace('''
+"main" prio=5 tid=1 Native
+  native: #00 pc 0000000000001234  $_apk (offset 0x4000) (_kDartIsolateSnapshotInstructions+1234) (BuildId: 7ff26ce84abbaad2)
+  native: #01 pc 0000000000000042  $_apk!libflutter.so (offset 0x8000) (flutter::Shell::Run(int, char const*)+92) (BuildId: fdf0a0a6f673cdcf)
+''');
+      expect(frames.map((f) => (f['file'], f['fn'])), [
+        ('so:libapp.so', '_kDartIsolateSnapshotInstructions'),
+        ('so:libflutter.so', 'flutter.Shell.Run'),
+      ]);
+    });
+
     test('没有主线程就没有帧', () => expect(parseAnrTrace('"other" tid=1\n  at a.B.c(B.java:1)\n'), isEmpty));
   });
 
@@ -274,13 +292,19 @@ void main() {
     final sent = <String>[];
     Object? native;
     final calls = <MethodCall>[];
+    List<String>? queuedAtClear;
 
     setUp(() {
+      queuedAtClear = null;
       SharedPreferences.setMockInitialValues({});
       sent.clear();
       calls.clear();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call);
+        if (call.method == 'clear') {
+          queuedAtClear = (await SharedPreferences.getInstance()).getStringList('crash_queue');
+          return null;
+        }
         return native;
       });
     });
@@ -296,7 +320,10 @@ void main() {
         );
 
     Future<List<Map<String, dynamic>>> collect(String platform) async {
-      await collectNativeCrashes(reporter(platform), now: () => now);
+      final r = reporter(platform);
+      await collectNativeCrashes(r, now: () => now);
+      expect(sent, isEmpty); // 收集只进队列，发送由之后的补发统一做
+      await r.flush();
       sent.forEach(_expectAccepted);
       return [for (final body in sent) jsonDecode(body) as Map<String, dynamic>];
     }
@@ -375,45 +402,68 @@ void main() {
         'exits': [exit(5, last, status: 11), exit(6, week.subtract(const Duration(seconds: 1)))],
       };
       expect((await collect('android')).map((r) => r['type']), ['AndroidNativeCrash.SIG11']);
-      expect((calls.single.arguments as Map)['since'], week.millisecondsSinceEpoch);
+      expect((calls.first.arguments as Map)['since'], week.millisecondsSinceEpoch);
 
       // 系统仍会给出同一条
       sent.clear();
       expect(await collect('android'), isEmpty);
-      expect((calls.last.arguments as Map)['since'], last.millisecondsSinceEpoch);
+      expect((calls.lastWhere((c) => c.method == 'collect').arguments as Map)['since'], last.millisecondsSinceEpoch);
     });
 
     test('iOS：每份诊断里的崩溃和卡死各一条，超过 7 天的丢弃', () async {
       native = {
         'diagnostics': [
-          {'timestamp': now.millisecondsSinceEpoch, 'json': _metricKit(version: '1.0')},
-          {'timestamp': now.subtract(const Duration(days: 8)).millisecondsSinceEpoch, 'json': _metricKit()},
+          {'file': 'a.json', 'timestamp': now.millisecondsSinceEpoch, 'json': _metricKit(version: '1.0')},
+          {'file': 'b.json', 'timestamp': now.subtract(const Duration(days: 8)).millisecondsSinceEpoch, 'json': _metricKit()},
         ],
       };
       final reports = await collect('ios');
       expect(reports.map((r) => (r['platform'], r['type'], r['appVersion'])),
           [('ios', 'iOSCrash.SIG11', '9.9.9'), ('ios', 'iOSHang', '9.9.9')]);
+      // 进了队列才删，过期的也删；只删取到的那几个，期间新到的留着
+      expect(queuedAtClear, hasLength(2));
+      expect(calls.last.arguments, {'files': ['a.json', 'b.json']});
       expect(sent.join(), isNot(contains('secret-')));
     });
 
-    test('发送前已进本机队列并记下时间点；发不出去就留着', () async {
+    test('Java 文件进了队列才删；没有东西时不删', () async {
+      native = {'java': _java(now)};
+      await collect('android');
+      expect(queuedAtClear, hasLength(1));
+
+      calls.clear();
+      sent.clear();
+      native = {'java': null, 'exits': <Object?>[]};
+      await collect('android');
+      expect(calls.map((c) => c.method), ['collect']);
+    });
+
+    test('没存进队列就不删，也不记时间点', () async {
+      native = {'java': _java(now), 'exits': [exit(5, now, status: 11)]};
+      await collectNativeCrashes(_FailingReporter(), now: () => now);
+      expect(calls.map((c) => c.method), ['collect']);
+      expect((await SharedPreferences.getInstance()).getInt('native_crash_since'), isNull);
+    });
+
+    test('超过 10 条时丢最旧的，和队列里原有的一起按时间排', () async {
+      DateTime ago(int minutes) => now.subtract(Duration(minutes: minutes));
+      String at(int minutes) => ago(minutes).toIso8601String();
+      SharedPreferences.setMockInitialValues({
+        'crash_queue': [jsonEncode({'occurredAt': at(1)})],
+      });
       native = {
-        'exits': [exit(5, now, status: 11), exit(5, now, status: 6)],
+        // 系统按从新到旧给
+        'exits': [for (var i = 2; i <= 13; i++) exit(5, ago(i), status: i)],
       };
-      List<String>? queued;
-      int? cursor;
-      await collectNativeCrashes(
-        reporter('android', send: (_) async {
-          final prefs = await SharedPreferences.getInstance();
-          queued ??= prefs.getStringList('crash_queue');
-          cursor ??= prefs.getInt('native_crash_since');
-          throw const SocketException('offline');
-        }),
-        now: () => now,
-      );
-      expect(queued, hasLength(2));
-      expect(cursor, now.millisecondsSinceEpoch);
-      expect((await SharedPreferences.getInstance()).getStringList('crash_queue'), hasLength(2));
+      await collectNativeCrashes(reporter('android'), now: () => now);
+      final queue = (await SharedPreferences.getInstance()).getStringList('crash_queue')!;
+      expect(queue.map((b) => (jsonDecode(b) as Map)['occurredAt']), [for (var i = 10; i >= 1; i--) at(i)]);
+    });
+
+    test('处理到的时间点比现在还晚（调过系统时间）时当作没有', () async {
+      SharedPreferences.setMockInitialValues({'native_crash_since': now.add(const Duration(days: 30)).millisecondsSinceEpoch});
+      native = {'exits': [exit(5, now, status: 11)]};
+      expect(await collect('android'), hasLength(1));
     });
 
     test('出错位置不同的两次崩溃都报，相同的只报一次', () async {

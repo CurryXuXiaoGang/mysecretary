@@ -133,29 +133,27 @@ class CrashReporter {
     }
   }
 
-  /// 上报上一次运行留下的记录。全部存进队列后先等 [onStored]，再开始发
-  Future<void> captureRecords(List<CrashRecord> records, {Future<void> Function()? onStored}) async {
-    try {
-      final version = await _version;
-      final bodies = [
-        for (final record in records)
-          if (_firstTime(record.type, record.frames))
-            jsonEncode({
-              'platform': platform,
-              'type': record.type,
-              'frames': record.frames,
-              'page': _unknownPage,
-              'appVersion': _versionPattern.hasMatch(record.version ?? '') ? record.version : version,
-              'occurredAt': record.at.toUtc().toIso8601String(),
-            }),
-      ];
-      final prefs = await SharedPreferences.getInstance();
-      await _write(prefs, [..._read(prefs), ...bodies]);
-      await onStored?.call();
-      for (final body in bodies) {
-        await _deliver(body);
-      }
-    } catch (_) {}
+  /// 把上一次运行留下的记录存进队列，由之后的 [flush] 发。存不进去会抛错，调用方据此留着原始文件
+  Future<void> storeRecords(List<CrashRecord> records) async {
+    final version = await _version;
+    final prefs = await SharedPreferences.getInstance();
+    final bodies = [
+      for (final record in records)
+        if (_firstTime(record.type, record.frames))
+          jsonEncode({
+            'platform': platform,
+            'type': record.type,
+            'frames': record.frames,
+            'page': _unknownPage,
+            'appVersion': _versionPattern.hasMatch(record.version ?? '') ? record.version : version,
+            'occurredAt': record.at.toUtc().toIso8601String(),
+          }),
+    ];
+    if (bodies.isEmpty) return;
+    // 按出事时间排，超过上限时丢的是最旧的
+    DateTime at(String body) => DateTime.parse((jsonDecode(body) as Map)['occurredAt'] as String);
+    final queue = [..._read(prefs), ...bodies]..sort((a, b) => at(a).compareTo(at(b)));
+    if (!await _write(prefs, queue)) throw StateError('crash queue');
   }
 
   /// 同一次运行里同一处错误只报一次
@@ -227,12 +225,13 @@ class CrashReporter {
     }
   }
 
-  Future<void> _write(SharedPreferences prefs, List<String> queue) => prefs.setStringList(_queueKey, _last(queue));
+  Future<bool> _write(SharedPreferences prefs, List<String> queue) => prefs.setStringList(_queueKey, _last(queue));
 
   List<String> _last(List<String> list) => list.length > _maxQueue ? list.sublist(list.length - _maxQueue) : list;
 }
 
-/// 挂上框架错误和未捕获异步错误两个钩子（原来的处理照常执行），补发队列，再用 [collectPrevious] 收上一次的原生崩溃
+/// 挂上框架错误和未捕获异步错误两个钩子（原来的处理照常执行）。先用 [collectPrevious] 把上一次的原生崩溃收进队列，
+/// 再统一补发：断网时补发要等超时，这期间再崩一次会盖掉还没收的记录
 void installCrashReporting(CrashReporter reporter, {Future<void> Function()? collectPrevious}) {
   final previousFlutter = FlutterError.onError;
   FlutterError.onError = (details) {
@@ -246,5 +245,10 @@ void installCrashReporting(CrashReporter reporter, {Future<void> Function()? col
     return previousPlatform?.call(error, stack) ?? false;
   };
   unawaited(reporter.preloadVersion());
-  unawaited(reporter.flush().then((_) => collectPrevious?.call()));
+  unawaited(() async {
+    try {
+      await collectPrevious?.call();
+    } catch (_) {}
+    await reporter.flush();
+  }());
 }
