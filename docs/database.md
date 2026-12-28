@@ -1,6 +1,6 @@
 # 数据库设计
 
-PostgreSQL，共 21 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+PostgreSQL，共 23 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
 
 ## 1. 关系图
 
@@ -29,7 +29,7 @@ erDiagram
   user_plugins ||--o{ plugin_daily_content : "每日卡片缓存"
 ```
 
-账号、邮箱和密码在登录服务自己的 `curryxu` 库里；本库的 `users` 只是秘书资料，编号来自访问令牌。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
+账号、邮箱和密码在登录服务自己的 `curryxu` 库里；本库的 `users` 只是秘书资料，编号来自访问令牌。`user_credits`、`credit_transactions` 的 `user_id` 和 `credit_transactions.related_order_id` 是普通字符串列，没有外键约束；`usage_events`、`usage_daily` 里没有用户编号，和 `users` 没有关联；`user_feedback.user_id`、`task_undo_batches.user_id` 也是没有外键的普通列。`task_undo_operations.batch_id` 外键指向 `task_undo_batches`，批次删除时其中的操作记录级联删除。
 
 ## 2. 用户资料
 
@@ -45,6 +45,7 @@ erDiagram
 | `assistant_avatar`、`user_avatar` | 选中的预置头像编号（秘书 20 个、用户 12 个，见 `backend/src/users/avatar-ids.ts`），手机和网页同步；NULL 表示没选过 |
 | `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
 | `language` | 界面、助手回复使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
+| `usage_stats` | 「使用数据统计」开关，默认 true；改成 false 时不再记，并删掉该用户已有的 `usage_events` |
 | `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
 | `work_start_time`/`work_end_time` | 工作时段，默认 09:00–18:00，自动任务避开 |
 | `morning_greeting_time`、`night_summary_time` | 晨间问候 07:00、晚间总结 21:00 的触发时间 |
@@ -179,9 +180,27 @@ erDiagram
 | `plugin_records` | 自建插件记录本。主键 `id bigserial`；`user_id`、`plugin_id varchar(40)`；`day date`（按用户时区）；`data jsonb`（按字段 `key` 存值）；`created_at`。索引 `(user_id, plugin_id, day DESC, id DESC)`。每个插件最多 5000 条。 |
 | `plugin_daily_content` | 自建插件每天的卡片内容。联合主键 `(user_id, plugin_id, day)`；`body text`（AI 写的，或者自己写好的那一条）；`settings_hash varchar(64)`（插件包每日卡片设置的 SHA-256；AI 写的对不上时作废重写，自己写好的当天出过之后改了内容、对不上时，在新内容里取同一个位置）；`pool_pos`、`pool_round`（自己写好的内容出到第几轮的第几个，从 0 起，AI 写的为空）；`created_at`。以前各天的行留着：接着往后出、避免重复都要用。 |
 
-账号注销时，以上八张插件表随其他个人表一并清除（见第 8 节）。
+账号注销时，以上八张插件表随其他个人表一并清除（见第 9 节）。
 
-## 7. 表结构怎么管理
+## 7. 使用统计
+
+| 表 | 说明 |
+|---|---|
+| `usage_events` | 一条使用记录一行，只说明做了哪一步，没有用户内容和用户编号。主键 `event_id`（客户端事件由客户端生成，重复送达只存一份）；`subject`（用户编号的 HMAC-SHA256，密钥是配置 `analytics.subject_key`）；`name`（事件名，清单在 `backend/src/analytics/events.json`）；`occurred_at`、`received_at`；`platform`（`android` / `ios` / `web`）、`app_version`、`language`、`session_id`，不是客户端请求触发的可为空；`seq`（会话内的序号，只有客户端事件有）；`props`（jsonb，清单里规定的字段）。索引 `(subject, occurred_at)`、`(occurred_at)`。每天 03:30 删掉满 180 天的 |
+| `usage_daily` | 按北京日历日的汇总，不含任何用户标识，长期保留。主键 `(day, name, platform)`；`events` 次数、`users` 人数。`platform` 除了三个平台，还有 `none`（没有平台的）和 `all`（合计） |
+
+`usage_daily.name` 是事件名，或者下面这几个下划线开头的（除 `_active` 外只有 `all` 行）：
+
+| 名字 | 含义 |
+|---|---|
+| `_active` | 当天用过的人数，分平台和合计 |
+| `_active_7d`、`_active_30d` | 往前数 7 天、30 天（含当天）的去重人数；`events` 是人天 |
+| `_new` | 当天首次出现的人数；140 天没用过再来的也算 |
+| `_kept_1d`、`_kept_7d`、`_kept_30d` | 当天首次出现的人里，第 1、7、30 天又来的人数；还没到那天的没有行 |
+
+「用过」只算有会话编号的事件，夜间排期、支付通知记的不算。汇总每次从上次算到的那天往回退 7 天重算（客户端的事件最多晚 7 天到），漏跑的会一起补上；重算出来比已有的小就保留已有的，所以有人关掉开关或注销、旧事件删了，已经算好的汇总不变。代码在 `backend/src/analytics/usage-rollup.service.ts`，报表是 `deploy/stats.sh`（用法见 `deploy/README.md`「使用统计报表」）。
+
+## 8. 表结构怎么管理
 
 | 环境 | 做法 |
 |---|---|
@@ -212,11 +231,12 @@ erDiagram
 | `2026-12-27-login-split.sql` | `users` 增加 `onboarded_at` 列；停用旧的测试账户行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-28-drop-login-legacy.sql` | 删 `users` 的身份列、同意字段和编号默认值，删 `auth_verification_codes`、`legal_documents` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-29-nickname-rev.sql` | `users` 增加 `nickname_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-30-usage-analytics.sql` | 新建 `usage_events`、`usage_daily` 和索引，`users` 增加 `usage_stats` 列（默认 true） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
-## 8. 账号注销时数据怎么处理
+## 9. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

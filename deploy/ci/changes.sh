@@ -22,10 +22,11 @@ while IFS= read -r path; do
       deploy_scripts=true
       web=true
       ;;
-    # 两端的事件常量测试都读这份清单（frontend/test/usage_manifest_test.dart）
+    # 两端的事件常量测试都读这份清单（frontend/test/usage_manifest_test.dart），deploy/lib/stats.sh 从里面认事件名
     backend/src/analytics/events.json)
       backend=true
       frontend=true
+      deploy_scripts=true
       web=true
       ;;
     backend/* | .dockerignore) backend=true ;;
@@ -35,6 +36,11 @@ while IFS= read -r path; do
       ;;
     # backend/src/client-errors/client-errors.triage.spec.ts 引用这个目录里的分诊代码
     deploy/lambda/error-triage/*)
+      backend=true
+      deploy_scripts=true
+      ;;
+    # backend/src/analytics/stats-report.spec.ts 用真的库核对这里的 SQL
+    deploy/lib/stats.sh)
       backend=true
       deploy_scripts=true
       ;;

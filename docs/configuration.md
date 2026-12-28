@@ -54,6 +54,8 @@
 | `ai_news.local_dir` | 不填 | 不填 | `source: local` 时须填写本机目录的绝对路径 |
 | `ai_news.min_score` | `70` | `70` | 候选新闻的最低评分（0–100） |
 | `ai_news.count` | `5` | `5` | 每人每天生成并返回的新闻条数 |
+| `analytics.subject_key` | 可选，不配 = 不记使用统计 | 来自 `secrets.local.yaml`，不写就是不记 | 把用户编号换成摘要用的密钥，至少 32 个字符，用 `openssl rand -hex 32` 生成；配上并重启后就开始记录。不要清空或更换：旧事件要靠它才删得掉，见 `config.example.yaml` |
+| `analytics.enabled` | `true` | `true` | 写成 `false` 就停止记录，密钥留着 |
 | `apple_iap.*` | 用不到 | 用不到 | 苹果内购保留了代码，目前未开放 |
 | `redis.url` | 用不到 | 用不到 | 历史遗留，代码不读它，可以不装 Redis |
 | `batch_compute.cron_start` | 不生效 | 不生效 | 夜间排期的时间目前写死在代码里（每天 02:00），改它没有用 |
@@ -121,6 +123,7 @@ keyPassword=……
 | `plugins.token_key_current` | 飞书笔记启用时必填 | 当前加密使用的版本号，必须是 `token_keys` 中的某个键；新密钥上线时先加到 `token_keys` 再改这里 |
 | `feishu_notes.allowed_user_ids` | 否（空列表 = 对所有人不可用） | 允许使用飞书笔记的用户编号列表（整数或字符串均可）；Phase 1 只填开发者自己的 user_id |
 | `test_account.owner_user_ids` | 否（空列表或不写 = 功能关闭） | 能切换到测试账户的用户编号列表（整数或字符串均可）；怎样查自己的编号、怎样上传，见 [`deploy/README.md`](../deploy/README.md)「测试账户」 |
+| `analytics.subject_key`、`analytics.enabled` | 否（不写密钥 = 不记使用统计） | 说明见第 2 节；第一次配之前先看 [`deploy/README.md`](../deploy/README.md)「使用统计报表」里的先后顺序 |
 | `user_plugins.allowed_user_ids` | 否（空列表或不写 = 谁都不能新建） | 能新建、编辑、预览、试写自建插件的用户编号列表（整数或字符串均可），写 `["*"]` 对所有人开放；已经建好的插件不看名单，照常可用、可以删除；测试账户不用写进来，`test_account.owner_user_ids` 里有人在名单里它就能建；怎样上传见 [`deploy/README.md`](../deploy/README.md)「自建插件」 |
 
 改了这个文件后：
@@ -145,5 +148,6 @@ deploy/restart.sh          # 容器启动时才读配置，所以要滚动重启
 | 发版 | `deploy/release.sh` |
 | 改了个人配置 | `deploy/deploy.sh secrets && deploy/restart.sh` |
 | 看状态 / 日志 | `deploy/status.sh`、`aws logs tail /ecs/mysecretary --since 30m --follow`（云端日志是 JSON，读法见 `deploy/README.md`） |
+| 看使用统计 | `deploy/stats.sh active`（不带参数运行会列出全部报表） |
 | 部署错误分诊 | `deploy/deploy.sh ops`（可选，要先发布应用） |
 | 销毁 | `deploy/teardown.sh` |
