@@ -9,4 +9,4 @@
 - [x] 2.2 全量检查：网页测试、构建、lint。验证：记录通过数
   - 结果（2026-12-28）：网页 433 条通过，构建和 lint 通过。
 - [ ] 2.3 上线后主人在手机浏览器里点一次。验证：到 curryxu.com 主页，按后退能回到秘书
-- [ ] 2.4 归档时先归档 add-web-home-link，再归档本变更。验证：`openspec/specs/web/access/spec.md` 里只有一条回主页的要求
+- [x] 2.4 归档时先归档 add-web-home-link，再归档本变更。验证：`openspec/specs/web/access/spec.md` 里只有一条回主页的要求
