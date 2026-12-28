@@ -16,6 +16,7 @@ function server() {
     if (url === '/api/users/me') {
       return json({ id: subOf(init), language: getLang(), needsOnboarding, isTestAccount: subOf(init) === 't1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     }
+    if (url === '/api/tasks/123') return json({ id: '123', level: 4, title: '写周报', status: 1, periodStart: '2026-01-01', periodEnd: '2026-01-01' });
     return json({});
   });
 }

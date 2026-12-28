@@ -108,7 +108,8 @@ function useChatState(onReset: () => void) {
     placeDaily.current();
   }, []);
 
-  const enter = useCallback(async (user: User) => {
+  // user 只有主页给：别的页面不问候，也不出每日卡片
+  const enter = useCallback(async (user?: User) => {
     const before = sent.current;
     void loadQuota();
     if (!busy.current) setError('');
@@ -120,6 +121,7 @@ function useChatState(onReset: () => void) {
     } finally {
       setLoading(false);
     }
+    if (!user) return;
     await greet(user, before);
     void fetchDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
   }, [loadLatest, loadQuota, greet, fetchDailyCards]);
@@ -128,6 +130,7 @@ function useChatState(onReset: () => void) {
     opening.current ??= enter(user).finally(() => { opening.current = null; });
     return opening.current;
   }, [enter]);
+  const loadHistory = useCallback(() => enter(), [enter]);
 
   // 人回来了：记录、点数，和跟着 replies 走的任务都重取一次；没取到就还用旧的，不提示。
   // 主页给了 user，再看一遍该不该问候、出每日卡片。正在回复时不取，回复结束再说
@@ -234,7 +237,7 @@ function useChatState(onReset: () => void) {
     placeDaily.current();
   }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, refresh, loadOlder, send, setVisible };
+  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

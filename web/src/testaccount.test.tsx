@@ -41,6 +41,7 @@ function server() {
     if (url === '/api/plugins') return json([]);
     if (url.startsWith('/api/chat/messages')) return json(chats[sub()] ? [record(`${sub()}-${chats[sub()]}`, chats[sub()])] : []);
     if (url.startsWith('/api/tasks/calendar-marks')) return json({ marks: {} });
+    if (url === '/api/tasks/7') return json({ id: '7', level: 4, title: '写周报', status: 1, periodStart: '2026-01-01', periodEnd: '2026-01-01' });
     if (url.startsWith('/api/tasks?')) {
       return json({ tasks: tasks[sub()] ? [{ id: '7', level: 4, title: tasks[sub()], status: 1, periodStart: '2026-01-01', periodEnd: '2026-01-01' }] : [] });
     }

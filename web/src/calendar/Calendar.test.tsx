@@ -67,8 +67,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 let account = 0;
-const show = async (path: string | string[] = '/') => {
-  const me = { ...user, id: `u${++account}` }; // 主页按账号记住位置，每个用例换一个账号
+const show = async (path: string | string[] = '/', extra: Partial<User> = {}) => {
+  const me = { ...user, ...extra, id: `u${++account}` }; // 主页按账号记住位置，每个用例换一个账号
   const entries = [path].flat();
   const view = render(
     <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
@@ -452,6 +452,32 @@ describe('任务详情', () => {
     await say('改到下午');
     expect(sentContext()).toEqual({ type: 'task', taskId: '1' });
     expect(calls('GET', '/api/tasks/1')).toHaveLength(2);
+  });
+
+  it.each([['2027-01-03', '2027-01-03', '2027年1月3日'], ['2025-12-31', '2025-12-31', '2025年12月31日'], ['2026-12-21', '2026-12-27', '2026年12月21日 – 2026年12月27日']])(
+    '不是今年的日期带年份：%s 到 %s', async (periodStart, periodEnd, text) => {
+      override = (url) => (url === '/api/tasks/1' ? json({ ...task({ periodStart, periodEnd }), ancestors: [] }) : undefined);
+      await show('/task/1');
+      expect(document.querySelector('.detail')!.textContent).toContain(`${text} 10:00-11:00`);
+    });
+
+  it('Scenario 早上直接打开一条任务：聊天记录在，不冒出问候和每日卡片；之后打开主页照常出现', async () => {
+    const asked = () => calls('GET', '/daily-cards').length;
+    override = (url, init) => {
+      if (url.endsWith('/daily-cards')) return json([{ pluginId: 'news', pluginName: '每日AI新闻', card: { blocks: [{ type: 'text', text: '今天的新闻' }] } }]);
+      if (url.endsWith('/tasks/today')) return json({ tasks: [] });
+      if (url.startsWith('/api/chat') && init.method !== 'POST') return json([{ id: 's1', role: 2, content: '早就说过的', createdAt: '2026-12-23T00:00:00Z' }]);
+      return undefined;
+    };
+    await show('/task/1', { morningGreetingTime: '07:00:00' });
+    await act(async () => { await new Promise((r) => setTimeout(r)); });
+    expect(screen.getByText('早就说过的')).toBeTruthy();
+    expect(screen.queryByText(/早上好/)).toBeNull();
+    expect(asked()).toBe(0);
+    await click(screen.getByRole('button', { name: '返回' }));
+    await act(async () => { await new Promise((r) => setTimeout(r)); });
+    expect(screen.getByText(/早上好/)).toBeTruthy();
+    expect(screen.getByText('今天的新闻')).toBeTruthy();
   });
 
   it('周目标没有勾选框和删除', async () => {
