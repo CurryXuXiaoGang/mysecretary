@@ -64,7 +64,7 @@ const zh = {
   connectDenied: '你在{service}里取消了授权', connectUnavailable: '{service}暂时连不上，请稍后再试',
   connectSetupFailed: '在{service}里准备笔记表失败，请稍后重试', connectExpired: '链接已失效，请重新连接',
   // 下面的键和手机 frontend/lib/l10n/ 里的同名，文字也一样
-  chatTimeYesterday: '昨天 {time}', settingsReviewHint: '按月看完成情况和延期', settingsEstimatedReplies: '≈ {count} 条 AI 回复', pluginsInstalledCount: '{count} 个插件',
+  chatTimeYesterday: '昨天 {time}', inlineChatExpand: '展开对话', inlineChatCollapse: '收起对话', settingsReviewHint: '按月看完成情况和延期', settingsEstimatedReplies: '≈ {count} 条 AI 回复', pluginsInstalledCount: '{count} 个插件',
   reviewTitle: '复盘', reviewSoFar: '到今天为止', reviewTotal: '安排 {planned} 件，打勾 {done} 件',
   reviewHintNow: '今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。',
   reviewHintPast: '做了但忘了打勾的，去日历补上，这里会跟着变。', reviewPeriodsTitle: '什么时候最容易做完',
@@ -153,7 +153,7 @@ const en: Record<Key, string> = {
   connectUnavailable: '{service} is temporarily unavailable. Please try again later',
   connectSetupFailed: "Couldn't set things up in {service}. Please try again later",
   connectExpired: 'The link has expired. Please connect again',
-  chatTimeYesterday: 'Yesterday {time}', settingsReviewHint: 'What you finished and postponed each month',
+  chatTimeYesterday: 'Yesterday {time}', inlineChatExpand: 'Expand chat', inlineChatCollapse: 'Collapse chat', settingsReviewHint: 'What you finished and postponed each month',
   settingsEstimatedReplies: '≈ {count, plural, one{{count} AI reply} other{{count} AI replies}}',
   pluginsInstalledCount: '{count, plural, one{{count} plugin} other{{count} plugins}}',
   reviewTitle: 'Review', reviewSoFar: 'So far this month', reviewTotal: '{planned} planned, {done} checked off',

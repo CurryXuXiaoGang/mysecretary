@@ -45,11 +45,20 @@ const HEAD = 80; // 每日卡片至少露出这么高，看得到插件名和标
 const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | null) =>
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
-// home：主页的聊天，去别的页面再回来还停在原来那条。taps：点了几次「聊天」标签，再点就回到最新处
 type Props = { context?: Context; hint: string; draft?: Draft; user?: User; home?: boolean; taps?: number };
-export function Chat({ context, hint, draft, user, home, taps = 0 }: Props) {
-  const chat = useChat();
+export function Chat({ context, hint, draft, ...rest }: Props) {
   const own = useState('');
+  return (
+    <div className="main">
+      <Messages {...rest} />
+      <Composer context={context} hint={hint} draft={draft ?? own} />
+    </div>
+  );
+}
+
+// 状态、横幅和消息。home：主页的聊天，去别的页面再回来还停在原来那条。taps：点了几次「聊天」标签，再点就回到最新处
+export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' | 'taps'>) {
+  const chat = useChat();
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
   const stick = useRef(true); // 停在最新处时才跟着新内容滚
@@ -149,7 +158,7 @@ export function Chat({ context, hint, draft, user, home, taps = 0 }: Props) {
     chat.error && <p key="error" className="error">{chat.error}</p>);
 
   return (
-    <div className="main">
+    <>
       <div className="weak" style={{ padding: '4px 12px' }}>{chat.streaming ? chat.status || t('thinking') : t('idle')}</div>
       {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
       <div className="msgs" ref={box} onScroll={(e) => {
@@ -170,7 +179,6 @@ export function Chat({ context, hint, draft, user, home, taps = 0 }: Props) {
         {chat.loading && <p className="weak loading"><span>{t('loading')}</span></p>}
         {rows}
       </div>
-      <Composer context={context} hint={hint} draft={draft ?? own} />
-    </div>
+    </>
   );
 }

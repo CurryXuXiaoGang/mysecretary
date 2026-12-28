@@ -55,6 +55,10 @@ input.check:focus-visible{outline:2px solid var(--primary);outline-offset:2px}in
 a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .tabs button{flex:1}.tabs button[aria-pressed=true]{color:var(--primary);font-weight:600}
 @media (max-width:899px){.side{flex:1;width:auto;border-right:0}}
+.cols.narrow{flex-direction:column}.narrow>.side{min-height:0}
+/* 日历下面的聊天框：展开时占内容区的一半，键盘弹出来时跟着变矮 */
+.inlinechat{flex:none;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--border)}.inlinechat.open{flex:1}
+.inlinechat:not(.open)>.composer{padding-top:0;border-top:0}.handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
 .page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
 .detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
 .notes{white-space:pre-wrap}

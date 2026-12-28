@@ -337,7 +337,76 @@ describe('主页和聊天', () => {
     expect(sentContext()).toBeUndefined();
     await click(screen.getByRole('button', { name: '日历' }));
     expect(screen.getByText('部门周会')).toBeTruthy();
-    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  describe('窄屏「日历」标签底部的聊天框', () => {
+    const msgs = () => document.querySelector('.msgs');
+    const toggle = (name: string) => screen.queryByRole('button', { name });
+    const history = [{ id: 's1', role: 2, content: '早就说过的', createdAt: '2026-12-23T00:00:00Z' }];
+    beforeEach(() => {
+      wide = false;
+      override = (url, init) => (url.startsWith('/api/chat') && init.method !== 'POST' ? json(history) : undefined);
+    });
+    const openDay = async (n: string) => { await show(); await click(screen.getByRole('button', { name: '日历' })); await click(cell(n)); };
+
+    it('Scenario 在日历标签里说话：平时只有输入框，发送后在上方展开，带着选中的那天；可以收起', async () => {
+      await openDay('30');
+      expect(msgs()).toBeNull();
+      expect(screen.getByRole('textbox').getAttribute('placeholder')).toBe('跟秘书说说这一天…');
+      await say('加一个 19 点的健身');
+      expect(sentContext()).toEqual({ type: 'calendar', date: '2026-12-30' });
+      expect(msgs()!.textContent).toContain('加一个 19 点的健身');
+      expect(cell('30')).toBeTruthy(); // 月历还在
+      await click(toggle('收起对话')!);
+      expect(msgs()).toBeNull();
+      expect(screen.getByRole('textbox')).toBeTruthy();
+    });
+
+    it('发出一句展开以后，光标还在输入框里，可以接着打；收起也一样', async () => {
+      await openDay('24');
+      const box = screen.getByRole('textbox');
+      box.focus();
+      await say('你好');
+      expect(msgs()).toBeTruthy();
+      expect(document.activeElement).toBe(box);
+      await click(toggle('收起对话')!);
+      expect(document.activeElement).toBe(box);
+    });
+
+    it('不用发消息也能展开来看；切到别的标签再回来是收起的', async () => {
+      await openDay('24');
+      await click(toggle('展开对话')!);
+      expect(msgs()!.textContent).toContain('早就说过的');
+      await click(screen.getByRole('button', { name: '聊天' }));
+      await click(screen.getByRole('button', { name: '日历' }));
+      expect(msgs()).toBeNull();
+    });
+
+    it('「聊天」标签和宽屏没有这个把手', async () => {
+      await show();
+      expect(toggle('展开对话')).toBeNull();
+      await resizeTo(true);
+      expect(toggle('展开对话')).toBeNull();
+      expect(msgs()).toBeTruthy();
+    });
+
+    it('点数为零：收着的时候也看得到横幅', async () => {
+      override = (url) => (url.startsWith('/api/billing') ? json({ balance: 0 }) : url.startsWith('/api/chat') ? json(history) : undefined);
+      await openDay('24');
+      expect(screen.getByText('点数不足，请在手机 App 里充值')).toBeTruthy();
+      expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true);
+    });
+
+    it('收着时取到的每日卡片不算看过：切到「聊天」才出来', async () => {
+      let release!: () => void;
+      const cards = new Promise<Response>((r) => { release = () => r(json([{ pluginId: 'news', pluginName: '每日AI新闻', card: { blocks: [{ type: 'text', text: '今天的新闻' }] } }])); });
+      override = (url) => (url.endsWith('/daily-cards') ? cards : url.startsWith('/api/chat') ? json(history) : undefined);
+      await openDay('24');
+      await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
+      expect(Object.keys(localStorage).filter((k) => k.startsWith('dailyCards:'))).toEqual([]);
+      await click(screen.getByRole('button', { name: '聊天' }));
+      expect(msgs()!.textContent).toContain('今天的新闻');
+    });
   });
 
   it('窄屏已经在聊天了，再点一次「聊天」：回到最新消息', async () => {
@@ -557,6 +626,7 @@ describe('聊天草稿', () => {
     await show();
     type('写到一半');
     await click(screen.getByRole('button', { name: '日历' }));
+    expect(input().value).toBe('写到一半'); // 同一份草稿
     await click(screen.getByRole('button', { name: '聊天' }));
     expect(input().value).toBe('写到一半');
   });
