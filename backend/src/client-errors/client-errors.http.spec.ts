@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { captureLogs, sample, startClientErrorsApp } from './testing/client-errors-app';
+import { captureLogs } from '../testing/logs';
+import { sample, startClientErrorsApp } from './testing/client-errors-app';
 import { writeSampleMap } from './testing/source-map';
 
 const HOUR = 3_600_000;
@@ -76,6 +77,9 @@ describe('POST /api/client-errors', () => {
     ['page 带查询参数', sample({ page: '/task/1?q=a' })],
     ['appVersion 格式不对', sample({ appVersion: 'v1' })],
     ['occurredAt 不是 ISO 8601', sample({ occurredAt: '昨天' })],
+    ['occurredAt 只有日期', sample({ occurredAt: '2026-12-29' })],
+    ['occurredAt 没有时区', sample({ occurredAt: '2026-12-29T01:02:03' })],
+    ['occurredAt 是周日期', sample({ occurredAt: '2026-W53-2T01:02:03Z' })],
     ['occurredAt 过长', sample({ occurredAt: `2026-12-29T01:02:03.${'1'.repeat(500)}Z` })],
     ['缺 frames', sample({ frames: undefined })],
     ['frames 不是数组', sample({ frames: sample().frames[0] })],
@@ -99,6 +103,55 @@ describe('POST /api/client-errors', () => {
   ])('%s：返回 400，不记日志', async (_name, body) => {
     expect((await post(body)).status).toBe(400);
     expect(logs.lines()).toEqual([]);
+  });
+
+  // 用字符串发：测试自己的 JSON.stringify 也会被几千层嵌套撑爆
+  const nested = (depth: number) => `${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}`;
+  const postRaw = (body: string) => request(url).post('/api/client-errors').set('Content-Type', 'application/json').send(body);
+
+  it.each([
+    ['多余字段', () => JSON.stringify({ ...sample(), type: undefined, extra: 0 }).replace('"extra":0', `"extra":${nested(2000)}`)],
+    ['type', () => JSON.stringify(sample({ type: 0 })).replace('"type":0', `"type":${nested(2000)}`)],
+    ['帧', () => JSON.stringify(sample({ frames: [0] })).replace('[0]', `[${nested(2000)}]`)],
+  ])('%s嵌套 2000 层：返回 400，不记日志', async (_name, body) => {
+    expect((await postRaw(body())).status).toBe(400);
+    expect(logs.lines()).toEqual([]);
+  });
+
+  it('其余字段都合规、多余字段嵌套 2000 层：返回 400，不记日志', async () => {
+    const res = await postRaw(JSON.stringify({ ...sample(), extra: 0 }).replace('"extra":0', `"extra":${nested(2000)}`));
+    expect(res.status).toBe(400);
+    expect(logs.lines()).toEqual([]);
+  });
+
+  it('16KB 里塞满的数组嵌套：返回 400，不记日志', async () => {
+    const body = JSON.stringify({ ...sample(), extra: 0 }).replace('"extra":0', `"extra":${'['.repeat(7500)}${']'.repeat(7500)}`);
+    expect((await postRaw(body)).status).toBe(400);
+    expect(logs.lines()).toEqual([]);
+  });
+
+  it('请求体超过 16KB：返回 413，不记日志', async () => {
+    expect((await post(sample({ extra: 'a'.repeat(17_000) }))).status).toBe(413);
+    expect((await request(url).post('/API/client-errors/?a=1').send(sample({ extra: 'a'.repeat(17_000) }))).status).toBe(413);
+    expect(logs.lines()).toEqual([]);
+  });
+
+  it('每个字段都顶到上限的 30 帧仍然收下', async () => {
+    const full = { fn: 'f'.repeat(120), file: `package:${'a'.repeat(192)}`, line: 10_000_000, col: 10_000_000 };
+    expect((await post(sample({ frames: Array(30).fill(full) }))).status).toBe(204);
+  });
+
+  it.each(['2026-12-29T01:02:03Z', '2026-12-29T01:02:03.123456Z', '2026-12-29T09:02:03.000+08:00'])('occurredAt 是 %s 时收下', async (occurredAt) => {
+    expect((await post(sample({ occurredAt }))).status).toBe(204);
+  });
+
+  it.each([
+    ['/task/123', '/task/:id'],
+    ['/task/123/456/', '/task/:id/:id/'],
+    ['/plugins/v2', '/plugins/v2'],
+  ])('页面 %s 记成 %s', async (page, logged) => {
+    expect((await post(sample({ page }))).status).toBe(204);
+    expect(errors()[0].message).toContain(`/ 页面 ${logged} /`);
   });
 
   it('没有请求体：返回 400，不记日志', async () => {

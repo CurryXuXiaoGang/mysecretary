@@ -7,7 +7,8 @@ import request from 'supertest';
 import { fingerprint } from '../../../deploy/lambda/error-triage/fingerprint.mjs';
 import { parseErrorEvent } from '../../../deploy/lambda/error-triage/parse.mjs';
 import { redactRecord, withholdIfSuspicious } from '../../../deploy/lambda/error-triage/redact.mjs';
-import { captureLogs, sample, startClientErrorsApp } from './testing/client-errors-app';
+import { captureLogs } from '../testing/logs';
+import { sample, startClientErrorsApp } from './testing/client-errors-app';
 import { writeSampleMap } from './testing/source-map';
 
 // 接口真实写出的日志行，交给错误分诊 Lambda 的解析、脱敏、闸门和指纹走一遍

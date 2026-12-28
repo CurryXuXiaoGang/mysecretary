@@ -1,7 +1,7 @@
-import { Body, Controller, HttpCode, Ip, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, HttpCode, Ip, Post } from '@nestjs/common';
 import { Public } from '../common/decorators/public.decorator';
-import { ClientErrorDto } from './client-errors.dto';
 import { ClientErrorsService } from './client-errors.service';
+import { parseReport } from './report';
 
 @Controller('client-errors')
 export class ClientErrorsController {
@@ -10,7 +10,9 @@ export class ClientErrorsController {
   @Public()
   @Post()
   @HttpCode(204)
-  report(@Body() dto: ClientErrorDto, @Ip() ip: string): void {
-    this.service.report(dto, ip);
+  report(@Body() body: unknown, @Ip() ip: string): void {
+    const report = parseReport(body);
+    if (!report) throw new BadRequestException();
+    this.service.report(report, ip);
   }
 }

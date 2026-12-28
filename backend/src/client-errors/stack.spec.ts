@@ -63,6 +63,19 @@ describe('客户端堆栈改写', () => {
     expect(render([frame])).toBe(`    at ${expected}`);
   });
 
+  it.each([
+    ['行号超出产物', web(1, '/assets/index-AbC123_x.js', 9), '/assets/index.js:9:1'],
+    ['列号超过上限', web(10_000_000, '/assets/far-12345678.js'), '/assets/far.js:1:10000000'],
+    ['map 给出负的行号', web(1, '/assets/negative-12345678.js'), '/assets/negative.js:1:1'],
+  ])('换算结果不合理：%s，按换算不了处理', (_name, frame, expected) => {
+    const write = (name: string, mappings: string) =>
+      writeFileSync(join(dir, 'assets', `${name}.js.map`), JSON.stringify({ version: 3, sources: ['../../src/a.ts'], names: ['n'], mappings }));
+    write('far-12345678', 'AAAAA,CAAofA'); // 1:2 → 源码 1:501
+    // 第 0 列对应源码第 -2 行（从 0 起）；后面一段是垫的
+    write('negative-12345678', 'AAFAA,oGAAAA');
+    expect(render([frame])).toBe(`    at ${expected}`);
+  });
+
   it('文件名不合规时不读文件，哪怕目录外真有这个 map', () => {
     expect(render([web(1, '/assets/../../assets/outside.js')])).not.toContain('ChatPage');
   });

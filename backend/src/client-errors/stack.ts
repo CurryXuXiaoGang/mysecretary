@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { SourceMap } from 'node:module';
 import { join } from 'node:path';
+import { MAX_POSITION } from './report';
 
 export interface Frame {
-  fn?: string;
+  fn?: string | null;
   file: string;
   line: number;
   col: number;
@@ -11,6 +12,7 @@ export interface Frame {
 
 const APP_PACKAGE = 'package:mysecretary/';
 const WEB_ASSET = /^\/assets\/([A-Za-z0-9_-]+\.js)$/;
+const inRange = (n: number) => n >= 1 && n <= MAX_POSITION;
 const BUILD_HASH = /-[A-Za-z0-9_-]{8}\.js$/;
 
 /** 把网页压缩后的位置换算回源码，map 随网页产物放在 <webDir>/assets 下 */
@@ -23,8 +25,12 @@ export class WebSourceMaps {
     const name = WEB_ASSET.exec(file)?.[1]; // 校验过才拼路径，防止读到目录外面
     const map = name && this.load(name);
     if (!map) return null;
+    const entry = map.findEntry(line - 1, col - 1);
+    // 这一行没有映射时 Node 会拿前面某行的顶替，换算出的行号没有意义
+    if (!('generatedLine' in entry) || entry.generatedLine !== line - 1) return null;
     const origin = map.findOrigin(line, col);
     if (!('fileName' in origin) || !origin.fileName) return null;
+    if (!inRange(origin.lineNumber) || !inRange(origin.columnNumber)) return null;
     const source = origin.fileName.replace(/^(\.\.\/)+/, '');
     return {
       fn: origin.name,
