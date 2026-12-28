@@ -47,6 +47,10 @@ export const MESSAGES = {
     en: "We're working out today's schedule for you. Please try again shortly.",
   },
   'user.accountDeleted': { zh: '账户已注销，个人数据已清除', en: 'Account deleted. Your personal data has been erased.' },
+  'calendar.syncNote': {
+    zh: '客户端会在本次对话结束后自动把今天起 30 天内的任务同步到手机系统日历；今天以前的任务不会写进手机日历，在 App 的日历页能看到',
+    en: "After this conversation ends, the app automatically syncs tasks from today through the next 30 days to the phone's system calendar. Tasks before today are not written to the phone calendar; they can be seen on the calendar page in the app",
+  },
   'testAccount.forbidden': { zh: '没有权限', en: 'Not allowed' },
   'testAccount.resetDone': { zh: '测试数据已清空，点数已恢复到初始值', en: 'Test data cleared and points restored to the starting balance' },
   'testAccount.syncCalendarNote': { zh: '测试账户不会写入系统日历，也不会发通知', en: 'The test account does not write to the system calendar or send notifications' },

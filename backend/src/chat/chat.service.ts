@@ -9,8 +9,25 @@ import { User } from '../users/entities/user.entity';
 import { MAX_PLUGIN_CARDS_PER_MESSAGE, PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import type { PluginCardRecord } from '../plugins/plugin-output';
 import { currentLanguage } from '../i18n/language-context';
-import { TasksService } from '../tasks/tasks.service';
+import type { Language } from '../i18n/language';
+import { TasksService, TurnChanges } from '../tasks/tasks.service';
 import type { ChatContextRequest, ChatPageContext } from './chat-context';
+
+// 结果里带任务编号、要记进 relatedTaskIds 的工具
+const TASK_ID_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
+
+// 写法和 task-cards.ts 删掉的「系统记录」一致，模型照抄也到不了用户那里
+function turnRecord(changes: TurnChanges | undefined, language: Language): string {
+  if (!changes) {
+    return language === 'en'
+      ? '(System record: this turn did not create, update or delete any tasks; undo and plugin operations are not counted)'
+      : '（系统记录：这一轮没有新建、修改或删除任何任务；撤销、插件里的操作不计在内）';
+  }
+  const { created, updated, deleted, undone } = changes;
+  return language === 'en'
+    ? `(System record: this turn actually created ${created}, updated ${updated} and deleted ${deleted} tasks${undone ? ', later undone' : ''}; undo and plugin operations are not counted)`
+    : `（系统记录：这一轮实际新建 ${created} 条、修改 ${updated} 条、删除 ${deleted} 条任务${undone ? '，后来已撤销' : ''}；撤销、插件里的操作不计在内）`;
+}
 
 @Injectable()
 export class ChatService {
@@ -63,10 +80,12 @@ export class ChatService {
       order: { createdAt: 'DESC' },
       take: 40,
     });
-    const historyFormatted = history
-      .reverse()
-      .filter((m) => m.id !== userMsg.id)
-      .map((m) => ({ role: m.role === 1 ? 'user' as const : 'assistant' as const, content: m.content }));
+    const past = history.reverse().filter((m) => m.id !== userMsg.id);
+    const records = await this.changeRecords(user.id, past);
+    const historyFormatted = past.map((m) => ({
+      role: m.role === 1 ? 'user' as const : 'assistant' as const,
+      content: m.content + (records.get(m.id) ?? ''),
+    }));
 
     // 收集完整的 AI 响应；pluginCards 由引用传入 streamChat，能力工具调用时填充
     let assistantContent = '';
@@ -80,10 +99,12 @@ export class ChatService {
         try {
           const data = JSON.parse(chunk.slice(6));
           if (data.type === 'text') assistantContent += data.content;
-          if (data.type === 'tool_result') {
+          if (data.type === 'tool_result' && TASK_ID_TOOLS.has(data.tool)) {
             try {
               const result = JSON.parse(data.result);
-              if (result.taskId) taskIds.push(result.taskId);
+              for (const id of result.ids ?? [result.id]) {
+                if (id !== undefined && !taskIds.includes(String(id))) taskIds.push(String(id));
+              }
             } catch { /* ignore */ }
           }
           if (data.type === 'done') {
@@ -123,6 +144,29 @@ export class ChatService {
         } catch { /* ignore */ }
       }
       yield chunk;
+    }
+  }
+
+  // 给每条用户消息之后的第一条回复配上那一轮实际改了什么，只拼给模型，不入库不下发；键是回复的消息编号
+  private async changeRecords(userId: string, past: ChatMessage[]): Promise<Map<string, string>> {
+    const replies: Array<[replyId: string, userMessageId: string]> = [];
+    let pending: string | null = null;
+    for (const m of past) {
+      if (m.role === 1) pending = m.id;
+      else if (pending && !m.isProactiveGreeting) {
+        replies.push([m.id, pending]);
+        pending = null;
+      }
+    }
+    if (replies.length === 0) return new Map();
+    try {
+      const changes = await this.tasksService.summarizeChanges(userId, replies.map(([, id]) => id));
+      const language = currentLanguage();
+      return new Map(replies.map(([replyId, id]) => [replyId, `\n${turnRecord(changes.get(id), language)}`]));
+    } catch (e) {
+      const { message, stack } = errorParts(e);
+      this.logger.error(`取历史改动记录失败 user=${userId}：${message}`, stack);
+      return new Map();
     }
   }
 
