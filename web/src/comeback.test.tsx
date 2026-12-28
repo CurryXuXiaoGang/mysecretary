@@ -246,6 +246,50 @@ describe('换回来就是最新的', () => {
     }
   });
 
+  it('回复途中人回来过，随后断线，其实已经答完了：答案出来，「网络连接失败」就没了', async () => {
+    await show();
+    type('加一个');
+    await click(button('发送'));
+    await comeBack();
+    said('加一个');
+    said('加好了', 2);
+    await act(async () => reply.close());
+    await settle();
+    expect(text()).toContain('加好了');
+    expect(text()).not.toContain(t('errorNetwork'));
+  });
+
+  it('主页正在回复时去了设置、复盘，人又回来：回复结束以后，点数和打勾的数也是新的', async () => {
+    const leaveMidReply = async (...links: RegExp[]) => {
+      await show();
+      type('把晨跑打勾');
+      await click(button('发送'));
+      for (const name of links) await click(screen.getByRole('link', { name }));
+      await comeBack();
+    };
+    const finish = async () => { await act(async () => { reply.enqueue(new TextEncoder().encode('data: {"type":"done"}\n\n')); reply.close(); }); await settle(); };
+    await leaveMidReply(/阿明/);
+    expect(text()).toContain('10 点');
+    balance = 8; // 回复完才扣
+    await finish();
+    expect(text()).toContain('8 点');
+    cleanup();
+    await leaveMidReply(/阿明/, /复盘/);
+    expect(text()).toContain('打勾 27 件');
+    done = 28;
+    await finish();
+    expect(text()).toContain('打勾 28 件');
+  });
+
+  it('测试数据在手机上清空了：回来只剩现在有的', async () => {
+    await show();
+    expect(text()).toContain('早就说过的话');
+    messages = [{ id: 's9', role: 1, content: '清空以后说的', createdAt: new Date().toISOString() }];
+    await comeBack();
+    expect(text()).toContain('清空以后说的');
+    expect(text()).not.toContain('早就说过的话');
+  });
+
   it('断网时回来：旧内容都在，不冒出原因；过 5 秒再动一下就再试，不用等满 15 秒', async () => {
     await show();
     offline = true;

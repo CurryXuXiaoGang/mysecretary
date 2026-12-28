@@ -26,7 +26,7 @@ export function watchComeback(run: () => Promise<boolean>): () => void {
   // 切回标签页时两种通知都会来，先后不定，只算一次
   const arrive = () => { if (away && document.visibilityState === 'visible') void back(); };
   const visibility = () => (document.visibilityState === 'visible' ? arrive() : leave());
-  // 手指滑动页面时，松开发的是 pointercancel
+  // 手指滑动页面时，浏览器一接手就发 pointercancel，之后不会再有点击
   const touches = ['pointermove', 'pointerup', 'pointercancel', 'keydown', 'wheel'];
   touches.forEach((x) => window.addEventListener(x, touch, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', visibility);

@@ -1,6 +1,7 @@
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLoad } from '../calendar/useLoad';
-import { useComeback } from '../comeback';
+import { useChat } from '../chat/store';
+import { useChanged, useComeback } from '../comeback';
 import { getLang, Key, t } from '../i18n';
 import { PageHeader } from './PageHeader';
 
@@ -23,11 +24,13 @@ export function Review() {
   const { key, state } = useLocation();
   // 直接打开的没有上一页，返回去设置页。翻月会换掉地址，所以要带着走
   const direct = key === 'default' || state?.direct === true;
-  // 正在看的月份写在地址里：从任务详情返回、刷新，都还是这个月。没写就由服务端按用户时区给当月
-  const month = useSearchParams()[0].get('month');
+  // 正在看的月份写在地址里：从任务详情返回、刷新，都还是这个月。没写、写错了就由服务端按用户时区给当月
+  const written = useSearchParams()[0].get('month');
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(written ?? '') ? written : null;
   const { data, error, reload } = useLoad<MonthlyReview>(`/tasks/review${month ? `?month=${encodeURIComponent(month)}` : ''}`);
   useComeback(reload);
-  const first = new Date(`${data?.month ?? month}-01T00:00:00`); // 还没取到时先写要去的月份；地址里写错了就不写
+  useChanged(useChat().replies, reload); // 主页那句回完了，可能打了勾
+  const first = new Date(`${data?.month ?? month}-01T00:00:00`); // 还没取到时先写要去的月份
   // 翻月换掉当前地址，按一次返回就离开这一页
   const arrow = (label: Key, sign: string, to?: string | null) => (
     <button aria-label={t(label)} disabled={!to} onClick={() => navigate(`/review?month=${to}`, { replace: true, state: { direct } })}>{sign}</button>

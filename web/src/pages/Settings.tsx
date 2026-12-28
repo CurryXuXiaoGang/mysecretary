@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { api, deleteAccount, LOGIN_URL } from '../api';
 import { AI_AVATARS, Avatar, AvatarKind, USER_AVATARS } from '../avatar';
 import { useLoad } from '../calendar/useLoad';
-import { useComeback } from '../comeback';
+import { useChat } from '../chat/store';
+import { useChanged, useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Dialog } from '../Dialog';
 import { getLang, Key, Lang, setLang, t } from '../i18n';
@@ -39,6 +40,7 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
   const quota = useLoad<{ balance: number; estimatedReplies: number }>('/billing/quota');
   const plugins = useLoad<PluginSummary[]>('/plugins');
   useComeback(() => Promise.all([quota.reload(), plugins.reload()]));
+  useChanged(useChat().replies, quota.reload); // 主页那句回完了，点数才扣
   const close = () => setOpen(null);
   const show = (what: Open) => { setError(''); setNotice(''); setOpen(what); };
   const apply = (patch: Patch) => {

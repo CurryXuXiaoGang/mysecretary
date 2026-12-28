@@ -94,7 +94,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('切换和切回', () => {
   it('不在名单里看不到切换', async () => {
@@ -157,6 +157,42 @@ describe('切换和切回', () => {
     await flush();
     expect(screen.queryByText('晚到的我的记录')).toBeNull();
     expect(screen.getByText('测试记录')).toBeTruthy();
+  });
+  it('自己账户的回复还没完就切换了：它结束以后，不再替原来的聊天去取测试账户的记录', async () => {
+    let end!: () => void;
+    intercept = (url, method) => (url === '/api/chat/messages' && method === 'POST' ? Promise.resolve(new Response(new ReadableStream({ start(c) { end = () => { c.enqueue(new TextEncoder().encode('data: {"type":"done"}\n\n')); c.close(); }; } }))) : undefined);
+    signIn();
+    await openChat();
+    await type(input(), '在吗');
+    await click(button('发送'));
+    await click(link('阿明'));
+    await click(button('切换到测试账户'));
+    const n = calls('/api/chat/messages?limit=20', 'GET').length;
+    await act(async () => end());
+    await flush();
+    expect(calls('/api/chat/messages?limit=20', 'GET')).toHaveLength(n);
+  });
+  it('打开主页就切换了：原来账户的晨间问候没显示出来，不算今天出过，切回来照常问候', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 24, 8)); // 夜里 11 点以后跑也一样
+    accounts.u1.morningGreetingTime = '00:00:00';
+    const slow = defer();
+    let first = true;
+    intercept = (url, _, sub) => {
+      if (url === '/api/tasks/today') return Promise.resolve(json({ tasks: [] }));
+      if (!url.startsWith('/api/chat/messages') || sub() !== 'u1' || !first) return undefined;
+      first = false;
+      return slow.promise;
+    };
+    signIn();
+    await openChat();
+    await click(link('阿明'));
+    await click(button('切换到测试账户'));
+    await act(async () => slow.resolve(json([record('s1', '我的记录')])));
+    await flush();
+    await click(bannerBack());
+    await flush();
+    expect(document.body.textContent).toContain('早上好');
   });
   it('另一个标签页跟着换过去、再换回来', async () => {
     signIn();

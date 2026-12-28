@@ -377,6 +377,36 @@ describe('聊天界面', () => {
       expect(box().scrollTop).toBe(1030);
     });
 
+    it('滚到顶、更早的还没到就离开又返回：提示还在；那一页补进来时，停在原来那条不动', async () => {
+      history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      let release!: () => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = () => r(json(history.slice(0, 10))); }));
+      await scrollTo(box(), 30);
+      await leave(rerender);
+      await back(rerender);
+      expect(status()).toBeTruthy();
+      await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
+      expect(screen.getByText('m1')).toBeTruthy();
+      expect(box().scrollTop).toBe(1030);
+      expect(status()).toBeNull();
+    });
+
+    it('翻着旧消息去了别处，在那边又说了一句：回主页到最新处，看得到刚说的', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      await scrollTo(box(), 330);
+      await act(async () => rerender(<MemoryRouter><ChatProvider><Chat hint="说点什么" /></ChatProvider></MemoryRouter>));
+      type('加一个健身');
+      await act(async () => { fireEvent.click(button()); });
+      const createdAt = new Date().toISOString();
+      history = [...history, msg(21, { role: 1, content: '加一个健身', createdAt }), msg(22, { content: '加好了', createdAt })];
+      await act(async () => { push({ type: 'text', content: '加好了' }); push({ type: 'done' }); end(); });
+      await back(rerender);
+      expect(screen.getByText('加一个健身')).toBeTruthy();
+      expect(box().scrollTop).toBe(box().scrollHeight);
+    });
+
     it('离开太久，那条已经不在列表里：到最新处', async () => {
       history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
       const { rerender } = await show();
@@ -582,6 +612,20 @@ describe('聊天界面', () => {
       await act(async () => rerender(page(false)));
       await act(async () => rerender(page()));
       expect(box().scrollTop).toBe(place);
+    });
+    it('滚到过顶上、又翻到卡片最底下，这时更早的一页才到：还在最底下，不拉回卡片的开头', async () => {
+      history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+      dailyCards = [news];
+      await show();
+      await screen.findByText('每日卡片');
+      let release!: () => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = () => r(json(history.slice(0, 10))); }));
+      await scrollTo(box(), 0);
+      await scrollTo(box(), box().scrollHeight - 500);
+      const place = at('每日卡片');
+      await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
+      expect(screen.getByText('m1')).toBeTruthy();
+      expect(at('每日卡片')).toBe(place);
     });
     it('用户往上翻着看旧消息：不动', async () => {
       await start();

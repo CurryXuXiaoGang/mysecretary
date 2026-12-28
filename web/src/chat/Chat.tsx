@@ -60,7 +60,7 @@ export function Chat({ context, hint, draft, ...rest }: Props) {
 export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' | 'taps'>) {
   const chat = useChat();
   const box = useRef<HTMLDivElement>(null);
-  const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
+  const first = useRef<{ el: HTMLElement; top: number } | null>(null); // 现在的第一条消息和它的位置
   const stick = useRef(true); // 停在最新处时才跟着新内容滚
   const passed = useRef(false); // 用户翻过了每日卡片的开头，已经翻到最底下
   const returning = useRef(home); // 刚回到主页，还没停到原来那条
@@ -71,7 +71,7 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
     const el = box.current;
     if (el && stick.current) el.scrollTop = newest(el, card.current, above.current);
   }, []);
-  // 记录画出来以后，停到离开时的那一条；它已经不在了就照旧停在最新处
+  // 记录画出来以后，停到离开时的那一条；它已经不在了就照旧停在最新处。从插件页回来的，记录回来以后才换：接不上时停在新的中间
   const { placeRef } = chat;
   useLayoutEffect(() => {
     const el = box.current;
@@ -142,11 +142,12 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
   }, [taps, streaming]);
   useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error, taps]);
   useLayoutEffect(() => {
-    // 原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
-    const a = anchor.current;
-    if (box.current && a?.el.isConnected) box.current.scrollTop += a.el.offsetTop - a.top;
+    // 补进更早的消息：原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
+    const el = box.current!, was = first.current;
+    if (was?.el.isConnected && (!stick.current || passed.current)) el.scrollTop += was.el.offsetTop - was.top;
     else follow();
-    anchor.current = null;
+    const now = el.querySelector<HTMLElement>('.msg');
+    first.current = now && { el: now, top: now.offsetTop };
   }, [follow, firstId]);
   useEffect(fill, [fill, firstId]);
 
@@ -170,11 +171,7 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
           stick.current = end || Math.abs(beyond) < 2;
           passed.current = end && beyond >= 2;
         }
-        const first = el.querySelector<HTMLElement>('.msg');
-        if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
-        anchor.current = { el: first, top: first.offsetTop };
-        // 什么都没补进来时清掉记录，免得下次错用
-        void chat.loadOlder().then((added) => { if (!added) anchor.current = null; });
+        if (el.scrollTop <= 40) void chat.loadOlder();
       }}>
         {chat.loading && <p className="weak loading"><span>{t('loading')}</span></p>}
         {rows}

@@ -30,9 +30,9 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .me .bubble{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
 .taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
 .composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}
-/* 输入框和垫着的那一份放在同一格里，一样的字、一样的折行：内容多高就多高，最多 4 行，再多在框里滚 */
+/* 输入框和垫着的那一份放在同一格里，一样的字、一样的内边距和边框、一样的折行：内容多高就多高，最多 4 行，再多在框里滚 */
 .grower{flex:1;min-width:0;display:grid;max-height:116px}.grower>*,.grower::after{grid-area:1/1;min-width:0}
-.grower textarea{resize:none;border-radius:20px;max-height:116px}
+.grower textarea{resize:none;border-radius:20px;max-height:116px;scrollbar-width:none} /* 滚动条占了宽度，折行就和垫着的那一份对不上 */
 .grower::after{content:attr(data-text) " ";visibility:hidden;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid}
 /* 触屏上字小于 16 像素时，iPhone 一点输入框就把整页放大，「发送」跑到屏幕外，键盘收起来也不恢复 */
 @media (pointer:coarse){input,textarea,select,.grower{font-size:16px}.grower,.grower textarea{max-height:122px}}
@@ -48,18 +48,18 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .grid button.today:not(.on){background:var(--primary-soft);color:var(--primary);font-weight:600}
 /* 主页两栏和任务详情 */
 .side .grid{gap:2px 0}.side .grid button{padding:4px 0}
-/* 勾选圈：过了点没打勾是橙色，正在做是主色，还没开始是灰色，打了勾是绿色。写两遍 .check 是为了压过上面这一条 */
+/* 勾选圈：正在做是主色，过了点没打勾是橙色，还没开始是灰色，打了勾是绿色 */
 input[type=checkbox].check{appearance:none;display:grid;place-items:center;width:24px;height:24px;padding:0;flex:none;border:2px solid var(--primary);border-radius:50%;background:none;cursor:pointer}
-input.check.check.unconfirmed{border-color:var(--warning)}input.check.check.notStarted{border-color:var(--weak)}
-input.check.check:checked{border-color:var(--success);background:var(--success)}
+input.check.unconfirmed{border-color:var(--warning)}input.check.notStarted{border-color:var(--weak)}
+input.check:checked{border-color:var(--success);background:var(--success)}
 .check:checked::after{content:"✓";color:var(--on-primary);font-size:14px;line-height:1}
 input.check:focus-visible{outline:2px solid var(--primary);outline-offset:2px}input.check:disabled{opacity:.5;cursor:default}
 a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .tabs button{flex:1}.tabs button[aria-pressed=true]{color:var(--primary);font-weight:600}
 @media (max-width:899px){.side{flex:1;width:auto;border-right:0}}
 .cols.narrow{flex-direction:column}.narrow>.side{min-height:0}
-/* 日历下面的聊天框：展开时占内容区的一半 */
-.inlinechat{flex:none;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--border)}.inlinechat.open{flex:1}
+/* 日历下面的聊天框：展开时占内容区的一半；手机横过来很矮时也留够输入框的地方 */
+.inlinechat{flex:none;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--border)}.inlinechat.open{flex:1;min-height:200px}
 .inlinechat:not(.open)>.composer{padding-top:0;border-top:0}.handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
 .page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
 .detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
@@ -116,7 +116,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px 16px}.product{font-size:20px;font-weight:600}
 .copyright{text-align:center}
 /* 关于页的邮箱：窄屏放不下一行就另起一行，邮箱和「复制」都不从中间断开 */
-.contact .copybox{flex:none;white-space:nowrap}@media (max-width:374px){.contact{display:block}}
+.contact .copybox,.contact>span:first-child{flex:none;white-space:nowrap}.contact .row{flex-wrap:wrap;justify-content:flex-end}@media (max-width:374px){.contact{display:block}.contact .row{justify-content:flex-start}}
 /* 插件列表和详情 */
 .ok{color:var(--success)}.warn{color:var(--warning)}.ok,.warn{font-size:13px}
 .picon{flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px}
@@ -138,7 +138,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .ops>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
 a[aria-disabled=true]{opacity:.5;cursor:default}
 /* 复盘 */
-.review>.row{margin:12px 0}.review .percent{font-size:32px;font-weight:600;line-height:1.2}.review .open .weak{display:block}
+.review>.row{margin:12px 0}.review .percent{font-size:32px;font-weight:600;line-height:1.2}
 .meter{height:8px;margin:8px 0;border-radius:999px;background:var(--primary-soft);overflow:hidden}
 .meter i{display:block;height:100%;border-radius:999px;background:var(--primary)}
 .periods{padding:4px 16px}.periods.list li{display:block;padding:10px 0}.periods.list li+li{border:0}

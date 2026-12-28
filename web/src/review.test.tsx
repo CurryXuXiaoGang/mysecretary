@@ -109,6 +109,12 @@ describe('复盘页', () => {
     expect(path()).toBe('/settings');
   });
 
+  it.each(['2026-13', '2026-1', 'abc'])('地址里的月份写错了（%s）：当没写，看当月', async (month) => {
+    await open(`/review?month=${month}`);
+    expect(text()).toContain('64%');
+    expect(button('上个月').disabled).toBe(false);
+  });
+
   it('直接打开这个地址，翻过月再返回：去设置页', async () => {
     await open('/review');
     await click(button('上个月'));
