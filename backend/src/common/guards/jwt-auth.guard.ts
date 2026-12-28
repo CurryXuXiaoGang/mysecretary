@@ -35,8 +35,9 @@ export class JwtAuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest();
-    const user = await this.session.resolve(this.tokenOf(request), request.headers[TEST_ACCOUNT_HEADER]);
+    const { user, account } = await this.session.resolve(this.tokenOf(request), request.headers[TEST_ACCOUNT_HEADER]);
     request.user = user;
+    request.account = account;
     setUserLanguage(user.language);
     return true;
   }

@@ -12,7 +12,7 @@ export class VoiceAuth {
   async authenticate(authorization: string | undefined, testHeader?: string): Promise<VoiceAuthResult> {
     if (!authorization?.startsWith('Bearer ')) return { status: 401 };
     try {
-      return { userId: (await this.session.resolve(authorization.slice(7), testHeader)).id };
+      return { userId: (await this.session.resolve(authorization.slice(7), testHeader)).user.id };
     } catch (err) {
       const status = err instanceof HttpException ? err.getStatus() : 0;
       return { status: status === 401 || status === 403 ? status : 503 };

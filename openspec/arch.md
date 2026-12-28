@@ -15,7 +15,7 @@ flowchart LR
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
   API -- "联网搜索（可选）" --> Search["Tavily"]
   API -- "语音转写" --> Transcribe["Amazon Transcribe"]
-  API -- "取公钥校验令牌" --> Login["curryxu.com 登录服务"]
+  API -- "取公钥校验令牌、同步昵称" --> Login["curryxu.com 登录服务"]
   API -- "读新闻数据（只读）" --> S3["S3（ai-daily 桶）"]
   App -- "拉起支付" --> Alipay["支付宝"]
   Alipay -- "异步通知" --> ALB
@@ -39,8 +39,8 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 | 模块 | 职责 | 路由前缀 | 依赖的模块 |
 |---|---|---|---|
-| `session` | 只用公钥校验登录服务签发的访问令牌（守卫和语音握手共用）、第一次访问时建资料并赠点、测试账户请求头 | 无 | `billing`、`test-account`（只读名单） |
-| `users` | 个人资料与设置、习惯文本、注销时的数据清除；接收登录服务的注销通知 | `/users`、`/internal/account-events` | `test-account`（只读名单） |
+| `session` | 只用公钥校验登录服务签发的访问令牌（守卫和语音握手共用）、第一次访问时建资料并赠点、测试账户请求头；昵称跟随访问令牌，上线前两边不一样的按秘书的对齐到账号（`session/nickname-sync.ts`，登录服务侧上线后生效） | 无 | `billing`、`test-account`（只读名单） |
+| `users` | 个人资料与设置、习惯文本、注销时的数据清除；接收登录服务的注销通知 | `/users`、`/internal/account-events` | `session`（改昵称先经过登录服务）、`test-account`（只读名单） |
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account` |
 | `tasks` | 四级任务查询、按月复盘统计（`tasks/monthly-review.ts`）、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
@@ -122,7 +122,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 |---|---|---|
 | DeepSeek 或 Claude | 聊天 Agent 和夜间排期（`chat/llm.service.ts`） | 选中的供应商没配密钥，启动失败 |
 | Tavily | 联网搜索（`search/`） | 可选，关闭，不向模型提供搜索工具 |
-| curryxu.com 登录服务 | 校验访问令牌用的公钥、账号注销通知（`session/`） | 取不到公钥时接口返回 503 |
+| curryxu.com 登录服务 | 校验访问令牌用的公钥、账号注销通知、昵称同步 `POST /api/auth/nickname/sync`（`session/`；同步在登录服务侧上线后生效） | 取不到公钥时接口返回 503；昵称同步超时或出错时，改昵称返回 503、什么都不改，对齐不影响原请求、只记日志，1 分钟后的请求再试（返回 400 的不再试） |
 | Amazon Transcribe | 语音转写（`voice/`） | 未核实 |
 | 支付宝 | 下单、验签、对账、退款（`billing/alipay/`） | 生产模式缺任何一项会启动失败；开发测试模式可不填 |
 | GitHub | 错误分诊和反馈同步，经 Lambda 调用，令牌在 Secrets Manager | 可选，反馈同步未配置时只存库 |

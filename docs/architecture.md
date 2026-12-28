@@ -12,7 +12,7 @@
 | 后端 | NestJS 12、TypeScript、TypeORM、`@nestjs/schedule`（定时任务）、`@nestjs/throttler`（限流）、Swagger |
 | AI | LangChain.js（工具调用）、LangGraph.js（夜间排期）、DeepSeek（默认）或 Claude；联网搜索（可选）用 Tavily |
 | 数据 | PostgreSQL（云端 RDS 16） |
-| 外部服务 | curryxu.com 登录服务（取公钥）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
+| 外部服务 | curryxu.com 登录服务（取公钥、同步昵称）、Amazon Transcribe（语音转文字）、支付宝开放平台（`alipay-sdk`）、AWS S3（ai-daily 桶，只读新闻数据） |
 | 云端 | AWS ECS Fargate（ARM64）、ALB、RDS、ECR、Secrets Manager、ACM、Route 53、CloudWatch、SNS、Budgets；可选的错误分诊再加 Lambda、DynamoDB |
 | 部署 | bash 脚本 + CloudFormation（三个栈，第三个是可选的错误分诊）、Docker |
 | 测试 | 后端 vitest、前端 flutter_test、部署脚本用假命令做离线测试 |
@@ -43,7 +43,7 @@ flowchart LR
   API --> DB
   API -- "工具调用" --> LLM
   API -- "联网搜索" --> Search
-  API -- "取公钥校验令牌" --> Login
+  API -- "取公钥校验令牌、同步昵称" --> Login
   App -- "写入日程" --> Cal
   App -- "拉起支付" --> Pay
   Alipay -- "异步通知" --> ALB
@@ -67,7 +67,7 @@ flowchart LR
 
 | 模块 | 职责 |
 |---|---|
-| `session` | 用公钥校验登录服务的访问令牌、第一次访问时建资料并赠点、测试账户请求头 |
+| `session` | 用公钥校验登录服务的访问令牌、第一次访问时建资料并赠点、测试账户请求头、昵称和账号同步 |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
 | `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
 | `tasks` | 年/月/周/日四级任务的查询；按月复盘的统计（只读，算在任务最初定的那个月）；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
@@ -108,10 +108,19 @@ sequenceDiagram
   API->>Login: 按 kid 取公钥（缓存）
   API-->>App: 第一次访问时建资料、赠点
   App->>Login: 访问令牌过期后续期
+  App->>API: PATCH /users/me/settings（改昵称）
+  API->>Login: POST /api/auth/nickname/sync（本人令牌）
+  Login-->>API: 昵称和修改次数
+  API-->>App: 保存后返回
 ```
 
 - App 用 `Authorization` 头，网页用登录服务发的 Cookie；Cookie 写请求要求 `Origin` 是秘书自己。
 - 改密码和封禁最长 15 分钟后生效；注销由登录服务通知 `/api/internal/account-events`，立即生效。
+- 昵称和 curryxu.com 账号共用，秘书存一份副本（以下在登录服务侧上线后生效：令牌带 `nickname_rev` 才启用）：
+  - 在账号页改的：令牌里的 `nickname_rev` 比库里大时，秘书更新昵称。
+  - 在秘书里改的：先调同步接口（最多等 5 秒），成功才保存。返回 400 原样回给客户端；超时或其他失败返回 503，这次请求什么都不改。返回的次数不比库里大时不存昵称，仍算成功。
+  - 两边次数都是 0、昵称不一样：以秘书的为准，后台调同步接口（带 `ifRev: 0`，最多等 2 秒），不影响原请求；失败后 1 分钟内不重试，返回 400 的本进程内不再试。秘书昵称为空时直接用令牌里的。
+  - 测试账户的昵称只存在秘书，不调登录服务。
 
 ## 5. 支付流程（支付宝 App 支付）
 

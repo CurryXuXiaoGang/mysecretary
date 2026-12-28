@@ -24,6 +24,7 @@ const fetchJson: JwksFetch = async (url) => {
 export interface TokenClaims {
   sub: string;
   nickname?: string;
+  nickname_rev?: number;
   jti?: string;
   type?: string;
 }
