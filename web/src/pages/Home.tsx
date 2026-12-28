@@ -44,7 +44,14 @@ export function Home({ user }: { user: User }) {
           <h2>{user.assistantName}</h2>
         </div>
         <div className="entries">
-          {wide && <a href={LOGIN_URL}>curryxu.com</a>}
+          {/* 窄屏放不下网址，换成图标 */}
+          {wide ? <a href={LOGIN_URL}>curryxu.com</a> : (
+            <a className="homeicon" href={LOGIN_URL} aria-label={t('siteHome')} title={t('siteHome')}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M3 11l9-8 9 8M5 10v10h14V10" />
+              </svg>
+            </a>
+          )}
           <Link to="/plugins">{t('pluginsTitle')}</Link>
           <Link to="/settings">{user.nickname || t('defaultNickname')}</Link>
         </div>
