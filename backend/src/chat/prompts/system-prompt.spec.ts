@@ -65,9 +65,9 @@ describe('系统提示词', () => {
     expect(text).toBe(readFileSync(GOLDEN, 'utf8'));
   });
 
-  it('Scenario 在网页上问系统日历：两份提示词都说明由手机 App 写，网页上说的等 App 下次打开', () => {
-    expect(service.buildSystemPrompt(USER, 'zh')).toContain('在网页上说的，等手机 App 下次打开时写');
-    expect(service.buildSystemPrompt(USER, 'en')).toContain('said on the web, it writes the next time the app is opened');
+  it('Scenario 在网页上问系统日历：两份提示词都说明由手机 App 写，网页上说的要打开 App 切到日历', () => {
+    expect(service.buildSystemPrompt(USER, 'zh')).toContain('在网页上说的，要打开手机 App、切到「日历」看一眼才写');
+    expect(service.buildSystemPrompt(USER, 'en')).toContain('said on the web, it writes once the user opens the phone app and goes to its Calendar page');
   });
 
   it('两份提示词的规则编号都是 1 到 N，条数相同', () => {

@@ -388,10 +388,10 @@ export class LlmService {
 
     const syncCalendarTool = tool(
       async () => {
-        // 测试账户不写系统日历，不能让模型说「会自动同步」
+        // 测试账户不写系统日历，不能让模型说手机会写
         if (user.isTest) return JSON.stringify({ done: true, message: t('testAccount.syncCalendarNote', undefined, language) });
-        // 分不清这句话是在手机上还是网页上说的，两种都写上
-        return JSON.stringify({ done: true, message: '系统日历由手机 App 写，不用手动操作：在手机上说的，这次对话结束后就写；在网页上说的，手机 App 下次打开时写。网页自己不会写系统日历' });
+        // 分不清这句话是在手机上还是网页上说的，两种都写上。手机从后台切回来不写，打开聊天页、日历页才写
+        return JSON.stringify({ done: true, message: '系统日历由手机 App 写：在手机上说的，这次对话结束后自动写；在网页上说的，打开手机 App、切到「日历」看一眼，就会写进去。网页自己不会写系统日历' });
       },
       {
         name: 'sync_calendar',
