@@ -79,7 +79,7 @@ sequenceDiagram
 | `delete_task` | 删除；未完成的下级级联删除，已完成的下级保留并解除挂载作为历史 | `task_id` |
 | `decompose_task` | 把年/月/周目标批量拆成日级子任务（硬上限 30 条，超出整次失败，不写任何子任务） | `parent_task_id`、`sub_tasks[]`（每项可含可选 `plan_practice`：练习代号）；父目标有方案且方案仍对该用户可用时，每条子任务必须带 `plan_practice`，系统按代号从方案文件填 `title`、`estimated_duration_min`、`description`（做法 + 链接 + 来源行），模型给的标题和时长被忽略；代号缺失或不存在时整次失败；方案已卸载时按普通目标拆，不要求 `plan_practice` |
 | `undo_last_change` | 撤销上一次对话里对任务做的整批改动（新建、修改、删除、拆解） | 无 |
-| `sync_calendar` | 告知用户日历会自动同步（真正的写入由 App 完成，后端不碰手机日历） | 无 |
+| `sync_calendar` | 告知用户系统日历由手机 App 写：手机上说的，对话结束后就写；网页上说的，打开手机 App、切到「日历」时写（后端不碰手机日历；手机什么时候写见 `calendar/sync`） | 无 |
 | `update_user_habit` | 把用户透露的作息、饮食、家庭安排等追加到用户档案，限定使用时机，普通排期不触发 | `content` |
 | `web_search` | 联网搜索实时信息（仅配置了 `tavily.api_key` 才提供）。快档只要摘要，深档由搜索服务提炼页面正文；每次成功搜索额外扣点，每条消息最多 2 次、深档最多 1 次 | `query`、`depth`（`quick` 缺省 / `deep`） |
 

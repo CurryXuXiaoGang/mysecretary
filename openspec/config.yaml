@@ -2,7 +2,7 @@ schema: spec-driven
 
 # 项目背景：创建任何 OpenSpec 文档前，AI 都会读到这里。只写已核实的事实，过期或不确定的不要写。
 context: |
-  产品：「我的秘书」（英文名 mysecretary，智能日程助手），面向个人用户的 AI 私人秘书 App。
+  产品：「我的秘书」（英文名 mysecretary，智能日程助手），面向个人用户的 AI 私人秘书，有手机 App 和网页版，两边用同一套账号、同一段对话，方向是功能一致；现在各有什么见 openspec/prd.md 的平台表。
     - 用户用自然语言描述想做的事，LLM 把年/月/周/日四级任务逐级拆解成具体日程。
     - 聊天是任务内容的唯一编辑入口（聊天页，以及日历页、任务详情页底部的内嵌聊天框，三处共用同一段对话）；日历页和任务详情页上手动只能做两件事：勾选日级任务的完成状态、删除日级任务（删除记入撤销历史，对话里说「撤销上一次修改」可恢复），其余只读。
     - 服务端每晚（02:00 上海时区）批量排期；客户端在打开聊天页、每条 AI 回复结束、日历页初始化时，把今天起 30 天内有具体时间的日程同步到系统日历，并在 Android 和 iOS 上为这些任务安排到点的本地通知（不经过服务端）；用户勾选日级任务完成状态之后也会重新安排通知，但不重写系统日历；用户在页面上删除日级任务之后会做一次完整同步（重写系统日历、重排通知）；不做服务端推送。
@@ -12,6 +12,7 @@ context: |
     - 后端 backend/：NestJS + TypeScript、TypeORM + PostgreSQL、LangChain.js（工具调用）+ LangGraph.js（夜间批量）、
       DeepSeek（默认）或 Claude（配置 llm.provider 切换）、账号和登录在 curryxu.com 的独立服务、alipay-sdk、SSE 流式回复、vitest 测试。
     - 前端 frontend/：Flutter（iOS 和 Android 同一套代码）、Riverpod 状态管理、go_router、dio、flutter_secure_storage 存令牌。
+    - 网页 web/：React、React Router、TypeScript、Vite、Vitest，由后端在同一个域名下提供；文案在 web/src/i18n.ts，样式在 web/src/theme.css，登录靠 curryxu.com 登录服务的 Cookie。
     - 云端 deploy/：AWS 新加坡区域，ECS Fargate + ALB + RDS，CloudFormation，域名 mysecretary.curryxu.com。
     - 界面：支持中文和英文，语言入口在「我的」页和登录页（见 user/language）；界面文案在 frontend/lib/l10n/ 的两份 ARB，后端面向用户的文案在 backend/src/i18n/messages.ts，新增文案中英文要一起写。底部三个标签（聊天、日历、我的）；样式集中在 frontend/lib/theme/app_theme.dart（颜色 AppColors、字号 AppText、圆角 AppRadius），
       页面一律通过 context.colors 等取值，不写裸色值；颜色、字号、圆角的具体取值和设计原则见 openspec/design.md。
@@ -39,6 +40,7 @@ rules:
   proposal:
     - 全部用中文书写，二级标题按模板保留（Why、What Changes、Capabilities、Impact）。
     - 提案要写清楚「为什么现在做」和「不做什么」。
+    - 改到用户看得到的功能时，What Changes 或 Impact 里要写明手机 App 和网页版各怎么做；这次只做一边的，写原因，以及另一边什么时候补。
     - Impact 必须写明这次是否改变 openspec/prd.md、design.md、arch.md（产品范围、界面设计规范、架构决策或红线）；改变的话，同一个变更的任务里要包含更新它们。
   specs:
     - 全部用中文书写；### Requirement:、#### Scenario:、SHALL/MUST、WHEN/THEN 保持英文。
