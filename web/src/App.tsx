@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { dropDrafts } from './builder/tabDraft';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
 import { getLang, hasExplicitLang, setLang, t, useLang } from './i18n';
@@ -12,6 +13,7 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { PluginBuilder } from './pages/PluginBuilder';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
@@ -165,7 +167,10 @@ export function App() {
     };
   }, [navigate, reload, reloadData, comeBack]);
 
-  const signOut = () => void logout().then(signedOut);
+  const signOut = () => {
+    dropDrafts(); // 没保存的插件不留给下一个人
+    void logout().then(signedOut);
+  };
 
   const switchToTest = async () => {
     if (switching.current) return;
@@ -187,6 +192,7 @@ export function App() {
     if (!current(id)) return;
     await api('/test-account/reset', 'POST');
     if (!current(id)) return;
+    dropDrafts(id);
     localStorage.setItem('testReset', String(Date.now()));
     await reloadData(location.key);
   };
@@ -217,6 +223,8 @@ export function App() {
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="/review" element={<Review />} />
         <Route path="/plugins" element={<Plugins />} />
+        <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
+        <Route path="/plugins/:id/edit" element={<PluginBuilder userId={user.id} />} />
         <Route path="/plugins/:id" element={<PluginDetail />} />
         <Route path="/plugin/:id" element={<PluginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

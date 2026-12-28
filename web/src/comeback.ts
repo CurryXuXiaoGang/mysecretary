@@ -41,7 +41,7 @@ export function watchComeback(run: () => Promise<boolean>): () => void {
 }
 
 // value 变了才做；刚画出来的那次不做，页面自己会取
-export function useChanged(value: number, run: () => unknown) {
+export function useChanged(value: unknown, run: () => unknown) {
   const seen = useRef(value);
   const latest = useRef(run);
   useEffect(() => { latest.current = run; });
