@@ -35,7 +35,7 @@
 ```
 一批最多 100 条，请求体上限 64KB；清单外的事件、`by` 为 server 的事件、不合规字段：丢掉那一条或那个字段，不整批失败；整个结构不对返回 400。每账号每分钟 60 次，超出 429。`event_id` 冲突忽略。`at` 与接收时间差超过 7 天按接收时间。
 
-客户端请求业务接口时带头 `X-Session-Id: <uuid>`、`X-Client-Platform: android|ios|web`、`X-App-Version`。后端事件从请求上下文取这三样（`i18n/language-context.ts` 的同款 AsyncLocalStorage 做法）；没有请求（定时任务）时为空。
+客户端请求业务接口时带头 `X-Session-Id: <uuid>`、`X-Client-Platform: android|ios|web`、`X-App-Version`。后端事件从请求上下文取这三样（`i18n/language-context.ts` 的同款 AsyncLocalStorage 做法）；没有请求（定时任务）时为空。开发调试版的客户端另带 `X-Usage: off`，后端对带它的请求不记任何事件。
 
 聊天请求体加可选 `entry`（`chat|calendar_inline|task_inline|plugin_ask`，缺省 `chat`），`inputType` 2 表示语音。
 
