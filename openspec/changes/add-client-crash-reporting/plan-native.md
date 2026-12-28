@@ -57,6 +57,8 @@ Dart：
 验证：`flutter test`、`dart analyze lib test`、`flutter build apk --release --no-pub` 能构建、`flutter build ios --simulator --no-codesign` 能构建。能在 iOS 模拟器上启动且不崩。MetricKit 模拟器不投递，Android 没有系统镜像：真机验证项写进 tasks.md，不勾。
 
 ## Task 3: 符号文件和换算脚本
+实际做法以 design.md D6 为准（发版流水线保存符号未做，待定）。
+
 Files: `deploy/symbolicate.sh`、`deploy/save-ios-symbols.sh`、`deploy/ci/android-release.sh`、`.github/workflows/release-android.yml`、`deploy/tests/` 下对应测试、`deploy/README.md`、`frontend/SETUP.md`。
 - 发版流水线把未剥离的 `libapp.so`、`libflutter.so`（arm64 及其他打进包的架构，实现时在本机构建里找到实际路径）打成 `symbols.zip` 作为同一个 release 的第二个资产；`mysecretary.apk` 资产名和 Latest 行为不变；找不到符号文件时让发版失败。
 - `save-ios-symbols.sh`：本机 Release 构建后把 dSYM 按 UUID 存到 `~/.mysecretary-symbols/ios/`。

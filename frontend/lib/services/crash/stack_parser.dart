@@ -67,7 +67,7 @@ CrashFrame binaryFrame(String kind, String name, int offset, {String fn = '', St
     'file': '$kind:${_cleanFile(name, RegExp(r'[^A-Za-z0-9_.+-]'), 80)}',
     'line': 0,
     'col': col,
-    if (RegExp(r'^[0-9A-Fa-f-]{8,64}$').hasMatch(id)) 'id': id,
+    if (RegExp(r'^(?=(?:-*[0-9A-Fa-f]){8})[0-9A-Fa-f-]{8,64}$').hasMatch(id)) 'id': id,
   };
 }
 

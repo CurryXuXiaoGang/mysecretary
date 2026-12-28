@@ -77,6 +77,7 @@ describe('POST /api/client-errors', () => {
     ['id 超过 64 个字符', { ...SO, id: 'a'.repeat(65) }],
     ['id 含非十六进制字符', { ...SO, id: 'abcdefgh' }],
     ['id 含空格', { ...SO, id: 'abcd abcd' }],
+    ['id 全是 -', { ...SO, id: '--------' }],
     ['Dart 帧带 id', { ...sample().frames[0], id: SO.id }],
     ['网页帧带 id', { file: '/assets/app.js', line: 1, col: 1, id: SO.id }],
     ['Dart 帧的列号不能用原生偏移的范围', { ...sample().frames[0], col: 2 ** 40 }],

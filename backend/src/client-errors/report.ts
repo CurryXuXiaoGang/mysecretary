@@ -21,7 +21,7 @@ const frame = z
       ),
     line: position,
     col: z.number().int().min(0).max(MAX_OFFSET),
-    id: z.string().regex(/^[0-9A-Fa-f-]{8,64}$/).nullish(), // 二进制的构建编号
+    id: z.string().regex(/^(?=(?:-*[0-9A-Fa-f]){8})[0-9A-Fa-f-]{8,64}$/).nullish(), // 二进制的构建编号
   })
   .refine(({ file, line, col, id }) => {
     if (/^(so|macho):/.test(file)) return line === 0;

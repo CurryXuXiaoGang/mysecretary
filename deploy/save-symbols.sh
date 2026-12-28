@@ -28,7 +28,7 @@ store() { # 源文件 平台 编号
 
 save_so() {
   local file="$1" name="${1##*/}" id
-  id="$("$readelf" -n "$file" 2>/dev/null | sed| sed -n 's/.*Build ID: *//p' | head -n 1)"
+  id="$("$readelf" -n "$file" 2>/dev/null | sed -n 's/.*Build ID: *//p' | head -n 1)"
   if ! id="$(normalize_id "$id")"; then
     echo "跳过 ${name}：没有 build id，换算不了（${file}）"
   elif ! "$readelf" -S "$file" | grep -E '\.(symtab|debug_info)' >/dev/null; then
