@@ -90,8 +90,8 @@
 
 #### Scenario: 助手消息包含任务 ID
 
-- **WHEN** 本轮对话中工具结果包含 `taskId` 字段
-- **THEN** 助手消息的 `relatedTaskIds` SHALL 包含该 taskId
+- **WHEN** 本轮 `create_task`、`update_task` 或 `decompose_task` 成功
+- **THEN** 助手消息的 `relatedTaskIds` SHALL 包含这些任务的 ID
 
 #### Scenario: 主动问候消息的持久化
 
@@ -166,3 +166,8 @@
 
 - **WHEN** 用户历史消息超过 20 条
 - **THEN** 仅最近 20 条历史消息 SHALL 随本次消息一起发送给模型，更早的消息 SHALL 不出现在上下文中
+
+#### Scenario: 历史带上实际做了什么
+
+- **WHEN** 把历史里的助手回复发给模型
+- **THEN** 每条回应用户消息的回复 SHALL 附带那一轮实际新建、修改、删除任务的条数（没有则写明没有），并写明撤销和插件里的操作不计在内；这段说明 SHALL NOT 发给客户端，也 SHALL NOT 入库
