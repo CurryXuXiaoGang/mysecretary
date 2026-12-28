@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin.dart';
@@ -10,10 +11,15 @@ import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
+import 'package:mysecretary/services/task_reminder/reminder_permissions.dart';
+import 'package:mysecretary/services/task_reminder/reminder_preference.dart';
+import 'package:mysecretary/services/test_mode.dart';
+import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/builder_fixtures.dart';
 import 'support/builder_host.dart';
 import 'support/fake_http.dart';
+import 'support/reminder_fakes.dart';
 
 /// 已经建了 20 个自己的插件
 class _FullPlugins extends FakePlugins {
@@ -30,7 +36,7 @@ class _FullPlugins extends FakePlugins {
 
 void main() {
   group('第一步选用途', () {
-    testWidgets('问"你想让它帮你做什么？"，四张卡写明名字和用起来的样子，没有"下一步"', (tester) async {
+    testWidgets('问"你想让它帮你做什么？"，每类一张卡，写明名字和用起来的样子，没有"下一步"', (tester) async {
       await pumpBuilder(tester);
       expect(find.text('你想让它帮你做什么？'), findsOneWidget);
       expect(find.text('第 1 步'), findsOneWidget);
@@ -53,9 +59,9 @@ void main() {
       expect(find.text('建好以后是这样'), findsOneWidget);
     });
 
-    testWidgets('每一类的步数对得上：记东西 5 步，每天给我一条 4 步，先存着 3 步', (tester) async {
+    testWidgets('每一类的步数对得上：记东西 6 步，每天给我一条 4 步，先存着 3 步，到点叫我 4 步', (tester) async {
       await pumpBuilder(tester);
-      for (final (title, progress) in [('记东西，回头看', '2/5'), ('每天给我一条', '2/4'), ('先存着，回头再安排', '2/3')]) {
+      for (final (title, progress) in [('记东西，回头看', '2/6'), ('每天给我一条', '2/4'), ('先存着，回头再安排', '2/3'), ('到点叫我', '2/4')]) {
         await tapText(tester, title);
         expect(find.text(progress), findsOneWidget);
         await tapText(tester, '上一步');
@@ -64,9 +70,9 @@ void main() {
 
     testWidgets('Scenario App 不认识的用途：只显示认识的，不报错', (tester) async {
       final json = builderJson();
-      (json['purposes'] as List).insert(0, {'id': 'remind', 'title': '定时提醒', 'when': '以后才有'});
+      (json['purposes'] as List).insert(0, {'id': 'someday', 'title': '以后才有的', 'when': '以后才有'});
       await pumpBuilder(tester, builder: json);
-      expect(find.text('定时提醒'), findsNothing);
+      expect(find.text('以后才有的'), findsNothing);
       expect(find.text('记东西，回头看'), findsOneWidget);
     });
 
@@ -77,7 +83,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('换了界面语言：还没选用途时四张卡跟着换；已经在填的不动', (tester) async {
+    testWidgets('换了界面语言：还没选用途时几张卡跟着换；已经在填的不动', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final http = await pumpBuilder(tester);
       final language = ProviderScope.containerOf(tester.element(find.byType(PluginBuilderPage))).read(languageProvider.notifier);
@@ -142,7 +148,7 @@ void main() {
       await pumpBuilder(tester, language: 'en');
       expect(find.text('What should it do for you?'), findsOneWidget);
       await tapText(tester, 'Keep a log');
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
     });
   });
 
@@ -151,10 +157,10 @@ void main() {
       await pumpBuilder(tester);
       await tapText(tester, '记东西，回头看');
       await tapText(tester, '下一步');
-      expect(find.text('3/5'), findsOneWidget);
+      expect(find.text('3/6'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('你想让它帮你做什么？'), findsOneWidget);
@@ -178,7 +184,7 @@ void main() {
   });
 
   for (final (language, scale) in [('zh', 2.0), ('en', 1.3)]) {
-    testWidgets('小屏加大字号，四类一路走到"更多设置"都放得下（$language，$scale 倍）', (tester) async {
+    testWidgets('小屏加大字号，每一类一路走到"更多设置"都放得下（$language，$scale 倍）', (tester) async {
       tester.view
         ..physicalSize = const Size(320, 568)
         ..devicePixelRatio = 1;
@@ -368,7 +374,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<PluginIconView>(find.byType(PluginIconView)).icon.glyph, '俯');
       expect(find.text('说一句，就记下个数'), findsOneWidget);
-      for (final progress in ['3/5', '4/5', '5/5']) {
+      for (final progress in ['3/6', '4/6', '5/6', '6/6']) {
         await tapText(tester, '下一步');
         expect(find.text(progress), findsOneWidget);
       }
@@ -515,6 +521,262 @@ void main() {
     await tapText(tester, '下一步');
     expect(find.text('每天要不要看一眼？'), findsOneWidget);
     expect(enabled(tester, '下一步'), isTrue);
+  });
+
+  group('记东西：第 5 步，要不要到点提醒', () {
+    late FakeReminderPermissions permissions;
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      permissions = FakeReminderPermissions();
+    });
+    tearDown(() => TestMode.active = false);
+
+    /// 选一个例子，走到第 5 步
+    Future<FakeHttp> open(WidgetTester tester, {String example = '体重', Map<String, dynamic>? builder}) async {
+      final http = await pumpBuilder(tester, permissions: permissions, builder: builder);
+      await tapText(tester, '记东西，回头看');
+      await tapText(tester, example);
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
+      expect(find.text('5/6'), findsOneWidget);
+      return http;
+    }
+
+    Future<void> turn(WidgetTester tester) async {
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+    }
+
+    Map<String, dynamic>? sent(FakeHttp http) =>
+        (http.requests.lastWhere((r) => r.path == '/plugins/mine/preview').data as Map)['remind'] as Map<String, dynamic>?;
+
+    /// 在系统的时间选择里直接选定
+    Future<void> pickTime(WidgetTester tester, TimeOfDay time) async {
+      await tapText(tester, '＋ 再加一个时间');
+      Navigator.of(tester.element(find.byType(TimePickerDialog))).pop(time);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('默认关着，不挡着往下走，也不申请权限', (tester) async {
+      permissions.access = NotificationAccess.denied;
+      final http = await open(tester);
+      expect(find.text('要不要到点提醒你？'), findsOneWidget);
+      expect(find.text('不想要就关着，建好以后也能再加'), findsOneWidget);
+      expect(find.text('几点'), findsNothing);
+      await tapText(tester, '下一步');
+      expect(sent(http), isNull);
+      expect(permissions.requestCalls, 0);
+    });
+
+    testWidgets('Scenario 给体重开提醒：每天 21:00 和问话都填好，下面画出通知；例子自带的打开时就开着', (tester) async {
+      final http = await open(tester);
+      await turn(tester);
+      expect(find.text('21:00'), findsNWidgets(2), reason: '选的时间，和通知上的钟');
+      expect(textOf(tester, '到时候说'), '今天体重多少？');
+      expect(find.text('7/100'), findsOneWidget);
+      final notice = find.byKey(const ValueKey('remind-notice'));
+      for (final text in ['体重记录', '今天体重多少？', '现在']) {
+        expect(find.descendant(of: notice, matching: find.text(text)), findsOneWidget);
+      }
+      expect(find.text('有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药'), findsOneWidget);
+      await tapText(tester, '下一步');
+      expect(sent(http), {'times': ['21:00'], 'days': [1, 2, 3, 4, 5, 6, 7], 'text': '今天体重多少？'});
+
+      await tester.pumpWidget(const SizedBox());
+      await open(tester, example: '下班三问');
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(find.text('17:30'), findsNWidgets(2));
+    });
+
+    testWidgets('提醒没填完就退回上一步：每天看一眼的样子照样画，不带没填完的提醒', (tester) async {
+      final http = await open(tester);
+      await turn(tester);
+      await type(tester, '到时候说', '');
+      expect(find.text('还差：写一句到时候说什么'), findsOneWidget);
+      await tapText(tester, '上一步');
+      expect(find.text('每天要不要看一眼？'), findsOneWidget);
+      expect(sent(http), isNull);
+    });
+
+    testWidgets('申请权限时出错：当没允许，写明到点不会响', (tester) async {
+      permissions
+        ..access = NotificationAccess.denied
+        ..popup = Completer();
+      await open(tester);
+      await turn(tester);
+      permissions.popup!.completeError(PlatformException(code: 'PermissionHandler.PermissionManager'));
+      await tester.pumpAndSettle();
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+    });
+
+    testWidgets('下班三问自己带着提醒：走到这一步不申请权限，只写明到点不会响', (tester) async {
+      permissions.access = NotificationAccess.denied;
+      await open(tester, example: '下班三问');
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(permissions.requestCalls, 0);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+    });
+
+    testWidgets('加时间、去掉时间：按先后排，一样的不重复，最多 6 个；一个都没有时还差一个时间', (tester) async {
+      await open(tester);
+      await turn(tester);
+      await pickTime(tester, const TimeOfDay(hour: 8, minute: 5));
+      await pickTime(tester, const TimeOfDay(hour: 21, minute: 0));
+      expect(find.descendant(of: find.byKey(const ValueKey('remind-notice')), matching: find.text('08:05')), findsOneWidget,
+          reason: '通知上的钟是最早的那个');
+      expect(find.byType(InputChip), findsNWidgets(2));
+      for (var h = 9; h < 13; h++) {
+        await pickTime(tester, TimeOfDay(hour: h, minute: 0));
+      }
+      expect(find.byType(InputChip), findsNWidgets(6));
+      expect(find.text('＋ 再加一个时间'), findsNothing);
+      while (find.byType(InputChip).evaluate().isNotEmpty) {
+        await tester.tap(find.descendant(of: find.byType(InputChip).first, matching: find.byIcon(Icons.close)));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('还差：加一个时间'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      expect(find.byKey(const ValueKey('remind-notice')), findsNothing);
+    });
+
+    testWidgets('哪几天：每天、工作日，或者自己选；一天都没选时还差哪几天', (tester) async {
+      final http = await open(tester);
+      await turn(tester);
+      expect(find.text('一'), findsNothing);
+      await tapText(tester, '工作日');
+      await tapText(tester, '自己选');
+      expect(find.byType(FilterChip), findsNWidgets(7));
+      await tapText(tester, '六');
+      await tapText(tester, '下一步');
+      expect(sent(http)!['days'], [1, 2, 3, 4, 5, 6]);
+
+      await tapText(tester, '上一步');
+      expect(find.byType(FilterChip), findsNWidgets(7), reason: '不是每天也不是工作日，回来还是自己选');
+      for (final day in ['一', '二', '三', '四', '五', '六']) {
+        await tapText(tester, day);
+      }
+      expect(find.text('还差：选一下哪几天'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+    });
+
+    testWidgets('通知的样子跟着写的话变，几行都画出来；太长当场说', (tester) async {
+      await open(tester);
+      await turn(tester);
+      await type(tester, '到时候说', '称了吗？\n多少？');
+      expect(find.descendant(of: find.byKey(const ValueKey('remind-notice')), matching: find.text('称了吗？\n多少？')), findsOneWidget);
+      await type(tester, '到时候说', '字' * 101);
+      expect(find.text('最多 100 个字'), findsOneWidget);
+      await type(tester, '到时候说', '');
+      expect(find.text('还差：写一句到时候说什么'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 打开提醒时没允许：写明到点不会响，照样能往下走；允许以后这句话没了', (tester) async {
+      permissions
+        ..access = NotificationAccess.denied
+        ..requestResult = NotificationAccess.denied;
+      await open(tester);
+      await turn(tester);
+      expect(permissions.requestCalls, 1);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isTrue);
+      await turn(tester);
+      expect(permissions.requestCalls, 1, reason: '关掉的时候不问');
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+      await turn(tester);
+
+      permissions.requestResult = NotificationAccess.granted;
+      await tapText(tester, '去开启');
+      expect(permissions.allowCalls, 1);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+    });
+
+    for (final (answer, line) in [(NotificationAccess.granted, findsNothing), (NotificationAccess.denied, findsOneWidget)]) {
+      testWidgets('系统弹窗还开着时先不说没有权限；点了${answer == NotificationAccess.granted ? '允许就不说' : '拒绝才说'}', (tester) async {
+        permissions
+          ..access = NotificationAccess.denied
+          ..requestResult = answer
+          ..popup = Completer();
+        await open(tester);
+        await turn(tester);
+        expect(permissions.requestCalls, 1);
+        expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+        permissions.popup!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('没有通知权限，这台手机到点不会响'), line);
+      });
+    }
+
+    testWidgets('去系统设置里允许了再回来：这句话没了', (tester) async {
+      permissions.access = NotificationAccess.permanentlyDenied;
+      await open(tester);
+      await turn(tester);
+      expect(permissions.requestCalls, 0, reason: '系统不会再弹窗的，不去申请');
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+      permissions.access = NotificationAccess.granted;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+    });
+
+    testWidgets('Scenario 不顺带打开任务提醒', (tester) async {
+      permissions.access = NotificationAccess.denied;
+      await open(tester);
+      await turn(tester);
+      expect(permissions.access, NotificationAccess.granted);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing, reason: '一允许就没了，不用等回到前台');
+      expect(await const ReminderPreference().isEnabled(), isFalse);
+    });
+
+    testWidgets('测试账户里：写明不发通知，不申请权限', (tester) async {
+      TestMode.active = true;
+      permissions.access = NotificationAccess.denied;
+      await open(tester);
+      await turn(tester);
+      expect(find.text('测试账户不发通知'), findsOneWidget);
+      expect(find.text('去开启'), findsNothing);
+      expect(permissions.requestCalls, 0);
+    });
+
+    testWidgets('编辑早就建好的体重插件：打开提醒，问话也填好', (tester) async {
+      final http = await pumpBuilder(tester, permissions: permissions, pluginId: 'u-abc12345', answer: (method, path) =>
+          method == 'GET' && path == '/plugins/mine/u-abc12345'
+              ? {
+                  'id': 'u-abc12345', 'needsFix': false, 'hasRecords': true,
+                  'package': {'version': 1, 'language': 'zh', ...exampleOf(PurposeKind.log, 'weight').draft.toJson()},
+                }
+              : null);
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
+      await turn(tester);
+      expect(textOf(tester, '到时候说'), '今天体重多少？');
+      await tapText(tester, '下一步');
+      expect(sent(http)!['times'], ['21:00']);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('${brightness.name}：320 宽、两倍字号，没有权限、自己选、几行的话，都放得下', (tester) async {
+        tester.view
+          ..physicalSize = const Size(320, 568)
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        permissions
+          ..access = NotificationAccess.denied
+          ..requestResult = NotificationAccess.denied;
+        await pumpBuilder(tester, permissions: permissions, theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light);
+        await tapText(tester, '记东西，回头看');
+        await tapText(tester, '下班三问');
+        for (var i = 0; i < 3; i++) {
+          await tapText(tester, '下一步');
+        }
+        await tapText(tester, '自己选');
+        await pickTime(tester, const TimeOfDay(hour: 9, minute: 0));
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('每天给我一条', () {
@@ -792,6 +1054,81 @@ void main() {
     });
   });
 
+  group('到点叫我', () {
+    late FakeReminderPermissions permissions;
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      permissions = FakeReminderPermissions()..access = NotificationAccess.denied;
+    });
+
+    Future<FakeHttp> open(WidgetTester tester) async {
+      final http = await pumpBuilder(tester, permissions: permissions, answer: (_, path) => switch (path) {
+            '/plugins/mine/preview' => scenesJson(PurposeKind.remind),
+            '/plugins/mine' => {'id': 'u-abc12345'},
+            _ => null,
+          });
+      await tapText(tester, '到点叫我');
+      return http;
+    }
+
+    testWidgets('Scenario 只叫一声：点"起来走走"一路点到保存，工作日 10:00 和 15:00 响，没有别的能力', (tester) async {
+      final http = await open(tester);
+      expect([textOf(tester, '名字'), textOf(tester, '到时候说')], ['起来走走', '坐了好久，起来走走']);
+      expect(permissions.requestCalls, 0, reason: '还没到选时间那一步，先不问');
+      await tapText(tester, '下一步');
+      expect(find.text('什么时候叫你？'), findsOneWidget);
+      expect(permissions.requestCalls, 1);
+      expect(find.text('15:00'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('remind-notice')), matching: find.text('坐了好久，起来走走')), findsOneWidget);
+      await tapText(tester, '下一步');
+      expect(find.text('4/4'), findsOneWidget);
+      expect(find.text('到点提醒你时'), findsOneWidget);
+      expect(find.text('工作日 10:00、15:00'), findsOneWidget);
+      expect(find.text('点开，回一句就行'), findsNothing);
+      await tapText(tester, '保存');
+      final saved = http.requests.lastWhere((r) => r.path == '/plugins/mine').data as Map;
+      expect(saved['remind'], {'times': ['10:00', '15:00'], 'days': [1, 2, 3, 4, 5], 'text': '坐了好久，起来走走'});
+      expect([saved['abilities'], saved['record'], saved['daily'], saved['page']], [<Object>[], null, null, null]);
+    });
+
+    testWidgets('自己写：名字和说的话都空着，写了才能下一步；切换例子，各自改过的都还在', (tester) async {
+      await open(tester);
+      await type(tester, '到时候说', '该动一动了');
+      await tapText(tester, '自己写');
+      expect(find.text('还差：写一下名字、写一句到时候说什么'), findsOneWidget);
+      expect(enabled(tester, '下一步'), isFalse);
+      await type(tester, '名字', '关电脑');
+      await type(tester, '到时候说', '该睡了');
+      expect(enabled(tester, '下一步'), isTrue);
+      await tapText(tester, '起来走走');
+      expect(textOf(tester, '到时候说'), '该动一动了');
+    });
+
+    testWidgets('没允许通知：选时间那一步写明到点不会响，照样能保存；弹窗还开着时先不说', (tester) async {
+      permissions
+        ..requestResult = NotificationAccess.denied
+        ..popup = Completer();
+      await open(tester);
+      await tapText(tester, '下一步');
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+      permissions.popup!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+      await tapText(tester, '下一步');
+      expect(enabled(tester, '保存'), isTrue);
+    });
+
+    testWidgets('测试账户里：走到选时间那一步不申请权限，写明不发通知', (tester) async {
+      TestMode.active = true;
+      addTearDown(() => TestMode.active = false);
+      permissions.access = NotificationAccess.denied;
+      await open(tester);
+      await tapText(tester, '下一步');
+      expect(find.text('测试账户不发通知'), findsOneWidget);
+      expect(permissions.requestCalls, 0);
+    });
+  });
+
   group('最后一步：建好以后是这样', () {
     /// 选一类，什么都不改（每天给我一条除外），走到最后一步
     Future<FakeHttp> open(
@@ -827,7 +1164,7 @@ void main() {
     testWidgets('记东西：三个场合按顺序；Scenario 示例和说的话对得上', (tester) async {
       await open(tester, PurposeKind.log);
       expect(find.text('建好以后是这样'), findsOneWidget);
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
       expectInOrder(tester, [
         '平时聊天时', '刚喝了两杯水', '记好了', '已记下：杯数 2杯', '也可以问"这周喝了多少水"',
         '每天第一次打开聊天时', '昨天 6 杯，这周一共 18 杯', '今天没看到的话，从明天开始',
@@ -845,6 +1182,21 @@ void main() {
       expect(find.textContaining(RegExp(r'^杯数 \d+杯$')), findsNWidgets(3));
       final card = tester.element(find.ancestor(of: chart, matching: find.byType(Card)));
       expect(tester.element(find.ancestor(of: find.text('杯数 4杯'), matching: find.byType(Card))), same(card), reason: '图和记录在同一张卡片里');
+    });
+
+    testWidgets('Scenario 下班三问：平时说的那句分给三项；到点提醒那块画出通知和一问一答，放在翻记录前面', (tester) async {
+      await pumpBuilder(tester, answer: (_, path) => path == '/plugins/mine/preview' ? afterWorkScenesJson : null);
+      await tapText(tester, '记东西，回头看');
+      await tapText(tester, '下班三问');
+      while (find.text('下一步').evaluate().isNotEmpty) {
+        await tapText(tester, '下一步');
+      }
+      const ask = '今天最满意的一件事？\n卡在哪了？\n明天先做什么？';
+      expectInOrder(tester, ['平时聊天时', '到点提醒你时', '工作日 17:30', '点开，回一句就行', '想翻以前的记录时']);
+      expect(find.text(ask), findsNWidgets(2), reason: '通知上一次，点开以后秘书问一次');
+      expect(find.text('登录页上线了；测试环境老是挂；明天先写周报'), findsNWidgets(2), reason: '平时说的，和到点回的');
+      expect(find.text('已记下：满意的事 登录页上线了，卡住的地方 测试环境老是挂，明天先做 明天先写周报'), findsNWidgets(2));
+      expect(find.descendant(of: find.byKey(const ValueKey('remind-notice')), matching: find.text('17:30')), findsOneWidget);
     });
 
     testWidgets('每天给我一条：卡片，和想看全部内容时', (tester) async {
@@ -931,16 +1283,16 @@ void main() {
       expect(find.text('去改'), findsNWidgets(2));
       await tester.tap(find.text('去改').first);
       await tester.pumpAndSettle();
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       expect(textOf(tester, '名字'), '喝水记录');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
+      for (var i = 0; i < 4; i++) {
+        await tapText(tester, '下一步');
+      }
       expect(find.text('名字最多 12 个字符'), findsNothing, reason: '重新走到最后一步，旧的原因不再显示');
       await tapText(tester, '保存');
       await tester.tap(find.text('去改').last);
       await tester.pumpAndSettle();
-      expect(find.text('3/5'), findsOneWidget);
+      expect(find.text('3/6'), findsOneWidget);
     });
 
     testWidgets('到 20 个上限：显示原因，没有"去改"', (tester) async {
@@ -967,7 +1319,7 @@ void main() {
       expect(find.text('每一项的名字最多 8 个字符'), findsOneWidget);
       expect(enabled(tester, '保存'), isFalse);
       await tapText(tester, '去改');
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
     });
 
     testWidgets('连不上网：说明原因，能重试；保存失败也说明原因，内容还在', (tester) async {
@@ -1075,7 +1427,7 @@ void main() {
             _ => null,
           });
       await tapText(tester, '记东西，回头看');
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '更多设置');
@@ -1084,14 +1436,14 @@ void main() {
 
     testWidgets('一页列出全部选项，没有步数；"改好了"回到最后一步，重新生成样子', (tester) async {
       final http = await open(tester);
-      for (final title in ['名字和图标', '要记的', '每次记什么', '秘书会做什么', '每天给我一张', '点开插件看到什么']) {
+      for (final title in ['名字和图标', '要记的', '每次记什么', '秘书会做什么', '每天给我一张', '点开插件看到什么', '到点提醒']) {
         expect(find.text(title), findsOneWidget);
       }
-      expect(find.textContaining('/5'), findsNothing);
+      expect(find.textContaining(RegExp(r'^\d/6$')), findsNothing);
       expect(find.text('上一步'), findsNothing);
       final before = http.requests.where((r) => r.path == '/plugins/mine/preview').length;
       await tapText(tester, '改好了');
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
       expect(http.requests.where((r) => r.path == '/plugins/mine/preview').length, before + 1);
     });
 
@@ -1099,7 +1451,7 @@ void main() {
       await open(tester);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
     });
 
     testWidgets('Scenario 混着搭：喝水记录的卡片改成让 AI 每天现写，保存后两样都有；最后一步的上一步也回到更多设置', (tester) async {
@@ -1111,7 +1463,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapText(tester, '改好了');
       expect(find.text('建好以后是这样'), findsOneWidget);
-      expect(find.textContaining('/5'), findsNothing, reason: '已经不是"记东西"的几步能表达的了');
+      expect(find.textContaining(RegExp(r'^\d/6$')), findsNothing, reason: '已经不是"记东西"的几步能表达的了');
       await tapText(tester, '上一步');
       expect(find.text('每天给我一张'), findsOneWidget);
       await tapText(tester, '改好了');
@@ -1126,7 +1478,7 @@ void main() {
       await open(tester);
       await tapText(tester, '不给');
       await tapText(tester, '改好了');
-      expect(find.text('5/5'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
     });
 
     testWidgets('秘书会做什么：加一项、换做法、删一项，最多 3 项', (tester) async {
@@ -1154,7 +1506,7 @@ void main() {
       await type(tester, '名字', '俯卧撑');
       await tester.enterText(find.byKey(const ValueKey('field-0-label')), '个数');
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '更多设置');
@@ -1276,6 +1628,33 @@ void main() {
       expect(find.byKey(const ValueKey('input-page-text')), findsNothing);
     });
 
+    testWidgets('Scenario 每周五问一次周报：从这里加提醒，写了问的话才能"改好了"；之后编辑直接进更多设置', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final http = await pumpBuilder(tester, answer: (_, path) => path == '/plugins/mine/preview' ? {'scenes': <Object>[]} : null);
+      await tapText(tester, '帮我写东西');
+      await tapText(tester, '下一步');
+      await tapText(tester, '下一步');
+      await tapText(tester, '更多设置');
+      final remind = find.widgetWithText(Card, '到点提醒我');
+      await tester.ensureVisible(remind);
+      expect(find.text('有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药'), findsNothing);
+      await tester.tap(find.descendant(of: remind, matching: find.byType(Switch)));
+      await tester.pumpAndSettle();
+      expect(find.text('有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药'), findsOneWidget);
+      expect(find.text('还差：写一句到时候说什么'), findsOneWidget);
+      await tapText(tester, '自己选');
+      for (final day in ['一', '二', '三', '四', '六', '日']) {
+        await tapText(tester, day);
+      }
+      await type(tester, '到时候说', '这周干了什么？');
+      expect(find.byKey(const ValueKey('remind-notice')), findsNothing, reason: '这一页已经很长，样子在最后一步看');
+      await tapText(tester, '改好了');
+      final sent = http.requests.lastWhere((r) => r.path == '/plugins/mine/preview').data as Map;
+      expect(sent['remind'], {'times': ['21:00'], 'days': [5], 'text': '这周干了什么？'});
+      expect(find.text('建好以后是这样'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^\d/\d$')), findsNothing, reason: '周报自己的几步里没有提醒');
+    });
+
     testWidgets('改用我写好的一批：卡片和点开看到的都能选它', (tester) async {
       await open(tester);
       expect(find.text('我写好的内容'), findsNothing, reason: '没写内容时没有可看的');
@@ -1329,7 +1708,7 @@ void main() {
 
     testWidgets('Scenario 按用途打开：从第 2 步开始，全都填好；不显示例子；在这一步返回就离开', (tester) async {
       await open(tester, packageOf(PurposeKind.log));
-      expect(find.text('2/5'), findsOneWidget);
+      expect(find.text('2/6'), findsOneWidget);
       expect(textOf(tester, '名字'), '喝水记录');
       expect(find.text('杯数'), findsOneWidget);
       expect(find.text('点一个现成的，改改就行'), findsNothing);
@@ -1351,7 +1730,7 @@ void main() {
             : null,
       );
       await type(tester, '名字', '多喝水');
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       final loadsBefore = plugins.loads;
@@ -1385,8 +1764,9 @@ void main() {
       await tapText(tester, '下一步');
       expect(enabled(tester, '下一步'), isTrue, reason: '旧插件没有例句也能过');
       await type(tester, '记的时候', '喝了一杯水');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
       await tapText(tester, '保存');
       expect(sentOf(http)['abilities'], [
         {'action': 'add_record', 'example': '喝了一杯水'},
@@ -1418,7 +1798,7 @@ void main() {
       expect(find.byKey(const ValueKey('field-3-remove')), findsOneWidget, reason: '新加的还能删');
       await tester.enterText(find.byKey(const ValueKey('field-3-label')), '和谁');
       await tester.pumpAndSettle();
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '保存');
@@ -1449,7 +1829,7 @@ void main() {
       final http = await open(tester, packageOf(PurposeKind.log), language: 'en');
       await tapText(tester, 'Edit');
       expect(find.text('9/30'), findsOneWidget);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, 'Next');
       }
       final previews = http.requests.where((r) => r.path == '/plugins/mine/preview');
@@ -1488,8 +1868,9 @@ void main() {
       await type(tester, '记的时候', '');
       expect(enabled(tester, '下一步'), isTrue);
       await type(tester, '问的时候', '这周喝了多少');
-      await tapText(tester, '下一步');
-      await tapText(tester, '下一步');
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '下一步');
+      }
       await tapText(tester, '保存');
       expect(sentOf(http)['abilities'], [
         {'action': 'add_record', 'when': '用户说喝了水时'},
@@ -1521,7 +1902,7 @@ void main() {
 
     testWidgets('插件包里的语言认不出来：按界面的语言，存得上', (tester) async {
       final http = await open(tester, packageOf(PurposeKind.log, change: {'language': 'fr'}), needsFix: true);
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         await tapText(tester, '下一步');
       }
       await tapText(tester, '保存');

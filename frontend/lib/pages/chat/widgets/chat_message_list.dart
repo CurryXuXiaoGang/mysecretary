@@ -4,14 +4,17 @@ import '../../../models/chat_message.dart';
 import '../../../providers/chat_provider.dart';
 import 'message_bubble.dart';
 
-// 聊天记录列表：最新的在底部，向上滑到头加载更早的，来了新消息自动滚到底。聊天页和日历页、详情页的聊天面板共用
+// 聊天记录列表：最新的在底部，向上滑到头加载更早的，来了新消息自动滚到底。聊天页、提问页和日历页、详情页的聊天面板共用
 class ChatMessageList extends ConsumerWidget {
-  const ChatMessageList({super.key, required this.controller});
+  const ChatMessageList({super.key, required this.controller, this.question});
 
   final ScrollController controller;
+  // 提问页：插件在问的那句，还没回之前画在最下面
+  final String? question;
 
   void _scrollToBottom() {
-    if (!controller.hasClients) return;
+    // 被别的页面盖住、还没排过版的（从通知打开 App，聊天页在下面）没有地方可滚
+    if (!controller.hasClients || !controller.position.hasContentDimensions) return;
     // reverse=true: position 0.0 is the bottom (newest message).
     controller.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
@@ -25,11 +28,13 @@ class ChatMessageList extends ConsumerWidget {
 
     final messages = state.messages;
     // reverse=true: index 0 = newest (visually at bottom).
-    // Streaming bubble and loading spinner are prepended (index 0/1).
+    // The plugin's question comes first, then the streaming bubble; the loading spinner is last.
     // Load-more triggers when user scrolls to the visual top (pixels <= 60
     // in reverse means the old-messages end, i.e. maxScrollExtent end).
-    final streamingCount = state.isStreaming ? 1 : 0;
-    final itemCount = messages.length + streamingCount + (state.isLoading ? 1 : 0);
+    final asked = question == null ? null : ChatMessage.asked(question!);
+    final streamingAt = asked == null ? 0 : 1;
+    final messagesAt = streamingAt + (state.isStreaming ? 1 : 0);
+    final itemCount = messages.length + messagesAt + (state.isLoading ? 1 : 0);
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (n is ScrollEndNotification &&
@@ -47,7 +52,8 @@ class ChatMessageList extends ConsumerWidget {
         itemCount: itemCount,
         itemBuilder: (ctx, i) {
           // i=0 is the newest item (visually at bottom)
-          if (state.isStreaming && i == 0) {
+          if (asked != null && i == 0) return MessageBubble(message: asked);
+          if (state.isStreaming && i == streamingAt) {
             return MessageBubble(
               message: ChatMessage(
                 id: 'streaming',
@@ -62,7 +68,7 @@ class ChatMessageList extends ConsumerWidget {
               isStreaming: true,
             );
           }
-          final msgIndex = messages.length - 1 - (i - streamingCount);
+          final msgIndex = messages.length - 1 - (i - messagesAt);
           if (msgIndex >= 0 && msgIndex < messages.length) {
             return MessageBubble(message: messages[msgIndex]);
           }

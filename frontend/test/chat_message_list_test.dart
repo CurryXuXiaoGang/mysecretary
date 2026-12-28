@@ -13,13 +13,14 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  Future<FakeChatNotifier> pumpList(WidgetTester tester, ChatState initial, {ScrollController? controller}) async {
+  Future<FakeChatNotifier> pumpList(WidgetTester tester, ChatState initial,
+      {ScrollController? controller, String? question}) async {
     final notifier = FakeChatNotifier(initial);
     await tester.pumpWidget(ProviderScope(
       overrides: [chatProvider.overrideWith((ref) => notifier)],
       child: testMaterialApp(
         theme: AppTheme.light,
-        home: Scaffold(body: ChatMessageList(controller: controller ?? ScrollController())),
+        home: Scaffold(body: ChatMessageList(controller: controller ?? ScrollController(), question: question)),
       ),
     ));
     await tester.pumpAndSettle();
@@ -37,6 +38,18 @@ void main() {
 
     expect(find.text('正在说▌'), findsOneWidget);
     expect(tester.getTopLeft(find.text('正在说▌')).dy, greaterThan(tester.getTopLeft(find.text('已经说完的')).dy));
+  });
+
+  testWidgets('插件在问的那句在最下面', (tester) async {
+    await pumpList(tester, ChatState(messages: [chatMessage('1', '改好了')]), question: '今天体重多少？');
+    expect(tester.getTopLeft(find.text('今天体重多少？')).dy, greaterThan(tester.getTopLeft(find.text('改好了')).dy));
+  });
+
+  testWidgets('上一条还没回复完：插件在问的那句还是在最下面', (tester) async {
+    await pumpList(tester, ChatState(messages: [chatMessage('1', '改好了')], isStreaming: true, streamingContent: '正在说'),
+        question: '今天体重多少？');
+    expect(tester.getTopLeft(find.text('今天体重多少？')).dy, greaterThan(tester.getTopLeft(find.text('正在说▌')).dy));
+    expect(tester.getTopLeft(find.text('正在说▌')).dy, greaterThan(tester.getTopLeft(find.text('改好了')).dy));
   });
 
   testWidgets('以「·」开头的行渲染成任务卡片（和聊天页一样）', (tester) async {

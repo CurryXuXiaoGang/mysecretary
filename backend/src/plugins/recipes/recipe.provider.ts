@@ -13,6 +13,7 @@ import {
   buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
 } from './recipe-manifest';
 import { chartKind, chartRecordsFrom, chartSentence, recipeCharts } from './recipe-chart';
+import { remindLine } from './recipe-remind';
 import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
@@ -513,13 +514,14 @@ export class RecipeProvider implements PluginProvider {
     return validatePage({ title: this.pkg.name, blocks: [...this.pageHead(ctx.language), ...await this.pageBody(ctx)] });
   }
 
-  /** 插件页开头：一句话简介，本事有例句时接着写可以怎么说 */
+  /** 插件页开头：一句话简介，本事有例句时接着写可以怎么说，有到点提醒时再写几点提醒 */
   private pageHead(language: Language): PluginBlock[] {
     const { pkg } = this;
     const examples = pkg.abilities.flatMap(a => (a.example ? [`"${a.example}"`] : [])).join(language === 'zh' ? '' : ' or ');
     return [
       { type: 'text', text: pkg.intro },
       ...(examples ? [{ type: 'text' as const, text: t('recipe.page.say', { examples }, language) }] : []),
+      ...(pkg.remind ? [{ type: 'text' as const, text: remindLine(pkg.remind, language) }] : []),
     ];
   }
 

@@ -209,6 +209,9 @@ export const MESSAGES = {
   'recipe.missing.prompt': { zh: '还没写想让 AI 写什么', en: 'Add what you want AI to write' },
   'recipe.missing.pool': { zh: '还没写内容', en: 'Add at least one line' },
   'recipe.missing.pageText': { zh: '还没写点开插件看到的说明', en: 'Add the text to show when you open it' },
+  'recipe.missing.remindTime': { zh: '还没选几点提醒', en: 'Pick at least one time for the reminder' },
+  'recipe.missing.remindDay': { zh: '还没选哪几天提醒', en: 'Pick at least one day for the reminder' },
+  'recipe.missing.remindText': { zh: '还没写到时候说什么', en: 'Add what the reminder says' },
   // ─── 自建插件：recipe.invalid.* ────────────────────────────────────────────
   'recipe.invalid.format': { zh: '内容的格式不对，关掉这一页重新打开再试', en: 'The content is malformed. Close this page, open it again and retry' },
   'recipe.invalid.name': { zh: '名字最多 {max} 个字符', en: 'The name can be at most {max} characters' },
@@ -238,9 +241,11 @@ export const MESSAGES = {
   },
   'recipe.invalid.pageText': { zh: '点开插件看到的说明最多 {max} 个字符', en: 'The text you see when you open it can be at most {max} characters' },
   'recipe.invalid.empty': {
-    zh: '秘书会做的事、每天一张卡片、点开看到的内容，至少要有一样',
-    en: 'Add at least one: something your secretary does, a daily card, or something to see when you open it',
+    zh: '秘书会做的事、每天一张卡片、点开看到的内容、到点提醒，至少要有一样',
+    en: 'Add at least one: something your secretary does, a daily card, something to see when you open it, or a reminder',
   },
+  'recipe.invalid.remindTimes': { zh: '一天最多提醒 {max} 次', en: 'You can set at most {max} reminders a day' },
+  'recipe.invalid.remindText': { zh: '到时候说的话最多 {max} 个字符', en: 'What the reminder says can be at most {max} characters' },
   'recipe.invalid.fieldLocked': { zh: '"{label}"已经有记录，不能删除或改类型', en: '"{label}" already has records, so it can\'t be removed or change type' },
   'recipe.invalid.optionLocked': { zh: '"{label}"已经有记录，只能加选项，不能删改', en: '"{label}" already has records; you can only add options' },
   // ─── 自建插件：recipe.invalid.needsRecord 里的 {what} ───────────────────────
@@ -355,6 +360,15 @@ export const MESSAGES = {
   'recipe.chart.single': { zh: '{day}，再记一天就能连成线', en: '{day}. Record one more day to draw a line' },
   'recipe.chart.total': { zh: '最近 {days} 天一共 {n}，记了 {count} 天', en: 'Last {days} days: {n}. Days saved: {count}' },
   'recipe.chart.done': { zh: '最近 {weeks} 周做了 {count} 天', en: 'Days done in the last {weeks} weeks: {count}' },
+  // ─── 自建插件：到点提醒 ────────────────────────────────────────────────────
+  'recipe.remind.everyDay': { zh: '每天', en: 'every day' },
+  'recipe.remind.workdays': { zh: '工作日', en: 'on weekdays' },
+  'recipe.remind.weekends': { zh: '周末', en: 'on weekends' },
+  'recipe.remind.someDays': { zh: '{days}', en: 'on {days}' },
+  // 周一到周日，用逗号隔开
+  'recipe.remind.weekdayNames': { zh: '周一,周二,周三,周四,周五,周六,周日', en: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun' },
+  'recipe.remind.schedule': { zh: '{days} {times}', en: '{days} at {times}' },
+  'recipe.remind.line': { zh: '{schedule} 提醒你："{text}"', en: 'Reminds you {schedule}: "{text}"' },
   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
   'recipe.page.empty': { zh: '还没有记录', en: 'Nothing saved yet' },
   'recipe.page.emptyHint': {

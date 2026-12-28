@@ -45,6 +45,23 @@ class ChatMessage {
         isPluginDailyCard: false, // 仅客户端本地，从服务端读取的消息不会有这个字段
       );
 
+  /// 秘书到点问的那句。没回之前由提问页画在最下面，回的时候先补进聊天里
+  factory ChatMessage.asked(String question) => ChatMessage(
+        id: '$_askedPrefix${DateTime.now().millisecondsSinceEpoch}',
+        userId: '',
+        role: 2,
+        content: question,
+        inputType: 1,
+        isProactiveGreeting: false,
+        countedInQuota: false,
+        createdAt: DateTime.now(),
+      );
+
+  static const _askedPrefix = 'asked_';
+
+  /// 是不是上面这样补进来的；回复完重新取的聊天记录里，这句是服务端存的，不算
+  bool get isAsked => id.startsWith(_askedPrefix);
+
   bool get isUser => role == 1;
   bool get isAssistant => role == 2;
 

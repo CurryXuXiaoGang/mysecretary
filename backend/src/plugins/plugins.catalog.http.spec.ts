@@ -78,6 +78,11 @@ describe.skipIf(!ds)('GET/POST/DELETE /api/plugins（插件目录与安装接口
     expect(item).toMatchObject({ id: 'test-plugin', name: '测试插件', installed: false });
   });
 
+  it('列表：官方插件标明没有到点提醒', async () => {
+    const res = await request(ctx.baseUrl).get('/api/plugins').set(auth(userA));
+    expect(res.body.map((p: { reminder: unknown }) => p.reminder)).toEqual(res.body.map(() => null));
+  });
+
   it('列表：安装后该插件 installed=true', async () => {
     await request(ctx.baseUrl).post('/api/plugins/test-plugin/installation').set(auth(userA));
     const res = await request(ctx.baseUrl).get('/api/plugins').set(auth(userA));

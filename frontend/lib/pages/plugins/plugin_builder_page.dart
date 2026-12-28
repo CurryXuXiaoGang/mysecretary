@@ -18,6 +18,7 @@ import 'widgets/builder/inbox_steps.dart';
 import 'widgets/builder/log_steps.dart';
 import 'widgets/builder/more_step.dart';
 import 'widgets/builder/purpose_step.dart';
+import 'widgets/builder/remind_steps.dart';
 import 'widgets/builder/result_step.dart';
 import 'widgets/builder/write_steps.dart';
 
@@ -210,6 +211,9 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.writeSetup => WriteSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.writeTalk => WriteTalkStep(c),
         BuilderStep.inboxSetup => InboxSetupStep(c),
+        BuilderStep.logRemind => LogRemindStep(c),
+        BuilderStep.remindSetup => RemindSetupStep(c, key: ValueKey(c.exampleId)),
+        BuilderStep.remindTime => RemindTimeStep(c),
         BuilderStep.result => ResultStep(c),
         BuilderStep.more => MoreStep(c),
       };

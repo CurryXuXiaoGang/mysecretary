@@ -412,7 +412,7 @@ class ApiService implements BillingApi {
     await _dio.delete('/plugins/$id/connection');
   }
 
-  /// 新建插件要的信息：能不能建、四类用途和例子、颜色、上限
+  /// 新建插件要的信息：能不能建、各类用途和例子、颜色、上限
   Future<BuilderInfo> getPluginBuilder() async {
     final resp = await _dio.get('/plugins/builder');
     return BuilderInfo.fromJson(resp.data as Map<String, dynamic>);

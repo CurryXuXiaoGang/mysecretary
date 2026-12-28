@@ -16,9 +16,11 @@ void main() {
   group('每类用途有哪几步', () {
     test('Scenario 只问这一类需要的：帮我写东西后面只有三步', () {
       expect(stepsOf(PurposeKind.write), [BuilderStep.writeSetup, BuilderStep.writeTalk, BuilderStep.result]);
-      expect(stepsOf(PurposeKind.log), [BuilderStep.logSetup, BuilderStep.logTalk, BuilderStep.logDaily, BuilderStep.result]);
+      expect(stepsOf(PurposeKind.log),
+          [BuilderStep.logSetup, BuilderStep.logTalk, BuilderStep.logDaily, BuilderStep.logRemind, BuilderStep.result]);
       expect(stepsOf(PurposeKind.daily), [BuilderStep.dailySetup, BuilderStep.dailyContent, BuilderStep.result]);
       expect(stepsOf(PurposeKind.inbox), [BuilderStep.inboxSetup, BuilderStep.result]);
+      expect(stepsOf(PurposeKind.remind), [BuilderStep.remindSetup, BuilderStep.remindTime, BuilderStep.result]);
     });
   });
 
@@ -43,6 +45,10 @@ void main() {
       );
     });
 
+    test('记东西开了提醒还是记东西', () {
+      expect(purposeOf(draftOf(PurposeKind.log, 'weight')..remindOn = true), PurposeKind.log);
+    });
+
     test('Scenario 混着搭的认不出', () {
       final mixed = {
         '记东西又每天有 AI 写的卡片': draftOf(PurposeKind.log, 'water')..daily = RecipeDailySource.model,
@@ -57,6 +63,11 @@ void main() {
         '收集箱记的是数字': draftOf(PurposeKind.inbox, 'inbox')..fields.first.type = RecipeFieldType.number,
         '收集箱每天有卡片': draftOf(PurposeKind.inbox, 'inbox')..daily = RecipeDailySource.recordsSummary,
         '收集箱整理时不带存着的': draftOf(PurposeKind.inbox, 'inbox')..abilities.last.recentDays = 0,
+        '周报加了提醒': draftOf(PurposeKind.write, 'report')..remindOn = true,
+        '每天给我一条加了提醒': draftOf(PurposeKind.daily, 'line')..remindOn = true,
+        '收集箱加了提醒': draftOf(PurposeKind.inbox, 'inbox')..remindOn = true,
+        '到点叫我又有每天的卡片': draftOf(PurposeKind.remind, 'walk')..daily = RecipeDailySource.model,
+        '到点叫我把提醒关了': draftOf(PurposeKind.remind, 'walk')..remindOn = false,
         '什么都没有': RecipeDraft(),
       };
       mixed.forEach((what, draft) => expect(purposeOf(draft), isNull, reason: what));
@@ -68,6 +79,7 @@ void main() {
       for (final (kind, id) in [
         (PurposeKind.log, 'water'), (PurposeKind.log, 'weight'), (PurposeKind.log, 'spending'), (PurposeKind.log, 'checkin'),
         (PurposeKind.write, 'report'), (PurposeKind.write, 'email'), (PurposeKind.write, 'translate'), (PurposeKind.inbox, 'inbox'),
+        (PurposeKind.log, 'after-work'), (PurposeKind.remind, 'walk'), (PurposeKind.remind, 'drink'),
       ]) {
         for (final step in [...stepsOf(kind), BuilderStep.more]) {
           expect(issues(step, draftOf(kind, id)), isEmpty, reason: '$id ${step.name}');
@@ -99,6 +111,27 @@ void main() {
       final draft = draftOf(PurposeKind.write, 'own')..name = '翻译'..intro = '翻译';
       expect(issues(BuilderStep.writeSetup, draft), ['还差 abilities.0.prompt prompt']);
       expect(issues(BuilderStep.writeTalk, draft), ['还差 abilities.0.example talk']);
+    });
+
+    test('提醒：没选时间、没选哪几天、没写话；关着就不查', () {
+      final draft = draftOf(PurposeKind.log, 'weight')
+        ..remindOn = true
+        ..remindTimes = []
+        ..remindDays = []
+        ..remindText = ' ';
+      for (final step in [BuilderStep.logRemind, BuilderStep.more]) {
+        expect(issues(step, draft), ['还差 remind.times remindTime', '还差 remind.days remindDay', '还差 remind.text remindText'],
+            reason: step.name);
+      }
+      expect(issues(BuilderStep.logRemind, draft..remindOn = false), isEmpty);
+    });
+
+    test('到点叫我：名字和说的话在一步，时间在下一步', () {
+      final draft = draftOf(PurposeKind.remind, 'own')
+        ..intro = '到点叫你一声'
+        ..remindTimes = [];
+      expect(issues(BuilderStep.remindSetup, draft), ['还差 name name', '还差 remind.text remindText']);
+      expect(issues(BuilderStep.remindTime, draft), ['还差 remind.times remindTime']);
     });
 
     test('简介或图标清空了', () {
@@ -144,6 +177,14 @@ void main() {
       expect(withOptions(List.generate(7, (i) => '$i')), ['record.fields.1.options tooManyOptions 6']);
       expect(withOptions(['吃饭', '一二三四五六七八九']), ['record.fields.1.options optionTooLong 8']);
       expect(withOptions(['吃饭', '吃饭']), ['record.fields.1.options optionDuplicate']);
+    });
+
+    test('提醒：话太长、时间太多', () {
+      final draft = draftOf(PurposeKind.remind, 'walk')
+        ..remindText = '字' * 101
+        ..remindTimes = [for (var i = 0; i < 7; i++) '0$i:00'];
+      expect(issues(BuilderStep.remindSetup, draft), ['remind.text tooLong 100']);
+      expect(issues(BuilderStep.remindTime, draft), ['remind.times tooManyTimes 6']);
     });
 
     test('自己写的内容：太多条、某一条太长', () {
@@ -213,6 +254,8 @@ void main() {
       expect(issues(BuilderStep.more, draftOf(PurposeKind.daily, 'line')..daily = RecipeDailySource.none), ['page.show pagePool']);
       final empty = RecipeDraft(name: '空的', glyph: '空', intro: '空的');
       expect(issues(BuilderStep.more, empty), ['还差 abilities nothing']);
+      expect(issues(BuilderStep.more, empty.copy()..remindOn = true..remindTimes = ['09:00']..remindDays = [1]..remindText = '喝水'), isEmpty,
+          reason: '只有提醒也算一样');
       expect(issues(BuilderStep.more, empty..abilities = List.generate(4, (_) => RecipeAbilityDraft(when: '随时'))..hasRecord = true..fields = [RecipeFieldDraft(label: '事')]),
           ['abilities tooManyAbilities 3']);
     });
@@ -244,7 +287,7 @@ void main() {
 
     test('Scenario 后端发现的问题能直接去改：名字回到填名字的那一步', () {
       expect([for (final k in PurposeKind.values) go(k, 'name')],
-          [BuilderStep.logSetup, BuilderStep.dailySetup, BuilderStep.writeSetup, BuilderStep.inboxSetup]);
+          [BuilderStep.logSetup, BuilderStep.dailySetup, BuilderStep.writeSetup, BuilderStep.inboxSetup, BuilderStep.remindSetup]);
       for (final path in ['intro', 'icon.glyph', 'icon.color']) {
         expect(go(PurposeKind.log, path), BuilderStep.logSetup);
       }
@@ -258,6 +301,14 @@ void main() {
       expect(go(PurposeKind.daily, 'daily.pool.3'), BuilderStep.dailyContent);
       expect(go(PurposeKind.daily, 'daily.prompt'), BuilderStep.dailyContent);
       expect(go(PurposeKind.inbox, 'abilities.0.example'), BuilderStep.inboxSetup);
+    });
+
+    test('提醒的：记东西有自己的一步，到点叫我分两步，别的几类进更多设置', () {
+      expect(go(PurposeKind.log, 'remind.text'), BuilderStep.logRemind);
+      expect(go(PurposeKind.log, 'remind.times'), BuilderStep.logRemind);
+      expect(go(PurposeKind.remind, 'remind.text'), BuilderStep.remindSetup);
+      expect(go(PurposeKind.remind, 'remind.days'), BuilderStep.remindTime);
+      expect(go(PurposeKind.write, 'remind.text'), BuilderStep.more);
     });
 
     test('这一类的几步里改不了的，进更多设置；认不出用途的都进更多设置', () {
@@ -274,9 +325,100 @@ void main() {
     });
   });
 
+  test('只看几点和哪几天、不管说什么：时间按先后排、不重复；哪几天写成每天、工作日或者自己选', () {
+    final draft = draftOf(PurposeKind.remind, 'walk');
+    addRemindTime(draft, '09:30');
+    addRemindTime(draft, '15:00');
+    expect(draft.remindTimes, ['09:30', '10:00', '15:00']);
+    toggleRemindDay(draft, 3);
+    toggleRemindDay(draft, 7);
+    expect(draft.remindDays, [1, 2, 4, 5, 7]);
+    expect([for (final days in [everyDay, workdays, <int>[], [1, 3]]) remindDaysOf(days).name], ['every', 'workdays', 'custom', 'custom']);
+  });
+
+  group('第一次打开提醒先填好', () {
+    test('每天 21:00 和一句问话，给早就建好的体重插件加提醒也是；改过再关再开，改过的还在', () {
+      final draft = draftOf(PurposeKind.log, 'weight');
+      turnRemind(draft, true, 'zh');
+      expect([draft.remindOn, draft.remindTimes, draft.remindDays, draft.remindText], [true, ['21:00'], everyDay, '今天体重多少？']);
+      draft
+        ..remindTimes = ['22:00']
+        ..remindDays = [6]
+        ..remindText = '称了吗？';
+      turnRemind(draft, false, 'zh');
+      turnRemind(draft, true, 'zh');
+      expect([draft.remindTimes, draft.remindDays, draft.remindText], [['22:00'], [6], '称了吗？']);
+    });
+
+    test('问话用插件自己的语言写', () {
+      final draft = exampleOf(PurposeKind.log, 'weight', language: 'en').draft.copy();
+      turnRemind(draft, true, 'en');
+      expect(draft.remindText, 'Weight today?');
+    });
+
+    test('例子自带的时间不动', () {
+      final draft = draftOf(PurposeKind.log, 'after-work');
+      turnRemind(draft, false, 'zh');
+      turnRemind(draft, true, 'zh');
+      expect([draft.remindTimes, draft.remindDays], [['17:30'], workdays]);
+    });
+
+    test('周报没有现成的问话，等用户写', () {
+      final draft = draftOf(PurposeKind.write, 'report');
+      turnRemind(draft, true, 'zh');
+      expect(issues(BuilderStep.more, draft), ['还差 remind.text remindText']);
+    });
+  });
+
   group('能代填的先代填', () {
     AutoFill start(PurposeKind kind, String id, RecipeDraft draft) =>
-        AutoFill(purpose(kind), 'zh', exampleOf(kind, id).draft)..apply(draft);
+        AutoFill(purpose(kind), 'zh', exampleOf(kind, id).start())..apply(draft);
+
+    test('Scenario 给体重开提醒：例子的问话先放好，还没开就不发', () {
+      final draft = exampleOf(PurposeKind.log, 'weight').start();
+      start(PurposeKind.log, 'weight', draft);
+      expect([draft.remindOn, draft.remindText, draft.toJson().containsKey('remind')], [false, '今天体重多少？', false]);
+      turnRemind(draft, true, 'zh');
+      expect(draft.toJson()['remind'], {'times': ['21:00'], 'days': everyDay, 'text': '今天体重多少？'});
+    });
+
+    test('Scenario 提醒的话跟着第一项变：自己改过之后不再变', () {
+      final draft = exampleOf(PurposeKind.log, 'custom').start();
+      final auto = start(PurposeKind.log, 'custom', draft);
+      String item(String label, RecipeFieldType type) {
+        draft.fields.first
+          ..label = label
+          ..type = type;
+        auto.apply(draft);
+        return draft.remindText;
+      }
+
+      expect(item('个数', RecipeFieldType.number), '今天个数多少？');
+      expect(item('俯卧撑', RecipeFieldType.number), '今天俯卧撑多少？');
+      expect(item('早起', RecipeFieldType.boolean), '今天早起了吗？');
+      draft.name = '心情本';
+      expect(item('心情', RecipeFieldType.text), '该记心情本了，说一句就行');
+
+      draft.remindText = '起了没？';
+      expect(item('起床', RecipeFieldType.boolean), '起了没？');
+    });
+
+    test('例子写好的问话和说法一样，一直留着', () {
+      for (final (id, text) in [('water', '今天喝了几杯水？'), ('after-work', '今天最满意的一件事？\n卡在哪了？\n明天先做什么？')]) {
+        final draft = exampleOf(PurposeKind.log, id).start();
+        final auto = start(PurposeKind.log, id, draft);
+        auto.apply(draft
+          ..name = '我的本子'
+          ..fields.first.label = '别的');
+        expect(draft.remindText, text);
+      }
+    });
+
+    test('到点叫我：简介写好，说的话等用户写；没有名字时图标用"叫"', () {
+      final draft = exampleOf(PurposeKind.remind, 'own').start();
+      start(PurposeKind.remind, 'own', draft);
+      expect([draft.glyph, draft.intro, draft.remindText], ['叫', '到点叫你一声', '']);
+    });
 
     test('Scenario 只写了名字和一项：图标、简介、两句话都写好，每一步都没有问题', () {
       final draft = draftOf(PurposeKind.log, 'custom');
@@ -448,5 +590,6 @@ void main() {
     auto.apply(draft);
     expect(issues(BuilderStep.logTalk, draft, language: 'en'), isEmpty);
     expect(issues(BuilderStep.logSetup, draft, language: 'en'), isEmpty);
+    expect(issues(BuilderStep.logRemind, draft..remindOn = true..remindTimes = ['21:00']..remindDays = everyDay, language: 'en'), isEmpty);
   });
 }

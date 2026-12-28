@@ -41,6 +41,18 @@ void main() {
       expect(s.installed, isFalse);
     });
 
+    test('fromJson 解析到点提醒；没设的、旧后端没给的都是 null', () {
+      final r = PluginSummary.fromJson({
+        ...json,
+        'reminder': {'times': ['10:00', '15:00'], 'days': [1, 2, 3, 4, 5], 'text': '起来走走', 'schedule': '工作日 10:00、15:00'},
+      }).reminder!;
+      expect([r.times, r.days, r.text, r.schedule], [['10:00', '15:00'], [1, 2, 3, 4, 5], '起来走走', '工作日 10:00、15:00']);
+      expect(PluginSummary.fromJson({...json, 'reminder': null}).reminder, isNull);
+      expect(PluginSummary.fromJson(json).reminder, isNull);
+      expect(PluginSummary.fromJson({...json, 'reminder': {'times': ['08:00'], 'days': [1], 'text': '喝水', 'schedule': '周一 08:00'}})
+          .copyWith(installed: true).reminder?.text, '喝水');
+    });
+
     test('copyWith 只改 installed，其他字段不变', () {
       final s = PluginSummary.fromJson(json);
       final s2 = s.copyWith(installed: true);
@@ -516,6 +528,26 @@ void main() {
 
   // ─── BuilderInfo ─────────────────────────────────────────────────────────────
 
+  group('RecipeDraft：到点提醒', () {
+    final remind = {'times': ['17:30'], 'days': [1, 2, 3, 4, 5], 'text': '今天怎么样？'};
+
+    test('有就是开着；关了不发给后端，改过的时间和话还留在草稿里', () {
+      final draft = RecipeDraft.fromJson({'name': '下班三问', 'remind': remind});
+      expect(draft.remindOn, isTrue);
+      expect(draft.toJson()['remind'], remind);
+      draft.remindOn = false;
+      expect(draft.toJson(), isNot(contains('remind')));
+      expect([draft.remindTimes, draft.remindDays, draft.remindText], [['17:30'], [1, 2, 3, 4, 5], '今天怎么样？']);
+    });
+
+    test('没有的是关着；copy 出来的改了时间，原来的不变', () {
+      expect(RecipeDraft.fromJson({'name': '喝水'}).remindOn, isFalse);
+      final original = RecipeDraft.fromJson({'name': '下班三问', 'remind': remind});
+      original.copy().remindTimes.add('18:00');
+      expect(original.remindTimes, ['17:30']);
+    });
+  });
+
   group('BuilderInfo', () {
     Map<String, dynamic> purpose(String id) => {
           'id': id, 'title': '记东西，回头看', 'description': '你说一句，它记下来', 'glyph': '记', 'color': '#2563EB',
@@ -548,10 +580,17 @@ void main() {
     test('Scenario App 不认识的用途：跳过，不报错', () {
       final info = BuilderInfo.fromJson({
         'canCreate': true,
-        'purposes': [{'id': 'remind', 'schedule': '以后才有的东西'}, purpose('write'), purpose('inbox')],
+        'purposes': [{'id': 'someday', 'schedule': '以后才有的东西'}, purpose('write'), purpose('inbox')],
         'colors': <String>[], 'limits': <String, int>{},
       });
       expect(info.purposes.map((p) => p.kind), [PurposeKind.write, PurposeKind.inbox]);
+    });
+
+    test('例子的问话：先放进草稿，提醒还是关着；例子自己不变', () {
+      final example = ExampleInfo.fromJson({'id': 'w', 'label': '体重', 'ask': '今天体重多少？', 'draft': {'name': '体重记录'}});
+      final draft = example.start();
+      expect([draft.remindOn, draft.remindText], [false, '今天体重多少？']);
+      expect(example.draft.remindText, '');
     });
 
     test('旧后端没有 purposes：按不能新建处理', () {
@@ -605,6 +644,18 @@ void main() {
     test('不认识的场合跳过，不报错', () {
       expect(RecipeScene.listFromJson([{'type': 'chart', 'points': 3}, {'type': 'daily', 'card': card, 'ai': false}]), [isA<DailyScene>()]);
     });
+  });
+
+  test('RecipeScene：到点提醒，能答的带着答案、回答和卡片，只叫一声的没有', () {
+    final [asks, nudges] = RecipeScene.listFromJson([
+      {
+        'type': 'remind', 'schedule': '每天 21:00', 'text': '今天体重多少？', 'answer': '62.5', 'reply': '记好了',
+        'card': {'blocks': [{'type': 'text', 'text': '已记下：体重 62.5公斤'}]},
+      },
+      {'type': 'remind', 'schedule': '工作日 10:00', 'text': '起来走走'},
+    ]).cast<RemindScene>();
+    expect([asks.schedule, asks.text, asks.answer, asks.reply, asks.card?.blocks.length], ['每天 21:00', '今天体重多少？', '62.5', '记好了', 1]);
+    expect([nudges.schedule, nudges.text, nudges.answer, nudges.reply, nudges.card], ['工作日 10:00', '起来走走', null, null, null]);
   });
 
   group('TextBlock：能复制的文字', () {

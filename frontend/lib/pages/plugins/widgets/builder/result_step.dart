@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../l10n/l10n_ext.dart';
+import '../../../../models/plugin.dart';
 import '../../../../models/plugin_page.dart';
 import '../../../../models/recipe_draft.dart';
 import '../../../../theme/app_theme.dart';
@@ -9,6 +10,7 @@ import '../plugin_chat_card_view.dart';
 import 'builder_controller.dart';
 import 'builder_flow.dart';
 import 'builder_parts.dart';
+import 'remind_steps.dart';
 
 /// 最后一步：建好以后是这样。按用户会遇到的场合一块一块画，内容由后端按草稿生成
 class ResultStep extends StatelessWidget {
@@ -70,6 +72,25 @@ class ResultStep extends StatelessWidget {
             children: [
               cardView(scene.ai ? _written(scene.card, draft.dailyPrompt) : scene.card),
               StepNote(l.pluginBuilderSceneDailyNote),
+            ],
+          ),
+        RemindScene() => _Scene(
+            title: l.pluginBuilderSceneRemind,
+            children: [
+              StepNote(scene.schedule),
+              LockScreenNotice(
+                clock: draft.remindTimes.first,
+                icon: PluginIcon(glyph: draft.glyph, color: draft.color),
+                title: draft.name,
+                text: scene.text,
+              ),
+              if (scene.answer != null) ...[
+                StepNote(l.pluginBuilderSceneRemindNote),
+                _Bubble.secretary(scene.text),
+                _Bubble.me(scene.answer!),
+                _Bubble.secretary(scene.reply!),
+                cardView(scene.card!),
+              ],
             ],
           ),
         PageScene() => _Scene(
