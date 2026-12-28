@@ -3,7 +3,7 @@ import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-do
 import { api } from '../api';
 import { BuilderInfo, readDraft, readInfo } from '../builder/draft';
 import { footerLines } from '../builder/problems';
-import { atEntry, editing, progressOf, startNew, State } from '../builder/state';
+import { atEntry, current, editing, progressOf, startNew, State } from '../builder/state';
 import { StepView } from '../builder/steps';
 import { dropDraft, keptDraft } from '../builder/tabDraft';
 import { Builder, useBuilder } from '../builder/useBuilder';
@@ -162,8 +162,9 @@ function Load({ userId, id }: { userId: string; id: string | null }) {
     const base = id === null ? '' : JSON.stringify(stored.data!.package), kept = keptDraft(userId, id, base);
     // 读不出来的旧插件，后端认不出原来有哪几项，不锁；这里也不锁，才改得好
     const fresh = id === null ? startNew(lang) : editing(id, stored.data!.package, stored.data!.hasRecords && !stored.data!.needsFix, lang, read);
-    // 接着填的，锁哪几项按现在的：可能刚在手机上记了第一条
-    setBegun({ begin: kept && id !== null ? { ...kept, recorded: fresh.recorded } : kept ?? fresh, base });
+    // 接着填的，锁哪几项按现在的：可能刚在手机上记了第一条。记过的那几项已经被删掉、改了类型的，改不回去也存不上，用现在的内容
+    const stuck = kept && fresh.recorded.some((r) => current(kept).draft.fields.find((f) => f.key === r.key)?.type !== r.type);
+    setBegun({ begin: kept && !stuck ? { ...kept, recorded: fresh.recorded } : fresh, base });
   }
   if (read && begun) {
     const mine = all.data?.filter((p) => p.mine).length ?? 0;

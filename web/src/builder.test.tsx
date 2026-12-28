@@ -207,6 +207,37 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     await click(button(/^体重/));
     expect((screen.getByRole('combobox', { name: '体重' }) as HTMLSelectElement).disabled).toBe(true);
   });
+  it('编辑时改了某项的类型、删了某项，这时手机上记了第一条，刷新：用现在的内容，不会卡在改不回去、存不上', async () => {
+    const two = { ...weight, record: { fields: [...weight.record.fields, { key: 'f2', label: '腰围', type: 'number', unit: '厘米' }] } };
+    for (const spoil of [
+      async () => { await click(button(/^体重/)); await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: '体重' }), { target: { value: 'text' } }); }); },
+      async () => { await click(button(/^腰围/)); await click(button('删除')); },
+    ]) {
+      sessionStorage.clear();
+      server.stored['u-1'] = { package: two, hasRecords: false };
+      await open('/plugins/u-1/edit');
+      await spoil();
+      cleanup();
+      server.stored['u-1'].hasRecords = true;
+      await open('/plugins', '/plugins/u-1/edit');
+      for (let i = 0; i < 4; i++) await next();
+      await click(button('保存'));
+      expect(sent('PUT', '/api/plugins/mine/u-1').at(-1).record).toEqual(two.record);
+      cleanup();
+    }
+  });
+  it('点保存的那一下，别的标签页正好切换了测试账户：不发', async () => {
+    let answer!: (r: Response) => void;
+    await start(/^先存着/);
+    await type(field('名字'), '我的箱子');
+    await next();
+    server.answer = (_, url) => (url === '/api/users/me' ? new Promise((r) => { answer = r; }) : undefined);
+    await click(button('保存'));
+    localStorage.setItem('testMode', '1'); // 本页还没收到通知
+    await act(async () => answer(json({ id: 'u1' })));
+    await flush();
+    expect(sent('POST', '/api/plugins/mine')).toEqual([]);
+  });
   it('改到一半，在别的标签页换了账户：回到这个标签页，换成那个账户的主页，不问也不拦', async () => {
     await start(/^记东西/);
     await type(field('名字'), '我的水');
