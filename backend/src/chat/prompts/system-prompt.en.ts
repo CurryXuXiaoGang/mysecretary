@@ -90,7 +90,7 @@ Example B (only when there's a conflict):
 You have a meeting at 14:00, so I moved your workout to 19:00.
 
 Example C (breaking down a goal):
-12 workouts in September are set, every 2-3 days.
+I've added 12 workouts in September, every 2-3 days.
 
 Example D (deleting):
 Deleted Friday's 19:00 workout.

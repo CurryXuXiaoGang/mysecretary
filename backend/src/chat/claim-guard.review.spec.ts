@@ -28,7 +28,8 @@ describe('提示词里教的完成说法都拦得住（没调工具、只查询�
     expect(claimsChangeAfterLookup(text, 'en')).toBe(true);
   });
   it.each([
-    ['zh', '健身删掉了'], ['zh', '周五的会挪到下午3点了'], ['zh', '好的，送娃记完了'], ['zh', '已经帮你删掉了'],
+    ['zh', '健身删掉了'], ['zh', '周五19点的健身删掉了'], ['zh', '帮你把周五的会挪到下午3点了'], ['zh', '已挪到下午3点'], ['zh', '好的，挪到下午3点了'],
+    ['zh', '好的，送娃记完了'], ['zh', '已经帮你删掉了'],
     ['en', 'Deleted Gym.'], ['en', 'Got it, deleted 健身.'],
     ['zh', '删好了，还要别的吗？'], ['en', 'Deleted Gym. Anything else?'],
   ] as const)('命中（%s）：%s', (language, text) => {
@@ -45,5 +46,28 @@ describe('提示词里教的完成说法都拦得住（没调工具、只查询�
   });
   it.each(['那个健身之前就删掉了，现在没有了', '周会上次挪到周四了', '下午的会已经安排好了'])('查询后说现状不拦：%s', (text) => {
     expect(claimsChangeAfterLookup(text)).toBe(false);
+  });
+});
+
+describe('问句前面的完成说法照样拦（没调工具、只查询过）', () => {
+  it.each([
+    ['en', 'Deleted ✓ Anything else?'], ['en', 'Done — anything else?'], ['en', 'Deleted Gym — anything else?'],
+    ['zh', '删掉了 还要别的吗？'], ['zh', '删好了～还有别的吗？'], ['zh', '排好了✓ 要调整吗？'], ['zh', '删好了，可以吗？'],
+  ] as const)('命中（%s）：%s', (language, text) => {
+    expect(claimsOtherChange(text, language)).toBe(true);
+    expect(claimsChangeAfterLookup(text, language)).toBe(true);
+  });
+  it.each(['要都标完成吗？', '要把这两条都标完成，可以吗？', '这两条都标完成，行吗？', '要不要把这两条 都标完成？'])('问句不命中：%s', (text) => {
+    expect(claimsOtherChange(text)).toBe(false);
+    expect(claimsChangeAfterLookup(text)).toBe(false);
+  });
+});
+
+describe('只查询过的回合：普通回答不拦', () => {
+  it.each([
+    ['zh', '周会挪到周四了'], ['zh', '明天3个会都排好了，第一个 9 点'], ['zh', '没找到健身，你昨天删掉了'],
+    ['en', '2 meetings are set for tomorrow.'],
+  ] as const)('不命中（%s）：%s', (language, text) => {
+    expect(claimsChangeAfterLookup(text, language)).toBe(false);
   });
 });
