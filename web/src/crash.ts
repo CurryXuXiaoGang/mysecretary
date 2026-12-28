@@ -1,3 +1,4 @@
+import { record } from './analytics/usage';
 import { ApiError } from './api';
 import { pageTemplate } from './pageTemplate';
 
@@ -108,6 +109,8 @@ export function installCrashReporting(): (error: unknown) => void {
       const key = `${report.type} ${file}:${line}:${col}`;
       if (seen.has(key)) return;
       seen.add(key);
+      // 使用统计里只记出过错，不带任何细节，两边也不互相带编号
+      record('app_error', { kind: 'js' });
       writeQueue([...readQueue(), report]);
       void send(report);
     } catch {

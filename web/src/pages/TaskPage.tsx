@@ -67,7 +67,7 @@ function Detail({ id, user }: { id: string; user: User }) {
             </div>
             {task.description && (
               <div className="copyable">
-                <div className="row between"><span className="weak">{t('notes')}</span><CopyButton text={task.description} /></div>
+                <div className="row between"><span className="weak">{t('notes')}</span><CopyButton what="note" text={task.description} /></div>
                 <p className="notes">{task.description}</p>
               </div>
             )}
@@ -75,7 +75,7 @@ function Detail({ id, user }: { id: string; user: User }) {
         )}
         {valid && !detail.data && !detail.error && <p className="weak">{t('loading')}</p>}
       </div>
-      <Chat user={user} context={valid ? { type: 'task', taskId: id } : undefined} hint={t('hintTask')} />
+      <Chat entry="task_inline" user={user} context={valid ? { type: 'task', taskId: id } : undefined} hint={t('hintTask')} />
     </div>
   );
 }

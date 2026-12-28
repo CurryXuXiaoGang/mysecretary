@@ -9,6 +9,8 @@ import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
 import { readSse } from './sse';
 
+// 从哪个输入框发的，给使用统计用
+export type ChatEntry = 'chat' | 'task_inline';
 const noop = () => {};
 let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
@@ -141,7 +143,7 @@ function useChatState(onReset: () => void) {
     }
   }, [hasMore, update]);
 
-  const send = useCallback(async (content: string, context?: Context) => {
+  const send = useCallback(async (content: string, context?: Context, entry: ChatEntry = 'chat') => {
     if (busy.current) return;
     busy.current = true;
     const turn = ++sent.current;
@@ -154,7 +156,7 @@ function useChatState(onReset: () => void) {
     let failed = false;
     let reset = false; // 秘书执行了清空测试数据
     try {
-      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context }) });
+      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context, entry }) });
       await readSse(res.body!, (e) => {
         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
         else if (e.type === 'status') setStatus(e.message);

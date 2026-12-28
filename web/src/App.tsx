@@ -1,7 +1,9 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { usage } from './analytics/usage';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { t, useLang } from './i18n';
+import { pageTemplate } from './pageTemplate';
 import { afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
 import { ChatProvider } from './chat/store';
@@ -148,7 +150,26 @@ export function App() {
     };
   }, [navigate, reload, reloadData, refreshUser]);
 
-  const signOut = () => void logout().then(signedOut);
+  // 使用统计跟着登录的账号和当前页面走。用 layout effect：要赶在页面自己记事件（日历的浏览）之前。
+  // 资料重读中（undefined）先不动
+  useLayoutEffect(() => {
+    if (user === undefined) return;
+    usage.tracker?.setAccount(user?.id ?? null, !!user && user.usageStats !== false && !user.isTestAccount);
+  }, [user]);
+  useLayoutEffect(() => {
+    // 没走完引导的，主页马上会转到引导页
+    if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
+  }, [location.pathname, user]);
+
+  // 退出和注销后本机不留这个账号的记录；登录失效不算，记录留着等同一账号回来
+  const signOut = () => {
+    const id = userId.current!;
+    usage.tracker?.signingOut(); // 在退掉登录之前
+    void logout().then(() => {
+      usage.tracker?.forget(id);
+      signedOut();
+    });
+  };
 
   const switchToTest = async () => {
     if (switching.current) return;
@@ -189,7 +210,7 @@ export function App() {
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}
-          onDeleted={() => { testMode.leave(); signedOut(); }}
+          onDeleted={() => { usage.tracker?.forget(user.id); testMode.leave(); signedOut(); }}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
           initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
           onNoticeShown={() => setSent(false)} />} />

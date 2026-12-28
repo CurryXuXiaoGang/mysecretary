@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { record } from '../analytics/usage';
 import { useChat } from '../chat/store';
 import { getLang, t } from '../i18n';
 import { onTap } from '../onTap';
@@ -35,6 +36,8 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
   const marks = useLoad<{ marks: Record<string, number> }>(`/tasks/calendar-marks?month=${key}`);
   const day = useLoad<{ tasks: Task[] }>(`/tasks?date=${date}`);
   const { replies } = useChat();
+  // 打开日历和翻月记 month，点某一天记 day
+  useEffect(() => { record('calendar_viewed', { view: 'month' }); }, [key]);
   const refresh = () => Promise.all([day.reload(), marks.reload()]);
   useEffect(() => { if (replies) void refresh(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -57,7 +60,7 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
           if (!n) return <span key={`e${i}`} />;
           const d = `${key}-${String(n).padStart(2, '0')}`;
           const cls = [d === date && 'on', marks.data?.marks?.[d] && 'marked'].filter(Boolean).join(' ');
-          return <button key={d} className={cls} aria-pressed={d === date} onClick={() => setDate(d)}>{n}</button>;
+          return <button key={d} className={cls} aria-pressed={d === date} onClick={() => { record('calendar_viewed', { view: 'day' }); setDate(d); }}>{n}</button>;
         })}
       </div>
       <div className="row between">

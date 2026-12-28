@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { record } from '../analytics/usage';
 import { t } from '../i18n';
 import { TimeRow } from '../TimeRow';
 import { Settings as Patch } from '../types';
@@ -22,6 +23,7 @@ export function Onboarding({ save, onDone }: { save: (patch: Patch) => Promise<v
     setError('');
     try {
       await save({ ...times, onboardingCompleted: true });
+      record('onboarding_step', { step: 'schedule', result: 'done' });
       onDone();
     } catch {
       setError(t('saveFailed'));
@@ -39,7 +41,7 @@ export function Onboarding({ save, onDone }: { save: (patch: Patch) => Promise<v
             row('workStartTime', t('workStart')), row('workEndTime', t('workEnd'))]}
       </div>
       {step === 0
-        ? <button className="primary" onClick={() => setStep(1)}>{t('next')}</button>
+        ? <button className="primary" onClick={() => { record('onboarding_step', { step: 'greeting', result: 'done' }); setStep(1); }}>{t('next')}</button>
         : <button className="primary" disabled={busy} onClick={() => void finish()}>{t('finish')}</button>}
       <p className="error" role="alert">{error}</p>
     </div>

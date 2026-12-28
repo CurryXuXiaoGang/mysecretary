@@ -6,7 +6,7 @@ import { getLang, t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
 import { shouldSend } from '../shouldSend';
 import { Context, Message, User } from '../types';
-import { useChat } from './store';
+import { ChatEntry, useChat } from './store';
 
 export function MessageText({ text }: { text: string }) {
   return (
@@ -32,7 +32,7 @@ function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: R
         {message.content && (message.role === 1 ? message.content : <MessageText text={message.content} />)}
         {message.pluginCards?.map((record, i) => <PluginCard key={i} record={record} daily={message.isDailyCard} />)}
         <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{when}</span>
-        {message.content && <CopyButton text={message.content} />}
+        {message.content && <CopyButton what="message" text={message.content} />}
       </div>
       {message.role === 1 && <Avatar kind="user" id={user?.userAvatar} size={32} />}
     </div>
@@ -46,7 +46,8 @@ const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | 
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
 type Draft = [string, (value: string) => void];
-export function Chat({ context, hint, draft: kept, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
+type Props = { entry?: ChatEntry; context?: Context; hint: string; draft?: Draft; user?: User };
+export function Chat({ entry = 'chat', context, hint, draft: kept, user }: Props) {
   const chat = useChat();
   const own = useState('');
   const [draft, setDraft] = kept ?? own;
@@ -107,7 +108,7 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
     setDraft('');
     setWarning('');
     stick.current = true;
-    void chat.send(text, context);
+    void chat.send(text, context, entry);
   };
 
   const rows: ReactNode[] = chat.messages.map((m, i) =>
