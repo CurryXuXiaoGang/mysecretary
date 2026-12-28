@@ -29,6 +29,48 @@ describe('客户端错误进分诊', () => {
   const webAt = (col: number, file = '/assets/index-AbC123_x.js') =>
     sample({ platform: 'web', type: 'TypeError', page: '/plugins/:id', appVersion: '2026.12.29', frames: [{ fn: 'xY', file, line: 1, col }] });
 
+  // 构建编号混着大小写字母和数字：不处理就会被分诊当成密钥
+  const BUILD_ID = 'aB3dE6f9012345678901234567890abcdef01234';
+  const ANDROID = sample({
+    type: 'AndroidNativeCrash.SIG11',
+    frames: [
+      { fn: 'abort', file: 'so:libc.so', line: 0, col: 654321, id: BUILD_ID },
+      { fn: '+0x1a2b3c', file: 'so:libapp.so', line: 0, col: 1715004, id: BUILD_ID },
+      { fn: 'FlutterMain', file: 'so:libflutter.so', line: 0, col: 4_294_967_295, id: BUILD_ID },
+    ],
+  });
+  const JAVA = sample({
+    type: 'java.lang.IllegalStateException',
+    frames: [
+      { fn: 'Looper.loop', file: 'java:android.os.Looper', line: 288, col: 0 },
+      { fn: 'MainActivity.lambda$onCreate$0', file: 'java:com.curryxu.mysecretary.MainActivity$1', line: 12, col: 0 },
+    ],
+  });
+  const IOS = sample({
+    platform: 'ios',
+    type: 'iOSCrash.SIG6',
+    frames: ['UIKitCore', 'Runner', 'App', 'Flutter'].map((name, i) => ({
+      fn: `+0x${i}f`,
+      file: `macho:${name}`,
+      line: 0,
+      col: 100 + i,
+      id: '4C4C44D7-5555-3144-A1B2-0123456789AB',
+    })),
+  });
+  // 二进制名带 auth、token 这类词时也不能被当成键值对扣掉
+  const AUTH_NAMES = sample({
+    platform: 'ios',
+    type: 'iOSHang',
+    frames: ['FirebaseAuth', 'CryptoTokenKit'].map((name) => ({ file: `macho:${name}`, line: 0, col: 1, id: '4C4C44D7-5555-3144-A1B2-0123456789AB' })),
+  });
+
+  // 全是数字的编号也不能被当成长号码抹掉
+  const DIGIT_IDS = sample({
+    platform: 'ios',
+    type: 'iOSCrash',
+    frames: ['1'.repeat(64), '12345678-1234-1234-1381-380013800013'].map((id, i) => ({ file: `macho:lib${i}`, line: 0, col: 1, id })),
+  });
+
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'crash-triage-'));
     writeSampleMap(dir, 'index-AbC123_x.js');
@@ -59,12 +101,29 @@ describe('客户端错误进分诊', () => {
     ['网页换算成功', webAt(1)],
     ['网页换算失败', webAt(1, '/assets/index-Zz_-9876.js')],
     ['没有帧', sample({ frames: [] })],
+    ['Java', JAVA],
+    ['Android 原生', ANDROID],
+    ['iOS', IOS],
+    ['二进制名像凭证词', AUTH_NAMES],
+    ['构建编号全是数字', DIGIT_IDS],
   ])('%s：内容原样进 Issue，不扣留', async (_name, body) => {
     const { parsed, rec, withheld } = await triage(body);
     expect(parsed.context).toBe('ClientCrash');
     expect(parsed.message).toContain('客户端崩溃');
     expect(rec).toMatchObject(parsed);
     expect(withheld).toBe(false);
+  });
+
+  it.each([
+    ['Java', JAVA, 1],
+    ['Android 原生', ANDROID, 1],
+    ['iOS', IOS, 1],
+  ])('%s：指纹按第一个应用帧区分', async (_name, body, appIndex) => {
+    const frames = body.frames as { fn: string }[];
+    const replaced = (index: number) => ({ ...body, frames: frames.map((f, i) => (i === index ? { ...f, fn: 'other' } : f)) });
+    const base = await triage(body);
+    expect((await triage(replaced(0))).fp).toBe(base.fp);
+    expect((await triage(replaced(appIndex))).fp).not.toBe(base.fp);
   });
 
   it('换页面、版本、时间，指纹不变', async () => {

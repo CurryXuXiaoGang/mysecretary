@@ -36,6 +36,74 @@ describe('POST /api/client-errors', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  const JAVA = { fn: 'MainActivity.onCreate', file: 'java:com.curryxu.mysecretary.MainActivity', line: 12, col: 0 };
+  const SO = { fn: '+0x1a2b', file: 'so:libc++_shared.so', line: 0, col: 2 ** 40, id: '0123456789abcdef0123456789abcdef01234567' };
+  const MACHO = { file: 'macho:Runner', line: 0, col: 6699, id: '4C4C44D7-5555-3144-A1B2-0123456789AB' };
+
+  it.each([
+    ['Java 帧', JAVA],
+    ['Java 内部类和构造方法', { ...JAVA, fn: '<init>', file: `java:a.B$1${'c'.repeat(174)}`, line: 0 }],
+    ['Android 原生帧', SO],
+    ['iOS 帧', MACHO],
+    ['id 是 null', { ...SO, id: null }],
+    ['id 顶到 64 个字符', { ...SO, id: 'a'.repeat(64) }],
+  ])('原生帧收下：%s', async (_name, f) => {
+    expect((await post(sample({ frames: [f] }))).status).toBe(204);
+  });
+
+  it.each(['AndroidNativeCrash.SIG11', 'iOSCrash', 'java.lang.IllegalStateException'])('原生的类型名 %s 收下', async (type) => {
+    expect((await post(sample({ type }))).status).toBe(204);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['java 类名含空格', { ...JAVA, file: 'java:a sentence here' }],
+    ['java 类名含斜杠', { ...JAVA, file: 'java:com/curryxu/A' }],
+    ['java 类名超过 180 个字符', { ...JAVA, file: `java:${'a'.repeat(181)}` }],
+    ['java 类名含 ..', { ...JAVA, file: 'java:a..b' }],
+    ['java 类名为空', { ...JAVA, file: 'java:' }],
+    ['java 带偏移', { ...JAVA, col: 1 }],
+    ['java 行号太大', { ...JAVA, line: 10_000_001 }],
+    ['java 带 id', { ...JAVA, id: SO.id }],
+    ['so 库名含空格', { ...SO, file: 'so:lib a.so' }],
+    ['so 库名含斜杠', { ...SO, file: 'so:/system/lib64/libc.so' }],
+    ['so 库名超过 80 个字符', { ...SO, file: `so:${'a'.repeat(81)}` }],
+    ['so 带行号', { ...SO, line: 1 }],
+    ['so 偏移超过 2^40', { ...SO, col: 2 ** 40 + 1 }],
+    ['so 偏移是负数', { ...SO, col: -1 }],
+    ['macho 名含冒号', { ...MACHO, file: 'macho:a:b' }],
+    ['macho 带行号', { ...MACHO, line: 1 }],
+    ['macho 偏移超过 2^40', { ...MACHO, col: 2 ** 40 + 1 }],
+    ['id 太短', { ...SO, id: 'abcdef0' }],
+    ['id 超过 64 个字符', { ...SO, id: 'a'.repeat(65) }],
+    ['id 含非十六进制字符', { ...SO, id: 'abcdefgh' }],
+    ['id 含空格', { ...SO, id: 'abcd abcd' }],
+    ['Dart 帧带 id', { ...sample().frames[0], id: SO.id }],
+    ['网页帧带 id', { file: '/assets/app.js', line: 1, col: 1, id: SO.id }],
+    ['Dart 帧的列号不能用原生偏移的范围', { ...sample().frames[0], col: 2 ** 40 }],
+    ['fn 中间有 +', { ...SO, fn: 'abort+164' }],
+    ['fn 开头两个 +', { ...SO, fn: '++a' }],
+    ['fn 开头 + 之后含空格', { ...SO, fn: '+a b' }],
+  ])('原生帧拒绝：%s', async (_name, f) => {
+    expect((await post(sample({ frames: [f] }))).status).toBe(400);
+    expect(logs.lines()).toEqual([]);
+  });
+
+  it('有 id 的二进制在消息里追加一行，每个一次，最多 8 个，id 分成短段', async () => {
+    const lib = (i: number) => ({ file: `so:lib${i}.so`, line: 0, col: i, id: `${i}0123456789ABCDEF0123456789abcdef` });
+    const res = await post(sample({ frames: [MACHO, lib(1), lib(1), { ...lib(2), id: undefined }, ...[2, 3, 4, 5, 6, 7, 8, 9].map(lib)] }));
+    expect(res.status).toBe(204);
+    const lines = String(errors()[0].message).split('\n').slice(2);
+    expect(lines).toEqual([
+      '二进制 Runner 4c4c44d755-553144a1b2-0123456789-ab',
+      ...[1, 2, 3, 4, 5, 6, 7].map((i) => `二进制 lib${i}.so ${i}012345678-9abcdef012-3456789abc-def`),
+    ]);
+  });
+
+  it('30 帧原生帧顶到上限仍然收下', async () => {
+    const full = { ...SO, fn: `+${'f'.repeat(120)}`, file: `so:${'a'.repeat(80)}`, id: 'a'.repeat(64) };
+    expect((await post(sample({ frames: Array(30).fill(full) }))).status).toBe(204);
+  });
+
   it('不带令牌也收下，返回 204，记成一条 ERROR', async () => {
     const res = await post();
     expect(res.status).toBe(204);

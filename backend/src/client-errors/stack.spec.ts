@@ -42,6 +42,38 @@ describe('客户端堆栈改写', () => {
     );
   });
 
+  it('原生：应用代码写类名或二进制名，其余归到 node_modules', () => {
+    expect(
+      render([
+        { fn: 'MainActivity.onCreate', file: 'java:com.curryxu.mysecretary.MainActivity', line: 12, col: 0 },
+        { fn: 'Looper.loop', file: 'java:android.os.Looper', line: 288, col: 0 },
+        { file: 'java:com.curryxuother.A', line: 0, col: 0 },
+        { fn: '+0x1a2b', file: 'so:libapp.so', line: 0, col: 6699, id: 'abcdef01' },
+        { fn: 'x', file: 'so:libflutter.so', line: 0, col: 1 },
+        { fn: 'abort', file: 'so:libc.so', line: 0, col: 2 },
+        { fn: 'a', file: 'macho:Runner', line: 0, col: 3 },
+        { fn: 'b', file: 'macho:App', line: 0, col: 4 },
+        { fn: 'c', file: 'macho:Flutter', line: 0, col: 5 },
+        { fn: 'd', file: 'macho:UIKitCore', line: 0, col: 6 },
+        { fn: 'e', file: 'so:Runner', line: 0, col: 7 },
+      ]),
+    ).toBe(
+      [
+        '    at MainActivity.onCreate (com.curryxu.mysecretary.MainActivity:12:0)',
+        '    at Looper.loop (node_modules/java/android.os.Looper:288:0)',
+        '    at node_modules/java/com.curryxuother.A:0:0',
+        '    at +0x1a2b (libapp.so:0:6699)',
+        '    at x (libflutter.so:0:1)',
+        '    at abort (node_modules/so/libc.so:0:2)',
+        '    at a (Runner:0:3)',
+        '    at b (App:0:4)',
+        '    at c (Flutter:0:5)',
+        '    at d (node_modules/macho/UIKitCore:0:6)',
+        '    at e (node_modules/so/Runner:0:7)',
+      ].join('\n'),
+    );
+  });
+
   it('网页：换算成源文件和原名，没有原名时不写压缩名', () => {
     expect(render([web(201), web(1), web(101)])).toBe(
       [

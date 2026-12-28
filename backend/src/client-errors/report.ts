@@ -4,20 +4,30 @@ import { z } from 'zod';
 // 不走全局 ValidationPipe：它会逐层递归多余字段，匿名请求用几千层嵌套就能让它爆栈。
 
 export const MAX_POSITION = 10_000_000;
+const MAX_OFFSET = 2 ** 40; // 原生帧的 col 放的是库内偏移
 const MAX_FRAMES = 30;
 const MAX_DEPTH = 5; // 合规的上报只有 3 层：上报、frames、帧
 
 const position = z.number().int().min(0).max(MAX_POSITION);
 
-const frame = z.object({
-  fn: z.string().regex(/^[A-Za-z0-9_.$<>#[\]-]{0,120}$/).nullish(),
-  file: z
-    .string()
-    .max(200)
-    .regex(/^(?!.*\.\.)(package:[A-Za-z0-9_./-]+|dart:[A-Za-z0-9_./-]+|\/assets\/[A-Za-z0-9_-]+\.js)$/),
-  line: position,
-  col: position,
-});
+const frame = z
+  .object({
+    fn: z.string().regex(/^\+?[A-Za-z0-9_.$<>#[\]-]{0,120}$/).nullish(), // 开头的 + 是原生帧的 +0x偏移
+    file: z
+      .string()
+      .max(200)
+      .regex(
+        /^(?!.*\.\.)(package:[A-Za-z0-9_./-]+|dart:[A-Za-z0-9_./-]+|\/assets\/[A-Za-z0-9_-]+\.js|java:[A-Za-z0-9_.$]{1,180}|(so|macho):[A-Za-z0-9_.+-]{1,80})$/,
+      ),
+    line: position,
+    col: z.number().int().min(0).max(MAX_OFFSET),
+    id: z.string().regex(/^[0-9A-Fa-f-]{8,64}$/).nullish(), // 二进制的构建编号
+  })
+  .refine(({ file, line, col, id }) => {
+    if (/^(so|macho):/.test(file)) return line === 0;
+    if (id != null) return false;
+    return file.startsWith('java:') ? col === 0 : col <= MAX_POSITION;
+  });
 
 const report = z.object({
   platform: z.enum(['android', 'ios', 'web']),
