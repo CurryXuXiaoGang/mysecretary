@@ -27,7 +27,8 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint } from './claim-guard';
+import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint, withoutHabitAck } from './claim-guard';
+import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
 import { TestAccountService } from '../test-account/test-account.service';
 import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
 import { t } from '../i18n/messages';
@@ -53,6 +54,9 @@ const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub
 
 // 会改动数据的工具（含测试账户的清空）；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
 const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change', RESET_TEST_ACCOUNT_TOOL]);
+
+// 成功后要出任务卡片的工具
+const CARD_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -170,7 +174,7 @@ export class LlmService {
     );
 
     const createTaskTool = tool(
-      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, plan_id, plan_start_stage }) => {
+      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, plan_id, plan_start_stage, status }) => {
         // 方案相关校验
         if (plan_id !== undefined) {
           if (level === 4) {
@@ -225,7 +229,8 @@ export class LlmService {
           estimatedDurationMin: estimated_duration_min || null,
           description: description || null,
           source: 1,
-          status: 1,
+          // 补记过去做过的事：直接建成已完成；其他值按未完成
+          ...(status === 2 ? { status: 2, completedAt: new Date() } : { status: 1 }),
         }, change);
         return JSON.stringify({ done: true, id: task.id, title: task.title });
       },
@@ -244,6 +249,7 @@ export class LlmService {
           description: z.string().optional().describe('任务详细描述'),
           plan_id: z.string().optional().describe('方案编号，年/月/周目标可带；日级任务禁止传'),
           plan_start_stage: z.number().int().optional().describe('起步阶段，从 1 开始，默认 1'),
+          status: z.number().optional().describe('状态: 1=未完成（默认） 2=已完成（补记已经做过的事时用）'),
         }),
       },
     );
@@ -259,8 +265,9 @@ export class LlmService {
         if (period_end !== undefined) fields.periodEnd = period_end;
         if (estimated_duration_min !== undefined) fields.estimatedDurationMin = estimated_duration_min;
         if (description !== undefined) fields.description = description;
-        await this.tasksService.updateTask(task_id, userId, fields as any, change);
-        return JSON.stringify({ done: true });
+        const updated = await this.tasksService.updateTask(task_id, userId, fields as any, change);
+        if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
+        return JSON.stringify({ done: true, id: updated.id });
       },
       {
         name: 'update_task',
@@ -284,7 +291,8 @@ export class LlmService {
         if (webSearchSucceeded) {
           return JSON.stringify({ error: '本条消息里已经联网搜索过，为安全起见不能在同一条消息里删除任务。请告诉用户：要删除请单独再发一条消息确认' });
         }
-        await this.tasksService.deleteTask(task_id, userId, change);
+        const deleted = await this.tasksService.deleteTask(task_id, userId, change);
+        if (!deleted) return JSON.stringify({ error: t('task.notFound', {}, language) });
         return JSON.stringify({ done: true });
       },
       {
@@ -344,7 +352,7 @@ export class LlmService {
           }, change);
           created.push({ id: task.id, title: task.title, date: sub.date, startTime: sub.start_time || null });
         }
-        return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, dates: created.map((c) => c.date) });
+        return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, ids: created.map((c) => c.id), dates: created.map((c) => c.date) });
       },
       {
         name: 'decompose_task',
@@ -390,12 +398,11 @@ export class LlmService {
       async () => {
         // 测试账户不写系统日历，不能让模型说手机会写
         if (user.isTest) return JSON.stringify({ done: true, message: t('testAccount.syncCalendarNote', undefined, language) });
-        // 分不清这句话是在手机上还是网页上说的，两种都写上。手机从后台切回来不写，打开聊天页、日历页才写
-        return JSON.stringify({ done: true, message: '系统日历由手机 App 写：在手机上说的，这次对话结束后自动写；在网页上说的，打开手机 App、切到「日历」看一眼，就会写进去。网页自己不会写系统日历' });
+        return JSON.stringify({ done: true, message: t('calendar.syncNote', undefined, language) });
       },
       {
         name: 'sync_calendar',
-        description: '用户问能不能同步到系统日历、或者要求立即同步时调用。系统日历由手机 App 自动写，这个工具只返回该怎么告诉用户',
+        description: '用户问能不能同步到系统日历、或者要求立即同步时调用。系统日历由手机 App 自动写，只写今天起 30 天内的任务；这个工具只返回该怎么告诉用户，按返回内容如实说',
         schema: z.object({}),
       },
     );
@@ -579,6 +586,69 @@ export class LlmService {
     return t('chat.searchStatus', { points: String(this.searchService.pointsFor(depth)) }, language);
   }
 
+  // 本轮新增、修改过的任务按最终状态生成卡片帧；取不到只记日志，不让聊天失败
+  private async taskCardsFrame(user: User, ids: Set<string>, language: Language): Promise<string | null> {
+    if (ids.size === 0) return null;
+    try {
+      const tasks = await this.tasksService.getTasksByIds(user.id, [...ids]);
+      const content = formatTaskCards(tasks, todayCN(user.timezone || undefined), language);
+      return content ? `data: ${JSON.stringify({ type: 'text', content })}\n\n` : null;
+    } catch (e) {
+      const { message, stack } = errorParts(e);
+      this.logger.error(`生成任务卡片失败 user=${user.id}：${message}`, stack);
+      return null;
+    }
+  }
+
+  // 模型这段文字里可能和卡片重复的标题：已经记下的任务，加上同一轮正要调用的新增、修改、拆解工具指到的任务
+  private async cardTitles(
+    user: User,
+    ids: Set<string>,
+    calls: Array<{ name: string; args: Record<string, any> }>,
+    text: string,
+  ): Promise<string[]> {
+    if (!hasDotLine(text)) return [];
+    // 正要取消的任务不出卡，也就不必删它的清单行
+    const pending = calls.filter((c) => CARD_TOOLS.has(c.name) && c.args.status !== 3);
+    const cancelling = new Set(calls.filter((c) => c.args.status === 3).map((c) => String(c.args.task_id)));
+    const titles = pending
+      .flatMap((c) => [c.args.title, ...(Array.isArray(c.args.sub_tasks) ? c.args.sub_tasks.map((s) => s?.title) : [])])
+      .filter((title): title is string => typeof title === 'string' && title.trim() !== '');
+    const updating = pending.filter((c) => c.name === 'update_task').map((c) => String(c.args.task_id)).filter((id) => /^\d+$/.test(id));
+    const known = [...new Set([...ids, ...updating])].filter((id) => !cancelling.has(id));
+    if (known.length === 0) return titles;
+    try {
+      const tasks = await this.tasksService.getTasksByIds(user.id, known);
+      return [...titles, ...tasks.filter((task) => task.status !== 3).map((task) => task.title)];
+    } catch (e) {
+      const { message, stack } = errorParts(e);
+      this.logger.error(`取任务标题失败 user=${user.id}：${message}`, stack);
+      return titles;
+    }
+  }
+
+  private trackCardTasks(ids: Set<string>, toolName: string, args: Record<string, unknown>, result: string): void {
+    // 删掉的不再出卡，模型写的清单行也就不必因为它删掉
+    if (toolName === 'delete_task') ids.delete(String(args.task_id));
+    if (!CARD_TOOLS.has(toolName)) return;
+    const parsed = JSON.parse(result) as { id?: string; ids?: string[] };
+    for (const id of parsed.ids ?? [parsed.id]) if (id !== undefined) ids.add(String(id));
+  }
+
+  // 回合结束：追加任务卡片；一个字、一张卡都没有时给一句兜底，不存空回复
+  private async *finishTurn(
+    user: User,
+    ids: Set<string>,
+    language: Language,
+    hasVisible: boolean,
+    outputTokens: number,
+  ): AsyncGenerator<string> {
+    const cards = await this.taskCardsFrame(user, ids, language);
+    if (cards) yield cards;
+    else if (!hasVisible) yield `data: ${JSON.stringify({ type: 'text', content: emptyReplyText(language) })}\n\n`;
+    yield `data: ${JSON.stringify({ type: 'done', outputTokens })}\n\n`;
+  }
+
   private outputTokensOf(response: AIMessageChunk): number {
     return (response as any).usage_metadata?.output_tokens ?? (response as any).llmOutput?.tokenUsage?.completionTokens ?? 0;
   }
@@ -625,6 +695,12 @@ export class LlmService {
     let correctionUsed = false;
     // 这一轮联网搜索成功过：搜索不算「成功调用工具」，且声称办好的判断要收紧
     let webSearchSucceeded = false;
+    // 本回合成功新增、修改过的任务编号，回合结束时据此出卡片
+    const cardTaskIds = new Set<string>();
+    // 本回合有没有发出过看得见的文字
+    let sentText = false;
+    // 记住过习惯：回复里的「记好了」指的是习惯
+    let habitSaved = false;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const response = await llmWithTools.invoke(messages) as AIMessageChunk;
@@ -633,16 +709,19 @@ export class LlmService {
       const hasCalls = response.tool_calls && response.tool_calls.length > 0;
 
       // 如果有文本内容，直接推给前端（中间思考过程也显示）
-      const text = this.extractText(response.content);
+      // 模型照抄的系统记录在判断和下发之前就去掉
+      const { text, claimsChanges: fakeRecord } = stripSystemRecords(this.extractText(response.content));
 
       // 没动手却声称办好：这条回复不发给用户（也就不会存进聊天记录），先让模型真的去做；只纠正一次
       const claimsUndo = claimsUndoChange(text, language);
       const claimsOtherChangeNow = claimsOtherChange(text, language, webSearchSucceeded);
       const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
+      // 一次改动都没成功，却写了条数不为零的系统记录
+      const claimsByRecord = fakeRecord && successfulMutations === 0;
       const noToolWorked = successfulToolCalls === 0;
       const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
-      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
-      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup)) {
+      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(text) : text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord)) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做`);
@@ -655,13 +734,16 @@ export class LlmService {
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;
       }
-      if (text) {
-        yield `data: ${JSON.stringify({ type: 'text', content: text })}\n\n`;
+      // 清单行（卡片）只由服务端按工具结果写；上面的判断用的是改写之前的原文
+      const shown = rewriteModelText(text, await this.cardTitles(user, cardTaskIds, response.tool_calls ?? [], text));
+      if (shown && (shown === text || shown.trim())) {
+        sentText ||= shown.trim() !== '';
+        yield `data: ${JSON.stringify({ type: 'text', content: shown })}\n\n`;
       }
 
       // 没有 tool call，说明 LLM 已经完成，退出循环
       if (!hasCalls) {
-        yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
+        yield* this.finishTurn(user, cardTaskIds, language, sentText || pluginCards.length > 0, this.outputTokensOf(response));
         return;
       }
 
@@ -681,7 +763,9 @@ export class LlmService {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
               else {
                 successfulToolCalls++;
+                if (toolCall.name === 'update_user_habit') habitSaved = true;
                 if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
+                this.trackCardTasks(cardTaskIds, toolCall.name, toolCall.args, result);
               }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;
@@ -710,6 +794,6 @@ export class LlmService {
     }
 
     // Reached MAX_ROUNDS without a final non-tool response; emit done with 0 tokens
-    yield `data: ${JSON.stringify({ type: 'done', outputTokens: 0 })}\n\n`;
+    yield* this.finishTurn(user, cardTaskIds, language, sentText || pluginCards.length > 0, 0);
   }
 }
