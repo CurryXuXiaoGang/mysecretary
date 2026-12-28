@@ -390,11 +390,12 @@ export class LlmService {
       async () => {
         // 测试账户不写系统日历，不能让模型说「会自动同步」
         if (user.isTest) return JSON.stringify({ done: true, message: t('testAccount.syncCalendarNote', undefined, language) });
-        return JSON.stringify({ done: true, message: '客户端会在本次对话结束后自动同步到系统日历，无需手动操作' });
+        // 分不清这句话是在手机上还是网页上说的，两种都写上
+        return JSON.stringify({ done: true, message: '系统日历由手机 App 写，不用手动操作：在手机上说的，这次对话结束后就写；在网页上说的，手机 App 下次打开时写。网页自己不会写系统日历' });
       },
       {
         name: 'sync_calendar',
-        description: '同步任务到手机系统日历。每次对话结束后客户端会自动执行，用户要求立即同步时调用此工具告知已安排',
+        description: '用户问能不能同步到系统日历、或者要求立即同步时调用。系统日历由手机 App 自动写，这个工具只返回该怎么告诉用户',
         schema: z.object({}),
       },
     );

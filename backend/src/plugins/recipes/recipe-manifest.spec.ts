@@ -148,13 +148,13 @@ describe('buildRecipeManifest: 到点提醒', () => {
   it('Scenario 写明几点提醒："它会"最后一行；登记内容带上提醒，App 按它安排通知', () => {
     const manifest = buildRecipeManifest('u-weight01', { ...poolDailyPkg, remind: everyDay });
     expect(manifest.willDo).toHaveLength(3);
-    expect(manifest.willDo[2]).toEqual({ zh: '每天 21:00 提醒你："今天体重多少？"', en: 'Reminds you every day at 21:00: "今天体重多少？"' });
+    expect(manifest.willDo[2]).toEqual({ zh: '每天 21:00 手机提醒你："今天体重多少？"', en: 'Your phone reminds you every day at 21:00: "今天体重多少？"' });
     expect(manifest.reminder).toEqual(everyDay);
   });
 
   it('Scenario 工作日提醒两次', () => {
     expect(buildRecipeManifest('u-walk0001', remindOnly).willDo).toEqual([
-      { zh: '工作日 10:00、15:00 提醒你："起来走走"', en: 'Reminds you on weekdays at 10:00 and 15:00: "起来走走"' },
+      { zh: '工作日 10:00、15:00 手机提醒你："起来走走"', en: 'Your phone reminds you on weekdays at 10:00 and 15:00: "起来走走"' },
     ]);
   });
 

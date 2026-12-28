@@ -368,7 +368,8 @@ export const MESSAGES = {
   // 周一到周日，用逗号隔开
   'recipe.remind.weekdayNames': { zh: '周一,周二,周三,周四,周五,周六,周日', en: 'Mon,Tue,Wed,Thu,Fri,Sat,Sun' },
   'recipe.remind.schedule': { zh: '{days} {times}', en: '{days} at {times}' },
-  'recipe.remind.line': { zh: '{schedule} 提醒你："{text}"', en: 'Reminds you {schedule}: "{text}"' },
+  // 写明是手机：同一句在网页上也显示，网页不会响
+  'recipe.remind.line': { zh: '{schedule} 手机提醒你："{text}"', en: 'Your phone reminds you {schedule}: "{text}"' },
   'recipe.page.say': { zh: '你可以说{examples}', en: 'You can say {examples}' },
   'recipe.page.empty': { zh: '还没有记录', en: 'Nothing saved yet' },
   'recipe.page.emptyHint': {

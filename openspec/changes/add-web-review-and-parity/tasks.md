@@ -12,7 +12,7 @@
 
 ## 2. 后端
 
-- [ ] 2.1 `sync_calendar` 的返回和中英文提示词说明系统日历由手机 App 写；几点提醒的那一句写明是手机。验证：先改测试（含提示词的对照文件）；`src/chat`、`src/plugins` 全部测试和 `tsc --noEmit -p tsconfig.build.json` 通过；对照线框 17
+- [x] 2.1 `sync_calendar` 的返回和中英文提示词说明系统日历由手机 App 写；几点提醒的那一句写明是手机。验证：先改测试（含提示词的对照文件）；`src/chat`、`src/plugins` 全部测试和 `tsc --noEmit -p tsconfig.build.json` 通过；对照线框 17
 
 ## 3. 收尾
 

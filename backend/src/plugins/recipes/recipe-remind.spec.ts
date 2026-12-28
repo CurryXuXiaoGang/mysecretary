@@ -21,13 +21,13 @@ describe('scheduleText：哪几天几点', () => {
 
 describe('remindLine：详情页和插件页上的一行', () => {
   it('中英文', () => {
-    expect(remindLine(remind(['21:00'], EVERY_DAY), 'zh')).toBe('每天 21:00 提醒你："今天体重多少？"');
-    expect(remindLine(remind(['21:00'], EVERY_DAY, 'How much do you weigh today?'), 'en')).toBe('Reminds you every day at 21:00: "How much do you weigh today?"');
+    expect(remindLine(remind(['21:00'], EVERY_DAY), 'zh')).toBe('每天 21:00 手机提醒你："今天体重多少？"');
+    expect(remindLine(remind(['21:00'], EVERY_DAY, 'How much do you weigh today?'), 'en')).toBe('Your phone reminds you every day at 21:00: "How much do you weigh today?"');
   });
 
   it('几行的话连成一行，空行不算', () => {
     const text = '今天最满意的一件事？\n\n卡在哪了？\n明天先做什么？';
-    expect(remindLine(remind(['17:30'], WORKDAYS, text), 'zh')).toBe('工作日 17:30 提醒你："今天最满意的一件事？ 卡在哪了？ 明天先做什么？"');
+    expect(remindLine(remind(['17:30'], WORKDAYS, text), 'zh')).toBe('工作日 17:30 手机提醒你："今天最满意的一件事？ 卡在哪了？ 明天先做什么？"');
   });
 });
 
