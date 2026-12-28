@@ -155,6 +155,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginFailed => '登录失败，请重试';
 
   @override
+  String get loginMfaCode => '两步验证码';
+
+  @override
+  String get loginMfaHint => '请输入验证器里的 6 位验证码';
+
+  @override
+  String loginRetryInSeconds(int seconds) {
+    return '（约 $seconds 秒后可重试）';
+  }
+
+  @override
+  String loginRetryInMinutes(int minutes) {
+    return '（约 $minutes 分钟后可重试）';
+  }
+
+  @override
+  String loginRetryInHours(int hours) {
+    return '（约 $hours 小时后可重试）';
+  }
+
+  @override
+  String loginRetryInHoursMinutes(int hours, int minutes) {
+    return '（约 $hours 小时 $minutes 分钟后可重试）';
+  }
+
+  @override
   String get loginGoRegister => '注册新账号';
 
   @override

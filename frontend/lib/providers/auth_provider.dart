@@ -14,7 +14,11 @@ class AuthState {
   final bool isLoading;
   final String? error;
 
-  const AuthState({this.user, this.isLoading = false, this.error});
+  // 只在登录失败时有值
+  final bool mfaRequired;
+  final int? retryAfterSeconds;
+
+  const AuthState({this.user, this.isLoading = false, this.error, this.mfaRequired = false, this.retryAfterSeconds});
 
   AuthState copyWith({AppUser? user, bool? isLoading, String? error}) =>
       AuthState(
@@ -65,8 +69,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   // 登录 / 注册成功返回 true；失败返回 false 并把原因放进 state.error。
   // 令牌由登录服务给，资料再向秘书取；取资料失败时令牌保留，重开 App 可以进来
-  Future<bool> login(String email, String password) =>
-      _authenticate(() => _api.login(email, password));
+  Future<bool> login(String email, String password, {String? code}) =>
+      _authenticate(() => _api.login(email, password, code: code));
 
   Future<bool> register(String email, String code, String password, String nickname, String termsVersion) =>
       _authenticate(() => _api.register(email, code, password, nickname, termsVersion));
@@ -85,7 +89,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _syncTimezoneIfNeeded(user);
       return true;
     } catch (e) {
-      state = AuthState(error: errorMessageOf(e, fallback: currentL10n().loginFailed));
+      state = AuthState(
+        error: errorMessageOf(e, fallback: currentL10n().loginFailed),
+        mfaRequired: isMfaRequired(e),
+        retryAfterSeconds: retryAfterSecondsOf(e),
+      );
       return false;
     }
   }

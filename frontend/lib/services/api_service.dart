@@ -226,8 +226,9 @@ class ApiService implements BillingApi {
     return resp.data as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> login(String email, String password) async {
-    final resp = await _login.post('/auth/login', data: {'email': email, 'password': password});
+  // code 是两步验证码，只在服务端要过之后带
+  Future<Map<String, dynamic>> login(String email, String password, {String? code}) async {
+    final resp = await _login.post('/auth/login', data: {'email': email, 'password': password, if (code != null) 'code': code});
     return resp.data as Map<String, dynamic>;
   }
 
