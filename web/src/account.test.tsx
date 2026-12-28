@@ -128,12 +128,12 @@ describe('关于页', () => {
     await open('/settings');
     await click(link('关于我们'));
     expect(path()).toBe('/about');
-    for (const text of ['私人秘书', '自然语言', 'AI 拆解']) expect(screen.getByText(text)).toBeTruthy();
+    for (const text of ['私人秘书', '自然语言', 'AI 拆解', '语音交互']) expect(screen.getByText(text)).toBeTruthy();
     expect(link('support@curryxu.com').getAttribute('href')).toBe('mailto:support@curryxu.com');
     await click(button('复制'));
     expect(writeText).toHaveBeenLastCalledWith('support@curryxu.com');
     expect(screen.getByText('已复制')).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/日历同步|语音|系统日历/);
+    expect(document.body.textContent).not.toMatch(/日历同步|系统日历/);
     await click(button('返回'));
     expect(path()).toBe('/settings');
   });

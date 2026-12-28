@@ -13,7 +13,7 @@ import { fakeSpeaker, fakeVoice, io, noVoice, settle, socket, speaker } from './
 
 // 聊天框里说话、聊天上方的朗读。麦克风、连接和朗读都是假的
 const json = (body: unknown) => new Response(JSON.stringify(body));
-const task = { id: '5', level: 4, title: '牙医', description: '洗牙', periodStart: '2026-12-24', periodEnd: '2026-12-24', startTime: '15:00:00', endTime: null, status: 1, ancestors: [] };
+const task = { id: '5', level: 4, title: '牙医', description: '先听一遍 https://example.com/a，再跟读', periodStart: '2026-12-24', periodEnd: '2026-12-24', startTime: '15:00:00', endTime: null, status: 1, ancestors: [] };
 const fetchMock = vi.fn();
 let balance: number, wide: boolean, touch: boolean, account = 0, go: NavigateFunction;
 let answer: (reply?: string) => Promise<void>; // 秘书回了什么；不给就是出错
@@ -337,4 +337,11 @@ describe('朗读回复', () => {
     await show();
     expect(query('朗读')).toBeNull();
   });
+});
+
+it('Scenario 方案任务的参考链接：只有 https:// 开头的能点，到中文标点为止，在新标签页打开；别的原样', async () => {
+  await show('/task/5');
+  const link = screen.getByRole('link', { name: 'https://example.com/a' });
+  expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['https://example.com/a', '_blank', 'noopener noreferrer']);
+  expect(link.closest('p')!.textContent).toBe('先听一遍 https://example.com/a，再跟读');
 });

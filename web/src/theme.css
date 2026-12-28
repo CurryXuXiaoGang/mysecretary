@@ -68,7 +68,7 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .inlinechat:not(.open)>.composer{padding-top:0;border-top:0}.handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
 .page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
 .detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
-.notes{white-space:pre-wrap}
+.notes{white-space:pre-wrap}.notes a{text-decoration:underline;overflow-wrap:anywhere}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
 .struck{text-decoration:line-through;color:var(--weak)}
 /* 头像、设置页和对话框 */

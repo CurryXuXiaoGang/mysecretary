@@ -76,6 +76,7 @@ const zh = {
   reviewEmptyHint: '过了原定日子的任务，或者打了勾的任务，才会算进来',
   voiceStatusProcessing: '正在整理…', voiceErrorBusy: '语音服务繁忙，请稍后再试或改用键盘输入', voiceErrorNoSound: '没听到声音，请再说一次',
   voiceErrorUnavailable: '语音识别暂时不可用，请改用键盘输入', voiceErrorEmpty: '没听清，请再说一次', voiceErrorLimit: '已达到 60 秒上限',
+  aboutFeatureVoice: '语音交互', aboutFeatureVoiceHint: '语音输入与播报',
   ...builderZh,
   // 只有网页才有的说明
   voiceStart: '语音输入', voiceFinish: '说完了', voiceAsking: '正在打开麦克风…', voiceRecording: '正在录音 {seconds} 秒',
@@ -179,6 +180,7 @@ const en: Record<Key, string> = {
   voiceStatusProcessing: 'Processing…', voiceErrorBusy: 'Voice service is busy. Try again later or use the keyboard.',
   voiceErrorNoSound: 'Nothing heard. Please try again.', voiceErrorUnavailable: 'Voice recognition is temporarily unavailable. Use the keyboard instead.',
   voiceErrorEmpty: "Couldn't catch that. Please try again.", voiceErrorLimit: '60-second limit reached',
+  aboutFeatureVoice: 'Voice', aboutFeatureVoiceHint: 'Voice input and replies',
   ...builderEn,
   voiceStart: 'Voice input', voiceFinish: 'Finish speaking', voiceAsking: 'Turning on the microphone…', voiceRecording: 'Recording {seconds}s',
   voiceNotAllowed: 'Microphone access is required for voice input. Please allow it in your browser.', voiceNoMic: 'No microphone found. Connect one and try again.',
