@@ -46,6 +46,20 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=L
 3. 构建：`flutter build apk --release`。
 4. 支付宝开放平台里登记的是这把密钥库的签名 MD5，**换密钥库就要重新登记**，否则正式包拉不起支付。密钥库要妥善备份，丢了就没法给已安装的用户更新。
 
+### 保存符号（换算原生崩溃地址）
+
+CI 发布的 APK 的符号没有被保存，所以它的原生地址帧目前换算不了（Java 帧、Dart 帧不受影响，系统库帧带函数名；`libflutter.so` 例外，见 [`deploy/README.md`](../deploy/README.md)「客户端原生崩溃的地址换算」）。要能换算，用本机构建装机，构建后立刻存符号：
+
+```bash
+# Android：versionCode 按 CI 的算法给，否则装不上去覆盖 CI 的包
+flutter build apk --release --build-number="$(../deploy/ci/android-version.sh pubspec.yaml | sed -n 's/^version_code=//p')"
+../deploy/save-symbols.sh
+# iOS：Xcode 直装或 flutter build ios --release 之后
+../deploy/save-symbols.sh
+```
+
+存在本机 `~/.mysecretary-symbols/`，不要提交进仓库。换算用 `deploy/symbolicate.sh`。
+
 ### CI 自动打包
 
 合并到 main 且改动了前端相关路径时，`.github/workflows/release-android.yml` 会自动构建并发布 APK，不需要在本机打包上传（触发条件和回滚见 [`deploy/README.md`](../deploy/README.md)「日常发版」）。

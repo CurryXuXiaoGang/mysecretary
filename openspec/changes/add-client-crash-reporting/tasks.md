@@ -18,7 +18,7 @@
 - [x] 3.4 iOS：订阅 MetricKit 诊断，取出错线程的帧；单元测试用样例 JSON；模拟器上放一份样例诊断文件，启动后经通道取到、解析正确、文件已删
 - [ ] 3.4.1 需主人在手机上验收（iPhone）：发布版触发一次原生崩溃（或用 Xcode 的模拟投递），重新打开后收到一条，出错处在第一帧、偏移能换算出函数名；诊断可能在启动后才送到，那就要再打开一次才上报
 - [ ] 3.5 构建发布版 APK，连本机后端触发一个测试错误，确认帧里有函数名、文件和行号（不满足就回到 design D5 补符号化方案）（2026-12-29：`flutter build apk --release --no-pub` 能构建出未签名的包；本机没有连接设备，也没有模拟器系统镜像，未实跑）
-- [ ] 3.6 `deploy/symbolicate.sh`、iOS 存 dSYM 的脚本、发版流水线保存 Android 符号；拿 3.3、3.4 的真实帧换算出函数名（下一个 PR）
+- [ ] 3.6 `deploy/symbolicate.sh`、iOS 存 dSYM 的脚本、发版流水线保存 Android 符号；拿 3.3、3.4 的真实帧换算出函数名（下一个 PR）。（2026-12-29：`deploy/save-symbols.sh`、`deploy/symbolicate.sh` 已完成，用本机构建产物核对过 Android 和 iOS 地址。发版流水线保存 Android 符号一项待主人决定；真机帧换算由主人验收）
 - [x] 3.7 `flutter test`、`dart analyze` 通过
 
 ## 4. 网页版

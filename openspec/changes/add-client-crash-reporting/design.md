@@ -81,7 +81,7 @@ App 的 Dart 堆栈不用处理：没开混淆的发布版应当自带函数名�
 - R8 在 Flutter 发布构建里默认开启，Java 名字会被改掉，函数会被内联，行号会变成指令位置。在 `proguard-rules.pro` 加 `-dontobfuscate`、`-dontoptimize` 并保留行号（仓库公开，混淆没有保密价值），用不到的代码照样删；代价是 APK 从 63.5MB 变成 64.0MB。放弃：保存 mapping 再事后还原。
 - iOS 用 `MXMetricManager`（iOS 14 起；iOS 15 起诊断报告下次启动即送达）。它在 iOS 27.3 SDK 标了废弃，替代品只支持 iOS 27 起；本工程最低 iOS 15，先用旧接口，接受编译告警。
 - 原生帧统一写成 `at 函数或+偏移 (二进制:0:0)`，让分诊照常认；二进制 UUID / build id 放在消息次行。没有函数名时指纹随版本变化，一个版本开一个 Issue，接受。
-- 换算：`deploy/symbolicate.sh` 在本机读 Issue 里的帧，iOS 用 `atos` 加 dSYM，Android 用 `llvm-symbolizer` 加符号库。iOS 构建后把 dSYM 按 UUID 存到本机固定目录；Android 发版流水线把未剥离的库存成 release 附件。Flutter 引擎库的符号能否按版本取到，任务 3.6 实测。
+- 换算：`deploy/symbolicate.sh` 在本机读 Issue 里的帧，iOS 用 `atos` 加 dSYM，Android 用 `llvm-symbolizer` 加符号库。本机构建后用 `deploy/save-symbols.sh` 把 iOS 的 dSYM（按 UUID）和 Android 未剥离的库（按 build id，取自 `merged_native_libs`）存到本机固定目录。CI 发版的 Android 符号目前没有保存，所以 CI 包里 `libapp.so` 等本次编译出的库换算不了；保存方式待主人决定。实测 `libflutter.so` 在 CI 包和本机同版本构建里 build id 相同，本机存过就能换算。
 
 ### D7 限流和去噪
 
