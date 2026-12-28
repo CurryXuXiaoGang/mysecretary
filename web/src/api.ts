@@ -1,7 +1,8 @@
 import { getLang, t } from './i18n';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string, public retryAfter?: number) {
+  // issues：自建插件哪几处不合格，一处一条
+  constructor(public status: number, message: string, public code?: string, public retryAfter?: number, public issues?: { path: string; reason: string }[]) {
     super(message);
   }
 }
@@ -114,6 +115,6 @@ async function toError(res: Response): Promise<ApiError> {
   else if (typeof data.message === 'string') {
     message = data.message.includes('ThrottlerException') ? t('errorThrottled') : data.message;
   }
-  return new ApiError(res.status, message, data.code, data.retryAfterSeconds);
+  return new ApiError(res.status, message, data.code, data.retryAfterSeconds, Array.isArray(data.issues) ? data.issues : undefined);
 }
 
