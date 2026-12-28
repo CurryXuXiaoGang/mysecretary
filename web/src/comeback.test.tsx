@@ -25,7 +25,11 @@ const said = (content: string, role: 1 | 2 = 1) => messages.push({ id: `s${messa
 const at = (...x: [number, number, number, number, number?, number?]) => vi.setSystemTime(new Date(x[0], x[1] - 1, x[2], x[3], x[4] ?? 0, x[5] ?? 0));
 const pass = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r)); });
-const fire = async (target: Window | Document, type: string) => { await act(async () => { target.dispatchEvent(new Event(type)); }); await settle(); };
+const fire = async (target: Window | Document, type: string, more = {}) => { await act(async () => { target.dispatchEvent(Object.assign(new Event(type), more)); }); await settle(); };
+const see = (state: string) => { // 切走、切回标签页
+  Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+  return fire(document, 'visibilitychange');
+};
 const touch = () => fire(window, 'pointermove');
 // 去拿手机，过一会儿回来动一下鼠标
 const comeBack = async () => { pass(15); await touch(); };
@@ -40,6 +44,7 @@ const picked = () => document.querySelector('.grid [aria-pressed=true]')?.firstC
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   at(2026, 12, 24, 8);
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
   localStorage.clear();
   setLang('zh', false);
   me = {
@@ -129,16 +134,47 @@ describe('换回来就是最新的', () => {
     // 切走再切回标签页：先收到哪个通知都只取一次
     for (const order of [['blur', 'hidden', 'visible', 'focus'], ['hidden', 'blur', 'focus', 'visible']]) {
       const before = calls('/tasks?date=');
-      for (const x of order) {
-        if (x === 'hidden' || x === 'visible') Object.defineProperty(document, 'visibilityState', { value: x, configurable: true });
-        await fire(x === 'hidden' || x === 'visible' ? document : window, x === 'hidden' || x === 'visible' ? 'visibilitychange' : x);
-      }
+      for (const x of order) await (x === 'hidden' || x === 'visible' ? see(x) : fire(window, x));
       expect(calls('/tasks?date='), order.join()).toBe(before + 1);
     }
     const last = calls('/tasks?date=');
     // 在页面里从一个框点到另一个框不算
     await act(async () => { input().focus(); input().blur(); input().focus(); });
     expect(calls('/tasks?date=')).toBe(last);
+  });
+
+  it('手指还按着不取，松开才取：不然列表可能赶在点击之前挪动；滑动页面也算碰过', async () => {
+    await show();
+    for (const x of ['pointerup', 'pointercancel']) { // 手指滑动页面时，松开发的是 pointercancel
+      const n = calls('/tasks?date=');
+      pass(15);
+      await fire(window, 'pointermove', { buttons: 1 });
+      expect(calls('/tasks?date=')).toBe(n);
+      await fire(window, x);
+      expect(calls('/tasks?date='), x).toBe(n + 1);
+    }
+  });
+
+  it('在后台打开的标签页：第一次切过来也算回来', async () => {
+    await see('hidden');
+    await show();
+    const n = calls('/tasks?date=');
+    await see('visible');
+    expect(calls('/tasks?date=')).toBe(n + 1);
+  });
+
+  it('切走以后页面自己换了地址，又在别处换了账号：切回来就是新账号的', async () => {
+    await show('/task/1');
+    let open!: () => void;
+    gate = new Promise((r) => { open = r; });
+    await click(button('删除'));
+    await see('hidden');
+    await act(async () => open()); // 切走以后才删完，自己回主页
+    await settle();
+    expect(text()).toContain('早就说过的话');
+    me = { ...me, id: 'other', nickname: '阿红' };
+    await see('visible');
+    expect(text()).toContain('阿红');
   });
 
   it('Scenario 开着过夜：选中今天，照常问候、出每日卡片；当天只出一次', async () => {
@@ -170,6 +206,18 @@ describe('换回来就是最新的', () => {
     at(2027, 1, 2, 9);
     await touch();
     expect(picked()).toBe('5');
+  });
+
+  it('前一晚点了「明天」：到了那天它就是今天，再过一夜也跟着走', async () => {
+    at(2026, 12, 24, 20);
+    await show();
+    await click(button('25'));
+    at(2026, 12, 25, 9);
+    await touch();
+    expect(picked()).toBe('25');
+    at(2026, 12, 26, 9);
+    await touch();
+    expect(picked()).toBe('26');
   });
 
   it('正翻着别的月份：过了零点也不把月历翻走', async () => {
@@ -212,6 +260,18 @@ describe('换回来就是最新的', () => {
     pass(1);
     await touch();
     expect(text()).toContain('网好了');
+  });
+
+  it('没网时回来，接着点进别的页面：网好了，过 5 秒照样自己恢复', async () => {
+    await show();
+    offline = true;
+    await comeBack();
+    await click(screen.getByRole('link', { name: /部门周会/ }));
+    expect(text()).toContain(t('errorNetwork'));
+    offline = false;
+    for (let i = 0; i < 5; i++) { pass(1); await touch(); }
+    expect(text()).not.toContain(t('errorNetwork'));
+    expect(calls('/api/tasks/1')).toBe(2);
   });
 
   it('上一句没发出去：原因还留着；它的回答后来有了，原因就没了', async () => {

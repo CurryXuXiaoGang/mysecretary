@@ -8,7 +8,7 @@ const RETRY = 5_000;
 export function watchComeback(run: () => Promise<boolean>): () => void {
   let due = Date.now() + AWAY; // 到了这个时候再动，就算回来
   let failed = false;
-  let away = false; // 切走了标签页，或者换到了别的程序
+  let away = document.visibilityState !== 'visible'; // 切走了标签页，或者换到了别的程序
   const back = async () => {
     due = Date.now() + AWAY;
     failed = away = false;
@@ -16,16 +16,18 @@ export function watchComeback(run: () => Promise<boolean>): () => void {
     failed = true;
     due = Date.now() + RETRY;
   };
-  const touch = () => {
-    if (Date.now() >= due) void back();
-    else if (!failed) due = Date.now() + AWAY;
+  // 还按着就等松开再取：结果可能赶在点击之前回来，列表一挪就点到别的
+  const touch = (e: Event) => {
+    if (Date.now() < due) {
+      if (!failed) due = Date.now() + AWAY;
+    } else if (!(e as PointerEvent).buttons) void back();
   };
   const leave = () => { away = true; };
   // 切回标签页时两种通知都会来，先后不定，只算一次
   const arrive = () => { if (away && document.visibilityState === 'visible') void back(); };
   const visibility = () => (document.visibilityState === 'visible' ? arrive() : leave());
-  // 触屏用松开，不用按下：按下就取的话，结果可能赶在点击之前回来，列表一挪就点到别的
-  const touches = ['pointermove', 'pointerup', 'keydown', 'wheel'];
+  // 手指滑动页面时，松开发的是 pointercancel
+  const touches = ['pointermove', 'pointerup', 'pointercancel', 'keydown', 'wheel'];
   touches.forEach((x) => window.addEventListener(x, touch, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', visibility);
   window.addEventListener('blur', leave);

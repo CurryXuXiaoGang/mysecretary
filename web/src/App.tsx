@@ -120,7 +120,10 @@ export function App() {
     if (same) setComebacks((n) => n + 1);
     return same;
   }, [refreshUser]);
-  useEffect(() => watchComeback(comeBack), [comeBack]);
+  // 只装一次：换了页面，也记得刚才没取到、标签页切走了
+  const onBack = useRef(comeBack);
+  useEffect(() => { onBack.current = comeBack; });
+  useEffect(() => watchComeback(() => onBack.current()), []);
   // 测试数据清空了：账户没变，资料和界面重新加载
   const reloadData = useCallback(async (flash?: string) => {
     await refreshUser();

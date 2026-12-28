@@ -36,7 +36,10 @@ export function Home({ user }: { user: User }) {
   const latest = useRef(user);
   useEffect(() => { latest.current = user; });
   useEffect(() => { void open(latest.current); }, [open, user.id]);
-  useComeback(() => refresh(user));
+  useComeback(() => {
+    refresh(user);
+    setView((v) => (v.date === todayKey() ? { ...v, date: undefined } : v)); // 前一晚点的「明天」，今天起就是「今天」
+  });
 
   return (
     <div className="app">
