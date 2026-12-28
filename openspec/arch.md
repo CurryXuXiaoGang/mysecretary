@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
   App["Flutter App<br/>(Android / iOS)"] -- "HTTPS + SSE / WebSocket" --> ALB["AWS ALB"]
-  Browser["浏览器<br/>(web/ 网页版)"] -- "HTTPS + SSE" --> ALB
+  Browser["浏览器<br/>(web/ 网页版)"] -- "HTTPS + SSE / WebSocket" --> ALB
   ALB --> API["NestJS 后端<br/>ECS Fargate"]
   API --> DB[("PostgreSQL<br/>RDS")]
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
@@ -104,7 +104,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 共用基础设施归 curryxu 仓库；秘书自己的资源在单独的 `mysecretary-site` 栈，只读共用栈的输出 | `deploy/cfn/site.yaml`；curryxu 仓库 `infra/` | 删掉或改动秘书时不影响同一负载均衡和数据库上的别的站（curryxu 仓库 `refactor-shared-infra-ownership`，主人 2026-12-26 决定「全部分干净」） |
 | 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
 | 账号归独立的登录服务（curryxu 仓库），秘书的 `users` 只是资料表，编号取自访问令牌；协议文案和同意记录也在登录服务 | 变更 `split-login-service` | 「秘书只校验、不签发；秘书库里没有任何凭证和邮箱」（`changes/split-login-service/design.md`） |
-| 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入 | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
+| 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入；网页的语音握手加不了请求头，用地址参数 `?test=1` | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
 | 「数据只留一天」做成整号清空，不做逐行过期 | `test-account/test-account.service.ts` 的 `reset`；`user/test-account-reset` | 「逐行按时间删，会让月、周计划比日任务先消失（它们更早创建），留下残缺的数据。」（`changes/archive/2026-12-23-add-test-account/design.md` D4） |
 | 清空时保留测试账户的飞书连接和笔记表位置 | 清空的表清单是 `PERSONAL_TABLES` 减去 `plugin_connections` 和 `plugin_feishu_notes_targets`；`user/test-account-reset` | 「每天要重新走一遍飞书授权，重连后因为表位置没了又会在作者的飞书里新建一张笔记表，旧表留在原地，每天多一张孤儿表。」（`changes/archive/2026-12-23-add-test-account/design.md` D5） |
 | 网页发起的第三方授权靠一次性 `state` 的 `w.` 前缀认出来，回调 302 回站内的相对路径（插件编号取自数据库）；不为此加数据库列 | `plugins/plugin-connection.service.ts` 的 `WEB_STATE_PREFIX`、`plugins/plugin-oauth.controller.ts`；`plugin/account-link` | 「放弃给 `plugin_oauth_states` 加一列：要迁移，而且这一行用一次就删，链接失效或重复打开时查不到行，不知道该回哪里。」（变更 `add-web-app-plugins` 的 design D1） |

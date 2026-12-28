@@ -56,7 +56,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
       <div className="composer">
         {canRecord() && (
           <button type="button" ref={micButton} className={phase ? 'mic on' : 'mic'} aria-label={mic} title={mic} disabled={phase === 'finishing' || (noCredits && !phase)}
-            onMouseDown={keepFocus} onKeyDown={(e) => { if (e.repeat) e.preventDefault(); /* 按住回车不放，只算一下 */ }} onClick={() => {
+            onMouseDown={keepFocus} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); /* 按住回车不放，只算一下 */ }} onClick={() => {
               if (toggle() && !touchOnly()) box.current!.focus(); // 说完了，用键盘的接着改，或者直接按回车发
             }}>
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -72,7 +72,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
               const enter = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
               if (!shouldSend(enter) || touchOnly()) return;
               e.preventDefault();
-              submit();
+              if (!e.repeat) submit(); // 用回车点了「说完了」手还没松：光标已经在这里，别把刚说的发出去
             }} />
         </div>
         <button className="primary" disabled={streaming || noCredits || phase !== null} onMouseDown={keepFocus} onClick={submit}>{t('send')}</button>

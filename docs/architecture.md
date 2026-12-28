@@ -289,6 +289,6 @@ flowchart LR
 
 ## 8. 测试账户（作者自用）
 
-测试账户是 `users` 表里编号 0、`is_test` 为真的一行，只存在于秘书。名单（配置项 `test_account.owner_user_ids`）里的人经 `POST /test-account/switch` 准备好它，之后用自己的令牌加请求头 `X-Test-Account: 1` 进入，服务端每次核对名单。客户端只在本机记一个测试模式的记号，切回时去掉记号即可。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。
+测试账户是 `users` 表里编号 0、`is_test` 为真的一行，只存在于秘书。名单（配置项 `test_account.owner_user_ids`）里的人经 `POST /test-account/switch` 准备好它，之后用自己的令牌加请求头 `X-Test-Account: 1` 进入（网页的语音握手加不了请求头，用地址参数 `?test=1`），服务端每次核对名单。客户端只在本机记一个测试模式的记号，切回时去掉记号即可。测试模式下客户端不写系统日历、不排本地通知（内存里的开关 `TestMode`），每个页面顶部有常驻横条。
 
 数据每天 04:00 整号清空，也可以在测试账户的聊天里说「清理数据」（`reset_test_account` 工具）或在「我的」页点「清空测试数据」。清空复用注销用的个人数据表清单，保留飞书连接和笔记表位置，点数恢复到新用户的初始值。夜间排期不处理测试账户。设计见 `openspec/changes/archive/2026-12-23-add-test-account/design.md`，规格见 `openspec/specs/auth/test-account`、`user/test-account-reset`、`user/test-account-mode`、`plugin/test-account`。

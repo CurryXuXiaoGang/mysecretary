@@ -41,6 +41,35 @@ it('还在问能不能用麦克风就停了：之后点了「允许」也马上�
   expect(io.mics.map((m) => m.on)).toEqual([false]);
 });
 
+it('拿到麦克风时声音停住了（iPhone 弹过权限框）：再启动一次；没停的不用', async () => {
+  for (const state of ['suspended', 'running']) {
+    io.state = state;
+    const mic = record(() => {});
+    io.allow();
+    await settle();
+    mic.stop();
+  }
+  expect(io.contexts.map((c) => c.resumed)).toEqual([2, 1]);
+});
+
+it('录的时候不让手机自动锁屏，停了就放开', async () => {
+  const locks: { on: boolean }[] = [];
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async () => {
+    const lock = { on: true, release: async () => { lock.on = false; } };
+    locks.push(lock);
+    return lock;
+  } } });
+  const mic = record(() => {});
+  io.allow();
+  await settle();
+  expect(locks.map((l) => l.on)).toEqual([true]);
+  mic.stop();
+  record(() => {}).stop(); // 还没给就停了的，给了也马上放开
+  await settle();
+  expect(locks.map((l) => l.on)).toEqual([false, false]);
+  Reflect.deleteProperty(navigator, 'wakeLock');
+});
+
 it('不让用、没有麦克风：started 失败，带着浏览器给的原因', async () => {
   const mic = record(() => {});
   io.deny('NotAllowedError');
@@ -55,7 +84,7 @@ it('浏览器不能录音时说不能', () => {
 
 it('声音转成 16 kHz 的 16 位整数：最大最小不溢出，超出的截住，坏的当成没声音，没有输入时什么都不给', () => {
   record(() => {}).stop();
-  expect(io.contexts).toEqual([{ rate: 16000, closed: true }]); // 不写采样率的话，48 kHz 的会被当成 16 kHz 去识别
+  expect(io.contexts).toMatchObject([{ rate: 16000, closed: true }]); // 不写采样率的话，48 kHz 的会被当成 16 kHz 去识别
   type Processor = { port: { postMessage: (b: ArrayBuffer) => void }; process: (inputs: Float32Array[][]) => boolean };
   let Pcm!: new () => Processor;
   const Base = class { port = { postMessage: (b: ArrayBuffer) => { got.push([...new Int16Array(b)]); } }; };

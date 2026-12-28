@@ -30,16 +30,18 @@ export const canRecord = () => !!navigator.mediaDevices?.getUserMedia && typeof 
 // opened 是麦克风打开了、声音脚本可能还没下完；lost 是录到一半麦克风断开（拔掉、蓝牙断了）。
 // stop 什么时候都能调；还在问能不能用麦克风时就停的，之后点了「允许」也马上关掉
 export function record(emit: (chunk: Chunk) => void, opened = () => {}, lost = () => {}) {
-  let on = true, context: AudioContext | undefined, stream: MediaStream | undefined;
+  let on = true, context: AudioContext | undefined, stream: MediaStream | undefined, awake: WakeLockSentinel | undefined;
   const chunks = chunker(emit);
   const release = () => stream?.getTracks().forEach((track) => track.stop());
   const start = async () => {
     context = new AudioContext({ sampleRate: RATE }); // 麦克风多半是 48 kHz，浏览器自己换算
-    context.resume().catch(() => {}); // Safari 里没拿到麦克风时会失败，录不了的原因另外说
+    const run = () => { context!.resume().catch(() => {}); }; // Safari 里没拿到麦克风时会失败，录不了的原因另外说
+    run();
     const asked = navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
       stream = s;
       if (!on) release();
       else {
+        if (context!.state !== 'running') run(); // iPhone 弹权限框时可能把声音停住了
         s.getAudioTracks()[0].onended = () => { if (on) lost(); }; // 自己关的不会有这个通知
         opened();
       }
@@ -51,13 +53,17 @@ export function record(emit: (chunk: Chunk) => void, opened = () => {}, lost = (
     node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => { if (on) chunks.add(e.data); };
     context.createMediaStreamSource(source).connect(node);
   };
+  const started = start();
+  // 手机没人碰，30 秒就自动锁屏，录音跟着断。不支持的、不给的就算了。排在后面：点击的机会先给声音用
+  navigator.wakeLock?.request('screen').then((lock) => { if (on) awake = lock; else void lock.release(); }, () => {});
   return {
-    started: start(),
+    started,
     stop() {
       if (!on) return;
       on = false;
       chunks.rest();
       release();
+      void awake?.release();
       void context?.close().catch(() => {});
     },
   };

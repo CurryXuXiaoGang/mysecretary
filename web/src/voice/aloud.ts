@@ -20,21 +20,21 @@ export function hush(on: boolean) {
 // 苹果电脑上一种语言有一二十个声音，排在前面的是搞怪的（Eddy、Albert），平时用的是这两个
 const USUAL = /^(ting-?ting|婷婷|samantha)/i;
 async function voice(): Promise<SpeechSynthesisVoice | undefined> {
-  if (!speechSynthesis.getVoices().length) { // 有的浏览器刚打开时列表是空的，过一会儿才有
+  if (!speechSynthesis.getVoices().length) { // 刚打开的浏览器里是空的，过一会儿才有：Chrome 要一秒多
     await new Promise<void>((resolve) => {
       const done = () => {
         speechSynthesis.removeEventListener('voiceschanged', done);
         clearTimeout(timer);
         resolve();
       };
-      const timer = setTimeout(done, 1000);
+      const timer = setTimeout(done, 5000);
       speechSynthesis.addEventListener('voiceschanged', done);
     });
   }
   const lang = getLang(), locale = lang === 'zh' ? 'zh-CN' : 'en-US';
   const score = (v: SpeechSynthesisVoice) => (v.default ? 4 : 0) + (USUAL.test(v.name) ? 2 : 0) + (v.lang.replace('_', '-') === locale ? 1 : 0);
-  // 粤语也标成 zh（zh-HK）：读普通话听不懂，不算
-  return speechSynthesis.getVoices().filter((v) => v.localService && v.lang.slice(0, 2).toLowerCase() === lang && !/hk/i.test(v.lang)).sort((a, b) => score(b) - score(a))[0];
+  // 粤语也标成中文（zh-HK）：读普通话听不懂，不算
+  return speechSynthesis.getVoices().filter((v) => v.localService && v.lang.slice(0, 2).toLowerCase() === lang && !/^zh.*hk/i.test(v.lang)).sort((a, b) => score(b) - score(a))[0];
 }
 
 // iPhone 上第一次出声要在点击里：打开开关、点「发送」时先空读一下，回复到了才读得出来

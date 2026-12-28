@@ -52,18 +52,19 @@ it('Scenario 只有联网的声音、没有这种语言的声音：打不开，�
     expect([await turnOn(), isOn()]).toEqual([false, false]);
   }
 });
-it('声音列表过一会儿才有：等它；一直没有，一秒后算没有', async () => {
+it('声音列表过一会儿才有（新开的 Chrome 第一次要一秒多）：等它；一直没有，五秒后算没有', async () => {
   vi.useFakeTimers();
   const { voices } = speaker;
   speaker.voices = [];
   let result = turnOn();
+  await vi.advanceTimersByTimeAsync(1700);
   speaker.voices = voices;
   speaker.loaded();
   expect(await result).toBe(true);
   turnOff();
   speaker.voices = [];
   result = turnOn();
-  await vi.advanceTimersByTimeAsync(1100);
+  await vi.advanceTimersByTimeAsync(5100);
   expect(await result).toBe(false);
   expect(speaker.listeners).toBe(0); // 等过了就不再听
 });
@@ -93,6 +94,7 @@ it('先用浏览器默认的；没有就用这种语言平时用的那个，不�
   speaker.voices = [{ name: 'Sinji', lang: 'zh-HK', localService: true }, { name: 'Sinji2', lang: 'yue-HK', localService: true }];
   setLang('zh', false);
   expect(await turnOn()).toBe(false); // 只有粤语的，读普通话听不懂
+  expect(await used([{ name: 'Hong Kong English', lang: 'en-HK', localService: true }], 'en')).toBe('Hong Kong English'); // 香港的英文照样能用
 });
 it('点「发送」时先空读一下（iPhone 要在点击里出过声）；没打开就不用', async () => {
   warmUp();

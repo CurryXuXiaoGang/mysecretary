@@ -5,7 +5,8 @@ import { vi } from 'vitest';
 export const io = {
   sockets: [] as FakeSocket[],
   mics: [] as { stop: () => void; on: boolean; unplug: () => void }[],
-  contexts: [] as { rate?: number; closed: boolean }[],
+  contexts: [] as { rate?: number; closed: boolean; resumed: number }[],
+  state: 'running', // 拿到麦克风时声音在不在跑
   script: (): Promise<unknown> => Promise.resolve(), // 声音脚本下载得怎么样
   convert: () => {}, // 旧版 Firefox 换算不了时，在这里抛错
   allow: () => {}, // 用户点了「允许」
@@ -36,13 +37,14 @@ export class FakeSocket {
 export const socket = () => io.sockets[io.sockets.length - 1];
 
 export function fakeVoice() {
-  Object.assign(io, { sockets: [], mics: [], contexts: [], asked: 0, script: () => Promise.resolve(), convert: () => {} });
+  Object.assign(io, { sockets: [], mics: [], contexts: [], state: 'running', asked: 0, script: () => Promise.resolve(), convert: () => {} });
   class FakeContext {
-    self: { rate?: number; closed: boolean };
-    constructor(options?: { sampleRate?: number }) { this.self = { rate: options?.sampleRate, closed: false }; io.contexts.push(this.self); }
+    self: (typeof io.contexts)[number];
+    constructor(options?: { sampleRate?: number }) { this.self = { rate: options?.sampleRate, closed: false, resumed: 0 }; io.contexts.push(this.self); }
+    get state() { return io.state; }
     audioWorklet = { addModule: () => io.script() };
     createMediaStreamSource = () => { io.convert(); return { connect: () => {} }; };
-    resume = () => Promise.reject(new DOMException('', 'InvalidStateError')); // Safari 里没拿到麦克风时会这样，不能没人接
+    resume = () => { this.self.resumed++; return Promise.reject(new DOMException('', 'InvalidStateError')); }; // Safari 里没拿到麦克风时会这样，不能没人接
     close = async () => { this.self.closed = true; };
   }
   class FakeNode {

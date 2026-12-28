@@ -129,11 +129,32 @@ describe('点一下开始说，再点一下结束', () => {
     await settle();
     expect([input().value, mic().getAttribute('aria-label'), io.asked]).toEqual(['好的。', '语音输入', 1]);
   });
-  it('按住回车不放：只算第一下', async () => {
+  it('第一次用，浏览器打开声音时把页面卡住了半秒多，第二下排着队：也只算一次', async () => {
+    await show();
+    const Context = AudioContext;
+    vi.stubGlobal('AudioContext', class extends Context {
+      constructor(options?: AudioContextOptions) { super(options); vi.setSystemTime(Date.now() + 600); }
+    });
+    await later(600);
+    const mic = document.querySelector<HTMLElement>('.mic')!;
+    await act(async () => { fireEvent.click(mic); });
+    await act(async () => { fireEvent.click(mic, { detail: 2 }); });
+    await allow();
+    expect([mic.getAttribute('aria-label'), io.mics[0].on]).toEqual(['说完了', true]);
+  });
+  it('按住回车不放：只算第一下；说完了光标跳到输入框，手还没松，也不会把刚说的发出去', async () => {
     await show();
     const mic = document.querySelector<HTMLElement>('.mic')!;
     expect(fireEvent.keyDown(mic, { key: 'Enter' })).toBe(true); // 浏览器接着发 click
     expect(fireEvent.keyDown(mic, { key: 'Enter', repeat: true })).toBe(false); // 拦下来，就没有 click 了
+    expect(fireEvent.keyDown(mic, { key: 'Tab', repeat: true })).toBe(true); // 一路按着 Tab 的，过得去
+    await speak();
+    await tap('说完了');
+    await done('明天开会。');
+    expect(fireEvent.keyDown(input(), { key: 'Enter', repeat: true })).toBe(false);
+    expect([posts(), input().value]).toEqual([[], '明天开会。']);
+    fireEvent.keyDown(input(), { key: 'Enter' }); // 松开再按才发
+    expect(posts().length).toBe(1);
   });
   it('读屏软件念得出来：在打开麦克风、在录音、在整理、为什么用不了；秒数不念；取消以后光标回到麦克风', async () => {
     await show();
@@ -272,6 +293,14 @@ describe('取消、切走和离开', () => {
     expect(input().value).toBe('明天下午');
     await tap('发送');
     expect(posts()[0].inputType).toBe(2);
+  });
+  it('在任务详情页说到一半离开：马上关掉麦克风、断开，说的不会跑到主页的输入框里', async () => {
+    await show('/task/5');
+    await speak();
+    await heard('推迟一小时');
+    await act(async () => { await go('/'); });
+    await settle();
+    expect([io.mics[0].on, socket().readyState, input().value]).toEqual([false, 3, '']);
   });
   it('手机宽度：在「聊天」里说到一半点「日历」，文字还在那边的输入框里', async () => {
     wide = false;

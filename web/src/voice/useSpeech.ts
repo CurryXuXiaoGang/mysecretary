@@ -55,11 +55,12 @@ export function useSpeech([draft, setDraft]: DraftState, warn: (key?: Key) => vo
     // 返回这一下是不是「说完了」
     toggle(): boolean {
       const again = Date.now() - clicked.current < DOUBLE, was = speech.current;
-      clicked.current = Date.now();
-      if (again) return false;
-      if (was) was.finish();
-      else start();
-      return was !== null;
+      if (!again) {
+        if (was) was.finish();
+        else start();
+      }
+      clicked.current = Date.now(); // 做完再记：第一次打开声音，浏览器会把页面卡住半秒，排着队的第二下也得算双击
+      return !again && was !== null;
     },
     cancel: () => speech.current?.cancel(),
   };
