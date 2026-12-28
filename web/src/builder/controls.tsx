@@ -1,5 +1,7 @@
 import { ReactNode, useId, useRef, useState } from 'react';
 import { t } from '../i18n';
+import { Blocks } from '../plugins/Blocks';
+import { PluginBlock } from '../plugins/types';
 import { Issue } from './flow';
 import { issueText } from './problems';
 
@@ -84,6 +86,10 @@ export function Options<T extends string>({ name, options, value, onChange }: { 
   );
 }
 
+// 样子和聊天里的插件卡片一样，没有「打开插件」
+export const CardView = ({ name, blocks }: { name: string; blocks: PluginBlock[] }) => (
+  <div className="card plugincard"><div className="row">{name}</div><Blocks blocks={blocks} plain /></div>
+);
 export const Label = ({ children }: { children: ReactNode }) => <div className="lab">{children}</div>;
 export const Note = ({ children }: { children: ReactNode }) => <div className="weak">{children}</div>;
 export const Remove = ({ onClick }: { onClick: () => void }) => <button type="button" className="remove" aria-label={t('remove')} title={t('remove')} onClick={onClick}>×</button>;

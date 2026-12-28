@@ -119,7 +119,7 @@ function useWidth(chart: ChartBlock) {
   return [box, width] as const;
 }
 
-export function Chart({ chart }: { chart: ChartBlock }) {
+export function Chart({ chart, plain }: { chart: ChartBlock; plain?: boolean }) {
   const [box, width] = useWidth(chart);
   // 以后新加的画法，旧页面跳过
   if (!['line', 'bar', 'month'].includes(chart.kind)) return null;
@@ -129,7 +129,7 @@ export function Chart({ chart }: { chart: ChartBlock }) {
       <div><b className="big">{chart.value}</b>{chart.suffix && <span className="weak"> {chart.suffix}</span>}</div>
       {chart.note && <div className="weak">{chart.note}</div>}
       <div ref={box} className="plot">{chart.kind === 'month' ? <Cells chart={chart} width={width} /> : <Lines chart={chart} width={width} />}</div>
-      <CopyButton text={chartText(chart)} />
+      {!plain && <CopyButton text={chartText(chart)} />}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { ReactNode } from 'react';
 import { t } from '../i18n';
 import { onTap } from '../onTap';
-import { Basics, Fields, Talk, TalkNote, WithExamples } from './basics';
-import { Input, Label, Options } from './controls';
+import { Basics, DailyRequest, Fields, Lines, Talk, TalkNote, WithExamples } from './basics';
+import { CardView, Input, Label, Note, Options, Toggle } from './controls';
 import { editDraft, issueAt } from './edit';
 import { Step } from './flow';
+import { LogRemind, RemindSetup, RemindTime } from './remind';
 import { current } from './state';
 import { Builder } from './useBuilder';
 
@@ -19,6 +20,33 @@ const Purposes = ({ b }: P) => (
   </>
 );
 
+const LogDaily = ({ b }: P) => {
+  const { draft } = current(b.state), on = draft.daily === 'records_summary', sample = b.scenes?.find((s) => s.type === 'daily');
+  return (
+    <>
+      <h3>{t('pluginBuilderGlanceTitle')}</h3>
+      <Toggle text={t('pluginBuilderGlance')} on={on} onChange={(v) => editDraft(b, { daily: v ? 'records_summary' : 'none' })} />
+      {on && sample && <CardView name={draft.name} blocks={sample.card.blocks} />}
+    </>
+  );
+};
+
+// 试写一次：真的按现在的要求写一遍，约扣 1 点，可以不点；结果不保存
+const Try = ({ b, daily }: P & { daily?: boolean }) => {
+  const { material, tried, failed } = current(b.state), prompt = b.request;
+  const reason = failed?.prompt === prompt ? failed.reason : undefined, written = tried?.prompt === prompt ? tried.text : undefined;
+  return (
+    <div className="col">
+      {!daily && (
+        <Input label={t('pluginBuilderTryTitle')} placeholder={t('pluginBuilderMaterialHint')} value={material} rows={2} onChange={(text) => b.dispatch({ type: 'material', text })} />
+      )}
+      <button type="button" className="outlined" disabled={b.trying || !b.canTry} onClick={onTap(() => void b.tryWrite())}>{t(b.trying ? 'pluginBuilderTrying' : 'pluginBuilderTry')}</button>
+      {reason && !b.trying && <span className="error small" role="alert">{reason}</span>}
+      {written !== undefined && <><CardView name={current(b.state).draft.name} blocks={[{ type: 'text', text: written }]} /><Note>{t(daily ? 'pluginBuilderTryAgainHere' : 'pluginBuilderTryAgain')}</Note></>}
+    </div>
+  );
+};
+
 const DailySetup = ({ b }: P) => (
   <>
     <Basics b={b} />
@@ -29,6 +57,9 @@ const DailySetup = ({ b }: P) => (
       options={[['pool', t('pluginBuilderSourceOwn'), t('pluginBuilderSourceOwnHint')], ['model', t('pluginBuilderSourceAi'), t('pluginBuilderSourceAiHint')]]} />
   </>
 );
+const DailyContent = ({ b }: P) => (current(b.state).draft.daily === 'model'
+  ? <><h3>{t('pluginBuilderRequestTitle')}</h3><DailyRequest b={b} /><Try b={b} daily /></>
+  : <><h3>{t('pluginBuilderLinesTitle')}</h3><Lines b={b} /></>);
 
 const WriteSetup = ({ b }: P) => {
   const { abilities } = current(b.state).draft, { prompt } = abilities[0];
@@ -45,8 +76,10 @@ const WriteSetup = ({ b }: P) => {
 const views: Partial<Record<Step, (p: P) => ReactNode>> = {
   logSetup: ({ b }) => <WithExamples b={b}><Basics b={b} /><Fields b={b} /></WithExamples>,
   logTalk: ({ b }) => <><h3>{t('pluginBuilderTalkTitle')}</h3><Talk b={b} index={0} label={t('pluginBuilderSaySave')} /><Talk b={b} index={1} label={t('pluginBuilderSayAsk')} /><TalkNote b={b} text={t('pluginBuilderTalkHint')} /></>,
-  dailySetup: DailySetup, writeSetup: WriteSetup,
+  logDaily: LogDaily, logRemind: LogRemind, dailySetup: DailySetup, dailyContent: DailyContent, writeSetup: WriteSetup,
+  writeTalk: ({ b }) => <><h3>{t('pluginBuilderTalkTitle')}</h3><Talk b={b} index={0} /><Try b={b} /></>,
   inboxSetup: ({ b }) => <><Basics b={b} /><Talk b={b} index={0} label={t('pluginBuilderSayStore')} /><Talk b={b} index={1} label={t('pluginBuilderSayPlan')} /><TalkNote b={b} text={t('pluginBuilderInboxHint')} /></>,
+  remindSetup: RemindSetup, remindTime: RemindTime,
 };
 export function StepView({ b }: P) {
   const View = b.state.step === null ? Purposes : views[b.state.step];

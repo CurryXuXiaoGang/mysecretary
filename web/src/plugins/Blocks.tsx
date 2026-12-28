@@ -80,14 +80,15 @@ function Input({ block, onAction, busy }: Acting<'input'>) {
   );
 }
 
-type Props = { onAction?: OnAction; busy?: boolean };
-function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }) {
+// plain：只给看样子的，旁边不放「复制」，标明能复制的文字除外
+type Props = { onAction?: OnAction; busy?: boolean; plain?: boolean };
+function Block({ block, onAction, busy = false, plain }: Props & { block: PluginBlock }) {
   switch (block.type) {
     case 'section': return <h3>{block.title}</h3>;
     case 'text': return (
       <div className="copyable">
         <span className="notes">{block.text}</span>
-        {block.text && <CopyButton text={block.text} always={block.copyable} />}
+        {block.text && (!plain || block.copyable) && <CopyButton text={block.text} always={block.copyable} />}
       </div>
     );
     case 'card_list': return (
@@ -109,7 +110,7 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
         {block.text && <CopyButton text={block.text} />}
       </div>
     );
-    case 'chart': return <Chart chart={block} />;
+    case 'chart': return <Chart chart={block} plain={plain} />;
     default: return null; // 以后新加的积木：跳过，其余照常
   }
 }
