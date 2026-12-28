@@ -13,8 +13,10 @@
 
 - [x] 3.1 上报服务：组装字段、页面模板、类型过滤、本机队列（10 条、7 天）、每次运行去重、独立网络客户端；单元测试覆盖离线保留、204 和 400 删除、429 保留、消息原文不在请求体里
 - [x] 3.2 `main.dart` 最前面装 `FlutterError.onError`（保留默认打印）和 `PlatformDispatcher.instance.onError`，只在发布版启用，启动时补发；组件测试验证两类错误都进队列
-- [ ] 3.3 Android：Java 未捕获异常处理器、进程退出记录（tombstone 只取调用帧、ANR 只取主线程）、`-dontobfuscate`；单元测试用样例 tombstone 核对不含内存和日志字段，模拟器上分别制造 Java 崩溃和原生崩溃，各收到一条且只一条（下一个 PR）
-- [ ] 3.4 iOS：订阅 MetricKit 诊断，取出错线程的帧；单元测试用样例 JSON，真机上触发崩溃（或用 Xcode 的模拟投递）收到一条（下一个 PR；需主人在 iPhone 真机上验收）
+- [x] 3.3 Android：Java 未捕获异常处理器、进程退出记录（tombstone 只取调用帧、ANR 只取主线程）、`-dontobfuscate`；单元测试用样例 tombstone 核对不含内存和日志字段；发布版 APK 能构建
+- [ ] 3.3.1 需主人在手机上验收（Android）：发布版分别制造 Java 崩溃、原生崩溃（Android 12 及以上）和无响应（Android 11 及以上），重新打开后各收到一条且只一条，原生崩溃里应用的库显示为 `libapp.so`、`libflutter.so`；从最近任务里划掉后重新打开不上报（本机没有模拟器系统镜像，未实跑）
+- [x] 3.4 iOS：订阅 MetricKit 诊断，取出错线程的帧；单元测试用样例 JSON；模拟器上放一份样例诊断文件，启动后经通道取到、解析正确、文件已删
+- [ ] 3.4.1 需主人在手机上验收（iPhone）：发布版触发一次原生崩溃（或用 Xcode 的模拟投递），重新打开后收到一条，出错处在第一帧、偏移能换算出函数名；诊断可能在启动后才送到，那就要再打开一次才上报
 - [ ] 3.5 构建发布版 APK，连本机后端触发一个测试错误，确认帧里有函数名、文件和行号（不满足就回到 design D5 补符号化方案）（2026-12-29：`flutter build apk --release --no-pub` 能构建出未签名的包；本机没有连接设备，也没有模拟器系统镜像，未实跑）
 - [ ] 3.6 `deploy/symbolicate.sh`、iOS 存 dSYM 的脚本、发版流水线保存 Android 符号；拿 3.3、3.4 的真实帧换算出函数名（下一个 PR）
 - [x] 3.7 `flutter test`、`dart analyze` 通过

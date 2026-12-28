@@ -315,6 +315,23 @@ void main() {
       expect(reads, 1);
     });
 
+    test('补发队列之后才收上一次的原生崩溃', () async {
+      final oldFlutter = FlutterError.onError;
+      final oldPlatform = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        FlutterError.onError = oldFlutter;
+        PlatformDispatcher.instance.onError = oldPlatform;
+      });
+      status = null;
+      await reporter().capture(StateError('x'), _stack());
+      sent.clear();
+      status = 204;
+      int? sentBefore;
+      installCrashReporting(reporter(), collectPrevious: () async => sentBefore = sent.length);
+      await pumpEventQueue();
+      expect(sentBefore, 1);
+    });
+
     test('返回原来处理的返回值，装好后补发队列', () async {
       final oldFlutter = FlutterError.onError;
       final oldPlatform = PlatformDispatcher.instance.onError;

@@ -20,9 +20,15 @@ import 'stack_parser.dart';
 /// 发一条上报，返回 HTTP 状态码；网络不通时抛异常
 typedef CrashSender = Future<int?> Function(String body);
 
+/// 一条已经组好的记录：系统记下的上一次崩溃或无响应。[version] 是出事时的版本，没有就用当前版本
+typedef CrashRecord = ({String type, List<CrashFrame> frames, String? version, DateTime at});
+
 const _queueKey = 'crash_queue';
 const _maxQueue = 10;
 const _maxAge = Duration(days: 7);
+// 上次运行停在哪一页系统不知道
+const _unknownPage = '/unknown';
+final _appFrame = RegExp(r'^(package:mysecretary/|java:com\.curryxu\.|so:lib(app|flutter)\.so$|macho:(Runner|App|Flutter)$)');
 const _timeout = Duration(seconds: 10);
 final _versionPattern = RegExp(r'^\d{1,4}\.\d{1,4}\.\d{1,4}(\+\d{1,10})?$');
 
@@ -105,9 +111,7 @@ class CrashReporter {
       } catch (_) {}
       final frames = parseDartStack(stack?.toString() ?? '', errorText: errorText);
 
-      final app = frames.where((f) => (f['file'] as String).startsWith('package:mysecretary/'));
-      final top = app.firstOrNull ?? frames.firstOrNull;
-      if (!_seen.add('$type ${top?['file']}:${top?['line']}:${top?['col']}')) return;
+      if (!_firstTime(type, frames)) return;
 
       // 页面和时间按出错这一刻记，之后的等待不影响
       final page = _page();
@@ -127,6 +131,37 @@ class CrashReporter {
     } catch (_) {
       // 不能让上报再产生错误
     }
+  }
+
+  /// 上报上一次运行留下的记录。全部存进队列后先等 [onStored]，再开始发
+  Future<void> captureRecords(List<CrashRecord> records, {Future<void> Function()? onStored}) async {
+    try {
+      final version = await _version;
+      final bodies = [
+        for (final record in records)
+          if (_firstTime(record.type, record.frames))
+            jsonEncode({
+              'platform': platform,
+              'type': record.type,
+              'frames': record.frames,
+              'page': _unknownPage,
+              'appVersion': _versionPattern.hasMatch(record.version ?? '') ? record.version : version,
+              'occurredAt': record.at.toUtc().toIso8601String(),
+            }),
+      ];
+      final prefs = await SharedPreferences.getInstance();
+      await _write(prefs, [..._read(prefs), ...bodies]);
+      await onStored?.call();
+      for (final body in bodies) {
+        await _deliver(body);
+      }
+    } catch (_) {}
+  }
+
+  /// 同一次运行里同一处错误只报一次
+  bool _firstTime(String type, List<CrashFrame> frames) {
+    final top = frames.where((f) => _appFrame.hasMatch(f['file'] as String)).firstOrNull ?? frames.firstOrNull;
+    return _seen.add('$type ${top?['file']}:${top?['line']}:${top?['col']}');
   }
 
   Future<void> captureFlutter(FlutterErrorDetails details) async {
@@ -197,8 +232,8 @@ class CrashReporter {
   List<String> _last(List<String> list) => list.length > _maxQueue ? list.sublist(list.length - _maxQueue) : list;
 }
 
-/// 挂上框架错误和未捕获异步错误两个钩子（原来的处理照常执行），并补发队列
-void installCrashReporting(CrashReporter reporter) {
+/// 挂上框架错误和未捕获异步错误两个钩子（原来的处理照常执行），补发队列，再用 [collectPrevious] 收上一次的原生崩溃
+void installCrashReporting(CrashReporter reporter, {Future<void> Function()? collectPrevious}) {
   final previousFlutter = FlutterError.onError;
   FlutterError.onError = (details) {
     previousFlutter?.call(details);
@@ -211,5 +246,5 @@ void installCrashReporting(CrashReporter reporter) {
     return previousPlatform?.call(error, stack) ?? false;
   };
   unawaited(reporter.preloadVersion());
-  unawaited(reporter.flush());
+  unawaited(reporter.flush().then((_) => collectPrevious?.call()));
 }

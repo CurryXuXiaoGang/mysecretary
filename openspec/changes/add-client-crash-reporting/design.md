@@ -75,6 +75,8 @@ App 的 Dart 堆栈不用处理：没开混淆的发布版应当自带函数名�
 
 - Java 崩溃在退出记录里没有 trace，所以要自己挂处理器；同一次崩溃以处理器的记录为准，退出记录里的 `REASON_CRASH` 不再报。
 - tombstone 里还带内存转储和日志缓冲区（可能含用户内容），**只解析线程的调用帧字段**，用很小的手写解析读这几个字段号，不引入 protobuf 依赖。
+- `libapp.so` 没有 SONAME 又直接从安装包加载，系统给的文件名只有 `…/base.apk`：本应用安装包里带构建编号的帧认作 `libapp.so`（包里其他库都有 SONAME）。
+- 补报的记录不知道当时停在哪一页，页面写 `/unknown`。
 - R8 在 Flutter 发布构建里默认开启，Java 名字会被改掉。在 `proguard-rules.pro` 加 `-dontobfuscate` 并保留行号（仓库公开，混淆没有保密价值）。放弃：保存 mapping 再事后还原。
 - iOS 用 `MXMetricManager`（iOS 14 起；iOS 15 起诊断报告下次启动即送达）。它在 iOS 27.3 SDK 标了废弃，替代品只支持 iOS 27 起；本工程最低 iOS 15，先用旧接口，接受编译告警。
 - 原生帧统一写成 `at 函数或+偏移 (二进制:0:0)`，让分诊照常认；二进制 UUID / build id 放在消息次行。没有函数名时指纹随版本变化，一个版本开一个 Issue，接受。
