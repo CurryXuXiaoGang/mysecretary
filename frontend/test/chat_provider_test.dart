@@ -22,7 +22,7 @@ void main() {
     http = FakeHttp()..body = <dynamic>[];
     ApiService().init(httpClientAdapter: http);
     reply = StreamController();
-    chat = ChatNotifier(sendStream: (content, {inputType = 1, context}) => reply.stream);
+    chat = ChatNotifier(sendStream: (content, {inputType = 1, context, entry = 'chat'}) => reply.stream);
   });
 
   Future<void> tick() => Future<void>.delayed(const Duration(milliseconds: 5));

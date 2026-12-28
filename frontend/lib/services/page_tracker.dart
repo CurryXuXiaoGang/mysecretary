@@ -1,4 +1,5 @@
 import 'package:go_router/go_router.dart';
+import 'analytics/usage.dart';
 
 /// 进程内的当前页面模板（如 /task/:id），只有模板，不含编号
 class PageTracker {
@@ -30,5 +31,6 @@ class PageTracker {
     // 不用 currentConfiguration.fullPath：push 打开的页面不算在里面
     final path = delegate.state.fullPath ?? '';
     _current = _template.hasMatch(path) ? path : '/';
+    Usage.tracker?.pageChanged(_current);
   }
 }

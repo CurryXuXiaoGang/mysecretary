@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'services/analytics/usage.dart';
+import 'services/analytics/usage_setup.dart';
 import 'services/api_service.dart';
 import 'services/crash/crash_reporter.dart';
 import 'services/crash/native_crash.dart';
@@ -47,25 +49,25 @@ Future<void> main() async {
 
   // 放在别的初始化之前，启动阶段的错误也能报
   final crashPlatform = crashPlatformName(release: kReleaseMode, web: kIsWeb, target: defaultTargetPlatform);
+  final usage = startUsage(crashPlatform); // 和崩溃上报一样，只在手机上的发布版开
   if (crashPlatform != null) {
     final reporter = CrashReporter(platform: crashPlatform);
-    installCrashReporting(reporter, collectPrevious: () => collectNativeCrashes(reporter));
+    installCrashReporting(reporter, collectPrevious: () async {
+      await usage; // 上次的崩溃也要记进使用统计
+      await collectNativeCrashes(reporter);
+    });
   }
+  await usage;
 
   final container = ProviderContainer();
   ApiService().init(
     onSessionExpired: () => container.read(authProvider.notifier).sessionExpired(),
     onTestSessionLost: () => container.read(authProvider.notifier).testSessionLost(),
   );
+  followUsageAccount(container);
   await container.read(languageProvider.notifier).load();
 
-  try {
-    final reminders = TaskReminderScheduler.shared;
-    await reminders.init(onTap: (payload) => container.read(pendingTaskOpenProvider.notifier).state = payload);
-    container.read(pendingTaskOpenProvider.notifier).state = await reminders.launchPayload();
-  } catch (e) {
-    debugPrint('任务通知初始化失败: $e');
-  }
+  await initReminders(container, TaskReminderScheduler.shared);
 
   // 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
   // token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页
@@ -76,6 +78,22 @@ Future<void> main() async {
   }
 
   runApp(UncontrolledProviderScope(container: container, child: const MySecretaryApp()));
+}
+
+/// 接上通知：点了哪一条先记着，页面准备好以后由 PendingTaskOpener 打开
+Future<void> initReminders(ProviderContainer container, TaskReminderScheduler reminders) async {
+  String? launched;
+  try {
+    await reminders.init(onTap: (payload) {
+      Usage.tracker?.reminderTapped(payload);
+      container.read(pendingTaskOpenProvider.notifier).state = payload;
+    });
+    launched = await reminders.launchPayload();
+    container.read(pendingTaskOpenProvider.notifier).state = launched;
+  } catch (e) {
+    debugPrint('任务通知初始化失败: $e');
+  }
+  Usage.tracker?.opened(payload: launched);
 }
 
 class MySecretaryApp extends ConsumerStatefulWidget {

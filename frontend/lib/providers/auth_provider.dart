@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../models/user.dart';
+import '../services/analytics/usage.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/device_timezone.dart';
@@ -113,9 +114,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       _api.resetPassword(email, code, newPassword);
 
   Future<void> logout() async {
+    final account = state.user?.id;
+    await Usage.tracker?.signingOut(); // 在清掉令牌之前
     await _api.logout();
     TestMode.active = false;
     state = const AuthState();
+    if (account != null) Usage.tracker?.forget(account);
     await _onSignedOut();
   }
 
@@ -216,6 +220,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
           'isTestAccount': state.user!.isTestAccount,
           'canUseTestAccount': state.user!.canUseTestAccount,
           'needsOnboarding': state.user!.needsOnboarding,
+          'usageStats': state.user!.usageStats,
           'timezone': state.user!.timezone,
           ...settings,
         }),

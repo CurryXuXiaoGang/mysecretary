@@ -16,6 +16,11 @@
 
 | `app_error` | 客 | A W | `kind`：dart、js、native | 让操作路径能看出在哪一步出错；详情看错误上报，两边不互相带标识 |
 
+说明：
+- `app_open` 每次从后台回到前台都记（`cold` 为假）。没登录时先留在内存里，登录后记到这个账号；登录页上的其他动作不记。
+- 离开前台超过 30 分钟再回来，新会话里在 `app_open` 之后补一条正在看的页面，不带 `from`。
+- `app_error` 为 native 的，时间是下次启动补报的时间。
+
 ## 新手和账号
 
 | 事件 | 记 | 端 | 字段 | 为什么要 |
@@ -25,6 +30,10 @@
 | `permission_result` | 客 | A | `permission`：calendar、notification、microphone；`granted` | 授权率决定提醒和同步能不能用 |
 | `signed_out` | 客 | A W | - | 流失信号 |
 | `setting_changed` | 服 | A W | `key`：字段名枚举，不记新旧值 | 哪些设置有人改 |
+
+说明：
+- `permission_result` 同一个账号在同一台手机上，结果变了才记：麦克风每次按住都会查一次权限，不能次次记。
+- `onboarding_step` 的 calendar 一步，没有授权日历就点完成的记 skipped。
 
 ## 聊天和语音
 
@@ -37,6 +46,8 @@
 | `voice_input` | 客 | A | `result`：filled、cancelled、failed；`duration_s` | 语音好不好用（发没发出去看 `message_sent.input`） |
 | `reply_spoken` | 客 | A | - | 朗读有没有人用 |
 | `text_copied` | 客 | A W | `what`：message、card、note、email | 复制是内容有用的信号 |
+
+说明：`voice_input` 没听清、没有权限、连不上都算 failed。
 
 ## 任务、日历、复盘
 
@@ -54,6 +65,8 @@
 | `review_viewed` | 客 | A W | `month_offset` | 复盘页有没有人看（网页版做出复盘页后两端都有） |
 
 说明：
+- `calendar_viewed`：打开日历页和翻月记 month，点某一天记 day。
+- `month_offset` 是往前翻了几个月，当月是 0。
 - `via` 为 plugin 指按拆解方案（插件）建的目标和练习；自建插件的「建议任务」由秘书在聊天里建，算 chat。
 - 夜间自动挪过期任务只记 `overdue_moved`，不逐条记 `task_changed`；聊天里把日级任务标成完成记 `task_completion_toggled`。
 - `days_from_plan` 按用户时区的今天减任务现在排的日期，早做是负数。
@@ -68,6 +81,8 @@
 | `plugin_created` | 服 | A W | `purpose`、`has_reminder` | 漏斗终点 |
 | `plugin_record_added` | 服 | A W | `via`：chat、page、reminder | 记录类插件的留存 |
 | `account_connection` | 服 | A W | `provider`：feishu；`result` | 授权成功率 |
+
+说明：`plugin_builder_step` 只记新建，编辑已有插件不记；往回走也记，选用途那一步不带 `purpose`。
 
 说明：`plugin_created.purpose` 按插件包的结构认，几类混着搭的认不出，不带这个字段。新建自建插件会自动装上，所以另有一条 `plugin_installed`。
 

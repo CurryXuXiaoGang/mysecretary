@@ -22,6 +22,12 @@ while IFS= read -r path; do
       deploy_scripts=true
       web=true
       ;;
+    # 两端的事件常量测试都读这份清单（frontend/test/usage_manifest_test.dart）
+    backend/src/analytics/events.json)
+      backend=true
+      frontend=true
+      web=true
+      ;;
     backend/* | .dockerignore) backend=true ;;
     deploy/docker/*)
       backend=true

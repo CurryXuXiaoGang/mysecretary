@@ -13,7 +13,7 @@ void main() {
   });
 
   ChatNotifier build(List<Map<String, dynamic>> frames, void Function() onReset) => ChatNotifier(
-        sendStream: (content, {inputType = 1, context}) => Stream.fromIterable(frames),
+        sendStream: (content, {inputType = 1, context, entry = 'chat'}) => Stream.fromIterable(frames),
         onTestAccountReset: () async => onReset(),
       );
 

@@ -118,6 +118,15 @@ test_web_route_table_also_runs_backend() {
   assert_out_contains "前端组跳过" "frontend=false"
 }
 
+test_event_manifest_runs_both_clients_too() {
+  changes_for backend/src/analytics/events.json
+  assert_rc "成功" 0
+  assert_out_contains "后端组要跑" "backend=true"
+  assert_out_contains "前端组要跑（客户端事件和清单对照）" "frontend=true"
+  assert_out_contains "网页组要跑（客户端事件和清单对照）" "web=true"
+  assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+}
+
 test_missing_arguments_fail() {
   run "$DEPLOY_DIR/ci/changes.sh"
   assert_rc_nonzero "缺参数时退出"

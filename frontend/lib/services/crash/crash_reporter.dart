@@ -11,6 +11,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart' show WebSocketChannelException;
 
 import '../../config/app_config.dart';
+import '../analytics/usage.dart';
+import '../analytics/usage_events.dart';
 import '../api_service.dart' show RecipeInvalidException;
 import '../page_tracker.dart';
 import 'stack_parser.dart';
@@ -59,7 +61,8 @@ String? crashPlatformName({required bool release, required bool web, required Ta
   };
 }
 
-Future<String> _packageVersion() async {
+/// 安装包的版本，如 1.0.0+12
+Future<String> packageVersion() async {
   final info = await PackageInfo.fromPlatform();
   final full = '${info.version}+${info.buildNumber}';
   return _versionPattern.hasMatch(full) ? full : info.version;
@@ -86,7 +89,7 @@ class CrashReporter {
     DateTime Function()? now,
     String Function()? page,
   })  : _send = send ?? dioCrashSender(),
-        _readVersion = readVersion ?? _packageVersion,
+        _readVersion = readVersion ?? packageVersion,
         _now = now ?? DateTime.now,
         _page = page ?? (() => PageTracker.current);
 
@@ -112,6 +115,8 @@ class CrashReporter {
       final frames = parseDartStack(stack?.toString() ?? '', errorText: errorText);
 
       if (!_firstTime(type, frames)) return;
+      // 使用统计里只记出过错，不带任何细节，两边也不互相带编号
+      Usage.record(UsageEvent.appError, {'kind': 'dart'});
 
       // 页面和时间按出错这一刻记，之后的等待不影响
       final page = _page();
@@ -154,6 +159,9 @@ class CrashReporter {
     DateTime at(String body) => DateTime.parse((jsonDecode(body) as Map)['occurredAt'] as String);
     final queue = [..._read(prefs), ...bodies]..sort((a, b) => at(a).compareTo(at(b)));
     if (!await _write(prefs, queue)) throw StateError('crash queue');
+    for (final _ in bodies) {
+      Usage.record(UsageEvent.appError, {'kind': 'native'});
+    }
   }
 
   /// 同一次运行里同一处错误只报一次

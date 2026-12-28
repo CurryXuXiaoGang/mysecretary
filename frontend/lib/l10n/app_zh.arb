@@ -278,6 +278,8 @@
   "settingsReminderDenied": "未授予通知权限，任务提醒未开启",
   "settingsReminderDialogBody": "需要通知权限才能在任务开始时提醒你，请到系统设置里开启",
   "settingsGoToSettings": "去设置",
+  "settingsUsageStats": "使用数据统计",
+  "settingsUsageStatsHint": "记录用了哪些功能，不记内容",
   "settingsSectionAbout": "关于",
   "settingsFeedback": "意见反馈",
   "settingsFeedbackHint": "遇到问题或有建议，告诉我们",
