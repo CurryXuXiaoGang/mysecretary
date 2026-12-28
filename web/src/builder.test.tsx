@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { browserBack, button, choice, click, field, flush, json, next, open, path, plugin, sent, server, setUp, start, tearDown, text, title, type, weight } from './builder/testPage';
-import { infoOf } from './builder/fixtures';
+import { builderJson, infoOf } from './builder/fixtures';
 import { reduce, startNew } from './builder/state';
 import { useBuilder } from './builder/useBuilder';
 import { setLang } from './i18n';
@@ -212,12 +212,15 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     expect(result.current.state.works.report.tried?.text).toBe('写好了');
     expect(Object.keys(sessionStorage)).toEqual([]);
   });
-  it('左上角的返回连点两下，只退一步', async () => {
+  it('左上角的返回连点两下，只退一步；退到了插件列表的，第二下也不会再退', async () => {
+    const twice = async () => { for (const detail of [1, 2]) { await act(async () => { fireEvent.click(button('返回'), { detail }); }); await flush(); } };
     await start(/^记东西/);
     await next();
-    await act(async () => { fireEvent.click(button('返回'), { detail: 1 }); });
-    await act(async () => { fireEvent.click(button('返回'), { detail: 2 }); });
+    await twice();
     expect(text()).toContain('2/6');
+    await twice();
+    await twice();
+    expect(path()).toBe('/plugins');
   });
   it('退出登录、换了账户看不到；新建和编辑各记各的', async () => {
     await start(/^记东西/);
@@ -284,6 +287,30 @@ describe('从哪里进', () => {
     expect(path()).toBe('/plugins/u-1');
     await browserBack();
     expect(path()).toBe('/plugins');
+  });
+  it('还不知道能不能新建时点「需要修改」：也进编辑，不会只让人删掉它', async () => {
+    let tell!: (r: Response) => void;
+    server.shelf = [plugin('u-1', { needsFix: true })];
+    server.stored['u-1'].needsFix = true;
+    server.answer = (_, url) => (url === '/api/plugins/builder' ? new Promise((r) => { tell = r; }) : undefined);
+    await open('/plugins');
+    expect(screen.queryByRole('link', { name: '新建插件' })).toBeNull();
+    await click(screen.getByRole('link', { name: /体重记录/ }));
+    expect(path()).toBe('/plugins/u-1/edit');
+    await act(async () => tell(json({ ...builderJson.zh, canCreate: true })));
+    await flush();
+    expect(field('名字').value).toBe('体重记录');
+  });
+  it('没取到能不能新建：在列表上点「重试」、人回来时再取一次，两个入口就有了', async () => {
+    let down = true;
+    server.answer = () => (down ? json({ message: '服务器开小差了' }, 500) : undefined);
+    const user = server.answer;
+    server.answer = (method, url, body) => (url === '/api/users/me' ? undefined : user(method, url, body));
+    await open('/plugins');
+    down = false;
+    await click(button('重试'));
+    await flush();
+    expect(screen.getByRole('link', { name: '新建插件' })).toBeTruthy();
   });
   it('Scenario 不能新建的用户：看不到两个入口，直接打开也说明还不能', async () => {
     server.canCreate = false;

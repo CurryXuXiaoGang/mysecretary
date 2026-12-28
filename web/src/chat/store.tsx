@@ -15,7 +15,8 @@ let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
   ({ id: `local_${++seq}`, role, content, createdAt: new Date().toISOString(), ...extra });
 
-function useChatState(onReset: () => void) {
+function useChatState(reset: () => void) {
+  const [onReset] = useState(() => reset); // 换账户时整个重建，一直是这个账户的
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false); // 正在第一次取记录，或者取更早的

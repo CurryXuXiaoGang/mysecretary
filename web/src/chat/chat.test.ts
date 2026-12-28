@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { createElement } from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { testMode } from '../api';
 import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
@@ -10,6 +9,7 @@ import { readSse } from './sse';
 import { pickGreeting } from './greeting';
 import { ChatProvider, useChat } from './store';
 import { mergeLatest } from './merge';
+import { MemoryRouter } from '../testRouter';
 
 const streamOf = (...parts: Uint8Array[]) =>
   new ReadableStream<Uint8Array>({ start(c) { parts.forEach((p) => c.enqueue(p)); c.close(); } });

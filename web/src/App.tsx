@@ -133,9 +133,10 @@ export function App() {
     dropDrafts(id); // 没保存的插件也是测试数据
     setData((d) => ({ v: d.v + 1, flash }));
   }, [refreshUser]);
-  // 聊天里清空的：聊天自己重读，这里只管资料和别的标签页（日历、点数随这次回复刷新）
-  const resetInChat = useCallback(() => {
-    dropDrafts(userId.current!);
+  // 聊天里清空的：聊天自己重读，这里只管资料和别的标签页（日历、点数随这次回复刷新）。
+  // id 是说「清理数据」的那个账户：等回复时可能已经切回自己的账户了
+  const resetInChat = useCallback((id: string) => {
+    dropDrafts(id);
     localStorage.setItem('testReset', String(Date.now()));
     void refreshUser();
   }, [refreshUser]);
@@ -216,7 +217,7 @@ export function App() {
     return <div className="auth">{error ? <>{error}<button onClick={() => { setError(''); restore(); }}>{t('retry')}</button></> : t('loading')}</div>;
   }
   return (
-    <ChatProvider key={`${user.id}:${data.v}`} onReset={resetInChat}>
+    <ChatProvider key={`${user.id}:${data.v}`} onReset={() => resetInChat(user.id)}>
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}

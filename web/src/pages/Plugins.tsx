@@ -13,7 +13,11 @@ import { PageHeader } from './PageHeader';
 
 export function Plugins() {
   const { data, error, reload } = useLoad<PluginSummary[]>('/plugins');
-  const canCreate = useLoad<{ canCreate: boolean }>('/plugins/builder').data?.canCreate === true; // 没取到就当不能，不提示
+  const builder = useLoad<{ canCreate: boolean }>('/plugins/builder'), canCreate = builder.data?.canCreate; // 没取到就没有「新建插件」，不提示
+  const refresh = () => {
+    if (canCreate === undefined) void builder.reload();
+    return reload();
+  };
   const [connect] = useConnectResult();
   // from：从哪个入口进来的，返回去那里。不用上一页：上一页可能是详情，也可能是第三方的授权页
   const { state } = useLocation();
@@ -21,7 +25,7 @@ export function Plugins() {
   const [asking, setAsking] = useState<PluginSummary | null>(null); // 点开的那个读不出来的插件
   const [target, setTarget] = useState(''); // 最近一次删的是哪个，失败原因显示在它那一行
   const { busy, error: failure, run } = useAction();
-  useComeback(() => { if (!busy) void reload(); }); // 可能刚在手机上装过
+  useComeback(() => { if (!busy) void refresh(); }); // 可能刚在手机上装过
 
   // 失败也重取：可能已经在手机上删掉了
   const remove = (id: string) => run(async (live) => {
@@ -45,7 +49,8 @@ export function Plugins() {
         </span>
       </>
     );
-    if (p.needsFix && canCreate) return <li key={p.id}><Link className="open" to={`${detail}/edit`} state={state}>{body}{chevron}</Link></li>;
+    // 还不知道能不能新建的也进编辑：那边等知道了再说，不能让人以为只有删掉这一条路
+    if (p.needsFix && canCreate !== false) return <li key={p.id}><Link className="open" to={`${detail}/edit`} state={state}>{body}{chevron}</Link></li>;
     if (p.needsFix) {
       // 内容读不出来，它的详情和页面都打不开
       return (
@@ -79,7 +84,7 @@ export function Plugins() {
       <div className="plugins">
         {/* 这里不知道是哪家服务，说不出更具体的原因 */}
         {connect !== null && <p className="error" role="alert">{t(connect === 'linkExpired' ? 'connectExpired' : 'errorGeneric')}</p>}
-        {error && <p className="error">{error} <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button></p>}
+        {error && <p className="error">{error} <button disabled={busy} onClick={() => void run(refresh)}>{t('retry')}</button></p>}
         {!data && !error && <p className="weak">{t('loading')}</p>}
         {data && group(t('pluginsInstalled'), data.filter((p) => p.installed))}
         {rest.length > 0 && group(t('pluginsNotInstalled'), rest)}

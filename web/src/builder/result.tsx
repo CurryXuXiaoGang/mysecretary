@@ -1,4 +1,4 @@
-import { Fragment, ReactNode } from 'react';
+import { ReactNode } from 'react';
 import { t } from '../i18n';
 import { Blocks } from '../plugins/Blocks';
 import { PluginBlock } from '../plugins/types';
@@ -86,7 +86,7 @@ export function Result({ b }: { b: Builder }) {
           {stepFor(b.state, issue.path) && <button type="button" className="link" disabled={saving} onClick={() => b.dispatch({ type: 'fix', path: issue.path })}>{t('pluginBuilderFix')}</button>}</div>
       ))}
       {failure && <p className="error" role="alert">{failure} {!scenes && <button type="button" onClick={b.reload}>{t('retry')}</button>}</p>}
-      {scenes?.map((scene, i) => <Fragment key={i}><div className="scene"><SceneView b={b} scene={scene} request={requestFor(scene)} /></div></Fragment>)}
+      {scenes?.map((scene, i) => <div key={i} className="scene"><SceneView b={b} scene={scene} request={requestFor(scene)} /></div>)}
       {(scenes || rejected.length > 0) && <button type="button" className="link add" disabled={saving} onClick={() => b.dispatch({ type: 'more' })}>{t('pluginBuilderMore')}</button>}
       {!scenes && !failure && !rejected.length && <p className="weak">{t('loading')}</p>}
     </>

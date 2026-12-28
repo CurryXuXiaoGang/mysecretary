@@ -123,7 +123,7 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const title = step === null ? t('pluginBuilderTitleNew') : step === 'result' ? t('pluginBuilderResultTitle') : step === 'more' ? t('pluginBuilderMore') : state.purpose!.title;
   return (
     <div className="page builderpage" ref={box}>
-      <PageHeader title={title} onBack={onTap(back)}>
+      <PageHeader title={title} onBack={back}>
         <span className="weak">{step === null ? t('pluginBuilderFirstStep') : progress?.join('/')}</span>
         {needsFix && pluginId && <RemoveBroken id={pluginId} onRemoved={removed} />}
       </PageHeader>

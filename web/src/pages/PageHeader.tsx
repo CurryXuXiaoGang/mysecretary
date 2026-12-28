@@ -1,6 +1,7 @@
-import { MouseEvent, ReactNode } from 'react';
+import { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t } from '../i18n';
+import { onTap } from '../onTap';
 
 // 子页的返回：回上一页；直接打开这个地址时没有上一页，去 fallback
 // oxlint-disable-next-line react/only-export-components
@@ -11,12 +12,12 @@ export function useBack(fallback = '/settings') {
 }
 
 // 上一页不可靠时（可能是第三方的授权页）用 onBack 指定去哪里。children 放在右侧
-type Props = { title: string; fallback?: string; onBack?: (e: MouseEvent) => void; children?: ReactNode };
+type Props = { title: string; fallback?: string; onBack?: () => void; children?: ReactNode };
 export function PageHeader({ title, fallback, onBack, children }: Props) {
   const back = useBack(fallback);
   return (
     <header className="bar row">
-      <button aria-label={t('back')} onClick={onBack ?? back}>‹</button>
+      <button aria-label={t('back')} onClick={onTap(onBack ?? back)}>‹</button>
       <h2 className="grow">{title}</h2>
       {children}
     </header>

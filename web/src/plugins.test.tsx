@@ -45,6 +45,7 @@ const AUTHORIZE = 'https://open.feishu.cn/open-apis/authen/v1/authorize?state=w.
 
 function pluginsApi(url: string, method: string, sub: string) {
   if (url === '/api/plugins') return json(shelf[sub]);
+  if (url === '/api/plugins/builder') return json({ canCreate: false }); // 能新建的在 builder.test.tsx 里
   const [, mine, id, rest] = /^\/api\/plugins\/(mine\/)?([^/]+)(?:\/(.+))?$/.exec(url)!;
   const found = shelf[sub].find((p) => p.id === id);
   if (!found) return gone();
