@@ -9,7 +9,7 @@ const key = (userId: string, pluginId: string | null) => `${PREFIX}${userId}:${p
 export function keepDraft(userId: string, state: State, base = '') {
   try {
     sessionStorage.setItem(key(userId, state.pluginId), JSON.stringify({ format: FORMAT, base, state }));
-  } catch { /* 存不下：不影响接着填，只是刷新以后没有 */ }
+  } catch { /* 存不下：不影响接着填，只是刷新以后回到上次存下的样子 */ }
 }
 export function keptDraft(userId: string, pluginId: string | null, base = ''): State | null {
   try {

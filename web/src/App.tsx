@@ -128,11 +128,14 @@ export function App() {
   useEffect(() => watchComeback(() => onBack.current()), []);
   // 测试数据清空了：账户没变，资料和界面重新加载
   const reloadData = useCallback(async (flash?: string) => {
+    const id = userId.current!;
     await refreshUser();
+    dropDrafts(id); // 没保存的插件也是测试数据
     setData((d) => ({ v: d.v + 1, flash }));
   }, [refreshUser]);
   // 聊天里清空的：聊天自己重读，这里只管资料和别的标签页（日历、点数随这次回复刷新）
   const resetInChat = useCallback(() => {
+    dropDrafts(userId.current!);
     localStorage.setItem('testReset', String(Date.now()));
     void refreshUser();
   }, [refreshUser]);
@@ -155,8 +158,9 @@ export function App() {
     };
     // 浏览器原样恢复的页面（从第三方的授权页按后退回来），离开期间的通知不一定还会来：自己核对一次
     const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted || userId.current === null) return;
-      if (testMode.on() !== testing.current) sync();
+      if (!e.persisted) return;
+      if (userId.current === null) reload(); // 那时登录过期、去了登录页，现在登录好了
+      else if (testMode.on() !== testing.current) sync();
       else void comeBack();
     };
     window.addEventListener('storage', onStorage);
@@ -170,6 +174,11 @@ export function App() {
   const signOut = () => {
     dropDrafts(); // 没保存的插件不留给下一个人
     void logout().then(signedOut);
+  };
+  const deleted = () => {
+    dropDrafts();
+    testMode.leave();
+    signedOut();
   };
 
   const switchToTest = async () => {
@@ -192,7 +201,6 @@ export function App() {
     if (!current(id)) return;
     await api('/test-account/reset', 'POST');
     if (!current(id)) return;
-    dropDrafts(id);
     localStorage.setItem('testReset', String(Date.now()));
     await reloadData(location.key);
   };
@@ -212,7 +220,7 @@ export function App() {
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}
-          onDeleted={() => { testMode.leave(); signedOut(); }}
+          onDeleted={deleted}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
           initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
           onNoticeShown={() => setSent(false)} />} />

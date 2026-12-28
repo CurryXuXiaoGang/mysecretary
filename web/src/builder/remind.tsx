@@ -6,7 +6,7 @@ import { Basics, WithExamples } from './basics';
 import { Chips, Input, Label, Note, Remove, Toggle } from './controls';
 import { Draft } from './draft';
 import { editDraft, issueAt } from './edit';
-import { addTime, EVERY_DAY, remindDays, toggleDay, turnRemind, WORKDAYS } from './flow';
+import { addTime, EVERY_DAY, inOrder, remindDays, toggleDay, turnRemind, WORKDAYS } from './flow';
 import { current } from './state';
 import { Builder } from './useBuilder';
 
@@ -16,26 +16,26 @@ const PhoneOnly = () => <div className="notice">{t(testMode.on() ? 'pluginRemind
 const Switch = ({ b, text }: { b: Builder; text: string }) =>
   <Toggle text={text} on={current(b.state).draft.remindOn} onChange={(on) => b.dispatch({ type: 'edit', change: (d) => turnRemind(d, on, b.state.lang) })} />;
 
-// 每个时间一个框，直接改；离开这个框再排先后、去重复，边打边排的话正在改的框会跑掉
+// 每个时间一个框，改了就算数。光标离开这一排再排先后、去重复：边打边排的话，正在改的框、正要点的 × 会跑掉
 function Times({ b }: { b: Builder }) {
   const { remindTimes: times } = current(b.state).draft, max = b.info.limits.remindTimes ?? Infinity;
-  const [typing, setTyping] = useState<{ at: number; text: string } | null>(null);
-  const settle = () => {
-    const text = typing?.text;
-    if (typing && text && /^\d\d:\d\d$/.test(text)) b.dispatch({ type: 'edit', change: (d) => addTime({ ...d, remindTimes: d.remindTimes.filter((_, i) => i !== typing.at) }, text) });
-    setTyping(null);
+  const [typing, setTyping] = useState<{ at: number; text: string } | null>(null); // 正在改的框里是什么：清空了、没填完的，时间先不动
+  const set = (remindTimes: string[]) => editDraft(b, { remindTimes });
+  const type = (at: number, text: string) => {
+    setTyping({ at, text });
+    if (/^\d\d:\d\d$/.test(text)) set(times.map((x, i) => (i === at ? text : x)));
   };
   // 加一个 9:00，已经有了就往后找一个整点
   const free = () => Array.from({ length: 24 }, (_, i) => `${String((9 + i) % 24).padStart(2, '0')}:00`).find((x) => !times.includes(x))!;
   return (
     <>
       <Label>{t('pluginBuilderRemindTimes')}</Label>
-      <div className="chips">
+      <div className="chips" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) set(inOrder(times)); }}>
         {times.map((time, i) => (
-          <span key={time} className="row time">
-            <input type="time" aria-label={`${t('pluginBuilderRemindTimes')} ${time}`} value={typing?.at === i ? typing.text : time}
-              onChange={(e) => setTyping({ at: i, text: e.target.value })} onBlur={settle} />
-            <Remove onClick={() => editDraft(b, { remindTimes: times.filter((x) => x !== time) })} />
+          <span key={i} className="row time">
+            <input type="time" aria-label={t('pluginBuilderRemindTimes')} value={typing?.at === i ? typing.text : time}
+              onChange={(e) => type(i, e.target.value)} onBlur={() => setTyping(null)} />
+            <Remove onClick={() => { setTyping(null); set(times.filter((_, x) => x !== i)); }} />
           </span>
         ))}
         {times.length < max && <button type="button" className="link add" onClick={() => b.dispatch({ type: 'edit', change: (d) => addTime(d, free()) })}>{t('pluginBuilderRemindAddTime')}</button>}
@@ -70,7 +70,7 @@ const What = ({ b }: { b: Builder }) => (
 // 锁屏上的一条通知。两个系统长得不一样，只画出内容，不照着谁画
 export const Push = ({ draft, text }: { draft: Draft; text: string }) => (
   <div className="push">
-    <b>{draft.remindTimes[0]}</b>
+    <b>{inOrder(draft.remindTimes)[0]}</b>
     <div className="card row top"><PluginIcon icon={draft} size={32} /><span className="grow"><b>{draft.name}</b><span className="notes">{text}</span></span><span className="weak">{t('pluginBuilderRemindNow')}</span></div>
   </div>
 );

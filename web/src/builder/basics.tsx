@@ -1,9 +1,10 @@
-import { Fragment, ReactNode, useState } from 'react';
+import { Fragment, ReactNode, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { getLang, Key, t } from '../i18n';
 import { PluginIcon } from '../plugins/PluginIcon';
 import { Chips, Input, Label, Note, Pick, Remove } from './controls';
 import { blankField, Field, FieldType } from './draft';
-import { editDraft, issueAt, useFocusNew } from './edit';
+import { byKey, editDraft, issueAt, useFocusNew } from './edit';
 import { current } from './state';
 import { Builder } from './useBuilder';
 
@@ -74,16 +75,21 @@ function FieldCard({ b, field, index }: { b: Builder; field: Field; index: numbe
   const bad = ['label', 'unit', 'options'].some((part) => issueAt(b, `${path}.${part}`));
   const [open, setOpen] = useState(bad || !field.label);
   if (bad && !open) setOpen(true);
+  const card = useRef<HTMLDivElement>(null);
+  const name = field.label || t('pluginBuilderFieldsTitle'); // 读屏念完名字，会接着念选的是哪个
   const edit = (change: Partial<Field>) => editDraft(b, { fields: fields.map((f) => (f.id === field.id ? { ...f, ...change } : f)) });
   const agg = field.type === 'number' && (
-    <Pick name={`${field.label} ${t('pluginBuilderAggSum')}`} value={field.latestOnly ? 'latest' : 'sum'} onChange={(v) => edit({ latestOnly: v === 'latest' })}
+    <Pick name={name} value={field.latestOnly ? 'latest' : 'sum'} onChange={(v) => edit({ latestOnly: v === 'latest' })}
       options={[['sum', t('pluginBuilderAggSum')], ['latest', t('pluginBuilderAggLatest')]]} />
   );
   if (!open) {
     const extra = field.type === 'number' ? field.unit : field.type === 'choice' ? field.options.join(getLang() === 'zh' ? '、' : ', ') : '';
     return (
       <div className="card row fieldrow">
-        <button type="button" className="grow" aria-expanded={false} onClick={() => setOpen(true)}>
+        <button type="button" className="grow" aria-expanded={false} onClick={(e) => {
+          flushSync(() => setOpen(true));
+          if (byKey(e)) card.current?.querySelector('input')?.focus();
+        }}>
           <span className="grow">{field.label}</span><span className="weak">{[t(typeNames[field.type]), extra].filter(Boolean).join(' · ')}</span>
         </button>
         {agg}
@@ -91,13 +97,13 @@ function FieldCard({ b, field, index }: { b: Builder; field: Field; index: numbe
     );
   }
   return (
-    <div className="card col">
+    <div className="card col" ref={card}>
       <div className="row top">
         <Input name={t('pluginBuilderFieldsTitle')} placeholder={t(typeHints[field.type])} value={field.label} max={limits.fieldLabel} issue={issueAt(b, `${path}.label`)} onChange={(label) => edit({ label })} />
         {fields.length > 1 && !locked && <Remove onClick={() => editDraft(b, { fields: fields.filter((f) => f.id !== field.id) })} />}
       </div>
       <div className="chips">
-        <Pick name={`${field.label} ${t(typeNames[field.type])}`} value={field.type} disabled={locked} onChange={(type) => edit({ type })}
+        <Pick name={name} value={field.type} disabled={locked} onChange={(type) => edit({ type })}
           options={(Object.keys(typeNames) as FieldType[]).map((x) => [x, t(typeNames[x])])} />
         {field.type === 'number' && (
           <div className="unit"><Input name={t('pluginBuilderUnitHint')} placeholder={t('pluginBuilderUnitHint')} value={field.unit} issue={issueAt(b, `${path}.unit`)} onChange={(unit) => edit({ unit })} /></div>

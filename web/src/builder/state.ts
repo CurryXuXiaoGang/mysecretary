@@ -5,7 +5,7 @@ import { Issue, issuesOf, purposeOf, Step, stepForPath, stepsOf } from './flow';
 
 // 新建、编辑一个插件的全部状态，能存成文字：刷新、去登录再回来，从这里接着填。规则和手机 builder_controller.dart 一样
 type Tried = { prompt: string; material: string; text?: string; reason?: string }; // text 是写出来的，reason 是没写出来的原因
-export type Work = {
+type Work = {
   draft: Draft; auto: Auto | null; // 编辑时没有代填：以前写好的都算用户自己写的
   material: string; // 试写时给它的内容
   start: string; // 一开始的样子，用来认出改过没有
@@ -45,7 +45,7 @@ export function editing(pluginId: string, pkg: unknown, hasRecords: boolean, uiL
 
 export const current = (s: State) => s.works[s.exampleId];
 // 现在的内容还能用这一类的几步改；混着搭过的只能用「更多设置」改
-export const kindNow = (s: State) => (s.purpose && s.works[s.exampleId] && purposeOf(current(s).draft) === s.purpose.kind ? s.purpose.kind : null);
+const kindNow = (s: State) => (s.purpose && s.works[s.exampleId] && purposeOf(current(s).draft) === s.purpose.kind ? s.purpose.kind : null);
 const steps = (s: State): Step[] => { const kind = kindNow(s); return kind ? stepsOf(kind) : ['more', 'result']; };
 // 第几步、一共几步；第一步、「更多设置」和混着搭过的没有
 export const progressOf = (s: State): [number, number] | null =>
@@ -57,9 +57,11 @@ export const stepFor = (s: State, path: string) => stepForPath(kindNow(s), path)
 export const isDirty = (s: State) => Object.values(s.works).some((w) => look(w.draft, w.material) !== w.start);
 // 发给后端的：带上插件自己的语言，界面是别的语言时，检查还按插件的来
 export const packageOf = (s: State, change: Partial<Draft> = {}) => ({ language: s.lang, ...writeDraft({ ...current(s).draft, ...change }) });
-// 要求改了，旧的结果和原因都不再用；改回一模一样的又有
-export const triedFor = (s: State, prompt: string): Tried | undefined =>
-  [current(s).failed, current(s).tried].find((x) => x?.prompt === prompt.trim());
+// 试写写出来的。要求改了就不再用，改回一模一样的又有；后来再试没写出来，上次写好的也还在
+export const triedFor = (s: State, prompt: string): Tried | undefined => {
+  const { tried } = current(s);
+  return tried?.prompt === prompt.trim() ? tried : undefined;
+};
 
 export function reduce(s: State, act: Act, info: BuilderInfo): State {
   const go = (step: Step | null, detour = false): State => ({ ...s, step, detour, visit: s.visit + 1 });
@@ -100,7 +102,11 @@ export function reduce(s: State, act: Act, info: BuilderInfo): State {
     });
     case 'material': return set(s.exampleId, { material: act.text });
     case 'next': return go(s.step === 'more' ? 'result' : steps(s)[steps(s).indexOf(s.step!) + 1]);
-    case 'back': return s.detour ? go('result') : go(steps(s)[steps(s).indexOf(s.step!) - 1] ?? null);
+    case 'back': {
+      const all = steps(s), i = all.indexOf(s.step!);
+      // i 小于 0：在「更多设置」里混着搭过、又改回来，这一类的几步里没有「更多设置」。也回最后一步
+      return go(s.detour || i < 0 ? 'result' : all[i - 1] ?? null);
+    }
     case 'more': return go('more', true);
     case 'fix': { const step = stepFor(s, act.path); return step ? go(step, step === 'more') : s; }
     case 'tried': {

@@ -6,7 +6,7 @@ import { CardView, Input, Label, Note, Options, Toggle } from './controls';
 import { editDraft, issueAt } from './edit';
 import { Step } from './flow';
 import { LogRemind, RemindSetup, RemindTime } from './remind';
-import { current } from './state';
+import { current, triedFor } from './state';
 import { Builder } from './useBuilder';
 
 type P = { b: Builder };
@@ -33,8 +33,8 @@ const LogDaily = ({ b }: P) => {
 
 // 试写一次：真的按现在的要求写一遍，约扣 1 点，可以不点；结果不保存
 const Try = ({ b, daily }: P & { daily?: boolean }) => {
-  const { material, tried, failed } = current(b.state), prompt = b.request;
-  const reason = failed?.prompt === prompt ? failed.reason : undefined, written = tried?.prompt === prompt ? tried.text : undefined;
+  const { material, failed } = current(b.state), written = triedFor(b.state, b.request)?.text;
+  const reason = failed?.prompt === b.request ? failed.reason : undefined;
   return (
     <div className="col">
       {!daily && (

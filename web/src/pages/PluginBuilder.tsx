@@ -1,6 +1,6 @@
 import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api, testMode } from '../api';
+import { api } from '../api';
 import { BuilderInfo, readInfo } from '../builder/draft';
 import { footerLines } from '../builder/problems';
 import { atEntry, editing, progressOf, startNew, State } from '../builder/state';
@@ -80,13 +80,13 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const { key, pathname, state: from } = useLocation(); // from：列表是从哪个入口进来的，带回去
   const box = useRef<HTMLDivElement>(null);
   const toTop = () => { box.current?.scrollIntoView(); }; // 不能把它的返回值给 effect：新版 Chrome 里是 Promise
-  const [asTest] = useState(testMode.on); // 换了账户时整页会换掉，不拦
   const entry = atEntry(state), progress = progressOf(state);
 
-  // 浏览器的后退等于「上一步」，在开头那一步才离开；改过、没保存的，离开前先问。正在保存时哪也不去
+  // 浏览器的后退等于「上一步」，在开头那一步才离开；改过、没保存的，离开前先问。正在保存时哪也不去。
+  // 这一页上没有别的链接，PUSH 只会是换了账户、整页要换掉：不拦
   const [asking, setAsking] = useState(false); // 正在问要不要离开
   const blocker = useBlocker(({ nextLocation, historyAction }) => {
-    if (b.finished() || nextLocation.pathname === pathname || testMode.on() !== asTest) return false;
+    if (b.finished() || nextLocation.pathname === pathname || historyAction === 'PUSH') return false;
     if (saving) return true;
     if (historyAction === 'POP' && !entry) { dispatch({ type: 'back' }); return true; }
     setAsking(b.dirty);
@@ -123,7 +123,7 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const title = step === null ? t('pluginBuilderTitleNew') : step === 'result' ? t('pluginBuilderResultTitle') : step === 'more' ? t('pluginBuilderMore') : state.purpose!.title;
   return (
     <div className="page builderpage" ref={box}>
-      <PageHeader title={title} onBack={back}>
+      <PageHeader title={title} onBack={onTap(back)}>
         <span className="weak">{step === null ? t('pluginBuilderFirstStep') : progress?.join('/')}</span>
         {needsFix && pluginId && <RemoveBroken id={pluginId} onRemoved={removed} />}
       </PageHeader>

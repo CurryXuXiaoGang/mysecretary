@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { MouseEvent, ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t } from '../i18n';
 
@@ -11,7 +11,7 @@ export function useBack(fallback = '/settings') {
 }
 
 // 上一页不可靠时（可能是第三方的授权页）用 onBack 指定去哪里。children 放在右侧
-type Props = { title: string; fallback?: string; onBack?: () => void; children?: ReactNode };
+type Props = { title: string; fallback?: string; onBack?: (e: MouseEvent) => void; children?: ReactNode };
 export function PageHeader({ title, fallback, onBack, children }: Props) {
   const back = useBack(fallback);
   return (

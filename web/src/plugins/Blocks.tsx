@@ -22,10 +22,10 @@ const onEnter = (submit: () => void) => (e: KeyboardEvent) => {
   submit();
 };
 
-function Card({ item, onAction, busy }: { item: PluginCardItem; onAction?: OnAction; busy: boolean }) {
+function Card({ item, onAction, busy, plain }: { item: PluginCardItem; onAction?: OnAction; busy: boolean; plain?: boolean }) {
   const { title, body, meta, tags = [], link, action } = item;
   const href = link && isUrl(link.url, 'http:', 'https:') ? link.url : undefined;
-  const text = cardCopy(item);
+  const text = plain ? '' : cardCopy(item);
   const copy = text && <CopyButton text={text} />;
   const note = (meta || tags.length > 0) && (
     <>{meta && <span className="weak">{meta}</span>}{tags.map((x, i) => <span key={i} className="tag">{x}</span>)}</>
@@ -92,7 +92,7 @@ function Block({ block, onAction, busy = false, plain }: Props & { block: Plugin
       </div>
     );
     case 'card_list': return (
-      <ul className="cards">{block.items.map((item, i) => <Card key={i} item={item} onAction={onAction} busy={busy} />)}</ul>
+      <ul className="cards">{block.items.map((item, i) => <Card key={i} item={item} onAction={onAction} busy={busy} plain={plain} />)}</ul>
     );
     case 'buttons': return onAction && (
       <div className="row choices">
@@ -107,7 +107,7 @@ function Block({ block, onAction, busy = false, plain }: Props & { block: Plugin
     case 'notice': return (
       <div className={block.tone === 'warning' ? 'notice warning copyable' : 'notice copyable'}>
         <span className="notes">{block.text}</span>
-        {block.text && <CopyButton text={block.text} />}
+        {block.text && !plain && <CopyButton text={block.text} />}
       </div>
     );
     case 'chart': return <Chart chart={block} plain={plain} />;

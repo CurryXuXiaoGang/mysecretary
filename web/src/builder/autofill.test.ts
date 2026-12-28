@@ -123,8 +123,9 @@ describe('代填的都不超过上限', () => {
     for (const step of ['logTalk', 'logSetup', 'logRemind'] as const) expect(issues(step, d, 'en'), step).toEqual([]);
   });
 });
-it('状态能存成文字再读回来，接着代填', () => {
+it('状态能存成文字再读回来，接着代填；改过的那一处还是不动', () => {
   const start = startAuto(purpose('log'), 'zh', startExample(exampleOf('log', 'custom')));
-  const saved = JSON.parse(JSON.stringify(applyAuto(draftOf('log', 'custom', { name: '俯卧撑' }), start)));
-  expect(applyAuto({ ...saved.draft, name: '跑步' }, saved.auto).draft.glyph).toBe('跑');
+  const first = applyAuto(draftOf('log', 'custom', { name: '俯卧撑' }), start);
+  const saved = JSON.parse(JSON.stringify(applyAuto({ ...first.draft, intro: '练胸' }, first.auto)));
+  expect(applyAuto({ ...saved.draft, name: '跑步' }, saved.auto).draft).toMatchObject({ glyph: '跑', intro: '练胸' });
 });

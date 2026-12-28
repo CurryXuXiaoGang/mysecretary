@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Ability, blankAbility, blankField, copyDraft, Field, readDraft, readInfo, startExample, writeDraft } from './draft';
-import { draftOf, infoOf } from './fixtures';
+import { builderJson, draftOf } from './fixtures';
 
 // 手机 plugin_models_test.dart 里草稿和 BuilderInfo 的用例，逐条搬过来
 const water = {
@@ -74,7 +74,12 @@ describe('草稿的写', () => {
     expect((writeDraft({ ...d, abilities, hasRecord: true }).abilities as object[])[0]).toMatchObject({ recentDays: 31 });
   });
   it('什么都不改就保存：每个例子、旧插件、带提醒的，发出去的和取回来的一样', () => {
-    for (const lang of ['zh', 'en'] as const) for (const p of infoOf(lang).purposes) for (const e of p.examples) expect(writeDraft(copyDraft(e.draft)), e.id).toEqual(writeDraft(e.draft));
+    // 和后端给的原文比。默认值不发：加起来、空着的说法和要求
+    const lean = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => ((k === 'agg' && v === 'sum') || ((k === 'example' || k === 'prompt') && v === '') ? undefined : v)));
+    type Raw = { purposes: { examples: { id: string; draft: object }[] }[] };
+    const raw = [builderJson.zh, builderJson.en].flatMap((x) => (x as unknown as Raw).purposes.flatMap((p) => p.examples));
+    expect(raw).toHaveLength(30);
+    for (const e of raw) expect(writeDraft(copyDraft(readDraft(e.draft))), e.id).toEqual(lean(e.draft));
     const full = { ...water, page: { show: 'text', text: '给自己看的' }, daily: { source: 'model', prompt: '写一句' }, remind: { times: ['09:00', '21:00'], days: [6, 7], text: '几杯？\n够不够？' } };
     expect(writeDraft(readDraft(full))).toEqual(full);
     const pool = { ...water, daily: { source: 'pool', pool: ['一', '二'], order: 'sequential' }, page: { show: 'pool' } };

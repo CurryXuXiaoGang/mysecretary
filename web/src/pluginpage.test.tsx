@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
-import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
+import { NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { testMode } from './api';
 import { resetSession, signIn as login } from './testSession';
@@ -9,6 +9,7 @@ import { setLang } from './i18n';
 import { Blocks } from './plugins/Blocks';
 import { water } from './plugins/chart.fixtures';
 import { PluginBlock, PluginDetail, PluginPageSpec } from './plugins/types';
+import { MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -330,6 +331,15 @@ describe('复制', () => {
 });
 
 describe('不传 onAction（聊天里的卡片）', () => {
+  it('只给看样子的：哪种积木旁边都没有「复制」，标明能复制的文字除外', () => {
+    const blocks: PluginBlock[] = [{ type: 'text', text: '一段文字' }, { type: 'card_list', items: [note] }, { type: 'notice', tone: 'info', text: '提示' }, water];
+    const { container, rerender } = render(<Blocks blocks={blocks} plain />);
+    expect(container.textContent).not.toContain('复制');
+    rerender(<Blocks blocks={[{ type: 'text', text: '写好的', copyable: true }]} plain />);
+    expect(screen.getAllByRole('button', { name: '复制' })).toHaveLength(1);
+    rerender(<Blocks blocks={blocks} />);
+    expect(screen.getAllByRole('button', { name: '复制' })).toHaveLength(4);
+  });
   it('带动作的卡片只是卡片，按钮、搜索、输入都不画，其余照常', () => {
     render(<Blocks blocks={[{ type: 'text', text: '一段文字' }, { type: 'card_list', items: [{ ...note, action: { id: 'pick' } }] }, buttons, search(), input()]} />);
     expect(screen.getByText('一段文字')).toBeTruthy();

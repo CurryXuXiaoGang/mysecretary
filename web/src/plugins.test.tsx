@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
-import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
+import { NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { testMode } from './api';
 import { cookie, gone as redirected, resetSession, signIn as login, subOf, switchTabs } from './testSession';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
 import { PluginDetail } from './plugins/types';
+import { MemoryRouter } from './testRouter';
 
 vi.mock('./plugins/leave', () => ({ leave: vi.fn() })); // jsdom 不能真的跳转
 

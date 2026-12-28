@@ -53,6 +53,18 @@ describe('更多设置和混着搭', () => {
     expect([at(mixed), progressOf(mixed), at(run(mixed, back)), at(run(mixed, back, back))]).toEqual(['result', null, 'more', null]);
     expect(progressOf(run(mixed, { type: 'more' }, edit((d) => ({ ...d, daily: 'records_summary' })), next))).toEqual([6, 6]);
   });
+  it.each([['log', '新建'], ['log', '编辑'], ['daily', '编辑'], ['write', '编辑'], ['inbox', '编辑'], ['remind', '编辑']] as const)('%s，%s：在更多设置里改成混着搭、又改回来，返回去最后一步，不会掉回「选用途」', (kind, how) => {
+    const begin = how === '新建' ? run(startNew('zh'), pick(kind)) : editing('u-1', { language: 'zh', ...writeDraft(purpose(kind).examples[0].draft) }, false, 'zh', info);
+    const entry = begin.step, last = Array.from({ length: 6 }).reduce<State>((x) => (at(x) === 'result' ? x : run(x, next)), begin);
+    const { daily, dailyPrompt, page } = last.works[last.exampleId].draft;
+    const mix = edit((d) => ({ ...d, daily: d.daily === 'model' ? 'records_summary' : 'model', dailyPrompt: '写一句' }));
+    const more = run(last, { type: 'more' }, mix, next, back, edit((d) => ({ ...d, daily, dailyPrompt, page })));
+    expect(at(more)).toBe('more');
+    let s = run(more, back);
+    expect([at(s), progressOf(s)]).toEqual(['result', progressOf(last)]);
+    for (let i = 0; i < 6 && !atEntry(s) && at(s) !== entry; i++) s = run(s, back);
+    expect(at(s)).toBe(entry);
+  });
   it('「去改」到能改的那一步；进了更多设置的，返回回最后一步', () => {
     const s = result();
     expect([stepFor(s, 'name'), stepFor(s, 'plugins')]).toEqual(['logSetup', null]);
@@ -129,7 +141,17 @@ describe('试写', () => {
     expect(triedFor(s, ' 写三段 ')?.text).toBe('本周完成……');
     expect(triedFor(s, '写两段')).toBeUndefined();
     const failed = run(s, { type: 'tried', exampleId: 'report', prompt: '写两段', material: '', reason: '这次没写出来' });
-    expect([triedFor(failed, '写两段')?.reason, triedFor(failed, '写三段')?.text]).toEqual(['这次没写出来', '本周完成……']);
+    expect([failed.works.report.failed?.reason, triedFor(failed, '写两段'), triedFor(failed, '写三段')?.text]).toEqual(['这次没写出来', undefined, '本周完成……']);
+  });
+  it('同一句要求写出来过，再试一次没写出来：上次写好的还在；又写出来了，原因就没了', () => {
+    const s = run(startNew('zh'), pick('write'), written, { ...written, text: undefined, reason: '点数不够' });
+    expect([triedFor(s, '写三段')?.text, s.works.report.failed?.reason]).toEqual(['本周完成……', '点数不够']);
+    expect(run(s, written).works.report.failed).toBeUndefined();
+  });
+  it('等结果的时候换了用途：晚到的结果不出错，也不会显示在别的用途上', () => {
+    const s = run(startNew('zh'), pick('write'), { type: 'example', id: 'own' }, back, pick('remind'), { type: 'example', id: 'own' });
+    const late = run(s, { ...written, exampleId: 'own' }, { ...written, exampleId: 'report' });
+    expect([Object.keys(late.works), triedFor(late, '')]).toEqual([Object.keys(s.works), undefined]);
   });
 });
 

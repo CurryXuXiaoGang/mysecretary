@@ -175,6 +175,7 @@ describe('图标上的字，正在打的时候', () => {
     const input = field('图标上的字');
     await compose(input, 'wo');
     expect(input.value).toBe('wo'); // 拼音还没选字，不能动它
+    expect([glyph(), text().includes('还差')]).toEqual(['水', false]); // 也不能当成没填
     await type(input, '我');
     await commit(input);
     expect([input.value, glyph()]).toEqual(['我', '我']);
@@ -211,7 +212,7 @@ describe('记东西：第 2 步', () => {
     await click(choice('喝水'));
     expect(field('名字').value).toBe('喝水记录');
     expect(button(/杯数/).textContent).toBe('杯数数字 · 杯');
-    expect(select('杯数 加起来').value).toBe('sum');
+    expect(select('杯数').value).toBe('sum');
     await next();
     expect([field('记的时候').value, field('问的时候').value]).toEqual(['刚喝了两杯水', '这周喝了多少水']);
   });
@@ -256,9 +257,9 @@ describe('记东西：第 2 步', () => {
   it('"自己定"：提示跟着类型换，照着填不会对不上', async () => {
     await from('自己定');
     expect(screen.getByPlaceholderText('比如：想法')).toBeTruthy();
-    await pick(select(/文字$/), 'number');
+    await pick(select('每次记什么'), 'number');
     expect(screen.getByPlaceholderText('比如：个数')).toBeTruthy();
-    await pick(select(/数字$/), 'boolean');
+    await pick(select('每次记什么'), 'boolean');
     expect(screen.getByPlaceholderText('比如：早起')).toBeTruthy();
   });
   it('清空了简介：那一行开着不收起，按钮上方写还差什么', async () => {
@@ -283,7 +284,7 @@ describe('记东西：第 2 步', () => {
     expect(screen.getByText('还差：写一下名字、写一下每次记什么')).toBeTruthy();
     await type(field('名字'), '俯卧撑');
     await type(box('每次记什么'), '个数');
-    await pick(select(/文字$/), 'number');
+    await pick(select('个数'), 'number');
     await type(field('单位，可以不写'), '个');
     expect(glyph()).toBe('俯');
     expect(text()).toContain('说一句，就记下个数');
@@ -314,6 +315,19 @@ describe('记东西：第 2 步', () => {
     expect(query(add)).toBeNull();
     await click(removes().at(-1)!);
     expect(button(add)).toBeTruthy();
+  });
+  it('只用键盘：加一项、展开一项，光标进到那一项的框里；去掉一项，光标到「再记一项」上；用鼠标的不动光标', async () => {
+    await from('记账');
+    const press = async (el: HTMLElement) => { el.focus(); await click(el); }; // 键盘点的没有次数，和 fireEvent.click 一样
+    const focused = () => document.activeElement;
+    await press(button(/备注/));
+    expect((focused() as HTMLInputElement).value).toBe('备注');
+    await press(button('＋ 再记一项（最多 6 项）'));
+    expect([focused()?.tagName, (focused() as HTMLInputElement).value]).toEqual(['INPUT', '']);
+    await press(removes().at(-1)!);
+    expect(focused()).toBe(button('＋ 再记一项（最多 6 项）'));
+    await act(async () => { fireEvent.click(removes()[0], { detail: 1 }); });
+    expect(focused()).toBe(button('＋ 再记一项（最多 6 项）'));
   });
   it('收起的一行点了展开，展开的能删', async () => {
     await from('记账');
@@ -355,8 +369,8 @@ describe('记东西：第 2 步', () => {
     await from();
     await click(button(/杯数/));
     expect(query('删除')).toBeNull();
-    await pick(select('杯数 加起来'), 'latest');
-    expect(select('杯数 加起来').value).toBe('latest');
+    await pick(select('杯数', 1), 'latest');
+    expect(select('杯数', 1).value).toBe('latest');
     await toResult();
     expect(preview().record.fields[0].agg).toBe('latest');
   });
@@ -486,6 +500,47 @@ describe('记东西：第 5 步，要不要到点提醒', () => {
     expect(screen.getByText('还差：加一个时间')).toBeTruthy();
     expect(nextOn()).toBe(false);
     expect(push()).toBeNull();
+  });
+  it('改完时间，光标到了这一行的 ×：先不排，那个 × 还是原来的那个，点它去掉的就是刚改的；光标离开这一行才排', async () => {
+    await turnedOn();
+    await click(button(ADD));
+    const box = document.querySelectorAll<HTMLInputElement>('input[type="time"]')[0], cross = box.parentElement!.querySelector('button')!;
+    box.focus();
+    await type(box, '23:30');
+    await act(async () => cross.focus()); // 键盘按 Tab，或者鼠标按下去
+    expect([times(), cross.isConnected, document.activeElement === cross]).toEqual([['23:30', '21:00'], true, true]);
+    await act(async () => cross.blur());
+    expect(times()).toEqual(['21:00', '23:30']);
+    const first = document.querySelectorAll<HTMLInputElement>('input[type="time"]')[0];
+    first.focus();
+    await type(first, '23:45');
+    expect(fireEvent.mouseDown(removes()[0])).toBe(false); // 鼠标按下去，光标还在框里：这时还没排，按着的还是它
+    await act(async () => { fireEvent.click(removes()[0], { detail: 1 }); });
+    expect(times()).toEqual(['23:30']); // 框里也不再是刚才打的
+    await click(button(ADD));
+    await act(async () => { fireEvent.click(removes()[0], { detail: 1 }); });
+    await act(async () => { fireEvent.click(removes()[0], { detail: 2 }); });
+    expect(times()).toEqual(['23:30']); // 双击只去掉一个
+  });
+  it('光标还在时间框里就换步、刷新：改的时间也算数，通知上的钟当场跟着变', async () => {
+    await turnedOn();
+    await type(document.querySelectorAll('input[type="time"]')[0], '07:15'); // 没有离开这个框
+    expect(push()!.textContent).toMatch(/^07:15/);
+    await next();
+    expect(preview().remind.times).toEqual(['07:15']);
+    await click(button('上一步'));
+    await setTime(0, '');
+    expect(times()).toEqual(['07:15']); // 清空了没填的，还是原来的
+  });
+  it('关掉提醒再打开：改过的时间、哪几天、问话都还在', async () => {
+    await turnedOn();
+    await setTime(0, '07:15');
+    await click(choice('工作日'));
+    await type(field('到时候说'), '称了吗');
+    await click(toggle());
+    expect(text()).not.toContain('几点');
+    await click(toggle());
+    expect([times(), (choice('工作日') as HTMLInputElement).checked, field('到时候说').value]).toEqual([['07:15'], true, '称了吗']);
   });
   it('哪几天：每天、工作日，或者自己选；一天都没选时还差哪几天', async () => {
     await turnedOn();
@@ -698,6 +753,16 @@ describe('试写一次', () => {
     await tryIt();
     expect(text()).not.toContain(FAILED);
     expect(text()).toContain(REPORT);
+  });
+  it('断网：说清楚是网络的事，再点能写出来', async () => {
+    let down = true;
+    await atTry(() => { if (down) throw new TypeError('Failed to fetch'); return json({ text: REPORT }); });
+    await tryIt();
+    expect(text()).toContain('网络连接失败，请检查网络后重试');
+    down = false;
+    await tryIt();
+    expect(text()).toContain(REPORT);
+    expect(text()).not.toContain('网络连接失败');
   });
   it('没写出来之后改了要求：上次的原因不再显示', async () => {
     await atTry(() => json({ message: NO_CREDIT, code: 'INSUFFICIENT_CREDITS' }, 402));

@@ -1,7 +1,9 @@
 import { ReactNode, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { t } from '../i18n';
 import { Blocks } from '../plugins/Blocks';
 import { PluginBlock } from '../plugins/types';
+import { byKey } from './edit';
 import { Issue } from './flow';
 import { issueText } from './problems';
 
@@ -27,6 +29,7 @@ export function Input({ value, onChange, issue, label, name, placeholder, note, 
   }
   const take = (next: string) => {
     const tidy = clean ? clean(next) : next;
+    if (clean && composing.current && !tidy) return setRaw(next); // 拼音还没选字：原来的先留着
     setRaw(composing.current ? next : tidy); // 输入法还在组字：先算数，框里的字等它打完再整理，不然会打断它
     setTyped(true);
     setLast(tidy);
@@ -92,4 +95,12 @@ export const CardView = ({ name, blocks }: { name: string; blocks: PluginBlock[]
 );
 export const Label = ({ children }: { children: ReactNode }) => <div className="lab">{children}</div>;
 export const Note = ({ children }: { children: ReactNode }) => <div className="weak">{children}</div>;
-export const Remove = ({ onClick }: { onClick: () => void }) => <button type="button" className="remove" aria-label={t('remove')} title={t('remove')} onClick={onClick}>×</button>;
+// 按下去时光标留在原来的框里：不然那个框一收尾，别的 × 就挪到手指下面了。双击只去掉一个。用键盘去掉一项的，光标到「再加一个」上
+export const Remove = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" className="remove" aria-label={t('remove')} title={t('remove')} onMouseDown={(e) => e.preventDefault()} onClick={(e) => {
+    if (e.detail > 1) return;
+    const list = e.currentTarget.closest('.card, .time')!.parentElement!;
+    flushSync(onClick);
+    if (byKey(e)) list.querySelector<HTMLElement>('.add')?.focus();
+  }}>×</button>
+);

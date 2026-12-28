@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { App } from './App';
 import { setLang, t } from './i18n';
 import { resetSession, signIn, switchTabs } from './testSession';
+import { MemoryRouter } from './testRouter';
 
 // 电脑上一直开着网页，这期间手机上改了东西（直接改下面这些变量），人再回来
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });

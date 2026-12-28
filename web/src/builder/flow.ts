@@ -137,7 +137,7 @@ export function stepForPath(kind: PurposeKind | null, path: string): Step | null
 export const WORKDAYS = [1, 2, 3, 4, 5];
 export const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 export const remindDays = (days: number[]) => (`${days}` === `${EVERY_DAY}` ? 'every' : `${days}` === `${WORKDAYS}` ? 'workdays' : 'custom');
-const inOrder = (all: string[]) => [...new Set(all)].sort();
+export const inOrder = (all: string[]) => [...new Set(all)].sort();
 export const addTime = (d: Draft, time: string): Draft => ({ ...d, remindTimes: inOrder([...d.remindTimes, time]) });
 export const toggleDay = (d: Draft, day: number): Draft =>
   ({ ...d, remindDays: (d.remindDays.includes(day) ? d.remindDays.filter((x) => x !== day) : [...d.remindDays, day]).sort() });
@@ -152,6 +152,6 @@ export function remindLine(d: Draft, lang: Lang): string {
 }
 // 第一次打开先填好每天 21:00，要记东西的再填好一句问话；关掉再打开，改过的都还在。lang 是插件的语言
 export const turnRemind = (d: Draft, on: boolean, lang: Lang): Draft => (!on ? { ...d, remindOn: false } : {
-  ...d, remindOn: true, remindTimes: d.remindTimes.length ? d.remindTimes : ['21:00'], remindDays: d.remindDays.length ? d.remindDays : EVERY_DAY,
+  ...d, remindOn: true, remindTimes: d.remindTimes.length ? d.remindTimes : ['21:00'], remindDays: d.remindDays.length ? d.remindDays : [...EVERY_DAY],
   remindText: d.remindText.trim() ? d.remindText : remindLine(d, lang),
 });

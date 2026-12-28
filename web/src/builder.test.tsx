@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { browserBack, button, choice, click, field, json, next, open, path, plugin, sent, server, setUp, start, tearDown, text, title, type, weight } from './builder/testPage';
+import { browserBack, button, choice, click, field, flush, json, next, open, path, plugin, sent, server, setUp, start, tearDown, text, title, type, weight } from './builder/testPage';
+import { infoOf } from './builder/fixtures';
+import { reduce, startNew } from './builder/state';
+import { useBuilder } from './builder/useBuilder';
 import { setLang } from './i18n';
 import { Crashed } from './pages/Crashed';
-import { cookie, gone as redirected, inTest, signIn } from './testSession';
+import { cookie, gone as redirected, inTest, signIn, switchTabs } from './testSession';
 
 beforeEach(setUp);
 afterEach(tearDown);
@@ -184,6 +187,37 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     server.stored['u-1'].package = { ...weight, name: '手机上改的' };
     await open('/plugins/u-1/edit');
     expect(field('名字').value).toBe('手机上改的');
+  });
+  it('改到一半，在别的标签页换了账户：回到这个标签页，换成那个账户的主页，不问也不拦', async () => {
+    await start(/^记东西/);
+    await type(field('名字'), '我的水');
+    signIn('u2');
+    await act(async () => switchTabs());
+    await flush();
+    expect([path(), screen.queryByRole('dialog')]).toEqual(['/', null]);
+    cleanup();
+    signIn(); // 换回来接着填
+    await open('/plugins/new');
+    expect(field('名字').value).toBe('我的水');
+  });
+  it('试写还没回来就存好了、选了离开：晚到的结果不会把内容又存回去', async () => {
+    let answer!: (r: Response) => void;
+    server.answer = (_, url) => (url === '/api/plugins/mine/try' ? new Promise((r) => { answer = r; }) : undefined);
+    const info = infoOf(), write = info.purposes.find((p) => p.kind === 'write')!;
+    const { result } = renderHook(() => useBuilder('u1', info, reduce(startNew('zh'), { type: 'choose', purpose: write }, info), ''));
+    expect(Object.keys(sessionStorage)).toEqual(['pluginDraft:u1:new']);
+    await act(async () => { void result.current.tryWrite(); });
+    await act(async () => { result.current.forget(); answer(json({ text: '写好了' })); });
+    await flush();
+    expect(result.current.state.works.report.tried?.text).toBe('写好了');
+    expect(Object.keys(sessionStorage)).toEqual([]);
+  });
+  it('左上角的返回连点两下，只退一步', async () => {
+    await start(/^记东西/);
+    await next();
+    await act(async () => { fireEvent.click(button('返回'), { detail: 1 }); });
+    await act(async () => { fireEvent.click(button('返回'), { detail: 2 }); });
+    expect(text()).toContain('2/6');
   });
   it('退出登录、换了账户看不到；新建和编辑各记各的', async () => {
     await start(/^记东西/);

@@ -33,7 +33,7 @@ export function useBuilder(userId: string, info: BuilderInfo, begin: State, base
   const { visit, step } = state;
 
   const started = state.purpose !== null || state.pluginId !== null; // 还没选用途的不用留
-  useEffect(() => { if (started) keepDraft(userId, state, base); }, [started, userId, state, base]);
+  useEffect(() => { if (started && !done.current) keepDraft(userId, state, base); }, [started, userId, state, base]);
   const forget = () => {
     done.current = true;
     dropDraft(userId, state.pluginId);

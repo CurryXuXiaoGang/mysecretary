@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { App } from './App';
 import { getLang, setLang } from './i18n';
 import { cookie, gone, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
+import { MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -124,6 +125,16 @@ describe('App', () => {
       cookie.user = null;
       await restored();
       await waitFor(() => expect(gone).toHaveLength(1));
+    });
+    it('登录过期去了登录页，登录回来以后一路后退到这一页：接着能用，不停在「加载中」', async () => {
+      cookie.user = null;
+      await restored();
+      await waitFor(() => expect(gone).toHaveLength(1));
+      expect(document.body.textContent).toContain('加载中');
+      signIn();
+      await restored();
+      await waitFor(() => expect(document.body.textContent).toContain('任务详情'));
+      expect(path()).toBe('/task/123');
     });
     it('正常加载不是恢复，不核对', async () => {
       const before = loads();
