@@ -50,7 +50,7 @@ DTO 只收 `platform`、`type`、`frames[]`、`page`、`appVersion`、`occurredA
 
 ### D5 网页用 source map，在后端换算
 
-Vite 设 `build.sourcemap: 'hidden'`，map 随 `web-dist` 进镜像；后端用 Node 自带的 `module.SourceMap` 换算，文件名按 `^[A-Za-z0-9_-]+\.js$` 校验后才读。仓库本来公开，map 可被下载不算新增泄露。
+Vite 设 `build.sourcemap: 'hidden'`，map 随 `web-dist` 进镜像；后端用 Node 自带的 `module.SourceMap` 换算，文件名按 `^[A-Za-z0-9_-]+\.js$` 校验后才读。map 只给后端读，静态托管对 `/assets/*.map` 返回 404（`web-static.ts`）。
 函数名只用换算出来的原名，没有就不写（压缩名每次构建都变，会打乱指纹）。换算不了时去掉文件名里的哈希。
 放弃：不上传 map、只看压缩堆栈（看不懂）；Issue 里留压缩位置事后人工换算（下次发版后旧 map 就没了）。
 
