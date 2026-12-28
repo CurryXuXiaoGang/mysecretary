@@ -5,7 +5,9 @@ import { Basics, DailyRequest, Fields, Lines, Talk, TalkNote, WithExamples } fro
 import { CardView, Input, Label, Note, Options, Toggle } from './controls';
 import { editDraft, issueAt } from './edit';
 import { Step } from './flow';
+import { More } from './more';
 import { LogRemind, RemindSetup, RemindTime } from './remind';
+import { Result } from './result';
 import { current, triedFor } from './state';
 import { Builder } from './useBuilder';
 
@@ -73,15 +75,15 @@ const WriteSetup = ({ b }: P) => {
   );
 };
 
-const views: Partial<Record<Step, (p: P) => ReactNode>> = {
+const views: Record<Step, (p: P) => ReactNode> = {
   logSetup: ({ b }) => <WithExamples b={b}><Basics b={b} /><Fields b={b} /></WithExamples>,
   logTalk: ({ b }) => <><h3>{t('pluginBuilderTalkTitle')}</h3><Talk b={b} index={0} label={t('pluginBuilderSaySave')} /><Talk b={b} index={1} label={t('pluginBuilderSayAsk')} /><TalkNote b={b} text={t('pluginBuilderTalkHint')} /></>,
   logDaily: LogDaily, logRemind: LogRemind, dailySetup: DailySetup, dailyContent: DailyContent, writeSetup: WriteSetup,
   writeTalk: ({ b }) => <><h3>{t('pluginBuilderTalkTitle')}</h3><Talk b={b} index={0} /><Try b={b} /></>,
   inboxSetup: ({ b }) => <><Basics b={b} /><Talk b={b} index={0} label={t('pluginBuilderSayStore')} /><Talk b={b} index={1} label={t('pluginBuilderSayPlan')} /><TalkNote b={b} text={t('pluginBuilderInboxHint')} /></>,
-  remindSetup: RemindSetup, remindTime: RemindTime,
+  remindSetup: RemindSetup, remindTime: RemindTime, result: Result, more: More,
 };
 export function StepView({ b }: P) {
   const View = b.state.step === null ? Purposes : views[b.state.step];
-  return View && <View b={b} />;
+  return <View b={b} />;
 }

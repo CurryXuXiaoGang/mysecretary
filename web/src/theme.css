@@ -173,6 +173,8 @@ input[type=checkbox].switch{appearance:none;flex:none;position:relative;width:44
 .switch:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .fieldrow{min-height:48px;padding:4px 12px}.fieldrow>button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 8px;padding:6px 0;color:var(--text);text-align:left}.fieldrow>button>.grow{flex:1 0 auto;max-width:100%}
 .remove{flex:none;width:40px;height:40px;padding:0;color:var(--weak);font-size:20px}.unit{flex:0 1 150px;display:flex}.time{gap:0}.time input{width:auto;padding:8px 10px}
+/* 建好以后是这样 */
+.scene{display:flex;flex-direction:column;gap:8px}.scene+.scene,.part+.part{padding-top:16px;border-top:1px solid var(--border)}.part{display:flex;flex-direction:column;gap:10px}
 .builder .msg{margin:0}.builder .group .blocks{padding:12px 16px 4px}.builder .plugincard{gap:6px}
 .push{display:flex;flex-direction:column;gap:10px;max-width:420px;padding:14px 12px 12px;border-radius:12px;background:#0F1011}.push>b{color:#FFF;font-size:20px;text-align:center}.push .notes{display:block;font-size:13px}
 @media (prefers-color-scheme:dark){.push{background:var(--subtle)}}

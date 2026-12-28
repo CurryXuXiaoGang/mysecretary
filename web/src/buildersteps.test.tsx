@@ -12,8 +12,10 @@ afterEach(tearDown);
 const LOG = /^记东西/, DAILY = /^每天给我一条/, WRITE = /^帮我写东西/, INBOX = /^先存着/, REMIND = /^到点叫我/;
 const head = () => document.querySelector('header')!.textContent!; // 第几步写在这里
 const query = (name: string | RegExp) => screen.queryByRole('button', { name });
+const radio = (name: string) => screen.queryByRole('radio', { name });
 const box = (name: string, i = 0) => screen.getAllByRole('textbox', { name })[i] as HTMLTextAreaElement;
 const select = (name: string | RegExp, i = 0) => screen.getAllByRole('combobox', { name })[i] as HTMLSelectElement;
+const does = (i: number) => select('秘书会做什么', i);
 const tick = (name: string) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
 const toggle = () => screen.getByRole('switch') as HTMLInputElement;
 const removes = () => screen.getAllByRole('button', { name: '删除' });
@@ -30,6 +32,15 @@ const setTime = async (i: number, value: string) => {
 };
 const nexts = async (n: number) => { for (let i = 0; i < n; i++) await next(); };
 const toResult = async () => { while (query('下一步')) await next(); };
+const inOrder = (...parts: string[]) => {
+  let at = 0;
+  for (const part of parts) {
+    const found = text().indexOf(part, at);
+    expect(found, part).toBeGreaterThanOrEqual(0);
+    at = found + part.length;
+  }
+};
+const count = (part: string) => text().split(part).length - 1;
 // 先不回，等用例说回什么
 const held = () => {
   let done!: (r: Response) => void;
@@ -861,5 +872,536 @@ describe('到点叫我', () => {
     await next();
     expect(screen.getByText('测试账户不发通知')).toBeTruthy();
     expect(text()).not.toContain(PHONE);
+  });
+});
+
+describe('最后一步：建好以后是这样', () => {
+  const LINES = '先完成，再完美\n今天也要记得喝水\n难的事，拆小一点就不难了';
+  // 除了「每天给我一条」要写内容，别的什么都不改
+  const atResult = async (purpose: RegExp, scenes: object[]) => {
+    server.scenes = scenes;
+    await start(purpose);
+    await next();
+    if (purpose === DAILY) await type(field('把内容写进来'), LINES);
+    await toResult();
+  };
+  const PLACEHOLDER = '（AI 会按你的要求写在这里）';
+  const tryThenNext = async (before = async () => {}) => {
+    answerAt(TRY, () => json({ text: '本周完成：登录页改版' }));
+    await click(button('上一步'));
+    await click(button('试写一次（约 1 点）'));
+    await before();
+    await next();
+  };
+  const rejected = (at: string, issues: [string, string][]) => answerAt(at, () => json({ message: issues[0][1], issues: issues.map(([p, reason]) => ({ path: p, reason })) }, 400));
+
+  it('记东西：三个场合按顺序；Scenario 示例和说的话对得上', async () => {
+    await atResult(LOG, scenesJson.log);
+    expect([title(), head().includes('6/6')]).toEqual(['建好以后是这样', true]);
+    inOrder('平时聊天时', '刚喝了两杯水', '记好了', '已记下：杯数 2杯', '也可以问"这周喝了多少水"',
+      '每天第一次打开聊天时', '昨天 6 杯，这周一共 18 杯', '今天没看到的话，从明天开始',
+      '想翻以前的记录时', '最近 14 天一共 64 杯，记了 12 天', '杯数 2杯', '点主页右上角的"插件"，再点"喝水记录"');
+    expect(screen.getAllByText('12-24')).toHaveLength(2); // 图的最后一天，和今天那条记录；日期只写月和日
+  });
+  it('Scenario 最后一步也有图：先是图，下面只列 3 条记录，都在同一块里', async () => {
+    await atResult(LOG, scenesJson.log);
+    const chart = screen.getByRole('img');
+    const rows = screen.getAllByText(/^杯数 \d+杯$/);
+    expect(rows.map((x) => x.textContent)).toEqual(['杯数 2杯', '杯数 6杯', '杯数 4杯']);
+    expect(chart.compareDocumentPosition(rows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(rows[2].closest('.card')!.contains(chart)).toBe(true);
+  });
+  it('只是给看样子：图和文字旁边都没有「复制」；试写出来的那段才有', async () => {
+    await atResult(LOG, scenesJson.log);
+    expect(document.querySelector('.builder svg')).toBeTruthy();
+    expect(query('复制')).toBeNull();
+  });
+  it('Scenario 下班三问：平时说的那句分给三项；到点提醒那块画出通知和一问一答，放在翻记录前面', async () => {
+    server.scenes = scenesJson.afterWork;
+    await start(LOG);
+    await click(choice('下班三问'));
+    await toResult();
+    inOrder('平时聊天时', '到点提醒你时', '工作日 17:30', '点开，回一句就行', '想翻以前的记录时');
+    expect(count('今天最满意的一件事？\n卡在哪了？\n明天先做什么？')).toBe(2); // 通知上一次，点开以后秘书问一次
+    expect(screen.getAllByText('登录页上线了；测试环境老是挂；明天先写周报')).toHaveLength(2);
+    expect(screen.getAllByText('已记下：满意的事 登录页上线了，卡住的地方 测试环境老是挂，明天先做 明天先写周报')).toHaveLength(2);
+    expect(push()!.textContent).toContain('17:30');
+  });
+  it('每天给我一条：卡片，和想看全部内容时', async () => {
+    await atResult(DAILY, scenesJson.daily);
+    inOrder('每天第一次打开聊天时', '先完成，再完美', '想看全部内容时', '今天也要记得喝水', '难的事，拆小一点就不难了');
+    expect(text()).not.toContain('平时聊天时'); // 没有的场合不显示
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+  it('先存着：存一件事、看还有什么、安排到从这里拿走为止', async () => {
+    await atResult(INBOX, scenesJson.inbox);
+    inOrder('想到一件事时', '先记下来：周五前交报销单', '存好了，先不排进日程', '想看还有什么没安排时', '给妈妈买生日礼物',
+      '想安排时', '把收集箱整理一下', '都建，礼物改到周日', '建好了，这两条已经从收集箱拿走', '已拿走：\n周五前交报销单\n给妈妈买生日礼物');
+    expect(text()).toContain('1. 交报销单，周五');
+  });
+  it('到点叫我：写明哪几天几点，画出通知；只叫一声，没有「点开，回一句就行」', async () => {
+    await atResult(REMIND, scenesJson.remind);
+    inOrder('到点提醒你时', '工作日 10:00、15:00', '坐了好久，起来走走');
+    expect(text()).not.toContain('点开，回一句就行');
+  });
+  it('帮我写东西：没试过就是占位文字；用户说的话带上那段内容', async () => {
+    await atResult(WRITE, scenesJson.write);
+    expect(screen.getByText('帮我把这周写成周报：改了登录页，修了两个 bug，和产品对了下周需求')).toBeTruthy();
+    expect(screen.getByText(PLACEHOLDER)).toBeTruthy();
+    expect(query('复制')).toBeNull(); // 占位文字不用复制
+  });
+  it('试写之后换了给它的内容、没再试：最后一步说的话和写出来的是同一次的', async () => {
+    await atResult(WRITE, scenesJson.write);
+    await tryThenNext(() => type(field('先试一次？（可以跳过）'), '写了三篇文档'));
+    expect(text()).toContain('本周完成：登录页改版');
+    expect(text()).toContain('改了登录页，修了两个 bug');
+    expect(text()).not.toContain('写了三篇文档');
+  });
+  it('试写过、没改过要求：最后一步显示试写的结果，能复制；改了要求又变回占位文字', async () => {
+    await atResult(WRITE, scenesJson.write);
+    await tryThenNext();
+    expect(screen.getByText('本周完成：登录页改版')).toBeTruthy();
+    expect(button('复制')).toBeTruthy();
+    await click(button('上一步'));
+    await click(button('上一步'));
+    await type(field('你的要求'), '写成两段');
+    await nexts(2);
+    expect(screen.getByText(PLACEHOLDER)).toBeTruthy();
+  });
+  it('Scenario 全部用预填的内容：先存着一个字不改，保存成功，打开这个插件的详情页', async () => {
+    await atResult(INBOX, scenesJson.inbox);
+    await click(button('保存'));
+    const saved = sent('POST', SAVE).at(-1);
+    expect(saved.name).toBe('收集箱');
+    expect(saved.abilities.map((a: { example: string }) => a.example)).toEqual(['先记下来：周五前交报销单', '把收集箱整理一下']);
+    expect(saved.abilities.some((a: object) => 'when' in a)).toBe(false); // 由后端按例句生成
+    expect(path()).toBe('/plugins/u-new');
+  });
+  it('Scenario 后端发现的问题能直接去改：名字不合格，"去改"回到填名字的那一步，内容都还在', async () => {
+    await atResult(LOG, scenesJson.log);
+    rejected(SAVE, [['name', '名字最多 12 个字符'], ['abilities.0.example', '跟秘书说的那句话最多 30 个字符']]);
+    await click(button('保存'));
+    expect(text()).toContain('名字最多 12 个字符');
+    expect(text()).toContain('跟秘书说的那句话最多 30 个字符');
+    expect(screen.getAllByRole('button', { name: '去改' })).toHaveLength(2);
+    await click(screen.getAllByRole('button', { name: '去改' })[0]);
+    expect([head().includes('2/6'), field('名字').value]).toEqual([true, '喝水记录']);
+    await nexts(4);
+    expect(text()).not.toContain('名字最多 12 个字符'); // 重新走到最后一步，旧的原因不再显示
+    await click(button('保存'));
+    await click(screen.getAllByRole('button', { name: '去改' })[1]);
+    expect(head()).toContain('3/6');
+  });
+  it('到 20 个上限：显示原因，没有"去改"', async () => {
+    await atResult(LOG, scenesJson.log);
+    rejected(SAVE, [['plugins', '最多建 20 个插件']]);
+    await click(button('保存'));
+    expect(screen.getByRole('alert').textContent).toBe('最多建 20 个插件');
+    expect(query('去改')).toBeNull();
+  });
+  it('生成样子时后端就说不合格：原因和"去改"照样显示，保存点不了', async () => {
+    rejected(PREVIEW, [['record.fields.0.label', '每一项的名字最多 8 个字符']]);
+    await start(LOG);
+    await toResult();
+    expect(text()).toContain('每一项的名字最多 8 个字符');
+    expect(button('保存').disabled).toBe(true);
+    await click(button('去改'));
+    expect(head()).toContain('2/6');
+  });
+  it('连不上网：说明原因，能重试；保存失败也说明原因，内容还在', async () => {
+    let broken = true;
+    server.answer = (_, url) => (broken && url.startsWith(SAVE) ? json({ message: '服务器开小差了' }, 500) : undefined);
+    await start(LOG);
+    await toResult();
+    expect(text()).toContain('服务器开小差了');
+    expect(button('保存').disabled).toBe(true);
+    broken = false;
+    await click(button('重试'));
+    expect(text()).toContain('平时聊天时');
+    broken = true;
+    await click(button('保存'));
+    expect(text()).toContain('服务器开小差了');
+    expect(text()).toContain('平时聊天时');
+    expect(button('保存').disabled).toBe(false);
+    expect(sent('POST', SAVE)).toHaveLength(1);
+  });
+  it('说法本来就以冒号结尾：后面接内容时不会有两个冒号', async () => {
+    await atResult(WRITE, [{ type: 'chat', say: '帮我翻译：', reply: '写好了', ai: true,
+      card: { title: '翻译助手', blocks: [{ type: 'text', text: PLACEHOLDER, copyable: true }] } }]);
+    expect(screen.getByText('帮我翻译：改了登录页，修了两个 bug，和产品对了下周需求')).toBeTruthy();
+  });
+  it('点保存没成：自己滚回上面，看得到原因', async () => {
+    await atResult(INBOX, scenesJson.inbox);
+    rejected(SAVE, [['plugins', '最多建 20 个插件']]);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    await click(button('保存'));
+    expect(scroll.mock.contexts).toEqual([document.querySelector('.page')]);
+  });
+  it('回去改了再进来，早先取的样子晚到了也不用', async () => {
+    const waits: ReturnType<typeof held>[] = [];
+    answerAt(PREVIEW, () => { waits.push(held()); return waits.at(-1)!.reply; });
+    const scene = (name: string) => json({ scenes: [{ type: 'daily', ai: false, card: { title: name, blocks: [{ type: 'text', text: `${name}的样子` }] } }] });
+    await start(INBOX);
+    await next();
+    await click(button('上一步'));
+    await type(field('名字'), '杂事');
+    await next();
+    await waits[1].done(scene('杂事'));
+    await waits[0].done(scene('收集箱'));
+    expect(text()).toContain('杂事的样子');
+    expect(text()).not.toContain('收集箱的样子');
+  });
+  it('保存的时候按钮不能点，不会存两次', async () => {
+    await atResult(INBOX, scenesJson.inbox);
+    const wait = held();
+    answerAt(SAVE, () => wait.reply);
+    const save = button('保存');
+    fireEvent.click(save, { detail: 1 });
+    fireEvent.click(save, { detail: 2 });
+    await flush();
+    expect(button('正在保存…').disabled).toBe(true);
+    expect(button('上一步').disabled).toBe(true);
+    await wait.done(json({ id: 'u-new' }, 201));
+    expect(sent('POST', SAVE)).toHaveLength(1);
+  });
+});
+
+describe('更多设置', () => {
+  beforeEach(() => { server.scenes = []; });
+  // 走到这一类的最后一步，点进「更多设置」
+  const more = async (purpose = LOG, fill?: () => Promise<void>) => {
+    await start(purpose);
+    if (fill) await fill();
+    await toResult();
+    await click(button('更多设置'));
+  };
+  const done = () => click(button('改好了'));
+  const doneOn = () => !button('改好了').disabled;
+  const say = (i: number) => box('你会怎么说', i);
+  const ADD = '＋ 再加一项（最多 3 项）';
+  const save = async () => { await done(); await click(button('保存')); return sent('POST', SAVE).at(-1); };
+  const noProgress = () => expect(head()).not.toMatch(/\d\/\d/);
+
+  it('一页列出全部选项，没有步数；"改好了"回到最后一步，重新生成样子', async () => {
+    await more();
+    for (const name of ['名字和图标', '要记的', '每次记什么', '秘书会做什么', '每天给我一张', '点开插件看到什么', '到点提醒']) {
+      expect(screen.getByText(name)).toBeTruthy();
+    }
+    noProgress();
+    expect(query('上一步')).toBeNull();
+    const before = sent('POST', PREVIEW).length;
+    await done();
+    expect(head()).toContain('6/6');
+    expect(sent('POST', PREVIEW)).toHaveLength(before + 1);
+  });
+  it('从这里返回也回到最后一步', async () => {
+    await more();
+    await browserBack();
+    expect([path(), head().includes('6/6')]).toEqual(['/plugins/new', true]);
+  });
+  it('Scenario 混着搭：喝水记录的卡片改成让 AI 每天现写，保存后两样都有；最后一步的上一步也回到更多设置', async () => {
+    await more();
+    await click(choice('AI 每天现写'));
+    expect(screen.getByText('还差：写一句要求')).toBeTruthy();
+    expect(doneOn()).toBe(false);
+    await type(field('你想让它写什么？'), '写一句提醒喝水的话');
+    await done();
+    expect(title()).toBe('建好以后是这样');
+    noProgress();
+    await click(button('上一步'));
+    expect(title()).toBe('更多设置');
+    const saved = await save();
+    expect(saved.daily).toEqual({ source: 'model', prompt: '写一句提醒喝水的话' });
+    expect(saved.abilities.map((a: { action: string }) => a.action)).toEqual(['add_record', 'show_recent']);
+    expect(saved.record).toBeTruthy();
+  });
+  it('混着搭之后又改回来：又认得出是记东西', async () => {
+    await more();
+    await click(choice('不给'));
+    await done();
+    expect(head()).toContain('6/6');
+  });
+  it('秘书会做什么：加一项、换做法、删一项，最多 3 项', async () => {
+    await more();
+    await click(button(ADD));
+    expect(query(ADD)).toBeNull();
+    await pick(does(2), 'ask_model');
+    expect(text()).toContain('还差');
+    await type(say(2), '帮我写一句喝水的提醒');
+    await type(field('你的要求'), '写短一点');
+    expect(doneOn()).toBe(true);
+    await click(does(1).parentElement!.querySelector('button')!);
+    expect(button(ADD)).toBeTruthy();
+    expect(say(1).value).toBe('帮我写一句喝水的提醒');
+  });
+  it('自己定的插件也能在这里删掉一项', async () => {
+    await more(LOG, async () => {
+      await click(choice('自己定'));
+      await type(field('名字'), '俯卧撑');
+      await type(box('每次记什么'), '个数');
+    });
+    await click(does(0).parentElement!.querySelector('button')!);
+    expect(say(0).value).toBe('最近俯卧撑怎么样');
+    expect(doneOn()).toBe(true);
+  });
+  it('带上记过的内容：让 AI 写时可以带最近几天的', async () => {
+    await more();
+    await pick(does(1), 'ask_model');
+    await type(field('你的要求'), '写成一段');
+    await click(tick('带上最近 7 天记过的'));
+    expect((await save()).abilities[1]).toEqual({ action: 'ask_model', example: '这周喝了多少水', prompt: '写成一段', recentDays: 7 });
+  });
+  it('不记东西了：要用到记录的几样当场说还差什么', async () => {
+    await more();
+    await click(choice('不记东西'));
+    expect(screen.getByText('还差：选上"要记东西"，或者去掉要用到它的几项')).toBeTruthy();
+    expect(doneOn()).toBe(false);
+    await click(choice('要记东西'));
+    expect(text()).toContain('杯数');
+    expect(doneOn()).toBe(true);
+  });
+  it('收集箱改成不记东西：看不见的"带上还存着的"不会挡着"改好了"', async () => {
+    await more(INBOX);
+    await click(choice('不记东西'));
+    await click(does(0).parentElement!.querySelector('button')!);
+    await click(choice('只有简介'));
+    expect(text()).not.toContain('还差');
+    expect(doneOn()).toBe(true);
+  });
+  it('收集箱点了"不记东西"又点回来：还带着存着的内容，不会悄悄没了', async () => {
+    await more(INBOX);
+    await click(choice('不记东西'));
+    await click(choice('要记东西'));
+    await done();
+    expect(preview().abilities[1].recentDays).toBe(31);
+    expect(head()).toContain('3/3');
+  });
+  it('选"整理成任务"：默认带上存着的内容，不然整理不出什么', async () => {
+    await more();
+    await click(button(ADD));
+    await pick(does(2), 'suggest_tasks');
+    expect(tick('带上存着的全部内容').checked).toBe(true);
+  });
+  it('不记东西时，要用到记录的那几项旁边都标出来', async () => {
+    await more();
+    expect(text()).not.toContain('这一项要用到记下的东西');
+    await click(choice('不记东西'));
+    expect(screen.getAllByText('这一项要用到记下的东西')).toHaveLength(4); // 记一条、告诉我最近的、昨天和这周的数、记过的内容
+  });
+  it('换了做法又换回原来的：还认得出是哪一类', async () => {
+    await more(INBOX);
+    await pick(does(1), 'ask_model');
+    await pick(does(1), 'suggest_tasks');
+    await done();
+    expect(head()).toContain('3/3');
+  });
+  it('每天那张换成 AI 写、又换回自己写好的：点开还是看全部内容', async () => {
+    await more(DAILY, async () => {
+      await next();
+      await type(field('把内容写进来'), '先完成，再完美');
+    });
+    await click(choice('AI 每天现写'));
+    await click(choice('我写好的一批'));
+    await done();
+    expect(head()).toContain('4/4');
+  });
+  it('只用键盘去掉一项：光标到「再加一项」上，不掉到页面开头', async () => {
+    await more();
+    const cross = document.querySelectorAll<HTMLElement>('.part')[2].querySelector<HTMLElement>('.remove')!;
+    cross.focus();
+    await click(cross);
+    expect(document.activeElement).toBe(button(ADD));
+  });
+  it('不记东西的插件再加一项：先给"按我的要求写"，不会一加就说还差要记的', async () => {
+    await more(WRITE);
+    await click(button(ADD));
+    expect([does(0).value, does(1).value]).toEqual(['ask_model', 'ask_model']);
+    expect(text()).not.toContain('要记东西"');
+  });
+  it('点开插件看到一段说明：没写时还差一段说明', async () => {
+    await more();
+    await click(choice('一段说明'));
+    expect(screen.getByText('还差：写一段说明')).toBeTruthy();
+    await type(field('一段说明'), '每天八杯水');
+    expect(doneOn()).toBe(true);
+    await click(choice('只有简介'));
+    expect(screen.queryByRole('textbox', { name: '一段说明' })).toBeNull();
+  });
+  it('Scenario 每周五问一次周报：从这里加提醒，写了问的话才能"改好了"', async () => {
+    await more(WRITE);
+    expect(text()).not.toContain(CAUTION);
+    await click(toggle());
+    expect(text()).toContain(CAUTION);
+    expect(screen.getByText('还差：写一句到时候说什么')).toBeTruthy();
+    await click(choice('自己选'));
+    for (const day of ['一', '二', '三', '四', '六', '日']) await click(tick(day));
+    await type(field('到时候说'), '这周干了什么？');
+    expect(push()).toBeNull(); // 这一页已经很长，样子在最后一步看
+    await done();
+    expect(preview().remind).toEqual({ times: ['21:00'], days: [5], text: '这周干了什么？' });
+    expect(title()).toBe('建好以后是这样');
+    noProgress();
+  });
+  it('改用我写好的一批：卡片和点开看到的都能选它', async () => {
+    await more();
+    expect(radio('我写好的内容')).toBeNull();
+    await click(choice('我写好的一批'));
+    await type(field('把内容写进来'), '先喝一杯\n再喝一杯');
+    await click(choice('我写好的内容'));
+    expect(doneOn()).toBe(true);
+    await click(choice('昨天和这周的数'));
+    expect(choice('记过的内容').checked).toBe(true); // 点开看到的自动换回记过的内容
+    expect(doneOn()).toBe(true);
+  });
+});
+
+describe('编辑', () => {
+  type Pkg = Record<string, unknown>;
+  const draft = (purpose: number, id?: string) => {
+    const { examples } = (builderJson.zh.purposes as { examples: { id: string; draft: Pkg }[] }[])[purpose];
+    return structuredClone((examples.find((e) => e.id === id) ?? examples[0]).draft);
+  };
+  const water = (change: Pkg = {}): Pkg => ({ version: 1, language: 'zh', ...draft(0), ...change });
+  const edit = async (pkg: Pkg, more: { hasRecords?: boolean; needsFix?: boolean } = {}) => {
+    server.stored['u-1'] = { package: pkg, ...more };
+    await open('/plugins', '/plugins/u-1/edit');
+  };
+  const put = () => sent('PUT', '/api/plugins/mine/u-1').at(-1);
+  const save = async () => { await toResult(); await click(button('保存')); return put(); };
+  const saveFromMore = async () => { await click(button('改好了')); await click(button('保存')); return put(); };
+  const summary = (abilities: object[]) => water({ abilities });
+  const writing = () => summary([{ action: 'ask_model', example: '帮我写个总结', prompt: '写短一点', recentDays: 14 }]);
+
+  it('以前设过带最近 14 天的：写的就是 14 天', async () => {
+    await edit(writing());
+    expect(tick('带上最近 14 天记过的').checked).toBe(true);
+  });
+  it('Scenario 按用途打开：从第 2 步开始，全都填好；不显示例子；在这一步返回就离开', async () => {
+    await edit(water());
+    expect([head().includes('2/6'), field('名字').value]).toEqual([true, '喝水记录']);
+    expect(text()).toContain('杯数');
+    expect(text()).not.toContain('点一个现成的，改改就行');
+    expect(query('上一步')).toBeNull();
+    await next();
+    expect([field('记的时候').value, field('问的时候').value]).toEqual(['刚喝了两杯水', '这周喝了多少水']);
+    await click(button('上一步'));
+    await browserBack();
+    expect(path()).toBe('/plugins');
+  });
+  it('改完保存：发到这个插件，改过名字图标不跟着变，回到来的那一页', async () => {
+    await edit(water());
+    await type(field('名字'), '多喝水');
+    const body = await save();
+    expect([body.name, body.icon.glyph]).toEqual(['多喝水', '水']);
+    expect(path()).toBe('/plugins');
+  });
+  it('Scenario 混着搭过的插件：直接打开更多设置，内容都在；返回就离开', async () => {
+    await edit(water({ daily: { source: 'model', prompt: '写一句提醒喝水的话' } }));
+    expect([title(), field('名字').value, field('你想让它写什么？').value]).toEqual(['更多设置', '喝水记录', '写一句提醒喝水的话']);
+    expect(box('你会怎么说').value).toBe('刚喝了两杯水');
+    await browserBack();
+    expect(path()).toBe('/plugins');
+  });
+  it('以前写过的"秘书什么时候用"：没碰的原样发回去，改了说法的那项不带', async () => {
+    await edit(summary([{ action: 'add_record', when: '用户说喝了水时', example: '刚喝了两杯水' }, { action: 'show_recent', when: '用户问最近喝了多少水时' }]));
+    await next();
+    expect(nextOn()).toBe(true); // 旧插件没有例句也能过
+    await type(field('记的时候'), '喝了一杯水');
+    expect((await save()).abilities).toEqual([{ action: 'add_record', example: '喝了一杯水' }, { action: 'show_recent', when: '用户问最近喝了多少水时' }]);
+  });
+  it('Scenario 有记录时不能删字段：已有的项不能删、不能改类型、选项只能加；能改名字、加新的', async () => {
+    const spending = draft(0, 'spending') as Pkg & { record: { fields: Pkg[] } };
+    spending.record.fields = spending.record.fields.map((f, i) => ({ ...f, key: `f${i + 1}` }));
+    await edit({ version: 1, language: 'zh', ...spending }, { hasRecords: true });
+    await click(button(/金额/));
+    expect(query('删除')).toBeNull();
+    expect(select('金额').disabled).toBe(true);
+    await click(button(/花在哪/));
+    const options = field('选项，用逗号分开');
+    await type(options, '吃饭，交通');
+    expect(screen.getByText('已经有记录，原来的选项不能删改，只能加')).toBeTruthy();
+    expect(nextOn()).toBe(false);
+    await type(options, '吃饭，交通，购物，其他，看病');
+    await click(button('＋ 再记一项（最多 6 项）'));
+    expect(removes()).toHaveLength(1); // 新加的还能删
+    await type(box('每次记什么', 2), '和谁');
+    const { fields } = (await save()).record;
+    expect(fields.map((f: { key?: string }) => f.key)).toEqual(['f1', 'f2', 'f3', undefined]);
+    expect(fields[1].options).toHaveLength(5);
+  });
+  it('有记录时在更多设置里也不能改成不记', async () => {
+    await edit(water({ daily: { source: 'model', prompt: '写一句' } }), { hasRecords: true });
+    expect(choice('要记东西')).toBeTruthy();
+    expect(radio('不记东西')).toBeNull();
+  });
+  it('存着的内容超过现在的数量上限：按钮上方说清楚是哪里超了，删到够为止', async () => {
+    await edit(water({ record: { fields: Array.from({ length: 7 }, (_, i) => ({ label: `第${i + 1}项`, type: 'text' })) } }));
+    expect(screen.getByText('每次最多记 6 项')).toBeTruthy();
+    expect(nextOn()).toBe(false);
+    await click(button(/第7项/));
+    await click(button('删除'));
+    expect(text()).not.toContain('每次最多记 6 项');
+    expect(nextOn()).toBe(true);
+  });
+  it('存着的提醒时间太多：按钮上方说最多几个，去掉就好', async () => {
+    await edit(water({ remind: { times: ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00'], days: [1], text: '喝水' } }));
+    await nexts(3);
+    expect(screen.getByText('最多 6 个时间')).toBeTruthy();
+    expect(nextOn()).toBe(false);
+    await click(removes()[0]);
+    expect(nextOn()).toBe(true);
+  });
+  it('插件是中文的，界面是英文：上限和图标的规则按插件的语言', async () => {
+    setLang('en', true);
+    await edit(water());
+    await click(button('Edit'));
+    expect(screen.getByText('9/30')).toBeTruthy();
+    for (let i = 0; i < 4; i++) await click(button('Next'));
+    expect(sent('POST', PREVIEW).map((x) => x.language)).toEqual(['zh', 'zh']);
+    expect(button('Save').disabled).toBe(false);
+  });
+  it('以前建的插件，什么都不改就保存：内容和原来一样', async () => {
+    const old = {
+      language: 'zh', name: '读书会', icon: { glyph: '书', color: '#2563EB' }, intro: '记读了什么，写书评',
+      record: { fields: [{ key: 'f1', label: '页数', type: 'number', unit: '页' }, { key: 'f2', label: '哪本', type: 'choice', options: ['小说', '历史'] }] },
+      abilities: [{ action: 'add_record', when: '用户说读了多少页时' }, { action: 'ask_model', when: '用户要写书评时', example: '写个书评', prompt: '写两百字', recentDays: 14 }],
+      daily: { source: 'pool', pool: ['开卷有益', '每天十页'], order: 'random' },
+      page: { show: 'text', text: '每周日整理一次' },
+    };
+    await edit({ version: 1, ...old }, { hasRecords: true });
+    expect(title()).toBe('更多设置');
+    expect(await saveFromMore()).toEqual(old);
+  });
+  it('以前只写了"什么时候用"、没写例句的：打了字又删掉，原来的还在', async () => {
+    await edit(summary([{ action: 'add_record', when: '用户说喝了水时' }, { action: 'show_recent', when: '用户问喝了多少时' }]));
+    await next();
+    expect(text()).toContain('以前设好的还在用。写一句平时的说法，就改成听这句');
+    await type(field('记的时候'), '喝');
+    await type(field('记的时候'), '');
+    expect(nextOn()).toBe(true);
+    await type(field('问的时候'), '这周喝了多少');
+    expect((await save()).abilities).toEqual([{ action: 'add_record', when: '用户说喝了水时' }, { action: 'show_recent', example: '这周喝了多少' }]);
+  });
+  it('换了做法又换回来：没碰过的说法和"什么时候用"都还是原来的', async () => {
+    await edit(summary([{ action: 'add_record', when: '用户说喝了水时' }]));
+    await pick(does(0), 'show_recent');
+    expect(button('改好了').disabled).toBe(true); // 换成别的做法，要重新写怎么说
+    await pick(does(0), 'add_record');
+    expect((await saveFromMore()).abilities).toEqual([{ action: 'add_record', when: '用户说喝了水时' }]);
+  });
+  it('带着最近 14 天记录的那一项，换了做法又换回来：还是 14 天', async () => {
+    await edit(writing());
+    await pick(does(0), 'show_recent');
+    await pick(does(0), 'ask_model');
+    expect(tick('带上最近 14 天记过的').checked).toBe(true);
+  });
+  it('插件包里的语言认不出来：按界面的语言，存得上', async () => {
+    await edit(water({ language: 'fr' }), { needsFix: true });
+    expect((await save()).language).toBe('zh');
+  });
+  it('读不出来的旧插件：后端不锁，这里也不锁，才改得好', async () => {
+    await edit(water({ record: { fields: [{ key: 'f1', label: '杯数', type: 'number', unit: '杯' }] } }), { hasRecords: true, needsFix: true });
+    await click(button(/杯数/));
+    expect(select('杯数').disabled).toBe(false);
   });
 });
