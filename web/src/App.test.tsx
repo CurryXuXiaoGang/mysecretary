@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
-import { setLang } from './i18n';
+import { getLang, setLang } from './i18n';
 import { cookie, gone, LOGIN, resetSession, signIn, subOf } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -14,7 +14,7 @@ function server() {
     if (url === `${LOGIN}/auth/refresh`) return json({}, 401);
     if (cookie.user === null) return json({}, 401);
     if (url === '/api/users/me') {
-      return json({ id: subOf(init), language: 'zh', needsOnboarding, isTestAccount: subOf(init) === 't1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      return json({ id: subOf(init), language: getLang(), needsOnboarding, isTestAccount: subOf(init) === 't1', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     }
     return json({});
   });
@@ -52,19 +52,22 @@ describe('App', () => {
     await waitFor(() => expect(path()).toBe('/'));
     expect(gone).toHaveLength(0);
   });
-  it('电脑上的顶栏能回 curryxu.com 主页，在当前标签页打开；窄屏没有', async () => {
+  it.each([
+    ['电脑上是文字', 'zh', true, 'curryxu.com'],
+    ['手机浏览器上是图标', 'zh', false, 'curryxu.com 主页'],
+    ['手机浏览器上的图标有英文读屏名', 'en', false, 'curryxu.com home page'],
+  ] as const)('顶栏能回 curryxu.com 主页，%s，在当前标签页打开', async (_, lang, wide, name) => {
+    setLang(lang, false);
+    vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }));
     signIn();
-    const home = () => screen.queryByRole('link', { name: 'curryxu.com' });
     open('/');
-    await screen.findByRole('link', { name: '插件' });
-    expect(home()).toBeNull();
-    cleanup();
-    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    open('/');
-    const plugins = await screen.findByRole('link', { name: '插件' });
-    expect(home()?.getAttribute('href')).toBe('https://curryxu.com');
-    expect(home()?.hasAttribute('target')).toBe(false);
-    expect(home()?.nextElementSibling).toBe(plugins);
+    const plugins = await screen.findByRole('link', { name: lang === 'zh' ? '插件' : 'Plugins' });
+    const home = screen.getByRole('link', { name });
+    expect(home.getAttribute('href')).toBe('https://curryxu.com');
+    expect(home.hasAttribute('target')).toBe(false);
+    expect(home.textContent).toBe(wide ? 'curryxu.com' : '');
+    expect(home.querySelector('svg') !== null).toBe(!wide);
+    expect(home.nextElementSibling).toBe(plugins);
   });
   it('还没做过基础设置先进引导页', async () => {
     needsOnboarding = true;
