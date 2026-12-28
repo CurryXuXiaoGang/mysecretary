@@ -1377,6 +1377,27 @@ describe('插件页写明怎么说', () => {
     ]);
   });
 
+  it('有到点提醒时，"你可以说"下面再写一行几点提醒，跟着界面语言', async () => {
+    const pkg = { ...talkingPkg, remind: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天喝了几杯水？' } };
+    expect((await blocksOf(pkg)).slice(0, 3)).toEqual([
+      { type: 'text', text: '记录每天喝水量' },
+      { type: 'text', text: '你可以说"刚喝了两杯水""这周喝了多少水"' },
+      { type: 'text', text: '每天 21:00 提醒你："今天喝了几杯水？"' },
+    ]);
+    expect((await blocksOf(pkg, [], 'en'))[2]).toEqual({ type: 'text', text: 'Reminds you every day at 21:00: "今天喝了几杯水？"' });
+  });
+
+  it('Scenario 只提醒的插件：只有简介和几点提醒，不说还没有记录', async () => {
+    const walk: RecipePackage = {
+      ...waterPkg, name: '起来走走', intro: '到点叫你一声', record: undefined, abilities: [], daily: undefined, page: undefined,
+      remind: { times: ['10:00', '15:00'], days: [1, 2, 3, 4, 5], text: '起来走走' },
+    };
+    expect(await blocksOf(walk)).toEqual([
+      { type: 'text', text: '到点叫你一声' },
+      { type: 'text', text: '工作日 10:00、15:00 提醒你："起来走走"' },
+    ]);
+  });
+
   it('没有例句的旧插件：不写怎么说，空的时候也只写还没有记录', async () => {
     const old = { ...waterPkg, abilities: [{ action: 'add_record' as const, when: '用户说喝了水时' }] };
     expect(await blocksOf(old)).toEqual([{ type: 'text', text: '记录每天喝水量' }, { type: 'empty', title: '还没有记录' }]);

@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../models/user.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
+import '../services/device_timezone.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
 import '../services/test_mode.dart';
 import 'account_reset.dart';
@@ -37,18 +37,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final void Function(bool includeChat)? _onAccountChanged;
 
   final _api = ApiService();
-  static const _channel = MethodChannel('com.example.mysecretary/speech');
-
-  Future<String> _getDeviceTimezone() async {
-    try {
-      return await _channel.invokeMethod<String>('getTimezone') ?? 'Asia/Shanghai';
-    } catch (_) {
-      return 'Asia/Shanghai';
-    }
-  }
 
   Future<void> _syncTimezoneIfNeeded(AppUser user) async {
-    final deviceTz = await _getDeviceTimezone();
+    final deviceTz = await deviceTimezone();
     if (deviceTz != user.timezone) {
       await _api.updateSettings({'timezone': deviceTz});
     }

@@ -32,6 +32,26 @@ class PluginIcon {
       );
 }
 
+/// 插件设的到点提醒；[schedule] 是服务端写好的"工作日 10:00、15:00"
+class PluginReminder {
+  final List<String> times; // HH:MM
+  final List<int> days; // 1 是周一，7 是周日
+  final String text, schedule;
+
+  const PluginReminder({required this.times, required this.days, required this.text, required this.schedule});
+
+  bool get everyDay => days.length == 7;
+
+  static PluginReminder? fromJson(Map<String, dynamic>? json) => json == null
+      ? null
+      : PluginReminder(
+          times: (json['times'] as List<dynamic>).cast<String>(),
+          days: (json['days'] as List<dynamic>).cast<int>(),
+          text: json['text'] as String,
+          schedule: json['schedule'] as String,
+        );
+}
+
 /// 目录里的一行摘要
 class PluginSummary {
   final String id, name, intro;
@@ -42,6 +62,7 @@ class PluginSummary {
   final String kind;
   final bool mine;
   final bool needsFix;
+  final PluginReminder? reminder;
 
   const PluginSummary({
     required this.id,
@@ -56,6 +77,7 @@ class PluginSummary {
     this.kind = 'plugin',
     this.mine = false,
     this.needsFix = false,
+    this.reminder,
   });
 
   bool get isPlan => kind == 'plan';
@@ -73,6 +95,7 @@ class PluginSummary {
         kind: json['kind'] as String? ?? 'plugin',
         mine: json['mine'] as bool? ?? false,
         needsFix: json['needsFix'] as bool? ?? false,
+        reminder: PluginReminder.fromJson(json['reminder'] as Map<String, dynamic>?),
       );
 
   /// 只改 installed，其他字段原样保留
@@ -89,6 +112,7 @@ class PluginSummary {
         kind: kind,
         mine: mine,
         needsFix: needsFix,
+        reminder: reminder,
       );
 }
 

@@ -7,20 +7,21 @@ const LANGUAGES: Language[] = ['zh', 'en'];
 const purpose = (id: string, language: Language = 'zh'): RecipePurpose => recipePurposes(language).find(p => p.id === id)!;
 const example = (purposeId: string, id: string, language: Language = 'zh') => purpose(purposeId, language).examples.find(e => e.id === id)!;
 
-describe('recipePurposes：四类用途', () => {
+describe('recipePurposes：五类用途', () => {
   it('顺序、名字和说明与规格一致', () => {
     expect(recipePurposes('zh').map(p => [p.id, p.title, p.description])).toEqual([
       ['log', '记东西，回头看', '你说"刚喝了两杯水"，它记下来；想看时告诉你这周一共喝了多少'],
       ['daily', '每天给我一条', '每天打开聊天，先看到一句你喜欢的话'],
       ['write', '帮我写东西', '你说这周干了什么，它按你定的格式写成周报'],
       ['inbox', '先存着，回头再安排', '想到一件事，说一句先存着；有空了让秘书一起排进日程'],
+      ['remind', '到点叫我', '到了时间手机响一声"起来走走"，只叫一声，不用回'],
     ]);
   });
 
   it('每类一种颜色，图标上的字合规（名字里取不出字时用它）', () => {
     for (const language of LANGUAGES) {
       const purposes = recipePurposes(language);
-      expect(new Set(purposes.map(p => p.color)).size).toBe(4);
+      expect(new Set(purposes.map(p => p.color)).size).toBe(5);
       for (const p of purposes) {
         expect(RECIPE_COLORS).toContain(p.color);
         expect(p.glyph).toMatch(language === 'zh' ? /^[一-鿿]$/ : /^[A-Z]{1,2}$/);
@@ -31,7 +32,7 @@ describe('recipePurposes：四类用途', () => {
   it('两种语言的用途和例子一一对应', () => {
     const shape = (language: Language) => recipePurposes(language).map(p => [p.id, p.color, p.examples.map(e => [
       e.id, e.draft.icon.color, e.draft.record?.fields.map(f => [f.type, f.agg]), e.draft.abilities.map(a => [a.action, a.recentDays]),
-      e.draft.daily?.source, e.draft.page,
+      e.draft.daily?.source, e.draft.page, e.draft.remind?.times, e.draft.remind?.days, e.ask !== undefined,
     ])]);
     expect(shape('en')).toEqual(shape('zh'));
   });
@@ -43,14 +44,15 @@ describe('recipePurposes：例子与规格一致', () => {
     const written = '按你的要求写，写好直接用';
     expect(rows('zh')).toEqual([
       ['water', '水', '喝水，说一句就记下'], ['weight', '重', '体重，说一句就记下'], ['spending', '账', '花了多少，说一句就记下'],
-      ['checkin', '卡', '打卡，说一句就记下'], ['custom', '记', ''],
+      ['checkin', '卡', '打卡，说一句就记下'], ['after-work', '下', '一天三句，说一次就记下'], ['custom', '记', ''],
       ['line', '句', '每天给你一条'],
       ['report', '周', written], ['email', '邮', written], ['translate', '译', written], ['own', '写', ''],
       ['inbox', '收', '先存着，有空再安排'],
+      ['walk', '起', '到点叫你一声'], ['drink', '喝', '到点叫你一声'], ['own', '叫', ''],
     ]);
   });
 
-  it('记东西：喝水、体重、记账、打卡、自己定', () => {
+  it('记东西：喝水、体重、记账、打卡、下班三问、自己定', () => {
     const rows = purpose('log').examples.map(({ label, draft }) => ({
       label, name: draft.name, fields: draft.record!.fields, say: draft.abilities.map(a => [a.action, a.example]),
       daily: draft.daily, page: draft.page,
@@ -67,8 +69,34 @@ describe('recipePurposes：例子与规格一致', () => {
         { label: '备注', type: 'text' },
       ], say: says('午饭花了 35 块', '这周花了多少钱'), daily: summary, page },
       { label: '打卡', name: '打卡本', fields: [{ label: '完成', type: 'boolean' }, { label: '备注', type: 'text' }], say: says('今天的打卡完成了', '最近打卡怎么样'), daily: summary, page },
+      { label: '下班三问', name: '下班三问', fields: ['满意的事', '卡住的地方', '明天先做'].map(label => ({ label, type: 'text' })),
+        say: says('登录页上线了；测试环境老是挂；明天先写周报', '最近下班三问写了什么'), daily: undefined, page },
       { label: '自己定', name: '', fields: [{ label: '', type: 'text' }], say: says('', ''), daily: summary, page },
     ]);
+  });
+
+  it('记东西的提醒：现成的例子各带一句到点问的话，默认不开；只有"下班三问"一开始就有提醒', () => {
+    expect(purpose('log').examples.map(e => [e.id, e.ask])).toEqual([
+      ['water', '今天喝了几杯水？'], ['weight', '今天体重多少？'], ['spending', '今天花了多少钱？'], ['checkin', '今天打卡了吗？'],
+      ['after-work', undefined], ['custom', undefined],
+    ]);
+    expect(purpose('log').examples.filter(e => e.draft.remind).map(e => [e.id, e.draft.remind])).toEqual([
+      ['after-work', { times: ['17:30'], days: [1, 2, 3, 4, 5], text: '今天最满意的一件事？\n卡在哪了？\n明天先做什么？' }],
+    ]);
+  });
+
+  it('到点叫我：起来走走、喝口水、自己写；只有提醒，不记东西，秘书不多出能力', () => {
+    const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+    expect(purpose('remind').examples.map(({ label, draft }) => [label, draft.name, draft.remind])).toEqual([
+      ['起来走走', '起来走走', { times: ['10:00', '15:00'], days: [1, 2, 3, 4, 5], text: '坐了好久，起来走走' }],
+      ['喝口水', '喝口水', { times: ['09:00', '11:00', '14:00', '16:00', '20:00'], days: EVERY_DAY, text: '喝口水，歇一下眼睛' }],
+      ['自己写', '', { times: ['09:00'], days: EVERY_DAY, text: '' }],
+    ]);
+    for (const language of LANGUAGES) {
+      for (const { draft } of purpose('remind', language).examples) {
+        expect([draft.abilities, draft.record, draft.daily, draft.page]).toEqual([[], undefined, undefined, undefined]);
+      }
+    }
   });
 
   it('帮我写东西：周报、回邮件、翻译、自己写；前三个有一段试写用的内容', () => {
@@ -123,15 +151,22 @@ describe('recipePurposes：例子拿来就能用', () => {
     }
   });
 
+  it.each(LANGUAGES)('%s：现成的例子加上它那句问话做提醒，也通过检查', language => {
+    for (const { id, ask, draft } of purpose('log', language).examples.filter(e => e.ask)) {
+      expect(issuesOf({ ...draft, remind: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: ask } }, language), `${language} ${id}`).toEqual([]);
+    }
+  });
+
   it.each(LANGUAGES)('%s："自己定""自己写"只差空着的那几处', language => {
     expect(issuesOf(example('log', 'custom', language).draft, language))
       .toEqual(['name', 'intro', 'record.fields.0.label', 'abilities.0.example', 'abilities.1.example']);
     expect(issuesOf(example('write', 'own', language).draft, language)).toEqual(['name', 'intro', 'abilities.0.example', 'abilities.0.prompt']);
+    expect(issuesOf(example('remind', 'own', language).draft, language)).toEqual(['name', 'intro', 'remind.text']);
   });
 
   it('用大白话：中文没有内容池、提示词、记录本、插件页、模型，英文没有 pool、prompt、record book、plugin page、model', () => {
     const texts = (language: Language) => recipePurposes(language).flatMap(p => [p.title, p.description, ...p.examples.flatMap(e => [
-      e.label, e.sample, e.draft.name, e.draft.intro, ...e.draft.abilities.flatMap(a => [a.example, a.prompt ?? '']),
+      e.label, e.sample, e.ask ?? '', e.draft.remind?.text ?? '', e.draft.name, e.draft.intro, ...e.draft.abilities.flatMap(a => [a.example, a.prompt ?? '']),
     ])]).join('\n');
     expect(texts('zh')).not.toMatch(/内容池|提示词|记录本|插件页|模型/);
     expect(texts('en')).not.toMatch(/\bpools?\b|\bprompt|record book|plugin page|\bmodels?\b/i);

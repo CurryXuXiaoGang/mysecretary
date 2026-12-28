@@ -7,8 +7,22 @@ import { User } from '../users/entities/user.entity';
 import type { Language } from '../i18n/language';
 import { PluginNotConnectedError } from './plugin-errors';
 import { t } from '../i18n/messages';
+import { dateToCN } from '../common/date.util';
+import { lastAsked } from './recipes/recipe-remind';
 
 export const MAX_PLUGIN_CARDS_PER_MESSAGE = 3;
+
+/** 用户正在回答的那句话：是哪个插件、哪天几点问的，能用它的哪些工具；saves 表示能记一条 */
+export interface PluginQuestion {
+  kind: 'plugin-question';
+  name: string;
+  text: string;
+  day: string;
+  time: string;
+  today: string;
+  tools: string[];
+  saves: boolean;
+}
 
 /** 工具名：`plugin_<插件编号（- 换 _）>__<能力名>` */
 export function toolNameFor(pluginId: string, capabilityName: string): string {
@@ -44,6 +58,29 @@ export class PluginChatBridge {
   /** 取当前用户已安装且可用的插件方列表 */
   async installedFor(user: User): Promise<PluginProvider[]> {
     return this.runtime.installedProviders(user);
+  }
+
+  /** 用户在回答这个插件到点问的那句话；没装、不是他的、没设提醒的返回 null。问的话取插件现在的设置，不采信客户端 */
+  async questionOf(user: User, pluginId: string): Promise<PluginQuestion | null> {
+    const provider = (await this.installedFor(user)).find(p => p.manifest.id === pluginId);
+    const reminder = provider?.manifest.reminder;
+    if (!reminder) return null;
+    const now = new Date();
+    const timezone = user.timezone || 'Asia/Shanghai';
+    const today = dateToCN(now, timezone);
+    const asked = lastAsked(reminder, now, timezone);
+    const names = provider.capabilities.map(c => c.name);
+    return {
+      kind: 'plugin-question',
+      name: pick(provider.manifest.name, user.language),
+      text: reminder.text,
+      // 零点响的、手机又快几分钟时会算成明天，而明天还不能记
+      day: asked.day < today ? asked.day : today,
+      time: asked.time,
+      today,
+      tools: names.map(name => toolNameFor(pluginId, name)),
+      saves: names.includes('add_record'),
+    };
   }
 
   /**

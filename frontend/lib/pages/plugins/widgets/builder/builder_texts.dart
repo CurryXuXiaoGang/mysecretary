@@ -29,6 +29,10 @@ String issueText(AppLocalizations l, StepIssue issue) {
     BuilderProblem.tooManyLines => l.pluginBuilderTooManyPool(max),
     BuilderProblem.lineTooLong => l.pluginBuilderLineTooLong(int.parse(issue.path.split('.').last) + 1, max),
     BuilderProblem.pagePool => l.pluginBuilderPageNeedsLines,
+    BuilderProblem.remindTime => l.pluginBuilderNeedRemindTime,
+    BuilderProblem.remindDay => l.pluginBuilderNeedRemindDay,
+    BuilderProblem.remindText => l.pluginBuilderNeedRemindText,
+    BuilderProblem.tooManyTimes => l.pluginBuilderTooManyTimes(max),
   };
 }
 

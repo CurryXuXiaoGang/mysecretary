@@ -45,4 +45,11 @@ void main() {
     expect(a, lessThanOrEqualTo(0x7FFFFFFF));
     expect(reminderIdOf('0b9a7f4e-1111-4c1d-8a55-3f7d2c9a0002'), isNot(a));
   });
+
+  test('通知带的内容分得清是任务还是插件；加上插件提醒之前排好的都算任务的', () {
+    expect(pluginPayload('u-3f2a'), 'plugin:u-3f2a');
+    expect(pluginIdOf('plugin:u-3f2a'), 'u-3f2a');
+    expect(pluginIdOf('0b9a7f4e-1111-4c1d-8a55-3f7d2c9a0001'), isNull);
+    expect(pluginIdOf(''), isNull);
+  });
 }

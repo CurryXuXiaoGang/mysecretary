@@ -258,6 +258,7 @@
   "settingsCalendarPermission": "Calendar permission",
   "settingsCalendarPermissionHint": "Allow adding tasks to your calendar",
   "reminderChannelName": "Task reminders",
+  "pluginReminderChannelName": "Plugin reminders",
   "settingsReminder": "Task reminders",
   "settingsReminderPermissionOff": "Notification permission is off",
   "settingsReminderHint": "Notify me when a task starts",
@@ -750,6 +751,53 @@
   "@pluginBuilderTooManyPool": {
     "placeholders": {"max": {"type": "int"}}
   },
+  "pluginAskTitle": "Reminder",
+  "pluginAskHint": "Just reply here",
+  "pluginAskGone": "This reminder is gone. The plugin may have been removed or changed.",
+  "pluginBuilderNeedRemindTime": "a time",
+  "pluginBuilderNeedRemindDay": "which days",
+  "pluginBuilderNeedRemindText": "what it should say",
+  "pluginBuilderTooManyTimes": "At most {max} times",
+  "@pluginBuilderTooManyTimes": {
+    "placeholders": {"max": {"type": "int"}}
+  },
+  "pluginBuilderAutoIntroRemind": "A nudge at the time you pick",
+  "pluginBuilderAutoRemindNumber": "{item} today?",
+  "@pluginBuilderAutoRemindNumber": {
+    "placeholders": {"item": {"type": "String"}}
+  },
+  "pluginBuilderAutoRemindBoolean": "{item} today?",
+  "@pluginBuilderAutoRemindBoolean": {
+    "placeholders": {"item": {"type": "String"}}
+  },
+  "pluginBuilderAutoRemind": "Time for {name}. One line is enough",
+  "@pluginBuilderAutoRemind": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "pluginBuilderRemindTitle": "Want a reminder?",
+  "pluginBuilderRemindSave": "Remind me to log it",
+  "pluginBuilderRemindLater": "Leave it off if you like. You can add it later",
+  "pluginBuilderRemindTimes": "When",
+  "pluginBuilderRemindAddTime": "+ Add a time",
+  "pluginBuilderRemindDays": "Which days",
+  "pluginBuilderRemindEveryDay": "Every day",
+  "pluginBuilderRemindWorkdays": "Weekdays",
+  "pluginBuilderRemindCustom": "Pick days",
+  "pluginBuilderRemindDayNames": "Mon Tue Wed Thu Fri Sat Sun",
+  "pluginBuilderRemindText": "What it says",
+  "pluginBuilderRemindPreview": "What you will see on your phone",
+  "pluginBuilderRemindNow": "now",
+  "pluginBuilderRemindCaution": "Some phones block reminders to save power. Don't rely on this for anything you can't miss, like medicine",
+  "pluginReminderNoAccess": "Notifications are off, so this phone won't remind you",
+  "pluginReminderAllow": "Turn on",
+  "pluginReminderTestAccount": "Test accounts don't send notifications",
+  "pluginBuilderRemindTimeTitle": "When should it nudge you?",
+  "pluginBuilderPartRemind": "Reminder",
+  "pluginBuilderRemindMe": "Remind me",
+  "pluginBuilderSceneRemind": "When it reminds you",
+  "pluginBuilderSceneRemindNote": "Open it and just reply",
+  "pluginReminderOnThisPhone": "Remind me on this phone",
+  "pluginReminderFull": "This phone's reminders are full, so this one won't ring. Remove some others to make room",
   "reviewTitle": "Review",
   "reviewPreviousMonth": "Previous month",
   "reviewNextMonth": "Next month",

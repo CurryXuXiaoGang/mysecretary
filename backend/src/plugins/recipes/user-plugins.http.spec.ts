@@ -33,12 +33,12 @@ afterEach(async () => {
 });
 
 describe.skipIf(!ds)('GET /api/plugins/builder（Task 6.1）', () => {
-  it('白名单里的用户：canCreate 为真，拿到四类用途、8 种颜色和上限', async () => {
+  it('白名单里的用户：canCreate 为真，拿到五类用途、8 种颜色和上限', async () => {
     await start({ allowedUserIds: [userA] });
     const res = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userA));
     expect(res.status).toBe(200);
     expect(res.body.canCreate).toBe(true);
-    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox']);
+    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox', 'remind']);
     expect(res.body.purposes[0].examples[0]).toMatchObject({ id: 'water', label: '喝水', draft: { name: '喝水记录' } });
     expect(res.body).not.toHaveProperty('templates');
     expect(res.body.colors).toEqual([...RECIPE_COLORS]);
@@ -165,6 +165,54 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
       expect(page.blocks).toEqual([{ type: 'card_list', items: ['2026-12-24', '2026-12-23', '2026-12-22'].map(meta => ({ title: '活着', meta })) }]);
     });
 
+    it('Scenario 最后一步有提醒的样子：排在每日卡片后面、插件页前面；只记一个数的，回的就是那个数', async () => {
+      await startAllowingA();
+      const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？' };
+      const scenes = await preview({ ...exampleDraft('log', 'weight'), daily: { source: 'records_summary' }, remind });
+      expect(scenes.map(s => s.type)).toEqual(['chat', 'daily', 'remind', 'page']);
+      expect(scenes[2]).toEqual({
+        type: 'remind', schedule: '每天 21:00', text: '今天体重多少？', answer: '62.5', reply: '记好了',
+        card: { title: '体重记录', blocks: [text('已记下：体重 62.5公斤')] },
+      });
+      // 画提醒不多记一条：别的几块和没有提醒时一样
+      const without = await preview({ ...exampleDraft('log', 'weight'), daily: { source: 'records_summary' } });
+      expect(scenes.filter(s => s.type !== 'remind')).toEqual(without);
+    });
+
+    it('下班三问：问三句，回的是例句，三项各有各的内容', async () => {
+      await startAllowingA();
+      const scene = (await preview(exampleDraft('log', 'after-work'))).find(s => s.type === 'remind')!;
+      expect(scene).toMatchObject({
+        schedule: '工作日 17:30', text: '今天最满意的一件事？\n卡在哪了？\n明天先做什么？', answer: '登录页上线了；测试环境老是挂；明天先写周报', reply: '记好了',
+      });
+      expect(scene.card.blocks).toEqual([text('已记下：满意的事 登录页上线了，卡住的地方 测试环境老是挂，明天先做 明天先写周报')]);
+    });
+
+    it('先存着加上提醒：回的是例句，秘书说存好了、先不排进日程', async () => {
+      await startAllowingA();
+      const remind = { times: ['20:00'], days: [7], text: '还有什么要先存着的？' };
+      const scene = (await preview({ ...exampleDraft('inbox', 'inbox'), remind })).find(s => s.type === 'remind')!;
+      expect(scene).toMatchObject({ schedule: '周日 20:00', answer: '先记下来：周五前交报销单', reply: '存好了，先不排进日程' });
+    });
+
+    it('只提醒的、不记东西的、没写过例句的：只画通知，不编一问一答', async () => {
+      await startAllowingA();
+      expect(await preview(exampleDraft('remind', 'walk'))).toEqual([{ type: 'remind', schedule: '工作日 10:00、15:00', text: '坐了好久，起来走走' }]);
+      const remind = { times: ['17:00'], days: [5], text: '这周干了什么？' };
+      expect((await preview({ ...exampleDraft('write', 'report'), remind })).at(-1)).toEqual({ type: 'remind', schedule: '周五 17:00', text: '这周干了什么？' });
+      const old = { ...exampleDraft('log', 'checkin'), abilities: [{ action: 'add_record', when: '用户说打卡时' }], remind };
+      expect((await preview(old)).find(s => s.type === 'remind')).toEqual({ type: 'remind', schedule: '周五 17:00', text: '这周干了什么？' });
+    });
+
+    it('只记一个数、没写过例句的插件带提醒：只画通知，不编一问一答', async () => {
+      await startAllowingA();
+      const draft = exampleDraft('log', 'weight');
+      const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？' };
+      const noExample = { ...draft, abilities: draft.abilities.map((a: { action: string; when: string }) => (a.action === 'add_record' ? { action: a.action, when: '用户说今天体重时' } : a)), remind };
+      const scene = (await preview(noExample)).find(s => s.type === 'remind');
+      expect(scene).toEqual({ type: 'remind', schedule: '每天 21:00', text: '今天体重多少？' });
+    });
+
     it('每天给我一条：先是第一条，再是全部内容', async () => {
       await startAllowingA();
       const draft = { ...exampleDraft('daily', 'line'), daily: { source: 'pool', pool: ['先完成，再完美', '今天也要记得喝水'], order: 'sequential' } };
@@ -278,9 +326,9 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(await preview(onlyRecent)).toMatchObject([{ type: 'chat', say: '这周喝了多少水', card: { blocks: [{ type: 'chart' }, { type: 'text' }] } }]);
   });
 
-  it('Scenario 预览不扣点：四类用途各预览一次，不调模型、不扣点，三张表里没有多出数据', async () => {
+  it('Scenario 预览不扣点：五类用途各预览一次，不调模型、不扣点，三张表里没有多出数据', async () => {
     await startAllowingA();
-    for (const [purpose, id] of [['log', 'water'], ['write', 'report'], ['inbox', 'inbox']]) await preview(exampleDraft(purpose, id));
+    for (const [purpose, id] of [['log', 'water'], ['log', 'after-work'], ['write', 'report'], ['inbox', 'inbox'], ['remind', 'walk']]) await preview(exampleDraft(purpose, id));
     await preview({ ...exampleDraft('daily', 'line'), daily: { source: 'model', prompt: '写一句打气的话' }, page: undefined });
     expect(model.invoke).not.toHaveBeenCalled();
     expect(credits.hasBalance).not.toHaveBeenCalled();
@@ -299,6 +347,21 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(row.package).toMatchObject({ version: 1, language: 'zh', record: { fields: [{ key: 'f1', label: '杯数' }] } });
     const list = await request(ctx!.baseUrl).get('/api/plugins').set(auth(userA));
     expect(list.body.find((p: { id: string }) => p.id === id)).toMatchObject({ mine: true, installed: true, needsFix: false });
+  });
+
+  it('Scenario 列表里带上提醒：设了的带上几点、哪几天和说的话，列表和详情一样；没设的标明没有', async () => {
+    await startAllowingA();
+    const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天喝了几杯水？' };
+    const post = (body: object) => request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(body);
+    const { id } = (await post({ ...WATER_DRAFT, remind })).body;
+    const plain = (await post(WATER_DRAFT)).body.id;
+    const get = async (path: string, language = 'zh') =>
+      (await request(ctx!.baseUrl).get(`/api/plugins${path}`).set(auth(userA)).set('Accept-Language', language)).body;
+    const reminderOf = (list: Array<{ id: string; reminder: unknown }>, which: string) => list.find(p => p.id === which)!.reminder;
+    const list = await get('');
+    expect(reminderOf(list, id)).toEqual({ ...remind, schedule: '每天 21:00' });
+    expect(reminderOf(list, plain)).toBeNull();
+    expect((await get(`/${id}`, 'en')).reminder).toEqual({ ...remind, schedule: 'every day at 21:00' });
   });
 
   it('英文界面新建：插件包的语言是 en', async () => {

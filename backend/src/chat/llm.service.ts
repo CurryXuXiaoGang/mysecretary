@@ -6,7 +6,7 @@ import { tool } from '@langchain/core/tools';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
-import { ResolvedPageContext } from '../tasks/page-context';
+import type { ChatPageContext } from './chat-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import { PluginProvider } from '../plugins/plugin.types';
@@ -552,7 +552,7 @@ export class LlmService {
     return [...tools, ...resetTools, ...pluginTools];
   }
 
-  buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ResolvedPageContext, plugins: PluginProvider[] = []): string {
+  buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ChatPageContext, plugins: PluginProvider[] = []): string {
     const { date, time } = formatNow(new Date(), user.timezone || 'Asia/Shanghai', language);
     return buildSystemPromptFor(
       {
@@ -595,7 +595,7 @@ export class LlmService {
     history: Array<{ role: 'user' | 'assistant'; content: string }>,
     sourceMessageId?: string | null,
     language: Language = 'zh',
-    pageContext?: ResolvedPageContext,
+    pageContext?: ChatPageContext,
     pluginCards: PluginCardRecord[] = [],
   ): AsyncGenerator<string> {
     const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));

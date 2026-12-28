@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../services/api_error.dart';
 import '../../services/link_opener.dart';
 import '../../theme/app_theme.dart';
+import 'widgets/phone_reminder.dart';
 import 'widgets/plugin_detail_parts.dart';
 
 /// 插件详情页 /plugins/:id：说明、安装/卸载操作
@@ -346,6 +347,10 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                     ),
                   ],
                 ),
+            ],
+            if (livePlugin != null && installed && livePlugin.reminder != null) ...[
+              const SizedBox(height: 12),
+              PhoneReminder(plugin: livePlugin),
             ],
             const SizedBox(height: 24),
             // 说明 + 数据存在哪 + 它会 + 它碰不到

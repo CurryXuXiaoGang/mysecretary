@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
 import type { MessageKey } from '../../i18n/messages';
+import type { PluginReminder } from '../plugin.types';
 
 // ─── 常量 ────────────────────────────────────────────────────────────────────
 
@@ -14,6 +15,7 @@ export const RECIPE_LIMITS = {
   records: 5000, backfillDays: 30, material: 2000, writeOutput: 2000,
   suggestions: 10, suggestionTitle: 60, durationMin: 5, durationMax: 480,
   recentMaxDays: 31, recentDefaultDays: 7,
+  remindTimes: 6, remindText: 100,
 } as const;
 
 export const RECIPE_COLORS = [
@@ -65,6 +67,7 @@ export interface RecipePackage {
   abilities: RecipeAbility[];
   daily?: RecipeDaily;
   page?: RecipePage;
+  remind?: PluginReminder;
 }
 
 export interface RecipeIssue { path: string; reason: string }
@@ -118,6 +121,12 @@ const pageSchema = z.discriminatedUnion('show', [
   z.object({ show: z.literal('text'), text: trimmed }),
 ]);
 
+const remindSchema = z.object({
+  times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  days: z.array(z.number().int().min(1).max(7)),
+  text: trimmed,
+});
+
 const rawSchema = z.object({
   version: z.literal(1),
   language: z.enum(['zh', 'en']),
@@ -128,6 +137,7 @@ const rawSchema = z.object({
   abilities: z.array(abilitySchema),
   daily: dailySchema.optional(),
   page: pageSchema.optional(),
+  remind: remindSchema.optional(),
 });
 
 function msg(key: MessageKey, params: Record<string, string | number>, lang: Language): string {
@@ -350,8 +360,23 @@ export function checkRecipePackage(
     }
   }
 
-  // empty check: at least one of abilities / daily / page
-  if (data.abilities.length === 0 && !data.daily && !data.page) {
+  // remind：重复的时间和星期几只留一个，排好序；数量按去掉重复以后的算
+  const remind = data.remind && {
+    times: [...new Set(data.remind.times)].sort(),
+    days: [...new Set(data.remind.days)].sort(),
+    text: data.remind.text,
+  };
+  if (remind) {
+    if (remind.times.length === 0) addIssue('remind.times', 'recipe.missing.remindTime');
+    else if (remind.times.length > RECIPE_LIMITS.remindTimes) {
+      addIssue('remind.times', 'recipe.invalid.remindTimes', { max: RECIPE_LIMITS.remindTimes });
+    }
+    if (remind.days.length === 0) addIssue('remind.days', 'recipe.missing.remindDay');
+    checkText('remind.text', remind.text, RECIPE_LIMITS.remindText, 'recipe.missing.remindText', 'recipe.invalid.remindText');
+  }
+
+  // empty check: at least one of abilities / daily / page / remind
+  if (data.abilities.length === 0 && !data.daily && !data.page && !remind) {
     addIssue('', 'recipe.invalid.empty');
   }
 
@@ -394,6 +419,7 @@ export function checkRecipePackage(
     abilities,
     ...(data.daily ? { daily: data.daily as RecipeDaily } : {}),
     ...(data.page ? { page: data.page as RecipePage } : {}),
+    ...(remind ? { remind } : {}),
   };
 
   return { ok: true, pkg };

@@ -48,17 +48,21 @@ void main() {
     expect(cleared, 0);
   });
 
-  test('接上真实调度器：退出登录后待发和已弹出的通知都被清掉', () async {
+  test('接上真实调度器：退出登录后任务和插件待发的、已弹出的都被清掉', () async {
     final platform = FakeReminderPlatform();
     final scheduler = makeScheduler(platform);
     await scheduler.reschedule([makeTask(id: 'a'), makeTask(id: 'b', startTime: '16:00')]);
+    await scheduler.syncPlugins([remindingPlugin('u-1')]);
     platform.fire(platform.pending.keys.first);
+    platform.fire(platform.repeating.keys.single);
     expect(platform.pending, hasLength(1));
-    expect(platform.shown, hasLength(1));
+    expect(platform.repeating, hasLength(1));
+    expect(platform.shown, hasLength(2));
 
     await AuthNotifier(onSignedOut: scheduler.clearAll).logout();
 
     expect(platform.pending, isEmpty);
+    expect(platform.repeating, isEmpty);
     expect(platform.shown, isEmpty);
   });
 

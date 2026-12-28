@@ -6,11 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
+import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'builder_fixtures.dart';
 import 'fake_http.dart';
 import 'l10n_host.dart';
+import 'reminder_fakes.dart';
 
 class FakePlugins extends PluginsNotifier {
   int loads = 0;
@@ -29,6 +31,7 @@ Future<FakeHttp> pumpBuilder(
   Map<String, dynamic>? builder,
   FakePlugins? plugins,
   ThemeData? theme,
+  FakeReminderPermissions? permissions,
 }) async {
   FlutterSecureStorage.setMockInitialValues({});
   final http = FakeHttp();
@@ -64,6 +67,7 @@ Future<FakeHttp> pumpBuilder(
     overrides: [
       languageProvider.overrideWith((ref) => LanguageNotifier(system: language)),
       pluginsProvider.overrideWith((ref) => plugins ?? FakePlugins()),
+      taskReminderSchedulerProvider.overrideWithValue(makeScheduler(FakeReminderPlatform(), permissions: permissions)),
     ],
     child: testMaterialAppRouter(theme: theme ?? AppTheme.light, routerConfig: router, locale: Locale(language)),
   ));

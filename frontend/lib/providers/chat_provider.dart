@@ -77,15 +77,26 @@ class ChatNotifier extends StateNotifier<ChatState> {
   // 测试账户在聊天里说「清理数据」、reset_test_account 成功之后，让点数、日历、插件重新加载
   final Future<void> Function()? onTestAccountReset;
   final ChatSendStream _sendStream;
+  Future<void> _loading = Future.value(); // 最近一次取历史
 
-  Future<void> loadHistory({bool refresh = false}) async {
-    if (state.isLoading) return;
+  Future<void> loadHistory({bool refresh = false}) =>
+      state.isLoading ? Future.value() : _loading = _loadHistory(refresh);
+
+  Future<void> _loadHistory(bool refresh) async {
+    final before = state.messages.length;
     state = state.copyWith(isLoading: true);
     try {
       final beforeId = refresh ? null : (state.messages.isEmpty ? null : state.messages.first.id);
       final msgs = await _api.getChatHistory(beforeId: beforeId);
       if (refresh) {
-        state = ChatState(messages: msgs, hasMore: msgs.length >= 20, completedReplies: state.completedReplies);
+        // 取的时候又说了话（从通知打开 App 就答）：历史接在前面，刚说的、正在来的回复都留着
+        state = state.copyWith(
+          messages: [...msgs, ...state.messages.skip(before)],
+          isLoading: false,
+          hasMore: msgs.length >= 20,
+          clearPendingSpeech: true,
+          clearError: true,
+        );
       } else {
         state = state.copyWith(
           messages: [...msgs, ...state.messages],
@@ -114,7 +125,11 @@ class ChatNotifier extends StateNotifier<ChatState> {
     );
 
     state = state.copyWith(
-      messages: [...state.messages, userMsg],
+      messages: [
+        ...state.messages,
+        if (context?.question case final question?) ChatMessage.asked(question),
+        userMsg,
+      ],
       isStreaming: true,
       streamingContent: '',
       clearStatus: true,
@@ -155,6 +170,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
             clearStatus: true,
             completedReplies: state.completedReplies + 1,
           );
+          await _loading; // 还有没取完的：那一次里没有这条回复，等它到了再取
           await loadHistory(refresh: true);
           await onMessageDone?.call();
           if (testAccountReset) await onTestAccountReset?.call();

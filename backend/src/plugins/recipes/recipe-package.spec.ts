@@ -546,7 +546,7 @@ describe('checkRecipePackage: 插件页', () => {
 // ─── Scenario: 什么都没有 ─────────────────────────────────────────────────────
 
 describe('checkRecipePackage: 至少要有一样', () => {
-  it('Scenario 什么都没有：原因说三样里至少要有一样（zh）', () => {
+  it('Scenario 什么都没有：原因说这几样里至少要有一样（zh）', () => {
     const pkg = {
       ...validZhPkg,
       record: undefined,
@@ -559,7 +559,7 @@ describe('checkRecipePackage: 至少要有一样', () => {
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === '');
       expect(issue).toBeDefined();
-      expect(issue!.reason).toBe('秘书会做的事、每天一张卡片、点开看到的内容，至少要有一样');
+      expect(issue!.reason).toBe('秘书会做的事、每天一张卡片、点开看到的内容、到点提醒，至少要有一样');
     }
   });
 
@@ -575,7 +575,7 @@ describe('checkRecipePackage: 至少要有一样', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === '');
-      expect(issue!.reason).toBe('Add at least one: something your secretary does, a daily card, or something to see when you open it');
+      expect(issue!.reason).toBe('Add at least one: something your secretary does, a daily card, something to see when you open it, or a reminder');
     }
   });
 });
@@ -726,6 +726,59 @@ describe('checkRecipePackage：选项逐个说哪里不对', () => {
     expect(reasons(['', '吃饭', '一二三四五六七八九'])).toEqual([
       ['record.fields.0.options', '第 1 个选项是空的'], ['record.fields.0.options', '第 3 个选项太长了，最多 8 个字符'],
     ]);
+  });
+});
+
+describe('checkRecipePackage：到点提醒', () => {
+  const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？' };
+  const withRemind = (extra: object) => ({ ...validZhPkg, remind: { ...remind, ...extra } });
+
+  it('时间和星期几排好序、重复的只留一个；话去掉首尾空格，中间的换行留着', () => {
+    const { ok, pkg } = checkRecipePackage(
+      withRemind({ times: ['17:30', '09:05', '17:30'], days: [5, 1, 5], text: ' 今天最满意的一件事？\n卡在哪了？ ' }), 'zh', 'zh',
+    );
+    expect(ok).toBe(true);
+    expect(pkg!.remind).toEqual({ times: ['09:05', '17:30'], days: [1, 5], text: '今天最满意的一件事？\n卡在哪了？' });
+  });
+
+  it('Scenario 只有到点提醒：没有秘书的本事、每日卡片和插件页也合格', () => {
+    const result = checkRecipePackage(
+      { ...validZhPkg, record: undefined, abilities: [], page: undefined, remind: { ...remind, times: ['10:00', '15:00'], text: '起来走走' } }, 'zh', 'zh',
+    );
+    expect(result.ok).toBe(true);
+    expect(result.pkg).toMatchObject({ abilities: [], remind: { times: ['10:00', '15:00'], text: '起来走走' } });
+  });
+
+  it('正好 6 个时间、100 个字符合格', () => {
+    const times = ['08:00', '10:00', '12:00', '14:00', '16:00', '23:59'];
+    expect(checkRecipePackage(withRemind({ times, text: '字'.repeat(100) }), 'zh', 'zh').ok).toBe(true);
+  });
+
+  it.each<[string, object, string, string, string]>([
+    ['Scenario 提醒没选时间', { times: [] }, 'remind.times', '还没选几点提醒', 'Pick at least one time for the reminder'],
+    ['7 个时间', { times: ['01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00'] }, 'remind.times', '一天最多提醒 6 次', 'You can set at most 6 reminders a day'],
+    ['没选哪几天', { days: [] }, 'remind.days', '还没选哪几天提醒', 'Pick at least one day for the reminder'],
+    ['话只有空格', { text: '  ' }, 'remind.text', '还没写到时候说什么', 'Add what the reminder says'],
+    ['话太长', { text: '字'.repeat(101) }, 'remind.text', '到时候说的话最多 100 个字符', 'What the reminder says can be at most 100 characters'],
+  ])('%s：不合格，写明原因', (_, extra, path, zh, en) => {
+    expect(checkRecipePackage(withRemind(extra), 'zh', 'zh').issues).toEqual([{ path, reason: zh }]);
+    expect(checkRecipePackage(withRemind(extra), 'zh', 'en').issues).toEqual([{ path, reason: en }]);
+  });
+
+  it.each([{ times: ['9:00'] }, { times: ['24:00'] }, { times: ['12:60'] }, { times: '21:00' }, { days: [0] }, { days: [8] }, { days: [1.5] }])(
+    '写法不对：%j 不合格', (extra) => {
+      const { ok, issues } = checkRecipePackage(withRemind(extra), 'zh', 'zh');
+      expect(ok).toBe(false);
+      expect(issues![0]).toMatchObject({ path: expect.stringMatching(/^remind\./), reason: expect.stringContaining('格式不对') });
+    },
+  );
+
+  it('没有提醒的插件包整理出来不多这个键', () => {
+    expect('remind' in checkRecipePackage(validZhPkg, 'zh', 'zh').pkg!).toBe(false);
+  });
+
+  it('上限给 App 用', () => {
+    expect(RECIPE_LIMITS).toMatchObject({ remindTimes: 6, remindText: 100 });
   });
 });
 

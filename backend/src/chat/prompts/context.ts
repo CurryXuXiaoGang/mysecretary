@@ -1,5 +1,5 @@
 import { Language } from '../../i18n/language';
-import { ResolvedPageContext } from '../../tasks/page-context';
+import type { ChatPageContext } from '../chat-context';
 
 export interface PromptContext {
   date: string;
@@ -12,8 +12,8 @@ export interface PromptContext {
   assistantName: string; // 已解析成生效的名字、已去掉控制字符
   userName?: string | null; // 用户的昵称；还没有昵称时为空
   searchEnabled?: boolean;
-  // 用户此刻正在看的日期或任务（日历页、任务详情页的聊天框带来的）；没有时提示词与不带这个功能时逐字相同
-  pageContext?: ResolvedPageContext;
+  // 用户此刻正在看的日期或任务（日历页、任务详情页的聊天框带来的），或者正在回答的插件提问；没有时提示词与不带这个功能时逐字相同
+  pageContext?: ChatPageContext;
   // 已安装插件段（见 PluginChatBridge.promptSection），没有装插件时为空串
   pluginSection?: string;
 }

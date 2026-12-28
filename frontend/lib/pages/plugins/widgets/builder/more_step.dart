@@ -11,6 +11,7 @@ import 'builder_input.dart';
 import 'builder_parts.dart';
 import 'daily_steps.dart';
 import 'record_fields.dart';
+import 'remind_steps.dart';
 
 /// 更多设置：一页列出全部选项，给想混着搭的人；检查和各步是同一份
 class MoreStep extends StatelessWidget {
@@ -29,6 +30,7 @@ class MoreStep extends StatelessWidget {
         _Part(title: l.pluginBuilderPartDoes, child: _Does(c)),
         _Part(title: l.pluginBuilderPartDaily, child: _Daily(c)),
         _Part(title: l.pluginBuilderPartPage, child: _Page(c)),
+        _Part(title: l.pluginBuilderPartRemind, child: MoreRemind(c)),
       ],
     );
   }

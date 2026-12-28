@@ -1,7 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/plugin.dart';
+import '../services/api_error.dart';
 import '../services/api_service.dart';
+import '../services/test_mode.dart';
+import 'auth_provider.dart';
 import 'language_provider.dart';
+import 'task_reminder_provider.dart';
 
 /// 插件目录的状态快照
 class PluginsState {
@@ -36,6 +40,8 @@ class PluginsState {
 /// 管理插件目录：加载、安装、卸载；失败时保持原状态并抛错
 class PluginsNotifier extends StateNotifier<PluginsState> {
   final ApiService _api;
+  final String? Function()? _account; // 能排提醒的账号；没登录、在测试账户里是 null
+  final Future<void> Function(List<PluginSummary>)? _remind; // 按取回的列表安排这台手机的提醒
 
   // 请求按发出的先后编号，每一行只用最后发出的那次问到的：网络慢时，先发的可能后到
   int _sent = 0;
@@ -44,8 +50,13 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
 
   /// 构造时自动触发 load()，初始 state 为 loading: true；
   /// PluginListPage / PluginDrawer 均为 ConsumerWidget，不需要手动调用 load()
-  PluginsNotifier({ApiService? api})
-      : _api = api ?? ApiService(),
+  PluginsNotifier({
+    ApiService? api,
+    String? Function()? account,
+    Future<void> Function(List<PluginSummary>)? remind,
+  })  : _api = api ?? ApiService(),
+        _account = account,
+        _remind = remind,
         super(const PluginsState(loading: true)) {
     load(); // ignore: discarded_futures
   }
@@ -55,20 +66,24 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
     final turn = ++_sent;
     state = state.copyWith(loading: true, clearError: true);
     try {
-      _apply(turn, await _api.getPlugins());
+      await _fetchList(turn);
     } catch (e) {
       if (!mounted || turn < _listTurn) return;
-      state = state.copyWith(loading: false, error: e.toString());
+      state = state.copyWith(loading: false, error: errorMessageOf(e));
     }
   }
 
-  void _apply(int turn, List<PluginSummary> plugins) {
+  Future<void> _fetchList(int turn) async {
+    final asker = _account?.call();
+    final plugins = await _api.getPlugins();
     if (!mounted || turn < _listTurn) return; // 已被 dispose（切换账户 / 容器销毁），或者后发的列表先到了
     _listTurn = turn;
     state = PluginsState(plugins: [
       for (final p in plugins)
         if (_rows[p.id] case (final at, final row) when at > turn) row else p,
     ]);
+    // 问的时候和到的时候是同一个账号才安排：退出登录之后才到的列表，不能把清掉的提醒又排上
+    if (asker != null && asker == _account?.call()) _remind?.call(state.plugins); // ignore: discarded_futures
   }
 
   /// 取一个插件的详情，顺便换掉列表里的这一行：授权过期要等用到时服务端才发现（比如打开插件页），
@@ -86,20 +101,22 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
   /// 安装插件；成功后刷新目录；失败时抛错，状态不变
   Future<void> install(String id) async {
     await _api.installPlugin(id);
-    final turn = ++_sent;
-    _apply(turn, await _api.getPlugins());
+    await _fetchList(++_sent);
   }
 
   /// 卸载插件；成功后刷新目录；失败时抛错，状态不变
   Future<void> uninstall(String id) async {
     await _api.uninstallPlugin(id);
-    final turn = ++_sent;
-    _apply(turn, await _api.getPlugins());
+    await _fetchList(++_sent);
   }
 }
 
 final pluginsProvider = StateNotifierProvider<PluginsNotifier, PluginsState>((ref) {
-  final notifier = PluginsNotifier();
+  final notifier = PluginsNotifier(
+    // 测试账户里不安排：取回的是测试账户的插件，照着对齐会把自己的提醒全清掉
+    account: () => TestMode.active ? null : ref.read(authProvider).user?.id,
+    remind: ref.watch(taskReminderSchedulerProvider).syncPlugins,
+  );
   // 插件名和简介是服务端按语言给的，切换语言后重新拉一次目录
   ref.listen<String>(languageProvider.select((s) => s.code), (previous, next) {
     // mounted 检查在 microtask 内部，避免 pluginsProvider 被 invalidate 后旧 notifier 已 dispose

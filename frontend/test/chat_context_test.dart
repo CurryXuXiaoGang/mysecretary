@@ -17,11 +17,18 @@ void main() {
       expect(const ChatContext.task('123').toJson(), {'type': 'task', 'taskId': '123'});
     });
 
+    test('回答插件的提问：发出去的只有插件编号，问的那句服务端自己查', () {
+      expect(const ChatContext.plugin('u-3f2a', question: '今天体重多少？').toJson(), {'type': 'plugin', 'pluginId': 'u-3f2a'});
+    });
+
     test('相同内容相等，不同内容不相等', () {
       expect(ChatContext.calendar(DateTime(2026, 12, 22)), ChatContext.calendar(DateTime(2026, 12, 22, 18, 30)));
       expect(ChatContext.calendar(DateTime(2026, 12, 22)), isNot(ChatContext.calendar(DateTime(2026, 12, 23))));
       expect(const ChatContext.task('1'), const ChatContext.task('1'));
       expect(const ChatContext.task('1'), isNot(const ChatContext.task('2')));
+      expect(const ChatContext.plugin('1', question: '问'), const ChatContext.plugin('1', question: '问'));
+      expect(const ChatContext.plugin('1', question: '问'), isNot(const ChatContext.plugin('2', question: '问')));
+      expect(const ChatContext.plugin('1', question: '问'), isNot(const ChatContext.task('1')));
     });
   });
 
@@ -57,6 +64,14 @@ void main() {
         'content': '改到 16 点',
         'inputType': 2,
         'context': {'type': 'task', 'taskId': '123'},
+      });
+    });
+
+    test('提问页：带插件编号，不带问的那句', () async {
+      expect(await bodyOfSend(context: const ChatContext.plugin('u-3f2a', question: '今天体重多少？')), {
+        'content': '改到 16 点',
+        'inputType': 2,
+        'context': {'type': 'plugin', 'pluginId': 'u-3f2a'},
       });
     });
   });

@@ -9,13 +9,19 @@ import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/pages/plugins/plugin_detail_page.dart';
 import 'package:mysecretary/pages/plugins/plugin_list_page.dart';
 import 'package:mysecretary/providers/plugins_provider.dart';
+import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/services/task_reminder/reminder_permissions.dart';
+import 'package:mysecretary/services/task_reminder/task_reminder_scheduler.dart';
+import 'package:mysecretary/services/test_mode.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/providers/plugin_builder_provider.dart';
 import 'support/english_render.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
+import 'support/reminder_fakes.dart';
 
 // ——— 测试用的假 PluginsNotifier ———
 
@@ -150,6 +156,8 @@ void main() {
     _FakePluginsNotifier? fakeNotifier,
     Locale locale = testZh,
     bool canCreate = false,
+    TaskReminderScheduler? scheduler,
+    ThemeData? theme,
   }) async {
     http.body = detailJson ?? makeDetailJson();
     final fake = fakeNotifier ?? _FakePluginsNotifier(plugins);
@@ -157,6 +165,7 @@ void main() {
       ProviderScope(
         overrides: [
           pluginsProvider.overrideWith((_) => fake),
+          if (scheduler != null) taskReminderSchedulerProvider.overrideWithValue(scheduler),
           pluginBuilderInfoProvider.overrideWith(
             (_) async => BuilderInfo(
               canCreate: canCreate,
@@ -166,7 +175,7 @@ void main() {
           ),
         ],
         child: testMaterialApp(
-          theme: AppTheme.light,
+          theme: theme ?? AppTheme.light,
           home: const PluginDetailPage(pluginId: 'ai-news'),
           locale: locale,
         ),
@@ -472,6 +481,153 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('删除后'), findsNothing);
       expect(find.text('删除'), findsOneWidget);
+    });
+  });
+
+  group('详情页：到点在这台手机提醒我', () {
+    const label = '到点在这台手机提醒我';
+    late FakeReminderPlatform platform;
+    late FakeReminderPermissions permissions;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      platform = FakeReminderPlatform();
+      permissions = FakeReminderPermissions();
+    });
+    tearDown(() => TestMode.active = false);
+
+    Map<String, dynamic> detailOf(PluginSummary plugin) {
+      final r = plugin.reminder;
+      return {
+        ...makeDetailJson(installed: plugin.installed, mine: true),
+        'reminder': r == null ? null : {'times': r.times, 'days': r.days, 'text': r.text, 'schedule': r.schedule},
+      };
+    }
+
+    /// 打开体重插件的详情页；[plugins] 是取回来的列表，手机上已经按它排好
+    Future<void> open(WidgetTester tester, {List<PluginSummary>? plugins, ThemeData? theme}) async {
+      final list = plugins ?? [remindingPlugin('ai-news')];
+      final scheduler = makeScheduler(platform, permissions: permissions);
+      await scheduler.syncPlugins(list);
+      final plugin = list.last;
+      final r = plugin.reminder;
+      final detail = {
+        ...makeDetailJson(installed: plugin.installed, mine: true),
+        'reminder': r == null ? null : {'times': r.times, 'days': r.days, 'text': r.text, 'schedule': r.schedule},
+      };
+      await pumpDetail(tester, list, detailJson: detail, scheduler: scheduler, theme: theme);
+    }
+
+    bool on(WidgetTester tester) => tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value;
+
+    testWidgets('Scenario 不想响了：写着哪几天几点，默认开着；关掉这台手机就不响，再打开恢复', (tester) async {
+      await open(tester);
+      expect(find.text(label), findsOneWidget);
+      expect(find.text('每天 21:00'), findsOneWidget);
+      expect(on(tester), isTrue);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      expect([on(tester), platform.repeating.length], [false, 0]);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      expect([on(tester), platform.repeating.length], [true, 1]);
+      expect(http.requests.where((r) => r.method != 'GET'), isEmpty, reason: '只管这台手机，不告诉服务端');
+    });
+
+    testWidgets('没设提醒的、没装的插件没有这一行', (tester) async {
+      for (final plugin in [makePluginSummary(installed: true), remindingPlugin('ai-news', installed: false)]) {
+        await open(tester, plugins: [plugin]);
+        expect(find.text(label), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('Scenario 换了一台新手机：没给过权限，不自己弹窗，写明到点不会响，能去开启', (tester) async {
+      permissions.access = NotificationAccess.denied;
+      await open(tester);
+      expect(permissions.requestCalls, 0);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsOneWidget);
+
+      await tester.tap(find.text('去开启'));
+      await tester.pumpAndSettle();
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+      expect(platform.repeating, hasLength(1), reason: '允许以后马上排上');
+    });
+
+    testWidgets('Scenario 放不下的插件说清楚：这台手机上的提醒满了', (tester) async {
+      platform.pendingLimit = 64;
+      final others = [for (var i = 0; i < 9; i++) remindingPlugin('u-$i', times: ['08:00', '12:00', '18:00', '22:00'])];
+      await open(tester, plugins: [...others, remindingPlugin('ai-news', times: ['10:00'], days: [1, 2, 3, 4, 5])]);
+      expect(find.text('这台手机上的提醒满了，这个不会响。少设几个别的就行'), findsOneWidget);
+
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('提醒满了'), findsNothing, reason: '自己关掉的，不用说满了');
+    });
+
+    testWidgets('测试账户里：写明不发通知，开关点不了', (tester) async {
+      TestMode.active = true;
+      permissions.access = NotificationAccess.denied;
+      await open(tester);
+      expect(find.text('测试账户不发通知'), findsOneWidget);
+      expect(find.text('没有通知权限，这台手机到点不会响'), findsNothing);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNull);
+    });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('${brightness.name}：320 宽、两倍字号也放得下', (tester) async {
+        tester.view
+          ..physicalSize = const Size(320, 568)
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        permissions.access = NotificationAccess.denied;
+        await open(tester, theme: brightness == Brightness.dark ? AppTheme.dark : AppTheme.light);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('列表变了，「满了」跟着变：少了插件就排上，又放不下就说出来', (tester) async {
+      platform.pendingLimit = 64;
+      final others = [for (var i = 0; i < 9; i++) remindingPlugin('u-$i', times: ['08:00', '12:00', '18:00', '22:00'])];
+      final mine = remindingPlugin('ai-news', times: ['10:00'], days: [1, 2, 3, 4, 5]);
+      final full = [...others, mine];
+      final fewer = [...others.take(5), mine];
+      final scheduler = makeScheduler(platform, permissions: permissions);
+      await scheduler.syncPlugins(full);
+      final fake = _FakePluginsNotifier(full);
+      await pumpDetail(tester, full, detailJson: detailOf(mine), fakeNotifier: fake, scheduler: scheduler);
+      expect(find.text('这台手机上的提醒满了，这个不会响。少设几个别的就行'), findsOneWidget);
+      expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isFalse);
+
+      fake.state = PluginsState(plugins: fewer);
+      await scheduler.syncPlugins(fewer);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('提醒满了'), findsNothing);
+      expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isTrue);
+
+      fake.state = PluginsState(plugins: full);
+      await scheduler.syncPlugins(full);
+      await tester.pumpAndSettle();
+      expect(find.text('这台手机上的提醒满了，这个不会响。少设几个别的就行'), findsOneWidget);
+      expect(platform.repeating.values.any((r) => r.payload == 'plugin:ai-news'), isFalse);
+    });
+
+    testWidgets('状态还没查出来：开关点不了；查出来以后按这台手机关过的显示', (tester) async {
+      final list = [remindingPlugin('ai-news')];
+      final scheduler = makeScheduler(platform, permissions: permissions);
+      await scheduler.syncPlugins(list);
+      await scheduler.setPluginOn('ai-news', false);
+      permissions.holdAccess();
+      await pumpDetail(tester, list, detailJson: detailOf(list.first), scheduler: scheduler);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNull);
+      permissions.releaseAccess();
+      await tester.pumpAndSettle();
+      expect([on(tester), platform.repeating.length], [false, 0]);
+      expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged, isNotNull);
     });
   });
 

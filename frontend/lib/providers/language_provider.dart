@@ -83,8 +83,10 @@ final languageProvider = StateNotifierProvider<LanguageNotifier, LanguageState>(
     },
     onChanged: (code) {
       try {
+        final l = lookupAppLocalizations(Locale(code));
         TaskReminderScheduler.shared.onLanguageChanged(
-          lookupAppLocalizations(Locale(code)).reminderChannelName,
+          tasks: l.reminderChannelName,
+          plugins: l.pluginReminderChannelName,
         );
       } catch (e) {
         debugPrint('通知渠道名更新失败: $e');

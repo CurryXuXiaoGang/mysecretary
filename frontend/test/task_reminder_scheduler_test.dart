@@ -165,15 +165,15 @@ void main() {
     expect(permissions.openExactAlarmSettingsCalls, 1);
   });
 
-  test('init 把点击回调交给平台，launchTaskId 返回冷启动的任务编号', () async {
+  test('init 把点击回调交给平台，launchPayload 返回点哪条通知启动的', () async {
     final s = makeScheduler(platform);
     String? tapped;
-    await s.init(onTap: (id) => tapped = id);
+    await s.init(onTap: (payload) => tapped = payload);
     platform.onTap!('abc');
     expect(tapped, 'abc');
 
-    platform.launchId = 'xyz';
-    expect(await s.launchTaskId(), 'xyz');
+    platform.launchId = 'plugin:u-1';
+    expect(await s.launchPayload(), 'plugin:u-1');
   });
 
   test('换账号：用户 A 的待发通知在用户 B 第一次调度后全部消失', () async {
@@ -227,18 +227,18 @@ void main() {
     await s.reschedule([task('a')]);
     await s.clearAll();
     await s.init(onTap: (_) {});
-    expect(await s.launchTaskId(), isNull);
+    expect(await s.launchPayload(), isNull);
     expect(await s.exactAvailable(), isFalse);
 
     expect(platform.calls, 0);
     expect(permissions.requestCalls, 0);
   });
 
-  test('切换语言后用新的名称重新创建通知渠道', () async {
+  test('切换语言后两个通知渠道都用新的名称重新创建', () async {
     final platform = FakeReminderPlatform();
     final scheduler = makeScheduler(platform, permissions: FakeReminderPermissions());
-    await scheduler.onLanguageChanged('Task reminders');
-    expect(platform.channelNames, ['Task reminders']);
+    await scheduler.onLanguageChanged(tasks: 'Task reminders', plugins: 'Plugin reminders');
+    expect(platform.channelNames, ['Task reminders', 'Plugin reminders']);
   });
 
   test('切换语言不影响已经安排好的通知', () async {
@@ -247,10 +247,48 @@ void main() {
     await scheduler.reschedule([task('a')]);
     final before = Map<int, ScheduledReminder>.from(platform.pending);
     final cancelsBefore = platform.cancelAllCalls;
-    await scheduler.onLanguageChanged('Task reminders');
+    await scheduler.onLanguageChanged(tasks: 'Task reminders', plugins: 'Plugin reminders');
     expect(platform.pending, equals(before));
     expect(platform.cancelAllCalls, cancelsBefore);
-    expect(platform.channelNames, ['Task reminders']);
+  });
+
+  group('任务和插件的通知各清各的', () {
+    /// 21:00 的体重提醒已经排好
+    Future<void> weightIsWaiting() => platform.repeat(
+          id: 7,
+          title: '体重记录',
+          body: '今天体重多少？',
+          payload: 'plugin:u-1',
+          first: DateTime(2026, 12, 16, 21),
+          weekly: false,
+          timezone: 'Asia/Shanghai',
+          exact: true,
+        );
+
+    test('任务重排几次，插件的提醒一直在，也没有重新排过', () async {
+      await weightIsWaiting();
+      platform.scheduleLog.clear();
+      final s = makeScheduler(platform);
+      await s.reschedule([task('a')]);
+      await s.reschedule([task('b')]);
+      await s.reschedule([]);
+
+      expect(platform.repeating.keys, [7]);
+      expect(platform.cancelCalls, isNot(contains(7)));
+      expect(platform.scheduleLog, isNot(contains(7)));
+      expect(platform.pending, isEmpty);
+    });
+
+    test('关掉任务提醒，只清任务的', () async {
+      await weightIsWaiting();
+      final s = makeScheduler(platform);
+      await s.reschedule([task('a')]);
+
+      await s.disable();
+
+      expect(platform.pending, isEmpty);
+      expect(platform.repeating.keys, [7]);
+    });
   });
 
   test('老用户（从未设置过开关）：同步只清空待发，不申请权限，也不安排通知', () async {

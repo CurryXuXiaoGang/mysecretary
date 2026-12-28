@@ -3,6 +3,7 @@ import type { Language } from '../../i18n/language';
 import type { PluginManifest, Localized } from '../plugin.types';
 import type { RecipePackage, RecipeAbility } from './recipe-package';
 import { chartKind } from './recipe-chart';
+import { remindLine } from './recipe-remind';
 import { RECIPE_TEXTS } from './recipe-texts';
 
 /** 能力名：做法名，同一做法第二、三次加 _2、_3 */
@@ -48,7 +49,7 @@ function willDoLine(ability: RecipeAbility): Localized {
  * 登记内容：id；kind 'recipe'；singleLanguage pkg.language；
  * name/intro/icon.glyph 两个语言槽都填插件包里的同一份文字；
  * description = intro，用到模型时 + '\n\n' + RECIPE_TEXTS.billing；
- * willDo/cannotDo/dataLocation 按 RECIPE_TEXTS 中英文各生成；
+ * willDo/cannotDo/dataLocation 按 RECIPE_TEXTS 中英文各生成，到点提醒那一行按 recipe-remind.ts；
  * needsAccount false；hasDailyCard = !!pkg.daily
  */
 export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManifest {
@@ -57,7 +58,7 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
     pkg.daily?.source === 'model';
   const hasSuggestTasks = pkg.abilities.some(a => a.action === 'suggest_tasks');
 
-  // "它会"：每项本事一行，有 daily 时再加一行
+  // "它会"：每项本事一行，有 daily、到点提醒时各再加一行
   const willDo: Localized[] = pkg.abilities.map(willDoLine);
   if (pkg.daily) {
     willDo.push({
@@ -65,6 +66,7 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
       en: RECIPE_TEXTS.willDo.daily.en,
     });
   }
+  if (pkg.remind) willDo.push({ zh: remindLine(pkg.remind, 'zh'), en: remindLine(pkg.remind, 'en') });
 
   // "它碰不到"
   const cannotDo: Localized[] = [
@@ -101,5 +103,6 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
     dataLocation,
     willDo,
     cannotDo,
+    ...(pkg.remind ? { reminder: pkg.remind } : {}),
   };
 }

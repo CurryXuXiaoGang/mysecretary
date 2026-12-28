@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
 import '../services/test_mode.dart';
 
+/// 点了还没打开的那条通知带的内容（任务编号，或者 `plugin:<插件编号>`）
 final pendingTaskOpenProvider = StateProvider<String?>((ref) => null);
 
 final taskReminderSchedulerProvider = Provider<TaskReminderScheduler>((ref) => TaskReminderScheduler.shared);

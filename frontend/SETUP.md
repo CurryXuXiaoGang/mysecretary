@@ -62,11 +62,12 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=L
 
 `INTERNET`、`RECORD_AUDIO`、`READ_CALENDAR`、`WRITE_CALENDAR`、`POST_NOTIFICATIONS`、`RECEIVE_BOOT_COMPLETED`、`VIBRATE`、`SCHEDULE_EXACT_ALARM`（只在 Android 12 / 12L 生效）、`USE_EXACT_ALARM`（Android 13 起）。日历权限在第一次同步时动态申请；麦克风权限 `RECORD_AUDIO` 在第一次按住说话时动态申请，语音输入由应用自己录音（行为见 `openspec/specs/voice/input`）。
 
-### 任务通知（Android）
+### 任务通知和插件提醒（Android）
 
 - 构建：本地通知插件需要核心库脱糖（`isCoreLibraryDesugaringEnabled`）和 `multiDexEnabled`，发布包用 `android/app/proguard-rules.pro` 保留 Gson 相关类，都已经在 `android/app/build.gradle.kts` 里配好；清单里除上面的权限外，还有插件的两个接收器（到点发出、开机恢复）。**发布包默认开着资源收缩**，通知小图标 `ic_stat_task` 只在 Dart 里按名字引用，会被当成没用的资源删掉，通知就静默不显示（调试包不收缩，所以看不出来）；所以要保留 `android/app/src/main/res/raw/keep.xml`。改了图标名或加了别的按名字引用的资源，要同步改它；可以用 `aapt2 dump resources app-release.apk | grep ic_stat_task` 检查发布包里图标还在不在。
 - 授权：Android 13 起要用户允许通知权限。`USE_EXACT_ALARM` 在 Android 13 及以上装上就授予，不用用户去系统设置里开（官方文档如此；在荣耀 MagicOS 10 / Android 16 上用 `dumpsys package` 实测 `granted=true`）。拿不到精确闹钟时通知改用非精确方式，可能晚几分钟，「我的」页会提示并给跳转入口。
 - 开关：「任务提醒」只存在本设备，默认关闭；新用户在引导页授权后自动开，老用户升级后要自己在「我的」页打开，App 不会主动弹权限窗口。
+- 插件提醒：单独一个通知类别「插件提醒」（渠道 `plugin_reminder`），不管「任务提醒」开没开；用通知库的每天、每周重复，重启手机、更新 App 之后由库自己恢复。用户给插件设提醒时才申请通知权限。**还没在真机上试过**，验收清单见 `openspec/changes/add-plugin-reminders/tasks.md` 的 7.1。
 - 已验证：在荣耀 VKI-AN00（MagicOS 10 / Android 16）上，打开开关并授权后通知按时弹出；开关没打开时不弹，也不请求权限。发布包（GitHub 上的正式包，开着代码混淆和资源收缩）也验证过：补上 `keep.xml` 之前通知不弹，补上之后的正式包通知正常弹出。
 - **未验证**（没有逐项记录结果）：重启手机后通知是否仍在（Android 12 及以上如果不弹，先试把 `AndroidManifest.xml` 里 `ScheduledNotificationBootReceiver` 的 `android:exported` 改成 `true`）；划掉 App 后是否仍弹出；各国产 ROM 需要用户手动做哪些设置（自启动、电池优化）；会话已失效时点通知，登录后落在哪一页；Android 12 / 13；200 条以上任务时系统的闹钟数量上限；聊天里改任务后通知的变化。验证清单和命令见 `openspec/changes/archive/2026-12-16-add-task-notifications/plan.md` 的 Task 5。
 
@@ -75,7 +76,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=L
 - **用途说明**：`Info.plist` 里写好了三条：`NSMicrophoneUsageDescription`（麦克风，语音输入用）、`NSCalendarsUsageDescription` 和 `NSCalendarsFullAccessUsageDescription`（日历读写）。语音和日历的行为见 `openspec/specs/voice/input`、`openspec/specs/calendar/sync`。
 - **启动**：用 UIScene 生命周期（`Info.plist` 的 `UIApplicationSceneManifest`，场景代理是 `SceneDelegate`）。日历和时区两个原生通道在 `AppDelegate.swift` 的 `didInitializeImplicitFlutterEngine` 里注册，不要再回到 `didFinishLaunching` 里取 `rootViewController`：用 Xcode 27 构建的应用在 iOS 27 上这样写会启动即崩。
 - **日历**：iOS 要申请「完整访问」，不是「仅添加」，因为同步要读取并删除本 App 写过的旧事件；引导页申请的也是完整访问（`lib/services/calendar_permission.dart`）。同步只动名叫「我的秘书」的专属日历，创建时依次尝试默认日历所在账户、本地账户。
-- **任务通知**：不需要额外的 `Info.plist` 键。初始化时不弹权限窗，通知权限由「我的」页的开关和引导页申请；`AppDelegate.swift` 里设置了通知中心代理，应用在前台时通知才会显示。iOS 最多保留 64 条待发本地通知，应用只为开始最早的 64 条安排，其余在之后的同步里补上；iOS 没有精确闹钟的概念，不会出现「精确提醒未开启」的提示。
+- **任务通知**：不需要额外的 `Info.plist` 键。初始化时不弹权限窗，通知权限由「我的」页的开关、引导页和给插件设提醒的地方申请；`AppDelegate.swift` 里设置了通知中心代理，应用在前台时通知才会显示。iOS 最多保留 64 条待发本地通知，插件提醒和任务合用：插件先占，最多 40 条，任务排开始最早的那些，其余在之后的同步里补上；iOS 没有精确闹钟的概念，不会出现「精确提醒未开启」的提示。插件提醒在 iPhone 模拟器（iOS 26.5）上完整走过一遍：设提醒时弹出系统的通知权限窗口，允许以后退出 App，到点弹出横幅，点横幅启动 App 并直接打开提问页（`/ask/:id`），回一个数记进插件，下一次自动排到第二天同一时间；没有在真机上试过。
 - **本机运行**：
   - 工具版本：Flutter 3.47.2（与 CI 一致）、Xcode 27.x、CocoaPods。
   - 目录路径含中文时 `flutter analyze` 会崩，构建也可能出问题，在路径纯 ASCII 的目录（比如 `/tmp` 下的检出）里构建和运行。
@@ -83,7 +84,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=L
   - 真机：用 Xcode 打开 `ios/Runner.xcworkspace`，在 Runner 的「Signing & Capabilities」里选自己的 Team；手机上先在「设置 → 隐私与安全性」里打开「开发者模式」；第一次运行后在「设置 → 通用 → VPN 与设备管理」里信任开发者；然后在 Xcode 里直接运行，或者 `flutter run -d <iPhone> --release`。免费 Apple 账号签出来的包 7 天后过期，要重新装一次；付费账号是 1 年。
   - 没有 iOS 安装包，也没有发布流水线，也没有 iOS 的 PR 检查（GitHub 托管的 macOS 运行器在这个仓库上分不到），iOS 有没有被改坏要在本机构建才知道。
 - **已验证**（iPhone 17 Pro 模拟器，iOS 26.5，Xcode 27.3）：能构建、能启动；两个原生通道可用；日历同步在已授权时写入、重复同步不重复、清空后删除，被拒绝时返回 `PERMISSION_DENIED`；提醒的平台层初始化和安排通知不抛异常；明文 HTTP 访问本机可用。
-- **未验证**（要点系统弹窗或等通知到点，命令行自动化做不了，需要人在 DeviceHub 里操作）：首次同步弹出日历完整访问请求并点允许、从「仅添加」升级为完整访问、通知权限弹窗、到点横幅（前台、后台）、点击通知打开任务详情、重启后通知仍在、麦克风授权和语音输入、朗读；用 Xcode 27 的 DeviceHub（`/Applications/Xcode.app/Contents/Applications/DeviceHub.app`，代替了 Simulator.app）打开模拟器就能验证，清单见 `openspec/changes/add-ios-parity/` 的验收任务。
+- **未验证**（要点系统弹窗或等通知到点：可以单独建一个只有界面测试的 Xcode 工程去点，插件提醒就是这样走的；也可以人在 DeviceHub 里操作）：首次同步弹出日历完整访问请求并点允许、从「仅添加」升级为完整访问、从「我的」页和引导页申请通知权限、任务通知的到点横幅（前台、后台）、点击任务通知打开任务详情、重启后通知仍在、麦克风授权和语音输入、朗读；用 Xcode 27 的 DeviceHub（`/Applications/Xcode.app/Contents/Applications/DeviceHub.app`，代替了 Simulator.app）打开模拟器就能验证，清单见 `openspec/changes/add-ios-parity/` 的验收任务。
 
 ## 6. 最低版本
 

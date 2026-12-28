@@ -28,6 +28,7 @@ import 'pages/feedback/feedback_page.dart';
 import 'pages/feedback/feedback_submit.dart';
 import 'pages/legal/legal_page.dart';
 import 'pages/legal/legal_reconfirm_page.dart';
+import 'pages/plugins/plugin_ask_page.dart';
 import 'pages/plugins/plugin_page.dart';
 import 'pages/plugins/plugin_list_page.dart';
 import 'pages/plugins/plugin_detail_page.dart';
@@ -49,8 +50,8 @@ Future<void> main() async {
 
   try {
     final reminders = TaskReminderScheduler.shared;
-    await reminders.init(onTap: (id) => container.read(pendingTaskOpenProvider.notifier).state = id);
-    container.read(pendingTaskOpenProvider.notifier).state = await reminders.launchTaskId();
+    await reminders.init(onTap: (payload) => container.read(pendingTaskOpenProvider.notifier).state = payload);
+    container.read(pendingTaskOpenProvider.notifier).state = await reminders.launchPayload();
   } catch (e) {
     debugPrint('任务通知初始化失败: $e');
   }
@@ -205,6 +206,13 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         GoRoute(
           path: '/legal/reconfirm',
           builder: (ctx, state) => const LegalReconfirmPage(),
+        ),
+        GoRoute(
+          path: '/ask/:id',
+          builder: (ctx, state) => PluginAskPage(
+            key: ValueKey(state.pageKey), // 换成另一条提醒时从头开始
+            pluginId: state.pathParameters['id']!,
+          ),
         ),
         GoRoute(
           path: '/plugin/:id',
