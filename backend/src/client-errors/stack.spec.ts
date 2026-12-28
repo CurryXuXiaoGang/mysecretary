@@ -59,9 +59,9 @@ describe('客户端堆栈改写', () => {
       ]),
     ).toBe(
       [
-        '    at MainActivity.onCreate (com.curryxu.mysecretary.MainActivity:12:0)',
-        '    at Looper.loop (node_modules/java/android.os.Looper:288:0)',
-        '    at node_modules/java/com.curryxuother.A:0:0',
+        '    at MainActivity.onCreate (com.curryxu.mysecretary.MainActivity.class:12:0)',
+        '    at Looper.loop (node_modules/java/android.os.Looper.class:288:0)',
+        '    at node_modules/java/com.curryxuother.A.class:0:0',
         '    at +0x1a2b (libapp.so:0:6699)',
         '    at x (libflutter.so:0:1)',
         '    at abort (node_modules/so/libc.so:0:2)',
@@ -72,6 +72,15 @@ describe('客户端堆栈改写', () => {
         '    at e (node_modules/so/Runner:0:7)',
       ].join('\n'),
     );
+  });
+
+  it('原生：_kDart 开头的占位符号换成偏移', () => {
+    expect(
+      render([
+        { fn: '_kDartIsolateSnapshotInstructions', file: 'so:libapp.so', line: 0, col: 6699 },
+        { fn: '_kDartVmSnapshotInstructions', file: 'macho:App', line: 0, col: 255 },
+      ]),
+    ).toBe(['    at +0x1a2b (libapp.so:0:6699)', '    at +0xff (App:0:255)'].join('\n'));
   });
 
   it('网页：换算成源文件和原名，没有原名时不写压缩名', () => {

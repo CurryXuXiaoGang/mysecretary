@@ -23,9 +23,12 @@
 - 类型名：Java 异常用异常类全名；原生崩溃 `AndroidNativeCrash.SIG<号>`；无响应 `AndroidANR`；iOS 崩溃 `iOSCrash.SIG<号>`（无信号号时 `iOSCrash`）；iOS 卡死 `iOSHang`；系统没给堆栈的退出 `AndroidCrash`。
 
 后端改写（stack 行仍是 `    at <fn> (<路径>:<line>:<col>)`）：
-- 应用代码：`java:com.curryxu.*` 写成类全名；`so:libapp.so`、`so:libflutter.so`、`macho:Runner`、`macho:App`、`macho:Flutter` 写成二进制名。
-- 其余写成 `node_modules/java/<类>`、`node_modules/so/<库>`、`node_modules/macho/<二进制>`，让分诊跳过。
-- 有 id 的二进制在 message 追加一行 `二进制 <名> <id>`，每个二进制一次，最多 8 个。id 转小写、去掉原有 `-` 后按 10 位用 `-` 分段（否则被分诊脱敏抹掉）；查符号时去掉 `-` 再比。
+- 应用代码：`java:com.curryxu.*` 写成 `类全名.class`；`so:libapp.so`、`so:libflutter.so`、`macho:Runner`、`macho:App`、`macho:Flutter` 写成二进制名。
+- 其余写成 `node_modules/java/<类>.class`、`node_modules/so/<库>`、`node_modules/macho/<二进制>`，让分诊跳过。
+- 有 id 的二进制在 message 追加一行 `二进制 <名> <id>`，每个二进制一次，最多 8 个。id 转小写、去掉原有 `-` 后按 10 位用 `-` 分段（否则被分诊脱敏抹掉）；查符号时去掉 `-` 再比。超过 8 个时应用的二进制优先。
+- Java 类名后面固定加 `.class`：直接接行号时，以 Token、Session、Signature、User 等结尾的类名会被分诊脱敏当成键值对，行号被抹掉、指纹跳过该帧。
+- `fn` 以 `_kDart` 开头（代表整块 Dart 代码的占位符号）时换成 `+0x<col 的十六进制>`。
+- 消息首行里的 `AndroidNativeCrash.SIG<号>`、`iOSCrash.SIG<号>` 把常见信号号换成信号名（如 `SIG11` 写成 `SIGSEGV`，按各自系统的编号），否则分诊把数字归一后不同信号指纹相同；不认识的号保留原样。客户端仍发信号号。
 
 ## Task 1: 后端接受原生帧
 Files: `backend/src/client-errors/report.ts`、`stack.ts`、`client-errors.service.ts` 及测试。

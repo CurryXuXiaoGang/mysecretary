@@ -99,6 +99,34 @@ describe('POST /api/client-errors', () => {
     ]);
   });
 
+  it('应用的二进制排在第 9 个以后也不会被截掉', async () => {
+    const at = (file: string) => ({ file, line: 0, col: 1, id: 'abcdef01' });
+    const system = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => at(`so:lib${i}.so`));
+    await post(sample({ frames: [...system, at('so:libapp.so'), at('so:libflutter.so'), at('macho:Runner'), at('macho:App'), at('macho:Flutter')] }));
+    const names = String(errors()[0].message).split('\n').slice(2).map((l) => l.split(' ')[1]);
+    expect(names).toEqual(['libapp.so', 'libflutter.so', 'Runner', 'App', 'Flutter', 'lib1.so', 'lib2.so', 'lib3.so']);
+  });
+
+  it.each([
+    ['AndroidNativeCrash.SIG4', 'AndroidNativeCrash.SIGILL'],
+    ['AndroidNativeCrash.SIG5', 'AndroidNativeCrash.SIGTRAP'],
+    ['AndroidNativeCrash.SIG6', 'AndroidNativeCrash.SIGABRT'],
+    ['AndroidNativeCrash.SIG7', 'AndroidNativeCrash.SIGBUS'],
+    ['AndroidNativeCrash.SIG8', 'AndroidNativeCrash.SIGFPE'],
+    ['AndroidNativeCrash.SIG11', 'AndroidNativeCrash.SIGSEGV'],
+    ['AndroidNativeCrash.SIG31', 'AndroidNativeCrash.SIGSYS'],
+    ['iOSCrash.SIG7', 'iOSCrash.SIGEMT'],
+    ['iOSCrash.SIG10', 'iOSCrash.SIGBUS'],
+    ['iOSCrash.SIG11', 'iOSCrash.SIGSEGV'],
+    ['iOSCrash.SIG12', 'iOSCrash.SIGSYS'],
+    ['AndroidNativeCrash.SIG99', 'AndroidNativeCrash.SIG99'],
+    ['iOSCrash', 'iOSCrash'],
+    ['Other.SIG11', 'Other.SIG11'],
+  ])('类型 %s 在消息首行记成 %s', async (type, logged) => {
+    await post(sample({ type }));
+    expect(String(errors()[0].message).split('\n')[0]).toBe(`客户端崩溃 android ${logged}`);
+  });
+
   it('30 帧原生帧顶到上限仍然收下', async () => {
     const full = { ...SO, fn: `+${'f'.repeat(120)}`, file: `so:${'a'.repeat(80)}`, id: 'a'.repeat(64) };
     expect((await post(sample({ frames: Array(30).fill(full) }))).status).toBe(204);

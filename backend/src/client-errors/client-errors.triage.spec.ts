@@ -126,6 +126,37 @@ describe('客户端错误进分诊', () => {
     expect((await triage(replaced(appIndex))).fp).not.toBe(base.fp);
   });
 
+  it.each([
+    ['android', 'AndroidNativeCrash', ANDROID],
+    ['ios', 'iOSCrash', IOS],
+  ])('%s：只有信号不同，指纹不同', async (_name, kind, body) => {
+    const a = await triage({ ...body, type: `${kind}.SIG11` });
+    const b = await triage({ ...body, type: `${kind}.SIG6` });
+    expect(b.fp).not.toBe(a.fp);
+  });
+
+  it('符号都是 _kDart 占位名、偏移不同，指纹不同', async () => {
+    const at = (col: number) => sample({ frames: [{ fn: '_kDartIsolateSnapshotInstructions', file: 'so:libapp.so', line: 0, col }] });
+    expect((await triage(at(4096))).fp).not.toBe((await triage(at(8192))).fp);
+  });
+
+  it.each(['SessionToken', 'Session', 'Signature', 'Password', 'User', 'ApiSecret'])(
+    '应用类名 %s：帧的行号保留，指纹取这一帧',
+    async (name) => {
+      const body = (fn: string) =>
+        sample({
+          type: 'java.lang.IllegalStateException',
+          frames: [
+            { fn, file: `java:com.curryxu.mysecretary.${name}`, line: 12345, col: 0 },
+            { fn: 'main', file: 'package:mysecretary/main.dart', line: 1, col: 1 },
+          ],
+        });
+      const a = await triage(body('a'));
+      expect(a.rec.stack).toContain(`    at a (com.curryxu.mysecretary.${name}.class:12345:0)`);
+      expect((await triage(body('b'))).fp).not.toBe(a.fp);
+    },
+  );
+
   it('换页面、版本、时间，指纹不变', async () => {
     const a = await triage(DART);
     const b = await triage({ ...DART, page: '/', appVersion: '9.9.9', occurredAt: '2027-01-01T00:00:00.000Z' });
