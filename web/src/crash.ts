@@ -25,9 +25,14 @@ const OTHER_FRAME = /^(?:([^@]*)@)?(https?:\/\/\S+):(\d+):(\d+)$/; // Firefox、
 
 function parseStack(error: Error): Frame[] {
   let stack = String(error.stack ?? '');
-  const v8 = /^ {4}at /m.test(stack);
-  // V8 的堆栈开头带着错误消息，先去掉，免得消息里的内容被当成帧
-  if (v8 && error.message) stack = stack.replace(error.message, () => '');
+  // V8 的堆栈开头是「名字: 消息」；构造后才改 name 的，开头仍是 Error 一类
+  const header = [`${error.name}:`, `${error.name}\n`].some((h) => stack.startsWith(h)) || /^\w*Error(:|\n|$)/.test(stack);
+  const v8 = header || /^ {4}at /m.test(stack);
+  // 先去掉消息，免得里面的内容被当成帧；对不上（消息后来被改过）就分不清哪些是帧，整条不要
+  if (v8 && error.message) {
+    if (!stack.includes(error.message)) return [];
+    stack = stack.replace(error.message, () => '');
+  }
   const frames: Frame[] = [];
   for (const text of stack.split('\n')) {
     const match = (v8 ? V8_FRAME : OTHER_FRAME).exec(text);

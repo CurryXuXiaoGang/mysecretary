@@ -102,10 +102,28 @@ describe('堆栈解析和上报内容', () => {
     expect(bodies()[0].frames).toHaveLength(1);
   });
 
+  it('抛出后改过消息、堆栈里对不上时整条丢弃', async () => {
+    installCrashReporting();
+    const error = failure(`Error: 原消息\n    at secretchat (${asset}:9:9)\n    at run (${asset}:1:2)`, 'Error', '改过的消息');
+    throwError(error);
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('一个帧都没有的 V8 堆栈，消息里的行不按 Firefox 解析', async () => {
+    installCrashReporting();
+    const message = `x\nsecretchat@${asset}:8:8`;
+    throwError(failure(`TypeError: ${message}`, 'TypeError', message));
+    // 构造之后才改 name 的自定义错误，堆栈开头还是 Error
+    throwError(failure(`Error: ${message}`, 'ChatError', message));
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('类型名和函数名清洗到接口接受的字符和长度，最多 30 帧', async () => {
     installCrashReporting();
     const lines = Array.from({ length: 40 }, (_, i) => `    at ${'f'.repeat(200)} (${asset}:${i + 1}:1)`);
-    throwError(failure(lines.join('\n'), '坏了 '));
+    throwError(failure(['坏了 : boom', ...lines].join('\n'), '坏了 '));
     await settle();
     expect(bodies()[0].type).toBe('Error');
     expect(bodies()[0].frames).toHaveLength(30);

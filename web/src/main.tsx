@@ -4,7 +4,7 @@ import { App } from './App';
 import { installCrashReporting } from './crash';
 import './theme.css';
 
-// 最先装：后面启动阶段的错误也要能报上来。开发版不报
+// 尽早装。import 会提升，各模块求值阶段抛的错这里抓不到。开发版不报
 const onUncaughtError = import.meta.env.PROD ? installCrashReporting() : undefined;
 
 // 以前版本把令牌存在本地，现在用登录服务的 Cookie
