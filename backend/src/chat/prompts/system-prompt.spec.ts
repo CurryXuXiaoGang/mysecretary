@@ -94,7 +94,8 @@ describe('系统提示词', () => {
     expect(prompt).toContain('不对就告诉我');
     expect(prompt).toContain('将来或打算做的事');
     expect(prompt).toContain('没做完的事');
-    expect(prompt).toContain('不要替用户新建任务');
+    expect(prompt).toContain('直接用 create_task（status=2）补记');
+    expect(prompt).toContain('说不清是什么事时不建');
     expect(prompt).toContain('不要把几条都标上');
     expect(prompt).toContain('没说日期就是今天');
   });
@@ -108,7 +109,8 @@ describe('系统提示词', () => {
     expect(prompt).toContain("tell me if that's wrong");
     expect(prompt).toContain('talking about the future');
     expect(prompt).toContain("isn't finished");
-    expect(prompt).toContain("don't create one for the user");
+    expect(prompt).toContain('record it directly with create_task (status=2)');
+    expect(prompt).toContain("can't tell what it was, don't create anything");
     expect(prompt).toContain('not all of them');
     expect(prompt).toContain('today if no day is mentioned');
   });
@@ -117,7 +119,7 @@ describe('系统提示词', () => {
     const prompt = service.buildSystemPrompt(USER, 'en');
     expect(prompt.split('\n')[1]).toContain('Always reply in English');
     expect(prompt.trimEnd().endsWith('Remember: reply in English.')).toBe(true);
-    expect(prompt).toContain('· Name · Time');
+    expect(prompt).toContain('• Name Time');
   });
 
   it('英文提示词里没有汉字，当前时间是英文写法', () => {
@@ -135,6 +137,21 @@ describe('系统提示词', () => {
   it('当前时间按用户时区换算', () => {
     const user = { ...(USER as object), timezone: 'America/New_York' } as never;
     expect(service.buildSystemPrompt(user, 'en')).toContain('Saturday, December 19, 2026 02:30');
+  });
+
+  it('汇报格式：卡片由系统追加，模型不写「·」行；查询用「•」列表', () => {
+    const zh = service.buildSystemPrompt(USER, 'zh');
+    expect(zh).toContain('MUST NOT 自己写以「·」开头的行');
+    expect(zh).toContain('• 名称 时间');
+    expect(zh).not.toMatch(/^· /m);
+    const en = service.buildSystemPrompt(USER, 'en');
+    expect(en).toContain('MUST NOT write lines starting with "·"');
+    expect(en).not.toMatch(/^· /m);
+  });
+
+  it('规则 6：只有今天起 30 天内的任务进手机日历', () => {
+    expect(service.buildSystemPrompt(USER, 'zh')).toContain('只有今天起 30 天内的任务会进手机日历');
+    expect(service.buildSystemPrompt(USER, 'en')).toContain('Only tasks from today through the next 30 days go into the phone calendar');
   });
 
   it('撤销时间按语言格式化', () => {
@@ -244,7 +261,7 @@ describe('系统提示词（联网搜索已开启）', () => {
     const prompt = searchService.buildSystemPrompt(USER, 'en');
     expect(prompt.split('\n')[1]).toContain('Always reply in English');
     expect(prompt.trimEnd().endsWith('Remember: reply in English.')).toBe(true);
-    expect(prompt).toContain('· Name · Time');
+    expect(prompt).toContain('• Name Time');
   });
 
   it('联网启用时规则 14 要求和日期有关的问题把具体日期或年份写进搜索词，避免搜出旧文章（中英文各一句）', () => {

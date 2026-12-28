@@ -15,8 +15,8 @@ describe('LlmService：web_search 工具', () => {
     const search = fakeSearch({ enabled: opts.enabled ?? true });
     const credit = fakeCredit(opts.balance ?? 100);
     const tasks = {
-      deleteTask: vi.fn(async () => undefined),
-      updateTask: vi.fn(async () => undefined),
+      deleteTask: vi.fn(async () => true),
+      updateTask: vi.fn(async (id: string) => ({ id })),
       createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
       getTaskById: vi.fn(async () => null),
     };

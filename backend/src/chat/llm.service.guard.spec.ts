@@ -152,6 +152,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     getTaskById: ReturnType<typeof vi.fn>;
     getMonthTasks: ReturnType<typeof vi.fn>;
     undoLastChange: ReturnType<typeof vi.fn>;
+    getTasksByIds: ReturnType<typeof vi.fn>;
   };
   let invokeCalls: unknown[][];
   let script: Array<() => AIMessageChunk>;
@@ -173,6 +174,8 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
       getTaskById: vi.fn(async () => null),
       getMonthTasks: vi.fn(async () => []),
       undoLastChange: vi.fn(async () => ({ error: '没有可以撤销的修改' })),
+      // 卡片另在 llm.service.task-cards.spec.ts 里测；这里取不到任务，不追加卡片
+      getTasksByIds: vi.fn(async () => []),
     };
     const module = await Test.createTestingModule({
       providers: [
@@ -227,7 +230,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     const { frames, text } = await run('帮我计划一下练表达', [{ role: 'assistant', content: '12月跑30km排好了' }]);
 
     expect(tasks.createTask).toHaveBeenCalledTimes(1);
-    expect(text).toBe('排好了：\n· 12月4日 · 20:00-21:00');
+    expect(text).toBe('排好了：\n• 12月4日 · 20:00-21:00');
     expect(text).not.toContain('8次每次1小时');
     expect(frames.some((f) => f.type === 'tool_result' && f.tool === 'create_task')).toBe(true);
     expect(frames[frames.length - 1]).toMatchObject({ type: 'done' });
@@ -262,7 +265,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
   it('调用了建任务工具并成功，然后说排好了：不触发纠正', async () => {
     script = [callTool('create_task', createArgs), reply('排好了：\n· 12月4日 · 20:00-21:00')];
     const { text } = await run('帮我安排一下');
-    expect(text).toBe('排好了：\n· 12月4日 · 20:00-21:00');
+    expect(text).toBe('排好了：\n• 12月4日 · 20:00-21:00');
     expect(invokeCalls).toHaveLength(2);
     expect(tasks.createTask).toHaveBeenCalledTimes(1);
   });
@@ -340,7 +343,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     const { text } = await run('Plan some speaking practice', [], 'en');
 
     expect(tasks.createTask).toHaveBeenCalledTimes(1);
-    expect(text).toBe('Got it:\n· Practice · 20:00-21:00');
+    expect(text).toBe('Got it:\n• Practice · 20:00-21:00');
     const reminder = lastMessageText(invokeCalls[1]);
     expect(reminder).toContain('without calling any tool');
     expect(reminder).toContain('Reply in English');
@@ -413,7 +416,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     const { text } = await run('把周五去上海的高铁排进日程');
 
     expect(tasks.createTask).toHaveBeenCalledTimes(1);
-    expect(text).toBe('排好了：\n· 12月4日 · 20:00-21:00');
+    expect(text).toBe('排好了：\n• 12月4日 · 20:00-21:00');
     expect(text).not.toContain('高铁');
     expect(invokeCalls).toHaveLength(4);
     expect(lastMessageText(invokeCalls[2])).toContain('没有调用任何工具');
@@ -478,7 +481,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
         { startTime: '16:00', endTime: '17:00' },
         expect.objectContaining({ userId: '3', sourceMessageId: null }),
       );
-      expect(text).toBe('改好了：\n· 开会 · 16:00-17:00');
+      expect(text).toBe('改好了：\n• 开会 · 16:00-17:00');
       expect(invokeCalls).toHaveLength(3);
       expect(lastMessageText(invokeCalls[1])).toContain('没有调用任何工具');
     });

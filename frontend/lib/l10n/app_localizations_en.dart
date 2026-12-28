@@ -158,6 +158,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginFailed => 'Login failed. Please try again.';
 
   @override
+  String get loginMfaCode => 'Two-step code';
+
+  @override
+  String get loginMfaHint =>
+      'Enter the 6-digit code from your authenticator app';
+
+  @override
+  String loginRetryInSeconds(int seconds) {
+    return ' (try again in $seconds s)';
+  }
+
+  @override
+  String loginRetryInMinutes(int minutes) {
+    return ' (try again in $minutes min)';
+  }
+
+  @override
+  String loginRetryInHours(int hours) {
+    return ' (try again in $hours h)';
+  }
+
+  @override
+  String loginRetryInHoursMinutes(int hours, int minutes) {
+    return ' (try again in $hours h $minutes min)';
+  }
+
+  @override
   String get loginGoRegister => 'Create an account';
 
   @override

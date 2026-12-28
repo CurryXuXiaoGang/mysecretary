@@ -47,6 +47,11 @@ export const MESSAGES = {
     en: "We're working out today's schedule for you. Please try again shortly.",
   },
   'user.accountDeleted': { zh: '账户已注销，个人数据已清除', en: 'Account deleted. Your personal data has been erased.' },
+  // 分不清这句话是在手机上还是网页上说的，两种都写上。手机从后台切回来不写，打开聊天页、日历页才写
+  'calendar.syncNote': {
+    zh: '系统日历由手机 App 写：在手机上说的，这次对话结束后自动写；在网页上说的，打开手机 App、切到「日历」看一眼，就会写进去。网页自己不会写系统日历。只写今天起 30 天内的任务；今天以前的不会写进手机日历，在日历页能看到',
+    en: 'The phone app writes the system calendar: for things said on the phone, it writes automatically after this conversation; for things said on the web, open the phone app and go to its Calendar page, and they are written. The web itself never writes the system calendar. Only tasks from today through the next 30 days are written; tasks before today are not written to the phone calendar, they can be seen on the calendar page',
+  },
   'testAccount.forbidden': { zh: '没有权限', en: 'Not allowed' },
   'testAccount.resetDone': { zh: '测试数据已清空，点数已恢复到初始值', en: 'Test data cleared and points restored to the starting balance' },
   'testAccount.syncCalendarNote': { zh: '测试账户不会写入系统日历，也不会发通知', en: 'The test account does not write to the system calendar or send notifications' },
