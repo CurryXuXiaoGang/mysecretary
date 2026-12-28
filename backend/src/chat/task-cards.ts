@@ -7,7 +7,23 @@ const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 
 // 客户端按 trimStart 后是否以「·」开头来画卡片，这里用同样的判断
 const DOT_LINE = /^\s*·/;
-const SYSTEM_RECORD_LINE = /^\s*(?:（系统记录：|\(System record:)/;
+// 历史里拼给模型的系统记录，模型照抄时可能在任意位置、用全角或半角括号；里面允许嵌一层括号
+const SYSTEM_RECORD = /[（(]\s*(?:系统记录|System record)\s*[:：](?:[^（）()\n]|[（(][^（）()\n]*[）)])*[）)]?/gi;
+const NONZERO_CHANGE = /(?:新建|修改|删除)\s*[1-9]|(?:created|updated|deleted)\s+[1-9]/i;
+
+// 去掉系统记录；claimsChanges 表示被去掉的记录里写了非零的改动条数
+export function stripSystemRecords(text: string): { text: string; claimsChanges: boolean } {
+  let claimsChanges = false;
+  const lines = text.split('\n').flatMap((line) => {
+    const cleaned = line.replace(SYSTEM_RECORD, (record) => {
+      if (NONZERO_CHANGE.test(record)) claimsChanges = true;
+      return '';
+    });
+    if (cleaned === line) return [line];
+    return cleaned.trim() ? [cleaned.trimEnd()] : [];
+  });
+  return { text: lines.join('\n'), claimsChanges };
+}
 
 export const hasDotLine = (text: string): boolean => text.split('\n').some((line) => DOT_LINE.test(line));
 
@@ -22,7 +38,7 @@ function namesCard(line: string, titles: string[]): boolean {
 
 // cardTitles 是待出卡任务的标题：同名的清单行会和卡片重复，删掉；别的清单行（比如查出来的明天安排）保留为「•」
 export function rewriteModelText(text: string, cardTitles: string[]): string {
-  const lines = text.split('\n').filter((line) => !SYSTEM_RECORD_LINE.test(line) && !namesCard(line, cardTitles));
+  const lines = stripSystemRecords(text).text.split('\n').filter((line) => !namesCard(line, cardTitles));
   return lines.map((line) => line.replace(/^(\s*)·/, '$1•')).join('\n');
 }
 
@@ -44,7 +60,9 @@ function formatWhen(task: Task, today: string, language: Language): string {
 }
 
 // 返回追加在回复末尾的文字（以换行开头）；没有任务时为空串
-export function formatTaskCards(tasks: Task[], today: string, language: Language): string {
+export function formatTaskCards(allTasks: Task[], today: string, language: Language): string {
+  // 取消掉的不出卡
+  const tasks = allTasks.filter((task) => task.status !== 3);
   if (tasks.length === 0) return '';
   const key = (task: Task) => `${task.periodStart} ${task.startTime ?? ''}`;
   const sorted = [...tasks].sort((a, b) => key(a).localeCompare(key(b)));

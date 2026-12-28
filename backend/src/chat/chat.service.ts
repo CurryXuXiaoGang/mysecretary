@@ -16,17 +16,17 @@ import type { ChatContextRequest, ChatPageContext } from './chat-context';
 // 结果里带任务编号、要记进 relatedTaskIds 的工具
 const TASK_ID_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
 
-// 写法和 task-cards.ts 删掉的「系统记录」行一致，模型照抄也到不了用户那里
+// 写法和 task-cards.ts 删掉的「系统记录」一致，模型照抄也到不了用户那里
 function turnRecord(changes: TurnChanges | undefined, language: Language): string {
   if (!changes) {
     return language === 'en'
-      ? '(System record: this turn did not create, update or delete any tasks)'
-      : '（系统记录：这一轮没有新建、修改或删除任何任务）';
+      ? '(System record: this turn did not create, update or delete any tasks; undo and plugin operations are not counted)'
+      : '（系统记录：这一轮没有新建、修改或删除任何任务；撤销、插件里的操作不计在内）';
   }
   const { created, updated, deleted, undone } = changes;
   return language === 'en'
-    ? `(System record: this turn actually created ${created}, updated ${updated} and deleted ${deleted} tasks${undone ? ', later undone' : ''})`
-    : `（系统记录：这一轮实际新建 ${created} 条、修改 ${updated} 条、删除 ${deleted} 条任务${undone ? '，后来已撤销' : ''}）`;
+    ? `(System record: this turn actually created ${created}, updated ${updated} and deleted ${deleted} tasks${undone ? ', later undone' : ''}; undo and plugin operations are not counted)`
+    : `（系统记录：这一轮实际新建 ${created} 条、修改 ${updated} 条、删除 ${deleted} 条任务${undone ? '，后来已撤销' : ''}；撤销、插件里的操作不计在内）`;
 }
 
 @Injectable()

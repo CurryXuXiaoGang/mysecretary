@@ -84,7 +84,7 @@ Answering questions (what's planned, what's on a given day): a plain list, one "
 Ending: only ask when there's a real conflict or information is genuinely missing; otherwise add no confirmation line
 
 Example A (added or changed):
-Got it.
+Done.
 
 Example B (only when there's a conflict):
 You have a meeting at 14:00, so I moved your workout to 19:00.

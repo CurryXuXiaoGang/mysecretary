@@ -27,8 +27,8 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint } from './claim-guard';
-import { formatTaskCards, hasDotLine, rewriteModelText } from './task-cards';
+import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint, withoutHabitAck } from './claim-guard';
+import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
 import { TestAccountService } from '../test-account/test-account.service';
 import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
 import { t } from '../i18n/messages';
@@ -608,16 +608,18 @@ export class LlmService {
     text: string,
   ): Promise<string[]> {
     if (!hasDotLine(text)) return [];
-    const pending = calls.filter((c) => CARD_TOOLS.has(c.name));
+    // 正要取消的任务不出卡，也就不必删它的清单行
+    const pending = calls.filter((c) => CARD_TOOLS.has(c.name) && c.args.status !== 3);
+    const cancelling = new Set(calls.filter((c) => c.args.status === 3).map((c) => String(c.args.task_id)));
     const titles = pending
       .flatMap((c) => [c.args.title, ...(Array.isArray(c.args.sub_tasks) ? c.args.sub_tasks.map((s) => s?.title) : [])])
       .filter((title): title is string => typeof title === 'string' && title.trim() !== '');
     const updating = pending.filter((c) => c.name === 'update_task').map((c) => String(c.args.task_id)).filter((id) => /^\d+$/.test(id));
-    const known = [...new Set([...ids, ...updating])];
+    const known = [...new Set([...ids, ...updating])].filter((id) => !cancelling.has(id));
     if (known.length === 0) return titles;
     try {
       const tasks = await this.tasksService.getTasksByIds(user.id, known);
-      return [...titles, ...tasks.map((task) => task.title)];
+      return [...titles, ...tasks.filter((task) => task.status !== 3).map((task) => task.title)];
     } catch (e) {
       const { message, stack } = errorParts(e);
       this.logger.error(`取任务标题失败 user=${user.id}：${message}`, stack);
@@ -631,6 +633,20 @@ export class LlmService {
     if (!CARD_TOOLS.has(toolName)) return;
     const parsed = JSON.parse(result) as { id?: string; ids?: string[] };
     for (const id of parsed.ids ?? [parsed.id]) if (id !== undefined) ids.add(String(id));
+  }
+
+  // 回合结束：追加任务卡片；一个字、一张卡都没有时给一句兜底，不存空回复
+  private async *finishTurn(
+    user: User,
+    ids: Set<string>,
+    language: Language,
+    hasVisible: boolean,
+    outputTokens: number,
+  ): AsyncGenerator<string> {
+    const cards = await this.taskCardsFrame(user, ids, language);
+    if (cards) yield cards;
+    else if (!hasVisible) yield `data: ${JSON.stringify({ type: 'text', content: emptyReplyText(language) })}\n\n`;
+    yield `data: ${JSON.stringify({ type: 'done', outputTokens })}\n\n`;
   }
 
   private outputTokensOf(response: AIMessageChunk): number {
@@ -681,6 +697,10 @@ export class LlmService {
     let webSearchSucceeded = false;
     // 本回合成功新增、修改过的任务编号，回合结束时据此出卡片
     const cardTaskIds = new Set<string>();
+    // 本回合有没有发出过看得见的文字
+    let sentText = false;
+    // 记住过习惯：回复里的「记好了」指的是习惯
+    let habitSaved = false;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const response = await llmWithTools.invoke(messages) as AIMessageChunk;
@@ -689,16 +709,19 @@ export class LlmService {
       const hasCalls = response.tool_calls && response.tool_calls.length > 0;
 
       // 如果有文本内容，直接推给前端（中间思考过程也显示）
-      const text = this.extractText(response.content);
+      // 模型照抄的系统记录在判断和下发之前就去掉
+      const { text, claimsChanges: fakeRecord } = stripSystemRecords(this.extractText(response.content));
 
       // 没动手却声称办好：这条回复不发给用户（也就不会存进聊天记录），先让模型真的去做；只纠正一次
       const claimsUndo = claimsUndoChange(text, language);
       const claimsOtherChangeNow = claimsOtherChange(text, language, webSearchSucceeded);
       const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
+      // 一次改动都没成功，却写了条数不为零的系统记录
+      const claimsByRecord = fakeRecord && successfulMutations === 0;
       const noToolWorked = successfulToolCalls === 0;
       const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
-      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
-      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup)) {
+      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(text) : text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord)) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做`);
@@ -714,14 +737,13 @@ export class LlmService {
       // 清单行（卡片）只由服务端按工具结果写；上面的判断用的是改写之前的原文
       const shown = rewriteModelText(text, await this.cardTitles(user, cardTaskIds, response.tool_calls ?? [], text));
       if (shown && (shown === text || shown.trim())) {
+        sentText ||= shown.trim() !== '';
         yield `data: ${JSON.stringify({ type: 'text', content: shown })}\n\n`;
       }
 
       // 没有 tool call，说明 LLM 已经完成，退出循环
       if (!hasCalls) {
-        const cards = await this.taskCardsFrame(user, cardTaskIds, language);
-        if (cards) yield cards;
-        yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
+        yield* this.finishTurn(user, cardTaskIds, language, sentText || pluginCards.length > 0, this.outputTokensOf(response));
         return;
       }
 
@@ -741,6 +763,7 @@ export class LlmService {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
               else {
                 successfulToolCalls++;
+                if (toolCall.name === 'update_user_habit') habitSaved = true;
                 if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
                 this.trackCardTasks(cardTaskIds, toolCall.name, toolCall.args, result);
               }
@@ -771,8 +794,6 @@ export class LlmService {
     }
 
     // Reached MAX_ROUNDS without a final non-tool response; emit done with 0 tokens
-    const cards = await this.taskCardsFrame(user, cardTaskIds, language);
-    if (cards) yield cards;
-    yield `data: ${JSON.stringify({ type: 'done', outputTokens: 0 })}\n\n`;
+    yield* this.finishTurn(user, cardTaskIds, language, sentText || pluginCards.length > 0, 0);
   }
 }

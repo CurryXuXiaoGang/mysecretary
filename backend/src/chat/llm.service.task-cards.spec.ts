@@ -60,12 +60,13 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
       getMonthTasks: vi.fn(async () => []),
       getTasksByIds,
     };
+    const users = { appendPromptHabit: vi.fn(async () => undefined) };
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: tasks },
-        { provide: UsersService, useValue: {} },
+        { provide: UsersService, useValue: users },
         { provide: SearchService, useValue: fakeSearch({ enabled: false }) },
         { provide: CreditService, useValue: fakeCredit(100) },
       ],
@@ -148,7 +149,7 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
   });
 
   it('模型模仿的系统记录行不下发', async () => {
-    script = [reply('好的\n（系统记录：这一轮实际新建 3 条任务）')];
+    script = [reply('好的\n（系统记录：这一轮实际新建 0 条任务）')];
     const { text } = await run('好');
     expect(text).toBe('好的');
   });
@@ -226,5 +227,60 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
     script = [callTool('sync_calendar', {}), reply('好')];
     const { results } = await run('同步日历', language);
     expect(results[0]).toEqual({ done: true, message });
+  });
+
+  it('记住习惯之后回「记好了」：不当成只查询就声称办好', async () => {
+    script = [callTool('update_user_habit', { content: '习惯晚上健身' }), reply('记好了')];
+    const { text } = await run('我习惯晚上健身');
+    expect(text).toBe('记好了');
+  });
+
+  it('记住习惯之后说删掉了：照样拦下', async () => {
+    script = [callTool('update_user_habit', { content: 'x' }), reply('健身删掉了'), reply('健身删掉了')];
+    const { text } = await run();
+    expect(text).toBe(honestFailureText('zh'));
+  });
+
+  it.each([
+    ['zh', '好的（系统记录：这一轮没有新建、修改或删除任何任务）', '好的'],
+    ['zh', '好的(系统记录: 这一轮实际新建 0 条)啦', '好的啦'],
+    ['en', 'Sure (System record: this turn did not create, update or delete any tasks)', 'Sure'],
+    ['en', 'Sure （System record：nothing）', 'Sure'],
+  ] as const)('系统记录在行中间也删掉（%s）：%s', async (language, content, expected) => {
+    script = [reply(content)];
+    const { text } = await run('好', language);
+    expect(text.trim()).toBe(expected);
+  });
+
+  it.each([
+    ['zh', '（系统记录：这一轮实际新建 2 条、修改 0 条、删除 0 条任务）'],
+    ['en', 'OK (System record: this turn actually created 0, updated 1 and deleted 0 tasks)'],
+  ] as const)('没改过任务却编系统记录说改了：按声称办好处理（%s）', async (language, content) => {
+    script = [reply(content), reply(content)];
+    const { text } = await run('记上', language);
+    expect(text).toBe(honestFailureText(language));
+  });
+
+  it.each([
+    ['zh', '我这次没回出内容，你可以去日历看一下，或者再说一遍。'],
+    ['en', "I didn't manage to reply this time. Check your calendar, or say it again."],
+  ] as const)('没有任何可见文字和卡片时发一句兜底（%s）', async (language, fallback) => {
+    script = [reply('（系统记录：这一轮没有新建、修改或删除任何任务）')];
+    const { texts } = await run('好', language);
+    expect(texts).toEqual([fallback]);
+  });
+
+  it('到达最大轮数且没有可见内容时也兜底', async () => {
+    script = Array.from({ length: 10 }, () => callTool('query_tasks', {}));
+    const { texts } = await run();
+    expect(texts).toEqual(['我这次没回出内容，你可以去日历看一下，或者再说一遍。']);
+  });
+
+  it('取消的任务不出卡，同名清单行也不删', async () => {
+    seed('7', '开会');
+    script = [callTool('update_task', { task_id: '7', status: 3 }, '取消了：\n· 开会 · 09:00'), reply('好了')];
+    const { cards, texts } = await run();
+    expect(cards).toEqual([]);
+    expect(texts).toEqual(['取消了：\n• 开会 · 09:00', '好了']);
   });
 });

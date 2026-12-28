@@ -41,6 +41,13 @@ describe('formatTaskCards', () => {
   });
 });
 
+describe('formatTaskCards：已取消', () => {
+  it('取消的不出卡，也不计入总数', () => {
+    expect(formatTaskCards([task({ status: 3 })], today, 'zh')).toBe('');
+    expect(formatTaskCards([task({ status: 3 }), task({ title: '读书' })], today, 'zh')).toBe('\n· 读书 · 今天');
+  });
+});
+
 describe('rewriteModelText', () => {
   it('没有待出卡任务时行首 · 换成 •（含缩进的）', () => {
     expect(rewriteModelText('明天：\n· 开会 · 15:00\n  · 健身', [])).toBe('明天：\n• 开会 · 15:00\n  • 健身');

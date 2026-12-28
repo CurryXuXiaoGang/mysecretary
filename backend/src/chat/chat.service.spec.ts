@@ -436,21 +436,21 @@ describe('ChatService 历史记录带实际改动、关联任务', () => {
     expect(history.map((m) => m.content)).toEqual([
       '记一下开会',
       '早上好',
-      '记好了\n（系统记录：这一轮实际新建 2 条、修改 1 条、删除 0 条任务）',
+      '记好了\n（系统记录：这一轮实际新建 2 条、修改 1 条、删除 0 条任务；撤销、插件里的操作不计在内）',
       '另一条',
       '陪娃也记上',
-      '记好了\n（系统记录：这一轮没有新建、修改或删除任何任务）',
+      '记好了\n（系统记录：这一轮没有新建、修改或删除任何任务；撤销、插件里的操作不计在内）',
       '删了周会',
-      '删掉了\n（系统记录：这一轮实际新建 0 条、修改 0 条、删除 1 条任务，后来已撤销）',
+      '删掉了\n（系统记录：这一轮实际新建 0 条、修改 0 条、删除 1 条任务，后来已撤销；撤销、插件里的操作不计在内）',
     ]);
     expect(JSON.stringify([saved, out])).not.toContain('系统记录');
   });
 
   it('英文', async () => {
     const { history } = await runWithLanguage('en', () => send());
-    expect(history[2].content).toBe('记好了\n(System record: this turn actually created 2, updated 1 and deleted 0 tasks)');
-    expect(history[5].content).toBe('记好了\n(System record: this turn did not create, update or delete any tasks)');
-    expect(history[7].content).toBe('删掉了\n(System record: this turn actually created 0, updated 0 and deleted 1 tasks, later undone)');
+    expect(history[2].content).toBe('记好了\n(System record: this turn actually created 2, updated 1 and deleted 0 tasks; undo and plugin operations are not counted)');
+    expect(history[5].content).toBe('记好了\n(System record: this turn did not create, update or delete any tasks; undo and plugin operations are not counted)');
+    expect(history[7].content).toBe('删掉了\n(System record: this turn actually created 0, updated 0 and deleted 1 tasks, later undone; undo and plugin operations are not counted)');
   });
 
   it('查询失败：记日志，用原历史，照常回复', async () => {

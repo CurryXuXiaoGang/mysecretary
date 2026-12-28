@@ -26,11 +26,12 @@ B. `llm.service.ts` 端到端回放（用现有 guard spec 的假模型写法）
 
 C. 卡片只来自工具结果（新文件 `backend/src/chat/task-cards.ts` 放纯函数）：
 - 本轮成功的 `create_task` / `update_task` / `decompose_task` 记下任务编号（`update_task` 结果改为 `{done:true,id}`，`decompose_task` 结果加 `ids`）。
-- 回合结束（正常结束和到达 MAX_ROUNDS 两条路径）时用新方法 `TasksService.getTasksByIds(userId, ids)` 取最终状态（删掉的自然不在），在 `done` 帧之前追加一个 text 帧：`\n` + 每条 `· 名称 · 时间`。取任务失败只记日志，不让聊天失败。
+- 回合结束（正常结束和到达 MAX_ROUNDS 两条路径）时用新方法 `TasksService.getTasksByIds(userId, ids)` 取最终状态（删掉的自然不在，取消的 status=3 过滤掉），在 `done` 帧之前追加一个 text 帧：`\n` + 每条 `· 名称 · 时间`。取任务失败只记日志，不让聊天失败。
 - 时间格式（按用户时区的今天）：日级今天 `HH:MM-HH:MM`，没时间写「今天」/`Today`；其他日期 `12月26日 09:00-12:00` / `Dec 26 09:00-12:00`，跨年加年份；非日级写起止日期。按日期、开始时间排序。标题里的 `·` 换成 `・`。超过 10 条只列 10 条，再加一行 `（共 N 条，这里列了 10 条）` / `(N in total, showing 10)`。
-- 模型文字（每一轮下发前）：本回合已经有要出卡的任务时，删掉模型写的 `·` 行；否则把行首 `·` 换成 `•`。删空了就不发 text 帧。
-- 另外删掉模型文字里以 `（系统记录：` 或 `(System record:` 开头的行。
-- 守卫判断用的是模型原文（改写之前）。
+- 模型文字（每一轮下发前）：只删和要出卡任务同名的 `·` 行，其他行首 `·` 换成 `•`。删空了就不发 text 帧。
+- 模型文字里任意位置的系统记录（全角或半角括号、中英文）在守卫判断之前删掉；其中写了非零条数而本轮没有改动成功的，按声称办好处理。
+- 守卫判断用的是删掉系统记录之后、改写清单行之前的文字。
+- 回合结束时没有可见文字也没有卡片的，发一句中英文兜底。
 - `update_task` 找不到任务（`updateTask` 返回 null）返回 `{error}`；`deleteTask` 改为返回 boolean，false 时 `delete_task` 返回 `{error}`。失败的不算成功、不出卡。
 - 测试覆盖：没调工具不出 `·` 行；查询后的 `·` 清单变 `•`；新增+改成已完成只出一张卡；拆解出卡且超 10 条截断；建了又删不出卡；改不存在的任务返回错误。任务服务的方法要有打真库的测试。
 
@@ -43,6 +44,6 @@ C. 卡片只来自工具结果（新文件 `backend/src/chat/task-cards.ts` 放�
   - 规则 10 末尾「查不到对应的任务……」改为：说得出做的是什么事、系统里没有时，直接用 create_task（status=2）补记，时间是估的要在回复里说明；说不清是什么事时不建。先查整周避免重复建。
   - 规则 6：说明只有今天起 30 天内的任务进手机日历，更早的不会，用户问到时调用 sync_calendar。
   - 联网第 17 条按新格式改措辞。
-- 历史记录：新方法 `TasksService.summarizeChanges(userId, sourceMessageIds)` 从 `task_undo_batches`（按 `user_id`、`source_message_id`）和 `task_undo_operations` 统计每条用户消息新建、修改（不含本批新建的）、删除的任务数，以及这一批是否已撤销。`ChatService` 给历史里每条用户消息之后的第一条非主动问候的助手消息末尾拼 `\n（系统记录：这一轮实际新建 N 条、修改 M 条、删除 K 条任务）`，全为 0 时 `（系统记录：这一轮没有新建、修改或删除任何任务）`，已撤销时括号内加「，后来已撤销」；英文 `(System record: ...)`。只拼给模型，不入库不下发。查询失败只记日志，用原历史。打真库测试 summarizeChanges。
+- 历史记录：新方法 `TasksService.summarizeChanges(userId, sourceMessageIds)` 从 `task_undo_batches`（按 `user_id`、`source_message_id`）和 `task_undo_operations` 统计每条用户消息新建、修改（不含本批新建的）、删除的任务数，以及这一批是否已撤销。`ChatService` 给历史里每条用户消息之后的第一条非主动问候的助手消息末尾拼 `\n（系统记录：这一轮实际新建 N 条、修改 M 条、删除 K 条任务）`，全为 0 时 `（系统记录：这一轮没有新建、修改或删除任何任务）`，已撤销时括号内加「，后来已撤销」；两种写法末尾都加「；撤销、插件里的操作不计在内」（撤销本身不写批次）；英文 `(System record: ...)`。只拼给模型，不入库不下发。查询失败只记日志，用原历史。打真库测试 summarizeChanges。
 - `relatedTaskIds`：`chat.service.ts` 只对 `create_task`/`update_task`/`decompose_task` 的 tool_result 取 `id` 和 `ids`，去重。
 - 更新 `docs/agent-architecture.md` 里工具和回复格式的描述。

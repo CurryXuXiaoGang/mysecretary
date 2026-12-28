@@ -22,8 +22,19 @@ const ZH_RESET_CLAIMS: RegExp[] = [
 ];
 // 补记类说法：「补上了」「补好了」；「还没补上了」这类否定不算
 const ZH_BACKFILLED = /(?<!没|未|没有)补(?:上|好|录好|记好)了/;
+// 「删掉了」「挪到19点了」：同一小句里前面有「没、未、能、可以」的是否定或教用法
+const ZH_NEGATION = '没|未|能|可以';
+// 查询之后再排除说现状的词：「之前就删掉了」「上次挪到周四了」
+const ZH_STATUS = `${ZH_NEGATION}|已经|之前|上次|早就`;
+const zhDeletedOrMoved = (excluded: string): RegExp[] => {
+  const before = `(?<!(?:${excluded})[^，。！？；,\\n]{0,8})`;
+  return [new RegExp(`${before}删掉了(?!的)`), new RegExp(`${before}(?:挪|移)(?:到|至)[^，。！？；,\\n]{1,12}了(?!的)`)];
+};
 const ZH_CLAIMS_OTHER: RegExp[] = [
   ZH_BACKFILLED,
+  ...zhDeletedOrMoved(ZH_NEGATION),
+  // 「12次排好了」：带数量的是在说刚排的；单说「排好了」在查询回合里可能是现状
+  /\d+\s*(?:次|条|个|节|天)[^，。！？；\n]{0,4}排好了/,
   // 必须带「已」或「都」，问句和「目标完成」不算；「已标完成的」是在指那些任务
   /(?<!没|未|没有)(?:已经?|都)标(?:记)?(?:成|为)?(?:了)?(?:已)?完成(?!的)/,
   /排好了|安排好了|排妥/,
@@ -38,7 +49,7 @@ const ZH_CLAIMS_OTHER: RegExp[] = [
 // 普通回合：「已经+动词」不要求有「帮你/为你/给你」（宽泛匹配）
 const ZH_DID_ANYONE = /已经?(?:为你|帮你|给你)?(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/;
 // 联网搜索成功的回合：问答回复里常有「官方已经安排在 12 月 25 日开票」，没有「帮你/为你/给你」的「已(经)＋动词」不算声称办好
-const ZH_DID_BY_ME = /已经?(?:为你|帮你|给你)(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|修改|改了|调整|挪了|标记)/;
+const ZH_DID_BY_ME = /已经?(?:为你|帮你|给你)(?:排|安排|创建|建立|写入|写进|添加|加入|记下|记了|删除|删了|删掉|修改|改了|调整|挪了|挪到|标记)/;
 const ZH_CLAIMS: RegExp[] = [...ZH_CLAIMS_OTHER, ...ZH_SAVED_ANY, ZH_DID_ANYONE];
 const ZH_CLAIMS_AFTER_SEARCH: RegExp[] = [...ZH_CLAIMS_OTHER, ZH_DID_BY_ME];
 
@@ -65,6 +76,9 @@ const EN_TERSE: RegExp[] = [
   // 后面直接接别的词的不算（"Scheduled for 3pm"、"Cancelled tasks are hidden"）
   new RegExp(`^\\s*(?:(?:got it|ok(?:ay)?|sure|alright|all right|yep|yes)[,!.:]?\\s+)?(?:${EN_DONE_WORD})(?=\\s*(?:[!.,:;—–]|-\\s|$)|\\s+[✓✔☑✅])`, 'im'),
   /[✓✔☑✅]/,
+  // 句首的「Deleted <名称>」；"Deleted tasks can be restored" 这类说明不算
+  /^\s*(?:(?:got it|ok(?:ay)?|sure|done)[,!.:]?\s+)?deleted\s+(?!(?:tasks?|items?|events?|ones?|by)\b)\S/im,
+  /^\s*\d+\s+[a-z]+(?:\s+in\s+[a-z]+)?\s+(?:are|is)\s+set\b/im,
   /^\s*(?:deleted|removed|cleared|cancel(?:l)?ed|reverted)\s+(?:the|your|that|it|all|those|this)\b/im,
   // 「Saved to Feishu.」「Saved it to your notes」：说已经存进插件
   /^\s*(?:(?:got it|ok(?:ay)?|sure|done)[,!.:]?\s+)?saved\s+(?:it\s+|this\s+|that\s+)?(?:to|in|into)\b/im,
@@ -106,6 +120,14 @@ export function claimsUndoChange(text: string, language: Language = 'zh'): boole
   return language === 'en' ? EN_UNDO.test(text) : ZH_UNDO.test(text.replace(ZH_PLUGIN_CANNOT_UNDO, ''));
 }
 
+// 问句不算声称办好（「要都标完成吗？」「要不要都标完成」），判断前按小句去掉
+function withoutQuestions(text: string): string {
+  return text
+    .split(/(?<=[。！!？?；;，,\n]|\.\s)/)
+    .filter((clause) => !/[？?]\s*$|吗[。！!，,；;\s]*$|要不要/.test(clause))
+    .join('');
+}
+
 export function claimsOtherChange(text: string, language: Language = 'zh', afterSearch = false): boolean {
   let patterns: RegExp[];
   if (language === 'en') {
@@ -113,7 +135,8 @@ export function claimsOtherChange(text: string, language: Language = 'zh', after
   } else {
     patterns = afterSearch ? ZH_CLAIMS_AFTER_SEARCH : ZH_CLAIMS;
   }
-  return patterns.some((p) => p.test(text));
+  const said = withoutQuestions(text);
+  return patterns.some((p) => p.test(said));
 }
 
 // 这一轮只调用过查询之类的只读工具、没有成功调用任何修改任务的工具时，回复里还说办好了，同样不可信：
@@ -123,6 +146,9 @@ export function claimsOtherChange(text: string, language: Language = 'zh', after
 const ZH_AFTER_LOOKUP: RegExp[] = [
   ZH_DID_BY_ME,
   ZH_BACKFILLED,
+  ...zhDeletedOrMoved(ZH_STATUS),
+  /记完了/,
+  /\d+\s*(?:次|条|个|节|天)[^，。！？；\n]{0,4}排好了/,
   // 只认句首、没有主语的「已标完成」；查询后说「会议已标完成」「晨跑 09:00，已标完成」「状态：已标记为完成」是在说现状
   /(?:^|[。；\n])\s*(?:都)?已经?标(?:记)?(?:成|为)?(?:已)?完成(?!的)/,
   ...ZH_RESET_CLAIMS,
@@ -135,12 +161,24 @@ export function claimsChangeAfterLookup(text: string, language: Language = 'zh',
   let patterns: RegExp[];
   if (language === 'en') patterns = afterSearch ? EN_FIRST_PERSON : [...EN_FIRST_PERSON, ...EN_TERSE];
   else patterns = ZH_AFTER_LOOKUP;
-  return patterns.some((p) => p.test(text));
+  const said = withoutQuestions(text);
+  return patterns.some((p) => p.test(said));
 }
 
 export function claimsTaskChange(text: string, language: Language = 'zh', afterSearch = false): boolean {
   return claimsOtherChange(text, language, afterSearch) || claimsUndoChange(text, language);
 }
+
+// 记住习惯之后回「记好了」「Noted」说的是习惯，不是任务
+export function withoutHabitAck(text: string): string {
+  return text.replace(/记(?:好|下|住)了/g, '').replace(/\b(?:saved|noted)\b/gi, '');
+}
+
+const EMPTY_REPLY_TEXTS: Record<Language, string> = {
+  zh: '我这次没回出内容，你可以去日历看一下，或者再说一遍。',
+  en: "I didn't manage to reply this time. Check your calendar, or say it again.",
+};
+export const emptyReplyText = (language: Language): string => EMPTY_REPLY_TEXTS[language];
 
 const CORRECTION_PROMPTS: Record<Language, string> = {
   zh:
