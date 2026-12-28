@@ -365,11 +365,15 @@ describe('主页和聊天', () => {
     it('发出一句展开以后，光标还在输入框里，可以接着打；收起也一样', async () => {
       await openDay('24');
       const box = screen.getByRole('textbox');
+      // 和真浏览器一样：按下按钮时没拦住，光标就被它抢走，手机键盘也收起来
+      const press = async (el: HTMLElement) => { if (fireEvent.mouseDown(el)) el.focus(); await click(el); };
       box.focus();
-      await say('你好');
+      fireEvent.change(box, { target: { value: '你好' } });
+      await press(screen.getByRole('button', { name: '发送' }));
       expect(msgs()).toBeTruthy();
       expect(document.activeElement).toBe(box);
-      await click(toggle('收起对话')!);
+      await press(toggle('收起对话')!);
+      expect(msgs()).toBeNull();
       expect(document.activeElement).toBe(box);
     });
 
@@ -397,14 +401,14 @@ describe('主页和聊天', () => {
       expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true);
     });
 
-    it('收着时取到的每日卡片不算看过：切到「聊天」才出来', async () => {
+    it.each(['聊天', '展开对话'])('收着时取到的每日卡片不算看过：点「%s」才出来', async (name) => {
       let release!: () => void;
       const cards = new Promise<Response>((r) => { release = () => r(json([{ pluginId: 'news', pluginName: '每日AI新闻', card: { blocks: [{ type: 'text', text: '今天的新闻' }] } }])); });
       override = (url) => (url.endsWith('/daily-cards') ? cards : url.startsWith('/api/chat') ? json(history) : undefined);
       await openDay('24');
       await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
       expect(Object.keys(localStorage).filter((k) => k.startsWith('dailyCards:'))).toEqual([]);
-      await click(screen.getByRole('button', { name: '聊天' }));
+      await click(screen.getByRole('button', { name }));
       expect(msgs()!.textContent).toContain('今天的新闻');
     });
   });

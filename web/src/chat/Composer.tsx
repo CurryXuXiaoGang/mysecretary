@@ -1,10 +1,14 @@
-import { useState } from 'react';
+import { MouseEvent, useState } from 'react';
 import { t } from '../i18n';
 import { shouldSend } from '../shouldSend';
 import { Context } from '../types';
 import { useChat } from './store';
 
 export type Draft = [string, (value: string) => void];
+
+// 按下按钮时不让它抢走光标：手机键盘不收起来，发完接着打
+// oxlint-disable-next-line react/only-export-components
+export const keepFocus = (e: MouseEvent) => e.preventDefault();
 
 // 只有触屏的设备，键盘按不出 Shift 加回车：回车就是换行，点「发送」才发
 const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
@@ -35,7 +39,7 @@ export function Composer({ context, hint, draft: [draft, setDraft] }: { context?
               submit();
             }} />
         </div>
-        <button className="primary" disabled={streaming || noCredits} onClick={submit}>{t('send')}</button>
+        <button className="primary" disabled={streaming || noCredits} onMouseDown={keepFocus} onClick={submit}>{t('send')}</button>
       </div>
     </>
   );
