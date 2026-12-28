@@ -74,6 +74,17 @@ export function Chat({ context, hint, draft, user, home, taps = 0 }: Props) {
     stick.current = false;
     el.scrollTop = row.offsetTop + at.offset;
   }, [chat.messages, placeRef]);
+  // 离开主页时记下最上面露出来的是哪条；停在最新处的不记。
+  // 要到离开时才记：刚发的那句存进服务端以后换了编号，滚动时记下的就对不上了
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!home || !el) return;
+    return () => {
+      const latest = stick.current && !passed.current; // 翻过了每日卡片的开头、一直到最底下的，也要记
+      const top = latest ? undefined : bubbles(el).find((m) => m.offsetTop + m.offsetHeight > el.scrollTop);
+      placeRef.current = top ? { id: top.dataset.id!, offset: el.scrollTop - top.offsetTop } : null;
+    };
+  }, [home, placeRef]);
   // 消息撑不满窗口就没有滚动条，更早的翻不出来：接着取，直到能滚动或者取完。取不到就停下，原因已经写出来
   const { hasMore, loading, loadOlder, error } = chat;
   const fill = useCallback(() => {
@@ -151,10 +162,6 @@ export function Chat({ context, hint, draft, user, home, taps = 0 }: Props) {
           passed.current = end && beyond >= 2;
         }
         const first = el.querySelector<HTMLElement>('.msg');
-        if (home) { // 记下最上面露出来的是哪条
-          const top = stick.current || passed.current ? undefined : bubbles(el).find((m) => m.offsetTop + m.offsetHeight > el.scrollTop);
-          placeRef.current = top ? { id: top.dataset.id!, offset: el.scrollTop - top.offsetTop } : null;
-        }
         if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
         anchor.current = { el: first, top: first.offsetTop };
         // 什么都没补进来时清掉记录，免得下次错用

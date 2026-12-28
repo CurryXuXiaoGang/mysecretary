@@ -263,6 +263,7 @@ describe('聊天界面', () => {
       return tall(rows(this)) + (tail?.textContent?.length ?? 0);
     });
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => view);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return tall([this]); });
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
       const all = rows(this.parentElement!);
       return tall(all.slice(0, all.indexOf(this)));
@@ -307,9 +308,10 @@ describe('聊天界面', () => {
     const back = async (rerender: (ui: ReactNode) => void) => { await act(async () => rerender(page())); };
 
     it('Scenario 从卡片点进插件再返回：停在原来那条，露出来多少也一样；这期间来了新消息也不动', async () => {
-      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1, i === 7 ? { pluginCards: [news] } : {}));
       const { rerender } = await show();
       await scrollTo(box(), 730);
+      expect(link('打开插件').closest('.msg')).toHaveProperty('offsetTop', 700); // 点的就是最上面露出来的这条
       await leave(rerender);
       history = [...history, msg(21)];
       await back(rerender);
@@ -337,6 +339,32 @@ describe('聊天界面', () => {
       await back(rerender);
       await act(async () => push({ type: 'text', content: '的，这就安排' }));
       expect(box().scrollTop).toBe(330);
+    });
+
+    it('翻回刚问的那句、从头读回答，等它回完没再滚动就离开：返回还在那句', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      type('你好');
+      await act(async () => { fireEvent.click(button()); });
+      await act(async () => push({ type: 'text', content: '很长的回答' }));
+      await scrollTo(box(), 2000);
+      const createdAt = new Date().toISOString(); // 存进服务端以后，这句换了编号
+      history = [...history, msg(21, { role: 1, content: '你好', createdAt }), msg(22, { content: '很长的回答', createdAt })];
+      await act(async () => { push({ type: 'done' }); end(); });
+      await leave(rerender);
+      await back(rerender);
+      expect(box().scrollTop).toBe(2000);
+    });
+
+    it('中间去任务详情，在那边的聊天里翻过：那边从最新处开始，主页还停在原来那条', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      await scrollTo(box(), 730);
+      await act(async () => rerender(<MemoryRouter><ChatProvider><Chat hint="说点什么" /></ChatProvider></MemoryRouter>));
+      expect(box().scrollTop).toBe(2000);
+      await scrollTo(box(), 130);
+      await back(rerender);
+      expect(box().scrollTop).toBe(730);
     });
 
     it('上面又加载过更早的，回来还是那条，不是那个高度', async () => {
@@ -544,6 +572,16 @@ describe('聊天界面', () => {
       rerender(page());
       await screen.findByText('晚到的回答');
       expect([at('你好'), at('晚到的回答'), at('每日卡片')]).toEqual([-100, 0, 100]);
+    });
+    it('翻到最后一张卡片底下点「打开插件」，再返回：还在最底下，不跳回第一张的开头', async () => {
+      await start([news, news]);
+      await arrive();
+      await scrollTo(box(), box().scrollHeight - 500);
+      const place = box().scrollTop;
+      expect(at('m10')).toBeLessThan(-500); // 第一张的开头早就翻过去了
+      await act(async () => rerender(page(false)));
+      await act(async () => rerender(page()));
+      expect(box().scrollTop).toBe(place);
     });
     it('用户往上翻着看旧消息：不动', async () => {
       await start();
