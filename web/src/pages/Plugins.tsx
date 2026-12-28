@@ -13,6 +13,7 @@ import { PageHeader } from './PageHeader';
 
 export function Plugins() {
   const { data, error, reload } = useLoad<PluginSummary[]>('/plugins');
+  const canCreate = useLoad<{ canCreate: boolean }>('/plugins/builder').data?.canCreate === true; // 没取到就当不能，不提示
   const [connect] = useConnectResult();
   // from：从哪个入口进来的，返回去那里。不用上一页：上一页可能是详情，也可能是第三方的授权页
   const { state } = useLocation();
@@ -44,6 +45,7 @@ export function Plugins() {
         </span>
       </>
     );
+    if (p.needsFix && canCreate) return <li key={p.id}><Link className="open" to={`${detail}/edit`} state={state}>{body}{chevron}</Link></li>;
     if (p.needsFix) {
       // 内容读不出来，它的详情和页面都打不开
       return (
@@ -71,7 +73,9 @@ export function Plugins() {
 
   return (
     <div className="page">
-      <PageHeader title={t('pluginsTitle')} onBack={() => navigate(state?.from ?? '/')} />
+      <PageHeader title={t('pluginsTitle')} onBack={() => navigate(state?.from ?? '/')}>
+        {canCreate && <Link to="/plugins/new" state={state}>{t('pluginBuilderNew')}</Link>}
+      </PageHeader>
       <div className="plugins">
         {/* 这里不知道是哪家服务，说不出更具体的原因 */}
         {connect !== null && <p className="error" role="alert">{t(connect === 'linkExpired' ? 'connectExpired' : 'errorGeneric')}</p>}

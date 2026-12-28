@@ -240,3 +240,76 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     expect(text()).toContain('你想让它帮你做什么？');
   });
 });
+
+describe('从哪里进', () => {
+  it('Scenario 在电脑上建一个体重插件：列表的「新建插件」，选用途、点例子、一路点到保存，打开它的详情页', async () => {
+    await open('/plugins');
+    await click(screen.getByRole('link', { name: '新建插件' }));
+    expect(path()).toBe('/plugins/new');
+    await click(button(/^记东西，回头看/));
+    await click(choice('体重'));
+    for (let i = 0; i < 4; i++) await next();
+    expect(title()).toBe('建好以后是这样');
+    await click(button('保存'));
+    expect(sent('POST', '/api/plugins/mine')).toEqual([{ language: 'zh', name: '体重记录', icon: { glyph: '重', color: '#2563EB' }, intro: '体重，说一句就记下',
+      record: { fields: [{ label: '体重', type: 'number', unit: '公斤', agg: 'latest' }] },
+      abilities: [{ action: 'add_record', example: '今天早上 62.5 公斤' }, { action: 'show_recent', example: '最近体重怎么样' }], page: { show: 'records' } }]);
+    expect(path()).toBe('/plugins/u-new');
+    await browserBack();
+    expect(path()).toBe('/plugins'); // 不会回到填好的表单，再点一次又建一个
+  });
+  it('从设置页进的插件列表：新建完、看完详情，一路返回还回设置页', async () => {
+    await open('/settings');
+    await click(screen.getByRole('link', { name: /插件/ }));
+    await click(screen.getByRole('link', { name: '新建插件' }));
+    await click(button(/^先存着/));
+    await next();
+    await click(button('保存'));
+    expect(path()).toBe('/plugins/u-new');
+    await click(button('返回'));
+    await click(button('返回'));
+    expect(path()).toBe('/settings');
+  });
+  it('Scenario 只改名字：详情页的「编辑」，记过的和提醒都不变，存好回到详情页', async () => {
+    await open('/plugins', '/plugins/u-1');
+    await click(screen.getByRole('link', { name: '编辑' }));
+    expect(path()).toBe('/plugins/u-1/edit');
+    expect([title(), field('名字').value]).toEqual(['记东西，回头看', '体重记录']);
+    expect(screen.queryByRole('radio', { name: '喝水' })).toBeNull(); // 编辑时没有现成的例子
+    await type(field('名字'), '称重');
+    for (let i = 0; i < 4; i++) await next();
+    await click(button('保存'));
+    const { version, ...rest } = weight;
+    expect([version, sent('PUT', '/api/plugins/mine/u-1')]).toEqual([1, [{ ...rest, name: '称重' }]]);
+    expect(path()).toBe('/plugins/u-1');
+    await browserBack();
+    expect(path()).toBe('/plugins');
+  });
+  it('Scenario 不能新建的用户：看不到两个入口，直接打开也说明还不能', async () => {
+    server.canCreate = false;
+    await open('/plugins');
+    expect(screen.queryByRole('link', { name: '新建插件' })).toBeNull();
+    cleanup();
+    await open('/plugins/u-1');
+    expect(screen.queryByRole('link', { name: '编辑' })).toBeNull();
+    for (const at of ['/plugins/new', '/plugins/u-1/edit']) {
+      cleanup();
+      await open(at);
+      expect(text()).toContain('你还不能新建插件');
+    }
+  });
+  it('读不出来的插件：列表里点它进编辑，当场说哪里不对，改好能存上，回到列表', async () => {
+    server.shelf = [plugin('u-1', { needsFix: true })];
+    server.stored = { 'u-1': { package: { ...weight, name: '一二三四五六七八九十一二三' }, needsFix: true, hasRecords: true } };
+    await open('/plugins');
+    await click(screen.getByRole('link', { name: /体重记录/ }));
+    expect(path()).toBe('/plugins/u-1/edit');
+    expect(text()).toContain('最多 12 个字');
+    expect(button('下一步').disabled).toBe(true);
+    await type(field('名字'), '体重');
+    for (let i = 0; i < 4; i++) await next();
+    await click(button('保存'));
+    expect(sent('PUT', '/api/plugins/mine/u-1')).toHaveLength(1);
+    expect(path()).toBe('/plugins');
+  });
+});
