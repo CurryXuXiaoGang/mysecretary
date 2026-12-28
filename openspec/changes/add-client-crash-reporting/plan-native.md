@@ -25,7 +25,7 @@
 后端改写（stack 行仍是 `    at <fn> (<路径>:<line>:<col>)`）：
 - 应用代码：`java:com.curryxu.*` 写成类全名；`so:libapp.so`、`so:libflutter.so`、`macho:Runner`、`macho:App`、`macho:Flutter` 写成二进制名。
 - 其余写成 `node_modules/java/<类>`、`node_modules/so/<库>`、`node_modules/macho/<二进制>`，让分诊跳过。
-- 有 id 的二进制在 message 追加一行 `二进制 <名>=<id>`，每个二进制一次，最多 8 个。id 按每段不超过 12 个字符用 `-` 分组，否则会被分诊的脱敏规则当成密钥抹掉（测试里要用 `redactRecord` 验证保留）。
+- 有 id 的二进制在 message 追加一行 `二进制 <名> <id>`，每个二进制一次，最多 8 个。id 转小写、去掉原有 `-` 后按 10 位用 `-` 分段（否则被分诊脱敏抹掉）；查符号时去掉 `-` 再比。
 
 ## Task 1: 后端接受原生帧
 Files: `backend/src/client-errors/report.ts`、`stack.ts`、`client-errors.service.ts` 及测试。
@@ -56,4 +56,4 @@ Dart：
 Files: `deploy/symbolicate.sh`、`deploy/save-ios-symbols.sh`、`deploy/ci/android-release.sh`、`.github/workflows/release-android.yml`、`deploy/tests/` 下对应测试、`deploy/README.md`、`frontend/SETUP.md`。
 - 发版流水线把未剥离的 `libapp.so`、`libflutter.so`（arm64 及其他打进包的架构，实现时在本机构建里找到实际路径）打成 `symbols.zip` 作为同一个 release 的第二个资产；`mysecretary.apk` 资产名和 Latest 行为不变；找不到符号文件时让发版失败。
 - `save-ios-symbols.sh`：本机 Release 构建后把 dSYM 按 UUID 存到 `~/.mysecretary-symbols/ios/`。
-- `symbolicate.sh <Issue 正文文件> <符号目录>`：按「二进制 名=id」行找符号，iOS 用 `atos`，Android 用 NDK 的 `llvm-symbolizer`；找不到的帧原样输出。用本机构建的真实产物核对至少一个地址。
+- `symbolicate.sh <Issue 正文文件> <符号目录>`：按「二进制 名 id」行（id 去掉 `-`）找符号，iOS 用 `atos`，Android 用 NDK 的 `llvm-symbolizer`；找不到的帧原样输出。用本机构建的真实产物核对至少一个地址。
