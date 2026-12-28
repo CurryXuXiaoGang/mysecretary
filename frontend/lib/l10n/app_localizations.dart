@@ -386,6 +386,42 @@ abstract class AppLocalizations {
   /// **'登录失败，请重试'**
   String get loginFailed;
 
+  /// No description provided for @loginMfaCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'两步验证码'**
+  String get loginMfaCode;
+
+  /// No description provided for @loginMfaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入验证器里的 6 位验证码'**
+  String get loginMfaHint;
+
+  /// No description provided for @loginRetryInSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'（约 {seconds} 秒后可重试）'**
+  String loginRetryInSeconds(int seconds);
+
+  /// No description provided for @loginRetryInMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'（约 {minutes} 分钟后可重试）'**
+  String loginRetryInMinutes(int minutes);
+
+  /// No description provided for @loginRetryInHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'（约 {hours} 小时后可重试）'**
+  String loginRetryInHours(int hours);
+
+  /// No description provided for @loginRetryInHoursMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'（约 {hours} 小时 {minutes} 分钟后可重试）'**
+  String loginRetryInHoursMinutes(int hours, int minutes);
+
   /// No description provided for @loginGoRegister.
   ///
   /// In zh, this message translates to:
