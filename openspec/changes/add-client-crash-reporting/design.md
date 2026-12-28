@@ -35,12 +35,18 @@
 
 ### D3 一个免登录接口，不分两套
 
-内容里本来就没有用户数据，登录换不来什么，还会让登录页、启动阶段、令牌过期时的错误报不上来。不记用户编号。
+内容里本来就没有用户数据，登录换不来什么，还会让登录页、启动阶段、令牌过期时的错误报不上来。不记用户编号。客户端也不带身份：网页 `fetch` 设 `credentials: 'omit'`（同站请求默认带登录 Cookie），App 用独立的 `Dio`，不挂令牌拦截器。
 放弃：登录和未登录两个接口。
 
 ### D4 后端重新拼出记录，不转发客户端的文本
 
-DTO 只收 `platform`、`type`、`frames[]`、`page`、`appVersion`、`occurredAt`，每项按字符集和长度校验（函数名和路径不许空格，帧最多 30 个；路径只认 `package:`、`dart:`、本站 `/assets/*.js`，原生帧只认由字母数字和 `._+-` 组成的二进制名或 Java 类名；二进制 UUID、build id 只认十六进制和连字符）。这样匿名请求没法把一段话塞进公开 Issue。
+本接口只收 `platform`、`type`、`frames[]`、`page`、`appVersion`、`occurredAt`，每项按字符集和长度校验（函数名和路径不许空格，帧最多 30 个；路径只认 `package:`、`dart:`、本站 `/assets/*.js`，原生帧只认由字母数字和 `._+-` 组成的二进制名或 Java 类名；二进制 UUID、build id 只认十六进制和连字符）。这样匿名请求没法把一段话塞进公开 Issue。第一个 PR 只接受 `package:`、`dart:`、`/assets/*.js` 三种路径，原生帧和二进制标识的校验随原生层在第二个 PR 加。
+
+实现上：
+- 用 zod 校验（`client-errors/report.ts`），不走全局 `ValidationPipe`：后者会逐层递归多余字段，匿名请求用深嵌套能让它爆栈。
+- 本接口请求体上限 16KB。
+- 请求体解析失败（4xx）换成 `HttpException`，不记 ERROR：解析在登录守卫之前，错误消息里会带请求原文。这一处在 `app.setup.ts`，对所有接口生效。
+- 页面里漏换的纯数字段，后端再换成 `:id`。
 
 记录写法：`logger.error(消息, 堆栈, 'ClientCrash')`
 - 消息首行 `客户端崩溃 <平台> <类型>`（参与指纹），次行 `版本 / 页面 / 发生时间`（不参与指纹）。
@@ -77,11 +83,14 @@ App 的 Dart 堆栈不用处理：没开混淆的发布版应当自带函数名�
 ### D7 限流和去噪
 
 限额见规格，计数放内存（单任务服务，不依赖 Redis）。每天 5 种的上限是给分诊的 10 个名额留一半给后端错误。
-客户端过滤网络类异常（`DioException`、`SocketException`、超时、网页的 `ApiError` 和 `AbortError`）、框架标了 `silent` 的错误、堆栈里没有本站脚本的网页错误。
+客户端过滤网络类异常和接口错误响应（`DioException`、`SocketException`、超时、App 的 `RecipeInvalidException`、网页的 `ApiError` 和 `AbortError`）、框架标了 `silent` 的错误、堆栈里没有本站脚本的网页错误。
 
 ### D8 离线
 
-先写本机（App 用 `shared_preferences`，网页用 `localStorage`）再发；启动时补发。App 的发送用独立的网络客户端，不经过带令牌刷新的那个，避免在出错路径上再触发登录逻辑。网页用 `fetch` 的 `keepalive`。
+先写本机（App 用 `shared_preferences`，网页用 `localStorage`）再发；启动时补发。App 的发送用独立的网络客户端，不经过带令牌刷新的那个，避免在出错路径上再触发登录逻辑。网页用 `fetch` 的 `keepalive`，并设 `credentials: 'omit'`。
+- 同一次运行里的去重键是类型加第一个应用帧的文件、行和列（压缩后的网页代码很多处在同一行）。
+- App 的页面模板取 `router.routerDelegate.state.fullPath`：`currentConfiguration.fullPath` 不含 `push` 打开的页面。
+- App 装钩子时先读一次版本号，出错时「先存」不用再等平台调用；补发轮到某条时先确认它还在队列里，避免重复发。
 
 ## 图
 

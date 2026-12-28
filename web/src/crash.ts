@@ -86,7 +86,8 @@ async function send(report: Report): Promise<void> {
   const body = JSON.stringify(report);
   try {
     const res = await fetch('/api/client-errors', {
-      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body,
+      // 同站请求默认带登录 Cookie；上报不许带账号信息
+      method: 'POST', keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'application/json' }, body,
     });
     // 收下了或明确拒绝才删；其余留到下次启动
     if (res.status === 204 || res.status === 400) writeQueue(readQueue().filter((r) => JSON.stringify(r) !== body));

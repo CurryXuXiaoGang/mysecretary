@@ -44,10 +44,12 @@
 | `appVersion` | `^\d{1,4}\.\d{1,4}\.\d{1,4}(\+\d{1,10})?$` |
 | `occurredAt` | ISO 8601 |
 
-多出来的字段丢弃（全局 ValidationPipe 已是 whitelist；嵌套的 `frames` 要 `@ValidateNested` 加 `@Type`）。
+多出来的字段丢弃。本接口不走全局 ValidationPipe，用 zod 校验（`backend/src/client-errors/report.ts`），嵌套超过 5 层直接 400；请求体上限 16KB。
 
 客户端规则（网页和 App 一样）：
 - 函数名里的空格换成 `_`（`<anonymous closure>` → `<anonymous_closure>`），去掉不在上表字符集里的字符；类型名去掉泛型参数里的空格等，清洗后为空用 `Error`。
+- 函数名除 `<anonymous closure>` 和开头的 `new ` 外还带空格的（拼进来的文字），整个 `fn` 省略，帧保留（App）。
+- 网页上报请求不带凭证（`credentials: 'omit'`）；App 用独立的 `Dio`，不带令牌和 Cookie。
 - 本机队列最多 10 条、超过 7 天丢弃；204 和 400 删除，网络失败、429、5xx 保留，下次启动补发。
 - 同一次运行里同一处错误只发一次；键是 `类型 + 第一个应用帧的文件、行和列`。
 - 上报过程里的任何异常都吞掉，不再产生上报，不给用户任何提示。

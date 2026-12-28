@@ -8,6 +8,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' show ClientException;
 import 'package:mysecretary/config/app_config.dart';
+import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/crash/crash_reporter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -116,6 +117,7 @@ void main() {
       WebSocketChannelException('x'),
       ClientException('x'),
       NetworkImageLoadException(statusCode: 404, uri: Uri.parse('https://x.test/a.png')),
+      const RecipeInvalidException([]), // 接口错误响应
     ]) {
       await r.capture(error, _stack());
       await r.captureFlutter(FlutterErrorDetails(exception: error, stack: _stack()));
@@ -210,6 +212,31 @@ void main() {
     expect(sent, hasLength(1));
   });
 
+  test('补发轮到某条时它已经发掉了，不再发一遍', () async {
+    status = null;
+    await reporter().capture(StateError('x'), _stack(1)); // 上次留下的
+    final replies = <Completer<int>>[];
+    sent.clear();
+    final r = reporter(send: (body) {
+      sent.add(body);
+      replies.add(Completer<int>());
+      return replies.last.future;
+    });
+    final capture = r.capture(StateError('x'), _stack(2));
+    await pumpEventQueue();
+    final flush = r.flush(); // 读到两条，先发旧的
+    await pumpEventQueue();
+    replies[0].complete(204); // 新的那条先发完、已删除
+    await capture;
+    replies[1].complete(204);
+    await pumpEventQueue();
+    for (final reply in replies.skip(2)) {
+      reply.complete(204);
+    }
+    await flush;
+    expect(sent, hasLength(2));
+  });
+
   test('版本号读不到或格式不对时用 0.0.0', () async {
     await reporter(readVersion: () async => throw StateError('no plugin')).capture(StateError('x'), _stack(1));
     await reporter(readVersion: () async => 'dev').capture(StateError('x'), _stack(2));
@@ -232,7 +259,9 @@ void main() {
     expect(adapter.body, '{"a":1}');
     expect(adapter.request!.uri.toString(), '${AppConfig.apiBaseUrl}/client-errors');
     expect(adapter.request!.contentType, 'application/json');
-    expect(adapter.request!.headers.keys.map((k) => k.toLowerCase()), isNot(contains('authorization')));
+    final headers = adapter.request!.headers.keys.map((k) => k.toLowerCase());
+    expect(headers, isNot(contains('authorization')));
+    expect(headers, isNot(contains('cookie')));
     expect(adapter.request!.connectTimeout, const Duration(seconds: 10));
     expect(adapter.request!.receiveTimeout, const Duration(seconds: 10));
     expect(adapter.request!.sendTimeout, const Duration(seconds: 10));
@@ -268,6 +297,22 @@ void main() {
       expect(handled, isFalse);
       expect(printed, hasLength(1));
       expect(sent.map((s) => decode(s)['type']), ['StateError', 'ArgumentError']);
+    });
+
+    test('装好时就读版本号，出错时不用再等', () async {
+      final oldFlutter = FlutterError.onError;
+      final oldPlatform = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        FlutterError.onError = oldFlutter;
+        PlatformDispatcher.instance.onError = oldPlatform;
+      });
+      var reads = 0;
+      installCrashReporting(reporter(readVersion: () async {
+        reads++;
+        return '1.2.3';
+      }));
+      await pumpEventQueue();
+      expect(reads, 1);
     });
 
     test('返回原来处理的返回值，装好后补发队列', () async {

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web_socket_channel/web_socket_channel.dart' show WebSocketChannelException;
 
 import '../../config/app_config.dart';
+import '../api_service.dart' show RecipeInvalidException;
 import '../page_tracker.dart';
 import 'stack_parser.dart';
 
@@ -58,9 +59,10 @@ Future<String> _packageVersion() async {
   return _versionPattern.hasMatch(full) ? full : info.version;
 }
 
-// 断网、超时、图片加载失败不是程序错误
+// 断网、超时、图片加载失败、接口返回的错误不是程序错误
 bool _isExpected(Object error) =>
     error is DioException ||
+    error is RecipeInvalidException ||
     error is SocketException ||
     error is HttpException ||
     error is TimeoutException ||
@@ -139,10 +141,14 @@ class CrashReporter {
       final queue = _read(prefs);
       await _write(prefs, queue);
       for (final body in queue) {
-        await _deliver(body);
+        // 补发期间它可能已经由出错时的那次发送发掉了
+        if (_read(prefs).contains(body)) await _deliver(body);
       }
     } catch (_) {}
   }
+
+  /// 提前读好版本号，出错时「先存」不用再等平台调用
+  Future<void> preloadVersion() => _version;
 
   Future<String> _loadVersion() async {
     try {
@@ -204,5 +210,6 @@ void installCrashReporting(CrashReporter reporter) {
     // false：仍按原来的方式打印
     return previousPlatform?.call(error, stack) ?? false;
   };
+  unawaited(reporter.preloadVersion());
   unawaited(reporter.flush());
 }

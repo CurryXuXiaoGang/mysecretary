@@ -50,6 +50,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
 | `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `session` |
+| `client-errors` | 免登录接收网页和 App 的崩溃上报：zod 校验、内存限流、网页帧用 source map 换算，记成分诊能认的 ERROR 日志；不建表 | `/client-errors` | - |
 | `search` | 封装 Tavily，没配密钥时关闭 | 无 | - |
 | `health` | `GET /health`，不依赖数据库和外部服务 | `/health`（在全局前缀之外） | - |
 
@@ -61,7 +62,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 |---|---|
 | `pages/` | 页面，按功能分目录（登录、引导、聊天、日历、复盘、设置、充值、反馈、协议、关于）；页面清单见 [design.md](design.md) |
 | `providers/` | Riverpod 状态：登录态、聊天、日历、充值、语言、协议版本、插件、任务提醒和插件提醒 |
-| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知和插件提醒的调度（`task_reminder/`）、语音（`voice/`）、支付宝调起 |
+| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知和插件提醒的调度（`task_reminder/`）、语音（`voice/`）、支付宝调起、崩溃上报（`crash/`） |
 | `models/` | 数据模型 |
 | `theme/` | 唯一的主题和令牌文件 `app_theme.dart` |
 | `l10n/` | 中英文 ARB 和生成代码 |
@@ -69,16 +70,16 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 ### 网页（`web/src/`）
 
-单页应用：`pages/`（登录注册、协议、主页、任务详情、设置、引导、反馈、关于、插件列表、插件详情、插件页）、`chat/`（流式读取、消息合并、问候）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`api.ts`（请求和令牌刷新）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+单页应用：`pages/`（登录注册、协议、主页、任务详情、设置、引导、反馈、关于、插件列表、插件详情、插件页）、`chat/`（流式读取、消息合并、问候）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
 
-后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；没有网页产物时整段跳过。
+后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；`/assets/*.map` 返回 404（source map 只给后端换算堆栈用）；没有网页产物时整段跳过。
 
 ## 3. 架构红线
 
 | 红线 | 现状出处 |
 |---|---|
 | 所有接口在 `/api` 前缀下，只有 `/health` 在根路径 | `backend/src/app.setup.ts` 的 `setGlobalPrefix('api', { exclude: ['health'] })` |
-| 默认全部接口要登录，只有标了 `@Public()` 的才豁免：支付宝通知、插件授权回调、账号注销通知（另认事件令牌）、健康检查。秘书只用公钥校验令牌，没有签发能力，库里不放密码和邮箱 | `backend/src/app.module.ts` 的全局 `APP_GUARD`；`backend/src/session/token-verifier.ts`；`auth/session-guard` |
+| 默认全部接口要登录，只有标了 `@Public()` 的才豁免：支付宝通知、插件授权回调、账号注销通知（另认事件令牌）、健康检查、客户端崩溃上报（只收代码标识符形状的字段，有限流）。秘书只用公钥校验令牌，没有签发能力，库里不放密码和邮箱 | `backend/src/app.module.ts` 的全局 `APP_GUARD`；`backend/src/session/token-verifier.ts`；`auth/session-guard` |
 | 所有按用户的数据查询必须带 `user_id`，不得越权。现存一处例外：iOS 内购的幂等键查询按幂等键找订单、不带 `user_id`（`billing.service.ts`，该路径目前对外不可用）；新代码不得照此处理 | `task/hierarchy`、`auth/session-guard`；上面一处是现状 |
 | 点数以「毫点」整数存储；入账和扣点用数据库条件更新保证恰好一次 | 回复扣点 `billing/credit.service.ts` 的 `consume`，搜索扣点 `chargeSearch`，订单入账 `billing/alipay/alipay-orders.service.ts` 的条件更新 |
 | 不依赖 Redis | `backend/src` 没有任何 `ioredis` 的 import；`package.json` 里的 `ioredis` 依赖和 `config.example.yaml` 的 `redis` 段是遗留，没有代码使用 |

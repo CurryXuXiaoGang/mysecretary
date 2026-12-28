@@ -61,7 +61,7 @@ describe('堆栈解析和上报内容', () => {
     await settle();
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe('/api/client-errors');
-    expect(init).toMatchObject({ method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' } });
+    expect(init).toMatchObject({ method: 'POST', keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'application/json' } });
     const file = '/assets/index-AbC123_x.js';
     expect(bodies()[0]).toEqual({
       platform: 'web',

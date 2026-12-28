@@ -13,6 +13,7 @@ List<CrashFrame> parseDartStack(String stack, {String errorText = ''}) {
   for (final raw in stack.split('\n')) {
     final text = raw.trimRight();
     final match = _frame.firstMatch(text);
+    // toString() 里自带整段堆栈时所有帧都会被跳过：宁可没有帧，也不冒带出消息内容的险
     if (match == null || errorText.contains(text)) continue;
     final file = match[2]!;
     final line = int.tryParse(match[3]!);
