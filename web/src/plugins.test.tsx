@@ -144,7 +144,7 @@ describe('插件入口', () => {
   it('从设置页进列表，返回回到设置页', async () => {
     await open('/');
     await click(link('阿明'));
-    await click(link('插件'));
+    await click(link(/^插件/));
     expect(path()).toBe('/plugins');
     await click(button('返回'));
     expect(path()).toBe('/settings');
@@ -361,7 +361,7 @@ describe('插件详情', () => {
   it('从列表进详情再返回列表，下一次返回回到进来的入口，不在两页之间打转', async () => {
     await open('/');
     await click(link('阿明'));
-    await click(link('插件'));
+    await click(link(/^插件/));
     await click(link('管理 每日AI新闻'));
     expect(path()).toBe('/plugins/ai-news');
     await click(button('返回'));

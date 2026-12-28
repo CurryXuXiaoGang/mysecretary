@@ -38,6 +38,7 @@ function server() {
     if (url === '/api/test-account/switch') return json({ user: accounts.t1 });
     if (url === '/api/test-account/reset') { chats.t1 = ''; tasks.t1 = ''; return json({ success: true }); }
     if (url === '/api/billing/quota') return json({ balance: sub() === 't1' ? 500 : 128 });
+    if (url === '/api/plugins') return json([]);
     if (url.startsWith('/api/chat/messages')) return json(chats[sub()] ? [record(`${sub()}-${chats[sub()]}`, chats[sub()])] : []);
     if (url.startsWith('/api/tasks/calendar-marks')) return json({ marks: {} });
     if (url.startsWith('/api/tasks?')) {

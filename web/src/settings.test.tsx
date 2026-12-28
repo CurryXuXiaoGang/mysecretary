@@ -36,6 +36,7 @@ function server() {
     if (url === '/api/users/me/habit' && method === 'DELETE') { habit = ''; return json({ success: true }); }
     if (url === '/api/users/me/habit') return json({ habit });
     if (url === '/api/billing/quota') return json({ balance: 128, estimatedReplies: 64 });
+    if (url === '/api/plugins') return json([]);
     if (url.startsWith('/api/chat/messages')) {
       return json([{ id: 's1', role: 2, content: '回复', createdAt: '2026-01-01T00:00:00Z' },
         { id: 's2', role: 1, content: '我说', createdAt: '2026-01-01T00:00:01Z' }]);

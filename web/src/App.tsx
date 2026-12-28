@@ -14,6 +14,7 @@ import { About } from './pages/About';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
+import { Review } from './pages/Review';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -198,6 +199,7 @@ export function App() {
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/review" element={<Review />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/:id" element={<PluginDetail />} />
         <Route path="/plugin/:id" element={<PluginPage />} />

@@ -56,7 +56,7 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .card.group{padding:0;overflow:hidden}
 .kv{display:flex;width:100%;min-height:52px;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;color:var(--text);text-align:left}
 .kv.error{color:var(--danger)}.kv+.kv{border-top:1px solid var(--border)}.kv>span:last-child{overflow-wrap:anywhere;min-width:0}
-.kv input[type=time]{width:auto;padding:4px 8px}
+.kv input[type=time]{width:auto;padding:4px 8px}.hint{display:block}
 dialog{width:min(420px,calc(100% - 32px));max-height:85dvh;overflow:auto;padding:20px;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:20px}
 dialog::backdrop{background:#0008}
 dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
@@ -117,6 +117,13 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .ops>button,.ops>a{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}
 .ops>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
 a[aria-disabled=true]{opacity:.5;cursor:default}
+/* 复盘 */
+.review>.row{margin:12px 0}.review .percent{font-size:32px;font-weight:600;line-height:1.2}.review .open .weak{display:block}
+.meter{height:8px;margin:8px 0;border-radius:999px;background:var(--primary-soft);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:999px;background:var(--primary)}
+.periods{padding:4px 16px}.periods.list li{display:block;padding:10px 0}.periods.list li+li{border:0}
+.periods .row{flex-wrap:wrap;gap:0 8px} /* 窄屏加大字号放不下时，数字折到下一行 */
+.periods b{display:inline-block;min-width:44px;margin:0 0 0 8px;color:var(--text);font-size:15px;text-align:right}
 /* 插件积木：插件页和聊天卡片共用，积木之间的间距由外层定 */
 .outlined{flex:none;min-height:44px;padding:4px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-weight:600}
 .entry{display:flex;flex-direction:column;gap:8px}.entry textarea{min-height:72px;max-height:50dvh;resize:vertical;field-sizing:content}

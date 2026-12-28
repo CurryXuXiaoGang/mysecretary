@@ -58,6 +58,7 @@ beforeEach(() => {
     if (special) return special;
     if (url === '/api/users/me') return json(user);
     if (url === '/api/billing/quota') return json({ balance: 128 });
+    if (url === '/api/plugins') return json([]);
     if (url === '/api/feedback') return json({ id: '1' }, 201);
     if (url.startsWith('/api/chat/messages')) return json(history);
     if (url === '/api/tasks/7') {

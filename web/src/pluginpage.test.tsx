@@ -186,7 +186,7 @@ describe('打开插件自己的页面', () => {
   it('从设置页一路进来，经过插件页和管理，最后仍回到设置页', async () => {
     await open('/');
     await click(link('阿明'));
-    await click(link('插件'));
+    await click(link(/^插件/));
     await click(link(/^飞书笔记/));
     await click(link('管理'));
     expect(path()).toBe('/plugins/feishu-notes');
@@ -207,7 +207,7 @@ describe('打开插件自己的页面', () => {
     pages['feishu-notes'] = page('我的笔记', connect, buttons);
     await open('/');
     await click(link('阿明'));
-    await click(link('插件'));
+    await click(link(/^插件/));
     await turn();
     expect(path()).toBe('/plugins/feishu-notes');
     await click(button('返回'));
