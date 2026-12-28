@@ -146,7 +146,7 @@ describe.skipIf(!ds)('会话解析：昵称跟着账号', () => {
   it('语音握手同样更新', async () => {
     await seed('7');
     const { session } = setup();
-    expect(await new VoiceAuth(session).authenticate(`Bearer ${token('7', '小红', 2)}`)).toEqual({ userId: '7' });
+    expect(await new VoiceAuth(session, sessionConfig()).authenticate({ authorization: `Bearer ${token('7', '小红', 2)}` })).toEqual({ userId: '7' });
     expect(await row('7')).toEqual({ nickname: '小红', nicknameRev: 2 });
   });
 

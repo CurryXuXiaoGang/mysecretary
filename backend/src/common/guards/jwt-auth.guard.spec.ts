@@ -22,10 +22,10 @@ describe.skipIf(!ds)('JwtAuthGuard', () => {
   const guard = (opts: TestSessionOptions = {}) =>
     new JwtAuthGuard(new Reflector(), testSession(ds!, { credits: credits(), ...opts }), sessionConfig());
 
-  function contextWith(headers: Record<string, string>, { method = 'GET', isPublic = false } = {}) {
+  function contextWith(headers: Record<string, string>, { method = 'GET', isPublic = false, url = '/api/users/me' } = {}) {
     const handler = () => undefined;
     if (isPublic) Reflect.defineMetadata(IS_PUBLIC_KEY, true, handler);
-    const request: { method: string; headers: Record<string, string>; user?: User } = { method, headers };
+    const request: { method: string; url: string; headers: Record<string, string>; user?: User } = { method, url, headers };
     const context = {
       getHandler: () => handler,
       getClass: () => class {},
@@ -116,5 +116,12 @@ describe.skipIf(!ds)('JwtAuthGuard', () => {
     await guard({ owners: ['7'] }).canActivate(c.context);
     expect(c.request.user?.id).toBe('0');
     expect(await status(guard({ owners: ['1'] }), contextWith(headers))).toBe(403);
+  });
+
+  it('地址参数 test=1 只有语音握手认，普通接口仍是本人', async () => {
+    await users().save(users().create({ id: '0', isTest: true }));
+    const c = contextWith(cookie(tokenFor('7')), { url: '/api/users/me?test=1' });
+    await guard({ owners: ['7'] }).canActivate(c.context);
+    expect(c.request.user?.id).toBe('7');
   });
 });

@@ -49,19 +49,18 @@ export class VoiceGateway implements OnApplicationBootstrap, OnApplicationShutdo
 
   private async onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     socket.on('error', () => undefined);
-    let pathname: string;
+    let url: URL;
     try {
-      pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+      url = new URL(req.url ?? '/', 'http://localhost');
     } catch {
       socket.destroy();
       return;
     }
-    if (pathname !== VOICE_PATH) {
+    if (url.pathname !== VOICE_PATH) {
       socket.destroy();
       return;
     }
-    const testHeader = req.headers['x-test-account'];
-    const result = await this.auth.authenticate(req.headers.authorization, typeof testHeader === 'string' ? testHeader : undefined);
+    const result = await this.auth.authenticate(req.headers, url.searchParams.get('test') ?? undefined);
     if (!('userId' in result)) {
       socket.end(`HTTP/1.1 ${result.status} ${STATUS_CODES[result.status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       return;

@@ -16,7 +16,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ChatService } from './chat.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
-import { IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ChatContextDto } from './chat-context';
 import { t } from '../i18n/messages';
@@ -26,7 +26,9 @@ class SendMessageDto {
   @MaxLength(500, { message: () => t('chat.tooLong') })
   content: string;
 
-  // 1=文字, 2=语音转文字
+  // 1=文字, 2=语音转文字。没有校验标记的字段会被校验管道去掉
+  @IsOptional()
+  @IsIn([1, 2])
   inputType?: number;
 
   // 用户此刻正在看的日期或任务，或者正在回答哪个插件到点的提问；聊天页发的消息没有这个字段

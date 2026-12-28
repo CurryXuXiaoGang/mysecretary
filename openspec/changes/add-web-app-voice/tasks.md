@@ -1,7 +1,7 @@
 ## 1. 后端：语音接口认网页的登录
 
-- [ ] 1.1 取令牌和校验来源的规则从守卫里提出来，语音握手共用；握手另认 `?test=1`。验证：先写测试——只带有效 Cookie 且来源正确能连上；来源是 `blog.curryxu.com`、缺来源返回 403；没有 Cookie、令牌过期返回 401；坏的 `Authorization` 加好的 Cookie 返回 401；手机的头照旧，不看来源；`?test=1` 进测试账户，名单外 403；普通接口带 `?test=1` 仍是本人；`POST /chat/messages` 的 `inputType` 为 2 时存下来是 2，别的数 400；原有守卫和语音测试全部通过；`tsc --noEmit -p tsconfig.build.json` 通过
-- [ ] 1.2 网页响应头的 `connect-src` 加秘书自己的 `wss://` 地址（本机是 `ws://`）。验证：先写测试，响应头同时含自己的 WebSocket 地址和登录服务地址
+- [x] 1.1 取令牌和校验来源的规则从守卫里提出来，语音握手共用；握手另认 `?test=1`。验证：先写测试——只带有效 Cookie 且来源正确能连上；来源是 `blog.curryxu.com`、缺来源返回 403；没有 Cookie、令牌过期返回 401；坏的 `Authorization` 加好的 Cookie 返回 401；手机的头照旧，不看来源；`?test=1` 进测试账户，名单外 403；普通接口带 `?test=1` 仍是本人；`POST /chat/messages` 的 `inputType` 为 2 时存下来是 2，别的数 400；原有守卫和语音测试全部通过；`tsc --noEmit -p tsconfig.build.json` 通过
+- [x] 1.2 网页响应头的 `connect-src` 加秘书自己的 `wss://` 地址（本机是 `ws://`）。验证：先写测试，响应头同时含自己的 WebSocket 地址和登录服务地址
 
 ## 2. 网页：说话
 

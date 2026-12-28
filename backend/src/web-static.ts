@@ -3,16 +3,17 @@ import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { NextFunction, Request, Response } from 'express';
-import { loginUrl } from './session/auth-urls';
+import { loginUrl, publicUrl } from './session/auth-urls';
 
-// 网页响应的安全头：脚本只允许同源，只能连自己和登录服务，禁止被别的站点嵌入
-const csp = (login: string) =>
+// 网页响应的安全头：脚本只允许同源，只能连自己和登录服务，禁止被别的站点嵌入。
+// 语音用的 WebSocket 地址要单独写：'self' 包不包括它，各浏览器做法不一样
+const csp = (login: string, socket: string) =>
   [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    `connect-src 'self' ${login}`,
+    `connect-src 'self' ${socket} ${login}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -21,7 +22,8 @@ const csp = (login: string) =>
 export function serveWeb(app: NestExpressApplication, dir = process.env.WEB_DIR ?? join(process.cwd(), 'web-dist')): void {
   if (!existsSync(join(dir, 'index.html'))) return; // 本地只跑后端时没有网页产物
 
-  const policy = csp(loginUrl(app.get(ConfigService, { strict: false })));
+  const config = app.get(ConfigService, { strict: false });
+  const policy = csp(loginUrl(config), publicUrl(config).replace(/^http/, 'ws'));
   app.use('/assets', (_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
