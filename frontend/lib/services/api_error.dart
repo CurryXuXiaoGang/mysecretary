@@ -40,6 +40,13 @@ int? retryAfterSecondsOf(Object error) {
   return null;
 }
 
+// 登录：账号开了两步验证，缺验证码或验证码不对
+bool isMfaRequired(Object error) {
+  if (error is! DioException || error.response?.statusCode != 401) return false;
+  final data = error.response?.data;
+  return data is Map && data['mfaRequired'] == true;
+}
+
 // 服务端明确答复「任务已经不存在」：404 并且带 code: task_not_found。
 // 不带这个 code 的 404（比如服务端还没有删除接口）不算，否则会把「接口不存在」当成删除成功
 bool isTaskNotFound(Object error) {
