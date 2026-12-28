@@ -12,7 +12,8 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { AccountPurgeService } from './account-purge.service';
 import { PURGE_ENTITIES } from './testing/purge-entities';
-import { testGuardProvider, tokenFor as signFor } from '../testing/session';
+import { NicknameSync } from '../session/nickname-sync';
+import { testGuardProvider, tokenFor as signFor, testNicknameSync } from '../testing/session';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -28,6 +29,7 @@ describe.skipIf(!ds)('GET/DELETE /users/me/habit（真实登录守卫，线上�
       controllers: [UsersController],
       providers: [
         UsersService,
+        { provide: NicknameSync, useValue: testNicknameSync(ds!) },
         AccountPurgeService,
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
         { provide: DataSource, useValue: ds },

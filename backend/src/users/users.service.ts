@@ -36,8 +36,9 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id } });
   }
 
-  async updateSettings(userId: string, dto: UpdateSettingsDto): Promise<User> {
-    await this.userRepo.update(userId, {
+  // 昵称不在这里写：它要先经过登录服务，见 UsersController
+  async updateSettings(userId: string, dto: Omit<UpdateSettingsDto, 'nickname'>): Promise<User> {
+    const patch = {
       ...(dto.nightSummaryTime !== undefined && { nightSummaryTime: dto.nightSummaryTime }),
       ...(dto.morningGreetingTime !== undefined && { morningGreetingTime: dto.morningGreetingTime }),
       ...(dto.voiceReplyEnabled !== undefined && { voiceReplyEnabled: dto.voiceReplyEnabled }),
@@ -47,12 +48,14 @@ export class UsersService {
       ...(dto.workEndTime !== undefined && { workEndTime: dto.workEndTime }),
       ...(dto.timezone !== undefined && { timezone: dto.timezone }),
       ...(dto.language !== undefined && { language: dto.language }),
-      ...(dto.nickname !== undefined && { nickname: dto.nickname }),
       ...(dto.assistantName !== undefined && { assistantName: dto.assistantName }),
       ...(dto.assistantAvatar !== undefined && { assistantAvatar: dto.assistantAvatar }),
       ...(dto.userAvatar !== undefined && { userAvatar: dto.userAvatar }),
       ...(dto.onboardingCompleted === true && { onboardedAt: new Date() }),
-    });
+    };
+    // 只改昵称时这里是空对象，TypeORM 不接受空更新
+    // 带 status 条件：PATCH 等登录服务时账号可能已注销，注销的资料不能再写
+    if (Object.keys(patch).length > 0) await this.userRepo.update({ id: userId, status: 1 }, patch);
     return this.userRepo.findOne({ where: { id: userId } });
   }
 

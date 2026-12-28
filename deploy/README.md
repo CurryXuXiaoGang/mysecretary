@@ -81,6 +81,14 @@ deploy/deploy.sh all
 | `2026-12-25-plugin-daily-pool.sql` | 给 `plugin_daily_content` 加两列：`pool_pos integer NULL`、`pool_round integer NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-25-task-history.sql` | 给 `tasks` 表加三列：`original_date date NULL`、`postpone_count smallint NOT NULL DEFAULT 0`、`completed_at timestamptz NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行，已有的任务不回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-26-user-avatars.sql` | `users` 加 `assistant_avatar`、`user_avatar` 两列（`varchar(32)`，可空）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-29-nickname-rev.sql` | `users` 加 `nickname_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+
+#### 昵称和账号共用的上线和退回顺序
+
+- **合并到 `main` 就会自动部署。** 秘书必须最先上线，上线日期等登录模块通知，收到通知前不要合并。
+- 上线顺序：秘书 → curryxu 网页 → curryxu 登录服务。登录服务上线前令牌里没有 `nickname_rev`，秘书的行为和原来一样；上线后功能自动生效。
+- 退回顺序：先退登录服务；登录服务没退时不单独退秘书。`nickname_rev` 列保留、不清零。
+- 退回登录服务期间在秘书里改的昵称只存在秘书；重新上线后两边次数相同（大于 0）时不会自动对齐，要等用户再改一次。
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
