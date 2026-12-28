@@ -20,13 +20,15 @@ function useChatState(onReset: () => void) {
   const [streaming, setStreaming] = useState(false);
   const [partial, setPartial] = useState('');
   const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // 上一句为什么没得到回答
+  const [loadError, setLoadError] = useState(''); // 记录为什么没取到，取到就清掉
   const [noCredits, setNoCredits] = useState(false);
-  const [replies, setReplies] = useState(0);
+  const [replies, setReplies] = useState(0); // 回复结束、人回来都加一：任务可能变了
   const draft = useState(''); // 主页输入框：去别的页面再回来还在
   const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
   const loaded = useRef(false);
   const busy = useRef(false);
+  const behind = useRef(false); // 回复途中人回来过：回复结束后记录也要重取
   const sent = useRef(0);
   const loading = useRef(false);
   const opening = useRef<Promise<void> | null>(null);
@@ -50,6 +52,7 @@ function useChatState(onReset: () => void) {
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
     update(merged.messages);
+    setLoadError('');
     if (merged.reset) setHasMore(page.length >= 20);
   }, [update]);
   const loadQuota = useCallback(
@@ -110,7 +113,7 @@ function useChatState(onReset: () => void) {
     try {
       await loadLatest();
     } catch (e) {
-      return setError((e as Error).message);
+      return setLoadError((e as Error).message);
     }
     await greet(user, before);
     void fetchDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
@@ -120,6 +123,30 @@ function useChatState(onReset: () => void) {
     opening.current ??= enter(user).finally(() => { opening.current = null; });
     return opening.current;
   }, [enter]);
+
+  // 人回来了：记录、点数，和跟着 replies 走的任务都重取一次；没取到就还用旧的，不提示。
+  // 主页给了 user，再看一遍该不该问候、出每日卡片。正在回复时不取，回复结束再说
+  const refresh = useCallback((user?: User) => {
+    if (busy.current) {
+      behind.current = true;
+      return;
+    }
+    setReplies((n) => n + 1);
+    void loadQuota();
+    const before = sent.current;
+    const latest = loadLatest().then(() => {
+      const last = list.current.findLast((m) => !m.isDailyCard && !m.isProactiveGreeting);
+      if (last?.role === 2) setError(''); // 后来有了回答，没得到回答的原因就过时了
+      return true;
+    }, () => false);
+    if (!user) return;
+    // 主页还没打开完的，它自己会问候
+    opening.current ??= latest.then(async (ok) => {
+      if (!ok) return;
+      await greet(user, before);
+      void fetchDailyCards(user.id);
+    }).finally(() => { opening.current = null; });
+  }, [loadLatest, loadQuota, greet, fetchDailyCards]);
 
   // 返回是否真的补进了更早的消息
   const loadOlder = useCallback(async () => {
@@ -132,9 +159,10 @@ function useChatState(onReset: () => void) {
       if (list.current.find((m) => !isLocal(m))?.id !== first.id) return false;
       update([...page, ...list.current]);
       setHasMore(page.length >= 20);
+      setLoadError('');
       return page.length > 0;
     } catch (e) {
-      setError((e as Error).message);
+      setLoadError((e as Error).message);
       return false;
     } finally {
       loading.current = false;
@@ -149,6 +177,7 @@ function useChatState(onReset: () => void) {
     setStreaming(true);
     setPartial('');
     setError('');
+    setLoadError('');
     let text = '';
     let finished = false;
     let failed = false;
@@ -189,13 +218,16 @@ function useChatState(onReset: () => void) {
     setStatus('');
     setReplies((n) => n + 1);
     void loadQuota();
-    if (finished || reset) await loadLatest().catch((e: Error) => setError(e.message));
+    if (finished || reset || behind.current) {
+      behind.current = false;
+      await loadLatest().catch((e: Error) => setLoadError(e.message));
+    }
     if (turn !== sent.current) return; // 重读时又问了一句，等那一句
     ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
     placeDaily.current();
   }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send, setVisible };
+  return { messages, hasMore, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

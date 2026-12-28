@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLoad } from '../calendar/useLoad';
+import { useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
 import { leave } from '../plugins/leave';
@@ -21,6 +22,7 @@ function Detail({ id }: { id: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
   const { busy, error: failure, run, reset, mine } = useAction();
+  useComeback(() => { if (!busy) void reload(); }); // 正在装卸的，做完自己会重取
   const [connect, setConnect] = useConnectResult();
   const [asking, setAsking] = useState<'uninstall' | 'disconnect' | 'remove' | null>(null);
   const [outdated, setOutdated] = useState<Info>(); // 断开或卸载已经成功、还没重取到新的那份

@@ -6,6 +6,7 @@ import { useLoad } from '../calendar/useLoad';
 import { useTaskActions } from '../calendar/useTaskActions';
 import { Chat } from '../chat/Chat';
 import { useChat } from '../chat/store';
+import { useChanged, useComeback } from '../comeback';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
 import { Task, User } from '../types';
@@ -31,9 +32,10 @@ function Detail({ id, user }: { id: string; user: User }) {
   const back = () => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
   const valid = /^\d{1,18}$/.test(id);
   const detail = useLoad<Task & { ancestors?: Record<string, unknown>[]; error?: string }>(valid ? `/tasks/${id}` : null);
-  const { replies, open, messages } = useChat();
+  const { replies, open, refresh, messages } = useChat();
   useEffect(() => { if (!messages.length) void open(user); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (replies) void detail.reload(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(replies, detail.reload);
+  useComeback(() => refresh());
 
   const task = detail.data && !detail.data.error ? detail.data : null;
   const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, detail.reload, back);

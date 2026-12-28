@@ -6,6 +6,7 @@ import { Calendar } from '../calendar/Calendar';
 import { todayKey } from '../calendar/model';
 import { Chat } from '../chat/Chat';
 import { useChat } from '../chat/store';
+import { useComeback } from '../comeback';
 import { t } from '../i18n';
 import { User } from '../types';
 
@@ -30,11 +31,12 @@ export function Home({ user }: { user: User }) {
   const [view, setView] = useState<View>(() => (saved.userId === user.id ? saved : { tab: 'chat' }));
   useEffect(() => { saved = { ...view, userId: user.id }; }, [view, user.id]);
   const { tab, date = todayKey() } = view;
-  const { open, draft } = useChat();
+  const { open, refresh, draft } = useChat();
   // 资料刷新不重新问候：只在进主页时读一次最新的
   const latest = useRef(user);
   useEffect(() => { latest.current = user; });
   useEffect(() => { void open(latest.current); }, [open, user.id]);
+  useComeback(() => refresh(user));
 
   return (
     <div className="app">
@@ -68,7 +70,7 @@ export function Home({ user }: { user: User }) {
       {/* 两栏各占固定位置，跨过 900 像素时不重建 */}
       <div className="cols">
         {(wide || tab === 'calendar') && (
-          <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d }))} /></div>
+          <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d === todayKey() ? undefined : d }))} /></div>
         )}
         {(wide || tab === 'chat') && (
           <Chat user={user} context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />

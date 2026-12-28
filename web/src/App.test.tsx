@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
 import { getLang, setLang } from './i18n';
-import { cookie, gone, LOGIN, resetSession, signIn, subOf } from './testSession';
+import { cookie, gone, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -94,7 +94,7 @@ describe('App', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/users/me', expect.anything()));
     await act(async () => {});
     signIn('u2');
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await act(async () => { switchTabs(); });
     await waitFor(() => expect(fetchMock.mock.calls.filter((c) => c[0] === '/api/users/me').length).toBeGreaterThanOrEqual(3));
   });
   describe('按后退回来，浏览器原样恢复了页面', () => {

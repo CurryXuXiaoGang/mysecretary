@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
 import { setLang } from './i18n';
-import { resetSession, signIn } from './testSession';
+import { resetSession, signIn, switchTabs } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -158,6 +158,19 @@ describe('复盘页', () => {
     await open('/review');
     expect(text()).toContain('服务器开小差了');
     expect(text()).not.toContain('没有可以复盘的任务');
+    broken = false;
+    await click(button('重试'));
+    expect(text()).toContain('64%');
+    expect(text()).not.toContain('服务器开小差了');
+  });
+
+  it('人回来时没取到：旧的数字还在，写出原因；重试以后原因就没了', async () => {
+    await open('/review');
+    broken = true;
+    await act(async () => switchTabs());
+    await act(async () => {});
+    expect(text()).toContain('64%');
+    expect(text()).toContain('服务器开小差了');
     broken = false;
     await click(button('重试'));
     expect(text()).toContain('64%');

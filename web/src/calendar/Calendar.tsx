@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useChat } from '../chat/store';
+import { useChanged } from '../comeback';
 import { getLang, t } from '../i18n';
 import { onTap } from '../onTap';
 import { Task } from '../types';
@@ -33,12 +34,18 @@ export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknow
 
 export function Calendar({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const [month, setMonth] = useState(() => new Date(`${date}T00:00:00`));
+  // 过了零点，选中的「今天」换成新的一天：月历停在原来那个月的，跟着翻过去
+  const [shown, setShown] = useState(date);
+  if (shown !== date) {
+    setShown(date);
+    if (dateKey(month).slice(0, 7) === shown.slice(0, 7)) setMonth(new Date(`${date}T00:00:00`));
+  }
   const key = dateKey(month).slice(0, 7);
   const marks = useLoad<{ marks: Record<string, number> }>(`/tasks/calendar-marks?month=${key}`);
   const day = useLoad<{ tasks: Task[] }>(`/tasks?date=${date}`);
   const { replies } = useChat();
   const refresh = () => Promise.all([day.reload(), marks.reload()]);
-  useEffect(() => { if (replies) void refresh(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(replies, refresh);
 
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
   const move = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));

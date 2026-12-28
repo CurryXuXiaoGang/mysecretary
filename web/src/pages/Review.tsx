@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLoad } from '../calendar/useLoad';
+import { useComeback } from '../comeback';
 import { getLang, Key, t } from '../i18n';
 import { PageHeader } from './PageHeader';
 
@@ -25,6 +26,7 @@ export function Review() {
   // 正在看的月份写在地址里：从任务详情返回、刷新，都还是这个月。没写就由服务端按用户时区给当月
   const month = useSearchParams()[0].get('month');
   const { data, error, reload } = useLoad<MonthlyReview>(`/tasks/review${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+  useComeback(reload);
   const first = new Date(`${data?.month ?? month}-01T00:00:00`); // 还没取到时先写要去的月份；地址里写错了就不写
   // 翻月换掉当前地址，按一次返回就离开这一页
   const arrow = (label: Key, sign: string, to?: string | null) => (

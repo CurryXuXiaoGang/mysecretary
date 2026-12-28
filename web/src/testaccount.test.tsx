@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { setLang } from './i18n';
 import { testMode } from './api';
-import { cookie, gone, inTest, LOGIN, resetSession, signIn, subOf } from './testSession';
+import { cookie, gone, inTest, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -404,7 +404,7 @@ describe('设置页的几处修正', () => {
     await open('/settings');
     await type(screen.getByLabelText('工作结束'), '19:00');
     cookie.user = 'u2';
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+    await act(async () => { switchTabs(); });
     await flush();
     await click(link('别人'));
     await type(screen.getByLabelText('工作结束'), '20:00');

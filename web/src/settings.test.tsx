@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
 import { AI_AVATARS, USER_AVATARS } from './avatar';
 import { setLang } from './i18n';
-import { cookie, gone, LOGIN, resetSession, signIn, subOf } from './testSession';
+import { cookie, gone, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -60,7 +60,7 @@ const type = async (el: Element, value: string) => { await act(async () => { fir
 const time = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const avatarOf = (el: Element | null) => el?.querySelector('img')?.getAttribute('data-avatar');
 const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
-const visible = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+const visible = () => act(async () => { switchTabs(); });
 const fail = () => Promise.reject(new TypeError('offline'));
 
 beforeEach(() => {
@@ -321,7 +321,7 @@ describe('头像', () => {
     await type(time('工作结束'), '19:00');
     await act(async () => {
       cookie.user = 'u2';
-      document.dispatchEvent(new Event('visibilitychange'));
+      switchTabs();
     });
     await act(async () => {
       get.resolve(json(accounts.u1));

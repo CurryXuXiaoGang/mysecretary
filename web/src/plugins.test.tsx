@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { testMode } from './api';
-import { cookie, gone as redirected, resetSession, signIn as login, subOf } from './testSession';
+import { cookie, gone as redirected, resetSession, signIn as login, subOf, switchTabs } from './testSession';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
 import { PluginDetail } from './plugins/types';
@@ -104,7 +104,7 @@ const alert = () => screen.getByRole('alert').textContent;
 const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
 const settle = async (slow: ReturnType<typeof defer>, res: Response) => { await act(async () => slow.resolve(res)); await flush(); };
 const offline = () => Promise.reject(new TypeError('offline'));
-const visible = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await flush(); };
+const visible = async () => { await act(async () => { switchTabs(); }); await flush(); };
 const signIn = (id = 'u1') => { if (id === 't1') testMode.enter(); else login(id); };
 // 别的标签页切到了测试账户、本页还没收到通知
 const swapped = () => testMode.enter();

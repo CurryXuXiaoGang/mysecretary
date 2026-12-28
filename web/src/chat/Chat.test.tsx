@@ -67,9 +67,11 @@ describe('聊天界面', () => {
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  let comeBack: () => void; // 人离开一会儿又回来
   function Page() {
-    const { open } = useChat();
+    const { open, refresh } = useChat();
     useEffect(() => { void open(user); }, [open]);
+    useEffect(() => { comeBack = () => refresh(user); }, [refresh]);
     return <Chat hint="说点什么" />;
   }
   const page = (here = true) => <MemoryRouter><ChatProvider>{here && <Page />}</ChatProvider></MemoryRouter>;
@@ -223,6 +225,22 @@ describe('聊天界面', () => {
     await scrollTo(box, 30);
     expect(screen.getByText('m1')).toBeTruthy();
     expect(box.scrollTop).toBe(1030);
+  });
+
+  it('Scenario 正在往上翻旧消息：离开再回来，多了新消息也停在原处；停在最新处的跟到最新', async () => {
+    history = Array.from({ length: 10 }, (_, i) => msg(i + 1));
+    const { container } = await show();
+    const box = container.querySelector('.msgs') as HTMLElement;
+    await scrollTo(box, 300);
+    history = [...history, msg(11)];
+    await act(async () => comeBack());
+    expect(screen.getByText('m11')).toBeTruthy();
+    expect(box.scrollTop).toBe(300);
+    await scrollTo(box, 600);
+    history = [...history, msg(12)];
+    await act(async () => comeBack());
+    expect(screen.getByText('m12')).toBeTruthy();
+    expect(box.scrollTop).toBe(1200);
   });
 
   it('加载更早失败后，再滚到顶还能重试', async () => {

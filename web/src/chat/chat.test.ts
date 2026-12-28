@@ -269,6 +269,30 @@ describe('聊天状态', () => {
     expect(chat.current.error).toBe('');
   });
 
+  it('主页还没打开完人又回来了，这次没取到：打开照常完成，不报错', async () => {
+    seed(1);
+    const chat = setup();
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    const normal = fetchMock.getMockImplementation()!;
+    let n = 0;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.startsWith('/api/chat/messages')) return normal(url, init);
+      if (++n > 1) return json({}, 500);
+      await slow;
+      return normal(url, init);
+    });
+    await act(async () => {
+      const opened = chat.current.open(user);
+      chat.current.refresh(user);
+      await new Promise((r) => setTimeout(r));
+      release();
+      await opened;
+    });
+    expect(contents(chat)[0]).toBe('m1');
+    expect(chat.current.error).toBe('');
+  });
+
   it('原来没有任何服务端消息时，刷新后按这一页决定是否还有更早的', async () => {
     const chat = setup();
     await act(() => chat.current.open(user));
