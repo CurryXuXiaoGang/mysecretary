@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DraftState } from '../chat/draft';
+import { DraftState, NOTHING } from '../chat/draft';
 import { Key } from '../i18n';
 import { hush } from './aloud';
 import { Phase, speak, Speech, Trouble } from './speech';
@@ -16,8 +16,11 @@ export function useSpeech([draft, setDraft]: DraftState, warn: (key?: Key) => vo
   const [seconds, setSeconds] = useState(0);
   const speech = useRef<Speech | null>(null);
   const clicked = useRef(0);
+  const before = useRef(draft); // 说之前框里的。说的时候框是只读的，只有清空测试数据会动它
+  useEffect(() => { if (draft === NOTHING) before.current = NOTHING; }, [draft]);
   const start = () => {
-    const show = (said: string) => setDraft({ text: draft.text + said, spoken: draft.spoken || said !== '' });
+    before.current = draft;
+    const show = (said: string) => setDraft({ text: before.current.text + said, spoken: before.current.spoken || said !== '' });
     hush(true);
     warn();
     setPhase('asking');
@@ -49,12 +52,14 @@ export function useSpeech([draft, setDraft]: DraftState, warn: (key?: Key) => vo
   }, []);
   return {
     phase, seconds,
-    toggle() {
-      const again = Date.now() - clicked.current < DOUBLE;
+    // 返回这一下是不是「说完了」
+    toggle(): boolean {
+      const again = Date.now() - clicked.current < DOUBLE, was = speech.current;
       clicked.current = Date.now();
-      if (again) return;
-      if (speech.current) speech.current.finish();
+      if (again) return false;
+      if (was) was.finish();
       else start();
+      return was !== null;
     },
     cancel: () => speech.current?.cancel(),
   };

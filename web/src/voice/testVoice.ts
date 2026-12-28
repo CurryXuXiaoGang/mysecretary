@@ -4,7 +4,10 @@ import { vi } from 'vitest';
 // 测试里的假麦克风、假连接：jsdom 两样都没有。只有测试用
 export const io = {
   sockets: [] as FakeSocket[],
-  mics: [] as { stop: () => void; on: boolean }[],
+  mics: [] as { stop: () => void; on: boolean; unplug: () => void }[],
+  contexts: [] as { rate?: number; closed: boolean }[],
+  script: (): Promise<unknown> => Promise.resolve(), // 声音脚本下载得怎么样
+  convert: () => {}, // 旧版 Firefox 换算不了时，在这里抛错
   allow: () => {}, // 用户点了「允许」
   deny: (_name: string) => {}, // 用户点了「不允许」，或者没有麦克风
   hear: (_samples: number) => {}, // 麦克风收到这么多个采样
@@ -33,12 +36,14 @@ export class FakeSocket {
 export const socket = () => io.sockets[io.sockets.length - 1];
 
 export function fakeVoice() {
-  Object.assign(io, { sockets: [], mics: [], asked: 0 });
+  Object.assign(io, { sockets: [], mics: [], contexts: [], asked: 0, script: () => Promise.resolve(), convert: () => {} });
   class FakeContext {
-    audioWorklet = { addModule: async () => {} };
-    createMediaStreamSource = () => ({ connect: () => {} });
-    resume = async () => {};
-    close = async () => {};
+    self: { rate?: number; closed: boolean };
+    constructor(options?: { sampleRate?: number }) { this.self = { rate: options?.sampleRate, closed: false }; io.contexts.push(this.self); }
+    audioWorklet = { addModule: () => io.script() };
+    createMediaStreamSource = () => { io.convert(); return { connect: () => {} }; };
+    resume = () => Promise.reject(new DOMException('', 'InvalidStateError')); // Safari 里没拿到麦克风时会这样，不能没人接
+    close = async () => { this.self.closed = true; };
   }
   class FakeNode {
     port = { onmessage: null as ((e: { data: ArrayBuffer }) => void) | null };
@@ -51,9 +56,9 @@ export function fakeVoice() {
     getUserMedia: () => new Promise((resolve, reject) => {
       io.asked++;
       io.allow = () => {
-        const mic = { on: true, stop() { this.on = false; } };
+        const mic = { on: true, onended: undefined as (() => void) | undefined, stop() { this.on = false; }, unplug() { this.onended?.(); } };
         io.mics.push(mic);
-        resolve({ getTracks: () => [mic] });
+        resolve({ getTracks: () => [mic], getAudioTracks: () => [mic] });
       };
       io.deny = (name) => reject(new DOMException('', name));
     }),
@@ -63,13 +68,14 @@ export const noVoice = () => { delete (navigator as { mediaDevices?: unknown }).
 
 // 假的朗读
 type FakeVoice = { name: string; lang: string; localService: boolean; default?: boolean };
-export const speaker = { voices: [] as FakeVoice[], said: [] as string[], voice: '', stopped: 0, loaded: () => {} };
+export const speaker = { voices: [] as FakeVoice[], said: [] as string[], voice: '', stopped: 0, listeners: 0, loaded: () => {} };
 export function fakeSpeaker() {
-  Object.assign(speaker, { voices: [{ name: 'Tingting', lang: 'zh-CN', localService: true }], said: [], voice: '', stopped: 0, loaded: () => {} });
+  Object.assign(speaker, { voices: [{ name: 'Tingting', lang: 'zh-CN', localService: true }], said: [], voice: '', stopped: 0, listeners: 0, loaded: () => {} });
   vi.stubGlobal('SpeechSynthesisUtterance', class { voice?: FakeVoice; constructor(public text: string) {} });
   vi.stubGlobal('speechSynthesis', {
     getVoices: () => speaker.voices,
-    addEventListener: (_: string, done: () => void) => { speaker.loaded = done; },
+    addEventListener: (_: string, done: () => void) => { speaker.listeners++; speaker.loaded = done; },
+    removeEventListener: () => { speaker.listeners--; },
     speak: (u: { text: string; voice?: FakeVoice }) => { speaker.said.push(u.text); speaker.voice = u.voice?.name ?? ''; },
     cancel: () => { speaker.stopped++; },
   });

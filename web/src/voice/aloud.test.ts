@@ -22,6 +22,10 @@ it('长的一条一句一句交给浏览器，一个字不少', async () => {
   await on();
   await read('明天有两件事：\n· 部门周会 · 10:00\n\n· 牙医 · 15:00\n要不要提醒？好的！Done. Version 2.5 is out');
   expect(speaker.said.map((x) => x.trim())).toEqual(['明天有两件事：', '· 部门周会 · 10:00', '· 牙医 · 15:00', '要不要提醒？', '好的！', 'Done.', 'Version 2.5 is out']);
+  // 编号、缩写、小数、网址里的标点不算一句完了，切开会停得很怪
+  speaker.said = [];
+  await read('1. Buy milk\n看 https://a.com/x?q=1。Meet at 9 a.m. in the lobby. OK?');
+  expect(speaker.said.map((x) => x.trim())).toEqual(['1. Buy milk', '看 https://a.com/x?q=1。', 'Meet at 9 a.m. in the lobby.', 'OK?']);
 });
 it('新的一条打断还没读完的', async () => {
   await on();
@@ -61,6 +65,7 @@ it('声音列表过一会儿才有：等它；一直没有，一秒后算没有'
   result = turnOn();
   await vi.advanceTimersByTimeAsync(1100);
   expect(await result).toBe(false);
+  expect(speaker.listeners).toBe(0); // 等过了就不再听
 });
 it('等声音列表的时候关掉了、开始录音了：等到了也不读', async () => {
   await on();
@@ -85,6 +90,9 @@ it('先用浏览器默认的；没有就用这种语言平时用的那个，不�
   expect([await used(mac, 'zh'), await used(mac, 'en')]).toEqual(['Tingting', 'Samantha']);
   expect(await used(mac.map((v) => ({ ...v, default: v.name === 'Meijia' })), 'zh')).toBe('Meijia');
   expect(await used([{ name: 'Huihui', lang: 'zh_CN', localService: true }], 'zh')).toBe('Huihui'); // 安卓的写法带下划线
+  speaker.voices = [{ name: 'Sinji', lang: 'zh-HK', localService: true }, { name: 'Sinji2', lang: 'yue-HK', localService: true }];
+  setLang('zh', false);
+  expect(await turnOn()).toBe(false); // 只有粤语的，读普通话听不懂
 });
 it('点「发送」时先空读一下（iPhone 要在点击里出过声）；没打开就不用', async () => {
   warmUp();

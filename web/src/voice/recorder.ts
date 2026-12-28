@@ -27,15 +27,24 @@ export function chunker(emit: (chunk: Chunk) => void) {
 export const canRecord = () => !!navigator.mediaDevices?.getUserMedia && typeof AudioWorkletNode !== 'undefined';
 
 // 要在点击里同步调用：Safari 只在点击里允许启动声音。started 在真的开始录时完成，录不了就失败。
+// opened 是麦克风打开了、声音脚本可能还没下完；lost 是录到一半麦克风断开（拔掉、蓝牙断了）。
 // stop 什么时候都能调；还在问能不能用麦克风时就停的，之后点了「允许」也马上关掉
-export function record(emit: (chunk: Chunk) => void) {
+export function record(emit: (chunk: Chunk) => void, opened = () => {}, lost = () => {}) {
   let on = true, context: AudioContext | undefined, stream: MediaStream | undefined;
   const chunks = chunker(emit);
   const release = () => stream?.getTracks().forEach((track) => track.stop());
   const start = async () => {
     context = new AudioContext({ sampleRate: RATE }); // 麦克风多半是 48 kHz，浏览器自己换算
-    void context.resume();
-    const asked = navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { stream = s; if (!on) release(); return s; });
+    context.resume().catch(() => {}); // Safari 里没拿到麦克风时会失败，录不了的原因另外说
+    const asked = navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
+      stream = s;
+      if (!on) release();
+      else {
+        s.getAudioTracks()[0].onended = () => { if (on) lost(); }; // 自己关的不会有这个通知
+        opened();
+      }
+      return s;
+    });
     const [source] = await Promise.all([asked, context.audioWorklet.addModule(worklet)]);
     if (!on) return;
     const node = new AudioWorkletNode(context, 'pcm', { channelCount: 1, channelCountMode: 'explicit' });

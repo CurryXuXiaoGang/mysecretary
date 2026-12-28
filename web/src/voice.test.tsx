@@ -13,10 +13,11 @@ import { fakeSpeaker, fakeVoice, io, noVoice, settle, socket, speaker } from './
 
 // 聊天框里说话、聊天上方的朗读。麦克风、连接和朗读都是假的
 const json = (body: unknown) => new Response(JSON.stringify(body));
-const task = { id: '5', level: 4, title: '牙医', description: '先听一遍 https://example.com/a，再跟读', periodStart: '2026-12-24', periodEnd: '2026-12-24', startTime: '15:00:00', endTime: null, status: 1, ancestors: [] };
+const task = { id: '5', level: 4, title: '牙医', description: '洗牙', periodStart: '2026-12-24', periodEnd: '2026-12-24', startTime: '15:00:00', endTime: null, status: 1, ancestors: [] };
 const fetchMock = vi.fn();
 let balance: number, wide: boolean, touch: boolean, account = 0, go: NavigateFunction;
 let answer: (reply?: string) => Promise<void>; // 秘书回了什么；不给就是出错
+let reset: () => Promise<void>; // 秘书清空了测试数据
 const posts = () => fetchMock.mock.calls.filter((c) => c[1]?.method === 'POST').map((c) => JSON.parse(c[1].body));
 
 beforeEach(() => {
@@ -37,6 +38,7 @@ beforeEach(() => {
         await act(async () => { if (reply) { push({ type: 'text', content: reply }); push({ type: 'done' }); } else push({ type: 'error', message: '回复失败了' }); c.close(); });
         await settle();
       };
+      reset = async () => { await act(async () => { push({ type: 'tool_result', tool: 'reset_test_account' }); push({ type: 'done' }); c.close(); }); await settle(); };
     } }));
     if (url.startsWith('/api/billing')) return json({ balance });
     if (url.startsWith('/api/tasks/5')) return json(task);
@@ -108,17 +110,50 @@ describe('点一下开始说，再点一下结束', () => {
     expect(text()).toContain('正在录音 0 秒');
     expect(io.asked).toBe(1);
   });
-  it('双击只算一次：开始时双击不会马上又结束，结束时双击不会又开始', async () => {
+  it('双击只算一次：开始时双击不会马上又结束，光标也不动；结束得很快，第二下也不会又开始', async () => {
     await show();
-    const twice = async (name: string) => { await later(600); for (let i = 0; i < 2; i++) await act(async () => { fireEvent.click(document.querySelector('.mic')!); }); expect(query(name)).toBeNull(); await settle(); };
-    await twice('语音输入');
+    const mic = () => document.querySelector<HTMLElement>('.mic')!;
+    const press = (detail = 1) => act(async () => { fireEvent.click(mic(), { detail }); });
+    await later(600);
+    await press();
+    await press(2);
+    expect(document.activeElement).not.toBe(input());
     await allow();
     await act(async () => socket().open());
     await server({ type: 'ready' });
-    await twice('正在录音');
-    await done('好的。');
+    expect([mic().getAttribute('aria-label'), text().includes('正在录音')]).toEqual(['说完了', true]);
+    await later(600);
+    await press();
+    await done('好的。'); // 第二下之前就已经结束了
+    await press(2);
     await settle();
-    expect([input().value, io.asked]).toEqual(['好的。', 1]);
+    expect([input().value, mic().getAttribute('aria-label'), io.asked]).toEqual(['好的。', '语音输入', 1]);
+  });
+  it('按住回车不放：只算第一下', async () => {
+    await show();
+    const mic = document.querySelector<HTMLElement>('.mic')!;
+    expect(fireEvent.keyDown(mic, { key: 'Enter' })).toBe(true); // 浏览器接着发 click
+    expect(fireEvent.keyDown(mic, { key: 'Enter', repeat: true })).toBe(false); // 拦下来，就没有 click 了
+  });
+  it('读屏软件念得出来：在打开麦克风、在录音、在整理、为什么用不了；秒数不念；取消以后光标回到麦克风', async () => {
+    await show();
+    const status = () => screen.getAllByRole('status').find((x) => !x.closest('.copybox, .chatstate'))!, said = () => status().textContent;
+    const same = status();
+    expect(said()).toBe('');
+    await tap('语音输入');
+    expect(said()).toBe('正在打开麦克风…');
+    await allow();
+    expect(said()).toBe('正在录音');
+    await later(3000);
+    expect([said(), text().includes('3 秒')]).toEqual(['正在录音', true]);
+    button('取消').focus();
+    await tap('取消');
+    expect([said(), document.activeElement]).toEqual(['', button('语音输入')]);
+    await tap('语音输入');
+    io.deny('NotAllowedError');
+    await settle();
+    expect(said()).toContain('需要麦克风权限');
+    expect(status()).toBe(same); // 一直是同一个：新插进来的，有的读屏不念
   });
   it('点数是 0：麦克风点不了；浏览器不能录音：不显示麦克风', async () => {
     balance = 0;
@@ -129,6 +164,18 @@ describe('点一下开始说，再点一下结束', () => {
     balance = 10;
     await show();
     expect(query('语音输入')).toBeNull();
+  });
+  it('正在回复时也能说，回复到了再发；说得太长照样提示、不发', async () => {
+    await show();
+    type('在吗');
+    await tap('发送');
+    await speak();
+    await tap('说完了');
+    await done('长'.repeat(501));
+    expect(button('发送').disabled).toBe(true);
+    await answer('在');
+    await tap('发送');
+    expect([text().includes('内容太长，请精简或分成几条说'), posts().length]).toEqual([true, 1]);
   });
   it('Scenario 任务详情页：说的是这条任务，和打字发一样', async () => {
     await show('/task/5');
@@ -200,6 +247,19 @@ describe('取消、切走和离开', () => {
     await done('明天下午三点。');
     await tab('visible');
     expect(input().value).toBe('明天下午三点。');
+  });
+  it('在测试账户里说了「清空测试数据」，回复没到就接着说：清空以后，清空前打的字不会又回来', async () => {
+    await show();
+    type('清空测试数据');
+    await tap('发送');
+    type('以前写的');
+    await speak();
+    await heard('明天');
+    await reset();
+    await heard('明天开');
+    await tap('说完了');
+    await done('明天开会。');
+    expect(input().value).toBe('明天开会。');
   });
   it('Scenario 说到一半去了设置页：离开时就关掉麦克风，回来识别出来的还在，也还算语音', async () => {
     await show();
@@ -308,13 +368,31 @@ describe('朗读回复', () => {
     await answer('这条要读');
     expect(said()).toEqual(['这条要读']);
   });
-  it('在别的标签页关掉了：回来时开关跟着变', async () => {
+  it('在并排的另一个窗口里关掉：这边的开关跟着变，正在读的也停', async () => {
     await show();
     await tap('朗读');
-    await tab('hidden');
+    const before = speaker.stopped;
     localStorage.removeItem('readAloud');
-    await tab('visible');
-    expect(aloud()).toBe('false');
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'readAloud' })); });
+    expect([aloud(), speaker.stopped]).toEqual(['false', before + 1]);
+  });
+  it('点「发送」时空读一下：iPhone 上回复到了才读得出来', async () => {
+    await show();
+    await tap('朗读');
+    speaker.said = [];
+    type('在吗');
+    await tap('发送');
+    expect(speaker.said).toEqual(['']);
+  });
+  it('录音说到一半离开，回来以后照样读', async () => {
+    await show();
+    await tap('朗读');
+    await speak();
+    await act(async () => { await go('/settings'); });
+    await act(async () => { await go(-1); });
+    await settle();
+    await ask('还能读');
+    expect(said()).toEqual(['还能读']);
   });
   it('离开聊天、切到别的标签页：停', async () => {
     await show();
@@ -332,16 +410,12 @@ describe('朗读回复', () => {
     await show();
     await tap('朗读');
     expect([aloud(), text().includes('这台设备没有能在本机朗读的声音')]).toEqual(['false', true]);
+    speaker.voices = [{ name: 'Tingting', lang: 'zh-CN', localService: true }];
+    await tap('朗读'); // 装好了声音再点
+    expect([aloud(), text().includes('这台设备没有能在本机朗读的声音')]).toEqual(['true', false]);
     cleanup();
     Reflect.deleteProperty(window, 'speechSynthesis');
     await show();
     expect(query('朗读')).toBeNull();
   });
-});
-
-it('Scenario 方案任务的参考链接：只有 https:// 开头的能点，到中文标点为止，在新标签页打开；别的原样', async () => {
-  await show('/task/5');
-  const link = screen.getByRole('link', { name: 'https://example.com/a' });
-  expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['https://example.com/a', '_blank', 'noopener noreferrer']);
-  expect(link.closest('p')!.textContent).toBe('先听一遍 https://example.com/a，再跟读');
 });

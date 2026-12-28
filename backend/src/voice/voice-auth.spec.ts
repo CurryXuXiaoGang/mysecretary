@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ForbiddenException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { PUBLIC_URL, sessionConfig } from '../testing/session';
 import { VoiceAuth } from './voice-auth';
 
@@ -38,14 +38,17 @@ describe('VoiceAuth.authenticate', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
-  it('401、403 原样返回；取不到公钥和意外错误返回 503', async () => {
+  it('401、403 原样返回；取不到公钥和意外错误返回 503，记一行原因，不带令牌', async () => {
+    const log = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     for (const [error, status] of [
       [new UnauthorizedException(), 401],
       [new ForbiddenException(), 403],
       [new ServiceUnavailableException(), 503],
       [new Error('db down'), 503],
     ] as const) {
-      expect(await authWith(async () => Promise.reject(error)).authenticate({ authorization: 'Bearer x' })).toEqual({ status });
+      expect(await authWith(async () => Promise.reject(error)).authenticate({ authorization: 'Bearer secret-token' })).toEqual({ status });
     }
+    expect(log.mock.calls.map(String)).toEqual([expect.stringContaining('Service Unavailable'), expect.stringContaining('db down')]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('secret-token');
   });
 });

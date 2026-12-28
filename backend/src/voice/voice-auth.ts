@@ -1,6 +1,7 @@
 import { IncomingHttpHeaders } from 'http';
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { errorParts } from '../common/error.util';
 import { requestToken } from '../common/request-token';
 import { publicUrl } from '../session/auth-urls';
 import { SessionService, TEST_ACCOUNT_HEADER } from '../session/session.service';
@@ -12,6 +13,7 @@ export type VoiceAuthResult = { userId: string } | { status: 401 | 403 | 503 };
 // 握手虽然是 GET，用 Cookie 时也要看来源：浏览器不限制别的网站发起 WebSocket
 @Injectable()
 export class VoiceAuth {
+  private readonly logger = new Logger(VoiceAuth.name);
   private readonly ownOrigin: string;
 
   constructor(private readonly session: SessionService, config: ConfigService) {
@@ -25,7 +27,10 @@ export class VoiceAuth {
       return { userId: (await this.session.resolve(requestToken(headers, this.ownOrigin), testHeader)).user.id };
     } catch (err) {
       const status = err instanceof HttpException ? err.getStatus() : 0;
-      return { status: status === 401 || status === 403 ? status : 503 };
+      if (status === 401 || status === 403) return { status };
+      // 网页看不到状态码，出了问题只能在这里查。不记请求头：里面有令牌
+      this.logger.error(`语音握手没成：${errorParts(err).message}`);
+      return { status: 503 };
     }
   }
 }

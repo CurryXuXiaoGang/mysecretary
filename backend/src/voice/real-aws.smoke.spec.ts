@@ -25,7 +25,7 @@ describe.skipIf(!pcmPath)('真实 AWS：手机 → 网关 → 会话 → 引擎 
     const moduleRef = await Test.createTestingModule({
       providers: [
         VoiceGateway,
-        { provide: VoiceAuth, useValue: { authenticate: async () => 'smoke-user' } },
+        { provide: VoiceAuth, useValue: { authenticate: async () => ({ userId: 'smoke-user' }) } },
         { provide: SpeechEngine, useValue: new AwsTranscribeEngine(new ConfigService({})) },
       ],
     }).compile();

@@ -1,8 +1,9 @@
 import { api, testMode } from '../api';
 import { record } from './recorder';
 
-// 一次说话的全过程，不管界面。规则和手机 voice_input_controller.dart 一样，多两条：
-// 说到一半出错，已经识别的文字留下；浏览器不说为什么连不上，所以连不上就先发一个普通请求（登录过期会续期，续不了去登录页）再连一次
+// 一次说话的全过程，不管界面。规则和手机 voice_input_controller.dart 一样，除了这几条：
+// 说到一半出错，已经识别的文字留下；切走算说完，不算取消；打开麦克风 10 秒还没连上就停，不让人一直白说；
+// 浏览器不说为什么连不上，所以连不上就先发一个普通请求（登录过期会续期，续不了去登录页）再连一次
 export type Phase = 'asking' | 'recording' | 'finishing'; // 在等麦克风；在录；说完了，等最后的文字
 export type Trouble = 'permission' | 'noMic' | 'busy' | 'noSound' | 'unavailable' | 'empty' | 'limit';
 type Events = {
@@ -18,7 +19,7 @@ const TROUBLES: Record<string, Trouble> = { busy: 'busy', idle_timeout: 'noSound
 
 export type Speech = ReturnType<typeof speak>;
 export function speak(on: Events) {
-  let phase: Phase = 'asking', over = false, ready = false, renewed = false, hitLimit = false;
+  let phase: Phase = 'asking', over = false, open = false, ready = false, renewed = false, hitLimit = false;
   let socket: WebSocket | undefined;
   let limit: ReturnType<typeof setTimeout>, wait: ReturnType<typeof setTimeout>;
   const early: Uint8Array<ArrayBuffer>[] = []; // 还没连上时录到的，连上再补发
@@ -102,14 +103,16 @@ export function speak(on: Events) {
     if (over) return;
     if (ready) socket!.send(chunk);
     else early.push(chunk);
-  });
+  }, () => {
+    if (document.visibilityState !== 'visible') return end(''); // 人已经切走了
+    open = true;
+    giveUp(WAIT_CONNECT);
+  }, () => end(text(), 'noMic'));
   mic.started.then(() => {
     if (over) return;
-    if (document.visibilityState !== 'visible') return end(''); // 人已经切走了
     phase = 'recording';
     on.phase(phase);
     limit = setTimeout(() => { hitLimit = true; finish(); }, LIMIT);
-    giveUp(WAIT_CONNECT);
     connect(); // 拿到麦克风才连：第一次要等用户点「允许」，先连的话服务端等不到声音就断了
   }, (e: Error) => end('', TROUBLES[e.name] ?? 'unavailable'));
 
@@ -119,7 +122,7 @@ export function speak(on: Events) {
       if (ready && !over) socket!.send('{"type":"cancel"}');
       end('');
     },
-    hidden: () => { if (phase !== 'asking') finish(); }, // 切到别的标签页就是说完了；还在问能不能用麦克风的，回来接着
+    hidden: () => { if (open) finish(); }, // 切到别的标签页就是说完了；还在问能不能用麦克风的，回来接着
     leave: () => end(text()), // 离开这一页：马上停，识别出来的留下
   };
 }

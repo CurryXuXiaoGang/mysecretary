@@ -136,12 +136,35 @@ describe('等多久', () => {
 describe('用不了', () => {
   it.each([
     ['Scenario 不允许使用麦克风', 'NotAllowedError', 'permission'], ['没有麦克风', 'NotFoundError', 'noMic'], ['麦克风打不开', 'NotReadableError', 'unavailable'],
-    ['旧版 Firefox 换算不了', 'NotSupportedError', 'unavailable'],
   ])('%s：说明原因，不去连', async (_, name, trouble) => {
     start();
     io.deny(name);
     await settle();
     expect([ends, io.sockets.length]).toEqual([[['', trouble]], 0]);
+  });
+  it('旧版 Firefox 换算不了、声音脚本下载失败：说用不了，已经打开的麦克风关掉', async () => {
+    for (const broken of [{ convert: () => { throw new DOMException('', 'NotSupportedError'); } }, { script: () => Promise.reject(new DOMException('', 'AbortError')) }]) {
+      Object.assign(io, { script: () => Promise.resolve(), convert: () => {} }, broken);
+      await recording();
+      expect([ends.at(-1), mic().on, io.contexts.at(-1)!.closed, io.sockets.length]).toEqual([['', 'unavailable'], false, true, 0]);
+    }
+  });
+  it('声音脚本下载卡住：打开麦克风 10 秒后说用不了，关掉麦克风，不一直开着；这时切走也马上关', async () => {
+    io.script = () => new Promise(() => {});
+    await recording();
+    await later(9900);
+    expect([ends, mic().on]).toEqual([[], true]);
+    await later(200);
+    expect([ends, mic().on]).toEqual([[['', 'unavailable']], false]);
+    await recording();
+    speech.hidden();
+    expect([ends.length, mic().on]).toEqual([2, false]);
+  });
+  it('录到一半麦克风断开（拔掉、蓝牙断了）：不接着录空的，识别出来的留下', async () => {
+    await ready();
+    partial('明天下午');
+    mic().unplug();
+    expect([ends, mic().on]).toEqual([[['明天下午', 'noMic']], false]);
   });
   it.each([['busy', 'busy'], ['idle_timeout', 'noSound'], ['unavailable', 'unavailable'], ['别的', 'unavailable']])('服务端说 %s', async (code, trouble) => {
     await ready();
@@ -185,6 +208,18 @@ describe('连不上', () => {
     socket().say({ type: 'ready' });
     expect([socket().sent, ends]).toEqual([['start', 3200, 3200], []]);
   });
+  it('说完了才发现登录过期：续期、再连，说过的话照样补发、出结果', async () => {
+    await recording();
+    io.hear(1600);
+    speech.finish();
+    socket().drop();
+    await settle();
+    socket().open();
+    socket().say({ type: 'ready' });
+    expect(socket().sent).toEqual(['start', 3200, 'stop']);
+    socket().say({ type: 'done', text: '明天开会。', reason: 'stop' });
+    expect(ends).toEqual([['明天开会。', undefined]]);
+  });
   it('再连还是连不上：提示用不了，不再试第三次', async () => {
     await recording();
     socket().drop();
@@ -220,6 +255,14 @@ describe('不要了、离开', () => {
     speech.cancel();
     expect([ends, socket().sent.at(-1), mic().on]).toEqual([[['', undefined]], 'cancel', false]);
   });
+  it('说完了在等结果时点取消：一个字都不留；AudioContext 也关掉', async () => {
+    await ready();
+    partial('明天');
+    speech.finish();
+    speech.cancel();
+    socket().say({ type: 'done', text: '明天开会。', reason: 'stop' });
+    expect([ends, socket().sent.at(-1), io.contexts.at(-1)!.closed]).toEqual([[['', undefined]], 'cancel', true]);
+  });
   it('还在问能不能用麦克风，就点了结束或取消：不录了，之后允许也不连', async () => {
     start();
     speech.finish();
@@ -238,6 +281,7 @@ describe('不要了、离开', () => {
     expect([phases, ends]).toEqual([['recording'], []]);
     speech.leave();
     see('hidden');
+    io.script = () => new Promise(() => {}); // 脚本还没下完也一样，马上关
     start();
     io.allow();
     await settle();

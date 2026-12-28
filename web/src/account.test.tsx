@@ -198,11 +198,23 @@ describe('复制', () => {
     await click(copy);
     expect(writeText).toHaveBeenLastCalledWith(report);
   });
+  it('Scenario 方案任务的参考链接：只有 https:// 开头的能点，到中文标点为止，在新标签页打开；别的原样', async () => {
+    notes = '先听一遍 https://example.com/a，再跟读';
+    await open('/task/7');
+    const a = link('https://example.com/a');
+    expect([a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')]).toEqual(['https://example.com/a', '_blank', 'noopener noreferrer']);
+    expect(a.closest('p')!.textContent).toBe('先听一遍 https://example.com/a，再跟读');
+  });
   it('备注复制整段原文；没有备注不显示备注区', async () => {
     await open('/task/7');
     const section = screen.getByText('备注').closest('.copyable')!;
     await click(copyIn(section));
     expect(writeText).toHaveBeenLastCalledWith('周报模板\n先写本周完成');
+    cleanup();
+    notes = '先听一遍 https://example.com/a，再跟读';
+    await open('/task/7');
+    await click(copyIn(screen.getByText('备注').closest('.copyable')!));
+    expect(writeText).toHaveBeenLastCalledWith('先听一遍 https://example.com/a，再跟读');
     cleanup();
     notes = null;
     await open('/task/7');

@@ -162,7 +162,7 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
 
   return (
     <>
-      <div className="row between chatstate"><span className="weak">{chat.streaming ? chat.status || t('thinking') : t('idle')}</span><ReadAloud /></div>
+      <div className="row chatstate"><span className="weak grow">{chat.streaming ? chat.status || t('thinking') : t('idle')}</span><ReadAloud /></div>
       {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
       <div className="msgs" ref={box} onScroll={(e) => {
         const el = e.currentTarget;

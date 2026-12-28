@@ -7,7 +7,7 @@
 # ---- 应用基础配置 ----
 app:
   port: 3000
-  # 秘书自己的地址（网页打开它的地址），用来校验网页写请求的 Origin。必填
+  # 秘书自己的地址（网页打开它的地址），用来校验网页写请求和语音连接的 Origin。必填
   public_url: http://localhost:5173
   env: development  # development | production
   # 运行模式（不写时按 production 处理）：

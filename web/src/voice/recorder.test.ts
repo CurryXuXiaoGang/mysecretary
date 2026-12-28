@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { canRecord, chunker, record } from './recorder';
+import worklet from './pcm.worklet.js?raw';
 import { fakeVoice, io, noVoice, settle } from './testVoice';
 
 beforeEach(fakeVoice);
@@ -50,4 +51,18 @@ it('浏览器不能录音时说不能', () => {
   expect(canRecord()).toBe(true);
   noVoice();
   expect(canRecord()).toBe(false);
+});
+
+it('声音转成 16 kHz 的 16 位整数：最大最小不溢出，超出的截住，坏的当成没声音，没有输入时什么都不给', () => {
+  record(() => {}).stop();
+  expect(io.contexts).toEqual([{ rate: 16000, closed: true }]); // 不写采样率的话，48 kHz 的会被当成 16 kHz 去识别
+  type Processor = { port: { postMessage: (b: ArrayBuffer) => void }; process: (inputs: Float32Array[][]) => boolean };
+  let Pcm!: new () => Processor;
+  const Base = class { port = { postMessage: (b: ArrayBuffer) => { got.push([...new Int16Array(b)]); } }; };
+  // oxlint-disable-next-line no-new-func
+  new Function('registerProcessor', 'AudioWorkletProcessor', worklet)((_: string, x: new () => Processor) => { Pcm = x; }, Base);
+  const got: number[][] = [], p = new Pcm();
+  expect(p.process([[Float32Array.from([0, 1, -1, 0.5, 2, -9, NaN])]])).toBe(true);
+  expect(p.process([[]])).toBe(true); // 浏览器还没接上麦克风
+  expect(got).toEqual([[0, 32767, -32767, 16383, 32767, -32767, 0]]);
 });
