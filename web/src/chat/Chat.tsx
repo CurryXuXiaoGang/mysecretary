@@ -5,7 +5,8 @@ import { CopyButton } from '../copy';
 import { t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
 import { Context, Message, User } from '../types';
-import { Composer, Draft } from './Composer';
+import { Composer } from './Composer';
+import { DraftState, NOTHING } from './draft';
 import { useChat } from './store';
 import { messageTime } from './time';
 
@@ -45,9 +46,9 @@ const HEAD = 80; // 每日卡片至少露出这么高，看得到插件名和标
 const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | null) =>
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
-type Props = { context?: Context; hint: string; draft?: Draft; user?: User; home?: boolean; taps?: number };
+type Props = { context?: Context; hint: string; draft?: DraftState; user?: User; home?: boolean; taps?: number };
 export function Chat({ context, hint, draft, ...rest }: Props) {
-  const own = useState('');
+  const own = useState(NOTHING);
   return (
     <div className="main">
       <Messages {...rest} />

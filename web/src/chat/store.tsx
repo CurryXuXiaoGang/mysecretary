@@ -6,6 +6,7 @@ import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
 import { Context, Message, Task, User } from '../types';
 import { useMounted } from '../useMounted';
+import { Draft, NOTHING } from './draft';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
 import { readSse } from './sse';
@@ -27,7 +28,7 @@ function useChatState(reset: () => void) {
   const [loadError, setLoadError] = useState(''); // 记录为什么没取到，取到就清掉
   const [noCredits, setNoCredits] = useState(false);
   const [replies, setReplies] = useState(0); // 回复结束、人回来都加一：任务可能变了
-  const draft = useState(''); // 主页输入框：去别的页面再回来还在
+  const draft = useState<Draft>(NOTHING); // 主页输入框：去别的页面再回来还在
   const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
   const loaded = useRef(false);
   const asked = useRef(0); // 第几次取最新记录
@@ -188,7 +189,7 @@ function useChatState(reset: () => void) {
     }
   }, [hasMore, update]);
 
-  const send = useCallback(async (content: string, context?: Context) => {
+  const send = useCallback(async (content: string, context?: Context, spoken = false) => {
     if (busy.current) return;
     busy.current = true;
     const turn = ++sent.current;
@@ -203,7 +204,7 @@ function useChatState(reset: () => void) {
     let failed = false;
     let reset = false; // 秘书执行了清空测试数据
     try {
-      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context }) });
+      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context }) });
       await readSse(res.body!, (e) => {
         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
         else if (e.type === 'status') setStatus(e.message);
@@ -229,7 +230,7 @@ function useChatState(reset: () => void) {
       loaded.current = false;
       update([]);
       setHasMore(false);
-      draft[1]('');
+      draft[1](NOTHING);
       onReset();
     }
     if (!mounted.current) return; // 账户换掉了：别再替原来的聊天去取新账户的
