@@ -219,6 +219,13 @@ describe('本机队列', () => {
     expect(queue()[0].frames[0].line).toBe(3);
   });
 
+  it('启动时把超过 7 天的从本机删掉', () => {
+    const old = new Date(Date.now() - 8 * 24 * 3600_000).toISOString();
+    localStorage.setItem('crashQueue', JSON.stringify([queued(99, old)]));
+    installCrashReporting();
+    expect(queue()).toEqual([]);
+  });
+
   it('队列内容坏了不影响上报', async () => {
     localStorage.setItem('crashQueue', '{oops');
     installCrashReporting();

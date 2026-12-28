@@ -116,7 +116,10 @@ export function installCrashReporting(): (error: unknown) => void {
   };
   window.addEventListener('error', (e) => capture(e.error));
   window.addEventListener('unhandledrejection', (e) => capture(e.reason));
-  readQueue().forEach((report) => void send(report));
+  // 先写回：读队列时过滤掉的过期记录也要从本机删掉
+  const pending = readQueue();
+  writeQueue(pending);
+  pending.forEach((report) => void send(report));
   return (error) => {
     console.error(error);
     capture(error);

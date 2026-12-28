@@ -28,5 +28,5 @@
 ## 5. 文档和上线
 
 - [ ] 5.1 curryxu 仓库单独开变更：隐私政策中英文第（八）项补「App 和网页版出错时发送错误类型、代码位置（含系统记录的崩溃堆栈）、平台、版本号和页面，不含您的内容和账号信息，可能整理成公开 Issue」，升版本号；线上接口返回新版本
-- [ ] 5.2 更新 `openspec/prd.md` 能力地图、`openspec/arch.md` 模块表和公开路由红线、`openspec/config.yaml` 里的公开接口清单、`docs/architecture.md`；对照代码核对
+- [x] 5.2 更新 `openspec/prd.md` 能力地图、`openspec/arch.md` 模块表和公开路由红线、`openspec/config.yaml` 里的公开接口清单、`docs/architecture.md`；对照代码核对
 - [ ] 5.3 上线后用手机和网页各触发一次（临时调试入口不合并进主分支，或用本机发布版连线上），确认 Issue 里有平台、版本、页面、代码位置且没有任何个人内容
