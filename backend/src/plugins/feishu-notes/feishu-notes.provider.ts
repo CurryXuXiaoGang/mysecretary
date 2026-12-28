@@ -433,7 +433,7 @@ export class FeishuNotesProvider implements PluginProvider {
     const content = req.text ?? '';
 
     // 授权失效（含缺失 account）→ 返回需要重连页，带上这条没存上的全文
-    const notSaved = () => ({ page: buildNotSavedReauthPage(content, ctx.language) });
+    const notSaved = () => ({ page: buildNotSavedReauthPage(content, ctx.language), failed: true });
     if (!ctx.account) return notSaved();
     const access = ctx.account.access;
 
@@ -467,7 +467,7 @@ export class FeishuNotesProvider implements PluginProvider {
         await access.invalidate();
         return notSaved();
       }
-      return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language) };
+      return { toast: t('plugin.feishuNotes.unavailable', undefined, ctx.language), failed: true };
     }
 
     try {

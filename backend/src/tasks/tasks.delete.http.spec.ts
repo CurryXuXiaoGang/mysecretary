@@ -17,6 +17,7 @@ import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
 import { dateToCN } from '../common/date.util';
 import { testGuardProvider, tokenFor as signFor } from '../testing/session';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -32,6 +33,7 @@ describe.skipIf(!ds)('DELETE /tasks/:id（真实登录守卫，线上同款 HTTP
       controllers: [TasksController],
       providers: [
         TasksService,
+        analyticsOff(),
         TaskUndoService,
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
         { provide: DataSource, useValue: ds },

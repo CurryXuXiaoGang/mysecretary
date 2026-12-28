@@ -60,11 +60,18 @@ export class UsersService {
     // 只改昵称时这里是空对象，TypeORM 不接受空更新
     // 带 status 条件：PATCH 等登录服务时账号可能已注销，注销的资料不能再写
     if (Object.keys(patch).length > 0) {
+      const before = await this.userRepo.findOne({ where: { id: userId } });
       // 关掉统计和删已有的使用记录同一个事务：不会显示关了却还留着
       await this.userRepo.manager.transaction(async (em) => {
         await em.update(User, { id: userId, status: 1 }, patch);
         if (dto.usageStats === false) await this.analytics.deleteFor([userId], em);
       });
+      const after = await this.userRepo.findOne({ where: { id: userId } });
+      // 只记真的变了的：登录后的时区同步也走这里，多数时候和原来一样
+      for (const key of Object.keys(patch)) {
+        if (key !== 'onboardedAt' && after?.[key] !== before?.[key]) void this.analytics.record(userId, 'setting_changed', { key });
+      }
+      return after;
     }
     return this.userRepo.findOne({ where: { id: userId } });
   }

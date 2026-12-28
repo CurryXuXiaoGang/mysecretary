@@ -14,6 +14,7 @@ import { PluginChatBridge } from './plugin-chat.bridge';
 import { FakePluginProvider, makeFakeCapability, FAKE_CHAT_CARD } from './testing/fake-plugin';
 import { PluginCardRecord } from './plugin-output';
 import type { AccountConnector, PluginProvider, PluginAccount, TokenSet, Localized } from './plugin.types';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -127,8 +128,8 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
 
     const provider = makeAccountProvider(PLUGIN_ID, connector);
     const directory = officialDirectory([provider]);
-    const installations = new PluginInstallationsService(ds!);
-    const svc = new PluginConnectionService(ds!, directory, installations, fakeConfig, crypto);
+    const installations = new PluginInstallationsService(ds!, testAnalytics());
+    const svc = new PluginConnectionService(ds!, directory, installations, fakeConfig, crypto, testAnalytics());
 
     const handle = svc.accessFor(userId, provider);
 
@@ -161,7 +162,7 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
 
     const provider = makeAccountProvider(PLUGIN_ID, connector);
     const directory = officialDirectory([provider]);
-    const svc = new PluginConnectionService(ds!, directory, new PluginInstallationsService(ds!), fakeConfig, crypto);
+    const svc = new PluginConnectionService(ds!, directory, new PluginInstallationsService(ds!, testAnalytics()), fakeConfig, crypto, testAnalytics());
 
     const handle = svc.accessFor(userId, provider);
     await expect(handle.token()).rejects.toBeInstanceOf(ReauthRequiredError);
@@ -197,9 +198,9 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
 
     const provider = makeAccountProvider(PLUGIN_ID, neverConnector(), wrappedCap);
     const directory = officialDirectory([provider]);
-    const installations = new PluginInstallationsService(ds!);
-    const svc = new PluginConnectionService(ds!, directory, installations, fakeConfig, crypto);
-    const runtime = new PluginRuntime(directory, installations, 1000, svc);
+    const installations = new PluginInstallationsService(ds!, testAnalytics());
+    const svc = new PluginConnectionService(ds!, directory, installations, fakeConfig, crypto, testAnalytics());
+    const runtime = new PluginRuntime(directory, installations, testAnalytics(), 1000, svc);
     const bridge = new PluginChatBridge(runtime);
 
     const user = makeUser(userId);
@@ -231,7 +232,7 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
     };
 
     const provider = makeAccountProvider(PLUGIN_ID, connector);
-    const svc = new PluginConnectionService(ds!, officialDirectory([provider]), new PluginInstallationsService(ds!), fakeConfig, crypto);
+    const svc = new PluginConnectionService(ds!, officialDirectory([provider]), new PluginInstallationsService(ds!, testAnalytics()), fakeConfig, crypto, testAnalytics());
 
     const token = await svc.accessFor(userId, provider).token();
     expect(token).toBe('old-access');
@@ -252,7 +253,7 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
     );
 
     const provider = makeAccountProvider(PLUGIN_ID, neverConnector());
-    const svc = new PluginConnectionService(ds!, officialDirectory([provider]), new PluginInstallationsService(ds!), fakeConfig, crypto);
+    const svc = new PluginConnectionService(ds!, officialDirectory([provider]), new PluginInstallationsService(ds!, testAnalytics()), fakeConfig, crypto, testAnalytics());
 
     await expect(svc.accessFor(userId, provider).token()).rejects.toBeInstanceOf(ReauthRequiredError);
 
@@ -272,7 +273,7 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
 
     const provider = makeAccountProvider(PLUGIN_ID, neverConnector());
     const svc = new PluginConnectionService(
-      ds!, officialDirectory([provider]), new PluginInstallationsService(ds!), fakeConfig, crypto,
+      ds!, officialDirectory([provider]), new PluginInstallationsService(ds!, testAnalytics()), fakeConfig, crypto, testAnalytics(),
     );
 
     const handle = svc.accessFor(userId, provider);
@@ -311,7 +312,7 @@ describe.skipIf(!ds)('PluginConnectionService.accessFor — AccessHandle.token()
 
     const provider = makeAccountProvider(PLUGIN_ID, connector);
     const svc = new PluginConnectionService(
-      ds!, officialDirectory([provider]), new PluginInstallationsService(ds!), fakeConfig, crypto,
+      ds!, officialDirectory([provider]), new PluginInstallationsService(ds!, testAnalytics()), fakeConfig, crypto, testAnalytics(),
     );
 
     await svc.accessFor(userId, provider).token();

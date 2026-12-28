@@ -53,6 +53,11 @@
 | `reminder_opened` | 客 | A | `kind`：task、plugin | 提醒点击率 |
 | `review_viewed` | 客 | A W | `month_offset` | 复盘页有没有人看（网页版做出复盘页后两端都有） |
 
+说明：
+- `via` 为 plugin 指按拆解方案（插件）建的目标和练习；自建插件的「建议任务」由秘书在聊天里建，算 chat。
+- 夜间自动挪过期任务只记 `overdue_moved`，不逐条记 `task_changed`；聊天里把日级任务标成完成记 `task_completion_toggled`。
+- `days_from_plan` 按用户时区的今天减任务现在排的日期，早做是负数。
+
 ## 插件
 
 | 事件 | 记 | 端 | 字段 | 为什么要 |
@@ -64,6 +69,8 @@
 | `plugin_record_added` | 服 | A W | `via`：chat、page、reminder | 记录类插件的留存 |
 | `account_connection` | 服 | A W | `provider`：feishu；`result` | 授权成功率 |
 
+说明：`plugin_created.purpose` 按插件包的结构认，几类混着搭的认不出，不带这个字段。新建自建插件会自动装上，所以另有一条 `plugin_installed`。
+
 ## 充值和点数
 
 | 事件 | 记 | 端 | 字段 | 为什么要 |
@@ -73,6 +80,8 @@
 | `order_paid` | 服 | A | `package`、`amount_cents` | 收入 |
 | `order_refunded` | 服 | A | `package`、`amount_cents` | 退款率 |
 | `credits_charged` | 服 | A W | `millipoints`；`kind`：chat、search、plugin | 成本和消耗节奏 |
+
+说明：联网搜索没搜到、点数已退回的不记 `credits_charged`。
 
 ## 其他
 

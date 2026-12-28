@@ -47,7 +47,7 @@ export class AnalyticsService {
    * 时间、会话、平台在调用的那一刻取。
    */
   async record(user: string | { id: string }, name: EventName, props: EventProps = {}): Promise<void> {
-    if (!this.key) return;
+    if (!this.recording()) return;
     try {
       if (!isEventName(name) || EVENTS[name].by !== 'server') {
         this.logger.warn(`使用统计：${name} 不是后端记的事件，没有记`);
@@ -75,7 +75,7 @@ export class AnalyticsService {
 
   /** 存客户端发来的一批；写不进去会抛错，让客户端留着再发 */
   async ingest(userId: string, batch: EventBatch): Promise<void> {
-    if (!this.key || batch.events.length === 0) return;
+    if (!this.recording() || batch.events.length === 0) return;
     await this.insert(userId, batch.events.map((e) => ({
       event_id: e.id,
       name: e.name,
@@ -94,6 +94,10 @@ export class AnalyticsService {
     if (!this.key || userIds.length === 0) return 0;
     const [, affected] = await em.query('DELETE FROM usage_events WHERE subject = ANY($1)', [userIds.map((id) => this.subjectOf(id))]);
     return affected;
+  }
+
+  private recording(): boolean {
+    return this.key !== '' && !currentClient()?.usageOff;
   }
 
   private subjectOf(userId: string): string {

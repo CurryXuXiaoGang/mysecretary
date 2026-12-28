@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomBytes } from 'crypto';
 import { DataSource, LessThan, Repository } from 'typeorm';
+import { AnalyticsService } from '../../analytics/analytics.service';
 import { CreditPackage } from '../entities/credit-package.entity';
 import { PurchaseOrder } from '../entities/purchase-order.entity';
 import { CreditService } from '../credit.service';
@@ -53,6 +54,22 @@ export interface OrderStatusResult {
   expiresAt: Date | null;
 }
 
+interface OrderRow {
+  user_id: string;
+  credit_count: number;
+  amount_cents: number;
+  /** 没有套餐的旧订单是 null */
+  package: string | null;
+}
+
+// 订单状态更新后取回的列
+const ORDER_ROW = 'user_id, credit_count, amount_cents, (SELECT code FROM credit_packages WHERE id = purchase_orders.package_id) AS package';
+
+// TypeORM 的 UPDATE ... RETURNING 返回 [行, 受影响行数]
+function updatedOrder(result: unknown[]): OrderRow | undefined {
+  return ((Array.isArray(result[0]) ? result[0] : result) as OrderRow[])[0];
+}
+
 @Injectable()
 export class AlipayOrdersService {
   private readonly logger = new Logger(AlipayOrdersService.name);
@@ -66,6 +83,7 @@ export class AlipayOrdersService {
     private readonly credit: CreditService,
     private readonly alipay: AlipayService,
     private readonly config: ConfigService,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   private get production(): boolean {
@@ -108,6 +126,8 @@ export class AlipayOrdersService {
       }),
     );
 
+    void this.analytics.record(userId, 'order_created', { package: pkg.code, amount_cents: amountCents });
+
     if (!this.production) {
       // 开发模式：直接到账，不联系支付宝
       await this.settleOrder(order.id, `dev_${outTradeNo}`);
@@ -121,26 +141,28 @@ export class AlipayOrdersService {
   // 所有"确认已付款"的来源都走这里。条件更新让并发的多个调用里只有一个拿到行，所以只入账一次。
   // 返回 true 表示这次调用完成了入账，false 表示订单早已被处理过。
   async settleOrder(orderId: string, tradeNo: string | null): Promise<boolean> {
-    return this.dataSource.transaction(async (em) => {
+    const paid = await this.dataSource.transaction(async (em) => {
       const result = await em.query(
         `UPDATE purchase_orders
             SET status = $2, trade_no = $3, paid_at = now(), updated_at = now()
           WHERE id = $1 AND status IN ($4, $5)
-        RETURNING user_id, credit_count`,
+        RETURNING ${ORDER_ROW}`,
         [orderId, ORDER_STATUS.PAID, tradeNo, ORDER_STATUS.PENDING, ORDER_STATUS.CLOSED],
       );
-      // TypeORM 的 UPDATE ... RETURNING 返回 [行, 受影响行数]
-      const rows = (Array.isArray(result[0]) ? result[0] : result) as { user_id: string; credit_count: number }[];
-      if (rows.length === 0) return false;
-      await this.credit.topUp(String(rows[0].user_id), Number(rows[0].credit_count), 'purchase', orderId, em);
-      return true;
+      const row = updatedOrder(result);
+      if (row) await this.credit.topUp(String(row.user_id), Number(row.credit_count), 'purchase', orderId, em);
+      return row;
     });
+    if (paid) this.recordOrder('order_paid', paid);
+    return paid !== undefined;
   }
 
   // 退款中 -> 已退款（点数在申请退款时已经扣掉，这里只改状态）。返回 true 表示这次调用完成了收尾。
   async completeRefund(orderId: string): Promise<boolean> {
-    const result = await this.dataSource.query(`UPDATE purchase_orders SET status = $2, updated_at = now() WHERE id = $1 AND status = $3 RETURNING id`, [orderId, ORDER_STATUS.REFUNDED, ORDER_STATUS.REFUNDING]);
-    return ((Array.isArray(result[0]) ? result[0] : result) as unknown[]).length > 0;
+    const result = await this.dataSource.query(`UPDATE purchase_orders SET status = $2, updated_at = now() WHERE id = $1 AND status = $3 RETURNING ${ORDER_ROW}`, [orderId, ORDER_STATUS.REFUNDED, ORDER_STATUS.REFUNDING]);
+    const refunded = updatedOrder(result);
+    if (refunded) this.recordOrder('order_refunded', refunded);
+    return refunded !== undefined;
   }
 
   // ---------------------------------------------------------------- 全额退款扣回点数
@@ -148,19 +170,24 @@ export class AlipayOrdersService {
   // 已付款订单被全额退款：标成已退款并扣回该订单的点数，一个事务。条件更新让并发的多个调用里只有一个拿到行，所以只扣一次。
   // 返回 true 表示这次调用完成了扣回，false 表示订单不是已付款（不存在、没付、已退过）。
   async refundOrder(orderId: string): Promise<boolean> {
-    return this.dataSource.transaction(async (em) => {
+    const refunded = await this.dataSource.transaction(async (em) => {
       const result = await em.query(
         `UPDATE purchase_orders
             SET status = $2, updated_at = now()
           WHERE id = $1 AND channel = 'alipay' AND status = $3
-        RETURNING user_id, credit_count`,
+        RETURNING ${ORDER_ROW}`,
         [orderId, ORDER_STATUS.REFUNDED, ORDER_STATUS.PAID],
       );
-      const rows = (Array.isArray(result[0]) ? result[0] : result) as { user_id: string; credit_count: number }[];
-      if (rows.length === 0) return false;
-      await this.credit.refund(String(rows[0].user_id), Number(rows[0].credit_count), orderId, em);
-      return true;
+      const row = updatedOrder(result);
+      if (row) await this.credit.refund(String(row.user_id), Number(row.credit_count), orderId, em);
+      return row;
     });
+    if (refunded) this.recordOrder('order_refunded', refunded);
+    return refunded !== undefined;
+  }
+
+  private recordOrder(name: 'order_paid' | 'order_refunded', row: OrderRow): void {
+    void this.analytics.record(String(row.user_id), name, { ...(row.package ? { package: row.package } : {}), amount_cents: Number(row.amount_cents) });
   }
 
   // ---------------------------------------------------------------- 异步通知

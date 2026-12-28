@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager } from 'typeorm';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { UserCredits } from './entities/user-credits.entity';
 import { CreditTransaction } from './entities/credit-transaction.entity';
 
@@ -18,6 +19,7 @@ export class CreditService {
     @InjectRepository(CreditTransaction)
     private readonly txRepo: Repository<CreditTransaction>,
     private readonly dataSource: DataSource,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   async hasBalance(userId: string): Promise<boolean> {
@@ -25,7 +27,8 @@ export class CreditService {
     return !!rec && Number(rec.balance) > 0;
   }
 
-  async consume(userId: string, outputTokens: number): Promise<void> {
+  // kind 只用于使用统计：聊天回复，还是插件里用模型
+  async consume(userId: string, outputTokens: number, kind: 'chat' | 'plugin'): Promise<void> {
     const points = Math.ceil(outputTokens / TOKENS_PER_POINT);
     const delta = points * 1000; // 毫点
     await this.dataSource.transaction(async (em) => {
@@ -47,6 +50,7 @@ export class CreditService {
         balanceAfter: Number(balanceAfter),
       });
     });
+    if (delta > 0) void this.analytics.record(userId, 'credits_charged', { millipoints: delta, kind });
   }
 
   // 联网搜索先扣点再搜索：扣完之后余额要不少于 1 点，否则返回 false、不改任何数据

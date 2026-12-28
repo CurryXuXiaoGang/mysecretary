@@ -62,7 +62,7 @@ describe.skipIf(!ds)('用户语言', () => {
   it('GET /users/me 返回 language', async () => {
     const user = await createUser();
     const updated = await service.updateSettings(user.id, { language: 'en' });
-    const me = new UsersController(service, {} as NicknameSync).getMe(updated);
+    const me = new UsersController(service, {} as NicknameSync, testAnalytics()).getMe(updated);
     expect(me.language).toBe('en');
     expect(me.assistantName).toBe('小白');
     expect(me).not.toHaveProperty('email');

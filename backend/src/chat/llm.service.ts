@@ -21,6 +21,8 @@ import { errorParts } from '../common/error.util';
 // import { ArmService } from '../arm/arm.service';
 // import { CameraService } from '../camera/camera.service';
 import { IMAGE_PREFIX } from '../camera/camera.service'; // 只是一个常量，用于下面处理图片结果；camera.service 本身不依赖原生库
+import { AnalyticsService } from '../analytics/analytics.service';
+import { usageToolName } from '../analytics/event-manifest';
 import { User } from '../users/entities/user.entity';
 import { HumanMessage, AIMessage, SystemMessage, AIMessageChunk, ToolMessage } from '@langchain/core/messages';
 import { Language } from '../i18n/language';
@@ -39,6 +41,11 @@ import type { GoalPlan } from '../plugins/goal-plans/plan-file';
 import { todayCN } from '../common/date.util';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
+
+/** 这一轮的统计，streamChat 边做边填 */
+export interface TurnStats {
+  toolCalls: number;
+}
 
 const IMAGE_BUSY_RESULT = `${IMAGE_PREFIX}BUSY`;
 
@@ -115,6 +122,7 @@ export class LlmService {
     private readonly usersService: UsersService,
     private readonly searchService: SearchService,
     private readonly creditService: CreditService,
+    private readonly analytics: AnalyticsService,
     @Optional() private readonly pluginBridge?: PluginChatBridge,
     @Optional() private readonly goalPlanCatalog?: GoalPlanCatalog,
     @Optional() private readonly testAccount?: TestAccountService,
@@ -265,7 +273,7 @@ export class LlmService {
         if (period_end !== undefined) fields.periodEnd = period_end;
         if (estimated_duration_min !== undefined) fields.estimatedDurationMin = estimated_duration_min;
         if (description !== undefined) fields.description = description;
-        const updated = await this.tasksService.updateTask(task_id, userId, fields as any, change);
+        const updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
         if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
         return JSON.stringify({ done: true, id: updated.id });
       },
@@ -441,11 +449,13 @@ export class LlmService {
         if (!charged) {
           return JSON.stringify({ error: '用户的点数不够联网搜索，请如实告诉用户点数不够，不要编造答案' });
         }
+        const chargeStands = () => void this.analytics.record(userId, 'credits_charged', { millipoints: points * 1000, kind: 'search' });
         searchCount += 1;
         if (mode === 'deep') deepSearchCount += 1;
         try {
           const results = await this.searchService.search(query, mode);
           webSearchSucceeded = true;
+          chargeStands();
           return JSON.stringify({ done: true, charged: points, notice: WEB_RESULT_NOTICE, results });
         } catch {
           try {
@@ -453,6 +463,7 @@ export class LlmService {
           } catch (e) {
             const { message, stack } = errorParts(e);
             this.logger.error(`联网搜索退回点数失败 user=${userId} points=${points}：${message}`, stack);
+            chargeStands();
           }
           return JSON.stringify({ error: '联网搜索暂时不可用，没有扣点。请如实告诉用户没查到或暂时查不了，不要编造答案' });
         }
@@ -649,6 +660,17 @@ export class LlmService {
     yield `data: ${JSON.stringify({ type: 'done', outputTokens })}\n\n`;
   }
 
+  private recordTool(user: User, toolName: string, ok: boolean, pageContext?: ChatPageContext): void {
+    // 只有测试账户有这个工具，它的事件不存，清单里也没有它
+    if (toolName === RESET_TEST_ACCOUNT_TOOL) return;
+    const tool = usageToolName(toolName);
+    void this.analytics.record(user.id, 'tool_used', { tool, ok });
+    if (ok && tool === 'plugin_custom__add_record') {
+      const answering = pageContext?.kind === 'plugin-question' && pageContext.tools.includes(toolName);
+      void this.analytics.record(user.id, 'plugin_record_added', { via: answering ? 'reminder' : 'chat' });
+    }
+  }
+
   private outputTokensOf(response: AIMessageChunk): number {
     return (response as any).usage_metadata?.output_tokens ?? (response as any).llmOutput?.tokenUsage?.completionTokens ?? 0;
   }
@@ -668,6 +690,7 @@ export class LlmService {
     language: Language = 'zh',
     pageContext?: ChatPageContext,
     pluginCards: PluginCardRecord[] = [],
+    stats: TurnStats = { toolCalls: 0 },
   ): AsyncGenerator<string> {
     const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
     // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
@@ -756,10 +779,13 @@ export class LlmService {
           if (toolCall.name === 'web_search') {
             yield `data: ${JSON.stringify({ type: 'status', message: this.searchStatusMessage(toolCall.args, language) })}\n\n`;
           }
+          stats.toolCalls++;
+          let ok = false;
           try {
             result = await (t as any).invoke(toolCall.args);
             if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;
-            if (toolSucceeded(result)) {
+            ok = toolSucceeded(result);
+            if (ok) {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
               else {
                 successfulToolCalls++;
@@ -770,9 +796,11 @@ export class LlmService {
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;
           } catch (e) {
+            ok = false;
             result = `工具执行出错: ${e}`;
             this.logger.error(`Tool ${toolCall.name} failed: ${e}`);
           }
+          this.recordTool(user, toolCall.name, ok, pageContext);
         }
         // 图像结果用 image_url content block，让 Claude 可以"看"图
         if (result.startsWith(IMAGE_PREFIX) && result !== IMAGE_BUSY_RESULT) {

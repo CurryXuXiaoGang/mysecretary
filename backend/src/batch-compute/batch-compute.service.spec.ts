@@ -8,6 +8,7 @@ import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { BatchComputeService } from './batch-compute.service';
 import { todayCN } from '../common/date.util';
 import { addDays } from './overdue-reschedule';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -29,7 +30,7 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
     userId = String((await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`))[0].id);
     llmOutput = [];
     const fakeLlmService = { llm: { invoke: async () => ({ content: JSON.stringify(llmOutput) }) } };
-    service = new BatchComputeService(ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog), fakeLlmService as never);
+    service = new BatchComputeService(ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog), fakeLlmService as never, testAnalytics());
   });
   const insertTask = async (user: string, over: Record<string, unknown> = {}) => {
     const t = { level: 4, title: '手动任务', date: DAY, start: '10:00', end: '11:00', source: 1, status: 1, ...over };
@@ -271,7 +272,7 @@ describe.skipIf(!ds)('夜间排期：窗口起点按上海日期（Task 6.1）',
       ds!.getRepository(User),
       ds!.getRepository(Task),
       ds!.getRepository(BatchComputeLog),
-      fakeLlm as never,
+      fakeLlm as never, testAnalytics(),
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: u6userId });
     await svc.runForUser(user);
@@ -345,7 +346,7 @@ describe.skipIf(!ds)('夜间排期：读取阶段方案上下文（Task 6.2）',
       ds!.getRepository(User),
       ds!.getRepository(Task),
       ds!.getRepository(BatchComputeLog),
-      fakeLlm as never,
+      fakeLlm as never, testAnalytics(),
       fakeCatalog as never,
     );
   };
@@ -421,7 +422,7 @@ describe.skipIf(!ds)('夜间排期：方案目标附练习指导（Task 6.3）',
       ds!.getRepository(User),
       ds!.getRepository(Task),
       ds!.getRepository(BatchComputeLog),
-      fakeLlm as never,
+      fakeLlm as never, testAnalytics(),
       fakeCatalog as never,
     );
   };
@@ -576,7 +577,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -606,7 +607,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -633,7 +634,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -667,7 +668,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -699,7 +700,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -727,7 +728,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -775,7 +776,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
 
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -804,7 +805,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -838,7 +839,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -893,7 +894,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -920,7 +921,7 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     };
     const svc = new BatchComputeService(
       ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
-      fakeLlm as never, fakeCatalog as never,
+      fakeLlm as never, testAnalytics(), fakeCatalog as never,
     );
     const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
     await svc.runForUser(user);
@@ -987,7 +988,7 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     userId = await insertUser('a@example.com');
     taskRepo = ds!.getRepository(Task);
     llmInvoke = vi.fn(async () => ({ content: '[]' }));
-    service = new BatchComputeService(ds!.getRepository(User), taskRepo, ds!.getRepository(BatchComputeLog), { llm: { invoke: llmInvoke } } as never);
+    service = new BatchComputeService(ds!.getRepository(User), taskRepo, ds!.getRepository(BatchComputeLog), { llm: { invoke: llmInvoke } } as never, testAnalytics());
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NIGHT);
   });

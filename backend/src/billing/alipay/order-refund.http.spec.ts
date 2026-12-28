@@ -81,7 +81,7 @@ describe.skipIf(!ds)('充值记录和自助退款的 HTTP 接口（真实登录�
     it('不符合资格：409，带原因和一句人话，什么都不改', async () => {
       await ctx.credit.topUp(userId, 50, 'gift_new_user');
       const order = await paid(500, 500);
-      await ctx.credit.consume(userId, 60 * 4500);
+      await ctx.credit.consume(userId, 60 * 4500, 'chat');
 
       const res = await refund(order.id);
 

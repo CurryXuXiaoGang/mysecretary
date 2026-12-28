@@ -146,7 +146,7 @@ export class AiNewsProvider implements PluginProvider {
     if (req.action === 'generate') {
       const outcome = await this.generator.ensure(ctx);
       if (outcome.status === 'ready') return { page: newsPage(outcome.items, outcome.generatedAt, ctx) };
-      return { page: noticeCard(noticeText(outcome, ctx.language), ctx.language) };
+      return { page: noticeCard(noticeText(outcome, ctx.language), ctx.language), failed: outcome.status !== 'generating' };
     }
     return {};
   }

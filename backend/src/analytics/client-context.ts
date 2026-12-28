@@ -12,6 +12,8 @@ export interface ClientContext {
   sessionId: string | null;
   platform: ClientPlatform | null;
   appVersion: string | null;
+  /** 开发调试版带 X-Usage: off：这次请求什么都不记 */
+  usageOff: boolean;
 }
 
 const storage = new AsyncLocalStorage<ClientContext>();
@@ -33,6 +35,7 @@ export function clientContextMiddleware(req: Request, _res: Response, next: Next
       sessionId: typeof session === 'string' && UUID_RE.test(session) ? session : null,
       platform: isPlatform(platform) ? platform : null,
       appVersion: isAppVersion(version) ? version : null,
+      usageOff: req.headers['x-usage'] === 'off',
     },
     next,
   );

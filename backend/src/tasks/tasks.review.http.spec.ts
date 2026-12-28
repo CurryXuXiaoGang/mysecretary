@@ -15,6 +15,7 @@ import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
 import { testGuardProvider, tokenFor } from '../testing/session';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -30,6 +31,7 @@ describe.skipIf(!ds)('GET /tasks/review（真实登录守卫，线上同款 HTTP
       controllers: [TasksController],
       providers: [
         TasksService,
+        analyticsOff(),
         TaskUndoService,
         { provide: DataSource, useValue: ds },
         { provide: getRepositoryToken(Task), useValue: ds!.getRepository(Task) },

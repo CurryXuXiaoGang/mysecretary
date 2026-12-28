@@ -47,8 +47,8 @@ describe.skipIf(!ds)('POST /api/events 和开关', () => {
 
   const post = (body: unknown, id = '7', headers: Record<string, string> = {}) =>
     request(url).post('/api/events').set({ Authorization: `Bearer ${tokenFor(id)}`, ...headers }).send(body as object);
-  const patch = (body: object, id = '7') =>
-    request(url).patch('/api/users/me/settings').set('Authorization', `Bearer ${tokenFor(id)}`).send(body);
+  const patch = (body: object, id = '7', headers: Record<string, string> = {}) =>
+    request(url).patch('/api/users/me/settings').set({ Authorization: `Bearer ${tokenFor(id)}`, ...headers }).send(body);
   const rows = () => ds!.getRepository(UsageEvent).find({ order: { seq: 'ASC' } });
 
   it('要登录', async () => {
@@ -65,6 +65,15 @@ describe.skipIf(!ds)('POST /api/events 和开关', () => {
       sessionId: SESSION, seq: 12, props: { screen: '/task/:id', from: '/chat' },
     });
     expect(row.occurredAt.toISOString()).toBe(e.at);
+  });
+
+  it('带 X-Usage: off（开发调试版）：照样 204，上报的和后端记的都不存；关开关照常删', async () => {
+    await post(batch());
+    expect((await post(batch([event()]), '7', { 'X-Usage': 'off' })).status).toBe(204);
+    await patch({ timezone: 'Europe/Paris' }, '7', { 'X-Usage': 'off' });
+    expect((await rows()).map((r) => r.name)).toEqual(['screen_view']);
+    await patch({ usageStats: false }, '7', { 'X-Usage': 'off' });
+    expect(await rows()).toEqual([]);
   });
 
   it('同一批发两次、同一批里重复：每条只存一份', async () => {
@@ -168,14 +177,32 @@ describe.skipIf(!ds)('POST /api/events 和开关', () => {
 
     expect((await patch({ usageStats: true })).body.user.usageStats).toBe(true);
     await post(batch());
-    expect(await rows()).toHaveLength(2);
+    // 重新打开这件事本身也记一条
+    await vi.waitFor(async () => expect((await rows()).map((r) => r.name).sort()).toEqual(['screen_view', 'screen_view', 'setting_changed']));
   });
 
   it('改别的设置不动已有事件；开关只收布尔', async () => {
     await post(batch());
     expect((await patch({ voiceReplyEnabled: false })).status).toBe(200);
     expect((await patch({ usageStats: 'no' })).status).toBe(400);
-    expect(await rows()).toHaveLength(1);
+    await vi.waitFor(async () => expect((await rows()).map((r) => r.name).sort()).toEqual(['screen_view', 'setting_changed']));
+  });
+
+  it('后端记的事件归到那次请求的会话、平台和版本', async () => {
+    await patch({ workStartTime: '10:30' }, '7', { 'X-Session-Id': SESSION, 'X-Client-Platform': 'ios', 'X-App-Version': '1.2.0', 'Accept-Language': 'en' });
+    await vi.waitFor(async () => expect(await rows()).toMatchObject([
+      { name: 'setting_changed', props: { key: 'workStartTime' }, sessionId: SESSION, platform: 'ios', appVersion: '1.2.0', language: 'en' },
+    ]));
+  });
+
+  it('记不进去：业务照常成功，只打 WARN', async () => {
+    await ds!.query('ALTER TABLE usage_events RENAME TO usage_events_moved');
+    try {
+      expect((await patch({ workStartTime: '10:30' })).body.user.workStartTime).toBe('10:30:00');
+      await vi.waitFor(() => expect(logs.records().map((r) => r.level)).toEqual(['warn']));
+    } finally {
+      await ds!.query('ALTER TABLE usage_events_moved RENAME TO usage_events');
+    }
   });
 
   it.each([null, 'x'])('开关写成 %j 不改变开关', async (v) => {
