@@ -18,7 +18,9 @@ const csp = (login: string) =>
     "form-action 'self'",
   ].join('; ');
 
-export function serveWeb(app: NestExpressApplication, dir = process.env.WEB_DIR ?? join(process.cwd(), 'web-dist')): void {
+export const webDir = () => process.env.WEB_DIR ?? join(process.cwd(), 'web-dist');
+
+export function serveWeb(app: NestExpressApplication, dir = webDir()): void {
   if (!existsSync(join(dir, 'index.html'))) return; // 本地只跑后端时没有网页产物
 
   const policy = csp(loginUrl(app.get(ConfigService, { strict: false })));
