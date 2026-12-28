@@ -96,7 +96,7 @@ describe('LlmService：测试账户的 reset_test_account 工具', () => {
     const forNormal = JSON.parse(await (sync(normalUser) as any).invoke({}));
     expect(forTest.message).toContain('不会写入系统日历');
     expect(forTest.message).not.toContain('自动同步');
-    expect(forNormal.message).toContain('自动同步');
+    expect(forNormal.message).toContain('同步到手机系统日历');
   });
 
   it('调用了工具并成功，然后说已清理：不触发纠正，只调用两次模型', async () => {

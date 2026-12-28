@@ -28,16 +28,18 @@ describe('撤销上一次修改的工具和轮次上下文', () => {
     undoLastChange: ReturnType<typeof vi.fn>;
     getTaskById: ReturnType<typeof vi.fn>;
     getMonthTasks: ReturnType<typeof vi.fn>;
+    getTasksByIds: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
     tasks = {
       createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
       updateTask: vi.fn(async (id: string) => ({ id })),
-      deleteTask: vi.fn(async () => undefined),
+      deleteTask: vi.fn(async () => true),
       undoLastChange: vi.fn(async () => ({ done: true, reverted: { created: 1, updated: 0, deleted: 0 }, removedTasks: [], restoredTasks: [] })),
       getTaskById: vi.fn(async () => null),
       getMonthTasks: vi.fn(async () => []),
+      getTasksByIds: vi.fn(async () => []),
     };
     const module = await Test.createTestingModule({
       providers: [
