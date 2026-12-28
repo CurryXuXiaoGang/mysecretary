@@ -46,7 +46,7 @@ class FakeAuthNotifier extends AuthNotifier {
   Object? resetError;
 
   @override
-  Future<bool> login(String email, String password) async {
+  Future<bool> login(String email, String password, {String? code}) async {
     calls.add('login:$email:$password');
     if (!loginSucceeds) {
       state = const AuthState(error: '邮箱或密码错误');
