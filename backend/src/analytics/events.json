@@ -1,0 +1,240 @@
+{
+  "plugins": ["ai-news", "feishu-notes", "plan-expression-12w"],
+  "events": {
+    "app_open": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": {
+        "source": { "type": "enum", "values": ["icon", "task_reminder", "plugin_reminder", "web"] },
+        "cold": { "type": "bool" }
+      }
+    },
+    "app_background": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": { "duration_s": { "type": "int" } }
+    },
+    "screen_view": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": { "screen": { "type": "page" }, "from": { "type": "page", "optional": true } }
+    },
+    "app_error": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": { "kind": { "type": "enum", "values": ["dart", "js", "native"] } }
+    },
+
+    "account_first_seen": { "by": "server", "platforms": ["app", "web"], "fields": {} },
+    "onboarding_step": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": {
+        "step": { "type": "enum", "values": ["timezone", "greeting", "schedule", "calendar"] },
+        "result": { "type": "enum", "values": ["done", "skipped"] }
+      }
+    },
+    "permission_result": {
+      "by": "client", "platforms": ["app"],
+      "fields": {
+        "permission": { "type": "enum", "values": ["calendar", "notification", "microphone"] },
+        "granted": { "type": "bool" }
+      }
+    },
+    "signed_out": { "by": "client", "platforms": ["app", "web"], "fields": {} },
+    "setting_changed": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "key": {
+          "type": "enum",
+          "values": [
+            "nightSummaryTime", "morningGreetingTime", "voiceReplyEnabled", "sleepStartTime", "sleepEndTime",
+            "workStartTime", "workEndTime", "timezone", "language", "nickname", "assistantName",
+            "assistantAvatar", "userAvatar", "usageStats"
+          ]
+        }
+      }
+    },
+
+    "message_sent": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "entry": { "type": "enum", "values": ["chat", "calendar_inline", "task_inline", "plugin_ask"] },
+        "input": { "type": "enum", "values": ["text", "voice"] },
+        "length_bucket": { "type": "enum", "values": ["1_20", "21_100", "101_500"] }
+      }
+    },
+    "reply_finished": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "ok": { "type": "bool" },
+        "duration_ms": { "type": "int" },
+        "tool_count": { "type": "int" },
+        "output_tokens": { "type": "int" }
+      }
+    },
+    "reply_blocked": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "reason": { "type": "enum", "values": ["insufficient_credits"] } }
+    },
+    "tool_used": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "tool": {
+          "type": "enum",
+          "values": [
+            "query_tasks", "create_task", "update_task", "delete_task", "decompose_task", "undo_last_change",
+            "sync_calendar", "update_user_habit", "web_search",
+            "plugin_ai_news__today",
+            "plugin_feishu_notes__add_note", "plugin_feishu_notes__search_notes", "plugin_feishu_notes__recent_notes",
+            "plugin_plan_expression_12w__view_plan",
+            "plugin_custom__add_record", "plugin_custom__show_recent", "plugin_custom__ask_model",
+            "plugin_custom__suggest_tasks", "plugin_custom__list_records", "plugin_custom__remove_records"
+          ]
+        },
+        "ok": { "type": "bool" }
+      }
+    },
+    "voice_input": {
+      "by": "client", "platforms": ["app"],
+      "fields": {
+        "result": { "type": "enum", "values": ["filled", "cancelled", "failed"] },
+        "duration_s": { "type": "int" }
+      }
+    },
+    "reply_spoken": { "by": "client", "platforms": ["app"], "fields": {} },
+    "text_copied": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": { "what": { "type": "enum", "values": ["message", "card", "note", "email"] } }
+    },
+
+    "task_created": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "level": { "type": "int" },
+        "via": { "type": "enum", "values": ["chat", "nightly", "plugin"] }
+      }
+    },
+    "task_changed": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "level": { "type": "int" },
+        "change": { "type": "enum", "values": ["rescheduled", "edited"] },
+        "via": { "type": "enum", "values": ["chat", "nightly", "plugin"] }
+      }
+    },
+    "task_completion_toggled": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "done": { "type": "bool" }, "days_from_plan": { "type": "int", "min": -3660 } }
+    },
+    "task_deleted": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "level": { "type": "int" },
+        "via": { "type": "enum", "values": ["page", "chat"] }
+      }
+    },
+    "change_undone": { "by": "server", "platforms": ["app", "web"], "fields": {} },
+    "overdue_moved": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "count": { "type": "int" } }
+    },
+    "calendar_viewed": {
+      "by": "client", "platforms": ["app", "web"],
+      "fields": { "view": { "type": "enum", "values": ["month", "day"] } }
+    },
+    "calendar_synced": {
+      "by": "server", "platforms": ["app"],
+      "fields": { "ok": { "type": "bool" }, "count": { "type": "int" } }
+    },
+    "reminder_opened": {
+      "by": "client", "platforms": ["app"],
+      "fields": { "kind": { "type": "enum", "values": ["task", "plugin"] } }
+    },
+    "review_viewed": {
+      "by": "client", "platforms": ["app"],
+      "fields": { "month_offset": { "type": "int" } }
+    },
+
+    "plugin_installed": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "plugin": { "type": "plugin" } }
+    },
+    "plugin_uninstalled": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "plugin": { "type": "plugin" } }
+    },
+    "plugin_action": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "plugin": { "type": "plugin" },
+        "action": { "type": "enum", "values": ["generate", "add_note", "pick_record", "delete_record", "cancel"] },
+        "ok": { "type": "bool" }
+      }
+    },
+    "plugin_builder_step": {
+      "by": "client", "platforms": ["app"],
+      "fields": {
+        "step": {
+          "type": "enum",
+          "values": [
+            "purpose", "logSetup", "logTalk", "logDaily", "logRemind", "dailySetup", "dailyContent",
+            "writeSetup", "writeTalk", "inboxSetup", "remindSetup", "remindTime", "result", "more"
+          ]
+        },
+        "purpose": { "type": "enum", "values": ["log", "daily", "write", "inbox", "remind"], "optional": true }
+      }
+    },
+    "plugin_created": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "purpose": { "type": "enum", "values": ["log", "daily", "write", "inbox", "remind"] },
+        "has_reminder": { "type": "bool" }
+      }
+    },
+    "plugin_record_added": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "via": { "type": "enum", "values": ["chat", "page", "reminder"] } }
+    },
+    "account_connection": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "provider": { "type": "enum", "values": ["feishu"] },
+        "result": { "type": "enum", "values": ["ok", "denied", "unavailable", "setupFailed"] }
+      }
+    },
+
+    "billing_viewed": {
+      "by": "client", "platforms": ["app"],
+      "fields": { "from": { "type": "enum", "values": ["banner", "settings"] } }
+    },
+    "order_created": {
+      "by": "server", "platforms": ["app"],
+      "fields": {
+        "package": { "type": "enum", "values": ["starter", "standard", "premium", "professional"] },
+        "amount_cents": { "type": "int" }
+      }
+    },
+    "order_paid": {
+      "by": "server", "platforms": ["app"],
+      "fields": {
+        "package": { "type": "enum", "values": ["starter", "standard", "premium", "professional"] },
+        "amount_cents": { "type": "int" }
+      }
+    },
+    "order_refunded": {
+      "by": "server", "platforms": ["app"],
+      "fields": {
+        "package": { "type": "enum", "values": ["starter", "standard", "premium", "professional"] },
+        "amount_cents": { "type": "int" }
+      }
+    },
+    "credits_charged": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": {
+        "millipoints": { "type": "int" },
+        "kind": { "type": "enum", "values": ["chat", "search", "plugin"] }
+      }
+    },
+
+    "feedback_submitted": {
+      "by": "server", "platforms": ["app", "web"],
+      "fields": { "category": { "type": "enum", "values": ["bug", "idea", "other"] } }
+    }
+  }
+}

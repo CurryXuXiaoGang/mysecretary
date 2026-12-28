@@ -14,6 +14,7 @@ export function toUserProfile(user: User, canUseTestAccount: boolean) {
     language: user.language,
     assistantName: resolveAssistantName(user.assistantName, currentLanguage()),
     voiceReplyEnabled: user.voiceReplyEnabled,
+    usageStats: user.usageStats,
     nightSummaryTime: user.nightSummaryTime,
     morningGreetingTime: user.morningGreetingTime,
     sleepStartTime: user.sleepStartTime,

@@ -6,6 +6,7 @@ import { User } from './entities/user.entity';
 import { UpdateSettingsDto, UsersService } from './users.service';
 import type { NicknameSync } from '../session/nickname-sync';
 import { UsersController } from './users.controller';
+import { testAnalytics } from '../analytics/testing/analytics-app';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 
 const ds: DataSource | null = await createTestDataSource([User]);
@@ -33,7 +34,7 @@ describe.skipIf(!ds)('用户语言', () => {
   });
   beforeEach(async () => {
     await ds!.query('TRUNCATE users RESTART IDENTITY CASCADE');
-    service = new UsersService(ds!.getRepository(User));
+    service = new UsersService(ds!.getRepository(User), testAnalytics(ds!));
   });
 
   const createUser = () => ds!.getRepository(User).save(ds!.getRepository(User).create({ id: '7', nickname: 'a' }));

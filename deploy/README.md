@@ -82,6 +82,7 @@ deploy/deploy.sh all
 | `2026-12-25-task-history.sql` | 给 `tasks` 表加三列：`original_date date NULL`、`postpone_count smallint NOT NULL DEFAULT 0`、`completed_at timestamptz NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行，已有的任务不回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-26-user-avatars.sql` | `users` 加 `assistant_avatar`、`user_avatar` 两列（`varchar(32)`，可空）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-29-nickname-rev.sql` | `users` 加 `nickname_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-30-usage-analytics.sql` | 新建 `usage_events`（主键 `event_id`，索引 `(subject, occurred_at)`、`occurred_at`）、`usage_daily`（主键 `(day, name, platform)`），`users` 加 `usage_stats boolean NOT NULL DEFAULT true`；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称和账号共用的上线和退回顺序
 
