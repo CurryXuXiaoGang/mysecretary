@@ -18,6 +18,9 @@ export function normalize(raw: Record<string, unknown>): Task {
   return camel as Task;
 }
 
+// 没打勾时该是哪一种：过了点、正在做、还没开始。刚取消勾选、还没重取到新数据时，记录里仍写着已完成
+export const openKind = (task: Task) => statusKind({ ...task, status: 1 }, new Date());
+
 export function statusKind(task: Pick<Task, 'status' | 'periodStart' | 'periodEnd' | 'startTime' | 'endTime'>, now: Date) {
   if (task.status === 2) return 'done' as const;
   if (task.status === 3) return 'cancelled' as const;

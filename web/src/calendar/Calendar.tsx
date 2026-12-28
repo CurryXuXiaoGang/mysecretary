@@ -4,7 +4,7 @@ import { useChat } from '../chat/store';
 import { getLang, t } from '../i18n';
 import { onTap } from '../onTap';
 import { Task } from '../types';
-import { dateKey, hm, monthCells, todayKey } from './model';
+import { dateKey, hm, monthCells, openKind, todayKey } from './model';
 import { TaskCheckbox } from './TaskCheckbox';
 import { useLoad } from './useLoad';
 import { useTaskActions } from './useTaskActions';
@@ -12,7 +12,9 @@ import { useTaskActions } from './useTaskActions';
 export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknown }) {
   const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, onChange);
   if (deleted) return null;
-  const meta = [task.startTime && hm(task.startTime), task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
+  const late = !done && task.status !== 3 && openKind(task) === 'unconfirmed'; // 过了点还没打勾
+  const time = task.startTime && hm(task.startTime) + (task.endTime ? `-${hm(task.endTime)}` : '');
+  const meta = [time, task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
     task.status === 3 && t('cancelled')].filter(Boolean).join(' · ');
   return (
     <div className="card row">
@@ -20,7 +22,7 @@ export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknow
       <div className="grow">
         <Link className="title" to={`/task/${task.id}`}>
           <div className={done || task.status === 3 ? 'struck' : ''}>{task.title}</div>
-          <div className="weak">{meta}</div>
+          <div className="weak">{late && <span className="warn">{t('unconfirmed')}{meta && ' · '}</span>}{meta}</div>
         </Link>
         {error && <div className="error">{error}</div>}
       </div>
@@ -56,8 +58,14 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
         {monthCells(month.getFullYear(), month.getMonth()).map((n, i) => {
           if (!n) return <span key={`e${i}`} />;
           const d = `${key}-${String(n).padStart(2, '0')}`;
-          const cls = [d === date && 'on', marks.data?.marks?.[d] && 'marked'].filter(Boolean).join(' ');
-          return <button key={d} className={cls} aria-pressed={d === date} onClick={() => setDate(d)}>{n}</button>;
+          const today = d === todayKey();
+          const cls = [d === date && 'on', today && 'today'].filter(Boolean).join(' ');
+          const count = Math.min(marks.data?.marks?.[d] ?? 0, 3);
+          return (
+            <button key={d} className={cls} aria-pressed={d === date} aria-current={today ? 'date' : undefined} onClick={() => setDate(d)}>
+              {n}<i aria-hidden>{'•'.repeat(count)}</i>
+            </button>
+          );
         })}
       </div>
       <div className="row between">
