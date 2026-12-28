@@ -1,7 +1,7 @@
 import { Language } from '../i18n/language';
 
 // 汇报格式「· 名称 · 时间」是系统提示词规定的，两种语言相同
-const REPORT_LINE = /^·\s.+·\s*\d{1,2}[:：]\d{2}/m;
+const REPORT_LINE = /^·\s.+·.*\d{1,2}[:：]\d{2}/m;
 
 // 回复里是不是在声称任务已经办好：完成态的说法，或汇报格式的清单行。
 // 只用来在「这一轮没有成功调用任何工具」时拦住编造的成功，见 streamChat。
@@ -20,7 +20,11 @@ const ZH_RESET_CLAIMS: RegExp[] = [
   /(?<!没|未|不)(?:清理|清空|清除|清掉|重置)(?:好|完|干净)?了/,
   /已经?(?:为你|帮你|给你)?(?:清理|清空|清除|重置)/,
 ];
+// 补记类说法：「补上了」「补好了」；「还没补上了」这类否定不算
+const ZH_BACKFILLED = /(?<!没|未)补(?:上|好|录好|记好)了/;
 const ZH_CLAIMS_OTHER: RegExp[] = [
+  ZH_BACKFILLED,
+  /(?<!没|未)(?:已经?标|都?标)(?:记)?(?:成|为)?(?:了)?(?:已)?完成/,
   /排好了|安排好了|排妥/,
   ...ZH_RESET_CLAIMS,
   ...ZH_SAVED_NOTE,
@@ -117,6 +121,9 @@ export function claimsOtherChange(text: string, language: Language = 'zh', after
 // 第一人称、一两个词的完成说法、对勾；不看清单行、被动句、状态句和“我这就去办”。
 const ZH_AFTER_LOOKUP: RegExp[] = [
   ZH_DID_BY_ME,
+  ZH_BACKFILLED,
+  // 只认句首、没有主语的「已标完成」；查询后说「会议已标完成」是在说现状
+  /(?:^|[，。；：\n])\s*(?:都)?已经?标(?:记)?(?:成|为)?(?:已)?完成/,
   ...ZH_RESET_CLAIMS,
   ...ZH_SAVED_NOTE,
   /(?:创建|建|记|改|调整|挪|删|写进|写入|加进|加到)好了/,

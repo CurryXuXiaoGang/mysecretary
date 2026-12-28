@@ -28,6 +28,7 @@ import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
 import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint } from './claim-guard';
+import { formatTaskCards, rewriteModelText } from './task-cards';
 import { TestAccountService } from '../test-account/test-account.service';
 import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
 import { t } from '../i18n/messages';
@@ -53,6 +54,9 @@ const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub
 
 // 会改动数据的工具（含测试账户的清空）；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
 const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change', RESET_TEST_ACCOUNT_TOOL]);
+
+// 成功后要出任务卡片的工具
+const CARD_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -259,8 +263,9 @@ export class LlmService {
         if (period_end !== undefined) fields.periodEnd = period_end;
         if (estimated_duration_min !== undefined) fields.estimatedDurationMin = estimated_duration_min;
         if (description !== undefined) fields.description = description;
-        await this.tasksService.updateTask(task_id, userId, fields as any, change);
-        return JSON.stringify({ done: true });
+        const updated = await this.tasksService.updateTask(task_id, userId, fields as any, change);
+        if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
+        return JSON.stringify({ done: true, id: updated.id });
       },
       {
         name: 'update_task',
@@ -284,7 +289,8 @@ export class LlmService {
         if (webSearchSucceeded) {
           return JSON.stringify({ error: '本条消息里已经联网搜索过，为安全起见不能在同一条消息里删除任务。请告诉用户：要删除请单独再发一条消息确认' });
         }
-        await this.tasksService.deleteTask(task_id, userId, change);
+        const deleted = await this.tasksService.deleteTask(task_id, userId, change);
+        if (!deleted) return JSON.stringify({ error: t('task.notFound', {}, language) });
         return JSON.stringify({ done: true });
       },
       {
@@ -344,7 +350,7 @@ export class LlmService {
           }, change);
           created.push({ id: task.id, title: task.title, date: sub.date, startTime: sub.start_time || null });
         }
-        return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, dates: created.map((c) => c.date) });
+        return JSON.stringify({ done: true, parentTitle: parent.title, createdCount: created.length, ids: created.map((c) => c.id), dates: created.map((c) => c.date) });
       },
       {
         name: 'decompose_task',
@@ -578,6 +584,28 @@ export class LlmService {
     return t('chat.searchStatus', { points: String(this.searchService.pointsFor(depth)) }, language);
   }
 
+  // 本轮新增、修改过的任务按最终状态生成卡片帧；取不到只记日志，不让聊天失败
+  private async taskCardsFrame(user: User, ids: Set<string>, language: Language): Promise<string | null> {
+    if (ids.size === 0) return null;
+    try {
+      const tasks = await this.tasksService.getTasksByIds(user.id, [...ids]);
+      const content = formatTaskCards(tasks, todayCN(user.timezone || undefined), language);
+      return content ? `data: ${JSON.stringify({ type: 'text', content })}\n\n` : null;
+    } catch (e) {
+      const { message, stack } = errorParts(e);
+      this.logger.error(`生成任务卡片失败 user=${user.id}：${message}`, stack);
+      return null;
+    }
+  }
+
+  private trackCardTasks(ids: Set<string>, toolName: string, args: Record<string, unknown>, result: string): void {
+    // 删掉的不再出卡，模型写的清单行也就不必因为它删掉
+    if (toolName === 'delete_task') ids.delete(String(args.task_id));
+    if (!CARD_TOOLS.has(toolName)) return;
+    const parsed = JSON.parse(result) as { id?: string; ids?: string[] };
+    for (const id of parsed.ids ?? [parsed.id]) if (id !== undefined) ids.add(String(id));
+  }
+
   private outputTokensOf(response: AIMessageChunk): number {
     return (response as any).usage_metadata?.output_tokens ?? (response as any).llmOutput?.tokenUsage?.completionTokens ?? 0;
   }
@@ -624,6 +652,8 @@ export class LlmService {
     let correctionUsed = false;
     // 这一轮联网搜索成功过：搜索不算「成功调用工具」，且声称办好的判断要收紧
     let webSearchSucceeded = false;
+    // 本回合成功新增、修改过的任务编号，回合结束时据此出卡片
+    const cardTaskIds = new Set<string>();
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const response = await llmWithTools.invoke(messages) as AIMessageChunk;
@@ -654,12 +684,16 @@ export class LlmService {
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;
       }
-      if (text) {
-        yield `data: ${JSON.stringify({ type: 'text', content: text })}\n\n`;
+      // 清单行（卡片）只由服务端按工具结果写；上面的判断用的是改写之前的原文
+      const shown = rewriteModelText(text, cardTaskIds.size > 0);
+      if (shown && (shown === text || shown.trim())) {
+        yield `data: ${JSON.stringify({ type: 'text', content: shown })}\n\n`;
       }
 
       // 没有 tool call，说明 LLM 已经完成，退出循环
       if (!hasCalls) {
+        const cards = await this.taskCardsFrame(user, cardTaskIds, language);
+        if (cards) yield cards;
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;
       }
@@ -681,6 +715,7 @@ export class LlmService {
               else {
                 successfulToolCalls++;
                 if (TASK_MUTATION_TOOLS.has(toolCall.name) || pluginDataTools.has(toolCall.name)) successfulMutations++;
+                this.trackCardTasks(cardTaskIds, toolCall.name, toolCall.args, result);
               }
             }
             yield `data: ${JSON.stringify({ type: 'tool_result', tool: toolCall.name, result: toClientToolResult(result, toolCall.name) })}\n\n`;
@@ -709,6 +744,8 @@ export class LlmService {
     }
 
     // Reached MAX_ROUNDS without a final non-tool response; emit done with 0 tokens
+    const cards = await this.taskCardsFrame(user, cardTaskIds, language);
+    if (cards) yield cards;
     yield `data: ${JSON.stringify({ type: 'done', outputTokens: 0 })}\n\n`;
   }
 }

@@ -144,6 +144,12 @@ export class TasksService {
     return { ...task, ancestors };
   }
 
+  // 聊天回合结束时取任务的最终状态出卡片；删掉的自然取不到
+  async getTasksByIds(userId: string, ids: string[]): Promise<Task[]> {
+    if (ids.length === 0) return [];
+    return this.taskRepo.find({ where: { userId, id: In(ids) } });
+  }
+
   async getAncestorChain(taskId: string): Promise<Task[]> {
     const result = await this.dataSource.query(
       `WITH RECURSIVE ancestor_chain AS (
@@ -220,10 +226,10 @@ export class TasksService {
     throw new BadRequestException(task.level !== 4 ? t('task.onlyDayCheckable') : t('task.cancelledNotCheckable'));
   }
 
-  async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+  async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<boolean> {
+    return this.dataSource.transaction(async (manager) => {
       const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
-      if (!tree) return;
+      if (!tree) return false;
 
       // 已完成的下级保留（parent_id 置 null），未完成的级联删除
       await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
@@ -234,6 +240,7 @@ export class TasksService {
           payload: { task: tree.task, descendants: tree.descendants },
         });
       }
+      return true;
     });
   }
 

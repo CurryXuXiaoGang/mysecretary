@@ -28,7 +28,7 @@ describe('LlmService.streamChat：只查询过、没有成功修改任务，就�
 
   beforeEach(async () => {
     tasks = {
-      deleteTask: vi.fn(async () => undefined),
+      deleteTask: vi.fn(async () => true),
       getMonthTasks: vi.fn(async () => []),
       undoLastChange: vi.fn(async () => ({ done: true, reverted: { created: 1, updated: 0, deleted: 0 }, removedTasks: [], restoredTasks: [] })),
     };
@@ -134,7 +134,8 @@ describe('LlmService.streamChat：只查询过、没有成功修改任务，就�
   ] as const)('只查询之后正常的回复不被拦（%s）：%s', async (language, replyText, message) => {
     script = [callTool('query_tasks', lookup), reply(replyText)];
     const { text } = await run(message, language);
-    expect(text).toBe(replyText);
+    // 模型写的清单行下发时换成「•」，不画成任务卡片
+    expect(text).toBe(replyText.replace(/^·/gm, '•'));
     expect(invokeCalls).toHaveLength(2);
   });
 
