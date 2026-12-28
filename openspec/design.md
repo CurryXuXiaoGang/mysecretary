@@ -129,7 +129,8 @@
 - **账号页面**：`/settings`（设置，退出在这里）、`/onboarding`（注册后的两步引导：问候时间、睡眠和工作时段）、`/feedback`、`/about`、`/review`（按月复盘，入口在设置页点数下面，见第 4d 节）（`web/src/pages/`）。预置头像和手机端是同一套（`web/src/avatar.tsx`）。
 - **测试模式**：登录后的页面顶部有常驻横条，带「切回我的账户」（`web/src/TestBanner.tsx`）。
 - **复制**：消息、插件卡片、插件页的文字和提示条、任务备注旁有复制按钮（`web/src/copy.tsx`）；标明能复制的文字下方一直显示「复制」。
-- **插件**：入口是主页顶栏和设置页的「插件」。`/plugins` 是列表，分「已安装」和「还没安装」，已安装的点开进插件页、「管理」进详情；`/plugins/<编号>` 是详情，装卸、连接和断开账号、删除自建插件，操作按钮在「数据存在哪」「它会」「它碰不到」之后；`/plugin/<编号>` 是插件页，没安装时转到详情页（`web/src/pages/`）。授权在当前标签页打开第三方页面。没有新建和修改自建插件。
+- **插件**：入口是主页顶栏和设置页的「插件」。`/plugins` 是列表，分「已安装」和「还没安装」，已安装的点开进插件页、「管理」进详情；`/plugins/<编号>` 是详情，装卸、连接和断开账号、删除自建插件，操作按钮在「数据存在哪」「它会」「它碰不到」之后；`/plugin/<编号>` 是插件页，没安装时转到详情页（`web/src/pages/`）。授权在当前标签页打开第三方页面。
+- **新建、编辑自己的插件**：`canCreate` 为真时，列表右上角有「新建插件」（`/plugins/new`），自己建的详情里有「编辑」（`/plugins/<编号>/edit`），点「需要修改」的也进编辑，右上角能删。步骤、每一步的检查、代填和文字照手机搬（`web/src/builder/`，见第 5 节）；网页自己的：浏览器的后退等于「上一步」，改过没保存的离开前先问，没保存的留在这个标签页里（`sessionStorage` 的 `pluginDraft:<用户编号>:<插件编号或 new>`），刷新、去登录再回来接着填；提醒写明是手机响、网页不响。
 - **插件卡片**：聊天气泡里显示插件名、内容和「打开插件」，和插件页用同一套积木组件（`web/src/plugins/PluginCard.tsx`、`Blocks.tsx`）。
 - **每日卡片**：打开主页时在问候之后显示，每个浏览器每个账户每天一次，记在 `localStorage` 的 `dailyCards:<用户编号>`（`web/src/plugins/daily.ts`）。
 - **其他页面**：`/login`、`/register`、`/forgot-password`（右上角切换语言）、`/legal/terms`、`/legal/privacy`（沙盒 iframe 展示）、`/legal/reconfirm`。
@@ -189,7 +190,7 @@
 - **账号连接状态变了**：在这台手机上连接、重新连接或断开账号之后，插件页重新取；发现授权过期、或者在别处断开时不重取，页面上没记下的内容还在（`providers/plugin_page_provider.dart`）。
 - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
 - **卡片可以带专供复制的全文**：卡片格式有一个可选字段 `copy_text`（不超过 2000 字，计入整份说明书的 64 KB 上限），不显示在卡片上、不朗读、不交给模型，只在长按复制时用；没有这个字段的卡片按显示的内容复制。飞书笔记在笔记比卡片显示的更长时填它，插件页上全文合计有上限（`backend/src/plugins/feishu-notes/feishu-notes.page.ts`）；聊天里搜笔记、看最近的笔记，以及「记一条」之后的确认卡片，也在笔记比卡片显示的更长时填它（`feishu-notes.provider.ts`）。规格见 `user/copy-text`，复制的交互见第 4c 节。
-- **新建、编辑插件的文字用大白话**：界面和后端返回的原因里不出现内容池、提示词、记录本、插件页、模型（英文 pool、prompt、record book、plugin page、model），由 `test/l10n_parity_test.dart` 和 `recipe-package.spec.ts` 检查。
+- **新建、编辑插件的文字用大白话**：界面和后端返回的原因里不出现内容池、提示词、记录本、插件页、模型（英文 pool、prompt、record book、plugin page、model），由 `test/l10n_parity_test.dart` 和 `recipe-package.spec.ts` 检查。网页用同样的键，和手机逐字比（`web/src/sharedtexts.test.ts`）：手机改了一句，网页也要改，不然 PR 过不了。
 - **外部链接**只用系统浏览器打开，只认 http 和 https（`services/link_opener.dart`）。
 - **每日卡片**：装了插件的用户每天第一次打开聊天页时显示；同一台设备同一天显示过就不再请求（`services/plugin_daily_cards.dart`）。
 
