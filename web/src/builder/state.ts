@@ -14,6 +14,7 @@ type Work = {
 export type State = {
   pluginId: string | null; lang: Lang; // 插件的语言：新建时是选的那个例子的语言，编辑时是插件自己的
   recorded: Field[]; // 已经有记录的插件，编辑前要记的几项：不能删、不能改类型，选项只能加
+  reminded: boolean; // 编辑前就设了提醒：关掉、删掉时，手机要等下次打开 App 才停
   before: { action: Action; example: string; when: string; recentDays: number; id: string }[]; // 编辑前的每项本事，改了又改回来时用
   purpose: Purpose | null; works: Record<string, Work>; exampleId: string; // 各个例子改到什么样都留着
   step: Step | null; // null 是第一步「选用途」
@@ -30,13 +31,13 @@ const look = (draft: Draft, material: string) => JSON.stringify([writeDraft(draf
 const work = (draft: Draft, auto: Auto | null, material: string): Work => ({ draft, auto, material, start: look(draft, material) });
 
 export const startNew = (lang: Lang): State =>
-  ({ pluginId: null, lang, recorded: [], before: [], purpose: null, works: {}, exampleId: '', step: null, detour: false, visit: 0 });
+  ({ pluginId: null, lang, recorded: [], reminded: false, before: [], purpose: null, works: {}, exampleId: '', step: null, detour: false, visit: 0 });
 
 // 认得出是哪类用途就从那一类的第 2 步开始，认不出的直接打开「更多设置」
 export function editing(pluginId: string, pkg: unknown, hasRecords: boolean, uiLang: Lang, info: BuilderInfo): State {
   const draft = readDraft(pkg), language = (pkg as { language?: unknown } | null)?.language, kind = purposeOf(draft);
   const s: State = {
-    ...startNew(language === 'zh' || language === 'en' ? language : uiLang), pluginId, recorded: hasRecords ? draft.fields : [],
+    ...startNew(language === 'zh' || language === 'en' ? language : uiLang), pluginId, recorded: hasRecords ? draft.fields : [], reminded: draft.remindOn,
     before: draft.abilities.map(({ id, action, example, when, recentDays }) => ({ id, action, example, when, recentDays })),
     purpose: info.purposes.find((p) => p.kind === kind) ?? null, works: { '': work(draft, null, '') },
   };

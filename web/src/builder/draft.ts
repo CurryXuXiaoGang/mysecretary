@@ -28,7 +28,7 @@ const texts = (x: unknown) => list(x).filter((v) => typeof v === 'string');
 const numbers = (x: unknown) => list(x).filter((v) => typeof v === 'number');
 const oneOf = <T extends string>(x: unknown, all: readonly T[], or: T) => (all.includes(x as T) ? x as T : or);
 
-const newId = () => crypto.randomUUID();
+const newId = () => Math.random().toString(36).slice(2); // 只在页面里认是哪一项，不发出去
 export const blankField = (): Field => ({ id: newId(), label: '', type: 'text', unit: '', latestOnly: false, options: [] });
 export const blankAbility = (): Ability => ({ id: newId(), action: 'add_record', when: '', example: '', prompt: '', recentDays: 0 });
 

@@ -223,7 +223,7 @@ describe('记东西：第 2 步', () => {
     await click(choice('喝水'));
     expect(field('名字').value).toBe('喝水记录');
     expect(button(/杯数/).textContent).toBe('杯数数字 · 杯');
-    expect(select('杯数').value).toBe('sum');
+    expect(select('杯数 加起来 / 只看最近一次').value).toBe('sum');
     await next();
     expect([field('记的时候').value, field('问的时候').value]).toEqual(['刚喝了两杯水', '这周喝了多少水']);
   });
@@ -376,12 +376,17 @@ describe('记东西：第 2 步', () => {
     expect(screen.getAllByRole('textbox', { name: '每次记什么' }).map((x) => (x as HTMLInputElement).value)).toEqual(['一二三四五六七八九']);
     expect(screen.getByText('最多 8 个字')).toBeTruthy();
   });
+  it('同一项的两个下拉框，读屏念得出是哪个：什么类型、怎么算', async () => {
+    await from('体重');
+    await click(button(/^体重/));
+    expect(screen.getAllByRole('combobox').map((x) => x.getAttribute('aria-label'))).toEqual(['体重', '体重 加起来 / 只看最近一次']);
+  });
   it('只剩一项时不能删；数字能改成只看最近一次', async () => {
     await from();
     await click(button(/杯数/));
     expect(query('删除')).toBeNull();
-    await pick(select('杯数', 1), 'latest');
-    expect(select('杯数', 1).value).toBe('latest');
+    await pick(select('杯数 加起来 / 只看最近一次'), 'latest');
+    expect(select('杯数 加起来 / 只看最近一次').value).toBe('latest');
     await toResult();
     expect(preview().record.fields[0].agg).toBe('latest');
   });
@@ -567,6 +572,23 @@ describe('记东西：第 5 步，要不要到点提醒', () => {
     for (const day of ['一', '二', '三', '四', '五', '六']) await click(tick(day));
     expect(screen.getByText('还差：选一下哪几天')).toBeTruthy();
     expect(nextOn()).toBe(false);
+  });
+  it('关掉早就在响的提醒：写明手机下次打开 App 才停；新建的、本来就没有的不写', async () => {
+    const stops = '手机下次打开 App 以后才不再响';
+    await turnedOn();
+    await click(toggle());
+    expect(text()).not.toContain(stops);
+    cleanup();
+    const weightExample = (builderJson.zh.purposes as { examples: { id: string; draft: Record<string, unknown> }[] }[])[0].examples.find((e) => e.id === 'weight')!;
+    server.stored['u-1'] = { package: { version: 1, language: 'zh', ...weightExample.draft, remind: { times: ['21:00'], days: [1], text: '称了吗' } } };
+    await open('/plugins/u-1/edit');
+    await nexts(3);
+    expect(text()).not.toContain(stops);
+    await click(toggle());
+    expect(text()).toContain(stops);
+    await next();
+    await click(button('更多设置'));
+    expect(text()).toContain(stops);
   });
   it('通知的样子跟着写的话变，几行都画出来；太长当场说', async () => {
     await turnedOn();
@@ -1035,7 +1057,8 @@ describe('最后一步：建好以后是这样', () => {
     rejected(SAVE, [['plugins', '最多建 20 个插件']]);
     const scroll = vi.mocked(Element.prototype.scrollIntoView).mockClear();
     await click(button('保存'));
-    expect(scroll.mock.contexts).toEqual([document.querySelector('.page')]);
+    // 滚的是页头：测试账户里 .page 自己是滚动的那一层，让它自己滚进来不会动里面的内容
+    expect(scroll.mock.contexts).toEqual([document.querySelector('.page > header')]);
   });
   it('回去改了再进来，早先取的样子晚到了也不用', async () => {
     const waits: ReturnType<typeof held>[] = [];

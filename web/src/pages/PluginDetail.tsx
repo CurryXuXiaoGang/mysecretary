@@ -21,9 +21,12 @@ const refusals = new Map<string | null, Key>([
 function Detail({ id }: { id: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
-  const canCreate = useLoad<{ canCreate: boolean }>('/plugins/builder').data?.canCreate === true; // 没取到就当不能，不提示
+  const builder = useLoad<{ canCreate: boolean }>('/plugins/builder'), canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
   const { busy, error: failure, run, reset, mine } = useAction();
-  useComeback(() => { if (!busy) void reload(); }); // 正在装卸的，做完自己会重取
+  useComeback(() => {
+    if (canCreate === undefined) void builder.reload();
+    if (!busy) void reload(); // 正在装卸的，做完自己会重取
+  });
   const [connect, setConnect] = useConnectResult();
   const [asking, setAsking] = useState<'uninstall' | 'disconnect' | 'remove' | null>(null);
   const [outdated, setOutdated] = useState<Info>(); // 断开或卸载已经成功、还没重取到新的那份

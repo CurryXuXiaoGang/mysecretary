@@ -154,7 +154,7 @@ export function App() {
       reload();
     };
     const onStorage = (e: StorageEvent) => {
-      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
+      if (e.key === 'testReset') return void (userId.current !== null && testing.current && reloadData());
       if (e.key === null || e.key === 'testMode') sync();
     };
     // 浏览器原样恢复的页面（从第三方的授权页按后退回来），离开期间的通知不一定还会来：自己核对一次

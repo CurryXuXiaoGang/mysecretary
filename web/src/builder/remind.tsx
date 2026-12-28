@@ -13,8 +13,15 @@ import { Builder } from './useBuilder';
 // 到点提醒：几点、哪几天、说什么、通知的样子。只在手机上响，不申请浏览器的通知权限
 
 const PhoneOnly = () => <div className="notice">{t(testMode.on() ? 'pluginReminderTestAccount' : 'pluginBuilderRemindOnPhone')}</div>;
-const Switch = ({ b, text }: { b: Builder; text: string }) =>
-  <Toggle text={text} on={current(b.state).draft.remindOn} onChange={(on) => b.dispatch({ type: 'edit', change: (d) => turnRemind(d, on, b.state.lang) })} />;
+const Switch = ({ b, text }: { b: Builder; text: string }) => {
+  const on = current(b.state).draft.remindOn;
+  return (
+    <>
+      <Toggle text={text} on={on} onChange={(v) => b.dispatch({ type: 'edit', change: (d) => turnRemind(d, v, b.state.lang) })} />
+      {!on && b.state.reminded && <Note>{t('pluginStopsLater')}</Note>}
+    </>
+  );
+};
 
 // 每个时间一个框，改了就算数。光标离开这一排再排先后、去重复：边打边排的话，正在改的框、正要点的 × 会跑掉
 function Times({ b }: { b: Builder }) {

@@ -1,7 +1,7 @@
 import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
-import { BuilderInfo, readInfo } from '../builder/draft';
+import { BuilderInfo, readDraft, readInfo } from '../builder/draft';
 import { footerLines } from '../builder/problems';
 import { atEntry, editing, progressOf, startNew, State } from '../builder/state';
 import { StepView } from '../builder/steps';
@@ -20,7 +20,7 @@ import { PageHeader } from './PageHeader';
 type Stored = { package: unknown; needsFix: boolean; hasRecords: boolean };
 
 // 读不出来的插件，改不好就在这里删掉
-function RemoveBroken({ id, onRemoved }: { id: string; onRemoved: () => void }) {
+function RemoveBroken({ id, reminds, onRemoved }: { id: string; reminds: boolean; onRemoved: () => void }) {
   const [asking, setAsking] = useState(false);
   const { busy, error, run } = useAction();
   const remove = () => run(async (live) => {
@@ -34,6 +34,7 @@ function RemoveBroken({ id, onRemoved }: { id: string; onRemoved: () => void }) 
       {asking && (
         <Dialog title={t('remove')} onClose={() => setAsking(false)}>
           <p>{t('pluginDeleteConfirm')}</p>
+          {reminds && <p className="weak">{t('pluginStopsLater')}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions">
             <button type="button" onClick={() => setAsking(false)} autoFocus>{t('cancel')}</button>
@@ -79,7 +80,8 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const navigate = useNavigate();
   const { key, pathname, state: from } = useLocation(); // from：列表是从哪个入口进来的，带回去
   const box = useRef<HTMLDivElement>(null);
-  const toTop = () => { box.current?.scrollIntoView(); }; // 不能把它的返回值给 effect：新版 Chrome 里是 Promise
+  // 滚页头，不滚整页：测试账户里整页自己是滚动的那一层。不能把返回值给 effect：新版 Chrome 里是 Promise
+  const toTop = () => { box.current?.firstElementChild?.scrollIntoView(); };
   const entry = atEntry(state), progress = progressOf(state);
 
   // 浏览器的后退等于「上一步」，在开头那一步才离开；改过、没保存的，离开前先问。正在保存时哪也不去。
@@ -125,7 +127,7 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
     <div className="page builderpage" ref={box}>
       <PageHeader title={title} onBack={back}>
         <span className="weak">{step === null ? t('pluginBuilderFirstStep') : progress?.join('/')}</span>
-        {needsFix && pluginId && <RemoveBroken id={pluginId} onRemoved={removed} />}
+        {needsFix && pluginId && <RemoveBroken id={pluginId} reminds={state.reminded} onRemoved={removed} />}
       </PageHeader>
       <div className="steps" aria-hidden><i style={{ width: `${step === null ? 8 : progress ? (progress[0] / progress[1]) * 100 : 100}%` }} /></div>
       {/* 换一步就重新画：展开过的收起来 */}
@@ -157,24 +159,26 @@ function Load({ userId, id }: { userId: string; id: string | null }) {
   const read = known?.read;
   const [begun, setBegun] = useState<{ begin: State; base: string }>();
   if (!begun && read?.canCreate && (id === null || stored.data)) {
-    const base = id === null ? '' : JSON.stringify(stored.data);
+    const base = id === null ? '' : JSON.stringify(stored.data!.package), kept = keptDraft(userId, id, base);
     // 读不出来的旧插件，后端认不出原来有哪几项，不锁；这里也不锁，才改得好
-    const begin = keptDraft(userId, id, base) ?? (id === null ? startNew(lang) : editing(id, stored.data!.package, stored.data!.hasRecords && !stored.data!.needsFix, lang, read));
-    setBegun({ begin, base });
+    const fresh = id === null ? startNew(lang) : editing(id, stored.data!.package, stored.data!.hasRecords && !stored.data!.needsFix, lang, read);
+    // 接着填的，锁哪几项按现在的：可能刚在手机上记了第一条
+    setBegun({ begin: kept && id !== null ? { ...kept, recorded: fresh.recorded } : kept ?? fresh, base });
   }
   if (read && begun) {
     const mine = all.data?.filter((p) => p.mine).length ?? 0;
     return <Form userId={userId} info={read} {...begun} needsFix={stored.data?.needsFix ?? false} full={mine >= (read.limits.plugins ?? Infinity)} />;
   }
-  if (read && !read.canCreate) return <Frame id={id}><p>{t('pluginBuilderCantCreate')}</p></Frame>;
-  const failed = [info, stored].find((x) => x.error);
-  if (!failed) return <Frame id={id}><p className="weak">{t('loading')}</p></Frame>;
   const removed = () => {
     dropDraft(userId, id);
     navigate('/plugins', { replace: true, state: from });
   };
-  // 取不到这个插件的，也可能是内容坏了：留一个删除
-  const tail = id !== null && failed === stored && stored.status !== 404 && <RemoveBroken id={id} onRemoved={removed} />;
+  // 读不出来的，不能新建的人也能删；取不到这个插件的，也可能是内容坏了
+  const broken = stored.data?.needsFix || (stored.error !== undefined && stored.status !== 404);
+  const tail = id !== null && broken && <RemoveBroken id={id} reminds={stored.data !== undefined && readDraft(stored.data.package).remindOn} onRemoved={removed} />;
+  if (read && !read.canCreate) return <Frame id={id} tail={tail}><p>{t('pluginBuilderCantCreate')}</p></Frame>;
+  const failed = [info, stored].find((x) => x.error);
+  if (!failed) return <Frame id={id}><p className="weak">{t('loading')}</p></Frame>;
   return <Frame id={id} tail={tail}><p className="error">{failed.error} <button onClick={() => void failed.reload()}>{t('retry')}</button></p></Frame>;
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { api, ApiError } from '../api';
+import { api, ApiError, sameUser } from '../api';
 import { PluginBlock } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { useMounted } from '../useMounted';
@@ -56,6 +56,7 @@ export function useBuilder(userId: string, info: BuilderInfo, begin: State, base
     setShown((x) => ({ visit: x.visit, scenes: x.scenes }));
     const { pluginId } = state, body = packageOf(state);
     try {
+      if (!(await sameUser(userId))) return true; // 整页正在换掉
       const id = pluginId ?? (await api<{ id: string }>('/plugins/mine', 'POST', body)).id;
       if (pluginId) await api(`/plugins/mine/${encodeURIComponent(pluginId)}`, 'PUT', body);
       forget();
@@ -73,9 +74,9 @@ export function useBuilder(userId: string, info: BuilderInfo, begin: State, base
     if (!mine()) return;
     const { exampleId } = state, daily = current(state).draft.daily === 'model', material = current(state).material.trim();
     setTrying((x) => [...x, exampleId]);
-    const result = await api<{ text: string }>('/plugins/mine/try', 'POST', { mode: daily ? 'daily' : 'write', prompt: request, ...(daily ? {} : { material }), language: state.lang })
-      .then(({ text }) => ({ text }), (e: Error) => ({ reason: e.message }));
-    if (!mounted.current) return;
+    const result = await sameUser(userId).then((same) => (same ? api<{ text: string }>('/plugins/mine/try', 'POST', { mode: daily ? 'daily' : 'write', prompt: request, ...(daily ? {} : { material }), language: state.lang }) : null))
+      .then((r) => r && { text: r.text }, (e: Error) => ({ reason: e.message }));
+    if (!mounted.current || !result) return;
     dispatch({ type: 'tried', exampleId, prompt: request, material, ...result });
     setTrying((x) => x.filter((id) => id !== exampleId));
   };

@@ -353,6 +353,15 @@ describe('清空测试数据', () => {
     expect(input().value).toBe('');
     expect(sessionStorage.getItem('pluginDraft:t1:new'), '没保存的插件也是测试数据').toBeNull();
   });
+  it('本页是自己的账户时，别的标签页清空测试数据：本页不动，没保存的插件还在', async () => {
+    signIn();
+    await openChat();
+    await type(input(), '写到一半');
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
+    await storage('testReset');
+    await flush();
+    expect([input().value, sessionStorage.getItem('pluginDraft:u1:new')]).toEqual(['写到一半', '{}']);
+  });
   const say = async (reply: Response) => {
     intercept = (url, method) => {
       if (url !== '/api/chat/messages' || method !== 'POST') return undefined;

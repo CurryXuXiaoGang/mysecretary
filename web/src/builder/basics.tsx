@@ -79,7 +79,7 @@ function FieldCard({ b, field, index }: { b: Builder; field: Field; index: numbe
   const name = field.label || t('pluginBuilderFieldsTitle'); // 读屏念完名字，会接着念选的是哪个
   const edit = (change: Partial<Field>) => editDraft(b, { fields: fields.map((f) => (f.id === field.id ? { ...f, ...change } : f)) });
   const agg = field.type === 'number' && (
-    <Pick name={name} value={field.latestOnly ? 'latest' : 'sum'} onChange={(v) => edit({ latestOnly: v === 'latest' })}
+    <Pick name={`${name} ${t('pluginBuilderAggSum')} / ${t('pluginBuilderAggLatest')}`} value={field.latestOnly ? 'latest' : 'sum'} onChange={(v) => edit({ latestOnly: v === 'latest' })}
       options={[['sum', t('pluginBuilderAggSum')], ['latest', t('pluginBuilderAggLatest')]]} />
   );
   if (!open) {

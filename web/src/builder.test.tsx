@@ -66,6 +66,7 @@ describe('读不出来的插件', () => {
     await type(field('名字'), '体重');
     await click(button('删除'));
     expect(screen.getByRole('dialog').textContent).toContain('删除后，这个插件和它记下的内容都会删除');
+    expect(screen.getByRole('dialog').textContent).toContain('手机下次打开 App 以后才不再响');
     server.answer = (method) => (method === 'DELETE' ? json({ message: '服务器开小差了' }, 500) : undefined);
     await click(remove('删除'));
     expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe('服务器开小差了');
@@ -85,6 +86,13 @@ describe('读不出来的插件', () => {
     await open('/plugins/u-0/edit');
     expect(text()).toContain('插件不存在');
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+  });
+  it('没设提醒的，删除时不提手机', async () => {
+    const { remind: _, ...quiet } = weight;
+    server.stored['u-1'].package = { ...quiet, name: '一二三四五六七八九十一二三' };
+    await open('/plugins/u-1/edit');
+    await click(button('删除'));
+    expect(screen.getByRole('dialog').textContent).not.toContain('手机');
   });
   it('存坏的内容什么形状都读得进来，不会白屏', async () => {
     server.stored['u-1'].package = { record: { fields: [null, 3, { label: 5, options: [1, '甲'] }] }, abilities: 'x', remind: { times: [9], days: ['一'] } };
@@ -188,6 +196,17 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     await open('/plugins/u-1/edit');
     expect(field('名字').value).toBe('手机上改的');
   });
+  it('编辑到一半，手机上记了第一条，刷新：改的还在，记过的那几项锁上了', async () => {
+    server.stored['u-1'].hasRecords = false;
+    await open('/plugins/u-1/edit');
+    await type(field('名字'), '网页上改的');
+    cleanup();
+    server.stored['u-1'].hasRecords = true;
+    await open('/plugins/u-1/edit');
+    expect(field('名字').value).toBe('网页上改的');
+    await click(button(/^体重/));
+    expect((screen.getByRole('combobox', { name: '体重' }) as HTMLSelectElement).disabled).toBe(true);
+  });
   it('改到一半，在别的标签页换了账户：回到这个标签页，换成那个账户的主页，不问也不拦', async () => {
     await start(/^记东西/);
     await type(field('名字'), '我的水');
@@ -211,6 +230,20 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     await flush();
     expect(result.current.state.works.report.tried?.text).toBe('写好了');
     expect(Object.keys(sessionStorage)).toEqual([]);
+  });
+  it('在另一个窗口换了登录账户，这边直接点保存、试写：不发，换成那个账户的主页', async () => {
+    for (const [kind, name] of [[/^先存着/, '保存'], [/^帮我写东西/, '试写一次（约 1 点）']] as const) {
+      signIn('u1');
+      sessionStorage.clear();
+      await start(kind);
+      await type(field('名字'), '我的箱子');
+      await next();
+      signIn('u2');
+      await click(button(name));
+      await flush();
+      expect([path(), sent('POST', '/api/plugins/mine'), sent('POST', '/api/plugins/mine/try')]).toEqual(['/', [], []]);
+      cleanup();
+    }
   });
   it('左上角的返回连点两下，只退一步；退到了插件列表的，第二下也不会再退', async () => {
     const twice = async () => { for (const detail of [1, 2]) { await act(async () => { fireEvent.click(button('返回'), { detail }); }); await flush(); } };
@@ -300,6 +333,31 @@ describe('从哪里进', () => {
     await act(async () => tell(json({ ...builderJson.zh, canCreate: true })));
     await flush();
     expect(field('名字').value).toBe('体重记录');
+  });
+  it('还不知道能不能新建时点进来的，其实不能新建：说清楚，也能在这里删掉', async () => {
+    server.canCreate = false;
+    server.shelf = [plugin('u-1', { needsFix: true })];
+    server.stored['u-1'].needsFix = true;
+    await open('/plugins', '/plugins/u-1/edit');
+    expect(text()).toContain('你还不能新建插件');
+    await click(button('删除'));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    expect([path(), screen.queryByText('体重记录')]).toEqual(['/plugins', null]);
+    cleanup();
+    server.shelf = [plugin('u-1')];
+    server.stored['u-1'].needsFix = false;
+    await open('/plugins/u-1/edit');
+    expect(screen.queryByRole('button', { name: '删除' })).toBeNull(); // 好好的插件在详情页删
+  });
+  it('没取到能不能新建：在详情页上切回来时再取一次，「编辑」就有了', async () => {
+    let down = true;
+    server.answer = (_, url) => (down && url === '/api/plugins/builder' ? json({ message: '服务器开小差了' }, 500) : undefined);
+    await open('/plugins/u-1');
+    expect(screen.queryByRole('link', { name: '编辑' })).toBeNull();
+    down = false;
+    await act(async () => switchTabs());
+    await flush();
+    expect(screen.getByRole('link', { name: '编辑' })).toBeTruthy();
   });
   it('没取到能不能新建：在列表上点「重试」、人回来时再取一次，两个入口就有了', async () => {
     let down = true;
