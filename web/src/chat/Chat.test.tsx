@@ -8,6 +8,7 @@ import { PluginBlock, PluginCardRecord } from '../plugins/types';
 import { shouldSend } from '../shouldSend';
 import { Message, User } from '../types';
 import { Chat, MessageText } from './Chat';
+import { messageTime } from './time';
 import { ChatProvider, useChat } from './store';
 
 describe('聊天呈现', () => {
@@ -26,6 +27,26 @@ describe('聊天呈现', () => {
   });
 });
 
+describe('消息时间，和手机一样写', () => {
+  const now = new Date(2026, 11, 28, 9, 30);
+  const at = (...x: [number, number, number, number, number]) => messageTime(new Date(x[0], x[1] - 1, x[2], x[3], x[4]).toISOString(), now);
+  it.each([
+    ['今天只写钟点', [2026, 12, 28, 0, 5], '00:05', '00:05'],
+    ['Scenario 昨天的消息', [2026, 12, 27, 14, 5], '昨天 14:05', 'Yesterday 14:05'],
+    ['前天起写月日', [2026, 12, 26, 23, 59], '12月26日 23:59', 'Dec 26 23:59'],
+    ['不是今年的带年份', [2025, 12, 31, 8, 0], '2025年12月31日 08:00', 'Dec 31, 2025 08:00'],
+  ] as const)('%s', (_, when, zh, en) => {
+    setLang('zh', false);
+    expect(at(...(when as unknown as [number, number, number, number, number]))).toBe(zh);
+    setLang('en', false);
+    expect(at(...(when as unknown as [number, number, number, number, number]))).toBe(en);
+  });
+  it('元旦那天看昨晚的消息：写昨天，不写年份', () => {
+    setLang('zh', false);
+    expect(messageTime(new Date(2026, 11, 31, 22, 0).toISOString(), new Date(2027, 0, 1, 9))).toBe('昨天 22:00');
+  });
+});
+
 describe('聊天界面', () => {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   const msg = (n: number, extra: Partial<Message> = {}): Message =>
@@ -34,6 +55,7 @@ describe('聊天界面', () => {
   let history: Message[];
   let dailyCards: PluginCardRecord[] | Promise<PluginCardRecord[]>;
   let balance: number;
+  let touchOnly: boolean;
   let push: (event: object) => void;
   let end: () => void;
   const fetchMock = vi.fn();
@@ -47,6 +69,8 @@ describe('聊天界面', () => {
     history = [msg(1)];
     dailyCards = [];
     balance = 10;
+    touchOnly = false;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none) and (pointer: coarse)' && touchOnly }));
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
@@ -103,6 +127,35 @@ describe('聊天界面', () => {
     expect(screen.getByText('回复失败了')).toBeTruthy();
     expect(screen.getByText('你好')).toBeTruthy();
     expect(button().disabled).toBe(false);
+  });
+
+  it('Scenario 手机浏览器里分行写：只有触屏时回车换行，点「发送」才发出去', async () => {
+    touchOnly = true;
+    await show();
+    type('第一行');
+    expect(fireEvent.keyDown(input(), { key: 'Enter', keyCode: 13 })).toBe(true); // 没拦下来，浏览器会换行
+    expect(sends()).toHaveLength(0);
+    type('第一行\n第二行');
+    await act(async () => { fireEvent.click(button()); });
+    expect(JSON.parse(sends()[0][1].body).content).toBe('第一行\n第二行');
+  });
+
+  it('用键盘的：回车被拦下来，不会多出一个空行', async () => {
+    await show();
+    type('你好');
+    let kept!: boolean;
+    await act(async () => { kept = fireEvent.keyDown(input(), { key: 'Enter', keyCode: 13 }); });
+    expect(kept).toBe(false);
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('输入框跟着内容长高：垫在下面撑高度的那一份和框里的字一样，发出去以后变回一行', async () => {
+    await show();
+    const sizer = () => input().parentElement!.dataset.text;
+    type('一\n二\n三');
+    expect(sizer()).toBe('一\n二\n三');
+    await act(async () => { fireEvent.click(button()); });
+    expect(sizer()).toBe('');
   });
 
   it('超过 500 字：提示、不发请求、保留草稿', async () => {

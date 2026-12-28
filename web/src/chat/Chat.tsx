@@ -2,11 +2,12 @@ import { ReactNode, Ref, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Avatar } from '../avatar';
 import { dateKey } from '../calendar/model';
 import { CopyButton } from '../copy';
-import { getLang, t } from '../i18n';
+import { t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
-import { shouldSend } from '../shouldSend';
 import { Context, Message, User } from '../types';
+import { Composer, Draft } from './Composer';
 import { useChat } from './store';
+import { messageTime } from './time';
 
 export function MessageText({ text }: { text: string }) {
   return (
@@ -22,8 +23,6 @@ export function MessageText({ text }: { text: string }) {
 }
 
 function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: Ref<HTMLDivElement> }) {
-  const when = new Date(message.createdAt).toLocaleString(getLang() === 'zh' ? 'zh-CN' : 'en-US',
-    { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
     <div className={message.role === 1 ? 'msg me' : 'msg'} ref={ref}>
       {message.role !== 1 && <Avatar kind="assistant" id={user?.assistantAvatar} size={32} />}
@@ -31,7 +30,7 @@ function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: R
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
         {message.content && (message.role === 1 ? message.content : <MessageText text={message.content} />)}
         {message.pluginCards?.map((record, i) => <PluginCard key={i} record={record} daily={message.isDailyCard} />)}
-        <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{when}</span>
+        <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{messageTime(message.createdAt)}</span>
         {message.content && <CopyButton text={message.content} />}
       </div>
       {message.role === 1 && <Avatar kind="user" id={user?.userAvatar} size={32} />}
@@ -45,12 +44,9 @@ const HEAD = 80; // 每日卡片至少露出这么高，看得到插件名和标
 const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | null) =>
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
-type Draft = [string, (value: string) => void];
-export function Chat({ context, hint, draft: kept, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
+export function Chat({ context, hint, draft, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
   const chat = useChat();
   const own = useState('');
-  const [draft, setDraft] = kept ?? own;
-  const [warning, setWarning] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
   const stick = useRef(true); // 停在最新处时才跟着新内容滚
@@ -92,6 +88,8 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
   const tail = chat.messages.findLastIndex((m) => !m.isDailyCard || day(m) !== day(last)) + 1;
   const aboveId = chat.messages[tail - 1]?.id;
 
+  // 刚发出一句：翻着旧消息的也回到最新处
+  useLayoutEffect(() => { if (chat.streaming) stick.current = true; }, [chat.streaming]);
   useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error]);
   useLayoutEffect(() => {
     // 原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
@@ -99,16 +97,6 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
     if (box.current && a?.el.isConnected) box.current.scrollTop += a.el.offsetTop - a.top;
     anchor.current = null;
   }, [firstId]);
-
-  const submit = () => {
-    const text = draft.trim();
-    if (!text || chat.streaming || chat.noCredits) return;
-    if (text.length > 500) return setWarning(t('tooLong'));
-    setDraft('');
-    setWarning('');
-    stick.current = true;
-    void chat.send(text, context);
-  };
 
   const rows: ReactNode[] = chat.messages.map((m, i) =>
     <Bubble key={m.id} message={m} user={user} ref={i === tail ? card : i === tail - 1 ? above : undefined} />);
@@ -138,18 +126,7 @@ export function Chat({ context, hint, draft: kept, user }: { context?: Context; 
       }}>
         {rows}
       </div>
-      {warning && <div className="banner">{warning}</div>}
-      <div className="composer">
-        <textarea rows={1} aria-label={hint} value={draft} disabled={chat.noCredits}
-          placeholder={chat.noCredits ? t('noCreditsHint') : hint}
-          onChange={(e) => { setDraft(e.target.value); setWarning(''); }}
-          onKeyDown={(e) => {
-            if (!shouldSend({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode })) return;
-            e.preventDefault();
-            submit();
-          }} />
-        <button className="primary" disabled={chat.streaming || chat.noCredits} onClick={submit}>{t('send')}</button>
-      </div>
+      <Composer context={context} hint={hint} draft={draft ?? own} />
     </div>
   );
 }
