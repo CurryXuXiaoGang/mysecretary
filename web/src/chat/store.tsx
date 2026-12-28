@@ -17,6 +17,7 @@ const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Mess
 function useChatState(onReset: () => void) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false); // 正在第一次取记录，或者取更早的
   const [streaming, setStreaming] = useState(false);
   const [partial, setPartial] = useState('');
   const [status, setStatus] = useState('');
@@ -30,7 +31,8 @@ function useChatState(onReset: () => void) {
   const busy = useRef(false);
   const behind = useRef(false); // 回复途中人回来过：回复结束后记录也要重取
   const sent = useRef(0);
-  const loading = useRef(false);
+  const older = useRef(false); // 正在取更早的
+  const placeRef = useRef<{ id: string; offset: number } | null>(null); // 主页正翻到哪条、露出来多少；停在最新处是空的
   const opening = useRef<Promise<void> | null>(null);
   const greetedSlot = useRef('');
   const asTest = useRef(testMode.on()); // 这份聊天是哪个账户的（换账户会整个重建）
@@ -111,9 +113,12 @@ function useChatState(onReset: () => void) {
     void loadQuota();
     if (!busy.current) setError('');
     try {
+      if (!loaded.current) setLoading(true);
       await loadLatest();
     } catch (e) {
       return setLoadError((e as Error).message);
+    } finally {
+      setLoading(false);
     }
     await greet(user, before);
     void fetchDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
@@ -151,8 +156,9 @@ function useChatState(onReset: () => void) {
   // 返回是否真的补进了更早的消息
   const loadOlder = useCallback(async () => {
     const first = list.current.find((m) => !isLocal(m));
-    if (!hasMore || !first || loading.current) return false;
-    loading.current = true;
+    if (!hasMore || !first || older.current) return false;
+    older.current = true;
+    setLoading(true);
     try {
       const page = await api<Message[]>(`/chat/messages?limit=20&before_id=${first.id}`);
       // 等待期间列表因缺口整段换过：这一页接不上了
@@ -165,7 +171,8 @@ function useChatState(onReset: () => void) {
       setLoadError((e as Error).message);
       return false;
     } finally {
-      loading.current = false;
+      older.current = false;
+      setLoading(false);
     }
   }, [hasMore, update]);
 
@@ -227,7 +234,7 @@ function useChatState(onReset: () => void) {
     placeDaily.current();
   }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, refresh, loadOlder, send, setVisible };
+  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

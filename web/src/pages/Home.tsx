@@ -31,6 +31,7 @@ export function Home({ user }: { user: User }) {
   const [view, setView] = useState<View>(() => (saved.userId === user.id ? saved : { tab: 'chat' }));
   useEffect(() => { saved = { ...view, userId: user.id }; }, [view, user.id]);
   const { tab, date = todayKey() } = view;
+  const [taps, setTaps] = useState(0); // 已经在聊天了，又点了几次「聊天」
   const { open, refresh, draft } = useChat();
   // 资料刷新不重新问候：只在进主页时读一次最新的
   const latest = useRef(user);
@@ -64,7 +65,7 @@ export function Home({ user }: { user: User }) {
       {!wide && (
         <nav className="row bar tabs">
           {(['chat', 'calendar'] as const).map((x) => (
-            <button key={x} aria-pressed={tab === x} onClick={() => setView((v) => ({ ...v, tab: x }))}>
+            <button key={x} aria-pressed={tab === x} onClick={() => (x === 'chat' && tab === 'chat' ? setTaps((n) => n + 1) : setView((v) => ({ ...v, tab: x })))}>
               {t(x === 'chat' ? 'tabChat' : 'tabCalendar')}
             </button>
           ))}
@@ -76,7 +77,7 @@ export function Home({ user }: { user: User }) {
           <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d === todayKey() ? undefined : d }))} /></div>
         )}
         {(wide || tab === 'chat') && (
-          <Chat user={user} context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
+          <Chat home taps={taps} user={user} context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
         )}
       </div>
     </div>

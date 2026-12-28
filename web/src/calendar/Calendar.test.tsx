@@ -64,7 +64,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', fetchMock);
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 let account = 0;
 const show = async (path: string | string[] = '/') => {
@@ -338,6 +338,19 @@ describe('主页和聊天', () => {
     await click(screen.getByRole('button', { name: '日历' }));
     expect(screen.getByText('部门周会')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('窄屏已经在聊天了，再点一次「聊天」：回到最新消息', async () => {
+    wide = false;
+    override = (url) => (url.startsWith('/api/chat') ? json([{ id: 's1', role: 2, content: '早就说过的', createdAt: '2026-12-23T00:00:00Z' }]) : undefined);
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+    await show();
+    const msgs = document.querySelector('.msgs') as HTMLElement;
+    msgs.scrollTop = 100;
+    await act(async () => { fireEvent.scroll(msgs); });
+    await click(screen.getByRole('button', { name: '聊天' }));
+    expect(msgs.scrollTop).toBe(900);
   });
 
   it('从详情返回时停在原来的标签和日期', async () => {

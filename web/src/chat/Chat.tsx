@@ -24,7 +24,7 @@ export function MessageText({ text }: { text: string }) {
 
 function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: Ref<HTMLDivElement> }) {
   return (
-    <div className={message.role === 1 ? 'msg me' : 'msg'} ref={ref}>
+    <div className={message.role === 1 ? 'msg me' : 'msg'} data-id={message.id} ref={ref}>
       {message.role !== 1 && <Avatar kind="assistant" id={user?.assistantAvatar} size={32} />}
       <div className="bubble copyable">
         {message.isProactiveGreeting && <div className="weak">{t('smartGreeting')}</div>}
@@ -38,19 +38,23 @@ function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: R
   );
 }
 
+const bubbles = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[data-id]')];
 const HEAD = 80; // 每日卡片至少露出这么高，看得到插件名和标签
 // 消息区滚到哪里算「最新处」。平时是最底下。最后是每日卡片时只到它的开头：卡片常常比消息区还高，
 // 滚到底会把上面的问候或回答顶出画面。上面那条太长、放不下它的全部时，露出它的结尾和卡片的开头
 const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | null) =>
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
-export function Chat({ context, hint, draft, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
+// home：主页的聊天，去别的页面再回来还停在原来那条。taps：点了几次「聊天」标签，再点就回到最新处
+type Props = { context?: Context; hint: string; draft?: Draft; user?: User; home?: boolean; taps?: number };
+export function Chat({ context, hint, draft, user, home, taps = 0 }: Props) {
   const chat = useChat();
   const own = useState('');
   const box = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ el: HTMLElement; top: number } | null>(null); // 加载更早前的第一条消息及其位置
   const stick = useRef(true); // 停在最新处时才跟着新内容滚
   const passed = useRef(false); // 用户翻过了每日卡片的开头，已经翻到最底下
+  const returning = useRef(home); // 刚回到主页，还没停到原来那条
   const height = useRef(0); // 消息区当前高度
   const card = useRef<HTMLDivElement>(null); // 最后那批每日卡片的第一张
   const above = useRef<HTMLDivElement>(null); // 它上面那条消息
@@ -58,6 +62,26 @@ export function Chat({ context, hint, draft, user }: { context?: Context; hint: 
     const el = box.current;
     if (el && stick.current) el.scrollTop = newest(el, card.current, above.current);
   }, []);
+  // 记录画出来以后，停到离开时的那一条；它已经不在了就照旧停在最新处
+  const { placeRef } = chat;
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !returning.current || !chat.messages.length) return;
+    returning.current = false;
+    const at = placeRef.current;
+    const row = at && bubbles(el).find((m) => m.dataset.id === at.id);
+    if (!row) return;
+    stick.current = false;
+    el.scrollTop = row.offsetTop + at.offset;
+  }, [chat.messages, placeRef]);
+  // 消息撑不满窗口就没有滚动条，更早的翻不出来：接着取，直到能滚动或者取完。取不到就停下，原因已经写出来
+  const { hasMore, loading, loadOlder, error } = chat;
+  const fill = useCallback(() => {
+    const el = box.current;
+    if (el && hasMore && !loading && !error && el.clientHeight > 0 && el.scrollHeight <= el.clientHeight) void loadOlder();
+  }, [hasMore, loading, loadOlder, error]);
+  const latestFill = useRef(fill);
+  useEffect(() => { latestFill.current = fill; });
   // 消息区自己变高变矮时（任务详情加载完、手机键盘弹出、转屏）也要停在原来的地方：最底下，或者每日卡片的开头
   useLayoutEffect(() => {
     const el = box.current;
@@ -66,6 +90,7 @@ export function Chat({ context, hint, draft, user }: { context?: Context; hint: 
       if (passed.current) el.scrollTop = el.scrollHeight;
       else follow();
       height.current = el.clientHeight;
+      latestFill.current();
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -88,15 +113,22 @@ export function Chat({ context, hint, draft, user }: { context?: Context; hint: 
   const tail = chat.messages.findLastIndex((m) => !m.isDailyCard || day(m) !== day(last)) + 1;
   const aboveId = chat.messages[tail - 1]?.id;
 
-  // 刚发出一句：翻着旧消息的也回到最新处
-  useLayoutEffect(() => { if (chat.streaming) stick.current = true; }, [chat.streaming]);
-  useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error]);
+  // 刚发出一句、又点了一次「聊天」：翻着旧消息的也回到最新处。回来时本来就在回复的不算
+  const { streaming } = chat;
+  const before = useRef({ taps, streaming });
+  useLayoutEffect(() => {
+    if (taps !== before.current.taps || (streaming && !before.current.streaming)) stick.current = true;
+    before.current = { taps, streaming };
+  }, [taps, streaming]);
+  useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error, taps]);
   useLayoutEffect(() => {
     // 原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
     const a = anchor.current;
     if (box.current && a?.el.isConnected) box.current.scrollTop += a.el.offsetTop - a.top;
+    else follow();
     anchor.current = null;
-  }, [firstId]);
+  }, [follow, firstId]);
+  useEffect(fill, [fill, firstId]);
 
   const rows: ReactNode[] = chat.messages.map((m, i) =>
     <Bubble key={m.id} message={m} user={user} ref={i === tail ? card : i === tail - 1 ? above : undefined} />);
@@ -119,11 +151,16 @@ export function Chat({ context, hint, draft, user }: { context?: Context; hint: 
           passed.current = end && beyond >= 2;
         }
         const first = el.querySelector<HTMLElement>('.msg');
+        if (home) { // 记下最上面露出来的是哪条
+          const top = stick.current || passed.current ? undefined : bubbles(el).find((m) => m.offsetTop + m.offsetHeight > el.scrollTop);
+          placeRef.current = top ? { id: top.dataset.id!, offset: el.scrollTop - top.offsetTop } : null;
+        }
         if (el.scrollTop > 40 || !chat.hasMore || anchor.current || !first) return;
         anchor.current = { el: first, top: first.offsetTop };
         // 什么都没补进来时清掉记录，免得下次错用
         void chat.loadOlder().then((added) => { if (!added) anchor.current = null; });
       }}>
+        {chat.loading && <p className="weak loading"><span>{t('loading')}</span></p>}
         {rows}
       </div>
       <Composer context={context} hint={hint} draft={draft ?? own} />

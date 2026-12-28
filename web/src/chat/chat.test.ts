@@ -322,7 +322,7 @@ describe('聊天状态', () => {
   describe('每日卡片', () => {
     // 聊天界面也画出来：用户看不到聊天时，卡片不会放进列表
     const setup = () => renderHook(useChat, {
-      wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { hint: '' }), children)),
+      wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { home: true, hint: '' }), children)),
     }).result;
     const card = (id: string) => ({ pluginId: id, pluginName: id, card: { blocks: [{ type: 'text', text: id }] } });
     const asked = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/plugins/daily-cards').length;
