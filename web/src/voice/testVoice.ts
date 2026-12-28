@@ -61,5 +61,20 @@ export function fakeVoice() {
 }
 export const noVoice = () => { delete (navigator as { mediaDevices?: unknown }).mediaDevices; };
 
+// 假的朗读
+type FakeVoice = { name: string; lang: string; localService: boolean; default?: boolean };
+export const speaker = { voices: [] as FakeVoice[], said: [] as string[], voice: '', stopped: 0, loaded: () => {} };
+export function fakeSpeaker() {
+  Object.assign(speaker, { voices: [{ name: 'Tingting', lang: 'zh-CN', localService: true }], said: [], voice: '', stopped: 0, loaded: () => {} });
+  vi.stubGlobal('SpeechSynthesisUtterance', class { voice?: FakeVoice; constructor(public text: string) {} });
+  vi.stubGlobal('speechSynthesis', {
+    getVoices: () => speaker.voices,
+    addEventListener: (_: string, done: () => void) => { speaker.loaded = done; },
+    speak: (u: { text: string; voice?: FakeVoice }) => { speaker.said.push(u.text); speaker.voice = u.voice?.name ?? ''; },
+    cancel: () => { speaker.stopped++; },
+  });
+}
+export const noSpeaker = () => { vi.unstubAllGlobals(); };
+
 // 等一轮异步的事做完
 export const settle = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); });

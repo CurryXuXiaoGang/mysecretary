@@ -2,6 +2,7 @@ import { MouseEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Key, t } from '../i18n';
 import { shouldSend } from '../shouldSend';
 import { Context } from '../types';
+import { warmUp } from '../voice/aloud';
 import { canRecord } from '../voice/recorder';
 import { useSpeech } from '../voice/useSpeech';
 import { DraftState, NOTHING } from './draft';
@@ -32,6 +33,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
     if (text.length > 500) return setWarning('tooLong');
     setDraft(NOTHING);
     setWarning(undefined);
+    warmUp();
     void send(text, context, draft.spoken);
   };
   const mic = t(phase ? 'voiceFinish' : 'voiceStart');

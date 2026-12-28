@@ -30,10 +30,11 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .me .bubble{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
 .taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
 .composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}
-/* 说话：麦克风、录音中的一行 */
+/* 说话：麦克风、录音中的一行、朗读开关 */
 .mic{display:grid;place-items:center;width:44px;height:44px;margin:2px 0;padding:0;border-radius:50%}.mic.on{background:var(--primary);color:var(--on-primary)}
 .recording{padding:8px 16px 0;color:var(--text2);font-size:13px}.recording i{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--danger)}
 .composer textarea[readonly]{opacity:1} /* 边说边出的字要看得清 */
+.chatstate{padding:4px 12px}.readaloud{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}.readaloud[aria-pressed=true]{color:var(--primary)}
 /* 输入框和垫着的那一份放在同一格里，一样的字、一样的内边距和边框、一样的折行：内容多高就多高，最多 4 行，再多在框里滚 */
 .grower{flex:1;min-width:0;display:grid;max-height:116px}.grower>*,.grower::after{grid-area:1/1;min-width:0}
 .grower textarea{resize:none;border-radius:20px;max-height:116px;scrollbar-width:none} /* 滚动条占了宽度，折行就和垫着的那一份对不上 */

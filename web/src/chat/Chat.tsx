@@ -5,6 +5,7 @@ import { CopyButton } from '../copy';
 import { t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
 import { Context, Message, User } from '../types';
+import { ReadAloud } from '../voice/ReadAloud';
 import { Composer } from './Composer';
 import { DraftState, NOTHING } from './draft';
 import { useChat } from './store';
@@ -161,7 +162,7 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
 
   return (
     <>
-      <div className="weak" style={{ padding: '4px 12px' }}>{chat.streaming ? chat.status || t('thinking') : t('idle')}</div>
+      <div className="row between chatstate"><span className="weak">{chat.streaming ? chat.status || t('thinking') : t('idle')}</span><ReadAloud /></div>
       {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
       <div className="msgs" ref={box} onScroll={(e) => {
         const el = e.currentTarget;

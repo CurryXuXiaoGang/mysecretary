@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DraftState } from '../chat/draft';
 import { Key } from '../i18n';
+import { hush } from './aloud';
 import { Phase, speak, Speech, Trouble } from './speech';
 
 const TROUBLES: Record<Trouble, Key> = {
@@ -17,6 +18,7 @@ export function useSpeech([draft, setDraft]: DraftState, warn: (key?: Key) => vo
   const clicked = useRef(0);
   const start = () => {
     const show = (said: string) => setDraft({ text: draft.text + said, spoken: draft.spoken || said !== '' });
+    hush(true);
     warn();
     setPhase('asking');
     setSeconds(0);
@@ -25,6 +27,7 @@ export function useSpeech([draft, setDraft]: DraftState, warn: (key?: Key) => vo
       text: show,
       end(said, trouble) {
         speech.current = null;
+        hush(false);
         setPhase(null);
         show(said);
         if (trouble) warn(TROUBLES[trouble]);

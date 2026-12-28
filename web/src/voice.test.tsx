@@ -9,9 +9,9 @@ import { TaskPage } from './pages/TaskPage';
 import { MemoryRouter } from './testRouter';
 import { resetSession, signIn } from './testSession';
 import { User } from './types';
-import { fakeVoice, io, noVoice, settle, socket } from './voice/testVoice';
+import { fakeSpeaker, fakeVoice, io, noVoice, settle, socket, speaker } from './voice/testVoice';
 
-// 聊天框里说话。麦克风和连接都是假的
+// 聊天框里说话、聊天上方的朗读。麦克风、连接和朗读都是假的
 const json = (body: unknown) => new Response(JSON.stringify(body));
 const task = { id: '5', level: 4, title: '牙医', description: '洗牙', periodStart: '2026-12-24', periodEnd: '2026-12-24', startTime: '15:00:00', endTime: null, status: 1, ancestors: [] };
 const fetchMock = vi.fn();
@@ -28,6 +28,7 @@ beforeEach(() => {
   resetSession();
   signIn();
   fakeVoice();
+  fakeSpeaker();
   vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('hover') ? touch : wide, addEventListener() {}, removeEventListener() {} }));
   fetchMock.mockReset().mockImplementation(async (url: string, init: RequestInit = {}) => {
     if (init.method === 'POST') return new Response(new ReadableStream({ start(c) {
@@ -258,5 +259,82 @@ describe('语音用不了时说明原因', () => {
     await heard('明天下午');
     await act(async () => { window.dispatchEvent(new Event('offline')); });
     expect([input().value, text().includes('Voice recognition is temporarily unavailable. Use the keyboard instead.')]).toEqual(['明天下午', true]);
+  });
+});
+
+describe('朗读回复', () => {
+  const ask = async (reply?: string) => { type('明天有什么安排'); await tap('发送'); await answer(reply); };
+  const said = () => speaker.said.filter(Boolean);
+  const aloud = () => button('朗读').getAttribute('aria-pressed');
+  it('Scenario 默认不出声；打开后读回复；重新打开页面还是打开的；关掉就不读', async () => {
+    await show();
+    await ask('有两件事');
+    expect([aloud(), said()]).toEqual(['false', []]);
+    await tap('朗读');
+    await ask('明天没有安排');
+    expect([aloud(), said()]).toEqual(['true', ['明天没有安排']]);
+    cleanup();
+    await show();
+    expect(aloud()).toBe('true');
+    await tap('朗读');
+    await ask('又一条');
+    expect(said()).toEqual(['明天没有安排']);
+    expect(posts().every((p) => !('voice' in p))).toBe(true);
+  });
+  it('出错的回复不读；用户看不到聊天时到的不读，回来也不补', async () => {
+    await show();
+    await tap('朗读');
+    await ask();
+    type('再问');
+    await tap('发送');
+    await tab('hidden');
+    await answer('后台到的');
+    await tab('visible');
+    expect(said()).toEqual([]);
+  });
+  it('Scenario 读到一半要说话：马上停，录完不接着读；录音时到的回复不读', async () => {
+    await show();
+    await tap('朗读');
+    type('第一句');
+    await tap('发送');
+    const before = speaker.stopped;
+    await speak();
+    expect(speaker.stopped).toBeGreaterThan(before);
+    await answer('录音时到的');
+    await tap('说完了');
+    await done('第二句');
+    expect(said()).toEqual([]);
+    await tap('发送');
+    await answer('这条要读');
+    expect(said()).toEqual(['这条要读']);
+  });
+  it('在别的标签页关掉了：回来时开关跟着变', async () => {
+    await show();
+    await tap('朗读');
+    await tab('hidden');
+    localStorage.removeItem('readAloud');
+    await tab('visible');
+    expect(aloud()).toBe('false');
+  });
+  it('离开聊天、切到别的标签页：停', async () => {
+    await show();
+    await tap('朗读');
+    let before = speaker.stopped;
+    await tab('hidden');
+    expect(speaker.stopped).toBe(before + 1);
+    await tab('visible');
+    before = speaker.stopped;
+    await act(async () => { await go('/settings'); });
+    expect(speaker.stopped).toBeGreaterThan(before);
+  });
+  it('Scenario 只有联网的声音：开关还是关着，说明原因；不能朗读的浏览器不显示开关', async () => {
+    speaker.voices = [{ name: 'Google 普通话', lang: 'zh-CN', localService: false }];
+    await show();
+    await tap('朗读');
+    expect([aloud(), text().includes('这台设备没有能在本机朗读的声音')]).toEqual(['false', true]);
+    cleanup();
+    Reflect.deleteProperty(window, 'speechSynthesis');
+    await show();
+    expect(query('朗读')).toBeNull();
   });
 });

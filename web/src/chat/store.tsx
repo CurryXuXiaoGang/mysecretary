@@ -6,6 +6,7 @@ import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
 import { Context, Message, Task, User } from '../types';
 import { useMounted } from '../useMounted';
+import { read } from '../voice/aloud';
 import { Draft, NOTHING } from './draft';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
@@ -222,7 +223,10 @@ function useChatState(reset: () => void) {
       if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
     // 先把回复留在列表里，刷新历史失败也看得见
-    if (finished && text) append(local(2, text));
+    if (finished && text) {
+      append(local(2, text));
+      if (mounted.current && visible.current) void read(text);
+    }
     // 工具执行过数据就已经删了，回复没正常结束也一样
     if (reset) {
       // 清空前的记录和草稿整段丢掉，下面按服务端现有的重读
