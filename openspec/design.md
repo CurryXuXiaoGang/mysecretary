@@ -133,7 +133,8 @@
 - **新建、编辑自己的插件**：`canCreate` 为真时，列表右上角有「新建插件」（`/plugins/new`），自己建的详情里有「编辑」（`/plugins/<编号>/edit`），点「需要修改」的也进编辑，右上角能删。步骤、每一步的检查、代填和文字照手机搬（`web/src/builder/`，见第 5 节）；网页自己的：浏览器的后退等于「上一步」，改过没保存的离开前先问，没保存的留在这个标签页里（`sessionStorage` 的 `pluginDraft:<用户编号>:<插件编号或 new>`），刷新、去登录再回来接着填；提醒写明是手机响、网页不响。
 - **插件卡片**：聊天气泡里显示插件名、内容和「打开插件」，和插件页用同一套积木组件（`web/src/plugins/PluginCard.tsx`、`Blocks.tsx`）。
 - **每日卡片**：打开主页时在问候之后显示，每个浏览器每个账户每天一次，记在 `localStorage` 的 `dailyCards:<用户编号>`（`web/src/plugins/daily.ts`）。
-- **其他页面**：`/login`、`/register`、`/forgot-password`（右上角切换语言）、`/legal/terms`、`/legal/privacy`（沙盒 iframe 展示）、`/legal/reconfirm`。
+- **语音**：输入框左边是麦克风，点一下开始、再点一下结束，不用按住；录音时上方一行是秒数和「取消」，麦克风变成实心的「说完了」，输入框只读、文字实时出现，「发送」不可用；说完留在框里改好再发。用不了时在原来「内容太长」的位置说明原因（`web/src/voice/`、`chat/Composer.tsx`）。聊天上方右侧是「朗读」开关，默认关，记在 `localStorage` 的 `readAloud`，和手机的「语音播报」无关；只用设备自带的声音。
+- **任务备注**：`https://` 开头的地址能点，在新标签页打开，到空白或中文标点为止，和手机一样（`web/src/calendar/NotesText.tsx`）。
 
 ## 4. 聊天界面约定
 
