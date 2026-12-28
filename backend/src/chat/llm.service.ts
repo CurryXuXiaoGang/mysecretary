@@ -174,7 +174,7 @@ export class LlmService {
     );
 
     const createTaskTool = tool(
-      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, plan_id, plan_start_stage }) => {
+      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, plan_id, plan_start_stage, status }) => {
         // 方案相关校验
         if (plan_id !== undefined) {
           if (level === 4) {
@@ -229,7 +229,8 @@ export class LlmService {
           estimatedDurationMin: estimated_duration_min || null,
           description: description || null,
           source: 1,
-          status: 1,
+          // 补记过去做过的事：直接建成已完成；其他值按未完成
+          ...(status === 2 ? { status: 2, completedAt: new Date() } : { status: 1 }),
         }, change);
         return JSON.stringify({ done: true, id: task.id, title: task.title });
       },
@@ -248,6 +249,7 @@ export class LlmService {
           description: z.string().optional().describe('任务详细描述'),
           plan_id: z.string().optional().describe('方案编号，年/月/周目标可带；日级任务禁止传'),
           plan_start_stage: z.number().int().optional().describe('起步阶段，从 1 开始，默认 1'),
+          status: z.number().optional().describe('状态: 1=未完成（默认） 2=已完成（补记已经做过的事时用）'),
         }),
       },
     );
@@ -396,11 +398,11 @@ export class LlmService {
       async () => {
         // 测试账户不写系统日历，不能让模型说「会自动同步」
         if (user.isTest) return JSON.stringify({ done: true, message: t('testAccount.syncCalendarNote', undefined, language) });
-        return JSON.stringify({ done: true, message: '客户端会在本次对话结束后自动同步到系统日历，无需手动操作' });
+        return JSON.stringify({ done: true, message: t('calendar.syncNote', undefined, language) });
       },
       {
         name: 'sync_calendar',
-        description: '同步任务到手机系统日历。每次对话结束后客户端会自动执行，用户要求立即同步时调用此工具告知已安排',
+        description: '同步任务到手机系统日历。每次对话结束后客户端会自动把今天起 30 天内的任务同步过去，今天以前的任务不会写进手机日历；用户问到日历同步时调用此工具，按返回内容如实告知',
         schema: z.object({}),
       },
     );

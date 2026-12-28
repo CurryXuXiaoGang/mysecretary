@@ -206,4 +206,25 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
     expect(error).toHaveBeenCalled();
     error.mockRestore();
   });
+
+  it.each([
+    [2, 2, true],
+    [undefined, 1, false],
+    [3, 1, false],
+  ])('create_task status=%s：建成 status=%s', async (status, expected, completed) => {
+    script = [callTool('create_task', { ...createArgs('陪娃', '2026-12-26'), status }), reply('记好了')];
+    await run('上周末陪娃了');
+    const row = [...store.values()][0] as Row & { completedAt?: Date };
+    expect(row.status).toBe(expected);
+    expect(row.completedAt).toEqual(completed ? new Date() : undefined);
+  });
+
+  it.each([
+    ['zh', '客户端会在本次对话结束后自动把今天起 30 天内的任务同步到手机系统日历；今天以前的任务不会写进手机日历，在 App 的日历页能看到'],
+    ['en', "After this conversation ends, the app automatically syncs tasks from today through the next 30 days to the phone's system calendar. Tasks before today are not written to the phone calendar; they can be seen on the calendar page in the app"],
+  ] as const)('sync_calendar（%s）说清只同步今天起 30 天', async (language, message) => {
+    script = [callTool('sync_calendar', {}), reply('好')];
+    const { results } = await run('同步日历', language);
+    expect(results[0]).toEqual({ done: true, message });
+  });
 });

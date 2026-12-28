@@ -20,6 +20,13 @@ import { t } from '../i18n/messages';
 // 任务最初定在哪天：延期过的看初定日期
 const FIRST_DATE = 'COALESCE(t.original_date, t.period_start)';
 
+export interface TurnChanges {
+  created: number;
+  updated: number;
+  deleted: number;
+  undone: boolean;
+}
+
 @Injectable()
 export class TasksService {
   constructor(
@@ -148,6 +155,25 @@ export class TasksService {
   async getTasksByIds(userId: string, ids: string[]): Promise<Task[]> {
     if (ids.length === 0) return [];
     return this.taskRepo.find({ where: { userId, id: In(ids) } });
+  }
+
+  // 按触发改动的用户消息统计这一轮实际做了什么，聊天历史里带给模型
+  async summarizeChanges(userId: string, sourceMessageIds: string[]): Promise<Map<string, TurnChanges>> {
+    if (sourceMessageIds.length === 0) return new Map();
+    const rows = await this.dataSource.query(
+      `SELECT b.source_message_id::text AS id,
+         COUNT(DISTINCT o.task_id) FILTER (WHERE o.kind = 'create')::int AS created,
+         COUNT(DISTINCT o.task_id) FILTER (WHERE o.kind = 'update' AND NOT EXISTS (
+           SELECT 1 FROM task_undo_operations c
+           WHERE c.batch_id = o.batch_id AND c.kind = 'create' AND c.task_id = o.task_id))::int AS updated,
+         COUNT(DISTINCT o.task_id) FILTER (WHERE o.kind = 'delete')::int AS deleted,
+         bool_and(b.undone_at IS NOT NULL) AS undone
+       FROM task_undo_batches b JOIN task_undo_operations o ON o.batch_id = b.id
+       WHERE b.user_id = $1 AND b.source_message_id = ANY($2::bigint[])
+       GROUP BY b.source_message_id`,
+      [userId, sourceMessageIds],
+    );
+    return new Map(rows.map(({ id, ...changes }: TurnChanges & { id: string }) => [id, changes]));
   }
 
   async getAncestorChain(taskId: string): Promise<Task[]> {

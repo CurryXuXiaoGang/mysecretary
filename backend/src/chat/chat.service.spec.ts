@@ -387,3 +387,92 @@ describe('ChatService.getHistory 分页安全', () => {
     expect(repo._builder._andWhereCalls).toHaveLength(1);
   });
 });
+
+describe('ChatService 历史记录带实际改动、关联任务', () => {
+  const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
+  afterEach(() => vi.restoreAllMocks());
+
+  // 库里按时间倒序返回
+  const past = [
+    { id: '1', role: 1, content: '记一下开会' },
+    { id: '2', role: 2, content: '早上好', isProactiveGreeting: true },
+    { id: '3', role: 2, content: '记好了' },
+    { id: '4', role: 2, content: '另一条' },
+    { id: '5', role: 1, content: '陪娃也记上' },
+    { id: '6', role: 2, content: '记好了' },
+    { id: '7', role: 1, content: '删了周会' },
+    { id: '8', role: 2, content: '删掉了' },
+  ];
+  const summaries = new Map([
+    ['1', { created: 2, updated: 1, deleted: 0, undone: false }],
+    ['7', { created: 0, updated: 0, deleted: 1, undone: true }],
+  ]);
+
+  async function send(opts: { summarizeChanges?: ReturnType<typeof vi.fn>; frames?: unknown[] } = {}) {
+    const saved: Array<Record<string, unknown>> = [];
+    let history: Array<{ role: string; content: string }> = [];
+    const msgRepo = {
+      create: (x: unknown) => x,
+      save: vi.fn(async (x: Record<string, unknown>) => { saved.push(x); return { ...x, id: '99' }; }),
+      find: vi.fn(async () => [...past].reverse()),
+    };
+    const llm = {
+      async *streamChat(_u: unknown, _m: unknown, h: typeof history) {
+        history = h;
+        for (const f of opts.frames ?? []) yield `data: ${JSON.stringify(f)}\n\n`;
+        yield DONE_CHUNK;
+      },
+    };
+    const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
+    const summarizeChanges = opts.summarizeChanges ?? vi.fn(async () => summaries);
+    const svc = new ChatService(msgRepo as never, llm as never, quota as never, { summarizeChanges } as never);
+    const out = await drain(svc.handleMessage(user, '在吗', 1));
+    return { history, saved, out, summarizeChanges };
+  }
+
+  it('每条用户消息后第一条非问候的回复拼上系统记录，只给模型', async () => {
+    const { history, saved, out, summarizeChanges } = await send();
+    expect(summarizeChanges).toHaveBeenCalledWith('u1', ['1', '5', '7']);
+    expect(history.map((m) => m.content)).toEqual([
+      '记一下开会',
+      '早上好',
+      '记好了\n（系统记录：这一轮实际新建 2 条、修改 1 条、删除 0 条任务）',
+      '另一条',
+      '陪娃也记上',
+      '记好了\n（系统记录：这一轮没有新建、修改或删除任何任务）',
+      '删了周会',
+      '删掉了\n（系统记录：这一轮实际新建 0 条、修改 0 条、删除 1 条任务，后来已撤销）',
+    ]);
+    expect(JSON.stringify([saved, out])).not.toContain('系统记录');
+  });
+
+  it('英文', async () => {
+    const { history } = await runWithLanguage('en', () => send());
+    expect(history[2].content).toBe('记好了\n(System record: this turn actually created 2, updated 1 and deleted 0 tasks)');
+    expect(history[5].content).toBe('记好了\n(System record: this turn did not create, update or delete any tasks)');
+    expect(history[7].content).toBe('删掉了\n(System record: this turn actually created 0, updated 0 and deleted 1 tasks, later undone)');
+  });
+
+  it('查询失败：记日志，用原历史，照常回复', async () => {
+    const errorLog = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { history, out } = await send({ summarizeChanges: vi.fn(async () => { throw new Error('db down'); }) });
+    expect(history.map((m) => m.content)).toEqual(past.map((m) => m.content));
+    expect(out).toContain(DONE_CHUNK);
+    expect(String(errorLog.mock.calls[0][0])).toContain('db down');
+  });
+
+  it('relatedTaskIds 只取新建、修改、拆解结果里的 id 和 ids，去重', async () => {
+    const result = (tool: string, r: unknown) => ({ type: 'tool_result', tool, result: JSON.stringify(r) });
+    const { saved } = await send({
+      frames: [
+        result('create_task', { done: true, id: '10', title: 'a' }),
+        result('update_task', { done: true, id: '10' }),
+        result('decompose_task', { done: true, ids: ['11', '12'] }),
+        result('update_task', { error: '没找到' }),
+        result('plugin_x__add', { done: true, id: '77' }),
+        result('query_tasks', [{ id: '88' }]),
+      ],
+    });
+    expect(saved.find((m) => m.role === 2)!.relatedTaskIds).toEqual(['10', '11', '12']);
+  });
+});
