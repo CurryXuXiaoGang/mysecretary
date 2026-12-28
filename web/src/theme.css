@@ -115,6 +115,8 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .submit{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:8px 0;background:var(--background)}
 .hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px 16px}.product{font-size:20px;font-weight:600}
 .copyright{text-align:center}
+/* 关于页的邮箱：窄屏放不下一行就另起一行，邮箱和「复制」都不从中间断开 */
+.contact .copybox{flex:none;white-space:nowrap}@media (max-width:374px){.contact{display:block}}
 /* 插件列表和详情 */
 .ok{color:var(--success)}.warn{color:var(--warning)}.ok,.warn{font-size:13px}
 .picon{flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px}
