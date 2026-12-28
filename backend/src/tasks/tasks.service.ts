@@ -193,7 +193,7 @@ export class TasksService {
     });
   }
 
-  async updateTask(taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext): Promise<Task> {
+  async updateTask(taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext): Promise<Task | null> {
     return this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Task);
       const existing = await repo.findOne({ where: { id: taskId, userId } });

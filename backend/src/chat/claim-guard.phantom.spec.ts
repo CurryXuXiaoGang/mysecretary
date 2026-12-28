@@ -37,4 +37,28 @@ describe('claimsOtherChange / claimsChangeAfterLookup：补记和标完成', () 
   it.each(['会议已标完成', '你昨天的会议已经标记为完成', '那条任务都标成已完成'])('查询后说现状不拦：%s', (text) => {
     expect(claimsChangeAfterLookup(text)).toBe(false);
   });
+
+  it.each([
+    '你这个月的目标完成得怎么样了？',
+    '月目标完成率大约一半。',
+    '这个目标完成了吗？',
+    '要我把它标为完成吗？',
+    '做完了告诉我，我帮你标完成。',
+    '这两条还没有标完成。',
+    '还没有补上了',
+    '还没有都标完成',
+  ])('问句、目标、没有：不命中：%s', (text) => {
+    expect(claimsOtherChange(text)).toBe(false);
+    expect(claimsOtherChange(text, 'zh', true)).toBe(false);
+    expect(claimsChangeAfterLookup(text)).toBe(false);
+  });
+
+  it.each([
+    '已标完成的有1件：开会。',
+    '今天2件事。已标完成的是晨跑。',
+    '晨跑 09:00，已标完成。',
+    '状态：已标记为完成',
+  ])('查询后说现状不拦：%s', (text) => {
+    expect(claimsChangeAfterLookup(text)).toBe(false);
+  });
 });

@@ -28,7 +28,7 @@ import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
 import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint } from './claim-guard';
-import { formatTaskCards, rewriteModelText } from './task-cards';
+import { formatTaskCards, hasDotLine, rewriteModelText } from './task-cards';
 import { TestAccountService } from '../test-account/test-account.service';
 import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
 import { t } from '../i18n/messages';
@@ -598,6 +598,31 @@ export class LlmService {
     }
   }
 
+  // 模型这段文字里可能和卡片重复的标题：已经记下的任务，加上同一轮正要调用的新增、修改、拆解工具指到的任务
+  private async cardTitles(
+    user: User,
+    ids: Set<string>,
+    calls: Array<{ name: string; args: Record<string, any> }>,
+    text: string,
+  ): Promise<string[]> {
+    if (!hasDotLine(text)) return [];
+    const pending = calls.filter((c) => CARD_TOOLS.has(c.name));
+    const titles = pending
+      .flatMap((c) => [c.args.title, ...(Array.isArray(c.args.sub_tasks) ? c.args.sub_tasks.map((s) => s?.title) : [])])
+      .filter((title): title is string => typeof title === 'string' && title.trim() !== '');
+    const updating = pending.filter((c) => c.name === 'update_task').map((c) => String(c.args.task_id)).filter((id) => /^\d+$/.test(id));
+    const known = [...new Set([...ids, ...updating])];
+    if (known.length === 0) return titles;
+    try {
+      const tasks = await this.tasksService.getTasksByIds(user.id, known);
+      return [...titles, ...tasks.map((task) => task.title)];
+    } catch (e) {
+      const { message, stack } = errorParts(e);
+      this.logger.error(`取任务标题失败 user=${user.id}：${message}`, stack);
+      return titles;
+    }
+  }
+
   private trackCardTasks(ids: Set<string>, toolName: string, args: Record<string, unknown>, result: string): void {
     // 删掉的不再出卡，模型写的清单行也就不必因为它删掉
     if (toolName === 'delete_task') ids.delete(String(args.task_id));
@@ -685,7 +710,7 @@ export class LlmService {
         return;
       }
       // 清单行（卡片）只由服务端按工具结果写；上面的判断用的是改写之前的原文
-      const shown = rewriteModelText(text, cardTaskIds.size > 0);
+      const shown = rewriteModelText(text, await this.cardTitles(user, cardTaskIds, response.tool_calls ?? [], text));
       if (shown && (shown === text || shown.trim())) {
         yield `data: ${JSON.stringify({ type: 'text', content: shown })}\n\n`;
       }

@@ -116,12 +116,29 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
   });
 
   it('新增后删掉模型写的 · 行，在 done 之前追加服务端卡片', async () => {
-    script = [callTool('create_task', createArgs('开会')), reply('记好了：\n· 瞎写的 · 23:00-23:30')];
+    script = [callTool('create_task', createArgs('开会')), reply('记好了：\n· 开会 · 23:00-23:30')];
     const { texts, frames } = await run();
     expect(texts).toEqual(['记好了：', '\n· 开会 · 09:00-10:00']);
     expect(frames.at(-2)).toMatchObject({ type: 'text' });
     expect(frames.at(-1)).toMatchObject({ type: 'done', outputTokens: 5 });
     expect(getTasksByIds).toHaveBeenCalledWith('3', ['100']);
+  });
+
+  it('有待出卡任务时，查询出来的其他清单行保留为 •', async () => {
+    script = [callTool('create_task', createArgs('开会')), reply('记好了。明天：\n· 开会 · 09:00\n· 读书 · 20:00-21:00')];
+    const { texts } = await run();
+    expect(texts).toEqual(['记好了。明天：\n• 读书 · 20:00-21:00', '\n· 开会 · 09:00-10:00']);
+  });
+
+  it.each([
+    ['create_task', createArgs('开会')],
+    ['update_task', { task_id: '7', status: 2 }],
+    ['decompose_task', { parent_task_id: '50', sub_tasks: [{ title: '开会', date: '2026-12-28' }] }],
+  ])('和 %s 同一轮写的同名清单行也删掉', async (name, args) => {
+    seed('7', '开会');
+    script = [callTool(name, args, '好的：\n· 开会 · 09:00-10:00\n· 读书 · 20:00'), reply('好了')];
+    const { texts } = await run();
+    expect(texts[0]).toBe('好的：\n• 读书 · 20:00');
   });
 
   it('删空了就不发模型的 text 帧', async () => {

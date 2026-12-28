@@ -9,8 +9,20 @@ const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep'
 const DOT_LINE = /^\s*·/;
 const SYSTEM_RECORD_LINE = /^\s*(?:（系统记录：|\(System record:)/;
 
-export function rewriteModelText(text: string, hasCards: boolean): string {
-  const lines = text.split('\n').filter((line) => !SYSTEM_RECORD_LINE.test(line) && !(hasCards && DOT_LINE.test(line)));
+export const hasDotLine = (text: string): boolean => text.split('\n').some((line) => DOT_LINE.test(line));
+
+const cardTitle = (title: string) => title.replace(/·/g, '・').replace(/\s*\n\s*/g, ' ').trim();
+
+// 清单行的名称是不是某个待出卡任务的标题：整行就是标题，或标题后面紧跟分隔点
+function namesCard(line: string, titles: string[]): boolean {
+  if (!DOT_LINE.test(line)) return false;
+  const body = cardTitle(line.replace(DOT_LINE, ''));
+  return titles.map(cardTitle).some((title) => body === title || (body.startsWith(title) && body.slice(title.length).trim().startsWith('・')));
+}
+
+// cardTitles 是待出卡任务的标题：同名的清单行会和卡片重复，删掉；别的清单行（比如查出来的明天安排）保留为「•」
+export function rewriteModelText(text: string, cardTitles: string[]): string {
+  const lines = text.split('\n').filter((line) => !SYSTEM_RECORD_LINE.test(line) && !namesCard(line, cardTitles));
   return lines.map((line) => line.replace(/^(\s*)·/, '$1•')).join('\n');
 }
 
@@ -37,8 +49,7 @@ export function formatTaskCards(tasks: Task[], today: string, language: Language
   const key = (task: Task) => `${task.periodStart} ${task.startTime ?? ''}`;
   const sorted = [...tasks].sort((a, b) => key(a).localeCompare(key(b)));
   const lines = sorted.slice(0, MAX_CARDS).map((task) => {
-    const title = task.title.replace(/·/g, '・').replace(/\s*\n\s*/g, ' ');
-    return `· ${title} · ${formatWhen(task, today, language)}`;
+    return `· ${cardTitle(task.title)} · ${formatWhen(task, today, language)}`;
   });
   if (tasks.length > MAX_CARDS) {
     lines.push(language === 'en' ? `(${tasks.length} in total, showing ${MAX_CARDS})` : `（共 ${tasks.length} 条，这里列了 ${MAX_CARDS} 条）`);

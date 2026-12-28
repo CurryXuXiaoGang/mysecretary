@@ -42,15 +42,21 @@ describe('formatTaskCards', () => {
 });
 
 describe('rewriteModelText', () => {
-  it('没有卡片时行首 · 换成 •（含缩进的）', () => {
-    expect(rewriteModelText('明天：\n· 开会 · 15:00\n  · 健身', false)).toBe('明天：\n• 开会 · 15:00\n  • 健身');
+  it('没有待出卡任务时行首 · 换成 •（含缩进的）', () => {
+    expect(rewriteModelText('明天：\n· 开会 · 15:00\n  · 健身', [])).toBe('明天：\n• 开会 · 15:00\n  • 健身');
   });
 
-  it('有卡片时删掉 · 行', () => {
-    expect(rewriteModelText('记好了：\n· 开会 · 15:00\n  · 健身', true)).toBe('记好了：');
+  it('只删名称和待出卡任务标题相同的行，其余换成 •', () => {
+    expect(rewriteModelText('记好了：\n· 开会 · 15:00\n  · 健身\n明天：\n· 开会准备 · 09:00\n· 读书 · 20:00', ['开会', '健身'])).toBe(
+      '记好了：\n明天：\n• 开会准备 · 09:00\n• 读书 · 20:00',
+    );
+  });
+
+  it('标题里带 · 也认得出', () => {
+    expect(rewriteModelText('· 跑步·健身 · 09:00\n· 跑步・健身', ['跑步·健身'])).toBe('');
   });
 
   it.each(['（系统记录：这一轮实际新建 1 条任务）', '(System record: created 1)'])('删掉模型模仿的系统记录行：%s', (line) => {
-    expect(rewriteModelText(`好的\n${line}`, false)).toBe('好的');
+    expect(rewriteModelText(`好的\n${line}`, [])).toBe('好的');
   });
 });
