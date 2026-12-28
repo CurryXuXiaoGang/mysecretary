@@ -4,7 +4,7 @@ import { createHmac, randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { errorParts } from '../common/error.util';
 import { currentLanguage } from '../i18n/language-context';
-import { currentClient } from './client-context';
+import { ClientPlatform, currentClient } from './client-context';
 import type { EventBatch } from './event-batch';
 import { cleanProps, EVENTS, EventName, EventProps, isEventName } from './event-manifest';
 
@@ -32,21 +32,30 @@ const INSERT = `
      FOR SHARE OF u
   ON CONFLICT (event_id) DO NOTHING`;
 
-/** 使用记录唯一的写入口。没配 analytics.subject_key 时整个功能关闭 */
+// 太短的密钥可以被逐个试出来，摘要就能对回用户编号
+const MIN_KEY_LENGTH = 32;
+
+/** 使用记录唯一的写入口。没配 analytics.subject_key 时整个功能关闭；只想停止记录用 analytics.enabled: false，旧的还删得掉 */
 @Injectable()
 export class AnalyticsService {
   private readonly logger = new Logger(AnalyticsService.name);
   private readonly key: string;
+  private readonly enabled: boolean;
 
   constructor(config: ConfigService, private readonly dataSource: DataSource) {
-    this.key = String(config.get<unknown>('analytics.subject_key') ?? '').trim();
+    const key = String(config.get<unknown>('analytics.subject_key') ?? '').trim();
+    const tooShort = key !== '' && key.length < MIN_KEY_LENGTH;
+    if (tooShort) this.logger.warn(`使用统计：analytics.subject_key 不到 ${MIN_KEY_LENGTH} 个字符，当作没配`);
+    this.key = tooShort ? '' : key;
+    // 写了别的值（比如带引号的 "false"）按关算
+    this.enabled = (config.get<unknown>('analytics.enabled') ?? true) === true;
   }
 
   /**
    * 记一条后端事件。业务事务提交之后调用；从不抛错，失败只打 WARN，所以可以 `void` 着不等。
-   * 时间、会话、平台在调用的那一刻取。
+   * 时间、会话、平台在调用的那一刻取；请求没带平台（支付通知、定时任务）时用 platform。
    */
-  async record(user: string | { id: string }, name: EventName, props: EventProps = {}): Promise<void> {
+  async record(user: string | { id: string }, name: EventName, props: EventProps = {}, platform?: ClientPlatform): Promise<void> {
     if (!this.recording()) return;
     try {
       if (!isEventName(name) || EVENTS[name].by !== 'server') {
@@ -60,10 +69,10 @@ export class AnalyticsService {
         event_id: randomUUID(),
         name,
         occurred_at: new Date(),
-        platform: client?.platform ?? null,
+        platform: client?.platform ?? platform ?? null,
         app_version: client?.appVersion ?? null,
-        // 不在请求里时留空，写入时取用户资料里的语言
-        language: client ? currentLanguage() : null,
+        // 不是客户端发来的请求（支付通知、授权回调、定时任务）留空，写入时取用户资料里的语言
+        language: client?.platform ? currentLanguage() : null,
         session_id: client?.sessionId ?? null,
         seq: null,
         props: clean,
@@ -89,7 +98,7 @@ export class AnalyticsService {
     })));
   }
 
-  /** 删这些账号的全部原始事件，返回条数。没配密钥时算不出摘要，什么也不做 */
+  /** 删这些账号的全部原始事件，返回条数。没配密钥时算不出摘要，什么也不做；关掉记录（enabled）不影响删除 */
   async deleteFor(userIds: string[], em: EntityManager): Promise<number> {
     if (!this.key || userIds.length === 0) return 0;
     const [, affected] = await em.query('DELETE FROM usage_events WHERE subject = ANY($1)', [userIds.map((id) => this.subjectOf(id))]);
@@ -97,7 +106,7 @@ export class AnalyticsService {
   }
 
   private recording(): boolean {
-    return this.key !== '' && !currentClient()?.usageOff;
+    return this.enabled && this.key !== '' && !currentClient()?.usageOff;
   }
 
   private subjectOf(userId: string): string {

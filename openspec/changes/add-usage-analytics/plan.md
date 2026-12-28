@@ -9,7 +9,8 @@
 ## Global Constraints
 
 - 事件里只有枚举、布尔、整数、页面模板、官方插件编号。绝不记任何用户写的内容、昵称、邮箱、用户编号、IP。自建插件一律记 `custom`。
-- 没配 `analytics.subject_key`（或空白）时整个功能关闭：不记任何事件、接口照收照丢（204）、不影响启动和任何业务。开关的读写照常。
+- 没配 `analytics.subject_key`（空白或不到 32 个字符也算没配，太短时启动打一次 WARN）时整个功能关闭：不记任何事件、接口照收照丢（204）、不影响启动和任何业务。开关的读写照常。
+- `analytics.enabled`（缺省 true）只管记不记：设成 false 时和没配密钥一样不记，但只要密钥还在，注销和关开关照样删旧事件。回滚用它，不清空密钥。
 - 记事件的任何失败都不能影响业务：业务事务提交之后记，异常吞掉只打 WARN（不打 ERROR）。
 - 测试账户、开发调试版、关掉开关的账号：不存。
 - TDD：先红后绿。后端 `./node_modules/.bin/vitest run`（不用 npx）、`tsc --noEmit -p tsconfig.build.json`、`npm run lint`；编译目标旧，不用 `Array.prototype.at`。网页 `npm test && npm run lint && npm run build`。App `flutter test`、`dart analyze lib test`，界面文字中英文两份 ARB（改完 `flutter gen-l10n`），代码里不写死中文。前后端整套测试按顺序跑。
@@ -26,16 +27,16 @@
                 "input": {"type":"enum","values":["text","voice"]},
                 "length_bucket": {"type":"enum","values":["1_20","21_100","101_500"]} } } } }
 ```
-字段类型只有 `enum`（列出取值）、`bool`、`int`（0 到 1e9）、`page`（`^/[A-Za-z0-9_:/-]{0,60}$`，纯数字段换 `:id`）、`plugin`（官方插件编号或 `custom`）。没有自由字符串类型。事件和字段以 `events.md` 为准逐条落进去。
+字段类型只有 `enum`（列出取值）、`bool`、`int`（0 到 1e9）、`page`（带数字的段和 `u-` 开头的段换成 `:id` 之后，必须是 `events.json` 顶层 `pages` 里的页面模板，不在就丢掉这个字段；`pages` 是 App 和网页的全部路由，后端测试对照 `frontend/lib/main.dart` 和 `web/src/App.tsx`，新路由没加会红）、`plugin`（官方插件编号或 `custom`）。没有自由字符串类型。事件和字段以 `events.md` 为准逐条落进去。
 
 `POST /api/events`（要登录，204）：
 ```json
 { "platform":"android|ios|web", "appVersion":"1.0.0", "language":"zh|en",
   "events":[ { "id":"<uuid>", "name":"screen_view", "at":"<ISO 8601>", "session":"<uuid>", "seq":12, "props":{} } ] }
 ```
-一批最多 100 条，请求体上限 64KB；清单外的事件、`by` 为 server 的事件、不合规字段：丢掉那一条或那个字段，不整批失败；整个结构不对返回 400。每账号每分钟 60 次，超出 429。`event_id` 冲突忽略。`at` 与接收时间差超过 7 天按接收时间。
+一批最多 100 条，请求体上限 64KB；清单外的事件、`by` 为 server 的事件、不合规字段：丢掉那一条或那个字段，不整批失败；整个结构不对返回 400。版本号只收数字格式（`1.0.0`、`1.0.0+12`、`2026.12.29`），不合规当没带，事件照存。每账号每分钟 60 次，超出 429。`event_id` 冲突忽略。`at` 与接收时间差超过 7 天按接收时间。
 
-客户端请求业务接口时带头 `X-Session-Id: <uuid>`、`X-Client-Platform: android|ios|web`、`X-App-Version`。后端事件从请求上下文取这三样（`i18n/language-context.ts` 的同款 AsyncLocalStorage 做法）；没有请求（定时任务）时为空。开发调试版的客户端另带 `X-Usage: off`，后端对带它的请求不记任何事件。
+客户端请求业务接口时带头 `X-Session-Id: <uuid>`、`X-Client-Platform: android|ios|web`、`X-App-Version`。后端事件从请求上下文取这三样（`i18n/language-context.ts` 的同款 AsyncLocalStorage 做法）；没有请求（定时任务）时为空；支付通知、授权回调不带这些头，也为空，订单事件的平台用订单上记的。请求没带平台时，事件语言取用户资料里的。开发调试版的客户端另带 `X-Usage: off`，后端对带它的请求不记任何事件。
 
 聊天请求体加可选 `entry`（`chat|calendar_inline|task_inline|plugin_ask`，缺省 `chat`），`inputType` 2 表示语音。
 

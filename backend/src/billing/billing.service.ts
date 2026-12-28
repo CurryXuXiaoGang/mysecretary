@@ -75,7 +75,7 @@ export class BillingService {
     );
 
     await this.creditService.topUp(userId, pkg.creditCount, 'purchase', order.id);
-    void this.analytics.record(userId, 'order_paid', { package: pkg.code, amount_cents: order.amountCents });
+    void this.analytics.record(userId, 'order_paid', { package: pkg.code, amount_cents: order.amountCents }, 'ios');
     return { success: true, order };
   }
 }

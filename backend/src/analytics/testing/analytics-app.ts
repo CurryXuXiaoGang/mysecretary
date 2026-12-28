@@ -17,8 +17,8 @@ import { testAnalytics } from './analytics-stub';
 export { analyticsOff, TEST_SUBJECT_KEY, testAnalytics } from './analytics-stub';
 
 /** 线上同款的 HTTP 配置和登录守卫，带上报接口和设置接口；时钟只管限流 */
-export async function startAnalyticsApp(ds: DataSource, clock: { now: number }, opts: { key?: string; owners?: string[] } = {}) {
-  const analytics = testAnalytics(ds, opts.key);
+export async function startAnalyticsApp(ds: DataSource, clock: { now: number }, opts: { key?: string; enabled?: boolean; owners?: string[] } = {}) {
+  const analytics = testAnalytics(ds, opts.key, opts.enabled);
   const ref = await Test.createTestingModule({
     controllers: [AnalyticsController, UsersController],
     providers: [

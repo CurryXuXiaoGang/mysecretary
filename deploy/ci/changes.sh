@@ -38,6 +38,15 @@ while IFS= read -r path; do
       backend=true
       frontend=true
       ;;
+    # backend/src/analytics/event-manifest.spec.ts 拿两端的路由表对照事件清单里的页面
+    frontend/lib/main.dart)
+      backend=true
+      frontend=true
+      ;;
+    web/src/App.tsx)
+      backend=true
+      web=true
+      ;;
     frontend/*) frontend=true ;;
     web/*) web=true ;;
   esac

@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import type { NextFunction, Request, Response } from 'express';
-import { APP_VERSION_PATTERN } from '../feedback/feedback.constants';
+import { NUMERIC_VERSION_PATTERN } from '../client-errors/report';
 
 export const CLIENT_PLATFORMS = ['android', 'ios', 'web'] as const;
 export type ClientPlatform = (typeof CLIENT_PLATFORMS)[number];
@@ -23,7 +23,7 @@ export function isPlatform(value: unknown): value is ClientPlatform {
 }
 
 export function isAppVersion(value: unknown): value is string {
-  return typeof value === 'string' && APP_VERSION_PATTERN.test(value);
+  return typeof value === 'string' && NUMERIC_VERSION_PATTERN.test(value);
 }
 
 export function clientContextMiddleware(req: Request, _res: Response, next: NextFunction): void {

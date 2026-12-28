@@ -5,6 +5,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomBytes } from 'crypto';
 import { DataSource, LessThan, Repository } from 'typeorm';
 import { AnalyticsService } from '../../analytics/analytics.service';
+import type { ClientPlatform } from '../../analytics/client-context';
 import { CreditPackage } from '../entities/credit-package.entity';
 import { PurchaseOrder } from '../entities/purchase-order.entity';
 import { CreditService } from '../credit.service';
@@ -58,12 +59,13 @@ interface OrderRow {
   user_id: string;
   credit_count: number;
   amount_cents: number;
+  platform: ClientPlatform;
   /** 没有套餐的旧订单是 null */
   package: string | null;
 }
 
 // 订单状态更新后取回的列
-const ORDER_ROW = 'user_id, credit_count, amount_cents, (SELECT code FROM credit_packages WHERE id = purchase_orders.package_id) AS package';
+const ORDER_ROW = 'user_id, credit_count, amount_cents, platform, (SELECT code FROM credit_packages WHERE id = purchase_orders.package_id) AS package';
 
 // TypeORM 的 UPDATE ... RETURNING 返回 [行, 受影响行数]
 function updatedOrder(result: unknown[]): OrderRow | undefined {
@@ -126,7 +128,7 @@ export class AlipayOrdersService {
       }),
     );
 
-    void this.analytics.record(userId, 'order_created', { package: pkg.code, amount_cents: amountCents });
+    void this.analytics.record(userId, 'order_created', { package: pkg.code, amount_cents: amountCents }, 'android');
 
     if (!this.production) {
       // 开发模式：直接到账，不联系支付宝
@@ -187,7 +189,7 @@ export class AlipayOrdersService {
   }
 
   private recordOrder(name: 'order_paid' | 'order_refunded', row: OrderRow): void {
-    void this.analytics.record(String(row.user_id), name, { ...(row.package ? { package: row.package } : {}), amount_cents: Number(row.amount_cents) });
+    void this.analytics.record(String(row.user_id), name, { ...(row.package ? { package: row.package } : {}), amount_cents: Number(row.amount_cents) }, row.platform);
   }
 
   // ---------------------------------------------------------------- 异步通知

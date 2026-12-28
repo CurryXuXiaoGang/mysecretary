@@ -107,14 +107,18 @@ describe.skipIf(!ds)('POST /api/events 和开关', () => {
 
   it.each<[string, unknown]>([
     ['不是对象', []],
-    ['没有 events', { platform: 'web', appVersion: '1', language: 'zh' }],
+    ['没有 events', { platform: 'web', appVersion: '1.0.0', language: 'zh' }],
     ['平台不认识', batch([], { platform: 'app' })],
     ['语言不认识', batch([], { language: 'fr' })],
-    ['版本号不合规', batch([], { appVersion: '1 0' })],
     ['超过 100 条', batch(Array.from({ length: 101 }, () => event()))],
   ])('整个结构不对返回 400：%s', async (_n, body) => {
     expect((await post(body)).status).toBe(400);
     expect(await rows()).toEqual([]);
+  });
+
+  it.each(['zhangsan', '1 0', undefined])('版本号写成 %j：当没带，事件照存', async (appVersion) => {
+    expect((await post(batch([event()], { appVersion }))).status).toBe(204);
+    expect(await rows()).toMatchObject([{ name: 'screen_view', appVersion: null }]);
   });
 
   it('100 条一次存下', async () => {
@@ -218,6 +222,20 @@ describe.skipIf(!ds)('POST /api/events 和开关', () => {
       await ds!.query('ALTER TABLE usage_events_moved RENAME TO usage_events');
     }
     expect((await ds!.getRepository(User).findOneByOrFail({ id: '7' })).usageStats).toBe(true);
+  });
+
+  it('关掉记录、保留密钥（回滚）：照收照丢 204；关开关照样删掉旧的', async () => {
+    await post(batch());
+    const off = await startAnalyticsApp(ds!, clock, { key: TEST_SUBJECT_KEY, enabled: false });
+    try {
+      const auth = { Authorization: `Bearer ${tokenFor('7')}` };
+      expect((await request(off.url).post('/api/events').set(auth).send(batch())).status).toBe(204);
+      expect(await rows()).toHaveLength(1);
+      await request(off.url).patch('/api/users/me/settings').set(auth).send({ usageStats: false });
+      expect(await rows()).toEqual([]);
+    } finally {
+      await off.app.close();
+    }
   });
 
   it('没配密钥：照收照丢 204，开关照常读写', async () => {

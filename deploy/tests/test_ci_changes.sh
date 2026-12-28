@@ -25,7 +25,7 @@ changes_for() { # 路径...
 }
 
 test_only_frontend_changed() {
-  changes_for frontend/lib/main.dart
+  changes_for frontend/lib/pages/chat/chat_page.dart
   assert_rc "成功" 0
   assert_out_contains "前端组要跑" "frontend=true"
   assert_out_contains "后端组跳过" "backend=false"
@@ -104,13 +104,27 @@ test_compares_against_merge_base_not_the_tip_of_main() {
   assert_out_contains "main 上后来的前端改动不算在 PR 头上" "frontend=false"
 }
 
+test_app_route_table_also_runs_backend() {
+  changes_for frontend/lib/main.dart
+  assert_out_contains "后端组要跑（路由要和事件清单对照）" "backend=true"
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "网页组跳过" "web=false"
+}
+
+test_web_route_table_also_runs_backend() {
+  changes_for web/src/App.tsx
+  assert_out_contains "后端组要跑（路由要和事件清单对照）" "backend=true"
+  assert_out_contains "网页组要跑" "web=true"
+  assert_out_contains "前端组跳过" "frontend=false"
+}
+
 test_missing_arguments_fail() {
   run "$DEPLOY_DIR/ci/changes.sh"
   assert_rc_nonzero "缺参数时退出"
 }
 
 test_only_web_changed() {
-  changes_for web/src/App.tsx
+  changes_for web/src/api.ts
   assert_out_contains "网页组要跑" "web=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "前端组跳过" "frontend=false"

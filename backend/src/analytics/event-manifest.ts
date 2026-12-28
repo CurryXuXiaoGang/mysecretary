@@ -22,9 +22,10 @@ export type EventProps = Record<string, string | number | boolean>;
 /** 唯一的事件清单（events.json） */
 export const EVENTS = manifest.events as unknown as Readonly<Record<EventName, EventDef>>;
 export const OFFICIAL_PLUGINS: readonly string[] = manifest.plugins;
+/** App 和网页的全部路由模板；页面字段只存这里面的 */
+export const PAGES: readonly string[] = manifest.pages;
 
 const MAX_INT = 1e9;
-const PAGE_RE = /^\/[A-Za-z0-9_:/-]{0,60}$/;
 // 自建插件的编号一律 u- 开头（见 plugins/plugin-registry.ts）
 const CUSTOM_PLUGIN_RE = /^u-[a-z0-9-]+$/;
 
@@ -37,8 +38,9 @@ export function isEventName(name: unknown): name is EventName {
 
 // 页面模板里没有数字，带数字的段是编号；自建插件的编号不一定带数字，单独认
 function pageOf(value: unknown): string | undefined {
-  if (typeof value !== 'string' || !PAGE_RE.test(value)) return undefined;
-  return value.split('/').map((s) => (/\d/.test(s) || CUSTOM_PLUGIN_RE.test(s) ? ':id' : s)).join('/');
+  if (typeof value !== 'string') return undefined;
+  const page = value.split('/').map((s) => (/\d/.test(s) || CUSTOM_PLUGIN_RE.test(s) ? ':id' : s)).join('/');
+  return PAGES.includes(page) ? page : undefined;
 }
 
 function pluginOf(value: unknown): string | undefined {

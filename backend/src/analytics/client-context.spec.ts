@@ -22,6 +22,10 @@ describe('请求上下文', () => {
     expect(seen({})).toEqual({ sessionId: null, platform: null, appVersion: null, usageOff: false });
   });
 
+  it.each([['1.0.0', true], ['1.0.0+2', true], ['2026.12.29', true], ['zhangsan', false], ['1.0.0-beta', false], ['1.0', false]])('版本号 %s：收 %s', (v, ok) => {
+    expect(seen({ 'x-app-version': v })).toMatchObject({ appVersion: ok ? v : null });
+  });
+
   it('不合规的当没带，不影响请求', () => {
     expect(seen({ 'x-session-id': 'abc', 'x-client-platform': 'windows', 'x-app-version': 'a b' }))
       .toEqual({ sessionId: null, platform: null, appVersion: null, usageOff: false });

@@ -298,6 +298,12 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
     }
   });
 
+  it('订单事件带上订单自己的平台，给没有平台的支付通知用', async () => {
+    await triggers.order_refunded!.run();
+    expect(analytics.events.filter((e) => e.name.startsWith('order_')).map((e) => [e.name, e.platform]))
+      .toEqual([['order_created', 'android'], ['order_paid', 'android'], ['order_refunded', 'android']]);
+  });
+
   it.each(SERVER_EVENTS)('%s：记的时候一直没有回应，业务也照常做完', async (name) => {
     const record = vi.spyOn(analytics, 'record').mockReturnValue(new Promise(() => {}));
     try {
@@ -519,6 +525,7 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
       await services.iap.verifyIap(ME, 'receipt', 'premium');
       post.mockRestore();
       expect(analytics.list()).toEqual([['order_paid', { package: 'premium', amount_cents: 2500 }]]);
+      expect(analytics.events[0].platform).toBe('ios');
     });
 
     it('没有套餐的旧订单：只记金额', async () => {

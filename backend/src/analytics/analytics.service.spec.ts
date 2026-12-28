@@ -59,6 +59,21 @@ describe.skipIf(!ds)('AnalyticsService（唯一写入口）', () => {
     expect(await rows()).toMatchObject([{ sessionId: SESSION, platform: 'android', appVersion: '1.2.0', language: 'zh', props: {} }]);
   });
 
+  const during = (headers: Record<string, string>, fn: () => Promise<void>) =>
+    new Promise<void>((resolve, reject) => {
+      clientContextMiddleware({ headers } as never, {} as never, () => { void runWithLanguage('zh', fn).then(resolve, reject); });
+    });
+
+  it('请求没带平台（支付通知、授权回调）：语言取用户的，不用这个请求的', async () => {
+    await during({}, () => service.record('7', 'order_paid', { amount_cents: 1 }, 'android'));
+    expect(await rows()).toMatchObject([{ platform: 'android', language: 'en', sessionId: null }]);
+  });
+
+  it('请求带了平台：以请求的为准', async () => {
+    await during({ 'x-client-platform': 'web' }, () => service.record('7', 'order_refunded', { amount_cents: 1 }, 'android'));
+    expect(await rows()).toMatchObject([{ platform: 'web', language: 'zh' }]);
+  });
+
   it.each([['关掉开关的', '8'], ['已注销的', '9'], ['测试账户', '0'], ['不存在的', '404']])('%s不记', async (_n, id) => {
     await service.record(id, 'change_undone');
     expect(await rows()).toEqual([]);
@@ -68,6 +83,29 @@ describe.skipIf(!ds)('AnalyticsService（唯一写入口）', () => {
   it.each([undefined, '', '   '])('没配密钥（%j）时什么都不记', async (key) => {
     await testAnalytics(ds!, key).record('7', 'change_undone');
     expect(await rows()).toEqual([]);
+  });
+
+  it('密钥短于 32 个字符：当作没配，启动时 WARN 一次，日志里没有密钥', async () => {
+    const short = testAnalytics(ds!, 'k'.repeat(31));
+    await short.record('7', 'change_undone');
+    await short.record('7', 'change_undone');
+    expect(await short.deleteFor(['7'], ds!.manager)).toBe(0);
+    expect(await rows()).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('32');
+    expect(String(warn.mock.calls[0][0])).not.toContain('kkk');
+    await testAnalytics(ds!, ` ${'k'.repeat(32)} `).record('7', 'change_undone');
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it.each([[undefined, 1], [null, 1], [true, 1], [false, 0], ['false', 0], ['no', 0]])('analytics.enabled 写成 %j：记 %i 条', async (enabled, n) => {
+    await testAnalytics(ds!, TEST_SUBJECT_KEY, enabled).record('7', 'change_undone');
+    expect(await rows()).toHaveLength(n);
+  });
+
+  it('关掉记录但保留密钥：旧事件照样删得掉', async () => {
+    await service.record('7', 'change_undone');
+    expect(await testAnalytics(ds!, TEST_SUBJECT_KEY, false).deleteFor(['7'], ds!.manager)).toBe(1);
   });
 
   it('不合规的字段丢掉，日志只写字段名不写值', async () => {

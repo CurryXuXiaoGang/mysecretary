@@ -17,7 +17,8 @@ export interface ClientEvent {
 
 export interface EventBatch {
   platform: ClientPlatform;
-  appVersion: string;
+  /** 没带或不合规的是 null */
+  appVersion: string | null;
   language: Language;
   events: ClientEvent[];
 }
@@ -28,11 +29,12 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 export function parseBatch(body: unknown, now: number): EventBatch | null {
   if (!isObject(body)) return null;
   const { platform, appVersion, language, events } = body;
-  if (!isPlatform(platform) || !isAppVersion(appVersion)) return null;
+  if (!isPlatform(platform)) return null;
   if (language !== 'zh' && language !== 'en') return null;
   if (!Array.isArray(events) || events.length > MAX_EVENTS) return null;
   return {
-    platform, appVersion, language,
+    platform, language,
+    appVersion: isAppVersion(appVersion) ? appVersion : null,
     events: events.map((e) => parseEvent(e, platform, now)).filter((e) => e !== null),
   };
 }

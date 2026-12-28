@@ -11,7 +11,7 @@ import { toolNameFor } from '../plugins/plugin-chat.bridge';
 import type { PluginProvider } from '../plugins/plugin.types';
 import { recipePurposes } from '../plugins/recipes/recipe-purposes';
 import { UpdateSettingsDto } from '../users/users.service';
-import { cleanProps, EVENTS, OFFICIAL_PLUGINS, usageToolName } from './event-manifest';
+import { cleanProps, EVENTS, OFFICIAL_PLUGINS, PAGES, usageToolName } from './event-manifest';
 
 const values = (event: keyof typeof EVENTS, field: string) => EVENTS[event].fields[field].values;
 const src = (path: string) => readFileSync(join(__dirname, '..', path), 'utf8');
@@ -62,6 +62,17 @@ describe('取值和现有代码一致', () => {
       .getTargetValidationMetadatas(UpdateSettingsDto, '', false, false)
       .map((m) => m.propertyName);
     expect([...values('setting_changed', 'key')].sort()).toEqual([...new Set(dto)].filter((k) => k !== 'onboardingCompleted').sort());
+  });
+
+  it('页面模板：正好是 App 和网页声明的全部路由', () => {
+    const app = readFileSync(join(__dirname, '../../../frontend/lib/main.dart'), 'utf8');
+    const web = readFileSync(join(__dirname, '../../../web/src/App.tsx'), 'utf8');
+    const appRoutes = [...app.matchAll(/\bGoRoute\(\s*path: '([^']+)'/g)].map((m) => m[1]);
+    const webRoutes = [...web.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]);
+    // 换了写法就认不出了，个数对不上也要红
+    expect(appRoutes.length).toBe([...app.matchAll(/\bGoRoute\(/g)].length);
+    expect(webRoutes.length).toBe([...web.matchAll(/<Route\b/g)].length);
+    expect([...PAGES].sort()).toEqual([...new Set([...appRoutes, ...webRoutes])].filter((p) => p !== '*').sort());
   });
 
   it('自建插件的用途、反馈种类、套餐', () => {
@@ -120,10 +131,11 @@ describe('cleanProps', () => {
     ['/task/123', '/task/:id'],
     ['/plugins/u-abcdefgh/edit', '/plugins/:id/edit'],
     ['/plugins/ab12cd', '/plugins/:id'],
+    ['/plugins/new', '/plugins/new'],
   ])('页面 %s 存成 %s', (page, stored) => {
     expect(cleanProps('screen_view', { screen: page }).props).toEqual({ screen: stored });
   });
-  it.each(['chat', '/a b', '/任务', '/a?x=1', `/${'a'.repeat(61)}`, '/a\n', 3])('页面不收 %j', (page) => {
+  it.each(['chat', '/zhangsan-gmail-com', '/buy-milk-tomorrow', '/task/zhangsan-gmail-com', '/plugins/my-weight/edit', '/chat/', '/Chat', '/a b', '/任务', '/a?x=1', `/${'a'.repeat(61)}`, '/a\n', 3])('页面不收 %j', (page) => {
     expect(cleanProps('screen_view', { screen: page }).props).toEqual({});
   });
 
