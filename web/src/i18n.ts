@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { builderEn, builderZh } from './builder/texts';
 
 const zh = {
   appName: '我的秘书',
@@ -73,7 +74,10 @@ const zh = {
   reviewPostponedTitle: '延期最多的', reviewPostponedLine: '原定 {date} · 延期 {count} 次',
   reviewPostponedLineDone: '原定 {date} · 延期 {count} 次 · 已打勾', reviewEmpty: '这个月没有可以复盘的任务',
   reviewEmptyHint: '过了原定日子的任务，或者打了勾的任务，才会算进来',
+  ...builderZh,
   // 只有网页才有的说明
+  pluginBuilderRemindOnPhone: '到点是手机上的 App 响，网页不响。保存以后，手机下次打开 App 就排上',
+  pluginBuilderOpenOnWeb: '点主页右上角的"插件"，再点"{name}"', leaveTitle: '还没保存，要离开吗？', leaveBody: '离开以后，填过的内容不会留着。', leaveStay: '留下', leaveGo: '离开',
   pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
 };
 export type Key = keyof typeof zh;
@@ -167,11 +171,14 @@ const en: Record<Key, string> = {
   reviewPostponedLine: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}}',
   reviewPostponedLineDone: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}} · checked off',
   reviewEmpty: 'Nothing to review this month', reviewEmptyHint: 'Tasks count once their day has passed or once you check them off',
+  ...builderEn,
+  pluginBuilderRemindOnPhone: "The app on your phone rings at that time; the web doesn't. After you save, it's set the next time you open the app",
+  pluginBuilderOpenOnWeb: 'Tap "Plugins" at the top right of the home page, then "{name}"', leaveTitle: 'Leave without saving?', leaveBody: "What you've filled in won't be kept.", leaveStay: 'Stay', leaveGo: 'Leave',
   pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
   deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
 };
 
-const dict = { zh, en };
+export const dict = { zh, en };
 const listeners = new Set<() => void>();
 const stored = () => localStorage.getItem('lang') as Lang | null;
 let current: Lang = stored() ?? (navigator.language.startsWith('zh') ? 'zh' : 'en');
@@ -193,7 +200,9 @@ export const useLang = () =>
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, getLang);
 // 英文单复数，和手机文案的写法一样：{count, plural, one{{count} time} other{{count} times}}
 const PLURAL = /\{(\w+), plural, (?:one|=1)\{((?:[^{}]|\{\w+\})*)\} other\{((?:[^{}]|\{\w+\})*)\}\}/g;
-export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return dict[current][key].replace(PLURAL, (_, name, one, other) => (vars[name] === 1 ? one : other))
+export const t = (key: Key, vars?: Record<string, string | number>) => tIn(current, key, vars);
+// 按指定的语言取：替用户写的句子跟插件的语言，不跟界面的
+export function tIn(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
+  return dict[lang][key].replace(PLURAL, (_, name, one, other) => (vars[name] === 1 ? one : other))
     .replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
 }

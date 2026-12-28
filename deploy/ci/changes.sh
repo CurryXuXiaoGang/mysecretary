@@ -33,6 +33,11 @@ while IFS= read -r path; do
       backend=true
       frontend=true
       ;;
+    # 网页的测试读这些：文案逐字比对（web/src/sharedtexts.test.ts），插件的样例和手机同一份
+    frontend/lib/l10n/*.arb | frontend/test/fixtures/plugin_*)
+      frontend=true
+      web=true
+      ;;
     frontend/*) frontend=true ;;
     web/*) web=true ;;
   esac

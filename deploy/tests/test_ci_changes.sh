@@ -30,6 +30,7 @@ test_only_frontend_changed() {
   assert_out_contains "前端组要跑" "frontend=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+  assert_out_contains "网页组跳过" "web=false"
 }
 
 test_only_docs_changed_runs_nothing() {
@@ -114,6 +115,19 @@ test_only_web_changed() {
   assert_out_contains "网页组要跑" "web=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "前端组跳过" "frontend=false"
+}
+
+test_phone_texts_run_web_too() {
+  changes_for frontend/lib/l10n/app_en.arb
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "网页组要跑（sharedtexts.test.ts 逐字比对）" "web=true"
+  assert_out_contains "后端组跳过" "backend=false"
+}
+
+test_phone_samples_run_web_too() {
+  changes_for frontend/test/fixtures/plugin_scenes_zh.json
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "网页组要跑（和手机读同一份样例）" "web=true"
 }
 
 test_backend_only_change_skips_web() {
