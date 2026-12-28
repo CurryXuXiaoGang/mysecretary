@@ -66,6 +66,8 @@
 
 说明：
 - `calendar_viewed`：打开日历页和翻月记 month，点某一天记 day。
+- 网页版宽屏主页的日历一直显示着，只在对日历有动作时记（翻月记 month、点某天记 day），进主页不记；窄屏单独切到日历标签时记 month。
+- 网页版宽屏主页里和日历并排的聊天框带着选中的日期，`message_sent.entry` 记 calendar_inline；任务详情里的记 task_inline。
 - `month_offset` 是往前翻了几个月，当月是 0。
 - `via` 为 plugin 指按拆解方案（插件）建的目标和练习；自建插件的「建议任务」由秘书在聊天里建，算 chat。
 - 夜间自动挪过期任务只记 `overdue_moved`，不逐条记 `task_changed`；聊天里把日级任务标成完成记 `task_completion_toggled`。

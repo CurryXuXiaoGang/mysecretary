@@ -142,6 +142,7 @@ const triggers: Record<EventName, () => Promise<void>> = {
     await click(button('日历'));
     await click(button('下个月'));
     await click(button('15'));
+    await click(button('日历')); // 已经在日历上，再点不算
     expect(props('calendar_viewed')).toEqual([{ view: 'month' }, { view: 'month' }, { view: 'day' }]);
   },
 };
@@ -151,6 +152,48 @@ describe('界面事件', () => {
     expect(Object.keys(triggers).sort()).toEqual(Object.keys(EVENTS).sort());
   });
   it.each(Object.keys(triggers) as EventName[])('%s', async (name) => { await triggers[name](); });
+});
+
+const wideScreen = () => vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+
+describe('宽屏主页', () => {
+  it('日历常显：进主页不记，翻月和点某天才记', async () => {
+    wideScreen();
+    await open();
+    expect(props('calendar_viewed')).toEqual([]);
+    await click(button('下个月'));
+    await click(button('15'));
+    expect(props('calendar_viewed')).toEqual([{ view: 'month' }, { view: 'day' }]);
+  });
+  it('聊天框带着选中的日期，入口是 calendar_inline', async () => {
+    wideScreen();
+    await open();
+    await say('那天加个会');
+    expect(JSON.parse(chatRequest().body as string)).toMatchObject({ entry: 'calendar_inline', context: { type: 'calendar' } });
+  });
+});
+
+describe('换了账号的旧页面', () => {
+  it('资料刷新发现账号变了：旧账号没发的不再发，重读没回来时也不发', async () => {
+    vi.useFakeTimers();
+    try {
+      await open();
+      const before = queued().length;
+      expect(before).toBeGreaterThan(0);
+      account.id = 'u2';
+      const normal = fetchMock.getMockImplementation()!;
+      let reads = 0;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+        url === '/api/users/me' && ++reads > 1 ? new Promise(() => {}) : normal(url, init));
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(reads).toBe(2); // 发现换了账号，正在重读
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(send).not.toHaveBeenCalled();
+      expect(queued()).toHaveLength(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('业务请求', () => {

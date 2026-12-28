@@ -131,6 +131,11 @@ export class UsageTracker {
       return;
     }
     if (this.hiddenAt === null) return;
+    // 离开期间可能在别处换了账号：等一个发送间隔再发，让页面先把资料读回来
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.failed = true;
+    this.schedule();
     const newVisit = now - this.hiddenAt > SESSION_GAP;
     this.hiddenAt = null;
     this.shownAt = now;
@@ -165,7 +170,8 @@ export class UsageTracker {
 
   private async send(keepalive = false): Promise<void> {
     const account = this.account;
-    if (this.sending || account === null) return;
+    // 隐藏着的页面只在离开的那一刻发（keepalive）
+    if (this.sending || account === null || (!keepalive && document.visibilityState === 'hidden')) return;
     this.sending = true;
     clearTimeout(this.timer);
     this.timer = undefined;

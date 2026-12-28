@@ -180,6 +180,29 @@ describe('账号', () => {
   });
 });
 
+describe('离开过的页面', () => {
+  // 离开期间可能在别处换了账号，页面要回到前台、读过资料才知道
+  it('隐藏着的时候定时器不发；回来等 30 秒，攒够 20 条也不马上发', async () => {
+    send.mockResolvedValue(503);
+    const t = make();
+    t.start();
+    t.setAccount('u1', true);
+    copy(t, 18);
+    visibility('hidden');
+    await tick(0);
+    send.mockClear();
+    send.mockResolvedValue(204);
+    await tick(120_000);
+    expect(send).not.toHaveBeenCalled();
+    visibility('visible');
+    copy(t, 5);
+    await tick(29_000);
+    expect(send).not.toHaveBeenCalled();
+    await tick(1_000);
+    expect(send).toHaveBeenCalled();
+  });
+});
+
 describe('打开、离开和页面', () => {
   it('换页记 screen_view 带来处，同一页和清单外的不记', () => {
     const t = make();

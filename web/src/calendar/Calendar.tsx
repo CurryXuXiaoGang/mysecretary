@@ -36,13 +36,15 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
   const marks = useLoad<{ marks: Record<string, number> }>(`/tasks/calendar-marks?month=${key}`);
   const day = useLoad<{ tasks: Task[] }>(`/tasks?date=${date}`);
   const { replies } = useChat();
-  // 打开日历和翻月记 month，点某一天记 day
-  useEffect(() => { record('calendar_viewed', { view: 'month' }); }, [key]);
   const refresh = () => Promise.all([day.reload(), marks.reload()]);
   useEffect(() => { if (replies) void refresh(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
-  const move = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  // 只记对日历的动作：翻月记 month，点某一天记 day（窄屏切到日历那一下在主页记）
+  const move = (n: number) => {
+    record('calendar_viewed', { view: 'month' });
+    setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  };
   const tasks = day.data?.tasks ?? [];
   const error = day.error ?? marks.error;
   return (

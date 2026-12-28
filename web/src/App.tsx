@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { usage } from './analytics/usage';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
@@ -150,13 +150,11 @@ export function App() {
     };
   }, [navigate, reload, reloadData, refreshUser]);
 
-  // 使用统计跟着登录的账号和当前页面走。用 layout effect：要赶在页面自己记事件（日历的浏览）之前。
-  // 资料重读中（undefined）先不动
-  useLayoutEffect(() => {
-    if (user === undefined) return;
+  // 使用统计跟着登录的账号和当前页面走。资料重读中（换了账号）算没有账号：旧账号没发的留着，不发
+  useEffect(() => {
     usage.tracker?.setAccount(user?.id ?? null, !!user && user.usageStats !== false && !user.isTestAccount);
   }, [user]);
-  useLayoutEffect(() => {
+  useEffect(() => {
     // 没走完引导的，主页马上会转到引导页
     if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
   }, [location.pathname, user]);

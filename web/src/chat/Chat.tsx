@@ -6,7 +6,7 @@ import { getLang, t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
 import { shouldSend } from '../shouldSend';
 import { Context, Message, User } from '../types';
-import { ChatEntry, useChat } from './store';
+import { useChat } from './store';
 
 export function MessageText({ text }: { text: string }) {
   return (
@@ -46,8 +46,7 @@ const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | 
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
 type Draft = [string, (value: string) => void];
-type Props = { entry?: ChatEntry; context?: Context; hint: string; draft?: Draft; user?: User };
-export function Chat({ entry = 'chat', context, hint, draft: kept, user }: Props) {
+export function Chat({ context, hint, draft: kept, user }: { context?: Context; hint: string; draft?: Draft; user?: User }) {
   const chat = useChat();
   const own = useState('');
   const [draft, setDraft] = kept ?? own;
@@ -108,7 +107,7 @@ export function Chat({ entry = 'chat', context, hint, draft: kept, user }: Props
     setDraft('');
     setWarning('');
     stick.current = true;
-    void chat.send(text, context, entry);
+    void chat.send(text, context);
   };
 
   const rows: ReactNode[] = chat.messages.map((m, i) =>
