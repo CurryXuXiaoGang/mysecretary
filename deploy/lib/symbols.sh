@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # save-symbols.sh 和 symbolicate.sh 共用：符号目录和工具的位置。
 
-# 符号只留在本机，不进仓库
+# 符号不进仓库
 # shellcheck disable=SC2034
 SYMBOLS_DIR="${MYSECRETARY_SYMBOLS_DIR:-$HOME/.mysecretary-symbols}"
 

@@ -48,7 +48,7 @@ flutter run --dart-define=API_BASE_URL=http://localhost:3000/api --dart-define=L
 
 ### 保存符号（换算原生崩溃地址）
 
-CI 发布的 APK 的符号没有被保存，所以它的原生地址帧目前换算不了（Java 帧、Dart 帧不受影响，系统库帧带函数名；`libflutter.so` 例外，见 [`deploy/README.md`](../deploy/README.md)「客户端原生崩溃的地址换算」）。要能换算，用本机构建装机，构建后立刻存符号：
+CI 发布的 APK 的符号由发版流水线存成构建产物（保留 90 天），下载和换算见 [`deploy/README.md`](../deploy/README.md)「客户端原生崩溃的地址换算」。本机构建装机的包要自己存，构建后立刻运行：
 
 ```bash
 # Android：versionCode 按 CI 的算法给，否则装不上去覆盖 CI 的包

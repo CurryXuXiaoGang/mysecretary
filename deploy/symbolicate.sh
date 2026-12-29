@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # 按客户端崩溃 Issue 里的「二进制 名 编号」行和帧里的偏移换算函数名和行号。
 # 用法：deploy/symbolicate.sh <Issue 正文文件> [符号目录]
+# 符号目录缺省是 ~/.mysecretary-symbols。CI 发布的 APK 先下载构建产物（版本抄 Issue 里的）：
+#   V='1.0.0+481234'
+#   RUN=$(gh api "repos/{owner}/{repo}/actions/artifacts?name=android-symbols-${V/+/%2B}" -q '.artifacts[0].workflow_run.id')
+#   gh run download "$RUN" -n "android-symbols-$V" -D ~/.mysecretary-symbols
+# 本机构建的包用 save-symbols.sh 存。
 # 正文原样输出，换算出来的帧在行尾加 => 结果；换算不了的不动。Issue 内容不可信，只用校验过的字段拼路径和参数。
 set -euo pipefail
 

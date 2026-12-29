@@ -2,7 +2,7 @@
 # 本机构建出发布版之后运行，把符号按二进制编号存到 ~/.mysecretary-symbols/，供 symbolicate.sh 换算原生地址。
 # 用法：deploy/save-symbols.sh [构建目录...]
 # 不带参数时扫 Android 的中间产物、flutter build ios 的产物和 Xcode 直装的 DerivedData。
-# 目录用 MYSECRETARY_SYMBOLS_DIR 覆盖。符号只留在本机。
+# 目录用 MYSECRETARY_SYMBOLS_DIR 覆盖。发版流水线也用它收集 Android 符号，存成保留 90 天的构建产物。
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
