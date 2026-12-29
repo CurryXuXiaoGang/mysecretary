@@ -8,6 +8,7 @@ import type { AnalyticsService } from '../analytics/analytics.service';
 import { testAnalytics } from '../analytics/testing/analytics-stub';
 import { CreditService } from '../billing/credit.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { LanguageFetch, LanguageSync } from '../session/language-sync';
 import { NicknameFetch, NicknameSync } from '../session/nickname-sync';
 import { SessionService } from '../session/session.service';
 import { JwksFetch, TokenVerifier } from '../session/token-verifier';
@@ -54,8 +55,12 @@ export const tokenFor = (userId: string) => signToken({ sub: userId });
 export const testNicknameSync = (ds: DataSource, fetcher: NicknameFetch = async () => Promise.reject(new Error('测试里没有登录服务'))) =>
   new NicknameSync(sessionConfig(), ds, fetcher);
 
+export const testLanguageSync = (ds: DataSource, fetcher: LanguageFetch = async () => Promise.reject(new Error('测试里没有登录服务'))) =>
+  new LanguageSync(sessionConfig(), ds, fetcher);
+
 export interface TestSessionOptions {
   nicknames?: NicknameSync;
+  languages?: LanguageSync;
   owners?: string[];
   credits?: Pick<CreditService, 'topUp'>;
   analytics?: AnalyticsService;
@@ -69,6 +74,7 @@ export function testSession(ds: DataSource, opts: TestSessionOptions = {}): Sess
     new TestAccountOwners(new ConfigService({ test_account: { owner_user_ids: opts.owners ?? [] } })),
     opts.nicknames ?? testNicknameSync(ds),
     opts.analytics ?? testAnalytics(ds),
+    opts.languages ?? testLanguageSync(ds),
   );
 }
 

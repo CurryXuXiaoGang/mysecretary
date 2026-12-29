@@ -2,6 +2,7 @@ import { PluginCardRecord } from './plugins/types';
 
 export type User = {
   id: string; nickname: string | null; assistantName: string; timezone: string; language: 'zh' | 'en';
+  languageRev: number; // 账号语言的次数；0 表示账号没选过或暂时用不了
   morningGreetingTime: string; nightSummaryTime: string; sleepStartTime: string; sleepEndTime: string;
   workStartTime: string; workEndTime: string; assistantAvatar: string | null; userAvatar: string | null;
   isTestAccount: boolean; canUseTestAccount: boolean;
@@ -9,9 +10,9 @@ export type User = {
   needsOnboarding: boolean;
 };
 // PATCH /users/me/settings 能改的字段
-export type Settings = Partial<Pick<User, 'nickname' | 'assistantName' | 'language' | 'assistantAvatar' | 'userAvatar'
+export type Settings = Partial<Pick<User, 'nickname' | 'assistantName' | 'assistantAvatar' | 'userAvatar'
   | 'morningGreetingTime' | 'nightSummaryTime' | 'sleepStartTime' | 'sleepEndTime' | 'workStartTime' | 'workEndTime' | 'usageStats'>>
-  & { onboardingCompleted?: boolean };
+  & { onboardingCompleted?: boolean; accountLanguage?: User['language'] }; // accountLanguage 只有用户点选才发
 export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number; updatedAt?: string;

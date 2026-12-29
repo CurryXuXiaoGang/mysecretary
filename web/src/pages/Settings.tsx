@@ -119,8 +119,8 @@ export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchT
           {/* 每种语言用它自己的写法 */}
           <select value={getLang()} onChange={(e) => {
             const lang = e.target.value as Lang;
-            setLang(lang, true); // 立即生效，写回失败时下次登录再同步
-            void apply({ language: lang }).catch(() => {});
+            setLang(lang, true); // 立即生效；写失败不补写，下次取到资料时以账号为准
+            void apply({ accountLanguage: lang }).catch(() => {});
           }}>
             <option value="zh">简体中文</option>
             <option value="en">English</option>

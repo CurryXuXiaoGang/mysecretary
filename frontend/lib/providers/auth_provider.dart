@@ -208,26 +208,35 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> updateSettings(Map<String, dynamic> settings) async {
-    await _api.updateSettings(settings);
-    if (state.user != null) {
-      state = state.copyWith(
-        user: AppUser.fromJson({
-          ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
-          'nickname': state.user!.nickname,
-          'assistantName': state.user!.assistantName,
-          'avatarUrl': state.user!.avatarUrl,
-          if (state.user!.hasAvatarFields) 'assistantAvatar': state.user!.assistantAvatar,
-          if (state.user!.hasAvatarFields) 'userAvatar': state.user!.userAvatar,
-          'isTestAccount': state.user!.isTestAccount,
-          'canUseTestAccount': state.user!.canUseTestAccount,
-          'needsOnboarding': state.user!.needsOnboarding,
-          'usageStats': state.user!.usageStats,
-          'timezone': state.user!.timezone,
-          ...settings,
-        }),
-      );
+    final before = state.user?.id;
+    final saved = await _api.updateSettings(settings);
+    // 请求途中退出或换了账户：这次的结果不能拼到别的账户上
+    if (state.user != null && state.user!.id == before) {
+      final language = settings['accountLanguage'];
+      final merged = AppUser.fromJson({
+        ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
+        'nickname': state.user!.nickname,
+        'assistantName': state.user!.assistantName,
+        'avatarUrl': state.user!.avatarUrl,
+        if (state.user!.hasAvatarFields) 'assistantAvatar': state.user!.assistantAvatar,
+        if (state.user!.hasAvatarFields) 'userAvatar': state.user!.userAvatar,
+        'isTestAccount': state.user!.isTestAccount,
+        'canUseTestAccount': state.user!.canUseTestAccount,
+        'needsOnboarding': state.user!.needsOnboarding,
+        'usageStats': state.user!.usageStats,
+        'timezone': state.user!.timezone,
+        'language': state.user!.language,
+        'languageRev': state.user!.languageRev,
+        ...settings,
+        // 账号语言：按所选值拼，随后重取资料失败也不弹回旧语言
+        if (language != null) 'language': language,
+        if (language != null && saved?['languageRev'] != null) 'languageRev': saved!['languageRev'],
+      });
+      // 改别的设置时拼出来的资料不算重新取到，免得语言被旧值盖回去
+      state = state.copyWith(user: language != null ? merged : merged.copyWith(fetched: state.user!.fetched));
       // 刷新用户信息
       final user = await _fetchMe();
+      if (state.user?.id != before) return;
       state = state.copyWith(user: user);
     }
   }

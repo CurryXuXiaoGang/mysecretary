@@ -83,6 +83,7 @@ deploy/deploy.sh all
 | `2026-12-26-user-avatars.sql` | `users` 加 `assistant_avatar`、`user_avatar` 两列（`varchar(32)`，可空）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-29-nickname-rev.sql` | `users` 加 `nickname_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-30-usage-analytics.sql` | 新建 `usage_events`（主键 `event_id`，索引 `(subject, occurred_at)`、`occurred_at`）、`usage_daily`（主键 `(day, name, platform)`），`users` 加 `usage_stats boolean NOT NULL DEFAULT true`；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-31-language-rev.sql` | `users` 加 `language_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称和账号共用的上线和退回顺序
 
@@ -90,6 +91,14 @@ deploy/deploy.sh all
 - 上线顺序：秘书 → curryxu 网页 → curryxu 登录服务。三者已于 2026-12-28 上线。令牌里没有 `nickname_rev`（旧版登录服务）时，秘书只存本地、不外调。
 - 退回顺序：先退登录服务；登录服务没退时不单独退秘书。`nickname_rev` 列保留、不清零。
 - 退回登录服务期间在秘书里改的昵称只存在秘书；重新上线后两边次数相同（大于 0）时不会自动对齐，要等用户再改一次。
+
+#### 语言和账号共用的上线和退回顺序
+
+- 上线顺序：登录服务（带 `language/sync` 和令牌里的 `language_rev`）→ 秘书后端和网页 → App 新版。**合并到 `main` 就会自动部署后端和网页、构建并发布 APK**，所以登录服务确认发布前不要合并。
+- App 不会自动更新：秘书部署完成后再装新版，手机上装了几个旧版就换几个。旧版发的 `language` 只存秘书，账号选过后被忽略；旧版里本机点过语言的，界面一直是它自己的。
+- 令牌里没有 `language_rev`（旧版登录服务）时，秘书只存本地、不外调，资料里 `languageRev` 为 0，客户端只用本机的语言。
+- 退回登录服务：`language_rev` 列保留、不清零。期间在秘书里点的语言只存在秘书；重新上线后次数没变，不会自动对齐，秘书继续显示期间点的语言、可能和主页不一样，要等用户再点一次（任一处）。
+- 退回秘书后端和网页：账号语言不再被读写，列留着无害。已装的 App 新版照常能切换，但只记在本机（旧后端丢掉 `accountLanguage`，仍返回成功）。重新部署后，账号次数比库里大的才会覆盖秘书的副本。
 
 #### 昵称迁移要在发布完成后补跑一次（`2026-12-20-clear-auto-nicknames.sql`）
 
@@ -384,9 +393,9 @@ aws cloudformation update-termination-protection --region ap-southeast-1 --stack
 
 ## 语音识别（Amazon Transcribe）
 
-- 聊天页「按住说话」的识别由后端转给 Amazon Transcribe 流式识别（语言跟随 App 界面语言：中文用 `zh-CN`，英文用 `en-US`；新加坡区域 `ap-southeast-1`），音频只在内存中转发，不落盘。
+- 聊天页「按住说话」的识别由后端转给 Amazon Transcribe 流式识别（识别语言不看界面语言，默认 `zh-CN,en-US` 由 AWS 逐段判断；新加坡区域 `ap-southeast-1`），音频只在内存中转发，不落盘。
 - 权限：应用栈任务角色 `TaskRole` 有一条 `stream-transcribe` 策略（`transcribe:StartStreamTranscription`），已经发布到线上，之后的 CI 部署不需要再改角色。当初它是用管理员凭证更新应用栈发布的，因为 CI 的角色故意没有 IAM 写权限。
-- 配置：可选的 `aws_transcribe.region`（默认 `ap-southeast-1`）和 `aws_transcribe.partial_results_stability`（`low`、`medium`、`high`，写 `off` 关闭，默认 `medium`），不写也能工作。
+- 配置：可选的 `aws_transcribe.region`（默认 `ap-southeast-1`）、`aws_transcribe.languages`、`aws_transcribe.preferred_language` 和 `aws_transcribe.partial_results_stability`（`low`、`medium`、`high`，写 `off` 关闭，默认 `medium`），不写也能工作。
 - 费用：流式按秒计费，新加坡区 0.01 美元/分钟（AWS 公开价目表）；新账号前 12 个月每月 60 分钟免费。默认同时 25 路流，超出时用户会看到「语音服务繁忙」，可在 Service Quotas 里申请调高。
 
 ## 联网搜索（可选）

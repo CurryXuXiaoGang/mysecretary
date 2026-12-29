@@ -56,6 +56,9 @@ export const MESSAGES = {
   'testAccount.resetDone': { zh: '测试数据已清空，点数已恢复到初始值', en: 'Test data cleared and points restored to the starting balance' },
   'testAccount.syncCalendarNote': { zh: '测试账户不会写入系统日历，也不会发通知', en: 'The test account does not write to the system calendar or send notifications' },
   'user.nicknameSyncFailed': { zh: '昵称暂时保存不了，请稍后重试', en: "Couldn't save your nickname. Please try again later." },
+  'user.languageSyncFailed': { zh: '语言暂时保存不了，请稍后重试', en: "Couldn't save your language. Please try again later." },
+  'user.languageInvalid': { zh: '语言保存失败', en: "Couldn't save your language" },
+  'user.nicknameWithLanguage': { zh: '昵称和语言不能同时保存', en: "Nickname and language can't be saved together" },
   'user.nameInvalid': {
     zh: '名字需要 1 到 20 个字符，不能包含换行',
     en: "Names must be 1 to 20 characters and can't contain line breaks",

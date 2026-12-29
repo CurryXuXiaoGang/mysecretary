@@ -16,7 +16,8 @@ import { UsersService } from './users.service';
 import { AccountPurgeService } from './account-purge.service';
 import { PURGE_ENTITIES } from './testing/purge-entities';
 import { NicknameSync } from '../session/nickname-sync';
-import { testGuardProvider, tokenFor as signFor, sessionConfig, jwks, signToken, newKeyPair, testNicknameSync } from '../testing/session';
+import { testGuardProvider, tokenFor as signFor, sessionConfig, jwks, signToken, newKeyPair, testLanguageSync, testNicknameSync } from '../testing/session';
+import { LanguageSync } from '../session/language-sync';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -35,6 +36,7 @@ describe.skipIf(!ds)('POST /internal/account-events（线上同款 HTTP 配置�
         UsersService,
         analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
+        { provide: LanguageSync, useValue: testLanguageSync(ds!) },
         AccountPurgeService,
         { provide: TokenVerifier, useFactory: () => new TokenVerifier(sessionConfig(), jwks) },
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
