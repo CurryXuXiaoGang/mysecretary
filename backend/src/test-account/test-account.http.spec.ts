@@ -21,7 +21,8 @@ import { TestAccountController } from './test-account.controller';
 import { TestAccountOwners } from './test-account-owners';
 import { TestAccountService } from './test-account.service';
 import { NicknameSync } from '../session/nickname-sync';
-import { testSession, sessionConfig, tokenFor as signFor, testNicknameSync } from '../testing/session';
+import { LanguageSync } from '../session/language-sync';
+import { testSession, sessionConfig, signToken, tokenFor as signFor, testLanguageSync, testNicknameSync } from '../testing/session';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -43,6 +44,7 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
         UsersService,
         analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
+        { provide: LanguageSync, useValue: testLanguageSync(ds!) },
         AccountPurgeService,
         CreditService,
         { provide: TestAccountOwners, useValue: ownersStub },
@@ -107,6 +109,42 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     expect(rows[0]).toMatchObject({ nickname: '测试账户', status: 1, timezone: 'America/New_York', language: 'en' });
     const credits = await ds!.query('SELECT balance FROM user_credits WHERE user_id = $1', ['0']);
     expect(Number(credits[0].balance)).toBe(50_000);
+  });
+
+  const languageToken = (sub: string, language: 'zh' | 'en', rev: number) => signToken({ sub, language, language_rev: rev });
+  const setLanguage = (id: string, language: string, rev: number) =>
+    ds!.query('UPDATE users SET language = $2, language_rev = $3 WHERE id = $1', [id, language, rev]);
+
+  it('首次创建的测试账户：语言和次数等于发起人的', async () => {
+    const owner = await seedUser('owner');
+    ownerIds = [owner];
+
+    const res = await post('/test-account/switch', languageToken(owner, 'en', 3));
+
+    expect(res.body.user).toMatchObject({ id: '0', language: 'en', languageRev: 3 });
+    expect((await testAccounts())[0]).toMatchObject({ language: 'en', language_rev: 3 });
+  });
+
+  it('切进已有的测试账户语言不跳：返回和库里都是主人的，次数可以变小', async () => {
+    const owner = await seedUser('owner');
+    ownerIds = [owner];
+    await post('/test-account/switch', tokenFor(owner));
+    await setLanguage('0', 'zh', 9);
+
+    const res = await post('/test-account/switch', languageToken(owner, 'en', 2));
+
+    expect(res.body.user).toMatchObject({ id: '0', language: 'en', languageRev: 2 });
+    expect((await testAccounts())[0]).toMatchObject({ language: 'en', language_rev: 2 });
+  });
+
+  it('旧版登录服务下切换：语言是主人的，languageRev 为 0', async () => {
+    const owner = await seedUser('owner');
+    ownerIds = [owner];
+    await setLanguage(owner, 'en', 2);
+
+    const res = await post('/test-account/switch', tokenFor(owner));
+
+    expect(res.body.user).toMatchObject({ language: 'en', languageRev: 0 });
   });
 
   it('带 X-Test-Account 头访问：按测试账户处理，资料里 isTestAccount 为真', async () => {
@@ -226,6 +264,17 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     expect(n[0].n).toBe(0);
     const balance = await ds!.query(`SELECT balance FROM user_credits WHERE user_id = '0'`);
     expect(Number(balance[0].balance)).toBe(50_000);
+  });
+
+  it('清空测试账户不改变语言和次数', async () => {
+    const owner = await seedUser('owner');
+    ownerIds = [owner];
+    await post('/test-account/switch', languageToken(owner, 'en', 3));
+
+    const res = await asTest(post('/test-account/reset', languageToken(owner, 'en', 3)));
+
+    expect(res.status).toBe(200);
+    expect((await testAccounts())[0]).toMatchObject({ language: 'en', language_rev: 3 });
   });
 
   it('普通账户（包括名单内的用户）调用 reset：403，任何数据都不动', async () => {

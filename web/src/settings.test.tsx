@@ -179,7 +179,7 @@ describe('设置页', () => {
     await open('/settings');
     await type(screen.getByRole('combobox'), 'en');
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
-    expect(patches()).toEqual([{ language: 'en' }]);
+    expect(patches()).toEqual([{ accountLanguage: 'en' }]);
   });
   it('习惯：查看，清除前确认，清除后说明没有记住', async () => {
     signIn();
