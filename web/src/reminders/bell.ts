@@ -48,15 +48,16 @@ export function ringBells(open: (path: string) => void) {
       get<PluginSummary[]>('/plugins', (got) => {
         // 刚在网页上设成了已经过去的时刻：不问，和手机一样。插件没有修改时间，只能比前后两次
         const at = Number(localStorage.getItem(EDITED));
-        if (at && at <= began) {
+        if (at) {
           const past = (list: PluginSummary[]) => rings([], list, at - LATE, at).map(nameOf);
           settle(past(got).filter((x) => !past(plugins).includes(x)));
-          localStorage.removeItem(EDITED);
+          if (at <= began) localStorage.removeItem(EDITED); // 改之前就去取的，里面不一定有：记号留给下一次
         }
         plugins = got;
       }),
     ]);
     if (turn !== asked) return;
+    if (!all.some((x) => x.status === 'fulfilled')) return; // 都没取到：正在核对的等满，网可能马上就连上
     if (all.every((x) => x.status === 'fulfilled')) due = began + REFRESH; // 从问的那一刻算：取到一半睡着了，醒来不当成刚取过
     clock?.wake(); // 多了、少了几条：看钟的重算
   };
@@ -99,7 +100,9 @@ export function ringBells(open: (path: string) => void) {
     }, SOON);
   };
   const onNews = (e: StorageEvent) => { if (e.key === NEWS && clock) void load(); };
+  const onLine = () => { if (clock) void load(); }; // 刚连上网
   window.addEventListener('storage', onNews);
+  window.addEventListener('online', onLine);
   const { locks } = navigator;
   if (locks) locks.request('reminders', { signal: over.signal }, run).catch(() => { if (!clock && !over.signal.aborted) void run(); }); // 不给「锁」：自己响
   else void run();
@@ -110,6 +113,7 @@ export function ringBells(open: (path: string) => void) {
       asked++; // 正在取的，回来也不算
       clearTimeout(soon);
       window.removeEventListener('storage', onNews);
+      window.removeEventListener('online', onLine);
       shown.forEach((n) => n.close());
       clock?.close();
     },

@@ -233,6 +233,17 @@ describe('在手机上加的，网页到点以后才知道：晚了 5 分钟以�
     await until('15:04:00');
     expect(titles()).toEqual(['任务9']);
   });
+  it('晚了 4 分多钟才连上网：一连上就去取，不等下一分钟', async () => {
+    await start('14:50:00');
+    await until('14:54:00');
+    offline = true;
+    added('14:56:00');
+    await until('15:04:20');
+    offline = false;
+    window.dispatchEvent(new Event('online'));
+    await until('15:04:22');
+    expect(titles()).toEqual(['任务9']);
+  });
   it('说的是「两分钟后提醒我」，网页还没轮到取', async () => {
     await start('14:57:00');
     await until('14:58:00');
@@ -291,6 +302,19 @@ describe('刚在网页上改了插件：新的时刻已经过了的不问，和�
     await until('15:10:00');
     expect(titles()).toEqual([]);
   });
+  it('点「保存」的那一下也算人回来了：早先那次取回来，里面已经是新的，也不问', async () => {
+    [tasks, plugins] = [[], [asks('u-1', '23:00')]];
+    await start();
+    await until('15:02:00');
+    slow(150);
+    reload(); // 人回来了：15:02:00.100 去取
+    await until('15:02:00.090');
+    plugins = [asks('u-1', '15:00')]; // 服务端存好了
+    await until('15:02:00.180');
+    reload(true); // 「存好了」这时才传回来，比取回来的早
+    await until('15:10:00');
+    expect(titles()).toEqual([]);
+  });
   it('还在取的时候停了、马上又打开：停掉的那次取回来不算，也不问', async () => {
     [tasks, plugins] = [[], [asks('u-1', '23:00')]];
     await start();
@@ -344,6 +368,7 @@ describe('Scenario 开着三个标签页：只由一个来响', () => {
     vi.stubGlobal('fetch', fetchMock);
     await start();
     window.dispatchEvent(new StorageEvent('storage', { key: 'remindNews' }));
+    window.dispatchEvent(new Event('online'));
     await until('15:01:00');
     expect([titles(), loads()]).toEqual([[], 0]);
   });
@@ -428,6 +453,18 @@ describe('响之前按最新的来', () => {
     tasks = [task('1', '15:00'), task('2', '15:00', { status: 2 })];
     await until('15:01:00');
     expect(titles()).toEqual(['任务1']);
+  });
+  it('刚唤醒、过了 3 秒才连上网：等一等再弹，睡着时在手机上打了勾的就不弹了', async () => {
+    await start();
+    await until('14:50:00');
+    offline = true;
+    tasks = [task('1', '15:00', { status: 2 })];
+    vi.setSystemTime(clock('15:03:00'));
+    await vi.advanceTimersByTimeAsync(23_000); // 20 秒后看的钟，没取到，正在等
+    offline = false;
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(titles()).toEqual([]);
   });
   it('Scenario 断网：早就取到了的照样弹', async () => {
     await start();
@@ -621,12 +658,13 @@ describe('停下来', () => {
     await until('16:00:00');
     expect([titles(), loads()]).toEqual([[], before]);
   });
-  it('刚说完一句就停：不再去取，也不听别的标签页说的', async () => {
+  it('刚说完一句就停：不再去取，也不听别的标签页说的、网连没连上', async () => {
     await start();
     const before = loads();
     reload();
     stop();
     window.dispatchEvent(new StorageEvent('storage', { key: 'remindNews' }));
+    window.dispatchEvent(new Event('online'));
     await vi.advanceTimersByTimeAsync(1000);
     expect(loads()).toBe(before);
   });
