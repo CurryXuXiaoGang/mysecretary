@@ -1,6 +1,7 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { usage } from './analytics/usage';
+import { dropDrafts } from './builder/tabDraft';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
 import { getLang, hasExplicitLang, setLang, t, useLang } from './i18n';
@@ -14,6 +15,7 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { PluginBuilder } from './pages/PluginBuilder';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
@@ -130,11 +132,15 @@ export function App() {
   useEffect(() => watchComeback(() => onBack.current()), []);
   // 测试数据清空了：账户没变，资料和界面重新加载
   const reloadData = useCallback(async (flash?: string) => {
+    const id = userId.current!;
     await refreshUser();
+    dropDrafts(id); // 没保存的插件也是测试数据
     setData((d) => ({ v: d.v + 1, flash }));
   }, [refreshUser]);
-  // 聊天里清空的：聊天自己重读，这里只管资料和别的标签页（日历、点数随这次回复刷新）
-  const resetInChat = useCallback(() => {
+  // 聊天里清空的：聊天自己重读，这里只管资料和别的标签页（日历、点数随这次回复刷新）。
+  // id 是说「清理数据」的那个账户：等回复时可能已经切回自己的账户了
+  const resetInChat = useCallback((id: string) => {
+    dropDrafts(id);
     localStorage.setItem('testReset', String(Date.now()));
     void refreshUser();
   }, [refreshUser]);
@@ -152,13 +158,14 @@ export function App() {
       reload();
     };
     const onStorage = (e: StorageEvent) => {
-      if (e.key === 'testReset') return void (userId.current !== null && reloadData());
+      if (e.key === 'testReset') return void (userId.current !== null && testing.current && reloadData());
       if (e.key === null || e.key === 'testMode') sync();
     };
     // 浏览器原样恢复的页面（从第三方的授权页按后退回来），离开期间的通知不一定还会来：自己核对一次
     const onShow = (e: PageTransitionEvent) => {
-      if (!e.persisted || userId.current === null) return;
-      if (testMode.on() !== testing.current) sync();
+      if (!e.persisted) return;
+      if (userId.current === null) reload(); // 那时登录过期、去了登录页，现在登录好了
+      else if (testMode.on() !== testing.current) sync();
       else void comeBack();
     };
     window.addEventListener('storage', onStorage);
@@ -180,11 +187,18 @@ export function App() {
 
   // 退出和注销后本机不留任何账号的记录
   const signOut = () => {
+    dropDrafts(); // 没保存的插件不留给下一个人
     usage.tracker?.signingOut(); // 在退掉登录之前
     void logout().then(() => {
       usage.tracker?.forgetAll();
       signedOut();
     });
+  };
+  const deleted = () => {
+    dropDrafts();
+    usage.tracker?.forgetAll();
+    testMode.leave();
+    signedOut();
   };
 
   const switchToTest = async () => {
@@ -222,11 +236,11 @@ export function App() {
     return <div className="auth">{error ? <>{error}<button onClick={() => { setError(''); restore(); }}>{t('retry')}</button></> : t('loading')}</div>;
   }
   return (
-    <ChatProvider key={`${user.id}:${data.v}`} onReset={resetInChat}>
+    <ChatProvider key={`${user.id}:${data.v}`} onReset={() => resetInChat(user.id)}>
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}
-          onDeleted={() => { usage.tracker?.forgetAll(); testMode.leave(); signedOut(); }}
+          onDeleted={deleted}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
           initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
           onNoticeShown={() => setSent(false)} />} />
@@ -237,6 +251,8 @@ export function App() {
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="/review" element={<Review />} />
         <Route path="/plugins" element={<Plugins />} />
+        <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
+        <Route path="/plugins/:id/edit" element={<PluginBuilder userId={user.id} />} />
         <Route path="/plugins/:id" element={<PluginDetail />} />
         <Route path="/plugin/:id" element={<PluginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

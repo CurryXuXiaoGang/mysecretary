@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { t } from '../i18n';
+import { onTap } from '../onTap';
 
 // 子页的返回：回上一页；直接打开这个地址时没有上一页，去 fallback
 // oxlint-disable-next-line react/only-export-components
@@ -16,7 +17,7 @@ export function PageHeader({ title, fallback, onBack, children }: Props) {
   const back = useBack(fallback);
   return (
     <header className="bar row">
-      <button aria-label={t('back')} onClick={onBack ?? back}>‹</button>
+      <button aria-label={t('back')} onClick={onTap(onBack ?? back)}>‹</button>
       <h2 className="grow">{title}</h2>
       {children}
     </header>

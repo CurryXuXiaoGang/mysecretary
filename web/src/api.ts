@@ -2,7 +2,8 @@ import { usageHeaders } from './analytics/usage';
 import { getLang, t } from './i18n';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string, public retryAfter?: number) {
+  // issues：自建插件哪几处不合格，一处一条
+  constructor(public status: number, message: string, public code?: string, public retryAfter?: number, public issues?: { path: string; reason: string }[]) {
     super(message);
   }
 }
@@ -22,9 +23,15 @@ export const testMode = {
 
 let signedOut = () => {};
 export const onSignedOut = (fn: () => void) => { signedOut = fn; };
-// 本页已不在名单里、换回了自己的账户（本页收不到 storage 事件）
+// 本页的账户已经不是原来那个：不在测试名单里了，或者在别处换了登录账号（这两种本页都收不到通知）
 let testSessionLost = () => {};
 export const onTestSessionLost = (fn: () => void) => { testSessionLost = fn; };
+// 在另一个窗口换了登录账号，本页看不出来（Cookie 脚本读不到）：存东西之前问一声，不是就整页换成那个账号的
+export async function sameUser(id: string): Promise<boolean> {
+  if ((await api<{ id: string }>('/users/me')).id === id) return true;
+  testSessionLost();
+  return false;
+}
 
 async function request(url: string, init: RequestInit): Promise<Response> {
   try {
@@ -120,6 +127,6 @@ async function toError(res: Response): Promise<ApiError> {
   else if (typeof data.message === 'string') {
     message = data.message.includes('ThrottlerException') ? t('errorThrottled') : data.message;
   }
-  return new ApiError(res.status, message, data.code, data.retryAfterSeconds);
+  return new ApiError(res.status, message, data.code, data.retryAfterSeconds, Array.isArray(data.issues) ? data.issues : undefined);
 }
 

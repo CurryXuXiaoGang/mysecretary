@@ -50,6 +50,11 @@ while IFS= read -r path; do
       backend=true
       frontend=true
       ;;
+    # 网页的测试读这些：文案逐字比对（web/src/sharedtexts.test.ts），插件的样例和手机同一份
+    frontend/lib/l10n/*.arb | frontend/test/fixtures/plugin_*)
+      frontend=true
+      web=true
+      ;;
     # backend/src/analytics/event-manifest.spec.ts 拿两端的路由表对照事件清单里的页面
     frontend/lib/main.dart)
       backend=true

@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { setLang } from './i18n';
 import { testMode } from './api';
 import { cookie, gone, inTest, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
+import { MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -345,10 +346,21 @@ describe('清空测试数据', () => {
     await openChat();
     await type(input(), '测试草稿');
     chats.t1 = '';
+    sessionStorage.setItem('pluginDraft:t1:new', '{}');
     await storage('testReset');
     await flush();
     expect(screen.queryByText('测试记录')).toBeNull();
     expect(input().value).toBe('');
+    expect(sessionStorage.getItem('pluginDraft:t1:new'), '没保存的插件也是测试数据').toBeNull();
+  });
+  it('本页是自己的账户时，别的标签页清空测试数据：本页不动，没保存的插件还在', async () => {
+    signIn();
+    await openChat();
+    await type(input(), '写到一半');
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
+    await storage('testReset');
+    await flush();
+    expect([input().value, sessionStorage.getItem('pluginDraft:u1:new')]).toEqual(['写到一半', '{}']);
   });
   const say = async (reply: Response) => {
     intercept = (url, method) => {
@@ -364,12 +376,28 @@ describe('清空测试数据', () => {
     inTest();
     await openChat();
     accounts.t1.assistantName = '默认秘书';
+    sessionStorage.setItem('pluginDraft:t1:new', '{}');
     await say(sse({ type: 'tool_result', tool: 'reset_test_account' }, { type: 'done' }));
     expect(screen.getByText('清空完成')).toBeTruthy();
     expect(screen.queryByText('测试记录')).toBeNull();
     expect(screen.queryByText('清理数据')).toBeNull();
     expect(screen.getByRole('heading', { name: '默认秘书' })).toBeTruthy();
     expect(localStorage.getItem('testReset')).not.toBeNull();
+    expect(sessionStorage.getItem('pluginDraft:t1:new')).toBeNull();
+  });
+  it('说完「清理数据」、回复还没收完就切回自己的账户：删的是测试账户没保存的插件，不是自己的', async () => {
+    let finish!: () => void;
+    inTest();
+    await openChat();
+    sessionStorage.setItem('pluginDraft:t1:new', '{}');
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
+    await say(new Response(new ReadableStream({ start(c) {
+      finish = () => { c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'tool_result', tool: 'reset_test_account' })}\n\ndata: ${JSON.stringify({ type: 'done' })}\n\n`)); c.close(); };
+    } })));
+    await click(bannerBack());
+    await act(async () => finish());
+    await flush();
+    expect(['pluginDraft:t1:new', 'pluginDraft:u1:new'].map((k) => sessionStorage.getItem(k))).toEqual([null, '{}']);
   });
   // 工具执行过数据就已经删了，回复有没有正常结束都要重读
   it.each([

@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useEffect } from 'react';
-import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
+import { NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { testMode } from './api';
 import { cookie, gone as redirected, resetSession, signIn as login, subOf, switchTabs } from './testSession';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
 import { PluginDetail } from './plugins/types';
+import { MemoryRouter } from './testRouter';
 
 vi.mock('./plugins/leave', () => ({ leave: vi.fn() })); // jsdom 不能真的跳转
 
@@ -44,6 +45,7 @@ const AUTHORIZE = 'https://open.feishu.cn/open-apis/authen/v1/authorize?state=w.
 
 function pluginsApi(url: string, method: string, sub: string) {
   if (url === '/api/plugins') return json(shelf[sub]);
+  if (url === '/api/plugins/builder') return json({ canCreate: false }); // 能新建的在 builder.test.tsx 里
   const [, mine, id, rest] = /^\/api\/plugins\/(mine\/)?([^/]+)(?:\/(.+))?$/.exec(url)!;
   const found = shelf[sub].find((p) => p.id === id);
   if (!found) return gone();
@@ -268,13 +270,13 @@ describe('授权没成功，回到列表', () => {
 });
 
 describe('读不出来的自建插件', () => {
-  it('带标签；点开说明要在手机上改，取消不发请求', async () => {
+  it('不能新建插件的用户：带标签；点开说明读不出来，可以删除；取消不发请求', async () => {
     shelf.u1 = [broken()];
     await open('/plugins');
     expect(row('背单词').getByText('需要修改')).toBeTruthy();
     expect(screen.queryByRole('link', { name: /背单词/ })).toBeNull();
     await click(button(/背单词/));
-    expect(dialog().textContent).toContain('这个插件的内容读不出来，请在手机 App 里修改，或者删除它');
+    expect(dialog().textContent).toContain('这个插件的内容读不出来，可以删除它');
     expect(dialog().textContent).toContain('删除后，这个插件和它记下的内容都会删除');
     await click(inDialog('取消'));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -654,10 +656,9 @@ describe('自建插件的详情', () => {
       expect(dialog().textContent).not.toContain('响');
     });
 
-  it('带「我建的」，能打开、卸载、删除，说明要修改用手机；官方插件没有删除', async () => {
+  it('带「我建的」，能打开、卸载、删除，不能新建的用户没有「编辑」；官方插件没有删除', async () => {
     await open('/plugins/u-7');
     expect(screen.getByText('我建的')).toBeTruthy();
-    expect(screen.getByText('要修改请用手机 App')).toBeTruthy();
     expect(link('打开').getAttribute('href')).toBe('/plugin/u-7');
     expect(button('卸载')).toBeTruthy();
     expect(button('删除')).toBeTruthy();
@@ -665,7 +666,6 @@ describe('自建插件的详情', () => {
     cleanup();
     await open('/plugins/ai-news');
     noButton('删除');
-    expect(screen.queryByText('要修改请用手机 App')).toBeNull();
   });
   it('删除先确认，取消不发请求；确认后回到列表，不再出现，后退也回不到它', async () => {
     await open('/plugins');

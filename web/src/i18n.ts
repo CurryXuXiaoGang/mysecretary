@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { builderEn, builderZh } from './builder/texts';
 
 const zh = {
   appName: '我的秘书',
@@ -58,8 +59,8 @@ const zh = {
   pluginConnect: '同意并连接{service}', pluginConnected: '已连接{service}', pluginNeedsReauthWarning: '授权已失效，需要重新连接{service}',
   pluginDisconnect: '断开连接',
   pluginDisconnectConfirm: '断开后秘书不能再读写你在{service}里的内容，已经存进去的不会被删除。要彻底取消授权，请到{service}里操作。',
-  pluginDeleteConfirm: '删除后，这个插件和它记下的内容都会删除', pluginEditOnPhone: '要修改请用手机 App',
-  pluginNeedsFixHint: '这个插件的内容读不出来，请在手机 App 里修改，或者删除它', linkOpenFailed: '打不开这个链接',
+  pluginDeleteConfirm: '删除后，这个插件和它记下的内容都会删除',
+  pluginNeedsFixHint: '这个插件的内容读不出来，可以删除它', linkOpenFailed: '打不开这个链接',
   viewOriginal: '查看原文', search: '搜索', pluginDailyCardLabel: '每日卡片', pluginOpenPlugin: '打开插件',
   connectDenied: '你在{service}里取消了授权', connectUnavailable: '{service}暂时连不上，请稍后再试',
   connectSetupFailed: '在{service}里准备笔记表失败，请稍后重试', connectExpired: '链接已失效，请重新连接',
@@ -73,7 +74,10 @@ const zh = {
   reviewPostponedTitle: '延期最多的', reviewPostponedLine: '原定 {date} · 延期 {count} 次',
   reviewPostponedLineDone: '原定 {date} · 延期 {count} 次 · 已打勾', reviewEmpty: '这个月没有可以复盘的任务',
   reviewEmptyHint: '过了原定日子的任务，或者打了勾的任务，才会算进来',
+  ...builderZh,
   // 只有网页才有的说明
+  pluginBuilderRemindOnPhone: '到点是手机上的 App 响，网页不响。保存以后，手机下次打开 App 就排上',
+  pluginBuilderOpenOnWeb: '点主页右上角的"插件"，再点"{name}"', leaveTitle: '还没保存，要离开吗？', leaveBody: '离开以后，填过的内容不会留着。', leaveStay: '留下', leaveGo: '离开',
   pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
 };
 export type Key = keyof typeof zh;
@@ -148,8 +152,8 @@ const en: Record<Key, string> = {
   pluginConnect: 'Agree and connect {service}', pluginConnected: 'Connected to {service}',
   pluginNeedsReauthWarning: 'Authorization expired, reconnect {service}', pluginDisconnect: 'Disconnect',
   pluginDisconnectConfirm: 'After disconnecting, the assistant can no longer read or write in your {service}. Content already saved there will not be deleted. To revoke access completely, do it in {service}.',
-  pluginDeleteConfirm: 'Deleting removes this plugin and everything it recorded.', pluginEditOnPhone: 'Use the mobile app to edit it',
-  pluginNeedsFixHint: "This plugin can't be read. Fix it in the mobile app, or delete it", linkOpenFailed: "Couldn't open this link",
+  pluginDeleteConfirm: 'Deleting removes this plugin and everything it recorded.',
+  pluginNeedsFixHint: "This plugin can't be read. You can delete it", linkOpenFailed: "Couldn't open this link",
   viewOriginal: 'View original', search: 'Search', pluginDailyCardLabel: 'Daily card', pluginOpenPlugin: 'Open plugin',
   connectDenied: 'You cancelled authorization in {service}',
   connectUnavailable: '{service} is temporarily unavailable. Please try again later',
@@ -167,11 +171,14 @@ const en: Record<Key, string> = {
   reviewPostponedLine: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}}',
   reviewPostponedLineDone: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}} · checked off',
   reviewEmpty: 'Nothing to review this month', reviewEmptyHint: 'Tasks count once their day has passed or once you check them off',
+  ...builderEn,
+  pluginBuilderRemindOnPhone: "The app on your phone rings at that time; the web doesn't. After you save, it's set the next time you open the app",
+  pluginBuilderOpenOnWeb: 'Tap "Plugins" at the top right of the home page, then "{name}"', leaveTitle: 'Leave without saving?', leaveBody: "What you've filled in won't be kept.", leaveStay: 'Stay', leaveGo: 'Leave',
   pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
   deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
 };
 
-const dict = { zh, en };
+export const dict = { zh, en };
 const listeners = new Set<() => void>();
 const stored = () => localStorage.getItem('lang') as Lang | null;
 let current: Lang = stored() ?? (navigator.language.startsWith('zh') ? 'zh' : 'en');
@@ -193,7 +200,9 @@ export const useLang = () =>
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, getLang);
 // 英文单复数，和手机文案的写法一样：{count, plural, one{{count} time} other{{count} times}}
 const PLURAL = /\{(\w+), plural, (?:one|=1)\{((?:[^{}]|\{\w+\})*)\} other\{((?:[^{}]|\{\w+\})*)\}\}/g;
-export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return dict[current][key].replace(PLURAL, (_, name, one, other) => (vars[name] === 1 ? one : other))
+export const t = (key: Key, vars?: Record<string, string | number>) => tIn(current, key, vars);
+// 按指定的语言取：替用户写的句子跟插件的语言，不跟界面的
+export function tIn(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
+  return dict[lang][key].replace(PLURAL, (_, name, one, other) => (vars[name] === 1 ? one : other))
     .replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
 }

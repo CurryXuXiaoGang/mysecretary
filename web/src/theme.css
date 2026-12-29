@@ -35,7 +35,7 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .grower textarea{resize:none;border-radius:20px;max-height:116px;scrollbar-width:none} /* 滚动条占了宽度，折行就和垫着的那一份对不上 */
 .grower::after{content:attr(data-text) " ";visibility:hidden;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid}
 /* 触屏上字小于 16 像素时，iPhone 一点输入框就把整页放大，「发送」跑到屏幕外，键盘收起来也不恢复 */
-@media (pointer:coarse){input,textarea,select,.grower{font-size:16px}.grower,.grower textarea{max-height:122px}}
+@media (pointer:coarse){input,textarea,select,select.chip,.grower{font-size:16px}.grower,.grower textarea{max-height:122px}}
 .banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}
 /* 测试模式：横条占掉顶部，页面用剩下的高度 */
 .testmode{height:100dvh;display:flex;flex-direction:column}
@@ -145,6 +145,40 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .periods{padding:4px 16px}.periods.list li{display:block;padding:10px 0}.periods.list li+li{border:0}
 .periods .row{flex-wrap:wrap;gap:0 8px} /* 窄屏加大字号放不下时，数字折到下一行 */
 .periods b{display:inline-block;min-width:44px;margin:0 0 0 8px;color:var(--text);font-size:15px;text-align:right}
+/* 新建、编辑插件 */
+.builderpage{min-height:100dvh;display:flex;flex-direction:column}.testmode .builderpage{min-height:0}
+.steps{flex:none;height:4px;background:var(--primary-soft)}.steps i{display:block;height:100%;background:var(--primary)}
+.builder{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}.builder .card,.builder p{margin:0}.builder h3{margin:0;font-size:20px;line-height:1.3}
+.builder b,.stepfoot b{font-weight:600}.builder .grow>.intro,.builder .grow>.weak{display:block}.col,.field{display:flex;flex-direction:column;gap:8px}.field{gap:6px;min-width:0}.row>.field,.unit>.field{flex:1}.top{align-items:flex-start}.small{font-size:13px}
+.lab{font-size:13px;font-weight:600;color:var(--text2)}.link{align-self:center;margin:-8px -12px;padding:12px;color:var(--primary);font-size:13px;font-weight:600}.link.add{align-self:flex-start;min-height:32px;margin:0;padding:4px 0}.chips>.link.add{align-self:center}
+/* 底下的按钮贴着屏幕底，内容在上面滚 */
+.stepfoot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:var(--background)}
+.stepfoot .row>button{flex:1;min-height:48px;padding:10px 16px}
+/* 输入框：字数在框里靠右 */
+.inp{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.inp:focus-within{outline:2px solid var(--primary);outline-offset:-1px}.inp.bad{border-color:var(--danger)}.inp>.weak{flex:none}
+.inp input,.inp textarea{padding:11px 0;border:0;border-radius:0;background:none;outline:0}
+.grower.tall,.grower.tall textarea{max-height:240px}.grower.tall textarea{border-radius:0}.grower.tall::after{padding:11px 0;border:0}
+/* 选一个：看得见的是整块，圆点藏起来；键盘移到它时整块有框 */
+.chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.chip,.option{position:relative} /* 藏起来的圆点以整块为准：不然它落在页面很下面，点一下整页滚过去 */
+.chip{padding:5px 12px;border:1px solid var(--border);border-radius:999px;background:var(--card);color:var(--text2);font-size:13px;cursor:pointer}
+.option{display:block;width:100%;padding:12px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);text-align:left;cursor:pointer}.option small{display:block;font-size:13px;color:var(--text2)}
+.chip>input,.option>input{position:absolute;width:1px;height:1px;margin:0;padding:0;opacity:0;pointer-events:none}
+.chip:has(>input:checked),.option:has(>input:checked){border-color:var(--primary);background:var(--primary-soft)}.chip:has(>input:checked){color:var(--primary);font-weight:600}
+.chip:has(:focus-visible),.option:has(:focus-visible){outline:2px solid var(--primary);outline-offset:2px}select.chip:disabled{opacity:.5;cursor:default}
+.dot{appearance:none;width:32px;height:32px;margin:0;padding:0;border:3px solid var(--background);border-radius:50%;background:currentColor;cursor:pointer}.dot:checked{outline:2px solid currentColor}
+.dot:focus-visible{outline:3px solid var(--primary)}
+input[type=checkbox].switch{appearance:none;flex:none;position:relative;width:44px;height:26px;margin:0;padding:0;border:0;border-radius:999px;background:var(--border);cursor:pointer}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#FFF;transition:left .15s}input.switch.switch:checked{background:var(--primary)}.switch:checked::after{left:21px}
+.switch:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.fieldrow{min-height:48px;padding:4px 12px}.fieldrow>button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 8px;padding:6px 0;color:var(--text);text-align:left}.fieldrow>button>.grow{flex:1 0 auto;max-width:100%}
+.remove{flex:none;width:40px;height:40px;padding:0;color:var(--weak);font-size:20px}.unit{flex:0 1 150px;display:flex}.time{gap:0}.time input{width:auto;padding:8px 10px}
+/* 建好以后是这样 */
+.scene{display:flex;flex-direction:column;gap:8px}.scene+.scene,.part+.part{padding-top:16px;border-top:1px solid var(--border)}.part{display:flex;flex-direction:column;gap:10px}
+.builder .msg{margin:0}.builder .kv>.weak{flex:none}.builder .group .blocks{padding:12px 16px 4px}.builder .plugincard{gap:6px}
+.push{display:flex;flex-direction:column;gap:10px;max-width:420px;padding:14px 12px 12px;border-radius:12px;background:#0F1011}.push>b{color:#FFF;font-size:20px;text-align:center}.push .notes{display:block;font-size:13px}
+@media (prefers-color-scheme:dark){.push{background:var(--subtle)}}
 /* 插件积木：插件页和聊天卡片共用，积木之间的间距由外层定 */
 .outlined{flex:none;min-height:44px;padding:4px 16px;border:1px solid var(--border);border-radius:12px;background:var(--card);font-weight:600}
 .entry{display:flex;flex-direction:column;gap:8px}.entry textarea{min-height:72px;max-height:50dvh;resize:vertical;field-sizing:content}

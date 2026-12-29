@@ -22,10 +22,10 @@ const onEnter = (submit: () => void) => (e: KeyboardEvent) => {
   submit();
 };
 
-function Card({ item, onAction, busy }: { item: PluginCardItem; onAction?: OnAction; busy: boolean }) {
+function Card({ item, onAction, busy, plain }: { item: PluginCardItem; onAction?: OnAction; busy: boolean; plain?: boolean }) {
   const { title, body, meta, tags = [], link, action } = item;
   const href = link && isUrl(link.url, 'http:', 'https:') ? link.url : undefined;
-  const text = cardCopy(item);
+  const text = plain ? '' : cardCopy(item);
   const copy = text && <CopyButton what="card" text={text} />;
   const note = (meta || tags.length > 0) && (
     <>{meta && <span className="weak">{meta}</span>}{tags.map((x, i) => <span key={i} className="tag">{x}</span>)}</>
@@ -80,18 +80,19 @@ function Input({ block, onAction, busy }: Acting<'input'>) {
   );
 }
 
-type Props = { onAction?: OnAction; busy?: boolean };
-function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }) {
+// plain：只给看样子的，旁边不放「复制」，标明能复制的文字除外
+type Props = { onAction?: OnAction; busy?: boolean; plain?: boolean };
+function Block({ block, onAction, busy = false, plain }: Props & { block: PluginBlock }) {
   switch (block.type) {
     case 'section': return <h3>{block.title}</h3>;
     case 'text': return (
       <div className="copyable">
         <span className="notes">{block.text}</span>
-        {block.text && <CopyButton what="card" text={block.text} always={block.copyable} />}
+        {block.text && (!plain || block.copyable) && <CopyButton what="card" text={block.text} always={block.copyable} />}
       </div>
     );
     case 'card_list': return (
-      <ul className="cards">{block.items.map((item, i) => <Card key={i} item={item} onAction={onAction} busy={busy} />)}</ul>
+      <ul className="cards">{block.items.map((item, i) => <Card key={i} item={item} onAction={onAction} busy={busy} plain={plain} />)}</ul>
     );
     case 'buttons': return onAction && (
       <div className="row choices">
@@ -106,10 +107,10 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
     case 'notice': return (
       <div className={block.tone === 'warning' ? 'notice warning copyable' : 'notice copyable'}>
         <span className="notes">{block.text}</span>
-        {block.text && <CopyButton what="card" text={block.text} />}
+        {block.text && !plain && <CopyButton what="card" text={block.text} />}
       </div>
     );
-    case 'chart': return <Chart chart={block} />;
+    case 'chart': return <Chart chart={block} plain={plain} />;
     default: return null; // 以后新加的积木：跳过，其余照常
   }
 }
