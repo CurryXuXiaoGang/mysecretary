@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PluginSummary } from '../plugins/types';
 import { Task } from '../types';
 import { rings } from './rules';
@@ -28,6 +28,11 @@ describe('任务，规则和手机一样', () => {
   });
 });
 
+it('开始以前加的、改的响；开始以后才加、才改的不响', () => {
+  const said = (time: string) => day([task({ updatedAt: new Date(at(16, time)).toISOString() })]).length;
+  expect(['14:59:59', '15:00:00', '15:00:01'].map(said)).toEqual([1, 1, 0]);
+});
+
 describe('插件', () => {
   it('Scenario 只在选的那几天：工作日 17:30，周五响，周六、周日不响，周一又响', () => {
     const list = [plugin(['17:30'], [1, 2, 3, 4, 5])];
@@ -49,4 +54,11 @@ it('几样混在一起按先后排；from 那一刻的不算，to 那一刻的�
   expect(rings(tasks, list, at(16, '15:00:00'), at(17, '00:00:00')).map((r) => r.path)).toEqual(['/task/2', '/ask/u-1']);
   expect(rings(tasks, list, at(16, '14:59:59'), at(16, '15:00:00')).map((r) => r.path)).toEqual(['/task/1']);
   expect(rings([], list, at(31, '23:55:00'), at(31, '23:55:00') + 900_000).map((r) => new Date(r.at).toDateString())).toEqual(['Fri Jan 01 2027']);
+});
+it('夏令时从零点跳的地方（比如古巴）：换时间那几天，零点的也一天响一次', () => {
+  vi.stubEnv('TZ', 'America/Havana');
+  const noon = (d: number) => new Date(2026, 2, d, 12).getTime(), got: number[] = [];
+  for (let from = noon(7); from < noon(10); from += 20_000) got.push(...rings([], [plugin(['00:00'], DAILY)], from, from + 20_000).map((r) => new Date(r.at).getDate()));
+  vi.unstubAllEnvs();
+  expect(got).toEqual([8, 9, 10]);
 });

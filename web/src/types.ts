@@ -13,7 +13,7 @@ export type Settings = Partial<Pick<User, 'nickname' | 'assistantName' | 'langua
   & { onboardingCompleted?: boolean };
 export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
-  startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number;
+  startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number; updatedAt?: string;
 };
 export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean; pluginCards?: PluginCardRecord[] | null;
