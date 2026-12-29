@@ -25,6 +25,7 @@ type Props = {
   save: (patch: Patch) => Promise<void>;
   onLogout: () => void;
   onDeleted: () => void;
+  onExpired: () => void; // 登录已经失效，账号还在
   onSwitchToTest: () => Promise<void>;
   onSwitchBack: () => void;
   onResetTest: () => Promise<void>;
@@ -32,7 +33,7 @@ type Props = {
   onNoticeShown?: () => void;
 };
 
-export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '', onNoticeShown }: Props) {
+export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '', onNoticeShown }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(initialNotice);
@@ -178,7 +179,7 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
           onConfirm={remove} />
       )}
       {open === 'expired' && (
-        <Confirm title={t('deleteAccount')} body={t('deleteExpired')} action={t('goToLogin')} onClose={close} onConfirm={onDeleted} />
+        <Confirm title={t('deleteAccount')} body={t('deleteExpired')} action={t('goToLogin')} onClose={close} onConfirm={onExpired} />
       )}
       {open === 'reset' && (
         <Confirm title={t('resetTestData')} body={t('resetTestConfirm')} action={t('resetTestAction')} danger onClose={close}

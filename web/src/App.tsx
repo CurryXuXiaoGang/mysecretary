@@ -161,7 +161,13 @@ export function App() {
     };
     const onStorage = (e: StorageEvent) => {
       // 在那边退出登录、注销了：这边正在响的也要停，去登录页。登录过期的不算，等人回来再说
-      if (e.key === 'signedOut') return void (userId.current !== null && signedOut());
+      if (e.key === 'signedOut') {
+        if (userId.current === null) return;
+        // 这个标签页睡着时错过的，醒来才收到：这期间可能又登录了，先问一声
+        if (Date.now() - Number(e.newValue) > 5000) return void comeBack();
+        dropDrafts();
+        return signedOut();
+      }
       if (e.key === 'testReset') return void (userId.current !== null && testing.current && reloadData());
       if (e.key === null || e.key === 'testMode') sync();
     };
@@ -191,7 +197,9 @@ export function App() {
 
   // 退出和注销后本机不留任何账号的记录，别的标签页也一起走
   const goodbye = () => {
-    localStorage.setItem('signedOut', String(Date.now()));
+    try {
+      localStorage.setItem('signedOut', String(Date.now()));
+    } catch { /* 浏览器里存不下了：别的标签页要等人回来才知道，这里照样退 */ }
     signedOut();
   };
   const signOut = () => {
@@ -248,7 +256,7 @@ export function App() {
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}
-          onDeleted={deleted}
+          onDeleted={deleted} onExpired={signedOut}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
           initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
           onNoticeShown={() => setSent(false)} />} />

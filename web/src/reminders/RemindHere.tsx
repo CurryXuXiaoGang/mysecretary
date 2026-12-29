@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { ReactNode, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { testMode } from '../api';
 import { t } from '../i18n';
 import { setRemind, useRemind } from './useRemind';
 
@@ -18,4 +20,12 @@ export function RemindSwitch({ test }: { test: boolean }) {
       )}
     </div>
   );
+}
+
+// 设了提醒的插件：这台电脑响不响。手机浏览器里、测试账户里不写
+export function RingsHere(): ReactNode {
+  const state = useRemind();
+  if (state === 'no' || testMode.on()) return null;
+  if (state === 'on') return t('remindHereOn');
+  return <>{t('remindHereOff')} <Link to="/settings">{t('remindHereGo')}</Link></>;
 }

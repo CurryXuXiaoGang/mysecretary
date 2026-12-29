@@ -50,7 +50,7 @@ const answerAt = (at: string, reply: () => Response | Promise<Response>) => { se
 const full = () => Array.from({ length: 20 }, (_, i) => plugin(`u-${i}`));
 const FULL = '最多建 20 个插件，先删掉一个再来';
 const TRY = '/api/plugins/mine/try', SAVE = '/api/plugins/mine', PREVIEW = '/api/plugins/mine/preview';
-const PHONE = '到点是手机上的 App 响，网页不响。保存以后，手机下次打开 App 就排上';
+const PHONE = /到点手机上的 App 会响。保存以后，手机下次打开 App 就排上/;
 const CAUTION = '有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药';
 
 describe('第一步选用途', () => {
@@ -461,7 +461,7 @@ describe('记东西：第 5 步，要不要到点提醒', () => {
     await next();
     expect(preview().remind).toBeUndefined();
   });
-  it('Scenario 给体重开提醒：每天 21:00 和问话都填好，下面画出通知，写明网页不响', async () => {
+  it('Scenario 给体重开提醒：每天 21:00 和问话都填好，下面画出通知，写明手机响', async () => {
     await turnedOn();
     expect(times()).toEqual(['21:00']);
     expect(field('到时候说').value).toBe('今天体重多少？');
@@ -481,7 +481,7 @@ describe('记东西：第 5 步，要不要到点提醒', () => {
     expect(sent('POST', SAVE)).toHaveLength(1);
     expect(ask).not.toHaveBeenCalled();
   });
-  it('例子自带提醒的打开时就开着：下班三问 17:30，写明网页不响', async () => {
+  it('例子自带提醒的打开时就开着：下班三问 17:30，写明手机响', async () => {
     await at5('下班三问');
     expect(toggle().checked).toBe(true);
     expect(times()).toEqual(['17:30']);
@@ -603,7 +603,7 @@ describe('记东西：第 5 步，要不要到点提醒', () => {
     inTest();
     await turnedOn();
     expect(screen.getByText('测试账户不发通知')).toBeTruthy();
-    expect(text()).not.toContain(PHONE);
+    expect(text()).not.toMatch(PHONE);
   });
   it('编辑早就建好的体重插件：打开提醒，问话也填好', async () => {
     const weightExample = (builderJson.zh.purposes as { examples: { id: string; draft: Record<string, unknown> }[] }[])[0].examples.find((e) => e.id === 'weight')!;
@@ -881,7 +881,7 @@ describe('到点叫我', () => {
     await click(choice('起来走走'));
     expect(field('到时候说').value).toBe('该动一动了');
   });
-  it('选时间那一步写明网页不响，照样能保存', async () => {
+  it('选时间那一步写明手机响，照样能保存', async () => {
     await start(REMIND);
     await next();
     expect(screen.getByText(PHONE)).toBeTruthy();
@@ -893,7 +893,7 @@ describe('到点叫我', () => {
     await start(REMIND);
     await next();
     expect(screen.getByText('测试账户不发通知')).toBeTruthy();
-    expect(text()).not.toContain(PHONE);
+    expect(text()).not.toMatch(PHONE);
   });
 });
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen, within } from '@testing-library/react';
-import { browserBack, button, click, json, open, path, plugin, sent, server, setUp, tearDown, title } from './builder/testPage';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { browserBack, button, click, json, open, path, plugin, sent, server, setUp, tearDown, text, title } from './builder/testPage';
 import { setLang } from './i18n';
 import { desk, fakeDesk, noDesk, titles } from './reminders/testNotify';
 import { testMode } from './api';
@@ -156,6 +156,12 @@ describe('设置页的开关', () => {
 });
 
 describe('开着的时候', () => {
+  // 在别的标签页里退出、注销了；ago：多久以前
+  const elsewhere = async (ago = 0) => {
+    const newValue = String(Date.now() - ago);
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'signedOut', newValue })); });
+    await settle();
+  };
   const ringing = async (...at: string[]) => {
     fakeDesk();
     localStorage.setItem('remindHere', '1');
@@ -270,14 +276,47 @@ describe('开着的时候', () => {
     await ringing('/', '/about');
     await until('15:00:06');
     tasks = [...tasks, task('6', '15:20', { title: '退出以后的' })];
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
     cookie.user = null; // 那一页已经退掉了
-    localStorage.setItem('signedOut', String(Date.now()));
-    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'signedOut' })); });
-    await settle();
-    expect([desk.shown[0].close.mock.calls.length > 0, gone.length]).toEqual([true, 1]);
+    await elsewhere();
+    expect([desk.shown[0].close.mock.calls.length > 0, gone.length, Object.keys(sessionStorage)]).toEqual([true, 1, []]);
     const before = loads();
     await until('15:30:00');
     expect([titles(), loads()]).toEqual([['开会'], before]);
+  });
+  it.each([['同一个人', 'u1', 0], ['换了人', 'u2', 1]])('这个标签页睡着了，期间在别处退出、%s又登录了，醒来才知道：先问一声，不赶去登录页', async (_, who, home) => {
+    await ringing('/', '/feedback');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '写到一半' } });
+    cookie.user = who as string;
+    await elsewhere(60_000);
+    expect([gone.length, path() === '/' ? 1 : 0]).toEqual([0, home]);
+    if (!home) expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('写到一半');
+  });
+  it('睡醒才知道退出了、也没有人再登录：停下，去登录页', async () => {
+    await ringing('/', '/about');
+    await until('15:00:06');
+    cookie.user = null;
+    await elsewhere(60_000);
+    expect([desk.shown[0].close.mock.calls.length > 0, gone.length]).toEqual([true, 1]);
+  });
+  it('想注销，可是登录已经失效了、点「去登录」：不告诉别的标签页，没保存的插件还在', async () => {
+    await ringing('/', '/settings');
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
+    server.answer = (_m, url) => (url.endsWith('/auth/account/delete') ? json({}, 401) : undefined);
+    const inDialog = (name: string) => within(screen.getByRole('dialog')).getByRole('button', { name });
+    await press(button('注销账户'));
+    await press(inDialog('确认注销'));
+    await press(inDialog('去登录'));
+    expect([gone.length, localStorage.getItem('signedOut'), Object.keys(sessionStorage)]).toEqual([1, null, ['pluginDraft:u1:new']]);
+  });
+  it.each([['退出登录', '退出登录', '退出'], ['注销账号', '注销账户', '确认注销']])('浏览器里存不下东西了：%s照样走得成', async (_, row, yes) => {
+    await ringing('/', '/settings');
+    server.answer = (_m, url) => (url.endsWith('/auth/logout') || url.endsWith('/auth/account/delete') ? json({ success: true }) : undefined);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('', 'QuotaExceededError'); });
+    await press(button(row));
+    await press(within(screen.getByRole('dialog')).getByRole('button', { name: yes }));
+    full.mockRestore();
+    expect([gone.length, has('注销失败')]).toEqual([1, false]);
   });
   it.each<[string, () => Promise<void>]>([
     ['退出登录', async () => { await press(button('退出登录')); await press(within(screen.getByRole('dialog')).getByRole('button', { name: '退出' })); }],
@@ -334,5 +373,58 @@ describe('开着的时候', () => {
     expect(loads()).toBe(before + 1);
     await until('15:01:00');
     expect(titles()).toEqual([]);
+  });
+});
+
+describe('新建插件设提醒的那一步、插件详情页，按这台电脑开没开来写', () => {
+  const PHONE = '到点手机上的 App 会响。保存以后，手机下次打开 App 就排上', HERE = '网页开着时，这台电脑也响', OFF = '这台电脑没有打开提醒';
+  const toRemind = async () => {
+    await show('/plugins', '/plugins/new');
+    await press(button(/到点叫我/));
+    await press(button('下一步'));
+  };
+  it('Scenario 这台电脑也会响：打开过的写明也响，不问能不能发通知', async () => {
+    fakeDesk();
+    localStorage.setItem('remindHere', '1');
+    await toRemind();
+    expect([has(PHONE), has(HERE), has(OFF), desk.asked]).toEqual([true, true, false, 0]);
+  });
+  it('没打开的写明不响，可以去设置；填过的先问要不要离开', async () => {
+    await toRemind();
+    expect([has(PHONE), has(HERE), has(OFF), desk.asked]).toEqual([true, false, true, 0]);
+    fireEvent.change(document.querySelector('input[type=time]')!, { target: { value: '11:00' } });
+    await press(screen.getByRole('link', { name: '去设置' }));
+    expect(screen.getByRole('dialog').textContent).toContain('还没保存，要离开吗？');
+    await press(within(screen.getByRole('dialog')).getByRole('button', { name: '离开' }));
+    expect(path()).toBe('/settings');
+  });
+  it('手机浏览器里只说手机响', async () => {
+    fakeDesk({ touch: true });
+    await toRemind();
+    expect([has(PHONE), has(HERE), has(OFF)]).toEqual([true, false, false]);
+  });
+  it('详情页：设了提醒的才写', async () => {
+    await show('/plugins', '/plugins/u-1');
+    expect([has(OFF), text().includes('网页不响')]).toEqual([true, false]);
+    await press(screen.getByRole('link', { name: '去设置' }));
+    expect(path()).toBe('/settings');
+  });
+  it('详情页：没设提醒的、还没装的、测试账户里不写', async () => {
+    server.shelf = [plugin('u-1'), plugin('u-2', { reminder, installed: false })];
+    await show('/plugins', '/plugins/u-1');
+    expect(has(OFF)).toBe(false);
+    tearDown();
+    setUp();
+    server.shelf = [plugin('u-2', { reminder, installed: false })];
+    await show('/plugins', '/plugins/u-2');
+    expect(has(OFF)).toBe(false);
+  });
+  it('测试账户里只说不发通知，不写这台电脑响不响', async () => {
+    inTest();
+    await show('/plugins', '/plugins/u-1');
+    expect([title(), has(OFF)]).toEqual(['体重记录', false]);
+    cleanup();
+    await toRemind();
+    expect([has('测试账户不发通知'), has(PHONE), has(OFF)]).toEqual([true, false, false]);
   });
 });

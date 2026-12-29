@@ -9,6 +9,7 @@ import { leave } from '../plugins/leave';
 import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
 import { PluginDetail as Info } from '../plugins/types';
 import { isUrl } from '../plugins/url';
+import { RingsHere } from '../reminders/RemindHere';
 import { useAction } from '../plugins/useAction';
 import { useConnectResult } from '../plugins/useConnectResult';
 import { PageHeader } from './PageHeader';
@@ -113,6 +114,7 @@ function Detail({ id }: { id: string }) {
             <p>{plugin.dataLocation}</p>
             <h3>{t('pluginWillDo')}</h3>
             <ul>{plugin.willDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            {plugin.installed && plugin.reminder && <p className="weak"><RingsHere /></p>}
             <h3>{t('pluginCannotDo')}</h3>
             <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
             <div className="ops">
