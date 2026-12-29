@@ -213,7 +213,9 @@ export const getLang = () => current;
 export const hasExplicitLang = () => stored() !== null;
 export function setLang(lang: Lang, explicit: boolean) {
   current = lang;
-  if (explicit) localStorage.setItem('lang', lang);
+  if (explicit) {
+    try { localStorage.setItem('lang', lang); } catch { /* 浏览器里存不下了：这一次照样生效 */ }
+  }
   show();
   listeners.forEach((f) => f());
 }
