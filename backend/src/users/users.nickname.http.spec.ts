@@ -5,6 +5,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { analyticsOff } from '../analytics/testing/analytics-app';
 import { setupApp } from '../app.setup';
 import { NicknameFetch, NicknameSync } from '../session/nickname-sync';
 import { PUBLIC_URL, signToken, testGuardProvider, testNicknameSync } from '../testing/session';
@@ -30,6 +31,7 @@ describe.skipIf(!ds)('PATCH /users/me/settings 改昵称以账号为准', () => 
       controllers: [UsersController],
       providers: [
         UsersService,
+        analyticsOff(ds!),
         { provide: NicknameSync, useValue: nicknames },
         { provide: getRepositoryToken(User), useValue: ds!.getRepository(User) },
         testGuardProvider(ds!, { nicknames, owners: ['7'] }),

@@ -9,6 +9,7 @@ import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { TestAccountService } from '../test-account/test-account.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 const base = { timezone: 'Asia/Shanghai', sleepStartTime: '23:00', sleepEndTime: '07:00', workStartTime: '09:00', workEndTime: '18:00', userPromptHabit: null };
 const testUser = { ...base, id: '7', isTest: true } as never;
@@ -22,6 +23,7 @@ describe('LlmService：测试账户的 reset_test_account 工具', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: {} },
         { provide: UsersService, useValue: {} },

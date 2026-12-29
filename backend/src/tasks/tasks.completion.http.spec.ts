@@ -16,6 +16,7 @@ import { TasksController } from './tasks.controller';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
 import { testGuardProvider, tokenFor as signFor } from '../testing/session';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -31,6 +32,7 @@ describe.skipIf(!ds)('PATCH /tasks/:id/completion（真实登录守卫，线上�
       controllers: [TasksController],
       providers: [
         TasksService,
+        analyticsOff(),
         TaskUndoService,
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
         { provide: DataSource, useValue: ds },

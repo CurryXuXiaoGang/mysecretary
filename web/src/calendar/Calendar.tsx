@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { record } from '../analytics/usage';
 import { useChat } from '../chat/store';
 import { getLang, t } from '../i18n';
 import { onTap } from '../onTap';
@@ -39,7 +40,11 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
   useEffect(() => { if (replies) void refresh(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
-  const move = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  // 只记对日历的动作：翻月记 month，点某一天记 day（窄屏切到日历那一下在主页记）
+  const move = (n: number) => {
+    record('calendar_viewed', { view: 'month' });
+    setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  };
   const tasks = day.data?.tasks ?? [];
   const error = day.error ?? marks.error;
   return (
@@ -57,7 +62,7 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
           if (!n) return <span key={`e${i}`} />;
           const d = `${key}-${String(n).padStart(2, '0')}`;
           const cls = [d === date && 'on', marks.data?.marks?.[d] && 'marked'].filter(Boolean).join(' ');
-          return <button key={d} className={cls} aria-pressed={d === date} onClick={() => setDate(d)}>{n}</button>;
+          return <button key={d} className={cls} aria-pressed={d === date} onClick={() => { record('calendar_viewed', { view: 'day' }); setDate(d); }}>{n}</button>;
         })}
       </div>
       <div className="row between">

@@ -26,7 +26,7 @@ function Card({ item, onAction, busy }: { item: PluginCardItem; onAction?: OnAct
   const { title, body, meta, tags = [], link, action } = item;
   const href = link && isUrl(link.url, 'http:', 'https:') ? link.url : undefined;
   const text = cardCopy(item);
-  const copy = text && <CopyButton text={text} />;
+  const copy = text && <CopyButton what="card" text={text} />;
   const note = (meta || tags.length > 0) && (
     <>{meta && <span className="weak">{meta}</span>}{tags.map((x, i) => <span key={i} className="tag">{x}</span>)}</>
   );
@@ -87,7 +87,7 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
     case 'text': return (
       <div className="copyable">
         <span className="notes">{block.text}</span>
-        {block.text && <CopyButton text={block.text} always={block.copyable} />}
+        {block.text && <CopyButton what="card" text={block.text} always={block.copyable} />}
       </div>
     );
     case 'card_list': return (
@@ -106,7 +106,7 @@ function Block({ block, onAction, busy = false }: Props & { block: PluginBlock }
     case 'notice': return (
       <div className={block.tone === 'warning' ? 'notice warning copyable' : 'notice copyable'}>
         <span className="notes">{block.text}</span>
-        {block.text && <CopyButton text={block.text} />}
+        {block.text && <CopyButton what="card" text={block.text} />}
       </div>
     );
     case 'chart': return <Chart chart={block} />;

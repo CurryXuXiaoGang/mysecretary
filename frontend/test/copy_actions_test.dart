@@ -181,7 +181,7 @@ void main() {
       home: Scaffold(
         body: Builder(
           builder: (context) => TextButton(
-            onPressed: () => copyTextWithToast(context, '整段备注'),
+            onPressed: () => copyTextWithToast(context, '整段备注', what: 'note'),
             child: const Text('点我'),
           ),
         ),

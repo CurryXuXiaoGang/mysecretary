@@ -10,6 +10,7 @@ import { CreditService } from '../billing/credit.service';
 import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
 import { planEndDate } from '../plugins/goal-plans/plan-tasks';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 // ── 测试用方案（4 阶段各 3 周 = 12 周，从起步阶段数） ─────────────────────────
 const mockPlan = {
@@ -91,6 +92,7 @@ describe('create_task with plan_id: 方案校验', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         {
           provide: ConfigService,
           useValue: {
@@ -244,6 +246,7 @@ describe('decompose_task with plan: 练习代号校验与字段覆盖', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         {
           provide: ConfigService,
           useValue: {

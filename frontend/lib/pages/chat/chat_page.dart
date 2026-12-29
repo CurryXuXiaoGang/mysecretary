@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../l10n/l10n_ext.dart';
@@ -11,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/main_scaffold.dart';
+import '../billing/open_billing.dart';
 import 'assistant_title.dart';
 import 'greetings.dart';
 import 'widgets/chat_composer.dart';
@@ -214,7 +214,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           children: [
             if (showsCreditsBannerOf(ref))
               InsufficientCreditsBanner(
-                onTap: () => context.push('/billing'),
+                onTap: () => openBilling(context, from: 'banner'),
               ),
             Expanded(
               child: CopyHintHost(child: ChatMessageList(controller: _scrollController)),

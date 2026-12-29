@@ -154,7 +154,7 @@ export class AiNewsGenerator {
       await this.store.markReady(ctx.userId, digestDate, items, outputTokens);
 
       try {
-        await this.credits.consume(ctx.userId, outputTokens);
+        await this.credits.consume(ctx.userId, outputTokens, 'plugin');
       } catch (e) {
         this.logger.error(`扣点失败，忽略: ${e}`);
       }

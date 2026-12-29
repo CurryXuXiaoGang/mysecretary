@@ -27,6 +27,6 @@ export class QuotaService {
 
   async consumeAfterReply(userId: string, outputTokens: number): Promise<void> {
     if (outputTokens <= 0) return;
-    await this.creditService.consume(userId, outputTokens);
+    await this.creditService.consume(userId, outputTokens, 'chat');
   }
 }

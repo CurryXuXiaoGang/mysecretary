@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { AnalyticsService } from '../analytics/analytics.service';
 import type { PluginProvider } from './plugin.types';
 
 @Injectable()
 export class PluginInstallationsService {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly analytics: AnalyticsService,
+  ) {}
 
   async installedIds(userId: string): Promise<Set<string>> {
     const rows: { plugin_id: string }[] = await this.dataSource.query(
@@ -23,17 +27,18 @@ export class PluginInstallationsService {
   }
 
   async install(userId: string, pluginId: string): Promise<void> {
-    await this.dataSource.query(
-      'INSERT INTO plugin_installations (user_id, plugin_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    const inserted: unknown[] = await this.dataSource.query(
+      'INSERT INTO plugin_installations (user_id, plugin_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING 1',
       [userId, pluginId],
     );
+    if (inserted.length > 0) void this.analytics.record(userId, 'plugin_installed', { plugin: pluginId });
   }
 
   // 同一事务：先删安装行，再调插件方钩子（hook 可在同一事务里删自己的表）；
   // 无论是否安装，都清掉该用户该插件的连接和 oauth state（幂等防御）；
   // 若未安装则不调 hook，幂等成功
   async uninstall(userId: string, provider: PluginProvider): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    const removed = await this.dataSource.transaction(async (manager) => {
       const result: unknown = await manager.query(
         'DELETE FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2',
         [userId, provider.manifest.id],
@@ -52,6 +57,8 @@ export class PluginInstallationsService {
       if (affected > 0) {
         await provider.onUninstall(userId, manager);
       }
+      return affected > 0;
     });
+    if (removed) void this.analytics.record(userId, 'plugin_uninstalled', { plugin: provider.manifest.id });
   }
 }

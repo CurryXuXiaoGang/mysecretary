@@ -32,7 +32,7 @@ function Bubble({ message, user, ref }: { message: Message; user?: User; ref?: R
         {message.content && (message.role === 1 ? message.content : <MessageText text={message.content} />)}
         {message.pluginCards?.map((record, i) => <PluginCard key={i} record={record} daily={message.isDailyCard} />)}
         <span style={{ fontSize: 11, opacity: 0.6, display: 'block' }}>{when}</span>
-        {message.content && <CopyButton text={message.content} />}
+        {message.content && <CopyButton what="message" text={message.content} />}
       </div>
       {message.role === 1 && <Avatar kind="user" id={user?.userAvatar} size={32} />}
     </div>

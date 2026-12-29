@@ -2,6 +2,8 @@ import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In } from 'typeorm';
+import { AnalyticsService } from '../analytics/analytics.service';
+import { todayCN } from '../common/date.util';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { taskNotFound } from './task-errors';
@@ -27,6 +29,18 @@ export interface TurnChanges {
   undone: boolean;
 }
 
+// 改了这几样算改期
+const SCHEDULE_FIELDS: ReadonlyArray<keyof Task> = ['periodStart', 'periodEnd', 'startTime', 'endTime'];
+
+// 比排的日子晚几天，早了是负数。时区来自用户资料，写错了的算不出来，不带这一项
+function daysFromPlan(periodStart: string, timezone?: string): { days_from_plan?: number } {
+  try {
+    return { days_from_plan: Math.round((Date.parse(todayCN(timezone)) - Date.parse(periodStart)) / 86_400_000) };
+  } catch {
+    return {};
+  }
+}
+
 @Injectable()
 export class TasksService {
   constructor(
@@ -34,6 +48,7 @@ export class TasksService {
     private readonly taskRepo: Repository<Task>,
     private readonly dataSource: DataSource,
     private readonly taskUndoService: TaskUndoService,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   async getTodayTasks(userId: string, date: string): Promise<Task[]> {
@@ -204,7 +219,7 @@ export class TasksService {
   }
 
   async createTask(data: Partial<Task>, change?: TaskChangeContext): Promise<Task> {
-    return this.dataSource.transaction(async (manager) => {
+    const created = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Task);
       const task = await repo.save(repo.create(data));
       if (change) {
@@ -217,16 +232,21 @@ export class TasksService {
       }
       return task;
     });
+    // 只有聊天会走到这里；按拆解方案（插件）建的目标和练习算插件带来的
+    void this.analytics.record(created.userId, 'task_created', { level: created.level, via: created.planId || created.planPractice ? 'plugin' : 'chat' });
+    return created;
   }
 
-  async updateTask(taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext): Promise<Task | null> {
-    return this.dataSource.transaction(async (manager) => {
+  async updateTask(taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string): Promise<Task | null> {
+    let previous: Task;
+    const updated = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Task);
       const existing = await repo.findOne({ where: { id: taskId, userId } });
       if (!existing) return null;
+      previous = existing;
       const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
       await repo.update({ id: taskId, userId }, withTaskHistory(fields));
-      const updated = await repo.findOne({ where: { id: taskId, userId } });
+      const saved = await repo.findOne({ where: { id: taskId, userId } });
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
         await this.taskUndoService.recordOperation(manager, change, {
@@ -236,26 +256,48 @@ export class TasksService {
           after,
         });
       }
-      return updated;
+      return saved;
     });
+    if (updated) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
+    return updated;
+  }
+
+  // 日级任务在未完成和已完成之间变，算勾选；其余的变化合成一条修改。值没变的不记
+  private recordUpdate(before: Task, after: Task, fields: Array<keyof Task>, timezone?: string): void {
+    const changed = fields.filter((f) => before[f] !== after[f]);
+    const toggled = changed.includes('status') && after.level === 4 && before.status !== 3 && after.status !== 3;
+    if (toggled) this.recordToggle(after, timezone);
+    const rest = toggled ? changed.filter((f) => f !== 'status') : changed;
+    if (rest.length === 0) return;
+    const rescheduled = rest.some((f) => SCHEDULE_FIELDS.includes(f));
+    void this.analytics.record(after.userId, 'task_changed', { level: after.level, change: rescheduled ? 'rescheduled' : 'edited', via: 'chat' });
+  }
+
+  private recordToggle(task: Task, timezone?: string): void {
+    void this.analytics.record(task.userId, 'task_completion_toggled', { done: task.status === 2, ...daysFromPlan(task.periodStart, timezone) });
   }
 
   // 带条件的一次更新：聊天同时把任务取消（status=3）时，不会被覆盖成已完成
-  async setDailyTaskCompletion(taskId: string, userId: string, completed: boolean): Promise<Task> {
+  async setDailyTaskCompletion(taskId: string, userId: string, completed: boolean, timezone?: string): Promise<Task> {
+    // 原来就是这个状态的（重试、连点）照样返回成功，只是不再记一次
+    const before = await this.taskRepo.findOne({ select: { id: true, status: true }, where: { id: taskId, userId } });
     const result = await this.taskRepo.update(
       { id: taskId, userId, level: 4, status: In([1, 2]) },
       withTaskHistory({ status: completed ? 2 : 1 }),
     );
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
     if (!task) throw new NotFoundException(t('task.notFound'));
-    if (result.affected) return task;
+    if (result.affected) {
+      if (before && before.status !== task.status) this.recordToggle(task, timezone);
+      return task;
+    }
     throw new BadRequestException(task.level !== 4 ? t('task.onlyDayCheckable') : t('task.cancelledNotCheckable'));
   }
 
   async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<boolean> {
-    return this.dataSource.transaction(async (manager) => {
+    const deleted = await this.dataSource.transaction(async (manager) => {
       const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
-      if (!tree) return false;
+      if (!tree) return null;
 
       // 已完成的下级保留（parent_id 置 null），未完成的级联删除
       await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
@@ -266,8 +308,11 @@ export class TasksService {
           payload: { task: tree.task, descendants: tree.descendants },
         });
       }
-      return true;
+      return tree.task;
     });
+    if (!deleted) return false;
+    void this.analytics.record(userId, 'task_deleted', { level: Number(deleted.level), via: 'chat' });
+    return true;
   }
 
   // 用户在日历页或详情页直接删除一条日级任务：先对该行加锁再判断，并发的第二次删除会等到第一次提交后发现任务已经不在；
@@ -290,10 +335,13 @@ export class TasksService {
         { kind: 'delete', taskId: String(taskId), payload: { task: tree.task, descendants: tree.descendants } },
       );
     });
+    void this.analytics.record(userId, 'task_deleted', { level: 4, via: 'page' });
   }
 
   async undoLastChange(userId: string, currentBatchKey?: string): Promise<UndoResult> {
-    return this.taskUndoService.undoLastChange(userId, currentBatchKey);
+    const result = await this.taskUndoService.undoLastChange(userId, currentBatchKey);
+    if (result.done) void this.analytics.record(userId, 'change_undone');
+    return result;
   }
 
   async getUpcomingDailyTasks(userId: string, startDate: string, endDate: string): Promise<Task[]> {

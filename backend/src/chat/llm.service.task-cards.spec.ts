@@ -10,6 +10,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 const user = { id: '3', timezone: 'Asia/Shanghai', sleepStartTime: '23:00', sleepEndTime: '07:00', workStartTime: '09:00', workEndTime: '18:00', userPromptHabit: null } as never;
 
@@ -64,6 +65,7 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: tasks },
         { provide: UsersService, useValue: users },

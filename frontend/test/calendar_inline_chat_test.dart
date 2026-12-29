@@ -146,7 +146,7 @@ void main() {
   });
 
   testWidgets('回复以错误结束也刷新：错误之前助手可能已经改了任务', (tester) async {
-    final real = ChatNotifier(sendStream: (content, {inputType = 1, context}) => Stream.fromIterable([
+    final real = ChatNotifier(sendStream: (content, {inputType = 1, context, entry = 'chat'}) => Stream.fromIterable([
           {'type': 'error', 'message': '调用失败'},
         ]));
     await pumpCalendar(tester, realChat: real);

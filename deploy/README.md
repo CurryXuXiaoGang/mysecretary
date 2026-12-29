@@ -82,6 +82,7 @@ deploy/deploy.sh all
 | `2026-12-25-task-history.sql` | 给 `tasks` 表加三列：`original_date date NULL`、`postpone_count smallint NOT NULL DEFAULT 0`、`completed_at timestamptz NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行，已有的任务不回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-26-user-avatars.sql` | `users` 加 `assistant_avatar`、`user_avatar` 两列（`varchar(32)`，可空）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-29-nickname-rev.sql` | `users` 加 `nickname_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-30-usage-analytics.sql` | 新建 `usage_events`（主键 `event_id`，索引 `(subject, occurred_at)`、`occurred_at`）、`usage_daily`（主键 `(day, name, platform)`），`users` 加 `usage_stats boolean NOT NULL DEFAULT true`；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称和账号共用的上线和退回顺序
 
@@ -141,6 +142,7 @@ deploy/release.sh
 | `deploy/deploy.sh ses` | 只处理 SES 申请和沙盒收件人（已申请过不会重复提交） |
 | `deploy/deploy.sh ops` | 部署或更新错误分诊（运维栈、GitHub 令牌、分诊程序），要先发布应用；不包含在 `all` 里，见下文「错误分诊」 |
 | `deploy/admin-run-sql.sh 文件.sql` | 在生产库上执行 SQL 文件，输出打印到本机；文件不能超过约 5 KB |
+| `deploy/stats.sh 报表 [起] [止]` | 使用统计报表，只读查询，见下文「使用统计报表」 |
 | `deploy/db-init.sh` | 初始化表结构（已初始化会明确说"跳过"） |
 | `deploy/teardown.sh` | 删除秘书的应用层资源，见下文 |
 
@@ -163,6 +165,29 @@ aws logs tail /ecs/mysecretary --since 30m --follow --format short | jq -R -r 's
 # 只看 error，附带堆栈
 aws logs tail /ecs/mysecretary --since 24h --format short | jq -R -r 'sub("^[^ ]+ ";"") | fromjson? | select(.level=="error") | "\(.context) \(.message)\n\(.stack // "")"'
 ```
+
+## 使用统计报表
+
+```bash
+deploy/stats.sh active                                        # 每天的日活、周活、月活，最近 30 天
+deploy/stats.sh retention 2026-12-01 2026-12-31               # 按首次出现那天分组的次日、7 日、30 日留存
+deploy/stats.sh events 2026-12-01 2026-12-31                  # 各事件的次数和人数
+deploy/stats.sh funnel app_open,message_sent,order_created    # 漏斗：依次走到每一步的人数，2 到 8 步
+deploy/stats.sh hours                                         # 24 个钟点各有多少人在用、打开多少次
+deploy/stats.sh path 账号编号 2026-12-28 2026-12-28            # 一个账号的操作顺序，不写日期是最近 7 天
+```
+
+- 日期按北京时间，含起止两天。只写一个日期就是从那天到今天。
+- `active` 和 `retention` 读每日汇总：后端每天 03:30 算到前一天，所以当天的要第二天才有；长期可查。其余几个读原始事件，查到此刻，只有最近 180 天的。
+- 活跃和留存只算用户自己打开 App 或网页时的事件；夜间排期、支付通知记的不算人数。
+- 漏斗的事件名必须在 `backend/src/analytics/events.json` 里，步骤之间用英文逗号、不加空格。每个人按时间先后走，不要求在同一次会话里。
+- `path` 最多列 2000 条，超过会提示把日期改小。输出里没有账号编号和用户写的内容。它要用配置里的 `analytics.subject_key`，没配会报错；密钥只在容器里用，不打印。
+- 结果也会留在日志组 `/ecs/mysecretary` 里，14 天后过期。
+- 每次运行都起一个一次性任务，和 `admin-run-sql.sh` 一样。
+
+**第一次开启的先后顺序**：隐私政策发布 → 合并发布（这时没配密钥，什么都不记）→ 带开关的网页版已上线、带开关的 App 已装到手机上 → 才在 `secrets.local.yaml` 里加 `analytics.subject_key`，运行 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`。密钥一配上就开始记录。
+
+**停止记录**：`analytics.enabled` 写成 `false`，同样上传并重启。密钥要留着，注销账号和用户关开关时靠它找到旧事件来删；180 天到期的删除和密钥、开关都无关，一直在跑。
 
 ## 错误分诊（可选）
 

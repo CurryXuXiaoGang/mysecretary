@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../../models/recipe_draft.dart';
+import '../../../../services/analytics/usage.dart';
+import '../../../../services/analytics/usage_events.dart';
 import '../../../../services/api_error.dart';
 import '../../../../services/api_service.dart';
 import 'builder_flow.dart';
@@ -120,9 +122,20 @@ class BuilderController extends ChangeNotifier {
   void _go(BuilderStep? step, {bool detour = false}) {
     _step = step;
     _detour = detour;
+    recordStep();
     _reset();
     if (step == BuilderStep.logDaily || step == BuilderStep.result) _loadScenes();
     notifyListeners();
+  }
+
+  /// 新建时每到一步记一次；编辑不算，免得混进新建流程的漏斗里
+  void recordStep() {
+    if (pluginId != null) return;
+    final step = _step;
+    Usage.record(UsageEvent.pluginBuilderStep, {
+      'step': step?.name ?? 'purpose',
+      if (step != null) 'purpose': _purpose?.kind.name,
+    });
   }
 
   void _reset() {

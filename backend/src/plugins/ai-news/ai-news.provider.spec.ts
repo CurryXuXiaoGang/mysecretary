@@ -97,6 +97,7 @@ describe('AiNewsProvider', () => {
       const result = await p.handleAction(ctx, { action: 'generate' });
       expect(() => validatePage((result as any).page)).not.toThrow();
       expect(JSON.stringify(result)).toContain('点数不足，充值后可以看今日 AI 新闻');
+      expect(result).toMatchObject({ failed: true });
     });
   });
 

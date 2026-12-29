@@ -51,6 +51,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
 | `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `session` |
 | `client-errors` | 免登录接收网页和 App 的崩溃上报：zod 校验、内存限流、网页帧用 source map 换算，记成分诊能认的 ERROR 日志；不建表 | `/client-errors` | - |
+| `analytics` | 使用统计：事件清单 `events.json` 和校验、唯一的写入口（把用户编号换成带密钥的摘要，判断开关和测试账户）、收客户端事件的接口、每天 03:30 的按天汇总和 180 天到期删除；没配密钥时不记，到期删除照跑。全局模块，别的模块直接注入写入口 | `/events` | - |
 | `search` | 封装 Tavily，没配密钥时关闭 | 无 | - |
 | `health` | `GET /health`，不依赖数据库和外部服务 | `/health`（在全局前缀之外） | - |
 
@@ -62,7 +63,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 |---|---|
 | `pages/` | 页面，按功能分目录（登录、引导、聊天、日历、复盘、设置、充值、反馈、协议、关于）；页面清单见 [design.md](design.md) |
 | `providers/` | Riverpod 状态：登录态、聊天、日历、充值、语言、协议版本、插件、任务提醒和插件提醒 |
-| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知和插件提醒的调度（`task_reminder/`）、语音（`voice/`）、支付宝调起、崩溃上报（`crash/`） |
+| `services/` | 网络（`api_service.dart`，带令牌刷新）、写系统日历、协议、任务通知和插件提醒的调度（`task_reminder/`）、语音（`voice/`）、支付宝调起、崩溃上报（`crash/`）、使用统计的队列、会话和发送（`analytics/`） |
 | `models/` | 数据模型 |
 | `theme/` | 唯一的主题和令牌文件 `app_theme.dart` |
 | `l10n/` | 中英文 ARB 和生成代码 |
@@ -70,7 +71,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 ### 网页（`web/src/`）
 
-单页应用：`pages/`（登录注册、协议、主页、任务详情、设置、引导、反馈、关于、插件列表、插件详情、插件页）、`chat/`（流式读取、消息合并、问候）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+单页应用：`pages/`（登录注册、协议、主页、任务详情、设置、引导、反馈、关于、插件列表、插件详情、插件页）、`chat/`（流式读取、消息合并、问候）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
 
 后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；`/assets/*.map` 返回 404（source map 只给后端换算堆栈用）；没有网页产物时整段跳过。
 
@@ -85,6 +86,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 不依赖 Redis | `backend/src` 没有任何 `ioredis` 的 import；`package.json` 里的 `ioredis` 依赖和 `config.example.yaml` 的 `redis` 段是遗留，没有代码使用 |
 | 应用不在生产环境自动改表结构；改表用 `backend/migrations/` 下可重复执行的 SQL，合并后由流水线执行新增的文件 | `backend/src/app.module.ts` 里 `synchronize` 只在 `app.env` 不是 `production` 时开启；`.github/workflows/deploy-backend.yml` 的 `migrate` 任务 |
 | 密钥、私钥不进仓库和镜像：配置在 `backend/config.yaml`（不提交，只提交 `config.example.yaml`），云端从 Secrets Manager 取；代码里没有打印密钥的日志调用，进入 Issue 的内容先脱敏 | `.gitignore`、`.dockerignore`；`deploy/cfn/app.yaml`；`ops/error-triage` |
+| 使用统计的事件里不放用户内容：字段只能是枚举、布尔、整数、页面模板、官方插件编号，没有自由文字类型，自建插件一律记 `custom`；表里没有用户编号，只有带密钥的摘要；新事件先进清单；记事件失败不能影响业务 | `backend/src/analytics/event-manifest.ts`、`events.json`、`analytics.service.ts`；变更 `add-usage-analytics` |
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
 | 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求要求 `Origin` 是秘书自己；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/guards/jwt-auth.guard.ts`、`backend/src/web-static.ts`；`web/src/api.ts` |
 | 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
@@ -113,6 +115,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 测试账户能看到的插件、能不能新建自建插件，都按主人名单派生，不手填测试账户编号 | `plugins/plugin-registry.ts` 的 `availableTo(audience, isTestAccount)`、`plugins/recipes/user-plugins.service.ts` 的 `canCreate`；`plugin/test-account`、`plugin/builder`「谁能新建」 | 「编号要先建出账户才知道，要改线上配置、重启，一个环节出错就看不到插件；重建账户后编号还会变。」（`changes/archive/2026-12-23-add-test-account/design.md` D11） |
 
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
+| 使用统计自建，存在现有 PostgreSQL 的 `usage_events`、`usage_daily` 两张表，报表用脚本出 | `backend/src/analytics/`、`deploy/stats.sh`；`usage_events` 没有 `user_id`，不在 `PERSONAL_TABLES` 里，注销和关开关时按摘要删 | 「零新增服务，SQL 直接出报表」；放弃看板网页：「要做鉴权和界面，第一版不值得」（变更 `add-usage-analytics` 的 design D1、D7） |
 
 下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 四节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
 

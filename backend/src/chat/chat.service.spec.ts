@@ -4,6 +4,7 @@ import { ChatService } from './chat.service';
 import type { PluginCardRecord } from '../plugins/plugin-output';
 import { MAX_PLUGIN_CARDS_PER_MESSAGE } from '../plugins/plugin-chat.bridge';
 import { runWithLanguage } from '../i18n/language-context';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 const DONE_CHUNK = `data: ${JSON.stringify({ type: 'done', outputTokens: 5 })}\n\n`;
 
@@ -27,7 +28,7 @@ function buildService(opts: { consumeAfterReply?: () => Promise<void>; saveAssis
     preCheck: vi.fn(async () => undefined),
     consumeAfterReply: vi.fn(opts.consumeAfterReply ?? (async () => undefined)),
   };
-  return new ChatService(msgRepo as never, llm as never, quota as never, {} as never);
+  return new ChatService(msgRepo as never, llm as never, quota as never, {} as never, testAnalytics());
 }
 
 async function drain(gen: AsyncGenerator<string>) {
@@ -127,7 +128,7 @@ describe('ChatService 语言传递', () => {
       preCheck: vi.fn(async () => undefined),
       consumeAfterReply: vi.fn(async () => undefined),
     };
-    chatService = new ChatService(msgRepo as never, llmService as never, quota as never, {} as never);
+    chatService = new ChatService(msgRepo as never, llmService as never, quota as never, {} as never, testAnalytics());
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -136,10 +137,10 @@ describe('ChatService 语言传递', () => {
     await runWithLanguage('en', async () => {
       for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
     });
-    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en', undefined, expect.any(Array));
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en', undefined, expect.any(Array), { toolCalls: 0 });
 
     for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
-    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh', undefined, expect.any(Array));
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh', undefined, expect.any(Array), { toolCalls: 0 });
   });
 });
 
@@ -183,7 +184,7 @@ describe('ChatService 页面上下文', () => {
         return resolved;
       }),
     };
-    chatService = new ChatService(msgRepo as never, llm as never, quota as never, tasksService as never);
+    chatService = new ChatService(msgRepo as never, llm as never, quota as never, tasksService as never, testAnalytics());
   });
 
   afterEach(() => vi.restoreAllMocks());
@@ -221,7 +222,7 @@ describe('ChatService 页面上下文', () => {
 
   it('余额检查在解析上下文之前：余额不足时不查库', async () => {
     const quota = { preCheck: vi.fn(async () => { throw new Error('余额不足'); }), consumeAfterReply: vi.fn() };
-    const svc = new ChatService({ create: (x: unknown) => x, save: vi.fn(), find: vi.fn() } as never, {} as never, quota as never, tasksService as never);
+    const svc = new ChatService({ create: (x: unknown) => x, save: vi.fn(), find: vi.fn() } as never, {} as never, quota as never, tasksService as never, testAnalytics());
 
     await expect(drain(svc.handleMessage(user, 'hi', 1, context))).rejects.toThrow('余额不足');
 
@@ -265,7 +266,7 @@ describe('ChatService 保存插件卡片', () => {
       preCheck: vi.fn(async () => undefined),
       consumeAfterReply: vi.fn(async () => undefined),
     };
-    return { svc: new ChatService(msgRepo as never, llm as never, quota as never, {} as never), savedMessages };
+    return { svc: new ChatService(msgRepo as never, llm as never, quota as never, {} as never, testAnalytics()), savedMessages };
   }
 
   const fakeCard: PluginCardRecord = {
@@ -308,7 +309,7 @@ describe('ChatService 保存插件卡片', () => {
       },
     };
     const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
-    const svc = new ChatService(msgRepo as never, llm as never, quota as never, {} as never);
+    const svc = new ChatService(msgRepo as never, llm as never, quota as never, {} as never, testAnalytics());
 
     for await (const _ of svc.handleMessage({ id: 'u1', timezone: 'Asia/Shanghai' } as never, 'hi', 1)) { /* drain */ }
 
@@ -358,7 +359,7 @@ describe('ChatService.getHistory 分页安全', () => {
 
   it('findOne 被带 userId 的条件调用，确保不用他人消息作游标', async () => {
     const repo = makeRepoForGetHistory(null);
-    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never);
+    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never, testAnalytics());
     await svc.getHistory('userA', 'msgOfUserB', 20);
     expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'msgOfUserB', userId: 'userA' } });
   });
@@ -366,12 +367,12 @@ describe('ChatService.getHistory 分页安全', () => {
   it('用户 A 用用户 B 的消息 id 作 beforeId（findOne 返回 null）不添加时间过滤器，结果与不传 beforeId 相同', async () => {
     // 跨用户游标：findOne 因 userId 不匹配而返回 null
     const repoWithCrossUser = makeRepoForGetHistory(null);
-    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never, {} as never);
+    const svcCross = new ChatService(repoWithCrossUser as never, {} as never, {} as never, {} as never, testAnalytics());
     await svcCross.getHistory('userA', 'msgOfUserB', 20);
 
     // 不传 beforeId
     const repoNoBeforeId = makeRepoForGetHistory(null);
-    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never, {} as never);
+    const svcNone = new ChatService(repoNoBeforeId as never, {} as never, {} as never, {} as never, testAnalytics());
     await svcNone.getHistory('userA', '', 20);
 
     // 两种情况的 andWhere 调用次数相同（都是 0 次）
@@ -382,7 +383,7 @@ describe('ChatService.getHistory 分页安全', () => {
   it('用户 A 用自己的消息 id 作 beforeId（findOne 返回记录）添加时间过滤器', async () => {
     const pivot = { id: 'ownMsg', userId: 'userA', createdAt: new Date('2024-01-15') };
     const repo = makeRepoForGetHistory(pivot);
-    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never);
+    const svc = new ChatService(repo as never, {} as never, {} as never, {} as never, testAnalytics());
     await svc.getHistory('userA', 'ownMsg', 20);
     expect(repo._builder._andWhereCalls).toHaveLength(1);
   });
@@ -425,7 +426,7 @@ describe('ChatService 历史记录带实际改动、关联任务', () => {
     };
     const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
     const summarizeChanges = opts.summarizeChanges ?? vi.fn(async () => summaries);
-    const svc = new ChatService(msgRepo as never, llm as never, quota as never, { summarizeChanges } as never);
+    const svc = new ChatService(msgRepo as never, llm as never, quota as never, { summarizeChanges } as never, testAnalytics());
     const out = await drain(svc.handleMessage(user, '在吗', 1));
     return { history, saved, out, summarizeChanges };
   }

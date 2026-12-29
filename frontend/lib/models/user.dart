@@ -22,6 +22,8 @@ class AppUser {
   final bool canUseTestAccount;
   // 还没做过基础设置：进来先走引导页
   final bool needsOnboarding;
+  // 「使用数据统计」开关，跟账号走
+  final bool usageStats;
 
   const AppUser({
     required this.id,
@@ -43,6 +45,7 @@ class AppUser {
     this.isTestAccount = false,
     this.canUseTestAccount = false,
     this.needsOnboarding = false,
+    this.usageStats = true,
   });
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
@@ -65,6 +68,7 @@ class AppUser {
         isTestAccount: json['isTestAccount'] as bool? ?? false,
         canUseTestAccount: json['canUseTestAccount'] as bool? ?? false,
         needsOnboarding: json['needsOnboarding'] as bool? ?? false,
+        usageStats: json['usageStats'] as bool? ?? true,
       );
 
   AppUser copyWith({
@@ -103,5 +107,6 @@ class AppUser {
         isTestAccount: isTestAccount,
         canUseTestAccount: canUseTestAccount,
         needsOnboarding: needsOnboarding ?? this.needsOnboarding,
+        usageStats: usageStats,
       );
 }

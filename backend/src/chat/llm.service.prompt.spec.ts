@@ -9,6 +9,7 @@ import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
 import { IMAGE_PREFIX } from '../camera/camera.service';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 describe('系统提示词的规则编号', () => {
   let service: LlmService;
@@ -17,6 +18,7 @@ describe('系统提示词的规则编号', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: {} },
         { provide: UsersService, useValue: {} },
@@ -73,6 +75,7 @@ describe('系统提示词的联网规则', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: {} },
         { provide: UsersService, useValue: {} },
@@ -141,6 +144,7 @@ describe('buildSystemPrompt 的已安装插件一节', () => {
   async function buildWithBridge(bridge: ReturnType<typeof makeBridge> | null) {
     const providers: Parameters<typeof Test.createTestingModule>[0]['providers'] = [
       LlmService,
+      analyticsOff(),
       {
         provide: ConfigService,
         useValue: {
@@ -215,6 +219,7 @@ describe('系统提示词规则 3：方案例外', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         {
           provide: ConfigService,
           useValue: {

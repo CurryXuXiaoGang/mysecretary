@@ -1,15 +1,18 @@
 import { HttpException, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
+import { clientContextMiddleware } from './analytics/client-context';
 import { languageMiddleware } from './i18n/language-context';
 import { serveWeb } from './web-static';
 
 const CRASH_REPORT_PATH = /^\/api\/client-errors\/?$/i;
+const USAGE_EVENTS_PATH = /^\/api\/events\/?$/i;
 
 // 自己挂请求体解析（Nest 看到已经挂了就不再挂），这样紧跟着就能接住它的错误
 function parseBodies(app: NestExpressApplication): void {
-  // 崩溃上报免登录，单独限小；30 帧全顶到上限也只有 12KB 左右。解析过的请求后面两个会跳过
+  // 崩溃上报免登录，单独限小；30 帧全顶到上限也只有 12KB 左右。解析过的请求后面几个会跳过
   app.useBodyParser('json', { limit: '16kb', type: (req) => CRASH_REPORT_PATH.test((req as Request).path) });
+  app.useBodyParser('json', { limit: '64kb', type: (req) => USAGE_EVENTS_PATH.test((req as Request).path) });
   app.useBodyParser('json');
   app.useBodyParser('urlencoded', { extended: true });
 
@@ -37,6 +40,7 @@ export function setupApp(app: NestExpressApplication): void {
   server.headersTimeout = 126_000;
 
   app.use(languageMiddleware);
+  app.use(clientContextMiddleware);
 
   // 不开跨域：网页同源调用，App 不受跨域限制。HTTPS 请求带 HSTS：登录 Cookie 对所有子域有效
   app.use((req: Request, res: Response, next: NextFunction) => {

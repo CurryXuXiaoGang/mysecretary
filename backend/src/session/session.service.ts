@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { CreditService, NEW_USER_GIFT_POINTS } from '../billing/credit.service';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
@@ -31,6 +32,7 @@ export class SessionService {
     private readonly credits: CreditService,
     private readonly testAccountOwners: TestAccountOwners,
     private readonly nicknames: NicknameSync,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   async resolve(token: string, testHeader?: string): Promise<Session> {
@@ -86,12 +88,14 @@ export class SessionService {
 
   // 建资料和赠点在同一个事务里；并发的首次请求只有插入成功的那个赠点
   private async createProfile(id: string, nickname: unknown, nicknameRev: number): Promise<void> {
-    await this.dataSource.transaction(async (em) => {
+    const isNew = await this.dataSource.transaction(async (em) => {
       const inserted = await em.query(
         'INSERT INTO users (id, nickname, nickname_rev, language) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING RETURNING id',
         [id, parseProfileName(nickname), nicknameRev, currentLanguage()],
       );
       if (inserted.length > 0) await this.credits.topUp(id, NEW_USER_GIFT_POINTS, 'gift_new_user', undefined, em);
+      return inserted.length > 0;
     });
+    if (isNew) void this.analytics.record(id, 'account_first_seen');
   }
 }
