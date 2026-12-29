@@ -8,6 +8,6 @@
 ## 2. 文档和收尾
 
 - [x] 2.1 更新 `openspec/prd.md` 两处"只对界面语言相同的用户可见"，并全文搜一遍 `docs/`、`README.md` 里的同类说法。验证：搜"语言相同""界面语言"逐条核对。
-- [ ] 2.2 整体检查。验证：后端全部测试、`tsc --noEmit -p tsconfig.build.json`、lint 通过；`web/`、`frontend/` 没有改动。
+- [x] 2.2 整体检查。验证：后端全部测试、`tsc --noEmit -p tsconfig.build.json`、lint 通过；`web/`、`frontend/` 没有改动。
 - [ ] 2.3 上线后主人确认：装着《表达力 12 周》时把语言切成 English，方案还在、内容仍是中文；第二天看夜间排期照常按方案补任务；切回中文。
 - [ ] 2.4 归档：必须在 `add-goal-plans` 归档之后。验证：归档后 `openspec validate --all` 通过。
