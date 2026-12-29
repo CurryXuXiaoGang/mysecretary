@@ -46,7 +46,9 @@ export function App() {
     setData((d) => ({ v: d.v })); // 上一个账户的提示不带过来
     setSent(false);
   }, []);
+  // 续期被拒也走这里：账号可能已在别处注销（分不出来），本机的使用统计数据一并清掉
   const signedOut = useCallback(() => {
+    usage.tracker?.forgetAll();
     resetQueue();
     userId.current = null;
     setUser(null);
@@ -183,7 +185,7 @@ export function App() {
     if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
   }, [location.pathname, user]);
 
-  // 退出和注销后本机不留任何账号的记录；登录失效不算，记录留着等同一账号回来
+  // 退出和注销后本机不留任何账号的记录
   const signOut = () => {
     dropDrafts(); // 没保存的插件不留给下一个人
     usage.tracker?.signingOut(); // 在退掉登录之前
