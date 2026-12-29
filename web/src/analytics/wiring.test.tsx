@@ -196,6 +196,39 @@ describe('换了账号的旧页面', () => {
   });
 });
 
+describe('续期被拒', () => {
+  const reject = (refreshStatus: number) => {
+    const normal = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/auth/refresh') ? json({}, refreshStatus) : url === '/api/users/me' ? json({}, 401) : normal(url, init));
+    return () => fetchMock.mockImplementation(normal);
+  };
+  const comeBack = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  const stored = () => Object.keys(localStorage).filter((k) => k.startsWith('usage')).sort();
+
+  it('账号可能已在别处注销：本机记录和用户编号都清掉，重新登录照常记', async () => {
+    localStorage.setItem('usageQueue_u0', JSON.stringify([{ id: 'x', at: new Date().toISOString() }]));
+    await open();
+    expect(stored()).toEqual(['usageAccount', 'usageQueue_u0', 'usageQueue_u1']);
+    const recover = reject(401);
+    await comeBack();
+    expect(stored()).toEqual([]);
+
+    recover();
+    cleanup();
+    await open();
+    await click(link('阿明'));
+    expect(localStorage.getItem('usageAccount')).toBe('u1');
+    expect(queued().map((e) => e.name)).toContain('screen_view');
+  });
+  it('续期时服务端出错：记录留着', async () => {
+    await open();
+    reject(500);
+    await comeBack();
+    expect(stored()).toEqual(['usageAccount', 'usageQueue_u1']);
+  });
+});
+
 describe('业务请求', () => {
   it('聊天带会话、平台、版本和入口', async () => {
     await open();
