@@ -13,7 +13,7 @@ export function RemindSwitch({ test }: { test: boolean }) {
       {test ? <div className="kv weak">{t('pluginReminderTestAccount')}</div> : (
         <label className="kv">
           <span>{t('remindHere')}<span className={blocked ? 'warn hint' : 'weak hint'} role="status">{t(blocked ? 'remindHereBlocked' : 'remindHereHint')}</span></span>
-          <input type="checkbox" role="switch" className="switch" checked={on} onChange={(e) => void setRemind(e.target.checked).then((ok) => setRefused(!ok))} />
+          <input type="checkbox" role="switch" className={state === 'blocked' ? 'switch blocked' : 'switch'} checked={on} onChange={(e) => void setRemind(e.target.checked).then((ok) => setRefused(!ok))} />
         </label>
       )}
     </div>

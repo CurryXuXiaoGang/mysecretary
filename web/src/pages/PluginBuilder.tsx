@@ -90,6 +90,7 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const blocker = useBlocker(({ nextLocation, historyAction }) => {
     if (b.finished() || nextLocation.pathname === pathname || (historyAction === 'PUSH' && nextLocation.pathname === '/')) return false;
     if (saving) return true;
+    if (asking && historyAction === 'POP') { setAsking(false); return true; } // 正在问的时候又按了后退：当作留下
     if (historyAction === 'POP' && !entry) { dispatch({ type: 'back' }); return true; }
     setAsking(b.dirty);
     if (!b.dirty) b.forget(); // 什么都没改就走：不留着，再来从头开始

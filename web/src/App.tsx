@@ -160,6 +160,8 @@ export function App() {
       reload();
     };
     const onStorage = (e: StorageEvent) => {
+      // 在那边退出登录、注销了：这边正在响的也要停，去登录页。登录过期的不算，等人回来再说
+      if (e.key === 'signedOut') return void (userId.current !== null && signedOut());
       if (e.key === 'testReset') return void (userId.current !== null && testing.current && reloadData());
       if (e.key === null || e.key === 'testMode') sync();
     };
@@ -176,7 +178,7 @@ export function App() {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('pageshow', onShow);
     };
-  }, [navigate, reload, reloadData, comeBack]);
+  }, [navigate, reload, reloadData, comeBack, signedOut]);
 
   // 使用统计跟着登录的账号和当前页面走。资料重读中（换了账号）算没有账号：旧账号没发的留着，不发
   useEffect(() => {
@@ -187,20 +189,24 @@ export function App() {
     if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
   }, [location.pathname, user]);
 
-  // 退出和注销后本机不留任何账号的记录
+  // 退出和注销后本机不留任何账号的记录，别的标签页也一起走
+  const goodbye = () => {
+    localStorage.setItem('signedOut', String(Date.now()));
+    signedOut();
+  };
   const signOut = () => {
     dropDrafts(); // 没保存的插件不留给下一个人
     usage.tracker?.signingOut(); // 在退掉登录之前
     void logout().then(() => {
       usage.tracker?.forgetAll();
-      signedOut();
+      goodbye();
     });
   };
   const deleted = () => {
     dropDrafts();
     usage.tracker?.forgetAll();
     testMode.leave();
-    signedOut();
+    goodbye();
   };
 
   const switchToTest = async () => {

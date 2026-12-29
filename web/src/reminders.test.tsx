@@ -18,6 +18,7 @@ const REMIND = '在这台电脑上提醒我', WHY = '任务开始、插件到点
 beforeEach(() => {
   setUp();
   fakeDesk({ permission: 'default' });
+  vi.spyOn(window, 'focus').mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(START);
   tasks = [task('5', '15:00')];
@@ -100,28 +101,28 @@ describe('设置页的开关', () => {
   it('Scenario 后来在浏览器里关掉了：写明现在不会响；改回来就好了', async () => {
     await turnOn();
     await act(async () => { desk.allow('denied'); });
-    expect([toggle()!.checked, has(BLOCKED), has(WHY)]).toEqual([true, true, false]);
+    expect([toggle()!.checked, toggle()!.classList.contains('blocked'), has(BLOCKED), has(WHY)]).toEqual([true, true, true, false]);
+    const before = loads();
     await until('15:01:00');
-    expect(titles()).toEqual([]);
+    expect([titles(), loads()]).toEqual([[], before]);
     await act(async () => { desk.allow('granted'); });
-    expect([toggle()!.checked, has(BLOCKED), has(WHY)]).toEqual([true, false, true]);
+    expect([toggle()!.checked, toggle()!.classList.contains('blocked'), has(BLOCKED), has(WHY)]).toEqual([true, false, false, true]);
   });
   it('Scenario 手机浏览器：没有这个开关，也不响', async () => {
-    noDesk();
     fakeDesk({ touch: true });
     localStorage.setItem('remindHere', '1');
-    vi.stubGlobal('fetch', fetchOf());
     await show('/', '/settings');
-    expect([toggle(), has(REMIND), loads()]).toEqual([null, false, 0]);
+    await until('15:01:00');
+    expect([title(), toggle(), has(REMIND), titles(), loads()]).toEqual(['设置', null, false, [], 0]);
   });
   it('不能弹通知的浏览器：没有这个开关', async () => {
     Reflect.deleteProperty(window, 'Notification');
+    localStorage.setItem('remindHere', '1');
     await show('/', '/settings');
-    expect(toggle()).toBeNull();
+    expect([title(), toggle()]).toEqual(['设置', null]);
   });
   it('Scenario 测试账户：换成一句说明；开着的也不响', async () => {
     fakeDesk({ permission: 'granted' });
-    vi.stubGlobal('fetch', fetchOf());
     localStorage.setItem('remindHere', '1');
     inTest();
     await show('/', '/settings');
@@ -153,7 +154,6 @@ describe('设置页的开关', () => {
     expect(screen.getByRole('switch', { name: /Remind me on this computer/ })).toBeTruthy();
   });
 });
-const fetchOf = () => globalThis.fetch;
 
 describe('开着的时候', () => {
   const ringing = async (...at: string[]) => {
@@ -195,6 +195,19 @@ describe('开着的时候', () => {
     await press(within(ask()!).getByRole('button', { name: '离开' }));
     expect(path()).toBe('/task/5');
   });
+  it('正在问要不要离开的时候按了浏览器的后退：当作留下，表单不动', async () => {
+    await ringing('/plugins', '/plugins/new');
+    await press(button(/到点叫我/));
+    await press(button('下一步'));
+    fireEvent.change(document.querySelector('input[type=time]')!, { target: { value: '11:00' } });
+    const step = title();
+    await until('15:00:06');
+    await act(async () => { desk.shown[0].onclick!(); });
+    await settle();
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await during(browserBack());
+    expect([screen.queryByRole('dialog'), path(), title(), (document.querySelector('input[type=time]') as HTMLInputElement).value]).toEqual([null, '/plugins/new', step, '11:00']);
+  });
   it('正在新建插件，什么都没填：直接去', async () => {
     await ringing('/plugins', '/plugins/new');
     await until('15:00:06');
@@ -231,8 +244,11 @@ describe('开着的时候', () => {
     await until('14:05:00');
     expect([loads() > before, titles()]).toEqual([true, []]);
   });
-  it('正在朗读、正在说话的时候也照样弹，互不影响；弹过的留着，不会自己收走', async () => {
+  it('秘书正在回话的时候也照样弹；弹过的留着，不会自己收走', async () => {
     await ringing('/');
+    server.answer = (method, url) => (method === 'POST' ? new Response(new ReadableStream({})) : url === '/api/tasks/upcoming' ? json({ tasks }) : undefined);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '讲个长故事' } });
+    await press(button('发送'));
     await until('15:30:00');
     expect([titles(), desk.shown[0].close.mock.calls.length]).toEqual([['开会'], 0]);
   });
@@ -249,6 +265,37 @@ describe('开着的时候', () => {
     await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'testMode' })); });
     await until('15:41:00');
     expect(titles()).toEqual(['开会', '之后的']);
+  });
+  it('Scenario 在另一个标签页里退出登录（或者注销）了：这边也停下，弹过的收掉，去登录页', async () => {
+    await ringing('/', '/about');
+    await until('15:00:06');
+    tasks = [...tasks, task('6', '15:20', { title: '退出以后的' })];
+    cookie.user = null; // 那一页已经退掉了
+    localStorage.setItem('signedOut', String(Date.now()));
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'signedOut' })); });
+    await settle();
+    expect([desk.shown[0].close.mock.calls.length > 0, gone.length]).toEqual([true, 1]);
+    const before = loads();
+    await until('15:30:00');
+    expect([titles(), loads()]).toEqual([['开会'], before]);
+  });
+  it.each<[string, () => Promise<void>]>([
+    ['退出登录', async () => { await press(button('退出登录')); await press(within(screen.getByRole('dialog')).getByRole('button', { name: '退出' })); }],
+    ['注销账号', async () => { await press(button('注销账户')); await press(within(screen.getByRole('dialog')).getByRole('button', { name: '确认注销' })); }],
+  ])('在这个标签页里%s：弹过的收掉，也告诉别的标签页', async (_, act) => {
+    await ringing('/', '/settings');
+    await until('15:00:06');
+    server.answer = (_m, url) => (url.endsWith('/auth/logout') || url.endsWith('/auth/account/delete') ? json({ success: true }) : undefined);
+    expect(localStorage.getItem('signedOut')).toBeNull();
+    await act();
+    expect([desk.shown[0].close.mock.calls.length > 0, localStorage.getItem('signedOut') !== null]).toEqual([true, true]);
+  });
+  it('只是登录过期：不告诉别的标签页，各自等人回来', async () => {
+    await ringing('/', '/about');
+    cookie.user = null;
+    await act(async () => { switchTabs(); });
+    await settle();
+    expect([gone.length, localStorage.getItem('signedOut')]).toEqual([1, null]);
   });
   it('没有允许、关着：一次都不取', async () => {
     fakeDesk({ permission: 'default' });
@@ -285,5 +332,7 @@ describe('开着的时候', () => {
     await press(screen.getByRole('checkbox'));
     await until('14:00:02');
     expect(loads()).toBe(before + 1);
+    await until('15:01:00');
+    expect(titles()).toEqual([]);
   });
 });

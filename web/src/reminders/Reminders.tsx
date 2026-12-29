@@ -10,17 +10,15 @@ import { useRemind } from './useRemind';
 export function Reminders() {
   const working = useRemind() === 'on' && !testMode.on();
   const navigate = useNavigate();
-  const go = useRef(navigate);
-  useEffect(() => { go.current = navigate; });
   const bells = useRef<ReturnType<typeof ringBells> | null>(null);
   useEffect(() => {
     if (!working) return;
-    const mine = bells.current = ringBells((path) => void go.current(path));
+    const mine = bells.current = ringBells((path) => void navigate(path));
     return () => {
       bells.current = null;
       mine.stop();
     };
-  }, [working]);
+  }, [working, navigate]);
   // 任务、插件可能变了：说完一句、人回来，在页面上打勾、删除、改插件
   const reload = (plugin?: boolean) => bells.current?.reload(plugin);
   useChanged(useChat().replies, () => reload());
