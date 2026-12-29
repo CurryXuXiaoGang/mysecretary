@@ -123,7 +123,7 @@ describe.skipIf(!ds)('会话解析：语言跟着账号', () => {
     it('语音握手同样更新', async () => {
       await seed('7');
       const { session } = setup();
-      expect(await new VoiceAuth(session).authenticate(`Bearer ${token('en', 1)}`)).toEqual({ userId: '7' });
+      expect(await new VoiceAuth(session, sessionConfig()).authenticate({ authorization: `Bearer ${token('en', 1)}` })).toEqual({ userId: '7' });
       expect(await row('7')).toEqual({ language: 'en', languageRev: 1 });
     });
   });
@@ -202,7 +202,7 @@ describe.skipIf(!ds)('会话解析：语言跟着账号', () => {
       await seed('7', { language: 'en', languageRev: 2 });
       await seedTest();
       const { session } = setup(['7']);
-      expect(await new VoiceAuth(session).authenticate(`Bearer ${token('en', 2)}`, '1')).toEqual({ userId: '0' });
+      expect(await new VoiceAuth(session, sessionConfig()).authenticate({ authorization: `Bearer ${token('en', 2)}` }, '1')).toEqual({ userId: '0' });
       expect(await row('0')).toEqual({ language: 'en', languageRev: 2 });
     });
 

@@ -31,6 +31,7 @@ export class JwtAuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     // 写请求要求来源是自己
     const token = requestToken(request.headers, SAFE_METHODS.has(request.method) ? undefined : this.ownOrigin);
+    const { user, account, languageAccount, ownerId } = await this.session.resolve(token, request.headers[TEST_ACCOUNT_HEADER]);
     request.user = user;
     request.account = account;
     request.languageAccount = languageAccount;

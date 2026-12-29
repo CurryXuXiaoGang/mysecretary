@@ -39,6 +39,7 @@ function server() {
       return json({ success: true, user: me });
     }
     if (url === '/api/billing/quota') return json({ balance: 1 });
+    if (url === '/api/plugins') return json([]);
     if (url.startsWith('/api/chat/messages')) return json([]);
     return json({});
   });
@@ -48,7 +49,11 @@ const open = async (at = '/settings') => {
   render(<MemoryRouter initialEntries={[at]}><App /></MemoryRouter>);
   await act(async () => {});
 };
-const visible = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+// 切走再切回来：只有走开过，App 才算"回来了"（见 comeback.ts）
+const visible = () => act(async () => {
+  window.dispatchEvent(new Event('blur'));
+  window.dispatchEvent(new Event('focus'));
+});
 const change = async (el: Element, value: string) => { await act(async () => { fireEvent.change(el, { target: { value } }); }); };
 const choose = (value: string) => change(screen.getByRole('combobox'), value);
 const click = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); };
@@ -101,6 +106,20 @@ describe('取到资料时应用账号语言', () => {
     await visible();
     expect(heading()).toBe('Settings');
   });
+  it('切回来发现语言换了：再取一次（默认秘书名随请求语言变），只多取一次', async () => {
+    signIn();
+    await open();
+    const reads = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/users/me').length;
+    const before = reads();
+    Object.assign(accounts.u1, { language: 'en', languageRev: 1 });
+    await visible();
+    expect(getLang()).toBe('en');
+    expect(reads() - before).toBe(2);
+    await visible();
+    expect(reads() - before).toBe(3);
+    expect(patches()).toEqual([]);
+  });
+
   it('比见过的次数小的资料是旧的', async () => {
     Object.assign(accounts.u1, { language: 'en', languageRev: 3 });
     signIn();
