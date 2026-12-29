@@ -7,6 +7,8 @@ import { RecipeProvider, type RecipeDeps } from './recipes/recipe.provider';
 import type { MinePluginRow, UserPluginsService } from './recipes/user-plugins.service';
 import type { RecipePackage } from './recipes/recipe-package';
 import type { TestAccountOwners } from '../test-account/test-account-owners';
+import type { PluginInstallationsService } from './plugin-installations.service';
+import type { PluginAudience } from './plugin.types';
 
 const WATER: RecipePackage = {
   version: 1, language: 'zh', name: '喝水记录', icon: { glyph: '水', color: '#2563EB' }, intro: '每天记一记喝了几杯水',
@@ -29,6 +31,9 @@ const ROWS: MinePluginRow[] = [
   { id: 'u-broken01', provider: null, raw: { name: '坏的' } },
 ];
 
+// 谁都没用过任何官方插件
+const NOTHING_USED = { usedIds: async () => new Set<string>() } as unknown as PluginInstallationsService;
+
 // 按真服务的语义做的替身：只有主人能读到这几行；providerFor 按编号和主人查，读不出来的返回 null
 function makeDirectory() {
   const stub = {
@@ -38,7 +43,7 @@ function makeDirectory() {
     providerFor: vi.fn(async (id: string, userId: string) =>
       userId === OWNER ? ROWS.find(r => r.id === id)?.provider ?? null : null),
   };
-  const directory = new PluginDirectory(new PluginRegistry([official]), stub as unknown as UserPluginsService);
+  const directory = new PluginDirectory(new PluginRegistry([official]), stub as unknown as UserPluginsService, NOTHING_USED);
   return { directory, stub };
 }
 
@@ -82,6 +87,29 @@ describe('PluginDirectory', () => {
     expect(stub.listMine).toHaveBeenCalledTimes(1);
   });
 
+  it('用过的官方插件：三条路都把当前账户用过的编号交给插件判断；查自建插件不需要它', async () => {
+    const usedOnly = new FakePluginProvider({ id: 'used-only', isAvailableToFn: (a: PluginAudience) => a.usedPluginIds?.has('used-only') === true });
+    const installations = { usedIds: vi.fn(async (userId: string) => new Set(userId === OWNER ? ['used-only'] : [])) };
+    const stub = {
+      listMine: vi.fn(async () => []),
+      providersFor: vi.fn(async () => []),
+      providerFor: vi.fn(async () => mine),
+    };
+    const directory = new PluginDirectory(
+      new PluginRegistry([usedOnly]),
+      stub as unknown as UserPluginsService,
+      installations as unknown as PluginInstallationsService,
+    );
+    const owner = { userId: OWNER, language: 'en' as const };
+    expect((await directory.available(owner)).map(p => p.manifest.id)).toEqual(['used-only']);
+    expect((await directory.catalog(owner)).map(i => i.id)).toEqual(['used-only']);
+    await expect(directory.getAvailable('used-only', owner)).resolves.toBe(usedOnly);
+    await expect(directory.getAvailable('used-only', { userId: OTHER, language: 'en' })).rejects.toBeInstanceOf(PluginNotFoundError);
+    installations.usedIds.mockClear();
+    await directory.getAvailable('u-abc12345', owner);
+    expect(installations.usedIds).not.toHaveBeenCalled();
+  });
+
   it('测试账户：官方插件按登记处的测试账户规则放行，自建插件只看测试账户自己的', async () => {
     const TEST = '3';
     const ownerOnly = new FakePluginProvider({ id: 'owner-only', isAvailableToFn: a => a.userId === OWNER });
@@ -91,7 +119,7 @@ describe('PluginDirectory', () => {
       providersFor: vi.fn(async () => []),
       providerFor: vi.fn(async () => null),
     };
-    const directory = new PluginDirectory(new PluginRegistry([ownerOnly], owners), stub as unknown as UserPluginsService);
+    const directory = new PluginDirectory(new PluginRegistry([ownerOnly], owners), stub as unknown as UserPluginsService, NOTHING_USED);
     expect((await directory.available({ userId: TEST, language: 'zh' }, true)).map(p => p.manifest.id)).toEqual(['owner-only']);
     expect((await directory.available({ userId: TEST, language: 'zh' })).map(p => p.manifest.id)).toEqual([]);
     await expect(directory.getAvailable('owner-only', { userId: TEST, language: 'zh' }, true)).resolves.toBe(ownerOnly);

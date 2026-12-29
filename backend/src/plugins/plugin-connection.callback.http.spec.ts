@@ -9,6 +9,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
 import { setupApp } from '../app.setup';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { Task } from '../tasks/entities/task.entity';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallation } from './entities/plugin-installation.entity';
 import { PluginConnection } from './entities/plugin-connection.entity';
@@ -97,7 +98,7 @@ class FakeAccountPlugin implements PluginProvider {
   async onUninstall(_userId: string, _manager: EntityManager): Promise<void> {}
 }
 
-const CALLBACK_ENTITIES = [User, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget];
+const CALLBACK_ENTITIES = [User, Task, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget];
 
 async function createCallbackApp(ds: DataSource, fakePlugin: FakeAccountPlugin) {
   const moduleRef = await Test.createTestingModule({
