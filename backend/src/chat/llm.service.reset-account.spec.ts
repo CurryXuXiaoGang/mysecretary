@@ -91,14 +91,16 @@ describe('LlmService：测试账户的 reset_test_account 工具', () => {
     expect(result.done).toBe(true);
   });
 
-  it('sync_calendar：测试账户如实说不写系统日历，普通账户保持原话', async () => {
+  it('sync_calendar：测试账户如实说不写系统日历；普通账户说清楚是手机 App 写，网页上说的要打开 App 切到日历', async () => {
     const service = await build();
     const sync = (u: never) => service.buildTools(u).find((t) => t.name === 'sync_calendar')!;
     const forTest = JSON.parse(await (sync(testUser) as any).invoke({}));
     const forNormal = JSON.parse(await (sync(normalUser) as any).invoke({}));
     expect(forTest.message).toContain('不会写入系统日历');
-    expect(forTest.message).not.toContain('自动同步');
-    expect(forNormal.message).toContain('同步到手机系统日历');
+    expect(forTest.message).not.toContain('手机 App');
+    expect(forNormal.message).toContain('手机 App');
+    expect(forNormal.message).toContain('这次对话结束后');
+    expect(forNormal.message).toContain('在网页上说的，打开手机 App、切到「日历」看一眼，就会写进去');
   });
 
   it('调用了工具并成功，然后说已清理：不触发纠正，只调用两次模型', async () => {

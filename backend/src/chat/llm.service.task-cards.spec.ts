@@ -223,8 +223,8 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
   });
 
   it.each([
-    ['zh', '客户端会在本次对话结束后自动把今天起 30 天内的任务同步到手机系统日历；今天以前的任务不会写进手机日历，在 App 的日历页能看到'],
-    ['en', "After this conversation ends, the app automatically syncs tasks from today through the next 30 days to the phone's system calendar. Tasks before today are not written to the phone calendar; they can be seen on the calendar page in the app"],
+    ['zh', '系统日历由手机 App 写：在手机上说的，这次对话结束后自动写；在网页上说的，打开手机 App、切到「日历」看一眼，就会写进去。网页自己不会写系统日历。只写今天起 30 天内的任务；今天以前的不会写进手机日历，在日历页能看到'],
+    ['en', 'The phone app writes the system calendar: for things said on the phone, it writes automatically after this conversation; for things said on the web, open the phone app and go to its Calendar page, and they are written. The web itself never writes the system calendar. Only tasks from today through the next 30 days are written; tasks before today are not written to the phone calendar, they can be seen on the calendar page'],
   ] as const)('sync_calendar（%s）说清只同步今天起 30 天', async (language, message) => {
     script = [callTool('sync_calendar', {}), reply('好')];
     const { results } = await run('同步日历', language);

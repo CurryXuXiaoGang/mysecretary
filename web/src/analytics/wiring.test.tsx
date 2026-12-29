@@ -59,7 +59,7 @@ beforeEach(() => {
       return json({ id: '7', level: 4, title: '跑步', description: '五公里', periodStart: '2026-12-29', periodEnd: '2026-12-29', status: 1 });
     }
     if (url.startsWith('/api/tasks')) return json({ tasks: [] });
-    if (url === '/api/plugins/daily-cards') return json([]);
+    if (url === '/api/plugins/daily-cards' || url === '/api/plugins') return json([]);
     return json({});
   });
   send.mockClear();
@@ -136,6 +136,10 @@ const triggers: Record<EventName, () => Promise<void>> = {
     await open('/task/7');
     await click(screen.getAllByRole('button', { name: '复制' })[0]);
     expect(props('text_copied')).toEqual([{ what: 'message' }, { what: 'note' }]);
+    cleanup();
+    await open('/about');
+    await click(button('复制'));
+    expect(props('text_copied').at(-1)).toEqual({ what: 'email' });
   },
   calendar_viewed: async () => {
     await open();
@@ -185,7 +189,7 @@ describe('换了账号的旧页面', () => {
       let reads = 0;
       fetchMock.mockImplementation((url: string, init?: RequestInit) =>
         url === '/api/users/me' && ++reads > 1 ? new Promise(() => {}) : normal(url, init));
-      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await act(async () => { for (const x of ['blur', 'focus']) window.dispatchEvent(new Event(x)); }); // 换到别的程序再回来
       expect(reads).toBe(2); // 发现换了账号，正在重读
       await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
       expect(send).not.toHaveBeenCalled();
@@ -203,7 +207,7 @@ describe('续期被拒', () => {
       url.endsWith('/auth/refresh') ? json({}, refreshStatus) : url === '/api/users/me' ? json({}, 401) : normal(url, init));
     return () => fetchMock.mockImplementation(normal);
   };
-  const comeBack = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  const comeBack = () => act(async () => { for (const x of ['blur', 'focus']) window.dispatchEvent(new Event(x)); }); // 换到别的程序再回来
   const stored = () => Object.keys(localStorage).filter((k) => k.startsWith('usage')).sort();
 
   it('账号可能已在别处注销：本机记录和用户编号都清掉，重新登录照常记', async () => {

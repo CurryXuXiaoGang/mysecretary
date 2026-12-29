@@ -46,7 +46,7 @@
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除；在复盘页按月看安排和打勾了多少、什么时段最容易做完、延期最多的任务 | `hierarchy`；`monthly-review` 在变更 `add-review-page` 里，归档后移进 `openspec/specs/task/` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块，点备注旁的按钮和关于页的联系邮箱，一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`、`test-account-mode`、`test-account-reset` |
 | `voice` | 按住说话（中英文混说也能识别），回复可语音朗读 | `input` |
-| `web` | 网页版：用 curryxu.com 的登录、聊天、月历和任务详情、设置和新手引导、反馈、关于、注销账号、复制、测试账户、使用插件；和 App 同一套账号 | `access`、`chat`、`calendar`、`account`、`test-account`；`plugins` 在变更 `add-web-app-plugins` 里，归档后移进 `openspec/specs/web/` |
+| `web` | 网页版：用 curryxu.com 的登录、聊天、月历和任务详情、按月复盘、设置和新手引导、反馈、关于、注销账号、复制、测试账户、使用插件；和 App 同一套账号 | `access`、`chat`、`calendar`、`account`、`test-account`；`plugins` 在变更 `add-web-app-plugins` 里，`review` 在 `add-web-review-and-parity` 里，归档后移进 `openspec/specs/web/` |
 
 规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
 
@@ -67,7 +67,7 @@
 |---|---|---|---|
 | 官方安装包 | 有（GitHub Releases） | 无，作者用 Xcode 直接装机 | 不需要安装，浏览器打开 |
 | 登录注册、找回密码、协议确认、聊天、日历、任务详情 | 有 | 代码相同 | 有（账号页面和协议在 curryxu.com） |
-| 按月复盘 | 有 | 代码相同 | 无 |
+| 按月复盘 | 有 | 代码相同 | 有 |
 | 设置、新手引导、反馈、关于、注销账号、测试账户 | 有 | 代码相同 | 有（引导只有问候时间、睡眠和工作时段两步，设置里没有日历权限和任务提醒） |
 | 复制消息、插件卡片和任务备注 | 有 | 代码相同 | 有 |
 | 语音输入与朗读 | 有 | 代码相同 | 无 |
@@ -75,11 +75,11 @@
 | 同步系统日历 | 有 | 有（iOS 用 EventKit，需要用户授予完整访问，`calendar/sync`） | 无 |
 | 使用统计和它的开关 | 有，发布版才记 | 代码相同 | 有，生产构建才记 |
 | 任务到点通知 | 有 | 有（`notification/task-reminder`） | 无 |
-| 插件到点提醒 | 有 | 有（`notification/plugin-reminder`，变更 `add-plugin-reminders`） | 不响；插件页和详情上写着几点提醒，回答过的，问和答在聊天记录里看得到 |
+| 插件到点提醒 | 有 | 有（`notification/plugin-reminder`，变更 `add-plugin-reminders`） | 不响；插件页和详情上写着几点「手机提醒你」，回答过的，问和答在聊天记录里看得到 |
 | 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） | 无 |
 | 苹果内购 | 无 | 后端 `POST /billing/iap/verify` 和前端调用封装还在，前端没有引入内购组件，实际用不了 | 无 |
 
-网页版只做上表「有」的部分。选中的秘书头像和用户头像记在账号上，手机和网页一致（`user/profile-settings`）。
+网页版只做上表「有」的部分，方向是和 App 功能一致，其余的是还没做；不做的只有两样：写系统日历（浏览器做不到），和网页关掉以后的提醒（不做服务端推送，见第 6 节）。选中的秘书头像和用户头像记在账号上，手机和网页一致（`user/profile-settings`）。
 
 `billing/topup` 规格写的是同时支持 Apple IAP 和支付宝，与上面的现状不一致，已记录，未改规格。
 

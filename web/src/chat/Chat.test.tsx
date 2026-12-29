@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { ReactNode, useEffect } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { setLang, t } from '../i18n';
 import { weight } from '../plugins/chart.fixtures';
@@ -8,6 +8,7 @@ import { PluginBlock, PluginCardRecord } from '../plugins/types';
 import { shouldSend } from '../shouldSend';
 import { Message, User } from '../types';
 import { Chat, MessageText } from './Chat';
+import { messageTime } from './time';
 import { ChatProvider, useChat } from './store';
 
 describe('聊天呈现', () => {
@@ -26,6 +27,26 @@ describe('聊天呈现', () => {
   });
 });
 
+describe('消息时间，和手机一样写', () => {
+  const now = new Date(2026, 11, 28, 9, 30);
+  const at = (...x: [number, number, number, number, number]) => messageTime(new Date(x[0], x[1] - 1, x[2], x[3], x[4]).toISOString(), now);
+  it.each([
+    ['今天只写钟点', [2026, 12, 28, 0, 5], '00:05', '00:05'],
+    ['Scenario 昨天的消息', [2026, 12, 27, 14, 5], '昨天 14:05', 'Yesterday 14:05'],
+    ['前天起写月日', [2026, 12, 26, 23, 59], '12月26日 23:59', 'Dec 26 23:59'],
+    ['不是今年的带年份', [2025, 12, 31, 8, 0], '2025年12月31日 08:00', 'Dec 31, 2025 08:00'],
+  ] as const)('%s', (_, when, zh, en) => {
+    setLang('zh', false);
+    expect(at(...(when as unknown as [number, number, number, number, number]))).toBe(zh);
+    setLang('en', false);
+    expect(at(...(when as unknown as [number, number, number, number, number]))).toBe(en);
+  });
+  it('元旦那天看昨晚的消息：写昨天，不写年份', () => {
+    setLang('zh', false);
+    expect(messageTime(new Date(2026, 11, 31, 22, 0).toISOString(), new Date(2027, 0, 1, 9))).toBe('昨天 22:00');
+  });
+});
+
 describe('聊天界面', () => {
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
   const msg = (n: number, extra: Partial<Message> = {}): Message =>
@@ -34,6 +55,7 @@ describe('聊天界面', () => {
   let history: Message[];
   let dailyCards: PluginCardRecord[] | Promise<PluginCardRecord[]>;
   let balance: number;
+  let touchOnly: boolean;
   let push: (event: object) => void;
   let end: () => void;
   const fetchMock = vi.fn();
@@ -47,6 +69,8 @@ describe('聊天界面', () => {
     history = [msg(1)];
     dailyCards = [];
     balance = 10;
+    touchOnly = false;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none) and (pointer: coarse)' && touchOnly }));
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
@@ -67,10 +91,15 @@ describe('聊天界面', () => {
   });
   afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  let comeBack: () => void; // 人离开一会儿又回来
+  let again: () => void; // 又点了一次「聊天」标签
   function Page() {
-    const { open } = useChat();
+    const [taps, setTaps] = useState(0);
+    useEffect(() => { again = () => setTaps((n) => n + 1); }, []);
+    const { open, refresh } = useChat();
     useEffect(() => { void open(user); }, [open]);
-    return <Chat hint="说点什么" />;
+    useEffect(() => { comeBack = () => refresh(user); }, [refresh]);
+    return <Chat home hint="说点什么" taps={taps} />;
   }
   const page = (here = true) => <MemoryRouter><ChatProvider>{here && <Page />}</ChatProvider></MemoryRouter>;
   const show = async () => {
@@ -101,6 +130,35 @@ describe('聊天界面', () => {
     expect(screen.getByText('回复失败了')).toBeTruthy();
     expect(screen.getByText('你好')).toBeTruthy();
     expect(button().disabled).toBe(false);
+  });
+
+  it('Scenario 手机浏览器里分行写：只有触屏时回车换行，点「发送」才发出去', async () => {
+    touchOnly = true;
+    await show();
+    type('第一行');
+    expect(fireEvent.keyDown(input(), { key: 'Enter', keyCode: 13 })).toBe(true); // 没拦下来，浏览器会换行
+    expect(sends()).toHaveLength(0);
+    type('第一行\n第二行');
+    await act(async () => { fireEvent.click(button()); });
+    expect(JSON.parse(sends()[0][1].body).content).toBe('第一行\n第二行');
+  });
+
+  it('用键盘的：回车被拦下来，不会多出一个空行', async () => {
+    await show();
+    type('你好');
+    let kept!: boolean;
+    await act(async () => { kept = fireEvent.keyDown(input(), { key: 'Enter', keyCode: 13 }); });
+    expect(kept).toBe(false);
+    expect(sends()).toHaveLength(1);
+  });
+
+  it('输入框跟着内容长高：垫在下面撑高度的那一份和框里的字一样，发出去以后变回一行', async () => {
+    await show();
+    const sizer = () => input().parentElement!.dataset.text;
+    type('一\n二\n三');
+    expect(sizer()).toBe('一\n二\n三');
+    await act(async () => { fireEvent.click(button()); });
+    expect(sizer()).toBe('');
   });
 
   it('超过 500 字：提示、不发请求、保留草稿', async () => {
@@ -205,6 +263,7 @@ describe('聊天界面', () => {
       return tall(rows(this)) + (tail?.textContent?.length ?? 0);
     });
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => view);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return tall([this]); });
     vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
       const all = rows(this.parentElement!);
       return tall(all.slice(0, all.indexOf(this)));
@@ -223,6 +282,214 @@ describe('聊天界面', () => {
     await scrollTo(box, 30);
     expect(screen.getByText('m1')).toBeTruthy();
     expect(box.scrollTop).toBe(1030);
+  });
+
+  it('Scenario 正在往上翻旧消息：离开再回来，多了新消息也停在原处；停在最新处的跟到最新', async () => {
+    history = Array.from({ length: 10 }, (_, i) => msg(i + 1));
+    const { container } = await show();
+    const box = container.querySelector('.msgs') as HTMLElement;
+    await scrollTo(box, 300);
+    history = [...history, msg(11)];
+    await act(async () => comeBack());
+    expect(screen.getByText('m11')).toBeTruthy();
+    expect(box.scrollTop).toBe(300);
+    await scrollTo(box, 600);
+    history = [...history, msg(12)];
+    await act(async () => comeBack());
+    expect(screen.getByText('m12')).toBeTruthy();
+    expect(box.scrollTop).toBe(1200);
+  });
+
+  describe('翻看聊天记录', () => {
+    const box = () => document.querySelector('.msgs') as HTMLElement; // 离开再回来就是新的一个
+    const status = () => screen.queryByText(t('loading'));
+    // 去插件页、任务详情，再返回主页
+    const leave = async (rerender: (ui: ReactNode) => void) => { await act(async () => rerender(page(false))); };
+    const back = async (rerender: (ui: ReactNode) => void) => { await act(async () => rerender(page())); };
+
+    it('Scenario 从卡片点进插件再返回：停在原来那条，露出来多少也一样；这期间来了新消息也不动', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1, i === 7 ? { pluginCards: [news] } : {}));
+      const { rerender } = await show();
+      await scrollTo(box(), 730);
+      expect(link('打开插件').closest('.msg')).toHaveProperty('offsetTop', 700); // 点的就是最上面露出来的这条
+      await leave(rerender);
+      history = [...history, msg(21)];
+      await back(rerender);
+      expect(screen.getByText('m21')).toBeTruthy();
+      expect(box().scrollTop).toBe(730);
+      // 再离开、再回来还是这里；翻回最新处以后就跟着最新
+      await leave(rerender);
+      await back(rerender);
+      expect(box().scrollTop).toBe(730);
+      await scrollTo(box(), 1600);
+      await leave(rerender);
+      history = [...history, msg(22)];
+      await back(rerender);
+      expect(box().scrollTop).toBe(2200);
+    });
+
+    it('回复途中翻着旧消息，去了别的页面再回来：还停在原来那条', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      type('你好');
+      await act(async () => { fireEvent.click(button()); });
+      await act(async () => push({ type: 'text', content: '好' }));
+      await scrollTo(box(), 330);
+      await leave(rerender);
+      await back(rerender);
+      await act(async () => push({ type: 'text', content: '的，这就安排' }));
+      expect(box().scrollTop).toBe(330);
+    });
+
+    it('翻回刚问的那句、从头读回答，等它回完没再滚动就离开：返回还在那句', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      type('你好');
+      await act(async () => { fireEvent.click(button()); });
+      await act(async () => push({ type: 'text', content: '很长的回答' }));
+      await scrollTo(box(), 2000);
+      const createdAt = new Date().toISOString(); // 存进服务端以后，这句换了编号
+      history = [...history, msg(21, { role: 1, content: '你好', createdAt }), msg(22, { content: '很长的回答', createdAt })];
+      await act(async () => { push({ type: 'done' }); end(); });
+      await leave(rerender);
+      await back(rerender);
+      expect(box().scrollTop).toBe(2000);
+    });
+
+    it('中间去任务详情，在那边的聊天里翻过：那边从最新处开始，主页还停在原来那条', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      await scrollTo(box(), 730);
+      await act(async () => rerender(<MemoryRouter><ChatProvider><Chat hint="说点什么" /></ChatProvider></MemoryRouter>));
+      expect(box().scrollTop).toBe(2000);
+      await scrollTo(box(), 130);
+      await back(rerender);
+      expect(box().scrollTop).toBe(730);
+    });
+
+    it('上面又加载过更早的，回来还是那条，不是那个高度', async () => {
+      history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      await scrollTo(box(), 30); // 加载了更早的 10 条，那条往下挪了 1000
+      expect(box().scrollTop).toBe(1030);
+      await leave(rerender);
+      await back(rerender);
+      expect(box().scrollTop).toBe(1030);
+    });
+
+    it('滚到顶、更早的还没到就离开又返回：提示还在；那一页补进来时，停在原来那条不动', async () => {
+      history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      let release!: () => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = () => r(json(history.slice(0, 10))); }));
+      await scrollTo(box(), 30);
+      await leave(rerender);
+      await back(rerender);
+      expect(status()).toBeTruthy();
+      await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
+      expect(screen.getByText('m1')).toBeTruthy();
+      expect(box().scrollTop).toBe(1030);
+      expect(status()).toBeNull();
+    });
+
+    it('翻着旧消息去了别处，在那边又说了一句：回主页到最新处，看得到刚说的', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      await scrollTo(box(), 330);
+      await act(async () => rerender(<MemoryRouter><ChatProvider><Chat hint="说点什么" /></ChatProvider></MemoryRouter>));
+      type('加一个健身');
+      await act(async () => { fireEvent.click(button()); });
+      const createdAt = new Date().toISOString();
+      history = [...history, msg(21, { role: 1, content: '加一个健身', createdAt }), msg(22, { content: '加好了', createdAt })];
+      await act(async () => { push({ type: 'text', content: '加好了' }); push({ type: 'done' }); end(); });
+      await back(rerender);
+      expect(screen.getByText('加一个健身')).toBeTruthy();
+      expect(box().scrollTop).toBe(box().scrollHeight);
+    });
+
+    it('离开太久，那条已经不在列表里：到最新处', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      const { rerender } = await show();
+      await scrollTo(box(), 300);
+      await leave(rerender);
+      await act(async () => comeBack()); // 在别的页面上回来过，记录已经整段换掉
+      history = Array.from({ length: 60 }, (_, i) => msg(i + 1));
+      await act(async () => comeBack());
+      await back(rerender);
+      expect(screen.queryByText('m4')).toBeNull();
+      expect(box().scrollTop).toBe(2000);
+    });
+
+    it('再点一次「聊天」标签：回到最新处', async () => {
+      history = Array.from({ length: 20 }, (_, i) => msg(i + 1));
+      await show();
+      await scrollTo(box(), 300);
+      await act(async () => again());
+      expect(box().scrollTop).toBe(2000);
+    });
+
+    it('第一次加载、加载更早的消息时有提示，好了就没有；换回来重取时不提示', async () => {
+      history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+      const normal = fetchMock.getMockImplementation()!;
+      const waits: (() => void)[] = [];
+      fetchMock.mockImplementation(async (...a: unknown[]) => { await new Promise<void>((r) => waits.push(r)); return normal(...a); });
+      const go = () => act(async () => { waits.splice(0).forEach((f) => f()); await new Promise((r) => setTimeout(r)); });
+      render(page());
+      await act(async () => {});
+      expect(status()).toBeTruthy();
+      await go();
+      await go();
+      expect(screen.getByText('m30')).toBeTruthy();
+      expect(status()).toBeNull();
+      await scrollTo(box(), 0);
+      expect(status()).toBeTruthy();
+      await go();
+      expect(screen.getByText('m1')).toBeTruthy();
+      expect(status()).toBeNull();
+      await act(async () => comeBack());
+      expect(status()).toBeNull();
+      await go();
+    });
+
+    it('消息撑不满窗口：接着取更早的，直到能滚动或者取完；一直停在最新处', async () => {
+      view = 3500;
+      history = Array.from({ length: 50 }, (_, i) => msg(i + 1));
+      await show();
+      await waitFor(() => expect(screen.getByText('m11')).toBeTruthy());
+      expect(screen.queryByText('m10')).toBeNull();
+      expect(box().scrollTop).toBe(4000);
+      cleanup();
+      view = 9000;
+      await show();
+      await waitFor(() => expect(screen.getByText('m1')).toBeTruthy());
+    });
+
+    it('窗口后来才变高的也一样', async () => {
+      history = Array.from({ length: 50 }, (_, i) => msg(i + 1));
+      const resized: (() => void)[] = [];
+      vi.stubGlobal('ResizeObserver', class { constructor(run: () => void) { resized.push(run); } observe() {} disconnect() {} });
+      await show();
+      view = 3500;
+      await act(async () => resized.forEach((run) => run()));
+      await waitFor(() => expect(screen.getByText('m11')).toBeTruthy());
+      expect(box().scrollTop).toBe(4000);
+    });
+
+    it('撑不满又取不到更早的：说明原因，不会不停地试', async () => {
+      view = 3500;
+      history = Array.from({ length: 50 }, (_, i) => msg(i + 1));
+      const normal = fetchMock.getMockImplementation()!;
+      let tries = 0;
+      fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+        if (!url.includes('before_id')) return normal(url, init);
+        tries++;
+        return new Response('{}', { status: 500 });
+      });
+      await show();
+      await screen.findByText(t('errorGeneric'));
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(tries).toBe(1);
+    });
   });
 
   it('加载更早失败后，再滚到顶还能重试', async () => {
@@ -335,6 +602,30 @@ describe('聊天界面', () => {
       rerender(page());
       await screen.findByText('晚到的回答');
       expect([at('你好'), at('晚到的回答'), at('每日卡片')]).toEqual([-100, 0, 100]);
+    });
+    it('翻到最后一张卡片底下点「打开插件」，再返回：还在最底下，不跳回第一张的开头', async () => {
+      await start([news, news]);
+      await arrive();
+      await scrollTo(box(), box().scrollHeight - 500);
+      const place = box().scrollTop;
+      expect(at('m10')).toBeLessThan(-500); // 第一张的开头早就翻过去了
+      await act(async () => rerender(page(false)));
+      await act(async () => rerender(page()));
+      expect(box().scrollTop).toBe(place);
+    });
+    it('滚到过顶上、又翻到卡片最底下，这时更早的一页才到：还在最底下，不拉回卡片的开头', async () => {
+      history = Array.from({ length: 30 }, (_, i) => msg(i + 1));
+      dailyCards = [news];
+      await show();
+      await screen.findByText('每日卡片');
+      let release!: () => void;
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => { release = () => r(json(history.slice(0, 10))); }));
+      await scrollTo(box(), 0);
+      await scrollTo(box(), box().scrollHeight - 500);
+      const place = at('每日卡片');
+      await act(async () => { release(); await new Promise((r) => setTimeout(r)); });
+      expect(screen.getByText('m1')).toBeTruthy();
+      expect(at('每日卡片')).toBe(place);
     });
     it('用户往上翻着看旧消息：不动', async () => {
       await start();

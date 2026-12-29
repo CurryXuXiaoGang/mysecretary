@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
 import { Context, Message, Task, User } from '../types';
+import { useMounted } from '../useMounted';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
 import { readSse } from './sse';
@@ -20,18 +21,25 @@ const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Mess
 function useChatState(onReset: () => void) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false); // 正在第一次取记录，或者取更早的
   const [streaming, setStreaming] = useState(false);
   const [partial, setPartial] = useState('');
   const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // 上一句为什么没得到回答
+  const [loadError, setLoadError] = useState(''); // 记录为什么没取到，取到就清掉
   const [noCredits, setNoCredits] = useState(false);
-  const [replies, setReplies] = useState(0);
+  const [replies, setReplies] = useState(0); // 回复结束、人回来都加一：任务可能变了
   const draft = useState(''); // 主页输入框：去别的页面再回来还在
   const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
   const loaded = useRef(false);
+  const asked = useRef(0); // 第几次取最新记录
+  const got = useRef(0); // 用上的是第几次的
+  const mounted = useMounted();
   const busy = useRef(false);
+  const behind = useRef(false); // 回复途中人回来过：回复结束后记录也要重取
   const sent = useRef(0);
-  const loading = useRef(false);
+  const older = useRef(false); // 正在取更早的
+  const placeRef = useRef<{ id: string; offset: number } | null>(null); // 主页正翻到哪条、露出来多少；停在最新处是空的
   const opening = useRef<Promise<void> | null>(null);
   const greetedSlot = useRef('');
   const asTest = useRef(testMode.on()); // 这份聊天是哪个账户的（换账户会整个重建）
@@ -48,20 +56,29 @@ function useChatState(onReset: () => void) {
   const append = useCallback((m: Message) => update([...list.current, m]), [update]);
 
   const loadLatest = useCallback(async () => {
-    const page = await api<Message[]>('/chat/messages?limit=20');
+    const turn = ++asked.current;
+    const late = () => got.current > turn; // 后发的已经取到了：先发的晚到，没取到、取到旧的都不算
+    const page = await api<Message[]>('/chat/messages?limit=20').catch((e) => { if (late()) return []; throw e; });
+    if (late()) return;
+    got.current = turn;
     const initial = !loaded.current;
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
     update(merged.messages);
+    setLoadError('');
     if (merged.reset) setHasMore(page.length >= 20);
   }, [update]);
+  // 后来有了回答，没得到回答的原因就过时了
+  const forgive = useCallback(() => {
+    if (list.current.findLast((m) => !m.isDailyCard && !m.isProactiveGreeting)?.role === 2) setError('');
+  }, []);
   const loadQuota = useCallback(
     () => api<{ balance: number }>('/billing/quota').then((q) => setNoCredits(q.balance <= 0), () => {}), []);
 
   const greet = useCallback(async (user: User, before: number) => {
     // 用户已经开口了就不再问候
     // 账户已经换掉时也停下：这份问候不会显示，不能占掉它当天的记录
-    const talking = () => busy.current || sent.current !== before;
+    const talking = () => !mounted.current || busy.current || sent.current !== before;
     if (talking()) return;
     const now = new Date();
     // 同一两小时内来回切换页面，不接着问候进展
@@ -78,7 +95,7 @@ function useChatState(onReset: () => void) {
     }
     greetedSlot.current = slot;
     append(local(2, text, { isProactiveGreeting: true }));
-  }, [append]);
+  }, [append, mounted]);
 
   const fetchDailyCards = useCallback(async (userId: string) => {
     const before = resets.current;
@@ -106,15 +123,20 @@ function useChatState(onReset: () => void) {
     placeDaily.current();
   }, []);
 
-  const enter = useCallback(async (user: User) => {
+  // user 只有主页给：别的页面不问候，也不出每日卡片
+  const enter = useCallback(async (user?: User) => {
     const before = sent.current;
     void loadQuota();
     if (!busy.current) setError('');
     try {
+      if (!loaded.current) setLoading(true);
       await loadLatest();
     } catch (e) {
-      return setError((e as Error).message);
+      return setLoadError((e as Error).message);
+    } finally {
+      if (!older.current) setLoading(false); // 更早的还在路上，提示留着
     }
+    if (!user) return;
     await greet(user, before);
     void fetchDailyCards(user.id); // 不等它：AI 新闻当天第一次生成可能要几十秒
   }, [loadLatest, loadQuota, greet, fetchDailyCards]);
@@ -123,24 +145,48 @@ function useChatState(onReset: () => void) {
     opening.current ??= enter(user).finally(() => { opening.current = null; });
     return opening.current;
   }, [enter]);
+  const loadHistory = useCallback(() => opening.current ?? enter(), [enter]); // 主页正在取的，跟着用
+
+  // 人回来了：记录、点数，和跟着 replies 走的任务都重取一次；没取到就还用旧的，不提示。
+  // 主页给了 user，再看一遍该不该问候、出每日卡片。正在回复时不取，回复结束再说
+  const refresh = useCallback((user?: User) => {
+    if (busy.current) {
+      behind.current = true;
+      return;
+    }
+    setReplies((n) => n + 1);
+    void loadQuota();
+    const before = sent.current;
+    const latest = loadLatest().then(() => { forgive(); return true; }, () => false);
+    if (!user) return;
+    // 主页还没打开完的，它自己会问候
+    opening.current ??= latest.then(async (ok) => {
+      if (!ok) return;
+      await greet(user, before);
+      void fetchDailyCards(user.id);
+    }).finally(() => { opening.current = null; });
+  }, [loadLatest, loadQuota, forgive, greet, fetchDailyCards]);
 
   // 返回是否真的补进了更早的消息
   const loadOlder = useCallback(async () => {
     const first = list.current.find((m) => !isLocal(m));
-    if (!hasMore || !first || loading.current) return false;
-    loading.current = true;
+    if (!hasMore || !first || older.current) return false;
+    older.current = true;
+    setLoading(true);
     try {
       const page = await api<Message[]>(`/chat/messages?limit=20&before_id=${first.id}`);
       // 等待期间列表因缺口整段换过：这一页接不上了
       if (list.current.find((m) => !isLocal(m))?.id !== first.id) return false;
       update([...page, ...list.current]);
       setHasMore(page.length >= 20);
+      setLoadError('');
       return page.length > 0;
     } catch (e) {
-      setError((e as Error).message);
+      setLoadError((e as Error).message);
       return false;
     } finally {
-      loading.current = false;
+      older.current = false;
+      setLoading(false);
     }
   }, [hasMore, update]);
 
@@ -149,9 +195,11 @@ function useChatState(onReset: () => void) {
     busy.current = true;
     const turn = ++sent.current;
     append(local(1, content));
+    placeRef.current = null; // 在日历、任务详情里又说了一句：回到聊天看刚说的，不停在以前翻到的那条
     setStreaming(true);
     setPartial('');
     setError('');
+    setLoadError('');
     let text = '';
     let finished = false;
     let failed = false;
@@ -186,19 +234,24 @@ function useChatState(onReset: () => void) {
       draft[1]('');
       onReset();
     }
+    if (!mounted.current) return; // 账户换掉了：别再替原来的聊天去取新账户的
     busy.current = false;
     setStreaming(false);
     setPartial('');
     setStatus('');
     setReplies((n) => n + 1);
     void loadQuota();
-    if (finished || reset) await loadLatest().catch((e: Error) => setError(e.message));
+    if (finished || reset || behind.current) {
+      const back = behind.current && !reset;
+      behind.current = false;
+      await loadLatest().then(() => { if (back) forgive(); }, (e: Error) => setLoadError(e.message));
+    }
     if (turn !== sent.current) return; // 重读时又问了一句，等那一句
     ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
     placeDaily.current();
-  }, [loadLatest, loadQuota, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadLatest, loadQuota, forgive, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, streaming, partial, status, error, noCredits, replies, draft, open, loadOlder, send, setVisible };
+  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

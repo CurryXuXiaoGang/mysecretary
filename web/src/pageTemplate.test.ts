@@ -8,7 +8,7 @@ describe('pageTemplate', () => {
     expect(pageTemplate('/plugin/abc-def/')).toBe('/plugin/:id');
   });
   it('固定页面原样', () => {
-    for (const p of ['/', '/settings', '/feedback', '/about', '/onboarding', '/plugins']) expect(pageTemplate(p)).toBe(p);
+    for (const p of ['/', '/settings', '/review', '/feedback', '/about', '/onboarding', '/plugins']) expect(pageTemplate(p)).toBe(p);
     expect(pageTemplate('/settings/')).toBe('/settings');
   });
   it('不认识的一律 /', () => {

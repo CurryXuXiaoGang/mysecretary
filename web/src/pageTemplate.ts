@@ -1,5 +1,5 @@
 // 把地址换成 App.tsx 里声明的路由模板，编号不出本机
-const FIXED = ['/', '/settings', '/feedback', '/about', '/onboarding', '/plugins'];
+const FIXED = ['/', '/settings', '/review', '/feedback', '/about', '/onboarding', '/plugins'];
 
 export function pageTemplate(pathname: string): string {
   const path = pathname.replace(/(.)\/+$/, '$1');

@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom';
 import { api, deleteAccount, LOGIN_URL } from '../api';
 import { AI_AVATARS, Avatar, AvatarKind, USER_AVATARS } from '../avatar';
 import { useLoad } from '../calendar/useLoad';
+import { useChat } from '../chat/store';
+import { useChanged, useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Dialog } from '../Dialog';
 import { getLang, Key, Lang, setLang, t } from '../i18n';
+import { PluginSummary } from '../plugins/types';
 import { TimeRow } from '../TimeRow';
 import { Settings as Patch, User } from '../types';
 import { useMounted } from '../useMounted';
@@ -15,7 +18,7 @@ const times = [
   ['sleepEndTime', 'sleepEnd'], ['workStartTime', 'workStart'], ['workEndTime', 'workEnd'],
 ] as const;
 
-type Open = 'nickname' | 'assistantName' | AvatarKind | 'habit' | 'logout' | 'delete' | 'reset' | null;
+type Open = 'nickname' | 'assistantName' | AvatarKind | 'habit' | 'logout' | 'delete' | 'expired' | 'reset' | null;
 type Props = {
   user: User;
   save: (patch: Patch) => Promise<void>;
@@ -34,7 +37,10 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
   const [notice, setNotice] = useState(initialNotice);
   const busy = useRef(new Set<string>()); // 正在进行的账户操作，挡住重复点击
   useEffect(() => { onNoticeShown?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const quota = useLoad<{ balance: number }>('/billing/quota');
+  const quota = useLoad<{ balance: number; estimatedReplies: number }>('/billing/quota');
+  const plugins = useLoad<PluginSummary[]>('/plugins');
+  useComeback(() => Promise.all([quota.reload(), plugins.reload()]));
+  useChanged(useChat().replies, quota.reload); // 主页那句回完了，点数才扣
   const close = () => setOpen(null);
   const show = (what: Open) => { setError(''); setNotice(''); setOpen(what); };
   const apply = (patch: Patch) => {
@@ -58,9 +64,9 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
   const remove = () => {
     close();
     void once('delete', 'deleteFailed', async () => {
-      // 账号在登录服务里删；返回 false 是登录已失效，账号还在，去登录页重新登录
-      await deleteAccount();
-      onDeleted();
+      // 账号在登录服务里删；返回 false 是登录已失效，账号还在。先说清楚再去登录页，不然看着像已经注销了
+      if (await deleteAccount()) onDeleted();
+      else setOpen('expired');
     });
   };
   const row = (label: string, what: Open, value?: ReactNode, danger?: boolean) => (
@@ -87,9 +93,15 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
       {notice && <p className="weak" role="status">{notice}</p>}
       <div className="card group">
         <div className="kv">
-          <span>{quota.data ? t('balance', { balance: quota.data.balance }) : quota.error ?? t('loading')}</span>
+          <span>
+            {quota.data ? t('balance', { balance: quota.data.balance }) : quota.error ?? t('loading')}
+            {quota.data && <span className="weak hint">{t('settingsEstimatedReplies', { count: quota.data.estimatedReplies })}</span>}
+          </span>
           <span className="weak">{t('topUpInApp')}</span>
         </div>
+      </div>
+      <div className="card group">
+        <Link className="kv" to="/review"><span>{t('reviewTitle')}<span className="weak hint">{t('settingsReviewHint')}</span></span>{chevron}</Link>
       </div>
       <div className="card group">
         {row(t('assistantAvatar'), 'assistant', <Avatar kind="assistant" id={user.assistantAvatar} size={32} />)}
@@ -121,7 +133,10 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
         )}
       </div>
       <div className="card group">
-        <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>{t('pluginsTitle')}</span>{chevron}</Link>
+        <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>
+          {t('pluginsTitle')}
+          {plugins.data && <span className="weak hint">{t('pluginsInstalledCount', { count: plugins.data.filter((p) => p.installed).length })}</span>}
+        </span>{chevron}</Link>
       </div>
       <div className="card group">
         <Link className="kv" to="/feedback"><span>{t('feedback')}</span>{chevron}</Link>
@@ -159,6 +174,9 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
       {open === 'delete' && (
         <Confirm title={t('deleteAccount')} body={t('deleteWarning')} action={t('deleteConfirm')} danger onClose={close}
           onConfirm={remove} />
+      )}
+      {open === 'expired' && (
+        <Confirm title={t('deleteAccount')} body={t('deleteExpired')} action={t('goToLogin')} onClose={close} onConfirm={onDeleted} />
       )}
       {open === 'reset' && (
         <Confirm title={t('resetTestData')} body={t('resetTestConfirm')} action={t('resetTestAction')} danger onClose={close}

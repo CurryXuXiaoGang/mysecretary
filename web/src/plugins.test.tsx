@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { MemoryRouter, NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { testMode } from './api';
-import { cookie, gone as redirected, resetSession, signIn as login, subOf } from './testSession';
+import { cookie, gone as redirected, resetSession, signIn as login, subOf, switchTabs } from './testSession';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
 import { PluginDetail } from './plugins/types';
@@ -34,6 +34,7 @@ const news = (extra = {}) => plugin('ai-news', '每日AI新闻', '每天挑几�
 const notes = (extra = {}) => plugin('feishu-notes', '飞书笔记', '说一句就记下', { needsAccount: true, serviceName: '飞书', connection: 'none', ...extra });
 const plan = (extra = {}) => plugin('speaking-12w', '表达力 12 周', '说得清楚、有条理', { kind: 'plan', ...extra });
 const water = (extra = {}) => plugin('u-7', '喝水', '说一句，就记下杯数', { kind: 'recipe', mine: true, ...extra });
+const weight = (extra = {}) => water({ reminder: { schedule: '每天 21:00' }, ...extra });
 const broken = (extra = {}) => plugin('u-8', '背单词', '', { kind: 'recipe', mine: true, needsFix: true, installed: true, ...extra });
 
 let shelf: Record<string, PluginDetail[]>; // 每个账户能用的插件
@@ -104,7 +105,7 @@ const alert = () => screen.getByRole('alert').textContent;
 const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
 const settle = async (slow: ReturnType<typeof defer>, res: Response) => { await act(async () => slow.resolve(res)); await flush(); };
 const offline = () => Promise.reject(new TypeError('offline'));
-const visible = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await flush(); };
+const visible = async () => { await act(async () => { switchTabs(); }); await flush(); };
 const signIn = (id = 'u1') => { if (id === 't1') testMode.enter(); else login(id); };
 // 别的标签页切到了测试账户、本页还没收到通知
 const swapped = () => testMode.enter();
@@ -144,7 +145,7 @@ describe('插件入口', () => {
   it('从设置页进列表，返回回到设置页', async () => {
     await open('/');
     await click(link('阿明'));
-    await click(link('插件'));
+    await click(link(/^插件/));
     expect(path()).toBe('/plugins');
     await click(button('返回'));
     expect(path()).toBe('/settings');
@@ -361,7 +362,7 @@ describe('插件详情', () => {
   it('从列表进详情再返回列表，下一次返回回到进来的入口，不在两页之间打转', async () => {
     await open('/');
     await click(link('阿明'));
-    await click(link('插件'));
+    await click(link(/^插件/));
     await click(link('管理 每日AI新闻'));
     expect(path()).toBe('/plugins/ai-news');
     await click(button('返回'));
@@ -638,6 +639,20 @@ describe('连接第三方账号', () => {
 describe('自建插件的详情', () => {
   const removeUrl = '/api/plugins/mine/u-7';
   beforeEach(() => { shelf.u1 = [news({ installed: true }), water({ installed: true })]; });
+  it.each([['卸载', '卸载后，这个插件为你保存的数据会被删除'], ['删除', '删除后，这个插件和它记下的内容都会删除']])(
+    'Scenario 在网页上%s带提醒的插件：说清楚手机什么时候才不再响；没有提醒的不提', async (name, text) => {
+      shelf.u1 = [weight({ installed: true })];
+      await open('/plugins/u-7');
+      await click(button(name));
+      expect(dialog().textContent).toContain(text);
+      expect(dialog().textContent).toContain('手机下次打开 App 以后才不再响');
+      cleanup();
+      shelf.u1 = [water({ installed: true })];
+      await open('/plugins/u-7');
+      await click(button(name));
+      expect(dialog().textContent).toContain(text);
+      expect(dialog().textContent).not.toContain('响');
+    });
 
   it('带「我建的」，能打开、卸载、删除，说明要修改用手机；官方插件没有删除', async () => {
     await open('/plugins/u-7');

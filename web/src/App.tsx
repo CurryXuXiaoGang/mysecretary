@@ -2,7 +2,8 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { usage } from './analytics/usage';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
-import { t, useLang } from './i18n';
+import { Comebacks, watchComeback } from './comeback';
+import { getLang, hasExplicitLang, setLang, t, useLang } from './i18n';
 import { pageTemplate } from './pageTemplate';
 import { afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
@@ -16,6 +17,7 @@ import { About } from './pages/About';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
+import { Review } from './pages/Review';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -32,6 +34,7 @@ export function App() {
   // 清空测试数据后整页重建；flash 是该显示「已清空」的那个地址
   const [data, setData] = useState<{ v: number; flash?: string }>({ v: 0 });
   const [sent, setSent] = useState(false); // 反馈刚提交成功，回到设置页提示一次
+  const [comebacks, setComebacks] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -96,21 +99,35 @@ export function App() {
     navigate('/');
     reload();
   }, [navigate, reload]);
+  // 返回 true 表示取到了，而且还是同一个账号
   const refreshUser = useCallback(async () => {
     const id = userId.current;
-    if (id === null) return;
+    if (id === null) return false;
     const asked = ++version.current;
-    const next = await api<User>('/users/me').catch(() => null); // 取不到就继续用现在的
-    if (!next || !current(id)) return;
-    // 在登录页换了账号：整页按新账号重读（和这期间有没有保存无关）
-    if (next.id !== id) goHome();
-    else if (asked === version.current) setUser(next);
+    for (;;) {
+      const next = await api<User>('/users/me').catch(() => null); // 取不到就继续用现在的
+      if (!next || !current(id)) return false;
+      if (next.id !== id) { // 在登录页换了账号：整页按新账号重读（和这期间有没有保存无关）
+        goHome();
+        return false;
+      }
+      if (hasExplicitLang() || next.language === getLang()) {
+        if (asked === version.current) setUser(next);
+        return true;
+      }
+      setLang(next.language, false); // 在手机上换了语言。默认的秘书名字随语言变，再取一次
+    }
   }, [current, goHome]);
-  useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible') void refreshUser(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+  // 先确认还是同一个账号，页面上的各块再重取
+  const comeBack = useCallback(async () => {
+    const same = await refreshUser();
+    if (same) setComebacks((n) => n + 1);
+    return same;
   }, [refreshUser]);
+  // 只装一次：换了页面，也记得刚才没取到、标签页切走了
+  const onBack = useRef(comeBack);
+  useEffect(() => { onBack.current = comeBack; });
+  useEffect(() => watchComeback(() => onBack.current()), []);
   // 测试数据清空了：账户没变，资料和界面重新加载
   const reloadData = useCallback(async (flash?: string) => {
     await refreshUser();
@@ -142,7 +159,7 @@ export function App() {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted || userId.current === null) return;
       if (testMode.on() !== testing.current) sync();
-      else void refreshUser();
+      else void comeBack();
     };
     window.addEventListener('storage', onStorage);
     window.addEventListener('pageshow', onShow);
@@ -150,7 +167,7 @@ export function App() {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('pageshow', onShow);
     };
-  }, [navigate, reload, reloadData, refreshUser]);
+  }, [navigate, reload, reloadData, comeBack]);
 
   // 使用统计跟着登录的账号和当前页面走。资料重读中（换了账号）算没有账号：旧账号没发的留着，不发
   useEffect(() => {
@@ -197,7 +214,7 @@ export function App() {
   const frame = (page: ReactNode) => (
     <div className={user?.isTestAccount ? 'testmode' : undefined}>
       {user?.isTestAccount && <TestBanner onBack={switchBack} />}
-      {page}
+      <Comebacks value={comebacks}>{page}</Comebacks>
     </div>
   );
 
@@ -218,6 +235,7 @@ export function App() {
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/review" element={<Review />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/:id" element={<PluginDetail />} />
         <Route path="/plugin/:id" element={<PluginPage />} />

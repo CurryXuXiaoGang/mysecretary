@@ -63,6 +63,18 @@ const zh = {
   viewOriginal: '查看原文', search: '搜索', pluginDailyCardLabel: '每日卡片', pluginOpenPlugin: '打开插件',
   connectDenied: '你在{service}里取消了授权', connectUnavailable: '{service}暂时连不上，请稍后再试',
   connectSetupFailed: '在{service}里准备笔记表失败，请稍后重试', connectExpired: '链接已失效，请重新连接',
+  // 下面的键和手机 frontend/lib/l10n/ 里的同名，文字也一样
+  chatTimeYesterday: '昨天 {time}', inlineChatExpand: '展开对话', inlineChatCollapse: '收起对话', settingsReviewHint: '按月看完成情况和延期', settingsEstimatedReplies: '≈ {count} 条 AI 回复', pluginsInstalledCount: '{count} 个插件',
+  reviewTitle: '复盘', reviewSoFar: '到今天为止', reviewTotal: '安排 {planned} 件，打勾 {done} 件',
+  reviewHintNow: '今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。',
+  reviewHintPast: '做了但忘了打勾的，去日历补上，这里会跟着变。', reviewPeriodsTitle: '什么时候最容易做完',
+  reviewMorning: '早上', reviewMorningHours: '12 点前', reviewAfternoon: '下午', reviewAfternoonHours: '12 到 18 点',
+  reviewEvening: '晚上', reviewEveningHours: '18 点后', reviewUntimed: '没定时间', reviewCount: '{done} / {planned} 件',
+  reviewPostponedTitle: '延期最多的', reviewPostponedLine: '原定 {date} · 延期 {count} 次',
+  reviewPostponedLineDone: '原定 {date} · 延期 {count} 次 · 已打勾', reviewEmpty: '这个月没有可以复盘的任务',
+  reviewEmptyHint: '过了原定日子的任务，或者打了勾的任务，才会算进来',
+  // 只有网页才有的说明
+  pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
 };
 export type Key = keyof typeof zh;
 export type Lang = 'zh' | 'en';
@@ -143,24 +155,45 @@ const en: Record<Key, string> = {
   connectUnavailable: '{service} is temporarily unavailable. Please try again later',
   connectSetupFailed: "Couldn't set things up in {service}. Please try again later",
   connectExpired: 'The link has expired. Please connect again',
+  chatTimeYesterday: 'Yesterday {time}', inlineChatExpand: 'Expand chat', inlineChatCollapse: 'Collapse chat', settingsReviewHint: 'What you finished and postponed each month',
+  settingsEstimatedReplies: '≈ {count, plural, one{{count} AI reply} other{{count} AI replies}}',
+  pluginsInstalledCount: '{count, plural, one{{count} plugin} other{{count} plugins}}',
+  reviewTitle: 'Review', reviewSoFar: 'So far this month', reviewTotal: '{planned} planned, {done} checked off',
+  reviewHintNow: "Tasks you haven't checked off today don't count yet. If you did something but forgot to check it off, do it in the calendar and these numbers will update.",
+  reviewHintPast: 'If you did something but forgot to check it off, do it in the calendar and these numbers will update.',
+  reviewPeriodsTitle: 'When you get things done', reviewMorning: 'Morning', reviewMorningHours: 'before 12:00',
+  reviewAfternoon: 'Afternoon', reviewAfternoonHours: '12:00 to 18:00', reviewEvening: 'Evening', reviewEveningHours: 'after 18:00',
+  reviewUntimed: 'No set time', reviewCount: '{done} / {planned}', reviewPostponedTitle: 'Postponed the most',
+  reviewPostponedLine: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}}',
+  reviewPostponedLineDone: 'Set for {date} · postponed {count, plural, one{{count} time} other{{count} times}} · checked off',
+  reviewEmpty: 'Nothing to review this month', reviewEmptyHint: 'Tasks count once their day has passed or once you check them off',
+  pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
+  deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
 };
 
 const dict = { zh, en };
 const listeners = new Set<() => void>();
 const stored = () => localStorage.getItem('lang') as Lang | null;
 let current: Lang = stored() ?? (navigator.language.startsWith('zh') ? 'zh' : 'en');
-document.documentElement.lang = current;
+const show = () => {
+  document.documentElement.lang = current;
+  document.title = dict[current].appName; // 标签页的标题
+};
+show();
 
 export const getLang = () => current;
 export const hasExplicitLang = () => stored() !== null;
 export function setLang(lang: Lang, explicit: boolean) {
   current = lang;
   if (explicit) localStorage.setItem('lang', lang);
-  document.documentElement.lang = lang;
+  show();
   listeners.forEach((f) => f());
 }
 export const useLang = () =>
   useSyncExternalStore((f) => { listeners.add(f); return () => listeners.delete(f); }, getLang);
+// 英文单复数，和手机文案的写法一样：{count, plural, one{{count} time} other{{count} times}}
+const PLURAL = /\{(\w+), plural, (?:one|=1)\{((?:[^{}]|\{\w+\})*)\} other\{((?:[^{}]|\{\w+\})*)\}\}/g;
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return dict[current][key].replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
+  return dict[current][key].replace(PLURAL, (_, name, one, other) => (vars[name] === 1 ? one : other))
+    .replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
 }
