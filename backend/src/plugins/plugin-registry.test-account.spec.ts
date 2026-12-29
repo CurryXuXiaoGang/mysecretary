@@ -51,6 +51,13 @@ describe('PluginRegistry：测试账户能看到主人名单里任一人能看�
     expect(idsFor(registry, '999', true, 'zh')).toEqual([]);
   });
 
+  it('测试账户按名单换成主人编号时，它自己"用过"的记录保留', () => {
+    const used = new FakePluginProvider({ id: 'plan-zh', isAvailableToFn: (a: PluginAudience) => a.usedPluginIds?.has('plan-zh') === true });
+    const registry = new PluginRegistry([used], ownersOf('10'));
+    const mine = { ...audience('999', 'en'), usedPluginIds: new Set(['plan-zh']) };
+    expect(registry.availableTo(mine, true).map((p) => p.manifest.id)).toEqual(['plan-zh']);
+  });
+
   it('getAvailable：对测试账户可见时返回，不可见时抛 PluginNotFoundError', () => {
     const feishu = new FakePluginProvider({ id: 'feishu-like', isAvailableToFn: listed('10') });
     const registry = new PluginRegistry([feishu], ownersOf('10'));

@@ -99,7 +99,12 @@ export interface PluginProvider {
   onUninstall(userId: string, manager: EntityManager): Promise<void>;
 }
 
-export interface PluginAudience { userId: string; language: Language }
+export interface PluginAudience {
+  userId: string;
+  language: Language;
+  /** 这个账户用过的插件编号（现在装着，或任务记着）；由 PluginDirectory 填 */
+  usedPluginIds?: ReadonlySet<string>;
+}
 
 export function audienceOf(user: { id: string; language: Language }): PluginAudience {
   return { userId: user.id, language: user.language };
