@@ -30,7 +30,7 @@
 ## ADDED Requirements
 
 ### Requirement: 语言跟着账号更新
-每次解析会话（HTTP 请求和语音握手）时，账号正常、访问令牌的 `language_rev` 大于资料里记的次数、并且 `language` 是 `zh` 或 `en`，系统 SHALL 把资料的语言和次数更新为令牌里的值，本次请求里按用户记录取语言的地方 SHALL 看到新值。其他情况（次数不更大、没有 `language_rev` 或不是非负整数、语言缺失或不合格）SHALL NOT 改动。同时到达的多个请求 SHALL NOT 让次数变小。系统 SHALL NOT 在会话解析里向登录服务写语言（语言没有昵称那样的首次对齐）。这条只写令牌本人的资料，已注销的资料 SHALL NOT 被写入；跟随账号得来的变化 SHALL NOT 记作用户改设置的使用事件。
+每次解析会话（HTTP 请求和语音握手）时，账号正常、访问令牌的 `language_rev` 大于资料里记的次数、并且 `language` 是 `zh` 或 `en`，系统 SHALL 把资料的语言和次数更新为令牌里的值，本次请求里按用户记录取语言的地方 SHALL 看到新值。其他情况（次数不更大、次数为 0（不管带没带 `language`）、没有 `language_rev` 或不是非负整数、语言缺失或不合格）SHALL NOT 改动。同时到达的多个请求 SHALL NOT 让次数变小。系统 SHALL NOT 在会话解析里向登录服务写语言（语言没有昵称那样的首次对齐）。这条只写令牌本人的资料，已注销的资料 SHALL NOT 被写入；跟随账号得来的变化 SHALL NOT 记作用户改设置的使用事件。
 
 #### Scenario: 在主页改了语言
 - **WHEN** 资料次数为 0、语言 `zh`，用户带 `language` 为 `en`、`language_rev` 为 1 的令牌请求

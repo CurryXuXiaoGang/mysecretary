@@ -42,7 +42,7 @@
 
 `language` 或 `accountLanguage` 传入 `zh` 和 `en` 之外的值时 SHALL 返回 HTTP 400，且不修改任何字段；`nickname` 和 `accountLanguage` 出现在同一个请求里同样 SHALL 返回 HTTP 400。
 
-`language` 只写秘书自己的资料，SHALL NOT 请求登录服务；账号选过语言时（`languageRev` 大于 0）SHALL 忽略它（仍返回 200）。`accountLanguage` SHALL 先用令牌本人的访问令牌请求登录服务 `POST /api/auth/language/sync`，成功后按返回的语言和次数更新本人资料（只在次数更大时写）；登录服务超时或出错时 SHALL 返回 HTTP 503，语言和同一请求的其他字段 SHALL 保持不变；登录服务返回 400 时 SHALL 原样返回 400。令牌不带 `language_rev`（登录服务是旧版）时，`accountLanguage` SHALL 只写秘书的资料。`nickname` 或 `assistantName` 不符合「昵称和秘书名字的规则」时 SHALL 返回 HTTP 400，且不修改任何字段（包括同一个请求里的其他字段）；`nickname` 传 `null` 同样 SHALL 返回 HTTP 400，昵称只能改成新的合格值，不能被清空。更新成功后 SHALL 返回 `{ success: true, user: <更新后的用户资料> }`，其中 `user` 的字段与 `GET /users/me` 的响应一致。
+`language` 只写秘书自己的资料，SHALL NOT 请求登录服务；账号选过语言时（`languageRev` 大于 0）SHALL 忽略它（仍返回 200）。`accountLanguage` SHALL 先用令牌本人的访问令牌请求登录服务 `POST /api/auth/language/sync`，成功后按返回的语言和次数更新本人资料（只在次数更大时写）；登录服务超时或出错时 SHALL 返回 HTTP 503，语言和同一请求的其他字段 SHALL 保持不变；登录服务返回 400 时 SHALL 原样返回 400。令牌不带 `language_rev`（登录服务是旧版或退回了旧版）时，`accountLanguage` SHALL 只写秘书的资料、不改次数，返回的资料里 `languageRev` SHALL 为 0（`GET /users/me` 同样），客户端据此只用本地语言。登录服务返回 400 之外的任何失败（含 401、403、404）都按"出错"处理。`nickname` 或 `assistantName` 不符合「昵称和秘书名字的规则」时 SHALL 返回 HTTP 400，且不修改任何字段（包括同一个请求里的其他字段）；`nickname` 传 `null` 同样 SHALL 返回 HTTP 400，昵称只能改成新的合格值，不能被清空。更新成功后 SHALL 返回 `{ success: true, user: <更新后的用户资料> }`，其中 `user` 的字段与 `GET /users/me` 的响应一致。
 
 #### Scenario: 更新语音播报开关
 
@@ -96,6 +96,10 @@
 #### Scenario: 旧版 App 盖不掉账号
 - **WHEN** 账号选过 English 的用户，旧版 App 传入 `{ language: "zh" }`
 - **THEN** 系统 SHALL 返回 200，语言 SHALL 仍是 `en`，SHALL NOT 请求登录服务
+
+#### Scenario: 登录服务退回旧版
+- **WHEN** 资料次数为 2 的用户带不含 `language_rev` 的令牌传入 `{ accountLanguage: "zh" }`
+- **THEN** 秘书 SHALL 只改自己的语言，次数仍是 2，返回的 `languageRev` SHALL 为 0，SHALL NOT 请求登录服务
 
 #### Scenario: 登录服务不可用
 - **WHEN** 传入 `{ accountLanguage: "en", workStartTime: "10:00" }` 时登录服务超时

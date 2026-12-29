@@ -1,9 +1,11 @@
-## 0. 开工条件（全部满足才开始写代码）
+## 0. 开工与合并条件
+
+2026-12-29 主人决定先写代码、开 PR；0.2 到 0.4 是合并前的条件。
 
 - [x] 0.1 主人同意本规划，并定下退出登录后的语言。验证：design.md 里写上结论。（2026-12-29：同意，退出后保留最后一次的语言）
 - [ ] 0.2 开着的 PR #143、#144、#150 全部合并，本分支已并上最新 main。验证：`gh pr view` 三个都是 MERGED。
-- [ ] 0.3 登录服务和约定已上线。验证：curryxu 仓库 `docs/contracts/login.md` 有 `language/sync` 和 `language_rev`，且和 proposal.md 的要点一致（不一致先改本规划）；curryxu 侧确认已发布。
-- [ ] 0.4 `keep-goal-plans-across-language` 已上线。验证：部署记录。
+- [ ] 0.3 登录服务和约定已上线。验证：curryxu 仓库 `docs/contracts/login.md` 有 `language/sync` 和 `language_rev`，且和 proposal.md 的要点一致（不一致先改本规划）；curryxu 侧确认已发布。（约定第 7 版已核对过一致，发布待确认）
+- [x] 0.4 `keep-goal-plans-across-language` 已合并（#154）。验证：部署记录。
 
 上线顺序：登录服务 → 秘书后端和网页 → App 新版。
 
