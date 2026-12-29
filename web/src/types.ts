@@ -20,4 +20,6 @@ export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean; pluginCards?: PluginCardRecord[] | null;
   isDailyCard?: boolean; // 每日卡片：只在本页的列表里，不进聊天记录
 };
-export type Context = { type: 'calendar'; date: string } | { type: 'task'; taskId: string };
+export type Context = { type: 'calendar'; date: string } | { type: 'task'; taskId: string } | { type: 'plugin'; pluginId: string };
+// 插件到点在问的那句，at 是什么时候问的（ISO 时间）。回了就 onAnswered(true)；没得到回复再 onAnswered(false)，要再问一遍
+export type Question = { pluginId: string; text: string; at: string; onAnswered: (yes: boolean) => void };

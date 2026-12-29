@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { Key, t } from '../i18n';
 import { shouldSend } from '../shouldSend';
 import { touchOnly } from '../touchOnly';
-import { Context } from '../types';
+import { Context, Question } from '../types';
 import { warmUp } from '../voice/aloud';
 import { canRecord } from '../voice/recorder';
 import { useSpeech } from '../voice/useSpeech';
@@ -14,7 +14,8 @@ import { useChat } from './store';
 // oxlint-disable-next-line react/only-export-components
 export const keepFocus = (e: MouseEvent) => e.preventDefault();
 
-export function Composer({ context, hint, draft: state }: { context?: Context; hint: string; draft: DraftState }) {
+// question：插件在问的那句，下一句就是在回答它
+export function Composer({ context, hint, draft: state, question, entry }: { context?: Context; hint: string; draft: DraftState; question?: Question; entry?: string }) {
   const { send, streaming, noCredits } = useChat();
   const [draft, setDraft] = state;
   const [warning, setWarning] = useState<Key>();
@@ -33,7 +34,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
     setDraft(NOTHING);
     setWarning(undefined);
     warmUp();
-    void send(text, context, draft.spoken);
+    void send(text, context, draft.spoken, question, entry);
   };
   const mic = t(phase ? 'voiceFinish' : 'voiceStart');
   const doing = phase && t(phase === 'asking' ? 'voiceAsking' : phase === 'finishing' ? 'voiceStatusProcessing' : 'voiceRecordingNow');

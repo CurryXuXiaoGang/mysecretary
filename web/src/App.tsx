@@ -15,6 +15,7 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { Ask } from './pages/Ask';
 import { PluginBuilder } from './pages/PluginBuilder';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
@@ -247,6 +248,7 @@ export function App() {
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/ask/:id" element={<Ask user={user} />} />
         <Route path="/review" element={<Review />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />

@@ -4,7 +4,7 @@ import { todayKey } from '../calendar/model';
 import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
-import { Context, Message, Task, User } from '../types';
+import { Context, Message, Question, Task, User } from '../types';
 import { useMounted } from '../useMounted';
 import { read } from '../voice/aloud';
 import { Draft, NOTHING } from './draft';
@@ -193,10 +193,16 @@ function useChatState(reset: () => void) {
     }
   }, [hasMore, update]);
 
-  const send = useCallback(async (content: string, context?: Context, spoken = false) => {
+  // question：这句是在回答插件问的那句，把它也放进列表，服务端也是先存它、再存这句。entry：在哪个框里说的，只用于使用统计
+  const send = useCallback(async (content: string, context?: Context, spoken = false, question?: Question, entry = entryOf(context)) => {
     if (busy.current) return;
     busy.current = true;
     const turn = ++sent.current;
+    if (question) {
+      context = { type: 'plugin', pluginId: question.pluginId };
+      append(local(2, question.text));
+      question.onAnswered(true);
+    }
     append(local(1, content));
     placeRef.current = null; // 在日历、任务详情里又说了一句：回到聊天看刚说的，不停在以前翻到的那条
     setStreaming(true);
@@ -208,7 +214,7 @@ function useChatState(reset: () => void) {
     let failed = false;
     let reset = false; // 秘书执行了清空测试数据
     try {
-      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context, entry: entryOf(context) }) });
+      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context, entry }) });
       await readSse(res.body!, (e) => {
         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
         else if (e.type === 'status') setStatus(e.message);
@@ -225,6 +231,7 @@ function useChatState(reset: () => void) {
       // 读流中断抛的是浏览器自带的英文错误
       if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
+    if (!finished) question?.onAnswered(false);
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
       append(local(2, text));

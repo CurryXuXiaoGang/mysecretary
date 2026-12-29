@@ -4,6 +4,6 @@ const FIXED = ['/', '/settings', '/review', '/feedback', '/about', '/onboarding'
 export function pageTemplate(pathname: string): string {
   const path = pathname.replace(/(.)\/+$/, '$1');
   if (FIXED.includes(path)) return path;
-  const withId = /^\/(task|plugins|plugin)\/[^/]+$|^\/(plugins)\/[^/]+(\/edit)$/.exec(path);
+  const withId = /^\/(task|plugins|plugin|ask)\/[^/]+$|^\/(plugins)\/[^/]+(\/edit)$/.exec(path);
   return withId ? `/${withId[1] ?? withId[2]}/:id${withId[3] ?? ''}` : '/';
 }

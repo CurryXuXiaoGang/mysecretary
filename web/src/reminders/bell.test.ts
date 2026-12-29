@@ -536,6 +536,15 @@ describe('响之前按最新的来', () => {
     await until('15:00:01');
     expect(titles()).toEqual(['任务9']);
   });
+  it('只有插件列表没取到：过一分钟就再取，不等 5 分钟', async () => {
+    [tasks, plugins] = [[], [weight({ reminder: { ...weight().reminder!, times: ['14:52'] } })]];
+    let broken = true;
+    fetchMock.mockImplementation(async (url: string) => (broken && url === '/api/plugins' ? new Response('{}', { status: 500 }) : reply(url)));
+    await start('14:50:00');
+    broken = false;
+    await until('14:52:06');
+    expect(titles()).toEqual(['体重记录']);
+  });
   it('先问的取成了、后问的没取到：过一分钟就再取，不等 5 分钟', async () => {
     tasks = [];
     await start('14:50:00');

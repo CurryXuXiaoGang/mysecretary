@@ -7,6 +7,7 @@ describe('pageTemplate', () => {
     expect(pageTemplate('/plugins/12')).toBe('/plugins/:id');
     expect(pageTemplate('/plugin/abc-def/')).toBe('/plugin/:id');
     expect(pageTemplate('/plugins/u-1/edit')).toBe('/plugins/:id/edit');
+    expect(pageTemplate('/ask/u-1')).toBe('/ask/:id');
   });
   it('固定页面原样', () => {
     for (const p of ['/', '/settings', '/review', '/feedback', '/about', '/onboarding', '/plugins', '/plugins/new']) expect(pageTemplate(p)).toBe(p);
