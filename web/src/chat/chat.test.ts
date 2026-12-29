@@ -59,6 +59,15 @@ describe('mergeLatest', () => {
     const prev = [s1, rec('local_1', 'q1', 1), rec('local_2', 'q2', 2)];
     expect(order(prev, [s1, rec('s2', 'q1', 1)])).toEqual(['s1', 's2', 'local_2']);
   });
+  it('这一页不满 20 条就是全部：现在没有的是在别处清掉的（测试账户每天清空），跟着去掉；还没存进服务端的留着', () => {
+    const prev = [s1, rec('s2', '早就说过', 1), rec('local_1', '没发出去', 2)];
+    expect(order(prev, [])).toEqual(['local_1']);
+    expect(order(prev, [rec('s9', '清空以后说的', 5)])).toEqual(['local_1', 's9']);
+    expect(mergeLatest(prev, [], false).reset).toBe(true);
+    // 满一页的，更早的可能只是没在这一页里
+    const page = Array.from({ length: 20 }, (_, i) => rec(`p${i}`, `p${i}`, 10 + i));
+    expect(order([s1, page[0]], page)[0]).toBe('s1');
+  });
   it('早于本地消息的同内容记录不能认领它（容许几分钟时钟偏差）', () => {
     const old = rec('s0', 'q', 0);
     expect(order([rec('local_1', 'q', 60)], [old], true)).toEqual(['s0', 'local_1']);
@@ -269,6 +278,60 @@ describe('聊天状态', () => {
     expect(chat.current.error).toBe('');
   });
 
+  it('主页还没打开完人又回来了，这次没取到：打开照常完成，不报错', async () => {
+    seed(1);
+    const chat = setup();
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    const normal = fetchMock.getMockImplementation()!;
+    let n = 0;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.startsWith('/api/chat/messages')) return normal(url, init);
+      if (++n > 1) return json({}, 500);
+      await slow;
+      return normal(url, init);
+    });
+    await act(async () => {
+      const opened = chat.current.open(user);
+      chat.current.refresh(user);
+      await new Promise((r) => setTimeout(r));
+      release();
+      await opened;
+    });
+    expect(contents(chat)[0]).toBe('m1');
+    expect(chat.current.error).toBe('');
+  });
+
+  it.each(['没取到', '取到的是旧的'])('主页第一次取得慢，人回来时后发的先取到了；先发的%s：不算数，照常问候', async (late) => {
+    seed(1);
+    const chat = setup();
+    let release!: () => void;
+    const slow = new Promise<void>((r) => { release = r; });
+    const normal = fetchMock.getMockImplementation()!;
+    let n = 0;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.startsWith('/api/chat/messages') || ++n > 1) return normal(url, init);
+      await slow;
+      return late === '没取到' ? json({}, 500) : json([]);
+    });
+    await act(async () => {
+      const opened = chat.current.open(user);
+      chat.current.refresh(user);
+      await new Promise((r) => setTimeout(r));
+      release();
+      await opened;
+    });
+    expect(contents(chat)[0]).toBe('m1');
+    expect([chat.current.error, count(chat)]).toEqual(['', 1]);
+  });
+  it('主页的记录还没取回来就点进任务：不再多取一次', async () => {
+    seed(1);
+    const chat = setup();
+    await act(async () => { await Promise.all([chat.current.open(user), chat.current.loadHistory()]); });
+    expect(fetchMock.mock.calls.filter((c) => c[0].startsWith('/api/chat/messages'))).toHaveLength(1);
+    expect(count(chat)).toBe(1);
+  });
+
   it('原来没有任何服务端消息时，刷新后按这一页决定是否还有更早的', async () => {
     const chat = setup();
     await act(() => chat.current.open(user));
@@ -298,7 +361,7 @@ describe('聊天状态', () => {
   describe('每日卡片', () => {
     // 聊天界面也画出来：用户看不到聊天时，卡片不会放进列表
     const setup = () => renderHook(useChat, {
-      wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { hint: '' }), children)),
+      wrapper: ({ children }) => createElement(MemoryRouter, null, createElement(ChatProvider, null, createElement(Chat, { home: true, hint: '' }), children)),
     }).result;
     const card = (id: string) => ({ pluginId: id, pluginName: id, card: { blocks: [{ type: 'text', text: id }] } });
     const asked = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/plugins/daily-cards').length;

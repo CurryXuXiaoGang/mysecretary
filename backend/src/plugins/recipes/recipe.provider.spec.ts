@@ -1382,9 +1382,9 @@ describe('插件页写明怎么说', () => {
     expect((await blocksOf(pkg)).slice(0, 3)).toEqual([
       { type: 'text', text: '记录每天喝水量' },
       { type: 'text', text: '你可以说"刚喝了两杯水""这周喝了多少水"' },
-      { type: 'text', text: '每天 21:00 提醒你："今天喝了几杯水？"' },
+      { type: 'text', text: '每天 21:00 手机提醒你："今天喝了几杯水？"' },
     ]);
-    expect((await blocksOf(pkg, [], 'en'))[2]).toEqual({ type: 'text', text: 'Reminds you every day at 21:00: "今天喝了几杯水？"' });
+    expect((await blocksOf(pkg, [], 'en'))[2]).toEqual({ type: 'text', text: 'Your phone reminds you every day at 21:00: "今天喝了几杯水？"' });
   });
 
   it('Scenario 只提醒的插件：只有简介和几点提醒，不说还没有记录', async () => {
@@ -1394,7 +1394,7 @@ describe('插件页写明怎么说', () => {
     };
     expect(await blocksOf(walk)).toEqual([
       { type: 'text', text: '到点叫你一声' },
-      { type: 'text', text: '工作日 10:00、15:00 提醒你："起来走走"' },
+      { type: 'text', text: '工作日 10:00、15:00 手机提醒你："起来走走"' },
     ]);
   });
 

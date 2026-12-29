@@ -404,13 +404,13 @@ export class LlmService {
 
     const syncCalendarTool = tool(
       async () => {
-        // 测试账户不写系统日历，不能让模型说「会自动同步」
+        // 测试账户不写系统日历，不能让模型说手机会写
         if (user.isTest) return JSON.stringify({ done: true, message: t('testAccount.syncCalendarNote', undefined, language) });
         return JSON.stringify({ done: true, message: t('calendar.syncNote', undefined, language) });
       },
       {
         name: 'sync_calendar',
-        description: '同步任务到手机系统日历。每次对话结束后客户端会自动把今天起 30 天内的任务同步过去，今天以前的任务不会写进手机日历；用户问到日历同步时调用此工具，按返回内容如实告知',
+        description: '用户问能不能同步到系统日历、或者要求立即同步时调用。系统日历由手机 App 自动写，只写今天起 30 天内的任务；这个工具只返回该怎么告诉用户，按返回内容如实说',
         schema: z.object({}),
       },
     );

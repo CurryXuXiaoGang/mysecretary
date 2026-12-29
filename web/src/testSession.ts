@@ -15,3 +15,10 @@ export const subOf = (init: RequestInit = {}): string =>
   (init.headers as Record<string, string>)?.['X-Test-Account'] ? 't1' : cookie.user!;
 export const inTest = () => { signIn(); testMode.enter(); };
 export const LOGIN = 'https://curryxu.com/api';
+// 切到别的标签页，再切回来。和浏览器一样先后发两次
+export const switchTabs = () => {
+  for (const state of ['hidden', 'visible']) {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+};

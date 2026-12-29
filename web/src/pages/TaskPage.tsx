@@ -6,6 +6,7 @@ import { useLoad } from '../calendar/useLoad';
 import { useTaskActions } from '../calendar/useTaskActions';
 import { Chat } from '../chat/Chat';
 import { useChat } from '../chat/store';
+import { useChanged, useComeback } from '../comeback';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
 import { Task, User } from '../types';
@@ -14,11 +15,12 @@ const levels = ['levelYear', 'levelMonth', 'levelWeek'] as const;
 
 function when(task: Task) {
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
-  const day = (date: string, year?: 'numeric') =>
-    new Date(`${date}T00:00:00`).toLocaleDateString(locale, { year, month: 'short', day: 'numeric' });
-  const dates = task.periodStart === task.periodEnd
-    ? day(task.periodStart)
-    : `${day(task.periodStart, 'numeric')} – ${day(task.periodEnd, 'numeric')}`;
+  const day = (date: string, year: boolean) =>
+    new Date(`${date}T00:00:00`).toLocaleDateString(locale, { year: year ? 'numeric' : undefined, month: 'short', day: 'numeric' });
+  const { periodStart, periodEnd } = task;
+  const dates = periodStart === periodEnd
+    ? day(periodStart, !periodStart.startsWith(`${new Date().getFullYear()}-`)) // 今年的不写年份
+    : `${day(periodStart, true)} – ${day(periodEnd, true)}`;
   const time = task.startTime ? ` ${hm(task.startTime)}${task.endTime ? `-${hm(task.endTime)}` : ''}` : '';
   return [dates + time, task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
     t(statusKind(task, new Date()))].filter(Boolean).join(' · ');
@@ -31,9 +33,10 @@ function Detail({ id, user }: { id: string; user: User }) {
   const back = () => (key === 'default' ? navigate('/', { replace: true }) : navigate(-1));
   const valid = /^\d{1,18}$/.test(id);
   const detail = useLoad<Task & { ancestors?: Record<string, unknown>[]; error?: string }>(valid ? `/tasks/${id}` : null);
-  const { replies, open, messages } = useChat();
-  useEffect(() => { if (!messages.length) void open(user); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (replies) void detail.reload(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { replies, loadHistory, refresh, messages } = useChat();
+  useEffect(() => { if (!messages.length) void loadHistory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(replies, detail.reload);
+  useComeback(() => refresh());
 
   const task = detail.data && !detail.data.error ? detail.data : null;
   const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, detail.reload, back);

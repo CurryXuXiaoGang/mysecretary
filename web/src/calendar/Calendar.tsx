@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { record } from '../analytics/usage';
 import { useChat } from '../chat/store';
+import { useChanged } from '../comeback';
 import { getLang, t } from '../i18n';
 import { onTap } from '../onTap';
 import { Task } from '../types';
-import { dateKey, hm, monthCells, todayKey } from './model';
+import { dateKey, hm, monthCells, openKind, todayKey } from './model';
 import { TaskCheckbox } from './TaskCheckbox';
 import { useLoad } from './useLoad';
 import { useTaskActions } from './useTaskActions';
@@ -13,7 +14,9 @@ import { useTaskActions } from './useTaskActions';
 export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknown }) {
   const { done, deleted, pending, error, toggle, remove } = useTaskActions(task, onChange);
   if (deleted) return null;
-  const meta = [task.startTime && hm(task.startTime), task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
+  const late = !done && task.status !== 3 && openKind(task) === 'unconfirmed'; // 过了点还没打勾
+  const time = task.startTime && hm(task.startTime) + (task.endTime ? `-${hm(task.endTime)}` : '');
+  const meta = [time, task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
     task.status === 3 && t('cancelled')].filter(Boolean).join(' · ');
   return (
     <div className="card row">
@@ -21,7 +24,7 @@ export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknow
       <div className="grow">
         <Link className="title" to={`/task/${task.id}`}>
           <div className={done || task.status === 3 ? 'struck' : ''}>{task.title}</div>
-          <div className="weak">{meta}</div>
+          <div className="weak">{late && <span className="warn">{t('unconfirmed')}{meta && ' · '}</span>}{meta}</div>
         </Link>
         {error && <div className="error">{error}</div>}
       </div>
@@ -32,12 +35,18 @@ export function TaskRow({ task, onChange }: { task: Task; onChange: () => unknow
 
 export function Calendar({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const [month, setMonth] = useState(() => new Date(`${date}T00:00:00`));
+  // 过了零点，选中的「今天」换成新的一天：月历停在原来那个月的，跟着翻过去
+  const [shown, setShown] = useState(date);
+  if (shown !== date) {
+    setShown(date);
+    if (dateKey(month).slice(0, 7) === shown.slice(0, 7)) setMonth(new Date(`${date}T00:00:00`));
+  }
   const key = dateKey(month).slice(0, 7);
   const marks = useLoad<{ marks: Record<string, number> }>(`/tasks/calendar-marks?month=${key}`);
   const day = useLoad<{ tasks: Task[] }>(`/tasks?date=${date}`);
   const { replies } = useChat();
   const refresh = () => Promise.all([day.reload(), marks.reload()]);
-  useEffect(() => { if (replies) void refresh(); }, [replies]); // eslint-disable-line react-hooks/exhaustive-deps
+  useChanged(replies, refresh);
 
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
   // 只记对日历的动作：翻月记 month，点某一天记 day（窄屏切到日历那一下在主页记）
@@ -61,8 +70,14 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
         {monthCells(month.getFullYear(), month.getMonth()).map((n, i) => {
           if (!n) return <span key={`e${i}`} />;
           const d = `${key}-${String(n).padStart(2, '0')}`;
-          const cls = [d === date && 'on', marks.data?.marks?.[d] && 'marked'].filter(Boolean).join(' ');
-          return <button key={d} className={cls} aria-pressed={d === date} onClick={() => { record('calendar_viewed', { view: 'day' }); setDate(d); }}>{n}</button>;
+          const today = d === todayKey();
+          const cls = [d === date && 'on', today && 'today'].filter(Boolean).join(' ');
+          const count = Math.min(marks.data?.marks?.[d] ?? 0, 3);
+          return (
+            <button key={d} className={cls} aria-pressed={d === date} aria-current={today ? 'date' : undefined} onClick={() => { record('calendar_viewed', { view: 'day' }); setDate(d); }}>
+              {n}<i aria-hidden>{'•'.repeat(count)}</i>
+            </button>
+          );
         })}
       </div>
       <div className="row between">

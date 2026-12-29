@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useLoad } from '../calendar/useLoad';
+import { useComeback } from '../comeback';
 import { Dialog } from '../Dialog';
 import { t } from '../i18n';
 import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
@@ -18,13 +19,8 @@ export function Plugins() {
   const navigate = useNavigate();
   const [asking, setAsking] = useState<PluginSummary | null>(null); // 点开的那个读不出来的插件
   const [target, setTarget] = useState(''); // 最近一次删的是哪个，失败原因显示在它那一行
-  const { busy, error: failure, run, mine } = useAction();
-  // 可能刚在手机上装过
-  useEffect(() => {
-    const onVisible = () => { if (document.visibilityState === 'visible' && mine()) void reload(); };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [mine, reload]);
+  const { busy, error: failure, run } = useAction();
+  useComeback(() => { if (!busy) void reload(); }); // 可能刚在手机上装过
 
   // 失败也重取：可能已经在手机上删掉了
   const remove = (id: string) => run(async (live) => {

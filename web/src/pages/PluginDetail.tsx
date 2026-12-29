@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLoad } from '../calendar/useLoad';
+import { useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
 import { leave } from '../plugins/leave';
@@ -21,6 +22,7 @@ function Detail({ id }: { id: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
   const { busy, error: failure, run, reset, mine } = useAction();
+  useComeback(() => { if (!busy) void reload(); }); // 正在装卸的，做完自己会重取
   const [connect, setConnect] = useConnectResult();
   const [asking, setAsking] = useState<'uninstall' | 'disconnect' | 'remove' | null>(null);
   const [outdated, setOutdated] = useState<Info>(); // 断开或卸载已经成功、还没重取到新的那份
@@ -30,6 +32,7 @@ function Detail({ id }: { id: string }) {
   // 接口下的 builder、daily-cards 这些固定地址返回的不是插件
   const missing = status === 404 || (data !== undefined && data.id !== id);
   const plugin = missing ? undefined : data;
+  const note = plugin?.reminder ? t('pluginStopsLater') : undefined; // 手机要等下次打开 App 才知道插件没了
   const service = plugin?.serviceName ?? '';
   const refusal = plugin?.needsAccount ? refusals.get(connect) : undefined;
   const toConnect = plugin?.needsAccount && plugin.connection !== 'connected';
@@ -128,7 +131,7 @@ function Detail({ id }: { id: string }) {
       </div>
       {plugin && asking === 'uninstall' && (
         <Confirm title={t('pluginUninstallTitle', { name: plugin.name })} danger action={t('pluginUninstall')}
-          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')}
+          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'installation'); }} />
       )}
       {plugin && asking === 'disconnect' && (
@@ -136,7 +139,7 @@ function Detail({ id }: { id: string }) {
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'connection'); }} />
       )}
       {plugin && asking === 'remove' && (
-        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')}
+        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void remove(); }} />
       )}
     </div>

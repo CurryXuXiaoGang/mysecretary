@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { App } from './App';
 import { AI_AVATARS, USER_AVATARS } from './avatar';
 import { setLang } from './i18n';
-import { cookie, gone, LOGIN, resetSession, signIn, subOf } from './testSession';
+import { cookie, gone, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -36,6 +36,7 @@ function server() {
     if (url === '/api/users/me/habit' && method === 'DELETE') { habit = ''; return json({ success: true }); }
     if (url === '/api/users/me/habit') return json({ habit });
     if (url === '/api/billing/quota') return json({ balance: 128, estimatedReplies: 64 });
+    if (url === '/api/plugins') return json([]);
     if (url.startsWith('/api/chat/messages')) {
       return json([{ id: 's1', role: 2, content: '回复', createdAt: '2026-01-01T00:00:00Z' },
         { id: 's2', role: 1, content: '我说', createdAt: '2026-01-01T00:00:01Z' }]);
@@ -59,7 +60,7 @@ const type = async (el: Element, value: string) => { await act(async () => { fir
 const time = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 const avatarOf = (el: Element | null) => el?.querySelector('img')?.getAttribute('data-avatar');
 const defer = () => { let resolve!: (r: Response) => void; const promise = new Promise<Response>((r) => { resolve = r; }); return { promise, resolve }; };
-const visible = () => act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+const visible = () => act(async () => { switchTabs(); });
 const fail = () => Promise.reject(new TypeError('offline'));
 
 beforeEach(() => {
@@ -89,6 +90,13 @@ describe('设置页', () => {
     expect(screen.getByRole('link', { name: '隐私政策' }).getAttribute('href')).toBe('https://curryxu.com/legal/privacy');
     await click(screen.getByRole('link', { name: '返回' }));
     expect(path()).toBe('/');
+  });
+  it('Scenario 换成英文：标签页的标题跟着变', async () => {
+    signIn();
+    await open('/settings');
+    expect(document.title).toBe('我的秘书');
+    await type(screen.getByLabelText('语言'), 'en');
+    expect(document.title).toBe('mysecretary');
   });
   it('昵称为空时顶栏显示「用户」', async () => {
     accounts.u1.nickname = null;
@@ -213,13 +221,20 @@ describe('设置页', () => {
     expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(1);
     expect(gone[0]).toContain('https://curryxu.com/login?next=');
   });
-  it('注销时登录已经失效：去登录页重新登录', async () => {
+  it('Scenario 登录已失效时注销：先说清楚账号还没有注销，点「去登录」才去登录页；取消就留在这里', async () => {
     intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? Promise.resolve(json({}, 401)) : undefined);
     signIn();
     await open('/settings');
-    await click(button('注销账户'));
-    await click(inDialog('确认注销'));
+    for (const answer of ['取消', '去登录']) {
+      await click(button('注销账户'));
+      await click(inDialog('确认注销'));
+      expect(gone).toHaveLength(0);
+      expect(dialog().textContent).toContain('登录已失效');
+      expect(dialog().textContent).toContain('账户还没有注销');
+      await click(inDialog(answer));
+    }
     expect(gone).toHaveLength(1);
+    expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(2);
   });
   it('注销失败：提示并保持登录', async () => {
     intercept = (url) => (url === `${LOGIN}/auth/account/delete` ? fail() : undefined);
@@ -320,7 +335,7 @@ describe('头像', () => {
     await type(time('工作结束'), '19:00');
     await act(async () => {
       cookie.user = 'u2';
-      document.dispatchEvent(new Event('visibilitychange'));
+      switchTabs();
     });
     await act(async () => {
       get.resolve(json(accounts.u1));

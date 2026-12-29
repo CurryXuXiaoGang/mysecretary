@@ -6,7 +6,9 @@ import { Avatar } from '../avatar';
 import { Calendar } from '../calendar/Calendar';
 import { todayKey } from '../calendar/model';
 import { Chat } from '../chat/Chat';
+import { InlineChat } from '../chat/InlineChat';
 import { useChat } from '../chat/store';
+import { useComeback } from '../comeback';
 import { t } from '../i18n';
 import { User } from '../types';
 
@@ -31,11 +33,16 @@ export function Home({ user }: { user: User }) {
   const [view, setView] = useState<View>(() => (saved.userId === user.id ? saved : { tab: 'chat' }));
   useEffect(() => { saved = { ...view, userId: user.id }; }, [view, user.id]);
   const { tab, date = todayKey() } = view;
-  const { open, draft } = useChat();
+  const [taps, setTaps] = useState(0); // 已经在聊天了，又点了几次「聊天」
+  const { open, refresh, draft } = useChat();
   // 资料刷新不重新问候：只在进主页时读一次最新的
   const latest = useRef(user);
   useEffect(() => { latest.current = user; });
   useEffect(() => { void open(latest.current); }, [open, user.id]);
+  useComeback(() => {
+    refresh(user);
+    setView((v) => (v.date === todayKey() ? { ...v, date: undefined } : v)); // 前一晚点的「明天」，今天起就是「今天」
+  });
 
   return (
     <div className="app">
@@ -61,6 +68,7 @@ export function Home({ user }: { user: User }) {
         <nav className="row bar tabs">
           {(['chat', 'calendar'] as const).map((x) => (
             <button key={x} aria-pressed={tab === x} onClick={() => {
+              if (x === 'chat' && tab === 'chat') return setTaps((n) => n + 1);
               if (x === 'calendar' && tab !== x) record('calendar_viewed', { view: 'month' });
               setView((v) => ({ ...v, tab: x }));
             }}>
@@ -70,12 +78,15 @@ export function Home({ user }: { user: User }) {
         </nav>
       )}
       {/* 两栏各占固定位置，跨过 900 像素时不重建 */}
-      <div className="cols">
+      <div className={wide ? 'cols' : 'cols narrow'}>
         {(wide || tab === 'calendar') && (
-          <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d }))} /></div>
+          <div className="side"><Calendar date={date} setDate={(d) => setView((v) => ({ ...v, date: d === todayKey() ? undefined : d }))} /></div>
+        )}
+        {!wide && tab === 'calendar' && (
+          <InlineChat context={{ type: 'calendar', date }} hint={t('hintDay')} draft={draft} user={user} />
         )}
         {(wide || tab === 'chat') && (
-          <Chat user={user} context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
+          <Chat home taps={taps} user={user} context={wide ? { type: 'calendar', date } : undefined} hint={t(wide ? 'hintDay' : 'inputHint')} draft={draft} />
         )}
       </div>
     </div>
