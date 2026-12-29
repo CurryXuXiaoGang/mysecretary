@@ -37,8 +37,8 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
   Object? _fetched;
   // 见过的最大账号语言次数，比它小的资料是旧的
   int _maxRev = 0;
-  // 还没回来的保存个数
-  int _saving = 0;
+  // 各账户还没回来的保存个数
+  final _saving = <String?, int>{};
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -53,26 +53,25 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
   // 登录状态里的资料变了。只应用真的重新取到的资料，本地拷贝不算
   void onProfile(AppUser? user) {
     if (user == null) {
+      // 退出登录：保留正在显示的语言。本来就没登录时不记，免得把系统语言固定下来
+      final keep = _userId == null ? state.explicit : state.code;
+      if (_userId != null) unawaited(_remember(state.code));
       _userId = null;
       _fetched = null;
       _maxRev = 0;
-      _saving = 0;
-      _update(LanguageState(explicit: state.explicit, system: state.system));
+      _update(LanguageState(explicit: keep, system: state.system));
       return;
     }
     final fetched = user.fetched ?? user;
     if (identical(fetched, _fetched)) return;
     _fetched = fetched;
-    if (_userId != null && user.id != _userId) {
-      _maxRev = 0;
-      _saving = 0;
-    }
+    if (_userId != null && user.id != _userId) _maxRev = 0;
     _userId = user.id;
 
     final rev = user.languageRev;
     if (rev > 0 && rev < _maxRev) return;
     if (rev > _maxRev) _maxRev = rev;
-    if (_saving > 0) return;
+    if ((_saving[user.id] ?? 0) > 0) return;
 
     final code = _valid(user.language);
     final fromAccount = rev > 0 && code != null;
@@ -84,7 +83,8 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
   Future<void> choose(String code) async {
     final valid = _valid(code);
     if (valid == null) return;
-    _saving++;
+    final owner = _userId;
+    _saving[owner] = (_saving[owner] ?? 0) + 1;
     try {
       _update(LanguageState(explicit: valid, server: state.server, system: state.system));
       await _remember(valid);
@@ -92,7 +92,7 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
     } catch (_) {
       // 失败不补写：本机先保持所选，下次取到资料时以账号为准
     } finally {
-      if (_saving > 0) _saving--;
+      _saving[owner] = _saving[owner]! - 1;
     }
   }
 

@@ -208,8 +208,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> updateSettings(Map<String, dynamic> settings) async {
+    final before = state.user?.id;
     final saved = await _api.updateSettings(settings);
-    if (state.user != null) {
+    // 请求途中退出或换了账户：这次的结果不能拼到别的账户上
+    if (state.user != null && state.user!.id == before) {
       final language = settings['accountLanguage'];
       final merged = AppUser.fromJson({
         ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
@@ -234,6 +236,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = state.copyWith(user: language != null ? merged : merged.copyWith(fetched: state.user!.fetched));
       // 刷新用户信息
       final user = await _fetchMe();
+      if (state.user?.id != before) return;
       state = state.copyWith(user: user);
     }
   }

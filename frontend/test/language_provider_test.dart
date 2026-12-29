@@ -43,12 +43,33 @@ void main() {
     expect(n.state.code, 'en');
   });
 
-  test('退出登录后不再用服务端记录', () async {
+  test('退出登录后保留正在显示的语言，重开仍是它', () async {
+    final n = LanguageNotifier(system: 'zh');
+    await n.load();
+    n.onProfile(profile('en')); // 账号没选过、本机没点过，用的是秘书记录
+    n.onProfile(null);
+    expect(n.state.code, 'en');
+    expect(await saved(), 'en');
+    final restarted = LanguageNotifier(system: 'zh');
+    await restarted.load();
+    expect(restarted.state.code, 'en');
+  });
+
+  test('老账号（记录 zh、系统英文）退出后仍是中文', () async {
     final n = LanguageNotifier(system: 'en');
     await n.load();
     n.onProfile(profile('zh'));
     n.onProfile(null);
-    expect(n.state.code, 'en');
+    expect(n.state.code, 'zh');
+    expect(await saved(), 'zh');
+  });
+
+  test('没登录过时收到空资料：不把系统语言记到本机', () async {
+    final n = LanguageNotifier(system: 'en');
+    n.onProfile(null);
+    await n.load();
+    expect(n.state.explicit, isNull);
+    expect(await saved(), isNull);
   });
 
   test('英文系统上新注册的账号：服务端记录是 en，界面保持英文', () async {
@@ -175,6 +196,23 @@ void main() {
     expect(n.state.code, 'zh');
   });
 
+  test('上一个账户的保存迟到返回，不影响当前账户的保存中状态', () async {
+    final saves = [Completer<void>(), Completer<void>()];
+    var i = 0;
+    final n = LanguageNotifier(system: 'zh', syncToServer: (_) => saves[i++].future);
+    n.onProfile(profile('zh', rev: 1));
+    final a = n.choose('en');
+    n.onProfile(null);
+    n.onProfile(profile('zh', rev: 1, id: '2'));
+    final b = n.choose('en');
+    saves[0].complete();
+    await a;
+    n.onProfile(profile('zh', rev: 1, id: '2'));
+    expect(n.state.code, 'en');
+    saves[1].complete();
+    await b;
+  });
+
   test('断网时切换：界面保持所选，重启后不补写、回到账号语言', () async {
     var writes = 0;
     final n = LanguageNotifier(system: 'zh', syncToServer: (_) async {
@@ -245,6 +283,20 @@ void main() {
       expect(container.read(languageProvider).code, 'en');
     });
 
+    test('保存返回时已换了账户：不把上一个账户的语言拼过来', () async {
+      final auth = await loggedIn(json('zh', rev: 2)) as _Auth;
+      final gate = Completer<void>();
+      http.beforeFetch = (_) => gate.future;
+      final saving = auth.updateSettings({'accountLanguage': 'en'});
+      auth.become(AppUser.fromJson(json('zh', rev: 1, id: '2')));
+      gate.complete();
+      await saving;
+      expect(auth.state.user!.id, '2');
+      expect(auth.state.user!.language, 'zh');
+      expect(auth.state.user!.languageRev, 1);
+      expect(container.read(languageProvider).code, 'zh');
+    });
+
     test('改别的设置时手里的资料还是旧语言：不盖掉断网时选的语言', () async {
       final auth = await loggedIn(json('zh', rev: 2));
       http.statusOf = (_) => 500;
@@ -262,4 +314,6 @@ class _Auth extends AuthNotifier {
   _Auth(AppUser user) : super(onSignedOut: () async {}) {
     state = AuthState(user: user);
   }
+
+  void become(AppUser user) => state = AuthState(user: user);
 }
