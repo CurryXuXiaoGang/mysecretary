@@ -1,15 +1,17 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { Server } from 'http';
 import { AddressInfo, connect, Socket } from 'net';
 import { setTimeout as sleep } from 'timers/promises';
-import { Controller, Get, Res } from '@nestjs/common';
+import { Body, Controller, Get, Post, Res } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import request from 'supertest';
 import { WebSocket, WebSocketServer } from 'ws';
+import { createAppLogger } from './app.logger';
 import { setupApp } from './app.setup';
 import { HealthController } from './health/health.controller';
+import { captureLogs } from './testing/logs';
 
 @Controller('billing')
 class SampleController {
@@ -155,5 +157,66 @@ describe('HTTP keep-alive 要长于 ALB 空闲超时', () => {
         wss.close();
       }
     });
+  });
+});
+
+@Controller('echo')
+class EchoController {
+  @Post()
+  echo(@Body() body: Record<string, unknown>) {
+    if (body.boom) throw new Error('后端自己的错误');
+    return body;
+  }
+}
+
+// ERROR 日志会进公开 Issue，而请求体解析在登录守卫之前：匿名请求写在头里的话不能进日志
+describe('请求体解析失败', () => {
+  let app: NestExpressApplication;
+  let url: string;
+  let logs: ReturnType<typeof captureLogs>;
+
+  beforeAll(async () => {
+    const ref = await Test.createTestingModule({ controllers: [EchoController] }).compile();
+    app = ref.createNestApplication<NestExpressApplication>({ logger: createAppLogger({ LOG_FORMAT: 'json' }) });
+    setupApp(app);
+    await app.listen(0);
+    url = await app.getUrl();
+  });
+  beforeEach(() => {
+    logs = captureLogs();
+  });
+  afterEach(() => logs.restore());
+  afterAll(() => app.close());
+
+  const post = (path: string, headers: Record<string, string>, body: string) =>
+    request(url).post(path).set({ 'Content-Type': 'application/json', ...headers }).send(body);
+  const big = JSON.stringify({ a: 'x'.repeat(200_000) });
+
+  it.each<[string, number, Record<string, string>, string]>([
+    ['不认识的 Content-Encoding', 415, { 'Content-Encoding': 'call john smith at 555 1234' }, '{}'],
+    ['不认识的 charset', 415, { 'Content-Type': 'application/json; charset="call john smith"' }, '{}'],
+    ['表单里不认识的 charset', 415, { 'Content-Type': 'application/x-www-form-urlencoded; charset="call john smith"' }, 'a=1'],
+    ['谎称 gzip', 400, { 'Content-Encoding': 'gzip' }, 'call john smith'],
+    ['超大请求体', 413, {}, big],
+    ['JSON 语法错误', 400, {}, '{call john smith'],
+  ])('%s：返回 %i，不记任何日志', async (_name, status, headers, body) => {
+    for (const path of ['/api/echo', '/api/no-such', '/api/client-errors']) {
+      const res = await post(path, headers, body);
+      expect(res.status).toBe(status);
+      expect(res.body.statusCode).toBe(status);
+    }
+    expect(logs.lines()).toEqual([]);
+  });
+
+  it('正常的 JSON 和表单请求不变', async () => {
+    expect((await post('/api/echo', {}, '{"a":{"b":1}}')).body).toEqual({ a: { b: 1 } });
+    expect((await post('/api/echo', { 'Content-Type': 'application/x-www-form-urlencoded' }, 'a[b]=1')).body).toEqual({ a: { b: '1' } });
+    expect((await post('/api/echo', {}, JSON.stringify({ a: 'x'.repeat(50_000) }))).status).toBe(201);
+  });
+
+  it('后端自己抛的错误仍是 500 并记 ERROR', async () => {
+    expect((await post('/api/echo', {}, '{"boom":true}')).status).toBe(500);
+    expect(logs.records().map((r) => r.level)).toEqual(['error']);
+    expect(logs.lines()[0]).toContain('后端自己的错误');
   });
 });

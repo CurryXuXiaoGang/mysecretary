@@ -5,6 +5,7 @@ import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { BatchComputeService } from './batch-compute.service';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -21,6 +22,7 @@ describe.skipIf(!ds)('夜间批量排期：不处理测试账户', () => {
       ds!.getRepository(Task),
       ds!.getRepository(BatchComputeLog),
       { llm: { invoke: vi.fn() } } as never,
+      testAnalytics(),
     );
   });
   afterAll(async () => {

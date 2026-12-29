@@ -2,15 +2,19 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/l10n_ext.dart';
+import '../services/analytics/usage.dart';
+import '../services/analytics/usage_events.dart';
 import '../services/copy_hint.dart';
 import '../theme/app_theme.dart';
 
-/// 把文字放进剪贴板，并弹出约 1.5 秒的「已复制」；连续复制时先收掉上一条
-Future<void> copyTextWithToast(BuildContext context, String text) =>
-    _copyWithToast(ScaffoldMessenger.of(context), context.l10n.commonCopied, text);
+/// 把文字放进剪贴板，并弹出约 1.5 秒的「已复制」；连续复制时先收掉上一条。
+/// [what] 只说复制的是哪类文字（message、card、note、email），给使用统计用
+Future<void> copyTextWithToast(BuildContext context, String text, {required String what}) =>
+    _copyWithToast(ScaffoldMessenger.of(context), context.l10n.commonCopied, text, what);
 
-Future<void> _copyWithToast(ScaffoldMessengerState messenger, String copiedLabel, String text) async {
+Future<void> _copyWithToast(ScaffoldMessengerState messenger, String copiedLabel, String text, String what) async {
   await Clipboard.setData(ClipboardData(text: text));
+  Usage.record(UsageEvent.textCopied, {'what': what});
   messenger
     ..clearSnackBars()
     ..showSnackBar(SnackBar(content: Text(copiedLabel), duration: const Duration(milliseconds: 1500)));
@@ -30,7 +34,7 @@ class CopyTextLink extends StatelessWidget {
       button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => copyTextWithToast(context, text),
+        onTap: () => copyTextWithToast(context, text, what: 'card'),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
           child: Align(
@@ -53,10 +57,13 @@ class CopyOnLongPress extends StatelessWidget {
     required this.text,
     required this.child,
     this.enabled = true,
+    this.what = 'card',
   });
 
   final String? text;
   final bool enabled;
+  /// 见 [copyTextWithToast]
+  final String what;
   final Widget child;
 
   @override
@@ -106,6 +113,6 @@ class CopyOnLongPress extends StatelessWidget {
       ],
     );
     if (picked != true || page?.isActive == false) return; // 没点「复制」，或者整页都不在了
-    await _copyWithToast(messenger, copiedLabel, content);
+    await _copyWithToast(messenger, copiedLabel, content, what);
   }
 }

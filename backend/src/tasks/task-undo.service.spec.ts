@@ -7,6 +7,7 @@ import { TaskUndoBatch } from './entities/task-undo-batch.entity';
 import { TaskUndoOperation } from './entities/task-undo-operation.entity';
 import { TaskUndoService } from './task-undo.service';
 import { TasksService } from './tasks.service';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -20,7 +21,7 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     vi.restoreAllMocks();
     await ds!.query('TRUNCATE task_undo_operations, task_undo_batches, tasks, users RESTART IDENTITY CASCADE');
     undo = new TaskUndoService(ds!);
-    tasks = new TasksService(ds!.getRepository(Task), ds!, undo);
+    tasks = new TasksService(ds!.getRepository(Task), ds!, undo, testAnalytics());
   });
   afterAll(async () => {
     await destroyTestDataSource(ds);

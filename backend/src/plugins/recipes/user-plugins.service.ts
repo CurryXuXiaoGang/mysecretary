@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, Repository } from 'typeorm';
 // Nest 按构造函数参数的类型注入，这几个类必须值导入，不能写成 import type
+import { AnalyticsService } from '../../analytics/analytics.service';
 import { CreditService } from '../../billing/credit.service';
 import { PluginInstallationsService } from '../plugin-installations.service';
 import { TestAccountOwners } from '../../test-account/test-account-owners';
@@ -19,6 +20,7 @@ import {
   assignFieldKeys, checkRecipePackage, newRecipeId, RECIPE_LIMITS, withoutGeneratedWhen,
   type RecipeCheck, type RecipeField, type RecipeIssue, type RecipePackage,
 } from './recipe-package';
+import { purposeOf } from './recipe-purposes';
 import { previewScenes } from './recipe-preview';
 import { RecipeProvider } from './recipe.provider';
 import { RecipeRecordsService } from './recipe-records.service';
@@ -97,6 +99,7 @@ export class UserPluginsService {
     private readonly installations: PluginInstallationsService,
     private readonly config: ConfigService,
     private readonly dataSource: DataSource,
+    private readonly analytics: AnalyticsService,
     @Optional() private readonly testAccountOwners?: TestAccountOwners,
   ) {}
 
@@ -186,7 +189,7 @@ export class UserPluginsService {
       throw new RecipeTryFailedError();
     }
     try {
-      await this.credits.consume(user.id, output.outputTokens);
+      await this.credits.consume(user.id, output.outputTokens, 'plugin');
     } catch (err) {
       // 上面只查了余额大于 0：不到 1 点，或者写的时候被别处用掉，扣点时才知道不够
       if ((err as Error).message === 'INSUFFICIENT_CREDITS') throw new RecipeNoCreditsError();
@@ -208,6 +211,8 @@ export class UserPluginsService {
     validateProviders([this.toProvider(id, user.id, check.pkg)]);
     await this.repo.insert({ id, userId: user.id, package: check.pkg });
     await this.installations.install(user.id, id);
+    const purpose = purposeOf(check.pkg);
+    void this.analytics.record(user.id, 'plugin_created', { ...(purpose ? { purpose } : {}), has_reminder: !!check.pkg.remind });
     return { id };
   }
 
@@ -253,11 +258,13 @@ export class UserPluginsService {
   async remove(id: string, userId: string): Promise<boolean> {
     const row = await this.repo.findOneBy({ id, userId });
     if (!row) return false;
-    await this.dataSource.transaction(async manager => {
+    const uninstalled = await this.dataSource.transaction(async manager => {
       await manager.query('DELETE FROM user_plugins WHERE id = $1 AND user_id = $2', [id, userId]);
-      await manager.query('DELETE FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2', [userId, id]);
+      const [, affected] = await manager.query('DELETE FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2', [userId, id]);
       await this.records.clear(userId, id, manager);
+      return affected > 0;
     });
+    if (uninstalled) void this.analytics.record(userId, 'plugin_uninstalled', { plugin: id });
     return true;
   }
 }

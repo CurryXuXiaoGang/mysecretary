@@ -13,6 +13,7 @@ import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
 import type { PluginCardRecord } from '../plugins/plugin-output';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 // 假运行时：能力调用时返回结果和可选卡片
 function makeFakeRuntime(opts: {
@@ -228,6 +229,7 @@ describe('LlmService.buildTools 追加插件工具', () => {
     const providers = bridge
       ? [
           LlmService,
+          analyticsOff(),
           { provide: ConfigService, useValue: { get: (k: string, d?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d } },
           { provide: TasksService, useValue: {} },
           { provide: UsersService, useValue: {} },
@@ -237,6 +239,7 @@ describe('LlmService.buildTools 追加插件工具', () => {
         ]
       : [
           LlmService,
+          analyticsOff(),
           { provide: ConfigService, useValue: { get: (k: string, d?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d } },
           { provide: TasksService, useValue: {} },
           { provide: UsersService, useValue: {} },

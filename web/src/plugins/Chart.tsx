@@ -129,7 +129,7 @@ export function Chart({ chart }: { chart: ChartBlock }) {
       <div><b className="big">{chart.value}</b>{chart.suffix && <span className="weak"> {chart.suffix}</span>}</div>
       {chart.note && <div className="weak">{chart.note}</div>}
       <div ref={box} className="plot">{chart.kind === 'month' ? <Cells chart={chart} width={width} /> : <Lines chart={chart} width={width} />}</div>
-      <CopyButton text={chartText(chart)} />
+      <CopyButton what="card" text={chartText(chart)} />
     </div>
   );
 }

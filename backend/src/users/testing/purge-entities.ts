@@ -19,6 +19,7 @@ import { FeishuNotesTarget } from '../../plugins/feishu-notes/entities/feishu-no
 import { UserPlugin } from '../../plugins/recipes/entities/user-plugin.entity';
 import { PluginRecord } from '../../plugins/recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from '../../plugins/recipes/entities/plugin-daily-content.entity';
+import { UsageEvent } from '../../analytics/entities/usage-event.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent];

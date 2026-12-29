@@ -143,6 +143,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
               right: false,
               child: InlineChat(
                 hintText: l.inlineChatHintTask,
+                entry: 'task_inline',
                 maxPanelHeight: constraints.maxHeight * 0.5,
                 contextBuilder: () => ChatContext.task(widget.taskId),
               ),
@@ -250,7 +251,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 tooltip: l.commonCopy,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-                onPressed: () => copyTextWithToast(context, task.description!),
+                onPressed: () => copyTextWithToast(context, task.description!, what: 'note'),
               ),
             ],
           ),

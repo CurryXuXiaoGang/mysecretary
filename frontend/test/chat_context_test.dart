@@ -48,13 +48,13 @@ void main() {
     }
 
     test('不带上下文（聊天页）：请求体里没有 context', () async {
-      expect(await bodyOfSend(), {'content': '改到 16 点', 'inputType': 2});
+      expect(await bodyOfSend(), {'content': '改到 16 点', 'inputType': 2, 'entry': 'chat'});
     });
 
     test('日历页：带日历上下文', () async {
       expect(await bodyOfSend(context: ChatContext.calendar(DateTime(2026, 12, 22))), {
         'content': '改到 16 点',
-        'inputType': 2,
+        'inputType': 2, 'entry': 'chat',
         'context': {'type': 'calendar', 'date': '2026-12-22'},
       });
     });
@@ -62,7 +62,7 @@ void main() {
     test('详情页：带任务上下文', () async {
       expect(await bodyOfSend(context: const ChatContext.task('123')), {
         'content': '改到 16 点',
-        'inputType': 2,
+        'inputType': 2, 'entry': 'chat',
         'context': {'type': 'task', 'taskId': '123'},
       });
     });
@@ -70,7 +70,7 @@ void main() {
     test('提问页：带插件编号，不带问的那句', () async {
       expect(await bodyOfSend(context: const ChatContext.plugin('u-3f2a', question: '今天体重多少？')), {
         'content': '改到 16 点',
-        'inputType': 2,
+        'inputType': 2, 'entry': 'chat',
         'context': {'type': 'plugin', 'pluginId': 'u-3f2a'},
       });
     });

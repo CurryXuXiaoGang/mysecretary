@@ -8,6 +8,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 const user = { id: '3', timezone: 'Asia/Shanghai', sleepStartTime: '23:00', sleepEndTime: '07:00', workStartTime: '09:00', workEndTime: '18:00', userPromptHabit: null } as never;
 const lookup = { period_start: '2026-12-21', period_end: '2026-12-21' };
@@ -35,6 +36,7 @@ describe('LlmService.streamChat：只查询过、没有成功修改任务，就�
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: tasks },
         { provide: UsersService, useValue: {} },

@@ -74,6 +74,7 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .card.group{padding:0;overflow:hidden}
 .kv{display:flex;width:100%;min-height:52px;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;color:var(--text);text-align:left}
 .kv.error{color:var(--danger)}.kv+.kv{border-top:1px solid var(--border)}.kv>span:last-child{overflow-wrap:anywhere;min-width:0}
+.kv small{display:block}
 .kv input[type=time]{width:auto;padding:4px 8px}.hint{display:block}
 dialog{width:min(420px,calc(100% - 32px));max-height:85dvh;overflow:auto;padding:20px;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:20px}
 dialog::backdrop{background:#0008}

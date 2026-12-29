@@ -14,6 +14,7 @@ import '../models/credit_package.dart';
 import '../models/alipay_order.dart';
 import '../models/monthly_review.dart';
 import '../models/order_record.dart';
+import 'analytics/usage.dart';
 import 'api_error.dart';
 import 'billing_api.dart';
 import '../models/recipe_draft.dart';
@@ -81,7 +82,8 @@ class ApiService implements BillingApi {
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
         options.headers['Accept-Language'] = AppLanguage.current;
-        final token = await _storage.read(key: 'access_token');
+        options.headers.addAll(Usage.headers);
+        final token = options.extra['token'] as String? ?? await _storage.read(key: 'access_token');
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
         }
@@ -506,11 +508,18 @@ class ApiService implements BillingApi {
     return data.map((m) => ChatMessage.fromJson(m as Map<String, dynamic>)).toList();
   }
 
-  Stream<Map<String, dynamic>> sendMessage(String content, {int inputType = 1, ChatContext? context}) async* {
+  // entry：在哪里说的，chat、calendar_inline、task_inline、plugin_ask，只用于使用统计
+  Stream<Map<String, dynamic>> sendMessage(String content,
+      {int inputType = 1, ChatContext? context, String entry = 'chat'}) async* {
     try {
       final response = await _dio.post<ResponseBody>(
         '/chat/messages',
-        data: {'content': content, 'inputType': inputType, if (context != null) 'context': context.toJson()},
+        data: {
+          'content': content,
+          'inputType': inputType,
+          'entry': entry,
+          if (context != null) 'context': context.toJson(),
+        },
         options: Options(
           headers: {'Accept': 'text/event-stream'},
           responseType: ResponseType.stream,
@@ -543,6 +552,15 @@ class ApiService implements BillingApi {
       }
       rethrow;
     }
+  }
+
+  // ---- 使用统计 ----
+
+  /// 发一批使用记录，返回状态码。用给定的令牌：不续期，也不会因为令牌失效把用户带回登录页
+  Future<int?> sendUsage(String body, String token) async {
+    final resp = await _dio.post<void>('/events', data: body,
+        options: Options(validateStatus: (_) => true, extra: {'token': token}));
+    return resp.statusCode;
   }
 
   // ---- Calendar Sync ----

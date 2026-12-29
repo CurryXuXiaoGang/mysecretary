@@ -24,7 +24,7 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
   });
 
   const giveGift = () => svc.credit.topUp(userId, 50, 'gift_new_user');
-  const spend = (points: number) => svc.credit.consume(userId, points * 4500);
+  const spend = (points: number) => svc.credit.consume(userId, points * 4500, 'chat');
   const balance = async (id = userId) => Number((await ds!.query('SELECT balance FROM user_credits WHERE user_id = $1', [id]))[0]?.balance ?? 0);
   const refundCalls = () => (svc.alipay.refundTrade as unknown as { mock: { calls: unknown[][] } }).mock.calls;
 

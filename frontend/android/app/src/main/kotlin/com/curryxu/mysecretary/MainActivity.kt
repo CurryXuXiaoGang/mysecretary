@@ -5,6 +5,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.provider.CalendarContract
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -24,8 +25,14 @@ class MainActivity : FlutterActivity() {
     private var pendingCalendarRangeStart: Long = 0L
     private var pendingCalendarRangeEnd: Long = 0L
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        CrashDiagnostics.install(this) // 放在最前面，引擎和插件初始化时的崩溃也能记下
+        super.onCreate(savedInstanceState)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        CrashDiagnostics.register(this, flutterEngine.dartExecutor.binaryMessenger)
 
         // 通道名沿用 speech，现在只剩 getTimezone（登录流程取系统时区）；语音识别已改为经后端转写
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SPEECH_CHANNEL)

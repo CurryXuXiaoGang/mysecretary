@@ -10,6 +10,7 @@ import UserNotifications
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        CrashDiagnostics.shared.start()
         // 前台时也要显示任务通知、点击通知要回到插件，都靠这个代理
         UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
@@ -21,6 +22,7 @@ import UserNotifications
         let messenger = engineBridge.applicationRegistrar.messenger()
         setupSpeechChannel(messenger)
         setupCalendarChannel(messenger)
+        CrashDiagnostics.shared.register(messenger)
     }
 
     // MARK: - Speech Channel

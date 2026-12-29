@@ -183,7 +183,7 @@ describe.skipIf(!ds)('AiNewsGenerator', () => {
         expect(r.items).toHaveLength(1);
         expect(r.items[0].link).toBe(cand1.link);
       }
-      expect(consumeSpy).toHaveBeenCalledWith(userId, 450);
+      expect(consumeSpy).toHaveBeenCalledWith(userId, 450, 'plugin');
       expect((await store.get(userId))?.status).toBe('ready');
     });
 
@@ -236,7 +236,7 @@ describe.skipIf(!ds)('AiNewsGenerator', () => {
         5,
       );
       await gen.ensure(ctx);
-      expect(consumeSpy).toHaveBeenCalledWith(userId, 4500);
+      expect(consumeSpy).toHaveBeenCalledWith(userId, 4500, 'plugin');
     });
 
     // 边界：outputTokens = 4501 → consume 收到 4501
@@ -254,7 +254,7 @@ describe.skipIf(!ds)('AiNewsGenerator', () => {
         5,
       );
       await gen.ensure(ctx);
-      expect(consumeSpy).toHaveBeenCalledWith(userId, 4501);
+      expect(consumeSpy).toHaveBeenCalledWith(userId, 4501, 'plugin');
     });
 
     // usage_metadata 缺失时：按字数估算 rawTokens，直接传给 consume

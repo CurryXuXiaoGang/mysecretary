@@ -1,8 +1,10 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { usage } from './analytics/usage';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
 import { getLang, hasExplicitLang, setLang, t, useLang } from './i18n';
+import { pageTemplate } from './pageTemplate';
 import { afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
 import { ChatProvider } from './chat/store';
@@ -165,7 +167,23 @@ export function App() {
     };
   }, [navigate, reload, reloadData, comeBack]);
 
-  const signOut = () => void logout().then(signedOut);
+  // 使用统计跟着登录的账号和当前页面走。资料重读中（换了账号）算没有账号：旧账号没发的留着，不发
+  useEffect(() => {
+    usage.tracker?.setAccount(user?.id ?? null, !!user && user.usageStats !== false && !user.isTestAccount);
+  }, [user]);
+  useEffect(() => {
+    // 没走完引导的，主页马上会转到引导页
+    if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
+  }, [location.pathname, user]);
+
+  // 退出和注销后本机不留任何账号的记录；登录失效不算，记录留着等同一账号回来
+  const signOut = () => {
+    usage.tracker?.signingOut(); // 在退掉登录之前
+    void logout().then(() => {
+      usage.tracker?.forgetAll();
+      signedOut();
+    });
+  };
 
   const switchToTest = async () => {
     if (switching.current) return;
@@ -206,7 +224,7 @@ export function App() {
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}
-          onDeleted={() => { testMode.leave(); signedOut(); }}
+          onDeleted={() => { usage.tracker?.forgetAll(); testMode.leave(); signedOut(); }}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
           initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
           onNoticeShown={() => setSent(false)} />} />

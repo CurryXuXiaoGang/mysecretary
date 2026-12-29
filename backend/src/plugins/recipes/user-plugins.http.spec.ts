@@ -417,7 +417,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/try：试写一次', () => {
     const res = await tryWrite(REPORT);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ text: '本周完成：登录页改版' });
-    expect(credits.consume.mock.calls).toEqual([[userA, 120]]);
+    expect(credits.consume.mock.calls).toEqual([[userA, 120, 'plugin']]);
     const [{ n }] = await ds!.query('SELECT (SELECT count(*) FROM user_plugins) + (SELECT count(*) FROM plugin_records) + (SELECT count(*) FROM plugin_daily_content) AS n');
     expect(Number(n)).toBe(0);
   });

@@ -17,8 +17,8 @@ import { ChatService } from './chat.service';
 import { errorParts } from '../common/error.util';
 import { User } from '../users/entities/user.entity';
 import { IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
-import { Type } from 'class-transformer';
-import { ChatContextDto } from './chat-context';
+import { Transform, Type } from 'class-transformer';
+import { CHAT_ENTRIES, ChatContextDto } from './chat-context';
 import { t } from '../i18n/messages';
 
 class SendMessageDto {
@@ -26,8 +26,15 @@ class SendMessageDto {
   @MaxLength(500, { message: () => t('chat.tooLong') })
   content: string;
 
-  // 1=文字, 2=语音转文字
+  // 1=文字, 2=语音转文字；别的值按文字算，不挡消息
+  @IsOptional()
+  @Transform(({ value }) => (value === 2 ? 2 : 1))
   inputType?: number;
+
+  // 从哪个聊天框发的，只用于使用统计；不认识的当没带
+  @IsOptional()
+  @Transform(({ value }) => (CHAT_ENTRIES.includes(value) ? value : undefined))
+  entry?: string;
 
   // 用户此刻正在看的日期或任务，或者正在回答哪个插件到点的提问；聊天页发的消息没有这个字段
   @IsOptional()
@@ -61,7 +68,7 @@ export class ChatController {
     const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': \n\n'); }, 2000);
 
     try {
-      for await (const chunk of this.chatService.handleMessage(user, dto.content, dto.inputType || 1, dto.context)) {
+      for await (const chunk of this.chatService.handleMessage(user, dto.content, dto.inputType || 1, dto.context, dto.entry ?? 'chat')) {
         res.write(chunk);
       }
     } catch (err) {

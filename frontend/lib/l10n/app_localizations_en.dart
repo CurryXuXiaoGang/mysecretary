@@ -570,6 +570,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGoToSettings => 'Open settings';
 
   @override
+  String get settingsUsageStats => 'Usage statistics';
+
+  @override
+  String get settingsUsageStatsHint =>
+      'Records which features you use, never what you write';
+
+  @override
   String get settingsSectionAbout => 'About';
 
   @override

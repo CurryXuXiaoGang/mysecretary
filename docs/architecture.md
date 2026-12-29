@@ -56,7 +56,7 @@ flowchart LR
 几条贯穿全局的约定（都写在 `openspec/config.yaml`）：
 
 - 所有接口都在 `/api` 前缀下，只有给负载均衡器用的 `GET /health` 留在根路径。
-- 默认所有接口要登录（全局 `JwtAuthGuard`），只有健康检查、支付宝回调、插件授权回调、账号注销通知这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
+- 默认所有接口要登录（全局 `JwtAuthGuard`），只有健康检查、支付宝回调、插件授权回调、账号注销通知、客户端崩溃上报这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
 - 所有按用户的查询都带 `user_id`，不得越权。
 - 点数以「毫点」整数存储（1 点 = 1000 毫点），入账和扣点都靠数据库条件更新保证恰好一次，不依赖 Redis。
 - 配置只读 `backend/config.yaml`（不提交，模板是 `config.example.yaml`）；云端的 `config.yaml` 在容器启动时现场生成。
@@ -77,6 +77,8 @@ flowchart LR
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
 | `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
 | `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块；`plugins/recipes` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、用途和例子、预览和试写、记录本服务）；`PluginDirectory` 按请求聚合官方 + 用户自建插件；`GET /plugins` 每一项带上设好的到点提醒（几点、哪几天、说什么），由手机自己排通知 |
+| `client-errors` | `POST /client-errors`（公开）：接收网页和 App 的崩溃上报，校验、限流、换算网页堆栈，记成 ERROR 日志；不建表 |
+| `analytics` | 使用统计：`POST /events` 收客户端的界面事件，业务模块在提交之后经同一个写入口记结果事件；按 `events.json` 校验，用户编号换成带密钥的摘要再存；每天 03:30 汇总到 `usage_daily`，并删掉满 180 天的原始事件 |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 
@@ -93,6 +95,8 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
 | 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
 | 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录）；`connection/start` 可带 `client: 'web'`，回调对网页发起的授权返回 302 跳回网页版 `/plugins/<编号>?connect=<结果>`，对手机发起的返回 HTML 页面；自建插件：`GET /plugins/builder`、`POST /plugins/mine/preview`（建好以后的样子，按场合排，不调模型）、`POST /plugins/mine/try`（试写一次：`{ mode: 'write'\|'daily', prompt, material? }` → `{ text }`，调模型、按输出扣点，不保存；不在名单 403，没写要求或太长 400，点数不够 402，没写出来 502 不扣点）、`POST /plugins/mine`、`GET /plugins/mine/:id`、`PUT /plugins/mine/:id`、`DELETE /plugins/mine/:id`（增删改查，仅限插件主人；`GET /plugins/builder` 写在 `plugins.controller.ts` 的 `@Get(':id')` 之前） |
+| 崩溃上报 | `POST /client-errors`（`@Public()`，请求体上限 16KB；同一 IP 每小时 20 条、全部每小时 60 条，超出返回 429；成功返回 204） |
+| 使用统计 | `POST /events`（一批最多 100 条，请求体上限 64KB；每账号每分钟 60 次，超出返回 429；成功返回 204，没配密钥时也返回 204 但不存） |
 | 运维 | `GET /health`（根路径，无前缀） |
 
 ## 4. 登录与会话
@@ -160,7 +164,8 @@ frontend/lib/
 ├── providers/            Riverpod：auth、chat、calendar、billing、legal
 ├── services/             api_service（dio、SSE、令牌与 401 刷新）、billing_api、
 │                         calendar_service（写系统日历）、alipay_payment、legal_service、
-│                         task_reminder/（任务通知和插件提醒的调度器、通知库适配器）
+│                         task_reminder/（任务通知和插件提醒的调度器、通知库适配器）、
+│                         crash/（崩溃上报）、page_tracker（当前页面模板）
 ├── models/               user、task、chat_message、credit_*、order_record ...
 └── widgets/              main_scaffold（底部三个标签：聊天 / 日历 / 我的）、
                           avatar（秘书头像 20 张、用户头像 12 张，都是 assets/images/avatars/ 下打包的图片，选中的编号记在账号上、和网页同步，本机按用户缓存）
@@ -178,7 +183,11 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片；页面在 `src/pages/`，积木和卡片在 `src/plugins/`）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片；页面在 `src/pages/`，积木和卡片在 `src/plugins/`）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
+
+崩溃上报：生产构建的网页和发布版 App（Android、iOS 的 Dart 层）出错时发 `POST /api/client-errors`，只含错误类型、代码位置、平台、版本号、页面模板和时间，不含错误消息原文，不带令牌和 Cookie；发不出去的存在本机（最多 10 条、7 天），下次启动补发。原生层崩溃还没做。
+
+使用统计：两端用同一份事件清单（`backend/src/analytics/events.json`，各自的测试拿常量和它对照）。界面事件由客户端记，先进本机队列（按账号分开，最多 1000 条、7 天），攒够 20 条、切到后台或每 30 秒发一次；发消息、建任务、付款这类以服务端结果为准的由后端记，按请求头 `X-Session-Id` 归到同一次会话。只有发布版 App 和生产构建的网页会记；测试账户不记；用户在「我的」页或网页设置里关掉「使用数据统计」后不再记，已存的原始事件删除。没有查看用的接口，报表用 `deploy/stats.sh`。
 
 ## 7. 部署架构（AWS）
 
@@ -258,6 +267,8 @@ flowchart LR
 - 同一个错误只开一个 Issue：指纹由项目、日志上下文、归一化后的消息首行和堆栈里第一个应用代码帧算出，订单号、用户 ID、行列号变化不影响它。
 - 脱敏发生在存储和发送之前，抹完之后还有一道闸门：仍有可疑残留就整段扣留，Issue 标题变成「已扣留：疑似含敏感信息」，只留应用代码帧、指纹和次数；每天最多新开 10 个；开 Issue 前确认目标仓库的可见性：私有直接写，公开需要显式放行，查不到则拒绝。
 - 分诊是异步旁路，它出任何故障都不影响线上服务。需求以 `openspec/specs/ops/error-triage` 为准，运维见 [`deploy/README.md`](../deploy/README.md) 的「错误分诊」。
+
+客户端崩溃也走这条路：`client-errors` 接口记的是 context 为 `ClientCrash` 的 ERROR 日志。每个北京时间自然日最多 5 种客户端错误记 ERROR，之后新的种类只记 WARN，给后端自己的错误留名额。
 
 #### 用户反馈共用这个 Lambda
 

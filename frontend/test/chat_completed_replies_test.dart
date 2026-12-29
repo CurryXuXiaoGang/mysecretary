@@ -18,7 +18,7 @@ void main() {
   Future<void> tick() => Future<void>.delayed(Duration.zero);
 
   ChatNotifier notifierWith(Stream<Map<String, dynamic>> Function() stream, {List<ChatContext?>? seen}) => ChatNotifier(
-        sendStream: (content, {inputType = 1, context}) {
+        sendStream: (content, {inputType = 1, context, entry = 'chat'}) {
           seen?.add(context);
           return stream();
         },
