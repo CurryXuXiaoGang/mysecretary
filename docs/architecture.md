@@ -185,7 +185,7 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹；电脑睡着、断了网错过的，晚 5 分钟以内补一次。响过哪几条记在 `localStorage`，刷新、换一个标签页来响都不重复。在一个标签页里退出登录，别的标签页也停下（`localStorage` 的 `signedOut`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
 
 崩溃上报：生产构建的网页和发布版 App（Android、iOS 的 Dart 层）出错时发 `POST /api/client-errors`，只含错误类型、代码位置、平台、版本号、页面模板和时间，不含错误消息原文，不带令牌和 Cookie；发不出去的存在本机（最多 10 条、7 天），下次启动补发。原生层崩溃还没做。
 
