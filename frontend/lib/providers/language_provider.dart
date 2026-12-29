@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../l10n/app_language.dart';
 import '../l10n/app_localizations.dart';
+import '../models/user.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
 import 'auth_provider.dart';
 
@@ -11,6 +13,7 @@ const _kLanguageKey = 'appLanguage';
 String? _valid(String? code) => code == 'zh' || code == 'en' ? code : null;
 
 class LanguageState {
+  // 本机记着的语言：用户在本机点选的，或最近一次取到的账号语言
   final String? explicit;
   final String? server;
   final String system;
@@ -30,40 +33,72 @@ class LanguageNotifier extends StateNotifier<LanguageState> {
   final Future<void> Function(String code)? syncToServer;
   final void Function(String code)? onChanged;
 
+  String? _userId;
+  Object? _fetched;
+  // 见过的最大账号语言次数，比它小的资料是旧的
+  int _maxRev = 0;
+  // 还没回来的保存个数
+  int _saving = 0;
+
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _update(LanguageState(
-      explicit: _valid(prefs.getString(_kLanguageKey)),
+      // 账号语言可能比本机读取先到
+      explicit: state.explicit ?? _valid(prefs.getString(_kLanguageKey)),
       server: state.server,
       system: state.system,
     ));
-    // 服务端语言已知时（fireImmediately 比 load() 早到），补做一次同步
-    if (state.server != null) await syncIfNeeded(state.server);
   }
 
-  void onServerLanguage(String? code) {
-    _update(LanguageState(explicit: state.explicit, server: _valid(code), system: state.system));
+  // 登录状态里的资料变了。只应用真的重新取到的资料，本地拷贝不算
+  void onProfile(AppUser? user) {
+    if (user == null) {
+      _userId = null;
+      _fetched = null;
+      _maxRev = 0;
+      _saving = 0;
+      _update(LanguageState(explicit: state.explicit, system: state.system));
+      return;
+    }
+    final fetched = user.fetched ?? user;
+    if (identical(fetched, _fetched)) return;
+    _fetched = fetched;
+    if (_userId != null && user.id != _userId) {
+      _maxRev = 0;
+      _saving = 0;
+    }
+    _userId = user.id;
+
+    final rev = user.languageRev;
+    if (rev > 0 && rev < _maxRev) return;
+    if (rev > _maxRev) _maxRev = rev;
+    if (_saving > 0) return;
+
+    final code = _valid(user.language);
+    final fromAccount = rev > 0 && code != null;
+    if (fromAccount) unawaited(_remember(code));
+    _update(LanguageState(explicit: fromAccount ? code : state.explicit, server: code, system: state.system));
   }
 
+  // 只有用户点选走这里，也只有这里写账号
   Future<void> choose(String code) async {
     final valid = _valid(code);
     if (valid == null) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kLanguageKey, valid);
-    _update(LanguageState(explicit: valid, server: state.server, system: state.system));
-    await _sync(valid);
-  }
-
-  Future<void> syncIfNeeded(String? serverLanguage) async {
-    final explicit = state.explicit;
-    if (explicit != null && explicit != serverLanguage) await _sync(explicit);
-  }
-
-  // 离线时失败没关系：本机选择已经生效，下次登录或启动会再同步
-  Future<void> _sync(String code) async {
+    _saving++;
     try {
-      await syncToServer?.call(code);
-    } catch (_) {}
+      _update(LanguageState(explicit: valid, server: state.server, system: state.system));
+      await _remember(valid);
+      await syncToServer?.call(valid);
+    } catch (_) {
+      // 失败不补写：本机先保持所选，下次取到资料时以账号为准
+    } finally {
+      if (_saving > 0) _saving--;
+    }
+  }
+
+  Future<void> _remember(String code) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kLanguageKey, code);
   }
 
   void _update(LanguageState next) {
@@ -78,7 +113,7 @@ final languageProvider = StateNotifierProvider<LanguageNotifier, LanguageState>(
   final notifier = LanguageNotifier(
     syncToServer: (code) async {
       if (ref.read(authProvider).isLoggedIn) {
-        await ref.read(authProvider.notifier).updateSettings({'language': code});
+        await ref.read(authProvider.notifier).updateSettings({'accountLanguage': code});
       }
     },
     onChanged: (code) {
@@ -93,10 +128,6 @@ final languageProvider = StateNotifierProvider<LanguageNotifier, LanguageState>(
       }
     },
   );
-  ref.listen<AuthState>(authProvider, (previous, next) {
-    notifier.onServerLanguage(next.user?.language);
-    final justLoggedIn = next.isLoggedIn && !(previous?.isLoggedIn ?? false);
-    if (justLoggedIn) notifier.syncIfNeeded(next.user!.language);
-  }, fireImmediately: true);
+  ref.listen<AuthState>(authProvider, (_, next) => notifier.onProfile(next.user), fireImmediately: true);
   return notifier;
 });

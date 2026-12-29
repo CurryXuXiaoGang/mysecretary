@@ -52,7 +52,7 @@ void main() {
   test('没改过名字：从中文切到英文后，秘书名字变成 Xiaobai', () async {
     final auth = await loggedIn();
     expect(auth.state.user!.assistantName, '小白');
-    final language = LanguageNotifier(system: 'zh', syncToServer: (code) => auth.updateSettings({'language': code}));
+    final language = LanguageNotifier(system: 'zh', syncToServer: (code) => auth.updateSettings({'accountLanguage': code}));
 
     await language.choose('en');
 
@@ -61,7 +61,7 @@ void main() {
 
   test('改过名字：切换语言后名字不变', () async {
     final auth = await loggedIn(custom: '阿福');
-    final language = LanguageNotifier(system: 'zh', syncToServer: (code) => auth.updateSettings({'language': code}));
+    final language = LanguageNotifier(system: 'zh', syncToServer: (code) => auth.updateSettings({'accountLanguage': code}));
 
     await language.choose('en');
 
