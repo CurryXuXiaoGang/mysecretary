@@ -74,6 +74,21 @@ describe('mergeLatest', () => {
     expect(order([rec('local_1', 'q', 62)], [rec('s2', 'q', 60)], true)).toEqual(['s2']);
   });
 
+  describe('插件问的那句，跟着它下面的回答走', () => {
+    const asked = (id: string, content: string, minute: number): Message => ({ ...rec(id, content, minute, 2), isAsked: true });
+    const prev = [s1, asked('local_1', '体重多少？', 1), rec('local_2', '62.4', 1)];
+    it('回答存好了：换成服务端存的那句。插件刚在手机上改了话、刚卸载的，按服务端的来', () => {
+      const saved = rec('s3', '62.4', 1), reply = rec('s4', '记好了', 2, 2);
+      expect(order(prev, [s1, rec('s2', '体重多少？', 1, 2), saved, reply])).toEqual(['s1', 's2', 's3', 's4']);
+      expect(order(prev, [s1, rec('s2', '今天称了吗？', 1, 2), saved, reply])).toEqual(['s1', 's2', 's3', 's4']);
+      expect(order(prev, [s1, saved, reply])).toEqual(['s1', 's3', 's4']);
+    });
+    it('昨天的回答没发出去，今天在手机上回了：昨天的两句还在原处，不插到今天的中间', () => {
+      const page = [s1, rec('s2', '体重多少？', 60, 2), rec('s3', '63', 60), rec('s4', '记好了', 61, 2)];
+      expect(order(prev, page)).toEqual(['s1', 'local_1', 'local_2', 's2', 's3', 's4']);
+    });
+  });
+
   describe('每日卡片上面的问题，回答晚到', () => {
     const q = rec('s2', 'q', 1);
     const a = rec('s3', 'a', 3, 2);
@@ -85,6 +100,10 @@ describe('mergeLatest', () => {
     it('还是没有回答，或者后面又是一个问题：不动', () => {
       expect(order([s1, q, card], [s1, q])).toEqual(['s1', 's2', 'local_card']);
       expect(order([s1, q, card], [s1, q, rec('s4', 'q2', 4)])).toEqual(['s1', 's2', 'local_card', 's4']);
+    });
+    it('后面那句是插件又在问（在提问页回的），不是它的回答：卡片不动，不插到问和答的中间', () => {
+      const later = [rec('s4', '体重多少？', 5, 2), rec('s5', '62.4', 5), rec('s6', '记好了', 6, 2)];
+      expect(order([s1, q, card], [s1, q, ...later])).toEqual(['s1', 's2', 'local_card', 's4', 's5', 's6']);
     });
     it('问候还在原来的位置；卡片之后没发出去的问题，还在卡片之后', () => {
       const greeting: Message = { ...rec('local_hi', '早上好', 2, 2), isProactiveGreeting: true };

@@ -2,7 +2,8 @@ import { MouseEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Key, t } from '../i18n';
 import { shouldSend } from '../shouldSend';
-import { Context } from '../types';
+import { touchOnly } from '../touchOnly';
+import { Context, Question } from '../types';
 import { warmUp } from '../voice/aloud';
 import { canRecord } from '../voice/recorder';
 import { useSpeech } from '../voice/useSpeech';
@@ -13,10 +14,8 @@ import { useChat } from './store';
 // oxlint-disable-next-line react/only-export-components
 export const keepFocus = (e: MouseEvent) => e.preventDefault();
 
-// 只有触屏的设备，键盘按不出 Shift 加回车：回车就是换行，点「发送」才发
-const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
-
-export function Composer({ context, hint, draft: state }: { context?: Context; hint: string; draft: DraftState }) {
+// question：插件在问的那句，下一句就是在回答它
+export function Composer({ context, hint, draft: state, question, entry }: { context?: Context; hint: string; draft: DraftState; question?: Question; entry?: string }) {
   const { send, streaming, noCredits } = useChat();
   const [draft, setDraft] = state;
   const [warning, setWarning] = useState<Key>();
@@ -35,7 +34,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
     setDraft(NOTHING);
     setWarning(undefined);
     warmUp();
-    void send(text, context, draft.spoken);
+    void send(text, context, draft.spoken, question, entry);
   };
   const mic = t(phase ? 'voiceFinish' : 'voiceStart');
   const doing = phase && t(phase === 'asking' ? 'voiceAsking' : phase === 'finishing' ? 'voiceStatusProcessing' : 'voiceRecordingNow');
@@ -70,7 +69,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
             onChange={(e) => { setDraft({ text: e.target.value, spoken: draft.spoken && e.target.value !== '' }); setWarning(undefined); }}
             onKeyDown={(e) => {
               const enter = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
-              if (!shouldSend(enter) || touchOnly()) return;
+              if (!shouldSend(enter) || touchOnly()) return; // 只有触屏的：回车就是换行，点「发送」才发
               e.preventDefault();
               if (!e.repeat) submit(); // 用回车点了「说完了」手还没松：光标已经在这里，别把刚说的发出去
             }} />

@@ -77,12 +77,16 @@ const zh = {
   voiceStatusProcessing: '正在整理…', voiceErrorBusy: '语音服务繁忙，请稍后再试或改用键盘输入', voiceErrorNoSound: '没听到声音，请再说一次',
   voiceErrorUnavailable: '语音识别暂时不可用，请改用键盘输入', voiceErrorEmpty: '没听清，请再说一次', voiceErrorLimit: '已达到 60 秒上限',
   aboutFeatureVoice: '语音交互', aboutFeatureVoiceHint: '语音输入与播报',
+  pluginAskTitle: '提醒', pluginAskHint: '回一句就行', pluginAskGone: '没找到这个提醒，插件可能已经卸载或者改过了',
   ...builderZh,
   // 只有网页才有的说明
   voiceStart: '语音输入', voiceFinish: '说完了', voiceAsking: '正在打开麦克风…', voiceRecording: '正在录音 {seconds} 秒', voiceRecordingNow: '正在录音',
   voiceNotAllowed: '需要麦克风权限才能语音输入，请在浏览器里允许', voiceNoMic: '没有找到麦克风，接上后再试',
   readAloud: '朗读', readNoVoice: '这台设备没有能在本机朗读的声音',
-  pluginBuilderRemindOnPhone: '到点是手机上的 App 响，网页不响。保存以后，手机下次打开 App 就排上',
+  pluginBuilderRemindOnPhone: '到点手机上的 App 会响。保存以后，手机下次打开 App 就排上',
+  remindHere: '在这台电脑上提醒我', remindHereHint: '任务开始、插件到点时弹通知。网页开着才响，手机照常响',
+  remindHereBlocked: '浏览器没让弹通知，现在不会响。点地址栏左边的图标，把通知改成允许；Safari 在「设置 › 网站 › 通知」里改',
+  remindHereOn: '网页开着时，这台电脑也响。', remindHereOff: '这台电脑没有打开提醒。', remindHereGo: '去设置',
   pluginBuilderOpenOnWeb: '点主页右上角的"插件"，再点"{name}"', leaveTitle: '还没保存，要离开吗？', leaveBody: '离开以后，填过的内容不会留着。', leaveStay: '留下', leaveGo: '离开',
   pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
 };
@@ -181,11 +185,15 @@ const en: Record<Key, string> = {
   voiceErrorNoSound: 'Nothing heard. Please try again.', voiceErrorUnavailable: 'Voice recognition is temporarily unavailable. Use the keyboard instead.',
   voiceErrorEmpty: "Couldn't catch that. Please try again.", voiceErrorLimit: '60-second limit reached',
   aboutFeatureVoice: 'Voice', aboutFeatureVoiceHint: 'Voice input and replies',
+  pluginAskTitle: 'Reminder', pluginAskHint: 'Just reply here', pluginAskGone: 'This reminder is gone. The plugin may have been removed or changed.',
   ...builderEn,
   voiceStart: 'Voice input', voiceFinish: 'Finish speaking', voiceAsking: 'Turning on the microphone…', voiceRecording: 'Recording {seconds}s', voiceRecordingNow: 'Recording',
   voiceNotAllowed: 'Microphone access is required for voice input. Please allow it in your browser.', voiceNoMic: 'No microphone found. Connect one and try again.',
   readAloud: 'Read aloud', readNoVoice: 'This device has no voice that can read aloud offline',
-  pluginBuilderRemindOnPhone: "The app on your phone rings at that time; the web doesn't. After you save, it's set the next time you open the app",
+  pluginBuilderRemindOnPhone: "The app on your phone rings at that time. After you save, it's set the next time you open the app.",
+  remindHere: 'Remind me on this computer', remindHereHint: 'Shows a notification when a task starts or a plugin asks. Only while this site is open; your phone still rings',
+  remindHereBlocked: "Your browser isn't allowing notifications, so nothing will show. Click the icon to the left of the address and allow notifications. In Safari, go to Settings › Websites › Notifications",
+  remindHereOn: 'This computer rings too while the site is open.', remindHereOff: "Reminders aren't turned on for this computer.", remindHereGo: 'Settings',
   pluginBuilderOpenOnWeb: 'Tap "Plugins" at the top right of the home page, then "{name}"', leaveTitle: 'Leave without saving?', leaveBody: "What you've filled in won't be kept.", leaveStay: 'Stay', leaveGo: 'Leave',
   pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
   deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
@@ -205,7 +213,9 @@ export const getLang = () => current;
 export const hasExplicitLang = () => stored() !== null;
 export function setLang(lang: Lang, explicit: boolean) {
   current = lang;
-  if (explicit) localStorage.setItem('lang', lang);
+  if (explicit) {
+    try { localStorage.setItem('lang', lang); } catch { /* 浏览器里存不下了：这一次照样生效 */ }
+  }
   show();
   listeners.forEach((f) => f());
 }

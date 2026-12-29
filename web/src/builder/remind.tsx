@@ -2,6 +2,7 @@ import { ReactNode, useState } from 'react';
 import { testMode } from '../api';
 import { t } from '../i18n';
 import { PluginIcon } from '../plugins/PluginIcon';
+import { RingsHere } from '../reminders/RemindHere';
 import { Basics, WithExamples } from './basics';
 import { Chips, Input, Label, Note, Remove, Toggle } from './controls';
 import { Draft } from './draft';
@@ -10,9 +11,9 @@ import { addTime, EVERY_DAY, inOrder, remindDays, toggleDay, turnRemind, WORKDAY
 import { current } from './state';
 import { Builder } from './useBuilder';
 
-// 到点提醒：几点、哪几天、说什么、通知的样子。只在手机上响，不申请浏览器的通知权限
+// 到点提醒：几点、哪几天、说什么、通知的样子。这里不申请浏览器的通知权限，要在设置页打开
 
-const PhoneOnly = () => <div className="notice">{t(testMode.on() ? 'pluginReminderTestAccount' : 'pluginBuilderRemindOnPhone')}</div>;
+const WhoRings = () => <div className="notice">{t(testMode.on() ? 'pluginReminderTestAccount' : 'pluginBuilderRemindOnPhone')}<RingsHere /></div>;
 const Switch = ({ b, text }: { b: Builder; text: string }) => {
   const on = current(b.state).draft.remindOn;
   return (
@@ -91,16 +92,16 @@ export const LogRemind = ({ b }: { b: Builder }) => (
   <>
     <h3>{t('pluginBuilderRemindTitle')}</h3>
     <Switch b={b} text={t('pluginBuilderRemindSave')} />
-    {current(b.state).draft.remindOn ? <><PhoneOnly /><Times b={b} /><Days b={b} /><What b={b} /><Preview b={b} /></> : <Note>{t('pluginBuilderRemindLater')}</Note>}
+    {current(b.state).draft.remindOn ? <><WhoRings /><Times b={b} /><Days b={b} /><What b={b} /><Preview b={b} /></> : <Note>{t('pluginBuilderRemindLater')}</Note>}
   </>
 );
 // 到点叫我第 2、3 步
 export const RemindSetup = ({ b }: { b: Builder }) => <WithExamples b={b}><Basics b={b} /><What b={b} /></WithExamples>;
-export const RemindTime = ({ b }: { b: Builder }) => <><h3>{t('pluginBuilderRemindTimeTitle')}</h3><PhoneOnly /><Times b={b} /><Days b={b} /><Preview b={b} /></>;
+export const RemindTime = ({ b }: { b: Builder }) => <><h3>{t('pluginBuilderRemindTimeTitle')}</h3><WhoRings /><Times b={b} /><Days b={b} /><Preview b={b} /></>;
 // 更多设置里的，样子到最后一步看
 export const MoreRemind = ({ b }: { b: Builder }): ReactNode => (
   <>
     <Switch b={b} text={t('pluginBuilderRemindMe')} />
-    {current(b.state).draft.remindOn && <><PhoneOnly /><Times b={b} /><Days b={b} /><What b={b} /><Note>{t('pluginBuilderRemindCaution')}</Note></>}
+    {current(b.state).draft.remindOn && <><WhoRings /><Times b={b} /><Days b={b} /><What b={b} /><Note>{t('pluginBuilderRemindCaution')}</Note></>}
   </>
 );

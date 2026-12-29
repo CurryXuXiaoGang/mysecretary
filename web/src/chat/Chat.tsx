@@ -4,7 +4,7 @@ import { dateKey } from '../calendar/model';
 import { CopyButton } from '../copy';
 import { t } from '../i18n';
 import { PluginCard } from '../plugins/PluginCard';
-import { Context, Message, User } from '../types';
+import { Context, Message, Question, User } from '../types';
 import { ReadAloud } from '../voice/ReadAloud';
 import { Composer } from './Composer';
 import { DraftState, NOTHING } from './draft';
@@ -47,19 +47,20 @@ const HEAD = 80; // 每日卡片至少露出这么高，看得到插件名和标
 const newest = (el: HTMLElement, card: HTMLElement | null, above: HTMLElement | null) =>
   card ? Math.max(above?.offsetTop ?? 0, card.offsetTop + HEAD - el.clientHeight) : el.scrollHeight;
 
-type Props = { context?: Context; hint: string; draft?: DraftState; user?: User; home?: boolean; taps?: number };
-export function Chat({ context, hint, draft, ...rest }: Props) {
+type Props = { context?: Context; hint: string; draft?: DraftState; question?: Question; entry?: string; user?: User; home?: boolean; taps?: number };
+export function Chat({ context, hint, draft, question, entry, ...rest }: Props) {
   const own = useState(NOTHING);
   return (
     <div className="main">
-      <Messages {...rest} />
-      <Composer context={context} hint={hint} draft={draft ?? own} />
+      <Messages {...rest} question={question} />
+      <Composer context={context} hint={hint} draft={draft ?? own} question={question} entry={entry} />
     </div>
   );
 }
 
-// 状态、横幅和消息。home：主页的聊天，去别的页面再回来还停在原来那条。taps：点了几次「聊天」标签，再点就回到最新处
-export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' | 'taps'>) {
+// 状态、横幅和消息。home：主页的聊天，去别的页面再回来还停在原来那条。taps：点了几次「聊天」标签，再点就回到最新处。
+// question：插件在问的那句，没回之前画在最下面，不算聊天记录
+export function Messages({ user, home, taps = 0, question }: Pick<Props, 'user' | 'home' | 'taps' | 'question'>) {
   const chat = useChat();
   const box = useRef<HTMLDivElement>(null);
   const first = useRef<{ el: HTMLElement; top: number } | null>(null); // 现在的第一条消息和它的位置
@@ -131,8 +132,8 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
   const firstId = chat.messages[0]?.id;
   const last = chat.messages[chat.messages.length - 1];
   const day = (m: Message) => dateKey(new Date(m.createdAt));
-  // 最后那批每日卡片从第几条开始；最后不是每日卡片时就是总条数。前一天的不算同一批
-  const tail = chat.messages.findLastIndex((m) => !m.isDailyCard || day(m) !== day(last)) + 1;
+  // 最后那批每日卡片从第几条开始；最后不是每日卡片时就是总条数。前一天的不算同一批。下面还有一句在问的，也不算在最后
+  const tail = question ? chat.messages.length : chat.messages.findLastIndex((m) => !m.isDailyCard || day(m) !== day(last)) + 1;
   const aboveId = chat.messages[tail - 1]?.id;
 
   // 刚发出一句、又点了一次「聊天」：翻着旧消息的也回到最新处。回来时本来就在回复的不算
@@ -142,7 +143,7 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
     if (taps !== before.current.taps || (streaming && !before.current.streaming)) stick.current = true;
     before.current = { taps, streaming };
   }, [taps, streaming]);
-  useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error, taps]);
+  useLayoutEffect(follow, [follow, last?.id, aboveId, chat.partial, chat.error, taps, question?.text]);
   useLayoutEffect(() => {
     // 补进更早的消息：原来的第一条下移了多少就滚多少，阅读位置不动；下面同时变长不影响
     const el = box.current!, was = first.current;
@@ -159,6 +160,7 @@ export function Messages({ user, home, taps = 0 }: Pick<Props, 'user' | 'home' |
   rows.splice(tail, 0,
     chat.streaming && <div key="streaming" className="msg"><Avatar kind="assistant" id={user?.assistantAvatar} size={32} /><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>,
     chat.error && <p key="error" className="error">{chat.error}</p>);
+  if (question) rows.push(<Bubble key="question" message={{ id: 'question', role: 2, content: question.text, createdAt: question.at }} user={user} />);
 
   return (
     <>

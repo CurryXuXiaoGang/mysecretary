@@ -9,6 +9,7 @@ import { Confirm } from '../Confirm';
 import { Dialog } from '../Dialog';
 import { getLang, Key, Lang, setLang, t } from '../i18n';
 import { PluginSummary } from '../plugins/types';
+import { RemindSwitch } from '../reminders/RemindHere';
 import { TimeRow } from '../TimeRow';
 import { Settings as Patch, User } from '../types';
 import { useMounted } from '../useMounted';
@@ -24,6 +25,7 @@ type Props = {
   save: (patch: Patch) => Promise<void>;
   onLogout: () => void;
   onDeleted: () => void;
+  onExpired: () => void; // 登录已经失效，账号还在
   onSwitchToTest: () => Promise<void>;
   onSwitchBack: () => void;
   onResetTest: () => Promise<void>;
@@ -31,7 +33,7 @@ type Props = {
   onNoticeShown?: () => void;
 };
 
-export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '', onNoticeShown }: Props) {
+export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchToTest, onSwitchBack, onResetTest, initialNotice = '', onNoticeShown }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(initialNotice);
@@ -127,11 +129,12 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
         {!user.isTestAccount && (
           <label className="kv">
             <span>{t('usageStats')}<small className="weak">{t('usageStatsHint')}</small></span>
-            <input type="checkbox" role="switch" className="check" checked={user.usageStats !== false}
+            <input type="checkbox" role="switch" className="switch" checked={user.usageStats !== false}
               onChange={(e) => void apply({ usageStats: e.target.checked }).catch(() => {})} />
           </label>
         )}
       </div>
+      <RemindSwitch test={user.isTestAccount} />
       <div className="card group">
         <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>
           {t('pluginsTitle')}
@@ -176,7 +179,7 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
           onConfirm={remove} />
       )}
       {open === 'expired' && (
-        <Confirm title={t('deleteAccount')} body={t('deleteExpired')} action={t('goToLogin')} onClose={close} onConfirm={onDeleted} />
+        <Confirm title={t('deleteAccount')} body={t('deleteExpired')} action={t('goToLogin')} onClose={close} onConfirm={onExpired} />
       )}
       {open === 'reset' && (
         <Confirm title={t('resetTestData')} body={t('resetTestConfirm')} action={t('resetTestAction')} danger onClose={close}

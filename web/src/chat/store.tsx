@@ -4,9 +4,10 @@ import { todayKey } from '../calendar/model';
 import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
-import { Context, Message, Task, User } from '../types';
+import { Context, Message, Question, Task, User } from '../types';
 import { useMounted } from '../useMounted';
 import { read } from '../voice/aloud';
+import { useAnswers } from './answers';
 import { Draft, NOTHING } from './draft';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
@@ -31,6 +32,7 @@ function useChatState(reset: () => void) {
   const [error, setError] = useState(''); // 上一句为什么没得到回答
   const [loadError, setLoadError] = useState(''); // 记录为什么没取到，取到就清掉
   const [noCredits, setNoCredits] = useState(false);
+  const { answered, answering, settled, recheck } = useAnswers();
   const [replies, setReplies] = useState(0); // 回复结束、人回来都加一：任务可能变了
   const draft = useState<Draft>(NOTHING); // 主页输入框：去别的页面再回来还在
   const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
@@ -68,9 +70,10 @@ function useChatState(reset: () => void) {
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
     update(merged.messages);
+    recheck(merged.messages, merged.matches, busy.current);
     setLoadError('');
     if (merged.reset) setHasMore(page.length >= 20);
-  }, [update]);
+  }, [update, recheck]);
   // 后来有了回答，没得到回答的原因就过时了
   const forgive = useCallback(() => {
     if (list.current.findLast((m) => !m.isDailyCard && !m.isProactiveGreeting)?.role === 2) setError('');
@@ -193,11 +196,18 @@ function useChatState(reset: () => void) {
     }
   }, [hasMore, update]);
 
-  const send = useCallback(async (content: string, context?: Context, spoken = false) => {
+  // question：这句是在回答插件问的那句，把它也放进列表，服务端也是先存它、再存这句。entry：在哪个框里说的，只用于使用统计
+  const send = useCallback(async (content: string, context?: Context, spoken = false, question?: Question, entry = entryOf(context)) => {
     if (busy.current) return;
     busy.current = true;
     const turn = ++sent.current;
-    append(local(1, content));
+    const mine = local(1, content);
+    if (question) {
+      context = { type: 'plugin', pluginId: question.pluginId };
+      answering(question.visit, mine.id);
+      append(local(2, question.text, { isAsked: true }));
+    }
+    append(mine);
     placeRef.current = null; // 在日历、任务详情里又说了一句：回到聊天看刚说的，不停在以前翻到的那条
     setStreaming(true);
     setPartial('');
@@ -208,7 +218,7 @@ function useChatState(reset: () => void) {
     let failed = false;
     let reset = false; // 秘书执行了清空测试数据
     try {
-      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context, entry: entryOf(context) }) });
+      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context, entry }) });
       await readSse(res.body!, (e) => {
         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
         else if (e.type === 'status') setStatus(e.message);
@@ -225,6 +235,8 @@ function useChatState(reset: () => void) {
       // 读流中断抛的是浏览器自带的英文错误
       if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
+    if (question) settled(question.visit, finished, failed, list.current);
+    else recheck(list.current, new Map(), false); // 回的时候取到过记录，那时没下结论
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
       append(local(2, text));
@@ -255,9 +267,9 @@ function useChatState(reset: () => void) {
     if (turn !== sent.current) return; // 重读时又问了一句，等那一句
     ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
     placeDaily.current();
-  }, [loadLatest, loadQuota, forgive, append, update, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadLatest, loadQuota, forgive, append, update, answering, settled, recheck, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
+  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, answered, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

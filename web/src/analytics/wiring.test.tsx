@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { peek } from '../api';
 import { App } from '../App';
 import { installCrashReporting } from '../crash';
 import { setLang } from '../i18n';
@@ -225,9 +226,21 @@ describe('续期被拒', () => {
     expect(localStorage.getItem('usageAccount')).toBe('u1');
     expect(queued().map((e) => e.name)).toContain('screen_view');
   });
+  it('网页放在后台、自己去取的时候发现的：人还没回来，也先清掉；又登录了照常记', async () => {
+    localStorage.setItem('usageQueue_u0', JSON.stringify([{ id: 'x', at: new Date().toISOString() }]));
+    await open();
+    const recover = reject(401);
+    await act(() => peek('/users/me').catch(() => {}));
+    expect(stored()).toEqual([]);
+    recover();
+    await comeBack();
+    await click(link('阿明'));
+    expect([localStorage.getItem('usageAccount'), queued().map((e) => e.name)]).toEqual(['u1', ['screen_view']]);
+  });
   it('续期时服务端出错：记录留着', async () => {
     await open();
     reject(500);
+    await act(() => peek('/users/me').catch(() => {}));
     await comeBack();
     expect(stored()).toEqual(['usageAccount', 'usageQueue_u1']);
   });

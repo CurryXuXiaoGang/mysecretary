@@ -15,11 +15,13 @@ import { Settings } from './pages/Settings';
 import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
+import { Ask } from './pages/Ask';
 import { PluginBuilder } from './pages/PluginBuilder';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
 import { Review } from './pages/Review';
+import { Reminders } from './reminders/Reminders';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -172,6 +174,13 @@ export function App() {
       reload();
     };
     const onStorage = (e: StorageEvent) => {
+      // 在那边退出登录、注销了：这边正在响的也要停，去登录页。登录过期的不算，等人回来再说
+      if (e.key === 'signedOut') {
+        if (userId.current === null) return;
+        dropDrafts();
+        // 这个标签页睡着时错过的，醒来才收到：这期间可能又登录了，先问一声
+        return void (Date.now() - Number(e.newValue) > 5000 ? comeBack() : signedOut());
+      }
       if (e.key === 'testReset') return void (userId.current !== null && testing.current && reloadData());
       if (e.key === null || e.key === 'testMode') sync();
     };
@@ -188,7 +197,7 @@ export function App() {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('pageshow', onShow);
     };
-  }, [navigate, reload, reloadData, comeBack]);
+  }, [navigate, reload, reloadData, comeBack, signedOut]);
 
   // 使用统计跟着登录的账号和当前页面走。资料重读中（换了账号）算没有账号：旧账号没发的留着，不发
   useEffect(() => {
@@ -199,20 +208,26 @@ export function App() {
     if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
   }, [location.pathname, user]);
 
-  // 退出和注销后本机不留任何账号的记录
+  // 退出和注销后本机不留任何账号的记录，别的标签页也一起走
+  const goodbye = () => {
+    try {
+      localStorage.setItem('signedOut', String(Date.now()));
+    } catch { /* 浏览器里存不下了：别的标签页要等人回来才知道，这里照样退 */ }
+    signedOut();
+  };
   const signOut = () => {
     dropDrafts(); // 没保存的插件不留给下一个人
     usage.tracker?.signingOut(); // 在退掉登录之前
     void logout().then(() => {
       usage.tracker?.forgetAll();
-      signedOut();
+      goodbye();
     });
   };
   const deleted = () => {
     dropDrafts();
     usage.tracker?.forgetAll();
     testMode.leave();
-    signedOut();
+    goodbye();
   };
 
   const switchToTest = async () => {
@@ -242,7 +257,7 @@ export function App() {
   const frame = (page: ReactNode) => (
     <div className={user?.isTestAccount ? 'testmode' : undefined}>
       {user?.isTestAccount && <TestBanner onBack={switchBack} />}
-      <Comebacks value={comebacks}>{page}</Comebacks>
+      <Comebacks value={comebacks}><Reminders />{page}</Comebacks>
     </div>
   );
 
@@ -254,7 +269,7 @@ export function App() {
       {frame(<Routes>
         <Route path="/" element={user.needsOnboarding ? <Navigate to="/onboarding" replace /> : <Home user={user} />} />
         <Route path="/settings" element={<Settings user={user} save={saveSettings} onLogout={signOut}
-          onDeleted={deleted}
+          onDeleted={deleted} onExpired={signedOut}
           onSwitchToTest={switchToTest} onSwitchBack={switchBack} onResetTest={resetTest}
           initialNotice={sent ? t('feedbackSent') : data.flash === location.key ? t('resetTestDone') : ''}
           onNoticeShown={() => setSent(false)} />} />
@@ -263,6 +278,7 @@ export function App() {
         <Route path="/onboarding" element={<Onboarding save={saveSettings}
           onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
+        <Route path="/ask/:id" element={<Ask user={user} />} />
         <Route path="/review" element={<Review />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
