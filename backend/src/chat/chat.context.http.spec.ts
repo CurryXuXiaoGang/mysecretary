@@ -77,6 +77,12 @@ describe('POST /chat/messages 的页面上下文（线上同款校验管道）',
     expect(context).not.toHaveProperty('text');
   });
 
+  it('说出来的消息带 inputType 2，聊天服务要收到；不带的算打字', async () => {
+    await send({ content: '明天开会', inputType: 2 });
+    await send({ content: '明天开会' });
+    expect(handleMessage.mock.calls.map((c) => c[2])).toEqual([2, 1]);
+  });
+
   it('没有上下文（聊天页）：聊天服务收到的上下文是 undefined', async () => {
     const res = await send({ content: '明天下午三点开会' });
 

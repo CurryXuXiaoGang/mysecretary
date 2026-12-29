@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { hm, normalize, statusKind } from '../calendar/model';
+import { NotesText } from '../calendar/NotesText';
 import { TaskCheckbox } from '../calendar/TaskCheckbox';
 import { useLoad } from '../calendar/useLoad';
 import { useTaskActions } from '../calendar/useTaskActions';
@@ -72,7 +73,7 @@ function Detail({ id, user }: { id: string; user: User }) {
             {task.description && (
               <div className="copyable">
                 <div className="row between"><span className="weak">{t('notes')}</span><CopyButton what="note" text={task.description} /></div>
-                <p className="notes">{task.description}</p>
+                <NotesText text={task.description} />
               </div>
             )}
           </>
