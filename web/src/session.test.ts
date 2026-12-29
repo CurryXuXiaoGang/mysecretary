@@ -10,19 +10,18 @@ const user = (over: Partial<User>) => ({ id: '1', language: 'zh', timezone: zone
 describe('session', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
-  it('没有明确选择语言时跟随账号，时区不同才更新', async () => {
+  it('时区不同才更新', async () => {
     const spy = vi.spyOn(client, 'api').mockResolvedValue({});
-    await afterSignIn(user({ language: 'en' }));
-    expect(getLang()).toBe('en');
+    await afterSignIn(user({}));
     expect(spy).not.toHaveBeenCalled();
-    await afterSignIn(user({ language: 'en', timezone: 'Etc/Nowhere' }));
+    await afterSignIn(user({ timezone: 'Etc/Nowhere' }));
     expect(spy).toHaveBeenCalledWith('/users/me/settings', 'PATCH', { timezone: zone });
   });
-  it('明确选过语言时写回账号；写回失败不影响', async () => {
-    const spy = vi.spyOn(client, 'api').mockRejectedValue(new Error('x'));
+  it('本机明确选过语言也不写回账号', async () => {
+    const spy = vi.spyOn(client, 'api').mockResolvedValue({});
     setLang('en', true);
     await afterSignIn(user({ language: 'zh' }));
     expect(getLang()).toBe('en');
-    expect(spy).toHaveBeenCalledWith('/users/me/settings', 'PATCH', { language: 'en' });
+    expect(spy).not.toHaveBeenCalled();
   });
 });

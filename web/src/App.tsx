@@ -4,9 +4,9 @@ import { usage } from './analytics/usage';
 import { dropDrafts } from './builder/tabDraft';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
-import { getLang, hasExplicitLang, setLang, t, useLang } from './i18n';
+import { getLang, t, useLang } from './i18n';
 import { pageTemplate } from './pageTemplate';
-import { afterSignIn } from './session';
+import { accountLanguage, afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
 import { ChatProvider } from './chat/store';
 import { Home } from './pages/Home';
@@ -32,6 +32,7 @@ export function App() {
   const saving = useRef<Promise<unknown>>(Promise.resolve());
   const switching = useRef(false);
   const testing = useRef(false); // 当前页面显示的是不是测试账户
+  const [language] = useState(accountLanguage);
   const session = useRef(0); // 换账户加一：上一个账户排队中的保存作废
   // 清空测试数据后整页重建；flash 是该显示「已清空」的那个地址
   const [data, setData] = useState<{ v: number; flash?: string }>({ v: 0 });
@@ -51,35 +52,46 @@ export function App() {
     usage.tracker?.forgetAll();
     resetQueue();
     userId.current = null;
+    language.signedOut();
     setUser(null);
     toLogin();
-  }, [resetQueue]);
+  }, [resetQueue, language]);
   // 请求返回时还是同一个账号才算数
   const current = useCallback((id: string) => userId.current === id, []);
   // 逐个发送，后改的后到；只把这次改的字段并进现有资料
   const saveSettings = useCallback((patch: SettingsPatch): Promise<void> => {
     const id = userId.current!;
     const asked = session.current;
+    const languageSaved = patch.accountLanguage ? language.saving(id) : undefined; // 点选的当下就算保存中
     const job = saving.current.catch(() => {}).then(async () => {
       if (session.current !== asked || !current(id)) throw new Error('account changed');
       version.current++;
-      const { user: saved } = await api<{ user: User }>('/users/me/settings', 'PATCH', patch);
+      const { user: saved } = await api<{ user: User }>('/users/me/settings', 'PATCH', patch).catch((e: Error) => {
+        // 语言保存失败：保存期间发出的读取也作废，之后新取的资料才以账号为准
+        if (patch.accountLanguage && session.current === asked && current(id)) version.current++;
+        throw e;
+      });
       if (!current(id)) return;
       version.current++;
       const keys = Object.keys(patch) as (keyof User)[];
-      if (patch.language) keys.push('assistantName'); // 默认的秘书名字随语言变
+      if (patch.accountLanguage) {
+        language.apply(saved); // 还在保存中，只记下次数
+        keys.push('language', 'languageRev', 'assistantName'); // 默认的秘书名字随语言变
+      }
       setUser((u) => u && { ...u, ...Object.fromEntries(keys.map((k) => [k, saved[k]])) });
     });
+    if (languageSaved) void job.finally(languageSaved).catch(() => {});
     saving.current = job;
     return job;
-  }, [current]);
+  }, [current, language]);
 
   const signedIn = useCallback(async (u: User) => {
+    language.apply(u);
     await afterSignIn(u);
     userId.current = u.id;
     testing.current = u.isTestAccount;
     setUser(u);
-  }, []);
+  }, [language]);
   const restore = useCallback(() => {
     const asked = ++version.current;
     api<User>('/users/me').then(
@@ -106,6 +118,7 @@ export function App() {
     const id = userId.current;
     if (id === null) return false;
     const asked = ++version.current;
+    let again = false;
     for (;;) {
       const next = await api<User>('/users/me').catch(() => null); // 取不到就继续用现在的
       if (!next || !current(id)) return false;
@@ -113,13 +126,14 @@ export function App() {
         goHome();
         return false;
       }
-      if (hasExplicitLang() || next.language === getLang()) {
-        if (asked === version.current) setUser(next);
-        return true;
-      }
-      setLang(next.language, false); // 在手机上换了语言。默认的秘书名字随语言变，再取一次
+      if (asked !== version.current) return true; // 这期间保存过，取到的已经过时
+      const before = getLang();
+      language.apply(next);
+      setUser(next);
+      if (again || getLang() === before) return true;
+      again = true; // 语言换了，默认的秘书名字等随请求语言变，再取一次（只一次）
     }
-  }, [current, goHome]);
+  }, [current, goHome, language]);
   // 先确认还是同一个账号，页面上的各块再重取
   const comeBack = useCallback(async () => {
     const same = await refreshUser();

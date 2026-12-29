@@ -14,7 +14,8 @@ import { UsersService } from './users.service';
 import { AccountPurgeService } from './account-purge.service';
 import { PURGE_ENTITIES } from './testing/purge-entities';
 import { NicknameSync } from '../session/nickname-sync';
-import { testGuardProvider, tokenFor as signFor, testNicknameSync } from '../testing/session';
+import { testGuardProvider, tokenFor as signFor, testLanguageSync, testNicknameSync } from '../testing/session';
+import { LanguageSync } from '../session/language-sync';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -32,6 +33,7 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
         UsersService,
         analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
+        { provide: LanguageSync, useValue: testLanguageSync(ds!) },
         AccountPurgeService,
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
         { provide: DataSource, useValue: ds },
@@ -169,7 +171,7 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     expect(res.body.user).not.toHaveProperty('email');
   });
 
-  it('返回 20 个字段，且没有邮箱和密码哈希', async () => {
+  it('返回 21 个字段，且没有邮箱和密码哈希', async () => {
     const id = await seed('a@example.com');
     const body = (await me(id)).body;
     expect(Object.keys(body).sort()).toEqual(
@@ -177,6 +179,7 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
         'id', 'nickname', 'avatarUrl', 'timezone', 'language', 'assistantName', 'voiceReplyEnabled', 'nightSummaryTime',
         'morningGreetingTime', 'sleepStartTime', 'sleepEndTime', 'workStartTime', 'workEndTime', 'createdAt',
         'isTestAccount', 'canUseTestAccount', 'assistantAvatar', 'userAvatar', 'needsOnboarding', 'usageStats',
+        'languageRev',
       ].sort(),
     );
   });

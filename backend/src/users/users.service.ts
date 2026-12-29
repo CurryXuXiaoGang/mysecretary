@@ -16,7 +16,10 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() workStartTime?: string;
   @IsOptional() @IsString() workEndTime?: string;
   @IsOptional() @IsString() timezone?: string;
-  @IsOptional() @IsIn(['zh', 'en']) language?: 'zh' | 'en';
+  // 旧版客户端的字段：只存秘书
+  @ValidateIf((o: UpdateSettingsDto) => o.language !== undefined) @IsIn(['zh', 'en']) language?: 'zh' | 'en';
+  // 用户在语言入口的选择：写进账号
+  @ValidateIf((o: UpdateSettingsDto) => o.accountLanguage !== undefined) @IsIn(['zh', 'en']) accountLanguage?: 'zh' | 'en';
   // null 要和 undefined 区分开（IsOptional 会放过 null）：昵称和秘书名字都不能被清空
   @ValidateIf((o: UpdateSettingsDto) => o.nickname !== undefined) @IsProfileName() nickname?: string;
   @ValidateIf((o: UpdateSettingsDto) => o.assistantName !== undefined) @IsProfileName() assistantName?: string;
@@ -39,8 +42,8 @@ export class UsersService {
     return this.userRepo.findOne({ where: { id } });
   }
 
-  // 昵称不在这里写：它要先经过登录服务，见 UsersController
-  async updateSettings(userId: string, dto: Omit<UpdateSettingsDto, 'nickname'>): Promise<User> {
+  // 昵称和语言不在这里写：见 UsersController
+  async updateSettings(userId: string, dto: Omit<UpdateSettingsDto, 'nickname' | 'language' | 'accountLanguage'>): Promise<User> {
     const patch = {
       ...(dto.nightSummaryTime !== undefined && { nightSummaryTime: dto.nightSummaryTime }),
       ...(dto.morningGreetingTime !== undefined && { morningGreetingTime: dto.morningGreetingTime }),
@@ -50,14 +53,13 @@ export class UsersService {
       ...(dto.workStartTime !== undefined && { workStartTime: dto.workStartTime }),
       ...(dto.workEndTime !== undefined && { workEndTime: dto.workEndTime }),
       ...(dto.timezone !== undefined && { timezone: dto.timezone }),
-      ...(dto.language !== undefined && { language: dto.language }),
       ...(dto.assistantName !== undefined && { assistantName: dto.assistantName }),
       ...(dto.assistantAvatar !== undefined && { assistantAvatar: dto.assistantAvatar }),
       ...(dto.userAvatar !== undefined && { userAvatar: dto.userAvatar }),
       ...(dto.usageStats !== undefined && { usageStats: dto.usageStats }),
       ...(dto.onboardingCompleted === true && { onboardedAt: new Date() }),
     };
-    // 只改昵称时这里是空对象，TypeORM 不接受空更新
+    // 只改昵称或语言时这里是空对象，TypeORM 不接受空更新
     // 带 status 条件：PATCH 等登录服务时账号可能已注销，注销的资料不能再写
     if (Object.keys(patch).length > 0) {
       const before = await this.userRepo.findOne({ where: { id: userId } });

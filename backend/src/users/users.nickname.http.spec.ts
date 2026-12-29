@@ -8,7 +8,8 @@ import { createTestDataSource, destroyTestDataSource } from '../testing/test-db'
 import { analyticsOff } from '../analytics/testing/analytics-app';
 import { setupApp } from '../app.setup';
 import { NicknameFetch, NicknameSync } from '../session/nickname-sync';
-import { PUBLIC_URL, signToken, testGuardProvider, testNicknameSync } from '../testing/session';
+import { PUBLIC_URL, signToken, testGuardProvider, testLanguageSync, testNicknameSync } from '../testing/session';
+import { LanguageSync } from '../session/language-sync';
 import { User } from './entities/user.entity';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
@@ -33,6 +34,7 @@ describe.skipIf(!ds)('PATCH /users/me/settings 改昵称以账号为准', () => 
         UsersService,
         analyticsOff(ds!),
         { provide: NicknameSync, useValue: nicknames },
+        { provide: LanguageSync, useValue: testLanguageSync(ds!) },
         { provide: getRepositoryToken(User), useValue: ds!.getRepository(User) },
         testGuardProvider(ds!, { nicknames, owners: ['7'] }),
       ],

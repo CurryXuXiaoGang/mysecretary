@@ -43,6 +43,10 @@ export class User {
   @Column({ type: 'varchar', length: 5, default: 'zh' })
   language: 'zh' | 'en';
 
+  // 账号语言的更新计数（令牌里的 language_rev），0 是账号没选过（见 session/language-sync.ts）
+  @Column({ name: 'language_rev', type: 'int', default: 0 })
+  languageRev: number;
+
   @Column({ name: 'night_summary_time', type: 'time', default: '21:00:00' })
   nightSummaryTime: string;
 

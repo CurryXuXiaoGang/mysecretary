@@ -10,6 +10,10 @@ class AppUser {
   final bool hasAvatarFields;
   final String timezone;
   final String language;
+  // 账号语言的修改次数；0 表示账号没选过或暂时用不了账号语言
+  final int languageRev;
+  // 这份资料是从哪份响应解析出来的：copyWith 沿用，用来认出资料有没有真的更新
+  final Object? fetched;
   final bool voiceReplyEnabled;
   final String nightSummaryTime;
   final String morningGreetingTime;
@@ -35,6 +39,8 @@ class AppUser {
     this.hasAvatarFields = true,
     required this.timezone,
     this.language = 'zh',
+    this.languageRev = 0,
+    this.fetched,
     required this.voiceReplyEnabled,
     required this.nightSummaryTime,
     required this.morningGreetingTime,
@@ -58,6 +64,8 @@ class AppUser {
         hasAvatarFields: json.containsKey('assistantAvatar') || json.containsKey('userAvatar'),
         timezone: json['timezone'] as String? ?? 'Asia/Shanghai',
         language: json['language'] as String? ?? 'zh',
+        languageRev: json['languageRev'] as int? ?? 0,
+        fetched: json,
         voiceReplyEnabled: json['voiceReplyEnabled'] as bool? ?? true,
         nightSummaryTime: json['nightSummaryTime'] as String? ?? '21:00:00',
         morningGreetingTime: json['morningGreetingTime'] as String? ?? '07:00:00',
@@ -86,6 +94,7 @@ class AppUser {
     String? assistantAvatar,
     String? userAvatar,
     bool? needsOnboarding,
+    Object? fetched,
   }) =>
       AppUser(
         id: id,
@@ -97,6 +106,8 @@ class AppUser {
         hasAvatarFields: hasAvatarFields,
         timezone: timezone ?? this.timezone,
         language: language ?? this.language,
+        languageRev: languageRev,
+        fetched: fetched ?? this.fetched,
         voiceReplyEnabled: voiceReplyEnabled ?? this.voiceReplyEnabled,
         nightSummaryTime: nightSummaryTime ?? this.nightSummaryTime,
         morningGreetingTime: morningGreetingTime ?? this.morningGreetingTime,

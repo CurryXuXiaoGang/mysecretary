@@ -32,7 +32,7 @@ import { Task } from '../tasks/entities/task.entity';
 import { TasksService } from '../tasks/tasks.service';
 import { TaskUndoService } from '../tasks/task-undo.service';
 import { seedTask } from '../tasks/testing/task-seeds';
-import { testNicknameSync, testSession, tokenFor } from '../testing/session';
+import { testLanguageSync, testNicknameSync, testSession, tokenFor } from '../testing/session';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { PURGE_ENTITIES } from '../users/testing/purge-entities';
@@ -105,7 +105,7 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
     return {
       ...billing, tasks, users, chat, batchOf,
       iap: new BillingService(repo.getRepository(CreditPackage), repo.getRepository(PurchaseOrder), config, billing.credit, a),
-      usersController: new UsersController(users, testNicknameSync(ds!), a),
+      usersController: new UsersController(users, testNicknameSync(ds!), testLanguageSync(ds!), a),
       session: testSession(ds!, { credits: billing.credit, analytics: a }),
       calendar: new CalendarSyncService(repo.getRepository(CalendarSyncAck), a),
       feedback: new FeedbackService(ds!, a),
@@ -553,8 +553,8 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
     });
 
     it('改昵称：记字段名；和原来一样的不记', async () => {
-      await services.usersController.updateSettings(me, undefined, { nickname: '小明' });
-      await services.usersController.updateSettings(me, undefined, { nickname: '大明' });
+      await services.usersController.updateSettings(me, undefined, undefined, ME, { nickname: '小明' });
+      await services.usersController.updateSettings(me, undefined, undefined, ME, { nickname: '大明' });
       expect(analytics.list()).toEqual([['setting_changed', { key: 'nickname' }]]);
     });
   });
