@@ -304,6 +304,19 @@ describe('没收到回复，人回来再看', () => {
     await browserBack();
     expect(asking()).toEqual(YES);
   });
+  it('断了以后去主页说别的，还在回的时候已经看得到前一句回好了；别的这句出错：回到提问页也不再问', async () => {
+    await lost();
+    await goTo('/');
+    const finish = slowly();
+    await say('明天开会');
+    history = [...history, ...turn(1, Q, '62.4', '记好了')];
+    await goTo('/settings');
+    await goTo('/'); // 主页会取记录
+    await finish({ type: 'error', message: '出错了' });
+    history = history.slice(0, 1); // 返回提问页不再取：要在说完的那一刻就定下来
+    for (let i = 0; i < 3; i++) await browserBack();
+    expect([path(), ...asking()]).toEqual(['/ask/u-1', ...NO]);
+  });
   it.each(['null', '{}', '"乱写的"', '{'])('标签页里存的是 %s：当没回过，页面照常', async (kept) => {
     sessionStorage.setItem('askAnswered', kept);
     await open('/', '/ask/u-1');

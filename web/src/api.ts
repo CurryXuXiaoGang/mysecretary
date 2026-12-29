@@ -117,8 +117,14 @@ export async function authFetch(path: string, init: RequestInit = {}, quiet = fa
   throw error;
 }
 
+// 在这个网页上打了勾、删了任务，装卸、改了插件：到点提醒要按新的来
+let changed: (plugin: boolean) => void = () => {};
+export const onChanged = (fn: typeof changed) => { changed = fn; };
+const CHANGES = /^\/tasks\/|^\/plugins\/(mine(\/(?!preview$|try$)[^/]+)?|[^/]+\/installation)$/;
+
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await authFetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (method !== 'GET' && CHANGES.test(path)) changed(path.startsWith('/plugins'));
   return read<T>(res);
 }
 export const peek = async <T>(path: string): Promise<T> => read<T>(await authFetch(path, {}, true));

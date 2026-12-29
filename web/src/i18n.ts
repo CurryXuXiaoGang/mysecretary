@@ -84,6 +84,8 @@ const zh = {
   voiceNotAllowed: '需要麦克风权限才能语音输入，请在浏览器里允许', voiceNoMic: '没有找到麦克风，接上后再试',
   readAloud: '朗读', readNoVoice: '这台设备没有能在本机朗读的声音',
   pluginBuilderRemindOnPhone: '到点是手机上的 App 响，网页不响。保存以后，手机下次打开 App 就排上',
+  remindHere: '在这台电脑上提醒我', remindHereHint: '任务开始、插件到点时弹通知。网页开着才响，手机照常响',
+  remindHereBlocked: '浏览器没让弹通知，现在不会响。点地址栏左边的图标，把通知改成允许',
   pluginBuilderOpenOnWeb: '点主页右上角的"插件"，再点"{name}"', leaveTitle: '还没保存，要离开吗？', leaveBody: '离开以后，填过的内容不会留着。', leaveStay: '留下', leaveGo: '离开',
   pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
 };
@@ -188,6 +190,8 @@ const en: Record<Key, string> = {
   voiceNotAllowed: 'Microphone access is required for voice input. Please allow it in your browser.', voiceNoMic: 'No microphone found. Connect one and try again.',
   readAloud: 'Read aloud', readNoVoice: 'This device has no voice that can read aloud offline',
   pluginBuilderRemindOnPhone: "The app on your phone rings at that time; the web doesn't. After you save, it's set the next time you open the app",
+  remindHere: 'Remind me on this computer', remindHereHint: 'Shows a notification when a task starts or a plugin asks. Only while this site is open; your phone still rings',
+  remindHereBlocked: "Your browser isn't allowing notifications, so nothing will show. Click the icon to the left of the address and allow notifications",
   pluginBuilderOpenOnWeb: 'Tap "Plugins" at the top right of the home page, then "{name}"', leaveTitle: 'Leave without saving?', leaveBody: "What you've filled in won't be kept.", leaveStay: 'Stay', leaveGo: 'Leave',
   pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
   deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',

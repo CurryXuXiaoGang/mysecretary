@@ -85,10 +85,10 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   const entry = atEntry(state), progress = progressOf(state);
 
   // 浏览器的后退等于「上一步」，在开头那一步才离开；改过、没保存的，离开前先问。正在保存时哪也不去。
-  // 这一页上没有别的链接，PUSH 只会是换了账户、整页要换掉：不拦
+  // 去主页的 PUSH 是换了账户、整页要换掉：不拦。别的 PUSH 是点了提醒的通知、点了「去设置」：先问
   const [asking, setAsking] = useState(false); // 正在问要不要离开
   const blocker = useBlocker(({ nextLocation, historyAction }) => {
-    if (b.finished() || nextLocation.pathname === pathname || historyAction === 'PUSH') return false;
+    if (b.finished() || nextLocation.pathname === pathname || (historyAction === 'PUSH' && nextLocation.pathname === '/')) return false;
     if (saving) return true;
     if (historyAction === 'POP' && !entry) { dispatch({ type: 'back' }); return true; }
     setAsking(b.dirty);

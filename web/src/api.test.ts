@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { api, authFetch, browser, deleteAccount, logout, onSignedOut, onTestSessionLost, peek, testMode, toLogin } from './api';
+import { api, authFetch, browser, deleteAccount, logout, onChanged, onSignedOut, onTestSessionLost, peek, testMode, toLogin } from './api';
 import { setLang } from './i18n';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -60,6 +60,18 @@ describe('api', () => {
     fetchMock.mockImplementation(async () => json(401, {}));
     await Promise.allSettled([peek('/plugins'), api('/users/me')]);
     expect(signedOut).toHaveBeenCalledTimes(1);
+  });
+  it('改了任务、改了插件，成功了就说一声；取数据、别的接口、没成功的都不说', async () => {
+    const changed = vi.fn();
+    onChanged(changed);
+    fetchMock.mockImplementation(async () => json(200, {}));
+    for (const [path, method] of [['/tasks/5/completion', 'PATCH'], ['/tasks/5', 'DELETE'], ['/plugins/mine/u-1', 'PUT'], ['/plugins/u-1/installation', 'POST'], ['/plugins/mine', 'POST']]) await api(path, method);
+    expect(changed.mock.calls).toEqual([[false], [false], [true], [true], [true]]); // 是不是插件
+    for (const [path, method] of [['/tasks/5', 'GET'], ['/plugins', 'GET'], ['/users/me/settings', 'PATCH'], ['/plugins/mine/preview', 'POST'], ['/plugins/mine/try', 'POST'], ['/plugins/u-1/connection/start', 'POST']]) await api(path, method);
+    fetchMock.mockImplementation(async () => json(500, {}));
+    await api('/tasks/5', 'DELETE').catch(() => {});
+    expect(changed).toHaveBeenCalledTimes(5);
+    onChanged(() => {});
   });
   it('续期成功后仍是 401：当错误抛出，不退出、不循环', async () => {
     fetchMock.mockImplementation(async (url: string) => (url.startsWith(LOGIN) ? json(200, {}) : json(401, { message: 'x' })));

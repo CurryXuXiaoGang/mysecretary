@@ -236,6 +236,7 @@ function useChatState(reset: () => void) {
       if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
     if (question) settled(question.visit, finished, failed, list.current);
+    else recheck(list.current, new Map(), false); // 回的时候取到过记录，那时没下结论
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
       append(local(2, text));
@@ -266,7 +267,7 @@ function useChatState(reset: () => void) {
     if (turn !== sent.current) return; // 重读时又问了一句，等那一句
     ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
     placeDaily.current();
-  }, [loadLatest, loadQuota, forgive, append, update, answering, settled, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadLatest, loadQuota, forgive, append, update, answering, settled, recheck, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, answered, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
 }

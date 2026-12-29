@@ -9,6 +9,7 @@ import { Confirm } from '../Confirm';
 import { Dialog } from '../Dialog';
 import { getLang, Key, Lang, setLang, t } from '../i18n';
 import { PluginSummary } from '../plugins/types';
+import { RemindSwitch } from '../reminders/RemindHere';
 import { TimeRow } from '../TimeRow';
 import { Settings as Patch, User } from '../types';
 import { useMounted } from '../useMounted';
@@ -127,11 +128,12 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
         {!user.isTestAccount && (
           <label className="kv">
             <span>{t('usageStats')}<small className="weak">{t('usageStatsHint')}</small></span>
-            <input type="checkbox" role="switch" className="check" checked={user.usageStats !== false}
+            <input type="checkbox" role="switch" className="switch" checked={user.usageStats !== false}
               onChange={(e) => void apply({ usageStats: e.target.checked }).catch(() => {})} />
           </label>
         )}
       </div>
+      <RemindSwitch test={user.isTestAccount} />
       <div className="card group">
         <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>
           {t('pluginsTitle')}

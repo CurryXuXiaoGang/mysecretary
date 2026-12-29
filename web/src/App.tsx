@@ -21,6 +21,7 @@ import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
 import { Plugins } from './pages/Plugins';
 import { Review } from './pages/Review';
+import { Reminders } from './reminders/Reminders';
 import { TestBanner } from './TestBanner';
 
 export function App() {
@@ -229,7 +230,7 @@ export function App() {
   const frame = (page: ReactNode) => (
     <div className={user?.isTestAccount ? 'testmode' : undefined}>
       {user?.isTestAccount && <TestBanner onBack={switchBack} />}
-      <Comebacks value={comebacks}>{page}</Comebacks>
+      <Comebacks value={comebacks}><Reminders />{page}</Comebacks>
     </div>
   );
 
