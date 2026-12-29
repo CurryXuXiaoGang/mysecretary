@@ -22,7 +22,7 @@
 - **正则不用「往回看」**（`(?<`）：iPhone 系统 16.3 以前的 Safari 不认识，整个网页都打不开。
 - **测试：** 先放测试，看着它因为缺功能而失败，再放实现。测试名里带 Scenario 的对应规格场景，不要改名。
 - **命令：** 从仓库根目录开始，`cd web`，`./node_modules/.bin/vitest run`、`./node_modules/.bin/tsc -b --noEmit`、`./node_modules/.bin/oxlint`（一条提示都不要有）。不用 `npx`。
-- **diff 代码块：** 基于本分支开工时的提交，按任务顺序应用。每个任务的简报文件里用下面的命令取出第几个 diff，再在仓库根目录应用；对不上时照内容手改：
+- **diff 代码块：** 任务 2 到 5 基于合进主分支（崩溃上报、使用统计）以后的提交，按任务顺序应用。每个任务的简报文件里用下面的命令取出第几个 diff，再在仓库根目录应用；对不上时照内容手改：
 
 ```bash
 # pick.sh 简报文件 第几个
@@ -58,1014 +58,33 @@ awk -v n="$2" '/^```diff$/{c++; on=(c==n); next} /^```$/{on=0} on' "$1" | git ap
 - **每 20 秒看一次钟，放在单独的线程里。** 提案写的是定一个很久的闹钟；电脑睡着时定时不走，醒来会晚很多。量过：藏在后面的标签页里自己定时，每次晚 40 秒；在单独的线程里一秒不晚。
 - **手机上新加的 5 分钟内跟上**，提案写 15 分钟。「10 分钟后提醒我」也来得及。
 - **后台取数据时登录过期了，不跳去登录页。** 人可能正写到一半。早就取到的照样响，等人回来再去登录。
-- **刚在网页上说的、改的，开始时间已经过了的不响。** 比如 15:01 说「我三点开始开会了」，和手机一样不弹。
+- **开始以后才加、才改的任务不响**，和手机一样：比如 15:01 说「我三点就开始开会了」。看服务端给的修改时间，手机上说的也认得出。插件没有修改时间：在网页上刚设成几分钟前的不问，在手机上设的可能多问一次。
+- **记响过哪几条，不记响到哪一刻。** 第一版记的是「响到哪一刻」，检查时发现：没取到、取得慢、睡了几十秒时，会把该补的丢掉。
+- **打开开关以前错过的不补**；网页关着、3 分钟后才打开的，那条补一次。
+- **过了零点的、账户时区和电脑不一样的**，少见情况下电脑可能不响，手机照响，写在 design.md。
 - **新建插件填到一半，点了通知、点了「去设置」，先问要不要离开。** 以前这一页没有别的出口，对「去别处」一律不拦。
 - **退出登录、切到测试账户时，弹过的通知也收掉**，和手机一样。
 
 ## 这份计划验证过什么
 
-下面的代码在仓库外的副本里按任务顺序跑过，仓库里的代码没有动。文中的失败和通过数量都是实际输出。最后网页全部测试 1007 条通过，类型检查、lint、构建通过；网页文件压缩后从 154.9 KB 到 157.4 KB。
+下面的代码在仓库外的副本里按任务顺序跑过，仓库里的代码没有动。文中的失败和通过数量都是实际输出。最后网页全部测试 1100 条通过，类型检查、lint、构建通过；网页文件压缩后从 154.9 KB 到 157.5 KB。
 
-**真 Chrome 里：** 两个标签页，到点只有一个响，晚 0.01 秒；最后 3 秒在手机上打了勾的没响；点插件的通知到提问页，后退回到原来那页；关掉响的那个，另一个接着响。标签页藏在后面 7 分钟以后到点，晚 0.1 秒，这 7 分钟里一共取了 3 次数据。1280、390 宽，浅色深色，中英文，没有横向滚动。
+**真 Chrome 里：** 两个标签页，到点只有一个响，晚 0.01 秒；最后 3 秒在手机上打了勾的没响；点插件的通知到提问页，后退回到原来那页；到点前 4 秒关掉响的那个，另一个准点接着响。标签页藏在后面 7 分钟以后到点，晚 0.07 秒，这 7 分钟里一共取了 3 次数据。1280、390 宽，浅色深色，中英文，没有横向滚动。
 
-**连本机真实的后端走过一遍，全过：** 设置里打开（真的问浏览器要了权限）；网页上说「1 分钟后开会」，到点响；手机接口上建的体重插件，到点问；点通知回 62.4，记进了插件，聊天记录里依次是问的那句、62.4、秘书的回复；没回就走，记录和点数都没变；插件在手机上删了，提问页说没找到，照样能聊。
+**连本机真实的后端走过一遍，全过：** 设置里打开（真的问浏览器要了权限）；网页上说「1 分钟后开会」，到点响；手机接口上建的体重插件，到点问；点通知回 62.4，记进了插件，聊天记录里依次是问的那句、62.4、秘书的回复；过了点才说的任务不弹；装回一个时间刚过的插件，不问；没回就走，记录和点数都没变；插件在手机上删了，提问页说没找到，照样能聊。
 
-**故意改坏 59 处，都抓得到**，比如：不核对就弹、晚一个小时也补、每个标签页都响、旧的结果盖掉新的、睡醒以后把错过的抹掉、测试账户也弹、后台登录过期跳走、填到一半点通知就丢了。
+**故意改坏 87 处，都抓得到**，比如：不核对就弹、晚了 5 分多钟也补、每个标签页都响、旧的结果盖掉新的、刷新以后又响一遍、过了点才说的也响、测试账户也弹、后台登录过期跳走、填到一半点通知就丢了。
+
+**随机打乱先后跑过 7200 轮**（加、改、打勾、删、睡着、断网、网慢、刷新、开关标签页、开关提醒、拨钟），响了 7.7 万次，其中 5.6 万处一定要响的都响了；没有重复的、提前的、晚了 5 分钟以上还响的。
 
 ---
 
 ### Task 1：什么时候响（tasks.md 1.1）
 
-**文件：**
-- 新建：`web/src/reminders/bell.test.ts`
-- 新建：`web/src/reminders/bell.ts`
-- 新建：`web/src/reminders/clock.test.ts`
-- 新建：`web/src/reminders/clock.ts`
-- 新建：`web/src/reminders/clock.worker.js`
-- 新建：`web/src/reminders/notify.ts`
-- 新建：`web/src/reminders/rules.test.ts`
-- 新建：`web/src/reminders/rules.ts`
-- 新建：`web/src/reminders/testNotify.ts`
-- 新建：`web/src/touchOnly.ts`
-- 修改：`web/src/api.test.ts`
-- 修改：`web/src/api.ts`
-- 修改：`web/src/chat/Composer.tsx`
-- 修改：`web/src/plugins.test.tsx`
-- 修改：`web/src/plugins/types.ts`
+已经做完，代码以仓库为准，这里不再重复：`684d82c6`（第一版）、`fa98f798`、`56187d2a`、`7b54c49b`（检查以后改的），在 `web/src/reminders/`、`web/src/api.ts`、`web/src/touchOnly.ts`。改了什么、为什么，见上面「写代码时定下的」和 `design.md` 的 D3、D4。
 
-**接口：**
-- 产出：`rings(tasks, plugins, from, to): Ring[]`（`Ring` 是 `{ at, title, body?, path }`）；`startClock(): { after(ms), wake(), close() }`；`notify.ts` 的 `isOn`、`canRemind`、`allowed`、`turnOn`、`turnOff`、`onPermission(changed)`、`notify(ring, open)`、`SEEN`；`ringBells(open): { reload(), stop() }`；`touchOnly()`；`api.ts` 的 `peek(path)`（后台取数据，不打断人）。
+- 产出：`rings(tasks, plugins, from, to): Ring[]`（`Ring` 是 `{ at, title, body?, path }`）、`nameOf(ring)`；`startClock(): { after(ms), wake(), close() }`；`notify.ts` 的 `isOn`、`onSince`、`canRemind`、`allowed`、`turnOn`、`turnOff`、`onPermission(changed)`、`notify(ring, open)`；`ringBells(open): { reload(plugin?), stop() }`（刚在网页上改了插件的，`plugin` 传 `true`）；`touchOnly()`；`api.ts` 的 `peek(path)`（后台取数据，不打断人）。
 - `testNotify.ts` 只有测试用。
-
-- [ ] **步骤 1：放测试**
-
-```diff
-diff --git a/web/src/api.test.ts b/web/src/api.test.ts
-index 3ca4f98..486e61a 100644
---- a/web/src/api.test.ts
-+++ b/web/src/api.test.ts
-@@ -1,5 +1,5 @@
- import { describe, it, expect, beforeEach, vi } from 'vitest';
--import { api, authFetch, browser, deleteAccount, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
-+import { api, authFetch, browser, deleteAccount, logout, onSignedOut, onTestSessionLost, peek, testMode, toLogin } from './api';
- import { setLang } from './i18n';
- 
- const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
-@@ -43,6 +43,24 @@ describe('api', () => {
-     expect(signedOut).toHaveBeenCalled();
-     expect(testMode.on()).toBe(false);
-   });
-+  it('后台自己去取的：照样续期；续不了也不打断人，不去登录页，测试记号也不动', async () => {
-+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(200, { ok: 1 }));
-+    await expect(peek('/plugins')).resolves.toEqual({ ok: 1 });
-+    testMode.enter();
-+    fetchMock.mockImplementation(async () => json(401, {}));
-+    await expect(peek('/plugins')).rejects.toMatchObject({ status: 401 });
-+    expect([signedOut.mock.calls.length, testMode.on()]).toEqual([0, true]);
-+    const lost = vi.fn();
-+    onTestSessionLost(lost);
-+    fetchMock.mockImplementation(async () => json(403, { code: 'test_account_forbidden' }));
-+    await expect(peek('/plugins')).rejects.toMatchObject({ status: 403 });
-+    expect([lost.mock.calls.length, testMode.on()]).toEqual([0, true]);
-+  });
-+  it('后台取的和人点的撞在一起，共用的那次续期被拒：人点的照样去登录页', async () => {
-+    fetchMock.mockImplementation(async () => json(401, {}));
-+    await Promise.allSettled([peek('/plugins'), api('/users/me')]);
-+    expect(signedOut).toHaveBeenCalledTimes(1);
-+  });
-   it('续期成功后仍是 401：当错误抛出，不退出、不循环', async () => {
-     fetchMock.mockImplementation(async (url: string) => (url.startsWith(LOGIN) ? json(200, {}) : json(401, { message: 'x' })));
-     await expect(api('/users/me')).rejects.toMatchObject({ status: 401 });
-diff --git a/web/src/plugins.test.tsx b/web/src/plugins.test.tsx
-index c72101f..5222b14 100644
---- a/web/src/plugins.test.tsx
-+++ b/web/src/plugins.test.tsx
-@@ -35,7 +35,7 @@ const news = (extra = {}) => plugin('ai-news', '每日AI新闻', '每天挑几
- const notes = (extra = {}) => plugin('feishu-notes', '飞书笔记', '说一句就记下', { needsAccount: true, serviceName: '飞书', connection: 'none', ...extra });
- const plan = (extra = {}) => plugin('speaking-12w', '表达力 12 周', '说得清楚、有条理', { kind: 'plan', ...extra });
- const water = (extra = {}) => plugin('u-7', '喝水', '说一句，就记下杯数', { kind: 'recipe', mine: true, ...extra });
--const weight = (extra = {}) => water({ reminder: { schedule: '每天 21:00' }, ...extra });
-+const weight = (extra = {}) => water({ reminder: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '喝了几杯？', schedule: '每天 21:00' }, ...extra });
- const broken = (extra = {}) => plugin('u-8', '背单词', '', { kind: 'recipe', mine: true, needsFix: true, installed: true, ...extra });
- 
- let shelf: Record<string, PluginDetail[]>; // 每个账户能用的插件
-diff --git a/web/src/reminders/bell.test.ts b/web/src/reminders/bell.test.ts
-new file mode 100644
-index 0000000..1beffb1
---- /dev/null
-+++ b/web/src/reminders/bell.test.ts
-@@ -0,0 +1,364 @@
-+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-+import { setLang } from '../i18n';
-+import { PluginSummary } from '../plugins/types';
-+import { resetSession, signIn } from '../testSession';
-+import { Task } from '../types';
-+import { ringBells } from './bell';
-+import { desk, fakeDesk, noDesk, titles } from './testNotify';
-+
-+const fetchMock = vi.fn();
-+let tasks: Task[], plugins: PluginSummary[], stop: () => void, reload: () => void, offline: boolean;
-+const open = vi.fn();
-+const task = (id: string, startTime: string, extra: Partial<Task> = {}): Task => ({
-+  id, level: 4, title: `任务${id}`, description: null, periodStart: '2026-12-16', periodEnd: '2026-12-16', startTime: `${startTime}:00`, endTime: '23:59:00',
-+  estimatedDurationMin: null, status: 1, ...extra,
-+});
-+const weight = (extra: Partial<PluginSummary> = {}): PluginSummary => ({
-+  id: 'u-1', name: '体重记录', icon: { glyph: '重', color: '#4F6AF0' }, intro: '', needsAccount: false, hasDailyCard: false, installed: true,
-+  serviceName: null, connection: null, kind: 'recipe', mine: true, needsFix: false,
-+  reminder: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？', schedule: '每天 21:00' }, ...extra,
-+});
-+const clock = (time: string, day = 16) => new Date(`2026-12-${day}T${time}`);
-+const until = (time: string, day?: number) => vi.advanceTimersByTimeAsync(clock(time, day).getTime() - Date.now());
-+// 电脑睡着了：钟走了，定时没走；醒来以后浏览器的定时接着跑
-+const sleep = async (time: string) => { vi.setSystemTime(clock(time)); await vi.advanceTimersByTimeAsync(30_000); };
-+const start = async (at = '14:00:00') => {
-+  vi.setSystemTime(clock(at));
-+  ({ stop, reload } = ringBells(open));
-+  await vi.advanceTimersByTimeAsync(0);
-+};
-+const loads = () => fetchMock.mock.calls.filter((c) => c[0] === '/api/tasks/upcoming').length;
-+
-+beforeEach(() => {
-+  vi.useFakeTimers();
-+  localStorage.clear();
-+  setLang('zh', false);
-+  resetSession();
-+  signIn();
-+  fakeDesk();
-+  [tasks, plugins, offline] = [[task('1', '15:00')], [], false];
-+  open.mockReset();
-+  fetchMock.mockReset().mockImplementation(async (url: string) => {
-+    if (offline) throw new TypeError('offline');
-+    return new Response(JSON.stringify(url === '/api/plugins' ? plugins : { tasks }));
-+  });
-+  vi.stubGlobal('fetch', fetchMock);
-+});
-+afterEach(() => { stop?.(); vi.useRealTimers(); noDesk(); });
-+
-+describe('网页开着时到点弹通知', () => {
-+  it('Scenario 网页放在后台：15:00 的任务到点才弹，不提前；只弹一次，只有标题', async () => {
-+    await start();
-+    await until('14:59:59');
-+    expect(titles()).toEqual([]);
-+    await until('15:01:00');
-+    expect(titles()).toEqual(['任务1']);
-+    expect(desk.shown[0].options.body).toBeUndefined();
-+    await until('18:00:00');
-+    expect(titles()).toEqual(['任务1']);
-+  });
-+  it('Scenario 插件到点：标题是插件名，正文是那句话；第二天还响', async () => {
-+    [tasks, plugins] = [[], [weight()]];
-+    await start();
-+    await until('21:01:00');
-+    expect(desk.shown.map((n) => [n.title, n.options.body])).toEqual([['体重记录', '今天体重多少？']]);
-+    await until('21:01:00', 17);
-+    expect(titles()).toEqual(['体重记录', '体重记录']);
-+  });
-+  it('同一刻的几条都弹，前后几分钟的也不漏', async () => {
-+    tasks = [task('1', '15:00'), task('2', '15:00'), task('3', '15:01'), task('4', '15:20')];
-+    await start();
-+    await until('15:21:00');
-+    expect(titles()).toEqual(['任务1', '任务2', '任务3', '任务4']);
-+  });
-+  it('Scenario 合上盖子错过了：晚了 3 分钟补一次，晚了一个小时不补', async () => {
-+    await start();
-+    await until('14:50:00');
-+    await sleep('15:03:00');
-+    expect(titles()).toEqual(['任务1']);
-+    tasks = [task('2', '16:00'), task('3', '17:10')];
-+    reload();
-+    await until('15:50:00');
-+    await sleep('17:00:00');
-+    expect(titles()).toEqual(['任务1']);
-+    await until('17:11:00');
-+    expect(titles()).toEqual(['任务1', '任务3']);
-+  });
-+  it('刚打开开关：已经过了点的不补', async () => {
-+    await start('15:03:00');
-+    await until('15:30:00');
-+    expect(titles()).toEqual([]);
-+  });
-+  it('正好在到点那一刻刷新了网页：不漏，也不响两遍', async () => {
-+    tasks = [task('1', '15:00'), task('2', '15:02')];
-+    await start();
-+    await until('14:59:59');
-+    fetchMock.mockImplementationOnce(() => new Promise(() => {}));
-+    await until('15:00:01');
-+    stop(); // 还在核对
-+    expect(titles()).toEqual([]);
-+    await start('15:00:03');
-+    await until('15:01:00');
-+    expect(titles()).toEqual(['任务1']);
-+    stop();
-+    await start('15:01:30');
-+    await until('15:03:00');
-+    expect(titles()).toEqual(['任务1', '任务2']);
-+  });
-+  it('刚在这个网页上说「我三点就开始开会了」：已经过了点的，和手机一样不弹；睡醒以后回到这一页，错过的照样补', async () => {
-+    tasks = [];
-+    await start('14:59:55');
-+    await until('15:00:10');
-+    tasks = [task('1', '15:00')];
-+    reload();
-+    await until('15:04:00');
-+    expect(titles()).toEqual([]);
-+    tasks = [task('2', '16:00')];
-+    reload();
-+    await until('15:50:00');
-+    await until('15:59:50');
-+    vi.setSystemTime(clock('16:02:00')); // 睡着了两分钟
-+    reload(); // 人回来的那一下，比看钟的先到
-+    await vi.advanceTimersByTimeAsync(30_000);
-+    expect(titles()).toEqual(['任务2']);
-+  });
-+  it('睡着的时候在手机上加的：醒来晚了 3 分钟，也补一次', async () => {
-+    tasks = [];
-+    await start();
-+    await until('14:10:00');
-+    tasks = [task('9', '15:00')];
-+    await sleep('15:03:00');
-+    expect(titles()).toEqual(['任务9']);
-+  });
-+});
-+
-+describe('Scenario 开着三个标签页：只由一个来响', () => {
-+  it('不是它的，不弹，也不去取', async () => {
-+    noDesk();
-+    fakeDesk({ leading: false });
-+    vi.stubGlobal('fetch', fetchMock);
-+    await start();
-+    await until('15:01:00');
-+    expect([titles(), loads()]).toEqual([[], 0]);
-+  });
-+  it('原来那个关掉了，接着由它响；接手时刚过点的不再响一遍', async () => {
-+    noDesk();
-+    fakeDesk({ leading: false });
-+    vi.stubGlobal('fetch', fetchMock);
-+    tasks = [task('1', '15:00'), task('2', '15:30')];
-+    await start();
-+    await until('15:01:00');
-+    desk.release();
-+    await until('15:31:00');
-+    expect(titles()).toEqual(['任务2']);
-+  });
-+  it('停下来以后让给别的标签页', async () => {
-+    await start();
-+    const taken = vi.fn(async () => {});
-+    void navigator.locks.request('reminders', { signal: new AbortController().signal }, taken);
-+    await vi.advanceTimersByTimeAsync(0);
-+    expect(taken).not.toHaveBeenCalled();
-+    stop();
-+    await vi.advanceTimersByTimeAsync(0);
-+    expect(taken).toHaveBeenCalled();
-+  });
-+});
-+
-+describe('响之前按最新的来', () => {
-+  it('Scenario 手机上刚做完：14:59 打了勾，15:00 不弹', async () => {
-+    await start();
-+    await until('14:59:10');
-+    tasks = [task('1', '15:00', { status: 2 })];
-+    await until('15:10:00');
-+    expect(titles()).toEqual([]);
-+  });
-+  it.each<[string, () => void]>([
-+    ['改到了 16:00', () => { tasks = [task('1', '16:00')]; }], ['删掉了', () => { tasks = []; }],
-+  ])('手机上刚把任务%s：15:00 不弹', async (_, change) => {
-+    await start();
-+    await until('14:59:10');
-+    change();
-+    await until('15:10:00');
-+    expect(titles()).toEqual([]);
-+  });
-+  it('手机上刚卸载、刚改了话的插件：按新的来', async () => {
-+    [tasks, plugins] = [[], [weight(), weight({ id: 'u-2', name: '喝水' })]];
-+    await start();
-+    await until('20:59:10');
-+    plugins = [weight({ installed: false }), weight({ id: 'u-2', name: '喝水', reminder: { ...weight().reminder!, text: '喝了吗？' } })];
-+    await until('21:01:00');
-+    expect(desk.shown.map((n) => [n.title, n.options.body])).toEqual([['喝水', '喝了吗？']]);
-+  });
-+  it('Scenario 手机上刚加的：网页一直在后台，5 分钟内跟上', async () => {
-+    tasks = [];
-+    await start();
-+    await until('14:54:00');
-+    tasks = [task('9', '15:00')];
-+    await until('15:01:00');
-+    expect(titles()).toEqual(['任务9']);
-+  });
-+  it('平时 5 分钟取一次，不多取', async () => {
-+    tasks = [];
-+    await start();
-+    await until('14:20:30');
-+    expect(loads()).toBe(5); // 打开时一次，之后四次
-+  });
-+  it('Scenario 断网：早就取到了的照样弹', async () => {
-+    await start();
-+    await until('14:55:00');
-+    offline = true;
-+    await until('15:01:00');
-+    expect(titles()).toEqual(['任务1']);
-+  });
-+  it('网卡住了、一直不回：最多等 5 秒，按上次取到的弹', async () => {
-+    await start();
-+    await until('14:59:10');
-+    fetchMock.mockImplementation(() => new Promise(() => {}));
-+    await until('15:00:06');
-+    expect(titles()).toEqual(['任务1']);
-+  });
-+  it('刚打开时没取到：过一会儿再取；这期间到点的，取到以后补上', async () => {
-+    offline = true;
-+    await start('14:58:30');
-+    await until('15:00:20');
-+    offline = false;
-+    await until('15:01:00');
-+    expect(titles()).toEqual(['任务1']);
-+  });
-+  it('在这个网页上刚说完一句「10 秒以后提醒我」：马上跟上，准点弹', async () => {
-+    tasks = [];
-+    await start('14:59:50');
-+    tasks = [task('9', '15:00')];
-+    reload();
-+    await until('14:59:59');
-+    expect(titles()).toEqual([]);
-+    await until('15:00:01');
-+    expect(titles()).toEqual(['任务9']);
-+  });
-+  it('一下子变了好几样（回到这一页，好几处都说可能变了）：只取一次', async () => {
-+    await start();
-+    const before = loads();
-+    reload();
-+    reload();
-+    await vi.advanceTimersByTimeAsync(50);
-+    reload();
-+    await vi.advanceTimersByTimeAsync(1000);
-+    expect(loads()).toBe(before + 1);
-+  });
-+  it('在另一个标签页里说的、改的：替大家响的这个马上跟上', async () => {
-+    tasks = [];
-+    await start('14:58:00');
-+    tasks = [task('9', '14:59')];
-+    window.dispatchEvent(new StorageEvent('storage', { key: 'remindNews' }));
-+    await until('14:59:01');
-+    expect(titles()).toEqual(['任务9']);
-+  });
-+  it('不是替大家响的那个标签页：自己不取，告诉别的标签页', async () => {
-+    noDesk();
-+    fakeDesk({ leading: false });
-+    vi.stubGlobal('fetch', fetchMock);
-+    await start();
-+    expect(localStorage.getItem('remindNews')).toBeNull();
-+    reload();
-+    await vi.advanceTimersByTimeAsync(200);
-+    expect([loads(), localStorage.getItem('remindNews') !== null]).toEqual([0, true]);
-+  });
-+  it('先问的后回来：旧的不盖掉新的', async () => {
-+    await start('14:58:00');
-+    let old!: (r: Response) => void;
-+    fetchMock.mockImplementation((url: string) => (url === '/api/plugins' ? Promise.resolve(new Response('[]')) : new Promise((r) => { old = r; })));
-+    reload();
-+    await vi.advanceTimersByTimeAsync(200);
-+    const before = [task('1', '14:59')];
-+    tasks = [];
-+    fetchMock.mockImplementation(async (url: string) => new Response(JSON.stringify(url === '/api/plugins' ? [] : { tasks })));
-+    reload();
-+    await vi.advanceTimersByTimeAsync(200);
-+    old(new Response(JSON.stringify({ tasks: before })));
-+    await vi.advanceTimersByTimeAsync(0);
-+    offline = true;
-+    fetchMock.mockImplementation(async () => { throw new TypeError('offline'); });
-+    await until('14:59:30');
-+    expect(titles()).toEqual([]);
-+  });
-+});
-+
-+it('响过以后，电脑的时钟被往回拨了一分钟：再走到那一刻也不再响', async () => {
-+  await start();
-+  await until('15:00:30');
-+  vi.setSystemTime(clock('14:59:30'));
-+  await vi.advanceTimersByTimeAsync(120_000);
-+  expect(titles()).toEqual(['任务1']);
-+});
-+it('电脑的时钟错到了明年，后来改对了：照样响', async () => {
-+  vi.setSystemTime(new Date('2027-12-16T09:00:00'));
-+  ({ stop, reload } = ringBells(open));
-+  await vi.advanceTimersByTimeAsync(60_000);
-+  vi.setSystemTime(clock('14:59:00'));
-+  await vi.advanceTimersByTimeAsync(90_000);
-+  expect(titles()).toEqual(['任务1']);
-+});
-+it('有一条弹的时候浏览器报错：别的照样弹，以后也照样', async () => {
-+  tasks = [task('1', '15:00'), task('2', '15:00'), task('3', '15:10')];
-+  await start();
-+  const Real = Notification;
-+  let broken = true;
-+  vi.stubGlobal('Notification', class extends Real {
-+    constructor(title: string, options?: NotificationOptions) { if (broken) { broken = false; throw new TypeError('Illegal constructor'); } super(title, options); }
-+  });
-+  await until('15:11:00');
-+  expect(titles()).toEqual(['任务2', '任务3']);
-+});
-+it('浏览器不给「锁」：不等了，自己响', async () => {
-+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async () => { throw new DOMException('', 'SecurityError'); } } });
-+  await start();
-+  await until('15:01:00');
-+  expect(titles()).toEqual(['任务1']);
-+});
-+
-+describe('停下来', () => {
-+  it('退出登录、关掉开关：已经弹出来的也收掉', async () => {
-+    await start();
-+    await until('15:01:00');
-+    expect(desk.shown[0].close).not.toHaveBeenCalled();
-+    stop();
-+    expect(desk.shown[0].close).toHaveBeenCalled();
-+  });
-+  it('停了以后不弹，也不再取；正在核对时停的也不弹', async () => {
-+    await start();
-+    await until('14:59:50');
-+    let answer!: (r: Response) => void;
-+    fetchMock.mockImplementation(() => new Promise((r) => { answer = r; }));
-+    await until('15:00:01');
-+    const before = loads();
-+    stop();
-+    answer(new Response(JSON.stringify({ tasks })));
-+    await until('16:00:00');
-+    expect([titles(), loads()]).toEqual([[], before]);
-+  });
-+  it('浏览器里把通知关掉了：不弹，不报错', async () => {
-+    await start();
-+    desk.allow('denied');
-+    await until('15:01:00');
-+    expect(titles()).toEqual([]);
-+  });
-+});
-+
-+it('点了通知：关掉它，把窗口带到前面，去那一页', async () => {
-+  const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
-+  [tasks, plugins] = [[task('1', '15:00')], [weight()]];
-+  await start();
-+  await until('21:01:00');
-+  desk.shown[1].onclick!();
-+  desk.shown[0].onclick!();
-+  expect(open.mock.calls).toEqual([['/ask/u-1'], ['/task/1']]);
-+  expect(focus).toHaveBeenCalledTimes(2);
-+  expect(desk.shown[0].close).toHaveBeenCalled();
-+});
-+it('浏览器没有「锁」：每个标签页各弹各的，同一条用同一个 tag，后弹的替换先弹的', async () => {
-+  Reflect.deleteProperty(navigator, 'locks');
-+  await start();
-+  await until('15:01:00');
-+  expect(titles()).toEqual(['任务1']);
-+  expect(desk.shown[0].options.tag).toBe(`/task/1 ${clock('15:00:00').getTime()}`);
-+});
-diff --git a/web/src/reminders/clock.test.ts b/web/src/reminders/clock.test.ts
-new file mode 100644
-index 0000000..cb53586
---- /dev/null
-+++ b/web/src/reminders/clock.test.ts
-@@ -0,0 +1,61 @@
-+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-+import { startClock } from './clock';
-+import script from './clock.worker.js?raw';
-+
-+type Thread = { onmessage?: (e: { data: number }) => void; onerror?: () => void };
-+let posted: [number, number][], threads: Thread[], closed: boolean;
-+beforeEach(() => {
-+  vi.useFakeTimers();
-+  [posted, threads, closed] = [[], [], false];
-+  vi.stubGlobal('Worker', class implements Thread {
-+    onmessage?: Thread['onmessage'];
-+    onerror?: () => void;
-+    constructor() { threads.push(this); }
-+    postMessage(x: [number, number]) { posted.push(x); }
-+    terminate() { closed = true; }
-+  });
-+});
-+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-+const done = async (p: Promise<void>) => { let yes = false; void p.then(() => { yes = true; }); await vi.advanceTimersByTimeAsync(0); return yes; };
-+
-+it('在单独的线程里等，谁到点谁醒；页面自己不定时', async () => {
-+  const clock = startClock(), a = clock.after(100), b = clock.after(200);
-+  expect([posted.map((x) => x[1]), vi.getTimerCount()]).toEqual([[100, 200], 0]);
-+  threads[0].onmessage!({ data: posted[1][0] });
-+  expect([await done(a), await done(b)]).toEqual([false, true]);
-+});
-+it('线程里的那段：过了那么久，把编号发回来', () => {
-+  const back = vi.fn(), scope = {} as { onmessage: (e: { data: [number, number] }) => void };
-+  // oxlint-disable-next-line no-new-func
-+  new Function('self', 'postMessage', `with (self) { ${script} }`)(new Proxy(scope, { has: (_, k) => k === 'onmessage' }), back);
-+  scope.onmessage({ data: [7, 500] });
-+  vi.advanceTimersByTime(499);
-+  expect(back).not.toHaveBeenCalled();
-+  vi.advanceTimersByTime(1);
-+  expect(back).toHaveBeenCalledWith(7);
-+});
-+it('wake：正在等的都马上醒；close：停掉线程，正在等的也醒', async () => {
-+  const clock = startClock(), a = clock.after(100);
-+  clock.wake();
-+  expect(await done(a)).toBe(true);
-+  const b = clock.after(100);
-+  clock.close();
-+  expect([await done(b), closed]).toEqual([true, true]);
-+});
-+it('线程没起来：正在等的先醒，以后用页面自己的定时', async () => {
-+  const clock = startClock(), a = clock.after(100);
-+  threads[0].onerror!();
-+  expect(await done(a)).toBe(true);
-+  const b = clock.after(100);
-+  expect(await done(b)).toBe(false);
-+  await vi.advanceTimersByTimeAsync(100);
-+  expect(await done(b)).toBe(true);
-+});
-+it('浏览器不给开线程：用页面自己的定时', async () => {
-+  vi.stubGlobal('Worker', class { constructor() { throw new Error('no'); } });
-+  const a = startClock().after(100);
-+  await vi.advanceTimersByTimeAsync(99);
-+  expect(await done(a)).toBe(false);
-+  await vi.advanceTimersByTimeAsync(1);
-+  expect(await done(a)).toBe(true);
-+});
-diff --git a/web/src/reminders/rules.test.ts b/web/src/reminders/rules.test.ts
-new file mode 100644
-index 0000000..51f77f0
---- /dev/null
-+++ b/web/src/reminders/rules.test.ts
-@@ -0,0 +1,52 @@
-+import { describe, expect, it } from 'vitest';
-+import { PluginSummary } from '../plugins/types';
-+import { Task } from '../types';
-+import { rings } from './rules';
-+
-+// 2026-12-16 是周三。时间都按电脑所在地
-+const at = (day: number, time: string) => new Date(`2026-12-${day}T${time}`).getTime();
-+const task = (extra: Partial<Task> = {}): Task => ({
-+  id: '1', level: 4, title: '开会', description: null, periodStart: '2026-12-16', periodEnd: '2026-12-16',
-+  startTime: '15:00:00', endTime: '16:00:00', estimatedDurationMin: null, status: 1, ...extra,
-+});
-+const plugin = (times: string[], days: number[], extra: Partial<PluginSummary> = {}): PluginSummary => ({
-+  id: 'u-1', name: '体重记录', icon: { glyph: '重', color: '#4F6AF0' }, intro: '', needsAccount: false, hasDailyCard: false,
-+  installed: true, serviceName: null, connection: null, kind: 'recipe', mine: true, needsFix: false,
-+  reminder: { times, days, text: '今天体重多少？', schedule: '' }, ...extra,
-+});
-+const DAILY = [1, 2, 3, 4, 5, 6, 7];
-+const day = (tasks: Task[], plugins: PluginSummary[] = [], from = 16) => rings(tasks, plugins, at(from, '00:00:00'), at(from, '23:59:59'));
-+
-+describe('任务，规则和手机一样', () => {
-+  it('日级、有开始和结束时间、没打勾没取消的，开始那一刻响；只有标题', () => {
-+    expect(day([task()])).toEqual([{ at: at(16, '15:00:00'), title: '开会', path: '/task/1' }]);
-+  });
-+  it.each<[string, Partial<Task>]>([
-+    ['没有开始时间', { startTime: null }], ['没有结束时间', { endTime: null }], ['打了勾', { status: 2 }], ['取消了', { status: 3 }], ['不是日级的', { level: 3 }],
-+  ])('%s：不响', (_, extra) => {
-+    expect(day([task(extra), task({ id: '2', startTime: '17:00:00' })]).map((r) => r.path)).toEqual(['/task/2']);
-+  });
-+});
-+
-+describe('插件', () => {
-+  it('Scenario 只在选的那几天：工作日 17:30，周五响，周六、周日不响，周一又响', () => {
-+    const list = [plugin(['17:30'], [1, 2, 3, 4, 5])];
-+    expect([18, 19, 20, 21].map((d) => day([], list, d).length)).toEqual([1, 0, 0, 1]);
-+  });
-+  it('标题是插件名，正文是要说的那句话；一天几次的都算，周日是第 7 天', () => {
-+    expect(day([], [plugin(['21:00', '09:00'], [7])], 20)).toEqual([
-+      { at: at(20, '09:00:00'), title: '体重记录', body: '今天体重多少？', path: '/ask/u-1' },
-+      { at: at(20, '21:00:00'), title: '体重记录', body: '今天体重多少？', path: '/ask/u-1' },
-+    ]);
-+  });
-+  it('没装的、没设提醒的不响', () => {
-+    expect(day([], [plugin(['21:00'], DAILY, { installed: false }), plugin([], [], { reminder: null })])).toEqual([]);
-+  });
-+});
-+
-+it('几样混在一起按先后排；from 那一刻的不算，to 那一刻的算；跨零点、跨月也接得上', () => {
-+  const list = [plugin(['00:00'], DAILY)], tasks = [task({ id: '2', startTime: '23:59:00' }), task()];
-+  expect(rings(tasks, list, at(16, '15:00:00'), at(17, '00:00:00')).map((r) => r.path)).toEqual(['/task/2', '/ask/u-1']);
-+  expect(rings(tasks, list, at(16, '14:59:59'), at(16, '15:00:00')).map((r) => r.path)).toEqual(['/task/1']);
-+  expect(rings([], list, at(31, '23:55:00'), at(31, '23:55:00') + 900_000).map((r) => new Date(r.at).toDateString())).toEqual(['Fri Jan 01 2027']);
-+});
-diff --git a/web/src/reminders/testNotify.ts b/web/src/reminders/testNotify.ts
-new file mode 100644
-index 0000000..ea080ab
---- /dev/null
-+++ b/web/src/reminders/testNotify.ts
-@@ -0,0 +1,45 @@
-+import { vi } from 'vitest';
-+
-+// 测试里的假通知、假的「几个标签页只由一个来响」：jsdom 两样都没有。只有测试用
-+export const desk = {
-+  shown: [] as FakeNotification[],
-+  asked: 0, // 问过几次能不能发通知
-+  answer: 'granted' as NotificationPermission, // 用户在浏览器的询问里点了什么
-+  allow: (_to: NotificationPermission) => {}, // 用户后来在网站设置里改了
-+  release: () => {}, // 替大家响的那个标签页关掉了
-+};
-+export const titles = () => desk.shown.map((n) => n.title);
-+
-+export class FakeNotification {
-+  static permission: NotificationPermission = 'default';
-+  static requestPermission = async () => { desk.asked++; return (FakeNotification.permission = desk.answer); };
-+  onclick?: () => void;
-+  close = vi.fn();
-+  constructor(public title: string, public options: NotificationOptions = {}) { desk.shown.push(this); }
-+}
-+
-+// touch：只有触屏的设备。leading：这个标签页是不是替大家响的那个
-+export function fakeDesk({ permission = 'granted' as NotificationPermission, touch = false, leading = true } = {}) {
-+  Object.assign(desk, { shown: [], asked: 0, answer: 'granted', release: () => {} });
-+  FakeNotification.permission = permission;
-+  vi.stubGlobal('Notification', FakeNotification);
-+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('hover: none') ? touch : false, addEventListener() {}, removeEventListener() {} }));
-+  const watched = new EventTarget();
-+  Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => watched } });
-+  desk.allow = (to) => { FakeNotification.permission = to; watched.dispatchEvent(new Event('change')); };
-+  let held = !leading;
-+  const waiting: (() => void)[] = [];
-+  desk.release = () => { held = false; waiting.shift()?.(); };
-+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {
-+    request: (_name: string, { signal }: { signal: AbortSignal }, run: () => Promise<void>) => new Promise<void>((done, fail) => {
-+      const go = () => { held = true; void run().then(() => { desk.release(); done(); }); };
-+      if (!held) return go();
-+      waiting.push(go);
-+      signal.addEventListener('abort', () => { const i = waiting.indexOf(go); if (i >= 0) { waiting.splice(i, 1); fail(signal.reason as Error); } });
-+    }),
-+  } });
-+}
-+export const noDesk = () => {
-+  vi.unstubAllGlobals();
-+  for (const x of ['permissions', 'locks']) Reflect.deleteProperty(navigator, x);
-+};
-```
-
-- [ ] **步骤 2：看着它失败**
-
-运行：`cd web && ./node_modules/.bin/vitest run src/reminders src/api.test.ts`
-
-预期：这几个文件整个跑不起来，因为要测的模块还不存在：`src/reminders/bell.test.ts`、`src/reminders/clock.test.ts`、`src/reminders/rules.test.ts`；2 条失败，都因为还没有这个功能：
-
-- 后台取的和人点的撞在一起，共用的那次续期被拒：人点的照样去登录页
-- 后台自己去取的：照样续期；续不了也不打断人，不去登录页，测试记号也不动
-
-- [ ] **步骤 3：放实现**
-
-```diff
-diff --git a/web/src/api.ts b/web/src/api.ts
-index 64e708c..8992bfa 100644
---- a/web/src/api.ts
-+++ b/web/src/api.ts
-@@ -84,13 +84,16 @@ export async function deleteAccount(): Promise<boolean> {
-   return true;
- }
- 
--export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
-+// quiet：后台自己去取的，不是人点的。登录过期、不在名单里了，都不打断正在看的页面，等人回来再说
-+export async function authFetch(path: string, init: RequestInit = {}, quiet = false): Promise<Response> {
-   const asTest = testMode.on();
-   let res = await send(path, init);
-   if (res.status === 401) {
-     if (!(await refresh())) {
--      testMode.leave();
--      signedOut();
-+      if (!quiet) {
-+        testMode.leave();
-+        signedOut();
-+      }
-     } else {
-       // 等续期的时候换了账户：不重发，免得记进另一个账户
-       if (testMode.on() !== asTest) throw new ApiError(0, t('errorNetwork'));
-@@ -101,7 +104,7 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
-   if (res.ok) return res;
-   const error = await toError(res);
-   // 已经不在名单里：退回自己的账户，原请求不重发。别的 403（例如插件没安装）不动账户
--  if (error.code === 'test_account_forbidden' && testMode.on()) {
-+  if (error.code === 'test_account_forbidden' && testMode.on() && !quiet) {
-     testMode.leave();
-     testSessionLost();
-   }
-@@ -110,6 +113,11 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
- 
- export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
-   const res = await authFetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-+  return read<T>(res);
-+}
-+export const peek = async <T>(path: string): Promise<T> => read<T>(await authFetch(path, {}, true));
-+
-+async function read<T>(res: Response): Promise<T> {
-   const text = await res.text();
-   return (text ? JSON.parse(text) : undefined) as T;
- }
-@@ -123,4 +131,3 @@ async function toError(res: Response): Promise<ApiError> {
-   }
-   return new ApiError(res.status, message, data.code, data.retryAfterSeconds, Array.isArray(data.issues) ? data.issues : undefined);
- }
--
-diff --git a/web/src/chat/Composer.tsx b/web/src/chat/Composer.tsx
-index 4c12257..1952b73 100644
---- a/web/src/chat/Composer.tsx
-+++ b/web/src/chat/Composer.tsx
-@@ -2,6 +2,7 @@ import { MouseEvent, useLayoutEffect, useRef, useState } from 'react';
- import { flushSync } from 'react-dom';
- import { Key, t } from '../i18n';
- import { shouldSend } from '../shouldSend';
-+import { touchOnly } from '../touchOnly';
- import { Context } from '../types';
- import { warmUp } from '../voice/aloud';
- import { canRecord } from '../voice/recorder';
-@@ -13,9 +14,6 @@ import { useChat } from './store';
- // oxlint-disable-next-line react/only-export-components
- export const keepFocus = (e: MouseEvent) => e.preventDefault();
- 
--// 只有触屏的设备，键盘按不出 Shift 加回车：回车就是换行，点「发送」才发
--const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
--
- export function Composer({ context, hint, draft: state }: { context?: Context; hint: string; draft: DraftState }) {
-   const { send, streaming, noCredits } = useChat();
-   const [draft, setDraft] = state;
-@@ -70,7 +68,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
-             onChange={(e) => { setDraft({ text: e.target.value, spoken: draft.spoken && e.target.value !== '' }); setWarning(undefined); }}
-             onKeyDown={(e) => {
-               const enter = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
--              if (!shouldSend(enter) || touchOnly()) return;
-+              if (!shouldSend(enter) || touchOnly()) return; // 只有触屏的：回车就是换行，点「发送」才发
-               e.preventDefault();
-               if (!e.repeat) submit(); // 用回车点了「说完了」手还没松：光标已经在这里，别把刚说的发出去
-             }} />
-diff --git a/web/src/plugins/types.ts b/web/src/plugins/types.ts
-index 4bb51e6..a7821ec 100644
---- a/web/src/plugins/types.ts
-+++ b/web/src/plugins/types.ts
-@@ -4,7 +4,7 @@ export type PluginSummary = {
-   id: string; name: string; icon: { glyph: string; color: string }; intro: string; needsAccount: boolean;
-   hasDailyCard: boolean; installed: boolean; serviceName: string | null; connection: Connection | null;
-   kind: 'plugin' | 'plan' | 'recipe'; mine: boolean; needsFix: boolean;
--  reminder?: { schedule: string } | null; // 到点提醒，只有手机会响
-+  reminder?: { times: string[]; days: number[]; text: string; schedule: string } | null; // 到点提醒：几点（HH:MM）、周几（1 是周一）、说什么
- };
- export type PluginDetail = PluginSummary & { description: string; dataLocation: string; willDo: string[]; cannotDo: string[] };
- 
-diff --git a/web/src/reminders/bell.ts b/web/src/reminders/bell.ts
-new file mode 100644
-index 0000000..f921476
---- /dev/null
-+++ b/web/src/reminders/bell.ts
-@@ -0,0 +1,99 @@
-+import { peek } from '../api';
-+import { PluginSummary } from '../plugins/types';
-+import { Task } from '../types';
-+import { Clock, startClock } from './clock';
-+import { notify, SEEN } from './notify';
-+import { Ring, rings } from './rules';
-+
-+const REFRESH = 5 * 60_000; // 手机上新加的，5 分钟内跟上
-+const RETRY = 60_000; // 没取到的，过一分钟再取
-+const LATE = 5 * 60_000; // 电脑睡着了、断了网错过的，晚这么久以内补一声
-+const WAIT = 5_000; // 先核对再弹，最多等这么久
-+const STEP = 20_000; // 看一次钟最多隔这么久：睡着时定时不走，隔得长醒来以后会晚很多
-+const SOON = 100; // 一下子说好几次可能变了，合成一次取
-+const NEWS = 'remindNews'; // 告诉别的标签页：任务、插件可能变了
-+
-+// 网页开着时按点弹通知。open 是点了以后去哪一页。返回停下来的办法，和「任务、插件可能变了，马上重取」。
-+// 同一个浏览器里只由一个标签页来响、来取：它关掉、停下，下一个接着来
-+export function ringBells(open: (path: string) => void) {
-+  const over = new AbortController();
-+  const done = new Set<string>(); // 响过的：时钟被往回拨了也不再响
-+  const shown: Notification[] = [];
-+  let tasks: Task[] = [], plugins: PluginSummary[] = [];
-+  let seen = 0;
-+  let loaded = false; // 取到过
-+  let due = 0; // 到这时候该重取了
-+  let asked = 0; // 第几次取
-+  let clock: Clock | undefined; // 轮到这个标签页响了才有
-+  let soon: ReturnType<typeof setTimeout> | undefined;
-+
-+  // 取不到就还用上次的；后发的那次说了算
-+  const load = async () => {
-+    const turn = ++asked;
-+    due = Date.now() + RETRY;
-+    try {
-+      const [t, p] = await Promise.all([peek<{ tasks: Task[] }>('/tasks/upcoming'), peek<PluginSummary[]>('/plugins')]);
-+      if (turn !== asked) return;
-+      [tasks, plugins, loaded] = [t.tasks, p, true];
-+      due = Date.now() + REFRESH;
-+    } catch { /* 断网，过一分钟再取 */ }
-+    if (turn === asked) clock?.wake(); // 多了、少了几条：看钟的重算
-+  };
-+  const ring = (r: Ring) => {
-+    const key = `${r.path} ${r.at}`;
-+    if (done.has(key)) return;
-+    done.add(key);
-+    try {
-+      const n = notify(r, open);
-+      if (n) shown.push(n);
-+    } catch { /* 这一条弹不出来，别的照样 */ }
-+  };
-+
-+  const run = async () => {
-+    clock = startClock();
-+    seen = Number(localStorage.getItem(SEEN)) || Date.now();
-+    while (!over.signal.aborted) {
-+      const now = Date.now();
-+      seen = Math.min(seen, now); // 时钟被往回拨过
-+      const from = Math.max(seen, now - LATE);
-+      if (now >= due || rings(tasks, plugins, from, now).length) {
-+        void load(); // 到点了也先核对一遍：可能刚在手机上做完、改了时间
-+        await clock.after(WAIT);
-+        if (over.signal.aborted) return;
-+        rings(tasks, plugins, from, now).forEach(ring);
-+      }
-+      if (loaded) localStorage.setItem(SEEN, String(seen = Math.max(seen, now)));
-+      const next = rings(tasks, plugins, now, now + STEP)[0]?.at ?? now + STEP;
-+      await clock.after(Math.max(0, next - Date.now()));
-+    }
-+  };
-+
-+  // 刚在网页上说的、改的：开始时间已经过了的不响，和手机一样。睡醒以后回来的不算，错过的还要补
-+  const changed = () => {
-+    const now = Date.now();
-+    if (now - seen < 2 * STEP) seen = now;
-+    void load();
-+  };
-+  const reload = () => {
-+    clearTimeout(soon);
-+    soon = setTimeout(() => {
-+      if (clock) changed();
-+      else localStorage.setItem(NEWS, String(Date.now())); // 不是替大家响的那个：告诉它
-+    }, SOON);
-+  };
-+  const onNews = (e: StorageEvent) => { if (e.key === NEWS && clock) changed(); };
-+  window.addEventListener('storage', onNews);
-+  const { locks } = navigator;
-+  if (locks) locks.request('reminders', { signal: over.signal }, run).catch(() => { if (!over.signal.aborted) void run(); });
-+  else void run();
-+  return {
-+    reload,
-+    stop: () => {
-+      over.abort();
-+      clearTimeout(soon);
-+      window.removeEventListener('storage', onNews);
-+      shown.forEach((n) => n.close());
-+      clock?.close();
-+    },
-+  };
-+}
-diff --git a/web/src/reminders/clock.ts b/web/src/reminders/clock.ts
-new file mode 100644
-index 0000000..10bad50
---- /dev/null
-+++ b/web/src/reminders/clock.ts
-@@ -0,0 +1,33 @@
-+import script from './clock.worker.js?url&no-inline';
-+
-+// 等一会儿。after(毫秒) 可以同时等几个；wake 让正在等的都马上醒；close 以后不再计时，正在等的也都醒
-+export type Clock = { after: (ms: number) => Promise<void>; wake: () => void; close: () => void };
-+
-+export function startClock(): Clock {
-+  const waiting = new Map<number, () => void>();
-+  let last = 0;
-+  const ring = (id: number) => {
-+    waiting.get(id)?.();
-+    waiting.delete(id);
-+  };
-+  const wake = () => [...waiting.keys()].forEach(ring);
-+  let worker: Worker | undefined;
-+  try {
-+    worker = new Worker(script);
-+    worker.onmessage = ({ data }: MessageEvent<number>) => ring(data);
-+    worker.onerror = () => { worker = undefined; wake(); }; // 线程没起来：正在等的先醒，以后用页面自己的定时
-+  } catch { /* 浏览器不给开线程：用页面自己的定时 */ }
-+  return {
-+    after: (ms) => new Promise((done) => {
-+      const id = ++last;
-+      waiting.set(id, done);
-+      if (worker) worker.postMessage([id, ms]);
-+      else setTimeout(() => ring(id), ms);
-+    }),
-+    wake,
-+    close: () => {
-+      worker?.terminate();
-+      wake();
-+    },
-+  };
-+}
-diff --git a/web/src/reminders/clock.worker.js b/web/src/reminders/clock.worker.js
-new file mode 100644
-index 0000000..7993965
---- /dev/null
-+++ b/web/src/reminders/clock.worker.js
-@@ -0,0 +1,3 @@
-+// 在单独的线程里定时：标签页藏在后面时，浏览器把页面自己的定时放慢，能晚将近一分钟；这里的不会。
-+// 单独一个文件：网页的安全头不许内联脚本
-+onmessage = ({ data: [id, ms] }) => setTimeout(() => postMessage(id), ms);
-diff --git a/web/src/reminders/notify.ts b/web/src/reminders/notify.ts
-new file mode 100644
-index 0000000..b4e224c
---- /dev/null
-+++ b/web/src/reminders/notify.ts
-@@ -0,0 +1,49 @@
-+import icon from '../assets/icon.png';
-+import { touchOnly } from '../touchOnly';
-+import { Ring } from './rules';
-+
-+// 「在这台电脑上提醒我」：只记在这个浏览器里，和手机上的提醒无关
-+const KEY = 'remindHere';
-+export const SEEN = 'remindSeen'; // 到哪一刻为止该响的都响过了，几个标签页共用
-+export const isOn = () => localStorage.getItem(KEY) !== null;
-+// 手机上几乎所有浏览器都不让网页直接弹通知：只有触屏的不给开
-+export const canRemind = () => 'Notification' in window && !touchOnly();
-+export const allowed = () => Notification.permission === 'granted';
-+
-+// 在点击里调用：Firefox、Safari 只在点击里才问。返回开了没有
-+export async function turnOn(): Promise<boolean> {
-+  if (Notification.permission === 'default') await Notification.requestPermission();
-+  if (!allowed()) return false;
-+  localStorage.setItem(KEY, '1');
-+  return true;
-+}
-+export function turnOff() {
-+  localStorage.removeItem(KEY);
-+  localStorage.removeItem(SEEN); // 以后再打开，关着的时候错过的不补
-+}
-+
-+// 用户在浏览器的网站设置里改了通知权限
-+export function onPermission(changed: () => void): () => void {
-+  let status: PermissionStatus | undefined, live = true;
-+  navigator.permissions?.query({ name: 'notifications' }).then((s) => {
-+    if (!live) return;
-+    status = s;
-+    s.addEventListener('change', changed);
-+  }, () => {});
-+  return () => {
-+    live = false;
-+    status?.removeEventListener('change', changed);
-+  };
-+}
-+
-+// 没有权限时什么都不弹，也不报错。同一条同一刻用同一个 tag：几个标签页都弹了，后弹的替换先弹的
-+export function notify({ at, title, body, path }: Ring, open: (path: string) => void): Notification | undefined {
-+  if (!allowed()) return;
-+  const shown = new Notification(title, { body, tag: `${path} ${at}`, icon });
-+  shown.onclick = () => {
-+    shown.close();
-+    window.focus();
-+    open(path);
-+  };
-+  return shown;
-+}
-diff --git a/web/src/reminders/rules.ts b/web/src/reminders/rules.ts
-new file mode 100644
-index 0000000..3c068ab
---- /dev/null
-+++ b/web/src/reminders/rules.ts
-@@ -0,0 +1,28 @@
-+import { hm } from '../calendar/model';
-+import { PluginSummary } from '../plugins/types';
-+import { Task } from '../types';
-+
-+// 到点要弹的一条：at 是该响的时刻，点了去 path
-+export type Ring = { at: number; title: string; body?: string; path: string };
-+
-+// from 之后、到 to 为止该响的，按先后。哪些要响和手机 reminder_rules.dart 一样，几点按电脑所在地算
-+export function rings(tasks: Task[], plugins: PluginSummary[], from: number, to: number): Ring[] {
-+  const list: Ring[] = [];
-+  for (const t of tasks) {
-+    if (t.level === 4 && t.status === 1 && t.startTime && t.endTime) {
-+      list.push({ at: new Date(`${t.periodStart}T${hm(t.startTime)}:00`).getTime(), title: t.title, path: `/task/${t.id}` });
-+    }
-+  }
-+  const day = new Date(from);
-+  day.setHours(0, 0, 0, 0);
-+  for (; day.getTime() <= to; day.setDate(day.getDate() + 1)) {
-+    for (const { id, name, installed, reminder } of plugins) {
-+      if (!installed || !reminder?.days.includes(day.getDay() || 7)) continue; // 1 是周一，7 是周日
-+      for (const time of reminder.times) {
-+        const [hour, minute] = time.split(':').map(Number);
-+        list.push({ at: new Date(day).setHours(hour, minute), title: name, body: reminder.text, path: `/ask/${id}` });
-+      }
-+    }
-+  }
-+  return list.filter((r) => r.at > from && r.at <= to).sort((a, b) => a.at - b.at);
-+}
-diff --git a/web/src/touchOnly.ts b/web/src/touchOnly.ts
-new file mode 100644
-index 0000000..f011655
---- /dev/null
-+++ b/web/src/touchOnly.ts
-@@ -0,0 +1,2 @@
-+// 只有触屏的设备：键盘按不出 Shift 加回车，浏览器也不让网页直接弹通知
-+export const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
-```
-
-- [ ] **步骤 4：全部通过**
-
-运行（三条可以同时跑）：`cd web && ./node_modules/.bin/vitest run`、`./node_modules/.bin/tsc -b --noEmit`、`./node_modules/.bin/oxlint`
-
-预期：954 条通过；类型检查和 lint 没有任何输出。
-
-- [ ] **步骤 5：勾上 `tasks.md` 的对应项，提交**
-
-```bash
-git commit -m "网页到点提醒的底层：哪些该响、在单独的线程里看钟、几个标签页只由一个来响"
-```
 
 ### Task 2：在网页上回答插件的提问（tasks.md 3.1）
 
@@ -1078,19 +97,23 @@ git commit -m "网页到点提醒的底层：哪些该响、在单独的线程�
 - 修改：`web/src/chat/Composer.tsx`
 - 修改：`web/src/chat/store.tsx`
 - 修改：`web/src/i18n.ts`
+- 修改：`web/src/pageTemplate.test.ts`
+- 修改：`web/src/pageTemplate.ts`
+- 修改：`web/src/reminders/bell.test.ts`
 - 修改：`web/src/theme.css`
 - 修改：`web/src/types.ts`
 
 **接口：**
 - 用到：Task 1 的 `touchOnly`、`PluginSummary.reminder` 的 `times`、`days`、`text`。
-- 产出：`Question` 类型；`Chat`、`Messages`、`Composer` 多一个 `question`；`send(content, context?, spoken?, question?)`；`<Ask user />`，地址 `/ask/<插件编号>`。
+- 产出：`Question` 类型；`Chat`、`Messages`、`Composer` 多一个 `question`；`send(content, context?, spoken?, question?, entry?)`（`entry`：在哪个框里说的，只用于使用统计，提问页是 `plugin_ask`，和手机一样）；`<Ask user />`，地址 `/ask/<插件编号>`。
+- 顺带：`pageTemplate` 认得 `/ask/:id`；`reminders/bell.test.ts` 补一条任务 1 的用例（现在的代码已经能过，不会先失败）。
 
 - [ ] **步骤 1：放测试**
 
 ```diff
 diff --git a/web/src/ask.test.tsx b/web/src/ask.test.tsx
 new file mode 100644
-index 0000000..9790ae7
+index 00000000..202850f9
 --- /dev/null
 +++ b/web/src/ask.test.tsx
 @@ -0,0 +1,162 @@
@@ -1145,10 +168,10 @@ index 0000000..9790ae7
 +  await open('/', '/ask/u-1');
 +  replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4'), saved('4', 2, '记好了')]; return sse({ type: 'text', content: '记好了' }, { type: 'done' })(); }, sse({ type: 'error', message: '出错了' })];
 +  await say('62.4');
-+  expect(sent('POST', MESSAGES)).toEqual([{ content: '62.4', inputType: 1, context: { type: 'plugin', pluginId: 'u-1' } }]);
++  expect(sent('POST', MESSAGES)).toEqual([{ content: '62.4', inputType: 1, context: { type: 'plugin', pluginId: 'u-1' }, entry: 'plugin_ask' }]);
 +  expect([lines(), input().placeholder]).toEqual([['改好了', Q, '62.4', '记好了'], '有什么想安排的…']);
 +  await say('明天三点开会');
-+  expect(sent('POST', MESSAGES)[1]).toEqual({ content: '明天三点开会', inputType: 1 });
++  expect(sent('POST', MESSAGES)[1]).toEqual({ content: '明天三点开会', inputType: 1, entry: 'plugin_ask' });
 +  expect(lines().filter((x) => x === Q)).toHaveLength(1); // 后来说的话出错，不再问一遍
 +});
 +it('Scenario 说一句回答：和打字一样带上插件', async () => {
@@ -1160,7 +183,7 @@ index 0000000..9790ae7
 +  await act(async () => { socket().open(); socket().say({ type: 'ready' }); socket().say({ type: 'done', text: '六十二点四', reason: 'stop' }); });
 +  replies = [sse({ type: 'done' })];
 +  await click(button('发送'));
-+  expect(sent('POST', MESSAGES)).toEqual([{ content: '六十二点四', inputType: 2, context: { type: 'plugin', pluginId: 'u-1' } }]);
++  expect(sent('POST', MESSAGES)).toEqual([{ content: '六十二点四', inputType: 2, context: { type: 'plugin', pluginId: 'u-1' }, entry: 'plugin_ask' }]);
 +});
 +it('Scenario 没得到回复：问的那句再出现，再回还算回答', async () => {
 +  await open('/', '/ask/u-1');
@@ -1180,7 +203,7 @@ index 0000000..9790ae7
 +    expect([title(), text().includes(GONE), lines()]).toEqual(['提醒', true, ['改好了']]);
 +    replies = [sse({ type: 'done' })];
 +    await say('明天三点开会');
-+    expect(sent('POST', MESSAGES)).toEqual([{ content: '明天三点开会', inputType: 1 }]);
++    expect(sent('POST', MESSAGES)).toEqual([{ content: '明天三点开会', inputType: 1, entry: 'plugin_ask' }]);
 +  });
 +  it('地址里的编号乱写的，也一样', async () => {
 +    await open('/', '/ask/%E4%B8%8D%E5%AD%98%E5%9C%A8');
@@ -1258,7 +281,7 @@ index 0000000..9790ae7
 +});
 diff --git a/web/src/chat/question.test.tsx b/web/src/chat/question.test.tsx
 new file mode 100644
-index 0000000..93de33b
+index 00000000..5218f0e4
 --- /dev/null
 +++ b/web/src/chat/question.test.tsx
 @@ -0,0 +1,130 @@
@@ -1323,7 +346,7 @@ index 0000000..93de33b
 +  it('回一个数：问的那句留在上面，带上插件；存好以后只有一份，先后不变', async () => {
 +    const { rerender } = await show();
 +    await say('62.4');
-+    expect(posts()).toEqual([{ content: '62.4', inputType: 1, context: { type: 'plugin', pluginId: 'u-1' } }]);
++    expect(posts()).toEqual([{ content: '62.4', inputType: 1, context: { type: 'plugin', pluginId: 'u-1' }, entry: 'chat' }]);
 +    expect(answered).toEqual([true]);
 +    rerender(view(false));
 +    expect(lines()).toEqual(['改好了', Q, '62.4', '▌']);
@@ -1331,7 +354,7 @@ index 0000000..93de33b
 +    await reply({ type: 'text', content: '记好了' }, { type: 'done' });
 +    expect(lines()).toEqual(['改好了', Q, '62.4', '记好了']);
 +    await say('明天三点开会');
-+    expect(posts()[1]).toEqual({ content: '明天三点开会', inputType: 1 });
++    expect(posts()[1]).toEqual({ content: '明天三点开会', inputType: 1, entry: 'chat' });
 +    await reply({ type: 'error', message: '出错了' });
 +    expect(answered).toEqual([true]); // 后来说的话出错，不再问一遍
 +  });
@@ -1392,13 +415,45 @@ index 0000000..93de33b
 +    expect(document.body.textContent).toContain('点数不足，请在手机 App 里充值');
 +  });
 +});
+diff --git a/web/src/pageTemplate.test.ts b/web/src/pageTemplate.test.ts
+index d5ca740a..10560e4c 100644
+--- a/web/src/pageTemplate.test.ts
++++ b/web/src/pageTemplate.test.ts
+@@ -7,6 +7,7 @@ describe('pageTemplate', () => {
+     expect(pageTemplate('/plugins/12')).toBe('/plugins/:id');
+     expect(pageTemplate('/plugin/abc-def/')).toBe('/plugin/:id');
+     expect(pageTemplate('/plugins/u-1/edit')).toBe('/plugins/:id/edit');
++    expect(pageTemplate('/ask/u-1')).toBe('/ask/:id');
+   });
+   it('固定页面原样', () => {
+     for (const p of ['/', '/settings', '/review', '/feedback', '/about', '/onboarding', '/plugins', '/plugins/new']) expect(pageTemplate(p)).toBe(p);
+diff --git a/web/src/reminders/bell.test.ts b/web/src/reminders/bell.test.ts
+index 65a31dc3..8f1ba240 100644
+--- a/web/src/reminders/bell.test.ts
++++ b/web/src/reminders/bell.test.ts
+@@ -536,6 +536,15 @@ describe('响之前按最新的来', () => {
+     await until('15:00:01');
+     expect(titles()).toEqual(['任务9']);
+   });
++  it('只有插件列表没取到：过一分钟就再取，不等 5 分钟', async () => {
++    [tasks, plugins] = [[], [weight({ reminder: { ...weight().reminder!, times: ['14:52'] } })]];
++    let broken = true;
++    fetchMock.mockImplementation(async (url: string) => (broken && url === '/api/plugins' ? new Response('{}', { status: 500 }) : reply(url)));
++    await start('14:50:00');
++    broken = false;
++    await until('14:52:06');
++    expect(titles()).toEqual(['体重记录']);
++  });
+   it('先问的取成了、后问的没取到：过一分钟就再取，不等 5 分钟', async () => {
+     tasks = [];
+     await start('14:50:00');
 ```
 
 - [ ] **步骤 2：看着它失败**
 
-运行：`cd web && ./node_modules/.bin/vitest run src/chat/question.test.tsx src/ask.test.tsx`
+运行：`cd web && ./node_modules/.bin/vitest run src/chat/question.test.tsx src/ask.test.tsx src/pageTemplate.test.ts src/reminders/bell.test.ts`
 
-预期：24 条失败，都因为还没有这个功能：
+预期：25 条失败，都因为还没有这个功能：
 
 - Scenario 回一个数就记下：带上是在回答哪个插件；答完和主页一样聊，不再带
 - Scenario 没回就走：顶上是插件名，上面是原来的对话，最下面是在问的那句；返回回到原来那一页，什么都没留下
@@ -1413,6 +468,7 @@ index 0000000..93de33b
 - 回到一半断了：再问一次，再回还带着插件
 - 在测试账户里点开自己的提醒：说没找到，不切回自己的账户
 - 地址里的编号乱写的，也一样
+- 带编号的路径换成路由模板
 - 换到另一条提醒：换成那一句，上一句打了一半的不带过去
 - 插件删了，或者是另一个账户的
 - 没发出去：再问一次，再回还带着插件
@@ -1429,10 +485,10 @@ index 0000000..93de33b
 
 ```diff
 diff --git a/web/src/App.tsx b/web/src/App.tsx
-index 4a4980d..e2cf652 100644
+index 78ba94c2..98324c46 100644
 --- a/web/src/App.tsx
 +++ b/web/src/App.tsx
-@@ -13,6 +13,7 @@ import { Settings } from './pages/Settings';
+@@ -15,6 +15,7 @@ import { Settings } from './pages/Settings';
  import { Onboarding } from './pages/Onboarding';
  import { Feedback } from './pages/Feedback';
  import { About } from './pages/About';
@@ -1440,7 +496,7 @@ index 4a4980d..e2cf652 100644
  import { PluginBuilder } from './pages/PluginBuilder';
  import { PluginDetail } from './pages/PluginDetail';
  import { PluginPage } from './pages/PluginPage';
-@@ -230,6 +231,7 @@ export function App() {
+@@ -247,6 +248,7 @@ export function App() {
          <Route path="/onboarding" element={<Onboarding save={saveSettings}
            onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
          <Route path="/task/:id" element={<TaskPage user={user} />} />
@@ -1449,7 +505,7 @@ index 4a4980d..e2cf652 100644
          <Route path="/plugins" element={<Plugins />} />
          <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
 diff --git a/web/src/chat/Chat.tsx b/web/src/chat/Chat.tsx
-index b0d6d82..ab6fda7 100644
+index 6f185322..4ffc28b2 100644
 --- a/web/src/chat/Chat.tsx
 +++ b/web/src/chat/Chat.tsx
 @@ -4,7 +4,7 @@ import { dateKey } from '../calendar/model';
@@ -1467,15 +523,15 @@ index b0d6d82..ab6fda7 100644
  
 -type Props = { context?: Context; hint: string; draft?: DraftState; user?: User; home?: boolean; taps?: number };
 -export function Chat({ context, hint, draft, ...rest }: Props) {
-+type Props = { context?: Context; hint: string; draft?: DraftState; question?: Question; user?: User; home?: boolean; taps?: number };
-+export function Chat({ context, hint, draft, question, ...rest }: Props) {
++type Props = { context?: Context; hint: string; draft?: DraftState; question?: Question; entry?: string; user?: User; home?: boolean; taps?: number };
++export function Chat({ context, hint, draft, question, entry, ...rest }: Props) {
    const own = useState(NOTHING);
    return (
      <div className="main">
 -      <Messages {...rest} />
 -      <Composer context={context} hint={hint} draft={draft ?? own} />
 +      <Messages {...rest} question={question} />
-+      <Composer context={context} hint={hint} draft={draft ?? own} question={question} />
++      <Composer context={context} hint={hint} draft={draft ?? own} question={question} entry={entry} />
      </div>
    );
  }
@@ -1517,7 +573,7 @@ index b0d6d82..ab6fda7 100644
    return (
      <>
 diff --git a/web/src/chat/Composer.tsx b/web/src/chat/Composer.tsx
-index 1952b73..5c40e5a 100644
+index 1952b732..5be8a8ab 100644
 --- a/web/src/chat/Composer.tsx
 +++ b/web/src/chat/Composer.tsx
 @@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
@@ -1535,7 +591,7 @@ index 1952b73..5c40e5a 100644
  
 -export function Composer({ context, hint, draft: state }: { context?: Context; hint: string; draft: DraftState }) {
 +// question：插件在问的那句，下一句就是在回答它
-+export function Composer({ context, hint, draft: state, question }: { context?: Context; hint: string; draft: DraftState; question?: Question }) {
++export function Composer({ context, hint, draft: state, question, entry }: { context?: Context; hint: string; draft: DraftState; question?: Question; entry?: string }) {
    const { send, streaming, noCredits } = useChat();
    const [draft, setDraft] = state;
    const [warning, setWarning] = useState<Key>();
@@ -1544,12 +600,12 @@ index 1952b73..5c40e5a 100644
      setWarning(undefined);
      warmUp();
 -    void send(text, context, draft.spoken);
-+    void send(text, context, draft.spoken, question);
++    void send(text, context, draft.spoken, question, entry);
    };
    const mic = t(phase ? 'voiceFinish' : 'voiceStart');
    const doing = phase && t(phase === 'asking' ? 'voiceAsking' : phase === 'finishing' ? 'voiceStatusProcessing' : 'voiceRecordingNow');
 diff --git a/web/src/chat/store.tsx b/web/src/chat/store.tsx
-index ec5ef7a..cafb090 100644
+index 02bb67e2..6a9b4eca 100644
 --- a/web/src/chat/store.tsx
 +++ b/web/src/chat/store.tsx
 @@ -4,7 +4,7 @@ import { todayKey } from '../calendar/model';
@@ -1561,13 +617,13 @@ index ec5ef7a..cafb090 100644
  import { useMounted } from '../useMounted';
  import { read } from '../voice/aloud';
  import { Draft, NOTHING } from './draft';
-@@ -190,10 +190,16 @@ function useChatState(reset: () => void) {
+@@ -193,10 +193,16 @@ function useChatState(reset: () => void) {
      }
    }, [hasMore, update]);
  
 -  const send = useCallback(async (content: string, context?: Context, spoken = false) => {
-+  // question：这句是在回答插件问的那句，把它也放进列表，服务端也是先存它、再存这句
-+  const send = useCallback(async (content: string, context?: Context, spoken = false, question?: Question) => {
++  // question：这句是在回答插件问的那句，把它也放进列表，服务端也是先存它、再存这句。entry：在哪个框里说的，只用于使用统计
++  const send = useCallback(async (content: string, context?: Context, spoken = false, question?: Question, entry = entryOf(context)) => {
      if (busy.current) return;
      busy.current = true;
      const turn = ++sent.current;
@@ -1579,7 +635,16 @@ index ec5ef7a..cafb090 100644
      append(local(1, content));
      placeRef.current = null; // 在日历、任务详情里又说了一句：回到聊天看刚说的，不停在以前翻到的那条
      setStreaming(true);
-@@ -222,6 +228,7 @@ function useChatState(reset: () => void) {
+@@ -208,7 +214,7 @@ function useChatState(reset: () => void) {
+     let failed = false;
+     let reset = false; // 秘书执行了清空测试数据
+     try {
+-      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context, entry: entryOf(context) }) });
++      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: spoken ? 2 : 1, context, entry }) });
+       await readSse(res.body!, (e) => {
+         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
+         else if (e.type === 'status') setStatus(e.message);
+@@ -225,6 +231,7 @@ function useChatState(reset: () => void) {
        // 读流中断抛的是浏览器自带的英文错误
        if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
      }
@@ -1588,7 +653,7 @@ index ec5ef7a..cafb090 100644
      if (finished && text) {
        append(local(2, text));
 diff --git a/web/src/i18n.ts b/web/src/i18n.ts
-index ac3fea2..27c33bc 100644
+index dc7b8e42..eb2f6d87 100644
 --- a/web/src/i18n.ts
 +++ b/web/src/i18n.ts
 @@ -77,6 +77,7 @@ const zh = {
@@ -1607,9 +672,21 @@ index ac3fea2..27c33bc 100644
    ...builderEn,
    voiceStart: 'Voice input', voiceFinish: 'Finish speaking', voiceAsking: 'Turning on the microphone…', voiceRecording: 'Recording {seconds}s', voiceRecordingNow: 'Recording',
    voiceNotAllowed: 'Microphone access is required for voice input. Please allow it in your browser.', voiceNoMic: 'No microphone found. Connect one and try again.',
+diff --git a/web/src/pageTemplate.ts b/web/src/pageTemplate.ts
+index f0fb26c0..1dc807a3 100644
+--- a/web/src/pageTemplate.ts
++++ b/web/src/pageTemplate.ts
+@@ -4,6 +4,6 @@ const FIXED = ['/', '/settings', '/review', '/feedback', '/about', '/onboarding'
+ export function pageTemplate(pathname: string): string {
+   const path = pathname.replace(/(.)\/+$/, '$1');
+   if (FIXED.includes(path)) return path;
+-  const withId = /^\/(task|plugins|plugin)\/[^/]+$|^\/(plugins)\/[^/]+(\/edit)$/.exec(path);
++  const withId = /^\/(task|plugins|plugin|ask)\/[^/]+$|^\/(plugins)\/[^/]+(\/edit)$/.exec(path);
+   return withId ? `/${withId[1] ?? withId[2]}/:id${withId[3] ?? ''}` : '/';
+ }
 diff --git a/web/src/pages/Ask.tsx b/web/src/pages/Ask.tsx
 new file mode 100644
-index 0000000..0e4babe
+index 00000000..48033677
 --- /dev/null
 +++ b/web/src/pages/Ask.tsx
 @@ -0,0 +1,43 @@
@@ -1645,7 +722,7 @@ index 0000000..0e4babe
 +      <PageHeader title={plugin?.name ?? t('pluginAskTitle')} fallback="/" />
 +      {!data && <p className="lead">{error && !retrying ? <span className="error">{error} <button onClick={() => void retry()}>{t('retry')}</button></span> : <span className="weak">{t('loading')}</span>}</p>}
 +      {data && !plugin && <p className="gone">{t('pluginAskGone')}</p>}
-+      {data && <Chat user={user} hint={t(asking ? 'pluginAskHint' : 'inputHint')} question={asking ? { pluginId: id, text, at, onAnswered: setAnswered } : undefined} />}
++      {data && <Chat user={user} entry="plugin_ask" hint={t(asking ? 'pluginAskHint' : 'inputHint')} question={asking ? { pluginId: id, text, at, onAnswered: setAnswered } : undefined} />}
 +    </div>
 +  );
 +}
@@ -1657,7 +734,7 @@ index 0000000..0e4babe
 +  return <Asking key={`${id} ${key}`} id={id} user={user} />;
 +}
 diff --git a/web/src/theme.css b/web/src/theme.css
-index adef02f..337085d 100644
+index b1aec5e4..32133bd6 100644
 --- a/web/src/theme.css
 +++ b/web/src/theme.css
 @@ -69,6 +69,8 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
@@ -1670,10 +747,10 @@ index adef02f..337085d 100644
  .notes{white-space:pre-wrap}.notes a{text-decoration:underline;overflow-wrap:anywhere}
  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
 diff --git a/web/src/types.ts b/web/src/types.ts
-index 488ada0..7a106e7 100644
+index f55525ac..7e7b099f 100644
 --- a/web/src/types.ts
 +++ b/web/src/types.ts
-@@ -19,4 +19,6 @@ export type Message = {
+@@ -20,4 +20,6 @@ export type Message = {
    id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean; pluginCards?: PluginCardRecord[] | null;
    isDailyCard?: boolean; // 每日卡片：只在本页的列表里，不进聊天记录
  };
@@ -1687,7 +764,7 @@ index 488ada0..7a106e7 100644
 
 运行（三条可以同时跑）：`cd web && ./node_modules/.bin/vitest run`、`./node_modules/.bin/tsc -b --noEmit`、`./node_modules/.bin/oxlint`
 
-预期：978 条通过；类型检查和 lint 没有任何输出。
+预期：1070 条通过；类型检查和 lint 没有任何输出。
 
 - [ ] **步骤 5：勾上 `tasks.md` 的对应项，提交**
 
@@ -1711,13 +788,13 @@ git commit -m "网页能回答插件的提问：/ask/<插件编号>，回一句�
 
 **接口：**
 - 用到：Task 1 的 `ringBells`、`notify.ts`；Task 2 的 `/ask/<插件编号>`。
-- 产出：`<Reminders />`（登录以后一直在）；`useRemind()`、`setRemind(on)`；`<RemindSwitch test />`；`api.ts` 的 `onChanged(fn)`。
+- 产出：`<Reminders />`（登录以后一直在）；`useRemind()`、`setRemind(on)`；`<RemindSwitch test />`；`api.ts` 的 `onChanged(fn)`（`fn` 收到的是不是插件）。
 
 - [ ] **步骤 1：放测试**
 
 ```diff
 diff --git a/web/src/api.test.ts b/web/src/api.test.ts
-index 486e61a..2b9d450 100644
+index 5fc72d04..896eb829 100644
 --- a/web/src/api.test.ts
 +++ b/web/src/api.test.ts
 @@ -1,5 +1,5 @@
@@ -1736,7 +813,7 @@ index 486e61a..2b9d450 100644
 +    onChanged(changed);
 +    fetchMock.mockImplementation(async () => json(200, {}));
 +    for (const [path, method] of [['/tasks/5/completion', 'PATCH'], ['/tasks/5', 'DELETE'], ['/plugins/mine/u-1', 'PUT'], ['/plugins/u-1/installation', 'POST'], ['/plugins/mine', 'POST']]) await api(path, method);
-+    expect(changed).toHaveBeenCalledTimes(5);
++    expect(changed.mock.calls).toEqual([[false], [false], [true], [true], [true]]); // 是不是插件
 +    for (const [path, method] of [['/tasks/5', 'GET'], ['/plugins', 'GET'], ['/users/me/settings', 'PATCH'], ['/plugins/mine/preview', 'POST'], ['/plugins/mine/try', 'POST'], ['/plugins/u-1/connection/start', 'POST']]) await api(path, method);
 +    fetchMock.mockImplementation(async () => json(500, {}));
 +    await api('/tasks/5', 'DELETE').catch(() => {});
@@ -1748,10 +825,10 @@ index 486e61a..2b9d450 100644
      await expect(api('/users/me')).rejects.toMatchObject({ status: 401 });
 diff --git a/web/src/reminders.test.tsx b/web/src/reminders.test.tsx
 new file mode 100644
-index 0000000..65854d8
+index 00000000..e4cbe345
 --- /dev/null
 +++ b/web/src/reminders.test.tsx
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,285 @@
 +import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 +import { act, fireEvent, screen, within } from '@testing-library/react';
 +import { browserBack, button, click, json, open, path, plugin, sent, server, setUp, tearDown, title } from './builder/testPage';
@@ -1965,6 +1042,22 @@ index 0000000..65854d8
 +    await until('14:01:06');
 +    expect([loads() > before, titles()]).toEqual([true, ['喝口水']]);
 +  });
++  it('刚在这个网页上装了一个提醒时间刚过的插件：不问，和手机一样', async () => {
++    const late = { ...reminder, times: ['14:01'] };
++    server.shelf = [plugin('u-1', { reminder: late, installed: false })];
++    await ringing('/plugins', '/plugins/u-1');
++    await until('14:02:00');
++    const usual = server.answer;
++    server.answer = (method, url, body) => {
++      if (method !== 'POST' || url !== '/api/plugins/u-1/installation') return usual(method, url, body);
++      server.shelf = [plugin('u-1', { reminder: late })];
++      return json({});
++    };
++    const before = loads();
++    await press(button('安装'));
++    await until('14:05:00');
++    expect([loads() > before, titles()]).toEqual([true, []]);
++  });
 +  it('正在朗读、正在说话的时候也照样弹，互不影响；弹过的留着，不会自己收走', async () => {
 +    await ringing('/');
 +    await until('15:30:00');
@@ -2027,7 +1120,7 @@ index 0000000..65854d8
 
 运行：`cd web && ./node_modules/.bin/vitest run src/reminders.test.tsx src/api.test.ts`
 
-预期：20 条失败，都因为还没有这个功能：
+预期：21 条失败，都因为还没有这个功能：
 
 - Scenario 写到一半登录过期：不跳走，写的还在，早就取到的照样弹；人回来才去登录页
 - Scenario 后来在浏览器里关掉了：写明现在不会响；改回来就好了
@@ -2040,6 +1133,7 @@ index 0000000..65854d8
 - 人回来时：顺便重取一次，在 /about 也一样
 - 关掉以后再打开：关着的时候错过的不补，之后的照样响
 - 切到测试账户：停下来，弹过的收掉；切回来接着响，不把错过的一股脑补上
+- 刚在这个网页上装了一个提醒时间刚过的插件：不问，和手机一样
 - 在另一个标签页里开了、关了：这边跟着变
 - 在这个网页上说完一句、改了插件：马上重取
 - 在页面上打了勾：马上重取，到点不弹
@@ -2054,10 +1148,10 @@ index 0000000..65854d8
 
 ```diff
 diff --git a/web/src/App.tsx b/web/src/App.tsx
-index e2cf652..348d6cd 100644
+index 98324c46..79c5c81b 100644
 --- a/web/src/App.tsx
 +++ b/web/src/App.tsx
-@@ -19,6 +19,7 @@ import { PluginDetail } from './pages/PluginDetail';
+@@ -21,6 +21,7 @@ import { PluginDetail } from './pages/PluginDetail';
  import { PluginPage } from './pages/PluginPage';
  import { Plugins } from './pages/Plugins';
  import { Review } from './pages/Review';
@@ -2065,7 +1159,7 @@ index e2cf652..348d6cd 100644
  import { TestBanner } from './TestBanner';
  
  export function App() {
-@@ -210,7 +211,7 @@ export function App() {
+@@ -227,7 +228,7 @@ export function App() {
    const frame = (page: ReactNode) => (
      <div className={user?.isTestAccount ? 'testmode' : undefined}>
        {user?.isTestAccount && <TestBanner onBack={switchBack} />}
@@ -2075,26 +1169,26 @@ index e2cf652..348d6cd 100644
    );
  
 diff --git a/web/src/api.ts b/web/src/api.ts
-index 8992bfa..d0396d5 100644
+index f008f160..a33d6d48 100644
 --- a/web/src/api.ts
 +++ b/web/src/api.ts
-@@ -111,8 +111,14 @@ export async function authFetch(path: string, init: RequestInit = {}, quiet = fa
+@@ -117,8 +117,14 @@ export async function authFetch(path: string, init: RequestInit = {}, quiet = fa
    throw error;
  }
  
 +// 在这个网页上打了勾、删了任务，装卸、改了插件：到点提醒要按新的来
-+let changed = () => {};
-+export const onChanged = (fn: () => void) => { changed = fn; };
++let changed: (plugin: boolean) => void = () => {};
++export const onChanged = (fn: typeof changed) => { changed = fn; };
 +const CHANGES = /^\/tasks\/|^\/plugins\/(mine(\/(?!preview$|try$)[^/]+)?|[^/]+\/installation)$/;
 +
  export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
    const res = await authFetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
-+  if (method !== 'GET' && CHANGES.test(path)) changed();
++  if (method !== 'GET' && CHANGES.test(path)) changed(path.startsWith('/plugins'));
    return read<T>(res);
  }
  export const peek = async <T>(path: string): Promise<T> => read<T>(await authFetch(path, {}, true));
 diff --git a/web/src/i18n.ts b/web/src/i18n.ts
-index 27c33bc..9347281 100644
+index eb2f6d87..be4140bb 100644
 --- a/web/src/i18n.ts
 +++ b/web/src/i18n.ts
 @@ -84,6 +84,8 @@ const zh = {
@@ -2116,7 +1210,7 @@ index 27c33bc..9347281 100644
    pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
    deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
 diff --git a/web/src/pages/PluginBuilder.tsx b/web/src/pages/PluginBuilder.tsx
-index 53d379b..a41d767 100644
+index 53d379b3..a41d7677 100644
 --- a/web/src/pages/PluginBuilder.tsx
 +++ b/web/src/pages/PluginBuilder.tsx
 @@ -85,10 +85,10 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
@@ -2133,7 +1227,7 @@ index 53d379b..a41d767 100644
      if (historyAction === 'POP' && !entry) { dispatch({ type: 'back' }); return true; }
      setAsking(b.dirty);
 diff --git a/web/src/pages/Settings.tsx b/web/src/pages/Settings.tsx
-index 944a37c..cd8ba4c 100644
+index 77174b47..4f988b2e 100644
 --- a/web/src/pages/Settings.tsx
 +++ b/web/src/pages/Settings.tsx
 @@ -9,6 +9,7 @@ import { Confirm } from '../Confirm';
@@ -2144,9 +1238,9 @@ index 944a37c..cd8ba4c 100644
  import { TimeRow } from '../TimeRow';
  import { Settings as Patch, User } from '../types';
  import { useMounted } from '../useMounted';
-@@ -125,6 +126,7 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
-           </select>
-         </label>
+@@ -132,6 +133,7 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
+           </label>
+         )}
        </div>
 +      <RemindSwitch test={user.isTestAccount} />
        <div className="card group">
@@ -2154,7 +1248,7 @@ index 944a37c..cd8ba4c 100644
            {t('pluginsTitle')}
 diff --git a/web/src/reminders/RemindHere.tsx b/web/src/reminders/RemindHere.tsx
 new file mode 100644
-index 0000000..6d84e6f
+index 00000000..6d84e6f4
 --- /dev/null
 +++ b/web/src/reminders/RemindHere.tsx
 @@ -0,0 +1,21 @@
@@ -2181,7 +1275,7 @@ index 0000000..6d84e6f
 +}
 diff --git a/web/src/reminders/Reminders.tsx b/web/src/reminders/Reminders.tsx
 new file mode 100644
-index 0000000..2153dfd
+index 00000000..3985eb47
 --- /dev/null
 +++ b/web/src/reminders/Reminders.tsx
 @@ -0,0 +1,33 @@
@@ -2209,9 +1303,9 @@ index 0000000..2153dfd
 +    };
 +  }, [working]);
 +  // 任务、插件可能变了：说完一句、人回来，在页面上打勾、删除、改插件
-+  const reload = () => bells.current?.reload();
-+  useChanged(useChat().replies, reload);
-+  useComeback(reload);
++  const reload = (plugin?: boolean) => bells.current?.reload(plugin);
++  useChanged(useChat().replies, () => reload());
++  useComeback(() => reload());
 +  useEffect(() => {
 +    onChanged(reload);
 +    return () => onChanged(() => {});
@@ -2220,7 +1314,7 @@ index 0000000..2153dfd
 +}
 diff --git a/web/src/reminders/useRemind.ts b/web/src/reminders/useRemind.ts
 new file mode 100644
-index 0000000..8daff51
+index 00000000..8daff515
 --- /dev/null
 +++ b/web/src/reminders/useRemind.ts
 @@ -0,0 +1,29 @@
@@ -2259,7 +1353,7 @@ index 0000000..8daff51
 
 运行（三条可以同时跑）：`cd web && ./node_modules/.bin/vitest run`、`./node_modules/.bin/tsc -b --noEmit`、`./node_modules/.bin/oxlint`
 
-预期：1001 条通过；类型检查和 lint 没有任何输出。
+预期：1094 条通过；类型检查和 lint 没有任何输出。
 
 - [ ] **步骤 5：勾上 `tasks.md` 的对应项，提交**
 
@@ -2285,7 +1379,7 @@ git commit -m "设置里能打开「在这台电脑上提醒我」：网页开�
 
 ```diff
 diff --git a/web/src/buildersteps.test.tsx b/web/src/buildersteps.test.tsx
-index d62490f..922e1b3 100644
+index d62490f5..922e1b37 100644
 --- a/web/src/buildersteps.test.tsx
 +++ b/web/src/buildersteps.test.tsx
 @@ -50,7 +50,7 @@ const answerAt = (at: string, reply: () => Response | Promise<Response>) => { se
@@ -2343,7 +1437,7 @@ index d62490f..922e1b3 100644
  });
  
 diff --git a/web/src/reminders.test.tsx b/web/src/reminders.test.tsx
-index 65854d8..aa29049 100644
+index e4cbe345..2b2e0a8e 100644
 --- a/web/src/reminders.test.tsx
 +++ b/web/src/reminders.test.tsx
 @@ -1,6 +1,6 @@
@@ -2355,7 +1449,7 @@ index 65854d8..aa29049 100644
  import { setLang } from './i18n';
  import { desk, fakeDesk, noDesk, titles } from './reminders/testNotify';
  import { testMode } from './api';
-@@ -267,3 +267,56 @@ describe('开着的时候', () => {
+@@ -283,3 +283,56 @@ describe('开着的时候', () => {
      expect(loads()).toBe(before + 1);
    });
  });
@@ -2432,7 +1526,7 @@ index 65854d8..aa29049 100644
 
 ```diff
 diff --git a/web/src/builder/remind.tsx b/web/src/builder/remind.tsx
-index 129ee8e..eb0dd65 100644
+index 129ee8e4..eb0dd653 100644
 --- a/web/src/builder/remind.tsx
 +++ b/web/src/builder/remind.tsx
 @@ -2,6 +2,7 @@ import { ReactNode, useState } from 'react';
@@ -2476,7 +1570,7 @@ index 129ee8e..eb0dd65 100644
    </>
  );
 diff --git a/web/src/i18n.ts b/web/src/i18n.ts
-index 9347281..bf918e0 100644
+index be4140bb..82bd363a 100644
 --- a/web/src/i18n.ts
 +++ b/web/src/i18n.ts
 @@ -83,9 +83,10 @@ const zh = {
@@ -2504,7 +1598,7 @@ index 9347281..bf918e0 100644
    pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
    deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
 diff --git a/web/src/pages/PluginDetail.tsx b/web/src/pages/PluginDetail.tsx
-index be2c288..91c4119 100644
+index be2c2884..91c41193 100644
 --- a/web/src/pages/PluginDetail.tsx
 +++ b/web/src/pages/PluginDetail.tsx
 @@ -9,6 +9,7 @@ import { leave } from '../plugins/leave';
@@ -2524,7 +1618,7 @@ index be2c288..91c4119 100644
              <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
              <div className="ops">
 diff --git a/web/src/reminders/RemindHere.tsx b/web/src/reminders/RemindHere.tsx
-index 6d84e6f..da82b48 100644
+index 6d84e6f4..da82b487 100644
 --- a/web/src/reminders/RemindHere.tsx
 +++ b/web/src/reminders/RemindHere.tsx
 @@ -1,4 +1,6 @@
@@ -2553,7 +1647,7 @@ index 6d84e6f..da82b48 100644
 
 运行（三条可以同时跑）：`cd web && ./node_modules/.bin/vitest run`、`./node_modules/.bin/tsc -b --noEmit`、`./node_modules/.bin/oxlint`
 
-预期：1007 条通过；类型检查和 lint 没有任何输出。
+预期：1100 条通过；类型检查和 lint 没有任何输出。
 
 - [ ] **步骤 5：勾上 `tasks.md` 的对应项，提交**
 
@@ -2574,7 +1668,7 @@ git commit -m "新建插件设提醒的那一步、插件详情页写明这台�
 
 ```diff
 diff --git a/README.md b/README.md
-index eb42e64..23877a5 100644
+index eb42e641..23877a5b 100644
 --- a/README.md
 +++ b/README.md
 @@ -6,7 +6,7 @@
@@ -2596,32 +1690,32 @@ index eb42e64..23877a5 100644
  
  **账号与计费**
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 92378a8..8c92050 100644
+index d2b6d24a..b023f527 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
-@@ -180,7 +180,7 @@ frontend/lib/
+@@ -185,7 +185,7 @@ frontend/lib/
  
  ### 网页版（`web/`）
  
--React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
-+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。
+-React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
++React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
  
- ## 7. 部署架构（AWS）
+ 崩溃上报：生产构建的网页和发布版 App（Android、iOS 的 Dart 层）出错时发 `POST /api/client-errors`，只含错误类型、代码位置、平台、版本号、页面模板和时间，不含错误消息原文，不带令牌和 Cookie；发不出去的存在本机（最多 10 条、7 天），下次启动补发。原生层崩溃还没做。
  
 diff --git a/openspec/arch.md b/openspec/arch.md
-index dad54e7..058514f 100644
+index 4c49aa11..ca7f0b14 100644
 --- a/openspec/arch.md
 +++ b/openspec/arch.md
-@@ -69,7 +69,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
+@@ -71,7 +71,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
  
  ### 网页（`web/src/`）
  
--单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`api.ts`（请求和令牌刷新）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
-+单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件、插件的提问页）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`reminders/`（电脑上的到点提醒：什么时候响、定时、弹通知、开关）、`api.ts`（请求和令牌刷新）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+-单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
++单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件、插件的提问页）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`reminders/`（电脑上的到点提醒：什么时候响、定时、弹通知、开关）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
  
- 后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；没有网页产物时整段跳过。
+ 后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；`/assets/*.map` 返回 404（source map 只给后端换算堆栈用）；没有网页产物时整段跳过。
  
-@@ -94,7 +94,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
+@@ -97,7 +97,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
  
  | 决策 | 事实 | 理由（原文，出处） |
  |---|---|---|
@@ -2631,7 +1725,7 @@ index dad54e7..058514f 100644
  | 网页由现有后端容器提供，不单独走 S3 和 CloudFront | `backend/src/web-static.ts`、`backend/Dockerfile`；变更 `add-web-app-core` 的 design D2：「放弃 S3 + CloudFront：要改 DNS 和证书，登录限流依赖的「只有 ALB 一跳」也得改。」 |
  | 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |
 diff --git a/openspec/design.md b/openspec/design.md
-index 919953f..c3afe14 100644
+index 001a7750..7a2d76b5 100644
 --- a/openspec/design.md
 +++ b/openspec/design.md
 @@ -130,10 +130,11 @@
@@ -2648,7 +1742,7 @@ index 919953f..c3afe14 100644
  
  ## 4. 聊天界面约定
 diff --git a/openspec/prd.md b/openspec/prd.md
-index 4af17c8..f90fa46 100644
+index f234e1c4..5ff2763a 100644
 --- a/openspec/prd.md
 +++ b/openspec/prd.md
 @@ -21,7 +21,7 @@
@@ -2669,7 +1763,7 @@ index 4af17c8..f90fa46 100644
  
  规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
  
-@@ -68,13 +68,13 @@
+@@ -68,14 +68,14 @@
  | 官方安装包 | 有（GitHub Releases） | 无，作者用 Xcode 直接装机 | 不需要安装，浏览器打开 |
  | 登录注册、找回密码、协议确认、聊天、日历、任务详情 | 有 | 代码相同 | 有（账号页面和协议在 curryxu.com） |
  | 按月复盘 | 有 | 代码相同 | 有 |
@@ -2680,6 +1774,7 @@ index 4af17c8..f90fa46 100644
 -| 插件 | 有 | 代码相同 | 能用：列表、详情和装卸、账号连接、插件页、聊天卡片和每日卡片、新建和修改自建插件（设好的提醒在手机上响，网页不响） |
 +| 插件 | 有 | 代码相同 | 能用：列表、详情和装卸、账号连接、插件页、聊天卡片和每日卡片、新建和修改自建插件 |
  | 同步系统日历 | 有 | 有（iOS 用 EventKit，需要用户授予完整访问，`calendar/sync`） | 无 |
+ | 使用统计和它的开关 | 有，发布版才记 | 代码相同 | 有，生产构建才记 |
 -| 任务到点通知 | 有 | 有（`notification/task-reminder`） | 无 |
 -| 插件到点提醒 | 有 | 有（`notification/plugin-reminder`，变更 `add-plugin-reminders`） | 不响；插件页和详情上写着几点「手机提醒你」，回答过的，问和答在聊天记录里看得到 |
 +| 任务到点通知 | 有 | 有（`notification/task-reminder`） | 有：电脑上开着网页时弹，默认关，在设置里打开；手机浏览器里没有（`web/reminders`，变更 `add-web-reminders`） |
