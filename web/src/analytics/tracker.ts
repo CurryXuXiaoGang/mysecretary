@@ -101,7 +101,7 @@ export class UsageTracker {
     });
   }
 
-  /** 用户主动退出登录、注销以后，本机不再留任何账号的记录 */
+  /** 退出登录、注销、续期被拒以后，本机不再留任何账号的记录 */
   forgetAll(): void {
     this.quietly(() => {
       clearQueues();
