@@ -388,7 +388,7 @@ describe('decompose_task with plan: 练习代号校验与字段覆盖', () => {
 
 // ── 换语言后：装着的方案照常使用（真的 GoalPlanCatalog，只替换安装服务） ──────
 
-describe('decompose_task with plan: 用户换了界面语言', () => {
+describe('create_task / decompose_task with plan: 用户换了界面语言', () => {
   let service: LlmService;
   let createTask: ReturnType<typeof vi.fn>;
 
@@ -396,6 +396,7 @@ describe('decompose_task with plan: 用户换了界面语言', () => {
     createTask = vi.fn(async (d: Record<string, unknown>) => ({ id: 'sub-1', ...d }));
     const tasks = {
       createTask,
+      findActiveGoalWithPlan: vi.fn(async () => null),
       getMonthTasks: vi.fn(async () => []),
       getTaskById: vi.fn(async () => ({
         id: 'goal-1',
@@ -408,7 +409,9 @@ describe('decompose_task with plan: 用户换了界面语言', () => {
         status: 1,
       })),
     };
-    const installations = { isInstalled: vi.fn(async () => true) } as unknown as PluginInstallationsService;
+    const installations = {
+      isInstalled: vi.fn(async (userId: string, planId: string) => userId === 'u1' && planId === 'plan-expression-12w'),
+    } as unknown as PluginInstallationsService;
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
@@ -430,16 +433,32 @@ describe('decompose_task with plan: 用户换了界面语言', () => {
     service = module.get(LlmService);
   });
 
-  async function callDecompose(subTask: Record<string, unknown>): Promise<{ error?: string; done?: boolean }> {
+  async function callTool(name: string, args: Record<string, unknown>): Promise<{ error?: string; done?: boolean }> {
     const enUser = Object.assign({}, baseUser, { language: 'en' });
-    const tool = service.buildTools(enUser, undefined, 'en').find((t) => t.name === 'decompose_task')!;
-    return JSON.parse(await (tool as any).invoke({ parent_task_id: 'goal-1', sub_tasks: [subTask] }));
+    const tool = service.buildTools(enUser, undefined, 'en').find((t) => t.name === name)!;
+    return JSON.parse(await (tool as any).invoke(args));
   }
+
+  const callDecompose = (subTask: Record<string, unknown>) =>
+    callTool('decompose_task', { parent_task_id: 'goal-1', sub_tasks: [subTask] });
+
+  it('英文用户、装着中文方案：create_task 带 plan_id 能建出记着方案的目标', async () => {
+    const result = await callTool('create_task', {
+      level: 1,
+      title: 'Speak better',
+      period_start: '2026-01-01',
+      period_end: '2026-12-31',
+      plan_id: 'plan-expression-12w',
+    });
+
+    expect(result.done).toBe(true);
+    expect((createTask.mock.calls[0][0] as Record<string, unknown>).planId).toBe('plan-expression-12w');
+  });
 
   it('英文用户、装着中文方案：子任务没指明练习时返回 error，不建任务', async () => {
     const result = await callDecompose({ title: 'Read aloud', date: '2026-12-23' });
 
-    expect(result.error).toBeDefined();
+    expect(result.error).toBe('This goal has a plan. Every sub-task must include a practice code (plan_practice).');
     expect(createTask).not.toHaveBeenCalled();
   });
 
