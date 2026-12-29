@@ -170,6 +170,16 @@ describe('GoalPlanProvider: isAvailableTo', () => {
     const p = new GoalPlanProvider(plan);
     expect(p.isAvailableTo({ userId: 'u1', language: 'en' })).toBe(false);
   });
+
+  it('语言不同但用过这份方案 → true', () => {
+    const p = new GoalPlanProvider(plan);
+    expect(p.isAvailableTo({ userId: 'u1', language: 'en', usedPluginIds: new Set([plan.id]) })).toBe(true);
+  });
+
+  it('语言不同、用过的是别的方案 → false', () => {
+    const p = new GoalPlanProvider(plan);
+    expect(p.isAvailableTo({ userId: 'u1', language: 'en', usedPluginIds: new Set(['plan-other']) })).toBe(false);
+  });
 });
 
 // ─── onUninstall ─────────────────────────────────────────────────────────────
@@ -285,8 +295,13 @@ describe('GoalPlanCatalog', () => {
     expect(await c.usableFor('no-such', { userId: 'u1', language: 'zh' })).toBeNull();
   });
 
-  it('usableFor: 语言不符 → null', async () => {
+  it('usableFor: 语言不同但装着 → 返回方案', async () => {
     const c = new GoalPlanCatalog([plan], makeInstallations(true));
+    expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'en' })).toBe(plan);
+  });
+
+  it('usableFor: 语言不同且没装 → null', async () => {
+    const c = new GoalPlanCatalog([plan], makeInstallations(false));
     expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'en' })).toBeNull();
   });
 

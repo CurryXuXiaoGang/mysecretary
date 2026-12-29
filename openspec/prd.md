@@ -11,7 +11,7 @@
 - **用户**：个人用户；界面和助手支持中文和英文（`user/language`）。
 - **怎么开始**：账号在 curryxu.com（邮箱加验证码注册、自己取昵称，和博客共用），之后在秘书里可以改昵称和秘书的名字；昵称和 curryxu.com 账号共用，改一处另一处跟着变（测试账户的昵称除外）；第一次进入秘书先走一遍基础设置（时区、问候时间、睡眠和工作时段、日历权限、任务提醒），然后在聊天里排日程。
 - **平台**：官方只提供 Android 安装包，发布在 GitHub Releases；iOS 工程在仓库里，没有对外发布，作者用 Xcode 直接装自己的 iPhone（见第 5 节）。另有网页版，和 App 用同一套账号、同一段对话，功能范围见第 5 节。
-- **插件**：官方插件目录里的插件装上后，可以给秘书增加能力、在聊天里出卡片、有自己的页面；官方插件由我们自己写，目前有「每日AI新闻」、「飞书笔记」（需要连接飞书账号，只对白名单用户可见）和拆解方案类插件（如《表达力 12 周》，只对界面语言相同的用户可见）；白名单用户还可以在 App 和网页上按用途一步步自建插件、只供自己使用（见第 3 节 `plugin`）。
+- **插件**：官方插件目录里的插件装上后，可以给秘书增加能力、在聊天里出卡片、有自己的页面；官方插件由我们自己写，目前有「每日AI新闻」、「飞书笔记」（需要连接飞书账号，只对白名单用户可见）和拆解方案类插件（如《表达力 12 周》，按界面语言展示，装过或有任务记着它的换语言后照常可用）；白名单用户还可以在 App 和网页上按用途一步步自建插件、只供自己使用（见第 3 节 `plugin`）。
 - **运营**：云端服务是作者个人运营的，不承诺长期可用（README）。想连自己的后端要自己部署。
 
 ## 2. 核心原则
@@ -41,7 +41,7 @@
 | `notification` | Android 和 iOS 上由 App 本地弹通知：任务开始时；自建插件设的时间到了，点开回一句就行 | `task-reminder`；`plugin-reminder` 在变更 `add-plugin-reminders` 里 |
 | `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查；发布版网页和 App（Dart 层）出错时把错误类型和代码位置上报给后端，并进同一套分诊（原生崩溃还没做）；使用统计：记录用了哪些功能（不记内容），运维用脚本看活跃、留存、事件量、漏斗、时段和单个账号的操作顺序，没有查看的页面和接口；用户能在设置里关掉 | `error-triage`、`health-check`；`client-crash-reporting` 在变更 `add-client-crash-reporting` 里；`usage-analytics` 在变更 `add-usage-analytics` 里，归档后移进 `openspec/specs/ops/` |
 | `planning` | 每晚为活跃用户补排近期还没排的日子；对有方案的目标按方案周排对应阶段的练习；三条硬检查：已有排期的日子不动、避开手动任务时间段、同一目标同一天不重复；把过期没完成的日级任务挪到后面并标出原日期 | `nightly-batch` |
-| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，只对同语言用户可见，`add-goal-plans`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块；用户自建插件（白名单用户可建，只供本人使用，`add-plugin-recipes`；先选用途、只问相关的几步，AI 写的可以先试写一次，`redesign-plugin-builder`；记过的数字和打卡自动画成图，插件页和聊天卡片里都有，`add-record-charts`；能设到点提醒，`add-plugin-reminders`）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；自建插件规格见变更 `add-plugin-recipes/specs/`，新建流程和之后的改动见 `redesign-plugin-builder/specs/`，趋势图见 `add-record-charts/specs/`，到点提醒见 `add-plugin-reminders/specs/`；测试账户的插件可见性和飞书笔记前缀见 `test-account`（在 `openspec/specs/plugin/`） |
+| `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号，`add-feishu-notes-plugin`）；拆解方案类插件（单一语言，没用过的人只看得到同语言的，用过的换语言后照常可用，`add-goal-plans`、`keep-goal-plans-across-language`）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块；用户自建插件（白名单用户可建，只供本人使用，`add-plugin-recipes`；先选用途、只问相关的几步，AI 写的可以先试写一次，`redesign-plugin-builder`；记过的数字和打卡自动画成图，插件页和聊天卡片里都有，`add-record-charts`；能设到点提醒，`add-plugin-reminders`）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储 | 在变更 `add-plugin-framework` 里：`catalog`、`page`、`chat`、`ai-news`；飞书笔记见 `add-feishu-notes-plugin`；方案插件规格见 `add-goal-plans/specs/`；自建插件规格见变更 `add-plugin-recipes/specs/`，新建流程和之后的改动见 `redesign-plugin-builder/specs/`，趋势图见 `add-record-charts/specs/`，到点提醒见 `add-plugin-reminders/specs/`；测试账户的插件可见性和飞书笔记前缀见 `test-account`（在 `openspec/specs/plugin/`） |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除；在复盘页按月看安排和打勾了多少、什么时段最容易做完、延期最多的任务 | `hierarchy`；`monthly-review` 在变更 `add-review-page` 里，归档后移进 `openspec/specs/task/` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块，点备注旁的按钮和关于页的联系邮箱，一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`、`test-account-mode`、`test-account-reset` |
