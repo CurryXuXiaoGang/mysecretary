@@ -99,6 +99,16 @@ describe('取到资料时应用账号语言', () => {
     expect(hasExplicitLang()).toBe(false);
     expect(patches()).toEqual([]);
   });
+  it('浏览器里存不下了：照样打得开、用账号的语言，在这里换语言也马上生效', async () => {
+    Object.assign(accounts.u1, { language: 'en', languageRev: 1 });
+    signIn();
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('', 'QuotaExceededError'); });
+    await open();
+    const opened = document.querySelector('h2')?.textContent;
+    if (opened) await choose('zh');
+    full.mockRestore();
+    expect([opened, document.querySelector('h2')?.textContent]).toEqual(['Settings', '设置']);
+  });
   it('标签页切回来时跟上在主页的选择', async () => {
     signIn();
     await open();

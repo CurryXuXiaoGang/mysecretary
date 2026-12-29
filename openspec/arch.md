@@ -71,7 +71,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 ### 网页（`web/src/`）
 
-单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件、插件的提问页）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`reminders/`（电脑上的到点提醒：什么时候响、定时、弹通知、开关）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
 
 后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；`/assets/*.map` 返回 404（source map 只给后端换算堆栈用）；没有网页产物时整段跳过。
 
@@ -97,7 +97,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 | 决策 | 事实 | 理由（原文，出处） |
 |---|---|---|
-| 提醒和日历同步都在客户端，不做服务端推送 | 前端只依赖本地通知；`notification/task-reminder` | 「服务端推送（FCM、厂商通道）：能解决「过期通知」，但与「不做任何推送」的产品立场冲突，国内手机也没有统一通道，还要后端存设备令牌。」（`changes/archive/2026-12-16-add-task-notifications/design.md`） |
+| 提醒和日历同步都在客户端，不做服务端推送；网页只在开着时响 | 前端只依赖本地通知，网页用浏览器自己的通知（`web/src/reminders/`）；`notification/task-reminder`、`web/reminders` | 「服务端推送（FCM、厂商通道）：能解决「过期通知」，但与「不做任何推送」的产品立场冲突，国内手机也没有统一通道，还要后端存设备令牌。」（`changes/archive/2026-12-16-add-task-notifications/design.md`） |
 | 插件提醒交给手机系统每天、每周重复；每次取回插件列表就对齐一遍，打开 App 后的第一次全部重设，同一次打开里设过又没变的不再设 | `frontend/lib/services/task_reminder/task_reminder_scheduler.dart` 的 `syncPlugins`；和任务通知靠通知带的内容（`plugin:<编号>`）分清，各清各的 | 放弃和任务一样排未来 7 天：「7 天没打开 App 就不响了，而提醒正是给想不起来打开的人用的。」「Android 上 App 被强行停止时（一些手机的省电会这么做），系统会清掉它的全部闹钟，而通知库的记录还写着"排好了"。」（变更 `add-plugin-reminders` 的 design 第 2 条） |
 | 网页由现有后端容器提供，不单独走 S3 和 CloudFront | `backend/src/web-static.ts`、`backend/Dockerfile`；变更 `add-web-app-core` 的 design D2：「放弃 S3 + CloudFront：要改 DNS 和证书，登录限流依赖的「只有 ALB 一跳」也得改。」 |
 | 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |

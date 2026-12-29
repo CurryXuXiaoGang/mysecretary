@@ -69,6 +69,8 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .inlinechat{flex:none;display:flex;flex-direction:column;min-height:0;border-top:1px solid var(--border)}.inlinechat.open{flex:1;min-height:200px}
 .inlinechat:not(.open)>.composer{padding-top:0;border-top:0}.handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
 .page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
+/* 提问页：插件没有了时的一条说明 */
+.gone{margin:0;padding:12px 16px;background:var(--subtle);color:var(--text2);font-size:13px}.lead{margin:12px 16px}
 .detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
 .notes{white-space:pre-wrap}.notes a{text-decoration:underline;overflow-wrap:anywhere}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
@@ -177,7 +179,7 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .dot{appearance:none;width:32px;height:32px;margin:0;padding:0;border:3px solid var(--background);border-radius:50%;background:currentColor;cursor:pointer}.dot:checked{outline:2px solid currentColor}
 .dot:focus-visible{outline:3px solid var(--primary)}
 input[type=checkbox].switch{appearance:none;flex:none;position:relative;width:44px;height:26px;margin:0;padding:0;border:0;border-radius:999px;background:var(--border);cursor:pointer}
-.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#FFF;transition:left .15s}input.switch.switch:checked{background:var(--primary)}.switch:checked::after{left:21px}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#FFF;transition:left .15s}input.switch.switch:checked{background:var(--primary)}input.switch.switch.blocked{background:var(--warning)}.switch:checked::after{left:21px}
 .switch:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .fieldrow{min-height:48px;padding:4px 12px}.fieldrow>button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 8px;padding:6px 0;color:var(--text);text-align:left}.fieldrow>button>.grow{flex:1 0 auto;max-width:100%}
 .remove{flex:none;width:40px;height:40px;padding:0;color:var(--weak);font-size:20px}.unit{flex:0 1 150px;display:flex}.time{gap:0}.time input{width:auto;padding:8px 10px}
