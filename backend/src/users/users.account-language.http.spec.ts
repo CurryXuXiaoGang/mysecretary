@@ -209,6 +209,7 @@ describe.skipIf(!ds)('设置接口和账号语言', () => {
 
   it.each([
     { language: 'fr' },
+    { language: null },
     { accountLanguage: 'fr' },
     { accountLanguage: null },
     { accountLanguage: 'en', nickname: '小红' },

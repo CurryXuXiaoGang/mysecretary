@@ -17,7 +17,7 @@ export class UpdateSettingsDto {
   @IsOptional() @IsString() workEndTime?: string;
   @IsOptional() @IsString() timezone?: string;
   // 旧版客户端的字段：只存秘书
-  @IsOptional() @IsIn(['zh', 'en']) language?: 'zh' | 'en';
+  @ValidateIf((o: UpdateSettingsDto) => o.language !== undefined) @IsIn(['zh', 'en']) language?: 'zh' | 'en';
   // 用户在语言入口的选择：写进账号
   @ValidateIf((o: UpdateSettingsDto) => o.accountLanguage !== undefined) @IsIn(['zh', 'en']) accountLanguage?: 'zh' | 'en';
   // null 要和 undefined 区分开（IsOptional 会放过 null）：昵称和秘书名字都不能被清空
