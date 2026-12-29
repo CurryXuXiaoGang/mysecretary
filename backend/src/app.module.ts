@@ -16,6 +16,7 @@ import { FeedbackModule } from './feedback/feedback.module';
 import { PluginsModule } from './plugins/plugins.module';
 import { VoiceModule } from './voice/voice.module';
 import { TestAccountModule } from './test-account/test-account.module';
+import { ClientErrorsModule } from './client-errors/client-errors.module';
 import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { User } from './users/entities/user.entity';
 import { Task } from './tasks/entities/task.entity';
@@ -100,6 +101,7 @@ import { HealthController } from './health/health.controller';
     PluginsModule,
     TestAccountModule,
     VoiceModule,
+    ClientErrorsModule,
   ],
   controllers: [HealthController],
   providers: [

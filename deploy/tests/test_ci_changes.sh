@@ -47,10 +47,10 @@ test_backend_source_changed() {
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
 }
 
-test_ops_stack_template_or_lambda_code_changed_only_runs_the_deploy_scripts_group() {
-  changes_for deploy/cfn/ops.yaml deploy/lambda/error-triage/triage.mjs deploy/lambda/error-triage/triage.test.mjs
+test_ops_stack_template_changed_only_runs_the_deploy_scripts_group() {
+  changes_for deploy/cfn/ops.yaml
   assert_rc "成功" 0
-  assert_out_contains "部署脚本组要跑（里面有分诊程序的测试）" "deploy_scripts=true"
+  assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "前端组跳过" "frontend=false"
 }
@@ -127,6 +127,14 @@ test_avatar_list_runs_backend_too() {
   assert_out_contains "后端组要跑（avatar-ids.spec.ts 读这个文件）" "backend=true"
   assert_out_contains "前端组要跑" "frontend=true"
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+}
+
+test_error_triage_code_runs_backend_too() {
+  changes_for deploy/lambda/error-triage/fingerprint.mjs
+  assert_rc "成功" 0
+  assert_out_contains "后端组要跑（client-errors.triage.spec.ts 用这个目录）" "backend=true"
+  assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
+  assert_out_contains "前端组跳过" "frontend=false"
 }
 
 run_tests
