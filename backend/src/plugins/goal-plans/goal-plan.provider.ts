@@ -133,7 +133,8 @@ export class GoalPlanProvider implements PluginProvider {
   }
 
   isAvailableTo(audience: PluginAudience): boolean {
-    return audience.language === this.plan.language;
+    // 界面语言只决定没用过的人能看到哪些方案
+    return audience.language === this.plan.language || audience.usedPluginIds?.has(this.plan.id) === true;
   }
 
   async getPage(ctx: PluginUserContext, name: string): Promise<unknown> {
