@@ -10,7 +10,11 @@ import { fakeVoice, io, noVoice, settle, socket } from './voice/testVoice';
 // 点了插件提醒到的那一页，照着手机 plugin_ask_page_test.dart 的用例走
 const Q = '今天体重多少？', GONE = '没找到这个提醒，插件可能已经卸载或者改过了';
 const reminder = (text = Q) => ({ times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text, schedule: '每天 21:00' });
-const saved = (id: string, role: 1 | 2, content: string): Message => ({ id, role, content, createdAt: new Date(Date.now() - 10_000 + Number(id)).toISOString() });
+// 服务端存的：每轮隔 10 秒，问的那句和回答前后脚，秘书的回复隔 3 秒
+const saved = (id: string, role: 1 | 2, content: string): Message => ({ id, role, content, createdAt: new Date(Date.now() - 60_000 + Number(id) * 1000).toISOString() });
+const turn = (n: number, asked: string, answer: string, reply?: string) => [
+  saved(`${n}0.001`, 2, asked), saved(`${n}0.002`, 1, answer), ...(reply ? [saved(`${n}3`, 2, reply)] : []),
+];
 const MESSAGES = '/api/chat/messages';
 let history: Message[], replies: (() => Response)[], plugins: () => Promise<Response> | Response;
 const sse = (...events: object[]) => () => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
@@ -45,6 +49,7 @@ const text = () => document.body.textContent!;
 const back = async () => { await act(async () => { switchTabs(); }); await flush(); };
 const asking = () => [lines().at(-1) === Q, input().placeholder === '回一句就行'];
 const YES = [true, true], NO = [false, false];
+const entry = { pathname: '/ask/u-1', key: 'k1' } as never; // 刷新以后，浏览器还记得是哪一次点开的
 
 it('Scenario 没回就走：顶上是插件名，上面是原来的对话，最下面是在问的那句；返回回到原来那一页，什么都没留下', async () => {
   await open('/settings', '/ask/u-1');
@@ -94,7 +99,7 @@ describe('回过就是回过了：离开这一页再回来，不再问，再说�
     await say('明天三点开会');
     expect(sent('POST', MESSAGES).at(-1)).toEqual({ content: '明天三点开会', inputType: 1, entry: 'plugin_ask' });
   };
-  it('Scenario 答完去插件里看一眼，再返回', async () => {
+  it('Scenario 答完又回到这一页：去插件里看了一眼，再返回', async () => {
     await open('/', '/ask/u-1');
     await answer();
     await goTo('/plugins/u-1');
@@ -112,7 +117,6 @@ describe('回过就是回过了：离开这一页再回来，不再问，再说�
     expect(asking()).toEqual(NO);
     await plain();
   });
-  const entry = { pathname: '/ask/u-1', key: 'k1' } as never; // 刷新以后，浏览器还记得是哪一次点开的
   it('刷新了网页，后来又答过别的也一样', async () => {
     await open('/', entry);
     await answer();
@@ -127,6 +131,7 @@ describe('回过就是回过了：离开这一页再回来，不再问，再说�
     await open('/', entry);
     slowly();
     await say('62.4');
+    history = [...history, ...turn(1, Q, '62.4')];
     cleanup();
     await open('/', entry);
     expect(asking()).toEqual(NO);
@@ -188,34 +193,95 @@ describe('没收到回复，人回来再看', () => {
   };
   it('发完就合上了盖子，其实已经回好了：看得到回复，不再问', async () => {
     await lost();
-    history = [...history, saved('2', 2, Q), saved('3', 1, '62.4')];
+    history = [...history, ...turn(1, Q, '62.4')];
     await back();
     expect(asking()).toEqual(YES); // 存下来了，还没回
-    history = [...history, saved('4', 2, '记好了')];
+    history = [...history, saved('13', 2, '记好了')];
     await back();
     expect([lines(), input().placeholder]).toEqual([['改好了', Q, '62.4', '记好了'], '有什么想安排的…']);
   });
   it('接着又答了另一个插件，这时才看到前一个其实回好了：返回去也不再问', async () => {
     await lost();
     await goTo('/ask/u-2');
-    replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4'), saved('4', 2, '记好了'), saved('5', 2, '喝水了吗？'), saved('6', 1, '喝了'), saved('7', 2, '好的')]; return sse({ type: 'done' })(); }];
+    replies = [() => { history = [...history, ...turn(1, Q, '62.4', '记好了'), ...turn(2, '喝水了吗？', '喝了', '好的')]; return sse({ type: 'done' })(); }];
     await say('喝了');
     await browserBack();
     expect(asking()).toEqual(NO);
   });
-  it('秘书说了出错（回答存下来了，不会再有回复），接着又答了另一个插件：返回去照样再问', async () => {
+  it('秘书说了出错（回答存下来了，不会再有回复），后来别的回复排在它后面：照样再问', async () => {
     await open('/', '/ask/u-1');
-    replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4')]; return sse({ type: 'error', message: '出错了' })(); }];
+    replies = [() => { history = [...history, ...turn(1, Q, '62.4')]; return sse({ type: 'error', message: '出错了' })(); }];
     await say('62.4');
-    await goTo('/ask/u-2');
-    replies = [() => { history = [...history, saved('5', 2, '喝水了吗？'), saved('6', 1, '喝了'), saved('7', 2, '好的')]; return sse({ type: 'done' })(); }];
-    await say('喝了');
+    history = [...history, saved('30', 2, '好的')];
+    await back();
+    expect(asking()).toEqual(YES);
+  });
+  it('没发出去，刷新了网页：照样再问', async () => {
+    await open('/', entry);
+    replies = [offline as never];
+    await say('62.4');
+    cleanup();
+    await open('/', entry);
+    expect(asking()).toEqual(YES);
+  });
+  it('存下来了、一直没回成，这期间在手机上回了别的插件：那句问话不当成回复，照样再问', async () => {
+    await lost();
+    history = [...history, ...turn(1, Q, '62.4'), ...turn(2, '喝水了吗？', '喝了', '好的')];
+    await back();
+    expect(asking()).toEqual(YES);
+  });
+  it('真的没发出去；这时手机上前一句的回复刚到，正好排在它后面：照样再问', async () => {
+    history = [...history, saved('10', 1, '明天开会')];
+    await lost();
+    history = [...history, saved('13', 2, '好的')];
+    await back();
+    expect(asking()).toEqual(YES);
+  });
+  it('第一遍断了，又回一遍没发出去；第一遍其实回好了：不再问', async () => {
+    await lost();
+    replies = [offline as never];
+    await say('62.5');
+    history = [...history, ...turn(1, Q, '62.4', '记好了')];
+    await back();
+    expect(asking()).toEqual(NO);
+  });
+  it('第一遍断了，再回一遍秘书说出错；第一遍其实回好了：不再问', async () => {
+    await lost();
+    history = [...history, ...turn(1, Q, '62.4')];
+    replies = [() => { history = [...history, saved('13', 2, '记好了'), ...turn(2, Q, '62.5')]; return sse({ type: 'error', message: '出错了' })(); }];
+    await say('62.5');
+    await back();
+    expect(asking()).toEqual(NO);
+  });
+  it('第一次断了、存下来了没回成，再回一次秘书说出错：人回来照样再问', async () => {
+    await lost();
+    history = [...history, ...turn(1, Q, '62.4')];
+    replies = [() => { history = [...history, ...turn(2, Q, '62.5')]; return sse({ type: 'error', message: '出错了' })(); }];
+    await say('62.5');
+    expect(asking()).toEqual(YES);
+    await back();
+    expect(asking()).toEqual(YES);
+  });
+  it('秘书还在回的时候去了别的页面、取过一次记录，后来断了，其实回好了：不再问', async () => {
+    await open('/', '/ask/u-1');
+    const finish = slowly();
+    await say('62.4');
+    history = [...history, ...turn(1, Q, '62.4')];
+    await goTo('/');
+    await finish(); // 没说完就断了
+    history = [...history, saved('13', 2, '记好了')];
     await browserBack();
+    await back();
+    expect([lines(), input().placeholder]).toEqual([['改好了', Q, '62.4', '记好了'], '有什么想安排的…']);
+  });
+  it.each(['null', '{}', '"乱写的"', '{'])('标签页里存的是 %s：当没回过，页面照常', async (kept) => {
+    sessionStorage.setItem('askAnswered', kept);
+    await open('/', '/ask/u-1');
     expect(asking()).toEqual(YES);
   });
   it('刚回过一样的数，这次真的没发出去：照样再问', async () => {
     await open('/', '/ask/u-1');
-    replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4'), saved('4', 2, '记好了')]; return sse({ type: 'done' })(); }, offline as never];
+    replies = [() => { history = [...history, ...turn(1, Q, '62.4', '记好了')]; return sse({ type: 'done' })(); }, offline as never];
     await say('62.4');
     await goTo('/ask/u-1');
     await say('62.4');
@@ -224,7 +290,7 @@ describe('没收到回复，人回来再看', () => {
   });
   it('真的没发出去，这期间在手机上回了别的插件：照样再问', async () => {
     await lost();
-    history = [...history, saved('2', 2, '喝水了吗？'), saved('3', 1, '喝了'), saved('4', 2, '好的')];
+    history = [...history, ...turn(1, '喝水了吗？', '喝了', '好的')];
     await back();
     expect(asking()).toEqual(YES);
   });

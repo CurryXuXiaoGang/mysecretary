@@ -7,6 +7,7 @@ import { PluginCardRecord } from '../plugins/types';
 import { Context, Message, Question, Task, User } from '../types';
 import { useMounted } from '../useMounted';
 import { read } from '../voice/aloud';
+import { useAnswers } from './answers';
 import { Draft, NOTHING } from './draft';
 import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
@@ -15,15 +16,6 @@ import { readSse } from './sse';
 // 从哪个输入框发的，给使用统计用：带着日期或任务的是内嵌框
 const entryOf = (context?: Context) =>
   context?.type === 'calendar' ? 'calendar_inline' : context?.type === 'task' ? 'task_inline' : 'chat';
-// 插件问的那句，哪几次点开的已经回过了。留在这个标签页里：离开再返回、刷新网页，都不再问
-const ANSWERED = 'askAnswered';
-const keptAnswered = (): string[] => {
-  try {
-    return JSON.parse(sessionStorage.getItem(ANSWERED) ?? '[]') as string[];
-  } catch {
-    return [];
-  }
-};
 const noop = () => {};
 let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
@@ -40,8 +32,7 @@ function useChatState(reset: () => void) {
   const [error, setError] = useState(''); // 上一句为什么没得到回答
   const [loadError, setLoadError] = useState(''); // 记录为什么没取到，取到就清掉
   const [noCredits, setNoCredits] = useState(false);
-  const [answered, setAnswered] = useState(keptAnswered);
-  const lost = useRef<{ visit: string; id: string } | null>(null); // 回了、断在半路的那次，和列表里的那句回答
+  const { answered, answering, settled, recheck } = useAnswers();
   const [replies, setReplies] = useState(0); // 回复结束、人回来都加一：任务可能变了
   const draft = useState<Draft>(NOTHING); // 主页输入框：去别的页面再回来还在
   const list = useRef<Message[]>([]); // 与 messages 同步更新，异步回调里读到的总是最新的
@@ -68,14 +59,6 @@ function useChatState(reset: () => void) {
     setMessages(next);
   }, []);
   const append = useCallback((m: Message) => update([...list.current, m]), [update]);
-  // 一发出去就算回过，没得到回复再撤掉：回到一半刷新了，也不再问
-  const mark = useCallback((visit: string, yes: boolean) => {
-    const change = (all: string[]) => [...all.filter((x) => x !== visit), ...(yes ? [visit] : [])];
-    setAnswered(change);
-    try {
-      sessionStorage.setItem(ANSWERED, JSON.stringify(change(keptAnswered()).slice(-50)));
-    } catch { /* 存不下：只是刷新以后会再问一遍 */ }
-  }, []);
 
   const loadLatest = useCallback(async () => {
     const turn = ++asked.current;
@@ -87,19 +70,10 @@ function useChatState(reset: () => void) {
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
     update(merged.messages);
-    // 断在半路的那次（断了网、合上了盖子），其实已经存好、也回好了：算回过
-    const mine = lost.current;
-    if (mine) {
-      mine.id = merged.matches.get(mine.id) ?? mine.id;
-      const saved = merged.messages.filter((m) => !isLocal(m)), i = saved.findIndex((m) => m.id === mine.id);
-      if (i >= 0 && saved[i + 1]?.role === 2) {
-        lost.current = null;
-        mark(mine.visit, true);
-      }
-    }
+    recheck(merged.messages, merged.matches);
     setLoadError('');
     if (merged.reset) setHasMore(page.length >= 20);
-  }, [update, mark]);
+  }, [update, recheck]);
   // 后来有了回答，没得到回答的原因就过时了
   const forgive = useCallback(() => {
     if (list.current.findLast((m) => !m.isDailyCard && !m.isProactiveGreeting)?.role === 2) setError('');
@@ -227,12 +201,12 @@ function useChatState(reset: () => void) {
     if (busy.current) return;
     busy.current = true;
     const turn = ++sent.current;
+    const mine = local(1, content);
     if (question) {
       context = { type: 'plugin', pluginId: question.pluginId };
+      answering(question.visit, mine.id);
       append(local(2, question.text, { isAsked: true }));
-      mark(question.visit, true);
     }
-    const mine = local(1, content);
     append(mine);
     placeRef.current = null; // 在日历、任务详情里又说了一句：回到聊天看刚说的，不停在以前翻到的那条
     setStreaming(true);
@@ -261,10 +235,7 @@ function useChatState(reset: () => void) {
       // 读流中断抛的是浏览器自带的英文错误
       if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
-    if (question && !finished) {
-      mark(question.visit, false);
-      if (!failed) lost.current = { visit: question.visit, id: mine.id }; // 说了出错的，不会再有回复
-    }
+    if (question) settled(question.visit, finished, failed);
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
       append(local(2, text));
@@ -295,7 +266,7 @@ function useChatState(reset: () => void) {
     if (turn !== sent.current) return; // 重读时又问了一句，等那一句
     ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
     placeDaily.current();
-  }, [loadLatest, loadQuota, forgive, append, update, mark, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadLatest, loadQuota, forgive, append, update, answering, settled, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, answered, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
 }
