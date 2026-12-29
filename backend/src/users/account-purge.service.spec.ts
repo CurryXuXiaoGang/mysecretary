@@ -2,6 +2,7 @@ import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { PURGE_ENTITIES } from './testing/purge-entities';
+import { TEST_SUBJECT_KEY, testAnalytics } from '../analytics/testing/analytics-app';
 import { AccountPurgeService } from './account-purge.service';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -17,9 +18,9 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, usage_events, users RESTART IDENTITY CASCADE',
     );
-    service = new AccountPurgeService(ds!);
+    service = new AccountPurgeService(ds!, testAnalytics(ds!, TEST_SUBJECT_KEY));
   });
   afterAll(async () => {
     await destroyTestDataSource(ds);
@@ -100,6 +101,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   }
 
   const count = async (table: string, userId: string) => Number((await ds!.query(`SELECT count(*)::int AS n FROM ${table} WHERE user_id = $1`, [userId]))[0].n);
+  const usageEvents = async () => (await ds!.query('SELECT count(*)::int AS n FROM usage_events'))[0].n;
   const userRow = async (id: string) => (await ds!.query('SELECT * FROM users WHERE id = $1', [id]))[0];
   const snapshot = async (userId: string) => ({
     tables: await Promise.all([...PERSONAL_TABLES, ...KEPT_TABLES].map((t) => count(t, userId))),
@@ -260,6 +262,19 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       expect(await count('plugin_feishu_notes_targets', other)).toBe(1);
     });
 
+    it('使用记录一并删除，其他用户的不动', async () => {
+      const [id, other] = [await seedUser('a@example.com'), await seedUser('b@example.com')];
+      const analytics = testAnalytics(ds!, TEST_SUBJECT_KEY);
+      for (const user of [id, id, other]) await analytics.record(user, 'change_undone');
+
+      await service.purgeUser(id);
+
+      expect(await usageEvents()).toBe(1);
+      await analytics.record(id, 'change_undone');
+      expect(await usageEvents()).toBe(1);
+      expect(await analytics.deleteFor([other], ds!.manager)).toBe(1);
+    });
+
     it('没进过秘书的编号也记成已注销，之后它的旧令牌建不出新资料', async () => {
       await service.purgeUser('77');
 
@@ -305,6 +320,18 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       await service.purgeDeactivated();
 
       expect((await userRow(id))[column]).toBeNull();
+    });
+
+    it('清掉已注销账号留下的使用记录，算进条数；没注销的不动', async () => {
+      const [id, other] = [await seedUser('a@example.com'), await seedUser('b@example.com')];
+      const analytics = testAnalytics(ds!, TEST_SUBJECT_KEY);
+      await service.purgeUser(id);
+      await ds!.query('UPDATE users SET status = 1 WHERE id = $1', [id]);
+      for (const user of [id, id, other]) await analytics.record(user, 'change_undone');
+      await ds!.query('UPDATE users SET status = 2 WHERE id = $1', [id]);
+
+      expect((await service.purgeDeactivated()).affectedRows).toBe(2);
+      expect(await usageEvents()).toBe(1);
     });
 
     it('不动正常账号和已封禁账号', async () => {

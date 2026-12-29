@@ -8,6 +8,8 @@ import '../../models/chat_context.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../models/task.dart';
+import '../../services/analytics/usage.dart';
+import '../../services/analytics/usage_events.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 import '../chat/widgets/inline_chat.dart';
@@ -25,6 +27,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   @override
   void initState() {
     super.initState();
+    Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(calendarProvider.notifier).init();
     });
@@ -116,10 +119,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     calendarFormat: CalendarFormat.month,
                     availableCalendarFormats: const {CalendarFormat.month: 'Month'},
                     onDaySelected: (selected, focused) {
+                      Usage.record(UsageEvent.calendarViewed, {'view': 'day'});
                       setState(() => _focusedDay = focused);
                       ref.read(calendarProvider.notifier).selectDate(selected);
                     },
                     onPageChanged: (focusedDay) {
+                      Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
                       setState(() => _focusedDay = focusedDay);
                       ref.read(calendarProvider.notifier).loadMonthMarks(month: focusedDay);
                     },
@@ -265,6 +270,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             Expanded(child: content),
             InlineChat(
               hintText: l.inlineChatHintCalendar,
+              entry: 'calendar_inline',
               maxPanelHeight: constraints.maxHeight * 0.5,
               contextBuilder: () => ChatContext.calendar(ref.read(calendarProvider).selectedDate),
             ),

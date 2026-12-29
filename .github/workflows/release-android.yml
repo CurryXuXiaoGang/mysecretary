@@ -114,6 +114,17 @@ jobs:
       - name: 删除签名材料
         if: always()
         run: rm -f "$RUNNER_TEMP/release.jks" frontend/android/key.properties
+      # 原生崩溃的地址要靠没剥离的库换算，下次构建就没有了。只存成构建产物，不进 release
+      - name: 收集没剥离的符号
+        env:
+          MYSECRETARY_SYMBOLS_DIR: ${{ runner.temp }}/symbols
+        run: deploy/save-symbols.sh frontend/build/app/intermediates/merged_native_libs/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-symbols-${{ steps.version.outputs.version_name }}+${{ steps.version.outputs.version_code }}
+          path: ${{ runner.temp }}/symbols
+          if-no-files-found: error
+          retention-days: 90
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk

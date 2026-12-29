@@ -6,6 +6,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { analyticsOff } from '../analytics/testing/analytics-app';
 import { setupApp } from '../app.setup';
 import { User } from './entities/user.entity';
 import { UsersController } from './users.controller';
@@ -29,6 +30,7 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
       controllers: [UsersController],
       providers: [
         UsersService,
+        analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
         AccountPurgeService,
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
@@ -167,14 +169,14 @@ describe.skipIf(!ds)('昵称和秘书名字（真实登录守卫，线上同款 
     expect(res.body.user).not.toHaveProperty('email');
   });
 
-  it('返回 19 个字段，且没有邮箱和密码哈希', async () => {
+  it('返回 20 个字段，且没有邮箱和密码哈希', async () => {
     const id = await seed('a@example.com');
     const body = (await me(id)).body;
     expect(Object.keys(body).sort()).toEqual(
       [
         'id', 'nickname', 'avatarUrl', 'timezone', 'language', 'assistantName', 'voiceReplyEnabled', 'nightSummaryTime',
         'morningGreetingTime', 'sleepStartTime', 'sleepEndTime', 'workStartTime', 'workEndTime', 'createdAt',
-        'isTestAccount', 'canUseTestAccount', 'assistantAvatar', 'userAvatar', 'needsOnboarding',
+        'isTestAccount', 'canUseTestAccount', 'assistantAvatar', 'userAvatar', 'needsOnboarding', 'usageStats',
       ].sort(),
     );
   });

@@ -169,7 +169,7 @@ class _InfoRow extends StatelessWidget {
       ),
     );
     if (!copyable) return row;
-    return InkWell(onTap: () => copyTextWithToast(context, value), child: row);
+    return InkWell(onTap: () => copyTextWithToast(context, value, what: 'email'), child: row);
   }
 }
 

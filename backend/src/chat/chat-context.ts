@@ -1,6 +1,10 @@
 import { IsIn, Matches, ValidateIf, ValidationOptions, registerDecorator } from 'class-validator';
+import { EVENTS } from '../analytics/event-manifest';
 import type { PluginQuestion } from '../plugins/plugin-chat.bridge';
 import type { PageContextRequest, ResolvedPageContext } from '../tasks/page-context';
+
+/** 聊天请求里 entry 的取值：聊天页、日历内嵌框、任务详情内嵌框、回答插件的提问 */
+export const CHAT_ENTRIES = EVENTS.message_sent.fields.entry.values;
 
 // 'YYYY-MM-DD' 且是真实存在的日期（2026-02-30 这类不算）
 export function isRealDate(value: unknown): value is string {

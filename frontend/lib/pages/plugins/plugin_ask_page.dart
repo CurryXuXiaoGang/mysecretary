@@ -8,6 +8,7 @@ import '../../models/plugin.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../theme/app_theme.dart';
+import '../billing/open_billing.dart';
 import '../chat/widgets/chat_composer.dart';
 import '../chat/widgets/chat_message_list.dart';
 import '../chat/widgets/chat_speaker.dart';
@@ -91,11 +92,12 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           child: Text(l.pluginAskGone, style: AppText.caption.copyWith(color: c.textSecondary)),
                         ),
-                      if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => context.push('/billing')),
+                      if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
                       Expanded(child: ChatMessageList(controller: _scrollController, question: question)),
                       SafeArea(
                         top: false,
                         child: ChatComposer(
+                          entry: 'plugin_ask',
                           hintText: question == null ? null : l.pluginAskHint,
                           contextBuilder: () => _takeContext(plugin?.reminder),
                         ),

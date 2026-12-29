@@ -6,10 +6,11 @@ import 'package:mysecretary/services/speech_output.dart';
 import 'auth_fakes.dart';
 
 class SentMessage {
-  const SentMessage(this.content, this.inputType, this.context);
+  const SentMessage(this.content, this.inputType, this.context, this.entry);
   final String content;
   final int inputType;
   final ChatContext? context;
+  final String entry;
 }
 
 // 不连服务端的聊天状态：记下发了什么、拉了几次历史，状态由测试直接设置
@@ -29,8 +30,9 @@ class FakeChatNotifier extends ChatNotifier {
   }
 
   @override
-  Future<void> sendMessage(String content, {int inputType = 1, ChatContext? context}) async {
-    sent.add(SentMessage(content, inputType, context));
+  Future<void> sendMessage(String content,
+      {int inputType = 1, ChatContext? context, String entry = 'chat'}) async {
+    sent.add(SentMessage(content, inputType, context, entry));
   }
 }
 

@@ -116,7 +116,7 @@ class MessageBubble extends ConsumerWidget {
 
   // 复制的是消息原文，不是带光标的展示串；还在流式输出的那条不提供复制
   Widget _copyable(Widget bubble) =>
-      CopyOnLongPress(text: message.content, enabled: !isStreaming, child: bubble);
+      CopyOnLongPress(text: message.content, what: 'message', enabled: !isStreaming, child: bubble);
 
   Widget _buildContent(BuildContext context, bool isUser) {
     final c = context.colors;

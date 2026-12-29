@@ -25,7 +25,7 @@ changes_for() { # 路径...
 }
 
 test_only_frontend_changed() {
-  changes_for frontend/lib/main.dart
+  changes_for frontend/lib/pages/chat/chat_page.dart
   assert_rc "成功" 0
   assert_out_contains "前端组要跑" "frontend=true"
   assert_out_contains "后端组跳过" "backend=false"
@@ -48,10 +48,10 @@ test_backend_source_changed() {
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
 }
 
-test_ops_stack_template_or_lambda_code_changed_only_runs_the_deploy_scripts_group() {
-  changes_for deploy/cfn/ops.yaml deploy/lambda/error-triage/triage.mjs deploy/lambda/error-triage/triage.test.mjs
+test_ops_stack_template_changed_only_runs_the_deploy_scripts_group() {
+  changes_for deploy/cfn/ops.yaml
   assert_rc "成功" 0
-  assert_out_contains "部署脚本组要跑（里面有分诊程序的测试）" "deploy_scripts=true"
+  assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "前端组跳过" "frontend=false"
 }
@@ -105,13 +105,43 @@ test_compares_against_merge_base_not_the_tip_of_main() {
   assert_out_contains "main 上后来的前端改动不算在 PR 头上" "frontend=false"
 }
 
+test_app_route_table_also_runs_backend() {
+  changes_for frontend/lib/main.dart
+  assert_out_contains "后端组要跑（路由要和事件清单对照）" "backend=true"
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "网页组跳过" "web=false"
+}
+
+test_web_route_table_also_runs_backend() {
+  changes_for web/src/App.tsx
+  assert_out_contains "后端组要跑（路由要和事件清单对照）" "backend=true"
+  assert_out_contains "网页组要跑" "web=true"
+  assert_out_contains "前端组跳过" "frontend=false"
+}
+
+test_event_manifest_runs_both_clients_too() {
+  changes_for backend/src/analytics/events.json
+  assert_rc "成功" 0
+  assert_out_contains "后端组要跑" "backend=true"
+  assert_out_contains "前端组要跑（客户端事件和清单对照）" "frontend=true"
+  assert_out_contains "网页组要跑（客户端事件和清单对照）" "web=true"
+  assert_out_contains "部署脚本组要跑（stats.sh 从清单里认事件名）" "deploy_scripts=true"
+}
+
+test_stats_sql_also_runs_backend() {
+  changes_for deploy/lib/stats.sh
+  assert_out_contains "后端组要跑（报表的 SQL 在那边用真的库核对）" "backend=true"
+  assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
+  assert_out_contains "前端组跳过" "frontend=false"
+}
+
 test_missing_arguments_fail() {
   run "$DEPLOY_DIR/ci/changes.sh"
   assert_rc_nonzero "缺参数时退出"
 }
 
 test_only_web_changed() {
-  changes_for web/src/App.tsx
+  changes_for web/src/api.ts
   assert_out_contains "网页组要跑" "web=true"
   assert_out_contains "后端组跳过" "backend=false"
   assert_out_contains "前端组跳过" "frontend=false"
@@ -141,6 +171,14 @@ test_avatar_list_runs_backend_too() {
   assert_out_contains "后端组要跑（avatar-ids.spec.ts 读这个文件）" "backend=true"
   assert_out_contains "前端组要跑" "frontend=true"
   assert_out_contains "部署脚本组跳过" "deploy_scripts=false"
+}
+
+test_error_triage_code_runs_backend_too() {
+  changes_for deploy/lambda/error-triage/fingerprint.mjs
+  assert_rc "成功" 0
+  assert_out_contains "后端组要跑（client-errors.triage.spec.ts 用这个目录）" "backend=true"
+  assert_out_contains "部署脚本组要跑" "deploy_scripts=true"
+  assert_out_contains "前端组跳过" "frontend=false"
 }
 
 run_tests

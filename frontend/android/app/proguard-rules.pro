@@ -25,3 +25,9 @@
 # Retain generic signatures of TypeToken and its subclasses with R8 version 3.0 and higher.
 -keep,allowobfuscation,allowshrinking class com.google.gson.reflect.TypeToken
 -keep,allowobfuscation,allowshrinking class * extends com.google.gson.reflect.TypeToken
+
+## 崩溃堆栈要能直接看懂：保留类名、方法名和行号（仓库公开，混淆没有保密价值）
+# 优化会内联函数、把行号换成指令位置，也要关；用不到的代码照样删
+-dontobfuscate
+-dontoptimize
+-keepattributes SourceFile,LineNumberTable

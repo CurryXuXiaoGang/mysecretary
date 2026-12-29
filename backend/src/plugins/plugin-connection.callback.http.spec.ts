@@ -30,6 +30,7 @@ import { PluginOAuthController } from './plugin-oauth.controller';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
 import { ReauthRequiredError } from './plugin-errors';
 import { testGuardProvider, tokenFor } from '../testing/session';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -111,6 +112,7 @@ async function createCallbackApp(ds: DataSource, fakePlugin: FakeAccountPlugin) 
       { provide: UserPluginsService, useValue: { listMine: async () => [], providersFor: async () => [], providerFor: async () => null } },
       PluginInstallationsService,
       PluginConnectionService,
+      analyticsOff(),
       { provide: PLUGIN_PROVIDERS, useFactory: () => [fakePlugin] },
       { provide: PLUGIN_TOKEN_CRYPTO, useValue: TEST_CRYPTO },
       {

@@ -65,6 +65,7 @@ void main() {
               children: [
                 const Expanded(child: Center(child: Text('page content'))),
                 InlineChat(
+                  entry: 'calendar_inline',
                   hintText: locale == testZh ? '跟秘书说说这一天…' : 'Tell your secretary about this day…',
                   maxPanelHeight: constraints.maxHeight * 0.5,
                   contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 22)),

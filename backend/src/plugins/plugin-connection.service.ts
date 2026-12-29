@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import { AnalyticsService } from '../analytics/analytics.service';
 import type { User } from '../users/entities/user.entity';
 import { PluginDirectory } from './plugin-directory';
 import { PluginInstallationsService } from './plugin-installations.service';
@@ -13,6 +14,16 @@ import type { Language } from '../i18n/language';
 /** 网页版发起的授权，标识带这个前缀：结束后跳回网页，不是停在「回到 App」的页面。
  *  写在标识里而不是表里：链接失效时表里已经没有这一行，仍要知道该回哪里 */
 export const WEB_STATE_PREFIX = 'w.';
+
+// 使用统计里的第三方服务名；以后接新的账号插件时在这里和 events.json 各加一项
+const PROVIDER_NAMES: Partial<Record<string, string>> = { 'feishu-notes': 'feishu' };
+
+interface ConsumedState {
+  user_id: string;
+  plugin_id: string;
+  code_verifier: string;
+  consented_at: Date;
+}
 
 /** Generates a PKCE pair per RFC 7636 S256. */
 export function createPkcePair(): { verifier: string; challenge: string } {
@@ -31,6 +42,7 @@ export class PluginConnectionService {
     private readonly installations: PluginInstallationsService,
     private readonly config: ConfigService,
     @Inject(PLUGIN_TOKEN_CRYPTO) private readonly crypto: TokenCrypto | null,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   /**
@@ -92,12 +104,7 @@ export class PluginConnectionService {
     // 1. Atomic consume — DELETE returns the row only if it exists AND is not expired.
     //    After this, the state can never be used again.
     // TypeORM DataSource.query() for DELETE ... RETURNING returns [rowsArray, affectedCount].
-    const deleteResult: [Array<{
-      user_id: string;
-      plugin_id: string;
-      code_verifier: string;
-      consented_at: Date;
-    }>, number] = await this.dataSource.query(
+    const deleteResult: [ConsumedState[], number] = await this.dataSource.query(
       `DELETE FROM plugin_oauth_states
        WHERE state = $1 AND expires_at > now()
        RETURNING user_id, plugin_id, code_verifier, consented_at`,
@@ -109,7 +116,20 @@ export class PluginConnectionService {
       return { pluginId: null, ok: false, reasonKey: 'plugin.connect.linkExpired', language: 'zh' };
     }
 
-    const { user_id: userId, plugin_id: pluginId, code_verifier: codeVerifier, consented_at: consentedAt } = returnedRows[0];
+    const [state] = returnedRows;
+    const result = await this.finishConnection(state, q);
+    const provider = PROVIDER_NAMES[state.plugin_id];
+    if (provider) {
+      const outcome = result.ok ? 'ok' : result.reasonKey.replace('plugin.connect.', '');
+      void this.analytics.record(String(state.user_id), 'account_connection', { provider, result: outcome });
+    }
+    return result;
+  }
+
+  private async finishConnection(
+    { user_id: userId, plugin_id: pluginId, code_verifier: codeVerifier, consented_at: consentedAt }: ConsumedState,
+    q: { code?: string; error?: string },
+  ): Promise<{ pluginId: string; ok: boolean; reasonKey?: string; language: Language }> {
 
     // 2. Load user language and timezone for localised page and PluginUserContext.
     const userRows: Array<{ language: 'zh' | 'en'; timezone: string; is_test: boolean }> = await this.dataSource.query(

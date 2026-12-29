@@ -204,7 +204,7 @@ describe('点一下开始说，再点一下结束', () => {
     await tap('说完了');
     await done('推迟一小时。');
     await tap('发送');
-    expect(posts()).toEqual([{ content: '推迟一小时。', inputType: 2, context: { type: 'task', taskId: '5' } }]);
+    expect(posts()).toEqual([{ content: '推迟一小时。', inputType: 2, context: { type: 'task', taskId: '5' }, entry: 'task_inline' }]);
   });
   it('触屏上说完了不弹键盘', async () => {
     touch = true;

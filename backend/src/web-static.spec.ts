@@ -31,6 +31,7 @@ describe('网页静态托管', () => {
     mkdirSync(join(dir, 'assets'));
     writeFileSync(join(dir, 'index.html'), '<div id="root"></div>');
     writeFileSync(join(dir, 'assets', 'a.js'), '1');
+    writeFileSync(join(dir, 'assets', 'a.js.map'), '{"sources":["secret.ts"]}');
     ({ app, url } = await start(dir));
   });
   afterAll(async () => {
@@ -60,6 +61,13 @@ describe('网页静态托管', () => {
   it.each(['/api', '/api/no-such', '/API', '/API/no-such', '/Api/', '/assets/missing.js'])('%s 是 404', async (path) => {
     expect((await request(url).get(path)).status).toBe(404);
   });
+  // map 只给后端换算堆栈用，不对外
+  it.each(['/assets/a.js.map', '/assets/a.js.MAP', '/ASSETS/a.js.map', '/assets/a.js%2Emap', '/assets/a.js.ma%70', '/assets//a.js.map?x=1'])(
+    '%s 是 404', async (path) => {
+      const res = await request(url).get(path);
+      expect(res.status).toBe(404);
+      expect(res.text).not.toContain('secret');
+    });
   it.each(['/health', '/health/', '/HEALTH'])('%s 不受影响', async (path) => {
     const res = await request(url).get(path);
     expect(res.status).toBe(200);

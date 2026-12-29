@@ -19,13 +19,26 @@ const csp = (login: string, socket: string) =>
     "form-action 'self'",
   ].join('; ');
 
-export function serveWeb(app: NestExpressApplication, dir = process.env.WEB_DIR ?? join(process.cwd(), 'web-dist')): void {
+// 静态中间件按解码后的路径找文件，判断时也要先解码；大小写不敏感的磁盘上 .MAP 也能读到
+const isSourceMap = (path: string) => {
+  try {
+    return decodeURIComponent(path).toLowerCase().endsWith('.map');
+  } catch {
+    return true; // 解不开的地址不会对应任何文件
+  }
+};
+
+export const webDir = () => process.env.WEB_DIR ?? join(process.cwd(), 'web-dist');
+
+export function serveWeb(app: NestExpressApplication, dir = webDir()): void {
   if (!existsSync(join(dir, 'index.html'))) return; // 本地只跑后端时没有网页产物
 
   const config = app.get(ConfigService, { strict: false });
   const policy = csp(loginUrl(config), publicUrl(config).replace(/^http/, 'ws'));
-  app.use('/assets', (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/assets', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    // source map 只给后端换算堆栈用（见 client-errors/stack.ts），不对外
+    if (isSourceMap(req.path)) return void res.status(404).end();
     next();
   });
   app.useStaticAssets(join(dir, 'assets'), { prefix: '/assets/', immutable: true, maxAge: '1y' });

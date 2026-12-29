@@ -317,7 +317,7 @@ export class RecipeProvider implements PluginProvider {
               return { result: { error: t('recipe.modelFailed', {}, ctx.language) } };
             }
             const { text } = output;
-            await deps.credits.consume(ctx.userId, output.outputTokens);
+            await deps.credits.consume(ctx.userId, output.outputTokens, 'plugin');
             const card = validateChatCard({ title: pkg.name, blocks: [{ type: 'text', text, copyable: true }] });
             return { result: { text, note: t('recipe.ask.note', {}, ctx.language) }, card };
           },
@@ -351,7 +351,7 @@ export class RecipeProvider implements PluginProvider {
             // 模型只要求给 10 条（每条都写会超时）：给满了，存着的又不止这些、或者用户当场说了一串，就可能还有没列的
             const full = suggestions.length === RECIPE_LIMITS.suggestions;
             const more = all.length > suggestions.length || (full && (stored.length > suggestions.length || material.trim() !== ''));
-            await deps.credits.consume(ctx.userId, output.outputTokens);
+            await deps.credits.consume(ctx.userId, output.outputTokens, 'plugin');
             // 不附卡片：秘书下一轮只看得到自己写过的文字，建议得写在回复里
             const note = [
               t(suggestions.length > 0 ? 'recipe.suggest.note' : 'recipe.suggest.none', {}, ctx.language),
@@ -478,7 +478,7 @@ export class RecipeProvider implements PluginProvider {
       return '';
     }
     await book.saveDailyContent(today, hash, output.text);
-    await deps.credits.consume(ctx.userId, output.outputTokens);
+    await deps.credits.consume(ctx.userId, output.outputTokens, 'plugin');
     return output.text;
   }
 

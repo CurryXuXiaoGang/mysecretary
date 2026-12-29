@@ -274,6 +274,8 @@
   "settingsReminderDenied": "Notification permission wasn't granted, so task reminders are off",
   "settingsReminderDialogBody": "Notification permission is needed to remind you when tasks start. Turn it on in system settings.",
   "settingsGoToSettings": "Open settings",
+  "settingsUsageStats": "Usage statistics",
+  "settingsUsageStatsHint": "Records which features you use, never what you write",
   "settingsSectionAbout": "About",
   "settingsFeedback": "Feedback",
   "settingsFeedbackHint": "Report a problem or share an idea",

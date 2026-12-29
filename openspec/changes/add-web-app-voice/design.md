@@ -52,7 +52,7 @@ CSP 的 `connect-src` 写明秘书自己的 `wss://` 地址：各浏览器对 `'
 只认 `https://`，截到空白或中文标点为止，和手机的 `notes_text.dart` 同一套规则。
 
 ### D10 `inputType` 真的收下来
-`POST /chat/messages` 的 `inputType` 没有校验标记，被统一的校验去掉了：手机说的消息发的是 2，存下来一直是 1。`chat/streaming-reply` 本来就规定照请求保存，所以是修一个旧问题：加上标记，只收 1 和 2。旧数据补不回来，没有别的功能用到它。
+`POST /chat/messages` 的 `inputType` 没有校验标记，被统一的校验去掉了：手机说的消息发的是 2，存下来一直是 1。`chat/streaming-reply` 本来就规定照请求保存，所以是修一个旧问题：加上标记，2 是说的，别的都算打字，不挡消息（和使用统计 `add-usage-analytics` 同一种写法）。旧数据补不回来；使用统计的 `message_sent` 用到它。
 
 ## 影响范围
 
@@ -102,7 +102,7 @@ sequenceDiagram
 | common：从请求取令牌 | 从守卫里提出来，握手共用 | 1.1 |
 | voice：握手 | 认 Cookie、校验来源、认 `?test=1` | 1.1 |
 | 网页响应头 | `connect-src` 加 `wss://` | 1.2 |
-| chat：收消息 | `inputType` 只收 1 和 2，不再丢掉 | 1.1 |
+| chat：收消息 | `inputType` 不再丢掉：2 是说的，别的都算打字 | 1.1 |
 | web/src/voice | 录音、连接、朗读 | 2.1、2.2、3.1 |
 | web 聊天输入框 | 麦克风、录音中的样子、`inputType` | 2.3 |
 | web 聊天区 | 朗读开关 | 3.1 |

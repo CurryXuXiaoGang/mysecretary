@@ -9,6 +9,7 @@ import { TaskUndoOperation } from './entities/task-undo-operation.entity';
 import { TaskUndoService } from './task-undo.service';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser, taskRow } from './testing/task-seeds';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -19,7 +20,7 @@ describe.skipIf(!ds)('设置日级任务完成状态（服务层）', () => {
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE task_undo_operations, task_undo_batches, tasks, users RESTART IDENTITY CASCADE');
-    tasks = new TasksService(ds!.getRepository(Task), ds!, new TaskUndoService(ds!));
+    tasks = new TasksService(ds!.getRepository(Task), ds!, new TaskUndoService(ds!), testAnalytics());
   });
   afterAll(async () => {
     await destroyTestDataSource(ds);

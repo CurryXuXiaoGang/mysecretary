@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { analyticsOff } from '../../../analytics/testing/analytics-stub';
 import { setupApp } from '../../../app.setup';
 import { User } from '../../../users/entities/user.entity';
 import { BillingController } from '../../billing.controller';
@@ -38,6 +39,7 @@ export async function createBillingApp(ds: DataSource, mode: 'production' | 'dev
       repo(UserCredits),
       repo(CreditTransaction),
       repo(User),
+      analyticsOff(ds),
       testGuardProvider(ds),
     ],
   }).compile();

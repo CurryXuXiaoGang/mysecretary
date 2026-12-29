@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { record } from '../analytics/usage';
 import { useChat } from '../chat/store';
 import { useChanged } from '../comeback';
 import { getLang, t } from '../i18n';
@@ -48,7 +49,11 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
   useChanged(replies, refresh);
 
   const locale = getLang() === 'zh' ? 'zh-CN' : 'en-US';
-  const move = (n: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  // 只记对日历的动作：翻月记 month，点某一天记 day（窄屏切到日历那一下在主页记）
+  const move = (n: number) => {
+    record('calendar_viewed', { view: 'month' });
+    setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  };
   const tasks = day.data?.tasks ?? [];
   const error = day.error ?? marks.error;
   return (
@@ -69,7 +74,7 @@ export function Calendar({ date, setDate }: { date: string; setDate: (d: string)
           const cls = [d === date && 'on', today && 'today'].filter(Boolean).join(' ');
           const count = Math.min(marks.data?.marks?.[d] ?? 0, 3);
           return (
-            <button key={d} className={cls} aria-pressed={d === date} aria-current={today ? 'date' : undefined} onClick={() => setDate(d)}>
+            <button key={d} className={cls} aria-pressed={d === date} aria-current={today ? 'date' : undefined} onClick={() => { record('calendar_viewed', { view: 'day' }); setDate(d); }}>
               {n}<i aria-hidden>{'•'.repeat(count)}</i>
             </button>
           );

@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { CurrentAccount, CurrentUser } from '../common/decorators/current-user.decorator';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { UsersService, UpdateSettingsDto } from './users.service';
 import { User } from './entities/user.entity';
 import { toUserProfile } from './user-profile';
@@ -20,6 +21,7 @@ export class UsersController {
   constructor(
     private readonly usersService: UsersService,
     private readonly nicknames: NicknameSync,
+    private readonly analytics: AnalyticsService,
     @Optional() private readonly testAccountOwners?: TestAccountOwners,
   ) {}
 
@@ -38,7 +40,10 @@ export class UsersController {
   async updateSettings(@CurrentUser() user: User, @CurrentAccount() account: AccountRef | undefined, @Body() dto: UpdateSettingsDto) {
     const { nickname, ...rest } = dto;
     // 昵称放在最前面：登录服务不答应时，这次请求什么都不改
-    if (nickname !== undefined) await this.saveNickname(user.id, nickname, account);
+    if (nickname !== undefined) {
+      await this.saveNickname(user.id, nickname, account);
+      if (nickname !== user.nickname) void this.analytics.record(user.id, 'setting_changed', { key: 'nickname' });
+    }
     const updated = await this.usersService.updateSettings(user.id, rest);
     return { success: true, user: this.profile(updated) };
   }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { record } from '../analytics/usage';
 import { LOGIN_URL } from '../api';
 import { Avatar } from '../avatar';
 import { Calendar } from '../calendar/Calendar';
@@ -66,7 +67,11 @@ export function Home({ user }: { user: User }) {
       {!wide && (
         <nav className="row bar tabs">
           {(['chat', 'calendar'] as const).map((x) => (
-            <button key={x} aria-pressed={tab === x} onClick={() => (x === 'chat' && tab === 'chat' ? setTaps((n) => n + 1) : setView((v) => ({ ...v, tab: x })))}>
+            <button key={x} aria-pressed={tab === x} onClick={() => {
+              if (x === 'chat' && tab === 'chat') return setTaps((n) => n + 1);
+              if (x === 'calendar' && tab !== x) record('calendar_viewed', { view: 'month' });
+              setView((v) => ({ ...v, tab: x }));
+            }}>
               {t(x === 'chat' ? 'tabChat' : 'tabCalendar')}
             </button>
           ))}

@@ -87,7 +87,7 @@ describe.skipIf(!ds)('POST /api/feedback（线上同款的 HTTP 配置和登录�
     expect((await rows())[0].status).toBe('pending');
   });
 
-  it('FeedbackService 只依赖数据库连接：构造函数只有一个参数', () => {
-    expect(FeedbackService.length).toBe(1);
+  it('FeedbackService 只依赖数据库连接和使用统计的写入口：构造函数只有两个参数', () => {
+    expect(FeedbackService.length).toBe(2);
   });
 });
