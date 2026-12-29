@@ -9,11 +9,11 @@ import request from 'supertest';
 import { setupApp } from './app.setup';
 import { HealthController } from './health/health.controller';
 
-async function start(webDir: string) {
+async function start(webDir: string, publicUrl = 'https://secretary.test') {
   process.env.WEB_DIR = webDir;
   const ref = await Test.createTestingModule({
     controllers: [HealthController],
-    providers: [{ provide: ConfigService, useValue: new ConfigService({ auth: { login_url: 'http://login.test' } }) }],
+    providers: [{ provide: ConfigService, useValue: new ConfigService({ auth: { login_url: 'http://login.test' }, app: { public_url: publicUrl } }) }],
   }).compile();
   const app = ref.createNestApplication<NestExpressApplication>();
   setupApp(app);
@@ -45,7 +45,12 @@ describe('网页静态托管', () => {
     expect(res.text).toContain('id="root"');
     expect(res.headers['cache-control']).toBe('no-cache');
     expect(res.headers['content-security-policy']).toContain("script-src 'self'");
-    expect(res.headers['content-security-policy']).toContain("connect-src 'self' http://login.test");
+    expect(res.headers['content-security-policy']).toContain("connect-src 'self' wss://secretary.test http://login.test;");
+  });
+  it('本机是 http 时，语音地址是 ws://，端口照旧', async () => {
+    const local = await start(dir, 'http://localhost:5173/');
+    expect((await request(local.url).get('/')).headers['content-security-policy']).toContain("connect-src 'self' ws://localhost:5173 http://login.test;");
+    await local.app.close();
   });
   it('脚本文件长期缓存', async () => {
     const res = await request(url).get('/assets/a.js');

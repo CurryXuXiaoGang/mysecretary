@@ -9,7 +9,7 @@
 ```mermaid
 flowchart LR
   App["Flutter App<br/>(Android / iOS)"] -- "HTTPS + SSE / WebSocket" --> ALB["AWS ALB"]
-  Browser["浏览器<br/>(web/ 网页版)"] -- "HTTPS + SSE" --> ALB
+  Browser["浏览器<br/>(web/ 网页版)"] -- "HTTPS + SSE / WebSocket" --> ALB
   ALB --> API["NestJS 后端<br/>ECS Fargate"]
   API --> DB[("PostgreSQL<br/>RDS")]
   API -- "工具调用" --> LLM["DeepSeek / Claude"]
@@ -49,7 +49,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
-| `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe | WebSocket `/api/voice/transcribe` | `session` |
+| `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe；App 带 `Authorization` 头，网页带登录 Cookie | WebSocket `/api/voice/transcribe` | `session` |
 | `client-errors` | 免登录接收网页和 App 的崩溃上报：zod 校验、内存限流、网页帧用 source map 换算，记成分诊能认的 ERROR 日志；不建表 | `/client-errors` | - |
 | `analytics` | 使用统计：事件清单 `events.json` 和校验、唯一的写入口（把用户编号换成带密钥的摘要，判断开关和测试账户）、收客户端事件的接口、每天 03:30 的按天汇总和 180 天到期删除；没配密钥时不记，到期删除照跑。全局模块，别的模块直接注入写入口 | `/events` | - |
 | `search` | 封装 Tavily，没配密钥时关闭 | 无 | - |
@@ -71,7 +71,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 ### 网页（`web/src/`）
 
-单页应用：`pages/`（登录注册、协议、主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件）、`chat/`（流式读取、消息合并、问候）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
 
 后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；`/assets/*.map` 返回 404（source map 只给后端换算堆栈用）；没有网页产物时整段跳过。
 
@@ -88,7 +88,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 密钥、私钥不进仓库和镜像：配置在 `backend/config.yaml`（不提交，只提交 `config.example.yaml`），云端从 Secrets Manager 取；代码里没有打印密钥的日志调用，进入 Issue 的内容先脱敏 | `.gitignore`、`.dockerignore`；`deploy/cfn/app.yaml`；`ops/error-triage` |
 | 使用统计的事件里不放用户内容：字段只能是枚举、布尔、整数、页面模板、官方插件编号，没有自由文字类型，自建插件一律记 `custom`；表里没有用户编号，只有带密钥的摘要；新事件先进清单；记事件失败不能影响业务 | `backend/src/analytics/event-manifest.ts`、`events.json`、`analytics.service.ts`；变更 `add-usage-analytics` |
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
-| 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求要求 `Origin` 是秘书自己；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/guards/jwt-auth.guard.ts`、`backend/src/web-static.ts`；`web/src/api.ts` |
+| 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求和语音握手要求 `Origin` 是秘书自己（握手虽是 GET，但浏览器不限制别的网站发起）；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/request-token.ts`（守卫和语音握手共用）、`backend/src/web-static.ts`；`web/src/api.ts` |
 | 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
 
 ## 4. 关键决策
@@ -107,7 +107,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 共用基础设施归 curryxu 仓库；秘书自己的资源在单独的 `mysecretary-site` 栈，只读共用栈的输出 | `deploy/cfn/site.yaml`；curryxu 仓库 `infra/` | 删掉或改动秘书时不影响同一负载均衡和数据库上的别的站（curryxu 仓库 `refactor-shared-infra-ownership`，主人 2026-12-26 决定「全部分干净」） |
 | 任务运行在 Fargate 的 ARM64 上 | `deploy/cfn/app.yaml` | 「ARM64 与你的 Mac 同架构，本地构建的镜像和线上是同一份，且单价更低。」（同上） |
 | 账号归独立的登录服务（curryxu 仓库），秘书的 `users` 只是资料表，编号取自访问令牌；协议文案和同意记录也在登录服务 | 变更 `split-login-service` | 「秘书只校验、不签发；秘书库里没有任何凭证和邮箱」（`changes/split-login-service/design.md`） |
-| 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入 | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
+| 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入；网页的语音握手加不了请求头，用地址参数 `?test=1` | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
 | 「数据只留一天」做成整号清空，不做逐行过期 | `test-account/test-account.service.ts` 的 `reset`；`user/test-account-reset` | 「逐行按时间删，会让月、周计划比日任务先消失（它们更早创建），留下残缺的数据。」（`changes/archive/2026-12-23-add-test-account/design.md` D4） |
 | 清空时保留测试账户的飞书连接和笔记表位置 | 清空的表清单是 `PERSONAL_TABLES` 减去 `plugin_connections` 和 `plugin_feishu_notes_targets`；`user/test-account-reset` | 「每天要重新走一遍飞书授权，重连后因为表位置没了又会在作者的飞书里新建一张笔记表，旧表留在原地，每天多一张孤儿表。」（`changes/archive/2026-12-23-add-test-account/design.md` D5） |
 | 网页发起的第三方授权靠一次性 `state` 的 `w.` 前缀认出来，回调 302 回站内的相对路径（插件编号取自数据库）；不为此加数据库列 | `plugins/plugin-connection.service.ts` 的 `WEB_STATE_PREFIX`、`plugins/plugin-oauth.controller.ts`；`plugin/account-link` | 「放弃给 `plugin_oauth_states` 加一列：要迁移，而且这一行用一次就删，链接失效或重复打开时查不到行，不知道该回哪里。」（变更 `add-web-app-plugins` 的 design D1） |

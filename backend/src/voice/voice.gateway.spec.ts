@@ -15,8 +15,8 @@ class TestClient {
 
   private constructor(private readonly ws: WebSocket) {}
 
-  static async connect(url: string, token?: string): Promise<TestClient> {
-    const ws = new WebSocket(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  static async connect(url: string, token?: string, headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}): Promise<TestClient> {
+    const ws = new WebSocket(url, { headers });
     const client = new TestClient(ws);
     ws.on('message', (data, isBinary) => {
       if (!isBinary) client.messages.push(JSON.parse(data.toString()));
@@ -53,7 +53,7 @@ describe('VoiceGateway', () => {
   let url: string;
   const engine = new FakeEngine();
   const auth = {
-    authenticate: vi.fn(async (header: string | undefined) =>
+    authenticate: vi.fn(async ({ authorization: header }: { authorization?: string }, _test?: string) =>
       header === 'Bearer good-a' ? { userId: 'user-a' } : header === 'Bearer good-b' ? { userId: 'user-b' } : { status: 401 as const },
     ),
   };
@@ -88,6 +88,14 @@ describe('VoiceGateway', () => {
 
   it('令牌无效：HTTP 401', async () => {
     await expect(TestClient.connect(url, 'bad')).rejects.toMatchObject({ statusCode: 401 });
+  });
+
+  it('Cookie、来源、测试账户头和地址参数 test 都交给鉴权；被拒时返回它给的状态', async () => {
+    auth.authenticate.mockResolvedValueOnce({ userId: 'web' }).mockResolvedValueOnce({ status: 403 as never });
+    (await TestClient.connect(`${url}?test=1`, undefined, { Cookie: 'cx_access=tok', Origin: 'http://secretary.test' })).close();
+    expect(auth.authenticate).toHaveBeenLastCalledWith(expect.objectContaining({ cookie: 'cx_access=tok', origin: 'http://secretary.test' }), '1');
+    await expect(TestClient.connect(url, undefined, { 'X-Test-Account': '1' })).rejects.toMatchObject({ statusCode: 403 });
+    expect(auth.authenticate).toHaveBeenLastCalledWith(expect.objectContaining({ 'x-test-account': '1' }), undefined);
   });
 
   it('其他路径的升级请求被直接断开', async () => {

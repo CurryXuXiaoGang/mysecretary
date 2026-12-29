@@ -30,6 +30,13 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .me .bubble{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
 .taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
 .composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}
+/* 说话：麦克风、录音中的一行、朗读开关 */
+.mic{display:grid;place-items:center;width:44px;height:44px;margin:2px 0;padding:0;border-radius:50%}.mic.on{background:var(--primary);color:var(--on-primary)}
+.recording{padding:8px 16px 0;color:var(--text2);font-size:13px}.recording i{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--danger)}
+.inlinechat:not(.open)>.recording{padding-bottom:8px}.composer textarea[readonly]{opacity:1} /* 边说边出的字要看得清 */
+.composer textarea{text-overflow:ellipsis}.composer textarea::placeholder{white-space:nowrap;text-overflow:ellipsis;overflow:hidden} /* 提示放不下就用省略号，不折成两行被切掉半截 */
+.unseen{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* 只给读屏软件的字 */
+.chatstate{flex-wrap:wrap;gap:0 8px;padding:4px 12px}.chatstate>[role=status]{order:1;width:100%}.readaloud{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}.readaloud[aria-pressed=true]{color:var(--primary)}
 /* 输入框和垫着的那一份放在同一格里，一样的字、一样的内边距和边框、一样的折行：内容多高就多高，最多 4 行，再多在框里滚 */
 .grower{flex:1;min-width:0;display:grid;max-height:116px}.grower>*,.grower::after{grid-area:1/1;min-width:0}
 .grower textarea{resize:none;border-radius:20px;max-height:116px;scrollbar-width:none} /* 滚动条占了宽度，折行就和垫着的那一份对不上 */
@@ -63,7 +70,7 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .inlinechat:not(.open)>.composer{padding-top:0;border-top:0}.handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
 .page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
 .detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
-.notes{white-space:pre-wrap}
+.notes{white-space:pre-wrap}.notes a{text-decoration:underline;overflow-wrap:anywhere}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
 .struck{text-decoration:line-through;color:var(--weak)}
 /* 头像、设置页和对话框 */

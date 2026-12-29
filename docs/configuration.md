@@ -32,7 +32,7 @@
 | `app.port` | 3000 | 3000 | 监听端口 |
 | `app.env` | `development` | 固定 `production` | `development` 时自动建表改表并打印 SQL；`production` 时不自动改表 |
 | `app.mode` | `dev_test` | 固定 `production` | `dev_test`：充值直接到账、不联系支付宝、`production`：走真实支付宝，必须配 `alipay`，邮件必须是 `ses`。**不写时按 `production` 处理** |
-| `app.public_url` | `http://localhost:5173` | 部署注入 | 秘书自己的地址，校验网页写请求的 `Origin`；没配拒绝启动 |
+| `app.public_url` | `http://localhost:5173` | 部署注入 | 秘书自己的地址，校验网页写请求和语音握手的 `Origin`，网页安全头里的语音地址也从它得出；没配拒绝启动 |
 | `auth.login_url` | `http://localhost:5174` | 部署注入，默认 `https://curryxu.com` | 登录服务地址：令牌签发方、公钥地址、网页能连接的来源都从它得出 |
 | `database.url` | `postgresql://用户:密码@localhost:5432/mysecretary` | 部署拼出 | |
 | `llm.provider` | `deepseek` 或 `claude` | 固定 `deepseek` | |

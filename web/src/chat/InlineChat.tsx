@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
 import { Context, User } from '../types';
 import { Messages } from './Chat';
-import { Composer, Draft, keepFocus } from './Composer';
+import { Composer, keepFocus } from './Composer';
+import { DraftState } from './draft';
 import { useChat } from './store';
 
 // 手机宽度「日历」标签底部的聊天框：平时只有输入框，发出一句就在上面展开，占内容区的一半，可以收起。
 // 展开后是和「聊天」标签同一段对话、同一份草稿。收着时算看不到聊天，每日卡片等展开或者切过去再放出来
-export function InlineChat({ context, hint, draft, user }: { context: Context; hint: string; draft: Draft; user: User }) {
+export function InlineChat({ context, hint, draft, user }: { context: Context; hint: string; draft: DraftState; user: User }) {
   const { streaming, noCredits } = useChat();
   const [open, setOpen] = useState(false);
   const was = useRef(streaming);
