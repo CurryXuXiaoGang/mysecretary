@@ -27,7 +27,7 @@
 ## Impact
 
 - 代码：`web/src/`；`deploy/ci/changes.sh`。后端、手机、数据库、接口不变。
-- 网页的路由换一种写法（`createBrowserRouter`），地址不变，网页文件压缩后大约多 18 KB。
+- 网页的路由换一种写法（`createBrowserRouter`），地址不变。网页文件压缩后一共大约多 36 KB：换路由约 17 KB，新页面和文字约 19 KB。
 - 合并后自动部署，手机不用重装。
 - 基线：`openspec/prd.md` 平台表（插件、插件到点提醒两行）、`design.md` 3b 和第 5 节；`README.md`、`docs/architecture.md`。架构和红线不变。
 - 排在 `add-web-review-and-parity` 之后做。归档排在 `add-web-app-plugins`、`add-plugin-reminders` 之后。

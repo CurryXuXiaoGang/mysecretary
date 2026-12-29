@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import { ChatProvider } from '../chat/store';
 import { setLang } from '../i18n';
 import { Home } from '../pages/Home';
 import { TaskPage } from '../pages/TaskPage';
 import { Task, User } from '../types';
+import { MemoryRouter } from '../testRouter';
 
 const user = { id: 'u1', nickname: 'Curry', assistantName: '小白', morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
 const task = (extra: Partial<Task> = {}): Task => ({

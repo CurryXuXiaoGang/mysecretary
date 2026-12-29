@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ReactNode, useEffect, useState } from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { setLang, t } from '../i18n';
 import { weight } from '../plugins/chart.fixtures';
 import { PluginBlock, PluginCardRecord } from '../plugins/types';
@@ -10,6 +9,7 @@ import { Message, User } from '../types';
 import { Chat, MessageText } from './Chat';
 import { messageTime } from './time';
 import { ChatProvider, useChat } from './store';
+import { MemoryRouter } from '../testRouter';
 
 describe('聊天呈现', () => {
   afterEach(cleanup);

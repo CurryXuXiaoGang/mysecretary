@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { App } from './App';
 import { AI_AVATARS, USER_AVATARS } from './avatar';
 import { setLang } from './i18n';
 import { cookie, gone, LOGIN, resetSession, signIn, subOf, switchTabs } from './testSession';
+import { MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -217,7 +218,9 @@ describe('设置页', () => {
     signIn();
     await open('/settings');
     await click(button('注销账户'));
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
     await click(inDialog('确认注销'));
+    expect(sessionStorage.getItem('pluginDraft:u1:new'), '没保存的插件不留给下一个人').toBeNull();
     expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(1);
     expect(gone[0]).toContain('https://curryxu.com/login?next=');
   });

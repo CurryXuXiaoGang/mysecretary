@@ -57,6 +57,13 @@ describe('api', () => {
     await expect(api('/users/me')).rejects.toMatchObject({ status });
     expect(signedOut).not.toHaveBeenCalled();
   });
+  it('自建插件不合格：每一处的原因都带上；别的错误没有', async () => {
+    const issues = [{ path: 'name', reason: '名字太长了' }, { path: 'record.fields.0.label', reason: '和别的重名了' }];
+    fetchMock.mockImplementationOnce(async () => json(400, { message: '插件不合格', issues }));
+    await expect(api('/plugins/mine', 'POST', {})).rejects.toMatchObject({ status: 400, message: '插件不合格', issues });
+    fetchMock.mockImplementationOnce(async () => json(400, { message: '参数错误', issues: '不是一条条的' }));
+    await expect(api('/plugins/mine', 'POST', {})).rejects.toMatchObject({ issues: undefined });
+  });
   it('503 不续期、不退出', async () => {
     fetchMock.mockResolvedValueOnce(json(503, { message: '登录服务暂时不可用' }));
     await expect(api('/users/me')).rejects.toMatchObject({ status: 503 });

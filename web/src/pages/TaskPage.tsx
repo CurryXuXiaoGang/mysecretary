@@ -9,6 +9,7 @@ import { useChat } from '../chat/store';
 import { useChanged, useComeback } from '../comeback';
 import { CopyButton } from '../copy';
 import { getLang, t } from '../i18n';
+import { onTap } from '../onTap';
 import { Task, User } from '../types';
 
 const levels = ['levelYear', 'levelMonth', 'levelWeek'] as const;
@@ -44,7 +45,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   return (
     <div className="app page">
       <header className="bar row">
-        <button aria-label={t('back')} onClick={back}>‹</button>
+        <button aria-label={t('back')} onClick={onTap(back)}>‹</button>
         <h2 className="grow">{t('detailTitle')}</h2>
         {task?.level === 4 && !deleted && <button disabled={pending} onClick={remove}>{t('remove')}</button>}
       </header>

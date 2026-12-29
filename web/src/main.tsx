@@ -1,8 +1,9 @@
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { startUsage } from './analytics/setup';
 import { App } from './App';
 import { installCrashReporting } from './crash';
+import { Crashed } from './pages/Crashed';
 import './theme.css';
 
 // 使用统计和错误上报一样只在生产构建；放在前面，启动时的错误也能记到
@@ -14,4 +15,6 @@ const onUncaughtError = import.meta.env.PROD ? installCrashReporting() : undefin
 // 以前版本把令牌存在本地，现在用登录服务的 Cookie
 for (const key of ['access', 'refresh', 'ownerAccess', 'ownerRefresh']) localStorage.removeItem(key);
 
-createRoot(document.getElementById('root')!, onUncaughtError && { onUncaughtError }).render(<BrowserRouter><App /></BrowserRouter>);
+// 画页面时的错由路由接住，换成「重试」那一页，React 自己收不到：两边都接上
+const router = createBrowserRouter([{ path: '*', element: <App />, errorElement: <Crashed /> }]);
+createRoot(document.getElementById('root')!, onUncaughtError && { onUncaughtError }).render(<RouterProvider router={router} onError={onUncaughtError} />);
