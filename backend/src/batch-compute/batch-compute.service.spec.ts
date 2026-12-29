@@ -9,6 +9,8 @@ import { BatchComputeService } from './batch-compute.service';
 import { todayCN } from '../common/date.util';
 import { addDays } from './overdue-reschedule';
 import { testAnalytics } from '../analytics/testing/analytics-stub';
+import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
+import type { PluginInstallationsService } from '../plugins/plugin-installations.service';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -741,6 +743,36 @@ describe.skipIf(!ds)('夜间排期：写入阶段方案检查（Task 6.4）', ()
     expect(row.estimated_duration_min).toBe(30);    // 来自方案 minutes，不是 999
     expect(row.description).toContain('怎么做2');   // 来自方案 howTo
     expect(row.description).toContain('来源：《测试方案》· 第二阶段');
+  });
+
+  it('用户语言是英文、装着中文方案：照方案补出任务，标题和备注是方案原文', async () => {
+    const goalId = await insertGoalForPlan('plan-test', 2, DAY);
+    await ds!.query(`UPDATE users SET language = 'en' WHERE id = $1`, [g4UserId]);
+    const installations = { isInstalled: vi.fn().mockResolvedValue(true) } as unknown as PluginInstallationsService;
+
+    const fakeLlm = {
+      llm: {
+        invoke: vi.fn().mockResolvedValue({
+          content: JSON.stringify([
+            { title: 'Practice speaking', period_start: DAY, start_time: '07:00', end_time: '08:00',
+              estimated_duration_min: 999, parent_id: goalId, practice: 's2-speak', level: 4 },
+          ]),
+        }),
+      },
+    };
+    const svc = new BatchComputeService(
+      ds!.getRepository(User), ds!.getRepository(Task), ds!.getRepository(BatchComputeLog),
+      fakeLlm as never, testAnalytics(), new GoalPlanCatalog([FAKE_PLAN], installations),
+    );
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: g4UserId });
+    await svc.runForUser(user);
+
+    const rows = await writtenRows();
+    expect(rows).toHaveLength(1);
+    const row = rows[0] as { plan_practice: string; title: string; description: string };
+    expect(row.plan_practice).toBe('s2-speak');
+    expect(row.title).toBe('演讲练习');
+    expect(row.description).toBe('怎么做2\n来源：《测试方案》· 第二阶段');
   });
 
   // ── 丢弃日志（两类） ─────────────────────────────────────────────────────────

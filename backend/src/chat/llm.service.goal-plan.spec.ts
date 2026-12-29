@@ -11,6 +11,7 @@ import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
 import { planEndDate } from '../plugins/goal-plans/plan-tasks';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
 import { analyticsOff } from '../analytics/testing/analytics-stub';
+import type { PluginInstallationsService } from '../plugins/plugin-installations.service';
 
 // ── 测试用方案（4 阶段各 3 周 = 12 周，从起步阶段数） ─────────────────────────
 const mockPlan = {
@@ -382,5 +383,80 @@ describe('decompose_task with plan: 练习代号校验与字段覆盖', () => {
     const arg = tasks.createTask.mock.calls[0][0] as Record<string, unknown>;
     expect(arg.title).toBe('普通练习');
     expect(arg.planPractice).toBeUndefined();
+  });
+});
+
+// ── 换语言后：装着的方案照常使用（真的 GoalPlanCatalog，只替换安装服务） ──────
+
+describe('decompose_task with plan: 用户换了界面语言', () => {
+  let service: LlmService;
+  let createTask: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    createTask = vi.fn(async (d: Record<string, unknown>) => ({ id: 'sub-1', ...d }));
+    const tasks = {
+      createTask,
+      getMonthTasks: vi.fn(async () => []),
+      getTaskById: vi.fn(async () => ({
+        id: 'goal-1',
+        userId: 'u1',
+        level: 1,
+        title: '练表达',
+        planId: 'plan-expression-12w',
+        planStartStage: 1,
+        planStartedOn: '2026-12-23',
+        status: 1,
+      })),
+    };
+    const installations = { isInstalled: vi.fn(async () => true) } as unknown as PluginInstallationsService;
+    const module = await Test.createTestingModule({
+      providers: [
+        LlmService,
+        analyticsOff(),
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (k: string, d?: unknown) =>
+              ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d,
+          },
+        },
+        { provide: TasksService, useValue: tasks },
+        { provide: UsersService, useValue: {} },
+        { provide: SearchService, useValue: fakeSearch() },
+        { provide: CreditService, useValue: fakeCredit() },
+        { provide: GoalPlanCatalog, useValue: new GoalPlanCatalog([mockPlan], installations) },
+      ],
+    }).compile();
+    service = module.get(LlmService);
+  });
+
+  async function callDecompose(subTask: Record<string, unknown>): Promise<{ error?: string; done?: boolean }> {
+    const enUser = Object.assign({}, baseUser, { language: 'en' });
+    const tool = service.buildTools(enUser, undefined, 'en').find((t) => t.name === 'decompose_task')!;
+    return JSON.parse(await (tool as any).invoke({ parent_task_id: 'goal-1', sub_tasks: [subTask] }));
+  }
+
+  it('英文用户、装着中文方案：子任务没指明练习时返回 error，不建任务', async () => {
+    const result = await callDecompose({ title: 'Read aloud', date: '2026-12-23' });
+
+    expect(result.error).toBeDefined();
+    expect(createTask).not.toHaveBeenCalled();
+  });
+
+  it('英文用户、装着中文方案：指明练习时任务标题、时长、备注是方案的中文原文', async () => {
+    const result = await callDecompose({
+      title: 'Read aloud',
+      date: '2026-12-23',
+      estimated_duration_min: 999,
+      plan_practice: 's1-read',
+    });
+
+    expect(result.done).toBe(true);
+    const arg = createTask.mock.calls[0][0] as Record<string, unknown>;
+    expect(arg.title).toBe('朗读3分钟并录音');
+    expect(arg.estimatedDurationMin).toBe(20);
+    expect(arg.description).toBe(
+      '找段文章大声朗读并录音回听。\n参考 https://example.com\n来源：《表达力 12 周》· 开口与声音',
+    );
   });
 });

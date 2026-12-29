@@ -285,8 +285,13 @@ describe('GoalPlanCatalog', () => {
     expect(await c.usableFor('no-such', { userId: 'u1', language: 'zh' })).toBeNull();
   });
 
-  it('usableFor: 语言不符 → null', async () => {
+  it('usableFor: 语言不同但装着 → 返回方案', async () => {
     const c = new GoalPlanCatalog([plan], makeInstallations(true));
+    expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'en' })).toBe(plan);
+  });
+
+  it('usableFor: 语言不同且没装 → null', async () => {
+    const c = new GoalPlanCatalog([plan], makeInstallations(false));
     expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'en' })).toBeNull();
   });
 

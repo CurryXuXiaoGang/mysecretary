@@ -20,8 +20,9 @@ export class GoalPlanCatalog {
   all(): GoalPlan[] { return [...this.planMap.values()]; }
 
   async usableFor(planId: string, audience: PluginAudience): Promise<GoalPlan | null> {
+    // 装着就能用，不比较语言：用户换界面语言后，原方案照常按原语言内容走
     const plan = this.get(planId);
-    if (!plan || plan.language !== audience.language) return null;
+    if (!plan) return null;
     const installed = await this.installations.isInstalled(audience.userId, planId);
     return installed ? plan : null;
   }
