@@ -257,6 +257,7 @@ describe('刚在网页上改了插件：新的时刻已经过了的不问，和�
     await vi.advanceTimersByTimeAsync(200);
     if (!here) window.dispatchEvent(new StorageEvent('storage', { key: 'remindNews' }));
     await until('15:03:00');
+    expect(localStorage.getItem('remindEdited')).toBeNull(); // 记号用完就收掉
     other.stop();
     stop();
     await start('15:03:00');
@@ -282,8 +283,8 @@ describe('刚在网页上改了插件：新的时刻已经过了的不问，和�
     await start();
     await until('15:01:59');
     slow(1050);
-    reload(); // 15:02:00.100 去取，15:02:01.150 才回来
-    await until('15:02:01.120');
+    reload(); // 15:01:59.100 去取，15:02:00.150 才回来
+    await until('15:02:00.120');
     fetchMock.mockImplementation(async (url: string) => reply(url));
     plugins = [asks('u-1', '15:00')];
     reload(true);
