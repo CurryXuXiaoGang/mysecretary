@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { setLang } from './i18n';
 import { browserBack, button, click, flush, goTo, json, open, path, plugin, sent, server, setUp, tearDown, title } from './builder/testPage';
+import { testMode } from './api';
 import { cookie, gone, inTest, signIn, switchTabs } from './testSession';
 import { Message } from './types';
 import { fakeVoice, io, noVoice, settle, socket } from './voice/testVoice';
@@ -14,6 +15,15 @@ const MESSAGES = '/api/chat/messages';
 let history: Message[], replies: (() => Response)[], plugins: () => Promise<Response> | Response;
 const sse = (...events: object[]) => () => new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
 const offline = () => Promise.reject(new TypeError('offline'));
+// 秘书一直在回，等 finish 说完
+const slowly = () => {
+  let push!: ReadableStreamDefaultController<Uint8Array>;
+  replies = [() => new Response(new ReadableStream({ start(c) { push = c; } }))];
+  return async (...events: object[]) => {
+    await act(async () => { events.forEach((e) => push.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`))); push.close(); });
+    await flush();
+  };
+};
 
 beforeEach(() => {
   setUp();
@@ -33,6 +43,8 @@ const lines = () => [...document.querySelectorAll('.msgs .bubble')].map((x) => (
 const say = async (text: string) => { fireEvent.change(input(), { target: { value: text } }); await click(button('发送')); };
 const text = () => document.body.textContent!;
 const back = async () => { await act(async () => { switchTabs(); }); await flush(); };
+const asking = () => [lines().at(-1) === Q, input().placeholder === '回一句就行'];
+const YES = [true, true], NO = [false, false];
 
 it('Scenario 没回就走：顶上是插件名，上面是原来的对话，最下面是在问的那句；返回回到原来那一页，什么都没留下', async () => {
   await open('/settings', '/ask/u-1');
@@ -73,6 +85,149 @@ it('Scenario 没得到回复：问的那句再出现，再回还算回答', asyn
   expect([lines().at(-1), input().placeholder]).toEqual([Q, '回一句就行']);
   await say('62.5');
   expect(sent('POST', MESSAGES)[1]).toMatchObject({ content: '62.5', context: { type: 'plugin', pluginId: 'u-1' } });
+});
+
+describe('回过就是回过了：离开这一页再回来，不再问，再说的也不算回答', () => {
+  const answer = async () => { replies = [sse({ type: 'text', content: '记好了' }, { type: 'done' })]; await say('62.4'); };
+  const plain = async () => {
+    replies = [sse({ type: 'done' })];
+    await say('明天三点开会');
+    expect(sent('POST', MESSAGES).at(-1)).toEqual({ content: '明天三点开会', inputType: 1, entry: 'plugin_ask' });
+  };
+  it('Scenario 答完去插件里看一眼，再返回', async () => {
+    await open('/', '/ask/u-1');
+    await answer();
+    await goTo('/plugins/u-1');
+    await browserBack();
+    expect(asking()).toEqual(NO);
+    await plain();
+  });
+  it('网页停在提问页，第二次提醒又点开、又答了：返回到第一次那页，也不再问', async () => {
+    await open('/', '/ask/u-1');
+    await answer();
+    await goTo('/ask/u-1');
+    expect(asking()).toEqual(YES);
+    await answer();
+    await browserBack();
+    expect(asking()).toEqual(NO);
+    await plain();
+  });
+  const entry = { pathname: '/ask/u-1', key: 'k1' } as never; // 刷新以后，浏览器还记得是哪一次点开的
+  it('刷新了网页，后来又答过别的也一样', async () => {
+    await open('/', entry);
+    await answer();
+    await goTo('/ask/u-2');
+    await answer();
+    cleanup();
+    await open('/', entry);
+    expect(asking()).toEqual(NO);
+    await plain();
+  });
+  it('秘书还在回的时候刷新了网页：不再问', async () => {
+    await open('/', entry);
+    slowly();
+    await say('62.4');
+    cleanup();
+    await open('/', entry);
+    expect(asking()).toEqual(NO);
+  });
+  it('秘书还在回的时候，在别的标签页切去了测试账户；切回来，不再问', async () => {
+    await open('/', entry);
+    const finish = slowly();
+    await say('62.4');
+    const other = async (change: () => void) => { change(); await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'testMode' })); }); await flush(); };
+    await other(testMode.enter);
+    await finish({ type: 'text', content: '记好了' }, { type: 'done' });
+    await other(testMode.leave);
+    cleanup();
+    await open('/', entry);
+    expect(asking()).toEqual(NO);
+  });
+  it('直接打开这个地址的：当天刷新不再问，第二天再打开又问', async () => {
+    await open('/ask/u-1');
+    await answer();
+    cleanup();
+    await open('/ask/u-1');
+    expect(asking()).toEqual(NO);
+    cleanup();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 });
+    await open('/ask/u-1');
+    expect(asking()).toEqual(YES);
+    vi.useRealTimers();
+  });
+  it('秘书还在回的时候离开、又返回：不再问；后来没回成，马上再问一遍', async () => {
+    await open('/', '/ask/u-1');
+    const finish = slowly();
+    await say('62.4');
+    await goTo('/settings');
+    await browserBack();
+    expect(asking()).toEqual(NO);
+    await finish({ type: 'error', message: '出错了' });
+    expect(asking()).toEqual(YES);
+  });
+  it('离开以后才没回成：返回时再问，再回还算回答', async () => {
+    await open('/', '/ask/u-1');
+    const finish = slowly();
+    await say('62.4');
+    await goTo('/settings');
+    await finish({ type: 'error', message: '出错了' });
+    await browserBack();
+    expect(asking()).toEqual(YES);
+    replies = [sse({ type: 'done' })];
+    await say('62.5');
+    expect(sent('POST', MESSAGES)[1]).toMatchObject({ content: '62.5', context: { type: 'plugin', pluginId: 'u-1' } });
+  });
+});
+
+describe('没收到回复，人回来再看', () => {
+  const lost = async () => {
+    await open('/', '/ask/u-1');
+    replies = [offline as never];
+    await say('62.4');
+    expect(asking()).toEqual(YES);
+  };
+  it('发完就合上了盖子，其实已经回好了：看得到回复，不再问', async () => {
+    await lost();
+    history = [...history, saved('2', 2, Q), saved('3', 1, '62.4')];
+    await back();
+    expect(asking()).toEqual(YES); // 存下来了，还没回
+    history = [...history, saved('4', 2, '记好了')];
+    await back();
+    expect([lines(), input().placeholder]).toEqual([['改好了', Q, '62.4', '记好了'], '有什么想安排的…']);
+  });
+  it('接着又答了另一个插件，这时才看到前一个其实回好了：返回去也不再问', async () => {
+    await lost();
+    await goTo('/ask/u-2');
+    replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4'), saved('4', 2, '记好了'), saved('5', 2, '喝水了吗？'), saved('6', 1, '喝了'), saved('7', 2, '好的')]; return sse({ type: 'done' })(); }];
+    await say('喝了');
+    await browserBack();
+    expect(asking()).toEqual(NO);
+  });
+  it('秘书说了出错（回答存下来了，不会再有回复），接着又答了另一个插件：返回去照样再问', async () => {
+    await open('/', '/ask/u-1');
+    replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4')]; return sse({ type: 'error', message: '出错了' })(); }];
+    await say('62.4');
+    await goTo('/ask/u-2');
+    replies = [() => { history = [...history, saved('5', 2, '喝水了吗？'), saved('6', 1, '喝了'), saved('7', 2, '好的')]; return sse({ type: 'done' })(); }];
+    await say('喝了');
+    await browserBack();
+    expect(asking()).toEqual(YES);
+  });
+  it('刚回过一样的数，这次真的没发出去：照样再问', async () => {
+    await open('/', '/ask/u-1');
+    replies = [() => { history = [...history, saved('2', 2, Q), saved('3', 1, '62.4'), saved('4', 2, '记好了')]; return sse({ type: 'done' })(); }, offline as never];
+    await say('62.4');
+    await goTo('/ask/u-1');
+    await say('62.4');
+    await back();
+    expect(asking()).toEqual(YES);
+  });
+  it('真的没发出去，这期间在手机上回了别的插件：照样再问', async () => {
+    await lost();
+    history = [...history, saved('2', 2, '喝水了吗？'), saved('3', 1, '喝了'), saved('4', 2, '好的')];
+    await back();
+    expect(asking()).toEqual(YES);
+  });
 });
 
 describe('Scenario 插件已经删了、不再提醒了：说一声，照样能聊', () => {
@@ -151,6 +306,13 @@ it('在测试账户里点开自己的提醒：说没找到，不切回自己的�
   plugins = () => json([]);
   await open('/', '/ask/u-1');
   expect([text().includes(GONE), text().includes('测试账户 · 每天 04:00 自动清空')]).toEqual([true, true]);
+});
+it('在测试账户里说了「清理数据」，插件跟着没了：马上说没找到', async () => {
+  inTest();
+  await open('/', '/ask/u-1');
+  replies = [() => { [server.shelf, history] = [[], []]; return sse({ type: 'tool_result', tool: 'reset_test_account' }, { type: 'done' })(); }];
+  await say('清理数据');
+  expect([title(), text().includes(GONE)]).toEqual(['提醒', true]);
 });
 it('英文界面', async () => {
   setLang('en', true);

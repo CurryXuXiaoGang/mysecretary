@@ -19,7 +19,8 @@ export type Task = {
 export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean; pluginCards?: PluginCardRecord[] | null;
   isDailyCard?: boolean; // 每日卡片：只在本页的列表里，不进聊天记录
+  isAsked?: boolean; // 插件问的那句，下面一句是回答；还没换成服务端存的
 };
 export type Context = { type: 'calendar'; date: string } | { type: 'task'; taskId: string } | { type: 'plugin'; pluginId: string };
-// 插件到点在问的那句，at 是什么时候问的（ISO 时间）。回了就 onAnswered(true)；没得到回复再 onAnswered(false)，要再问一遍
-export type Question = { pluginId: string; text: string; at: string; onAnswered: (yes: boolean) => void };
+// 插件到点在问的那句。visit 是哪一次点开的，回过没有按它记；at 是什么时候问的（ISO 时间）
+export type Question = { visit: string; pluginId: string; text: string; at: string };

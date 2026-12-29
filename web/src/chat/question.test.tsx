@@ -12,13 +12,14 @@ const json = (body: unknown) => new Response(JSON.stringify(body));
 const saved = (id: string, role: 1 | 2, content: string): Message => ({ id, role, content, createdAt: new Date(Date.now() - 10_000 + Number(id)).toISOString() });
 const Q = '今天体重多少？';
 const fetchMock = vi.fn();
-let history: Message[], balance: number, push: (e: object) => void, end: () => void, refuse: boolean, answered: boolean[], store: ReturnType<typeof useChat>;
+let history: Message[], balance: number, push: (e: object) => void, end: () => void, refuse: boolean, store: ReturnType<typeof useChat>;
 const posts = () => fetchMock.mock.calls.filter((c) => c[1]?.method === 'POST').map((c) => JSON.parse(c[1].body));
 
 beforeEach(() => {
   localStorage.clear();
   setLang('zh', false);
-  [history, balance, refuse, answered] = [[saved('1', 2, '改好了')], 10, false, []];
+  sessionStorage.clear();
+  [history, balance, refuse] = [[saved('1', 2, '改好了')], 10, false];
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   fetchMock.mockReset().mockImplementation(async (url: string, init: RequestInit = {}) => {
     if (init.method === 'POST') {
@@ -31,16 +32,17 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-const question = { pluginId: 'u-1', text: Q, at: new Date().toISOString(), onAnswered: (yes: boolean) => answered.push(yes) };
-function Page({ asking }: { asking: boolean }) {
+const question = { visit: 'v-1', pluginId: 'u-1', text: Q, at: new Date().toISOString() };
+function Page({ on }: { on: boolean }) {
   const chat = useChat();
+  const asking = on && !chat.answered.includes('v-1');
   useEffect(() => { store = chat; });
   useEffect(() => { void chat.loadHistory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return <Chat user={{ id: 'u' } as User} hint={asking ? '回一句就行' : '有什么想安排的…'} question={asking ? question : undefined} />;
 }
-const view = (asking: boolean) => <MemoryRouter><ChatProvider><Page asking={asking} /></ChatProvider></MemoryRouter>;
+const view = (on: boolean) => <MemoryRouter><ChatProvider><Page on={on} /></ChatProvider></MemoryRouter>;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r)); });
-const show = async (asking = true) => { const v = render(view(asking)); await flush(); return v; };
+const show = async () => { const v = render(view(true)); await flush(); return v; };
 const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
 const say = async (text: string) => { fireEvent.change(box(), { target: { value: text } }); await act(async () => { fireEvent.click(screen.getByRole('button', { name: '发送' })); }); };
 // 消息区从上到下的字
@@ -57,11 +59,9 @@ describe('插件在问的那句', () => {
     expect(posts()).toEqual([]);
   });
   it('回一个数：问的那句留在上面，带上插件；存好以后只有一份，先后不变', async () => {
-    const { rerender } = await show();
+    await show();
     await say('62.4');
     expect(posts()).toEqual([{ content: '62.4', inputType: 1, context: { type: 'plugin', pluginId: 'u-1' }, entry: 'chat' }]);
-    expect(answered).toEqual([true]);
-    rerender(view(false));
     expect(lines()).toEqual(['改好了', Q, '62.4', '▌']);
     history = [...history, saved('2', 2, Q), saved('3', 1, '62.4'), saved('4', 2, '记好了')];
     await reply({ type: 'text', content: '记好了' }, { type: 'done' });
@@ -69,17 +69,15 @@ describe('插件在问的那句', () => {
     await say('明天三点开会');
     expect(posts()[1]).toEqual({ content: '明天三点开会', inputType: 1, entry: 'chat' });
     await reply({ type: 'error', message: '出错了' });
-    expect(answered).toEqual([true]); // 后来说的话出错，不再问一遍
+    expect(lines().filter((x) => x === Q)).toHaveLength(1); // 后来说的话出错，不再问一遍
   });
   it.each<[string, () => Promise<void>]>([
     ['没发出去', async () => { refuse = true; await say('62.4'); await flush(); }],
     ['秘书的回复出错了', async () => { await say('62.4'); await reply({ type: 'error', message: '出错了' }); }],
     ['回到一半断了', async () => { await say('62.4'); await reply({ type: 'text', content: '记' }); }],
   ])('%s：再问一次，再回还带着插件', async (_, fail) => {
-    const { rerender } = await show();
+    await show();
     await fail();
-    expect(answered).toEqual([true, false]);
-    rerender(view(true));
     expect(lines().filter((x) => x === Q)).toHaveLength(2); // 回过的那次留在上面，下面再问一次
     expect(lines().at(-1)).toBe(Q);
     refuse = false;
@@ -91,7 +89,7 @@ describe('插件在问的那句', () => {
     await act(async () => { void store.send('先说一句'); });
     fireEvent.change(box(), { target: { value: '62.4' } });
     fireEvent.keyDown(box(), { key: 'Enter' });
-    expect([posts().length, lines().at(-1), answered]).toEqual([1, Q, []]);
+    expect([posts().length, lines().at(-1), store.answered]).toEqual([1, Q, []]);
     history = [...history, saved('2', 1, '先说一句'), saved('3', 2, '好')];
     await reply({ type: 'text', content: '好' }, { type: 'done' });
     await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
@@ -105,7 +103,7 @@ describe('插件在问的那句', () => {
     const card = { pluginId: 'ai-news', pluginName: '每日AI新闻', card: { blocks: [] } };
     const normal = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation((url: string, init: RequestInit) => (url === '/api/plugins/daily-cards' ? Promise.resolve(json([card])) : normal(url, init)));
-    const { rerender } = await show();
+    await show();
     await act(async () => { await store.open({ id: 'u', morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User); });
     await flush();
     const order = () => [...document.querySelectorAll('.msgs .msg')].map((x) => (x.querySelector('.plugincard') ? '卡片' : (x.querySelector('.bubble')!.firstChild as HTMLElement).textContent));
@@ -114,17 +112,19 @@ describe('插件在问的那句', () => {
     refuse = true;
     await say('62.4');
     await flush();
-    rerender(view(true));
     const rows = [...document.querySelectorAll('.msgs > *')], error = document.querySelector('.msgs > .error')!;
     expect(rows.indexOf(error)).toBe(rows.length - 2); // 为什么没发出去，紧挨着再问的那句
   });
   it('点数不够：说清楚，问的那句再出现', async () => {
-    const { rerender } = await show();
+    // 消息区跟着变高：再问的那句也要滚到看得见的地方
+    let tall = 900;
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(() => tall);
+    await show();
     await say('62.4');
     balance = 0;
+    tall = 1000;
     await reply({ type: 'error', code: 'insufficient_credits', message: '点数不足' });
-    rerender(view(true));
-    expect([answered, lines().at(-1)]).toEqual([[true, false], Q]);
+    expect([lines().at(-1), document.querySelector('.msgs')!.scrollTop]).toEqual([Q, 1000]);
     expect(document.body.textContent).toContain('点数不足，请在手机 App 里充值');
   });
 });
