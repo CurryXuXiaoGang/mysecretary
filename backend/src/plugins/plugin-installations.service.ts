@@ -18,6 +18,16 @@ export class PluginInstallationsService {
     return new Set(rows.map(r => r.plugin_id));
   }
 
+  /** 用过的插件编号：现在装着的，加上任何一个任务记着的方案 */
+  async usedIds(userId: string): Promise<Set<string>> {
+    const rows: { id: string }[] = await this.dataSource.query(
+      `SELECT plugin_id AS id FROM plugin_installations WHERE user_id = $1
+       UNION SELECT plan_id FROM tasks WHERE user_id = $1 AND plan_id IS NOT NULL`,
+      [userId],
+    );
+    return new Set(rows.map(r => r.id));
+  }
+
   async isInstalled(userId: string, pluginId: string): Promise<boolean> {
     const rows: unknown[] = await this.dataSource.query(
       'SELECT 1 FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2 LIMIT 1',

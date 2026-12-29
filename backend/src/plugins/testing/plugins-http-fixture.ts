@@ -8,6 +8,7 @@ import { AnalyticsService } from '../../analytics/analytics.service';
 import { testAnalytics } from '../../analytics/testing/analytics-stub';
 import { setupApp } from '../../app.setup';
 import { User } from '../../users/entities/user.entity';
+import { Task } from '../../tasks/entities/task.entity';
 import { CreditService } from '../../billing/credit.service';
 import { AiNewsDigest } from '../ai-news/entities/ai-news-digest.entity';
 import { PluginInstallation } from '../entities/plugin-installation.entity';
@@ -34,7 +35,7 @@ import { PLUGIN_TOKEN_CRYPTO } from '../token-crypto';
 import { testGuardProvider, tokenFor } from '../../testing/session';
 
 export const PLUGINS_ENTITIES = [
-  User, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
+  User, Task, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
   UserPlugin, PluginRecord, PluginDailyContent,
 ];
 
