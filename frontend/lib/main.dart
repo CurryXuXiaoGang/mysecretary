@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'services/api_service.dart';
 import 'services/crash/crash_reporter.dart';
+import 'services/crash/native_crash.dart';
 import 'services/page_tracker.dart';
 import 'services/legal_service.dart';
 import 'providers/auth_provider.dart';
@@ -46,7 +47,10 @@ Future<void> main() async {
 
   // 放在别的初始化之前，启动阶段的错误也能报
   final crashPlatform = crashPlatformName(release: kReleaseMode, web: kIsWeb, target: defaultTargetPlatform);
-  if (crashPlatform != null) installCrashReporting(CrashReporter(platform: crashPlatform));
+  if (crashPlatform != null) {
+    final reporter = CrashReporter(platform: crashPlatform);
+    installCrashReporting(reporter, collectPrevious: () => collectNativeCrashes(reporter));
+  }
 
   final container = ProviderContainer();
   ApiService().init(

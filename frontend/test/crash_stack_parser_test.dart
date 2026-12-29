@@ -59,4 +59,10 @@ Bad state: 我的秘密 secret
       {'fn': 'real', 'file': 'package:mysecretary/a.dart', 'line': 3, 'col': 4},
     ]);
   });
+
+  test('构建编号里十六进制字符不足 8 个时不带 id', () {
+    expect(binaryFrame('so', 'libapp.so', 1, id: '--------').containsKey('id'), isFalse);
+    expect(binaryFrame('so', 'libapp.so', 1, id: 'abcd-ef0').containsKey('id'), isFalse);
+    expect(binaryFrame('so', 'libapp.so', 1, id: 'abcd-ef01')['id'], 'abcd-ef01');
+  });
 }

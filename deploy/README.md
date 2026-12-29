@@ -212,6 +212,34 @@ aws logs put-log-events --log-group-name /ecs/mysecretary --log-stream-name tria
 - 只有经过 Nest 日志器、级别是 error 的记录会进分诊；进程崩溃直接写标准错误的内容不是 JSON，不会进来。
 - 费用：DynamoDB 按需、Lambda 调用很少，每月不到 1 美元。
 
+### 客户端原生崩溃的地址换算
+
+客户端崩溃的 Issue 里，Android 原生帧和 iOS 帧只有偏移和「二进制 名 编号」行。符号有两个来源：CI 发版时存下的构建产物（见下），和本机构建后用 `save-symbols.sh` 存的。两者都放在 `~/.mysecretary-symbols/`（可用环境变量 `MYSECRETARY_SYMBOLS_DIR` 改），不进仓库，也不附到 release。
+
+```bash
+deploy/save-symbols.sh                 # 每次本机构建装机之后立刻运行，下一次构建会覆盖产物
+deploy/symbolicate.sh 正文.md          # 正文：gh issue view 编号 --json body -q .body > 正文.md
+```
+
+**换算 CI 发布的 APK（Android）**
+
+发版流水线（`release-android.yml`）把没剥离的库存成构建产物 `android-symbols-<版本>+<构建编号>`，保留 90 天。名字和崩溃 Issue 里「版本」那一项一致。仓库是公开的，登录 GitHub 的人都能下载构建产物。
+
+```bash
+V='1.0.0+481234'   # 抄 Issue 里的版本
+RUN=$(gh api "repos/{owner}/{repo}/actions/artifacts?name=android-symbols-${V/+/%2B}" -q '.artifacts[0].workflow_run.id')
+gh run download "$RUN" -n "android-symbols-$V" -D ~/.mysecretary-symbols
+gh issue view 编号 --json body -q .body > 正文.md
+deploy/symbolicate.sh 正文.md
+```
+
+也可以在网页上下载：Actions → Release Android → 对应那次运行 → Artifacts，解压到 `~/.mysecretary-symbols/`（解压后应当是 `android/<编号>/<库名>`）。换算要本机装 Android NDK（`llvm-symbolizer`）。
+
+- `save-symbols.sh` 默认扫 `frontend/build` 下的 Android 中间产物和 iOS 产物，以及 Xcode 直装的 `DerivedData/Runner-*`；也可以直接给目录（例如归档里的 `dSYMs`）。Android 存未剥离的库（按 build id），iOS 存 dSYM（按 UUID）。一次 Android 构建第一次存约几百 MB，大头是各架构的 Flutter 引擎库。
+- `symbolicate.sh` 原样打印正文，换算出来的帧在行尾加 `=> 函数 (文件:行)`；没有符号或查不到的帧不动。iOS 用 `atos`（要装 Xcode），Android 用 NDK 的 `llvm-symbolizer`。
+- 换算不了的：2026-12 加上这一步之前发布的 APK、以及超过 90 天的构建没有 CI 符号；`libdatastore_shared_counter.so` 没有 build id。Java 帧和 Dart 错误的帧不需要符号；系统库帧本来就带函数名。
+- iOS 的 dSYM 只在本机（用 Xcode 直装，见 `frontend/SETUP.md`）。
+
 ## 用户反馈（随错误分诊部署）
 
 用户在「我的」页提交的意见反馈先存进数据库（表 `user_feedback`），再由后端每分钟的定时任务同步调用错误分诊的 Lambda，开成脱敏后的 GitHub Issue（和错误 Issue 在同一个仓库）。后端不持有 GitHub 令牌，用的是分诊那一个令牌。需求以 `openspec/specs/feedback/` 为准。
