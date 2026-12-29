@@ -57,11 +57,11 @@ describe('取值和现有代码一致', () => {
     expect([...values('tool_used', 'tool')].sort()).toEqual([...own, ...plugins, ...custom].sort());
   });
 
-  it('设置字段名：和设置接口收的字段一样，只少引导完成标记', () => {
+  it('设置字段名：和设置接口收的字段一样，只少引导完成标记和账号语言（它记成 language）', () => {
     const dto = getMetadataStorage()
       .getTargetValidationMetadatas(UpdateSettingsDto, '', false, false)
       .map((m) => m.propertyName);
-    expect([...values('setting_changed', 'key')].sort()).toEqual([...new Set(dto)].filter((k) => k !== 'onboardingCompleted').sort());
+    expect([...values('setting_changed', 'key')].sort()).toEqual([...new Set(dto)].filter((k) => k !== 'onboardingCompleted' && k !== 'accountLanguage').sort());
   });
 
   it('页面模板：正好是 App 和网页声明的全部路由', () => {

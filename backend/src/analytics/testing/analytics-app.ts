@@ -5,7 +5,8 @@ import { DataSource } from 'typeorm';
 import { createAppLogger } from '../../app.logger';
 import { setupApp } from '../../app.setup';
 import { NicknameSync } from '../../session/nickname-sync';
-import { testGuardProvider, testNicknameSync } from '../../testing/session';
+import { LanguageSync } from '../../session/language-sync';
+import { testGuardProvider, testLanguageSync, testNicknameSync } from '../../testing/session';
 import { User } from '../../users/entities/user.entity';
 import { UsersController } from '../../users/users.controller';
 import { UsersService } from '../../users/users.service';
@@ -26,6 +27,7 @@ export async function startAnalyticsApp(ds: DataSource, clock: { now: number }, 
       { provide: EventBatchLimiter, useValue: new EventBatchLimiter(() => clock.now) },
       UsersService,
       { provide: NicknameSync, useValue: testNicknameSync(ds) },
+      { provide: LanguageSync, useValue: testLanguageSync(ds) },
       { provide: getRepositoryToken(User), useValue: ds.getRepository(User) },
       testGuardProvider(ds, { owners: opts.owners }),
     ],
