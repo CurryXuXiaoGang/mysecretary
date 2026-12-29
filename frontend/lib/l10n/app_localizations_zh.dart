@@ -547,6 +547,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGoToSettings => '去设置';
 
   @override
+  String get settingsUsageStats => '使用数据统计';
+
+  @override
+  String get settingsUsageStatsHint => '记录用了哪些功能，不记内容';
+
+  @override
   String get settingsSectionAbout => '关于';
 
   @override

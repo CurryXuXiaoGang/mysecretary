@@ -6,6 +6,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { analyticsOff } from '../analytics/testing/analytics-app';
 import { setupApp } from '../app.setup';
 import { User } from './entities/user.entity';
 import { UsersController } from './users.controller';
@@ -29,6 +30,7 @@ describe.skipIf(!ds)('GET/DELETE /users/me/habit（真实登录守卫，线上�
       controllers: [UsersController],
       providers: [
         UsersService,
+        analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
         AccountPurgeService,
         { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },

@@ -1100,6 +1100,18 @@ abstract class AppLocalizations {
   /// **'去设置'**
   String get settingsGoToSettings;
 
+  /// No description provided for @settingsUsageStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用数据统计'**
+  String get settingsUsageStats;
+
+  /// No description provided for @settingsUsageStatsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'记录用了哪些功能，不记内容'**
+  String get settingsUsageStatsHint;
+
   /// No description provided for @settingsSectionAbout.
   ///
   /// In zh, this message translates to:

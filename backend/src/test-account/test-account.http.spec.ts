@@ -7,6 +7,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { analyticsOff } from '../analytics/testing/analytics-app';
 import { setupApp } from '../app.setup';
 import { CreditService } from '../billing/credit.service';
 import { CreditTransaction } from '../billing/entities/credit-transaction.entity';
@@ -40,6 +41,7 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
       providers: [
         TestAccountService,
         UsersService,
+        analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
         AccountPurgeService,
         CreditService,

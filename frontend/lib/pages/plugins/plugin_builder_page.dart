@@ -82,8 +82,16 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
   String get _uiLanguage => ref.read(languageProvider).code;
 
   /// 新建马上能开始；编辑要先取回这个插件现在的内容
-  BuilderController? _new(BuilderInfo info) =>
-      widget.pluginId == null ? BuilderController(info, _uiLanguage) : null;
+  BuilderController? _new(BuilderInfo info) {
+    if (widget.pluginId != null) return null;
+    final controller = BuilderController(info, _uiLanguage);
+    // 换了界面语言会换一个，不算又打开一次
+    if (!_opened) controller.recordStep();
+    _opened = true;
+    return controller;
+  }
+
+  bool _opened = false;
 
   bool _loading = false;
 

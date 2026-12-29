@@ -22,7 +22,7 @@ export function About({ user }: { user: User }) {
         <div className="kv"><span>{t('featureBreakdown')}</span><span className="weak">{t('featureBreakdownHint')}</span></div>
       </div>
       <div className="card group">
-        <div className="kv contact"><span>{t('contactEmail')}</span><span className="row"><a href={`mailto:${EMAIL}`}>{EMAIL}</a><CopyButton text={EMAIL} always /></span></div>
+        <div className="kv contact"><span>{t('contactEmail')}</span><span className="row"><a href={`mailto:${EMAIL}`}>{EMAIL}</a><CopyButton what="email" text={EMAIL} always /></span></div>
       </div>
       <p className="weak copyright">{t('copyright')}</p>
     </div>

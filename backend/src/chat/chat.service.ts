@@ -1,10 +1,11 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { ChatMessage } from './entities/chat-message.entity';
-import { LlmService } from './llm.service';
+import { LlmService, TurnStats } from './llm.service';
 import { QuotaService } from './quota.service';
 import { errorParts } from '../common/error.util';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { User } from '../users/entities/user.entity';
 import { MAX_PLUGIN_CARDS_PER_MESSAGE, PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import type { PluginCardRecord } from '../plugins/plugin-output';
@@ -15,6 +16,12 @@ import type { ChatContextRequest, ChatPageContext } from './chat-context';
 
 // 结果里带任务编号、要记进 relatedTaskIds 的工具
 const TASK_ID_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
+
+// 使用统计只记长度的档次。上限 500 字由请求校验管
+function lengthBucket(content: string): string {
+  const n = Array.from(content).length;
+  return n <= 20 ? '1_20' : n <= 100 ? '21_100' : '101_500';
+}
 
 // 写法和 task-cards.ts 删掉的「系统记录」一致，模型照抄也到不了用户那里
 function turnRecord(changes: TurnChanges | undefined, language: Language): string {
@@ -39,6 +46,7 @@ export class ChatService {
     private readonly llmService: LlmService,
     private readonly quotaService: QuotaService,
     private readonly tasksService: TasksService,
+    private readonly analytics: AnalyticsService,
     @Optional() private readonly pluginBridge?: PluginChatBridge,
   ) {}
 
@@ -47,9 +55,16 @@ export class ChatService {
     content: string,
     inputType: number,
     context?: ChatContextRequest,
+    entry = 'chat',
   ): AsyncGenerator<string> {
+    const startedAt = Date.now();
     // 发送前检查余额（余额不足抛 402）
-    await this.quotaService.preCheck(user.id, user.timezone);
+    try {
+      await this.quotaService.preCheck(user.id, user.timezone);
+    } catch (e) {
+      if (e instanceof HttpException && e.getStatus() === 402) void this.analytics.record(user.id, 'reply_blocked', { reason: 'insufficient_credits' });
+      throw e;
+    }
 
     // 页面上下文只用于这一轮的提示词，不进聊天记录；放在保存用户消息之前，解析出错时不会留下没有回复的用户消息
     const pageContext = await this.resolveContext(user, context);
@@ -71,6 +86,28 @@ export class ChatService {
         countedInQuota: true,
       }),
     );
+    void this.analytics.record(user.id, 'message_sent', { entry, input: inputType === 2 ? 'voice' : 'text', length_bucket: lengthBucket(content) });
+
+    const stats: TurnStats = { toolCalls: 0 };
+    const finished = (ok: boolean, outputTokens: number) =>
+      void this.analytics.record(user.id, 'reply_finished', { ok, duration_ms: Date.now() - startedAt, tool_count: stats.toolCalls, output_tokens: outputTokens });
+    try {
+      yield* this.reply(user, content, userMsg, pageContext, stats, (outputTokens) => finished(true, outputTokens));
+    } catch (e) {
+      finished(false, 0);
+      throw e;
+    }
+  }
+
+  /** 回复一条已经存好的用户消息；onDone 在回复存好、扣完点之后、发 done 之前调用 */
+  private async *reply(
+    user: User,
+    content: string,
+    userMsg: ChatMessage,
+    pageContext: ChatPageContext | undefined,
+    stats: TurnStats,
+    onDone: (outputTokens: number) => void,
+  ): AsyncGenerator<string> {
 
     // 取最近一个月的聊天历史作为上下文
     const oneMonthAgo = new Date();
@@ -93,7 +130,7 @@ export class ChatService {
     let outputTokens = 0;
     const pluginCards: PluginCardRecord[] = [];
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext, pluginCards)) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext, pluginCards, stats)) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {
@@ -138,6 +175,7 @@ export class ChatService {
               const { message, stack } = errorParts(e);
               this.logger.error(`保存回复失败 user=${user.id}：${message}`, stack);
             }
+            onDone(outputTokens);
             yield chunk;
             return;
           }

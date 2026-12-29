@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { analyticsOff } from '../../analytics/testing/analytics-stub';
 import { setupApp } from '../../app.setup';
 import { User } from '../../users/entities/user.entity';
 import { UserFeedback } from '../entities/user-feedback.entity';
@@ -22,6 +23,7 @@ export async function createFeedbackApp(ds: DataSource) {
       { provide: ConfigService, useValue: { get: (_key: string, fallback?: unknown) => fallback } },
       { provide: DataSource, useValue: ds },
       { provide: getRepositoryToken(User), useValue: ds.getRepository(User) },
+      analyticsOff(ds),
       testGuardProvider(ds),
     ],
   }).compile();

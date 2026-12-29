@@ -7,6 +7,7 @@ import { UserCredits } from '../billing/entities/user-credits.entity';
 import { User } from '../users/entities/user.entity';
 import { PURGE_ENTITIES } from '../users/testing/purge-entities';
 import { TestAccountService } from './test-account.service';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -25,7 +26,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
     await ds!.query(
       'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, users RESTART IDENTITY CASCADE',
     );
-    credits = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!);
+    credits = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!, testAnalytics());
     service = new TestAccountService(ds!.getRepository(User), ds!, credits);
   });
   afterAll(async () => {
@@ -154,7 +155,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
     const id = await seedAccount({ isTest: true });
     await service.reset(id);
     await ds!.query(`INSERT INTO chat_messages (user_id, role, content) VALUES ($1, 2, '已清空')`, [id]);
-    await credits.consume(id, 4500);
+    await credits.consume(id, 4500, 'chat');
     expect(await count('chat_messages', id)).toBe(1);
     expect(await balanceOf(id)).toBe(INITIAL - 1000);
   });

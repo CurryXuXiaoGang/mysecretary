@@ -7,6 +7,7 @@ import { RECIPE_COLORS, type RecipePackage } from '../plugins/recipes/recipe-pac
 import type { User } from '../users/entities/user.entity';
 import { ChatMessage } from './entities/chat-message.entity';
 import { ChatService } from './chat.service';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -32,7 +33,7 @@ describe.skipIf(!ds)('回答插件的提问', () => {
   const quota = { preCheck: vi.fn(), consumeAfterReply: vi.fn() };
   const streamChat = vi.fn();
   const userOf = (id: string) => ({ id, timezone: 'Asia/Shanghai', language: 'zh', isTest: false }) as unknown as User;
-  const chat = () => new ChatService(ds!.getRepository(ChatMessage), { streamChat } as never, quota as never, { summarizeChanges: async () => new Map() } as never, bridge);
+  const chat = () => new ChatService(ds!.getRepository(ChatMessage), { streamChat } as never, quota as never, { summarizeChanges: async () => new Map() } as never, testAnalytics(), bridge);
 
   beforeAll(async () => {
     ctx = await createPluginsApp(ds!);

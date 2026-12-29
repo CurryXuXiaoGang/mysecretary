@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
 import { StateGraph, Annotation, END } from '@langchain/langgraph';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { User } from '../users/entities/user.entity';
 import { Task } from '../tasks/entities/task.entity';
 import { withOverduePrefix } from '../tasks/overdue-title';
@@ -55,6 +56,7 @@ export class BatchComputeService {
     @InjectRepository(BatchComputeLog)
     private readonly logRepo: Repository<BatchComputeLog>,
     private readonly llmService: LlmService,
+    private readonly analytics: AnalyticsService,
     @Optional() private readonly catalog?: GoalPlanCatalog,
   ) {}
 
@@ -395,6 +397,7 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
 
         await this.taskRepo.save(this.taskRepo.create(taskData));
         created++;
+        void this.analytics.record(state.userId, 'task_created', { level: 4, via: 'nightly' });
       }
 
       if (droppedPlanned > 0)
@@ -458,7 +461,11 @@ ${JSON.stringify(state.existingDayTasks.filter((t) => t.source === 1).map((t) =>
             this.logger.error(`用户 ${state.userId}：挪动逾期任务 ${move.taskId} 失败: ${message}`);
           }
         }
-        if (moved > 0) this.logger.log(`用户 ${state.userId}：挪动了 ${moved} 个逾期未完成的任务`);
+        if (moved > 0) {
+          this.logger.log(`用户 ${state.userId}：挪动了 ${moved} 个逾期未完成的任务`);
+          // 自动挪的只记这一条，不再逐条记 task_changed：那是用户自己改期的信号
+          void this.analytics.record(state.userId, 'overdue_moved', { count: moved });
+        }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         this.logger.error(`用户 ${state.userId}：重排逾期任务失败: ${message}`);

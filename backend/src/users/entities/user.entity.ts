@@ -52,6 +52,10 @@ export class User {
   @Column({ name: 'voice_reply_enabled', type: 'boolean', default: true })
   voiceReplyEnabled: boolean;
 
+  // 「使用数据统计」开关；关掉后不再存这个账号的任何使用记录（见 analytics/analytics.service.ts）
+  @Column({ name: 'usage_stats', type: 'boolean', default: true })
+  usageStats: boolean;
+
   @Column({ name: 'sleep_start_time', type: 'time', default: '23:00' })
   sleepStartTime: string;
 

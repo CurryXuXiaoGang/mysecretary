@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../services/analytics/usage.dart';
+import '../../../services/analytics/usage_events.dart';
 import '../../../services/api_service.dart';
 import '../../../config/app_config.dart';
 import '../../../l10n/l10n_ext.dart';
@@ -32,7 +34,14 @@ bool showsCreditsBannerOf(WidgetRef ref) =>
 // 底部输入条：麦克风键（按住说话）、文字框、发送键。聊天页和日历页、详情页的聊天框共用同一个，
 // 所以语音输入、字数限制、余额不足时的禁用都和聊天页完全一致
 class ChatComposer extends ConsumerStatefulWidget {
-  const ChatComposer({super.key, this.contextBuilder, this.hintText, this.onSend, this.voiceFactory});
+  const ChatComposer({
+    super.key,
+    this.contextBuilder,
+    this.hintText,
+    this.onSend,
+    this.voiceFactory,
+    this.entry = 'chat',
+  });
 
   // 发送那一刻调用，返回用户此刻正在看的日期或任务；聊天页不传
   final ChatContext? Function()? contextBuilder;
@@ -40,6 +49,8 @@ class ChatComposer extends ConsumerStatefulWidget {
   final String? hintText;
   // 点击发送、消息已经交给聊天状态之后调用（聊天页用它滚到底，聊天框用它展开面板）
   final VoidCallback? onSend;
+  // 这个输入条在哪里，见 ApiService.sendMessage
+  final String entry;
   // 测试用：换成用假的录音和连接搭出来的语音控制器
   final VoiceInputController Function()? voiceFactory;
 
@@ -54,6 +65,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
   final _inputAreaKey = GlobalKey();
   late final VoiceInputController _voice;
   StreamSubscription<VoiceOutcome>? _voiceOutcomes;
+  int _voiceSeconds = 0; // 这一次说了几秒；出结果时控制器已经清零，所以自己记着
 
   @override
   void initState() {
@@ -75,6 +87,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     _voice.state.removeListener(_onVoiceState);
     _voiceOutcomes?.cancel();
+    if (_voice.state.value.phase != VoicePhase.idle) _recordVoice('cancelled');
     _voice.dispose();
     unawaited(_voice.capture.dispose());
     _textController.dispose();
@@ -93,7 +106,9 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     }
     final inputType = _draft.takeInputType();
     _textController.clear();
-    final sending = ref.read(chatProvider.notifier).sendMessage(text, inputType: inputType, context: widget.contextBuilder?.call());
+    final sending = ref
+        .read(chatProvider.notifier)
+        .sendMessage(text, inputType: inputType, context: widget.contextBuilder?.call(), entry: widget.entry);
     widget.onSend?.call();
     await sending;
   }
@@ -109,11 +124,22 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
 
   void _onVoiceState() {
     final voice = _voice.state.value;
-    if (voice.phase != VoicePhase.idle) _setInputText(_draft.live(voice.text));
+    if (voice.phase != VoicePhase.idle) {
+      _voiceSeconds = voice.seconds;
+      _setInputText(_draft.live(voice.text));
+    }
     if (mounted) setState(() {});
   }
 
+  void _recordVoice(String result) =>
+      Usage.record(UsageEvent.voiceInput, {'result': result, 'duration_s': _voiceSeconds});
+
   void _onVoiceOutcome(VoiceOutcome outcome) {
+    _recordVoice(switch (outcome) {
+      VoiceCommitted() => 'filled',
+      VoiceCancelled() => 'cancelled',
+      VoiceEmpty() || VoiceFailed() => 'failed',
+    });
     unawaited(ref.read(speechOutputProvider).reconfigureAudioSession());
     if (!mounted) return;
     final l = context.l10n;

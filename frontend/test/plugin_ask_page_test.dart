@@ -87,7 +87,7 @@ void main() {
       authProvider.overrideWith((_) => auth?.call() ?? LoggedInAuth()),
       testLanguageOverride,
       taskReminderSchedulerProvider.overrideWithValue(makeScheduler(FakeReminderPlatform())),
-      chatProvider.overrideWith((_) => ChatNotifier(sendStream: (content, {inputType = 1, context}) {
+      chatProvider.overrideWith((_) => ChatNotifier(sendStream: (content, {inputType = 1, context, entry = 'chat'}) {
             sent.add((content, context));
             return (reply = StreamController()).stream;
           })),

@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { testAnalytics } from '../../../analytics/testing/analytics-stub';
 import { User } from '../../../users/entities/user.entity';
 import { CreditPackage } from '../../entities/credit-package.entity';
 import { PurchaseOrder } from '../../entities/purchase-order.entity';
@@ -33,11 +34,11 @@ export async function resetOrdersDb(ds: DataSource, email = 'a@example.com'): Pr
   return String(rows[0].id);
 }
 
-export function buildServices(ds: DataSource, mode: 'production' | 'dev_test' = 'production', settings: AlipaySettings = validSettings()) {
+export function buildServices(ds: DataSource, mode: 'production' | 'dev_test' = 'production', settings: AlipaySettings = validSettings(), analytics = testAnalytics(ds)) {
   const config = fakeConfig(mode, mode === 'dev_test' ? {} : settings);
   const alipay = new AlipayService(config);
-  const credit = new CreditService(ds.getRepository(UserCredits), ds.getRepository(CreditTransaction), ds);
-  const orders = new AlipayOrdersService(ds.getRepository(PurchaseOrder), ds.getRepository(CreditPackage), ds, credit, alipay, config);
+  const credit = new CreditService(ds.getRepository(UserCredits), ds.getRepository(CreditTransaction), ds, analytics);
+  const orders = new AlipayOrdersService(ds.getRepository(PurchaseOrder), ds.getRepository(CreditPackage), ds, credit, alipay, config, analytics);
   const refunds = new OrderRefundService(ds, credit, orders, alipay, config);
   return { alipay, credit, orders, refunds, config };
 }
