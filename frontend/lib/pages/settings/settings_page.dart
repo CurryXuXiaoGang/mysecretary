@@ -8,11 +8,13 @@ import '../../providers/billing_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../providers/language_provider.dart';
 import '../../providers/task_reminder_provider.dart';
+import '../../services/api_error.dart';
 import '../../services/api_service.dart';
 import '../../services/task_reminder/reminder_permissions.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/avatar_widget.dart';
 import '../../widgets/language_picker.dart';
+import '../billing/open_billing.dart';
 import 'delete_account_dialog.dart';
 import 'habit_dialog.dart';
 import 'name_dialog.dart';
@@ -250,6 +252,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                           title: l.settingsCalendarPermission, subtitle: l.settingsCalendarPermissionHint,
                           onTap: () => openAppSettings()),
                       _buildReminderTile(context),
+                      _buildSwitchTile(
+                        icon: Icons.insights_rounded,
+                        title: l.settingsUsageStats,
+                        subtitle: l.settingsUsageStatsHint,
+                        value: user.usageStats,
+                        onChanged: _setUsageStats,
+                      ),
                     ],
                   ]),
                   const SizedBox(height: 12),
@@ -324,7 +333,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
             ),
           ),
           TextButton(
-            onPressed: () => context.push('/billing'),
+            onPressed: () => openBilling(context, from: 'settings'),
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               backgroundColor: c.primarySoft,
@@ -379,6 +388,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
       trailing: Icon(Icons.chevron_right, color: context.colors.textWeak, size: 20),
       onTap: onTap,
     );
+  }
+
+  Future<void> _setUsageStats(bool on) async {
+    try {
+      await ref.read(authProvider.notifier).updateSettings({'usageStats': on});
+    } catch (e) {
+      if (mounted) _snack(errorMessageOf(e));
+    }
   }
 
   Widget _buildReminderTile(BuildContext context) {

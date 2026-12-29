@@ -5,6 +5,8 @@ import '../../l10n/app_localizations.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/monthly_review.dart';
+import '../../services/analytics/usage.dart';
+import '../../services/analytics/usage_events.dart';
 import '../../services/api_error.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
@@ -23,6 +25,8 @@ class _ReviewPageState extends State<ReviewPage> {
 
   /// 正在看的月份；第一次打开时为空，由服务端按用户时区决定当月
   DateTime? _month;
+  /// 第一次取到的那个月，就是当月
+  DateTime? _thisMonth;
   int _loads = 0;
 
   @override
@@ -49,11 +53,18 @@ class _ReviewPageState extends State<ReviewPage> {
         _review = review;
         _month = review.month;
       });
+      _thisMonth ??= review.month;
+      if (!quiet) _recordView(review.month);
     } catch (e) {
       debugPrint('取复盘失败: $e');
       if (!mounted || turn != _loads || quiet) return;
       setState(() => _error = errorMessageOf(e, fallback: currentL10n().taskDetailLoadFailed));
     }
+  }
+
+  void _recordView(DateTime month) {
+    final now = _thisMonth!;
+    Usage.record(UsageEvent.reviewViewed, {'month_offset': (now.year - month.year) * 12 + now.month - month.month});
   }
 
   Future<void> _openTask(String id) async {

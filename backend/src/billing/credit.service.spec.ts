@@ -7,6 +7,7 @@ import { CreditTransaction } from './entities/credit-transaction.entity';
 import { UserCredits } from './entities/user-credits.entity';
 import { CreditService } from './credit.service';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -18,7 +19,7 @@ describe.skipIf(!ds)('CreditService.topUp', () => {
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE credit_transactions, user_credits RESTART IDENTITY CASCADE');
-    service = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!);
+    service = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!, testAnalytics());
   });
 
   const balance = async () => (await service.getBalance(USER)).balance;
@@ -63,7 +64,7 @@ describe.skipIf(!ds)('CreditService 联网搜索扣点', () => {
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE credit_transactions, user_credits RESTART IDENTITY CASCADE');
-    service = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!);
+    service = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!, testAnalytics());
   });
 
   const balance = async () => (await service.getBalance(USER)).balance;

@@ -11,6 +11,7 @@ import { PUBLIC_URL, sessionConfig, signToken, testSession, tokenFor, TestSessio
 import { User } from '../../users/entities/user.entity';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { testAnalytics } from '../../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -18,7 +19,7 @@ const ds: DataSource | null = await createTestDataSource([User, UserCredits, Cre
 
 describe.skipIf(!ds)('JwtAuthGuard', () => {
   const users = () => ds!.getRepository(User);
-  const credits = () => new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!);
+  const credits = () => new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!, testAnalytics());
   const guard = (opts: TestSessionOptions = {}) =>
     new JwtAuthGuard(new Reflector(), testSession(ds!, { credits: credits(), ...opts }), sessionConfig());
 

@@ -6,6 +6,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
+import { analyticsOff } from '../analytics/testing/analytics-app';
 import { setupApp } from '../app.setup';
 import { User } from './entities/user.entity';
 import { UsersController } from './users.controller';
@@ -32,6 +33,7 @@ describe.skipIf(!ds)('POST /internal/account-events（线上同款 HTTP 配置�
       controllers: [UsersController, AccountEventsController],
       providers: [
         UsersService,
+        analyticsOff(ds!),
         { provide: NicknameSync, useValue: testNicknameSync(ds!) },
         AccountPurgeService,
         { provide: TokenVerifier, useFactory: () => new TokenVerifier(sessionConfig(), jwks) },

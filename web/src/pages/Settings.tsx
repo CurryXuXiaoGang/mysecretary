@@ -112,6 +112,13 @@ export function Settings({ user, save, onLogout, onDeleted, onSwitchToTest, onSw
             <option value="en">English</option>
           </select>
         </label>
+        {!user.isTestAccount && (
+          <label className="kv">
+            <span>{t('usageStats')}<small className="weak">{t('usageStatsHint')}</small></span>
+            <input type="checkbox" role="switch" className="check" checked={user.usageStats !== false}
+              onChange={(e) => void apply({ usageStats: e.target.checked }).catch(() => {})} />
+          </label>
+        )}
       </div>
       <div className="card group">
         <Link className="kv" to="/plugins" state={{ from: '/settings' }}><span>{t('pluginsTitle')}</span>{chevron}</Link>

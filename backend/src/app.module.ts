@@ -17,6 +17,9 @@ import { PluginsModule } from './plugins/plugins.module';
 import { VoiceModule } from './voice/voice.module';
 import { TestAccountModule } from './test-account/test-account.module';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
+import { AnalyticsModule } from './analytics/analytics.module';
+import { UsageEvent } from './analytics/entities/usage-event.entity';
+import { UsageDaily } from './analytics/entities/usage-daily.entity';
 import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { User } from './users/entities/user.entity';
 import { Task } from './tasks/entities/task.entity';
@@ -83,6 +86,8 @@ import { HealthController } from './health/health.controller';
           UserPlugin,
           PluginRecord,
           PluginDailyContent,
+          UsageEvent,
+          UsageDaily,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         logging: configService.get<string>('app.env') === 'development',
@@ -90,6 +95,7 @@ import { HealthController } from './health/health.controller';
       inject: [ConfigService],
     }),
     ScheduleModule.forRoot(),
+    AnalyticsModule,
     SessionModule,
     UsersModule,
     ChatModule,

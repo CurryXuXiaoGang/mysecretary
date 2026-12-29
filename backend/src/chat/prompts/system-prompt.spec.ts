@@ -9,6 +9,7 @@ import { UsersService } from '../../users/users.service';
 import { SearchService } from '../../search/search.service';
 import { CreditService } from '../../billing/credit.service';
 import { fakeSearch, fakeCredit } from '../testing/search-stubs';
+import { analyticsOff } from '../../analytics/testing/analytics-stub';
 
 const GOLDEN = join(__dirname, '__golden__/system-prompt.zh.txt');
 const GOLDEN_SEARCH = join(__dirname, '__golden__/system-prompt.zh.search.txt');
@@ -34,6 +35,7 @@ async function buildModule(searchEnabled: boolean) {
   return Test.createTestingModule({
     providers: [
       LlmService,
+      analyticsOff(),
       { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
       { provide: TasksService, useValue: {} },
       { provide: UsersService, useValue: {} },

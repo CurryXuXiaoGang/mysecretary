@@ -6,6 +6,8 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/task_reminder_provider.dart';
+import '../../services/analytics/usage.dart';
+import '../../services/analytics/usage_events.dart';
 import '../../services/calendar_permission.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
@@ -247,6 +249,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   Future<void> _requestCalendarPermission() async {
     final status = await calendarPermissionFor(defaultTargetPlatform).request();
+    Usage.permission('calendar', status.isGranted);
     setState(() => _calendarPermissionGranted = status.isGranted);
   }
 
@@ -297,8 +300,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     );
   }
 
+  void _recordStep(String step, {bool skipped = false}) =>
+      Usage.record(UsageEvent.onboardingStep, {'step': step, 'result': skipped ? 'skipped' : 'done'});
+
   Future<void> _next() async {
     if (_step < 3) {
+      _recordStep(const ['timezone', 'greeting', 'schedule'][_step]);
       setState(() => _step++);
     } else {
       try {
@@ -317,6 +324,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         }
         return;
       }
+      _recordStep('calendar', skipped: !_calendarPermissionGranted);
       if (mounted) context.go('/chat');
     }
   }

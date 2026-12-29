@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { APP_GUARD, Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
+import type { AnalyticsService } from '../analytics/analytics.service';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 import { CreditService } from '../billing/credit.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { NicknameFetch, NicknameSync } from '../session/nickname-sync';
@@ -56,6 +58,7 @@ export interface TestSessionOptions {
   nicknames?: NicknameSync;
   owners?: string[];
   credits?: Pick<CreditService, 'topUp'>;
+  analytics?: AnalyticsService;
 }
 
 export function testSession(ds: DataSource, opts: TestSessionOptions = {}): SessionService {
@@ -65,6 +68,7 @@ export function testSession(ds: DataSource, opts: TestSessionOptions = {}): Sess
     (opts.credits ?? { topUp: async () => {} }) as CreditService,
     new TestAccountOwners(new ConfigService({ test_account: { owner_user_ids: opts.owners ?? [] } })),
     opts.nicknames ?? testNicknameSync(ds),
+    opts.analytics ?? testAnalytics(ds),
   );
 }
 

@@ -14,6 +14,7 @@ import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
 import { ResolvedPageContext } from '../tasks/page-context';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 describe('claimsTaskChange（回复里是不是在声称任务已经办好）', () => {
   it.each([
@@ -180,6 +181,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: tasks },
         { provide: UsersService, useValue: {} },
@@ -480,6 +482,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
         '3',
         { startTime: '16:00', endTime: '17:00' },
         expect.objectContaining({ userId: '3', sourceMessageId: null }),
+        'Asia/Shanghai',
       );
       expect(text).toBe('改好了：\n• 开会 · 16:00-17:00');
       expect(invokeCalls).toHaveLength(3);
@@ -543,6 +546,7 @@ describe('LlmService.streamChat：插件工具失败后声称办好的护栏', (
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         {
           provide: ConfigService,
           useValue: {

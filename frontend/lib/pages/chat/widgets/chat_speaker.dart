@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/app_language.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/voice_reply_provider.dart';
+import '../../../services/analytics/usage.dart';
+import '../../../services/analytics/usage_events.dart';
 import '../../../services/speech_output.dart';
 import '../voice_locale.dart';
 
@@ -54,6 +56,7 @@ class _ChatSpeakerState extends ConsumerState<ChatSpeaker> {
       if (next == null || next == prev) return;
       if (!_visible || !ref.read(voiceReplyProvider)) return;
       ref.read(chatProvider.notifier).consumePendingSpeech();
+      Usage.record(UsageEvent.replySpoken);
       unawaited(_guard(() => _speech.speak(next, speechLocaleOf(AppLanguage.current))));
     });
     ref.listen<bool>(voiceReplyProvider, (prev, next) {

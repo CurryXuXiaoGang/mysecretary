@@ -10,6 +10,7 @@ import { PluginDailyContent } from './entities/plugin-daily-content.entity';
 import { UserPluginsService } from './user-plugins.service';
 import { RecipeRecordsService } from './recipe-records.service';
 import type { RecipePackage } from './recipe-package';
+import { testAnalytics } from '../../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -35,7 +36,7 @@ function makeService(ds: DataSource): UserPluginsService {
   const model = { invoke: vi.fn() } as any;
   const installations = { isInstalled: vi.fn().mockResolvedValue(true), install: vi.fn(), uninstall: vi.fn() } as any;
   const config = { get: vi.fn() } as any;
-  return new UserPluginsService(repo, records, credits, model, installations, config, ds);
+  return new UserPluginsService(repo, records, credits, model, installations, config, ds, testAnalytics());
 }
 
 describe.skipIf(!ds)('UserPluginsService 读取', () => {

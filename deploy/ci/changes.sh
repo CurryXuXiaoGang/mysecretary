@@ -22,6 +22,13 @@ while IFS= read -r path; do
       deploy_scripts=true
       web=true
       ;;
+    # 两端的事件常量测试都读这份清单（frontend/test/usage_manifest_test.dart），deploy/lib/stats.sh 从里面认事件名
+    backend/src/analytics/events.json)
+      backend=true
+      frontend=true
+      deploy_scripts=true
+      web=true
+      ;;
     backend/* | .dockerignore) backend=true ;;
     deploy/docker/*)
       backend=true
@@ -32,11 +39,25 @@ while IFS= read -r path; do
       backend=true
       deploy_scripts=true
       ;;
+    # backend/src/analytics/stats-report.spec.ts 用真的库核对这里的 SQL
+    deploy/lib/stats.sh)
+      backend=true
+      deploy_scripts=true
+      ;;
     deploy/*) deploy_scripts=true ;;
     # backend/src/users/avatar-ids.spec.ts 读这个文件比对头像编号
     frontend/lib/widgets/avatar_widget.dart)
       backend=true
       frontend=true
+      ;;
+    # backend/src/analytics/event-manifest.spec.ts 拿两端的路由表对照事件清单里的页面
+    frontend/lib/main.dart)
+      backend=true
+      frontend=true
+      ;;
+    web/src/App.tsx)
+      backend=true
+      web=true
       ;;
     frontend/*) frontend=true ;;
     web/*) web=true ;;

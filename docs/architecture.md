@@ -78,6 +78,7 @@ flowchart LR
 | `feedback` | 用户反馈：`POST /feedback` 校验、限流、写 `user_feedback`；每分钟的定时任务同步调用分诊 Lambda，把它开成 GitHub Issue |
 | `plugins` | 官方插件目录（`PluginRegistry`）、运行时（`PluginRuntime`，30 秒超时、输出检查）、安装与卸载接口、聊天接入（`PluginChatBridge`）；账号连接服务（`PluginConnectionService`：发起授权、公开 OAuth 回调、续期、断开，AES-256-GCM 加密存储访问凭证）；`plugins/ai-news` 是每日AI新闻的读源、生成与扣点；`plugins/feishu-notes` 是飞书笔记插件；`plugins/goal-plans` 提供方案文件加载（`GoalPlanCatalog`）和按方案填任务纯函数（`practiceTaskFields`），供 `chat` 和 `batch-compute` 使用，不引用 `tasks` 模块；`plugins/recipes` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、用途和例子、预览和试写、记录本服务）；`PluginDirectory` 按请求聚合官方 + 用户自建插件；`GET /plugins` 每一项带上设好的到点提醒（几点、哪几天、说什么），由手机自己排通知 |
 | `client-errors` | `POST /client-errors`（公开）：接收网页和 App 的崩溃上报，校验、限流、换算网页堆栈，记成 ERROR 日志；不建表 |
+| `analytics` | 使用统计：`POST /events` 收客户端的界面事件，业务模块在提交之后经同一个写入口记结果事件；按 `events.json` 校验，用户编号换成带密钥的摘要再存；每天 03:30 汇总到 `usage_daily`，并删掉满 180 天的原始事件 |
 | `health` | 存活检测，不依赖数据库和任何外部服务 |
 | `robot` `arm` `camera` | 机器人控制，**未装配**进应用，今后放独立容器 |
 
@@ -95,6 +96,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
 | 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录）；`connection/start` 可带 `client: 'web'`，回调对网页发起的授权返回 302 跳回网页版 `/plugins/<编号>?connect=<结果>`，对手机发起的返回 HTML 页面；自建插件：`GET /plugins/builder`、`POST /plugins/mine/preview`（建好以后的样子，按场合排，不调模型）、`POST /plugins/mine/try`（试写一次：`{ mode: 'write'\|'daily', prompt, material? }` → `{ text }`，调模型、按输出扣点，不保存；不在名单 403，没写要求或太长 400，点数不够 402，没写出来 502 不扣点）、`POST /plugins/mine`、`GET /plugins/mine/:id`、`PUT /plugins/mine/:id`、`DELETE /plugins/mine/:id`（增删改查，仅限插件主人；`GET /plugins/builder` 写在 `plugins.controller.ts` 的 `@Get(':id')` 之前） |
 | 崩溃上报 | `POST /client-errors`（`@Public()`，请求体上限 16KB；同一 IP 每小时 20 条、全部每小时 60 条，超出返回 429；成功返回 204） |
+| 使用统计 | `POST /events`（一批最多 100 条，请求体上限 64KB；每账号每分钟 60 次，超出返回 429；成功返回 204，没配密钥时也返回 204 但不存） |
 | 运维 | `GET /health`（根路径，无前缀） |
 
 ## 4. 登录与会话
@@ -184,6 +186,8 @@ frontend/lib/
 React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片；页面在 `src/pages/`，积木和卡片在 `src/plugins/`）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
 
 崩溃上报：生产构建的网页和发布版 App（Android、iOS 的 Dart 层）出错时发 `POST /api/client-errors`，只含错误类型、代码位置、平台、版本号、页面模板和时间，不含错误消息原文，不带令牌和 Cookie；发不出去的存在本机（最多 10 条、7 天），下次启动补发。原生层崩溃还没做。
+
+使用统计：两端用同一份事件清单（`backend/src/analytics/events.json`，各自的测试拿常量和它对照）。界面事件由客户端记，先进本机队列（按账号分开，最多 1000 条、7 天），攒够 20 条、切到后台或每 30 秒发一次；发消息、建任务、付款这类以服务端结果为准的由后端记，按请求头 `X-Session-Id` 归到同一次会话。只有发布版 App 和生产构建的网页会记；测试账户不记；用户在「我的」页或网页设置里关掉「使用数据统计」后不再记，已存的原始事件删除。没有查看用的接口，报表用 `deploy/stats.sh`。
 
 ## 7. 部署架构（AWS）
 

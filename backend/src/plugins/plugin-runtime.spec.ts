@@ -12,6 +12,7 @@ import { officialDirectory } from './testing/official-directory';
 import { PluginRuntime } from './plugin-runtime';
 import { FAKE_CHAT_CARD, FAKE_PAGE, FakePluginProvider, makeFakeCapability } from './testing/fake-plugin';
 import { runWithLanguage } from '../i18n/language-context';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 // vitest globals: true，vi 不需要显式导入
 vi.setConfig({ testTimeout: 30_000 });
@@ -26,12 +27,12 @@ describe.skipIf(!ds)('PluginRuntime', () => {
     await ds!.query('TRUNCATE plugin_connections, plugin_oauth_states, plugin_installations, users RESTART IDENTITY CASCADE');
     const rows = await ds!.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
     userId = String(rows[0].id);
-    installations = new PluginInstallationsService(ds!);
+    installations = new PluginInstallationsService(ds!, testAnalytics());
   });
   afterAll(async () => { await destroyTestDataSource(ds); });
 
   function makeRuntime(providers: FakePluginProvider[], timeoutMs?: number) {
-    return new PluginRuntime(officialDirectory(providers), installations, timeoutMs);
+    return new PluginRuntime(officialDirectory(providers), installations, testAnalytics(), timeoutMs);
   }
 
   function makeUser(id = userId): User {
@@ -228,7 +229,7 @@ describe.skipIf(!ds)('PluginRuntime', () => {
 
 describe('PluginRuntime.contextFor 带上请求语言', () => {
   it('请求语言为英文时 language 为 en，没有请求上下文时为 zh', async () => {
-    const runtime = new PluginRuntime({} as never, {} as never, 100);
+    const runtime = new PluginRuntime({} as never, {} as never, testAnalytics(), 100);
     const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
     const ctxEn = await runWithLanguage('en', () => runtime.contextFor(user));
     expect(ctxEn.language).toBe('en');

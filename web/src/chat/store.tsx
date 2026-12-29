@@ -9,6 +9,9 @@ import { pickGreeting } from './greeting';
 import { isLocal, mergeLatest } from './merge';
 import { readSse } from './sse';
 
+// 从哪个输入框发的，给使用统计用：带着日期或任务的是内嵌框
+const entryOf = (context?: Context) =>
+  context?.type === 'calendar' ? 'calendar_inline' : context?.type === 'task' ? 'task_inline' : 'chat';
 const noop = () => {};
 let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
@@ -154,7 +157,7 @@ function useChatState(onReset: () => void) {
     let failed = false;
     let reset = false; // 秘书执行了清空测试数据
     try {
-      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context }) });
+      const res = await authFetch('/chat/messages', { method: 'POST', body: JSON.stringify({ content, inputType: 1, context, entry: entryOf(context) }) });
       await readSse(res.body!, (e) => {
         if (e.type === 'text') { text += e.content; setPartial(text); setStatus(''); }
         else if (e.type === 'status') setStatus(e.message);

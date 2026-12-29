@@ -7,6 +7,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService, SearchError } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 describe('LlmService：web_search 工具', () => {
   const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
@@ -23,6 +24,7 @@ describe('LlmService：web_search 工具', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         { provide: ConfigService, useValue: { get: (key: string, def?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'test-key' } as Record<string, unknown>)[key] ?? def } },
         { provide: TasksService, useValue: tasks },
         { provide: UsersService, useValue: {} },

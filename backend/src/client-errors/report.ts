@@ -29,13 +29,16 @@ const frame = z
     return file.startsWith('java:') ? col === 0 : col <= MAX_POSITION;
   });
 
+/** 客户端实际发的版本号：App 是 1.0.0 或 1.0.0+12，网页是构建日期 2026.12.29 */
+export const NUMERIC_VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,4}(\+\d{1,10})?$/;
+
 const report = z.object({
   platform: z.enum(['android', 'ios', 'web']),
   type: z.string().regex(/^[A-Za-z0-9_.$<>]{1,80}$/),
   // 先看个数，合格了才逐项校验
   frames: z.array(z.unknown()).max(MAX_FRAMES).pipe(z.array(frame)),
   page: z.string().regex(/^\/[A-Za-z0-9_:/-]{0,60}$/),
-  appVersion: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}(\+\d{1,10})?$/),
+  appVersion: z.string().regex(NUMERIC_VERSION_PATTERN),
   occurredAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/),
 });
 

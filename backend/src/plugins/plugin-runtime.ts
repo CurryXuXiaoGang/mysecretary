@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { AnalyticsService } from '../analytics/analytics.service';
 import type { User } from '../users/entities/user.entity';
 import { PluginNotConnectedError, PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
 import { PluginConnectionService } from './plugin-connection.service';
@@ -22,6 +23,7 @@ export class PluginRuntime {
   constructor(
     private readonly directory: PluginDirectory,
     private readonly installations: PluginInstallationsService,
+    private readonly analytics: AnalyticsService,
     @Optional() @Inject(PLUGIN_RUNTIME_TIMEOUT) private readonly timeoutMs: number = PluginRuntime.TIMEOUT_MS,
     @Optional() private readonly connections?: PluginConnectionService,
   ) {}
@@ -76,6 +78,17 @@ export class PluginRuntime {
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
+    let ok = false;
+    try {
+      const { result, failed } = await this.runAction(user, provider, req);
+      ok = !failed;
+      return result;
+    } finally {
+      void this.analytics.record(user.id, 'plugin_action', { plugin: pluginId, action: req.action, ok });
+    }
+  }
+
+  private async runAction(user: User, provider: PluginProvider, req: PluginActionRequest): Promise<{ result: PluginActionResult; failed: boolean }> {
     const ctx = await this.contextFor(user, provider);
     let raw: unknown;
     try {
@@ -85,7 +98,8 @@ export class PluginRuntime {
       throw new PluginUnavailableError(String((err as Error).message ?? err));
     }
     try {
-      return validateActionResult(raw);
+      // failed 只给使用统计看，不发给客户端：插件用提示或页面说没办成，没有抛错
+      return { result: validateActionResult(raw), failed: (raw as { failed?: unknown } | null)?.failed === true };
     } catch (err) {
       if (err instanceof PluginOutputError) {
         this.logger.warn(`插件 ${provider.manifest.id} 动作结果不合格：${err.reason}`);
