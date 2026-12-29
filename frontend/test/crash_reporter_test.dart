@@ -296,7 +296,7 @@ void main() {
 
       expect(handled, isFalse);
       expect(printed, hasLength(1));
-      expect(sent.map((s) => decode(s)['type']), ['StateError', 'ArgumentError']);
+      expect(sent.map((s) => decode(s)['type']), unorderedEquals(['StateError', 'ArgumentError']));
     });
 
     test('装好时就读版本号，出错时不用再等', () async {
@@ -313,6 +313,28 @@ void main() {
       }));
       await pumpEventQueue();
       expect(reads, 1);
+    });
+
+    test('先收上一次的原生崩溃，再统一补发；收集失败也照样补发', () async {
+      final oldFlutter = FlutterError.onError;
+      final oldPlatform = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        FlutterError.onError = oldFlutter;
+        PlatformDispatcher.instance.onError = oldPlatform;
+      });
+      status = null;
+      await reporter().capture(StateError('x'), _stack());
+      sent.clear();
+      status = 204;
+      int? sentBefore;
+      installCrashReporting(reporter(), collectPrevious: () async {
+        await pumpEventQueue();
+        sentBefore = sent.length;
+        throw StateError('x');
+      });
+      await pumpEventQueue(times: 60);
+      expect(sentBefore, 0);
+      expect(sent, hasLength(1));
     });
 
     test('返回原来处理的返回值，装好后补发队列', () async {

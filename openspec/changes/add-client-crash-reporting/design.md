@@ -75,10 +75,13 @@ App 的 Dart 堆栈不用处理：没开混淆的发布版应当自带函数名�
 
 - Java 崩溃在退出记录里没有 trace，所以要自己挂处理器；同一次崩溃以处理器的记录为准，退出记录里的 `REASON_CRASH` 不再报。
 - tombstone 里还带内存转储和日志缓冲区（可能含用户内容），**只解析线程的调用帧字段**，用很小的手写解析读这几个字段号，不引入 protobuf 依赖。
-- R8 在 Flutter 发布构建里默认开启，Java 名字会被改掉。在 `proguard-rules.pro` 加 `-dontobfuscate` 并保留行号（仓库公开，混淆没有保密价值）。放弃：保存 mapping 再事后还原。
+- `libapp.so` 没有 SONAME 又直接从安装包加载，系统给的文件名只有 `…/base.apk`：本应用安装包里带构建编号的帧认作 `libapp.so`（包里其他库都有 SONAME）。
+- 启动时先把原生记录存进上报队列，再统一补发：断网时补发要等超时，期间再崩会盖掉还没收的 Java 文件。存好之后才删原始文件，中途退出最多重报一次，不会丢。
+- 补报的记录不知道当时停在哪一页，页面写 `/unknown`。
+- R8 在 Flutter 发布构建里默认开启，Java 名字会被改掉，函数会被内联，行号会变成指令位置。在 `proguard-rules.pro` 加 `-dontobfuscate`、`-dontoptimize` 并保留行号（仓库公开，混淆没有保密价值），用不到的代码照样删；代价是 APK 从 63.5MB 变成 64.0MB。放弃：保存 mapping 再事后还原。
 - iOS 用 `MXMetricManager`（iOS 14 起；iOS 15 起诊断报告下次启动即送达）。它在 iOS 27.3 SDK 标了废弃，替代品只支持 iOS 27 起；本工程最低 iOS 15，先用旧接口，接受编译告警。
 - 原生帧统一写成 `at 函数或+偏移 (二进制:0:0)`，让分诊照常认；二进制 UUID / build id 放在消息次行。没有函数名时指纹随版本变化，一个版本开一个 Issue，接受。
-- 换算：`deploy/symbolicate.sh` 在本机读 Issue 里的帧，iOS 用 `atos` 加 dSYM，Android 用 `llvm-symbolizer` 加符号库。iOS 构建后把 dSYM 按 UUID 存到本机固定目录；Android 发版流水线把未剥离的库存成 release 附件。Flutter 引擎库的符号能否按版本取到，任务 3.6 实测。
+- 换算：`deploy/symbolicate.sh` 在本机读 Issue 里的帧，iOS 用 `atos` 加 dSYM，Android 用 `llvm-symbolizer` 加符号库。iOS 的 dSYM 本机构建后存到本机目录；Android 发版流水线把未剥离的库存成 Actions 构建产物（名字带版本和构建编号，保留 90 天，不进 release），本机构建的包自己存。放弃附到公开 release（主人 2026-12-29 决定）。
 
 ### D7 限流和去噪
 
