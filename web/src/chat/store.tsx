@@ -70,7 +70,7 @@ function useChatState(reset: () => void) {
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
     update(merged.messages);
-    recheck(merged.messages, merged.matches);
+    recheck(merged.messages, merged.matches, busy.current);
     setLoadError('');
     if (merged.reset) setHasMore(page.length >= 20);
   }, [update, recheck]);
@@ -235,7 +235,7 @@ function useChatState(reset: () => void) {
       // 读流中断抛的是浏览器自带的英文错误
       if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
-    if (question) settled(question.visit, finished, failed);
+    if (question) settled(question.visit, finished, failed, list.current);
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
       append(local(2, text));

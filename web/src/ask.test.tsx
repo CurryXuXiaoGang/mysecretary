@@ -274,6 +274,36 @@ describe('没收到回复，人回来再看', () => {
     await back();
     expect([lines(), input().placeholder]).toEqual([['改好了', Q, '62.4', '记好了'], '有什么想安排的…']);
   });
+  it('秘书还在回的时候去了主页，已经看得到回复了，这时才断：不再问', async () => {
+    await open('/', '/ask/u-1');
+    const finish = slowly();
+    await say('62.4');
+    history = [...history, ...turn(1, Q, '62.4', '记好了')];
+    await goTo('/');
+    await finish(); // 回复存好了，「说完了」没传到
+    await browserBack();
+    expect(asking()).toEqual(NO);
+  });
+  it('第一遍断了，第二遍还在回的时候去了主页，看得到第一遍其实回好了；第二遍出错：不再问', async () => {
+    await lost();
+    const finish = slowly();
+    await say('62.5');
+    history = [...history, ...turn(1, Q, '62.4', '记好了')];
+    await goTo('/');
+    await finish({ type: 'error', message: '出错了' });
+    await browserBack();
+    expect(asking()).toEqual(NO);
+  });
+  it('秘书还在回的时候去了主页，别的回复正好排在这句下面；它自己出错了：照样再问', async () => {
+    await open('/', '/ask/u-1');
+    const finish = slowly();
+    await say('62.4');
+    history = [...history, ...turn(1, Q, '62.4', '好的')];
+    await goTo('/');
+    await finish({ type: 'error', message: '出错了' });
+    await browserBack();
+    expect(asking()).toEqual(YES);
+  });
   it.each(['null', '{}', '"乱写的"', '{'])('标签页里存的是 %s：当没回过，页面照常', async (kept) => {
     sessionStorage.setItem('askAnswered', kept);
     await open('/', '/ask/u-1');
