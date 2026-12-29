@@ -31,6 +31,8 @@
 ### Modified Capabilities
 
 - `web/plugin-builder`：「设提醒时说清楚是手机响」改成按这台电脑开没开提醒来写。这条还在没归档的变更 `add-web-plugin-builder` 里，以那边的为基础改。
+- `web/access`：登录过期时，网页自己在后台取数据的不跳走，等人回来再去登录页；在一个标签页里退出登录，同一个浏览器里别的秘书标签页也去登录页，不管有没有打开提醒。
+- `auth/session-guard`：「客户端续期向登录服务发起」写明上面第一条是例外。这条还在没归档的变更 `fix-test-account-requests` 里，以那边的为基础改。
 
 ## Impact
 
@@ -38,4 +40,4 @@
 - **手机 App、后端、数据库、部署配置**：不改。合并后自动部署，手机不用重装。
 - **扣点**：弹通知和打开提问页不扣；回答照常按秘书的回复扣，和手机一样。
 - **基线文档**：改 `openspec/prd.md`（原则 4 从「提醒都在手机本地」改成「都在本机，手机或者开着的网页」；平台表两行提醒）、`openspec/design.md`（网页的页面清单加提问页、设置页加一行）、`openspec/arch.md`（网页模块）。红线「不做服务端推送」不变。`README.md`、`docs/architecture.md` 同步。
-- **归档顺序**：排在 `add-plugin-reminders`、`add-web-plugin-builder` 之后。
+- **归档顺序**：排在 `add-plugin-reminders`、`add-web-plugin-builder`、`fix-test-account-requests` 之后。
