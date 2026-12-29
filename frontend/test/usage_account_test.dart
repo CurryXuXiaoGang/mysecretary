@@ -137,16 +137,41 @@ void main() {
     expect(prefs.getKeys().where((k) => k.startsWith('usage_')), isEmpty);
   });
 
-  test('登录失效（不是用户退出）：留着，同一个账号回来再发', () async {
+  test('续期被拒（账号可能已在别处注销）：本机记录和权限结果都清掉，重新登录照常记', () async {
+    ApiService().init(httpClientAdapter: http, onSessionExpired: () => auth().sessionExpired());
     await start();
     await auth().checkAuth();
     copy();
-    auth().sessionExpired();
+    Usage.tracker!.permission('microphone', true);
+    expect(await stored('1'), ['text_copied', 'permission_result']);
+    expect(prefs.getStringList('usage_permissions_1'), isNotNull);
+
+    status['/users/me'] = 401;
+    status['/auth/refresh'] = 401;
+    await auth().refreshProfile();
+    await pumpEventQueue();
+    expect(container.read(authProvider).isLoggedIn, isFalse);
+    expect(prefs.getKeys().where((k) => k.startsWith('usage_')), isEmpty);
     copy(); // 登录页上的不记
+    expect(await stored('1'), isEmpty);
+
+    status.clear();
+    expect(await auth().login('a@example.com', 'x'), isTrue);
+    Usage.tracker!.permission('microphone', true);
+    copy();
+    expect(await stored('1'), ['permission_result', 'text_copied']);
+  });
+
+  test('续期时服务端出错：不算失效，记录留着', () async {
+    ApiService().init(httpClientAdapter: http, onSessionExpired: () => auth().sessionExpired());
+    await start();
+    await auth().checkAuth();
+    copy();
+    status['/users/me'] = 401;
+    status['/auth/refresh'] = 500;
+    await auth().refreshProfile();
+    expect(container.read(authProvider).isLoggedIn, isTrue);
     expect(await stored('1'), ['text_copied']);
-    await auth().login('a@example.com', 'x');
-    await Usage.tracker!.send();
-    expect(uploaded(uploads().single), ['text_copied']);
   });
 
   test('关掉开关：马上不记、清掉没发的；改别的设置不会又打开', () async {

@@ -122,10 +122,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _onSignedOut();
   }
 
-  // 刷新 token 被后端拒绝：本地令牌已由 ApiService 清掉，这里把登录态也置空
+  // 刷新 token 被后端拒绝：本地令牌已由 ApiService 清掉，这里把登录态也置空。
+  // 账号可能已在别处注销（分不出来），本机的使用统计数据一并清掉
   void sessionExpired() {
     TestMode.active = false;
     state = const AuthState();
+    Usage.tracker?.forgetAll();
   }
 
   // 名单内的用户：切到测试账户。失败时状态不动

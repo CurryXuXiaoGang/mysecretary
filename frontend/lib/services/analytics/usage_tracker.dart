@@ -134,7 +134,7 @@ class UsageTracker with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  /// 用户主动退出登录以后，本机不再留任何账号的记录：
+  /// 退出登录、注销、续期被拒以后，本机不再留任何账号的记录：
   /// 在测试账户里退出时，当前账号不是本人账户，只清当前的会漏掉本人没发出的
   void forgetAll() => _quietly(() {
         for (final account in {..._queues.keys, ...UsageQueue.accounts(_prefs)}) {

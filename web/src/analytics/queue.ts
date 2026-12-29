@@ -39,7 +39,7 @@ export function pruneQueues(): void {
   }
 }
 
-/** 用户主动退出：所有账号没发出的都删掉 */
+/** 退出、注销、续期被拒：所有账号没发出的都删掉 */
 export function clearQueues(): void {
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith(PREFIX)) localStorage.removeItem(key);
