@@ -3,6 +3,11 @@ import { Message } from '../types';
 const CLOCK_SKEW = 5 * 60_000;
 
 export const isLocal = (m: Message) => m.id.startsWith('local_');
+// 第 i 句回好没有：后面那条是秘书的话。它后面几乎同一刻又是用户的话，那是插件又在问，不算
+export const replied = (list: Message[], i: number) => {
+  const [reply, next] = i < 0 ? [] : list.slice(i + 1, i + 3);
+  return reply?.role === 2 && !(next?.role === 1 && Date.parse(next.createdAt) - Date.parse(reply.createdAt) < 1000);
+};
 
 // 把最新一页并进现有列表：保留已加载的更早消息和还没进服务端记录的本地消息（问候、每日卡片、发送失败的问题）。
 // initial：此前还没读到过历史。gap：两边接不上，旧的整段丢掉，免得中间缺消息。
@@ -34,7 +39,7 @@ export function mergeLatest(prev: Message[], page: Message[], initial: boolean) 
   // 紧跟在这个问题后面的回答；不是问题、还没有回答时就是它自己
   const answerTo = (id?: string) => {
     const i = merged.findIndex((m) => m.id === id);
-    return merged[i]?.role === 1 && merged[i + 1]?.role === 2 ? merged[i + 1].id : id;
+    return merged[i]?.role === 1 && replied(merged, i) ? merged[i + 1].id : id;
   };
   let anchor: string | undefined; // 本地消息前面最近的那条服务端消息
   const after = new Map<string | undefined, Message[]>();

@@ -1,4 +1,4 @@
-import { usageHeaders } from './analytics/usage';
+import { usage, usageHeaders } from './analytics/usage';
 import { getLang, t } from './i18n';
 
 export class ApiError extends Error {
@@ -90,13 +90,15 @@ export async function deleteAccount(): Promise<boolean> {
   return true;
 }
 
-// quiet：后台自己去取的，不是人点的。登录过期、不在名单里了，都不打断正在看的页面，等人回来再说
+// quiet：后台自己去取的，不是人点的。登录过期、不在名单里了，都不打断正在看的页面，等人回来再说。
+// 只是账号可能已在别处注销（分不出来），本机的使用统计数据先清掉
 export async function authFetch(path: string, init: RequestInit = {}, quiet = false): Promise<Response> {
   const asTest = testMode.on();
   let res = await send(path, init);
   if (res.status === 401) {
     if (!(await refresh())) {
-      if (!quiet) {
+      if (quiet) usage.tracker?.forgetAll();
+      else {
         testMode.leave();
         signedOut();
       }

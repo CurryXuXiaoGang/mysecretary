@@ -1,5 +1,4 @@
 import icon from '../assets/icon.png';
-import { touchOnly } from '../touchOnly';
 import { nameOf, Ring } from './rules';
 
 // 「在这台电脑上提醒我」：只记在这个浏览器里，和手机上的提醒无关。存的是什么时候打开的
@@ -10,9 +9,16 @@ export const onSince = () => {
   const at = Number(localStorage.getItem(KEY));
   return at > Date.now() ? 0 : at;
 };
-// 手机上几乎所有浏览器都不让网页直接弹通知：只有触屏的不给开
-export const canRemind = () => 'Notification' in window && !touchOnly();
 export const allowed = () => Notification.permission === 'granted';
+// 这个浏览器让不让网页直接弹通知。安卓的有这个接口，一用就报错；没有这个接口的也报错。
+// 没给过权限的时候试一下，什么都不会弹；给过的不试，会真的弹出来
+export function canNotify(): boolean {
+  try {
+    return allowed() || !!new Notification('');
+  } catch {
+    return false;
+  }
+}
 
 // 在点击里调用：Firefox、Safari 只在点击里才问。返回开了没有
 export async function turnOn(): Promise<boolean> {
@@ -37,9 +43,8 @@ export function onPermission(changed: () => void): () => void {
   };
 }
 
-// 没有权限时什么都不弹，也不报错。同一条同一刻用同一个 tag：几个标签页都弹了，后弹的替换先弹的
-export function notify(r: Ring, open: (path: string) => void): Notification | undefined {
-  if (!allowed()) return;
+// 没有权限的，浏览器自己什么都不弹。同一条同一刻用同一个 tag：几个标签页都弹了，后弹的替换先弹的
+export function notify(r: Ring, open: (path: string) => void): Notification {
   const shown = new Notification(r.title, { body: r.body, tag: nameOf(r), icon });
   shown.onclick = () => {
     shown.close();

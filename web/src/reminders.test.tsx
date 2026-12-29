@@ -13,7 +13,7 @@ const task = (id: string, startTime: string, extra = {}) => ({
   id, level: 4, title: '开会', description: null, periodStart: '2026-12-16', periodEnd: '2026-12-16', startTime: `${startTime}:00`, endTime: '23:00:00', estimatedDurationMin: null, status: 1, ...extra,
 });
 const reminder = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？', schedule: '每天 21:00' };
-const REMIND = '在这台电脑上提醒我', WHY = '任务开始、插件到点时弹通知。网页开着才响，手机照常响', BLOCKED = '浏览器没让弹通知，现在不会响。点地址栏左边的图标，把通知改成允许';
+const REMIND = '在这台电脑上提醒我', WHY = '任务开始、插件到点时弹通知。网页开着才响，手机照常响', BLOCKED = '浏览器没让弹通知，现在不会响。点地址栏左边的图标，把通知改成允许；Safari 在「设置 › 网站 › 通知」里改';
 
 beforeEach(() => {
   setUp();
@@ -114,6 +114,20 @@ describe('设置页的开关', () => {
     await show('/', '/settings');
     await until('15:01:00');
     expect([title(), toggle(), has(REMIND), titles(), loads()]).toEqual(['设置', null, false, [], 0]);
+  });
+  it('平板先当触屏打开网页，后来接上键盘：设置里有了开关，打开就响', async () => {
+    fakeDesk({ permission: 'default', touch: true });
+    await show('/');
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    await press(screen.getByRole('link', { name: '阿明' }));
+    await press(toggle()!);
+    await until('15:01:00');
+    expect(titles()).toEqual(['开会']);
+  });
+  it('安卓的浏览器，被当成电脑的（有的三星手机、接了键盘的平板）：试过弹不了，没有这个开关，也不问能不能发通知', async () => {
+    fakeDesk({ permission: 'default', illegal: true });
+    await show('/', '/settings');
+    expect([title(), toggle(), has(REMIND), desk.asked]).toEqual(['设置', null, false, 0]);
   });
   it('不能弹通知的浏览器：没有这个开关', async () => {
     Reflect.deleteProperty(window, 'Notification');

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Message } from '../types';
-import { isLocal } from './merge';
+import { isLocal, replied } from './merge';
 
 // 插件问的那句，哪几次点开的（visit）已经回过了。留在这个标签页里：离开再返回、刷新网页，都不再问
 const KEY = 'askAnswered';
@@ -11,11 +11,6 @@ const kept = (): string[] => {
   } catch {
     return [];
   }
-};
-// 第 i 句回好没有：后面那条是秘书的话。它后面几乎同一刻又是用户的话，那是插件又在问，不算
-const replied = (list: Message[], i: number) => {
-  const [reply, next] = i < 0 ? [] : list.slice(i + 1, i + 3);
-  return reply?.role === 2 && !(next?.role === 1 && Date.parse(next.createdAt) - Date.parse(reply.createdAt) < 1000);
 };
 
 export function useAnswers() {

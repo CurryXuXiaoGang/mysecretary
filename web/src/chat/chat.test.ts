@@ -101,6 +101,10 @@ describe('mergeLatest', () => {
       expect(order([s1, q, card], [s1, q])).toEqual(['s1', 's2', 'local_card']);
       expect(order([s1, q, card], [s1, q, rec('s4', 'q2', 4)])).toEqual(['s1', 's2', 'local_card', 's4']);
     });
+    it('后面那句是插件又在问（在提问页回的），不是它的回答：卡片不动，不插到问和答的中间', () => {
+      const later = [rec('s4', '体重多少？', 5, 2), rec('s5', '62.4', 5), rec('s6', '记好了', 6, 2)];
+      expect(order([s1, q, card], [s1, q, ...later])).toEqual(['s1', 's2', 'local_card', 's4', 's5', 's6']);
+    });
     it('问候还在原来的位置；卡片之后没发出去的问题，还在卡片之后', () => {
       const greeting: Message = { ...rec('local_hi', '早上好', 2, 2), isProactiveGreeting: true };
       expect(order([s1, q, greeting, card, rec('local_2', '没发出去', 4)], [s1, q, a]))

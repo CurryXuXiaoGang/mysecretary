@@ -1,4 +1,4 @@
-import { peek } from '../api';
+import { ApiError, peek } from '../api';
 import { PluginSummary } from '../plugins/types';
 import { Task } from '../types';
 import { Clock, startClock } from './clock';
@@ -57,9 +57,9 @@ export function ringBells(open: (path: string) => void) {
       }),
     ]);
     if (turn !== asked) return;
-    if (!all.some((x) => x.status === 'fulfilled')) return; // 都没取到：正在核对的等满，网可能马上就连上
-    if (all.every((x) => x.status === 'fulfilled')) due = began + REFRESH; // 从问的那一刻算：取到一半睡着了，醒来不当成刚取过
-    clock?.wake(); // 多了、少了几条：看钟的重算
+    // 从问的那一刻算：取到一半睡着了，醒来不当成刚取过。登录过期的也不急，人回来以前都取不到
+    if (all.every((x) => x.status === 'fulfilled' || (x.reason as ApiError).status === 401)) due = began + REFRESH;
+    if (all.some((x) => x.status === 'fulfilled')) clock?.wake(); // 多了、少了几条：看钟的重算。都没取到的，正在核对的等满：网可能马上就连上
   };
   // 到 to 为止该响、还没响的。晚了太久的、打开开关以前的不算
   const missed = (to: number) => {
@@ -69,8 +69,7 @@ export function ringBells(open: (path: string) => void) {
   const ring = (r: Ring) => {
     settle([nameOf(r)]);
     try {
-      const n = notify(r, open);
-      if (n) shown.push(n);
+      shown.push(notify(r, open));
     } catch { /* 这一条弹不出来，别的照样 */ }
   };
 
@@ -104,8 +103,12 @@ export function ringBells(open: (path: string) => void) {
   window.addEventListener('storage', onNews);
   window.addEventListener('online', onLine);
   const { locks } = navigator;
-  if (locks) locks.request('reminders', { signal: over.signal }, run).catch(() => { if (!clock && !over.signal.aborted) void run(); }); // 不给「锁」：自己响
-  else void run();
+  if (!locks) void run();
+  else locks.request('reminders', { signal: over.signal }, run).catch((e) => {
+    if (over.signal.aborted) return;
+    if (clock) throw e; // 响着响着程序出了错：照样传出去，错误上报才收得到
+    void run(); // 不给「锁」：自己响
+  });
   return {
     reload,
     stop: () => {

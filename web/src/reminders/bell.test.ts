@@ -386,6 +386,15 @@ describe('Scenario 开着三个标签页：只由一个来响', () => {
     await until('15:31:00');
     expect(titles()).toEqual(['任务1', '任务2']);
   });
+  it('还排着队就停了：不开看钟的线程，也不去取', async () => {
+    const thread = vi.fn();
+    vi.stubGlobal('Worker', class { terminate() {} constructor() { thread(); } });
+    fakeDesk({ leading: false });
+    await start();
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([thread.mock.calls.length, loads()]).toEqual([0, 0]);
+  });
   it('停下来以后让给别的标签页', async () => {
     await start();
     const taken = vi.fn(async () => {});
@@ -487,6 +496,18 @@ describe('响之前按最新的来', () => {
     offline = false;
     await until('15:01:00');
     expect(titles()).toEqual(['任务1']);
+  });
+  it('登录过期了、人还没回来：5 分钟才再去问一次；又登录了，5 分钟内跟上', async () => {
+    await start();
+    await until('14:10:30');
+    fetchMock.mockImplementation(async () => new Response('{}', { status: 401 })); // 续期也被拒
+    const before = loads();
+    await until('14:30:30');
+    expect(loads() - before).toBe(4);
+    fetchMock.mockImplementation(async (url: string) => reply(url));
+    tasks = [task('9', '14:40')];
+    await until('14:41:00');
+    expect(titles()).toEqual(['任务9']);
   });
   it('在这个网页上刚说完一句「10 秒以后提醒我」：马上跟上，准点弹', async () => {
     tasks = [];
@@ -639,6 +660,14 @@ it('浏览器里存不下东西了：照样响，不反复响', async () => {
   await until('15:11:00');
   full.mockRestore();
   expect(titles()).toEqual(['任务1', '任务2']);
+});
+it('响铃的程序自己出了错：传出去，错误上报才收得到，不悄悄停掉', async () => {
+  const { locks } = navigator, unhandled = vi.fn();
+  const request = (name: string, options: LockOptions, run: () => Promise<void>) => ({ catch: (next: (e: unknown) => void) => locks.request(name, options, run).catch(next).catch(unhandled) });
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } });
+  tasks = [null as unknown as Task]; // 程序没料到的
+  await start();
+  expect(unhandled).toHaveBeenCalledWith(expect.any(TypeError));
 });
 it('浏览器不给「锁」：不等了，自己响', async () => {
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async () => { throw new DOMException('', 'SecurityError'); } } });
