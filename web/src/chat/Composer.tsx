@@ -2,6 +2,7 @@ import { MouseEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Key, t } from '../i18n';
 import { shouldSend } from '../shouldSend';
+import { touchOnly } from '../touchOnly';
 import { Context } from '../types';
 import { warmUp } from '../voice/aloud';
 import { canRecord } from '../voice/recorder';
@@ -12,9 +13,6 @@ import { useChat } from './store';
 // 按下按钮时不让它抢走光标：手机键盘不收起来，发完接着打
 // oxlint-disable-next-line react/only-export-components
 export const keepFocus = (e: MouseEvent) => e.preventDefault();
-
-// 只有触屏的设备，键盘按不出 Shift 加回车：回车就是换行，点「发送」才发
-const touchOnly = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 export function Composer({ context, hint, draft: state }: { context?: Context; hint: string; draft: DraftState }) {
   const { send, streaming, noCredits } = useChat();
@@ -70,7 +68,7 @@ export function Composer({ context, hint, draft: state }: { context?: Context; h
             onChange={(e) => { setDraft({ text: e.target.value, spoken: draft.spoken && e.target.value !== '' }); setWarning(undefined); }}
             onKeyDown={(e) => {
               const enter = { key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode };
-              if (!shouldSend(enter) || touchOnly()) return;
+              if (!shouldSend(enter) || touchOnly()) return; // 只有触屏的：回车就是换行，点「发送」才发
               e.preventDefault();
               if (!e.repeat) submit(); // 用回车点了「说完了」手还没松：光标已经在这里，别把刚说的发出去
             }} />

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { api, authFetch, browser, deleteAccount, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
+import { api, authFetch, browser, deleteAccount, logout, onSignedOut, onTestSessionLost, peek, testMode, toLogin } from './api';
 import { setLang } from './i18n';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -42,6 +42,24 @@ describe('api', () => {
     await expect(api('/users/me')).rejects.toMatchObject({ status: 401 });
     expect(signedOut).toHaveBeenCalled();
     expect(testMode.on()).toBe(false);
+  });
+  it('后台自己去取的：照样续期；续不了也不打断人，不去登录页，测试记号也不动', async () => {
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(200, {})).mockResolvedValueOnce(json(200, { ok: 1 }));
+    await expect(peek('/plugins')).resolves.toEqual({ ok: 1 });
+    testMode.enter();
+    fetchMock.mockImplementation(async () => json(401, {}));
+    await expect(peek('/plugins')).rejects.toMatchObject({ status: 401 });
+    expect([signedOut.mock.calls.length, testMode.on()]).toEqual([0, true]);
+    const lost = vi.fn();
+    onTestSessionLost(lost);
+    fetchMock.mockImplementation(async () => json(403, { code: 'test_account_forbidden' }));
+    await expect(peek('/plugins')).rejects.toMatchObject({ status: 403 });
+    expect([lost.mock.calls.length, testMode.on()]).toEqual([0, true]);
+  });
+  it('后台取的和人点的撞在一起，共用的那次续期被拒：人点的照样去登录页', async () => {
+    fetchMock.mockImplementation(async () => json(401, {}));
+    await Promise.allSettled([peek('/plugins'), api('/users/me')]);
+    expect(signedOut).toHaveBeenCalledTimes(1);
   });
   it('续期成功后仍是 401：当错误抛出，不退出、不循环', async () => {
     fetchMock.mockImplementation(async (url: string) => (url.startsWith(LOGIN) ? json(200, {}) : json(401, { message: 'x' })));

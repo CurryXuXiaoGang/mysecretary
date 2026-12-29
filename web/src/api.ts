@@ -84,13 +84,16 @@ export async function deleteAccount(): Promise<boolean> {
   return true;
 }
 
-export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
+// quiet：后台自己去取的，不是人点的。登录过期、不在名单里了，都不打断正在看的页面，等人回来再说
+export async function authFetch(path: string, init: RequestInit = {}, quiet = false): Promise<Response> {
   const asTest = testMode.on();
   let res = await send(path, init);
   if (res.status === 401) {
     if (!(await refresh())) {
-      testMode.leave();
-      signedOut();
+      if (!quiet) {
+        testMode.leave();
+        signedOut();
+      }
     } else {
       // 等续期的时候换了账户：不重发，免得记进另一个账户
       if (testMode.on() !== asTest) throw new ApiError(0, t('errorNetwork'));
@@ -101,7 +104,7 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
   if (res.ok) return res;
   const error = await toError(res);
   // 已经不在名单里：退回自己的账户，原请求不重发。别的 403（例如插件没安装）不动账户
-  if (error.code === 'test_account_forbidden' && testMode.on()) {
+  if (error.code === 'test_account_forbidden' && testMode.on() && !quiet) {
     testMode.leave();
     testSessionLost();
   }
@@ -110,6 +113,11 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
 
 export async function api<T = unknown>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await authFetch(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  return read<T>(res);
+}
+export const peek = async <T>(path: string): Promise<T> => read<T>(await authFetch(path, {}, true));
+
+async function read<T>(res: Response): Promise<T> {
   const text = await res.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -123,4 +131,3 @@ async function toError(res: Response): Promise<ApiError> {
   }
   return new ApiError(res.status, message, data.code, data.retryAfterSeconds, Array.isArray(data.issues) ? data.issues : undefined);
 }
-
