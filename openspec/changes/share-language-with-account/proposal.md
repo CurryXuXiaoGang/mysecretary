@@ -25,7 +25,7 @@
 ## 接口约定要点（登录服务已确认）
 
 - 访问令牌带 `language`（没选过就不带）和 `language_rev`（总是带；0 表示没选过；每写成功一次加 1）。`language_rev` 为 0 一律按没选过处理，不管带没带 `language`。
-- 以 curryxu 仓库 `docs/contracts/login.md` 第 7 版（3.2 节、第 4 节）为准。
+- 以 curryxu 仓库 `docs/contracts/login.md` 第 7 版定稿（3.2 节、第 4 节）为准。
 - 登录服务退回旧版时令牌不带 `language_rev`：只用本地语言；用手里旧令牌调 `language/sync` 会得到 403 或 404，按"暂时存不了"处理。退回期间改的语言不加次数，重新发布后要用户再点一次才跟上。
 - `POST /api/auth/language/sync`，Bearer 认证，请求体 `{language, ifRev?}`，返回 `{applied, language, languageRev}`；检查顺序和错误码同 `nickname/sync`。
 - 登录服务加 `language_rev` 列，已经有语言的账号迁移成 1；现有网页接口也加 1；主页保存语言后续期一次。
