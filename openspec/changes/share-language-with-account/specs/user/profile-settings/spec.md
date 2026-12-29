@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 获取当前用户信息
-`GET /users/me` SHALL 返回已认证用户的以下字段：`id`、`nickname`、`avatarUrl`、`timezone`、`language`、`languageRev`、`assistantName`、`voiceReplyEnabled`、`nightSummaryTime`、`morningGreetingTime`、`sleepStartTime`、`sleepEndTime`、`workStartTime`、`workEndTime`、`createdAt`、`needsOnboarding`。`assistantName` SHALL 始终是当前生效的秘书名字；`nickname` 没有时为 `null`；`createdAt` 是秘书资料的创建时间；`languageRev` 是账号语言的修改次数，0 表示账号没选过。响应 SHALL NOT 包含邮箱、密码摘要、`termsVersion`、`status` 等字段。
+`GET /users/me` SHALL 返回已认证用户的以下字段：`id`、`nickname`、`avatarUrl`、`timezone`、`language`、`languageRev`、`assistantName`、`voiceReplyEnabled`、`nightSummaryTime`、`morningGreetingTime`、`sleepStartTime`、`sleepEndTime`、`workStartTime`、`workEndTime`、`createdAt`、`needsOnboarding`。`assistantName` SHALL 始终是当前生效的秘书名字；用户没起过名时的默认名，在返回的 `languageRev` 大于 0（账号选过语言）时 SHALL 按返回的 `language` 取，否则按请求语言取；`nickname` 没有时为 `null`；`createdAt` 是秘书资料的创建时间；`languageRev` 是账号语言的修改次数，0 表示账号没选过。响应 SHALL NOT 包含邮箱、密码摘要、`termsVersion`、`status` 等字段。
 
 #### Scenario: 获取资料成功
 - **WHEN** 已登录用户调用 `GET /users/me`

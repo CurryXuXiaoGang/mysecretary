@@ -89,6 +89,21 @@ describe.skipIf(!ds)('设置接口和账号语言', () => {
     expect((await me(token(null))).body).toMatchObject({ language: 'en', languageRev: 0 });
   });
 
+  it('默认秘书名：账号选过语言按账号的取（请求头还是旧语言），起过名的不变', async () => {
+    await seed('en', 2);
+    const zh = { 'Accept-Language': 'zh' };
+    expect((await me(token(2, 'en'), zh)).body.assistantName).toBe('Xiaobai');
+    await users().update({ id: '7' }, { assistantName: '阿福' });
+    expect((await me(token(2, 'en'), zh)).body.assistantName).toBe('阿福');
+  });
+
+  it('默认秘书名：对外 languageRev 为 0 时照旧按请求语言', async () => {
+    await seed('en', 2);
+    expect((await me(token(null), { 'Accept-Language': 'zh' })).body.assistantName).toBe('小白');
+    await seed('en', 0);
+    expect((await me(token(0), { 'Accept-Language': 'zh' })).body.assistantName).toBe('小白');
+  });
+
   it('用户的选择写进账号：发本人令牌，按返回值保存，记一次事件', async () => {
     fetcher.mockImplementation(ok('en', 2));
     const t = token();
@@ -233,6 +248,17 @@ describe.skipIf(!ds)('设置接口和账号语言', () => {
     expect(await row('0')).toMatchObject({ language: 'en', languageRev: 2 });
     expect((await me(t)).body).toMatchObject({ id: '7', language: 'en', languageRev: 2 });
     expect(languageEvents()).toEqual([{ key: 'language' }]);
+  });
+
+  it('在测试账户里切语言、登录服务失败：503，本人和测试账户两行都不变', async () => {
+    await users().update({ id: '0' }, { language: 'zh', languageRev: 1 });
+    fetcher.mockImplementation(reply(500, {}));
+    const res = await patch({ accountLanguage: 'en', workStartTime: '10:00' }, token(), TEST);
+    expect(res.status).toBe(503);
+    const unchanged = { language: 'zh', languageRev: 1, workStartTime: '09:00:00' };
+    expect(await row('7')).toEqual(unchanged);
+    expect(await row('0')).toEqual(unchanged);
+    expect(languageEvents()).toEqual([]);
   });
 
   it('在测试账户里改昵称仍不碰账号', async () => {

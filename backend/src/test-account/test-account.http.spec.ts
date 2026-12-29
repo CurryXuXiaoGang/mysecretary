@@ -266,6 +266,17 @@ describe.skipIf(!ds)('测试账户：切换、资料标记、注销拒绝（真�
     expect(Number(balance[0].balance)).toBe(50_000);
   });
 
+  it('清空测试账户不改变语言和次数', async () => {
+    const owner = await seedUser('owner');
+    ownerIds = [owner];
+    await post('/test-account/switch', languageToken(owner, 'en', 3));
+
+    const res = await asTest(post('/test-account/reset', languageToken(owner, 'en', 3)));
+
+    expect(res.status).toBe(200);
+    expect((await testAccounts())[0]).toMatchObject({ language: 'en', language_rev: 3 });
+  });
+
   it('普通账户（包括名单内的用户）调用 reset：403，任何数据都不动', async () => {
     const owner = await seedUser('owner');
     ownerIds = [owner];
