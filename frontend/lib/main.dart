@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'services/api_service.dart';
+import 'services/crash/crash_reporter.dart';
+import 'services/page_tracker.dart';
 import 'services/legal_service.dart';
 import 'providers/auth_provider.dart';
 import 'providers/plugins_provider.dart';
@@ -40,6 +43,10 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 放在别的初始化之前，启动阶段的错误也能报
+  final crashPlatform = crashPlatformName(release: kReleaseMode, web: kIsWeb, target: defaultTargetPlatform);
+  if (crashPlatform != null) installCrashReporting(CrashReporter(platform: crashPlatform));
 
   final container = ProviderContainer();
   ApiService().init(
@@ -242,6 +249,7 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         ),
       ],
     );
+    PageTracker.attach(router);
 
     return Consumer(
       builder: (context, ref, _) => MaterialApp.router(
