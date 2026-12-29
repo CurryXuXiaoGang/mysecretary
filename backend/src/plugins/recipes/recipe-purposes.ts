@@ -30,6 +30,28 @@ export interface RecipePurpose {
   examples: RecipeExample[];
 }
 
+/**
+ * 按结构认出是哪类用途；混着搭的认不出，返回 null。
+ * 和 App 的 purposeOf（frontend/lib/pages/plugins/widgets/builder/builder_flow.dart）是同一套规则，两边要一起改
+ */
+export function purposeOf(pkg: RecipePackage): RecipePurpose['id'] | null {
+  const does = pkg.abilities.map(a => a.action).join();
+  const { record, daily, page, remind } = pkg;
+  const showsRecords = !!record && page?.show === 'records';
+
+  if (showsRecords && does === 'add_record,show_recent' && (!daily || daily.source === 'records_summary')) return 'log';
+  if (remind) return !record && does === '' && !daily && !page ? 'remind' : null;
+  if (
+    showsRecords && does === 'add_record,suggest_tasks' && pkg.abilities[1].recentDays > 0 &&
+    record.fields.length === 1 && record.fields[0].type === 'text' && !daily
+  ) return 'inbox';
+  if (record) return null;
+  if (does === 'ask_model' && !daily && !page) return 'write';
+  const ownLines = daily?.source === 'pool' && page?.show === 'pool';
+  const aiLines = daily?.source === 'model' && !page;
+  return does === '' && (ownLines || aiLines) ? 'daily' : null;
+}
+
 export function recipePurposes(language: Language): RecipePurpose[] {
   // 中英文挨着写，结构只有一份，两种语言不会对不上
   const tr = (zh: string, en: string) => (language === 'zh' ? zh : en);

@@ -6,7 +6,8 @@ import '../services/api_service.dart';
 import 'auth_provider.dart';
 import 'calendar_provider.dart';
 
-typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content, {int inputType, ChatContext? context});
+typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content,
+    {int inputType, ChatContext? context, String entry});
 
 class ChatState {
   final List<ChatMessage> messages;
@@ -109,7 +110,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
   }
 
-  Future<void> sendMessage(String content, {int inputType = 1, ChatContext? context}) async {
+  Future<void> sendMessage(String content,
+      {int inputType = 1, ChatContext? context, String entry = 'chat'}) async {
     if (state.isStreaming) return;
 
     // 先乐观地添加用户消息
@@ -138,7 +140,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     String accumulated = '';
     var testAccountReset = false;
     try {
-      await for (final chunk in _sendStream(content, inputType: inputType, context: context)) {
+      await for (final chunk in _sendStream(content, inputType: inputType, context: context, entry: entry)) {
         final type = chunk['type'];
         if (type == 'text') {
           accumulated += chunk['content'] as String? ?? '';

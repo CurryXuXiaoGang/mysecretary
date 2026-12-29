@@ -1,3 +1,4 @@
+import { usageHeaders } from './analytics/usage';
 import { getLang, t } from './i18n';
 
 export class ApiError extends Error {
@@ -41,10 +42,15 @@ async function request(url: string, init: RequestInit): Promise<Response> {
 }
 
 function send(path: string, init: RequestInit): Promise<Response> {
-  const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'Accept-Language': getLang() };
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string>), 'Accept-Language': getLang(), ...usageHeaders() };
   if (init.body) headers['Content-Type'] = 'application/json';
   if (testMode.on()) headers['X-Test-Account'] = '1';
   return request(`/api${path}`, { ...init, headers });
+}
+
+// 使用统计的上报：带登录状态，但不续期、不跳登录页（后台发送不能打断界面）。没收下的由调用方留着
+export async function sendUsage(body: string, keepalive: boolean): Promise<number> {
+  return (await send('/events', { method: 'POST', body, keepalive })).status;
 }
 
 // 调登录服务：跨域带它的 Cookie，只能带 Content-Type 和 Accept-Language（它只放行这些）。任何 2xx 都算成功

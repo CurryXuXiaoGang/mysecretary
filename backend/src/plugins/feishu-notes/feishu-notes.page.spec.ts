@@ -517,6 +517,7 @@ describe('FeishuNotesProvider.handleAction', () => {
     expect(() => validateActionResult(result)).not.toThrow();
     expect((result as any).toast).toContain('飞书暂时不可用');
     expect(result).not.toHaveProperty('page');
+    expect(result).toMatchObject({ failed: true });
     expect((failingClient as any).addNote).toHaveBeenCalledOnce();
   });
 });

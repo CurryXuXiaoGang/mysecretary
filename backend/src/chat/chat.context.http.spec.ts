@@ -77,11 +77,10 @@ describe('POST /chat/messages 的页面上下文（线上同款校验管道）',
     expect(context).not.toHaveProperty('text');
   });
 
-  it('说出来的消息带 inputType 2，聊天服务要收到；不带的算打字；别的数 400', async () => {
+  it('说出来的消息带 inputType 2，聊天服务要收到；不带的算打字', async () => {
     await send({ content: '明天开会', inputType: 2 });
     await send({ content: '明天开会' });
     expect(handleMessage.mock.calls.map((c) => c[2])).toEqual([2, 1]);
-    expect((await send({ content: '明天开会', inputType: 3 })).status).toBe(400);
   });
 
   it('没有上下文（聊天页）：聊天服务收到的上下文是 undefined', async () => {
@@ -122,6 +121,18 @@ describe('POST /chat/messages 的页面上下文（线上同款校验管道）',
     const context = handleMessage.mock.calls[0][3];
     expect(context).not.toHaveProperty('title');
     expect(context).not.toHaveProperty('startTime');
+  });
+
+  it.each([
+    ['语音、任务详情里的聊天框', { inputType: 2, entry: 'task_inline' }, [2, 'task_inline']],
+    ['都没带（旧版客户端）', {}, [1, 'chat']],
+    ['不认识的取值不挡消息', { inputType: 9, entry: '我写的话' }, [1, 'chat']],
+  ])('输入方式和入口：%s', async (_name, body, [inputType, entry]) => {
+    const res = await send({ content: '你好', ...body });
+
+    expect(res.status).toBeLessThan(300);
+    expect(handleMessage.mock.calls[0][2]).toBe(inputType);
+    expect(handleMessage.mock.calls[0][4]).toBe(entry);
   });
 
   it('消息超过 500 字符仍然是 400（原有校验不受影响）', async () => {

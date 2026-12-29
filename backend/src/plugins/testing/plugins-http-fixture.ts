@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { AnalyticsService } from '../../analytics/analytics.service';
+import { testAnalytics } from '../../analytics/testing/analytics-stub';
 import { setupApp } from '../../app.setup';
 import { User } from '../../users/entities/user.entity';
 import { CreditService } from '../../billing/credit.service';
@@ -43,6 +45,8 @@ export interface PluginsAppOptions {
   model?: RecipeModel;
   /** 余额；缺省是余额够、扣点什么都不做 */
   credits?: Pick<CreditService, 'hasBalance' | 'consume'>;
+  /** 使用统计的写入口；缺省是功能关闭 */
+  analytics?: AnalyticsService;
 }
 
 // 用线上同款的 HTTP 配置和真实全局登录守卫起一个仅含插件控制器的应用
@@ -83,6 +87,7 @@ export async function createPluginsApp(
       { provide: RECIPE_CHAT_MODEL, useValue: model },
       PluginConnectionService,
       { provide: PLUGIN_TOKEN_CRYPTO, useValue: null },
+      { provide: AnalyticsService, useValue: options.analytics ?? testAnalytics(ds) },
       testGuardProvider(ds),
       ...extraProviders,
     ],

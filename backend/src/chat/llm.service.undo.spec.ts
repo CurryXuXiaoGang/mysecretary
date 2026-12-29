@@ -8,6 +8,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 const user = {
   id: '3',
@@ -44,6 +45,7 @@ describe('撤销上一次修改的工具和轮次上下文', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         {
           provide: ConfigService,
           useValue: {

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import '../models/task.dart';
+import 'analytics/usage.dart';
 
 class CalendarService {
   static final CalendarService _instance = CalendarService._internal();
@@ -41,9 +42,10 @@ class CalendarService {
         'rangeStart': today.millisecondsSinceEpoch,
         'rangeEnd': rangeEnd.millisecondsSinceEpoch,
       });
+      Usage.permission('calendar', true);
       return (count ?? 0) >= 0;
     } on PlatformException catch (e) {
-      if (e.code == 'PERMISSION_DENIED') return false;
+      if (e.code == 'PERMISSION_DENIED') Usage.permission('calendar', false);
       return false;
     }
   }

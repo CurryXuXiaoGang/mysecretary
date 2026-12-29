@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_context.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/voice_reply_provider.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/avatar_widget.dart';
+import '../../billing/open_billing.dart';
 import 'chat_composer.dart';
 import 'chat_message_list.dart';
 import 'chat_speaker.dart';
@@ -20,6 +20,7 @@ class InlineChat extends ConsumerStatefulWidget {
     required this.hintText,
     required this.contextBuilder,
     required this.maxPanelHeight,
+    required this.entry,
   });
 
   // 输入框的占位文字，说明这个聊天框是针对哪一天、哪条任务的
@@ -28,6 +29,8 @@ class InlineChat extends ConsumerStatefulWidget {
   final ChatContext? Function() contextBuilder;
   // 面板展开后的高度：页面内容区高度的一半。键盘弹起时内容区变矮，面板跟着变矮
   final double maxPanelHeight;
+  // 哪个页面的聊天框：calendar_inline、task_inline
+  final String entry;
 
   @override
   ConsumerState<InlineChat> createState() => _InlineChatState();
@@ -68,7 +71,7 @@ class _InlineChatState extends ConsumerState<InlineChat> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => context.push('/billing')),
+          if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
           AnimatedContainer(
             key: const Key('inline-chat-panel'),
             duration: const Duration(milliseconds: 200),
@@ -117,6 +120,7 @@ class _InlineChatState extends ConsumerState<InlineChat> {
           ChatComposer(
             hintText: widget.hintText,
             contextBuilder: widget.contextBuilder,
+            entry: widget.entry,
             onSend: () => _setExpanded(true),
           ),
         ],

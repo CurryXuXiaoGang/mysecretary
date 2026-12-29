@@ -886,7 +886,7 @@ describe('Scenario: 失败不扣点', () => {
     const cap = p.capabilities.find(c => c.name === 'ask_model')!;
     await cap.invoke(makeCtx(), { material: '问题' });
 
-    expect(credits.consume).toHaveBeenCalledWith('u1', 200);
+    expect(credits.consume).toHaveBeenCalledWith('u1', 200, 'plugin');
   });
 
   it('suggest_tasks：模型抛错 → consume 不被调用，返回 modelFailed 错误', async () => {

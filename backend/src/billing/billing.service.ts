@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { CreditPackage } from './entities/credit-package.entity';
 import { PurchaseOrder } from './entities/purchase-order.entity';
 import { CreditService } from './credit.service';
@@ -16,6 +17,7 @@ export class BillingService {
     private readonly orderRepo: Repository<PurchaseOrder>,
     private readonly configService: ConfigService,
     private readonly creditService: CreditService,
+    private readonly analytics: AnalyticsService,
   ) {}
 
   async getPackages() {
@@ -73,6 +75,7 @@ export class BillingService {
     );
 
     await this.creditService.topUp(userId, pkg.creditCount, 'purchase', order.id);
+    void this.analytics.record(userId, 'order_paid', { package: pkg.code, amount_cents: order.amountCents }, 'ios');
     return { success: true, order };
   }
 }

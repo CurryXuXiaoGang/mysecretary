@@ -1,9 +1,11 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { usage } from './analytics/usage';
 import { dropDrafts } from './builder/tabDraft';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
 import { getLang, hasExplicitLang, setLang, t, useLang } from './i18n';
+import { pageTemplate } from './pageTemplate';
 import { afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
 import { ChatProvider } from './chat/store';
@@ -172,12 +174,27 @@ export function App() {
     };
   }, [navigate, reload, reloadData, comeBack]);
 
+  // 使用统计跟着登录的账号和当前页面走。资料重读中（换了账号）算没有账号：旧账号没发的留着，不发
+  useEffect(() => {
+    usage.tracker?.setAccount(user?.id ?? null, !!user && user.usageStats !== false && !user.isTestAccount);
+  }, [user]);
+  useEffect(() => {
+    // 没走完引导的，主页马上会转到引导页
+    if (user && !(user.needsOnboarding && location.pathname === '/')) usage.tracker?.pageChanged(pageTemplate(location.pathname));
+  }, [location.pathname, user]);
+
+  // 退出和注销后本机不留任何账号的记录；登录失效不算，记录留着等同一账号回来
   const signOut = () => {
     dropDrafts(); // 没保存的插件不留给下一个人
-    void logout().then(signedOut);
+    usage.tracker?.signingOut(); // 在退掉登录之前
+    void logout().then(() => {
+      usage.tracker?.forgetAll();
+      signedOut();
+    });
   };
   const deleted = () => {
     dropDrafts();
+    usage.tracker?.forgetAll();
     testMode.leave();
     signedOut();
   };

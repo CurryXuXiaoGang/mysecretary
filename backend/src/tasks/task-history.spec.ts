@@ -9,6 +9,7 @@ import { withTaskHistory } from './task-history';
 import { TaskUndoService } from './task-undo.service';
 import { TasksService } from './tasks.service';
 import { seedTask, seedUser } from './testing/task-seeds';
+import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -20,7 +21,7 @@ describe.skipIf(!ds)('聊天修改任务时记下初定日期、延期次数和�
 
   beforeEach(async () => {
     await ds!.query('TRUNCATE task_undo_operations, task_undo_batches, tasks, users RESTART IDENTITY CASCADE');
-    tasks = new TasksService(ds!.getRepository(Task), ds!, new TaskUndoService(ds!));
+    tasks = new TasksService(ds!.getRepository(Task), ds!, new TaskUndoService(ds!), testAnalytics());
     user = await seedUser(ds!);
   });
   afterAll(async () => {

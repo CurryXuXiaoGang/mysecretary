@@ -22,7 +22,7 @@ describe('api', () => {
     fetchMock.mockImplementation(async () => json(200, {}));
     setLang('en', false);
     await api('/users/me');
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Accept-Language': 'en' });
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Accept-Language': 'en', 'X-Usage': 'off' }); // 没启动使用统计（开发构建）
     testMode.enter();
     await api('/users/me');
     expect(fetchMock.mock.calls[1][1].headers['X-Test-Account']).toBe('1');

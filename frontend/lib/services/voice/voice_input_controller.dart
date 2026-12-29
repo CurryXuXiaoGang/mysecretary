@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import '../analytics/usage.dart';
 import 'audio_capture.dart';
 import 'pcm_chunker.dart';
 import 'transcript_assembler.dart';
@@ -104,6 +105,7 @@ class VoiceInputController {
 
     try {
       final granted = await capture.ensurePermission();
+      Usage.permission('microphone', granted);
       if (gen != _generation) return;
       if (!granted) {
         _finish(gen, const VoiceFailed(VoiceFailure.permission));

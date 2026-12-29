@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DataSource, EntityManager } from 'typeorm';
+import { AnalyticsService } from '../analytics/analytics.service';
 
 export interface PurgeResult {
   // 这次实际删除或置空了多少行；0 表示没有任何东西需要清
@@ -14,7 +15,10 @@ export const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 't
 export class AccountPurgeService {
   private readonly logger = new Logger(AccountPurgeService.name);
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly analytics: AnalyticsService,
+  ) {}
 
   // 收到注销通知：置为已注销并清除个人数据，同一个事务，任何一步失败都整体回滚。可重复执行。
   // 还没进过秘书的编号插一行已注销的占位资料，这样它没过期的令牌建不出新资料
@@ -54,6 +58,9 @@ export class AccountPurgeService {
     for (const table of PERSONAL_TABLES) {
       await run(`DELETE FROM ${table} WHERE user_id IN (${scope})`);
     }
+    // 使用记录按摘要归属，没有用户编号，不在上面的清单里
+    const users: { id: string }[] = await em.query(scope, params);
+    affected += await this.analytics.deleteFor(users.map((u) => u.id), em);
     // 订单留着（退款、开票、交易记录保存），但苹果内购的原始凭据可能含个人信息，清掉
     await run(`UPDATE purchase_orders SET raw_receipt = NULL, updated_at = now() WHERE raw_receipt IS NOT NULL AND user_id IN (${scope})`);
     await run(

@@ -7,6 +7,7 @@ import { UsersService } from '../users/users.service';
 import { SearchService } from '../search/search.service';
 import { CreditService } from '../billing/credit.service';
 import { fakeCredit, fakeSearch } from './testing/search-stubs';
+import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 describe('LlmService.buildTools', () => {
   let service: LlmService;
@@ -15,6 +16,7 @@ describe('LlmService.buildTools', () => {
     const module = await Test.createTestingModule({
       providers: [
         LlmService,
+        analyticsOff(),
         {
           provide: ConfigService,
           useValue: {
