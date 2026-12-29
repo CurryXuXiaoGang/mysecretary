@@ -44,7 +44,8 @@ erDiagram
 | `avatar_url` | 资料 |
 | `assistant_avatar`、`user_avatar` | 选中的预置头像编号（秘书 20 个、用户 12 个，见 `backend/src/users/avatar-ids.ts`），手机和网页同步；NULL 表示没选过 |
 | `timezone` | 默认 `Asia/Shanghai`，App 会自动同步；助手按它换算「现在几点」 |
-| `language` | 界面、助手回复使用的语言，`zh` 或 `en`，默认 `zh`；App 切换语言时同步，夜间排期等没有请求的任务读它 |
+| `language` | 界面、助手回复使用的语言，`zh` 或 `en`，默认 `zh`；账号选过时是账号语言的副本，用户在 App 或网页点选时更新，夜间排期等没有请求的任务读它 |
+| `language_rev` | 这份语言副本对应账号的第几次修改，整数，默认 0（账号没选过）；账号的值只在次数更大时写入。测试账户这两列抄自主人 |
 | `usage_stats` | 「使用数据统计」开关，默认 true；改成 false 时不再记，并删掉该用户已有的 `usage_events` |
 | `sleep_start_time`/`sleep_end_time` | 睡眠时段，默认 23:00–07:00，排期避开 |
 | `work_start_time`/`work_end_time` | 工作时段，默认 09:00–18:00，自动任务避开 |
@@ -232,6 +233,7 @@ erDiagram
 | `2026-12-28-drop-login-legacy.sql` | 删 `users` 的身份列、同意字段和编号默认值，删 `auth_verification_codes`、`legal_documents` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-29-nickname-rev.sql` | `users` 增加 `nickname_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-30-usage-analytics.sql` | 新建 `usage_events`、`usage_daily` 和索引，`users` 增加 `usage_stats` 列（默认 true） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-31-language-rev.sql` | `users` 增加 `language_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

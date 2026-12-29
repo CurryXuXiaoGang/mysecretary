@@ -199,7 +199,7 @@
 
 - 界面文案放在 `frontend/lib/l10n/app_zh.arb` 和 `app_en.arb`，**新增文案中英文一起写**。`frontend/test/l10n_parity_test.dart` 强制两份键完全一致、同一个键的参数相同、英文资源里没有汉字。
 - 后端面向用户的文案放在 `backend/src/i18n/messages.ts`，每条同时有 `zh` 和 `en`，通过 `t(key, params, language)` 取用。
-- 语言的选择顺序：本机显式选择，其次服务端记录的语言，最后系统语言（`providers/language_provider.dart`）。入口在登录页右上角和「我的」页，选择后立即生效并写回服务端。完整规则见 `user/language`。
+- 语言的选择顺序：账号选过的语言（资料里 `languageRev` 大于 0），其次本机记的，再次服务端记录的语言，最后系统语言（`providers/language_provider.dart`）。入口在登录页右上角和「我的」页，选择后立即生效；已登录时写进账号，失败不补写。退出登录后保留最后一次的语言。完整规则见 `user/language`（账号共用部分见变更 `share-language-with-account`）。
 
 ## 7. 相关规格
 

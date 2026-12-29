@@ -33,7 +33,7 @@
 
 ## 6. 文档和收尾
 
-- [ ] 6.1 更新 `openspec/prd.md`、`openspec/arch.md`、`docs/architecture.md`、`docs/database.md`、`deploy/README.md`（迁移表和上线顺序）。验证：逐条对照代码。
+- [x] 6.1 更新 `openspec/prd.md`、`openspec/arch.md`、`docs/architecture.md`、`docs/database.md`、`deploy/README.md`（迁移表和上线顺序）。验证：逐条对照代码。
 - [ ] 6.2 整体检查。验证：后端测试、`tsc --noEmit -p tsconfig.build.json`、lint、网页测试、App 测试全部通过（前后端不同时跑）。
 
 ## 7. 发布和验收
