@@ -11,7 +11,7 @@ Spec：同目录 `specs/`；做法：`design.md`；接口：`/Users/cxu160/curry
 - 旧字段 `language`：只写秘书，且只在库里次数为 0 时写；不记 `setting_changed`。
 - `setting_changed`（key `language`）只在用户点选且值真的变了时记；从令牌跟随不记。不改 `backend/src/analytics/events.json` 和任何事件字段。
 - 昵称那条结构保证不动：测试账户里 `Session.account` 仍然没有。
-- 退出登录后 App 和网页都保留最后一次的语言。
+- 退出登录后 App 和网页都保留最后一次的语言：包括账号没选过、本机也没点过（当时显示的是秘书记录）的情况，退出时把正在显示的语言记到本机，重开后仍是它。
 - 先写失败的测试再实现。注释和测试名用中文。仓库公开，测试数据不放真实个人信息。
 - 后端：`cd backend && ./node_modules/.bin/vitest run`（别用 npx）、`./node_modules/.bin/tsc --noEmit -p tsconfig.build.json`、`npm run lint`。连库测试必须真跑。
 - 网页：`cd web` 里按 package.json 的 test、typecheck/build 脚本。App：`cd frontend && flutter test`、`dart analyze`（别用 flutter analyze，路径含中文会崩）。前后端测试不同时跑。
