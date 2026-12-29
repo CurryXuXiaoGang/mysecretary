@@ -129,7 +129,7 @@ export class PluginRegistry {
     if (isTestAccount) {
       const ownerIds = this.testAccountOwners?.all() ?? [];
       return this.providers.filter(p => !p.isAvailableTo
-        || ownerIds.some(userId => p.isAvailableTo!({ userId, language: audience.language })));
+        || ownerIds.some(userId => p.isAvailableTo!({ ...audience, userId })));
     }
     return this.providers.filter(p => !p.isAvailableTo || p.isAvailableTo(audience));
   }

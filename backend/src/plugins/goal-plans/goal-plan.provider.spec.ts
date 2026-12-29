@@ -170,6 +170,16 @@ describe('GoalPlanProvider: isAvailableTo', () => {
     const p = new GoalPlanProvider(plan);
     expect(p.isAvailableTo({ userId: 'u1', language: 'en' })).toBe(false);
   });
+
+  it('语言不同但用过这份方案 → true', () => {
+    const p = new GoalPlanProvider(plan);
+    expect(p.isAvailableTo({ userId: 'u1', language: 'en', usedPluginIds: new Set([plan.id]) })).toBe(true);
+  });
+
+  it('语言不同、用过的是别的方案 → false', () => {
+    const p = new GoalPlanProvider(plan);
+    expect(p.isAvailableTo({ userId: 'u1', language: 'en', usedPluginIds: new Set(['plan-other']) })).toBe(false);
+  });
 });
 
 // ─── onUninstall ─────────────────────────────────────────────────────────────
