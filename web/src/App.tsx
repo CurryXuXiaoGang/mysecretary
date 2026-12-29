@@ -163,10 +163,9 @@ export function App() {
       // 在那边退出登录、注销了：这边正在响的也要停，去登录页。登录过期的不算，等人回来再说
       if (e.key === 'signedOut') {
         if (userId.current === null) return;
-        // 这个标签页睡着时错过的，醒来才收到：这期间可能又登录了，先问一声
-        if (Date.now() - Number(e.newValue) > 5000) return void comeBack();
         dropDrafts();
-        return signedOut();
+        // 这个标签页睡着时错过的，醒来才收到：这期间可能又登录了，先问一声
+        return void (Date.now() - Number(e.newValue) > 5000 ? comeBack() : signedOut());
       }
       if (e.key === 'testReset') return void (userId.current !== null && testing.current && reloadData());
       if (e.key === null || e.key === 'testMode') sync();

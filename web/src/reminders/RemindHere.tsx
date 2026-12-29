@@ -1,4 +1,4 @@
-import { ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { testMode } from '../api';
 import { t } from '../i18n';
@@ -22,10 +22,10 @@ export function RemindSwitch({ test }: { test: boolean }) {
   );
 }
 
-// 设了提醒的插件：这台电脑响不响。手机浏览器里、测试账户里不写
-export function RingsHere(): ReactNode {
+// 设了提醒的插件：这台电脑响不响，单独一行。手机浏览器里、测试账户里不写
+export function RingsHere() {
   const state = useRemind();
   if (state === 'no' || testMode.on()) return null;
-  if (state === 'on') return t('remindHereOn');
-  return <>{t('remindHereOff')} <Link to="/settings">{t('remindHereGo')}</Link></>;
+  if (state === 'on' || state === 'blocked') return <span className="hint">{t(state === 'on' ? 'remindHereOn' : 'remindHereBlocked')}</span>;
+  return <span className="hint">{t('remindHereOff')} <Link to="/settings">{t('remindHereGo')}</Link></span>;
 }

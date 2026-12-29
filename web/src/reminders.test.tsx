@@ -295,9 +295,10 @@ describe('开着的时候', () => {
   it('睡醒才知道退出了、也没有人再登录：停下，去登录页', async () => {
     await ringing('/', '/about');
     await until('15:00:06');
+    sessionStorage.setItem('pluginDraft:u1:new', '{}');
     cookie.user = null;
     await elsewhere(60_000);
-    expect([desk.shown[0].close.mock.calls.length > 0, gone.length]).toEqual([true, 1]);
+    expect([desk.shown[0].close.mock.calls.length > 0, gone.length, Object.keys(sessionStorage)]).toEqual([true, 1, []]);
   });
   it('想注销，可是登录已经失效了、点「去登录」：不告诉别的标签页，没保存的插件还在', async () => {
     await ringing('/', '/settings');
@@ -388,6 +389,7 @@ describe('新建插件设提醒的那一步、插件详情页，按这台电脑�
     localStorage.setItem('remindHere', '1');
     await toRemind();
     expect([has(PHONE), has(HERE), has(OFF), desk.asked]).toEqual([true, true, false, 0]);
+    expect(screen.getByText(/网页开着时，这台电脑也响/).textContent).toBe('网页开着时，这台电脑也响。'); // 单独一行，不和前一句连着读
   });
   it('没打开的写明不响，可以去设置；填过的先问要不要离开', async () => {
     await toRemind();
@@ -398,10 +400,17 @@ describe('新建插件设提醒的那一步、插件详情页，按这台电脑�
     await press(within(screen.getByRole('dialog')).getByRole('button', { name: '离开' }));
     expect(path()).toBe('/settings');
   });
+  it('打开过、后来被浏览器关掉了通知：写真正的原因，不说没有打开', async () => {
+    fakeDesk({ permission: 'denied' });
+    localStorage.setItem('remindHere', '1');
+    await toRemind();
+    expect([has(PHONE), has(HERE), has(OFF), has(BLOCKED)]).toEqual([true, false, false, true]);
+  });
   it('手机浏览器里只说手机响', async () => {
     fakeDesk({ touch: true });
     await toRemind();
     expect([has(PHONE), has(HERE), has(OFF)]).toEqual([true, false, false]);
+    expect(document.querySelector('.notice')!.children).toHaveLength(0); // 没话说就不多出一行
   });
   it('详情页：设了提醒的才写', async () => {
     await show('/plugins', '/plugins/u-1');

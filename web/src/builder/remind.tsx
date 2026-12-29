@@ -13,7 +13,7 @@ import { Builder } from './useBuilder';
 
 // 到点提醒：几点、哪几天、说什么、通知的样子。这里不申请浏览器的通知权限，要在设置页打开
 
-const WhoRings = () => <div className="notice">{t(testMode.on() ? 'pluginReminderTestAccount' : 'pluginBuilderRemindOnPhone')} <RingsHere /></div>;
+const WhoRings = () => <div className="notice">{t(testMode.on() ? 'pluginReminderTestAccount' : 'pluginBuilderRemindOnPhone')}<RingsHere /></div>;
 const Switch = ({ b, text }: { b: Builder; text: string }) => {
   const on = current(b.state).draft.remindOn;
   return (
