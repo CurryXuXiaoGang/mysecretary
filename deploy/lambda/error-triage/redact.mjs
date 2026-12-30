@@ -243,6 +243,10 @@ const RULES = [
   // 没有结束标记（日志被截断、格式不对）时一直替换到末尾：宁可多删，也不能让整段私钥或参数原样留下；同时保证线性耗时
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '<private-key>'],
   [/PARAMETERS:[ \t]*\[[^\n]*/g, 'PARAMETERS: <redacted>'],
+  // 打印错误对象得到的参数列表分成几行、键名是小写的。值里可以有任意括号，不配对，一直删到末尾
+  [/(?<![A-Za-z])(parameters)(\\*["']?[ \t]*[:=][ \t]*)[\[{][\s\S]*/gi, '$1$2<redacted>'],
+  // 数据库原话里引用的值
+  [/(invalid input (?:syntax|value) for [^:\n]{1,80}: )"[^\n]*/g, '$1"<redacted>"'],
   [/\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g, '<jwt>'],
   [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer <token>'],
   [/\$2[aby]?\$\d{2}\$[./A-Za-z0-9]{53}/g, '<hash>'],
@@ -348,6 +352,13 @@ function hasSensitiveKeyResidue(text) {
   return false;
 }
 
+// 脱敏之后仍像带着数据库参数或驱动错误对象：认不出的写法，整段扣留
+const PARAMETER_DUMP = [
+  /\bdriverError\b/,
+  /(?<![A-Za-z_])param(?:eter)?s?(?![A-Za-z_])[^\n[({<]{0,20}[[({]/i,
+  /(?<![A-Za-z_])param(?:eter)?s?\\*["']?[ \t]*[:=][ \t]*\\*["']/i,
+];
+
 // 代码帧（"    at 函数 (文件:行:列)"）里常有 / 和数字，不参与长串和键名检查；但仍要过 URL 账号密码和私钥头
 function checksFor(text, { frames }) {
   const found = [];
@@ -357,6 +368,7 @@ function checksFor(text, { frames }) {
     if (hasLongRandomRun(text)) found.push('long-random-string');
     if (hasSensitiveKeyResidue(text)) found.push('sensitive-key-residue');
     if (hasCredentialPhraseResidue(text)) found.push('credential-phrase-residue');
+    if (PARAMETER_DUMP.some((p) => p.test(text))) found.push('parameter-dump');
   }
   return found;
 }
