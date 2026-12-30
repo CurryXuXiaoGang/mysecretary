@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { clientContextMiddleware } from './analytics/client-context';
 import { languageMiddleware } from './i18n/language-context';
 import { serveWeb } from './web-static';
+import './common/db-error';
 
 const CRASH_REPORT_PATH = /^\/api\/client-errors\/?$/i;
 const USAGE_EVENTS_PATH = /^\/api\/events\/?$/i;
