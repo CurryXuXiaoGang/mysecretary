@@ -9,7 +9,7 @@
 ## 2. 部署配置
 
 - [x] 2.1 `deploy/docker/entrypoint.js`：`alipay.web` 三项全填或全不填，报缺少的名字。验证：`node --test deploy/docker/entrypoint.test.js` 覆盖全空、全填、填一半。
-- [ ] 2.2 `deploy/secrets.example.yaml`、`backend/config.example.yaml` 加注释掉的网页那组；`deploy/README.md` 写签约、建应用、填配置、实测、回滚限制。验证：照 README 能说出每一步在哪个页面做、填哪个键。
+- [x] 2.2 `deploy/secrets.example.yaml`、`backend/config.example.yaml` 加注释掉的网页那组；`deploy/README.md` 写签约、建应用、填配置、实测、回滚限制。验证：照 README 能说出每一步在哪个页面做、填哪个键。
 
 ## 3. 网页
 
@@ -22,7 +22,7 @@
 
 ## 4. 文档和协议
 
-- [ ] 4.1 改 `openspec/prd.md`、`arch.md`、`design.md`、`config.yaml`，`README.md`、`backend/SETUP.md` 和 `docs/` 里提到充值平台、支付宝配置的几处。验证：`grep -rn "支付宝" openspec/*.md docs/` 没有「网页不支持充值」的说法。
+- [x] 4.1 改 `openspec/prd.md`、`arch.md`、`design.md`、`config.yaml`，`README.md`、`backend/SETUP.md` 和 `docs/` 里提到充值平台、支付宝配置的几处。验证：`grep -rn "支付宝" openspec/*.md docs/` 没有「网页不支持充值」的说法。
 - [ ] 4.2 curryxu 仓库另开 PR：用户协议和隐私政策里充值渠道加网页。验证：改动文字给用户看过；该仓库 CI 通过。
 
 ## 5. 上线和验收

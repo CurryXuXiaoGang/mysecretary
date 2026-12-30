@@ -18,6 +18,7 @@ flowchart LR
   API -- "取公钥校验令牌、同步昵称和语言" --> Login["curryxu.com 登录服务"]
   API -- "读新闻数据（只读）" --> S3["S3（ai-daily 桶）"]
   App -- "拉起支付" --> Alipay["支付宝"]
+  Browser -- "打开付款页" --> Alipay
   Alipay -- "异步通知" --> ALB
   API -. "ERROR 日志、用户反馈" .-> Triage["错误分诊 Lambda（可选）"]
   Triage --> GitHub["GitHub Issues"]
@@ -45,7 +46,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `tasks` | 四级任务查询、按月复盘统计（`tasks/monthly-review.ts`）、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
-| `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款；Apple IAP 验证 | `/billing` | - |
+| `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |
 | `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
@@ -71,7 +72,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 ### 网页（`web/src/`）
 
-单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件、插件的提问页）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`reminders/`（电脑上的到点提醒：什么时候响、定时、弹通知、开关）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
+单页应用：`pages/`（主页、任务详情、设置、引导、反馈、关于、复盘、插件列表、插件详情、插件页、新建和编辑插件、插件的提问页、充值）、`billing/`（付完款回来怎么确认到账）、`chat/`（流式读取、消息合并、问候）、`voice/`（录音、语音连接、朗读）、`calendar/`、`plugins/`（页面积木、聊天里的插件卡片、每日卡片、账号授权的跳转和返回）、`builder/`（新建和编辑插件的步骤、检查、代填）、`reminders/`（电脑上的到点提醒：什么时候响、定时、弹通知、开关）、`api.ts`（请求和令牌刷新）、`crash.ts`（崩溃上报，不带凭证）、`analytics/`（使用统计的队列、会话和发送）、`i18n.ts`（中英文字典）。接口用相对路径 `/api`，和手机端用同一套接口。
 
 后端的 `web-static.ts`（由 `app.setup.ts` 调用）提供网页文件：`/assets/*` 按文件返回并长期缓存，其余不在 `/api`、不是 `/health` 的 GET 和 HEAD 返回 `index.html`（带 CSP）；`/assets/*.map` 返回 404（source map 只给后端换算堆栈用）；没有网页产物时整段跳过。
 
@@ -129,7 +130,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | Tavily | 联网搜索（`search/`） | 可选，关闭，不向模型提供搜索工具 |
 | curryxu.com 登录服务 | 校验访问令牌用的公钥、账号注销通知、昵称同步 `POST /api/auth/nickname/sync`、语言同步 `POST /api/auth/language/sync`（`session/`） | 取不到公钥时接口返回 503；昵称同步超时或出错时，改昵称返回 503、什么都不改，对齐不影响原请求、只记日志，1 分钟后的请求再试（返回 400 的不再试）；语言同步超时或出错时，点选语言返回 503、什么都不改，不补写 |
 | Amazon Transcribe | 语音转写（`voice/`） | 未核实 |
-| 支付宝 | 下单、验签、对账、退款（`billing/alipay/`） | 生产模式缺任何一项会启动失败；开发测试模式可不填 |
+| 支付宝 | 下单、验签、对账、退款（`billing/alipay/`） | 手机应用的五项在生产模式缺任何一项会启动失败，开发测试模式可不填；网页应用的三项（`alipay.web`）可以整组不填，只填一部分会启动失败 |
 | GitHub | 错误分诊和反馈同步，经 Lambda 调用，令牌在 Secrets Manager | 可选，反馈同步未配置时只存库 |
 | S3（ai-daily 新闻桶） | 每日AI新闻读候选新闻（`plugins/ai-news/ai-news.source.ts`），配置节 `ai_news` | 可选，没配置时插件返回「新闻来源未配置」，不影响启动（`config.example.yaml` 的说明）；云端任务角色只有 `news-data/` 前缀的只读权限（`deploy/cfn/app.yaml`） |
 | Apple 内购验证 | `billing.service.ts`，代码保留 | 未核实 |

@@ -121,6 +121,11 @@ alipay:
   notify_url: "https://your-domain.com/api/billing/alipay/notify"
   # 网关：不写就是正式环境；沙箱联调时取消下面这行的注释
   # gateway: "https://openapi-sandbox.dl.alipaydev.com/gateway.do"
+  # 网页充值用的另一个支付宝应用，商家号、网关、通知地址和上面共用。整组不写是还没开通；要写就三项都写
+  # web:
+  #   app_id: "YOUR_ALIPAY_WEB_APP_ID"
+  #   app_private_key: "YOUR_ALIPAY_WEB_APP_PRIVATE_KEY"
+  #   alipay_public_key: "YOUR_ALIPAY_WEB_PUBLIC_KEY"
 
 # ---- iOS Apple IAP 验证 ----
 # 在 App Store Connect -> App -> In-App Purchases 获取共享密钥

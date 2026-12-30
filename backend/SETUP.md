@@ -80,7 +80,7 @@ deploy/release.sh       # 之后每次发版（本仓库合并到 main 后由 Gi
 
 账号、密码、验证码和令牌签发都在登录服务（curryxu 仓库），本后端只拿公钥校验令牌，取公钥的地址从 `auth.login_url` 得出。本机联调时三个项目的地址和启动顺序见 [`docs/local-development.md`](../docs/local-development.md)。
 
-## 8. 支付（支付宝 App 支付，仅 Android）
+## 8. 支付（支付宝：Android App 和网页）
 
 App 下单后由后端向支付宝要一个签好名的支付串，手机上的支付宝完成付款；**只有支付宝服务器发来的、验签通过的异步通知**（或后端主动向支付宝查询的结果）才会给用户加点数，App 自己报告的"成功"不算数。价格和点数全部由服务端决定，客户端只告诉后端买哪个套餐（入门 ¥1 / 100 点、标准 ¥10 / 1200 点、高级 ¥25 / 3000 点、专业 ¥40 / 5000 点，价格以数据库为准），没有自定义金额。
 
@@ -96,8 +96,9 @@ App 下单后由后端向支付宝要一个签好名的支付串，手机上的�
   | `alipay.notify_url` | 公网可访问的 https 地址，固定是 `https://<后端域名>/api/billing/alipay/notify`（云端是 `https://mysecretary.curryxu.com/api/billing/alipay/notify`） |
   | `alipay.gateway`（可选） | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
 
-- **接口**（都在 `/api` 下）：`GET /api/billing/packages`（套餐）、`POST /api/billing/alipay/orders`（下单，返回 `orderStr`）、`GET /api/billing/alipay/orders/:id`（查自己的订单）、`POST /api/billing/alipay/notify`（支付宝回调，不需要登录，靠验签保护）。订单 30 分钟内不付款就关闭；通知漏了也不要紧，后端每分钟会向支付宝查询还没结果的订单。
+- **接口**（都在 `/api` 下）：`GET /api/billing/packages`（套餐）、`POST /api/billing/alipay/orders`（手机下单，返回 `orderStr`）、`POST /api/billing/alipay/web-orders`（网页下单，返回付款地址 `payUrl`）、`GET /api/billing/alipay/orders/:id`（按订单标识或订单号查自己的订单）、`POST /api/billing/alipay/notify`（支付宝回调，不需要登录，靠验签保护）。订单 30 分钟内不付款就关闭；通知漏了也不要紧，后端每分钟会向支付宝查询还没结果的订单。
 - **退款**：用户在 App 充值页对符合条件的订单（付款后两个月内、点数一点没用）点「申请退款」，系统先扣点数再向支付宝退全款（接口 `GET /billing/orders`、`POST /billing/orders/:id/refund`）。你在支付宝商家平台手动全额退款也可以，支付宝的 `TRADE_CLOSED` 通知会让后端自动扣回点数；部分退款和通知没送达的情况，以及「退款中」「退款失败」的处理，见 `deploy/README.md` 的“退款”一节。
+- **网页**：用另一个支付宝应用，写在 `alipay.web` 下（`app_id`、`app_private_key`、`alipay_public_key`），商家号、网关、通知地址和上面共用。整组不写也能启动，网页下单会回「还没开通」；只写一部分拒绝启动。本地开发（`dev_test`）不用写，网页上点付款直接到账。
 - **手机端联调**：沙箱要用沙箱版支付宝和沙箱买家账号，并且用 `--dart-define=ALIPAY_SANDBOX=true` 构建 App（见 `frontend` 的 `AppConfig.alipaySandbox`）；正式包不要加这个参数。
 - 云端部署用的配置和上线步骤见 `deploy/README.md` 的"支付（支付宝）"。
 
