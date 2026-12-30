@@ -17,7 +17,8 @@ export function pickGreeting(
   };
   // 过了晚间总结的时间，不再补「早上好」。设在零点以后的，当天到不了
   if (end > start && minutes >= end) return once(`night:${day}`) ? 'evening' : null;
+  if (localStorage.getItem(`night:${day}`)) return null; // 看过晚间总结的，把它改晚了也不倒回去问候
   if (once(`day:${day}`)) return 'morning';
-  if (skipProgress || localStorage.getItem(`night:${day}`)) return null;
+  if (skipProgress) return null;
   return once(`progress:${day}:${Math.floor(now.getHours() / 2)}`) ? 'progress' : null;
 }

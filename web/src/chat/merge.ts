@@ -41,11 +41,11 @@ export function mergeLatest(prev: Message[], page: Message[], initial: boolean) 
     const i = merged.findIndex((m) => m.id === id);
     return merged[i]?.role === 1 && replied(merged, i) ? merged[i + 1].id : id;
   };
-  let anchor: string | undefined; // 本地消息前面最近的那条服务端消息
+  let anchor: string | undefined; // 本地消息前面最近的、还留着的那条服务端消息
   const after = new Map<string | undefined, Message[]>();
   const before = new Map<string, Message[]>();
   for (const m of prev) {
-    if (!isLocal(m)) { anchor = m.id; continue; }
+    if (!isLocal(m)) { if (byId.has(m.id)) anchor = m.id; continue; }
     if (m.isDailyCard) anchor = answerTo(anchor); // 断线、回复中刷新时，回答比卡片晚到：卡片让到它后面
     const match = matches.get(m.id);
     if (match === undefined) {
@@ -58,14 +58,12 @@ export function mergeLatest(prev: Message[], page: Message[], initial: boolean) 
     anchor = match; // 之后的本地消息排在它后面
   }
 
-  // 没有锚点的：历史原本为空就排最前；首次读取还没回来就发出的排最后
+  // 没有锚点的（历史原本为空，或者锚点随缺口、清空丢掉了）排最前；首次读取还没回来就发出的排最后
   const messages = [
     ...(initial ? [] : after.get(undefined) ?? []),
     ...merged.flatMap((m) => [...(before.get(m.id) ?? []), m, ...(after.get(m.id) ?? [])]),
     ...(initial ? after.get(undefined) ?? [] : []),
   ];
-  // 锚点随缺口丢掉的本地消息放到最前
-  const lost = [...after].filter(([id]) => id !== undefined && !byId.has(id)).flatMap(([, list]) => list);
   // reset：原有的服务端消息没保留（或本来就没有），还有没有更早的要按这一页重新判断
-  return { messages: [...lost, ...messages], matches, reset: gap || whole || server.length === 0 };
+  return { messages, matches, reset: gap || whole || server.length === 0 };
 }

@@ -239,7 +239,7 @@ function useChatState(reset: () => void) {
     else recheck(list.current, new Map(), false); // 回的时候取到过记录，那时没下结论
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
-      append(local(2, text));
+      append(local(2, text, { createdAt: mine.createdAt })); // 可能过了很久才读到，按问的那一刻算，才认得出服务端存的
       if (mounted.current && visible.current) void read(text);
     }
     // 工具执行过数据就已经删了，回复没正常结束也一样

@@ -294,6 +294,26 @@ void main() {
     expect([find.text('智能问候').evaluate().length, find.text('今天的卡片').evaluate().length], [1, 1]); // 出过的不再出
   });
 
+  for (final (what, path) in [('早上的问候', '/tasks/today'), ('每日卡片', '/plugins/daily-cards')]) {
+    testWidgets('清空测试数据以前就去取的$what，清空以后才到：不出', (tester) async {
+      await open(tester);
+      leave(tester);
+      await newDay();
+      final slow = Completer<void>();
+      server.beforeFetch = (o) async => o.path == path ? slow.future : null;
+      await comeBack(tester);
+      server.history.clear();
+      await say(tester, '清理数据');
+      server.reply!
+        ..add(Uint8List.fromList('data: {"type":"tool_result","tool":"reset_test_account"}\n\ndata: {"type":"done"}\n\n'.codeUnits))
+        ..close(); // ignore: discarded_futures
+      await run(tester);
+      slow.complete();
+      await run(tester);
+      expect(find.text(path == '/tasks/today' ? '智能问候' : '今天的卡片'), findsNothing);
+    });
+  }
+
   testWidgets('早上没取到今天的任务：先不说，不说成「今天没有安排」；下次再打开照样问候', (tester) async {
     await open(tester);
     leave(tester);
@@ -456,7 +476,7 @@ void main() {
       server.reply!
         ..addError(const HttpExceptionLike())
         ..close(); // ignore: discarded_futures
-      await run(tester);
+      await run(tester, 160); // 8 秒：先看几次服务端回好没有
       expect(find.text(_noNetwork), findsOneWidget);
     });
   });

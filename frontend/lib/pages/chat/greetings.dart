@@ -19,11 +19,12 @@ enum Greeting { morning, progress, evening }
   if (end <= start) end = 24 * 60; // 设在零点以后的，当天到不了
   final day = now.toIso8601String().substring(0, 10);
   final dayKey = 'day_greeting_$day', nightKey = 'night_greeting_$day';
+  if (said(nightKey)) return null; // 看过晚间总结的，把它改晚了也不倒回去问候
   // 过了晚间总结的时间，不再补「早上好」
-  if (minutes >= end) return said(nightKey) ? null : (kind: Greeting.evening, keys: [nightKey]);
+  if (minutes >= end) return (kind: Greeting.evening, keys: [nightKey]);
   final progressKey = 'progress_greeting_${day}_${now.hour ~/ 2}'; // 每两小时最多一次，刚说过「早上好」的也算
   if (!said(dayKey)) return (kind: Greeting.morning, keys: [dayKey, progressKey]);
-  return said(nightKey) || said(progressKey) ? null : (kind: Greeting.progress, keys: [progressKey]);
+  return said(progressKey) ? null : (kind: Greeting.progress, keys: [progressKey]);
 }
 
 int _minutesOf(String time) {

@@ -24,6 +24,7 @@ class ChatMessageList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(chatProvider);
+    final chat = ref.read(chatProvider.notifier);
     ref.listen<String?>(chatProvider.select((s) => s.messages.isEmpty ? null : s.messages.last.id), (prev, next) {
       if (next != null && next != prev) WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     });
@@ -31,11 +32,12 @@ class ChatMessageList extends ConsumerWidget {
     final messages = state.messages;
     // 没得到回答的是最近说的那句，原因紧跟在它下面：后来的问候、每日卡片在更下面
     final failed = state.error == null ? -1 : messages.lastIndexWhere((m) => m.isUser);
-    // reverse=true：第一行在最底下。插件在问的那句在最下面，往上是取不到记录的原因、正在来的回复、消息，转圈在最上面
+    // reverse=true：第一行在最底下。插件在问的那句在最下面，往上是没取到最新记录的原因（正在回复时先不画）、
+    // 正在来的回复、消息，最上面是转圈，或者没取到更早的原因
     final rows = <Widget Function()>[
       if (question case final asked?) () => MessageBubble(message: ChatMessage.asked(asked)),
-      if (state.loadError case final reason?)
-        () => _Reason(reason, onRetry: () => ref.read(chatProvider.notifier).loadHistory(refresh: true)),
+      if (state.loadError case final reason? when !state.isStreaming)
+        () => _Reason(reason, busy: state.isRetrying, onRetry: chat.retryHistory),
       if (state.isStreaming)
         () => MessageBubble(message: ChatMessage.local(role: 2, content: state.streamingContent), isStreaming: true),
       for (var i = messages.length - 1; i >= 0; i--) ...[
@@ -45,8 +47,10 @@ class ChatMessageList extends ConsumerWidget {
       if (state.isLoading)
         () => const Padding(
               padding: EdgeInsets.all(12),
-              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
-            ),
+              child: Center(child: _Spinner()),
+            )
+      else if (state.olderError case final reason?)
+        () => _Reason(reason, onRetry: chat.loadHistory),
     ];
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
@@ -54,7 +58,7 @@ class ChatMessageList extends ConsumerWidget {
             controller.position.pixels >= controller.position.maxScrollExtent - 60 &&
             state.hasMore &&
             !state.isLoading) {
-          ref.read(chatProvider.notifier).loadHistory();
+          chat.loadHistory();
         }
         return false;
       },
@@ -69,12 +73,20 @@ class ChatMessageList extends ConsumerWidget {
   }
 }
 
-/// 一句话没得到回答、聊天记录没取到的原因。前一种和用户的气泡右边对齐，后一种有「重试」
+class _Spinner extends StatelessWidget {
+  const _Spinner();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2));
+}
+
+/// 一句话没得到回答、聊天记录没取到的原因。前一种和用户的气泡右边对齐，后一种有「重试」，正在重试时换成转圈
 class _Reason extends StatelessWidget {
-  const _Reason(this.text, {this.onRetry});
+  const _Reason(this.text, {this.onRetry, this.busy = false});
 
   final String text;
   final VoidCallback? onRetry;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +98,8 @@ class _Reason extends StatelessWidget {
       padding: const EdgeInsets.only(left: 16, right: 4),
       child: Row(children: [
         Flexible(child: reason),
-        TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
+        // 上下各 14，和按钮一样高
+        if (busy) const Padding(padding: EdgeInsets.all(14), child: _Spinner()) else TextButton(onPressed: onRetry, child: Text(context.l10n.commonRetry)),
       ]),
     );
   }

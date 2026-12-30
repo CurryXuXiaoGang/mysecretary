@@ -47,9 +47,10 @@ class ChatMessage {
 
   static int _seq = 0;
 
-  /// 只在本机的一条：刚说的话、刚收完的回复、问候、每日卡片
+  /// 只在本机的一条：刚说的话、刚收完的回复、问候、每日卡片。at 不给就是现在
   factory ChatMessage.local({
     required int role,
+    DateTime? at,
     String content = '',
     int inputType = 1,
     bool greeting = false,
@@ -65,7 +66,7 @@ class ChatMessage {
         isPluginDailyCard: dailyCard != null,
         pluginCards: dailyCard == null ? null : [dailyCard],
         countedInQuota: false,
-        createdAt: DateTime.now(),
+        createdAt: at ?? DateTime.now(),
       );
 
   /// 秘书到点问的那句。没回之前由提问页画在最下面，回的时候先补进聊天里

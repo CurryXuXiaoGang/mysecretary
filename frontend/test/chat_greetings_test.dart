@@ -66,6 +66,9 @@ void main() {
       expect(open(21), Greeting.evening);
       expect(open(21, 5, '23:00:00'), isNull);
     });
+    test('没说过早上好、先看了晚间总结，又把它改晚：不倒回去说早上好', () {
+      expect([open(21), open(21, 5, '23:00:00'), open(23, 0, '23:00:00')], [Greeting.evening, null, null]);
+    });
     test('晚间总结设在零点以后：当天到不了，早上照常说早上好', () {
       expect([open(8, 0, '00:30:00'), open(23, 0, '00:30:00')], [Greeting.morning, Greeting.progress]);
     });

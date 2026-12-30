@@ -154,8 +154,9 @@ void main() {
     await say(tester, '62.4');
     reply.add({'type': 'error', 'message': 'LLM 服务调用失败'});
     await settle(tester);
-    // 列表是倒着排的，第一个就是最下面的
-    expect(tester.getTopLeft(onPage(find.text(_question)).first).dy, greaterThan(top(tester, '62.4')));
+    // 列表是倒着排的，第一个就是最下面的。原因在回的那句和再问的那句中间
+    final asked = tester.getTopLeft(onPage(find.text(_question)).first).dy;
+    expect(top(tester, 'LLM 服务调用失败'), inExclusiveRange(top(tester, '62.4'), asked));
     expect(hint(tester), '回一句就行');
 
     await say(tester, '62.5');
@@ -339,6 +340,25 @@ void main() {
     expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsNothing);
     expect(onPage(find.text(_question)), findsOneWidget); // 只有记录里那句，下面没有再问
     expect(hint(tester), isNot('回一句就行'));
+  });
+
+  testWidgets('回的那句是切走时断的、其实记好了：不写没网，也没有再问过', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go(const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    history = [_saved('1', 2, '改好了'), _saved('2', 2, _question), _saved('3', 1, '62.4'), _saved('4', 2, '记好了')];
+    final slow = Completer<void>();
+    http.beforeFetch = (o) async => o.path == '/chat/messages' ? slow.future : null;
+    go(const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    reply.addError(DioException.connectionError(requestOptions: RequestOptions(path: '/chat/messages'), reason: '断网了'));
+    for (var i = 0; i < 2; i++) {
+      await settle(tester);
+      expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsNothing);
+      expect([onPage(find.text(_question)).evaluate().length, hint(tester) == '回一句就行'], [1, false]);
+      if (i == 0) slow.complete();
+    }
+    expect(onPage(find.text('记好了')), findsOneWidget);
   });
 
   testWidgets('第一次取列表失败，点重试：转圈等着，不说没找到', (tester) async {

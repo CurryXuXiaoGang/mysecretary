@@ -48,6 +48,11 @@ describe('pickGreeting', () => {
     expect(pickGreeting(at(21), user, 'u1')).toBe('evening');
     expect(pickGreeting(at(21, 5), night('23:00:00'), 'u1')).toBeNull();
   });
+  it('没说过早上好、先看了晚间总结，又把它改晚：不倒回去说早上好', () => {
+    expect(pickGreeting(at(21), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(21, 5), night('23:00:00'), 'u1')).toBeNull();
+    expect(pickGreeting(at(23), night('23:00:00'), 'u1')).toBeNull();
+  });
   it('晚间总结设在零点以后：当天到不了，早上照常说早上好', () => {
     expect(pickGreeting(at(8), night('00:30:00'), 'u1')).toBe('morning');
     expect(pickGreeting(at(23), night('00:30:00'), 'u1')).toBe('progress');
@@ -82,6 +87,13 @@ describe('mergeLatest', () => {
     // 满一页的，更早的可能只是没在这一页里
     const page = Array.from({ length: 20 }, (_, i) => rec(`p${i}`, `p${i}`, 10 + i));
     expect(order([s1, page[0]], page)[0]).toBe('s1');
+  });
+  it('中间的几条在别处清掉了：本机的还是原来的先后，跟着前面还在的那条', () => {
+    const hi: Message = { ...rec('local_hi', '早上好', 0, 2), isProactiveGreeting: true };
+    const s2 = rec('s2', 'q', 1), s3 = rec('s3', 'q3', 3);
+    expect(order([hi, s1, rec('local_1', '没发出去', 1)], [])).toEqual(['local_hi', 'local_1']);
+    expect(order([hi, s1, s2, rec('local_1', '没发出去', 2), s3, rec('local_2', '也没发出去', 4)], [s1, s3]))
+      .toEqual(['local_hi', 's1', 'local_1', 's3', 'local_2']);
   });
   it('早于本地消息的同内容记录不能认领它（容许几分钟时钟偏差）', () => {
     const old = rec('s0', 'q', 0);
@@ -186,6 +198,17 @@ describe('聊天状态', () => {
     await act(() => chat.current.send('你好'));
     expect(chat.current.messages.map((m) => m.id)).toEqual(['s1', 's2']);
     expect(chat.current).toMatchObject({ streaming: false, partial: '', error: '', replies: 1 });
+  });
+
+  it('隔了很久才读到「回完了」（电脑睡过去了）：同一条回复只有一份', async () => {
+    const chat = setup();
+    reply = () => {
+      const res = answer('你好', '在')();
+      vi.setSystemTime(new Date(2026, 11, 24, 8, 10));
+      return res;
+    };
+    await act(() => chat.current.send('你好'));
+    expect(chat.current.messages.map((m) => m.id)).toEqual(['s1', 's2']);
   });
 
   it('错误帧：显示原因，问题留在对话里，可以接着发', async () => {

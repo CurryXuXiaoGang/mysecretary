@@ -78,9 +78,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     await _greet();
   }
 
-  // 从后台切回来：先取最新的记录，再和重新打开时一样看该不该问候、出卡片
+  // 从后台切回来：等最新的记录取好（main.dart 叫它取的），再和重新打开时一样看该不该问候、出卡片
   Future<void> _onReturn() async {
-    await ref.read(chatProvider.notifier).refresh();
+    await ref.read(chatProvider.notifier).refreshed;
     if (mounted) await _greet();
   }
 
@@ -101,6 +101,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   Future<void> _checkAndSendGreeting() async {
     final l = context.l10n;
     final chat = ref.read(chatProvider.notifier);
+    final resets = chat.resets;
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     final user = ref.read(authProvider).user;
@@ -129,8 +130,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         }
         text = tasks.isEmpty ? morningEmptyGreeting(l) : morningGreeting(l, tasks);
     }
-    // 等的时候换了账户，就不说了；另一次已经说过的，也不再说
-    if (!chat.mounted || (prefs.getBool(due.keys.first) ?? false)) return;
+    // 等的时候换了账户、清空了测试数据，就不说了；另一次已经说过的，也不再说
+    if (!chat.mounted || chat.resets != resets || (prefs.getBool(due.keys.first) ?? false)) return;
     for (final key in due.keys) {
       prefs.setBool(key, true); // ignore: discarded_futures
     }
@@ -139,6 +140,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   /// 加载插件每日卡片：先刷新插件列表，有每日卡片插件才请求，同一天只显示一次
   Future<void> _loadPluginDailyCards() async {
+    final chat = ref.read(chatProvider.notifier);
+    final resets = chat.resets;
     // 刷新插件列表，失败忽略
     try {
       await ref.read(pluginsProvider.notifier).load();
@@ -154,9 +157,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
 
     await loader.loadIfDue((cards) {
+      // 等的时候换了账户、清空了测试数据：这是以前的
+      if (!chat.mounted || chat.resets != resets) return false;
       // 切到别的页时，要等切换动画放完才真正关掉；这段时间取回来的用户也看不到
       if (!mounted || ModalRoute.of(context)?.isActive == false) return false;
-      ref.read(chatProvider.notifier).addPluginDailyCards(cards);
+      chat.addPluginDailyCards(cards);
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
       return true;
     });

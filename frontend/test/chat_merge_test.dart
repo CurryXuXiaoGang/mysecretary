@@ -38,6 +38,11 @@ void main() {
     expect(order([s1, mine('1', '没发出去', 2)], page).take(2), ['local_1', 'p0']);
     expect(mergeLatest([s1], page, initial: false).reset, isTrue);
   });
+  test('中间的几条在别处清掉了：本机的还是原来的先后，跟着前面还在的那条', () {
+    final hi = mine('hi', '早上好', 0, role: 2, greeting: true), s2 = rec('s2', 'q', 1), s3 = rec('s3', 'q3', 3);
+    expect(order([hi, s1, mine('1', '没发出去', 1)], []), ['local_hi', 'local_1']);
+    expect(order([hi, s1, s2, mine('1', '没发出去', 2), s3, mine('2', '也没发出去', 4)], [s1, s3]), ['local_hi', 's1', 'local_1', 's3', 'local_2']);
+  });
   test('早于本机消息的同内容记录不能认领它（容许几分钟时钟偏差）', () {
     expect(order([mine('1', 'q', 60)], [rec('s0', 'q', 0)], initial: true), ['s0', 'local_1']);
     expect(order([mine('1', 'q', 62)], [rec('s2', 'q', 60)], initial: true), ['s2']);

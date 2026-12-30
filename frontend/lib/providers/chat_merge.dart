@@ -50,11 +50,11 @@ bool _replied(List<ChatMessage> list, int i) {
     return i >= 0 && merged[i].isUser && _replied(merged, i) ? merged[i + 1].id : id;
   }
 
-  String? anchor; // 本机消息前面最近的那条服务端消息
+  String? anchor; // 本机消息前面最近的、还留着的那条服务端消息
   final after = <String?, List<ChatMessage>>{}, before = <String, List<ChatMessage>>{};
   for (final m in prev) {
     if (!m.isLocal) {
-      anchor = m.id;
+      if (byId.containsKey(m.id)) anchor = m.id;
       continue;
     }
     if (m.isPluginDailyCard) anchor = answerTo(anchor); // 回答比卡片晚到：卡片让到它后面
@@ -71,8 +71,6 @@ bool _replied(List<ChatMessage> list, int i) {
   final loose = after[null] ?? const <ChatMessage>[]; // 前面没有服务端消息的：第一次取到时排最后，否则排最前
   return (
     messages: [
-      // 前面那条随缺口、清空丢掉了的，放到最前
-      for (final MapEntry(key: id, value: list) in after.entries) if (id != null && !byId.containsKey(id)) ...list,
       if (!initial) ...loose,
       for (final m in merged) ...[...?before[m.id], m, ...?after[m.id]],
       if (initial) ...loose,

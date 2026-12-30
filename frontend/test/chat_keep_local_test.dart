@@ -123,6 +123,18 @@ void main() {
     expect(seen(), ['早先的回复', '你好', '在的']);
   });
 
+  test('说完就切走，5 分钟以后才读到「回完了」：同一条回复只有一份', () async {
+    await chat.loadHistory(refresh: true);
+    final sending = chat.sendMessage('你好');
+    final saved = DateTime.now().subtract(const Duration(minutes: 5)).add(const Duration(milliseconds: 50));
+    await Future<void>.delayed(const Duration(milliseconds: 120)); // 服务端那时就存好了，和读到时差 5 分钟以上
+    history = [...history, for (final (id, role, text) in [(2, 1, '你好'), (3, 2, '在的')])
+      {..._saved(id, role, text), 'createdAt': saved.add(Duration(milliseconds: id)).toUtc().toIso8601String()}];
+    reply..add({'type': 'text', 'content': '在的'})..add({'type': 'done'});
+    await sending;
+    expect(seen(), ['早先的回复', '你好', '在的']);
+  });
+
   test('先取的晚到，后取的已经用上了：旧的不盖掉新的', () async {
     final slow = Completer<void>();
     var calls = 0;
@@ -157,7 +169,108 @@ void main() {
     expect([seen(), chat.state.loadError, chat.state.isLoading], [['早先的回复'], null, false]);
   });
 
-  test('切回来的重取还没回来，又说了一句、又切走一次：断了以后照样再取一次，看得到回答', () async {
+  group('回复途中切走，连接断了', () {
+    late List<String?> reasons; // 页面上出现过的原因
+    var synced = 0;
+    setUp(() async {
+      synced = 0;
+      chat = ChatNotifier(
+        sendStream: (content, {inputType = 1, context, entry = 'chat'}) => (reply = StreamController()).stream,
+        onMessageDone: () async => synced++,
+      );
+      await chat.loadHistory(refresh: true);
+      reasons = [];
+      chat.addListener((s) => reasons.add(s.error), fireImmediately: false);
+    });
+
+    test('Scenario 其实回好了：一直没写过没网；和回完了一样，同步日历、排提醒', () async {
+      final sending = chat.sendMessage('明天三点开会');
+      chat.goingAway();
+      reply.addError(Exception('断了')); // 还在后台的时候就断了
+      await tick();
+      expect(chat.state.isStreaming, isTrue);
+      history = [...history, _saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了')];
+      chat.cameBack();
+      await sending;
+      expect([chat.state.isStreaming, seen()], [false, ['早先的回复', '明天三点开会', '加好了']]);
+      expect(reasons.nonNulls, isEmpty);
+      expect([synced, chat.state.completedReplies, chat.state.pendingSpeech], [1, 1, null]);
+    });
+
+    /// 说一句、切走再回来，连接断了。[then]：1 秒以后
+    Future<void> drops(WidgetTester tester, {required int status, required void Function() then}) async {
+      unawaited(chat.sendMessage('明天三点开会'));
+      chat
+        ..goingAway()
+        ..cameBack();
+      http.statusOf = (_) => status;
+      reply.addError(Exception('断了'));
+      await tester.pump(const Duration(seconds: 1));
+      expect([chat.state.isStreaming, chat.state.error], [true, null]); // 还在看，先不写原因
+      then();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump();
+      expect(chat.state.isStreaming, isFalse);
+    }
+    void answered() => history = [...history, _saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了')];
+
+    testWidgets('回来时秘书还差几秒回完：等到了，不写没网', (tester) async {
+      await drops(tester, status: 200, then: answered);
+      expect([seen().last, reasons.nonNulls, synced], ['加好了', isEmpty, 1]);
+    });
+
+    testWidgets('刚回来网络还没通，几秒以后通了：也不写没网', (tester) async {
+      await drops(tester, status: 503, then: () {
+        answered();
+        http.statusOf = (_) => 200;
+      });
+      expect([seen().last, reasons.nonNulls, synced], ['加好了', isEmpty, 1]);
+    });
+
+    testWidgets('真的没有回好：原因照写，不同步；之后切回来取到了回答，再收起来', (tester) async {
+      await drops(tester, status: 200, then: () {});
+      expect([seen().last, chat.state.error, synced], ['明天三点开会', '网络连接失败，请检查网络后重试', 0]);
+      answered();
+      unawaited(chat.refresh());
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect([seen().last, chat.state.error], ['加好了', null]);
+    });
+
+    testWidgets('一直连不上（每次都要等很久）：十几秒以后写原因，不一直显示正在思考', (tester) async {
+      http.beforeFetch = (o) => Future.delayed(const Duration(seconds: 10), () => throw DioException.connectionTimeout(timeout: const Duration(seconds: 10), requestOptions: o));
+      unawaited(chat.sendMessage('明天三点开会'));
+      chat
+        ..goingAway()
+        ..cameBack();
+      reply.addError(Exception('断了'));
+      await tester.pump();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect([chat.state.isStreaming, chat.state.error], [false, '网络连接失败，请检查网络后重试']);
+      await tester.pump(const Duration(seconds: 20));
+    });
+
+    test('服务端明说出错的：马上写它的说明，不用再看', () async {
+      final before = http.requests.length;
+      final sending = chat.sendMessage('明天三点开会');
+      chat.goingAway();
+      reply.add({'type': 'error', 'message': 'LLM 服务调用失败'});
+      await sending;
+      expect([chat.state.error, http.requests.length], ['LLM 服务调用失败', before]);
+    });
+
+    test('没切走过的不多看一眼：马上写原因', () async {
+      final before = http.requests.length;
+      final sending = chat.sendMessage('明天三点开会');
+      reply.addError(Exception('断了'));
+      await sending;
+      expect(http.requests, hasLength(before));
+    });
+  });
+
+  test('切回来的重取还没回来，又说了一句：晚到的那份旧的，不盖掉后来的', () async {
     await chat.loadHistory(refresh: true);
     final slow = Completer<void>();
     var calls = 0;
@@ -169,24 +282,28 @@ void main() {
       ..bodyOf = (o) => o.extra['body'] as Object;
     final first = chat.refresh();
     await tick();
-    final sending = chat.sendMessage('明天三点开会');
-    unawaited(chat.refresh()); // 又切走过一次，正在回复
-    history = [...history, _saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了')];
-    reply.addError(Exception('断了'));
-    await sending;
-    expect([seen(), chat.state.error], [['早先的回复', '明天三点开会', '加好了'], null]);
+    await talk('明天三点开会', '加好了', [_saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了')]);
     slow.complete();
     await first;
-    expect(seen(), ['早先的回复', '明天三点开会', '加好了']); // 先发的晚到，不盖掉
+    expect(seen(), ['早先的回复', '明天三点开会', '加好了']);
   });
 
-  test('切回来时 App 和聊天页同时叫重取：只取一次', () async {
+  test('切回来时 App 叫重取，聊天页等的是同一次；上一次的还没回来，也另取', () async {
     await chat.loadHistory(refresh: true);
     final before = http.requests.length;
-    await Future.wait([chat.refresh(), chat.refresh()]);
+    final slow = Completer<void>();
+    http.beforeFetch = (_) => slow.future;
+    unawaited(chat.refresh());
+    await tick();
+    http.beforeFetch = null;
+    history = [...history, _saved(2, 2, '新的')];
+    unawaited(chat.refresh());
+    await chat.refreshed;
+    expect(seen(), ['早先的回复', '新的']);
     expect(http.requests, hasLength(before + 1));
-    await chat.refresh();
-    expect(http.requests, hasLength(before + 2)); // 之后再切回来，照样取
+    slow.complete();
+    await tick();
+    expect(http.requests, hasLength(before + 2));
   });
 
   test('在聊天里清空了测试数据：以前的整段不要，问候也不留', () async {
@@ -197,6 +314,40 @@ void main() {
     reply..add({'type': 'tool_result', 'tool': 'reset_test_account'})..add({'type': 'text', 'content': '清空了'})..add({'type': 'done'});
     await sending;
     expect(seen(), ['清理数据', '清空了']);
+  });
+
+  test('清空测试数据以前就去取的记录，清空以后才到：不用', () async {
+    await chat.loadHistory(refresh: true);
+    final sending = chat.sendMessage('清理数据');
+    final slow = Completer<void>();
+    var calls = 0;
+    http
+      ..beforeFetch = (o) async {
+        o.extra['body'] = history; // 服务端收到请求那一刻的
+        if (++calls == 1) return slow.future;
+        throw DioException.connectionError(requestOptions: o, reason: '断网了');
+      }
+      ..bodyOf = (o) => o.extra['body'] as Object;
+    final early = chat.loadHistory(refresh: true);
+    await tick();
+    reply..add({'type': 'tool_result', 'tool': 'reset_test_account'})..add({'type': 'done'});
+    await sending;
+    slow.complete();
+    await early;
+    expect(seen(), isEmpty);
+  });
+
+  test('没开朗读，这句回复没人读走；再说一句，回的一字不差：照样交出去读', () async {
+    final toRead = <String>[];
+    var last = chat.state.pendingSpeech;
+    chat.addListener((s) {
+      if (s.pendingSpeech != null && s.pendingSpeech != last) toRead.add(s.pendingSpeech!);
+      last = s.pendingSpeech;
+    });
+    for (var i = 0; i < 2; i++) {
+      await talk('好的', '记下了', const []);
+    }
+    expect(toRead, ['记下了', '记下了']);
   });
 
   test('Scenario 在别处清掉的记录：跟着没有，只在本机的还在', () async {
@@ -251,7 +402,7 @@ void main() {
     await run();
     await tester.tap(find.text('聊天').last);
     await run();
-    expect(find.text('智能问候'), findsWidgets);
+    expect(find.text('智能问候'), findsOneWidget);
     expect(find.text('今天的卡片'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 10));

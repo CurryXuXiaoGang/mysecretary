@@ -128,15 +128,20 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
-    if (lifecycleState == AppLifecycleState.hidden) _away = true;
+    final signedIn = ref.read(authProvider).isLoggedIn;
+    if (lifecycleState == AppLifecycleState.hidden) {
+      _away = true;
+      if (signedIn) ref.read(chatProvider.notifier).goingAway();
+    }
     if (lifecycleState != AppLifecycleState.resumed) return;
     final back = _away;
     _away = false;
-    if (!ref.read(authProvider).isLoggedIn) return;
-    ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
+    if (!signedIn) return;
     if (back) {
+      ref.read(chatProvider.notifier).cameBack();
       _comeBack(); // ignore: discarded_futures
     } else {
+      ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
       ref.read(authProvider.notifier).refreshProfile(); // ignore: discarded_futures
     }
   }
@@ -153,6 +158,7 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
       if (over()) return;
       if (!fresh) continue;
       ref.read(billingProvider.notifier).load(); // ignore: discarded_futures
+      ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
       ref.read(chatProvider.notifier).refresh(); // ignore: discarded_futures
       ref.read(calendarProvider.notifier).comeBack(); // ignore: discarded_futures
       ref.read(appReturnsProvider.notifier).state++;

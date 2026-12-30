@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
@@ -16,12 +18,14 @@ typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content,
 
 class ChatState {
   final List<ChatMessage> messages;
-  final bool isLoading;
+  final bool isLoading; // 第一次取记录、在取更早的
   final bool isStreaming;
   final String streamingContent;
   final String? error; // 最近说的那句为什么没得到回答，写给用户看的
   final String? errorCode; // e.g. 'insufficient_credits'，这种用横幅说明，error 是空的
-  final String? loadError; // 聊天记录为什么没取到，取到就清掉
+  final String? loadError; // 最新的记录为什么没取到，取到就清掉
+  final bool isRetrying; // 点了它的「重试」，还没有结果
+  final String? olderError; // 更早的为什么没取到，取到就清掉
   final bool hasMore;
   final String? pendingSpeech; // 流式完成后待播报的文字，消费后置 null
   final String? statusMessage; // 联网搜索等进度提示，只在流式期间显示在顶部状态行
@@ -36,6 +40,8 @@ class ChatState {
     this.error,
     this.errorCode,
     this.loadError,
+    this.isRetrying = false,
+    this.olderError,
     this.hasMore = true,
     this.pendingSpeech,
     this.statusMessage,
@@ -58,6 +64,8 @@ class ChatState {
     String? error,
     String? errorCode,
     String? loadError,
+    bool? isRetrying,
+    String? olderError,
     bool? hasMore,
     String? pendingSpeech,
     String? statusMessage,
@@ -65,6 +73,7 @@ class ChatState {
     bool clearPendingSpeech = false,
     bool clearError = false,
     bool clearLoadError = false,
+    bool clearOlderError = false,
     bool clearStatus = false,
   }) =>
       ChatState(
@@ -75,6 +84,8 @@ class ChatState {
         error: clearError ? null : (error ?? this.error),
         errorCode: clearError ? null : (errorCode ?? this.errorCode),
         loadError: clearLoadError ? null : (loadError ?? this.loadError),
+        isRetrying: isRetrying ?? this.isRetrying,
+        olderError: clearOlderError ? null : (olderError ?? this.olderError),
         hasMore: hasMore ?? this.hasMore,
         pendingSpeech: clearPendingSpeech ? null : (pendingSpeech ?? this.pendingSpeech),
         statusMessage: clearStatus ? null : (statusMessage ?? this.statusMessage),
@@ -98,45 +109,61 @@ class ChatNotifier extends StateNotifier<ChatState> {
   int _asked = 0; // 第几次取最新记录
   int _got = 0; // 用上的是第几次的
   final _later = <ChatMessage>[]; // 正在回复时来的问候、每日卡片：回复完了再加，不插在问题和回答中间
-  bool _behind = false; // 正在回复时切回来的，还没重取：回复完了再取
-  int _said = 0; // 说过几句
+  bool _behind = false; // 正在回复时切走过：断了的，服务端可能其实回好了
+  Completer<void>? _away; // 到后台去了，回来时完成
+  int _resets = 0;
 
-  /// refresh：取最新的一页并进来；否则取更早的一页接在前面
+  /// 清空过几次测试数据：在那之前去取的问候、每日卡片，晚到了也不能再加
+  int get resets => _resets;
+
+  /// refresh：重新打开聊天页，取最新的一页并进来；否则取更早的一页接在前面
   Future<void> loadHistory({bool refresh = false}) {
     if (!refresh) return _loadOlder();
-    if (!state.isStreaming) state = state.copyWith(clearError: true); // 重新打开聊天页，上一句的原因收起来
+    if (!state.isStreaming) state = state.copyWith(clearError: true); // 上一句的原因收起来
     return _reload();
   }
 
-  /// 切回来了：悄悄取最新的，没取到就还是原来的，不提示。正在回复时不取，回复完了再取
-  Future<void> refresh() async {
+  /// 最新的记录没取到，点了「重试」
+  Future<void> retryHistory() async {
+    if (state.isRetrying) return;
+    state = state.copyWith(isRetrying: true);
+    await _reload();
+    if (mounted) state = state.copyWith(isRetrying: false);
+  }
+
+  /// App 到后台去了
+  void goingAway() {
+    _away ??= Completer();
+    if (state.isStreaming) _behind = true;
+  }
+
+  /// 又回来了
+  void cameBack() {
+    _away?.complete();
+    _away = null;
+  }
+
+  /// 切回来以后悄悄取最新的，没取到就还是原来的，不提示。正在回复时不取，回复完了会取
+  Future<void> refresh() => _refreshed = _refresh();
+
+  /// 最近一次切回来取的，聊天页等它取完再问候
+  Future<void> get refreshed => _refreshed;
+  Future<void> _refreshed = Future.value();
+
+  Future<void> _refresh() async {
     if (state.isStreaming) {
       _behind = true;
       return;
     }
-    final asked = _said;
     try {
-      // App 和聊天页会同时叫，只取一次；等的时候又说过话的，那一份已经旧了，另取
-      await (_refreshing?.said == asked ? _refreshing!.done : _refreshOnce(asked));
+      await _loadLatest();
     } catch (e) {
       debugPrint('切回来重取聊天记录失败: $e');
-      return;
     }
-    // 断在半路的那句，后来取到了回答：原因过时了
-    if (mounted && !state.isStreaming && state.lastAnswered) state = state.copyWith(clearError: true);
-  }
-
-  ({int said, Future<void> done})? _refreshing;
-  Future<void> _refreshOnce(int asked) {
-    final done = _loadLatest();
-    final mine = _refreshing = (said: asked, done: done);
-    return done.whenComplete(() {
-      if (identical(_refreshing?.done, mine.done)) _refreshing = null;
-    });
   }
 
   Future<void> _reload() async {
-    if (!_loaded) state = state.copyWith(isLoading: true);
+    if (!_loaded && !state.isRetrying) state = state.copyWith(isLoading: true);
     try {
       await _loadLatest();
     } catch (e) {
@@ -159,11 +186,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _got = turn;
     final merged = mergeLatest(state.messages, page, initial: !_loaded);
     _loaded = true;
-    state = state.copyWith(
+    final next = state.copyWith(
       messages: merged.messages,
       hasMore: merged.reset ? page.length >= chatPageSize : null,
       clearLoadError: true,
+      clearOlderError: merged.reset,
     );
+    // 断在半路的那句，后来取到了回答：原因过时了
+    state = !next.isStreaming && next.lastAnswered ? next.copyWith(clearError: true) : next;
   }
 
   Future<void> _loadOlder() async {
@@ -177,10 +207,10 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         messages: [...page, ...state.messages],
         hasMore: page.length >= chatPageSize,
-        clearLoadError: true,
+        clearOlderError: true,
       );
     } catch (e) {
-      if (mounted) state = state.copyWith(loadError: failureReasonOf(e));
+      if (mounted) state = state.copyWith(olderError: failureReasonOf(e));
     } finally {
       if (mounted) state = state.copyWith(isLoading: false);
     }
@@ -189,24 +219,26 @@ class ChatNotifier extends StateNotifier<ChatState> {
   Future<void> sendMessage(String content,
       {int inputType = 1, ChatContext? context, String entry = 'chat'}) async {
     if (state.isStreaming) return;
-    _said++;
+    final mine = ChatMessage.local(role: 1, content: content, inputType: inputType);
     state = state.copyWith(
       // 先乐观地添加用户消息
       messages: [
         ...state.messages,
         if (context?.question case final question?) ChatMessage.asked(question),
-        ChatMessage.local(role: 1, content: content, inputType: inputType),
+        mine,
       ],
       isStreaming: true,
       streamingContent: '',
       clearStatus: true,
       clearError: true,
-      clearLoadError: true,
+      clearPendingSpeech: true, // 上一句没人读走的不留着，不然这句回的一字不差时看不出是新的
     );
 
     var text = '';
     var reset = false; // 秘书执行了清空测试数据
     Future<void>? ended;
+    Future<void> end({bool finished = false, bool dropped = false, String? error, String? errorCode}) =>
+        _end(text, at: mine.createdAt, reset: reset, finished: finished, dropped: dropped, error: error, errorCode: errorCode);
     try {
       await for (final chunk in _sendStream(content, inputType: inputType, context: context, entry: entry)) {
         final type = chunk['type'];
@@ -222,31 +254,51 @@ class ChatNotifier extends StateNotifier<ChatState> {
         } else if (type == 'error') {
           final code = chunk['code'] as String?;
           final reason = code == 'insufficient_credits' ? null : chunk['message'] as String? ?? currentL10n().errorGeneric;
-          ended = _end(text, reset: reset, error: reason, errorCode: code);
+          ended = end(error: reason, errorCode: code);
           break;
         } else if (type == 'done') {
-          ended = _end(text, reset: reset, finished: true);
+          ended = end(finished: true);
           break;
         }
       }
     } catch (e) {
-      ended ??= _end(text, reset: reset, error: failureReasonOf(e));
+      ended ??= end(dropped: e is! DioException || e.response == null, error: failureReasonOf(e));
     }
-    await (ended ?? _end(text, reset: reset, error: currentL10n().errorNetwork)); // 断在半路，没有说回完了
+    await (ended ?? end(dropped: true, error: currentL10n().errorNetwork)); // 断在半路，没有说回完了
   }
 
-  /// 一句话有了结果
-  Future<void> _end(String text, {required bool reset, bool finished = false, String? error, String? errorCode}) async {
+  /// 切走过、连接断了的：服务端照样会回完，看一眼。可能还差几秒回完，刚切回来网络也常常还没通，所以多看几次
+  Future<bool> _answeredAnyway() async {
+    await _away?.future; // 还在后台的，等回来再看
+    for (var tries = 0; tries < 4; tries++) {
+      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return false;
+      try {
+        await _loadLatest().timeout(const Duration(seconds: 3)); // 连不上时一次要等 10 秒，不能一直显示正在思考
+      } catch (_) {}
+      if (mounted && state.lastAnswered) return true;
+    }
+    return false;
+  }
+
+  /// 一句话有了结果。at：什么时候问的；dropped：连接断了，不知道服务端回好没有
+  Future<void> _end(String text,
+      {required DateTime at, required bool reset, required bool finished, required bool dropped, String? error, String? errorCode}) async {
+    final answered = dropped && _behind && !reset && await _answeredAnyway();
+    _behind = false;
     if (!mounted) return; // 换了账户：别再替原来的聊天去取新账户的
+    if (answered) error = null;
     final replied = finished && text.isNotEmpty;
     // 清空了测试数据的，以前的整段不要，下面按服务端现有的重读
     if (reset) {
       _loaded = false;
+      _got = ++_asked; // 清空以前就去取的，晚到了也不用
+      _resets++;
       _later.clear();
     }
     state = state.copyWith(
-      // 先把回复留在列表里，重取失败也看得见
-      messages: reset ? const [] : [...state.messages, if (replied) ChatMessage.local(role: 2, content: text)],
+      // 先把回复留在列表里，重取失败也看得见。可能过了很久才读到，按问的那一刻算，才认得出服务端存的
+      messages: reset ? const [] : [...state.messages, if (replied) ChatMessage.local(role: 2, content: text, at: at)],
       isStreaming: false,
       streamingContent: '',
       pendingSpeech: replied ? text : null,
@@ -256,11 +308,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
       completedReplies: state.completedReplies + 1,
     );
     onReplyEnded?.call(outOfCredits: errorCode == 'insufficient_credits');
-    final behind = _behind;
-    _behind = false;
-    if (behind && !finished && !reset) await refresh(); // 切走的时候断的，服务端可能其实回好了
-    if (finished || reset) {
-      await _reload();
+    if (finished || reset) await _reload();
+    if (finished || reset || answered) {
       try {
         await onMessageDone?.call();
       } catch (e) {
