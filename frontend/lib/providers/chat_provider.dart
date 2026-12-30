@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chat_context.dart';
 import '../models/chat_message.dart';
@@ -5,6 +6,7 @@ import '../models/plugin_page.dart';
 import '../services/api_service.dart';
 import 'auth_provider.dart';
 import 'calendar_provider.dart';
+import 'chat_merge.dart';
 
 typedef ChatSendStream = Stream<Map<String, dynamic>> Function(String content,
     {int inputType, ChatContext? context, String entry});
@@ -78,158 +80,157 @@ class ChatNotifier extends StateNotifier<ChatState> {
   // 测试账户在聊天里说「清理数据」、reset_test_account 成功之后，让点数、日历、插件重新加载
   final Future<void> Function()? onTestAccountReset;
   final ChatSendStream _sendStream;
-  Future<void> _loading = Future.value(); // 最近一次取历史
+  bool _loaded = false; // 取到过记录
+  int _asked = 0; // 第几次取最新记录
+  int _got = 0; // 用上的是第几次的
+  final _later = <ChatMessage>[]; // 正在回复时来的问候、每日卡片：回复完了再加，不插在问题和回答中间
 
-  Future<void> loadHistory({bool refresh = false}) =>
-      state.isLoading ? Future.value() : _loading = _loadHistory(refresh);
+  /// refresh：取最新的一页并进来；否则取更早的一页接在前面
+  Future<void> loadHistory({bool refresh = false}) => refresh ? _open() : _loadOlder();
 
-  Future<void> _loadHistory(bool refresh) async {
-    final before = state.messages.length;
+  Future<void> _open() async {
+    if (!_loaded) state = state.copyWith(isLoading: true);
+    try {
+      await _loadLatest();
+    } catch (e) {
+      if (mounted) state = state.copyWith(error: e.toString());
+    } finally {
+      if (mounted) state = state.copyWith(isLoading: false);
+    }
+  }
+
+  Future<void> _loadLatest() async {
+    final turn = ++_asked;
+    final List<ChatMessage> page;
+    try {
+      page = await _api.getChatHistory(limit: chatPageSize);
+    } catch (_) {
+      if (_got > turn) return; // 后发的已经取到了：先发的晚到，没取到、取到旧的都不算
+      rethrow;
+    }
+    if (_got > turn || !mounted) return;
+    _got = turn;
+    final merged = mergeLatest(state.messages, page, initial: !_loaded);
+    _loaded = true;
+    state = state.copyWith(messages: merged.messages, hasMore: merged.reset ? page.length >= chatPageSize : null);
+  }
+
+  Future<void> _loadOlder() async {
+    final first = state.messages.where((m) => !m.isLocal).firstOrNull;
+    if (state.isLoading || first == null) return;
     state = state.copyWith(isLoading: true);
     try {
-      final beforeId = refresh ? null : (state.messages.isEmpty ? null : state.messages.first.id);
-      final msgs = await _api.getChatHistory(beforeId: beforeId);
-      if (refresh) {
-        // 取的时候又说了话（从通知打开 App 就答）：历史接在前面，刚说的、正在来的回复都留着
-        state = state.copyWith(
-          messages: [...msgs, ...state.messages.skip(before)],
-          isLoading: false,
-          hasMore: msgs.length >= 20,
-          clearPendingSpeech: true,
-          clearError: true,
-        );
-      } else {
-        state = state.copyWith(
-          messages: [...msgs, ...state.messages],
-          isLoading: false,
-          hasMore: msgs.length >= 20,
-        );
-      }
+      final page = await _api.getChatHistory(beforeId: first.id, limit: chatPageSize);
+      // 等的时候列表整段换过：这一页接不上了
+      if (!mounted || state.messages.where((m) => !m.isLocal).firstOrNull?.id != first.id) return;
+      state = state.copyWith(messages: [...page, ...state.messages], hasMore: page.length >= chatPageSize);
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      if (mounted) state = state.copyWith(error: e.toString());
+    } finally {
+      if (mounted) state = state.copyWith(isLoading: false);
     }
   }
 
   Future<void> sendMessage(String content,
       {int inputType = 1, ChatContext? context, String entry = 'chat'}) async {
     if (state.isStreaming) return;
-
-    // 先乐观地添加用户消息
-    final userMsg = ChatMessage(
-      id: 'temp_${DateTime.now().millisecondsSinceEpoch}',
-      userId: '',
-      role: 1,
-      content: content,
-      inputType: inputType,
-      isProactiveGreeting: false,
-      countedInQuota: true,
-      createdAt: DateTime.now(),
-    );
-
     state = state.copyWith(
+      // 先乐观地添加用户消息
       messages: [
         ...state.messages,
         if (context?.question case final question?) ChatMessage.asked(question),
-        userMsg,
+        ChatMessage.local(role: 1, content: content, inputType: inputType),
       ],
       isStreaming: true,
       streamingContent: '',
       clearStatus: true,
     );
 
-    String accumulated = '';
-    var testAccountReset = false;
+    var text = '';
+    var reset = false; // 秘书执行了清空测试数据
+    Future<void>? ended;
     try {
       await for (final chunk in _sendStream(content, inputType: inputType, context: context, entry: entry)) {
         final type = chunk['type'];
         if (type == 'text') {
-          accumulated += chunk['content'] as String? ?? '';
-          state = state.copyWith(streamingContent: accumulated, clearStatus: true);
+          text += chunk['content'] as String? ?? '';
+          if (mounted) state = state.copyWith(streamingContent: text, clearStatus: true);
         } else if (type == 'status') {
           final message = chunk['message'] as String?;
-          if (message != null && message.isNotEmpty) state = state.copyWith(statusMessage: message);
+          if (mounted && message != null && message.isNotEmpty) state = state.copyWith(statusMessage: message);
         } else if (type == 'tool_result') {
           // 服务端只在工具成功执行后才下发 tool_result
-          if (chunk['tool'] == 'reset_test_account') testAccountReset = true;
+          if (chunk['tool'] == 'reset_test_account') reset = true;
         } else if (type == 'error') {
-          final code = chunk['code'] as String?;
-          state = state.copyWith(
-            isStreaming: false,
-            streamingContent: '',
-            error: chunk['message'] as String?,
-            errorCode: code,
-            clearStatus: true,
-            completedReplies: state.completedReplies + 1,
-          );
-          return;
+          ended = _end(text, reset: reset, error: chunk['message'] as String?, errorCode: chunk['code'] as String?);
+          break;
         } else if (type == 'done') {
-          // 停止流式，记录待播报内容，再刷新历史
-          state = state.copyWith(
-            isStreaming: false,
-            streamingContent: '',
-            pendingSpeech: accumulated.isNotEmpty ? accumulated : null,
-            clearError: true,
-            clearStatus: true,
-            completedReplies: state.completedReplies + 1,
-          );
-          await _loading; // 还有没取完的：那一次里没有这条回复，等它到了再取
-          await loadHistory(refresh: true);
-          await onMessageDone?.call();
-          if (testAccountReset) await onTestAccountReset?.call();
-          return;
+          ended = _end(text, reset: reset, finished: true);
+          break;
         }
       }
     } catch (e) {
-      state = state.copyWith(
-        isStreaming: false,
-        streamingContent: '',
-        error: e.toString(),
-        clearStatus: true,
-        completedReplies: state.completedReplies + 1,
-      );
+      ended ??= _end(text, reset: reset, error: e.toString());
     }
+    await ended;
+  }
+
+  /// 一句话有了结果
+  Future<void> _end(String text, {required bool reset, bool finished = false, String? error, String? errorCode}) async {
+    if (!mounted) return; // 换了账户：别再替原来的聊天去取新账户的
+    final replied = finished && text.isNotEmpty;
+    // 清空了测试数据的，以前的整段不要，下面按服务端现有的重读
+    if (reset) {
+      _loaded = false;
+      _later.clear();
+    }
+    state = state.copyWith(
+      // 先把回复留在列表里，重取失败也看得见
+      messages: reset ? const [] : [...state.messages, if (replied) ChatMessage.local(role: 2, content: text)],
+      isStreaming: false,
+      streamingContent: '',
+      pendingSpeech: replied ? text : null,
+      error: error,
+      errorCode: errorCode,
+      clearStatus: true,
+      completedReplies: state.completedReplies + 1,
+    );
+    if (finished || reset) {
+      await _open();
+      try {
+        await onMessageDone?.call();
+      } catch (e) {
+        debugPrint('回复结束后同步日历失败: $e'); // 回复本身没有问题，不算没得到回答
+      }
+      if (reset) await onTestAccountReset?.call();
+    }
+    if (!mounted || state.isStreaming) return; // 重取时又问了一句，等那一句
+    _add(_later.toList());
+    _later.clear();
   }
 
   void consumePendingSpeech() {
     state = state.copyWith(clearPendingSpeech: true);
   }
 
-  void addProactiveGreeting(String content) {
-    final msg = ChatMessage(
-      id: 'greeting_${DateTime.now().millisecondsSinceEpoch}',
-      userId: '',
-      role: 2,
-      content: content,
-      inputType: 1,
-      isProactiveGreeting: true,
-      countedInQuota: false,
-      createdAt: DateTime.now(),
-    );
-    state = state.copyWith(messages: [...state.messages, msg]);
+  void _add(List<ChatMessage> messages) {
+    if (messages.isEmpty) return;
+    if (state.isStreaming) {
+      _later.addAll(messages);
+    } else {
+      state = state.copyWith(messages: [...state.messages, ...messages]);
+    }
   }
 
+  void addProactiveGreeting(String content) => _add([ChatMessage.local(role: 2, content: content, greeting: true)]);
+
   /// 每日卡片：每张卡片作为独立的本地助手消息加入列表，不设 pendingSpeech，TTS 不会播报
-  void addPluginDailyCards(List<PluginCardRecord> cards) {
-    if (cards.isEmpty) return;
-    final messages = cards
-        .map((record) => ChatMessage(
-              id: 'daily_card_${record.pluginId}_${DateTime.now().millisecondsSinceEpoch}',
-              userId: '',
-              role: 2,
-              content: '',
-              inputType: 1,
-              isProactiveGreeting: false,
-              isPluginDailyCard: true,
-              pluginCards: [record],
-              countedInQuota: false,
-              createdAt: DateTime.now(),
-            ))
-        .toList();
-    state = state.copyWith(messages: [...state.messages, ...messages]);
-  }
+  void addPluginDailyCards(List<PluginCardRecord> cards) =>
+      _add([for (final card in cards) ChatMessage.local(role: 2, dailyCard: card)]);
 }
 
 final chatProvider = StateNotifierProvider<ChatNotifier, ChatState>((ref) {
+  ref.watch(authProvider.select((s) => s.user?.id)); // 换了人就整个重来：列表里有只在本机的消息，不能留给下一个人
   return ChatNotifier(
     onMessageDone: () async {
       await ref.read(calendarProvider.notifier).syncToday();

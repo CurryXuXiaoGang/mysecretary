@@ -1,0 +1,210 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/main.dart';
+import 'package:mysecretary/models/plugin_page.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/providers/chat_provider.dart';
+import 'package:mysecretary/services/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/auth_fakes.dart';
+import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
+
+const _calendarChannel = MethodChannel('com.example.mysecretary/calendar');
+
+Map<String, dynamic> _saved(int id, int role, String content, {Duration ago = Duration.zero}) => {
+      'id': '$id', 'userId': 'u', 'role': role, 'content': content, 'inputType': 1,
+      'createdAt': DateTime.now().subtract(ago).add(Duration(milliseconds: id)).toUtc().toIso8601String(),
+    };
+final _card = PluginCardRecord.fromJson(const {
+  'pluginId': 'u-1', 'pluginName': '每日一句', 'card': {'blocks': [{'type': 'text', 'text': '今天的卡片'}]},
+});
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late FakeHttp http; // 只用来取聊天记录
+  late List<Object> history;
+  late StreamController<Map<String, dynamic>> reply;
+  late ChatNotifier chat;
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    history = [_saved(1, 2, '早先的回复', ago: const Duration(hours: 1))];
+    http = FakeHttp()..bodyOf = (_) => history;
+    ApiService().init(httpClientAdapter: http);
+    chat = ChatNotifier(sendStream: (content, {inputType = 1, context, entry = 'chat'}) => (reply = StreamController()).stream);
+  });
+
+  Future<void> tick() => Future<void>.delayed(const Duration(milliseconds: 5));
+  List<String> seen() => [for (final m in chat.state.messages) m.isPluginDailyCard ? '卡片' : m.content];
+  /// 说一句，秘书回一句；存进服务端的是 [saves]
+  Future<void> talk(String text, String answer, List<Object> saves) async {
+    final sending = chat.sendMessage(text);
+    history = [...history, ...saves];
+    reply..add({'type': 'text', 'content': answer})..add({'type': 'done'});
+    await sending;
+  }
+
+  test('Scenario 收到问候以后说了一句：问候和卡片还在上面，下面是这句话和回复', () async {
+    await chat.loadHistory(refresh: true);
+    chat..addProactiveGreeting('早上好')..addPluginDailyCards([_card]);
+    await talk('加一条三点开会', '加好了', [_saved(2, 1, '加一条三点开会'), _saved(3, 2, '加好了')]);
+    expect(seen(), ['早先的回复', '早上好', '卡片', '加一条三点开会', '加好了']);
+    expect(chat.state.messages.last.id, '3'); // 换成服务端存的，不是两份
+  });
+
+  test('再打开聊天页（切了一次标签）：都还在', () async {
+    await chat.loadHistory(refresh: true);
+    chat..addProactiveGreeting('早上好')..addPluginDailyCards([_card]);
+    await chat.loadHistory(refresh: true);
+    expect(seen(), ['早先的回复', '早上好', '卡片']);
+  });
+
+  test('没发出去的话：后来说成了别的，它还在原处；其实存上了的只显示一份', () async {
+    await chat.loadHistory(refresh: true);
+    final failing = chat.sendMessage('没发出去的');
+    reply.add({'type': 'error', 'message': '出错了'});
+    await failing;
+    await talk('你好', '在的', [_saved(2, 1, '你好'), _saved(3, 2, '在的')]);
+    expect(seen(), ['早先的回复', '没发出去的', '你好', '在的']);
+
+    history = [...history.take(1), _saved(4, 1, '没发出去的'), _saved(5, 2, '晚到的回复'), ...history.skip(1)];
+    await chat.loadHistory(refresh: true);
+    expect(seen().where((x) => x == '没发出去的'), hasLength(1));
+  });
+
+  test('翻出来的更早的消息：说完一句还在，还能接着往上翻', () async {
+    history = [for (var i = 21; i <= 40; i++) _saved(i, 2, '第 $i 条', ago: const Duration(hours: 1))];
+    await chat.loadHistory(refresh: true);
+    chat.addProactiveGreeting('早上好');
+    final recent = history;
+    history = [for (var i = 1; i <= 20; i++) _saved(i, 2, '第 $i 条', ago: const Duration(hours: 2))];
+    await chat.loadHistory();
+    expect(http.requests.last.queryParameters['before_id'], '21');
+    history = recent.skip(2).toList();
+    await talk('你好', '在的', [_saved(41, 1, '你好'), _saved(42, 2, '在的')]);
+    expect(seen().take(2), ['第 1 条', '第 2 条']);
+    expect(seen().skip(40), ['早上好', '你好', '在的']);
+    expect(chat.state.hasMore, isTrue);
+  });
+
+  test('最上面是只在本机的（记录还空着时就问候了）：往上翻时不拿它当起点', () async {
+    history = [];
+    await chat.loadHistory(refresh: true);
+    chat.addProactiveGreeting('早上好');
+    final before = http.requests.length;
+    await chat.loadHistory();
+    expect(http.requests, hasLength(before));
+  });
+
+  test('正在回复时卡片才取回来：等回完了再放，不插在问题和回答中间', () async {
+    await chat.loadHistory(refresh: true);
+    final sending = chat.sendMessage('你好');
+    chat.addPluginDailyCards([_card]);
+    expect(seen(), ['早先的回复', '你好']);
+    history = [...history, _saved(2, 1, '你好'), _saved(3, 2, '在的')];
+    reply..add({'type': 'text', 'content': '在的'})..add({'type': 'done'});
+    await sending;
+    expect(seen(), ['早先的回复', '你好', '在的', '卡片']);
+  });
+
+  test('回完了，重取却断了网：回复还看得见', () async {
+    await chat.loadHistory(refresh: true);
+    final sending = chat.sendMessage('你好');
+    http.statusOf = (_) => 503;
+    reply..add({'type': 'text', 'content': '在的'})..add({'type': 'done'});
+    await sending;
+    expect(seen(), ['早先的回复', '你好', '在的']);
+  });
+
+  test('先取的晚到，后取的已经用上了：旧的不盖掉新的', () async {
+    final slow = Completer<void>();
+    var calls = 0;
+    http
+      ..beforeFetch = (o) async {
+        o.extra['body'] = history; // 服务端收到请求那一刻的
+        if (++calls == 1) await slow.future;
+      }
+      ..bodyOf = (o) => o.extra['body'] as Object;
+    final first = chat.loadHistory(refresh: true);
+    await tick();
+    history = [...history, _saved(2, 2, '新的')];
+    await chat.loadHistory(refresh: true);
+    slow.complete();
+    await first;
+    expect(seen(), ['早先的回复', '新的']);
+  });
+
+  test('在聊天里清空了测试数据：以前的整段不要，问候也不留', () async {
+    await chat.loadHistory(refresh: true);
+    chat.addProactiveGreeting('早上好');
+    final sending = chat.sendMessage('清理数据');
+    history = [_saved(8, 1, '清理数据'), _saved(9, 2, '清空了')];
+    reply..add({'type': 'tool_result', 'tool': 'reset_test_account'})..add({'type': 'text', 'content': '清空了'})..add({'type': 'done'});
+    await sending;
+    expect(seen(), ['清理数据', '清空了']);
+  });
+
+  test('Scenario 在别处清掉的记录：跟着没有，只在本机的还在', () async {
+    await chat.loadHistory(refresh: true);
+    chat.addProactiveGreeting('早上好');
+    history = [];
+    await chat.loadHistory(refresh: true);
+    expect(seen(), ['早上好']);
+  });
+
+  test('换了人登录：整个重来，没有上一个人的内容', () async {
+    final auth = FakeAccountAuth(testUser);
+    final container = ProviderContainer(overrides: [authProvider.overrideWith((_) => auth)]);
+    addTearDown(container.dispose);
+    container.read(chatProvider.notifier).addProactiveGreeting('早上好，小明');
+    final old = container.read(chatProvider.notifier);
+    await auth.logout();
+    expect(container.read(chatProvider).messages, isEmpty);
+    expect(identical(container.read(chatProvider.notifier), old), isFalse);
+  });
+
+  testWidgets('Scenario 切一次标签：真的 App 里问候和每日卡片都还在，也不再问候一遍', (tester) async {
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_calendarChannel, (_) async => 0);
+    addTearDown(() => messenger.setMockMethodCallHandler(_calendarChannel, null));
+    http.bodyOf = (o) => switch (o.path) {
+          '/plugins' => [
+              {'id': 'u-1', 'name': '每日一句', 'intro': '…', 'icon': {'glyph': '句', 'color': '#2563EB'}, 'needsAccount': false, 'hasDailyCard': true, 'installed': true, 'mine': true, 'needsFix': false},
+            ],
+          '/plugins/daily-cards' => [{'pluginId': 'u-1', 'pluginName': '每日一句', 'card': {'blocks': [{'type': 'text', 'text': '今天的卡片'}]}}],
+          '/chat/messages' => history,
+          _ => {'tasks': [], 'marks': <String, int>{}, 'success': true},
+        };
+    Future<void> run() async {
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        // 从零点就可以问候，什么时候跑都有一句
+        authProvider.overrideWith((_) => FakeAccountAuth(testUser.copyWith(morningGreetingTime: '00:00:00'))),
+        testLanguageOverride,
+      ],
+      child: const MySecretaryApp(),
+    ));
+    await run();
+    expect(find.text('智能问候'), findsOneWidget);
+    expect(find.text('今天的卡片'), findsOneWidget);
+    await tester.tap(find.text('日历').last);
+    await run();
+    await tester.tap(find.text('聊天').last);
+    await run();
+    expect(find.text('智能问候'), findsWidgets);
+    expect(find.text('今天的卡片'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+}

@@ -45,9 +45,32 @@ class ChatMessage {
         isPluginDailyCard: false, // 仅客户端本地，从服务端读取的消息不会有这个字段
       );
 
+  static int _seq = 0;
+
+  /// 只在本机的一条：刚说的话、刚收完的回复、问候、每日卡片
+  factory ChatMessage.local({
+    required int role,
+    String content = '',
+    int inputType = 1,
+    bool greeting = false,
+    PluginCardRecord? dailyCard,
+  }) =>
+      ChatMessage(
+        id: '$_localPrefix${++_seq}',
+        userId: '',
+        role: role,
+        content: content,
+        inputType: inputType,
+        isProactiveGreeting: greeting,
+        isPluginDailyCard: dailyCard != null,
+        pluginCards: dailyCard == null ? null : [dailyCard],
+        countedInQuota: false,
+        createdAt: DateTime.now(),
+      );
+
   /// 秘书到点问的那句。没回之前由提问页画在最下面，回的时候先补进聊天里
   factory ChatMessage.asked(String question) => ChatMessage(
-        id: '$_askedPrefix${DateTime.now().millisecondsSinceEpoch}',
+        id: '$_askedPrefix${++_seq}',
         userId: '',
         role: 2,
         content: question,
@@ -57,7 +80,11 @@ class ChatMessage {
         createdAt: DateTime.now(),
       );
 
-  static const _askedPrefix = 'asked_';
+  static const _localPrefix = 'local_';
+  static const _askedPrefix = '${_localPrefix}asked_';
+
+  /// 只在本机，服务端还没有
+  bool get isLocal => id.startsWith(_localPrefix);
 
   /// 是不是上面这样补进来的；回复完重新取的聊天记录里，这句是服务端存的，不算
   bool get isAsked => id.startsWith(_askedPrefix);
