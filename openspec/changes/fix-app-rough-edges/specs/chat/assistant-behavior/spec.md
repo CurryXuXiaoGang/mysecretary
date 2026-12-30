@@ -8,7 +8,7 @@
 2. **日间进展问候**：晨间问候已完成、晚间总结未完成、当前时间仍在 morningGreetingTime 到 nightSummaryTime 之间，且当前 2 小时窗口（`hour ~/ 2`）内未触发过、也没说过晨间问候，提示询问进展
 3. **晚间总结问候**：当前时间 ≥ 用户配置的 `nightSummaryTime`（默认 21:00）且当日晚间总结未触发时，提示回顾当天完成情况。`nightSummaryTime` 不晚于 `morningGreetingTime` 的（例如 00:30），当天到不了：没有晚间总结，另外两种照常
 
-网页的时机和文案相同（见 `web/chat`）。问候消息 SHALL 只添加到客户端本地状态，标记 `isProactiveGreeting=true`，气泡中显示"智能问候"标签。问候 SHALL NOT 调用 LLM，SHALL NOT 扣除配额，客户端收到 `done` 后不触发 TTS 朗读（因为没有 `done` 事件）。
+网页的时机和文案相同（见 `web/chat`），当天说过没有记在浏览器里，刷新网页、另开标签页都算同一天。问候消息 SHALL 只添加到客户端本地状态，标记 `isProactiveGreeting=true`，气泡中显示"智能问候"标签。问候 SHALL NOT 调用 LLM，SHALL NOT 扣除配额，客户端收到 `done` 后不触发 TTS 朗读（因为没有 `done` 事件）。
 
 #### Scenario: 晨间问候一天只触发一次
 

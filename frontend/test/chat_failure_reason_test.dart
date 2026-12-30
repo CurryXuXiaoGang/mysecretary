@@ -39,7 +39,7 @@ void main() {
     afterReply = null;
     chat = ChatNotifier(
       sendStream: (content, {inputType = 1, context, entry = 'chat'}) => stream(),
-      onMessageDone: () async => afterReply?.call(),
+      onMessageDone: ({required ask}) async => afterReply?.call(),
     );
   });
 
@@ -222,6 +222,16 @@ void main() {
       expect(tester.widget<Text>(find.text(_network)).style!.color, AppColors.light.danger);
       expect(find.text('重试'), findsNothing);
     });
+    testWidgets('后来又取到在电脑上说的话：原因还在没发出去的那句下面，不跑到别的话下面', (tester) async {
+      await tester.runAsync(() => chat.loadHistory(refresh: true));
+      stream = () => gives([], _offline());
+      await tester.runAsync(() => chat.sendMessage('明天三点开会'));
+      http.body = [...http.body as List, {'id': '2', 'role': 1, 'content': '在电脑上说的', 'createdAt': DateTime.now().toUtc().toIso8601String()}];
+      await tester.runAsync(chat.refresh);
+      await pump(tester, ChatMessageList(controller: list));
+      final rows = ['明天三点开会', _network, '在电脑上说的'];
+      expect([...rows]..sort((a, b) => top(tester, a).compareTo(top(tester, b))), rows);
+    });
     testWidgets('聊天记录没取到：写在最下面，点「重试」转圈、不能连点；取到了收起来', (tester) async {
       await tester.runAsync(() => chat.loadHistory(refresh: true));
       stream = () => gives([], _offline());
@@ -247,6 +257,13 @@ void main() {
       expect(find.text(reason), findsNothing);
       expect(find.text(_network), findsOneWidget); // 那句话还是没有回答
       expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+    testWidgets('清空了测试数据、回复又没正常结束：那句已经清掉了，原因写在最下面', (tester) async {
+      await tester.runAsync(() => chat.loadHistory(refresh: true));
+      stream = () => gives([{'type': 'tool_result', 'tool': 'reset_test_account'}, {'type': 'error', 'message': '出错了'}]);
+      await tester.runAsync(() => chat.sendMessage('清理数据'));
+      await pump(tester, ChatMessageList(controller: list));
+      expect(top(tester, '出错了'), greaterThan(top(tester, '早先的回复')));
     });
     testWidgets('翻更早的没取到：写在最上面，「重试」取的还是更早那一页', (tester) async {
       await tester.runAsync(() => chat.loadHistory(refresh: true));

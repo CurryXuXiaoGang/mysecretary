@@ -45,6 +45,8 @@ void main() {
     expect(failureReasonOf(_error({'message': '登录已失效'}, status: 401)), network);
     final broken = _error({'message': '登录已失效'}, status: 401)..requestOptions.extra['renewalAnswered'] = true;
     expect(failureReasonOf(broken), '操作失败，请稍后重试'); // 登录服务答复了，只是出错
+    final refused = _error({'message': '登录已失效'}, status: 401)..requestOptions.extra['retried'] = true;
+    expect(failureReasonOf(refused), '操作失败，请稍后重试'); // 续上了，服务端还是不认
     expect(failureReasonOf(const FormatException('Unexpected end of input')), network);
   });
 

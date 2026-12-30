@@ -16,9 +16,10 @@ class CopyHintHost extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
-      if (next == prev) return;
-      // 出错结束的回复也会让 completedReplies 加一，靠 error 区分
-      if (ref.read(chatProvider).error != null) return;
+      if (next <= (prev ?? 0)) return; // 变回 0 是换了账户、登录失效，聊天整个重来了
+      // 出错结束的回复也会让 completedReplies 加一，靠 error、errorCode（点数不足）区分
+      final chat = ref.read(chatProvider);
+      if (chat.error != null || chat.errorCode != null) return;
       if (!TickerMode.valuesOf(context).enabled) return;
       unawaited(_showOnce(context));
     });

@@ -532,6 +532,22 @@ void main() {
       expect(written, isNotEmpty); // 和回完了一样，系统日历跟上
     });
 
+    testWidgets('以前拒绝过日历权限，切走时断的、其实回好了：回来也不弹', (tester) async {
+      calendarPermission = 0;
+      await open(tester);
+      await say(tester, '明天三点开会');
+      leave(tester);
+      server
+        ..says(1, '明天三点开会')
+        ..says(2, '加好了')
+        ..reply!.addError(const HttpExceptionLike())
+        ..reply!.close(); // ignore: discarded_futures
+      await run(tester);
+      prompts = 0;
+      await comeBack(tester);
+      expect([find.text('加好了').evaluate().length, prompts], [1, 0]);
+    });
+
     testWidgets('切走之前就写了没网，回来时秘书其实回好了：原因收起来', (tester) async {
       await open(tester);
       await say(tester, '明天三点开会');

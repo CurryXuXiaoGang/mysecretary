@@ -30,12 +30,13 @@ class ChatMessageList extends ConsumerWidget {
     });
 
     final messages = state.messages;
-    // 没得到回答的是最近说的那句，原因紧跟在它下面：后来的问候、每日卡片在更下面
-    final failed = state.error == null ? -1 : messages.lastIndexWhere((m) => m.isUser);
-    // reverse=true：第一行在最底下。插件在问的那句在最下面，往上是没取到最新记录的原因（正在回复时先不画）、
+    // 没得到回答的是最近在这里说的那句，原因紧跟在它下面：后来的问候、每日卡片、在别处说的话在更下面
+    final failed = state.error == null ? -1 : messages.indexWhere((m) => m.id == state.lastSaid);
+    // reverse=true：第一行在最底下。插件在问的那句在最下面，往上是那句已经清空掉的原因、没取到最新记录的原因（正在回复时先不画）、
     // 正在来的回复、消息，最上面是转圈，或者没取到更早的原因
     final rows = <Widget Function()>[
       if (question case final asked?) () => MessageBubble(message: ChatMessage.asked(asked)),
+      if (state.error case final reason? when failed < 0) () => _Reason(reason),
       if (state.loadError case final reason? when !state.isStreaming)
         () => _Reason(reason, busy: state.isRetrying, onRetry: chat.retryHistory),
       if (state.isStreaming)

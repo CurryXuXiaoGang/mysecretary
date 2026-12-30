@@ -28,6 +28,7 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
   final _scrollController = ScrollController();
   bool _answered = false;
   bool _unsure = false; // 回的那句断在半路，不知道记没记上：先照没记上的重新问
+  bool _waiting = false; // 回了，还没有结果
   bool _listed = false; // 插件列表取成功过；一次都还没取回来时，转圈或者显示取失败
 
   @override
@@ -51,6 +52,7 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
   ChatContext? _takeContext(PluginReminder? reminder) {
     if (_answered || reminder == null || ref.read(chatProvider).isStreaming) return null;
     setState(() => _answered = true);
+    _waiting = true;
     return ChatContext.plugin(widget.pluginId, question: reminder.text);
   }
 
@@ -60,18 +62,14 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
     final l = context.l10n;
     // 没得到回复：重新问一次，再回还带着。后来说的别的话出错，不再问
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (before, now) {
+      if (now == before || !_waiting) return;
+      _waiting = false;
       final chat = ref.read(chatProvider);
-      if (now == before || (chat.error == null && chat.errorCode == null)) return;
-      // 最后一句用户的话，前面是问的那句：中间插进来的问候不影响
-      final messages = chat.messages;
-      final i = messages.lastIndexWhere((m) => m.isUser);
-      final answering = i > 0 && messages[i - 1].isAsked;
-      if (answering) {
-        setState(() {
-          _answered = false;
-          _unsure = true;
-        });
-      }
+      if (chat.error == null && chat.errorCode == null) return;
+      setState(() {
+        _answered = false;
+        _unsure = true;
+      });
     });
     // 切回来取到了回答：其实记好了，不再问
     ref.listen<String?>(chatProvider.select((s) => s.error), (before, now) {

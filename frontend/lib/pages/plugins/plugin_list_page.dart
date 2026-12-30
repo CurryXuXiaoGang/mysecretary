@@ -6,7 +6,6 @@ import '../../l10n/app_localizations.dart';
 import '../../models/plugin.dart';
 import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
-import '../../services/api_service.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/plugin_icon_view.dart';
@@ -136,8 +135,7 @@ class PluginListPage extends ConsumerWidget {
     );
     if (confirm != true) return;
     try {
-      await ApiService().deleteRecipe(plugin.id);
-      await ref.read(pluginsProvider.notifier).load();
+      await ref.read(pluginsProvider.notifier).delete(plugin.id);
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));

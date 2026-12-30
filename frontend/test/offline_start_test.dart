@@ -322,27 +322,40 @@ void main() {
         AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]),
       ('拉下控制中心开网络', [AppLifecycleState.inactive, AppLifecycleState.resumed]),
     ]) {
-      testWidgets('还停在启动画面就$what，过几秒才通：出来以后自己连，不用点「重试」', (tester) async {
-        offline = true;
-        http.beforeFetch = (o) async {
-          if (o.path == '/users/me') tried++;
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          if (offline) throw DioException.connectionTimeout(requestOptions: o, timeout: const Duration(seconds: 10));
-        };
-        await start(tester, onSplash: () => states.forEach(tester.binding.handleAppLifecycleStateChanged));
-        expect(pages(), [1, 0, 0]);
-        expect(tester.widget<ElevatedButton>(retry).onPressed, isNull); // 正在连
-        await tester.pump(const Duration(seconds: 3));
-        offline = false;
-        await tester.pump(const Duration(seconds: 3));
-        await run(tester);
-        expect(pages(), [0, 0, 1]);
-      });
+      // 打开时系统先说一次「到前台了」，在开始连以前、以后说到的都有
+      for (final early in [true, false]) {
+        testWidgets('还停在启动画面就$what，过几秒才通：出来以后自己连，不用点「重试」（${early ? '早' : '晚'}说到前台）', (tester) async {
+          offline = true;
+          http.beforeFetch = (o) async {
+            if (o.path == '/users/me') tried++;
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            if (offline) throw DioException.connectionTimeout(requestOptions: o, timeout: const Duration(seconds: 10));
+          };
+          tester.binding.handleAppLifecycleStateChanged(early ? AppLifecycleState.resumed : AppLifecycleState.inactive);
+          await start(tester, onSplash: () => [if (!early) AppLifecycleState.resumed, ...states].forEach(tester.binding.handleAppLifecycleStateChanged));
+          expect(pages(), [1, 0, 0]);
+          expect(tester.widget<ElevatedButton>(retry).onPressed, isNull); // 正在连
+          await tester.pump(const Duration(seconds: 3));
+          offline = false;
+          await tester.pump(const Duration(seconds: 3));
+          await run(tester);
+          expect(pages(), [0, 0, 1]);
+        });
+      }
     }
 
     testWidgets('启动时哪儿都没去过：没连上就停着，不自己一直连', (tester) async {
       offline = true;
-      await start(tester);
+      // 刚打开时系统才说「到前台了」：iPhone 模拟器上量过，三次里有两次是在开始连以后才说
+      final fails = http.beforeFetch!;
+      http.beforeFetch = (o) async {
+        await Future<void>.delayed(const Duration(milliseconds: 20)); // 连不通总要等一会儿
+        return fails(o);
+      };
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await start(tester, onSplash: () => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      await tester.pump(const Duration(seconds: 3));
+      expect(tester.widget<ElevatedButton>(retry).onPressed, isNotNull);
       await tester.pump(const Duration(minutes: 1));
       expect(tried, 1);
       expect(tester.widget<ElevatedButton>(retry).onPressed, isNotNull);

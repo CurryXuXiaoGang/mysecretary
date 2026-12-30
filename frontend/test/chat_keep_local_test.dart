@@ -172,11 +172,16 @@ void main() {
   group('回复途中切走，连接断了', () {
     late List<String?> reasons; // 页面上出现过的原因
     var synced = 0;
+    bool? asked; // 同步系统日历时能不能弹权限请求
     setUp(() async {
       synced = 0;
+      asked = null;
       chat = ChatNotifier(
         sendStream: (content, {inputType = 1, context, entry = 'chat'}) => (reply = StreamController()).stream,
-        onMessageDone: () async => synced++,
+        onMessageDone: ({required ask}) async {
+          synced++;
+          asked = ask;
+        },
       );
       await chat.loadHistory(refresh: true);
       reasons = [];
@@ -195,6 +200,7 @@ void main() {
       expect([chat.state.isStreaming, seen()], [false, ['早先的回复', '明天三点开会', '加好了']]);
       expect(reasons.nonNulls, isEmpty);
       expect([synced, chat.state.completedReplies, chat.state.pendingSpeech], [1, 1, null]);
+      expect(asked, isFalse); // 是切回来补看到的：不能弹权限请求
     });
 
     /// 说一句、切走再回来，连接断了。[then]：1 秒以后
@@ -241,6 +247,36 @@ void main() {
       expect([seen().last, reasons.nonNulls, synced], ['加好了', isEmpty, 1]);
     });
 
+    testWidgets('服务端收到了、要想十几秒才回完：等到了，不写没网', (tester) async {
+      history = [...history, _saved(2, 1, '明天三点开会')];
+      unawaited(chat.sendMessage('明天三点开会'));
+      chat
+        ..goingAway()
+        ..cameBack();
+      reply.addError(Exception('断了'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect([chat.state.isStreaming, chat.state.error], [true, null]);
+      history = [...history, _saved(3, 2, '加好了')];
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect([chat.state.isStreaming, seen().last, reasons.nonNulls, synced], [false, '加好了', isEmpty, 1]);
+    });
+
+    testWidgets('服务端收到了、一直没回好（它自己出错了）：半分钟以后写原因', (tester) async {
+      history = [...history, _saved(2, 1, '明天三点开会')];
+      unawaited(chat.sendMessage('明天三点开会'));
+      chat
+        ..goingAway()
+        ..cameBack();
+      reply.addError(Exception('断了'));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      expect([chat.state.isStreaming, chat.state.error], [false, '网络连接失败，请检查网络后重试']);
+    });
+
     testWidgets('真的没有回好：原因照写，不同步；之后切回来取到了回答，再收起来', (tester) async {
       await drops(tester, status: 200, then: () {});
       expect([seen().last, chat.state.error, synced], ['明天三点开会', '网络连接失败，请检查网络后重试', 0]);
@@ -251,7 +287,7 @@ void main() {
       expect([seen().last, chat.state.error], ['加好了', null]);
     });
 
-    testWidgets('一直连不上（每次都要等很久）：十几秒以后写原因，不一直显示正在思考', (tester) async {
+    testWidgets('一直连不上（每次都要等很久）：十秒左右写原因，不一直显示正在思考', (tester) async {
       http.beforeFetch = (o) => Future.delayed(const Duration(seconds: 10), () => throw DioException.connectionTimeout(timeout: const Duration(seconds: 10), requestOptions: o));
       unawaited(chat.sendMessage('明天三点开会'));
       chat
@@ -259,7 +295,7 @@ void main() {
         ..cameBack();
       reply.addError(Exception('断了'));
       await tester.pump();
-      for (var i = 0; i < 20; i++) {
+      for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(seconds: 1));
       }
       expect([chat.state.isStreaming, chat.state.error], [false, '网络连接失败，请检查网络后重试']);
@@ -306,6 +342,63 @@ void main() {
       reply.addError(Exception('断了'));
       await sending;
       expect(http.requests, hasLength(before));
+    });
+  });
+
+  group('有没有得到回答，看的是说的那一句', () {
+    test('没网没发出去，人到电脑上说了别的、也有回答，再切回手机：这句的原因还在', () async {
+      await chat.loadHistory(refresh: true);
+      final sending = chat.sendMessage('明天三点开会');
+      reply.addError(Exception('断网'));
+      await sending;
+      history = [...history, _saved(2, 1, '在电脑上说的'), _saved(3, 2, '电脑上回的')];
+      await chat.refresh();
+      expect([seen(), chat.state.error], [['早先的回复', '明天三点开会', '在电脑上说的', '电脑上回的'], '网络连接失败，请检查网络后重试']);
+      expect(chat.state.messages.firstWhere((m) => m.id == chat.state.lastSaid).content, '明天三点开会'); // 画在这一句下面
+    });
+
+    test('这一句后来存进去、有了回答：原因收起来，后面又在电脑上说的不影响', () async {
+      await chat.loadHistory(refresh: true);
+      final sending = chat.sendMessage('明天三点开会');
+      reply.addError(Exception('断网'));
+      await sending;
+      history = [...history, _saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了'), _saved(4, 1, '在电脑上说的', ago: const Duration(seconds: -5))];
+      await chat.refresh();
+      expect([seen().last, chat.state.error], ['在电脑上说的', null]);
+    });
+
+    test('正在回复时取到过已经存好的回复，之后才读到「回完了」：只有一份，再取也是', () async {
+      await chat.loadHistory(refresh: true);
+      final sending = chat.sendMessage('你好');
+      reply.add({'type': 'text', 'content': '在的'});
+      await tick();
+      history = [...history, _saved(2, 1, '你好'), _saved(3, 2, '在的')];
+      await chat.loadHistory(refresh: true); // 切了一次标签
+      reply.add({'type': 'done'});
+      await sending;
+      expect(seen(), ['早先的回复', '你好', '在的']);
+      await chat.loadHistory(refresh: true);
+      expect(seen(), ['早先的回复', '你好', '在的']);
+    });
+
+    test('没切走过，连接悄悄断了，回答已经看得见：不写没网', () async {
+      await chat.loadHistory(refresh: true);
+      final sending = chat.sendMessage('你好');
+      history = [...history, _saved(2, 1, '你好'), _saved(3, 2, '在的')];
+      await chat.loadHistory(refresh: true);
+      reply.addError(Exception('断了'));
+      await sending;
+      expect([seen(), chat.state.error], [['早先的回复', '你好', '在的'], null]);
+    });
+
+    test('同样的话说第二遍没发出去：不把上一遍的回答当成它的', () async {
+      await chat.loadHistory(refresh: true);
+      await talk('你好', '在的', [_saved(2, 1, '你好'), _saved(3, 2, '在的')]);
+      final sending = chat.sendMessage('你好');
+      reply.addError(Exception('断网'));
+      await sending;
+      await chat.refresh();
+      expect([seen(), chat.state.error], [['早先的回复', '你好', '在的', '你好'], '网络连接失败，请检查网络后重试']);
     });
   });
 

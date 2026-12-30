@@ -32,7 +32,7 @@ void main() {
     final container = ProviderContainer(overrides: [calendarProvider.overrideWith((ref) => build())]);
     addTearDown(container.dispose);
 
-    await container.read(chatProvider.notifier).onMessageDone!();
+    await container.read(chatProvider.notifier).onMessageDone!(ask: true);
 
     expect(scheduled, 1);
   });

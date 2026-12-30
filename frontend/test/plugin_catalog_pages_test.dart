@@ -437,6 +437,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('删除后，这个插件和它记下的内容都会删除'), findsNothing);
     });
+
+    testWidgets('删掉了，只是随后没重取到列表：这一行也没有了，别的还在', (tester) async {
+      var gone = false;
+      Map<String, dynamic> row(String id, String name, {bool needsFix = false}) =>
+          {'id': id, 'name': name, 'intro': '', 'icon': {'glyph': '水', 'color': '#2563EB'}, 'mine': true, 'installed': true, 'needsFix': needsFix};
+      http
+        ..statusOf = ((o) => o.path == '/plugins' && gone ? 503 : 200)
+        ..bodyOf = (o) {
+          if (o.method == 'DELETE') gone = true;
+          return o.path == '/plugins' ? [row('u-1', '坏掉的', needsFix: true), row('u-2', '喝水记录')] : {'success': true};
+        };
+      await tester.pumpWidget(ProviderScope(
+        overrides: [pluginBuilderInfoProvider.overrideWith((_) async => const BuilderInfo(canCreate: false, colors: [], limits: {}))],
+        child: testMaterialApp(theme: AppTheme.light, home: const PluginListPage()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('需要修改'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(gone, isTrue);
+      expect([find.text('坏掉的').evaluate().length, find.text('喝水记录').evaluate().length], [0, 1]);
+    });
   });
 
   // ─── Task 8.2 — 详情页自建标签和删除 ───────────────────────────────────────

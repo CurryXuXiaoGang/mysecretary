@@ -21,7 +21,8 @@ class ChatState {
   final bool isLoading; // 第一次取记录、在取更早的
   final bool isStreaming;
   final String streamingContent;
-  final String? error; // 最近说的那句为什么没得到回答，写给用户看的
+  final String? lastSaid; // 最近在这里说的是哪一句（消息编号），存进服务端以后换成服务端的编号
+  final String? error; // 那句为什么没得到回答，写给用户看的
   final String? errorCode; // e.g. 'insufficient_credits'，这种用横幅说明，error 是空的
   final String? loadError; // 最新的记录为什么没取到，取到就清掉
   final bool isRetrying; // 点了它的「重试」，还没有结果
@@ -37,6 +38,7 @@ class ChatState {
     this.isLoading = false,
     this.isStreaming = false,
     this.streamingContent = '',
+    this.lastSaid,
     this.error,
     this.errorCode,
     this.loadError,
@@ -48,9 +50,14 @@ class ChatState {
     this.completedReplies = 0,
   });
 
-  /// 最近说的那句有回答了：最后一条是秘书的话，问候和每日卡片不算
-  bool get lastAnswered =>
-      messages.where((m) => !m.isPluginDailyCard && !m.isProactiveGreeting).lastOrNull?.isAssistant ?? false;
+  /// 那句存进服务端了
+  bool get lastReceived => messages.any((m) => m.id == lastSaid && !m.isLocal);
+
+  /// 那句有回答了：紧跟在它后面的是秘书的话。别处说的话、别处的回答都不算
+  bool get lastAnswered {
+    final saved = messages.where((m) => !m.isLocal).toList();
+    return replied(saved, saved.indexWhere((m) => m.id == lastSaid));
+  }
 
   // 顶部状态行文案：thinking/ready 由调用方传入本地化字符串，服务端下发的 statusMessage 原样显示
   String headerStatusLabel(String thinking, String ready) =>
@@ -61,6 +68,7 @@ class ChatState {
     bool? isLoading,
     bool? isStreaming,
     String? streamingContent,
+    String? lastSaid,
     String? error,
     String? errorCode,
     String? loadError,
@@ -81,6 +89,7 @@ class ChatState {
         isLoading: isLoading ?? this.isLoading,
         isStreaming: isStreaming ?? this.isStreaming,
         streamingContent: streamingContent ?? this.streamingContent,
+        lastSaid: lastSaid ?? this.lastSaid,
         error: clearError ? null : (error ?? this.error),
         errorCode: clearError ? null : (errorCode ?? this.errorCode),
         loadError: clearLoadError ? null : (loadError ?? this.loadError),
@@ -99,7 +108,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
         super(const ChatState());
 
   final _api = ApiService();
-  final Future<void> Function()? onMessageDone;
+  // ask：能不能弹权限请求。切走时断的、回来补看到回答的不能
+  final Future<void> Function({required bool ask})? onMessageDone;
   // 每次回复结束，出错的也算：点数可能刚好用完
   final void Function({required bool outOfCredits})? onReplyEnded;
   // 测试账户在聊天里说「清理数据」、reset_test_account 成功之后，让点数、日历、插件重新加载
@@ -188,6 +198,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _loaded = true;
     final next = state.copyWith(
       messages: merged.messages,
+      lastSaid: merged.matches[state.lastSaid],
       hasMore: merged.reset ? page.length >= chatPageSize : null,
       clearLoadError: true,
       clearOlderError: merged.reset,
@@ -230,6 +241,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       ],
       isStreaming: true,
       streamingContent: '',
+      lastSaid: mine.id,
       clearStatus: true,
       clearError: true,
       clearPendingSpeech: true, // 上一句没人读走的不留着，不然这句回的一字不差时看不出是新的
@@ -268,16 +280,20 @@ class ChatNotifier extends StateNotifier<ChatState> {
     await (ended ?? end(dropped: true, error: currentL10n().errorNetwork)); // 断在半路，没有说回完了
   }
 
-  /// 切走过、连接断了的：服务端照样会回完，看一眼。可能还差几秒回完，刚切回来网络也常常还没通，所以多看几次
+  /// 切走过、连接断了的：服务端照样会回完，多看几次。还没收到这句的看几秒（刚切回来网络常常还没通），
+  /// 收到了的多等一阵：回答常常要十几秒
   Future<bool> _answeredAnyway() async {
-    for (var tries = 0; tries < 4; tries++) {
-      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+    for (var seconds = 0; seconds < (state.lastReceived ? 30 : 8); seconds += 2) {
+      if (seconds > 0) await Future<void>.delayed(const Duration(seconds: 2));
       await _away?.future; // 还在后台、又切走了的，等回来再看
       if (!mounted) return false;
       try {
         await _loadLatest().timeout(const Duration(seconds: 3)); // 连不上时一次要等 10 秒，不能一直显示正在思考
+      } on TimeoutException {
+        seconds += 3;
       } catch (_) {}
-      if (mounted && state.lastAnswered) return true;
+      if (!mounted) return false;
+      if (state.lastAnswered) return true;
     }
     return false;
   }
@@ -285,12 +301,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
   /// 一句话有了结果。at：什么时候问的；dropped：连接断了，不知道服务端回好没有
   Future<void> _end(String text,
       {required DateTime at, required bool reset, required bool finished, required bool dropped, String? error, String? errorCode}) async {
-    final behind = _behind;
-    final answered = dropped && behind && !reset && await _answeredAnyway();
-    _behind = false;
     if (!mounted) return; // 换了账户：别再替原来的聊天去取新账户的
+    final behind = _behind;
+    final answered = dropped && !reset && (state.lastAnswered || behind && await _answeredAnyway());
+    _behind = false;
+    if (!mounted) return;
     if (answered) error = null;
-    final replied = finished && text.isNotEmpty;
+    final spoke = finished && text.isNotEmpty;
     // 清空了测试数据的，以前的整段不要，下面按服务端现有的重读
     if (reset) {
       _loaded = false;
@@ -299,11 +316,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
       _later.clear();
     }
     state = state.copyWith(
-      // 先把回复留在列表里，重取失败也看得见。可能过了很久才读到，按问的那一刻算，才认得出服务端存的
-      messages: reset ? const [] : [...state.messages, if (replied) ChatMessage.local(role: 2, content: text, at: at)],
+      // 先把回复留在列表里，重取失败也看得见；回复途中取记录时已经有了的不再加。
+      // 可能过了很久才读到，按问的那一刻算，才认得出服务端存的
+      messages: reset
+          ? const []
+          : [...state.messages, if (spoke && !state.lastAnswered) ChatMessage.local(role: 2, content: text, at: at)],
       isStreaming: false,
       streamingContent: '',
-      pendingSpeech: replied ? text : null,
+      pendingSpeech: spoke ? text : null,
       error: error,
       errorCode: errorCode,
       clearStatus: true,
@@ -317,7 +337,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     }
     if (finished || reset || answered) {
       try {
-        await onMessageDone?.call();
+        await onMessageDone?.call(ask: !answered);
       } catch (e) {
         debugPrint('回复结束后同步日历失败: $e'); // 回复本身没有问题，不算没得到回答
       }
@@ -351,7 +371,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
 final chatProvider = StateNotifierProvider<ChatNotifier, ChatState>((ref) {
   ref.watch(authProvider.select((s) => s.user?.id)); // 换了人就整个重来：列表里有只在本机的消息，不能留给下一个人
   return ChatNotifier(
-    onMessageDone: () => ref.read(calendarProvider.notifier).syncFromChat(),
+    onMessageDone: ({required ask}) => ref.read(calendarProvider.notifier).syncFromChat(ask: ask),
     onReplyEnded: ({required outOfCredits}) {
       final billing = ref.read(billingProvider.notifier);
       if (outOfCredits) billing.markEmpty();

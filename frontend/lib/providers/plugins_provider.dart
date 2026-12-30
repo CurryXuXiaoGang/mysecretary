@@ -104,6 +104,13 @@ class PluginsNotifier extends StateNotifier<PluginsState> {
     await _fetchList(++_sent);
   }
 
+  /// 删掉自建的插件；没删成时抛错，状态不变。删成了就先把这一行拿掉，随后没重取到目录也不留着它
+  Future<void> delete(String id) async {
+    await _api.deleteRecipe(id);
+    if (mounted) state = state.copyWith(plugins: [for (final p in state.plugins) if (p.id != id) p]);
+    await load();
+  }
+
   /// 卸载插件；成功后刷新目录；失败时抛错，状态不变
   Future<void> uninstall(String id) async {
     await _api.uninstallPlugin(id);

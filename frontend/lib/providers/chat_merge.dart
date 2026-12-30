@@ -7,16 +7,16 @@ const _clockSkew = Duration(minutes: 5);
 const chatPageSize = 20;
 
 /// 第 i 句回好没有：后面那条是秘书的话。它后面几乎同一刻又是用户的话，那是插件又在问，不算
-bool _replied(List<ChatMessage> list, int i) {
-  if (i + 1 >= list.length || !list[i + 1].isAssistant) return false;
+bool replied(List<ChatMessage> list, int i) {
+  if (i < 0 || i + 1 >= list.length || !list[i + 1].isAssistant) return false;
   final next = i + 2 < list.length ? list[i + 2] : null;
   return next == null || !next.isUser || next.createdAt.difference(list[i + 1].createdAt) >= const Duration(seconds: 1);
 }
 
 /// 把最新一页并进现有列表：留着已经翻出来的更早的消息，和只在本机的（问候、每日卡片、没发出去的话）。
 /// [initial]：以前还没取到过。两边接不上时，旧的整段不要，免得中间缺消息；不满一页就是全部，本页没有的是在别处清掉的。
-/// 返回的 reset：原来的服务端消息没留下（或本来就没有），还有没有更早的要按这一页重新判断
-({List<ChatMessage> messages, bool reset}) mergeLatest(List<ChatMessage> prev, List<ChatMessage> page, {required bool initial}) {
+/// 返回的 matches：本机的哪条换成了服务端的哪条；reset：原来的服务端消息没留下（或本来就没有），还有没有更早的要按这一页重新判断
+({List<ChatMessage> messages, Map<String, String> matches, bool reset}) mergeLatest(List<ChatMessage> prev, List<ChatMessage> page, {required bool initial}) {
   final server = prev.where((m) => !m.isLocal).toList();
   final inPage = {for (final m in page) m.id};
   final whole = page.length < chatPageSize;
@@ -47,7 +47,7 @@ bool _replied(List<ChatMessage> list, int i) {
   // 紧跟在这个问题后面的回答；不是问题、还没有回答时就是它自己
   String? answerTo(String? id) {
     final i = merged.indexWhere((m) => m.id == id);
-    return i >= 0 && merged[i].isUser && _replied(merged, i) ? merged[i + 1].id : id;
+    return i >= 0 && merged[i].isUser && replied(merged, i) ? merged[i + 1].id : id;
   }
 
   String? anchor; // 本机消息前面最近的、还留着的那条服务端消息
@@ -75,6 +75,7 @@ bool _replied(List<ChatMessage> list, int i) {
       for (final m in merged) ...[...?before[m.id], m, ...?after[m.id]],
       if (initial) ...loose,
     ],
+    matches: matches,
     reset: gap || whole || server.isEmpty,
   );
 }

@@ -218,6 +218,7 @@
 | 深浅色怎么跟随、深色下可读性底线、状态栏图标、协议页同步 | `user/appearance` |
 | 语言选择、默认语言、语言如何随请求到服务端 | `user/language` |
 | 助手回复格式、`·` 渲染依赖、问候 | `chat/assistant-behavior` |
+| 手机上的对话怎么显示：没得到回答写原因、没发出去的字留着、问候和卡片留在原处、切回来重取 | 变更 `fix-app-rough-edges` 里的 `chat/app-conversation`（归档后进 `openspec/specs/chat/`） |
 | 按住说话和朗读 | `voice/input` |
 | 任务四级结构、勾选完成和直接删除日级任务 | `task/hierarchy` |
 | 任务到点通知和引导页的开关 | `notification/task-reminder` |

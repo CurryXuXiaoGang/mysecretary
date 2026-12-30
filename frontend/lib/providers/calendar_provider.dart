@@ -199,7 +199,8 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
       Future.wait([loadDateTasks(state.selectedDate, quiet: true), loadMonthMarks(month: marksMonth)]);
 
   /// 打开聊天页、每次回复结束：在后台同步，今天的任务也先取好，切到日历马上看得到
-  Future<void> syncFromChat() => Future.wait([syncTodayIfNeeded(), loadDateTasks(_now(), quiet: true)]);
+  Future<void> syncFromChat({bool ask = true}) =>
+      Future.wait([syncTodayIfNeeded(ask: ask), loadDateTasks(_now(), quiet: true)]);
 
   /// 从后台切回来：不弹权限请求，没给过权限的只排提醒
   Future<void> comeBack() {

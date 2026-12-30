@@ -85,8 +85,10 @@ Future<void> main() async {
 /// 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
 /// token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页；登录还在、只是没连上的到「连不上」页
 Future<void> restoreSignIn(ProviderContainer container) async {
-  var returned = false; // 还停在启动画面就离开过又回来了，多半是去开网络：「连不上」页一出来就自己再连
-  final watch = AppLifecycleListener(onResume: () => returned = true);
+  // 还停在启动画面就离开过又回来了，多半是去开网络：「连不上」页一出来就自己再连。
+  // 刚打开时系统也要说一次「到前台了」，常常这时候才说到，所以第一次不算
+  var opened = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed, returned = false;
+  final watch = AppLifecycleListener(onResume: () => opened ? returned = true : opened = true);
   await container.read(authProvider.notifier).checkAuth();
   watch.dispose();
   container.read(reconnectOnOpenProvider.notifier).state = returned;

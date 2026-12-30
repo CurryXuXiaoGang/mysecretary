@@ -361,6 +361,26 @@ void main() {
     expect(onPage(find.text('记好了')), findsOneWidget);
   });
 
+  testWidgets('回的那句是切走时断的、秘书也真的没回好：再问一次，再回还带着', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go(const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    // 服务端存了问的和答的，自己出了错，没有回复
+    history = [_saved('1', 2, '改好了'), _saved('2', 2, _question), _saved('3', 1, '62.4')];
+    reply.addError(DioException.connectionError(requestOptions: RequestOptions(path: '/chat/messages'), reason: '断网了'));
+    go(const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsOneWidget);
+    expect(hint(tester), '回一句就行');
+    expect(onPage(find.text(_question)), findsNWidgets(2)); // 记录里那句，和最下面再问的
+    await say(tester, '62.4');
+    expect(sent.last, ('62.4', const ChatContext.plugin('u-1', question: _question)));
+  });
+
   testWidgets('第一次取列表失败，点重试：转圈等着，不说没找到', (tester) async {
     pluginsStatus = 0;
     http.beforeFetch = (o) async {

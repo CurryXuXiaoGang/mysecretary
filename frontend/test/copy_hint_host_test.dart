@@ -102,6 +102,16 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
   });
 
+  testWidgets('点数不足没答成的、登录失效聊天整个重来的：不弹，也没用掉机会', (tester) async {
+    final chat = await pumpHost(tester);
+    chat.emit(const ChatState(completedReplies: 1, errorCode: 'insufficient_credits'));
+    await settle(tester);
+    chat.emit(const ChatState());
+    await settle(tester);
+    expect(find.text(_hintZh), findsNothing);
+    expect(await shouldShowCopyHint(), isTrue);
+  });
+
   testWidgets('聊天页被别的页面盖住（不可见）：答完不弹，也没用掉机会', (tester) async {
     final chat = await pumpHost(tester, visible: false);
     chat.emit(const ChatState(completedReplies: 1));
