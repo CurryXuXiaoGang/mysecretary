@@ -86,7 +86,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 不依赖 Redis | `backend/src` 没有任何 `ioredis` 的 import；`package.json` 里的 `ioredis` 依赖和 `config.example.yaml` 的 `redis` 段是遗留，没有代码使用 |
 | 应用不在生产环境自动改表结构；改表用 `backend/migrations/` 下可重复执行的 SQL，合并后由流水线执行新增的文件 | `backend/src/app.module.ts` 里 `synchronize` 只在 `app.env` 不是 `production` 时开启；`.github/workflows/deploy-backend.yml` 的 `migrate` 任务 |
 | 密钥、私钥不进仓库和镜像：配置在 `backend/config.yaml`（不提交，只提交 `config.example.yaml`），云端从 Secrets Manager 取；代码里没有打印密钥的日志调用，进入 Issue 的内容先脱敏 | `.gitignore`、`.dockerignore`；`deploy/cfn/app.yaml`；`ops/error-triage` |
-| 使用统计的事件里不放用户内容：字段只能是枚举、布尔、整数、页面模板、官方插件编号，没有自由文字类型，自建插件一律记 `custom`；表里没有用户编号，只有带密钥的摘要；新事件先进清单；记事件失败不能影响业务 | `backend/src/analytics/event-manifest.ts`、`events.json`、`analytics.service.ts`；变更 `add-usage-analytics` |
+| 使用统计的事件里不放用户内容：字段只能是枚举、布尔、整数、页面模板、官方插件编号，没有自由文字类型，自建插件一律记 `custom`；表里没有用户编号，只有带密钥的摘要；新事件先进清单；记事件失败不能影响业务 | `backend/src/analytics/event-manifest.ts`、`events.json`、`analytics.service.ts`；`ops/usage-analytics` |
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
 | 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求和语音握手要求 `Origin` 是秘书自己（握手虽是 GET，但浏览器不限制别的网站发起）；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/request-token.ts`（守卫和语音握手共用）、`backend/src/web-static.ts`；`web/src/api.ts` |
 | 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
@@ -115,7 +115,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 测试账户能看到的插件、能不能新建自建插件，都按主人名单派生，不手填测试账户编号 | `plugins/plugin-registry.ts` 的 `availableTo(audience, isTestAccount)`、`plugins/recipes/user-plugins.service.ts` 的 `canCreate`；`plugin/test-account`、`plugin/builder`「谁能新建」 | 「编号要先建出账户才知道，要改线上配置、重启，一个环节出错就看不到插件；重建账户后编号还会变。」（`changes/archive/2026-12-23-add-test-account/design.md` D11） |
 
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
-| 使用统计自建，存在现有 PostgreSQL 的 `usage_events`、`usage_daily` 两张表，报表用脚本出 | `backend/src/analytics/`、`deploy/stats.sh`；`usage_events` 没有 `user_id`，不在 `PERSONAL_TABLES` 里，注销和关开关时按摘要删 | 「零新增服务，SQL 直接出报表」；放弃看板网页：「要做鉴权和界面，第一版不值得」（变更 `add-usage-analytics` 的 design D1、D7） |
+| 使用统计自建，存在现有 PostgreSQL 的 `usage_events`、`usage_daily` 两张表，报表用脚本出 | `backend/src/analytics/`、`deploy/stats.sh`；`usage_events` 没有 `user_id`，不在 `PERSONAL_TABLES` 里，注销和关开关时按摘要删 | 「零新增服务，SQL 直接出报表」；放弃看板网页：「要做鉴权和界面，第一版不值得」（`changes/archive/2026-12-30-add-usage-analytics/design.md` D1、D7） |
 
 下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 四节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
 

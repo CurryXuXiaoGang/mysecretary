@@ -30,8 +30,12 @@
 
 ## 6. 上线
 
-- [ ] 6.1 （主人做，上线后核对）curryxu 仓库隐私政策上线后再开启；线上接口返回新版本
-- [ ] 6.2 （主人做）带开关的网页版和 App 都发布并装到手机上之后，才在应用配置里加 `analytics.subject_key` 并重启；之前一直不配
+- [x] 6.1 （主人做，上线后核对）curryxu 仓库隐私政策上线后再开启；线上接口返回新版本
+  - 隐私政策 2026-12-29 版已发布。
+- [x] 6.2 （主人做）带开关的网页版和 App 都发布并装到手机上之后，才在应用配置里加 `analytics.subject_key` 并重启；之前一直不配
+  - 2026-12-29 带开关的网页版和 App 发布之后才配上密钥。
 - [x] 6.3 更新 prd.md、arch.md、design.md、config.yaml、docs/database.md、docs/architecture.md、docs/configuration.md、deploy/README.md；对照代码核对
 - [ ] 6.4 （主人做，真机和线上验收）配好密钥之后，手机和网页各走一遍「打开、发消息、勾任务、进复盘」，用 `deploy/stats.sh path 账号编号` 查到完整路径且字段里没有内容
-- [ ] 6.5 （主人做）配好密钥的第二天，`deploy/stats.sh active` 有前一天的数，确认线上的定时汇总跑过
+  - 未做。主人 2026-12-30 决定先通过，真机验收以后再做，步骤见 crash-acceptance.md（不在仓库里）。网页部分和手机部分的完整路径都没有用 `stats.sh path` 核对过。
+- [x] 6.5 （主人做）配好密钥的第二天，`deploy/stats.sh active` 有前一天的数，确认线上的定时汇总跑过
+  - 2026-12-30 核对过：`stats.sh active` 有 12-29 的日活。
