@@ -14,6 +14,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const fetchMock = vi.fn();
 const sse = () => new Response('data: {"type":"done"}\n\n');
 let account: Record<string, unknown>;
+let points: number;
 const send = vi.fn(async (_body: string, _keepalive: boolean) => 204);
 
 type Recorded = { name: string; props: Record<string, unknown> };
@@ -40,6 +41,7 @@ const chatRequest = () => fetchMock.mock.calls.find((c) => c[0] === '/api/chat/m
 
 beforeEach(() => {
   localStorage.clear();
+  points = 100;
   setLang('zh', false);
   account = {
     id: 'u1', nickname: '阿明', assistantName: '小白', language: 'zh', usageStats: true, isTestAccount: false,
@@ -52,7 +54,9 @@ beforeEach(() => {
     const method = init.method ?? 'GET';
     if (url === '/api/users/me') return json(account);
     if (url === '/api/users/me/settings') return json({ user: Object.assign(account, JSON.parse(init.body as string)) });
-    if (url === '/api/billing/quota') return json({ balance: 100 });
+    if (url === '/api/billing/quota') return json({ balance: points });
+    if (url === '/api/billing/packages') return json([]);
+    if (url === '/api/billing/orders') return json({ orders: [] });
     if (url === '/api/chat/messages' && method === 'POST') return sse();
     if (url.startsWith('/api/chat/messages')) return json([{ id: 's1', role: 2, content: '回复', createdAt: '2026-01-01T00:00:00Z' }]);
     if (url.startsWith('/api/tasks/calendar-marks')) return json({ marks: {} });
@@ -149,6 +153,16 @@ const triggers: Record<EventName, () => Promise<void>> = {
     await click(button('15'));
     await click(button('日历')); // 已经在日历上，再点不算
     expect(props('calendar_viewed')).toEqual([{ view: 'month' }, { view: 'month' }, { view: 'day' }]);
+  },
+  billing_viewed: async () => {
+    await open('/settings');
+    await click(link(/^100 点/));
+    cleanup();
+    points = 0;
+    await open();
+    await click(link('点数不足，点击充值继续使用'));
+    expect(props('billing_viewed')).toEqual([{ from: 'settings' }, { from: 'banner' }]);
+    expect(props('screen_view').at(-1)).toEqual({ screen: '/billing', from: '/' });
   },
 };
 

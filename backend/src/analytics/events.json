@@ -205,7 +205,7 @@
     },
 
     "billing_viewed": {
-      "by": "client", "platforms": ["app"],
+      "by": "client", "platforms": ["app", "web"],
       "fields": { "from": { "type": "enum", "values": ["banner", "settings"] } }
     },
     "order_created": {

@@ -398,7 +398,7 @@ describe('主页和聊天', () => {
     it('点数为零：收着的时候也看得到横幅', async () => {
       override = (url) => (url.startsWith('/api/billing') ? json({ balance: 0 }) : url.startsWith('/api/chat') ? json(history) : undefined);
       await openDay('24');
-      expect(screen.getByText('点数不足，请在手机 App 里充值')).toBeTruthy();
+      expect(screen.getByText('点数不足，点击充值继续使用')).toBeTruthy();
       expect((screen.getByRole('textbox') as HTMLTextAreaElement).disabled).toBe(true);
     });
 

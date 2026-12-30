@@ -10,7 +10,7 @@ describe('pageTemplate', () => {
     expect(pageTemplate('/ask/u-1')).toBe('/ask/:id');
   });
   it('固定页面原样', () => {
-    for (const p of ['/', '/settings', '/review', '/feedback', '/about', '/onboarding', '/plugins', '/plugins/new']) expect(pageTemplate(p)).toBe(p);
+    for (const p of ['/', '/settings', '/billing', '/review', '/feedback', '/about', '/onboarding', '/plugins', '/plugins/new']) expect(pageTemplate(p)).toBe(p);
     expect(pageTemplate('/settings/')).toBe('/settings');
   });
   it('不认识的一律 /', () => {

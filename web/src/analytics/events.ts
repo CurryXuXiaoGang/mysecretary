@@ -21,6 +21,7 @@ export const EVENTS = {
   signed_out: {},
   text_copied: { what: { type: 'enum', values: ['message', 'card', 'note', 'email'] } },
   calendar_viewed: { view: { type: 'enum', values: ['month', 'day'] } },
+  billing_viewed: { from: { type: 'enum', values: ['banner', 'settings'] } },
 } satisfies Record<string, Record<string, Field>>;
 
 export type EventName = keyof typeof EVENTS;

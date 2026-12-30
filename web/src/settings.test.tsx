@@ -85,7 +85,8 @@ describe('设置页', () => {
     await click(screen.getByRole('link', { name: '阿明' }));
     expect(path()).toBe('/settings');
     expect(screen.getByText('128 点')).toBeTruthy();
-    expect(screen.getByText('充值请用手机 App')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /128 点/ }).getAttribute('href')).toBe('/billing');
+    expect(document.body.textContent).not.toContain('手机 App');
     expect(document.body.textContent).not.toMatch(/语音|日历权限/);
     expect(screen.getByRole('link', { name: '用户协议' }).getAttribute('href')).toBe('https://curryxu.com/legal/terms');
     expect(screen.getByRole('link', { name: '隐私政策' }).getAttribute('href')).toBe('https://curryxu.com/legal/privacy');
