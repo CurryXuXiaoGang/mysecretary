@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/billing_provider.dart';
@@ -518,7 +519,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
             color: c.primarySoft,
             borderRadius: AppRadius.full,
           ),
-          child: Text(value.length > 5 ? value.substring(0, 5) : value,
+          child: Text(clockText(value),
               style: AppText.bodyStrong.copyWith(color: c.primary)),
         ),
       ),

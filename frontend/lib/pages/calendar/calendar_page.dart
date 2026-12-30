@@ -72,6 +72,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final c = context.colors;
     final l = context.l10n;
     final locale = Localizations.localeOf(context).languageCode;
+    final weekdayStyle = AppText.captionStrong.copyWith(color: c.textWeak);
 
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
       if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
@@ -149,6 +150,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 Card(
                   margin: const EdgeInsets.all(16),
                   child: TableCalendar<Task>(
+                    locale: locale,
+                    // 自带的 16 放不下中文，系统字号调大了也要跟着高
+                    daysOfWeekHeight: (MediaQuery.textScalerOf(context).scale(weekdayStyle.fontSize!) * weekdayStyle.height!).ceilToDouble() + 4,
                     firstDay: DateTime.now().subtract(const Duration(days: 365)),
                     lastDay: DateTime.now().add(const Duration(days: 365)),
                     focusedDay: _focusedDay,
@@ -193,8 +197,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       ),
                     ),
                     daysOfWeekStyle: DaysOfWeekStyle(
-                      weekdayStyle: AppText.captionStrong.copyWith(color: c.textWeak),
-                      weekendStyle: AppText.captionStrong.copyWith(color: c.textWeak),
+                      weekdayStyle: weekdayStyle,
+                      weekendStyle: weekdayStyle,
                     ),
                     calendarStyle: CalendarStyle(
                       outsideDaysVisible: false,
@@ -430,7 +434,7 @@ class _TaskCard extends StatelessWidget {
                           Icon(Icons.access_time_rounded, size: 12, color: c.textWeak),
                           const SizedBox(width: 4),
                           Text(
-                            '${task.startTime}${task.endTime != null ? ' - ${task.endTime}' : ''}',
+                            clockRangeText(task.startTime!, task.endTime),
                             style: AppText.caption.copyWith(color: c.textWeak),
                           ),
                           if (task.estimatedDurationMin != null) ...[

@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
 import { api, ApiError, authFetch, testMode } from '../api';
-import { todayKey } from '../calendar/model';
+import { hm, todayKey } from '../calendar/model';
 import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
@@ -95,7 +95,7 @@ function useChatState(reset: () => void) {
     if (kind === 'morning') {
       const tasks = await api<{ tasks: Task[] }>('/tasks/today').then((r) => r.tasks, () => null);
       if (!tasks || talking()) return;
-      const titles = tasks.slice(0, 3).map((x) => `• ${x.title}${x.startTime ? t('greetAt', { time: x.startTime }) : ''}`).join('\n');
+      const titles = tasks.slice(0, 3).map((x) => `• ${x.title}${x.startTime ? t('greetAt', { time: hm(x.startTime) }) : ''}`).join('\n');
       const more = tasks.length > 3 ? `\n${t('greetTotal', { count: tasks.length })}` : '';
       text = tasks.length ? t('greetMorning', { titles, more }) : t('greetEmpty');
     }

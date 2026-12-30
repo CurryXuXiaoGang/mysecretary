@@ -25,7 +25,8 @@ describe('readSse', () => {
 
 describe('pickGreeting', () => {
   const user = { morningGreetingTime: '07:00:00', nightSummaryTime: '21:00:00' };
-  const at = (h: number) => new Date(2026, 11, 24, h);
+  const at = (h: number, m = 0) => new Date(2026, 11, 24, h, m);
+  const night = (nightSummaryTime: string) => ({ ...user, nightSummaryTime });
   beforeEach(() => localStorage.clear());
   it('时间不到不问候', () => expect(pickGreeting(at(6), user, 'u1')).toBeNull());
   it('晨间一次，之后每两小时一次进展', () => {
@@ -33,9 +34,23 @@ describe('pickGreeting', () => {
     expect(pickGreeting(at(10), user, 'u1')).toBe('progress');
     expect(pickGreeting(at(11), user, 'u1')).toBeNull();
   });
-  it('晚间总结一次', () => {
-    expect(pickGreeting(at(22), user, 'u1')).toBe('evening');
-    expect(pickGreeting(at(22), user, 'u1')).toBe('morning');
+  it('Scenario 晚上才第一次打开：只有晚间总结，再打开不补「早上好」', () => {
+    expect(pickGreeting(at(21, 30), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(21, 31), user, 'u1')).toBeNull();
+    expect(pickGreeting(at(23, 59), user, 'u1')).toBeNull();
+  });
+  it('晚间总结按分钟算', () => {
+    expect(pickGreeting(at(21), night('21:30:00'), 'u1')).toBe('morning');
+    expect(pickGreeting(at(21, 30), night('21:30:00'), 'u1')).toBe('evening');
+  });
+  it('晚间总结说过以后又改晚了：不再问进展', () => {
+    expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
+    expect(pickGreeting(at(21), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(21, 5), night('23:00:00'), 'u1')).toBeNull();
+  });
+  it('晚间总结设在零点以后：当天到不了，早上照常说早上好', () => {
+    expect(pickGreeting(at(8), night('00:30:00'), 'u1')).toBe('morning');
+    expect(pickGreeting(at(23), night('00:30:00'), 'u1')).toBe('progress');
   });
   it('当天记录按账户分开', () => {
     expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
@@ -148,7 +163,7 @@ describe('聊天状态', () => {
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
-      if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00' }] });
+      if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00:00' }] });
       if (url === 'https://curryxu.com/api/auth/refresh') return json({ success: true });
       if (url === '/api/plugins/daily-cards') return daily();
       if (init.method === 'POST') return reply();
@@ -360,13 +375,19 @@ describe('聊天状态', () => {
     expect(chat.current.hasMore).toBe(true);
   });
 
-  it('晚间总结之后同一时段再打开，晨间问候照常补上', async () => {
+  it('晚上才第一次打开主页：只有晚间总结，再打开也不补早上的', async () => {
     vi.setSystemTime(new Date(2026, 11, 24, 22));
     const chat = setup();
     await act(() => chat.current.open(user));
     await act(() => chat.current.open(user));
-    expect(count(chat)).toBe(2);
-    expect(contents(chat)[1]).toContain('周会');
+    expect(count(chat)).toBe(1);
+    expect(contents(chat)[0]).not.toContain('早上好');
+  });
+
+  it('Scenario 问候里的时间：写到分，不带秒', async () => {
+    const chat = setup();
+    await act(() => chat.current.open(user));
+    expect(contents(chat)[0]).toContain('• 周会（10:00）');
   });
 
   it('同一时段压下的进展问候不记为已显示', async () => {

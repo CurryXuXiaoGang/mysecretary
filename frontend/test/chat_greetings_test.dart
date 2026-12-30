@@ -19,9 +19,9 @@ void main() {
     expect(morningEmptyGreeting(en), isNot(contains(RegExp(r'[一-鿿]'))));
   });
 
-  test('晨间问候：最多列 3 条，超过时写总数，带开始时间', () {
+  test('Scenario 问候里的时间：最多列 3 条，超过时写总数，开始时间写到分', () {
     final tasks = [
-      makeTask(id: '1', title: '写周报', startTime: '09:00'),
+      makeTask(id: '1', title: '写周报', startTime: '09:00:00'),
       makeTask(id: '2', title: '健身', startTime: null),
       makeTask(id: '3', title: '读书', startTime: null),
       makeTask(id: '4', title: '开会', startTime: null),
@@ -36,6 +36,39 @@ void main() {
     expect(textEn, contains('• 写周报 (09:00)'));
     expect(textEn, contains('…4 in total'));
     expect(textEn.replaceAll(RegExp('写周报|健身|读书|开会'), ''), isNot(contains(RegExp(r'[一-鿿]'))));
+  });
+
+  group('什么时候问候', () {
+    late Set<String> said;
+    setUp(() => said = {});
+    // 到这个时间打开聊天页：该说的说了就记下
+    Greeting? open(int hour, [int minute = 0, String night = '21:00:00']) {
+      final due = dueGreeting(DateTime(2026, 12, 24, hour, minute), morning: '07:30:00', night: night, said: said.contains);
+      if (due != null) said.add(due.key);
+      return due?.kind;
+    }
+
+    test('没到早上的时间：三种都没有', () => expect([open(0), open(7, 29)], [null, null]));
+    test('早上一次，之后每两小时一次进展', () {
+      expect([open(7, 30), open(8), open(8, 30), open(9, 59), open(10)],
+          [Greeting.morning, Greeting.progress, null, null, Greeting.progress]);
+      expect(said, contains('day_greeting_2026-12-24'));
+    });
+    test('Scenario 晚上才第一次打开：只有晚间总结，再打开不补「早上好」', () {
+      expect([open(21, 30), open(21, 31), open(23, 59)], [Greeting.evening, null, null]);
+    });
+    test('晚间总结按分钟算', () {
+      expect([open(21, 0, '21:30:00'), open(21, 29, '21:30:00'), open(21, 30, '21:30:00')],
+          [Greeting.morning, Greeting.progress, Greeting.evening]);
+    });
+    test('晚间总结说过以后又改晚了：不再问进展', () {
+      open(8);
+      expect(open(21), Greeting.evening);
+      expect(open(21, 5, '23:00:00'), isNull);
+    });
+    test('晚间总结设在零点以后：当天到不了，早上照常说早上好', () {
+      expect([open(8, 0, '00:30:00'), open(23, 0, '00:30:00')], [Greeting.morning, Greeting.progress]);
+    });
   });
 
   test('晚间总结和日间进展问候有英文', () {

@@ -70,54 +70,31 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   Future<void> _checkAndSendGreeting() async {
     final l = context.l10n;
+    final chat = ref.read(chatProvider.notifier);
     final prefs = await SharedPreferences.getInstance();
-    final today = _todayStr();
+    if (!mounted) return;
     final user = ref.read(authProvider).user;
     if (user == null) return;
 
-    final now = TimeOfDay.now();
-    final morningParts = user.morningGreetingTime.split(':');
-    final nightParts = user.nightSummaryTime.split(':');
-    final morningH = int.parse(morningParts[0]);
-    final morningM = int.parse(morningParts[1].split(':')[0]);
-    final nightH = int.parse(nightParts[0]);
-
-    final nowMinutes = now.hour * 60 + now.minute;
-    final morningMinutes = morningH * 60 + morningM;
-    final nightMinutes = nightH * 60;
-
-    final dayGreetingKey = 'day_greeting_$today';
-    final nightGreetingKey = 'night_greeting_$today';
-    final dayGreetingDone = prefs.getBool(dayGreetingKey) ?? false;
-    final nightGreetingDone = prefs.getBool(nightGreetingKey) ?? false;
-
-    if (nowMinutes < morningMinutes) {
-      // 阈值之前，不触发问候
-      return;
+    final due = dueGreeting(
+      DateTime.now(),
+      morning: user.morningGreetingTime,
+      night: user.nightSummaryTime,
+      said: (key) => prefs.getBool(key) ?? false,
+    );
+    if (due == null) return;
+    await prefs.setBool(due.key, true);
+    final String text;
+    switch (due.kind) {
+      case Greeting.evening:
+        text = eveningGreeting(l);
+      case Greeting.progress:
+        text = progressGreeting(l);
+      case Greeting.morning:
+        final tasks = await ApiService().getTodayTasks();
+        text = tasks.isEmpty ? morningEmptyGreeting(l) : morningGreeting(l, tasks);
     }
-
-    if (nowMinutes >= nightMinutes && !nightGreetingDone) {
-      // 晚间总结问候
-      await prefs.setBool(nightGreetingKey, true);
-      ref.read(chatProvider.notifier).addProactiveGreeting(eveningGreeting(l));
-    } else if (!dayGreetingDone && nowMinutes >= morningMinutes) {
-      // 日间首次问候
-      await prefs.setBool(dayGreetingKey, true);
-      final tasks = await ApiService().getTodayTasks();
-      if (tasks.isEmpty) {
-        ref.read(chatProvider.notifier).addProactiveGreeting(morningEmptyGreeting(l));
-      } else {
-        ref.read(chatProvider.notifier).addProactiveGreeting(morningGreeting(l, tasks));
-      }
-    } else if (dayGreetingDone && !nightGreetingDone && nowMinutes >= morningMinutes) {
-      // 日间进展问候，每 2 小时最多触发一次
-      final progressKey = 'progress_greeting_${today}_${now.hour ~/ 2}';
-      final progressDone = prefs.getBool(progressKey) ?? false;
-      if (!progressDone) {
-        await prefs.setBool(progressKey, true);
-        ref.read(chatProvider.notifier).addProactiveGreeting(progressGreeting(l));
-      }
-    }
+    if (chat.mounted) chat.addProactiveGreeting(text); // 等的时候换了账户，就不说了
   }
 
   /// 加载插件每日卡片：先刷新插件列表，有每日卡片插件才请求，同一天只显示一次

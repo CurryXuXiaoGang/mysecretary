@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_language.dart';
+import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
 import '../../providers/calendar_provider.dart';
@@ -232,7 +233,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         ],
         // 时间信息
         if (task.startTime != null) ...[
-          _infoRow(Icons.access_time, l.taskDetailTimeRange, '${task.startTime} - ${task.endTime ?? ''}'),
+          _infoRow(Icons.access_time, l.taskDetailTimeRange, clockRangeText(task.startTime!, task.endTime)),
         ],
         _infoRow(Icons.date_range, l.taskDetailPeriodLabel, task.periodStart == task.periodEnd
             ? task.periodStart
@@ -300,7 +301,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   Widget _buildBreadcrumb(List<Task> ancestors, Task current) {
     final c = context.colors;
     final l = context.l10n;
-    final all = [...ancestors.reversed, current];
+    final all = [...ancestors, current]; // 服务端给的就是年、月、周
     return Wrap(
       spacing: 4,
       runSpacing: 4,
