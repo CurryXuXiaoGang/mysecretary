@@ -23,7 +23,7 @@
 ## 4. 文档和协议
 
 - [x] 4.1 改 `openspec/prd.md`、`arch.md`、`design.md`、`config.yaml`，`README.md`、`backend/SETUP.md` 和 `docs/` 里提到充值平台、支付宝配置的几处。验证：`grep -rn "支付宝" openspec/*.md docs/` 没有「网页不支持充值」的说法。
-- [ ] 4.2 curryxu 仓库另开 PR：用户协议和隐私政策里充值渠道加网页。验证：改动文字给用户看过；该仓库 CI 通过。
+- [ ] 4.2 政策和协议改动由 curryxu 仓库负责，开通付款前要先上线。验证：写明网页充值的版本已经上线，早于 5.3 填配置。
 
 ## 5. 上线和验收
 
