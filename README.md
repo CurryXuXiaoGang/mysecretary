@@ -80,7 +80,7 @@ flowchart LR
 
 ## 支付宝集成
 
-Android 上的充值走**支付宝 App 支付**；网页上的充值走支付宝的**网页应用收款**（`alipay.trade.page.pay`），用另一个支付宝应用，要单独签约，怎么开通见 [deploy/README.md](deploy/README.md) 的「开通网页充值」。都是用支付宝官方的 [`alipay-aipay`](https://aipay.alipay.com) skill 接进来的：skill 负责产品选型、接口契约、沙箱和商家开通，服务端、客户端的业务代码是按自己的规则写的。官方文档参考：[支付宝开放平台文档中心](https://opendocs.alipay.com/common/0j01km)、[AI 移动应用收款接入指南](https://aipay.alipay.com/docs/vibe-pay/mobile-app-pay/app-pay-integration-guide-new.md)。
+Android 上的充值走**支付宝 App 支付**；网页上的充值走支付宝的**网页应用收款**（`alipay.trade.page.pay`），用另一个支付宝应用，要单独签约，怎么开通见 [deploy/README.md](deploy/README.md) 的「开通网页充值」。手机这边是用支付宝官方的 [`alipay-aipay`](https://aipay.alipay.com) skill 接进来的：skill 负责产品选型、接口契约、沙箱和商家开通，服务端、客户端的业务代码是按自己的规则写的。官方文档参考：[支付宝开放平台文档中心](https://opendocs.alipay.com/common/0j01km)、[AI 移动应用收款接入指南](https://aipay.alipay.com/docs/vibe-pay/mobile-app-pay/app-pay-integration-guide-new.md)。
 
 接入过程（手机这一边）：
 
