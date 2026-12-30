@@ -1,6 +1,6 @@
 ## 1. 后端
 
-- [ ] 1.1 `AlipayService` 装手机和网页两个应用：查单、关单、退款、退款查询按订单平台挑应用；网页应用没配置时分别回 `unknown`、`failed`；两个 `app_id` 相同拒绝启动；新增生成网页付款地址（`page.pay`、GET）。验证：`alipay.service*.spec.ts` 新增用例覆盖付款地址里的 `method`、`product_code`、`time_expire`、`return_url`、`notify_url`，以及没配置时的返回值。
+- [x] 1.1 `AlipayService` 装手机和网页两个应用：查单、关单、退款、退款查询按订单平台挑应用；网页应用没配置时分别回 `unknown`、`failed`；两个 `app_id` 相同拒绝启动；新增生成网页付款地址（`page.pay`、GET）。验证：`alipay.service*.spec.ts` 新增用例覆盖付款地址里的 `method`、`product_code`、`time_expire`、`return_url`、`notify_url`，以及没配置时的返回值。
 - [ ] 1.2 网页下单接口 `POST /billing/alipay/web-orders`：订单记 `web`，开发模式直接到账且不带链接，没配置回固定错误代码和说明（中英文）且不建订单。验证：`billing/alipay-web-pay` 规格「网页下单」「还没配置」的场景各有 HTTP 测试；手机下单的现有测试不改、全过。
 - [ ] 1.3 验通知按 `app_id` 挑公钥，并核对是订单该用的应用。验证：测试覆盖网页订单通知入账、两个应用互相冒充都回 `fail`、未知 `app_id` 回 `fail`。
 - [ ] 1.4 订单状态接口支持按订单号查；网页应用没配置时退网页订单直接拒绝、不扣点，每分钟对账跳过网页订单。验证：测试覆盖按订单号查自己和别人的订单、拒绝退款后订单和余额不变、网页订单对账和退款走网页应用。
