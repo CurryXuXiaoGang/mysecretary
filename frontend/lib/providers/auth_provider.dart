@@ -189,6 +189,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // 写成功的次数：用来认出「写之前发出、写之后才到」的资料响应
   int _assistantSaves = 0;
   int _userSaves = 0;
+  int _settingsSaves = 0;
 
   Future<AppUser> _fetchMe() async {
     final assistantSaves = _assistantSaves;
@@ -212,21 +213,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // 尽力而为地重新取资料；失败就保留现有的
   Future<void> refreshProfile() async {
     final before = state.user?.id;
+    final saves = _settingsSaves;
     try {
       final user = await _fetchMe();
-      // 请求途中退出或换了账户：这份资料已经过时
-      if (state.user?.id != before) return;
+      // 请求途中退出或换了账户、存过设置：这份资料已经过时
+      if (state.user?.id != before || _settingsSaves != saves) return;
       TestMode.active = user.isTestAccount;
       state = state.copyWith(user: user);
     } catch (_) {}
   }
 
+  /// 没存上才抛错。存上了、随后没取到新资料的不算
   Future<void> updateSettings(Map<String, dynamic> settings) async {
     final before = state.user?.id;
     final saved = await _api.updateSettings(settings);
     // 请求途中退出或换了账户：这次的结果不能拼到别的账户上
     if (state.user != null && state.user!.id == before) {
+      _settingsSaves++;
       final language = settings['accountLanguage'];
+      // 一项都不能漏，漏了的会变回默认值
       final merged = AppUser.fromJson({
         ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
         'nickname': state.user!.nickname,
@@ -238,6 +243,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'canUseTestAccount': state.user!.canUseTestAccount,
         'needsOnboarding': state.user!.needsOnboarding,
         'usageStats': state.user!.usageStats,
+        'voiceReplyEnabled': state.user!.voiceReplyEnabled,
+        'morningGreetingTime': state.user!.morningGreetingTime,
+        'nightSummaryTime': state.user!.nightSummaryTime,
+        'sleepStartTime': state.user!.sleepStartTime,
+        'sleepEndTime': state.user!.sleepEndTime,
+        'workStartTime': state.user!.workStartTime,
+        'workEndTime': state.user!.workEndTime,
         'timezone': state.user!.timezone,
         'language': state.user!.language,
         'languageRev': state.user!.languageRev,
@@ -248,10 +260,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       });
       // 改别的设置时拼出来的资料不算重新取到，免得语言被旧值盖回去
       state = state.copyWith(user: language != null ? merged : merged.copyWith(fetched: state.user!.fetched));
-      // 刷新用户信息
-      final user = await _fetchMe();
-      if (state.user?.id != before) return;
-      state = state.copyWith(user: user);
+      await refreshProfile();
     }
   }
 }

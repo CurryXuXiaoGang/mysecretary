@@ -199,7 +199,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                       title: l.settingsVoiceReply,
                       subtitle: l.settingsVoiceReplyHint,
                       value: user.voiceReplyEnabled,
-                      onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'voiceReplyEnabled': v}),
+                      onChanged: (v) => _save({'voiceReplyEnabled': v}),
                     ),
                     _buildNavTile(icon: Icons.psychology_alt_rounded,
                         title: l.settingsHabit, subtitle: l.settingsHabitHint,
@@ -221,22 +221,22 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                   _buildSection(context, l.settingsSectionTime, [
                     _buildTimeTile(context, icon: Icons.wb_sunny_rounded,
                         title: l.settingsMorningGreeting, value: user.morningGreetingTime,
-                        onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'morningGreetingTime': v})),
+                        onChanged: (v) => _save({'morningGreetingTime': v})),
                     _buildTimeTile(context, icon: Icons.nights_stay_rounded,
                         title: l.settingsNightSummary, value: user.nightSummaryTime,
-                        onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'nightSummaryTime': v})),
+                        onChanged: (v) => _save({'nightSummaryTime': v})),
                     _buildTimeTile(context, icon: Icons.bedtime_rounded,
                         title: l.settingsSleepStart, value: user.sleepStartTime,
-                        onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'sleepStartTime': v})),
+                        onChanged: (v) => _save({'sleepStartTime': v})),
                     _buildTimeTile(context, icon: Icons.alarm_rounded,
                         title: l.settingsSleepEnd, value: user.sleepEndTime,
-                        onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'sleepEndTime': v})),
+                        onChanged: (v) => _save({'sleepEndTime': v})),
                     _buildTimeTile(context, icon: Icons.work_rounded,
                         title: l.settingsWorkStart, value: user.workStartTime,
-                        onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'workStartTime': v})),
+                        onChanged: (v) => _save({'workStartTime': v})),
                     _buildTimeTile(context, icon: Icons.work_off_rounded,
                         title: l.settingsWorkEnd, value: user.workEndTime,
-                        onChanged: (v) => ref.read(authProvider.notifier).updateSettings({'workEndTime': v})),
+                        onChanged: (v) => _save({'workEndTime': v})),
                   ]),
                   const SizedBox(height: 12),
 
@@ -258,7 +258,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
                         title: l.settingsUsageStats,
                         subtitle: l.settingsUsageStatsHint,
                         value: user.usageStats,
-                        onChanged: _setUsageStats,
+                        onChanged: (v) => _save({'usageStats': v}),
                       ),
                     ],
                   ]),
@@ -391,11 +391,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
     );
   }
 
-  Future<void> _setUsageStats(bool on) async {
+  // 没存上的说明原因，页面上还是原来的
+  Future<void> _save(Map<String, dynamic> settings) async {
     try {
-      await ref.read(authProvider.notifier).updateSettings({'usageStats': on});
+      await ref.read(authProvider.notifier).updateSettings(settings);
     } catch (e) {
-      if (mounted) _snack(errorMessageOf(e));
+      // 登录失效了的马上去登录页，不用再说
+      if (mounted && ref.read(authProvider).isLoggedIn) _snack(failureReasonOf(e));
     }
   }
 
@@ -594,7 +596,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
   }
 
   void _snack(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _switchToTest() async {
