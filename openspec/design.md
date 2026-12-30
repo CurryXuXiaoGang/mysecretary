@@ -181,7 +181,7 @@
 
 ## 4d. 复盘页约定
 
-规格在变更 `add-review-page` 的 `task/monthly-review` 里，归档后移进 `openspec/specs/task/`。
+规格见 `task/monthly-review`。
 
 - **数字由服务端给**：App 和网页都只显示 `GET /tasks/review` 返回的数，不另算（`frontend/lib/pages/review/review_page.dart`、`web/src/pages/Review.tsx`）。两边内容和文字一样；网页把月份写在地址里，刷新、返回还是那个月。
 - **横条**：一根表示打勾数占安排数的百分比，底 `primarySoft`、填充 `primary`，高 8、全圆角，不引图表库；只用一种颜色，做得少不换警告色。数字直接写在旁边：件数 `caption`、`textSecondary`（网页是 `textWeak`），百分比 `bodyStrong`、`textPrimary`。窄屏加大字号放不下时，数字折到下一行。

@@ -1,4 +1,4 @@
-/// 和 openspec/changes/add-review-page/mockups/review-page.html 里举例的数字一样
+/// 和 openspec/changes/archive/2026-12-30-add-review-page/mockups/review-page.html 里举例的数字一样
 Map<String, dynamic> reviewJson() => {
       'month': '2026-12',
       'previousMonth': '2026-11',
