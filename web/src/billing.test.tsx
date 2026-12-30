@@ -260,6 +260,72 @@ describe('去支付宝付款', () => {
     expect([count(CREATE), gone]).toEqual([0, []]);
   });
 
+  // 第一次点付款，让下单一直不回话；返回值用来让它晚一点回话
+  const hangCreate = () => {
+    let answer!: (r: Response) => void;
+    answers[CREATE] = () => new Promise((r) => { answer = r; });
+    return () => answer(json({ orderId: '8', outTradeNo: 'ap1old', payUrl: `${PAY}&old=1` }, 201));
+  };
+
+  it('下单一直不回话：10 秒后说一声，能再点；再点照常付款，第一单晚到了也不理', async () => {
+    const late = hangCreate();
+    await open('/billing');
+    await click(pay());
+    await wait(9_000);
+    expect(pay().disabled).toBe(true);
+    await wait(1_000);
+    expect(told()).toBe('没能打开支付宝，请检查网络后重试');
+    expect(pay().disabled).toBe(false);
+    delete answers[CREATE];
+    await click(pay());
+    expect(gone).toEqual([PAY]);
+    late();
+    await wait();
+    expect(gone).toEqual([PAY]);
+    expect(sessionStorage.getItem('topup:u1')).toContain('ap1web');
+    expect([pay().disabled, screen.queryByRole('alert')]).toEqual([true, null]);
+  });
+
+  it.each([
+    ['成功', () => json({ outTradeNo: 'ap1old', payUrl: PAY }, 201)], ['失败', () => json({ message: '服务器开小差了' }, 500)],
+  ])('超时以后下单才回%s：不带走人，不记单，提示不变', async (_name, response) => {
+    let answer!: (r: Response) => void;
+    answers[CREATE] = () => new Promise((r) => { answer = r; });
+    await open('/billing');
+    await click(pay());
+    await wait(10_000);
+    answer(response());
+    await wait();
+    expect([gone, sessionStorage.getItem('topup:u1')]).toEqual([[], null]);
+    expect([told(), pay().disabled]).toEqual(['没能打开支付宝，请检查网络后重试', false]);
+  });
+
+  it('核对账号一直不回话：一样 10 秒后说一声；晚到了也不下单', async () => {
+    await open('/billing');
+    let answer!: (r: Response) => void;
+    answers['GET /api/users/me'] = () => new Promise((r) => { answer = r; });
+    await click(pay());
+    await wait(10_000);
+    expect(told()).toBe('没能打开支付宝，请检查网络后重试');
+    expect(pay().disabled).toBe(false);
+    answer(json({ ...me, id: 'u1' }));
+    await wait();
+    expect([count(CREATE), gone]).toEqual([0, []]);
+  });
+
+  it('订单回来以后，等付款页打开的 10 秒重新算', async () => {
+    const late = hangCreate();
+    await open('/billing');
+    await click(pay());
+    await wait(8_000);
+    late();
+    await wait(8_000);
+    expect(gone).toEqual([`${PAY}&old=1`]);
+    expect([pay().disabled, screen.queryByRole('alert')]).toEqual([true, null]);
+    await wait(2_000);
+    expect(told()).toBe('没能打开支付宝，请检查网络后重试');
+  });
+
   it('下单还没回来就去了别的页面：不再把人带去付款', async () => {
     let answer!: (r: Response) => void;
     answers[CREATE] = () => new Promise((r) => { answer = r; });
@@ -398,6 +464,19 @@ describe('回来以后确认到账', () => {
     expect(page()).toContain('点数已到账，已获得 1200 点');
   });
 
+  it('原样恢复的页面上，旧的那一轮先问到了到账：随后核对完账号，「充值成功」还在', async () => {
+    await open(BACK);
+    let answer!: (r: Response) => void;
+    answers['GET /api/users/me'] = () => new Promise((r) => { answer = r; });
+    await restored();
+    answers[ASK] = order('paid');
+    await wait(2_000);
+    expect(page()).toContain('充值成功，已获得 1200 点');
+    answer(json({ ...me, id: 'u1' }));
+    await wait();
+    expect(page()).toContain('充值成功，已获得 1200 点');
+  });
+
   it('还在确认时又去付一单：上一单的提示收起来，不再问', async () => {
     await open(BACK);
     await click(pay());
@@ -462,6 +541,19 @@ describe('没付就回来', () => {
     answers[ASK] = order('paid');
     await wait(10_000);
     expect(page()).toContain('充值成功，已获得 1200 点');
+  });
+
+  it('过了 11 分钟还没问到过：回来问到「待付」就够了，再回来不问', async () => {
+    await leave();
+    answers[ASK] = offline;
+    await restored();
+    await wait(665_000);
+    answers[ASK] = order('pending');
+    const asked = count(ASK);
+    await comeBack();
+    expect(count(ASK)).toBe(asked + 1);
+    await comeBack();
+    expect(count(ASK)).toBe(asked + 1);
   });
 
   it('在别的标签页里退出登录了：去付过的那一单不留着', async () => {

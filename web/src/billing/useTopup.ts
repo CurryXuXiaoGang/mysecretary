@@ -48,7 +48,8 @@ export function useTopup(userId: string, onPaid: () => void) {
     };
     const stop = () => { done = true; timers.forEach(clearTimeout); };
     // 有结果了，这一单不用再问
-    const settle = (next: Topup | null) => { stop(); dropOrder(userId, no); setTopup(next); };
+    // 原样恢复的记号也在这里清掉：这一单已经有了结果，晚一步的「回来」再去找留着的那一单，会把刚写的提示抹掉
+    const settle = (next: Topup | null) => { stop(); restored.current = false; dropOrder(userId, no); setTopup(next); };
     // null：404，别人的订单号，或者没有这一单；undefined：出错或没回话，当作还没问到
     const query = () => new Promise<Order | null | undefined>((answer) => {
       const timer = later(() => answer(undefined), NO_ANSWER); // 放弃以后晚到的回答不算
@@ -64,7 +65,7 @@ export function useTopup(userId: string, onPaid: () => void) {
         return paid.current();
       }
       if (order === null || (order && order.status !== 'pending')) return settle(null); // 关掉的、退过款的也当没这回事
-      if (order && !returned) return; // 没付就回来的，问到一次就够
+      if (order && !returned) return stop(); // 没付就回来的，问到一次就够：过了总时限的，回来也不再问
       if (over) return;
       const spent = Date.now() - began;
       over = spent >= GIVE_UP;

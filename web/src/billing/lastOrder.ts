@@ -1,7 +1,7 @@
 // 去支付宝付的是哪一单，留在这个标签页里，按账号分开：没付就按后退回来的，凭它问一次；登录过期去登录再回来，凭它接着问
 const PREFIX = 'topup:';
 
-// returned：已经从支付宝跳回来过，要一直问到有结果；没有的只问一次
+// returned：已经从支付宝跳回来过，要一直问到有结果；没跳回来的，问到第一个确切的回答为止
 export type LastOrder = { no: string; returned: boolean };
 
 export function keepOrder(userId: string, order: LastOrder) {
