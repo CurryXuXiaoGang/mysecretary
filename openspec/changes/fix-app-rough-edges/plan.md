@@ -12,7 +12,7 @@
 
 ## 全局约束
 
-- **改哪里：** 手机 App（`frontend/`），网页只改 `web/src/chat/` 的问候、合并记录、回复的时间三处，加文档。后端、数据库、部署配置一个字不动；不加依赖。
+- **改哪里：** 手机 App（`frontend/`），网页只改 `web/src/chat/` 的问候、合并记录、回复的时间三处，加文档。使用统计的页面清单三端各加一个名字（`/offline`），后端别的、数据库、部署配置都不动；不加依赖。
 - **不弹权限框：** 从后台切回来时，日历、通知的权限一次都不申请。
 - **测试账户里**不写系统日历、不排通知（`TestMode.active`）。
 - **原因写给人看：** 服务端给了说明的用它的，别的用 `errorNetwork`「网络连接失败，请检查网络后重试」或 `errorGeneric`「操作失败，请稍后重试」，不露程序自己的英文。
@@ -37,6 +37,7 @@
 | `pages/calendar/calendar_page.dart`、`task_detail_page.dart` | 三种样子（5），月历中文、时间写到分、上级目标顺序（6），切回来重取（10） | 5、6、10 |
 | `l10n/date_text.dart`、`pages/chat/greetings.dart`、`pages/chat/chat_page.dart`、`web/src/chat/greeting.ts`、`store.tsx` | 时间写到分，什么时候问候 | 6、10 |
 | `pages/login/offline_page.dart`（新）、`providers/auth_provider.dart`、`services/api_service.dart`、`api_error.dart`、`widgets/pending_task_opener.dart`、`main.dart` | 「连不上」页；登录还在不在 | 7 |
+| `services/analytics/usage_events.dart`、`web/src/analytics/events.ts`、`backend/src/analytics/events.json` | 使用统计的页面清单加上「连不上」页，三份一样 | 7 |
 | `pages/settings/settings_page.dart`、`providers/auth_provider.dart` | 没存上说明原因 | 8 |
 | `pages/plugins/widgets/builder/builder_controller.dart` | 「更多设置」返回 | 9 |
 | `providers/app_return_provider.dart`（新）、`main.dart`、`services/calendar_service.dart`、`calendar_permission.dart`、`pages/plugins/plugin_ask_page.dart`、`frontend/android/…/MainActivity.kt`、`frontend/ios/Runner/AppDelegate.swift` | 从后台切回来；日历权限由原生代码查、说了别弹就不弹 | 10 |
@@ -81,10 +82,11 @@
 - **iPhone 有没有日历权限由原生代码自己查。** `permission_handler` 要从 `frontend` 目录编译才查得到，从 Xcode 直接运行装的一律说没给，那样切回来永远不写系统日历，也没有提示。
 - **点输入框外面、在外面拖动就收起键盘。** 模拟器走查时发现 iPhone 上点了输入框就收不起来，底下的标签一直被挡着，「写到一半去看日历」根本走不到。
 - **聊天页的喇叭没存上时翻回来**，和「我的」页的开关一致。这处原来就有，顺手改了。
+- **「连不上」页也要进使用统计的页面清单**，后端、手机、网页三份一样，后端的测试拿两端的路由逐项对照。做这一页时故意没加（想着停在那里时还没登录上，本来就不记），开 PR 后被自动检查拦下来才补。停在那里确实什么都不记，但连上以后打开的第一页会写明是从那里来的，清单里没有就少了这一项。
 
 ## 这份计划验证过什么
 
-代码先在仓库外的副本里按任务顺序跑过，再放进仓库。数量都是实际输出：手机整套 1753 条通过（开工前 1504 条），网页 1187 条通过，类型检查和规范检查没有新的提示。
+代码先在仓库外的副本里按任务顺序跑过，再放进仓库。数量都是实际输出：手机整套 1754 条通过（开工前 1504 条），网页 1187 条通过，类型检查和规范检查没有新的提示。
 
 **九处都先用小测试复现过再改。** 做的过程里又重现了几处以前不知道的：安卓日历权限只要了「写」，同步一直失败；存设置以后断网，别的时间变回默认值；iPhone 上点了输入框键盘就收不起来。
 
@@ -140,7 +142,7 @@
 
 ### Task 7：没连上网时打开 App（tasks.md 3.1）
 
-已经做完：`f4547c58`（第一版）、`e32352e0`、`bba7fcff`（检查以后改的），在 `frontend/lib/pages/login/offline_page.dart`、`providers/auth_provider.dart`、`services/api_service.dart`、`services/api_error.dart`、`main.dart`。见 `design.md` 的 D3。
+已经做完：`f4547c58`（第一版）、`e32352e0`、`bba7fcff`（检查以后改的），在 `frontend/lib/pages/login/offline_page.dart`、`providers/auth_provider.dart`、`services/api_service.dart`、`services/api_error.dart`、`main.dart`；使用统计的三份页面清单是开 PR 以后补的。见 `design.md` 的 D3。
 
 - 产出：`AuthState.offline`（登录还在、没连上的原因）；`ApiService.stillSignedIn(error)`；`failureReasonOf(error)`（登录服务自己出错的不说成没网，看请求上的 `renewalAnswered`）；`main.dart` 的 `restoreSignIn(container)`，启动的那几秒里离开过又回来的，记在 `reconnectOnOpenProvider`，这一页一出来就自己连；路由 `/offline`、`OfflinePage`，按钮的键是 `offline-retry`。
 

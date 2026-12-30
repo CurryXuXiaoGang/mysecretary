@@ -27,7 +27,7 @@ export type EventName = keyof typeof EVENTS;
 
 /** 能记的页面模板（两端路由的并集）。加新路由要同时加进后端清单的 pages */
 export const PAGES = [
-  '/', '/login', '/register', '/forgot-password', '/onboarding', '/chat', '/calendar', '/settings',
+  '/', '/login', '/register', '/forgot-password', '/offline', '/onboarding', '/chat', '/calendar', '/settings',
   '/billing', '/task/:id', '/review', '/about', '/feedback', '/legal/terms', '/legal/privacy', '/legal/reconfirm',
   '/ask/:id', '/plugin/:id', '/plugins', '/plugins/new', '/plugins/:id/edit', '/plugins/:id', '/settings/plugins',
 ];

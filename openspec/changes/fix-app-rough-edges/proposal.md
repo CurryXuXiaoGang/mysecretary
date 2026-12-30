@@ -56,7 +56,8 @@
 
 - **手机 App**：`providers/` 的聊天、日历、登录、点数，聊天页、日历页、任务详情、「我的」页、新建插件，新页面 `/offline`，安卓和 iPhone 查日历权限的那几行原生代码，两份 ARB 各多两句文字。要重新装一次 App，安卓和 iPhone 同一套代码。
 - **网页**：`web/src/chat/` 的 `greeting.ts`、`merge.ts`、`store.tsx`、`Chat.tsx`。合并后自动部署。
-- **后端、数据库、部署配置**：不改。`calendar_sync_acks` 会多一些行（每次切回来、写成功就上报一次）。
+- **后端**：只在使用统计的页面清单 `backend/src/analytics/events.json` 里加上 `/offline`，手机和网页各有一份同样的清单，一起加。
+- **数据库、部署配置**：不改。`calendar_sync_acks` 会多一些行（每次切回来、写成功就上报一次）。
 - **扣点**：没有变化，重取和问候都不扣。
 - **基线文档**：改 `openspec/design.md`（路由表加「连不上」页、路由守卫、聊天里写原因、日历取不到时的样子）和 `openspec/config.yaml`（什么时候写系统日历）。`openspec/prd.md`、`openspec/arch.md` 不变，产品范围和红线不变。
 - **归档顺序**：排在 `add-web-review-and-parity`、`add-plugin-reminders` 之后。

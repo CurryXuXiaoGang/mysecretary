@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,8 @@ import 'package:mysecretary/pages/login/offline_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/task_reminder_provider.dart';
+import 'package:mysecretary/services/analytics/usage.dart';
+import 'package:mysecretary/services/analytics/usage_setup.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/test_mode.dart';
 import 'package:mysecretary/theme/app_theme.dart';
@@ -396,6 +399,27 @@ void main() {
       await tester.tap(retry);
       await run(tester);
       expect(pages(), [0, 1, 0]);
+    });
+
+    testWidgets('使用统计：停在这一页时不记，连上以后第一页写明从这里来', (tester) async {
+      await startUsage('android');
+      addTearDown(() => Usage.tracker = null);
+      final prefs = await SharedPreferences.getInstance();
+      offline = true;
+      await start(tester);
+      followUsageAccount(container);
+      await tester.pump(const Duration(minutes: 1));
+      expect(pages(), [1, 0, 0]);
+      expect(prefs.getKeys().where((k) => k.startsWith('usage_')), isEmpty);
+
+      offline = false;
+      await tester.tap(retry);
+      await run(tester);
+      final recorded = [for (final e in prefs.getStringList('usage_queue_1')!) jsonDecode(e) as Map];
+      expect([for (final e in recorded) if (e['name'] == 'screen_view') e['props']], [
+        {'screen': '/chat', 'from': '/offline'},
+      ]);
+      Usage.tracker!.dispose();
     });
 
     testWidgets('用着用着断了网：不会被带到这一页，也不会退出', (tester) async {
