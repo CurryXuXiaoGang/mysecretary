@@ -1,10 +1,14 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createVerify } from 'crypto';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AlipayService, WEB_ALIPAY_SETTINGS } from './alipay.service';
+import { AlipayService, ALIPAY_SANDBOX_GATEWAY, WEB_ALIPAY_SETTINGS } from './alipay.service';
 import { fakeConfig, successNotification, testKeys, validSettings, webNotification, webSettings, TEST_APP_ID, TEST_NOTIFY_URL, TEST_SELLER_ID, TEST_WEB_APP_ID } from './testing/alipay-test-kit';
 
+// 这些用例故意走出错的路，日志别刷到测试输出里；要看日志的用例在后面另设
+beforeEach(() => {
+  for (const level of ['warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
+});
 afterEach(() => vi.restoreAllMocks());
 
 const both = (overrides: Record<string, string | undefined> = {}) => new AlipayService(fakeConfig('production', { ...webSettings(), ...overrides }));
@@ -44,6 +48,7 @@ describe('网页支付宝应用的配置', () => {
     expect(message).toContain(`alipay.${missing}`);
     for (const other of WEB_ALIPAY_SETTINGS.filter((k) => k !== missing)) expect(message).not.toContain(`alipay.${other}`);
     expect(message).not.toContain(TEST_WEB_APP_ID);
+    for (const key of [testKeys.webPrivate, testKeys.appPrivatePkcs1]) expect(message).not.toContain(key.slice(0, 40));
   });
 
   it('还是占位符的算没填：全是占位符照常启动，只换了一项的点名另外两项', () => {
@@ -57,6 +62,12 @@ describe('网页支付宝应用的配置', () => {
   it('开发模式里手机那五项留着模板的占位符，也能启动', () => {
     const template = { app_id: 'YOUR_ALIPAY_APP_ID', app_private_key: 'YOUR_ALIPAY_APP_PRIVATE_KEY', alipay_public_key: 'YOUR_ALIPAY_PUBLIC_KEY', seller_id: 'YOUR_ALIPAY_SELLER_ID', notify_url: 'https://your-domain.com/x' };
     expect(new AlipayService(fakeConfig('dev_test', template)).enabled).toBe(false);
+  });
+
+  it.each(['app_private_key', 'web.app_private_key'] as const)('alipay.%s 只贴了 PEM 的头尾：报错点名这一项，不带内容', (key) => {
+    const message = failure(() => both({ [key]: '-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----' }));
+    expect(message).toContain(`alipay.${key} `);
+    expect(message).not.toContain('-----');
   });
 
   it('两个应用 ID 一样就拒绝启动', () => {
@@ -73,7 +84,9 @@ describe('网页的付款地址', () => {
   const order = { outTradeNo: 'ap1web', amountCents: 1000, subject: '我的秘书-点数充值', expiresAt: new Date('2026-12-30T13:00:00Z') };
 
   it('用网页应用签名；付完回充值页，返回地址不带参数', () => {
-    const q = new URL(both().createWebPayUrl(order)).searchParams;
+    const url = new URL(both().createWebPayUrl(order));
+    expect(url.origin + url.pathname).toBe(ALIPAY_SANDBOX_GATEWAY);
+    const q = url.searchParams;
     expect(q.get('method')).toBe('alipay.trade.page.pay');
     expect(q.get('app_id')).toBe(TEST_WEB_APP_ID);
     expect(q.get('notify_url')).toBe(TEST_NOTIFY_URL);

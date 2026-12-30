@@ -4,6 +4,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { PurchaseOrder } from '../entities/purchase-order.entity';
+import { ORDER_STATUS } from '../order-status';
 import { insertOrder, ledger, ORDER_ENTITIES, orderRow, PendingOrderOptions, resetOrdersDb } from './testing/orders-fixture';
 import { createBillingApp } from './testing/billing-http-fixture';
 import { successNotification, testKeys, validSettings, webNotification, webSettings, TEST_WEB_APP_ID } from './testing/alipay-test-kit';
@@ -28,6 +29,8 @@ describe.skipIf(!ds)('网页充值接口（真的登录守卫，三种配置各�
   });
   beforeEach(async () => {
     vi.restoreAllMocks();
+    // 这些用例故意走出错的路，日志别刷到测试输出里；要看日志的用例在后面另设
+    for (const level of ['warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
     userId = await resetOrdersDb(ds!);
   });
 
@@ -119,6 +122,25 @@ describe.skipIf(!ds)('网页充值接口（真的登录守卫，三种配置各�
       expect(await balance()).toBe(0);
     });
 
+    it('应用 ID 写错了：日志里带着它，和密钥不对分得开', async () => {
+      await webOrder();
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      await notify(open, webNotification({ out_trade_no: 'ap1web', app_id: '2021999999999999' }));
+      expect(warn.mock.calls.map(String).join('\n')).toContain('app_id=2021999999999999');
+    });
+
+    it.each([
+      ['手机应用签的，写着网页订单', 'web', successNotification],
+      ['网页应用签的，写着手机订单', 'android', webNotification],
+    ])('%s 的退款通知：回 fail，订单还是已付款，点数不扣', async (_name, platform, signed) => {
+      const order = await webOrder({ platform });
+      await open.orders.settleOrder(order.id, 't1');
+      const params = signed({ out_trade_no: 'ap1web', trade_status: 'TRADE_CLOSED', refund_fee: '5.00', gmt_refund: '2026-12-30 21:00:00' });
+      expect((await notify(open, params)).text).toBe('fail');
+      expect(await statusOf(order.id)).toBe(2);
+      expect(await balance()).toBe(600);
+    });
+
     it('在支付宝后台给网页订单全额退款，自动扣回点数', async () => {
       const order = await webOrder();
       await open.orders.settleOrder(order.id, 't1');
@@ -146,6 +168,26 @@ describe.skipIf(!ds)('网页充值接口（真的登录守卫，三种配置各�
       const theirs = await status(open, 'ap1web', String(other.id));
       expect([mine.status, theirs.status]).toEqual([404, 404]);
       expect(theirs.body).toEqual(mine.body);
+    });
+  });
+
+  describe('不可能是我们的订单号', () => {
+    it.each(['%00', 'ap1web%00', '12345678901234567890123', "ap'--", '%F0%9F%98%80'])('%s：和不存在的订单一样 404，不查库，不打错误日志', async (key) => {
+      const missing = await status(open, 'apnope');
+      const find = vi.spyOn(ds!.getRepository(PurchaseOrder), 'findOne');
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await status(open, key);
+      expect([res.status, res.body]).toEqual([404, missing.body]);
+      expect(find).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('退款接口收到超长的订单标识：一样 404', async () => {
+      const missing = await refund(open, '999');
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const res = await refund(open, '12345678901234567890123');
+      expect([res.status, res.body]).toEqual([404, missing.body]);
+      expect(error).not.toHaveBeenCalled();
     });
   });
 
@@ -211,6 +253,24 @@ describe.skipIf(!ds)('网页充值接口（真的登录守卫，三种配置各�
       expect(await statusOf(order.id)).toBe(2);
       expect(await balance()).toBe(600);
       expect(await ledger(ds!)).toHaveLength(1);
+    });
+
+    it('网页应用没配置时，卡住的网页退款排在后面，不挡手机的', async () => {
+      const stuck = (o: PendingOrderOptions) => webOrder({ status: ORDER_STATUS.REFUNDING, ...o });
+      const web: string[] = [];
+      for (let i = 0; i < 20; i++) web.push((await stuck({ outTradeNo: `ap1web${i}` })).id);
+      // 按文字排和按数字排，手机这一单都在 20 笔网页的后面
+      await ds!.query(`SELECT setval(pg_get_serial_sequence('purchase_orders', 'id'), 9000)`);
+      const phone = await stuck({ outTradeNo: 'ap1app', platform: 'android' });
+      await ds!.query(`UPDATE purchase_orders SET updated_at = now() - interval '5 minutes'`);
+      await open.credit.topUp(userId, 50, 'gift_new_user');
+      vi.spyOn((closed.alipay as unknown as { sdk: { exec: () => Promise<unknown> } }).sdk, 'exec').mockResolvedValue({ code: '10000', refundStatus: 'REFUND_SUCCESS' });
+
+      await closed.refunds.reconcileRefunding();
+
+      expect(await statusOf(phone.id)).toBe(ORDER_STATUS.REFUNDED);
+      for (const id of web) expect(await statusOf(id)).toBe(ORDER_STATUS.REFUNDING);
+      expect(await balance()).toBe(50);
     });
 
     it('结果不确定的，之后用网页应用接着查、接着退', async () => {

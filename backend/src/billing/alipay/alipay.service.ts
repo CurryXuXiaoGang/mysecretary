@@ -285,15 +285,17 @@ export class AlipayService {
 // 按一组配置建一个应用。启动时离线检查两把密钥真的能用，格式不对在这里就失败，而不是等到第一个用户付款
 function loadSdk(get: (key: string) => string, prefix: '' | 'web.'): AlipaySdk {
   const alipayPublicKey = normalizeKey(get(`${prefix}alipay_public_key`));
-  const sdk = new AlipaySdk({
-    appId: get(`${prefix}app_id`),
-    privateKey: normalizeKey(get(`${prefix}app_private_key`)),
-    alipayPublicKey,
-    gateway: get('gateway') || ALIPAY_PRODUCTION_GATEWAY,
-    signType: 'RSA2',
-    timeout: 8000,
-  });
+  let sdk: AlipaySdk;
   try {
+    // 私钥只贴了 PEM 头尾的，SDK 建的时候就抛错，它不说是哪一项配置
+    sdk = new AlipaySdk({
+      appId: get(`${prefix}app_id`),
+      privateKey: normalizeKey(get(`${prefix}app_private_key`)),
+      alipayPublicKey,
+      gateway: get('gateway') || ALIPAY_PRODUCTION_GATEWAY,
+      signType: 'RSA2',
+      timeout: 8000,
+    });
     sdk.sdkExecute('alipay.trade.app.pay', { bizContent: { outTradeNo: 'startup-check', totalAmount: '0.01', subject: 'startup-check' } });
   } catch {
     throw new Error(`alipay.${prefix}app_private_key 无法用于签名，请检查它是不是完整的 RSA2（2048 位）应用私钥，PKCS#1 和 PKCS#8 两种格式都可以`);

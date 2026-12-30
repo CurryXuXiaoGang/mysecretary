@@ -5,7 +5,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { CreditService } from '../credit.service';
 import { ORDER_STATUS, OrderStatusName, orderStatusName } from '../order-status';
 import { AlipayService, RefundOutcome } from './alipay.service';
-import { AlipayOrdersService, logSafe } from './alipay-orders.service';
+import { AlipayOrdersService, isOrderId, logSafe } from './alipay-orders.service';
 import { judgeRefunds, PoolOrder, RefundJudgement, RefundReason } from './refund-eligibility';
 
 // 创建不到一分钟的「退款中」订单先不碰：给正在进行的请求留时间
@@ -128,7 +128,7 @@ export class OrderRefundService {
   // 先在事务里锁账户、重新判定、把订单标为退款中并扣点数；提交之后才向支付宝退钱。
   // 这样退钱期间点数不会被花掉，进程崩溃也不会出现「钱退了点数还在」。
   async requestRefund(userId: string, orderId: string): Promise<RefundResult> {
-    if (!/^\d+$/.test(orderId)) throw new NotFoundException('订单不存在');
+    if (!isOrderId(orderId)) throw new NotFoundException('订单不存在');
 
     const target = await this.dataSource.transaction(async (em): Promise<RefundTarget> => {
       // 和聊天扣点、充值入账串行：判定到扣点之间点数不会再变
@@ -199,8 +199,9 @@ export class OrderRefundService {
                 EXTRACT(EPOCH FROM (now() - updated_at)) * 1000 AS age_ms
            FROM purchase_orders
           WHERE status = $1 AND channel = 'alipay' AND updated_at < now() - interval '${RECONCILE_MIN_AGE_SECONDS} seconds'
-          ORDER BY id LIMIT ${RECONCILE_BATCH}`,
-        [ORDER_STATUS.REFUNDING],
+          -- 网页应用没配置时网页订单了结不了，排到最后，不让它们占掉手机订单的名额；不滤掉，卡久了照样要告警
+          ORDER BY (platform = 'web' AND NOT $2::boolean), purchase_orders.id LIMIT ${RECONCILE_BATCH}`,
+        [ORDER_STATUS.REFUNDING, this.alipay.canServe('web')],
       );
       for (const r of rows) {
         const target: RefundTarget = { id: String(r.id), userId: String(r.user_id), outTradeNo: String(r.channel_order_id), amountCents: Number(r.amount_cents), points: Number(r.credit_count), platform: String(r.platform) };
