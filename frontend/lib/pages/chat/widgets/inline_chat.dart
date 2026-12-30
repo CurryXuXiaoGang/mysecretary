@@ -21,6 +21,7 @@ class InlineChat extends ConsumerStatefulWidget {
     required this.contextBuilder,
     required this.maxPanelHeight,
     required this.entry,
+    this.keepsDraft = false,
   });
 
   // 输入框的占位文字，说明这个聊天框是针对哪一天、哪条任务的
@@ -31,6 +32,8 @@ class InlineChat extends ConsumerStatefulWidget {
   final double maxPanelHeight;
   // 哪个页面的聊天框：calendar_inline、task_inline
   final String entry;
+  // 见 ChatComposer.keepsDraft
+  final bool keepsDraft;
 
   @override
   ConsumerState<InlineChat> createState() => _InlineChatState();
@@ -121,6 +124,7 @@ class _InlineChatState extends ConsumerState<InlineChat> {
             hintText: widget.hintText,
             contextBuilder: widget.contextBuilder,
             entry: widget.entry,
+            keepsDraft: widget.keepsDraft,
             onSend: () => _setExpanded(true),
           ),
         ],

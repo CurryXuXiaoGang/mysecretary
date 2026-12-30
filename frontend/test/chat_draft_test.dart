@@ -1,0 +1,187 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mysecretary/main.dart';
+import 'package:mysecretary/pages/calendar/task_detail_page.dart';
+import 'package:mysecretary/pages/chat/widgets/chat_composer.dart';
+import 'package:mysecretary/pages/chat/widgets/voice_mic_button.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/providers/chat_provider.dart';
+import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/services/speech_output.dart';
+import 'package:mysecretary/services/voice/voice_input_controller.dart';
+import 'package:mysecretary/services/voice/voice_protocol.dart';
+import 'package:mysecretary/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'support/auth_fakes.dart';
+import 'support/chat_fakes.dart';
+import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
+import 'support/task_fixtures.dart';
+import 'support/voice_fakes.dart';
+
+const _calendarChannel = MethodChannel('com.example.mysecretary/calendar');
+
+class _SwitchingAuth extends LoggedInAuth {
+  void becomes(String id) => state = AuthState(user: testAccountUser(isTest: true, id: id));
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final input = find.byKey(const Key('chat-input'));
+  final send = find.byKey(const Key('chat-send'));
+  String text(WidgetTester tester) => tester.widget<TextField>(input.last).controller!.text;
+
+  group('真的 App 里', () {
+    late FakeChatNotifier chat;
+    late _SwitchingAuth auth;
+
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      ApiService().init(httpClientAdapter: FakeHttp()..bodyOf = (o) => switch (o.path) {
+            '/plugins' || '/plugins/daily-cards' || '/chat/messages' => <Object>[],
+            '/tasks/1' => {...taskToJson(makeTask(id: '1')), 'ancestors': []},
+            _ => {'tasks': [], 'marks': <String, int>{}, 'success': true},
+          });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_calendarChannel, (_) async => 0);
+      chat = FakeChatNotifier();
+      auth = _SwitchingAuth();
+    });
+    tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_calendarChannel, null));
+
+    Future<void> run(WidgetTester tester) async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    Future<void> open(WidgetTester tester) async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [authProvider.overrideWith((_) => auth), chatProvider.overrideWith((_) => chat), testLanguageOverride],
+        child: const MySecretaryApp(),
+      ));
+      await run(tester);
+    }
+    Future<void> tab(WidgetTester tester, String name) async {
+      await tester.tap(find.text(name).last);
+      await run(tester);
+    }
+
+    testWidgets('Scenario 写到一半去看日历：回来还在；日历的输入框里也是这些字', (tester) async {
+      await open(tester);
+      await tester.enterText(input, '后天下午跟');
+      await tab(tester, '日历');
+      expect(text(tester), '后天下午跟');
+      await tab(tester, '聊天');
+      expect(text(tester), '后天下午跟');
+      await tab(tester, '我的');
+      await tab(tester, '聊天');
+      expect(text(tester), '后天下午跟');
+    });
+    testWidgets('Scenario 在日历里接着写：在那里发出去，聊天页是空的', (tester) async {
+      await open(tester);
+      await tester.enterText(input, '后天下午跟');
+      await tab(tester, '日历');
+      await tester.enterText(input, '后天下午跟张三开会');
+      await tester.tap(send);
+      await run(tester);
+      expect(chat.sent.single.content, '后天下午跟张三开会');
+      await tab(tester, '聊天');
+      expect(text(tester), '');
+    });
+    testWidgets('Scenario 换了账户：输入框是空的，正开着的也马上清掉', (tester) async {
+      await open(tester);
+      await tester.enterText(input, '写到一半');
+      auth.becomes('t1');
+      await run(tester);
+      expect(text(tester), '');
+      await tab(tester, '日历');
+      expect(text(tester), '');
+    });
+    testWidgets('任务详情的输入框不带这份字，写了也不带走', (tester) async {
+      await open(tester);
+      await tester.enterText(input, '写到一半');
+      final router = GoRouter.of(tester.element(input));
+      router.push('/task/1');
+      await run(tester);
+      final here = find.descendant(of: find.byType(TaskDetailPage), matching: input);
+      expect(tester.widget<TextField>(here).controller!.text, '');
+      await tester.enterText(here, '推迟一小时');
+      router.pop();
+      await run(tester);
+      expect(text(tester), '写到一半');
+    });
+  });
+
+  group('说话说出来的', () {
+    late FakeChatNotifier chat;
+    late FakeConnector connector;
+    late ProviderContainer container;
+    setUp(() {
+      chat = FakeChatNotifier();
+      connector = FakeConnector();
+      container = ProviderContainer(overrides: [
+        authProvider.overrideWith((_) => LoggedInAuth()),
+        chatProvider.overrideWith((_) => chat),
+        speechOutputProvider.overrideWithValue(FakeSpeech()),
+      ]);
+    });
+    tearDown(() => container.dispose());
+
+    // 每次换一个 key：上一个输入框销毁，再开一个新的，和切标签一样
+    Future<void> show(WidgetTester tester, String key) async {
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: testMaterialApp(theme: AppTheme.light, home: Scaffold(body: Align(
+          alignment: Alignment.bottomCenter,
+          child: ChatComposer(
+            key: ValueKey(key), keepsDraft: true,
+            voiceFactory: () => VoiceInputController(capture: FakeCapture(), connector: connector, tokens: FakeTokens()),
+          ),
+        ))),
+      ));
+      await tester.pump();
+    }
+    Future<TestGesture> speak(WidgetTester tester, String partial) async {
+      final gesture = await tester.startGesture(tester.getCenter(find.byType(VoiceMicButton)));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      connector.connections.last
+        ..serverSends(const VoiceReady())
+        ..serverSends(VoicePartial(0, partial));
+      await tester.pump(const Duration(milliseconds: 50));
+      return gesture;
+    }
+
+    testWidgets('切走再回来，发出去仍算说话输入的', (tester) async {
+      await show(tester, 'a');
+      final gesture = await speak(tester, '明天');
+      await gesture.up();
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      connector.connections.last.serverSends(const VoiceDone('明天开会。', 'stop'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await show(tester, 'b');
+      expect(text(tester), '明天开会。');
+      await tester.tap(send);
+      await tester.pump();
+      expect((chat.sent.single.content, chat.sent.single.inputType), ('明天开会。', 2));
+    });
+    testWidgets('正在说话时页面没了：留下说话以前写的，不留半句识别结果', (tester) async {
+      await show(tester, 'a');
+      await tester.enterText(input, '提醒我');
+      final gesture = await speak(tester, '明天下');
+      expect(text(tester), '提醒我明天下');
+      await show(tester, 'b');
+      expect(text(tester), '提醒我');
+      await gesture.cancel();
+      await tester.pump(const Duration(seconds: 1));
+    });
+  });
+}

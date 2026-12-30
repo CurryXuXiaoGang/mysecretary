@@ -8,11 +8,11 @@ import '../../../config/app_config.dart';
 import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_context.dart';
 import '../../../providers/billing_provider.dart';
+import '../../../providers/chat_draft_provider.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../services/speech_output.dart';
 import '../../../services/voice/audio_capture.dart';
 import '../../../services/voice/voice_connection.dart';
-import '../../../services/voice/voice_draft.dart';
 import '../../../services/voice/voice_input_controller.dart';
 import '../../../services/voice/voice_protocol.dart';
 import '../../../services/voice/voice_tokens.dart';
@@ -41,6 +41,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.onSend,
     this.voiceFactory,
     this.entry = 'chat',
+    this.keepsDraft = false,
   });
 
   // 发送那一刻调用，返回用户此刻正在看的日期或任务；聊天页不传
@@ -51,6 +52,8 @@ class ChatComposer extends ConsumerStatefulWidget {
   final VoidCallback? onSend;
   // 这个输入条在哪里，见 ApiService.sendMessage
   final String entry;
+  // 写到一半切走，回来字还在：聊天页和日历页共用一份。别的页面是针对某一条说的，不带
+  final bool keepsDraft;
   // 测试用：换成用假的录音和连接搭出来的语音控制器
   final VoiceInputController Function()? voiceFactory;
 
@@ -59,9 +62,9 @@ class ChatComposer extends ConsumerStatefulWidget {
 }
 
 class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBindingObserver {
-  final _textController = TextEditingController();
+  late ChatDraft _draft = widget.keepsDraft ? ref.read(chatDraftProvider) : ChatDraft();
+  late final _textController = TextEditingController(text: _draft.text);
   final _inputScrollController = ScrollController();
-  final _draft = VoiceDraft();
   final _inputAreaKey = GlobalKey();
   late final VoiceInputController _voice;
   StreamSubscription<VoiceOutcome>? _voiceOutcomes;
@@ -79,7 +82,10 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
         );
     _voice.state.addListener(_onVoiceState);
     _voiceOutcomes = _voice.outcomes.listen(_onVoiceOutcome);
-    _textController.addListener(() => _draft.onTextChanged(_textController.text));
+    _textController.addListener(() {
+      _draft.text = _textController.text;
+      _draft.voice.onTextChanged(_textController.text);
+    });
   }
 
   @override
@@ -104,7 +110,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
       );
       return;
     }
-    final inputType = _draft.takeInputType();
+    final inputType = _draft.voice.takeInputType();
     _textController.clear();
     final sending = ref
         .read(chatProvider.notifier)
@@ -118,7 +124,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
   void _onVoiceStart() {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     unawaited(ref.read(speechOutputProvider).stop());
-    _draft.start(_textController.text);
+    _draft.voice.start(_textController.text);
     unawaited(_voice.begin());
   }
 
@@ -126,7 +132,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     final voice = _voice.state.value;
     if (voice.phase != VoicePhase.idle) {
       _voiceSeconds = voice.seconds;
-      _setInputText(_draft.live(voice.text));
+      _setInputText(_draft.voice.live(voice.text));
+      _draft.text = _draft.voice.restore(); // 还没说完，这时切走和取消一样，不留半句
     }
     if (mounted) setState(() {});
   }
@@ -145,15 +152,15 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     final l = context.l10n;
     switch (outcome) {
       case VoiceCommitted(:final text, :final hitLimit):
-        _setInputText(_draft.commit(text));
+        _setInputText(_draft.voice.commit(text));
         if (hitLimit) showVoiceMessage(context, _inputAreaKey, l.voiceErrorLimit);
       case VoiceEmpty():
-        _setInputText(_draft.restore());
+        _setInputText(_draft.voice.restore());
         showVoiceMessage(context, _inputAreaKey, l.voiceErrorEmpty);
       case VoiceCancelled():
-        _setInputText(_draft.restore());
+        _setInputText(_draft.voice.restore());
       case VoiceFailed(:final failure):
-        _setInputText(_draft.restore());
+        _setInputText(_draft.voice.restore());
         final msg = switch (failure) {
           VoiceFailure.permission => l.voiceErrorPermission,
           VoiceFailure.busy => l.voiceErrorBusy,
@@ -182,6 +189,13 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
 
   @override
   Widget build(BuildContext context) {
+    // 正开着时换了账户：换成新的那份（空的）
+    if (widget.keepsDraft) {
+      ref.listen<ChatDraft>(chatDraftProvider, (_, next) {
+        _draft = next;
+        _textController.text = next.text;
+      });
+    }
     final c = context.colors;
     final l = context.l10n;
     final voice = _voice.state.value;

@@ -26,8 +26,8 @@ class LoggedInAuth extends AuthNotifier {
   Future<void> refreshProfile() async {}
 }
 
-AppUser testAccountUser({bool isTest = false, bool canUse = false, String? nickname}) => AppUser(
-      id: '1',
+AppUser testAccountUser({String id = '1', bool isTest = false, bool canUse = false, String? nickname}) => AppUser(
+      id: id,
       nickname: nickname ?? (isTest ? '测试账户' : '小明'),
       timezone: 'Asia/Shanghai',
       voiceReplyEnabled: true,

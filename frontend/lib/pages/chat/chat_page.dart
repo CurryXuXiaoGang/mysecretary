@@ -220,6 +220,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
               child: CopyHintHost(child: ChatMessageList(controller: _scrollController)),
             ),
             ChatComposer(
+              keepsDraft: true,
               onSend: () => WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom()),
             ),
           ],

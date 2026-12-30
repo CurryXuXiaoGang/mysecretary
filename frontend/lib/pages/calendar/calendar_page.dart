@@ -271,6 +271,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             InlineChat(
               hintText: l.inlineChatHintCalendar,
               entry: 'calendar_inline',
+              keepsDraft: true,
               maxPanelHeight: constraints.maxHeight * 0.5,
               contextBuilder: () => ChatContext.calendar(ref.read(calendarProvider).selectedDate),
             ),
