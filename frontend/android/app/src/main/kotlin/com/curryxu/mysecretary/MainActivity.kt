@@ -18,6 +18,8 @@ class MainActivity : FlutterActivity() {
     private val SPEECH_CHANNEL = "com.example.mysecretary/speech"
     private val CALENDAR_CHANNEL = "com.example.mysecretary/calendar"
     private val CALENDAR_PERMISSION_REQUEST = 101
+    // 要先读出、删掉以前写过的，所以读和写都要。旧版的引导页只要过「写」，这里再要一次，系统直接给，不会再弹
+    private val CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
 
     private var pendingCalendarResult: MethodChannel.Result? = null
     private var pendingCalendarEvents: List<Map<String, Any>>? = null
@@ -53,17 +55,14 @@ class MainActivity : FlutterActivity() {
                         val rangeStart = call.argument<Long>("rangeStart") ?: 0L
                         val rangeEnd = call.argument<Long>("rangeEnd") ?: 0L
 
-                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CALENDAR)
-                            != PackageManager.PERMISSION_GRANTED) {
+                        if (CALENDAR_PERMISSIONS.any {
+                                ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+                            }) {
                             pendingCalendarResult = result
                             pendingCalendarEvents = events
                             pendingCalendarRangeStart = rangeStart
                             pendingCalendarRangeEnd = rangeEnd
-                            ActivityCompat.requestPermissions(
-                                this,
-                                arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR),
-                                CALENDAR_PERMISSION_REQUEST
-                            )
+                            ActivityCompat.requestPermissions(this, CALENDAR_PERMISSIONS, CALENDAR_PERMISSION_REQUEST)
                         } else {
                             val count = doSyncEvents(events, rangeStart, rangeEnd)
                             result.success(count)

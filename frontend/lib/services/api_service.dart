@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -524,9 +525,17 @@ class ApiService implements BillingApi {
   // entry：在哪里说的，chat、calendar_inline、task_inline、plugin_ask，只用于使用统计
   Stream<Map<String, dynamic>> sendMessage(String content,
       {int inputType = 1, ChatContext? context, String entry = 'chat'}) async* {
+    // 服务端每 2 秒有一次心跳。一连 30 秒什么都没收到，是连接断了却没人说（切走太久、换了网络）：当成断了，不一直转圈。
+    // 数的是自己醒着的次数，不看钟：切到后台时计时停着，回来不会一下子算超时
+    final gone = CancelToken();
+    var silent = 0;
+    late Timer watch;
+    void wait() => watch = Timer(const Duration(seconds: 5), () => ++silent < 6 ? wait() : gone.cancel());
+    wait();
     try {
       final response = await _dio.post<ResponseBody>(
         '/chat/messages',
+        cancelToken: gone,
         data: {
           'content': content,
           'inputType': inputType,
@@ -536,7 +545,7 @@ class ApiService implements BillingApi {
         options: Options(
           headers: {'Accept': 'text/event-stream'},
           responseType: ResponseType.stream,
-          // 不限时：切到后台超过时限再回来，计时器会先到点，正在收的回复就断了
+          // 不用它的限时：切到后台超过时限再回来，计时器会先到点，正在收的回复就断了。见上面的 silent
           receiveTimeout: Duration.zero,
           extra: {'accountEpoch': _accountEpoch},
         ),
@@ -545,6 +554,7 @@ class ApiService implements BillingApi {
       String buffer = '';
       // 一个字可能被切在前后两段里，要连着解码
       await for (final text in utf8.decoder.bind(response.data!.stream)) {
+        silent = 0;
         buffer += text;
         while (buffer.contains('\n\n')) {
           final idx = buffer.indexOf('\n\n');
@@ -553,6 +563,7 @@ class ApiService implements BillingApi {
           if (line.startsWith('data: ')) {
             try {
               final data = jsonDecode(line.substring(6)) as Map<String, dynamic>;
+              if (data['type'] == 'done' || data['type'] == 'error') watch.cancel(); // 有结果了，不用再数
               yield data;
             } catch (_) {}
           }
@@ -564,6 +575,8 @@ class ApiService implements BillingApi {
         return;
       }
       rethrow;
+    } finally {
+      watch.cancel();
     }
   }
 

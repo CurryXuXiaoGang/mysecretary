@@ -5,6 +5,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
+import '../../providers/app_return_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
@@ -76,6 +77,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
       if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+    });
+    ref.listen<int>(appReturnsProvider, (_, __) => ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay));
+    // 过了零点，选中的「今天」换成新的一天：月历停在原来那个月的，跟着翻过去
+    ref.listen<DateTime>(calendarProvider.select((s) => s.selectedDate), (before, now) {
+      if (before == null || _focusedDay.year != before.year || _focusedDay.month != before.month) return;
+      setState(() => _focusedDay = now);
+      if (now.month != before.month) ref.read(calendarProvider.notifier).loadMonthMarks(month: now);
     });
     // 停在这一页时换了账户、清空了测试数据：日历整个重来，什么都还没取
     ref.listen(calendarProvider.notifier, (_, __) {

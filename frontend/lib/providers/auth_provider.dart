@@ -210,17 +210,20 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(user: user.copyWith(assistantAvatar: assistantAvatar, userAvatar: userAvatar));
   }
 
-  // 尽力而为地重新取资料；失败就保留现有的
-  Future<void> refreshProfile() async {
+  /// 尽力而为地重新取资料；失败就保留现有的。返回取到没有
+  Future<bool> refreshProfile() async {
     final before = state.user?.id;
     final saves = _settingsSaves;
     try {
       final user = await _fetchMe();
       // 请求途中退出或换了账户、存过设置：这份资料已经过时
-      if (state.user?.id != before || _settingsSaves != saves) return;
+      if (state.user?.id != before || _settingsSaves != saves) return true;
       TestMode.active = user.isTestAccount;
       state = state.copyWith(user: user);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 没存上才抛错。存上了、随后没取到新资料的不算

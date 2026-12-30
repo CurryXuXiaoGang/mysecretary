@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/services/calendar_service.dart';
@@ -42,5 +43,30 @@ void main() {
     await CalendarService().syncTasks([makeTask(periodStart: today, startTime: null)]);
 
     expect((calls.single.arguments as Map)['events'], isEmpty);
+  });
+
+  group('不弹权限请求的同步', () {
+    const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
+    for (final (os, asked) in [(TargetPlatform.iOS, 37), (TargetPlatform.android, 37)]) { // 37 是读和写都要
+      test('$os：先看有没有权限，没有就不叫系统日历；有才写', () async {
+        debugDefaultTargetPlatformOverride = os;
+        addTearDown(() => debugDefaultTargetPlatformOverride = null);
+        var granted = 0;
+        final checked = <MethodCall>[];
+        final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(permissions, (call) async {
+          checked.add(call);
+          return granted;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(permissions, null));
+
+        expect(await CalendarService().syncTasks([], ask: false), isFalse);
+        expect(calls, isEmpty);
+        granted = 1;
+        expect(await CalendarService().syncTasks([], ask: false), isTrue);
+        expect(calls.single.method, 'syncEvents');
+        expect({for (final c in checked) (c.method, c.arguments)}, {('checkPermissionStatus', asked)});
+      });
+    }
   });
 }

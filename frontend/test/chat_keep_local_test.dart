@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -138,6 +139,54 @@ void main() {
     slow.complete();
     await first;
     expect(seen(), ['早先的回复', '新的']);
+  });
+
+  test('先取的没取到、还晚到，后取的已经用上了：不写原因', () async {
+    final slow = Completer<void>();
+    var calls = 0;
+    http.beforeFetch = (o) async {
+      if (++calls > 1) return;
+      await slow.future;
+      throw DioException.connectionError(requestOptions: o, reason: '断网了');
+    };
+    final first = chat.loadHistory(refresh: true);
+    await tick();
+    await chat.loadHistory(refresh: true);
+    slow.complete();
+    await first;
+    expect([seen(), chat.state.loadError, chat.state.isLoading], [['早先的回复'], null, false]);
+  });
+
+  test('切回来的重取还没回来，又说了一句、又切走一次：断了以后照样再取一次，看得到回答', () async {
+    await chat.loadHistory(refresh: true);
+    final slow = Completer<void>();
+    var calls = 0;
+    http
+      ..beforeFetch = (o) async {
+        o.extra['body'] = history; // 服务端收到请求那一刻的
+        if (++calls == 1) await slow.future;
+      }
+      ..bodyOf = (o) => o.extra['body'] as Object;
+    final first = chat.refresh();
+    await tick();
+    final sending = chat.sendMessage('明天三点开会');
+    unawaited(chat.refresh()); // 又切走过一次，正在回复
+    history = [...history, _saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了')];
+    reply.addError(Exception('断了'));
+    await sending;
+    expect([seen(), chat.state.error], [['早先的回复', '明天三点开会', '加好了'], null]);
+    slow.complete();
+    await first;
+    expect(seen(), ['早先的回复', '明天三点开会', '加好了']); // 先发的晚到，不盖掉
+  });
+
+  test('切回来时 App 和聊天页同时叫重取：只取一次', () async {
+    await chat.loadHistory(refresh: true);
+    final before = http.requests.length;
+    await Future.wait([chat.refresh(), chat.refresh()]);
+    expect(http.requests, hasLength(before + 1));
+    await chat.refresh();
+    expect(http.requests, hasLength(before + 2)); // 之后再切回来，照样取
   });
 
   test('在聊天里清空了测试数据：以前的整段不要，问候也不留', () async {

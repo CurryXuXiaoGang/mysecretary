@@ -48,24 +48,32 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   CalendarNotifier({
     Future<List<Task>> Function()? fetchUpcoming,
     Future<bool> Function(List<Task>)? syncCalendar,
+    Future<bool> Function(List<Task>)? syncCalendarIfAllowed,
     Future<void> Function(List<Task>)? scheduleReminders,
     Future<void> Function(String date, int taskCount, int status)? reportAck,
     Future<Task> Function(String taskId, bool completed)? setCompletion,
     Future<List<Task>> Function(String date)? fetchDayTasks,
     Future<Map<String, int>> Function(String month)? fetchMarks,
     Future<void> Function(String taskId)? deleteRequest,
-  })  : _fetchUpcoming = fetchUpcoming ?? ApiService().getUpcomingTasks,
+    DateTime Function() now = DateTime.now,
+  })  : _now = now,
+        _today = _dayOf(now()),
+        _fetchUpcoming = fetchUpcoming ?? ApiService().getUpcomingTasks,
         _syncCalendar = syncCalendar ?? CalendarService().syncTasks,
+        _syncCalendarIfAllowed = syncCalendarIfAllowed ?? ((tasks) => CalendarService().syncTasks(tasks, ask: false)),
         _scheduleReminders = scheduleReminders ?? TaskReminderScheduler.shared.reschedule,
         _reportAck = reportAck ?? ApiService().reportCalendarSyncAck,
         _setCompletion = setCompletion ?? ApiService().setTaskCompletion,
         _fetchDayTasks = fetchDayTasks ?? ApiService().getTasksByDate,
         _fetchMarks = fetchMarks ?? ApiService().getCalendarMarks,
         _deleteRequest = deleteRequest ?? ApiService().deleteTask,
-        super(CalendarState(selectedDate: DateTime.now()));
+        super(CalendarState(selectedDate: now()));
 
+  final DateTime Function() _now;
+  DateTime _today; // 上次看到的今天
   final Future<List<Task>> Function() _fetchUpcoming;
   final Future<bool> Function(List<Task>) _syncCalendar;
+  final Future<bool> Function(List<Task>) _syncCalendarIfAllowed; // 没给过权限就不写，也不弹
   final Future<void> Function(List<Task>) _scheduleReminders;
   final Future<void> Function(String date, int taskCount, int status) _reportAck;
   final Future<Task> Function(String taskId, bool completed) _setCompletion;
@@ -81,7 +89,18 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   final _edits = <String, ({int? status, int? doneAt})>{};
 
   /// 打开日历页。各取各的，一个没取到不影响另外两个。marksMonth：页面上月历正显示的月份
-  Future<void> init({DateTime? marksMonth}) => Future.wait([retry(marksMonth: marksMonth), syncTodayIfNeeded()]);
+  Future<void> init({DateTime? marksMonth}) {
+    _followToday();
+    return Future.wait([retry(marksMonth: marksMonth), syncTodayIfNeeded()]);
+  }
+
+  // 过了零点：选中的是「今天」的，换成新的今天
+  void _followToday() {
+    final today = _dayOf(_now());
+    if (today == _today) return;
+    if (_dayOf(state.selectedDate) == _today) state = state.copyWith(selectedDate: today, clearError: true);
+    _today = today;
+  }
 
   Future<void> selectDate(DateTime date) async {
     state = state.copyWith(selectedDate: date, clearError: true);
@@ -155,19 +174,25 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
       Future.wait([loadDateTasks(state.selectedDate, quiet: true), loadMonthMarks(month: marksMonth)]);
 
   /// 打开聊天页、每次回复结束：在后台同步，今天的任务也先取好，切到日历马上看得到
-  Future<void> syncFromChat() => Future.wait([syncTodayIfNeeded(), loadDateTasks(DateTime.now(), quiet: true)]);
+  Future<void> syncFromChat() => Future.wait([syncTodayIfNeeded(), loadDateTasks(_now(), quiet: true)]);
+
+  /// 从后台切回来：不弹权限请求，没给过权限的只排提醒
+  Future<void> comeBack() {
+    _followToday();
+    return syncTodayIfNeeded(ask: false);
+  }
 
   /// 在后台同步一次，没成功也不打扰
-  Future<void> syncTodayIfNeeded() async {
+  Future<void> syncTodayIfNeeded({bool ask = true}) async {
     try {
-      await syncToday();
+      await syncToday(ask: ask);
     } catch (e) {
       debugPrint('同步日历失败: $e');
     }
   }
 
   // 同步今天起 30 天内的所有任务到系统日历，返回同步条数（-1=失败）
-  Future<int> syncToday() async {
+  Future<int> syncToday({bool ask = true}) async {
     // 测试模式：不写系统日历、不排通知，真实日历和提醒不受影响（user/test-account-mode）
     if (TestMode.active) return 0;
     final tasks = await _upcoming();
@@ -175,13 +200,13 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     final reminders = _runReminders(tasks);
     var success = false;
     try {
-      success = await _syncCalendar(tasks);
+      success = await (ask ? _syncCalendar : _syncCalendarIfAllowed)(tasks);
     } finally {
       await reminders;
     }
 
     if (success) {
-      final today = _dateToStr(DateTime.now());
+      final today = _dateToStr(_now());
       final withTime = tasks.where((t) => t.startTime != null && t.endTime != null).length;
       await _reportAck(today, withTime, 1);
       return withTime;

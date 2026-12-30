@@ -1,14 +1,16 @@
-import 'package:flutter/foundation.dart';
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/services/calendar_permission.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 void main() {
-  test('iOS 申请日历完整访问，不申请仅添加', () {
-    expect(calendarPermissionFor(TargetPlatform.iOS), Permission.calendarFullAccess);
+  test('申请的是读和写：同步要先读出以前写过的事件', () {
+    expect(calendarPermission, Permission.calendarFullAccess);
   });
 
-  test('Android 仍然申请写日历权限', () {
-    expect(calendarPermissionFor(TargetPlatform.android), Permission.calendarWriteOnly);
+  test('安卓写系统日历之前，读和写两项都查', () {
+    final kotlin = File('android/app/src/main/kotlin/com/curryxu/mysecretary/MainActivity.kt').readAsStringSync();
+    expect(kotlin, contains('CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)'));
+    expect(RegExp(r'checkSelfPermission\(this, (\w[\w.]*)\)').allMatches(kotlin).map((m) => m[1]), ['it']);
   });
 }

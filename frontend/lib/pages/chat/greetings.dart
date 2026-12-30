@@ -4,9 +4,9 @@ import '../../models/task.dart';
 
 enum Greeting { morning, progress, evening }
 
-/// 这时候打开聊天页该说哪一句，没有就是 null。key 用来记「今天说过了」，said 查它说过没有。
+/// 这时候打开聊天页该说哪一句，没有就是 null。keys 用来记「说过了」，said 查记过没有。
 /// 网页的 greeting.ts 是同样的规则
-({Greeting kind, String key})? dueGreeting(
+({Greeting kind, List<String> keys})? dueGreeting(
   DateTime now, {
   required String morning,
   required String night,
@@ -20,10 +20,10 @@ enum Greeting { morning, progress, evening }
   final day = now.toIso8601String().substring(0, 10);
   final dayKey = 'day_greeting_$day', nightKey = 'night_greeting_$day';
   // 过了晚间总结的时间，不再补「早上好」
-  if (minutes >= end) return said(nightKey) ? null : (kind: Greeting.evening, key: nightKey);
-  if (!said(dayKey)) return (kind: Greeting.morning, key: dayKey);
-  final progressKey = 'progress_greeting_${day}_${now.hour ~/ 2}'; // 每两小时最多一次
-  return said(nightKey) || said(progressKey) ? null : (kind: Greeting.progress, key: progressKey);
+  if (minutes >= end) return said(nightKey) ? null : (kind: Greeting.evening, keys: [nightKey]);
+  final progressKey = 'progress_greeting_${day}_${now.hour ~/ 2}'; // 每两小时最多一次，刚说过「早上好」的也算
+  if (!said(dayKey)) return (kind: Greeting.morning, keys: [dayKey, progressKey]);
+  return said(nightKey) || said(progressKey) ? null : (kind: Greeting.progress, keys: [progressKey]);
 }
 
 int _minutesOf(String time) {

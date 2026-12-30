@@ -456,5 +456,8 @@ class _CountingAuth extends AuthNotifier {
   final void Function() onRefresh;
 
   @override
-  Future<void> refreshProfile() async => onRefresh();
+  Future<bool> refreshProfile() async {
+    onRefresh();
+    return true;
+  }
 }

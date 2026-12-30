@@ -44,21 +44,21 @@ void main() {
     // 到这个时间打开聊天页：该说的说了就记下
     Greeting? open(int hour, [int minute = 0, String night = '21:00:00']) {
       final due = dueGreeting(DateTime(2026, 12, 24, hour, minute), morning: '07:30:00', night: night, said: said.contains);
-      if (due != null) said.add(due.key);
+      said.addAll(due?.keys ?? const []);
       return due?.kind;
     }
 
     test('没到早上的时间：三种都没有', () => expect([open(0), open(7, 29)], [null, null]));
     test('早上一次，之后每两小时一次进展', () {
-      expect([open(7, 30), open(8), open(8, 30), open(9, 59), open(10)],
-          [Greeting.morning, Greeting.progress, null, null, Greeting.progress]);
+      expect([open(7, 30), open(7, 31), open(8), open(8, 30), open(9, 59), open(10)],
+          [Greeting.morning, null, Greeting.progress, null, null, Greeting.progress]); // 刚说完早上好，不接着问进展
       expect(said, contains('day_greeting_2026-12-24'));
     });
     test('Scenario 晚上才第一次打开：只有晚间总结，再打开不补「早上好」', () {
       expect([open(21, 30), open(21, 31), open(23, 59)], [Greeting.evening, null, null]);
     });
     test('晚间总结按分钟算', () {
-      expect([open(21, 0, '21:30:00'), open(21, 29, '21:30:00'), open(21, 30, '21:30:00')],
+      expect([open(19, 0, '21:30:00'), open(21, 29, '21:30:00'), open(21, 30, '21:30:00')],
           [Greeting.morning, Greeting.progress, Greeting.evening]);
     });
     test('晚间总结说过以后又改晚了：不再问进展', () {

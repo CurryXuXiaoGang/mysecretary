@@ -42,6 +42,10 @@ class ChatState {
     this.completedReplies = 0,
   });
 
+  /// 最近说的那句有回答了：最后一条是秘书的话，问候和每日卡片不算
+  bool get lastAnswered =>
+      messages.where((m) => !m.isPluginDailyCard && !m.isProactiveGreeting).lastOrNull?.isAssistant ?? false;
+
   // 顶部状态行文案：thinking/ready 由调用方传入本地化字符串，服务端下发的 statusMessage 原样显示
   String headerStatusLabel(String thinking, String ready) =>
       isStreaming ? (statusMessage ?? thinking) : ready;
@@ -94,12 +98,41 @@ class ChatNotifier extends StateNotifier<ChatState> {
   int _asked = 0; // 第几次取最新记录
   int _got = 0; // 用上的是第几次的
   final _later = <ChatMessage>[]; // 正在回复时来的问候、每日卡片：回复完了再加，不插在问题和回答中间
+  bool _behind = false; // 正在回复时切回来的，还没重取：回复完了再取
+  int _said = 0; // 说过几句
 
   /// refresh：取最新的一页并进来；否则取更早的一页接在前面
   Future<void> loadHistory({bool refresh = false}) {
     if (!refresh) return _loadOlder();
     if (!state.isStreaming) state = state.copyWith(clearError: true); // 重新打开聊天页，上一句的原因收起来
     return _reload();
+  }
+
+  /// 切回来了：悄悄取最新的，没取到就还是原来的，不提示。正在回复时不取，回复完了再取
+  Future<void> refresh() async {
+    if (state.isStreaming) {
+      _behind = true;
+      return;
+    }
+    final asked = _said;
+    try {
+      // App 和聊天页会同时叫，只取一次；等的时候又说过话的，那一份已经旧了，另取
+      await (_refreshing?.said == asked ? _refreshing!.done : _refreshOnce(asked));
+    } catch (e) {
+      debugPrint('切回来重取聊天记录失败: $e');
+      return;
+    }
+    // 断在半路的那句，后来取到了回答：原因过时了
+    if (mounted && !state.isStreaming && state.lastAnswered) state = state.copyWith(clearError: true);
+  }
+
+  ({int said, Future<void> done})? _refreshing;
+  Future<void> _refreshOnce(int asked) {
+    final done = _loadLatest();
+    final mine = _refreshing = (said: asked, done: done);
+    return done.whenComplete(() {
+      if (identical(_refreshing?.done, mine.done)) _refreshing = null;
+    });
   }
 
   Future<void> _reload() async {
@@ -156,6 +189,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
   Future<void> sendMessage(String content,
       {int inputType = 1, ChatContext? context, String entry = 'chat'}) async {
     if (state.isStreaming) return;
+    _said++;
     state = state.copyWith(
       // 先乐观地添加用户消息
       messages: [
@@ -222,6 +256,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
       completedReplies: state.completedReplies + 1,
     );
     onReplyEnded?.call(outOfCredits: errorCode == 'insufficient_credits');
+    final behind = _behind;
+    _behind = false;
+    if (behind && !finished && !reset) await refresh(); // 切走的时候断的，服务端可能其实回好了
     if (finished || reset) {
       await _reload();
       try {

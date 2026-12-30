@@ -225,6 +225,59 @@ void main() {
     expect([ids(n), n.state.error], [['a', '取消的'], null]);
   });
 
+  group('过了零点', () {
+    late DateTime clock;
+    CalendarNotifier at(DateTime start) {
+      clock = start;
+      return CalendarNotifier(
+        now: () => clock,
+        fetchUpcoming: () async => [],
+        syncCalendarIfAllowed: (_) async => false,
+        syncCalendar: (_) async => false,
+        scheduleReminders: (_) async {},
+        fetchDayTasks: (_) async => [],
+        fetchMarks: (_) async => {},
+      );
+    }
+
+    test('选中「今天」的，切回来、再打开日历页都跟到新的今天', () async {
+      for (final back in <Future<void> Function(CalendarNotifier)>[(n) => n.comeBack(), (n) => n.init()]) {
+        final n = at(DateTime(2026, 12, 31, 22));
+        await n.init();
+        clock = DateTime(2027, 1, 1, 8);
+        await back(n);
+        expect(key(n.state.selectedDate), '2027-01-01');
+      }
+    });
+
+    test('选中别的日子的不动；当天再切回来也不动', () async {
+      final n = at(DateTime(2026, 12, 31, 22));
+      await n.selectDate(DateTime(2026, 12, 25));
+      clock = DateTime(2027, 1, 1, 8);
+      await n.comeBack();
+      expect(key(n.state.selectedDate), '2026-12-25');
+      await n.selectDate(DateTime(2026, 12, 31)); // 昨天，自己点的
+      await n.comeBack();
+      expect(key(n.state.selectedDate), '2026-12-31');
+    });
+  });
+
+  test('切回来同步：不弹权限的那种；没写成也照样排提醒，不上报', () async {
+    final log = <String>[];
+    final n = CalendarNotifier(
+      fetchUpcoming: () async => [makeTask()],
+      syncCalendar: (_) async => throw StateError('会弹权限请求的那种'),
+      syncCalendarIfAllowed: (_) async {
+        log.add('看有没有权限');
+        return false;
+      },
+      scheduleReminders: (tasks) async => log.add('排 ${tasks.length} 条提醒'),
+      reportAck: (_, __, ___) async => log.add('上报'),
+    );
+    await n.comeBack();
+    expect(log, ['排 1 条提醒', '看有没有权限']);
+  });
+
   test('换了人：上一个人的任务不留着', () async {
     FlutterSecureStorage.setMockInitialValues({});
     ApiService().init(httpClientAdapter: FakeHttp()

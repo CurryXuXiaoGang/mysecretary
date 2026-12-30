@@ -4,6 +4,7 @@ import '../../l10n/app_language.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
+import '../../providers/app_return_provider.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../services/api_error.dart';
@@ -53,7 +54,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     }
   }
 
-  // 聊天回复结束后静默重取：成功就替换（包括从「任务不存在」恢复），失败就保留现在显示的内容，不切到加载中，也不显示整页错误
+  // 聊天回复结束、从后台切回来以后静默重取：成功就替换（包括从「任务不存在」恢复），失败就保留现在显示的内容，不切到加载中，也不显示整页错误
   Future<void> _refresh() async {
     try {
       final detail = await ApiService().getTaskDetail(widget.taskId);
@@ -64,7 +65,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         _loading = false;
       });
     } catch (e) {
-      debugPrint('回复结束后刷新任务详情失败: $e');
+      debugPrint('刷新任务详情失败: $e');
     }
   }
 
@@ -120,6 +121,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
       if (next != prev) _refresh();
     });
+    ref.listen<int>(appReturnsProvider, (_, __) => _refresh());
     return Scaffold(
       appBar: AppBar(
         title: Text(l.taskDetailTitle),

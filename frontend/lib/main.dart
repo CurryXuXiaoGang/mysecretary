@@ -9,7 +9,10 @@ import 'services/crash/crash_reporter.dart';
 import 'services/crash/native_crash.dart';
 import 'services/page_tracker.dart';
 import 'services/legal_service.dart';
+import 'providers/app_return_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/calendar_provider.dart';
+import 'providers/chat_provider.dart';
 import 'providers/plugins_provider.dart';
 import 'providers/task_reminder_provider.dart';
 import 'services/task_reminder/task_reminder_scheduler.dart';
@@ -107,6 +110,9 @@ class MySecretaryApp extends ConsumerStatefulWidget {
 }
 
 class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBindingObserver {
+  bool _away = false; // 真的切走了：到过后台。只是拉下通知栏、弹系统窗口的不算
+  int _returns = 0;
+
   @override
   void initState() {
     super.initState();
@@ -122,9 +128,35 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
-    if (lifecycleState == AppLifecycleState.resumed && ref.read(authProvider).isLoggedIn) {
-      ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
+    if (lifecycleState == AppLifecycleState.hidden) _away = true;
+    if (lifecycleState != AppLifecycleState.resumed) return;
+    final back = _away;
+    _away = false;
+    if (!ref.read(authProvider).isLoggedIn) return;
+    ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
+    if (back) {
+      _comeBack(); // ignore: discarded_futures
+    } else {
       ref.read(authProvider.notifier).refreshProfile(); // ignore: discarded_futures
+    }
+  }
+
+  /// 先确认还是同一个人登录着，再重取。刚唤醒的那几秒网络常常还没通，多试几次
+  Future<void> _comeBack() async {
+    final turn = ++_returns;
+    final id = ref.read(authProvider).user?.id;
+    bool over() => !mounted || turn != _returns || ref.read(authProvider).user?.id != id; // 又切走过一次的，由后一次管
+    for (var tries = 0; tries < 4; tries++) {
+      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      if (over()) return;
+      final fresh = await ref.read(authProvider.notifier).refreshProfile();
+      if (over()) return;
+      if (!fresh) continue;
+      ref.read(billingProvider.notifier).load(); // ignore: discarded_futures
+      ref.read(chatProvider.notifier).refresh(); // ignore: discarded_futures
+      ref.read(calendarProvider.notifier).comeBack(); // ignore: discarded_futures
+      ref.read(appReturnsProvider.notifier).state++;
+      return;
     }
   }
 

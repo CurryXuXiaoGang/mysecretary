@@ -313,6 +313,7 @@ void main() {
       expect(pages(), [0, 0, 1]);
       offline = true;
       switchBack(tester);
+      await tester.pump(const Duration(seconds: 10)); // 等它试完几次
       await run(tester, 20);
       expect(pages(), [0, 0, 1]);
     });

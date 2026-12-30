@@ -166,6 +166,22 @@ void main() {
     expect(marksAsked, [key(today).substring(0, 7)]); // 月历也回到今天
   });
 
+  testWidgets('选中的日子换到别的月（过了零点）：月历跟着翻过去；人自己翻到别的月的不动', (tester) async {
+    await open(tester);
+    DateTime shown() => tester.widget<TableCalendar<Task>>(find.byType(TableCalendar<Task>)).focusedDay;
+    final next = DateTime(today.year, today.month + 1, 1);
+    unawaited(container.read(calendarProvider.notifier).selectDate(next));
+    await tester.pumpAndSettle();
+    expect(key(shown()), key(next));
+
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
+    await tester.pumpAndSettle();
+    final browsing = key(shown());
+    unawaited(container.read(calendarProvider.notifier).selectDate(next.add(const Duration(days: 1))));
+    await tester.pumpAndSettle();
+    expect(key(shown()), browsing);
+  });
+
   testWidgets('停在日历页时登录失效：不再去取', (tester) async {
     await open(tester);
     marksAsked.clear();

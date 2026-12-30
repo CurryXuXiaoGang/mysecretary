@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../models/task.dart';
 import 'analytics/usage.dart';
+import 'calendar_permission.dart';
 
 class CalendarService {
   static final CalendarService _instance = CalendarService._internal();
@@ -9,12 +11,9 @@ class CalendarService {
 
   static const _channel = MethodChannel('com.example.mysecretary/calendar');
 
-  Future<bool> requestPermission() async => true; // 权限在 syncTasks 里按需弹
-
-  Future<bool> hasPermission() async => true;
-
-  // 同步今天起 30 天内有时间的任务到系统日历
-  Future<bool> syncTasks(List<Task> tasks) async {
+  // 同步今天起 30 天内有时间的任务到系统日历；没给过权限的会弹出来问（ask 为假时不弹，也不写）
+  Future<bool> syncTasks(List<Task> tasks, {bool ask = true}) async {
+    if (!ask && !await calendarPermission.isGranted) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final rangeEnd = today.add(const Duration(days: 31));
@@ -48,10 +47,5 @@ class CalendarService {
       if (e.code == 'PERMISSION_DENIED') Usage.permission('calendar', false);
       return false;
     }
-  }
-
-  // 兼容旧调用
-  Future<bool> syncTodayTasks(List<Task> tasks, String date) async {
-    return syncTasks(tasks);
   }
 }

@@ -320,6 +320,27 @@ void main() {
     expect(onPage(find.text(_question)), findsOneWidget);
   });
 
+  testWidgets('回的那句断在半路：先重新问；切走再回来，发现其实记好了，就不再问', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    expect(onPage(find.text(_question)), findsOneWidget); // 回的时候补进对话里的那句
+    reply.addError(DioException.connectionError(requestOptions: RequestOptions(path: '/chat/messages'), reason: '断网了'));
+    await settle(tester);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsOneWidget);
+    expect(hint(tester), '回一句就行');
+
+    history = [_saved('1', 2, '改好了'), _saved('2', 2, _question), _saved('3', 1, '62.4'), _saved('4', 2, '记好了')];
+    for (final s in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+      AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle(tester);
+    expect(onPage(find.text('记好了')), findsOneWidget);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsNothing);
+    expect(onPage(find.text(_question)), findsOneWidget); // 只有记录里那句，下面没有再问
+    expect(hint(tester), isNot('回一句就行'));
+  });
+
   testWidgets('第一次取列表失败，点重试：转圈等着，不说没找到', (tester) async {
     pluginsStatus = 0;
     http.beforeFetch = (o) async {

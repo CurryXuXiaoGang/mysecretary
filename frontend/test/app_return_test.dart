@@ -1,0 +1,406 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mysecretary/main.dart';
+import 'package:mysecretary/models/task.dart';
+import 'package:mysecretary/pages/calendar/task_detail_page.dart';
+import 'package:mysecretary/pages/login/login_page.dart';
+import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/providers/billing_provider.dart';
+import 'package:mysecretary/services/api_service.dart';
+import 'package:mysecretary/services/test_mode.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:table_calendar/table_calendar.dart';
+import 'support/fake_http.dart';
+import 'support/l10n_host.dart';
+import 'support/task_fixtures.dart';
+
+const _calendar = MethodChannel('com.example.mysecretary/calendar');
+const _permissions = MethodChannel('flutter.baseflow.com/permissions/methods');
+const _noNetwork = '网络连接失败，请检查网络后重试';
+const _banner = '点数不足，点击充值继续使用';
+
+String _key(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// 手机和电脑共用的服务端；回复一句话时按真的流给
+class _Server extends FakeHttp {
+  bool offline = false;
+  final broken = <String>{}; // 这几个接口正在出错
+  int balance = 50;
+  bool isTest = false;
+  final tasks = <Task>[];
+  final history = <Map<String, dynamic>>[];
+  StreamController<Uint8List>? reply;
+
+  void says(int role, String content) => history.add({
+        'id': '${history.length + 1}', 'userId': '1', 'role': role, 'content': content, 'inputType': 1,
+        'createdAt': DateTime.now().toUtc().toIso8601String(),
+      });
+
+  Object _answer(RequestOptions o) => switch (o.path) {
+        '/users/me' => {
+            'id': isTest ? '99' : '1', 'nickname': '小明', 'timezone': 'Asia/Shanghai', 'isTestAccount': isTest,
+            'morningGreetingTime': '00:00:00', 'nightSummaryTime': '00:00:00', // 晚间总结当天到不了，什么时候跑都一样
+          },
+        '/billing/quota' => {'balance': balance, 'estimatedReplies': balance},
+        '/chat/messages' => [...history],
+        '/plugins' => [
+            {'id': 'u-1', 'name': '每日一句', 'intro': '', 'icon': {'glyph': '句', 'color': '#2563EB'}, 'hasDailyCard': true, 'installed': true, 'mine': true},
+          ],
+        '/plugins/daily-cards' => [
+            {'pluginId': 'u-1', 'pluginName': '每日一句', 'card': {'blocks': [{'type': 'text', 'text': '今天的卡片'}]}},
+          ],
+        '/tasks' => {'tasks': [for (final t in tasks) if (t.periodStart == o.queryParameters['date']) taskToJson(t)]},
+        '/tasks/today' || '/tasks/upcoming' => {'tasks': [for (final t in tasks) taskToJson(t)]},
+        '/tasks/calendar-marks' => {
+            'marks': {for (final t in tasks) t.periodStart: tasks.where((x) => x.periodStart == t.periodStart).length},
+          },
+        final path when path.startsWith('/tasks/') => {
+            ...taskToJson(tasks.firstWhere((t) => path == '/tasks/${t.id}')),
+            'ancestors': <Object>[],
+          },
+        _ => {'success': true},
+      };
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
+    if (offline) {
+      requests.add(options);
+      throw DioException.connectionError(requestOptions: options, reason: '断网了');
+    }
+    if (options.method == 'POST' && options.path == '/chat/messages') {
+      requests.add(options);
+      reply = StreamController();
+      return ResponseBody(reply!.stream, 200, headers: {Headers.contentTypeHeader: ['text/event-stream']});
+    }
+    statusOf = (o) => broken.contains(o.path) ? 503 : 200;
+    bodyOf = _answer;
+    return super.fetch(options, requestStream, cancelFuture);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final today = _key(DateTime.now());
+  late _Server server;
+  late AuthNotifier auth;
+  late int calendarPermission; // 0 没给，1 给了
+  late List<List<String>> written; // 每次写进系统日历的标题
+  late int prompts; // 弹了几次权限请求
+
+  setUp(() {
+    // 今天的问候、卡片都出过了：打开时安安静静的
+    SharedPreferences.setMockInitialValues({
+      'day_greeting_$today': true, 'plugin_daily_cards_$today': true, 'copy_hint_done': true,
+      for (var i = 0; i < 12; i++) 'progress_greeting_${today}_$i': true,
+    });
+    FlutterSecureStorage.setMockInitialValues({'access_token': 'a', 'refresh_token': 'r'});
+    server = _Server()..says(2, '早先的回复');
+    auth = AuthNotifier(onSignedOut: () async {});
+    ApiService().init(httpClientAdapter: server, onSessionExpired: () => auth.sessionExpired());
+    calendarPermission = 1;
+    written = [];
+    prompts = 0;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_calendar, (call) async {
+      written.add([for (final e in (call.arguments as Map)['events'] as List) (e as Map)['title'] as String]);
+      return 1;
+    });
+    messenger.setMockMethodCallHandler(_permissions, (call) async {
+      if (call.method == 'requestPermissions') prompts++;
+      return call.method == 'checkPermissionStatus' ? calendarPermission : <int, int>{};
+    });
+  });
+  tearDown(() {
+    TestMode.active = false;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_calendar, null);
+    messenger.setMockMethodCallHandler(_permissions, null);
+  });
+
+  Future<void> run(WidgetTester tester, [int times = 12]) async {
+    for (var i = 0; i < times; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> open(WidgetTester tester, {String? tab}) async {
+    tester.view.physicalSize = const Size(402, 1100);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(auth.checkAuth); // main() 启动时做的事
+    await tester.pumpWidget(ProviderScope(
+      overrides: [authProvider.overrideWith((_) => auth), testLanguageOverride],
+      child: const MySecretaryApp(),
+    ));
+    final container = ProviderScope.containerOf(tester.element(find.byType(MySecretaryApp)));
+    if (container.read(authProvider).isLoggedIn) unawaited(container.read(billingProvider.notifier).load()); // 也是 main() 做的
+    await run(tester, 20);
+    if (tab != null) {
+      await tester.tap(find.text(tab).last);
+      await run(tester, 20);
+    }
+    written.clear();
+    server.requests.clear();
+  }
+
+  void send(WidgetTester tester, List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+  void leave(WidgetTester tester) =>
+      send(tester, const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+  Future<void> comeBack(WidgetTester tester) async {
+    send(tester, const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await run(tester);
+  }
+
+  List<String> asked() => [for (final r in server.requests) '${r.method} ${r.path}'];
+  int dots(WidgetTester tester) =>
+      tester.widget<TableCalendar<Task>>(find.byType(TableCalendar<Task>)).eventLoader!(DateTime.now()).length;
+  Future<void> say(WidgetTester tester, String text) async {
+    await tester.enterText(find.byKey(const Key('chat-input')).last, text);
+    await tester.tap(find.byKey(const Key('chat-send')).last);
+    await run(tester, 4);
+  }
+  Future<void> newDay() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    await prefs.setBool('copy_hint_done', true);
+  }
+
+  testWidgets('Scenario 在电脑上加了任务：停在日历页的，列表和圆点都是新的，不闪加载中', (tester) async {
+    await open(tester, tab: '日历');
+    expect([find.text('暂无安排').evaluate().length, dots(tester)], [1, 0]);
+    leave(tester);
+    server.tasks.add(makeTask(id: '7', title: '开会', periodStart: today));
+    send(tester, const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    }
+    expect([find.text('开会').evaluate().length, dots(tester)], [1, 1]);
+  });
+
+  testWidgets('Scenario 在电脑上加了任务，再打开手机：写进系统日历，不用切标签、不用说话', (tester) async {
+    await open(tester, tab: '我的');
+    leave(tester);
+    server.tasks.add(makeTask(id: '7', title: '开会', periodStart: today));
+    await comeBack(tester);
+    expect([written, prompts], [[['开会']], 0]);
+  });
+
+  testWidgets('Scenario 没给日历权限的切回来：不写、也不弹；任务照取，好排提醒', (tester) async {
+    calendarPermission = 0;
+    await open(tester, tab: '我的');
+    leave(tester);
+    await comeBack(tester);
+    expect([written, prompts], [<List<String>>[], 0]);
+    expect(asked(), contains('GET /tasks/upcoming'));
+  });
+
+  testWidgets('停在任务详情的：详情是新的，不闪加载中', (tester) async {
+    server.tasks.add(makeTask(id: '7', title: '开会', periodStart: today));
+    await open(tester);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/task/7');
+    await run(tester, 20);
+    leave(tester);
+    server.tasks[0] = makeTask(id: '7', title: '开会改到四点', periodStart: today);
+    await comeBack(tester);
+    expect(find.descendant(of: find.byType(TaskDetailPage), matching: find.text('开会改到四点')), findsOneWidget);
+  });
+
+  testWidgets('Scenario 放了一夜：停在聊天页的，出早上的问候和今天的卡片；在电脑上说的话排在问候上面', (tester) async {
+    await open(tester);
+    expect([find.text('智能问候').evaluate().length, find.text('今天的卡片').evaluate().length], [0, 0]);
+    leave(tester);
+    await newDay();
+    server.says(1, '昨晚在电脑上说的');
+    await comeBack(tester);
+    expect(find.textContaining('早上好'), findsOneWidget);
+    expect(find.text('今天的卡片'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('昨晚在电脑上说的')).dy, lessThan(tester.getTopLeft(find.textContaining('早上好')).dy));
+
+    for (var i = 0; i < 2; i++) {
+      leave(tester);
+      await comeBack(tester);
+    }
+    expect([find.text('智能问候').evaluate().length, find.text('今天的卡片').evaluate().length], [1, 1]); // 出过的不再出
+  });
+
+  testWidgets('早上没取到今天的任务：先不说，不说成「今天没有安排」；下次再打开照样问候', (tester) async {
+    await open(tester);
+    leave(tester);
+    await newDay();
+    server.broken.add('/tasks/today');
+    await comeBack(tester);
+    expect([find.text('智能问候').evaluate().length, find.text('今天的卡片').evaluate().length], [0, 1]);
+
+    leave(tester);
+    server
+      ..broken.clear()
+      ..tasks.add(makeTask(id: '7', title: '开会', periodStart: today, startTime: '09:00:00'));
+    await comeBack(tester);
+    expect(find.textContaining('• 开会（09:00）'), findsOneWidget);
+  });
+
+  testWidgets('回来时聊天页被任务详情盖着：先不出问候，回到聊天页再出', (tester) async {
+    server.tasks.add(makeTask(id: '7', title: '开会', periodStart: today));
+    await open(tester);
+    GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/task/7');
+    await run(tester, 20);
+    leave(tester);
+    await newDay();
+    await comeBack(tester);
+    expect((await SharedPreferences.getInstance()).getBool('day_greeting_$today'), isNull);
+    await tester.tap(find.byType(BackButton));
+    await run(tester, 30);
+    expect(find.textContaining('早上好'), findsOneWidget);
+    expect(find.text('今天的卡片'), findsOneWidget);
+  });
+
+  testWidgets('Scenario 切回来时没网：原来的都在，什么都不提示；写了一半的字也在', (tester) async {
+    await open(tester);
+    await tester.enterText(find.byKey(const Key('chat-input')), '后天下午跟');
+    leave(tester);
+    server.offline = true;
+    await comeBack(tester);
+    await run(tester, 200);
+    expect(find.text('早先的回复'), findsOneWidget);
+    expect(find.text('后天下午跟'), findsOneWidget);
+    expect([find.text(_noNetwork).evaluate().length, find.byType(SnackBar).evaluate().length], [0, 0]);
+  });
+
+  testWidgets('刚唤醒时网络还没通：过几秒再试，通了就是新的，问候也不会丢', (tester) async {
+    await open(tester);
+    leave(tester);
+    await newDay();
+    server
+      ..offline = true
+      ..says(1, '在电脑上说的');
+    await comeBack(tester);
+    expect(find.text('在电脑上说的'), findsNothing);
+    server.offline = false;
+    await run(tester, 80); // 4 秒
+    expect(find.text('在电脑上说的'), findsOneWidget);
+    expect(find.textContaining('早上好'), findsOneWidget);
+  });
+
+  testWidgets('一直没网：试几次就停，不在后面一直连', (tester) async {
+    await open(tester, tab: '我的');
+    leave(tester);
+    server.offline = true;
+    await comeBack(tester);
+    await run(tester, 400);
+    final tries = asked().where((r) => r == 'GET /users/me').length;
+    expect(tries, inInclusiveRange(2, 5));
+    await tester.pump(const Duration(minutes: 5));
+    expect(asked().where((r) => r == 'GET /users/me').length, tries);
+  });
+
+  testWidgets('只是拉下通知栏、弹了系统窗口：不算回来，聊天、日历、点数都不重取', (tester) async {
+    await open(tester);
+    send(tester, const [AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    await run(tester);
+    expect(asked().toSet(), {'GET /plugins', 'GET /users/me'}); // 这两样原来就是这样
+    expect(written, isEmpty);
+  });
+
+  testWidgets('没登录的：什么都不取', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await open(tester);
+    expect(find.byType(LoginPage), findsOneWidget);
+    leave(tester);
+    await comeBack(tester);
+    expect(asked(), isEmpty);
+  });
+
+  testWidgets('在测试账户里：聊天照样是新的；不写系统日历、不取来排提醒', (tester) async {
+    await const FlutterSecureStorage().write(key: 'test_mode', value: '1');
+    server.isTest = true;
+    await open(tester);
+    leave(tester);
+    server.says(1, '在电脑上说的');
+    await comeBack(tester);
+    expect(find.text('在电脑上说的'), findsOneWidget);
+    expect(written, isEmpty);
+    expect(asked(), isNot(contains('GET /tasks/upcoming')));
+  });
+
+  testWidgets('Scenario 别处加了点数：横幅消失，能直接输入', (tester) async {
+    server.balance = 0;
+    await open(tester);
+    expect(find.text(_banner), findsOneWidget);
+    leave(tester);
+    server.balance = 100;
+    await comeBack(tester);
+    expect(find.text(_banner), findsNothing);
+    expect(tester.widget<TextField>(find.byKey(const Key('chat-input'))).enabled, isTrue);
+  });
+
+  group('回复途中切走', () {
+    testWidgets('回来时还在回：先不重取，回完了再取', (tester) async {
+      await open(tester);
+      await say(tester, '明天三点开会');
+      server.requests.clear();
+      leave(tester);
+      await comeBack(tester);
+      expect(asked(), isNot(contains('GET /chat/messages')));
+      server..says(1, '明天三点开会')..says(2, '加好了');
+      server.reply!
+        ..add(Uint8List.fromList('data: {"type":"text","content":"OK"}\n\ndata: {"type":"done"}\n\n'.codeUnits))
+        ..close(); // ignore: discarded_futures
+      await run(tester);
+      expect(find.text('加好了'), findsOneWidget);
+    });
+
+    testWidgets('连接在切走的时候断了，其实秘书已经回好：看到的是回复，不写没网', (tester) async {
+      await open(tester);
+      await say(tester, '明天三点开会');
+      leave(tester);
+      server..says(1, '明天三点开会')..says(2, '加好了');
+      await comeBack(tester);
+      server.reply!
+        ..addError(const HttpExceptionLike())
+        ..close(); // ignore: discarded_futures
+      await run(tester);
+      expect([find.text('加好了').evaluate().length, find.text(_noNetwork).evaluate().length], [1, 0]);
+      expect(find.text('明天三点开会'), findsOneWidget);
+    });
+
+    testWidgets('切走之前就写了没网，回来时秘书其实回好了：原因收起来', (tester) async {
+      await open(tester);
+      await say(tester, '明天三点开会');
+      server.reply!
+        ..addError(const HttpExceptionLike())
+        ..close(); // ignore: discarded_futures
+      await run(tester);
+      expect(find.text(_noNetwork), findsOneWidget);
+      leave(tester);
+      server..says(1, '明天三点开会')..says(2, '加好了');
+      await comeBack(tester);
+      expect([find.text('加好了').evaluate().length, find.text(_noNetwork).evaluate().length], [1, 0]);
+    });
+
+    testWidgets('真的没有回好：原因还写着', (tester) async {
+      await open(tester);
+      await say(tester, '明天三点开会');
+      leave(tester);
+      await comeBack(tester);
+      server.reply!
+        ..addError(const HttpExceptionLike())
+        ..close(); // ignore: discarded_futures
+      await run(tester);
+      expect(find.text(_noNetwork), findsOneWidget);
+    });
+  });
+}
+
+/// 读到一半断了，系统抛的英文错误
+class HttpExceptionLike implements Exception {
+  const HttpExceptionLike();
+  @override
+  String toString() => 'Connection closed while receiving data';
+}

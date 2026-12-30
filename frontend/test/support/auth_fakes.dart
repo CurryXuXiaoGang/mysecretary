@@ -23,7 +23,7 @@ class LoggedInAuth extends AuthNotifier {
   Future<void> updateSettings(Map<String, dynamic> settings) async {}
 
   @override
-  Future<void> refreshProfile() async {}
+  Future<bool> refreshProfile() async => true;
 }
 
 AppUser testAccountUser({String id = '1', bool isTest = false, bool canUse = false, String? nickname}) => AppUser(
@@ -71,7 +71,7 @@ class FakeAccountAuth extends AuthNotifier {
   }
 
   @override
-  Future<void> refreshProfile() async {}
+  Future<bool> refreshProfile() async => true;
 
   @override
   Future<void> updateSettings(Map<String, dynamic> settings) async {}

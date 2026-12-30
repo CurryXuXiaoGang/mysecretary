@@ -27,6 +27,7 @@ class PluginAskPage extends ConsumerStatefulWidget {
 class _PluginAskPageState extends ConsumerState<PluginAskPage> {
   final _scrollController = ScrollController();
   bool _answered = false;
+  bool _unsure = false; // 回的那句断在半路，不知道记没记上：先照没记上的重新问
   bool _listed = false; // 插件列表取成功过；一次都还没取回来时，转圈或者显示取失败
 
   @override
@@ -65,7 +66,18 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
       final messages = chat.messages;
       final i = messages.lastIndexWhere((m) => m.isUser);
       final answering = i > 0 && messages[i - 1].isAsked;
-      if (answering) setState(() => _answered = false);
+      if (answering) {
+        setState(() {
+          _answered = false;
+          _unsure = true;
+        });
+      }
+    });
+    // 切回来取到了回答：其实记好了，不再问
+    ref.listen<String?>(chatProvider.select((s) => s.error), (before, now) {
+      if (!_unsure || before == null || now != null) return;
+      _unsure = false;
+      if (ref.read(chatProvider).lastAnswered) setState(() => _answered = true);
     });
 
     final state = ref.watch(pluginsProvider);
