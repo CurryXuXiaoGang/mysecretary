@@ -100,7 +100,7 @@ class ApiService implements BillingApi {
         await _readStreamedError(e.response);
         // 重发过的请求仍然 401 就原样抛出，不能一直续期重试
         if (e.response?.statusCode == 401 && e.requestOptions.extra['retried'] != true) {
-          final refreshed = await _refreshToken();
+          final refreshed = await _refreshToken(e.requestOptions);
           if (refreshed) {
             e.requestOptions.extra['retried'] = true;
             try {
@@ -132,7 +132,8 @@ class ApiService implements BillingApi {
     }
   }
 
-  Future<bool> _refreshToken() async {
+  /// 续期。cause：因为哪个请求来续的，没续成时在它上面记下是不是登录服务自己出错，好说清楚不是没网
+  Future<bool> _refreshToken([RequestOptions? cause]) async {
     final refreshToken = await _storage.read(key: 'refresh_token');
     if (refreshToken == null) return false;
     try {
@@ -150,6 +151,7 @@ class ApiService implements BillingApi {
         await clearSession();
         _onSessionExpired?.call();
       }
+      cause?.extra['renewalAnswered'] = e.response != null;
       return false;
     } catch (_) {
       return false;

@@ -1,8 +1,6 @@
 import 'package:flutter/services.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../models/task.dart';
 import 'analytics/usage.dart';
-import 'calendar_permission.dart';
 
 class CalendarService {
   static final CalendarService _instance = CalendarService._internal();
@@ -11,9 +9,9 @@ class CalendarService {
 
   static const _channel = MethodChannel('com.example.mysecretary/calendar');
 
-  // 同步今天起 30 天内有时间的任务到系统日历；没给过权限的会弹出来问（ask 为假时不弹，也不写）
+  // 同步今天起 30 天内有时间的任务到系统日历；没给过权限的会弹出来问（ask 为假时不弹，也不写）。
+  // 给没给由原生代码自己查：permission_handler 在 iPhone 上要从 frontend 目录编译才查得到，用 Xcode 直接装的一律说没给
   Future<bool> syncTasks(List<Task> tasks, {bool ask = true}) async {
-    if (!ask && !await calendarPermission.isGranted) return false;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final rangeEnd = today.add(const Duration(days: 31));
@@ -37,6 +35,7 @@ class CalendarService {
 
     try {
       final count = await _channel.invokeMethod<int>('syncEvents', {
+        'ask': ask,
         'events': events,
         'rangeStart': today.millisecondsSinceEpoch,
         'rangeEnd': rangeEnd.millisecondsSinceEpoch,
@@ -44,7 +43,7 @@ class CalendarService {
       Usage.permission('calendar', true);
       return (count ?? 0) >= 0;
     } on PlatformException catch (e) {
-      if (e.code == 'PERMISSION_DENIED') Usage.permission('calendar', false);
+      if (e.code == 'PERMISSION_DENIED' && ask) Usage.permission('calendar', false); // 没问过的不算拒绝
       return false;
     }
   }

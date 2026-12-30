@@ -17,6 +17,7 @@ import 'package:mysecretary/providers/language_provider.dart';
 import 'package:mysecretary/providers/task_reminder_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/test_mode.dart';
+import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/english_render.dart';
 import 'support/fake_http.dart';
@@ -106,8 +107,14 @@ void main() {
       expect((await kept())['refresh_token'], 'r');
     });
 
-    test('登录要续期、续期没能完成（登录服务连不上、出错）：登录留着', () async {
+    test('登录要续期、续期没能完成：登录留着；登录服务出错的不说成没网', () async {
       status = {'/users/me': 401, '/auth/refresh': 502};
+      bodies['/auth/refresh'] = <String, Object>{};
+      await auth.checkAuth();
+      expect([now().isLoggedIn, now().offline], [false, '操作失败，请稍后重试']);
+
+      http.beforeFetch = (o) async =>
+          o.path == '/auth/refresh' ? throw DioException.connectionError(requestOptions: o, reason: '断网了') : null;
       await auth.checkAuth();
       expect([now().isLoggedIn, now().offline], [false, _noNetwork]);
       expect((await kept())['refresh_token'], 'r');
@@ -189,25 +196,31 @@ void main() {
       }
     }
 
+    void switchBack(WidgetTester tester) {
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+        AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+    }
+
     // main() 做的事：先看登录还在不在，再画界面。tapped 是点了哪条通知启动的
-    Future<void> start(WidgetTester tester, {String? tapped, Override? language}) async {
-      await tester.runAsync(auth.checkAuth);
+    // onSplash：还停在启动画面的时候做什么
+    Future<void> start(WidgetTester tester, {String? tapped, Override? language, void Function()? onSplash}) async {
       container = ProviderContainer(overrides: [
         authProvider.overrideWith((_) => auth),
         language ?? testLanguageOverride,
         taskReminderSchedulerProvider.overrideWithValue(makeScheduler(FakeReminderPlatform())),
       ]);
       addTearDown(container.dispose);
+      await tester.runAsync(() async {
+        final restoring = restoreSignIn(container);
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        onSplash?.call();
+        await restoring;
+      });
       container.read(pendingTaskOpenProvider.notifier).state = tapped;
       await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MySecretaryApp()));
       await run(tester);
-    }
-
-    void switchBack(WidgetTester tester) {
-      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
-        AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
-        tester.binding.handleAppLifecycleStateChanged(s);
-      }
     }
 
     List<int> pages() => [for (final t in [OfflinePage, LoginPage, ChatPage]) find.byType(t).evaluate().length];
@@ -270,7 +283,7 @@ void main() {
       expect(tried, 6); // 不在后面一直连
     });
 
-    testWidgets('正在连的时候又切走再切回来：不同时连两轮', (tester) async {
+    testWidgets('正在连的时候又切走再切回来：不同时连两轮，接着往后数', (tester) async {
       offline = true;
       await start(tester);
       switchBack(tester);
@@ -278,7 +291,52 @@ void main() {
       switchBack(tester);
       await tester.pump(const Duration(seconds: 15));
       await run(tester);
-      expect(tried, 6); // 启动时一次，这一轮五次
+      expect(tried, 7); // 启动时一次，正在连的那次，切回来五次
+    });
+
+    for (final (what, go) in <(String, Future<void> Function(WidgetTester))>[
+      ('点了「重试」', (tester) => tester.tap(retry)),
+      ('切回来自己连', (tester) async => switchBack(tester)),
+    ]) {
+      testWidgets('$what，还没有结果就去换网络，再切回来：网通了自己连上', (tester) async {
+        offline = true;
+        await start(tester);
+        final gate = Completer<void>(); // Wi-Fi 连着、但不通外网：要等很久才说没连上
+        http.beforeFetch = (o) async {
+          await gate.future;
+          throw DioException.connectionTimeout(requestOptions: o, timeout: const Duration(seconds: 10));
+        };
+        await go(tester);
+        await run(tester, 2);
+        switchBack(tester);
+        gate.complete();
+        http.beforeFetch = null;
+        await tester.pump(const Duration(seconds: 3));
+        await run(tester);
+        expect(pages(), [0, 0, 1]);
+      });
+    }
+
+    testWidgets('还停在启动画面就去开网络，再切回来：没连上的那次过后再连一次，直接进去', (tester) async {
+      http.beforeFetch = (o) async {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        throw DioException.connectionTimeout(requestOptions: o, timeout: const Duration(seconds: 10));
+      };
+      await start(tester, onSplash: () {
+        switchBack(tester);
+        Future<void>.delayed(const Duration(milliseconds: 15), () => http.beforeFetch = null);
+      });
+      expect(pages(), [0, 0, 1]);
+    });
+
+    testWidgets('正在连：按钮还是蓝的，看得见在转', (tester) async {
+      offline = true;
+      await start(tester);
+      switchBack(tester);
+      await run(tester, 2);
+      final face = tester.widget<Material>(find.descendant(of: retry, matching: find.byType(Material)).first);
+      expect(face.color, AppColors.light.primary);
+      await tester.pump(const Duration(seconds: 15));
     });
 
     testWidgets('Scenario 点通知打开时没网：连上以后接着打开那条任务，返回是聊天页', (tester) async {

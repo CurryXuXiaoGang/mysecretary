@@ -597,7 +597,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> with WidgetsBinding
 
   void _snack(String text) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..clearSnackBars()
       ..showSnackBar(SnackBar(content: Text(text)));
   }
 

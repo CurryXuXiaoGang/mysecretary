@@ -118,12 +118,18 @@ void main() {
     prompts = 0;
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_calendar, (call) async {
-      written.add([for (final e in (call.arguments as Map)['events'] as List) (e as Map)['title'] as String]);
+      // 和原生代码一样：没给权限的，能弹就弹，不让弹就直接说没给
+      final args = call.arguments as Map;
+      if (calendarPermission == 0) {
+        if (args['ask'] != false) prompts++;
+        throw PlatformException(code: 'PERMISSION_DENIED');
+      }
+      written.add([for (final e in args['events'] as List) (e as Map)['title'] as String]);
       return 1;
     });
     messenger.setMockMethodCallHandler(_permissions, (call) async {
       if (call.method == 'requestPermissions') prompts++;
-      return call.method == 'checkPermissionStatus' ? calendarPermission : <int, int>{};
+      return call.method == 'checkPermissionStatus' ? 0 : <int, int>{}; // iPhone 用 Xcode 直接装的，一律说没给
     });
   });
   tearDown(() {
@@ -205,6 +211,7 @@ void main() {
   testWidgets('Scenario 没给日历权限的切回来：不写、也不弹；任务照取，好排提醒', (tester) async {
     calendarPermission = 0;
     await open(tester, tab: '我的');
+    prompts = 0;
     leave(tester);
     await comeBack(tester);
     expect([written, prompts], [<List<String>>[], 0]);
@@ -370,6 +377,43 @@ void main() {
     await run(tester, 80); // 4 秒
     expect(find.text('在电脑上说的'), findsOneWidget);
     expect(find.textContaining('早上好'), findsOneWidget);
+  });
+
+  testWidgets('刚唤醒时网络还没通：插件列表也等通了再取，新设的提醒才排得上', (tester) async {
+    await open(tester, tab: '我的');
+    leave(tester);
+    server.offline = true;
+    await comeBack(tester);
+    expect(asked(), isNot(contains('GET /plugins')));
+    server.offline = false;
+    await run(tester, 80);
+    expect(asked(), contains('GET /plugins'));
+  });
+
+  testWidgets('还在等网络的时候又切走一次：旧的那次作废，只由后一次取', (tester) async {
+    await open(tester, tab: '我的');
+    leave(tester);
+    server.offline = true;
+    await comeBack(tester);
+    leave(tester);
+    await comeBack(tester);
+    server.offline = false;
+    await run(tester, 200);
+    expect(asked().where((r) => r == 'GET /tasks/upcoming'), hasLength(1));
+  });
+
+  testWidgets('确认是谁的时候退出了登录：什么都不再取，也不写系统日历', (tester) async {
+    await open(tester, tab: '我的');
+    leave(tester);
+    final slow = Completer<void>();
+    server.beforeFetch = (o) async => o.path == '/users/me' ? slow.future : null;
+    await comeBack(tester);
+    auth.sessionExpired();
+    await run(tester);
+    slow.complete();
+    await run(tester, 100);
+    expect(written, isEmpty);
+    expect(asked().toSet().difference({'GET /users/me'}), isEmpty);
   });
 
   testWidgets('一直没网：试几次就停，不在后面一直连', (tester) async {

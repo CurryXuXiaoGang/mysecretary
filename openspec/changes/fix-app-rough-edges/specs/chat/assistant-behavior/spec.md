@@ -4,9 +4,9 @@
 
 客户端 SHALL 在每次打开聊天页面时、以及 App 从后台切回来而聊天页正显示着时检测当前时间，并按以下三种类型触发主动问候，每种类型每天最多触发一次（通过 SharedPreferences 记录，key 包含当日日期字符串）：
 
-1. **晨间问候**：当前时间在用户配置的 `morningGreetingTime`（默认 07:00）到 `nightSummaryTime`（默认 21:00）之间且当日晨间问候未触发时，获取今日任务列表——无任务时提示"今天暂时还没有安排"，有任务时展示最多 3 条及总数，任务有时间的写到分（如 `09:00`）。过了 `nightSummaryTime` SHALL NOT 再补当天的晨间问候。没取到今日任务的 SHALL NOT 算说过，下次打开再说
+1. **晨间问候**：当前时间在用户配置的 `morningGreetingTime`（默认 07:00）到 `nightSummaryTime`（默认 21:00）之间且当日晨间问候和晚间总结都未触发时，获取今日任务列表——无任务时提示"今天暂时还没有安排"，有任务时展示最多 3 条及总数，任务有时间的写到分（如 `09:00`）。过了 `nightSummaryTime` SHALL NOT 再补当天的晨间问候。没取到今日任务的 SHALL NOT 算说过，下次打开再说
 2. **日间进展问候**：晨间问候已完成、晚间总结未完成、当前时间仍在 morningGreetingTime 到 nightSummaryTime 之间，且当前 2 小时窗口（`hour ~/ 2`）内未触发过、也没说过晨间问候，提示询问进展
-3. **晚间总结问候**：当前时间 ≥ 用户配置的 `nightSummaryTime`（默认 21:00）且当日晚间总结未触发时，提示回顾当天完成情况
+3. **晚间总结问候**：当前时间 ≥ 用户配置的 `nightSummaryTime`（默认 21:00）且当日晚间总结未触发时，提示回顾当天完成情况。`nightSummaryTime` 不晚于 `morningGreetingTime` 的（例如 00:30），当天到不了：没有晚间总结，另外两种照常
 
 网页的时机和文案相同（见 `web/chat`）。问候消息 SHALL 只添加到客户端本地状态，标记 `isProactiveGreeting=true`，气泡中显示"智能问候"标签。问候 SHALL NOT 调用 LLM，SHALL NOT 扣除配额，客户端收到 `done` 后不触发 TTS 朗读（因为没有 `done` 事件）。
 

@@ -85,7 +85,7 @@
 | 2 | 日历 | `calendar_month_outlined` / `calendar_month` | `/calendar` |
 | 3 | 我的 | `person_outline` / `person` | `/settings` |
 
-路由守卫（`main.dart`）：未登录只能打开登录、注册、找回密码和两份协议，别的都回 `/login`；打开 App 时没连上、本机的登录还在的，停在 `/offline`，连上以后接着去原来要去的地方；已登录但本机同意的协议版本和已知最新版本不同，跳 `/legal/reconfirm`。另外，新用户注册或登录成功后由登录页和注册页直接跳到 `/onboarding`（不是守卫规则）。
+路由守卫（`main.dart`）：未登录只能打开登录、注册、找回密码和两份协议，别的都回 `/login`；打开 App 时没连上、本机的登录还在的，停在 `/offline`，连上以后进聊天页，点通知打开的接着打开那条任务或那个提问；已登录但本机同意的协议版本和已知最新版本不同，跳 `/legal/reconfirm`。另外，新用户注册或登录成功后由登录页和注册页直接跳到 `/onboarding`（不是守卫规则）。
 
 测试模式下（`user/test-account-mode`），所有登录后的页面顶部有一条常驻横条（`widgets/test_mode_banner.dart`，放在 `MaterialApp.router` 的 `builder` 里，所以 `ShellRoute` 之外的二级页也有），颜色用 `warningSoft`、`warning`、`textPrimary`、`primary`，不新增令牌。
 
@@ -96,7 +96,7 @@
 | `/login` | 登录页 | 未登录时的默认落点；退出登录后 | 邮箱和密码登录（开了两步验证的账号再输一次 6 位验证码），右上角切换语言 |
 | `/register` | 注册页 | 登录页的「注册账号」 | 邮箱验证码、昵称、密码注册 |
 | `/forgot-password` | 重置密码页 | 登录页的「忘记密码」 | 邮箱验证码重置密码 |
-| `/offline` | 连不上页 | 打开 App 时没连上，本机的登录还在 | 写明原因和登录还在，点「重试」或切回 App 时再连；用着用着断网不到这里 |
+| `/offline` | 连不上页 | 打开 App 时没连上，本机的登录还在 | 写明原因和登录还在，点「重试」或切回 App 时再连；用着用着断网不到这里（从测试账户切回时没连上的例外） |
 | `/onboarding` | 基础设置（引导） | 新用户登录或注册成功后 | 依次设置时区、问候时间、睡眠和工作时段、日历同步权限、任务提醒 |
 | `/chat` | 聊天页 | 标签 1；App 的默认初始页 | 和秘书对话、管理任务；余额不足时显示横幅 |
 | `/calendar` | 日历页 | 标签 2 | 月视图打点、查看、勾选完成和向左滑动删除日级任务；底部常驻内嵌聊天框（输入条 + 向上展开面板，带页面上下文） |
@@ -143,14 +143,15 @@
 - **任务卡片**：助手回复里以 `·` 开头的行渲染成任务卡片，`· 任务名 · 时间` 用第二个 `·` 拆开标题和时间（`pages/chat/widgets/message_bubble.dart`）。这是前后端的共同约定，后端提示词里的回复格式规则见 `chat/assistant-behavior`，不能只改一边。
 - **回复里不用 Markdown**：提示词的「禁止」节明确不许表格、标题、加粗、斜体（`backend/src/chat/prompts/system-prompt.zh.ts`、`system-prompt.en.ts`）。
 - **问候气泡**：本地生成的问候在气泡上方带「智能问候」标签（`message_bubble.dart`），规则见 `chat/assistant-behavior`。
-- **没得到回答**：原因写在那句话正下面，靠右，`caption` 字号、`danger` 色，再说一句就收起来；聊天记录取不到时同样一行，靠左，带「重试」（`pages/chat/widgets/chat_message_list.dart`）。点数不足的只出横幅。规则见 `chat/app-conversation`。
+- **没得到回答**：原因写在那句话正下面，靠右，`caption` 字号、`danger` 色，再说一句、重新打开聊天页或者后来取到了回答就收起来；聊天记录取不到时同样一行，靠左，带「重试」，最新的写在最下面，更早的写在最上面（`pages/chat/widgets/chat_message_list.dart`）。点数不足的只出横幅。规则见 `chat/app-conversation`。
 - **只在手机上的消息**：问候、每日卡片、没发出去的话，重取记录时留在原处（`providers/chat_merge.dart`，和网页 `web/src/chat/merge.ts` 同一套规则，改一边要改另一边）。
+- **收起键盘**：点输入条外面、在外面拖动就收起；输入条上的发送键、麦克风算里面，点了不收（`pages/chat/widgets/chat_composer.dart`）。
 - **按住说话**：用指针按下和抬起判断（`pages/chat/widgets/voice_mic_button.dart`）；识别出的文字实时进输入框，松开后留在输入框，点发送才发出；上滑进入取消态，按钮变危险色。完整规则见 `voice/input`。
 
 ## 4a. 取不到、切回来
 
-- **日历页**：还在取的转圈；没取到的写原因和「重试」，以前取到过的留着、原因写在列表上面；服务端说没有才写「暂无安排」（`task/hierarchy`）。
-- **从后台切回来**：看得到的内容悄悄重取，不闪、不提示；只拉下通知栏的不算（`main.dart` 和 `providers/app_return_provider.dart`，规则见 `chat/app-conversation`）。
+- **日历页**：还在取的转圈；没取到的写原因和「重试」，以前取到过任务的留着、原因写在列表上面；自动重取（切回来、回复结束）没取到的不提；服务端说没有才写「暂无安排」（`task/hierarchy`）。
+- **从后台切回来**：聊天记录、日历选中那天和当月圆点、打开着的任务详情、点数、插件列表悄悄重取，不闪、不提示；只拉下通知栏的不算（`main.dart` 和 `providers/app_return_provider.dart`，规则见 `chat/app-conversation`）。
 
 ## 4b. 内嵌聊天框约定
 

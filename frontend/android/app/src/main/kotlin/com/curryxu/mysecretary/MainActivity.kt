@@ -58,6 +58,11 @@ class MainActivity : FlutterActivity() {
                         if (CALENDAR_PERMISSIONS.any {
                                 ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
                             }) {
+                            // 从后台切回来的同步，说了别弹
+                            if (call.argument<Boolean>("ask") == false) {
+                                result.error("PERMISSION_DENIED", "没有日历权限", null)
+                                return@setMethodCallHandler
+                            }
                             pendingCalendarResult = result
                             pendingCalendarEvents = events
                             pendingCalendarRangeStart = rangeStart

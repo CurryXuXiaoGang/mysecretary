@@ -43,6 +43,8 @@ void main() {
     expect(failureReasonOf(_error({'message': '登录服务暂时不可用'}, status: 503)), '登录服务暂时不可用');
     expect(failureReasonOf(_error(null, type: DioExceptionType.unknown)), network);
     expect(failureReasonOf(_error({'message': '登录已失效'}, status: 401)), network);
+    final broken = _error({'message': '登录已失效'}, status: 401)..requestOptions.extra['renewalAnswered'] = true;
+    expect(failureReasonOf(broken), '操作失败，请稍后重试'); // 登录服务答复了，只是出错
     expect(failureReasonOf(const FormatException('Unexpected end of input')), network);
   });
 

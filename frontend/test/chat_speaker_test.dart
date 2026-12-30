@@ -9,6 +9,11 @@ import 'package:mysecretary/services/speech_output.dart';
 import 'support/chat_fakes.dart';
 import 'support/l10n_host.dart';
 
+class _CannotSave extends RecordingAuth {
+  @override
+  Future<void> updateSettings(Map<String, dynamic> settings) async => throw Exception('断网了');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -71,6 +76,18 @@ void main() {
       expect(auth.saved, [
         {'voiceReplyEnabled': false}
       ]);
+    });
+
+    testWidgets('点喇叭没存上：翻回来，和「我的」页的开关一致，不报错', (tester) async {
+      auth = _CannotSave();
+      await pumpSpeaker(tester);
+      final container = ProviderScope.containerOf(tester.element(find.text('页面')));
+      final voice = container.read(voiceReplyProvider.notifier);
+
+      final saving = voice.toggle();
+      expect(container.read(voiceReplyProvider), isFalse); // 先变，不用等
+      await saving;
+      expect(container.read(voiceReplyProvider), isTrue);
     });
 
     testWidgets('聊天页用 warmUp：一打开就把朗读引擎准备好', (tester) async {

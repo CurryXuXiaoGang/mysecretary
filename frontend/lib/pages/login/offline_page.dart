@@ -15,6 +15,7 @@ class OfflinePage extends ConsumerStatefulWidget {
 
 class _OfflinePageState extends ConsumerState<OfflinePage> with WidgetsBindingObserver {
   bool _connecting = false;
+  int _left = 0; // 还要连几次
 
   @override
   void initState() {
@@ -35,13 +36,15 @@ class _OfflinePageState extends ConsumerState<OfflinePage> with WidgetsBindingOb
   }
 
   Future<void> _connect({int tries = 1}) async {
-    if (_connecting) return;
+    _left = tries;
+    if (_connecting) return; // 正在连的时候又切回来（多半是换了网络）：接着这一轮往后数，不同时连两轮
     setState(() => _connecting = true);
-    for (var i = 0; i < tries; i++) {
-      if (i > 0) await Future<void>.delayed(const Duration(seconds: 2));
-      if (!mounted) return;
+    while (_left > 0) {
+      _left--;
       await ref.read(authProvider.notifier).checkAuth();
       if (!mounted || ref.read(authProvider).offline == null) return; // 有结果了，马上换页，一直转着就行
+      if (_left > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
     }
     setState(() => _connecting = false);
   }
@@ -68,6 +71,7 @@ class _OfflinePageState extends ConsumerState<OfflinePage> with WidgetsBindingOb
           height: 52,
           child: ElevatedButton(
             key: const Key('offline-retry'),
+            style: ElevatedButton.styleFrom(disabledBackgroundColor: c.primary), // 要转好一阵，灰底上看不见圈
             onPressed: _connecting ? null : _connect,
             child: _connecting
                 ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))

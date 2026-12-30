@@ -203,7 +203,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
       borderRadius: AppRadius.full,
       borderSide: BorderSide(color: c.border),
     );
-    return Container(
+    // 整条都算输入框的一部分：点发送、按住说话时键盘不收
+    return TextFieldTapRegion(child: Container(
       key: _inputAreaKey,
       padding: EdgeInsets.only(
         left: 12,
@@ -239,6 +240,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
                   scrollController: _inputScrollController,
                   enabled: !isInputDisabled,
                   readOnly: recording,
+                  // 点外面、翻对话时收起键盘：iPhone 的键盘没有收起键，会一直挡着底下的标签
+                  onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                   maxLines: 4,
                   minLines: 1,
                   decoration: InputDecoration(
@@ -265,6 +268,6 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
           ),
         ],
       ),
-    );
+    ));
   }
 }

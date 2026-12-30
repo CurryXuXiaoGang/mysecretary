@@ -160,7 +160,7 @@ void main() {
     expect(tester.widget<SwitchListTile>(find.widgetWithText(SwitchListTile, '语音播报')).value, isFalse);
   });
 
-  testWidgets('服务端说明了原因的用它的；登录要续期、没续上的算网络的事', (tester) async {
+  testWidgets('服务端说明了原因的用它的；登录要续期、登录服务连不上的说没网，出错的不说没网', (tester) async {
     await open(tester);
     final others = http.bodyOf!;
     http
@@ -172,6 +172,11 @@ void main() {
 
     http.statusOf = (o) => switch (o.path) { '/users/me/settings' => 401, '/auth/refresh' => 503, _ => 200 };
     await pick(tester, '工作开始', '09:50');
+    expect(find.text('操作失败，请稍后重试'), findsOneWidget);
+    await snackGone(tester);
+
+    down = (o) => o.path == '/auth/refresh';
+    await pick(tester, '工作开始', '09:50');
     expect(find.text(_noNetwork), findsOneWidget);
     await snackGone(tester);
   });
@@ -180,10 +185,21 @@ void main() {
     await open(tester);
     down = (_) => true;
     final tile = find.widgetWithText(SwitchListTile, '语音播报');
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    // 正看着第一条，后面几个一起超时
+    final gate = Completer<void>();
+    final fails = http.beforeFetch!;
+    http.beforeFetch = (o) async {
+      await gate.future;
+      return fails(o);
+    };
     for (var i = 0; i < 4; i++) {
       await tester.tap(tile);
-      await tester.pumpAndSettle();
+      await tester.pump();
     }
+    gate.complete();
+    await tester.pumpAndSettle();
     expect(find.text(_noNetwork), findsOneWidget);
     await snackGone(tester);
   });

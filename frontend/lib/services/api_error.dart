@@ -32,11 +32,13 @@ String errorMessageOf(Object error, {String? fallback}) {
 }
 
 /// 没连上、没办成的原因。服务端答复了的用它的说明；没有答复的（没网、超时、读到一半断了，抛的是系统自己的英文错误）
-/// 都是网络的事，401 也是：登录还在，是续期的时候没连上登录服务
-String failureReasonOf(Object error) =>
-    error is DioException && error.response != null && error.response!.statusCode != 401
-        ? errorMessageOf(error)
-        : currentL10n().errorNetwork;
+/// 都是网络的事。401 是续期没成：登录服务没答复的也是网络的事，答复了只是出错的，不能让人去查网络
+String failureReasonOf(Object error) {
+  final l = currentL10n();
+  if (error is! DioException || error.response == null) return l.errorNetwork;
+  if (error.response!.statusCode != 401) return errorMessageOf(error);
+  return error.requestOptions.extra['renewalAnswered'] == true ? l.errorGeneric : l.errorNetwork;
+}
 
 // 429 时后端会带上还需要等待的秒数
 int? retryAfterSecondsOf(Object error) {
