@@ -38,7 +38,9 @@ export function createChatModel(config: Pick<ConfigService, 'get'>): BaseChatMod
     apiKey,
     configuration: { baseURL },
     modelName: model,
-    streaming: true,
+    // 不用流式：各处都等整段回复。开着时模型库收完回复还要去 tiktoken.pages.dev 下分词表估用量，
+    // 连不上就一直重试，回复发不出去；不开时用量直接取接口返回的数
+    streaming: false,
     temperature: 0.3,
   });
 }
