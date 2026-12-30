@@ -326,6 +326,43 @@ describe('去支付宝付款', () => {
     expect(told()).toBe('没能打开支付宝，请检查网络后重试');
   });
 
+  it('下单还没回来，页面被浏览器原样恢复了：回答不理，不带走人', async () => {
+    const late = hangCreate();
+    await open('/billing');
+    await click(pay());
+    await restored();
+    late();
+    await wait();
+    expect([gone, sessionStorage.getItem('topup:u1')]).toEqual([[], null]);
+    expect([pay().disabled, screen.queryByRole('alert')]).toEqual([false, null]);
+  });
+
+  it('第一单的付款页来得慢，又点了一次，这时第一单的付款页打开、付完按后退：写第一单充值成功，第二单晚到了不理', async () => {
+    await open('/billing');
+    await click(pay());
+    await wait(10_000);
+    const late = hangCreate();
+    await click(pay());
+    answers[ASK] = order('paid');
+    await restored();
+    expect(page()).toContain('充值成功，已获得 1200 点');
+    const kept = sessionStorage.getItem('topup:u1');
+    late();
+    await wait();
+    expect(gone).toEqual([PAY]);
+    expect(sessionStorage.getItem('topup:u1')).toBe(kept);
+    expect(page()).toContain('充值成功，已获得 1200 点');
+    expect([pay().disabled, screen.queryByRole('alert')]).toEqual([false, null]);
+  });
+
+  it('下单没成：过了 10 秒，服务端给的说明还在', async () => {
+    answers[CREATE] = () => json({ message: '网页充值还没开通，请先用安卓手机上的 App 充值', code: 'web_topup_unavailable' }, 503);
+    await open('/billing');
+    await click(pay());
+    await wait(11_000);
+    expect(told()).toBe('网页充值还没开通，请先用安卓手机上的 App 充值');
+  });
+
   it('下单还没回来就去了别的页面：不再把人带去付款', async () => {
     let answer!: (r: Response) => void;
     answers[CREATE] = () => new Promise((r) => { answer = r; });

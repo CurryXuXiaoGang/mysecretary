@@ -51,6 +51,7 @@ export function Billing({ userId }: { userId: string }) {
   const [busy, setBusy] = useState<'pay' | 'refund' | null>(null); // 付款和退款，同一时间只做一件
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined); // 正在下单或去支付宝，多久没有下文就算没打开
   const mounted = useMounted();
+  const attempt = useRef(0); // 点付款的序号：超时、页面被原样恢复也往前走一格，之前那一次的回答就作废
   const [message, setMessage] = useState<{ text: string; failed?: boolean } | null>(null);
   const [asking, setAsking] = useState<Past | null>(null);
 
@@ -58,6 +59,7 @@ export function Billing({ userId }: { userId: string }) {
   useEffect(() => {
     const restored = (e: PageTransitionEvent) => {
       if (!e.persisted) return;
+      attempt.current++; // 走之前还没回来的下单，回来后不能再把人带走
       clearTimeout(leaving.current);
       setBusy(null);
       setMessage(null); // 走之前说过「没能打开」的，回来时已经不对了
@@ -71,22 +73,23 @@ export function Billing({ userId }: { userId: string }) {
   const pay = async () => {
     setBusy('pay');
     setMessage(null);
-    let late = false; // 这一次点击已经按没打开算了：之后回来的回答一概不理
+    const mine = ++attempt.current;
+    const stale = () => mine !== attempt.current; // 作废了的：回答和出错一概不理，页面上的东西也不动
     // 下单等 10 秒，订单回来后等付款页打开再等 10 秒。请求本身没有时限，断网时不能让按钮一直灰着
     const wait = () => {
       clearTimeout(leaving.current);
       leaving.current = setTimeout(() => {
-        late = true;
+        attempt.current++;
         setBusy(null);
         setMessage({ text: t('billingOpenFailed'), failed: true });
       }, 10_000);
     };
     wait();
     try {
-      if (!(await sameUser(userId)) || late) return; // 换了人的，整页正在换掉
+      if (!(await sameUser(userId)) || stale()) return; // 换了人的，整页正在换掉
       const order = await api<{ outTradeNo: string; payUrl?: string }>('/billing/alipay/web-orders', 'POST', { packageCode: chosen.code });
-      // 超时了的、人已经去了别的页面的：不把他带走。没人付的订单在服务端自己过期
-      if (late || !mounted.current) return;
+      // 作废了的、人已经去了别的页面的：不把他带走。没人付的订单在服务端自己过期
+      if (stale() || !mounted.current) return;
       clear(); // 单下成了才收起上一单的：没下成的话，上一单还要接着确认
       keepOrder(userId, { no: order.outTradeNo, returned: false });
       if (order.payUrl) {
@@ -95,7 +98,7 @@ export function Billing({ userId }: { userId: string }) {
       }
       again(); // 本地开发没有付款页，已经到账了
     } catch (e) {
-      if (late) return;
+      if (stale()) return;
       setMessage({ text: (e as ApiError).message, failed: true });
     }
     clearTimeout(leaving.current);
