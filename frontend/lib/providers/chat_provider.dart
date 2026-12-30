@@ -264,9 +264,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
 final chatProvider = StateNotifierProvider<ChatNotifier, ChatState>((ref) {
   ref.watch(authProvider.select((s) => s.user?.id)); // 换了人就整个重来：列表里有只在本机的消息，不能留给下一个人
   return ChatNotifier(
-    onMessageDone: () async {
-      await ref.read(calendarProvider.notifier).syncToday();
-    },
+    onMessageDone: () => ref.read(calendarProvider.notifier).syncFromChat(),
     onReplyEnded: ({required outOfCredits}) {
       final billing = ref.read(billingProvider.notifier);
       if (outOfCredits) billing.markEmpty();

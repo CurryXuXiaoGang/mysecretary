@@ -59,7 +59,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     await chat.loadHistory(refresh: true);
 
     // 触发日历同步
-    ref.read(calendarProvider.notifier).syncTodayIfNeeded();
+    ref.read(calendarProvider.notifier).syncFromChat();
 
     // 三段式时间感知问候
     await _checkAndSendGreeting();

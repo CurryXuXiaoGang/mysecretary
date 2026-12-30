@@ -18,6 +18,7 @@ void main() {
           scheduled++;
         },
         reportAck: (_, __, ___) async {},
+        fetchDayTasks: (_) async => [],
       );
 
   setUp(() => scheduled = 0);

@@ -5,6 +5,7 @@ import 'package:table_calendar/table_calendar.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../models/task.dart';
@@ -28,10 +29,40 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   void initState() {
     super.initState();
     Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(calendarProvider.notifier).init();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _init());
   }
+
+  void _init() {
+    if (mounted) ref.read(calendarProvider.notifier).init(marksMonth: _focusedDay);
+  }
+
+  void _retry() => ref.read(calendarProvider.notifier).retry(marksMonth: _focusedDay);
+
+  // 这天的任务没取到、也没有旧的可看：和任务详情没取到时一样
+  Widget _failed(String reason) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(reason, textAlign: TextAlign.center, style: AppText.body.copyWith(color: context.colors.textSecondary)),
+              const SizedBox(height: 16),
+              TextButton(onPressed: _retry, child: Text(context.l10n.commonRetry)),
+            ],
+          ),
+        ),
+      );
+
+  // 旧的还在，只是没取到新的：在列表上面写一行
+  Widget _failedLine(String reason) => Padding(
+        padding: const EdgeInsets.only(left: 16, right: 8, bottom: 4),
+        child: Row(
+          children: [
+            Expanded(child: Text(reason, style: AppText.caption.copyWith(color: context.colors.textSecondary))),
+            TextButton(onPressed: _retry, child: Text(context.l10n.commonRetry)),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +75,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
       if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+    });
+    // 停在这一页时换了账户、清空了测试数据：日历整个重来，什么都还没取
+    ref.listen(calendarProvider.notifier, (_, __) {
+      if (!ref.read(authProvider).isLoggedIn) return; // 登录失效了，马上去登录页
+      setState(() => _focusedDay = DateTime.now());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _init());
     });
 
     String headerText;
@@ -124,6 +161,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       ref.read(calendarProvider.notifier).selectDate(selected);
                     },
                     onPageChanged: (focusedDay) {
+                      // 不是用户翻的，是这里换了日子、月历自己翻过来的：圆点已经在取了
+                      if (focusedDay.year == _focusedDay.year && focusedDay.month == _focusedDay.month) return;
                       Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
                       setState(() => _focusedDay = focusedDay);
                       ref.read(calendarProvider.notifier).loadMonthMarks(month: focusedDay);
@@ -221,9 +260,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           ),
 
           // Task list
-          if (state.isLoading)
-            const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
-          else if (state.selectedDateTasks.isEmpty)
+          if (state.error case final reason? when taskCount > 0) SliverToBoxAdapter(child: _failedLine(reason)),
+          if (state.error case final reason? when taskCount == 0)
+            SliverFillRemaining(hasScrollBody: false, child: _failed(reason))
+          else if (!state.selectedDateLoaded)
+            const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+          else if (taskCount == 0)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(

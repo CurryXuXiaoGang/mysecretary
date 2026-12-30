@@ -2,44 +2,46 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import '../models/task.dart';
+import '../services/api_error.dart';
 import '../services/api_service.dart';
 import '../services/calendar_service.dart';
 import '../services/task_reminder/task_reminder_scheduler.dart';
 import '../services/test_mode.dart';
+import 'auth_provider.dart';
+
+DateTime _dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
 class CalendarState {
   final DateTime selectedDate;
-  final Map<DateTime, List<Task>> tasksByDate;
+  final Map<DateTime, List<Task>> tasksByDate; // 取到过的日子才有
   final Map<String, int> calendarMarks;
-  final bool isLoading;
-  final String? error;
+  final String? error; // 选中的那天为什么没取到
 
   const CalendarState({
     required this.selectedDate,
     this.tasksByDate = const {},
     this.calendarMarks = const {},
-    this.isLoading = false,
     this.error,
   });
 
-  List<Task> get selectedDateTasks => tasksByDate[_normalizeDate(selectedDate)] ?? [];
+  List<Task> get selectedDateTasks => tasksByDate[_dayOf(selectedDate)] ?? [];
+
+  /// 选中的那天取到过。没取到过、也没有 error 的，是还在取
+  bool get selectedDateLoaded => tasksByDate.containsKey(_dayOf(selectedDate));
 
   CalendarState copyWith({
     DateTime? selectedDate,
     Map<DateTime, List<Task>>? tasksByDate,
     Map<String, int>? calendarMarks,
-    bool? isLoading,
     String? error,
+    bool clearError = false,
   }) =>
       CalendarState(
         selectedDate: selectedDate ?? this.selectedDate,
         tasksByDate: tasksByDate ?? this.tasksByDate,
         calendarMarks: calendarMarks ?? this.calendarMarks,
-        isLoading: isLoading ?? this.isLoading,
-        error: error,
+        error: clearError ? null : (error ?? this.error),
       );
-
-  static DateTime _normalizeDate(DateTime d) => DateTime(d.year, d.month, d.day);
 }
 
 class CalendarNotifier extends StateNotifier<CalendarState> {
@@ -72,32 +74,72 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   final Future<void> Function(String taskId) _deleteRequest;
   final Set<String> _completionInFlight = {};
   final Set<String> _deleteInFlight = {};
+  int _asked = 0; // 第几次去取
+  final _got = <String, int>{}; // 某一天、某个月、今后 30 天，用上的各是第几次的
+  int _deletedAt = 0; // 最近一次删除，在第几次去取之后
+  // 这里勾选、删除的（status 为 null 是删掉），doneAt 是办完时去取过几次，还在办的为 null
+  final _edits = <String, ({int? status, int? doneAt})>{};
 
-  Future<void> init() async {
-    await loadMonthMarks();
-    await loadDateTasks(state.selectedDate);
-    await syncTodayIfNeeded();
-  }
+  /// 打开日历页。各取各的，一个没取到不影响另外两个。marksMonth：页面上月历正显示的月份
+  Future<void> init({DateTime? marksMonth}) => Future.wait([retry(marksMonth: marksMonth), syncTodayIfNeeded()]);
 
   Future<void> selectDate(DateTime date) async {
-    state = state.copyWith(selectedDate: date);
+    state = state.copyWith(selectedDate: date, clearError: true);
     await loadDateTasks(date);
   }
 
-  Future<void> loadDateTasks(DateTime date) async {
-    final dateStr = _dateToStr(date);
-    final tasks = await _fetchDayTasks(dateStr);
-    final normalized = DateTime(date.year, date.month, date.day);
-    state = state.copyWith(
-      tasksByDate: {...state.tasksByDate, normalized: tasks},
-      isLoading: false,
-    );
+  /// 点了「重试」
+  Future<void> retry({DateTime? marksMonth}) async {
+    state = state.copyWith(clearError: true);
+    await Future.wait([loadDateTasks(state.selectedDate), loadMonthMarks(month: marksMonth)]);
   }
 
+  /// 没取到时写原因；quiet 是没人点、自动重取的，页面上有旧内容就不提
+  Future<void> loadDateTasks(DateTime date, {bool quiet = false}) async {
+    final day = _dateToStr(date);
+    final turn = ++_asked;
+    try {
+      final tasks = await _fetchDayTasks(day);
+      if (_outdated(day, turn)) return;
+      _got[day] = turn;
+      state = state.copyWith(
+        tasksByDate: {...state.tasksByDate, _dayOf(date): _withEdits(tasks, turn)},
+        clearError: day == _dateToStr(state.selectedDate),
+      );
+    } catch (e) {
+      debugPrint('取 $day 的任务失败: $e');
+      if (_outdated(day, turn) || day != _dateToStr(state.selectedDate) || (quiet && state.selectedDateLoaded)) return;
+      state = state.copyWith(error: errorMessageOf(e));
+    }
+  }
+
+  /// 后去取的已经用上了，或者已经换了人：先去取的这份晚到，不要
+  bool _outdated(String what, int turn) => !mounted || (_got[what] ?? 0) > turn;
+
+  // 在勾选、删除办完之前就去取的，取回来还是旧样子：照着再改一遍，不让勾弹回去、删掉的又出来
+  List<Task> _withEdits(List<Task> tasks, int turn) => [
+        for (final t in tasks)
+          if (_edits[t.id] case final edit? when (edit.doneAt ?? turn) >= turn) ...[
+            if (edit.status != null) t.copyWith(status: edit.status),
+          ] else
+            t,
+      ];
+
+  /// 没取到就保留原来的圆点，不提示：任务照常看得到
   Future<void> loadMonthMarks({DateTime? month}) async {
     final target = month ?? state.selectedDate;
     final monthStr = '${target.year}-${target.month.toString().padLeft(2, '0')}';
-    final marks = await _fetchMarks(monthStr);
+    final turn = ++_asked;
+    final Map<String, int> marks;
+    try {
+      marks = await _fetchMarks(monthStr);
+    } catch (e) {
+      debugPrint('取 $monthStr 的圆点失败: $e');
+      return;
+    }
+    if (_outdated(monthStr, turn)) return;
+    if (_deletedAt > turn) return loadMonthMarks(month: target); // 等的时候删了一条，这份里可能还算着它
+    _got[monthStr] = turn;
     // 服务端不会返回没有任务的日子，所以先清掉这个月的旧值再合并，否则最后一条任务被删的那天圆点不会消失
     final prefix = '$monthStr-';
     final kept = {
@@ -109,25 +151,27 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
 
   // 聊天回复结束后，重取选中日期的列表和这个月的圆点；失败就保留现有内容，不清空也不报错。
   // marksMonth：页面上月历正显示的月份（用户可能翻到了别的月），默认是选中日期所在的月
-  Future<void> refreshSelectedDay({DateTime? marksMonth}) async {
-    final date = state.selectedDate;
+  Future<void> refreshSelectedDay({DateTime? marksMonth}) =>
+      Future.wait([loadDateTasks(state.selectedDate, quiet: true), loadMonthMarks(month: marksMonth)]);
+
+  /// 打开聊天页、每次回复结束：在后台同步，今天的任务也先取好，切到日历马上看得到
+  Future<void> syncFromChat() => Future.wait([syncTodayIfNeeded(), loadDateTasks(DateTime.now(), quiet: true)]);
+
+  /// 在后台同步一次，没成功也不打扰
+  Future<void> syncTodayIfNeeded() async {
     try {
-      final tasks = await _fetchDayTasks(_dateToStr(date));
-      final normalized = DateTime(date.year, date.month, date.day);
-      state = state.copyWith(tasksByDate: {...state.tasksByDate, normalized: tasks});
-      await loadMonthMarks(month: marksMonth ?? date);
+      await syncToday();
     } catch (e) {
-      debugPrint('回复结束后刷新日历失败: $e');
+      debugPrint('同步日历失败: $e');
     }
   }
-
-  Future<void> syncTodayIfNeeded() async { await syncToday(); }
 
   // 同步今天起 30 天内的所有任务到系统日历，返回同步条数（-1=失败）
   Future<int> syncToday() async {
     // 测试模式：不写系统日历、不排通知，真实日历和提醒不受影响（user/test-account-mode）
     if (TestMode.active) return 0;
-    final tasks = await _fetchUpcoming();
+    final tasks = await _upcoming();
+    if (tasks == null) return -1;
     final reminders = _runReminders(tasks);
     var success = false;
     try {
@@ -140,25 +184,26 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
       final today = _dateToStr(DateTime.now());
       final withTime = tasks.where((t) => t.startTime != null && t.endTime != null).length;
       await _reportAck(today, withTime, 1);
-      final now = DateTime.now();
-      final todayNorm = DateTime(now.year, now.month, now.day);
-      final todayTasks = tasks.where((t) {
-        final d = DateTime.tryParse(t.periodStart);
-        return d != null && DateTime(d.year, d.month, d.day) == todayNorm;
-      }).toList();
-      state = state.copyWith(
-        tasksByDate: {...state.tasksByDate, todayNorm: todayTasks},
-      );
       return withTime;
     }
     return -1;
+  }
+
+  /// 今天起 30 天的任务。晚到的、换了人的返回 null：别拿去写系统日历、排提醒
+  Future<List<Task>?> _upcoming() async {
+    final turn = ++_asked;
+    final tasks = await _fetchUpcoming();
+    if (_outdated('upcoming', turn)) return null;
+    _got['upcoming'] = turn;
+    return tasks;
   }
 
   // 用户勾选完成状态之后：只重取任务并重排通知，不同步系统日历，也不上报同步确认
   Future<void> refreshReminders() async {
     if (TestMode.active) return;
     try {
-      await _runReminders(await _fetchUpcoming());
+      final tasks = await _upcoming();
+      if (tasks != null) await _runReminders(tasks);
     } catch (e) {
       debugPrint('任务通知重排失败: $e');
     }
@@ -184,15 +229,17 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     if (!_completionInFlight.add(taskId)) return;
     final target = completed ? 2 : 1;
     final previous = _patchTaskStatus(taskId, target);
+    _edits[taskId] = (status: target, doneAt: null);
     try {
       await _setCompletion(taskId, completed);
+      _edits[taskId] = (status: target, doneAt: ++_asked);
     } catch (_) {
+      _edits.remove(taskId);
       if (previous != null) _patchTaskStatus(taskId, previous);
       rethrow;
     } finally {
       _completionInFlight.remove(taskId);
     }
-    _patchTaskStatus(taskId, target);
     // 重排通知放到后台，不让调用方（详情页的「正在处理」标记）等它；refreshReminders 自己吞掉所有错误
     unawaited(refreshReminders());
   }
@@ -203,24 +250,20 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   Future<void> deleteTask(String taskId) async {
     if (!_deleteInFlight.add(taskId)) return;
     final removed = _removeLocally(taskId);
+    _edits[taskId] = (status: null, doneAt: null);
+    _deletedAt = ++_asked;
     try {
       await _deleteRequest(taskId);
+      _edits[taskId] = (status: null, doneAt: _deletedAt = ++_asked);
     } catch (_) {
+      _edits.remove(taskId);
       if (removed != null) _restoreLocally(removed);
       rethrow;
     } finally {
       _deleteInFlight.remove(taskId);
     }
     // 删除之后系统日历里的事件和待发提醒也要清掉；放到后台，不让调用方等，失败不影响删除结果
-    unawaited(_syncAfterDelete());
-  }
-
-  Future<void> _syncAfterDelete() async {
-    try {
-      await syncToday();
-    } catch (e) {
-      debugPrint('删除任务后同步失败: $e');
-    }
+    unawaited(syncTodayIfNeeded());
   }
 
   _RemovedTask? _removeLocally(String taskId) {
@@ -281,5 +324,6 @@ class _RemovedTask {
 }
 
 final calendarProvider = StateNotifierProvider<CalendarNotifier, CalendarState>((ref) {
+  ref.watch(authProvider.select((s) => s.user?.id)); // 换了人就整个重来：上一个人的任务不能留着
   return CalendarNotifier();
 });
