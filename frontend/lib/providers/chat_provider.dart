@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
@@ -108,7 +107,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     try {
       await _loadLatest();
     } catch (e) {
-      if (mounted) state = state.copyWith(loadError: _reasonOf(e));
+      if (mounted) state = state.copyWith(loadError: failureReasonOf(e));
     } finally {
       if (mounted) state = state.copyWith(isLoading: false);
     }
@@ -148,7 +147,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
         clearLoadError: true,
       );
     } catch (e) {
-      if (mounted) state = state.copyWith(loadError: _reasonOf(e));
+      if (mounted) state = state.copyWith(loadError: failureReasonOf(e));
     } finally {
       if (mounted) state = state.copyWith(isLoading: false);
     }
@@ -197,14 +196,10 @@ class ChatNotifier extends StateNotifier<ChatState> {
         }
       }
     } catch (e) {
-      ended ??= _end(text, reset: reset, error: _reasonOf(e));
+      ended ??= _end(text, reset: reset, error: failureReasonOf(e));
     }
     await (ended ?? _end(text, reset: reset, error: currentL10n().errorNetwork)); // 断在半路，没有说回完了
   }
-
-  /// 服务端答复了的用它的说明；没有答复的（没网、超时、读到一半断了，抛的是系统自己的英文错误）都是网络的事
-  String _reasonOf(Object error) =>
-      error is DioException && error.response != null ? errorMessageOf(error) : currentL10n().errorNetwork;
 
   /// 一句话有了结果
   Future<void> _end(String text, {required bool reset, bool finished = false, String? error, String? errorCode}) async {

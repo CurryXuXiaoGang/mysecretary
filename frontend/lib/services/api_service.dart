@@ -208,6 +208,19 @@ class ApiService implements BillingApi {
     return token != null;
   }
 
+  /// 取资料失败以后，本机的登录还算数吗。登录服务说失效的，续期时已经清掉了；续上了服务端还是不认的，要重新登录
+  Future<bool> stillSignedIn(Object error) async {
+    final refused = error is DioException &&
+        error.response?.statusCode == 401 &&
+        error.requestOptions.extra['retried'] == true;
+    if (refused) return false;
+    try {
+      return await _storage.read(key: 'refresh_token') != null;
+    } catch (_) {
+      return false; // 手机里存的读不出来，只能重新登录
+    }
+  }
+
   // ---- Auth ----
 
   // purpose: 'register' | 'reset_password'；返回多少秒后才能再次发送

@@ -65,6 +65,8 @@
   "@loginRetryInHours": {"placeholders": {"hours": {"type": "int"}}},
   "loginRetryInHoursMinutes": "（约 {hours} 小时 {minutes} 分钟后可重试）",
   "@loginRetryInHoursMinutes": {"placeholders": {"hours": {"type": "int"}, "minutes": {"type": "int"}}},
+  "offlineTitle": "暂时连不上",
+  "offlineKept": "你的登录还在，连上以后接着用。",
   "loginGoRegister": "注册新账号",
   "loginForgotPassword": "忘记密码？",
   "loginAgreementPrefix": "登录即表示你已阅读并同意",

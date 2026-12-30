@@ -91,7 +91,8 @@ enum UsageEvent {
       };
 }
 
-/// 能记的页面模板（两端路由的并集）。加新路由要同时加进后端清单的 pages
+/// 能记的页面模板（两端路由的并集）。加新路由要同时加进后端清单的 pages。
+/// 没有 /offline：停在那一页时还没登录上，本来就不记
 const usagePages = {
   '/', '/login', '/register', '/forgot-password', '/onboarding', '/chat', '/calendar', '/settings', //
   '/billing', '/task/:id', '/review', '/about', '/feedback', '/legal/terms', '/legal/privacy', '/legal/reconfirm',

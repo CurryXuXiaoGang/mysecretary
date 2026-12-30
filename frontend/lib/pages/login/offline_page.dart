@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../l10n/l10n_ext.dart';
+import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
+import 'auth_widgets.dart';
+
+/// 打开 App 时没连上、登录还在：停在这里等，不让人以为被退出了。连上以后由路由守卫带走
+class OfflinePage extends ConsumerStatefulWidget {
+  const OfflinePage({super.key});
+
+  @override
+  ConsumerState<OfflinePage> createState() => _OfflinePageState();
+}
+
+class _OfflinePageState extends ConsumerState<OfflinePage> with WidgetsBindingObserver {
+  bool _connecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // 多半是去开网络了。刚打开的那几秒还不通，所以多试几次；只是拉下控制中心关掉飞行模式的也算
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _connect(tries: 5);
+  }
+
+  Future<void> _connect({int tries = 1}) async {
+    if (_connecting) return;
+    setState(() => _connecting = true);
+    for (var i = 0; i < tries; i++) {
+      if (i > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      await ref.read(authProvider.notifier).checkAuth();
+      if (!mounted || ref.read(authProvider).offline == null) return; // 有结果了，马上换页，一直转着就行
+    }
+    setState(() => _connecting = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final l = context.l10n;
+    return AuthScaffold(
+      children: [
+        Icon(Icons.assistant, size: 72, color: c.primary),
+        const SizedBox(height: 16),
+        Text(l.offlineTitle, textAlign: TextAlign.center, style: AppText.title.copyWith(color: c.textPrimary)),
+        const SizedBox(height: 8),
+        Text(
+          ref.watch(authProvider.select((s) => s.offline)) ?? '',
+          textAlign: TextAlign.center,
+          style: AppText.body.copyWith(color: c.textSecondary),
+        ),
+        const SizedBox(height: 16),
+        Text(l.offlineKept, textAlign: TextAlign.center, style: AppText.caption.copyWith(color: c.textWeak)),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 52,
+          child: ElevatedButton(
+            key: const Key('offline-retry'),
+            onPressed: _connecting ? null : _connect,
+            child: _connecting
+                ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onPrimary))
+                : Text(l.commonRetry),
+          ),
+        ),
+      ],
+    );
+  }
+}

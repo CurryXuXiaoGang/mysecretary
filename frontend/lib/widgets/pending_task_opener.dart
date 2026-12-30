@@ -16,7 +16,7 @@ class PendingTaskOpener extends ConsumerStatefulWidget {
 }
 
 class _PendingTaskOpenerState extends ConsumerState<PendingTaskOpener> {
-  static const _waiting = {'/login', '/register', '/forgot-password', '/onboarding', '/legal/reconfirm'};
+  static const _waiting = {'/login', '/register', '/forgot-password', '/offline', '/onboarding', '/legal/reconfirm'};
 
   GoRouterDelegate get _pages => widget.router.routerDelegate;
 
@@ -40,7 +40,7 @@ class _PendingTaskOpenerState extends ConsumerState<PendingTaskOpener> {
     super.dispose();
   }
 
-  /// 刚跳过去的那条，和它的那一页。跳的时候可能被拦到登录页、重新同意协议的页面，那就放回去，过了再打开
+  /// 刚跳过去的那条，和它的那一页。跳的时候可能被拦到登录页、连不上页、重新同意协议的页面，那就放回去，过了再打开
   ({String payload, String page})? _opened;
 
   void _open() {

@@ -109,7 +109,7 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     } catch (e) {
       debugPrint('取 $day 的任务失败: $e');
       if (_outdated(day, turn) || day != _dateToStr(state.selectedDate) || (quiet && state.selectedDateLoaded)) return;
-      state = state.copyWith(error: errorMessageOf(e));
+      state = state.copyWith(error: failureReasonOf(e));
     }
   }
 

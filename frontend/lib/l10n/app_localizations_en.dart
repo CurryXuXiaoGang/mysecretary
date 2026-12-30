@@ -185,6 +185,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get offlineTitle => 'Can\'t connect right now';
+
+  @override
+  String get offlineKept =>
+      'You\'re still signed in. Pick up where you left off once you\'re connected.';
+
+  @override
   String get loginGoRegister => 'Create an account';
 
   @override

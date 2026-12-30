@@ -23,6 +23,7 @@ import 'providers/language_provider.dart';
 import 'pages/login/login_page.dart';
 import 'pages/login/register_page.dart';
 import 'pages/login/forgot_password_page.dart';
+import 'pages/login/offline_page.dart';
 import 'pages/onboarding/onboarding_page.dart';
 import 'pages/chat/chat_page.dart';
 import 'pages/calendar/calendar_page.dart';
@@ -70,7 +71,7 @@ Future<void> main() async {
   await initReminders(container, TaskReminderScheduler.shared);
 
   // 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
-  // token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页
+  // token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页；登录还在、只是没连上的到「连不上」页
   await container.read(authProvider.notifier).checkAuth();
   if (container.read(authProvider).isLoggedIn) {
     container.read(billingProvider.notifier).load();
@@ -129,9 +130,9 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
 
   @override
   Widget build(BuildContext context) {
-    // 登录态从"已登录"变成"未登录"（比如会话在别处被撤销）时让路由重新判断一次；
-    // 否则要等下一次页面跳转，用户才会被带回登录页。
-    final authLoggedOut = ValueNotifier<int>(0);
+    // 登录态从"已登录"变成"未登录"（比如会话在别处被撤销），或者从「连不上」变成有了结果时，
+    // 让路由重新判断一次；否则要等下一次页面跳转，用户才会被带走。
+    final authChanged = ValueNotifier<int>(0);
 
     // Pre-warm billing and legal version data as soon as user is logged in.
     ref.listen(authProvider, (prev, next) {
@@ -139,22 +140,24 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         ref.read(billingProvider.notifier).load();
         ref.read(legalProvider.notifier).fetchVersion();
       }
-      if (!next.isLoggedIn && (prev?.isLoggedIn ?? false)) {
-        authLoggedOut.value++;
-      }
+      final signedOut = !next.isLoggedIn && (prev?.isLoggedIn ?? false);
+      if (signedOut || (prev?.offline == null) != (next.offline == null)) authChanged.value++;
     });
 
     final router = GoRouter(
-      refreshListenable: authLoggedOut,
+      refreshListenable: authChanged,
       initialLocation: widget.initialLocation,
       redirect: (context, state) async {
         final authState = ref.read(authProvider);
         final loc = state.uri.path;
         if (!authState.isLoggedIn) {
+          if (authState.offline != null) return loc == '/offline' ? null : '/offline';
           // 未登录也要能打开登录、注册、找回密码和两份协议
           const publicPaths = {'/login', '/register', '/forgot-password', '/legal/terms', '/legal/privacy'};
           return publicPaths.contains(loc) ? null : '/login';
         }
+
+        if (loc == '/offline') return '/chat'; // 连上了
 
         // Allow legal pages through without version check to avoid loops.
         if (loc.startsWith('/legal') || loc == '/onboarding') return null;
@@ -182,6 +185,10 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         GoRoute(
           path: '/forgot-password',
           builder: (ctx, state) => const ForgotPasswordPage(),
+        ),
+        GoRoute(
+          path: '/offline',
+          builder: (ctx, state) => const OfflinePage(),
         ),
         GoRoute(
           path: '/onboarding',

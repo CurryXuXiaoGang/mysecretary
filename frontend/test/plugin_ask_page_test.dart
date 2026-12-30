@@ -10,6 +10,7 @@ import 'package:mysecretary/main.dart';
 import 'package:mysecretary/models/chat_context.dart';
 import 'package:mysecretary/pages/legal/legal_reconfirm_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
+import 'package:mysecretary/pages/login/offline_page.dart';
 import 'package:mysecretary/pages/plugins/plugin_ask_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
@@ -299,21 +300,22 @@ void main() {
     expect(onPage(find.text(_question)), findsOneWidget);
   });
 
-  testWidgets('App 完全退出、又没有网络：先到登录页；联网登录以后接着打开', (tester) async {
+  testWidgets('App 完全退出、又没有网络：停在连不上页，不用重新登录；联网点「重试」以后接着打开', (tester) async {
     FlutterSecureStorage.setMockInitialValues({'access_token': 'a', 'refresh_token': 'r'});
     var offline = true;
     http.beforeFetch = (o) async {
       if (offline) throw DioException.connectionError(requestOptions: o, reason: '断网了');
     };
+    final others = http.bodyOf!;
+    http.bodyOf = (o) => o.path == '/users/me' ? {'id': '1', 'timezone': 'Asia/Shanghai'} : others(o);
     final auth = AuthNotifier(onSignedOut: () async {});
-    await tester.runAsync(auth.checkAuth); // main() 启动时做的事：取不到资料，当作没登录
+    await tester.runAsync(auth.checkAuth); // main() 启动时做的事
     await openApp(tester, auth: () => auth);
-    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(OfflinePage), findsOneWidget);
     expect(find.byType(PluginAskPage), findsNothing);
 
     offline = false;
-    auth.state = const AuthState(user: testUser);
-    GoRouter.of(tester.element(find.byType(LoginPage))).go('/chat');
+    await tester.tap(find.text('重试'));
     await settle(tester);
     expect(onPage(find.text(_question)), findsOneWidget);
   });

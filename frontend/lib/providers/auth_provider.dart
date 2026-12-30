@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../models/user.dart';
@@ -14,18 +15,27 @@ class AuthState {
   final AppUser? user;
   final bool isLoading;
   final String? error;
+  final String? offline; // 本机的登录还在，只是没连上：为什么。停在「连不上」页
 
   // 只在登录失败时有值
   final bool mfaRequired;
   final int? retryAfterSeconds;
 
-  const AuthState({this.user, this.isLoading = false, this.error, this.mfaRequired = false, this.retryAfterSeconds});
+  const AuthState({
+    this.user,
+    this.isLoading = false,
+    this.error,
+    this.offline,
+    this.mfaRequired = false,
+    this.retryAfterSeconds,
+  });
 
   AuthState copyWith({AppUser? user, bool? isLoading, String? error}) =>
       AuthState(
         user: user ?? this.user,
         isLoading: isLoading ?? this.isLoading,
         error: error,
+        offline: offline,
       );
 
   bool get isLoggedIn => user != null;
@@ -43,10 +53,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   final _api = ApiService();
 
+  // 没改成下次打开再改，不算没登录上
   Future<void> _syncTimezoneIfNeeded(AppUser user) async {
     final deviceTz = await deviceTimezone();
-    if (deviceTz != user.timezone) {
+    if (deviceTz == user.timezone) return;
+    try {
       await _api.updateSettings({'timezone': deviceTz});
+    } catch (e) {
+      debugPrint('更新时区失败: $e');
     }
   }
 
@@ -62,9 +76,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         TestMode.active = false;
         state = const AuthState();
       }
-    } catch (_) {
+    } catch (e) {
       TestMode.active = false;
-      state = const AuthState();
+      state = AuthState(offline: await _api.stillSignedIn(e) ? failureReasonOf(e) : null);
     }
   }
 

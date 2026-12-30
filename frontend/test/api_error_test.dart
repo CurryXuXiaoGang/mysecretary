@@ -32,6 +32,20 @@ void main() {
     expect(errorMessageOf(_error({'message': ['email must be an email']})), 'Please check that everything is filled in correctly.');
   });
 
+  test('服务端出错时自己的英文不给用户看', () {
+    final crashed = _error({'statusCode': 500, 'message': 'Internal server error'}, status: 500);
+    expect(errorMessageOf(crashed), '操作失败，请稍后重试');
+    expect(errorMessageOf(crashed, fallback: '提交失败，请稍后重试'), '提交失败，请稍后重试');
+  });
+
+  test('没连上的原因：服务端答复了的用它的说明；没有答复的、续期没连上的（401）都是网络的事', () {
+    const network = '网络连接失败，请检查网络后重试';
+    expect(failureReasonOf(_error({'message': '登录服务暂时不可用'}, status: 503)), '登录服务暂时不可用');
+    expect(failureReasonOf(_error(null, type: DioExceptionType.unknown)), network);
+    expect(failureReasonOf(_error({'message': '登录已失效'}, status: 401)), network);
+    expect(failureReasonOf(const FormatException('Unexpected end of input')), network);
+  });
+
   test('调用方传了 fallback 就用调用方的', () {
     expect(errorMessageOf(_error(null, type: DioExceptionType.unknown), fallback: '登录失败，请重试'), '登录失败，请重试');
   });
