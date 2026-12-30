@@ -273,6 +273,16 @@ describe.skipIf(!ds)('网页充值接口（真的登录守卫，三种配置各�
       expect(await balance()).toBe(50);
     });
 
+    it('网页应用没配置时，卡了一个多小时的网页退款照样告警', async () => {
+      const order = await webOrder({ status: ORDER_STATUS.REFUNDING });
+      await ds!.query(`UPDATE purchase_orders SET updated_at = now() - interval '2 hours'`);
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      await closed.refunds.reconcileRefunding();
+
+      expect(error.mock.calls.map(String).join('\n')).toContain(`ALIPAY_REFUND_STUCK order=${order.id} `);
+    });
+
     it('结果不确定的，之后用网页应用接着查、接着退', async () => {
       const order = await paidOrder();
       const call = vi.spyOn(open.alipay, 'refundTrade').mockResolvedValueOnce({ result: 'unknown' }).mockResolvedValueOnce({ result: 'success' });

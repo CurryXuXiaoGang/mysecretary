@@ -332,6 +332,8 @@ export function isConnectivityError(err: unknown): boolean {
 }
 
 function describeError(err: unknown): string {
+  // 验签失败时 SDK 把签名和支付宝的整段回答（里面可能有付款人打了码的账号）写进错误信息：只记一句固定的话
+  if (err instanceof Error && err.message.startsWith('验签失败')) return `${err.name}: 验签失败，支付宝的回答没有通过验签`;
   if (err instanceof Error) return `${err.name}: ${err.message.slice(0, 200)}`;
   return String(err).slice(0, 200);
 }

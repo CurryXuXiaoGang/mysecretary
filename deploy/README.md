@@ -648,7 +648,7 @@ deploy/restart.sh          # 容器启动时才读配置，所以要滚动重启
    - 提交审核，等应用显示「已上线」；没上线收不了真钱。
    - 记下三样，第 4 步要填：应用 ID（`app_id`）、应用私钥（`app_private_key`）、支付宝公钥（`alipay_public_key`）。
    - 签约也要显示已生效。官方资料写明这个产品可能带收款限制，到商家平台的[签约管理](https://b.alipay.com/page/ar-center/ar-manage)补全收款信息可以解除。
-4. 填配置之前，先确认写了网页充值的那版《用户协议》和《隐私政策》已经上线（在 curryxu 仓库）。然后把线上现在的配置拉下来当底稿，在 `alipay:` 下面加 `web:` 三项（样子见 `deploy/secrets.example.yaml`），再上传、重启。不要直接用本机的旧文件：上传是整份覆盖。
+4. **填配置之前，先确认写了网页充值的那版《用户协议》和《隐私政策》已经上线（在 curryxu 仓库）**。然后把线上现在的配置拉下来当底稿，在 `alipay:` 下面加 `web:` 三项（样子见 `deploy/secrets.example.yaml`），再上传、重启。不要直接用本机的旧文件：上传是整份覆盖。
 
    ```bash
    cd <本仓库的绝对路径>   # 在哪个目录运行，上传的就是哪个目录里的 deploy/secrets.local.yaml

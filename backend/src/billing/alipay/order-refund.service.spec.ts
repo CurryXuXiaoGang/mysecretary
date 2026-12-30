@@ -454,6 +454,18 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
       expect(lines.some((l) => l.includes('ALIPAY_REFUND_STUCK') && l.includes(`order=${order.id}`))).toBe(true);
     });
 
+    it('一轮装不下时按标识的数字大小排：留到下一轮的是最新的那一笔', async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 21; i++) ids.push((await insertOrder(ds!, userId, { status: 5 })).id);
+      await ds!.query(`UPDATE purchase_orders SET updated_at = now() - interval '2 minutes'`);
+      vi.spyOn(svc.alipay, 'queryRefund').mockResolvedValue('success');
+
+      await svc.refunds.reconcileRefunding();
+
+      const left = await ds!.query('SELECT id::text AS id FROM purchase_orders WHERE status = 5');
+      expect(left).toEqual([{ id: ids[20] }]);
+    });
+
     it('只处理退款中的订单，已付款、已退款的订单不动', async () => {
       const a = await paid(500, 500, ago('1 day'));
       const b = await paid(500, 500, ago('2 days'));

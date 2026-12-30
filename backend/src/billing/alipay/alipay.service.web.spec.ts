@@ -130,6 +130,23 @@ describe('查单、关单、退款用订单自己的应用', () => {
     expect(await service.queryRefund('ap1web', 'rf-1', 'web')).toBe('unknown');
   });
 
+  it('支付宝的回答没通过验签：日志只说验签失败，不带签名和回答里的内容', async () => {
+    const service = both();
+    // 和 SDK 抛出来的一字不差（alipay-sdk 的 checkResponseSign）：它把签名和整段回答都写进了错误信息
+    const error = Object.assign(new Error(`验签失败，服务端返回的 sign: 'c2lnbg==' 无效, validateStr: '{"code":"10000","buyer_logon_id":"138****0000"}'`), { name: 'AlipayRequestError' });
+    vi.spyOn(sdks(service).web, 'exec').mockRejectedValue(error);
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    expect((await service.queryTrade('ap1web', 'web')).state).toBe('unknown');
+    expect(await service.closeTrade('ap1web', 'web')).toBe('failed');
+    expect((await service.refundTrade(refund, 'web')).result).toBe('unknown');
+    expect(await service.queryRefund('ap1web', 'rf-1', 'web')).toBe('unknown');
+    expect(warn.mock.calls).toHaveLength(4);
+    for (const line of warn.mock.calls.map(String)) {
+      expect(line).toContain('验签失败');
+      for (const leaked of ['c2lnbg==', 'buyer_logon_id', '138****0000']) expect(line).not.toContain(leaked);
+    }
+  });
+
   const down = () => {
     const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     return () => error.mock.calls.filter((c) => String(c[0]).includes('ALIPAY_OUTBOUND_DOWN')).length;
