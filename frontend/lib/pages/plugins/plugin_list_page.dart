@@ -35,10 +35,11 @@ class PluginListPage extends ConsumerWidget {
         ],
       ),
       body: Builder(builder: (context) {
-        if (state.loading) {
+        // 已经有列表的，重取时（比如从后台切回来）不闪，没取到也还是原来的
+        if (state.loading && state.plugins.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (state.error != null) {
+        if (state.error != null && state.plugins.isEmpty) {
           return Center(
             child: Text(state.error!, style: AppText.body.copyWith(color: c.textSecondary)),
           );

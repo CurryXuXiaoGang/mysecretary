@@ -34,9 +34,9 @@ void main() {
       now: () => day,
       fetchDayTasks: (_) => answer('取', () => [...server]),
       fetchUpcoming: () => answer('同步', () => [...server]),
-      fetchMarks: (_) {
+      fetchMarks: (month) {
         marksAsked++;
-        return answer('圆点', () => {if (server.isNotEmpty) dayKey: server.length});
+        return answer('圆点', () => month == '2027-01' ? {'2027-01-05': 1} : {if (server.isNotEmpty) dayKey: server.length});
       },
       // 等到放行才在服务端办
       setCompletion: (id, done) async {
@@ -173,6 +173,14 @@ void main() {
       expect(dots(), 2);
     });
 
+    test('删除还没办完就翻到别的月：那个月的圆点马上出来，不用等', () async {
+      hold('删');
+      unawaited(n.deleteTask('a'));
+      unawaited(n.loadMonthMarks(month: DateTime(2027, 1)));
+      await pumpEventQueue();
+      expect(n.state.calendarMarks['2027-01-05'], 1);
+    });
+
     test('同一天先后删两条，前一条没删成：剩一个', () async {
       final deleting = hold('删');
       final first = fails(n.deleteTask('a'));
@@ -208,6 +216,18 @@ void main() {
       syncing.complete();
       await synced;
       expect(log, ['提醒 a', '日历 a', '上报']);
+    });
+
+    test('还在删的时候同步：照服务端的写，最后没删成的，系统日历里还在', () async {
+      await n.selectDate(day);
+      final deleting = hold('删');
+      final done = fails(n.deleteTask('b'));
+      await n.syncToday();
+      deleting.completeError(apiError(500, {}));
+      await done;
+      await pumpEventQueue();
+      expect(log, ['提醒 ab', '日历 ab', '上报']);
+      expect(seen(), 'ab');
     });
   });
 

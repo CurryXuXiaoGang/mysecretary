@@ -28,7 +28,9 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   String? _loadError;
   bool _loading = true;
   bool _busy = false;
-  int _toggles = 0; // 点过几次勾选
+  int _asked = 0; // 第几次去取
+  int _got = 0; // 用上的是第几次的
+  int _toggledAt = 0; // 最近一次勾选，在第几次去取以后办完
   bool _missed = false; // 勾选还没办完时取回来过一份，没用上
   bool _deleting = false;
 
@@ -39,16 +41,11 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   }
 
   Future<void> _load() async {
+    final turn = ++_asked;
     try {
-      final detail = await ApiService().getTaskDetail(widget.taskId);
-      if (!mounted) return;
-      setState(() {
-        // 任务已被删除时服务端返回 200 加 { error }，不是任务数据
-        _detail = detail.containsKey('error') ? null : detail;
-        _loading = false;
-      });
+      _use(await ApiService().getTaskDetail(widget.taskId), turn);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || turn < _got) return; // 后取的已经用上了
       setState(() {
         _loadError = errorMessageOf(e, fallback: currentL10n().taskDetailLoadFailed);
         _loading = false;
@@ -58,22 +55,28 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
 
   // 聊天回复结束、从后台切回来以后静默重取：成功就替换（包括从「任务不存在」恢复），失败就保留现在显示的内容，不切到加载中，也不显示整页错误
   Future<void> _refresh() async {
-    final toggles = _toggles;
-    final Map<String, dynamic> detail;
+    final turn = ++_asked;
     try {
-      detail = await ApiService().getTaskDetail(widget.taskId);
+      _use(await ApiService().getTaskDetail(widget.taskId), turn);
     } catch (e) {
       debugPrint('刷新任务详情失败: $e');
-      return;
     }
-    if (!mounted) return;
-    // 正在勾选，或者等的时候勾选过，这份里可能还没算上：不要，勾选办完再取一次
+  }
+
+  void _use(Map<String, dynamic> detail, int turn) {
+    if (!mounted || turn < _got) return;
+    // 正在勾选，或者去取以后才办完的，这份里可能还没算上：不要，办完再取一次
     if (_busy) {
       _missed = true;
       return;
     }
-    if (toggles != _toggles) return _refresh();
+    if (turn < _toggledAt) {
+      _refresh(); // ignore: discarded_futures
+      return;
+    }
+    _got = turn;
     setState(() {
+      // 任务已被删除时服务端返回 200 加 { error }，不是任务数据
       _detail = detail.containsKey('error') ? null : detail;
       _loadError = null;
       _loading = false;
@@ -94,7 +97,6 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final previous = _detail!['status'];
     setState(() {
       _busy = true;
-      _toggles++;
       _detail!['status'] = target ? 2 : 1;
     });
     try {
@@ -107,6 +109,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     } finally {
       if (mounted) {
         setState(() => _busy = false);
+        _toggledAt = ++_asked;
         if (_missed) _refresh(); // ignore: discarded_futures
         _missed = false;
       }

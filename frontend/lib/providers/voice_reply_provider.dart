@@ -20,7 +20,7 @@ class VoiceReplyNotifier extends StateNotifier<bool> {
       await _ref.read(authProvider.notifier).updateSettings({'voiceReplyEnabled': next});
     } catch (e) {
       debugPrint('语音回复的开关没存上: $e');
-      if (mounted) state = !next;
+      if (mounted) state = _ref.read(authProvider).user?.voiceReplyEnabled ?? true;
     }
   }
 }

@@ -5,6 +5,9 @@ import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 import 'auth_widgets.dart';
 
+/// 启动的那几秒里离开过又回来了：这一页一出来就自己连，和停在这一页时切回来一样
+final reconnectOnOpenProvider = StateProvider<bool>((_) => false);
+
 /// 打开 App 时没连上、登录还在：停在这里等，不让人以为被退出了。连上以后由路由守卫带走
 class OfflinePage extends ConsumerStatefulWidget {
   const OfflinePage({super.key});
@@ -21,6 +24,12 @@ class _OfflinePageState extends ConsumerState<OfflinePage> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (!ref.read(reconnectOnOpenProvider)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(reconnectOnOpenProvider.notifier).state = false; // 只这一次
+      _connect(tries: 5);
+    });
   }
 
   @override

@@ -11,7 +11,8 @@ import 'support/l10n_host.dart';
 
 class _CannotSave extends RecordingAuth {
   @override
-  Future<void> updateSettings(Map<String, dynamic> settings) async => throw Exception('断网了');
+  Future<void> updateSettings(Map<String, dynamic> settings) =>
+      Future.delayed(const Duration(milliseconds: 1), () => throw Exception('断网了'));
 }
 
 void main() {
@@ -86,7 +87,13 @@ void main() {
 
       final saving = voice.toggle();
       expect(container.read(voiceReplyProvider), isFalse); // 先变，不用等
+      await tester.pump(const Duration(milliseconds: 2));
       await saving;
+      expect(container.read(voiceReplyProvider), isTrue);
+
+      final both = Future.wait([voice.toggle(), voice.toggle()]); // 网慢，没等结果又点了一下
+      await tester.pump(const Duration(milliseconds: 2));
+      await both;
       expect(container.read(voiceReplyProvider), isTrue);
     });
 

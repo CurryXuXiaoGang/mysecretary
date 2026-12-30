@@ -317,16 +317,35 @@ void main() {
       });
     }
 
-    testWidgets('还停在启动画面就去开网络，再切回来：没连上的那次过后再连一次，直接进去', (tester) async {
-      http.beforeFetch = (o) async {
-        await Future<void>.delayed(const Duration(milliseconds: 30));
-        throw DioException.connectionTimeout(requestOptions: o, timeout: const Duration(seconds: 10));
-      };
-      await start(tester, onSplash: () {
-        switchBack(tester);
-        Future<void>.delayed(const Duration(milliseconds: 15), () => http.beforeFetch = null);
+    for (final (what, states) in [
+      ('切走去开网络，再切回来', [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+        AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]),
+      ('拉下控制中心开网络', [AppLifecycleState.inactive, AppLifecycleState.resumed]),
+    ]) {
+      testWidgets('还停在启动画面就$what，过几秒才通：出来以后自己连，不用点「重试」', (tester) async {
+        offline = true;
+        http.beforeFetch = (o) async {
+          if (o.path == '/users/me') tried++;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          if (offline) throw DioException.connectionTimeout(requestOptions: o, timeout: const Duration(seconds: 10));
+        };
+        await start(tester, onSplash: () => states.forEach(tester.binding.handleAppLifecycleStateChanged));
+        expect(pages(), [1, 0, 0]);
+        expect(tester.widget<ElevatedButton>(retry).onPressed, isNull); // 正在连
+        await tester.pump(const Duration(seconds: 3));
+        offline = false;
+        await tester.pump(const Duration(seconds: 3));
+        await run(tester);
+        expect(pages(), [0, 0, 1]);
       });
-      expect(pages(), [0, 0, 1]);
+    }
+
+    testWidgets('启动时哪儿都没去过：没连上就停着，不自己一直连', (tester) async {
+      offline = true;
+      await start(tester);
+      await tester.pump(const Duration(minutes: 1));
+      expect(tried, 1);
+      expect(tester.widget<ElevatedButton>(retry).onPressed, isNotNull);
     });
 
     testWidgets('正在连：按钮还是蓝的，看得见在转', (tester) async {

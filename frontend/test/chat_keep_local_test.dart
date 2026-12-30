@@ -214,6 +214,20 @@ void main() {
     }
     void answered() => history = [...history, _saved(2, 1, '明天三点开会'), _saved(3, 2, '加好了')];
 
+    testWidgets('人还在后台：断了多久都不下结论，也不去取；回来了再看', (tester) async {
+      final before = http.requests.length;
+      unawaited(chat.sendMessage('明天三点开会'));
+      chat.goingAway();
+      reply.addError(Exception('断了'));
+      await tester.pump(const Duration(minutes: 1));
+      expect([chat.state.isStreaming, chat.state.error, http.requests.length], [true, null, before]);
+      answered();
+      chat.cameBack();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect([seen().last, reasons.nonNulls, synced], ['加好了', isEmpty, 1]);
+    });
+
     testWidgets('回来时秘书还差几秒回完：等到了，不写没网', (tester) async {
       await drops(tester, status: 200, then: answered);
       expect([seen().last, reasons.nonNulls, synced], ['加好了', isEmpty, 1]);
@@ -252,13 +266,38 @@ void main() {
       await tester.pump(const Duration(seconds: 20));
     });
 
-    test('服务端明说出错的：马上写它的说明，不用再看', () async {
-      final before = http.requests.length;
+    test('服务端明说出错的：马上写它的说明，不用等；切走时在电脑上说的，补上', () async {
       final sending = chat.sendMessage('明天三点开会');
-      chat.goingAway();
+      chat
+        ..goingAway()
+        ..cameBack();
+      await chat.refresh(); // 还在回复，这次没取
+      history = [...history, _saved(2, 1, '在电脑上说的'), _saved(3, 2, '电脑上回的')];
+      final slow = Completer<void>();
+      http.beforeFetch = (_) => slow.future;
       reply.add({'type': 'error', 'message': 'LLM 服务调用失败'});
+      await tick();
+      expect([chat.state.isStreaming, chat.state.error], [false, 'LLM 服务调用失败']);
+      slow.complete();
       await sending;
-      expect([chat.state.error, http.requests.length], ['LLM 服务调用失败', before]);
+      expect(seen(), containsAll(['在电脑上说的', '电脑上回的']));
+    });
+
+    testWidgets('看的途中又切走：先停下，回来接着看，不在后台把机会用完', (tester) async {
+      unawaited(chat.sendMessage('明天三点开会'));
+      chat
+        ..goingAway()
+        ..cameBack();
+      reply.addError(Exception('断了'));
+      await tester.pump(const Duration(seconds: 1)); // 看过一次，还没回好
+      chat.goingAway();
+      await tester.pump(const Duration(minutes: 1));
+      expect([chat.state.isStreaming, chat.state.error], [true, null]);
+      answered();
+      chat.cameBack();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+      expect([seen().last, reasons.nonNulls], ['加好了', isEmpty]);
     });
 
     test('没切走过的不多看一眼：马上写原因', () async {

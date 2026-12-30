@@ -177,8 +177,8 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
       return;
     }
     if (_outdated(monthStr, turn)) return;
-    // 取的途中删过，这份里算没算着它说不准：等删完再取一次
-    final deletes = _edits.where((e) => e.deletes && e.after(turn));
+    // 取的途中删过这个月的，这份里算没算着它说不准：等删完再取一次。不知道是哪天的，也算
+    final deletes = _edits.where((e) => e.deletes && e.after(turn) && (e.markedOn ?? monthStr).startsWith(monthStr));
     if (deletes.isNotEmpty) {
       await Future.wait([for (final e in deletes) e.over.future]);
       return mounted ? loadMonthMarks(month: target) : null;

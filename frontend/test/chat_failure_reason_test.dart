@@ -149,6 +149,24 @@ void main() {
     expect(chat.state.olderError, isNull);
   });
 
+  test('翻更早的还没回来，列表整段换过了，它才失败：不写到新的列表上', () async {
+    http.body = [for (var i = 1; i <= 20; i++) {'id': '$i', 'role': 2, 'content': '第 $i 条', 'createdAt': '2026-12-01T00:00:00Z'}];
+    await chat.loadHistory(refresh: true);
+    final slow = Completer<void>();
+    http.beforeFetch = (o) async {
+      if (!o.queryParameters.containsKey('before_id')) return;
+      await slow.future;
+      throw _offline();
+    };
+    final older = chat.loadHistory();
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    http.body = [for (var i = 41; i <= 60; i++) {'id': '$i', 'role': 2, 'content': '第 $i 条', 'createdAt': '2026-12-02T00:00:00Z'}];
+    await chat.loadHistory(refresh: true);
+    slow.complete();
+    await older;
+    expect([chat.state.messages.first.id, chat.state.olderError], ['41', null]);
+  });
+
   group('点「重试」', () {
     setUp(() async {
       await chat.loadHistory(refresh: true);

@@ -12,6 +12,7 @@ import 'package:mysecretary/pages/calendar/task_detail_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
+import 'package:mysecretary/providers/chat_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/test_mode.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -264,6 +265,32 @@ void main() {
       expect(find.descendant(of: find.byType(TaskDetailPage), matching: find.text('开会改到四点')), findsOneWidget);
     });
 
+    testWidgets('勾选还没办完就去取的，办完以后才回来：还勾着，也不会一直转', (tester) async {
+      server.tasks.add(makeTask(id: '7', title: '开会', periodStart: today));
+      await open(tester);
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/task/7');
+      await run(tester, 20);
+      final checking = Completer<void>();
+      slow = Completer();
+      var fetched = 0;
+      server.beforeFetch = (o) async {
+        if (o.path == '/tasks/7/completion') return checking.future;
+        if (o.path != '/tasks/7' || ++fetched > 1) return;
+        final now = server._answer(o); // 服务端收到请求那一刻的：还没勾
+        await slow.future;
+        server.stale = now;
+      };
+      leave(tester);
+      await tester.tap(check);
+      await comeBack(tester);
+      checking.complete();
+      await run(tester);
+      slow.complete();
+      await run(tester);
+      expect(undone, findsNothing);
+      expect(fetched, 2);
+    });
+
     testWidgets('这条在电脑上删了，勾选也没成：说没有这条了，提示原因，不报错', (tester) async {
       await comeBackSlowly(tester);
       server.broken.add('/tasks/7/completion');
@@ -488,14 +515,21 @@ void main() {
       await open(tester);
       await say(tester, '明天三点开会');
       leave(tester);
-      server..says(1, '明天三点开会')..says(2, '加好了');
-      await comeBack(tester);
-      server.reply!
-        ..addError(const HttpExceptionLike())
-        ..close(); // ignore: discarded_futures
+      server
+        ..says(1, '明天三点开会')
+        ..says(2, '加好了')
+        ..reply!.addError(const HttpExceptionLike())
+        ..reply!.close(); // ignore: discarded_futures
+      final chat = ProviderScope.containerOf(tester.element(find.byType(MySecretaryApp)));
+      final reasons = <String?>[];
+      final watch = chat.listen(chatProvider.select((s) => s.error), (_, error) => reasons.add(error));
+      addTearDown(watch.close);
       await run(tester);
-      expect([find.text('加好了').evaluate().length, find.text(_noNetwork).evaluate().length], [1, 0]);
-      expect(find.text('明天三点开会'), findsOneWidget);
+      written.clear();
+      await comeBack(tester);
+      expect(reasons, isEmpty); // 一下都没写过
+      expect([find.text('加好了').evaluate().length, find.text('明天三点开会').evaluate().length], [1, 1]);
+      expect(written, isNotEmpty); // 和回完了一样，系统日历跟上
     });
 
     testWidgets('切走之前就写了没网，回来时秘书其实回好了：原因收起来', (tester) async {

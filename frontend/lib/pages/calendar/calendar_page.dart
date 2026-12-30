@@ -208,8 +208,11 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       ),
                     ),
                     calendarBuilders: CalendarBuilders(
-                      dowBuilder: (_, day) => Center(
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(DateFormat.E(locale).format(day), style: weekdayStyle)),
+                      // 和自带的一样，不念给读屏听：点日子时会念是星期几
+                      dowBuilder: (_, day) => ExcludeSemantics(
+                        child: Center(
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(DateFormat.E(locale).format(day), style: weekdayStyle)),
+                        ),
                       ),
                     ),
                     calendarStyle: CalendarStyle(

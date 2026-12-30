@@ -197,20 +197,21 @@ class ChatNotifier extends StateNotifier<ChatState> {
   }
 
   Future<void> _loadOlder() async {
-    final first = state.messages.where((m) => !m.isLocal).firstOrNull;
+    String? oldest() => state.messages.where((m) => !m.isLocal).firstOrNull?.id;
+    final first = oldest();
     if (state.isLoading || first == null) return;
     state = state.copyWith(isLoading: true);
     try {
-      final page = await _api.getChatHistory(beforeId: first.id, limit: chatPageSize);
+      final page = await _api.getChatHistory(beforeId: first, limit: chatPageSize);
       // 等的时候列表整段换过：这一页接不上了
-      if (!mounted || state.messages.where((m) => !m.isLocal).firstOrNull?.id != first.id) return;
+      if (!mounted || oldest() != first) return;
       state = state.copyWith(
         messages: [...page, ...state.messages],
         hasMore: page.length >= chatPageSize,
         clearOlderError: true,
       );
     } catch (e) {
-      if (mounted) state = state.copyWith(olderError: failureReasonOf(e));
+      if (mounted && oldest() == first) state = state.copyWith(olderError: failureReasonOf(e));
     } finally {
       if (mounted) state = state.copyWith(isLoading: false);
     }
@@ -269,9 +270,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
   /// 切走过、连接断了的：服务端照样会回完，看一眼。可能还差几秒回完，刚切回来网络也常常还没通，所以多看几次
   Future<bool> _answeredAnyway() async {
-    await _away?.future; // 还在后台的，等回来再看
     for (var tries = 0; tries < 4; tries++) {
       if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      await _away?.future; // 还在后台、又切走了的，等回来再看
       if (!mounted) return false;
       try {
         await _loadLatest().timeout(const Duration(seconds: 3)); // 连不上时一次要等 10 秒，不能一直显示正在思考
@@ -284,7 +285,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
   /// 一句话有了结果。at：什么时候问的；dropped：连接断了，不知道服务端回好没有
   Future<void> _end(String text,
       {required DateTime at, required bool reset, required bool finished, required bool dropped, String? error, String? errorCode}) async {
-    final answered = dropped && _behind && !reset && await _answeredAnyway();
+    final behind = _behind;
+    final answered = dropped && behind && !reset && await _answeredAnyway();
     _behind = false;
     if (!mounted) return; // 换了账户：别再替原来的聊天去取新账户的
     if (answered) error = null;
@@ -308,7 +310,11 @@ class ChatNotifier extends StateNotifier<ChatState> {
       completedReplies: state.completedReplies + 1,
     );
     onReplyEnded?.call(outOfCredits: errorCode == 'insufficient_credits');
-    if (finished || reset) await _reload();
+    if (finished || reset) {
+      await _reload();
+    } else if (behind && !dropped) {
+      await _refresh(); // 服务端明说出错的：切走时在别处说的话，补上
+    }
     if (finished || reset || answered) {
       try {
         await onMessageDone?.call();

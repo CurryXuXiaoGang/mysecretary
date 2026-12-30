@@ -246,6 +246,7 @@ function useChatState(reset: () => void) {
     if (reset) {
       // 清空前的记录和草稿整段丢掉，下面按服务端现有的重读
       resets.current++;
+      got.current = ++asked.current; // 清空以前就去取的，晚到了也不用
       loaded.current = false;
       update([]);
       setHasMore(false);

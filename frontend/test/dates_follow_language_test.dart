@@ -86,6 +86,14 @@ void main() {
     }
   });
 
+  testWidgets('星期那一行不念给读屏听：和月历自带的一样', (tester) async {
+    final handle = tester.ensureSemantics();
+    await show(tester, const CalendarPage());
+    expect(find.text('周三'), findsOneWidget);
+    expect(find.bySemanticsLabel('周三'), findsNothing);
+    handle.dispose();
+  });
+
   testWidgets('Scenario 有时间的任务：日历卡片写到分，没有结束时间的只写开始', (tester) async {
     await show(tester, const CalendarPage(), tasks: [
       makeTask(id: 'a', periodStart: today, startTime: '09:00:00', endTime: '10:00:00'),

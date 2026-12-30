@@ -211,6 +211,31 @@ describe('聊天状态', () => {
     expect(chat.current.messages.map((m) => m.id)).toEqual(['s1', 's2']);
   });
 
+  it('清空测试数据以前就去取的记录，清空以后才到：不用', async () => {
+    seed(3);
+    const chat = setup();
+    await act(() => chat.current.loadHistory());
+    let arrive = () => {};
+    const slow = new Promise<void>((r) => { arrive = r; });
+    const real = fetchMock.getMockImplementation()!;
+    let reads = 0;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.startsWith('/api/chat/messages?') || init.method === 'POST') return real(url, init);
+      if (++reads > 1) return json({ message: '断网了' }, 503); // 清空以后那次没取到
+      const res = await real(url, init);
+      await slow;
+      return res;
+    });
+    reply = () => sse({ type: 'tool_result', tool: 'reset_test_account' }, { type: 'done' });
+    await act(async () => {
+      const early = chat.current.loadHistory();
+      await chat.current.send('清理数据');
+      arrive();
+      await early;
+    });
+    expect(contents(chat)).toEqual([]);
+  });
+
   it('错误帧：显示原因，问题留在对话里，可以接着发', async () => {
     const chat = setup();
     reply = () => sse({ type: 'text', content: '半' }, { type: 'error', message: '回复失败了' });

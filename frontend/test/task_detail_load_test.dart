@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/pages/calendar/task_detail_page.dart';
+import 'package:mysecretary/providers/app_return_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'support/english_render.dart';
@@ -47,6 +49,33 @@ void main() {
 
     expect(find.text('开会'), findsOneWidget);
     expect(find.text('重试'), findsNothing);
+  });
+
+  testWidgets('打开时取得慢，切走再切回来的那次先到：晚到的旧内容、晚到的失败都不用', (tester) async {
+    for (final fails in [false, true]) {
+      final slow = Completer<void>();
+      var asked = 0;
+      FlutterSecureStorage.setMockInitialValues({});
+      ApiService().init(httpClientAdapter: FakeHttp()
+        ..beforeFetch = (o) async {
+          o.extra['n'] = ++asked;
+          if (asked > 1) return;
+          await slow.future;
+          if (fails) offline(o);
+        }
+        ..bodyOf = (o) => {...taskToJson(makeTask(id: 't1', title: o.extra['n'] == 1 ? '旧的名字' : '新的名字')), 'ancestors': []});
+      await tester.pumpWidget(ProviderScope(
+        key: UniqueKey(),
+        child: testMaterialApp(theme: AppTheme.light, home: const TaskDetailPage(taskId: 't1')),
+      ));
+      await tester.pump();
+      ProviderScope.containerOf(tester.element(find.byType(TaskDetailPage))).read(appReturnsProvider.notifier).state++;
+      await tester.pumpAndSettle();
+      expect(find.text('新的名字'), findsOneWidget);
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('新的名字'), findsOneWidget, reason: '晚到的${fails ? '失败' : '旧内容'}');
+    }
   });
 
   testWidgets('服务端说任务已不存在（200 + error）：显示「任务不存在」，不崩溃', (tester) async {
