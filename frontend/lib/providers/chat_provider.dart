@@ -1,8 +1,11 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/app_language.dart';
 import '../models/chat_context.dart';
 import '../models/chat_message.dart';
 import '../models/plugin_page.dart';
+import '../services/api_error.dart';
 import '../services/api_service.dart';
 import 'auth_provider.dart';
 import 'calendar_provider.dart';
@@ -16,8 +19,9 @@ class ChatState {
   final bool isLoading;
   final bool isStreaming;
   final String streamingContent;
-  final String? error;
-  final String? errorCode; // e.g. 'insufficient_credits'
+  final String? error; // 最近说的那句为什么没得到回答，写给用户看的
+  final String? errorCode; // e.g. 'insufficient_credits'，这种用横幅说明，error 是空的
+  final String? loadError; // 聊天记录为什么没取到，取到就清掉
   final bool hasMore;
   final String? pendingSpeech; // 流式完成后待播报的文字，消费后置 null
   final String? statusMessage; // 联网搜索等进度提示，只在流式期间显示在顶部状态行
@@ -31,6 +35,7 @@ class ChatState {
     this.streamingContent = '',
     this.error,
     this.errorCode,
+    this.loadError,
     this.hasMore = true,
     this.pendingSpeech,
     this.statusMessage,
@@ -48,12 +53,14 @@ class ChatState {
     String? streamingContent,
     String? error,
     String? errorCode,
+    String? loadError,
     bool? hasMore,
     String? pendingSpeech,
     String? statusMessage,
     int? completedReplies,
     bool clearPendingSpeech = false,
     bool clearError = false,
+    bool clearLoadError = false,
     bool clearStatus = false,
   }) =>
       ChatState(
@@ -61,8 +68,9 @@ class ChatState {
         isLoading: isLoading ?? this.isLoading,
         isStreaming: isStreaming ?? this.isStreaming,
         streamingContent: streamingContent ?? this.streamingContent,
-        error: clearError ? null : error,
-        errorCode: clearError ? null : errorCode,
+        error: clearError ? null : (error ?? this.error),
+        errorCode: clearError ? null : (errorCode ?? this.errorCode),
+        loadError: clearLoadError ? null : (loadError ?? this.loadError),
         hasMore: hasMore ?? this.hasMore,
         pendingSpeech: clearPendingSpeech ? null : (pendingSpeech ?? this.pendingSpeech),
         statusMessage: clearStatus ? null : (statusMessage ?? this.statusMessage),
@@ -86,14 +94,18 @@ class ChatNotifier extends StateNotifier<ChatState> {
   final _later = <ChatMessage>[]; // 正在回复时来的问候、每日卡片：回复完了再加，不插在问题和回答中间
 
   /// refresh：取最新的一页并进来；否则取更早的一页接在前面
-  Future<void> loadHistory({bool refresh = false}) => refresh ? _open() : _loadOlder();
+  Future<void> loadHistory({bool refresh = false}) {
+    if (!refresh) return _loadOlder();
+    if (!state.isStreaming) state = state.copyWith(clearError: true); // 重新打开聊天页，上一句的原因收起来
+    return _reload();
+  }
 
-  Future<void> _open() async {
+  Future<void> _reload() async {
     if (!_loaded) state = state.copyWith(isLoading: true);
     try {
       await _loadLatest();
     } catch (e) {
-      if (mounted) state = state.copyWith(error: e.toString());
+      if (mounted) state = state.copyWith(loadError: _reasonOf(e));
     } finally {
       if (mounted) state = state.copyWith(isLoading: false);
     }
@@ -112,7 +124,11 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _got = turn;
     final merged = mergeLatest(state.messages, page, initial: !_loaded);
     _loaded = true;
-    state = state.copyWith(messages: merged.messages, hasMore: merged.reset ? page.length >= chatPageSize : null);
+    state = state.copyWith(
+      messages: merged.messages,
+      hasMore: merged.reset ? page.length >= chatPageSize : null,
+      clearLoadError: true,
+    );
   }
 
   Future<void> _loadOlder() async {
@@ -123,9 +139,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
       final page = await _api.getChatHistory(beforeId: first.id, limit: chatPageSize);
       // 等的时候列表整段换过：这一页接不上了
       if (!mounted || state.messages.where((m) => !m.isLocal).firstOrNull?.id != first.id) return;
-      state = state.copyWith(messages: [...page, ...state.messages], hasMore: page.length >= chatPageSize);
+      state = state.copyWith(
+        messages: [...page, ...state.messages],
+        hasMore: page.length >= chatPageSize,
+        clearLoadError: true,
+      );
     } catch (e) {
-      if (mounted) state = state.copyWith(error: e.toString());
+      if (mounted) state = state.copyWith(loadError: _reasonOf(e));
     } finally {
       if (mounted) state = state.copyWith(isLoading: false);
     }
@@ -144,6 +164,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
       isStreaming: true,
       streamingContent: '',
       clearStatus: true,
+      clearError: true,
+      clearLoadError: true,
     );
 
     var text = '';
@@ -162,7 +184,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
           // 服务端只在工具成功执行后才下发 tool_result
           if (chunk['tool'] == 'reset_test_account') reset = true;
         } else if (type == 'error') {
-          ended = _end(text, reset: reset, error: chunk['message'] as String?, errorCode: chunk['code'] as String?);
+          final code = chunk['code'] as String?;
+          final reason = code == 'insufficient_credits' ? null : chunk['message'] as String? ?? currentL10n().errorGeneric;
+          ended = _end(text, reset: reset, error: reason, errorCode: code);
           break;
         } else if (type == 'done') {
           ended = _end(text, reset: reset, finished: true);
@@ -170,10 +194,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
         }
       }
     } catch (e) {
-      ended ??= _end(text, reset: reset, error: e.toString());
+      ended ??= _end(text, reset: reset, error: _reasonOf(e));
     }
-    await ended;
+    await (ended ?? _end(text, reset: reset, error: currentL10n().errorNetwork)); // 断在半路，没有说回完了
   }
+
+  /// 服务端答复了的用它的说明；没有答复的（没网、超时、读到一半断了，抛的是系统自己的英文错误）都是网络的事
+  String _reasonOf(Object error) =>
+      error is DioException && error.response != null ? errorMessageOf(error) : currentL10n().errorNetwork;
 
   /// 一句话有了结果
   Future<void> _end(String text, {required bool reset, bool finished = false, String? error, String? errorCode}) async {
@@ -196,7 +224,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       completedReplies: state.completedReplies + 1,
     );
     if (finished || reset) {
-      await _open();
+      await _reload();
       try {
         await onMessageDone?.call();
       } catch (e) {
