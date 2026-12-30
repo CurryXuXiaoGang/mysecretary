@@ -3,6 +3,7 @@
 规定 main 分支只能通过 PR 修改，并且 PR 必须通过统一的检查才能合并，保证每一次会触发发布的改动都经过检查，不能被直接推送绕过。
 
 ## Requirements
+
 ### Requirement: main 只能通过 PR 修改
 
 main 分支 SHALL 拒绝任何直接推送、强制推送和删除，对仓库管理员同样生效。进入 main 的改动 SHALL 通过 PR 合并。PR 合并 SHALL NOT 要求任何人审批，因为仓库只有一位开发者，作者无法批准自己的 PR。
@@ -77,7 +78,7 @@ main 的必选检查 SHALL 只有一个，名为 `ci-ok` 的聚合检查。被�
 - **THEN** 聚合检查 SHALL 通过，PR SHALL 可以合并。
 
 ### Requirement: PR 检查网页改动
-指向 main 的 PR 改到网页目录 `web/` 时，检查流程 SHALL 运行网页一组（静态检查、测试、构建），其结果 SHALL 计入聚合检查；没改到时 SHALL 跳过。
+指向 main 的 PR 改到网页目录 `web/`，或者改到网页测试要比对的手机文案和样例时，检查流程 SHALL 运行网页一组（静态检查、测试、构建），其结果 SHALL 计入聚合检查；都没改到时 SHALL 跳过。
 
 #### Scenario: 网页测试失败
 - **WHEN** PR 的网页测试失败
@@ -86,3 +87,7 @@ main 的必选检查 SHALL 只有一个，名为 `ci-ok` 的聚合检查。被�
 #### Scenario: 只改后端
 - **WHEN** PR 只改后端
 - **THEN** 网页一组 SHALL 被跳过
+
+#### Scenario: 只改了手机上新建插件的一句话
+- **WHEN** PR 只改了手机文案里新建插件的一句话，网页没有跟着改
+- **THEN** 网页一组 SHALL 运行并失败，指出是哪一句不一样

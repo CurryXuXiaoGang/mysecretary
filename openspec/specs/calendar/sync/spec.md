@@ -6,7 +6,7 @@
 
 ### Requirement: 同步触发时机
 
-除测试模式外（见 `user/test-account-mode`），客户端 SHALL 在以下四个时机自动触发日历同步：(1) 聊天页面打开时；(2) 每条 AI 对话完成（收到 `done` 流事件）后，无论这条消息是在聊天页，还是在日历页、任务详情页的聊天框里发出的；(3) 日历页面初始化时；(4) 用户在日历页或任务详情页成功删除一条日级任务之后。同步操作 SHALL 在后台静默执行，不阻塞界面交互。测试模式下，这四个时机 SHALL NOT 触发同步，系统日历 SHALL 保持原样。
+除测试模式外（见 `user/test-account-mode`），客户端 SHALL 在以下五个时机自动触发日历同步：(1) 聊天页面打开时；(2) 每条 AI 对话完成（收到 `done` 流事件）后，无论这条消息是在聊天页，还是在日历页、任务详情页的聊天框里发出的；(3) 日历页面初始化时；(4) 用户在日历页或任务详情页成功删除一条日级任务之后；(5) App 到过后台再切回前台、而且已经登录时。第 (5) 个时机 SHALL 只在用户已经给过日历权限时写，没给过的 SHALL NOT 写，也 SHALL NOT 弹出权限请求；iPhone 不管是怎么装的（包括从 Xcode 直接运行装的），给过权限的都 SHALL 写。同步操作 SHALL 在后台静默执行，不阻塞界面交互。测试模式下，这五个时机 SHALL NOT 触发同步，系统日历 SHALL 保持原样。
 
 #### Scenario: AI 对话完成后自动同步
 
@@ -33,9 +33,19 @@
 - **WHEN** 用户在详情页点击删除，请求因没有网络而失败
 - **THEN** 客户端 SHALL NOT 因这次失败的删除触发日历同步
 
+#### Scenario: 在电脑上加了任务，再打开手机
+
+- **WHEN** 手机 App 在后台，用户在网页上让秘书加了一条明天 15:00 的任务，再把手机 App 切回前台
+- **THEN** 这条任务 SHALL 写进手机的系统日历，用户 SHALL NOT 需要切换标签或者说一句话
+
+#### Scenario: 没给日历权限的切回来
+
+- **WHEN** 用户以前拒绝了日历权限，把 App 从后台切回来
+- **THEN** SHALL NOT 弹出日历权限请求，系统日历 SHALL 保持原样
+
 #### Scenario: 测试模式下不同步
 
-- **WHEN** 用户在测试模式下打开聊天页、完成一轮对话、初始化日历页，或删除了一条日级任务
+- **WHEN** 用户在测试模式下打开聊天页、完成一轮对话、初始化日历页、删除了一条日级任务，或把 App 从后台切回来
 - **THEN** 客户端 SHALL NOT 触发日历同步，系统日历里的事件 SHALL 与进入测试模式前一致
 
 ### Requirement: 同步范围与任务资格条件
@@ -68,26 +78,60 @@
 
 ### Requirement: iOS 日历写入机制
 
-在 iOS 上，客户端 SHALL 通过 EventKit 框架（EKEventStore）操作系统日历：自动查找或创建名为"我的秘书"的 EKCalendar；若用户未授权日历访问，SHALL 弹出系统权限请求弹窗；事件 SHALL 写入该专属日历，描述字段格式为 `<任务描述>\n[mysecretary:<taskId>]`。
+在 iOS 上，客户端 SHALL 通过 EventKit 框架（EKEventStore）操作系统日历：自动查找或创建名为"我的秘书"的 EKCalendar；事件 SHALL 写入该专属日历，描述字段格式为 `<任务描述>\n[mysecretary:<taskId>]`；删除旧事件时 SHALL 只匹配该专属日历里描述带 `[mysecretary:` 标记的事件，SHALL NOT 触碰其他日历和其他事件。
+
+日历授权：同步需要读取并删除本 App 此前写入的事件，所以 iOS 上 SHALL 申请完整访问权限，而不是「仅添加」权限。用户尚未决定时，同步 SHALL 弹出系统权限请求；iOS 17 及以上申请完整访问，iOS 16 及以下申请日历访问。当前授权只是「仅添加」时，同步 SHALL 再申请一次完整访问；用户仍不给完整访问的，同步 SHALL 按拒绝处理，SHALL NOT 在只能写入、不能删除的状态下继续写入，否则每次同步都会留下重复事件。
+
+专属日历：创建时 SHALL 依次尝试当前默认日历所在的账户、设备本地账户，以第一个创建成功的为准。都创建失败时，同步 SHALL 以失败结束且不写入任何事件，SHALL NOT 返回成功。单条事件写入失败的，SHALL NOT 计入本次写入的事件数。
 
 #### Scenario: 首次使用自动创建专属日历
 
-- **WHEN** iOS 设备上从未同步过，系统日历中不存在名为"我的秘书"的日历
+- **WHEN** iOS 设备上从未同步过，系统日历中不存在名为"我的秘书"的日历，用户已授予完整访问
 - **THEN** 同步流程 SHALL 自动创建该日历并将事件写入其中
+
+#### Scenario: iOS 17 首次同步弹出完整访问请求
+
+- **WHEN** iOS 17 及以上设备上用户尚未决定日历授权，首次触发同步
+- **THEN** SHALL 弹出日历权限请求；用户允许完整访问后，同步 SHALL 继续并把事件写入专属日历
 
 #### Scenario: iOS 权限被拒绝时同步终止
 
 - **WHEN** 用户在 iOS 上拒绝日历访问权限
 - **THEN** 客户端 SHALL 收到 `PERMISSION_DENIED` 错误，同步 SHALL 返回失败，不写入任何事件
 
+#### Scenario: 授权只是仅添加时不写入
+
+- **WHEN** iOS 17 及以上设备上当前授权是「仅添加」，同步时再次申请完整访问，用户仍然拒绝
+- **THEN** 同步 SHALL 以 `PERMISSION_DENIED` 失败，SHALL NOT 写入任何事件
+
+#### Scenario: 连续同步两次不产生重复事件
+
+- **WHEN** iOS 上同一组任务被连续同步两次
+- **THEN** 专属日历里该时间窗口内 SHALL 只有一份任务事件
+
+#### Scenario: 没有可用的日历账户
+
+- **WHEN** iOS 设备上默认日历账户和本地账户都创建不出专属日历（例如设备上没有可写的日历账户）
+- **THEN** 同步 SHALL 以失败结束，SHALL NOT 写入任何事件，SHALL NOT 返回成功
+
 ### Requirement: Android 日历写入机制
 
-在 Android 上，客户端 SHALL 通过 CalendarContract ContentProvider 操作系统日历；若未持有 `READ_CALENDAR` 和 `WRITE_CALENDAR` 权限，SHALL 在首次同步时动态申请；删除旧事件时 SHALL 按 `DESCRIPTION LIKE '%[mysecretary:%'` 且 `DTSTART` 在窗口范围内的条件精确匹配，仅删除本 App 写入的记录。授权通过后继续执行的同步 MUST 使用与申请权限之前同一次同步的时间窗口，SHALL NOT 清理窗口之外的事件。
+在 Android 上，客户端 SHALL 通过 CalendarContract ContentProvider 操作系统日历；`READ_CALENDAR` 和 `WRITE_CALENDAR` 有任何一项没给时，SHALL 在首次同步时两项一起动态申请（从后台切回来的那一次除外，见「同步触发时机」）；引导页申请日历权限时 SHALL 同样两项一起申请，因为同步要先读出本 App 写过的旧事件；删除旧事件时 SHALL 按 `DESCRIPTION LIKE '%[mysecretary:%'` 且 `DTSTART` 在窗口范围内的条件精确匹配，仅删除本 App 写入的记录。授权通过后继续执行的同步 MUST 使用与申请权限之前同一次同步的时间窗口，SHALL NOT 清理窗口之外的事件。
 
 #### Scenario: Android 权限申请后继续同步
 
 - **WHEN** Android 用户首次触发同步，系统弹出权限请求并用户授权
 - **THEN** 授权完成后 SHALL 自动继续执行挂起的同步操作，将事件写入系统日历
+
+#### Scenario: 在引导页给了日历权限
+
+- **WHEN** Android 用户在引导页点「允许」给了日历权限，然后让秘书加了一条明天 10:00 的任务
+- **THEN** 这条任务 SHALL 写进系统日历，SHALL NOT 因为只给了写、没给读而失败
+
+#### Scenario: 以前的版本只给过写的权限
+
+- **WHEN** 用户在旧版的引导页给过日历权限（旧版只申请了写），装上新版后打开聊天页
+- **THEN** App SHALL 把读的权限补上并写进系统日历，SHALL NOT 要求用户重新操作
 
 #### Scenario: 授权后继续的同步只清理窗口内的旧事件
 
@@ -112,3 +156,17 @@
 
 - **WHEN** 权限被拒绝导致同步失败
 - **THEN** 客户端 SHALL NOT 调用 `/calendar-sync/ack`，`calendar_sync_acks` 表中 SHALL NOT 新增记录
+
+### Requirement: 引导页的日历授权在 iOS 上申请完整访问
+
+在 iOS 上，引导页权限步骤里的日历授权入口 SHALL 申请完整访问权限，与同步所需的权限一致，SHALL NOT 申请「仅添加」权限。用户拒绝或跳过时，引导 SHALL 照常完成，同步 SHALL 在之后触发时再次按需申请授权。
+
+#### Scenario: 引导页授权后同步不再弹窗
+
+- **WHEN** iOS 新用户在引导页点击「授权日历权限」并允许完整访问，随后触发第一次同步
+- **THEN** 同步 SHALL 直接写入事件，SHALL NOT 再弹出日历权限请求
+
+#### Scenario: 引导页跳过日历授权
+
+- **WHEN** iOS 新用户在引导页没有授权日历就完成了引导，之后触发第一次同步
+- **THEN** 同步 SHALL 弹出日历权限请求，不因为引导页跳过而直接失败

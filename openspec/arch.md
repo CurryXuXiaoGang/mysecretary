@@ -89,7 +89,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 使用统计的事件里不放用户内容：字段只能是枚举、布尔、整数、页面模板、官方插件编号，没有自由文字类型，自建插件一律记 `custom`；表里没有用户编号，只有带密钥的摘要；新事件先进清单；记事件失败不能影响业务 | `backend/src/analytics/event-manifest.ts`、`events.json`、`analytics.service.ts`；`ops/usage-analytics` |
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
 | 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求和语音握手要求 `Origin` 是秘书自己（握手虽是 GET，但浏览器不限制别的网站发起）；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/request-token.ts`（守卫和语音握手共用）、`backend/src/web-static.ts`；`web/src/api.ts` |
-| 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；规格在变更 `add-plugin-framework` 里 |
+| 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；`plugin/page`、`plugin/chat`、`plugin/recipes` |
 
 ## 4. 关键决策
 
@@ -98,7 +98,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 决策 | 事实 | 理由（原文，出处） |
 |---|---|---|
 | 提醒和日历同步都在客户端，不做服务端推送；网页只在开着时响 | 前端只依赖本地通知，网页用浏览器自己的通知（`web/src/reminders/`）；`notification/task-reminder`、`web/reminders` | 「服务端推送（FCM、厂商通道）：能解决「过期通知」，但与「不做任何推送」的产品立场冲突，国内手机也没有统一通道，还要后端存设备令牌。」（`changes/archive/2026-12-16-add-task-notifications/design.md`） |
-| 插件提醒交给手机系统每天、每周重复；每次取回插件列表就对齐一遍，打开 App 后的第一次全部重设，同一次打开里设过又没变的不再设 | `frontend/lib/services/task_reminder/task_reminder_scheduler.dart` 的 `syncPlugins`；和任务通知靠通知带的内容（`plugin:<编号>`）分清，各清各的 | 放弃和任务一样排未来 7 天：「7 天没打开 App 就不响了，而提醒正是给想不起来打开的人用的。」「Android 上 App 被强行停止时（一些手机的省电会这么做），系统会清掉它的全部闹钟，而通知库的记录还写着"排好了"。」（变更 `add-plugin-reminders` 的 design 第 2 条） |
+| 插件提醒交给手机系统每天、每周重复；每次取回插件列表就对齐一遍，打开 App 后的第一次全部重设，同一次打开里设过又没变的不再设 | `frontend/lib/services/task_reminder/task_reminder_scheduler.dart` 的 `syncPlugins`；和任务通知靠通知带的内容（`plugin:<编号>`）分清，各清各的 | 放弃和任务一样排未来 7 天：「7 天没打开 App 就不响了，而提醒正是给想不起来打开的人用的。」「Android 上 App 被强行停止时（一些手机的省电会这么做），系统会清掉它的全部闹钟，而通知库的记录还写着"排好了"。」（`changes/archive/2026-12-30-add-plugin-reminders/design.md` 第 2 条） |
 | 网页由现有后端容器提供，不单独走 S3 和 CloudFront | `backend/src/web-static.ts`、`backend/Dockerfile`；变更 `add-web-app-core` 的 design D2：「放弃 S3 + CloudFront：要改 DNS 和证书，登录限流依赖的「只有 ALB 一跳」也得改。」 |
 | 付款只信验签通知或服务端查单，订单只入账一次 | `billing/alipay/alipay-orders.service.ts`；`billing/alipay-app-pay` | 「条件更新让两个并发调用（通知 + 查单，或发版时的两个任务）只有一个拿到行，所以只入账一次，不需要进程内锁。」（`changes/archive/2026-12-02-add-alipay-app-pay/design.md` D4） |
 | 点数扣减用一条带条件的 UPDATE | `billing/credit.service.ts` | "This eliminates the need for SELECT-then-UPDATE and is safe under concurrent requests because PostgreSQL row-level locking serializes competing updates to the same row."（`changes/archive/2026-09-12-charging-by-token/design.md` D2） |
@@ -110,7 +110,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 测试账户只存在于秘书（编号 0），用本人令牌加 `X-Test-Account` 头进入；网页的语音握手加不了请求头，用地址参数 `?test=1` | `session/session.service.ts`；`auth/test-account` | 「它没有邮箱，登录服务里不该有它」（`changes/split-login-service/design.md` D5） |
 | 「数据只留一天」做成整号清空，不做逐行过期 | `test-account/test-account.service.ts` 的 `reset`；`user/test-account-reset` | 「逐行按时间删，会让月、周计划比日任务先消失（它们更早创建），留下残缺的数据。」（`changes/archive/2026-12-23-add-test-account/design.md` D4） |
 | 清空时保留测试账户的飞书连接和笔记表位置 | 清空的表清单是 `PERSONAL_TABLES` 减去 `plugin_connections` 和 `plugin_feishu_notes_targets`；`user/test-account-reset` | 「每天要重新走一遍飞书授权，重连后因为表位置没了又会在作者的飞书里新建一张笔记表，旧表留在原地，每天多一张孤儿表。」（`changes/archive/2026-12-23-add-test-account/design.md` D5） |
-| 网页发起的第三方授权靠一次性 `state` 的 `w.` 前缀认出来，回调 302 回站内的相对路径（插件编号取自数据库）；不为此加数据库列 | `plugins/plugin-connection.service.ts` 的 `WEB_STATE_PREFIX`、`plugins/plugin-oauth.controller.ts`；`plugin/account-link` | 「放弃给 `plugin_oauth_states` 加一列：要迁移，而且这一行用一次就删，链接失效或重复打开时查不到行，不知道该回哪里。」（变更 `add-web-app-plugins` 的 design D1） |
+| 网页发起的第三方授权靠一次性 `state` 的 `w.` 前缀认出来，回调 302 回站内的相对路径（插件编号取自数据库）；不为此加数据库列 | `plugins/plugin-connection.service.ts` 的 `WEB_STATE_PREFIX`、`plugins/plugin-oauth.controller.ts`；`plugin/account-link` | 「放弃给 `plugin_oauth_states` 加一列：要迁移，而且这一行用一次就删，链接失效或重复打开时查不到行，不知道该回哪里。」（`changes/archive/2026-12-30-add-web-app-plugins/design.md` D1） |
 | 测试模式用内存里的一个开关关掉系统日历同步和本地通知 | `frontend/lib/services/test_mode.dart`；`calendar_provider.dart`、`task_reminder_provider.dart` 里的三个出口，插件提醒在 `plugins_provider.dart` 和设提醒的界面里；`user/test-account-mode` | 「三个出口是最小面：不改 `CalendarService` 和 `TaskReminderScheduler` 本身，也就不会影响它们的测试。」（`changes/archive/2026-12-23-add-test-account/design.md` D9） |
 | 测试账户能看到的插件、能不能新建自建插件，都按主人名单派生，不手填测试账户编号 | `plugins/plugin-registry.ts` 的 `availableTo(audience, isTestAccount)`、`plugins/recipes/user-plugins.service.ts` 的 `canCreate`；`plugin/test-account`、`plugin/builder`「谁能新建」 | 「编号要先建出账户才知道，要改线上配置、重启，一个环节出错就看不到插件；重建账户后编号还会变。」（`changes/archive/2026-12-23-add-test-account/design.md` D11） |
 

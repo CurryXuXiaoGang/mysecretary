@@ -26,7 +26,7 @@
 - **THEN** SHALL 返回 404，不是网页
 
 ### Requirement: 网页用共享登录保持与结束登录
-在 curryxu.com 登录后打开秘书 SHALL 直接是已登录状态。访问令牌过期时网页 SHALL 自动续期并继续原操作；续期被拒 SHALL 跳登录页并带 `next`；续期成功、重发后仍 401 SHALL 显示错误、不跳转；网络错误和 503 SHALL NOT 导致退出。主页 SHALL 提供「退出」，退出 SHALL 结束三个子域共用的登录。网页调登录服务时 SHALL 带凭证，除 `Content-Type` 和 `Accept-Language` 外 SHALL NOT 带别的请求头，任何 2xx SHALL 视为成功。网页脚本 SHALL NOT 能读到令牌，本地存储里 SHALL NOT 有令牌。
+在 curryxu.com 登录后打开秘书 SHALL 直接是已登录状态。访问令牌过期时网页 SHALL 自动续期并继续原操作；续期被拒 SHALL 跳登录页并带 `next`，网页自己在后台取数据时被拒的除外：SHALL NOT 离开正在看的页面，用户回到网页时再跳；续期成功、重发后仍 401 SHALL 显示错误、不跳转；网络错误和 503 SHALL NOT 导致退出。主页 SHALL 提供「退出」，退出 SHALL 结束三个子域共用的登录；同一个浏览器里别的秘书标签页 SHALL 也去登录页，没保存的插件 SHALL 一起清掉，注销账号也一样。网页调登录服务时 SHALL 带凭证，除 `Content-Type` 和 `Accept-Language` 外 SHALL NOT 带别的请求头，任何 2xx SHALL 视为成功。网页脚本 SHALL NOT 能读到令牌，本地存储里 SHALL NOT 有令牌。
 
 #### Scenario: 从博客或主页过来
 - **WHEN** 已在 curryxu.com 登录，打开秘书
@@ -43,6 +43,14 @@
 #### Scenario: 退出
 - **WHEN** 点「退出」
 - **THEN** SHALL 到登录页，再打开秘书仍要求登录
+
+#### Scenario: 开着几个标签页时退出
+- **WHEN** 开着两个秘书的标签页，在其中一个里点「退出」
+- **THEN** 另一个 SHALL 也去登录页
+
+#### Scenario: 网页在后台时登录过期
+- **WHEN** 用户在反馈页写到一半去忙别的，网页自己去取数据时续期被拒
+- **THEN** SHALL 停在这一页，写的内容 SHALL 还在；用户回来以后 SHALL 跳到登录页
 
 #### Scenario: 测试模式下续期
 - **WHEN** 测试模式下网页向登录服务续期
@@ -106,3 +114,24 @@
 #### Scenario: 在手机浏览器里回主页
 - **WHEN** 用户在手机浏览器里打开秘书主页，点顶栏的小房子图标
 - **THEN** 当前标签页 SHALL 打开 curryxu.com 的主页
+
+### Requirement: 浏览器恢复页面时核对账户
+用户离开本站再后退回来时（例如从第三方的授权页），浏览器可能原样恢复之前的页面。恢复后网页 SHALL 核对现在登录的是不是同一个账户：换了账户 SHALL 改为显示现在这个账户的主页，已经退出 SHALL 回到登录页，没有变 SHALL 保持原样。
+
+#### Scenario: 离开期间换了账户
+- **WHEN** 用户在一个标签页去了飞书的授权页，又在另一个标签页切到测试账户，再回到前一个标签页按后退
+- **THEN** SHALL 显示测试账户的主页，SHALL NOT 显示原来账户的内容
+
+### Requirement: 标签页的标题和图标
+浏览器标签页的标题 SHALL 是界面语言对应的产品名（中文「我的秘书」，英文 mysecretary），切换语言后 SHALL 跟着变；SHALL 有自己的图标，和手机 App 的一样。
+
+#### Scenario: 换成英文
+- **WHEN** 用户在设置页把语言换成 English
+- **THEN** 标签页标题 SHALL 变成 mysecretary
+
+### Requirement: 手机浏览器里点输入框不放大页面
+在只有触屏的设备上点输入框、下拉框，页面 SHALL NOT 自己放大；键盘收起以后，页面 SHALL 和点之前一样宽。
+
+#### Scenario: 在 iPhone 上聊天
+- **WHEN** 用户用 iPhone 的 Safari 打开主页，点聊天输入框，发一句，再收起键盘
+- **THEN** 「发送」SHALL 一直整个在屏幕里，页面 SHALL 和点之前一样宽

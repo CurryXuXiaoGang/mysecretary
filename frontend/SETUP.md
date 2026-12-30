@@ -81,7 +81,7 @@ flutter build apk --release --build-number="$(../deploy/ci/android-version.sh pu
 - 构建：本地通知插件需要核心库脱糖（`isCoreLibraryDesugaringEnabled`）和 `multiDexEnabled`，发布包用 `android/app/proguard-rules.pro` 保留 Gson 相关类，都已经在 `android/app/build.gradle.kts` 里配好；清单里除上面的权限外，还有插件的两个接收器（到点发出、开机恢复）。**发布包默认开着资源收缩**，通知小图标 `ic_stat_task` 只在 Dart 里按名字引用，会被当成没用的资源删掉，通知就静默不显示（调试包不收缩，所以看不出来）；所以要保留 `android/app/src/main/res/raw/keep.xml`。改了图标名或加了别的按名字引用的资源，要同步改它；可以用 `aapt2 dump resources app-release.apk | grep ic_stat_task` 检查发布包里图标还在不在。
 - 授权：Android 13 起要用户允许通知权限。`USE_EXACT_ALARM` 在 Android 13 及以上装上就授予，不用用户去系统设置里开（官方文档如此；在荣耀 MagicOS 10 / Android 16 上用 `dumpsys package` 实测 `granted=true`）。拿不到精确闹钟时通知改用非精确方式，可能晚几分钟，「我的」页会提示并给跳转入口。
 - 开关：「任务提醒」只存在本设备，默认关闭；新用户在引导页授权后自动开，老用户升级后要自己在「我的」页打开，App 不会主动弹权限窗口。
-- 插件提醒：单独一个通知类别「插件提醒」（渠道 `plugin_reminder`），不管「任务提醒」开没开；用通知库的每天、每周重复，重启手机、更新 App 之后由库自己恢复。用户给插件设提醒时才申请通知权限。**还没在真机上试过**，验收清单见 `openspec/changes/add-plugin-reminders/tasks.md` 的 7.1。
+- 插件提醒：单独一个通知类别「插件提醒」（渠道 `plugin_reminder`），不管「任务提醒」开没开；用通知库的每天、每周重复，重启手机、更新 App 之后由库自己恢复。用户给插件设提醒时才申请通知权限。**还没在真机上试过**，验收清单见 `openspec/changes/archive/2026-12-30-add-plugin-reminders/tasks.md` 的 7.1。
 - 已验证：在荣耀 VKI-AN00（MagicOS 10 / Android 16）上，打开开关并授权后通知按时弹出；开关没打开时不弹，也不请求权限。发布包（GitHub 上的正式包，开着代码混淆和资源收缩）也验证过：补上 `keep.xml` 之前通知不弹，补上之后的正式包通知正常弹出。
 - **未验证**（没有逐项记录结果）：重启手机后通知是否仍在（Android 12 及以上如果不弹，先试把 `AndroidManifest.xml` 里 `ScheduledNotificationBootReceiver` 的 `android:exported` 改成 `true`）；划掉 App 后是否仍弹出；各国产 ROM 需要用户手动做哪些设置（自启动、电池优化）；会话已失效时点通知，登录后落在哪一页；Android 12 / 13；200 条以上任务时系统的闹钟数量上限；聊天里改任务后通知的变化。验证清单和命令见 `openspec/changes/archive/2026-12-16-add-task-notifications/plan.md` 的 Task 5。
 
@@ -98,7 +98,7 @@ flutter build apk --release --build-number="$(../deploy/ci/android-version.sh pu
   - 真机：用 Xcode 打开 `ios/Runner.xcworkspace`，在 Runner 的「Signing & Capabilities」里选自己的 Team；手机上先在「设置 → 隐私与安全性」里打开「开发者模式」；第一次运行后在「设置 → 通用 → VPN 与设备管理」里信任开发者；然后在 Xcode 里直接运行，或者 `flutter run -d <iPhone> --release`。免费 Apple 账号签出来的包 7 天后过期，要重新装一次；付费账号是 1 年。
   - 没有 iOS 安装包，也没有发布流水线，也没有 iOS 的 PR 检查（GitHub 托管的 macOS 运行器在这个仓库上分不到），iOS 有没有被改坏要在本机构建才知道。
 - **已验证**（iPhone 17 Pro 模拟器，iOS 26.5，Xcode 27.3）：能构建、能启动；两个原生通道可用；日历同步在已授权时写入、重复同步不重复、清空后删除，被拒绝时返回 `PERMISSION_DENIED`；提醒的平台层初始化和安排通知不抛异常；明文 HTTP 访问本机可用。
-- **未验证**（要点系统弹窗或等通知到点：可以单独建一个只有界面测试的 Xcode 工程去点，插件提醒就是这样走的；也可以人在 DeviceHub 里操作）：首次同步弹出日历完整访问请求并点允许、从「仅添加」升级为完整访问、从「我的」页和引导页申请通知权限、任务通知的到点横幅（前台、后台）、点击任务通知打开任务详情、重启后通知仍在、麦克风授权和语音输入、朗读；用 Xcode 27 的 DeviceHub（`/Applications/Xcode.app/Contents/Applications/DeviceHub.app`，代替了 Simulator.app）打开模拟器就能验证，清单见 `openspec/changes/add-ios-parity/` 的验收任务。
+- **未验证**（要点系统弹窗或等通知到点：可以单独建一个只有界面测试的 Xcode 工程去点，插件提醒就是这样走的；也可以人在 DeviceHub 里操作）：首次同步弹出日历完整访问请求并点允许、从「仅添加」升级为完整访问、从「我的」页和引导页申请通知权限、任务通知的到点横幅（前台、后台）、点击任务通知打开任务详情、重启后通知仍在、麦克风授权和语音输入、朗读；用 Xcode 27 的 DeviceHub（`/Applications/Xcode.app/Contents/Applications/DeviceHub.app`，代替了 Simulator.app）打开模拟器就能验证，清单见 `openspec/changes/archive/2026-12-30-add-ios-parity/` 的验收任务。
 
 ## 6. 最低版本
 
