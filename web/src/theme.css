@@ -236,6 +236,7 @@ input[type=checkbox].switch{appearance:none;flex:none;position:relative;width:44
 .packages button{padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);text-align:left}
 .packages button[aria-pressed=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);background:var(--primary-soft)}
 .packages .tag{flex:none;background:var(--primary);color:var(--on-primary)}.packages .tag.value{background:var(--warning)}
+.topup .later{color:var(--text2)}.topup .refund{font-size:13px}.topup .tag.paid,.topup .tag.refunding,.topup .tag.refunded{font-size:13px}
 .topup .tag.paid{background:var(--success-soft);color:var(--success)}.topup .tag.refunding{background:var(--warning-soft);color:var(--warning)}
 .refund{display:block;margin:0 -8px 0 auto;color:var(--primary);font-weight:600}
 .explain{border:0;background:var(--subtle);color:var(--text2);font-size:13px}.explain b{color:var(--text);font-size:15px}.rules{margin:4px 0 12px;padding-left:18px}.rules:last-child{margin-bottom:0}

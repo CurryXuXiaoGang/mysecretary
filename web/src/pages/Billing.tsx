@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { api, ApiError, browser } from '../api';
+import { api, ApiError, browser, sameUser } from '../api';
 import { keepOrder } from '../billing/lastOrder';
 import { useTopup } from '../billing/useTopup';
 import { useLoad } from '../calendar/useLoad';
@@ -60,7 +60,7 @@ export function Billing({ userId }: { userId: string }) {
       if (!e.persisted) return;
       clearTimeout(leaving.current);
       setBusy(null);
-      again();
+      setMessage(null); // 走之前说过「没能打开」的，回来时已经不对了
     };
     window.addEventListener('pageshow', restored);
     return () => window.removeEventListener('pageshow', restored);
@@ -71,10 +71,11 @@ export function Billing({ userId }: { userId: string }) {
   const pay = async () => {
     setBusy('pay');
     setMessage(null);
-    clear();
     try {
+      if (!(await sameUser(userId))) return; // 整页正在换掉
       const order = await api<{ outTradeNo: string; payUrl?: string }>('/billing/alipay/web-orders', 'POST', { packageCode: chosen.code });
       if (!mounted.current) return; // 等的时候人已经去了别的页面：不把他带走
+      clear(); // 单下成了才收起上一单的：没下成的话，上一单还要接着确认
       keepOrder(userId, { no: order.outTradeNo, returned: false });
       if (order.payUrl) {
         // 没走成的（断网、按了停止），人还在这一页：说一声，能再点
@@ -96,6 +97,8 @@ export function Billing({ userId }: { userId: string }) {
     setBusy('refund');
     setMessage(null);
     try {
+      if (!(await sameUser(userId))) return; // 整页正在换掉
+      if (topup?.is === 'paid') clear(); // 「充值成功」不和退款结果摆在一起
       const done = await api<{ status: string; amountCents: number }>(`/billing/orders/${x.orderId}/refund`, 'POST');
       setMessage({ text: done.status === 'refunded' ? t('billingRefundDone', { amount: yuan(done.amountCents) }) : t('billingRefundPending') });
     } catch (e) {
@@ -115,7 +118,7 @@ export function Billing({ userId }: { userId: string }) {
       <div className="topup grow">
         <div role="status">
           {topup && (
-            <div className="card">
+            <div className={topup.is === 'slow' ? 'card later' : 'card'}>
               {topup.is === 'paid' ? (
                 <>
                   <div className="ok">{t(topup.late ? 'billingAdded' : 'billingTopUpSuccess', { points: topup.order.points })}</div>

@@ -220,8 +220,10 @@ describe('设置页', () => {
     await open('/settings');
     await click(button('注销账户'));
     sessionStorage.setItem('pluginDraft:u1:new', '{}');
+    sessionStorage.setItem('topup:u1', '{"no":"ap1web","returned":false}');
     await click(inDialog('确认注销'));
     expect(sessionStorage.getItem('pluginDraft:u1:new'), '没保存的插件不留给下一个人').toBeNull();
+    expect(sessionStorage.getItem('topup:u1'), '去付过的那一单也不留').toBeNull();
     expect(calls(`${LOGIN}/auth/account/delete`, 'POST')).toHaveLength(1);
     expect(gone[0]).toContain('https://curryxu.com/login?next=');
   });
