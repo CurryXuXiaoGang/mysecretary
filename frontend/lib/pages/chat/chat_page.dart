@@ -212,7 +212,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ),
         body: Column(
           children: [
-            if (showsCreditsBannerOf(ref))
+            if (outOfCreditsOf(ref))
               InsufficientCreditsBanner(
                 onTap: () => openBilling(context, from: 'banner'),
               ),

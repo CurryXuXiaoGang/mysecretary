@@ -74,7 +74,7 @@ class _InlineChatState extends ConsumerState<InlineChat> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
+          if (outOfCreditsOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
           AnimatedContainer(
             key: const Key('inline-chat-panel'),
             duration: const Duration(milliseconds: 200),

@@ -21,15 +21,11 @@ import 'voice_message.dart';
 import 'voice_mic_button.dart';
 import 'voice_status_line.dart';
 
-// 点数余额已知为 0 才禁用输入（null 表示还在加载，允许发送）
-bool chatInputDisabledOf(WidgetRef ref) {
+// 已知点数用完了才停用输入框、出横幅（null 表示还没取到，允许发送）。退过款的余额可能是负的
+bool outOfCreditsOf(WidgetRef ref) {
   final billing = ref.watch(billingProvider);
-  return billing != null && billing.balance == 0;
+  return billing != null && billing.balance <= 0;
 }
-
-// 余额不足横幅：余额为 0，或者刚收到服务端的「点数不足」
-bool showsCreditsBannerOf(WidgetRef ref) =>
-    chatInputDisabledOf(ref) || ref.watch(chatProvider.select((s) => s.errorCode)) == 'insufficient_credits';
 
 // 底部输入条：麦克风键（按住说话）、文字框、发送键。聊天页和日历页、详情页的聊天框共用同一个，
 // 所以语音输入、字数限制、余额不足时的禁用都和聊天页完全一致
@@ -201,7 +197,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     final voice = _voice.state.value;
     final recording = voice.phase != VoicePhase.idle;
     final isStreaming = ref.watch(chatProvider.select((s) => s.isStreaming));
-    final isInputDisabled = chatInputDisabledOf(ref);
+    final isInputDisabled = outOfCreditsOf(ref);
     final pillBorder = OutlineInputBorder(
       borderRadius: AppRadius.full,
       borderSide: BorderSide(color: c.border),

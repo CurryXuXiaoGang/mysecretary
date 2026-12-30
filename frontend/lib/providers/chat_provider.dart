@@ -8,6 +8,7 @@ import '../models/plugin_page.dart';
 import '../services/api_error.dart';
 import '../services/api_service.dart';
 import 'auth_provider.dart';
+import 'billing_provider.dart';
 import 'calendar_provider.dart';
 import 'chat_merge.dart';
 
@@ -79,12 +80,14 @@ class ChatState {
 }
 
 class ChatNotifier extends StateNotifier<ChatState> {
-  ChatNotifier({this.onMessageDone, this.onTestAccountReset, ChatSendStream? sendStream})
+  ChatNotifier({this.onMessageDone, this.onReplyEnded, this.onTestAccountReset, ChatSendStream? sendStream})
       : _sendStream = sendStream ?? ApiService().sendMessage,
         super(const ChatState());
 
   final _api = ApiService();
   final Future<void> Function()? onMessageDone;
+  // 每次回复结束，出错的也算：点数可能刚好用完
+  final void Function({required bool outOfCredits})? onReplyEnded;
   // 测试账户在聊天里说「清理数据」、reset_test_account 成功之后，让点数、日历、插件重新加载
   final Future<void> Function()? onTestAccountReset;
   final ChatSendStream _sendStream;
@@ -223,6 +226,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       clearStatus: true,
       completedReplies: state.completedReplies + 1,
     );
+    onReplyEnded?.call(outOfCredits: errorCode == 'insufficient_credits');
     if (finished || reset) {
       await _reload();
       try {
@@ -262,6 +266,11 @@ final chatProvider = StateNotifierProvider<ChatNotifier, ChatState>((ref) {
   return ChatNotifier(
     onMessageDone: () async {
       await ref.read(calendarProvider.notifier).syncToday();
+    },
+    onReplyEnded: ({required outOfCredits}) {
+      final billing = ref.read(billingProvider.notifier);
+      if (outOfCredits) billing.markEmpty();
+      billing.load(); // ignore: discarded_futures
     },
     onTestAccountReset: () => ref.read(authProvider.notifier).afterTestDataReset(),
   );

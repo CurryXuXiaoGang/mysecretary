@@ -92,7 +92,7 @@ class _PluginAskPageState extends ConsumerState<PluginAskPage> {
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                           child: Text(l.pluginAskGone, style: AppText.caption.copyWith(color: c.textSecondary)),
                         ),
-                      if (showsCreditsBannerOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
+                      if (outOfCreditsOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
                       Expanded(child: ChatMessageList(controller: _scrollController, question: question)),
                       SafeArea(
                         top: false,
