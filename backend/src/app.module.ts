@@ -90,7 +90,8 @@ import { HealthController } from './health/health.controller';
           UsageDaily,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
-        logging: configService.get<string>('app.env') === 'development',
+        // 不开 query 和 error：TypeORM 自带的日志会把参数一起打印出来
+        logging: configService.get<string>('app.env') === 'development' ? ['schema', 'warn'] : false,
       }),
       inject: [ConfigService],
     }),

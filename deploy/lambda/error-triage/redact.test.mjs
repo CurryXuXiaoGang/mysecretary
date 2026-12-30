@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { redact, redactRecord } from './redact.mjs';
+import { redact, redactRecord, withholdIfSuspicious } from './redact.mjs';
+import { parseErrorEvent } from './parse.mjs';
 import { leaks } from './test-helpers.mjs';
 
 const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
@@ -441,4 +442,69 @@ test('用户编号', () => {
   ]) assert.equal(redact(input), expected);
   const keep = '反馈 5 失败 order=12 挪动逾期任务 7 失败 superuser=1 用户 abc';
   assert.equal(redact(keep), keep);
+});
+
+// util.inspect 打印 TypeORM 错误的样子：参数分成几行、小写键名。内容是假数据
+const DUMP = [
+  'QueryFailedError: unsupported Unicode escape sequence',
+  '    at PostgresQueryRunner.query (/app/node_modules/typeorm/driver.js:1:1) {',
+  "  query: 'INSERT INTO \"user_plugins\"(\"id\", \"package\") VALUES ($1, $2)',",
+  '  parameters: [',
+  "    'u-abc',",
+  `    '{"howTo":"紫色长颈鹿] } 慢一点"}'`,
+  '  ],',
+  '  driverError: error: unsupported Unicode escape sequence',
+  "  where: 'JSON data, line 1: 紫色长颈鹿'",
+  '}',
+].join('\n');
+
+const throughTriage = (event) => withholdIfSuspicious(redactRecord(parseErrorEvent(JSON.stringify({ level: 'error', context: 'ExceptionsHandler', ...event }))));
+
+test('小写多行的参数列表：从参数开始删到末尾，语句和代码帧保留', () => {
+  for (const event of [{ message: DUMP }, { message: 'unsupported', stack: DUMP }]) {
+    const rec = throughTriage(event);
+    assert.ok(!JSON.stringify(rec).includes('长颈鹿'), JSON.stringify(rec));
+    assert.equal(rec.withheld, false);
+    assert.ok(rec.stack.includes('PostgresQueryRunner.query'));
+    assert.ok(rec.stack.includes('INSERT INTO'));
+  }
+});
+
+test('参数列表的其他写法：JSON 键名、对象、首字母大写', () => {
+  for (const text of ['x {"parameters":["长颈鹿"]}', 'x parameters: {\n  name: \'长颈鹿\'\n}', 'x Parameters = [\n\'长颈鹿\']']) {
+    assert.ok(!redact(text).includes('长颈鹿'), redact(text));
+  }
+});
+
+test('认不出、又像带了参数的写法整段扣留', () => {
+  for (const message of [
+    'query failed with params [ \'长颈鹿\' ]',
+    'query failed, parameters were: (\'长颈鹿\')\n[1]',
+    'parameters: Array(101) [ \'长颈鹿\' ]',
+    "insert failed { driverError: error: boom, where: '长颈鹿' }",
+    "insert failed\n  parameters: '长颈鹿'",
+  ]) {
+    const rec = throughTriage({ message });
+    assert.ok(!JSON.stringify(rec).includes('长颈鹿'), JSON.stringify(rec));
+  }
+});
+
+test('提到参数的普通报错不扣留', () => {
+  for (const message of ['Missing required parameters', 'invalid parameter: out_trade_no', '数据库报错 code=22P02', 'Tool x failed: QueryFailedError: 数据库报错 code=23505 constraint=UQ_abc']) {
+    assert.equal(throughTriage({ message }).withheld, false, message);
+  }
+});
+
+test('数据库原话里引用的值被替换', () => {
+  const out = redact('QueryFailedError: invalid input syntax for type bigint: "长颈鹿"\ninvalid input value for enum status: "长颈鹿"');
+  assert.ok(!out.includes('长颈鹿'), out);
+  assert.ok(out.includes('for type bigint'));
+});
+
+test('超长的参数标记不会让脱敏变慢', () => {
+  for (const input of ['parameters '.repeat(30_000), 'parameters: '.repeat(30_000), `params${' '.repeat(100_000)}x`]) {
+    const start = performance.now();
+    withholdIfSuspicious({ context: '', message: redact(input), stack: '' });
+    assert.ok(performance.now() - start < 1500);
+  }
 });
