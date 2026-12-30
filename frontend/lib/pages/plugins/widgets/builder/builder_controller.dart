@@ -283,8 +283,9 @@ class BuilderController extends ChangeNotifier {
 
   void back() {
     if (_saving) return;
-    if (_detour) return _go(BuilderStep.result);
     final i = _steps.indexOf(_step!);
+    // i 小于 0：在"更多设置"里混着搭过、又改回来，这一类的几步里没有"更多设置"。也回最后一步
+    if (_detour || i < 0) return _go(BuilderStep.result);
     _go(i > 0 ? _steps[i - 1] : null);
   }
 

@@ -32,6 +32,8 @@ class _FakePluginsNotifier extends PluginsNotifier {
   bool installCalled = false;
   String? installedId;
   Object? installError;
+  PluginsState get now => state;
+  void emit(PluginsState next) => state = next;
 
   @override
   Future<void> load() async {
@@ -195,6 +197,17 @@ void main() {
       expect(find.text('Install'), findsOneWidget);
       expect(find.text('Installed'), findsOneWidget);
       expectNoCjk(tester, allow: {'每日AI新闻', '每天精选 AI 资讯'});
+    });
+
+    testWidgets('已经有列表时悄悄重取（比如从后台切回来）：不闪成转圈，没取到也还是原来的', (tester) async {
+      await pumpList(tester, [makePluginSummary()]);
+      final fake = ProviderScope.containerOf(tester.element(find.byType(PluginListPage))).read(pluginsProvider.notifier) as _FakePluginsNotifier;
+      fake.emit(fake.now.copyWith(loading: true));
+      await tester.pump();
+      expect([find.text('每日AI新闻').evaluate().length, find.byType(CircularProgressIndicator).evaluate().length], [1, 0]);
+      fake.emit(fake.now.copyWith(loading: false, error: '网络连接失败，请检查网络后重试'));
+      await tester.pump();
+      expect([find.text('每日AI新闻').evaluate().length, find.text('网络连接失败，请检查网络后重试').evaluate().length], [1, 0]);
     });
 
     testWidgets('显示插件名和简介', (tester) async {
@@ -423,6 +436,29 @@ void main() {
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.text('删除后，这个插件和它记下的内容都会删除'), findsNothing);
+    });
+
+    testWidgets('删掉了，只是随后没重取到列表：这一行也没有了，别的还在', (tester) async {
+      var gone = false;
+      Map<String, dynamic> row(String id, String name, {bool needsFix = false}) =>
+          {'id': id, 'name': name, 'intro': '', 'icon': {'glyph': '水', 'color': '#2563EB'}, 'mine': true, 'installed': true, 'needsFix': needsFix};
+      http
+        ..statusOf = ((o) => o.path == '/plugins' && gone ? 503 : 200)
+        ..bodyOf = (o) {
+          if (o.method == 'DELETE') gone = true;
+          return o.path == '/plugins' ? [row('u-1', '坏掉的', needsFix: true), row('u-2', '喝水记录')] : {'success': true};
+        };
+      await tester.pumpWidget(ProviderScope(
+        overrides: [pluginBuilderInfoProvider.overrideWith((_) async => const BuilderInfo(canCreate: false, colors: [], limits: {}))],
+        child: testMaterialApp(theme: AppTheme.light, home: const PluginListPage()),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('需要修改'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(gone, isTrue);
+      expect([find.text('坏掉的').evaluate().length, find.text('喝水记录').evaluate().length], [0, 1]);
     });
   });
 

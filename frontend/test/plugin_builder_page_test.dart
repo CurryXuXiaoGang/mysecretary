@@ -7,6 +7,8 @@ import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/builder_controller.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/builder_flow.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/color_dots.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_icon_view.dart';
 import 'package:mysecretary/providers/language_provider.dart';
@@ -1474,6 +1476,26 @@ void main() {
       expect(saved['record'], isNotNull);
     });
 
+    testWidgets('混着搭、点了「改好了」，回来又改回原样：返回到最后一步，不会掉回「选用途」', (tester) async {
+      await open(tester);
+      await tapText(tester, 'AI 每天现写');
+      await tester.enterText(find.byKey(const ValueKey('input-request')), '写一句提醒喝水的话');
+      await tester.pumpAndSettle();
+      await tapText(tester, '改好了');
+      await tapText(tester, '上一步');
+      await tapText(tester, '昨天和这周的数');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('建好以后是这样'), findsOneWidget);
+      expect(find.text('6/6'), findsOneWidget);
+      await tapText(tester, '上一步');
+      expect(find.text('5/6'), findsOneWidget);
+      for (var i = 0; i < 3; i++) {
+        await tapText(tester, '上一步');
+      }
+      expect(textOf(tester, '名字'), '喝水记录');
+    });
+
     testWidgets('混着搭之后又改回来：又认得出是记东西', (tester) async {
       await open(tester);
       await tapText(tester, '不给');
@@ -1741,6 +1763,62 @@ void main() {
       expect(((put.data as Map)['icon'] as Map)['glyph'], '水');
       expect(plugins.loads, loadsBefore + 1);
       expect(find.text('OPEN'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 编辑时换掉卡片又换回来：返回到最后一步，再上一步是「要不要到点提醒」', (tester) async {
+      final http = await open(tester, packageOf(PurposeKind.log));
+      for (var i = 0; i < 4; i++) {
+        await tapText(tester, '下一步');
+      }
+      await tapText(tester, '更多设置');
+      await tapText(tester, 'AI 每天现写');
+      await tester.enterText(find.byKey(const ValueKey('input-request')), '写一句提醒喝水的话');
+      await tester.pumpAndSettle();
+      await tapText(tester, '改好了');
+      await tapText(tester, '上一步');
+      await tapText(tester, '不给');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('建好以后是这样'), findsOneWidget);
+      await tapText(tester, '上一步');
+      expect(find.text('要不要到点提醒你？'), findsOneWidget);
+      await tapText(tester, '下一步');
+      await tapText(tester, '保存');
+      expect(sentOf(http).containsKey('daily'), isFalse); // 「不给」就是没有这一项
+      expect(sentOf(http)['name'], '喝水记录');
+    });
+
+    test('每一类编辑时都一样：换掉又换回来，返回到最后一步，一直往回是打开时的那一步', () {
+      for (final kind in PurposeKind.values) {
+        final draft = builderInfo().purposes.firstWhere((p) => p.kind == kind).examples.first.draft;
+        final edit = BuilderController.edit(builderInfo(), 'zh', 'u-1', draft.copy(), hasRecords: false);
+        final entry = edit.step;
+        while (edit.step != BuilderStep.result) {
+          edit.next();
+        }
+        final (daily, prompt, page) = (edit.draft.daily, edit.draft.dailyPrompt, edit.draft.page);
+        edit
+          ..openMore()
+          ..edit((d) => d
+            ..daily = daily == RecipeDailySource.model ? RecipeDailySource.recordsSummary : RecipeDailySource.model
+            ..dailyPrompt = '写一句')
+          ..next()
+          ..back();
+        expect(edit.step, BuilderStep.more, reason: '$kind');
+        edit
+          ..edit((d) => d
+            ..daily = daily
+            ..dailyPrompt = prompt
+            ..page = page)
+          ..back();
+        expect(edit.step, BuilderStep.result, reason: '$kind');
+        for (var i = 0; i < 6 && !edit.atEntry; i++) {
+          edit.back();
+        }
+        expect(edit.step, entry, reason: '$kind');
+        edit.dispose();
+      }
     });
 
     testWidgets('Scenario 混着搭过的插件：直接打开更多设置，内容都在；返回就离开', (tester) async {

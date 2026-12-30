@@ -154,12 +154,19 @@ export function Messages({ user, home, taps = 0, question }: Pick<Props, 'user' 
   }, [follow, firstId]);
   useEffect(fill, [fill, firstId]);
 
-  const rows: ReactNode[] = chat.messages.map((m, i) =>
-    <Bubble key={m.id} message={m} user={user} ref={i === tail ? card : i === tail - 1 ? above : undefined} />);
-  // 正在输出的回答、出错的原因接着上面的问题，不能跟在每日卡片后面：那里在画面外
-  rows.splice(tail, 0,
+  // 没得到回答的原因写在那一句正下面，那一句已经清空掉的写在最后。正在输出的回答、记录没取到的原因接着上面的问题，不能跟在每日卡片后面：那里在画面外
+  const { failure } = chat, shown = chat.messages.some((m) => m.id === failure?.id);
+  const why = (text: string) => <p key="error" className="error">{text}</p>;
+  const latest = [
     chat.streaming && <div key="streaming" className="msg"><Avatar kind="assistant" id={user?.assistantAvatar} size={32} /><div className="bubble"><MessageText text={`${chat.partial}▌`} /></div></div>,
-    chat.error && <p key="error" className="error">{chat.error}</p>);
+    (failure ? !shown && why(failure.text) : chat.loadError && why(chat.loadError)),
+  ];
+  const rows: ReactNode[] = chat.messages.flatMap((m, i) => [
+    ...(i === tail ? latest : []),
+    <Bubble key={m.id} message={m} user={user} ref={i === tail ? card : i === tail - 1 ? above : undefined} />,
+    m.id === failure?.id && why(failure.text),
+  ]);
+  if (tail === chat.messages.length) rows.push(...latest);
   if (question) rows.push(<Bubble key="question" message={{ id: 'question', role: 2, content: question.text, createdAt: question.at }} user={user} />);
 
   return (

@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
+import '../../providers/app_return_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../models/task.dart';
@@ -28,10 +31,40 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   void initState() {
     super.initState();
     Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(calendarProvider.notifier).init();
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _init());
   }
+
+  void _init() {
+    if (mounted) ref.read(calendarProvider.notifier).init(marksMonth: _focusedDay);
+  }
+
+  void _retry() => ref.read(calendarProvider.notifier).retry(marksMonth: _focusedDay);
+
+  // 这天的任务没取到、也没有旧的可看：和任务详情没取到时一样
+  Widget _failed(String reason) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(reason, textAlign: TextAlign.center, style: AppText.body.copyWith(color: context.colors.textSecondary)),
+              const SizedBox(height: 16),
+              TextButton(onPressed: _retry, child: Text(context.l10n.commonRetry)),
+            ],
+          ),
+        ),
+      );
+
+  // 旧的还在，只是没取到新的：在列表上面写一行
+  Widget _failedLine(String reason) => Padding(
+        padding: const EdgeInsets.only(left: 16, right: 8, bottom: 4),
+        child: Row(
+          children: [
+            Expanded(child: Text(reason, style: AppText.caption.copyWith(color: context.colors.textSecondary))),
+            TextButton(onPressed: _retry, child: Text(context.l10n.commonRetry)),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -41,9 +74,25 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final c = context.colors;
     final l = context.l10n;
     final locale = Localizations.localeOf(context).languageCode;
+    final weekdayStyle = AppText.captionStrong.copyWith(color: c.textWeak);
 
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
-      if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+      // 变回 0 是换了账户、登录失效，聊天整个重来了
+      if (next > (prev ?? 0)) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+    });
+    ref.listen<int>(appReturnsProvider, (_, __) => ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay));
+    // 过了零点，选中的「今天」换成新的一天：月历停在原来那个月的，跟着翻过去
+    ref.listen<DateTime>(calendarProvider.select((s) => s.selectedDate), (before, now) {
+      if (!ref.read(authProvider).isLoggedIn) return;
+      if (before == null || _focusedDay.year != before.year || _focusedDay.month != before.month) return;
+      setState(() => _focusedDay = now);
+      if (now.month != before.month) ref.read(calendarProvider.notifier).loadMonthMarks(month: now);
+    });
+    // 停在这一页时换了账户、清空了测试数据：日历整个重来，什么都还没取
+    ref.listen(calendarProvider.notifier, (_, __) {
+      if (!ref.read(authProvider).isLoggedIn) return; // 登录失效了，马上去登录页
+      setState(() => _focusedDay = DateTime.now());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _init());
     });
 
     String headerText;
@@ -112,6 +161,9 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                 Card(
                   margin: const EdgeInsets.all(16),
                   child: TableCalendar<Task>(
+                    locale: locale,
+                    // 自带的 16 放不下中文，系统字号调大了也要跟着高；格子窄、放不下一行的，整个缩小
+                    daysOfWeekHeight: (MediaQuery.textScalerOf(context).scale(weekdayStyle.fontSize!) * weekdayStyle.height!).ceilToDouble() + 4,
                     firstDay: DateTime.now().subtract(const Duration(days: 365)),
                     lastDay: DateTime.now().add(const Duration(days: 365)),
                     focusedDay: _focusedDay,
@@ -124,6 +176,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       ref.read(calendarProvider.notifier).selectDate(selected);
                     },
                     onPageChanged: (focusedDay) {
+                      // 不是用户翻的，是这里换了日子、月历自己翻过来的：圆点已经在取了
+                      if (focusedDay.year == _focusedDay.year && focusedDay.month == _focusedDay.month) return;
                       Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
                       setState(() => _focusedDay = focusedDay);
                       ref.read(calendarProvider.notifier).loadMonthMarks(month: focusedDay);
@@ -153,9 +207,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                         child: Icon(Icons.chevron_right_rounded, size: 20, color: c.textSecondary),
                       ),
                     ),
-                    daysOfWeekStyle: DaysOfWeekStyle(
-                      weekdayStyle: AppText.captionStrong.copyWith(color: c.textWeak),
-                      weekendStyle: AppText.captionStrong.copyWith(color: c.textWeak),
+                    calendarBuilders: CalendarBuilders(
+                      // 和自带的一样，不念给读屏听：点日子时会念是星期几
+                      dowBuilder: (_, day) => ExcludeSemantics(
+                        child: Center(
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(DateFormat.E(locale).format(day), style: weekdayStyle)),
+                        ),
+                      ),
                     ),
                     calendarStyle: CalendarStyle(
                       outsideDaysVisible: false,
@@ -221,9 +279,12 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
           ),
 
           // Task list
-          if (state.isLoading)
-            const SliverFillRemaining(child: Center(child: CircularProgressIndicator()))
-          else if (state.selectedDateTasks.isEmpty)
+          if (state.error case final reason? when taskCount > 0) SliverToBoxAdapter(child: _failedLine(reason)),
+          if (state.error case final reason? when taskCount == 0)
+            SliverFillRemaining(hasScrollBody: false, child: _failed(reason))
+          else if (!state.selectedDateLoaded)
+            const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
+          else if (taskCount == 0)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(
@@ -271,6 +332,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             InlineChat(
               hintText: l.inlineChatHintCalendar,
               entry: 'calendar_inline',
+              keepsDraft: true,
               maxPanelHeight: constraints.maxHeight * 0.5,
               contextBuilder: () => ChatContext.calendar(ref.read(calendarProvider).selectedDate),
             ),
@@ -387,7 +449,7 @@ class _TaskCard extends StatelessWidget {
                           Icon(Icons.access_time_rounded, size: 12, color: c.textWeak),
                           const SizedBox(width: 4),
                           Text(
-                            '${task.startTime}${task.endTime != null ? ' - ${task.endTime}' : ''}',
+                            clockRangeText(task.startTime!, task.endTime),
                             style: AppText.caption.copyWith(color: c.textWeak),
                           ),
                           if (task.estimatedDurationMin != null) ...[

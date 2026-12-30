@@ -139,8 +139,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       _actionLoading = true;
     });
     try {
-      await ApiService().deleteRecipe(widget.pluginId);
-      await ref.read(pluginsProvider.notifier).load();
+      await ref.read(pluginsProvider.notifier).delete(widget.pluginId);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

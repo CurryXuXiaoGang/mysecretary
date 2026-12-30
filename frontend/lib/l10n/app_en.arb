@@ -61,6 +61,8 @@
   "loginRetryInMinutes": " (try again in {minutes} min)",
   "loginRetryInHours": " (try again in {hours} h)",
   "loginRetryInHoursMinutes": " (try again in {hours} h {minutes} min)",
+  "offlineTitle": "Can't connect right now",
+  "offlineKept": "You're still signed in. Pick up where you left off once you're connected.",
   "loginGoRegister": "Create an account",
   "loginForgotPassword": "Forgot password?",
   "loginAgreementPrefix": "By logging in, you agree to our ",

@@ -161,6 +161,42 @@ void main() {
     expect(ids(n), ['a', 'b', 'c']);
   });
 
+  test('删除之前就去取的，删了以后才回来：不会又冒出来，圆点再取一次', () async {
+    final slowDay = Completer<List<Task>>();
+    final slowMarks = Completer<Map<String, int>>();
+    final before = [makeTask(id: 'a', periodStart: dayKey), makeTask(id: 'c', periodStart: dayKey)];
+    var marksCalls = 0;
+    final n = CalendarNotifier(
+      fetchUpcoming: () async => [],
+      syncCalendar: (_) async => false,
+      scheduleReminders: (_) async {},
+      deleteRequest: (_) async {},
+      fetchDayTasks: (_) => slowDay.future,
+      fetchMarks: (_) => marksCalls++ == 0 ? slowMarks.future : Future.value({dayKey: 1}),
+    );
+    unawaited(n.selectDate(day));
+    unawaited(n.loadMonthMarks());
+    await n.deleteTask('a');
+    slowDay.complete(before);
+    slowMarks.complete({dayKey: 2});
+    await pumpEventQueue();
+    expect(ids(n), ['c']);
+    expect([n.state.calendarMarks[dayKey], marksCalls], [1, 2]);
+  });
+
+  test('删除还在路上时取回来的：不会又冒出来；没删成的，回到列表里，也只有一份', () async {
+    final gate = Completer<void>();
+    final n = await build(deleteRequest: (_) => gate.future);
+    final pending = expectLater(n.deleteTask('a'), throwsA(isA<DioException>()));
+    await n.loadDateTasks(day);
+    expect(ids(n), ['b', 'c']);
+    gate.completeError(apiError(500, {}));
+    await pending;
+    expect(ids(n), ['a', 'b', 'c']);
+    await n.loadDateTasks(day);
+    expect(ids(n), ['a', 'b', 'c']);
+  });
+
   test('同步失败（比如没有日历权限）：任务仍然是已删除，不抛错', () async {
     final n = await build(syncCalendar: (_) async => throw Exception('PERMISSION_DENIED'));
 

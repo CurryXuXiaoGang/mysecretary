@@ -159,7 +159,7 @@ void main() {
     expect(n.state.tasksByDate.values.every((list) => list.single.status == 2), isTrue);
   });
 
-  test('在途期间列表被重新加载（服务端还是旧状态）：成功后仍显示目标状态', () async {
+  test('在途期间列表被重新加载（服务端还是旧状态）：勾不弹回去，成功后也还是勾着', () async {
     final gate = Completer<Task>();
     final n = await build(setCompletion: (id, done) {
       calls.add((id, done));
@@ -168,11 +168,41 @@ void main() {
 
     final pending = n.setTaskCompleted('t1', true);
     await n.loadDateTasks(day);
-    expect(statusOf(n, 't1'), 1);
+    expect(statusOf(n, 't1'), 2);
 
     gate.complete(makeTask(id: 't1', status: 2));
     await pending;
 
     expect(statusOf(n, 't1'), 2);
+  });
+
+  test('勾选之前就去取的，勾完了才回来：是旧的，勾还在；勾完以后再取的，以服务端为准', () async {
+    final slow = Completer<List<Task>>();
+    var first = true;
+    final n = CalendarNotifier(
+      fetchUpcoming: () async => [],
+      scheduleReminders: (_) async {},
+      setCompletion: (id, _) async => makeTask(id: id, status: 2),
+      fetchDayTasks: (_) {
+        if (!first) return Future.value([makeTask(id: 't1')]); // 又在电脑上取消勾选了
+        first = false;
+        return slow.future;
+      },
+    );
+    unawaited(n.selectDate(day));
+    await n.setTaskCompleted('t1', true);
+    slow.complete([makeTask(id: 't1')]);
+    await pumpEventQueue();
+    expect(statusOf(n, 't1'), 2);
+
+    await n.loadDateTasks(day);
+    expect(statusOf(n, 't1'), 1);
+  });
+
+  test('没勾上的：之后取回来的照服务端的', () async {
+    final n = await build(setCompletion: (_, __) async => throw apiError(400, {'message': '该任务不能勾选完成'}));
+    await expectLater(n.setTaskCompleted('t1', true), throwsA(isA<DioException>()));
+    await n.loadDateTasks(day);
+    expect(statusOf(n, 't1'), 1);
   });
 }

@@ -9,7 +9,10 @@ import 'services/crash/crash_reporter.dart';
 import 'services/crash/native_crash.dart';
 import 'services/page_tracker.dart';
 import 'services/legal_service.dart';
+import 'providers/app_return_provider.dart';
 import 'providers/auth_provider.dart';
+import 'providers/calendar_provider.dart';
+import 'providers/chat_provider.dart';
 import 'providers/plugins_provider.dart';
 import 'providers/task_reminder_provider.dart';
 import 'services/task_reminder/task_reminder_scheduler.dart';
@@ -23,6 +26,7 @@ import 'providers/language_provider.dart';
 import 'pages/login/login_page.dart';
 import 'pages/login/register_page.dart';
 import 'pages/login/forgot_password_page.dart';
+import 'pages/login/offline_page.dart';
 import 'pages/onboarding/onboarding_page.dart';
 import 'pages/chat/chat_page.dart';
 import 'pages/calendar/calendar_page.dart';
@@ -69,15 +73,25 @@ Future<void> main() async {
 
   await initReminders(container, TaskReminderScheduler.shared);
 
-  // 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
-  // token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页
-  await container.read(authProvider.notifier).checkAuth();
+  await restoreSignIn(container);
   if (container.read(authProvider).isLoggedIn) {
     container.read(billingProvider.notifier).load();
     container.read(legalProvider.notifier).fetchVersion();
   }
 
   runApp(UncontrolledProviderScope(container: container, child: const MySecretaryApp()));
+}
+
+/// 用本地保存的 token 恢复登录态，路由守卫第一次判断时才有正确结果；
+/// token 已失效（过期、改密、旧的微信账号）时 checkAuth 会落到未登录，路由回到登录页；登录还在、只是没连上的到「连不上」页
+Future<void> restoreSignIn(ProviderContainer container) async {
+  // 还停在启动画面就离开过又回来了，多半是去开网络：「连不上」页一出来就自己再连。
+  // 刚打开时系统也要说一次「到前台了」，常常这时候才说到，所以第一次不算
+  var opened = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed, returned = false;
+  final watch = AppLifecycleListener(onResume: () => opened ? returned = true : opened = true);
+  await container.read(authProvider.notifier).checkAuth();
+  watch.dispose();
+  container.read(reconnectOnOpenProvider.notifier).state = returned;
 }
 
 /// 接上通知：点了哪一条先记着，页面准备好以后由 PendingTaskOpener 打开
@@ -106,6 +120,9 @@ class MySecretaryApp extends ConsumerStatefulWidget {
 }
 
 class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBindingObserver {
+  bool _away = false; // 真的切走了：到过后台。只是拉下通知栏、弹系统窗口的不算
+  int _returns = 0;
+
   @override
   void initState() {
     super.initState();
@@ -121,17 +138,49 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
-    if (lifecycleState == AppLifecycleState.resumed && ref.read(authProvider).isLoggedIn) {
+    final signedIn = ref.read(authProvider).isLoggedIn;
+    if (lifecycleState == AppLifecycleState.hidden) {
+      _away = true;
+      if (signedIn) ref.read(chatProvider.notifier).goingAway();
+    }
+    if (lifecycleState != AppLifecycleState.resumed) return;
+    final back = _away;
+    _away = false;
+    if (!signedIn) return;
+    if (back) {
+      ref.read(chatProvider.notifier).cameBack();
+      _comeBack(); // ignore: discarded_futures
+    } else {
       ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
       ref.read(authProvider.notifier).refreshProfile(); // ignore: discarded_futures
     }
   }
 
+  /// 先确认还是同一个人登录着，再重取。刚唤醒的那几秒网络常常还没通，多试几次
+  Future<void> _comeBack() async {
+    final turn = ++_returns;
+    final id = ref.read(authProvider).user?.id;
+    bool over() => !mounted || turn != _returns || ref.read(authProvider).user?.id != id; // 又切走过一次的，由后一次管
+    for (var tries = 0; tries < 4; tries++) {
+      if (tries > 0) await Future<void>.delayed(const Duration(seconds: 2));
+      if (over()) return;
+      final fresh = await ref.read(authProvider.notifier).refreshProfile();
+      if (over()) return;
+      if (!fresh) continue;
+      ref.read(billingProvider.notifier).load(); // ignore: discarded_futures
+      ref.read(pluginsProvider.notifier).load(); // ignore: discarded_futures
+      ref.read(chatProvider.notifier).refresh(); // ignore: discarded_futures
+      ref.read(calendarProvider.notifier).comeBack(); // ignore: discarded_futures
+      ref.read(appReturnsProvider.notifier).state++;
+      return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    // 登录态从"已登录"变成"未登录"（比如会话在别处被撤销）时让路由重新判断一次；
-    // 否则要等下一次页面跳转，用户才会被带回登录页。
-    final authLoggedOut = ValueNotifier<int>(0);
+    // 登录态从"已登录"变成"未登录"（比如会话在别处被撤销），或者从「连不上」变成有了结果时，
+    // 让路由重新判断一次；否则要等下一次页面跳转，用户才会被带走。
+    final authChanged = ValueNotifier<int>(0);
 
     // Pre-warm billing and legal version data as soon as user is logged in.
     ref.listen(authProvider, (prev, next) {
@@ -139,22 +188,24 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         ref.read(billingProvider.notifier).load();
         ref.read(legalProvider.notifier).fetchVersion();
       }
-      if (!next.isLoggedIn && (prev?.isLoggedIn ?? false)) {
-        authLoggedOut.value++;
-      }
+      final signedOut = !next.isLoggedIn && (prev?.isLoggedIn ?? false);
+      if (signedOut || (prev?.offline == null) != (next.offline == null)) authChanged.value++;
     });
 
     final router = GoRouter(
-      refreshListenable: authLoggedOut,
+      refreshListenable: authChanged,
       initialLocation: widget.initialLocation,
       redirect: (context, state) async {
         final authState = ref.read(authProvider);
         final loc = state.uri.path;
         if (!authState.isLoggedIn) {
+          if (authState.offline != null) return loc == '/offline' ? null : '/offline';
           // 未登录也要能打开登录、注册、找回密码和两份协议
           const publicPaths = {'/login', '/register', '/forgot-password', '/legal/terms', '/legal/privacy'};
           return publicPaths.contains(loc) ? null : '/login';
         }
+
+        if (loc == '/offline') return '/chat'; // 连上了
 
         // Allow legal pages through without version check to avoid loops.
         if (loc.startsWith('/legal') || loc == '/onboarding') return null;
@@ -182,6 +233,10 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         GoRoute(
           path: '/forgot-password',
           builder: (ctx, state) => const ForgotPasswordPage(),
+        ),
+        GoRoute(
+          path: '/offline',
+          builder: (ctx, state) => const OfflinePage(),
         ),
         GoRoute(
           path: '/onboarding',

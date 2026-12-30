@@ -302,7 +302,7 @@ void main() {
       http.statusOf = (_) => 500;
       await container.read(languageProvider.notifier).choose('en');
       http.statusOf = (o) => o.method == 'GET' ? 500 : 200;
-      await expectLater(auth.updateSettings({'voiceReplyEnabled': false}), throwsA(anything));
+      await auth.updateSettings({'voiceReplyEnabled': false});
       expect(auth.state.user!.voiceReplyEnabled, isFalse);
       expect(auth.state.user!.languageRev, 2);
       expect(container.read(languageProvider).code, 'en');

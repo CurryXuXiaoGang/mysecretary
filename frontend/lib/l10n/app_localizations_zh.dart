@@ -181,6 +181,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get offlineTitle => '暂时连不上';
+
+  @override
+  String get offlineKept => '你的登录还在，连上以后接着用。';
+
+  @override
   String get loginGoRegister => '注册新账号';
 
   @override

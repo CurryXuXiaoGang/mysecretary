@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useRef, useState } from 'react';
 import { api, ApiError, authFetch, testMode } from '../api';
-import { todayKey } from '../calendar/model';
+import { hm, todayKey } from '../calendar/model';
 import { t } from '../i18n';
 import { markShown, shownToday } from '../plugins/daily';
 import { PluginCardRecord } from '../plugins/types';
@@ -9,8 +9,8 @@ import { useMounted } from '../useMounted';
 import { read } from '../voice/aloud';
 import { useAnswers } from './answers';
 import { Draft, NOTHING } from './draft';
-import { pickGreeting } from './greeting';
-import { isLocal, mergeLatest } from './merge';
+import { dueGreeting } from './greeting';
+import { isLocal, mergeLatest, replied } from './merge';
 import { readSse } from './sse';
 
 // 从哪个输入框发的，给使用统计用：带着日期或任务的是内嵌框
@@ -29,7 +29,7 @@ function useChatState(reset: () => void) {
   const [streaming, setStreaming] = useState(false);
   const [partial, setPartial] = useState('');
   const [status, setStatus] = useState('');
-  const [error, setError] = useState(''); // 上一句为什么没得到回答
+  const [failure, setFailure] = useState<{ id: string; text: string } | null>(null); // 最近在这里说的那句为什么没得到回答，id 是哪一句
   const [loadError, setLoadError] = useState(''); // 记录为什么没取到，取到就清掉
   const [noCredits, setNoCredits] = useState(false);
   const { answered, answering, settled, recheck } = useAnswers();
@@ -46,7 +46,7 @@ function useChatState(reset: () => void) {
   const older = useRef(false); // 正在取更早的
   const placeRef = useRef<{ id: string; offset: number } | null>(null); // 主页正翻到哪条、露出来多少；停在最新处是空的
   const opening = useRef<Promise<void> | null>(null);
-  const greetedSlot = useRef('');
+  const said = useRef(''); // 最近在这里说的是哪一句，存进服务端以后换成服务端的编号
   const asTest = useRef(testMode.on()); // 这份聊天是哪个账户的（换账户会整个重建）
   const ended = useRef(0); // 最近结束的是第几次发送，记录也重读完才算。和 sent 不同就是正在回复
   const resets = useRef(0); // 清空过几次测试数据
@@ -69,15 +69,21 @@ function useChatState(reset: () => void) {
     const initial = !loaded.current;
     const merged = mergeLatest(list.current, page, initial);
     loaded.current = true;
+    const now = (id: string) => merged.matches.get(id) ?? id;
+    said.current = now(said.current);
+    setFailure((f) => f && { ...f, id: now(f.id) });
     update(merged.messages);
     recheck(merged.messages, merged.matches, busy.current);
     setLoadError('');
     if (merged.reset) setHasMore(page.length >= 20);
   }, [update, recheck]);
-  // 后来有了回答，没得到回答的原因就过时了
-  const forgive = useCallback(() => {
-    if (list.current.findLast((m) => !m.isDailyCard && !m.isProactiveGreeting)?.role === 2) setError('');
+  // 那句有回答了：服务端存的记录里，紧跟在它后面的是秘书的话。在别处说的话、得到的回答都不算
+  const lastAnswered = useCallback(() => {
+    const saved = list.current.filter((m) => !isLocal(m));
+    return replied(saved, saved.findIndex((m) => m.id === said.current));
   }, []);
+  // 后来有了回答，没得到回答的原因就过时了
+  const forgive = useCallback(() => { if (lastAnswered()) setFailure(null); }, [lastAnswered]);
   const loadQuota = useCallback(
     () => api<{ balance: number }>('/billing/quota').then((q) => setNoCredits(q.balance <= 0), () => {}), []);
 
@@ -87,19 +93,18 @@ function useChatState(reset: () => void) {
     const talking = () => !mounted.current || busy.current || sent.current !== before;
     if (talking()) return;
     const now = new Date();
-    // 同一两小时内来回切换页面，不接着问候进展
-    const slot = `${now.toDateString()}:${Math.floor(now.getHours() / 2)}`;
-    const kind = pickGreeting(now, user, user.id, greetedSlot.current === slot);
-    if (!kind) return;
-    let text = t(kind === 'evening' ? 'greetEvening' : 'greetProgress');
-    if (kind === 'morning') {
+    const due = dueGreeting(now, user, user.id);
+    if (!due) return;
+    let text = t(due.kind === 'evening' ? 'greetEvening' : 'greetProgress');
+    if (due.kind === 'morning') {
       const tasks = await api<{ tasks: Task[] }>('/tasks/today').then((r) => r.tasks, () => null);
-      if (!tasks || talking()) return;
-      const titles = tasks.slice(0, 3).map((x) => `• ${x.title}${x.startTime ? t('greetAt', { time: x.startTime }) : ''}`).join('\n');
+      // 没取到、用户先开了口、别的标签页说过了：没说成，不算说过
+      if (!tasks || talking() || localStorage.getItem(due.keys[0])) return;
+      const titles = tasks.slice(0, 3).map((x) => `• ${x.title}${x.startTime ? t('greetAt', { time: hm(x.startTime) }) : ''}`).join('\n');
       const more = tasks.length > 3 ? `\n${t('greetTotal', { count: tasks.length })}` : '';
       text = tasks.length ? t('greetMorning', { titles, more }) : t('greetEmpty');
     }
-    greetedSlot.current = slot;
+    due.keys.forEach((key) => localStorage.setItem(key, '1'));
     append(local(2, text, { isProactiveGreeting: true }));
   }, [append, mounted]);
 
@@ -133,7 +138,7 @@ function useChatState(reset: () => void) {
   const enter = useCallback(async (user?: User) => {
     const before = sent.current;
     void loadQuota();
-    if (!busy.current) setError('');
+    if (!busy.current) setFailure(null);
     try {
       if (!loaded.current) setLoading(true);
       await loadLatest();
@@ -208,11 +213,13 @@ function useChatState(reset: () => void) {
       append(local(2, question.text, { isAsked: true }));
     }
     append(mine);
+    said.current = mine.id;
     placeRef.current = null; // 在日历、任务详情里又说了一句：回到聊天看刚说的，不停在以前翻到的那条
     setStreaming(true);
     setPartial('');
-    setError('');
+    setFailure(null);
     setLoadError('');
+    const fail = (why: string) => setFailure({ id: said.current, text: why });
     let text = '';
     let finished = false;
     let failed = false;
@@ -227,25 +234,26 @@ function useChatState(reset: () => void) {
         else if (e.type === 'error') {
           failed = true;
           if (e.code === 'insufficient_credits') setNoCredits(true);
-          else setError(e.message ?? t('errorGeneric'));
+          else fail(e.message ?? t('errorGeneric'));
         }
       });
-      if (!finished && !failed) setError(t('errorNetwork'));
+      if (!finished && !failed && !lastAnswered()) fail(t('errorNetwork')); // 断了，但回答已经看得见的不算
     } catch (e) {
       // 读流中断抛的是浏览器自带的英文错误
-      if (!failed) setError(e instanceof ApiError ? e.message : t('errorNetwork'));
+      if (!failed && !lastAnswered()) fail(e instanceof ApiError ? e.message : t('errorNetwork'));
     }
     if (question) settled(question.visit, finished, failed, list.current);
     else recheck(list.current, new Map(), false); // 回的时候取到过记录，那时没下结论
     // 先把回复留在列表里，刷新历史失败也看得见
     if (finished && text) {
-      append(local(2, text));
+      if (!lastAnswered()) append(local(2, text, { createdAt: mine.createdAt })); // 可能过了很久才读到，按问的那一刻算，才认得出服务端存的
       if (mounted.current && visible.current) void read(text);
     }
     // 工具执行过数据就已经删了，回复没正常结束也一样
     if (reset) {
       // 清空前的记录和草稿整段丢掉，下面按服务端现有的重读
       resets.current++;
+      got.current = ++asked.current; // 清空以前就去取的，晚到了也不用
       loaded.current = false;
       update([]);
       setHasMore(false);
@@ -267,9 +275,9 @@ function useChatState(reset: () => void) {
     if (turn !== sent.current) return; // 重读时又问了一句，等那一句
     ended.current = turn; // 重读完才算：只带卡片、没有文字的回答，这时才进列表
     placeDaily.current();
-  }, [loadLatest, loadQuota, forgive, append, update, answering, settled, recheck, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [loadLatest, loadQuota, forgive, lastAnswered, append, update, answering, settled, recheck, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, loading, placeRef, streaming, partial, status, error: error || loadError, noCredits, replies, answered, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
+  return { messages, hasMore, loading, placeRef, streaming, partial, status, failure, loadError, error: failure?.text || loadError, noCredits, replies, answered, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

@@ -23,11 +23,11 @@ class LoggedInAuth extends AuthNotifier {
   Future<void> updateSettings(Map<String, dynamic> settings) async {}
 
   @override
-  Future<void> refreshProfile() async {}
+  Future<bool> refreshProfile() async => true;
 }
 
-AppUser testAccountUser({bool isTest = false, bool canUse = false, String? nickname}) => AppUser(
-      id: '1',
+AppUser testAccountUser({String id = '1', bool isTest = false, bool canUse = false, String? nickname}) => AppUser(
+      id: id,
       nickname: nickname ?? (isTest ? '测试账户' : '小明'),
       timezone: 'Asia/Shanghai',
       voiceReplyEnabled: true,
@@ -71,7 +71,7 @@ class FakeAccountAuth extends AuthNotifier {
   }
 
   @override
-  Future<void> refreshProfile() async {}
+  Future<bool> refreshProfile() async => true;
 
   @override
   Future<void> updateSettings(Map<String, dynamic> settings) async {}

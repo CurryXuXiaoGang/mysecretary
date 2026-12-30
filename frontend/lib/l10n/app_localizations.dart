@@ -422,6 +422,18 @@ abstract class AppLocalizations {
   /// **'（约 {hours} 小时 {minutes} 分钟后可重试）'**
   String loginRetryInHoursMinutes(int hours, int minutes);
 
+  /// No description provided for @offlineTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂时连不上'**
+  String get offlineTitle;
+
+  /// No description provided for @offlineKept.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的登录还在，连上以后接着用。'**
+  String get offlineKept;
+
   /// No description provided for @loginGoRegister.
   ///
   /// In zh, this message translates to:

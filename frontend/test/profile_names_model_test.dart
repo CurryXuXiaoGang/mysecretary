@@ -48,7 +48,7 @@ void main() {
     ApiService().init(httpClientAdapter: http);
     final auth = _Auth(AppUser.fromJson({..._json, 'assistantName': '阿福'}));
 
-    await expectLater(auth.updateSettings({'nickname': '小红'}), throwsA(anything));
+    await auth.updateSettings({'nickname': '小红'});
 
     expect(auth.state.user!.nickname, '小红');
     expect(auth.state.user!.assistantName, '阿福');

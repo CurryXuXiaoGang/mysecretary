@@ -9,7 +9,8 @@ import 'support/fake_http.dart';
 const _weight = ChatContext.plugin('u-1', question: '今天体重多少？');
 
 Map<String, dynamic> _saved(String id, int role, String content) =>
-    {'id': id, 'userId': 'u', 'role': role, 'content': content, 'inputType': 1, 'createdAt': '2026-12-27T13:00:00.000Z'};
+    {'id': id, 'userId': 'u', 'role': role, 'content': content, 'inputType': 1,
+     'createdAt': DateTime.now().add(Duration(milliseconds: int.parse(id))).toUtc().toIso8601String()}; // 刚存进去的
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

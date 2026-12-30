@@ -8,11 +8,11 @@ import '../../../config/app_config.dart';
 import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_context.dart';
 import '../../../providers/billing_provider.dart';
+import '../../../providers/chat_draft_provider.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../services/speech_output.dart';
 import '../../../services/voice/audio_capture.dart';
 import '../../../services/voice/voice_connection.dart';
-import '../../../services/voice/voice_draft.dart';
 import '../../../services/voice/voice_input_controller.dart';
 import '../../../services/voice/voice_protocol.dart';
 import '../../../services/voice/voice_tokens.dart';
@@ -21,15 +21,11 @@ import 'voice_message.dart';
 import 'voice_mic_button.dart';
 import 'voice_status_line.dart';
 
-// 点数余额已知为 0 才禁用输入（null 表示还在加载，允许发送）
-bool chatInputDisabledOf(WidgetRef ref) {
+// 已知点数用完了才停用输入框、出横幅（null 表示还没取到，允许发送）。退过款的余额可能是负的
+bool outOfCreditsOf(WidgetRef ref) {
   final billing = ref.watch(billingProvider);
-  return billing != null && billing.balance == 0;
+  return billing != null && billing.balance <= 0;
 }
-
-// 余额不足横幅：余额为 0，或者刚收到服务端的「点数不足」
-bool showsCreditsBannerOf(WidgetRef ref) =>
-    chatInputDisabledOf(ref) || ref.watch(chatProvider.select((s) => s.errorCode)) == 'insufficient_credits';
 
 // 底部输入条：麦克风键（按住说话）、文字框、发送键。聊天页和日历页、详情页的聊天框共用同一个，
 // 所以语音输入、字数限制、余额不足时的禁用都和聊天页完全一致
@@ -41,6 +37,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.onSend,
     this.voiceFactory,
     this.entry = 'chat',
+    this.keepsDraft = false,
   });
 
   // 发送那一刻调用，返回用户此刻正在看的日期或任务；聊天页不传
@@ -51,6 +48,8 @@ class ChatComposer extends ConsumerStatefulWidget {
   final VoidCallback? onSend;
   // 这个输入条在哪里，见 ApiService.sendMessage
   final String entry;
+  // 写到一半切走，回来字还在：聊天页和日历页共用一份。别的页面是针对某一条说的，不带
+  final bool keepsDraft;
   // 测试用：换成用假的录音和连接搭出来的语音控制器
   final VoiceInputController Function()? voiceFactory;
 
@@ -59,9 +58,9 @@ class ChatComposer extends ConsumerStatefulWidget {
 }
 
 class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBindingObserver {
-  final _textController = TextEditingController();
+  late ChatDraft _draft = widget.keepsDraft ? ref.read(chatDraftProvider) : ChatDraft();
+  late final _textController = TextEditingController(text: _draft.text);
   final _inputScrollController = ScrollController();
-  final _draft = VoiceDraft();
   final _inputAreaKey = GlobalKey();
   late final VoiceInputController _voice;
   StreamSubscription<VoiceOutcome>? _voiceOutcomes;
@@ -79,7 +78,10 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
         );
     _voice.state.addListener(_onVoiceState);
     _voiceOutcomes = _voice.outcomes.listen(_onVoiceOutcome);
-    _textController.addListener(() => _draft.onTextChanged(_textController.text));
+    _textController.addListener(() {
+      _draft.text = _textController.text;
+      _draft.voice.onTextChanged(_textController.text);
+    });
   }
 
   @override
@@ -104,7 +106,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
       );
       return;
     }
-    final inputType = _draft.takeInputType();
+    final inputType = _draft.voice.takeInputType();
     _textController.clear();
     final sending = ref
         .read(chatProvider.notifier)
@@ -118,7 +120,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
   void _onVoiceStart() {
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     unawaited(ref.read(speechOutputProvider).stop());
-    _draft.start(_textController.text);
+    _draft.voice.start(_textController.text);
     unawaited(_voice.begin());
   }
 
@@ -126,7 +128,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     final voice = _voice.state.value;
     if (voice.phase != VoicePhase.idle) {
       _voiceSeconds = voice.seconds;
-      _setInputText(_draft.live(voice.text));
+      _setInputText(_draft.voice.live(voice.text));
+      _draft.text = _draft.voice.restore(); // 还没说完，这时切走和取消一样，不留半句
     }
     if (mounted) setState(() {});
   }
@@ -145,15 +148,15 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     final l = context.l10n;
     switch (outcome) {
       case VoiceCommitted(:final text, :final hitLimit):
-        _setInputText(_draft.commit(text));
+        _setInputText(_draft.voice.commit(text));
         if (hitLimit) showVoiceMessage(context, _inputAreaKey, l.voiceErrorLimit);
       case VoiceEmpty():
-        _setInputText(_draft.restore());
+        _setInputText(_draft.voice.restore());
         showVoiceMessage(context, _inputAreaKey, l.voiceErrorEmpty);
       case VoiceCancelled():
-        _setInputText(_draft.restore());
+        _setInputText(_draft.voice.restore());
       case VoiceFailed(:final failure):
-        _setInputText(_draft.restore());
+        _setInputText(_draft.voice.restore());
         final msg = switch (failure) {
           VoiceFailure.permission => l.voiceErrorPermission,
           VoiceFailure.busy => l.voiceErrorBusy,
@@ -162,6 +165,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
         };
         showVoiceMessage(context, _inputAreaKey, msg);
     }
+    _draft.text = _textController.text; // 和最后一次实时识别的一样时，输入框不会通知有变化
   }
 
   // 程序写进去的文字，输入框不会自己滚过去（获得焦点、用户打字时才会），所以写完要手动滚到最后一行。
@@ -182,17 +186,25 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
 
   @override
   Widget build(BuildContext context) {
+    // 正开着时换了账户：换成新的那份（空的）
+    if (widget.keepsDraft) {
+      ref.listen<ChatDraft>(chatDraftProvider, (_, next) {
+        _draft = next;
+        _textController.text = next.text;
+      });
+    }
     final c = context.colors;
     final l = context.l10n;
     final voice = _voice.state.value;
     final recording = voice.phase != VoicePhase.idle;
     final isStreaming = ref.watch(chatProvider.select((s) => s.isStreaming));
-    final isInputDisabled = chatInputDisabledOf(ref);
+    final isInputDisabled = outOfCreditsOf(ref);
     final pillBorder = OutlineInputBorder(
       borderRadius: AppRadius.full,
       borderSide: BorderSide(color: c.border),
     );
-    return Container(
+    // 整条都算输入框的一部分：点发送、按住说话时键盘不收
+    return TextFieldTapRegion(child: Container(
       key: _inputAreaKey,
       padding: EdgeInsets.only(
         left: 12,
@@ -228,6 +240,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
                   scrollController: _inputScrollController,
                   enabled: !isInputDisabled,
                   readOnly: recording,
+                  // 点外面、翻对话时收起键盘：iPhone 的键盘没有收起键，会一直挡着底下的标签
+                  onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                   maxLines: 4,
                   minLines: 1,
                   decoration: InputDecoration(
@@ -254,6 +268,6 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
           ),
         ],
       ),
-    );
+    ));
   }
 }
