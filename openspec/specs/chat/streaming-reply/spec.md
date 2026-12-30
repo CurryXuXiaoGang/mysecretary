@@ -85,8 +85,9 @@
 | countedInQuota | true | false |
 | isProactiveGreeting | false | false |
 | relatedTaskIds | 无（null） | 本次对话中被创建/修改任务的 ID 列表（JSONB），无任务时为 null |
+| pluginCards | 无（null） | 本次对话中插件能力返回并通过检查的卡片列表（JSONB，最多 3 张，每张带插件编号、插件名字和卡片内容），没有卡片时为 null |
 
-用户消息 MUST 在调用 LLM 之前保存；助手消息 MUST 在 `type: "done"` 帧发送之前保存，确保客户端收到 `done` 后刷新历史时消息已入库。
+用户消息 MUST 在调用 LLM 之前保存；助手消息 MUST 在 `type: "done"` 帧发送之前保存，确保客户端收到 `done` 后刷新历史时消息已入库。`GET /chat/messages` 返回的每条消息 SHALL 带 `pluginCards` 字段。
 
 #### Scenario: 助手消息包含任务 ID
 
@@ -99,6 +100,16 @@
 - **THEN** 该消息的 `isProactiveGreeting` SHALL 为 true，`countedInQuota` SHALL 为 false
 
 ---
+
+#### Scenario: 助手消息带插件卡片
+
+- **WHEN** 本轮对话中秘书调用了「每日AI新闻」的能力，返回了一张合格的卡片
+- **THEN** 助手消息的 `pluginCards` SHALL 包含这张卡片及其插件编号和名字，`GET /chat/messages` SHALL 随这条消息返回它
+
+#### Scenario: 没有插件卡片
+
+- **WHEN** 本轮对话没有调用任何插件能力
+- **THEN** 助手消息的 `pluginCards` SHALL 为 null
 
 ### Requirement: 历史记录分页查询
 
@@ -171,3 +182,10 @@
 
 - **WHEN** 把历史里的助手回复发给模型
 - **THEN** 每条回应用户消息的回复 SHALL 附带那一轮实际新建、修改、删除任务的条数（没有则写明没有），并写明撤销和插件里的操作不计在内；这段说明 SHALL NOT 发给客户端，也 SHALL NOT 入库
+
+### Requirement: 回复的字被网络切开时照常显示
+回复是一段段到达客户端的，一个汉字或表情可能被分在前后两段里。客户端 SHALL 把它们拼完整再显示，SHALL NOT 因此中断这条回复或显示乱码。
+
+#### Scenario: 汉字分在两段里
+- **WHEN** 回复「好的，已经安排好了」传到手机时，「好」字的前半在一段、后半在下一段
+- **THEN** 用户 SHALL 看到完整的回复，没有乱码

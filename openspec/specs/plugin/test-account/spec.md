@@ -1,6 +1,6 @@
 ## Purpose
 
-定义测试账户和插件的关系：测试账户能看到哪些按名单放行的插件（目前是飞书笔记），以及它写进飞书的笔记怎样标出来源，免得和真实笔记混在一起。插件目录、页面、聊天接入本身的规格在进行中的变更 `add-plugin-framework`、`add-feishu-notes-plugin` 里，归档后再把本规格里的引用改成指向它们。
+定义测试账户和插件的关系：测试账户能看到哪些按名单放行的插件（目前是飞书笔记），以及它写进飞书的笔记怎样标出来源，免得和真实笔记混在一起。插件目录、页面、聊天接入见 `plugin/catalog`、`plugin/page`、`plugin/chat`，飞书笔记本身见 `plugin/feishu-notes` 和 `plugin/account-link`。
 
 ## Requirements
 
