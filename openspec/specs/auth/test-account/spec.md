@@ -56,7 +56,7 @@
 - **THEN** 系统 SHALL 返回 403
 
 ### Requirement: 测试账户只能用本人令牌加请求头进入
-进入测试账户的唯一方式 SHALL 是：名单内用户带着自己的有效访问令牌，并在请求上带 `X-Test-Account: 1` 头，系统按测试账户处理这次请求（含语音转写握手）。名单外的人带这个头 SHALL 得到 403。登录服务的任何账号 SHALL NOT 直接对应到测试账户。
+进入测试账户的唯一方式 SHALL 是：名单内用户带着自己的有效访问令牌，并在请求上带 `X-Test-Account: 1` 头，系统按测试账户处理这次请求（含语音转写握手）。浏览器不能给 WebSocket 握手加请求头，所以语音转写握手 SHALL 也接受地址参数 `test=1`，效果和这个头相同；其他接口 SHALL NOT 认这个参数。名单外的人这样做 SHALL 得到 403。登录服务的任何账号 SHALL NOT 直接对应到测试账户。
 
 #### Scenario: 带头访问
 - **WHEN** 名单内用户带 `X-Test-Account: 1` 请求 `GET /users/me`
@@ -69,6 +69,14 @@
 #### Scenario: 不带头
 - **WHEN** 名单内用户不带该头
 - **THEN** 系统 SHALL 按本人账户处理
+
+#### Scenario: 网页在测试模式下说话
+- **WHEN** 名单内用户的网页带登录 Cookie 和 `test=1` 发起语音转写握手
+- **THEN** 系统 SHALL 按测试账户建立连接
+
+#### Scenario: 普通接口带地址参数
+- **WHEN** 名单内用户请求 `GET /users/me?test=1`，不带测试账户头
+- **THEN** 系统 SHALL 返回本人资料
 
 ### Requirement: 资料里带出测试账户标记
 `GET /users/me` 的响应 SHALL 带 `isTestAccount`（当前处理的是不是测试账户）和 `canUseTestAccount`（当前用户在名单里且当前不是测试账户）。客户端 SHALL 只用它们决定入口和横条，权限 SHALL 由服务端判断。
@@ -99,3 +107,14 @@
 #### Scenario: 测试账户昵称仍不碰账号
 - **WHEN** 主人在测试账户里改昵称
 - **THEN** 主人账号的昵称 SHALL 不变
+
+### Requirement: 被拒绝进入测试账户时带专门的代码
+带测试账户头请求 HTTP 接口，因为不在名单里或测试账户还没建过而得到 403 时，响应体 SHALL 带 `code: "test_account_forbidden"`，让客户端把它和别的 403 分开。其他原因的 403（例如插件没安装）SHALL NOT 带这个代码。
+
+#### Scenario: 已经不在名单里
+- **WHEN** 被移出名单的用户带测试账户头请求 `GET /users/me`
+- **THEN** 系统 SHALL 返回 403，响应体带 `code: "test_account_forbidden"`
+
+#### Scenario: 插件没安装
+- **WHEN** 测试账户请求一个没安装的插件的页面
+- **THEN** 系统 SHALL 返回 403，响应体 SHALL NOT 带这个代码

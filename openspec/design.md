@@ -189,14 +189,14 @@
 
 ## 5. 插件界面约定
 
-规格还在进行中的变更 `add-plugin-framework` 里（`plugin/catalog`、`plugin/page`、`plugin/chat`、`plugin/ai-news`），归档后移进 `openspec/specs/plugin/`；动作返回新页面和账号连接状态变化的要求在变更 `add-web-app-plugins` 的 `plugin/page`、`plugin/account-link` 里。
+规格在 `openspec/specs/plugin/`：目录和入口 `plugin/catalog`，页面和动作 `plugin/page`，聊天里的卡片 `plugin/chat`，账号连接 `plugin/account-link`，自建插件 `plugin/recipes`、`plugin/builder`；网页的见 `web/plugins`、`web/plugin-builder`。
 
 - **入口**：聊天页左上角的按钮打开插件抽屉（`pages/chat/chat_page.dart` 的 `drawer`，内容在 `pages/chat/widgets/plugin_drawer.dart`），列出已安装的插件、「全部插件」和「管理插件」；「我的」页有插件分区。
 - **自建插件入口**：`GET /plugins/builder` 的 `canCreate` 为真时，插件列表页 AppBar 右侧显示文字按钮"新建插件"（主色），点击进 `/plugins/new`。
 - **到点提醒**：新建时"记东西"第 5 步和"到点叫我"第 3 步选几点、哪几天，别的几类在"更多设置"里加（`frontend/lib/pages/plugins/widgets/builder/remind_steps.dart`）；通知的样子画成锁屏上的一条，底色用 `ink`，两个系统都是这一个样子。装着、设了提醒的插件，详情页按钮下面有一行"到点在这台手机提醒我"的开关；响不了的原因写在下面，最多一条：没有通知权限（`danger` 字，带"去开启"）、这台手机上的提醒满了（`danger` 字）、测试账户不发通知（`textWeak` 字）。
 - **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
 - **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用九种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`、图 `chart`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空），网页同样跳过（`web/src/plugins/Blocks.tsx`）。新增积木要后端、手机和网页一起改。提示条和紧跟着的按钮是在问用户一件事，合成一组，刚出现时滚到整组都看得见（手机 `plugin_block_view.dart` 的 `_Question`，网页 `Blocks.tsx` 的 `.question`）。
-- **图**：`chart` 积木有三种画法，自建插件按记的内容自动选：只看最近一次的数画折线（`line`），要加起来的数画柱子（`bar`），是/否画格子（`month`，一行一周，从周一排起）。数、文字和刻度都由服务端算好（`backend/src/plugins/recipes/recipe-chart.ts`），App（`frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`，位置在 `chart_layout.dart`）和网页版（`web/src/plugins/Chart.tsx`）只负责画，不引图表库。名字 `AppText.captionStrong`、`textSecondary`，大字 `title`、`textPrimary`，小字和说明 `caption`、`textSecondary`，刻度、日期和星期 `micro`、`textWeak`，格子里的几号 `micro`、`textSecondary`；线、柱子和打勾的格子用 `primary`，网格线和没做的格子用 `border`，还没到的日子只有 `border` 边框。画图区高 140，线宽 2，柱子不宽过 24、顶上圆角 4，格子不大过 40。点一天在那一天上方出提示（`ink` 底，数用 `onInk`、日期用 `onInkWeak`，圆角 `sm`），松手不收，再点同一天或者点图外面才收；折线和柱子能横着滑，竖着滑留给页面滚动。复制图上面的文字：App 长按，网页版点图旁边的「复制」。规格在变更 `add-record-charts` 里（`plugin/page`「图的画法」、`plugin/recipes`「记过的内容自动画成图」），归档后移进 `openspec/specs/plugin/`。
+- **图**：`chart` 积木有三种画法，自建插件按记的内容自动选：只看最近一次的数画折线（`line`），要加起来的数画柱子（`bar`），是/否画格子（`month`，一行一周，从周一排起）。数、文字和刻度都由服务端算好（`backend/src/plugins/recipes/recipe-chart.ts`），App（`frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`，位置在 `chart_layout.dart`）和网页版（`web/src/plugins/Chart.tsx`）只负责画，不引图表库。名字 `AppText.captionStrong`、`textSecondary`，大字 `title`、`textPrimary`，小字和说明 `caption`、`textSecondary`，刻度、日期和星期 `micro`、`textWeak`，格子里的几号 `micro`、`textSecondary`；线、柱子和打勾的格子用 `primary`，网格线和没做的格子用 `border`，还没到的日子只有 `border` 边框。画图区高 140，线宽 2，柱子不宽过 24、顶上圆角 4，格子不大过 40。点一天在那一天上方出提示（`ink` 底，数用 `onInk`、日期用 `onInkWeak`，圆角 `sm`），松手不收，再点同一天或者点图外面才收；折线和柱子能横着滑，竖着滑留给页面滚动。复制图上面的文字：App 长按，网页版点图旁边的「复制」。规格见 `plugin/page`「图的画法」、`plugin/recipes`「记过的内容自动画成图」。
 - **动作之后**：返回新页面时，手机和网页都整页替换、回到顶部、清空输入框；新页面在问用户一件事（提示条和紧跟着的按钮）时不回顶部，留在原来的位置，那一组看不见时滚到看得见，答完也留在原处；只返回提示或动作失败时，保留原来的页面和已输入的文字。输入框没有内容时不能提交。
 - **账号连接状态变了**：在这台手机上连接、重新连接或断开账号之后，插件页重新取；发现授权过期、或者在别处断开时不重取，页面上没记下的内容还在（`providers/plugin_page_provider.dart`）。
 - **聊天里的插件卡片**：随助手消息一起保存，在气泡里画出，点开进插件页或插件详情页（`pages/chat/widgets/message_bubble.dart`）。
@@ -218,12 +218,13 @@
 | 深浅色怎么跟随、深色下可读性底线、状态栏图标、协议页同步 | `user/appearance` |
 | 语言选择、默认语言、语言如何随请求到服务端 | `user/language` |
 | 助手回复格式、`·` 渲染依赖、问候 | `chat/assistant-behavior` |
-| 手机上的对话怎么显示：没得到回答写原因、没发出去的字留着、问候和卡片留在原处、切回来重取 | 变更 `fix-app-rough-edges` 里的 `chat/app-conversation`（归档后进 `openspec/specs/chat/`） |
+| 手机上的对话怎么显示：没得到回答写原因、没发出去的字留着、问候和卡片留在原处、切回来重取 | `chat/app-conversation` |
 | 按住说话和朗读 | `voice/input` |
 | 任务四级结构、勾选完成和直接删除日级任务 | `task/hierarchy` |
 | 任务到点通知和引导页的开关 | `notification/task-reminder` |
-| 插件到点提醒：几点响、点开怎么答、响不了时怎么说 | 变更 `add-plugin-reminders` 里的 `notification/plugin-reminder` |
+| 插件到点提醒：几点响、点开怎么答、响不了时怎么说 | `notification/plugin-reminder` |
 | 内嵌聊天框的形态、能力和朗读机制 | `chat/inline-chat` |
 | 聊天请求携带页面上下文：格式、服务端校验与解析、提示词小节 | `chat/page-context` |
-| 插件目录、页面说明书、聊天里的插件卡片 | 变更 `add-plugin-framework` 里的 `plugin/*`（归档后进 `openspec/specs/plugin/`） |
+| 插件目录、页面说明书、聊天里的插件卡片 | `plugin/catalog`、`plugin/page`、`plugin/chat` |
+| 自建插件：怎么新建、能做什么、存了什么 | `plugin/builder`、`plugin/recipes`、`plugin/storage` |
 | 哪些地方能复制、复制什么、复制后的提示、插件卡片的专供复制全文 | `user/copy-text` |
