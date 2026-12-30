@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../models/user.dart';
@@ -14,18 +15,27 @@ class AuthState {
   final AppUser? user;
   final bool isLoading;
   final String? error;
+  final String? offline; // 本机的登录还在，只是没连上：为什么。停在「连不上」页
 
   // 只在登录失败时有值
   final bool mfaRequired;
   final int? retryAfterSeconds;
 
-  const AuthState({this.user, this.isLoading = false, this.error, this.mfaRequired = false, this.retryAfterSeconds});
+  const AuthState({
+    this.user,
+    this.isLoading = false,
+    this.error,
+    this.offline,
+    this.mfaRequired = false,
+    this.retryAfterSeconds,
+  });
 
   AuthState copyWith({AppUser? user, bool? isLoading, String? error}) =>
       AuthState(
         user: user ?? this.user,
         isLoading: isLoading ?? this.isLoading,
         error: error,
+        offline: offline,
       );
 
   bool get isLoggedIn => user != null;
@@ -43,10 +53,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   final _api = ApiService();
 
+  // 没改成下次打开再改，不算没登录上
   Future<void> _syncTimezoneIfNeeded(AppUser user) async {
     final deviceTz = await deviceTimezone();
-    if (deviceTz != user.timezone) {
+    if (deviceTz == user.timezone) return;
+    try {
       await _api.updateSettings({'timezone': deviceTz});
+    } catch (e) {
+      debugPrint('更新时区失败: $e');
     }
   }
 
@@ -62,9 +76,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         TestMode.active = false;
         state = const AuthState();
       }
-    } catch (_) {
+    } catch (e) {
       TestMode.active = false;
-      state = const AuthState();
+      state = AuthState(offline: await _api.stillSignedIn(e) ? failureReasonOf(e) : null);
     }
   }
 
@@ -175,6 +189,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   // 写成功的次数：用来认出「写之前发出、写之后才到」的资料响应
   int _assistantSaves = 0;
   int _userSaves = 0;
+  int _settingsSaves = 0;
 
   Future<AppUser> _fetchMe() async {
     final assistantSaves = _assistantSaves;
@@ -195,24 +210,31 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(user: user.copyWith(assistantAvatar: assistantAvatar, userAvatar: userAvatar));
   }
 
-  // 尽力而为地重新取资料；失败就保留现有的
-  Future<void> refreshProfile() async {
+  /// 尽力而为地重新取资料；失败就保留现有的。返回取到没有
+  Future<bool> refreshProfile() async {
     final before = state.user?.id;
+    final saves = _settingsSaves;
     try {
       final user = await _fetchMe();
-      // 请求途中退出或换了账户：这份资料已经过时
-      if (state.user?.id != before) return;
+      // 请求途中退出或换了账户、存过设置：这份资料已经过时
+      if (state.user?.id != before || _settingsSaves != saves) return true;
       TestMode.active = user.isTestAccount;
       state = state.copyWith(user: user);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
+  /// 没存上才抛错。存上了、随后没取到新资料的不算
   Future<void> updateSettings(Map<String, dynamic> settings) async {
     final before = state.user?.id;
     final saved = await _api.updateSettings(settings);
     // 请求途中退出或换了账户：这次的结果不能拼到别的账户上
     if (state.user != null && state.user!.id == before) {
+      _settingsSaves++;
       final language = settings['accountLanguage'];
+      // 一项都不能漏，漏了的会变回默认值
       final merged = AppUser.fromJson({
         ...state.user!.id.isNotEmpty ? {'id': state.user!.id} : {},
         'nickname': state.user!.nickname,
@@ -224,6 +246,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'canUseTestAccount': state.user!.canUseTestAccount,
         'needsOnboarding': state.user!.needsOnboarding,
         'usageStats': state.user!.usageStats,
+        'voiceReplyEnabled': state.user!.voiceReplyEnabled,
+        'morningGreetingTime': state.user!.morningGreetingTime,
+        'nightSummaryTime': state.user!.nightSummaryTime,
+        'sleepStartTime': state.user!.sleepStartTime,
+        'sleepEndTime': state.user!.sleepEndTime,
+        'workStartTime': state.user!.workStartTime,
+        'workEndTime': state.user!.workEndTime,
         'timezone': state.user!.timezone,
         'language': state.user!.language,
         'languageRev': state.user!.languageRev,
@@ -234,10 +263,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       });
       // 改别的设置时拼出来的资料不算重新取到，免得语言被旧值盖回去
       state = state.copyWith(user: language != null ? merged : merged.copyWith(fetched: state.user!.fetched));
-      // 刷新用户信息
-      final user = await _fetchMe();
-      if (state.user?.id != before) return;
-      state = state.copyWith(user: user);
+      await refreshProfile();
     }
   }
 }

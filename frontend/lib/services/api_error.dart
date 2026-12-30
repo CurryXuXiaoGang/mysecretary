@@ -11,6 +11,8 @@ String errorMessageOf(Object error, {String? fallback}) {
       if (message is String && message.isNotEmpty) {
         // @nestjs/throttler 的默认英文提示
         if (message.contains('ThrottlerException')) return l.errorThrottled;
+        // Nest 出错时自己的英文，不是写给用户看的
+        if (message == 'Internal server error') return fallback ?? l.errorGeneric;
         return message;
       }
       // class-validator 的校验错误是英文数组，对用户没有意义
@@ -27,6 +29,16 @@ String errorMessageOf(Object error, {String? fallback}) {
     }
   }
   return fallback ?? l.errorGeneric;
+}
+
+/// 没连上、没办成的原因。服务端答复了的用它的说明；没有答复的（没网、超时、读到一半断了，抛的是系统自己的英文错误）
+/// 都是网络的事。401 是续期没成：登录服务没答复的也是网络的事；答复了只是出错、续上了服务端还是不认的，不能让人去查网络
+String failureReasonOf(Object error) {
+  final l = currentL10n();
+  if (error is! DioException || error.response == null) return l.errorNetwork;
+  if (error.response!.statusCode != 401) return errorMessageOf(error);
+  final extra = error.requestOptions.extra;
+  return extra['renewalAnswered'] == true || extra['retried'] == true ? l.errorGeneric : l.errorNetwork;
 }
 
 // 429 时后端会带上还需要等待的秒数

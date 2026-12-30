@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/app_language.dart';
+import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
+import '../../providers/app_return_provider.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../services/api_error.dart';
@@ -26,6 +28,10 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   String? _loadError;
   bool _loading = true;
   bool _busy = false;
+  int _asked = 0; // 第几次去取
+  int _got = 0; // 用上的是第几次的
+  int _toggledAt = 0; // 最近一次勾选，在第几次去取以后办完
+  bool _missed = false; // 勾选还没办完时取回来过一份，没用上
   bool _deleting = false;
 
   @override
@@ -35,16 +41,11 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   }
 
   Future<void> _load() async {
+    final turn = ++_asked;
     try {
-      final detail = await ApiService().getTaskDetail(widget.taskId);
-      if (!mounted) return;
-      setState(() {
-        // 任务已被删除时服务端返回 200 加 { error }，不是任务数据
-        _detail = detail.containsKey('error') ? null : detail;
-        _loading = false;
-      });
+      _use(await ApiService().getTaskDetail(widget.taskId), turn);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || turn < _got) return; // 后取的已经用上了
       setState(() {
         _loadError = errorMessageOf(e, fallback: currentL10n().taskDetailLoadFailed);
         _loading = false;
@@ -52,19 +53,34 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     }
   }
 
-  // 聊天回复结束后静默重取：成功就替换（包括从「任务不存在」恢复），失败就保留现在显示的内容，不切到加载中，也不显示整页错误
+  // 聊天回复结束、从后台切回来以后静默重取：成功就替换（包括从「任务不存在」恢复），失败就保留现在显示的内容，不切到加载中，也不显示整页错误
   Future<void> _refresh() async {
+    final turn = ++_asked;
     try {
-      final detail = await ApiService().getTaskDetail(widget.taskId);
-      if (!mounted) return;
-      setState(() {
-        _detail = detail.containsKey('error') ? null : detail;
-        _loadError = null;
-        _loading = false;
-      });
+      _use(await ApiService().getTaskDetail(widget.taskId), turn);
     } catch (e) {
-      debugPrint('回复结束后刷新任务详情失败: $e');
+      debugPrint('刷新任务详情失败: $e');
     }
+  }
+
+  void _use(Map<String, dynamic> detail, int turn) {
+    if (!mounted || turn < _got) return;
+    // 正在勾选，或者去取以后才办完的，这份里可能还没算上：不要，办完再取一次
+    if (_busy) {
+      _missed = true;
+      return;
+    }
+    if (turn < _toggledAt) {
+      _refresh(); // ignore: discarded_futures
+      return;
+    }
+    _got = turn;
+    setState(() {
+      // 任务已被删除时服务端返回 200 加 { error }，不是任务数据
+      _detail = detail.containsKey('error') ? null : detail;
+      _loadError = null;
+      _loading = false;
+    });
   }
 
   void _retry() {
@@ -91,7 +107,12 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        _toggledAt = ++_asked;
+        if (_missed) _refresh(); // ignore: discarded_futures
+        _missed = false;
+      }
     }
   }
 
@@ -119,6 +140,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
       if (next != prev) _refresh();
     });
+    ref.listen<int>(appReturnsProvider, (_, __) => _refresh());
     return Scaffold(
       appBar: AppBar(
         title: Text(l.taskDetailTitle),
@@ -232,7 +254,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         ],
         // 时间信息
         if (task.startTime != null) ...[
-          _infoRow(Icons.access_time, l.taskDetailTimeRange, '${task.startTime} - ${task.endTime ?? ''}'),
+          _infoRow(Icons.access_time, l.taskDetailTimeRange, clockRangeText(task.startTime!, task.endTime)),
         ],
         _infoRow(Icons.date_range, l.taskDetailPeriodLabel, task.periodStart == task.periodEnd
             ? task.periodStart
@@ -300,7 +322,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   Widget _buildBreadcrumb(List<Task> ancestors, Task current) {
     final c = context.colors;
     final l = context.l10n;
-    final all = [...ancestors.reversed, current];
+    final all = [...ancestors, current]; // 服务端给的就是年、月、周
     return Wrap(
       spacing: 4,
       runSpacing: 4,

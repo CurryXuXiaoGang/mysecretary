@@ -1,7 +1,7 @@
 {
   "plugins": ["ai-news", "feishu-notes", "plan-expression-12w"],
   "pages": [
-    "/", "/login", "/register", "/forgot-password", "/onboarding", "/chat", "/calendar", "/settings",
+    "/", "/login", "/register", "/forgot-password", "/offline", "/onboarding", "/chat", "/calendar", "/settings",
     "/billing", "/task/:id", "/review", "/about", "/feedback", "/legal/terms", "/legal/privacy", "/legal/reconfirm",
     "/ask/:id", "/plugin/:id", "/plugins", "/plugins/new", "/plugins/:id/edit", "/plugins/:id", "/settings/plugins"
   ],

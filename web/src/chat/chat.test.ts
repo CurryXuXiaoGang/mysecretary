@@ -6,7 +6,7 @@ import { setLang, t } from '../i18n';
 import { Message, User } from '../types';
 import { Chat } from './Chat';
 import { readSse } from './sse';
-import { pickGreeting } from './greeting';
+import { dueGreeting } from './greeting';
 import { ChatProvider, useChat } from './store';
 import { mergeLatest } from './merge';
 import { MemoryRouter } from '../testRouter';
@@ -25,17 +25,44 @@ describe('readSse', () => {
 
 describe('pickGreeting', () => {
   const user = { morningGreetingTime: '07:00:00', nightSummaryTime: '21:00:00' };
-  const at = (h: number) => new Date(2026, 11, 24, h);
+  const at = (h: number, m = 0) => new Date(2026, 11, 24, h, m);
+  const night = (nightSummaryTime: string) => ({ ...user, nightSummaryTime });
+  // 该说的说了就记下
+  const pickGreeting = (...args: Parameters<typeof dueGreeting>) => {
+    const due = dueGreeting(...args);
+    due?.keys.forEach((key) => localStorage.setItem(key, '1'));
+    return due?.kind ?? null;
+  };
   beforeEach(() => localStorage.clear());
   it('时间不到不问候', () => expect(pickGreeting(at(6), user, 'u1')).toBeNull());
-  it('晨间一次，之后每两小时一次进展', () => {
+  it('晨间一次，之后每两小时一次进展；刚说完早上好的这两小时不接着问，刷新网页也一样', () => {
     expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
+    expect(pickGreeting(at(8, 5), user, 'u1')).toBeNull();
     expect(pickGreeting(at(10), user, 'u1')).toBe('progress');
     expect(pickGreeting(at(11), user, 'u1')).toBeNull();
   });
-  it('晚间总结一次', () => {
-    expect(pickGreeting(at(22), user, 'u1')).toBe('evening');
-    expect(pickGreeting(at(22), user, 'u1')).toBe('morning');
+  it('Scenario 晚上才第一次打开：只有晚间总结，再打开不补「早上好」', () => {
+    expect(pickGreeting(at(21, 30), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(21, 31), user, 'u1')).toBeNull();
+    expect(pickGreeting(at(23, 59), user, 'u1')).toBeNull();
+  });
+  it('晚间总结按分钟算', () => {
+    expect(pickGreeting(at(21), night('21:30:00'), 'u1')).toBe('morning');
+    expect(pickGreeting(at(21, 30), night('21:30:00'), 'u1')).toBe('evening');
+  });
+  it('晚间总结说过以后又改晚了：不再问进展', () => {
+    expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
+    expect(pickGreeting(at(21), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(21, 5), night('23:00:00'), 'u1')).toBeNull();
+  });
+  it('没说过早上好、先看了晚间总结，又把它改晚：不倒回去说早上好', () => {
+    expect(pickGreeting(at(21), user, 'u1')).toBe('evening');
+    expect(pickGreeting(at(21, 5), night('23:00:00'), 'u1')).toBeNull();
+    expect(pickGreeting(at(23), night('23:00:00'), 'u1')).toBeNull();
+  });
+  it('晚间总结设在零点以后：当天到不了，早上照常说早上好', () => {
+    expect(pickGreeting(at(8), night('00:30:00'), 'u1')).toBe('morning');
+    expect(pickGreeting(at(23), night('00:30:00'), 'u1')).toBe('progress');
   });
   it('当天记录按账户分开', () => {
     expect(pickGreeting(at(8), user, 'u1')).toBe('morning');
@@ -67,6 +94,13 @@ describe('mergeLatest', () => {
     // 满一页的，更早的可能只是没在这一页里
     const page = Array.from({ length: 20 }, (_, i) => rec(`p${i}`, `p${i}`, 10 + i));
     expect(order([s1, page[0]], page)[0]).toBe('s1');
+  });
+  it('中间的几条在别处清掉了：本机的还是原来的先后，跟着前面还在的那条', () => {
+    const hi: Message = { ...rec('local_hi', '早上好', 0, 2), isProactiveGreeting: true };
+    const s2 = rec('s2', 'q', 1), s3 = rec('s3', 'q3', 3);
+    expect(order([hi, s1, rec('local_1', '没发出去', 1)], [])).toEqual(['local_hi', 'local_1']);
+    expect(order([hi, s1, s2, rec('local_1', '没发出去', 2), s3, rec('local_2', '也没发出去', 4)], [s1, s3]))
+      .toEqual(['local_hi', 's1', 'local_1', 's3', 'local_2']);
   });
   it('早于本地消息的同内容记录不能认领它（容许几分钟时钟偏差）', () => {
     const old = rec('s0', 'q', 0);
@@ -148,7 +182,7 @@ describe('聊天状态', () => {
     fetchMock.mockReset();
     fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
       if (url === '/api/billing/quota') return json({ balance });
-      if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00' }] });
+      if (url === '/api/tasks/today') return json({ tasks: [{ title: '周会', startTime: '10:00:00' }] });
       if (url === 'https://curryxu.com/api/auth/refresh') return json({ success: true });
       if (url === '/api/plugins/daily-cards') return daily();
       if (init.method === 'POST') return reply();
@@ -171,6 +205,125 @@ describe('聊天状态', () => {
     await act(() => chat.current.send('你好'));
     expect(chat.current.messages.map((m) => m.id)).toEqual(['s1', 's2']);
     expect(chat.current).toMatchObject({ streaming: false, partial: '', error: '', replies: 1 });
+  });
+
+  it('隔了很久才读到「回完了」（电脑睡过去了）：同一条回复只有一份', async () => {
+    const chat = setup();
+    reply = () => {
+      const res = answer('你好', '在')();
+      vi.setSystemTime(new Date(2026, 11, 24, 8, 10));
+      return res;
+    };
+    await act(() => chat.current.send('你好'));
+    expect(chat.current.messages.map((m) => m.id)).toEqual(['s1', 's2']);
+  });
+
+  describe('有没有得到回答，看的是说的那一句', () => {
+    const now = () => new Date().toISOString();
+    const elsewhere = () => { const n = history.length + 1; history.push({ ...msg(n, 1, '手机上说的'), createdAt: now() }, { ...msg(n + 1, 2, '手机上回的'), createdAt: now() }); };
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+
+    it('没网没发出去，人到手机上说了别的、也有回答，再回来：这句的原因还在，写在这一句下面', async () => {
+      const chat = setup();
+      seed(1);
+      await act(() => chat.current.loadHistory());
+      reply = offline;
+      await act(() => chat.current.send('明天三点开会'));
+      elsewhere();
+      await act(async () => { chat.current.refresh(); });
+      expect(contents(chat)).toEqual(['m1', '明天三点开会', '手机上说的', '手机上回的']);
+      expect(chat.current.failure).toEqual({ id: chat.current.messages[1].id, text: '网络连接失败，请检查网络后重试' });
+    });
+
+    it('这一句其实存进去了、还没有回答：原因跟着换到服务端存的那条下面', async () => {
+      const chat = setup();
+      reply = offline;
+      await act(() => chat.current.send('明天三点开会'));
+      history.push({ ...msg(1, 1, '明天三点开会'), createdAt: now() });
+      await act(async () => { chat.current.refresh(); });
+      expect(chat.current.messages.map((m) => m.id)).toEqual(['s1']);
+      expect(chat.current.failure).toEqual({ id: 's1', text: '网络连接失败，请检查网络后重试' });
+    });
+
+    it('这一句后来存进去、有了回答：原因收起来', async () => {
+      const chat = setup();
+      reply = offline;
+      await act(() => chat.current.send('明天三点开会'));
+      answer('明天三点开会', '加好了')();
+      vi.setSystemTime(new Date(2026, 11, 24, 8, 1));
+      elsewhere();
+      await act(async () => { chat.current.refresh(); });
+      expect(chat.current.failure).toBeNull();
+    });
+
+    it('正在回复时取到过已经存好的回复，之后才读到「回完了」：只有一份，再取也是', async () => {
+      const chat = setup();
+      let finish = () => {};
+      reply = () => new Response(new ReadableStream<Uint8Array>({ start(c) {
+        const say = (e: object) => c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(e)}\n\n`));
+        say({ type: 'text', content: '在' });
+        finish = () => { say({ type: 'done' }); c.close(); };
+      } }));
+      let sending = Promise.resolve();
+      await act(async () => { sending = chat.current.send('你好'); });
+      answer('你好', '在')();
+      await act(() => chat.current.loadHistory());
+      await act(async () => { finish(); await sending; });
+      expect(contents(chat)).toEqual(['你好', '在']);
+      await act(() => chat.current.loadHistory());
+      expect(contents(chat)).toEqual(['你好', '在']);
+    });
+
+    it.each([
+      ['读流报错', (c: ReadableStreamDefaultController<Uint8Array>) => c.error(new Error('断了'))],
+      ['没说回完就结束了', (c: ReadableStreamDefaultController<Uint8Array>) => c.close()],
+    ])('连接悄悄断了（%s），回答已经看得见：不写没网', async (_, end) => {
+      const chat = setup();
+      let drop = () => {};
+      reply = () => new Response(new ReadableStream<Uint8Array>({ start(c) { drop = () => end(c); } }));
+      let sending = Promise.resolve();
+      await act(async () => { sending = chat.current.send('你好'); });
+      answer('你好', '在')();
+      await act(() => chat.current.loadHistory());
+      await act(async () => { drop(); await sending; });
+      expect([contents(chat), chat.current.failure]).toEqual([['你好', '在'], null]);
+    });
+
+    it('同样的话说第二遍没发出去：不把上一遍的回答当成它的', async () => {
+      const chat = setup();
+      reply = answer('你好', '在');
+      await act(() => chat.current.send('你好'));
+      reply = offline;
+      await act(() => chat.current.send('你好'));
+      await act(async () => { chat.current.refresh(); });
+      expect(contents(chat)).toEqual(['你好', '在', '你好']);
+      expect(chat.current.failure?.id).toBe(chat.current.messages[2].id);
+    });
+  });
+
+  it('清空测试数据以前就去取的记录，清空以后才到：不用', async () => {
+    seed(3);
+    const chat = setup();
+    await act(() => chat.current.loadHistory());
+    let arrive = () => {};
+    const slow = new Promise<void>((r) => { arrive = r; });
+    const real = fetchMock.getMockImplementation()!;
+    let reads = 0;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => {
+      if (!url.startsWith('/api/chat/messages?') || init.method === 'POST') return real(url, init);
+      if (++reads > 1) return json({ message: '断网了' }, 503); // 清空以后那次没取到
+      const res = await real(url, init);
+      await slow;
+      return res;
+    });
+    reply = () => sse({ type: 'tool_result', tool: 'reset_test_account' }, { type: 'done' });
+    await act(async () => {
+      const early = chat.current.loadHistory();
+      await chat.current.send('清理数据');
+      arrive();
+      await early;
+    });
+    expect(contents(chat)).toEqual([]);
   });
 
   it('错误帧：显示原因，问题留在对话里，可以接着发', async () => {
@@ -360,21 +513,52 @@ describe('聊天状态', () => {
     expect(chat.current.hasMore).toBe(true);
   });
 
-  it('晚间总结之后同一时段再打开，晨间问候照常补上', async () => {
+  it('晚上才第一次打开主页：只有晚间总结，再打开也不补早上的', async () => {
     vi.setSystemTime(new Date(2026, 11, 24, 22));
     const chat = setup();
     await act(() => chat.current.open(user));
     await act(() => chat.current.open(user));
-    expect(count(chat)).toBe(2);
-    expect(contents(chat)[1]).toContain('周会');
+    expect(count(chat)).toBe(1);
+    expect(contents(chat)[0]).not.toContain('早上好');
   });
 
-  it('同一时段压下的进展问候不记为已显示', async () => {
+  it('Scenario 问候里的时间：写到分，不带秒', async () => {
+    const chat = setup();
+    await act(() => chat.current.open(user));
+    expect(contents(chat)[0]).toContain('• 周会（10:00）');
+  });
+
+  it('刚说过早上好，刷新网页、另开一个标签页：这两小时都不接着问进展', async () => {
     const chat = setup();
     await act(() => chat.current.open(user));
     await act(() => chat.current.open(user));
     expect(count(chat)).toBe(1);
-    expect(Object.keys(localStorage).filter((k) => k.startsWith('progress:'))).toEqual([]);
+    cleanup();
+    vi.setSystemTime(new Date(2026, 11, 24, 8, 5));
+    const again = setup();
+    await act(() => again.current.open(user));
+    expect(count(again)).toBe(0);
+    vi.setSystemTime(new Date(2026, 11, 24, 10));
+    await act(() => again.current.open(user));
+    expect(count(again)).toBe(1);
+  });
+
+  it('两个标签页同时打开：早上好只说一次', async () => {
+    const tabs = [setup(), setup()];
+    await act(async () => { await Promise.all(tabs.map((tab) => tab.current.open(user))); });
+    expect(count(tabs[0]) + count(tabs[1])).toBe(1);
+  });
+
+  it('早上没取到今天的任务：先不说，也不算说过；下次打开照样说早上好', async () => {
+    const real = fetchMock.getMockImplementation()!;
+    let down = true;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit) => (url === '/api/tasks/today' && down ? json({}, 503) : real(url, init)));
+    const chat = setup();
+    await act(() => chat.current.open(user));
+    expect(count(chat)).toBe(0);
+    down = false;
+    await act(() => chat.current.open(user));
+    expect(contents(chat)).toEqual([expect.stringContaining('早上好')]);
   });
 
   describe('每日卡片', () => {
@@ -411,11 +595,11 @@ describe('聊天状态', () => {
       await open(chat);
       const reloaded = setup();
       await open(reloaded);
-      expect(list(reloaded)).toEqual(['m1', '问候']);
+      expect(list(reloaded)).toEqual(['m1']);
       expect(asked()).toBe(1);
       vi.setSystemTime(new Date(2026, 11, 25, 8));
       await open(reloaded);
-      expect(list(reloaded)).toEqual(['m1', '问候', '问候', '卡片 ai-news', '卡片 u-7']);
+      expect(list(reloaded)).toEqual(['m1', '问候', '卡片 ai-news', '卡片 u-7']);
       // 只读取，不触发生成
       expect(fetchMock.mock.calls.every((c) => c[1].method === 'GET')).toBe(true);
     });
@@ -549,7 +733,7 @@ describe('聊天状态', () => {
       daily = () => json([card('ai-news')]);
       const back = setup();
       await open(back);
-      expect(list(back)).toEqual(['m1', '问候', '卡片 ai-news']);
+      expect(list(back)).toEqual(['m1', '卡片 ai-news']);
     });
     it.each([
       ['已经取到、在等回复结束', true],

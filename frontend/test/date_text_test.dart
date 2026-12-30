@@ -16,6 +16,12 @@ void main() {
     expect(yearMonthDayText(d, 'zh'), '2026年12月19日');
   });
 
+  test('时间写到分：服务端给的带秒', () {
+    expect([for (final t in ['09:00:00', '09:00', '9:5']) clockText(t)], ['09:00', '09:00', '9:5']);
+    expect(clockRangeText('09:00:00', '10:30:00'), '09:00 - 10:30');
+    expect(clockRangeText('09:00:00', null), '09:00');
+  });
+
   test('英文没有月、日字样', () {
     expect(monthDayText(d, 'en'), 'Dec 19');
     expect(yearMonthText(d, 'en'), 'December 2026');

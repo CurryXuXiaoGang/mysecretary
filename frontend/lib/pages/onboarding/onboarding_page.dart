@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -248,7 +247,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   Future<void> _requestCalendarPermission() async {
-    final status = await calendarPermissionFor(defaultTargetPlatform).request();
+    final status = await calendarPermission.request();
     Usage.permission('calendar', status.isGranted);
     setState(() => _calendarPermissionGranted = status.isGranted);
   }

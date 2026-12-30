@@ -6,7 +6,6 @@ import '../../l10n/app_localizations.dart';
 import '../../models/plugin.dart';
 import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
-import '../../services/api_service.dart';
 import '../../services/api_error.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/plugin_icon_view.dart';
@@ -35,10 +34,11 @@ class PluginListPage extends ConsumerWidget {
         ],
       ),
       body: Builder(builder: (context) {
-        if (state.loading) {
+        // 已经有列表的，重取时（比如从后台切回来）不闪，没取到也还是原来的
+        if (state.loading && state.plugins.isEmpty) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (state.error != null) {
+        if (state.error != null && state.plugins.isEmpty) {
           return Center(
             child: Text(state.error!, style: AppText.body.copyWith(color: c.textSecondary)),
           );
@@ -135,8 +135,7 @@ class PluginListPage extends ConsumerWidget {
     );
     if (confirm != true) return;
     try {
-      await ApiService().deleteRecipe(plugin.id);
-      await ref.read(pluginsProvider.notifier).load();
+      await ref.read(pluginsProvider.notifier).delete(plugin.id);
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));

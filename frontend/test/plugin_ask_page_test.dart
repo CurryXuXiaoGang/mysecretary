@@ -10,6 +10,7 @@ import 'package:mysecretary/main.dart';
 import 'package:mysecretary/models/chat_context.dart';
 import 'package:mysecretary/pages/legal/legal_reconfirm_page.dart';
 import 'package:mysecretary/pages/login/login_page.dart';
+import 'package:mysecretary/pages/login/offline_page.dart';
 import 'package:mysecretary/pages/plugins/plugin_ask_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
@@ -39,7 +40,8 @@ Map<String, dynamic> _plugin(String id, {String name = '体重记录', String te
     };
 
 Map<String, dynamic> _saved(String id, int role, String content) =>
-    {'id': id, 'userId': 'u', 'role': role, 'content': content, 'inputType': 1, 'createdAt': '2026-12-27T13:00:00.000Z'};
+    {'id': id, 'userId': 'u', 'role': role, 'content': content, 'inputType': 1,
+     'createdAt': DateTime.now().add(Duration(milliseconds: int.parse(id))).toUtc().toIso8601String()}; // 刚存进去的
 
 void main() {
   late FakeHttp http;
@@ -152,8 +154,9 @@ void main() {
     await say(tester, '62.4');
     reply.add({'type': 'error', 'message': 'LLM 服务调用失败'});
     await settle(tester);
-    // 列表是倒着排的，第一个就是最下面的
-    expect(tester.getTopLeft(onPage(find.text(_question)).first).dy, greaterThan(top(tester, '62.4')));
+    // 列表是倒着排的，第一个就是最下面的。原因在回的那句和再问的那句中间
+    final asked = tester.getTopLeft(onPage(find.text(_question)).first).dy;
+    expect(top(tester, 'LLM 服务调用失败'), inExclusiveRange(top(tester, '62.4'), asked));
     expect(hint(tester), '回一句就行');
 
     await say(tester, '62.5');
@@ -298,23 +301,84 @@ void main() {
     expect(onPage(find.text(_question)), findsOneWidget);
   });
 
-  testWidgets('App 完全退出、又没有网络：先到登录页；联网登录以后接着打开', (tester) async {
+  testWidgets('App 完全退出、又没有网络：停在连不上页，不用重新登录；联网点「重试」以后接着打开', (tester) async {
     FlutterSecureStorage.setMockInitialValues({'access_token': 'a', 'refresh_token': 'r'});
     var offline = true;
     http.beforeFetch = (o) async {
       if (offline) throw DioException.connectionError(requestOptions: o, reason: '断网了');
     };
+    final others = http.bodyOf!;
+    http.bodyOf = (o) => o.path == '/users/me' ? {'id': '1', 'timezone': 'Asia/Shanghai'} : others(o);
     final auth = AuthNotifier(onSignedOut: () async {});
-    await tester.runAsync(auth.checkAuth); // main() 启动时做的事：取不到资料，当作没登录
+    await tester.runAsync(auth.checkAuth); // main() 启动时做的事
     await openApp(tester, auth: () => auth);
-    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.byType(OfflinePage), findsOneWidget);
     expect(find.byType(PluginAskPage), findsNothing);
 
     offline = false;
-    auth.state = const AuthState(user: testUser);
-    GoRouter.of(tester.element(find.byType(LoginPage))).go('/chat');
+    await tester.tap(find.text('重试'));
     await settle(tester);
     expect(onPage(find.text(_question)), findsOneWidget);
+  });
+
+  testWidgets('回的那句断在半路：先重新问；切走再回来，发现其实记好了，就不再问', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    expect(onPage(find.text(_question)), findsOneWidget); // 回的时候补进对话里的那句
+    reply.addError(DioException.connectionError(requestOptions: RequestOptions(path: '/chat/messages'), reason: '断网了'));
+    await settle(tester);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsOneWidget);
+    expect(hint(tester), '回一句就行');
+
+    history = [_saved('1', 2, '改好了'), _saved('2', 2, _question), _saved('3', 1, '62.4'), _saved('4', 2, '记好了')];
+    for (final s in const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+      AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await settle(tester);
+    expect(onPage(find.text('记好了')), findsOneWidget);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsNothing);
+    expect(onPage(find.text(_question)), findsOneWidget); // 只有记录里那句，下面没有再问
+    expect(hint(tester), isNot('回一句就行'));
+  });
+
+  testWidgets('回的那句是切走时断的、其实记好了：不写没网，也没有再问过', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go(const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    history = [_saved('1', 2, '改好了'), _saved('2', 2, _question), _saved('3', 1, '62.4'), _saved('4', 2, '记好了')];
+    final slow = Completer<void>();
+    http.beforeFetch = (o) async => o.path == '/chat/messages' ? slow.future : null;
+    go(const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    reply.addError(DioException.connectionError(requestOptions: RequestOptions(path: '/chat/messages'), reason: '断网了'));
+    for (var i = 0; i < 2; i++) {
+      await settle(tester);
+      expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsNothing);
+      expect([onPage(find.text(_question)).evaluate().length, hint(tester) == '回一句就行'], [1, false]);
+      if (i == 0) slow.complete();
+    }
+    expect(onPage(find.text('记好了')), findsOneWidget);
+  });
+
+  testWidgets('回的那句是切走时断的、秘书也真的没回好：再问一次，再回还带着', (tester) async {
+    await openApp(tester);
+    await say(tester, '62.4');
+    void go(List<AppLifecycleState> states) => states.forEach(tester.binding.handleAppLifecycleStateChanged);
+    go(const [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+    // 服务端存了问的和答的，自己出了错，没有回复
+    history = [_saved('1', 2, '改好了'), _saved('2', 2, _question), _saved('3', 1, '62.4')];
+    reply.addError(DioException.connectionError(requestOptions: RequestOptions(path: '/chat/messages'), reason: '断网了'));
+    go(const [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    await settle(tester);
+    expect(onPage(find.text('网络连接失败，请检查网络后重试')), findsOneWidget);
+    expect(hint(tester), '回一句就行');
+    expect(onPage(find.text(_question)), findsNWidgets(2)); // 记录里那句，和最下面再问的
+    await say(tester, '62.4');
+    expect(sent.last, ('62.4', const ChatContext.plugin('u-1', question: _question)));
   });
 
   testWidgets('第一次取列表失败，点重试：转圈等着，不说没找到', (tester) async {

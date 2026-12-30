@@ -143,7 +143,7 @@ void main() {
     expect(await send(), [{'type': 'error', 'code': 'insufficient_credits'}]);
   });
 
-  // testWidgets 里的时间是假的，推进一分钟等于切到后台一分钟再回来：计时器会一起到点
+  // elapseBlocking：时间过去了，计时器没有机会走，和切到后台一样；回来以后到了点的一起响
   testWidgets('回复途中切到后台一分钟再回来：照常收完', (tester) async {
     final reply = StreamController<Uint8List>();
     server.reply = reply.stream;
@@ -154,13 +154,50 @@ void main() {
     await tester.pump(Duration.zero);
     expect(events, [{'type': 'text', 'content': '好'}]); // 正在回复
 
-    await tester.pump(const Duration(minutes: 1));
+    (tester.binding as AutomatedTestWidgetsFlutterBinding).elapseBlocking(const Duration(minutes: 1));
+    await tester.pump();
     reply.add(_sse([{'type': 'text', 'content': '的'}, {'type': 'done'}]));
     unawaited(reply.close());
     await tester.pump();
 
     expect(error, isNull);
     expect(events, [{'type': 'text', 'content': '好'}, {'type': 'text', 'content': '的'}, {'type': 'done'}]);
+  });
+
+  testWidgets('连接断了却没人说（切走太久、网络换了）：一阵没有动静就当断了，不一直转圈；有心跳的不算', (tester) async {
+    final reply = StreamController<Uint8List>();
+    server.reply = reply.stream;
+    final events = <Map<String, dynamic>>[];
+    Object? error;
+    unawaited(ApiService().sendMessage('你好').forEach(events.add).catchError((Object e) { error = e; }));
+    reply.add(_sse([{'type': 'text', 'content': '好'}]));
+    await tester.pump(Duration.zero);
+    for (var i = 0; i < 60; i++) {
+      reply.add(utf8.encode(': \n\n')); // 服务端每 2 秒一次
+      await tester.pump(const Duration(seconds: 2));
+    }
+    expect(error, isNull);
+
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(error, isNotNull);
+    expect(events, [{'type': 'text', 'content': '好'}]);
+    unawaited(reply.close());
+  });
+
+  testWidgets('收到「回完了」、连接还没关：不再数，之后也没有计时留着', (tester) async {
+    final reply = StreamController<Uint8List>();
+    server.reply = reply.stream;
+    final events = <Map<String, dynamic>>[];
+    Object? error;
+    final listening = ApiService().sendMessage('你好').listen(events.add, onError: (Object e) => error = e);
+    reply.add(_sse([{'type': 'done'}]));
+    await tester.pump(Duration.zero);
+    expect(events, [{'type': 'done'}]);
+    await tester.pump(const Duration(minutes: 2));
+    expect(error, isNull);
+    unawaited(listening.cancel()); // 还有计时留着的话，框架会报「A Timer is still pending」
   });
 
   testWidgets('错误内容一直不完：最多等 10 秒，然后照常续期重发，不会一直卡在正在回复', (tester) async {

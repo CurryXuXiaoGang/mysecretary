@@ -152,6 +152,36 @@ void main() {
     });
   });
 
+  group('收起键盘', () {
+    bool focused(WidgetTester tester) =>
+        tester.state<EditableTextState>(find.descendant(of: input, matching: find.byType(EditableText))).widget.focusNode.hasFocus;
+
+    testWidgets('点输入框外面空白的地方：收起；点输入框、发送、麦克风：不收', (tester) async {
+      await pumpComposer(tester);
+      await tester.tap(input);
+      await tester.pump();
+      expect(focused(tester), isTrue);
+      await tester.tap(send);
+      await tester.pump();
+      expect(focused(tester), isTrue);
+      await tester.tap(find.byType(VoiceMicButton));
+      await tester.pump();
+      expect(focused(tester), isTrue);
+      await tester.tapAt(const Offset(200, 60));
+      await tester.pump();
+      expect(focused(tester), isFalse);
+    });
+
+    testWidgets('在外面拖动（翻对话）：也收起', (tester) async {
+      await pumpComposer(tester);
+      await tester.tap(input);
+      await tester.pump();
+      await tester.dragFrom(const Offset(200, 60), const Offset(0, 120));
+      await tester.pump();
+      expect(focused(tester), isFalse);
+    });
+  });
+
   group('占位文字和余额', () {
     testWidgets('默认占位文字是聊天页的；页面可以换成自己的', (tester) async {
       await pumpComposer(tester);

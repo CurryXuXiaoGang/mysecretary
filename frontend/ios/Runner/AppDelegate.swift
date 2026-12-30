@@ -57,7 +57,8 @@ import UserNotifications
                 let eventList = events?["events"] as? [[String: Any]] ?? []
                 let rangeStart = (events?["rangeStart"] as? Int64) ?? 0
                 let rangeEnd = (events?["rangeEnd"] as? Int64) ?? 0
-                self.syncCalendarEvents(eventList, rangeStart: rangeStart, rangeEnd: rangeEnd, result: result)
+                let ask = (events?["ask"] as? Bool) ?? true
+                self.syncCalendarEvents(eventList, rangeStart: rangeStart, rangeEnd: rangeEnd, ask: ask, result: result)
             default:
                 result(FlutterMethodNotImplemented)
             }
@@ -71,11 +72,12 @@ import UserNotifications
         _ events: [[String: Any]],
         rangeStart: Int64,
         rangeEnd: Int64,
+        ask: Bool,
         result: @escaping FlutterResult
     ) {
         // 每次同步新建事件存储：授权前读过数据的存储，授权后要 reset 才能读到数据
         let store = EKEventStore()
-        ensureFullAccess(store) { granted in
+        ensureFullAccess(store, ask: ask) { granted in
             guard granted else {
                 result(FlutterError(code: "PERMISSION_DENIED", message: "日历权限被拒绝", details: nil))
                 return
@@ -87,8 +89,9 @@ import UserNotifications
         }
     }
 
-    // 同步要读取并删除本 App 写过的旧事件，所以必须是完整访问；只有「仅添加」时再申请一次
-    private func ensureFullAccess(_ store: EKEventStore, completion: @escaping (Bool) -> Void) {
+    // 同步要读取并删除本 App 写过的旧事件，所以必须是完整访问；只有「仅添加」时再申请一次。
+    // ask 为假（从后台切回来的同步）：不弹，没给就算没给
+    private func ensureFullAccess(_ store: EKEventStore, ask: Bool, completion: @escaping (Bool) -> Void) {
         let status = EKEventStore.authorizationStatus(for: .event)
         if #available(iOS 17.0, *) {
             switch status {
@@ -97,6 +100,7 @@ import UserNotifications
             case .denied, .restricted:
                 completion(false)
             default:
+                guard ask else { return completion(false) }
                 store.requestFullAccessToEvents { granted, _ in completion(granted) }
             }
         } else {
@@ -106,6 +110,7 @@ import UserNotifications
             case .denied, .restricted:
                 completion(false)
             default:
+                guard ask else { return completion(false) }
                 store.requestAccess(to: .event) { granted, _ in completion(granted) }
             }
         }
