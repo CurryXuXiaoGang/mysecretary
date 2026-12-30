@@ -8,11 +8,13 @@ import 'package:mysecretary/models/task.dart';
 import 'package:mysecretary/pages/calendar/calendar_page.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/calendar_provider.dart';
+import 'package:mysecretary/providers/chat_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'support/auth_fakes.dart';
+import 'support/chat_fakes.dart';
 import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/task_fixtures.dart';
@@ -29,6 +31,7 @@ void main() {
   late bool down;
   late Completer<void>? gate; // 不为空时，取任务的先等着
   late List<String> marksAsked;
+  late int daysAsked;
   late LoggedInAuth auth;
   late ProviderContainer container;
 
@@ -40,6 +43,7 @@ void main() {
     down = false;
     gate = null;
     marksAsked = [];
+    daysAsked = 0;
     auth = LoggedInAuth();
   });
 
@@ -58,12 +62,16 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         authProvider.overrideWith((_) => auth),
+        // 和真的一样：换了人就从零开始
+        chatProvider.overrideWith((ref) => FakeChatNotifier(
+            ChatState(completedReplies: ref.watch(authProvider.select((s) => s.user?.id)) == null ? 0 : 2))),
         calendarProvider.overrideWith((ref) => CalendarNotifier(
               fetchUpcoming: () async => down ? noNetwork() : tasks,
               syncCalendar: (_) async => false,
               scheduleReminders: (_) async {},
               reportAck: (_, __, ___) async {},
               fetchDayTasks: (_) async {
+                daysAsked++;
                 await gate?.future;
                 return down ? noNetwork() : [...tasks];
               },
@@ -182,13 +190,16 @@ void main() {
     expect(key(shown()), browsing);
   });
 
-  testWidgets('停在日历页时登录失效：不再去取', (tester) async {
+  testWidgets('停在日历页时登录失效：不再去取；聊过几句的、选着别的月的也一样', (tester) async {
     await open(tester);
+    unawaited(container.read(calendarProvider.notifier).selectDate(DateTime(today.year, today.month + 1, 1)));
+    await tester.pumpAndSettle();
     marksAsked.clear();
+    daysAsked = 0;
     auth.sessionExpired();
     container.invalidate(calendarProvider);
     await run(tester);
-    expect(marksAsked, isEmpty);
+    expect([marksAsked, daysAsked], [<String>[], 0]);
   });
 
   testWidgets('屏幕矮的时候，转圈、原因都不溢出', (tester) async {

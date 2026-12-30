@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
@@ -76,11 +77,13 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     final weekdayStyle = AppText.captionStrong.copyWith(color: c.textWeak);
 
     ref.listen<int>(chatProvider.select((s) => s.completedReplies), (prev, next) {
-      if (next != prev) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
+      // 变回 0 是换了账户、登录失效，聊天整个重来了
+      if (next > (prev ?? 0)) ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay);
     });
     ref.listen<int>(appReturnsProvider, (_, __) => ref.read(calendarProvider.notifier).refreshSelectedDay(marksMonth: _focusedDay));
     // 过了零点，选中的「今天」换成新的一天：月历停在原来那个月的，跟着翻过去
     ref.listen<DateTime>(calendarProvider.select((s) => s.selectedDate), (before, now) {
+      if (!ref.read(authProvider).isLoggedIn) return;
       if (before == null || _focusedDay.year != before.year || _focusedDay.month != before.month) return;
       setState(() => _focusedDay = now);
       if (now.month != before.month) ref.read(calendarProvider.notifier).loadMonthMarks(month: now);
@@ -159,7 +162,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                   margin: const EdgeInsets.all(16),
                   child: TableCalendar<Task>(
                     locale: locale,
-                    // 自带的 16 放不下中文，系统字号调大了也要跟着高
+                    // 自带的 16 放不下中文，系统字号调大了也要跟着高；格子窄、放不下一行的，整个缩小
                     daysOfWeekHeight: (MediaQuery.textScalerOf(context).scale(weekdayStyle.fontSize!) * weekdayStyle.height!).ceilToDouble() + 4,
                     firstDay: DateTime.now().subtract(const Duration(days: 365)),
                     lastDay: DateTime.now().add(const Duration(days: 365)),
@@ -204,9 +207,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                         child: Icon(Icons.chevron_right_rounded, size: 20, color: c.textSecondary),
                       ),
                     ),
-                    daysOfWeekStyle: DaysOfWeekStyle(
-                      weekdayStyle: weekdayStyle,
-                      weekendStyle: weekdayStyle,
+                    calendarBuilders: CalendarBuilders(
+                      dowBuilder: (_, day) => Center(
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(DateFormat.E(locale).format(day), style: weekdayStyle)),
+                      ),
                     ),
                     calendarStyle: CalendarStyle(
                       outsideDaysVisible: false,

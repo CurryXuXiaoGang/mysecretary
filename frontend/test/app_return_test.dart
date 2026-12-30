@@ -34,6 +34,8 @@ class _Server extends FakeHttp {
   int balance = 50;
   bool isTest = false;
   final tasks = <Task>[];
+  bool gone = false; // 任务 7 在电脑上删了
+  Object? stale; // 不为空时，下一个答复用这份旧的
   final history = <Map<String, dynamic>>[];
   StreamController<Uint8List>? reply;
 
@@ -57,10 +59,14 @@ class _Server extends FakeHttp {
           ],
         '/tasks' => {'tasks': [for (final t in tasks) if (t.periodStart == o.queryParameters['date']) taskToJson(t)]},
         '/tasks/today' || '/tasks/upcoming' => {'tasks': [for (final t in tasks) taskToJson(t)]},
+        '/tasks/7/completion' => () {
+            tasks[0] = tasks[0].copyWith(status: (o.data as Map)['completed'] == true ? 2 : 1);
+            return taskToJson(tasks[0]);
+          }(),
         '/tasks/calendar-marks' => {
             'marks': {for (final t in tasks) t.periodStart: tasks.where((x) => x.periodStart == t.periodStart).length},
           },
-        final path when path.startsWith('/tasks/') => {
+        final path when path.startsWith('/tasks/') => gone ? {'error': '任务不存在'} : {
             ...taskToJson(tasks.firstWhere((t) => path == '/tasks/${t.id}')),
             'ancestors': <Object>[],
           },
@@ -79,7 +85,11 @@ class _Server extends FakeHttp {
       return ResponseBody(reply!.stream, 200, headers: {Headers.contentTypeHeader: ['text/event-stream']});
     }
     statusOf = (o) => broken.contains(o.path) ? 503 : 200;
-    bodyOf = _answer;
+    bodyOf = (o) {
+      final old = o.path == '/tasks/7' ? stale : null;
+      if (old != null) stale = null;
+      return old ?? _answer(o);
+    };
     return super.fetch(options, requestStream, cancelFuture);
   }
 }
@@ -210,6 +220,60 @@ void main() {
     server.tasks[0] = makeTask(id: '7', title: '开会改到四点', periodStart: today);
     await comeBack(tester);
     expect(find.descendant(of: find.byType(TaskDetailPage), matching: find.text('开会改到四点')), findsOneWidget);
+  });
+
+  group('停在任务详情，切回来马上勾选', () {
+    late Completer<void> slow; // 切回来重取的详情，等它
+    final check = find.byKey(const Key('task-completion-toggle'));
+    final undone = find.descendant(of: find.byKey(const Key('task-completion-toggle')), matching: find.text('标记为已完成'));
+    Future<void> comeBackSlowly(WidgetTester tester) async {
+      server.tasks.add(makeTask(id: '7', title: '开会', periodStart: today));
+      await open(tester);
+      GoRouter.of(tester.element(find.byType(Scaffold).first)).push('/task/7');
+      await run(tester, 20);
+      leave(tester);
+      slow = Completer();
+      var first = true;
+      server.beforeFetch = (o) async {
+        if (o.path != '/tasks/7' || !first) return;
+        first = false;
+        final now = server._answer(o); // 服务端收到请求那一刻的
+        await slow.future;
+        if (!server.gone) server.stale = now;
+      };
+      await comeBack(tester);
+    }
+
+    testWidgets('勾好了，旧的详情才回来：还勾着，别的内容是新的', (tester) async {
+      await comeBackSlowly(tester);
+      expect(undone, findsOneWidget);
+      await tester.tap(check);
+      await run(tester);
+      expect(undone, findsNothing);
+      server.tasks[0] = Task.fromJson({...taskToJson(server.tasks[0]), 'title': '开会改到四点'}); // 电脑上又改了名字
+      slow.complete();
+      await run(tester);
+      expect(undone, findsNothing);
+      expect(find.descendant(of: find.byType(TaskDetailPage), matching: find.text('开会改到四点')), findsOneWidget);
+    });
+
+    testWidgets('这条在电脑上删了，勾选也没成：说没有这条了，提示原因，不报错', (tester) async {
+      await comeBackSlowly(tester);
+      server.broken.add('/tasks/7/completion');
+      final checking = Completer<void>();
+      final before = server.beforeFetch!;
+      server.beforeFetch = (o) => o.path == '/tasks/7/completion' ? checking.future : before(o);
+      await tester.tap(check);
+      await run(tester);
+      server.gone = true; // 服务端答的是「没有这条了」
+      slow.complete();
+      await run(tester);
+      checking.complete();
+      await run(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('任务不存在'), findsOneWidget);
+    });
   });
 
   testWidgets('Scenario 放了一夜：停在聊天页的，出早上的问候和今天的卡片；在电脑上说的话排在问候上面', (tester) async {

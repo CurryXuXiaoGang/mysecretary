@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,8 +25,8 @@ void main() {
     ApiService().init(httpClientAdapter: http = FakeHttp());
   });
 
-  Future<void> show(WidgetTester tester, Widget page, {Locale locale = testZh, double textScale = 1, List<Task> tasks = const []}) async {
-    tester.view.physicalSize = const Size(402, 1200);
+  Future<void> show(WidgetTester tester, Widget page, {Locale locale = testZh, double textScale = 1, double width = 402, List<Task> tasks = const []}) async {
+    tester.view.physicalSize = Size(width, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
@@ -67,14 +68,21 @@ void main() {
     expect(find.textContaining('月'), findsNothing);
   });
 
-  testWidgets('星期那一行放得下字，系统字号调大了也不切掉', (tester) async {
-    const style = AppText.captionStrong;
-    for (final scale in [1.0, 1.3, 2.0]) {
-      await show(tester, const CalendarPage(), textScale: scale);
-      if (scale > 1) tester.takeException(); // 最上面的标题栏在大字号下放不下，原来就这样，这里只看星期那一行
-      expect(tester.getSize(find.text('周日')).height, greaterThanOrEqualTo((style.fontSize! * scale * style.height!).floorToDouble()),
-          reason: '字号 $scale 倍');
-      await tester.pumpWidget(const SizedBox());
+  group('星期那一行：窄屏、系统字号调到很大，也是完整的一行', () {
+    for (final (locale, name) in [(testZh, '周三'), (testEn, 'Wed')]) {
+      for (final (width, scale) in [(402.0, 1.0), (402.0, 1.3), (402.0, 2.5), (360.0, 2.0)]) {
+        testWidgets('$name，屏宽 ${width.toInt()}，字号 $scale 倍', (tester) async {
+          await show(tester, const CalendarPage(), locale: locale, width: width, textScale: scale);
+          if (scale > 1) tester.takeException(); // 最上面的标题栏在大字号下放不下，原来就这样，这里只看星期那一行
+          final text = tester.renderObject<RenderParagraph>(find.text(name));
+          final lines = {for (final box in text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: name.length))) box.top};
+          expect(lines, hasLength(1));
+          final row = tester.getRect(find.ancestor(of: find.text(name), matching: find.byType(Table)).first);
+          final shown = tester.getRect(find.text(name));
+          expect([shown.width <= row.width / 7 + 0.5, shown.top >= row.top - 0.5], [true, true]);
+          expect(shown.bottom, lessThan(tester.getRect(find.text('8').first).top)); // 不压到下面的日子
+        });
+      }
     }
   });
 
@@ -88,12 +96,14 @@ void main() {
   });
 
   testWidgets('任务详情：时间写到分；Scenario 有上级目标的任务：从大到小', (tester) async {
-    // 服务端给的顺序：年、月、周
+    // 服务端给的顺序：年、月、周，最后是这条自己
+    final self = taskToJson(makeTask(id: 't1', title: '开会', startTime: '09:00:00', endTime: '10:00:00'));
     http.bodyOf = (_) => {
-          ...taskToJson(makeTask(id: 't1', title: '开会', startTime: '09:00:00', endTime: '10:00:00')),
+          ...self,
           'ancestors': [
             for (final (i, title) in ['练出好身体', '每周跑三次', '这周跑两次'].indexed)
               taskToJson(makeTask(id: 'g$i', level: i + 1, title: title)),
+            self,
           ],
         };
     await show(tester, const TaskDetailPage(taskId: 't1'));
