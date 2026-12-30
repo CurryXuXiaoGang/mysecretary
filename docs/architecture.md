@@ -165,7 +165,7 @@ sequenceDiagram
 
 ```
 frontend/lib/
-├── main.dart             路由、主题；路由守卫：未登录去登录页，协议有新版本去重新确认页
+├── main.dart             路由、主题；路由守卫：没登录去登录页，登录还在但没连上去「连不上」页，协议有新版本去重新确认页
 ├── config/app_config.dart  apiBaseUrl（可用 --dart-define 覆盖）、alipaySandbox
 ├── pages/                login / register / forgot_password / onboarding / chat / calendar /
 │                         task_detail / billing / settings / about / feedback / legal
