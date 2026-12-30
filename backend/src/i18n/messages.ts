@@ -206,6 +206,12 @@ export const MESSAGES = {
     zh: '练习代号”{code}”在方案里不存在',
     en: 'Practice code “{code}” does not exist in the plan.',
   },
+  // 和支付宝签好网页收款之前，在网页上点了付款
+  'billing.webTopupUnavailable': {
+    zh: '网页充值还没开通，请先用安卓手机上的 App 充值',
+    en: "Top-up on the web isn't available yet. Use the app on an Android phone for now.",
+  },
+
   // ─── 自建插件：recipe.missing.* ────────────────────────────────────────────
   // recipe.* 都是给建插件的人看的，用大白话：不写内容池、提示词、记录本、插件页、模型这几个词（recipe-package.spec.ts 有检查）
   'recipe.missing.name': { zh: '还没写名字', en: 'Add a name' },

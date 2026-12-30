@@ -164,7 +164,7 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
       expect(refunds).toHaveLength(1);
       expect(Number(refunds[0].deltaMilliPoints)).toBe(-500_000);
       expect(refunds[0].relatedOrderId).toBe(order.id);
-      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }]]);
+      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }, 'android']]);
     });
 
     it.each([
@@ -394,8 +394,8 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
 
       await svc.refunds.reconcileRefunding();
 
-      expect(query).toHaveBeenCalledWith(order.channelOrderId, `rf-${order.id}`);
-      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }]]);
+      expect(query).toHaveBeenCalledWith(order.channelOrderId, `rf-${order.id}`, 'android');
+      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }, 'android']]);
       expect((await orderRow(ds!, order.id)).status).toBe(4);
       expect((await ledger(ds!)).filter((r) => r.reason === 'refund')).toHaveLength(1);
     });

@@ -16,12 +16,12 @@ import { UserCredits } from '../../entities/user-credits.entity';
 import { AlipayOrdersService } from '../alipay-orders.service';
 import { OrderRefundService } from '../order-refund.service';
 import { AlipayService } from '../alipay.service';
-import { fakeConfig } from './alipay-test-kit';
+import { AlipaySettings, fakeConfig } from './alipay-test-kit';
 import { testGuardProvider, tokenFor } from '../../../testing/session';
 
 // 用线上同款的 HTTP 配置（setupApp）和真实的全局登录守卫起一个只含计费控制器的应用，数据库是测试库
-export async function createBillingApp(ds: DataSource, mode: 'production' | 'dev_test' = 'production') {
-  const config = fakeConfig(mode, undefined) as ConfigService;
+export async function createBillingApp(ds: DataSource, mode: 'production' | 'dev_test' = 'production', settings?: AlipaySettings) {
+  const config = fakeConfig(mode, settings) as ConfigService;
   const repo = (entity: Function) => ({ provide: getRepositoryToken(entity as never), useValue: ds.getRepository(entity as never) });
 
   const moduleRef = await Test.createTestingModule({

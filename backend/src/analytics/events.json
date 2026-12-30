@@ -209,21 +209,21 @@
       "fields": { "from": { "type": "enum", "values": ["banner", "settings"] } }
     },
     "order_created": {
-      "by": "server", "platforms": ["app"],
+      "by": "server", "platforms": ["app", "web"],
       "fields": {
         "package": { "type": "enum", "values": ["starter", "standard", "premium", "professional"] },
         "amount_cents": { "type": "int" }
       }
     },
     "order_paid": {
-      "by": "server", "platforms": ["app"],
+      "by": "server", "platforms": ["app", "web"],
       "fields": {
         "package": { "type": "enum", "values": ["starter", "standard", "premium", "professional"] },
         "amount_cents": { "type": "int" }
       }
     },
     "order_refunded": {
-      "by": "server", "platforms": ["app"],
+      "by": "server", "platforms": ["app", "web"],
       "fields": {
         "package": { "type": "enum", "values": ["starter", "standard", "premium", "professional"] },
         "amount_cents": { "type": "int" }

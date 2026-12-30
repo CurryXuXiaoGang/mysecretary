@@ -49,6 +49,7 @@ interface RefundTarget {
   outTradeNo: string;
   amountCents: number;
   points: number;
+  platform: string;
 }
 
 @Injectable()
@@ -132,23 +133,25 @@ export class OrderRefundService {
     const target = await this.dataSource.transaction(async (em): Promise<RefundTarget> => {
       // 和聊天扣点、充值入账串行：判定到扣点之间点数不会再变
       await em.query('SELECT 1 FROM user_credits WHERE user_id = $1 FOR UPDATE', [userId]);
-      const rows = await em.query(`SELECT id::text AS id, user_id::text AS user_id, channel_order_id, amount_cents, credit_count FROM purchase_orders WHERE id = $1 AND user_id = $2`, [orderId, userId]);
+      const rows = await em.query(`SELECT id::text AS id, user_id::text AS user_id, channel_order_id, amount_cents, credit_count, platform FROM purchase_orders WHERE id = $1 AND user_id = $2`, [orderId, userId]);
       if (rows.length === 0) throw new NotFoundException('订单不存在');
       const row = rows[0];
 
       const judgement = (await this.judge(em, userId)).get(String(row.id)) ?? { refundable: false, reason: 'not_paid' as const };
       if (!judgement.refundable) throw new ConflictException({ message: REASON_MESSAGE[judgement.reason!], reason: judgement.reason });
+      // 这笔订单的应用没配置，钱退不出去：要在扣点数之前拒绝
+      if (this.production && !this.alipay.canServe(String(row.platform))) throw new ServiceUnavailableException('暂时无法退款，请稍后再试');
 
       const moved = await em.query(`UPDATE purchase_orders SET status = $2, updated_at = now() WHERE id = $1 AND status = $3 RETURNING id`, [row.id, ORDER_STATUS.REFUNDING, ORDER_STATUS.PAID]);
       const claimed = (Array.isArray(moved[0]) ? moved[0] : moved) as unknown[];
       if (claimed.length === 0) throw new ConflictException({ message: REASON_MESSAGE.refunding, reason: 'refunding' });
 
       await this.credit.refund(userId, Number(row.credit_count), String(row.id), em);
-      return { id: String(row.id), userId: String(row.user_id), outTradeNo: String(row.channel_order_id), amountCents: Number(row.amount_cents), points: Number(row.credit_count) };
+      return { id: String(row.id), userId: String(row.user_id), outTradeNo: String(row.channel_order_id), amountCents: Number(row.amount_cents), points: Number(row.credit_count), platform: String(row.platform) };
     });
 
     // 开发模式没有连支付宝，直接算退款成功
-    const outcome: RefundOutcome = this.production ? await this.alipay.refundTrade(this.refundRequest(target)) : { result: 'success' };
+    const outcome: RefundOutcome = this.production ? await this.alipay.refundTrade(this.refundRequest(target), target.platform) : { result: 'success' };
     const settled = await this.settle(target, outcome);
     if (settled === 'rolled_back') throw new ServiceUnavailableException('暂时无法退款，请稍后再试');
     return { status: settled, amountCents: target.amountCents, points: target.points };
@@ -192,7 +195,7 @@ export class OrderRefundService {
     this.reconciling = true;
     try {
       const rows = await this.dataSource.query(
-        `SELECT id::text AS id, user_id::text AS user_id, channel_order_id, amount_cents, credit_count,
+        `SELECT id::text AS id, user_id::text AS user_id, channel_order_id, amount_cents, credit_count, platform,
                 EXTRACT(EPOCH FROM (now() - updated_at)) * 1000 AS age_ms
            FROM purchase_orders
           WHERE status = $1 AND channel = 'alipay' AND updated_at < now() - interval '${RECONCILE_MIN_AGE_SECONDS} seconds'
@@ -200,15 +203,15 @@ export class OrderRefundService {
         [ORDER_STATUS.REFUNDING],
       );
       for (const r of rows) {
-        const target: RefundTarget = { id: String(r.id), userId: String(r.user_id), outTradeNo: String(r.channel_order_id), amountCents: Number(r.amount_cents), points: Number(r.credit_count) };
+        const target: RefundTarget = { id: String(r.id), userId: String(r.user_id), outTradeNo: String(r.channel_order_id), amountCents: Number(r.amount_cents), points: Number(r.credit_count), platform: String(r.platform) };
         try {
           let state: 'refunded' | 'refunding' | 'rolled_back' = 'refunding';
-          const queried = await this.alipay.queryRefund(target.outTradeNo, `rf-${target.id}`);
+          const queried = await this.alipay.queryRefund(target.outTradeNo, `rf-${target.id}`, target.platform);
           if (queried === 'success') {
             await this.orders.completeRefund(target.id);
             state = 'refunded';
           } else if (queried === 'not_found') {
-            state = await this.settle(target, await this.alipay.refundTrade(this.refundRequest(target)));
+            state = await this.settle(target, await this.alipay.refundTrade(this.refundRequest(target), target.platform));
           }
           if (state === 'refunding' && Number(r.age_ms) > STUCK_AFTER_MS) {
             this.logger.error(`ALIPAY_REFUND_STUCK order=${target.id} 退款中已超过 ${Math.round(Number(r.age_ms) / 60000)} 分钟还没有了结，需要人工看一下`);

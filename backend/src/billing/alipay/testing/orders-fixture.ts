@@ -51,6 +51,7 @@ export interface PendingOrderOptions {
   createdAt?: Date;
   status?: number;
   channel?: string;
+  platform?: string;
 }
 
 // 直接往库里放一个订单（绕过下单逻辑），用来测确认、关闭、对账
@@ -60,7 +61,7 @@ export async function insertOrder(ds: DataSource, userId: string, o: PendingOrde
   const saved = await repo.save(
     repo.create({
       userId,
-      platform: 'android',
+      platform: o.platform ?? 'android',
       channel: o.channel ?? 'alipay',
       channelOrderId: outTradeNo,
       idempotencyKey: outTradeNo,

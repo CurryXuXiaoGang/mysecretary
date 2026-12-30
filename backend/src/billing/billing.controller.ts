@@ -50,6 +50,13 @@ export class BillingController {
     return this.alipayOrders.createOrder(user.id, { packageCode: dto.packageCode });
   }
 
+  @Post('alipay/web-orders')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: '支付宝 - 网页按套餐创建订单（返回付款地址，浏览器打开就是支付宝的付款页）' })
+  async createAlipayWebOrder(@CurrentUser() user: User, @Body() dto: CreateAlipayOrderDto) {
+    return this.alipayOrders.createOrder(user.id, { packageCode: dto.packageCode, platform: 'web' });
+  }
+
   @Get('orders')
   @ApiBearerAuth()
   @ApiOperation({ summary: '最近 10 条充值记录（含已退款、退款中），每条带服务端判定的能否退款和原因' })
@@ -67,7 +74,7 @@ export class BillingController {
 
   @Get('alipay/orders/:id')
   @ApiBearerAuth()
-  @ApiOperation({ summary: '支付宝 - 查询自己的订单状态（待支付的订单会先向支付宝确认）' })
+  @ApiOperation({ summary: '支付宝 - 按订单标识或订单号查询自己的订单状态（待支付的订单会先向支付宝确认）' })
   async getAlipayOrder(@CurrentUser() user: User, @Param('id') id: string) {
     return this.alipayOrders.getOrderStatus(user.id, id);
   }
