@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'billing_provider.dart';
 import 'calendar_provider.dart';
+import 'chat_draft_provider.dart';
 import 'chat_provider.dart';
 import 'plugins_provider.dart';
 
@@ -14,6 +15,7 @@ import 'plugins_provider.dart';
 // 改用 ref.container 绕过 debug 断言；语义一致，仅跳过祖先链检查。
 void resetUserScopedState(Ref ref, {bool includeChat = true}) {
   final container = ref.container;
+  container.invalidate(chatDraftProvider);
   if (includeChat) container.invalidate(chatProvider);
   container.invalidate(calendarProvider);
   container.invalidate(billingProvider);

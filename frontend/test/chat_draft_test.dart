@@ -8,7 +8,9 @@ import 'package:mysecretary/main.dart';
 import 'package:mysecretary/pages/calendar/task_detail_page.dart';
 import 'package:mysecretary/pages/chat/widgets/chat_composer.dart';
 import 'package:mysecretary/pages/chat/widgets/voice_mic_button.dart';
+import 'package:mysecretary/providers/account_reset.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
+import 'package:mysecretary/providers/chat_draft_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/speech_output.dart';
@@ -48,7 +50,6 @@ void main() {
             _ => {'tasks': [], 'marks': <String, int>{}, 'success': true},
           });
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_calendarChannel, (_) async => 0);
-      chat = FakeChatNotifier();
       auth = _SwitchingAuth();
     });
     tearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(_calendarChannel, null));
@@ -60,7 +61,7 @@ void main() {
     }
     Future<void> open(WidgetTester tester) async {
       await tester.pumpWidget(ProviderScope(
-        overrides: [authProvider.overrideWith((_) => auth), chatProvider.overrideWith((_) => chat), testLanguageOverride],
+        overrides: [authProvider.overrideWith((_) => auth), chatProvider.overrideWith((_) => chat = FakeChatNotifier()), testLanguageOverride],
         child: const MySecretaryApp(),
       ));
       await run(tester);
@@ -101,6 +102,24 @@ void main() {
       await tab(tester, '日历');
       expect(text(tester), '');
     });
+    testWidgets('退出登录：不留给下一个人', (tester) async {
+      await open(tester);
+      await tester.enterText(input, '写到一半');
+      final container = ProviderScope.containerOf(tester.element(find.byType(MySecretaryApp)));
+      auth.sessionExpired();
+      expect(container.read(chatDraftProvider).text, '');
+      await run(tester);
+    });
+    for (final includeChat in [true, false]) { // 在「我的」页清空，在聊天里说「清理数据」
+      testWidgets('清空了测试数据（${includeChat ? '「我的」页' : '聊天里'}）：输入框也清空', (tester) async {
+        await open(tester);
+        await tester.enterText(input, '写到一半');
+        final container = ProviderScope.containerOf(tester.element(find.byType(MySecretaryApp)));
+        container.read(Provider<void>((ref) => resetUserScopedState(ref, includeChat: includeChat)));
+        await run(tester);
+        expect(text(tester), '');
+      });
+    }
     testWidgets('任务详情的输入框不带这份字，写了也不带走', (tester) async {
       await open(tester);
       await tester.enterText(input, '写到一半');
@@ -156,23 +175,27 @@ void main() {
       return gesture;
     }
 
-    testWidgets('切走再回来，发出去仍算说话输入的', (tester) async {
-      await show(tester, 'a');
-      final gesture = await speak(tester, '明天');
-      await gesture.up();
-      for (var i = 0; i < 4; i++) {
+    // 最后一次实时识别的，常常和最终结果一模一样
+    for (final (before, live) in [('', '明天'), ('', '明天开会。'), ('提醒我', '明天开会。')]) {
+      testWidgets('切走再回来字还在，发出去仍算说话输入的（说之前写了「$before」，实时识别「$live」）', (tester) async {
+        await show(tester, 'a');
+        await tester.enterText(input, before);
+        final gesture = await speak(tester, live);
+        await gesture.up();
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        connector.connections.last.serverSends(const VoiceDone('明天开会。', 'stop'));
         await tester.pump(const Duration(milliseconds: 50));
-      }
-      connector.connections.last.serverSends(const VoiceDone('明天开会。', 'stop'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(milliseconds: 50));
 
-      await show(tester, 'b');
-      expect(text(tester), '明天开会。');
-      await tester.tap(send);
-      await tester.pump();
-      expect((chat.sent.single.content, chat.sent.single.inputType), ('明天开会。', 2));
-    });
+        await show(tester, 'b');
+        expect(text(tester), '$before明天开会。');
+        await tester.tap(send);
+        await tester.pump();
+        expect((chat.sent.single.content, chat.sent.single.inputType), ('$before明天开会。', 2));
+      });
+    }
     testWidgets('正在说话时页面没了：留下说话以前写的，不留半句识别结果', (tester) async {
       await show(tester, 'a');
       await tester.enterText(input, '提醒我');

@@ -165,6 +165,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
         };
         showVoiceMessage(context, _inputAreaKey, msg);
     }
+    _draft.text = _textController.text; // 和最后一次实时识别的一样时，输入框不会通知有变化
   }
 
   // 程序写进去的文字，输入框不会自己滚过去（获得焦点、用户打字时才会），所以写完要手动滚到最后一行。
