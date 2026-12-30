@@ -20,6 +20,8 @@ function loadYaml() {
 }
 
 const ALIPAY_REQUIRED = ['app_id', 'app_private_key', 'alipay_public_key', 'seller_id', 'notify_url'];
+// 网页充值用的另一个支付宝应用，写在 alipay.web 下
+const ALIPAY_WEB = ['app_id', 'app_private_key', 'alipay_public_key'];
 
 const isBlank = (value) =>
   value === undefined || value === null || String(value).trim() === '' || /^YOUR_/.test(String(value));
@@ -69,6 +71,9 @@ function buildConfig(env, yaml = loadYaml()) {
   // 密钥内容是否可用由后端启动时自己检查；这里只管有没有填（占位符 YOUR_* 也算没填），并且只报名字、不报值。
   const alipay = base.alipay && typeof base.alipay === 'object' && !Array.isArray(base.alipay) ? base.alipay : {};
   for (const key of ALIPAY_REQUIRED) if (isBlank(alipay[key])) problems.push(`alipay.${key}`);
+  // 网页那组整组不填是网页充值还没开通，照常启动；只填一部分多半是漏了
+  const webMissing = ALIPAY_WEB.filter((key) => isBlank(alipay.web?.[key]));
+  if (webMissing.length < ALIPAY_WEB.length) problems.push(...webMissing.map((key) => `alipay.web.${key}`));
 
   // 下面这些是云端固定的设置，用户 YAML 里写了也会被覆盖
   const config = {

@@ -8,7 +8,7 @@
 
 ## 2. 部署配置
 
-- [ ] 2.1 `deploy/docker/entrypoint.js`：`alipay.web` 三项全填或全不填，报缺少的名字。验证：`node --test deploy/docker/entrypoint.test.js` 覆盖全空、全填、填一半。
+- [x] 2.1 `deploy/docker/entrypoint.js`：`alipay.web` 三项全填或全不填，报缺少的名字。验证：`node --test deploy/docker/entrypoint.test.js` 覆盖全空、全填、填一半。
 - [ ] 2.2 `deploy/secrets.example.yaml`、`backend/config.example.yaml` 加注释掉的网页那组；`deploy/README.md` 写签约、建应用、填配置、实测、回滚限制。验证：照 README 能说出每一步在哪个页面做、填哪个键。
 
 ## 3. 网页
