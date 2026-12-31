@@ -37,15 +37,44 @@ void main() {
     expect(auth.state.isLoggedIn, isFalse);
   });
 
-  test('令牌被动失效（sessionExpired）不清除通知', () {
-    var cleared = 0;
-    final auth = AuthNotifier(onSignedOut: () async {
-      cleared++;
-    });
+  // 在别处退出、注销以后：续期被拒才知道。[renewal] 是续期时登录服务怎么回
+  Future<FakeReminderPlatform> callAfterTokenExpired({required int renewal}) async {
+    final platform = FakeReminderPlatform();
+    final scheduler = makeScheduler(platform);
+    await scheduler.reschedule([makeTask(id: 'a'), makeTask(id: 'b', startTime: '16:00')]);
+    await scheduler.syncPlugins([
+      remindingPlugin('daily'),
+      remindingPlugin('weekly', days: [1]),
+    ]);
+    platform.fire(platform.pending.keys.first);
+    platform.fire(platform.repeating.keys.first);
+    expect(platform.repeating.values.map((r) => r.weekly).toSet(), {true, false});
 
-    auth.sessionExpired();
+    FlutterSecureStorage.setMockInitialValues({'access_token': 'a', 'refresh_token': 'r'});
+    final auth = AuthNotifier(onSignedOut: scheduler.clearAll);
+    final http = FakeHttp()..statusOf = (options) => options.path.endsWith('/auth/refresh') ? renewal : 401;
+    ApiService().init(httpClientAdapter: http, onSessionExpired: auth.sessionExpired);
+    addTearDown(() => ApiService().init(httpClientAdapter: FakeHttp()));
 
-    expect(cleared, 0);
+    await expectLater(ApiService().getMe(), throwsA(anything));
+    await scheduler.syncPlugins(); // 等排着队的清除做完
+    return platform;
+  }
+
+  test('续期被拒（在别处退出或注销）：任务通知、每天和每周的插件提醒、已弹出的都清掉', () async {
+    final platform = await callAfterTokenExpired(renewal: 401);
+
+    expect(platform.pending, isEmpty);
+    expect(platform.repeating, isEmpty);
+    expect(platform.shown, isEmpty);
+  });
+
+  test('续期时服务端出错：登录还在，通知都留着', () async {
+    final platform = await callAfterTokenExpired(renewal: 503);
+
+    expect(platform.pending, hasLength(1));
+    expect(platform.repeating, hasLength(2));
+    expect(platform.shown, hasLength(2));
   });
 
   test('接上真实调度器：退出登录后任务和插件待发的、已弹出的都被清掉', () async {
