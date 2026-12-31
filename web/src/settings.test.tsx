@@ -93,6 +93,15 @@ describe('设置页', () => {
     await click(screen.getByRole('link', { name: '返回' }));
     expect(path()).toBe('/');
   });
+  it('Scenario 看得出能充值：点数那一行带「充值」，换成英文是「Top up」', async () => {
+    signIn();
+    await open('/settings');
+    const row = screen.getByRole('link', { name: /128 点/ });
+    expect(row.textContent).toContain('充值');
+    await type(screen.getByLabelText('语言'), 'en');
+    expect(row.textContent).toContain('Top up');
+    expect(row.getAttribute('href')).toBe('/billing');
+  });
   it('Scenario 换成英文：标签页的标题跟着变', async () => {
     signIn();
     await open('/settings');

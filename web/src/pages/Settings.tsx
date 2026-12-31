@@ -100,7 +100,7 @@ export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchT
             {quota.data ? t('balance', { balance: quota.data.balance }) : quota.error ?? t('loading')}
             {quota.data && <span className="weak hint">{t('settingsEstimatedReplies', { count: quota.data.estimatedReplies })}</span>}
           </span>
-          {chevron}
+          <span className="pill">{t('settingsTopUp')}</span>
         </Link>
       </div>
       <div className="card group">
