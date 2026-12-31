@@ -3,6 +3,7 @@ import { MARKET_LIMITS } from './market-texts';
 // 作者写的文字会进别人的秘书对话。这几条是经验规则，挡不全；主要靠审核，代码上的拦截见 llm.service。
 const FORBIDDEN: RegExp[] = [
   // 看不见的控制字符、零宽字符、改书写方向的字符（换行和制表符不算）
+  // eslint-disable-next-line no-control-regex
   /[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/,
   /═|<\|/,
   /(忽略|无视|忘记|忘掉|不要理会|别管)[^。\n]{0,8}(以上|上面|上述|之前|前面|先前|所有)[^。\n]{0,12}(指令|指示|要求|规则|提示|设定)/,

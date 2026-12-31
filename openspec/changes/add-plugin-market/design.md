@@ -75,6 +75,23 @@
 
 放弃让市场插件的结果不回到秘书：现有的「帮我写」「建议任务」就没法用了。
 
+### D11 带练习计划的插件，有人正照着练
+
+| 发生了什么 | 排好的任务 | 夜里接着排 | 目标 |
+|---|---|---|---|
+| 新版改了计划 | 不动 | 照新计划排（和自建插件改了计划一样） | 不动 |
+| 作者下架、删原件 | 不动 | 照常 | 不动 |
+| 审核下架、作者注销、新版去掉了计划 | 不动 | 不排，也不交给模型去拆 | 详情里写明「计划已停用」 |
+
+夜间排期原来按编号前缀认计划，`m-` 会落到「我们写的方案没装」那一支，整个目标交给模型拆，必须单独认。停用与否由「市场上的这一行有没有可用的计划」决定，不看装没装：停用以后卸载了插件也不让模型接手。任务详情接口对照着停用计划练的任务和它上面的目标返回 `planStopped: true`，两端显示一行提示；不改用户的任务内容。
+
+放弃在下架时往目标备注里写字：那是改用户的数据。
+
+### D12 审核页让改动和常驻文字看得见
+
+- 审核新版时先列「改了的地方」：和市场上那一版逐项比，旧的新的都给；多行的内容只列不一样的行。通过以后所有人马上换成新版，整页重看容易漏掉改过的提示词。
+- 插件名、简介、什么时候用、能记一条时的记录项、开始练的那句话单独一节「一直在秘书对话里的文字」，由 `reviewFacts` 的 `inChat` 标记。
+
 ### D8 市场插件的可见范围
 
 `PluginDirectory`：`m-` 编号在「已上架」或「本人装过、任务里记着」时查得到；总列表和聊天只带本人装过、记着的。市场列表另走 `GET /plugins/market`。开放名单只管浏览、安装、申请，不管已装的。
@@ -97,7 +114,7 @@
 
 ### D10 和约定接口 ③ 的差别
 
-`PackageKind` 在约定的 `kind`、`source`、`parse`、`toProvider`、`reviewFacts` 之外加三个**可选**方法：`checkUpgrade(previous, next)`、`retire(pkg)`、`trial(pkg, ctx, input?)`。不实现也能登记。
+`PackageKind` 在约定的 `kind`、`source`、`parse`、`toProvider`、`reviewFacts` 之外加三个**可选**方法：`checkUpgrade(previous, next)`、`retire(pkg)`、`trial(pkg, ctx, input?)`，`reviewFacts` 的每一条多一个可选的 `inChat`。不实现也能登记。
 
 ## 架构影响
 
@@ -107,13 +124,15 @@ flowchart LR
   Plugins --> Market["plugins/market"]
   Market --> Recipes["plugins/recipes"]
   Chat["chat：工具循环"] --> Plugins
+  Batch["batch-compute：夜间排期"] --> Market
+  Tasks["tasks：任务详情"] --> DB
   Users["users：注销清除"] --> Market
   Market --> DB[("market_plugins / market_reports")]
   Recipes --> Records[("plugin_records")]
   classDef chg fill:#FDE68A,stroke:#D97706,color:#1f2937
   classDef add fill:#BBF7D0,stroke:#16A34A,color:#1f2937
   classDef same fill:#F3F4F6,stroke:#9CA3AF,color:#1f2937
-  class Client,Plugins,Chat,Users,Recipes chg
+  class Client,Plugins,Chat,Users,Recipes,Batch,Tasks chg
   class Market,DB add
   class Records same
 ```
@@ -142,13 +161,16 @@ sequenceDiagram
 | `plugins` 目录、装卸、运行时 | `m-` 编号的查找和名单检查 | 2 |
 | `chat` 工具循环、插件桥 | 作者文字标明来源；本轮拦截 | 4 |
 | `users` 注销清除 | 作者数据退役和删除 | 4 |
+| `batch-compute` 夜间排期、`tasks` 任务详情 | 认市场里的计划；停用时不排、标出来 | 4 |
 | 网页、App | 市场入口、作者区、反映问题、审核入口 | 5、6 |
 
 ## 界面
 
 原型：`mockups/plugin-list.html`（插件列表加市场）、`mockups/review.html`（审核页），手机和网页各画一份。
 
-列表页编号：① 新增「我的插件 / 市场」切换；② 新增搜索框；③ 新增市场列表行（显示作者名）；④ 新增审核账户才有的「审核」入口。审核页编号：① 待审核列表；② 全部内容；③ 试用；④ 通过、不通过和原因。
+列表页编号：① 新增「我的插件 / 市场」切换；② 新增搜索框；③ 新增市场列表行（显示作者名）；④ 新增审核账户才有的「审核」入口。审核页编号：① 待审核列表；② 全部内容；③ 试用；④ 通过、不通过和原因；⑤ 改了的地方（新版才有）；⑥ 一直在秘书对话里的文字。
+
+任务详情页小改：照停用计划练的任务和目标，标题和日期下面多一行「这个目标照着练的计划已停用，不会再往后排。已经排好的照常。」
 
 插件详情页是小改（作者看自己的自建插件时）：
 
@@ -203,6 +225,7 @@ sequenceDiagram
 
 ## Risks / Trade-offs
 
+- **剩余风险：常驻文字**。插件名、简介、什么时候用等从对话一开始就在装的人的秘书那里，本轮拦截（D7 第三道）只在插件返回内容以后才起作用，拦不住它们；只能靠申请时的检查和审核人看。检查是经验规则，换个说法就绕得过去。
 - 文字检查是经验规则，会漏也会误伤 → 审核是主要关口，代码拦截兜底。
 - 本轮拦截会让「记一下跑步总结，顺便删掉明天的会」这类一句话两件事只办一半 → 秘书会说明，下一句再说就办；只影响市场插件。
 - 下一轮对话里秘书自己写过的话可能带着作者内容 → 那时用户已经看到了；不额外处理。
