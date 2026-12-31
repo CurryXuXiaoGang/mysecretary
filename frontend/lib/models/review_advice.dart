@@ -8,7 +8,7 @@ class ReviewAdvice {
   /// 什么时候写好的，用来认出是不是比手上的新
   final DateTime writtenAt;
 
-  /// 写完以后这个月的数字变了
+  /// 写完以后这一期的数字变了
   final bool outdated;
 
   factory ReviewAdvice.fromJson(Map<String, dynamic> json) => ReviewAdvice(

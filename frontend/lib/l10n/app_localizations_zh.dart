@@ -2164,7 +2164,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginMarketDeleteNote => '市场上的也会一起下架，装了的人照常能用。';
 
   @override
-  String get reviewTitle => '复盘';
+  String get reviewTitle => '目标与复盘';
 
   @override
   String get reviewPreviousMonth => '上个月';
@@ -2294,7 +2294,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String reviewGoalsUnconfirmed(int count) {
-    return '有 $count 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。';
+    return '有 $count 个还没确认，点「达成了」或「没做到」标一下。';
   }
 
   @override
@@ -2327,7 +2327,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSectionPlan => '日程';
 
   @override
-  String get settingsReviewHint => '按月看完成情况和延期';
+  String get settingsReviewHint => '定目标，看完成情况';
 
   @override
   String get remoteEntry => '接一个外部服务';
@@ -2409,4 +2409,153 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteMark => '这个只是查东西（标错了，秘书可能在你没要求时改对方的数据）';
+
+  @override
+  String get reviewViewWeek => '周';
+
+  @override
+  String get reviewViewMonth => '月';
+
+  @override
+  String get reviewViewQuarter => '季';
+
+  @override
+  String get reviewViewYear => '年';
+
+  @override
+  String get reviewPrevWeek => '上一周';
+
+  @override
+  String get reviewNextWeek => '下一周';
+
+  @override
+  String get reviewPrevQuarter => '上一季';
+
+  @override
+  String get reviewNextQuarter => '下一季';
+
+  @override
+  String get reviewPrevYear => '上一年';
+
+  @override
+  String get reviewNextYear => '下一年';
+
+  @override
+  String get reviewSoFarWeek => '到今天为止';
+
+  @override
+  String get reviewSoFarQuarter => '到今天为止';
+
+  @override
+  String get reviewSoFarYear => '到今天为止';
+
+  @override
+  String reviewWeekTitle(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String reviewQuarterTitle(int year, int quarter) {
+    return '$year年第$quarter季度';
+  }
+
+  @override
+  String get reviewEmptyWeek => '这周没有可以复盘的任务';
+
+  @override
+  String get reviewEmptyQuarter => '这一季没有可以复盘的任务';
+
+  @override
+  String get reviewEmptyYear => '这一年没有可以复盘的任务';
+
+  @override
+  String reviewGoalsTitleWeek(int achieved, int total) {
+    return '这周的目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewGoalsTitleQuarter(int achieved, int total) {
+    return '这一季的目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewGoalsTitleYear(int achieved, int total) {
+    return '这一年的目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String get reviewGoalsTitleWeekNone => '这周的目标';
+
+  @override
+  String get reviewGoalsTitleQuarterNone => '这一季的目标';
+
+  @override
+  String get reviewGoalsTitleYearNone => '这一年的目标';
+
+  @override
+  String get reviewGoalsHintWeek =>
+      '这周还没有定目标。在下面跟秘书说一个，比如「这周跑步 2 次」，到期了在这里看达成没有。';
+
+  @override
+  String get reviewGoalsHintQuarter =>
+      '这一季还没有定目标。在下面跟秘书说一个，比如「这一季考下驾照」，到期了在这里看达成没有。';
+
+  @override
+  String get reviewGoalsHintYear =>
+      '今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。';
+
+  @override
+  String get reviewGoalsNested => '包含这期间到期的更小目标，标一次到处都变';
+
+  @override
+  String get reviewOverdueTitle => '之前到期还没确认';
+
+  @override
+  String get reviewLaterTitle => '以后到期';
+
+  @override
+  String get reviewGoalQuarter => '季目标';
+
+  @override
+  String get reviewGoalNoSplit => '不拆任务';
+
+  @override
+  String get reviewGoalNote => '原因（可不写）';
+
+  @override
+  String reviewGoalDropConfirm(int count) {
+    return '记成「没做到」会一起删掉还没练的 $count 次练习，确定吗？';
+  }
+
+  @override
+  String get reviewAdviceIntroWeek => '看着这周的数字和目标，写几条下周怎么安排。';
+
+  @override
+  String get reviewAdviceIntroQuarter => '看着这一季的数字和目标，写几条下一季怎么安排。';
+
+  @override
+  String get reviewAdviceIntroYear => '看着这一年的数字和目标，写几条下一年怎么安排。';
+
+  @override
+  String get inlineChatHintReviewWeek => '跟秘书说说这周…';
+
+  @override
+  String get inlineChatHintReviewQuarter => '跟秘书说说这一季…';
+
+  @override
+  String get inlineChatHintReviewYear => '跟秘书说说今年…';
+
+  @override
+  String get levelQuarter => '季';
+
+  @override
+  String get taskGoal => '目标';
+
+  @override
+  String get taskGoalNone => '不归';
+
+  @override
+  String taskGoalLinked(int total, int done) {
+    return '归到这个目标的事 $total 件，打勾 $done 件';
+  }
 }

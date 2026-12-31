@@ -1,7 +1,7 @@
-// 聊天时附带的「用户此刻正在看什么」：日历页是选中的日期，任务详情页是任务编号，提问页是在问的那个插件，复盘页是正在看的月份。
+// 聊天时附带的「用户此刻正在看什么」：日历页是选中的日期，任务详情页是任务编号，提问页是在问的那个插件，复盘页是正在看的那一期。
 // 发出去的只有这几个值，任务的标题、插件问的那句话由服务端自己查，不由客户端提供
 class ChatContext {
-  const ChatContext._(this.type, {this.date, this.month, this.taskId, this.pluginId, this.question});
+  const ChatContext._(this.type, {this.date, this.period, this.taskId, this.pluginId, this.question});
 
   const ChatContext.task(String taskId) : this._('task', taskId: taskId);
 
@@ -11,11 +11,11 @@ class ChatContext {
 
   factory ChatContext.calendar(DateTime day) => ChatContext._('calendar', date: _apiDate(day));
 
-  factory ChatContext.review(DateTime month) => ChatContext._('review', month: _apiDate(month).substring(0, 7));
+  const ChatContext.review(String period) : this._('review', period: period);
 
   final String type;
   final String? date;
-  final String? month;
+  final String? period;
   final String? taskId;
   final String? pluginId;
   final String? question;
@@ -23,7 +23,7 @@ class ChatContext {
   Map<String, dynamic> toJson() => {
         'type': type,
         if (date != null) 'date': date,
-        if (month != null) 'month': month,
+        if (period != null) 'period': period,
         if (taskId != null) 'taskId': taskId,
         if (pluginId != null) 'pluginId': pluginId,
       };
@@ -33,13 +33,13 @@ class ChatContext {
       other is ChatContext &&
       other.type == type &&
       other.date == date &&
-      other.month == month &&
+      other.period == period &&
       other.taskId == taskId &&
       other.pluginId == pluginId &&
       other.question == question;
 
   @override
-  int get hashCode => Object.hash(type, date, month, taskId, pluginId, question);
+  int get hashCode => Object.hash(type, date, period, taskId, pluginId, question);
 
   @override
   String toString() => 'ChatContext(${toJson()})';
