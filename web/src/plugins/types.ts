@@ -6,7 +6,8 @@ export type PluginSummary = {
   kind: 'plugin' | 'plan' | 'recipe'; mine: boolean; needsFix: boolean; hasPlan: boolean;
   reminder?: { times: string[]; days: number[]; text: string; schedule: string } | null; // 到点提醒：几点（HH:MM）、周几（1 是周一）、说什么
 };
-export type PluginDetail = PluginSummary & { description: string; dataLocation: string; willDo: string[]; cannotDo: string[] };
+// planStart：想开始练时对秘书说的话，没有的是 null；旧后端不给
+export type PluginDetail = PluginSummary & { description: string; dataLocation: string; willDo: string[]; cannotDo: string[]; planStart?: string | null };
 
 export type PluginAction = { id: string; payload?: Record<string, unknown> };
 export type PluginCardItem = {

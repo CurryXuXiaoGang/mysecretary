@@ -545,6 +545,7 @@
   "pluginInstall": "Install",
   "pluginInstalled": "Installed",
   "pluginOpen": "Open",
+  "pluginStartPractice": "Start practicing",
   "pluginUninstall": "Uninstall",
   "pluginUninstallTitle": "Uninstall {name}",
   "@pluginUninstallTitle": {

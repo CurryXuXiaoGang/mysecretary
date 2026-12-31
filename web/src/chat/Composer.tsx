@@ -27,6 +27,17 @@ export function Composer({ context, hint, draft: state, question, entry }: { con
     if (phase || speaking.current) box.current!.scrollTop = box.current!.scrollHeight;
     speaking.current = phase !== null;
   }, [phase, draft.text]);
+  // 别的页面刚写进来一句（插件详情页的「开始练」）：看得到最后一行；用键盘的把光标放到末尾，按回车就发。只有触屏的不放，键盘会挡住对话
+  useLayoutEffect(() => {
+    if (!draft.fresh) return;
+    const el = box.current!;
+    el.scrollTop = el.scrollHeight;
+    if (!touchOnly()) {
+      el.focus();
+      el.setSelectionRange(draft.text.length, draft.text.length);
+    }
+    setDraft({ text: draft.text, spoken: draft.spoken });
+  }, [draft, setDraft]);
   const submit = () => {
     const text = draft.text.trim();
     if (!text || streaming || noCredits || phase) return;

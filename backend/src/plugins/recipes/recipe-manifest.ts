@@ -58,7 +58,7 @@ function willDoLine(ability: RecipeAbility): Localized {
  * name/intro/icon.glyph 两个语言槽都填插件包里的同一份文字；
  * description = intro，用到模型时 + '\n\n' + RECIPE_TEXTS.billing；
  * willDo/cannotDo/dataLocation 按 RECIPE_TEXTS 中英文各生成，到点提醒那一行按 recipe-remind.ts；
- * needsAccount false；hasDailyCard = !!pkg.daily；hasPlan = !!pkg.plan
+ * needsAccount false；hasDailyCard = !!pkg.daily；hasPlan = !!pkg.plan，有计划的另带 planStart = 开始时说的那句
  */
 export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManifest {
   const usesModel =
@@ -107,6 +107,7 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
     needsAccount: false,
     hasDailyCard: !!pkg.daily,
     hasPlan: !!pkg.plan,
+    ...(pkg.plan ? { planStart: pkg.plan.start } : {}),
     name:  { zh: pkg.name,       en: pkg.name },
     icon:  { glyph: { zh: pkg.icon.glyph, en: pkg.icon.glyph }, color: pkg.icon.color },
     intro: { zh: pkg.intro,      en: pkg.intro },

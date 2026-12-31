@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { testMode } from './api';
+import { todayKey } from './calendar/model';
 import { cookie, gone as redirected, resetSession, signIn as login, subOf, switchTabs } from './testSession';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
@@ -29,12 +30,12 @@ const accounts: Record<string, object> = { u1: account('u1', '阿明'), u2: acco
 const plugin = (id: string, name: string, intro: string, extra: Partial<PluginDetail> = {}): PluginDetail => ({
   id, name, intro, icon: { glyph: name[0], color: '#3370FF' }, needsAccount: false, hasDailyCard: false, installed: false,
   serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false, hasPlan: false,
-  description: `${name}的说明`, dataLocation: `${name}的数据位置`, willDo: [`${name}会做的事`], cannotDo: [`${name}碰不到的`], ...extra,
+  description: `${name}的说明`, dataLocation: `${name}的数据位置`, willDo: [`${name}会做的事`], cannotDo: [`${name}碰不到的`], planStart: null, ...extra,
 });
 const news = (extra = {}) => plugin('ai-news', '每日AI新闻', '每天挑几条 AI 新闻', extra);
 const notes = (extra = {}) => plugin('feishu-notes', '飞书笔记', '说一句就记下', { needsAccount: true, serviceName: '飞书', connection: 'none', ...extra });
 const plan = (extra = {}) => plugin('speaking-12w', '表达力 12 周', '说得清楚、有条理', { kind: 'plan', hasPlan: true, ...extra });
-const pushups = (extra = {}) => plugin('u-9', '俯卧撑', '一共 12 周，每周 3 次', { kind: 'plan', mine: true, hasPlan: true, installed: true, ...extra }); // 自己建的，只有练习计划
+const pushups = (extra = {}) => plugin('u-9', '俯卧撑', '一共 12 周，每周 3 次', { kind: 'plan', mine: true, hasPlan: true, installed: true, planStart: '开始练俯卧撑', ...extra }); // 自己建的，只有练习计划
 const water = (extra = {}) => plugin('u-7', '喝水', '说一句，就记下杯数', { kind: 'recipe', mine: true, ...extra });
 const weight = (extra = {}) => water({ reminder: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '喝了几杯？', schedule: '每天 21:00' }, ...extra });
 const broken = (extra = {}) => plugin('u-8', '背单词', '', { kind: 'recipe', mine: true, needsFix: true, installed: true, ...extra });
@@ -159,6 +160,118 @@ describe('插件入口', () => {
     await open('/plugins');
     await click(button('返回'));
     expect(path()).toBe('/');
+  });
+});
+
+describe('详情页的「开始练」', () => {
+  const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+  const START = '开始练俯卧撑';
+  // 哪种设备：窄屏还是宽屏，只有触屏还是有键盘
+  const device = ({ wide = false, touch = false }) => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width: 900px') ? wide : query.includes('pointer: coarse') ? touch : false, addEventListener() {}, removeEventListener() {} }));
+  // 日历：选着的是不是今天；点一个别的日子
+  const onToday = () => document.querySelector('.grid [aria-pressed=true]')?.getAttribute('aria-current') === 'date';
+  const pickAnother = () => click(document.querySelector('.grid button:not([aria-current])')!);
+  const start = async () => { await go('/plugins/u-9'); await flush(); await click(button('开始练')); };
+  beforeEach(() => { shelf.u1 = [pushups(), plan({ installed: true })]; });
+
+  it('装着的自建计划：标题下面、说明上面；页面上只有一个主按钮，「打开」改成灰边', async () => {
+    await open('/plugins/u-9');
+    const about = screen.getByText('俯卧撑的说明'), follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect([follows(screen.getByText('一共 12 周，每周 3 次'), button('开始练')), follows(button('开始练'), about), follows(about, link('打开'))]).toEqual([true, true, true]);
+    expect([...document.querySelectorAll('.primary')].map((x) => x.textContent)).toEqual(['开始练']);
+  });
+  it.each([['没装的', () => pushups({ installed: false }), '安装'], ['官方方案', () => plan({ installed: true }), '打开'], ['旧后端没给这一项的', () => pushups({ planStart: undefined }), '打开']] as const)(
+    '%s：没有「开始练」，主按钮还是原来那个', async (_what, make, primary) => {
+      const it = make();
+      shelf.u1 = [it];
+      await open(`/plugins/${it.id}`);
+      noButton('开始练');
+      expect([...document.querySelectorAll('.primary')].map((x) => x.textContent)).toEqual([primary]);
+    });
+  it('卸载以后没有了，装回来又有；正在卸载时点不了', async () => {
+    await open('/plugins/u-9');
+    await click(button('卸载'));
+    const slow = defer();
+    intercept = (url, method) => (method === 'DELETE' && url.endsWith('/installation') ? slow.promise : undefined);
+    await click(inDialog('卸载'));
+    expect(button('开始练').disabled).toBe(true);
+    shelf.u1[0].installed = false;
+    await settle(slow, json({ installed: false }));
+    noButton('开始练');
+    intercept = () => undefined;
+    await click(button('安装'));
+    expect(button('开始练').disabled).toBe(false);
+  });
+  it('Scenario 在电脑上开始练：回主页，那句话写好了、没有发出去，光标在末尾；按回车才发', async () => {
+    device({ wide: true });
+    await open('/', '/plugins/u-9');
+    await click(button('开始练'));
+    expect([path(), box().value, document.activeElement === box(), box().selectionStart]).toEqual(['/', START, true, START.length]);
+    expect(writes()).toEqual([]);
+    await act(async () => { fireEvent.keyDown(box(), { key: 'Enter' }); });
+    await flush();
+    const [sent] = calls('/api/chat/messages', 'POST');
+    expect(JSON.parse(sent[1].body as string)).toMatchObject({ content: START, inputType: 1 });
+    expect(box().value).toBe('');
+  });
+  it('浏览器的后退回到详情页', async () => {
+    await open('/plugins/u-9');
+    await click(button('开始练'));
+    await browserBack();
+    expect(path()).toBe('/plugins/u-9');
+  });
+  it('Scenario 手机浏览器上次停在日历：换到聊天，不放光标；再切到日历是今天', async () => {
+    device({ touch: true });
+    await open('/');
+    await click(button('日历'));
+    await pickAnother();
+    expect(onToday()).toBe(false);
+    await start();
+    expect([button('聊天').getAttribute('aria-pressed'), box().value, document.activeElement === box()]).toEqual(['true', START, false]);
+    await click(button('日历'));
+    expect(onToday()).toBe(true);
+  });
+  it('电脑上日历选着别的日期：回到今天，发出去的不带那天', async () => {
+    device({ wide: true });
+    await open('/');
+    await pickAnother();
+    const day = todayKey();
+    await start();
+    expect(onToday()).toBe(true);
+    await click(button('发送'));
+    expect(JSON.parse(calls('/api/chat/messages', 'POST')[0][1].body as string).context).toEqual({ type: 'calendar', date: day });
+  });
+  it('Scenario 网页聊天里写到一半：留着，开始的那句接在下一行；再点一次还是这两行', async () => {
+    await open('/');
+    fireEvent.change(box(), { target: { value: '写到一半' } });
+    for (let i = 0; i < 2; i++) {
+      await start();
+      expect(box().value).toBe(`写到一半\n${START}`);
+    }
+  });
+  it('只在点了的那一次换到聊天：之后停在日历，去别的页面再回来还是日历', async () => {
+    await open('/');
+    await start();
+    await click(button('日历'));
+    await click(link('插件'));
+    await click(button('返回'));
+    expect(button('日历').getAttribute('aria-pressed')).toBe('true');
+  });
+  it('Scenario 刷新以后：输入框是空的；浏览器里、网址里、历史里都没有存这句话', async () => {
+    await open('/plugins/u-9');
+    const before = [JSON.stringify(localStorage), JSON.stringify(sessionStorage)];
+    await click(button('开始练'));
+    expect([JSON.stringify(localStorage), JSON.stringify(sessionStorage), path(), JSON.stringify(window.history.state)?.includes(START) ?? false]).toEqual([...before, '/', false]);
+    cleanup();
+    await open('/');
+    expect(box().value).toBe('');
+  });
+  it('英文：Start practicing', async () => {
+    intercept = (url) => (url === '/api/users/me' ? Promise.resolve(json(account('u1', '阿明', { language: 'en' }))) : undefined);
+    shelf.u1 = [pushups({ planStart: 'Start push-ups' })];
+    await open('/plugins/u-9');
+    await click(button('Start practicing'));
+    expect(box().value).toBe('Start push-ups');
   });
 });
 

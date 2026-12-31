@@ -126,6 +126,8 @@ class PluginDetail {
   final PluginSummary summary;
   final String description, dataLocation;
   final List<String> willDo, cannotDo;
+  /// 想开始练时对秘书说的话；没有练习计划的、官方方案是 null
+  final String? planStart;
 
   const PluginDetail({
     required this.summary,
@@ -133,6 +135,7 @@ class PluginDetail {
     required this.dataLocation,
     required this.willDo,
     required this.cannotDo,
+    this.planStart,
   });
 
   factory PluginDetail.fromJson(Map<String, dynamic> json) => PluginDetail(
@@ -141,5 +144,6 @@ class PluginDetail {
         dataLocation: json['dataLocation'] as String,
         willDo: (json['willDo'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
         cannotDo: (json['cannotDo'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
+        planStart: json['planStart'] as String?,
       );
 }
