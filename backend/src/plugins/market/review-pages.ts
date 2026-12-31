@@ -91,12 +91,12 @@ export class ReviewPages {
         [{ label: authorLabel, text: row.authorName ?? '' }, ...kind.reviewFacts(kind.parse(row.package))],
         [{ label: authorLabel, text: row.pendingAuthorName ?? '' }, ...facts],
       ).map(c => ({
-        meta: c.label[language],
+        title: c.label[language],
         body: `${say('before')}：${c.before || say('none')}\n${say('after')}：${c.after || say('none')}`,
       }));
       if (items.length > 0) blocks.push({ type: 'section', title: say('changes') }, { type: 'card_list', items });
     }
-    const list = (of: typeof facts): PluginBlock => ({ type: 'card_list', items: of.map(f => ({ meta: f.label[language], body: f.text })) });
+    const list = (of: typeof facts): PluginBlock => ({ type: 'card_list', items: of.map(f => ({ title: f.label[language], body: f.text })) });
     blocks.push(
       { type: 'section', title: say('inChat') },
       { type: 'notice', tone: 'warning', text: say('inChatHint') },

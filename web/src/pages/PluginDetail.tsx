@@ -155,7 +155,6 @@ function Detail({ id, userId }: { id: string; userId: string }) {
             {plugin.installed && plugin.reminder && <p className="weak"><RingsHere /></p>}
             <h3>{t('pluginCannotDo')}</h3>
             <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
-            {plugin.mine && hasMarket && <AuthorSection pluginId={id} status={mineMarket} reload={reloadMineMarket} />}
             <div className="ops">
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
               {keyGuide
@@ -174,6 +173,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
               {plugin.market && plugin.installed && (reportDone ? <span>{t('marketReportSuccess')}</span> : <ReportButton pluginId={id} onSuccess={() => setReportDone(true)} />)}
               {plugin.mine && <button className="error" disabled={busy} onClick={() => setAsking('remove')}>{t('remove')}</button>}
             </div>
+            {plugin.mine && hasMarket && <AuthorSection pluginId={id} status={mineMarket} reload={reloadMineMarket} />}
           </>
         )}
       </div>
