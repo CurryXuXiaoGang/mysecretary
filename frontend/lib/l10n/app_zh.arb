@@ -329,7 +329,7 @@
   "settingsResetTestFailed": "清空失败，请稍后重试",
   "settingsSwitchFailed": "切换失败，请稍后重试",
   "settingsTestNoDeviceEffects": "测试账户不写系统日历、不发通知",
-  "settingsDeleteWarning": "注销后账户立即停用，聊天记录、任务和日历数据将被清除，此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？",
+  "settingsDeleteWarning": "注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？",
   "settingsDeleteConfirm": "确认注销",
   "settingsHabitEmpty": "助手还没有记住你的习惯。聊天时告诉它你的偏好，它会自己记下来。",
   "settingsHabitClearHint": "清除后助手不再带着这些内容，之后聊天时还会重新记下新的习惯。",
