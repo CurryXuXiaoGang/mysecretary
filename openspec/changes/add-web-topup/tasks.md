@@ -30,4 +30,4 @@
 - [ ] 5.1 跑全部相关检查（`deploy/ci/changes.sh` 列出的组，含 `tsc --noEmit -p tsconfig.build.json`），开 PR。验证：CI 全绿。
 - [ ] 5.2 用户合并后盯部署。验证：服务健康、无错误日志、手机下单接口照常。
 - [ ] 5.3 用户签约、建网页应用、填配置后实测：电脑付 ¥1 并退掉，手机浏览器再试一次。验证：订单记 `web`、点数到账、退款到账；手机浏览器结果记在这里。
-- [ ] 5.4 归档排在 `add-web-review-and-parity` 之后。验证：`openspec validate` 通过。
+- [ ] 5.4 归档。验证：`openspec validate` 通过。

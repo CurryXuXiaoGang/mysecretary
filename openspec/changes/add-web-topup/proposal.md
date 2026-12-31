@@ -32,8 +32,8 @@
 
 ### Modified Capabilities
 
-- `web/chat`：「点数不足」的横幅从「请在手机 App 里充值」改成点一下进充值页。这条以没归档的变更 `add-web-review-and-parity` 里的为基础改。
-- `web/account`：「设置页」的余额那一行成为充值页的入口。同样以 `add-web-review-and-parity` 里的为基础改。
+- `web/chat`：「点数不足」的横幅从「请在手机 App 里充值」改成点一下进充值页。
+- `web/account`：「设置页」的余额那一行成为充值页的入口。
 - `billing/topup`：「点数立即到账」里不凭手机上报的结果加点数，扩大到网页从支付宝带回来的结果。
 - `billing/alipay-app-pay`：「通过已验证通知确认支付」「已登录用户的订单状态」「支付配置与密钥」三条，从只认一个支付宝应用，改成手机和网页各认各的。
 
@@ -48,4 +48,4 @@
 - **上线以后要用户做的**：截三张图去支付宝签约 → 建网页应用、生成密钥 → 把三项填进线上配置 → 用另一个支付宝账号付 ¥1、再退掉。每一步写进 `deploy/README.md`。
 - **签约由支付宝审核**：能不能通过、什么时候通过，由支付宝决定。通过以前，看余额、看记录、申请退款照样能用，付款那一步一直是「还没开通」；没有通过的话，到时再商量怎么改。
 - **基线文档**：改 `openspec/prd.md`（平台表「支付宝充值」网页一列从「无」改成「有」，和提到充值平台的几句）、`openspec/arch.md`（支付宝那几处加上网页付款）、`openspec/design.md`（网页的页面清单加充值页，品牌蓝的用处）、`openspec/config.yaml` 的计费那一行；`README.md`、`docs/`、`backend/SETUP.md` 里提到充值平台的几处同步。「钱和点数只在服务端确认后变动」这条红线不变。`docs/alipay-integration.md`、`docs/configuration.md` 同步。
-- **归档顺序**：排在 `add-web-review-and-parity` 之后。
+- **归档顺序**：没有要等的变更。`add-web-review-and-parity` 已经归档，要接着改的两条都在主规格里。
