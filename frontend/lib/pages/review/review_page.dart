@@ -325,7 +325,14 @@ class _PeriodBar extends StatelessWidget {
               showSelectedIcon: false,
               // 点已经选中的那个：回到当前这一期
               emptySelectionAllowed: true,
-              style: const ButtonStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
+              // 选中的那个和结果按钮一个样子：默认的浅灰底在浅色下几乎看不出来
+              style: SegmentedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                selectedBackgroundColor: context.colors.primarySoft,
+                selectedForegroundColor: context.colors.primary,
+                foregroundColor: context.colors.textPrimary,
+                side: BorderSide(color: context.colors.border),
+              ),
               segments: [
                 for (final (value, label) in [
                   (ReviewView.week, l.reviewViewWeek),

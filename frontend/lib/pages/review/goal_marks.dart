@@ -132,7 +132,7 @@ class _GoalMarksState extends ConsumerState<GoalMarks> {
           ],
         ),
         if (missed) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 12), // 原因框的小标题骑在边框上，离按钮远一点
           // 服务端的原因变了就换一份新的输入框
           _NoteForm(key: ValueKey(widget.note), initial: widget.note ?? '', onSave: _busy ? null : (note) => _save(4, note: note)),
         ],
