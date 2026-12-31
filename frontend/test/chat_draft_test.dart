@@ -279,5 +279,130 @@ void main() {
       await gesture.cancel();
       await tester.pump(const Duration(seconds: 1));
     });
+
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    final clear = find.byKey(const Key('voice-clear'));
+
+    testWidgets('切走再回来清除按钮还在，点了回到说之前的字', (tester) async {
+      await show(tester, 'a');
+      await tester.enterText(input, '提醒我');
+      final gesture = await speak(tester, '明天');
+      await gesture.up();
+      await settle(tester);
+      connector.connections.last.serverSends(const VoiceDone('明天开会。', 'stop'));
+      await settle(tester);
+
+      await show(tester, 'b');
+      await tester.tap(clear);
+      await tester.pump();
+      expect(text(tester), '提醒我');
+    });
+
+    testWidgets('上滑后整理中就离开页面：不发送，说之前的字加已收到的字幕留在草稿里', (tester) async {
+      await show(tester, 'a');
+      await tester.enterText(input, '提醒我');
+      final gesture = await speak(tester, '明天开会');
+      await gesture.moveBy(const Offset(0, -80));
+      await gesture.up();
+      await settle(tester);
+
+      await show(tester, 'b');
+      await settle(tester);
+      expect(text(tester), '提醒我明天开会');
+      expect(chat.sent, isEmpty);
+      await tester.tap(send);
+      await tester.pump();
+      expect((chat.sent.single.content, chat.sent.single.inputType), ('提醒我明天开会', 2));
+    });
+
+    for (final (name, slide, release) in [('原地松开后整理中', 0.0, true), ('下滑后整理中', 40.0, true), ('停在发送状态还没松手', -80.0, false)]) {
+      testWidgets('$name就离开页面：和原来一样，只留说之前的字', (tester) async {
+        await show(tester, 'a');
+        await tester.enterText(input, '提醒我');
+        final gesture = await speak(tester, '明天开会');
+        if (slide != 0) await gesture.moveBy(Offset(0, slide));
+        if (release) await gesture.up();
+        await settle(tester);
+
+        await show(tester, 'b');
+        expect(text(tester), '提醒我');
+        expect(chat.sent, isEmpty);
+        if (!release) await gesture.cancel();
+        await tester.pump(const Duration(seconds: 1));
+      });
+    }
+
+    // 和 main.dart 一样的结构：聊天、日历在 ShellRoute 里，详情页盖在整个外壳上面
+    Future<GoRouter> showRouter(WidgetTester tester) async {
+      Widget page(String name) => Scaffold(body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ChatComposer(
+              key: ValueKey(name), keepsDraft: true,
+              voiceFactory: () => VoiceInputController(capture: FakeCapture(), connector: connector, tokens: FakeTokens()),
+            ),
+          ));
+      final router = GoRouter(initialLocation: '/chat', routes: [
+        ShellRoute(builder: (_, __, child) => child, routes: [
+          GoRoute(path: '/chat', builder: (_, __) => page('chat')),
+          GoRoute(path: '/calendar', builder: (_, __) => page('calendar')),
+        ]),
+        GoRoute(path: '/task', builder: (_, __) => const Scaffold()),
+      ]);
+      addTearDown(router.dispose);
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: container,
+        child: testMaterialAppRouter(theme: AppTheme.light, routerConfig: router),
+      ));
+      await tester.pumpAndSettle();
+      return router;
+    }
+    Future<void> swipeUp(WidgetTester tester) async {
+      final gesture = await speak(tester, '明天开会');
+      await gesture.moveBy(const Offset(0, -80));
+      await gesture.up();
+      await settle(tester);
+    }
+
+    testWidgets('上滑后切标签，过渡动画里结果回来了：不发送，字只有一份', (tester) async {
+      final router = await showRouter(tester);
+      await swipeUp(tester);
+
+      router.go('/calendar');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(ChatComposer, skipOffstage: false), findsNWidgets(2), reason: '过渡中两个输入框都在');
+      connector.connections.last.serverSends(const VoiceDone('明天开会。', 'stop'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(chat.sent, isEmpty);
+
+      await tester.pumpAndSettle();
+      expect(chat.sent, isEmpty);
+      expect(text(tester), '明天开会');
+      await tester.tap(send);
+      await tester.pump();
+      expect(chat.sent.single.content, '明天开会');
+    });
+
+    testWidgets('上滑后打开了盖在上面的页面，结果回来了：不发送，回来字还在框里', (tester) async {
+      final router = await showRouter(tester);
+      await swipeUp(tester);
+
+      router.push('/task');
+      await settle(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+      connector.connections.last.serverSends(const VoiceDone('明天开会。', 'stop'));
+      await settle(tester);
+      expect(chat.sent, isEmpty);
+
+      router.pop();
+      await tester.pumpAndSettle();
+      expect(text(tester), '明天开会。');
+      expect(chat.sent, isEmpty);
+    });
   });
 }

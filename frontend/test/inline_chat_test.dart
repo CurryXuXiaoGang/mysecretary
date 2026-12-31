@@ -4,16 +4,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/chat_context.dart';
 import 'package:mysecretary/models/credit_balance.dart';
 import 'package:mysecretary/pages/chat/widgets/inline_chat.dart';
+import 'package:mysecretary/pages/chat/widgets/voice_mic_button.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
 import 'package:mysecretary/services/speech_output.dart';
+import 'package:mysecretary/services/voice/voice_input_controller.dart';
+import 'package:mysecretary/services/voice/voice_protocol.dart';
 import 'package:mysecretary/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'support/billing_fakes.dart';
 import 'support/chat_fakes.dart';
 import 'support/english_render.dart';
 import 'support/l10n_host.dart';
+import 'support/voice_fakes.dart';
 
 class _Balance extends BillingNotifier {
   _Balance(int balance) : super(FakeBillingApi()) {
@@ -26,11 +30,13 @@ void main() {
 
   late FakeChatNotifier chat;
   late RecordingAuth auth;
+  late FakeConnector connector;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     chat = FakeChatNotifier();
     auth = RecordingAuth();
+    connector = FakeConnector();
   });
 
   final panel = find.byKey(const Key('inline-chat-panel'));
@@ -44,8 +50,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  Future<void> pumpInline(WidgetTester tester, {int balance = 50, Locale locale = testZh, Key? key}) async {
-    tester.view.physicalSize = const Size(800, 1200);
+  Future<void> pumpInline(WidgetTester tester, {int balance = 50, Locale locale = testZh, Key? key, Size size = const Size(800, 1200), double? contentHeight}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(
@@ -59,18 +65,26 @@ void main() {
         theme: AppTheme.light,
         locale: locale,
         home: Scaffold(
-          body: LayoutBuilder(
-            builder: (context, constraints) => Column(
-              key: key,
-              children: [
-                const Expanded(child: Center(child: Text('page content'))),
-                InlineChat(
-                  entry: 'calendar_inline',
-                  hintText: locale == testZh ? '跟秘书说说这一天…' : 'Tell your secretary about this day…',
-                  maxPanelHeight: constraints.maxHeight * 0.5,
-                  contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 22)),
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: contentHeight ?? size.height,
+              child: LayoutBuilder(
+                builder: (context, constraints) => Column(
+                  key: key,
+                  children: [
+                    const Expanded(child: Center(child: Text('page content'))),
+                    InlineChat(
+                      entry: 'calendar_inline',
+                      hintText: locale == testZh ? '跟秘书说说这一天…' : 'Tell your secretary about this day…',
+                      maxPanelHeight: constraints.maxHeight * 0.5,
+                      availableHeight: constraints.maxHeight,
+                      contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 22)),
+                      voiceFactory: () => VoiceInputController(capture: FakeCapture(), connector: connector, tokens: FakeTokens()),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -238,5 +252,65 @@ void main() {
     await settle(tester);
 
     expectNoCjk(tester);
+  });
+
+  Future<TestGesture> hold(WidgetTester tester, String partial) async {
+    final gesture = await tester.startGesture(tester.getCenter(find.byType(VoiceMicButton)));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
+    connector.connections.single
+      ..serverSends(const VoiceReady())
+      ..serverSends(VoicePartial(0, partial));
+    await settle(tester);
+    return gesture;
+  }
+
+  testWidgets('上滑松开：带页面上下文发出，面板展开', (tester) async {
+    await pumpInline(tester);
+    final gesture = await hold(tester, '挪到下午');
+    await gesture.moveBy(const Offset(0, -80));
+    await gesture.up();
+    await settle(tester);
+    connector.connections.single.serverSends(const VoiceDone('挪到下午。', 'stop'));
+    await settle(tester);
+    await settle(tester);
+
+    expect(chat.sent.single.content, '挪到下午。');
+    expect(chat.sent.single.context, ChatContext.calendar(DateTime(2026, 12, 22)));
+    expect(panelHeight(tester), greaterThan(100));
+  });
+
+  for (final (name, partial) in [('短字幕', '明天'), ('字幕四行', '说' * 300)]) {
+    testWidgets('横屏面板展开时按住麦克风不溢出（$name）', (tester) async {
+      await pumpInline(tester, size: const Size(844, 390), contentHeight: 254);
+      await tester.tap(handle);
+      await settle(tester);
+      expect(panelHeight(tester), closeTo(127, 1));
+
+      final gesture = await hold(tester, partial);
+      expect(find.text('↑ 上滑直接发送'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(tester.getRect(input).bottom, lessThanOrEqualTo(254));
+
+      await gesture.cancel();
+      await settle(tester);
+      expect(panelHeight(tester), closeTo(127, 1), reason: '提示收起后面板回到原高度');
+    });
+  }
+
+  testWidgets('日历页的底部手势条由导航栏占掉，不能再扣一次：254 高、1.2 倍字号、字幕四行不溢出', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 21);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 21);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpInline(tester, size: const Size(844, 390), contentHeight: 254);
+    await tester.tap(handle);
+    await settle(tester);
+
+    final gesture = await hold(tester, '说' * 300);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(input).bottom, lessThanOrEqualTo(254));
+    await gesture.cancel();
+    await settle(tester);
   });
 }

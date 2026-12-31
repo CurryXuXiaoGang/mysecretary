@@ -297,11 +297,9 @@ void main() {
         await beat();
         connector.connections.last.serverSends(const VoiceDone('', 'stop'));
         await beat();
-        // 上滑取消
+        // 系统取消了这次触摸
         gesture = await hold();
-        await gesture.moveBy(const Offset(0, -200));
-        await beat();
-        await gesture.up();
+        await gesture.cancel();
         await beat(const Duration(seconds: 5));
         // 录着的时候离开这一页
         gesture = await hold();

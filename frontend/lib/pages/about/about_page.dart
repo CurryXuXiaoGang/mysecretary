@@ -23,16 +23,26 @@ class AboutPage extends StatelessWidget {
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: SafeArea(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(height: 24),
-                    const AiAvatar(size: 80),
-                    const SizedBox(height: 12),
-                    Text(l.aboutProductName, style: AppText.title.copyWith(color: c.textPrimary)),
-                    const SizedBox(height: 4),
-                    Text(l.aboutTagline, style: AppText.caption.copyWith(color: c.textWeak)),
-                  ],
+                // 大字号、窄屏放不下时整块缩小。宽度按安全区里面的算，不然横屏带刘海会无故缩小
+                child: LayoutBuilder(
+                  builder: (context, constraints) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: constraints.maxWidth,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 24),
+                          const AiAvatar(size: 80),
+                          const SizedBox(height: 12),
+                          Text(l.aboutProductName, style: AppText.title.copyWith(color: c.textPrimary)),
+                          const SizedBox(height: 4),
+                          Text(l.aboutTagline,
+                              textAlign: TextAlign.center, style: AppText.caption.copyWith(color: c.textWeak)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -147,7 +157,10 @@ class _InfoRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          Text(label, style: AppText.body.copyWith(color: c.textPrimary)),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.4),
+            child: Text(label, style: AppText.body.copyWith(color: c.textPrimary)),
+          ),
           const SizedBox(width: 12),
           // 窄屏或大字号时，值放不下就在自己这一格里换行，不把复制图标挤出屏幕
           Expanded(
@@ -183,17 +196,33 @@ class _FeatureGrid extends StatelessWidget {
       _FeatureDef(Icons.chat_bubble_rounded,      l.aboutFeatureNatural,   l.aboutFeatureNaturalHint),
       _FeatureDef(Icons.auto_awesome_rounded,     l.aboutFeatureBreakdown, l.aboutFeatureBreakdownHint),
       _FeatureDef(Icons.calendar_today_rounded,   l.aboutFeatureCalendar,  l.aboutFeatureCalendarHint),
-      _FeatureDef(Icons.record_voice_over_rounded,l.aboutFeatureVoice,     l.aboutFeatureVoiceHint),
+      _FeatureDef(Icons.record_voice_over_rounded,l.aboutFeatureVoice,     l.aboutFeatureVoiceSwipeHint),
     ];
-    return GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 1.4,
-      children: features.map((f) => _FeatureCard(def: f)).toList(),
-    );
+    // 两列，平时是原来的 1.4 宽高比；大字号、窄屏放不下时整行一起长高
+    return LayoutBuilder(builder: (context, constraints) {
+      final minHeight = (constraints.maxWidth - 12) / 2 / 1.4;
+      return Column(
+        children: [
+          for (var i = 0; i < features.length; i += 2)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: minHeight),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _FeatureCard(def: features[i])),
+                      const SizedBox(width: 12),
+                      Expanded(child: _FeatureCard(def: features[i + 1])),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    });
   }
 }
 

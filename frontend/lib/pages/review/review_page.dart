@@ -106,6 +106,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 hintText: l.inlineChatHintReview,
                 entry: 'review_inline',
                 maxPanelHeight: constraints.maxHeight * 0.5,
+                availableHeight: constraints.maxHeight - MediaQuery.paddingOf(context).bottom,
                 contextBuilder: () {
                   final month = _month; // 一次都没取到时还不知道是哪个月，不带
                   return month == null ? null : ChatContext.review(month);

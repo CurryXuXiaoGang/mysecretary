@@ -134,7 +134,7 @@
   "inlineChatHintReview": "Tell your secretary about this month…",
   "taskDeleteAction": "Delete",
   "taskDeleteTooltip": "Delete task",
-  "voiceStatusRecording": "Release to finish, swipe up to cancel · {seconds}s",
+  "voiceStatusRecording": "Release to insert · {seconds}s",
   "@voiceStatusRecording": {
     "placeholders": {
       "seconds": {
@@ -142,7 +142,17 @@
       }
     }
   },
-  "voiceStatusCancel": "Release to cancel",
+  "voiceHintSend": "↑ Swipe up to send",
+  "voiceHintEdit": "↓ Swipe down to edit",
+  "voiceSendIncomplete": "The result may be incomplete. Check it, then send.",
+  "voiceSendBusy": "Still replying. Tap send in a moment.",
+  "voiceClear": "Clear this voice input",
+  "voiceGestureHint": "Next time: swipe up while holding to send, down to edit",
+  "voiceStatusSend": "↑ Release to send",
+  "voiceStatusEdit": "↓ Release to edit",
+  "voiceStatusSending": "Processing, will send…",
+  "voiceMicLabel": "Voice input",
+  "voiceMicStopHint": "Double tap to finish",
   "voiceStatusProcessing": "Processing…",
   "voiceErrorPermission": "Microphone access is required for voice input. Please enable it in system settings.",
   "voiceErrorBusy": "Voice service is busy. Try again later or use the keyboard.",
@@ -354,7 +364,7 @@
   "aboutFeatureCalendar": "Calendar sync",
   "aboutFeatureCalendarHint": "Tasks sync to your calendar",
   "aboutFeatureVoice": "Voice",
-  "aboutFeatureVoiceHint": "Voice input and replies",
+  "aboutFeatureVoiceSwipeHint": "Hold to talk, swipe up to send",
   "legalLoadFailed": "Couldn't load. Check your connection.",
   "legalAndSpaced": " and ",
   "legalReconfirmTitle": "Terms updated",

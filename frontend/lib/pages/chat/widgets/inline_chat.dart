@@ -1,9 +1,11 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../l10n/l10n_ext.dart';
 import '../../../models/chat_context.dart';
 import '../../../providers/chat_provider.dart';
 import '../../../providers/voice_reply_provider.dart';
+import '../../../services/voice/voice_input_controller.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../billing/open_billing.dart';
@@ -20,8 +22,10 @@ class InlineChat extends ConsumerStatefulWidget {
     required this.hintText,
     required this.contextBuilder,
     required this.maxPanelHeight,
+    required this.availableHeight,
     required this.entry,
     this.keepsDraft = false,
+    this.voiceFactory,
   });
 
   // 输入框的占位文字，说明这个聊天框是针对哪一天、哪条任务、哪个月的
@@ -30,16 +34,22 @@ class InlineChat extends ConsumerStatefulWidget {
   final ChatContext? Function() contextBuilder;
   // 面板展开后的高度：页面内容区高度的一半。键盘弹起时内容区变矮，面板跟着变矮
   final double maxPanelHeight;
+  // 聊天框最多能占多高：页面内容区减掉它自己避开的底部手势条。放不下时面板让出高度
+  final double availableHeight;
   // 哪个页面的聊天框：calendar_inline、task_inline、review_inline
   final String entry;
   // 见 ChatComposer.keepsDraft
   final bool keepsDraft;
+  // 测试用，见 ChatComposer.voiceFactory
+  final VoiceInputController Function()? voiceFactory;
 
   @override
   ConsumerState<InlineChat> createState() => _InlineChatState();
 }
 
 class _InlineChatState extends ConsumerState<InlineChat> {
+  // 面板头部加一小截对话
+  static const _minPanelContent = 96.0;
   final _scrollController = ScrollController();
   bool _expanded = false;
   // 收起的动画结束之前面板内容还要留着，不然会直接消失
@@ -70,64 +80,76 @@ class _InlineChatState extends ConsumerState<InlineChat> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l = context.l10n;
+    // 横屏时按住说话，输入条长高后放不下，让面板让出高度
     return ChatSpeaker(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (outOfCreditsOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
-          AnimatedContainer(
-            key: const Key('inline-chat-panel'),
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            height: _expanded ? widget.maxPanelHeight : 0,
-            clipBehavior: Clip.hardEdge,
-            decoration: BoxDecoration(color: c.background, border: Border(top: BorderSide(color: c.border))),
-            onEnd: () {
-              if (!_expanded && _contentBuilt) setState(() => _contentBuilt = false);
-            },
-            // OverflowBox：动画途中高度很小，面板内容仍按完整高度排版再被裁掉，不会报溢出
-            child: _contentBuilt
-                ? OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: widget.maxPanelHeight,
-                    maxHeight: widget.maxPanelHeight,
-                    child: Column(
-                      children: [
-                        _PanelHeader(onCollapse: () => _setExpanded(false)),
-                        Expanded(child: ChatMessageList(controller: _scrollController)),
-                      ],
-                    ),
-                  )
-                : null,
-          ),
-          Semantics(
-            button: true,
-            label: _expanded ? l.inlineChatCollapse : l.inlineChatExpand,
-            child: GestureDetector(
-              key: const Key('inline-chat-handle'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _setExpanded(!_expanded),
-              child: Container(
-                width: double.infinity,
-                height: 20,
-                color: c.background,
-                alignment: Alignment.center,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: math.max(0, widget.availableHeight)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (outOfCreditsOf(ref)) InsufficientCreditsBanner(onTap: () => openBilling(context, from: 'banner')),
+            Flexible(
+              child: LayoutBuilder(builder: (context, constraints) {
+                final height = math.min(widget.maxPanelHeight, constraints.maxHeight);
+                // 让得太多时内容仍按最小高度排版再裁掉，不报溢出
+                final contentHeight = math.max(height, _minPanelContent);
+                return AnimatedContainer(
+                  key: const Key('inline-chat-panel'),
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                  height: _expanded ? height : 0,
+                  clipBehavior: Clip.hardEdge,
+                  decoration: BoxDecoration(color: c.background, border: Border(top: BorderSide(color: c.border))),
+                  onEnd: () {
+                    if (!_expanded && _contentBuilt) setState(() => _contentBuilt = false);
+                  },
+                  // OverflowBox：动画途中高度很小，面板内容仍按完整高度排版再被裁掉，不会报溢出
+                  child: _contentBuilt
+                      ? OverflowBox(
+                          alignment: Alignment.topCenter,
+                          minHeight: contentHeight,
+                          maxHeight: contentHeight,
+                          child: Column(
+                            children: [
+                              _PanelHeader(onCollapse: () => _setExpanded(false)),
+                              Expanded(child: ChatMessageList(controller: _scrollController)),
+                            ],
+                          ),
+                        )
+                      : null,
+                );
+              }),
+            ),
+            Semantics(
+              button: true,
+              label: _expanded ? l.inlineChatCollapse : l.inlineChatExpand,
+              child: GestureDetector(
+                key: const Key('inline-chat-handle'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _setExpanded(!_expanded),
                 child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(color: c.borderStrong, borderRadius: AppRadius.full),
+                  width: double.infinity,
+                  height: 20,
+                  color: c.background,
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(color: c.borderStrong, borderRadius: AppRadius.full),
+                  ),
                 ),
               ),
             ),
-          ),
-          ChatComposer(
-            hintText: widget.hintText,
-            contextBuilder: widget.contextBuilder,
-            entry: widget.entry,
-            keepsDraft: widget.keepsDraft,
-            onSend: () => _setExpanded(true),
-          ),
-        ],
+            ChatComposer(
+              hintText: widget.hintText,
+              contextBuilder: widget.contextBuilder,
+              entry: widget.entry,
+              keepsDraft: widget.keepsDraft,
+              voiceFactory: widget.voiceFactory,
+              onSend: () => _setExpanded(true),
+            ),
+          ],
+        ),
       ),
     );
   }
