@@ -4,6 +4,7 @@ import { App } from './App';
 import { setLang } from './i18n';
 import { leave } from './plugins/leave';
 import { PluginDetail } from './plugins/types';
+import css from './theme.css?raw';
 import { MemoryRouter } from './testRouter';
 import { resetSession, signIn } from './testSession';
 
@@ -25,6 +26,7 @@ const user = {
 };
 const guide = { url: 'https://app.example.com/token', steps: ['第一步', '第二步'], label: 'API Key' };
 let found: PluginDetail;
+let me: typeof user; // 浏览器里现在登录的账号
 let answer: () => Response; // 交密钥的结果
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r)); });
@@ -45,6 +47,7 @@ beforeEach(() => {
   setLang('zh', false);
   resetSession();
   signIn();
+  me = user;
   found = {
     id: 'youdao-notes', name: '有道云笔记', intro: '', icon: { glyph: '有', color: '#2F6BFF' }, needsAccount: true, hasDailyCard: false,
     installed: false, serviceName: '有道云笔记', connection: 'none', kind: 'plugin', mine: false, needsFix: false, hasPlan: false,
@@ -62,7 +65,7 @@ beforeEach(() => {
       return json({ installed: found.installed });
     }
     if (url === `${DETAIL}/connection/key`) return answer();
-    if (url === '/api/users/me') return json(user);
+    if (url === '/api/users/me') return json(me);
     if (url === '/api/plugins/builder') return json({ canCreate: false });
     if (url.startsWith('/api/chat/messages')) return json([]);
     return json({});
@@ -81,8 +84,6 @@ describe('填密钥连接', () => {
     expect(link.getAttribute('href')).toBe(guide.url);
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toContain('noreferrer');
-    expect(input().type).toBe('password');
-    expect(input().getAttribute('autocomplete')).toBe('off');
     expect(screen.getByText('密钥只在这一页填，不要发到聊天里。它会加密保存，断开连接就删掉。')).toBeTruthy();
     expect(agree().disabled).toBe(true);
     await type('   ');
@@ -124,6 +125,31 @@ describe('填密钥连接', () => {
     expect(writes().filter((w) => w.includes('youdao'))).toEqual([SUBMIT]);
     expect(input().value).toBe(KEY);
     expect(agree().disabled).toBe(false);
+  });
+
+  it.each([false, true])('另一个窗口换了登录账号（已安装：%s）：什么都不写', async (installed) => {
+    await open({ installed });
+    await type(KEY);
+    me = { ...user, id: 'u2' };
+    await submit();
+    expect(writes().filter((w) => w.includes('youdao'))).toEqual([]);
+  });
+
+  it.each([
+    ['支持遮字样式', true, 'text', 'off'],
+    ['不支持', false, 'password', 'new-password'],
+  ])('浏览器%s：输入框不招来密码管理器，内容照样遮住', async (_, supported, inputType, autocomplete) => {
+    const supports = vi.fn(() => supported);
+    vi.stubGlobal('CSS', { supports });
+    await open();
+    expect(supports).toHaveBeenCalledWith('-webkit-text-security', 'disc');
+    expect(input().type).toBe(inputType);
+    expect(input().classList.contains('masked')).toBe(supported);
+    expect(css).toMatch(/\.masked\{-webkit-text-security:disc\}/);
+    expect(input().getAttribute('autocomplete')).toBe(autocomplete);
+    expect(input().getAttribute('spellcheck')).toBe('false');
+    expect(input().getAttribute('autocapitalize')).toBe('off');
+    expect(input().getAttribute('autocorrect')).toBe('off');
   });
 
   it('需要重新连接时也是填密钥', async () => {

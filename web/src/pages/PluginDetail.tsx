@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, sameUser } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { withLine } from '../chat/draft';
 import { useChat } from '../chat/store';
@@ -22,7 +22,7 @@ const refusals = new Map<string | null, Key>([
   ['denied', 'connectDenied'], ['unavailable', 'connectUnavailable'], ['setupFailed', 'connectSetupFailed'], ['linkExpired', 'connectExpired'],
 ]);
 
-function Detail({ id }: { id: string }) {
+function Detail({ id, userId }: { id: string; userId: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
   const builder = useLoad<{ canCreate: boolean }>('/plugins/builder'), canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
@@ -84,6 +84,7 @@ function Detail({ id }: { id: string }) {
     if (result === 'stopped' && live()) leaving.current = false; // 只是等久了的话，对方可能还在加载
   }, reload);
   const connectWithKey = (key: string, saved: () => void) => act(async (live) => {
+    if (!(await sameUser(userId)) || !live()) return true; // 别的窗口换了账号：密钥不能存进那个账户，整页正在换掉
     if (!plugin?.installed) await api(`${path}/installation`, 'POST');
     if (!live()) return;
     await api(`${path}/connection/key`, 'POST', { key });
@@ -175,7 +176,7 @@ function Detail({ id }: { id: string }) {
   );
 }
 
-export function PluginDetail() {
+export function PluginDetail({ userId }: { userId: string }) {
   const { id = '' } = useParams();
-  return <Detail key={id} id={id} />;
+  return <Detail key={id} id={id} userId={userId} />;
 }
