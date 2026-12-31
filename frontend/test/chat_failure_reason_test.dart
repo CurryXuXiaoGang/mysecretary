@@ -295,7 +295,7 @@ void main() {
     testWidgets('Scenario 在日历页的聊天框里没发出去：展开的对话里也写着', (tester) async {
       stream = () => gives([], _offline());
       await pump(tester, Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-        InlineChat(hintText: '跟秘书说说这一天…', contextBuilder: () => null, maxPanelHeight: 300, entry: 'calendar_inline'),
+        InlineChat(hintText: '跟秘书说说这一天…', contextBuilder: () => null, maxPanelHeight: 300, availableHeight: 600, entry: 'calendar_inline'),
       ]));
       await tester.enterText(find.byKey(const Key('chat-input')), '明天三点开会');
       await tester.tap(find.byKey(const Key('chat-send')));

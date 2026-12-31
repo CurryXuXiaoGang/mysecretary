@@ -73,5 +73,40 @@ void main() {
       draft.commit('纯语音');
       expect(draft.takeInputType(), 2);
     });
+  
+    test('commit 之后可以清掉：返回按下前的文字，语音标记恢复原样', () {
+      draft.start('帮我');
+      final text = draft.commit('开会');
+      expect(draft.canClear(text), isTrue);
+      expect(draft.clear(), '帮我');
+      expect(draft.canClear(text), isFalse);
+      expect(draft.takeInputType(), 1);
+    });
+
+    test('按下前的文字本来就来自语音：清掉这次后仍算语音', () {
+      draft.start('');
+      draft.commit('第一句');
+      draft.start('第一句');
+      draft.commit('第二句');
+      expect(draft.clear(), '第一句');
+      expect(draft.takeInputType(), 2);
+    });
+
+    test('改过字、取走 inputType、开始下一次之后不能再清', () {
+      draft.start('');
+      draft.commit('开会');
+      draft.onTextChanged('开会');
+      expect(draft.canClear('开会'), isTrue);
+      draft.onTextChanged('开个会');
+      expect(draft.canClear('开会'), isFalse, reason: '改回原样也不算');
+
+      draft.commit('开会');
+      draft.takeInputType();
+      expect(draft.canClear('开会'), isFalse);
+
+      draft.commit('开会');
+      draft.start('开会');
+      expect(draft.canClear('开会'), isFalse);
+    });
   });
 }

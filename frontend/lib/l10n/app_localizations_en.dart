@@ -327,11 +327,43 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String voiceStatusRecording(int seconds) {
-    return 'Release to finish, swipe up to cancel · ${seconds}s';
+    return 'Release to insert · ${seconds}s';
   }
 
   @override
-  String get voiceStatusCancel => 'Release to cancel';
+  String get voiceHintSend => '↑ Swipe up to send';
+
+  @override
+  String get voiceHintEdit => '↓ Swipe down to edit';
+
+  @override
+  String get voiceSendIncomplete =>
+      'The result may be incomplete. Check it, then send.';
+
+  @override
+  String get voiceSendBusy => 'Still replying. Tap send in a moment.';
+
+  @override
+  String get voiceClear => 'Clear this voice input';
+
+  @override
+  String get voiceGestureHint =>
+      'Next time: swipe up while holding to send, down to edit';
+
+  @override
+  String get voiceStatusSend => '↑ Release to send';
+
+  @override
+  String get voiceStatusEdit => '↓ Release to edit';
+
+  @override
+  String get voiceStatusSending => 'Processing, will send…';
+
+  @override
+  String get voiceMicLabel => 'Voice input';
+
+  @override
+  String get voiceMicStopHint => 'Double tap to finish';
 
   @override
   String get voiceStatusProcessing => 'Processing…';
@@ -802,7 +834,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutFeatureVoice => 'Voice';
 
   @override
-  String get aboutFeatureVoiceHint => 'Voice input and replies';
+  String get aboutFeatureVoiceSwipeHint => 'Hold to talk, swipe up to send';
 
   @override
   String get legalLoadFailed => 'Couldn\'t load. Check your connection.';

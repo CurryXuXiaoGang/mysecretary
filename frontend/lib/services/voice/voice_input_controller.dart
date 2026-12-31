@@ -12,20 +12,24 @@ enum VoiceFailure { permission, busy, idle, unavailable }
 
 enum VoicePhase { idle, recording, finishing }
 
+// 松手后做什么：原地放进输入框、上滑发送、下滑改字
+enum VoiceRelease { fill, send, edit }
+
 @immutable
 class VoiceInputState {
-  const VoiceInputState({this.phase = VoicePhase.idle, this.text = '', this.seconds = 0, this.cancelArmed = false});
+  const VoiceInputState({this.phase = VoicePhase.idle, this.text = '', this.seconds = 0, this.release = VoiceRelease.fill});
 
   final VoicePhase phase;
   final String text;
   final int seconds;
-  final bool cancelArmed;
+  // 录音中是手指当前所在的方向；整理中保留松手时的方向
+  final VoiceRelease release;
 
-  VoiceInputState copyWith({VoicePhase? phase, String? text, int? seconds, bool? cancelArmed}) => VoiceInputState(
+  VoiceInputState copyWith({VoicePhase? phase, String? text, int? seconds, VoiceRelease? release}) => VoiceInputState(
         phase: phase ?? this.phase,
         text: text ?? this.text,
         seconds: seconds ?? this.seconds,
-        cancelArmed: cancelArmed ?? this.cancelArmed,
+        release: release ?? this.release,
       );
 }
 
@@ -34,9 +38,12 @@ sealed class VoiceOutcome {
 }
 
 class VoiceCommitted extends VoiceOutcome {
-  const VoiceCommitted(this.text, {this.hitLimit = false});
+  const VoiceCommitted(this.text, {this.hitLimit = false, this.release = VoiceRelease.fill, this.complete = true});
   final String text;
   final bool hitLimit;
+  final VoiceRelease release;
+  // 收到了服务端的完整结果；超时或断线时用已收到的文字兜底则为 false
+  final bool complete;
 }
 
 class VoiceEmpty extends VoiceOutcome {
@@ -154,9 +161,9 @@ class VoiceInputController {
     _finish(_generation, const VoiceCancelled());
   }
 
-  void setCancelArmed(bool armed) {
-    if (state.value.phase != VoicePhase.recording || state.value.cancelArmed == armed) return;
-    state.value = state.value.copyWith(cancelArmed: armed);
+  void setRelease(VoiceRelease release) {
+    if (state.value.phase != VoicePhase.recording || state.value.release == release) return;
+    state.value = state.value.copyWith(release: release);
   }
 
   void dispose() {
@@ -172,8 +179,8 @@ class VoiceInputController {
 
   Future<void> _release({required bool hitLimit}) async {
     if (state.value.phase != VoicePhase.recording) return;
-    // 还没开始采集就松手，或者在取消态下松手：都按取消处理
-    if (_audioSub == null || (state.value.cancelArmed && !hitLimit)) {
+    // 还没开始采集就松手：按取消处理
+    if (_audioSub == null) {
       await cancel();
       return;
     }
@@ -181,7 +188,8 @@ class VoiceInputController {
     _hitLimit = hitLimit;
     _tick?.cancel();
     _maxTimer?.cancel();
-    state.value = state.value.copyWith(phase: VoicePhase.finishing, cancelArmed: false);
+    // 到时长上限不是用户松的手，一律只放进输入框
+    state.value = state.value.copyWith(phase: VoicePhase.finishing, release: hitLimit ? VoiceRelease.fill : null);
     await _audioSub?.cancel();
     _audioSub = null;
     await _safeStop();
@@ -260,7 +268,7 @@ class VoiceInputController {
       case VoiceDone(:final text, :final reason):
         _finish(
           gen,
-          text.isEmpty ? const VoiceEmpty() : VoiceCommitted(text, hitLimit: _hitLimit || reason == 'max_duration'),
+          text.isEmpty ? const VoiceEmpty() : _committed(text, hitLimit: _hitLimit || reason == 'max_duration'),
         );
       case VoiceError(:final code):
         _finish(gen, VoiceFailed(_failureForError(code)));
@@ -284,8 +292,16 @@ class VoiceInputController {
       return;
     }
     final text = _assembler.text;
-    _finish(gen, text.isEmpty ? const VoiceEmpty() : VoiceCommitted(text, hitLimit: _hitLimit));
+    _finish(gen, text.isEmpty ? const VoiceEmpty() : _committed(text, hitLimit: _hitLimit, complete: false));
   }
+
+  // 只有用户松手后（finishing）且没到时长上限，方向才算数
+  VoiceCommitted _committed(String text, {required bool hitLimit, bool complete = true}) => VoiceCommitted(
+        text,
+        hitLimit: hitLimit,
+        release: state.value.phase == VoicePhase.finishing && !hitLimit ? state.value.release : VoiceRelease.fill,
+        complete: complete,
+      );
 
   VoiceFailure _failureForError(String code) => switch (code) {
         'busy' => VoiceFailure.busy,
