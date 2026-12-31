@@ -10,6 +10,7 @@ Future<bool> confirmDeleteAccount(BuildContext context) async {
   final confirm = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true, // 提示文字长，小屏加大字号时要能滚着看全
       title: Text(ctx.l10n.settingsDeleteAccount),
       content: Text(ctx.l10n.settingsDeleteWarning),
       actions: [
