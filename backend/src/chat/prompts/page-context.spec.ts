@@ -333,7 +333,8 @@ describe('系统提示词里的复盘小节', () => {
   it.each([
     ['Scenario 在复盘页说结果', /直接用上面的编号，不要问是哪个月的/, /Use the ids above and don't ask which month they mean/],
     ['Scenario 一次说几个', /一次说了几个就逐个改/, /if they mention several, update each one/],
-    ['Scenario 分不清是哪一个', /分不清是哪个时，先问是哪一个，一个都不要改/, /ask which one and don't change any/],
+    // 只写「先问是哪一个」不够：真模型评测里，两个跑步目标都在时，说「跑步没做到」它不问，直接记到每周的那个上
+    ['Scenario 分不清是哪一个', /分不清是哪个时，先问是哪一个，一个都不要改（比如同时有「每周跑步 2 次」和「跑一次半马」，用户只说「跑步没做到」）。/, /ask which one and don't change any \(for example, there's both "Run twice a week" and "Run a half marathon", and they only say they missed running\)\./],
     ['Scenario 问记下没有', /只是问记下没有、结果是什么的，照上面列的直接说，比如「跑步现在是没做到」，不要说「记下了」。/, /If they are only asking whether something was recorded or what the result is, just state it from the list above, for example "Running: missed", and don't say "Noted"\./],
     ['Scenario 说的是一条日任务', /那是日级任务，照平常的规则处理，不要改目标的结果/, /that's a day-level task: follow the usual rules and don't change a goal's result/],
     ['原因没说就不填，也不追问', /没说就不填，也不要追问/, /if not, leave it out and don't ask/],
