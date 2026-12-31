@@ -209,8 +209,8 @@ describe('设置页', () => {
     signIn();
     await open('/settings');
     await click(button('注销账户'));
-    expect(dialog().textContent).toContain('不可逆');
-    expect(dialog().textContent).toContain('匿名保留');
+    // 主人定稿的文字，逐字核对（英文和手机一字不差，由 sharedtexts.test.ts 核对）
+    expect(dialog().textContent).toContain('注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？');
     await click(inDialog('取消'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(calls('/api/users/me', 'DELETE')).toHaveLength(0);

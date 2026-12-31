@@ -698,7 +698,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDeleteWarning =>
-      'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?';
+      'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted, along with your likes, saved posts, and comments on the blog. If you are a blog author, all your posts and images will be deleted too; to keep your posts, stop being an author on the blog first. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?';
 
   @override
   String get settingsDeleteConfirm => 'Delete account';
