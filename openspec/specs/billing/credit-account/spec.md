@@ -123,3 +123,17 @@ THEN 系统 SHALL 返回 balance=0 且 estimatedReplies=0。
 
 - **WHEN** 用户余额 20 点，同一时刻有两个快档搜索（各 15 点）对同一账户扣点
 - **THEN** 系统 SHALL 只让其中一次扣点成功，余额变为 5 点，另一次 SHALL 被拒绝且 SHALL NOT 调用搜索服务
+
+### Requirement: 超时放弃的插件模型调用不扣点
+
+插件单独调用模型（试写、聊天里让模型写或建议任务、模型写的每日卡片）超过超时时间时，系统 SHALL 按没写出来处理，SHALL NOT 扣点，也 SHALL NOT 使用超时后拿到的回复。
+
+#### Scenario: 超时后才拿到回复
+
+- **WHEN** 模型回复在超时之后才返回给系统
+- **THEN** 系统 SHALL 告诉调用方没写出来，余额 SHALL 不变
+
+#### Scenario: 写到一半超时
+
+- **WHEN** 超时发生时模型只回了一部分内容
+- **THEN** 系统 SHALL NOT 把这部分内容当作结果，余额 SHALL 不变
