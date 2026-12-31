@@ -17,5 +17,6 @@ describe('日历', () => {
     expect(statusKind(task, new Date(2026, 11, 24, 10, 30))).toBe('inProgress');
     expect(statusKind(task, new Date(2026, 11, 24, 12))).toBe('unconfirmed');
     expect(statusKind({ ...task, status: 2 }, new Date())).toBe('done');
+    expect(statusKind({ ...task, status: 4 }, new Date())).toBe('missed'); // 没做到：到没到期都这么写
   });
 });

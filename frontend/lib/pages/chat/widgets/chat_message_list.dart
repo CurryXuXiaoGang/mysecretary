@@ -6,7 +6,7 @@ import '../../../providers/chat_provider.dart';
 import '../../../theme/app_theme.dart';
 import 'message_bubble.dart';
 
-// 聊天记录列表：最新的在底部，向上滑到头加载更早的，来了新消息自动滚到底。聊天页、提问页和日历页、详情页的聊天面板共用
+// 聊天记录列表：最新的在底部，向上滑到头加载更早的，来了新消息自动滚到底。聊天页、提问页和日历页、详情页、复盘页的聊天面板共用
 class ChatMessageList extends ConsumerWidget {
   const ChatMessageList({super.key, required this.controller, this.question});
 

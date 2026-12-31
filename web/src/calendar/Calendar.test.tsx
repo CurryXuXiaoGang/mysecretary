@@ -489,6 +489,24 @@ describe('任务详情', () => {
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
   });
 
+  it.each([
+    ['zh', '加班太多', '2026年12月1日 – 2026年12月31日 · 没做到 · 加班太多'], ['zh', null, '2026年12月1日 – 2026年12月31日 · 没做到'],
+    ['en', 'too much overtime', 'Dec 1, 2026 – Dec 31, 2026 · Missed · too much overtime'],
+  ] as const)('Scenario 打开没做到的目标（%s，原因：%s）：写明没做到，有原因接在后面', async (lang, outcomeNote, line) => {
+    setLang(lang, false);
+    tasks = [task({ level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-31', startTime: null, endTime: null, estimatedDurationMin: null, status: 4, outcomeNote })];
+    await show('/task/1');
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  // 退回旧后端期间改过状态的目标，旧代码不清原因
+  it('已完成的目标还带着原因：不写原因', async () => {
+    tasks = [task({ level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-31', startTime: null, endTime: null, estimatedDurationMin: null, status: 2, outcomeNote: '加班太多' })];
+    await show('/task/1');
+    expect(screen.getByText('2026年12月1日 – 2026年12月31日 · 已完成')).toBeTruthy();
+    expect(screen.queryByText(/加班太多/)).toBeNull();
+  });
+
   it('不存在的任务；直接打开时返回回到主页', async () => {
     override = (url) => (url === '/api/tasks/7' ? json({ error: '任务不存在' }) : undefined);
     await show('/task/7');

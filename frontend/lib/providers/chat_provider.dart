@@ -30,7 +30,7 @@ class ChatState {
   final bool hasMore;
   final String? pendingSpeech; // 流式完成后待播报的文字，消费后置 null
   final String? statusMessage; // 联网搜索等进度提示，只在流式期间显示在顶部状态行
-  // 每次回复结束（正常、出错、异常）加一，只增不减。日历页和详情页靠它知道「助手可能改了任务，该刷新了」
+  // 每次回复结束（正常、出错、异常）加一，只增不减。日历页、详情页和复盘页靠它知道「助手可能改了任务，该刷新了」
   final int completedReplies;
 
   const ChatState({

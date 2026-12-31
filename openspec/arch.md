@@ -42,8 +42,9 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 |---|---|---|---|
 | `session` | 只用公钥校验登录服务签发的访问令牌（守卫和语音握手共用）、第一次访问时建资料并赠点、测试账户请求头；昵称跟随访问令牌，上线前两边不一样的按秘书的对齐到账号（`session/nickname-sync.ts`）；语言跟随访问令牌，没有对齐（`session/language-sync.ts`）；测试账户抄主人的语言 | 无 | `billing`、`test-account`（只读名单） |
 | `users` | 个人资料与设置、习惯文本、注销时的数据清除；接收登录服务的注销通知 | `/users`、`/internal/account-events` | `session`（改昵称、点选语言先经过登录服务）、`test-account`（只读名单） |
-| `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account` |
-| `tasks` | 四级任务查询、按月复盘统计（`tasks/monthly-review.ts`）、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
+| `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account`、`review-advice`（只读存着的建议） |
+| `tasks` | 四级任务查询、按月复盘统计和到期目标的结果（`tasks/monthly-review.ts`）、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
+| `review-advice` | 秘书按一个月的复盘数据写建议：先占位再单独调一次模型，写成了才扣点并存下来 | `/review-advice` | `tasks`、`billing` |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |

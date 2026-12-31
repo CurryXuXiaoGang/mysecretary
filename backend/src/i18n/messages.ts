@@ -32,10 +32,20 @@ export const MESSAGES = {
   'task.notFound': { zh: '任务不存在', en: 'Task not found' },
   'task.onlyDayCheckable': { zh: '只有日级任务可以勾选完成', en: 'Only day-level tasks can be checked off' },
   'task.cancelledNotCheckable': { zh: '已取消的任务不能勾选完成', en: "Cancelled tasks can't be checked off" },
+  'task.onlyGoalMissed': { zh: '日级任务不能记成没做到，没做就保持未完成', en: "Day-level tasks can't be recorded as missed. Leave it not done." },
+  'task.noteNeedsMissed': { zh: '只有没做到的目标才写原因，要同时把 status 设成 4', en: 'A reason only goes with a missed goal. Set status to 4 in the same call.' },
+  'task.nothingToChange': { zh: '没有说要改什么', en: 'Nothing to change was given.' },
   'task.badMonth': { zh: '月份格式不对，要写成 2026-12 这样', en: 'Invalid month. Use a format like 2026-12.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',
     en: 'Only day-level tasks can be deleted here. For year, month or week goals, ask the assistant.',
+  },
+  'review.nothing': { zh: '这个月还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this month yet' },
+  'review.noCredits': { zh: '点数不足，充值后再让秘书写', en: 'Not enough points. Top up to get advice' },
+  'review.busy': { zh: '上一份还在写，过一会儿再来看', en: 'The last one is still being written. Check back in a moment' },
+  'review.failed': {
+    zh: '这次没写出来，没有扣点。稍后再试',
+    en: "It couldn't be written this time and nothing was charged. Try again later",
   },
   'chat.tooLong': {
     zh: '内容太长，请精简或分成几条说',

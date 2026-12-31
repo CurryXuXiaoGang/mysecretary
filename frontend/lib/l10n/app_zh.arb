@@ -130,10 +130,12 @@
   "chatInputHintNoCredits": "点数不足，请先充值",
   "chatNoCreditsBanner": "点数不足，点击充值继续使用",
   "chatTooLong": "内容太长，请精简或分成几条说",
+  "chatSend": "发送",
   "inlineChatExpand": "展开对话",
   "inlineChatCollapse": "收起对话",
   "inlineChatHintCalendar": "跟秘书说说这一天…",
   "inlineChatHintTask": "跟秘书说说这条任务…",
+  "inlineChatHintReview": "跟秘书说说这个月…",
   "taskDeleteAction": "删除",
   "taskDeleteTooltip": "删除任务",
   "voiceStatusRecording": "松开完成，上滑取消 · {seconds}s",
@@ -171,6 +173,11 @@
   "taskStatusNotStarted": "未开始",
   "taskStatusInProgress": "进行中",
   "taskStatusUnconfirmed": "未确认",
+  "taskStatusMissed": "没做到",
+  "taskStatusMissedNote": "没做到 · {note}",
+  "@taskStatusMissedNote": {
+    "placeholders": {"note": {"type": "String"}}
+  },
   "calendarTitle": "我的日历",
   "calendarToday": "今天",
   "calendarProgress": "{done} / {total} 项已完成",
@@ -968,6 +975,42 @@
   },
   "reviewEmpty": "这个月没有可以复盘的任务",
   "reviewEmptyHint": "过了原定日子的任务，或者打了勾的任务，才会算进来",
+  "reviewGoalsTitle": "这个月的目标 · 达成 {achieved} / {total}",
+  "@reviewGoalsTitle": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewGoalsTitleNone": "这个月的目标",
+  "reviewGoalsHint": "这个月还没有定目标。在下面跟秘书说一个，比如「月底前读完 2 本书」，到期了在这里看达成没有。",
+  "reviewGoalYear": "年目标",
+  "reviewGoalMonth": "月目标",
+  "reviewGoalWeek": "周目标",
+  "reviewGoalLine": "{level} · 到 {date}",
+  "@reviewGoalLine": {
+    "placeholders": {"level": {"type": "String"}, "date": {"type": "String"}}
+  },
+  "reviewGoalLineNote": "{level} · 到 {date} · {note}",
+  "@reviewGoalLineNote": {
+    "placeholders": {"level": {"type": "String"}, "date": {"type": "String"}, "note": {"type": "String"}}
+  },
+  "reviewGoalAchieved": "达成了",
+  "reviewGoalMissed": "没做到",
+  "reviewGoalUnconfirmed": "还没确认",
+  "reviewGoalOngoing": "进行中",
+  "reviewGoalsUnconfirmed": "有 {count} 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。",
+  "@reviewGoalsUnconfirmed": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewGoalsMore": "还有 {count} 个没有列出来",
+  "@reviewGoalsMore": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewAdviceTitle": "秘书的建议",
+  "reviewAdviceIntro": "看着这个月的数字和目标，写几条下个月怎么安排。",
+  "reviewAdviceWrite": "让秘书写几句",
+  "reviewAdviceWriting": "正在写…",
+  "reviewAdviceCost": "写一次通常扣 1 点，写好就存下来，再打开不扣点。",
+  "reviewAdviceOutdated": "写完以后数字变了，可以重写。",
+  "reviewAdviceRewrite": "重写",
   "settingsSectionPlan": "日程",
   "settingsReviewHint": "按月看完成情况和延期"
 }

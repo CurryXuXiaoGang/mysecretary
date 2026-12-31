@@ -12,7 +12,7 @@ import 'chat_message_list.dart';
 import 'chat_speaker.dart';
 import 'insufficient_credits_banner.dart';
 
-// 日历页和任务详情页底部的聊天框：常驻输入条，发送后在上方展开半屏对话面板，可以收起。
+// 日历页、任务详情页和复盘页底部的聊天框：常驻输入条，发送后在上方展开半屏对话面板，可以收起。
 // 面板里是和聊天页同一段对话，输入条就是聊天页的输入栏，所以语音、朗读、字数限制、余额不足提示都一样
 class InlineChat extends ConsumerStatefulWidget {
   const InlineChat({
@@ -24,13 +24,13 @@ class InlineChat extends ConsumerStatefulWidget {
     this.keepsDraft = false,
   });
 
-  // 输入框的占位文字，说明这个聊天框是针对哪一天、哪条任务的
+  // 输入框的占位文字，说明这个聊天框是针对哪一天、哪条任务、哪个月的
   final String hintText;
-  // 发送那一刻调用，返回用户此刻正在看的日期或任务
+  // 发送那一刻调用，返回用户此刻正在看的日期、任务或月份；还不知道时返回空
   final ChatContext? Function() contextBuilder;
   // 面板展开后的高度：页面内容区高度的一半。键盘弹起时内容区变矮，面板跟着变矮
   final double maxPanelHeight;
-  // 哪个页面的聊天框：calendar_inline、task_inline
+  // 哪个页面的聊天框：calendar_inline、task_inline、review_inline
   final String entry;
   // 见 ChatComposer.keepsDraft
   final bool keepsDraft;

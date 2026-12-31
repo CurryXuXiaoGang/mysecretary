@@ -7,12 +7,13 @@ export function useLoad<T>(path: string | null) {
   const wanted = useRef(path);
   useLayoutEffect(() => { wanted.current = path; });
   const latest = useRef(0); // 只认最后发出的那次请求
-  const reload = useCallback(async () => {
+  // from：同一份内容，重取时换个写法的地址，不算换了地址
+  const reload = useCallback(async (from = path) => {
     // 旧地址的 reload（闭包里留下的）不能作废当前地址的请求
-    if (path === null || wanted.current !== path) return;
+    if (from === null || wanted.current !== path) return;
     const request = ++latest.current;
     try {
-      const data = await api<T>(path);
+      const data = await api<T>(from);
       if (request === latest.current) setState({ path, data });
     } catch (e) {
       if (request === latest.current) {

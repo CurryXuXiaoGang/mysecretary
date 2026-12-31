@@ -24,6 +24,7 @@ export const openKind = (task: Task) => statusKind({ ...task, status: 1 }, new D
 export function statusKind(task: Pick<Task, 'status' | 'periodStart' | 'periodEnd' | 'startTime' | 'endTime'>, now: Date) {
   if (task.status === 2) return 'done' as const;
   if (task.status === 3) return 'cancelled' as const;
+  if (task.status === 4) return 'missed' as const; // 只有年、月、周目标才有
   if (task.startTime && task.endTime) {
     const at = (time: string) => new Date(`${task.periodStart}T${hm(time)}:00`);
     if (now < at(task.startTime)) return 'notStarted' as const;

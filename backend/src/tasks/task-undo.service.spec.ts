@@ -428,4 +428,38 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     );
     expect(n).toBe(0);
   });
+
+  it('删上级目标：名下只有达成的留下，没做到的跟着删；撤销后都回来，没做到的连原因一起', async () => {
+    const user = await seedUser();
+    const goal = { level: 2, period_start: '2026-12-01', period_end: '2026-12-31', start_time: null, end_time: null };
+    const year = await seedTask(user, { ...goal, level: 1, title: '读完 12 本书', period_start: '2026-01-01' });
+    const [achieved, missed, unfinished, cancelled] = await Promise.all(
+      ([['达成的', 2], ['没做到的', 4], ['未完成的', 1], ['已取消的', 3]] as const).map(([title, status]) =>
+        seedTask(user, { ...goal, parent_id: year.id, title, status }),
+      ),
+    );
+    await ds!.query(`UPDATE tasks SET outcome_note = '加班太多' WHERE id = $1`, [missed.id]);
+    const all = [achieved, missed, unfinished, cancelled];
+    const state = async () =>
+      Promise.all(all.map(async ({ id }) => {
+        const row = await taskRow(id);
+        return row && { parent: row.parent_id, status: row.status, note: row.outcome_note };
+      }));
+    const before = await state();
+
+    await tasks.deleteTask(String(year.id), user, { userId: user, batchKey: 'chat-1' });
+
+    expect(await taskRow(year.id)).toBeUndefined();
+    expect(await state()).toEqual([
+      { parent: null, status: 2, note: null },
+      undefined,
+      undefined,
+      undefined,
+    ]);
+
+    expect((await tasks.undoLastChange(user)).done).toBe(true);
+
+    expect(await state()).toEqual(before);
+    expect(before.map((row) => row.parent)).toEqual(all.map(() => year.id));
+  });
 });

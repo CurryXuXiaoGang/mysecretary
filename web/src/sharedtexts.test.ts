@@ -14,7 +14,9 @@ it('复盘、新建插件、充值的文字都在比', () => {
   expect(Object.keys(builderZh).filter((k) => !(k in phone.zh)), '手机上改了名字或删掉的').toEqual([]);
   const missing = Object.keys(phone.zh).filter((k) => /^pluginBuilder/.test(k) && !(k in dict.zh));
   expect(missing).toEqual(['pluginBuilderScenePageNote']); // 怎么打开插件：网页的入口不一样，用自己的一句
-  expect(shared.filter((k) => k.startsWith('review')).length).toBeGreaterThan(15);
+  expect(shared.filter((k) => k.startsWith('review')).length).toBeGreaterThan(35);
+  // 目标、建议和聊天框的提示，手机有的网页都有
+  expect(Object.keys(phone.zh).filter((k) => /^(review(Goal|Advice)|inlineChatHintReview)/.test(k) && !(k in dict.zh))).toEqual([]);
   expect(shared.filter((k) => /^(billing|refundRule)/.test(k)).length).toBeGreaterThan(40);
 });
 it.each(['zh', 'en'] as const)('%s：和手机一字不差', (lang) => {

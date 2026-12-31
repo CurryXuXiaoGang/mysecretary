@@ -184,6 +184,21 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
     expect((await ds!.query('SELECT status FROM tasks WHERE id = $1', [existing]))[0].status).toBe(status);
   });
 
+  it('没做到的月目标不再交给模型、不生成任务，名下已有的日级任务不变', async () => {
+    const goal = await insertGoal();
+    await ds!.query(`UPDATE tasks SET status = 4, outcome_note = '加班太多' WHERE id = $1`, [goal]);
+    const child = await insertTask(userId, { title: '晨跑', source: 3 });
+    await ds!.query('UPDATE tasks SET parent_id = $1 WHERE id = $2', [goal, child]);
+    const before = await rows();
+    llmOutput = [gen('阅读', '20:00', '21:00', WINDOW_END)];
+    const invoke = vi.spyOn((service as unknown as { llmService: { llm: { invoke: () => unknown } } }).llmService.llm, 'invoke');
+
+    await run();
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(await rows()).toEqual(before);
+  });
+
   it('窗口里没有任何任务的新日子被补上', async () => {
     await insertGoal();
     llmOutput = [gen('健身', '07:00', '08:00', WINDOW_END), gen('阅读', '20:00', '21:00', WINDOW_END)];

@@ -9,7 +9,7 @@ import '../../../services/analytics/usage_events.dart';
 import '../../../services/speech_output.dart';
 import '../voice_locale.dart';
 
-// 没有界面的宿主：把助手刚说完的话读出来。聊天页、日历页和详情页的聊天框各放一个。
+// 没有界面的宿主：把助手刚说完的话读出来。聊天页，和日历页、详情页、复盘页的聊天框各放一个。
 // 详情页压在日历页上时两个都在组件树里，只有「当前可见」的那个出声并取走待朗读文字，所以一条回复只读一遍
 class ChatSpeaker extends ConsumerStatefulWidget {
   const ChatSpeaker({super.key, required this.child, this.warmUp = false});

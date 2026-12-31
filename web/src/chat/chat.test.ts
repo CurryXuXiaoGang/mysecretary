@@ -207,6 +207,14 @@ describe('聊天状态', () => {
     expect(chat.current).toMatchObject({ streaming: false, partial: '', error: '', replies: 1 });
   });
 
+  it.each([
+    [undefined, 'chat'], [{ type: 'calendar', date: '2026-12-24' }, 'calendar_inline'], [{ type: 'task', taskId: '1' }, 'task_inline'], [{ type: 'review', month: '2026-12' }, 'review_inline'],
+  ] as const)('没说是哪个输入框的，使用统计按带的上下文记：%j 是 %s', async (context, entry) => {
+    const chat = setup();
+    await act(() => chat.current.send('你好', context));
+    expect(JSON.parse(sends()[0][1].body)).toMatchObject({ entry });
+  });
+
   it('隔了很久才读到「回完了」（电脑睡过去了）：同一条回复只有一份', async () => {
     const chat = setup();
     reply = () => {

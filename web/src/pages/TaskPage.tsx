@@ -25,7 +25,7 @@ function when(task: Task) {
     : `${day(periodStart, true)} – ${day(periodEnd, true)}`;
   const time = task.startTime ? ` ${hm(task.startTime)}${task.endTime ? `-${hm(task.endTime)}` : ''}` : '';
   return [dates + time, task.estimatedDurationMin && t('about', { minutes: task.estimatedDurationMin }),
-    t(statusKind(task, new Date()))].filter(Boolean).join(' · ');
+    t(statusKind(task, new Date())), task.status === 4 && task.outcomeNote].filter(Boolean).join(' · ');
 }
 
 function Detail({ id, user }: { id: string; user: User }) {

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>原型：网页复盘页的目标和建议</title>
+<!-- 变更 add-review-goals-and-advice。底子是 add-web-review-and-parity 从真页面导出的：.web 里是页面自己的元素和样式（web/src/theme.css，令牌同 openspec/design.md），其余是原型外框和编号 -->
+<style>
+body{margin:0;font-family:var(--font-sans,-apple-system,"PingFang SC","Noto Sans SC",system-ui,sans-serif);color:var(--foreground,#171717);background:var(--background,#fff);line-height:1.55}
+body.standalone{padding:24px}.mk-head h1{margin:0;font-size:18px;text-align:left}.mk-head p{margin:4px 0 12px;font-size:13px;color:var(--muted-foreground,#6b7280)}
+.mk-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-bottom:16px;font-size:13px}.mk-bar button{font:inherit;padding:4px 12px;border-radius:999px;border:1px solid var(--border,#d4d4d4);background:var(--card,#fff);color:var(--foreground,#171717);cursor:pointer}
+.key{display:inline-flex;align-items:center;gap:6px}.key i{width:14px;height:14px;border-radius:4px;border:2px dashed}
+.mk{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}.mk-side{width:min(390px,100%)}.mk-side h2{margin:0 0 8px;font-size:14px}.mk-side h2+p{margin:16px 0 8px;font-size:13px}
+.web{border:1px solid var(--border);border-radius:12px;overflow:hidden}.mk .web .side{width:auto;border:0}.web+p{margin:16px 0 8px;font-size:13px}
+.hl{position:relative;outline:2px dashed #D97706;outline-offset:3px;border-radius:6px}.hl.add{outline-color:#16A34A}.hl>button{width:100%}
+.hl::after{content:attr(data-n);position:absolute;top:-10px;right:-8px;z-index:2;min-width:20px;height:20px;padding:0 4px;box-sizing:border-box;border-radius:10px;background:#D97706;color:#fff;font:700 12px/20px system-ui,sans-serif;text-align:center}.hl.add::after{background:#16A34A}
+.mk-notes{margin:12px 0 0;padding:0;list-style:none;font-size:13px}.mk-notes li{display:flex;gap:8px;margin:6px 0}.mk-notes li::before{content:attr(data-n);flex:none;min-width:20px;height:20px;border-radius:10px;background:#D97706;color:#fff;font:700 12px/20px system-ui,sans-serif;text-align:center}.mk-notes li.add::before{background:#16A34A}
+.web{--background: #f7f8f8; --card: #fff; --subtle: #f3f4f5; --border: #e6e6e6; --text: #0f1011; --text2: #5b6068; --weak: #6b7078; --primary: #4f6af0; --on-primary: #fff; --danger: #ef4444; --warning-soft: #f59e0b1a; --success: #10b981; --warning: #f59e0b; --primary-soft: #4f6af01a; --lightningcss-light: initial; --lightningcss-dark: ; color-scheme: light dark;}
+.mk[data-theme="dark"] .web{--lightningcss-light: ; --lightningcss-dark: initial; --background: #0f1011; --card: #191a1b; --subtle: #232427; --border: #23252a; --text: #f7f8f8; --text2: #d0d6e0; --weak: #8a8f98; --primary: #8296f7; --on-primary: #0f1011; --danger: #f87171; --warning-soft: #fbbf2429; --success: #34d399; --warning: #fbbf24; --primary-soft: #8296f729;}
+.web *{box-sizing: border-box;}
+.web{background: var(--background); color: var(--text);  font: 400 15px / 1.5 system-ui, "PingFang SC", sans-serif;}
+.web h2{margin: 0px; font-size: 17px;}
+.web a{color: var(--primary); text-decoration: none;}
+.web button{font: inherit; cursor: pointer; color: var(--text2); background: 0px 0px; border: 0px; padding: 4px 8px;}
+.web button:disabled{opacity: 0.5; cursor: default;}
+.web .row{align-items: center; gap: 8px; display: flex;}
+.web .between{justify-content: space-between;}
+.web .grow{flex: 1 1 0%; min-width: 0px;}
+.web .weak{color: var(--weak); font-size: 13px;}
+.web .bar{border-bottom: 1px solid var(--border); overflow-wrap: anywhere; padding: 12px 16px;}
+.web .page{max-width: 720px; margin: 0px auto;}
+.web .page .bar h2{margin: 0px;}
+.web .card{background: var(--card); border: 1px solid var(--border); border-radius: 12px; margin: 8px 0px; padding: 12px;}
+.web .card.group{padding: 0px; overflow: hidden;}
+.web .plugins{overflow-wrap: anywhere; padding: 0px 16px 24px;}
+.web .plugins b{font-weight: 600;}
+.web .plugins b,.web .tag{margin-right: 6px;}
+.web .plugins h3{color: var(--text2); margin: 16px 0px 4px; font-size: 13px;}
+.web .plugins .grow > :not(b, .tag){display: block;}
+.web .list{margin: 0px; list-style: none;}
+.web .list li{flex-wrap: wrap; display: flex;}
+.web .list li + li{border-top: 1px solid var(--border);}
+.web .list .open{min-width: 0px; color: var(--text); text-align: left; flex: 1 1 0%; align-items: center; gap: 12px; padding: 12px 16px; display: flex;}
+.web .review .percent{font-size: 32px; font-weight: 600; line-height: 1.2;}
+.web .meter{background: var(--primary-soft); border-radius: 999px; height: 8px; margin: 8px 0px; overflow: hidden;}
+.web .meter i{background: var(--primary); border-radius: 999px; height: 100%; display: block;}
+.web .periods{padding: 4px 16px;}
+.web .periods.list li{padding: 10px 0px; display: block;}
+.web .periods.list li + li{border: 0px;}
+.web .periods .row{flex-wrap: wrap; gap: 0px 8px;}
+.web .periods b{min-width: 44px; color: var(--text); text-align: right; margin: 0px 0px 0px 8px; font-size: 15px; display: inline-block;}
+.web .review .open .weak{display: block;}
+
+.mk-side.wide{width:min(760px,100%)}.web{--border-strong:#d0d6e0;--success-soft:#10b9811a}.mk[data-theme="dark"] .web{--border-strong:#34343a;--success-soft:#34d39929}
+.web .res{flex:none;padding:1px 8px;border-radius:999px;background:var(--subtle);color:var(--text2);font-size:11px;font-weight:500}.web .res.ok{background:var(--success-soft)}.web .res.ask{background:var(--warning-soft)}
+.web .goals li{padding:12px 16px;gap:12px;align-items:center;flex-wrap:nowrap}.web .goals .weak{display:block}.web .goals li.weak{display:block}
+.web .advice p{margin:0 0 10px}.web .outline{width:100%;min-height:44px;border:1px solid var(--border);border-radius:12px;color:var(--primary);font-weight:600}.web .cut{text-align:center}
+.web .inlinechat{border-top:1px solid var(--border);background:var(--background)}.web .handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
+.web .composer{display:flex;align-items:flex-end;gap:8px;padding:0 12px 12px}.web .composer .in{flex:1;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--weak)}
+.web button.primary{background:var(--primary);color:var(--on-primary);border-radius:12px;font-weight:600;padding:12px 20px}
+.web .msgs{padding:12px}.web .msg{display:flex;margin:6px 0}.web .msg.me{justify-content:flex-end}.web .bubble{max-width:76%;padding:10px 14px;border-radius:20px;background:var(--card);border:1px solid var(--border)}.web .taskline{display:flex;gap:8px;margin:4px 0;padding:7px 10px;border-left:3px solid var(--primary);border-radius:8px;background:var(--subtle)}.web .taskline b{color:var(--primary);font-size:13px;font-weight:600}.web .foot.hl{outline-offset:-4px}.web .foot.hl::after{top:6px;right:8px}.web .me .bubble{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+</style></head><body class="standalone">
+<div class="mk-head"><h1>原型：网页复盘页的目标和建议</h1><p>内容和手机一样。手机浏览器和电脑浏览器同一种布局：上面滚动，聊天框固定在底部。数字是举例。</p></div>
+<div class="mk-bar"><button type="button" id="b">切换深色</button><span class="key"><i style="border-color:#16A34A"></i>新增</span></div>
+<div class="mk" data-theme="light">
+<div class="mk-side"><h2>改前（手机浏览器）</h2><div class="web"><div class="page"><header class="bar row"><button aria-label="返回" type="button">‹</button><h2 class="grow">复盘</h2></header><div class="plugins review">
+<div class="row between"><button aria-label="上个月" type="button">‹</button><h2>2026年12月</h2><button aria-label="下个月" disabled type="button">›</button></div>
+<div class="card"><div class="weak">到今天为止</div><div class="percent">64%</div><div>安排 42 件，打勾 27 件</div><div class="meter" aria-hidden="true"><i style="width:64%"></i></div></div><div class="card cut weak">什么时候最容易做完、延期最多的（照旧）</div></div></div></div></div>
+<div class="mk-side"><h2>改后：手机浏览器，刚打开</h2><div class="web"><div class="page"><header class="bar row"><button aria-label="返回" type="button">‹</button><h2 class="grow">复盘</h2></header><div class="plugins review">
+<div class="row between"><button aria-label="上个月" type="button">‹</button><h2>2026年12月</h2><button aria-label="下个月" disabled type="button">›</button></div>
+<div class="card"><div class="weak">到今天为止</div><div class="percent">64%</div><div>安排 42 件，打勾 27 件</div><div class="meter" aria-hidden="true"><i style="width:64%"></i></div></div><h3>这个月的目标 · 达成 1 / 4</h3><div class="hl add" data-n="1"><ul class="card group list goals"><li><span class="grow">读完 12 本书<span class="weak">年目标 · 到 12月31日</span></span><span class="res ">进行中</span></li><li><span class="grow">写完季度总结<span class="weak">月目标 · 到 12月20日</span></span><span class="res ok">达成了</span></li><li><span class="grow">每周跑步 2 次<span class="weak">月目标 · 到 12月20日 · 加班太多</span></span><span class="res no">没做到</span></li><li><span class="grow">整理家里的照片<span class="weak">月目标 · 到 12月25日</span></span><span class="res ask">还没确认</span></li><li class="weak">有 1 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。</li></ul></div><div class="card cut weak">什么时候最容易做完、延期最多的（照旧）</div><h3>秘书的建议</h3><div class="hl add" data-n="2"><div class="card advice"><p>看着这个月的数字和目标，写几条下个月怎么安排。</p><button type="button" class="outline">让秘书写几句</button><div class="weak" style="margin-top:8px">写一次通常扣 1 点，写好就存下来，再打开不扣点。</div></div></div></div><div class="hl add foot" data-n="3"><div class="inlinechat"><button class="handle" type="button" aria-label="展开">▴</button><div class="composer"><div class="in" style="flex:1">跟秘书说说这个月…</div><button class="primary" type="button">发送</button></div></div></div></div></div></div>
+<div class="mk-side wide"><h2>改后：电脑浏览器，说了一句、写好建议以后</h2><div class="web"><div class="page"><header class="bar row"><button aria-label="返回" type="button">‹</button><h2 class="grow">复盘</h2></header><div class="plugins review">
+<div class="row between"><button aria-label="上个月" type="button">‹</button><h2>2026年12月</h2><button aria-label="下个月" disabled type="button">›</button></div>
+<div class="card"><div class="weak">到今天为止</div><div class="percent">64%</div><div>安排 42 件，打勾 27 件</div><div class="meter" aria-hidden="true"><i style="width:64%"></i></div></div><h3>这个月的目标 · 达成 1 / 4</h3><div class="hl add" data-n="1"><ul class="card group list goals"><li><span class="grow">读完 12 本书<span class="weak">年目标 · 到 12月31日</span></span><span class="res ">进行中</span></li><li><span class="grow">写完季度总结<span class="weak">月目标 · 到 12月20日</span></span><span class="res ok">达成了</span></li><li><span class="grow">每周跑步 2 次<span class="weak">月目标 · 到 12月20日 · 加班太多</span></span><span class="res no">没做到</span></li><li><span class="grow">整理家里的照片<span class="weak">月目标 · 到 12月25日 · 一直没空</span></span><span class="res no">没做到</span></li></ul></div><div class="card cut weak">什么时候最容易做完、延期最多的（照旧）</div><h3>秘书的建议</h3><div class="hl add" data-n="2"><div class="card advice"><p>早上的安排打勾了八成，晚上只有四成。重要的事尽量放到早上。</p><p>跑步延期了 2 次，你说是加班太多。下个月先定每周 1 次，放在周末早上，跑稳了再加。</p><p>照片一直没空整理，改成每周六早上 20 分钟，一次只整理一个月的。</p><p class="weak">写完以后数字变了，可以重写。</p><button type="button" class="outline">重写</button><div class="weak" style="margin-top:8px">写一次通常扣 1 点，写好就存下来，再打开不扣点。</div></div></div></div><div class="hl add foot" data-n="3"><div class="inlinechat"><button class="handle" type="button" aria-label="展开">▾</button><div class="msgs"><div class="msg me"><div class="bubble">照片没整理完，一直没空</div></div><div class="msg"><div class="bubble">记下了，这个没做到。<div class="taskline"><span class="grow">整理家里的照片</span><b>12月1日-12月25日</b></div></div></div></div><div class="composer"><div class="in" style="flex:1">跟秘书说说这个月…</div><button class="primary" type="button">发送</button></div></div></div></div></div></div>
+</div><ol class="mk-notes" style="max-width:760px"><li class="add" data-n="1">新增：这个月到期的目标。达成、没做到写原因、还没确认、进行中；点一个进详情。当月一个都没有时，写一句怎么定</li><li class="add" data-n="2">新增：秘书的建议。没写过时是按钮，点了才写、才扣点；写好以后直接显示，数字变了提示可以重写</li><li class="add" data-n="3">新增：底部的聊天框，和任务详情页的一样。说完秘书记下，上面的目标跟着变</li></ol>
+<script>const m=document.querySelector('.mk');document.getElementById('b').onclick=()=>m.dataset.theme=m.dataset.theme==='dark'?'light':'dark'</script>
+</body></html>

@@ -302,6 +302,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'That\'s too long. Shorten it or split it into a few messages.';
 
   @override
+  String get chatSend => 'Send';
+
+  @override
   String get inlineChatExpand => 'Expand chat';
 
   @override
@@ -312,6 +315,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get inlineChatHintTask => 'Tell your secretary about this task…';
+
+  @override
+  String get inlineChatHintReview => 'Tell your secretary about this month…';
 
   @override
   String get taskDeleteAction => 'Delete';
@@ -388,6 +394,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskStatusUnconfirmed => 'Unconfirmed';
+
+  @override
+  String get taskStatusMissed => 'Missed';
+
+  @override
+  String taskStatusMissedNote(String note) {
+    return 'Missed · $note';
+  }
 
   @override
   String get calendarTitle => 'My Calendar';
@@ -2079,6 +2093,89 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reviewEmptyHint =>
       'Tasks count once their day has passed or once you check them off';
+
+  @override
+  String reviewGoalsTitle(int achieved, int total) {
+    return 'Goals this month · $achieved of $total achieved';
+  }
+
+  @override
+  String get reviewGoalsTitleNone => 'Goals this month';
+
+  @override
+  String get reviewGoalsHint =>
+      'No goals due this month yet. Tell your secretary one below, such as \"finish 2 books by the end of the month\", and check here whether you made it.';
+
+  @override
+  String get reviewGoalYear => 'Year goal';
+
+  @override
+  String get reviewGoalMonth => 'Month goal';
+
+  @override
+  String get reviewGoalWeek => 'Week goal';
+
+  @override
+  String reviewGoalLine(String level, String date) {
+    return '$level · due $date';
+  }
+
+  @override
+  String reviewGoalLineNote(String level, String date, String note) {
+    return '$level · due $date · $note';
+  }
+
+  @override
+  String get reviewGoalAchieved => 'Achieved';
+
+  @override
+  String get reviewGoalMissed => 'Missed';
+
+  @override
+  String get reviewGoalUnconfirmed => 'Not confirmed';
+
+  @override
+  String get reviewGoalOngoing => 'In progress';
+
+  @override
+  String reviewGoalsUnconfirmed(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count goals need your answer',
+      one: '$count goal needs your answer',
+    );
+    return '$_temp0: tell your secretary below whether you made it.';
+  }
+
+  @override
+  String reviewGoalsMore(int count) {
+    return '$count more not listed';
+  }
+
+  @override
+  String get reviewAdviceTitle => 'Advice from your secretary';
+
+  @override
+  String get reviewAdviceIntro =>
+      'Looks at this month\'s numbers and goals, then suggests how to plan next month.';
+
+  @override
+  String get reviewAdviceWrite => 'Write some advice';
+
+  @override
+  String get reviewAdviceWriting => 'Writing…';
+
+  @override
+  String get reviewAdviceCost =>
+      'Usually costs 1 point each time. It\'s saved, so opening it again is free.';
+
+  @override
+  String get reviewAdviceOutdated =>
+      'The numbers have changed since this was written. You can rewrite it.';
+
+  @override
+  String get reviewAdviceRewrite => 'Rewrite';
 
   @override
   String get settingsSectionPlan => 'Schedule';
