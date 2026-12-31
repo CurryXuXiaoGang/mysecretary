@@ -77,7 +77,7 @@
 | 使用统计和它的开关 | 有，发布版才记 | 代码相同 | 有，生产构建才记 |
 | 任务到点通知 | 有 | 有（`notification/task-reminder`） | 有：电脑上开着网页时弹，默认关，在设置里打开；手机浏览器里没有（`web/reminders`） |
 | 插件到点提醒 | 有 | 有（`notification/plugin-reminder`） | 同上；点通知打开提问页，回一句就记好，打字、说话都行 |
-| 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） | 有：在支付宝自己的网页上付（`web/billing`、`billing/alipay-web-pay`，变更 `add-web-topup`）；和支付宝签好网页收款、填好配置以前，点付款会说还没开通 |
+| 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） | 有：在支付宝自己的网页上付（`web/billing`、`billing/alipay-web-pay`） |
 | 苹果内购 | 无 | 后端 `POST /billing/iap/verify` 和前端调用封装还在，前端没有引入内购组件，实际用不了 | 无 |
 
 网页版只做上表「有」的部分，方向是和 App 功能一致，其余的是还没做；不做的只有两样：写系统日历（浏览器做不到），和网页关掉以后的提醒（不做服务端推送，见第 6 节）。选中的秘书头像和用户头像记在账号上，手机和网页一致（`user/profile-settings`）。
