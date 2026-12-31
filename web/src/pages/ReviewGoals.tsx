@@ -27,7 +27,8 @@ function line({ level, periodEnd, outcome, note, split }: ReviewGoal, year: stri
 type Marked = Pick<ReviewGoal, 'id' | 'title' | 'outcome' | 'note' | 'practices'>;
 
 // 「达成了」「没做到」，再点一次已选的回到未完成。不先改界面：记上了整页重取，没记上写原因、还是原来的样子
-export function GoalMarks({ goal, onSaved }: { goal: Marked; onSaved: () => unknown }) {
+// onMarked：记上了，重取之前先告诉外面记成了什么
+export function GoalMarks<G extends Marked>({ goal, onSaved, onMarked }: { goal: G; onSaved: () => unknown; onMarked?: (next: G) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const save = async (status: 1 | 2 | 4, note?: string) => {
@@ -35,6 +36,13 @@ export function GoalMarks({ goal, onSaved }: { goal: Marked; onSaved: () => unkn
     setError('');
     try {
       await api(`/tasks/${goal.id}/outcome`, 'PATCH', { status, note });
+      // 和服务端一样：改回未完成的按到期日算；记成没做到会删掉没练的练习
+      onMarked?.({
+        ...goal,
+        outcome: status === 2 ? 'achieved' : status === 4 ? 'missed' : 'unconfirmed',
+        note: status === 4 ? (note === undefined ? goal.note : note || null) : null,
+        practices: status === 4 ? 0 : goal.practices,
+      });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -70,17 +78,18 @@ function NoteForm({ initial, busy, onSave }: { initial: string; busy: boolean; o
 }
 
 // total 是服务端数的：每组最多只列 20 个
-function List({ goals, total, year, onSaved, unconfirmed = 0 }: { goals: ReviewGoal[]; total: number; year: string; onSaved: () => unknown; unconfirmed?: number }) {
+type ListProps = { goals: ReviewGoal[]; total: number; year: string; onSaved: () => unknown; unconfirmed?: number; onMarked?: (goal: ReviewGoal, index: number) => void };
+function List({ goals, total, year, onSaved, unconfirmed = 0, onMarked }: ListProps) {
   const listed = goals.filter((x) => x.outcome in states); // 不认识的结果跳过，算在没列出来的里面
   const more = total - listed.length;
   return (
     <ul className="card group list goals">
-      {listed.map((x) => (
+      {listed.map((x, i) => (
         <li key={x.id}>
           <Link className="open" to={`/task/${x.id}`}>
             <span className="grow">{x.title}<span className="weak">{line(x, year)}</span></span>
           </Link>
-          <GoalMarks goal={x} onSaved={onSaved} />
+          <GoalMarks goal={x} onSaved={onSaved} onMarked={onMarked && ((next: ReviewGoal) => onMarked(next, i))} />
         </li>
       ))}
       {more > 0 && <li className="weak">{t('reviewGoalsMore', { count: more })}</li>}
@@ -93,16 +102,17 @@ type Props = {
   view: ReviewView; year: string; now: boolean; onSaved: () => unknown; // now：看的是当前这一期
   goals: ReviewGoal[]; counts: GoalCounts;
   overdue: ReviewGoal[]; overdueCount: number; later: ReviewGoal[]; laterCount: number;
+  onOverdueMarked: (goal: ReviewGoal, index: number) => void;
 };
 
 // 之前到期还没确认的、这一期到期的、以后到期的。空的组不显示；当前这一期一个目标都没有时写一句怎么定
-export function ReviewGoals({ view, year, now, onSaved, goals, counts, overdue, overdueCount, later, laterCount }: Props) {
+export function ReviewGoals({ view, year, now, onSaved, goals, counts, overdue, overdueCount, later, laterCount, onOverdueMarked }: Props) {
   return (
     <>
       {overdueCount > 0 && (
         <>
           <h3>{t('reviewOverdueTitle')}</h3>
-          <List goals={overdue} total={overdueCount} year={year} onSaved={onSaved} />
+          <List goals={overdue} total={overdueCount} year={year} onSaved={onSaved} onMarked={onOverdueMarked} />
         </>
       )}
       {counts.total > 0 ? (

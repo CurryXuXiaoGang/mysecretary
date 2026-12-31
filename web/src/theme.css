@@ -173,7 +173,7 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .marks>button[aria-pressed=true]{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:600}
 .marks form{display:flex;gap:8px;width:100%}.marks input{flex:1;min-width:0;padding:8px 12px}.marks form button{flex:none}.marks .error{width:100%;margin:0}
 /* 任务归到哪个目标：名字长了在框里截断，不把页面撑宽 */
-.goalrow>span:last-child{min-width:0;overflow-wrap:anywhere}.goalrow>label>span,.goalrow>span:first-child{flex:none}.goalrow select{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
+.goalrow>span:last-child{min-width:0;overflow-wrap:anywhere}.goalrow label>span,.goalrow>span:first-child,.goalrow button{flex:none}.goalrow select{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
 .detail h3{margin:16px 0 4px;font-size:13px;color:var(--text2)}
 .advice p{margin:0 0 10px}.advice .error a{display:block;padding:11px 0;font-weight:600}.advice>.outlined{width:100%;color:var(--primary)}.advice>.outlined+.weak{margin-top:8px}
 /* 新建、编辑插件 */

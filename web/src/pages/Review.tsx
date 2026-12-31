@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLoad } from '../calendar/useLoad';
 import { NOTHING } from '../chat/draft';
@@ -36,6 +36,16 @@ const views: [ReviewView, Key, Key, Key][] = [
 ];
 const viewOf = (key: string): ReviewView => (key.includes('W') ? 'week' : key.includes('Q') ? 'quarter' : key.includes('-') ? 'month' : 'year');
 
+// 之前到期的标完就不在任何一组了（有了结果、到期又早于这一期），停在这一期时放回原来的位置，好接着写原因、点错了撤回。
+// 服务端又给出来的（撤回了）以服务端的为准
+function keep(listed: ReviewGoal[], kept: { goal: ReviewGoal; index: number }[]) {
+  const all = [...listed];
+  for (const { goal, index } of [...kept].sort((a, b) => a.index - b.index)) {
+    if (!listed.some((x) => x.id === goal.id)) all.splice(index, 0, goal);
+  }
+  return all;
+}
+
 // 标题只看编号：还没取到时也能写出要去的那一期
 function titleOf(key: string) {
   const year = Number(key.slice(0, 4)), view = viewOf(key), n = Number(key.slice(view === 'month' ? 5 : view === 'week' ? 5 : 6));
@@ -44,7 +54,9 @@ function titleOf(key: string) {
   if (view === 'month') return text(new Date(year, n - 1, 1), { year: 'numeric', month: 'long' });
   // 1 月 4 日总在第 1 周
   const monday = 4 - ((new Date(year, 0, 4).getDay() + 6) % 7) + (n - 1) * 7;
-  const day = (date: number) => text(new Date(year, 0, date), { month: getLang() === 'zh' ? 'long' : 'short', day: 'numeric' });
+  // 不是今年的周带上年份
+  const day = (date: number) => text(new Date(year, 0, date),
+    { year: year === new Date().getFullYear() ? undefined : 'numeric', month: getLang() === 'zh' ? 'long' : 'short', day: 'numeric' });
   return t('reviewWeekTitle', { start: day(monday), end: day(monday + 6) });
 }
 const Meter = ({ percent }: { percent: number | null }) => <div className="meter" aria-hidden><i style={{ width: `${percent ?? 0}%` }} /></div>;
@@ -62,9 +74,16 @@ export function Review({ user }: { user: User }) {
   const [kept, setKept] = useState<string | null>(state?.period ?? null); // 地址里没写的，上次取到的是哪一期
   const known = named ?? (kept && viewOf(kept) === (asked ?? 'month') ? kept : null);
   const query = known ? `?period=${known}` : asked ? `?view=${asked}` : '';
-  const { data, error, reload } = useLoad<PeriodReview>(`/tasks/review${query}`);
+  const { data, error, status, reload } = useLoad<PeriodReview>(`/tasks/review${query}`);
   // 重取时写明正在看的那一期：没写周期打开的，跨过零点也还停在原来那一期
   const again = () => reload(data && `/tasks/review?period=${data.period}`);
+  // 记结果要等服务端回话，途中可能切换、翻页了：回来时重取的是那时正在看的那一期
+  const latest = useRef(again);
+  useLayoutEffect(() => { latest.current = again; });
+  // 格式对、服务端不认的周期（那一年没有第 53 周、年份太远）：当没写，回到当月
+  useEffect(() => {
+    if (status === 400 && named) void navigate('/review', { replace: true, state: { direct } });
+  }, [status, named, direct, navigate]);
   // 从任务详情返回、刷新也一样：取到的周期记在这条历史里，地址不变，也不多一条
   useEffect(() => {
     if (!named && data && state?.period !== data.period) void navigate(here, { replace: true, state: { direct, period: data.period } });
@@ -77,14 +96,25 @@ export function Review({ user }: { user: User }) {
   const viewing = data?.period ?? known; // 没取到时用地址里的；地址里也没写，说的话就不带周期
   const view = viewing ? viewOf(viewing) : asked ?? 'month';
   const [, , previous, next] = views.find(([v]) => v === view)!;
+  // 刚标过的之前到期的目标；切换、翻页以后不留
+  const [marked, setMarked] = useState<{ period: string; goal: ReviewGoal; index: number }[]>([]);
+  const overdue = keep(data?.overdueGoals ?? [], marked.filter((x) => x.period === data?.period));
+  const onOverdueMarked = (goal: ReviewGoal, index: number) => setMarked((all) => {
+    const old = all.find((x) => x.goal.id === goal.id && x.period === data!.period);
+    return [...all.filter((x) => x !== old), { period: data!.period, goal, index: old?.index ?? index }];
+  });
   // 切换、翻页都换掉当前地址，按一次返回就离开这一页
-  const go = (query: string) => navigate(`/review?${query}`, { replace: true, state: { direct } });
+  const go = (query: string) => {
+    setMarked([]);
+    return navigate(`/review?${query}`, { replace: true, state: { direct } });
+  };
   const arrow = (label: Key, sign: string, to?: string | null) => (
     <button aria-label={t(label)} disabled={!to} onClick={() => go(`view=${view}&period=${to}`)}>{sign}</button>
   );
   const now = data?.next === null; // 后面没有可翻的，看的就是当前这一期
   const counts = data?.goalCounts ?? noGoals;
-  const { overdueCount = 0, laterCount = 0 } = data ?? {};
+  const laterCount = data?.laterCount ?? 0;
+  const overdueCount = (data?.overdueCount ?? 0) + overdue.length - (data?.overdueGoals?.length ?? 0); // 放回去的也算上
   return (
     <div className="app page">
       <PageHeader title={t('reviewTitle')} onBack={direct ? () => navigate('/settings', { replace: true }) : undefined} />
@@ -113,8 +143,8 @@ export function Review({ user }: { user: User }) {
           </div>
         )}
         {data && (
-          <ReviewGoals view={view} year={data.period?.slice(0, 4)} now={now} onSaved={again} goals={data.goals ?? []} counts={counts}
-            overdue={data.overdueGoals ?? []} overdueCount={overdueCount} later={data.laterGoals ?? []} laterCount={laterCount} />
+          <ReviewGoals view={view} year={data.period?.slice(0, 4)} now={now} onSaved={() => latest.current()} goals={data.goals ?? []} counts={counts}
+            overdue={overdue} overdueCount={overdueCount} onOverdueMarked={onOverdueMarked} later={data.laterGoals ?? []} laterCount={laterCount} />
         )}
         {data !== undefined && data.planned > 0 && (
           <>

@@ -35,15 +35,18 @@ function when(task: Task) {
 
 // 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉
 function DailyGoal({ task, onSaved }: { task: TaskDetail; onSaved: () => unknown }) {
-  const [picked, setPicked] = useState<string | null>(null); // 正在存的那个
+  const [picked, setPicked] = useState<string | null>(null); // 选了还没存的
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const { goal, goalOptions = [] } = task;
   if (goal?.from === 'split') {
     return <div className="card row between goalrow"><span className="weak">{t('taskGoal')}</span><span>{goal.title}</span></div>;
   }
   if (goal === undefined || task.parentId) return null; // 旧服务端没有这一项；拆出来的连不上目标时也不能选
-  const pick = async (goalId: string) => {
-    setPicked(goalId);
+  // 不在选的时候就存：Windows 浏览器里键盘按一下方向键就触发一次 change，会停不到要选的那个
+  const current = goal?.id ?? '';
+  const save = async (goalId: string) => {
+    setSaving(true);
     setError('');
     try {
       await api(`/tasks/${task.id}/goal`, 'PATCH', { goalId: goalId || null });
@@ -52,16 +55,20 @@ function DailyGoal({ task, onSaved }: { task: TaskDetail; onSaved: () => unknown
     }
     await onSaved();
     setPicked(null);
+    setSaving(false);
   };
   return (
     <div className="card goalrow">
-      <label className="row between">
-        <span className="weak">{t('taskGoal')}</span>
-        <select aria-label={t('taskGoal')} disabled={picked !== null} value={picked ?? goal?.id ?? ''} onChange={(e) => void pick(e.target.value)}>
-          <option value="">{t('taskGoalNone')}</option>
-          {goalOptions.map((x) => <option key={x.id} value={x.id}>{`${x.title} · ${t(goalKinds[x.level])}`}</option>)}
-        </select>
-      </label>
+      <div className="row">
+        <label className="row between grow">
+          <span className="weak">{t('taskGoal')}</span>
+          <select aria-label={t('taskGoal')} disabled={saving} value={picked ?? current} onChange={(e) => setPicked(e.target.value)}>
+            <option value="">{t('taskGoalNone')}</option>
+            {goalOptions.map((x) => <option key={x.id} value={x.id}>{`${x.title} · ${t(goalKinds[x.level])}`}</option>)}
+          </select>
+        </label>
+        {picked !== null && picked !== current && <button type="button" disabled={saving} onClick={onTap(() => void save(picked))}>{t('save')}</button>}
+      </div>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
@@ -77,6 +84,7 @@ function Linked({ linked }: { linked: NonNullable<TaskDetail['linked']> }) {
           <li key={x.id}>
             <Link className="open" to={`/task/${x.id}`}>
               <span className={x.status === 2 ? 'grow struck' : 'grow'}>{x.title}</span>
+              {x.status === 2 && <span className="unseen">{t('done')}</span>}
               <span className="weak">{new Date(`${x.periodStart}T00:00:00`).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}</span>
             </Link>
           </li>

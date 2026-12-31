@@ -860,6 +860,8 @@ describe('按周、月、季、年', () => {
   const quarter = (): Monthly => withGoals({ ...december(), view: 'quarter', period: '2026-Q4', start: '2026-10-01', end: '2026-12-31', previous: null });
   const year = (): Monthly => withGoals({ ...december(), view: 'year', period: '2026', start: '2026-01-01', end: '2026-12-31', previous: null });
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 31, 8));
     months = {
       '': withGoals(december()), '2026-12': withGoals(december()), week: week(), '2026W53': week(),
       '2026W52': week({ period: '2026W52', start: '2026-12-21', end: '2026-12-27', previous: null, next: '2026W53' }),
@@ -927,13 +929,35 @@ describe('按周、月、季、年', () => {
   it('取到之前写着要去的那一期', async () => {
     special = (to) => (to === '/api/tasks/review' ? new Promise(() => {}) : undefined);
     for (const [at, expected] of [
-      ['view=week&period=2026W53', '12月28日 – 1月3日'], ['view=week&period=2027W01', '1月4日 – 1月10日'],
+      ['view=week&period=2026W53', '12月28日 – 1月3日'], ['view=week&period=2027W01', '2027年1月4日 – 2027年1月10日'],
       ['view=quarter&period=2026-Q4', '2026年第4季度'], ['view=year&period=2026', '2026年'],
     ]) {
       await open(`/review?${at}`);
       expect(title()).toBe(expected);
       cleanup();
     }
+  });
+
+  it('周标题：不是今年的周两头都带年份', async () => {
+    months['2025W02'] = week({ period: '2025W02' });
+    await open('/review?view=week&period=2025W02');
+    expect(title()).toBe('2025年1月6日 – 2025年1月12日');
+    cleanup();
+    vi.setSystemTime(new Date(2027, 0, 5, 8));
+    await open('/review?view=week&period=2026W53');
+    expect(title()).toBe('2026年12月28日 – 2027年1月3日');
+  });
+
+  it.each(['view=week&period=2025W53', 'view=year&period=1800', 'view=year&period=0000'])('地址里的周期服务端不认（%s）：当没写，回到当月', async (at) => {
+    const bad = at.split('period=')[1];
+    const before = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === `/api/tasks/review?period=${bad}` ? json({ message: '时间段写错了' }, 400) : before(url, init));
+    await open('/settings', `/review?${at}`);
+    expect(path()).toBe('/review');
+    expect([title(), text().includes('64%'), text().includes('时间段写错了')]).toEqual(['2026年12月', true, false]);
+    await click(button('返回'));
+    expect(path()).toBe('/settings');
   });
 
   it('英文：切换、标题、各组和按钮', async () => {
@@ -1057,6 +1081,79 @@ describe('在页面上记结果', () => {
     expect(pressed('整理家里的照片')).toEqual(['true', 'false']);
   });
 
+  describe('之前到期还没确认的，标完先留在原处', () => {
+    const rows: Record<string, string> = { '37': '整理照片', '34': '整理家里的照片', '39': '清书架' };
+    let marked: Set<string>;
+    const at = (id: string) => goal(id, rows[id], 2, '2026-11-30', 'unconfirmed');
+    const current = () => {
+      const left = Object.keys({ '34': 0, '37': 0, '39': 0 }).filter((id) => !marked.has(id)).map(at);
+      return { ...noGoals(noTasks(december())), overdueGoals: left, overdueCount: left.length };
+    };
+    beforeEach(() => {
+      marked = new Set();
+      months[''] = months['2026-12'] = current();
+      months['2026-11'] = noGoals(november());
+      const before = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+        const id = /^\/api\/tasks\/(\d+)\/outcome$/.exec(url)?.[1];
+        if (!id) return before(url, init);
+        if (fail) return json({ message: '这次没记上' }, 500);
+        if (JSON.parse(init.body as string).status === 1) marked.delete(id);
+        else marked.add(id);
+        months[''] = months['2026-12'] = current();
+        return json({ success: true });
+      });
+    });
+    const titles = () => [...document.querySelectorAll('.goals a .grow')].map((x) => x.firstChild!.textContent);
+
+    it('没做到：还在原来的位置，能填原因、能撤回', async () => {
+      await open('/review');
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+      await click(marks('整理照片').getByRole('button', { name: '没做到' }));
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+      expect(pressed('整理照片')).toEqual(['false', 'true']);
+      fireEvent.change(why()!, { target: { value: '没空' } });
+      await click(button('保存'));
+      expect(requests('PATCH', '/api/tasks/37/outcome').map(([, init]) => JSON.parse(init.body))).toEqual([{ status: 4 }, { status: 4, note: '没空' }]);
+      expect(why()!.value).toBe('没空');
+      expect(link(/整理照片/).textContent).toContain('没空');
+      await click(marks('整理照片').getByRole('button', { name: '没做到' }));
+      expect(pressed('整理照片')).toEqual(['false', 'false']);
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+    });
+
+    it('全标完了也还在，不说没有可以复盘的；翻页再回来就不留了', async () => {
+      await open('/review');
+      for (const title of Object.values(rows)) await click(marks(title).getByRole('button', { name: '达成了' }));
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+      expect(pressed('清书架')).toEqual(['true', 'false']);
+      expect(text()).not.toContain('没有可以复盘的任务');
+      expect(text()).not.toContain('没有列出来');
+      await click(button('上个月'));
+      await click(button('下个月'));
+      expect(titles()).toEqual([]);
+    });
+
+    it('没记上的不留新结果', async () => {
+      await open('/review');
+      fail = true;
+      await click(marks('整理照片').getByRole('button', { name: '达成了' }));
+      expect(pressed('整理照片')).toEqual(['false', 'false']);
+    });
+  });
+
+  it('存的途中翻了页：存完重取正在看的那一期', async () => {
+    months['2026-11'] = withGoals(november());
+    const wait = held(), before = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => (url === '/api/tasks/34/outcome' ? wait.reply : before(url, init)));
+    await open('/review');
+    await mark('达成了');
+    await click(button('上个月'));
+    months['2026-11'] = withGoals(november(), goals(), [4, 3, 0]);
+    await wait.done(json({ success: true }));
+    expect(text()).toContain('达成 3 / 4');
+  });
+
   it('双击不会记了又撤', async () => {
     await open('/review');
     const achieved = marks('整理家里的照片').getByRole('button', { name: '达成了' });
@@ -1103,13 +1200,24 @@ describe('任务详情里的目标', () => {
   const select = () => screen.getByRole('combobox', { name: '目标' }) as HTMLSelectElement;
   const choose = async (value: string) => { await act(async () => { fireEvent.change(select(), { target: { value } }); }); await flush(); };
 
-  it('Scenario 详情页选：列出可选的和「不归」，选了记下，选不归传 null', async () => {
+  const save = () => screen.queryByRole('button', { name: '保存' });
+  it('Scenario 详情页选：列出可选的和「不归」，点保存才记下，选不归传 null', async () => {
     await open('/task/50');
     expect([...select().options].map((x) => x.textContent)).toEqual(['不归', '减重 2 公斤 · 月目标', '考下驾照 · 季目标']);
     expect(select().value).toBe('');
+    expect(save()).toBeNull();
+    // Windows 浏览器里按方向键每一下都触发 change：换来换去都不存
+    await choose('60');
     await choose('61');
-    expect(select().value).toBe('61');
+    expect(sent('/api/tasks/50/goal')).toEqual([]);
     await choose('');
+    expect(save()).toBeNull();
+    await choose('61');
+    await click(save()!);
+    expect(select().value).toBe('61');
+    expect(save()).toBeNull();
+    await choose('');
+    await click(save()!);
     expect(sent('/api/tasks/50/goal')).toEqual([{ goalId: '61' }, { goalId: null }]);
     expect(select().value).toBe('');
   });
@@ -1118,6 +1226,7 @@ describe('任务详情里的目标', () => {
     fail = true;
     await open('/task/50');
     await choose('61');
+    await click(save()!);
     expect(screen.getByRole('alert').textContent).toBe('这次没记上');
     expect(select().value).toBe('');
   });
@@ -1134,6 +1243,8 @@ describe('任务详情里的目标', () => {
     for (const x of ['月目标', '不拆任务', '归到这个目标的事 2 件，打勾 1 件']) expect(text()).toContain(x);
     expect(link(/周六爬山/).getAttribute('href')).toBe('/task/50');
     expect(link(/晨跑/).textContent).toContain('12月28日');
+    // 划掉的样子读屏念不出来
+    expect([link(/晨跑/).textContent!.includes('已完成'), link(/周六爬山/).textContent!.includes('已完成')]).toEqual([true, false]);
     await click(marks('减重 2 公斤').getByRole('button', { name: '达成了' }));
     expect(sent('/api/tasks/60/outcome')).toEqual([{ status: 2 }]);
     expect(pressed('减重 2 公斤')).toEqual(['true', 'false']);
