@@ -414,6 +414,9 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
       analytics.events = [];
       expect(await change({ status: 2 }, { level: 2 })).toEqual([['task_changed', { level: 2, change: 'edited', via: 'chat' }]]);
     });
+    it('目标记成没做到：算修改，不算勾选', async () => {
+      expect(await change({ status: 4, outcomeNote: '加班太多' }, { level: 2 })).toEqual([['task_changed', { level: 2, change: 'edited', via: 'chat' }]]);
+    });
     it('改成和原来一样的、任务不存在：不记', async () => {
       expect(await change({ title: '晨跑' }, { title: '晨跑' })).toEqual([]);
       await services.tasks.updateTask('999', ME, { title: 'x' });

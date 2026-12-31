@@ -25,6 +25,25 @@ void main() {
     expect(makeTask(id: '1', title: 'x', status: 3).statusLabel(en), 'Cancelled');
   });
 
+  test('没做到：有原因时接在后面，没有原因只写没做到', () {
+    final bare = makeTask(id: '1', title: 'x', level: 2, status: 4);
+    expect(bare.statusKind, TaskStatusKind.missed);
+    expect(bare.statusLabel(zh), '没做到');
+    expect(bare.statusLabel(en), 'Missed');
+
+    final noted = makeTask(id: '1', title: 'x', level: 2, status: 4, outcomeNote: '加班太多');
+    expect(noted.statusLabel(zh), '没做到 · 加班太多');
+    expect(noted.statusLabel(en), 'Missed · 加班太多');
+  });
+
+  test('接口里的原因两种写法都认，copyWith 不丢原因', () {
+    final json = taskToJson(makeTask(id: '1', title: 'x', level: 2, status: 4));
+    expect(Task.fromJson({...json, 'outcomeNote': '加班太多'}).outcomeNote, '加班太多');
+    expect(Task.fromJson({...json, 'outcome_note': '下雨'}).outcomeNote, '下雨');
+    expect(Task.fromJson({...json}..remove('outcomeNote')).outcomeNote, isNull);
+    expect(makeTask(id: '1', title: 'x', status: 4, outcomeNote: '下雨').copyWith(status: 4).outcomeNote, '下雨');
+  });
+
   test('进行中、未开始、未确认的文案', () {
     final labels = {
       TaskStatusKind.inProgress: ('进行中', 'In progress'),

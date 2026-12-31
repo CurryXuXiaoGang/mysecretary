@@ -454,15 +454,18 @@ void main() {
     usage.dispose();
   });
 
-  testWidgets('四个能说话的地方各带自己的入口', (tester) async {
+  testWidgets('五个能说话的地方各带自己的入口', (tester) async {
     ApiService().init(httpClientAdapter: FakeHttp()..bodyOf = (o) => switch (o.path) {
           '/plugins' || '/chat/messages' => <Object>[],
+          '/tasks/review' => reviewJson(),
+          '/review-advice' => {'advice': null},
           _ => {...taskToJson(makeTask(id: 't1', title: '开会')), 'ancestors': [], 'tasks': []},
         });
     for (final (page, entry) in const <(Widget, String)>[
       (ChatPage(), 'chat'),
       (CalendarPage(), 'calendar_inline'),
       (TaskDetailPage(taskId: 't1'), 'task_inline'),
+      (ReviewPage(), 'review_inline'),
       (PluginAskPage(pluginId: 'u-1'), 'plugin_ask'),
     ]) {
       final chat = FakeChatNotifier();

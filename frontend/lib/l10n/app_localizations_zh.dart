@@ -292,6 +292,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatTooLong => '内容太长，请精简或分成几条说';
 
   @override
+  String get chatSend => '发送';
+
+  @override
   String get inlineChatExpand => '展开对话';
 
   @override
@@ -302,6 +305,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get inlineChatHintTask => '跟秘书说说这条任务…';
+
+  @override
+  String get inlineChatHintReview => '跟秘书说说这个月…';
 
   @override
   String get taskDeleteAction => '删除';
@@ -375,6 +381,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taskStatusUnconfirmed => '未确认';
+
+  @override
+  String get taskStatusMissed => '没做到';
+
+  @override
+  String taskStatusMissedNote(String note) {
+    return '没做到 · $note';
+  }
 
   @override
   String get calendarTitle => '我的日历';
@@ -1928,6 +1942,80 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reviewEmptyHint => '过了原定日子的任务，或者打了勾的任务，才会算进来';
+
+  @override
+  String reviewGoalsTitle(int achieved, int total) {
+    return '这个月的目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String get reviewGoalsTitleNone => '这个月的目标';
+
+  @override
+  String get reviewGoalsHint =>
+      '这个月还没有定目标。在下面跟秘书说一个，比如「月底前读完 2 本书」，到期了在这里看达成没有。';
+
+  @override
+  String get reviewGoalYear => '年目标';
+
+  @override
+  String get reviewGoalMonth => '月目标';
+
+  @override
+  String get reviewGoalWeek => '周目标';
+
+  @override
+  String reviewGoalLine(String level, String date) {
+    return '$level · 到 $date';
+  }
+
+  @override
+  String reviewGoalLineNote(String level, String date, String note) {
+    return '$level · 到 $date · $note';
+  }
+
+  @override
+  String get reviewGoalAchieved => '达成了';
+
+  @override
+  String get reviewGoalMissed => '没做到';
+
+  @override
+  String get reviewGoalUnconfirmed => '还没确认';
+
+  @override
+  String get reviewGoalOngoing => '进行中';
+
+  @override
+  String reviewGoalsUnconfirmed(int count) {
+    return '有 $count 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。';
+  }
+
+  @override
+  String reviewGoalsMore(int count) {
+    return '还有 $count 个没有列出来';
+  }
+
+  @override
+  String get reviewAdviceTitle => '秘书的建议';
+
+  @override
+  String get reviewAdviceIntro => '看着这个月的数字和目标，写几条下个月怎么安排。';
+
+  @override
+  String get reviewAdviceWrite => '让秘书写几句';
+
+  @override
+  String get reviewAdviceWriting => '正在写…';
+
+  @override
+  String get reviewAdviceCost => '写一次通常扣 1 点，写好就存下来，再打开不扣点。';
+
+  @override
+  String get reviewAdviceOutdated => '写完以后数字变了，可以重写。';
+
+  @override
+  String get reviewAdviceRewrite => '重写';
 
   @override
   String get settingsSectionPlan => '日程';

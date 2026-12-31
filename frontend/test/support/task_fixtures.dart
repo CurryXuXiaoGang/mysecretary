@@ -9,6 +9,7 @@ Task makeTask({
   String? endTime = '16:00',
   int status = 1,
   int source = 1,
+  String? outcomeNote,
 }) =>
     Task(
       id: id,
@@ -20,6 +21,7 @@ Task makeTask({
       startTime: startTime,
       endTime: endTime,
       status: status,
+      outcomeNote: outcomeNote,
       source: source,
       syncedToSystemCalendar: false,
       createdAt: DateTime(2026, 12, 1),
@@ -39,6 +41,7 @@ Map<String, dynamic> taskToJson(Task t) => {
       'endTime': t.endTime,
       'estimatedDurationMin': t.estimatedDurationMin,
       'status': t.status,
+      'outcomeNote': t.outcomeNote,
       'source': t.source,
       'syncedToSystemCalendar': t.syncedToSystemCalendar,
       'createdAt': t.createdAt.toIso8601String(),

@@ -18,7 +18,7 @@
 
 这几条是产品的骨架，改动它们等于改产品，需要走变更并同步改本文。
 
-1. **任务内容的编辑只走聊天（含页面内嵌的聊天框）。** 任务的创建、修改、删除（除下文说明的例外）、拆解都只走聊天；聊天可以在聊天页进行，也可以在日历页和任务详情页底部的内嵌聊天框里进行，还可以在插件到点提醒的提问页里回答，四处共用同一段对话（`chat/inline-chat`）。页面上可以直接做的只有两件事：勾选日级任务的完成状态、删除日级任务（删除记入撤销历史，可以用「撤销上一次修改」恢复）（`task/hierarchy`）。代码里 `/tasks` 有查询接口、`PATCH :id/completion` 和 `DELETE :id`（`backend/src/tasks/tasks.controller.ts`）。
+1. **任务内容的编辑只走聊天（含页面内嵌的聊天框）。** 任务的创建、修改、删除（除下文说明的例外）、拆解都只走聊天；聊天可以在聊天页进行，也可以在日历页、任务详情页和复盘页底部的内嵌聊天框里进行，还可以在插件到点提醒的提问页里回答，五处共用同一段对话（`chat/inline-chat`）。页面上可以直接做的只有两件事：勾选日级任务的完成状态、删除日级任务（删除记入撤销历史，可以用「撤销上一次修改」恢复）（`task/hierarchy`）。代码里 `/tasks` 有查询接口、`PATCH :id/completion` 和 `DELETE :id`（`backend/src/tasks/tasks.controller.ts`）。
 2. **秘书说「办好了」，必须真的改了数据。** 回复里声称办好、这一轮却没有成功调用修改任务的工具时，这条回复不会发给用户，系统让模型纠正一次，仍然不行就如实告诉用户任务没有变化，不会只在嘴上答应（`backend/src/chat/claim-guard.ts`；`chat/llm-tools`、`chat/assistant-behavior`）。
 3. **夜间排期只补还没排的日子，不碰用户已经有的安排；唯一的例外是把过期没完成的任务挪到后面。** 已经有夜间排期任务的日子整天不动，补排时避开用户手动任务占用的时间段，同一目标同一天已有子任务就不再补排，这三条是代码里的硬保护，不靠模型自觉（`backend/src/batch-compute/planned-days.ts`、`manual-task-conflict.ts`；`planning/nightly-batch`）。过期没完成的日级任务由代码原地挪到后面的日子，标题加上原日期，只改日期、钟点和标题，并记一次延期，不调用模型（`backend/src/batch-compute/overdue-reschedule.ts`；`planning/nightly-batch`）。
 4. **所有提醒都由手机或者开着的网页自己发，不做服务端推送。** 日历同步、任务到点通知和插件的到点提醒都由客户端自己完成；前端依赖里只有本地通知，没有任何推送服务（`notification/task-reminder`、`notification/plugin-reminder`、`calendar/sync`）。网页关掉以后不响，手机照常响（`web/reminders`）。
@@ -34,7 +34,7 @@
 | `auth` | 账号由登录服务管理；秘书校验它的令牌、按需建资料、接收注销通知；App 有自己的登录页；作者自用的测试账户 | `session-guard`、`local-profile`、`account-events`、`app-sign-in`、`test-account` |
 | `billing` | 点数账户、套餐充值（Android 和网页用支付宝）、整笔订单自助退款 | `topup`、`credit-account`、`alipay-app-pay`、`alipay-web-pay`、`order-refund` |
 | `calendar` | 打开 App 或每次对话结束后，把近期有具体时间的日程写进手机系统日历 | `sync` |
-| `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除；没得到回答时写明原因、没发出去的字留着（`chat/app-conversation`）；日历页和任务详情页底部的内嵌聊天框（`chat/inline-chat`）及聊天请求携带的页面上下文（`chat/page-context`） | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools`、`inline-chat`、`page-context`、`app-conversation` |
+| `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除；没得到回答时写明原因、没发出去的字留着（`chat/app-conversation`）；日历页、任务详情页和复盘页底部的内嵌聊天框（`chat/inline-chat`）及聊天请求携带的页面上下文（`chat/page-context`） | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools`、`inline-chat`、`page-context`、`app-conversation` |
 | `deploy` | 后端和 Android 安装包的自动构建发布、`main` 分支保护、流水线凭证存放、部署脚本、AWS 托管要求 | `backend-pipeline`、`android-pipeline`、`branch-protection`、`ci-credentials`、`deploy-scripts`、`aws-hosting` |
 | `feedback` | 在「我的」页提交意见反馈，定时脱敏后同步成 GitHub Issue | `submit`、`issue-sync` |
 | `legal` | 用户协议和隐私政策的查阅，协议升版后要求重新确认；协议正文、版本和同意记录在登录服务（curryxu 仓库） | 没有单独的规格：App 里的见 `auth/app-sign-in`，网页的见 `web/access` |
@@ -43,10 +43,10 @@
 | `planning` | 每晚为活跃用户补排近期还没排的日子；对有方案的目标按方案周排对应阶段的练习；三条硬检查：已有排期的日子不动、避开手动任务时间段、同一目标同一天不重复；把过期没完成的日级任务挪到后面并标出原日期 | `nightly-batch` |
 | `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」（需要连接账号）；拆解方案类插件（单一语言，没用过的人只看得到同语言的，用过的换语言后照常可用）——方案内容和按方案填任务由 `plugins/goal-plans/` 提供，不引用任务模块；用户自建插件（白名单用户可建，只供本人使用；先选用途、只问相关的几步，AI 写的可以先试写一次；记过的数字和打卡自动画成图，插件页和聊天卡片里都有；能设到点提醒）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储 | `catalog`、`page`、`chat`、`ai-news`、`account-link`、`feishu-notes`、`goal-plans`、`recipes`、`builder`、`storage`、`test-account` |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |
-| `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除；在复盘页按月看安排和打勾了多少、什么时段最容易做完、延期最多的任务 | `hierarchy`、`monthly-review` |
+| `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除；年、月、周目标没做到时跟秘书说一声就记下，可以带原因；在复盘页按月看安排和打勾了多少、到期的目标达成没有、什么时段最容易做完、延期最多的任务，还可以让秘书按这些数据写几条建议 | `hierarchy`、`goal-outcome`、`monthly-review`、`review-advice` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块，点备注旁的按钮和关于页的联系邮箱，一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`、`test-account-mode`、`test-account-reset` |
 | `voice` | 手机上按住说话、网页上点一下说话（中英文混说也能识别），回复可语音朗读 | `input`；网页的是 `web/voice` |
-| `web` | 网页版：用 curryxu.com 的登录、聊天、月历和任务详情、按月复盘、设置和新手引导、反馈、关于、注销账号、复制、测试账户、使用和新建插件、开着网页时到点提醒、充值；和 App 同一套账号 | `access`、`chat`、`calendar`、`account`、`test-account`、`plugins`、`plugin-builder`、`review`、`voice`、`reminders`、`billing` |
+| `web` | 网页版：用 curryxu.com 的登录、聊天、月历和任务详情、按月复盘（到期的目标、秘书的建议）、设置和新手引导、反馈、关于、注销账号、复制、测试账户、使用和新建插件、开着网页时到点提醒、充值；和 App 同一套账号 | `access`、`chat`、`calendar`、`account`、`test-account`、`plugins`、`plugin-builder`、`review`、`voice`、`reminders`、`billing` |
 
 规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
 
@@ -57,6 +57,7 @@
 - 发送消息前先检查余额，点数不足时聊天被拦住并提示（`chat/quota-check`）。
 - 整笔订单的点数一点没用、且在期限内，可以在充值页自助退款，原路退回（`billing/order-refund`）。
 - 插件里调用模型（如每日AI新闻）也按输出量扣该用户的点数，公式和聊天相同；余额不足时不生成（`backend/src/plugins/ai-news/ai-news.generator.ts`）。
+- 在复盘页让秘书写建议，也按输出量扣点，公式和聊天相同；没写出来不扣，写好的存下来，再打开不扣（`task/review-advice`）。
 - 点数以整数存储，入账和扣点靠数据库条件更新保证恰好一次，红线见 [arch.md](arch.md)。
 
 具体点数、价格、期限都以规格为准。
@@ -67,7 +68,7 @@
 |---|---|---|---|
 | 官方安装包 | 有（GitHub Releases） | 无，作者用 Xcode 直接装机 | 不需要安装，浏览器打开 |
 | 登录注册、找回密码、协议确认、聊天、日历、任务详情 | 有 | 代码相同 | 有（账号页面和协议在 curryxu.com） |
-| 按月复盘 | 有 | 代码相同 | 有 |
+| 按月复盘（到期的目标、秘书的建议、底部聊天框都有） | 有 | 代码相同 | 有 |
 | 设置、新手引导、反馈、关于、注销账号、测试账户 | 有 | 代码相同 | 有（引导只有问候时间、睡眠和工作时段两步，设置里没有日历权限，任务提醒换成「在这台电脑上提醒我」） |
 | 复制消息、插件卡片和任务备注 | 有 | 代码相同 | 有 |
 | 语音输入与朗读 | 有 | 代码相同 | 有：点一下开始说、再点一下结束；朗读默认关，只记在这个浏览器里 |

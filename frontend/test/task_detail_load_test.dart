@@ -86,6 +86,29 @@ void main() {
     expect(find.text('重试'), findsNothing);
   });
 
+  testWidgets('打开没做到的目标：状态一行写没做到和原因', (tester) async {
+    final goal = makeTask(id: 't1', level: 2, title: '跑步', startTime: null, endTime: null, status: 4, outcomeNote: '加班太多');
+    await pumpDetail(tester, (_) => {...taskToJson(goal), 'ancestors': []});
+
+    expect(find.text('没做到 · 加班太多'), findsOneWidget);
+  });
+
+  testWidgets('原因写满 200 字，窄屏两倍字号：折行显示，不溢出', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final note = '加班太多' * 50;
+    final goal = makeTask(id: 't1', level: 2, title: '跑步', startTime: null, endTime: null, status: 4, outcomeNote: note);
+    await pumpDetail(tester, (_) => {...taskToJson(goal), 'ancestors': []});
+
+    expect(tester.takeException(), isNull);
+    final value = tester.getRect(find.text('没做到 · $note'));
+    expect(value.right, lessThanOrEqualTo(320));
+    expect(value.height, greaterThan(100));
+  });
+
   testWidgets('英文渲染：任务详情页无汉字（任务标题除外）', (tester) async {
     await pumpDetail(
       tester,

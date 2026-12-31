@@ -152,6 +152,25 @@ void main() {
     });
   });
 
+  group('发送键的读屏名字', () {
+    for (final (locale, name) in [(testZh, '发送'), (const Locale('en'), 'Send')]) {
+      testWidgets('按名字找得到（${locale.languageCode}）：平时、回复还在写、点数不足时都在', (tester) async {
+        final named = find.descendant(of: send, matching: find.byTooltip(name));
+        await pumpComposer(tester, locale: locale);
+        expect(named, findsOneWidget);
+
+        chat.emit(const ChatState(isStreaming: true));
+        await tester.pump();
+        expect(named, findsOneWidget, reason: '回复还在写');
+
+        await tester.pumpWidget(const SizedBox());
+        chat = FakeChatNotifier(); // 上一个随 ProviderScope 一起关掉了
+        await pumpComposer(tester, balance: 0, locale: locale);
+        expect(named, findsOneWidget, reason: '点数不足');
+      });
+    }
+  });
+
   group('收起键盘', () {
     bool focused(WidgetTester tester) =>
         tester.state<EditableTextState>(find.descendant(of: input, matching: find.byType(EditableText))).widget.focusNode.hasFocus;

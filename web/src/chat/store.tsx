@@ -13,9 +13,9 @@ import { dueGreeting } from './greeting';
 import { isLocal, mergeLatest, replied } from './merge';
 import { readSse } from './sse';
 
-// 从哪个输入框发的，给使用统计用：带着日期或任务的是内嵌框
+// 从哪个输入框发的，给使用统计用：带着日期、任务或月份的是内嵌框
 const entryOf = (context?: Context) =>
-  context?.type === 'calendar' ? 'calendar_inline' : context?.type === 'task' ? 'task_inline' : 'chat';
+  context?.type === 'calendar' ? 'calendar_inline' : context?.type === 'task' ? 'task_inline' : context?.type === 'review' ? 'review_inline' : 'chat';
 const noop = () => {};
 let seq = 0;
 const local = (role: 1 | 2, content: string, extra: Partial<Message> = {}): Message =>
@@ -161,6 +161,7 @@ function useChatState(reset: () => void) {
   // 人回来了：记录、点数，和跟着 replies 走的任务都重取一次；没取到就还用旧的，不提示。
   // 主页给了 user，再看一遍该不该问候、出每日卡片。正在回复时不取，回复结束再说
   const refresh = useCallback((user?: User) => {
+    if (!mounted.current) return; // 账户换掉了：让秘书写建议、还没写完就切走的，写完才走到这里
     if (busy.current) {
       behind.current = true;
       return;
@@ -176,7 +177,7 @@ function useChatState(reset: () => void) {
       await greet(user, before);
       void fetchDailyCards(user.id);
     }).finally(() => { opening.current = null; });
-  }, [loadLatest, loadQuota, forgive, greet, fetchDailyCards]);
+  }, [loadLatest, loadQuota, forgive, greet, fetchDailyCards, mounted]);
 
   // 返回是否真的补进了更早的消息
   const loadOlder = useCallback(async () => {

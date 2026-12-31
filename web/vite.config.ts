@@ -16,5 +16,6 @@ export default defineConfig({
     // 不写的话，那边一变、测试文件又在缓存里时，读不到就报错
     fs: { allow: ['.', '../frontend/lib/l10n', '../backend/src/analytics'] },
   },
-  test: { environment: 'jsdom' },
+  // 测试里样式文件默认当空的；要核对样式的那条，用 ?raw 读到真的
+  test: { environment: 'jsdom', css: { include: [/theme\.css\?raw/] } },
 });

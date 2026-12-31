@@ -53,4 +53,11 @@ void main() {
   test('调用方传了 fallback 就用调用方的', () {
     expect(errorMessageOf(_error(null, type: DioExceptionType.unknown), fallback: '登录失败，请重试'), '登录失败，请重试');
   });
+
+  test('点数不够只认 402', () {
+    expect(isOutOfCredits(_error({'message': '点数不足', 'code': 'INSUFFICIENT_CREDITS'}, status: 402)), isTrue);
+    expect(isOutOfCredits(_error({'message': '上一份还在写'}, status: 409)), isFalse);
+    expect(isOutOfCredits(_error(null, type: DioExceptionType.connectionError)), isFalse);
+    expect(isOutOfCredits(Exception('402')), isFalse);
+  });
 }

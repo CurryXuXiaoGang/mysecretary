@@ -14,6 +14,7 @@ import { BillingModule } from './billing/billing.module';
 import { BatchComputeModule } from './batch-compute/batch-compute.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { PluginsModule } from './plugins/plugins.module';
+import { ReviewAdviceModule } from './review-advice/review-advice.module';
 import { VoiceModule } from './voice/voice.module';
 import { TestAccountModule } from './test-account/test-account.module';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
@@ -21,6 +22,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { UsageEvent } from './analytics/entities/usage-event.entity';
 import { UsageDaily } from './analytics/entities/usage-daily.entity';
 import { UserFeedback } from './feedback/entities/user-feedback.entity';
+import { ReviewAdvice } from './review-advice/entities/review-advice.entity';
 import { User } from './users/entities/user.entity';
 import { Task } from './tasks/entities/task.entity';
 import { TaskUndoBatch } from './tasks/entities/task-undo-batch.entity';
@@ -88,6 +90,7 @@ import { HealthController } from './health/health.controller';
           PluginDailyContent,
           UsageEvent,
           UsageDaily,
+          ReviewAdvice,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         // 不开 query 和 error：TypeORM 自带的日志会把参数一起打印出来
@@ -106,6 +109,7 @@ import { HealthController } from './health/health.controller';
     BatchComputeModule,
     FeedbackModule,
     PluginsModule,
+    ReviewAdviceModule,
     TestAccountModule,
     VoiceModule,
     ClientErrorsModule,

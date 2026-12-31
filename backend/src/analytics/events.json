@@ -59,7 +59,7 @@
     "message_sent": {
       "by": "server", "platforms": ["app", "web"],
       "fields": {
-        "entry": { "type": "enum", "values": ["chat", "calendar_inline", "task_inline", "plugin_ask"] },
+        "entry": { "type": "enum", "values": ["chat", "calendar_inline", "task_inline", "review_inline", "plugin_ask"] },
         "input": { "type": "enum", "values": ["text", "voice"] },
         "length_bucket": { "type": "enum", "values": ["1_20", "21_100", "101_500"] }
       }
@@ -233,7 +233,7 @@
       "by": "server", "platforms": ["app", "web"],
       "fields": {
         "millipoints": { "type": "int" },
-        "kind": { "type": "enum", "values": ["chat", "search", "plugin"] }
+        "kind": { "type": "enum", "values": ["chat", "search", "plugin", "review"] }
       }
     },
 

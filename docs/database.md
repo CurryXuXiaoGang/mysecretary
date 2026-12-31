@@ -1,6 +1,6 @@
 # 数据库设计
 
-PostgreSQL，共 23 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
+PostgreSQL，共 24 张表，由 TypeORM 实体（`backend/src/**/entities/*.entity.ts`）定义，实体是表结构的唯一来源。本页只做概览，字段细节和约束以实体和 `openspec/specs/` 为准。
 
 ## 1. 关系图
 
@@ -10,6 +10,7 @@ erDiagram
   tasks ||--o{ tasks : "parent_id 上下级"
   users ||--o{ task_undo_batches : "任务改动批次"
   task_undo_batches ||--o{ task_undo_operations : "改动记录"
+  users ||--o{ review_advices : "复盘建议"
   users ||--o{ chat_messages : "拥有"
   users ||--o{ purchase_orders : "下单"
   credit_packages ||--o{ purchase_orders : "package_id 可空"
@@ -68,7 +69,8 @@ erDiagram
 | `title`、`description` | 标题、详细描述 |
 | `period_start`、`period_end` | 覆盖的起止日期（`date`）；日级两者相同 |
 | `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
-| `status` | 1 未完成、2 已完成、3 已取消 |
+| `status` | 1 未完成、2 已完成、3 已取消、4 没做到（只用于年、月、周目标） |
+| `outcome_note` | 没做到的原因（`varchar(200)`，可空）；只有状态 4 才有，改成别的状态时清空 |
 | `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只会改过期未完成任务的日期、起止时间和标题，并记一次延期（`source` 不变），不改别的 |
 | `source_message_id` | 来自哪条聊天消息 |
 | `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
@@ -80,7 +82,7 @@ erDiagram
 | `postpone_count` | 延期次数（`smallint`，默认 0）：日级任务改到更晚日期的累计次数，聊天里改的和夜间排期挪的都算；提前不算，年、月、周任务不记 |
 | `completed_at` | 完成时间（`timestamptz`，可空）：标记为已完成的时刻；重复标记不变，改回未完成或取消时清空 |
 
-`original_date`、`postpone_count`、`completed_at` 的规则写在 `backend/src/tasks/task-history.ts`，聊天修改、勾选和夜间挪动都经过它；撤销时按改动前的快照原样写回。加这三列之前的任务不回填。
+`outcome_note`、`original_date`、`postpone_count`、`completed_at` 的规则写在 `backend/src/tasks/task-history.ts`，聊天修改、勾选和夜间挪动都经过它；撤销时按改动前的快照原样写回。加后三列之前的任务不回填。
 
 索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
 
@@ -101,6 +103,10 @@ erDiagram
 | | `created_at` | 改动发生时间；撤销时按编号倒序回退 |
 
 索引：`(user_id, batch_key)`（唯一）、`(user_id, undone_at, id)`、`(batch_id)`。只有发生实际任务改动时才会创建批次；撤销操作本身不记新批次。
+
+### `review_advices`
+
+秘书按一个月的复盘数据写的建议，每人每月一行，主键 `(user_id, month)`，`month` 是 `YYYY-MM`。`body`（几行纯文字，还没写成过时为空）、`data_hash`（写的时候用的数据的 SHA-256，对不上就是数字变了）、`written_at`、`claimed_at`（正在写时是开始的时刻，超过 2 分钟可以重新占，写完或没写成都清空）。重写时覆盖。写建议的请求带着用户看过的那份的 `written_at`，存着更晚的就直接返回，不再写、不再扣点。
 
 ### `chat_messages`
 
@@ -234,11 +240,12 @@ erDiagram
 | `2026-12-29-nickname-rev.sql` | `users` 增加 `nickname_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-30-usage-analytics.sql` | 新建 `usage_events`、`usage_daily` 和索引，`users` 增加 `usage_stats` 列（默认 true） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-language-rev.sql` | `users` 增加 `language_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2026-12-31-review-goals-advice.sql` | `tasks` 增加 `outcome_note` 列（可空），新建 `review_advices` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 9. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

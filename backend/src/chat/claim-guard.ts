@@ -1,4 +1,6 @@
+import { cutText } from '../common/text.util';
 import { Language } from '../i18n/language';
+import type { ReviewGoal } from '../tasks/monthly-review';
 
 // 汇报格式「· 名称 · 时间」是系统提示词规定的，两种语言相同
 const REPORT_LINE = /^·\s.+·.*\d{1,2}[:：]\d{2}/m;
@@ -200,6 +202,80 @@ export function withoutHabitAck(text: string): string {
   return text.replace(/记(?:好|下|住)了/g, '').replace(/\b(?:saved|noted)\b/gi, '');
 }
 
+// ── 以下只在复盘页的那一轮用，见 streamChat ──
+// 没有成功改过任务，秘书却说「记下了」（claimsNoted），先让它重做一次；还这样说，就不发它的话，由服务端列出目标现在记着的结果（recordedText）。
+// 认错了也不要紧：用户多等一轮，或者看到列出来的结果，都是实话。
+// 用户说了结果、秘书只是没记，也没说记下了，就不管：催它去记，会把「还没读完呢」也记成没做到
+
+// 说目标的结果记好了，说法比「记下了」多。别的页面不认：记住习惯、闲聊时也会说「记下了」
+const ZH_RESULT = '(?:没(?:做到|做成|达成|完成)|未(?:达成|完成)|达成|做到|不做)';
+const ZH_DONE = '[了啦咯喽]';
+const ZH_NOT = '(?<!没|未|没有|不)';
+// 「没记下」「忘记了」不是；「你说一声，我就记下了」是在等用户说（「早就」「这就」「那就」不是在等）
+const ZH_NOT_YET = '(?<!没|未|没有|不|忘|(?<![早这那])就(?:帮你|给你)?)';
+const ZH_ALREADY = `${ZH_NOT}已经?(?:[帮给为]你)?`;
+// 「目标」「达标」里的「标」不是标记
+const ZH_MARK = '(?:记|(?<![目达指])标记?|改|设)[成为上]?';
+const ZH_NOTED: RegExp[] = [
+  // 记下了、记上啦、记录好了、记下来了
+  new RegExp(`${ZH_NOT_YET}记录?[下上好]?来?${ZH_DONE}`),
+  // 记下这个好消息了
+  new RegExp(`${ZH_NOT_YET}记[下上][^，。！？；\\n]{1,8}${ZH_DONE}`),
+  // 标成没做到了、改为达成了、记没做到了
+  new RegExp(`${ZH_NOT_YET}${ZH_MARK}${ZH_RESULT}${ZH_DONE}`),
+  // 已记、已经帮你记录、已标为没做到；「已记录的原因是…」是在说现状
+  new RegExp(`${ZH_ALREADY}(?:记(?![住得])|写进|完成记录|更新[成为]${ZH_RESULT}|${ZH_MARK}${ZH_RESULT})(?!录?的)`),
+  // 标好了、写进去了、帮你记到目标里了、记录完成；开头就说搞定
+  new RegExp(`${ZH_NOT}(?:[标存]好|写进去|[帮给为]你记到[^，。！？；\\n]{0,12})${ZH_DONE}|记录完成(?!情况|度)|^\\s*搞定[了啦]?(?![\\u4e00-\\u9fff])`),
+];
+// 「取消了」「已更新」「改过来了」也可能在说别的任务（「25 号的健身取消了」），看用户是不是在问、说的是不是某一天的事
+const ZH_CHANGED: RegExp[] = [
+  // 读书取消了、状态改过来了、原因写上了、打上达成了；「计划太满了」「目标了」不是
+  new RegExp(`${ZH_NOT}(?:更新|取消|登记|去掉|改|(?<![计规])划|(?<![目达指])标(?![准题])|记(?=[没成为到进])|存(?=[好上])|[加写](?=[上进])|打(?=上|了?勾))[^，。！？；\\n就]{0,10}${ZH_DONE}`),
+  new RegExp(`${ZH_ALREADY}(?:更新|保存|标记|取消|登记|处理|改|划)(?!的)`),
+  // 归到没做到了、换成达成了
+  new RegExp(`${ZH_NOT_YET}[成为到进]${ZH_RESULT}${ZH_DONE}`),
+  // 给你去掉了、帮你弄好了
+  new RegExp(`[帮给]你[^，。！？；\\n就]{1,8}${ZH_DONE}`),
+];
+const EN_NOTED_WORD = 'noted|recorded|logged|marked|saved';
+const EN_NOTED: RegExp[] = [
+  // 一句话或一小段的开头：Noted、「…, marked as missed」；"Recorded results so far" 是在列结果
+  new RegExp(`(?:^|[.!?,:;—–]\\s+|\\band\\s+)(?:(?:all|both|now|duly)\\s+)*(?:${EN_NOTED_WORD})\\b(?!\\s+(?:results?|goals?|tasks?|reasons?)\\b)`, 'im'),
+  // It's recorded、That's been noted
+  new RegExp(`\\b(?:it|that|this|all|both|everything|goal|status|result|reason)(?:'s|\\s+is|\\s+has)?\\s+(?:(?:been|all|now|already)\\s+)*(?:${EN_NOTED_WORD})\\b`, 'i'),
+  // I've noted it；"I noted overtime last time" 是在说以前
+  new RegExp(`\\bI(?:'ve|\\s+have)?\\s+(?:(?:just|now|already|also)\\s+)*(?:${EN_NOTED_WORD}|made a note)\\b(?![^.!?\\n]*\\b(?:last time|before|earlier)\\b)`, 'i'),
+  // put that down、I've ticked it off
+  /\b(?:put|got)\s+(?:that|this|it)\s+down\b|\bI(?:'ve|\s+have)?\s+(?:just\s+)?(?:ticked|checked)\b[^.!?\n]{0,12}\boff\b/i,
+  // Running is marked as missed、set to missed、down as missed、is now achieved
+  /(?<!\b(?:nothing|not|never|if|once|when|want|like)\b[^.!?,;\n]{0,30}|n't[^.!?,;\n]{0,30})\b(?:marked|set|changed|updated|down)\b[^.!?,;\n]{0,12}\b(?:missed|achieved)\b|\bis\s+now\s+(?:missed|achieved)\b/i,
+];
+const EN_CHANGED: RegExp[] = [
+  /(?<!\b(?:not|never|nothing)\b[^.!?,;\n]{0,30}|n't[^.!?,;\n]{0,30})\b(?:updated|cancell?ed|dropped|changed|removed|ticked|checked)\b/i,
+  // off the list、taken it off、moved it to missed、put it as missed、down as not finished
+  /\boff the list\b|\b(?:taken|took|crossed)\s+(?:it|that|this)\s+off\b|\bto\s+(?:missed|achieved)\b|\b(?:put|got)\s+(?:it|that|this)\s+as\b|\bdown as\b|\bthat's in\b/i,
+];
+
+// 用户在问，或者让它查。别的话是让秘书去办，或者在应声（「嗯，取消吧」）
+const USER_ASKS = /[？?吗呢]|没有?(?=[，。！\s]|$)|几|哪|什么|啥|怎么|是不是|看(?:看|一?下)|[查搜列]|说说|讲讲|总结|(?:^|[,.!;]\s*|\b(?:so|hey|and|but|wait)\s+)(?:did|is|are|was|were|do|does|has|have|can|could|what|which|when|where|why|how|show|list|check|look)\b/i;
+// 说的是某一天的事，那是日级任务。「每周一次」不是周一
+const ONE_DAY = /[今明昨]天|[今明昨]晚|(?<!目)前天|(?<![以之然])后天|周末|[上下中]午|\d\s*[号日点]|\d[:：]\d|(?<![每一两几])(?:周|星期|礼拜)[一二三四五六日天](?![次回遍天个])|那[天次]|\b(?:today|yesterday|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|\d+\s?(?:st|nd|rd|th|am|pm))\b/i;
+// 开头就答应：「好的，取消了」是说照用户的话办了
+const AGREES = /^\s*(?:好[的嘞]?|行|可以|没问题|sure|ok(?:ay)?)\s*[，,。.！!～~]/i;
+const clausesOf = (text: string): string[] => text.split(/[，,。.！!？?；;\n]/);
+
+/** 秘书说目标的结果记好了。「取消了」「已更新」这些词，用户在问、或者说的是某一天的事时，说的是别的任务，不算；开头就答应的，答应后面那一句照算 */
+export function claimsNoted(text: string, userMessage: string, language: Language = 'zh'): boolean {
+  const said = withoutQuestions(text);
+  const [noted, changed] = language === 'en' ? [EN_NOTED, EN_CHANGED] : [ZH_NOTED, ZH_CHANGED];
+  if (noted.some((p) => p.test(said))) return true;
+  const aboutOthers = USER_ASKS.test(userMessage) || ONE_DAY.test(userMessage);
+  if (aboutOthers && !AGREES.test(said)) return false;
+  const answer = aboutOthers ? said.replace(AGREES, '').split(/[。！!\n]|\.\s/)[0] : said;
+  return clausesOf(answer).some((clause) => !ONE_DAY.test(clause) && changed.some((p) => p.test(clause)));
+}
+
 const EMPTY_REPLY_TEXTS: Record<Language, string> = {
   zh: '我这次没回出内容，你可以去日历看一下，或者再说一遍。',
   en: "I didn't manage to reply this time. Check your calendar, or say it again.",
@@ -255,8 +331,35 @@ export const correctionPrompt = (language: Language): string => CORRECTION_PROMP
 export const lookupCorrectionPrompt = (language: Language): string => LOOKUP_CORRECTION_PROMPTS[language];
 export const honestFailureText = (language: Language): string => HONEST_FAILURE_TEXTS[language];
 
+const MAX_LISTED = 5;
+const MAX_NOTE = 30;
+const shortNote = (note: string): string => (note.length > MAX_NOTE ? `${cutText(note, MAX_NOTE)}…` : note);
+/** 复盘页上重做以后还空口说「记下了」：改发这句，列出目标现在记着的结果。用户在问的，这就是回答；在说结果的，看得出这次没记上 */
+export function recordedText(month: string, goals: Array<Pick<ReviewGoal, 'title' | 'outcome' | 'note'>>, language: Language): string {
+  const recorded = goals.filter(({ outcome }) => outcome === 'achieved' || outcome === 'missed');
+  const listed = recorded.slice(0, MAX_LISTED);
+  const more = recorded.length > MAX_LISTED;
+  if (language === 'en') {
+    const name = new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    if (recorded.length === 0) return `No tasks were changed this time, and none of ${name}'s goals has a result yet. Tell me again what to record.`;
+    const results = listed.map(({ title, outcome, note }) => `"${title}" ${outcome}${note ? ` (${shortNote(note)})` : ''}`).join(', ');
+    return `No tasks were changed this time. Results on record for ${name}'s goals: ${results}${more ? '; the rest are on the review page' : ''}. To record anything else, tell me again.`;
+  }
+  const name = `${Number(month.slice(5))} 月`;
+  if (recorded.length === 0) return `这次没有改动任务，${name}的目标也都还没有结果。要记什么，再跟我说一声。`;
+  const results = listed.map(({ title, outcome, note }) => `「${title}」${outcome === 'achieved' ? '达成了' : '没做到'}${note ? `（${shortNote(note)}）` : ''}`).join('，');
+  return `这次没有改动任务。${name}的目标现在记着的结果：${results}${more ? '，其余的看复盘页' : ''}。要记别的，再跟我说一声。`;
+}
+
 const RESET_HINTS: Record<Language, string> = {
   zh: '如果用户是要清理、清空或重置测试数据，调用 reset_test_account，成功之后再回复。',
   en: 'If the user wants the test data cleared or reset, call reset_test_account and reply only after it succeeds.',
 };
 export const resetCorrectionHint = (language: Language): string => RESET_HINTS[language];
+
+// 只在复盘页加，接在纠正提示后面。里面举的例句要发得出去，不能又被 claimsNoted 认成声称记好了
+const RECORD_HINTS: Record<Language, string> = {
+  zh: '前面列的目标：用户说了哪个的结果，就用 update_task 记上，成功之后再回复；只是问记下没有、结果是什么，不用查，照前面列的直接说（比如「跑步现在是没做到」），不要说「记下了」；没说结果、也没让你改或取消的，不要动。',
+  en: ' For the goals listed above: if the user stated the result of one, record it with update_task and reply only after it succeeds; if they are only asking whether it was recorded or what the result is, state it from the list without looking it up (for example "Running: missed, too much overtime") and don\'t say you recorded it; if they didn\'t state a result or ask you to change or drop it, leave that goal alone.',
+};
+export const recordCorrectionHint = (language: Language): string => RECORD_HINTS[language];

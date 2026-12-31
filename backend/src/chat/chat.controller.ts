@@ -36,7 +36,7 @@ class SendMessageDto {
   @Transform(({ value }) => (CHAT_ENTRIES.includes(value) ? value : undefined))
   entry?: string;
 
-  // 用户此刻正在看的日期或任务，或者正在回答哪个插件到点的提问；聊天页发的消息没有这个字段
+  // 用户此刻正在看的日期、任务或者哪个月的复盘，或者正在回答哪个插件到点的提问；聊天页发的消息没有这个字段
   @IsOptional()
   @ValidateNested()
   @Type(() => ChatContextDto)

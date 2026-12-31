@@ -61,9 +61,13 @@ export class Task {
   @Column({ name: 'estimated_duration_min', type: 'int', nullable: true })
   estimatedDurationMin: number | null;
 
-  // 1=未开始/进行中, 2=已完成, 3=已取消/已放弃
+  // 1=未开始/进行中, 2=已完成, 3=已取消/已放弃, 4=没做到，只用于年月周目标
   @Column({ type: 'smallint', default: 1 })
   status: number;
+
+  // 没做到的原因，只有 status=4 才有（规则见 task-history.ts）
+  @Column({ name: 'outcome_note', type: 'varchar', length: 200, nullable: true })
+  outcomeNote: string | null;
 
   // 1=用户聊天直接创建, 2=由上级任务拆解生成, 3=系统批量计算调整
   @Column({ type: 'smallint' })

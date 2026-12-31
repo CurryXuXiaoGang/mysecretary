@@ -1,25 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/app_language.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../models/chat_context.dart';
 import '../../models/monthly_review.dart';
+import '../../providers/app_return_provider.dart';
+import '../../providers/chat_provider.dart';
 import '../../services/analytics/usage.dart';
 import '../../services/analytics/usage_events.dart';
 import '../../services/api_error.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
+import '../chat/widgets/inline_chat.dart';
+import 'advice_section.dart';
+import 'goals_section.dart';
+import 'review_section.dart';
 
-/// 按月复盘：安排和打勾了多少、什么时段最容易做完、延期最多的任务。数字都是服务端给的
-class ReviewPage extends StatefulWidget {
+/// 按月复盘：安排和打勾了多少、这个月的目标达成没有、什么时段最容易做完、延期最多的任务、秘书的建议。
+/// 数字都是服务端给的；目标的结果在底部的聊天框里跟秘书说，页面上不能直接改
+class ReviewPage extends ConsumerStatefulWidget {
   const ReviewPage({super.key});
 
   @override
-  State<ReviewPage> createState() => _ReviewPageState();
+  ConsumerState<ReviewPage> createState() => _ReviewPageState();
 }
 
-class _ReviewPageState extends State<ReviewPage> {
+class _ReviewPageState extends ConsumerState<ReviewPage> {
   MonthlyReview? _review;
   String? _error;
 
@@ -27,7 +36,8 @@ class _ReviewPageState extends State<ReviewPage> {
   DateTime? _month;
   /// 第一次取到的那个月，就是当月
   DateTime? _thisMonth;
-  int _loads = 0;
+  int _asked = 0; // 第几次去取
+  int _got = 0; // 用上的是第几次的，比它早的都不要了
 
   @override
   void initState() {
@@ -35,12 +45,12 @@ class _ReviewPageState extends State<ReviewPage> {
     _load(null);
   }
 
-  /// [quiet] 从任务详情返回时用：不转圈，没取到就留着原来的数字
+  /// [quiet] 从任务详情返回、秘书回复完、切回来时用：不转圈，没取到就留着原来的内容
   Future<void> _load(DateTime? month, {bool quiet = false}) async {
-    // 返回后重取的还没回来就翻月，会有两个请求叠在一起，只认最后一次的
-    final turn = ++_loads;
+    final turn = ++_asked;
     _month = month;
     if (!quiet) {
+      _got = turn; // 翻月、重试是从头来，以前去取的晚到了也不要
       setState(() {
         _review = null;
         _error = null;
@@ -48,19 +58,23 @@ class _ReviewPageState extends State<ReviewPage> {
     }
     try {
       final review = await ApiService().getMonthlyReview(month);
-      if (!mounted || turn != _loads) return;
+      if (!mounted || turn < _got) return;
+      _got = turn;
       setState(() {
         _review = review;
         _month = review.month;
+        _error = null;
       });
       _thisMonth ??= review.month;
       if (!quiet) _recordView(review.month);
     } catch (e) {
       debugPrint('取复盘失败: $e');
-      if (!mounted || turn != _loads || quiet) return;
+      if (!mounted || turn < _got || quiet) return;
       setState(() => _error = errorMessageOf(e, fallback: currentL10n().taskDetailLoadFailed));
     }
   }
+
+  Future<void> _refresh() => _load(_month, quiet: true);
 
   void _recordView(DateTime month) {
     final now = _thisMonth!;
@@ -69,16 +83,38 @@ class _ReviewPageState extends State<ReviewPage> {
 
   Future<void> _openTask(String id) async {
     await context.push('/task/$id');
-    if (mounted) await _load(_month, quiet: true);
+    if (mounted) await _refresh();
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    ref.listen<int>(chatProvider.select((s) => s.completedReplies), (_, __) => _refresh());
+    ref.listen<int>(appReturnsProvider, (_, __) => _refresh());
     return Scaffold(
       appBar: AppBar(title: Text(l.reviewTitle)),
-      // 底边不让出来：列表铺到屏幕最底下，手势条那一段留在列表的内边距里
-      body: SafeArea(top: false, bottom: false, child: _body(l)),
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            Expanded(child: SafeArea(top: false, bottom: false, child: _body(l))),
+            // 这个页面没有底部导航栏，输入条要避开手机底部的手势条
+            SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: InlineChat(
+                hintText: l.inlineChatHintReview,
+                entry: 'review_inline',
+                maxPanelHeight: constraints.maxHeight * 0.5,
+                contextBuilder: () {
+                  final month = _month; // 一次都没取到时还不知道是哪个月，不带
+                  return month == null ? null : ChatContext.review(month);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -87,7 +123,8 @@ class _ReviewPageState extends State<ReviewPage> {
     final review = _review;
     if (_error != null) {
       return Center(
-        child: Padding(
+        // 键盘弹起、展开对话时上面只剩一点地方，放不下就能滚
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -101,43 +138,50 @@ class _ReviewPageState extends State<ReviewPage> {
       );
     }
     if (review == null) return const Center(child: CircularProgressIndicator());
-    return ListView(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 32 + MediaQuery.paddingOf(context).bottom),
-      children: [
-        _MonthBar(review: review, onPick: _load),
-        const SizedBox(height: 12),
-        if (review.total.planned == 0)
-          const _Empty()
-        else ...[
-          _TotalCard(review: review),
-          _Section(
-            title: l.reviewPeriodsTitle,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  for (final (i, item) in review.periods.indexed) ...[
-                    if (i > 0) const SizedBox(height: 14),
-                    _PeriodRow(period: item.period, count: item.count),
+    final hasTasks = review.total.planned > 0;
+    final hasGoals = review.goalCounts.total > 0;
+    // 不用 ListView：它会拆掉滚出去的部分，写到一半的建议就丢了
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _MonthBar(review: review, onPick: _load),
+          const SizedBox(height: 12),
+          if (!hasTasks && !hasGoals) const _Empty(),
+          if (hasTasks) _TotalCard(review: review),
+          if (hasGoals || review.isNow) GoalsSection(review: review, onOpen: _openTask),
+          if (hasTasks) ...[
+            ReviewSection(
+              title: l.reviewPeriodsTitle,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    for (final (i, item) in review.periods.indexed) ...[
+                      if (i > 0) const SizedBox(height: 14),
+                      _PeriodRow(period: item.period, count: item.count),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          if (review.postponed.isNotEmpty)
-            _Section(
-              title: l.reviewPostponedTitle,
-              child: Column(
-                children: [
-                  for (final (i, task) in review.postponed.indexed) ...[
-                    if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-                    _PostponedRow(task: task, onTap: () => _openTask(task.id)),
+            if (review.postponed.isNotEmpty)
+              ReviewSection(
+                title: l.reviewPostponedTitle,
+                child: Column(
+                  children: [
+                    for (final (i, task) in review.postponed.indexed) ...[
+                      if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                      _PostponedRow(task: task, onTap: () => _openTask(task.id)),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+          ],
+          if (hasTasks || hasGoals) AdviceSection(key: ValueKey(review.month), review: review),
         ],
-      ],
+      ),
     );
   }
 }
@@ -182,8 +226,7 @@ class _TotalCard extends StatelessWidget {
     final c = context.colors;
     final l = context.l10n;
     final total = review.total;
-    // 后面没有可翻的月份，看的就是当月
-    final isNow = review.nextMonth == null;
+    final isNow = review.isNow;
     final small = AppText.caption.copyWith(color: c.textSecondary);
     return Card(
       margin: EdgeInsets.zero,
@@ -204,28 +247,6 @@ class _TotalCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4, bottom: 8),
-              child: Text(title, style: AppText.captionStrong.copyWith(color: context.colors.textWeak)),
-            ),
-            Card(margin: EdgeInsets.zero, clipBehavior: Clip.antiAlias, child: child),
-          ],
-        ),
-      );
 }
 
 class _PeriodRow extends StatelessWidget {
