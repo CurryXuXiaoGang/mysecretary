@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { RECIPE_COLORS } from '../recipes/recipe-package';
+import { currentLanguage } from '../../i18n/language-context';
 import type { Localized } from '../plugin.types';
 import type { McpTool } from './contracts';
 import { checkRemoteUrl } from './safe-fetch';
@@ -121,12 +122,19 @@ export function changedTools(stored: McpTool[], live: McpTool[]): string[] {
 }
 
 /** 给审核的人看 */
-export function remoteReviewFacts(pkg: RemotePackage): { label: Localized; text: string }[] {
+export function remoteReviewFacts(pkg: RemotePackage): { label: Localized; text: string; inChat?: boolean }[] {
+  // 正文是一段字符串，跟审核人的界面语言走
+  const say = (zh: string, en: string) => (currentLanguage() === 'zh' ? zh : en);
   return [
+    // 名字进系统提示里的插件清单，不用等调用插件就在秘书那里
+    { label: { zh: '名字', en: 'Name' }, text: pkg.name, inChat: true },
+    { label: { zh: '图标上的字', en: 'Icon' }, text: pkg.glyph },
     { label: { zh: '会调用谁', en: 'Who it calls' }, text: pkg.url },
     {
       label: { zh: '发出去什么', en: 'What is sent' },
-      text: pkg.auth.type === 'none' ? '功能名和参数（参数由模型从用户当前这句话里提取）' : '用户自己的密钥、功能名和参数（参数由模型从用户当前这句话里提取）',
+      text: pkg.auth.type === 'none'
+        ? say('功能名和参数（参数由模型从用户当前这句话里提取）', 'Tool name and arguments (taken by the model from the current message)')
+        : say('用户自己的密钥、功能名和参数（参数由模型从用户当前这句话里提取）', "The user's own key, tool name and arguments (taken by the model from the current message)"),
     },
     ...pkg.tools.map((t) => {
       const zh = t.readOnly === true ? '只读' : effectiveReadOnly(t) ? '对方没标，用户标成只查' : '会改数据';
