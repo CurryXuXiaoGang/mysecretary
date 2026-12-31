@@ -149,8 +149,9 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .pluginhead{gap:12px;align-items:flex-start;margin:16px 0}.pluginhead b{font-size:17px}
 .plugins ul:not(.list),.plugins h3+p{margin:4px 0}.plugins ul:not(.list){padding-left:10px;list-style:"· "}
 .ops{display:flex;flex-direction:column;gap:8px;margin-top:24px}.ops p{margin:0}
-.ops>button,.ops>a{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}
-.ops>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
+.ops>button,.ops>a,.keyconnect>button{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}
+.ops>.primary,.keyconnect>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
+.keyconnect{display:flex;flex-direction:column;gap:8px}.plugins .keyconnect h3{margin:0;color:var(--text)}.keyconnect ol{margin:0;padding-left:20px}.keyconnect>a{padding:8px 0;font-weight:600;color:var(--primary)}
 a[aria-disabled=true]{opacity:.5;cursor:default}
 /* 复盘：上面的内容自己滚，聊天框固定在底下，展开后各占一半 */
 .app>.review{flex:1;min-height:0;overflow:auto}
