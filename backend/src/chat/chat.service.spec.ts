@@ -477,3 +477,50 @@ describe('ChatService 历史记录带实际改动、关联任务', () => {
     expect(saved.find((m) => m.role === 2)!.relatedTaskIds).toEqual(['10', '11', '12']);
   });
 });
+
+describe('ChatService 历史消息带发送日期', () => {
+  const user = { id: 'u1', timezone: 'Asia/Shanghai' } as never;
+  const at = (iso: string) => new Date(iso);
+  // 按时间正序写；上海时间 2026-12-31 17:10 是「现在」
+  const past = [
+    { id: '1', role: 1, content: '去年的话', createdAt: at('2025-12-31T02:00:00Z') },
+    { id: '2', role: 1, content: '今天练了三小时字', createdAt: at('2026-12-30T15:26:00Z') },
+    { id: '3', role: 2, content: '建好了', createdAt: at('2026-12-30T15:26:05Z') },
+    // UTC 还是 30 号，上海已经是 31 号零点半
+    { id: '4', role: 1, content: '刚过零点', createdAt: at('2026-12-30T16:30:00Z') },
+    { id: '5', role: 2, content: '嗯', createdAt: at('2026-12-31T06:00:00Z') },
+  ];
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-12-31T09:10:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function historySeen() {
+    let history: Array<{ content: string }> = [];
+    const saved: unknown[] = [];
+    const msgRepo = {
+      create: (x: unknown) => x,
+      save: vi.fn(async (x: object) => { saved.push(x); return { ...x, id: '99' }; }),
+      find: vi.fn(async () => [...past].reverse()),
+    };
+    const llm = { async *streamChat(_u: unknown, _m: unknown, h: typeof history) { history = h; yield DONE_CHUNK; } };
+    const quota = { preCheck: vi.fn(async () => undefined), consumeAfterReply: vi.fn(async () => undefined) };
+    const tasks = { summarizeChanges: vi.fn(async () => new Map()) };
+    const svc = new ChatService(msgRepo as never, llm as never, quota as never, tasks as never, testAnalytics());
+    await drain(svc.handleMessage(user, '在吗', 1));
+    return { contents: history.map((m) => m.content.split('\n')[0]), saved };
+  }
+
+  it('不是今天的消息前面加发送日期，今天的不加；按用户时区分天；不写进聊天记录', async () => {
+    const { contents, saved } = await historySeen();
+    expect(contents).toEqual(['（发于2025年12月31日）去年的话', '（发于12月30日）今天练了三小时字', '（发于12月30日）建好了', '刚过零点', '嗯']);
+    expect(JSON.stringify(saved)).not.toContain('发于');
+  });
+
+  it('英文', async () => {
+    const { contents } = await runWithLanguage('en', () => historySeen());
+    expect(contents.slice(0, 2)).toEqual(['(sent Dec 31, 2025) 去年的话', '(sent Dec 30) 今天练了三小时字']);
+  });
+});

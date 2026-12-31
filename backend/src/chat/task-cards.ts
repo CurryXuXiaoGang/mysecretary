@@ -12,10 +12,13 @@ const DOT_LINE = /^\s*·/;
 const SYSTEM_RECORD = /[（(]\s*(?:系统记录|System record)\s*[:：](?:[^（）()\n]|[（(][^（）()\n]*[）)])*[）)]?/gi;
 const NONZERO_CHANGE = /(?:新建|修改|删除)\s*[1-9]|(?:created|updated|deleted)\s+[1-9]/i;
 
-// 去掉系统记录；claimsChanges 表示被去掉的记录里写了非零的改动条数
+// 历史里不是今天的消息前面拼给模型的发送日期（见 ChatService），模型照抄时同样去掉
+const SENT_MARK = /[（(](?:发于(?:\d{4}年)?\d{1,2}月\d{1,2}日|sent [A-Z][a-z]{2} \d{1,2}(?:, \d{4})?)[）)] ?/g;
+
+// 去掉系统记录和发送日期；claimsChanges 表示被去掉的记录里写了非零的改动条数
 export function stripSystemRecords(text: string): { text: string; claimsChanges: boolean } {
   let claimsChanges = false;
-  const lines = text.split('\n').flatMap((line) => {
+  const lines = text.replace(SENT_MARK, '').split('\n').flatMap((line) => {
     const cleaned = line.replace(SYSTEM_RECORD, (record) => {
       if (NONZERO_CHANGE.test(record)) claimsChanges = true;
       return '';

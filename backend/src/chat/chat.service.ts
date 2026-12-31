@@ -4,7 +4,7 @@ import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm';
 import { ChatMessage } from './entities/chat-message.entity';
 import { LlmService, TurnStats } from './llm.service';
 import { QuotaService } from './quota.service';
-import { todayCN } from '../common/date.util';
+import { dateText, dateToCN, todayCN } from '../common/date.util';
 import { errorParts } from '../common/error.util';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { User } from '../users/entities/user.entity';
@@ -39,6 +39,16 @@ function turnRecord(changes: TurnChanges | undefined, language: Language): strin
   return language === 'en'
     ? `(System record: this turn actually created ${created}, updated ${updated} and deleted ${deleted} tasks${undone ? ', later undone' : ''}; undo and plugin operations are not counted)`
     : `（系统记录：这一轮实际新建 ${created} 条、修改 ${updated} 条、删除 ${deleted} 条任务${undone ? '，后来已撤销' : ''}；撤销、插件里的操作不计在内）`;
+}
+
+// 不是今天发的消息标上日期，只拼给模型：不然模型会把昨天那句「今天记好了」当成今天的事。按用户时区分天
+function sentMark(sentAt: Date | undefined, timezone: string | undefined, language: Language): string {
+  if (!sentAt) return '';
+  const today = todayCN(timezone || undefined);
+  const day = dateToCN(sentAt, timezone || undefined);
+  if (day === today) return '';
+  const text = dateText(day, today, language);
+  return language === 'en' ? `(sent ${text}) ` : `（发于${text}）`;
 }
 
 @Injectable()
@@ -127,7 +137,7 @@ export class ChatService {
     const records = await this.changeRecords(user.id, past);
     const historyFormatted = past.map((m) => ({
       role: m.role === 1 ? 'user' as const : 'assistant' as const,
-      content: m.content + (records.get(m.id) ?? ''),
+      content: sentMark(m.createdAt, user.timezone, currentLanguage()) + m.content + (records.get(m.id) ?? ''),
     }));
 
     // 收集完整的 AI 响应；pluginCards 由引用传入 streamChat，能力工具调用时填充
