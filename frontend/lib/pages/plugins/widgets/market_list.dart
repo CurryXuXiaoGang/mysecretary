@@ -76,30 +76,31 @@ class _MarketListState extends ConsumerState<MarketList> {
             onChanged: (v) => setState(() => _query = v),
           ),
         ),
-        // 列表
+        // 列表；审核入口放在最后一行，市场空着、搜不到时也要有（第一份申请时市场就是空的）
         Expanded(
-          child: filtered.isEmpty
-              ? Center(
+          child: ListView(
+            children: [
+              if (filtered.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(32),
                   child: Text(
                     allItems.isEmpty ? l.pluginMarketEmpty : l.pluginMarketNoMatches,
+                    textAlign: TextAlign.center,
                     style: AppText.body.copyWith(color: c.textSecondary),
                   ),
-                )
-              : ListView.separated(
-                  itemCount: filtered.length + (state.canReview ? 1 : 0),
-                  separatorBuilder: (_, __) => Divider(height: 1, color: c.border),
-                  itemBuilder: (context, i) {
-                    if (i < filtered.length) {
-                      return _MarketPluginTile(plugin: filtered[i], onTap: () => _open('/plugins/${filtered[i].id}'));
-                    }
-                    // 审核入口（canReview 时在最后一行）
-                    return _ReviewTile(
-                      onTap: () => _open('/plugin/market-review'),
-                      pending: state.pending,
-                      reports: state.reports,
-                    );
-                  },
                 ),
+              for (final plugin in filtered) ...[
+                _MarketPluginTile(plugin: plugin, onTap: () => _open('/plugins/${plugin.id}')),
+                Divider(height: 1, color: c.border),
+              ],
+              if (state.canReview)
+                _ReviewTile(
+                  onTap: () => _open('/plugin/market-review'),
+                  pending: state.pending,
+                  reports: state.reports,
+                ),
+            ],
+          ),
         ),
       ],
     );

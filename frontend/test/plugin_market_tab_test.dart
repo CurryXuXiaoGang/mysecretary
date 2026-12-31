@@ -276,6 +276,14 @@ void main() {
       expect(find.text('待审核 3 · 问题反映 1'), findsOneWidget);
     });
 
+    testWidgets('市场里一个插件都没有、或搜不到时，审核账户照样看得到「审核」', (tester) async {
+      await pumpListWithMarket(tester, marketPlugins: [], canReview: true, pending: 1);
+      await tester.tap(find.text('市场'));
+      await tester.pumpAndSettle();
+      expect(find.text('市场里还没有插件'), findsOneWidget);
+      expect(find.text('审核'), findsOneWidget);
+    });
+
     testWidgets('canReview=false 时没有「审核」行', (tester) async {
       await pumpListWithMarket(
         tester,
