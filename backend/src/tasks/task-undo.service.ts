@@ -149,7 +149,9 @@ export class TaskUndoService {
       )
       SELECT ${taskSelect('t')}, d.depth
       FROM tasks t JOIN descendants d ON t.id = d.id
-      ORDER BY d.depth ASC, t.id ASC`,
+      ORDER BY d.depth ASC, t.id ASC
+      -- 快照也要锁住再读：不然记下的是打勾前的样子，撤销删除会把勾退掉
+      FOR UPDATE OF t`,
       [taskId, userId],
     );
     const descendants = rows.map((row: Record<string, unknown>) => {
@@ -170,7 +172,8 @@ export class TaskUndoService {
         JOIN descendants d ON t.parent_id = d.id
         WHERE t.user_id = $2
       )
-      SELECT id, status FROM descendants`,
+      -- 打勾不走每个用户那把锁：锁住再读，拿到的才是删的那一刻的状态
+      SELECT id, status FROM tasks WHERE id IN (SELECT id FROM descendants) ORDER BY id FOR UPDATE`,
       [taskId, userId],
     );
     const done = rows.filter((row) => Number(row.status) === 2).map((row) => row.id);

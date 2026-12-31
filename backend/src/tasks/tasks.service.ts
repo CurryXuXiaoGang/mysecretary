@@ -283,7 +283,9 @@ export class TasksService {
     const task = { ...data, autoSplit: null };
     if (!task.parentId) return task;
     const parent = await manager.getRepository(Task).findOne({ where: { id: task.parentId, userId: task.userId } });
-    return parent && isGoal(parent.level) && !isSplit(parent) ? { ...task, parentId: null, goalId: parent.id } : task;
+    if (!parent || !isGoal(parent.level) || isSplit(parent)) return task;
+    await this.requireGoal(manager, task.userId, parent.id);
+    return { ...task, parentId: null, goalId: parent.id };
   }
 
   // 自己的、没有取消的目标；keep 是已经归着的那个，取消了也能原样留着。编号是模型或客户端给的，不像编号的不拿去查
@@ -296,11 +298,12 @@ export class TasksService {
   private async removeSplitTasks(
     manager: EntityManager, goal: Task, change?: TaskChangeContext, timezone?: string,
   ): Promise<number> {
-    await lockPlanRows(manager, goal.userId);
     const today = dateToCN(new Date(), timezone || 'Asia/Shanghai');
     const open = await manager.getRepository(Task).find({
       where: { userId: goal.userId, parentId: goal.id, level: 4, status: 1, periodStart: MoreThanOrEqual(today) },
       order: { id: 'ASC' },
+      // 打勾不走每个用户那把锁：正在打的等它写完，打上了的就不在这里面了
+      lock: { mode: 'pessimistic_write' },
     });
     await this.taskUndoService.removeTasks(manager, open.map((task) => task.id), goal.userId, change);
     return open.length;

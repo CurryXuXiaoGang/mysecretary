@@ -134,6 +134,15 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       }
     });
 
+    it('上级是取消了的不拆目标：和直接给归属一样报错，什么都不建', async () => {
+      const id = await goal(false, { status: 3 });
+      const before = await all();
+
+      await expect(newDaily({ parentId: id })).rejects.toMatchObject({ key: 'task.badGoal' });
+
+      expect(await all()).toEqual(before);
+    });
+
     it('直接给归属；日级带的拆不拆不记', async () => {
       const id = await goal(true);
 
@@ -247,6 +256,60 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
 
       expect((await tasks.undoLastChange(user)).done).toBe(true);
       expect(await row(task)).toMatchObject({ title: '旧标题', auto_split: null, goal_id: null });
+    });
+  });
+
+  describe('同时打勾', () => {
+    // 另一个连接打了勾、还没提交时开始跑 work；等它卡在那一行上再提交。打勾不走每个用户那把锁
+    async function whileTicking<T>(id: string, work: () => Promise<T>): Promise<T> {
+      const other = ds!.createQueryRunner();
+      await other.connect();
+      await other.startTransaction();
+      try {
+        await other.query('UPDATE tasks SET status = 2 WHERE id = $1', [id]);
+        const running = work();
+        await vi.waitFor(async () => {
+          expect(await ds!.query(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).toHaveLength(1);
+        }, 10_000);
+        await other.commitTransaction();
+        return await running;
+      } finally {
+        if (other.isTransactionActive) await other.rollbackTransaction();
+        await other.release();
+      }
+    }
+
+    it('改成不拆时刚打的勾：那条留下，不算进删掉的条数', async () => {
+      const id = await goal(true);
+      const ticked = await daily({ parent_id: id, ...dayOf(1) });
+      const open = await daily({ parent_id: id, ...dayOf(2) });
+
+      const result = await whileTicking(ticked, () => update(id, { autoSplit: false }));
+
+      expect(result).toMatchObject({ splitRemoved: 1 });
+      expect(await row(ticked)).toMatchObject({ status: 2, parent_id: id });
+      expect(await row(open)).toBeUndefined();
+    });
+
+    it('删目标时刚打的勾：那条留下；撤销后挂回去，勾还在', async () => {
+      const id = await goal(true);
+      const ticked = await daily({ parent_id: id });
+
+      await whileTicking(ticked, () => tasks.deleteTask(id, user, change()));
+
+      expect(await row(ticked)).toMatchObject({ status: 2, parent_id: null });
+      await tasks.undoLastChange(user);
+      expect(await row(ticked)).toMatchObject({ status: 2, parent_id: id });
+    });
+
+    it('撤销新建目标时刚给它下面打的勾：那条留下', async () => {
+      const created = await tasks.createTask({ userId: user, level: 2, title: '读书', periodStart: '2026-12-01', periodEnd: '2026-12-31', source: 1 }, change());
+      const ticked = await daily({ parent_id: created.id });
+
+      await whileTicking(ticked, () => tasks.undoLastChange(user));
+
+      expect(await row(created.id)).toBeUndefined();
+      expect(await row(ticked)).toMatchObject({ status: 2, parent_id: null });
     });
   });
 
