@@ -4,6 +4,8 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { PluginKeyController } from '../plugin-key.controller';
 import { AnalyticsService } from '../../analytics/analytics.service';
 import { testAnalytics } from '../../analytics/testing/analytics-stub';
 import { setupApp } from '../../app.setup';
@@ -64,7 +66,8 @@ export async function createPluginsApp(
     ?? ({ invoke: async () => { throw new Error('测试里不该调用模型'); } } as unknown as RecipeModel);
   const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
-    controllers: [PluginsController, UserPluginsController],
+    imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }])],
+    controllers: [PluginsController, UserPluginsController, PluginKeyController],
     providers: [
       PluginRegistry,
       PluginDirectory,

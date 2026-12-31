@@ -136,6 +136,18 @@ export const MESSAGES = {
     en: 'The link has expired. Please return to the App to reconnect.',
   },
   'plugin.connect.back': { zh: '返回我的秘书', en: 'Return to mysecretary' },
+  'plugin.key.malformed': {
+    zh: '这不像{service}的密钥：请只粘贴那一串字符，前后不要带说明文字。',
+    en: "This doesn't look like a {service} key. Paste only the key itself, without any other text.",
+  },
+  'plugin.key.rejected': {
+    zh: '密钥不对：{service}不认这串密钥。请检查有没有复制完整，或者重新生成一串。',
+    en: "Wrong key: {service} doesn't accept it. Check that you copied all of it, or generate a new one.",
+  },
+  'plugin.key.unreachable': {
+    zh: '暂时连不上{service}，没法核对密钥。密钥没有保存，请稍后再试。',
+    en: "Can't reach {service} right now, so the key couldn't be checked. It was not saved. Please try again later.",
+  },
   'plugin.needsConnection': {
     zh: '需要先在插件页连接{service}。这次没有办成，请如实告诉用户。',
     en: "You need to connect {service} on the plugin page first. This wasn't done — tell the user truthfully.",

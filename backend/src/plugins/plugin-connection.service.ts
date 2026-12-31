@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -8,8 +8,11 @@ import { PluginDirectory } from './plugin-directory';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
 import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError } from './plugin-errors';
-import { audienceOf, type ConnectionStatus, type AccessHandle, type TokenSet, type PluginProvider, type PluginUserContext } from './plugin.types';
+import { audienceOf, isKeyConnector, pick, type ConnectionStatus, type AccessHandle, type TokenSet, type PluginProvider, type PluginUserContext } from './plugin.types';
 import type { Language } from '../i18n/language';
+import { currentLanguage } from '../i18n/language-context';
+import { t } from '../i18n/messages';
+import { errorKind } from '../common/error.util';
 
 /** 网页版发起的授权，标识带这个前缀：结束后跳回网页，不是停在「回到 App」的页面。
  *  写在标识里而不是表里：链接失效时表里已经没有这一行，仍要知道该回哪里 */
@@ -17,6 +20,8 @@ export const WEB_STATE_PREFIX = 'w.';
 
 // 使用统计里的第三方服务名；以后接新的账号插件时在这里和 events.json 各加一项
 const PROVIDER_NAMES: Partial<Record<string, string>> = { 'feishu-notes': 'feishu' };
+
+const KEY_RE = /^[\x21-\x7e]{8,4096}$/;
 
 interface ConsumedState {
   user_id: string;
@@ -67,7 +72,8 @@ export class PluginConnectionService {
 
   async start(user: User, pluginId: string, client?: 'web'): Promise<{ authorizeUrl: string }> {
     const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);
-    if (!provider.account) throw new PluginNotFoundError();
+    const connector = provider.account?.connector;
+    if (!connector || isKeyConnector(connector)) throw new PluginNotFoundError();
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
@@ -89,7 +95,7 @@ export class PluginConnectionService {
       `DELETE FROM plugin_oauth_states WHERE expires_at < now() - interval '1 day'`,
     );
 
-    const authorizeUrl = provider.account.connector.authorizeUrl({
+    const authorizeUrl = connector.authorizeUrl({
       state,
       codeChallenge: challenge,
       redirectUri,
@@ -154,7 +160,7 @@ export class PluginConnectionService {
     }
 
     const connector = provider.account?.connector;
-    if (!connector || !q.code) {
+    if (!connector || isKeyConnector(connector) || !q.code) {
       return { pluginId, ok: false, reasonKey: 'plugin.connect.unavailable', language };
     }
 
@@ -229,6 +235,58 @@ export class PluginConnectionService {
     return { pluginId, ok: true, language };
   }
 
+  /**
+   * 填密钥的连接：先真的调一次，通过了才加密存下。密钥不对和对方连不上给不同的话，两种都不动原来的连接。
+   * 密钥不进日志和返回值
+   */
+  async connectWithKey(user: User, pluginId: string, raw: unknown): Promise<{ connected: true }> {
+    const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true);
+    const connector = provider.account?.connector;
+    if (!connector || !isKeyConnector(connector)) throw new PluginNotFoundError();
+    if (!await this.installations.isInstalled(user.id, pluginId)) throw new PluginNotInstalledError();
+
+    const language = currentLanguage();
+    const service = pick(provider.account!.serviceName, language);
+    const key = typeof raw === 'string' ? raw.trim() : '';
+    // 密钥要放进请求头，只能是可见的 ASCII
+    if (!KEY_RE.test(key)) throw new BadRequestException(t('plugin.key.malformed', { service }, language));
+    if (!this.crypto) {
+      this.logger.error('token 主密钥未配置，无法保存连接');
+      throw new BadGatewayException(t('plugin.connect.unavailable', { service }, language));
+    }
+
+    const access: AccessHandle = { token: () => Promise.resolve(key), invalidate: () => Promise.resolve() };
+    const ctx: PluginUserContext = {
+      userId: user.id,
+      timezone: user.timezone || 'Asia/Shanghai',
+      language,
+      now: new Date(),
+      isTestAccount: user.isTest === true,
+      account: { status: 'connected', access },
+    };
+    try {
+      await connector.verify(ctx, key);
+    } catch (err) {
+      if (err instanceof ReauthRequiredError) {
+        throw new BadRequestException(t('plugin.key.rejected', { service }, language));
+      }
+      // 只记错误种类：第三方的原话里可能带着请求内容
+      this.logger.warn(`插件 ${pluginId} 核对密钥时连不上：${errorKind(err)}`);
+      throw new BadGatewayException(t('plugin.key.unreachable', { service }, language));
+    }
+
+    await this.dataSource.query(
+      `INSERT INTO plugin_connections (user_id, plugin_id, status, access_token_enc, consented_at)
+       VALUES ($1, $2, 'connected', $3, now())
+       ON CONFLICT (user_id, plugin_id) DO UPDATE SET
+         status = 'connected', access_token_enc = $3, refresh_token_enc = NULL,
+         access_expires_at = NULL, refresh_expires_at = NULL, scopes = NULL,
+         consented_at = now(), updated_at = now()`,
+      [user.id, pluginId, this.crypto.encrypt(key)],
+    );
+    return { connected: true };
+  }
+
   async disconnect(userId: string, pluginId: string): Promise<void> {
     await this.dataSource.query(
       'DELETE FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
@@ -263,6 +321,21 @@ export class PluginConnectionService {
           WHERE user_id = $1 AND plugin_id = $2`,
         [userId, pluginId],
       );
+
+    // 密钥没有续期一说：有就用，对方不认了由插件调 invalidate
+    if (isKeyConnector(connector)) {
+      return {
+        invalidate: markNeedsReauth,
+        token: async (): Promise<string> => {
+          const rows: { access_token_enc: string | null }[] = await ds.query(
+            'SELECT access_token_enc FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
+            [userId, pluginId],
+          );
+          if (!rows[0]?.access_token_enc) throw new ReauthRequiredError();
+          return crypto.decrypt(rows[0].access_token_enc);
+        },
+      };
+    }
 
     return {
       invalidate: markNeedsReauth,

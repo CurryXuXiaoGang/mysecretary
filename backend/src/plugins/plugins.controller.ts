@@ -8,7 +8,7 @@ import { PluginRuntime } from './plugin-runtime';
 import { PluginActionDto, brokenSummary, toDetail, toSummary, type BuilderInfoDto, type PluginDetailDto, type PluginSummaryDto } from './plugins.dto';
 import { toHttpException } from './plugin-errors';
 import { PluginConnectionService } from './plugin-connection.service';
-import { pick, audienceOf, type ConnectionStatus } from './plugin.types';
+import { pick, audienceOf, isKeyConnector, type ConnectionStatus } from './plugin.types';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
 import { UserPluginsService } from './recipes/user-plugins.service';
@@ -87,7 +87,15 @@ export class PluginsController {
       } else {
         extra = { serviceName: null, connection: null, mine };
       }
-      return toDetail(provider.manifest, installed, lang, extra);
+      const connector = provider.account?.connector;
+      const keyGuide = connector && isKeyConnector(connector)
+        ? {
+          url: connector.guide.url,
+          steps: connector.guide.steps.map((s) => pick(s, lang)),
+          label: pick(connector.guide.label, lang),
+        }
+        : null;
+      return toDetail(provider.manifest, installed, lang, { ...extra, keyGuide });
     } catch (err) {
       throw toHttpException(err);
     }

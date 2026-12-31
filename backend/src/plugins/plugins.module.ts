@@ -26,6 +26,7 @@ import { PluginConnection } from './entities/plugin-connection.entity';
 import { PluginOAuthState } from './entities/plugin-oauth-state.entity';
 import { PluginConnectionService } from './plugin-connection.service';
 import { PluginOAuthController } from './plugin-oauth.controller';
+import { PluginKeyController } from './plugin-key.controller';
 import { PLUGIN_TOKEN_CRYPTO, readTokenCrypto } from './token-crypto';
 import { FeishuNotesTarget } from './feishu-notes/entities/feishu-notes-target.entity';
 import { readFeishuConfig } from './feishu-notes/feishu.config';
@@ -67,7 +68,7 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
     // 公开的授权回调按 IP 限流
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
-  controllers: [PluginsController, PluginOAuthController, UserPluginsController],
+  controllers: [PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
