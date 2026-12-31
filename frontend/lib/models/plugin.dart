@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' show Color;
+import 'plugin_market.dart';
 
 /// 插件与第三方账号的连接状态（由服务端 'none'|'connected'|'needs_reauth' 解析）
 enum PluginConnection {
@@ -66,6 +67,9 @@ class PluginSummary {
   final bool hasPlan;
   final PluginReminder? reminder;
 
+  /// 市场插件的作者名；非市场插件（编号不以 m- 开头）时为 null
+  final String? authorName;
+
   const PluginSummary({
     required this.id,
     required this.name,
@@ -81,6 +85,7 @@ class PluginSummary {
     this.needsFix = false,
     this.hasPlan = false,
     this.reminder,
+    this.authorName,
   });
 
   bool get isPlan => kind == 'plan';
@@ -100,10 +105,11 @@ class PluginSummary {
         needsFix: json['needsFix'] as bool? ?? false,
         hasPlan: json['hasPlan'] as bool? ?? false,
         reminder: PluginReminder.fromJson(json['reminder'] as Map<String, dynamic>?),
+        authorName: json['authorName'] as String?,
       );
 
-  /// 只改 installed，其他字段原样保留
-  PluginSummary copyWith({bool? installed}) => PluginSummary(
+  /// installed や authorName など変えたいフィールドだけ渡す
+  PluginSummary copyWith({bool? installed, String? authorName}) => PluginSummary(
         id: id,
         name: name,
         intro: intro,
@@ -118,6 +124,7 @@ class PluginSummary {
         needsFix: needsFix,
         hasPlan: hasPlan,
         reminder: reminder,
+        authorName: authorName ?? this.authorName,
       );
 }
 
@@ -145,6 +152,8 @@ class PluginDetail {
 
   /// 填密钥连接的插件才有：怎么拿到密钥
   final PluginKeyGuide? keyGuide;
+  /// 市场插件的附加信息（m- 开头的插件才有）
+  final PluginMarketDetail? market;
 
   const PluginDetail({
     required this.summary,
@@ -154,6 +163,7 @@ class PluginDetail {
     required this.cannotDo,
     this.planStart,
     this.keyGuide,
+    this.market,
   });
 
   factory PluginDetail.fromJson(Map<String, dynamic> json) => PluginDetail(
@@ -166,5 +176,8 @@ class PluginDetail {
         keyGuide: json['keyGuide'] == null
             ? null
             : PluginKeyGuide.fromJson(json['keyGuide'] as Map<String, dynamic>),
+        market: json['market'] is Map
+            ? PluginMarketDetail.fromJson(json['market'] as Map<String, dynamic>)
+            : null,
       );
 }

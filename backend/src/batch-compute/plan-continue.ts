@@ -13,7 +13,15 @@ import type { User } from '../users/entities/user.entity';
 export type PlanState = { kind: 'ready'; plan: PracticePlan } | { kind: 'notInstalled' } | { kind: 'gone' } | { kind: 'broken' };
 
 /** 目标记着的那份计划现在怎么样。u- 开头的：删掉了、里面没有计划了是 gone，读不出来是 broken */
-export function planStateOf(planId: string, installed: ReadonlySet<string>, official: PluginProvider[], mine: MinePluginRow[]): PlanState {
+export function planStateOf(
+  planId: string, installed: ReadonlySet<string>, official: PluginProvider[], mine: MinePluginRow[], market: PluginProvider[] = [],
+): PlanState {
+  // 市场的：审核下架、作者注销、新版去掉了计划，拿到的都没有计划。这时既不接着排，也不当普通目标交给模型去拆
+  if (planId.startsWith('m-')) {
+    const plan = market.find((p) => p.manifest.id === planId)?.practicePlan;
+    if (!plan) return { kind: 'gone' };
+    return installed.has(planId) ? { kind: 'ready', plan } : { kind: 'notInstalled' };
+  }
   if (!planId.startsWith('u-')) {
     const plan = official.find((p) => p.manifest.id === planId)?.practicePlan;
     return plan && installed.has(planId) ? { kind: 'ready', plan } : { kind: 'notInstalled' };

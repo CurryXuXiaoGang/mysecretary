@@ -25,6 +25,8 @@ export interface PluginManifest {
   needsAccount: boolean; hasDailyCard: boolean;
   kind?: PluginKind;
   singleLanguage?: Language;
+  /** 从插件市场来的：作者名、在不在市场上；reason 是审核下架的原因 */
+  market?: { authorName: string; state: 'listed' | 'delisted' | 'blocked'; reason: string | null };
   /** 到点提醒，目前只有自建插件有 */
   reminder?: PluginReminder;
   /** 有练习计划：官方的拆解方案都有，自建插件看插件包里有没有 */

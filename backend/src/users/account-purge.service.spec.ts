@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content', 'review_advices'] as const;
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content', 'review_advices', 'market_reports'] as const;
 const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
 
 describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
@@ -18,7 +18,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, review_advices, usage_events, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, review_advices, market_reports, market_plugins, usage_events, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!, testAnalytics(ds!, TEST_SUBJECT_KEY));
   });
@@ -54,6 +54,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       `INSERT INTO task_undo_batches (user_id, batch_key, source_message_id) VALUES ($1, $2, $3) RETURNING id`,
       [id, `batch-${email}`, msg[0].id],
     );
+    await ds!.query(`INSERT INTO market_reports (user_id, market_id, text) VALUES ($1, 'm-abc12345', '有问题')`, [id]);
     await ds!.query(
       `INSERT INTO task_undo_operations (batch_id, kind, task_id, after_state) VALUES ($1, 'create', $2, '{"title":"练琴"}')`,
       [undoBatch[0].id, parent[0].id],

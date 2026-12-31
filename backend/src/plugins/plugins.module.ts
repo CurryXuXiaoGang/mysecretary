@@ -43,6 +43,14 @@ import type { PluginProvider } from './plugin.types';
 import type { TokenCrypto } from './token-crypto';
 import type { FeishuConfig } from './feishu-notes/feishu.config';
 import { PluginDirectory } from './plugin-directory';
+import { PackageKinds } from './market/package-kind';
+import { MarketPlugin } from './market/entities/market-plugin.entity';
+import { MarketReport } from './market/entities/market-report.entity';
+import { MarketService } from './market/market.service';
+import { RecipePackageKind } from './market/recipe-kind';
+import { ReviewPages } from './market/review-pages';
+import { MarketController } from './market/market.controller';
+import { MarketReviewController } from './market/review.controller';
 import { UserPlugin } from './recipes/entities/user-plugin.entity';
 import { PluginRecord } from './recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './recipes/entities/plugin-daily-content.entity';
@@ -69,13 +77,16 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
       UserPlugin,
       PluginRecord,
       PluginDailyContent,
+      MarketPlugin,
+      MarketReport,
     ]),
     BillingModule,
     TestAccountOwnersModule,
     // 公开的授权回调按 IP 限流
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
-  controllers: [PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController],
+  // 市场的两个控制器要在 PluginsController 之前（/plugins/:id 会把它们吃掉）
+  controllers: [MarketController, MarketReviewController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
@@ -83,6 +94,10 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
     PluginChatBridge,
     // --- 用户自建插件 ---
     PluginDirectory,
+    PackageKinds,
+    MarketService,
+    RecipePackageKind,
+    ReviewPages,
     RecipeRecordsService,
     UserPluginsService,
     {
@@ -189,6 +204,6 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
       inject: [AiNewsProvider, FeishuNotesProvider, YOUDAO_NOTES],
     },
   ],
-  exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, UserPluginsService],
+  exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, UserPluginsService, PackageKinds, MarketService],
 })
 export class PluginsModule {}

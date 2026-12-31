@@ -26,8 +26,8 @@ export const OFFICIAL_PLUGINS: readonly string[] = manifest.plugins;
 export const PAGES: readonly string[] = manifest.pages;
 
 const MAX_INT = 1e9;
-// 自建插件的编号一律 u- 开头（见 plugins/plugin-registry.ts）
-const CUSTOM_PLUGIN_RE = /^u-[a-z0-9-]+$/;
+// 自建插件编号 u- 开头、市场插件 m- 开头（见 plugins/plugin-registry.ts、plugins/market），都记成 custom
+const CUSTOM_PLUGIN_RE = /^[um]-[a-z0-9-]+$/;
 
 // 编译目标旧，没有 Object.hasOwn
 const hasOwn = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
@@ -74,6 +74,6 @@ export function cleanProps(name: EventName, raw: Record<string, unknown>): { pro
 
 /** 模型调用的工具名 → tool_used.tool 的取值：自建插件的工具名里有插件编号，换成 custom，同一种本事的序号也去掉 */
 export function usageToolName(toolName: string): string {
-  const custom = /^plugin_u_[a-z0-9_]+?__([a-z_]+?)(_\d+)?$/.exec(toolName);
+  const custom = /^plugin_[um]_[a-z0-9_]+?__([a-z_]+?)(_\d+)?$/.exec(toolName);
   return custom ? `plugin_custom__${custom[1]}` : toolName;
 }

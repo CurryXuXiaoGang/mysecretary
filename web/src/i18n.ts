@@ -100,6 +100,22 @@ const zh = {
   billingRefundConfirmDeduct: '将扣回这笔订单的 {points} 点，退款后不能恢复。', billingLabelRecommended: '推荐', billingLabelBestValue: '最划算', billingPackagePoints: '{points} 点',
   refundRule1: '付款后两个月内，且这笔充值的点数一点都没用过，才能整笔退款。', refundRule2: '退款金额为这笔订单的实际支付金额，退回原支付宝账户。', refundRule3: '赠送的点数不能退款，也不计入可退金额。', refundRule4: '点数先使用赠送的，再按充值时间由早到晚使用。',
   ...builderZh,
+  // 插件市场
+  marketTabMine: '我的插件', marketTabMarket: '市场',
+  marketSearchPlaceholder: '搜插件名、简介、作者', marketEmpty: '市场里还没有插件', marketNoMatches: '没找到',
+  marketAuthor: '作者：{name}', marketReview: '审核', marketReviewSub: '待审核 {pending} · 问题反映 {reports}',
+  marketSectionTitle: '插件市场',
+  marketStateNone: '还没上架', marketStateReview: '审核中', marketStateListed: '已上架',
+  marketStateListedReview: '已上架，新版审核中', marketStateDelisted: '已下架', marketStateBlocked: '被下架：{reason}',
+  marketRejectReason: '没通过：{reason}',
+  marketSubmit: '申请上架', marketNewVersion: '提交新版本', marketWithdraw: '撤回申请', marketUnlist: '下架',
+  marketAuthorNameLabel: '作者名（别人看得到）', marketSubmitHint: '通过后，别人能看到插件里的全部文字。不要写个人信息。',
+  marketSubmitBtn: '提交',
+  marketUnlistConfirm: '下架后市场里看不到了，已经装了的人照常能用。',
+  marketDelistedNotice: '已下架，不会再更新', marketBlockedNotice: '已下架，暂停使用：{reason}', marketBlockedNoReason: '已下架，暂停使用',
+  marketInstalled: '已安装', marketReport: '反映问题',
+  marketReportHint: '哪里有问题？只有审核的人看得到', marketReportSuccess: '已收到',
+  marketDeleteNote: '市场上的也会一起下架，装了的人照常能用。',
   // 只有网页才有的说明
   voiceStart: '语音输入', voiceFinish: '说完了', voiceAsking: '正在打开麦克风…', voiceRecording: '正在录音 {seconds} 秒', voiceRecordingNow: '正在录音',
   voiceNotAllowed: '需要麦克风权限才能语音输入，请在浏览器里允许', voiceNoMic: '没有找到麦克风，接上后再试',
@@ -111,6 +127,7 @@ const zh = {
   pluginBuilderOpenOnWeb: '点主页右上角的"插件"，再点"{name}"', leaveTitle: '还没保存，要离开吗？', leaveBody: '离开以后，填过的内容不会留着。', leaveStay: '留下', leaveGo: '离开',
   billingOpening: '正在打开支付宝…', billingOpenFailed: '没能打开支付宝，请检查网络后重试', billingBalanceFailedRetry: '余额加载失败，点击重试',
   pluginStopsLater: '手机下次打开 App 以后才不再响', deleteExpired: '登录已失效，账户还没有注销。重新登录后再注销一次。', goToLogin: '去登录',
+  taskPlanStopped: '这个目标照着练的计划已停用，不会再往后排。已经排好的照常。',
 };
 export type Key = keyof typeof zh;
 export type Lang = 'zh' | 'en';
@@ -243,6 +260,22 @@ const en: Record<Key, string> = {
   refundRule3: "Bonus points are not refundable and don't count toward the refund amount.",
   refundRule4: 'Bonus points are used first, then purchased points from earliest to latest top-up.',
   ...builderEn,
+  // plugin market
+  marketTabMine: 'My plugins', marketTabMarket: 'Market',
+  marketSearchPlaceholder: 'Search name, description or author', marketEmpty: 'Nothing in the market yet', marketNoMatches: 'No matches',
+  marketAuthor: 'By {name}', marketReview: 'Review', marketReviewSub: '{pending} to review · {reports} reports',
+  marketSectionTitle: 'Plugin market',
+  marketStateNone: 'Not listed', marketStateReview: 'In review', marketStateListed: 'Listed',
+  marketStateListedReview: 'Listed, new version in review', marketStateDelisted: 'Unlisted', marketStateBlocked: 'Removed by reviewer: {reason}',
+  marketRejectReason: 'Not approved: {reason}',
+  marketSubmit: 'Submit to market', marketNewVersion: 'Submit new version', marketWithdraw: 'Withdraw', marketUnlist: 'Unlist',
+  marketAuthorNameLabel: 'Author name (public)', marketSubmitHint: "Once approved, others can see all the text in this plugin. Don't include personal information.",
+  marketSubmitBtn: 'Submit',
+  marketUnlistConfirm: 'It will leave the market. People who installed it can keep using it.',
+  marketDelistedNotice: "No longer listed. It won't be updated", marketBlockedNotice: 'Removed and disabled: {reason}', marketBlockedNoReason: 'Removed and disabled',
+  marketInstalled: 'Installed', marketReport: 'Report a problem',
+  marketReportHint: "What's wrong? Only reviewers can see this", marketReportSuccess: 'Received',
+  marketDeleteNote: 'It will also leave the market. People who installed it can keep using it.',
   voiceStart: 'Voice input', voiceFinish: 'Finish speaking', voiceAsking: 'Turning on the microphone…', voiceRecording: 'Recording {seconds}s', voiceRecordingNow: 'Recording',
   voiceNotAllowed: 'Microphone access is required for voice input. Please allow it in your browser.', voiceNoMic: 'No microphone found. Connect one and try again.',
   readAloud: 'Read aloud', readNoVoice: 'This device has no voice that can read aloud offline',
@@ -254,6 +287,7 @@ const en: Record<Key, string> = {
   billingOpening: 'Opening Alipay…', billingOpenFailed: "Couldn't open Alipay. Check your connection and try again.", billingBalanceFailedRetry: "Couldn't load your balance. Tap to retry.",
   pluginStopsLater: 'Your phone stops reminding you the next time you open the app',
   deleteExpired: 'Your login has expired and your account has not been deleted. Log in again, then delete it.', goToLogin: 'Log in',
+  taskPlanStopped: "The practice plan behind this goal is no longer available, so nothing more will be scheduled. What's already on your calendar stays.",
 };
 
 export const dict = { zh, en };

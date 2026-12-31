@@ -185,6 +185,8 @@ erDiagram
 | `plugin_oauth_states` | OAuth 授权流程的 PKCE state 表，每次发起授权写一行。主键 `state`（32 字节 base64url，网页发起的前面加 `w.`）；存 `code_verifier`、`user_id`、`plugin_id`、`consented_at`、`expires_at`（10 分钟）。回调时 `DELETE ... RETURNING` 抢占，每个 state 只能用一次；过期超过一天的行由 `start` 接口顺手清理。 |
 | `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）、`table_url`（在飞书里打开的地址）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时一并清除。 |
 | `user_plugins` | 用户自建插件包。主键 `id`（`varchar(10)`，`u-` 加 8 个小写字母或数字）；`user_id bigint`；`package jsonb`（插件包，读出来先过 `checkRecipePackage`）；`created_at`、`updated_at`。索引 `user_id`。每人最多 20 个。 |
+| `market_plugins` | 插件市场：市场上的快照和待审核的那一版。主键 `id`（`m-` 加 8 位）；`author_id` 作者注销后为空；`state` 是 `new`、`listed`、`delisted`、`blocked`。 |
+| `market_reports` | 装的人反映的问题，主键 `(user_id, market_id)`。 |
 | `plugin_records` | 自建插件记录本。主键 `id bigserial`；`user_id`、`plugin_id varchar(40)`；`day date`（按用户时区）；`data jsonb`（按字段 `key` 存值）；`created_at`。索引 `(user_id, plugin_id, day DESC, id DESC)`。每个插件最多 5000 条。 |
 | `plugin_daily_content` | 自建插件每天的卡片内容。联合主键 `(user_id, plugin_id, day)`；`body text`（AI 写的，或者自己写好的那一条）；`settings_hash varchar(64)`（插件包每日卡片设置的 SHA-256；AI 写的对不上时作废重写，自己写好的当天出过之后改了内容、对不上时，在新内容里取同一个位置）；`pool_pos`、`pool_round`（自己写好的内容出到第几轮的第几个，从 0 起，AI 写的为空）；`created_at`。以前各天的行留着：接着往后出、避免重复都要用。 |
 
@@ -243,11 +245,12 @@ erDiagram
 | `2026-12-31-language-rev.sql` | `users` 增加 `language_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-review-goals-advice.sql` | `tasks` 增加 `outcome_note` 列（可空），新建 `review_advices` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-01-plan-schedule.sql` | `tasks` 增加 `plan_schedule` 列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-03-plugin-market.sql` | 新建 `market_plugins`、`market_reports` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 9. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`market_reports`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

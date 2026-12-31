@@ -48,6 +48,7 @@ class Task {
   final String? outcomeNote; // 没做到的原因
   final int source; // 1=聊天创建, 2=拆解生成, 3=批量计算
   final bool syncedToSystemCalendar;
+  final bool planStopped; // 市场插件里的练习计划已停用
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -67,6 +68,7 @@ class Task {
     this.outcomeNote,
     required this.source,
     required this.syncedToSystemCalendar,
+    this.planStopped = false,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -87,6 +89,7 @@ class Task {
         outcomeNote: json['outcomeNote'] as String? ?? json['outcome_note'] as String?,
         source: json['source'] as int? ?? 1,
         syncedToSystemCalendar: json['syncedToSystemCalendar'] as bool? ?? json['synced_to_system_calendar'] as bool? ?? false,
+        planStopped: json['planStopped'] as bool? ?? false,
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? json['created_at'] as String? ?? '') ?? DateTime.now(),
         updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? json['updated_at'] as String? ?? '') ?? DateTime.now(),
       );
@@ -124,6 +127,7 @@ class Task {
         outcomeNote: outcomeNote,
         source: source,
         syncedToSystemCalendar: syncedToSystemCalendar,
+        planStopped: planStopped,
         createdAt: createdAt,
         updatedAt: updatedAt,
       );

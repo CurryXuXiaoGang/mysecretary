@@ -21,6 +21,7 @@ import 'api_error.dart';
 import 'billing_api.dart';
 import '../models/recipe_draft.dart';
 import '../models/recipe_plan_draft.dart';
+import '../models/plugin_market.dart';
 
 class RecipeInvalidException implements Exception {
   const RecipeInvalidException(this.issues);
@@ -464,6 +465,40 @@ class ApiService implements BillingApi {
   Future<BuilderInfo> getPluginBuilder() async {
     final resp = await _dio.get('/plugins/builder');
     return BuilderInfo.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  // ---- Plugin market ----
+
+  /// 市场列表（含能否审核、待审核数、反映问题数）
+  Future<MarketResponse> getMarket() async {
+    final resp = await _dio.get('/plugins/market');
+    return MarketResponse.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 作者自己的插件在市场上的状态
+  Future<MyMarketStatus> getMyMarketStatus(String pluginId) async {
+    final resp = await _dio.get('/plugins/market/mine/$pluginId');
+    return MyMarketStatus.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 提交/更新市场上架申请
+  Future<void> submitToMarket(String pluginId, {required String authorName}) async {
+    await _dio.put('/plugins/market/mine/$pluginId/submission', data: {'authorName': authorName});
+  }
+
+  /// 撤回上架申请
+  Future<void> withdrawFromMarket(String pluginId) async {
+    await _dio.delete('/plugins/market/mine/$pluginId/submission');
+  }
+
+  /// 作者主动下架
+  Future<void> unlistFromMarket(String pluginId) async {
+    await _dio.delete('/plugins/market/mine/$pluginId/listing');
+  }
+
+  /// 反映市场插件问题（1–200 字）
+  Future<void> reportMarketPlugin(String id, {required String text}) async {
+    await _dio.post('/plugins/market/$id/report', data: {'text': text});
   }
 
   /// 插件包不合格的 400 换成逐条的原因，其他错误原样

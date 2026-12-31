@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { DataSource, EntityManager } from 'typeorm';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { purgeMarketAuthors } from '../plugins/market/market-store';
 
 export interface PurgeResult {
   // 这次实际删除或置空了多少行；0 表示没有任何东西需要清
@@ -9,7 +10,7 @@ export interface PurgeResult {
 }
 
 // 按用户编号归属、注销时整表删除的表。订单、点数流水、点数余额不在这里：它们要留作交易记录。
-export const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content', 'review_advices'] as const;
+export const PERSONAL_TABLES = ['quota_usage_logs', 'chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content', 'review_advices', 'market_reports'] as const;
 
 @Injectable()
 export class AccountPurgeService {
@@ -58,6 +59,8 @@ export class AccountPurgeService {
     for (const table of PERSONAL_TABLES) {
       await run(`DELETE FROM ${table} WHERE user_id IN (${scope})`);
     }
+    // 市场里的插件按 author_id 归属；要在上面删完安装行之后，才知道还有谁装着
+    affected += await purgeMarketAuthors(em, scope, params);
     // 使用记录按摘要归属，没有用户编号，不在上面的清单里
     const users: { id: string }[] = await em.query(scope, params);
     affected += await this.analytics.deleteFor(users.map((u) => u.id), em);
