@@ -5,6 +5,7 @@ import { join } from 'path';
 import { FEEDBACK_CATEGORIES } from '../feedback/feedback.constants';
 import { AiNewsProvider } from '../plugins/ai-news/ai-news.provider';
 import { FeishuNotesProvider } from '../plugins/feishu-notes/feishu-notes.provider';
+import { youdaoNotesProvider } from '../plugins/youdao-notes/youdao.plugin';
 import { GoalPlanProvider } from '../plugins/goal-plans/goal-plan.provider';
 import { GOAL_PLANS_DIR, loadGoalPlans } from '../plugins/goal-plans/plan-file';
 import { toolNameFor } from '../plugins/plugin-chat.bridge';
@@ -40,6 +41,7 @@ describe('取值和现有代码一致', () => {
   const official: PluginProvider[] = [
     new AiNewsProvider({} as never, {} as never),
     new FeishuNotesProvider({} as never, {} as never, {} as never),
+    youdaoNotesProvider({} as never, []),
     ...loadGoalPlans(GOAL_PLANS_DIR, { warn: () => {}, error: () => {}, log: () => {} } as never).map((p) => new GoalPlanProvider(p)),
   ];
 

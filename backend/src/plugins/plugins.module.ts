@@ -33,6 +33,11 @@ import { readFeishuConfig } from './feishu-notes/feishu.config';
 import { FeishuClient } from './feishu-notes/feishu.client';
 import { FeishuNotesTargets } from './feishu-notes/feishu-notes.targets';
 import { FeishuNotesProvider } from './feishu-notes/feishu-notes.provider';
+import { SdkMcpClient } from './mcp/mcp-client';
+import { readNoteAllowedIds } from './personal-notes/notes.config';
+import type { NotesProvider } from './personal-notes/notes.provider';
+import { YoudaoBackend } from './youdao-notes/youdao.backend';
+import { youdaoNotesProvider } from './youdao-notes/youdao.plugin';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { PluginProvider } from './plugin.types';
 import type { TokenCrypto } from './token-crypto';
@@ -50,6 +55,8 @@ import { RECIPE_CHAT_MODEL } from './recipes/recipe-model';
 const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
 // 飞书配置令牌；外部不使用
 const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
+// 有道云笔记的提供者令牌；外部不使用
+const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
 
 @Module({
   imports: [
@@ -161,15 +168,25 @@ const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
         client && targets && cfg ? new FeishuNotesProvider(client, targets, cfg) : null,
       inject: [FeishuClient, FeishuNotesTargets, FEISHU_CONFIG],
     },
+    // --- 有道云笔记（没配加密主密钥时为 null；名单为空对所有人不可见）---
+    {
+      provide: YOUDAO_NOTES,
+      useFactory: (crypto: TokenCrypto | null, config: ConfigService): NotesProvider | null =>
+        crypto
+          ? youdaoNotesProvider(new YoudaoBackend(new SdkMcpClient()), readNoteAllowedIds(config, 'youdao_notes'))
+          : null,
+      inject: [PLUGIN_TOKEN_CRYPTO, ConfigService],
+    },
     // --- 登记处（拆解方案从仓库的文件里读）---
     {
       provide: PLUGIN_PROVIDERS,
-      useFactory: (aiNews: AiNewsProvider, feishu: FeishuNotesProvider | null): PluginProvider[] => [
+      useFactory: (aiNews: AiNewsProvider, feishu: FeishuNotesProvider | null, youdao: NotesProvider | null): PluginProvider[] => [
         aiNews,
         ...(feishu ? [feishu] : []),
+        ...(youdao ? [youdao] : []),
         ...loadGoalPlans(GOAL_PLANS_DIR, new Logger('GoalPlans')).map(p => new GoalPlanProvider(p)),
       ],
-      inject: [AiNewsProvider, FeishuNotesProvider],
+      inject: [AiNewsProvider, FeishuNotesProvider, YOUDAO_NOTES],
     },
   ],
   exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, UserPluginsService],

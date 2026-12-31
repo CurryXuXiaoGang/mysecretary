@@ -113,6 +113,8 @@ export interface PluginProvider {
   readonly account?: PluginAccount;
   /** 能排进日程的练习计划：官方方案、有计划的自建插件才有 */
   readonly practicePlan?: PracticePlan;
+  /** 能记笔记的插件。装了两个以上时，秘书要先问记到哪个 */
+  readonly savesNotes?: boolean;
   isAvailableTo?(audience: PluginAudience): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
