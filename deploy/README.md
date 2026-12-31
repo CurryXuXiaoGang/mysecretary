@@ -89,6 +89,10 @@ deploy/deploy.sh all
 | `2027-01-01-plan-schedule.sql` | `tasks` 加 `plan_schedule jsonb NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-02-standalone-goals.sql` | `tasks` 加 `auto_split boolean NULL`、`goal_id bigint NULL`（不建外键）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
+#### 退回到没有「目标不拆」的版本之前
+
+旧代码不认识 `auto_split` 和季目标：不拆的目标会被旧的夜间排期拆开，季目标不进排期、层级名显示「未知」。退回前先查有没有 `auto_split = false` 的未完成目标，有就暂时标成取消。两列留着不用删。
+
 #### 昵称和账号共用的上线和退回顺序
 
 - **合并到 `main` 就会自动部署。** 秘书必须最先上线，上线日期等登录模块通知，收到通知前不要合并。

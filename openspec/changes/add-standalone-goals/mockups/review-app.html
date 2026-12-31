@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原型：目标与复盘页（手机）</title>
+<style>
+  /* ---------- 页面外框：不属于 App，只用来摆放手机框 ---------- */
+  body { margin: 0; font-family: var(--font-sans, -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif); color: var(--foreground, #171717); background: var(--background, #ffffff); line-height: 1.55; }
+  body.standalone { padding: 24px; }
+  .head h1 { margin: 0; font-size: 18px; }
+  .head p { margin: 4px 0 12px; font-size: 13px; color: var(--muted-foreground, #6b7280); }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 16px; font-size: 13px; }
+  .bar button { font: inherit; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--border, #d4d4d4); background: var(--card, #ffffff); color: var(--foreground, #171717); cursor: pointer; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .key i { width: 14px; height: 14px; border-radius: 4px; border: 2px dashed; }
+  .compare { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
+  .side h2 { margin: 0 0 8px; font-size: 14px; }
+  .gallery { margin-top: 32px; }
+
+  /* ---------- 令牌 ---------- */
+  .mk {
+    /* 颜色 AppColors.light：app_theme.dart:55-76；带透明度的写成 #RRGGBBAA */
+    --mk-background: #F7F8F8;
+    --mk-card: #FFFFFF;
+    --mk-subtle: #F3F4F5;
+    --mk-border: #E6E6E6;
+    --mk-borderStrong: #D0D6E0;
+    --mk-textPrimary: #0F1011;
+    --mk-textSecondary: #5B6068;
+    --mk-textWeak: #6B7078;
+    --mk-disabled: #B4B8BF;
+    --mk-primary: #4F6AF0;
+    --mk-onPrimary: #FFFFFF;
+    --mk-onPrimaryWeak: #FFFFFF99;
+    --mk-primarySoft: #4F6AF01A;
+    --mk-success: #10B981;
+    --mk-successSoft: #10B9811A;
+    --mk-warning: #F59E0B;
+    --mk-warningSoft: #F59E0B1A;
+    --mk-danger: #EF4444;
+    --mk-dangerSoft: #EF44441A;
+    --mk-ink: #0F1011;
+    --mk-onInk: #FFFFFF;
+    --mk-onInkWeak: #FFFFFFB3;
+    /* 支付宝按钮专用，深浅色相同：app_theme.dart:103-104 */
+    --mk-alipayBlue: #1677FF;
+    --mk-onAlipayBlue: #FFFFFF;
+    /* 圆角 AppRadius：app_theme.dart:156-166 */
+    --mk-r-sm: 8px;
+    --mk-r-md: 12px;
+    --mk-r-lg: 20px;
+    --mk-r-full: 999px;
+  }
+  .mk[data-theme="dark"] {
+    /* 颜色 AppColors.dark：app_theme.dart:78-101 */
+    --mk-background: #0F1011;
+    --mk-card: #191A1B;
+    --mk-subtle: #232427;
+    --mk-border: #23252A;
+    --mk-borderStrong: #34343A;
+    --mk-textPrimary: #F7F8F8;
+    --mk-textSecondary: #D0D6E0;
+    --mk-textWeak: #8A8F98;
+    --mk-disabled: #62666D;
+    --mk-primary: #8296F7;
+    --mk-onPrimary: #0F1011;
+    --mk-onPrimaryWeak: #0F1011CC;
+    --mk-primarySoft: #8296F729;
+    --mk-success: #34D399;
+    --mk-successSoft: #34D39929;
+    --mk-warning: #FBBF24;
+    --mk-warningSoft: #FBBF2429;
+    --mk-danger: #F87171;
+    --mk-dangerSoft: #F8717129;
+    --mk-ink: #2A2C31;
+    --mk-onInk: #F7F8F8;
+    --mk-onInkWeak: #F7F8F8B3;
+  }
+  /* 字号 AppText：app_theme.dart:145-154 */
+  .t-display { font-size: 32px; font-weight: 600; line-height: 1.2; }
+  .t-title { font-size: 20px; font-weight: 600; line-height: 1.3; }
+  .t-heading { font-size: 17px; font-weight: 600; line-height: 1.3; }
+  .t-body { font-size: 15px; font-weight: 400; line-height: 1.5; }
+  .t-bodyStrong { font-size: 15px; font-weight: 600; line-height: 1.5; }
+  .t-caption { font-size: 13px; font-weight: 400; line-height: 1.5; }
+  .t-captionStrong { font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .t-micro { font-size: 11px; font-weight: 500; line-height: 1.4; }
+
+  /* ---------- App 元素：每条注释写明照的是哪段代码 ---------- */
+  .phone { width: 360px; max-width: 100%; box-sizing: border-box; background: var(--mk-background); color: var(--mk-textPrimary); border: 1px solid var(--mk-borderStrong); border-radius: 28px; font-family: -apple-system, "PingFang SC", "Noto Sans SC", system-ui, sans-serif; }
+  .ic { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ic.s20 { width: 20px; height: 20px; }
+  .avatar { border-radius: 50%; background: var(--mk-primarySoft); color: var(--mk-primary); display: flex; align-items: center; justify-content: center; flex: none; }
+  /* 顶栏：app_theme.dart:227-237（底色 background，无阴影、无底线，标题 heading）
+     聊天页顶栏：chat_page.dart:329-367（左边插件按钮；头像 36 + 名字 heading + 绿点 6px 和状态 micro textWeak；右边朗读开关 primary） */
+  .appbar { display: flex; align-items: center; min-height: 56px; padding: 8px 4px 0; border-radius: 27px 27px 0 0; background: var(--mk-background); }
+  .icon-btn { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; color: var(--mk-textPrimary); flex: none; }
+  .who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  .status { display: flex; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--mk-success); }
+  /* 聊天气泡：message_bubble.dart:41-62（每行左右 12、上下 4；头像 32；内边距 14/10；助手 card 底加 1px border，用户 primary 底；圆角 20，靠头像的下角 8）
+     时间：message_bubble.dart:92-102（micro；助手 textWeak，用户 onPrimaryWeak） */
+  .msgs { padding: 8px 0; }
+  .msg { display: flex; gap: 8px; padding: 4px 12px; align-items: flex-start; }
+  .msg.me { justify-content: flex-end; }
+  .bubble { padding: 10px 14px; max-width: 76%; box-sizing: border-box; }
+  .msg.ai .bubble { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm); }
+  .msg.me .bubble { background: var(--mk-primary); color: var(--mk-onPrimary); border-radius: var(--mk-r-lg) var(--mk-r-lg) var(--mk-r-sm) var(--mk-r-lg); }
+  .time { display: block; margin-top: 4px; color: var(--mk-textWeak); }
+  .msg.me .time { color: var(--mk-onPrimaryWeak); }
+  /* 「·」开头的任务卡片：message_bubble.dart:161-188（subtle 底、圆角 sm、左边 3px primary 竖线、内边距 10/7；标题 body 500，时间 captionStrong primary） */
+  .task { display: flex; align-items: center; gap: 8px; margin: 2px 0; padding: 7px 10px; background: var(--mk-subtle); border-left: 3px solid var(--mk-primary); border-radius: var(--mk-r-sm); }
+  .task b { flex: 1; font-weight: 500; }
+  .task span { color: var(--mk-primary); }
+  /* 输入栏：chat_page.dart:446-492（background 底、顶部 1px border、内边距 12/8/12/12；输入框全圆角加 1px border、填充 card、提示文字 textWeak；发送按钮 primary）
+     麦克风：voice_mic_button.dart:79-91（44 圆形，平时无底色，图标 textSecondary） */
+  .inputbar { display: flex; align-items: center; gap: 4px; padding: 8px 12px 12px; background: var(--mk-background); border-top: 1px solid var(--mk-border); }
+  .mic { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-textSecondary); flex: none; }
+  .field { flex: 1; min-height: 44px; display: flex; align-items: center; padding: 0 16px; box-sizing: border-box; background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-full); color: var(--mk-textWeak); }
+  .send { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: var(--mk-primary); flex: none; }
+  /* 底部三标签：main_scaffold.dart:23-53（顶部 1px border；聊天、日历、我的）；app_theme.dart:238-255（card 底、无选中底色、图标 24、选中 primary 且字重 600、未选中 textWeak、标签 micro） */
+  .tabs { display: flex; padding: 12px 0 16px; background: var(--mk-card); border-top: 1px solid var(--mk-border); border-radius: 0 0 27px 27px; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--mk-textWeak); }
+  .tab.on { color: var(--mk-primary); }
+  .tab.on .ic { fill: currentColor; }
+  .tab.on .t-micro { font-weight: 600; }
+  /* 列表分组：settings_page.dart:321-345（分组标题 captionStrong textWeak，左 4 下 8；分割线缩进 56、右 16）
+     卡片：app_theme.dart:256-264（card 底、1px border、圆角 md、无阴影）；分割线：app_theme.dart:332 */
+  .section { padding: 16px; }
+  .section-title { padding: 0 0 8px 4px; color: var(--mk-textWeak); }
+  .card { background: var(--mk-card); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); }
+  .divider { height: 1px; margin: 0 16px 0 56px; background: var(--mk-border); }
+  /* 列表行：settings_page.dart:491-504（左边图标底、标题 body、副标题 caption textSecondary、右边箭头 20 textWeak）
+     图标底：settings_page.dart:506-517（36×36、subtle 底、圆角 sm、图标 20 textSecondary） */
+  .row { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; box-sizing: border-box; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .sub { color: var(--mk-textSecondary); }
+  .row .chev { color: var(--mk-textWeak); display: flex; align-items: center; gap: 2px; }
+  .badge { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: var(--mk-r-sm); background: var(--mk-subtle); color: var(--mk-textSecondary); flex: none; }
+  /* 主按钮：app_theme.dart:265-276（primary 底、onPrimary 字、圆角 md、bodyStrong、无阴影） */
+  .btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: var(--mk-r-md); background: var(--mk-primary); color: var(--mk-onPrimary); }
+  /* 胶囊按钮：settings_page.dart:306-313（primarySoft 底、全圆角、captionStrong primary、内边距 12/4） */
+  .pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: var(--mk-r-full); background: var(--mk-primarySoft); color: var(--mk-primary); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px 0; }
+
+  /* ---------- 标注：不是 App 的样式。黄 = 修改，绿 = 新增，红 = 删除，和 design.md 里 mermaid 图的颜色一致 ---------- */
+  .hl { position: relative; outline: 2px dashed #D97706; outline-offset: 3px; border-radius: 6px; }
+  .hl.add { outline-color: #16A34A; }
+  .hl.del { outline-color: #DC2626; }
+  .hl::after { content: attr(data-n); position: absolute; top: -12px; right: -12px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .hl.add::after { background: #16A34A; }
+  .hl.del::after { background: #DC2626; }
+  .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; max-width: 360px; }
+  .notes li { display: flex; gap: 8px; margin: 6px 0; }
+  .notes li::before { content: attr(data-n); flex: none; min-width: 20px; height: 20px; border-radius: 10px; background: #D97706; color: #ffffff; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+  .notes li.add::before { background: #16A34A; }
+  .notes li.del::before { background: #DC2626; }
+
+  /* ---------- 复盘页：照 frontend/lib/pages/review/ 和 web/src/pages/Review*.tsx ---------- */
+  .rv { padding: 0 16px 16px; }
+  .rv + .inputbar { border-radius: 0 0 27px 27px; }
+  .frame.web { width: 640px; border-radius: var(--mk-r-md); }
+  .topbar { display: flex; align-items: center; gap: 8px; padding: 16px; }
+  .seg { display: flex; border: 1px solid var(--mk-border); border-radius: var(--mk-r-full); overflow: hidden; }
+  .seg span { flex: 1; text-align: center; padding: 8px 4px; }
+  .frame.web .seg { border: 0; gap: 8px; overflow: visible; }
+  .frame.web .seg span { border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); background: var(--mk-card); }
+  .seg span.on { background: var(--mk-primarySoft); color: var(--mk-primary); }
+  .pager { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; }
+  .rv h3 { margin: 16px 0 8px 4px; color: var(--mk-textWeak); }
+  .pad { padding: 12px 16px; }
+  .item { padding: 12px 16px; }
+  .item + .item { border-top: 1px solid var(--mk-border); }
+  .sub { color: var(--mk-textSecondary); }
+  .line { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .meter { height: 8px; border-radius: var(--mk-r-full); background: var(--mk-primarySoft); margin: 8px 0; }
+  .meter i { display: block; height: 100%; width: 64%; border-radius: var(--mk-r-full); background: var(--mk-primary); }
+  .marks { display: flex; gap: 8px; margin-top: 8px; }
+  .marks span { flex: 0 0 auto; min-width: 88px; text-align: center; padding: 8px 12px; border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); box-sizing: border-box; }
+  .frame.web .marks span { flex: 1; }
+  .marks span.on { background: var(--mk-primarySoft); color: var(--mk-primary); border-color: var(--mk-primary); }
+  .reason { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .reason span:first-child { flex: 1; border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); padding: 8px 12px; color: var(--mk-textWeak); }
+  .tag { padding: 0 8px; border-radius: var(--mk-r-full); background: var(--mk-subtle); color: var(--mk-textSecondary); white-space: nowrap; }
+  .tag.ok { background: var(--mk-successSoft); } .tag.wait { background: var(--mk-warningSoft); }
+  .outlined { display: block; text-align: center; color: var(--mk-primary); border: 1px solid var(--mk-border); border-radius: var(--mk-r-md); padding: 8px; margin: 8px 0; }
+</style>
+</head>
+<body>
+<div class="head"><h1>目标与复盘页（手机）</h1><p>变更 add-standalone-goals，编号同 design.md [F1]。示例内容是编的。Android 和 iPhone 同一套。</p></div>
+<div class="bar"><button id="mk-theme" type="button">切换到深色</button></div>
+<div class="mk" data-theme="light">
+  <div class="compare">
+    <div class="side"><h2>改前</h2><div class="phone"><div class="appbar topbar"><span class="t-heading">‹ 复盘</span></div><div class="rv"><div class="pager"><span>‹</span><span class="t-heading">2026年12月</span><span class="sub">›</span></div><div class="card pad"><div class="t-caption sub">到今天为止</div><div class="t-display">64%</div><div class="t-body">安排 42 件，打勾 27 件</div><div class="meter"><i></i></div><div class="t-caption sub">今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。</div></div><h3 class="t-captionStrong">这个月的目标 · 达成 1 / 3</h3><div class="card hl del" data-n="2"><div class="item line"><div><div class="t-body">减重 2 公斤</div><div class="t-caption sub">月目标 · 到 12月31日</div></div><span class="tag t-micro ">进行中</span></div><div class="item line"><div><div class="t-body">早睡五天</div><div class="t-caption sub">周目标 · 到 12月27日</div></div><span class="tag t-micro ">没做到</span></div><div class="item line"><div><div class="t-body">每周跑步 3 次</div><div class="t-caption sub">月目标 · 到 12月31日</div></div><span class="tag t-micro ok">达成了</span></div><div class="item t-caption sub">有 1 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。</div></div><h3 class="t-captionStrong">什么时候最容易做完</h3><div class="card pad"><div class="line"><span class="t-body">早上 <span class="t-caption sub">12 点前</span></span><span class="t-caption sub">14 / 18 <b class="t-bodyStrong">77%</b></span></div><div class="meter"><i></i></div></div><h3 class="t-captionStrong">延期最多的任务</h3><div class="card"><div class="item"><div class="t-body">整理书桌 ›</div><div class="t-caption sub">原定 12月3日 · 延期 3 次</div></div></div><h3 class="t-captionStrong">秘书的建议</h3><div class="card pad"><div class="t-body">看着这个月的数字和目标，写几条下个月怎么安排。</div><span class="outlined t-bodyStrong">让秘书写几句</span><div class="t-caption sub">写一次通常扣 1 点，写好就存下来，再打开不扣点。</div></div></div><div class="inputbar"><span class="t-body sub" style="flex:1">跟秘书说说这个月…</span><span class="t-body">发送</span></div></div><ol class="notes"><li class="del" data-n="2">删除：目标右边的结果标签，结果改由下面的两个按钮表示</li></ol></div>
+    <div class="side"><h2>改后</h2><div class="phone"><div class="appbar topbar"><span class="t-heading">‹ <span class="hl" data-n="10">目标与复盘</span></span></div><div class="rv"><div class="seg hl add t-bodyStrong" data-n="0"><span>周</span><span class="on">月</span><span>季</span><span>年</span></div><div class="pager"><span>‹</span><span class="t-heading">2026年12月</span><span class="sub">›</span></div><div class="card pad"><div class="t-caption sub">到今天为止</div><div class="t-display">64%</div><div class="t-body">安排 42 件，打勾 27 件</div><div class="meter"><i></i></div><div class="t-caption sub">今天还没打勾的先不算。做了但忘了打勾的，去日历补上，这里会跟着变。</div></div><div class="hl add" data-n="1"><h3 class="t-captionStrong">之前到期还没确认</h3><div class="card"><div class="item"><div class="t-body">整理照片 ›</div><div class="t-caption sub">月目标 · 到 11月30日 · 还没确认</div><div class="marks t-bodyStrong"><span>达成了</span><span>没做到</span></div></div></div></div><h3 class="t-captionStrong">这个月的目标 · 达成 1 / 3</h3><div class="card"><div class="item t-caption sub"><span class="hl add" data-n="9">包含这期间到期的更小目标，标一次到处都变</span></div><div class="hl" data-n="2"><div class="item"><div class="t-body">减重 2 公斤 ›</div><div class="t-caption sub">月目标 · 到 12月31日 · 不拆任务 · 进行中</div><div class="marks t-bodyStrong"><span>达成了</span><span>没做到</span></div></div></div><div class="item"><div class="t-body">早睡五天 ›</div><div class="t-caption sub">周目标 · 到 12月27日 · 不拆任务</div><div class="marks t-bodyStrong"><span>达成了</span><span class="on">没做到</span></div><div class="reason hl add t-body" data-n="3"><span>原因（可不写）</span><span style="color:var(--mk-primary)">保存</span></div></div><div class="item"><div class="t-body">每周跑步 3 次 ›</div><div class="t-caption sub">月目标 · 到 12月31日</div><div class="marks t-bodyStrong"><span class="on">达成了</span><span>没做到</span></div></div></div><div class="hl add" data-n="4"><h3 class="t-captionStrong">以后到期</h3><div class="card"><div class="item"><div class="t-body">开始学游泳 ›</div><div class="t-caption sub">月目标 · 到 1月31日 · 不拆任务 · 进行中</div><div class="marks t-bodyStrong"><span>达成了</span><span>没做到</span></div></div></div></div><h3 class="t-captionStrong">什么时候最容易做完</h3><div class="card pad"><div class="line"><span class="t-body">早上 <span class="t-caption sub">12 点前</span></span><span class="t-caption sub">14 / 18 <b class="t-bodyStrong">77%</b></span></div><div class="meter"><i></i></div></div><h3 class="t-captionStrong">延期最多的任务</h3><div class="card"><div class="item"><div class="t-body">整理书桌 ›</div><div class="t-caption sub">原定 12月3日 · 延期 3 次</div></div></div><h3 class="t-captionStrong">秘书的建议</h3><div class="card pad"><div class="t-body">看着这个月的数字和目标，写几条下个月怎么安排。</div><span class="outlined t-bodyStrong">让秘书写几句</span><div class="t-caption sub">写一次通常扣 1 点，写好就存下来，再打开不扣点。</div></div></div><div class="inputbar"><span class="t-body sub" style="flex:1">跟秘书说说这个月…</span><span class="t-body">发送</span></div></div><ol class="notes">
+<li class="add" data-n="0">新增：周、月、季、年切换，翻页箭头、标题、数字、目标、建议、聊天框跟着变</li>
+<li class="add" data-n="1">新增：之前到期还没确认，只在看当前这一期时出现，只列同级目标</li>
+<li data-n="2">修改：每个目标下面两个按钮，「达成了」「没做到」，再点一次改回</li>
+<li class="add" data-n="3">新增：点了「没做到」可以写原因</li>
+<li class="add" data-n="4">新增：以后到期，只在看当前这一期时出现，只列同级目标</li>
+<li class="add" data-n="9">新增：月、季、年视图的说明</li>
+<li data-n="10">修改：页面标题和入口改叫「目标与复盘」</li>
+</ol></div>
+  </div>
+</div>
+<script>
+  const mk = document.querySelector('.mk');
+  const toggle = document.getElementById('mk-theme');
+  toggle.addEventListener('click', () => {
+    const dark = mk.dataset.theme !== 'dark';
+    mk.dataset.theme = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '切换到浅色' : '切换到深色';
+  });
+  if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) {
+    document.body.classList.add('standalone');
+  }
+</script>
+</body>
+</html>

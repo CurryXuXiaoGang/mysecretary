@@ -71,9 +71,9 @@ flowchart LR
 | `session` | 用公钥校验登录服务的访问令牌、第一次访问时建资料并赠点、测试账户请求头、昵称和语言与账号同步 |
 | `users` | 个人资料与设置、习惯文本、账号注销与数据清除 |
 | `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
-| `tasks` | 年/月/周/日四级任务的查询；按月复盘的统计（只读，算在任务最初定的那个月）和这个月到期的年、月、周目标及结果；任务内容的写入只走聊天，客户端只有两处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）和删除日级任务（`DELETE /tasks/:id`，每次删除记成单独一批撤销记录）；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
-| `review-advice` | 秘书按一个月的复盘数据写建议：有写好了还没看过的直接给，否则查余额、占位、单独调一次模型（25 秒超时，不带工具和聊天记录）、扣点、保存；没写出来不扣点、旧的保留；存着的建议在复盘页聊天时交给聊天 Agent |
-| `batch-compute` | 夜间排期 Agent，写批量运行日志；依赖 `plugins`、`tasks`：照练习计划排的目标，按目标上记着的日子和时间接着排到窗口最后一天（`plan-continue.ts`，纯代码、不调用模型），其余目标交给模型；硬检查同一目标同一天不重复；排期之后把最近 7 天里日期已过、仍未完成的日级任务挪到后面（`overdue-reschedule.ts`，纯代码、不调用模型） |
+| `tasks` | 年、季、月、周目标和日级任务的查询；按周、月、季、年复盘的统计（只读，算在任务最初定的那一期）和到期目标及结果；任务内容的写入只走聊天，客户端只有四处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）、删除日级任务（`DELETE /tasks/:id`）、记目标结果（`PATCH /tasks/:id/outcome`）、给日级任务选归属目标（`PATCH /tasks/:id/goal`），后三种每次记成单独一批撤销记录；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
+| `review-advice` | 秘书按一期（周、月、季、年）的复盘数据写建议：有写好了还没看过的直接给，否则查余额、占位、单独调一次模型（25 秒超时，不带工具和聊天记录）、扣点、保存；没写出来不扣点、旧的保留；存着的建议在复盘页聊天时交给聊天 Agent |
+| `batch-compute` | 夜间排期 Agent，写批量运行日志；依赖 `plugins`、`tasks`：照练习计划排的目标，按目标上记着的日子和时间接着排到窗口最后一天（`plan-continue.ts`，纯代码、不调用模型），其余要拆、没过期的目标交给模型；硬检查同一目标同一天不重复（归到目标的任务也算）；排期之后把最近 7 天里日期已过、仍未完成的日级任务挪到后面（`overdue-reschedule.ts`，纯代码、不调用模型） |
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
 | `legal` | 用户协议、隐私政策的版本管理（启动时自动灌入种子文本）与同意记录 |
@@ -90,9 +90,9 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 |---|---|
 | 用户 | `GET /users/me`、`PATCH /users/me/settings`、`GET/DELETE /users/me/habit`、`DELETE /users/me`（注销） |
 | 测试账户 | `POST /test-account/switch`、`POST /test-account/reset`（都要登录；切换要求调用者在 `test_account.owner_user_ids` 名单里，清空只有测试账户自己能调；规格见 `auth/test-account`、`user/test-account-reset`） |
-| 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号，复盘页带月份，回答插件的到点提问时带插件编号）、`GET /chat/messages?before_id=&limit=` |
-| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/review`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
-| 复盘建议 | `GET /review-advice?month=`（没写过时 `advice` 为空）、`POST /review-advice`（正文 `{ month, seen? }`，`seen` 是页面上那份的 `writtenAt`，存着更晚的就直接返回、不扣点；否则调模型、按输出扣点；没有可写的 400，点数不够 402，上一份还在写 409，没写出来 502 不扣点） |
+| 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号，复盘页带周期编号，回答插件的到点提问时带插件编号）、`GET /chat/messages?before_id=&limit=` |
+| 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/review`（可带 `view=week\|month\|quarter\|year` 或 `period=2026W53\|2026-12\|2026-Q4\|2026`，都不带是当月）、`/tasks/hierarchy`、`/tasks/:id`（日级任务多返回归属和可选目标，目标多返回结果和归到它的事）；`PATCH /tasks/:id/completion`、`/tasks/:id/outcome`（只收目标，`{ status: 1\|2\|4, note? }`）、`/tasks/:id/goal`（只收没有上级的日级任务，`{ goalId }`）；`DELETE /tasks/:id`（只收日级任务） |
+| 复盘建议 | `GET /review-advice?period=`（没写过时 `advice` 为空）、`POST /review-advice`（正文 `{ period, seen? }`，`seen` 是页面上那份的 `writtenAt`，存着更晚的就直接返回、不扣点；否则调模型、按输出扣点；没有可写的 400，点数不够 402，上一份还在写 409，没写出来 502 不扣点） |
 | 日历同步 | `POST /calendar-sync/ack` |
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/alipay/web-orders`（网页下单）、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
@@ -185,7 +185,7 @@ frontend/lib/
 
 聊天页是主界面：发消息后以 SSE 读取 `text`、`status`（顶部状态行显示联网进度）、`tool_result`、`done`、`error` 五类事件边收边渲染；`done` 之后刷新历史并触发日历同步和语音朗读。三种主动问候只在客户端本地生成。
 
-日历页、任务详情页和复盘页的底部各有一个内嵌聊天框（常驻输入条，加一个向上展开的半屏对话面板），和聊天页是同一段对话，同样支持语音输入、朗读和流式回复；聊天页、三个内嵌聊天框和提问页五处共用 `pages/chat/widgets/` 下的消息列表、朗读和输入条部件；插件到点提醒的提问页（`/ask/:id`）整页就是对话，插件在问的那句画在最下面，不用半屏的 `InlineChat`。发送时附带页面上下文（日历页是当时选中的日期，详情页是任务编号，复盘页是正在看的月份），每次回复结束后页面自动刷新：日历页重取选中日期的任务和月历圆点，详情页重取这条任务，复盘页重取这个月的数字、目标和建议。日历页的日级任务卡片可以向左滑动删除，详情页右上角有删除按钮。
+日历页、任务详情页和复盘页的底部各有一个内嵌聊天框（常驻输入条，加一个向上展开的半屏对话面板），和聊天页是同一段对话，同样支持语音输入、朗读和流式回复；聊天页、三个内嵌聊天框和提问页五处共用 `pages/chat/widgets/` 下的消息列表、朗读和输入条部件；插件到点提醒的提问页（`/ask/:id`）整页就是对话，插件在问的那句画在最下面，不用半屏的 `InlineChat`。发送时附带页面上下文（日历页是当时选中的日期，详情页是任务编号，复盘页是正在看的那一期），每次回复结束后页面自动刷新：日历页重取选中日期的任务和月历圆点，详情页重取这条任务，复盘页重取这一期的数字、目标和建议。日历页的日级任务卡片可以向左滑动删除，详情页右上角有删除按钮。
 
 语音输入：手机按住说话，把麦克风音频（16kHz、单声道、16 位 PCM）经 WebSocket（`/api/voice/transcribe`，握手带访问令牌）发给后端，后端转给 Amazon Transcribe 流式识别（新加坡区；识别语言不看界面语言，默认中文加英文由 AWS 逐段判断，协议里没有语言字段），中间结果和定稿文字原路推回，输入框边说边出字；原地松开全文留在输入框里，用户可以修改，点发送才发出，不要了点框里的「✕」；上滑松开等完整结果出来后直接发送；下滑松开进输入框并弹出键盘。发出的文字都带 `inputType: 2`。音频只在内存中转发，不落盘、不进日志；每个用户同一时刻最多一路，单次最长 60 秒。
 
@@ -197,7 +197,7 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）、充值（`/billing`，付完款回来怎么确认到账在 `src/billing/`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹；电脑睡着、断了网错过的，晚 5 分钟以内补一次。响过哪几条记在 `localStorage`，刷新、换一个标签页来响都不重复。在一个标签页里退出登录，别的标签页也停下（`localStorage` 的 `signedOut`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、目标与复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）、充值（`/billing`，付完款回来怎么确认到账在 `src/billing/`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹；电脑睡着、断了网错过的，晚 5 分钟以内补一次。响过哪几条记在 `localStorage`，刷新、换一个标签页来响都不重复。在一个标签页里退出登录，别的标签页也停下（`localStorage` 的 `signedOut`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
 
 崩溃上报：生产构建的网页和发布版 App（Android、iOS）出错时发 `POST /api/client-errors`，只含错误类型、代码位置、平台、版本号、页面模板和时间，不含错误消息原文，不带令牌和 Cookie；发不出去的存在本机（最多 10 条、7 天），下次启动补发。Android 和 iOS 的原生崩溃、无响应由系统记录，下次打开时取调用帧补报。
 
