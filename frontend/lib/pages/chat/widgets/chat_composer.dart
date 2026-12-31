@@ -192,6 +192,9 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     unawaited(markVoiceGestureHintDone());
     if (outcome.release == VoiceRelease.edit) {
       _openKeyboard();
+    } else if (!_onTopPage()) {
+      // 等结果的时候切到或打开了别的页面：不发送，字留着。切标签的过渡动画里旧输入框还活着，
+      // 这时发出去，新页面从草稿里读到的同一句话会再发一遍
     } else if (!outcome.complete) {
       showVoiceMessage(context, _inputAreaKey, l.voiceSendIncomplete);
     } else if (ref.read(chatProvider).isStreaming) {
@@ -202,11 +205,22 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     }
   }
 
+  // 用户眼前是不是这个页面。聊天、日历在外壳自己的 Navigator 里，盖在外壳上面的页面要往外一层层看
+  bool _onTopPage() {
+    ModalRoute<Object?>? route = ModalRoute.of(context);
+    while (route != null) {
+      if (!route.isCurrent) return false;
+      final navigator = route.navigator;
+      route = navigator == null ? null : ModalRoute.of(navigator.context);
+    }
+    return true;
+  }
+
   // 下一帧输入框才解除只读。框原来就有焦点时 requestFocus 不会弹键盘，所以找到 EditableText 直接要键盘
   void _openKeyboard() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // 等结果的时候已经去了别的页面：不把键盘弹到那边
-      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      if (!mounted || !_onTopPage()) return;
       _inputFocus.context?.findAncestorStateOfType<EditableTextState>()?.requestKeyboard();
     });
     WidgetsBinding.instance.scheduleFrame();
