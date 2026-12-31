@@ -1,6 +1,6 @@
 {
   "canCreate": true,
-  "market":false,
+  "market": false,
   "purposes": [
     {
       "id": "log",
