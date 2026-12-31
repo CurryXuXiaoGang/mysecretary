@@ -19,7 +19,7 @@
 ### Modified Capabilities
 
 - `notification/task-reminder`：清除任务通知的时机加上登录失效。
-- `notification/plugin-reminder`：登录失效时也清除插件提醒。这项能力的主规格还没建立（在变更 `add-plugin-reminders` 里，未归档），这里用新增要求表达，和它互不覆盖。
+- `notification/plugin-reminder`：清除插件提醒的时机加上登录失效。
 
 ## Impact
 
