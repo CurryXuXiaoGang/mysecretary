@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { usage } from './analytics/usage';
 import { dropDrafts } from './builder/tabDraft';
+import { RemotePlugin } from './pages/RemotePlugin';
 import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogin } from './api';
 import { Comebacks, watchComeback } from './comeback';
 import { getLang, t, useLang } from './i18n';
@@ -288,6 +289,7 @@ export function App() {
         <Route path="/billing" element={<Billing userId={user.id} />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
+        <Route path="/plugins/new/remote" element={<RemotePlugin />} />
         <Route path="/plugins/:id/edit" element={<PluginBuilder userId={user.id} />} />
         <Route path="/plugins/:id" element={<PluginDetail userId={user.id} />} />
         <Route path="/plugin/:id" element={<PluginPage />} />
