@@ -106,7 +106,13 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
       return;
     }
-    if (mounted) setState(() => _actionLoading = false);
+    if (!mounted) return;
+    setState(() => _actionLoading = false);
+    // 用不了又不是自己建的：卸掉以后什么都不剩，回上一页
+    final summary = _detail?.summary;
+    if (summary != null && summary.unavailable && !summary.mine) {
+      context.canPop() ? context.pop('deleted') : context.go('/plugins');
+    }
   }
 
   void _requestDisconnect() {

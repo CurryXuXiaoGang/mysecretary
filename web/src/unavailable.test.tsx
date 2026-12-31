@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { button, click, json, open, plugin, sent, server, setUp, tearDown, text } from './builder/testPage';
+import { button, click, json, open, path, plugin, sent, server, setUp, tearDown, text } from './builder/testPage';
 import { setLang } from './i18n';
 
 // 移出名单以后：列表里照样有一行，详情只剩断开和卸载（自己接入的是删除）
@@ -39,5 +39,19 @@ describe('用不了的插件', () => {
     await open('/plugins/r-abc');
     expect([...document.querySelectorAll('.ops button, .ops a')].map((e) => e.textContent)).toEqual(['Delete']);
     expect(text()).toContain('Unavailable for now');
+  });
+
+  it('卸掉以后这一行就没有了：回插件列表，不停在「插件不存在」', async () => {
+    server.shelf = [off('youdao-notes', { connection: 'none' })];
+    server.answer = (method, url) => {
+      if (method !== 'DELETE' || url !== '/api/plugins/youdao-notes/installation') return undefined;
+      server.shelf = [];
+      return json({});
+    };
+    await open('/plugins/youdao-notes');
+    await click(button('卸载'));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '卸载' }));
+    expect(path()).toBe('/plugins');
+    expect(text()).not.toContain('插件不存在');
   });
 });

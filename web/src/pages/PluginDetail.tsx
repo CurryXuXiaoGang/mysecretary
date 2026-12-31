@@ -85,6 +85,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
     await api(`${path}/${what}`, method);
     if (!live()) return;
     if (method === 'DELETE') setOutdated(plugin); // 断开和卸载都会删掉连接
+    // 用不了又不是自己建的：卸掉以后什么都不剩，这一页再取就是「插件不存在」
+    if (what === 'installation' && off && !plugin.mine) return navigate('/plugins', { replace: true, state });
     await reload();
   }, reload);
   const authorize = () => act(async (live) => {

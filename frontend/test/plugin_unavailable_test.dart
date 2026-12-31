@@ -75,6 +75,18 @@ void main() {
     expect(find.text('这个插件现在不能用'), findsOneWidget);
   });
 
+  testWidgets('卸掉以后回插件列表', (tester) async {
+    await open(tester, '/plugins', _off(connection: 'none'));
+    await tester.tap(find.text('有道笔记'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(zhL10n.pluginUninstall));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, zhL10n.pluginUninstall));
+    await tester.pumpAndSettle();
+    expect(find.byType(PluginDetailPage), findsNothing);
+    expect(find.byType(PluginListPage), findsOneWidget);
+  });
+
   testWidgets('自己接入的、卸载过的：只有删除', (tester) async {
     await open(tester, '/plugins/r-abc', _off(installed: false, mine: true, connection: 'none'));
     expect(find.text(zhL10n.pluginDelete), findsOneWidget);
