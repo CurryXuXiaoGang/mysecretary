@@ -3,6 +3,7 @@ export interface Note { id: string; title: string; content: string; at: Date | n
 
 export interface NoteBackend {
   verify(key: string): Promise<void>;
+  /** 写入请求发出以后结果不明（超时、断线、返回里看不出）抛 NoteUncertainError；别的错都表示没记下 */
   add(key: string, note: { title: string; content: string }): Promise<void>;
   /** 搜到的可能只有标题，content 是空串 */
   search(key: string, keyword: string): Promise<Note[]>;
@@ -17,4 +18,8 @@ export class NoteAuthError extends Error {
 
 export class NoteUnavailableError extends Error {
   constructor() { super('笔记服务用不了'); this.name = 'NoteUnavailableError'; }
+}
+
+export class NoteUncertainError extends Error {
+  constructor() { super('不确定记上没有'); this.name = 'NoteUncertainError'; }
 }

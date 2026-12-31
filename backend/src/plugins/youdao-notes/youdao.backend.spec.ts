@@ -3,7 +3,9 @@ import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { SdkMcpClient } from '../mcp/mcp-client';
 import { startFakeMcp, type FakeMcp, type FakeTool } from '../testing/fake-mcp-server';
-import { NoteAuthError, NoteUnavailableError } from '../personal-notes/note-backend';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { NoteAuthError, NoteUnavailableError, NoteUncertainError } from '../personal-notes/note-backend';
 import { YoudaoBackend } from './youdao.backend';
 
 const KEY = 'good-youdao-key-000';
@@ -125,7 +127,8 @@ describe('YoudaoBackend', () => {
   });
 
   it.each([
-    ['{"code":10002,"msg":"x"}', NoteAuthError], ['Auth failed', NoteAuthError], ['server busy', NoteUnavailableError],
+    ['{"code":10002,"msg":"x"}', NoteAuthError], ['authentication failed', NoteAuthError], ['401 Unauthorized', NoteAuthError], ['Invalid API Key', NoteAuthError],
+    ['server busy', NoteUnavailableError], ['author not found', NoteUnavailableError], ['id 2100025 missing', NoteUnavailableError],
   ])('isError %s', async (text, type) => {
     const b = await backend([tool('createNote', { title: z.string(), content: z.string() }, () => ({ text, isError: true }))]);
     await expect(b.add(KEY, { title: 't', content: 'c' })).rejects.toBeInstanceOf(type);
@@ -150,5 +153,145 @@ describe('YoudaoBackend', () => {
     expect(all).toContain('createNote(title:string!,content:string!)');
     expect(all).toContain('searchNotes(keyword:string!,startIndex:number)');
     for (const secret of [KEY, '旧文', '新文']) expect(all).not.toContain(secret);
+  });
+});
+
+const quick = () => new SdkMcpClient(undefined, { timeoutMs: 1500, maxBytes: 100_000 });
+const never = () => new Promise<never>(() => {});
+const note = { title: 't', content: 'c' };
+const connections = () => fake!.seen.filter(r => r.method === 'GET' && r.url === '/sse').length;
+
+describe('YoudaoBackend：写入发出之后出事，不能说没记下', () => {
+  it.each([['保存任意类型笔记', saveAny], ['createNote', create]] as const)('%s 超时 → NoteUncertainError', async (_label, make) => {
+    const slow = { ...make(), handle: never };
+    await backend([slow]);
+    await expect(new YoudaoBackend(quick(), fake!.sseUrl).add(KEY, note)).rejects.toBeInstanceOf(NoteUncertainError);
+  });
+
+  it('还没发出写入就失败的照旧是没记下：连接一直没反应', async () => {
+    const silent = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/event-stream' }); res.write(':\n\n'); });
+    await new Promise<void>(resolve => silent.listen(0, '127.0.0.1', resolve));
+    try {
+      const url = `http://127.0.0.1:${(silent.address() as AddressInfo).port}/sse`;
+      await expect(new YoudaoBackend(quick(), url).add(KEY, note)).rejects.toBeInstanceOf(NoteUnavailableError);
+    } finally {
+      silent.closeAllConnections();
+      silent.close();
+    }
+  });
+
+  it('一次操作只连一次，列工具和调用共用一个总时限', async () => {
+    const b = await backend();
+    await b.add(KEY, note);
+    expect(connections()).toBe(1);
+    await b.search(KEY, 'x');
+    await b.read(KEY, 'f1');
+    await b.recent(KEY);
+    await b.verify(KEY);
+    expect(connections()).toBe(5);
+  });
+});
+
+describe('YoudaoBackend：写入结果要检查', () => {
+  const saving = (out: () => ReturnType<FakeTool['handle']>) =>
+    backend([{ ...saveAny(), handle: out }]);
+  const creating = (out: () => ReturnType<FakeTool['handle']>) =>
+    backend([{ ...create(), handle: out }]);
+
+  it.each([
+    [{ code: 500, msg: 'x' }, NoteUnavailableError],
+    [{ fileId: 'f', code: '1001' }, NoteUnavailableError],
+    [{ fileId: 'f', error: 'quota' }, NoteUnavailableError],
+    [{ data: { error: 'quota' } }, NoteUnavailableError],
+    [{ status: { code: 10002 } }, NoteAuthError],
+  ])('返回体带失败结果码或 error：%j', async (body, type) => {
+    for (const make of [saving, creating]) {
+      const b = await make(json(body));
+      await expect(b.add(KEY, note)).rejects.toBeInstanceOf(type);
+    }
+  });
+
+  it.each([{ fileId: 'f' }, { fileId: 7 }, { data: { fileId: 'f' } }, { code: 0, fileId: 'f' }, { code: 200, data: { fileId: 'f' }, error: null }])(
+    '成功：%j', async (body) => {
+      const b = await saving(json(body));
+      await expect(b.add(KEY, note)).resolves.toBeUndefined();
+    });
+
+  it.each(['{}', '{"code":0}', 'ok'])('保存任意类型笔记没给 fileId → 不确定：%s', async (text) => {
+    const b = await saving(() => ({ text }));
+    await expect(b.add(KEY, note)).rejects.toBeInstanceOf(NoteUncertainError);
+  });
+
+  it.each(['笔记创建成功', '{}', '{"code":0}'])('createNote 的成功提示照认：%s', async (text) => {
+    const b = await creating(() => ({ text }));
+    await expect(b.add(KEY, note)).resolves.toBeUndefined();
+  });
+});
+
+describe('YoudaoBackend：认工具要收紧', () => {
+  const full = { title: z.string(), type: z.string(), content: z.string() };
+
+  it('改、删、挪的工具和必填参数多出来的，都不当保存', async () => {
+    const b = await backend([
+      tool('updateNote', full, json({ fileId: 'x' })),
+      tool('deleteAndSave', full, json({ fileId: 'x' })),
+      tool('saveIntoFolder', { ...full, folderId: z.string() }, json({ fileId: 'x' })),
+      tool('renameNote', full, json({ fileId: 'x' })),
+      tool('saveAnyNote', { ...full, parentId: z.string().optional() }, json({ fileId: 'x' })),
+    ]);
+    await b.add(KEY, note);
+    expect(calls.map(c => c[0])).toEqual(['saveAnyNote']);
+  });
+
+  it('createNotebook 之类不当成记笔记', async () => {
+    const b = await backend([
+      tool('createNotebook', { title: z.string() }, json({})),
+      tool('create_note_folder', { title: z.string() }, json({})),
+      tool('createNoteDir', { title: z.string() }, json({})),
+      tool('updateOrCreateNote', { title: z.string(), content: z.string() }, json({})),
+      tool('createNoteWithTag', { title: z.string(), content: z.string(), tag: z.string() }, json({})),
+    ]);
+    await expect(b.add(KEY, note)).rejects.toBeInstanceOf(NoteUnavailableError);
+    expect(calls).toEqual([]);
+  });
+
+  it('读、搜、最近的宽松匹配不会认到写类工具', async () => {
+    const b = await backend([
+      tool('deleteSearchNote', { keyword: z.string() }, json({ entries: [] })),
+      tool('updateAndGetNoteContent', { fileId: z.string() }, json({ content: 'c' })),
+      tool('removeRecentNote', {}, json([])),
+    ]);
+    await expect(b.search(KEY, 'x')).rejects.toBeInstanceOf(NoteUnavailableError);
+    await expect(b.read(KEY, 'f')).rejects.toBeInstanceOf(NoteUnavailableError);
+    await expect(b.recent(KEY)).rejects.toBeInstanceOf(NoteUnavailableError);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('YoudaoBackend：对方给的值要限长、数字编号要认', () => {
+  it('标题截 80 字，数字编号转字符串，太长的编号丢掉', async () => {
+    const long = '长'.repeat(200);
+    const b = await backend(tools({
+      search: tool('searchNotes', { keyword: z.string() }, json({ entries: [{ id: 12, name: long }, { id: 'x'.repeat(101), name: 'n' }] })),
+      recent: tool('getRecentFavoriteNotes', {}, json([{ fileId: 34, title: long, content: '' }, { fileId: 'x'.repeat(101), title: 'n' }])),
+    }));
+    await expect(b.search(KEY, 'x')).resolves.toEqual([{ id: '12', title: '长'.repeat(80), content: '', at: null }]);
+    await expect(b.recent(KEY)).resolves.toEqual([{ id: '34', title: '长'.repeat(80), content: '', at: null }]);
+  });
+
+  it('读的参数要数字时传数字', async () => {
+    const b = await backend([tool('getNoteTextContent', { fileId: z.number() }, json({ content: 'c' }))]);
+    await b.read(KEY, '34');
+    expect(calls).toEqual([['getNoteTextContent', { fileId: 34 }]]);
+  });
+
+  it('日志里对方给的工具名、参数名截长', async () => {
+    const logged: string[] = [];
+    vi.spyOn(Logger.prototype, 'log').mockImplementation((m: unknown) => { logged.push(String(m)); });
+    const b = await backend(tools({ save: tool('n'.repeat(100), { ['p'.repeat(100)]: z.string() }, json({})) }));
+    await b.verify(KEY);
+    expect(logged.join('')).toContain('n'.repeat(40));
+    expect(logged.join('')).not.toContain('n'.repeat(41));
+    expect(logged.join('')).not.toContain('p'.repeat(41));
   });
 });

@@ -11,6 +11,16 @@ export interface McpClient {
   callTool(server: McpServer, name: string, args: Record<string, unknown>): Promise<McpResult>;
 }
 
+/** 一条连接上的操作 */
+export interface McpSession {
+  listTools(): Promise<McpTool[]>;
+  callTool(name: string, args: Record<string, unknown>): Promise<McpResult>;
+}
+export interface McpSessionClient extends McpClient {
+  /** 一条连接里做几件事，共用一个总时限。run 里抛的错会变成 McpUnavailableError，要区分就在外面记 */
+  withSession<T>(server: McpServer, run: (session: McpSession) => Promise<T>): Promise<T>;
+}
+
 // 两种错误的说明都是固定文字：对方回的原文、请求头里的密钥都不带出来，所以可以直接进日志
 /** 对方明确说密钥不对（401、403） */
 export class McpAuthError extends Error {
@@ -30,7 +40,7 @@ export interface McpLimits { timeoutMs: number; maxBytes: number }
 const DEFAULT_LIMITS: McpLimits = { timeoutMs: 20_000, maxBytes: 1024 * 1024 };
 const MAX_TOOL_PAGES = 10;
 
-export class SdkMcpClient implements McpClient {
+export class SdkMcpClient implements McpSessionClient {
   /**
    * @param fetchImpl 真正发请求的那一层。要对地址做检查（比如用户自己填的服务地址）就换掉它：抛错即算连不上
    */
@@ -40,37 +50,50 @@ export class SdkMcpClient implements McpClient {
   ) {}
 
   listTools(server: McpServer): Promise<McpTool[]> {
-    return this.session(server, async (client, options) => {
-      const tools: McpTool[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < MAX_TOOL_PAGES; page++) {
-        const result = await client.listTools(cursor ? { cursor } : {}, options);
-        for (const t of result.tools) {
-          const readOnly = t.annotations?.readOnlyHint;
-          tools.push({
-            name: t.name,
-            description: t.description ?? '',
-            inputSchema: t.inputSchema as Record<string, unknown>,
-            ...(readOnly === undefined ? {} : { readOnly }),
-          });
-        }
-        cursor = result.nextCursor;
-        if (!cursor) break;
-      }
-      return tools;
-    });
+    return this.withSession(server, session => session.listTools());
   }
 
   callTool(server: McpServer, name: string, args: Record<string, unknown>): Promise<McpResult> {
-    return this.session(server, async (client, options) => {
-      const result = await client.callTool({ name, arguments: args }, undefined, options);
-      const content = (result.content ?? []) as Array<{ type: string; text?: string }>;
-      return {
-        isError: result.isError === true,
-        text: content.filter(c => c.type === 'text').map(c => c.text ?? '').join('\n'),
-        ...(result.structuredContent === undefined ? {} : { structured: result.structuredContent }),
-      };
-    });
+    return this.withSession(server, session => session.callTool(name, args));
+  }
+
+  withSession<T>(server: McpServer, run: (session: McpSession) => Promise<T>): Promise<T> {
+    return this.session(server, (client, options) => run({
+      listTools: () => this.listOn(client, options),
+      callTool: (name, args) => this.callOn(client, options, name, args),
+    }));
+  }
+
+  private async listOn(client: Client, options: { timeout: number }): Promise<McpTool[]> {
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_TOOL_PAGES; page++) {
+      const result = await client.listTools(cursor ? { cursor } : {}, options);
+      for (const t of result.tools) {
+        const readOnly = t.annotations?.readOnlyHint;
+        tools.push({
+          name: t.name,
+          description: t.description ?? '',
+          inputSchema: t.inputSchema as Record<string, unknown>,
+          ...(readOnly === undefined ? {} : { readOnly }),
+        });
+      }
+      cursor = result.nextCursor;
+      if (!cursor) break;
+    }
+    return tools;
+  }
+
+  private async callOn(
+    client: Client, options: { timeout: number }, name: string, args: Record<string, unknown>,
+  ): Promise<McpResult> {
+    const result = await client.callTool({ name, arguments: args }, undefined, options);
+    const content = (result.content ?? []) as Array<{ type: string; text?: string }>;
+    return {
+      isError: result.isError === true,
+      text: content.filter(c => c.type === 'text').map(c => c.text ?? '').join('\n'),
+      ...(result.structuredContent === undefined ? {} : { structured: result.structuredContent }),
+    };
   }
 
   // 一次调用连一次、用完就断：不留长连接，密钥不在内存里多待

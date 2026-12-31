@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Logger } from '@nestjs/common';
 import { youdaoNotesProvider } from '../youdao-notes/youdao.plugin';
-import { NoteAuthError, NoteUnavailableError, type Note, type NoteBackend } from './note-backend';
+import { NoteAuthError, NoteUnavailableError, NoteUncertainError, type Note, type NoteBackend } from './note-backend';
 import { validateProviders } from '../plugin-registry';
 import { validateActionResult, validateChatCard, validatePage } from '../plugin-output';
 import { ReauthRequiredError } from '../plugin-errors';
@@ -123,6 +123,14 @@ describe('聊天能力', () => {
     expect(down.card).toBeUndefined();
   });
 
+  it.each(['zh', 'en'] as const)('写入发出后出事：说不确定，先去看一下，别直接重记（%s）', async (language) => {
+    const backend = fakeBackend({ add: async () => { throw new NoteUncertainError(); } });
+    const { result, card } = await run(make(backend), 'add_note', { content: '内容' }, ctxFor({ language }).ctx);
+    expect(result.saved).toBeUndefined();
+    expect(card).toBeUndefined();
+    expect(result.error).toMatch(language === 'zh' ? /不确定记上没有.*先去有道云笔记里看一下.*别直接重记/ : /may or may not.*check Youdao Note.*before saving it again/i);
+  });
+
   it('日志和结果里没有密钥、没有第三方的原话', async () => {
     const logged: string[] = [];
     for (const level of ['log', 'warn', 'error', 'debug'] as const) {
@@ -237,6 +245,31 @@ describe('插件页', () => {
   it('记下时连不上：只提示，不换页面', async () => {
     const out = await action(make(fakeBackend({ add: async () => { throw new NoteUnavailableError(); } })), ctxFor().ctx, 'x');
     expect(out).toEqual({ toast: expect.stringContaining('暂时用不了'), failed: true });
+  });
+
+  it('写入发出后出事：提示先去看一下，带回全文', async () => {
+    const full = '😀'.repeat(2000);
+    const out = await action(make(fakeBackend({ add: async () => { throw new NoteUncertainError(); } })), ctxFor().ctx, full);
+    expect(out.failed).toBe(true);
+    expect(out.toast).toContain('不确定记上没有');
+    expect(out.page.blocks).toContainEqual({ type: 'text', text: full, copyable: true });
+    expect(out.page.blocks.find((b: any) => b.type === 'notice').text).toContain('别直接重记');
+  });
+
+  it('记上了但最近列表迟迟不回：几秒后按"列表没取到"返回', async () => {
+    vi.useFakeTimers();
+    try {
+      const p = make(fakeBackend({ recent: () => new Promise<never>(() => {}) }));
+      let out: any;
+      void p.handleAction(ctxFor().ctx, { action: 'add_note', text: 'x' }).then(v => { out = v; });
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(out.toast).toBe('已记到有道云笔记');
+      expect(out.failed).toBeUndefined();
+      expect(out.page.blocks.map((b: any) => b.type)).toEqual(['input', 'notice']);
+      expect(out.page.blocks[1].text).toContain('已经记到有道云笔记了');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('空的、超过 2000 字的不发给对方；别的动作不认', async () => {

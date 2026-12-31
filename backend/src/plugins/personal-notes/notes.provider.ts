@@ -11,7 +11,7 @@ import type {
   CapabilityResult, KeyConnector, Localized, PluginAccount, PluginActionRequest, PluginAudience,
   PluginCapability, PluginManifest, PluginProvider, PluginUserContext,
 } from '../plugin.types';
-import { NoteAuthError, type Note, type NoteBackend } from './note-backend';
+import { NoteAuthError, NoteUncertainError, type Note, type NoteBackend } from './note-backend';
 
 export interface NotesPluginSpec {
   manifest: Omit<PluginManifest, 'needsAccount' | 'hasDailyCard'>;
@@ -33,9 +33,13 @@ const PAGE_LIST_MAX = 20;
 const PAGE_BODY_MAX = 100;
 // 插件页带全文的笔记合计上限（UTF-8 字节）：整页 64 KB 里要给卡片本身留足位置
 const PAGE_COPY_BUDGET_BYTES = 24 * 1024;
+// 记下以后刷新列表最多等这么久：写入本身可能已经用掉 20 秒，整个动作要在插件运行时的 30 秒之内返回
+const LIST_AFTER_SAVE_MS = 5_000;
 
 /** error 有值就是没办成 */
-type Outcome<T> = { value?: T; error?: 'auth' | 'down' };
+type Failure = 'auth' | 'down' | 'unsure';
+type Outcome<T> = { value?: T; error?: Failure };
+const CHAT_FAILURE: Record<Failure, string> = { auth: 'chatNeedsReauth', down: 'chatUnavailable', unsure: 'chatUncertain' };
 
 export class NotesProvider implements PluginProvider {
   private readonly logger = new Logger(NotesProvider.name);
@@ -124,16 +128,31 @@ export class NotesProvider implements PluginProvider {
     if (Array.from(content).length > CONTENT_MAX) return { toast: this.text(ctx, 'tooLong'), failed: true };
 
     const saved = await this.call(ctx, key => this.backend.add(key, { title: this.titleFor(ctx, content), content }));
+    if (saved.error === 'unsure') {
+      return { page: this.uncertainPage(ctx, content), toast: this.text(ctx, 'uncertain'), failed: true };
+    }
     if (saved.error) {
       return saved.error === 'auth'
         ? { page: this.notSavedPage(ctx, content), failed: true }
         : { toast: this.text(ctx, 'toastUnavailable'), failed: true };
     }
     const toast = this.text(ctx, 'saved');
-    const found = await this.call(ctx, key => this.backend.recent(key));
+    const found = await this.recentAfterSave(ctx);
     // 两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
     if (!found.error) return { page: this.homePage(ctx, found.value), toast };
     return { page: found.error === 'auth' ? this.reauthPage(ctx) : this.listFailedPage(ctx, 'savedListFailed'), toast };
+  }
+
+  private async recentAfterSave(ctx: PluginUserContext): Promise<Outcome<Note[]>> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<Outcome<Note[]>>(resolve => {
+      timer = setTimeout(() => resolve({ error: 'down' }), LIST_AFTER_SAVE_MS);
+    });
+    try {
+      return await Promise.race([this.call(ctx, key => this.backend.recent(key)), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   // 笔记只在对方账号里，卸载时这边没有要删的
@@ -196,13 +215,13 @@ export class NotesProvider implements PluginProvider {
     };
   }
 
-  private failure(ctx: PluginUserContext, error: 'auth' | 'down'): CapabilityResult {
-    return { result: { error: this.text(ctx, error === 'auth' ? 'chatNeedsReauth' : 'chatUnavailable') } };
+  private failure(ctx: PluginUserContext, error: Failure): CapabilityResult {
+    return { result: { error: this.text(ctx, CHAT_FAILURE[error]) } };
   }
 
   // ── 调对方 ──────────────────────────────────────────────────────────────
 
-  /** 取密钥、调一次对方，把失败归成"要重新连接"和"暂时用不了"两种 */
+  /** 取密钥、调一次对方，把失败归成"要重新连接"、"暂时用不了"和"不确定记上没有"三种 */
   private async call<T>(ctx: PluginUserContext, work: (key: string) => Promise<T>): Promise<Outcome<T>> {
     const access = ctx.account?.access;
     if (!access) return { error: 'auth' };
@@ -216,7 +235,7 @@ export class NotesProvider implements PluginProvider {
       if (err instanceof ReauthRequiredError) return { error: 'auth' };
       // 只记错误种类：原话里可能带着密钥或笔记内容
       this.logger.warn(`插件 ${this.manifest.id} 调用失败：${errorKind(err)}`);
-      return { error: 'down' };
+      return { error: err instanceof NoteUncertainError ? 'unsure' : 'down' };
     }
   }
 
@@ -285,6 +304,15 @@ export class NotesProvider implements PluginProvider {
 
   private reauthPage(ctx: PluginUserContext): PluginPage {
     return this.connectPage(ctx, 'warning', this.text(ctx, 'needsReauth'));
+  }
+
+  /** 不确定记上没有：不放输入框，免得顺手再记一遍；写的全文带回去 */
+  private uncertainPage(ctx: PluginUserContext, content: string): PluginPage {
+    return this.page(ctx, [
+      { type: 'notice', tone: 'warning', text: this.text(ctx, 'uncertain') },
+      { type: 'text', text: this.text(ctx, 'uncertainCopy') },
+      { type: 'text', text: content, copyable: true },
+    ]);
   }
 
   /** 点「记下」时才发现密钥失效：换成这一页后输入框也没了，所以把写的全文带回去给用户复制 */

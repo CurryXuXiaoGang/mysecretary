@@ -33,15 +33,12 @@ function moduleProviders(values: Record<string, unknown>): PluginProvider[] {
 }
 
 describe.skipIf(!ds)('有道云笔记：名单为空或没配', () => {
-  const listTools = vi.spyOn(SdkMcpClient.prototype, 'listTools');
-  const callTool = vi.spyOn(SdkMcpClient.prototype, 'callTool');
+  // 所有跟有道的往来都经过 withSession
+  const session = vi.spyOn(SdkMcpClient.prototype, 'withSession');
 
-  beforeAll(() => {
-    // 任何情况下都不许真的连出去
-    listTools.mockRejectedValue(new Error('测试里不许调有道'));
-    callTool.mockRejectedValue(new Error('测试里不许调有道'));
-  });
-  beforeEach(() => { listTools.mockClear(); callTool.mockClear(); });
+  // 任何情况下都不许真的连出去
+  beforeAll(() => { session.mockRejectedValue(new Error('测试里不许调有道')); });
+  beforeEach(() => { session.mockClear(); });
   afterAll(async () => {
     vi.restoreAllMocks();
     await destroyTestDataSource(ds);
@@ -94,8 +91,7 @@ describe.skipIf(!ds)('有道云笔记：名单为空或没配', () => {
         expect(bridge.buildTools(user, installed, []).map(t => t.name).join()).not.toContain('youdao');
         expect(bridge.promptSection(installed)).not.toContain('有道');
       }
-      expect(listTools).not.toHaveBeenCalled();
-      expect(callTool).not.toHaveBeenCalled();
+      expect(session).not.toHaveBeenCalled();
       expect(JSON.stringify(analytics.events)).not.toContain('youdao');
     } finally {
       await ctx.app.close();
@@ -103,7 +99,7 @@ describe.skipIf(!ds)('有道云笔记：名单为空或没配', () => {
   });
 
   // 对照：同一套接线，名单里有人时是看得到的，上面的 404 不是因为接错了
-  it('对照：名单里的账户和测试账户看得到、有能力', async () => {
+  it('对照：名单里的账户和测试账户看得到、有能力、调得到打桩的那一层', async () => {
     const { ctx, users } = await start({ 'youdao_notes.allowed_user_ids': [1] });
     try {
       for (const id of users) {
@@ -113,7 +109,10 @@ describe.skipIf(!ds)('有道云笔记：名单为空或没配', () => {
         const bridge = ctx.moduleRef.get(PluginChatBridge);
         const tools = bridge.buildTools(user, await bridge.installedFor(user), []);
         expect(tools.map(t => t.name)).toContain('plugin_youdao_notes__add_note');
+        await request(ctx.baseUrl).get('/api/plugins/youdao-notes/page').set(auth).expect(200);
       }
+      // 证明上面"一次都没调"不是因为桩打错了地方
+      expect(session).toHaveBeenCalled();
     } finally {
       await ctx.app.close();
     }
