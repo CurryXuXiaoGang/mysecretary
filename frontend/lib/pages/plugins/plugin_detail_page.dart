@@ -199,18 +199,32 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final page = _pageBehind;
     final plugins = ref.read(pluginsProvider.notifier);
     final installed = ref.read(pluginsProvider).plugins.any((p) => p.id == widget.pluginId && p.installed);
+    final epoch = ApiService().accountEpoch; // 密钥只发给点提交时的账户
     String? error;
     try {
       if (!installed) await plugins.install(widget.pluginId);
-      await ApiService().connectPluginKey(widget.pluginId, key);
+      await ApiService().connectPluginKey(widget.pluginId, key, accountEpoch: epoch);
       // 只在那一页停在"去连接"时重取，上面写着的字不动
       if (page != null && page.mounted) page.refreshConnectPrompt();
       await plugins.load();
+      // 列表没取到时 load 不抛错，页面会还显示未连接
+      if (mounted && ref.read(pluginsProvider).error != null) await _refetchAfterKeySaved(plugins);
     } catch (e) {
       error = errorMessageOf(e);
     }
     if (mounted) setState(() => _actionLoading = false);
     return error;
+  }
+
+  /// 密钥已经存好：单独重取这个插件的状态，还取不到就说一声
+  Future<void> _refetchAfterKeySaved(PluginsNotifier plugins) async {
+    try {
+      await plugins.fetchDetail(widget.pluginId);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.pluginKeyRefreshFailed)));
+    }
   }
 
   @override

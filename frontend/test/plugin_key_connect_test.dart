@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -186,6 +187,56 @@ void main() {
     expect(find.byType(TextField), findsNothing);
     expect(find.text('怎么拿到密钥'), findsNothing);
   });
+
+  testWidgets('安装还没回来就换了账户：密钥不发出去', (tester) async {
+    final install = Completer<void>();
+    http.beforeFetch = (req) async {
+      if (req.path == '/plugins/$_id/installation') await install.future;
+    };
+    await pump(tester);
+
+    await tester.enterText(find.byType(TextField), _fakeKey);
+    await tester.pump();
+    await tester.tap(find.text(_button));
+    await tester.pump();
+    ApiService().enterTestMode(); // ignore: discarded_futures
+    await tester.pump();
+    install.complete();
+    await tester.pumpAndSettle();
+
+    expect(posts(), ['/plugins/$_id/installation']);
+  });
+
+  testWidgets('安装失败：不发密钥，说明显示在区块里', (tester) async {
+    http.statusOf = (req) => req.path == '/plugins/$_id/installation' ? 500 : 200;
+    final ok = http.bodyOf!;
+    http.bodyOf = (req) => req.path == '/plugins/$_id/installation' ? {'message': '装不上'} : ok(req);
+    await pump(tester);
+
+    await submit(tester);
+
+    expect(posts(), ['/plugins/$_id/installation']);
+    expect(find.text('装不上'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, _fakeKey);
+  });
+
+  for (final detailFails in [false, true]) {
+    testWidgets('密钥存好了但列表没刷新出来（详情${detailFails ? '也取不到：提示' : '取得到：显示已连接'}）', (tester) async {
+      installed = true;
+      http.statusOf = (req) {
+        final refreshing = req.method == 'GET' && connection == 'connected';
+        if (refreshing && (req.path == '/plugins' || (detailFails && req.path == '/plugins/$_id'))) return 500;
+        return 200;
+      };
+      await pump(tester);
+
+      await submit(tester);
+
+      expect(http.requests.where((r) => r.path == '/plugins/$_id').length, 2, reason: '重取了详情');
+      expect(find.text('已连接有道云笔记'), detailFails ? findsNothing : findsOneWidget);
+      expect(find.text('密钥已保存，但状态没刷新出来，请稍后重新打开这一页。'), detailFails ? findsOneWidget : findsNothing);
+    });
+  }
 
   test('没有 keyGuide 的插件解析成 null', () {
     final json = _json(installed: false, connection: 'none')..['keyGuide'] = null;

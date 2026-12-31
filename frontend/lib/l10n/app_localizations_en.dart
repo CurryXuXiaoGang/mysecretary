@@ -1374,6 +1374,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter the key only on this page — never send it in chat. It is stored encrypted and deleted when you disconnect.';
 
   @override
+  String get pluginKeyRefreshFailed =>
+      'Your key was saved, but the status could not be refreshed. Please reopen this page later.';
+
+  @override
   String get pluginDisconnect => 'Disconnect';
 
   @override
