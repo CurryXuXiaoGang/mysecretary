@@ -1362,6 +1362,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get pluginKeyHowTo => 'How to get your key';
+
+  @override
+  String pluginKeyOpenPage(String service) {
+    return 'Open the $service page to get your key';
+  }
+
+  @override
+  String get pluginKeyHint =>
+      'Enter the key only on this page — never send it in chat. It is stored encrypted and deleted when you disconnect.';
+
+  @override
+  String get pluginKeyRefreshFailed =>
+      'Your key was saved, but the status could not be refreshed. Please reopen this page later.';
+
+  @override
   String get pluginDisconnect => 'Disconnect';
 
   @override

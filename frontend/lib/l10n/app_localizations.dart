@@ -2456,6 +2456,30 @@ abstract class AppLocalizations {
   /// **'已连接{service}'**
   String pluginConnected(String service);
 
+  /// No description provided for @pluginKeyHowTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'怎么拿到密钥'**
+  String get pluginKeyHowTo;
+
+  /// No description provided for @pluginKeyOpenPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开{service}取密钥的页面'**
+  String pluginKeyOpenPage(String service);
+
+  /// No description provided for @pluginKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'密钥只在这一页填，不要发到聊天里。它会加密保存，断开连接就删掉。'**
+  String get pluginKeyHint;
+
+  /// No description provided for @pluginKeyRefreshFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'密钥已保存，但状态没刷新出来，请稍后重新打开这一页。'**
+  String get pluginKeyRefreshFailed;
+
   /// No description provided for @pluginDisconnect.
   ///
   /// In zh, this message translates to:

@@ -27,9 +27,14 @@ export type PluginDetailDto = PluginSummaryDto & {
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[];
   /** 想开始练时对秘书说的话，详情页的「开始练」把它写进输入框；没有的是 null */
   planStart: string | null;
+  /** 填密钥连接的插件：去哪里拿、分几步、输入框叫什么。别的插件是 null */
+  keyGuide: { url: string; steps: string[]; label: string } | null;
 };
 
-type SummaryExtra = { serviceName: string | null; connection: ConnectionStatus | null; mine?: boolean };
+type SummaryExtra = {
+  serviceName: string | null; connection: ConnectionStatus | null; mine?: boolean;
+  keyGuide?: PluginDetailDto['keyGuide'];
+};
 
 export function toSummary(
   m: PluginManifest,
@@ -68,6 +73,7 @@ export function toDetail(
     willDo: m.willDo.map((x) => pick(x, language)),
     cannotDo: m.cannotDo.map((x) => pick(x, language)),
     planStart: m.planStart ?? null,
+    keyGuide: extra?.keyGuide ?? null,
   };
 }
 

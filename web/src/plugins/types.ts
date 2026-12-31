@@ -7,7 +7,9 @@ export type PluginSummary = {
   reminder?: { times: string[]; days: number[]; text: string; schedule: string } | null; // 到点提醒：几点（HH:MM）、周几（1 是周一）、说什么
 };
 // planStart：想开始练时对秘书说的话，没有的是 null；旧后端不给
-export type PluginDetail = PluginSummary & { description: string; dataLocation: string; willDo: string[]; cannotDo: string[]; planStart?: string | null };
+export type PluginDetail = PluginSummary & { description: string; dataLocation: string; willDo: string[]; cannotDo: string[]; planStart?: string | null; keyGuide?: KeyGuide | null };
+// 填密钥连接的插件：去哪拿、怎么拿、这串东西叫什么；走授权跳转的是 null
+export type KeyGuide = { url: string; steps: string[]; label: string };
 
 export type PluginAction = { id: string; payload?: Record<string, unknown> };
 export type PluginCardItem = {

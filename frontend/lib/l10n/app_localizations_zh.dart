@@ -1262,6 +1262,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get pluginKeyHowTo => '怎么拿到密钥';
+
+  @override
+  String pluginKeyOpenPage(String service) {
+    return '打开$service取密钥的页面';
+  }
+
+  @override
+  String get pluginKeyHint => '密钥只在这一页填，不要发到聊天里。它会加密保存，断开连接就删掉。';
+
+  @override
+  String get pluginKeyRefreshFailed => '密钥已保存，但状态没刷新出来，请稍后重新打开这一页。';
+
+  @override
   String get pluginDisconnect => '断开连接';
 
   @override

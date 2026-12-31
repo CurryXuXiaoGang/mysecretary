@@ -59,9 +59,23 @@ export interface AccountConnector {
   onConnected(ctx: PluginUserContext, access: AccessHandle): Promise<void>;
 }
 
+/** 「填密钥」的账号连接：用户自己去对方网站生成一串密钥，贴进插件页。密钥存进 plugin_connections，
+ *  加密方式和授权凭证一样；ctx.account.access.token() 拿到的就是它 */
+export interface KeyConnector {
+  kind: 'key';
+  /** 去哪里拿密钥、分几步、输入框叫什么。两端照着画，不各写一份 */
+  guide: { url: string; steps: Localized[]; label: Localized };
+  /** 存之前真的调一次。密钥不对抛 ReauthRequiredError；对方连不上抛别的错，两种要让用户分得清 */
+  verify(ctx: PluginUserContext, key: string): Promise<void>;
+}
+
+export function isKeyConnector(connector: AccountConnector | KeyConnector): connector is KeyConnector {
+  return 'kind' in connector && connector.kind === 'key';
+}
+
 export interface PluginAccount {
   serviceName: Localized;
-  connector: AccountConnector;
+  connector: AccountConnector | KeyConnector;
 }
 
 export type ConnectionStatus = 'none' | 'connected' | 'needs_reauth';
@@ -99,6 +113,8 @@ export interface PluginProvider {
   readonly account?: PluginAccount;
   /** 能排进日程的练习计划：官方方案、有计划的自建插件才有 */
   readonly practicePlan?: PracticePlan;
+  /** 能记笔记的插件。装了两个以上时，秘书要先问记到哪个 */
+  readonly savesNotes?: boolean;
   isAvailableTo?(audience: PluginAudience): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;

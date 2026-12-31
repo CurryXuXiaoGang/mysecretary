@@ -48,7 +48,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；第一个先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |
-| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是练习计划（官方方案的文件检查和 `GoalPlanProvider`；官方方案和自建计划都是 `PracticePlan`，哪几天几点、给用户看的一句话和卡片、任务怎么填都是纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
+| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证；PKCE OAuth 授权和「填密钥」两种）；`plugins/mcp/` 是 MCP 客户端（超时、大小上限、不跟跳转）；`plugins/personal-notes/` 和 `plugins/youdao-notes/` 是有道云笔记；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是练习计划（官方方案的文件检查和 `GoalPlanProvider`；官方方案和自建计划都是 `PracticePlan`，哪几天几点、给用户看的一句话和卡片、任务怎么填都是纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
 | `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe；App 带 `Authorization` 头，网页带登录 Cookie | WebSocket `/api/voice/transcribe` | `session` |
@@ -128,6 +128,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 依赖 | 用在哪里 | 没配置时 |
 |---|---|---|
 | DeepSeek 或 Claude | 聊天 Agent 和夜间排期（`chat/llm.service.ts`） | 选中的供应商没配密钥，启动失败 |
+| 有道云笔记 MCP（`open.mail.163.com`） | 名单里的用户记、搜、读自己的笔记（`plugins/youdao-notes/`），密钥由用户自己填 | 那一次操作告诉用户暂时用不了，其他功能不受影响 |
 | Tavily | 联网搜索（`search/`） | 可选，关闭，不向模型提供搜索工具 |
 | curryxu.com 登录服务 | 校验访问令牌用的公钥、账号注销通知、昵称同步 `POST /api/auth/nickname/sync`、语言同步 `POST /api/auth/language/sync`（`session/`） | 取不到公钥时接口返回 503；昵称同步超时或出错时，改昵称返回 503、什么都不改，对齐不影响原请求、只记日志，1 分钟后的请求再试（返回 400 的不再试）；语言同步超时或出错时，点选语言返回 503、什么都不改，不补写 |
 | Amazon Transcribe | 语音转写（`voice/`） | 未核实 |

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../api';
+import { api, sameUser } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { withLine } from '../chat/draft';
 import { useChat } from '../chat/store';
 import { useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
+import { KeyConnect } from '../plugins/KeyConnect';
 import { leave } from '../plugins/leave';
 import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
 import { PluginDetail as Info } from '../plugins/types';
@@ -21,7 +22,7 @@ const refusals = new Map<string | null, Key>([
   ['denied', 'connectDenied'], ['unavailable', 'connectUnavailable'], ['setupFailed', 'connectSetupFailed'], ['linkExpired', 'connectExpired'],
 ]);
 
-function Detail({ id }: { id: string }) {
+function Detail({ id, userId }: { id: string; userId: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
   const builder = useLoad<{ canCreate: boolean }>('/plugins/builder'), canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
@@ -43,6 +44,7 @@ function Detail({ id }: { id: string }) {
   const service = plugin?.serviceName ?? '';
   const refusal = plugin?.needsAccount ? refusals.get(connect) : undefined;
   const toConnect = plugin?.needsAccount && plugin.connection !== 'connected';
+  const keyGuide = toConnect ? plugin?.keyGuide : null; // 有它的在本页填密钥，不跳去授权
   const planStart = plugin?.installed ? plugin.planStart : null;
   const { draft: [draft, setDraft] } = useChat();
   const statusKnown = !(error && plugin === outdated); // 重取也失败时，上面的连接状态是旧的，不能再写
@@ -81,6 +83,15 @@ function Detail({ id }: { id: string }) {
     const result = await leave(authorizeUrl); // 走成了就等不到
     if (result === 'stopped' && live()) leaving.current = false; // 只是等久了的话，对方可能还在加载
   }, reload);
+  const connectWithKey = (key: string, saved: () => void) => act(async (live) => {
+    if (!(await sameUser(userId)) || !live()) return true; // 别的窗口换了账号：密钥不能存进那个账户，整页正在换掉
+    if (!plugin?.installed) await api(`${path}/installation`, 'POST');
+    if (!live()) return;
+    await api(`${path}/connection/key`, 'POST', { key });
+    if (!live()) return;
+    saved();
+    await reload();
+  }, reload);
   const remove = () => act(async (live) => {
     await api(`/plugins/mine/${encodeURIComponent(id)}`, 'DELETE');
     if (!live()) return;
@@ -100,6 +111,7 @@ function Detail({ id }: { id: string }) {
   };
   // 不经过 act：授权没成功的原因可能还没机会显示
   const retry = <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button>;
+  const problem = (failure || error) && <p className="error" role="alert">{failure || error}{error && <> {retry}</>}</p>;
   return (
     <div className="page">
       <PageHeader title={plugin?.name ?? t('pluginsTitle')} onBack={back} />
@@ -129,8 +141,10 @@ function Detail({ id }: { id: string }) {
             <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
             <div className="ops">
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
-              {(failure || error) && <p className="error" role="alert">{failure || error}{error && <> {retry}</>}</p>}
-              {toConnect && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
+              {keyGuide
+                ? <KeyConnect service={service} guide={keyGuide} busy={busy} problem={problem} onSubmit={(key, saved) => void connectWithKey(key, saved)} />
+                : problem}
+              {toConnect && !keyGuide && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
               {!toConnect && !plugin.installed &&
                 <button className="primary" disabled={busy} onClick={() => void change('POST', 'installation')}>{t('pluginInstall')}</button>}
               {!toConnect && plugin.installed &&
@@ -162,7 +176,7 @@ function Detail({ id }: { id: string }) {
   );
 }
 
-export function PluginDetail() {
+export function PluginDetail({ userId }: { userId: string }) {
   const { id = '' } = useParams();
-  return <Detail key={id} id={id} />;
+  return <Detail key={id} id={id} userId={userId} />;
 }
