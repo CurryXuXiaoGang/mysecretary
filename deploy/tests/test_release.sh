@@ -130,6 +130,58 @@ EOF
   assert_before "先推送再部署" '^docker push' 'cloudformation deploy'
 }
 
+# 镜像不在仓库里、本机也没有基础镜像；拉取时地址匹配 $1 的会失败
+stub_base_image_pull() {
+  stub ecr_describe-images <<'EOF'
+echo "An error occurred (ImageNotFoundException) when calling the DescribeImages operation" >&2
+exit 254
+EOF
+  cat >"$STUB_DIR/bin/docker" <<EOF
+#!/usr/bin/env bash
+echo "docker \$*" >>"\$STUB_LOG"
+case "\$*" in
+  "image inspect"*) exit 1 ;;
+  pull*$1*) echo "toomanyrequests: Data limit exceeded" >&2; exit 1 ;;
+esac
+cat >/dev/null 2>&1 <&0 || true
+EOF
+}
+
+test_base_image_comes_from_the_default_source() {
+  release_env
+  stub_base_image_pull nothing-fails
+  run_release
+  assert_rc "发布成功" 0
+  assert_called "用默认来源构建" '^docker build .*NODE_IMAGE=public\.ecr\.aws/'
+  assert_not_called "不碰备用来源" 'docker\.io/'
+}
+
+test_base_image_falls_back_to_docker_hub() {
+  release_env
+  stub_base_image_pull public.ecr.aws
+  run_release
+  assert_rc "发布成功" 0
+  assert_called "用备用来源构建" '^docker build .*NODE_IMAGE=docker\.io/library/node:24-bookworm-slim '
+  assert_out_contains "说明换了来源" "换 docker.io/"
+}
+
+test_release_stops_when_no_source_has_the_base_image() {
+  release_env
+  stub_base_image_pull node
+  run_release
+  assert_rc_nonzero "发布失败"
+  assert_not_called "不构建" '^docker build'
+  assert_not_called "不部署" 'cloudformation deploy'
+}
+
+test_dockerfile_and_release_agree_on_the_base_image() {
+  local in_dockerfile in_script
+  in_dockerfile="$(sed -n 's/^ARG NODE_IMAGE=//p' "$DEPLOY_DIR/../backend/Dockerfile")"
+  in_script="$(sed -n 's/^NODE_IMAGE=//p' "$DEPLOY_DIR/release.sh")"
+  assert_eq "默认基础镜像一致" "$in_dockerfile" "$in_script"
+  assert_eq "备用来源是同名同标签" "docker.io/library/${in_script##*/}" "$(sed -n 's/^NODE_FALLBACK_IMAGE=//p' "$DEPLOY_DIR/release.sh")"
+}
+
 test_releasing_the_same_commit_twice_pushes_once() {
   release_env
   stub ecr_describe-images <<'EOF'
