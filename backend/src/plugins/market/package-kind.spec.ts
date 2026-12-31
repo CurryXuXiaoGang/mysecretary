@@ -3,6 +3,7 @@ import { PackageKinds, type PackageKind } from './package-kind';
 
 const kind = (name: PackageKind['kind']): PackageKind => ({
   kind: name,
+  source: async () => null,
   parse: raw => raw,
   toProvider: () => { throw new Error('用不到'); },
   reviewFacts: () => [],

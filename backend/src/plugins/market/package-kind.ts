@@ -7,6 +7,12 @@ import type { Localized, PluginProvider } from '../plugin.types';
  */
 export interface PackageKind<P = unknown> {
   readonly kind: 'recipe' | 'remote';
+  /**
+   * 「申请上架」时取作者自己那份插件包。不是他的、不存在的，都返回 null。
+   * 返回的包会存成快照、给审核的人看、给装的人用，里面不能有密钥：
+   * 作者填的密钥留在账号连接那边，装的人各填各的。
+   */
+  source(userId: string, pluginId: string): Promise<unknown | null>;
   /** 检查一份插件包，不合格就抛，带原因 */
   parse(raw: unknown): P;
   /** 用这份包造出能用的插件 */
