@@ -113,7 +113,8 @@ export class MarketService {
   /** 新装：要在名单里，而且还在市场上 */
   async assertInstallable(user: User, id: string): Promise<void> {
     this.assertCanUse(user);
-    if (!(await this.plugins.findOneBy({ id, state: 'listed' }))) throw new PluginNotFoundError();
+    const row = await this.plugins.findOneBy({ id, state: 'listed' });
+    if (!row || !(this.provider(row).allowsMarketUser?.(user.id, user.isTest === true) ?? true)) throw new PluginNotFoundError();
   }
 
   // ── 市场 ──
@@ -122,6 +123,7 @@ export class MarketService {
     this.assertCanUse(user);
     const rows = await this.plugins.find({ where: { state: 'listed' }, order: { publishedAt: 'DESC' } });
     return rows.map(r => this.provider(r))
+      .filter(p => p.allowsMarketUser?.(user.id, user.isTest === true) ?? true)
       .filter(p => !p.manifest.singleLanguage || p.manifest.singleLanguage === language);
   }
 

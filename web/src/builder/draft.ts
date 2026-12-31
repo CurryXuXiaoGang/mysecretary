@@ -109,13 +109,13 @@ export type PurposeKind = 'log' | 'daily' | 'write' | 'inbox' | 'remind' | 'prac
 export type Example = { id: string; label: string; draft: Draft; sample: string; ask: string };
 export type Purpose = { kind: PurposeKind; title: string; description: string; glyph: string; color: string; examples: Example[] };
 // lang：这些文字和例子是什么语言的，照例子建出来的插件就是什么语言
-export type BuilderInfo = { lang: Lang; canCreate: boolean; purposes: Purpose[]; colors: string[]; limits: Record<string, number> };
+export type BuilderInfo = { lang: Lang; canCreate: boolean; canRemote: boolean; purposes: Purpose[]; colors: string[]; limits: Record<string, number> };
 
 const KINDS: readonly PurposeKind[] = ['log', 'daily', 'write', 'inbox', 'remind', 'practice'];
 export function readInfo(json: unknown, lang: Lang): BuilderInfo {
   const p = object(json) ?? {};
   return {
-    lang, canCreate: p.canCreate === true && Array.isArray(p.purposes),
+    lang, canCreate: p.canCreate === true && Array.isArray(p.purposes), canRemote: p.canRemote === true,
     // 网页不认识的用途跳过：每一类有哪几步写在 flow.ts 里
     purposes: objects(p.purposes).filter((x) => KINDS.includes(x.id as PurposeKind)).map((x) => ({
       kind: x.id as PurposeKind, title: text(x.title), description: text(x.description), glyph: text(x.glyph), color: text(x.color),

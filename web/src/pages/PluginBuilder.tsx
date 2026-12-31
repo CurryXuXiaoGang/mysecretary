@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useBlocker, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { BuilderInfo, readDraft, readInfo } from '../builder/draft';
 import { footerLines } from '../builder/problems';
@@ -15,6 +15,7 @@ import { onTap } from '../onTap';
 import { PluginSummary } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { PageHeader } from './PageHeader';
+import { RemotePlugin } from './RemotePlugin';
 
 // 新建、编辑自己的插件
 type Stored = { package: unknown; needsFix: boolean; hasRecords: boolean };
@@ -154,7 +155,10 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
       <div className="unseen" role="status">{b.drafting ? t('pluginBuilderPlanDrafting') : written && t('pluginBuilderPlanLook')}</div>
       <div className="steps" aria-hidden><i style={{ width: `${step === null ? 8 : progress ? (progress[0] / progress[1]) * 100 : 100}%` }} /></div>
       {/* 换一步就重新画：展开过的收起来 */}
-      <div className="builder" key={state.visit}><StepView b={b} /></div>
+      <div className="builder" key={state.visit}>
+        <StepView b={b} />
+        {state.step === null && b.info.canRemote && <Link className="card row" to="/plugins/new?remote=1" state={from}><span className="grow">{t('remoteEntry')}<span className="intro">{t('remoteEntryHint')}</span></span><span className="weak" aria-hidden>›</span></Link>}
+      </div>
       {step !== null && <Footer b={b} onSave={save} />}
       {asking && (
         <Dialog title={t('leaveTitle')} onClose={() => setAsking(false)}>
@@ -208,5 +212,8 @@ function Load({ userId, id }: { userId: string; id: string | null }) {
 
 export function PluginBuilder({ userId }: { userId: string }) {
   const { id = null } = useParams();
+  const [search] = useSearchParams();
+  // 接外部服务用同一个地址带 ?remote=1
+  if (id === null && search.has('remote')) return <RemotePlugin />;
   return <Load key={`${id}:${userId}`} userId={userId} id={id} />;
 }

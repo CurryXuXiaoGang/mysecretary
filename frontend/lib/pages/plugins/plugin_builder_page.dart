@@ -212,7 +212,23 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
   }
 
   Widget _body(BuilderController c) => switch (c.step) {
-        null => PurposeStep(c),
+        null => c.info.canRemote
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PurposeStep(c),
+                  const SizedBox(height: 12),
+                  Card(
+                    child: ListTile(
+                      title: Text(context.l10n.remoteEntry),
+                      subtitle: Text(context.l10n.remoteEntryHint),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => context.push('/plugins/new?remote=1'),
+                    ),
+                  ),
+                ],
+              )
+            : PurposeStep(c),
         BuilderStep.logSetup => LogSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.logTalk => LogTalkStep(c),
         BuilderStep.logDaily => LogDailyStep(c),

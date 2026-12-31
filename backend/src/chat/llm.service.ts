@@ -142,6 +142,7 @@ export class LlmService {
     plugins: PluginProvider[] = [],
     pluginCards: PluginCardRecord[] = [],
     lastPreview: PlanToolDeps['lastPreview'] = async () => null,
+    userMessage?: string,
   ) {
     const userId = user.id;
     // 装着的练习计划：官方方案和自建插件里的
@@ -506,7 +507,7 @@ export class LlmService {
 
     const baseTools = [queryTasksTool, createTaskTool, updateTaskTool, deleteTaskTool, decomposeTaskTool, undoLastChangeTool, syncCalendarTool, updateUserHabitTool /*, controlRobotTool, controlArmTool, captureImageTool */];
     const tools = this.searchService.isEnabled() ? [...baseTools, webSearchTool] : baseTools;
-    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards, language) ?? [];
+    const pluginTools = this.pluginBridge?.buildTools(user, plugins, pluginCards, language, userMessage) ?? [];
     const testAccount = this.testAccount;
     const resetTools =
       user.isTest && testAccount
@@ -658,7 +659,7 @@ export class LlmService {
     const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
     // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
     const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
-    const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards, lastPreview);
+    const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards, lastPreview, userMessage);
     // 市场插件返回内容以后，这一轮不许照着改任务或别的数据（plugin/market「插件包碰不到装的人的任务」）
     const marketOutput = this.pluginBridge?.marketOutputToolNames?.(plugins) ?? new Set<string>();
     const marketTools = this.pluginBridge?.marketToolNames?.(plugins) ?? new Set<string>();

@@ -142,6 +142,8 @@ export interface BuilderInfoDto {
   canCreate: boolean;
   /** 插件市场对这个账户开不开 */
   market: boolean;
+  /** 能不能接外部服务 */
+  canRemote: boolean;
   purposes: RecipePurpose[];
   colors: readonly string[];
   limits: typeof RECIPE_LIMITS;

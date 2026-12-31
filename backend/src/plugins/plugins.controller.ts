@@ -13,6 +13,7 @@ import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
 import { UserPluginsService } from './recipes/user-plugins.service';
 import { recipePurposes } from './recipes/recipe-purposes';
+import { RemotePluginsService } from './remote/remote-plugins.service';
 import { RECIPE_COLORS, RECIPE_LIMITS } from './recipes/recipe-package';
 import { MarketService } from './market/market.service';
 import { MarketForbiddenError } from './market/market-errors';
@@ -29,6 +30,7 @@ export class PluginsController {
     private readonly userPlugins: UserPluginsService,
     @Optional() private readonly connections?: PluginConnectionService,
     @Optional() private readonly market?: MarketService,
+    @Optional() private readonly remote?: RemotePluginsService,
   ) {}
 
   @Get()
@@ -65,6 +67,7 @@ export class PluginsController {
     return {
       canCreate: this.userPlugins.canCreate(user),
       market: this.market?.canUse(user) ?? false,
+      canRemote: this.remote?.allowed(user.id, user.isTest) ?? false,
       purposes: recipePurposes(currentLanguage()),
       colors: RECIPE_COLORS,
       limits: RECIPE_LIMITS,
@@ -78,7 +81,7 @@ export class PluginsController {
       const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);
       const installed = await this.installations.isInstalled(user.id, id);
       const lang = currentLanguage();
-      const mine = id.startsWith('u-'); // 自建插件只有主人查得到。不看类别：只有练习计划的，类别和官方方案一样
+      const mine = id.startsWith('u-') || id.startsWith('r-'); // 自建插件、外部服务插件只有主人查得到。不看类别：只有练习计划的，类别和官方方案一样
       let extra: { serviceName: string | null; connection: ConnectionStatus | null; mine: boolean };
       if (provider.account) {
         const statusMap = this.connections

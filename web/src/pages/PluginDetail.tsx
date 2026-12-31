@@ -168,7 +168,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
                   onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginOpen')}</Link>}
               {!toConnect && plugin.installed && plugin.needsAccount &&
                 <button disabled={busy} onClick={() => setAsking('disconnect')}>{t('pluginDisconnect')}</button>}
-              {plugin.mine && canCreate && <Link to={`${path}/edit`} state={state} aria-disabled={busy} onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginEdit')}</Link>}
+              {plugin.mine && canCreate && !plugin.id.startsWith('r-') && <Link to={`${path}/edit`} state={state} aria-disabled={busy} onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginEdit')}</Link>}
               {plugin.installed && <button disabled={busy} onClick={() => setAsking('uninstall')}>{t('pluginUninstall')}</button>}
               {plugin.market && plugin.installed && (reportDone ? <span>{t('marketReportSuccess')}</span> : <ReportButton pluginId={id} onSuccess={() => setReportDone(true)} />)}
               {plugin.mine && <button className="error" disabled={busy} onClick={() => setAsking('remove')}>{t('remove')}</button>}
