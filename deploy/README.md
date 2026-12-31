@@ -585,6 +585,18 @@ deploy/restart.sh
 |---|---|---|
 | `backend/migrations/2026-12-22-plugin-connections.sql` | 建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` 三张表 | 流水线在发布新镜像之前自动执行；重复执行不报错 |
 
+## 有道云笔记（可选，名单）
+
+用户在插件详情页填自己的有道 API Key 连接，我们不需要注册应用。只对 `youdao_notes.allowed_user_ids` 里的用户可见；空列表或不写时谁都看不到。要先有 `plugins.token_keys`（见上一节）。写明有道的隐私政策上线之前不填名单。
+
+```yaml
+youdao_notes:
+  allowed_user_ids:
+    - <your_user_id>
+```
+
+先拉线上配置的真值再追加（做法见下一节第 3 步），然后 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`。新加坡到 `open.mail.163.com` 没有单独试过，开名单后先验这一点；连上时后端日志会记一行有道的工具名和参数名，用它核对。
+
 ## 自建插件（可选，白名单）
 
 白名单里的用户可以在 App 里新建、编辑、预览、试写自建插件；不在白名单的人看不到"新建插件"入口。已经建好的插件不看白名单：照常可用，也可以删除。配置项是 `user_plugins.allowed_user_ids`（编号数组，或 `["*"]` 表示所有人）；不配就谁都不能新建，等于功能关闭。先只填自己的 user_id 验证全流程。测试账户不用写进名单：`test_account.owner_user_ids` 里有人在名单里，测试账户就能新建；它建的插件每天 04:00 随测试数据一起清掉。
