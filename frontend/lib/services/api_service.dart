@@ -449,6 +449,11 @@ class ApiService implements BillingApi {
     return (resp.data as Map<String, dynamic>)['authorizeUrl'] as String;
   }
 
+  /// 用自己取来的密钥连接插件账号；密钥只放在请求体里
+  Future<void> connectPluginKey(String id, String key) async {
+    await _dio.post('/plugins/$id/connection/key', data: {'key': key});
+  }
+
   /// 断开插件账号连接（幂等）
   Future<void> disconnectPlugin(String id) async {
     await _dio.delete('/plugins/$id/connection');

@@ -601,6 +601,16 @@
       }
     }
   },
+  "pluginKeyHowTo": "怎么拿到密钥",
+  "pluginKeyOpenPage": "打开{service}取密钥的页面",
+  "@pluginKeyOpenPage": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginKeyHint": "密钥只在这一页填，不要发到聊天里。它会加密保存，断开连接就删掉。",
   "pluginDisconnect": "断开连接",
   "pluginDisconnectConfirm": "断开后秘书不能再读写你在{service}里的内容，已经存进去的不会被删除。要彻底取消授权，请到{service}里操作。",
   "@pluginDisconnectConfirm": {
