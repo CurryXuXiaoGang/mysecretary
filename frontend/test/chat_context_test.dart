@@ -21,6 +21,13 @@ void main() {
       expect(const ChatContext.plugin('u-3f2a', question: '今天体重多少？').toJson(), {'type': 'plugin', 'pluginId': 'u-3f2a'});
     });
 
+    test('复盘页上下文：带正在看的月份，个位数补零', () {
+      expect(ChatContext.review(DateTime(2026, 3)).toJson(), {'type': 'review', 'month': '2026-03'});
+      expect(ChatContext.review(DateTime(2026, 12)).toJson(), {'type': 'review', 'month': '2026-12'});
+      expect(ChatContext.review(DateTime(2026, 12)), ChatContext.review(DateTime(2026, 12, 31)));
+      expect(ChatContext.review(DateTime(2026, 12)), isNot(ChatContext.review(DateTime(2026, 11))));
+    });
+
     test('相同内容相等，不同内容不相等', () {
       expect(ChatContext.calendar(DateTime(2026, 12, 22)), ChatContext.calendar(DateTime(2026, 12, 22, 18, 30)));
       expect(ChatContext.calendar(DateTime(2026, 12, 22)), isNot(ChatContext.calendar(DateTime(2026, 12, 23))));

@@ -1,9 +1,11 @@
 import { IsIn, Matches, ValidateIf, ValidationOptions, registerDecorator } from 'class-validator';
 import { EVENTS } from '../analytics/event-manifest';
 import type { PluginQuestion } from '../plugins/plugin-chat.bridge';
+import type { ReviewGoal } from '../tasks/monthly-review';
 import type { PageContextRequest, ResolvedPageContext } from '../tasks/page-context';
+import { MONTH_PATTERN } from '../tasks/review-month';
 
-/** 聊天请求里 entry 的取值：聊天页、日历内嵌框、任务详情内嵌框、回答插件的提问 */
+/** 聊天请求里 entry 的取值：聊天页、日历内嵌框、任务详情内嵌框、复盘页内嵌框、回答插件的提问 */
 export const CHAT_ENTRIES = EVENTS.message_sent.fields.entry.values;
 
 // 'YYYY-MM-DD' 且是真实存在的日期（2026-02-30 这类不算）
@@ -28,16 +30,26 @@ function IsRealDate(options?: ValidationOptions) {
   };
 }
 
-/** 聊天请求带来的上下文：用户正在看哪一天、哪条任务，或者在回答哪个插件到点问的那句话 */
-export type ChatContextRequest = PageContextRequest | { type: 'plugin'; pluginId?: string };
-/** 服务端按当前用户查出来、只给这一轮用的内容 */
-export type ChatPageContext = ResolvedPageContext | PluginQuestion;
+/** 聊天请求带来的上下文：用户正在看哪一天、哪条任务、哪个月的复盘，或者在回答哪个插件到点问的那句话 */
+export type ChatContextRequest = PageContextRequest | { type: 'plugin'; pluginId?: string } | { type: 'review'; month?: string };
 
-// 用户此刻正在看什么：日历页带选中的日期，任务详情页带任务编号，点开插件提醒来回答的带插件编号。全局校验管道开了 whitelist，
-// 所以每个字段都必须有装饰器，否则会被静默丢掉；客户端夹带的其他字段（标题、时间、问的话）会被剥掉
+/** 用户在复盘页看的这个月：到期的目标（最多 20 个，omitted 是没列出的个数）和存着的建议 */
+export interface ReviewPageContext {
+  kind: 'review';
+  month: string;
+  goals: ReviewGoal[];
+  omitted: number;
+  advice: string | null;
+}
+
+/** 服务端按当前用户查出来、只给这一轮用的内容 */
+export type ChatPageContext = ResolvedPageContext | PluginQuestion | ReviewPageContext;
+
+// 用户此刻正在看什么：日历页带选中的日期，任务详情页带任务编号，复盘页带月份，点开插件提醒来回答的带插件编号。全局校验管道开了 whitelist，
+// 所以每个字段都必须有装饰器，否则会被静默丢掉；客户端夹带的其他字段（标题、时间、目标、问的话）会被剥掉
 export class ChatContextDto {
-  @IsIn(['calendar', 'task', 'plugin'])
-  type: 'calendar' | 'task' | 'plugin';
+  @IsIn(['calendar', 'task', 'plugin', 'review'])
+  type: 'calendar' | 'task' | 'plugin' | 'review';
 
   @ValidateIf((o: ChatContextDto) => o.type === 'calendar')
   @IsRealDate()
@@ -50,4 +62,8 @@ export class ChatContextDto {
   @ValidateIf((o: ChatContextDto) => o.type === 'plugin')
   @Matches(/^[a-z0-9-]{1,40}$/)
   pluginId?: string;
+
+  @ValidateIf((o: ChatContextDto) => o.type === 'review')
+  @Matches(MONTH_PATTERN)
+  month?: string;
 }

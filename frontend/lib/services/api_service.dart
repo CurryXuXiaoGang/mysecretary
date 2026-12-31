@@ -14,6 +14,7 @@ import '../models/credit_balance.dart';
 import '../models/credit_package.dart';
 import '../models/alipay_order.dart';
 import '../models/monthly_review.dart';
+import '../models/review_advice.dart';
 import '../models/order_record.dart';
 import 'analytics/usage.dart';
 import 'api_error.dart';
@@ -349,10 +350,31 @@ class ApiService implements BillingApi {
   /// 一个月的复盘；不给月份就是当月，按服务端记的用户时区算
   Future<MonthlyReview> getMonthlyReview([DateTime? month]) async {
     final resp = await _dio.get('/tasks/review', queryParameters: {
-      if (month != null) 'month': '${month.year}-${month.month.toString().padLeft(2, '0')}',
+      if (month != null) 'month': _apiMonth(month),
     });
     return MonthlyReview.fromJson(resp.data as Map<String, dynamic>);
   }
+
+  /// 存着的那份建议；这个月还没写过返回空
+  Future<ReviewAdvice?> getReviewAdvice(DateTime month) async {
+    final resp = await _dio.get('/review-advice', queryParameters: {'month': _apiMonth(month)});
+    final advice = (resp.data as Map<String, dynamic>)['advice'] as Map<String, dynamic>?;
+    return advice == null ? null : ReviewAdvice.fromJson(advice);
+  }
+
+  /// 让秘书写（或重写）这个月的建议，写成了才扣点。[seen] 是页面上现在显示的那份什么时候写的，没有就不给：
+  /// 服务端存着更晚写的，说明写好了用户还没看到（没等写完就离开、断了网），会直接给那一份，不再写、不再扣点
+  Future<ReviewAdvice> writeReviewAdvice(DateTime month, {DateTime? seen}) async {
+    final resp = await _dio.post(
+      '/review-advice',
+      data: {'month': _apiMonth(month), if (seen != null) 'seen': seen.toUtc().toIso8601String()},
+      // 服务端调模型最多就要 25 秒，照平常的 30 秒等，可能报没网、其实已经写好扣了点
+      options: Options(receiveTimeout: const Duration(seconds: 45)),
+    );
+    return ReviewAdvice.fromJson((resp.data as Map<String, dynamic>)['advice'] as Map<String, dynamic>);
+  }
+
+  static String _apiMonth(DateTime month) => '${month.year}-${month.month.toString().padLeft(2, '0')}';
 
   Future<Map<String, dynamic>> getTaskDetail(String taskId) async {
     final resp = await _dio.get('/tasks/$taskId');
@@ -524,7 +546,7 @@ class ApiService implements BillingApi {
     return data.map((m) => ChatMessage.fromJson(m as Map<String, dynamic>)).toList();
   }
 
-  // entry：在哪里说的，chat、calendar_inline、task_inline、plugin_ask，只用于使用统计
+  // entry：在哪里说的，chat、calendar_inline、task_inline、review_inline、plugin_ask，只用于使用统计
   Stream<Map<String, dynamic>> sendMessage(String content,
       {int inputType = 1, ChatContext? context, String entry = 'chat'}) async* {
     // 服务端每 2 秒有一次心跳。一连 30 秒什么都没收到，是连接断了却没人说（切走太久、换了网络）：当成断了，不一直转圈。

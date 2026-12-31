@@ -1,11 +1,12 @@
 import '../l10n/app_localizations.dart';
 
-enum TaskStatusKind { completed, cancelled, notStarted, inProgress, unconfirmed }
+enum TaskStatusKind { completed, cancelled, missed, notStarted, inProgress, unconfirmed }
 
 String statusKindLabel(TaskStatusKind kind, AppLocalizations l) {
   switch (kind) {
     case TaskStatusKind.completed: return l.taskStatusDone;
     case TaskStatusKind.cancelled: return l.taskStatusCancelled;
+    case TaskStatusKind.missed: return l.taskStatusMissed;
     case TaskStatusKind.notStarted: return l.taskStatusNotStarted;
     case TaskStatusKind.inProgress: return l.taskStatusInProgress;
     case TaskStatusKind.unconfirmed: return l.taskStatusUnconfirmed;
@@ -23,7 +24,12 @@ extension TaskLabels on Task {
     }
   }
 
-  String statusLabel(AppLocalizations l) => statusKindLabel(statusKind, l);
+  /// 没做到的目标有原因时，把原因接在后面
+  String statusLabel(AppLocalizations l) {
+    final note = outcomeNote;
+    if (statusKind == TaskStatusKind.missed && note != null && note.isNotEmpty) return l.taskStatusMissedNote(note);
+    return statusKindLabel(statusKind, l);
+  }
 }
 
 class Task {
@@ -38,7 +44,8 @@ class Task {
   final String? startTime;
   final String? endTime;
   final int? estimatedDurationMin;
-  final int status; // 1=未完成/进行中, 2=已完成, 3=已取消
+  final int status; // 1=未完成/进行中, 2=已完成, 3=已取消, 4=没做到（只有年、月、周目标）
+  final String? outcomeNote; // 没做到的原因
   final int source; // 1=聊天创建, 2=拆解生成, 3=批量计算
   final bool syncedToSystemCalendar;
   final DateTime createdAt;
@@ -57,6 +64,7 @@ class Task {
     this.endTime,
     this.estimatedDurationMin,
     required this.status,
+    this.outcomeNote,
     required this.source,
     required this.syncedToSystemCalendar,
     required this.createdAt,
@@ -76,6 +84,7 @@ class Task {
         endTime: json['endTime'] as String? ?? json['end_time'] as String?,
         estimatedDurationMin: json['estimatedDurationMin'] as int? ?? json['estimated_duration_min'] as int?,
         status: json['status'] as int? ?? 1,
+        outcomeNote: json['outcomeNote'] as String? ?? json['outcome_note'] as String?,
         source: json['source'] as int? ?? 1,
         syncedToSystemCalendar: json['syncedToSystemCalendar'] as bool? ?? json['synced_to_system_calendar'] as bool? ?? false,
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? json['created_at'] as String? ?? '') ?? DateTime.now(),
@@ -112,6 +121,7 @@ class Task {
         endTime: endTime,
         estimatedDurationMin: estimatedDurationMin,
         status: status ?? this.status,
+        outcomeNote: outcomeNote,
         source: source,
         syncedToSystemCalendar: syncedToSystemCalendar,
         createdAt: createdAt,
@@ -122,6 +132,7 @@ class Task {
   TaskStatusKind get statusKind {
     if (status == 2) return TaskStatusKind.completed;
     if (status == 3) return TaskStatusKind.cancelled;
+    if (status == 4) return TaskStatusKind.missed;
 
     final now = DateTime.now();
 

@@ -8,6 +8,8 @@ import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
 import type { ChatPageContext } from './chat-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
+import { TaskUpdateError } from '../tasks/task-errors';
+import { taskStatusText } from '../tasks/task-status';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import { PluginProvider } from '../plugins/plugin.types';
 import type { PluginCardRecord } from '../plugins/plugin-output';
@@ -29,7 +31,7 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsOtherChange, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, resetCorrectionHint, withoutHabitAck } from './claim-guard';
+import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, recordCorrectionHint, recordedText, resetCorrectionHint, withoutHabitAck } from './claim-guard';
 import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
 import { TestAccountService } from '../test-account/test-account.service';
 import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
@@ -166,7 +168,8 @@ export class LlmService {
           date: t.periodStart,
           startTime: t.startTime,
           endTime: t.endTime,
-          status: t.status === 2 ? '已完成' : t.status === 3 ? '已取消' : '未完成',
+          status: taskStatusText(t.status),
+          ...(t.outcomeNote ? { outcomeNote: t.outcomeNote } : {}),
           parentId: t.parentId ?? null,
         })));
       },
@@ -263,7 +266,7 @@ export class LlmService {
     );
 
     const updateTaskTool = tool(
-      async ({ task_id, title, status, start_time, end_time, period_start, period_end, estimated_duration_min, description }) => {
+      async ({ task_id, title, status, start_time, end_time, period_start, period_end, estimated_duration_min, description, outcome_note }) => {
         const fields: Record<string, unknown> = {};
         if (title !== undefined) fields.title = title;
         if (status !== undefined) fields.status = status;
@@ -273,7 +276,14 @@ export class LlmService {
         if (period_end !== undefined) fields.periodEnd = period_end;
         if (estimated_duration_min !== undefined) fields.estimatedDurationMin = estimated_duration_min;
         if (description !== undefined) fields.description = description;
-        const updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
+        if (outcome_note !== undefined) fields.outcomeNote = outcome_note;
+        let updated: Awaited<ReturnType<TasksService['updateTask']>>;
+        try {
+          updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
+        } catch (e) {
+          if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, {}, language) });
+          throw e;
+        }
         if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
         return JSON.stringify({ done: true, id: updated.id });
       },
@@ -283,7 +293,8 @@ export class LlmService {
         schema: z.object({
           task_id: z.string().describe('要修改的任务ID'),
           title: z.string().optional().describe(TITLE_DESCRIPTIONS[language].update),
-          status: z.number().optional().describe('状态: 1=未完成/进行中 2=已完成 3=已取消'),
+          status: z.number().optional().describe('状态: 1=未完成/进行中 2=已完成 3=已取消（不做了） 4=没做到（想做没做成，只用于年/月/周目标，日级任务没做就保持未完成）'),
+          outcome_note: z.string().optional().describe('没做到的原因，用用户自己的意思写成一句短话；只在 status=4 时传，用户没说原因就不传'),
           start_time: z.string().optional().describe('日级别专用: 开始时间 HH:MM'),
           end_time: z.string().optional().describe('日级别专用: 结束时间 HH:MM'),
           period_start: z.string().optional().describe('新起始日期 YYYY-MM-DD'),
@@ -724,6 +735,7 @@ export class LlmService {
     let sentText = false;
     // 记住过习惯：回复里的「记好了」指的是习惯
     let habitSaved = false;
+    const review = pageContext?.kind === 'review' ? pageContext : undefined;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const response = await llmWithTools.invoke(messages) as AIMessageChunk;
@@ -744,16 +756,19 @@ export class LlmService {
       const noToolWorked = successfulToolCalls === 0;
       const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
       const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(text) : text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
-      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord)) {
+      // 复盘页：没改成就说目标的结果记下了。刚记住习惯的，「记下了」说的是习惯，不看
+      const unrecorded = !!review && !habitSaved && successfulMutations === 0 && claimsNoted(text, userMessage, language);
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded)) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做`);
-          const hint = user.isTest ? resetCorrectionHint(language) : '';
+          const hint = (user.isTest ? resetCorrectionHint(language) : '') + (review ? recordCorrectionHint(language) : '');
           messages.push(new HumanMessage((noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)) + hint));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
-        yield `data: ${JSON.stringify({ type: 'text', content: honestFailureText(language) })}\n\n`;
+        const failure = review?.goals.length ? recordedText(review.month, review.goals, language) : honestFailureText(language);
+        yield `data: ${JSON.stringify({ type: 'text', content: failure })}\n\n`;
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;
       }

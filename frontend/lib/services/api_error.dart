@@ -41,6 +41,9 @@ String failureReasonOf(Object error) {
   return extra['renewalAnswered'] == true || extra['retried'] == true ? l.errorGeneric : l.errorNetwork;
 }
 
+// 点数不够
+bool isOutOfCredits(Object error) => error is DioException && error.response?.statusCode == 402;
+
 // 429 时后端会带上还需要等待的秒数
 int? retryAfterSecondsOf(Object error) {
   if (error is DioException && error.response?.statusCode == 429) {

@@ -27,7 +27,7 @@ bool outOfCreditsOf(WidgetRef ref) {
   return billing != null && billing.balance <= 0;
 }
 
-// 底部输入条：麦克风键（按住说话）、文字框、发送键。聊天页和日历页、详情页的聊天框共用同一个，
+// 底部输入条：麦克风键（按住说话）、文字框、发送键。聊天页和日历页、详情页、复盘页的聊天框共用同一个，
 // 所以语音输入、字数限制、余额不足时的禁用都和聊天页完全一致
 class ChatComposer extends ConsumerStatefulWidget {
   const ChatComposer({
@@ -40,7 +40,7 @@ class ChatComposer extends ConsumerStatefulWidget {
     this.keepsDraft = false,
   });
 
-  // 发送那一刻调用，返回用户此刻正在看的日期或任务；聊天页不传
+  // 发送那一刻调用，返回用户此刻正在看的日期、任务或月份；聊天页不传
   final ChatContext? Function()? contextBuilder;
   // 占位文字；不传就用聊天页的「有什么想安排的…」
   final String? hintText;
@@ -259,6 +259,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
               ),
               IconButton(
                 key: const Key('chat-send'),
+                tooltip: l.chatSend,
                 icon: isStreaming
                     ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : Icon(Icons.send, color: isInputDisabled ? c.disabled : c.primary),

@@ -4,6 +4,7 @@ import { Repository, LessThan } from 'typeorm';
 import { ChatMessage } from './entities/chat-message.entity';
 import { LlmService, TurnStats } from './llm.service';
 import { QuotaService } from './quota.service';
+import { todayCN } from '../common/date.util';
 import { errorParts } from '../common/error.util';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { User } from '../users/entities/user.entity';
@@ -11,6 +12,7 @@ import { MAX_PLUGIN_CARDS_PER_MESSAGE, PluginChatBridge } from '../plugins/plugi
 import type { PluginCardRecord } from '../plugins/plugin-output';
 import { currentLanguage } from '../i18n/language-context';
 import type { Language } from '../i18n/language';
+import { ReviewAdviceService } from '../review-advice/review-advice.service';
 import { TasksService, TurnChanges } from '../tasks/tasks.service';
 import type { ChatContextRequest, ChatPageContext } from './chat-context';
 
@@ -48,6 +50,7 @@ export class ChatService {
     private readonly tasksService: TasksService,
     private readonly analytics: AnalyticsService,
     @Optional() private readonly pluginBridge?: PluginChatBridge,
+    @Optional() private readonly reviewAdvice?: ReviewAdviceService,
   ) {}
 
   async *handleMessage(
@@ -212,6 +215,14 @@ export class ChatService {
   private async resolveContext(user: User, context?: ChatContextRequest): Promise<ChatPageContext | undefined> {
     if (!context) return undefined;
     if (context.type === 'plugin') return (await this.pluginBridge?.questionOf(user, context.pluginId)) ?? undefined;
+    if (context.type === 'review') {
+      const month = context.month!;
+      const [{ goals, goalCounts }, advice] = await Promise.all([
+        this.tasksService.getReviewGoals(user.id, month, todayCN(user.timezone)),
+        this.reviewAdvice?.textOf(user.id, month) ?? null,
+      ]);
+      return { kind: 'review', month, goals, omitted: goalCounts.total - goals.length, advice };
+    }
     return this.tasksService.resolvePageContext(user.id, context);
   }
 

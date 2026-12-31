@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { buildMonthlyReview, shiftMonth } from './monthly-review';
-import type { ReviewTask } from './monthly-review';
+import { buildMonthlyReview, buildReviewGoals, shiftMonth } from './monthly-review';
+import type { ReviewGoalTask, ReviewTask } from './monthly-review';
 
 const TODAY = '2026-12-27';
 let nextId = 1;
@@ -99,6 +99,62 @@ describe('buildMonthlyReview：延期最多的任务', () => {
 
   it('原定的日子还没到、也没打勾的不列', () => {
     expect(postponed([task({ periodStart: '2026-12-31', originalDate: '2026-12-30', postponeCount: 1 })])).toEqual([]);
+  });
+});
+
+describe('buildReviewGoals：这个月到期的目标', () => {
+  const goal = (over: Partial<ReviewGoalTask> = {}): ReviewGoalTask => ({
+    id: String(nextId++),
+    title: '目标',
+    level: 2,
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-31',
+    status: 1,
+    outcomeNote: null,
+    ...over,
+  });
+
+  it('四种结果：达成、没做到、到期没说结果的还没确认、今天和以后到期的进行中', () => {
+    const goals = [
+      goal({ status: 2 }),
+      goal({ status: 4 }),
+      goal({ periodEnd: '2026-12-26' }),
+      goal({ periodEnd: TODAY }),
+      goal({ periodEnd: '2026-12-31' }),
+    ];
+
+    const result = buildReviewGoals(goals, TODAY);
+
+    expect(result.goals.map((g) => g.outcome)).toEqual(['achieved', 'missed', 'unconfirmed', 'ongoing', 'ongoing']);
+    expect(result.goalCounts).toEqual({ total: 5, achieved: 1, unconfirmed: 1 });
+  });
+
+  it('给出编号、标题、层级、起止日期；只有没做到的带原因', () => {
+    const missed = goal({ title: '跑步', level: 3, periodStart: '2026-12-07', periodEnd: '2026-12-13', status: 4, outcomeNote: '加班太多' });
+    const done = goal({ status: 2, outcomeNote: '不该带出来' });
+
+    expect(buildReviewGoals([missed, done], TODAY).goals).toEqual([
+      { id: missed.id, title: '跑步', level: 3, periodStart: '2026-12-07', periodEnd: '2026-12-13', outcome: 'missed', note: '加班太多' },
+      { id: done.id, title: '目标', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-31', outcome: 'achieved', note: null },
+    ]);
+  });
+
+  it('超过 20 个只列前 20 个，计数包括没列出的', () => {
+    const goals = [
+      ...Array.from({ length: 7 }, () => goal({ status: 2 })),
+      ...Array.from({ length: 13 }, () => goal()),
+      ...Array.from({ length: 2 }, () => goal({ status: 2 })),
+      ...Array.from({ length: 3 }, () => goal({ periodEnd: '2026-12-20' })),
+    ];
+
+    const result = buildReviewGoals(goals, TODAY);
+
+    expect(result.goals.map((g) => g.id)).toEqual(goals.slice(0, 20).map((g) => g.id));
+    expect(result.goalCounts).toEqual({ total: 25, achieved: 9, unconfirmed: 3 });
+  });
+
+  it('没有目标：列表为空，三个数都是 0', () => {
+    expect(buildReviewGoals([], TODAY)).toEqual({ goals: [], goalCounts: { total: 0, achieved: 0, unconfirmed: 0 } });
   });
 });
 

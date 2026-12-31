@@ -27,8 +27,8 @@ export class CreditService {
     return !!rec && Number(rec.balance) > 0;
   }
 
-  // kind 只用于使用统计：聊天回复，还是插件里用模型
-  async consume(userId: string, outputTokens: number, kind: 'chat' | 'plugin'): Promise<void> {
+  // kind 只用于使用统计：聊天回复、插件里用模型，还是写复盘建议
+  async consume(userId: string, outputTokens: number, kind: 'chat' | 'plugin' | 'review'): Promise<void> {
     const points = Math.ceil(outputTokens / TOKENS_PER_POINT);
     const delta = points * 1000; // 毫点
     await this.dataSource.transaction(async (em) => {

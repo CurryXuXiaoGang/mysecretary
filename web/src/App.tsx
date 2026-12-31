@@ -284,7 +284,7 @@ export function App() {
           onDone={() => { setUser((u) => u && { ...u, needsOnboarding: false }); navigate('/', { replace: true }); }} />} />
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="/ask/:id" element={<Ask user={user} />} />
-        <Route path="/review" element={<Review />} />
+        <Route path="/review" element={<Review user={user} />} />
         <Route path="/billing" element={<Billing userId={user.id} />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />

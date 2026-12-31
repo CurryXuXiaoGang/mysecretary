@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+import { taskStatusText } from './task-status';
 
 export interface TaskChangeContext {
   userId: string;
@@ -66,6 +67,7 @@ const TASK_COLUMNS = [
   'original_date',
   'postpone_count',
   'completed_at',
+  'outcome_note',
 ] as const;
 
 // 统一按文本取日期和时间，快照写回时不会因为时区换算把日期挪一天
@@ -97,11 +99,8 @@ function taskSelect(alias = ''): string {
     `${p}original_date::text AS original_date`,
     `${p}postpone_count`,
     `${p}completed_at::text AS completed_at`,
+    `${p}outcome_note`,
   ].join(', ');
-}
-
-function statusLabel(status: number): string {
-  return status === 2 ? '已完成' : status === 3 ? '已取消' : '未完成';
 }
 
 function briefFromSnapshot(snapshot: TaskSnapshot): TaskBrief {
@@ -111,7 +110,7 @@ function briefFromSnapshot(snapshot: TaskSnapshot): TaskBrief {
     date: String(snapshot.period_start ?? ''),
     startTime: (snapshot.start_time as string | null) ?? null,
     endTime: (snapshot.end_time as string | null) ?? null,
-    status: statusLabel(Number(snapshot.status)),
+    status: taskStatusText(Number(snapshot.status)),
   };
 }
 

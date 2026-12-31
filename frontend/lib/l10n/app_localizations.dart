@@ -626,6 +626,12 @@ abstract class AppLocalizations {
   /// **'内容太长，请精简或分成几条说'**
   String get chatTooLong;
 
+  /// No description provided for @chatSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送'**
+  String get chatSend;
+
   /// No description provided for @inlineChatExpand.
   ///
   /// In zh, this message translates to:
@@ -649,6 +655,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'跟秘书说说这条任务…'**
   String get inlineChatHintTask;
+
+  /// No description provided for @inlineChatHintReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这个月…'**
+  String get inlineChatHintReview;
 
   /// No description provided for @taskDeleteAction.
   ///
@@ -787,6 +799,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'未确认'**
   String get taskStatusUnconfirmed;
+
+  /// No description provided for @taskStatusMissed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没做到'**
+  String get taskStatusMissed;
+
+  /// No description provided for @taskStatusMissedNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'没做到 · {note}'**
+  String taskStatusMissedNote(String note);
 
   /// No description provided for @calendarTitle.
   ///
@@ -3643,6 +3667,132 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'过了原定日子的任务，或者打了勾的任务，才会算进来'**
   String get reviewEmptyHint;
+
+  /// No description provided for @reviewGoalsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个月的目标 · 达成 {achieved} / {total}'**
+  String reviewGoalsTitle(int achieved, int total);
+
+  /// No description provided for @reviewGoalsTitleNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个月的目标'**
+  String get reviewGoalsTitleNone;
+
+  /// No description provided for @reviewGoalsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个月还没有定目标。在下面跟秘书说一个，比如「月底前读完 2 本书」，到期了在这里看达成没有。'**
+  String get reviewGoalsHint;
+
+  /// No description provided for @reviewGoalYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'年目标'**
+  String get reviewGoalYear;
+
+  /// No description provided for @reviewGoalMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'月目标'**
+  String get reviewGoalMonth;
+
+  /// No description provided for @reviewGoalWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'周目标'**
+  String get reviewGoalWeek;
+
+  /// No description provided for @reviewGoalLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'{level} · 到 {date}'**
+  String reviewGoalLine(String level, String date);
+
+  /// No description provided for @reviewGoalLineNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'{level} · 到 {date} · {note}'**
+  String reviewGoalLineNote(String level, String date, String note);
+
+  /// No description provided for @reviewGoalAchieved.
+  ///
+  /// In zh, this message translates to:
+  /// **'达成了'**
+  String get reviewGoalAchieved;
+
+  /// No description provided for @reviewGoalMissed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没做到'**
+  String get reviewGoalMissed;
+
+  /// No description provided for @reviewGoalUnconfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没确认'**
+  String get reviewGoalUnconfirmed;
+
+  /// No description provided for @reviewGoalOngoing.
+  ///
+  /// In zh, this message translates to:
+  /// **'进行中'**
+  String get reviewGoalOngoing;
+
+  /// No description provided for @reviewGoalsUnconfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。'**
+  String reviewGoalsUnconfirmed(int count);
+
+  /// No description provided for @reviewGoalsMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'还有 {count} 个没有列出来'**
+  String reviewGoalsMore(int count);
+
+  /// No description provided for @reviewAdviceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'秘书的建议'**
+  String get reviewAdviceTitle;
+
+  /// No description provided for @reviewAdviceIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'看着这个月的数字和目标，写几条下个月怎么安排。'**
+  String get reviewAdviceIntro;
+
+  /// No description provided for @reviewAdviceWrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'让秘书写几句'**
+  String get reviewAdviceWrite;
+
+  /// No description provided for @reviewAdviceWriting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在写…'**
+  String get reviewAdviceWriting;
+
+  /// No description provided for @reviewAdviceCost.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一次通常扣 1 点，写好就存下来，再打开不扣点。'**
+  String get reviewAdviceCost;
+
+  /// No description provided for @reviewAdviceOutdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'写完以后数字变了，可以重写。'**
+  String get reviewAdviceOutdated;
+
+  /// No description provided for @reviewAdviceRewrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'重写'**
+  String get reviewAdviceRewrite;
 
   /// No description provided for @settingsSectionPlan.
   ///

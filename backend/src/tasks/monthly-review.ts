@@ -3,6 +3,25 @@ import { splitOverduePrefix } from './overdue-title';
 
 export type ReviewTask = Pick<Task, 'id' | 'title' | 'periodStart' | 'startTime' | 'status' | 'originalDate' | 'postponeCount'>;
 
+export type ReviewGoalTask = Pick<Task, 'id' | 'title' | 'level' | 'periodStart' | 'periodEnd' | 'status' | 'outcomeNote'>;
+
+export type GoalOutcome = 'achieved' | 'missed' | 'unconfirmed' | 'ongoing';
+
+export interface ReviewGoal {
+  id: string;
+  title: string;
+  level: number;
+  periodStart: string;
+  periodEnd: string;
+  outcome: GoalOutcome;
+  note: string | null;
+}
+
+export interface ReviewGoals {
+  goals: ReviewGoal[];
+  goalCounts: { total: number; achieved: number; unconfirmed: number };
+}
+
 type Period = 'morning' | 'afternoon' | 'evening' | 'untimed';
 
 interface Count {
@@ -26,6 +45,7 @@ export interface MonthlyReview extends Count {
 
 const PERIODS: Period[] = ['morning', 'afternoon', 'evening', 'untimed'];
 const MAX_POSTPONED = 5;
+const MAX_GOALS = 20;
 
 const isDone = (task: ReviewTask) => task.status === 2;
 const firstDate = (task: ReviewTask) => task.originalDate ?? task.periodStart;
@@ -63,6 +83,27 @@ export function buildMonthlyReview(tasks: ReviewTask[], today: string): MonthlyR
       .map(toPostponed)
       .sort((a, b) => b.postponeCount - a.postponeCount || a.date.localeCompare(b.date))
       .slice(0, MAX_POSTPONED),
+  };
+}
+
+// 用户没说过结果的不猜：过了到期日是还没确认，不算没做到
+function outcomeOf(goal: ReviewGoalTask, today: string): GoalOutcome {
+  if (goal.status === 2) return 'achieved';
+  if (goal.status === 4) return 'missed';
+  return goal.periodEnd < today ? 'unconfirmed' : 'ongoing';
+}
+
+// goals 是这个月到期、没有取消的年月周目标，顺序已经排好。计数在截断之前算，包括没列出的
+export function buildReviewGoals(goals: ReviewGoalTask[], today: string): ReviewGoals {
+  const all = goals.map((goal) => {
+    const { id, title, level, periodStart, periodEnd } = goal;
+    const outcome = outcomeOf(goal, today);
+    return { id, title, level, periodStart, periodEnd, outcome, note: outcome === 'missed' ? goal.outcomeNote : null };
+  });
+  const countOf = (outcome: GoalOutcome) => all.filter((goal) => goal.outcome === outcome).length;
+  return {
+    goals: all.slice(0, MAX_GOALS),
+    goalCounts: { total: all.length, achieved: countOf('achieved'), unconfirmed: countOf('unconfirmed') },
   };
 }
 
