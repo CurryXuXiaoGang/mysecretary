@@ -102,6 +102,15 @@ describe('系统提示词', () => {
     expect(prompt).toContain('没说日期就是今天');
   });
 
+  it('记没记过只看这一轮查到的、那一天的任务；历史消息的日期标记不照抄', () => {
+    const zh = service.buildSystemPrompt(USER, 'zh');
+    expect(zh).toContain('记没记过，只看这一轮查到的、日期就是用户所指那一天的任务');
+    expect(zh).toContain('（发于X月X日）');
+    const en = service.buildSystemPrompt(USER, 'en');
+    expect(en).toContain('only by the tasks you queried this turn whose date is the day the user means');
+    expect(en).toContain('(sent Mon D)');
+  });
+
   it('英文规则 10、11 和中文意思一致', () => {
     const prompt = service.buildSystemPrompt(USER, 'en');
     expect(prompt).toContain('Go by the meaning');

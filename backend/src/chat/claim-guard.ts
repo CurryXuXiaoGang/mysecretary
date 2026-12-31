@@ -332,6 +332,41 @@ export function withoutScheduledAck(text: string, plans: number): string {
   }).join('');
 }
 
+// ── 以下只在这一轮一个工具都没调成时用，见 streamChat ──
+// 说已经记过、有了，或者说自己查过了。没去查就这样说，只能是照着聊天记录猜的，而那可能是别的日子的事
+const ZH_UNCHECKED: RegExp[] = [
+  /(?<!没|未|没有)(?:记|建)(?:录)?过了/,
+  /已经?(?:记|建)(?:录)?过/,
+  /我(?:刚刚?|已经|帮你)?又?查(?:了(?!再|吗)|过了|到了)/,
+  /^\s*(?:刚刚?)?查(?:了一下|过了)/,
+];
+const EN_UNCHECKED: RegExp[] = [
+  /(?<!\b(?:not|never)\s|n't\s)\balready (?:been )?(?:logged|recorded|saved|added|there\b)/i,
+  /\bI(?:'ve| have)?\s+(?:(?:just|already)\s+)?(?:checked|looked)\b/i,
+];
+export function claimsUnchecked(text: string, language: Language = 'zh'): boolean {
+  // 习惯文字就在系统提示词里，说「这个习惯记过了」不用查
+  const said = withoutQuestions(text).split(/(?<=[。！!\n]|\.\s)/).filter((s) => !/习惯|喜好|habit|preference/i.test(s)).join('');
+  return (language === 'en' ? EN_UNCHECKED : ZH_UNCHECKED).some((p) => p.test(said));
+}
+
+const UNCHECKED_CORRECTION_PROMPTS: Record<Language, string> = {
+  zh:
+    '（系统提醒）你这一轮没有调用任何工具，就说记过了或查过了。聊天记录里以前说过的不算，那可能是别的日子的事。' +
+    '请现在调用 query_tasks 查用户所指那一天（没说日期就是今天）：那一天查到同一件事的任务，才能说记过了；没有就照用户说的办（做过的事用 create_task、status=2 补记）。' +
+    '插件里存的内容用对应插件的能力查。不要重复你上一条的内容。',
+  en:
+    '(System notice) You said it was already recorded, or that you had checked, without calling any tool this turn. What was said earlier in the chat doesn\'t count — it may be about another day. ' +
+    'Call query_tasks now for the day the user means (today if no day is mentioned): only a matching task on that day means it is already recorded; otherwise do what the user said (record something already done with create_task, status=2). ' +
+    "Look up what's kept in a plugin with that plugin's capability. Do not repeat your previous message. Reply in English.",
+};
+const UNCHECKED_FAILURE_TEXTS: Record<Language, string> = {
+  zh: '这次我没有去查你的记录，记没记过还说不准。你再说一遍，我查了再答。',
+  en: "I didn't actually check your records this time, so I can't say whether that's already there. Please say it again and I'll look first.",
+};
+export const uncheckedCorrectionPrompt = (language: Language): string => UNCHECKED_CORRECTION_PROMPTS[language];
+export const uncheckedFailureText = (language: Language): string => UNCHECKED_FAILURE_TEXTS[language];
+
 const EMPTY_REPLY_TEXTS: Record<Language, string> = {
   zh: '我这次没回出内容，你可以去日历看一下，或者再说一遍。',
   en: "I didn't manage to reply this time. Check your calendar, or say it again.",
