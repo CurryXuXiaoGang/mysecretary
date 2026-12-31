@@ -226,9 +226,9 @@ export class TasksService {
     const task = await this.taskRepo.findOne({ where: { id: String(request.taskId), userId } });
     if (!task) return { kind: 'task-missing' };
     // getAncestorChain 返回的是原始数据库行（下划线列名），类型标成 Task[] 并不准确
-    const chain = (await this.getAncestorChain(String(task.id))) as unknown as Array<Record<string, unknown>>;
+    const chain = (await this.getAncestorChain(userId, String(task.id))) as unknown as Array<Record<string, unknown>>;
     const ancestors = chain
-      .filter((row) => String(row.id) !== String(task.id) && String(row.user_id) === String(userId))
+      .filter((row) => String(row.id) !== String(task.id))
       .map((row) => ({ level: Number(row.level), title: String(row.title) }));
     const characters = Array.from(task.description ?? '');
     const truncated = characters.length > PAGE_CONTEXT_MAX_DESCRIPTION;
@@ -258,7 +258,7 @@ export class TasksService {
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
     if (!task) return null;
 
-    const ancestors = await this.getAncestorChain(taskId);
+    const ancestors = await this.getAncestorChain(userId, taskId);
     return { ...task, ancestors, ...(await this.planStopped([task, ...ancestors]) ? { planStopped: true } : {}) };
   }
 
@@ -285,8 +285,8 @@ export class TasksService {
   private async goalOfDaily(userId: string, task: Task & { ancestors?: Task[] }): Promise<TaskDetailExtras> {
     if (task.parentId) {
       // ancestors 是原始数据库行（下划线列名），大的在前：最后一个目标就是最近的那个
-      const rows = (task.ancestors ?? []) as unknown as Array<GoalBrief & { user_id: string }>;
-      const goal = rows.filter((row) => isGoal(Number(row.level)) && String(row.user_id) === String(userId)).pop();
+      const rows = (task.ancestors ?? []) as unknown as GoalBrief[];
+      const goal = rows.filter((row) => isGoal(Number(row.level))).pop();
       return { goal: goal ? { ...goalBrief(goal), from: 'split' } : null, goalOptions: [] };
     }
     // 目标删了 goalId 还留着，连不上就是没归
@@ -353,16 +353,16 @@ export class TasksService {
     return new Map(rows.map(({ id, ...changes }: TurnChanges & { id: string }) => [id, changes]));
   }
 
-  async getAncestorChain(taskId: string): Promise<Task[]> {
+  async getAncestorChain(userId: string, taskId: string): Promise<Task[]> {
     const result = await this.dataSource.query(
       `WITH RECURSIVE ancestor_chain AS (
-        SELECT * FROM tasks WHERE id = $1
+        SELECT * FROM tasks WHERE id = $1 AND user_id = $2
         UNION ALL
         SELECT t.* FROM tasks t
-        JOIN ancestor_chain a ON t.id = a.parent_id
+        JOIN ancestor_chain a ON t.id = a.parent_id AND t.user_id = $2
       )
       SELECT * FROM ancestor_chain`,
-      [taskId],
+      [taskId, userId],
     );
     return result.sort(bySize);
   }
@@ -406,11 +406,15 @@ export class TasksService {
       if (!daily || data.parentId) throw new TaskUpdateError('task.badGoal');
       await this.requireGoal(manager, data.userId, data.goalId);
     }
+    // 上级得是自己的任务：编号是模型给的
+    let parent: Task | null = null;
+    if (data.parentId) {
+      parent = /^\d{1,18}$/.test(data.parentId) ? await manager.getRepository(Task).findOne({ where: { id: data.parentId, userId: data.userId } }) : null;
+      if (!parent) throw new TaskUpdateError('task.badParent');
+    }
     if (!daily) return data;
 
     const task = { ...data, autoSplit: null };
-    if (!task.parentId) return task;
-    const parent = await manager.getRepository(Task).findOne({ where: { id: task.parentId, userId: task.userId } });
     if (!parent || !isGoal(parent.level) || isSplit(parent)) return task;
     await this.requireGoal(manager, task.userId, parent.id);
     return { ...task, parentId: null, goalId: parent.id };
@@ -462,6 +466,11 @@ export class TasksService {
       }
       if (fields.autoSplit !== undefined && existing.level === 4) throw new TaskUpdateError('task.onlyGoalSplit');
       if (fields.autoSplit === false && existing.planSchedule) throw new TaskUpdateError('task.planAlwaysSplit');
+      // 清归属而本来就没归着、同时还改别的：当没传，不让整次修改失败
+      if (fields.goalId === null && !existing.goalId && Object.keys(fields).length > 1) {
+        const { goalId: _, ...rest } = fields;
+        fields = rest;
+      }
       if (fields.goalId !== undefined) {
         if (existing.level !== 4 || existing.parentId) throw new TaskUpdateError('task.goalNotLinkable');
         if (fields.goalId !== null) await this.requireGoal(manager, userId, fields.goalId, existing.goalId);

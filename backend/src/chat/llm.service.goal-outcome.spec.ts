@@ -339,6 +339,21 @@ describe('聊天里记目标的结果', () => {
       });
     });
 
+    it.each([
+      ['zh', '我今年的目标记下了吗', '好的，记下了'],
+      ['en', 'what is my reading goal', 'Okay, noted.'],
+    ] as const)('不在复盘页问目标的事（%s，「%s」）：回「%s」照常发出', async (language, message, answer) => {
+      expect((await run(message, undefined, [reply(answer)], language)).text).toBe(answer);
+    });
+
+    it('不在复盘页说了目标、没记就说记下了：要求重做', async () => {
+      const args = { level: 1, title: '读 24 本书', period_start: '2027-01-01', period_end: '2027-12-31' };
+      const { text } = await run('我今年的目标是读 24 本书', undefined, [reply('记下了'), callTools(['create_task', args]), reply('记下了')]);
+
+      expect(text).toBe('记下了');
+      expect(tasks.createTask).toHaveBeenCalledTimes(1);
+    });
+
     it('Scenario 用问句让它建任务：没建就说记好了，要求重做，真的建好再回', async () => {
       const args = { level: 4, title: '交水费', period_start: '2026-12-28', period_end: '2026-12-28' };
       const { text } = await run('能帮我加个明天交水费吗？', MIXED, [reply('记好了'), callTools(['create_task', args]), reply('记好了')]);

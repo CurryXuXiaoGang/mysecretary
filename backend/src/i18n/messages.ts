@@ -38,6 +38,7 @@ export const MESSAGES = {
   'task.practicesRemoved': { zh: '一起删掉了 {count} 次还没做的练习，告诉用户', en: '{count} upcoming practice sessions were removed too. Tell the user.' },
   'task.splitRemoved': { zh: '改成不拆了，今天起没打勾的 {count} 条拆出来的任务一并删掉了，告诉用户', en: '{count} unfinished tasks from the split were deleted too. Tell the user.' },
   'task.badGoal': { zh: '归属的目标不对：只能归到自己的、没有取消的目标，并且只有日级任务能归', en: "That goal can't be used. Only a day-level task can be linked, to one of your own goals that isn't cancelled." },
+  'task.badParent': { zh: '上级任务不存在，先用 query_tasks 查到对的编号', en: "That parent task doesn't exist. Look up the right id with query_tasks." },
   'task.goalNotLinkable': { zh: '从目标拆出来的任务固定属于那个目标，目标本身也不能归到别的目标', en: "Tasks broken out of a goal stay with that goal, and goals can't be linked to other goals." },
   'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },
   'task.planAlwaysSplit': { zh: '照练习计划排的目标不能改成不拆；想停可以说不练了', en: "A goal scheduled from a practice plan can't be set to not break down. To stop, say you're done practicing." },
@@ -345,8 +346,8 @@ export const MESSAGES = {
     en: 'Sub-tasks cannot exceed 30.',
   },
   'plan.error.notSplit': {
-    zh: '这个目标不拆任务，不能用拆解工具',
-    en: 'This goal is set to not split into tasks.',
+    zh: '这个目标不拆任务，不能用拆解工具。用户要排的话，先用 update_task 把 auto_split 改成 true，再拆',
+    en: 'This goal is set to not split into tasks. If the user wants it scheduled, first set auto_split to true with update_task, then split it.',
   },
   // 和支付宝签好网页收款之前，在网页上点了付款
   'billing.webTopupUnavailable': {

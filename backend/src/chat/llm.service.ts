@@ -348,7 +348,7 @@ export class LlmService {
       },
       {
         name: 'decompose_task',
-        description: '将年/月/周级别目标拆解为日级别子任务，批量创建。拆解时由你自主规划合理的日期和时间，创建后向用户汇报并询问是否合理。',
+        description: '将年/季/月/周级别目标拆解为日级别子任务，批量创建。拆解时由你自主规划合理的日期和时间，创建后向用户汇报并询问是否合理。',
         schema: z.object({
           parent_task_id: z.string().describe('父任务ID'),
           sub_tasks: z.array(z.object({
@@ -757,9 +757,9 @@ export class LlmService {
       const noToolWorked = successfulToolCalls === 0;
       const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
       const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(plain) : plain, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
-      // 复盘页，或用户消息提到「目标」：没改成就说目标的结果/建好了。刚记住习惯的，「记下了」说的是习惯，不看
+      // 复盘页，或用户消息提到「目标」（在问事情时不算）：没改成就说目标的结果/建好了。刚记住习惯的，「记下了」说的是习惯，不看
       const goalMentioned = mentionsGoalKeyword(userMessage, language);
-      const unrecorded = (!!review || goalMentioned) && !habitSaved && successfulMutations === 0 && claimsNoted(plain, userMessage, language);
+      const unrecorded = (!!review || (goalMentioned && !userAsks(userMessage))) && !habitSaved && successfulMutations === 0 && claimsNoted(plain, userMessage, language);
       // 照计划排的还没排进日程，就说「排好了」
       const claimsPlanDone = (agreeing || planToolCalled) && successfulMutations === 0 && claimsScheduled(plain, language);
       const claimsDone = (noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded || claimsPlanDone;

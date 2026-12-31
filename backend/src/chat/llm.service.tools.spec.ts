@@ -60,11 +60,11 @@ describe('聊天工具层行为', () => {
     });
 
     it('中文：返回 plan.error.notSplit', async () => {
-      expect(await call('decompose_task', { parent_task_id: '1', sub_tasks: [] })).toEqual({ error: '这个目标不拆任务，不能用拆解工具' });
+      expect(await call('decompose_task', { parent_task_id: '1', sub_tasks: [] })).toEqual({ error: '这个目标不拆任务，不能用拆解工具。用户要排的话，先用 update_task 把 auto_split 改成 true，再拆' });
     });
 
     it('英文：返回 plan.error.notSplit', async () => {
-      expect(await call('decompose_task', { parent_task_id: '1', sub_tasks: [] }, 'en')).toEqual({ error: 'This goal is set to not split into tasks.' });
+      expect(await call('decompose_task', { parent_task_id: '1', sub_tasks: [] }, 'en')).toEqual({ error: 'This goal is set to not split into tasks. If the user wants it scheduled, first set auto_split to true with update_task, then split it.' });
     });
   });
 
@@ -189,6 +189,13 @@ describe('聊天工具层行为', () => {
       tasks.updateTask.mockResolvedValue({ id: '7' });
       const result = await call('update_task', { task_id: '7', status: 2 });
       expect(result).toEqual({ done: true, id: '7' });
+    });
+  });
+
+  describe('decompose_task 的说明', () => {
+    it('可拆的目标里包括季', () => {
+      const t = service.buildTools({ id: 'u1' } as never, 'm1', 'zh').find((t) => t.name === 'decompose_task')!;
+      expect(t.description).toContain('年/季/月/周');
     });
   });
 

@@ -198,6 +198,29 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       expect((await row(task)).goal_id).toBeNull();
     });
 
+    it('goalId 传空而任务本来没有归属：当没传，别的照改（拆出来的任务、目标也一样）', async () => {
+      const from = await goal(true);
+      for (const id of [await daily({ parent_id: from }), await daily(), from]) {
+        await update(id, { title: '新标题', goalId: null });
+        expect(await row(id)).toMatchObject({ title: '新标题', goal_id: null });
+      }
+    });
+
+    it('上级是别人的任务或不存在：报错，什么都不建（日级和目标都查）', async () => {
+      const other = await seedUser(ds!);
+      const theirs = String((await seedTask(ds!, other, { ...monthGoal, title: '别人的' })).id);
+      const before = await all();
+
+      for (const parentId of [theirs, '999999', 'abc']) {
+        await expect(newDaily({ parentId })).rejects.toMatchObject({ key: 'task.badParent' });
+        await expect(
+          tasks.createTask({ userId: user, level: 3, title: '周目标', periodStart: '2026-12-14', periodEnd: '2026-12-20', source: 1, parentId }, change()),
+        ).rejects.toMatchObject({ key: 'task.badParent' });
+      }
+
+      expect(await all()).toEqual(before);
+    });
+
     it('归属能撤销', async () => {
       const task = await daily();
       await update(task, { goalId: await goal(false) });
@@ -396,10 +419,19 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       expect(titles(await tasks.getMonthTasks(user, '2026-12-01', '2026-12-31'))).toEqual(['年', '季', '月', '周', '日']);
     });
 
+    it('祖先链不带别人的任务', async () => {
+      const other = await seedUser(ds!);
+      const theirs = String((await seedTask(ds!, other, { ...monthGoal, title: '别人的' })).id);
+      const mine = await daily({ title: '我的', parent_id: theirs });
+
+      expect(titles(await tasks.getAncestorChain(user, mine))).toEqual(['我的']);
+      expect(await tasks.getAncestorChain(user, theirs)).toEqual([]);
+    });
+
     it('祖先链', async () => {
       const g = await fourGoals();
 
-      expect(titles(await tasks.getAncestorChain(g.week))).toEqual(['年', '季', '月', '周']);
+      expect(titles(await tasks.getAncestorChain(user, g.week))).toEqual(['年', '季', '月', '周']);
     });
   });
 
