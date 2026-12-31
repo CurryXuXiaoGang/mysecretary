@@ -252,6 +252,32 @@ describe.skipIf(!ds)('外部服务插件上架到插件市场', () => {
     expect((await http().post(`/api/plugins/${marketId}/installation`).set(auth(boss))).status).toBe(404);
   });
 
+  const resubmit = (source: string, language: string) =>
+    submit(source).set('Accept-Language', language);
+
+  it.each([['zh', '要和旧版一样'], ['en', 'same address']])('换了地址的新版：400 并说清原因（%s）', async (language, reason) => {
+    const source = await create();
+    await publish(source);
+    await ds!.query(`UPDATE remote_plugins SET package = jsonb_set(package, '{url}', '"https://other.example.com/mcp"') WHERE id = $1`, [source]);
+    const res = await resubmit(source, language);
+    expect([res.status, res.body.message]).toEqual([400, expect.stringContaining(reason)]);
+  });
+
+  it.each([['zh', '审核下架过'], ['en', 'taken down']])('审核下架过的再交：400 并说清原因（%s）', async (language, reason) => {
+    const source = await create();
+    const { marketId } = await publish(source);
+    expect((await http().post('/api/plugins/market-review/actions').set(auth(boss)).send({ action: 'block', payload: { id: marketId }, text: '违规' })).status).toBe(200);
+    const res = await resubmit(source, language);
+    expect([res.status, res.body.message]).toEqual([400, expect.stringContaining(reason)]);
+  });
+
+  it.each([['zh', '地址路径里有一段像密钥'], ['en', 'looks like a key']])('存下以后规则收紧：申请上架给看得懂的原因（%s）', async (language, reason) => {
+    const source = await create();
+    await ds!.query(`UPDATE remote_plugins SET package = jsonb_set(package, '{url}', '"https://a.example.com/s/550e8400-e29b-41d4-a716-446655440000/mcp"') WHERE id = $1`, [source]);
+    const res = await resubmit(source, language);
+    expect([res.status, res.body.message]).toEqual([400, expect.stringContaining(reason)]);
+  });
+
   it('作者删掉原件：市场里下架', async () => {
     const source = await create();
     await publish(source);
