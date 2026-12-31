@@ -56,6 +56,19 @@ describe('planStateOf（目标记着的那份计划现在怎么样）', () => {
   ])('%s', (_, planId, installed, mine, expected) => {
     expect(planStateOf(planId, new Set(installed), official as never, mine as never)).toEqual(expected);
   });
+
+  const M: PracticePlan = { ...PUSHUPS, id: 'm-pushups1' };
+  const market = (practicePlan?: PracticePlan) => [{ manifest: { id: M.id }, practicePlan }];
+  it.each<[string, string[], Array<object>, object]>([
+    ['市场的，装着', [M.id], market(M), { kind: 'ready', plan: M }],
+    ['市场的，卸载了', [], market(M), { kind: 'notInstalled' }],
+    // 审核下架、作者注销、新版去掉了计划：不接着排，也不能交给模型去拆
+    ['市场的，停用了', [M.id], market(undefined), { kind: 'gone' }],
+    ['市场的，停用了又卸载了', [], market(undefined), { kind: 'gone' }],
+    ['市场的，整行没了', [M.id], [], { kind: 'gone' }],
+  ])('%s', (_, installed, providers, expected) => {
+    expect(planStateOf(M.id, new Set(installed), official as never, [], providers as never)).toEqual(expected);
+  });
 });
 
 // 2026-12-30（星期三）说好周一三五 19:30，排到了 2027-01-28；一共 12 周，到 2027-03-23。每晚北京时间 02:00 跑，窗口到第 30 天

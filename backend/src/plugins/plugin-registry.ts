@@ -115,8 +115,8 @@ export class PluginRegistry {
   ) {
     // u- 开头的编号留给用户自建插件，官方插件不能用，两类编号不会撞
     for (const p of providers) {
-      if (p.manifest.id.startsWith('u-')) {
-        throw new Error(`插件 "${p.manifest.id}" 编号不合格：u- 开头留给用户自建插件`);
+      if (/^[um]-/.test(p.manifest.id)) {
+        throw new Error(`插件 "${p.manifest.id}" 编号不合格：u- 开头留给用户自建插件，m- 开头留给插件市场`);
       }
     }
     validateProviders(providers);

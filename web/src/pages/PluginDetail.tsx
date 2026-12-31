@@ -9,8 +9,10 @@ import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
 import { KeyConnect } from '../plugins/KeyConnect';
 import { leave } from '../plugins/leave';
+import { AuthorSection } from '../plugins/AuthorSection';
 import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
-import { PluginDetail as Info } from '../plugins/types';
+import { ReportButton } from '../plugins/ReportButton';
+import { MineMarketStatus, PluginDetail as Info } from '../plugins/types';
 import { isUrl } from '../plugins/url';
 import { RingsHere } from '../reminders/RemindHere';
 import { useAction } from '../plugins/useAction';
@@ -25,7 +27,18 @@ const refusals = new Map<string | null, Key>([
 function Detail({ id, userId }: { id: string; userId: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
   const { data, error, status, reload } = useLoad<Info>(path);
-  const builder = useLoad<{ canCreate: boolean }>('/plugins/builder'), canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
+  const builder = useLoad<{ canCreate: boolean; market?: boolean }>('/plugins/builder');
+  const canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
+  const hasMarket = builder.data?.market;
+  // 作者的市场状态：只在自己的插件且市场功能开启时取
+  const mineMarketPath = data?.mine && hasMarket ? `/plugins/market/mine/${encodeURIComponent(id)}` : null;
+  const { data: mineMarket, reload: reloadMineMarket } = useLoad<MineMarketStatus>(mineMarketPath);
+  const [reportDone, setReportDone] = useState(false); // 「反映问题」成功后显示「已收到」
+  useEffect(() => {
+    if (!reportDone) return;
+    const timer = setTimeout(() => setReportDone(false), 3000);
+    return () => clearTimeout(timer);
+  }, [reportDone]);
   const { busy, error: failure, run, reset, mine } = useAction();
   useComeback(() => {
     if (canCreate === undefined) void builder.reload();
@@ -130,6 +143,9 @@ function Detail({ id, userId }: { id: string; userId: string }) {
                 {plugin.needsAccount && statusKnown && <PluginStatus plugin={plugin} named />}
               </div>
             </div>
+            {plugin.market && <p className="weak">{t('marketAuthor', { name: plugin.market.authorName })}</p>}
+            {plugin.market?.state === 'delisted' && <p className="warn">{t('marketDelistedNotice')}</p>}
+            {plugin.market?.state === 'blocked' && <p className="error">{plugin.market.reason ? t('marketBlockedNotice', { reason: plugin.market.reason }) : t('marketBlockedNoReason')}</p>}
             {planStart && <div className="ops"><button className="primary" disabled={busy} onClick={() => startPractice(planStart)}>{t('pluginStartPractice')}</button></div>}
             <p className="notes">{plugin.description}</p>
             <h3>{t('pluginDataLocation')}</h3>
@@ -139,13 +155,14 @@ function Detail({ id, userId }: { id: string; userId: string }) {
             {plugin.installed && plugin.reminder && <p className="weak"><RingsHere /></p>}
             <h3>{t('pluginCannotDo')}</h3>
             <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            {plugin.mine && hasMarket && <AuthorSection pluginId={id} status={mineMarket} reload={reloadMineMarket} />}
             <div className="ops">
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
               {keyGuide
                 ? <KeyConnect service={service} guide={keyGuide} busy={busy} problem={problem} onSubmit={(key, saved) => void connectWithKey(key, saved)} />
                 : problem}
               {toConnect && !keyGuide && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
-              {!toConnect && !plugin.installed &&
+              {!toConnect && !plugin.installed && (!plugin.market || plugin.market.state === 'listed') &&
                 <button className="primary" disabled={busy} onClick={() => void change('POST', 'installation')}>{t('pluginInstall')}</button>}
               {!toConnect && plugin.installed &&
                 <Link className={planStart ? undefined : 'primary'} to={`/plugin/${encodeURIComponent(id)}`} state={state} aria-disabled={busy}
@@ -154,6 +171,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
                 <button disabled={busy} onClick={() => setAsking('disconnect')}>{t('pluginDisconnect')}</button>}
               {plugin.mine && canCreate && <Link to={`${path}/edit`} state={state} aria-disabled={busy} onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginEdit')}</Link>}
               {plugin.installed && <button disabled={busy} onClick={() => setAsking('uninstall')}>{t('pluginUninstall')}</button>}
+              {plugin.market && plugin.installed && (reportDone ? <span>{t('marketReportSuccess')}</span> : <ReportButton pluginId={id} onSuccess={() => setReportDone(true)} />)}
               {plugin.mine && <button className="error" disabled={busy} onClick={() => setAsking('remove')}>{t('remove')}</button>}
             </div>
           </>
@@ -169,7 +187,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'connection'); }} />
       )}
       {plugin && asking === 'remove' && (
-        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')} also={plugin.hasPlan ? t('pluginDeletePlanNote') : undefined} note={note}
+        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')} also={plugin.hasPlan ? t('pluginDeletePlanNote') : undefined} extra={mineMarket?.state === 'listed' ? t('marketDeleteNote') : undefined} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void remove(); }} />
       )}
     </div>

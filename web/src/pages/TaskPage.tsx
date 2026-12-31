@@ -68,6 +68,7 @@ function Detail({ id, user }: { id: string; user: User }) {
                 <h2 className={task.status === 3 || (task.level === 4 && done) ? 'grow struck' : 'grow'}>{task.title}</h2>
               </div>
               <div>{when(task.level === 4 && task.status !== 3 ? { ...task, status: done ? 2 : 1 } : task)}</div>
+              {task.planStopped && <p className="notice warning">{t('taskPlanStopped')}</p>}
               {error && <div className="error">{error}</div>}
             </div>
             {task.description && (

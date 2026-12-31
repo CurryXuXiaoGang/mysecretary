@@ -18,6 +18,7 @@ import { validateProviders } from '../plugin-registry';
 import type { PlanDraftDto, RecipePreviewDto, RecipeTryDto } from '../plugins.dto';
 import { UserPlugin } from './entities/user-plugin.entity';
 import { PluginNotFoundError } from '../plugin-errors';
+import { delistBySource } from '../market/market-store';
 import {
   assignFieldKeys, checkRecipePackage, newRecipeId, RECIPE_LIMITS, withoutGeneratedWhen,
   type RecipeCheck, type RecipeField, type RecipeIssue, type RecipePackage,
@@ -75,7 +76,7 @@ function fieldKeysOf(raw: unknown): Array<{ key: string }> {
 }
 
 /** 记录本里已经有记录时：旧字段不能删、不能改类型；选项字段的旧选项都要还在（只能加） */
-function lockedFieldIssues(oldFields: RecipeField[], newFields: RecipeField[], language: Language): RecipeIssue[] {
+export function lockedFieldIssues(oldFields: RecipeField[], newFields: RecipeField[], language: Language): RecipeIssue[] {
   const issues: RecipeIssue[] = [];
   for (const old of oldFields) {
     const i = newFields.findIndex(f => f.key === old.key);
@@ -293,6 +294,7 @@ export class UserPluginsService {
       await manager.query('DELETE FROM user_plugins WHERE id = $1 AND user_id = $2', [id, userId]);
       const [, affected] = await manager.query('DELETE FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2', [userId, id]);
       await this.records.clear(userId, id, manager);
+      await delistBySource(manager, userId, id);
       return affected > 0;
     });
     if (uninstalled) void this.analytics.record(userId, 'plugin_uninstalled', { plugin: id });

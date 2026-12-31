@@ -1,3 +1,5 @@
+import { MarketPlugin } from '../../plugins/market/entities/market-plugin.entity';
+import { MarketReport } from '../../plugins/market/entities/market-report.entity';
 import { User } from '../entities/user.entity';
 import { CreditPackage } from '../../billing/entities/credit-package.entity';
 import { PurchaseOrder } from '../../billing/entities/purchase-order.entity';
@@ -23,4 +25,5 @@ import { UsageEvent } from '../../analytics/entities/usage-event.entity';
 import { ReviewAdvice } from '../../review-advice/entities/review-advice.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent, ReviewAdvice];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent, ReviewAdvice, MarketPlugin, MarketReport,
+];

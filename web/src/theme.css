@@ -147,6 +147,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .list .manage{display:flex;align-items:center;padding:12px 16px;font-size:13px}
 .list .error{width:100%;margin:0;padding:0 16px 12px}.list :focus-visible{outline-offset:-2px} /* 卡片会裁掉外侧的焦点框 */
 .pluginhead{gap:12px;align-items:flex-start;margin:16px 0}.pluginhead b{font-size:17px}
+.mktabs{display:flex;gap:8px;margin:12px 0}.mktabs button{flex:1;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text2);font-weight:600;font-size:14px}.mktabs button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .plugins ul:not(.list),.plugins h3+p{margin:4px 0}.plugins ul:not(.list){padding-left:10px;list-style:"· "}
 .ops{display:flex;flex-direction:column;gap:8px;margin-top:24px}.ops p{margin:0}
 .ops>button,.ops>a,.keyconnect>button{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}

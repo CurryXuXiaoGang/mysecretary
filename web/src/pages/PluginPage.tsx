@@ -63,7 +63,7 @@ function Page({ id }: { id: string }) {
   return (
     <div className="page" ref={root}>
       <PageHeader title={page?.title ?? t('pluginsTitle')} fallback="/plugins">
-        {!missing && <Link to={detail} state={state}>{t('pluginManage')}</Link>}
+        {!missing && id !== 'market-review' && <Link to={detail} state={state}>{t('pluginManage')}</Link>}
       </PageHeader>
       <div className="blocks">
         {missing && <p>{t('pluginNotFound')}</p>}

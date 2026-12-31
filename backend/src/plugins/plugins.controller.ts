@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { User } from '../users/entities/user.entity';
@@ -14,6 +14,9 @@ import { t } from '../i18n/messages';
 import { UserPluginsService } from './recipes/user-plugins.service';
 import { recipePurposes } from './recipes/recipe-purposes';
 import { RECIPE_COLORS, RECIPE_LIMITS } from './recipes/recipe-package';
+import { MarketService } from './market/market.service';
+import { MarketForbiddenError } from './market/market-errors';
+import { mt } from './market/market-texts';
 
 @ApiTags('插件')
 @ApiBearerAuth()
@@ -25,6 +28,7 @@ export class PluginsController {
     private readonly runtime: PluginRuntime,
     private readonly userPlugins: UserPluginsService,
     @Optional() private readonly connections?: PluginConnectionService,
+    @Optional() private readonly market?: MarketService,
   ) {}
 
   @Get()
@@ -60,6 +64,7 @@ export class PluginsController {
   getBuilder(@CurrentUser() user: User): BuilderInfoDto {
     return {
       canCreate: this.userPlugins.canCreate(user),
+      market: this.market?.canUse(user) ?? false,
       purposes: recipePurposes(currentLanguage()),
       colors: RECIPE_COLORS,
       limits: RECIPE_LIMITS,
@@ -107,9 +112,11 @@ export class PluginsController {
   async install(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: true }> {
     try {
       await this.directory.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError
+      if (id.startsWith('m-')) await this.market!.assertInstallable(user, id);
       await this.installations.install(user.id, id);
       return { installed: true };
     } catch (err) {
+      if (err instanceof MarketForbiddenError) throw new ForbiddenException({ message: mt('forbidden', currentLanguage()) });
       throw toHttpException(err);
     }
   }

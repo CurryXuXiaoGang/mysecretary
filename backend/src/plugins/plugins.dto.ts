@@ -21,9 +21,12 @@ export type PluginSummaryDto = {
   reminder: (PluginReminder & { schedule: string }) | null;
   /** 有练习计划。类别不一定是 plan：自建插件还有别的积木时类别是 recipe */
   hasPlan: boolean;
+  /** 市场插件的作者名；别的插件没有这个键 */
+  authorName?: string;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
+  market?: PluginManifest['market'];
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[];
   /** 想开始练时对秘书说的话，详情页的「开始练」把它写进输入框；没有的是 null */
   planStart: string | null;
@@ -57,6 +60,7 @@ export function toSummary(
     needsFix: false,
     reminder: m.reminder ? { ...m.reminder, schedule: scheduleText(m.reminder, language) } : null,
     hasPlan: m.hasPlan ?? false,
+    ...(m.market ? { authorName: m.market.authorName } : {}),
   };
 }
 
@@ -74,6 +78,7 @@ export function toDetail(
     cannotDo: m.cannotDo.map((x) => pick(x, language)),
     planStart: m.planStart ?? null,
     keyGuide: extra?.keyGuide ?? null,
+    ...(m.market ? { market: m.market } : {}),
   };
 }
 
@@ -135,6 +140,8 @@ export class PlanDraftDto {
 /** GET /plugins/builder：能不能建、各类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */
 export interface BuilderInfoDto {
   canCreate: boolean;
+  /** 插件市场对这个账户开不开 */
+  market: boolean;
   purposes: RecipePurpose[];
   colors: readonly string[];
   limits: typeof RECIPE_LIMITS;
