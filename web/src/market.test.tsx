@@ -254,7 +254,7 @@ describe('审核入口', () => {
   it('点审核进入插件页 /plugin/market-review', async () => {
     marketList = { items: [], canReview: true, pending: 1, reports: 0 };
     // market-review 插件页：404 表示没装，不影响测试路径
-    intercept = (url) => url === '/api/plugins/market-review' ? Promise.resolve(json({ message: '不存在' }, 404)) : undefined;
+    intercept = (url) => url === '/api/plugins/market-review/page' ? Promise.resolve(json({ title: '插件审核', blocks: [] })) : undefined;
     await open('/plugins?tab=market');
     await click(button('审核'));
     expect(path()).toBe('/plugin/market-review');

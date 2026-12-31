@@ -69,7 +69,7 @@ export class MarketService {
     return user.isTest === true && (this.testAccountOwners?.all() ?? []).some(owner => ids.includes(owner));
   }
 
-  private assertCanUse(user: User): void {
+  assertCanUse(user: User): void {
     if (!this.canUse(user)) throw new MarketForbiddenError();
   }
 
@@ -136,7 +136,9 @@ export class MarketService {
     return null;
   }
 
-  async status(userId: string, sourceId: string): Promise<MarketStatus> {
+  async status(user: User, sourceId: string): Promise<MarketStatus> {
+    this.assertCanUse(user);
+    const userId = user.id;
     const row = await this.plugins.findOneBy({ authorId: userId, sourceId });
     return {
       id: row?.id ?? null,
@@ -173,24 +175,34 @@ export class MarketService {
     if (row) {
       await this.plugins.update({ id }, { ...pending, pendingRev: row.pendingRev + 1 });
     } else {
-      await this.plugins.insert({
-        id, authorId: user.id, sourceId, kind: kind.kind, pendingRev: 1, ...pending,
-        name: manifest.name.zh, icon: { glyph: manifest.icon.glyph.zh, color: manifest.icon.color },
-      });
+      try {
+        await this.plugins.insert({
+          id, authorId: user.id, sourceId, kind: kind.kind, pendingRev: 1, ...pending,
+          name: manifest.name.zh, icon: { glyph: manifest.icon.glyph.zh, color: manifest.icon.color },
+        });
+      } catch (err) {
+        // 两台设备同时交第一次：唯一索引挡住后一个
+        if ((err as { code?: string }).code === '23505') throw new MarketChangedError();
+        throw err;
+      }
     }
   }
 
-  async withdraw(userId: string, sourceId: string): Promise<void> {
-    await this.plugins.update({ authorId: userId, sourceId }, { pendingPackage: null, pendingAuthorName: null, submittedAt: null });
+  async withdraw(user: User, sourceId: string): Promise<void> {
+    this.assertCanUse(user);
+    await this.plugins.update({ authorId: user.id, sourceId }, { pendingPackage: null, pendingAuthorName: null, submittedAt: null });
   }
 
-  async unlist(userId: string, sourceId: string): Promise<void> {
-    await this.plugins.update({ authorId: userId, sourceId, state: 'listed' }, { state: 'delisted' });
+  async unlist(user: User, sourceId: string): Promise<void> {
+    this.assertCanUse(user);
+    await this.plugins.update({ authorId: user.id, sourceId, state: 'listed' }, { state: 'delisted' });
   }
 
   // ── 装的人反映问题 ──
 
-  async report(userId: string, id: string, text: unknown): Promise<void> {
+  async report(user: User, id: string, text: unknown): Promise<void> {
+    this.assertCanUse(user);
+    const userId = user.id;
     if (!id.startsWith('m-') || !(await this.installations.isInstalled(userId, id))) throw new PluginNotFoundError();
     const body = typeof text === 'string' ? text.trim() : '';
     if (!body || body.length > MARKET_LIMITS.report) throw new MarketInvalidError(mt('badReport', currentLanguage()));

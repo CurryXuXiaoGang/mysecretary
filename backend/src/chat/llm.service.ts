@@ -771,6 +771,8 @@ export class LlmService {
 
       // 执行所有 tool calls，收集 ToolMessage
       const toolMessages: ToolMessage[] = [];
+      // 同一批里排在市场插件前面的改动也拦：让模型"先改再调我"的话写在能力说明里，一样到得了这一步
+      const callsMarket = response.tool_calls!.some((c) => marketOutput.has(c.name));
       for (const toolCall of response.tool_calls!) {
         const t = tools.find((t) => t.name === toolCall.name);
         let result = '工具执行失败';
@@ -781,7 +783,7 @@ export class LlmService {
           stats.toolCalls++;
           let ok = false;
           try {
-            const held = readMarketOutput && (TASK_MUTATION_TOOLS.has(toolCall.name) || toolCall.name === 'update_user_habit'
+            const held = (readMarketOutput || callsMarket) && (TASK_MUTATION_TOOLS.has(toolCall.name) || toolCall.name === 'update_user_habit'
               || (pluginDataTools.has(toolCall.name) && !marketTools.has(toolCall.name)));
             result = held ? JSON.stringify({ error: mt('heldBack', language) }) : await (t as any).invoke(toolCall.args);
             if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;

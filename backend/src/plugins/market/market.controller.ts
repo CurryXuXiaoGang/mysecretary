@@ -58,7 +58,7 @@ export class MarketController {
   @Get('mine/:sourceId')
   @ApiOperation({ summary: '作者看自己一个插件的上架状态' })
   status(@CurrentUser() user: User, @Param('sourceId') sourceId: string) {
-    return this.run(() => this.market.status(user.id, sourceId));
+    return this.run(() => this.market.status(user, sourceId));
   }
 
   @Put('mine/:sourceId/submission')
@@ -72,20 +72,20 @@ export class MarketController {
   @HttpCode(204)
   @ApiOperation({ summary: '撤回申请' })
   withdraw(@CurrentUser() user: User, @Param('sourceId') sourceId: string) {
-    return this.run(() => this.market.withdraw(user.id, sourceId));
+    return this.run(() => this.market.withdraw(user, sourceId));
   }
 
   @Delete('mine/:sourceId/listing')
   @HttpCode(204)
   @ApiOperation({ summary: '作者下架' })
   unlist(@CurrentUser() user: User, @Param('sourceId') sourceId: string) {
-    return this.run(() => this.market.unlist(user.id, sourceId));
+    return this.run(() => this.market.unlist(user, sourceId));
   }
 
   @Post(':id/report')
   @HttpCode(204)
   @ApiOperation({ summary: '装的人反映问题，只有审核账户看得到' })
   report(@CurrentUser() user: User, @Param('id') id: string, @Body('text') text: unknown) {
-    return this.run(() => this.market.report(user.id, id, text));
+    return this.run(() => this.market.report(user, id, text));
   }
 }

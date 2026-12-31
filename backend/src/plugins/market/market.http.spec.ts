@@ -374,3 +374,35 @@ describe.skipIf(!ds)('审核时看得清改了什么、哪些话一直在秘书�
     expect(sectionOf(blocks, '改了的地方')).toBeNull();
   });
 });
+
+describe.skipIf(!ds)('两个名单都空着（刚上线时）', () => {
+  beforeEach(async () => {
+    await ctx?.app.close();
+    ctx = await createPluginsApp(ds!, [], [], { allowedUserIds: ['*'] });
+  });
+
+  it('谁都看不到市场，市场的接口一个都调不动', async () => {
+    for (const user of [author, other, boss]) {
+      const source = await insertRecipe(ds!, user, RUN);
+      expect((await get(user, '/builder')).body.market).toBe(false);
+      expect((await get(user, '/market')).status).toBe(403);
+      expect((await get(user, `/market/mine/${source}`)).status).toBe(403);
+      expect((await submit(user, source)).status).toBe(403);
+      expect((await del(user, `/market/mine/${source}/submission`)).status).toBe(403);
+      expect((await del(user, `/market/mine/${source}/listing`)).status).toBe(403);
+      expect((await post(user, '/market/m-abcdefgh/report', { text: '有问题' })).status).toBe(403);
+      expect((await get(user, '/market-review/page')).status).toBe(404);
+      expect((await act(user, 'home')).status).toBe(404);
+      expect((await post(user, '/m-abcdefgh/installation')).status).toBe(404);
+    }
+    expect(await ds!.query('SELECT * FROM market_plugins')).toEqual([]);
+  });
+
+  it('自建插件照旧：列表和详情没有多出市场的字段', async () => {
+    const source = await insertRecipe(ds!, author, RUN, { install: true });
+    const [row] = (await get(author, '')).body;
+    expect(row).toMatchObject({ id: source, mine: true });
+    expect(row).not.toHaveProperty('authorName');
+    expect((await get(author, `/${source}`)).body).not.toHaveProperty('market');
+  });
+});
