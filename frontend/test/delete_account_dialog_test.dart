@@ -27,10 +27,10 @@ void main() {
 
   // 主人定稿的文字，逐字核对
   const zhText = '注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。'
-      '您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。你上架到插件市场的插件会下架。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
+      '您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
   const enText = 'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted, '
       'along with your likes, saved posts, and comments on the blog. If you are a blog author, all your posts and images '
-      'will be deleted too; to keep your posts, stop being an author on the blog first. Plugins you listed in the market will be removed. This cannot be undone. '
+      'will be deleted too; to keep your posts, stop being an author on the blog first. This cannot be undone. '
       'Orders and credit history will be kept anonymously. Delete your account?';
 
   testWidgets('确认框说明清除什么（含博客内容）、不可逆、订单匿名保留', (tester) async {

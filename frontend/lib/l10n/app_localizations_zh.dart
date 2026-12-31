@@ -690,7 +690,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsDeleteWarning =>
-      '注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。你上架到插件市场的插件会下架。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
+      '注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
 
   @override
   String get settingsDeleteConfirm => '确认注销';
@@ -2162,9 +2162,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginMarketDeleteNote => '市场上的也会一起下架，装了的人照常能用。';
-
-  @override
-  String get pluginMarketDeleteAccountNote => '你上架到插件市场的插件会下架。';
 
   @override
   String get reviewTitle => '复盘';

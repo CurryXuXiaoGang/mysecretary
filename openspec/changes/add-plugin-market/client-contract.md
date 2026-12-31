@@ -25,7 +25,7 @@
   - 「申请上架」「提交新版本」弹出作者名输入（预填 authorName）和一句提醒，提交后重取状态；400 的 message 显示在弹窗或页面上。
 - 详情页，市场插件（有 `market` 字段）：简介下「作者：{authorName}」；`delisted` 显示「已下架，不会再更新」，`blocked` 显示「已下架，暂停使用：{reason}」（reason 为 null 时只写「已下架，暂停使用」）；不在市场（非 listed）且没装时不给「安装」；已装时给「反映问题」，弹窗输入最多 200 字，成功后提示「已收到」。市场插件没有「编辑」「删除」。
 - 删除自己的插件的确认框：它在市场上（`state==='listed'`）时多一句「市场上的也会一起下架，装了的人照常能用」。
-- 注销账号的确认文字补一句：「你上架到插件市场的插件会下架。」
+- 注销账号的确认文字不动（那段是主人逐字定的；要不要补一句，等开放市场时问主人）。
 
 ## 文案（中 / 英）
 
@@ -52,4 +52,3 @@
 | 反映提示 | 哪里有问题？只有审核的人看得到 | What's wrong? Only reviewers can see this |
 | 反映成功 | 已收到 | Received |
 | 删除多一句 | 市场上的也会一起下架，装了的人照常能用。 | It will also leave the market. People who installed it can keep using it. |
-| 注销多一句 | 你上架到插件市场的插件会下架。 | Plugins you listed in the market will be removed. |
