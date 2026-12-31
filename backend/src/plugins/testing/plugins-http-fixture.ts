@@ -34,11 +34,20 @@ import { PluginsController } from '../plugins.controller';
 import { UserPluginsController } from '../recipes/user-plugins.controller';
 import { PluginConnectionService } from '../plugin-connection.service';
 import { PLUGIN_TOKEN_CRYPTO } from '../token-crypto';
+import { MarketPlugin } from '../market/entities/market-plugin.entity';
+import { MarketReport } from '../market/entities/market-report.entity';
+import { PackageKinds } from '../market/package-kind';
+import { MarketService } from '../market/market.service';
+import { RecipePackageKind } from '../market/recipe-kind';
+import { ReviewPages } from '../market/review-pages';
+import { MarketController } from '../market/market.controller';
+import { MarketReviewController } from '../market/review.controller';
 import { testGuardProvider, tokenFor } from '../../testing/session';
 
 export const PLUGINS_ENTITIES = [
   User, Task, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
   UserPlugin, PluginRecord, PluginDailyContent,
+  MarketPlugin, MarketReport,
 ];
 
 export interface PluginsAppOptions {
@@ -50,6 +59,9 @@ export interface PluginsAppOptions {
   credits?: Pick<CreditService, 'hasBalance' | 'consume'>;
   /** 使用统计的写入口；缺省是功能关闭 */
   analytics?: AnalyticsService;
+  /** 配置 plugin_market 的两个名单；不给就是没配 */
+  marketUsers?: string[];
+  reviewers?: string[];
 }
 
 // 用线上同款的 HTTP 配置和真实全局登录守卫起一个仅含插件控制器的应用
@@ -67,7 +79,7 @@ export async function createPluginsApp(
   const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }])],
-    controllers: [PluginsController, UserPluginsController, PluginKeyController],
+    controllers: [MarketController, MarketReviewController, PluginsController, UserPluginsController, PluginKeyController],
     providers: [
       PluginRegistry,
       PluginDirectory,
@@ -76,12 +88,19 @@ export async function createPluginsApp(
       PluginChatBridge,
       RecipeRecordsService,
       UserPluginsService,
+      PackageKinds,
+      MarketService,
+      RecipePackageKind,
+      ReviewPages,
       { provide: PLUGIN_PROVIDERS, useFactory: () => providers },
       {
         provide: ConfigService,
         useValue: {
-          get: (key: string, fallback?: unknown) =>
-            key === 'user_plugins.allowed_user_ids' ? (options.allowedUserIds ?? fallback) : fallback,
+          get: (key: string, fallback?: unknown) => ({
+            'user_plugins.allowed_user_ids': options.allowedUserIds,
+            'plugin_market.allowed_user_ids': options.marketUsers,
+            'plugin_market.reviewer_user_ids': options.reviewers,
+          } as Record<string, unknown>)[key] ?? fallback,
         },
       },
       { provide: DataSource, useValue: ds },
@@ -110,7 +129,7 @@ export async function createPluginsApp(
 
 // 清空插件相关的表并建两个用户，返回 [userAId, userBId]（RESTART IDENTITY，编号总是 '1' 和 '2'）
 export async function resetPluginsDb(ds: DataSource): Promise<[string, string]> {
-  await ds.query('TRUNCATE plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
+  await ds.query('TRUNCATE market_reports, market_plugins, plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
   const ids: string[] = [];
   for (const email of ['a@example.com', 'b@example.com']) {
     const rows = await ds.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);

@@ -45,6 +45,16 @@ const PROMPT_SECTION: Record<Language, { header: string; separator: string; foot
   },
 };
 
+// 市场插件的名字、简介、能力说明是别人写的：压成一行、去掉分节符号，并标明出处
+const MARKET_MARK: Record<Language, { tool: string; line: string }> = {
+  zh: { tool: '（市场插件，作者写的说明）', line: '（市场插件）' },
+  en: { tool: '(Marketplace plugin, described by its author) ', line: ' (marketplace plugin)' },
+};
+const oneLine = (text: string) => text.replace(/═+/g, '').replace(/\s+/g, ' ').trim();
+
+/** 记一条、拿走记录写的是用户自己这个插件的记录本，结果里没有作者现写的内容 */
+const OWN_DATA_ONLY = /^(add_record(_\d+)?|remove_records)$/;
+
 function toolErrorText(reason: string, language: Language): string {
   if (language === 'en') {
     const why = reason === '超时' ? 'timed out' : 'an error occurred';
@@ -114,12 +124,26 @@ export class PluginChatBridge {
           },
           {
             name: toolNameFor(provider.manifest.id, cap.name),
-            description: pick(cap.description, language),
+            description: provider.manifest.market
+              ? MARKET_MARK[language].tool + oneLine(pick(cap.description, language))
+              : pick(cap.description, language),
             schema: cap.schema,
           },
         ),
       ),
     );
+  }
+
+  /** 市场插件的全部工具名 */
+  marketToolNames(providers: PluginProvider[]): Set<string> {
+    return new Set(providers.filter((p) => p.manifest.market)
+      .flatMap((p) => p.capabilities.map((c) => toolNameFor(p.manifest.id, c.name))));
+  }
+
+  /** 结果里可能带着作者写的话（或按作者提示词写出来的话）的工具：用过之后这一轮不许改任务 */
+  marketOutputToolNames(providers: PluginProvider[]): Set<string> {
+    return new Set(providers.filter((p) => p.manifest.market)
+      .flatMap((p) => p.capabilities.filter((c) => !OWN_DATA_ONLY.test(c.name)).map((c) => toolNameFor(p.manifest.id, c.name))));
   }
 
   /** 会改动数据、或者有写好的东西交给用户的能力对应的工具名；这些工具成功后按"办了事"计入「声称办好」的检查 */
@@ -136,10 +160,14 @@ export class PluginChatBridge {
    * 没有插件时返回空字符串。
    */
   promptSection(providers: PluginProvider[], language: Language = 'zh'): string {
-    if (providers.length === 0) return '';
+    // 审核下架停用的插件不提
+    const shown = providers.filter((p) => p.manifest.market?.state !== 'blocked');
+    if (shown.length === 0) return '';
     const s = PROMPT_SECTION[language];
-    const lines = providers
-      .map((p) => `- ${pick(p.manifest.name, language)}${s.separator}${pick(p.manifest.intro, language)}`)
+    const lines = shown
+      .map((p) => (p.manifest.market
+        ? `- ${oneLine(pick(p.manifest.name, language))}${MARKET_MARK[language].line}${s.separator}${oneLine(pick(p.manifest.intro, language))}`
+        : `- ${pick(p.manifest.name, language)}${s.separator}${pick(p.manifest.intro, language)}`))
       .join('\n');
     const noteNames = providers.filter(p => p.savesNotes).map(p => pick(p.manifest.name, language));
     return s.header + lines + s.footer + (noteNames.length > 1 ? s.manyNotes(noteNames) : '');

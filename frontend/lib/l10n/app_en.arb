@@ -257,6 +257,7 @@
   "taskDetailStatus": "Status",
   "taskDetailLoadFailed": "Couldn't load. Please try again later.",
   "taskDetailMarkAsDone": "Mark as done",
+  "taskDetailPlanStopped": "The practice plan behind this goal is no longer available, so nothing more will be scheduled. What's already on your calendar stays.",
   "taskDetailNotes": "Notes",
   "settingsDefaultNickname": "User",
   "settingsAccountBadge": "Personal assistant account",
@@ -875,6 +876,52 @@
   "pluginBuilderPlanRemove": "Remove this plan",
   "pluginReminderOnThisPhone": "Remind me on this phone",
   "pluginReminderFull": "This phone's reminders are full, so this one won't ring. Remove some others to make room",
+  "pluginMarketTabMine": "My plugins",
+  "pluginMarketTabMarket": "Market",
+  "pluginMarketSearch": "Search name, description or author",
+  "pluginMarketEmpty": "Nothing in the market yet",
+  "pluginMarketNoMatches": "No matches",
+  "pluginMarketAuthor": "By {name}",
+  "@pluginMarketAuthor": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "pluginMarketReview": "Review",
+  "pluginMarketReviewSubtitle": "{pending} to review · {reports} reports",
+  "@pluginMarketReviewSubtitle": {
+    "placeholders": {"pending": {"type": "int"}, "reports": {"type": "int"}}
+  },
+  "pluginMarketSectionTitle": "Plugin market",
+  "pluginMarketStatusNone": "Not listed",
+  "pluginMarketStatusInReview": "In review",
+  "pluginMarketStatusListed": "Listed",
+  "pluginMarketStatusListedNewVersion": "Listed, new version in review",
+  "pluginMarketStatusDelisted": "Unlisted",
+  "pluginMarketStatusBlocked": "Removed by reviewer: {reason}",
+  "@pluginMarketStatusBlocked": {
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "pluginMarketRejectReason": "Not approved: {reason}",
+  "@pluginMarketRejectReason": {
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "pluginMarketSubmit": "Submit to market",
+  "pluginMarketSubmitNewVersion": "Submit new version",
+  "pluginMarketWithdraw": "Withdraw",
+  "pluginMarketUnlist": "Unlist",
+  "pluginMarketAuthorNameLabel": "Author name (public)",
+  "pluginMarketSubmitHint": "Once approved, others can see all the text in this plugin. Don't include personal information.",
+  "pluginMarketSubmitButton": "Submit",
+  "pluginMarketUnlistConfirm": "It will leave the market. People who installed it can keep using it.",
+  "pluginMarketDelisted": "No longer listed. It won't be updated",
+  "pluginMarketBlocked": "Removed and disabled: {reason}",
+  "@pluginMarketBlocked": {
+    "placeholders": {"reason": {"type": "String"}}
+  },
+  "pluginMarketBlockedNoReason": "Removed and disabled",
+  "pluginMarketReport": "Report a problem",
+  "pluginMarketReportHint": "What's wrong? Only reviewers can see this",
+  "pluginMarketReported": "Received",
+  "pluginMarketDeleteNote": "It will also leave the market. People who installed it can keep using it.",
   "reviewTitle": "Review",
   "reviewPreviousMonth": "Previous month",
   "reviewNextMonth": "Next month",

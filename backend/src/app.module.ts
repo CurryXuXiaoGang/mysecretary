@@ -43,6 +43,8 @@ import { FeishuNotesTarget } from './plugins/feishu-notes/entities/feishu-notes-
 import { UserPlugin } from './plugins/recipes/entities/user-plugin.entity';
 import { PluginRecord } from './plugins/recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './plugins/recipes/entities/plugin-daily-content.entity';
+import { MarketPlugin } from './plugins/market/entities/market-plugin.entity';
+import { MarketReport } from './plugins/market/entities/market-report.entity';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { SessionModule } from './session/session.module';
 import { HealthController } from './health/health.controller';
@@ -88,6 +90,8 @@ import { HealthController } from './health/health.controller';
           UserPlugin,
           PluginRecord,
           PluginDailyContent,
+          MarketPlugin,
+          MarketReport,
           UsageEvent,
           UsageDaily,
           ReviewAdvice,

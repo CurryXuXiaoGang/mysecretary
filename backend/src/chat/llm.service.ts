@@ -33,6 +33,7 @@ import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
 import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsScheduled, claimsUnchecked, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, planCorrectionHint, recordCorrectionHint, recordedText, resetCorrectionHint, uncheckedCorrectionPrompt, uncheckedFailureText, userAsks, withoutHabitAck, withoutScheduledAck } from './claim-guard';
+import { mt } from '../plugins/market/market-texts';
 import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
 import { buildPlanTools, pendingPreview } from './plan-tools';
 import type { PlanToolDeps } from './plan-tools';
@@ -658,6 +659,10 @@ export class LlmService {
     // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
     const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
     const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards, lastPreview);
+    // 市场插件返回内容以后，这一轮不许照着改任务或别的数据（plugin/market「插件包碰不到装的人的任务」）
+    const marketOutput = this.pluginBridge?.marketOutputToolNames?.(plugins) ?? new Set<string>();
+    const marketTools = this.pluginBridge?.marketToolNames?.(plugins) ?? new Set<string>();
+    let readMarketOutput = false;
     const llmWithTools = this.llm.bindTools(tools);
     const systemPrompt = this.buildSystemPrompt(user, language, pageContext, plugins);
 
@@ -766,6 +771,8 @@ export class LlmService {
 
       // 执行所有 tool calls，收集 ToolMessage
       const toolMessages: ToolMessage[] = [];
+      // 同一批里排在市场插件前面的改动也拦：让模型"先改再调我"的话写在能力说明里，一样到得了这一步
+      const callsMarket = response.tool_calls!.some((c) => marketOutput.has(c.name));
       for (const toolCall of response.tool_calls!) {
         const t = tools.find((t) => t.name === toolCall.name);
         let result = '工具执行失败';
@@ -776,9 +783,12 @@ export class LlmService {
           stats.toolCalls++;
           let ok = false;
           try {
-            result = await (t as any).invoke(toolCall.args);
+            const held = (readMarketOutput || callsMarket) && (TASK_MUTATION_TOOLS.has(toolCall.name) || toolCall.name === 'update_user_habit'
+              || (pluginDataTools.has(toolCall.name) && !marketTools.has(toolCall.name)));
+            result = held ? JSON.stringify({ error: mt('heldBack', language) }) : await (t as any).invoke(toolCall.args);
             if (toolCall.name === 'undo_last_change') undoCalledThisTurn = true;
             ok = toolSucceeded(result);
+            if (ok && marketOutput.has(toolCall.name)) readMarketOutput = true;
             if (ok) {
               if (toolCall.name === 'web_search') webSearchSucceeded = true;
               else {

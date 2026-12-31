@@ -48,7 +48,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；第一个先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |
-| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证；PKCE OAuth 授权和「填密钥」两种）；`plugins/mcp/` 是 MCP 客户端（超时、大小上限、不跟跳转）；`plugins/personal-notes/` 和 `plugins/youdao-notes/` 是有道云笔记；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是练习计划（官方方案的文件检查和 `GoalPlanProvider`；官方方案和自建计划都是 `PracticePlan`，哪几天几点、给用户看的一句话和卡片、任务怎么填都是纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
+| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证；PKCE OAuth 授权和「填密钥」两种）；`plugins/mcp/` 是 MCP 客户端（超时、大小上限、不跟跳转）；`plugins/personal-notes/` 和 `plugins/youdao-notes/` 是有道云笔记；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是练习计划（官方方案的文件检查和 `GoalPlanProvider`；官方方案和自建计划都是 `PracticePlan`，哪几天几点、给用户看的一句话和卡片、任务怎么填都是纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件；`plugins/market/` 是插件市场（只认 `PackageKind` 接口；`recipe` 一类是自建插件；审核页是服务端拼的积木页） | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
 | `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe；App 带 `Authorization` 头，网页带登录 Cookie | WebSocket `/api/voice/transcribe` | `session` |
@@ -92,6 +92,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 机器人相关模块不得被运行中的模块引入，否则启动会依赖原生库 | `backend/src/startup-without-zeromq.spec.ts` |
 | 网页用登录服务发的 HttpOnly Cookie，脚本读不到令牌；Cookie 写请求和语音握手要求 `Origin` 是秘书自己（握手虽是 GET，但浏览器不限制别的网站发起）；不开跨域。CSP 的脚本只允许同源，代码里不用 `dangerouslySetInnerHTML` | `backend/src/common/request-token.ts`（守卫和语音握手共用）、`backend/src/web-static.ts`；`web/src/api.ts` |
 | 插件的页面和卡片只能用规定的积木，服务端检查通过才下发；插件调用有超时；插件拿不到任务（上下文只有用户编号、时区、语言、当前时间）；秘书调用插件时传什么由秘书决定，作者提示词单独运行、没有工具 | `backend/src/plugins/plugin-output.ts`、`plugin-runtime.ts`、`plugin.types.ts`；`plugin/page`、`plugin/chat`、`plugin/recipes` |
+| 装的人拿到的永远是审核过的快照；市场插件返回内容的那一轮，秘书不改任务、不调别的改数据能力（记一条除外）；插件名、简介、什么时候用从对话一开始就在，只靠申请时的检查和人审 | `plugins/market/`、`chat/llm.service.ts`、`plugins/plugin-chat.bridge.ts`；`plugin/market` |
 
 ## 4. 关键决策
 

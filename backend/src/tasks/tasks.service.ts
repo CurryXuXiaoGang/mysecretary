@@ -181,12 +181,23 @@ export class TasksService {
     };
   }
 
-  async getTaskById(userId: string, taskId: string): Promise<Task & { ancestors?: Task[] }> {
+  async getTaskById(userId: string, taskId: string): Promise<Task & { ancestors?: Task[]; planStopped?: boolean }> {
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
     if (!task) return null;
 
     const ancestors = await this.getAncestorChain(taskId);
-    return { ...task, ancestors };
+    return { ...task, ancestors, ...(await this.planStopped([task, ...ancestors]) ? { planStopped: true } : {}) };
+  }
+
+  /** 这个任务（或它上面的目标）照着市场插件里的计划练，而那份计划停用了：审核下架、作者注销、新版去掉了计划 */
+  private async planStopped(chain: Task[]): Promise<boolean> {
+    // 上面那串目标是直接查出来的行，列名是 plan_id
+    const planId = chain.map((t) => t.planId ?? (t as unknown as { plan_id?: string | null }).plan_id).find((id) => id?.startsWith('m-'));
+    if (!planId) return false;
+    const usable = await this.taskRepo.query(
+      `SELECT 1 FROM market_plugins WHERE id = $1 AND state <> 'blocked' AND jsonb_exists(package, 'plan')`, [planId],
+    );
+    return usable.length === 0;
   }
 
   // 聊天回合结束时取任务的最终状态出卡片；删掉的自然取不到

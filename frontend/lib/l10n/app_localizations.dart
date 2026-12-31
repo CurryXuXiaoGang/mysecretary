@@ -998,6 +998,12 @@ abstract class AppLocalizations {
   /// **'标记为已完成'**
   String get taskDetailMarkAsDone;
 
+  /// No description provided for @taskDetailPlanStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个目标照着练的计划已停用，不会再往后排。已经排好的照常。'**
+  String get taskDetailPlanStopped;
+
   /// No description provided for @taskDetailNotes.
   ///
   /// In zh, this message translates to:
@@ -3859,6 +3865,192 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'这台手机上的提醒满了，这个不会响。少设几个别的就行'**
   String get pluginReminderFull;
+
+  /// No description provided for @pluginMarketTabMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的插件'**
+  String get pluginMarketTabMine;
+
+  /// No description provided for @pluginMarketTabMarket.
+  ///
+  /// In zh, this message translates to:
+  /// **'市场'**
+  String get pluginMarketTabMarket;
+
+  /// No description provided for @pluginMarketSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜插件名、简介、作者'**
+  String get pluginMarketSearch;
+
+  /// No description provided for @pluginMarketEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'市场里还没有插件'**
+  String get pluginMarketEmpty;
+
+  /// No description provided for @pluginMarketNoMatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'没找到'**
+  String get pluginMarketNoMatches;
+
+  /// No description provided for @pluginMarketAuthor.
+  ///
+  /// In zh, this message translates to:
+  /// **'作者：{name}'**
+  String pluginMarketAuthor(String name);
+
+  /// No description provided for @pluginMarketReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'审核'**
+  String get pluginMarketReview;
+
+  /// No description provided for @pluginMarketReviewSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'待审核 {pending} · 问题反映 {reports}'**
+  String pluginMarketReviewSubtitle(int pending, int reports);
+
+  /// No description provided for @pluginMarketSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'插件市场'**
+  String get pluginMarketSectionTitle;
+
+  /// No description provided for @pluginMarketStatusNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没上架'**
+  String get pluginMarketStatusNone;
+
+  /// No description provided for @pluginMarketStatusInReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'审核中'**
+  String get pluginMarketStatusInReview;
+
+  /// No description provided for @pluginMarketStatusListed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已上架'**
+  String get pluginMarketStatusListed;
+
+  /// No description provided for @pluginMarketStatusListedNewVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'已上架，新版审核中'**
+  String get pluginMarketStatusListedNewVersion;
+
+  /// No description provided for @pluginMarketStatusDelisted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下架'**
+  String get pluginMarketStatusDelisted;
+
+  /// No description provided for @pluginMarketStatusBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'被下架：{reason}'**
+  String pluginMarketStatusBlocked(String reason);
+
+  /// No description provided for @pluginMarketRejectReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'没通过：{reason}'**
+  String pluginMarketRejectReason(String reason);
+
+  /// No description provided for @pluginMarketSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'申请上架'**
+  String get pluginMarketSubmit;
+
+  /// No description provided for @pluginMarketSubmitNewVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交新版本'**
+  String get pluginMarketSubmitNewVersion;
+
+  /// No description provided for @pluginMarketWithdraw.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤回申请'**
+  String get pluginMarketWithdraw;
+
+  /// No description provided for @pluginMarketUnlist.
+  ///
+  /// In zh, this message translates to:
+  /// **'下架'**
+  String get pluginMarketUnlist;
+
+  /// No description provided for @pluginMarketAuthorNameLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'作者名（别人看得到）'**
+  String get pluginMarketAuthorNameLabel;
+
+  /// No description provided for @pluginMarketSubmitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过后，别人能看到插件里的全部文字。不要写个人信息。'**
+  String get pluginMarketSubmitHint;
+
+  /// No description provided for @pluginMarketSubmitButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交'**
+  String get pluginMarketSubmitButton;
+
+  /// No description provided for @pluginMarketUnlistConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'下架后市场里看不到了，已经装了的人照常能用。'**
+  String get pluginMarketUnlistConfirm;
+
+  /// No description provided for @pluginMarketDelisted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下架，不会再更新'**
+  String get pluginMarketDelisted;
+
+  /// No description provided for @pluginMarketBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下架，暂停使用：{reason}'**
+  String pluginMarketBlocked(String reason);
+
+  /// No description provided for @pluginMarketBlockedNoReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下架，暂停使用'**
+  String get pluginMarketBlockedNoReason;
+
+  /// No description provided for @pluginMarketReport.
+  ///
+  /// In zh, this message translates to:
+  /// **'反映问题'**
+  String get pluginMarketReport;
+
+  /// No description provided for @pluginMarketReportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'哪里有问题？只有审核的人看得到'**
+  String get pluginMarketReportHint;
+
+  /// No description provided for @pluginMarketReported.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收到'**
+  String get pluginMarketReported;
+
+  /// No description provided for @pluginMarketDeleteNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'市场上的也会一起下架，装了的人照常能用。'**
+  String get pluginMarketDeleteNote;
 
   /// No description provided for @reviewTitle.
   ///

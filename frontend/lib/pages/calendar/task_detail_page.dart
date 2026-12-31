@@ -260,6 +260,13 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         _infoRow(Icons.date_range, l.taskDetailPeriodLabel, task.periodStart == task.periodEnd
             ? task.periodStart
             : l.taskDetailPeriodRange(task.periodStart, task.periodEnd)),
+        if (task.planStopped) ...[
+          const SizedBox(height: 12),
+          Text(
+            l.taskDetailPlanStopped,
+            style: AppText.body.copyWith(color: c.warning),
+          ),
+        ],
         if (task.estimatedDurationMin != null)
           _infoRow(Icons.timer_outlined, l.taskDetailEstimate, l.taskDetailEstimateValue(task.estimatedDurationMin!)),
         _infoRow(Icons.info_outline, l.taskDetailStatus, task.statusLabel(l)),

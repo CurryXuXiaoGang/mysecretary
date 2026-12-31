@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { MarketService } from '../plugins/market/market.service';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
@@ -86,6 +87,7 @@ export class BatchComputeService {
     private readonly userPlugins: UserPluginsService,
     private readonly installations: PluginInstallationsService,
     private readonly plans: TaskPlanService,
+    @Optional() private readonly market?: MarketService,
   ) {}
 
   @Cron('0 2 * * *')
@@ -169,6 +171,7 @@ export class BatchComputeService {
 
     const installed = await this.installations.installedIds(user.id);
     const mine = await this.userPlugins.listMine(user.id);
+    const fromMarket = await this.market?.providersFor(goals.flatMap((g) => g.planId ?? [])) ?? [];
     const now = new Date();
     const today = dateToCN(now, user.timezone || 'Asia/Shanghai');
     const highLevelTasks: Task[] = [];
@@ -181,7 +184,7 @@ export class BatchComputeService {
       }
       // 练完了的，卸载了也不再交给模型
       if (goal.periodEnd < today) continue;
-      const state = planStateOf(goal.planId, installed, this.registry.all(), mine);
+      const state = planStateOf(goal.planId, installed, this.registry.all(), mine, fromMarket);
       if (state.kind === 'notInstalled') highLevelTasks.push(goal);
       if (state.kind === 'broken') errors.push(`目标 ${goal.id} 的计划 ${goal.planId} 读不出来`);
       if (state.kind !== 'ready') continue;

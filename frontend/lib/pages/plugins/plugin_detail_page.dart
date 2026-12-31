@@ -5,6 +5,7 @@ import '../../l10n/l10n_ext.dart';
 import '../../models/plugin.dart';
 import '../../providers/chat_draft_provider.dart';
 import '../../providers/plugin_builder_provider.dart';
+import '../../providers/plugin_market_provider.dart';
 import '../../providers/plugin_page_provider.dart';
 import '../../providers/plugins_provider.dart';
 import '../../services/api_service.dart';
@@ -13,6 +14,7 @@ import '../../services/link_opener.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/confirm_notes.dart';
 import 'widgets/key_connect.dart';
+import 'widgets/market_author_section.dart';
 import 'widgets/phone_reminder.dart';
 import 'widgets/plugin_detail_parts.dart';
 
@@ -227,6 +229,47 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     }
   }
 
+  /// 市场插件已装时反映问题
+  Future<void> _reportProblem() async {
+    final l = context.l10n;
+    final ctrl = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.pluginMarketReport),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l.pluginMarketReportHint,
+                style: AppText.caption.copyWith(color: ctx.colors.textSecondary)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ctrl,
+              maxLength: 200,
+              maxLines: 3,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.commonCancel)),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.pluginMarketSubmitButton),
+          ),
+        ],
+      ),
+    );
+    if (submitted != true || !mounted) return;
+    try {
+      await ApiService().reportMarketPlugin(widget.pluginId, text: ctrl.text.trim());
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.pluginMarketReported)));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -248,6 +291,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final pluginsState = ref.watch(pluginsProvider);
     final builderAsync = ref.watch(pluginBuilderInfoProvider);
     final canCreate = builderAsync.valueOrNull?.canCreate ?? false;
+    final hasMarket = builderAsync.valueOrNull?.market ?? false;
     PluginSummary? livePlugin;
     for (final p in pluginsState.plugins) {
       if (p.id == widget.pluginId) { livePlugin = p; break; }
@@ -259,6 +303,37 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final planStart = detail.planStart;
     // 填密钥连接的插件，还没连上时用下面的区块，不跳授权页
     final keyGuide = needsAccount && connection != PluginConnection.connected ? detail.keyGuide : null;
+    final marketDetail = detail.market;
+
+    // 自建插件 + 市场功能开启时，取这个插件在市场上的状态（用于删除确认的附加提示）
+    final myMarketStatusAsync = (hasMarket && detail.summary.mine)
+        ? ref.watch(myMarketStatusProvider(detail.summary.id))
+        : null;
+    final marketListed = myMarketStatusAsync?.valueOrNull?.state == 'listed';
+
+    // 市场插件额外信息（插在头部标签之后）
+    final List<Widget> marketExtra = [
+      if (marketDetail != null) ...[
+        const SizedBox(height: 4),
+        Text(
+          l.pluginMarketAuthor(marketDetail.authorName),
+          style: AppText.caption.copyWith(color: c.textWeak),
+        ),
+        if (marketDetail.state == 'delisted') ...[
+          const SizedBox(height: 4),
+          Text(l.pluginMarketDelisted,
+              style: AppText.caption.copyWith(color: c.textSecondary)),
+        ] else if (marketDetail.state == 'blocked') ...[
+          const SizedBox(height: 4),
+          Text(
+            marketDetail.reason != null
+                ? l.pluginMarketBlocked(marketDetail.reason!)
+                : l.pluginMarketBlockedNoReason,
+            style: AppText.caption.copyWith(color: c.danger),
+          ),
+        ],
+      ],
+    ];
 
     // 连接状态行（插入详情头部的 extra 区域）
     final List<Widget> connectionStatus = needsAccount
@@ -276,6 +351,11 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
           ]
         : [];
 
+    // 市场插件且非 listed 状态且未装时，不出现「安装」按钮
+    final canShowInstall = marketDetail == null ||
+        installed ||
+        marketDetail.state == 'listed';
+
     return Scaffold(
       appBar: AppBar(title: Text(detail.summary.name)),
       body: SingleChildScrollView(
@@ -283,8 +363,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // 插件头部（含连接状态）
-            PluginDetailHeader(detail: detail, extra: connectionStatus),
+            // 插件头部（含市场作者信息 + 连接状态）
+            PluginDetailHeader(detail: detail, extra: [...marketExtra, ...connectionStatus]),
             const SizedBox(height: 16),
             // 操作按钮区域
             if (_showingUninstallConfirm)
@@ -361,17 +441,27 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   ),
                 ],
               ),
-            ] else
+              // 市场插件已装：反映问题
+              if (marketDetail != null) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  onPressed: _actionLoading ? null : _reportProblem,
+                  child: Text(l.pluginMarketReport),
+                ),
+              ],
+            ] else if (canShowInstall)
               // 需要账号、连接还在但没装的也走这里（测试账户清空数据之后），不用重新授权
               FilledButton(
                 onPressed: _actionLoading ? null : _install,
                 child: Text(l.pluginInstall),
               ),
+            // 自建插件的管理操作（市场插件 mine=false 不走这里）
             if (detail.summary.mine) ...[
               const SizedBox(height: 8),
               if (_showingDeleteConfirm)
                 _DeleteConfirmBlock(
                   plugin: detail.summary,
+                  marketListed: marketListed,
                   onCancel: _cancelDelete,
                   onConfirm: _actionLoading ? null : _confirmDelete,
                 )
@@ -418,6 +508,9 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 busy: _actionLoading,
                 onSubmit: _connectWithKey,
               ),
+            // 自建插件 + 市场功能：「插件市场」管理区块
+            if (detail.summary.mine && hasMarket)
+              MarketAuthorSection(pluginId: detail.summary.id),
           ],
         ),
       ),
@@ -511,11 +604,18 @@ class _DisconnectConfirmBlock extends StatelessWidget {
 
 /// 内联删除确认块：避免 showDialog 时 find.text 歧义
 class _DeleteConfirmBlock extends StatelessWidget {
-  const _DeleteConfirmBlock({required this.plugin, required this.onCancel, required this.onConfirm});
+  const _DeleteConfirmBlock({
+    required this.plugin,
+    required this.onCancel,
+    required this.onConfirm,
+    this.marketListed = false,
+  });
 
   final PluginSummary plugin;
   final VoidCallback onCancel;
   final VoidCallback? onConfirm;
+  /// 在市场上架中：删除确认里加一句
+  final bool marketListed;
 
   @override
   Widget build(BuildContext context) {
@@ -524,7 +624,7 @@ class _DeleteConfirmBlock extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConfirmNotes.delete(plugin),
+        ConfirmNotes.delete(plugin, marketListed: marketListed),
         const SizedBox(height: 12),
         Row(
           children: [

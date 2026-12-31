@@ -17,6 +17,7 @@ export type Task = {
   id: string; level: number; title: string; description: string | null; periodStart: string; periodEnd: string;
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number; updatedAt?: string;
   outcomeNote?: string | null; // 没做到的原因
+  planStopped?: boolean; // 市场插件里的练习计划停用了
 };
 export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean; pluginCards?: PluginCardRecord[] | null;
