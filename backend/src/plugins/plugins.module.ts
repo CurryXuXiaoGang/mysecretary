@@ -59,6 +59,12 @@ import { UserPluginsService } from './recipes/user-plugins.service';
 import { UserPluginsController } from './recipes/user-plugins.controller';
 import { RECIPE_CHAT_MODEL } from './recipes/recipe-model';
 
+import { RemotePlugin } from './remote/entities/remote-plugin.entity';
+import { RemotePluginDisabled } from './remote/entities/remote-plugin-disabled.entity';
+import { RemotePluginsService } from './remote/remote-plugins.service';
+import { RemotePluginsController } from './remote/remote-plugins.controller';
+import { MCP_CLIENT, McpUnavailableError, type McpClient } from './remote/contracts';
+
 // 模块内部的候选来源令牌；外部不使用
 const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
 // 飞书配置令牌；外部不使用
@@ -79,6 +85,8 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
       PluginDailyContent,
       MarketPlugin,
       MarketReport,
+      RemotePlugin,
+      RemotePluginDisabled,
     ]),
     BillingModule,
     TestAccountOwnersModule,
@@ -86,7 +94,7 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   // 市场的两个控制器要在 PluginsController 之前（/plugins/:id 会把它们吃掉）
-  controllers: [MarketController, MarketReviewController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController],
+  controllers: [MarketController, MarketReviewController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController, RemotePluginsController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,
@@ -104,6 +112,16 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
       provide: RECIPE_CHAT_MODEL,
       useFactory: (config: ConfigService) => createChatModel(config),
       inject: [ConfigService],
+    },
+    // --- 外部服务插件 ---
+    RemotePluginsService,
+    {
+      // 真的 MCP 客户端还没接上：任何调用都按连不上处理
+      provide: MCP_CLIENT,
+      useValue: {
+        listTools: () => Promise.reject(new McpUnavailableError()),
+        callTool: () => Promise.reject(new McpUnavailableError()),
+      } satisfies McpClient,
     },
     // --- 插件连接（通用）---
     // NestJS resolves PLUGIN_TOKEN_CRYPTO via @Inject on the last constructor param

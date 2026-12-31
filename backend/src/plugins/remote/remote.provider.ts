@@ -1,0 +1,252 @@
+// 外部服务插件的插件方。对秘书只露两项没有参数的能力，对方的一切文字只到处理模型和卡片为止
+import { Logger } from '@nestjs/common';
+import { z } from 'zod';
+import type { CreditService } from '../../billing/credit.service';
+import { dateToCN } from '../../common/date.util';
+import { cutText } from '../../common/text.util';
+import { errorKind } from '../../common/error.util';
+import type { Language } from '../../i18n/language';
+import type { PluginActionResult, PluginBlock, PluginChatCard, PluginPage } from '../plugin-output';
+import type {
+  AccountConnector, CapabilityResult, Localized, PluginActionRequest, PluginCapability, PluginManifest, PluginProvider, PluginUserContext,
+} from '../plugin.types';
+import { McpAuthError, type KeyConnector, type McpClient, type McpServer, type McpTool } from './contracts';
+import { runDelegate, type DelegateInput } from './delegate';
+import { changedTools, fingerprint, toolSchema, type RemoteAuth, type RemotePackage } from './remote-package';
+import { REMOTE_TEXTS as T } from './remote-texts';
+
+/** 停用记录和插件包的读写 */
+export interface RemoteState {
+  disabled(userId: string, pluginId: string): Promise<Set<string>>;
+  disable(userId: string, pluginId: string, tools: string[]): Promise<void>;
+  enable(userId: string, pluginId: string, tool: string): Promise<void>;
+  save(pluginId: string, pkg: RemotePackage): Promise<void>;
+}
+
+export interface RemoteDeps {
+  client: McpClient;
+  model: DelegateInput['model'];
+  credits: Pick<CreditService, 'hasBalance' | 'consume'>;
+  state: RemoteState;
+  /** 插件是不是当前用户自己建的：只有主人能确认对方的改动 */
+  editable?: boolean;
+}
+
+export function remoteServer(url: string, transport: McpServer['transport'], auth: RemoteAuth, key?: string): McpServer {
+  if (auth.type === 'none') return { url, transport };
+  const headers: Record<string, string> = auth.type === 'bearer' ? { authorization: `Bearer ${key}` } : { [auth.header]: key! };
+  return { url, transport, headers };
+}
+
+const fill = (text: Localized, language: Language, values: Record<string, string> = {}) =>
+  text[language].replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
+const both = (text: Localized, values: Record<string, string> = {}): Localized =>
+  ({ zh: fill(text, 'zh', values), en: fill(text, 'en', values) });
+
+export class RemoteProvider implements PluginProvider {
+  private readonly logger = new Logger('RemoteProvider');
+  readonly manifest: PluginManifest;
+  readonly capabilities: PluginCapability[];
+  readonly account?: PluginProvider['account'];
+  private readonly host: string;
+
+  constructor(readonly id: string, private pkg: RemotePackage, private readonly deps: RemoteDeps) {
+    this.host = new URL(pkg.url).host;
+    const name = { zh: pkg.name, en: pkg.name };
+    const glyph = { zh: pkg.glyph, en: pkg.glyph };
+    this.manifest = {
+      id, name, icon: { glyph, color: pkg.color }, intro: T.intro, description: T.description,
+      dataLocation: both(T.dataLocation, { host: this.host }),
+      willDo: [T.will1, T.will2], cannotDo: [T.cannot1, T.cannot2],
+      needsAccount: pkg.auth.type !== 'none', hasDailyCard: false, singleLanguage: pkg.language,
+    };
+    const capability = (capName: 'ask' | 'do'): PluginCapability => ({
+      name: capName,
+      description: capName === 'ask' ? T.capAsk : T.capDo,
+      changesData: capName === 'do',
+      schema: z.object({}),
+      invoke: (ctx) => this.run(ctx, capName === 'do'),
+    });
+    this.capabilities = pkg.tools.some((t) => t.readOnly !== true) ? [capability('ask'), capability('do')] : [capability('ask')];
+    if (pkg.auth.type !== 'none') {
+      const connector: KeyConnector = {
+        kind: 'key',
+        guide: { url: pkg.url, steps: [T.keyStep], label: T.keyLabel },
+        verify: async (_ctx, key) => { await this.deps.client.listTools(remoteServer(pkg.url, pkg.transport, pkg.auth, key)); },
+      };
+      // 接上「填密钥」那个变更后，这里的类型转换就不需要了
+      this.account = { serviceName: name, connector: connector as unknown as AccountConnector };
+    }
+  }
+
+  private async server(ctx: PluginUserContext): Promise<McpServer> {
+    const key = this.pkg.auth.type === 'none' ? undefined : await ctx.account!.access.token();
+    return remoteServer(this.pkg.url, this.pkg.transport, this.pkg.auth, key);
+  }
+
+  /** 和存下的样子比，变了的记下停用；返回还能用的和停用着的 */
+  private async usable(userId: string, live: McpTool[]): Promise<{ tools: McpTool[]; off: string[] }> {
+    const off = await this.deps.state.disabled(userId, this.id);
+    const changed = changedTools(this.pkg.tools, live).filter((name) => !off.has(name));
+    if (changed.length > 0) await this.deps.state.disable(userId, this.id, changed);
+    const all = new Set([...off, ...changed]);
+    return { tools: this.pkg.tools.filter((t) => !all.has(t.name)), off: this.pkg.tools.filter((t) => all.has(t.name)).map((t) => t.name) };
+  }
+
+  private card(language: Language, text: string, off: string[]): PluginChatCard {
+    const blocks: PluginChatCard['blocks'] = [
+      { type: 'notice', tone: 'info', text: fill(T.cardFrom, language, { name: this.pkg.name }) },
+      { type: 'text', text: text || T.cardEmpty[language] },
+    ];
+    if (off.length > 0) blocks.push({ type: 'notice', tone: 'warning', text: fill(T.cardDisabled, language, { tools: off.join('、') }) });
+    return { title: this.pkg.name, blocks };
+  }
+
+  // 所有错误在这里换成固定的话：对方的原话不能顺着错误信息进到秘书那边
+  private async run(ctx: PluginUserContext, allowWrite: boolean): Promise<CapabilityResult> {
+    const lang = ctx.language;
+    const error = (text: Localized, card?: PluginChatCard): CapabilityResult =>
+      ({ result: { error: text[lang] }, ...(card ? { card } : {}) });
+    const message = ctx.userMessage?.trim();
+    if (!message) return error(T.noMessage);
+    let wrote = false;
+    try {
+      if (!(await this.deps.credits.hasBalance(ctx.userId))) return error(T.noCredits);
+      const server = await this.server(ctx);
+      const { tools: enabled, off } = await this.usable(ctx.userId, await this.deps.client.listTools(server));
+      const tools = allowWrite ? enabled : enabled.filter((t) => t.readOnly === true);
+      if (tools.length === 0) return off.length > 0 ? error(T.allDisabled, this.card(lang, '', off)) : error(T.noTool);
+
+      const out = await runDelegate({
+        model: this.deps.model,
+        tools,
+        allowWrite,
+        userMessage: message,
+        today: dateToCN(ctx.now, ctx.timezone),
+        language: lang,
+        call: async (name, args) => {
+          // 发出去之后就算可能改了：中途出错时不能告诉用户什么都没发生
+          if (tools.find((t) => t.name === name)?.readOnly !== true) wrote = true;
+          return this.deps.client.callTool(server, name, args);
+        },
+      });
+      await this.charge(ctx.userId, out.outputTokens);
+      const card = this.card(lang, out.text, off);
+      if (out.failed) return error(T.failed, card);
+      if (allowWrite && !out.wrote) return error(T.notChanged, card);
+      return { result: { done: true, note: T.shown[lang] }, card };
+    } catch (err) {
+      // 只记种类：对方的原话、地址、密钥都不进日志
+      this.logger.warn(`外部服务插件 ${this.id} 调用失败：${errorKind(err)}`);
+      if (wrote) return error(T.maybeChanged);
+      if (err instanceof McpAuthError) {
+        await ctx.account?.access.invalidate();
+        return error(T.keyBad);
+      }
+      return error(T.unreachable);
+    }
+  }
+
+  private async charge(userId: string, outputTokens: number): Promise<void> {
+    try {
+      await this.deps.credits.consume(userId, outputTokens, 'plugin');
+    } catch (err) {
+      // 结果已经拿到了，扣不动只记一笔
+      this.logger.error(`外部服务插件扣点失败 user=${userId}：${errorKind(err)}`);
+    }
+  }
+
+  async getPage(ctx: PluginUserContext): Promise<PluginPage> {
+    const lang = ctx.language;
+    const host = this.host;
+    const off = await this.deps.state.disabled(ctx.userId, this.id);
+    const connected = this.pkg.auth.type === 'none' || ctx.account?.status === 'connected';
+    const blocks: PluginBlock[] = [
+      connected
+        ? { type: 'notice', tone: 'info', text: fill(T.connected, lang, { host }) }
+        : { type: 'notice', tone: 'warning', text: fill(T.needKey, lang, { host }) },
+      { type: 'section', title: T.sectionTools[lang] },
+      {
+        type: 'card_list',
+        items: this.pkg.tools.map((t) => ({
+          title: t.name,
+          body: cutText(t.description, 500),
+          meta: (t.readOnly === true ? T.readOnly : T.writes)[lang],
+          ...(off.has(t.name) ? { tags: [T.off[lang]] } : {}),
+        })),
+      },
+    ];
+    if (off.size > 0 && connected) blocks.push(...(await this.changedBlocks(ctx, off)));
+    blocks.push(
+      { type: 'section', title: T.sectionSent[lang] },
+      { type: 'text', text: fill(T.sent, lang, { host }) },
+      { type: 'section', title: T.sectionLeave[lang] },
+      { type: 'text', text: T.leave[lang] },
+    );
+    if (connected) {
+      blocks.push({ type: 'buttons', buttons: [{ label: T.check[lang], style: 'secondary', action: { id: 'check' } }] });
+    }
+    return { title: this.pkg.name, blocks };
+  }
+
+  /** 停用的功能现在是什么样，看过才能重新启用 */
+  private async changedBlocks(ctx: PluginUserContext, off: Set<string>): Promise<PluginBlock[]> {
+    const lang = ctx.language;
+    let live: McpTool[];
+    try {
+      live = await this.deps.client.listTools(await this.server(ctx));
+    } catch {
+      return [{ type: 'notice', tone: 'warning', text: T.unreachable[lang] }];
+    }
+    const blocks: PluginBlock[] = [{ type: 'section', title: T.sectionChanged[lang] }];
+    for (const name of off) {
+      const now = live.find((t) => t.name === name);
+      const valid = now && toolSchema.safeParse(now).success;
+      blocks.push({
+        type: 'card_list',
+        items: [{
+          title: name,
+          body: valid ? cutText(`${now.description}\n${JSON.stringify(now.inputSchema)}`, 2000) : T.gone[lang],
+          ...(valid ? { meta: (now.readOnly === true ? T.readOnly : T.writes)[lang] } : {}),
+        }],
+      });
+      if (valid && this.deps.editable) {
+        blocks.push({
+          type: 'buttons',
+          buttons: [{ label: fill(T.enable, lang, { tool: name }), style: 'secondary', action: { id: 'enable', payload: { tool: name, print: fingerprint(now) } } }],
+        });
+      }
+    }
+    return blocks;
+  }
+
+  async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<PluginActionResult & { failed?: boolean }> {
+    const lang = ctx.language;
+    const say = async (text: Localized, failed = false) => ({ toast: text[lang], page: await this.getPage(ctx), ...(failed ? { failed } : {}) });
+    let live: McpTool[];
+    try {
+      live = await this.deps.client.listTools(await this.server(ctx));
+    } catch (err) {
+      if (err instanceof McpAuthError) await ctx.account?.access.invalidate();
+      return { toast: (err instanceof McpAuthError ? T.keyBad : T.unreachable)[lang], failed: true };
+    }
+    if (req.action === 'check') {
+      const before = (await this.deps.state.disabled(ctx.userId, this.id)).size;
+      const { off } = await this.usable(ctx.userId, live);
+      return say(off.length > before ? T.checkChanged : T.checkOk);
+    }
+    if (req.action === 'enable' && this.deps.editable) {
+      const name = req.payload?.tool;
+      const now = toolSchema.safeParse(live.find((t) => t.name === name));
+      // 按给用户看过的那一版启用：期间又变了就不启用
+      if (!now.success || fingerprint(now.data) !== req.payload?.print) return say(T.changedAgain, true);
+      this.pkg = { ...this.pkg, tools: this.pkg.tools.map((t) => (t.name === name ? now.data : t)) };
+      await this.deps.state.save(this.id, this.pkg);
+      await this.deps.state.enable(ctx.userId, this.id, now.data.name);
+      return say(T.enabled);
+    }
+    return { toast: T.changedAgain[lang], failed: true };
+  }
+
+  async onUninstall(): Promise<void> {}
+}

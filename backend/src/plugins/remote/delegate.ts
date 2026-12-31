@@ -63,7 +63,7 @@ export async function runDelegate(input: DelegateInput): Promise<DelegateOutput>
     }));
     const model = defs.length > 0 ? input.model.bindTools!(defs) : input.model;
     const response = (await model.invoke(messages)) as AIMessage;
-    outputTokens += response.usage_metadata?.output_tokens ?? 0;
+    outputTokens += (response.usage_metadata as { output_tokens?: number } | undefined)?.output_tokens ?? 0;
     return response;
   };
 

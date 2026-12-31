@@ -68,7 +68,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): typeof fetch {
   const request = options.request ?? httpsRequest;
   const timeoutMs = options.timeoutMs ?? FETCH_LIMITS.timeoutMs;
 
-  return async (input, init = {}) => {
+  return async (input: Parameters<typeof fetch>[0], init: NonNullable<Parameters<typeof fetch>[1]> = {}) => {
     const url = checkRemoteUrl(input instanceof Request ? input.url : String(input));
     const body = init.body == null ? undefined : Buffer.from(init.body as string);
     if (body && body.length > FETCH_LIMITS.requestBytes) throw new UnsafeAddressError('发出的内容太大');

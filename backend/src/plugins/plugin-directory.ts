@@ -8,6 +8,8 @@ import { PluginInstallationsService } from './plugin-installations.service';
 import type { PluginAudience, PluginProvider } from './plugin.types';
 // Nest 按构造函数参数的类型注入，必须值导入
 import { UserPluginsService } from './recipes/user-plugins.service';
+// Nest 按构造函数参数的类型注入，必须值导入
+import { RemotePluginsService } from './remote/remote-plugins.service';
 
 // 按用户查插件的唯一入口：官方插件在 PluginRegistry（启动时固定），自建插件按请求从库里读
 @Injectable()
@@ -17,6 +19,7 @@ export class PluginDirectory {
     private readonly userPlugins: UserPluginsService,
     private readonly installations: PluginInstallationsService,
     @Optional() private readonly market?: MarketService,
+    @Optional() private readonly remote?: RemotePluginsService,
   ) {}
 
   private async withUsed(audience: PluginAudience): Promise<PluginAudience> {
@@ -27,7 +30,10 @@ export class PluginDirectory {
 
   /** 官方可用的 + 这个用户的自建插件（跳过读不出来的） */
   async available(audience: PluginAudience, isTestAccount = false): Promise<PluginProvider[]> {
-    const mine = await this.userPlugins.providersFor(audience.userId);
+    const mine: PluginProvider[] = [
+      ...await this.userPlugins.providersFor(audience.userId),
+      ...await this.remote?.providersFor(audience.userId, isTestAccount) ?? [],
+    ];
     const used = await this.withUsed(audience);
     const fromMarket = await this.market?.providersFor(used.usedPluginIds!) ?? [];
     return [...this.registry.availableTo(used, isTestAccount), ...mine, ...fromMarket];
@@ -45,6 +51,11 @@ export class PluginDirectory {
       if (!provider) throw new PluginNotFoundError();
       return provider;
     }
+    if (id.startsWith('r-')) {
+      const found = (await this.remote?.providersFor(audience.userId, isTestAccount))?.find(p => p.manifest.id === id);
+      if (!found) throw new PluginNotFoundError();
+      return found;
+    }
     return this.registry.getAvailable(id, await this.withUsed(audience), isTestAccount);
   }
 
@@ -58,8 +69,10 @@ export class PluginDirectory {
     const rows = await this.userPlugins.listMine(audience.userId);
     // 市场里的只列装着的；没装的在市场里看
     const fromMarket = await this.market?.providersFor(await this.installations.installedIds(audience.userId)) ?? [];
+    const remote = await this.remote?.providersFor(audience.userId, isTestAccount) ?? [];
     return [
       ...official,
+      ...remote.map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: true })),
       ...rows.map(r => ({ id: r.id, provider: r.provider as PluginProvider | null, mine: true, raw: r.raw })),
       ...fromMarket.map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: false })),
     ];

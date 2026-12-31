@@ -89,6 +89,8 @@ export interface PluginUserContext {
   now: Date;
   /** 当前账户是不是测试账户（飞书笔记据此给标题加前缀）；运行时负责填充 */
   isTestAccount?: boolean;
+  /** 用户当前这一句话，只在聊天里调用能力时有；外部服务插件的处理模型只看得到它 */
+  userMessage?: string;
   /** 只对 provider.account 存在的插件填充；运行时负责填充 */
   account?: { status: ConnectionStatus; access: AccessHandle };
 }

@@ -26,8 +26,8 @@ export const OFFICIAL_PLUGINS: readonly string[] = manifest.plugins;
 export const PAGES: readonly string[] = manifest.pages;
 
 const MAX_INT = 1e9;
-// 自建插件编号 u- 开头、市场插件 m- 开头（见 plugins/plugin-registry.ts、plugins/market），都记成 custom
-const CUSTOM_PLUGIN_RE = /^[um]-[a-z0-9-]+$/;
+// 自建插件编号 u- 开头、外部服务插件 r-、市场插件 m-（见 plugins/plugin-directory.ts），统计里都记成 custom
+const CUSTOM_PLUGIN_RE = /^[urm]-[a-z0-9-]+$/;
 
 // 编译目标旧，没有 Object.hasOwn
 const hasOwn = (o: object, key: string) => Object.prototype.hasOwnProperty.call(o, key);
