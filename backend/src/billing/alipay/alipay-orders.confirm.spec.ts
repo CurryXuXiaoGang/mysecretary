@@ -101,7 +101,7 @@ describe.skipIf(!ds)('active confirmation of pending orders', () => {
 
       await orders.reconcilePending();
 
-      expect(close).toHaveBeenCalledWith(order.channelOrderId);
+      expect(close).toHaveBeenCalledWith(order.channelOrderId, 'android');
       expect((await orderRow(ds!, order.id)).status).toBe(3);
       expect((await credit.getBalance(userId)).balance).toBe(0);
     });

@@ -1,9 +1,11 @@
 :root{--background:#F7F8F8;--card:#FFF;--subtle:#F3F4F5;--border:#E6E6E6;--text:#0F1011;--text2:#5B6068;--weak:#6B7078;
   --primary:#4F6AF0;--on-primary:#FFF;--danger:#EF4444;--warning-soft:#F59E0B1A;
-  --success:#10B981;--warning:#F59E0B;--primary-soft:#4F6AF01A;color-scheme:light dark}
+  --success:#10B981;--warning:#F59E0B;--primary-soft:#4F6AF01A;--success-soft:#10B9811A;
+  --ink:#0F1011;--on-ink:#FFF;--on-ink-weak:#FFFFFFB3;--alipay:#1677FF;--on-alipay:#FFF;color-scheme:light dark}
 @media (prefers-color-scheme:dark){:root{--background:#0F1011;--card:#191A1B;--subtle:#232427;--border:#23252A;--text:#F7F8F8;
   --text2:#D0D6E0;--weak:#8A8F98;--primary:#8296F7;--on-primary:#0F1011;--danger:#F87171;--warning-soft:#FBBF2429;
-  --success:#34D399;--warning:#FBBF24;--primary-soft:#8296F729}}
+  --success:#34D399;--warning:#FBBF24;--primary-soft:#8296F729;--success-soft:#34D39929;
+  --ink:#2A2C31;--on-ink:#F7F8F8;--on-ink-weak:#F7F8F8B3}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--background);color:var(--text);font:400 15px/1.5 system-ui,"PingFang SC",sans-serif}
 h1{font-size:32px;line-height:1.2;text-align:center;margin:0}h2{font-size:17px;margin:0}
@@ -43,7 +45,7 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .grower::after{content:attr(data-text) " ";visibility:hidden;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid}
 /* 触屏上字小于 16 像素时，iPhone 一点输入框就把整页放大，「发送」跑到屏幕外，键盘收起来也不恢复 */
 @media (pointer:coarse){input,textarea,select,select.chip,.grower{font-size:16px}.grower,.grower textarea{max-height:122px}}
-.banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}
+.banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}a.banner{display:block;color:inherit}
 /* 测试模式：横条占掉顶部，页面用剩下的高度 */
 .testmode{height:100dvh;display:flex;flex-direction:column}
 .testmode>.banner{border-bottom:1px solid var(--border)}
@@ -224,3 +226,18 @@ input[type=checkbox].switch{appearance:none;flex:none;position:relative;width:44
 .toasts{position:fixed;z-index:2;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
 .toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
 @media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}
+/* 充值页。支付宝蓝是它的品牌色，深浅色一样 */
+.topup{padding:4px 16px 16px;overflow-wrap:anywhere}.topup b,.packages .points,.big{font-weight:600}.topup h3{margin:16px 0 0;font-size:17px}.topup>p{margin:4px 0}
+.topup .ok{font-size:inherit;font-weight:600}.topup .tag{margin:0;padding:2px 8px;border-radius:8px}
+.wallet{padding:20px;border-color:var(--ink);background:var(--ink);color:var(--on-ink)}.wallet .weak{color:var(--on-ink-weak)}.wallet button{padding:0;color:inherit;text-decoration:underline}
+.big{font-size:32px;line-height:1.2}
+.alipay{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--alipay);color:var(--on-alipay)}.alipay~i{font-style:normal;color:var(--alipay)}
+.packages{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}.packages .weak{display:block}.packages .points{display:block;font-size:17px;line-height:1.3}
+.packages button{padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);text-align:left}
+.packages button[aria-pressed=true]{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary);background:var(--primary-soft)}
+.packages .tag{flex:none;background:var(--primary);color:var(--on-primary)}.packages .tag.value{background:var(--warning)}
+.topup .later{color:var(--text2)}.topup .refund{font-size:13px}.topup .tag.paid,.topup .tag.refunding,.topup .tag.refunded{font-size:13px}
+.topup .tag.paid{background:var(--success-soft);color:var(--success)}.topup .tag.refunding{background:var(--warning-soft);color:var(--warning)}
+.refund{display:block;margin:0 -8px 0 auto;color:var(--primary);font-weight:600}
+.explain{border:0;background:var(--subtle);color:var(--text2);font-size:13px}.explain b{color:var(--text);font-size:15px}.rules{margin:4px 0 12px;padding-left:18px}.rules:last-child{margin-bottom:0}
+.stepfoot button.pay{min-height:48px;background:var(--alipay);color:var(--on-alipay)}.stepfoot p{margin:0;font-size:13px}

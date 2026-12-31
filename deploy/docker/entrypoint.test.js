@@ -289,3 +289,24 @@ test('process: writes a private config.yaml, runs the command, and passes its ex
   assert.equal(fs.statSync(r.configPath).mode & 0o777, 0o600);
   assert.ok(!r.stdout.includes('sk-test-123') && !r.stderr.includes('sk-test-123'), 'secrets are not logged');
 });
+
+// ---- 网页支付宝应用（alipay.web）：整组可以不写，写了就要三项齐全 ----
+const withWebApp = (lines) => USER_YAML.replace(ALIPAY_YAML, `${ALIPAY_YAML}  web:\n${lines.map((l) => `    ${l}\n`).join('')}`);
+const WEB_APP = ['app_id: "2021000000000001"', 'app_private_key: FAKE-WEB-PRIVATE-KEY', 'alipay_public_key: FAKE-WEB-ALIPAY-PUBLIC-KEY'];
+const WEB_PLACEHOLDERS = ['app_id: "YOUR_ALIPAY_WEB_APP_ID"', 'app_private_key: YOUR_ALIPAY_WEB_APP_PRIVATE_KEY', 'alipay_public_key: YOUR_ALIPAY_WEB_PUBLIC_KEY'];
+
+test('网页那组整组不写、只有一个空的 web:、全是占位符，都照常启动', () => {
+  for (const yaml of [USER_YAML, withWebApp([]), withWebApp(WEB_PLACEHOLDERS)]) assert.deepEqual(buildConfig({ ...goodEnv(), APP_CONFIG_YAML: yaml }).problems, [], yaml);
+});
+
+test('网页那组三项齐全：原样写进配置', () => {
+  const { config, problems } = buildConfig({ ...goodEnv(), APP_CONFIG_YAML: withWebApp(WEB_APP) });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(config.alipay.web, { app_id: '2021000000000001', app_private_key: 'FAKE-WEB-PRIVATE-KEY', alipay_public_key: 'FAKE-WEB-ALIPAY-PUBLIC-KEY' });
+  assert.equal(config.alipay.app_id, '2021000000000000');
+});
+
+test('网页那组只填了一部分：点名缺的，不带已经填的值', () => {
+  const { problems } = buildConfig({ ...goodEnv(), APP_CONFIG_YAML: withWebApp([WEB_APP[0], WEB_PLACEHOLDERS[1]]) });
+  assert.deepEqual(problems, ['alipay.web.app_private_key', 'alipay.web.alipay_public_key']);
+});

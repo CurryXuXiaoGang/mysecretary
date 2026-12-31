@@ -164,7 +164,7 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
       expect(refunds).toHaveLength(1);
       expect(Number(refunds[0].deltaMilliPoints)).toBe(-500_000);
       expect(refunds[0].relatedOrderId).toBe(order.id);
-      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }]]);
+      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }, 'android']]);
     });
 
     it.each([
@@ -394,8 +394,8 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
 
       await svc.refunds.reconcileRefunding();
 
-      expect(query).toHaveBeenCalledWith(order.channelOrderId, `rf-${order.id}`);
-      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }]]);
+      expect(query).toHaveBeenCalledWith(order.channelOrderId, `rf-${order.id}`, 'android');
+      expect(refundCalls()).toEqual([[{ outTradeNo: order.channelOrderId, amountCents: 500, outRequestNo: `rf-${order.id}`, reason: '用户申请退款' }, 'android']]);
       expect((await orderRow(ds!, order.id)).status).toBe(4);
       expect((await ledger(ds!)).filter((r) => r.reason === 'refund')).toHaveLength(1);
     });
@@ -452,6 +452,18 @@ describe.skipIf(!ds)('OrderRefundService（整笔一点没用才能退，先扣�
       await svc.refunds.reconcileRefunding();
 
       expect(lines.some((l) => l.includes('ALIPAY_REFUND_STUCK') && l.includes(`order=${order.id}`))).toBe(true);
+    });
+
+    it('一轮装不下时按标识的数字大小排：留到下一轮的是最新的那一笔', async () => {
+      const ids: string[] = [];
+      for (let i = 0; i < 21; i++) ids.push((await insertOrder(ds!, userId, { status: 5 })).id);
+      await ds!.query(`UPDATE purchase_orders SET updated_at = now() - interval '2 minutes'`);
+      vi.spyOn(svc.alipay, 'queryRefund').mockResolvedValue('success');
+
+      await svc.refunds.reconcileRefunding();
+
+      const left = await ds!.query('SELECT id::text AS id FROM purchase_orders WHERE status = 5');
+      expect(left).toEqual([{ id: ids[20] }]);
     });
 
     it('只处理退款中的订单，已付款、已退款的订单不动', async () => {

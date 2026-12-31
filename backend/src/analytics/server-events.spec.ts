@@ -304,6 +304,12 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
       .toEqual([['order_created', 'android'], ['order_paid', 'android'], ['order_refunded', 'android']]);
   });
 
+  it('网页下的单，订单事件记成网页', async () => {
+    await services.orders.createOrder(ME, { packageCode: 'standard', platform: 'web' });
+    expect(analytics.events.filter((e) => e.name.startsWith('order_')).map((e) => [e.name, e.platform]))
+      .toEqual([['order_created', 'web'], ['order_paid', 'web']]);
+  });
+
   it.each(SERVER_EVENTS)('%s：记的时候一直没有回应，业务也照常做完', async (name) => {
     const record = vi.spyOn(analytics, 'record').mockReturnValue(new Promise(() => {}));
     try {

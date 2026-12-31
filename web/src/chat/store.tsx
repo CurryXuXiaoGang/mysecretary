@@ -277,7 +277,7 @@ function useChatState(reset: () => void) {
     placeDaily.current();
   }, [loadLatest, loadQuota, forgive, lastAnswered, append, update, answering, settled, recheck, onReset, draft[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, hasMore, loading, placeRef, streaming, partial, status, failure, loadError, error: failure?.text || loadError, noCredits, replies, answered, draft, open, loadHistory, refresh, loadOlder, send, setVisible };
+  return { messages, hasMore, loading, placeRef, streaming, partial, status, failure, loadError, error: failure?.text || loadError, noCredits, replies, answered, draft, open, loadHistory, loadQuota, refresh, loadOlder, send, setVisible };
 }
 
 const ChatContext = createContext<ReturnType<typeof useChatState> | null>(null);

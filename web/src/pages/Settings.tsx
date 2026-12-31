@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { record } from '../analytics/usage';
 import { api, deleteAccount, LOGIN_URL } from '../api';
 import { AI_AVATARS, Avatar, AvatarKind, USER_AVATARS } from '../avatar';
 import { useLoad } from '../calendar/useLoad';
@@ -94,13 +95,13 @@ export function Settings({ user, save, onLogout, onDeleted, onExpired, onSwitchT
       <p className="error" role="alert">{error}</p>
       {notice && <p className="weak" role="status">{notice}</p>}
       <div className="card group">
-        <div className="kv">
+        <Link className="kv" to="/billing" onClick={() => record('billing_viewed', { from: 'settings' })}>
           <span>
             {quota.data ? t('balance', { balance: quota.data.balance }) : quota.error ?? t('loading')}
             {quota.data && <span className="weak hint">{t('settingsEstimatedReplies', { count: quota.data.estimatedReplies })}</span>}
           </span>
-          <span className="weak">{t('topUpInApp')}</span>
-        </div>
+          {chevron}
+        </Link>
       </div>
       <div className="card group">
         <Link className="kv" to="/review"><span>{t('reviewTitle')}<span className="weak hint">{t('settingsReviewHint')}</span></span>{chevron}</Link>

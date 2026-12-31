@@ -15,6 +15,8 @@
 | 退款 | 用户在 App 内自助整单退款；商家后台全额退款也会自动扣回点数 |
 | 状态 | 2026-12-02 正式上线并完成真实付款与退款验证 |
 
+上面是手机的。网页充值用同一个支付宝账号下的另一个应用（AI 网页应用收款，接口 `alipay.trade.page.pay`，电脑和手机浏览器都用它），要另外签约；行为见 `billing/alipay-web-pay`（变更 [`add-web-topup`](../openspec/changes/add-web-topup/proposal.md)），怎么开通见 [`deploy/README.md`](../deploy/README.md) 的「开通网页充值」。
+
 ## 2. 官方资料
 
 | 资料 | 用途 |
@@ -159,4 +161,4 @@ npx -y @alipay/alipay-aipay@2.0.2 install --skills-dir .claude/skills
 2. 按 [第 3.1 节](#31-安装) 安装 alipay-aipay skill，让它帮你选产品（App 内收款）和开通商家能力；私钥自己保管，不要贴进对话。
 3. 用沙箱联调：服务端按 [第 4.3 节](#43-服务端) 的规则实现，客户端接 `tobias`。
 4. 提审通过后换正式配置，用最小套餐真实付一笔，再退一笔。
-5. 配置项和部署步骤见 [配置速查](configuration.md) 与 [AWS 部署](aws-deployment.md)，支付流程图见 [技术架构 第 5 节](architecture.md#5-支付流程支付宝-app-支付)。
+5. 配置项和部署步骤见 [配置速查](configuration.md) 与 [AWS 部署](aws-deployment.md)，支付流程图见 [技术架构 第 5 节](architecture.md#5-支付流程支付宝)。

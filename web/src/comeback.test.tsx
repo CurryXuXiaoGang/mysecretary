@@ -352,7 +352,7 @@ describe('换回来就是最新的', () => {
     expect(input().disabled).toBe(true);
     balance = 500;
     await comeBack();
-    expect(screen.queryByText(t('noCreditsBanner'))).toBeNull();
+    expect(screen.queryByText(t('chatNoCreditsBanner'))).toBeNull();
     expect(input().disabled).toBe(false);
   });
 

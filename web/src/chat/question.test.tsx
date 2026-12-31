@@ -125,6 +125,6 @@ describe('插件在问的那句', () => {
     tall = 1000;
     await reply({ type: 'error', code: 'insufficient_credits', message: '点数不足' });
     expect([lines().at(-1), document.querySelector('.msgs')!.scrollTop]).toEqual([Q, 1000]);
-    expect(document.body.textContent).toContain('点数不足，请在手机 App 里充值');
+    expect(document.body.textContent).toContain('点数不足，点击充值继续使用');
   });
 });

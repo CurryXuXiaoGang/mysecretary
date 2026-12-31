@@ -9,7 +9,7 @@
 - **一个强调色，其余是灰阶。** 主色只用于主按钮、选中状态、开关、链接、用户气泡和关键数字；图标和装饰默认用次文字色；状态色只用于表示状态（来源：归档变更 `refresh-ui-style` 决策 5）。
 - **层次靠 1px 细边框，不靠阴影和渐变。** 卡片、输入框、分割线都用 `border`；主题里卡片、弹窗、底部弹层、按钮、导航栏的 elevation 都是 0（`app_theme.dart` 的 `cardTheme`、`dialogTheme`、`bottomSheetTheme`、`navigationBarTheme`）。`frontend/lib` 里没有 `Gradient`、`BoxShadow` 的使用。
 - **不让 Material 3 自己着色。** 不用 `fromSeed`，`ColorScheme` 全部显式指定，`surfaceTint` 一律透明（`app_theme.dart` 的 `_build`）。
-- **样式集中，页面不写裸色值。** 颜色用 `context.colors`、字号用 `AppText`、圆角用 `AppRadius`。现存的例外都是内容或品牌色：支付宝蓝（`pages/billing/billing_page.dart`）、协议页 WebView 的浅色白底（`pages/legal/legal_page.dart`），以及若干 `Colors.transparent`。
+- **样式集中，页面不写裸色值。** 颜色用 `context.colors`、字号用 `AppText`、圆角用 `AppRadius`。现存的例外都是内容或品牌色：支付宝蓝（`pages/billing/billing_page.dart`，网页是 `web/src/theme.css` 的 `--alipay`）、协议页 WebView 的浅色白底（`pages/legal/legal_page.dart`），以及若干 `Colors.transparent`。
 - **跟随手机系统的深浅色，没有手动开关。** `themeMode` 固定为 `ThemeMode.system`（`main.dart`），整个 `frontend/lib` 里没有别的 `ThemeMode` 用法。深色规则见 `user/appearance`。
 - **字体用平台默认，不打包字体**（`pubspec.yaml` 没有 `fonts` 配置）。
 - **新增页面先对照现有页面保持一致。**
@@ -127,6 +127,7 @@
 - **输入框**：随内容长到 4 行，再多在框里滚动。有键盘的设备 Enter 发送、Shift+Enter 换行；只有触屏的设备 Enter 换行，点「发送」才发，点了键盘不收起来（`web/src/chat/Composer.tsx`）。触屏上所有输入框的字是 16 像素，比别处大一号：再小 iPhone 一点就把整页放大。
 - **人回来就重取**：切回标签页、换回浏览器，或者 15 秒没碰过又动了一下，看得到的内容都重取一次，旧内容留着、不闪；插件自己的页面除外。主页上再看一遍该不该问候、出每日卡片（`web/src/comeback.ts`）。
 - **删除日级任务**：当天任务行和详情页顶栏各有「删除」按钮，没有左滑手势。
+- **充值 `/billing`**：入口是点数不足的横幅和设置页的余额那一行。内容和顺序照手机的充值页，单列，付款按钮固定在底部，说明写在按钮上方。点了在同一个标签页打开支付宝；回来以后页面上方写到没到账，不盖遮罩、不弹提示条（`web/src/pages/Billing.tsx`、`web/src/billing/`）。
 - **账号页面**：`/settings`（设置，退出在这里；「使用数据统计」开关和语言在同一组，测试账户下不显示；设置页的开关都是同一种滑动样式）、`/onboarding`（注册后的两步引导：问候时间、睡眠和工作时段）、`/feedback`、`/about`、`/review`（按月复盘，入口在设置页点数下面，见第 4d 节）（`web/src/pages/`）。预置头像和手机端是同一套（`web/src/avatar.tsx`）。
 - **测试模式**：登录后的页面顶部有常驻横条，带「切回我的账户」（`web/src/TestBanner.tsx`）。
 - **复制**：消息、插件卡片、插件页的文字和提示条、任务备注旁有复制按钮（`web/src/copy.tsx`）；标明能复制的文字下方一直显示「复制」。

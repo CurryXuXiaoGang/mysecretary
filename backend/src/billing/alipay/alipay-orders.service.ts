@@ -1,11 +1,12 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { randomBytes } from 'crypto';
-import { DataSource, LessThan, Repository } from 'typeorm';
+import { DataSource, LessThan, Not, Repository } from 'typeorm';
 import { AnalyticsService } from '../../analytics/analytics.service';
 import type { ClientPlatform } from '../../analytics/client-context';
+import { t } from '../../i18n/messages';
 import { CreditPackage } from '../entities/credit-package.entity';
 import { PurchaseOrder } from '../entities/purchase-order.entity';
 import { CreditService } from '../credit.service';
@@ -25,6 +26,11 @@ const PAYMENT_SUCCESS = new Set(['TRADE_SUCCESS', 'TRADE_FINISHED']);
 // 退款、关单、分账等通知会带这些字段，不是付款成功
 const REFUND_FIELDS = ['gmt_refund', 'refund_fee', 'out_biz_no'];
 
+// 订单标识是库里的 bigint，19 位起可能放不下
+export const isOrderId = (value: string) => /^\d{1,18}$/.test(value);
+// 和 createOrder 生成的订单号一个样子
+const isOrderNo = (value: string) => /^ap[a-z0-9]+$/.test(value);
+
 // 进日志的外来值：只留安全字符并截断，避免换行等字符伪造日志行
 export function logSafe(value: unknown, max = 64): string {
   return String(value ?? '').replace(/[^A-Za-z0-9_.\-]/g, '?').slice(0, max);
@@ -32,6 +38,8 @@ export function logSafe(value: unknown, max = 64): string {
 
 export interface CreateOrderInput {
   packageCode?: string;
+  // 在哪下的单，不写就是手机 App
+  platform?: 'android' | 'web';
 }
 
 export interface CreateOrderResult {
@@ -41,6 +49,10 @@ export interface CreateOrderResult {
   expiresAt: Date;
   // 生产模式：手机支付宝 SDK 要用的签名串
   orderStr?: string;
+  // 网页下的单：付款地址（开发模式没有），和这一笔的金额、点数
+  payUrl?: string;
+  amountCents?: number;
+  points?: number;
   // 开发模式：订单直接到账
   pointsAdded?: number;
   message?: string;
@@ -97,6 +109,11 @@ export class AlipayOrdersService {
   async createOrder(userId: string, input: CreateOrderInput): Promise<CreateOrderResult> {
     const packageCode = typeof input.packageCode === 'string' ? input.packageCode : '';
     if (packageCode === '') throw new BadRequestException('请选择要购买的套餐');
+    const platform = input.platform ?? 'android';
+    const web = platform === 'web';
+    if (web && this.production && !this.alipay.canServe(platform)) {
+      throw new ServiceUnavailableException({ message: t('billing.webTopupUnavailable'), code: 'web_topup_unavailable' });
+    }
 
     const pkg = await this.packageRepo.findOne({ where: { code: packageCode, isActive: true } });
     if (!pkg) throw new BadRequestException('套餐不存在');
@@ -109,15 +126,14 @@ export class AlipayOrdersService {
     const expiresAt = new Date(Date.now() + ORDER_TTL_MS);
 
     // 先签名再落库：签名失败（比如配置不对）不会留下没人能付的待支付订单
-    const orderStr = this.production
-      ? this.alipay.createAppPayString({ outTradeNo, amountCents, subject: '我的秘书-点数充值', expiresAt })
-      : undefined;
+    const pay = { outTradeNo, amountCents, subject: '我的秘书-点数充值', expiresAt };
+    const signed = !this.production ? {} : web ? { payUrl: this.alipay.createWebPayUrl(pay) } : { orderStr: this.alipay.createAppPayString(pay) };
 
     const order = await this.orderRepo.save(
       this.orderRepo.create({
         userId,
         packageId,
-        platform: 'android',
+        platform,
         channel: 'alipay',
         channelOrderId: outTradeNo,
         idempotencyKey: outTradeNo,
@@ -128,14 +144,16 @@ export class AlipayOrdersService {
       }),
     );
 
-    void this.analytics.record(userId, 'order_created', { package: pkg.code, amount_cents: amountCents }, 'android');
+    void this.analytics.record(userId, 'order_created', { package: pkg.code, amount_cents: amountCents }, platform);
 
+    // 金额和点数只给网页：手机的回复和以前一字不差，装着旧版的也照常
+    const created = { orderId: order.id, outTradeNo, expiresAt, ...(web ? { amountCents, points } : {}) };
     if (!this.production) {
       // 开发模式：直接到账，不联系支付宝
       await this.settleOrder(order.id, `dev_${outTradeNo}`);
-      return { orderId: order.id, outTradeNo, status: 'paid', expiresAt, pointsAdded: points, message: '（开发模式：已直接到账）' };
+      return { ...created, status: 'paid', pointsAdded: points, message: '（开发模式：已直接到账）' };
     }
-    return { orderId: order.id, outTradeNo, status: 'pending', expiresAt, orderStr };
+    return { ...created, status: 'pending', ...signed };
   }
 
   // ---------------------------------------------------------------- 恰好一次入账
@@ -197,7 +215,7 @@ export class AlipayOrdersService {
   // 返回要回给支付宝的纯文本：success = 已处理（支付宝不再重发）；fail = 让支付宝稍后重试
   async handleNotify(params: Record<string, unknown>): Promise<'success' | 'fail'> {
     const outTradeNo = String(params.out_trade_no ?? '');
-    const label = `notify_id=${logSafe(params.notify_id)} out_trade_no=${logSafe(outTradeNo)}`;
+    const label = `notify_id=${logSafe(params.notify_id)} app_id=${logSafe(params.app_id)} out_trade_no=${logSafe(outTradeNo)}`; // 带上应用 ID：填错它和用错钥匙，看日志要分得开
     // 每条到达的通知先记一笔（验签之前），这样"支付宝说发了但我们没处理"和"根本没收到"可以分清
     this.logger.log(`收到支付宝通知 ${label} trade_status=${logSafe(params.trade_status, 32)}`);
 
@@ -214,6 +232,10 @@ export class AlipayOrdersService {
     if (!order) {
       this.logger.warn(`通知对应的订单不存在 ${label}`);
       return 'success';
+    }
+    if (!this.alipay.isAppOf(order.platform, params.app_id)) {
+      this.logger.warn(`通知不是这笔订单自己的应用发的 ${label} order=${order.id}`);
+      return 'fail';
     }
     if (yuanStringToCents(params.total_amount) !== order.amountCents) {
       this.logger.warn(`通知的金额与订单不符 ${label} order=${order.id}`);
@@ -300,7 +322,7 @@ export class AlipayOrdersService {
       case 'not_exist':
         if (order.expiresAt && order.expiresAt.getTime() <= now.getTime()) {
           // 关单失败（比如买家正好在这一刻付了款）就保持待付，下一轮查到已付再入账
-          const result = await this.alipay.closeTrade(outTradeNo);
+          const result = await this.alipay.closeTrade(outTradeNo, order.platform);
           if (result !== 'failed') await this.markClosed(order.id);
         }
         return;
@@ -320,13 +342,19 @@ export class AlipayOrdersService {
     this.reconciling = true;
     try {
       const orders = await this.orderRepo.find({
-        where: { channel: 'alipay', status: ORDER_STATUS.PENDING, createdAt: LessThan(new Date(Date.now() - RECONCILE_MIN_AGE_MS)) },
+        where: {
+          channel: 'alipay',
+          status: ORDER_STATUS.PENDING,
+          createdAt: LessThan(new Date(Date.now() - RECONCILE_MIN_AGE_MS)),
+          // 网页应用没配置时查不了网页订单：先跳过，不然它们一直排在最前面，占掉手机订单的名额
+          ...(this.alipay.canServe('web') ? {} : { platform: Not('web') }),
+        },
         order: { id: 'ASC' },
         take: RECONCILE_BATCH,
       });
       for (const order of orders) {
         try {
-          await this.applyTrade(order, await this.alipay.queryTrade(order.channelOrderId as string));
+          await this.applyTrade(order, await this.alipay.queryTrade(order.channelOrderId as string, order.platform));
         } catch (err) {
           this.logger.error(`对账订单 ${order.id} 出错：${(err as Error).message}`);
         }
@@ -339,13 +367,17 @@ export class AlipayOrdersService {
 
   // ---------------------------------------------------------------- 订单状态
 
-  async getOrderStatus(userId: string, orderId: string): Promise<OrderStatusResult> {
-    const find = () => (/^\d+$/.test(orderId) ? this.orderRepo.findOne({ where: { id: orderId, userId, channel: 'alipay' } }) : Promise.resolve(null));
+  // 纯数字是订单标识，别的当订单号：从支付宝回到网页时，手上只有订单号。两种都只查本人的
+  async getOrderStatus(userId: string, idOrOutTradeNo: string): Promise<OrderStatusResult> {
+    const key = isOrderId(idOrOutTradeNo) ? { id: idOrOutTradeNo } : isOrderNo(idOrOutTradeNo) ? { channelOrderId: idOrOutTradeNo } : null;
+    // 不可能是我们的单，不拿去查库：有些字符库里收不下，会变成 500 和一条错误日志（错误日志会开成公开的 Issue）
+    if (!key) throw new NotFoundException('订单不存在');
+    const find = () => this.orderRepo.findOne({ where: { ...key, userId, channel: 'alipay' } });
     let order = await find();
     if (!order) throw new NotFoundException('订单不存在');
 
-    if (order.status === ORDER_STATUS.PENDING && this.production && this.alipay.enabled && this.mayQueryNow(order.id)) {
-      await this.applyTrade(order, await this.alipay.queryTrade(order.channelOrderId as string));
+    if (order.status === ORDER_STATUS.PENDING && this.production && this.alipay.canServe(order.platform) && this.mayQueryNow(order.id)) {
+      await this.applyTrade(order, await this.alipay.queryTrade(order.channelOrderId as string, order.platform));
       order = (await find()) ?? order;
     }
     if (order.status !== ORDER_STATUS.PENDING) this.lastStatusQuery.delete(order.id);

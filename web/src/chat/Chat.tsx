@@ -8,6 +8,7 @@ import { Context, Message, Question, User } from '../types';
 import { ReadAloud } from '../voice/ReadAloud';
 import { Composer } from './Composer';
 import { DraftState, NOTHING } from './draft';
+import { NoCredits } from './NoCredits';
 import { useChat } from './store';
 import { messageTime } from './time';
 
@@ -172,7 +173,7 @@ export function Messages({ user, home, taps = 0, question }: Pick<Props, 'user' 
   return (
     <>
       <div className="row chatstate"><span className="weak grow">{chat.streaming ? chat.status || t('thinking') : t('idle')}</span><ReadAloud /></div>
-      {chat.noCredits && <div className="banner">{t('noCreditsBanner')}</div>}
+      {chat.noCredits && <NoCredits />}
       <div className="msgs" ref={box} onScroll={(e) => {
         const el = e.currentTarget;
         // 高度刚变、还没重新停好时到达的滚动事件不代表用户往上翻

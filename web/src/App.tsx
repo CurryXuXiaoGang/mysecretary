@@ -8,6 +8,7 @@ import { getLang, t, useLang } from './i18n';
 import { pageTemplate } from './pageTemplate';
 import { accountLanguage, afterSignIn } from './session';
 import { Settings as SettingsPatch, User } from './types';
+import { dropOrders } from './billing/lastOrder';
 import { ChatProvider } from './chat/store';
 import { Home } from './pages/Home';
 import { TaskPage } from './pages/TaskPage';
@@ -16,6 +17,7 @@ import { Onboarding } from './pages/Onboarding';
 import { Feedback } from './pages/Feedback';
 import { About } from './pages/About';
 import { Ask } from './pages/Ask';
+import { Billing } from './pages/Billing';
 import { PluginBuilder } from './pages/PluginBuilder';
 import { PluginDetail } from './pages/PluginDetail';
 import { PluginPage } from './pages/PluginPage';
@@ -178,6 +180,7 @@ export function App() {
       if (e.key === 'signedOut') {
         if (userId.current === null) return;
         dropDrafts();
+        dropOrders();
         // 这个标签页睡着时错过的，醒来才收到：这期间可能又登录了，先问一声
         return void (Date.now() - Number(e.newValue) > 5000 ? comeBack() : signedOut());
       }
@@ -216,7 +219,8 @@ export function App() {
     signedOut();
   };
   const signOut = () => {
-    dropDrafts(); // 没保存的插件不留给下一个人
+    dropDrafts(); // 没保存的插件、去付过的那一单，都不留给下一个人
+    dropOrders();
     usage.tracker?.signingOut(); // 在退掉登录之前
     void logout().then(() => {
       usage.tracker?.forgetAll();
@@ -225,6 +229,7 @@ export function App() {
   };
   const deleted = () => {
     dropDrafts();
+    dropOrders();
     usage.tracker?.forgetAll();
     testMode.leave();
     goodbye();
@@ -280,6 +285,7 @@ export function App() {
         <Route path="/task/:id" element={<TaskPage user={user} />} />
         <Route path="/ask/:id" element={<Ask user={user} />} />
         <Route path="/review" element={<Review />} />
+        <Route path="/billing" element={<Billing userId={user.id} />} />
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
         <Route path="/plugins/:id/edit" element={<PluginBuilder userId={user.id} />} />

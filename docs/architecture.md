@@ -46,6 +46,7 @@ flowchart LR
   API -- "取公钥校验令牌、同步昵称和语言" --> Login
   App -- "写入日程" --> Cal
   App -- "拉起支付" --> Pay
+  Browser -- "打开付款页" --> Alipay
   Alipay -- "异步通知" --> ALB
   API -- "下单 / 查询 / 退款" --> Alipay
   API -- "读新闻数据（只读）" --> S3
@@ -91,7 +92,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号，回答插件的到点提问时带插件编号）、`GET /chat/messages?before_id=&limit=` |
 | 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/review`、`/tasks/hierarchy`、`/tasks/:id`；`DELETE /tasks/:id`（只收日级任务） |
 | 日历同步 | `POST /calendar-sync/ack` |
-| 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
+| 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/alipay/web-orders`（网页下单）、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
 | 反馈 | `POST /feedback`（每用户每天最多 5 条，超出返回 429） |
 | 插件 | `GET /plugins`、`GET /plugins/:id`、`POST/DELETE /plugins/:id/installation`、`GET /plugins/:id/page?name=`、`POST /plugins/:id/actions`、`GET /plugins/daily-cards`、`POST /plugins/:id/connection/start`、`DELETE /plugins/:id/connection`、`GET /plugins/oauth/callback`（`@Public()`，仅挂 `ThrottlerGuard`，不需要登录）；`connection/start` 可带 `client: 'web'`，回调对网页发起的授权返回 302 跳回网页版 `/plugins/<编号>?connect=<结果>`，对手机发起的返回 HTML 页面；自建插件：`GET /plugins/builder`、`POST /plugins/mine/preview`（建好以后的样子，按场合排，不调模型）、`POST /plugins/mine/try`（试写一次：`{ mode: 'write'\|'daily', prompt, material? }` → `{ text }`，调模型、按输出扣点，不保存；不在名单 403，没写要求或太长 400，点数不够 402，没写出来 502 不扣点）、`POST /plugins/mine`、`GET /plugins/mine/:id`、`PUT /plugins/mine/:id`、`DELETE /plugins/mine/:id`（增删改查，仅限插件主人；`GET /plugins/builder` 写在 `plugins.controller.ts` 的 `@Get(':id')` 之前） |
@@ -134,7 +135,7 @@ sequenceDiagram
   - 令牌不带 `language_rev` 时不外调：资料里 `languageRev` 报 0，`accountLanguage` 只存秘书、不动次数。
   - App 和网页的取值顺序：`languageRev` 大于 0 用账号语言并记到本机；否则用本机记的，其次秘书记录，最后系统（浏览器）语言。退出登录后保留最后一次的语言。
 
-## 5. 支付流程（支付宝 App 支付）
+## 5. 支付流程（支付宝）
 
 接入过程、官方文档对照和踩过的坑见 [支付宝集成](alipay-integration.md)。
 
@@ -157,6 +158,7 @@ sequenceDiagram
 ```
 
 - **只认支付宝服务器的验签通知**（或后端主动向支付宝查询的结果），App 自己报告的「成功」不算数。
+- **网页**：`POST /billing/alipay/web-orders` 返回付款地址，浏览器在同一个标签页打开它，付完由支付宝带着订单号跳回 `/billing`，网页再按订单号查状态；支付宝带回来的「成功」同样不算数。网页用另一个支付宝应用（`alipay.web`），查单、退款、验通知都按订单的平台挑应用，没配置时网页下单返回「还没开通」。
 - 兜底：每分钟向支付宝查询超过 1 分钟还没结果的订单；订单 30 分钟未付款就先让支付宝关闭交易再关闭本地订单。
 - 退款：用户在充值页对符合条件的订单（两个月内、点数一点没用）申请，系统先扣点再向支付宝全额退款；失败会把点数加回，结果不确定时订单停在「退款中」由后台每分钟重试。支付宝商家平台手动全额退款时，`TRADE_CLOSED` 通知也会自动扣回点数。
 - 开发模式（`app.mode: dev_test`）：下单后直接标记已付并入账，不联系支付宝。
@@ -193,7 +195,7 @@ frontend/lib/
 
 ### 网页版（`web/`）
 
-React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹；电脑睡着、断了网错过的，晚 5 分钟以内补一次。响过哪几条记在 `localStorage`，刷新、换一个标签页来响都不重复。在一个标签页里退出登录，别的标签页也停下（`localStorage` 的 `signedOut`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
+React 单页应用，和 App 调同一套 `/api` 接口，目前有聊天、日历、任务详情、按月复盘（`/review`）、设置、新手引导、意见反馈、关于、注销账号、复制、测试账户、语音输入和朗读（`src/voice/`）、开着网页时的到点提醒（`src/reminders/`，提问页 `/ask/<插件编号>`）、充值（`/billing`，付完款回来怎么确认到账在 `src/billing/`）和插件（列表 `/plugins`、详情 `/plugins/<编号>`、插件页 `/plugin/<编号>`、聊天里的插件卡片和每日卡片、新建 `/plugins/new` 和编辑 `/plugins/<编号>/edit`；页面在 `src/pages/`，积木和卡片在 `src/plugins/`，新建和编辑的步骤、检查、代填在 `src/builder/`，照手机搬，用例也照搬，样例和手机读同一份）。聊天用 `fetch` 读 SSE 流；登录用登录服务的 Cookie，脚本读不到令牌。人离开再回来时重取看得到的内容（`src/comeback.ts`）。到点提醒只由一个标签页负责（浏览器的 Web Locks）：它每 5 分钟取一次 `/tasks/upcoming` 和 `/plugins`，在单独的线程里看钟（标签页藏在后面时，页面自己的定时会晚将近一分钟），到点再核对一遍才弹；电脑睡着、断了网错过的，晚 5 分钟以内补一次。响过哪几条记在 `localStorage`，刷新、换一个标签页来响都不重复。在一个标签页里退出登录，别的标签页也停下（`localStorage` 的 `signedOut`）。后端的 `web-static.ts` 提供打包产物并给页面加 CSP（脚本只允许同源）；没有产物时不启用。构建带 source map，`/assets/*.map` 对外返回 404。
 
 崩溃上报：生产构建的网页和发布版 App（Android、iOS）出错时发 `POST /api/client-errors`，只含错误类型、代码位置、平台、版本号、页面模板和时间，不含错误消息原文，不带令牌和 Cookie；发不出去的存在本机（最多 10 条、7 天），下次启动补发。Android 和 iOS 的原生崩溃、无响应由系统记录，下次打开时取调用帧补报。
 
