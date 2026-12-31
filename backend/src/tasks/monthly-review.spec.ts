@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildMonthlyReview, buildReviewGoals, shiftMonth } from './monthly-review';
+import { buildMonthlyReview, buildReviewGoals } from './monthly-review';
 import type { ReviewGoalTask, ReviewTask } from './monthly-review';
 
 const TODAY = '2026-12-27';
@@ -111,6 +111,7 @@ describe('buildReviewGoals：这个月到期的目标', () => {
     periodEnd: '2026-12-31',
     status: 1,
     outcomeNote: null,
+    autoSplit: null,
     ...over,
   });
 
@@ -134,8 +135,8 @@ describe('buildReviewGoals：这个月到期的目标', () => {
     const done = goal({ status: 2, outcomeNote: '不该带出来' });
 
     expect(buildReviewGoals([missed, done], TODAY).goals).toEqual([
-      { id: missed.id, title: '跑步', level: 3, periodStart: '2026-12-07', periodEnd: '2026-12-13', outcome: 'missed', note: '加班太多' },
-      { id: done.id, title: '目标', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-31', outcome: 'achieved', note: null },
+      { id: missed.id, title: '跑步', level: 3, periodStart: '2026-12-07', periodEnd: '2026-12-13', outcome: 'missed', note: '加班太多', split: true, practices: 0 },
+      { id: done.id, title: '目标', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-31', outcome: 'achieved', note: null, split: true, practices: 0 },
     ]);
   });
 
@@ -153,17 +154,16 @@ describe('buildReviewGoals：这个月到期的目标', () => {
     expect(result.goalCounts).toEqual({ total: 25, achieved: 9, unconfirmed: 3 });
   });
 
+  it('不拆的目标写明；照计划排的带上记没做到会删掉几次练习', () => {
+    const plain = goal({ autoSplit: false });
+    const planned = goal({ autoSplit: true });
+
+    const { goals } = buildReviewGoals([plain, planned], TODAY, new Map([[planned.id, 3]]));
+
+    expect(goals.map((g) => [g.split, g.practices])).toEqual([[false, 0], [true, 3]]);
+  });
+
   it('没有目标：列表为空，三个数都是 0', () => {
     expect(buildReviewGoals([], TODAY)).toEqual({ goals: [], goalCounts: { total: 0, achieved: 0, unconfirmed: 0 } });
-  });
-});
-
-describe('shiftMonth', () => {
-  it.each([
-    ['2026-12', 1, '2027-01'],
-    ['2026-01', -1, '2025-12'],
-    ['2026-09', 1, '2026-10'],
-  ] as const)('%s 移动 %i 个月是 %s', (month, by, expected) => {
-    expect(shiftMonth(month, by)).toBe(expected);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import request, { type Response } from 'supertest';
+import { createHash } from 'crypto';
 import { AIMessageChunk } from '@langchain/core/messages';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -104,13 +105,13 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
 
   type Headers = Record<string, string>;
   const auth = (id = user) => ({ Authorization: `Bearer ${tokenFor(id)}` });
-  const read = async (month: unknown = MONTH, headers: Headers = {}) =>
-    request(baseUrl).get('/api/review-advice').query(month === null ? {} : { month }).set({ ...auth(), ...headers });
+  const read = async (period: unknown = MONTH, headers: Headers = {}) =>
+    request(baseUrl).get('/api/review-advice').query(period === null ? {} : { period }).set({ ...auth(), ...headers });
   const post = async (body: object, headers: Headers = {}) => request(baseUrl).post('/api/review-advice').set({ ...auth(), ...headers }).send(body);
   /** 页面上没有显示着的建议，点「让秘书写几句」 */
-  const write = (month: unknown = MONTH, headers: Headers = {}) => post(month === null ? {} : { month }, headers);
+  const write = (period: unknown = MONTH, headers: Headers = {}) => post(period === null ? {} : { period }, headers);
   /** 页面上显示着现在存着的这一份，点「重写」：把它的 writtenAt 原样带回去 */
-  const rewrite = async () => post({ month: MONTH, seen: (await read()).body.advice.writtenAt });
+  const rewrite = async () => post({ period: MONTH, seen: (await read()).body.advice.writtenAt });
 
   const balance = async () => Number((await ds!.query('SELECT balance FROM user_credits WHERE user_id = $1', [user]))[0].balance);
   const ledger = () => ds!.query('SELECT reason, delta_milli_points::int AS delta, output_tokens AS tokens, balance_after::int AS left FROM credit_transactions ORDER BY created_at');
@@ -201,6 +202,86 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
     expect(promptSent()[1]).toMatch(/^今天：2026-12-31\n[^]*\n这个月到今天为止：/);
   });
 
+  it('「之前到期」「以后到期」两组不交给模型：按季写，只有本季和上一季的数和本季到期的目标', async () => {
+    const quarterly = (start: string, end: string, title: string) => seedTask(ds!, user, goal(start, end, { level: 5, title }));
+    await quarterly('2026-04-01', '2026-06-30', '过期没标的季目标');
+    await quarterly('2027-01-01', '2027-03-31', '以后到期的季目标');
+    await quarterly('2026-10-01', '2026-12-31', '本季目标');
+    await seedTask(ds!, user, day('2026-09-10', { title: '上一季的事', status: 2 }));
+    await seedTask(ds!, user, day('2026-06-10', { title: '更早一季的事' }));
+    const review = await app.get(TasksService, { strict: false }).getMonthlyReview(user, '2026-Q4', '2026-12-27');
+    expect([review.overdueCount, review.laterCount]).toEqual([1, 1]);
+
+    expect((await write('2026-Q4')).status).toBe(200);
+
+    expect(promptSent()[1]).toBe(`今天：2026-12-27
+睡眠时段：22:30–06:30；工作时段：09:00–18:00
+复盘的季度：2026-Q4
+
+这个季度到今天为止：安排 3 件，打勾 1 件（33%）
+- 早上（12 点前）：安排 1 件，打勾 1 件（100%）
+- 晚上（18 点后）：安排 1 件，打勾 0 件（0%）
+- 没定时间：安排 1 件，打勾 0 件（0%）
+上个季度：安排 1 件，打勾 1 件（100%）
+- 早上（12 点前）：安排 1 件，打勾 1 件（100%）
+这个季度延期最多的任务：
+- 「跑步」延期 2 次
+这个季度到期的目标：
+- 季目标「本季目标」：进行中
+- 月目标「每周跑步 2 次」：没做到，原因：加班太多`);
+  });
+
+  it('各周期分开存：给第四季度写的，打开 12 月、这一周、这一年都没有；编号原样存在 month 列', async () => {
+    await write('2026-Q4');
+
+    for (const other of [MONTH, '2026W52', '2026']) expect((await read(other)).body).toEqual({ advice: null });
+    expect((await read('2026-Q4')).body.advice.text).toBe(ADVICE);
+    expect((await rows()).map((r: { month: string }) => r.month)).toEqual(['2026-Q4']);
+  });
+
+  it.each(['2026W52', '2026W53', '2026'])('%s 也能写能读', async (period) => {
+    await seedTask(ds!, user, day('2026-12-23', { status: 2 }));
+    await seedTask(ds!, user, day('2026-12-28', { status: 2 }));
+    at('2026-12-31T04:00:00.000Z');
+
+    const written = await write(period);
+
+    expect(written.status).toBe(200);
+    expect((await read(period)).body).toEqual(written.body);
+  });
+
+  it.each([
+    ['2026W40', '这一周还没有可以复盘的任务和目标', 'There are no tasks or goals to review this week yet'],
+    ['2026-Q1', '这个季度还没有可以复盘的任务和目标', 'There are no tasks or goals to review this quarter yet'],
+    ['2025', '这一年还没有可以复盘的任务和目标', 'There are no tasks or goals to review this year yet'],
+  ])('%s 没有可写的：400，原因说的是这种周期', async (period, zh, en) => {
+    expect((await write(period)).body.message).toBe(zh);
+    expect((await write(period, { 'Accept-Language': 'en' })).body.message).toBe(en);
+  });
+
+  // 上线前算摘要的办法照抄在这里：多算一个新字段，以前的月建议就会全被标成过时
+  it('以前写的月建议还在，也不因为多了新字段变成过时', async () => {
+    const [{ id }] = await ds!.query(`SELECT id FROM tasks WHERE title = '每周跑步 2 次'`);
+    const count = (planned: number, done: number, percent: number) => ({ planned, done, percent });
+    const old = {
+      ...count(2, 1, 50),
+      periods: [{ period: 'morning', ...count(1, 1, 100) }, { period: 'evening', ...count(1, 0, 0) }],
+      postponed: [{ id: postponed, title: '跑步', date: '2026-12-18', postponeCount: 2, done: false }],
+      goals: [{ id: String(id), title: '每周跑步 2 次', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-20', outcome: 'missed', note: '加班太多' }],
+      goalCounts: { total: 1, achieved: 0, unconfirmed: 0 },
+    };
+    const sortKeys = (_key: string, value: unknown) =>
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+        : value;
+    await ds!.query(
+      `INSERT INTO review_advices (user_id, month, body, data_hash, written_at) VALUES ($1, '2026-12', '以前写的', $2, now())`,
+      [user, createHash('sha256').update(JSON.stringify(old, sortKeys)).digest('hex')],
+    );
+
+    expect((await read()).body.advice).toMatchObject({ text: '以前写的', outdated: false });
+  });
+
   it('textOf：聊天要用的只有正文，没写过、写了没成的都是空', async () => {
     const advice = app.get(ReviewAdviceService, { strict: false });
     model.stream.mockRejectedValueOnce(new Error('模型出错'));
@@ -277,7 +358,7 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
       const latest = await rewrite();
       says('不该写的第三份');
 
-      expect((await post({ month: MONTH, seen: old.writtenAt })).body).toEqual(latest.body);
+      expect((await post({ period: MONTH, seen: old.writtenAt })).body).toEqual(latest.body);
       expect(model.stream).toHaveBeenCalledTimes(2);
       expect(await ledger()).toHaveLength(2);
     });
@@ -289,7 +370,7 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
       const shown = (await read()).body.advice.writtenAt;
       says('新写的');
 
-      expect((await post({ month: MONTH, seen: shown })).body.advice).toMatchObject({ text: '新写的', outdated: false });
+      expect((await post({ period: MONTH, seen: shown })).body.advice).toMatchObject({ text: '新写的', outdated: false });
       expect(await ledger()).toHaveLength(2);
     });
 
@@ -297,7 +378,7 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
       'seen 是 %j，不是有效的时间：当作没带，不写不扣',
       async (seen) => {
         const first = await write();
-        const again = await post({ month: MONTH, seen });
+        const again = await post({ period: MONTH, seen });
 
         expect([again.status, again.body]).toEqual([200, first.body]);
         expect(await ledger()).toHaveLength(1);
@@ -452,7 +533,7 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
 
     it('手机中途断了网：服务端照样写完、扣点、存下来，再取就是这一份', async () => {
       const finish = hold();
-      const lost = request(baseUrl).post('/api/review-advice').set(auth()).send({ month: MONTH });
+      const lost = request(baseUrl).post('/api/review-advice').set(auth()).send({ period: MONTH });
       const gone = lost.then(() => '收到了', () => '断了');
       await modelCalled(1);
       lost.abort();
@@ -620,17 +701,17 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
     });
   });
 
-  it.each([['2026-13'], ['2026-1'], ['abc'], [''], [null], [202612], [['2026-12', '2026-11']]])('月份是 %j：读和写都是 400，原因用用户的语言', async (month) => {
+  it.each([['2026-13'], ['2026-1'], ['abc'], [''], [null], [202612], [['2026-12', '2026-11']], ['2026W54'], ['2026-Q5']])('时间段是 %j：读和写都是 400，原因用用户的语言', async (month) => {
     const en = { 'Accept-Language': 'en' };
     for (const send of [read, write]) {
       const [zhRes, enRes] = [await send(month), await send(month, en)];
-      expect([zhRes.status, zhRes.body.message]).toEqual([400, '月份格式不对，要写成 2026-12 这样']);
-      expect([enRes.status, enRes.body.message]).toEqual([400, 'Invalid month. Use a format like 2026-12.']);
+      expect([zhRes.status, zhRes.body.message]).toEqual([400, '时间段写错了']);
+      expect([enRes.status, enRes.body.message]).toEqual([400, 'Invalid time period.']);
     }
     expect(model.stream).not.toHaveBeenCalled();
   });
 
-  it.each(['null', '[]', '[{"month":"2026-12"}]', '"2026-12"', '{"month":null}', '{"month":{"a":1}}', '{', ''])('正文是 %j：400，不报 500', async (body) => {
+  it.each(['null', '[]', '[{"period":"2026-12"}]', '"2026-12"', '{"period":null}', '{"period":{"a":1}}', '{"month":"2026-12"}', '{', ''])('正文是 %j：400，不报 500', async (body) => {
     const res = await request(baseUrl).post('/api/review-advice').set({ ...auth(), 'Content-Type': 'application/json' }).send(body);
 
     expect(res.status).toBe(400);
@@ -674,8 +755,8 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
   });
 
   it('没登录：读和写都是 401', async () => {
-    expect((await request(baseUrl).get('/api/review-advice').query({ month: MONTH })).status).toBe(401);
-    expect((await request(baseUrl).post('/api/review-advice').send({ month: MONTH })).status).toBe(401);
+    expect((await request(baseUrl).get('/api/review-advice').query({ period: MONTH })).status).toBe(401);
+    expect((await request(baseUrl).post('/api/review-advice').send({ period: MONTH })).status).toBe(401);
   });
 
   it('模型不换成替身，照配置建，依赖也接得上；整个应用里登记了这个模块', async () => {

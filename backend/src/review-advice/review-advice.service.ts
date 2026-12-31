@@ -6,7 +6,8 @@ import { todayCN } from '../common/date.util';
 import { errorKind } from '../common/error.util';
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
-import { shiftMonth, type MonthlyReview, type ReviewGoals } from '../tasks/monthly-review';
+import type { MonthlyReview, ReviewGoals } from '../tasks/monthly-review';
+import { requirePeriod, shiftPeriod, type ReviewView } from '../tasks/review-period';
 import { TasksService } from '../tasks/tasks.service';
 import type { User } from '../users/entities/user.entity';
 import { REVIEW_ADVICE_CHAT_MODEL, writeAdvice, type AdviceInput, type AdviceModel } from './advice-prompt';
@@ -15,7 +16,7 @@ import { ReviewAdvice } from './entities/review-advice.entity';
 export interface StoredAdvice {
   text: string;
   writtenAt: Date;
-  /** 写完以后这个月的数字、目标或结果变了 */
+  /** 写完以后这一期的数字、目标或结果变了 */
   outdated: boolean;
 }
 
@@ -27,13 +28,17 @@ type Stored = Pick<ReviewAdvice, 'body' | 'dataHash' | 'writtenAt'>;
 const noCredits = () => new HttpException({ message: t('review.noCredits'), code: 'INSUFFICIENT_CREDITS' }, HttpStatus.PAYMENT_REQUIRED);
 const failed = () => new BadGatewayException({ message: t('review.failed') });
 
+const NOTHING = { week: 'review.nothingWeek', month: 'review.nothing', quarter: 'review.nothingQuarter', year: 'review.nothingYear' } as const satisfies Record<ReviewView, string>;
+
 // 键排好序再算：代码里字段换个先后，不能当成数字变了
 function digestOf({ planned, done, percent, periods, postponed, goals, goalCounts }: MonthlyReview & ReviewGoals): string {
   const sortKeys = (_key: string, value: unknown) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
       : value;
-  return createHash('sha256').update(JSON.stringify({ planned, done, percent, periods, postponed, goals, goalCounts }, sortKeys)).digest('hex');
+  // 目标只取这几项：后来加的字段算进去，以前写好的建议就全成了按以前的数据写的
+  const listed = goals.map(({ id, title, level, periodStart, periodEnd, outcome, note }) => ({ id, title, level, periodStart, periodEnd, outcome, note }));
+  return createHash('sha256').update(JSON.stringify({ planned, done, percent, periods, postponed, goals: listed, goalCounts }, sortKeys)).digest('hex');
 }
 
 const toAdvice = (row: Stored, review: MonthlyReview & ReviewGoals): StoredAdvice => ({
@@ -63,7 +68,7 @@ export class ReviewAdviceService {
     @Inject(REVIEW_ADVICE_CHAT_MODEL) private readonly model: AdviceModel,
   ) {}
 
-  /** 存着的建议；没写过时为空 */
+  /** 存着的建议；没写过时为空。month 是周期编号（周、月、季、年），库里和这个类里沿用原来的列名 */
   async get(user: User, month: string): Promise<{ advice: StoredAdvice | null }> {
     const row = await this.rowOf(user.id, month);
     if (!row?.body) return { advice: null };
@@ -79,8 +84,9 @@ export class ReviewAdviceService {
    *  已经写好、用户还没看到的（没等写完就离开、断了网），直接给那一份，不再写、不再扣点 */
   async write(user: User, month: string, seen: unknown, language: Language): Promise<{ advice: StoredAdvice }> {
     const today = todayCN(user.timezone);
+    const period = requirePeriod(month);
     const review = await this.tasks.getMonthlyReview(user.id, month, today);
-    if (review.planned === 0 && review.goalCounts.total === 0) throw new BadRequestException({ message: t('review.nothing') });
+    if (review.planned === 0 && review.goalCounts.total === 0) throw new BadRequestException({ message: t(NOTHING[period.view]) });
     const stored = await this.rowOf(user.id, month);
     if (isUnseen(stored, seen)) return { advice: toAdvice(stored, review) };
     if (!(await this.credits.hasBalance(user.id))) throw noCredits();
@@ -92,10 +98,10 @@ export class ReviewAdviceService {
     try {
       // 两下点得很近：上面查的时候第一次还在写，占上的时候刚写完
       if (isUnseen(row, seen)) return { advice: toAdvice(row, review) };
-      const previous = await this.tasks.getMonthlyReview(user.id, shiftMonth(month, -1), today);
+      const previous = await this.tasks.getMonthlyReview(user.id, shiftPeriod(period, -1).key, today);
       const { text, outputTokens } = await this.ask(user.id, {
         today,
-        month,
+        period,
         sleep: [user.sleepStartTime, user.sleepEndTime],
         work: [user.workStartTime, user.workEndTime],
         review,
@@ -123,7 +129,7 @@ export class ReviewAdviceService {
     try {
       return await writeAdvice(this.model, input, language);
     } catch (err) {
-      this.logger.warn(`写建议失败 user=${userId} month=${input.month}：${errorKind(err)}`);
+      this.logger.warn(`写建议失败 user=${userId} month=${input.period.key}：${errorKind(err)}`);
       throw failed();
     }
   }

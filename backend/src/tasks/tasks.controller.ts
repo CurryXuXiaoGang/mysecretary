@@ -1,9 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { TasksService } from './tasks.service';
 import { taskNotFound } from './task-errors';
-import { requireMonth } from './review-month';
+import { periodOfDate, REVIEW_VIEWS, requirePeriod, type Period } from './review-period';
 import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
 import { IsBoolean } from 'class-validator';
@@ -12,6 +12,16 @@ import { t } from '../i18n/messages';
 class SetCompletionDto {
   @IsBoolean()
   completed: boolean;
+}
+
+// 都不带是当月；只带 view 是那种视图的当前这一期；带 period 时视图看编号的格式，view 对不上的算写错
+function reviewPeriod(view: unknown, period: unknown, today: string): Period {
+  const wanted = REVIEW_VIEWS.find((v) => v === view);
+  if (view !== undefined && !wanted) throw new BadRequestException(t('task.badMonth'));
+  if (period === undefined) return periodOfDate(wanted ?? 'month', today);
+  const parsed = requirePeriod(period);
+  if (wanted && parsed.view !== wanted) throw new BadRequestException(t('task.badMonth'));
+  return parsed;
 }
 
 @ApiTags('任务与日历')
@@ -48,11 +58,12 @@ export class TasksController {
 
   // 要写在 :id 前面，不然 review 会被当成任务编号
   @Get('review')
-  @ApiOperation({ summary: '按月复盘：安排和打勾的数量、各时段的打勾情况、延期最多的任务、这个月到期的目标' })
-  @ApiQuery({ name: 'month', example: '2026-12', required: false })
-  async getReview(@CurrentUser() user: User, @Query('month') month?: string) {
+  @ApiOperation({ summary: '按周、月、季、年复盘：安排和打勾的数量、各时段的打勾情况、延期最多的任务、这一期到期的目标，看当前这一期时还有之前、以后到期的目标' })
+  @ApiQuery({ name: 'view', enum: REVIEW_VIEWS, required: false })
+  @ApiQuery({ name: 'period', example: '2026-12', required: false, description: '周 2026W53、月 2026-12、季 2026-Q4、年 2026' })
+  async getReview(@CurrentUser() user: User, @Query('view') view?: unknown, @Query('period') period?: unknown) {
     const today = todayCN(user.timezone);
-    return this.tasksService.getMonthlyReview(user.id, month === undefined ? today.slice(0, 7) : requireMonth(month), today);
+    return this.tasksService.getMonthlyReview(user.id, reviewPeriod(view, period, today).key, today, user.timezone);
   }
 
   @Get('hierarchy')

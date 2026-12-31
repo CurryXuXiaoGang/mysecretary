@@ -1,9 +1,10 @@
 import type { Task } from './entities/task.entity';
+import { isSplit } from './goal-levels';
 import { splitOverduePrefix } from './overdue-title';
 
 export type ReviewTask = Pick<Task, 'id' | 'title' | 'periodStart' | 'startTime' | 'status' | 'originalDate' | 'postponeCount'>;
 
-export type ReviewGoalTask = Pick<Task, 'id' | 'title' | 'level' | 'periodStart' | 'periodEnd' | 'status' | 'outcomeNote'>;
+export type ReviewGoalTask = Pick<Task, 'id' | 'title' | 'level' | 'periodStart' | 'periodEnd' | 'status' | 'outcomeNote' | 'autoSplit'>;
 
 export type GoalOutcome = 'achieved' | 'missed' | 'unconfirmed' | 'ongoing';
 
@@ -15,6 +16,9 @@ export interface ReviewGoal {
   periodEnd: string;
   outcome: GoalOutcome;
   note: string | null;
+  split: boolean;
+  /** 照计划排的目标记成没做到会一起删掉几次练习；别的目标是 0 */
+  practices: number;
 }
 
 export interface ReviewGoals {
@@ -45,7 +49,7 @@ export interface MonthlyReview extends Count {
 
 const PERIODS: Period[] = ['morning', 'afternoon', 'evening', 'untimed'];
 const MAX_POSTPONED = 5;
-const MAX_GOALS = 20;
+export const MAX_GOALS = 20;
 
 const isDone = (task: ReviewTask) => task.status === 2;
 const firstDate = (task: ReviewTask) => task.originalDate ?? task.periodStart;
@@ -69,7 +73,7 @@ function toPostponed(task: ReviewTask): PostponedTask {
   return { id: task.id, title, date: date && date < first ? date : first, postponeCount: task.postponeCount, done: isDone(task) };
 }
 
-// tasks 是最初定在这个月、没有取消的日级任务。没打勾的等原定的日子过了才算，不然月中看时，后半个月的任务会把百分比压低
+// tasks 是最初定在这一期、没有取消的日级任务。没打勾的等原定的日子过了才算，不然这一期过到一半时，后面的任务会把百分比压低
 export function buildMonthlyReview(tasks: ReviewTask[], today: string): MonthlyReview {
   const counted = tasks.filter((task) => isDone(task) || firstDate(task) < today);
   return {
@@ -93,22 +97,19 @@ function outcomeOf(goal: ReviewGoalTask, today: string): GoalOutcome {
   return goal.periodEnd < today ? 'unconfirmed' : 'ongoing';
 }
 
-// goals 是这个月到期、没有取消的年月周目标，顺序已经排好。计数在截断之前算，包括没列出的
-export function buildReviewGoals(goals: ReviewGoalTask[], today: string): ReviewGoals {
-  const all = goals.map((goal) => {
-    const { id, title, level, periodStart, periodEnd } = goal;
-    const outcome = outcomeOf(goal, today);
-    return { id, title, level, periodStart, periodEnd, outcome, note: outcome === 'missed' ? goal.outcomeNote : null };
-  });
+export function toReviewGoal(goal: ReviewGoalTask, today: string, practices: number): ReviewGoal {
+  const { id, title, level, periodStart, periodEnd } = goal;
+  const outcome = outcomeOf(goal, today);
+  const note = outcome === 'missed' ? goal.outcomeNote : null;
+  return { id, title, level, periodStart, periodEnd, outcome, note, split: isSplit(goal), practices };
+}
+
+// goals 是这一期到期、没有取消的目标，顺序已经排好；practices 按目标编号给。计数在截断之前算，包括没列出的
+export function buildReviewGoals(goals: ReviewGoalTask[], today: string, practices = new Map<string, number>()): ReviewGoals {
+  const all = goals.map((goal) => toReviewGoal(goal, today, practices.get(goal.id) ?? 0));
   const countOf = (outcome: GoalOutcome) => all.filter((goal) => goal.outcome === outcome).length;
   return {
     goals: all.slice(0, MAX_GOALS),
     goalCounts: { total: all.length, achieved: countOf('achieved'), unconfirmed: countOf('unconfirmed') },
   };
-}
-
-export function shiftMonth(month: string, by: 1 | -1): string {
-  const [year, mon] = month.split('-').map(Number);
-  const index = year * 12 + mon - 1 + by;
-  return `${String(Math.floor(index / 12)).padStart(4, '0')}-${String((index % 12) + 1).padStart(2, '0')}`;
 }

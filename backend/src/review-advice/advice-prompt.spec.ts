@@ -9,6 +9,7 @@ import { ChatOpenAI } from '@langchain/openai';
 import { createChatModel } from '../chat/chat-model.factory';
 import { cleanAdvice, UnfinishedAdviceError, writeAdvice, type AdviceInput, type AdviceModel } from './advice-prompt';
 import { streamed } from './testing/model-stub';
+import { parsePeriod } from '../tasks/review-period';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -16,7 +17,7 @@ const HAN = /[一-鿿]/;
 
 const INPUT: AdviceInput = {
   today: '2026-12-27',
-  month: '2026-12',
+  period: parsePeriod('2026-12')!,
   sleep: ['23:00:00', '07:00:00'],
   work: ['09:00:00', '18:00:00'],
   review: {
@@ -32,10 +33,10 @@ const INPUT: AdviceInput = {
       { id: '9002', title: '读书', date: '2026-12-08', postponeCount: 1, done: true },
     ],
     goals: [
-      { id: '9003', title: '攒钱', level: 1, periodStart: '2026-01-01', periodEnd: '2026-12-31', outcome: 'ongoing', note: null },
-      { id: '9004', title: '每周跑步 2 次', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-20', outcome: 'missed', note: '加班太多' },
-      { id: '9005', title: '整理照片', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-21', outcome: 'unconfirmed', note: null },
-      { id: '9006', title: '写完季度总结', level: 3, periodStart: '2026-12-14', periodEnd: '2026-12-20', outcome: 'achieved', note: null },
+      { id: '9003', title: '攒钱', level: 1, periodStart: '2026-01-01', periodEnd: '2026-12-31', outcome: 'ongoing', note: null, split: true, practices: 0 },
+      { id: '9004', title: '每周跑步 2 次', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-20', outcome: 'missed', note: '加班太多', split: true, practices: 0 },
+      { id: '9005', title: '整理照片', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-21', outcome: 'unconfirmed', note: null, split: true, practices: 0 },
+      { id: '9006', title: '写完季度总结', level: 3, periodStart: '2026-12-14', periodEnd: '2026-12-20', outcome: 'achieved', note: null, split: true, practices: 0 },
     ],
     goalCounts: { total: 4, achieved: 1, unconfirmed: 1 },
   },
@@ -122,7 +123,7 @@ Goals due this month:
 
   // 当月的数字只算到今天，不写明的话，模型会拿半个月和上个月整月比
   it('当月写明只到今天，以前的月份不写', async () => {
-    const past = { ...INPUT, month: '2026-11' };
+    const past = { ...INPUT, period: parsePeriod('2026-11')! };
 
     expect((await sent(past, 'zh')).data).toContain('\n\n这个月：安排 42 件');
     expect((await sent(past, 'en')).data).toContain('\n\nThis month: 42 planned');
@@ -137,8 +138,34 @@ Goals due this month:
     expect(en).not.toMatch(HAN);
   });
 
+  it.each([
+    ['2026W52', '一周', '复盘的周', '这周', '上周', 'one week', 'Week under review', 'week'],
+    ['2026-Q4', '一个季度', '复盘的季度', '这个季度', '上个季度', 'one quarter', 'Quarter under review', 'quarter'],
+    ['2026', '一年', '复盘的年份', '这一年', '上一年', 'one year', 'Year under review', 'year'],
+  ])('%s：要求和数据里的说法换成对应的周期，当前这一期写明只到今天', async (key, a, under, current, last, one, underEn, noun) => {
+    const input = { ...INPUT, period: parsePeriod(key)! };
+    const zh = await sent(input, 'zh');
+    const en = await sent(input, 'en');
+
+    expect(zh.rules).toContain(`正在看用户${a}的复盘数据`);
+    for (const line of [`${under}：${key}`, `${current}到今天为止：安排 42 件`, `${last}：安排 30 件`, `${current}延期最多的任务：`, `${current}到期的目标：`]) {
+      expect(zh.data).toContain(`\n${line}`);
+    }
+    expect(zh.data).not.toMatch(/月份|个月/);
+    expect(en.rules).toContain(`looking at ${one} of their review data`);
+    for (const line of [`${underEn}: ${key}`, `This ${noun} so far: 42 planned`, `Last ${noun}: 30 planned`, `Most postponed tasks this ${noun}:`, `Goals due this ${noun}:`]) {
+      expect(en.data).toContain(`\n${line}`);
+    }
+    expect(en.data).not.toMatch(/this month|last month|Month under/i);
+  });
+
+  it('月的要求里还是原来的说法', async () => {
+    expect((await sent(INPUT, 'zh')).rules).toContain('正在看用户一个月的复盘数据');
+    expect((await sent(INPUT, 'en')).rules).toContain('looking at one month of their review data');
+  });
+
   it('季目标写明是季目标', async () => {
-    const goal = { id: '9007', title: '读三本书', level: 5, periodStart: '2026-10-01', periodEnd: '2026-12-31', outcome: 'ongoing' as const, note: null };
+    const goal = { id: '9007', title: '读三本书', level: 5, periodStart: '2026-10-01', periodEnd: '2026-12-31', outcome: 'ongoing' as const, note: null, split: true, practices: 0 };
     const input = { ...INPUT, review: { ...INPUT.review, goals: [goal] } };
 
     expect((await sent(input, 'zh')).data).toContain('- 季目标「读三本书」：进行中');

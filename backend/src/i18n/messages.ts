@@ -40,12 +40,15 @@ export const MESSAGES = {
   'task.goalNotLinkable': { zh: '从目标拆出来的任务固定属于那个目标，目标本身也不能归到别的目标', en: "Tasks broken out of a goal stay with that goal, and goals can't be linked to other goals." },
   'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },
   'task.planAlwaysSplit': { zh: '照练习计划排的目标不能改成不拆；想停可以说不练了', en: "A goal scheduled from a practice plan can't be set to not break down. To stop, say you're done practicing." },
-  'task.badMonth': { zh: '月份格式不对，要写成 2026-12 这样', en: 'Invalid month. Use a format like 2026-12.' },
+  'task.badMonth': { zh: '时间段写错了', en: 'Invalid time period.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',
     en: 'Only day-level tasks can be deleted here. For year, month or week goals, ask the assistant.',
   },
   'review.nothing': { zh: '这个月还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this month yet' },
+  'review.nothingWeek': { zh: '这一周还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this week yet' },
+  'review.nothingQuarter': { zh: '这个季度还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this quarter yet' },
+  'review.nothingYear': { zh: '这一年还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this year yet' },
   'review.noCredits': { zh: '点数不足，充值后再让秘书写', en: 'Not enough points. Top up to get advice' },
   'review.busy': { zh: '上一份还在写，过一会儿再来看', en: 'The last one is still being written. Check back in a moment' },
   'review.failed': {

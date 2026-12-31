@@ -8,12 +8,14 @@ import { dateToCN, todayCN } from '../common/date.util';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { TaskUpdateError, taskNotFound } from './task-errors';
-import { bySize, GOAL_LEVELS, isGoal, isSplit } from './goal-levels';
+import { bySize, GOAL_LEVELS, goalRank, isGoal, isSplit } from './goal-levels';
 import { withTaskHistory } from './task-history';
 import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
-import { buildMonthlyReview, buildReviewGoals, shiftMonth } from './monthly-review';
-import type { MonthlyReview, ReviewGoals } from './monthly-review';
+import { buildMonthlyReview, buildReviewGoals, MAX_GOALS, toReviewGoal } from './monthly-review';
+import type { MonthlyReview, ReviewGoal, ReviewGoals } from './monthly-review';
+import { requirePeriod, shiftPeriod } from './review-period';
+import type { Period, ReviewView } from './review-period';
 import {
   PAGE_CONTEXT_MAX_DESCRIPTION,
   PAGE_CONTEXT_MAX_TASKS,
@@ -25,6 +27,14 @@ import { t } from '../i18n/messages';
 
 // 任务最初定在哪天：延期过的看初定日期
 const FIRST_DATE = 'COALESCE(t.original_date, t.period_start)';
+
+// 每种复盘视图对应的目标大小（goalRank）：列到期目标时列到这一级为止，之前、以后到期只列这一级
+const VIEW_RANK: Record<ReviewView, number> = { week: 1, month: 2, quarter: 3, year: 4 };
+const listedLevels = (view: ReviewView): number[] => GOAL_LEVELS.filter((level) => goalRank(level) <= VIEW_RANK[view]);
+
+export type PeriodReview = { view: ReviewView; period: string; start: string; end: string; previous: string | null; next: string | null }
+  & MonthlyReview & ReviewGoals
+  & { overdueGoals: ReviewGoal[]; overdueCount: number; laterGoals: ReviewGoal[]; laterCount: number };
 
 export interface TurnChanges {
   created: number;
@@ -98,42 +108,81 @@ export class TasksService {
     return this.taskRepo.createQueryBuilder('t').where('t.user_id = :userId AND t.level IN (:...levels) AND t.status != 3', { userId, levels: GOAL_LEVELS });
   }
 
-  // 这个月到期的目标和它们的结果
-  async getReviewGoals(userId: string, month: string, today: string): Promise<ReviewGoals> {
+  // 这些级别里到期日符合条件的目标，大的在前，同级到期早的在前
+  private async goalsDue(userId: string, levels: number[], due: string, params: object): Promise<Task[]> {
     const goals = await this.reviewGoals(userId)
-      .select(['t.id', 't.title', 't.level', 't.periodStart', 't.periodEnd', 't.status', 't.outcomeNote'])
-      .andWhere('t.period_end >= :monthStart AND t.period_end < :monthEnd', { monthStart: `${month}-01`, monthEnd: `${shiftMonth(month, 1)}-01` })
+      .select(['t.id', 't.title', 't.level', 't.periodStart', 't.periodEnd', 't.status', 't.outcomeNote', 't.autoSplit', 't.planSchedule'])
+      .andWhere(`t.level IN (:...due) AND ${due}`, { due: levels, ...params })
       .orderBy('t.period_end', 'ASC')
       .addOrderBy('t.id', 'ASC')
       .getMany();
-    return buildReviewGoals(goals.sort(bySize), today);
+    return goals.sort(bySize);
   }
 
-  // 一个月的复盘；month 和 today 都按用户时区算好传进来
-  async getMonthlyReview(
-    userId: string,
-    month: string,
-    today: string,
-  ): Promise<{ month: string; previousMonth: string | null; nextMonth: string | null } & MonthlyReview & ReviewGoals> {
-    const monthStart = `${month}-01`;
-    const nextMonth = shiftMonth(month, 1);
+  private goalsIn(userId: string, { view, start, end }: Period) {
+    return this.goalsDue(userId, listedLevels(view), 't.period_end BETWEEN :start AND :end', { start, end });
+  }
+
+  // 照计划排的目标还有几次没到钟点的练习，记成没做到会一起删掉（见 endPlanEarly）
+  private async practiceCounts(userId: string, goals: Task[], today: string, timezone?: string): Promise<Map<string, number>> {
+    const ids = goals.filter((goal) => goal.planSchedule).map((goal) => goal.id);
+    const counts = new Map<string, number>();
+    if (ids.length === 0) return counts;
+    const clock = clockIn(new Date(), timezone || 'Asia/Shanghai');
+    for (const task of await this.taskRepo.find({ where: { userId, parentId: In(ids), status: 1 } })) {
+      if (isUpcomingPractice(task, { today, clock })) counts.set(task.parentId, (counts.get(task.parentId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  // 这一期到期的目标和它们的结果
+  async getReviewGoals(userId: string, periodKey: string, today: string, timezone?: string): Promise<ReviewGoals> {
+    const goals = await this.goalsIn(userId, requirePeriod(periodKey));
+    return buildReviewGoals(goals, today, await this.practiceCounts(userId, goals.slice(0, MAX_GOALS), today, timezone));
+  }
+
+  // 之前到期还没结果的、以后到期的：只在看当前这一期时有，只列和视图同级的
+  private async otherGoals(userId: string, { view, start, end }: Period, today: string, timezone?: string) {
+    const levels = listedLevels(view).filter((level) => goalRank(level) === VIEW_RANK[view]);
+    const current = start <= today && today <= end;
+    const [overdue, later] = current
+      ? await Promise.all([
+          this.goalsDue(userId, levels, 't.period_end < :start AND t.status = 1', { start }),
+          this.goalsDue(userId, levels, 't.period_end > :end', { end }),
+        ])
+      : [[], []];
+    const shown = (goals: Task[]) => goals.slice(0, MAX_GOALS);
+    const practices = await this.practiceCounts(userId, [...shown(overdue), ...shown(later)], today, timezone);
+    const list = (goals: Task[]) => shown(goals).map((goal) => toReviewGoal(goal, today, practices.get(goal.id) ?? 0));
+    return { overdueGoals: list(overdue), overdueCount: overdue.length, laterGoals: list(later), laterCount: later.length };
+  }
+
+  // 一期（周、月、季、年）的复盘；periodKey 是周期编号，today 按用户时区算好传进来
+  async getMonthlyReview(userId: string, periodKey: string, today: string, timezone?: string): Promise<PeriodReview> {
+    const period = requirePeriod(periodKey);
+    const { view, key, start, end } = period;
     const daily = () => this.taskRepo.createQueryBuilder('t').where('t.user_id = :userId AND t.level = 4 AND t.status != 3', { userId });
-    const [tasks, hasEarlierTask, hasEarlierGoal, goals] = await Promise.all([
+    const [tasks, hasEarlierTask, hasEarlierGoal, goals, others] = await Promise.all([
       daily()
         .select(['t.id', 't.title', 't.periodStart', 't.startTime', 't.status', 't.originalDate', 't.postponeCount'])
-        .andWhere(`${FIRST_DATE} >= :monthStart AND ${FIRST_DATE} < :monthEnd`, { monthStart, monthEnd: `${nextMonth}-01` })
+        .andWhere(`${FIRST_DATE} BETWEEN :start AND :end`, { start, end })
         .orderBy('t.id', 'ASC')
         .getMany(),
-      daily().andWhere(`${FIRST_DATE} < :monthStart`, { monthStart }).getExists(),
-      this.reviewGoals(userId).andWhere('t.period_end < :monthStart', { monthStart }).getExists(),
-      this.getReviewGoals(userId, month, today),
+      daily().andWhere(`${FIRST_DATE} < :start`, { start }).getExists(),
+      this.reviewGoals(userId).andWhere('t.level IN (:...due) AND t.period_end < :start', { due: listedLevels(view), start }).getExists(),
+      this.getReviewGoals(userId, key, today, timezone),
+      this.otherGoals(userId, period, today, timezone),
     ]);
     return {
-      month,
-      previousMonth: hasEarlierTask || hasEarlierGoal ? shiftMonth(month, -1) : null,
-      nextMonth: month < today.slice(0, 7) ? nextMonth : null,
+      view,
+      period: key,
+      start,
+      end,
+      previous: hasEarlierTask || hasEarlierGoal ? shiftPeriod(period, -1).key : null,
+      next: end < today ? shiftPeriod(period, 1).key : null,
       ...buildMonthlyReview(tasks, today),
       ...goals,
+      ...others,
     };
   }
 

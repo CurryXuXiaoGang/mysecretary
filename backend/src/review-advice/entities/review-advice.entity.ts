@@ -1,12 +1,12 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
-// 秘书按一个月的复盘数据写的建议，每人每月一份；重写时覆盖
+// 秘书按一期（周、月、季、年）的复盘数据写的建议，每人每期一份；重写时覆盖
 @Entity('review_advices')
 export class ReviewAdvice {
   @PrimaryColumn({ name: 'user_id', type: 'bigint' })
   userId: string;
 
-  // YYYY-MM
+  // 周期编号：2026W53、2026-12、2026-Q4、2026。列名是只按月时起的
   @PrimaryColumn({ type: 'varchar', length: 7 })
   month: string;
 

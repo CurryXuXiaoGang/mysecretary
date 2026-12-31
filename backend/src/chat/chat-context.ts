@@ -3,7 +3,7 @@ import { EVENTS } from '../analytics/event-manifest';
 import type { PluginQuestion } from '../plugins/plugin-chat.bridge';
 import type { ReviewGoal } from '../tasks/monthly-review';
 import type { PageContextRequest, ResolvedPageContext } from '../tasks/page-context';
-import { MONTH_PATTERN } from '../tasks/review-month';
+import { MONTH_PATTERN } from '../tasks/review-period';
 
 /** 聊天请求里 entry 的取值：聊天页、日历内嵌框、任务详情内嵌框、复盘页内嵌框、回答插件的提问 */
 export const CHAT_ENTRIES = EVENTS.message_sent.fields.entry.values;

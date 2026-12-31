@@ -372,7 +372,7 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       await fourGoals();
       await daily({ title: '日' });
 
-      expect(titles((await tasks.getReviewGoals(user, '2026-12', '2026-12-20')).goals)).toEqual(['年', '季', '月', '周']);
+      expect(titles((await tasks.getReviewGoals(user, '2026', '2026-12-20')).goals)).toEqual(['年', '季', '月', '周']);
       expect(titles(await tasks.getHierarchy(user, 2026))).toEqual(['年', '季', '月', '周']);
       expect(titles(await tasks.getMonthTasks(user, '2026-12-01', '2026-12-31'))).toEqual(['年', '季', '月', '周', '日']);
     });
