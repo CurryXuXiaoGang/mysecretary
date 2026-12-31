@@ -114,6 +114,35 @@ void main() {
     expect(find.byType(CheckboxListTile), findsNothing);
   });
 
+  testWidgets('网址里的密钥：问号提示，参数名一起发；没标只读的能标成只是查', (tester) async {
+    final ok = http.bodyOf!;
+    http.bodyOf = (o) => o.path == '/plugins/remote/tools'
+        ? {'tools': [{'name': 'open_note', 'description': '打开', 'readOnly': false, 'canMark': true}]}
+        : ok(o);
+    await open(tester);
+    await fill(tester, zhL10n.remoteUrl, 'https://mcp.amap.com/mcp?key=abc');
+    expect(find.text(zhL10n.remoteUrlQuery), findsOneWidget);
+    await fill(tester, zhL10n.remoteUrl, 'https://mcp.amap.com/mcp');
+    await press(tester, find.text(zhL10n.remoteAuthQuery));
+    await fill(tester, zhL10n.remoteParam, 'key');
+    await fill(tester, zhL10n.remoteKey, 'sk-1');
+    await press(tester, find.widgetWithText(OutlinedButton, zhL10n.remoteList));
+    await press(tester, find.text('open_note'));
+    await press(tester, find.text(zhL10n.remoteMark));
+    await fill(tester, zhL10n.remoteName, '地图');
+    await fill(tester, zhL10n.remoteGlyph, '图');
+    await press(tester, find.widgetWithText(FilledButton, zhL10n.remoteSave));
+    expect(sent('/plugins/remote'), [
+      {
+        'key': 'sk-1',
+        'draft': {
+          'name': '地图', 'glyph': '图', 'color': '#2563EB', 'url': 'https://mcp.amap.com/mcp',
+          'auth': {'type': 'query', 'param': 'key'}, 'tools': ['open_note'], 'readOnlyTools': ['open_note'],
+        }
+      }
+    ]);
+  });
+
   testWidgets('对方不认密钥：显示服务端说的话', (tester) async {
     await open(tester);
     http.statusOf = (o) => o.path == '/plugins/remote/tools' ? 400 : 200;

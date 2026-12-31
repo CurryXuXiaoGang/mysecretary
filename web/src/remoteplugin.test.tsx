@@ -52,6 +52,29 @@ describe('接一个外部服务', () => {
     expect(path()).toBe('/plugins/r-abc');
   });
 
+  it('网址里的密钥：问号提示，参数名一起发；没标只读的能标成只是查', async () => {
+    server.answer = (_, url) => (url === '/api/plugins/builder' ? json({ ...builder, purposes: [], colors: ['#2563EB'], limits: {} })
+      : url === '/api/plugins/remote/tools' ? json({ tools: [{ name: 'open_note', description: '打开', readOnly: false, canMark: true }] })
+      : url === '/api/plugins/remote' ? json({ id: 'r-abc' }, 201) : undefined);
+    await open('/plugins/new/remote'.replace('/remote', '?remote=1'));
+    await type(screen.getByLabelText('服务地址'), 'https://mcp.amap.com/mcp?key=abc');
+    expect(text()).toContain('问号后面');
+    await type(screen.getByLabelText('服务地址'), 'https://mcp.amap.com/mcp');
+    await click(screen.getByRole('radio', { name: '写在网址里' }));
+    await type(screen.getByLabelText(/参数名/), 'key');
+    await type(screen.getByLabelText('密钥'), 'sk-1');
+    await click(button('列出功能'));
+    await click(box('open_note'));
+    await click(screen.getByRole('checkbox', { name: /只是查东西/ }));
+    await type(screen.getByLabelText('名字'), '地图');
+    await type(screen.getByLabelText('图标上的字'), '图');
+    await click(button('保存'));
+    expect(sent('POST', '/api/plugins/remote')).toEqual([{ key: 'sk-1', draft: {
+      name: '地图', glyph: '图', color: '#2563EB', url: 'https://mcp.amap.com/mcp', auth: { type: 'query', param: 'key' },
+      tools: ['open_note'], readOnlyTools: ['open_note'],
+    } }]);
+  });
+
   it('最多选 5 个', async () => {
     await open('/plugins/new?remote=1');
     await fill();

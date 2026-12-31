@@ -38,8 +38,8 @@ export function isPublicAddress(ip: string): boolean {
   return false;
 }
 
-/** 只看地址本身（不解析）；WHATWG URL 会把 2130706433、0x7f.1 这类写法归成点分十进制 */
-export function checkRemoteUrl(raw: string): URL {
+/** 每个请求都过这一道（不解析）；WHATWG URL 会把 2130706433、0x7f.1 这类写法归成点分十进制 */
+function checkFetchUrl(raw: string): URL {
   let url: URL;
   try {
     url = new URL(raw);
@@ -48,10 +48,16 @@ export function checkRemoteUrl(raw: string): URL {
   }
   if (url.protocol !== 'https:') throw new UnsafeAddressError('只支持 https');
   if (url.username || url.password) throw new UnsafeAddressError('地址里不能带用户名和密码');
-  if (url.search || url.hash) throw new UnsafeAddressError('地址里不能带问号或井号后面的部分，密钥请填在密钥框里');
   if (!PORTS.includes(url.port)) throw new UnsafeAddressError('端口只能是 443 或 8443');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (PRIVATE_NAME.test(host) || (isIP(host) && !isPublicAddress(host))) throw new UnsafeAddressError('不是公网地址');
+  return url;
+}
+
+/** 用户填的、存进插件包的地址再严一些：不带问号、井号后面的部分。请求时对方给的地址（旧式 SSE）可以带 */
+export function checkRemoteUrl(raw: string): URL {
+  const url = checkFetchUrl(raw);
+  if (url.search || url.hash) throw new UnsafeAddressError('地址里不能带问号或井号后面的部分，密钥请填在密钥框里');
   return url;
 }
 
@@ -61,6 +67,9 @@ export interface SafeFetchOptions {
   resolve?: Resolve;
   request?: typeof httpsRequest;
   timeoutMs?: number;
+  /** 写在网址参数里的密钥，只拼给 origin 这一个站 */
+  query?: { name: string; value: string };
+  origin?: string;
 }
 
 export function createSafeFetch(options: SafeFetchOptions = {}): typeof fetch {
@@ -69,7 +78,8 @@ export function createSafeFetch(options: SafeFetchOptions = {}): typeof fetch {
   const timeoutMs = options.timeoutMs ?? FETCH_LIMITS.timeoutMs;
 
   return async (input: Parameters<typeof fetch>[0], init: NonNullable<Parameters<typeof fetch>[1]> = {}) => {
-    const url = checkRemoteUrl(input instanceof Request ? input.url : String(input));
+    const url = checkFetchUrl(input instanceof Request ? input.url : String(input));
+    if (options.query && url.origin === options.origin) url.searchParams.set(options.query.name, options.query.value);
     const body = init.body == null ? undefined : Buffer.from(init.body as string);
     if (body && body.length > FETCH_LIMITS.requestBytes) throw new UnsafeAddressError('发出的内容太大');
     const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(init.signal ? [init.signal] : [])]);

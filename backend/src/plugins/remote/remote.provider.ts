@@ -7,12 +7,13 @@ import { cutText } from '../../common/text.util';
 import { errorKind } from '../../common/error.util';
 import type { Language } from '../../i18n/language';
 import type { PluginActionResult, PluginBlock, PluginChatCard, PluginPage } from '../plugin-output';
+import { ReauthRequiredError } from '../plugin-errors';
 import type {
-  AccountConnector, CapabilityResult, Localized, PluginActionRequest, PluginCapability, PluginManifest, PluginProvider, PluginUserContext,
+  CapabilityResult, KeyConnector, Localized, PluginActionRequest, PluginCapability, PluginManifest, PluginProvider, PluginUserContext,
 } from '../plugin.types';
-import { McpAuthError, type KeyConnector, type McpClient, type McpServer, type McpTool } from './contracts';
+import { McpAuthError, type McpClient, type McpTool, type RemoteServer } from './contracts';
 import { runDelegate, type DelegateInput } from './delegate';
-import { changedTools, fingerprint, toolSchema, type RemoteAuth, type RemotePackage } from './remote-package';
+import { changedTools, effectiveReadOnly, fingerprint, toolSchema, type RemoteAuth, type RemotePackage, type RemoteTool } from './remote-package';
 import { REMOTE_TEXTS as T } from './remote-texts';
 
 /** 停用记录和插件包的读写 */
@@ -30,10 +31,13 @@ export interface RemoteDeps {
   state: RemoteState;
   /** 插件是不是当前用户自己建的：只有主人能确认对方的改动 */
   editable?: boolean;
+  /** 从市场装的：名单外的账户看不到 */
+  availableTo?(userId: string): boolean;
 }
 
-export function remoteServer(url: string, transport: McpServer['transport'], auth: RemoteAuth, key?: string): McpServer {
+export function remoteServer(url: string, transport: RemoteServer['transport'], auth: RemoteAuth, key?: string): RemoteServer {
   if (auth.type === 'none') return { url, transport };
+  if (auth.type === 'query') return { url, transport, query: { name: auth.param, value: key! } };
   const headers: Record<string, string> = auth.type === 'bearer' ? { authorization: `Bearer ${key}` } : { [auth.header]: key! };
   return { url, transport, headers };
 }
@@ -49,9 +53,11 @@ export class RemoteProvider implements PluginProvider {
   readonly capabilities: PluginCapability[];
   readonly account?: PluginProvider['account'];
   private readonly host: string;
+  readonly isAvailableTo?: PluginProvider['isAvailableTo'];
 
   constructor(readonly id: string, private pkg: RemotePackage, private readonly deps: RemoteDeps) {
     this.host = new URL(pkg.url).host;
+    if (deps.availableTo) this.isAvailableTo = (audience) => deps.availableTo!(audience.userId);
     const name = { zh: pkg.name, en: pkg.name };
     const glyph = { zh: pkg.glyph, en: pkg.glyph };
     this.manifest = {
@@ -67,25 +73,31 @@ export class RemoteProvider implements PluginProvider {
       schema: z.object({}),
       invoke: (ctx) => this.run(ctx, capName === 'do'),
     });
-    this.capabilities = pkg.tools.some((t) => t.readOnly !== true) ? [capability('ask'), capability('do')] : [capability('ask')];
+    this.capabilities = pkg.retired ? [] : pkg.tools.some((t) => !effectiveReadOnly(t)) ? [capability('ask'), capability('do')] : [capability('ask')];
     if (pkg.auth.type !== 'none') {
       const connector: KeyConnector = {
         kind: 'key',
-        guide: { url: pkg.url, steps: [T.keyStep], label: T.keyLabel },
-        verify: async (_ctx, key) => { await this.deps.client.listTools(remoteServer(pkg.url, pkg.transport, pkg.auth, key)); },
+        guide: { url: new URL(pkg.url).origin, steps: [T.keyStep], label: T.keyLabel },
+        verify: async (_ctx, key) => {
+          try {
+            await this.deps.client.listTools(remoteServer(pkg.url, pkg.transport, pkg.auth, key));
+          } catch (err) {
+            // 密钥不对和连不上要让用户分得清
+            throw err instanceof McpAuthError ? new ReauthRequiredError() : err;
+          }
+        },
       };
-      // 接上「填密钥」那个变更后，这里的类型转换就不需要了
-      this.account = { serviceName: name, connector: connector as unknown as AccountConnector };
+      this.account = { serviceName: name, connector };
     }
   }
 
-  private async server(ctx: PluginUserContext): Promise<McpServer> {
+  private async server(ctx: PluginUserContext): Promise<RemoteServer> {
     const key = this.pkg.auth.type === 'none' ? undefined : await ctx.account!.access.token();
     return remoteServer(this.pkg.url, this.pkg.transport, this.pkg.auth, key);
   }
 
   /** 和存下的样子比，变了的记下停用；返回还能用的和停用着的 */
-  private async usable(userId: string, live: McpTool[]): Promise<{ tools: McpTool[]; off: string[] }> {
+  private async usable(userId: string, live: McpTool[]): Promise<{ tools: RemoteTool[]; off: string[] }> {
     const off = await this.deps.state.disabled(userId, this.id);
     const changed = changedTools(this.pkg.tools, live).filter((name) => !off.has(name));
     if (changed.length > 0) await this.deps.state.disable(userId, this.id, changed);
@@ -96,7 +108,7 @@ export class RemoteProvider implements PluginProvider {
   private card(language: Language, text: string, off: string[]): PluginChatCard {
     const blocks: PluginChatCard['blocks'] = [
       { type: 'notice', tone: 'info', text: fill(T.cardFrom, language, { name: this.pkg.name }) },
-      { type: 'text', text: text || T.cardEmpty[language] },
+      { type: 'text', text: text || T.cardEmpty[language], copyable: true },
     ];
     if (off.length > 0) blocks.push({ type: 'notice', tone: 'warning', text: fill(T.cardDisabled, language, { tools: off.join('、') }) });
     return { title: this.pkg.name, blocks };
@@ -114,7 +126,8 @@ export class RemoteProvider implements PluginProvider {
       if (!(await this.deps.credits.hasBalance(ctx.userId))) return error(T.noCredits);
       const server = await this.server(ctx);
       const { tools: enabled, off } = await this.usable(ctx.userId, await this.deps.client.listTools(server));
-      const tools = allowWrite ? enabled : enabled.filter((t) => t.readOnly === true);
+      const known = enabled.map((t) => ({ ...t, readOnly: effectiveReadOnly(t) }));
+      const tools = allowWrite ? known : known.filter((t) => t.readOnly);
       if (tools.length === 0) return off.length > 0 ? error(T.allDisabled, this.card(lang, '', off)) : error(T.noTool);
 
       const out = await runDelegate({
@@ -126,7 +139,7 @@ export class RemoteProvider implements PluginProvider {
         language: lang,
         call: async (name, args) => {
           // 发出去之后就算可能改了：中途出错时不能告诉用户什么都没发生
-          if (tools.find((t) => t.name === name)?.readOnly !== true) wrote = true;
+          if (!tools.find((t) => t.name === name)?.readOnly) wrote = true;
           return this.deps.client.callTool(server, name, args);
         },
       });
@@ -159,6 +172,7 @@ export class RemoteProvider implements PluginProvider {
   async getPage(ctx: PluginUserContext): Promise<PluginPage> {
     const lang = ctx.language;
     const host = this.host;
+    if (this.pkg.retired) return { title: this.pkg.name, blocks: [{ type: 'notice', tone: 'warning', text: T.retired[lang] }] };
     const off = await this.deps.state.disabled(ctx.userId, this.id);
     const connected = this.pkg.auth.type === 'none' || ctx.account?.status === 'connected';
     const blocks: PluginBlock[] = [
@@ -171,7 +185,7 @@ export class RemoteProvider implements PluginProvider {
         items: this.pkg.tools.map((t) => ({
           title: t.name,
           body: cutText(t.description, 500),
-          meta: (t.readOnly === true ? T.readOnly : T.writes)[lang],
+          meta: (t.readOnly === true ? T.readOnly : effectiveReadOnly(t) ? T.marked : T.writes)[lang],
           ...(off.has(t.name) ? { tags: [T.off[lang]] } : {}),
         })),
       },
@@ -240,7 +254,9 @@ export class RemoteProvider implements PluginProvider {
       const now = toolSchema.safeParse(live.find((t) => t.name === name));
       // 按给用户看过的那一版启用：期间又变了就不启用
       if (!now.success || fingerprint(now.data) !== req.payload?.print) return say(T.changedAgain, true);
-      this.pkg = { ...this.pkg, tools: this.pkg.tools.map((t) => (t.name === name ? now.data : t)) };
+      // 用户标过的「只是查」：对方仍然没标才留着
+      const next = (old: RemoteTool) => ({ ...now.data, ...(old.markedReadOnly && now.data.readOnly === undefined ? { markedReadOnly: true } : {}) });
+      this.pkg = { ...this.pkg, tools: this.pkg.tools.map((t) => (t.name === name ? next(t) : t)) };
       await this.deps.state.save(this.id, this.pkg);
       await this.deps.state.enable(ctx.userId, this.id, now.data.name);
       return say(T.enabled);

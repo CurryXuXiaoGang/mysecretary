@@ -2584,4 +2584,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteNotAllowed => 'You can\'t connect external services yet';
+
+  @override
+  String get remoteAuthQuery => 'In the address';
+
+  @override
+  String get remoteParam => 'Parameter name (e.g. key, ak)';
+
+  @override
+  String get remoteUrlQuery =>
+      'Remove everything after “?”, put the key in the key box and choose “In the address”';
+
+  @override
+  String get remoteUnmarked => 'Unmarked, treated as changing data';
+
+  @override
+  String get remoteMark =>
+      'This one only reads (if wrong, your secretary may change their data without being asked)';
 }

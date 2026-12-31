@@ -4465,6 +4465,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你还不能接外部服务'**
   String get remoteNotAllowed;
+
+  /// No description provided for @remoteAuthQuery.
+  ///
+  /// In zh, this message translates to:
+  /// **'写在网址里'**
+  String get remoteAuthQuery;
+
+  /// No description provided for @remoteParam.
+  ///
+  /// In zh, this message translates to:
+  /// **'参数名（如 key、ak）'**
+  String get remoteParam;
+
+  /// No description provided for @remoteUrlQuery.
+  ///
+  /// In zh, this message translates to:
+  /// **'把问号后面的部分删掉，密钥填到密钥框里，密钥方式选「写在网址里」'**
+  String get remoteUrlQuery;
+
+  /// No description provided for @remoteUnmarked.
+  ///
+  /// In zh, this message translates to:
+  /// **'对方没标，按会改数据算'**
+  String get remoteUnmarked;
+
+  /// No description provided for @remoteMark.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个只是查东西（标错了，秘书可能在你没要求时改对方的数据）'**
+  String get remoteMark;
 }
 
 class _AppLocalizationsDelegate

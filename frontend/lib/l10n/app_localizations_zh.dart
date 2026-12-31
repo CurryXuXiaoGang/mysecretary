@@ -2394,4 +2394,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteNotAllowed => '你还不能接外部服务';
+
+  @override
+  String get remoteAuthQuery => '写在网址里';
+
+  @override
+  String get remoteParam => '参数名（如 key、ak）';
+
+  @override
+  String get remoteUrlQuery => '把问号后面的部分删掉，密钥填到密钥框里，密钥方式选「写在网址里」';
+
+  @override
+  String get remoteUnmarked => '对方没标，按会改数据算';
+
+  @override
+  String get remoteMark => '这个只是查东西（标错了，秘书可能在你没要求时改对方的数据）';
 }

@@ -546,11 +546,11 @@ class ApiService implements BillingApi {
   }
 
   /// 外部服务插件：列出对方的功能
-  Future<List<({String name, String description, bool readOnly})>> listRemoteTools(Map<String, dynamic> connect) async {
+  Future<List<({String name, String description, bool readOnly, bool canMark})>> listRemoteTools(Map<String, dynamic> connect) async {
     final resp = await _dio.post('/plugins/remote/tools', data: connect, options: Options(receiveTimeout: const Duration(seconds: 45)));
     return [
       for (final t in (resp.data as Map<String, dynamic>)['tools'] as List<dynamic>)
-        (name: (t as Map<String, dynamic>)['name'] as String, description: t['description'] as String, readOnly: t['readOnly'] == true),
+        (name: (t as Map<String, dynamic>)['name'] as String, description: t['description'] as String, readOnly: t['readOnly'] == true, canMark: t['canMark'] == true),
     ];
   }
 

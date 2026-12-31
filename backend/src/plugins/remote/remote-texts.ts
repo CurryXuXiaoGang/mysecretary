@@ -43,6 +43,8 @@ export const REMOTE_TEXTS = {
   readOnly: { zh: '只读', en: 'Read only' },
   writes: { zh: '会改对方的数据', en: 'Changes their data' },
   off: { zh: '已停用', en: 'Off' },
+  marked: { zh: '只是查（你标的）', en: 'Read only (marked by you)' },
+  retired: { zh: '这个插件已经下架，不再访问对方。可以卸载。', en: 'This plugin has been taken down and no longer contacts the service. You can uninstall it.' },
   sectionSent: { zh: '把什么发给谁', en: 'What is sent to whom' },
   sent: {
     zh: '发给 {host}：功能名、这次调用要的参数（由模型从你当前这句话里提取，可能包含这句话里写的内容），填了密钥的话还有密钥。\n不发：任务、聊天记录、账号信息。\n我们的大模型服务商会处理你当前这句话和对方返回的内容。',

@@ -990,5 +990,10 @@
   "remoteTryHint": "Really calls the service and uses points",
   "remoteTrying": "Trying…",
   "remoteSave": "Save",
-  "remoteNotAllowed": "You can't connect external services yet"
+  "remoteNotAllowed": "You can't connect external services yet",
+  "remoteAuthQuery": "In the address",
+  "remoteParam": "Parameter name (e.g. key, ak)",
+  "remoteUrlQuery": "Remove everything after “?”, put the key in the key box and choose “In the address”",
+  "remoteUnmarked": "Unmarked, treated as changing data",
+  "remoteMark": "This one only reads (if wrong, your secretary may change their data without being asked)"
 }

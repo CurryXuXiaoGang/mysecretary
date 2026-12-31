@@ -18,7 +18,7 @@ class PluginRemotePage extends ConsumerStatefulWidget {
   ConsumerState<PluginRemotePage> createState() => _PluginRemotePageState();
 }
 
-typedef _Tool = ({String name, String description, bool readOnly});
+typedef _Tool = ({String name, String description, bool readOnly, bool canMark});
 
 const _maxTools = 5;
 
@@ -27,6 +27,9 @@ enum _Doing { list, tryOnce, save }
 class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
   final _url = TextEditingController();
   final _header = TextEditingController();
+  final _param = TextEditingController();
+  /// 对方没标只读、用户标成只是查的
+  final _marked = <String>{};
   final _key = TextEditingController();
   final _name = TextEditingController();
   final _glyph = TextEditingController();
@@ -41,13 +44,17 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
 
   @override
   void dispose() {
-    for (final c in [_url, _header, _key, _name, _glyph, _message]) {
+    for (final c in [_url, _header, _param, _key, _name, _glyph, _message]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  Map<String, dynamic> get _authJson => {'type': _auth, if (_auth == 'header') 'header': _header.text.trim()};
+  Map<String, dynamic> get _authJson => {
+        'type': _auth,
+        if (_auth == 'header') 'header': _header.text.trim(),
+        if (_auth == 'query') 'param': _param.text.trim(),
+      };
   Map<String, dynamic> get _secret => _auth == 'none' ? {} : {'key': _key.text};
 
   Map<String, dynamic> _draft(List<String> colors) => {
@@ -57,6 +64,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
         'url': _url.text.trim(),
         'auth': _authJson,
         'tools': _chosen,
+        if (_chosen.any(_marked.contains)) 'readOnlyTools': _chosen.where(_marked.contains).toList(),
       };
 
   bool get _ready => _chosen.isNotEmpty && _name.text.trim().isNotEmpty && _glyph.text.trim().isNotEmpty;
@@ -65,6 +73,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
   void _reconnect([String? _]) => setState(() {
         _tools = null;
         _chosen.clear();
+        _marked.clear();
         _tried = null;
         _error = null;
       });
@@ -148,6 +157,11 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
       Text(l.remoteIntro, style: weak),
       const SizedBox(height: 16),
       _field(_url, l.remoteUrl, onChanged: _reconnect),
+      if (_url.text.contains('?'))
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(l.remoteUrlQuery, style: AppText.caption.copyWith(color: c.danger)),
+        ),
       Wrap(
         spacing: 8,
         children: [
@@ -155,6 +169,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
             ('none', l.remoteAuthNone),
             ('bearer', l.remoteAuthBearer),
             ('header', l.remoteAuthHeader),
+            ('query', l.remoteAuthQuery),
           ])
             ChoiceChip(
               label: Text(label),
@@ -168,6 +183,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
       ),
       const SizedBox(height: 12),
       if (_auth == 'header') _field(_header, l.remoteHeader, onChanged: _reconnect),
+      if (_auth == 'query') _field(_param, l.remoteParam, onChanged: _reconnect),
       if (_auth != 'none') _field(_key, l.remoteKey, secret: true, onChanged: _reconnect),
       OutlinedButton(
         onPressed: busy || _url.text.trim().isEmpty ? null : _list,
@@ -177,7 +193,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
       if (tools != null && tools.isNotEmpty) ...[
         const SizedBox(height: 20),
         Text(l.remotePick, style: AppText.heading),
-        for (final tool in tools)
+        for (final tool in tools) ...[
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
@@ -192,11 +208,24 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tool.readOnly ? l.remoteReadOnly : l.remoteWrites, style: weak),
+                Text(tool.readOnly ? l.remoteReadOnly : tool.canMark ? l.remoteUnmarked : l.remoteWrites, style: weak),
                 if (tool.description.isNotEmpty) Text(tool.description, style: AppText.caption),
               ],
             ),
           ),
+          if (tool.canMark && _chosen.contains(tool.name))
+            CheckboxListTile(
+              contentPadding: const EdgeInsets.only(left: 32),
+              controlAffinity: ListTileControlAffinity.leading,
+              dense: true,
+              value: _marked.contains(tool.name),
+              onChanged: (on) => setState(() {
+                on == true ? _marked.add(tool.name) : _marked.remove(tool.name);
+                _tried = null;
+              }),
+              title: Text(l.remoteMark, style: AppText.caption),
+            ),
+        ],
         const SizedBox(height: 12),
         _field(_name, l.remoteName, max: 12),
         _field(_glyph, l.remoteGlyph, max: 2),

@@ -16,9 +16,9 @@ import { RECIPE_CHAT_MODEL, type RecipeModel } from '../recipes/recipe-model';
 import { PLUGIN_TOKEN_CRYPTO, type TokenCrypto } from '../token-crypto';
 import { MCP_CLIENT, McpAuthError, McpUnavailableError, type McpClient, type McpTool } from './contracts';
 import type { DelegateInput } from './delegate';
-import { authSchema, parseRemotePackage, REMOTE_LIMITS, RemotePackageError, toolSchema, type RemoteAuth, type RemotePackage } from './remote-package';
+import { authSchema, checkAddress, parseRemotePackage, REMOTE_LIMITS, RemotePackageError, toolSchema, type RemoteAuth, type RemotePackage } from './remote-package';
 import { remoteServer, RemoteProvider, type RemoteDeps, type RemoteState } from './remote.provider';
-import { checkRemoteUrl, UnsafeAddressError } from './safe-fetch';
+import { UnsafeAddressError } from './safe-fetch';
 
 export class RemoteForbiddenError extends Error {}
 export class RemoteNoCreditsError extends Error {}
@@ -35,11 +35,13 @@ const draftSchema = z.object({
   url: z.string().max(500),
   auth: authSchema,
   tools: z.array(z.string()).min(1).max(REMOTE_LIMITS.tools),
+  /** 对方没标只读、用户标成「只是查」的 */
+  readOnlyTools: z.array(z.string()).max(REMOTE_LIMITS.tools).optional(),
 });
 const createSchema = z.object({ draft: draftSchema, key: z.string().max(2000).optional() });
 const trySchema = createSchema.extend({ message: z.string().trim().min(1).max(REMOTE_LIMITS.message) });
 
-export interface ListedTool { name: string; description: string; readOnly: boolean }
+export interface ListedTool { name: string; description: string; readOnly: boolean; canMark: boolean }
 
 function parse<S extends z.ZodType>(schema: S, raw: unknown): z.infer<S> {
   const result = schema.safeParse(raw);
@@ -119,7 +121,7 @@ export class RemotePluginsService {
   }
 
   private async live(url: string, auth: RemoteAuth, key: string | undefined): Promise<{ transport: 'http' | 'sse'; tools: McpTool[] }> {
-    checkRemoteUrl(url);
+    checkAddress(url);
     for (const transport of ['http', 'sse'] as const) {
       try {
         return { transport, tools: await this.client.listTools(remoteServer(url, transport, auth, key)) };
@@ -128,7 +130,7 @@ export class RemotePluginsService {
         this.logger.warn(`外部服务列功能失败（${transport}）：${errorKind(err)}`);
       }
     }
-    throw new McpUnavailableError();
+    throw new McpUnavailableError('protocol');
   }
 
   async listTools(user: User, raw: unknown): Promise<{ tools: ListedTool[] }> {
@@ -138,7 +140,7 @@ export class RemotePluginsService {
     // 名字、说明超限的和参数结构太大的不给选
     return {
       tools: tools.filter((tool) => toolSchema.safeParse(tool).success).slice(0, REMOTE_LIMITS.listed)
-        .map(({ name, description, readOnly }) => ({ name, description, readOnly: readOnly === true })),
+        .map(({ name, description, readOnly }) => ({ name, description, readOnly: readOnly === true, canMark: readOnly === undefined })),
     };
   }
 
@@ -148,7 +150,7 @@ export class RemotePluginsService {
     const chosen = draft.tools.map((name) => {
       const found = tools.find((tool) => tool.name === name);
       if (!found) throw new RemotePackageError('tools');
-      return found;
+      return draft.readOnlyTools?.includes(name) ? { ...found, markedReadOnly: true } : found;
     });
     return parseRemotePackage({ ...draft, kind: 'remote', language, transport, tools: chosen });
   }
@@ -167,7 +169,7 @@ export class RemotePluginsService {
       userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language, now: new Date(), userMessage: message,
       ...(value ? { account: { status: 'connected', access: { token: async () => value, invalidate: async () => {} } } } : {}),
     }, {});
-    if (!card) throw new McpUnavailableError();
+    if (!card) throw new McpUnavailableError('protocol');
     return { card: validateChatCard(card) };
   }
 
@@ -191,6 +193,19 @@ export class RemotePluginsService {
     });
     await this.installations.install(user.id, id);
     return { id };
+  }
+
+  /** 市场「申请上架」取作者自己那份；插件包里本来就没有密钥 */
+  async sourceOf(userId: string, pluginId: string): Promise<unknown | null> {
+    if (!pluginId.startsWith('r-') || !this.allowed(userId)) return null;
+    const rows: { package: unknown }[] = await this.dataSource.query(
+      'SELECT package FROM remote_plugins WHERE id = $1 AND user_id = $2', [pluginId, userId]);
+    return rows[0]?.package ?? null;
+  }
+
+  /** 从市场装的：不能自己确认对方的改动，名单外的账户看不到 */
+  installedProvider(id: string, pkg: RemotePackage): RemoteProvider {
+    return new RemoteProvider(id, pkg, { ...this.deps(false), availableTo: (userId) => this.allowed(userId) });
   }
 
   /** 删除不看名单。不是自己的或不存在返回 false */

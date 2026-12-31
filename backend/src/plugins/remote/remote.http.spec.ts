@@ -43,6 +43,58 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
 
   const create = (over: object = {}, userId = userA) => http().post('/api/plugins/remote').set(auth(userId)).send({ draft: { ...DRAFT, ...over }, key: 'sk-secret' });
 
+  it('名单为空（默认）：谁都看不到入口，接口调不到，已有的插件也不出现', async () => {
+    const id = (await create()).body.id as string;
+    await ctx.app.close();
+    ctx = await createPluginsApp(ds!, [], [
+      { provide: MCP_CLIENT, useValue: mcp },
+      { provide: PLUGIN_TOKEN_CRYPTO, useValue: crypto },
+    ]);
+    const spy = vi.spyOn(mcp, 'listTools');
+    for (const user of [userA, userB]) {
+      expect((await http().get('/api/plugins/builder').set(auth(user))).body.canRemote).toBe(false);
+      expect((await http().post('/api/plugins/remote/tools').set(auth(user)).send({ url: DRAFT.url, auth: DRAFT.auth, key: 'k' })).status).toBe(403);
+      expect((await http().post('/api/plugins/remote/try').set(auth(user)).send({ draft: DRAFT, key: 'k', message: 'x' })).status).toBe(403);
+      expect((await create({}, user)).status).toBe(403);
+    }
+    expect((await http().get('/api/plugins').set(auth(userA))).body.map((p: { id: string }) => p.id)).not.toContain(id);
+    expect((await http().get(`/api/plugins/${id}/page`).set(auth(userA))).status).toBe(404);
+    expect(spy).not.toHaveBeenCalled();
+    // 删除不看名单
+    expect((await http().delete(`/api/plugins/remote/${id}`).set(auth(userA))).status).toBe(204);
+  });
+
+  it('网址参数密钥：加密存，插件包、接口和日志里都没有', async () => {
+    const logs = collectLogs();
+    const res = await create({ auth: { type: 'query', param: 'ak' } });
+    expect(res.status).toBe(201);
+    const [row] = await ds!.query('SELECT package FROM remote_plugins');
+    const page = await http().get(`/api/plugins/${res.body.id}/page`).set(auth(userA));
+    expect(JSON.stringify([row, page.body, logs])).not.toContain('sk-secret');
+    expect(row.package.url).toBe(DRAFT.url);
+  });
+
+  it.each([
+    ['https://mcp.amap.com/mcp?key=abc', '密钥框'],
+    ['https://a.example.com/s/550e8400-e29b-41d4-a716-446655440000/mcp', '像密钥'],
+  ])('%s：说清楚为什么不行', async (url, hint) => {
+    const res = await create({ url });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain(hint);
+  });
+
+  it('用详情页的「填密钥」接口换密钥', async () => {
+    const id = (await create()).body.id as string;
+    const detail = await http().get(`/api/plugins/${id}`).set(auth(userA));
+    expect(detail.body.keyGuide).toMatchObject({ url: 'https://notes.example.com' });
+    const saved = await http().post(`/api/plugins/${id}/connection/key`).set(auth(userA)).send({ key: 'sk-new-key' });
+    expect([saved.status, saved.body]).toEqual([200, { connected: true }]);
+    const [conn] = await ds!.query('SELECT access_token_enc FROM plugin_connections WHERE plugin_id = $1', [id]);
+    expect(crypto.decrypt(conn.access_token_enc)).toBe('sk-new-key');
+    mcp.fail = new McpAuthError();
+    expect((await http().post(`/api/plugins/${id}/connection/key`).set(auth(userA)).send({ key: 'bad-key-12' })).status).toBe(400);
+  });
+
   it('不在名单：403，并且不访问那个地址', async () => {
     const spy = vi.spyOn(mcp, 'listTools');
     const res = await http().post('/api/plugins/remote/tools').set(auth(userB)).send({ url: DRAFT.url, auth: DRAFT.auth, key: 'k' });
@@ -59,7 +111,7 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
 
   it.each([
     ['密钥不对', new McpAuthError(), 400, 'REMOTE_KEY'],
-    ['连不上', new McpUnavailableError(), 502, 'REMOTE_UNREACHABLE'],
+    ['连不上', new McpUnavailableError('http'), 502, 'REMOTE_UNREACHABLE'],
   ])('%s和另一种分得清', async (_why, failure, status, code) => {
     mcp.fail = failure;
     const res = await http().post('/api/plugins/remote/tools').set(auth(userA)).send({ url: DRAFT.url, auth: DRAFT.auth, key: 'k' });

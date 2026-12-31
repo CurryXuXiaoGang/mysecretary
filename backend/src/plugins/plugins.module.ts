@@ -63,7 +63,9 @@ import { RemotePlugin } from './remote/entities/remote-plugin.entity';
 import { RemotePluginDisabled } from './remote/entities/remote-plugin-disabled.entity';
 import { RemotePluginsService } from './remote/remote-plugins.service';
 import { RemotePluginsController } from './remote/remote-plugins.controller';
-import { MCP_CLIENT, McpUnavailableError, type McpClient } from './remote/contracts';
+import { MCP_CLIENT } from './remote/contracts';
+import { SafeMcpClient } from './remote/safe-mcp';
+import { RemoteKind } from './remote/remote-kind';
 
 // 模块内部的候选来源令牌；外部不使用
 const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
@@ -115,14 +117,8 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
     },
     // --- 外部服务插件 ---
     RemotePluginsService,
-    {
-      // 真的 MCP 客户端还没接上：任何调用都按连不上处理
-      provide: MCP_CLIENT,
-      useValue: {
-        listTools: () => Promise.reject(new McpUnavailableError()),
-        callTool: () => Promise.reject(new McpUnavailableError()),
-      } satisfies McpClient,
-    },
+    RemoteKind,
+    { provide: MCP_CLIENT, useFactory: () => new SafeMcpClient() },
     // --- 插件连接（通用）---
     // NestJS resolves PLUGIN_TOKEN_CRYPTO via @Inject on the last constructor param
     PluginConnectionService,
