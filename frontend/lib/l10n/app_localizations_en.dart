@@ -337,6 +337,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceHintEdit => '↓ Swipe down to edit';
 
   @override
+  String get voiceSendIncomplete =>
+      'The result may be incomplete. Check it, then send.';
+
+  @override
+  String get voiceSendBusy => 'Still replying. Tap send in a moment.';
+
+  @override
+  String get voiceClear => 'Clear this voice input';
+
+  @override
+  String get voiceGestureHint =>
+      'Next time: swipe up while holding to send, down to edit';
+
+  @override
   String get voiceStatusSend => '↑ Release to send';
 
   @override
@@ -820,7 +834,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutFeatureVoice => 'Voice';
 
   @override
-  String get aboutFeatureVoiceHint => 'Voice input and replies';
+  String get aboutFeatureVoiceHint => 'Hold to talk, swipe up to send';
 
   @override
   String get legalLoadFailed => 'Couldn\'t load. Check your connection.';

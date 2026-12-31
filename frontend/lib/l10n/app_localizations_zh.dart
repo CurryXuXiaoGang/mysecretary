@@ -327,6 +327,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get voiceHintEdit => '↓ 下滑改字';
 
   @override
+  String get voiceSendIncomplete => '结果可能不完整，确认后再发送';
+
+  @override
+  String get voiceSendBusy => '秘书还在回复，稍后再点发送';
+
+  @override
+  String get voiceClear => '清除这次语音';
+
+  @override
+  String get voiceGestureHint => '下次按住时上滑直接发送，下滑改字';
+
+  @override
   String get voiceStatusSend => '↑ 松开发送';
 
   @override
@@ -772,7 +784,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutFeatureVoice => '语音交互';
 
   @override
-  String get aboutFeatureVoiceHint => '语音输入与播报';
+  String get aboutFeatureVoiceHint => '按住说话，上滑发送';
 
   @override
   String get legalLoadFailed => '加载失败，请检查网络连接';

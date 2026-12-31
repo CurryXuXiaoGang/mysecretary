@@ -50,7 +50,10 @@ class VoiceStatusLine extends StatelessWidget {
           constraints: BoxConstraints(minWidth: double.infinity, minHeight: minHeight),
           child: Center(
             heightFactor: 1,
-            child: Text(label, style: AppText.bodyStrong.copyWith(color: foreground), textAlign: TextAlign.center),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(label, style: AppText.bodyStrong.copyWith(color: foreground), textAlign: TextAlign.center),
+            ),
           ),
         ),
       );

@@ -147,7 +147,7 @@
 - **没得到回答**：原因写在那句话正下面，靠右，`caption` 字号、`danger` 色，再说一句、重新打开聊天页或者后来取到了回答就收起来；聊天记录取不到时同样一行，靠左，带「重试」，最新的写在最下面，更早的写在最上面（`pages/chat/widgets/chat_message_list.dart`）。点数不足的只出横幅。规则见 `chat/app-conversation`。
 - **只在手机上的消息**：问候、每日卡片、没发出去的话，重取记录时留在原处（`providers/chat_merge.dart`，和网页 `web/src/chat/merge.ts` 同一套规则，改一边要改另一边）。
 - **收起键盘**：点输入条外面、在外面拖动就收起；输入条上的发送键、麦克风算里面，点了不收（`pages/chat/widgets/chat_composer.dart`）。
-- **按住说话**：用指针按下和抬起判断（`pages/chat/widgets/voice_mic_button.dart`）；识别出的文字实时进输入框，松开后留在输入框，点发送才发出；上滑进入取消态，按钮变危险色。完整规则见 `voice/input`。
+- **按住说话**：用指针按下和抬起判断（`pages/chat/widgets/voice_mic_button.dart`）；识别出的文字实时进输入框；原地松开进输入框，上滑松开直接发送，下滑松开改字，取消用框里的「✕」。完整规则见 `voice/input`。
 
 ## 4a. 取不到、切回来
 

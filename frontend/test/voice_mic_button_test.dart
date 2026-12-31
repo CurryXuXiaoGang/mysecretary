@@ -235,12 +235,12 @@ void main() {
       final probe = _Probe();
       await tester.pumpWidget(_host(probe, locale: locale));
       SemanticsNode node() => tester.getSemantics(find.bySemanticsLabel(label));
-      expect(node(), matchesSemantics(label: label, isButton: true, hasTapAction: true));
+      expect(node(), matchesSemantics(label: label, isButton: true, hasTapAction: true, hasEnabledState: true, isEnabled: true));
       tester.semantics.tap(find.semantics.byLabel(label));
       expect((probe.starts, probe.ends), (1, 0));
 
       await tester.pumpWidget(_host(probe, locale: locale, recording: true, busy: true));
-      expect(node(), matchesSemantics(label: label, hint: hint, isButton: true, hasTapAction: true));
+      expect(node(), matchesSemantics(label: label, hint: hint, isButton: true, hasTapAction: true, hasEnabledState: true, isEnabled: true));
       tester.semantics.tap(find.semantics.byLabel(label));
       expect((probe.starts, probe.ends), (1, 1));
       semantics.dispose();
@@ -252,7 +252,7 @@ void main() {
     final probe = _Probe();
     for (final widget in [_host(probe, disabled: true), _host(probe, busy: true)]) {
       await tester.pumpWidget(widget);
-      expect(tester.getSemantics(find.bySemanticsLabel('语音输入')), matchesSemantics(label: '语音输入', isButton: true));
+      expect(tester.getSemantics(find.bySemanticsLabel('语音输入')), matchesSemantics(label: '语音输入', isButton: true, hasEnabledState: true));
     }
     expect((probe.starts, probe.ends), (0, 0));
     semantics.dispose();

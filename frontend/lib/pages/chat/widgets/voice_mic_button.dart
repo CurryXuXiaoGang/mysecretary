@@ -121,6 +121,7 @@ class _VoiceMicButtonState extends State<VoiceMicButton> {
     return Semantics(
       container: true,
       button: true,
+      enabled: onTap != null,
       label: l.voiceMicLabel,
       hint: widget.recording ? l.voiceMicStopHint : null,
       onTap: onTap,

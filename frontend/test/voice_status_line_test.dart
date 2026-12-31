@@ -82,4 +82,19 @@ void main() {
           AppText.caption.copyWith(color: AppColors.light.textSecondary));
     });
   }
+
+  for (final state in [send, edit]) {
+    testWidgets('整宽块（${state.release.name}）：文字折行时左右也留白', (tester) async {
+      tester.view.physicalSize = const Size(200, 600);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(host(state, locale: testEn));
+      final block = tester.getRect(find.byType(DecoratedBox).last);
+      final label = tester.getRect(find.byType(Text));
+      expect(label.left - block.left, greaterThanOrEqualTo(12));
+      expect(block.right - label.right, greaterThanOrEqualTo(12));
+    });
+  }
 }
