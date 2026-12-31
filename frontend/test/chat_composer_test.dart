@@ -661,5 +661,25 @@ void main() {
       expect(find.byTooltip('Clear this voice input'), findsOneWidget);
       expect(find.text('Next time: swipe up while holding to send, down to edit'), findsOneWidget);
     });
+
+    testWidgets('下滑后离开了这个页面：结果回来不弹键盘', (tester) async {
+      await pumpComposer(tester);
+      await speak(tester, slide: down);
+      tester.state<NavigatorState>(find.byType(Navigator)).push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+      await advance(tester, 10);
+      await done(tester);
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
+    testWidgets('点数用完、输入框停用时不显示清除按钮', (tester) async {
+      final balance = _Balance(50);
+      await pumpComposer(tester, notifier: balance);
+      await speak(tester);
+      await done(tester);
+      expect(clear, findsOneWidget);
+      balance.set(0);
+      await tester.pump();
+      expect(clear, findsNothing);
+    });
   });
 }

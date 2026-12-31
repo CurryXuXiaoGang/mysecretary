@@ -97,4 +97,19 @@ void main() {
       expect(block.right - label.right, greaterThanOrEqualTo(12));
     });
   }
+
+  for (final state in [fill, send, edit]) {
+    testWidgets('深色、2 倍字号（${state.release.name}）：用深色的颜色，不溢出', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(testMaterialApp(theme: AppTheme.dark, home: Scaffold(body: VoiceStatusLine(state: state))));
+      final color = tester.widget<Text>(find.byType(Text).first).style!.color;
+      expect(color, switch (state.release) {
+        VoiceRelease.fill => AppColors.dark.textSecondary,
+        VoiceRelease.send => AppColors.dark.onPrimary,
+        VoiceRelease.edit => AppColors.dark.primary,
+      });
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

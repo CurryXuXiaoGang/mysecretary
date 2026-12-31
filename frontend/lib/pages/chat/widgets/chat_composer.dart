@@ -135,7 +135,11 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
     if (voice.phase != VoicePhase.idle) {
       _voiceSeconds = voice.seconds;
       _setInputText(_draft.voice.live(voice.text));
-      _draft.text = _draft.voice.restore(); // 还没说完，这时切走和取消一样，不留半句
+      // 还没说完，这时切走和取消一样，不留半句。上滑后在等结果的除外：人已经说完了，
+      // 页面没了不发送，但收到的字留在草稿里
+      _draft.text = voice.phase == VoicePhase.finishing && voice.release == VoiceRelease.send && voice.text.isNotEmpty
+          ? _draft.voice.commit(voice.text)
+          : _draft.voice.restore();
     }
     if (mounted) setState(() {});
   }
@@ -201,7 +205,8 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
   // 下一帧输入框才解除只读。框原来就有焦点时 requestFocus 不会弹键盘，所以找到 EditableText 直接要键盘
   void _openKeyboard() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      // 等结果的时候已经去了别的页面：不把键盘弹到那边
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
       _inputFocus.context?.findAncestorStateOfType<EditableTextState>()?.requestKeyboard();
     });
     WidgetsBinding.instance.scheduleFrame();
@@ -302,7 +307,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     fillColor: isInputDisabled ? c.subtle : c.card,
                     suffixIconConstraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                    suffixIcon: !recording && _clearShown
+                    suffixIcon: !recording && !isInputDisabled && _clearShown
                         ? IconButton(
                             key: const Key('voice-clear'),
                             tooltip: l.voiceClear,

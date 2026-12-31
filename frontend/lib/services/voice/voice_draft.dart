@@ -24,7 +24,11 @@ class VoiceDraft {
   }
 
   // 取消、失败、结果为空：返回按下前的文字
-  String restore() => _base;
+  String restore() {
+    _filled = _filledAtStart;
+    _committed = null;
+    return _base;
+  }
 
   // 输入框里还是刚提交的那段话，可以一下清掉
   bool canClear(String current) => _committed != null && current == _committed;

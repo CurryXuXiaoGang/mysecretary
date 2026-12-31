@@ -78,6 +78,7 @@ void main() {
                       entry: 'calendar_inline',
                       hintText: locale == testZh ? '跟秘书说说这一天…' : 'Tell your secretary about this day…',
                       maxPanelHeight: constraints.maxHeight * 0.5,
+                      availableHeight: constraints.maxHeight,
                       contextBuilder: () => ChatContext.calendar(DateTime(2026, 12, 22)),
                       voiceFactory: () => VoiceInputController(capture: FakeCapture(), connector: connector, tokens: FakeTokens()),
                     ),
@@ -296,4 +297,20 @@ void main() {
       expect(panelHeight(tester), closeTo(127, 1), reason: '提示收起后面板回到原高度');
     });
   }
+
+  testWidgets('日历页的底部手势条由导航栏占掉，不能再扣一次：254 高、1.2 倍字号、字幕四行不溢出', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 21);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 21);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpInline(tester, size: const Size(844, 390), contentHeight: 254);
+    await tester.tap(handle);
+    await settle(tester);
+
+    final gesture = await hold(tester, '说' * 300);
+    expect(tester.takeException(), isNull);
+    expect(tester.getRect(input).bottom, lessThanOrEqualTo(254));
+    await gesture.cancel();
+    await settle(tester);
+  });
 }

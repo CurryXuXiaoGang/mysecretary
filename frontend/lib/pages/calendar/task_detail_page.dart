@@ -167,6 +167,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 hintText: l.inlineChatHintTask,
                 entry: 'task_inline',
                 maxPanelHeight: constraints.maxHeight * 0.5,
+                availableHeight: constraints.maxHeight - MediaQuery.paddingOf(context).bottom,
                 contextBuilder: () => ChatContext.task(widget.taskId),
               ),
             ),

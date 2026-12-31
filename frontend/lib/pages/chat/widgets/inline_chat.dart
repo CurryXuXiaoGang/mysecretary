@@ -22,6 +22,7 @@ class InlineChat extends ConsumerStatefulWidget {
     required this.hintText,
     required this.contextBuilder,
     required this.maxPanelHeight,
+    required this.availableHeight,
     required this.entry,
     this.keepsDraft = false,
     this.voiceFactory,
@@ -33,6 +34,8 @@ class InlineChat extends ConsumerStatefulWidget {
   final ChatContext? Function() contextBuilder;
   // 面板展开后的高度：页面内容区高度的一半。键盘弹起时内容区变矮，面板跟着变矮
   final double maxPanelHeight;
+  // 聊天框最多能占多高：页面内容区减掉它自己避开的底部手势条。放不下时面板让出高度
+  final double availableHeight;
   // 哪个页面的聊天框：calendar_inline、task_inline、review_inline
   final String entry;
   // 见 ChatComposer.keepsDraft
@@ -77,13 +80,10 @@ class _InlineChatState extends ConsumerState<InlineChat> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l = context.l10n;
-    // 页面内容区大约是面板高度的两倍。横屏时按住说话，输入条长高后放不下，让面板让出高度。
-    // 详情页、复盘页还要扣掉底部手势条
-    final view = View.of(context);
-    final room = widget.maxPanelHeight * 2 - view.viewPadding.bottom / view.devicePixelRatio;
+    // 横屏时按住说话，输入条长高后放不下，让面板让出高度
     return ChatSpeaker(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: math.max(0, room)),
+        constraints: BoxConstraints(maxHeight: math.max(0, widget.availableHeight)),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

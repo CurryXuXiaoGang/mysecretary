@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/pages/about/about_page.dart';
 import 'package:mysecretary/theme/app_theme.dart';
+import 'package:mysecretary/widgets/avatar_widget.dart';
 import 'support/english_render.dart';
 import 'support/l10n_host.dart';
 
@@ -39,4 +40,14 @@ void main() {
       expect(find.text(locale == testZh ? '按住说话，上滑发送' : 'Hold to talk, swipe up to send'), findsOneWidget);
     });
   }
+
+  testWidgets('横屏左右有安全区、常规字号：页头不缩小', (tester) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.padding = const FakeViewPadding(left: 47, right: 47);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(child: testMaterialApp(theme: AppTheme.light, home: const AboutPage())));
+    expect(tester.getRect(find.byType(AiAvatar)).width, moreOrLessEquals(80, epsilon: 0.01));
+    expect(tester.takeException(), isNull);
+  });
 }

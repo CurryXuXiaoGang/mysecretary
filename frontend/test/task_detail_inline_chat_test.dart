@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/chat_context.dart';
 import 'package:mysecretary/models/credit_balance.dart';
 import 'package:mysecretary/pages/calendar/task_detail_page.dart';
+import 'package:mysecretary/pages/chat/widgets/chat_composer.dart';
 import 'package:mysecretary/providers/auth_provider.dart';
 import 'package:mysecretary/providers/billing_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
@@ -142,4 +144,23 @@ void main() {
     expect(find.text('任务不存在'), findsOneWidget);
     expect(input, findsOneWidget);
   });
+
+  for (final keyboard in [0.0, 200.0]) {
+    testWidgets('横屏有手势条、键盘高 ${keyboard.toInt()}：面板让出的高度按内容区实际剩下的算', (tester) async {
+      await pumpDetail(tester);
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.viewPadding = const FakeViewPadding(bottom: 21);
+      tester.view.padding = FakeViewPadding(bottom: keyboard == 0 ? 21 : 0);
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('inline-chat-handle')));
+      await tester.pumpAndSettle();
+
+      final available = 390 - kToolbarHeight - (keyboard == 0 ? 21 : keyboard);
+      final composer = tester.getSize(find.byType(ChatComposer)).height;
+      final panel = tester.getSize(find.byKey(const Key('inline-chat-panel'))).height;
+      expect(panel, closeTo(math.min((390 - kToolbarHeight - keyboard) / 2, available - 20 - composer), 1));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

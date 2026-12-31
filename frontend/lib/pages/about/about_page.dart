@@ -23,23 +23,25 @@ class AboutPage extends StatelessWidget {
             ),
             flexibleSpace: FlexibleSpaceBar(
               background: SafeArea(
-                // 大字号、窄屏放不下时整块缩小
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: SizedBox(
-                    width: MediaQuery.sizeOf(context).width,
-                    child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 24),
-                    const AiAvatar(size: 80),
-                    const SizedBox(height: 12),
-                    Text(l.aboutProductName, style: AppText.title.copyWith(color: c.textPrimary)),
-                    const SizedBox(height: 4),
-                    Text(l.aboutTagline,
-                        textAlign: TextAlign.center, style: AppText.caption.copyWith(color: c.textWeak)),
-                  ],
-                ),
+                // 大字号、窄屏放不下时整块缩小。宽度按安全区里面的算，不然横屏带刘海会无故缩小
+                child: LayoutBuilder(
+                  builder: (context, constraints) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: constraints.maxWidth,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const SizedBox(height: 24),
+                          const AiAvatar(size: 80),
+                          const SizedBox(height: 12),
+                          Text(l.aboutProductName, style: AppText.title.copyWith(color: c.textPrimary)),
+                          const SizedBox(height: 4),
+                          Text(l.aboutTagline,
+                              textAlign: TextAlign.center, style: AppText.caption.copyWith(color: c.textWeak)),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
