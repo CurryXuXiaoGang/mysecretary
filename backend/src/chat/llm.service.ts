@@ -32,7 +32,7 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsScheduled, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, planCorrectionHint, recordCorrectionHint, recordedText, resetCorrectionHint, userAsks, withoutHabitAck, withoutScheduledAck } from './claim-guard';
+import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsScheduled, claimsUnchecked, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, planCorrectionHint, recordCorrectionHint, recordedText, resetCorrectionHint, uncheckedCorrectionPrompt, uncheckedFailureText, userAsks, withoutHabitAck, withoutScheduledAck } from './claim-guard';
 import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
 import { buildPlanTools, pendingPreview } from './plan-tools';
 import type { PlanToolDeps } from './plan-tools';
@@ -727,12 +727,16 @@ export class LlmService {
       const unrecorded = !!review && !habitSaved && successfulMutations === 0 && claimsNoted(plain, userMessage, language);
       // 照计划排的还没排进日程，就说「排好了」
       const claimsPlanDone = (agreeing || planToolCalled) && successfulMutations === 0 && claimsScheduled(plain, language);
-      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded || claimsPlanDone)) {
+      const claimsDone = (noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded || claimsPlanDone;
+      // 什么都没查（联网搜索不算没查），就说记过了、查过了
+      const unchecked = noToolWorked && !webSearchSucceeded && claimsUnchecked(plain, language);
+      if (!hasCalls && (claimsDone || unchecked)) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做`);
           const hint = (user.isTest ? resetCorrectionHint(language) : '') + (review ? recordCorrectionHint(language) : '') + (plugins.some((p) => p.practicePlan) ? planCorrectionHint(language) : '');
-          messages.push(new HumanMessage((noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)) + hint));
+          const prompt = !claimsDone ? uncheckedCorrectionPrompt(language) : noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language);
+          messages.push(new HumanMessage(prompt + hint));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
@@ -742,7 +746,7 @@ export class LlmService {
         const planned = plansShown.size > 0 ? [t('plan.say.nothingYet', {}, language), ...plansShown.values()]
           : plansDoneBefore.size > 0 && plansWaiting.size === 0 ? [t('plan.say.already', {}, language)]
           : claimsPlanDone && plansWaiting.size > 0 && !planToolCalled ? [t('plan.say.stillWaiting', {}, language)] : [];
-        const failure = [...recorded, ...planned].join('\n') || honestFailureText(language);
+        const failure = [...recorded, ...planned].join('\n') || (claimsDone ? honestFailureText(language) : uncheckedFailureText(language));
         yield `data: ${JSON.stringify({ type: 'text', content: failure })}\n\n`;
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;

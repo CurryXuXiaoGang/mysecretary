@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatTaskCards, rewriteModelText } from './task-cards';
+import { formatTaskCards, rewriteModelText, stripSystemRecords } from './task-cards';
 import type { Task } from '../tasks/entities/task.entity';
 
 const task = (o: Partial<Task>): Task =>
@@ -65,5 +65,21 @@ describe('rewriteModelText', () => {
 
   it.each(['（系统记录：这一轮实际新建 1 条任务）', '(System record: created 1)'])('删掉模型模仿的系统记录行：%s', (line) => {
     expect(rewriteModelText(`好的\n${line}`, [])).toBe('好的');
+  });
+});
+
+describe('模型照抄的发送日期标记不发给用户', () => {
+  it.each([
+    ['（发于12月30日）建好了', '建好了'],
+    ['（发于2025年12月31日）好的', '好的'],
+    ['(sent Dec 30) Done', 'Done'],
+    ['(sent Dec 31, 2025) Done', 'Done'],
+  ])('%s', (raw, shown) => {
+    expect(stripSystemRecords(raw)).toEqual({ text: shown, claimsChanges: false });
+  });
+
+  it('正常写的日期不动', () => {
+    const text = '周报（12月30日）那条还在，(Dec 30) too';
+    expect(stripSystemRecords(text).text).toBe(text);
   });
 });
