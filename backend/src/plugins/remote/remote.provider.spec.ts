@@ -73,6 +73,14 @@ describe('RemoteProvider', () => {
     expect(invalidate).toHaveBeenCalledTimes(invalidated);
   });
 
+  it('记下「密钥失效」时出错：仍是固定的话，不把内部错误带给秘书', async () => {
+    const { mcp, invalidate, cap, ctx } = make();
+    mcp.fail = new McpAuthError();
+    invalidate.mockRejectedValue(new Error('connection refused at db:5432'));
+    const out = await cap('ask').invoke(ctx, {});
+    expect(out.result).toEqual({ error: expect.stringContaining('密钥不对') });
+  });
+
   it('点数不够：不访问对方', async () => {
     const { mcp, cap, ctx } = make({ balance: false });
     const out = await cap('ask').invoke(ctx, {});

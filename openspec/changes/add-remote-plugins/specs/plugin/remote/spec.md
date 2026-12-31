@@ -50,6 +50,10 @@
 ### Requirement: 删除
 用户 SHALL 能删除自己的外部服务插件，插件内容、停用记录、安装记录和密钥 SHALL 一起删掉。注销账号 SHALL 删掉这些数据。
 
+#### Scenario: 卸载
+- **WHEN** 用户卸载插件
+- **THEN** 密钥和这个用户的停用记录 SHALL 删掉，插件内容保留
+
 #### Scenario: 删除
 - **WHEN** 用户删除插件
 - **THEN** 数据库里 SHALL 不再有它的内容和密钥

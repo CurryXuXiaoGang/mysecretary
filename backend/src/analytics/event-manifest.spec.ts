@@ -159,3 +159,8 @@ describe('cleanProps', () => {
     expect(cleanProps('plugin_installed', { plugin: id }).props).toEqual({});
   });
 });
+
+it('外部服务和市场插件的编号、工具名也归到 custom', () => {
+  for (const id of ['u-ab12', 'r-ab12', 'm-ab12']) expect(cleanProps('plugin_installed', { plugin: id }).props).toEqual({ plugin: 'custom' });
+  for (const kind of ['u', 'r', 'm']) expect(usageToolName(`plugin_${kind}_ab12__add_record_2`)).toBe('plugin_custom__add_record');
+});

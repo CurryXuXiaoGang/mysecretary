@@ -1,5 +1,6 @@
 // 外部服务插件的插件方。对秘书只露两项没有参数的能力，对方的一切文字只到处理模型和卡片为止
 import { Logger } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
 import type { CreditService } from '../../billing/credit.service';
 import { dateToCN } from '../../common/date.util';
@@ -153,7 +154,8 @@ export class RemoteProvider implements PluginProvider {
       this.logger.warn(`外部服务插件 ${this.id} 调用失败：${errorKind(err)}`);
       if (wrote) return error(T.maybeChanged);
       if (err instanceof McpAuthError) {
-        await ctx.account?.access.invalidate();
+        // 这一步自己出错也不能往外抛：错误文字会顺着运行时进到秘书那边
+        await ctx.account?.access.invalidate().catch((e) => this.logger.error(`外部服务插件 ${this.id} 标记密钥失效出错：${errorKind(e)}`));
         return error(T.keyBad);
       }
       return error(T.unreachable);
@@ -264,5 +266,7 @@ export class RemoteProvider implements PluginProvider {
     return { toast: T.changedAgain[lang], failed: true };
   }
 
-  async onUninstall(): Promise<void> {}
+  async onUninstall(userId: string, manager: EntityManager): Promise<void> {
+    await manager.query('DELETE FROM remote_plugin_disabled WHERE user_id = $1 AND plugin_id = $2', [userId, this.id]);
+  }
 }

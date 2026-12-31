@@ -74,6 +74,6 @@ export function cleanProps(name: EventName, raw: Record<string, unknown>): { pro
 
 /** 模型调用的工具名 → tool_used.tool 的取值：自建插件的工具名里有插件编号，换成 custom，同一种本事的序号也去掉 */
 export function usageToolName(toolName: string): string {
-  const custom = /^plugin_[um]_[a-z0-9_]+?__([a-z_]+?)(_\d+)?$/.exec(toolName);
+  const custom = /^plugin_[urm]_[a-z0-9_]+?__([a-z_]+?)(_\d+)?$/.exec(toolName);
   return custom ? `plugin_custom__${custom[1]}` : toolName;
 }

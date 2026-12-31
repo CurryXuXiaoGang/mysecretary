@@ -143,6 +143,15 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
     expect((await http().get(`/api/plugins/${id}`).set(auth(userB))).status).toBe(404);
   });
 
+  it('卸载：停用记录和密钥一起删，插件内容还在', async () => {
+    const id = (await create()).body.id as string;
+    await ds!.query('INSERT INTO remote_plugin_disabled (user_id, plugin_id, tool) VALUES ($1, $2, $3), ($4, $2, $3)', [userA, id, 'search_notes', userB]);
+    expect((await http().delete(`/api/plugins/${id}/installation`).set(auth(userA))).status).toBe(200);
+    expect(await ds!.query('SELECT user_id::text FROM remote_plugin_disabled')).toEqual([{ user_id: userB }]);
+    expect(await ds!.query('SELECT 1 FROM plugin_connections')).toEqual([]);
+    expect(await ds!.query('SELECT 1 FROM remote_plugins')).toHaveLength(1);
+  });
+
   it('选了对方没有的功能：拒绝', async () => {
     expect((await create({ tools: ['nope'] })).status).toBe(400);
   });
