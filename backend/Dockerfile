@@ -2,9 +2,11 @@
 #   docker build --platform linux/arm64 -f backend/Dockerfile -t mysecretary-backend .
 # 根目录的 .dockerignore 是白名单，只放行构建需要的文件，保证镜像里没有 config.yaml 等密钥。
 # 基础镜像用 ECR Public 上的 Docker 官方镜像（与 Docker Hub 内容一致），不依赖 Docker Hub 的可达性。
+# deploy/release.sh 在 ECR Public 拉不到时用 --build-arg NODE_IMAGE= 换成 Docker Hub 上的同一个镜像。
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:24-bookworm-slim
 
 # ---- 构建阶段：装全部依赖、编译，再剔除开发依赖 ----
-FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS build
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json ./
 # 项目已知的 peer 依赖冲突（ioredis / typeorm），本地也是这样装的
@@ -14,7 +16,7 @@ COPY backend/src ./src
 RUN npm run build && npm prune --omit=dev --legacy-peer-deps
 
 # ---- 网页 ----
-FROM public.ecr.aws/docker/library/node:24-bookworm-slim AS web
+FROM ${NODE_IMAGE} AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -22,7 +24,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---- 运行阶段 ----
-FROM public.ecr.aws/docker/library/node:24-bookworm-slim
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production \
     TZ=Asia/Shanghai
 WORKDIR /app

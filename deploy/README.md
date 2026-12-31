@@ -785,6 +785,7 @@ deploy/admin-run-sql.sh backend/migrations/2026-12-02-alipay-package-pricing.sql
 ## 常见问题
 
 - **Docker 构建时连不上 Docker Hub**：Dockerfile 的基础镜像用的是 ECR Public 上的官方镜像（`public.ecr.aws/docker/library/node`），不依赖 Docker Hub。
+- **拉镜像报 `toomanyrequests`**：`release.sh` 在 ECR Public 拉不到 node 基础镜像时自动换 Docker Hub 上同名的官方镜像。自己直接 `docker build` 时可以加 `--build-arg NODE_IMAGE=docker.io/library/node:24-bookworm-slim`。流水线里跑测试用的是 GitHub runner 自带的 PostgreSQL 16（`deploy/ci/start-test-db.sh`），不拉镜像。
 - **`aws` 命令报 `SSL: UNEXPECTED_EOF_WHILE_READING`**：网络对某些 AWS 端点做了拦截或解密（公司网络常见）。换一个网络（手机热点）重试。
 - **本机 `curl` 看到的证书签发者不是 Amazon**：公司网络对 HTTPS 做了解密再重新签发，不是线上证书有问题。可以用 `aws acm describe-certificate` 看真实证书。
 - **脚本说"工作区有未提交的改动"**：只是提醒这个镜像标签带 `dirty`，无法对应到某一次干净的提交，不影响部署。

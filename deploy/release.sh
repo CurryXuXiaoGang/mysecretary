@@ -16,6 +16,22 @@ image_exists() {
   esac
 }
 
+# 默认值要和 backend/Dockerfile 的 NODE_IMAGE 一样（deploy/tests/test_release.sh 会对）
+NODE_IMAGE=public.ecr.aws/docker/library/node:24-bookworm-slim
+NODE_FALLBACK_IMAGE=docker.io/library/node:24-bookworm-slim
+
+# 打印这次构建用的基础镜像：默认来源拉不到（比如被限流）时换 Docker Hub 上的同一个官方镜像
+node_base_image() {
+  if docker image inspect "$NODE_IMAGE" >/dev/null 2>&1 ||
+    docker pull --platform linux/arm64 "$NODE_IMAGE" >&2; then
+    printf '%s\n' "$NODE_IMAGE"
+    return 0
+  fi
+  warn "拉不到 ${NODE_IMAGE}，换 ${NODE_FALLBACK_IMAGE}"
+  docker pull --platform linux/arm64 "$NODE_FALLBACK_IMAGE" >&2 || die "两个来源都拉不到 node 基础镜像。"
+  printf '%s\n' "$NODE_FALLBACK_IMAGE"
+}
+
 push_image_if_needed() {
   local repo_uri="$1" tag="$2"
   if image_exists "$tag"; then
@@ -24,7 +40,9 @@ push_image_if_needed() {
   fi
   log "构建镜像 ${repo_uri}:${tag}（linux/arm64）"
   aws ecr get-login-password | docker login --username AWS --password-stdin "${repo_uri%%/*}" >/dev/null
-  docker build --platform linux/arm64 -f "$REPO_ROOT/backend/Dockerfile" -t "${repo_uri}:${tag}" "$REPO_ROOT"
+  local base
+  base="$(node_base_image)"
+  docker build --platform linux/arm64 --build-arg "NODE_IMAGE=${base}" -f "$REPO_ROOT/backend/Dockerfile" -t "${repo_uri}:${tag}" "$REPO_ROOT"
   log "推送镜像"
   docker push "${repo_uri}:${tag}"
 }
