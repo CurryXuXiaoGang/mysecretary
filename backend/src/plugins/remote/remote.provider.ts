@@ -64,7 +64,7 @@ export class RemoteProvider implements PluginProvider {
     this.manifest = {
       id, name, icon: { glyph, color: pkg.color }, intro: T.intro, description: T.description,
       dataLocation: both(T.dataLocation, { host: this.host }),
-      willDo: [T.will1, T.will2], cannotDo: [T.cannot1, T.cannot2],
+      willDo: [T.will1, T.will2, T.will3], cannotDo: [T.cannot1, T.cannot2],
       needsAccount: pkg.auth.type !== 'none', hasDailyCard: false, singleLanguage: pkg.language,
     };
     const capability = (capName: 'ask' | 'do'): PluginCapability => ({

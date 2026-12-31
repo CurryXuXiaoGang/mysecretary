@@ -10,6 +10,7 @@ export const REMOTE_TEXTS = {
   dataLocation: { zh: '在对方的服务器（{host}）', en: "On the service's own server ({host})" },
   will1: { zh: '把你当前这句话里需要的内容发给对方', en: "Send what it needs from your current message to the service" },
   will2: { zh: '把对方返回的内容放在卡片里给你看', en: 'Show what the service returns in a card' },
+  will3: { zh: '每次使用和「试一次」，都按 AI 用量扣点', en: 'Each use, including “Try it”, costs points based on AI usage' },
   cannot1: { zh: '看不到你的任务、聊天记录和账号信息', en: 'See your tasks, chat history or account details' },
   cannot2: { zh: '改不了你的任务', en: 'Change your tasks' },
   capAsk: {

@@ -44,6 +44,12 @@ describe('RemoteProvider', () => {
     expect(provider.capabilities.map((c) => [c.name, c.changesData, Object.keys(c.schema.shape)])).toEqual([['ask', false, []], ['do', true, []]]);
   });
 
+  it('详情页写明怎么扣点，中英文都有', () => {
+    const lines = make().provider.manifest.willDo;
+    expect(lines.some((l) => l.zh.includes('试一次') && l.zh.includes('扣点'))).toBe(true);
+    expect(lines.some((l) => l.en.includes('Try it') && l.en.includes('points'))).toBe(true);
+  });
+
   it('密钥放在请求头里发给对方，按处理模型的输出扣点', async () => {
     const { mcp, consume, cap, ctx } = make({ turns: [[{ name: 'f0_search_notes', args: { query: 'a' } }], '好'] });
     const out = await cap('ask').invoke(ctx, {});
