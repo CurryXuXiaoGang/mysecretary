@@ -33,7 +33,7 @@ const fill = async () => {
 
 describe('接一个外部服务', () => {
   it('列功能、勾选、起名、试一次、保存', async () => {
-    await open('/plugins/new/remote');
+    await open('/plugins/new?remote=1');
     await fill();
     expect(sent('POST', '/api/plugins/remote/tools')).toEqual([{ url: 'https://notes.example.com/mcp', auth: { type: 'bearer' }, key: 'sk-1' }]);
     expect(text()).toContain('按关键词找笔记');
@@ -53,7 +53,7 @@ describe('接一个外部服务', () => {
   });
 
   it('最多选 5 个', async () => {
-    await open('/plugins/new/remote');
+    await open('/plugins/new?remote=1');
     await fill();
     for (const name of ['search_notes', 'create_note', 'extra_1', 'extra_2', 'extra_3']) await click(box(name));
     expect(box('extra_4').disabled).toBe(true);
@@ -61,14 +61,14 @@ describe('接一个外部服务', () => {
   });
 
   it('改了地址，列出来的功能就作废', async () => {
-    await open('/plugins/new/remote');
+    await open('/plugins/new?remote=1');
     await fill();
     await type(screen.getByLabelText('服务地址'), 'https://other.example.com/mcp');
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('对方不认密钥：原样显示服务端说的话', async () => {
-    await open('/plugins/new/remote');
+    await open('/plugins/new?remote=1');
     server.answer = (_, url) => (url === '/api/plugins/remote/tools' ? json({ message: '对方不认这个密钥', code: 'REMOTE_KEY' }, 400)
       : url === '/api/plugins/builder' ? json({ ...builder, purposes: [], colors: ['#2563EB'], limits: {} }) : undefined);
     await fill();
@@ -78,14 +78,14 @@ describe('接一个外部服务', () => {
 
   it('不在名单：说明还不能用', async () => {
     builder = { canCreate: true, canRemote: false };
-    await open('/plugins/new/remote');
+    await open('/plugins/new?remote=1');
     expect(text()).toContain('你还不能接外部服务');
     expect(screen.queryByLabelText('服务地址')).toBeNull();
   });
 
   it('入口：能接外部服务才有', async () => {
     await open('/plugins/new');
-    expect(screen.getByRole('link', { name: /接一个外部服务/ }).getAttribute('href')).toBe('/plugins/new/remote');
+    expect(screen.getByRole('link', { name: /接一个外部服务/ }).getAttribute('href')).toBe('/plugins/new?remote=1');
     tearDown();
     setUp();
     server.answer = (_, url) => (url === '/api/plugins/builder' ? json({ canCreate: false, canRemote: true, purposes: [], colors: [], limits: {} }) : undefined);

@@ -4333,6 +4333,138 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'按月看完成情况和延期'**
   String get settingsReviewHint;
+
+  /// No description provided for @remoteEntry.
+  ///
+  /// In zh, this message translates to:
+  /// **'接一个外部服务'**
+  String get remoteEntry;
+
+  /// No description provided for @remoteEntryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'别人做好的服务（MCP），填地址就能用'**
+  String get remoteEntryHint;
+
+  /// No description provided for @remoteIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'代码在对方的服务器上运行，我们没有审核过它。密钥只用来访问这个地址。'**
+  String get remoteIntro;
+
+  /// No description provided for @remoteUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务地址'**
+  String get remoteUrl;
+
+  /// No description provided for @remoteAuthNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不用密钥'**
+  String get remoteAuthNone;
+
+  /// No description provided for @remoteAuthBearer.
+  ///
+  /// In zh, this message translates to:
+  /// **'Bearer 密钥'**
+  String get remoteAuthBearer;
+
+  /// No description provided for @remoteAuthHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义请求头'**
+  String get remoteAuthHeader;
+
+  /// No description provided for @remoteHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求头名字'**
+  String get remoteHeader;
+
+  /// No description provided for @remoteKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'密钥'**
+  String get remoteKey;
+
+  /// No description provided for @remoteList.
+  ///
+  /// In zh, this message translates to:
+  /// **'列出功能'**
+  String get remoteList;
+
+  /// No description provided for @remoteListing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在连接…'**
+  String get remoteListing;
+
+  /// No description provided for @remoteNoTools.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个服务没有能用的功能'**
+  String get remoteNoTools;
+
+  /// No description provided for @remotePick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选功能（最多 5 个）'**
+  String get remotePick;
+
+  /// No description provided for @remoteReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只读'**
+  String get remoteReadOnly;
+
+  /// No description provided for @remoteWrites.
+  ///
+  /// In zh, this message translates to:
+  /// **'会改对方数据'**
+  String get remoteWrites;
+
+  /// No description provided for @remoteName.
+  ///
+  /// In zh, this message translates to:
+  /// **'名字'**
+  String get remoteName;
+
+  /// No description provided for @remoteGlyph.
+  ///
+  /// In zh, this message translates to:
+  /// **'图标上的字'**
+  String get remoteGlyph;
+
+  /// No description provided for @remoteTry.
+  ///
+  /// In zh, this message translates to:
+  /// **'试一次'**
+  String get remoteTry;
+
+  /// No description provided for @remoteTryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'会真的调用对方，按用量扣点'**
+  String get remoteTryHint;
+
+  /// No description provided for @remoteTrying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在试…'**
+  String get remoteTrying;
+
+  /// No description provided for @remoteSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get remoteSave;
+
+  /// No description provided for @remoteNotAllowed.
+  ///
+  /// In zh, this message translates to:
+  /// **'你还不能接外部服务'**
+  String get remoteNotAllowed;
 }
 
 class _AppLocalizationsDelegate

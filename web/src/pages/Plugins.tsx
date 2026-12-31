@@ -86,7 +86,7 @@ export function Plugins() {
     <div className="page">
       <PageHeader title={t('pluginsTitle')} onBack={() => navigate(state?.from ?? '/')}>
         {canCreate && <Link to="/plugins/new" state={state}>{t('pluginBuilderNew')}</Link>}
-        {canCreate === false && builder.data?.canRemote && <Link to="/plugins/new/remote" state={state}>{t('remoteEntry')}</Link>}
+        {canCreate === false && builder.data?.canRemote && <Link to="/plugins/new?remote=1" state={state}>{t('remoteEntry')}</Link>}
       </PageHeader>
       {hasMarket && (
         <div className="mktabs">

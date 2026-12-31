@@ -45,6 +45,8 @@ import { PluginRecord } from './plugins/recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './plugins/recipes/entities/plugin-daily-content.entity';
 import { MarketPlugin } from './plugins/market/entities/market-plugin.entity';
 import { MarketReport } from './plugins/market/entities/market-report.entity';
+import { RemotePlugin } from './plugins/remote/entities/remote-plugin.entity';
+import { RemotePluginDisabled } from './plugins/remote/entities/remote-plugin-disabled.entity';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { SessionModule } from './session/session.module';
 import { HealthController } from './health/health.controller';
@@ -92,6 +94,8 @@ import { HealthController } from './health/health.controller';
           PluginDailyContent,
           MarketPlugin,
           MarketReport,
+          RemotePlugin,
+          RemotePluginDisabled,
           UsageEvent,
           UsageDaily,
           ReviewAdvice,

@@ -468,7 +468,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
               else
                 Row(
                   children: [
-                    if (canCreate) ...[
+                    if (canCreate && !widget.pluginId.startsWith('r-')) ...[
                       Expanded(
                         child: OutlinedButton(
                           onPressed: _actionLoading
