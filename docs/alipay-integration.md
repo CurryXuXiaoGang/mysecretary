@@ -15,7 +15,7 @@
 | 退款 | 用户在 App 内自助整单退款；商家后台全额退款也会自动扣回点数 |
 | 状态 | 2026-12-02 正式上线并完成真实付款与退款验证 |
 
-上面是手机的。网页充值用同一个支付宝账号下的另一个应用（AI 网页应用收款，接口 `alipay.trade.page.pay`，电脑和手机浏览器都用它），要另外签约；行为见 `billing/alipay-web-pay`（变更 [`add-web-topup`](../openspec/changes/add-web-topup/proposal.md)），怎么开通见 [`deploy/README.md`](../deploy/README.md) 的「开通网页充值」。
+上面是手机的。网页充值用同一个支付宝账号下的另一个应用（AI 网页应用收款，接口 `alipay.trade.page.pay`，电脑和手机浏览器都用它），要另外签约；行为见 `billing/alipay-web-pay`（变更 [`add-web-topup`](../openspec/changes/archive/2026-12-31-add-web-topup/proposal.md)），怎么开通见 [`deploy/README.md`](../deploy/README.md) 的「开通网页充值」。
 
 ## 2. 官方资料
 
