@@ -43,6 +43,7 @@ import type { PluginProvider } from './plugin.types';
 import type { TokenCrypto } from './token-crypto';
 import type { FeishuConfig } from './feishu-notes/feishu.config';
 import { PluginDirectory } from './plugin-directory';
+import { PackageKinds } from './market/package-kind';
 import { UserPlugin } from './recipes/entities/user-plugin.entity';
 import { PluginRecord } from './recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './recipes/entities/plugin-daily-content.entity';
@@ -83,6 +84,7 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
     PluginChatBridge,
     // --- 用户自建插件 ---
     PluginDirectory,
+    PackageKinds,
     RecipeRecordsService,
     UserPluginsService,
     {
@@ -189,6 +191,6 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
       inject: [AiNewsProvider, FeishuNotesProvider, YOUDAO_NOTES],
     },
   ],
-  exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, UserPluginsService],
+  exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, UserPluginsService, PackageKinds],
 })
 export class PluginsModule {}
