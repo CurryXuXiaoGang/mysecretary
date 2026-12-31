@@ -1,6 +1,6 @@
 import {
   BadGatewayException, BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException,
-  HttpStatus, NotFoundException, Param, Post, Put, Res,
+  HttpStatus, NotFoundException, Optional, Param, Post, Put, Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -10,6 +10,7 @@ import { currentLanguage } from '../../i18n/language-context';
 import { t } from '../../i18n/messages';
 import { toHttpException } from '../plugin-errors';
 import { PlanDraftDto, RecipeTryDto, type RecipePreviewDto } from '../plugins.dto';
+import { RemotePluginsService } from '../remote/remote-plugins.service';
 import { PlanDraftError } from './plan-draft';
 import {
   RecipeForbiddenError, RecipeInvalidError, RecipeNoCreditsError, RecipeTryFailedError, UserPluginsService,
@@ -34,7 +35,10 @@ function toRecipeHttpException(err: unknown): HttpException {
 @ApiBearerAuth()
 @Controller('plugins/mine')
 export class UserPluginsController {
-  constructor(private readonly userPlugins: UserPluginsService) {}
+  constructor(
+    private readonly userPlugins: UserPluginsService,
+    @Optional() private readonly remote?: RemotePluginsService,
+  ) {}
 
   @Post('preview')
   @HttpCode(200)
@@ -111,6 +115,8 @@ export class UserPluginsController {
   @HttpCode(204)
   @ApiOperation({ summary: '删除自建插件和它记下的全部内容（不看白名单）' })
   async remove(@CurrentUser() user: User, @Param('id') id: string): Promise<void> {
-    if (!(await this.userPlugins.remove(id, user.id))) throw new NotFoundException(t('plugin.notFound'));
+    // 两端列表里「删除」走的就是这个接口，外部服务插件也认
+    const removed = id.startsWith('r-') ? await this.remote?.remove(id, user.id) : await this.userPlugins.remove(id, user.id);
+    if (!removed) throw new NotFoundException(t('plugin.notFound'));
   }
 }

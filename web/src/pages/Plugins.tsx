@@ -14,7 +14,7 @@ import { PageHeader } from './PageHeader';
 
 export function Plugins() {
   const { data, error, reload } = useLoad<PluginSummary[]>('/plugins');
-  const builder = useLoad<{ canCreate: boolean; market?: boolean }>('/plugins/builder');
+  const builder = useLoad<{ canCreate: boolean; canRemote?: boolean; market?: boolean }>('/plugins/builder');
   const canCreate = builder.data?.canCreate; // 没取到就没有「新建插件」，不提示
   const hasMarket = builder.data?.market;
   const refresh = () => {
@@ -86,6 +86,7 @@ export function Plugins() {
     <div className="page">
       <PageHeader title={t('pluginsTitle')} onBack={() => navigate(state?.from ?? '/')}>
         {canCreate && <Link to="/plugins/new" state={state}>{t('pluginBuilderNew')}</Link>}
+        {canCreate === false && builder.data?.canRemote && <Link to="/plugins/new?remote=1" state={state}>{t('remoteEntry')}</Link>}
       </PageHeader>
       {hasMarket && (
         <div className="mktabs">

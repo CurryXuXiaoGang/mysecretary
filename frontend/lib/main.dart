@@ -43,6 +43,7 @@ import 'pages/plugins/plugin_page.dart';
 import 'pages/plugins/plugin_list_page.dart';
 import 'pages/plugins/plugin_detail_page.dart';
 import 'pages/plugins/plugin_builder_page.dart';
+import 'pages/plugins/plugin_remote_page.dart';
 import 'pages/review/review_page.dart';
 import 'pages/settings/plugins_manage_page.dart';
 import 'widgets/main_scaffold.dart';
@@ -308,7 +309,8 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         ),
         GoRoute(
           path: '/plugins/new',
-          builder: (ctx, state) => const PluginBuilderPage(),
+          // 接外部服务用同一个页面模板，带 ?remote=1
+          builder: (ctx, state) => state.uri.queryParameters.containsKey('remote') ? const PluginRemotePage() : const PluginBuilderPage(),
         ),
         GoRoute(
           path: '/plugins/:id/edit',

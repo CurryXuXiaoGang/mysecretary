@@ -89,6 +89,8 @@ export interface PluginUserContext {
   now: Date;
   /** 当前账户是不是测试账户（飞书笔记据此给标题加前缀）；运行时负责填充 */
   isTestAccount?: boolean;
+  /** 用户当前这一句话，只在聊天里调用能力时有；外部服务插件的处理模型只看得到它 */
+  userMessage?: string;
   /** 只对 provider.account 存在的插件填充；运行时负责填充 */
   account?: { status: ConnectionStatus; access: AccessHandle };
 }
@@ -118,6 +120,8 @@ export interface PluginProvider {
   /** 能记笔记的插件。装了两个以上时，秘书要先问记到哪个 */
   readonly savesNotes?: boolean;
   isAvailableTo?(audience: PluginAudience): boolean;
+  /** 市场插件还要过这一道才给这个账户（外部服务有自己的开放名单） */
+  allowsMarketUser?(userId: string, isTest: boolean): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
   dailyCard?(ctx: PluginUserContext): Promise<unknown>;

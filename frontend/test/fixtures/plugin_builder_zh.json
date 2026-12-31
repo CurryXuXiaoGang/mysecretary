@@ -1,6 +1,7 @@
 {
   "canCreate": true,
   "market": false,
+  "canRemote": false,
   "purposes": [
     {
       "id": "log",

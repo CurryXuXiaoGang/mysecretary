@@ -115,8 +115,9 @@ export class PluginRuntime {
     provider: PluginProvider,
     capability: PluginCapability,
     args: Record<string, unknown>,
+    userMessage?: string,
   ): Promise<{ result: Record<string, unknown>; card: PluginChatCard | null }> {
-    const ctx = await this.contextFor(user, provider);
+    const ctx = { ...(await this.contextFor(user, provider)), userMessage };
     // 账号插件：未连接或需重新连接时，不调用插件方，直接抛 PluginNotConnectedError
     if (provider.account && ctx.account?.status !== 'connected') {
       throw new PluginNotConnectedError(pick(provider.account.serviceName, ctx.language));

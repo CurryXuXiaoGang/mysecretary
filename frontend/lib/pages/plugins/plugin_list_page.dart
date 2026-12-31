@@ -41,6 +41,11 @@ class _PluginListPageState extends ConsumerState<PluginListPage> {
               )
             : Text(l.pluginsAll),
         actions: [
+          if (!_showMarket && !canCreate && (builderAsync.valueOrNull?.canRemote ?? false))
+            TextButton(
+              onPressed: () => context.push('/plugins/new?remote=1'),
+              child: Text(l.remoteEntry),
+            ),
           if (!_showMarket && canCreate)
             TextButton(
               onPressed: () => context.push('/plugins/new'),

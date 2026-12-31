@@ -377,6 +377,8 @@ class PurposeInfo {
 
 class BuilderInfo {
   final bool canCreate;
+  /// 能不能接外部服务
+  final bool canRemote;
   final List<PurposeInfo> purposes;
   final List<String> colors;
   final Map<String, int> limits;
@@ -385,6 +387,7 @@ class BuilderInfo {
 
   const BuilderInfo({
     required this.canCreate,
+    this.canRemote = false,
     this.purposes = const [],
     required this.colors,
     required this.limits,
@@ -394,6 +397,7 @@ class BuilderInfo {
   /// 没有 purposes 的是旧后端，新流程走不通，按不能新建处理
   factory BuilderInfo.fromJson(Map<String, dynamic> json) => BuilderInfo(
         canCreate: json['canCreate'] as bool && json['purposes'] is List,
+        canRemote: json['canRemote'] == true,
         purposes: (json['purposes'] as List<dynamic>? ?? [])
             .map((e) => PurposeInfo.fromJson(e as Map<String, dynamic>))
             .nonNulls

@@ -54,7 +54,7 @@ describe('取值和现有代码一致', () => {
     const llm = (src('chat/llm.service.ts') + src('chat/plan-tools.ts')).replace(/\/\*[\s\S]*?\*\//g, '');
     const own = [...llm.matchAll(/^\s+name: '([a-z_]+)',$/gm)].map((m) => m[1]);
     const plugins = official.flatMap((p) => p.capabilities.map((c) => toolNameFor(p.manifest.id, c.name)));
-    const custom = ['add_record', 'show_recent', 'ask_model', 'suggest_tasks', 'list_records', 'remove_records', 'view_plan'].map((n) => `plugin_custom__${n}`);
+    const custom = ['add_record', 'show_recent', 'ask_model', 'suggest_tasks', 'list_records', 'remove_records', 'view_plan', 'ask', 'do'].map((n) => `plugin_custom__${n}`);
     expect(own.length).toBeGreaterThan(5);
     expect([...values('tool_used', 'tool')].sort()).toEqual([...own, ...plugins, ...custom].sort());
   });
@@ -158,4 +158,13 @@ describe('cleanProps', () => {
   it.each(['我的体重', 'other', 5])('插件不收 %s', (id) => {
     expect(cleanProps('plugin_installed', { plugin: id }).props).toEqual({});
   });
+});
+
+it('外部服务和市场插件的编号、工具名也归到 custom', () => {
+  for (const id of ['u-ab12', 'r-ab12', 'm-ab12']) expect(cleanProps('plugin_installed', { plugin: id }).props).toEqual({ plugin: 'custom' });
+  for (const kind of ['u', 'r', 'm']) expect(usageToolName(`plugin_${kind}_ab12__add_record_2`)).toBe('plugin_custom__add_record');
+  // 外部服务插件的两项能力记得下来，且不带任何用户或对方起的名字
+  for (const name of ['ask', 'do']) {
+    expect(cleanProps('tool_used', { tool: usageToolName(`plugin_r_ab12__${name}`), ok: true }).props).toEqual({ tool: `plugin_custom__${name}`, ok: true });
+  }
 });

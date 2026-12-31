@@ -545,6 +545,26 @@ class ApiService implements BillingApi {
     return (name: data['name'] as String, plan: PlanDraft.fromJson(data));
   }
 
+  /// 外部服务插件：列出对方的功能
+  Future<List<({String name, String description, bool readOnly, bool canMark})>> listRemoteTools(Map<String, dynamic> connect) async {
+    final resp = await _dio.post('/plugins/remote/tools', data: connect, options: Options(receiveTimeout: const Duration(seconds: 45)));
+    return [
+      for (final t in (resp.data as Map<String, dynamic>)['tools'] as List<dynamic>)
+        (name: (t as Map<String, dynamic>)['name'] as String, description: t['description'] as String, readOnly: t['readOnly'] == true, canMark: t['canMark'] == true),
+    ];
+  }
+
+  /// 试一次，返回结果卡片
+  Future<PluginChatCard> tryRemotePlugin(Map<String, dynamic> body) async {
+    final resp = await _dio.post('/plugins/remote/try', data: body, options: Options(receiveTimeout: const Duration(seconds: 60)));
+    return PluginChatCard.fromJson((resp.data as Map<String, dynamic>)['card'] as Map<String, dynamic>);
+  }
+
+  Future<String> createRemotePlugin(Map<String, dynamic> body) async {
+    final resp = await _dio.post('/plugins/remote', data: body, options: Options(receiveTimeout: const Duration(seconds: 45)));
+    return (resp.data as Map<String, dynamic>)['id'] as String;
+  }
+
   /// 新建自建插件（同时自动装上）
   Future<String> createRecipe(Map<String, dynamic> draft) async {
     try {

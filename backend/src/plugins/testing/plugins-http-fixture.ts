@@ -42,17 +42,26 @@ import { RecipePackageKind } from '../market/recipe-kind';
 import { ReviewPages } from '../market/review-pages';
 import { MarketController } from '../market/market.controller';
 import { MarketReviewController } from '../market/review.controller';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import { RemotePlugin } from '../remote/entities/remote-plugin.entity';
+import { RemotePluginDisabled } from '../remote/entities/remote-plugin-disabled.entity';
+import { RemotePluginsService } from '../remote/remote-plugins.service';
+import { RemotePluginsController } from '../remote/remote-plugins.controller';
+import { MCP_CLIENT } from '../remote/contracts';
+import { RemoteKind } from '../remote/remote-kind';
 import { testGuardProvider, tokenFor } from '../../testing/session';
 
 export const PLUGINS_ENTITIES = [
   User, Task, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
   UserPlugin, PluginRecord, PluginDailyContent,
-  MarketPlugin, MarketReport,
+  MarketPlugin, MarketReport, RemotePlugin, RemotePluginDisabled,
 ];
 
 export interface PluginsAppOptions {
   /** 配置 user_plugins.allowed_user_ids 的值；不给就是没配（谁都不能新建） */
   allowedUserIds?: string[];
+  /** 配置 remote_plugins.allowed_user_ids 的值 */
+  remoteUserIds?: string[];
   /** 自建插件用的模型；缺省是谁调用谁失败的替身 */
   model?: RecipeModel;
   /** 余额；缺省是余额够、扣点什么都不做 */
@@ -79,7 +88,7 @@ export async function createPluginsApp(
   const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }])],
-    controllers: [MarketController, MarketReviewController, PluginsController, UserPluginsController, PluginKeyController],
+    controllers: [MarketController, MarketReviewController, PluginsController, UserPluginsController, PluginKeyController, RemotePluginsController],
     providers: [
       PluginRegistry,
       PluginDirectory,
@@ -92,6 +101,9 @@ export async function createPluginsApp(
       MarketService,
       RecipePackageKind,
       ReviewPages,
+      RemotePluginsService,
+      RemoteKind,
+      { provide: MCP_CLIENT, useValue: {} },
       { provide: PLUGIN_PROVIDERS, useFactory: () => providers },
       {
         provide: ConfigService,
@@ -100,6 +112,7 @@ export async function createPluginsApp(
             'user_plugins.allowed_user_ids': options.allowedUserIds,
             'plugin_market.allowed_user_ids': options.marketUsers,
             'plugin_market.reviewer_user_ids': options.reviewers,
+            'remote_plugins.allowed_user_ids': options.remoteUserIds,
           } as Record<string, unknown>)[key] ?? fallback,
         },
       },
@@ -114,7 +127,7 @@ export async function createPluginsApp(
       testGuardProvider(ds),
       ...extraProviders,
     ],
-  }).compile();
+  }).overrideGuard(ThrottlerGuard).useValue({ canActivate: () => true }).compile();
 
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   setupApp(app);
@@ -129,7 +142,7 @@ export async function createPluginsApp(
 
 // 清空插件相关的表并建两个用户，返回 [userAId, userBId]（RESTART IDENTITY，编号总是 '1' 和 '2'）
 export async function resetPluginsDb(ds: DataSource): Promise<[string, string]> {
-  await ds.query('TRUNCATE market_reports, market_plugins, plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
+  await ds.query('TRUNCATE remote_plugin_disabled, remote_plugins, market_reports, market_plugins, plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
   const ids: string[] = [];
   for (const email of ['a@example.com', 'b@example.com']) {
     const rows = await ds.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);

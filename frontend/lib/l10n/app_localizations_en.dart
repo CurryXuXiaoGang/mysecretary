@@ -2516,4 +2516,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsReviewHint => 'What you finished and postponed each month';
+
+  @override
+  String get remoteEntry => 'Connect an external service';
+
+  @override
+  String get remoteEntryHint =>
+      'Use a ready-made MCP service by entering its address';
+
+  @override
+  String get remoteIntro =>
+      'Its code runs on their server and we haven\'t reviewed it. Your key is only used with this address.';
+
+  @override
+  String get remoteUrl => 'Service address';
+
+  @override
+  String get remoteAuthNone => 'No key';
+
+  @override
+  String get remoteAuthBearer => 'Bearer key';
+
+  @override
+  String get remoteAuthHeader => 'Custom header';
+
+  @override
+  String get remoteHeader => 'Header name';
+
+  @override
+  String get remoteKey => 'Key';
+
+  @override
+  String get remoteList => 'List tools';
+
+  @override
+  String get remoteListing => 'Connecting…';
+
+  @override
+  String get remoteNoTools => 'This service has no usable tools';
+
+  @override
+  String get remotePick => 'Pick tools (up to 5)';
+
+  @override
+  String get remoteReadOnly => 'Read only';
+
+  @override
+  String get remoteWrites => 'Changes their data';
+
+  @override
+  String get remoteName => 'Name';
+
+  @override
+  String get remoteGlyph => 'Icon letters';
+
+  @override
+  String get remoteTry => 'Try it';
+
+  @override
+  String get remoteTryHint => 'Really calls the service and uses points';
+
+  @override
+  String get remoteTrying => 'Trying…';
+
+  @override
+  String get remoteSave => 'Save';
+
+  @override
+  String get remoteNotAllowed => 'You can\'t connect external services yet';
+
+  @override
+  String get remoteAuthQuery => 'In the address';
+
+  @override
+  String get remoteParam => 'Parameter name (e.g. key, ak)';
+
+  @override
+  String get remoteUrlQuery =>
+      'Remove everything after “?”, put the key in the key box and choose “In the address”';
+
+  @override
+  String get remoteUnmarked => 'Unmarked, treated as changing data';
+
+  @override
+  String get remoteMark =>
+      'This one only reads (if wrong, your secretary may change their data without being asked)';
 }

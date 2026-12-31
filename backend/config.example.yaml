@@ -211,5 +211,10 @@ plugin_market:
   allowed_user_ids: []
   reviewer_user_ids: []
 
+# 接外部服务当插件（用户自己填 MCP 服务地址）：名单里的账户能接、能用；空或不写 = 对所有人关闭，市场里装来的也一样。
+# 存密钥要先配 plugins.token_keys。
+remote_plugins:
+  allowed_user_ids: []
+
 user_plugins:
   allowed_user_ids: []    # 用户编号（字符串或数字都接受），或 ["*"]
