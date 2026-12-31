@@ -86,16 +86,14 @@ class PluginDetailSections extends StatelessWidget {
         const SizedBox(height: 8),
         Text(detail.dataLocation,
             style: AppText.body.copyWith(color: c.textPrimary)),
-        const SizedBox(height: 20),
-        Text(l.pluginWillDo,
-            style: AppText.captionStrong.copyWith(color: c.textSecondary)),
-        const SizedBox(height: 8),
-        for (final s in detail.willDo) _BulletItem(text: s),
-        const SizedBox(height: 20),
-        Text(l.pluginCannotDo,
-            style: AppText.captionStrong.copyWith(color: c.textSecondary)),
-        const SizedBox(height: 8),
-        for (final s in detail.cannotDo) _BulletItem(text: s),
+        // 停用的市场插件两样都是空的：没有内容就连标题也不写
+        for (final (title, items) in [(l.pluginWillDo, detail.willDo), (l.pluginCannotDo, detail.cannotDo)])
+          if (items.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text(title, style: AppText.captionStrong.copyWith(color: c.textSecondary)),
+            const SizedBox(height: 8),
+            for (final s in items) _BulletItem(text: s),
+          ],
       ],
     );
   }
