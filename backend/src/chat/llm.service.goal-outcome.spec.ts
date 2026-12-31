@@ -138,7 +138,7 @@ describe('聊天里记目标的结果', () => {
     const goal = (outcome: GoalOutcome, over: Partial<ReviewGoal> = {}): ReviewGoal => ({
       id: '203', title: '每周跑步 2 次', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-20', outcome, note: outcome === 'missed' ? '加班太多' : null, ...over,
     });
-    const review = (...goals: ReviewGoal[]): ReviewPageContext => ({ kind: 'review', month: '2026-12', goals, omitted: 0, advice: '跑步改到周末早上，每周 1 次' });
+    const review = (...goals: ReviewGoal[]): ReviewPageContext => ({ kind: 'review', period: '2026-12', goals, omitted: 0, advice: '跑步改到周末早上，每周 1 次' });
     const READING = goal('unconfirmed', { id: '204', title: '读完 2 本书' });
     const UNSAID = review(goal('unconfirmed'), READING, goal('ongoing', { id: '205', title: '学游泳' }));
     // 跑步没做到（有原因）、早睡达成了、读书还没说过结果

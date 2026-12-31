@@ -343,6 +343,10 @@ export const MESSAGES = {
     zh: '子任务不能超过 30 条',
     en: 'Sub-tasks cannot exceed 30.',
   },
+  'plan.error.notSplit': {
+    zh: '这个目标不拆任务，不能用拆解工具',
+    en: 'This goal is set to not split into tasks.',
+  },
   // 和支付宝签好网页收款之前，在网页上点了付款
   'billing.webTopupUnavailable': {
     zh: '网页充值还没开通，请先用安卓手机上的 App 充值',

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { ReviewGoal } from '../tasks/monthly-review';
-import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, recordCorrectionHint, recordedText, withoutHabitAck } from './claim-guard';
+import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, mentionsGoalKeyword, recordCorrectionHint, recordedText, withoutHabitAck } from './claim-guard';
 
 // 复盘页上说目标的结果记好了，没改成就不能说。哪一轮要看这几条，由 streamChat 定
 describe('claimsNoted：有没有说结果记好了', () => {
@@ -131,6 +131,63 @@ describe('recordedText：重做以后还没改成，由服务端列出目标现�
     expect(recordedText('2026-12', goals(6), 'zh')).toBe(`这次没有改动任务。12 月的目标现在记着的结果：${five}，其余的看复盘页。要记别的，再跟我说一声。`);
     expect(recordedText('2026-12', goals(5), 'en')).toMatch(/"目标5" achieved\. To record anything else/);
     expect(recordedText('2026-12', goals(6), 'en')).toMatch(/"目标5" achieved; the rest are on the review page\. To record anything else/);
+  });
+});
+
+describe('mentionsGoalKeyword：用户消息提到目标', () => {
+  it.each([
+    ['zh', '今年的目标是跑步 100km', true],
+    ['zh', '我定了个目标', true],
+    ['zh', '目标完成没有', true],
+    ['en', 'I want to set a goal', true],
+    ['en', 'my reading goal', true],
+    ['en', 'Goal: run 100km', true],
+  ] as const)('认（%s）：%s → %s', (language, message, expected) => {
+    expect(mentionsGoalKeyword(message, language)).toBe(expected);
+  });
+
+  // 反例：不应把普通消息误判为提到目标
+  it.each([
+    ['zh', '明天早上跑步', false],
+    ['zh', '帮我排好日程', false],
+    ['zh', '今天开会', false],
+    ['en', 'schedule a meeting', false],
+    ['en', 'run tomorrow morning', false],
+    ['en', 'goals are good for you', false], // "goals" (plural) 也不算
+  ] as const)('不认（%s）：%s → %s', (language, message, expected) => {
+    expect(mentionsGoalKeyword(message, language)).toBe(expected);
+  });
+});
+
+describe('recordedText：周、季、年周期的名字', () => {
+  const goal = (title: string, outcome: ReviewGoal['outcome']) => ({ title, outcome, note: null });
+
+  it('周视图：中文写「第N周」，英文写「Week N」', () => {
+    expect(recordedText('2026W52', [goal('每周跑步 2 次', 'missed')], 'zh'))
+      .toContain('第52周的目标现在记着的结果');
+    expect(recordedText('2026W52', [goal('Run twice a week', 'missed')], 'en'))
+      .toContain("Week 52's goals:");
+  });
+
+  it('季视图：中文写「第N季度」，英文写「QN YYYY」', () => {
+    expect(recordedText('2026-Q4', [goal('季度目标', 'achieved')], 'zh'))
+      .toContain('第4季度的目标现在记着的结果');
+    expect(recordedText('2026-Q4', [goal('Q4 goal', 'achieved')], 'en'))
+      .toContain("Q4 2026's goals:");
+  });
+
+  it('年视图：中文写「YYYY年」，英文写「YYYY」', () => {
+    expect(recordedText('2026', [goal('年度目标', 'achieved')], 'zh'))
+      .toContain('2026年的目标现在记着的结果');
+    expect(recordedText('2026', [goal('Year goal', 'achieved')], 'en'))
+      .toContain("2026's goals:");
+  });
+
+  it('月视图：中文格式和英文格式不变（向后兼容）', () => {
+    expect(recordedText('2026-12', [goal('每周跑步 2 次', 'missed')], 'zh'))
+      .toContain('12 月的目标');
+    expect(recordedText('2026-03', [goal('减重', 'missed')], 'en'))
+      .toContain("March's goals:");
   });
 });
 

@@ -10,6 +10,7 @@ import type { ChatPageContext } from './chat-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
 import { TaskPlanService } from '../tasks/task-plan.service';
 import { TaskUpdateError } from '../tasks/task-errors';
+import { isGoal } from '../tasks/goal-levels';
 import { taskStatusText } from '../tasks/task-status';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import { PluginProvider } from '../plugins/plugin.types';
@@ -32,7 +33,7 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsScheduled, claimsUnchecked, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, planCorrectionHint, recordCorrectionHint, recordedText, resetCorrectionHint, uncheckedCorrectionPrompt, uncheckedFailureText, userAsks, withoutHabitAck, withoutScheduledAck } from './claim-guard';
+import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsScheduled, claimsUnchecked, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, mentionsGoalKeyword, planCorrectionHint, recordCorrectionHint, recordedText, resetCorrectionHint, uncheckedCorrectionPrompt, uncheckedFailureText, userAsks, withoutHabitAck, withoutScheduledAck } from './claim-guard';
 import { mt } from '../plugins/market/market-texts';
 import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
 import { buildPlanTools, pendingPreview } from './plan-tools';
@@ -175,13 +176,15 @@ export class LlmService {
           status: taskStatusText(t.status),
           ...(t.outcomeNote ? { outcomeNote: t.outcomeNote } : {}),
           parentId: t.parentId ?? null,
+          ...(isGoal(t.level) ? { autoSplit: t.autoSplit } : {}),
+          ...(t.goalId ? { goalId: t.goalId } : {}),
         })));
       },
       {
         name: 'query_tasks',
         description: `查询用户的任务列表。重要：查询时日期范围要足够宽（至少覆盖前后7天，通常拉整月），把候选任务全部返回后由你自己根据语义判断哪条最匹配用户意图。不要试图用精确标题关键词过滤——任务标题和用户描述的说法可能不同（如用户说"送娃"，任务标题是"送小孩上学"）。`,
         schema: z.object({
-          level: z.number().optional().describe('任务层级: 1=年 2=月 3=周 4=日，不确定时不传'),
+          level: z.number().optional().describe('任务层级: 1=年 5=季 2=月 3=周 4=日，不确定时不传'),
           period_start: z.string().optional().describe('查询起始日期 YYYY-MM-DD，默认当月第1天'),
           period_end: z.string().optional().describe('查询结束日期 YYYY-MM-DD，默认当月最后一天'),
         }),
@@ -189,29 +192,38 @@ export class LlmService {
     );
 
     const createTaskTool = tool(
-      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, status }) => {
-        const task = await this.tasksService.createTask({
-          userId,
-          level,
-          title,
-          periodStart: period_start,
-          periodEnd: period_end,
-          parentId: parent_id || null,
-          startTime: start_time || null,
-          endTime: end_time || null,
-          estimatedDurationMin: estimated_duration_min || null,
-          description: description || null,
-          source: 1,
-          // 补记过去做过的事：直接建成已完成；其他值按未完成
-          ...(status === 2 ? { status: 2, completedAt: new Date() } : { status: 1 }),
-        }, change);
+      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, status, auto_split, goal_id }) => {
+        let task: Awaited<ReturnType<TasksService['createTask']>>;
+        try {
+          task = await this.tasksService.createTask({
+            userId,
+            level,
+            title,
+            periodStart: period_start,
+            periodEnd: period_end,
+            parentId: parent_id || null,
+            startTime: start_time || null,
+            endTime: end_time || null,
+            estimatedDurationMin: estimated_duration_min || null,
+            description: description || null,
+            source: 1,
+            // 补记过去做过的事：直接建成已完成；其他值按未完成
+            ...(status === 2 ? { status: 2, completedAt: new Date() } : { status: 1 }),
+            // 新建目标缺省不拆（autoSplit=false）；照计划排的另走 task-plan，恒为拆
+            ...(isGoal(level) ? { autoSplit: auto_split !== undefined ? auto_split : false } : {}),
+            ...(goal_id ? { goalId: goal_id } : {}),
+          }, change);
+        } catch (e) {
+          if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, {}, language) });
+          throw e;
+        }
         return JSON.stringify({ done: true, id: task.id, title: task.title });
       },
       {
         name: 'create_task',
-        description: '创建任意层级（年/月/周/日）的新任务',
+        description: '创建任意层级（年/季/月/周/日）的新任务',
         schema: z.object({
-          level: z.number().describe('任务层级: 1=年 2=月 3=周 4=日'),
+          level: z.number().describe('任务层级: 1=年 5=季 2=月 3=周 4=日'),
           title: z.string().describe(TITLE_DESCRIPTIONS[language].create),
           period_start: z.string().describe('覆盖起始日期 YYYY-MM-DD'),
           period_end: z.string().describe('覆盖结束日期 YYYY-MM-DD，日级别与period_start相同'),
@@ -221,12 +233,14 @@ export class LlmService {
           estimated_duration_min: z.number().optional().describe('日级别专用: 预计耗时（分钟）'),
           description: z.string().optional().describe('任务详细描述'),
           status: z.number().optional().describe('状态: 1=未完成（默认） 2=已完成（补记已经做过的事时用）'),
+          auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆成日任务（之后再调 decompose_task），false 或不传=只记目标不拆（默认）'),
+          goal_id: z.string().optional().describe('日级别专用: 所归属的目标编号'),
         }),
       },
     );
 
     const updateTaskTool = tool(
-      async ({ task_id, title, status, start_time, end_time, period_start, period_end, estimated_duration_min, description, outcome_note }) => {
+      async ({ task_id, title, status, start_time, end_time, period_start, period_end, estimated_duration_min, description, outcome_note, auto_split, goal_id }) => {
         const fields: Record<string, unknown> = {};
         if (title !== undefined) fields.title = title;
         if (status !== undefined) fields.status = status;
@@ -237,6 +251,8 @@ export class LlmService {
         if (estimated_duration_min !== undefined) fields.estimatedDurationMin = estimated_duration_min;
         if (description !== undefined) fields.description = description;
         if (outcome_note !== undefined) fields.outcomeNote = outcome_note;
+        if (auto_split !== undefined) fields.autoSplit = auto_split;
+        if (goal_id !== undefined) fields.goalId = goal_id ?? null;
         let updated: Awaited<ReturnType<TasksService['updateTask']>>;
         try {
           updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
@@ -254,7 +270,7 @@ export class LlmService {
         schema: z.object({
           task_id: z.string().describe('要修改的任务ID'),
           title: z.string().optional().describe(TITLE_DESCRIPTIONS[language].update),
-          status: z.number().optional().describe('状态: 1=未完成/进行中 2=已完成 3=已取消（不做了） 4=没做到（想做没做成，只用于年/月/周目标，日级任务没做就保持未完成）'),
+          status: z.number().optional().describe('状态: 1=未完成/进行中 2=已完成 3=已取消（不做了） 4=没做到（想做没做成，只用于年/季/月/周目标，日级任务没做就保持未完成）'),
           outcome_note: z.string().optional().describe('没做到的原因，用用户自己的意思写成一句短话；只在 status=4 时传，用户没说原因就不传'),
           start_time: z.string().optional().describe('日级别专用: 开始时间 HH:MM'),
           end_time: z.string().optional().describe('日级别专用: 结束时间 HH:MM'),
@@ -262,6 +278,8 @@ export class LlmService {
           period_end: z.string().optional().describe('新结束日期 YYYY-MM-DD'),
           estimated_duration_min: z.number().optional().describe('预计耗时（分钟）'),
           description: z.string().optional().describe('任务描述'),
+          auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆，false=只记目标不拆；不改时不传'),
+          goal_id: z.string().nullable().optional().describe('日级别专用: 所归属的目标编号；传 null 清掉归属'),
         }),
       },
     );
@@ -292,6 +310,11 @@ export class LlmService {
         }
         const parent = await this.tasksService.getTaskById(userId, parent_task_id);
         if (!parent) return JSON.stringify({ error: '父任务不存在' });
+
+        // 不拆的目标不能拆解
+        if (parent.autoSplit === false) {
+          return JSON.stringify({ error: t('plan.error.notSplit', {}, language) });
+        }
 
         // 正在照计划排的，哪几天几点由系统算；计划卸载了的，还是普通目标
         if (parent.planSchedule && plans.some((p) => p.id === parent.planId)) {
@@ -729,8 +752,9 @@ export class LlmService {
       const noToolWorked = successfulToolCalls === 0;
       const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
       const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(plain) : plain, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
-      // 复盘页：没改成就说目标的结果记下了。刚记住习惯的，「记下了」说的是习惯，不看
-      const unrecorded = !!review && !habitSaved && successfulMutations === 0 && claimsNoted(plain, userMessage, language);
+      // 复盘页，或用户消息提到「目标」：没改成就说目标的结果/建好了。刚记住习惯的，「记下了」说的是习惯，不看
+      const goalMentioned = mentionsGoalKeyword(userMessage, language);
+      const unrecorded = (!!review || goalMentioned) && !habitSaved && successfulMutations === 0 && claimsNoted(plain, userMessage, language);
       // 照计划排的还没排进日程，就说「排好了」
       const claimsPlanDone = (agreeing || planToolCalled) && successfulMutations === 0 && claimsScheduled(plain, language);
       const claimsDone = (noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded || claimsPlanDone;
@@ -748,7 +772,7 @@ export class LlmService {
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
         // 给看过计划的，卡片就在下面，再问一遍才对得上；早就排好的，再说一遍也不用排；前几轮给看过、这一轮没去排却说排好了的，说清楚还没照那份排，
         // 说的是别的事、被误拦了，这句也是实话。目标的结果也说记下了的，先说清楚没记
-        const recorded = review?.goals.length && (unrecorded || plansShown.size === 0) ? [recordedText(review.month, review.goals, language)] : [];
+        const recorded = review?.goals.length && (unrecorded || plansShown.size === 0) ? [recordedText(review.period, review.goals, language)] : [];
         const planned = plansShown.size > 0 ? [t('plan.say.nothingYet', {}, language), ...plansShown.values()]
           : plansDoneBefore.size > 0 && plansWaiting.size === 0 ? [t('plan.say.already', {}, language)]
           : claimsPlanDone && plansWaiting.size > 0 && !planToolCalled ? [t('plan.say.stillWaiting', {}, language)] : [];

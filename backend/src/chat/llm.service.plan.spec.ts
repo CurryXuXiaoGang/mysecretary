@@ -426,7 +426,7 @@ describe.skipIf(!ds)('聊天里照练习计划排（真库、真模块，只有�
   });
 
   describe('在复盘页', () => {
-    const REVIEW: ChatContextRequest = { type: 'review', month: '2026-12' };
+    const REVIEW: ChatContextRequest = { type: 'review', period: '2026-12' };
 
     it('早就排好了、又说一次行：说已经改好了是实话，原样发出；别的目标没改却说取消了，照样拦下', async () => {
       await say('开始练俯卧撑', [previewIt(), sayIt]);

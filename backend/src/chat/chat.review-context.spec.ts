@@ -22,7 +22,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 afterAll(async () => { await destroyTestDataSource(ds); });
 
-const REVIEW: ChatContextRequest = { type: 'review', month: '2026-12' };
+const REVIEW: ChatContextRequest = { type: 'review', period: '2026-12' };
 const CHAT_PAGE = null;
 const HEADER = '═══ 用户此刻正在看 ═══';
 const ADVICE = '跑步改到周末早上，每周 1 次。\n读书放到睡前半小时。';

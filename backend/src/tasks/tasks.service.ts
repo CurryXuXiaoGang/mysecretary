@@ -232,6 +232,12 @@ export class TasksService {
       .map((row) => ({ level: Number(row.level), title: String(row.title) }));
     const characters = Array.from(task.description ?? '');
     const truncated = characters.length > PAGE_CONTEXT_MAX_DESCRIPTION;
+    // 日级任务：带上归属目标的标题（隐私政策只带标题）
+    let goalTitle: string | null = null;
+    if (task.level === 4 && task.goalId) {
+      const goal = await this.taskRepo.findOne({ where: { id: task.goalId, userId } });
+      goalTitle = goal?.title ?? null;
+    }
     return {
       kind: 'task',
       task: {
@@ -241,6 +247,8 @@ export class TasksService {
         periodEnd: task.periodEnd,
         description: task.description ? characters.slice(0, PAGE_CONTEXT_MAX_DESCRIPTION).join('') : null,
         descriptionTruncated: truncated,
+        ...(task.level === 4 ? { goalTitle } : {}),
+        ...(isGoal(task.level) ? { autoSplit: task.autoSplit } : {}),
       },
       ancestors,
     };
