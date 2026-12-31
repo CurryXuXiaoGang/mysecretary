@@ -1,14 +1,15 @@
 import { Lang, tIn } from '../i18n';
-import { Action, Daily, Draft, Field, PurposeKind } from './draft';
+import { Action, blankStage, Daily, Draft, Field, PlanStage, PurposeKind } from './draft';
 
 // 新建、编辑插件的流程：每类用途有哪几步、每一步查什么、按结构认出是哪类用途。都是纯函数，规则和手机 builder_flow.dart 一样
 
 // 第一步「选用途」不在里面；more 是「更多设置」那一页
 export type Step = 'logSetup' | 'logTalk' | 'logDaily' | 'logRemind' | 'dailySetup' | 'dailyContent' | 'writeSetup' | 'writeTalk'
-  | 'inboxSetup' | 'remindSetup' | 'remindTime' | 'result' | 'more';
+  | 'inboxSetup' | 'remindSetup' | 'remindTime' | 'planWish' | 'planStages' | 'result' | 'more';
 const STEPS: Record<PurposeKind, Step[]> = {
   log: ['logSetup', 'logTalk', 'logDaily', 'logRemind', 'result'], daily: ['dailySetup', 'dailyContent', 'result'],
   write: ['writeSetup', 'writeTalk', 'result'], inbox: ['inboxSetup', 'result'], remind: ['remindSetup', 'remindTime', 'result'],
+  practice: ['planWish', 'planStages', 'result'],
 };
 export const stepsOf = (kind: PurposeKind): Step[] => STEPS[kind];
 
@@ -17,8 +18,10 @@ export function purposeOf(d: Draft): PurposeKind | null {
   const does = (...want: Action[]) => d.abilities.length === want.length && d.abilities.every((a, i) => a.action === want[i]);
   const daily = (...ok: Daily[]) => ok.includes(d.daily);
   const showsRecords = d.hasRecord && d.page === 'records';
+  const bare = !d.hasRecord && does() && daily('none') && d.page === 'none'; // 计划和提醒之外什么都没有
+  if (d.plan) return bare && !d.remindOn ? 'practice' : null;
   if (showsRecords && does('add_record', 'show_recent') && daily('none', 'records_summary')) return 'log';
-  if (d.remindOn) return !d.hasRecord && does() && daily('none') && d.page === 'none' ? 'remind' : null;
+  if (d.remindOn) return bare ? 'remind' : null;
   if (showsRecords && does('add_record', 'suggest_tasks') && d.abilities[1].recentDays > 0
     && d.fields.length === 1 && d.fields[0].type === 'text' && daily('none')) return 'inbox';
   if (d.hasRecord) return null;
@@ -28,7 +31,8 @@ export function purposeOf(d: Draft): PurposeKind | null {
 
 export type Problem = 'name' | 'glyph' | 'intro' | 'fields' | 'saves' | 'fieldLabel' | 'options' | 'talk' | 'prompt' | 'pool' | 'pageText' | 'nothing'
   | 'tooLong' | 'duplicate' | 'tooMany' | 'tooFewOptions' | 'tooManyOptions' | 'optionTooLong' | 'optionDuplicate' | 'optionLocked' | 'tooManyLines'
-  | 'lineTooLong' | 'tooManyAbilities' | 'pagePool' | 'remindTime' | 'remindDay' | 'remindText' | 'tooManyTimes';
+  | 'lineTooLong' | 'tooManyAbilities' | 'pagePool' | 'remindTime' | 'remindDay' | 'remindText' | 'tooManyTimes'
+  | 'planMissing' | 'planStageName' | 'planPractice' | 'planOutcome' | 'planTooOften' | 'planTooLong';
 // path 和后端 issues 的写法一样，比如 record.fields.0.label。missing：还没填，写在按钮上方；否则是填得不对，标在那一处下面
 export type Issue = { path: string; problem: Problem; missing: boolean; max?: number };
 
@@ -97,7 +101,7 @@ export function issuesOf(step: Step, d: Draft, limits: Record<string, number>, l
     if (long >= 0) wrong(`daily.pool.${long}`, 'lineTooLong', 'poolItem');
   };
   const page = () => {
-    if (d.page === 'none' && !d.abilities.length && d.daily === 'none' && !d.remindOn) missing('abilities', 'nothing');
+    if (d.page === 'none' && !d.abilities.length && d.daily === 'none' && !d.remindOn && !d.plan) missing('abilities', 'nothing');
     if (d.page === 'records' && !d.hasRecord) missing('page.show', 'saves');
     if (d.page === 'pool' && d.daily !== 'pool') wrong('page.show', 'pagePool');
     if (d.page === 'text') text('page.text', d.pageText, 'pageText', 'pageText');
@@ -109,12 +113,29 @@ export function issuesOf(step: Step, d: Draft, limits: Record<string, number>, l
     if (!d.remindDays.length) missing('remind.days', 'remindDay');
   };
   const remindText = () => { if (d.remindOn) text('remind.text', d.remindText, 'remindText', 'remindText'); };
+  const needPlan = () => { if (!d.plan) missing('plan', 'planMissing'); };
+  const plan = () => {
+    if (!d.plan) return;
+    const { start, stages } = d.plan, inLang = (limit: string) => limit + (lang === 'zh' ? 'Zh' : 'En');
+    stages.forEach((s, i) => {
+      const path = `plan.stages.${i}`;
+      text(`${path}.name`, s.name, inLang('planStageName'), 'planStageName');
+      s.practices.forEach((p, j) => {
+        text(`${path}.practices.${j}.title`, p.title, inLang('planPractice'), 'planPractice');
+        if (over(p.howTo.trim().length, inLang('planHowTo'))) wrong(`${path}.practices.${j}.howTo`, 'tooLong', inLang('planHowTo'));
+      });
+      if (over(weeklyTimes(s), 'planTimes')) wrong(`${path}.practices`, 'planTooOften', 'planTimes');
+      text(`${path}.outcome`, s.outcome, inLang('planOutcome'), 'planOutcome');
+    });
+    if (over(planWeeks(stages), 'planTotalWeeks')) wrong('plan.stages', 'planTooLong', 'planTotalWeeks');
+    text('plan.start', start, 'example', 'talk');
+  };
 
   const checks: Record<Step, (() => void)[]> = {
     logSetup: [basics, fields], logTalk: [talk], logDaily: [], logRemind: [remindWhen, remindText],
     dailySetup: [basics], dailyContent: [daily], writeSetup: [basics, prompts], writeTalk: [talk], inboxSetup: [basics, talk],
-    remindSetup: [basics, remindText], remindTime: [remindWhen], result: [],
-    more: [basics, fields, abilities, daily, page, remindWhen, remindText],
+    remindSetup: [basics, remindText], remindTime: [remindWhen], planWish: [needPlan], planStages: [basics, plan], result: [],
+    more: [basics, fields, abilities, daily, page, remindWhen, remindText, plan],
   };
   checks[step].forEach((check) => check());
   return out;
@@ -124,6 +145,7 @@ export function issuesOf(step: Step, d: Draft, limits: Record<string, number>, l
 export function stepForPath(kind: PurposeKind | null, path: string): Step | null {
   if (path === 'plugins') return null;
   if (kind === null) return 'more';
+  if (kind === 'practice') return /^(name|intro|icon|plan)(\.|$)/.test(path) ? 'planStages' : 'more'; // 名字和图标也在改计划那一步
   if (path === 'name' || path === 'intro' || path.startsWith('icon.')) return stepsOf(kind)[0];
   const talk = /^abilities\..*\.example$/.test(path);
   if (kind === 'log') return path.startsWith('record.') ? 'logSetup' : talk ? 'logTalk' : path.startsWith('remind.') ? 'logRemind' : 'more';
@@ -155,3 +177,15 @@ export const turnRemind = (d: Draft, on: boolean, lang: Lang): Draft => (!on ? {
   ...d, remindOn: true, remindTimes: d.remindTimes.length ? d.remindTimes : ['21:00'], remindDays: d.remindDays.length ? d.remindDays : [...EVERY_DAY],
   remindText: d.remindText.trim() ? d.remindText : remindLine(d, lang),
 });
+
+// 练习计划：一段里每周一共几次，几段一共几周
+const sum = (all: number[]) => all.reduce((a, b) => a + b, 0);
+export const weeklyTimes = (s: PlanStage) => sum(s.practices.map((p) => p.timesPerWeek));
+export const planWeeks = (stages: PlanStage[]) => sum(stages.map((s) => s.weeks));
+// 想开始时说的那句，按名字写；名字本来就以「练」开头的，不再多加一个「练」
+export function startLine(d: Draft, lang: Lang): string {
+  const name = d.name.trim();
+  return name && tIn(lang, name.startsWith('练') ? 'pluginBuilderAutoPlanStartShort' : 'pluginBuilderAutoPlanStart', { name });
+}
+// 自己写一份：空的一段，想开始时说的那句先写好。lang 是插件的语言
+export const addPlan = (d: Draft, lang: Lang): Draft => ({ ...d, plan: { start: startLine(d, lang), stages: [blankStage()] } });

@@ -95,12 +95,13 @@ export const CardView = ({ name, blocks }: { name: string; blocks: PluginBlock[]
 );
 export const Label = ({ children }: { children: ReactNode }) => <div className="lab">{children}</div>;
 export const Note = ({ children }: { children: ReactNode }) => <div className="weak">{children}</div>;
-// 按下去时光标留在原来的框里：不然那个框一收尾，别的 × 就挪到手指下面了。双击只去掉一个。用键盘去掉一项的，光标到「再加一个」上
-export const Remove = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" className="remove" aria-label={t('remove')} title={t('remove')} onMouseDown={(e) => e.preventDefault()} onClick={(e) => {
+// 按下去时光标留在原来的框里：不然那个框一收尾，别的 × 就挪到手指下面了。双击只去掉一个。用键盘去掉一项的，光标到「再加一个」上。
+// text：不画 ×，写成一句话
+export const Remove = ({ text, onClick }: { text?: string; onClick: () => void }) => (
+  <button type="button" className={text ? 'link error' : 'remove'} aria-label={text ? undefined : t('remove')} title={text ? undefined : t('remove')} onMouseDown={(e) => e.preventDefault()} onClick={(e) => {
     if (e.detail > 1) return;
     const list = e.currentTarget.closest('.card, .time')!.parentElement!;
     flushSync(onClick);
-    if (byKey(e)) list.querySelector<HTMLElement>('.add')?.focus();
-  }}>×</button>
+    if (byKey(e)) list.querySelector<HTMLElement>(':scope > .add')?.focus();
+  }}>{text ?? '×'}</button>
 );

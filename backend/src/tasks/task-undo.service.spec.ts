@@ -300,6 +300,16 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     expect(await taskRow(id)).toMatchObject({ title: '旧标题', original_date: null, postpone_count: 0, completed_at: null });
   });
 
+  it('加说好的日子这一列之前记下的快照照样能撤，这一列为空', async () => {
+    const user = await seedUser();
+    const id = String((await seedTask(user, { title: '旧标题' })).id);
+    await tasks.updateTask(id, user, { title: '新标题' }, { userId: user, batchKey: 'b1' });
+    await ds!.query(`UPDATE task_undo_operations SET before_state = before_state - 'plan_schedule'`);
+
+    expect((await tasks.undoLastChange(user)).done).toBe(true);
+    expect(await taskRow(id)).toMatchObject({ title: '旧标题', plan_schedule: null });
+  });
+
   it('修改或删除不存在的任务不产生撤销记录', async () => {
     const user = await seedUser();
     const change = { userId: user, batchKey: 'b1' };

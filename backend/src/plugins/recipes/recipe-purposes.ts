@@ -1,8 +1,9 @@
 // backend/src/plugins/recipes/recipe-purposes.ts
-// 新建插件第一步的五类用途和现成的例子，内容见规格 plugin/builder「每一类问什么」。
+// 新建插件第一步的六类用途和现成的例子，内容见规格 plugin/builder「每一类问什么」。
 // 每一类有哪几步写在 App 里（按 id 认），所以改例子和文字不用发版，加一类用途才要
 import type { Language } from '../../i18n/language';
 import { RECIPE_LIMITS, type RecipeAbility, type RecipeField, type RecipePackage } from './recipe-package';
+import { isPlanOnly } from './recipe-plan';
 
 /** 和插件包同构的草稿：字段编号、"什么时候用"保存时由后端补上；留给用户填的是空串 */
 export type RecipeDraft = Omit<RecipePackage, 'version' | 'language' | 'record' | 'abilities'> & {
@@ -14,14 +15,14 @@ export interface RecipeExample {
   id: string;
   label: string;
   draft: RecipeDraft;
-  /** 试写时预填的内容，最后一步也用它拼出用户说的话；不用试写的是空串 */
+  /** 试写时预填的内容，最后一步也用它拼出用户说的话；按周练习的是预填的那句"想练什么"；用不到的是空串 */
   sample: string;
   /** 记东西：打开到点提醒时先填好的一句问话；没有的由 App 按要记的第一项写 */
   ask?: string;
 }
 
 export interface RecipePurpose {
-  id: 'log' | 'daily' | 'write' | 'inbox' | 'remind';
+  id: 'log' | 'daily' | 'write' | 'inbox' | 'remind' | 'practice';
   title: string;
   description: string;
   /** 名字里取不出字时图标上用的字 */
@@ -35,6 +36,7 @@ export interface RecipePurpose {
  * 和 App 的 purposeOf（frontend/lib/pages/plugins/widgets/builder/builder_flow.dart）是同一套规则，两边要一起改
  */
 export function purposeOf(pkg: RecipePackage): RecipePurpose['id'] | null {
+  if (pkg.plan) return isPlanOnly(pkg) ? 'practice' : null;
   const does = pkg.abilities.map(a => a.action).join();
   const { record, daily, page, remind } = pkg;
   const showsRecords = !!record && page?.show === 'records';
@@ -55,7 +57,7 @@ export function purposeOf(pkg: RecipePackage): RecipePurpose['id'] | null {
 export function recipePurposes(language: Language): RecipePurpose[] {
   // 中英文挨着写，结构只有一份，两种语言不会对不上
   const tr = (zh: string, en: string) => (language === 'zh' ? zh : en);
-  const BLUE = '#2563EB', AMBER = '#D97706', GREEN = '#059669', PURPLE = '#7C3AED', TEAL = '#0891B2';
+  const BLUE = '#2563EB', AMBER = '#D97706', GREEN = '#059669', PURPLE = '#7C3AED', TEAL = '#0891B2', PINK = '#DB2777';
   const WORKDAYS = [1, 2, 3, 4, 5], EVERY_DAY = [...WORKDAYS, 6, 7];
 
   const log = (
@@ -74,6 +76,10 @@ export function recipePurposes(language: Language): RecipePurpose[] {
   const callMe = (name: string, glyph: string, times: string[], days: number[], text: string): RecipeDraft => ({
     name, intro: name && tr('到点叫你一声', 'A nudge at the time you pick'), icon: { glyph, color: TEAL },
     abilities: [], remind: { times, days, text },
+  });
+  // 名字、简介和计划等起草好、或者自己写了才有
+  const practice = (id: string, label: string, sample: string): RecipeExample => ({
+    id, label, sample, draft: { name: '', intro: '', icon: { glyph: tr('练', 'P'), color: PINK }, abilities: [] },
   });
   const note = { label: tr('备注', 'Note'), type: 'text' } as const;
   const readyToUse = tr('按你的要求写，写好直接用', 'Writes it your way, ready to use');
@@ -252,6 +258,29 @@ export function recipePurposes(language: Language): RecipePurpose[] {
           ),
         },
         { id: 'own', label: tr('自己写', 'My own'), sample: '', draft: callMe('', tr('叫', 'N'), ['09:00'], EVERY_DAY, '') },
+      ],
+    },
+    {
+      id: 'practice', glyph: tr('练', 'P'), color: PINK,
+      title: tr('按周练习', 'Weekly practice'),
+      description: tr(
+        '说一句想练什么，AI 起草几个星期的计划，你改好以后排进日程',
+        "Say what you want to practice, AI drafts a plan for a few weeks, and it goes into your schedule once you're happy with it",
+      ),
+      examples: [
+        practice('pushups', tr('俯卧撑', 'Push-ups'), tr(
+          '12 周练好俯卧撑。现在一次只能做 5 个，每周能练 3 次，每次 20 分钟',
+          'Get good at push-ups in 12 weeks. I can do 5 in a row now and can train 3 times a week, 20 minutes each',
+        )),
+        practice('running', tr('跑步', 'Running'), tr(
+          '8 周能连续跑 5 公里。现在跑 1 公里就喘，每周能跑 3 次，每次 40 分钟',
+          "Run 5 km without stopping in 8 weeks. I'm out of breath after 1 km now and can run 3 times a week, 40 minutes each",
+        )),
+        practice('words', tr('背单词', 'Vocabulary'), tr(
+          '10 周背完四级词汇。现在认识一半左右，每周能背 5 次，每次 30 分钟',
+          'Learn the 1,000 most common Spanish words in 10 weeks. I know about half already and can study 5 times a week, 30 minutes each',
+        )),
+        practice('own', tr('自己写', 'My own'), ''),
       ],
     },
   ];

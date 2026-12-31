@@ -5,6 +5,7 @@ import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb } from '../testing/plugins-http-fixture';
 import { FakePluginProvider } from '../testing/fake-plugin';
+import { PUSHUPS } from '../testing/pushups';
 import { PluginChatBridge, toolNameFor } from '../plugin-chat.bridge';
 import { User } from '../../users/entities/user.entity';
 import { TestAccountOwners } from '../../test-account/test-account-owners';
@@ -93,6 +94,22 @@ describe.skipIf(!ds)('自建插件接入插件框架（Task 5.2）', () => {
     expect(providers.map(p => p.manifest.id)).toContain(id);
     const toolNames = bridge.buildTools(user, providers, [], 'zh').map(t => t.name);
     expect(toolNames).toContain(toolNameFor(id, 'add_record'));
+  });
+
+  it('Scenario 六项能力都给：三项本事、收集箱自动多的两项、看计划；只有装着的计划取得到', async () => {
+    const id = await insertRecipe(ds!, userA, {
+      ...PUSHUPS, record: WATER.record,
+      abilities: [{ action: 'add_record', when: '用户说做了几个时' }, { action: 'show_recent', when: '用户问最近时' }, { action: 'suggest_tasks', when: '用户说整理时', prompt: '整理' }],
+    }, { install: true });
+    await insertRecipe(ds!, userA, WATER, { install: true });
+    await insertRecipe(ds!, userA, PUSHUPS); // 建了没装
+    const bridge = ctx.moduleRef.get(PluginChatBridge);
+    const user = await ds!.getRepository(User).findOneByOrFail({ id: userA });
+    const providers = await bridge.installedFor(user);
+    const toolNames = bridge.buildTools(user, providers, [], 'zh').map(t => t.name);
+    const six = ['add_record', 'show_recent', 'suggest_tasks', 'list_records', 'remove_records', 'view_plan'];
+    expect(toolNames).toEqual(expect.arrayContaining(six.map(name => toolNameFor(id, name))));
+    expect(providers.flatMap(p => (p.practicePlan ? [p.practicePlan] : []))).toEqual([expect.objectContaining({ id, name: '俯卧撑', start: '开始练俯卧撑' })]);
   });
 
   it('点一条记录、确认删除：记录真的存在库里，编号来回都对得上', async () => {

@@ -1,5 +1,7 @@
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter/foundation.dart';
 import '../../../../models/recipe_draft.dart';
+import '../../../../models/recipe_plan_draft.dart';
 import '../../../../services/analytics/usage.dart';
 import '../../../../services/analytics/usage_events.dart';
 import '../../../../services/api_error.dart';
@@ -16,10 +18,10 @@ class _Work {
     autoFill!.apply(draft);
   }
 
-  _Work.edit(this.draft)
+  _Work.edit(this.draft, String language)
       : exampleId = '',
         material = '',
-        autoFill = null {
+        autoFill = AutoFill.editing(draft, language) {
     for (final a in draft.abilities) {
       _saved[a] = (action: a.action, example: a.example, when: a.when, recentDays: a.recentDays);
     }
@@ -27,32 +29,39 @@ class _Work {
 
   final String exampleId;
   final RecipeDraft draft;
-  /// 编辑时没有：以前写好的都算用户自己写的，不替他改
+  /// 编辑时，以前写好的都算用户自己写的，不替他改；只有正好按计划写的简介例外，没有这样的就是 null
   final AutoFill? autoFill;
   /// 编辑前的每项本事，换了做法、改了说法又改回来时用
   final Map<RecipeAbilityDraft, ({RecipeAction action, String example, String when, int recentDays})> _saved = {};
-  /// 试写时给它的内容
+  /// 试写时给它的内容；按周练习是"想练什么"的那段话
   String material;
   /// 最近一次试写：当时的要求、给它的内容，和写出来的。要求改了，旧结果就不再用
   ({String prompt, String material, String text})? tried;
   /// 正在试写；上一次没写出来的原因，和当时的要求：要求改了就不再显示
   bool trying = false;
   ({String prompt, String reason})? tryError;
+  /// 正在起草的那个请求，走开时断开它；上一次没起草出来的原因，和那时候的那段话：之后又改了就不再显示
+  CancelToken? drafting;
+  ({String wish, String reason})? draftError;
+  /// AI 起草回来的那一份计划
+  PlanDraft? drafted;
 }
 
 /// 新建、编辑一个插件时的状态。界面只读它、调它的方法；每类有哪几步、查什么在 builder_flow.dart
 class BuilderController extends ChangeNotifier {
   BuilderController(this.info, this.language)
       : pluginId = null,
+        hadPlan = false,
         recorded = const [];
 
   /// 编辑：认得出是哪类用途就从那一类的第 2 步开始，认不出直接打开"更多设置"
   BuilderController.edit(this.info, this.language, String id, RecipeDraft draft, {required bool hasRecords})
       : pluginId = id,
+        hadPlan = draft.plan != null,
         recorded = hasRecords ? draft.copy().fields : const [] {
     final kind = purposeOf(draft);
     _purpose = info.purposes.where((p) => p.kind == kind).firstOrNull;
-    _work = _Work.edit(draft);
+    _work = _Work.edit(draft, language);
     _step = _steps.first;
   }
 
@@ -61,6 +70,8 @@ class BuilderController extends ChangeNotifier {
   final String language;
   /// 编辑的是哪个插件；新建是 null
   final String? pluginId;
+  /// 编辑前就有练习计划：可能已经排过练习，要写明排好的不变
+  final bool hadPlan;
   /// 已经有记录的插件，编辑前要记的几项：不能删、不能改类型，选项只能加
   final List<RecipeFieldDraft> recorded;
 
@@ -98,14 +109,29 @@ class BuilderController extends ChangeNotifier {
   /// null 是第一步"选用途"
   BuilderStep? get step => _step;
 
-  /// 现在的内容还能用这一类的几步改；混着搭过的只能用"更多设置"改
-  bool get _fits => _purpose != null && purposeOf(draft) == _purpose!.kind;
-  List<BuilderStep> get _steps => _fits ? stepsOf(_purpose!.kind) : const [BuilderStep.more, BuilderStep.result];
+  /// 现在的内容还能用这一类的几步改；混着搭过的只能用"更多设置"改。
+  /// 新建按周练习时，写好计划之前什么都没有，也算；编辑时去掉了计划的不算
+  bool get _fits {
+    final kind = _purpose?.kind;
+    if (kind == null) return false;
+    return purposeOf(draft) == kind || (kind == PurposeKind.practice && pluginId == null && isBlank(draft));
+  }
+
+  List<BuilderStep> get _steps =>
+      _fits ? stepsOf(_purpose!.kind).where(_reachable).toList() : const [BuilderStep.more, BuilderStep.result];
+
+  /// 编辑时不再起草，没有"想练什么"；没有计划时，没有改计划那一步
+  bool _reachable(BuilderStep step) => switch (step) {
+        BuilderStep.planWish => pluginId == null,
+        BuilderStep.planStages => draft.plan != null,
+        _ => true,
+      };
 
   /// 第几步、一共几步；第一步、"更多设置"和混着搭过的没有
   (int, int)? get progress {
     if (_step == null || _step == BuilderStep.more || !_fits) return null;
-    return (_steps.indexOf(_step!) + 2, _steps.length + 1);
+    final all = stepsOf(_purpose!.kind);
+    return (all.indexOf(_step!) + 2, all.length + 1);
   }
 
   /// 在开头那一步，再返回就离开这一页：新建是第一步，编辑是打开时的那一步
@@ -120,6 +146,7 @@ class BuilderController extends ChangeNotifier {
   StepIssue? issueAt(String path) => issues.where((i) => i.path == path).firstOrNull;
 
   void _go(BuilderStep? step, {bool detour = false}) {
+    cancelDraft();
     _step = step;
     _detour = detour;
     recordStep();
@@ -184,8 +211,11 @@ class BuilderController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 这一处该回哪一步改；没有地方可改是 null
-  BuilderStep? stepFor(String path) => stepForPath(_fits ? _purpose!.kind : null, path);
+  /// 这一处该回哪一步改，那一步现在走不到就去"更多设置"；没有地方可改是 null
+  BuilderStep? stepFor(String path) {
+    final step = stepForPath(_fits ? _purpose!.kind : null, path);
+    return step == null || _reachable(step) ? step : BuilderStep.more;
+  }
 
   void fix(String path) {
     final step = stepFor(path)!;
@@ -253,10 +283,81 @@ class BuilderController extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  // ─── 按周练习：想练什么、起草 ───
+
+  /// 想练什么的那段话，只用来起草，不跟着插件存
+  String get wish => material;
+  set wish(String value) {
+    material = value;
+    notifyListeners(); // 空着、太长时不能起草，打字时按钮要跟着变
+  }
+
+  /// 现在这份计划是 AI 起草的
+  bool get planByAi => draft.plan != null && identical(draft.plan, _work!.drafted);
+  bool get drafting => _work!.drafting != null;
+  /// 没起草出来的原因；没试过、之后又改了那段话是 null
+  String? get draftError => _work!.draftError?.wish == wish.trim() ? _work!.draftError?.reason : null;
+  bool get canDraft {
+    final length = wish.trim().length;
+    return !drafting && length > 0 && length <= (info.limits['planWish'] ?? length);
+  }
+
+  /// 让 AI 起草。写好就把名字、说法和每一段整个换掉，进第 3 步；没写出来时原来那份不动。
+  /// 和试写一样，结果和没写出来的原因都记在点的那个例子上；这时已经在看别的例子就不换步
+  Future<void> draftPlan() async {
+    if (!canDraft) return;
+    final work = _work!;
+    final wish = this.wish.trim();
+    final request = CancelToken();
+    work
+      ..drafting = request
+      ..draftError = null;
+    notifyListeners();
+    ({String name, PlanDraft plan})? written;
+    String? reason;
+    try {
+      written = await ApiService().draftPlan(wish, language, request);
+    } catch (e) {
+      reason = errorMessageOf(e);
+    }
+    if (request.isCancelled) return; // 走开了：晚到的不用，也不算没起草出来
+    work.drafting = null;
+    if (written == null) {
+      // 等的时候可能又改了那段话：记现在的，之后再改才不显示原因
+      work.draftError = (wish: work.material.trim(), reason: reason!);
+    } else {
+      work.draft
+        ..name = written.name
+        ..plan = work.drafted = written.plan;
+      work.autoFill?.planReplaced(work.draft, byAi: true);
+      if (work == _work) return _go(BuilderStep.planStages);
+    }
+    notifyListeners();
+  }
+
+  /// 断开正在起草的，服务端就停下、不扣点。换步和离开页面时自己会断开。
+  /// 不通知界面：离开页面时界面正在拆，这时不能重画
+  void cancelDraft() {
+    for (final work in _works.values) {
+      work.drafting?.cancel();
+      work.drafting = null;
+    }
+  }
+
+  /// 自己写：放一段空的，进第 3 步一项一项填。只在还没有计划时用
+  void writeOwnPlan() {
+    addPlan(draft, language);
+    _work!
+      ..draftError = null
+      ..autoFill?.planReplaced(draft, byAi: false);
+    _go(BuilderStep.planStages);
+  }
+
   bool _disposed = false;
 
   @override
   void dispose() {
+    cancelDraft();
     _disposed = true;
     super.dispose();
   }

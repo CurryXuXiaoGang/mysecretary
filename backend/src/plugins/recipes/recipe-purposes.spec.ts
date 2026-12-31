@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { recipePurposes, type RecipePurpose } from './recipe-purposes';
 import { checkRecipePackage, RECIPE_COLORS } from './recipe-package';
+import { PUSHUPS } from '../testing/pushups';
 import type { Language } from '../../i18n/language';
 
 const LANGUAGES: Language[] = ['zh', 'en'];
 const purpose = (id: string, language: Language = 'zh'): RecipePurpose => recipePurposes(language).find(p => p.id === id)!;
 const example = (purposeId: string, id: string, language: Language = 'zh') => purpose(purposeId, language).examples.find(e => e.id === id)!;
 
-describe('recipePurposes：五类用途', () => {
+describe('recipePurposes：六类用途', () => {
   it('顺序、名字和说明与规格一致', () => {
     expect(recipePurposes('zh').map(p => [p.id, p.title, p.description])).toEqual([
       ['log', '记东西，回头看', '你说"刚喝了两杯水"，它记下来；想看时告诉你这周一共喝了多少'],
@@ -15,13 +16,14 @@ describe('recipePurposes：五类用途', () => {
       ['write', '帮我写东西', '你说这周干了什么，它按你定的格式写成周报'],
       ['inbox', '先存着，回头再安排', '想到一件事，说一句先存着；有空了让秘书一起排进日程'],
       ['remind', '到点叫我', '到了时间手机响一声"起来走走"，只叫一声，不用回'],
+      ['practice', '按周练习', '说一句想练什么，AI 起草几个星期的计划，你改好以后排进日程'],
     ]);
   });
 
   it('每类一种颜色，图标上的字合规（名字里取不出字时用它）', () => {
     for (const language of LANGUAGES) {
       const purposes = recipePurposes(language);
-      expect(new Set(purposes.map(p => p.color)).size).toBe(5);
+      expect(new Set(purposes.map(p => p.color)).size).toBe(6);
       for (const p of purposes) {
         expect(RECIPE_COLORS).toContain(p.color);
         expect(p.glyph).toMatch(language === 'zh' ? /^[一-鿿]$/ : /^[A-Z]{1,2}$/);
@@ -49,6 +51,7 @@ describe('recipePurposes：例子与规格一致', () => {
       ['report', '周', written], ['email', '邮', written], ['translate', '译', written], ['own', '写', ''],
       ['inbox', '收', '先存着，有空再安排'],
       ['walk', '起', '到点叫你一声'], ['drink', '喝', '到点叫你一声'], ['own', '叫', ''],
+      ['pushups', '练', ''], ['running', '练', ''], ['words', '练', ''], ['own', '练', ''],
     ]);
   });
 
@@ -137,15 +140,36 @@ describe('recipePurposes：例子与规格一致', () => {
     expect(draft.page).toEqual({ show: 'records' });
     expect(draft.daily).toBeUndefined();
   });
+
+  it('按周练习：每个例子只有一句想练什么；名字、简介和计划起草好才有，草稿里不带', () => {
+    expect(purpose('practice').examples.map(e => [e.label, e.sample])).toEqual([
+      ['俯卧撑', '12 周练好俯卧撑。现在一次只能做 5 个，每周能练 3 次，每次 20 分钟'],
+      ['跑步', '8 周能连续跑 5 公里。现在跑 1 公里就喘，每周能跑 3 次，每次 40 分钟'],
+      ['背单词', '10 周背完四级词汇。现在认识一半左右，每周能背 5 次，每次 30 分钟'],
+      ['自己写', ''],
+    ]);
+    expect(purpose('practice', 'en').examples.map(e => [e.label, e.sample])).toEqual([
+      ['Push-ups', 'Get good at push-ups in 12 weeks. I can do 5 in a row now and can train 3 times a week, 20 minutes each'],
+      ['Running', "Run 5 km without stopping in 8 weeks. I'm out of breath after 1 km now and can run 3 times a week, 40 minutes each"],
+      ['Vocabulary', 'Learn the 1,000 most common Spanish words in 10 weeks. I know about half already and can study 5 times a week, 30 minutes each'],
+      ['My own', ''],
+    ]);
+    for (const language of LANGUAGES) {
+      const { glyph, color, examples } = purpose('practice', language);
+      for (const { draft } of examples) expect(draft).toEqual({ name: '', intro: '', icon: { glyph, color }, abilities: [] });
+    }
+  });
 });
 
 describe('recipePurposes：例子拿来就能用', () => {
   const issuesOf = (draft: object, language: Language) => checkRecipePackage(draft, language, language).issues?.map(i => i.path) ?? [];
 
-  it.each(LANGUAGES)('%s：除了"自己定""自己写"，一个字不改就通过插件包检查（每天给我一条补上内容后）', language => {
+  it.each(LANGUAGES)('%s：除了"自己定""自己写"，一个字不改就通过插件包检查（每天给我一条补上内容、按周练习起草好以后）', language => {
+    const { name, intro, plan } = PUSHUPS;
     for (const p of recipePurposes(language)) {
       for (const { id, draft } of p.examples) {
-        const filled = p.id === 'daily' ? { ...draft, daily: { source: 'pool', pool: ['先完成，再完美'], order: 'sequential' } } : draft;
+        const filled = p.id === 'daily' ? { ...draft, daily: { source: 'pool', pool: ['先完成，再完美'], order: 'sequential' } }
+          : p.id === 'practice' ? { ...draft, name, intro, plan } : draft;
         if (id !== 'custom' && id !== 'own') expect(issuesOf(filled, language), `${language} ${id}`).toEqual([]);
       }
     }
@@ -162,6 +186,8 @@ describe('recipePurposes：例子拿来就能用', () => {
       .toEqual(['name', 'intro', 'record.fields.0.label', 'abilities.0.example', 'abilities.1.example']);
     expect(issuesOf(example('write', 'own', language).draft, language)).toEqual(['name', 'intro', 'abilities.0.example', 'abilities.0.prompt']);
     expect(issuesOf(example('remind', 'own', language).draft, language)).toEqual(['name', 'intro', 'remind.text']);
+    // 最后那个空的位置：还没有计划，等于一样都没选
+    expect(issuesOf(example('practice', 'own', language).draft, language)).toEqual(['name', 'intro', '']);
   });
 
   it('用大白话：中文没有内容池、提示词、记录本、插件页、模型，英文没有 pool、prompt、record book、plugin page、model', () => {

@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
+import type { PracticePlan } from '../goal-plans/practice-plan';
 import type {
   AccountConnector, CapabilityResult, Localized, PluginAccount, PluginAudience,
   PluginActionRequest, PluginCapability, PluginManifest,
@@ -28,6 +29,7 @@ export interface FakePluginOptions {
   hasDailyCard?: boolean;
   manifest?: Partial<PluginManifest>;
   capabilities?: PluginCapability[];
+  practicePlan?: PracticePlan;
   /**
    * 传入 connector 时会同时：
    * - 把 manifest.needsAccount 覆盖为 true
@@ -46,6 +48,7 @@ export class FakePluginProvider implements PluginProvider {
   readonly manifest: PluginManifest;
   readonly capabilities: PluginCapability[];
   readonly account: PluginAccount | undefined;
+  readonly practicePlan?: PracticePlan;
   dailyCard?: (ctx: PluginUserContext) => Promise<unknown>;
 
   /** 以下三个属性可在每个 it 块里按需覆写，优先级高于构造函数选项 */
@@ -75,6 +78,7 @@ export class FakePluginProvider implements PluginProvider {
       ? { serviceName: opts.serviceNameLocalized ?? { zh: '测试服务', en: 'Test Service' }, connector: opts.connector }
       : undefined;
     this.capabilities = opts.capabilities ?? [];
+    this.practicePlan = opts.practicePlan;
     if (opts.hasDailyCard) {
       this.dailyCard = (ctx: PluginUserContext) => {
         if (this.onDailyCard) return this.onDailyCard(ctx);

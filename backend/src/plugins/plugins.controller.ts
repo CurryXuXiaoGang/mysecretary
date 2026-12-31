@@ -73,7 +73,7 @@ export class PluginsController {
       const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);
       const installed = await this.installations.isInstalled(user.id, id);
       const lang = currentLanguage();
-      const mine = provider.manifest.kind === 'recipe'; // 自建插件只有主人查得到
+      const mine = id.startsWith('u-'); // 自建插件只有主人查得到。不看类别：只有练习计划的，类别和官方方案一样
       let extra: { serviceName: string | null; connection: ConnectionStatus | null; mine: boolean };
       if (provider.account) {
         const statusMap = this.connections

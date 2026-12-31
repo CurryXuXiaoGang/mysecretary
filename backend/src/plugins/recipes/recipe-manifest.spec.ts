@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod';
 import {
-  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
+  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription, viewPlanDescription,
 } from './recipe-manifest';
 import { RECIPE_TEXTS } from './recipe-texts';
 import { validateProviders } from '../plugin-registry';
 import { RECIPE_COLORS, RECIPE_LIMITS } from './recipe-package';
 import type { RecipePackage, RecipeAbility } from './recipe-package';
 import type { PluginProvider } from '../plugin.types';
+import { PUSHUPS } from '../testing/pushups';
 
 // ─── fixtures ─────────────────────────────────────────────────────────────────
 
@@ -73,15 +74,27 @@ describe('RECIPE_TEXTS: 固定文字逐字与规格一致', () => {
     });
   });
 
+  it('"它会"：练习计划两行', () => {
+    expect(RECIPE_TEXTS.willDo.plan).toEqual([
+      { zh: '你说"{start}"，它先给你看怎么排，你同意后才排进日程', en: 'Say "{start}" and it shows you the schedule first, added only after you agree' },
+      { zh: '后面几周每晚接着排，还是那几天、那个时间', en: 'Every night it schedules the weeks ahead, same days and time' },
+    ]);
+  });
+
   it('"它碰不到"', () => {
     expect(RECIPE_TEXTS.cannotDo).toEqual({
       tasksAndChat: { zh: '你的任务和聊天记录', en: 'Your tasks and chat history' },
+      chat: { zh: '你的聊天记录', en: 'Your chat history' },
       noTaskWithoutAgreement: { zh: '不经你同意不会建任何任务', en: 'It never creates a task without your agreement' },
     });
   });
 
   it('"数据存在哪"', () => {
     expect(RECIPE_TEXTS.dataLocation).toEqual({
+      withPlan: {
+        zh: '计划存在你的账号里，删除插件时一起删除；排好的练习是你自己的任务，会留着。',
+        en: 'The plan is stored in your account and deleted along with the plugin. Scheduled practice is your own tasks and stays.',
+      },
       withRecord: {
         zh: '你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。',
         en: 'What you record in this plugin is stored in your account and deleted along with the plugin.',
@@ -166,6 +179,64 @@ describe('buildRecipeManifest: 到点提醒', () => {
     const provider = { manifest: buildRecipeManifest('u-walk0001', remindOnly), capabilities: [] } as unknown as PluginProvider;
     expect(() => validateProviders([provider])).not.toThrow();
     expect(recipeCapabilityNames(remindOnly)).toEqual([]);
+  });
+});
+
+// ─── 练习计划 ─────────────────────────────────────────────────────────────────
+
+describe('buildRecipeManifest: 练习计划', () => {
+  const record = { fields: [{ key: 'f1', label: '个数', type: 'number' as const }] };
+  const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天练了吗？' };
+
+  it('Scenario 练习计划写成两行："它会"只有这两行；碰不到的是聊天记录，不经同意不建任务；说明里没有扣点', () => {
+    const manifest = buildRecipeManifest('u-pushups1', PUSHUPS);
+    expect(manifest.willDo).toEqual([
+      { zh: '你说"开始练俯卧撑"，它先给你看怎么排，你同意后才排进日程', en: 'Say "开始练俯卧撑" and it shows you the schedule first, added only after you agree' },
+      { zh: '后面几周每晚接着排，还是那几天、那个时间', en: 'Every night it schedules the weeks ahead, same days and time' },
+    ]);
+    expect(manifest.cannotDo).toEqual([
+      { zh: '你的聊天记录', en: 'Your chat history' }, { zh: '不经你同意不会建任何任务', en: 'It never creates a task without your agreement' },
+    ]);
+    expect(manifest.dataLocation).toEqual({
+      zh: '计划存在你的账号里，删除插件时一起删除；排好的练习是你自己的任务，会留着。',
+      en: 'The plan is stored in your account and deleted along with the plugin. Scheduled practice is your own tasks and stays.',
+    });
+    expect(manifest.description).toEqual({ zh: '一共 12 周，每周 3 次', en: '一共 12 周，每周 3 次' });
+  });
+
+  it('还有别的积木时：计划的两行排在最前；数据存在哪先写计划，再写记下的内容', () => {
+    const manifest = buildRecipeManifest('u-pushups1', {
+      ...PUSHUPS, record, remind, daily: { source: 'records_summary' },
+      abilities: [{ action: 'add_record', when: '用户说做了几个时', example: '今天做了 12 个' }, { action: 'suggest_tasks', when: '用户说整理时', prompt: '整理' }],
+    });
+    expect(manifest.willDo.map(x => x.zh)).toEqual([
+      '你说"开始练俯卧撑"，它先给你看怎么排，你同意后才排进日程', '后面几周每晚接着排，还是那几天、那个时间',
+      '你说"今天做了 12 个"，它就记一条', '用户说整理时：整理出几条任务，你同意后才建', '每天第一次打开聊天时，给你一张卡片', '每天 21:00 手机提醒你："今天练了吗？"',
+    ]);
+    expect(manifest.cannotDo.map(x => x.zh)).toEqual(['你的聊天记录', '不经你同意不会建任何任务']);
+    expect(manifest.dataLocation).toEqual({
+      zh: '计划存在你的账号里，删除插件时一起删除；排好的练习是你自己的任务，会留着。你在这个插件里记下的内容存在你的账号里；删除插件时一起删除。',
+      en: 'The plan is stored in your account and deleted along with the plugin. Scheduled practice is your own tasks and stays. What you record in this plugin is stored in your account and deleted along with the plugin.',
+    });
+    expect(manifest.description.zh).toContain('扣点');
+  });
+
+  it('Scenario 只有计划的插件算方案：类别是 plan；多了任何一样别的，类别还是 recipe。都标明有计划', () => {
+    const kindOf = (extra: Partial<RecipePackage>) => {
+      const { kind, hasPlan } = buildRecipeManifest('u-pushups1', { ...PUSHUPS, ...extra });
+      return { kind, hasPlan };
+    };
+    expect(kindOf({})).toEqual({ kind: 'plan', hasPlan: true });
+    const more: Array<Partial<RecipePackage>> = [
+      { record }, { remind }, { page: { show: 'text', text: '说明' } }, { daily: { source: 'model', prompt: '写一句' } }, { abilities: [{ action: 'ask_model', when: '用户问时', prompt: '回答' }] },
+    ];
+    for (const extra of more) expect(kindOf(extra), Object.keys(extra)[0]).toEqual({ kind: 'recipe', hasPlan: true });
+    expect(kindOf({ plan: undefined, remind })).toEqual({ kind: 'recipe', hasPlan: false });
+  });
+
+  it('开始的话里带 $ 这类特殊字符时原样写出来', () => {
+    const plan = { ...PUSHUPS.plan!, start: "练 $& $' 吧" };
+    expect(buildRecipeManifest('u-pushups1', { ...PUSHUPS, plan }).willDo[0].zh).toBe(`你说"练 $& $' 吧"，它先给你看怎么排，你同意后才排进日程`);
   });
 });
 
@@ -382,6 +453,21 @@ describe('recipeCapabilityDescription', () => {
         expect(text.length, name).toBeLessThanOrEqual(200);
       }
     }
+  });
+});
+
+describe('viewPlanDescription：看计划的说明', () => {
+  it('开始的那句话只用来认是哪份计划：问练什么、怎么练才用它看，要开始练直接用 preview_plan', () => {
+    expect(viewPlanDescription('开始练俯卧撑')).toEqual({
+      zh: '开始时说"开始练俯卧撑"的那份计划：用户问练什么、怎么练时用它看内容。要开始练直接用 preview_plan，不用先看',
+      en: 'For the plan the user starts with "开始练俯卧撑": use it when they ask what to practice or how. To start, go straight to preview_plan; no need to look here first',
+    });
+  });
+
+  it('开始的话取最长时，中英文都不超过 200 个字符', () => {
+    const { zh, en } = viewPlanDescription('字'.repeat(RECIPE_LIMITS.example));
+    expect(zh.length).toBeLessThanOrEqual(200);
+    expect(en.length).toBeLessThanOrEqual(200);
   });
 });
 

@@ -1,11 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { PluginRegistry } from '../plugin-registry';
 import { validatePage, validateChatCard } from '../plugin-output';
 import { GoalPlanProvider } from './goal-plan.provider';
-import { GoalPlanCatalog } from './goal-plan.catalog';
 import type { GoalPlan } from './plan-file';
 import { loadGoalPlans, GOAL_PLANS_DIR } from './plan-file';
-import type { PluginInstallationsService } from '../plugin-installations.service';
 import type { PluginUserContext } from '../plugin.types';
 
 // ─── fixtures ─────────────────────────────────────────────────────────────────
@@ -63,10 +61,6 @@ function makeCtx(overrides: Partial<PluginUserContext> = {}): PluginUserContext 
   return { userId: 'u1', timezone: 'Asia/Shanghai', language: 'zh', now: new Date('2026-12-22T10:00:00Z'), ...overrides };
 }
 
-function makeInstallations(installed = true): PluginInstallationsService {
-  return { isInstalled: vi.fn().mockResolvedValue(installed) } as unknown as PluginInstallationsService;
-}
-
 // ─── PluginRegistry 接受 GoalPlanProvider ────────────────────────────────────
 
 describe('GoalPlanProvider: PluginRegistry 接受', () => {
@@ -86,6 +80,10 @@ describe('GoalPlanProvider: manifest', () => {
   it('singleLanguage = "zh"', () => { expect((provider.manifest as any).singleLanguage).toBe('zh'); });
   it('needsAccount = false', () => { expect(provider.manifest.needsAccount).toBe(false); });
   it('hasDailyCard = false', () => { expect(provider.manifest.hasDailyCard).toBe(false); });
+  it('标明有练习计划，能取到能排的那份', () => {
+    expect(provider.manifest.hasPlan).toBe(true);
+    expect(provider.practicePlan).toBe(plan);
+  });
 
   it('name 两种语言都是方案名', () => {
     expect(provider.manifest.name.zh).toBe('表达力 12 周');
@@ -272,50 +270,6 @@ describe('GoalPlanProvider: getPage', () => {
   });
 });
 
-// ─── GoalPlanCatalog ─────────────────────────────────────────────────────────
-
-describe('GoalPlanCatalog', () => {
-  it('get(id) 返回方案', () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations());
-    expect(c.get('plan-expression-12w')).toBe(plan);
-  });
-
-  it('get(nonexistent) → undefined', () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations());
-    expect(c.get('no-such-plan')).toBeUndefined();
-  });
-
-  it('all() 返回所有方案', () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations());
-    expect(c.all()).toEqual([plan]);
-  });
-
-  it('usableFor: 方案不存在 → null', async () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations());
-    expect(await c.usableFor('no-such', { userId: 'u1', language: 'zh' })).toBeNull();
-  });
-
-  it('usableFor: 语言不同但装着 → 返回方案', async () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations(true));
-    expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'en' })).toBe(plan);
-  });
-
-  it('usableFor: 语言不同且没装 → null', async () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations(false));
-    expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'en' })).toBeNull();
-  });
-
-  it('usableFor: 未安装 → null', async () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations(false));
-    expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'zh' })).toBeNull();
-  });
-
-  it('usableFor: 已安装且语言符合 → 返回方案', async () => {
-    const c = new GoalPlanCatalog([plan], makeInstallations(true));
-    expect(await c.usableFor('plan-expression-12w', { userId: 'u1', language: 'zh' })).toBe(plan);
-  });
-});
-
 // ─── Task 3.4: view_plan 能力 ─────────────────────────────────────────────────
 
 describe('GoalPlanProvider: view_plan 能力', () => {
@@ -328,23 +282,12 @@ describe('GoalPlanProvider: view_plan 能力', () => {
     expect(cap.changesData).toBe(false);
   });
 
-  it('能力说明（zh）含关键短语且不超过 200 字', () => {
-    const desc = provider.capabilities[0].description.zh;
-    expect(desc).toContain('有开始前的问题就一个一个问');
-    expect(desc).toContain('按方案给预览');
-    expect(desc).toContain('用户同意后才用');
-    expect(desc).toContain('不用「· 名称 · 时间」');
-    expect(desc).toContain('照常拆');
-    expect(desc.length).toBeLessThanOrEqual(200);
-  });
-
-  it('能力说明（en）含关键短语且不超过 200 字', () => {
-    const desc = provider.capabilities[0].description.en;
-    expect(desc).toContain('Ask its start questions');
-    expect(desc).toContain('preview');
-    expect(desc).toContain('only after user agrees');
-    expect(desc).toContain('· name · time');
-    expect(desc.length).toBeLessThanOrEqual(200);
+  it('能力说明：先问开始前的问题，问完用 preview_plan 给看怎么排；问内容时也用它；不用方案就照常拆。中英文都不超过 200 字', () => {
+    const { zh, en } = provider.capabilities[0].description;
+    expect(zh).toBe('用户说出和这份方案对得上的宽泛目标，或者问方案里练什么、怎么练时先调用。要照它练的：有开始前的问题就一个一个问，问完用 preview_plan 给用户看怎么排，带上从第几段开始。用户说不用方案就照常拆。');
+    expect(en).toBe("Use when the user names a broad goal this plan fits or asks what's in it. To begin: ask its questions (if any) one by one, then use preview_plan with the start stage. If they decline, plan as usual.");
+    expect(zh.length).toBeLessThanOrEqual(200);
+    expect(en.length).toBeLessThanOrEqual(200);
   });
 
   it('invoke 结果含全部练习代号', async () => {
@@ -417,6 +360,112 @@ describe('GoalPlanProvider: view_plan 能力', () => {
     const stage3Item = cardList.items[2];
     expect(stage3Item.body).toContain('模拟工作汇报并录像');
     expect(stage3Item.body).toContain('真实发言后写回顾');
+  });
+});
+
+// ─── 插件页和看方案：逐字 ──────────────────────────────────────────────────────
+
+// 和自建插件里的计划共用一份写法，改那边时官方方案的样子不能跟着变
+describe('官方方案的插件页和看方案逐字不变', () => {
+  // 一段只有一周、有两项练习和链接；一段四周、没有链接
+  const small = (language: 'zh' | 'en', texts: Pick<GoalPlan, 'name' | 'intro' | 'description' | 'fitFor' | 'notFitFor' | 'startRule' | 'questions' | 'stages'>) =>
+    new GoalPlanProvider({ id: `plan-small-${language}`, language, icon: { glyph: language === 'zh' ? '讲' : 'S', color: '#7C3AED' }, ...texts });
+  const zh = small('zh', {
+    name: '开口练习', intro: '说得清楚', description: '从小处练起', fitFor: ['上班族', '学生'], notFitFor: ['口吃矫正'],
+    startRule: '选 A 从第一阶段，选 B 从第二阶段', questions: [{ text: '练过吗？', options: ['A. 没有', 'B. 有过'] }],
+    stages: [
+      {
+        name: '开口', weeks: 1, outcome: '朗读 3 分钟不卡顿。', links: [{ label: 'TED 演讲', url: 'https://www.ted.com/x' }],
+        practices: [
+          { code: 'a1', title: '朗读', minutes: 20, timesPerWeek: 3, howTo: '录下来。\n再听一遍。' },
+          { code: 'a2', title: '哼歌', minutes: 5, timesPerWeek: 1, howTo: '哼一首歌。' },
+        ],
+      },
+      { name: '结构', weeks: 4, outcome: '一分钟讲完。', links: [], practices: [{ code: 'b1', title: '一分钟演讲', minutes: 25, timesPerWeek: 2, howTo: '观点、原因、例子。' }] },
+    ],
+  });
+  const en = small('en', {
+    name: 'Speak up', intro: 'Say it clearly', description: 'Start small.', fitFor: ['Office workers', 'Students'], notFitFor: ['Speech therapy'],
+    startRule: 'A starts at stage 1, B at stage 2.', questions: [],
+    stages: [
+      { name: 'Voice', weeks: 1, outcome: 'Read for 3 minutes.', links: [{ label: 'TED talk', url: 'https://www.ted.com/x' }], practices: [{ code: 'a1', title: 'Read aloud', minutes: 20, timesPerWeek: 3, howTo: 'Record it.' }] },
+      { name: 'Structure', weeks: 4, outcome: 'Tell it in one minute.', links: [], practices: [{ code: 'b1', title: 'Short talk', minutes: 25, timesPerWeek: 2, howTo: 'Point, reason, example.' }] },
+    ],
+  });
+
+  it('插件页（中文）', async () => {
+    expect(await zh.getPage(makeCtx(), 'home')).toEqual({
+      title: '开口练习',
+      blocks: [
+        { type: 'text', text: '说得清楚' },
+        { type: 'section', title: '怎么开始' },
+        { type: 'text', text: '从小处练起' },
+        { type: 'section', title: '第 1 周 · 开口' },
+        { type: 'card_list', items: [
+          { title: '朗读', body: '每周 3 次，每次 20 分钟\n录下来。\n再听一遍。' }, { title: '哼歌', body: '每周 1 次，每次 5 分钟\n哼一首歌。' },
+        ] },
+        { type: 'text', text: '朗读 3 分钟不卡顿。' },
+        { type: 'card_list', items: [{ title: 'TED 演讲', link: { url: 'https://www.ted.com/x' } }] },
+        { type: 'section', title: '第 2–5 周 · 结构' },
+        { type: 'card_list', items: [{ title: '一分钟演讲', body: '每周 2 次，每次 25 分钟\n观点、原因、例子。' }] },
+        { type: 'text', text: '一分钟讲完。' },
+        { type: 'section', title: '适合谁' },
+        { type: 'text', text: '• 上班族\n• 学生' },
+        { type: 'section', title: '不适合谁' },
+        { type: 'text', text: '• 口吃矫正' },
+      ],
+    });
+  });
+
+  it('插件页（英文）', async () => {
+    expect(await en.getPage(makeCtx(), 'home')).toEqual({
+      title: 'Speak up',
+      blocks: [
+        { type: 'text', text: 'Say it clearly' },
+        { type: 'section', title: 'How to start' },
+        { type: 'text', text: 'Start small.' },
+        { type: 'section', title: 'Week 1 · Voice' },
+        { type: 'card_list', items: [{ title: 'Read aloud', body: '3× a week, 20 min\nRecord it.' }] },
+        { type: 'text', text: 'Read for 3 minutes.' },
+        { type: 'card_list', items: [{ title: 'TED talk', link: { url: 'https://www.ted.com/x' } }] },
+        { type: 'section', title: 'Weeks 2–5 · Structure' },
+        { type: 'card_list', items: [{ title: 'Short talk', body: '2× a week, 25 min\nPoint, reason, example.' }] },
+        { type: 'text', text: 'Tell it in one minute.' },
+        { type: 'section', title: 'Good for' },
+        { type: 'text', text: '• Office workers\n• Students' },
+        { type: 'section', title: 'Not for' },
+        { type: 'text', text: '• Speech therapy' },
+      ],
+    });
+  });
+
+  it('看方案：给秘书的内容和卡片', async () => {
+    expect(await zh.capabilities[0].invoke(makeCtx(), {})).toEqual({
+      result: {
+        planId: 'plan-small-zh', name: '开口练习', startRule: '选 A 从第一阶段，选 B 从第二阶段', questions: [{ text: '练过吗？', options: ['A. 没有', 'B. 有过'] }],
+        stages: [
+          {
+            index: 1, name: '开口', weeks: 1, weekFrom: 1, weekTo: 1, outcome: '朗读 3 分钟不卡顿。', links: [{ label: 'TED 演讲', url: 'https://www.ted.com/x' }],
+            practices: [
+              { code: 'a1', title: '朗读', minutes: 20, timesPerWeek: 3, howTo: '录下来。\n再听一遍。' },
+              { code: 'a2', title: '哼歌', minutes: 5, timesPerWeek: 1, howTo: '哼一首歌。' },
+            ],
+          },
+          {
+            index: 2, name: '结构', weeks: 4, weekFrom: 2, weekTo: 5, outcome: '一分钟讲完。', links: [],
+            practices: [{ code: 'b1', title: '一分钟演讲', minutes: 25, timesPerWeek: 2, howTo: '观点、原因、例子。' }],
+          },
+        ],
+      },
+      card: { title: '开口练习', blocks: [{ type: 'card_list', items: [
+        { title: '第 1 周 · 开口', body: '朗读：每周 3 次，每次 20 分钟\n哼歌：每周 1 次，每次 5 分钟' },
+        { title: '第 2–5 周 · 结构', body: '一分钟演讲：每周 2 次，每次 25 分钟' },
+      ] }] },
+    });
+    const { card } = await en.capabilities[0].invoke(makeCtx(), {});
+    expect(card).toEqual({ title: 'Speak up', blocks: [{ type: 'card_list', items: [
+      { title: 'Week 1 · Voice', body: 'Read aloud: 3× a week, 20 min' }, { title: 'Weeks 2–5 · Structure', body: 'Short talk: 2× a week, 25 min' },
+    ] }] });
   });
 });
 

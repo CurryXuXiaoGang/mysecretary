@@ -17,6 +17,7 @@ import 'widgets/builder/daily_steps.dart';
 import 'widgets/builder/inbox_steps.dart';
 import 'widgets/builder/log_steps.dart';
 import 'widgets/builder/more_step.dart';
+import 'widgets/builder/plan_steps.dart';
 import 'widgets/builder/purpose_step.dart';
 import 'widgets/builder/remind_steps.dart';
 import 'widgets/builder/result_step.dart';
@@ -177,6 +178,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
             null => l.pluginBuilderTitleNew,
             BuilderStep.result => l.pluginBuilderResultTitle,
             BuilderStep.more => l.pluginBuilderMore,
+            BuilderStep.planStages => l.pluginBuilderPlanLook,
             _ => c.purpose!.title,
           }),
           actions: [
@@ -222,12 +224,24 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
         BuilderStep.logRemind => LogRemindStep(c),
         BuilderStep.remindSetup => RemindSetupStep(c, key: ValueKey(c.exampleId)),
         BuilderStep.remindTime => RemindTimeStep(c),
+        BuilderStep.planWish => PlanWishStep(c, key: ValueKey(c.exampleId)),
+        BuilderStep.planStages => PlanStagesStep(c),
         BuilderStep.result => ResultStep(c),
         BuilderStep.more => MoreStep(c),
       };
 
+  /// 键盘弹着，又放不下按钮上方那几行：写出来会把正在写的框挤没了。看屏幕高减去键盘、再除以字号倍数；
+  /// 320 到 412 宽的几种手机量下来，到 212 为止，写出来时正在写的那一行都还露得全
+  bool get _cramped {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final scale = MediaQuery.textScalerOf(context).scale(AppText.caption.fontSize!) / AppText.caption.fontSize!;
+    return keyboard > 0 && (MediaQuery.sizeOf(context).height - keyboard) / scale < 212;
+  }
+
   Widget _footer(AppLocalizations l, BuilderController c) {
     final issues = c.issues;
+    // 正在起草时不催"还差让 AI 起草"
+    final quiet = c.drafting || _cramped;
     final isResult = c.step == BuilderStep.result;
     final isMore = c.step == BuilderStep.more;
     return Padding(
@@ -235,7 +249,7 @@ class _PluginBuilderPageState extends ConsumerState<PluginBuilderPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final line in footerLines(l, issues))
+          for (final line in quiet ? const <String>[] : footerLines(l, issues))
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(line, style: AppText.caption.copyWith(color: context.colors.danger)),

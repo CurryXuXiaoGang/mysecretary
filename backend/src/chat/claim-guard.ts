@@ -94,8 +94,19 @@ const EN_TERSE: RegExp[] = [
   // 「Saved to Feishu.」「Saved it to your notes」：说已经存进插件
   /^\s*(?:(?:got it|ok(?:ay)?|sure|done)[,!.:]?\s+)?saved\s+(?:it\s+|this\s+|that\s+)?(?:to|in|into)\b/im,
 ];
+// scheduled 后面直接跟时间、条件的不算："It's scheduled for 3pm" 是在说现状，"scheduled once you agree" 还没排
+const EN_SCHEDULED =
+  '(?:re)?scheduled\\b(?!\\s+(?:(?:for|at|on|from|between|through|until|till|over|in|within|during|by|before|after|around|starting|beginning|every|each)\\s+)*(?:(?:the|that|this)\\s+)?' +
+  '(?:\\d|one|two|three|four|five|six|seven|once|twice|if|when|unless|as soon as|then|today|tonight|tomorrow|next|first|last|mon|tue|wed|thu|fri|sat|sun|' +
+  'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|week|month|day|daily|morning|noon|afternoon|evening|night))';
+// 同一小句里前面有这些的，说的是还没排、排了会怎样，或者别的安排（"what you already have scheduled"）；
+// 整句在等用户说的也不算："Give me a time and it's scheduled!"、"Once you agree, it's scheduled"；没有 and 连着的是先排好了："Let me know if you want changes, it's scheduled."
+const EN_NOT_YET =
+  "(?<!(?:\\b(?:not|nothing|none|no|never|until|before|once|if|when|how|what|something|still|will|would|can|could|should|want|need|let|to (?:be|get|have))\\b|n't\\b|'ll\\b)[^.!?,;:—–\\n]{0,40})" +
+  '(?<!(?:^|[.!?\\n])\\s*(?:(?:just|please|so|ok(?:ay)?|great|sure)[,!]?\\s+)*(?:(?:give|tell|say|send|pick|choose|confirm|share|name|reply|let me know)\\b[^.!?\\n]{0,80}\\band\\b[^.!?,\\n]{0,40}|(?:once|if|when|as soon as)\\b[^.!?\\n]{0,80}))';
 const EN_CLAIMS: RegExp[] = [
   ...EN_CLAIMS_AFTER_SEARCH,
+  new RegExp(`${EN_NOT_YET}(?:\\b(?:it|they|everything|all)|(?:^|[.!?,;:—–])\\s*(?:that|this))(?:'s|'re|\\s+is|\\s+are)\\s+(?:(?:now|all|already|been)\\s+)*${EN_SCHEDULED}`, 'im'),
   new RegExp(`\\b(?:has|have) been (?:${EN_DONE})\\b`, 'i'),
   ...EN_TERSE,
   // 「2 meetings are set」：查询回合里是现状，只在没调工具时认
@@ -252,7 +263,7 @@ const EN_NOTED: RegExp[] = [
   /(?<!\b(?:nothing|not|never|if|once|when|want|like)\b[^.!?,;\n]{0,30}|n't[^.!?,;\n]{0,30})\b(?:marked|set|changed|updated|down)\b[^.!?,;\n]{0,12}\b(?:missed|achieved)\b|\bis\s+now\s+(?:missed|achieved)\b/i,
 ];
 const EN_CHANGED: RegExp[] = [
-  /(?<!\b(?:not|never|nothing)\b[^.!?,;\n]{0,30}|n't[^.!?,;\n]{0,30})\b(?:updated|cancell?ed|dropped|changed|removed|ticked|checked)\b/i,
+  /(?<!\b(?:not|never|nothing|no tasks)\b[^.!?,;\n]{0,30}|n't[^.!?,;\n]{0,30})\b(?:updated|cancell?ed|dropped|changed|removed|ticked|checked)\b/i,
   // off the list、taken it off、moved it to missed、put it as missed、down as not finished
   /\boff the list\b|\b(?:taken|took|crossed)\s+(?:it|that|this)\s+off\b|\bto\s+(?:missed|achieved)\b|\b(?:put|got)\s+(?:it|that|this)\s+as\b|\bdown as\b|\bthat's in\b/i,
 ];
@@ -274,6 +285,51 @@ export function claimsNoted(text: string, userMessage: string, language: Languag
   if (aboutOthers && !AGREES.test(said)) return false;
   const answer = aboutOthers ? said.replace(AGREES, '').split(/[。！!\n]|\.\s/)[0] : said;
   return clausesOf(answer).some((clause) => !ONE_DAY.test(clause) && changed.some((p) => p.test(clause)));
+}
+
+// ── 以下只在照练习计划排的那一轮用，见 streamChat ──
+
+// 平时查询之后说「下午的会已经安排好了」是在说现状；给看过怎么排、还没排进日程的这一轮，这样说就是编的。
+// 「已经排好的那天不动」后面跟着「的」，说的是别的安排
+const ZH_LE = '(?:了|啦|咯|喽)(?!就|才|再|以后|之后|的)';
+const ZH_SCHEDULED: RegExp[] = [
+  // 排好了、安排上了、排进日程了；「没排好」「你说行我就安排好了」不是
+  new RegExp(`(?<!(?:没有?|未|(?<![早这那])就(?:[帮给为]你)?)安?)(?:排[好上]|排进(?:你的)?(?:日程|日历))${ZH_LE}`),
+  // 已排好、已经帮你安排好、已经排进日程
+  /(?<!没有?|未)已经?[都全]?(?:[帮给为]你)?安?排[好上进](?!(?:你的)?(?:日程|日历)?了?的)/,
+  // 已经改成早上七点了、帮你改到周二周四了；「1月6日有聚餐，改到 20:30 了」说的是给他看的这份
+  new RegExp(`(?:已经?|[帮给为]你|时间|日子|(?:^|[。！？\\n])\\s*(?:好的?|行|嗯)?[，,!！\\s]*)[都全]?(?:[帮给为]你)?[改换调][成到为][^，。！？；\\n]{1,24}${ZH_LE}`),
+];
+const EN_SCHEDULED_NOW: RegExp[] = [
+  // It's scheduled for tonight at 19:30：这一轮后面跟着时间的也算
+  new RegExp(`${EN_NOT_YET}(?:'s|'re|\\b(?:is|are|been|got|all))\\s+(?:(?:now|all|already|been)\\s+)*(?:re)?scheduled\\b(?!\\s+(?:if|when|unless|as soon as|once (?:you|we|it|that))\\b)`, 'i'),
+  // Push-ups scheduled, starting tonight；"13 sessions scheduled in the first 30 days" 说的是给他看的这份
+  new RegExp(`${EN_NOT_YET}\\b${EN_SCHEDULED}`, 'i'),
+  // Scheduled for tonight at 19:30、Changed to 07:00
+  /(?:^|[.!?\n])\s*(?:(?:ok(?:ay)?|got it|sure|done|great)[,!.]?\s+)?(?:(?:re)?scheduled\s+(?:for|at|on)|changed)\b/i,
+  // It's changed、I've changed it to 07:00
+  new RegExp(`${EN_NOT_YET}\\b(?:I(?:'ve|\\s+have)?|(?:it|that|the time|everything)(?:'s|\\s+is|\\s+has))\\s+(?:(?:now|all|just|already|also|been)\\s+)*changed\\b`, 'i'),
+];
+export function claimsScheduled(text: string, language: Language = 'zh'): boolean {
+  const said = withoutQuestions(text);
+  return (language === 'en' ? EN_SCHEDULED_NOW : ZH_SCHEDULED).some((p) => p.test(said));
+}
+
+// 答应给他看过的排法，说法比 AGREES 多，后面是空格也算；「对了，…」是换个话题
+const SAYS_YES = /^\s*(?:(?:好[的嘞啊呀]?|行啊?|嗯+|可以的?|没问题|对)(?=[\s，,。.！!～~、]|$)|(?:yes|yeah|yep|sure|ok(?:ay)?|sounds good|great)\b(?!\s*\?))/i;
+/** 用户这句是在问事情，不是在答应给他看过的排法。开头就答应的算答应，后面再问一句也一样；「Go ahead and do it」也是答应 */
+export const userAsks = (message: string): boolean => !SAYS_YES.test(message) && USER_ASKS.test(message.replace(/\bdo (?:it|that)\b/i, ''));
+
+const LONG_AGO = /早就|已|之前|刚才|刚刚|上次|\b(?:already|earlier|before)\b/i;
+const SCHEDULED_OR_CHANGED = /[排改换调建]|\b(?:(?:re)?scheduled|changed|moved|updated|created|added|set)\b/i;
+/** 早就照看过的排好了、又说了一次行：「已经排好了」「已经改成早上七点了」这一小句是实话，去掉再判断。早就排好的有几份，最多去掉几小句；对勾都去掉，它也隔开两句 */
+export function withoutScheduledAck(text: string, plans: number): string {
+  let left = plans;
+  return text.replace(/[✓✔☑✅]/g, '\n').split(/([，,。.？?！!；;\n])/).map((clause) => {
+    if (left === 0 || !LONG_AGO.test(clause) || !SCHEDULED_OR_CHANGED.test(clause)) return clause;
+    left--;
+    return '…';
+  }).join('');
 }
 
 const EMPTY_REPLY_TEXTS: Record<Language, string> = {
@@ -363,3 +419,9 @@ const RECORD_HINTS: Record<Language, string> = {
   en: ' For the goals listed above: if the user stated the result of one, record it with update_task and reply only after it succeeds; if they are only asking whether it was recorded or what the result is, state it from the list without looking it up (for example "Running: missed, too much overtime") and don\'t say you recorded it; if they didn\'t state a result or ask you to change or drop it, leave that goal alone.',
 };
 export const recordCorrectionHint = (language: Language): string => RECORD_HINTS[language];
+
+const PLAN_HINTS: Record<Language, string> = {
+  zh: '如果用户已经同意给他看过的排法，调用 schedule_plan，成功之后再回复；还在等用户同意，就再问一遍，不要说排好了。',
+  en: " If the user has agreed to the schedule you showed them, call schedule_plan and reply only after it succeeds; if you're still waiting for their answer, ask again and don't say it's scheduled.",
+};
+export const planCorrectionHint = (language: Language): string => PLAN_HINTS[language];

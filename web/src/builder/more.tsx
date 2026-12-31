@@ -4,6 +4,7 @@ import { Basics, DailyRequest, Fields, Lines, Talk } from './basics';
 import { Chips, Input, Pick, Remove } from './controls';
 import { Ability, Action, blankAbility, blankField, Daily, PageShow } from './draft';
 import { editDraft, issueAt, useFocusNew } from './edit';
+import { MorePlan } from './plan';
 import { MoreRemind } from './remind';
 import { current } from './state';
 import { Builder } from './useBuilder';
@@ -89,6 +90,7 @@ export function More({ b }: P) {
         )}
       </Part>
       <Part title={t('pluginBuilderPartRemind')}><MoreRemind b={b} /></Part>
+      <Part title={t('pluginBuilderPartPlan')}><MorePlan b={b} /></Part>
     </>
   );
 }

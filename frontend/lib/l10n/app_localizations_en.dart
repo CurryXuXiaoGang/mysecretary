@@ -1368,6 +1368,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Deleting removes this plugin and everything it recorded.';
 
   @override
+  String get pluginDeletePlanNote =>
+      'Practice already in your schedule stays, and no more will be added. To clear it, just tell your secretary.';
+
+  @override
   String get pluginBuilderTitleNew => 'New plugin';
 
   @override
@@ -1985,6 +1989,173 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pluginBuilderSceneRemindNote => 'Open it and just reply';
+
+  @override
+  String get pluginBuilderPlanTitle => 'What do you want to practice?';
+
+  @override
+  String get pluginBuilderPlanHint =>
+      'What to practice, where you are now, how often you can';
+
+  @override
+  String get pluginBuilderPlanDraft => 'Draft a plan with AI (about 1 point)';
+
+  @override
+  String get pluginBuilderPlanDrafting => 'Drafting, this takes a moment…';
+
+  @override
+  String get pluginBuilderPlanRedraft =>
+      'Draft again (about 1 point), replaces this plan';
+
+  @override
+  String get pluginBuilderPlanOwn => 'Or write it yourself';
+
+  @override
+  String get pluginBuilderNeedPlan => 'draft a plan, or write your own';
+
+  @override
+  String get pluginBuilderPlanLook => 'Look over the plan';
+
+  @override
+  String pluginBuilderPlanWeeks(int from, int to) {
+    return 'Weeks $from–$to';
+  }
+
+  @override
+  String pluginBuilderPlanWeek(int from) {
+    return 'Week $from';
+  }
+
+  @override
+  String pluginBuilderPlanPractice(String title, String times, int minutes) {
+    return '$title, $times× a week, $minutes min';
+  }
+
+  @override
+  String pluginBuilderPlanGoal(String text) {
+    return 'Goal: $text';
+  }
+
+  @override
+  String get pluginBuilderPlanStageName => 'Name of this part';
+
+  @override
+  String get pluginBuilderPlanStageWeeks => 'How many weeks';
+
+  @override
+  String pluginBuilderPlanWeekCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count weeks',
+      one: '$count week',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get pluginBuilderPlanWhat => 'What to do';
+
+  @override
+  String pluginBuilderPlanTimes(int count) {
+    return '$count× a week';
+  }
+
+  @override
+  String pluginBuilderPlanMinutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String get pluginBuilderPlanHow => 'How (optional)';
+
+  @override
+  String get pluginBuilderPlanOutcome => 'What you\'ll be able to do';
+
+  @override
+  String pluginBuilderPlanAddPractice(int max) {
+    return '+ Add an exercise (up to $max)';
+  }
+
+  @override
+  String pluginBuilderPlanAddStage(int max) {
+    return '+ Add a part (up to $max)';
+  }
+
+  @override
+  String get pluginBuilderPlanRemoveStage => 'Remove this part';
+
+  @override
+  String get pluginBuilderPlanDraftNote =>
+      'This is a draft by AI, so make it fit you. Go at your own pace, and check with a doctor if you\'re injured';
+
+  @override
+  String get pluginBuilderPlanOwnNote =>
+      'Go at your own pace, and check with a doctor if you\'re injured';
+
+  @override
+  String pluginBuilderPlanEditNote(String name) {
+    return 'Practice already scheduled stays the same; new weeks use the new plan. Keep parts you\'ve finished, or later ones move up. To switch now, tell your secretary \"Reschedule $name\"';
+  }
+
+  @override
+  String get pluginBuilderPlanStart => 'To start, say';
+
+  @override
+  String pluginBuilderAutoPlanStart(String name) {
+    return 'Start $name';
+  }
+
+  @override
+  String pluginBuilderAutoPlanStartShort(String name) {
+    return 'Start $name';
+  }
+
+  @override
+  String pluginBuilderAutoIntroPlan(int weeks, String times) {
+    String _temp0 = intl.Intl.pluralLogic(
+      weeks,
+      locale: localeName,
+      other: '$weeks weeks',
+      one: '$weeks week',
+    );
+    return '$_temp0, $times× a week';
+  }
+
+  @override
+  String get pluginBuilderNeedPlanStageName => 'a name for this part';
+
+  @override
+  String get pluginBuilderNeedPlanPractice => 'what to do';
+
+  @override
+  String get pluginBuilderNeedPlanOutcome => 'what you\'ll be able to do';
+
+  @override
+  String pluginBuilderPlanTooOften(int max) {
+    return 'Up to $max times a week';
+  }
+
+  @override
+  String pluginBuilderPlanTooLong(int max) {
+    return 'Up to $max weeks in total';
+  }
+
+  @override
+  String get pluginBuilderScenePlan => 'When you want to start';
+
+  @override
+  String get pluginBuilderScenePlanNote =>
+      'Nothing is scheduled until you agree. Later weeks are added every night';
+
+  @override
+  String get pluginBuilderPartPlan => 'Practice plan';
+
+  @override
+  String get pluginBuilderPlanAdd => '+ Add a practice plan';
+
+  @override
+  String get pluginBuilderPlanRemove => 'Remove this plan';
 
   @override
   String get pluginReminderOnThisPhone => 'Remind me on this phone';

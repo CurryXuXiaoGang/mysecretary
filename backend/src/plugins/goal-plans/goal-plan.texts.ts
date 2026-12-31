@@ -19,7 +19,7 @@ export const GOAL_PLAN_TEXTS: Record<Language, {
       '不经你同意不会建任何任务',
     ],
     viewPlanDescription:
-      '用户说出和这份方案对得上的宽泛目标、要拆解时先调用。有开始前的问题就一个一个问，再按方案给预览：起步阶段、共几周到哪天结束、每周几次每次多久、打算排在哪几天几点、前30天建几条；预览里不用「· 名称 · 时间」的行，也不说排好了。用户同意后才用create_task建带方案的目标、用decompose_task按练习代号建前30天。用户说不用方案就照常拆。',
+      '用户说出和这份方案对得上的宽泛目标，或者问方案里练什么、怎么练时先调用。要照它练的：有开始前的问题就一个一个问，问完用 preview_plan 给用户看怎么排，带上从第几段开始。用户说不用方案就照常拆。',
   },
   en: {
     dataLocation: 'The plan content is provided and stored by us. Tasks scheduled from the plan are your own tasks and are stored like any other task.',
@@ -33,7 +33,7 @@ export const GOAL_PLAN_TEXTS: Record<Language, {
       'It never creates a task without your agreement',
     ],
     viewPlanDescription:
-      'Use when the user names a broad goal this plan fits. Ask its start questions, then preview stages, end date, days and times (no "· name · time" lines). Create goal and tasks only after user agrees.',
+      "Use when the user names a broad goal this plan fits or asks what's in it. To begin: ask its questions (if any) one by one, then use preview_plan with the start stage. If they decline, plan as usual.",
   },
 };
 

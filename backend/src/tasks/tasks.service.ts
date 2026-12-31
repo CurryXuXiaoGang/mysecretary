@@ -1,13 +1,16 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, In } from 'typeorm';
+import { Repository, DataSource, EntityManager, In } from 'typeorm';
 import { AnalyticsService } from '../analytics/analytics.service';
-import { todayCN } from '../common/date.util';
+import { addDays, clockIn } from '../common/clock.util';
+import { dateToCN, todayCN } from '../common/date.util';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { TaskUpdateError, taskNotFound } from './task-errors';
 import { withTaskHistory } from './task-history';
+import { lockPlanRows, lockPlans } from './task-lock';
+import { isUpcomingPractice } from './task-plan.service';
 import { buildMonthlyReview, buildReviewGoals, shiftMonth } from './monthly-review';
 import type { MonthlyReview, ReviewGoals } from './monthly-review';
 import {
@@ -252,14 +255,19 @@ export class TasksService {
       }
       return task;
     });
-    // 只有聊天会走到这里；按拆解方案（插件）建的目标和练习算插件带来的
-    void this.analytics.record(created.userId, 'task_created', { level: created.level, via: created.planId || created.planPractice ? 'plugin' : 'chat' });
+    // 只有聊天会走到这里；照练习计划排的走 TaskPlanService，在那边记
+    void this.analytics.record(created.userId, 'task_created', { level: created.level, via: 'chat' });
     return created;
   }
 
-  async updateTask(taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string): Promise<Task | null> {
+  /** practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带 */
+  async updateTask(
+    taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string,
+  ): Promise<(Task & { practicesRemoved?: number }) | null> {
     let previous: Task;
     const updated = await this.dataSource.transaction(async (manager) => {
+      // 正在照计划排的等它写完再读：不然记下的是它写之前的样子，撤销时会把目标上说好的钟点也退回去
+      await lockPlans(manager, userId);
       const repo = manager.getRepository(Task);
       const existing = await repo.findOne({ where: { id: taskId, userId } });
       if (!existing) return null;
@@ -274,6 +282,7 @@ export class TasksService {
       const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
       await repo.update({ id: taskId, userId }, set);
       const saved = await repo.findOne({ where: { id: taskId, userId } });
+      const practicesRemoved = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, fields.status, change, timezone) : 0;
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
         await this.taskUndoService.recordOperation(manager, change, {
@@ -283,10 +292,33 @@ export class TasksService {
           after,
         });
       }
-      return saved;
+      return practicesRemoved > 0 ? Object.assign(saved, { practicesRemoved }) : saved;
     });
     if (updated) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
     return updated;
+  }
+
+  // 照计划排的目标提前结束了，后面的练习一起删掉：最后一天往前改的，删那天以后的；取消、没做到的，删还没到钟点的。
+  // 标成完成的不删：秘书认错一次，后面的就全没了。排到哪天也退回去，以后又接着练，夜里才接得上。返回删掉几次
+  private async endPlanEarly(
+    manager: EntityManager, before: Task, saved: Task, status: number | undefined, change?: TaskChangeContext, timezone?: string,
+  ): Promise<number> {
+    const now = new Date(), zone = timezone || 'Asia/Shanghai', today = dateToCN(now, zone);
+    // 练到哪天为止，两样一起改的取早的。看的是存进去以后的日子：模型写的可能少个 0
+    const [last] = [
+      ...(status === 3 || status === 4 ? [addDays(today, -1)] : []),
+      ...(saved.periodEnd < before.periodEnd ? [saved.periodEnd] : []),
+    ].sort();
+    if (!last) return 0;
+
+    const { id, userId } = saved, { through } = before.planSchedule, repo = manager.getRepository(Task);
+    saved.planSchedule = { ...before.planSchedule, through: through < last ? through : last };
+    await repo.update(id, { planSchedule: saved.planSchedule });
+    await lockPlanRows(manager, userId);
+    const practices = await repo.find({ where: { userId, parentId: id }, order: { id: 'ASC' } });
+    const late = practices.filter((task) => task.periodStart > last && isUpcomingPractice(task, { today, clock: clockIn(now, zone) }));
+    await this.taskUndoService.removeTasks(manager, late.map((task) => task.id), userId, change);
+    return late.length;
   }
 
   // 日级任务在未完成和已完成之间变，算勾选；其余的变化合成一条修改。值没变的不记
@@ -323,6 +355,8 @@ export class TasksService {
 
   async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<boolean> {
     const deleted = await this.dataSource.transaction(async (manager) => {
+      // 正在照计划排的等它写完：不然刚建的练习还挂在目标下面，目标删不掉
+      await lockPlans(manager, userId);
       const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
       if (!tree) return null;
 
@@ -346,6 +380,8 @@ export class TasksService {
   // 删除记成单独的一批（没有来源消息），之后可以被「撤销上一次修改」恢复
   async deleteDailyTask(taskId: string, userId: string): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
+      // 和撤销排队：不然同时来的撤销看不到这次删除，会去撤更早的，之后再撤又把删掉的放回来
+      await lockPlans(manager, userId);
       const locked: Array<{ level: number }> = await manager.query(
         'SELECT level FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE',
         [taskId, userId],
@@ -389,11 +425,5 @@ export class TasksService {
       .orderBy('t.level', 'ASC')
       .addOrderBy('t.period_start', 'ASC')
       .getMany();
-  }
-
-  async findActiveGoalWithPlan(userId: string, planId: string): Promise<Task | null> {
-    return this.taskRepo.findOne({
-      where: { userId, planId, status: 1 },
-    });
   }
 }

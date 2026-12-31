@@ -2462,6 +2462,12 @@ abstract class AppLocalizations {
   /// **'删除后，这个插件和它记下的内容都会删除'**
   String get pluginDeleteConfirm;
 
+  /// No description provided for @pluginDeletePlanNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声'**
+  String get pluginDeletePlanNote;
+
   /// No description provided for @pluginBuilderTitleNew.
   ///
   /// In zh, this message translates to:
@@ -3511,6 +3517,246 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'点开，回一句就行'**
   String get pluginBuilderSceneRemindNote;
+
+  /// No description provided for @pluginBuilderPlanTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你想练什么？'**
+  String get pluginBuilderPlanTitle;
+
+  /// No description provided for @pluginBuilderPlanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'想练什么、现在什么水平、一周能练几次'**
+  String get pluginBuilderPlanHint;
+
+  /// No description provided for @pluginBuilderPlanDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'让 AI 起草计划（约 1 点）'**
+  String get pluginBuilderPlanDraft;
+
+  /// No description provided for @pluginBuilderPlanDrafting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在起草，要等一会儿…'**
+  String get pluginBuilderPlanDrafting;
+
+  /// No description provided for @pluginBuilderPlanRedraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新起草（约 1 点），会换掉现在这份'**
+  String get pluginBuilderPlanRedraft;
+
+  /// No description provided for @pluginBuilderPlanOwn.
+  ///
+  /// In zh, this message translates to:
+  /// **'也可以自己一项一项写'**
+  String get pluginBuilderPlanOwn;
+
+  /// No description provided for @pluginBuilderNeedPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'让 AI 起草，或者自己写'**
+  String get pluginBuilderNeedPlan;
+
+  /// No description provided for @pluginBuilderPlanLook.
+  ///
+  /// In zh, this message translates to:
+  /// **'看看这份计划'**
+  String get pluginBuilderPlanLook;
+
+  /// No description provided for @pluginBuilderPlanWeeks.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {from}–{to} 周'**
+  String pluginBuilderPlanWeeks(int from, int to);
+
+  /// No description provided for @pluginBuilderPlanWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {from} 周'**
+  String pluginBuilderPlanWeek(int from);
+
+  /// No description provided for @pluginBuilderPlanPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title}，每周 {times} 次，每次 {minutes} 分钟'**
+  String pluginBuilderPlanPractice(String title, String times, int minutes);
+
+  /// No description provided for @pluginBuilderPlanGoal.
+  ///
+  /// In zh, this message translates to:
+  /// **'练到：{text}'**
+  String pluginBuilderPlanGoal(String text);
+
+  /// No description provided for @pluginBuilderPlanStageName.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一段叫什么'**
+  String get pluginBuilderPlanStageName;
+
+  /// No description provided for @pluginBuilderPlanStageWeeks.
+  ///
+  /// In zh, this message translates to:
+  /// **'练几周'**
+  String get pluginBuilderPlanStageWeeks;
+
+  /// No description provided for @pluginBuilderPlanWeekCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 周'**
+  String pluginBuilderPlanWeekCount(int count);
+
+  /// No description provided for @pluginBuilderPlanWhat.
+  ///
+  /// In zh, this message translates to:
+  /// **'练什么'**
+  String get pluginBuilderPlanWhat;
+
+  /// No description provided for @pluginBuilderPlanTimes.
+  ///
+  /// In zh, this message translates to:
+  /// **'每周 {count} 次'**
+  String pluginBuilderPlanTimes(int count);
+
+  /// No description provided for @pluginBuilderPlanMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次 {count} 分钟'**
+  String pluginBuilderPlanMinutes(int count);
+
+  /// No description provided for @pluginBuilderPlanHow.
+  ///
+  /// In zh, this message translates to:
+  /// **'怎么练（可以不写）'**
+  String get pluginBuilderPlanHow;
+
+  /// No description provided for @pluginBuilderPlanOutcome.
+  ///
+  /// In zh, this message translates to:
+  /// **'练到什么程度'**
+  String get pluginBuilderPlanOutcome;
+
+  /// No description provided for @pluginBuilderPlanAddPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再加一项练习（最多 {max} 项）'**
+  String pluginBuilderPlanAddPractice(int max);
+
+  /// No description provided for @pluginBuilderPlanAddStage.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 再加一段（最多 {max} 段）'**
+  String pluginBuilderPlanAddStage(int max);
+
+  /// No description provided for @pluginBuilderPlanRemoveStage.
+  ///
+  /// In zh, this message translates to:
+  /// **'删掉这一段'**
+  String get pluginBuilderPlanRemoveStage;
+
+  /// No description provided for @pluginBuilderPlanDraftNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'这是 AI 写的草稿，改成适合你的。量力而行，有伤病先问医生'**
+  String get pluginBuilderPlanDraftNote;
+
+  /// No description provided for @pluginBuilderPlanOwnNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'量力而行，有伤病先问医生'**
+  String get pluginBuilderPlanOwnNote;
+
+  /// No description provided for @pluginBuilderPlanEditNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'已经排好的练习不变，以后新排的用新的计划。练完的段也留着，删了后面的会提前。想马上都换成新的，对秘书说\"重新排一下{name}\"'**
+  String pluginBuilderPlanEditNote(String name);
+
+  /// No description provided for @pluginBuilderPlanStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'想开始时，说'**
+  String get pluginBuilderPlanStart;
+
+  /// No description provided for @pluginBuilderAutoPlanStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始练{name}'**
+  String pluginBuilderAutoPlanStart(String name);
+
+  /// No description provided for @pluginBuilderAutoPlanStartShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始{name}'**
+  String pluginBuilderAutoPlanStartShort(String name);
+
+  /// No description provided for @pluginBuilderAutoIntroPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'一共 {weeks} 周，每周 {times} 次'**
+  String pluginBuilderAutoIntroPlan(int weeks, String times);
+
+  /// No description provided for @pluginBuilderNeedPlanStageName.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下这一段叫什么'**
+  String get pluginBuilderNeedPlanStageName;
+
+  /// No description provided for @pluginBuilderNeedPlanPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下练什么'**
+  String get pluginBuilderNeedPlanPractice;
+
+  /// No description provided for @pluginBuilderNeedPlanOutcome.
+  ///
+  /// In zh, this message translates to:
+  /// **'写一下练到什么程度'**
+  String get pluginBuilderNeedPlanOutcome;
+
+  /// No description provided for @pluginBuilderPlanTooOften.
+  ///
+  /// In zh, this message translates to:
+  /// **'一周最多练 {max} 次'**
+  String pluginBuilderPlanTooOften(int max);
+
+  /// No description provided for @pluginBuilderPlanTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'一共最多 {max} 周'**
+  String pluginBuilderPlanTooLong(int max);
+
+  /// No description provided for @pluginBuilderScenePlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'想开始的时候'**
+  String get pluginBuilderScenePlan;
+
+  /// No description provided for @pluginBuilderScenePlanNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'说行之前不会建任务，后面几周夜里接着排'**
+  String get pluginBuilderScenePlanNote;
+
+  /// No description provided for @pluginBuilderPartPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'练习计划'**
+  String get pluginBuilderPartPlan;
+
+  /// No description provided for @pluginBuilderPlanAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'＋ 加一份练习计划'**
+  String get pluginBuilderPlanAdd;
+
+  /// No description provided for @pluginBuilderPlanRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'不要这份计划'**
+  String get pluginBuilderPlanRemove;
 
   /// No description provided for @pluginReminderOnThisPhone.
   ///

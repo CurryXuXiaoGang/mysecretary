@@ -1,20 +1,22 @@
 import {
   BadGatewayException, BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException,
-  HttpStatus, NotFoundException, Param, Post, Put,
+  HttpStatus, NotFoundException, Param, Post, Put, Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { User } from '../../users/entities/user.entity';
 import { currentLanguage } from '../../i18n/language-context';
 import { t } from '../../i18n/messages';
 import { toHttpException } from '../plugin-errors';
-import { RecipeTryDto, type RecipePreviewDto } from '../plugins.dto';
+import { PlanDraftDto, RecipeTryDto, type RecipePreviewDto } from '../plugins.dto';
+import { PlanDraftError } from './plan-draft';
 import {
   RecipeForbiddenError, RecipeInvalidError, RecipeNoCreditsError, RecipeTryFailedError, UserPluginsService,
 } from './user-plugins.service';
 
 // 不在白名单 403；插件包不合格 400（message 是第一条原因，issues 是全部，App 直接显示 message）；
-// 试写时点数不够 402（code 和聊天一样）、没写出来 502；
+// 试写、起草时点数不够 402（code 和聊天一样）、没写出来 502；
 // 找不到 404 等其他插件错误交给 toHttpException（不认识的错误它会原样抛出）
 function toRecipeHttpException(err: unknown): HttpException {
   if (err instanceof RecipeForbiddenError) return new ForbiddenException({ message: t('recipe.forbidden') });
@@ -23,6 +25,7 @@ function toRecipeHttpException(err: unknown): HttpException {
     return new HttpException({ message: t('recipe.noCredits'), code: 'INSUFFICIENT_CREDITS' }, HttpStatus.PAYMENT_REQUIRED);
   }
   if (err instanceof RecipeTryFailedError) return new BadGatewayException({ message: t('recipe.tryFailed') });
+  if (err instanceof PlanDraftError) return new BadGatewayException({ message: t('recipe.draftFailed') });
   return toHttpException(err);
 }
 
@@ -51,6 +54,23 @@ export class UserPluginsController {
     try {
       return await this.userPlugins.tryWrite(user, body, currentLanguage());
     } catch (err) {
+      throw toRecipeHttpException(err);
+    }
+  }
+
+  @Post('plan-draft')
+  @HttpCode(200)
+  @ApiOperation({ summary: '按一句话起草练习计划：调一次模型、按输出扣点，不保存；点数不够 402，没起草出来 502（不扣点）；请求断开就停，不扣点' })
+  async draftPlan(@CurrentUser() user: User, @Body() body: PlanDraftDto, @Res() res: Response): Promise<void> {
+    const left = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) left.abort(); });
+    // 登录守卫查库的时候人就走了的，上面等不到 close
+    if (res.destroyed) left.abort();
+    try {
+      res.json(await this.userPlugins.draftPlan(user, body, currentLanguage(), left.signal));
+    } catch (err) {
+      // 人走了，没有人收，什么都不回
+      if (err instanceof PlanDraftError && err.kind === 'aborted') return;
       throw toRecipeHttpException(err);
     }
   }

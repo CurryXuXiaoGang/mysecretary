@@ -4,6 +4,7 @@ import { createTestDataSource, destroyTestDataSource } from '../testing/test-db'
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb } from '../plugins/testing/plugins-http-fixture';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
 import { RECIPE_COLORS, type RecipePackage } from '../plugins/recipes/recipe-package';
+import { PUSHUPS } from '../plugins/testing/pushups';
 import type { User } from '../users/entities/user.entity';
 import { ChatMessage } from './entities/chat-message.entity';
 import { ChatService } from './chat.service';
@@ -127,5 +128,13 @@ describe.skipIf(!ds)('回答插件的提问', () => {
     const walk = { ...NO_REMIND, name: '起来走走', record: undefined, abilities: [], page: undefined, remind: { times: ['10:00'], days: EVERY_DAY, text: '起来走走' } };
     const id = await insertRecipe(ds!, userA, walk, { install: true });
     expect(await bridge.questionOf(userOf(userA), id)).toMatchObject({ name: '起来走走', text: '起来走走', tools: [] });
+  });
+
+  it('有练习计划的：看计划不算能用来回答的工具，不记东西的回一句"练完了"和只提醒的一样', async () => {
+    const remind = { times: ['19:30'], days: EVERY_DAY, text: '该练俯卧撑了' };
+    const planOnly = await insertRecipe(ds!, userA, { ...PUSHUPS, remind }, { install: true });
+    expect(await bridge.questionOf(userOf(userA), planOnly)).toMatchObject({ text: '该练俯卧撑了', tools: [], saves: false });
+    const saves = await insertRecipe(ds!, userA, { ...PUSHUPS, remind, record: WEIGHT.record, abilities: [WEIGHT.abilities[0]] }, { install: true });
+    expect(await bridge.questionOf(userOf(userA), saves)).toMatchObject({ tools: [`plugin_${saves.replace('-', '_')}__add_record`], saves: true });
   });
 });

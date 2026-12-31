@@ -76,6 +76,7 @@ PluginSummary makePluginSummary({
   String kind = 'plugin',
   bool mine = false,
   bool needsFix = false,
+  bool hasPlan = false,
 }) =>
     PluginSummary(
       id: id,
@@ -88,6 +89,7 @@ PluginSummary makePluginSummary({
       kind: kind,
       mine: mine,
       needsFix: needsFix,
+      hasPlan: hasPlan,
     );
 
 Map<String, dynamic> makeDetailJson({
@@ -95,6 +97,7 @@ Map<String, dynamic> makeDetailJson({
   String kind = 'plugin',
   bool mine = false,
   bool needsFix = false,
+  bool hasPlan = false,
 }) =>
     {
       'id': 'ai-news',
@@ -107,6 +110,7 @@ Map<String, dynamic> makeDetailJson({
       'kind': kind,
       'mine': mine,
       'needsFix': needsFix,
+      'hasPlan': hasPlan,
       'description': '每天用 AI 为你精选最新的人工智能资讯。',
       'dataLocation': '摘要存在你的账号里，原文在各新闻网站上。',
       'willDo': ['查看今日 AI 新闻'],
@@ -324,6 +328,7 @@ void main() {
 
       // 确认对话框
       expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsOneWidget);
+      expect(find.textContaining('已经排好的任务'), findsNothing, reason: '没有练习计划的，还是原来那一句');
 
       // 取消
       await tester.tap(find.text('取消'));
@@ -343,6 +348,36 @@ void main() {
 
       expect(find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排'), findsOneWidget);
       expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsNothing);
+    });
+
+    testWidgets('Scenario 卸载自建的计划：和拆解方案一句话，不说数据会删除；卸载以后能重新安装', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(name: '俯卧撑', installed: true, kind: 'plan', mine: true, hasPlan: true)],
+        detailJson: makeDetailJson(installed: true, kind: 'plan', mine: true, hasPlan: true),
+      );
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      expect(find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排'), findsOneWidget);
+      expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsNothing);
+
+      await tester.tap(find.text('卸载')); // 确认
+      await tester.pumpAndSettle();
+      expect(find.text('安装'), findsOneWidget);
+    });
+
+    testWidgets('又记东西又有计划的：卸载时两句都说，先说数据会删除', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(name: '体重记录', installed: true, kind: 'recipe', mine: true, hasPlan: true)],
+        detailJson: makeDetailJson(installed: true, kind: 'recipe', mine: true, hasPlan: true),
+      );
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      final data = find.text('卸载后，这个插件为你保存的数据会被删除');
+      final tasks = find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排');
+      expect([data.evaluate().length, tasks.evaluate().length], [1, 1]);
+      expect(tester.getTopLeft(tasks).dy, greaterThan(tester.getBottomLeft(data).dy));
     });
 
     testWidgets('确认卸载后按钮变回"安装"', (tester) async {
@@ -401,6 +436,98 @@ void main() {
       expect(find.text('Plan'), findsOneWidget);
     });
   });
+
+  // ——— 自建的计划 ———
+
+  group('Scenario 自建的计划有两个标签', () {
+    Rect tag(WidgetTester tester, String text) =>
+        tester.getRect(find.ancestor(of: find.text(text), matching: find.byType(Container)).first);
+
+    for (final (locale, mine, plan) in [(testZh, '我建的', '方案'), (testEn, 'Mine', 'Plan')]) {
+      testWidgets('列表页："$mine"和"$plan"都写在名字下面，中间空开；只有一个标签的还在右边', (tester) async {
+        await pumpList(
+          tester,
+          [
+            makePluginSummary(id: 'u-abc', name: '俯卧撑', kind: 'plan', mine: true, hasPlan: true),
+            makePluginSummary(id: 'u-def', name: '喝水记录', kind: 'recipe', mine: true),
+          ],
+          locale: locale,
+        );
+        expect(find.text(mine), findsNWidgets(2));
+        expect(find.text(plan), findsOneWidget, reason: '不是只有计划的没有');
+        final name = tester.getRect(find.text('俯卧撑'));
+        expect(tag(tester, plan).left, greaterThan(tag(tester, mine).right));
+        for (final text in [mine, plan]) {
+          expect(tag(tester, text).top, greaterThanOrEqualTo(name.bottom), reason: text);
+          expect(tag(tester, text).left, lessThan(name.right), reason: text);
+        }
+        final one = tester.getRect(find.text(mine).last);
+        expect(one.left, greaterThan(tester.getRect(find.text('喝水记录')).right));
+      });
+
+      testWidgets('详情页：名字和简介下面，"$mine"和"$plan"在同一行，先后和列表页一样', (tester) async {
+        await pumpDetail(
+          tester,
+          [makePluginSummary(kind: 'plan', mine: true, hasPlan: true)],
+          detailJson: makeDetailJson(kind: 'plan', mine: true, hasPlan: true),
+          locale: locale,
+        );
+        final intro = tester.getRect(find.text('每天精选 AI 资讯'));
+        expect(tag(tester, mine).topLeft, intro.bottomLeft + const Offset(0, 4));
+        expect(tag(tester, plan).topLeft, tag(tester, mine).topRight + const Offset(4, 0));
+      });
+
+      testWidgets('详情页：只有"$mine"、只有"$plan"的，样子和以前一样，紧跟在简介下面', (tester) async {
+        for (final (text, kind, own) in [(mine, 'recipe', true), (plan, 'plan', false)]) {
+          await pumpDetail(
+            tester,
+            [makePluginSummary(kind: kind, mine: own)],
+            detailJson: makeDetailJson(kind: kind, mine: own),
+            locale: locale,
+          );
+          expect(find.text(text), findsOneWidget);
+          expect(tag(tester, text).topLeft, tester.getBottomLeft(find.text('每天精选 AI 资讯')) + const Offset(0, 4), reason: text);
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    testWidgets('详情页：放不下一行就换行，不溢出', (tester) async {
+      tester.view
+        ..physicalSize = const Size(320, 700)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 5;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await pumpDetail(
+        tester,
+        [makePluginSummary(kind: 'plan', mine: true, hasPlan: true)],
+        detailJson: makeDetailJson(kind: 'plan', mine: true, hasPlan: true),
+      );
+      expect(tester.takeException(), isNull);
+      expect(tag(tester, '方案').topLeft, tag(tester, '我建的').bottomLeft + const Offset(0, 4));
+    });
+  });
+
+  for (final (width, scale) in [(320.0, 1.3), (360.0, 2.0)]) {
+    testWidgets('自建的计划：${width.toInt()} 宽、$scale 倍字号，列表里名字还是一行，标签都在它下面', (tester) async {
+      tester.view
+        ..physicalSize = Size(width, 700)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await pumpList(tester, [
+        makePluginSummary(id: 'u-abc', name: '俯卧撑', intro: '一共 12 周，每周 3 次', kind: 'plan', mine: true, hasPlan: true, installed: true),
+      ]);
+      expect(tester.takeException(), isNull);
+      final name = tester.getRect(find.text('俯卧撑'));
+      expect(name.height, closeTo(15 * 1.5 * scale, 1));
+      for (final text in ['我建的', '方案']) {
+        expect(tester.getRect(find.text(text)).top, greaterThan(name.bottom), reason: text);
+      }
+    });
+  }
 
   // ─── Task 8.2 — 列表页自建标签和新建按钮 ───────────────────────────────────
 
@@ -503,6 +630,38 @@ void main() {
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(find.textContaining('删除后'), findsOneWidget);
+    });
+
+    testWidgets('Scenario 删掉练到一半的计划：确认时写明已经排好的练习还在、以后不再排新的；没点确认不会删', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(name: '俯卧撑', installed: true, kind: 'plan', mine: true, hasPlan: true)],
+        detailJson: makeDetailJson(installed: true, kind: 'plan', mine: true, hasPlan: true),
+      );
+      final plugin = find.text('删除后，这个插件和它记下的内容都会删除');
+      final practice = find.text('已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声');
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect([plugin.evaluate().length, practice.evaluate().length], [1, 1]);
+      expect(tester.getTopLeft(practice).dy, greaterThan(tester.getBottomLeft(plugin).dy));
+      expect(http.requests.where((r) => r.method == 'DELETE'), isEmpty);
+
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(practice, findsNothing);
+      expect(http.requests.where((r) => r.method == 'DELETE'), isEmpty);
+    });
+
+    testWidgets('没有练习计划的：删除确认还是原来那一句', (tester) async {
+      await pumpDetail(
+        tester,
+        [makePluginSummary(installed: true, kind: 'recipe', mine: true)],
+        detailJson: makeDetailJson(installed: true, kind: 'recipe', mine: true),
+      );
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      expect(find.text('删除后，这个插件和它记下的内容都会删除'), findsOneWidget);
+      expect(find.textContaining('已经排好的练习'), findsNothing);
     });
 
     testWidgets('点击"取消"隐藏确认块', (tester) async {

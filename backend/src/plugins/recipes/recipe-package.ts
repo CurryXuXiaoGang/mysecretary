@@ -4,6 +4,7 @@ import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
 import type { MessageKey } from '../../i18n/messages';
 import type { PluginReminder } from '../plugin.types';
+import { planIssues, type RecipePlan } from './recipe-plan';
 
 // ─── 常量 ────────────────────────────────────────────────────────────────────
 
@@ -16,6 +17,9 @@ export const RECIPE_LIMITS = {
   suggestions: 10, suggestionTitle: 60, durationMin: 5, durationMax: 480,
   recentMaxDays: 31, recentDefaultDays: 7,
   remindTimes: 6, remindText: 100,
+  planStages: 6, planPractices: 3, planStageWeeks: 12, planTotalWeeks: 52, planTimes: 7, planMinutesMin: 5, planMinutesMax: 120,
+  planStageNameZh: 8, planStageNameEn: 20, planOutcomeZh: 60, planOutcomeEn: 120, planPracticeZh: 20, planPracticeEn: 40,
+  planHowToZh: 150, planHowToEn: 300, planWish: 300,
 } as const;
 
 export const RECIPE_COLORS = [
@@ -68,6 +72,7 @@ export interface RecipePackage {
   daily?: RecipeDaily;
   page?: RecipePage;
   remind?: PluginReminder;
+  plan?: RecipePlan;
 }
 
 export interface RecipeIssue { path: string; reason: string }
@@ -127,6 +132,20 @@ const remindSchema = z.object({
   text: trimmed,
 });
 
+const planSchema = z.object({
+  start: trimmed,
+  stages: z.array(z.object({
+    name: trimmed,
+    weeks: z.number().int(),
+    outcome: trimmed,
+    practices: z.array(
+      z.object({ title: trimmed, timesPerWeek: z.number().int(), minutes: z.number().int(), howTo: trimmed.optional() })
+        // 没写怎么练的不留空的键
+        .transform(({ howTo, ...rest }) => (howTo ? { ...rest, howTo } : rest)),
+    ),
+  })),
+});
+
 const rawSchema = z.object({
   version: z.literal(1),
   language: z.enum(['zh', 'en']),
@@ -138,6 +157,7 @@ const rawSchema = z.object({
   daily: dailySchema.optional(),
   page: pageSchema.optional(),
   remind: remindSchema.optional(),
+  plan: planSchema.optional(),
 });
 
 function msg(key: MessageKey, params: Record<string, string | number>, lang: Language): string {
@@ -375,8 +395,11 @@ export function checkRecipePackage(
     checkText('remind.text', remind.text, RECIPE_LIMITS.remindText, 'recipe.missing.remindText', 'recipe.invalid.remindText');
   }
 
-  // empty check: at least one of abilities / daily / page / remind
-  if (data.abilities.length === 0 && !data.daily && !data.page && !remind) {
+  // plan
+  if (data.plan) planIssues(data.plan, lang, addIssue);
+
+  // empty check: at least one of abilities / daily / page / remind / plan
+  if (data.abilities.length === 0 && !data.daily && !data.page && !remind && !data.plan) {
     addIssue('', 'recipe.invalid.empty');
   }
 
@@ -420,6 +443,7 @@ export function checkRecipePackage(
     ...(data.daily ? { daily: data.daily as RecipeDaily } : {}),
     ...(data.page ? { page: data.page as RecipePage } : {}),
     ...(remind ? { remind } : {}),
+    ...(data.plan ? { plan: data.plan } : {}),
   };
 
   return { ok: true, pkg };

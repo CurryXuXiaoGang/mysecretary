@@ -24,7 +24,7 @@ const user = {
 };
 const plugin = (id: string, name: string, extra: Partial<PluginDetail> = {}): PluginDetail => ({
   id, name, intro: '', icon: { glyph: name[0], color: '#3370FF' }, needsAccount: false, hasDailyCard: false, installed: true,
-  serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false,
+  serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false, hasPlan: false,
   description: `${name}的说明`, dataLocation: '', willDo: [], cannotDo: [], ...extra,
 });
 const NOTES = '/api/plugins/feishu-notes';

@@ -23,6 +23,10 @@ describe.skipIf(!ds)('夜间批量排期：不处理测试账户', () => {
       ds!.getRepository(BatchComputeLog),
       { llm: { invoke: vi.fn() } } as never,
       testAnalytics(),
+      null,
+      null,
+      null,
+      null,
     );
   });
   afterAll(async () => {

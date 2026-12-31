@@ -12,6 +12,7 @@ import {
   RecipeProvider, dailySettingsHash, shuffledOrder,
   type RecipeDeps,
 } from './recipe.provider';
+import { toPracticePlan } from './recipe-plan';
 import type { RecipePackage, RecipeField } from './recipe-package';
 import type { RecipeRecordBook, RecipeRecord } from './recipe-records.service';
 import { RecipeRecordError, RecipeRecordsService } from './recipe-records.service';
@@ -21,6 +22,7 @@ import { PluginDailyContent } from './entities/plugin-daily-content.entity';
 import { subDays } from './recipe-stats';
 import type { PluginUserContext } from '../plugin.types';
 import type { Language } from '../../i18n/language';
+import { fullestPlan, PUSHUPS } from '../testing/pushups';
 
 // 要真的连库的用例用它；本机没有库时这些用例跳过
 const ds: DataSource | null = await createTestDataSource([PluginRecord, PluginDailyContent]);
@@ -1681,6 +1683,123 @@ describe('delete_record 和 pick_record 边界用例', () => {
     expect(() => validatePage(page)).not.toThrow();
     const hasNotice = page.blocks.some((b: any) => b.type === 'notice');
     expect(hasNotice).toBe(false);
+  });
+});
+
+// ─── 练习计划：能排的那份、看计划、插件页 ─────────────────────────────────────
+
+describe('练习计划', () => {
+  const add = { action: 'add_record' as const, when: '用户说做了几个时', example: '今天做了 12 个' };
+  const recent = { action: 'show_recent' as const, when: '用户问最近做了几个时' };
+  const suggest = { action: 'suggest_tasks' as const, when: '用户说整理时', prompt: '整理', recentDays: 31 };
+  const record: RecipePackage['record'] = { fields: [{ key: 'f1', label: '个数', type: 'number', unit: '个' }] };
+  const remind = { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天练了吗？' };
+  const viewOf = (p: RecipeProvider) => p.capabilities.find(c => c.name === 'view_plan')!;
+  const PLAN_BLOCKS = [
+    { type: 'section', title: '第 1–4 周 · 打基础' },
+    { type: 'card_list', items: [{ title: '跪姿俯卧撑', body: '每周 3 次，每次 20 分钟\n膝盖着地，胸口贴近地面再撑起来' }] },
+    { type: 'text', text: '练到：一次能做 15 个跪姿的' },
+    { type: 'section', title: '第 5–8 周 · 上强度' },
+    { type: 'card_list', items: [{ title: '标准俯卧撑', body: '每周 3 次，每次 20 分钟' }] },
+    { type: 'text', text: '练到：一次能做 12 个' },
+    { type: 'section', title: '第 9–12 周 · 冲目标' },
+    { type: 'card_list', items: [{ title: '递增组', body: '每周 3 次，每次 20 分钟' }] },
+    { type: 'text', text: '练到：一次能做 25 个' },
+  ];
+
+  it('有计划的能取到那份能排的计划；没有计划的取不到，也没有看计划', () => {
+    expect(makeProvider(PUSHUPS)[0].practicePlan).toEqual(toPracticePlan('u-test0001', PUSHUPS));
+    const [water] = makeProvider(waterPkg);
+    expect(water.practicePlan).toBeUndefined();
+    expect(viewOf(water)).toBeUndefined();
+  });
+
+  it('Scenario 三项本事加一份计划：六项能力，看计划排在最后、只读，通过登记检查', () => {
+    const [p] = makeProvider({ ...PUSHUPS, record, abilities: [add, recent, suggest] });
+    expect(p.capabilities.map(c => c.name)).toEqual(['add_record', 'show_recent', 'suggest_tasks', 'list_records', 'remove_records', 'view_plan']);
+    expect(viewOf(p).changesData).toBe(false);
+    expect(() => validateProviders([p])).not.toThrow();
+  });
+
+  it('只有计划的插件：能力只有看计划，通过登记检查；中英文插件每一处都写到最长也一样', () => {
+    const [p] = makeProvider(PUSHUPS);
+    expect(p.capabilities.map(c => c.name)).toEqual(['view_plan']);
+    for (const pkg of [PUSHUPS, fullestPlan('zh'), fullestPlan('en')]) {
+      expect(() => validateProviders([makeProvider(pkg)[0]]), pkg.language).not.toThrow();
+    }
+  });
+
+  it('看计划：给秘书全部内容，没有开始前的问题、起步说明和参考链接；附一张卡片，一段一小格', async () => {
+    const [p] = makeProvider(PUSHUPS);
+    const { result, card } = await viewOf(p).invoke(makeCtx(), {});
+    expect(result).toEqual({
+      planId: 'u-test0001', name: '俯卧撑',
+      stages: [
+        {
+          index: 1, name: '打基础', weeks: 4, weekFrom: 1, weekTo: 4, outcome: '一次能做 15 个跪姿的',
+          practices: [{ code: 's1p1', title: '跪姿俯卧撑', minutes: 20, timesPerWeek: 3, howTo: '膝盖着地，胸口贴近地面再撑起来' }],
+        },
+        { index: 2, name: '上强度', weeks: 4, weekFrom: 5, weekTo: 8, outcome: '一次能做 12 个', practices: [{ code: 's2p1', title: '标准俯卧撑', minutes: 20, timesPerWeek: 3, howTo: '' }] },
+        { index: 3, name: '冲目标', weeks: 4, weekFrom: 9, weekTo: 12, outcome: '一次能做 25 个', practices: [{ code: 's3p1', title: '递增组', minutes: 20, timesPerWeek: 3, howTo: '' }] },
+      ],
+    });
+    expect(JSON.stringify(result)).not.toMatch(/questions|startRule|links/);
+    expect(validateChatCard(card)).toEqual({ title: '俯卧撑', blocks: [{ type: 'card_list', items: [
+      { title: '第 1–4 周 · 打基础', body: '跪姿俯卧撑，每周 3 次，每次 20 分钟' },
+      { title: '第 5–8 周 · 上强度', body: '标准俯卧撑，每周 3 次，每次 20 分钟' },
+      { title: '第 9–12 周 · 冲目标', body: '递增组，每周 3 次，每次 20 分钟' },
+    ] }] });
+  });
+
+  it('Scenario 打开俯卧撑插件：依次是简介、你可以说、三段计划，没有任何按钮和动作', async () => {
+    const [p] = makeProvider(PUSHUPS);
+    const page = validatePage(await p.getPage(makeCtx(), 'home'));
+    expect(page).toEqual({ title: '俯卧撑', blocks: [{ type: 'text', text: '一共 12 周，每周 3 次' }, { type: 'text', text: '你可以说"开始练俯卧撑"' }, ...PLAN_BLOCKS] });
+    expect(JSON.stringify(page)).not.toMatch(/action|buttons/);
+  });
+
+  it('还有别的积木时：先写开始的那句，再是本事的例句；计划在几点提醒下面、记录上面', async () => {
+    const [p, book] = makeProvider({ ...PUSHUPS, record, remind, abilities: [add, recent], page: { show: 'records' } });
+    await book.add('2026-12-23', { f1: 12 }, record!.fields, 'zh');
+    const { blocks } = validatePage(await p.getPage(makeCtx(), 'home'));
+    expect(blocks.slice(0, 3)).toEqual([
+      { type: 'text', text: '一共 12 周，每周 3 次' }, { type: 'text', text: '你可以说"开始练俯卧撑""今天做了 12 个"' }, { type: 'text', text: '每天 21:00 手机提醒你："今天练了吗？"' },
+    ]);
+    expect(blocks.slice(3, 12)).toEqual(PLAN_BLOCKS);
+    expect(blocks.slice(12).map(b => b.type)).toEqual(['chart', 'card_list']);
+    const en = validatePage(await p.getPage(makeCtx({ language: 'en' }), 'home')).blocks;
+    expect(en[1]).toEqual({ type: 'text', text: 'You can say "开始练俯卧撑" or "今天做了 12 个"' });
+    // 计划照插件自己的语言写，和官方方案一样
+    expect(en.slice(3, 12)).toEqual(PLAN_BLOCKS);
+  });
+
+  it('点一条记录问要不要删时：计划还在上面，问的话只出现在记录那里', async () => {
+    const [p, book] = makeProvider({ ...PUSHUPS, record, abilities: [add], page: { show: 'records' } });
+    const { id } = await book.add('2026-12-23', { f1: 12 }, record!.fields, 'zh');
+    const { page } = await p.handleAction(makeCtx(), { action: 'pick_record', payload: { recordId: id } });
+    expect(page!.blocks.slice(2, 11)).toEqual(PLAN_BLOCKS);
+    expect(page!.blocks.slice(11).map(b => b.type)).toEqual(['chart', 'card_list', 'notice', 'buttons']);
+  });
+
+  it('英文插件：插件页和卡片都是英文', async () => {
+    const stages = [{ name: 'Basics', weeks: 1, outcome: '15 in a row', practices: [{ title: 'Knee push-ups', timesPerWeek: 3, minutes: 20, howTo: 'Knees down' }] }];
+    const [p] = makeProvider({ ...PUSHUPS, language: 'en', name: 'Push-ups', plan: { start: 'Start push-ups', stages } });
+    const { blocks } = validatePage(await p.getPage(makeCtx({ language: 'en' }), 'home'));
+    expect(blocks.slice(1)).toEqual([
+      { type: 'text', text: 'You can say "Start push-ups"' },
+      { type: 'section', title: 'Week 1 · Basics' }, { type: 'card_list', items: [{ title: 'Knee push-ups', body: '3× a week, 20 min\nKnees down' }] }, { type: 'text', text: 'Goal: 15 in a row' },
+    ]);
+    expect((await viewOf(p).invoke(makeCtx(), {})).card).toEqual({ title: 'Push-ups', blocks: [{ type: 'card_list', items: [{ title: 'Week 1 · Basics', body: 'Knee push-ups, 3× a week, 20 min' }] }] });
+  });
+
+  it('每一处都写到最长：插件页和看计划的卡片照样合格', async () => {
+    for (const language of ['zh', 'en'] as const) {
+      const [p, book] = makeProvider({ ...fullestPlan(language), record, remind, abilities: [add, recent, suggest], page: { show: 'records' } });
+      for (let i = 0; i < 60; i++) await book.add('2026-12-23', { f1: i }, record!.fields, 'zh');
+      expect(validatePage(await p.getPage(makeCtx(), 'home')).blocks.filter(b => b.type === 'section')).toHaveLength(6);
+      const { blocks } = validateChatCard((await viewOf(p).invoke(makeCtx(), {})).card);
+      expect(blocks.flatMap(b => (b.type === 'card_list' ? b.items : []))).toHaveLength(6);
+    }
   });
 });
 

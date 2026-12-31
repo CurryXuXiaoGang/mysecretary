@@ -24,6 +24,10 @@ describe('buildPlannedDays（窗口里哪些日子已经有系统任务）', () 
     expect(buildPlannedDays([task({ status }) as never]).has('2026-12-05')).toBe(true);
   });
 
+  it('照计划排的练习不算：只有练习的日子还能排别的', () => {
+    expect(buildPlannedDays([task({ planPractice: 's1p1' }) as never]).size).toBe(0);
+  });
+
   it('多个日期各自独立，同一天多条任务只记一次，手动任务所在的日子不进集合', () => {
     const result = buildPlannedDays([
       task({ periodStart: '2026-12-05' }),

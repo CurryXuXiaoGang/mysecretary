@@ -1,6 +1,6 @@
 import { HttpException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, LessThan } from 'typeorm';
+import { IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm';
 import { ChatMessage } from './entities/chat-message.entity';
 import { LlmService, TurnStats } from './llm.service';
 import { QuotaService } from './quota.service';
@@ -9,7 +9,7 @@ import { errorParts } from '../common/error.util';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { User } from '../users/entities/user.entity';
 import { MAX_PLUGIN_CARDS_PER_MESSAGE, PluginChatBridge } from '../plugins/plugin-chat.bridge';
-import type { PluginCardRecord } from '../plugins/plugin-output';
+import type { PlanPreview, PluginCardRecord } from '../plugins/plugin-output';
 import { currentLanguage } from '../i18n/language-context';
 import type { Language } from '../i18n/language';
 import { ReviewAdviceService } from '../review-advice/review-advice.service';
@@ -17,7 +17,10 @@ import { TasksService, TurnChanges } from '../tasks/tasks.service';
 import type { ChatContextRequest, ChatPageContext } from './chat-context';
 
 // 结果里带任务编号、要记进 relatedTaskIds 的工具
-const TASK_ID_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
+const TASK_ID_TOOLS = new Set(['create_task', 'update_task', 'decompose_task', 'schedule_plan']);
+
+// 给用户看过怎么排，他在这么久以内说行都算数
+const PREVIEW_VALID_MS = 24 * 3_600_000;
 
 // 使用统计只记长度的档次。上限 500 字由请求校验管
 function lengthBucket(content: string): string {
@@ -133,7 +136,7 @@ export class ChatService {
     let outputTokens = 0;
     const pluginCards: PluginCardRecord[] = [];
 
-    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext, pluginCards, stats)) {
+    for await (const chunk of this.llmService.streamChat(user, content, historyFormatted, userMsg.id, currentLanguage(), pageContext, pluginCards, stats, (userId, planId) => this.lastPreview(userId, planId, userMsg.id))) {
       // 解析 SSE chunk 以收集 assistant 内容和 token 数
       if (chunk.startsWith('data: ')) {
         try {
@@ -186,6 +189,20 @@ export class ChatService {
       }
       yield chunk;
     }
+  }
+
+  // 最近 24 小时里、用户说这句话（before）之前，最后一张给看过这份计划怎么排的卡片。
+  // 之后才存下的不算：手机上看着 19:30 说行时，网页那一轮可能刚存好七点的那份
+  private async lastPreview(userId: string, planId: string, before: string): Promise<{ messageId: string; plan: PlanPreview } | null> {
+    const replies = await this.msgRepo.find({
+      where: { id: LessThan(before), userId, role: 2, pluginCards: Not(IsNull()), createdAt: MoreThan(new Date(Date.now() - PREVIEW_VALID_MS)) },
+      order: { createdAt: 'DESC' },
+    });
+    for (const { id, pluginCards } of replies) {
+      const card = pluginCards.filter((c) => c.plan && c.pluginId === planId).pop();
+      if (card) return { messageId: id, plan: card.plan };
+    }
+    return null;
   }
 
   // 给每条用户消息之后的第一条回复配上那一轮实际改了什么，只拼给模型，不入库不下发；键是回复的消息编号

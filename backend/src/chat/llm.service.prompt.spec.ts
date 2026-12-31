@@ -204,7 +204,7 @@ describe('buildSystemPrompt 的已安装插件一节', () => {
   });
 });
 
-describe('系统提示词规则 3：方案例外', () => {
+describe('系统提示词规则 3：装了对得上的练习计划时先给看', () => {
   const baseUser = {
     id: 'u1',
     timezone: 'Asia/Shanghai',
@@ -236,19 +236,19 @@ describe('系统提示词规则 3：方案例外', () => {
     return module.get(LlmService);
   }
 
-  it('中文提示词规则 3 末尾含方案例外句', async () => {
+  it('中文提示词规则 3 末尾含这句', async () => {
     const svc = await buildService();
     const prompt = svc.buildSystemPrompt(baseUser, 'zh');
     expect(prompt).toContain(
-      '如果用户装了和这个目标对得上的拆解方案，按方案能力的说明先问、先预览，用户同意后再建。',
+      '如果用户装了和这个目标对得上的练习计划，先问计划开始前的问题（没有就不问），再给用户看怎么排，用户同意后再排进日程。',
     );
   });
 
-  it('英文提示词规则 3 末尾含方案例外句', async () => {
+  it('英文提示词规则 3 末尾含这句', async () => {
     const svc = await buildService();
     const prompt = svc.buildSystemPrompt(baseUser, 'en');
     expect(prompt).toContain(
-      'If the user has installed a goal plan that fits this goal, follow that plan\'s capability description: ask first, preview first, and create only after the user agrees.',
+      "If the user has installed a practice plan that fits this goal, ask the plan's start questions first (skip this if it has none), then show the user how it would be scheduled, and put it on the schedule only after the user agrees.",
     );
   });
 

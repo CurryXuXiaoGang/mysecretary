@@ -20,6 +20,11 @@ class PluginDetailHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l = context.l10n;
+    // 自建的练习计划两个都有，先后和插件列表页一样
+    final tags = [
+      if (detail.summary.mine) l.pluginTagMine,
+      if (detail.summary.isPlan) l.pluginKindPlan,
+    ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -34,24 +39,21 @@ class PluginDetailHeader extends StatelessWidget {
               const SizedBox(height: 2),
               Text(detail.summary.intro,
                   style: AppText.caption.copyWith(color: c.textSecondary)),
-              if (detail.summary.isPlan) ...[
+              if (tags.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration:
-                      BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
-                  child: Text(l.pluginKindPlan,
-                      style: AppText.micro.copyWith(color: c.textWeak)),
-                ),
-              ],
-              if (detail.summary.mine) ...[
-                const SizedBox(height: 4),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration:
-                      BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
-                  child: Text(l.pluginTagMine,
-                      style: AppText.micro.copyWith(color: c.textWeak)),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (final tag in tags)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration:
+                            BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
+                        child: Text(tag,
+                            style: AppText.micro.copyWith(color: c.textWeak)),
+                      ),
+                  ],
                 ),
               ],
               ...extra,

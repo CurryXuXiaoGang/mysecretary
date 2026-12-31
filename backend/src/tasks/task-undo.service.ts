@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
+import { lockPlans } from './task-lock';
 import { taskStatusText } from './task-status';
 
 export interface TaskChangeContext {
@@ -64,6 +65,7 @@ const TASK_COLUMNS = [
   'plan_start_stage',
   'plan_started_on',
   'plan_practice',
+  'plan_schedule',
   'original_date',
   'postpone_count',
   'completed_at',
@@ -96,6 +98,7 @@ function taskSelect(alias = ''): string {
     `${p}plan_start_stage`,
     `${p}plan_started_on::text AS plan_started_on`,
     `${p}plan_practice`,
+    `${p}plan_schedule`,
     `${p}original_date::text AS original_date`,
     `${p}postpone_count`,
     `${p}completed_at::text AS completed_at`,
@@ -185,6 +188,15 @@ export class TaskUndoService {
     await manager.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [taskId, userId]);
   }
 
+  // 一条条删掉，连同下面没做完的；给了 change 就记进这一批，撤销时一起回来
+  async removeTasks(manager: EntityManager, taskIds: string[], userId: string, change?: TaskChangeContext): Promise<void> {
+    for (const taskId of taskIds) {
+      const tree = await this.captureTaskSubtree(manager, taskId, userId);
+      await this.deleteTaskSubtree(manager, taskId, userId);
+      if (change) await this.recordOperation(manager, change, { kind: 'delete', taskId, payload: { ...tree } });
+    }
+  }
+
   // 在任务改动的同一个事务里记一条操作；批次在第一次改动时懒创建
   async recordOperation(
     manager: EntityManager,
@@ -215,6 +227,8 @@ export class TaskUndoService {
 
   async undoLastChange(userId: string, currentBatchKey?: string): Promise<UndoResult> {
     return this.dataSource.transaction(async (manager) => {
+      // 挑批次之前就拿：不然看不到正在写的那一批，会越过它去撤更早的
+      await lockPlans(manager, userId);
       const params: unknown[] = [userId];
       let exclude = '';
       if (currentBatchKey) {

@@ -60,16 +60,16 @@ describe('PluginRegistry 构造时校验登记表', () => {
 
   // ── 能力数量 ─────────────────────────────────────────────────────────────
 
-  it('插件有 5 项能力：合法，不抛', () => {
-    const caps = Array.from({ length: 5 }, (_, i) => makeCapability(`cap_${i}`, '说明'));
-    const p = new FakePluginProvider({ id: 'five-caps', capabilities: caps });
+  it('插件有 6 项能力：合法，不抛', () => {
+    const caps = Array.from({ length: 6 }, (_, i) => makeCapability(`cap_${i}`, '说明'));
+    const p = new FakePluginProvider({ id: 'six-caps', capabilities: caps });
     expect(() => new PluginRegistry([p])).not.toThrow();
   });
 
-  it('插件有 6 项能力：抛 Error，消息含编号', () => {
-    const caps = Array.from({ length: 6 }, (_, i) => makeCapability(`cap_${i}`, '说明'));
+  it('插件有 7 项能力：抛 Error，消息含编号和上限', () => {
+    const caps = Array.from({ length: 7 }, (_, i) => makeCapability(`cap_${i}`, '说明'));
     const p = new FakePluginProvider({ id: 'too-many', capabilities: caps });
-    expect(() => new PluginRegistry([p])).toThrow(/too-many/);
+    expect(() => new PluginRegistry([p])).toThrow(/too-many.*超过 6 项（当前 7 项）/);
   });
 
   // ── 能力名格式 ──────────────────────────────────────────────────────────

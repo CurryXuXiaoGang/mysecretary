@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { t } from '../i18n';
 import { Blocks } from '../plugins/Blocks';
-import { PluginBlock } from '../plugins/types';
+import { PluginBlock, PluginCardItem } from '../plugins/types';
 import { CardView, Note } from './controls';
 import { purposeOf } from './flow';
 import { Push } from './remind';
@@ -10,15 +10,20 @@ import { Builder, Scene } from './useBuilder';
 
 // 最后一步：建好以后是这样。按用户会遇到的场合一块一块画，内容由后端按草稿生成
 
-const Bubble = ({ me, children }: { me?: boolean; children: string }) => <div className={me ? 'msg me' : 'msg'}><div className="bubble">{children}</div></div>;
+const Bubble = ({ me, children }: { me?: boolean; children: ReactNode }) => <div className={me ? 'msg me' : 'msg'}><div className="bubble">{children}</div></div>;
 
-// 点开插件看到的：有图先画图，下面一条一行，日期只写月和日
+// 点开插件看到的：有图先画图，下面一条一行，日期只写月和日；练习计划一段一条，下面写着练什么
 function Page({ blocks }: { blocks: PluginBlock[] }) {
-  const rows = blocks.flatMap((x) => (x.type === 'card_list' ? x.items.map((i) => [i.title ?? i.body ?? '', i.meta]) : x.type === 'text' ? [[x.text, undefined]] : []));
+  const rows = blocks.flatMap((x): PluginCardItem[] => (x.type === 'card_list' ? x.items : x.type === 'text' ? [{ title: x.text }] : []));
   return (
     <div className="card group">
       {blocks.some((x) => x.type === 'chart') && <div className="blocks"><Blocks blocks={blocks.filter((x) => x.type === 'chart')} plain /></div>}
-      {rows.map(([text, day], i) => <div key={i} className="kv"><span>{text}</span>{day && <span className="weak">{day.replace(/^\d{4}-/, '')}</span>}</div>)}
+      {rows.map(({ title, body, meta }, i) => (
+        <div key={i} className="kv">
+          <span>{title && body ? <><b>{title}</b>{body.split('\n').map((line, at) => <small key={at}>{line}</small>)}</> : title ?? body}</span>
+          {meta && <span className="weak">{meta.replace(/^\d{4}-/, '')}</span>}
+        </div>
+      ))}
     </div>
   );
 }
@@ -28,12 +33,23 @@ function SceneView({ b, scene, request }: { b: Builder; scene: Scene; request?: 
   // AI 写的内容：试写过、之后没改过要求就用试写的结果，能复制；不然是后端给的占位文字
   const tried = request === undefined ? undefined : triedFor(b.state, request);
   const written = (blocks: PluginBlock[]) => blocks.map((x): PluginBlock => (x.type === 'text' ? { ...x, text: tried?.text ?? x.text, copyable: tried?.text !== undefined } : x));
-  // 用户说的话后面带上给它的内容；显示的是试写结果时，就用试写那次给的。说法本来就以冒号结尾的，不再多加一个
+  // 用户说的话后面带上给它的内容；显示的是试写结果时，就用试写那次给的。按周练习填的是「想练什么」，不接。说法本来就以冒号结尾的，不再多加一个
   const said = (say: string) => {
-    const given = tried?.text === undefined ? material.trim() : tried.material;
+    const given = tried?.text !== undefined ? tried.material : b.state.purpose?.kind === 'practice' ? '' : material.trim();
     return request !== undefined && given ? t('pluginBuilderSayWith', { say: say.replace(/\s*[：:]$/, ''), material: given }) : say;
   };
   switch (scene.type) {
+    case 'plan': return (
+      <>
+        <b>{t('pluginBuilderScenePlan')}</b>
+        <Bubble me>{scene.say}</Bubble>
+        <Bubble>{scene.reply}</Bubble>
+        <CardView name={draft.name} blocks={scene.card.blocks} />
+        <Bubble me>{scene.agree}</Bubble>
+        <Bubble>{scene.done}<div className="taskline"><span className="grow">{scene.task.title}</span><b>{scene.task.time}</b></div></Bubble>
+        <Note>{t('pluginBuilderScenePlanNote')}</Note>
+      </>
+    );
     case 'chat': return (
       <>
         <b>{t(kind === 'inbox' ? 'pluginBuilderSceneStore' : 'pluginBuilderSceneChat')}</b>

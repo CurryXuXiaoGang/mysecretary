@@ -7,7 +7,7 @@ import { RECIPE_LIMITS } from './recipe-package';
 
 export const RECIPE_CHAT_MODEL = Symbol('RECIPE_CHAT_MODEL');
 
-export type RecipeModel = Pick<BaseChatModel, 'invoke'>;
+export type RecipeModel = Pick<BaseChatModel, 'invoke' | 'stream'>;
 
 export interface AuthorPromptInput {
   mode: 'write' | 'suggest';
@@ -26,6 +26,9 @@ export interface AuthorPromptOutput { text: string; outputTokens: number }
 
 /** 单独调用模型的超时：比插件框架的 30 秒短。超时先在这里取消请求，超时后才拿到的回复一律不算数、不扣点 */
 export const RECIPE_MODEL_TIMEOUT_MS = 25_000;
+
+/** 写出来是空的。有自己的名字，日志里只记种类时才和别的出错分得开 */
+export class EmptyOutputError extends Error {}
 
 export interface RecipeSuggestion {
   title: string;
@@ -88,13 +91,12 @@ export async function runAuthorPrompt(
     human += `\n\n${s.recent}\n${lines.join('\n')}`;
   }
 
+  // 超时了一律抛超时：取消不一定让调用抛错（Claude 流式读到一半时会把半截回复当成功返回），抛的也可能是模型库自己的 AbortError
   const signal = AbortSignal.timeout(timeoutMs);
   const response = await model.invoke(
     [new SystemMessage(RECIPE_WRAPPER[language][mode]), new HumanMessage(human)],
     { signal },
-  );
-  // 取消不一定让调用抛错（Claude 流式读到一半时会把半截回复当成功返回），超时了就按没写出来算
-  signal.throwIfAborted();
+  ).finally(() => signal.throwIfAborted());
 
   const raw =
     typeof response.content === 'string'
@@ -105,7 +107,7 @@ export async function runAuthorPrompt(
   const text = mode === 'write' && raw.length > RECIPE_LIMITS.writeOutput
     ? cutText(raw, RECIPE_LIMITS.writeOutput - tail.length) + tail : raw;
 
-  if (mode === 'write' && !raw.trim()) throw new Error('写出来的是空的');
+  if (mode === 'write' && !raw.trim()) throw new EmptyOutputError('写出来的是空的');
 
   const outputTokens =
     (response as { usage_metadata?: { output_tokens?: number } }).usage_metadata
