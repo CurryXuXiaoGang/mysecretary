@@ -3,6 +3,8 @@ import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/plugin_page.dart';
 import 'package:mysecretary/models/chat_message.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
+import 'package:mysecretary/models/recipe_plan_draft.dart';
+import 'support/builder_fixtures.dart';
 
 void main() {
   // ---- PluginIcon ----
@@ -51,6 +53,11 @@ void main() {
       expect(PluginSummary.fromJson(json).reminder, isNull);
       expect(PluginSummary.fromJson({...json, 'reminder': {'times': ['08:00'], 'days': [1], 'text': '喝水', 'schedule': '周一 08:00'}})
           .copyWith(installed: true).reminder?.text, '喝水');
+    });
+
+    test('fromJson 解析有没有练习计划，copyWith 不丢；旧后端没给的是没有', () {
+      expect(PluginSummary.fromJson({...json, 'hasPlan': true}).copyWith(installed: true).hasPlan, isTrue);
+      expect(PluginSummary.fromJson(json).hasPlan, isFalse);
     });
 
     test('copyWith 只改 installed，其他字段不变', () {
@@ -548,6 +555,83 @@ void main() {
     });
   });
 
+  group('RecipeDraft：练习计划', () {
+    Map<String, dynamic> package() => {
+          'name': '俯卧撑', 'icon': {'glyph': '俯', 'color': '#DB2777'}, 'intro': '一共 12 周，每周 3 次', 'abilities': <Object>[],
+          'plan': planJson(),
+        };
+
+    test('有计划的读进来再存，内容不变；没写怎么练的不带这个键', () {
+      final draft = RecipeDraft.fromJson(package());
+      final plan = draft.plan!;
+      expect([plan.start, plan.stages.map((s) => s.name)], ['开始练俯卧撑', ['打基础', '上强度', '冲目标']]);
+      final PlanStageDraft(:weeks, :outcome, :practices) = plan.stages.first;
+      expect([weeks, outcome], [4, '一次能做 15 个跪姿的']);
+      final PracticeDraft(:title, :timesPerWeek, :minutes, :howTo) = practices.single;
+      expect([title, timesPerWeek, minutes, howTo], ['跪姿俯卧撑', 3, 20, '膝盖着地，胸口贴近地面再撑起来']);
+      expect(plan.stages.last.practices.single.howTo, '');
+      expect(draft.toJson(), package());
+    });
+
+    test('没有计划的旧插件读进来再存，一字不变，也不多出计划', () {
+      final old = {
+        'name': '读书会', 'icon': {'glyph': '书', 'color': '#2563EB'}, 'intro': '记读了什么，写书评',
+        'record': {'fields': [
+          {'key': 'f1', 'label': '页数', 'type': 'number', 'unit': '页', 'agg': 'latest'},
+          {'key': 'f2', 'label': '哪本', 'type': 'choice', 'options': ['小说', '历史']},
+        ]},
+        'abilities': [
+          {'action': 'add_record', 'when': '用户说读了多少页时'},
+          {'action': 'ask_model', 'when': '用户要写书评时', 'example': '写个书评', 'prompt': '写两百字', 'recentDays': 14},
+        ],
+        'daily': {'source': 'pool', 'pool': ['开卷有益', '每天十页'], 'order': 'random'},
+        'page': {'show': 'text', 'text': '每周日整理一次'},
+        'remind': {'times': ['21:00'], 'days': [7], 'text': '今天读了吗？'},
+      };
+      final draft = RecipeDraft.fromJson(old);
+      expect(draft.plan, isNull);
+      expect(draft.toJson(), old);
+    });
+
+    test('去掉计划就不发给后端', () {
+      final draft = RecipeDraft.fromJson(package())..plan = null;
+      expect(draft.toJson(), isNot(contains('plan')));
+    });
+
+    test('新的一份：一段 4 周，里面一项空的，每周 3 次、每次 20 分钟', () {
+      expect(PlanDraft().toJson(), {
+        'start': '',
+        'stages': [{'name': '', 'weeks': 4, 'outcome': '', 'practices': [{'title': '', 'timesPerWeek': 3, 'minutes': 20}]}],
+      });
+    });
+
+    test('copy：改了副本里的一段、一项、说法，原来的不变', () {
+      final original = RecipeDraft.fromJson(package());
+      for (final plan in [original.copy().plan!, original.plan!.copy()]) {
+        plan
+          ..start = '改过'
+          ..stages.first.practices.first.title = '改过'
+          ..stages.first.practices.add(PracticeDraft())
+          ..stages.removeLast();
+      }
+      expect(original.toJson(), package());
+    });
+
+    test('读不出来的旧插件缺了几样：照缺省的读进来，才改得好', () {
+      final plan = PlanDraft.fromJson({'stages': [{'name': '打基础', 'practices': [{'title': '跪姿俯卧撑'}]}, {'name': '上强度'}]});
+      expect(plan.toJson(), {
+        'start': '',
+        'stages': [
+          {'name': '打基础', 'weeks': 4, 'outcome': '', 'practices': [{'title': '跪姿俯卧撑', 'timesPerWeek': 3, 'minutes': 20}]},
+          {'name': '上强度', 'weeks': 4, 'outcome': '', 'practices': [{'title': '', 'timesPerWeek': 3, 'minutes': 20}]},
+        ],
+      });
+      for (final odd in [<String, dynamic>{}, {'stages': <Object>[]}, {'stages': [{'practices': <Object>[]}]}]) {
+        expect(PlanDraft.fromJson(odd).toJson(), PlanDraft().toJson(), reason: '$odd：至少有一段，一段里至少有一项');
+      }
+    });
+  });
+
   group('BuilderInfo', () {
     Map<String, dynamic> purpose(String id) => {
           'id': id, 'title': '记东西，回头看', 'description': '你说一句，它记下来', 'glyph': '记', 'color': '#2563EB',
@@ -639,6 +723,19 @@ void main() {
       expect((scenes[0] as ChatScene).say, isNull);
       expect((scenes[0] as ChatScene).alsoAsk, isNull);
       expect((scenes[1] as OrganizeScene).card, isNull);
+    });
+
+    test('想开始的时候：说一句、给看怎么排、同意、排好了和第一次练习', () {
+      final [scene] = RecipeScene.listFromJson([
+        {
+          'type': 'plan', 'say': '开始练俯卧撑', 'reply': '从"打基础"开始。这样排可以吗？', 'card': card,
+          'agree': '行', 'done': '排好了，第一次是今晚 19:30。', 'task': {'title': '跪姿俯卧撑', 'time': '19:30-19:50'},
+        },
+      ]);
+      final plan = scene as PlanScene;
+      expect([plan.say, plan.reply, plan.agree, plan.done, plan.taskTitle, plan.taskTime],
+          ['开始练俯卧撑', '从"打基础"开始。这样排可以吗？', '行', '排好了，第一次是今晚 19:30。', '跪姿俯卧撑', '19:30-19:50']);
+      expect(plan.card.blocks, hasLength(1));
     });
 
     test('不认识的场合跳过，不报错', () {

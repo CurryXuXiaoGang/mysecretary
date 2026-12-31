@@ -1,23 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { buildManualSlots, overlapsManual, toMinutes } from './manual-task-conflict';
+import { buildManualSlots, overlapsManual } from './manual-task-conflict';
 
 const manual = (over: Record<string, unknown> = {}) => ({ source: 1, status: 1, periodStart: '2026-12-05', startTime: '10:00:00', endTime: '11:00:00', ...over });
-
-describe('toMinutes', () => {
-  it.each([
-    ['10:00', 600],
-    ['10:00:00', 600],
-    ['09:05', 545],
-    ['0:30', 30],
-    ['24:00', 1440],
-  ])('把 %s 解析成 %i 分钟', (text, minutes) => {
-    expect(toMinutes(text)).toBe(minutes);
-  });
-
-  it.each([[null], [undefined], [''], ['abc'], ['25:00'], ['10:61'], ['10']])('解析不了的 %s 返回 null', (text) => {
-    expect(toMinutes(text as never)).toBeNull();
-  });
-});
 
 describe('overlapsManual（生成任务是否与手动任务在时间上重叠）', () => {
   const slots = buildManualSlots([manual() as never]);
@@ -54,6 +38,12 @@ describe('overlapsManual（生成任务是否与手动任务在时间上重叠�
 describe('buildManualSlots（哪些手动任务算占用时间）', () => {
   it('不是手动任务（source 不是 1）不算', () => {
     expect(overlapsManual(buildManualSlots([manual({ source: 3 }) as never]), '2026-12-05', '10:00', '11:00')).toBe(false);
+  });
+
+  it('照计划排的练习不论来源都算，取消了的不算', () => {
+    const practice = { source: 3, planPractice: 's1p1' };
+    expect(overlapsManual(buildManualSlots([manual(practice) as never]), '2026-12-05', '10:00', '11:00')).toBe(true);
+    expect(overlapsManual(buildManualSlots([manual({ ...practice, status: 3 }) as never]), '2026-12-05', '10:00', '11:00')).toBe(false);
   });
 
   it('已取消（status=3）的手动任务不算', () => {

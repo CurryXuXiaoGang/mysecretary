@@ -56,7 +56,16 @@ export type PluginChatCard = {
   blocks: Extract<PluginBlock, { type: 'text' | 'card_list' | 'notice' | 'chart' }>[];
 };
 export type PluginActionResult = { page?: PluginPage; toast?: string };
-export type PluginCardRecord = { pluginId: string; pluginName: string; card: PluginChatCard };
+/**
+ * 给用户看过的排法，跟着卡片存下来，他说行时照它排。只在服务端用，两端不认识、会忽略。
+ * startDate 是用户说的开始日子；first 是卡片上写的第一次（改时间的是下一次）那天；moved 是写明改了时间、排不下的那几次，
+ * to 是几点（分钟），null 是那天排不下；digest 是计划内容的摘要值，看过以后改没改过计划，比它就知道
+ */
+export interface PlanPreview {
+  days: number[]; byUser: boolean; time: string; startStage: number; startDate: string | null; kind: 'start' | 'change' | 'again';
+  first: string; moved: Array<{ date: string; to: number | null }>; digest: string;
+}
+export type PluginCardRecord = { pluginId: string; pluginName: string; card: PluginChatCard; plan?: PlanPreview };
 
 // ─────────────────────────── zod 内部 schemas ────────────────────────────
 

@@ -1,12 +1,19 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
+import 'package:mysecretary/models/recipe_plan_draft.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/builder_flow.dart';
+import 'package:mysecretary/pages/plugins/widgets/builder/builder_texts.dart';
+import 'package:mysecretary/services/analytics/usage_events.dart';
 import 'support/builder_fixtures.dart';
+import 'support/l10n_host.dart';
 
 void main() {
   final info = builderInfo();
   PurposeInfo purpose(PurposeKind kind) => info.purposes.firstWhere((p) => p.kind == kind);
   RecipeDraft draftOf(PurposeKind kind, String id) => exampleOf(kind, id).draft.copy();
+  /// 写好了的俯卧撑计划：三段各 4 周，每周 3 次
+  RecipeDraft pushups() => RecipeDraft(
+      name: '俯卧撑', glyph: '俯', color: '#DB2777', intro: '一共 12 周，每周 3 次', plan: PlanDraft.fromJson(planJson()));
 
   /// 这一步的问题，写成 "哪一处 问题"；还没填的前面加"还差"
   List<String> issues(BuilderStep step, RecipeDraft draft, {String language = 'zh'}) => issuesOf(step, draft, info.limits, language)
@@ -22,6 +29,19 @@ void main() {
       expect(stepsOf(PurposeKind.inbox), [BuilderStep.inboxSetup, BuilderStep.result]);
       expect(stepsOf(PurposeKind.remind), [BuilderStep.remindSetup, BuilderStep.remindTime, BuilderStep.result]);
     });
+
+    test('Scenario 按周练习一共四步：想练什么、改计划、建好以后是这样', () {
+      expect(stepsOf(PurposeKind.practice), [BuilderStep.planWish, BuilderStep.planStages, BuilderStep.result]);
+    });
+
+    test('每一类的每一步，使用统计都认得', () {
+      for (final kind in PurposeKind.values) {
+        for (final step in stepsOf(kind)) {
+          final props = {'step': step.name, 'purpose': kind.name};
+          expect(UsageEvent.pluginBuilderStep.clean(props), props);
+        }
+      }
+    });
   });
 
   group('认出是哪类用途', () {
@@ -29,7 +49,10 @@ void main() {
       for (final language in ['zh', 'en']) {
         for (final p in builderInfo(language).purposes) {
           for (final e in p.examples) {
-            expect(purposeOf(e.draft), p.kind, reason: '$language ${e.id}');
+            final draft = e.draft.copy();
+            // 按周练习的例子只有一句想练什么，写好计划才认得出
+            if (p.kind == PurposeKind.practice) draft.plan = PlanDraft();
+            expect(purposeOf(draft), p.kind, reason: '$language ${e.id}');
           }
         }
       }
@@ -69,6 +92,21 @@ void main() {
         '到点叫我又有每天的卡片': draftOf(PurposeKind.remind, 'walk')..daily = RecipeDailySource.model,
         '到点叫我把提醒关了': draftOf(PurposeKind.remind, 'walk')..remindOn = false,
         '什么都没有': RecipeDraft(),
+      };
+      mixed.forEach((what, draft) => expect(purposeOf(draft), isNull, reason: what));
+    });
+
+    test('只有计划的是按周练习；有计划又有别的，认不出', () {
+      expect(purposeOf(pushups()), PurposeKind.practice);
+      final mixed = {
+        '还记东西': pushups()..hasRecord = true,
+        '还会写东西': pushups()..abilities.add(RecipeAbilityDraft(action: RecipeAction.askModel)),
+        '每天还有一张卡片': pushups()..daily = RecipeDailySource.model,
+        '点开还有一段说明': pushups()..page = RecipePageShow.text,
+        '还到点提醒': pushups()..remindOn = true,
+        '喝水记录加了一份计划': draftOf(PurposeKind.log, 'water')..plan = PlanDraft(),
+        '收集箱加了一份计划': draftOf(PurposeKind.inbox, 'inbox')..plan = PlanDraft(),
+        '到点叫我加了一份计划': draftOf(PurposeKind.remind, 'walk')..plan = PlanDraft(),
       };
       mixed.forEach((what, draft) => expect(purposeOf(draft), isNull, reason: what));
     });
@@ -134,6 +172,36 @@ void main() {
       expect(issues(BuilderStep.remindTime, draft), ['还差 remind.times remindTime']);
     });
 
+    test('按周练习：还没有计划，写着让 AI 起草或者自己写；写好的计划每一步都没有问题', () {
+      expect(issues(BuilderStep.planWish, draftOf(PurposeKind.practice, 'pushups')), ['还差 plan planMissing']);
+      for (final step in [...stepsOf(PurposeKind.practice), BuilderStep.more]) {
+        expect(issues(step, pushups()), isEmpty, reason: step.name);
+      }
+    });
+
+    test('按周练习：自己写的一段还空着，叫什么、练什么、练到什么程度、怎么说都还差；怎么练可以不写', () {
+      final draft = pushups()..plan = PlanDraft();
+      for (final step in [BuilderStep.planStages, BuilderStep.more]) {
+        expect(
+          issues(step, draft),
+          [
+            '还差 plan.stages.0.name planStageName', '还差 plan.stages.0.practices.0.title planPractice',
+            '还差 plan.stages.0.outcome planOutcome', '还差 plan.start talk',
+          ],
+          reason: step.name,
+        );
+      }
+      draft.plan!
+        ..start = ' '
+        ..stages.first.name = ' ';
+      expect(issues(BuilderStep.planStages, draft), hasLength(4), reason: '只有空格也算没填');
+    });
+
+    test('按周练习：名字、图标、简介和计划在同一步查', () {
+      expect(issues(BuilderStep.planStages, pushups()..name = ''..glyph = ''..intro = ''),
+          ['还差 name name', '还差 icon.glyph glyph', '还差 intro intro']);
+    });
+
     test('简介或图标清空了', () {
       final draft = draftOf(PurposeKind.log, 'water')..intro = ' '..glyph = '';
       expect(issues(BuilderStep.logSetup, draft), ['还差 icon.glyph glyph', '还差 intro intro']);
@@ -185,6 +253,55 @@ void main() {
         ..remindTimes = [for (var i = 0; i < 7; i++) '0$i:00'];
       expect(issues(BuilderStep.remindSetup, draft), ['remind.text tooLong 100']);
       expect(issues(BuilderStep.remindTime, draft), ['remind.times tooManyTimes 6']);
+    });
+
+    for (final (language, name, title, howTo, outcome) in [('zh', 8, 20, 150, 60), ('en', 20, 40, 300, 120)]) {
+      test('计划里的文字刚好不超和多一个字，按插件的语言取上限（$language）', () {
+        RecipeDraft over(int extra) => RecipeDraft(
+              name: 'A', glyph: language == 'zh' ? '练' : 'P', intro: 'A',
+              plan: PlanDraft(start: 'a' * (30 + extra), stages: [
+                PlanStageDraft(
+                  name: 'a' * (name + extra),
+                  outcome: 'a' * (outcome + extra),
+                  practices: [PracticeDraft(title: 'a' * (title + extra), howTo: 'a' * (howTo + extra))],
+                ),
+              ]),
+            );
+        for (final step in [BuilderStep.planStages, BuilderStep.more]) {
+          expect(issues(step, over(0), language: language), isEmpty, reason: step.name);
+          expect(
+            issues(step, over(1), language: language),
+            [
+              'plan.stages.0.name tooLong $name', 'plan.stages.0.practices.0.title tooLong $title',
+              'plan.stages.0.practices.0.howTo tooLong $howTo', 'plan.stages.0.outcome tooLong $outcome', 'plan.start tooLong 30',
+            ],
+            reason: step.name,
+          );
+        }
+      });
+    }
+
+    test('Scenario 一周排不下：一段里各项加起来 7 次刚好，8 次就指出是哪一段', () {
+      final draft = pushups();
+      final second = draft.plan!.stages[1].practices..add(PracticeDraft(title: '平板支撑', timesPerWeek: 4));
+      expect(issues(BuilderStep.planStages, draft), isEmpty);
+      second.last.timesPerWeek = 5;
+      for (final step in [BuilderStep.planStages, BuilderStep.more]) {
+        expect(issues(step, draft), ['plan.stages.1.practices planTooOften 7'], reason: step.name);
+      }
+    });
+
+    test('计划一共 52 周刚好，53 周太长', () {
+      final draft = pushups();
+      void weeks(List<int> all) => draft.plan!.stages = [
+            for (final n in all) PlanStageDraft(name: '一段', weeks: n, outcome: '能坚持', practices: [PracticeDraft(title: '跑步')]),
+          ];
+      weeks([12, 12, 12, 12, 4]);
+      expect(issues(BuilderStep.planStages, draft), isEmpty);
+      weeks([12, 12, 12, 12, 5]);
+      for (final step in [BuilderStep.planStages, BuilderStep.more]) {
+        expect(issues(step, draft), ['plan.stages planTooLong 52'], reason: step.name);
+      }
     });
 
     test('自己写的内容：太多条、某一条太长', () {
@@ -256,8 +373,30 @@ void main() {
       expect(issues(BuilderStep.more, empty), ['还差 abilities nothing']);
       expect(issues(BuilderStep.more, empty.copy()..remindOn = true..remindTimes = ['09:00']..remindDays = [1]..remindText = '喝水'), isEmpty,
           reason: '只有提醒也算一样');
+      expect(issues(BuilderStep.more, empty.copy()..plan = PlanDraft.fromJson(planJson())), isEmpty, reason: '只有练习计划也算一样');
       expect(issues(BuilderStep.more, empty..abilities = List.generate(4, (_) => RecipeAbilityDraft(when: '随时'))..hasRecord = true..fields = [RecipeFieldDraft(label: '事')]),
           ['abilities tooManyAbilities 3']);
+    });
+  });
+
+  group('计划的问题怎么说', () {
+    List<String> lines(BuilderStep step, RecipeDraft draft) => footerLines(zhL10n, issuesOf(step, draft, info.limits, 'zh'));
+
+    test('没填的并成一行"还差"', () {
+      expect(lines(BuilderStep.planWish, RecipeDraft()), ['还差：让 AI 起草，或者自己写']);
+      expect(lines(BuilderStep.planStages, pushups()..plan = PlanDraft()),
+          ['还差：写一下这一段叫什么、写一下练什么、写一下练到什么程度、写一句你会怎么说']);
+    });
+
+    test('一共太多周没有输入框可标，写在按钮上方；一周太多次写在那张卡上，这里不重复', () {
+      final draft = pushups();
+      draft.plan!.stages.first
+        ..weeks = 60
+        ..practices.first.timesPerWeek = 8;
+      final all = issuesOf(BuilderStep.planStages, draft, info.limits, 'zh');
+      expect({for (final i in all) i.path: issueText(zhL10n, i)},
+          {'plan.stages.0.practices': '一周最多练 7 次', 'plan.stages': '一共最多 52 周'});
+      expect(footerLines(zhL10n, all), ['一共最多 52 周']);
     });
   });
 
@@ -286,8 +425,10 @@ void main() {
     BuilderStep? go(PurposeKind? kind, String path) => stepForPath(kind, path);
 
     test('Scenario 后端发现的问题能直接去改：名字回到填名字的那一步', () {
-      expect([for (final k in PurposeKind.values) go(k, 'name')],
-          [BuilderStep.logSetup, BuilderStep.dailySetup, BuilderStep.writeSetup, BuilderStep.inboxSetup, BuilderStep.remindSetup]);
+      expect([for (final k in PurposeKind.values) go(k, 'name')], [
+        BuilderStep.logSetup, BuilderStep.dailySetup, BuilderStep.writeSetup, BuilderStep.inboxSetup, BuilderStep.remindSetup,
+        BuilderStep.planStages,
+      ]);
       for (final path in ['intro', 'icon.glyph', 'icon.color']) {
         expect(go(PurposeKind.log, path), BuilderStep.logSetup);
       }
@@ -309,6 +450,18 @@ void main() {
       expect(go(PurposeKind.remind, 'remind.text'), BuilderStep.remindSetup);
       expect(go(PurposeKind.remind, 'remind.days'), BuilderStep.remindTime);
       expect(go(PurposeKind.write, 'remind.text'), BuilderStep.more);
+    });
+
+    test('按周练习：计划的每一处和名字、图标、简介，都回改计划那一步', () {
+      for (final path in [
+        'plan.start', 'plan.stages', 'plan.stages.0.name', 'plan.stages.1.weeks', 'plan.stages.0.outcome', 'plan.stages.2.practices',
+        'plan.stages.0.practices.0.title', 'plan.stages.0.practices.0.timesPerWeek', 'plan.stages.0.practices.0.minutes',
+        'plan.stages.0.practices.0.howTo', 'intro', 'icon.glyph', 'icon.color',
+      ]) {
+        expect(go(PurposeKind.practice, path), BuilderStep.planStages, reason: path);
+        expect(go(null, path), BuilderStep.more, reason: '混着搭的 $path');
+      }
+      expect(go(PurposeKind.practice, 'abilities'), BuilderStep.more);
     });
 
     test('这一类的几步里改不了的，进更多设置；认不出用途的都进更多设置', () {
@@ -575,6 +728,159 @@ void main() {
       for (final step in stepsOf(PurposeKind.log)) {
         expect(issues(step, long), isEmpty, reason: step.name);
       }
+    });
+  });
+
+  group('能代填的先代填：按周练习', () {
+    /// 点了一个例子，还没有计划
+    (RecipeDraft, AutoFill) start([String language = 'zh']) {
+      final draft = exampleOf(PurposeKind.practice, 'own', language: language).start();
+      final auto = AutoFill(builderInfo(language).purposes.firstWhere((p) => p.kind == PurposeKind.practice), language, draft.copy())
+        ..apply(draft);
+      return (draft, auto);
+    }
+
+    /// 点了"自己写"
+    (RecipeDraft, AutoFill) own([String language = 'zh']) {
+      final (draft, auto) = start(language);
+      addPlan(draft, language);
+      auto.planReplaced(draft, byAi: false);
+      return (draft, auto);
+    }
+
+    /// AI 起草好了一份
+    void drafted(RecipeDraft draft, AutoFill auto, String name, String say) {
+      draft
+        ..name = name
+        ..plan = (PlanDraft.fromJson(planJson())..start = say);
+      auto.planReplaced(draft, byAi: true);
+    }
+
+    test('还没有计划：图标用"练"，简介和说法先空着', () {
+      final (draft, _) = start();
+      expect([draft.glyph, draft.intro, draft.plan], ['练', '', null]);
+    });
+
+    test('Scenario 开始的那句话已经写好：自己写的跟着名字变，自己改过之后不再变', () {
+      final (draft, auto) = own();
+      expect(draft.plan!.start, '', reason: '还没有名字，先空着');
+      auto.apply(draft..name = '引体');
+      expect(draft.plan!.start, '开始练引体');
+      auto.apply(draft..name = '引体向上 ');
+      expect(draft.plan!.start, '开始练引体向上');
+      draft.plan!.start = '练起来';
+      auto.apply(draft);
+      auto.apply(draft..name = '俯卧撑');
+      expect(draft.plan!.start, '练起来');
+    });
+
+    test('Scenario 自己写：名字"练字"，说法是"开始练字"，不多写一个"练"', () {
+      final (draft, auto) = own();
+      auto.apply(draft..name = '练字');
+      expect(draft.plan!.start, '开始练字');
+      draft.plan!.stages.single
+        ..name = '基本笔画'
+        ..outcome = '横平竖直'
+        ..practices.single.title = '临帖一页';
+      auto.apply(draft);
+      for (final step in stepsOf(PurposeKind.practice)) {
+        expect(issues(step, draft), isEmpty, reason: step.name);
+      }
+    });
+
+    test('AI 起草的用它给的说法，改名字也不动', () {
+      final (draft, auto) = start();
+      drafted(draft, auto, '背单词', '开始背单词');
+      auto.apply(draft..name = '背四级单词');
+      expect(draft.plan!.start, '开始背单词');
+    });
+
+    test('先自己写、再让 AI 起草：它给的说法正好和我们写的一样，也当作用户写的，不再动', () {
+      final (draft, auto) = own();
+      auto.apply(draft..name = '俯卧撑');
+      drafted(draft, auto, '俯卧撑', '开始练俯卧撑');
+      auto.apply(draft..name = '俯卧撑进阶');
+      expect(draft.plan!.start, '开始练俯卧撑');
+    });
+
+    test('图标跟着名字；简介按段算：Scenario 改短一段，周数跟着变；各段次数不同写成 3–4', () {
+      final (draft, auto) = start();
+      drafted(draft, auto, '俯卧撑', '开始练俯卧撑');
+      final stages = draft.plan!.stages;
+      String after(void Function() change) {
+        change();
+        auto.apply(draft);
+        return draft.intro;
+      }
+
+      expect([draft.glyph, draft.intro], ['俯', '一共 12 周，每周 3 次']);
+      expect(after(() => stages.first.weeks = 2), '一共 10 周，每周 3 次');
+      expect(after(() => stages[1].practices.single.timesPerWeek = 4), '一共 10 周，每周 3–4 次');
+      expect(after(() => stages.last.practices.add(PracticeDraft(timesPerWeek: 2))), '一共 10 周，每周 3–5 次', reason: '一段里几项加起来算');
+      expect(after(() => draft.intro = '练就完了'), '练就完了');
+      expect(after(() => stages.removeLast()), '练就完了', reason: '自己写过的不动');
+    });
+
+    test('英文插件用英文写', () {
+      final (draft, auto) = own('en');
+      auto.apply(draft..name = 'guitar');
+      expect([draft.glyph, draft.intro, draft.plan!.start], ['G', '4 weeks, 3× a week', 'Start guitar']);
+      auto.apply(draft..plan!.stages.single.weeks = 1);
+      expect(draft.intro, '1 week, 3× a week');
+    });
+
+    test('代填的都不超过上限：名字最长、一共 52 周', () {
+      for (final language in ['zh', 'en']) {
+        final (draft, auto) = own(language);
+        draft
+          ..name = (language == 'zh' ? '字' : 'n') * 12
+          ..plan!.stages = [
+            for (final weeks in [12, 12, 12, 12, 4])
+              PlanStageDraft(name: '1', outcome: '1', weeks: weeks, practices: [PracticeDraft(title: '1', timesPerWeek: weeks ~/ 2 + 1)]),
+          ];
+        auto.apply(draft);
+        expect(issues(BuilderStep.planStages, draft, language: language), isEmpty);
+      }
+    });
+
+    test('在"更多设置"里去掉计划又放回同一份：自己写的说法还跟着名字变，去掉的时候改了名字也一样；自己改过的不动', () {
+      final (draft, auto) = own();
+      void change(void Function(RecipeDraft d) change) {
+        change(draft);
+        auto.apply(draft);
+      }
+
+      change((d) => d.name = '引体');
+      final plan = draft.plan;
+      change((d) => d.plan = null);
+      change((d) => d.plan = plan);
+      expect([draft.plan!.start, draft.intro], ['开始练引体', '一共 4 周，每周 3 次']);
+      change((d) => d.name = '引体向上');
+      expect(draft.plan!.start, '开始练引体向上');
+
+      change((d) => d.plan = null);
+      change((d) => d.name = '俯卧撑');
+      change((d) => d.plan = plan);
+      expect(draft.plan!.start, '开始练俯卧撑');
+
+      change((d) => d.plan!.start = '练起来');
+      change((d) => d.plan = null);
+      change((d) => d.plan = plan);
+      change((d) => d.name = '引体');
+      expect(draft.plan!.start, '练起来');
+    });
+
+    test('在"更多设置"里去掉计划不出错；再加一份空的，说法按名字先写好一次', () {
+      final (draft, auto) = start();
+      drafted(draft, auto, '俯卧撑', '练起来');
+      auto.apply(draft..plan = null);
+      expect(draft.intro, '');
+      addPlan(draft, 'zh');
+      auto.apply(draft);
+      expect([draft.plan!.start, draft.plan!.stages.length, draft.intro], ['开始练俯卧撑', 1, '一共 4 周，每周 3 次']);
+      final log = draftOf(PurposeKind.log, 'weight');
+      addPlan(log, 'zh');
+      expect(log.plan!.start, '开始练体重记录', reason: '别的几类也能加');
     });
   });
 

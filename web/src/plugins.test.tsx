@@ -28,15 +28,18 @@ const accounts: Record<string, object> = { u1: account('u1', '阿明'), u2: acco
 
 const plugin = (id: string, name: string, intro: string, extra: Partial<PluginDetail> = {}): PluginDetail => ({
   id, name, intro, icon: { glyph: name[0], color: '#3370FF' }, needsAccount: false, hasDailyCard: false, installed: false,
-  serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false,
+  serviceName: null, connection: null, kind: 'plugin', mine: false, needsFix: false, hasPlan: false,
   description: `${name}的说明`, dataLocation: `${name}的数据位置`, willDo: [`${name}会做的事`], cannotDo: [`${name}碰不到的`], ...extra,
 });
 const news = (extra = {}) => plugin('ai-news', '每日AI新闻', '每天挑几条 AI 新闻', extra);
 const notes = (extra = {}) => plugin('feishu-notes', '飞书笔记', '说一句就记下', { needsAccount: true, serviceName: '飞书', connection: 'none', ...extra });
-const plan = (extra = {}) => plugin('speaking-12w', '表达力 12 周', '说得清楚、有条理', { kind: 'plan', ...extra });
+const plan = (extra = {}) => plugin('speaking-12w', '表达力 12 周', '说得清楚、有条理', { kind: 'plan', hasPlan: true, ...extra });
+const pushups = (extra = {}) => plugin('u-9', '俯卧撑', '一共 12 周，每周 3 次', { kind: 'plan', mine: true, hasPlan: true, installed: true, ...extra }); // 自己建的，只有练习计划
 const water = (extra = {}) => plugin('u-7', '喝水', '说一句，就记下杯数', { kind: 'recipe', mine: true, ...extra });
 const weight = (extra = {}) => water({ reminder: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '喝了几杯？', schedule: '每天 21:00' }, ...extra });
 const broken = (extra = {}) => plugin('u-8', '背单词', '', { kind: 'recipe', mine: true, needsFix: true, installed: true, ...extra });
+
+const STAYS = '已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声'; // 删除有练习计划的插件时多一句
 
 let shelf: Record<string, PluginDetail[]>; // 每个账户能用的插件
 let intercept: (url: string, method: string, sub: () => string) => Promise<Response> | undefined;
@@ -178,6 +181,13 @@ describe('插件列表', () => {
     expect(row('别家笔记').getByText('需要连接账号')).toBeTruthy();
     expect(row('别家笔记').queryByText('未连接')).toBeNull();
     expect(row('每日AI新闻').queryByText(/连接|方案|我建的/)).toBeNull();
+  });
+  it('Scenario 自建的计划有两个标签：列表和详情都写着我建的、方案；还记东西的只写我建的', async () => {
+    shelf.u1 = [pushups(), pushups({ id: 'u-10', name: '体重', kind: 'recipe' })];
+    await open('/plugins');
+    expect(['我建的', '方案'].map((tag) => [row('俯卧撑').queryByText(tag) !== null, row('体重').queryByText(tag) !== null])).toEqual([[true, true], [true, false]]);
+    await click(link('管理 俯卧撑'));
+    for (const tag of ['我建的', '方案']) expect(screen.getByText(tag)).toBeTruthy();
   });
   it('授权失效用警示色，没连上不用', async () => {
     shelf.u1 = [notes({ installed: true, connection: 'needs_reauth' })];
@@ -656,6 +666,29 @@ describe('自建插件的详情', () => {
       expect(dialog().textContent).not.toContain('响');
     });
 
+  const said = () => Array.from(dialog().querySelectorAll('p'), (x) => x.textContent);
+  const GONE = '卸载后，这个插件为你保存的数据会被删除', KEEPS = '卸载后不会删除已经排好的任务，之后按普通目标继续排';
+  it.each([
+    ['只有练习计划', {}, [KEEPS]], ['还记东西', { kind: 'recipe' }, [GONE, KEEPS]], ['没有练习计划', { kind: 'recipe', hasPlan: false }, [GONE]],
+  ] as const)('Scenario 卸载自建的计划：%s的，该说的几句都说，不该说的不说', async (_, extra, lines) => {
+    shelf.u1 = [pushups(extra)];
+    await open('/plugins/u-9');
+    await click(button('卸载'));
+    expect(said()).toEqual(lines);
+  });
+  it('Scenario 删除练到一半的计划：先说明插件和记下的都会删，再说明排好的练习还在、以后不再排新的；没有计划的不提', async () => {
+    shelf.u1 = [pushups({ reminder: weight().reminder })];
+    await open('/plugins/u-9');
+    await click(button('删除'));
+    expect(said()).toEqual(['删除后，这个插件和它记下的内容都会删除', STAYS, '手机下次打开 App 以后才不再响']);
+    await click(inDialog('删除'));
+    expect([writes(), path()]).toEqual([['DELETE /api/plugins/mine/u-9'], '/plugins']);
+    cleanup();
+    shelf.u1 = [water({ installed: true })];
+    await open('/plugins/u-7');
+    await click(button('删除'));
+    expect(said()).toEqual(['删除后，这个插件和它记下的内容都会删除']);
+  });
   it('带「我建的」，能打开、卸载、删除，不能新建的用户没有「编辑」；官方插件没有删除', async () => {
     await open('/plugins/u-7');
     expect(screen.getByText('我建的')).toBeTruthy();

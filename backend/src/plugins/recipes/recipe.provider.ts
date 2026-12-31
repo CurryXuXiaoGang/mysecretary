@@ -8,13 +8,16 @@ import type { CreditService } from '../../billing/credit.service';
 import { dateToCN } from '../../common/date.util';
 import { cutText } from '../../common/text.util';
 import { t } from '../../i18n/messages';
+import { planPageBlocks, planStageCards, planStagesForModel } from '../goal-plans/plan-pages';
+import type { PracticePlan } from '../goal-plans/practice-plan';
 import { PLUGIN_LIMITS, validateActionResult, validateChatCard, validatePage } from '../plugin-output';
 import {
-  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription,
+  buildRecipeManifest, recipeCapabilityNames, recipeCapabilityDescription, storedCapabilityDescription, viewPlanDescription,
 } from './recipe-manifest';
 import { chartKind, chartRecordsFrom, chartSentence, recipeCharts } from './recipe-chart';
 import { remindLine } from './recipe-remind';
 import { RECIPE_LIMITS, saveExample, type RecipePackage, type RecipeField, type RecipeDaily } from './recipe-package';
+import { toPracticePlan } from './recipe-plan';
 import type { AuthorPromptOutput, RecipeModel } from './recipe-model';
 import { runAuthorPrompt, parseSuggestions } from './recipe-model';
 import type { RecipeRecord, RecipeRecordsService, RecipeRecordBook } from './recipe-records.service';
@@ -113,6 +116,8 @@ export class RecipeProvider implements PluginProvider {
   readonly capabilities: PluginCapability[];
   /** 只在插件包有每日卡片时由构造函数赋值；没有时是 undefined，运行时的 dailyCards 会跳过 */
   readonly dailyCard?: (ctx: PluginUserContext) => Promise<PluginChatCard>;
+  /** 只在插件包有练习计划时有 */
+  readonly practicePlan?: PracticePlan;
 
   constructor(
     readonly id: string,
@@ -121,6 +126,7 @@ export class RecipeProvider implements PluginProvider {
     private readonly deps: RecipeDeps,
   ) {
     this.manifest = buildRecipeManifest(id, pkg);
+    if (pkg.plan) this.practicePlan = toPracticePlan(id, pkg);
     this.capabilities = this._buildCapabilities();
     if (pkg.daily) {
       const daily = pkg.daily;
@@ -364,7 +370,22 @@ export class RecipeProvider implements PluginProvider {
       }
     }
     if (pkg.record && pkg.abilities.some(a => a.action === 'suggest_tasks')) caps.push(...this.storedCapabilities());
+    if (this.practicePlan) caps.push(this.viewPlanCapability(this.practicePlan));
     return caps;
+  }
+
+  /** 有练习计划时自动多的一项：看计划里练什么、怎么练 */
+  private viewPlanCapability(plan: PracticePlan): PluginCapability {
+    return {
+      name: 'view_plan',
+      description: viewPlanDescription(plan.start),
+      changesData: false,
+      schema: z.object({}),
+      invoke: async () => ({
+        result: { planId: plan.id, name: plan.name, stages: planStagesForModel(plan) },
+        card: { title: plan.name, blocks: [{ type: 'card_list', items: planStageCards(plan, false) }] },
+      }),
+    };
   }
 
   /** 收集箱自动多的两项：列出还存着的（带编号）、按编号拿走几条。秘书到下一轮就不记得编号了，所以要先列再拿 */
@@ -514,14 +535,16 @@ export class RecipeProvider implements PluginProvider {
     return validatePage({ title: this.pkg.name, blocks: [...this.pageHead(ctx.language), ...await this.pageBody(ctx)] });
   }
 
-  /** 插件页开头：一句话简介，本事有例句时接着写可以怎么说，有到点提醒时再写几点提醒 */
+  /** 插件页开头：一句话简介，可以怎么说（想开始练的那句在前，再是本事的例句），几点提醒，练习计划；没有的不写 */
   private pageHead(language: Language): PluginBlock[] {
-    const { pkg } = this;
-    const examples = pkg.abilities.flatMap(a => (a.example ? [`"${a.example}"`] : [])).join(language === 'zh' ? '' : ' or ');
+    const { pkg, practicePlan } = this;
+    const says = [pkg.plan?.start, ...pkg.abilities.map(a => a.example)].filter(Boolean);
+    const examples = says.map(say => `"${say}"`).join(language === 'zh' ? '' : ' or ');
     return [
       { type: 'text', text: pkg.intro },
       ...(examples ? [{ type: 'text' as const, text: t('recipe.page.say', { examples }, language) }] : []),
       ...(pkg.remind ? [{ type: 'text' as const, text: remindLine(pkg.remind, language) }] : []),
+      ...(practicePlan ? planPageBlocks(practicePlan) : []),
     ];
   }
 

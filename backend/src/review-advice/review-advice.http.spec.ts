@@ -394,7 +394,7 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
       ['写出来是空的', () => reply(' \n '), 'EmptyAdviceError'],
       ['只有开场白', () => reply('看了你的数据，有这几条建议：'), 'EmptyAdviceError'],
       ['写到长度上限，只有半份', async () => streamed('早上打勾最多，跑', 120, 'length'), 'UnfinishedAdviceError length'],
-      ['模型服务中途收了尾，没说原因', async () => streamed('早上打勾最多，跑', 120, null), 'UnfinishedAdviceError 没说原因'],
+      ['模型服务中途收了尾，没说原因', async () => streamed('早上打勾最多，跑', 120, null), 'UnfinishedAdviceError'],
     ])('%s：502，说明没有扣点，余额不变，以前那份还在，马上再写能成功', async (_name, answer, kind) => {
       await write();
       model.stream.mockImplementationOnce(answer);

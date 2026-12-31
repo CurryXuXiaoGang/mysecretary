@@ -86,8 +86,8 @@ export function validateProviders(providers: PluginProvider[]): void {
     if (p.account) {
       checkLocalized(id, 'serviceName', p.account.serviceName);
     }
-    if (p.capabilities.length > 5) {
-      throw new Error(`插件 "${id}" 能力数量超过 5 项（当前 ${p.capabilities.length} 项）`);
+    if (p.capabilities.length > 6) {
+      throw new Error(`插件 "${id}" 能力数量超过 6 项（当前 ${p.capabilities.length} 项）`);
     }
     for (const cap of p.capabilities) {
       if (!CAPABILITY_NAME_RE.test(cap.name)) {

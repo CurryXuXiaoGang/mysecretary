@@ -60,8 +60,21 @@
         {"id": "drink", "label": "Drink water", "sample": "", "draft": {"name": "Drink water", "intro": "A nudge at the time you pick", "icon": {"glyph": "D", "color": "#0891B2"}, "abilities": [], "remind": {"times": ["09:00", "11:00", "14:00", "16:00", "20:00"], "days": [1, 2, 3, 4, 5, 6, 7], "text": "Have some water and rest your eyes"}}},
         {"id": "own", "label": "My own", "sample": "", "draft": {"name": "", "intro": "", "icon": {"glyph": "N", "color": "#0891B2"}, "abilities": [], "remind": {"times": ["09:00"], "days": [1, 2, 3, 4, 5, 6, 7], "text": ""}}}
       ]
+    },
+    {
+      "id": "practice",
+      "glyph": "P",
+      "color": "#DB2777",
+      "title": "Weekly practice",
+      "description": "Say what you want to practice, AI drafts a plan for a few weeks, and it goes into your schedule once you're happy with it",
+      "examples": [
+        {"id": "pushups", "label": "Push-ups", "sample": "Get good at push-ups in 12 weeks. I can do 5 in a row now and can train 3 times a week, 20 minutes each", "draft": {"name": "", "intro": "", "icon": {"glyph": "P", "color": "#DB2777"}, "abilities": []}},
+        {"id": "running", "label": "Running", "sample": "Run 5 km without stopping in 8 weeks. I'm out of breath after 1 km now and can run 3 times a week, 40 minutes each", "draft": {"name": "", "intro": "", "icon": {"glyph": "P", "color": "#DB2777"}, "abilities": []}},
+        {"id": "words", "label": "Vocabulary", "sample": "Learn the 1,000 most common Spanish words in 10 weeks. I know about half already and can study 5 times a week, 30 minutes each", "draft": {"name": "", "intro": "", "icon": {"glyph": "P", "color": "#DB2777"}, "abilities": []}},
+        {"id": "own", "label": "My own", "sample": "", "draft": {"name": "", "intro": "", "icon": {"glyph": "P", "color": "#DB2777"}, "abilities": []}}
+      ]
     }
   ],
   "colors": ["#7C3AED", "#2563EB", "#0891B2", "#059669", "#D97706", "#DC2626", "#DB2777", "#4B5563"],
-  "limits": {"plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "textValue": 200, "abilities": 3, "when": 60, "example": 30, "prompt": 500, "recentDays": 31, "pool": 100, "poolItem": 200, "pageText": 500, "records": 5000, "backfillDays": 30, "material": 2000, "writeOutput": 2000, "suggestions": 10, "suggestionTitle": 60, "durationMin": 5, "durationMax": 480, "recentMaxDays": 31, "recentDefaultDays": 7, "remindTimes": 6, "remindText": 100}
+  "limits": {"plugins": 20, "name": 12, "introZh": 30, "introEn": 80, "fields": 6, "fieldLabel": 8, "unit": 4, "options": 6, "optionLabel": 8, "textValue": 200, "abilities": 3, "when": 60, "example": 30, "prompt": 500, "recentDays": 31, "pool": 100, "poolItem": 200, "pageText": 500, "records": 5000, "backfillDays": 30, "material": 2000, "writeOutput": 2000, "suggestions": 10, "suggestionTitle": 60, "durationMin": 5, "durationMax": 480, "recentMaxDays": 31, "recentDefaultDays": 7, "remindTimes": 6, "remindText": 100, "planStages": 6, "planPractices": 3, "planStageWeeks": 12, "planTotalWeeks": 52, "planTimes": 7, "planMinutesMin": 5, "planMinutesMax": 120, "planStageNameZh": 8, "planStageNameEn": 20, "planOutcomeZh": 60, "planOutcomeEn": 120, "planPracticeZh": 20, "planPracticeEn": 40, "planHowToZh": 150, "planHowToEn": 300, "planWish": 300}
 }

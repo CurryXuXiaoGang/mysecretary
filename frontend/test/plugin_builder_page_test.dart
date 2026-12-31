@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/plugin.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
+import 'package:mysecretary/models/recipe_plan_draft.dart';
 import 'package:mysecretary/pages/plugins/plugin_builder_page.dart';
 import 'package:mysecretary/pages/plugins/widgets/plugin_chart_view.dart';
 import 'package:mysecretary/pages/plugins/widgets/builder/builder_controller.dart';
@@ -195,9 +196,18 @@ void main() {
       addTearDown(tester.platformDispatcher.clearAllTestValues);
       String say(String zh, String en) => language == 'zh' ? zh : en;
       for (final purpose in builderInfo(language).purposes) {
+        final practice = purpose.kind == PurposeKind.practice;
         await pumpBuilder(tester, language: language,
-            answer: (_, path) => path == '/plugins/mine/preview' ? scenesJson(purpose.kind) : null);
+            answer: (_, path) => path == '/plugins/mine/preview' && !practice ? scenesJson(purpose.kind) : null);
         await tapText(tester, purpose.title);
+        if (practice) {
+          // 自己写：空的那一段是展开的，几样都填上才走得下去
+          await tapText(tester, say('也可以自己一项一项写', 'Or write it yourself'));
+          for (final key in [say('input-名字', 'input-Name'), 'stage-0-name', 'stage-0-practice-0-title', 'stage-0-outcome']) {
+            await tester.enterText(find.byKey(ValueKey(key)), say('先完成，再完美', 'Do it'));
+            await tester.pumpAndSettle();
+          }
+        }
         if (purpose.kind == PurposeKind.log) {
           // 名字最长的一项，收起、展开各看一遍；再把选项那一项也展开
           await tapText(tester, say('记账', 'Spending'));
@@ -218,6 +228,26 @@ void main() {
       }
     });
   }
+
+  testWidgets('键盘弹着，360×640、1.5 倍字号：按钮上方照样写还差什么，正在写的那一行看得到', (tester) async {
+    tester.view
+      ..physicalSize = const Size(360, 640)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(top: 24);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await pumpBuilder(tester);
+    await tapText(tester, '记东西，回头看');
+    await tapText(tester, '自己定');
+    final label = find.byKey(const ValueKey('field-0-label'));
+    await tester.ensureVisible(label);
+    await tester.tap(label);
+    await keyboard(tester, 300);
+    expect(tester.takeException(), isNull);
+    expect(find.text('还差：写一下名字、写一下每次记什么'), findsOneWidget);
+    expectWritingVisible(tester);
+  });
 
   group('图标上的字，正在打的时候', () {
     /// 键盘给的内容；composing 是字还带着下划线：拼音没选字，或者英文键盘在联想
@@ -1792,6 +1822,7 @@ void main() {
     test('每一类编辑时都一样：换掉又换回来，返回到最后一步，一直往回是打开时的那一步', () {
       for (final kind in PurposeKind.values) {
         final draft = builderInfo().purposes.firstWhere((p) => p.kind == kind).examples.first.draft;
+        if (kind == PurposeKind.practice) draft.plan = PlanDraft();
         final edit = BuilderController.edit(builderInfo(), 'zh', 'u-1', draft.copy(), hasRecords: false);
         final entry = edit.step;
         while (edit.step != BuilderStep.result) {

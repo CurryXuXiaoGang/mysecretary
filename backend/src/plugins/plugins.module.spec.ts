@@ -4,8 +4,11 @@ import { readAiNewsConfig, isAiNewsConfigured } from './ai-news/ai-news.config';
 import { createAiNewsFileReader } from './ai-news/ai-news.source';
 import { AiNewsGenerator } from './ai-news/ai-news.generator';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
+import { GOAL_PLANS_DIR, loadGoalPlans } from './goal-plans/plan-file';
 import { PluginRegistry } from './plugin-registry';
-import type { PluginUserContext } from './plugin.types';
+import { PLUGIN_PROVIDERS } from './plugin.types';
+import type { PluginProvider, PluginUserContext } from './plugin.types';
+import { PluginsModule } from './plugins.module';
 import { createChatModel } from '../chat/chat-model.factory';
 import { readFeishuConfig } from './feishu-notes/feishu.config';
 import { readTokenCrypto } from './token-crypto';
@@ -88,6 +91,16 @@ describe('登记处里有 ai-news', () => {
     const provider = new AiNewsProvider(gen, fakeStore);
     const registry = new PluginRegistry([provider]);
     expect(registry.all().map((p) => p.manifest.id)).toContain('ai-news');
+  });
+});
+
+describe('模块里登记插件的那个工厂函数', () => {
+  it('仓库里的方案都登记上；没配飞书时没有飞书笔记', () => {
+    const plans = loadGoalPlans(GOAL_PLANS_DIR, { error: (message) => { throw new Error(message); } }).map((p) => p.id);
+    const providers: Array<{ provide?: unknown; useFactory?: (...deps: unknown[]) => PluginProvider[] }> = Reflect.getMetadata('providers', PluginsModule);
+    const { useFactory } = providers.find((p) => p.provide === PLUGIN_PROVIDERS)!;
+    expect(plans.length).toBeGreaterThan(0);
+    expect(useFactory!(new AiNewsProvider({} as never, {} as never), null).map((p) => p.manifest.id)).toEqual(['ai-news', ...plans]);
   });
 });
 

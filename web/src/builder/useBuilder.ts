@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { api, ApiError, sameUser } from '../api';
+import { flushSync } from 'react-dom';
+import { api, ApiError, authFetch, sameUser } from '../api';
 import { PluginBlock } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { useMounted } from '../useMounted';
@@ -10,6 +11,7 @@ import { dropDraft, keepDraft } from './tabDraft';
 // 后端按草稿生成的「建好以后是这样」，按用户会遇到的场合排好
 type Card = { title?: string; blocks: PluginBlock[] };
 export type Scene =
+  | { type: 'plan'; say: string; reply: string; card: Card; agree: string; done: string; task: { title: string; time: string } }
   | { type: 'chat'; say?: string; reply: string; card: Card; ai: boolean; alsoAsk?: string } | { type: 'daily'; card: Card; ai: boolean }
   | { type: 'remind'; schedule: string; text: string; answer?: string; reply?: string; card?: Card } | { type: 'page'; blocks: PluginBlock[] }
   | { type: 'organize'; say?: string; list: string; agree: string; done: string; card?: Card };
@@ -81,11 +83,47 @@ export function useBuilder(userId: string, info: BuilderInfo, begin: State, base
     setTrying((x) => x.filter((id) => id !== exampleId));
   };
 
+  // 让 AI 起草计划。换了一步、离开这一页就断开：后端停下，不扣点
+  const [drafting, setDrafting] = useState<string[]>([]); // 正在给哪几个例子起草
+  const stop = useRef(new AbortController());
+  useEffect(() => {
+    const leave = () => {
+      stop.current.abort();
+      stop.current = new AbortController();
+      setDrafting([]);
+    };
+    // 去了别的网站：Chrome 会把这一页留着，请求不会自己断。这一下之后页面可能就没了，当场做完才来得及存草稿
+    const hide = () => flushSync(leave);
+    window.addEventListener('pagehide', hide);
+    return () => { window.removeEventListener('pagehide', hide); leave(); };
+  }, [visit]);
+  const wish = step === 'planWish' ? current(state).material.trim() : '';
+  const draftPlan = async () => {
+    if (!mine()) return;
+    const { exampleId } = state, { signal } = stop.current;
+    setDrafting((x) => [...x, exampleId]);
+    dispatch({ type: 'drafted', exampleId }); // 上一次没起草出来的原因不再显示
+    const body = JSON.stringify({ wish, language: state.lang });
+    const result = await sameUser(userId).then((same) => (same && mine() && !signal.aborted ? authFetch('/plugins/mine/plan-draft', { method: 'POST', body, signal }).then((r) => r.json()) : null))
+      .then((plan) => plan && { plan }, async (e: ApiError) => {
+        if (e.status) return { reason: e.message };
+        // 没连上。Safari 一要离开就先掐掉请求，pagehide 却要等新网页有了回音才来，慢的差一两秒，这时还分不出是哪一种。
+        // 先等一下，免得红字闪一下；等不到就照说，真走的时候再收回
+        await new Promise((r) => setTimeout(r, 500));
+        signal.addEventListener('abort', () => dispatch({ type: 'drafted', exampleId }));
+        return { reason: e.message };
+      });
+    if (signal.aborted || !result) return; // 走开了：晚到的不用，也不说原因
+    dispatch({ type: 'drafted', exampleId, ...result });
+    setDrafting((x) => x.filter((id) => id !== exampleId));
+  };
+
   const now = shown.visit === visit ? shown : { visit };
   return {
     info, state, dispatch, saving, save, forget, finished: () => done.current, request, tryWrite, ...now as Shown,
     reload: () => { setShown({ visit: -1 }); setAttempt((n) => n + 1); },
     trying: trying.includes(state.exampleId), canTry: request !== '' && request.length <= (info.limits.prompt ?? Infinity),
+    draftPlan, drafting: drafting.includes(state.exampleId), canDraft: wish !== '' && wish.length <= (info.limits.planWish ?? Infinity),
     issues: issuesNow(state, info), dirty: isDirty(state),
   };
 }

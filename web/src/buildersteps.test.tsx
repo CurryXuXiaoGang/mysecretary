@@ -1,7 +1,7 @@
 // 新建、编辑插件里每一步的界面：照手机 plugin_builder_page_test.dart 的分组和用例
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
-import { builderJson, scenesJson } from './builder/fixtures';
+import { builderJson, planScenes, pushupPlan, scenesJson } from './builder/fixtures';
 import { browserBack, button, choice, click, field, flush, goTo, json, next, open, path, sent, server, setUp, start, tearDown, text, title, type, plugin } from './builder/testPage';
 import { setLang } from './i18n';
 import { inTest } from './testSession';
@@ -9,7 +9,7 @@ import { inTest } from './testSession';
 beforeEach(setUp);
 afterEach(tearDown);
 
-const LOG = /^记东西/, DAILY = /^每天给我一条/, WRITE = /^帮我写东西/, INBOX = /^先存着/, REMIND = /^到点叫我/;
+const LOG = /^记东西/, DAILY = /^每天给我一条/, WRITE = /^帮我写东西/, INBOX = /^先存着/, REMIND = /^到点叫我/, PRACTICE = /^按周练习/;
 const head = () => document.querySelector('header')!.textContent!; // 第几步写在这里
 const query = (name: string | RegExp) => screen.queryByRole('button', { name });
 const radio = (name: string) => screen.queryByRole('radio', { name });
@@ -49,7 +49,7 @@ const held = () => {
 const answerAt = (at: string, reply: () => Response | Promise<Response>) => { server.answer = (_, url) => (url === at ? reply() : undefined); };
 const full = () => Array.from({ length: 20 }, (_, i) => plugin(`u-${i}`));
 const FULL = '最多建 20 个插件，先删掉一个再来';
-const TRY = '/api/plugins/mine/try', SAVE = '/api/plugins/mine', PREVIEW = '/api/plugins/mine/preview';
+const TRY = '/api/plugins/mine/try', SAVE = '/api/plugins/mine', PREVIEW = '/api/plugins/mine/preview', DRAFT = '/api/plugins/mine/plan-draft';
 const PHONE = /到点手机上的 App 会响。保存以后，手机下次打开 App 就排上/;
 const CAUTION = '有些手机的省电设置会拦掉提醒，漏了会出事的别靠它，比如吃药';
 
@@ -146,6 +146,35 @@ describe('第一步选用途', () => {
     await click(button(/^Keep a log/));
     expect(head()).toContain('2/6');
   });
+});
+
+it('底栏有多高，用键盘移到的框就让开多少：字很大、还差好几样时也不会被它盖住', async () => {
+  const room = () => document.documentElement.style.getPropertyValue('--foot');
+  const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(73);
+  await start(DAILY);
+  expect(room()).toBe('73px');
+  height.mockReturnValue(256); // 多了一行「还差」
+  await next();
+  expect(room()).toBe('256px');
+  height.mockRestore();
+  for (let i = 0; i < 3; i++) await browserBack();
+  expect([path(), room()], '离开以后不留着，别的页面没有底栏').toEqual(['/plugins', '']);
+});
+
+it('底栏高度没变就不重写：打字、换步时整页不用重算样式；没有底栏了才清掉', async () => {
+  const { style } = document.documentElement, write = vi.spyOn(style, 'setProperty'), clear = vi.spyOn(style, 'removeProperty');
+  const times = () => [write, clear].map((x) => x.mock.calls.filter(([name]) => name === '--foot').length);
+  await start(LOG);
+  expect(times()).toEqual([1, 0]);
+  await type(field('名字'), '多喝水');
+  await type(field('名字'), '多喝水，少熬夜');
+  await next();
+  expect(times()).toEqual([1, 0]);
+  await click(button('上一步'));
+  await click(button('上一步')); // 第一步没有底栏
+  expect(times()).toEqual([1, 1]);
+  write.mockRestore();
+  clear.mockRestore();
 });
 
 describe('每一步当场检查', () => {
@@ -897,6 +926,329 @@ describe('到点叫我', () => {
   });
 });
 
+// 按周练习
+const GO = '让 AI 起草计划（约 1 点）', AGAIN = '重新起草（约 1 点），会换掉现在这份', OWN = '也可以自己一项一项写';
+const drafted = (change = {}) => json({ name: '俯卧撑', ...pushupPlan, ...change });
+// 让 AI 起草好一份，到第 3 步
+const toStages = async (reply = drafted) => { answerAt(DRAFT, () => reply()); await start(PRACTICE); await click(button(GO)); };
+const practiceLines = () => screen.queryAllByText(/^.+，每周 \d 次，每次 \d+ 分钟$/).map((x) => x.textContent);
+
+describe('按周练习：第 2 步，想练什么', () => {
+  const PUSHUPS = '12 周练好俯卧撑。现在一次只能做 5 个，每周能练 3 次，每次 20 分钟';
+  const LOST = '这次没起草出来，没有扣点。可以再试一次，或者自己写';
+  const wish = () => field('你想练什么？');
+  const says = () => document.querySelector('.builderpage [role=status]')?.textContent; // 只念给读屏听的
+
+  it('Scenario 一句话起草：例子的话已经填好；写好了自动进第 3 步，名字、每一段和说法都填好，什么都没存', async () => {
+    answerAt(DRAFT, () => drafted());
+    await start(PRACTICE);
+    expect([title(), head().includes('2/4'), wish().value, nextOn()]).toEqual(['按周练习', true, PUSHUPS, false]);
+    expect(text()).toContain('想练什么、现在什么水平、一周能练几次');
+    expect(screen.getByText('还差：让 AI 起草，或者自己写')).toBeTruthy();
+    await click(button(GO));
+    expect(sent('POST', DRAFT)).toEqual([{ wish: PUSHUPS, language: 'zh' }]);
+    expect([title(), head().includes('3/4'), field('名字').value, field('想开始时，说').value]).toEqual(['看看这份计划', true, '俯卧撑', '开始练俯卧撑']);
+    inOrder('一共 12 周，每周 3 次', '第 1–4 周 · 打基础', '跪姿俯卧撑，每周 3 次，每次 20 分钟', '练到：一次能做 15 个跪姿的', '第 5–8 周 · 上强度', '第 9–12 周 · 冲目标',
+      '＋ 再加一段（最多 6 段）', '这是 AI 写的草稿，改成适合你的。量力而行，有伤病先问医生', '想开始时，说');
+    expect(sent('POST', SAVE)).toEqual([]);
+  });
+  it('正在起草：写明要等一会儿，按钮和"自己写"都点不了，不说还差什么；连点两下只写一次', async () => {
+    const wait = held();
+    answerAt(DRAFT, () => wait.reply);
+    await start(PRACTICE);
+    const go = button(GO);
+    fireEvent.click(go, { detail: 1 });
+    fireEvent.click(go, { detail: 2 });
+    await flush();
+    expect([button('正在起草，要等一会儿…').disabled, button(OWN).disabled, nextOn()]).toEqual([true, true, false]);
+    expect(text()).not.toContain('还差');
+    await wait.done(drafted());
+    expect([title(), sent('POST', DRAFT).length]).toEqual(['看看这份计划', 1]);
+  });
+  it.each([['点数不够', 402, '点数不够，充值后才能让 AI 写'], ['没起草出来', 502, LOST]])('Scenario %s：说明原因，写的话还在；再试时上次的原因不再显示；仍能自己写', async (_, status, message) => {
+    answerAt(DRAFT, () => json({ message }, status));
+    await start(PRACTICE);
+    await type(wish(), '练琴，每周 3 次');
+    await click(button(GO));
+    expect([screen.getByRole('alert').textContent, wish().value, head().includes('2/4')]).toEqual([message, '练琴，每周 3 次', true]);
+    const wait = held();
+    answerAt(DRAFT, () => wait.reply);
+    await click(button(GO));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await type(wish(), '练琴，每周 4 次'); // 等的时候改了那段话，没起草出来照样要说
+    await wait.done(json({ message }, status));
+    expect(screen.getByRole('alert').textContent).toBe(message);
+    await click(button(OWN));
+    expect([title(), field('名字').value]).toEqual(['看看这份计划', '']);
+  });
+  it('断网：说清楚是网络的事，再点能写出来', async () => {
+    let down = true;
+    answerAt(DRAFT, () => { if (down) throw new TypeError('Failed to fetch'); return drafted(); });
+    await start(PRACTICE);
+    await click(button(GO));
+    expect((await screen.findByRole('alert', undefined, { timeout: 5000 })).textContent).toBe('网络连接失败，请检查网络后重试');
+    down = false;
+    await click(button(GO));
+    expect(title()).toBe('看看这份计划');
+  });
+  it('写好了自己换到第 3 步：读屏念得到，光标放在标题上，不掉到页面开头；再往下走就不念了', async () => {
+    const wait = held();
+    answerAt(DRAFT, () => wait.reply);
+    await start(PRACTICE);
+    expect(says()).toBe('');
+    button(GO).focus();
+    await click(button(GO));
+    expect(says()).toBe('正在起草，要等一会儿…');
+    await wait.done(drafted());
+    expect([says(), document.activeElement]).toEqual(['看看这份计划', document.querySelector('.page h2')]);
+    await next();
+    expect(says()).toBe('');
+  });
+  it('等的时候光标在别处还在的东西上：写好了不去动它；自己点着换步的不念', async () => {
+    const wait = held();
+    answerAt(DRAFT, () => wait.reply);
+    await start(PRACTICE);
+    await click(button(GO));
+    button('返回').focus();
+    await wait.done(drafted());
+    expect([says(), document.activeElement]).toEqual(['看看这份计划', button('返回')]);
+    await click(button('上一步'));
+    await next();
+    expect(says()).toBe('');
+  });
+  it('重新起草没等写完就点了"下一步"：看的还是原来那份，不念"看看这份计划"，光标也不动', async () => {
+    await toStages();
+    await click(button('上一步'));
+    answerAt(DRAFT, () => held().reply);
+    await click(button(AGAIN));
+    (document.activeElement as HTMLElement).blur(); // 第一次写好时，光标放到了标题上
+    await next();
+    expect([title(), says(), document.activeElement]).toEqual(['看看这份计划', '', document.body]);
+  });
+  it('空着不能起草，能自己写；超过 300 个字当场标红，也不能起草；前后的空格不算', async () => {
+    await start(PRACTICE);
+    await click(choice('自己写'));
+    expect([wish().value, button(GO).disabled, button(OWN).disabled]).toEqual(['', true, false]);
+    await type(wish(), '练'.repeat(301));
+    expect(screen.getByText('最多 300 个字')).toBeTruthy();
+    expect([wish().getAttribute('aria-invalid'), button(GO).disabled]).toEqual(['true', true]);
+    await type(wish(), ` ${'练'.repeat(300)} `);
+    expect([text().includes('最多 300 个字'), button(GO).disabled]).toEqual([false, false]);
+  });
+  it('等的时候去看别的例子：写好的放在原来那个例子上，不把人带走；各个例子改过的话和计划都留着', async () => {
+    const wait = held();
+    answerAt(DRAFT, () => wait.reply);
+    await start(PRACTICE);
+    await type(wish(), '练俯卧撑');
+    await click(button(GO));
+    await click(choice('跑步'));
+    expect([wish().value.startsWith('8 周能连续跑 5 公里'), button(GO).disabled]).toEqual([true, false]); // 这个例子没在写
+    await type(wish(), '跑 10 公里');
+    await wait.done(drafted());
+    expect([head().includes('2/4'), choice('跑步').checked, nextOn()]).toEqual([true, true, false]);
+    await click(choice('俯卧撑'));
+    expect([wish().value, button(AGAIN).disabled, nextOn()]).toEqual(['练俯卧撑', false, true]);
+    await click(choice('跑步'));
+    expect(wish().value).toBe('跑 10 公里');
+  });
+  it('Scenario 已经有一份再起草：写明会换掉现在这份，没有"自己写"，不起草也能往下走；没起草出来时原来那份还在，写好了才换掉', async () => {
+    await toStages();
+    await type(field('名字'), '俯卧撑计划');
+    await click(button('上一步'));
+    expect([query(GO), query(OWN), nextOn()]).toEqual([null, null, true]);
+    await type(wish(), '跑步');
+    answerAt(DRAFT, () => json({ message: LOST }, 502));
+    await click(button(AGAIN));
+    expect(screen.getByRole('alert').textContent).toBe(LOST);
+    await next();
+    expect([field('名字').value, text().includes('第 9–12 周 · 冲目标')]).toEqual(['俯卧撑计划', true]);
+    await click(button('上一步'));
+    answerAt(DRAFT, () => drafted({ name: '跑步', start: '开始跑步', stages: [{ name: '热身', weeks: 2, outcome: '不喘', practices: [{ title: '慢跑', timesPerWeek: 2, minutes: 30 }] }] }));
+    await click(button(AGAIN));
+    expect([field('名字').value, field('想开始时，说').value, practiceLines()]).toEqual(['跑步', '开始跑步', ['慢跑，每周 2 次，每次 30 分钟']]);
+    expect(text()).toContain('第 1–2 周 · 热身');
+  });
+  it('英文界面用英文，一个汉字都没有；一次、一周用单数', async () => {
+    setLang('en', true);
+    server.scenes = [];
+    answerAt(DRAFT, () => drafted({ name: 'Push-ups', start: 'Start push-ups', stages: [
+      { name: 'Basics', weeks: 1, outcome: '15 in a row', practices: [{ title: 'Knee push-ups', timesPerWeek: 3, minutes: 20 }] },
+      { name: 'Build up', weeks: 4, outcome: '25 in a row', practices: [{ title: 'Push-ups', timesPerWeek: 4, minutes: 25 }] },
+    ] }));
+    await start(/^Weekly practice/);
+    const pages = [text()];
+    expect(pages[0]).toContain('What do you want to practice?');
+    await click(button('Draft a plan with AI (about 1 point)'));
+    pages.push(text());
+    inOrder('Look over the plan', '5 weeks, 3–4× a week', 'Week 1 · Basics', 'Knee push-ups, 3× a week, 20 min', 'Goal: 15 in a row', 'Weeks 2–5 · Build up');
+    await click(button(/^Week 1 · Basics/));
+    expect(Array.from(select('How many weeks').options, (o) => o.text).slice(0, 2)).toEqual(['1 week', '2 weeks']);
+    pages.push(text());
+    for (const page of pages) expect(page).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+});
+
+describe('按周练习：第 3 步，一段一段地改计划', () => {
+  const ADD_STAGE = '＋ 再加一段（最多 6 段）', ADD_PRACTICE = '＋ 再加一项练习（最多 3 项）', REMOVE_STAGE = '删掉这一段';
+  const own = async () => { await start(PRACTICE); await click(button(OWN)); };
+  const fill = async (i: number, name: string, what: string, outcome: string) => {
+    await type(box('这一段叫什么', i), name);
+    await type(box('练什么', i), what);
+    await type(box('练到什么程度', i), outcome);
+  };
+  const plan = () => preview().plan as typeof pushupPlan;
+
+  it('Scenario 点哪段改哪段：在原处展开，改成每周 4 次，别的段不变，简介跟着变', async () => {
+    await toStages();
+    await click(button(/^第 5–8 周 · 上强度/));
+    expect([field('这一段叫什么').value, select('练几周').value, field('练什么').value, field('练到什么程度').value]).toEqual(['上强度', '4', '标准俯卧撑', '一次能做 12 个']);
+    for (const written of ['5/20', '9/60']) expect(screen.getByText(written)).toBeTruthy();
+    await pick(select('标准俯卧撑'), '4');
+    await click(button('收起'));
+    expect(practiceLines()).toEqual(['跪姿俯卧撑，每周 3 次，每次 20 分钟', '标准俯卧撑，每周 4 次，每次 20 分钟', '递增组，每周 3 次，每次 20 分钟']);
+    expect(text()).toContain('一共 12 周，每周 3–4 次');
+    await next();
+    expect(plan().stages.map((s) => s.practices[0].timesPerWeek)).toEqual([3, 4, 3]);
+  });
+  it('Scenario 改短一段：后面几张卡的第几周和简介都跟着变；只有一周的写"第 1 周"', async () => {
+    await toStages();
+    await click(button(/^第 1–4 周/));
+    await pick(select('练几周'), '2');
+    inOrder('一共 10 周，每周 3 次', '第 1–2 周', '第 3–6 周 · 上强度', '第 7–10 周 · 冲目标');
+    await pick(select('练几周'), '1');
+    inOrder('一共 9 周，每周 3 次', '第 1 周', '第 2–5 周 · 上强度', '第 6–9 周 · 冲目标');
+  });
+  it('Scenario 一周排不下：在这张卡上说明一周最多练 7 次，下一步点不了；改少了就好', async () => {
+    await toStages();
+    await click(button(/^第 1–4 周/));
+    await click(button(ADD_PRACTICE));
+    await type(box('练什么', 1), '平板支撑');
+    await pick(select('跪姿俯卧撑'), '5');
+    const wrong = screen.getByText('一周最多练 7 次');
+    expect(wrong.closest('.card')).toBe(field('这一段叫什么').closest('.card'));
+    expect([count('一周最多练 7 次'), nextOn()]).toEqual([1, false]);
+    const heard = (el: HTMLElement) => [el.getAttribute('aria-invalid'), document.getElementById(el.getAttribute('aria-describedby') ?? '')?.textContent];
+    for (const what of ['跪姿俯卧撑', '平板支撑']) {
+      expect(heard(select(what)), `${what}的次数，读屏念得出哪里不对`).toEqual(['true', '一周最多练 7 次']);
+      expect(heard(select(what, 1)), `${what}的分钟没有不对`).toEqual([null, undefined]);
+    }
+    await pick(select('平板支撑'), '2');
+    expect([count('一周最多练 7 次'), nextOn(), heard(select('平板支撑'))]).toEqual([0, true, [null, undefined]]);
+  });
+  it('Scenario 自己写：里面只有空的一段，写了名字说法就好了，一路点到保存，不调 AI', async () => {
+    await own();
+    expect(head()).toContain('3/4');
+    expect(screen.getByText('还差：写一下名字、写一下这一段叫什么、写一下练什么、写一下练到什么程度、写一句你会怎么说')).toBeTruthy();
+    expect([text().includes('量力而行，有伤病先问医生'), text().includes('AI 写的草稿')]).toEqual([true, false]);
+    await type(field('名字'), '练字');
+    expect(field('想开始时，说').value).toBe('开始练字');
+    await fill(0, '基本笔画', '临帖一页', '横平竖直');
+    await next();
+    await click(button('保存'));
+    expect(sent('POST', SAVE)).toEqual([{ language: 'zh', name: '练字', icon: { glyph: '练', color: '#DB2777' }, intro: '一共 4 周，每周 3 次', abilities: [],
+      plan: { start: '开始练字', stages: [{ name: '基本笔画', weeks: 4, outcome: '横平竖直', practices: [{ title: '临帖一页', timesPerWeek: 3, minutes: 20 }] }] } }]);
+    expect(sent('POST', DRAFT)).toEqual([]);
+  });
+  it('加一段、删一段：只剩一段时不能删，到 6 段不能再加；删掉中间一段，后面的往前挪', async () => {
+    await own();
+    await type(field('名字'), '练字');
+    expect(query(REMOVE_STAGE)).toBeNull();
+    await fill(0, '一', '甲', '子');
+    for (let i = 1; i < 6; i++) { await click(button(ADD_STAGE)); await fill(i, `${i + 1}段`, '甲', '子'); }
+    expect([query(ADD_STAGE), nextOn(), text().includes('第 21–24 周')]).toEqual([null, true, true]);
+    await click(screen.getAllByRole('button', { name: REMOVE_STAGE })[1]);
+    expect([button(ADD_STAGE).disabled, screen.getAllByRole('textbox', { name: '这一段叫什么' }).map((x) => (x as HTMLInputElement).value)]).toEqual([false, ['一', '3段', '4段', '5段', '6段']]);
+    expect(text()).not.toContain('第 21–24 周');
+  });
+  it('一段里加练习、删练习：只剩一项时没有"删除"，到 3 项不能再加；怎么练写了才存', async () => {
+    await toStages();
+    await click(button(/^第 5–8 周/));
+    expect([query('删除'), box('怎么练（可以不写）').value]).toEqual([null, '']);
+    await click(button(ADD_PRACTICE));
+    await type(box('练什么', 1), '平板支撑');
+    await type(box('怎么练（可以不写）', 1), '身体一条直线');
+    await pick(select('平板支撑', 1), '10');
+    await click(button(ADD_PRACTICE));
+    expect([query(ADD_PRACTICE), removes().length]).toEqual([null, 3]);
+    await click(removes()[2]);
+    await pick(select('平板支撑'), '2');
+    await click(removes()[0]);
+    expect([query('删除'), field('练什么').value]).toEqual([null, '平板支撑']);
+    await next();
+    expect(plan().stages[1].practices).toEqual([{ title: '平板支撑', timesPerWeek: 2, minutes: 10, howTo: '身体一条直线' }]);
+  });
+  it('几周、几次、几分钟都从现成的里选；存着的不在里面也列出来，不悄悄换掉', async () => {
+    const odd = structuredClone(pushupPlan.stages);
+    odd[0].practices[0].minutes = 23;
+    await toStages(() => drafted({ stages: odd }));
+    await click(button(/^第 1–4 周/));
+    const all = (el: HTMLSelectElement) => Array.from(el.options, (o) => o.text);
+    expect(all(select('练几周'))).toEqual(Array.from({ length: 12 }, (_, i) => `${i + 1} 周`));
+    expect(all(select('跪姿俯卧撑'))).toEqual(Array.from({ length: 7 }, (_, i) => `每周 ${i + 1} 次`));
+    const minutes = select('跪姿俯卧撑', 1);
+    expect([minutes.value, all(minutes).slice(0, 6), all(minutes).at(-1), all(minutes).length]).toEqual(['23', ['每次 5 分钟', '每次 10 分钟', '每次 15 分钟', '每次 20 分钟', '每次 23 分钟', '每次 25 分钟'], '每次 120 分钟', 25]);
+    await pick(minutes, '45');
+    expect([minutes.value, all(minutes).length]).toEqual(['45', 24]);
+  });
+  it('太长的当场标红；加起来超过 52 周写在按钮上方；填得不对的那张自己展开，改好了也不收起', async () => {
+    await toStages(() => drafted({ stages: Array.from({ length: 5 }, (_, i) => ({ ...pushupPlan.stages[1], name: `${i}段`, weeks: 12 })) }));
+    expect([document.querySelector('.stepfoot')!.textContent!.includes('一共最多 52 周'), nextOn()]).toEqual([true, false]);
+    await click(button(/^第 1–12 周/));
+    await pick(select('练几周'), '4');
+    expect([text().includes('一共最多 52 周'), nextOn()]).toEqual([false, true]);
+    await type(field('这一段叫什么'), '一二三四五六七八九');
+    expect([text().includes('最多 8 个字'), nextOn(), button('收起').disabled]).toEqual([true, false, true]);
+    await type(field('这一段叫什么'), '一二三');
+    await type(field('怎么练（可以不写）'), '字'.repeat(151));
+    expect(screen.getByText('最多 150 个字')).toBeTruthy();
+    await type(field('怎么练（可以不写）'), '慢慢来');
+    expect([button('收起').disabled, nextOn()]).toEqual([false, true]);
+  });
+  it('存着的有一处不对：打开时那一张就展开着，别的收着', async () => {
+    const stages = structuredClone(pushupPlan.stages);
+    stages[1].outcome = '';
+    await toStages(() => drafted({ stages }));
+    expect(screen.getAllByRole('textbox', { name: '这一段叫什么' }).map((x) => (x as HTMLInputElement).value)).toEqual(['上强度']);
+    expect(screen.getByText('还差：写一下练到什么程度')).toBeTruthy();
+  });
+  it('只用键盘：展开、收起光标都跟着这张卡；加一段、加一项光标进新的那个；删掉的，光标到这一层的「再加」上，用鼠标的不动光标', async () => {
+    await toStages();
+    const press = async (el: HTMLElement) => { el.focus(); await click(el); }; // 键盘点的没有次数，和 fireEvent.click 一样
+    const focused = () => document.activeElement as HTMLInputElement;
+    await press(button(/^第 5–8 周 · 上强度/));
+    expect([focused(), focused().value]).toEqual([field('这一段叫什么'), '上强度']);
+    await press(button('收起'));
+    expect(focused()).toBe(button(/^第 5–8 周 · 上强度/));
+    await press(button(/^第 1–4 周 · 打基础/));
+    await press(button(ADD_PRACTICE));
+    expect(focused()).toBe(box('练什么', 1));
+    await press(removes()[1]);
+    expect(focused()).toBe(button(ADD_PRACTICE));
+    await press(button(ADD_STAGE));
+    expect(focused()).toBe(box('这一段叫什么', 1));
+    await press(screen.getAllByRole('button', { name: REMOVE_STAGE })[1]);
+    expect(focused()).toBe(button(ADD_STAGE)); // 上面那张卡里也有一个「再加」，不能跑到那里去
+    const here = button(ADD_PRACTICE);
+    here.focus();
+    await act(async () => { fireEvent.click(button(/^第 5–8 周/), { detail: 1 }); });
+    expect([focused(), box('这一段叫什么', 1).value]).toEqual([here, '上强度']);
+  });
+});
+
+it('双击只算一次：点开的卡不会又收起来，"不要这份计划"也不会又加回来', async () => {
+  const twice = async (first: HTMLElement, second: () => HTMLElement) => {
+    await act(async () => { fireEvent.click(first, { detail: 1 }); });
+    await act(async () => { fireEvent.click(second(), { detail: 2 }); }); // 第一下以后，同一处换成了别的按钮
+  };
+  await toStages();
+  await twice(button(/^第 5–8 周/), () => button('收起'));
+  expect(field('这一段叫什么').value).toBe('上强度');
+  await next();
+  await click(button('更多设置'));
+  await twice(button('不要这份计划'), () => button('＋ 加一份练习计划'));
+  expect(query('不要这份计划')).toBeNull();
+});
+
 describe('最后一步：建好以后是这样', () => {
   const LINES = '先完成，再完美\n今天也要记得喝水\n难的事，拆小一点就不难了';
   // 除了「每天给我一条」要写内容，别的什么都不改
@@ -960,6 +1312,24 @@ describe('最后一步：建好以后是这样', () => {
     inOrder('想到一件事时', '先记下来：周五前交报销单', '存好了，先不排进日程', '想看还有什么没安排时', '给妈妈买生日礼物',
       '想安排时', '把收集箱整理一下', '都建，礼物改到周日', '建好了，这两条已经从收集箱拿走', '已拿走：\n周五前交报销单\n给妈妈买生日礼物');
     expect(text()).toContain('1. 交报销单，周五');
+  });
+  it('Scenario 最后一步看得到怎么开始：说一句、给看怎么排、说行、排好了；再是点开看到的每一段', async () => {
+    server.scenes = planScenes;
+    await toStages();
+    await next();
+    expect([title(), head().includes('4/4')]).toEqual(['建好以后是这样', true]);
+    inOrder('想开始的时候', '开始练俯卧撑', '从"打基础"开始：跪姿俯卧撑', '这样排可以吗？', '俯卧撑', '周一、周三、周五 19:30，每次 20 分钟', '一共 12 周，到 2027年3月23日',
+      '行', '排好了，第一次是今晚 19:30。', '跪姿俯卧撑', '19:30-19:50', '说行之前不会建任务，后面几周夜里接着排',
+      '点开插件时', '第 1–4 周 · 打基础', '跪姿俯卧撑，每周 3 次，每次 20 分钟', '练到：一次能做 15 个跪姿的', '第 9–12 周 · 冲目标', '练到：一次能做 25 个', '点主页右上角的"插件"，再点"俯卧撑"');
+    expect(document.querySelector('.bubble > .taskline')!.textContent).toBe('跪姿俯卧撑19:30-19:50'); // 和聊天里排好的那一行一样
+  });
+  it('Scenario 按周练习一共四步：起草好什么都不改，一路点到保存，打开它的详情页；那段话不跟着存', async () => {
+    server.scenes = planScenes;
+    await toStages();
+    await next();
+    await click(button('保存'));
+    expect(sent('POST', SAVE)).toEqual([{ language: 'zh', name: '俯卧撑', icon: { glyph: '俯', color: '#DB2777' }, intro: '一共 12 周，每周 3 次', abilities: [], plan: pushupPlan }]);
+    expect(path()).toBe('/plugins/u-new');
   });
   it('到点叫我：写明哪几天几点，画出通知；只叫一声，没有「点开，回一句就行」', async () => {
     await atResult(REMIND, scenesJson.remind);
@@ -1107,7 +1477,7 @@ describe('更多设置', () => {
 
   it('一页列出全部选项，没有步数；"改好了"回到最后一步，重新生成样子', async () => {
     await more();
-    for (const name of ['名字和图标', '要记的', '每次记什么', '秘书会做什么', '每天给我一张', '点开插件看到什么', '到点提醒']) {
+    for (const name of ['名字和图标', '要记的', '每次记什么', '秘书会做什么', '每天给我一张', '点开插件看到什么', '到点提醒', '练习计划']) {
       expect(screen.getByText(name)).toBeTruthy();
     }
     noProgress();
@@ -1265,6 +1635,68 @@ describe('更多设置', () => {
     expect(title()).toBe('建好以后是这样');
     noProgress();
   });
+  const ADD_PLAN = '＋ 加一份练习计划', NO_PLAN = '不要这份计划';
+  const fillPlan = async () => {
+    await type(field('这一段叫什么'), '慢慢来');
+    await type(field('练什么'), '快走');
+    await type(field('练到什么程度'), '走完不喘');
+  };
+  const moreOfPlan = async () => { await toStages(); await next(); await click(button('更多设置')); };
+  it('Scenario 给记录插件加一份计划：开始时说的话先写好，写完一段就能存，原来记的几样都不变', async () => {
+    await more();
+    const { plan: none, ...before } = preview();
+    await click(button(ADD_PLAN));
+    expect([none, field('想开始时，说').value, doneOn(), text().includes('量力而行，有伤病先问医生')]).toEqual([undefined, '开始练喝水记录', false, true]);
+    await fillPlan();
+    await done();
+    noProgress();
+    await click(button('保存'));
+    expect(sent('POST', SAVE)).toEqual([{ ...before, plan: { start: '开始练喝水记录', stages: [{ name: '慢慢来', weeks: 4, outcome: '走完不喘', practices: [{ title: '快走', timesPerWeek: 3, minutes: 20 }] }] } }]);
+  });
+  it('Scenario 练习计划再记个数：两样都存上', async () => {
+    await moreOfPlan();
+    await click(choice('要记东西'));
+    await type(box('每次记什么'), '个数');
+    await pick(select('个数'), 'number');
+    await click(button(ADD));
+    await type(say(0), '今天做了 12 个');
+    const saved = await save();
+    expect([saved.record.fields, saved.abilities, saved.plan]).toEqual([[{ label: '个数', type: 'number' }], [{ action: 'add_record', example: '今天做了 12 个' }], pushupPlan]);
+  });
+  it('Scenario 点错了不要这份计划：又点"加一份"，每一段和说法都在，仍写着是 AI 写的；离开过这一页再加，是空的一段', async () => {
+    await moreOfPlan();
+    await type(field('想开始时，说'), '开练');
+    await click(button(NO_PLAN));
+    expect([practiceLines(), query(NO_PLAN), doneOn()]).toEqual([[], null, false]); // 计划和简介都没了，还差至少一样
+    await click(button(ADD_PLAN));
+    expect([practiceLines().length, field('想开始时，说').value, text().includes('这是 AI 写的草稿'), doneOn()]).toEqual([3, '开练', true, true]);
+    await click(button(NO_PLAN));
+    await browserBack();
+    await click(button('更多设置'));
+    await click(button(ADD_PLAN));
+    expect([field('这一段叫什么').value, field('想开始时，说').value, text().includes('AI 写的草稿')]).toEqual(['', '开始练俯卧撑', false]);
+  });
+  it('只用键盘加计划、去掉计划：光标还在这一块里，不掉到页面开头', async () => {
+    await more();
+    const press = async (el: HTMLElement) => { el.focus(); await click(el); };
+    await press(button(ADD_PLAN));
+    expect(document.activeElement).toBe(field('这一段叫什么'));
+    await fillPlan();
+    await press(button(NO_PLAN));
+    expect(document.activeElement).toBe(button(ADD_PLAN));
+    await press(button(ADD_PLAN));
+    expect(document.activeElement).toBe(button(/^第 1–4 周 · 慢慢来/)); // 放回来的还是刚才那份，填好了，收着
+  });
+  it('练习计划加一项"按我的要求写"：最后一步用户说的话后面，不接"想练什么"那段话', async () => {
+    await moreOfPlan();
+    await click(button(ADD));
+    await type(say(0), '帮我写个总结');
+    await type(field('你的要求'), '写短一点');
+    server.scenes = [{ type: 'chat', say: '帮我写个总结', reply: '写好了', ai: true, card: { title: '俯卧撑', blocks: [{ type: 'text', text: '（AI 会按你的要求写在这里）', copyable: true }] } }];
+    await done();
+    expect(screen.getByText('帮我写个总结')).toBeTruthy();
+    expect(text()).not.toContain('12 周练好俯卧撑');
+  });
   it('改用我写好的一批：卡片和点开看到的都能选它', async () => {
     await more();
     expect(radio('我写好的内容')).toBeNull();
@@ -1317,6 +1749,37 @@ describe('编辑', () => {
     const body = await save();
     expect([body.name, body.icon.glyph]).toEqual(['多喝水', '水']);
     expect(path()).toBe('/plugins');
+  });
+  const practice = (change: Pkg = {}): Pkg => ({ version: 1, language: 'zh', name: '俯卧撑', icon: { glyph: '俯', color: '#DB2777' }, intro: '一共 12 周，每周 3 次', abilities: [], plan: pushupPlan, ...change });
+  const STAYS = '已经排好的练习不变，以后新排的用新的计划。练完的段也留着，删了后面的会提前。想马上都换成新的，对秘书说"重新排一下俯卧撑"';
+  it('Scenario 练到一半改计划：从改计划那一步开始，先写明排好的不变；改一段再存，发的是新的计划', async () => {
+    await edit(practice());
+    expect([title(), head().includes('3/4'), query('上一步')]).toEqual(['看看这份计划', true, null]);
+    inOrder(STAYS, '名字', '第 1–4 周 · 打基础', '＋ 再加一段（最多 6 段）', '量力而行，有伤病先问医生', '想开始时，说');
+    expect(text()).not.toContain('AI 写的草稿');
+    await click(button(/^第 5–8 周/));
+    await pick(select('标准俯卧撑'), '4');
+    const { version, ...rest } = practice({ intro: '一共 12 周，每周 3–4 次' }), stages = structuredClone(pushupPlan.stages);
+    stages[1].practices[0].timesPerWeek = 4;
+    expect([version, await save()]).toEqual([1, { ...rest, plan: { ...pushupPlan, stages } }]);
+    expect(path()).toBe('/plugins');
+  });
+  it('混着搭过的计划：更多设置里也写明排好的不变；去掉计划能存上', async () => {
+    const remind = { times: ['20:00'], days: [1], text: '该练了' };
+    await edit(practice({ remind }));
+    expect(title()).toBe('更多设置');
+    inOrder('练习计划', STAYS, '第 1–4 周 · 打基础', '量力而行，有伤病先问医生', '想开始时，说');
+    await click(button('不要这份计划'));
+    expect([text().includes(STAYS), text().includes('还差：写一句简介')]).toEqual([false, true]);
+    await type(field('一句话简介'), '到点叫我练');
+    expect(await saveFromMore()).toEqual({ language: 'zh', name: '俯卧撑', icon: { glyph: '俯', color: '#DB2777' }, intro: '到点叫我练', abilities: [], remind });
+  });
+  it('原来没有计划的，在更多设置里加一份：还没排过，不说"已经排好的不变"，只说量力而行', async () => {
+    await edit(water());
+    await toResult();
+    await click(button('更多设置'));
+    await click(button('＋ 加一份练习计划'));
+    expect([text().includes('已经排好的练习不变'), text().includes('量力而行，有伤病先问医生')]).toEqual([false, true]);
   });
   it('Scenario 混着搭过的插件：直接打开更多设置，内容都在；返回就离开', async () => {
     await edit(water({ daily: { source: 'model', prompt: '写一句提醒喝水的话' } }));

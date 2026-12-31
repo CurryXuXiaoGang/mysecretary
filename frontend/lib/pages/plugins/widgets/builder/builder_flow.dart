@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show Locale;
 import '../../../../l10n/app_localizations.dart';
 import '../../../../models/recipe_draft.dart';
+import '../../../../models/recipe_plan_draft.dart';
 
 // 新建、编辑插件的流程：每类用途有哪几步、每一步查什么、替用户填什么、按结构认出是哪类用途。
 // 都是不依赖界面的函数；加一类用途时在这里加它的步骤，再写那几步的界面
@@ -19,6 +20,8 @@ enum BuilderStep {
   inboxSetup,
   remindSetup,
   remindTime,
+  planWish,
+  planStages,
   result,
   more,
 }
@@ -36,10 +39,12 @@ List<BuilderStep> stepsOf(PurposeKind kind) => switch (kind) {
       PurposeKind.write => const [BuilderStep.writeSetup, BuilderStep.writeTalk, BuilderStep.result],
       PurposeKind.inbox => const [BuilderStep.inboxSetup, BuilderStep.result],
       PurposeKind.remind => const [BuilderStep.remindSetup, BuilderStep.remindTime, BuilderStep.result],
+      PurposeKind.practice => const [BuilderStep.planWish, BuilderStep.planStages, BuilderStep.result],
     };
 
 /// 按结构认出是哪类用途；这几步表达不了的（混着搭过的）返回 null，用"更多设置"改
 PurposeKind? purposeOf(RecipeDraft d) {
+  if (d.plan != null) return _nothingBesides(d) && !d.remindOn ? PurposeKind.practice : null;
   final actions = d.abilities.map((a) => a.action).toList();
   bool does(List<RecipeAction> want) => listEquals(actions, want);
   final showsRecords = d.hasRecord && d.page == RecipePageShow.records;
@@ -49,11 +54,7 @@ PurposeKind? purposeOf(RecipeDraft d) {
       (d.daily == RecipeDailySource.none || d.daily == RecipeDailySource.recordsSummary)) {
     return PurposeKind.log;
   }
-  if (d.remindOn) {
-    final onlyReminds =
-        !d.hasRecord && d.abilities.isEmpty && d.daily == RecipeDailySource.none && d.page == RecipePageShow.none;
-    return onlyReminds ? PurposeKind.remind : null;
-  }
+  if (d.remindOn) return _nothingBesides(d) ? PurposeKind.remind : null;
   if (showsRecords &&
       does(const [RecipeAction.addRecord, RecipeAction.suggestTasks]) &&
       d.abilities[1].recentDays > 0 &&
@@ -73,6 +74,13 @@ PurposeKind? purposeOf(RecipeDraft d) {
   return actions.isEmpty && (ownLines || aiLines) ? PurposeKind.daily : null;
 }
 
+/// 除了提醒和计划，别的都没有
+bool _nothingBesides(RecipeDraft d) =>
+    !d.hasRecord && d.abilities.isEmpty && d.daily == RecipeDailySource.none && d.page == RecipePageShow.none;
+
+/// 什么都还没有：按周练习写好计划之前就是这样，purposeOf 认不出来
+bool isBlank(RecipeDraft d) => d.plan == null && !d.remindOn && _nothingBesides(d);
+
 // ─── 每一步的检查 ─────────────────────────────────────────────────────────────
 
 /// 哪里没填、哪里不对；怎么说见 builder_texts.dart
@@ -89,7 +97,7 @@ enum BuilderProblem {
   prompt,
   pool,
   pageText,
-  /// 秘书会做的事、每天一张、点开看到的内容、到点提醒，一样都没有
+  /// 秘书会做的事、每天一张、点开看到的内容、到点提醒、练习计划，一样都没有
   nothing,
   tooLong,
   duplicate,
@@ -108,6 +116,15 @@ enum BuilderProblem {
   remindDay,
   remindText,
   tooManyTimes,
+  /// 还没让 AI 起草，也没自己写
+  planMissing,
+  planStageName,
+  planPractice,
+  planOutcome,
+  /// 一段里各项练习加起来，一周太多次
+  planTooOften,
+  /// 各段加起来太多周
+  planTooLong,
 }
 
 class StepIssue {
@@ -160,6 +177,12 @@ List<StepIssue> issuesOf(
         ..remindText();
     case BuilderStep.remindTime:
       check.remindWhen();
+    case BuilderStep.planWish:
+      check.hasPlan();
+    case BuilderStep.planStages:
+      check
+        ..basics()
+        ..plan();
     case BuilderStep.more:
       check
         ..basics()
@@ -168,7 +191,8 @@ List<StepIssue> issuesOf(
         ..daily()
         ..page()
         ..remindWhen()
-        ..remindText();
+        ..remindText()
+        ..plan();
     case BuilderStep.logDaily || BuilderStep.result:
       break;
   }
@@ -298,7 +322,7 @@ class _Checker {
   void page() {
     switch (d.page) {
       case RecipePageShow.none:
-        if (d.abilities.isEmpty && d.daily == RecipeDailySource.none && !d.remindOn) {
+        if (d.abilities.isEmpty && d.daily == RecipeDailySource.none && !d.remindOn && d.plan == null) {
           _missing('abilities', BuilderProblem.nothing);
         }
       case RecipePageShow.records:
@@ -323,6 +347,34 @@ class _Checker {
   void remindText() {
     if (d.remindOn) _text('remind.text', d.remindText, 'remindText', BuilderProblem.remindText);
   }
+
+  void hasPlan() {
+    if (d.plan == null) _missing('plan', BuilderProblem.planMissing);
+  }
+
+  void plan() {
+    final plan = d.plan;
+    if (plan == null) return;
+    final lang = language == 'zh' ? 'Zh' : 'En';
+    for (final (i, stage) in plan.stages.indexed) {
+      final path = 'plan.stages.$i';
+      _text('$path.name', stage.name, 'planStageName$lang', BuilderProblem.planStageName);
+      for (final (j, p) in stage.practices.indexed) {
+        _text('$path.practices.$j.title', p.title, 'planPractice$lang', BuilderProblem.planPractice);
+        if (_over(p.howTo.trim().length, 'planHowTo$lang')) {
+          _wrong('$path.practices.$j.howTo', BuilderProblem.tooLong, limits['planHowTo$lang']);
+        }
+      }
+      if (_over(stage.timesPerWeek, 'planTimes')) {
+        _wrong('$path.practices', BuilderProblem.planTooOften, limits['planTimes']);
+      }
+      _text('$path.outcome', stage.outcome, 'planOutcome$lang', BuilderProblem.planOutcome);
+    }
+    if (_over(plan.totalWeeks, 'planTotalWeeks')) {
+      _wrong('plan.stages', BuilderProblem.planTooLong, limits['planTotalWeeks']);
+    }
+    _text('plan.start', plan.start, 'example', BuilderProblem.talk);
+  }
 }
 
 /// 后端返回的问题该回哪一步改：kind 是现在的内容属于哪类用途，这几步改不了的进"更多设置"。
@@ -330,7 +382,10 @@ class _Checker {
 BuilderStep? stepForPath(PurposeKind? kind, String path) {
   if (path == 'plugins') return null;
   if (kind == null) return BuilderStep.more;
-  if (path == 'name' || path == 'intro' || path.startsWith('icon.')) return stepsOf(kind).first;
+  if (path == 'name' || path == 'intro' || path.startsWith('icon.')) {
+    // 按周练习的第 2 步只问想练什么，名字在改计划那一步
+    return kind == PurposeKind.practice ? BuilderStep.planStages : stepsOf(kind).first;
+  }
   final talk = path.startsWith('abilities.') && path.endsWith('.example');
   return switch (kind) {
     PurposeKind.log when path.startsWith('record.') => BuilderStep.logSetup,
@@ -342,6 +397,7 @@ BuilderStep? stepForPath(PurposeKind? kind, String path) {
     PurposeKind.log when path.startsWith('remind.') => BuilderStep.logRemind,
     PurposeKind.remind when path == 'remind.text' => BuilderStep.remindSetup,
     PurposeKind.remind when path.startsWith('remind.') => BuilderStep.remindTime,
+    PurposeKind.practice when path.startsWith('plan.') => BuilderStep.planStages,
     _ => BuilderStep.more,
   };
 }
@@ -384,30 +440,58 @@ void addRemindTime(RecipeDraft d, String time) => d.remindTimes = {...d.remindTi
 void toggleRemindDay(RecipeDraft d, int day) => d.remindDays =
     (d.remindDays.contains(day) ? d.remindDays.where((x) => x != day).toList() : [...d.remindDays, day])..sort();
 
+// ─── 练习计划 ───
+
+/// 放一份空的计划，一段、里面一项练习；想开始时说的话按名字先写好。language 是插件的语言
+void addPlan(RecipeDraft d, String language) =>
+    d.plan = PlanDraft(start: _startLine(d, lookupAppLocalizations(Locale(language))));
+
+/// 想开始时说的那句，按名字写；名字本来就以"练"开头的不再多一个"练"。还没有名字时是空串
+String _startLine(RecipeDraft d, AppLocalizations l) {
+  final name = d.name.trim();
+  if (name.isEmpty) return '';
+  // \u7ec3 就是"练"字
+  return name.startsWith('\u7ec3') ? l.pluginBuilderAutoPlanStartShort(name) : l.pluginBuilderAutoPlanStart(name);
+}
+
 // ─── 代填 ─────────────────────────────────────────────────────────────────────
 
-enum _Slot { glyph, intro, say, ask, remind }
+enum _Slot { glyph, intro, say, ask, remind, start }
 
-/// 替用户配好图标上的字、简介、"自己定"的两句话和到点问的那句，随填的内容变；用户自己改过（包括清空）的那一处以后不再动。
+/// 替用户配好图标上的字、简介、"自己定"的两句话、到点问的那句和想开始练时说的那句，随填的内容变；用户自己改过（包括清空）的那一处以后不再动。
 /// 每个例子一份，example 是例子原来的草稿：例子特意写好的图标字和简介，名字和第一项没改时留着；说法和问话也留着；正好和按第一项写的一样的（中文"体重"的问话）跟着第一项变
 class AutoFill {
-  AutoFill(this.purpose, String language, RecipeDraft example)
+  factory AutoFill(PurposeInfo purpose, String language, RecipeDraft example) {
+    final auto = AutoFill._(purpose.kind, purpose.glyph, language, example);
+    final values = auto._valuesOf(example);
+    for (final slot in values.keys) {
+      final own = _read(slot, example) ?? '';
+      final always = slot == _Slot.glyph || slot == _Slot.intro;
+      if (always || own.isEmpty || own == values[slot]) auto._filled[slot] = own;
+    }
+    return auto;
+  }
+
+  AutoFill._(this._kind, this._glyph, String language, RecipeDraft example)
       : _zh = language == 'zh',
         _l = lookupAppLocalizations(Locale(language)),
         _exampleName = example.name,
         _exampleItem = _firstItem(example),
         _exampleGlyph = example.glyph,
         _exampleIntro = example.intro,
-        _exampleDaily = example.daily {
-    final values = _valuesOf(example);
-    for (final slot in values.keys) {
-      final own = _read(slot, example) ?? '';
-      final always = slot == _Slot.glyph || slot == _Slot.intro;
-      if (always || own.isEmpty || own == values[slot]) _filled[slot] = own;
-    }
+        _exampleDaily = example.daily;
+
+  /// 编辑时，以前写好的都算用户自己写的；只有简介，存着的正好是按这份计划写的，才接着归我们管，跟着周数和次数变。
+  /// 没有要管的是 null。language 是插件的语言
+  static AutoFill? editing(RecipeDraft draft, String language) {
+    // 例子用空的：拿这份草稿当例子，名字没变时简介就一直是原来那句
+    final auto = AutoFill._(PurposeKind.practice, '', language, RecipeDraft());
+    if (draft.plan == null || draft.intro != auto._introOf(draft)) return null;
+    return auto.._filled[_Slot.intro] = draft.intro;
   }
 
-  final PurposeInfo purpose;
+  final PurposeKind _kind;
+  final String _glyph;
   final bool _zh;
   final AppLocalizations _l;
   final String _exampleName;
@@ -418,10 +502,22 @@ class AutoFill {
   /// 还归我们管的几处，和上次填的内容
   final Map<_Slot, String> _filled = {};
 
+  /// 计划换了一份之后调用。自己写的，想开始时说的话归我们管，跟着名字变；AI 起草的给了一句，当作用户自己写的
+  void planReplaced(RecipeDraft draft, {required bool byAi}) {
+    if (byAi) {
+      _filled.remove(_Slot.start);
+    } else {
+      _filled[_Slot.start] = draft.plan!.start;
+    }
+    apply(draft);
+  }
+
   /// 草稿改了之后调用
   void apply(RecipeDraft draft) {
     final values = _valuesOf(draft);
     for (final slot in _filled.keys.toList()) {
+      // 在"更多设置"里去掉了计划，还可能放回同一份：先不管这一处，也不放手
+      if (slot == _Slot.start && draft.plan == null) continue;
       if (_read(slot, draft) != _filled[slot]) {
         _filled.remove(slot);
       } else {
@@ -433,17 +529,18 @@ class AutoFill {
   Map<_Slot, String> _valuesOf(RecipeDraft d) => {
         _Slot.glyph: _glyphOf(d.name.trim()),
         _Slot.intro: _introOf(d),
-        if (purpose.kind == PurposeKind.log) ...{
+        if (_kind == PurposeKind.log) ...{
           _Slot.say: _sayOf(d),
           _Slot.ask: _askOf(d),
           _Slot.remind: _remindLine(d, _l),
         },
+        if (d.plan != null) _Slot.start: _startLine(d, _l),
       };
 
   String _glyphOf(String name) {
     if (name == _exampleName && _exampleGlyph.isNotEmpty) return _exampleGlyph;
     final first = RegExp(_zh ? r'[\u4e00-\u9fff]' : r'[A-Za-z]').firstMatch(name)?.group(0);
-    return first?.toUpperCase() ?? purpose.glyph;
+    return first?.toUpperCase() ?? _glyph;
   }
 
   String _introOf(RecipeDraft d) {
@@ -452,8 +549,8 @@ class AutoFill {
     final asExample = _exampleIntro.isNotEmpty &&
         d.name.trim() == _exampleName &&
         item == _exampleItem &&
-        (purpose.kind != PurposeKind.daily || d.daily == _exampleDaily);
-    return switch (purpose.kind) {
+        (_kind != PurposeKind.daily || d.daily == _exampleDaily);
+    return switch (_kind) {
       _ when asExample => _exampleIntro,
       PurposeKind.log => item.isEmpty ? _l.pluginBuilderAutoIntroLogEmpty : _l.pluginBuilderAutoIntroLog(item),
       PurposeKind.daily =>
@@ -461,7 +558,14 @@ class AutoFill {
       PurposeKind.write => _l.pluginBuilderAutoIntroWrite,
       PurposeKind.inbox => _l.pluginBuilderAutoIntroInbox,
       PurposeKind.remind => _l.pluginBuilderAutoIntroRemind,
+      PurposeKind.practice => d.plan == null ? '' : _planIntro(d.plan!),
     };
+  }
+
+  String _planIntro(PlanDraft plan) {
+    final times = [for (final stage in plan.stages) stage.timesPerWeek]..sort();
+    final range = times.first == times.last ? '${times.first}' : '${times.first}–${times.last}';
+    return _l.pluginBuilderAutoIntroPlan(plan.totalWeeks, range);
   }
 
   static String _firstItem(RecipeDraft d) => d.fields.isEmpty ? '' : d.fields.first.label.trim();
@@ -491,6 +595,7 @@ class AutoFill {
         _Slot.intro => d.intro,
         _Slot.say || _Slot.ask => _abilityOf(slot, d)?.example,
         _Slot.remind => d.remindText,
+        _Slot.start => d.plan?.start,
       };
 
   static void _write(_Slot slot, RecipeDraft d, String value) {
@@ -503,6 +608,8 @@ class AutoFill {
         _abilityOf(slot, d)!.example = value;
       case _Slot.remind:
         d.remindText = value;
+      case _Slot.start:
+        d.plan!.start = value;
     }
   }
 }

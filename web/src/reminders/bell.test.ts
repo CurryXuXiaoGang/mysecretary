@@ -16,7 +16,7 @@ const task = (id: string, startTime: string, extra: Partial<Task> = {}): Task =>
 });
 const weight = (extra: Partial<PluginSummary> = {}): PluginSummary => ({
   id: 'u-1', name: '体重记录', icon: { glyph: '重', color: '#4F6AF0' }, intro: '', needsAccount: false, hasDailyCard: false, installed: true,
-  serviceName: null, connection: null, kind: 'recipe', mine: true, needsFix: false,
+  serviceName: null, connection: null, kind: 'recipe', mine: true, needsFix: false, hasPlan: false,
   reminder: { times: ['21:00'], days: [1, 2, 3, 4, 5, 6, 7], text: '今天体重多少？', schedule: '每天 21:00' }, ...extra,
 });
 const clock = (time: string, day = 16) => new Date(`2026-12-${day}T${time}`);

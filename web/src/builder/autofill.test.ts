@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { applyAuto, startAuto } from './autofill';
-import { blankAbility, Draft, Field, PurposeKind, startExample, writeDraft } from './draft';
-import { draftOf, exampleOf, infoOf } from './fixtures';
-import { EVERY_DAY, issuesOf, stepsOf, turnRemind } from './flow';
+import { applyAuto, planReplaced, startAuto } from './autofill';
+import { blankAbility, blankPractice, blankStage, Draft, Field, Plan, PurposeKind, readPlan, startExample, writeDraft } from './draft';
+import { draftOf, exampleOf, infoOf, pushupPlan } from './fixtures';
+import { addPlan, EVERY_DAY, issuesOf, stepsOf, turnRemind } from './flow';
 
 // 手机 plugin_builder_flow_test.dart「能代填的先代填」，逐条搬过来，名字也一样
 const issues = (step: Parameters<typeof issuesOf>[0], d: Draft, lang: 'zh' | 'en' = 'zh') => issuesOf(step, d, infoOf(lang).limits, lang).map((i) => `${i.path} ${i.problem}`);
@@ -107,6 +107,90 @@ it('每天给我一条：换成让 AI 写，简介跟着换；换回来也换回
   const f = filler('daily', 'line');
   expect(f.edit({ daily: 'model' }).intro).toBe('每天由 AI 写一条');
   expect(f.edit({ daily: 'pool' }).intro).toBe('每天给你一条');
+});
+describe('能代填的先代填：按周练习', () => {
+  // 点了一个例子，还没有计划；own 是点了「自己写」，drafted 是 AI 起草好了一份
+  function planner(lang: 'zh' | 'en' = 'zh') {
+    const example = startExample(exampleOf('practice', 'own', lang));
+    let state = applyAuto(example, startAuto(purpose('practice', lang), lang, example));
+    const to = (next: typeof state) => { state = next; return state.draft; };
+    const edit = (change: Partial<Draft>) => to(applyAuto({ ...state.draft, ...change }, state.auto));
+    return {
+      get draft() { return state.draft; }, edit, rename: (name: string) => edit({ name }).plan!.start,
+      plan: (change: (p: Plan) => Partial<Plan>) => edit({ plan: { ...state.draft.plan!, ...change(state.draft.plan!) } }),
+      own: () => to(planReplaced(addPlan(state.draft, lang), state.auto, false)),
+      drafted: (name: string, start: string) => to(planReplaced({ ...state.draft, name, plan: { ...readPlan(pushupPlan), start } }, state.auto, true)),
+    };
+  }
+  it('还没有计划：图标用「练」，简介和说法先空着', () => expect(planner().draft).toMatchObject({ glyph: '练', intro: '', plan: null }));
+  it('Scenario 开始的那句话已经写好：自己写的跟着名字变，自己改过（包括清空）之后不再变', () => {
+    for (const mine of ['练起来', '']) {
+      const f = planner();
+      expect(f.own().plan!.start, '还没有名字，先空着').toBe('');
+      expect([f.rename('引体'), f.rename('引体向上 ')]).toEqual(['开始练引体', '开始练引体向上']);
+      f.plan(() => ({ start: mine }));
+      expect(f.rename('俯卧撑')).toBe(mine);
+    }
+  });
+  it('Scenario 自己写：名字「练字」，说法是「开始练字」，不多写一个「练」', () => {
+    const f = planner();
+    f.own();
+    expect(f.rename('练字')).toBe('开始练字');
+    const d = f.plan(({ stages: [s] }) => ({ stages: [{ ...s, name: '基本笔画', outcome: '横平竖直', practices: [{ ...s.practices[0], title: '临帖一页' }] }] }));
+    for (const step of stepsOf('practice')) expect(issues(step, d), step).toEqual([]);
+  });
+  it('AI 起草的用它给的说法，改名字也不动；正好和我们会写的一样，也不动', () => {
+    const f = planner();
+    f.drafted('背单词', '开始背单词');
+    expect(f.rename('背四级单词')).toBe('开始背单词');
+    const mine = planner();
+    mine.own();
+    mine.rename('俯卧撑');
+    mine.drafted('俯卧撑', '开始练俯卧撑');
+    expect(mine.rename('俯卧撑进阶')).toBe('开始练俯卧撑');
+  });
+  it('图标跟着名字；简介按段算：Scenario 改短一段，周数跟着变；各段次数不同写成 3–4', () => {
+    const f = planner();
+    expect(f.drafted('俯卧撑', '开始练俯卧撑')).toMatchObject({ glyph: '俯', intro: '一共 12 周，每周 3 次' });
+    const stage = (at: number, change: object) => f.plan(({ stages }) => ({ stages: stages.map((s, i) => (i === at ? { ...s, ...change } : s)) })).intro;
+    const times = (...all: number[]) => ({ practices: all.map((timesPerWeek) => ({ ...blankPractice(), timesPerWeek })) });
+    expect(stage(0, { weeks: 2 })).toBe('一共 10 周，每周 3 次');
+    expect(stage(1, times(4))).toBe('一共 10 周，每周 3–4 次');
+    expect(stage(2, times(3, 2)), '一段里几项加起来算').toBe('一共 10 周，每周 3–5 次');
+    f.edit({ intro: '练就完了' });
+    expect(stage(0, { weeks: 4 }), '自己写过的不动').toBe('练就完了');
+  });
+  it('英文插件用英文写', () => {
+    const f = planner('en');
+    f.own();
+    expect([f.rename('guitar'), f.draft.glyph, f.draft.intro]).toEqual(['Start guitar', 'G', '4 weeks, 3× a week']);
+  });
+  it('代填的都不超过上限：名字最长、一共 52 周', () => {
+    for (const lang of ['zh', 'en'] as const) {
+      const f = planner(lang);
+      f.own();
+      f.edit({ name: (lang === 'zh' ? '字' : 'n').repeat(12) });
+      const d = f.plan(() => ({ stages: [12, 12, 12, 12, 4].map((weeks) => ({ ...blankStage(), weeks, name: '1', outcome: '1', practices: [{ ...blankPractice(), title: '1', timesPerWeek: weeks / 2 + 1 }] })) }));
+      expect([d.intro, issues('planStages', d, lang)]).toEqual([lang === 'zh' ? '一共 52 周，每周 3–7 次' : '52 weeks, 3–7× a week', []]);
+    }
+  });
+  it('在「更多设置」里去掉计划不出错；再加一份空的，说法按名字先写好一次', () => {
+    const f = planner();
+    f.drafted('俯卧撑', '练起来');
+    expect(f.edit({ plan: null }).intro).toBe('');
+    expect(f.edit(addPlan(f.draft, 'zh'))).toMatchObject({ intro: '一共 4 周，每周 3 次', plan: { start: '开始练俯卧撑', stages: [{ name: '' }] } });
+  });
+  it('去掉计划又放回同一份：说法还归我们管的，接着跟着名字变；自己改过的还是不动', () => {
+    for (const [mine, then] of [['开始练引体', '开始练引体向上'], ['练起来', '练起来']]) {
+      const f = planner();
+      f.own();
+      f.rename('引体');
+      const { plan } = f.plan(() => ({ start: mine }));
+      f.edit({ plan: null });
+      f.edit({ plan });
+      expect(f.rename('引体向上'), mine).toBe(then);
+    }
+  });
 });
 describe('代填的都不超过上限', () => {
   it('自己写：简介按用途写一句；中文取最长', () => {

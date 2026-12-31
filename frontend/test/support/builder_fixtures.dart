@@ -23,3 +23,16 @@ ExampleInfo exampleOf(PurposeKind kind, String id, {String language = 'zh'}) => 
     .firstWhere((p) => p.kind == kind)
     .examples
     .firstWhere((e) => e.id == id);
+
+/// 插件包里的俯卧撑计划，三段各 4 周（和原型 plugin-builder-app.html 画的一样）
+Map<String, dynamic> planJson() => {
+      'start': '开始练俯卧撑',
+      'stages': [
+        {
+          'name': '打基础', 'weeks': 4, 'outcome': '一次能做 15 个跪姿的',
+          'practices': [{'title': '跪姿俯卧撑', 'timesPerWeek': 3, 'minutes': 20, 'howTo': '膝盖着地，胸口贴近地面再撑起来'}],
+        },
+        {'name': '上强度', 'weeks': 4, 'outcome': '一次能做 12 个', 'practices': [{'title': '标准俯卧撑', 'timesPerWeek': 3, 'minutes': 20}]},
+        {'name': '冲目标', 'weeks': 4, 'outcome': '一次能做 25 个', 'practices': [{'title': '递增组', 'timesPerWeek': 3, 'minutes': 20}]},
+      ],
+    };

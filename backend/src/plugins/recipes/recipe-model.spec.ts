@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AIMessage } from '@langchain/core/messages';
 import { SystemMessage, HumanMessage } from '@langchain/core/messages';
 import {
-  RECIPE_WRAPPER, dayWithWeekday, runAuthorPrompt, parseSuggestions,
+  EmptyOutputError, RECIPE_WRAPPER, dayWithWeekday, runAuthorPrompt, parseSuggestions,
   type AuthorPromptInput, type RecipeModel,
 } from './recipe-model';
 
@@ -63,14 +63,15 @@ describe('runAuthorPrompt', () => {
     expect((model as unknown as { bindTools: ReturnType<typeof vi.fn> }).bindTools).not.toHaveBeenCalled();
   });
 
-  it('超时：请求被取消并抛错（调用方据此不扣点）', async () => {
+  // 超时的时候 DeepSeek 那个库抛的是它自己的 AbortError，照着记看不出是超时
+  it('超时：请求被取消，抛的就是超时（调用方据此不扣点）', async () => {
     const model = {
       invoke: vi.fn((_messages: unknown, options: { signal: AbortSignal }) =>
         new Promise((_resolve, reject) => {
-          options.signal.addEventListener('abort', () => reject(new Error('aborted')));
+          options.signal.addEventListener('abort', () => reject(Object.assign(new Error('Request was aborted.'), { name: 'AbortError' })));
         })),
     } as unknown as RecipeModel;
-    await expect(runAuthorPrompt(model, input, 'zh', 20)).rejects.toThrow('aborted');
+    await expect(runAuthorPrompt(model, input, 'zh', 20)).rejects.toMatchObject({ name: 'TimeoutError' });
   });
 
   it('"写"的结果最多 2000 个字符：太长的从末尾截，写明后面没放下，不把 emoji 切成两半；"建议"的 JSON 不截', async () => {
@@ -85,7 +86,7 @@ describe('runAuthorPrompt', () => {
   });
 
   it('"写"的结果是空的：当作没写出来，抛错；"建议"照旧交给解析', async () => {
-    await expect(runAuthorPrompt(makeModel(' \n '), input, 'zh')).rejects.toThrow('写出来的是空的');
+    await expect(runAuthorPrompt(makeModel(' \n '), input, 'zh')).rejects.toThrow(new EmptyOutputError('写出来的是空的'));
     await expect(runAuthorPrompt(makeModel(' '.repeat(2100)), input, 'zh')).rejects.toThrow('写出来的是空的');
     await expect(runAuthorPrompt(makeModel(''), { ...input, mode: 'suggest' }, 'zh')).resolves.toMatchObject({ text: '' });
   });

@@ -1,4 +1,5 @@
 import '../models/plugin_page.dart';
+import 'recipe_plan_draft.dart';
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
 
@@ -151,6 +152,8 @@ class RecipeDraft {
   List<String> remindTimes; // HH:MM
   List<int> remindDays; // 1 是周一，7 是周日
   String remindText;
+  /// 按周练习的计划；null 是不要计划
+  PlanDraft? plan;
 
   RecipeDraft({
     this.name = '',
@@ -170,6 +173,7 @@ class RecipeDraft {
     List<String>? remindTimes,
     List<int>? remindDays,
     this.remindText = '',
+    this.plan,
   })  : fields    = fields    ?? [],
         abilities = abilities ?? [],
         pool      = pool      ?? [],
@@ -223,6 +227,7 @@ class RecipeDraft {
 
     final recordJson = json['record'] as Map<String, dynamic>?;
     final remindJson = json['remind'] as Map<String, dynamic>?;
+    final planJson = json['plan'] as Map<String, dynamic>?;
     return RecipeDraft(
       name:       json['name']  as String? ?? '',
       glyph:      icon['glyph'] as String? ?? '',
@@ -247,6 +252,7 @@ class RecipeDraft {
       remindTimes: (remindJson?['times'] as List<dynamic>?)?.map((e) => e as String).toList(),
       remindDays:  (remindJson?['days'] as List<dynamic>?)?.map((e) => e as int).toList(),
       remindText:  remindJson?['text'] as String? ?? '',
+      plan:        planJson == null ? null : PlanDraft.fromJson(planJson),
     );
   }
 
@@ -286,6 +292,7 @@ class RecipeDraft {
     }
 
     if (remindOn) m['remind'] = {'times': remindTimes, 'days': remindDays, 'text': remindText};
+    if (plan != null) m['plan'] = plan!.toJson();
 
     return m;
   }
@@ -299,7 +306,8 @@ enum PurposeKind {
   daily,
   write,
   inbox,
-  remind;
+  remind,
+  practice;
 
   static PurposeKind? of(Object? id) => values.asNameMap()[id];
 }
@@ -441,6 +449,15 @@ sealed class RecipeScene {
           done: json['done'] as String,
           card: json['card'] == null ? null : card(),
         ),
+      'plan' => PlanScene(
+          say: json['say'] as String,
+          reply: json['reply'] as String,
+          card: card(),
+          agree: json['agree'] as String,
+          done: json['done'] as String,
+          taskTitle: (json['task'] as Map<String, dynamic>)['title'] as String,
+          taskTime: (json['task'] as Map<String, dynamic>)['time'] as String,
+        ),
       _ => null,
     };
   }
@@ -490,4 +507,25 @@ final class OrganizeScene extends RecipeScene {
   final String done;
   final PluginChatCard? card;
   const OrganizeScene({this.say, required this.list, required this.agree, required this.done, this.card});
+}
+
+/// 想开始练的时候：用户说一句、秘书给看怎么排、用户同意、排好了，下面是第一次练习
+final class PlanScene extends RecipeScene {
+  final String say;
+  final String reply;
+  final PluginChatCard card;
+  final String agree;
+  final String done;
+  final String taskTitle;
+  /// 后端写好的"19:30-19:50"
+  final String taskTime;
+  const PlanScene({
+    required this.say,
+    required this.reply,
+    required this.card,
+    required this.agree,
+    required this.done,
+    required this.taskTitle,
+    required this.taskTime,
+  });
 }

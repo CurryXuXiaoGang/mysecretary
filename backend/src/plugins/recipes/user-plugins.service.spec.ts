@@ -1,7 +1,7 @@
 // backend/src/plugins/recipes/user-plugins.service.spec.ts
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
+import { collectLogs } from '../../testing/logs';
 import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { User } from '../../users/entities/user.entity';
 import { UserPlugin } from './entities/user-plugin.entity';
@@ -95,17 +95,16 @@ describe.skipIf(!ds)('UserPluginsService 读取', () => {
     expect(broken.provider).toBeNull();
   });
 
-  it('坏的插件包触发 logger.error（含插件编号）', async () => {
-    await ds!.query(
-      `INSERT INTO user_plugins (id, user_id, package) VALUES ('u-broken01', $1, $2)`,
-      [userId, JSON.stringify({ foo: 'bar' })],
-    );
-
-    // Nest 的 Logger 直接写 stdout/stderr，不经过 console.error，所以盯 Logger.prototype.error
-    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
-    await service.listMine(userId);
-    expect(errorSpy.mock.calls.some(args => String(args[0]).includes('u-broken01'))).toBe(true);
-    errorSpy.mockRestore();
+  // ERROR 会进公开 Issue；原因里会写"有两项都叫……"，带着用户起的名字
+  it.each<[string, object, string]>([
+    ['两项重名', { ...validPkg, record: { fields: [{ key: 'f1', label: '吃药', type: 'number' }, { key: 'f2', label: '吃药', type: 'number' }] } }, 'record.fields.1.label'],
+    ['名字和简介都太长', { ...validPkg, name: '吃药'.repeat(7), intro: '吃药'.repeat(16) }, 'name、intro'],
+    ['什么都没有', { ...validPkg, record: undefined, abilities: [], page: undefined, daily: undefined }, '整个插件包'],
+  ])('坏的插件包（%s）：记一条 ERROR，写明插件编号和是哪几项，不写用户起的名字', async (_what, pkg, where) => {
+    await ds!.query(`INSERT INTO user_plugins (id, user_id, package) VALUES ('u-broken01', $1, $2)`, [userId, JSON.stringify(pkg)]);
+    const printed = collectLogs();
+    await service.listMine(userId).finally(() => vi.restoreAllMocks());
+    expect(printed).toEqual([['error', `自建插件 u-broken01 读不出来：${where}`]]);
   });
 
   it('另一个用户的插件不出现在 providersFor 结果里', async () => {

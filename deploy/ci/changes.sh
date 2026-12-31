@@ -50,6 +50,12 @@ while IFS= read -r path; do
       backend=true
       frontend=true
       ;;
+    # backend/src/plugins/recipes/user-plugins.http.spec.ts 拿这两份和接口的返回比
+    frontend/test/fixtures/plugin_builder_*)
+      backend=true
+      frontend=true
+      web=true
+      ;;
     # 网页的测试读这些：文案逐字比对（web/src/sharedtexts.test.ts），插件的样例和手机同一份
     frontend/lib/l10n/*.arb | frontend/test/fixtures/plugin_*)
       frontend=true

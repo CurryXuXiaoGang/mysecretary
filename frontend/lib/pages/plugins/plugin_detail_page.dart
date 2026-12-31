@@ -10,6 +10,7 @@ import '../../services/api_service.dart';
 import '../../services/api_error.dart';
 import '../../services/link_opener.dart';
 import '../../theme/app_theme.dart';
+import 'widgets/confirm_notes.dart';
 import 'widgets/phone_reminder.dart';
 import 'widgets/plugin_detail_parts.dart';
 
@@ -242,7 +243,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             // 操作按钮区域
             if (_showingUninstallConfirm)
               _UninstallConfirmBlock(
-                isPlan: detail.summary.isPlan,
+                plugin: detail.summary,
                 onCancel: _cancelUninstall,
                 onConfirm: _actionLoading ? null : _confirmUninstall,
               )
@@ -316,6 +317,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
               const SizedBox(height: 8),
               if (_showingDeleteConfirm)
                 _DeleteConfirmBlock(
+                  plugin: detail.summary,
                   onCancel: _cancelDelete,
                   onConfirm: _actionLoading ? null : _confirmDelete,
                 )
@@ -363,24 +365,19 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
 
 /// 内联卸载确认块：避免 showDialog 时产生两个 "卸载" 文本导致 find.text 歧义
 class _UninstallConfirmBlock extends StatelessWidget {
-  const _UninstallConfirmBlock({required this.isPlan, required this.onCancel, required this.onConfirm});
+  const _UninstallConfirmBlock({required this.plugin, required this.onCancel, required this.onConfirm});
 
-  /// 方案插件不保存数据，排好的任务是用户自己的，卸载不删
-  final bool isPlan;
+  final PluginSummary plugin;
   final VoidCallback onCancel;
   final VoidCallback? onConfirm;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     final l = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          isPlan ? l.pluginUninstallConfirmPlan : l.pluginUninstallConfirm,
-          style: AppText.body.copyWith(color: c.textSecondary),
-        ),
+        ConfirmNotes.uninstall(plugin),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -452,8 +449,9 @@ class _DisconnectConfirmBlock extends StatelessWidget {
 
 /// 内联删除确认块：避免 showDialog 时 find.text 歧义
 class _DeleteConfirmBlock extends StatelessWidget {
-  const _DeleteConfirmBlock({required this.onCancel, required this.onConfirm});
+  const _DeleteConfirmBlock({required this.plugin, required this.onCancel, required this.onConfirm});
 
+  final PluginSummary plugin;
   final VoidCallback onCancel;
   final VoidCallback? onConfirm;
 
@@ -464,8 +462,7 @@ class _DeleteConfirmBlock extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l.pluginDeleteConfirm,
-            style: AppText.body.copyWith(color: c.textSecondary)),
+        ConfirmNotes.delete(plugin),
         const SizedBox(height: 12),
         Row(
           children: [

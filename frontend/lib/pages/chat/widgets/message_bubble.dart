@@ -7,6 +7,7 @@ import '../../../models/chat_message.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/avatar_widget.dart';
 import '../../../widgets/copy_actions.dart';
+import '../../../widgets/task_line.dart';
 import 'package:go_router/go_router.dart';
 import '../../../models/plugin_page.dart';
 import '../../../providers/plugins_provider.dart';
@@ -133,7 +134,7 @@ class MessageBubble extends ConsumerWidget {
     for (int i = 0; i < lines.length; i++) {
       final line = lines[i];
       if (line.trimLeft().startsWith('·')) {
-        widgets.add(_buildTaskLine(context, line));
+        widgets.add(_buildTaskLine(line));
         // 条目之间间距小一点
         if (i < lines.length - 1 && lines[i + 1].trimLeft().startsWith('·')) {
           widgets.add(const SizedBox(height: 2));
@@ -155,42 +156,13 @@ class MessageBubble extends ConsumerWidget {
     );
   }
 
-  Widget _buildTaskLine(BuildContext context, String line) {
-    final c = context.colors;
+  Widget _buildTaskLine(String line) {
     // 格式: · 任务名 · 时间  或  · 任务名
     final clean = line.trimLeft().substring(1).trim(); // 去掉开头的 ·
     final parts = clean.split('·');
     final title = parts.isNotEmpty ? parts[0].trim() : clean;
     final time = parts.length >= 2 ? parts[1].trim() : null;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: c.subtle,
-        borderRadius: AppRadius.sm,
-        border: Border(
-          left: BorderSide(color: c.primary, width: 3),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: AppText.body.copyWith(color: c.textPrimary, fontWeight: FontWeight.w500),
-            ),
-          ),
-          if (time != null) ...[
-            const SizedBox(width: 8),
-            Text(
-              time,
-              style: AppText.captionStrong.copyWith(color: c.primary),
-            ),
-          ],
-        ],
-      ),
-    );
+    return TaskLine(title: title, time: time);
   }
 
   Widget _buildPluginCard(

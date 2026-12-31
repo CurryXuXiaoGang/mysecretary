@@ -3,8 +3,15 @@ import type { Language } from '../../i18n/language';
 import type { PluginManifest, Localized } from '../plugin.types';
 import type { RecipePackage, RecipeAbility } from './recipe-package';
 import { chartKind } from './recipe-chart';
+import { isPlanOnly } from './recipe-plan';
 import { remindLine } from './recipe-remind';
 import { RECIPE_TEXTS } from './recipe-texts';
+
+/** 把 {…} 换成用户写的字。替换用函数，$& 这类字符才会原样出来 */
+function fill(text: Localized, value: string): Localized {
+  const put = (s: string) => s.replace(/\{\w+\}/, () => value);
+  return { zh: put(text.zh), en: put(text.en) };
+}
 
 /** 能力名：做法名，同一做法第二、三次加 _2、_3 */
 export function recipeCapabilityNames(pkg: RecipePackage): string[] {
@@ -32,25 +39,26 @@ export function recipeCapabilityDescription(pkg: RecipePackage, ability: RecipeA
 
 /** 记录本加"建议任务"的插件自动多的两项能力的说明，带插件名 */
 export function storedCapabilityDescription(pkg: RecipePackage, name: 'list_records' | 'remove_records'): Localized {
-  const text = RECIPE_TEXTS.stored[name];
-  const fill = (s: string) => s.replace('{name}', () => pkg.name);
-  return { zh: fill(text.zh), en: fill(text.en) };
+  return fill(RECIPE_TEXTS.stored[name], pkg.name);
 }
 
-/** "它会"的一行：有例句用例句写，没有用"什么时候用"写。替换用函数，用户写的 $& 这类字符才会原样出来 */
+/** 有练习计划的插件自动多的"看计划"的说明，带开始时说的那句话 */
+export function viewPlanDescription(start: string): Localized {
+  return fill(RECIPE_TEXTS.viewPlan, start);
+}
+
+/** "它会"的一行：有例句用例句写，没有用"什么时候用"写 */
 function willDoLine(ability: RecipeAbility): Localized {
   const { example, when, action } = ability;
-  const tpl = example ? RECIPE_TEXTS.willDo.byExample[action] : RECIPE_TEXTS.willDo.byWhen[action];
-  const fill = (text: string) => text.replace(/\{(?:example|when)\}/, () => example || when);
-  return { zh: fill(tpl.zh), en: fill(tpl.en) };
+  return fill(example ? RECIPE_TEXTS.willDo.byExample[action] : RECIPE_TEXTS.willDo.byWhen[action], example || when);
 }
 
 /**
- * 登记内容：id；kind 'recipe'；singleLanguage pkg.language；
+ * 登记内容：id；kind 只有练习计划的是 'plan'，别的都是 'recipe'；singleLanguage pkg.language；
  * name/intro/icon.glyph 两个语言槽都填插件包里的同一份文字；
  * description = intro，用到模型时 + '\n\n' + RECIPE_TEXTS.billing；
  * willDo/cannotDo/dataLocation 按 RECIPE_TEXTS 中英文各生成，到点提醒那一行按 recipe-remind.ts；
- * needsAccount false；hasDailyCard = !!pkg.daily
+ * needsAccount false；hasDailyCard = !!pkg.daily；hasPlan = !!pkg.plan
  */
 export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManifest {
   const usesModel =
@@ -58,8 +66,11 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
     pkg.daily?.source === 'model';
   const hasSuggestTasks = pkg.abilities.some(a => a.action === 'suggest_tasks');
 
-  // "它会"：每项本事一行，有 daily、到点提醒时各再加一行
-  const willDo: Localized[] = pkg.abilities.map(willDoLine);
+  // "它会"：练习计划两行，每项本事一行，有 daily、到点提醒时各再加一行
+  const willDo: Localized[] = [
+    ...(pkg.plan ? RECIPE_TEXTS.willDo.plan.map(line => fill(line, pkg.plan.start)) : []),
+    ...pkg.abilities.map(willDoLine),
+  ];
   if (pkg.daily) {
     willDo.push({
       zh: RECIPE_TEXTS.willDo.daily.zh,
@@ -69,20 +80,19 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
   if (pkg.remind) willDo.push({ zh: remindLine(pkg.remind, 'zh'), en: remindLine(pkg.remind, 'en') });
 
   // "它碰不到"
-  const cannotDo: Localized[] = [
-    { zh: RECIPE_TEXTS.cannotDo.tasksAndChat.zh, en: RECIPE_TEXTS.cannotDo.tasksAndChat.en },
-  ];
-  if (hasSuggestTasks) {
+  const cannotDo: Localized[] = [pkg.plan ? RECIPE_TEXTS.cannotDo.chat : RECIPE_TEXTS.cannotDo.tasksAndChat];
+  if (hasSuggestTasks || pkg.plan) {
     cannotDo.push({
       zh: RECIPE_TEXTS.cannotDo.noTaskWithoutAgreement.zh,
       en: RECIPE_TEXTS.cannotDo.noTaskWithoutAgreement.en,
     });
   }
 
-  // "数据存在哪"
-  const dataLocation: Localized = pkg.record
-    ? { zh: RECIPE_TEXTS.dataLocation.withRecord.zh, en: RECIPE_TEXTS.dataLocation.withRecord.en }
-    : { zh: RECIPE_TEXTS.dataLocation.noRecord.zh, en: RECIPE_TEXTS.dataLocation.noRecord.en };
+  // "数据存在哪"：计划和记下的内容各一句，两样都没有才说不保存
+  const { withPlan, withRecord, noRecord } = RECIPE_TEXTS.dataLocation;
+  const kept: Localized[] = [...(pkg.plan ? [withPlan] : []), ...(pkg.record ? [withRecord] : [])];
+  if (kept.length === 0) kept.push(noRecord);
+  const dataLocation: Localized = { zh: kept.map(x => x.zh).join(''), en: kept.map(x => x.en).join(' ') };
 
   // 详细说明：简介；用到模型时另起一段加扣点说明
   const description: Localized = {
@@ -92,10 +102,11 @@ export function buildRecipeManifest(id: string, pkg: RecipePackage): PluginManif
 
   return {
     id,
-    kind: 'recipe',
+    kind: isPlanOnly(pkg) ? 'plan' : 'recipe',
     singleLanguage: pkg.language as Language,
     needsAccount: false,
     hasDailyCard: !!pkg.daily,
+    hasPlan: !!pkg.plan,
     name:  { zh: pkg.name,       en: pkg.name },
     icon:  { glyph: { zh: pkg.icon.glyph, en: pkg.icon.glyph }, color: pkg.icon.color },
     intro: { zh: pkg.intro,      en: pkg.intro },

@@ -11,7 +11,7 @@ const task = (extra: Partial<Task> = {}): Task => ({
 });
 const plugin = (times: string[], days: number[], extra: Partial<PluginSummary> = {}): PluginSummary => ({
   id: 'u-1', name: '体重记录', icon: { glyph: '重', color: '#4F6AF0' }, intro: '', needsAccount: false, hasDailyCard: false,
-  installed: true, serviceName: null, connection: null, kind: 'recipe', mine: true, needsFix: false,
+  installed: true, serviceName: null, connection: null, kind: 'recipe', mine: true, needsFix: false, hasPlan: false,
   reminder: { times, days, text: '今天体重多少？', schedule: '' }, ...extra,
 });
 const DAILY = [1, 2, 3, 4, 5, 6, 7];

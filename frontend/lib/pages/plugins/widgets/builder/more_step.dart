@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../../l10n/l10n_ext.dart';
 import '../../../../models/recipe_draft.dart';
+import '../../../../models/recipe_plan_draft.dart';
 import '../../../../theme/app_theme.dart';
 import 'basics_fields.dart';
 import 'builder_chips.dart';
@@ -10,6 +11,7 @@ import 'builder_flow.dart';
 import 'builder_input.dart';
 import 'builder_parts.dart';
 import 'daily_steps.dart';
+import 'plan_stages.dart';
 import 'record_fields.dart';
 import 'remind_steps.dart';
 
@@ -31,6 +33,7 @@ class MoreStep extends StatelessWidget {
         _Part(title: l.pluginBuilderPartDaily, child: _Daily(c)),
         _Part(title: l.pluginBuilderPartPage, child: _Page(c)),
         _Part(title: l.pluginBuilderPartRemind, child: MoreRemind(c)),
+        _Part(title: l.pluginBuilderPartPlan, child: _Plan(c)),
       ],
     );
   }
@@ -297,6 +300,56 @@ class _Page extends StatelessWidget {
             onChanged: (v) => controller.edit((d) => d.pageText = v),
           ),
       ],
+    );
+  }
+}
+
+/// 练习计划：别的几类从这里加，也能去掉
+class _Plan extends StatefulWidget {
+  const _Plan(this.controller);
+
+  final BuilderController controller;
+
+  @override
+  State<_Plan> createState() => _PlanState();
+}
+
+class _PlanState extends State<_Plan> {
+  /// 刚去掉的那份，没离开这一页又加就放回去。放的是同一个对象：AI 起草的，控制器才还认得出来
+  PlanDraft? _removed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final c = widget.controller;
+    final plan = c.draft.plan;
+    return TapGuard(
+      builder: (act) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (plan != null) ...[
+            if (c.hadPlan) StepNote(l.pluginBuilderPlanEditNote(c.draft.name.trim())),
+            PlanFields(c, act: act),
+          ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: plan == null
+                ? TextButton(
+                    onPressed: () => act(() => c.edit((d) => _removed == null ? addPlan(d, c.language) : d.plan = _removed)),
+                    child: Text(l.pluginBuilderPlanAdd, style: AppText.captionStrong),
+                  )
+                : TextButton(
+                    style: TextButton.styleFrom(foregroundColor: context.colors.danger),
+                    onPressed: () => act(() {
+                      _removed = plan;
+                      c.edit((d) => d.plan = null);
+                    }),
+                    child: Text(l.pluginBuilderPlanRemove, style: AppText.captionStrong),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@ import { createHash } from 'crypto';
 import { DataSource } from 'typeorm';
 import { CreditService } from '../billing/credit.service';
 import { todayCN } from '../common/date.util';
+import { errorKind } from '../common/error.util';
 import type { Language } from '../i18n/language';
 import { t } from '../i18n/messages';
 import { shiftMonth, type MonthlyReview, type ReviewGoals } from '../tasks/monthly-review';
@@ -25,12 +26,6 @@ type Stored = Pick<ReviewAdvice, 'body' | 'dataHash' | 'writtenAt'>;
 
 const noCredits = () => new HttpException({ message: t('review.noCredits'), code: 'INSUFFICIENT_CREDITS' }, HttpStatus.PAYMENT_REQUIRED);
 const failed = () => new BadGatewayException({ message: t('review.failed') });
-
-// 报错只记种类和状态码：模型服务的原话里可能夹着交给它的标题、原因，或者写了一半的建议
-function errorKind(err: Error & { status?: number; code?: string }): string {
-  const kind = err.name === 'Error' ? err.constructor.name : err.name;
-  return [kind, err.status, err.code].filter(Boolean).join(' ');
-}
 
 // 键排好序再算：代码里字段换个先后，不能当成数字变了
 function digestOf({ planned, done, percent, periods, postponed, goals, goalCounts }: MonthlyReview & ReviewGoals): string {

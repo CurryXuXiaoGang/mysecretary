@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { browserBack, button, choice, click, field, flush, json, next, open, path, plugin, sent, server, setUp, start, tearDown, text, title, type, weight } from './builder/testPage';
-import { builderJson, infoOf } from './builder/fixtures';
+import { browserBack, button, choice, click, field, flush, json, next, open, path, plugin, sent, server, setUp, signalOf, start, tearDown, text, title, type, weight } from './builder/testPage';
+import { builderJson, infoOf, pushupPlan } from './builder/fixtures';
 import { reduce, startNew } from './builder/state';
 import { useBuilder } from './builder/useBuilder';
 import { setLang } from './i18n';
@@ -86,6 +86,20 @@ describe('读不出来的插件', () => {
     await open('/plugins/u-0/edit');
     expect(text()).toContain('插件不存在');
     expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+  });
+  it('有练习计划的，删除前说明排好的练习还在；没有的不提', async () => {
+    const note = '已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声';
+    const asks = async () => { await click(within(document.querySelector('header')!).getByRole('button', { name: '删除' })); return screen.getByRole('dialog').textContent!.includes(note); };
+    await open('/plugins/u-1/edit');
+    expect(await asks()).toBe(false);
+    cleanup();
+    server.stored['u-1'].package = { ...weight, name: '一二三四五六七八九十一二三', plan: pushupPlan };
+    await open('/plugins/u-1/edit');
+    expect(await asks()).toBe(true);
+    cleanup();
+    server.canCreate = false; // 不能新建的人，在说明那一页删
+    await open('/plugins/u-1/edit');
+    expect(await asks()).toBe(true);
   });
   it('没设提醒的，删除时不提手机', async () => {
     const { remind: _, ...quiet } = weight;
@@ -305,6 +319,131 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     signIn();
     await open('/plugins/new');
     expect(text()).toContain('你想让它帮你做什么？');
+  });
+});
+
+describe('起草计划时走开', () => {
+  const DRAFT = '/api/plugins/mine/plan-draft', GO = '让 AI 起草计划（约 1 点）', LATE = () => json({ name: '俯卧撑', ...pushupPlan });
+  let answer: (r: Response) => void;
+  // 写一句，点了起草，还没等到
+  const drafting = async (reply: () => Promise<Response> = () => new Promise((r) => { answer = r; })) => {
+    server.answer = (_, url) => (url === DRAFT ? reply() : undefined);
+    await start(/^按周练习/);
+    await type(field('你想练什么？'), '练琴，每周 3 次');
+    await click(button(GO));
+    expect(signalOf(DRAFT).aborted).toBe(false);
+  };
+  const late = async () => { await act(async () => answer(LATE())); await flush(); };
+
+  it('Scenario 起草到一半按后退：请求断开，回到第一步；再选按周练习，那段话还在，不说没起草出来，能再点', async () => {
+    // 和真的浏览器一样：断开时请求当场失败
+    await drafting(() => new Promise((_, fail) => { signalOf(DRAFT).addEventListener('abort', () => fail(new DOMException('走开了', 'AbortError'))); }));
+    await browserBack();
+    expect([path(), signalOf(DRAFT).aborted, text().includes('你想让它帮你做什么？')]).toEqual(['/plugins/new', true, true]);
+    await click(button(/^按周练习/));
+    expect([field('你想练什么？').value, screen.queryByRole('alert'), button(GO).disabled]).toEqual(['练琴，每周 3 次', null, false]);
+  });
+  it('走开以后自己写好一份：晚到的计划不会把它换掉', async () => {
+    await drafting();
+    await click(button('返回'));
+    await click(button(/^按周练习/));
+    await click(button('也可以自己一项一项写'));
+    await type(field('名字'), '练琴');
+    await late();
+    expect([title(), field('名字').value, field('这一段叫什么').value, field('想开始时，说').value]).toEqual(['看看这份计划', '练琴', '', '开始练琴']);
+  });
+  it('走开又回来，马上再起草一次：上一次晚到的不算，等的是这一次', async () => {
+    await drafting();
+    const first = answer;
+    await click(button('上一步'));
+    await click(button(/^按周练习/));
+    await click(button(GO));
+    await act(async () => first(LATE()));
+    await flush();
+    expect([text().includes('2/4'), button('正在起草，要等一会儿…').disabled]).toEqual([true, true]);
+    await late();
+    expect([title(), field('名字').value]).toEqual(['看看这份计划', '俯卧撑']);
+  });
+  it('还在核对是不是本人就走开了：不再发起草的请求，不扣点', async () => {
+    await start(/^按周练习/);
+    let me!: (r: Response) => void;
+    server.answer = (_, url) => (url === '/api/users/me' ? new Promise((r) => { me = r; }) : undefined);
+    await click(button(GO));
+    await browserBack();
+    await act(async () => me(json({ id: 'u1' })));
+    await flush();
+    expect(sent('POST', DRAFT)).toEqual([]);
+  });
+  it('重新起草时没等写完就点了下一步：断开，用的还是原来那份', async () => {
+    server.answer = (_, url) => (url === DRAFT ? Promise.resolve(LATE()) : undefined);
+    await start(/^按周练习/);
+    await click(button(GO));
+    await type(field('名字'), '我的俯卧撑');
+    await click(button('上一步'));
+    server.answer = (_, url) => (url === DRAFT ? new Promise((r) => { answer = r; }) : undefined);
+    await click(button('重新起草（约 1 点），会换掉现在这份'));
+    await next();
+    expect(signalOf(DRAFT).aborted).toBe(true);
+    await late();
+    expect(field('名字').value).toBe('我的俯卧撑');
+  });
+  it('关掉页面、去了别的网站：断开；浏览器原样恢复这一页时，按钮又能点', async () => {
+    await drafting();
+    cleanup();
+    expect(signalOf(DRAFT).aborted).toBe(true);
+    await open('/plugins/new'); // 接着填
+    server.answer = (_, url) => (url === DRAFT ? new Promise((r) => { answer = r; }) : undefined);
+    await click(button(GO));
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect([signalOf(DRAFT).aborted, button(GO).disabled]).toEqual([true, false]);
+    await click(button(GO));
+    await late();
+    expect(title()).toBe('看看这份计划');
+  });
+  it('Scenario 改到一半刷新：还在第 3 步，改过的那一段还在，不重新起草', async () => {
+    await drafting();
+    await late();
+    await click(button(/^第 5–8 周 · 上强度/));
+    await act(async () => { fireEvent.change(screen.getAllByRole('combobox', { name: '标准俯卧撑' })[0], { target: { value: '4' } }); });
+    cleanup();
+    await open('/plugins/new');
+    expect([title(), text().includes('3/4')]).toEqual(['看看这份计划', true]);
+    expect(text()).toContain('标准俯卧撑，每周 4 次，每次 20 分钟');
+    expect(sent('POST', DRAFT)).toHaveLength(1);
+  });
+  // Safari 一要离开就先掐掉请求；pagehide 要等新网页有了回音才来，网页慢的时候差好几百毫秒
+  it.each([['马上就来', false], ['过了一会儿才来', true]])('Safari 里刷新、去别的网站：请求先报错，pagehide %s，回来都不多一句网络失败', async (_, slow) => {
+    let fail!: (e: Error) => void;
+    await drafting(() => new Promise((_ok, no) => { fail = no; }));
+    await act(async () => fail(new TypeError('Load failed')));
+    if (slow) await screen.findByRole('alert', undefined, { timeout: 5000 });
+    else expect(screen.queryByRole('alert'), '不马上说，免得红字闪一下').toBeNull();
+    let kept = '';
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); kept = sessionStorage.getItem('pluginDraft:u1:new')!; }); // 刷新的话，这一下之后页面就没了
+    expect([kept.includes('练琴，每周 3 次'), kept.includes('网络连接失败')]).toEqual([true, false]);
+    await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
+    expect([screen.queryByRole('alert'), button(GO).disabled], '原样恢复的').toEqual([null, false]);
+    cleanup();
+    await open('/plugins/new');
+    expect([screen.queryByRole('alert'), field('你想练什么？').value], '重新加载的').toEqual([null, '练琴，每周 3 次']);
+  });
+  it('点起草时登录过期：去登录，回来以后那段话还在，不留着"请先登录"', async () => {
+    await start(/^按周练习/);
+    await type(field('你想练什么？'), '练琴');
+    cookie.user = null;
+    await click(button(GO));
+    expect([redirected.length, sent('POST', DRAFT)]).toEqual([1, []]);
+    cleanup();
+    signIn();
+    await open('/plugins/new');
+    expect([field('你想练什么？').value, screen.queryByRole('alert'), button(GO).disabled]).toEqual(['练琴', null, false]);
+  });
+  it('在另一个窗口换了登录账户，这边直接点起草：不发，换成那个账户的主页', async () => {
+    await start(/^按周练习/);
+    signIn('u2');
+    await click(button(GO));
+    await flush();
+    expect([path(), sent('POST', DRAFT)]).toEqual(['/', []]);
   });
 });
 

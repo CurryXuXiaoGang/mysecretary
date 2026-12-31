@@ -35,6 +35,8 @@ const user = (id: string) => ({
 });
 const fetchMock = vi.fn();
 export const sent = (method: string, url: string) => fetchMock.mock.calls.filter((c) => c[0] === url && (c[1].method ?? 'GET') === method).map((c) => (c[1].body ? JSON.parse(c[1].body) : undefined));
+// 最近一次发到这里的请求，断开了没有看它
+export const signalOf = (url: string) => fetchMock.mock.calls.findLast((c) => c[0] === url)![1].signal as AbortSignal;
 
 export function setUp() {
   localStorage.clear();

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { errorKind } from '../common/error.util';
 import type { User } from '../users/entities/user.entity';
 import { PluginNotConnectedError, PluginNotInstalledError, PluginUnavailableError } from './plugin-errors';
 import { PluginConnectionService } from './plugin-connection.service';
@@ -150,7 +151,9 @@ export class PluginRuntime {
         const card = validateChatCard(raw);
         results.push({ pluginId: provider.manifest.id, pluginName: pick(provider.manifest.name, ctx.language), card });
       } catch (err) {
-        this.logger.warn(`插件 ${provider.manifest.id} 每日卡片出错：${(err as Error).message}`);
+        // 这两种的原因是我们自己写的；别的错误，原话里可能夹着用户的内容，只记种类
+        const reason = err instanceof PluginOutputError || err instanceof PluginUnavailableError ? err.message : errorKind(err);
+        this.logger.warn(`插件 ${provider.manifest.id} 每日卡片出错：${reason}`);
       }
     }
     return results;

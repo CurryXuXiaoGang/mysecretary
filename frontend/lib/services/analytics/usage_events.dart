@@ -70,9 +70,9 @@ enum UsageEvent {
   pluginBuilderStep('plugin_builder_step', {
     'step': UsageChoice([
       'purpose', 'logSetup', 'logTalk', 'logDaily', 'logRemind', 'dailySetup', 'dailyContent', //
-      'writeSetup', 'writeTalk', 'inboxSetup', 'remindSetup', 'remindTime', 'result', 'more',
+      'writeSetup', 'writeTalk', 'inboxSetup', 'remindSetup', 'remindTime', 'planWish', 'planStages', 'result', 'more',
     ]),
-    'purpose': UsageChoice(['log', 'daily', 'write', 'inbox', 'remind'], optional: true),
+    'purpose': UsageChoice(['log', 'daily', 'write', 'inbox', 'remind', 'practice'], optional: true),
   }),
   billingViewed('billing_viewed', {
     'from': UsageChoice(['banner', 'settings']),

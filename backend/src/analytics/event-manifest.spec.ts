@@ -49,10 +49,10 @@ describe('取值和现有代码一致', () => {
 
   it('工具名：秘书自带的、官方插件的都在，自建插件的归成 custom', () => {
     // 测试账户的清空工具不在 llm.service 里写成 name: '...'，它的事件也不存
-    const llm = src('chat/llm.service.ts').replace(/\/\*[\s\S]*?\*\//g, '');
+    const llm = (src('chat/llm.service.ts') + src('chat/plan-tools.ts')).replace(/\/\*[\s\S]*?\*\//g, '');
     const own = [...llm.matchAll(/^\s+name: '([a-z_]+)',$/gm)].map((m) => m[1]);
     const plugins = official.flatMap((p) => p.capabilities.map((c) => toolNameFor(p.manifest.id, c.name)));
-    const custom = ['add_record', 'show_recent', 'ask_model', 'suggest_tasks', 'list_records', 'remove_records'].map((n) => `plugin_custom__${n}`);
+    const custom = ['add_record', 'show_recent', 'ask_model', 'suggest_tasks', 'list_records', 'remove_records', 'view_plan'].map((n) => `plugin_custom__${n}`);
     expect(own.length).toBeGreaterThan(5);
     expect([...values('tool_used', 'tool')].sort()).toEqual([...own, ...plugins, ...custom].sort());
   });
@@ -106,6 +106,11 @@ describe('cleanProps', () => {
 
   it('清单外的字段、不合规的字段丢掉，其余留下；只报字段名', () => {
     expect(cleanProps('app_open', { source: '我写的话', cold: false, title: '买菜' })).toEqual({ props: { cold: false }, dropped: ['source', 'title'] });
+  });
+
+  it.each(['planWish', 'planStages'])('新建插件走到按周练习的 %s：收下', (step) => {
+    const props = { step, purpose: 'practice' };
+    expect(cleanProps('plugin_builder_step', props)).toEqual({ props, dropped: [] });
   });
 
   it('原型上的名字不当成字段', () => {

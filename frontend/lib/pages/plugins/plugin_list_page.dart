@@ -48,44 +48,36 @@ class PluginListPage extends ConsumerWidget {
           separatorBuilder: (_, __) => Divider(height: 1, color: c.border),
           itemBuilder: (context, i) {
             final plugin = state.plugins[i];
+            final intro = Text(
+              plugin.intro,
+              style: AppText.caption.copyWith(color: c.textSecondary),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            );
+            final tags = [
+              if (plugin.mine && plugin.needsFix)
+                _Tag(l.pluginTagNeedsFix, warning: true)
+              else if (plugin.mine)
+                _Tag(l.pluginTagMine),
+              if (plugin.isPlan) _Tag(l.pluginKindPlan),
+            ];
+            // 两个标签都放右边，名字就没地方写了：像详情页那样放到简介下面
+            final below = tags.length > 1;
             return ListTile(
               leading: PluginIconView(icon: plugin.icon),
               title: Text(plugin.name, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
-              subtitle: Text(
-                plugin.intro,
-                style: AppText.caption.copyWith(color: c.textSecondary),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              subtitle: below
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 4,
+                      children: [intro, Wrap(spacing: 4, runSpacing: 4, children: tags)],
+                    )
+                  : intro,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (plugin.mine && plugin.needsFix)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration:
-                          BoxDecoration(color: c.warningSoft, borderRadius: AppRadius.full),
-                      child:
-                          Text(l.pluginTagNeedsFix, style: AppText.micro.copyWith(color: c.warning)),
-                    )
-                  else if (plugin.mine)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
-                      child: Text(l.pluginTagMine, style: AppText.micro.copyWith(color: c.textWeak)),
-                    ),
-                  if (plugin.isPlan)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
-                      child: Text(l.pluginKindPlan, style: AppText.micro.copyWith(color: c.textWeak)),
-                    ),
-                  if (plugin.needsAccount)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(color: c.subtle, borderRadius: AppRadius.full),
-                      child: Text(l.pluginNeedsAccount, style: AppText.micro.copyWith(color: c.textWeak)),
-                    ),
+                  if (!below) ...tags,
+                  if (plugin.needsAccount) _Tag(l.pluginNeedsAccount),
                   if (plugin.needsAccount && plugin.connection != null) ...[
                     const SizedBox(width: 6),
                     _connectionStatusText(plugin.connection!, l, c),
@@ -140,6 +132,24 @@ class PluginListPage extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
     }
+  }
+}
+
+/// 插件的小标签；warning 是要用户动手改的
+class _Tag extends StatelessWidget {
+  const _Tag(this.text, {this.warning = false});
+
+  final String text;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: warning ? c.warningSoft : c.subtle, borderRadius: AppRadius.full),
+      child: Text(text, style: AppText.micro.copyWith(color: warning ? c.warning : c.textWeak)),
+    );
   }
 }
 

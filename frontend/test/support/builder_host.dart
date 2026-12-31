@@ -94,7 +94,10 @@ Future<void> choose(WidgetTester tester, String key, String item) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(ValueKey(key)));
   await tester.pumpAndSettle();
-  await tester.tap(find.text(item).last);
+  final target = find.text(item, skipOffstage: false).last;
+  await tester.ensureVisible(target); // 选项多的菜单要滚一下
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
@@ -110,3 +113,18 @@ Future<void> tapText(WidgetTester tester, String text) async {
 bool enabled(WidgetTester tester, String label) => tester
     .widget<ButtonStyleButton>(find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>()).last)
     .enabled;
+
+/// 键盘弹起来，占掉下面这么高；0 是收起来
+Future<void> keyboard(WidgetTester tester, double height) async {
+  tester.view.viewInsets = FakeViewPadding(bottom: height);
+  await tester.pumpAndSettle();
+}
+
+/// 正在写的那一行整个露着，没有被底栏和键盘挡住
+void expectWritingVisible(WidgetTester tester) {
+  final focused = find.byWidgetPredicate((w) => w is EditableText && w.focusNode.hasFocus);
+  final line = tester.state<EditableTextState>(focused).renderEditable;
+  final caret = MatrixUtils.transformRect(line.getTransformTo(null), line.getLocalRectForCaret(line.selection!.extent));
+  final page = tester.getRect(find.byType(SingleChildScrollView));
+  expect([caret.top >= page.top, caret.bottom <= page.bottom], [true, true], reason: '光标 $caret，露着的一块 $page');
+}

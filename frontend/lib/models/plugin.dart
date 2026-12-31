@@ -62,6 +62,8 @@ class PluginSummary {
   final String kind;
   final bool mine;
   final bool needsFix;
+  /// 能照着排进日程的练习计划：官方方案、有计划的自建插件
+  final bool hasPlan;
   final PluginReminder? reminder;
 
   const PluginSummary({
@@ -77,6 +79,7 @@ class PluginSummary {
     this.kind = 'plugin',
     this.mine = false,
     this.needsFix = false,
+    this.hasPlan = false,
     this.reminder,
   });
 
@@ -95,6 +98,7 @@ class PluginSummary {
         kind: json['kind'] as String? ?? 'plugin',
         mine: json['mine'] as bool? ?? false,
         needsFix: json['needsFix'] as bool? ?? false,
+        hasPlan: json['hasPlan'] as bool? ?? false,
         reminder: PluginReminder.fromJson(json['reminder'] as Map<String, dynamic>?),
       );
 
@@ -112,6 +116,7 @@ class PluginSummary {
         kind: kind,
         mine: mine,
         needsFix: needsFix,
+        hasPlan: hasPlan,
         reminder: reminder,
       );
 }

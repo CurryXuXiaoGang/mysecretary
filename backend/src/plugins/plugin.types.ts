@@ -1,6 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import type { z } from 'zod';
 import type { Language } from '../i18n/language';
+import type { PracticePlan } from './goal-plans/practice-plan';
 
 export type PluginKind = 'plugin' | 'plan' | 'recipe';
 
@@ -26,6 +27,8 @@ export interface PluginManifest {
   singleLanguage?: Language;
   /** 到点提醒，目前只有自建插件有 */
   reminder?: PluginReminder;
+  /** 有练习计划：官方的拆解方案都有，自建插件看插件包里有没有 */
+  hasPlan?: boolean;
 }
 
 export interface TokenSet {
@@ -92,6 +95,8 @@ export interface PluginProvider {
   readonly capabilities: PluginCapability[];
   /** manifest.needsAccount 为 true 时必须有；注册器校验一致性 */
   readonly account?: PluginAccount;
+  /** 能排进日程的练习计划：官方方案、有计划的自建插件才有 */
+  readonly practicePlan?: PracticePlan;
   isAvailableTo?(audience: PluginAudience): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;

@@ -616,6 +616,7 @@
   "pluginEdit": "编辑",
   "pluginDelete": "删除",
   "pluginDeleteConfirm": "删除后，这个插件和它记下的内容都会删除",
+  "pluginDeletePlanNote": "已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声",
   "pluginBuilderTitleNew": "新建插件",
   "pluginBuilderTitleEdit": "编辑插件",
   "pluginBuilderPrev": "上一步",
@@ -928,6 +929,125 @@
   "pluginBuilderRemindMe": "到点提醒我",
   "pluginBuilderSceneRemind": "到点提醒你时",
   "pluginBuilderSceneRemindNote": "点开，回一句就行",
+  "pluginBuilderPlanTitle": "你想练什么？",
+  "pluginBuilderPlanHint": "想练什么、现在什么水平、一周能练几次",
+  "pluginBuilderPlanDraft": "让 AI 起草计划（约 1 点）",
+  "pluginBuilderPlanDrafting": "正在起草，要等一会儿…",
+  "pluginBuilderPlanRedraft": "重新起草（约 1 点），会换掉现在这份",
+  "pluginBuilderPlanOwn": "也可以自己一项一项写",
+  "pluginBuilderNeedPlan": "让 AI 起草，或者自己写",
+  "pluginBuilderPlanLook": "看看这份计划",
+  "pluginBuilderPlanWeeks": "第 {from}–{to} 周",
+  "@pluginBuilderPlanWeeks": {
+    "placeholders": {
+      "from": { "type": "int" },
+      "to": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanWeek": "第 {from} 周",
+  "@pluginBuilderPlanWeek": {
+    "placeholders": {
+      "from": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanPractice": "{title}，每周 {times} 次，每次 {minutes} 分钟",
+  "@pluginBuilderPlanPractice": {
+    "placeholders": {
+      "title": { "type": "String" },
+      "times": { "type": "String" },
+      "minutes": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanGoal": "练到：{text}",
+  "@pluginBuilderPlanGoal": {
+    "placeholders": {
+      "text": { "type": "String" }
+    }
+  },
+  "pluginBuilderPlanStageName": "这一段叫什么",
+  "pluginBuilderPlanStageWeeks": "练几周",
+  "pluginBuilderPlanWeekCount": "{count} 周",
+  "@pluginBuilderPlanWeekCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanWhat": "练什么",
+  "pluginBuilderPlanTimes": "每周 {count} 次",
+  "@pluginBuilderPlanTimes": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanMinutes": "每次 {count} 分钟",
+  "@pluginBuilderPlanMinutes": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanHow": "怎么练（可以不写）",
+  "pluginBuilderPlanOutcome": "练到什么程度",
+  "pluginBuilderPlanAddPractice": "＋ 再加一项练习（最多 {max} 项）",
+  "@pluginBuilderPlanAddPractice": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanAddStage": "＋ 再加一段（最多 {max} 段）",
+  "@pluginBuilderPlanAddStage": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanRemoveStage": "删掉这一段",
+  "pluginBuilderPlanDraftNote": "这是 AI 写的草稿，改成适合你的。量力而行，有伤病先问医生",
+  "pluginBuilderPlanOwnNote": "量力而行，有伤病先问医生",
+  "pluginBuilderPlanEditNote": "已经排好的练习不变，以后新排的用新的计划。练完的段也留着，删了后面的会提前。想马上都换成新的，对秘书说\"重新排一下{name}\"",
+  "@pluginBuilderPlanEditNote": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pluginBuilderPlanStart": "想开始时，说",
+  "pluginBuilderAutoPlanStart": "开始练{name}",
+  "@pluginBuilderAutoPlanStart": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoPlanStartShort": "开始{name}",
+  "@pluginBuilderAutoPlanStartShort": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pluginBuilderAutoIntroPlan": "一共 {weeks} 周，每周 {times} 次",
+  "@pluginBuilderAutoIntroPlan": {
+    "placeholders": {
+      "weeks": { "type": "int" },
+      "times": { "type": "String" }
+    }
+  },
+  "pluginBuilderNeedPlanStageName": "写一下这一段叫什么",
+  "pluginBuilderNeedPlanPractice": "写一下练什么",
+  "pluginBuilderNeedPlanOutcome": "写一下练到什么程度",
+  "pluginBuilderPlanTooOften": "一周最多练 {max} 次",
+  "@pluginBuilderPlanTooOften": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderPlanTooLong": "一共最多 {max} 周",
+  "@pluginBuilderPlanTooLong": {
+    "placeholders": {
+      "max": { "type": "int" }
+    }
+  },
+  "pluginBuilderScenePlan": "想开始的时候",
+  "pluginBuilderScenePlanNote": "说行之前不会建任务，后面几周夜里接着排",
+  "pluginBuilderPartPlan": "练习计划",
+  "pluginBuilderPlanAdd": "＋ 加一份练习计划",
+  "pluginBuilderPlanRemove": "不要这份计划",
   "pluginReminderOnThisPhone": "到点在这台手机提醒我",
   "pluginReminderFull": "这台手机上的提醒满了，这个不会响。少设几个别的就行",
   "reviewTitle": "复盘",
