@@ -6,7 +6,7 @@
 ## Requirements
 
 ### Requirement: 网页的复盘页
-设置页 SHALL 在点数下面有一行「复盘」，打开 `/review`。这一页 SHALL 和手机的复盘页内容相同（见 `task/monthly-review`「App 的复盘页」）：当月或选中月份的总数、各时段、延期最多的任务和它们的说明；数字 SHALL 用服务端给的，SHALL NOT 另算。打开时 SHALL 显示当月，可以翻到上一个月和下一个月，没有可翻的 SHALL 不可点。刷新页面、从任务详情返回，SHALL 还是原来那个月，数字 SHALL 是最新的。页面 SHALL 支持中文和英文、跟随深浅色，SHALL NOT 提供直接修改任务的操作。
+设置页 SHALL 在点数下面有一行「复盘」，打开 `/review`。这一页 SHALL 和手机的复盘页内容相同（见 `task/monthly-review`「App 的复盘页」）：当月或选中月份的总数、各时段、延期最多的任务、这个月的目标（见 `task/monthly-review`「复盘里的目标」）、秘书的建议（见 `task/review-advice`）和它们的说明；数字 SHALL 用服务端给的，SHALL NOT 另算。电脑宽度和手机宽度 SHALL 是同一种布局：上面的内容滚动，底部固定一个聊天框（见 `chat/inline-chat`「复盘页的聊天框」），发出的消息带上正在看的月份，回复结束后 SHALL 重新取这个月的数据。打开时 SHALL 显示当月，可以翻到上一个月和下一个月，没有可翻的 SHALL 不可点。刷新页面、从任务详情返回，SHALL 还是原来那个月，数字 SHALL 是最新的。页面 SHALL 支持中文和英文、跟随深浅色，SHALL NOT 提供直接修改任务和目标的操作。
 
 #### Scenario: 打开复盘
 - **WHEN** 用户在设置页点「复盘」
@@ -21,7 +21,7 @@
 - **THEN** SHALL 回到刚才那个月，打勾数 SHALL 加 1
 
 #### Scenario: 没有可以复盘的任务
-- **WHEN** 选中的月份没有计入的任务
+- **WHEN** 选中的月份没有计入的任务，也没有到期的目标
 - **THEN** SHALL 显示空状态说明，翻月 SHALL 照常可用
 
 #### Scenario: 没有延期过的任务
@@ -31,3 +31,15 @@
 #### Scenario: 取不到
 - **WHEN** 取数据失败
 - **THEN** SHALL 显示原因和「重试」，SHALL NOT 显示成没有任务
+
+#### Scenario: 只有目标没有任务
+- **WHEN** 选中的月份没有计入的任务，但有一个到期的月目标
+- **THEN** SHALL 显示目标这一块，SHALL NOT 显示空状态、总数和各时段
+
+#### Scenario: 说完看到变化
+- **WHEN** 用户在底部说「跑步没做到，加班太多」，秘书回复结束
+- **THEN** 目标那一块 SHALL 变成没做到并写出原因，SHALL 还停在这个月
+
+#### Scenario: 窄屏和横屏
+- **WHEN** 用户在 320 像素宽的手机上，或者把手机横过来看
+- **THEN** SHALL 没有横向滚动，聊天输入框 SHALL 看得见
