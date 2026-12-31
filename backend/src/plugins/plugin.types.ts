@@ -29,6 +29,8 @@ export interface PluginManifest {
   reminder?: PluginReminder;
   /** 有练习计划：官方的拆解方案都有，自建插件看插件包里有没有 */
   hasPlan?: boolean;
+  /** 想开始练时对秘书说的话。只有自建的计划有；官方方案要先答几个问题，没有这一句 */
+  planStart?: string;
 }
 
 export interface TokenSet {

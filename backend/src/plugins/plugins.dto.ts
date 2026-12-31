@@ -25,6 +25,8 @@ export type PluginSummaryDto = {
 
 export type PluginDetailDto = PluginSummaryDto & {
   description: string; dataLocation: string; willDo: string[]; cannotDo: string[];
+  /** 想开始练时对秘书说的话，详情页的「开始练」把它写进输入框；没有的是 null */
+  planStart: string | null;
 };
 
 type SummaryExtra = { serviceName: string | null; connection: ConnectionStatus | null; mine?: boolean };
@@ -65,6 +67,7 @@ export function toDetail(
     dataLocation: pick(m.dataLocation, language),
     willDo: m.willDo.map((x) => pick(x, language)),
     cannotDo: m.cannotDo.map((x) => pick(x, language)),
+    planStart: m.planStart ?? null,
   };
 }
 

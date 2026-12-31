@@ -552,6 +552,7 @@
   "pluginInstall": "安装",
   "pluginInstalled": "已安装",
   "pluginOpen": "打开",
+  "pluginStartPractice": "开始练",
   "pluginUninstall": "卸载",
   "pluginUninstallTitle": "卸载 {name}",
   "@pluginUninstallTitle": {

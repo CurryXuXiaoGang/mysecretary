@@ -30,11 +30,12 @@ let saved: View & { userId?: string } = { tab: 'chat' };
 
 export function Home({ user }: { user: User }) {
   const wide = useWide();
-  const [view, setView] = useState<View>(() => (saved.userId === user.id ? saved : { tab: 'chat' }));
+  const { open, refresh, draft } = useChat();
+  // 从别的页面写进来一句的（插件详情页的「开始练」）：停在聊天，日历也回到今天，不然秘书会当成从选着的那天开始
+  const [view, setView] = useState<View>(() => (saved.userId === user.id && !draft[0].fresh ? saved : { tab: 'chat' }));
   useEffect(() => { saved = { ...view, userId: user.id }; }, [view, user.id]);
   const { tab, date = todayKey() } = view;
   const [taps, setTaps] = useState(0); // 已经在聊天了，又点了几次「聊天」
-  const { open, refresh, draft } = useChat();
   // 资料刷新不重新问候：只在进主页时读一次最新的
   const latest = useRef(user);
   useEffect(() => { latest.current = user; });

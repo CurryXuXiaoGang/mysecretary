@@ -1172,6 +1172,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginOpen => '打开';
 
   @override
+  String get pluginStartPractice => '开始练';
+
+  @override
   String get pluginUninstall => '卸载';
 
   @override

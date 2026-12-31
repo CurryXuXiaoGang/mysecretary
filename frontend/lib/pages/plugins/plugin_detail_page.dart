@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/plugin.dart';
+import '../../providers/chat_draft_provider.dart';
 import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugin_page_provider.dart';
 import '../../providers/plugins_provider.dart';
@@ -60,6 +61,12 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     // 在网页上重新连接的，这边的状态一直是已连接，后面的插件页不知道要更新
     _pageBehind?.refreshConnectPrompt();
     context.push('/plugin/${widget.pluginId}');
+  }
+
+  /// 开始练：那句话写进聊天的输入框，由用户自己点发送。发之前常要加一句（"我只有周二周四有空"），发一句也要扣点
+  void _startPractice(String say) {
+    ref.read(chatDraftProvider.notifier).update((draft) => draft.withLine(say));
+    context.go('/chat');
   }
 
   Future<void> _install() async {
@@ -213,6 +220,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final needsAccount = livePlugin?.needsAccount ?? (detail.summary.needsAccount);
     final connection = livePlugin?.connection ?? PluginConnection.none;
     final serviceName = livePlugin?.serviceName ?? (detail.summary.serviceName ?? '');
+    final planStart = detail.planStart;
 
     // 连接状态行（插入详情头部的 extra 区域）
     final List<Widget> connectionStatus = needsAccount
@@ -289,14 +297,21 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                   ),
                 ],
               )
-            else if (installed)
+            else if (installed) ...[
+              if (planStart != null) ...[
+                FilledButton(
+                  onPressed: _actionLoading ? null : () => _startPractice(planStart),
+                  child: Text(l.pluginStartPractice),
+                ),
+                const SizedBox(height: 8),
+              ],
               Row(
                 children: [
                   Expanded(
-                    child: FilledButton(
-                      onPressed: _actionLoading ? null : _open,
-                      child: Text(l.pluginOpen),
-                    ),
+                    // 一页只留一个主按钮
+                    child: planStart != null
+                        ? OutlinedButton(onPressed: _actionLoading ? null : _open, child: Text(l.pluginOpen))
+                        : FilledButton(onPressed: _actionLoading ? null : _open, child: Text(l.pluginOpen)),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -306,8 +321,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                     ),
                   ),
                 ],
-              )
-            else
+              ),
+            ] else
               // 需要账号、连接还在但没装的也走这里（测试账户清空数据之后），不用重新授权
               FilledButton(
                 onPressed: _actionLoading ? null : _install,

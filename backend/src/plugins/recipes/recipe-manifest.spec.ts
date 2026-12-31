@@ -234,6 +234,11 @@ describe('buildRecipeManifest: 练习计划', () => {
     expect(kindOf({ plan: undefined, remind })).toEqual({ kind: 'recipe', hasPlan: false });
   });
 
+  it('有练习计划的：登记内容带着开始时说的那句，没有计划的没有这一项', () => {
+    expect(buildRecipeManifest('u-pushups1', PUSHUPS).planStart).toBe('开始练俯卧撑');
+    expect(buildRecipeManifest('u-pushups1', { ...PUSHUPS, plan: undefined })).not.toHaveProperty('planStart');
+  });
+
   it('开始的话里带 $ 这类特殊字符时原样写出来', () => {
     const plan = { ...PUSHUPS.plan!, start: "练 $& $' 吧" };
     expect(buildRecipeManifest('u-pushups1', { ...PUSHUPS, plan }).willDo[0].zh).toBe(`你说"练 $& $' 吧"，它先给你看怎么排，你同意后才排进日程`);

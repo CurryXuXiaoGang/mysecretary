@@ -14,6 +14,7 @@ import 'package:mysecretary/providers/chat_draft_provider.dart';
 import 'package:mysecretary/providers/chat_provider.dart';
 import 'package:mysecretary/services/api_service.dart';
 import 'package:mysecretary/services/speech_output.dart';
+import 'package:mysecretary/services/voice/voice_draft.dart';
 import 'package:mysecretary/services/voice/voice_input_controller.dart';
 import 'package:mysecretary/services/voice/voice_protocol.dart';
 import 'package:mysecretary/theme/app_theme.dart';
@@ -36,6 +37,30 @@ void main() {
   final input = find.byKey(const Key('chat-input'));
   final send = find.byKey(const Key('chat-send'));
   String text(WidgetTester tester) => tester.widget<TextField>(input.last).controller!.text;
+
+  // 和网页 web/src/chat/draft.test.ts 同样的几组例子
+  group('接上一句（详情页的「开始练」）', () {
+    for (final (written, after) in [
+      ('', '开始练俯卧撑'),
+      ('  \n', '开始练俯卧撑'),
+      ('后天下午跟', '后天下午跟\n开始练俯卧撑'),
+      ('后天下午跟 \n', '后天下午跟\n开始练俯卧撑'),
+      ('开始练俯卧撑', '开始练俯卧撑'),
+      ('开始练俯卧撑\n开始练跑步', '开始练俯卧撑\n开始练跑步'),
+      ('开始练俯卧撑，我只有周二周四有空', '开始练俯卧撑，我只有周二周四有空\n开始练俯卧撑'),
+    ]) {
+      test('原来写着「$written」', () {
+        final before = ChatDraft()..text = written;
+        expect(before.withLine('开始练俯卧撑').text, after);
+        expect(before.text, written, reason: '原来那份不动，换上新的那份输入框才会跟着变');
+      });
+    }
+    test('写到一半的是说话说出来的，接上以后发出去仍算说话输入的；没说过的不算', () {
+      final spoken = ChatDraft(voice: VoiceDraft()..commit('明天开会'))..text = '明天开会';
+      expect(spoken.withLine('开始练俯卧撑').voice.takeInputType(), 2);
+      expect((ChatDraft()..text = '写到一半').withLine('开始练俯卧撑').voice.takeInputType(), 1);
+    });
+  });
 
   group('真的 App 里', () {
     late FakeChatNotifier chat;
@@ -132,6 +157,54 @@ void main() {
       router.pop();
       await run(tester);
       expect(text(tester), '写到一半');
+    });
+  });
+
+  group('换上一份新的草稿', () {
+    late ProviderContainer container;
+    setUp(() => container = ProviderContainer(overrides: [
+      authProvider.overrideWith((_) => LoggedInAuth()), chatProvider.overrideWith((_) => FakeChatNotifier()), speechOutputProvider.overrideWithValue(FakeSpeech()),
+    ]));
+    tearDown(() => container.dispose());
+    Future<void> show(WidgetTester tester) async {
+      await tester.pumpWidget(UncontrolledProviderScope(container: container, child: testMaterialApp(theme: AppTheme.light, home: const Scaffold(
+        body: Align(alignment: Alignment.bottomCenter, child: ChatComposer(keepsDraft: true)),
+      ))));
+      await tester.pump();
+    }
+    void append(String line) => container.read(chatDraftProvider.notifier).update((draft) => draft.withLine(line));
+    // 输入框最多露四行：接上的那句在最后一行，要看得到
+    void expectLastLineSeen(WidgetTester tester) {
+      final scroll = tester.widget<TextField>(input).scrollController!.position;
+      expect(scroll.maxScrollExtent, greaterThan(0), reason: '例子要长到得滚动');
+      expect(scroll.pixels, scroll.maxScrollExtent);
+      expect(tester.widget<TextField>(input).controller!.selection.baseOffset, text(tester).length, reason: '接着打字是在最后');
+    }
+    final long = List.filled(6, '后天下午跟张三开会').join('\n');
+
+    testWidgets('输入框正开着：字马上变，滚到最后一行', (tester) async {
+      await show(tester);
+      await tester.enterText(input, long);
+      append('开始练俯卧撑');
+      await tester.pump();
+      await tester.pump();
+      expect(text(tester), '$long\n开始练俯卧撑');
+      expectLastLineSeen(tester);
+    });
+    testWidgets('输入框是之后才建的：字在里面，也滚到最后一行', (tester) async {
+      container.read(chatDraftProvider).text = long;
+      append('开始练俯卧撑');
+      await show(tester);
+      await tester.pump();
+      expect(text(tester), '$long\n开始练俯卧撑');
+      expectLastLineSeen(tester);
+    });
+    testWidgets('换上以后接着打字、切走，记下的是新的那份', (tester) async {
+      await show(tester);
+      append('开始练俯卧撑');
+      await tester.pump();
+      await tester.enterText(input, '开始练俯卧撑，我只有周二周四有空');
+      expect(container.read(chatDraftProvider).text, '开始练俯卧撑，我只有周二周四有空');
     });
   });
 

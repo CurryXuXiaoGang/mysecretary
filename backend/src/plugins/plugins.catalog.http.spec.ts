@@ -415,6 +415,17 @@ describe.skipIf(!ds)('插件目录：有没有练习计划，是不是方案', (
     }
   });
 
+  it('Scenario 开始时说的那句话：详情里带着；没有计划的、官方方案、别的插件是空的；列表里没有这一项', async () => {
+    const pushups = await insertRecipe(ds!, userA, PUSHUPS);
+    const both = await insertRecipe(ds!, userA, { ...PUSHUPS, remind: REMIND });
+    const noPlan = await insertRecipe(ds!, userA, { ...NO_PLAN, remind: REMIND });
+    for (const [id, start] of [[pushups, '开始练俯卧撑'], [both, '开始练俯卧撑'], [noPlan, null], [EXPRESSION, null], ['test-plugin', null]] as const) {
+      const { status, body } = await send('get', `/${id}`);
+      expect([status, body.planStart], id).toEqual([200, start]);
+    }
+    for (const row of (await send('get')).body) expect(row, row.id).not.toHaveProperty('planStart');
+  });
+
   it('读不出来的自建插件：标明没有计划', async () => {
     const id = await insertRecipe(ds!, userA, { ...PUSHUPS, name: '' });
     const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});

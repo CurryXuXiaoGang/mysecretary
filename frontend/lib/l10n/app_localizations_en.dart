@@ -1268,6 +1268,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pluginOpen => 'Open';
 
   @override
+  String get pluginStartPractice => 'Start practicing';
+
+  @override
   String get pluginUninstall => 'Uninstall';
 
   @override
