@@ -49,7 +49,7 @@ export function Plugins() {
         <span className="grow">
           <b>{p.name}</b>
           <PluginTags plugin={p} />
-          {p.needsAccount && !p.installed && <span className="tag">{t('pluginNeedsAccount')}</span>}
+          {p.needsAccount && !p.installed && !p.unavailable && <span className="tag">{t('pluginNeedsAccount')}</span>}
           <span className="intro">{p.intro}</span>
           {p.needsAccount && p.installed && <PluginStatus plugin={p} />}
         </span>
@@ -66,7 +66,7 @@ export function Plugins() {
         </li>
       );
     }
-    if (!p.installed) return <li key={p.id}><Link className="open" to={detail} state={state}>{body}{chevron}</Link></li>;
+    if (!p.installed || p.unavailable) return <li key={p.id}><Link className="open" to={detail} state={state}>{body}{chevron}</Link></li>;
     return (
       <li key={p.id}>
         <Link className="open" to={`/plugin/${encodeURIComponent(p.id)}`} state={state}>{body}</Link>
@@ -80,7 +80,7 @@ export function Plugins() {
       {items.length ? <ul className="card group list">{items.map(row)}</ul> : <p className="weak">{t('pluginsEmpty')}</p>}
     </section>
   );
-  const rest = data?.filter((p) => !p.installed) ?? [];
+  const rest = data?.filter((p) => !p.installed && !p.unavailable) ?? [];
 
   return (
     <div className="page">
@@ -100,7 +100,7 @@ export function Plugins() {
         {connect !== null && <p className="error" role="alert">{t(connect === 'linkExpired' ? 'connectExpired' : 'errorGeneric')}</p>}
         {error && <p className="error">{error} <button disabled={busy} onClick={() => void run(refresh)}>{t('retry')}</button></p>}
         {!data && !error && <p className="weak">{t('loading')}</p>}
-        {data && group(t('pluginsInstalled'), data.filter((p) => p.installed))}
+        {data && group(t('pluginsInstalled'), data.filter((p) => p.installed || p.unavailable))}
         {rest.length > 0 && group(t('pluginsNotInstalled'), rest)}
       </div>
       )}

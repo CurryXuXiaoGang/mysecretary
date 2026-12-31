@@ -13,6 +13,8 @@ import { delistBySource } from '../market/market-store';
 import { PluginInstallationsService } from '../plugin-installations.service';
 import { validateChatCard, type PluginChatCard } from '../plugin-output';
 import { validateProviders } from '../plugin-registry';
+import type { PluginProvider } from '../plugin.types';
+import { unavailableProvider } from '../unavailable';
 import { RECIPE_CHAT_MODEL, type RecipeModel } from '../recipes/recipe-model';
 import { PLUGIN_TOKEN_CRYPTO, type TokenCrypto } from '../token-crypto';
 import { MCP_CLIENT, McpAuthError, McpUnavailableError, type McpClient, type McpTool } from './contracts';
@@ -119,6 +121,33 @@ export class RemotePluginsService {
     const rows: { id: string; package: unknown }[] = await this.dataSource.query(
       'SELECT id, package FROM remote_plugins WHERE user_id = $1 ORDER BY created_at', [userId]);
     return rows.flatMap((row) => this.build(row));
+  }
+
+  /** 移出名单以后自己接入的那几个：插件包读不出来的也给，好删掉 */
+  async delisted(userId: string, isTest = false): Promise<PluginProvider[]> {
+    if (this.allowed(userId, isTest)) return [];
+    const rows: { id: string; package: unknown }[] = await this.dataSource.query(
+      'SELECT id, package FROM remote_plugins WHERE user_id = $1 ORDER BY created_at', [userId]);
+    return rows.map((row) => {
+      const pkg = (row.package ?? {}) as { name?: string; glyph?: string; color?: string; auth?: { type?: string } };
+      const both = (s: string) => ({ zh: s, en: s });
+      const name = both(pkg.name ?? row.id);
+      const needsAccount = !!pkg.auth?.type && pkg.auth.type !== 'none';
+      return unavailableProvider({
+        manifest: {
+          id: row.id, name, icon: { glyph: both(pkg.glyph ?? '?'), color: pkg.color ?? '#4B5563' }, needsAccount,
+        } as PluginProvider['manifest'],
+        ...(needsAccount ? {
+          account: {
+            serviceName: name,
+            connector: { kind: 'key', guide: { url: '', steps: [], label: name }, verify: async () => { throw new RemoteForbiddenError(); } },
+          },
+        } : {}),
+        onUninstall: async (user, manager) => {
+          await manager.query('DELETE FROM remote_plugin_disabled WHERE user_id = $1 AND plugin_id = $2', [user, row.id]);
+        },
+      });
+    });
   }
 
   private async live(url: string, auth: RemoteAuth, key: string | undefined): Promise<{ transport: 'http' | 'sse'; tools: McpTool[] }> {

@@ -6,6 +6,7 @@ import { PluginNotFoundError } from './plugin-errors';
 // Nest 按构造函数参数的类型注入，必须值导入
 import { PluginInstallationsService } from './plugin-installations.service';
 import type { PluginAudience, PluginProvider } from './plugin.types';
+import { unavailableProvider } from './unavailable';
 // Nest 按构造函数参数的类型注入，必须值导入
 import { UserPluginsService } from './recipes/user-plugins.service';
 // Nest 按构造函数参数的类型注入，必须值导入
@@ -60,6 +61,31 @@ export class PluginDirectory {
     return this.registry.getAvailable(id, await this.withUsed(audience), isTestAccount);
   }
 
+  /** 移出名单以后还存着东西的（空壳）。只给目录、详情、断开、卸载用；聊天和插件页走 available / getAvailable，碰不到 */
+  private async unavailable(audience: PluginAudience, isTestAccount: boolean): Promise<PluginProvider[]> {
+    const stored = await this.installations.storedIds(audience.userId);
+    const usable = new Set(this.registry.availableTo(await this.withUsed(audience), isTestAccount).map(p => p.manifest.id));
+    const official = this.registry.all().filter(p => stored.has(p.manifest.id) && !usable.has(p.manifest.id));
+    const fromMarket = (await this.market?.providersFor(stored) ?? [])
+      .filter(p => !(p.allowsMarketUser?.(audience.userId, isTestAccount) ?? true));
+    return [
+      ...[...official, ...fromMarket].map(unavailableProvider),
+      ...await this.remote?.delisted(audience.userId, isTestAccount) ?? [],
+    ];
+  }
+
+  /** 看详情、断开、卸载用：能用的，或者用不了但还存着东西的。不看名单，别人的和没存过东西的照旧找不到 */
+  async getStored(id: string, audience: PluginAudience, isTestAccount = false): Promise<PluginProvider> {
+    try {
+      return await this.getAvailable(id, audience, isTestAccount);
+    } catch (err) {
+      if (!(err instanceof PluginNotFoundError)) throw err;
+      const found = (await this.unavailable(audience, isTestAccount)).find(p => p.manifest.id === id);
+      if (!found) throw err;
+      return found;
+    }
+  }
+
   /** 目录用：官方可用的 + 这个用户的全部自建插件（含读不出来的，provider 为 null） */
   async catalog(
     audience: PluginAudience,
@@ -77,6 +103,8 @@ export class PluginDirectory {
       ...remote.map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: true })),
       ...rows.map(r => ({ id: r.id, provider: r.provider as PluginProvider | null, mine: true, raw: r.raw })),
       ...fromMarket.map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: false })),
+      ...(await this.unavailable(audience, isTestAccount))
+        .map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: p.manifest.id.startsWith('r-') })),
     ];
   }
 }

@@ -27,6 +27,8 @@ export interface PluginManifest {
   singleLanguage?: Language;
   /** 从插件市场来的：作者名、在不在市场上；reason 是审核下架的原因 */
   market?: { authorName: string; state: 'listed' | 'delisted' | 'blocked'; reason: string | null };
+  /** 移出名单以后还存着东西的：只能断开、卸载、删除（见 unavailable.ts） */
+  unavailable?: boolean;
   /** 到点提醒，目前只有自建插件有 */
   reminder?: PluginReminder;
   /** 有练习计划：官方的拆解方案都有，自建插件看插件包里有没有 */

@@ -28,6 +28,16 @@ export class PluginInstallationsService {
     return new Set(rows.map(r => r.id));
   }
 
+  /** 这个账户在哪些插件上存着东西：装着的，加上连着账号的 */
+  async storedIds(userId: string): Promise<Set<string>> {
+    const rows: { id: string }[] = await this.dataSource.query(
+      `SELECT plugin_id AS id FROM plugin_installations WHERE user_id = $1
+       UNION SELECT plugin_id FROM plugin_connections WHERE user_id = $1`,
+      [userId],
+    );
+    return new Set(rows.map(r => r.id));
+  }
+
   async isInstalled(userId: string, pluginId: string): Promise<boolean> {
     const rows: unknown[] = await this.dataSource.query(
       'SELECT 1 FROM plugin_installations WHERE user_id = $1 AND plugin_id = $2 LIMIT 1',

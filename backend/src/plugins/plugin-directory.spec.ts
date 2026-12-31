@@ -32,7 +32,7 @@ const ROWS: MinePluginRow[] = [
 ];
 
 // 谁都没用过任何官方插件
-const NOTHING_USED = { usedIds: async () => new Set<string>() } as unknown as PluginInstallationsService;
+const NOTHING_USED = { usedIds: async () => new Set<string>(), storedIds: async () => new Set<string>() } as unknown as PluginInstallationsService;
 
 // 按真服务的语义做的替身：只有主人能读到这几行；providerFor 按编号和主人查，读不出来的返回 null
 function makeDirectory() {
@@ -89,7 +89,10 @@ describe('PluginDirectory', () => {
 
   it('用过的官方插件：三条路都把当前账户用过的编号交给插件判断；查自建插件不需要它', async () => {
     const usedOnly = new FakePluginProvider({ id: 'used-only', isAvailableToFn: (a: PluginAudience) => a.usedPluginIds?.has('used-only') === true });
-    const installations = { usedIds: vi.fn(async (userId: string) => new Set(userId === OWNER ? ['used-only'] : [])) };
+    const installations = {
+      usedIds: vi.fn(async (userId: string) => new Set(userId === OWNER ? ['used-only'] : [])),
+      storedIds: async () => new Set<string>(),
+    };
     const stub = {
       listMine: vi.fn(async () => []),
       providersFor: vi.fn(async () => []),

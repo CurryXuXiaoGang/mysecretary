@@ -297,6 +297,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       if (p.id == widget.pluginId) { livePlugin = p; break; }
     }
     final installed = livePlugin?.installed ?? false;
+    final off = detail.summary.unavailable; // 移出名单了：只剩断开、卸载、删除
     final needsAccount = livePlugin?.needsAccount ?? (detail.summary.needsAccount);
     final connection = livePlugin?.connection ?? PluginConnection.none;
     final serviceName = livePlugin?.serviceName ?? (detail.summary.serviceName ?? '');
@@ -306,7 +307,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final marketDetail = detail.market;
 
     // 自建插件 + 市场功能开启时，取这个插件在市场上的状态（用于删除确认的附加提示）
-    final myMarketStatusAsync = (hasMarket && detail.summary.mine)
+    final myMarketStatusAsync = (hasMarket && detail.summary.mine && !off)
         ? ref.watch(myMarketStatusProvider(detail.summary.id))
         : null;
     final marketListed = myMarketStatusAsync?.valueOrNull?.state == 'listed';
@@ -378,6 +379,22 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 serviceName: serviceName,
                 onCancel: _cancelDisconnect,
                 onConfirm: _actionLoading ? null : _confirmDisconnect,
+              )
+            else if (off)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (needsAccount && connection == PluginConnection.connected)
+                    OutlinedButton(
+                      onPressed: _actionLoading ? null : _requestDisconnect,
+                      child: Text(l.pluginDisconnect),
+                    ),
+                  if (installed)
+                    OutlinedButton(
+                      onPressed: _actionLoading ? null : _requestUninstall,
+                      child: Text(l.pluginUninstall),
+                    ),
+                ],
               )
             else if (needsAccount && connection != PluginConnection.connected)
               Column(
@@ -468,7 +485,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
               else
                 Row(
                   children: [
-                    if (canCreate && !widget.pluginId.startsWith('r-')) ...[
+                    if (canCreate && !off && !widget.pluginId.startsWith('r-')) ...[
                       Expanded(
                         child: OutlinedButton(
                           onPressed: _actionLoading
@@ -499,7 +516,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             ],
             const SizedBox(height: 24),
             // 说明 + 数据存在哪 + 它会 + 它碰不到
-            PluginDetailSections(detail: detail),
+            if (!off) PluginDetailSections(detail: detail) else Text(detail.description, style: AppText.body),
             if (keyGuide != null && !_showingUninstallConfirm && !_showingDisconnectConfirm)
               KeyConnect(
                 key: const ValueKey('key-connect'), // 安装后上面多出别的行，输入和报错不能丢
@@ -509,7 +526,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                 onSubmit: _connectWithKey,
               ),
             // 自建插件 + 市场功能：「插件市场」管理区块
-            if (detail.summary.mine && hasMarket)
+            if (detail.summary.mine && hasMarket && !off)
               MarketAuthorSection(pluginId: detail.summary.id),
           ],
         ),

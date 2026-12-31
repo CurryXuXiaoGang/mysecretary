@@ -3,6 +3,7 @@ export type Connection = 'none' | 'connected' | 'needs_reauth';
 export type PluginSummary = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string; needsAccount: boolean;
   hasDailyCard: boolean; installed: boolean; serviceName: string | null; connection: Connection | null;
+  unavailable?: boolean; // 移出名单了，只能断开、卸载、删除
   kind: 'plugin' | 'plan' | 'recipe'; mine: boolean; needsFix: boolean; hasPlan: boolean;
   reminder?: { times: string[]; days: number[]; text: string; schedule: string } | null; // 到点提醒：几点（HH:MM）、周几（1 是周一）、说什么
   authorName?: string | null; // 市场插件带作者名

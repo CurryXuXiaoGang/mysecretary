@@ -107,7 +107,7 @@ class _PluginListPageState extends ConsumerState<PluginListPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (!below) ...tags,
-              if (plugin.needsAccount) _Tag(l.pluginNeedsAccount),
+              if (plugin.needsAccount && !plugin.unavailable) _Tag(l.pluginNeedsAccount),
               if (plugin.needsAccount && plugin.connection != null) ...[
                 const SizedBox(width: 6),
                 _connectionStatusText(plugin.connection!, l, c),
@@ -116,7 +116,7 @@ class _PluginListPageState extends ConsumerState<PluginListPage> {
                 Icon(Icons.check_circle_outline, color: c.success, size: 18),
                 const SizedBox(width: 4),
                 Text(l.pluginInstalled, style: AppText.caption.copyWith(color: c.success)),
-              ] else ...[
+              ] else if (!plugin.unavailable) ...[
                 const SizedBox(width: 6),
                 Text(l.pluginInstall, style: AppText.caption.copyWith(color: c.textWeak)),
               ],
