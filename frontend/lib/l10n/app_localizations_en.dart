@@ -327,11 +327,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String voiceStatusRecording(int seconds) {
-    return 'Release to finish, swipe up to cancel · ${seconds}s';
+    return 'Release to insert · ${seconds}s';
   }
 
   @override
-  String get voiceStatusCancel => 'Release to cancel';
+  String get voiceHintSend => '↑ Swipe up to send';
+
+  @override
+  String get voiceHintEdit => '↓ Swipe down to edit';
+
+  @override
+  String get voiceStatusSend => '↑ Release to send';
+
+  @override
+  String get voiceStatusEdit => '↓ Release to edit';
+
+  @override
+  String get voiceStatusSending => 'Processing, will send…';
+
+  @override
+  String get voiceMicLabel => 'Voice input';
+
+  @override
+  String get voiceMicStopHint => 'Double tap to finish';
 
   @override
   String get voiceStatusProcessing => 'Processing…';

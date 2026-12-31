@@ -14,34 +14,72 @@ void main() {
     expect(find.byType(Text), findsNothing);
   });
 
-  testWidgets('录音中（中文界面）显示提示和已录秒数', (tester) async {
-    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.recording, seconds: 12)));
-    expect(find.text('松开完成，上滑取消 · 12s'), findsOneWidget);
-  });
+  const fill = VoiceInputState(phase: VoicePhase.recording, seconds: 12);
+  const send = VoiceInputState(phase: VoicePhase.recording, release: VoiceRelease.send);
+  const edit = VoiceInputState(phase: VoicePhase.recording, release: VoiceRelease.edit);
 
-  testWidgets('录音中（英文界面）显示英文提示和已录秒数', (tester) async {
-    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.recording, seconds: 7), locale: testEn));
-    expect(find.text('Release to finish, swipe up to cancel · 7s'), findsOneWidget);
-  });
+  for (final (locale, hintSend, recording, hintEdit) in [
+    (testZh, '↑ 上滑直接发送', '松开放进输入框 · 12s', '↓ 下滑改字'),
+    (testEn, '↑ Swipe up to send', 'Release to insert · 12s', '↓ Swipe down to edit'),
+  ]) {
+    testWidgets('录音中原地（$locale）：三行提示，caption 次要色', (tester) async {
+      await tester.pumpWidget(host(fill, locale: locale));
+      expect(tester.widgetList<Text>(find.byType(Text)).map((t) => t.data), [hintSend, recording, hintEdit]);
+      for (final text in tester.widgetList<Text>(find.byType(Text))) {
+        expect(text.style, AppText.caption.copyWith(color: AppColors.light.textSecondary));
+        expect(text.textAlign, TextAlign.center);
+      }
+    });
+  }
 
-  testWidgets('取消态（中文界面）显示「松开取消」', (tester) async {
-    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.recording, cancelArmed: true)));
-    expect(find.text('松开取消'), findsOneWidget);
-  });
+  for (final (state, locale, label, background, foreground) in [
+    (send, testZh, '↑ 松开发送', AppColors.light.primary, AppColors.light.onPrimary),
+    (send, testEn, '↑ Release to send', AppColors.light.primary, AppColors.light.onPrimary),
+    (edit, testZh, '↓ 松开编辑', AppColors.light.primarySoft, AppColors.light.primary),
+    (edit, testEn, '↓ Release to edit', AppColors.light.primarySoft, AppColors.light.primary),
+  ]) {
+    testWidgets('录音中 ${state.release.name}（$locale）：整宽块', (tester) async {
+      await tester.pumpWidget(host(state, locale: locale));
+      expect(find.byType(Text), findsOneWidget);
+      expect(tester.widget<Text>(find.text(label)).style, AppText.bodyStrong.copyWith(color: foreground));
+      final block = find.ancestor(of: find.text(label), matching: find.byType(DecoratedBox)).first;
+      final decoration = tester.widget<DecoratedBox>(block).decoration as BoxDecoration;
+      expect(decoration.color, background);
+      expect(decoration.borderRadius, AppRadius.md);
+      expect(tester.getSize(block).width, tester.getSize(find.byType(VoiceStatusLine)).width);
+    });
+  }
 
-  testWidgets('取消态（英文界面）显示 Release to cancel', (tester) async {
-    await tester.pumpWidget(
-        host(const VoiceInputState(phase: VoicePhase.recording, cancelArmed: true), locale: testEn));
-    expect(find.text('Release to cancel'), findsOneWidget);
-  });
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('三行和整宽块一样高，切换时输入条不跳（字号 $scale 倍）', (tester) async {
+      final heights = <double>[];
+      for (final state in [fill, send, edit]) {
+        await tester.pumpWidget(testMaterialApp(
+          theme: AppTheme.light,
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(body: Column(children: [VoiceStatusLine(state: state)])),
+          ),
+        ));
+        heights.add(tester.getSize(find.byType(VoiceStatusLine)).height);
+        expect(tester.takeException(), isNull);
+      }
+      expect(heights.toSet(), hasLength(1), reason: '$heights');
+    });
+  }
 
-  testWidgets('整理结果时（中文界面）显示「正在整理…」', (tester) async {
-    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.finishing)));
-    expect(find.text('正在整理…'), findsOneWidget);
-  });
-
-  testWidgets('整理结果时（英文界面）显示 Processing…', (tester) async {
-    await tester.pumpWidget(host(const VoiceInputState(phase: VoicePhase.finishing), locale: testEn));
-    expect(find.text('Processing…'), findsOneWidget);
-  });
+  for (final (release, locale, label) in [
+    (VoiceRelease.send, testZh, '正在整理，完成后发送…'),
+    (VoiceRelease.send, testEn, 'Processing, will send…'),
+    (VoiceRelease.fill, testZh, '正在整理…'),
+    (VoiceRelease.fill, testEn, 'Processing…'),
+    (VoiceRelease.edit, testZh, '正在整理…'),
+    (VoiceRelease.edit, testEn, 'Processing…'),
+  ]) {
+    testWidgets('整理结果时 ${release.name}（$locale）', (tester) async {
+      await tester.pumpWidget(host(VoiceInputState(phase: VoicePhase.finishing, release: release), locale: locale));
+      expect(tester.widget<Text>(find.text(label)).style,
+          AppText.caption.copyWith(color: AppColors.light.textSecondary));
+    });
+  }
 }

@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mysecretary/services/voice/audio_capture.dart';
 import 'package:mysecretary/services/voice/voice_connection.dart';
 import 'package:mysecretary/services/voice/voice_input_controller.dart';
 import 'package:mysecretary/services/voice/voice_protocol.dart';
+import 'package:record/record.dart';
 import 'support/voice_fakes.dart';
 
 class Harness {
@@ -69,6 +71,8 @@ void main() {
     expect(result, isA<VoiceCommitted>());
     expect((result as VoiceCommitted).text, '明天开会。带电脑。');
     expect(result.hitLimit, isFalse);
+    expect(result.release, VoiceRelease.fill);
+    expect(result.complete, isTrue);
     expect(h.controller.state.value.phase, VoicePhase.idle);
     expect(h.conn.closed, isTrue);
   });
@@ -137,29 +141,127 @@ void main() {
     }
   });
 
-  test('上滑进入取消态后松开：等同取消，通知服务端并关闭连接，不提交文字', () async {
+  for (final release in [VoiceRelease.send, VoiceRelease.edit]) {
+    test('停在 ${release.name} 松手：整理中保留方向，done 带出它且结果完整', () async {
+      final h = Harness();
+      await h.controller.begin();
+      h.conn.serverSends(const VoiceReady());
+      await settle();
+      final outcome = h.nextOutcome;
+      h.controller.setRelease(release);
+      expect(h.controller.state.value.release, release);
+      await h.controller.end();
+      expect(h.controller.state.value.release, release);
+      h.controller.setRelease(VoiceRelease.fill); // 整理中不能再改
+      expect(h.controller.state.value.release, release);
+      h.conn.serverSends(const VoiceDone('明天开会。', 'stop'));
+      final result = await outcome as VoiceCommitted;
+      expect(result.release, release);
+      expect(result.complete, isTrue);
+      expect(h.controller.state.value.release, VoiceRelease.fill);
+    });
+
+    test('${release.name}：超时兜底的结果标记为不完整', () async {
+      final h = Harness(releaseWait: const Duration(milliseconds: 60));
+      await h.controller.begin();
+      h.conn.serverSends(const VoiceReady());
+      h.conn.serverSends(const VoicePartial(0, '明天下午'));
+      await settle();
+      final outcome = h.nextOutcome;
+      h.controller.setRelease(release);
+      await h.controller.end();
+      final result = await outcome as VoiceCommitted;
+      expect(result.release, release);
+      expect(result.complete, isFalse);
+    });
+
+    test('${release.name}：整理中连接断开，兜底结果标记为不完整', () async {
+      final h = Harness();
+      await h.controller.begin();
+      h.conn.serverSends(const VoiceReady());
+      h.conn.serverSends(const VoicePartial(0, '明天下午'));
+      await settle();
+      final outcome = h.nextOutcome;
+      h.controller.setRelease(release);
+      await h.controller.end();
+      h.conn.serverCloses();
+      final result = await outcome as VoiceCommitted;
+      expect(result.release, release);
+      expect(result.complete, isFalse);
+    });
+  }
+
+  test('滑回原地后松手：按 fill 处理', () async {
     final h = Harness();
     await h.controller.begin();
-    h.conn.serverSends(const VoiceReady());
-    h.conn.serverSends(const VoicePartial(0, '不要的内容'));
-    await settle();
+    h.controller.setRelease(VoiceRelease.send);
+    h.controller.setRelease(VoiceRelease.fill);
     final outcome = h.nextOutcome;
-    h.controller.setCancelArmed(true);
-    expect(h.controller.state.value.cancelArmed, isTrue);
     await h.controller.end();
-    expect(await outcome, isA<VoiceCancelled>());
-    expect(h.conn.sent, contains('cancel'));
-    expect(h.conn.closed, isTrue);
-    expect(h.capture.stopCount, greaterThan(0));
+    h.conn.serverSends(const VoiceReady());
+    h.conn.serverSends(const VoiceDone('好。', 'stop'));
+    expect((await outcome as VoiceCommitted).release, VoiceRelease.fill);
   });
 
-  test('取消态可以滑回：滑回后松开按正常松开处理', () async {
+  test('停在发送状态到 60 秒上限：fill', () async {
+    final h = Harness(maxDuration: const Duration(milliseconds: 80));
+    await h.controller.begin();
+    h.conn.serverSends(const VoiceReady());
+    h.controller.setRelease(VoiceRelease.send);
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    expect(h.controller.state.value.phase, VoicePhase.finishing);
+    expect(h.controller.state.value.release, VoiceRelease.fill);
+    final outcome = h.nextOutcome;
+    h.conn.serverSends(const VoiceDone('说了很久。', 'stop'));
+    final result = await outcome as VoiceCommitted;
+    expect(result.release, VoiceRelease.fill);
+    expect(result.hitLimit, isTrue);
+  });
+
+  test('停在发送状态、服务端按 max_duration 结束：fill', () async {
     final h = Harness();
     await h.controller.begin();
-    h.controller.setCancelArmed(true);
-    h.controller.setCancelArmed(false);
+    h.controller.setRelease(VoiceRelease.send);
     await h.controller.end();
-    expect(h.controller.state.value.phase, VoicePhase.finishing);
+    final outcome = h.nextOutcome;
+    h.conn.serverSends(const VoiceDone('一大段。', 'max_duration'));
+    final result = await outcome as VoiceCommitted;
+    expect(result.release, VoiceRelease.fill);
+    expect(result.hitLimit, isTrue);
+  });
+
+  test('还没松手服务端就 done：fill', () async {
+    final h = Harness();
+    await h.controller.begin();
+    h.controller.setRelease(VoiceRelease.send);
+    final outcome = h.nextOutcome;
+    h.conn.serverSends(const VoiceDone('好。', 'stop'));
+    expect((await outcome as VoiceCommitted).release, VoiceRelease.fill);
+  });
+
+  test('松手时还没连上、最后连上：仍带 send', () async {
+    final h = Harness(connectWait: const Duration(seconds: 2));
+    h.connector.gate = Completer<void>();
+    unawaited(h.controller.begin());
+    await settle();
+    final outcome = h.nextOutcome;
+    h.controller.setRelease(VoiceRelease.send);
+    await h.controller.end();
+    h.connector.gate!.complete();
+    await settle();
+    h.conn.serverSends(const VoiceReady());
+    h.conn.serverSends(const VoiceDone('明天开会。', 'stop'));
+    final result = await outcome as VoiceCommitted;
+    expect(result.release, VoiceRelease.send);
+    expect(result.complete, isTrue);
+  });
+
+  test('录音配置：只多打开 iPhone 录音时的震动，格式仍是 16kHz 单声道 PCM', () {
+    expect(voiceRecordConfig.encoder, AudioEncoder.pcm16bits);
+    expect(voiceRecordConfig.sampleRate, 16000);
+    expect(voiceRecordConfig.numChannels, 1);
+    expect(voiceRecordConfig.iosConfig.allowHapticsAndSystemSoundsDuringRecording, isTrue);
+    expect(voiceRecordConfig.iosConfig.categoryOptions, const IosRecordConfig().categoryOptions);
   });
 
   test('录音中途 cancel（来电、切后台）：取消并丢弃', () async {

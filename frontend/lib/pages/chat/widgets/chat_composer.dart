@@ -226,13 +226,13 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
             children: [
               VoiceMicButton(
                 recording: voice.phase == VoicePhase.recording,
-                cancelArmed: voice.cancelArmed,
+                release: voice.release,
                 busy: recording,
                 disabled: isInputDisabled,
                 onStart: _onVoiceStart,
                 onEnd: _voice.end,
                 onCancel: _voice.cancel,
-                onCancelArmedChanged: _voice.setCancelArmed,
+                onReleaseChanged: _voice.setRelease,
               ),
               Expanded(
                 child: TextField(

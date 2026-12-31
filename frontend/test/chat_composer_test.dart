@@ -288,7 +288,7 @@ void main() {
       expect(field(tester).controller!.text, '下周一开会');
     });
 
-    testWidgets('上滑取消：输入框回到按下之前的文字，不发送', (tester) async {
+    testWidgets('触摸被系统取消：输入框回到按下之前的文字，不发送', (tester) async {
       await pumpComposer(tester);
       await tester.enterText(input, '原来的字');
 
@@ -296,9 +296,7 @@ void main() {
       connector.connections.single.serverSends(const VoiceReady());
       connector.connections.single.serverSends(const VoicePartial(0, '会被丢掉'));
       await advance(tester);
-      await gesture.moveBy(const Offset(0, -120));
-      await advance(tester);
-      await gesture.up();
+      await gesture.cancel();
       await advance(tester);
       await advance(tester);
 
@@ -387,7 +385,7 @@ void main() {
       expect(inputScroll(tester).pixels, lessThan(inputScroll(tester).maxScrollExtent));
     });
 
-    testWidgets('原来就有很长的文字，说话后上滑取消：回到原来的文字，停在末尾', (tester) async {
+    testWidgets('原来就有很长的文字，说话后触摸被系统取消：回到原来的文字，停在末尾', (tester) async {
       await pumpComposer(tester);
       await tester.enterText(input, '原' * 250);
 
@@ -395,13 +393,11 @@ void main() {
       connector.connections.single.serverSends(const VoiceReady());
       await recognize(tester, 200);
       expectInputAtEnd(tester);
-      await gesture.moveBy(const Offset(0, -120));
-      await advance(tester);
       // 先拖回最上面。不拖的话，文字变短时输入框会自己收到末尾，取消后没滚也测不出来
       await tester.drag(input, const Offset(0, 300));
       await advance(tester);
       expect(inputScroll(tester).pixels, 0);
-      await gesture.up();
+      await gesture.cancel();
       await advance(tester, 2);
 
       expect(field(tester).controller!.text, '原' * 250);

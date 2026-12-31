@@ -677,14 +677,50 @@ abstract class AppLocalizations {
   /// No description provided for @voiceStatusRecording.
   ///
   /// In zh, this message translates to:
-  /// **'松开完成，上滑取消 · {seconds}s'**
+  /// **'松开放进输入框 · {seconds}s'**
   String voiceStatusRecording(int seconds);
 
-  /// No description provided for @voiceStatusCancel.
+  /// No description provided for @voiceHintSend.
   ///
   /// In zh, this message translates to:
-  /// **'松开取消'**
-  String get voiceStatusCancel;
+  /// **'↑ 上滑直接发送'**
+  String get voiceHintSend;
+
+  /// No description provided for @voiceHintEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'↓ 下滑改字'**
+  String get voiceHintEdit;
+
+  /// No description provided for @voiceStatusSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'↑ 松开发送'**
+  String get voiceStatusSend;
+
+  /// No description provided for @voiceStatusEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'↓ 松开编辑'**
+  String get voiceStatusEdit;
+
+  /// No description provided for @voiceStatusSending.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在整理，完成后发送…'**
+  String get voiceStatusSending;
+
+  /// No description provided for @voiceMicLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音输入'**
+  String get voiceMicLabel;
+
+  /// No description provided for @voiceMicStopHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'再点两下结束'**
+  String get voiceMicStopHint;
 
   /// No description provided for @voiceStatusProcessing.
   ///
