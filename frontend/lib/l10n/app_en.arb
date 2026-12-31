@@ -364,7 +364,7 @@
   "aboutFeatureCalendar": "Calendar sync",
   "aboutFeatureCalendarHint": "Tasks sync to your calendar",
   "aboutFeatureVoice": "Voice",
-  "aboutFeatureVoiceHint": "Hold to talk, swipe up to send",
+  "aboutFeatureVoiceSwipeHint": "Hold to talk, swipe up to send",
   "legalLoadFailed": "Couldn't load. Check your connection.",
   "legalAndSpaced": " and ",
   "legalReconfirmTitle": "Terms updated",

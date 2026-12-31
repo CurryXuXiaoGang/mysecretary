@@ -1556,11 +1556,11 @@ abstract class AppLocalizations {
   /// **'语音交互'**
   String get aboutFeatureVoice;
 
-  /// No description provided for @aboutFeatureVoiceHint.
+  /// No description provided for @aboutFeatureVoiceSwipeHint.
   ///
   /// In zh, this message translates to:
   /// **'按住说话，上滑发送'**
-  String get aboutFeatureVoiceHint;
+  String get aboutFeatureVoiceSwipeHint;
 
   /// No description provided for @legalLoadFailed.
   ///

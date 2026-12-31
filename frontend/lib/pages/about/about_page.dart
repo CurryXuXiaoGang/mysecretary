@@ -196,7 +196,7 @@ class _FeatureGrid extends StatelessWidget {
       _FeatureDef(Icons.chat_bubble_rounded,      l.aboutFeatureNatural,   l.aboutFeatureNaturalHint),
       _FeatureDef(Icons.auto_awesome_rounded,     l.aboutFeatureBreakdown, l.aboutFeatureBreakdownHint),
       _FeatureDef(Icons.calendar_today_rounded,   l.aboutFeatureCalendar,  l.aboutFeatureCalendarHint),
-      _FeatureDef(Icons.record_voice_over_rounded,l.aboutFeatureVoice,     l.aboutFeatureVoiceHint),
+      _FeatureDef(Icons.record_voice_over_rounded,l.aboutFeatureVoice,     l.aboutFeatureVoiceSwipeHint),
     ];
     // 两列，平时是原来的 1.4 宽高比；大字号、窄屏放不下时整行一起长高
     return LayoutBuilder(builder: (context, constraints) {

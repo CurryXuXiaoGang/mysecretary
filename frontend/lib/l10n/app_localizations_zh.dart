@@ -784,7 +784,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutFeatureVoice => '语音交互';
 
   @override
-  String get aboutFeatureVoiceHint => '按住说话，上滑发送';
+  String get aboutFeatureVoiceSwipeHint => '按住说话，上滑发送';
 
   @override
   String get legalLoadFailed => '加载失败，请检查网络连接';

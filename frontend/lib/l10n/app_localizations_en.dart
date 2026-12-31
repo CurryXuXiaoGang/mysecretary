@@ -834,7 +834,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutFeatureVoice => 'Voice';
 
   @override
-  String get aboutFeatureVoiceHint => 'Hold to talk, swipe up to send';
+  String get aboutFeatureVoiceSwipeHint => 'Hold to talk, swipe up to send';
 
   @override
   String get legalLoadFailed => 'Couldn\'t load. Check your connection.';
