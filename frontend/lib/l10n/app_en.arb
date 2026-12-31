@@ -594,6 +594,17 @@
       }
     }
   },
+  "pluginKeyHowTo": "How to get your key",
+  "pluginKeyOpenPage": "Open the {service} page to get your key",
+  "@pluginKeyOpenPage": {
+    "placeholders": {
+      "service": {
+        "type": "String"
+      }
+    }
+  },
+  "pluginKeyHint": "Enter the key only on this page — never send it in chat. It is stored encrypted and deleted when you disconnect.",
+  "pluginKeyRefreshFailed": "Your key was saved, but the status could not be refreshed. Please reopen this page later.",
   "pluginDisconnect": "Disconnect",
   "pluginDisconnectConfirm": "After disconnecting, the assistant can no longer read or write in your {service}. Content already saved there will not be deleted. To revoke access completely, do it in {service}.",
   "@pluginDisconnectConfirm": {

@@ -101,3 +101,13 @@ describe('纠正提示：方案预览等待确认时重新给预览', () => {
     expect(previewIdx).toBeLessThan(repeatIdx);
   });
 });
+
+describe('防编造守卫：说已经记进有道', () => {
+  it.each(['记到有道了。', '存进有道云里了：周五前交报告'])('只查询过之后这样说也算：%s', (text) => {
+    expect(claimsChangeAfterLookup(text, 'zh')).toBe(true);
+  });
+
+  it.each(['还没记到有道，要现在记吗？', '这条记在心里了的话很有道理。'])('否定、提问和「有道理」不算：%s', (text) => {
+    expect(claimsChangeAfterLookup(text, 'zh')).toBe(false);
+  });
+});

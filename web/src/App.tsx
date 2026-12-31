@@ -289,7 +289,7 @@ export function App() {
         <Route path="/plugins" element={<Plugins />} />
         <Route path="/plugins/new" element={<PluginBuilder userId={user.id} />} />
         <Route path="/plugins/:id/edit" element={<PluginBuilder userId={user.id} />} />
-        <Route path="/plugins/:id" element={<PluginDetail />} />
+        <Route path="/plugins/:id" element={<PluginDetail userId={user.id} />} />
         <Route path="/plugin/:id" element={<PluginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>)}

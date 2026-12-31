@@ -124,6 +124,7 @@ keyPassword=……
 | `plugins.token_keys` | 飞书笔记启用时必填 | YAML map，键为版本号（字符串），值为 Base64 编码的 32 字节对称密钥，用 `openssl rand -base64 32` 生成；示例：`{ "1": "BASE64_32_BYTES" }` |
 | `plugins.token_key_current` | 飞书笔记启用时必填 | 当前加密使用的版本号，必须是 `token_keys` 中的某个键；新密钥上线时先加到 `token_keys` 再改这里 |
 | `feishu_notes.allowed_user_ids` | 否（空列表 = 对所有人不可用） | 允许使用飞书笔记的用户编号列表（整数或字符串均可）；Phase 1 只填开发者自己的 user_id |
+| `youdao_notes.allowed_user_ids` | 否（空列表或不写 = 对所有人不可用） | 允许使用有道云笔记的用户编号列表；要配了 `plugins.token_keys` 才生效。用户的有道 API Key 在插件页自己填，不进配置 |
 | `test_account.owner_user_ids` | 否（空列表或不写 = 功能关闭） | 能切换到测试账户的用户编号列表（整数或字符串均可）；怎样查自己的编号、怎样上传，见 [`deploy/README.md`](../deploy/README.md)「测试账户」 |
 | `analytics.subject_key`、`analytics.enabled` | 否（不写密钥 = 不记使用统计） | 说明见第 2 节；第一次配之前先看 [`deploy/README.md`](../deploy/README.md)「使用统计报表」里的先后顺序 |
 | `user_plugins.allowed_user_ids` | 否（空列表或不写 = 谁都不能新建） | 能新建、编辑、预览、试写自建插件的用户编号列表（整数或字符串均可），写 `["*"]` 对所有人开放；已经建好的插件不看名单，照常可用、可以删除；测试账户不用写进来，`test_account.owner_user_ids` 里有人在名单里它就能建；怎样上传见 [`deploy/README.md`](../deploy/README.md)「自建插件」 |

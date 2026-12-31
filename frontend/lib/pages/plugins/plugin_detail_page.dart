@@ -12,6 +12,7 @@ import '../../services/api_error.dart';
 import '../../services/link_opener.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/confirm_notes.dart';
+import 'widgets/key_connect.dart';
 import 'widgets/phone_reminder.dart';
 import 'widgets/plugin_detail_parts.dart';
 
@@ -191,6 +192,41 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     if (mounted) setState(() => _actionLoading = false);
   }
 
+  /// 提交密钥，未安装先安装。返回要显示在区块里的出错说明，连上了返回 null
+  Future<String?> _connectWithKey(String key) async {
+    setState(() => _actionLoading = true);
+    // 先取好：还没连完就返回插件页的，那一页和列表也要更新
+    final page = _pageBehind;
+    final plugins = ref.read(pluginsProvider.notifier);
+    final installed = ref.read(pluginsProvider).plugins.any((p) => p.id == widget.pluginId && p.installed);
+    final epoch = ApiService().accountEpoch; // 密钥只发给点提交时的账户
+    String? error;
+    try {
+      if (!installed) await plugins.install(widget.pluginId);
+      await ApiService().connectPluginKey(widget.pluginId, key, accountEpoch: epoch);
+      // 只在那一页停在"去连接"时重取，上面写着的字不动
+      if (page != null && page.mounted) page.refreshConnectPrompt();
+      await plugins.load();
+      // 列表没取到时 load 不抛错，页面会还显示未连接
+      if (mounted && ref.read(pluginsProvider).error != null) await _refetchAfterKeySaved(plugins);
+    } catch (e) {
+      error = errorMessageOf(e);
+    }
+    if (mounted) setState(() => _actionLoading = false);
+    return error;
+  }
+
+  /// 密钥已经存好：单独重取这个插件的状态，还取不到就说一声
+  Future<void> _refetchAfterKeySaved(PluginsNotifier plugins) async {
+    try {
+      await plugins.fetchDetail(widget.pluginId);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.pluginKeyRefreshFailed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -221,6 +257,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     final connection = livePlugin?.connection ?? PluginConnection.none;
     final serviceName = livePlugin?.serviceName ?? (detail.summary.serviceName ?? '');
     final planStart = detail.planStart;
+    // 填密钥连接的插件，还没连上时用下面的区块，不跳授权页
+    final keyGuide = needsAccount && connection != PluginConnection.connected ? detail.keyGuide : null;
 
     // 连接状态行（插入详情头部的 extra 区域）
     final List<Widget> connectionStatus = needsAccount
@@ -273,10 +311,11 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                         style: AppText.caption.copyWith(color: c.warning),
                       ),
                     ),
-                  FilledButton(
-                    onPressed: _actionLoading ? null : _connect,
-                    child: Text(l.pluginConnect(serviceName)),
-                  ),
+                  if (keyGuide == null)
+                    FilledButton(
+                      onPressed: _actionLoading ? null : _connect,
+                      child: Text(l.pluginConnect(serviceName)),
+                    ),
                 ],
               )
             else if (needsAccount && installed)
@@ -371,6 +410,14 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             const SizedBox(height: 24),
             // 说明 + 数据存在哪 + 它会 + 它碰不到
             PluginDetailSections(detail: detail),
+            if (keyGuide != null && !_showingUninstallConfirm && !_showingDisconnectConfirm)
+              KeyConnect(
+                key: const ValueKey('key-connect'), // 安装后上面多出别的行，输入和报错不能丢
+                guide: keyGuide,
+                serviceName: serviceName,
+                busy: _actionLoading,
+                onSubmit: _connectWithKey,
+              ),
           ],
         ),
       ),

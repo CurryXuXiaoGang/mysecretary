@@ -209,6 +209,26 @@ describe('PluginChatBridge.promptSection', () => {
   });
 });
 
+describe('PluginChatBridge.promptSection 装了多个笔记插件', () => {
+  const bridge = new PluginChatBridge({} as never);
+  const notes = (zh: string, en: string) => ({ manifest: { name: { zh, en }, intro: { zh: '记笔记', en: 'Notes' } }, savesNotes: true });
+  const two = [notes('飞书笔记', 'Feishu Notes'), notes('有道云笔记', 'Youdao Note')] as never[];
+
+  it('两个以上：列名字，没点名先问', () => {
+    const zh = bridge.promptSection(two, 'zh');
+    expect(zh).toContain('装了多个笔记插件（飞书笔记、有道云笔记）');
+    expect(zh).toContain('没点名先问一次记到哪');
+    const en = bridge.promptSection(two, 'en');
+    expect(en).toContain('Feishu Notes, Youdao Note');
+    expect(en).toContain('ask once');
+    expect(en).not.toMatch(/[一-鿿]/);
+  });
+
+  it('只有一个时不加这段', () => {
+    expect(bridge.promptSection([two[0], fakeProvider as never], 'zh')).not.toContain('多个笔记插件');
+  });
+});
+
 describe('LlmService.buildTools 追加插件工具', () => {
   const makeBridge = (pluginToolCount = 1) => ({
     installedFor: vi.fn(async () => [fakeProvider]),

@@ -121,6 +121,20 @@ class PluginSummary {
       );
 }
 
+/// 取密钥的页面、步骤和密钥在对方那里的叫法
+class PluginKeyGuide {
+  final String url, label;
+  final List<String> steps;
+
+  const PluginKeyGuide({required this.url, required this.label, required this.steps});
+
+  factory PluginKeyGuide.fromJson(Map<String, dynamic> json) => PluginKeyGuide(
+        url: json['url'] as String,
+        label: json['label'] as String,
+        steps: (json['steps'] as List<dynamic>).map((e) => e as String).toList(),
+      );
+}
+
 /// 插件详情页完整信息（扁平 JSON，summary 字段从同一层读取）
 class PluginDetail {
   final PluginSummary summary;
@@ -129,6 +143,9 @@ class PluginDetail {
   /// 想开始练时对秘书说的话；没有练习计划的、官方方案是 null
   final String? planStart;
 
+  /// 填密钥连接的插件才有：怎么拿到密钥
+  final PluginKeyGuide? keyGuide;
+
   const PluginDetail({
     required this.summary,
     required this.description,
@@ -136,6 +153,7 @@ class PluginDetail {
     required this.willDo,
     required this.cannotDo,
     this.planStart,
+    this.keyGuide,
   });
 
   factory PluginDetail.fromJson(Map<String, dynamic> json) => PluginDetail(
@@ -145,5 +163,8 @@ class PluginDetail {
         willDo: (json['willDo'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
         cannotDo: (json['cannotDo'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
         planStart: json['planStart'] as String?,
+        keyGuide: json['keyGuide'] == null
+            ? null
+            : PluginKeyGuide.fromJson(json['keyGuide'] as Map<String, dynamic>),
       );
 }

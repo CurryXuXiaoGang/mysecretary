@@ -2,7 +2,7 @@ import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
 import type { PracticePlan } from '../goal-plans/practice-plan';
 import type {
-  AccountConnector, CapabilityResult, Localized, PluginAccount, PluginAudience,
+  AccountConnector, CapabilityResult, KeyConnector, Localized, PluginAccount, PluginAudience,
   PluginActionRequest, PluginCapability, PluginManifest,
   PluginProvider, PluginUserContext,
 } from '../plugin.types';
@@ -35,7 +35,7 @@ export interface FakePluginOptions {
    * - 把 manifest.needsAccount 覆盖为 true
    * - 在 provider 上设置 account = { serviceName: serviceNameLocalized ?? { zh: '测试服务', en: 'Test Service' }, connector }
    */
-  connector?: AccountConnector;
+  connector?: AccountConnector | KeyConnector;
   serviceNameLocalized?: Localized;
   isAvailableToFn?: (audience: PluginAudience) => boolean;
   getPageResult?: FakeResponse<unknown>;
