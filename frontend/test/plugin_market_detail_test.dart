@@ -153,6 +153,17 @@ void main() {
       expect(find.text('安装'), findsNothing);
     });
 
+    testWidgets('停用以后没有「它会」「它碰不到」的内容：两个标题都不显示', (tester) async {
+      await pumpMarketDetail(
+        tester,
+        http,
+        detailJson: makeMarketDetailJson(marketState: 'blocked'), // willDo、cannotDo 都是空的
+      );
+      expect(find.text('它会'), findsNothing);
+      expect(find.text('它碰不到'), findsNothing);
+      expect(find.text('数据存在哪'), findsOneWidget);
+    });
+
     testWidgets('blocked 状态无原因：显示无原因的停用提示', (tester) async {
       await pumpMarketDetail(
         tester,
