@@ -94,6 +94,7 @@ describe('usageToolName', () => {
     ['plugin_ai_news__today', 'plugin_ai_news__today'],
     ['plugin_u_ab12cd34__add_record', 'plugin_custom__add_record'],
     ['plugin_u_ab12cd34__ask_model_2', 'plugin_custom__ask_model'],
+    ['plugin_m_ab12cd34__ask_model', 'plugin_custom__ask_model'],
   ])('%s → %s', (name, expected) => {
     expect(usageToolName(name)).toBe(expected);
     expect(values('tool_used', 'tool')).toContain(expected);
@@ -150,6 +151,7 @@ describe('cleanProps', () => {
     ['ai-news', 'ai-news'],
     ['custom', 'custom'],
     ['u-ab12cd34', 'custom'],
+    ['m-ab12cd34', 'custom'],
   ])('插件 %s 存成 %s', (id, stored) => {
     expect(cleanProps('plugin_installed', { plugin: id }).props).toEqual({ plugin: stored });
   });
