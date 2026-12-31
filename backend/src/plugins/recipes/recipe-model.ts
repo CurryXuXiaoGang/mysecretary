@@ -24,7 +24,7 @@ export interface AuthorPromptInput {
 /** text："写"的结果最多 RECIPE_LIMITS.writeOutput 个字符，太长时末尾写明后面的没放下 */
 export interface AuthorPromptOutput { text: string; outputTokens: number }
 
-/** 单独调用模型的超时：比插件框架的 30 秒短。超时先在这里取消请求，晚到的回复就不会再被扣点 */
+/** 单独调用模型的超时：比插件框架的 30 秒短。超时先在这里取消请求，超时后才拿到的回复一律不算数、不扣点 */
 export const RECIPE_MODEL_TIMEOUT_MS = 25_000;
 
 export interface RecipeSuggestion {
@@ -88,10 +88,13 @@ export async function runAuthorPrompt(
     human += `\n\n${s.recent}\n${lines.join('\n')}`;
   }
 
+  const signal = AbortSignal.timeout(timeoutMs);
   const response = await model.invoke(
     [new SystemMessage(RECIPE_WRAPPER[language][mode]), new HumanMessage(human)],
-    { signal: AbortSignal.timeout(timeoutMs) },
+    { signal },
   );
+  // 取消不一定让调用抛错（Claude 流式读到一半时会把半截回复当成功返回），超时了就按没写出来算
+  signal.throwIfAborted();
 
   const raw =
     typeof response.content === 'string'

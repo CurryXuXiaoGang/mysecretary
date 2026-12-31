@@ -1,9 +1,11 @@
 // backend/src/plugins/recipes/recipe.provider.spec.ts
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DataSource } from 'typeorm';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { AIMessage } from '@langchain/core/messages';
+import { ChatAnthropic } from '@langchain/anthropic';
+import { startFakeLlmServer } from '../../chat/testing/fake-llm-server';
 import { validateChatCard, validatePage } from '../plugin-output';
 import { validateProviders } from '../plugin-registry';
 import {
@@ -593,6 +595,55 @@ describe('Scenario: 建议任务不写任务', () => {
     const { result, card } = await cap.invoke(makeCtx(), { material: '测试' });
     expect((result as any).suggestions).toHaveLength(0);
     expect(card).toBeUndefined(); // 没有建议时无卡片
+  });
+});
+
+// ─── 超时后晚到的回复 ─────────────────────────────────────────────────────────
+
+describe('超时后晚到的回复不扣点', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  const shortTimeout = () => {
+    const real = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => real(100));
+  };
+  const writePkg: RecipePackage = {
+    ...inboxPkg,
+    abilities: [{ action: 'ask_model', when: '用户说写总结时', prompt: '写一段总结' }],
+  };
+  const runWrite = async (model: RecipeDeps['model']) => {
+    const [p, , credits] = makeProvider(writePkg, { model });
+    const cap = p.capabilities.find(c => c.delivers)!;
+    const { result } = await cap.invoke(makeCtx(), { material: '材料' });
+    return { result: result as { error?: string; text?: string }, credits };
+  };
+
+  it('超时之后模型调用才返回：按没写出来处理', async () => {
+    shortTimeout();
+    const late = { invoke: vi.fn(() => new Promise(r => setTimeout(() => r(new AIMessage('晚到的回复')), 300))) };
+    const { result, credits } = await runWrite(late as never);
+    expect(result.error).toBeTruthy();
+    expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  // Claude 流式读到一半被超时取消时，模型库不抛错，把半截回复当成功返回
+  it('Claude 写到一半超时：半截回复不算数', async () => {
+    shortTimeout();
+    const server = await startFakeLlmServer((_body, res) => {
+      const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      send('message_start', { message: { id: 'm1', type: 'message', role: 'assistant', model: 'claude-sonnet-4-6', content: [], usage: { input_tokens: 1, output_tokens: 1 } } });
+      send('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+      send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: '半句' } });
+    });
+    try {
+      const model = new ChatAnthropic({ apiKey: 'test-key', model: 'claude-sonnet-4-6', streaming: true, anthropicApiUrl: server.url });
+      const { result, credits } = await runWrite(model);
+      expect(result.error).toBeTruthy();
+      expect(credits.consume).not.toHaveBeenCalled();
+    } finally {
+      server.close();
+    }
   });
 });
 
