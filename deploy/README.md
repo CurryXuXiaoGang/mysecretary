@@ -85,6 +85,7 @@ deploy/deploy.sh all
 | `2026-12-30-usage-analytics.sql` | 新建 `usage_events`（主键 `event_id`，索引 `(subject, occurred_at)`、`occurred_at`）、`usage_daily`（主键 `(day, name, platform)`），`users` 加 `usage_stats boolean NOT NULL DEFAULT true`；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-language-rev.sql` | `users` 加 `language_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-review-goals-advice.sql` | `tasks` 加 `outcome_note varchar(200) NULL`；新建 `review_advices`（主键 `(user_id, month)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-01-plan-schedule.sql` | `tasks` 加 `plan_schedule jsonb NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称和账号共用的上线和退回顺序
 

@@ -9,6 +9,9 @@ export type PageShow = 'none' | 'records' | 'pool' | 'text';
 // id 只在这个页面里用：删掉中间一项时，后面几项的展开状态和红字跟着自己走
 export type Field = { id: string; key?: string; label: string; type: FieldType; unit: string; latestOnly: boolean; options: string[] };
 export type Ability = { id: string; action: Action; when: string; example: string; prompt: string; recentDays: number };
+export type Practice = { id: string; title: string; timesPerWeek: number; minutes: number; howTo: string };
+export type PlanStage = { id: string; name: string; weeks: number; outcome: string; practices: Practice[] };
+export type Plan = { start: string; stages: PlanStage[] };
 export type Draft = {
   name: string; glyph: string; color: string; intro: string;
   hasRecord: boolean; fields: Field[]; abilities: Ability[];
@@ -16,6 +19,7 @@ export type Draft = {
   page: PageShow; pageText: string;
   // 开没开和内容分开记：关掉再打开，改过的时间和话都还在；只有开着才发给后端
   remindOn: boolean; remindTimes: string[]; remindDays: number[]; remindText: string;
+  plan: Plan | null; // null 是不要计划
 };
 
 type Json = Record<string, unknown>;
@@ -26,15 +30,30 @@ const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const objects = (x: unknown) => list(x).map((v) => object(v) ?? {});
 const texts = (x: unknown) => list(x).filter((v) => typeof v === 'string');
 const numbers = (x: unknown) => list(x).filter((v) => typeof v === 'number');
+const number = (x: unknown, or: number) => (typeof x === 'number' ? x : or);
 const oneOf = <T extends string>(x: unknown, all: readonly T[], or: T) => (all.includes(x as T) ? x as T : or);
 
 const newId = () => Math.random().toString(36).slice(2); // 只在页面里认是哪一项，不发出去
 export const blankField = (): Field => ({ id: newId(), label: '', type: 'text', unit: '', latestOnly: false, options: [] });
 export const blankAbility = (): Ability => ({ id: newId(), action: 'add_record', when: '', example: '', prompt: '', recentDays: 0 });
+export const blankPractice = (): Practice => ({ id: newId(), title: '', timesPerWeek: 3, minutes: 20, howTo: '' });
+export const blankStage = (): PlanStage => ({ id: newId(), name: '', weeks: 4, outcome: '', practices: [blankPractice()] });
+
+// 插件包里的计划，和起草写回来的，是同一种写法。坏了的也至少有一段、一项，才有地方改
+const some = <T>(all: T[], blank: () => T) => (all.length ? all : [blank()]);
+export const readPlan = (json: Json): Plan => ({
+  start: text(json.start),
+  stages: some(objects(json.stages).map((s) => ({
+    ...blankStage(), name: text(s.name), weeks: number(s.weeks, 4), outcome: text(s.outcome),
+    practices: some(objects(s.practices).map((p) => ({
+      ...blankPractice(), title: text(p.title), timesPerWeek: number(p.timesPerWeek, 3), minutes: number(p.minutes, 20), howTo: text(p.howTo),
+    })), blankPractice),
+  })), blankStage),
+});
 
 export function readDraft(json: unknown): Draft {
   const p = object(json) ?? {};
-  const icon = object(p.icon), record = object(p.record), daily = object(p.daily), page = object(p.page), remind = object(p.remind);
+  const icon = object(p.icon), record = object(p.record), daily = object(p.daily), page = object(p.page), remind = object(p.remind), plan = object(p.plan);
   return {
     name: text(p.name), glyph: text(icon?.glyph), color: text(icon?.color) || '#7C3AED', intro: text(p.intro),
     hasRecord: record !== undefined,
@@ -50,6 +69,7 @@ export function readDraft(json: unknown): Draft {
     pool: texts(daily?.pool), poolOrder: oneOf(daily?.order, ['sequential', 'random'], 'sequential'), dailyPrompt: text(daily?.prompt),
     page: oneOf(page?.show, ['records', 'pool', 'text'], 'none' as PageShow), pageText: text(page?.text),
     remindOn: remind !== undefined, remindTimes: texts(remind?.times), remindDays: numbers(remind?.days), remindText: text(remind?.text),
+    plan: plan ? readPlan(plan) : null,
   };
 }
 
@@ -69,6 +89,7 @@ export function writeDraft(d: Draft): Json {
     ...(d.daily === 'records_summary' ? { daily: { source: 'records_summary' } } : {}),
     ...(d.page === 'text' ? { page: { show: 'text', text: d.pageText } } : d.page === 'none' ? {} : { page: { show: d.page } }),
     ...(d.remindOn ? { remind: { times: d.remindTimes, days: d.remindDays, text: d.remindText } } : {}),
+    ...(d.plan ? { plan: { start: d.plan.start, stages: d.plan.stages.map(writeStage) } } : {}),
   };
 }
 // 单位和汇总方式只属于数字，选项只属于选项：换过类型留下的旧值不发，后端会当成不合格
@@ -77,17 +98,20 @@ const writeField = (f: Field): Json => ({
   ...(f.type === 'number' && f.unit ? { unit: f.unit } : {}), ...(f.type === 'number' && f.latestOnly ? { agg: 'latest' } : {}),
   ...(f.type === 'choice' ? { options: f.options } : {}),
 });
+const writeStage = ({ name, weeks, outcome, practices }: PlanStage): Json => ({
+  name, weeks, outcome, practices: practices.map(({ title, timesPerWeek, minutes, howTo }) => ({ title, timesPerWeek, minutes, ...(howTo ? { howTo } : {}) })),
+});
 // 抄一份会发给后端的内容，每一项换新的编号
 export const copyDraft = (d: Draft): Draft => readDraft(writeDraft(d));
 
 // GET /plugins/builder
-export type PurposeKind = 'log' | 'daily' | 'write' | 'inbox' | 'remind';
+export type PurposeKind = 'log' | 'daily' | 'write' | 'inbox' | 'remind' | 'practice';
 export type Example = { id: string; label: string; draft: Draft; sample: string; ask: string };
 export type Purpose = { kind: PurposeKind; title: string; description: string; glyph: string; color: string; examples: Example[] };
 // lang：这些文字和例子是什么语言的，照例子建出来的插件就是什么语言
 export type BuilderInfo = { lang: Lang; canCreate: boolean; purposes: Purpose[]; colors: string[]; limits: Record<string, number> };
 
-const KINDS: readonly PurposeKind[] = ['log', 'daily', 'write', 'inbox', 'remind'];
+const KINDS: readonly PurposeKind[] = ['log', 'daily', 'write', 'inbox', 'remind', 'practice'];
 export function readInfo(json: unknown, lang: Lang): BuilderInfo {
   const p = object(json) ?? {};
   return {

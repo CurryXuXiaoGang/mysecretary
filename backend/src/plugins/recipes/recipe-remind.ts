@@ -9,7 +9,7 @@ import { subDays } from './recipe-stats';
 const CLOCK_SLACK_MS = 5 * 60_000;
 
 /** 哪几天：每天、工作日、周末，别的逐个写 */
-function daysText(days: number[], language: Language): string {
+export function daysText(days: number[], language: Language): string {
   const preset: Partial<Record<string, MessageKey>> = {
     '1,2,3,4,5,6,7': 'recipe.remind.everyDay', '1,2,3,4,5': 'recipe.remind.workdays', '6,7': 'recipe.remind.weekends',
   };

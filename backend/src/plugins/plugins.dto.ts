@@ -19,6 +19,8 @@ export type PluginSummaryDto = {
   needsFix: boolean;
   /** 到点提醒，App 按它在手机上安排通知；schedule 是写好的"每天 21:00"。没有设的是 null */
   reminder: (PluginReminder & { schedule: string }) | null;
+  /** 有练习计划。类别不一定是 plan：自建插件还有别的积木时类别是 recipe */
+  hasPlan: boolean;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
@@ -47,6 +49,7 @@ export function toSummary(
     mine: extra?.mine ?? false,
     needsFix: false,
     reminder: m.reminder ? { ...m.reminder, schedule: scheduleText(m.reminder, language) } : null,
+    hasPlan: m.hasPlan ?? false,
   };
 }
 
@@ -84,6 +87,7 @@ export function brokenSummary(id: string, raw: unknown, installed: boolean, lang
     mine: true,
     needsFix: true,
     reminder: null,
+    hasPlan: false,
   };
 }
 
@@ -107,6 +111,16 @@ export class RecipeTryDto {
   /** 插件自己的语言，不写就是界面语言：在英文界面编辑中文插件时，试出来的才和真的用起来一样 */
   @IsOptional() @IsIn(['zh', 'en'])
   language?: 'zh' | 'en';
+}
+
+/** POST /plugins/mine/plan-draft：按一句话起草练习计划。长度在服务里查，和试写一样 */
+export class PlanDraftDto {
+  @IsString()
+  wish!: string;
+
+  /** 插件的语言：给 AI 的说明用哪一份，写出来就是哪种文字 */
+  @IsIn(['zh', 'en'])
+  language!: 'zh' | 'en';
 }
 
 /** GET /plugins/builder：能不能建、各类用途和例子、颜色和上限（上限只在后端定义一处，表单从这里取） */

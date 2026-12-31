@@ -2,8 +2,14 @@
 // 新建插件最后一步"建好以后是这样"：用真的 RecipeProvider 生成，只是记录本在内存里、AI 写的地方是占位文字，
 // 所以样子和保存后一样，又不调模型、不扣点、不写库
 import { AIMessage } from '@langchain/core/messages';
+import { addDays, clockIn, clockText } from '../../common/clock.util';
 import { dateToCN } from '../../common/date.util';
+import { cardTitle, dayWhen } from '../../common/task-line.util';
 import { t } from '../../i18n/messages';
+import { planStageCards } from '../goal-plans/plan-pages';
+import { defaultDays, layOut, pickTime, type DailyHours, type PlanWindow } from '../goal-plans/plan-schedule';
+import { doneSay, planCard, planSay, type PlanOutline } from '../goal-plans/plan-summary';
+import type { PracticePlan } from '../goal-plans/practice-plan';
 import { validateChatCard, type PluginBlock, type PluginChatCard } from '../plugin-output';
 import type { PluginUserContext } from '../plugin.types';
 import { chartKind } from './recipe-chart';
@@ -20,6 +26,8 @@ import { subDays } from './recipe-stats';
  * ai：卡片里的文字该由 AI 写，App 有试写结果就换上去；say 没有时表示这项本事没写例句（以前建的插件）
  */
 export type RecipeScene =
+  /** 想开始练的时候：秘书给看怎么排、用户同意、排好了；task 是回复下面列的第一次练习 */
+  | { type: 'plan'; say: string; reply: string; card: PluginChatCard; agree: string; done: string; task: { title: string; time: string } }
   | { type: 'chat'; say?: string; reply: string; card: PluginChatCard; ai: boolean; alsoAsk?: string }
   | { type: 'daily'; card: PluginChatCard; ai: boolean }
   /** 到点提醒：schedule 是哪几天几点。能记一条的，后面三样是点开以后的一问一答 */
@@ -58,7 +66,25 @@ function asTask(item: string): string {
   return en ? `${en[1]}, ${en[2]}` : item;
 }
 
-export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext): Promise<RecipeScene[]> {
+/** 和聊天里第一次给看怎么排是同一套算法、同样的字，只是日程当作空的：这里看的是样子，不看用户真的任务 */
+function planScene(plan: PracticePlan, { now, timezone, language }: PluginUserContext, hours: DailyHours): RecipeScene {
+  const today = dateToCN(now, timezone);
+  const window: PlanWindow = { from: today, to: addDays(today, 29), today, clock: clockIn(now, timezone), busy: new Map(), hours };
+  const which = { days: defaultDays(plan.stages[0]), byUser: false };
+  // 作息里没有合适的钟点时，真的开始时秘书会问几点；这里画成晚上八点
+  const agreed = { ...which, time: pickTime(plan.stages, which, window) ?? '20:00' };
+  // 日程是空的，30 天里一定有第一次
+  const outline: PlanOutline = { plan, startStage: 1, agreed, layout: layOut(plan, 1, agreed, null, window), today, kind: 'start' };
+  const [first] = outline.layout.sessions;
+  return {
+    type: 'plan', say: plan.start, reply: planSay(outline, language), card: validateChatCard(planCard(outline, language)),
+    agree: t('recipe.scene.planAgree', {}, language), done: doneSay(first, today, false, language),
+    task: { title: cardTitle(first.practice.title), time: dayWhen(first.date, `${clockText(first.start)}-${clockText(first.end)}`, today, language) },
+  };
+}
+
+/** hours 是用户的作息：练习计划没说几点时照它挑 */
+export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext, hours: DailyHours): Promise<RecipeScene[]> {
   const text = (key: Parameters<typeof t>[0], params = {}) => t(key, params, ctx.language);
   const abilityOf = (action: RecipeAction) => pkg.abilities.find(a => a.action === action);
   const today = dateToCN(ctx.now, ctx.timezone);
@@ -93,7 +119,8 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   // 没写过例句的，不编一问一答：answer 只在有例句时才有
   const answer = saves?.example ? (only?.type === 'number' && more.length === 0 ? `${sample[only.key]}` : saves.example) : undefined;
 
-  const scenes: RecipeScene[] = [];
+  const plan = provider.practicePlan;
+  const scenes: RecipeScene[] = plan ? [planScene(plan, ctx, hours)] : [];
   let answered: { answer: string; reply: string; card: PluginChatCard } | undefined;
   for (const [i, { action, example }] of pkg.abilities.entries()) {
     // 能记的插件，"看最近"只在记的那一段后面写一行"也可以问"；"建议任务"在最后单独一段
@@ -117,13 +144,13 @@ export async function previewScenes(pkg: RecipePackage, ctx: PluginUserContext):
   if (daily) scenes.push({ type: 'daily', card: daily, ai: pkg.daily?.source === 'model' });
   if (pkg.remind) scenes.push({ type: 'remind', schedule: scheduleText(pkg.remind, ctx.language), text: pkg.remind.text, ...answered });
 
-  if (pkg.page) {
+  if (pkg.page || plan) {
     // 这里只是看样子：去掉"点一条就问要不要删"的动作，记录只列几条，自己写好的内容还是全列
-    const most = pkg.page.show === 'records' ? PAGE_RECORDS : undefined;
+    const most = pkg.page?.show === 'records' ? PAGE_RECORDS : undefined;
     const blocks = (await provider.pageBody(ctx)).map((block): PluginBlock => (block.type === 'card_list'
       ? { ...block, items: block.items.slice(0, most).map(({ action: _action, ...item }) => item) }
       : block));
-    scenes.push({ type: 'page', blocks });
+    scenes.push({ type: 'page', blocks: [...(plan ? [{ type: 'card_list' as const, items: planStageCards(plan, true) }] : []), ...blocks] });
   }
 
   if (organizes) {

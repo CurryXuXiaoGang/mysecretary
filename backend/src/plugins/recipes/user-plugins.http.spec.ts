@@ -1,12 +1,17 @@
 import { describe, it, expect, afterAll, afterEach, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import request from 'supertest';
 import { AIMessage } from '@langchain/core/messages';
 import { DataSource } from 'typeorm';
+import { collectLogs } from '../../testing/logs';
 import { createTestDataSource, destroyTestDataSource } from '../../testing/test-db';
 import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb, type PluginsAppOptions } from '../testing/plugins-http-fixture';
+import { fullestPlan, PUSHUPS } from '../testing/pushups';
 import { RECIPE_COLORS } from './recipe-package';
 import { recipePurposes } from './recipe-purposes';
 import type { Language } from '../../i18n/language';
+import { seedTask } from '../../tasks/testing/task-seeds';
 import { TestAccountOwners } from '../../test-account/test-account-owners';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -33,12 +38,12 @@ afterEach(async () => {
 });
 
 describe.skipIf(!ds)('GET /api/plugins/builder（Task 6.1）', () => {
-  it('白名单里的用户：canCreate 为真，拿到五类用途、8 种颜色和上限', async () => {
+  it('白名单里的用户：canCreate 为真，拿到六类用途、8 种颜色和上限', async () => {
     await start({ allowedUserIds: [userA] });
     const res = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userA));
     expect(res.status).toBe(200);
     expect(res.body.canCreate).toBe(true);
-    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox', 'remind']);
+    expect(res.body.purposes.map((p: { id: string }) => p.id)).toEqual(['log', 'daily', 'write', 'inbox', 'remind', 'practice']);
     expect(res.body.purposes[0].examples[0]).toMatchObject({ id: 'water', label: '喝水', draft: { name: '喝水记录' } });
     expect(res.body).not.toHaveProperty('templates');
     expect(res.body.colors).toEqual([...RECIPE_COLORS]);
@@ -326,7 +331,7 @@ describe.skipIf(!ds)('POST /api/plugins/mine/preview 和 POST /api/plugins/mine�
     expect(await preview(onlyRecent)).toMatchObject([{ type: 'chat', say: '这周喝了多少水', card: { blocks: [{ type: 'chart' }, { type: 'text' }] } }]);
   });
 
-  it('Scenario 预览不扣点：五类用途各预览一次，不调模型、不扣点，三张表里没有多出数据', async () => {
+  it('Scenario 预览不扣点：五类用途各预览一次（按周练习在最后那组查），不调模型、不扣点，三张表里没有多出数据', async () => {
     await startAllowingA();
     for (const [purpose, id] of [['log', 'water'], ['log', 'after-work'], ['write', 'report'], ['inbox', 'inbox'], ['remind', 'walk']]) await preview(exampleDraft(purpose, id));
     await preview({ ...exampleDraft('daily', 'line'), daily: { source: 'model', prompt: '写一句打气的话' }, page: undefined });
@@ -466,6 +471,18 @@ describe.skipIf(!ds)('POST /api/plugins/mine/try：试写一次', () => {
     expect(res.status).toBe(502);
     expect(res.body.message).toBe('这次没写出来，没有扣点。稍后再试');
     expect(credits.consume).not.toHaveBeenCalled();
+  });
+
+  class InternalServerError extends Error {}
+  it.each<[string, () => Promise<unknown>, string]>([
+    ['模型服务报错，原话里带着要求和给的内容', async () => { throw Object.assign(new InternalServerError(`500 ${REPORT.prompt}：${REPORT.material}`), { status: 500, error: { message: REPORT.material } }); }, 'InternalServerError 500'],
+    ['超时', async () => { throw new DOMException(REPORT.prompt, 'TimeoutError'); }, 'TimeoutError 23'],
+    ['写出来是空的', async () => reply(' \n ', 1), 'EmptyOutputError'],
+  ])('试写失败，日志只有一行种类，没有用户写的（%s）', async (_why, answer, kind) => {
+    model.invoke.mockImplementation(answer);
+    const printed = collectLogs();
+    const { status } = await tryWrite(REPORT).then((res) => res, (err) => err).finally(() => vi.restoreAllMocks());
+    expect([status, printed]).toEqual([502, [['warn', `试写失败 user=${userA}：${kind}`]]]);
   });
 
   it('不能新建插件的用户：403，不调模型', async () => {
@@ -634,6 +651,30 @@ describe.skipIf(!ds)('GET/PUT/DELETE /api/plugins/mine/:id（Task 6.3）', () =>
     expect((await loaded(id)).language).toBe('zh');
   });
 
+  it('练习计划：新建、取出来、改了再存都对得上，没有练习代号；不合格的写明是第几段；去掉计划也能存上', async () => {
+    await start({ allowedUserIds: [userA] });
+    const { version: _version, language: _language, ...draft } = PUSHUPS;
+    const post = (body: object) => request(ctx!.baseUrl).post('/api/plugins/mine').set(auth(userA)).send(body);
+    const [first, second, third] = draft.plan!.stages;
+    const plank = { title: '平板支撑', timesPerWeek: 5, minutes: 5 };
+    const tooOften = await post({ ...draft, plan: { ...draft.plan, stages: [first, { ...second, practices: [...second.practices, plank] }] } });
+    expect(tooOften.status).toBe(400);
+    expect(tooOften.body).toMatchObject({ message: '第 2 段一周最多练 7 次', issues: [{ path: 'plan.stages.1.practices', reason: '第 2 段一周最多练 7 次' }] });
+
+    const { id } = (await post(draft)).body;
+    expect(await loaded(id)).toEqual(PUSHUPS);
+
+    // 换先后、加一项，代号按位置给，不用随插件存
+    const plan = { start: '练俯卧撑', stages: [third, { ...first, practices: [plank, { ...first.practices[0], timesPerWeek: 2 }] }] };
+    expect((await put(id, { ...(await loaded(id)), plan })).status).toBe(204);
+    expect((await loaded(id)).plan).toEqual(plan);
+
+    const { plan: _plan, ...rest } = await loaded(id);
+    expect((await put(id, rest)).body.issues.map((i: { path: string }) => i.path)).toEqual(['']);
+    expect((await put(id, { ...rest, remind: { times: ['21:00'], days: [1], text: '今天练了吗？' } })).status).toBe(204);
+    expect(await loaded(id)).not.toHaveProperty('plan');
+  });
+
   it('PUT：不在白名单 403；别人的编号 404', async () => {
     await start({ allowedUserIds: [userA] });
     const id = await createWater();
@@ -695,5 +736,138 @@ describe.skipIf(!ds)('测试账户跟着主人能不能新建（Task 6.4）', ()
     ctx = await createPluginsApp(ds!, [], [{ provide: TestAccountOwners, useValue: owners }], { allowedUserIds: [userA] });
     const builder = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userB));
     expect(builder.body.canCreate).toBe(false);
+  });
+});
+
+describe.skipIf(!ds)('按周练习：第一步的用途，最后一步的样子', () => {
+  const model = { invoke: vi.fn() };
+  const credits = { hasBalance: vi.fn(), consume: vi.fn() };
+  const { version: _version, language: _language, ...DRAFT } = PUSHUPS;
+  const send = (path: string, body: object, language: Language = 'zh') =>
+    request(ctx!.baseUrl).post(`/api/plugins/mine${path}`).set(auth(userA)).set('Accept-Language', language).send(body);
+  const preview = async (body: object, language: Language = 'zh') => {
+    const res = await send('/preview', body, language);
+    expect(res.status).toBe(200);
+    return res.body.scenes as Array<Record<string, any>>;
+  };
+  const cardLines = (scene: Record<string, any>) => scene.card.blocks.map((b: { text: string }) => b.text);
+  const STAGES = [
+    { title: '第 1–4 周 · 打基础', body: '跪姿俯卧撑，每周 3 次，每次 20 分钟\n练到：一次能做 15 个跪姿的' },
+    { title: '第 5–8 周 · 上强度', body: '标准俯卧撑，每周 3 次，每次 20 分钟\n练到：一次能做 12 个' },
+    { title: '第 9–12 周 · 冲目标', body: '递增组，每周 3 次，每次 20 分钟\n练到：一次能做 25 个' },
+  ];
+
+  // 2026-12-30 是星期三，北京时间下午两点；作息是默认值：九点上班、六点下班，十一点睡、七点起
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T06:00:00Z') });
+    await start({ allowedUserIds: [userA], model: model as never, credits });
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each(['zh', 'en'] as const)('GET /plugins/builder 和手机、网页测试用的固定数据一模一样（%s）', async (language) => {
+    const saved = JSON.parse(readFileSync(join(__dirname, `../../../../frontend/test/fixtures/plugin_builder_${language}.json`), 'utf8'));
+    const res = await request(ctx!.baseUrl).get('/api/plugins/builder').set(auth(userA)).set('Accept-Language', language);
+    expect(res.body).toEqual(saved);
+  });
+
+  it('Scenario 最后一步看得到怎么开始：说一句、给看怎么排、说行、排好了和第一次练习；再是点开看到的每一段', async () => {
+    expect(await preview(DRAFT)).toEqual([
+      {
+        type: 'plan', say: '开始练俯卧撑',
+        reply: '从"打基础"开始：跪姿俯卧撑，周一、周三、周五 19:30，每次 20 分钟。先排 30 天，共 13 次。这样排可以吗？',
+        card: { title: '俯卧撑', blocks: [
+          '周一、周三、周五 19:30，每次 20 分钟', '从第 1 段"打基础"开始', '先排 30 天：13 次，第一次是今天', '一共 12 周，到 2027年3月23日',
+        ].map(text => ({ type: 'text', text })) },
+        agree: '行', done: '排好了，第一次是今晚 19:30。', task: { title: '跪姿俯卧撑', time: '19:30-19:50' },
+      },
+      { type: 'page', blocks: [{ type: 'card_list', items: STAGES }] },
+    ]);
+  });
+
+  it('按现在几点算：晚上九点才看，第一次是星期五', async () => {
+    vi.setSystemTime(new Date('2026-12-30T13:00:00Z'));
+    const [scene] = await preview(DRAFT);
+    expect(cardLines(scene)[2]).toBe('先排 30 天：12 次，第一次是1月1日');
+    expect(scene.done).toBe('排好了，第一次是1月1日 19:30。');
+    expect(scene.task.time).toBe('2027年1月1日 19:30-19:50');
+  });
+
+  it('第一次练习那一行和聊天里同一个写法：名字里的 · 换成 ・', async () => {
+    const { start: say, stages: [first] } = PUSHUPS.plan!;
+    const [scene] = await preview({ ...DRAFT, plan: { start: say, stages: [{ ...first, practices: [{ ...first.practices[0], title: '俯卧撑·跪姿' }] }] } });
+    expect(scene.task).toEqual({ title: '俯卧撑・跪姿', time: '19:30-19:50' });
+  });
+
+  it('照用户自己的作息和时区算；日程当作空的，真的任务一条都不看', async () => {
+    await ds!.query(`UPDATE users SET timezone = 'America/New_York', work_end_time = '20:00' WHERE id = $1`, [userA]);
+    // 纽约还是 29 号晚上，星期二
+    vi.setSystemTime(new Date('2026-12-30T02:00:00Z'));
+    for (let day = 10; day < 30; day++) await seedTask(ds!, userA, { period_start: `2027-01-${day}`, period_end: `2027-01-${day}`, start_time: '19:00', end_time: '23:00' });
+    const [scene] = await preview(DRAFT);
+    expect(cardLines(scene)).toEqual([
+      '周一、周三、周五 21:30，每次 20 分钟', '从第 1 段"打基础"开始', '先排 30 天：13 次，第一次是12月30日', '一共 12 周，到 2027年3月23日',
+    ]);
+    expect(scene.task.time).toBe('12月30日 21:30-21:50');
+  });
+
+  it('作息里没有合适的钟点（真的开始时秘书会问几点）：照晚上八点画', async () => {
+    await ds!.query(`UPDATE users SET work_start_time = '07:00', work_end_time = '23:00' WHERE id = $1`, [userA]);
+    const [scene] = await preview(DRAFT);
+    expect(scene.reply).toContain('周一、周三、周五 20:00，每次 20 分钟');
+    expect(scene.task.time).toBe('20:00-20:20');
+  });
+
+  it.each([
+    ['zh', '每天 20:00，每次 120 分钟'], ['en', 'Practice every day at 20:00, 120 min each'],
+  ] as const)('写满的计划，作息里又没有合适的钟点：照样画得出来（%s）', async (language, when) => {
+    await ds!.query(`UPDATE users SET work_start_time = '07:00', work_end_time = '23:00' WHERE id = $1`, [userA]);
+    const [scene, page] = await preview(fullestPlan(language), language);
+    expect(cardLines(scene)[0]).toBe(when);
+    expect(scene.task).toEqual({ title: '练'.repeat(language === 'zh' ? 20 : 40), time: '20:00-22:00' });
+    expect(page.blocks[0].items).toHaveLength(6);
+  });
+
+  it('还有别的积木时：怎么开始排在最前面，点开看到的是每一段在前、原来的在后，别的几块不变', async () => {
+    const { draft: water } = recipePurposes('zh')[0].examples[0];
+    const withRemind = { ...water, remind: { times: ['21:00'], days: [1], text: '今天练了吗？' } };
+    const before = await preview(withRemind);
+    // 四段，比"记录只列三条"多一段
+    const { start: say, stages } = PUSHUPS.plan!;
+    const scenes = await preview({ ...withRemind, plan: { start: say, stages: [...stages, stages[0]] } });
+    expect(scenes.map(s => s.type)).toEqual(['plan', 'chat', 'daily', 'remind', 'page']);
+    expect(scenes[0].card.title).toBe('喝水记录');
+    expect(scenes.slice(1, 4)).toEqual(before.slice(0, 3));
+    expect(scenes[4].blocks).toEqual([
+      { type: 'card_list', items: [...STAGES, { ...STAGES[0], title: '第 13–16 周 · 打基础' }] }, ...before[3].blocks,
+    ]);
+  });
+
+  it('英文插件在英文界面：全是英文；中文插件在英文界面：秘书说英文，计划照插件自己的语言', async () => {
+    const practices = [{ title: 'Knee push-ups', timesPerWeek: 3, minutes: 20 }];
+    const plan = { start: 'Start push-ups', stages: [{ name: 'Basics', weeks: 4, outcome: '15 in a row', practices }] };
+    const scenes = await preview({ ...DRAFT, name: 'Push-ups', icon: { ...DRAFT.icon, glyph: 'P' }, intro: '4 weeks, 3× a week', plan }, 'en');
+    expect(JSON.stringify(scenes)).not.toMatch(/[一-鿿]/);
+    const [scene, page] = scenes;
+    expect([scene.say, scene.reply, scene.agree, scene.done]).toEqual([
+      'Start push-ups', 'Start with "Basics": Knee push-ups, on Mon, Wed and Fri at 19:30, 20 min each. 12 in the first 30 days. Does this work?',
+      'Yes', "You're all set. The first one is tonight at 19:30.",
+    ]);
+    expect(page.blocks).toEqual([{ type: 'card_list', items: [{ title: 'Weeks 1–4 · Basics', body: 'Knee push-ups, 3× a week, 20 min\nGoal: 15 in a row' }] }]);
+
+    const [zhScene, zhPage] = await preview(PUSHUPS, 'en');
+    expect(zhScene.reply).toMatch(/^Start with "打基础": 跪姿俯卧撑, on Mon, Wed and Fri/);
+    expect(cardLines(zhScene)[1]).toBe('Starts with part 1, "打基础"');
+    expect(zhPage.blocks[0].items).toEqual(STAGES);
+  });
+
+  it.each(['zh', 'en'] as const)('四个例子有了计划以后，都能看到样子、存得下（%s）；看样子不调模型、不扣点，一条数据都不写', async (language) => {
+    const { name, intro, plan } = PUSHUPS;
+    const drafts = recipePurposes(language).find(p => p.id === 'practice')!.examples.map(e => ({ ...e.draft, name, intro, plan }));
+    for (const draft of drafts) expect((await preview(draft, language)).map(s => s.type)).toEqual(['plan', 'page']);
+    expect([model.invoke, credits.hasBalance, credits.consume].map(f => f.mock.calls)).toEqual([[], [], []]);
+    for (const table of ['tasks', 'user_plugins', 'plugin_installations', 'plugin_records', 'plugin_daily_content']) {
+      expect(await ds!.query(`SELECT * FROM ${table}`), table).toEqual([]);
+    }
+    for (const draft of drafts) expect((await send('', draft, language)).status).toBe(201);
   });
 });

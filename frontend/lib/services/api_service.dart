@@ -20,6 +20,7 @@ import 'analytics/usage.dart';
 import 'api_error.dart';
 import 'billing_api.dart';
 import '../models/recipe_draft.dart';
+import '../models/recipe_plan_draft.dart';
 
 class RecipeInvalidException implements Exception {
   const RecipeInvalidException(this.issues);
@@ -488,6 +489,19 @@ class ApiService implements BillingApi {
       if (language != null) 'language': language,
     });
     return (resp.data as Map<String, dynamic>)['text'] as String;
+  }
+
+  /// 让 AI 按一段话起草练习计划，写好才扣点，约 1 点。[cancelToken] 断开以后服务端就停下，不扣点
+  Future<({String name, PlanDraft plan})> draftPlan(String wish, String language, CancelToken cancelToken) async {
+    final resp = await _dio.post(
+      '/plugins/mine/plan-draft',
+      data: {'wish': wish, 'language': language},
+      cancelToken: cancelToken,
+      // 服务端最多写 50 秒，照平常的 30 秒等，可能报没网、其实已经写好扣了点
+      options: Options(receiveTimeout: const Duration(seconds: 60)),
+    );
+    final data = resp.data as Map<String, dynamic>;
+    return (name: data['name'] as String, plan: PlanDraft.fromJson(data));
   }
 
   /// 新建自建插件（同时自动装上）

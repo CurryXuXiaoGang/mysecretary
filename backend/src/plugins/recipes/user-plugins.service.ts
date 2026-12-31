@@ -12,8 +12,10 @@ import type { User } from '../../users/entities/user.entity';
 import type { Language } from '../../i18n/language';
 import { t, type MessageKey } from '../../i18n/messages';
 import { dateToCN } from '../../common/date.util';
+import { errorKind } from '../../common/error.util';
+import { dailyHours } from '../goal-plans/plan-schedule';
 import { validateProviders } from '../plugin-registry';
-import type { RecipePreviewDto, RecipeTryDto } from '../plugins.dto';
+import type { PlanDraftDto, RecipePreviewDto, RecipeTryDto } from '../plugins.dto';
 import { UserPlugin } from './entities/user-plugin.entity';
 import { PluginNotFoundError } from '../plugin-errors';
 import {
@@ -25,6 +27,7 @@ import { previewScenes } from './recipe-preview';
 import { RecipeProvider } from './recipe.provider';
 import { RecipeRecordsService } from './recipe-records.service';
 import { RECIPE_CHAT_MODEL, runAuthorPrompt, type AuthorPromptOutput, type RecipeModel } from './recipe-model';
+import { draftPlan, type PlanDraft, type PlanDraftError } from './plan-draft';
 
 /** provider 为 null 表示插件包读不出来（检查不合格） */
 export interface MinePluginRow { id: string; provider: RecipeProvider | null; raw: unknown }
@@ -40,7 +43,7 @@ export class RecipeInvalidError extends Error {
   }
 }
 
-/** 试写时点数不够 */
+/** 试写、起草时点数不够 */
 export class RecipeNoCreditsError extends Error {
   constructor() { super('点数不够'); this.name = 'RecipeNoCreditsError'; }
 }
@@ -121,7 +124,7 @@ export class UserPluginsService {
     return row ? this.build(row) : null;
   }
 
-  // 检查存着的插件包：语言按包里写的（读不出来按中文），原因用中文——只进日志
+  // 检查存着的插件包：语言按包里写的，读不出来按中文。只看合不合格、是哪几项，原因用哪种语言都行
   private check(row: UserPlugin): RecipeCheck {
     return checkRecipePackage(row.package, languageOf(row.package) ?? 'zh', 'zh');
   }
@@ -129,8 +132,9 @@ export class UserPluginsService {
   private build(row: UserPlugin): RecipeProvider | null {
     const check = this.check(row);
     if (!check.ok) {
-      const reasons = check.issues.map(i => `${i.path}: ${i.reason}`).join('; ');
-      this.logger.error(`自建插件 ${row.id} 读不出来：${reasons}`);
+      // 不写原因："有两项都叫……"这种会带上用户起的名字
+      const where = check.issues.map(i => i.path || '整个插件包').join('、');
+      this.logger.error(`自建插件 ${row.id} 读不出来：${where}`);
       return null;
     }
     return this.toProvider(row.id, row.userId, check.pkg);
@@ -164,7 +168,7 @@ export class UserPluginsService {
     return {
       scenes: await previewScenes(check.pkg, {
         userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language, now: new Date(),
-      }),
+      }, dailyHours(user)),
     };
   }
 
@@ -185,17 +189,44 @@ export class UserPluginsService {
     try {
       output = await runAuthorPrompt(this.model, { mode: 'write', prompt, material, today }, dto.language ?? language);
     } catch (err) {
-      this.logger.warn(`试写失败 user=${user.id}：${(err as Error).message}`);
+      this.logger.warn(`试写失败 user=${user.id}：${errorKind(err)}`);
       throw new RecipeTryFailedError();
     }
+    await this.charge(user.id, output.outputTokens);
+    return { text: output.text };
+  }
+
+  /** 按一句话起草练习计划：调一次模型并按输出扣点，不保存任何东西；signal 是人走了，走了就停，不扣点 */
+  async draftPlan(user: User, dto: PlanDraftDto, language: Language, signal: AbortSignal): Promise<PlanDraft> {
+    if (!this.canCreate(user)) throw new RecipeForbiddenError();
+    const wish = dto.wish.trim();
+    const invalid = (key: MessageKey) =>
+      new RecipeInvalidError([{ path: 'wish', reason: t(key, { max: RECIPE_LIMITS.planWish }, language) }]);
+    if (!wish) throw invalid('recipe.missing.planWish');
+    if (wish.length > RECIPE_LIMITS.planWish) throw invalid('recipe.invalid.planWish');
+
+    if (!(await this.credits.hasBalance(user.id))) throw new RecipeNoCreditsError();
+    let output: Awaited<ReturnType<typeof draftPlan>>;
     try {
-      await this.credits.consume(user.id, output.outputTokens, 'plugin');
+      output = await draftPlan(this.model, wish, dto.language, signal);
     } catch (err) {
-      // 上面只查了余额大于 0：不到 1 点，或者写的时候被别处用掉，扣点时才知道不够
+      // 只记种类：用户写的话、模型写回来的都不能进日志。人走了不是出错，不记成 WARN
+      const { kind } = err as PlanDraftError;
+      this.logger[kind === 'aborted' ? 'log' : 'warn'](`起草计划没成功 user=${user.id}：${kind}`);
+      throw err;
+    }
+    await this.charge(user.id, output.outputTokens);
+    return output.draft;
+  }
+
+  private async charge(userId: string, outputTokens: number): Promise<void> {
+    try {
+      await this.credits.consume(userId, outputTokens, 'plugin');
+    } catch (err) {
+      // 前面只查了余额大于 0：不到 1 点，或者写的时候被别处用掉，扣点时才知道不够
       if ((err as Error).message === 'INSUFFICIENT_CREDITS') throw new RecipeNoCreditsError();
       throw err;
     }
-    return { text: output.text };
   }
 
   /** 新建：检查、登记检查、20 个上限、生成编号、写库、装上 */

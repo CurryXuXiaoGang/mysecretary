@@ -1,4 +1,4 @@
-import { ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { BuilderInfo, readDraft, readInfo } from '../builder/draft';
@@ -20,7 +20,7 @@ import { PageHeader } from './PageHeader';
 type Stored = { package: unknown; needsFix: boolean; hasRecords: boolean };
 
 // 读不出来的插件，改不好就在这里删掉
-function RemoveBroken({ id, reminds, onRemoved }: { id: string; reminds: boolean; onRemoved: () => void }) {
+function RemoveBroken({ id, reminds, planned, onRemoved }: { id: string; reminds: boolean; planned: boolean; onRemoved: () => void }) {
   const [asking, setAsking] = useState(false);
   const { busy, error, run } = useAction();
   const remove = () => run(async (live) => {
@@ -34,6 +34,7 @@ function RemoveBroken({ id, reminds, onRemoved }: { id: string; reminds: boolean
       {asking && (
         <Dialog title={t('remove')} onClose={() => setAsking(false)}>
           <p>{t('pluginDeleteConfirm')}</p>
+          {planned && <p>{t('pluginDeletePlanNote')}</p>}
           {reminds && <p className="weak">{t('pluginStopsLater')}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <div className="actions">
@@ -49,9 +50,16 @@ function RemoveBroken({ id, reminds, onRemoved }: { id: string; reminds: boolean
 // 还差什么写在按钮上面
 function Footer({ b, onSave }: { b: Builder; onSave: () => void }) {
   const { state, dispatch, issues, saving } = b, { step } = state;
+  const bar = useRef<HTMLDivElement>(null);
+  // 有多高，光标移到的框就让开多少（theme.css）：字大、还差好几样时会高出很多。变了才写，不然每打一个字整页都要重算样式
+  useLayoutEffect(() => {
+    const { style } = document.documentElement, foot = `${bar.current!.offsetHeight}px`;
+    if (style.getPropertyValue('--foot') !== foot) style.setProperty('--foot', foot);
+  });
+  useLayoutEffect(() => () => { document.documentElement.style.removeProperty('--foot'); }, []);
   return (
-    <div className="stepfoot">
-      {footerLines(issues).map((line) => <div key={line} className="error small">{line}</div>)}
+    <div className="stepfoot" ref={bar}>
+      {!b.drafting && footerLines(issues).map((line) => <div key={line} className="error small">{line}</div>)}
       <div className="row">
         {step !== 'more' && !atEntry(state) &&
           <button type="button" className="outlined" disabled={saving} onClick={onTap(() => dispatch({ type: 'back' }))}>{t('pluginBuilderPrev')}</button>}
@@ -103,7 +111,19 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
     blocker.proceed?.();
   };
 
-  useLayoutEffect(toTop, [state.visit]); // 每换一步都从最上面看起
+  // 每换一步都从最上面看起。等 AI 写好、自己换过来的，给读屏念一声；原来按的按钮没了，光标放到标题上，不掉到页面开头
+  const waiting = useRef(false);
+  const [written, setWritten] = useState(false);
+  useLayoutEffect(() => {
+    toTop();
+    const came = waiting.current && !b.drafting && step === 'planStages'; // 重新起草没等写完就点了「下一步」的，看的还是原来那份
+    setWritten(came);
+    if (!came || document.activeElement !== document.body) return;
+    const heading = box.current!.querySelector('h2')!;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [state.visit]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { waiting.current = b.drafting; });
 
   const detail = (id: string) => `/plugins/${encodeURIComponent(id)}`;
   const back = () => {
@@ -123,13 +143,15 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   };
   // 建满了一进来就说，免得填完了才知道存不了；已经在填的不打断
   if (full && pluginId === null && state.purpose === null) return <Frame id={null}><p>{t('pluginBuilderFull', { max: info.limits.plugins })}</p></Frame>;
-  const title = step === null ? t('pluginBuilderTitleNew') : step === 'result' ? t('pluginBuilderResultTitle') : step === 'more' ? t('pluginBuilderMore') : state.purpose!.title;
+  const title = step === null ? t('pluginBuilderTitleNew') : step === 'result' ? t('pluginBuilderResultTitle') : step === 'more' ? t('pluginBuilderMore')
+    : step === 'planStages' ? t('pluginBuilderPlanLook') : state.purpose!.title;
   return (
     <div className="page builderpage" ref={box}>
       <PageHeader title={title} onBack={back}>
         <span className="weak">{step === null ? t('pluginBuilderFirstStep') : progress?.join('/')}</span>
-        {needsFix && pluginId && <RemoveBroken id={pluginId} reminds={state.reminded} onRemoved={removed} />}
+        {needsFix && pluginId && <RemoveBroken id={pluginId} reminds={state.reminded} planned={state.planned} onRemoved={removed} />}
       </PageHeader>
+      <div className="unseen" role="status">{b.drafting ? t('pluginBuilderPlanDrafting') : written && t('pluginBuilderPlanLook')}</div>
       <div className="steps" aria-hidden><i style={{ width: `${step === null ? 8 : progress ? (progress[0] / progress[1]) * 100 : 100}%` }} /></div>
       {/* 换一步就重新画：展开过的收起来 */}
       <div className="builder" key={state.visit}><StepView b={b} /></div>
@@ -176,8 +198,8 @@ function Load({ userId, id }: { userId: string; id: string | null }) {
     navigate('/plugins', { replace: true, state: from });
   };
   // 读不出来的，不能新建的人也能删；取不到这个插件的，也可能是内容坏了
-  const broken = stored.data?.needsFix || (stored.error !== undefined && stored.status !== 404);
-  const tail = id !== null && broken && <RemoveBroken id={id} reminds={stored.data !== undefined && readDraft(stored.data.package).remindOn} onRemoved={removed} />;
+  const broken = stored.data?.needsFix || (stored.error !== undefined && stored.status !== 404), had = stored.data && readDraft(stored.data.package);
+  const tail = id !== null && broken && <RemoveBroken id={id} reminds={had?.remindOn ?? false} planned={!!had?.plan} onRemoved={removed} />;
   if (read && !read.canCreate) return <Frame id={id} tail={tail}><p>{t('pluginBuilderCantCreate')}</p></Frame>;
   const failed = [info, stored].find((x) => x.error);
   if (!failed) return <Frame id={id}><p className="weak">{t('loading')}</p></Frame>;

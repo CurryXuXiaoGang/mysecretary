@@ -1,7 +1,7 @@
 import { State } from './state';
 
 // 没保存的内容留在这个标签页里：刷新、登录过期去登录再回来，接着填；关掉标签页就没了。按账号和插件分开
-const FORMAT = 1; // State 的样子变了就加一：旧的读不对，不如从头填
+const FORMAT = 2; // State 的样子变了就加一：旧的读不对，不如从头填
 const PREFIX = 'pluginDraft:';
 const key = (userId: string, pluginId: string | null) => `${PREFIX}${userId}:${pluginId ?? 'new'}`;
 

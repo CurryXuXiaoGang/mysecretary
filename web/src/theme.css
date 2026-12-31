@@ -30,7 +30,9 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .loading{position:sticky;z-index:1;top:0;height:0;margin:0;text-align:center}.loading span{padding:2px 10px;border-radius:999px;background:var(--subtle)}
 .bubble{max-width:76%;padding:10px 14px;border-radius:20px;background:var(--card);border:1px solid var(--border);white-space:pre-wrap;overflow-wrap:anywhere}
 .me .bubble{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
-.taskline{display:flex;gap:8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
+.taskline{display:flex;flex-wrap:wrap;gap:0 8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
+/* 时间带着日期时很长：名字剩不到四个字宽，时间就折到下面。名字本来就短的按它自己的宽度算，不然也会折 */
+.taskline>.grow{flex-basis:4em;max-width:max-content}.taskline>b{margin-left:auto;text-align:right;word-break:keep-all;text-wrap:balance}
 .composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}
 /* 说话：麦克风、录音中的一行、朗读开关 */
 .mic{display:grid;place-items:center;width:44px;height:44px;margin:2px 0;padding:0;border-radius:50%}.mic.on{background:var(--primary);color:var(--on-primary)}
@@ -171,6 +173,7 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 /* 底下的按钮贴着屏幕底，内容在上面滚 */
 .stepfoot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:var(--background)}
 .stepfoot .row>button{flex:1;min-height:48px;padding:10px 16px}
+html,.testmode>.builderpage{scroll-padding-bottom:var(--foot,0px)} /* 被底栏盖着的不算看得见：光标移过去、打字时多滚一截。测试账户里滚的是页面自己 */
 /* 输入框：字数在框里靠右 */
 .inp{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
 .inp:focus-within{outline:2px solid var(--primary);outline-offset:-1px}.inp.bad{border-color:var(--danger)}.inp>.weak{flex:none}
@@ -191,6 +194,12 @@ input[type=checkbox].switch{appearance:none;flex:none;position:relative;width:44
 .switch:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .fieldrow{min-height:48px;padding:4px 12px}.fieldrow>button{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 8px;padding:6px 0;color:var(--text);text-align:left}.fieldrow>button>.grow{flex:1 0 auto;max-width:100%}
 .remove{flex:none;width:40px;height:40px;padding:0;color:var(--weak);font-size:20px}.unit{flex:0 1 150px;display:flex}.time{gap:0}.time input{width:auto;padding:8px 10px}
+/* 按周练习：一段一张卡，写着练什么、练到什么程度；点开在原处改。两格一行，放不下就各占一行 */
+.stage{width:100%;color:var(--text);text-align:left}.stage small,.builder .kv small{display:block;font-size:13px}.stage small:last-child,.builder .kv small:last-child{color:var(--text2)}
+.two{display:flex;flex-wrap:wrap;gap:8px}.two>.field{flex:1 1 140px}.link.error{align-self:flex-start;min-height:32px;margin:0;padding:4px 0;color:var(--danger)}
+.builder .card.practice{padding:10px;border:0;border-radius:8px;background:var(--subtle)}.practice .remove{margin:-10px -10px -10px 0} /* × 不把这一行撑高 */
+/* 从现成的里选：和输入框一样高。系统自带的小箭头贴着边，自己画一个 */
+select.inp{appearance:none;width:100%;height:calc(1.5em + 24px);padding-right:28px;color:var(--text);background:linear-gradient(45deg,transparent 50%,var(--weak) 50%) right 17px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--weak) 50%) right 12px center/5px 5px no-repeat,var(--card)}
 /* 建好以后是这样 */
 .scene{display:flex;flex-direction:column;gap:8px}.scene+.scene,.part+.part{padding-top:16px;border-top:1px solid var(--border)}.part{display:flex;flex-direction:column;gap:10px}
 .builder .msg{margin:0}.builder .kv>.weak{flex:none}.builder .group .blocks{padding:12px 16px 4px}.builder .plugincard{gap:6px}

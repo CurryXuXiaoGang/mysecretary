@@ -160,6 +160,13 @@ test_phone_samples_run_web_too() {
   assert_out_contains "网页组要跑（和手机读同一份样例）" "web=true"
 }
 
+test_builder_samples_run_backend_too() {
+  changes_for frontend/test/fixtures/plugin_builder_zh.json
+  assert_out_contains "后端组要跑（接口的返回要和它一模一样）" "backend=true"
+  assert_out_contains "前端组要跑" "frontend=true"
+  assert_out_contains "网页组要跑" "web=true"
+}
+
 test_backend_only_change_skips_web() {
   changes_for backend/src/app.ts
   assert_out_contains "网页组跳过" "web=false"

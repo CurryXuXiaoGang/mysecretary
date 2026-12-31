@@ -52,6 +52,13 @@ describe('聊天里记目标的结果', () => {
     return JSON.parse(await (tool as any).invoke(args));
   };
 
+  it('照计划排的目标改了以后一起删掉了几次练习：结果里写明，也写明要告诉用户', async () => {
+    tasks.updateTask.mockResolvedValue({ id: '7', practicesRemoved: 9 });
+
+    expect(await call('update_task', { task_id: '7', status: 3 })).toEqual({ done: true, id: '7', practices_removed: 9, message: '一起删掉了 9 次还没做的练习，告诉用户' });
+    expect((await call('update_task', { task_id: '7', status: 3 }, 'en')).message).toBe('9 upcoming practice sessions were removed too. Tell the user.');
+  });
+
   it('update_task 把没做到和原因交给 updateTask', async () => {
     expect(await call('update_task', { task_id: '7', status: 4, outcome_note: '加班太多' })).toEqual({ done: true, id: '7' });
 

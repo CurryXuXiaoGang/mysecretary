@@ -137,7 +137,7 @@ function Detail({ id }: { id: string }) {
       </div>
       {plugin && asking === 'uninstall' && (
         <Confirm title={t('pluginUninstallTitle', { name: plugin.name })} danger action={t('pluginUninstall')}
-          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')} note={note}
+          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')} also={plugin.kind !== 'plan' && plugin.hasPlan ? t('pluginUninstallConfirmPlan') : undefined} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'installation'); }} />
       )}
       {plugin && asking === 'disconnect' && (
@@ -145,7 +145,7 @@ function Detail({ id }: { id: string }) {
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'connection'); }} />
       )}
       {plugin && asking === 'remove' && (
-        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')} note={note}
+        <Confirm title={plugin.name} danger action={t('remove')} body={t('pluginDeleteConfirm')} also={plugin.hasPlan ? t('pluginDeletePlanNote') : undefined} note={note}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void remove(); }} />
       )}
     </div>

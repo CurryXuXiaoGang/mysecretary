@@ -27,14 +27,19 @@ class StepColumn extends StatelessWidget {
 
 /// 白底、细边、圆角的一块（样式在主题的 cardTheme 里）
 class BuilderCard extends StatelessWidget {
-  const BuilderCard({super.key, required this.padding, required this.child});
+  const BuilderCard({super.key, required this.padding, required this.child, this.semanticContainer = true});
 
   final EdgeInsets padding;
   final Widget child;
+  /// 里面有好几个框的给 false：不然标签都并到卡片上一起念，读屏分不清哪个框是哪个
+  final bool semanticContainer;
 
   @override
-  Widget build(BuildContext context) =>
-      Card(margin: EdgeInsets.zero, child: Padding(padding: padding, child: child));
+  Widget build(BuildContext context) => Card(
+        margin: EdgeInsets.zero,
+        semanticContainer: semanticContainer,
+        child: Padding(padding: padding, child: child),
+      );
 }
 
 /// 浅色的一行说明

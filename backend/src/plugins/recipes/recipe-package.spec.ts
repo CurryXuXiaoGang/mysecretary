@@ -559,7 +559,7 @@ describe('checkRecipePackage: 至少要有一样', () => {
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === '');
       expect(issue).toBeDefined();
-      expect(issue!.reason).toBe('秘书会做的事、每天一张卡片、点开看到的内容、到点提醒，至少要有一样');
+      expect(issue!.reason).toBe('秘书会做的事、每天一张卡片、点开看到的内容、到点提醒、练习计划，至少要有一样');
     }
   });
 
@@ -575,7 +575,7 @@ describe('checkRecipePackage: 至少要有一样', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === '');
-      expect(issue!.reason).toBe('Add at least one: something your secretary does, a daily card, something to see when you open it, or a reminder');
+      expect(issue!.reason).toBe('Add at least one: something your secretary does, a daily card, something to see when you open it, a reminder, or a practice plan');
     }
   });
 });

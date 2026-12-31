@@ -1269,6 +1269,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pluginDeleteConfirm => '删除后，这个插件和它记下的内容都会删除';
 
   @override
+  String get pluginDeletePlanNote => '已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声';
+
+  @override
   String get pluginBuilderTitleNew => '新建插件';
 
   @override
@@ -1850,6 +1853,156 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginBuilderSceneRemindNote => '点开，回一句就行';
+
+  @override
+  String get pluginBuilderPlanTitle => '你想练什么？';
+
+  @override
+  String get pluginBuilderPlanHint => '想练什么、现在什么水平、一周能练几次';
+
+  @override
+  String get pluginBuilderPlanDraft => '让 AI 起草计划（约 1 点）';
+
+  @override
+  String get pluginBuilderPlanDrafting => '正在起草，要等一会儿…';
+
+  @override
+  String get pluginBuilderPlanRedraft => '重新起草（约 1 点），会换掉现在这份';
+
+  @override
+  String get pluginBuilderPlanOwn => '也可以自己一项一项写';
+
+  @override
+  String get pluginBuilderNeedPlan => '让 AI 起草，或者自己写';
+
+  @override
+  String get pluginBuilderPlanLook => '看看这份计划';
+
+  @override
+  String pluginBuilderPlanWeeks(int from, int to) {
+    return '第 $from–$to 周';
+  }
+
+  @override
+  String pluginBuilderPlanWeek(int from) {
+    return '第 $from 周';
+  }
+
+  @override
+  String pluginBuilderPlanPractice(String title, String times, int minutes) {
+    return '$title，每周 $times 次，每次 $minutes 分钟';
+  }
+
+  @override
+  String pluginBuilderPlanGoal(String text) {
+    return '练到：$text';
+  }
+
+  @override
+  String get pluginBuilderPlanStageName => '这一段叫什么';
+
+  @override
+  String get pluginBuilderPlanStageWeeks => '练几周';
+
+  @override
+  String pluginBuilderPlanWeekCount(int count) {
+    return '$count 周';
+  }
+
+  @override
+  String get pluginBuilderPlanWhat => '练什么';
+
+  @override
+  String pluginBuilderPlanTimes(int count) {
+    return '每周 $count 次';
+  }
+
+  @override
+  String pluginBuilderPlanMinutes(int count) {
+    return '每次 $count 分钟';
+  }
+
+  @override
+  String get pluginBuilderPlanHow => '怎么练（可以不写）';
+
+  @override
+  String get pluginBuilderPlanOutcome => '练到什么程度';
+
+  @override
+  String pluginBuilderPlanAddPractice(int max) {
+    return '＋ 再加一项练习（最多 $max 项）';
+  }
+
+  @override
+  String pluginBuilderPlanAddStage(int max) {
+    return '＋ 再加一段（最多 $max 段）';
+  }
+
+  @override
+  String get pluginBuilderPlanRemoveStage => '删掉这一段';
+
+  @override
+  String get pluginBuilderPlanDraftNote => '这是 AI 写的草稿，改成适合你的。量力而行，有伤病先问医生';
+
+  @override
+  String get pluginBuilderPlanOwnNote => '量力而行，有伤病先问医生';
+
+  @override
+  String pluginBuilderPlanEditNote(String name) {
+    return '已经排好的练习不变，以后新排的用新的计划。练完的段也留着，删了后面的会提前。想马上都换成新的，对秘书说\"重新排一下$name\"';
+  }
+
+  @override
+  String get pluginBuilderPlanStart => '想开始时，说';
+
+  @override
+  String pluginBuilderAutoPlanStart(String name) {
+    return '开始练$name';
+  }
+
+  @override
+  String pluginBuilderAutoPlanStartShort(String name) {
+    return '开始$name';
+  }
+
+  @override
+  String pluginBuilderAutoIntroPlan(int weeks, String times) {
+    return '一共 $weeks 周，每周 $times 次';
+  }
+
+  @override
+  String get pluginBuilderNeedPlanStageName => '写一下这一段叫什么';
+
+  @override
+  String get pluginBuilderNeedPlanPractice => '写一下练什么';
+
+  @override
+  String get pluginBuilderNeedPlanOutcome => '写一下练到什么程度';
+
+  @override
+  String pluginBuilderPlanTooOften(int max) {
+    return '一周最多练 $max 次';
+  }
+
+  @override
+  String pluginBuilderPlanTooLong(int max) {
+    return '一共最多 $max 周';
+  }
+
+  @override
+  String get pluginBuilderScenePlan => '想开始的时候';
+
+  @override
+  String get pluginBuilderScenePlanNote => '说行之前不会建任务，后面几周夜里接着排';
+
+  @override
+  String get pluginBuilderPartPlan => '练习计划';
+
+  @override
+  String get pluginBuilderPlanAdd => '＋ 加一份练习计划';
+
+  @override
+  String get pluginBuilderPlanRemove => '不要这份计划';
 
   @override
   String get pluginReminderOnThisPhone => '到点在这台手机提醒我';

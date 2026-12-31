@@ -1,9 +1,10 @@
 // 任务卡片只来自工具结果：这里是纯函数，格式化服务端追加的清单行、改写模型写的文字
+import { dateText } from '../common/date.util';
+import { cardTitle, dayWhen } from '../common/task-line.util';
 import { Language } from '../i18n/language';
 import type { Task } from '../tasks/entities/task.entity';
 
 const MAX_CARDS = 10;
-const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // 客户端按 trimStart 后是否以「·」开头来画卡片，这里用同样的判断
 const DOT_LINE = /^\s*·/;
@@ -27,8 +28,6 @@ export function stripSystemRecords(text: string): { text: string; claimsChanges:
 
 export const hasDotLine = (text: string): boolean => text.split('\n').some((line) => DOT_LINE.test(line));
 
-const cardTitle = (title: string) => title.replace(/·/g, '・').replace(/\s*\n\s*/g, ' ').trim();
-
 // 清单行的名称是不是某个待出卡任务的标题：整行就是标题，或标题后面紧跟分隔点
 function namesCard(line: string, titles: string[]): boolean {
   if (!DOT_LINE.test(line)) return false;
@@ -42,21 +41,13 @@ export function rewriteModelText(text: string, cardTitles: string[]): string {
   return lines.map((line) => line.replace(/^(\s*)·/, '$1•')).join('\n');
 }
 
-function formatDate(date: string, today: string, language: Language): string {
-  const [year, month, day] = date.split('-').map(Number);
-  const sameYear = date.slice(0, 4) === today.slice(0, 4);
-  if (language === 'en') return `${EN_MONTHS[month - 1]} ${day}${sameYear ? '' : `, ${year}`}`;
-  return `${sameYear ? '' : `${year}年`}${month}月${day}日`;
-}
-
 function formatWhen(task: Task, today: string, language: Language): string {
   if (task.level !== 4) {
     const separator = language === 'en' ? ' - ' : '-';
-    return `${formatDate(task.periodStart, today, language)}${separator}${formatDate(task.periodEnd, today, language)}`;
+    return `${dateText(task.periodStart, today, language)}${separator}${dateText(task.periodEnd, today, language)}`;
   }
   const time = [task.startTime, task.endTime].filter(Boolean).map((v) => v!.slice(0, 5)).join('-');
-  if (task.periodStart === today) return time || (language === 'en' ? 'Today' : '今天');
-  return [formatDate(task.periodStart, today, language), time].filter(Boolean).join(' ');
+  return dayWhen(task.periodStart, time, today, language);
 }
 
 // 返回追加在回复末尾的文字（以换行开头）；没有任务时为空串

@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   OVERDUE_CANDIDATE_DAYS,
   OVERDUE_LOOKBACK_DAYS,
-  addDays,
-  buildOccupancy,
   planMoves,
   selectOverdue,
 } from './overdue-reschedule';
+import { addDays } from '../common/clock.util';
 import { t } from '../i18n/messages';
+import { busySlots } from '../tasks/busy-slots';
 
 interface Row {
   id: string;
@@ -31,17 +31,6 @@ const row = (over: Partial<Row> = {}): Row => ({
   ...over,
 });
 const ids = (rows: Array<{ id: string }>) => rows.map((r) => r.id);
-
-describe('addDays', () => {
-  it.each([
-    ['2026-12-23', -7, '2026-12-16'],
-    ['2026-12-30', 3, '2027-01-02'],
-    ['2026-03-01', -1, '2026-02-28'],
-    ['2028-02-28', 1, '2028-02-29'],
-  ])('%s 加 %i 天是 %s', (date, days, expected) => {
-    expect(addDays(date, days)).toBe(expected);
-  });
-});
 
 describe('selectOverdue（哪些任务算逾期未完成）', () => {
   it.each([1, 2, 3])('source=%i 的未完成任务都会被选中，不分来源', (source) => {
@@ -104,34 +93,7 @@ const move = (over: Partial<ReturnType<typeof planMoves>[number]> = {}) => ({
   endTime: '19:00:00',
   ...over,
 });
-const planWith = (overdue: Row[], others: Row[] = []) => planMoves(overdue, TODAY, buildOccupancy(others));
-
-describe('buildOccupancy（哪些任务算占用时间）', () => {
-  it.each([1, 2, 3])('不分来源：source=%i 的任务都算', (source) => {
-    expect(buildOccupancy([busy(TODAY, '18:00:00', '19:00:00', { source })]).get(TODAY)).toEqual([{ start: 1080, end: 1140 }]);
-  });
-
-  it('已完成的任务仍然算占用', () => {
-    expect(buildOccupancy([busy(TODAY, '18:00:00', '19:00:00', { status: 2 })]).get(TODAY)).toHaveLength(1);
-  });
-
-  it('已取消、没有起止时间、时间有问题的不算占用', () => {
-    const occupancy = buildOccupancy([
-      busy(TODAY, '18:00:00', '19:00:00', { status: 3 }),
-      busy(TODAY, null, null),
-      busy(TODAY, '18:00:00', null),
-      busy(TODAY, '19:00:00', '18:00:00'),
-      busy(TODAY, 'xx', 'yy'),
-    ]);
-    expect(occupancy.get(TODAY) ?? []).toEqual([]);
-  });
-
-  it('同一天多条任务各记一段，不同日期各自独立', () => {
-    const occupancy = buildOccupancy([busy(TODAY, '08:00:00', '09:00:00'), busy(TODAY, '10:00:00', '11:00:00'), busy(D24, '08:00:00', '09:00:00')]);
-    expect(occupancy.get(TODAY)).toHaveLength(2);
-    expect(occupancy.get(D24)).toHaveLength(1);
-  });
-});
+const planWith = (overdue: Row[], others: Row[] = []) => planMoves(overdue, TODAY, busySlots(others));
 
 describe('planMoves（逾期任务挪到哪天哪个钟点）', () => {
   it('昨天的任务挪到今天，保留原来的钟点', () => {
@@ -198,7 +160,7 @@ describe('planMoves（逾期任务挪到哪天哪个钟点）', () => {
   });
 
   it('不修改传入的占用表', () => {
-    const occupancy = buildOccupancy([]);
+    const occupancy = new Map();
     planMoves([row()], TODAY, occupancy);
     expect(occupancy.size).toBe(0);
   });

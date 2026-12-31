@@ -9,7 +9,7 @@ import { CreditPackage } from '../billing/entities/credit-package.entity';
 import { PurchaseOrder } from '../billing/entities/purchase-order.entity';
 import { BatchComputeLog } from '../batch-compute/entities/batch-compute-log.entity';
 import { BatchComputeService } from '../batch-compute/batch-compute.service';
-import { addDays } from '../batch-compute/overdue-reschedule';
+import { addDays } from '../common/clock.util';
 import { CalendarSyncAck } from '../calendar-sync/entities/calendar-sync-ack.entity';
 import { CalendarSyncService } from '../calendar-sync/calendar-sync.service';
 import { ChatService } from '../chat/chat.service';
@@ -27,6 +27,7 @@ import { recipePurposes } from '../plugins/recipes/recipe-purposes';
 import { UserPluginsService } from '../plugins/recipes/user-plugins.service';
 import { FakePluginProvider } from '../plugins/testing/fake-plugin';
 import { createPluginsApp } from '../plugins/testing/plugins-http-fixture';
+import { PUSHUPS } from '../plugins/testing/pushups';
 import { PLUGIN_TOKEN_CRYPTO, TokenCrypto } from '../plugins/token-crypto';
 import { Task } from '../tasks/entities/task.entity';
 import { TasksService } from '../tasks/tasks.service';
@@ -101,6 +102,8 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
     const batchOf = (output: unknown[]) => new BatchComputeService(
       repo.getRepository(User), repo.getRepository(Task), repo.getRepository(BatchComputeLog),
       { llm: { invoke: async () => ({ content: JSON.stringify(output) }) } } as never, a,
+      // 没有照计划排的目标，查插件、接着排用不到
+      null, null, null, null,
     );
     return {
       ...billing, tasks, users, chat, batchOf,
@@ -378,15 +381,6 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
   });
 
   describe('任务', () => {
-    const taskCreatedVia = (over: Partial<Task>) =>
-      services.tasks.createTask({ userId: ME, level: 4, title: 'x', periodStart: today(), periodEnd: today(), source: 1, status: 1, ...over });
-
-    it('按拆解方案建的目标和练习记成 plugin', async () => {
-      await taskCreatedVia({ level: 2, planId: 'plan-expression-12w', planStartStage: 1, planStartedOn: today() });
-      await taskCreatedVia({ planPractice: 'P1' });
-      expect(analytics.of('task_created')).toEqual([{ level: 2, via: 'plugin' }, { level: 4, via: 'plugin' }]);
-    });
-
     it('夜间补排建的每条记成 nightly，挪过期任务只记一条', async () => {
       await seedTask(ds!, ME, { level: 2, title: '月目标', period_start: today(), period_end: today() });
       const day = addDays(today(), 3);
@@ -462,6 +456,11 @@ describe.skipIf(!ds)('后端记的结果事件（真库、真服务，模型和�
         ['plugin_created', { purpose: 'log', has_reminder: false }],
         ['plugin_uninstalled', { plugin: 'custom' }],
       ]);
+    });
+
+    it('新建按周练习：记下是这一类，计划里写的一个字都不带', async () => {
+      await services.userPlugins.create(me, PUSHUPS, 'zh');
+      expect(analytics.of('plugin_created')).toEqual([{ purpose: 'practice', has_reminder: false }]);
     });
 
     it('认不出用途的（混着搭的）不带用途', async () => {

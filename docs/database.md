@@ -71,13 +71,14 @@ erDiagram
 | `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
 | `status` | 1 未完成、2 已完成、3 已取消、4 没做到（只用于年、月、周目标） |
 | `outcome_note` | 没做到的原因（`varchar(200)`，可空）；只有状态 4 才有，改成别的状态时清空 |
-| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只会改过期未完成任务的日期、起止时间和标题，并记一次延期（`source` 不变），不改别的 |
+| `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只会改过期未完成任务的日期、起止时间和标题，并记一次延期（`source` 不变），以及照练习计划排的目标的最后一天和 `plan_schedule`，不改别的 |
 | `source_message_id` | 来自哪条聊天消息 |
 | `synced_to_system_calendar`、`last_synced_at` | 是否已写入手机系统日历 |
-| `plan_id` | 目标绑定的方案编号（`varchar(40)`，可空）；日级任务不使用 |
+| `plan_id` | 目标照哪份练习计划排（`varchar(40)`，可空），官方方案或自建插件的编号；日级任务不使用 |
 | `plan_start_stage` | 起步阶段序号（`smallint`，可空，从 1 起）；与 `plan_id` 一起记录，日级任务不使用 |
-| `plan_started_on` | 方案开始日期（`date`，可空，`YYYY-MM-DD`）；按用户时区的建目标当天填入 |
-| `plan_practice` | 练习代号（`varchar(40)`，可空）；仅日级任务使用，按方案生成时记下，夜间排期据此计数 |
+| `plan_started_on` | 计划的第 1 天（`date`，可空，`YYYY-MM-DD`）：第一次练习那天，哪一周属于哪一段从它算起 |
+| `plan_practice` | 练习代号（`varchar(40)`，可空）；仅日级任务使用，用来认出这是照计划排的练习：过期不往后挪、不算系统任务 |
+| `plan_schedule` | 说好的日子和时间（`jsonb`，可空），只有照计划排的目标有值：`days`（1 是周一）、`byUser`（日子是不是用户自己说的）、`time`、`through`（排到了哪天）、`weeks`（一共几周）、`preview`（照哪条消息里给看过的那份排的） |
 | `original_date` | 初定日期（`date`，可空）：日级任务第一次改到更晚日期之前的 `period_start`；没延期过为 NULL，读的时候用 `original_date ?? period_start` |
 | `postpone_count` | 延期次数（`smallint`，默认 0）：日级任务改到更晚日期的累计次数，聊天里改的和夜间排期挪的都算；提前不算，年、月、周任务不记 |
 | `completed_at` | 完成时间（`timestamptz`，可空）：标记为已完成的时刻；重复标记不变，改回未完成或取消时清空 |
@@ -241,6 +242,7 @@ erDiagram
 | `2026-12-30-usage-analytics.sql` | 新建 `usage_events`、`usage_daily` 和索引，`users` 增加 `usage_stats` 列（默认 true） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-language-rev.sql` | `users` 增加 `language_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-review-goals-advice.sql` | `tasks` 增加 `outcome_note` 列（可空），新建 `review_advices` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-01-plan-schedule.sql` | `tasks` 增加 `plan_schedule` 列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

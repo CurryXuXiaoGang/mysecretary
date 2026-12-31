@@ -94,6 +94,39 @@ void main() {
     expect(find.text('打开插件'), findsNothing);
   });
 
+  group('回复里的任务那一行', () {
+    Future<(Rect, Rect)> place(WidgetTester tester, String title, {double scale = 1}) async {
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await pumpBubble(tester, ChatMessage(
+        id: 'm9', userId: 'u1', role: 2, content: '排好了\n· $title · 19:30-19:50',
+        inputType: 1, isProactiveGreeting: false,
+        countedInQuota: false, createdAt: DateTime(2026, 12, 20),
+      ));
+      expect(tester.takeException(), isNull);
+      return (tester.getRect(find.text(title)), tester.getRect(find.text('19:30-19:50')));
+    }
+
+    testWidgets('任务名在左、时间在右，任务名长了自己折行', (tester) async {
+      for (final title in ['跑步', '朗读三分钟并录音再听一遍']) {
+        final (name, time) = await place(tester, title);
+        expect(time.left, greaterThan(name.right), reason: title);
+        expect(time.center.dy, name.center.dy, reason: title);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('窄屏加大字号，时间旁边留不下两个字：时间写到下面，不溢出', (tester) async {
+      final (name, time) = await place(tester, '跪姿俯卧撑', scale: 2);
+      expect(time.top, greaterThanOrEqualTo(name.bottom));
+      expect(name.height, 45, reason: '任务名不会一个字一行');
+    });
+  });
+
   testWidgets('有卡片：在文字下方渲染，显示插件名', (tester) async {
     final msg = ChatMessage(
       id: 'm2', userId: 'u1', role: 2,

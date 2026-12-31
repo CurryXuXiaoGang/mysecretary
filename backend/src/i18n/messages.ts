@@ -35,6 +35,7 @@ export const MESSAGES = {
   'task.onlyGoalMissed': { zh: '日级任务不能记成没做到，没做就保持未完成', en: "Day-level tasks can't be recorded as missed. Leave it not done." },
   'task.noteNeedsMissed': { zh: '只有没做到的目标才写原因，要同时把 status 设成 4', en: 'A reason only goes with a missed goal. Set status to 4 in the same call.' },
   'task.nothingToChange': { zh: '没有说要改什么', en: 'Nothing to change was given.' },
+  'task.practicesRemoved': { zh: '一起删掉了 {count} 次还没做的练习，告诉用户', en: '{count} upcoming practice sessions were removed too. Tell the user.' },
   'task.badMonth': { zh: '月份格式不对，要写成 2026-12 这样', en: 'Invalid month. Use a format like 2026-12.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',
@@ -188,33 +189,115 @@ export const MESSAGES = {
     zh: '还有 {count} 条，点「打开插件」看全部',
     en: '{count} more — tap “Open plugin” to see all.',
   },
-  'plan.error.dayTask': {
-    zh: '日级任务不能记方案，只有年、月、周目标才可以带方案参数',
-    en: 'Day-level tasks cannot carry a plan. Only year, month or week goals can include a plan.',
+  // 给用户看怎么排：秘书照着说的一句话（say.*）和下面的卡片（card.*）
+  'plan.say.start': {
+    zh: '从"{stage}"开始：{what}，{when}，每次 {minutes} 分钟。先排 30 天，共 {count} 次。这样排可以吗？',
+    en: 'Start with "{stage}": {what}, {when}, {minutes} min each. {count} in the first 30 days. Does this work?',
   },
-  'plan.error.notInstalled': {
-    zh: '方案”{name}”还没有安装，或对你不可用',
-    en: 'The plan “{name}” is not installed or not available to you.',
+  'plan.say.change': {
+    zh: '改成{when}，下一次是{next}。这样改可以吗？',
+    en: 'Practice {when} instead. The next one is {next}. Does this work?',
   },
-  'plan.error.badStage': {
-    zh: '起步阶段超出范围，这份方案共 {max} 个阶段',
-    en: 'Start stage is out of range; this plan has {max} stage(s).',
+  'plan.say.again': {
+    zh: '已经在练了，现在是第 {n} 段"{stage}"，{when}，下一次是{next}。要按现在的计划重新排一遍吗？',
+    en: 'You\'re already on part {n}, "{stage}", {when}; the next one is {next}. Reschedule it with the plan as it is now?',
   },
-  'plan.error.alreadyInUse': {
-    zh: '已经有一个未完成的目标在用《{name}》，同一份方案同时只能用在一个目标上',
-    en: 'There is already an active goal using “{name}”. A plan can only be on one active goal at a time.',
+  'plan.say.done': { zh: '排好了，第一次是{next}。', en: "You're all set. The first one is {next}." },
+  'plan.say.changed': { zh: '改好了，下一次是{next}。', en: "It's changed. The next one is {next}." },
+  'plan.say.firstMoved': { zh: '第一次从{from}换到{to}', en: 'The first one moved from {from} to {to}' },
+  'plan.say.nextMoved': { zh: '下一次从{from}换到{to}', en: 'The next one moved from {from} to {to}' },
+  'plan.say.back': { zh: '{date}那次不用改了，还是 {time}', en: 'Back to the usual time: {date}, {time}' },
+  'plan.say.backMany': { zh: '有 {count} 次不用改了，还是 {time}', en: '{count} are back to the usual time, {time}' },
+  // 秘书没排却说排好了、纠正以后还这样说，就不发它的话，由系统发这三句
+  'plan.say.nothingYet': { zh: '这次还没有改动任何任务。', en: 'No tasks have been changed yet.' },
+  'plan.say.stillWaiting': {
+    zh: '这次没有改动任何任务。练习还没有照给你看过的那份排，要照它排的话再说一声"行"。',
+    en: 'No tasks were changed this time. Your practice isn\'t scheduled the way you saw yet. Say "yes" to use it.',
+  },
+  'plan.say.already': {
+    zh: '早就排好了，不用再排。这次没有改动任务。',
+    en: "It was already scheduled earlier, so there's nothing to redo. No tasks were changed this time.",
+  },
+  'plan.when': { zh: '{days} {time}', en: '{days} at {time}' },
+  'plan.next': { zh: '{date} {time}', en: '{date} at {time}' },
+  'plan.today': { zh: '今天', en: 'today' },
+  'plan.tonight': { zh: '今晚', en: 'tonight' },
+  'plan.card.when': { zh: '{when}，每次 {minutes} 分钟', en: 'Practice {when}, {minutes} min each' },
+  'plan.card.stage': { zh: '从第 {n} 段"{stage}"开始', en: 'Starts with part {n}, "{stage}"' },
+  'plan.card.stageNow': { zh: '现在是第 {n} 段"{stage}"', en: 'Now on part {n}, "{stage}"' },
+  'plan.card.count': { zh: '先排 30 天：{count} 次，第一次是{next}', en: 'First 30 days: {count}, starting {next}' },
+  'plan.card.countChange': { zh: '接下来排好 {count} 次，下一次是{next}', en: '{count} coming up, next one {next}' },
+  'plan.card.end': { zh: '一共 {weeks} 周，到 {date}', en: 'Weeks in all: {weeks}, until {date}' },
+  'plan.card.endByUser': { zh: '到你定的 {date} 为止', en: 'Until {date}, as you set' },
+  'plan.card.laterDays': { zh: '第 {week} 周起是{days}', en: 'From week {week}: {days}' },
+  'plan.card.fewer': { zh: '这份计划每周 {times} 次，按你说的排 {count} 次', en: 'The plan asks for {times} a week; the days you gave make it {count}' },
+  'plan.card.fewerLater': { zh: '第 {week} 周起计划每周 {times} 次，按你说的还是排 {count} 次', en: 'From week {week} the plan asks for {times} a week; it stays at {count}' },
+  'plan.card.picked': { zh: '这份计划每周 {times} 次，从你说的里面挑了{days}', en: 'The plan asks for {times} a week. From the days you gave, practice is {days}' },
+  'plan.card.moved': { zh: '{date}那次改到 {time}，那天已有安排', en: 'Moved: {date}, now at {time} because of other plans' },
+  'plan.card.skipped': { zh: '{date}排不下，这次不排', en: 'Skipped: {date}, no room that day' },
+  'plan.card.movedMore': { zh: '还有 {count} 次也改了时间或排不下', en: '{count} more are moved or skipped' },
+  // 计划里写了什么：插件页、看计划的卡片、新建时的最后一步
+  'plan.frequency': { zh: '每周 {times} 次，每次 {minutes} 分钟', en: '{times}× a week, {minutes} min' },
+  'plan.practice': { zh: '{title}：{frequency}', en: '{title}: {frequency}' },
+  'plan.practiceOwn': { zh: '{title}，{frequency}', en: '{title}, {frequency}' },
+  'plan.goal': { zh: '练到：{text}', en: 'Goal: {text}' },
+  // 照计划排的两个工具回给秘书的话
+  'plan.tool.card': { zh: '怎么排的卡片已经显示在回复下面', en: 'The card with the schedule is already shown below your reply' },
+  'plan.tool.next': {
+    zh: '用户同意以后调用 schedule_plan；还没同意不要说排好了',
+    en: "Call schedule_plan once the user agrees. Until then, don't say it's scheduled",
+  },
+  'plan.tool.noCard': {
+    zh: '一条回复最多显示 {max} 张卡片，这一张没有显示，也没有存下。把 card 里的内容写进回复，请用户再说一次，到时再给他看',
+    en: "A reply shows at most {max} cards, so this one isn't shown and wasn't saved. Put what's in card into your reply and ask the user to say it again, then show it to them again",
+  },
+  'plan.tool.askTime': { zh: '问用户想几点练', en: 'Ask the user what time they want to practice' },
+  'plan.error.notInstalled': { zh: '用户没有装这份计划', en: "The user hasn't installed this plan" },
+  'plan.error.badArgs': {
+    zh: '参数写得不对：days 是 1 到 7 的整数，放在数组里；time 是 HH:MM；start_stage 是整数。改对了再调用',
+    en: 'Some arguments are malformed: days is an array of whole numbers from 1 to 7, time is HH:MM, and start_stage is a whole number. Fix them and call again',
+  },
+  'plan.error.badStage': { zh: '这份计划一共只有 {max} 段', en: 'This plan only goes up to part {max}' },
+  'plan.error.badDate': {
+    zh: '开始的日子要在 {from} 到 {to} 之间；更晚的，请用户到时候再说',
+    en: 'The start date must be between {from} and {to}. For a later one, ask the user to tell you when it gets closer',
+  },
+  'plan.error.noRoom': {
+    zh: '这个时间 30 天里都排不下，请用户换个时间',
+    en: "There's no room at that time on any day in the next 30 days. Ask the user for another time",
+  },
+  'plan.error.finished': {
+    zh: '照现在的计划算已经练完了。问用户要不要从头再来，或者从第几段开始',
+    en: 'Going by the plan as it is now, the practice is already finished. Ask the user whether to start over from the beginning, or which part to start from',
+  },
+  'plan.error.noDaysLeft': { zh: '这份计划剩下的日子里没有这几天', en: 'The days left in this plan include none of those weekdays' },
+  'plan.error.waitForUser': {
+    zh: '这一轮在给用户看新的排法，还没等他回话，没有改动任务。先把结果告诉他，他同意以后再调用',
+    en: "You're showing the user a new schedule this turn and they haven't replied yet, so no tasks were changed. Tell them the result first, and call this after they agree",
+  },
+  'plan.error.previewFirst': {
+    zh: '用户最近没看过怎么排，或者看过以后计划改了，没有改动任务。先用 preview_plan 给他看，他同意以后再调用',
+    en: "The user hasn't seen the schedule lately, or the plan was edited after they saw it, so no tasks were changed. Show it with preview_plan first, and call this after they agree",
+  },
+  'plan.error.alreadyScheduled': {
+    zh: '早就已经照他看过的那份排好了，不用再排，这次没有改动任务。照实告诉他已经排好了；他想改的话，先用 preview_plan 给他看',
+    en: "It was already scheduled earlier, exactly as they saw it, so there's nothing to schedule again and no tasks were changed. Tell them truthfully that it's already scheduled; if they want changes, show them with preview_plan first",
+  },
+  'plan.error.scheduledThisTurn': {
+    zh: '这份计划这一轮刚照他看过的排好，还没有改，也没有给他看新的。照实告诉他排成了什么样；要改的话，请他再说一次',
+    en: "This plan was only just scheduled this turn, the way they saw it. Nothing has been changed and no new schedule was shown. Tell them truthfully how it's scheduled; if they want changes, ask them to say it again",
+  },
+  'plan.error.undoNextTurn': {
+    zh: '练习是这一轮刚排好的，不能接着撤销，没有改动任务。要撤销的话，请用户再说一次',
+    en: "The practice was only just scheduled this turn, so it can't be undone yet and nothing was changed. If the user wants to undo it, ask them to say it again",
+  },
+  'plan.error.scheduledByPlan': {
+    zh: '这个目标正在照练习计划排，没有建任何任务。要改日子、时间，或者重新排，用 preview_plan 给用户看',
+    en: 'This goal is scheduled from a practice plan, so no tasks were created. To change its days or time, or to reschedule it, show the user with preview_plan',
   },
   'plan.error.tooManySubTasks': {
     zh: '子任务不能超过 30 条',
     en: 'Sub-tasks cannot exceed 30.',
-  },
-  'plan.error.practiceMissing': {
-    zh: '这个目标记着方案，每条子任务都必须指明练习代号（plan_practice）',
-    en: 'This goal has a plan. Every sub-task must include a practice code (plan_practice).',
-  },
-  'plan.error.practiceUnknown': {
-    zh: '练习代号”{code}”在方案里不存在',
-    en: 'Practice code “{code}” does not exist in the plan.',
   },
   // 和支付宝签好网页收款之前，在网页上点了付款
   'billing.webTopupUnavailable': {
@@ -236,6 +319,14 @@ export const MESSAGES = {
   'recipe.missing.remindTime': { zh: '还没选几点提醒', en: 'Pick at least one time for the reminder' },
   'recipe.missing.remindDay': { zh: '还没选哪几天提醒', en: 'Pick at least one day for the reminder' },
   'recipe.missing.remindText': { zh: '还没写到时候说什么', en: 'Add what the reminder says' },
+  'recipe.missing.planWish': { zh: '还没写想练什么', en: 'Add what you want to practice' },
+  // n 是第几段，m 是这一段里的第几项练习
+  'recipe.missing.planStart': { zh: '还没写想开始时说的那句话', en: "Add what you'll say when you want to start" },
+  'recipe.missing.planStage': { zh: '练习计划至少要有一段', en: 'The practice plan needs at least one part' },
+  'recipe.missing.planStageName': { zh: '第 {n} 段还没写名字', en: 'Part {n} needs a name' },
+  'recipe.missing.planOutcome': { zh: '第 {n} 段还没写练到什么程度', en: "Part {n}: add what you'll be able to do" },
+  'recipe.missing.planPractice': { zh: '第 {n} 段至少要有一项练习', en: 'Part {n} needs at least one exercise' },
+  'recipe.missing.planPracticeTitle': { zh: '第 {n} 段第 {m} 项还没写练什么', en: 'Part {n}, exercise {m}: add what to do' },
   // ─── 自建插件：recipe.invalid.* ────────────────────────────────────────────
   'recipe.invalid.format': { zh: '内容的格式不对，关掉这一页重新打开再试', en: 'The content is malformed. Close this page, open it again and retry' },
   'recipe.invalid.name': { zh: '名字最多 {max} 个字符', en: 'The name can be at most {max} characters' },
@@ -265,11 +356,24 @@ export const MESSAGES = {
   },
   'recipe.invalid.pageText': { zh: '点开插件看到的说明最多 {max} 个字符', en: 'The text you see when you open it can be at most {max} characters' },
   'recipe.invalid.empty': {
-    zh: '秘书会做的事、每天一张卡片、点开看到的内容、到点提醒，至少要有一样',
-    en: 'Add at least one: something your secretary does, a daily card, something to see when you open it, or a reminder',
+    zh: '秘书会做的事、每天一张卡片、点开看到的内容、到点提醒、练习计划，至少要有一样',
+    en: 'Add at least one: something your secretary does, a daily card, something to see when you open it, a reminder, or a practice plan',
   },
   'recipe.invalid.remindTimes': { zh: '一天最多提醒 {max} 次', en: 'You can set at most {max} reminders a day' },
   'recipe.invalid.remindText': { zh: '到时候说的话最多 {max} 个字符', en: 'What the reminder says can be at most {max} characters' },
+  'recipe.invalid.planWish': { zh: '想练什么最多 {max} 个字符', en: 'What you want to practice can be at most {max} characters' },
+  'recipe.invalid.planStart': { zh: '想开始时说的那句话最多 {max} 个字符', en: 'What you say to start can be at most {max} characters' },
+  'recipe.invalid.planStageCount': { zh: '练习计划最多 {max} 段', en: 'The practice plan can have at most {max} parts' },
+  'recipe.invalid.planTotalWeeks': { zh: '练习计划一共最多 {max} 周', en: 'The practice plan can be at most {max} weeks in total' },
+  'recipe.invalid.planStageName': { zh: '第 {n} 段的名字太长了，最多 {max} 个字符', en: 'The name of part {n} is too long: {max} characters at most' },
+  'recipe.invalid.planStageWeeks': { zh: '第 {n} 段要练 1–{max} 周', en: 'Part {n} must be 1–{max} weeks long' },
+  'recipe.invalid.planOutcome': { zh: '第 {n} 段"练到什么程度"最多 {max} 个字符', en: 'Part {n}: "What you\'ll be able to do" can be at most {max} characters' },
+  'recipe.invalid.planPracticeCount': { zh: '第 {n} 段最多 {max} 项练习', en: 'Part {n} can have at most {max} exercises' },
+  'recipe.invalid.planTooOften': { zh: '第 {n} 段一周最多练 {max} 次', en: 'Part {n}: {max} times a week at most' },
+  'recipe.invalid.planPracticeTitle': { zh: '第 {n} 段第 {m} 项"练什么"最多 {max} 个字符', en: 'Part {n}, exercise {m}: "What to do" can be at most {max} characters' },
+  'recipe.invalid.planTimes': { zh: '第 {n} 段第 {m} 项每周要练 1–{max} 次', en: 'Part {n}, exercise {m}: must be 1–{max} times a week' },
+  'recipe.invalid.planMinutes': { zh: '第 {n} 段第 {m} 项每次要练 {min}–{max} 分钟', en: 'Part {n}, exercise {m}: must be {min}–{max} minutes each time' },
+  'recipe.invalid.planHowTo': { zh: '第 {n} 段第 {m} 项"怎么练"最多 {max} 个字符', en: 'Part {n}, exercise {m}: "How" can be at most {max} characters' },
   'recipe.invalid.fieldLocked': { zh: '"{label}"已经有记录，不能删除或改类型', en: '"{label}" already has records, so it can\'t be removed or change type' },
   'recipe.invalid.optionLocked': { zh: '"{label}"已经有记录，只能加选项，不能删改', en: '"{label}" already has records; you can only add options' },
   // ─── 自建插件：recipe.invalid.needsRecord 里的 {what} ───────────────────────
@@ -358,6 +462,10 @@ export const MESSAGES = {
     zh: '这次没写出来，没有扣点。稍后再试',
     en: "It couldn't be written this time and nothing was charged. Try again later",
   },
+  'recipe.draftFailed': {
+    zh: '这次没起草出来，没有扣点。可以再试一次，或者自己写',
+    en: "It couldn't be drafted this time and nothing was charged. Try again, or write it yourself",
+  },
   'recipe.daily.failed': {
     zh: '今天的内容没写出来，明天再试',
     en: "Today's card couldn't be written. It'll try again tomorrow.",
@@ -425,6 +533,7 @@ export const MESSAGES = {
   'recipe.scene.agree': { zh: '都建，礼物改到周日', en: 'Both, but move the gift to Sunday' },
   'recipe.scene.done': { zh: '建好了', en: 'Both are on your schedule' },
   'recipe.scene.doneAndRemoved': { zh: '建好了，这两条已经从{name}拿走', en: 'Both are on your schedule and out of {name}' },
+  'recipe.scene.planAgree': { zh: '行', en: 'Yes' },
   'batch.overdueTitlePrefix': {
     zh: '[{date}未完成]',
     en: '[{date} not done]',

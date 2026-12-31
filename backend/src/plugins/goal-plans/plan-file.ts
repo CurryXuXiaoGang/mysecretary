@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'fs';
 import * as yaml from 'js-yaml';  // 与 app.module.ts 的写法一致
 import { z } from 'zod';
 import type { Language } from '../../i18n/language';
+import { timesPerWeek } from './plan-schedule';
 
 export interface GoalPlanPractice {
   code: string;
@@ -185,6 +186,10 @@ export const goalPlanFileSchema: z.ZodType<GoalPlan> = baseSchema.superRefine((p
       if (p.timesPerWeek < 1 || p.timesPerWeek > 7) {
         addIssue('每周次数必须在 1 到 7 之间');
       }
+    }
+    // 一天只排一次，加起来超过 7 次就排不下
+    if (timesPerWeek(stage) > 7) {
+      addIssue('每个阶段每周合计不能超过 7 次');
     }
     // 链接数
     if (stage.links.length > 3) {

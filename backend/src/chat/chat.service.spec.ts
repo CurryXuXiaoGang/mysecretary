@@ -137,10 +137,10 @@ describe('ChatService 语言传递', () => {
     await runWithLanguage('en', async () => {
       for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
     });
-    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en', undefined, expect.any(Array), { toolCalls: 0 });
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'en', undefined, expect.any(Array), { toolCalls: 0 }, expect.any(Function));
 
     for await (const _ of chatService.handleMessage(user, 'hi', 1)) void _;
-    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh', undefined, expect.any(Array), { toolCalls: 0 });
+    expect(llmService.streamChat).toHaveBeenLastCalledWith(user, 'hi', expect.anything(), expect.anything(), 'zh', undefined, expect.any(Array), { toolCalls: 0 }, expect.any(Function));
   });
 });
 

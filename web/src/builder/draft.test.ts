@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Ability, blankAbility, blankField, copyDraft, Field, readDraft, readInfo, startExample, writeDraft } from './draft';
-import { builderJson, draftOf } from './fixtures';
+import { Ability, blankAbility, blankField, blankPractice, blankStage, copyDraft, Draft, readDraft, readInfo, startExample, writeDraft } from './draft';
+import { builderJson, draftOf, infoOf, pushupPlan } from './fixtures';
 
 // 手机 plugin_models_test.dart 里草稿和 BuilderInfo 的用例，逐条搬过来
 const water = {
@@ -78,7 +78,7 @@ describe('草稿的写', () => {
     const lean = (x: unknown) => JSON.parse(JSON.stringify(x, (k, v) => ((k === 'agg' && v === 'sum') || ((k === 'example' || k === 'prompt') && v === '') ? undefined : v)));
     type Raw = { purposes: { examples: { id: string; draft: object }[] }[] };
     const raw = [builderJson.zh, builderJson.en].flatMap((x) => (x as unknown as Raw).purposes.flatMap((p) => p.examples));
-    expect(raw).toHaveLength(30);
+    expect(raw).toHaveLength(38);
     for (const e of raw) expect(writeDraft(copyDraft(readDraft(e.draft))), e.id).toEqual(lean(e.draft));
     const full = { ...water, page: { show: 'text', text: '给自己看的' }, daily: { source: 'model', prompt: '写一句' }, remind: { times: ['09:00', '21:00'], days: [6, 7], text: '几杯？\n够不够？' } };
     expect(writeDraft(readDraft(full))).toEqual(full);
@@ -87,10 +87,34 @@ describe('草稿的写', () => {
   });
 });
 
+describe('练习计划', () => {
+  const pushups = { name: '俯卧撑', icon: { glyph: '俯', color: '#DB2777' }, intro: '一共 12 周，每周 3 次', abilities: [], plan: pushupPlan };
+  it('有计划的读进来再存，内容不变；没写怎么练的不带这个键', () => {
+    const d = readDraft(pushups);
+    expect(d.plan).toMatchObject({ start: '开始练俯卧撑', stages: [
+      { name: '打基础', weeks: 4, outcome: '一次能做 15 个跪姿的', practices: [{ title: '跪姿俯卧撑', timesPerWeek: 3, minutes: 20, howTo: '膝盖着地，胸口贴近地面再撑起来' }] },
+      { name: '上强度', practices: [{ title: '标准俯卧撑', howTo: '' }] }, { name: '冲目标' }] });
+    expect(writeDraft(d)).toStrictEqual(pushups);
+    expect(writeDraft(readDraft({ ...water, plan: pushupPlan })), '又记东西又有计划').toEqual({ ...water, plan: pushupPlan });
+  });
+  it('没有计划的旧插件读进来再存，一字不变，也不多出计划', () => {
+    expect([readDraft(water).plan, readDraft({ plan: '坏了' }).plan]).toEqual([null, null]);
+    expect(writeDraft(readDraft(water))).toStrictEqual(water);
+  });
+  it('去掉计划就不发给后端', () => expect(writeDraft({ ...readDraft(pushups), plan: null })).not.toHaveProperty('plan'));
+  it('读不出来的旧插件缺了几样：照缺省的读进来，至少有一段、一项，才改得好', () => {
+    const practice = { title: '', timesPerWeek: 3, minutes: 20 }, stage = { name: '', weeks: 4, outcome: '', practices: [practice] };
+    expect(writeDraft(readDraft({ plan: { stages: [{ name: '打基础', weeks: '四', practices: [{ title: '跪姿俯卧撑', minutes: null }] }, { name: '上强度' }, 7] } })).plan)
+      .toEqual({ start: '', stages: [{ ...stage, name: '打基础', practices: [{ ...practice, title: '跪姿俯卧撑' }] }, { ...stage, name: '上强度' }, stage] });
+    for (const stages of [undefined, []]) expect(writeDraft(readDraft({ plan: { stages } })).plan).toEqual({ start: '', stages: [stage] });
+  });
+});
+
 describe('每一项有自己的编号', () => {
   it('读出来的、新加的、抄一份的都不重复；编号不发出去', () => {
-    const d = readDraft({ ...water, record: { fields: [{ label: '一' }, { label: '二' }] } });
-    const ids = [...d.fields, blankField(), blankField(), ...copyDraft(d).fields].map((f: Field) => f.id);
+    const d = readDraft({ ...water, record: { fields: [{ label: '一' }, { label: '二' }] }, plan: pushupPlan });
+    const planned = (x: Draft) => x.plan!.stages.flatMap((s) => [s, ...s.practices]);
+    const ids = [...d.fields, blankField(), blankField(), ...copyDraft(d).fields, ...planned(d), ...planned(copyDraft(d)), blankStage(), blankPractice()].map((x) => x.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(JSON.stringify(writeDraft(d))).not.toContain('"id"');
   });
@@ -112,6 +136,12 @@ describe('新建插件要的信息', () => {
     const [e] = readInfo({ canCreate: true, colors: [], limits: {}, purposes: [{ ...purpose('log'), examples: [{ id: 'w', label: '体重', ask: '今天体重多少？', draft: { name: '体重记录' } }] }] }, 'zh').purposes[0].examples;
     expect(startExample(e)).toMatchObject({ remindOn: false, remindText: '今天体重多少？' });
     expect(e.draft.remindText).toBe('');
+  });
+  it('按周练习认得：例子里还没有计划，想练什么的那句预填在 sample 里', () => {
+    for (const lang of ['zh', 'en'] as const) {
+      const { examples } = infoOf(lang).purposes.find((p) => p.kind === 'practice')!;
+      expect(examples.map((e) => [e.id, e.draft.plan, e.sample !== '']), lang).toEqual([['pushups', null, true], ['running', null, true], ['words', null, true], ['own', null, false]]);
+    }
   });
   it('没有 purposes 的按不能新建处理', () => {
     expect(readInfo({ canCreate: true, colors: [], limits: {} }, 'zh')).toMatchObject({ canCreate: false, purposes: [] });

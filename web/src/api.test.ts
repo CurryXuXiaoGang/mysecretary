@@ -67,7 +67,7 @@ describe('api', () => {
     fetchMock.mockImplementation(async () => json(200, {}));
     for (const [path, method] of [['/tasks/5/completion', 'PATCH'], ['/tasks/5', 'DELETE'], ['/plugins/mine/u-1', 'PUT'], ['/plugins/u-1/installation', 'POST'], ['/plugins/mine', 'POST']]) await api(path, method);
     expect(changed.mock.calls).toEqual([[false], [false], [true], [true], [true]]); // 是不是插件
-    for (const [path, method] of [['/tasks/5', 'GET'], ['/plugins', 'GET'], ['/users/me/settings', 'PATCH'], ['/plugins/mine/preview', 'POST'], ['/plugins/mine/try', 'POST'], ['/plugins/u-1/connection/start', 'POST']]) await api(path, method);
+    for (const [path, method] of [['/tasks/5', 'GET'], ['/plugins', 'GET'], ['/users/me/settings', 'PATCH'], ['/plugins/mine/preview', 'POST'], ['/plugins/mine/try', 'POST'], ['/plugins/mine/plan-draft', 'POST'], ['/plugins/u-1/connection/start', 'POST']]) await api(path, method);
     fetchMock.mockImplementation(async () => json(500, {}));
     await api('/tasks/5', 'DELETE').catch(() => {});
     expect(changed).toHaveBeenCalledTimes(5);

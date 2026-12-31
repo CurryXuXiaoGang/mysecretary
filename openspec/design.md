@@ -112,7 +112,7 @@
 | `/legal/reconfirm` | 协议更新确认页 | 路由守卫自动跳转 | 协议版本变化后必须重新确认才能继续使用 |
 | `/plugins` | 插件列表页 | 聊天页插件抽屉的「全部插件」 | 官方插件目录 |
 | `/plugins/:id` | 插件详情页 | 插件列表；插件页里的 `app:open_detail` 动作；聊天里的插件卡片 | 登记表（数据存在哪、能做什么、碰不到什么）、安装和卸载；设了到点提醒的，能只在这台手机关掉 |
-| `/plugins/new` | 新建插件页 | 插件列表页右上角"新建插件"按钮（`canCreate` 为真时显示） | 第一步选用途（记东西、每天给我一条、帮我写东西、先存着回头再安排、到点叫我），之后只问这一类要的几步，每一步当场检查；最后一步按用户会遇到的场合画出建好以后的样子，可以进"更多设置"改全部选项；保存后自动安装，进详情页 |
+| `/plugins/new` | 新建插件页 | 插件列表页右上角"新建插件"按钮（`canCreate` 为真时显示） | 第一步选用途（记东西、每天给我一条、帮我写东西、先存着回头再安排、到点叫我、按周练习），之后只问这一类要的几步，每一步当场检查；最后一步按用户会遇到的场合画出建好以后的样子，可以进"更多设置"改全部选项；保存后自动安装，进详情页 |
 | `/plugins/:id/edit` | 编辑插件页 | 自建插件详情页的"编辑"按钮（`canCreate` 为真时显示） | 同上，内容预填：认得出是哪类用途就从那一类的第 2 步开始，认不出直接打开"更多设置"；有记录的几项不能删、不能改类型，选项只能加 |
 | `/plugin/:id` | 通用插件页 | 插件抽屉里已安装的插件；插件详情页；聊天里的插件卡片 | 按插件返回的页面说明书画出插件的页面，按钮点击回传给插件 |
 | `/settings/plugins` | 管理插件页 | 插件抽屉的「管理插件」；「我的」页的插件分区 | 查看已安装的插件并卸载 |
@@ -199,7 +199,8 @@
 - **入口**：聊天页左上角的按钮打开插件抽屉（`pages/chat/chat_page.dart` 的 `drawer`，内容在 `pages/chat/widgets/plugin_drawer.dart`），列出已安装的插件、「全部插件」和「管理插件」；「我的」页有插件分区。
 - **自建插件入口**：`GET /plugins/builder` 的 `canCreate` 为真时，插件列表页 AppBar 右侧显示文字按钮"新建插件"（主色），点击进 `/plugins/new`。
 - **到点提醒**：新建时"记东西"第 5 步和"到点叫我"第 3 步选几点、哪几天，别的几类在"更多设置"里加（`frontend/lib/pages/plugins/widgets/builder/remind_steps.dart`）；通知的样子画成锁屏上的一条，底色用 `ink`，两个系统都是这一个样子。装着、设了提醒的插件，详情页按钮下面有一行"到点在这台手机提醒我"的开关；响不了的原因写在下面，最多一条：没有通知权限（`danger` 字，带"去开启"）、这台手机上的提醒满了（`danger` 字）、测试账户不发通知（`textWeak` 字）。
-- **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
+- **按周练习**：新建时第 2 步写一句想练什么，让 AI 起草或者自己写，第 3 步一段一张卡，点开在原处改（手机 `pages/plugins/widgets/builder/plan_steps.dart`、`plan_stages.dart`，网页 `web/src/builder/plan.tsx`）；写明是草稿、量力而行。别的几类在"更多设置"里加。编辑时从第 3 步开始。
+- **自建插件标签和详情页**：自建插件在列表里带"我建的"标签（`subtle` 底、全圆角、`AppText.micro`、`textWeak` 字）；包格式不合格时改显示"需要修改"（`warningSoft` 底、`warning` 字）；点击"需要修改"时：`canCreate` 为真进编辑页，否则弹删除确认。自建插件详情页标题下显示"我建的"标签；按钮区在"打开/卸载"下面加一行"编辑"（`canCreate` 为真时显示，进 `/plugins/:id/edit`）和"删除"（描边按钮，文字 `danger` 色）；只有练习计划的同时带"方案"标签；删除用内联确认块，文字"删除后，这个插件和它记下的内容都会删除"，有练习计划的再加一句已经排好的练习还在、以后不再排新的，确认后调 `DELETE /plugins/mine/:id`，回到上一页（从插件列表进来的回到列表）。
 - **页面只用规定的积木**：插件页由后端返回的页面说明书画出，只能用九种积木：分组标题 `section`、文字 `text`、卡片列表 `card_list`、按钮行 `buttons`、搜索框 `search`、输入框 `input`、空状态 `empty`、提示条 `notice`、图 `chart`。服务端先用 `backend/src/plugins/plugin-output.ts` 检查，不合格的不下发；前端遇到不认识的积木类型就不显示它（`models/plugin_page.dart` 的 `UnsupportedBlock`，`plugin_block_view.dart` 里渲染为空），网页同样跳过（`web/src/plugins/Blocks.tsx`）。新增积木要后端、手机和网页一起改。提示条和紧跟着的按钮是在问用户一件事，合成一组，刚出现时滚到整组都看得见（手机 `plugin_block_view.dart` 的 `_Question`，网页 `Blocks.tsx` 的 `.question`）。
 - **图**：`chart` 积木有三种画法，自建插件按记的内容自动选：只看最近一次的数画折线（`line`），要加起来的数画柱子（`bar`），是/否画格子（`month`，一行一周，从周一排起）。数、文字和刻度都由服务端算好（`backend/src/plugins/recipes/recipe-chart.ts`），App（`frontend/lib/pages/plugins/widgets/plugin_chart_view.dart`，位置在 `chart_layout.dart`）和网页版（`web/src/plugins/Chart.tsx`）只负责画，不引图表库。名字 `AppText.captionStrong`、`textSecondary`，大字 `title`、`textPrimary`，小字和说明 `caption`、`textSecondary`，刻度、日期和星期 `micro`、`textWeak`，格子里的几号 `micro`、`textSecondary`；线、柱子和打勾的格子用 `primary`，网格线和没做的格子用 `border`，还没到的日子只有 `border` 边框。画图区高 140，线宽 2，柱子不宽过 24、顶上圆角 4，格子不大过 40。点一天在那一天上方出提示（`ink` 底，数用 `onInk`、日期用 `onInkWeak`，圆角 `sm`），松手不收，再点同一天或者点图外面才收；折线和柱子能横着滑，竖着滑留给页面滚动。复制图上面的文字：App 长按，网页版点图旁边的「复制」。规格见 `plugin/page`「图的画法」、`plugin/recipes`「记过的内容自动画成图」。
 - **动作之后**：返回新页面时，手机和网页都整页替换、回到顶部、清空输入框；新页面在问用户一件事（提示条和紧跟着的按钮）时不回顶部，留在原来的位置，那一组看不见时滚到看得见，答完也留在原处；只返回提示或动作失败时，保留原来的页面和已输入的文字。输入框没有内容时不能提交。

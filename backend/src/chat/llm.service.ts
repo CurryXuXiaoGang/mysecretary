@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { TasksService } from '../tasks/tasks.service';
 import type { ChatPageContext } from './chat-context';
 import { TaskChangeContext } from '../tasks/task-undo.service';
+import { TaskPlanService } from '../tasks/task-plan.service';
 import { TaskUpdateError } from '../tasks/task-errors';
 import { taskStatusText } from '../tasks/task-status';
 import { PluginChatBridge } from '../plugins/plugin-chat.bridge';
@@ -31,15 +32,13 @@ import { Language } from '../i18n/language';
 import { buildSystemPromptFor, formatNow } from './prompts';
 import { DEFAULT_ASSISTANT_NAME, resolveAssistantName } from '../users/assistant-name';
 import { promptSafeName } from '../users/profile-name';
-import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, recordCorrectionHint, recordedText, resetCorrectionHint, withoutHabitAck } from './claim-guard';
+import { claimsChangeAfterLookup, claimsNoted, claimsOtherChange, claimsScheduled, claimsUndoChange, correctionPrompt, emptyReplyText, honestFailureText, lookupCorrectionPrompt, planCorrectionHint, recordCorrectionHint, recordedText, resetCorrectionHint, userAsks, withoutHabitAck, withoutScheduledAck } from './claim-guard';
 import { formatTaskCards, hasDotLine, rewriteModelText, stripSystemRecords } from './task-cards';
+import { buildPlanTools, pendingPreview } from './plan-tools';
+import type { PlanToolDeps } from './plan-tools';
 import { TestAccountService } from '../test-account/test-account.service';
 import { RESET_TEST_ACCOUNT_TOOL } from '../test-account/test-account.constants';
 import { t } from '../i18n/messages';
-import { GoalPlanCatalog } from '../plugins/goal-plans/goal-plan.catalog';
-import { audienceOf } from '../plugins/plugin.types';
-import { planEndDate, practiceTaskFields } from '../plugins/goal-plans/plan-tasks';
-import type { GoalPlan } from '../plugins/goal-plans/plan-file';
 import { todayCN } from '../common/date.util';
 
 export { claimsTaskChange, claimsUndoChange } from './claim-guard';
@@ -62,10 +61,10 @@ const TITLE_DESCRIPTIONS: Record<Language, { create: string; update: string; sub
 };
 
 // 会改动数据的工具（含测试账户的清空）；其余（查询、同步日历、记住习惯、联网搜索）都不算「动手」
-const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'undo_last_change', RESET_TEST_ACCOUNT_TOOL]);
+const TASK_MUTATION_TOOLS = new Set(['create_task', 'update_task', 'delete_task', 'decompose_task', 'schedule_plan', 'undo_last_change', RESET_TEST_ACCOUNT_TOOL]);
 
 // 成功后要出任务卡片的工具
-const CARD_TOOLS = new Set(['create_task', 'update_task', 'decompose_task']);
+const CARD_TOOLS = new Set(['create_task', 'update_task', 'decompose_task', 'schedule_plan']);
 
 const MAX_SEARCHES_PER_TURN = 2;
 const MAX_DEEP_SEARCHES_PER_TURN = 1;
@@ -126,7 +125,7 @@ export class LlmService {
     private readonly creditService: CreditService,
     private readonly analytics: AnalyticsService,
     @Optional() private readonly pluginBridge?: PluginChatBridge,
-    @Optional() private readonly goalPlanCatalog?: GoalPlanCatalog,
+    @Optional() private readonly taskPlans?: TaskPlanService,
     @Optional() private readonly testAccount?: TestAccountService,
     // private readonly robotService: RobotService;
     // private readonly armService: ArmService;
@@ -141,8 +140,11 @@ export class LlmService {
     language: Language = 'zh',
     plugins: PluginProvider[] = [],
     pluginCards: PluginCardRecord[] = [],
+    lastPreview: PlanToolDeps['lastPreview'] = async () => null,
   ) {
     const userId = user.id;
+    // 装着的练习计划：官方方案和自建插件里的
+    const plans = plugins.flatMap((p) => p.practicePlan ?? []);
     const change: TaskChangeContext = {
       userId,
       batchKey: randomUUID(),
@@ -185,49 +187,7 @@ export class LlmService {
     );
 
     const createTaskTool = tool(
-      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, plan_id, plan_start_stage, status }) => {
-        // 方案相关校验
-        if (plan_id !== undefined) {
-          if (level === 4) {
-            return JSON.stringify({ error: t('plan.error.dayTask', {}, language) });
-          }
-          if (!this.goalPlanCatalog) {
-            return JSON.stringify({ error: t('plan.error.notInstalled', { name: plan_id }, language) });
-          }
-          const plan = await this.goalPlanCatalog.usableFor(plan_id, audienceOf(user));
-          if (!plan) {
-            return JSON.stringify({ error: t('plan.error.notInstalled', { name: plan_id }, language) });
-          }
-          const stage = plan_start_stage ?? 1;
-          if (stage < 1 || stage > plan.stages.length) {
-            return JSON.stringify({ error: t('plan.error.badStage', { max: String(plan.stages.length) }, language) });
-          }
-          const existing = await this.tasksService.findActiveGoalWithPlan(userId, plan_id);
-          if (existing) {
-            return JSON.stringify({ error: t('plan.error.alreadyInUse', { name: plan.name }, language) });
-          }
-          const planStartedOn = todayCN(user.timezone);
-          const periodEnd = planEndDate(plan, stage, planStartedOn);
-          const task = await this.tasksService.createTask({
-            userId,
-            level,
-            title,
-            periodStart: planStartedOn,
-            periodEnd,
-            parentId: parent_id || null,
-            startTime: start_time || null,
-            endTime: end_time || null,
-            estimatedDurationMin: estimated_duration_min || null,
-            description: description || null,
-            source: 1,
-            status: 1,
-            planId: plan_id,
-            planStartStage: stage,
-            planStartedOn,
-          }, change);
-          return JSON.stringify({ done: true, id: task.id, title: task.title });
-        }
-        // 普通建任务（无方案）
+      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, status }) => {
         const task = await this.tasksService.createTask({
           userId,
           level,
@@ -258,8 +218,6 @@ export class LlmService {
           end_time: z.string().optional().describe('日级别专用: 当天结束时间 HH:MM'),
           estimated_duration_min: z.number().optional().describe('日级别专用: 预计耗时（分钟）'),
           description: z.string().optional().describe('任务详细描述'),
-          plan_id: z.string().optional().describe('方案编号，年/月/周目标可带；日级任务禁止传'),
-          plan_start_stage: z.number().int().optional().describe('起步阶段，从 1 开始，默认 1'),
           status: z.number().optional().describe('状态: 1=未完成（默认） 2=已完成（补记已经做过的事时用）'),
         }),
       },
@@ -285,7 +243,8 @@ export class LlmService {
           throw e;
         }
         if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
-        return JSON.stringify({ done: true, id: updated.id });
+        const removed = updated.practicesRemoved;
+        return JSON.stringify({ done: true, id: updated.id, ...(removed ? { practices_removed: removed, message: t('task.practicesRemoved', { count: removed }, language) } : {}) });
       },
       {
         name: 'update_task',
@@ -332,40 +291,24 @@ export class LlmService {
         const parent = await this.tasksService.getTaskById(userId, parent_task_id);
         if (!parent) return JSON.stringify({ error: '父任务不存在' });
 
-        // 判断父任务是否记着可用的方案
-        let plan: GoalPlan | null = null;
-        if (parent.planId && this.goalPlanCatalog) {
-          plan = await this.goalPlanCatalog.usableFor(parent.planId, audienceOf(user));
+        // 正在照计划排的，哪几天几点由系统算；计划卸载了的，还是普通目标
+        if (parent.planSchedule && plans.some((p) => p.id === parent.planId)) {
+          return JSON.stringify({ error: t('plan.error.scheduledByPlan', {}, language) });
         }
 
-        if (plan) {
-          // 方案路径：先全量校验代号，再开始写
-          for (const sub of sub_tasks) {
-            if (!sub.plan_practice) {
-              return JSON.stringify({ error: t('plan.error.practiceMissing', {}, language) });
-            }
-            if (!practiceTaskFields(plan, sub.plan_practice)) {
-              return JSON.stringify({ error: t('plan.error.practiceUnknown', { code: sub.plan_practice }, language) });
-            }
-          }
-        }
-
-        // 单一创建循环：方案路径用 practiceTaskFields 填字段，普通路径用模型给的值
         const created: { id: string; title: string; date: string; startTime: string | null }[] = [];
         for (const sub of sub_tasks) {
-          const fields = plan ? practiceTaskFields(plan, sub.plan_practice!)! : null;
           const task = await this.tasksService.createTask({
             userId,
             level: 4,
-            title: fields ? fields.title : sub.title,
+            title: sub.title,
             periodStart: sub.date,
             periodEnd: sub.date,
             parentId: parent_task_id,
             startTime: sub.start_time || null,
             endTime: sub.end_time || null,
-            estimatedDurationMin: fields ? fields.estimatedDurationMin : (sub.estimated_duration_min || null),
-            description: fields ? fields.description : (sub.description || null),
-            ...(fields ? { planPractice: fields.planPractice } : {}),
+            estimatedDurationMin: sub.estimated_duration_min || null,
+            description: sub.description || null,
             source: 1,
             status: 1,
           }, change);
@@ -385,18 +328,20 @@ export class LlmService {
             end_time: z.string().optional().describe('结束时间 HH:MM'),
             estimated_duration_min: z.number().optional().describe('预计耗时分钟'),
             description: z.string().optional(),
-            plan_practice: z.string().optional().describe('方案练习代号；父目标记着方案且方案可用时必填'),
           })).describe('要创建的日级别子任务列表，最多30条'),
         }),
       },
     );
 
     let undoUsedThisTurn = false;
+    // 这一轮照计划排过。撤销会跳过这一轮自己的改动，接着撤的就是更早的那批
+    let planScheduledThisTurn = false;
     const undoLastChangeTool = tool(
       async () => {
         if (undoUsedThisTurn) {
           return JSON.stringify({ error: '这一轮对话已经撤销过一次修改，一次请求只能撤销一批改动' });
         }
+        if (planScheduledThisTurn) return JSON.stringify({ error: t('plan.error.undoNextTurn', {}, language) });
         const result = await this.tasksService.undoLastChange(userId, change.batchKey);
         if (result?.done) {
           undoUsedThisTurn = true;
@@ -579,7 +524,12 @@ export class LlmService {
             ),
           ]
         : [];
-    return [...tools, ...resetTools, ...pluginTools];
+    const planTools = this.taskPlans
+      ? buildPlanTools(user, plans, language, pluginCards, change, {
+          plans: this.taskPlans, lastPreview, now: () => new Date(), onScheduled: () => { planScheduledThisTurn = true; },
+        })
+      : [];
+    return [...tools, ...resetTools, ...planTools, ...pluginTools];
   }
 
   buildSystemPrompt(user: User, language: Language = 'zh', pageContext?: ChatPageContext, plugins: PluginProvider[] = []): string {
@@ -702,11 +652,12 @@ export class LlmService {
     pageContext?: ChatPageContext,
     pluginCards: PluginCardRecord[] = [],
     stats: TurnStats = { toolCalls: 0 },
+    lastPreview?: PlanToolDeps['lastPreview'],
   ): AsyncGenerator<string> {
     const plugins = await (this.pluginBridge?.installedFor(user) ?? Promise.resolve([]));
     // 会改动数据的插件工具成功后，和任务修改工具一样算"动过手"（plugin/chat「能力调用的隔离与出错」）
     const pluginDataTools = this.pluginBridge?.dataChangingToolNames(plugins) ?? new Set<string>();
-    const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards);
+    const tools = this.buildTools(user, sourceMessageId, language, plugins, pluginCards, lastPreview);
     const llmWithTools = this.llm.bindTools(tools);
     const systemPrompt = this.buildSystemPrompt(user, language, pageContext, plugins);
 
@@ -735,6 +686,21 @@ export class LlmService {
     let sentText = false;
     // 记住过习惯：回复里的「记好了」指的是习惯
     let habitSaved = false;
+    // 给看过、想排，还没排进日程的计划；一开始是前几轮给看过的
+    const plansWaiting = new Set<string>();
+    if (this.taskPlans && lastPreview) {
+      for (const { practicePlan: plan } of plugins) {
+        if (plan && (await pendingPreview(user.id, plan.id, { plans: this.taskPlans, lastPreview }))) plansWaiting.add(plan.id);
+      }
+    }
+    // 前几轮给看过、还没排，用户这句就当是在答应。他在问事情时不算：「明天的会已经安排好了」是在说现状
+    const agreeing = plansWaiting.size > 0 && !userAsks(userMessage);
+    // 这一轮给看过，或者想排、不管排没排成
+    let planToolCalled = false;
+    // 早就照看过的排好了、用户又说了一次行的计划：说「已经排好了」是实话。之后又给看了新的就不是了
+    const plansDoneBefore = new Set<string>();
+    // 这一轮给看成的每份计划，给看时写好的那句
+    const plansShown = new Map<string, string>();
     const review = pageContext?.kind === 'review' ? pageContext : undefined;
 
     for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -749,25 +715,34 @@ export class LlmService {
 
       // 没动手却声称办好：这条回复不发给用户（也就不会存进聊天记录），先让模型真的去做；只纠正一次
       const claimsUndo = claimsUndoChange(text, language);
-      const claimsOtherChangeNow = claimsOtherChange(text, language, webSearchSucceeded);
+      const plain = plansDoneBefore.size > 0 ? withoutScheduledAck(text, plansDoneBefore.size) : text;
+      const claimsOtherChangeNow = claimsOtherChange(plain, language, webSearchSucceeded);
       const claimsWithoutAction = claimsOtherChangeNow || (claimsUndo && !undoCalledThisTurn);
       // 一次改动都没成功，却写了条数不为零的系统记录
       const claimsByRecord = fakeRecord && successfulMutations === 0;
       const noToolWorked = successfulToolCalls === 0;
       const onlyLookedUp = successfulToolCalls > 0 && successfulMutations === 0;
-      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(text) : text, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
+      const claimsAfterLookup = onlyLookedUp && (claimsChangeAfterLookup(habitSaved ? withoutHabitAck(plain) : plain, language, webSearchSucceeded) || (claimsUndo && !undoCalledThisTurn));
       // 复盘页：没改成就说目标的结果记下了。刚记住习惯的，「记下了」说的是习惯，不看
-      const unrecorded = !!review && !habitSaved && successfulMutations === 0 && claimsNoted(text, userMessage, language);
-      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded)) {
+      const unrecorded = !!review && !habitSaved && successfulMutations === 0 && claimsNoted(plain, userMessage, language);
+      // 照计划排的还没排进日程，就说「排好了」
+      const claimsPlanDone = (agreeing || planToolCalled) && successfulMutations === 0 && claimsScheduled(plain, language);
+      if (!hasCalls && ((noToolWorked && claimsWithoutAction) || claimsAfterLookup || claimsByRecord || unrecorded || claimsPlanDone)) {
         if (!correctionUsed) {
           correctionUsed = true;
           this.logger.warn(`${noToolWorked ? '模型没有调用工具' : '模型只查询过、没有改动任务'}就声称已办好，已要求它重做`);
-          const hint = (user.isTest ? resetCorrectionHint(language) : '') + (review ? recordCorrectionHint(language) : '');
+          const hint = (user.isTest ? resetCorrectionHint(language) : '') + (review ? recordCorrectionHint(language) : '') + (plugins.some((p) => p.practicePlan) ? planCorrectionHint(language) : '');
           messages.push(new HumanMessage((noToolWorked ? correctionPrompt(language) : lookupCorrectionPrompt(language)) + hint));
           continue;
         }
         this.logger.warn('纠正之后模型仍然没有调用工具，已如实告诉用户没有成功');
-        const failure = review?.goals.length ? recordedText(review.month, review.goals, language) : honestFailureText(language);
+        // 给看过计划的，卡片就在下面，再问一遍才对得上；早就排好的，再说一遍也不用排；前几轮给看过、这一轮没去排却说排好了的，说清楚还没照那份排，
+        // 说的是别的事、被误拦了，这句也是实话。目标的结果也说记下了的，先说清楚没记
+        const recorded = review?.goals.length && (unrecorded || plansShown.size === 0) ? [recordedText(review.month, review.goals, language)] : [];
+        const planned = plansShown.size > 0 ? [t('plan.say.nothingYet', {}, language), ...plansShown.values()]
+          : plansDoneBefore.size > 0 && plansWaiting.size === 0 ? [t('plan.say.already', {}, language)]
+          : claimsPlanDone && plansWaiting.size > 0 && !planToolCalled ? [t('plan.say.stillWaiting', {}, language)] : [];
+        const failure = [...recorded, ...planned].join('\n') || honestFailureText(language);
         yield `data: ${JSON.stringify({ type: 'text', content: failure })}\n\n`;
         yield `data: ${JSON.stringify({ type: 'done', outputTokens: this.outputTokensOf(response) })}\n\n`;
         return;
@@ -814,6 +789,15 @@ export class LlmService {
             ok = false;
             result = `工具执行出错: ${e}`;
             this.logger.error(`Tool ${toolCall.name} failed: ${e}`);
+          }
+          if (toolCall.name === 'preview_plan' || toolCall.name === 'schedule_plan') {
+            const planId = String(toolCall.args.plan_id);
+            planToolCalled = true;
+            const already = result.includes('"already":true');
+            plansDoneBefore[already ? 'add' : 'delete'](planId);
+            plansWaiting[already ? 'delete' : 'add'](planId);
+            const say = ok && toolCall.name === 'preview_plan' && JSON.parse(result).say;
+            if (say) plansShown.set(planId, say);
           }
           this.recordTool(user, toolCall.name, ok, pageContext);
         }

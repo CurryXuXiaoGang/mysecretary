@@ -11,6 +11,9 @@ import {
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 
+/** 照计划排的目标上记着的排法。days 里 1 是周一；byUser 是日子由用户自己说的；through 是排到了哪天；weeks 是排的时候一共几周；preview 是照哪条消息里给看过的那份排的 */
+export interface TaskPlanSchedule { days: number[]; byUser: boolean; time: string; through: string; weeks: number; preview: string }
+
 @Entity('tasks')
 @Index(['userId', 'level', 'periodStart', 'periodEnd'])
 @Index(['parentId'])
@@ -96,6 +99,10 @@ export class Task {
 
   @Column({ name: 'plan_practice', type: 'varchar', length: 40, nullable: true })
   planPractice: string | null;
+
+  // 只有照计划排的目标有；以前按方案建的目标没记，是空的
+  @Column({ name: 'plan_schedule', type: 'jsonb', nullable: true })
+  planSchedule: TaskPlanSchedule | null;
 
   // 第一次延期之前的日期；没延期过为空，读的时候用 originalDate ?? periodStart
   @Column({ name: 'original_date', type: 'date', nullable: true })

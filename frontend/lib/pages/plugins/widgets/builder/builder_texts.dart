@@ -33,11 +33,18 @@ String issueText(AppLocalizations l, StepIssue issue) {
     BuilderProblem.remindDay => l.pluginBuilderNeedRemindDay,
     BuilderProblem.remindText => l.pluginBuilderNeedRemindText,
     BuilderProblem.tooManyTimes => l.pluginBuilderTooManyTimes(max),
+    BuilderProblem.planMissing => l.pluginBuilderNeedPlan,
+    BuilderProblem.planStageName => l.pluginBuilderNeedPlanStageName,
+    BuilderProblem.planPractice => l.pluginBuilderNeedPlanPractice,
+    BuilderProblem.planOutcome => l.pluginBuilderNeedPlanOutcome,
+    BuilderProblem.planTooOften => l.pluginBuilderPlanTooOften(max),
+    BuilderProblem.planTooLong => l.pluginBuilderPlanTooLong(max),
   };
 }
 
-/// 这一处有没有自己的输入框（不对的标在输入框下面）；没有的写在按钮上方
-bool _hasInput(String path) => !const {'record.fields', 'abilities', 'page.show'}.contains(path) && !path.endsWith('.when');
+/// 这一处有没有自己的输入框（不对的标在输入框下面，一周练太多次的标在那一段的卡上）；没有的写在按钮上方
+bool _hasInput(String path) =>
+    !const {'record.fields', 'abilities', 'page.show', 'plan.stages'}.contains(path) && !path.endsWith('.when');
 
 /// 按钮上方的几行：没有输入框可标的问题一条一行，然后是"还差：……"（同样的话只说一遍）
 List<String> footerLines(AppLocalizations l, List<StepIssue> issues) {

@@ -20,7 +20,7 @@ import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/reminder_fakes.dart';
 
-PluginSummary _plugin({String id = 'ai-news', String name = '每日AI新闻', String kind = 'plugin'}) => PluginSummary(
+PluginSummary _plugin({String id = 'ai-news', String name = '每日AI新闻', String kind = 'plugin', bool hasPlan = false}) => PluginSummary(
   id: id,
   name: name,
   intro: '每天的 AI 新闻',
@@ -29,6 +29,7 @@ PluginSummary _plugin({String id = 'ai-news', String name = '每日AI新闻', St
   hasDailyCard: true,
   installed: true,
   kind: kind,
+  hasPlan: hasPlan,
 );
 
 class _FakePluginsNotifier extends PluginsNotifier {
@@ -95,15 +96,41 @@ void main() {
       await tester.tap(find.text('卸载'));
       await tester.pumpAndSettle();
       expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsOneWidget);
+      expect(find.textContaining('已经排好的任务'), findsNothing, reason: '没有练习计划的，还是原来那一句');
     });
 
     testWidgets('方案插件：卸载确认说明不会删除已经排好的任务', (tester) async {
-      await pumpManage(tester, [_plugin(id: 'plan-expression-12w', name: '表达力 12 周', kind: 'plan')]);
+      await pumpManage(tester, [_plugin(id: 'plan-expression-12w', name: '表达力 12 周', kind: 'plan', hasPlan: true)]);
       await tester.tap(find.text('卸载'));
       await tester.pumpAndSettle();
       expect(find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排'), findsOneWidget);
       expect(find.text('卸载后，这个插件为你保存的数据会被删除'), findsNothing);
     });
+
+    testWidgets('又记东西又有计划的：卸载确认里两句都说，先说数据会删除', (tester) async {
+      await pumpManage(tester, [_plugin(id: 'u-abc12345', name: '体重记录', kind: 'recipe', hasPlan: true)]);
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      final data = find.text('卸载后，这个插件为你保存的数据会被删除');
+      final tasks = find.text('卸载后不会删除已经排好的任务，之后按普通目标继续排');
+      expect([data.evaluate().length, tasks.evaluate().length], [1, 1]);
+      expect(tester.getTopLeft(tasks).dy, greaterThan(tester.getBottomLeft(data).dy));
+    });
+
+    for (final (locale, scale) in [(testZh, 2.0), (testEn, 1.3)]) {
+      testWidgets('又记东西又有计划的：小屏加大字号，卸载确认也看得全（$locale，$scale 倍）', (tester) async {
+        tester.view
+          ..physicalSize = const Size(320, 568)
+          ..devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await pumpManage(tester, [_plugin(id: 'u-abc12345', name: '体重记录', kind: 'recipe', hasPlan: true)], locale: locale);
+        await tester.tap(find.byType(TextButton));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('取消卸载：不发出卸载请求', (tester) async {
       await pumpManage(tester, [_plugin()]);

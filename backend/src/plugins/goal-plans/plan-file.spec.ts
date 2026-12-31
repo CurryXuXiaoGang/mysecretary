@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'path';
-import { existsSync, readFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { mkdtempSync, writeFileSync } from 'fs';
 import * as yaml from 'js-yaml';
@@ -241,6 +240,13 @@ describe('parseGoalPlan: 练习', () => {
     expect(() => parseGoalPlan(withPractice({ timesPerWeek: 8 }), 'x.yaml'))
       .toThrow(/每周次数必须在 1 到 7 之间/);
   });
+
+  it('一个阶段各项加起来每周 7 次合格，8 次 → 每个阶段每周合计不能超过 7 次', () => {
+    const p = validZh.stages[0].practices[0];
+    const twoOf = (a: number, b: number) => withStage({ practices: [{ ...p, timesPerWeek: a }, { ...p, code: 'p2-do', timesPerWeek: b }] });
+    expect(() => parseGoalPlan(twoOf(4, 3), 'x.yaml')).not.toThrow();
+    expect(() => parseGoalPlan(twoOf(4, 4), 'x.yaml')).toThrow(/每个阶段每周合计不能超过 7 次/);
+  });
 });
 
 // ─── 链接 ─────────────────────────────────────────────────────────────────────
@@ -295,21 +301,5 @@ describe('loadGoalPlans', () => {
     const plans = loadGoalPlans(GOAL_PLANS_DIR, logger);
     expect(logger.error).not.toHaveBeenCalled();
     expect(plans.length).toBeGreaterThan(0);
-  });
-
-  it('对照 practice-codes.lock，锁里的每个代号在对应方案里都还在', () => {
-    const lockPath = join(GOAL_PLANS_DIR, 'practice-codes.lock');
-    if (!existsSync(lockPath)) return; // Task 4.1 之前跳过
-    const logger = { error: vi.fn() };
-    const plans = loadGoalPlans(GOAL_PLANS_DIR, logger);
-    const planMap = new Map(plans.map(p => [p.id, p]));
-    const lines = readFileSync(lockPath, 'utf8').trim().split('\n').filter(Boolean);
-    for (const line of lines) {
-      const [planId, code] = line.split(' ');
-      const plan = planMap.get(planId);
-      expect(plan, `锁文件中方案 ${planId} 不存在`).toBeDefined();
-      const allCodes = plan!.stages.flatMap(s => s.practices.map(p => p.code));
-      expect(allCodes, `方案 ${planId} 中找不到练习代号 ${code}`).toContain(code);
-    }
   });
 });

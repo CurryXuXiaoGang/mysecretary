@@ -9,13 +9,14 @@ const say: Record<Problem, Key> = {
   tooMany: 'pluginBuilderTooManyItems', tooManyAbilities: 'pluginBuilderTooManyDoes', tooFewOptions: 'pluginBuilderTooFewOptions', tooManyOptions: 'pluginBuilderTooManyOptions',
   optionTooLong: 'pluginBuilderOptionTooLong', optionDuplicate: 'pluginBuilderOptionDuplicate', optionLocked: 'pluginBuilderOptionLocked', tooManyLines: 'pluginBuilderTooManyPool',
   lineTooLong: 'pluginBuilderLineTooLong', pagePool: 'pluginBuilderPageNeedsLines', remindTime: 'pluginBuilderNeedRemindTime', remindDay: 'pluginBuilderNeedRemindDay',
-  remindText: 'pluginBuilderNeedRemindText', tooManyTimes: 'pluginBuilderTooManyTimes',
+  remindText: 'pluginBuilderNeedRemindText', tooManyTimes: 'pluginBuilderTooManyTimes', planMissing: 'pluginBuilderNeedPlan', planStageName: 'pluginBuilderNeedPlanStageName',
+  planPractice: 'pluginBuilderNeedPlanPractice', planOutcome: 'pluginBuilderNeedPlanOutcome', planTooOften: 'pluginBuilderPlanTooOften', planTooLong: 'pluginBuilderPlanTooLong',
 };
 export const issueText = ({ path, problem, max = 0 }: Issue): string =>
   (path.endsWith('.when') ? t('pluginBuilderWhenTooLong') : t(say[problem], { max, n: Number(path.split('.').at(-1)) + 1 }));
 
 // 没有自己的框可标的问题，写在按钮上方
-const boxless = (path: string) => ['record.fields', 'abilities', 'page.show', 'remind.times'].includes(path) || path.endsWith('.when');
+const boxless = (path: string) => ['record.fields', 'abilities', 'page.show', 'remind.times', 'plan.stages'].includes(path) || path.endsWith('.when');
 // 按钮上方的几行：没有框可标的一条一行，然后是「还差：……」，同样的话只说一遍
 export function footerLines(issues: Issue[]): string[] {
   const missing = [...new Set(issues.filter((i) => i.missing).map(issueText))];

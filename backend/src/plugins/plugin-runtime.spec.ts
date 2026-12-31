@@ -1,5 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach } from 'vitest';
 import { DataSource } from 'typeorm';
+import { collectLogs } from '../testing/logs';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { User } from '../users/entities/user.entity';
 import { PluginInstallation } from './entities/plugin-installation.entity';
@@ -184,6 +185,23 @@ describe.skipIf(!ds)('PluginRuntime', () => {
     await installations.install(userId, 'bad2');
     const cards = await runtime.dailyCards(makeUser());
     expect(cards.map(c => c.pluginId)).toEqual(['good']);
+  });
+
+  it('dailyCards：出错时日志只写种类，原话里的用户内容不写；我们自己写的原因照旧写', async () => {
+    class InternalServerError extends Error {}
+    const daily = (id: string, dailyCardResult: unknown) => new FakePluginProvider({ id, hasDailyCard: true, dailyCardResult: dailyCardResult as never });
+    const said = Object.assign(new InternalServerError('500 每天写一句话，提醒我膝盖有旧伤'), { status: 500 });
+    const runtime = makeRuntime([daily('ai', said), daily('shape', { title: 1, blocks: [] }), daily('slow', 'hang')], 50);
+    for (const id of ['ai', 'shape', 'slow']) await installations.install(userId, id);
+
+    const printed = collectLogs();
+    const cards = await runtime.dailyCards(makeUser()).finally(() => vi.restoreAllMocks());
+    expect(cards).toEqual([]);
+    expect(printed).toEqual([
+      ['warn', '插件 ai 每日卡片出错：InternalServerError 500'],
+      ['warn', expect.stringMatching(/^插件 shape 每日卡片出错：插件输出不合格：./)],
+      ['warn', '插件 slow 每日卡片出错：超时'],
+    ]);
   });
 
   it('dailyCards：没有安装插件返回空列表', async () => {

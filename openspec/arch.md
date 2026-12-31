@@ -45,10 +45,10 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account`、`review-advice`（只读存着的建议） |
 | `tasks` | 四级任务查询、按月复盘统计和到期目标的结果（`tasks/monthly-review.ts`）、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `review-advice` | 秘书按一个月的复盘数据写建议：先占位再单独调一次模型，写成了才扣点并存下来 | `/review-advice` | `tasks`、`billing` |
-| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins` |
+| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；第一个先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |
-| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是拆解方案（方案文件检查、`GoalPlanProvider` 生成、只读方案目录 `GoalPlanCatalog` 和「按方案填任务」纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
+| `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证、PKCE OAuth）；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是练习计划（官方方案的文件检查和 `GoalPlanProvider`；官方方案和自建计划都是 `PracticePlan`，哪几天几点、给用户看的一句话和卡片、任务怎么填都是纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件 | `/plugins` | `billing`、`test-account`（只读名单） |
 | `test-account` | 作者自用的测试账户：切换、整号清空（每天 04:00、聊天工具、按钮）、主人名单 | `/test-account` | `billing`；清空时用 `users` 的个人数据表清单 |
 | `feedback` | 收用户反馈并写库，定时调分诊 Lambda 同步成 Issue | `/feedback` | - |
 | `voice` | 语音转写的 WebSocket 网关，转发给 Amazon Transcribe；App 带 `Authorization` 头，网页带登录 Cookie | WebSocket `/api/voice/transcribe` | `session` |
@@ -57,7 +57,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `search` | 封装 Tavily，没配密钥时关闭 | 无 | - |
 | `health` | `GET /health`，不依赖数据库和外部服务 | `/health`（在全局前缀之外） | - |
 
-`common/`（鉴权守卫、装饰器、日期和错误工具）和 `i18n/`（面向用户的中英文文案）不是 Nest 模块，是被各模块直接引用的共享代码。`robot`、`arm`、`camera` 有模块文件，但没有被 `AppModule` 或任何运行中的模块引入，`backend/src/startup-without-zeromq.spec.ts` 保证应用启动时不会加载 zeromq（`chat/robot-tools`）。
+`common/`（鉴权守卫、装饰器，日期、错误和聊天里那行任务怎么写的工具）和 `i18n/`（面向用户的中英文文案）不是 Nest 模块，是被各模块直接引用的共享代码。`robot`、`arm`、`camera` 有模块文件，但没有被 `AppModule` 或任何运行中的模块引入，`backend/src/startup-without-zeromq.spec.ts` 保证应用启动时不会加载 zeromq（`chat/robot-tools`）。
 
 ### 前端（`frontend/lib/`）
 

@@ -69,7 +69,8 @@ export class PluginChatBridge {
     const timezone = user.timezone || 'Asia/Shanghai';
     const today = dateToCN(now, timezone);
     const asked = lastAsked(reminder, now, timezone);
-    const names = provider.capabilities.map(c => c.name);
+    // 看计划只是翻内容，不能用来回答。算进去的话，不记东西的插件会被当成能记：用户回一句"练完了"，秘书会去翻计划、还说记下了
+    const names = provider.capabilities.map(c => c.name).filter(name => name !== 'view_plan');
     return {
       kind: 'plugin-question',
       name: pick(provider.manifest.name, user.language),

@@ -84,12 +84,12 @@
           "type": "enum",
           "values": [
             "query_tasks", "create_task", "update_task", "delete_task", "decompose_task", "undo_last_change",
-            "sync_calendar", "update_user_habit", "web_search",
+            "sync_calendar", "update_user_habit", "web_search", "preview_plan", "schedule_plan",
             "plugin_ai_news__today",
             "plugin_feishu_notes__add_note", "plugin_feishu_notes__search_notes", "plugin_feishu_notes__recent_notes",
             "plugin_plan_expression_12w__view_plan",
             "plugin_custom__add_record", "plugin_custom__show_recent", "plugin_custom__ask_model",
-            "plugin_custom__suggest_tasks", "plugin_custom__list_records", "plugin_custom__remove_records"
+            "plugin_custom__suggest_tasks", "plugin_custom__list_records", "plugin_custom__remove_records", "plugin_custom__view_plan"
           ]
         },
         "ok": { "type": "bool" }
@@ -179,16 +179,16 @@
           "type": "enum",
           "values": [
             "purpose", "logSetup", "logTalk", "logDaily", "logRemind", "dailySetup", "dailyContent",
-            "writeSetup", "writeTalk", "inboxSetup", "remindSetup", "remindTime", "result", "more"
+            "writeSetup", "writeTalk", "inboxSetup", "remindSetup", "remindTime", "planWish", "planStages", "result", "more"
           ]
         },
-        "purpose": { "type": "enum", "values": ["log", "daily", "write", "inbox", "remind"], "optional": true }
+        "purpose": { "type": "enum", "values": ["log", "daily", "write", "inbox", "remind", "practice"], "optional": true }
       }
     },
     "plugin_created": {
       "by": "server", "platforms": ["app", "web"],
       "fields": {
-        "purpose": { "type": "enum", "values": ["log", "daily", "write", "inbox", "remind"] },
+        "purpose": { "type": "enum", "values": ["log", "daily", "write", "inbox", "remind", "practice"] },
         "has_reminder": { "type": "bool" }
       }
     },

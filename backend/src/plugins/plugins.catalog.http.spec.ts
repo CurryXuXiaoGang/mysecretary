@@ -1,10 +1,14 @@
 import { describe, it, expect, afterAll, beforeAll, beforeEach } from 'vitest';
 import request from 'supertest';
+import { Logger } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { createTestDataSource, destroyTestDataSource } from '../testing/test-db';
 import { FakePluginProvider } from './testing/fake-plugin';
-import { createPluginsApp, PLUGINS_ENTITIES, resetPluginsDb } from './testing/plugins-http-fixture';
+import { createPluginsApp, insertRecipe, PLUGINS_ENTITIES, resetPluginsDb } from './testing/plugins-http-fixture';
+import { PUSHUPS } from './testing/pushups';
 import { AiNewsProvider } from './ai-news/ai-news.provider';
+import { GoalPlanProvider } from './goal-plans/goal-plan.provider';
+import { GOAL_PLANS_DIR, loadGoalPlans } from './goal-plans/plan-file';
 import type { AccountConnector, TokenSet } from './plugin.types';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -369,6 +373,62 @@ describe.skipIf(!ds)('GET /api/plugins：kind 字段', () => {
       .set({ Authorization: `Bearer ${kindCtx.tokenFor(userA)}` });
     expect(res.status).toBe(200);
     expect(res.body.kind).toBe('plan');
+  });
+});
+
+describe.skipIf(!ds)('插件目录：有没有练习计划，是不是方案', () => {
+  const EXPRESSION = 'plan-expression-12w';
+  const REMIND = { times: ['21:00'], days: [1], text: '今天练了吗？' };
+  const { plan: _plan, ...NO_PLAN } = PUSHUPS;
+
+  let ctx: Awaited<ReturnType<typeof createPluginsApp>>;
+  let userA: string;
+
+  beforeAll(async () => {
+    const official = loadGoalPlans(GOAL_PLANS_DIR, { error: (msg) => { throw new Error(msg); } }).map(p => new GoalPlanProvider(p));
+    ctx = await createPluginsApp(ds!, [FAKE_PROVIDER, ...official]);
+  });
+  afterAll(async () => {
+    await ctx?.app.close();
+  });
+  beforeEach(async () => {
+    [userA] = await resetPluginsDb(ds!);
+  });
+
+  const send = (method: 'get' | 'post' | 'delete', path = '') =>
+    request(ctx.baseUrl)[method](`/api/plugins${path}`).set({ Authorization: `Bearer ${ctx.tokenFor(userA)}` });
+
+  it('Scenario 只有计划的插件算方案：列表和详情都写明类别、是不是我建的、有没有计划；官方的拆解方案都算有', async () => {
+    const pushups = await insertRecipe(ds!, userA, PUSHUPS);
+    const both = await insertRecipe(ds!, userA, { ...PUSHUPS, remind: REMIND });
+    const remindOnly = await insertRecipe(ds!, userA, { ...NO_PLAN, remind: REMIND });
+    const list = (await send('get')).body as Array<{ id: string }>;
+    for (const [id, expected] of [
+      [pushups, { kind: 'plan', mine: true, hasPlan: true }],
+      [both, { kind: 'recipe', mine: true, hasPlan: true }],
+      [remindOnly, { kind: 'recipe', mine: true, hasPlan: false }],
+      [EXPRESSION, { kind: 'plan', mine: false, hasPlan: true }],
+      ['test-plugin', { kind: 'plugin', mine: false, hasPlan: false }],
+    ] as const) {
+      expect(list.find(p => p.id === id), id).toMatchObject(expected);
+      expect((await send('get', `/${id}`)).body, id).toMatchObject(expected);
+    }
+  });
+
+  it('读不出来的自建插件：标明没有计划', async () => {
+    const id = await insertRecipe(ds!, userA, { ...PUSHUPS, name: '' });
+    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    const list = (await send('get')).body as Array<{ id: string }>;
+    errorSpy.mockRestore();
+    expect(list.find(p => p.id === id)).toMatchObject({ kind: 'recipe', needsFix: true, hasPlan: false });
+  });
+
+  it('Scenario 卸载自建的计划：插件里的计划还在，能重新装上、打开', async () => {
+    const id = await insertRecipe(ds!, userA, PUSHUPS, { install: true });
+    expect((await send('delete', `/${id}/installation`)).body).toEqual({ installed: false });
+    expect(await ds!.query('SELECT package FROM user_plugins WHERE id = $1', [id])).toEqual([{ package: PUSHUPS }]);
+    expect((await send('post', `/${id}/installation`)).body).toEqual({ installed: true });
+    expect((await send('get', `/${id}/page`)).body.title).toBe('俯卧撑');
   });
 });
 
