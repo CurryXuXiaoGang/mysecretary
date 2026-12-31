@@ -40,6 +40,7 @@ export const MESSAGES = {
   'task.goalNotLinkable': { zh: '从目标拆出来的任务固定属于那个目标，目标本身也不能归到别的目标', en: "Tasks broken out of a goal stay with that goal, and goals can't be linked to other goals." },
   'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },
   'task.planAlwaysSplit': { zh: '照练习计划排的目标不能改成不拆；想停可以说不练了', en: "A goal scheduled from a practice plan can't be set to not break down. To stop, say you're done practicing." },
+  'task.onlyGoalOutcome': { zh: '只有年、季、月、周目标可以记结果', en: 'Only year, quarter, month or week goals can have a result recorded.' },
   'task.badMonth': { zh: '时间段写错了', en: 'Invalid time period.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',

@@ -302,6 +302,16 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       expect(await row(ticked)).toMatchObject({ status: 2, parent_id: id });
     });
 
+    it('删日级任务时刚打的勾：撤销后勾还在', async () => {
+      const id = await daily();
+
+      await whileTicking(id, () => tasks.deleteTask(id, user, change()));
+
+      expect(await row(id)).toBeUndefined();
+      await tasks.undoLastChange(user);
+      expect(await row(id)).toMatchObject({ status: 2 });
+    });
+
     it('撤销新建目标时刚给它下面打的勾：那条留下', async () => {
       const created = await tasks.createTask({ userId: user, level: 2, title: '读书', periodStart: '2026-12-01', periodEnd: '2026-12-31', source: 1 }, change());
       const ticked = await daily({ parent_id: created.id });

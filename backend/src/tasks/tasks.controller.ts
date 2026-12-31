@@ -6,12 +6,33 @@ import { taskNotFound } from './task-errors';
 import { periodOfDate, REVIEW_VIEWS, requirePeriod, type Period } from './review-period';
 import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from 'class-validator';
 import { t } from '../i18n/messages';
 
 class SetCompletionDto {
   @IsBoolean()
   completed: boolean;
+}
+
+class SetOutcomeDto {
+  @IsIn([1, 2, 4])
+  status: number;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
+class SetGoalDto {
+  // 要么是编号，要么明说 null（不归）；没带这一项的不算
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  goalId: string | null;
+}
+
+// 编号不像编号的不拿去查库
+function requireId(id: string): void {
+  if (!/^\d{1,18}$/.test(id)) throw taskNotFound();
 }
 
 // 都不带是当月；只带 view 是那种视图的当前这一期；带 period 时视图看编号的格式，view 对不上的算写错
@@ -83,9 +104,9 @@ export class TasksController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: '任务详情（含层级链路）' })
+  @ApiOperation({ summary: '任务详情（含层级链路；日级任务带归属的目标和可选的目标，目标带归到它的事）' })
   async getById(@CurrentUser() user: User, @Param('id') id: string) {
-    const task = await this.tasksService.getTaskById(user.id, id);
+    const task = await this.tasksService.getTaskDetail(user.id, id, user.timezone);
     if (!task) return { error: t('task.notFound') };
     return task;
   }
@@ -97,11 +118,27 @@ export class TasksController {
     return this.tasksService.setDailyTaskCompletion(id, user.id, body.completed, user.timezone);
   }
 
+  @Patch(':id/outcome')
+  @ApiOperation({ summary: '记年、季、月、周目标的结果：1 未完成、2 达成、4 没做到（可带原因）' })
+  async setOutcome(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetOutcomeDto) {
+    requireId(id);
+    await this.tasksService.setGoalOutcome(id, user.id, body.status, body.note, user.timezone);
+    return { success: true };
+  }
+
+  @Patch(':id/goal')
+  @ApiOperation({ summary: '把日级任务归到一个目标，goalId 为 null 表示不归' })
+  async setGoal(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetGoalDto) {
+    requireId(id);
+    await this.tasksService.setTaskGoal(id, user.id, body.goalId, user.timezone);
+    return { success: true };
+  }
+
   @Delete(':id')
   @HttpCode(200)
   @ApiOperation({ summary: '直接删除一条日级任务（年、月、周目标只能通过聊天删除）' })
   async deleteTask(@CurrentUser() user: User, @Param('id') id: string) {
-    if (!/^\d{1,18}$/.test(id)) throw taskNotFound();
+    requireId(id);
     await this.tasksService.deleteDailyTask(id, user.id);
     return { success: true };
   }

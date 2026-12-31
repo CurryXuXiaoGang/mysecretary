@@ -13,7 +13,7 @@ import { withTaskHistory } from './task-history';
 import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
 import { buildMonthlyReview, buildReviewGoals, MAX_GOALS, toReviewGoal } from './monthly-review';
-import type { MonthlyReview, ReviewGoal, ReviewGoals } from './monthly-review';
+import type { GoalOutcome, MonthlyReview, ReviewGoal, ReviewGoals } from './monthly-review';
 import { requirePeriod, shiftPeriod } from './review-period';
 import type { Period, ReviewView } from './review-period';
 import {
@@ -31,6 +31,22 @@ const FIRST_DATE = 'COALESCE(t.original_date, t.period_start)';
 // 每种复盘视图对应的目标大小（goalRank）：列到期目标时列到这一级为止，之前、以后到期只列这一级
 const VIEW_RANK: Record<ReviewView, number> = { week: 1, month: 2, quarter: 3, year: 4 };
 const listedLevels = (view: ReviewView): number[] => GOAL_LEVELS.filter((level) => goalRank(level) <= VIEW_RANK[view]);
+
+// 目标详情最多列几条归到它的事
+const MAX_LINKED = 20;
+
+type GoalBrief = Pick<Task, 'id' | 'title' | 'level'>;
+const goalBrief = ({ id, title, level }: GoalBrief): GoalBrief => ({ id: String(id), title, level: Number(level) });
+
+/** 任务详情页多返回的：日级任务有 goal、goalOptions，目标有 split、outcome、practices、linked */
+export interface TaskDetailExtras {
+  goal?: (GoalBrief & { from: 'split' | 'link' }) | null;
+  goalOptions?: GoalBrief[];
+  split?: boolean;
+  outcome?: GoalOutcome;
+  practices?: number;
+  linked?: { total: number; done: number; tasks: Array<Pick<Task, 'id' | 'title' | 'periodStart' | 'status'>> };
+}
 
 export type PeriodReview = { view: ReviewView; period: string; start: string; end: string; previous: string | null; next: string | null }
   & MonthlyReview & ReviewGoals
@@ -249,6 +265,61 @@ export class TasksService {
     return usable.length === 0;
   }
 
+  // 详情页：任务本身和上级链，再加归属或归到它的事
+  async getTaskDetail(userId: string, taskId: string, timezone?: string): Promise<(Task & { ancestors?: Task[] } & TaskDetailExtras) | null> {
+    const task = await this.getTaskById(userId, taskId);
+    if (!task) return null;
+    if (task.level === 4) return { ...task, ...(await this.goalOfDaily(userId, task)) };
+    if (!isGoal(task.level)) return task;
+    return { ...task, ...(await this.goalDetail(userId, task, timezone)) };
+  }
+
+  private async goalOfDaily(userId: string, task: Task & { ancestors?: Task[] }): Promise<TaskDetailExtras> {
+    if (task.parentId) {
+      // ancestors 是原始数据库行（下划线列名），大的在前：最后一个目标就是最近的那个
+      const rows = (task.ancestors ?? []) as unknown as Array<GoalBrief & { user_id: string }>;
+      const goal = rows.filter((row) => isGoal(Number(row.level)) && String(row.user_id) === String(userId)).pop();
+      return { goal: goal ? { ...goalBrief(goal), from: 'split' } : null, goalOptions: [] };
+    }
+    // 目标删了 goalId 还留着，连不上就是没归
+    const linked = task.goalId
+      ? await this.taskRepo.findOne({ where: { id: task.goalId, userId, level: In(GOAL_LEVELS) } })
+      : null;
+    const open = await this.reviewGoals(userId)
+      .andWhere('t.status = 1 AND t.period_start <= :date AND t.period_end >= :date', { date: task.originalDate ?? task.periodStart })
+      .orderBy('t.period_end', 'ASC')
+      .addOrderBy('t.id', 'ASC')
+      .getMany();
+    const options = linked && !open.some((goal) => goal.id === linked.id) ? [...open, linked] : open;
+    return {
+      goal: linked ? { ...goalBrief(linked), from: 'link' } : null,
+      goalOptions: options.sort(bySize).map(goalBrief),
+    };
+  }
+
+  private async goalDetail(userId: string, goal: Task, timezone?: string): Promise<TaskDetailExtras> {
+    const today = todayCN(timezone);
+    const practices = await this.practiceCounts(userId, [goal], today, timezone);
+    const { split, outcome, practices: count } = toReviewGoal(goal, today, practices.get(goal.id) ?? 0);
+    // 从它拆出来的和归到它的日级任务，不含取消的
+    const where = [{ parentId: goal.id }, { goalId: goal.id }].map((of) => ({ ...of, userId, level: 4, status: In([1, 2]) }));
+    const [[tasks, total], done] = await Promise.all([
+      this.taskRepo.findAndCount({
+        select: { id: true, title: true, periodStart: true, status: true },
+        where,
+        order: { periodStart: 'DESC', startTime: 'DESC', id: 'DESC' },
+        take: MAX_LINKED,
+      }),
+      this.taskRepo.count({ where: where.map((of) => ({ ...of, status: 2 })) }),
+    ]);
+    return {
+      split,
+      outcome,
+      practices: count,
+      linked: { total, done, tasks: tasks.map(({ id, title, periodStart, status }) => ({ id, title, periodStart, status })) },
+    };
+  }
+
   // 聊天回合结束时取任务的最终状态出卡片；删掉的自然取不到
   async getTasksByIds(userId: string, ids: string[]): Promise<Task[]> {
     if (ids.length === 0) return [];
@@ -361,6 +432,8 @@ export class TasksService {
   /** practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带。splitRemoved：改成不拆时删掉几条，只有改成不拆才带 */
   async updateTask(
     taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string,
+    // 页面上的操作不记使用统计
+    { track = true } = {},
   ): Promise<(Task & { practicesRemoved?: number; splitRemoved?: number }) | null> {
     let previous: Task;
     const updated = await this.dataSource.transaction(async (manager) => {
@@ -399,8 +472,32 @@ export class TasksService {
       }
       return Object.assign(saved, practicesRemoved > 0 && { practicesRemoved }, splitRemoved !== undefined && { splitRemoved });
     });
-    if (updated) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
+    if (updated && track) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
     return updated;
+  }
+
+  // 页面上记目标的结果。层级建了就不变，在事务外看一眼够了
+  async setGoalOutcome(taskId: string, userId: string, status: number, note?: string, timezone?: string): Promise<void> {
+    const task = await this.taskRepo.findOne({ select: { id: true, level: true }, where: { id: taskId, userId } });
+    if (!task) throw taskNotFound();
+    if (!isGoal(task.level)) throw new BadRequestException(t('task.onlyGoalOutcome'));
+    await this.pageUpdate(taskId, userId, { status, outcomeNote: note }, timezone);
+  }
+
+  // 页面上给日级任务选目标，goalId 是 null 表示不归
+  async setTaskGoal(taskId: string, userId: string, goalId: string | null, timezone?: string): Promise<void> {
+    await this.pageUpdate(taskId, userId, { goalId }, timezone);
+  }
+
+  // 页面上的修改：单独记成一批（没有来源消息），之后可以被「撤销上一次修改」还原
+  private async pageUpdate(taskId: string, userId: string, fields: Partial<Task>, timezone?: string): Promise<void> {
+    const change = { userId, batchKey: randomUUID(), sourceMessageId: null };
+    try {
+      if (!(await this.updateTask(taskId, userId, fields, change, timezone, { track: false }))) throw taskNotFound();
+    } catch (err: unknown) {
+      if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key));
+      throw err;
+    }
   }
 
   // 照计划排的目标提前结束了，后面的练习一起删掉：最后一天往前改的，删那天以后的；取消、没做到的，删还没到钟点的。
@@ -462,6 +559,8 @@ export class TasksService {
     const deleted = await this.dataSource.transaction(async (manager) => {
       // 正在照计划排的等它写完：不然刚建的练习还挂在目标下面，目标删不掉
       await lockPlans(manager, userId);
+      // 打勾不走这把锁：先锁住要删的这一行再记快照，不然同时打的勾撤销以后就丢了
+      await manager.query('SELECT 1 FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE', [taskId, userId]);
       const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
       if (!tree) return null;
 
