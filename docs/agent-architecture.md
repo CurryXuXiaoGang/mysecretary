@@ -21,7 +21,7 @@
 | `deepseek`（默认；云端固定用它） | `ChatOpenAI`（OpenAI 兼容接口） | `deepseek-chat` | `deepseek.base_url` 可改 |
 | `claude` | `ChatAnthropic` | `claude-sonnet-4-6` | 可配 `claude.base_url` 走代理；`maxTokens` 4096 |
 
-两者都是流式模式、`temperature` 0.3。工具以 `zod` 声明参数，LangChain 负责转成各家的函数调用格式，所以换提供商不用改工具。
+Claude 用流式模式，DeepSeek 不用（开着时模型库收完回复还要下分词表，见 `chat/llm-tools`「模型供应商选择」）；`temperature` 都是 0.3。工具以 `zod` 声明参数，LangChain 负责转成各家的函数调用格式，所以换提供商不用改工具。
 
 ## 2. 聊天 Agent
 
