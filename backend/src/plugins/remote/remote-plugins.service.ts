@@ -123,12 +123,12 @@ export class RemotePluginsService {
     return rows.flatMap((row) => this.build(row));
   }
 
-  /** 移出名单以后自己接入的那几个：插件包读不出来的也给，好删掉 */
-  async delisted(userId: string, isTest = false): Promise<PluginProvider[]> {
-    if (this.allowed(userId, isTest)) return [];
+  /** 自己接入的里面用不了、但还存着东西的：移出名单后是全部，在名单里是插件包读不出来的那些。好让人删掉 */
+  async stranded(userId: string, isTest = false): Promise<PluginProvider[]> {
     const rows: { id: string; package: unknown }[] = await this.dataSource.query(
       'SELECT id, package FROM remote_plugins WHERE user_id = $1 ORDER BY created_at', [userId]);
-    return rows.map((row) => {
+    const listed = this.allowed(userId, isTest);
+    return rows.filter((row) => !listed || this.build(row).length === 0).map((row) => {
       const pkg = (row.package ?? {}) as { name?: string; glyph?: string; color?: string; auth?: { type?: string } };
       const both = (s: string) => ({ zh: s, en: s });
       const name = both(pkg.name ?? row.id);

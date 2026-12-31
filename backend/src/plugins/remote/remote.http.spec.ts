@@ -61,7 +61,7 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
     }
     expect((await http().get('/api/plugins').set(auth(userA))).body.find((p: { id: string }) => p.id === id)).toMatchObject({ unavailable: true });
     expect((await http().get('/api/plugins').set(auth(userB))).body).toEqual([]);
-    expect((await http().get(`/api/plugins/${id}/page`).set(auth(userA))).status).toBe(404);
+    expect((await http().get(`/api/plugins/${id}/page`).set(auth(userA))).body.blocks[0].text).toContain('现在不能用');
     expect(spy).not.toHaveBeenCalled();
     // 删除不看名单
     expect((await http().delete(`/api/plugins/remote/${id}`).set(auth(userA))).status).toBe(204);
@@ -249,7 +249,7 @@ describe.skipIf(!ds)('外部服务插件上架到插件市场', () => {
     await boot([]);
     expect((await http().get('/api/plugins/market').set(auth(buyer))).body.items).toEqual([]);
     expect((await http().get('/api/plugins').set(auth(buyer))).body.find((p: { id: string }) => p.id === marketId)).toMatchObject({ unavailable: true });
-    expect((await http().get(`/api/plugins/${marketId}/page`).set(auth(buyer))).status).toBe(404);
+    expect((await http().get(`/api/plugins/${marketId}/page`).set(auth(buyer))).body.blocks[0].text).toContain('现在不能用');
     expect((await http().post(`/api/plugins/${marketId}/installation`).set(auth(boss))).status).toBe(404);
   });
 

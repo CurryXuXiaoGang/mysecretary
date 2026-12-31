@@ -599,6 +599,8 @@ youdao_notes:
 
 先拉线上配置的真值再追加（做法见下一节第 3 步），然后 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`。新加坡到 `open.mail.163.com` 没有单独试过，开名单后先验这一点；连上时后端日志会记一行有道的工具名和参数名，用它核对。
 
+要关掉飞书笔记或有道笔记，把 `allowed_user_ids` 清空就行，不要把整段配置（`feishu`、`youdao_notes`、`plugins.token_keys`）拿掉：拿掉以后后端认不出这个插件，存着授权或密钥的人自己删不掉。
+
 ## 接外部服务（可选，名单）
 
 用户填一个 MCP 服务地址，选几个功能当插件用，代码在对方服务器上跑。只对 `remote_plugins.allowed_user_ids` 里的账户开放；空或不写时谁都看不到入口、接口返回 403，已经装着的也不调用。带密钥的服务要先有 `plugins.token_keys`。写明这项功能的隐私政策上线之前不填名单。

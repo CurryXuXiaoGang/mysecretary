@@ -61,7 +61,7 @@ export class PluginDirectory {
     return this.registry.getAvailable(id, await this.withUsed(audience), isTestAccount);
   }
 
-  /** 移出名单以后还存着东西的（空壳）。只给目录、详情、断开、卸载用；聊天和插件页走 available / getAvailable，碰不到 */
+  /** 移出名单以后还存着东西的、和读不出来的自己接入的（空壳）。只给目录、详情、断开、卸载用；聊天和插件页走 available / getAvailable，碰不到 */
   private async unavailable(audience: PluginAudience, isTestAccount: boolean): Promise<PluginProvider[]> {
     const stored = await this.installations.storedIds(audience.userId);
     const usable = new Set(this.registry.availableTo(await this.withUsed(audience), isTestAccount).map(p => p.manifest.id));
@@ -70,7 +70,7 @@ export class PluginDirectory {
       .filter(p => !(p.allowsMarketUser?.(audience.userId, isTestAccount) ?? true));
     return [
       ...[...official, ...fromMarket].map(unavailableProvider),
-      ...await this.remote?.delisted(audience.userId, isTestAccount) ?? [],
+      ...await this.remote?.stranded(audience.userId, isTestAccount) ?? [],
     ];
   }
 

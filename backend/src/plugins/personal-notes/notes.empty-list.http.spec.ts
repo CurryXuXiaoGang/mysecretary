@@ -81,7 +81,8 @@ describe.skipIf(!ds)('有道云笔记：名单为空或没配', () => {
         await request(ctx.baseUrl).get(base).set(auth).expect(200);
         await request(ctx.baseUrl).post(`${base}/installation`).set(auth).expect(404);
         await request(ctx.baseUrl).post(`${base}/connection/key`).set(auth).send({ key: 'some-youdao-key-000' }).expect(404);
-        await request(ctx.baseUrl).get(`${base}/page`).set(auth).expect(404);
+        const page = await request(ctx.baseUrl).get(`${base}/page`).set(auth).expect(200);
+        expect(page.body.blocks[0].text).toContain('现在不能用');
         await request(ctx.baseUrl).post(`${base}/actions`).set(auth).send({ action: 'add_note', text: '记一条' }).expect(404);
 
         const user = await ds!.getRepository(User).findOneByOrFail({ id });

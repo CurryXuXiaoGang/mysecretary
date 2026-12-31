@@ -106,9 +106,15 @@ describe.skipIf(!ds)('移出名单以后', () => {
       for (const res of [
         await install(id), await key(id),
         await http().post(`/api/plugins/${id}/connection/start`).set(auth()),
-        await http().get(`/api/plugins/${id}/page`).set(auth()),
         await http().post(`/api/plugins/${id}/actions`).set(auth()).send({ action: 'check' }),
       ]) expect(res.status).toBe(404);
+      // 聊天里以前留下的卡片点进去：说明暂时不能用，给一个去详情页的按钮
+      const page = await http().get(`/api/plugins/${id}/page`).set(auth());
+      expect(page.status).toBe(200);
+      expect(page.body.blocks).toEqual([
+        { type: 'notice', tone: 'warning', text: expect.stringContaining('现在不能用') },
+        { type: 'buttons', buttons: [{ label: '去插件详情', style: 'primary', action: { id: 'app:open_detail' } }] },
+      ]);
       const chat = await ctx.moduleRef.get(PluginDirectory).available({ userId: userA, language: 'zh' });
       expect(chat.map((p) => p.manifest.id)).not.toContain(id);
 
@@ -139,6 +145,20 @@ describe.skipIf(!ds)('移出名单以后', () => {
     expect(await row(id)).toBeUndefined();
   });
 
+  it('还在名单里，但插件包读不出来了：照样列一行，能断开、卸载、删除，密钥删得掉', async () => {
+    const id = await ownRemote();
+    await ds!.query(`UPDATE remote_plugins SET package = jsonb_set(package, '{url}', '"https://10.0.0.1/mcp"') WHERE id = $1`, [id]);
+    expect(await row(id)).toMatchObject({ unavailable: true, name: '我的笔记', installed: true, connection: 'connected', intro: '暂时不能用', mine: true });
+    expect((await http().get(`/api/plugins/${id}`).set(auth())).status).toBe(200);
+    expect((await http().get(`/api/plugins/${id}/page`).set(auth())).body.blocks[0].text).toContain('现在不能用');
+    expect((await http().delete(`/api/plugins/${id}/connection`).set(auth())).status).toBe(200);
+    expect(await count('plugin_connections')).toBe(0);
+    expect((await http().delete(`/api/plugins/${id}/installation`).set(auth())).status).toBe(200);
+    expect(await count('plugin_installations')).toBe(0);
+    expect((await http().delete(`/api/plugins/mine/${id}`).set(auth())).status).toBe(204);
+    expect(await row(id)).toBeUndefined();
+  });
+
   it('名单从来就是空的：什么都看不到，也删不着别人的', async () => {
     delist();
     const all = (await http().get('/api/plugins').set(auth())).body as any[];
@@ -147,6 +167,7 @@ describe.skipIf(!ds)('移出名单以后', () => {
       expect((await http().get(`/api/plugins/${id}`).set(auth())).status).toBe(404);
       expect((await http().delete(`/api/plugins/${id}/installation`).set(auth())).status).toBe(404);
       expect((await http().delete(`/api/plugins/${id}/connection`).set(auth())).status).toBe(404);
+      expect((await http().get(`/api/plugins/${id}/page`).set(auth())).status).toBe(404);
     }
   });
 });

@@ -152,11 +152,11 @@ function Detail({ id, userId }: { id: string; userId: string }) {
             {!off && <>
             <h3>{t('pluginDataLocation')}</h3>
             <p>{plugin.dataLocation}</p>
-            <h3>{t('pluginWillDo')}</h3>
-            <ul>{plugin.willDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            {plugin.willDo.length > 0 && <><h3>{t('pluginWillDo')}</h3>
+              <ul>{plugin.willDo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
             {plugin.installed && plugin.reminder && <p className="weak"><RingsHere /></p>}
-            <h3>{t('pluginCannotDo')}</h3>
-            <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            {plugin.cannotDo.length > 0 && <><h3>{t('pluginCannotDo')}</h3>
+              <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
             </>}
             <div className="ops">
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}

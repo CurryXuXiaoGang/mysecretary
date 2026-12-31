@@ -1,4 +1,4 @@
-// 移出名单以后还存着东西的插件：只够认出来、断开、卸载。没有能力和页面，不访问对方
+// 移出名单以后还存着东西的插件：只够认出来、断开、卸载。没有能力，页面只说明情况，不访问对方
 import type { Localized, PluginProvider } from './plugin.types';
 
 const INTRO: Localized = { zh: '暂时不能用', en: 'Unavailable for now' };
@@ -6,6 +6,7 @@ const DESCRIPTION: Localized = {
   zh: '这个插件现在不能用，秘书不会用它，也不会访问对方。卸载或删除时，存着的密钥或授权一起删掉。',
   en: "You can't use this plugin right now: your secretary won't use it or contact the service. Uninstalling or deleting it also deletes the stored key or authorisation.",
 };
+const DETAIL: Localized = { zh: '去插件详情', en: 'Plugin details' };
 const NONE: Localized = { zh: '', en: '' };
 
 export function unavailableProvider(
@@ -19,7 +20,14 @@ export function unavailableProvider(
     },
     capabilities: [],
     account: source.account,
-    getPage: async () => ({}),
+    // 聊天里以前留下的卡片会点到这里
+    getPage: async (ctx) => ({
+      title: name[ctx.language],
+      blocks: [
+        { type: 'notice', tone: 'warning', text: DESCRIPTION[ctx.language] },
+        { type: 'buttons', buttons: [{ label: DETAIL[ctx.language], style: 'primary', action: { id: 'app:open_detail' } }] },
+      ],
+    }),
     handleAction: async () => ({}),
     onUninstall: (userId, manager) => source.onUninstall(userId, manager),
   };
