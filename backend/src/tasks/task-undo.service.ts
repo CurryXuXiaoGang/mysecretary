@@ -70,6 +70,8 @@ const TASK_COLUMNS = [
   'postpone_count',
   'completed_at',
   'outcome_note',
+  'auto_split',
+  'goal_id',
 ] as const;
 
 // 统一按文本取日期和时间，快照写回时不会因为时区换算把日期挪一天
@@ -103,6 +105,8 @@ function taskSelect(alias = ''): string {
     `${p}postpone_count`,
     `${p}completed_at::text AS completed_at`,
     `${p}outcome_note`,
+    `${p}auto_split`,
+    `${p}goal_id::text AS goal_id`,
   ].join(', ');
 }
 
@@ -155,9 +159,10 @@ export class TaskUndoService {
     return { task, descendants };
   }
 
-  // 删除任务及子树：未完成的下级删除，已完成的下级保留并解除挂载
+  // 删除任务及子树：任意深度的已完成后代保留并解除挂载，其余全删，挂在已完成后代下面的也删
   async deleteTaskSubtree(manager: EntityManager, taskId: string, userId: string): Promise<void> {
-    await manager.query(
+    // 全部后代要先一次取完：解挂以后就顺着 parent_id 找不到已完成后代下面的了
+    const rows: Array<{ id: string; status: number }> = await manager.query(
       `WITH RECURSIVE descendants AS (
         SELECT id, status FROM tasks WHERE parent_id = $1 AND user_id = $2
         UNION ALL
@@ -165,26 +170,13 @@ export class TaskUndoService {
         JOIN descendants d ON t.parent_id = d.id
         WHERE t.user_id = $2
       )
-      UPDATE tasks SET parent_id = NULL WHERE id IN (
-        SELECT id FROM descendants WHERE status = 2
-      )`,
+      SELECT id, status FROM descendants`,
       [taskId, userId],
     );
-    await manager.query(
-      `WITH RECURSIVE descendants AS (
-        SELECT id FROM tasks WHERE parent_id = $1 AND user_id = $2
-        UNION ALL
-        SELECT t.id FROM tasks t
-        JOIN descendants d ON t.parent_id = d.id
-        WHERE t.user_id = $2
-      )
-      DELETE FROM tasks WHERE id IN (
-        SELECT id FROM descendants WHERE id NOT IN (
-          SELECT id FROM tasks WHERE status = 2
-        )
-      )`,
-      [taskId, userId],
-    );
+    const done = rows.filter((row) => Number(row.status) === 2).map((row) => row.id);
+    const rest = rows.filter((row) => Number(row.status) !== 2).map((row) => row.id);
+    await manager.query('UPDATE tasks SET parent_id = NULL WHERE id = ANY($1::bigint[])', [done]);
+    await manager.query('DELETE FROM tasks WHERE id = ANY($1::bigint[])', [rest]);
     await manager.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [taskId, userId]);
   }
 

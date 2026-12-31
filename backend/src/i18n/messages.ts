@@ -36,6 +36,10 @@ export const MESSAGES = {
   'task.noteNeedsMissed': { zh: '只有没做到的目标才写原因，要同时把 status 设成 4', en: 'A reason only goes with a missed goal. Set status to 4 in the same call.' },
   'task.nothingToChange': { zh: '没有说要改什么', en: 'Nothing to change was given.' },
   'task.practicesRemoved': { zh: '一起删掉了 {count} 次还没做的练习，告诉用户', en: '{count} upcoming practice sessions were removed too. Tell the user.' },
+  'task.badGoal': { zh: '归属的目标不对：只能归到自己的、没有取消的目标，并且只有日级任务能归', en: "That goal can't be used. Only a day-level task can be linked, to one of your own goals that isn't cancelled." },
+  'task.goalNotLinkable': { zh: '从目标拆出来的任务固定属于那个目标，目标本身也不能归到别的目标', en: "Tasks broken out of a goal stay with that goal, and goals can't be linked to other goals." },
+  'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },
+  'task.planAlwaysSplit': { zh: '照练习计划排的目标不能改成不拆；想停可以说不练了', en: "A goal scheduled from a practice plan can't be set to not break down. To stop, say you're done practicing." },
   'task.badMonth': { zh: '月份格式不对，要写成 2026-12 这样', en: 'Invalid month. Use a format like 2026-12.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',

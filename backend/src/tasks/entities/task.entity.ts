@@ -38,7 +38,7 @@ export class Task {
   @OneToMany(() => Task, (task) => task.parent)
   children: Task[];
 
-  // 1=年, 2=月, 3=周, 4=日
+  // 1=年, 5=季, 2=月, 3=周, 4=日（大小顺序见 goal-levels.ts）
   @Column({ type: 'smallint' })
   level: number;
 
@@ -115,6 +115,14 @@ export class Task {
   // 标记为已完成的时刻；未完成、已取消时为空
   @Column({ name: 'completed_at', type: 'timestamptz', nullable: true })
   completedAt: Date | null;
+
+  // 只有目标记：false 是不拆；true 和空（上线前就有的）都算拆
+  @Column({ name: 'auto_split', type: 'boolean', nullable: true })
+  autoSplit: boolean | null;
+
+  // 只有 parent_id 为空的日级任务记：归到哪个目标。不建外键，目标删了就连不上，撤销后又连上
+  @Column({ name: 'goal_id', type: 'bigint', nullable: true })
+  goalId: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

@@ -72,8 +72,8 @@ type Period = MonthlyReview['periods'][number]['period'];
 
 const PERIOD_ZH: Record<Period, string> = { morning: '早上（12 点前）', afternoon: '下午（12 到 18 点）', evening: '晚上（18 点后）', untimed: '没定时间' };
 const PERIOD_EN: Record<Period, string> = { morning: 'Morning (before 12:00)', afternoon: 'Afternoon (12:00 to 18:00)', evening: 'Evening (after 18:00)', untimed: 'No set time' };
-const LEVEL_ZH: Record<number, string> = { 1: '年', 2: '月', 3: '周' };
-const LEVEL_EN: Record<number, string> = { 1: 'Year', 2: 'Month', 3: 'Week' };
+const LEVEL_ZH: Record<number, string> = { 1: '年', 5: '季', 2: '月', 3: '周' };
+const LEVEL_EN: Record<number, string> = { 1: 'Year', 5: 'Quarter', 2: 'Month', 3: 'Week' };
 const OUTCOME_ZH: Record<GoalOutcome, string> = { achieved: '达成了', missed: '没做到', unconfirmed: '到期了，还没说结果', ongoing: '进行中' };
 const OUTCOME_EN: Record<GoalOutcome, string> = { achieved: 'achieved', missed: 'missed', unconfirmed: 'past due, no result yet', ongoing: 'in progress' };
 

@@ -79,7 +79,7 @@ export class TaskPlanService {
       const repo = manager.getRepository(Task);
       const snapshot = (id: string) => undo.snapshotTask(manager, id, userId);
       const before = existing && (await snapshot(existing.id));
-      const goal = await repo.save(repo.create({ ...(existing ?? { userId, planId, level: 2, source: 1, status: 1 }), ...write.goal }));
+      const goal = await repo.save(repo.create({ ...(existing ?? { userId, planId, level: 2, source: 1, status: 1, autoSplit: true }), ...write.goal }));
       await undo.recordOperation(manager, change, { kind: isNew ? 'create' : 'update', taskId: goal.id, before, after: await snapshot(goal.id) });
       // 撤销是倒着做的：先记删旧的再记建新的，撤销时新的先没了，旧的再回来
       await undo.removeTasks(manager, old.map((task) => task.id), userId, change);
@@ -146,9 +146,14 @@ export class TaskPlanService {
     });
     const ofGoal = (task: Task) => goal !== null && task.parentId === goal.id;
     const old = replacing ? tasks.filter((task) => ofGoal(task) && isUpcomingPractice(task, { today, clock })) : [];
-    // 它们下面没做完的小任务会跟着删掉，也不算。下级的编号总比上级大，按编号走一遍就找得全
+    // 它们下面没做完的小任务（挂在做完的小任务下面的也是）会跟着删掉，也不算。下级的编号总比上级大，按编号走一遍就找得全
     const gone = new Set(old.map((task) => task.id));
-    for (const task of tasks) if (task.status !== 2 && gone.has(task.parentId)) gone.add(task.id);
+    const under = new Set(gone);
+    for (const task of tasks) {
+      if (!under.has(task.parentId)) continue;
+      under.add(task.id);
+      if (task.status !== 2) gone.add(task.id);
+    }
 
     const left = tasks.filter((task) => !gone.has(task.id));
     const taken = new Set(left.filter((task) => ofGoal(task) && (task.planPractice || !replacing)).map((task) => task.periodStart));

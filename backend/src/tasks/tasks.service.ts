@@ -1,13 +1,14 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, EntityManager, In } from 'typeorm';
+import { Repository, DataSource, EntityManager, In, MoreThanOrEqual } from 'typeorm';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { addDays, clockIn } from '../common/clock.util';
 import { dateToCN, todayCN } from '../common/date.util';
 import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { TaskUpdateError, taskNotFound } from './task-errors';
+import { bySize, GOAL_LEVELS, isGoal, isSplit } from './goal-levels';
 import { withTaskHistory } from './task-history';
 import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
@@ -92,21 +93,20 @@ export class TasksService {
     return marks;
   }
 
-  // 没有取消的年、月、周目标
+  // 没有取消的年、季、月、周目标
   private reviewGoals(userId: string) {
-    return this.taskRepo.createQueryBuilder('t').where('t.user_id = :userId AND t.level < 4 AND t.status != 3', { userId });
+    return this.taskRepo.createQueryBuilder('t').where('t.user_id = :userId AND t.level IN (:...levels) AND t.status != 3', { userId, levels: GOAL_LEVELS });
   }
 
-  // 这个月到期的年、月、周目标和它们的结果
+  // 这个月到期的目标和它们的结果
   async getReviewGoals(userId: string, month: string, today: string): Promise<ReviewGoals> {
     const goals = await this.reviewGoals(userId)
       .select(['t.id', 't.title', 't.level', 't.periodStart', 't.periodEnd', 't.status', 't.outcomeNote'])
       .andWhere('t.period_end >= :monthStart AND t.period_end < :monthEnd', { monthStart: `${month}-01`, monthEnd: `${shiftMonth(month, 1)}-01` })
-      .orderBy('t.level', 'ASC')
-      .addOrderBy('t.period_end', 'ASC')
+      .orderBy('t.period_end', 'ASC')
       .addOrderBy('t.id', 'ASC')
       .getMany();
-    return buildReviewGoals(goals, today);
+    return buildReviewGoals(goals.sort(bySize), today);
   }
 
   // 一个月的复盘；month 和 today 都按用户时区算好传进来
@@ -233,29 +233,29 @@ export class TasksService {
         SELECT t.* FROM tasks t
         JOIN ancestor_chain a ON t.id = a.parent_id
       )
-      SELECT * FROM ancestor_chain ORDER BY level ASC`,
+      SELECT * FROM ancestor_chain`,
       [taskId],
     );
-    return result;
+    return result.sort(bySize);
   }
 
   async getHierarchy(userId: string, year: number) {
     const startDate = `${year}-01-01`;
     const endDate = `${year}-12-31`;
-    return this.taskRepo
+    const goals = await this.taskRepo
       .createQueryBuilder('t')
       .where('t.user_id = :userId', { userId })
-      .andWhere('t.level IN (1, 2, 3)')
+      .andWhere('t.level IN (:...levels)', { levels: GOAL_LEVELS })
       .andWhere('t.period_start BETWEEN :startDate AND :endDate', { startDate, endDate })
-      .orderBy('t.level', 'ASC')
-      .addOrderBy('t.period_start', 'ASC')
+      .orderBy('t.period_start', 'ASC')
       .getMany();
+    return goals.sort(bySize);
   }
 
   async createTask(data: Partial<Task>, change?: TaskChangeContext): Promise<Task> {
     const created = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Task);
-      const task = await repo.save(repo.create(data));
+      const task = await repo.save(repo.create(await this.placeUnderGoal(manager, data)));
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, task.id, task.userId);
         await this.taskUndoService.recordOperation(manager, change, {
@@ -271,10 +271,45 @@ export class TasksService {
     return created;
   }
 
-  /** practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带 */
+  // 归属只记在不是从目标拆出来的日级任务上。挂到不拆的目标下面等于把它拆了，所以改记成归属
+  private async placeUnderGoal(manager: EntityManager, data: Partial<Task>): Promise<Partial<Task>> {
+    const daily = data.level === 4;
+    if (data.goalId) {
+      if (!daily || data.parentId) throw new TaskUpdateError('task.badGoal');
+      await this.requireGoal(manager, data.userId, data.goalId);
+    }
+    if (!daily) return data;
+
+    const task = { ...data, autoSplit: null };
+    if (!task.parentId) return task;
+    const parent = await manager.getRepository(Task).findOne({ where: { id: task.parentId, userId: task.userId } });
+    return parent && isGoal(parent.level) && !isSplit(parent) ? { ...task, parentId: null, goalId: parent.id } : task;
+  }
+
+  // 自己的、没有取消的目标；keep 是已经归着的那个，取消了也能原样留着。编号是模型或客户端给的，不像编号的不拿去查
+  private async requireGoal(manager: EntityManager, userId: string, goalId: string, keep?: string | null): Promise<void> {
+    const goal = /^\d{1,18}$/.test(goalId) ? await manager.getRepository(Task).findOne({ where: { id: goalId, userId } }) : null;
+    if (!goal || !isGoal(goal.level) || (goal.status === 3 && goal.id !== keep)) throw new TaskUpdateError('task.badGoal');
+  }
+
+  // 改成不拆：从这个目标拆出来的、今天及以后还没打勾的删掉。归过来的（goal_id）不动。返回删掉几条
+  private async removeSplitTasks(
+    manager: EntityManager, goal: Task, change?: TaskChangeContext, timezone?: string,
+  ): Promise<number> {
+    await lockPlanRows(manager, goal.userId);
+    const today = dateToCN(new Date(), timezone || 'Asia/Shanghai');
+    const open = await manager.getRepository(Task).find({
+      where: { userId: goal.userId, parentId: goal.id, level: 4, status: 1, periodStart: MoreThanOrEqual(today) },
+      order: { id: 'ASC' },
+    });
+    await this.taskUndoService.removeTasks(manager, open.map((task) => task.id), goal.userId, change);
+    return open.length;
+  }
+
+  /** practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带。splitRemoved：改成不拆时删掉几条，只有改成不拆才带 */
   async updateTask(
     taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string,
-  ): Promise<(Task & { practicesRemoved?: number }) | null> {
+  ): Promise<(Task & { practicesRemoved?: number; splitRemoved?: number }) | null> {
     let previous: Task;
     const updated = await this.dataSource.transaction(async (manager) => {
       // 正在照计划排的等它写完再读：不然记下的是它写之前的样子，撤销时会把目标上说好的钟点也退回去
@@ -288,12 +323,19 @@ export class TasksService {
       if (fields.status === undefined && fields.outcomeNote?.trim() && existing.status !== 4) {
         throw new TaskUpdateError('task.noteNeedsMissed');
       }
+      if (fields.autoSplit !== undefined && existing.level === 4) throw new TaskUpdateError('task.onlyGoalSplit');
+      if (fields.autoSplit === false && existing.planSchedule) throw new TaskUpdateError('task.planAlwaysSplit');
+      if (fields.goalId !== undefined) {
+        if (existing.level !== 4 || existing.parentId) throw new TaskUpdateError('task.goalNotLinkable');
+        if (fields.goalId !== null) await this.requireGoal(manager, userId, fields.goalId, existing.goalId);
+      }
       const set = withTaskHistory(fields);
       if (Object.keys(set).length === 0) throw new TaskUpdateError('task.nothingToChange');
       const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
       await repo.update({ id: taskId, userId }, set);
       const saved = await repo.findOne({ where: { id: taskId, userId } });
       const practicesRemoved = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, fields.status, change, timezone) : 0;
+      const splitRemoved = fields.autoSplit === false ? await this.removeSplitTasks(manager, saved, change, timezone) : undefined;
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
         await this.taskUndoService.recordOperation(manager, change, {
@@ -303,7 +345,7 @@ export class TasksService {
           after,
         });
       }
-      return practicesRemoved > 0 ? Object.assign(saved, { practicesRemoved }) : saved;
+      return Object.assign(saved, practicesRemoved > 0 && { practicesRemoved }, splitRemoved !== undefined && { splitRemoved });
     });
     if (updated) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
     return updated;
@@ -428,13 +470,14 @@ export class TasksService {
   }
 
   async getMonthTasks(userId: string, monthStart: string, monthEnd: string): Promise<Task[]> {
-    return this.taskRepo
+    const tasks = await this.taskRepo
       .createQueryBuilder('t')
       .where('t.user_id = :userId', { userId })
       .andWhere('t.period_start <= :monthEnd', { monthEnd })
       .andWhere('t.period_end >= :monthStart', { monthStart })
-      .orderBy('t.level', 'ASC')
-      .addOrderBy('t.period_start', 'ASC')
+      .orderBy('t.period_start', 'ASC')
       .getMany();
+    // 日级任务不是目标，排在所有目标后面
+    return tasks.sort(bySize);
   }
 }

@@ -87,7 +87,7 @@ deploy/deploy.sh all
 | `2026-12-31-language-rev.sql` | `users` 加 `language_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-review-goals-advice.sql` | `tasks` 加 `outcome_note varchar(200) NULL`；新建 `review_advices`（主键 `(user_id, month)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-01-plan-schedule.sql` | `tasks` 加 `plan_schedule jsonb NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
-| `2027-01-03-plugin-market.sql` | 新建 `market_plugins`（主键 `id`，`(author_id, source_id)` 唯一）、`market_reports`（主键 `(user_id, market_id)`）；只加表，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-02-standalone-goals.sql` | `tasks` 加 `auto_split boolean NULL`、`goal_id bigint NULL`（不建外键）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 昵称和账号共用的上线和退回顺序
 
