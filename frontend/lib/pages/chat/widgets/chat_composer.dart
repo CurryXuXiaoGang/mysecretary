@@ -82,6 +82,7 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
       _draft.text = _textController.text;
       _draft.voice.onTextChanged(_textController.text);
     });
+    if (_draft.text.isNotEmpty) _setInputText(_draft.text); // 上次写的可能不止四行：看得到最后一行
   }
 
   @override
@@ -186,11 +187,11 @@ class _ChatComposerState extends ConsumerState<ChatComposer> with WidgetsBinding
 
   @override
   Widget build(BuildContext context) {
-    // 正开着时换了账户：换成新的那份（空的）
+    // 正开着时换了一份：换了账户的是空的，在别的页面点了「开始练」的接上了一句
     if (widget.keepsDraft) {
       ref.listen<ChatDraft>(chatDraftProvider, (_, next) {
         _draft = next;
-        _textController.text = next.text;
+        _setInputText(next.text);
       });
     }
     final c = context.colors;

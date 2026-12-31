@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLoad } from '../calendar/useLoad';
+import { withLine } from '../chat/draft';
+import { useChat } from '../chat/store';
 import { useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
@@ -41,6 +43,8 @@ function Detail({ id }: { id: string }) {
   const service = plugin?.serviceName ?? '';
   const refusal = plugin?.needsAccount ? refusals.get(connect) : undefined;
   const toConnect = plugin?.needsAccount && plugin.connection !== 'connected';
+  const planStart = plugin?.installed ? plugin.planStart : null;
+  const { draft: [draft, setDraft] } = useChat();
   const statusKnown = !(error && plugin === outdated); // 重取也失败时，上面的连接状态是旧的，不能再写
 
   // 在第三方的页面按后退回来时，浏览器可能原样恢复这一页：按钮还停在不可用，连接状态也可能变了
@@ -89,6 +93,11 @@ function Detail({ id }: { id: string }) {
     if (leaving.current) window.stop();
     navigate('/plugins', { state });
   };
+  // 那句话写进聊天的输入框，由用户自己点发送。发之前常要加一句（「我只有周二周四有空」），发一句也要扣点
+  const startPractice = (say: string) => {
+    setDraft(withLine(draft, say));
+    navigate('/');
+  };
   // 不经过 act：授权没成功的原因可能还没机会显示
   const retry = <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button>;
   return (
@@ -109,6 +118,7 @@ function Detail({ id }: { id: string }) {
                 {plugin.needsAccount && statusKnown && <PluginStatus plugin={plugin} named />}
               </div>
             </div>
+            {planStart && <div className="ops"><button className="primary" disabled={busy} onClick={() => startPractice(planStart)}>{t('pluginStartPractice')}</button></div>}
             <p className="notes">{plugin.description}</p>
             <h3>{t('pluginDataLocation')}</h3>
             <p>{plugin.dataLocation}</p>
@@ -124,7 +134,7 @@ function Detail({ id }: { id: string }) {
               {!toConnect && !plugin.installed &&
                 <button className="primary" disabled={busy} onClick={() => void change('POST', 'installation')}>{t('pluginInstall')}</button>}
               {!toConnect && plugin.installed &&
-                <Link className="primary" to={`/plugin/${encodeURIComponent(id)}`} state={state} aria-disabled={busy}
+                <Link className={planStart ? undefined : 'primary'} to={`/plugin/${encodeURIComponent(id)}`} state={state} aria-disabled={busy}
                   onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginOpen')}</Link>}
               {!toConnect && plugin.installed && plugin.needsAccount &&
                 <button disabled={busy} onClick={() => setAsking('disconnect')}>{t('pluginDisconnect')}</button>}

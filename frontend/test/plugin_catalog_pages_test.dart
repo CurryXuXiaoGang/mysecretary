@@ -98,6 +98,7 @@ Map<String, dynamic> makeDetailJson({
   bool mine = false,
   bool needsFix = false,
   bool hasPlan = false,
+  String? planStart,
 }) =>
     {
       'id': 'ai-news',
@@ -111,6 +112,7 @@ Map<String, dynamic> makeDetailJson({
       'mine': mine,
       'needsFix': needsFix,
       'hasPlan': hasPlan,
+      'planStart': planStart,
       'description': '每天用 AI 为你精选最新的人工智能资讯。',
       'dataLocation': '摘要存在你的账号里，原文在各新闻网站上。',
       'willDo': ['查看今日 AI 新闻'],
@@ -394,6 +396,61 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('安装'), findsOneWidget);
+    });
+  });
+
+  // ——— 开始练 ———
+
+  group('详情页的「开始练」', () {
+    final start = find.widgetWithText(FilledButton, '开始练');
+    final plan = makePluginSummary(name: '俯卧撑', installed: true, kind: 'plan', mine: true, hasPlan: true);
+    Map<String, dynamic> json({bool installed = true, String? planStart = '开始练俯卧撑'}) =>
+        makeDetailJson(installed: installed, kind: 'plan', mine: true, hasPlan: true, planStart: planStart);
+
+    testWidgets('装着的自建计划：标题下面一整行主按钮，「打开」改成描边；页面上只有一个主按钮', (tester) async {
+      await pumpDetail(tester, [plan], detailJson: json());
+      expect(start, findsOneWidget);
+      expect(find.byType(FilledButton), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, '打开'), findsOneWidget);
+      final (button, open, intro) = (tester.getRect(start), tester.getRect(find.widgetWithText(OutlinedButton, '打开')), tester.getRect(find.text('每天精选 AI 资讯')));
+      expect(button.top, greaterThan(intro.bottom));
+      expect(button.bottom, lessThan(open.top));
+      expect(button.width, tester.getSize(find.byType(PluginDetailPage)).width - 32, reason: '两边各留 16');
+    });
+    for (final (what, summary, detail) in [
+      ('没装的', plan.copyWith(installed: false), json(installed: false)),
+      ('没有开始那句话的（官方方案、旧后端）', plan, json(planStart: null)),
+    ]) {
+      testWidgets('$what：没有「开始练」，主按钮还是原来那个', (tester) async {
+        await pumpDetail(tester, [summary], detailJson: detail);
+        expect(find.text('开始练'), findsNothing);
+        expect(find.byType(FilledButton), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, summary.installed ? '打开' : '安装'), findsOneWidget);
+      });
+    }
+    testWidgets('正在问要不要卸载：先收起来；卸载以后没有了，装回来又有', (tester) async {
+      await pumpDetail(tester, [plan], detailJson: json());
+      await tester.tap(find.text('卸载'));
+      await tester.pumpAndSettle();
+      expect(find.text('开始练'), findsNothing);
+      await tester.tap(find.text('卸载')); // 确认
+      await tester.pumpAndSettle();
+      expect([find.text('开始练').evaluate().length, find.text('安装').evaluate().length], [0, 1]);
+      await tester.tap(find.text('安装'));
+      await tester.pumpAndSettle();
+      expect(start, findsOneWidget);
+    });
+    testWidgets('英文：Start practicing；320 宽加最大字号放得下', (tester) async {
+      AppLanguage.current = 'en';
+      addTearDown(() => AppLanguage.current = 'zh');
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 3;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpDetail(tester, [plan], detailJson: json(planStart: 'Start push-ups'), locale: testEn);
+      expect(find.widgetWithText(FilledButton, 'Start practicing'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

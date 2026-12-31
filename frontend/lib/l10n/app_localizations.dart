@@ -2288,6 +2288,12 @@ abstract class AppLocalizations {
   /// **'打开'**
   String get pluginOpen;
 
+  /// No description provided for @pluginStartPractice.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始练'**
+  String get pluginStartPractice;
+
   /// No description provided for @pluginUninstall.
   ///
   /// In zh, this message translates to:
