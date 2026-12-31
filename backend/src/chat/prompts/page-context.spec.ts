@@ -400,7 +400,7 @@ describe('系统提示词里的复盘小节', () => {
     const zhSection = sectionOf(buildSystemPromptFor({ ...BASE, pageContext: yearReview }, 'zh'), ZH_HEADER, '═══ 处理任务的规则');
     const enSection = sectionOf(buildSystemPromptFor({ ...BASE_EN, pageContext: yearReviewEn }, 'en'), EN_HEADER, '═══ Rules for handling tasks');
     expect(zhSection).toContain('用户在复盘页看 2026年');
-    expect(zhSection).toContain('今年没有到期的目标。');
+    expect(zhSection).toContain('这一年没有到期的目标。');
     expect(enSection).toContain('The user is looking at 2026 on the review page');
     expect(enSection).toContain('No goals are due that year.');
   });
