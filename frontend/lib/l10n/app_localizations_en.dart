@@ -519,6 +519,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taskDetailMarkAsDone => 'Mark as done';
 
   @override
+  String get taskDetailPlanStopped =>
+      'The practice plan behind this goal is no longer available, so nothing more will be scheduled. What\'s already on your calendar stays.';
+
+  @override
   String get taskDetailNotes => 'Notes';
 
   @override
@@ -730,7 +734,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDeleteWarning =>
-      'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted, along with your likes, saved posts, and comments on the blog. If you are a blog author, all your posts and images will be deleted too; to keep your posts, stop being an author on the blog first. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?';
+      'Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted, along with your likes, saved posts, and comments on the blog. If you are a blog author, all your posts and images will be deleted too; to keep your posts, stop being an author on the blog first. Plugins you listed in the market will be removed. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?';
 
   @override
   String get settingsDeleteConfirm => 'Delete account';
@@ -2214,6 +2218,118 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get pluginReminderFull =>
       'This phone\'s reminders are full, so this one won\'t ring. Remove some others to make room';
+
+  @override
+  String get pluginMarketTabMine => 'My plugins';
+
+  @override
+  String get pluginMarketTabMarket => 'Market';
+
+  @override
+  String get pluginMarketSearch => 'Search name, description or author';
+
+  @override
+  String get pluginMarketEmpty => 'Nothing in the market yet';
+
+  @override
+  String get pluginMarketNoMatches => 'No matches';
+
+  @override
+  String pluginMarketAuthor(String name) {
+    return 'By $name';
+  }
+
+  @override
+  String get pluginMarketReview => 'Review';
+
+  @override
+  String pluginMarketReviewSubtitle(int pending, int reports) {
+    return '$pending to review · $reports reports';
+  }
+
+  @override
+  String get pluginMarketSectionTitle => 'Plugin market';
+
+  @override
+  String get pluginMarketStatusNone => 'Not listed';
+
+  @override
+  String get pluginMarketStatusInReview => 'In review';
+
+  @override
+  String get pluginMarketStatusListed => 'Listed';
+
+  @override
+  String get pluginMarketStatusListedNewVersion =>
+      'Listed, new version in review';
+
+  @override
+  String get pluginMarketStatusDelisted => 'Unlisted';
+
+  @override
+  String pluginMarketStatusBlocked(String reason) {
+    return 'Removed by reviewer: $reason';
+  }
+
+  @override
+  String pluginMarketRejectReason(String reason) {
+    return 'Not approved: $reason';
+  }
+
+  @override
+  String get pluginMarketSubmit => 'Submit to market';
+
+  @override
+  String get pluginMarketSubmitNewVersion => 'Submit new version';
+
+  @override
+  String get pluginMarketWithdraw => 'Withdraw';
+
+  @override
+  String get pluginMarketUnlist => 'Unlist';
+
+  @override
+  String get pluginMarketAuthorNameLabel => 'Author name (public)';
+
+  @override
+  String get pluginMarketSubmitHint =>
+      'Once approved, others can see all the text in this plugin. Don\'t include personal information.';
+
+  @override
+  String get pluginMarketSubmitButton => 'Submit';
+
+  @override
+  String get pluginMarketUnlistConfirm =>
+      'It will leave the market. People who installed it can keep using it.';
+
+  @override
+  String get pluginMarketDelisted => 'No longer listed. It won\'t be updated';
+
+  @override
+  String pluginMarketBlocked(String reason) {
+    return 'Removed and disabled: $reason';
+  }
+
+  @override
+  String get pluginMarketBlockedNoReason => 'Removed and disabled';
+
+  @override
+  String get pluginMarketReport => 'Report a problem';
+
+  @override
+  String get pluginMarketReportHint =>
+      'What\'s wrong? Only reviewers can see this';
+
+  @override
+  String get pluginMarketReported => 'Received';
+
+  @override
+  String get pluginMarketDeleteNote =>
+      'It will also leave the market. People who installed it can keep using it.';
+
+  @override
+  String get pluginMarketDeleteAccountNote =>
+      'Plugins you listed in the market will be removed.';
 
   @override
   String get reviewTitle => 'Review';

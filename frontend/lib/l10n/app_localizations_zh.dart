@@ -498,6 +498,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskDetailMarkAsDone => '标记为已完成';
 
   @override
+  String get taskDetailPlanStopped => '这个目标照着练的计划已停用，不会再往后排。已经排好的照常。';
+
+  @override
   String get taskDetailNotes => '备注';
 
   @override
@@ -687,7 +690,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsDeleteWarning =>
-      '注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
+      '注销后账户立即停用，聊天记录、任务和日历数据将被清除，您在博客的点赞、收藏和评论也会删除。您是博客作者的话，文章和图片也会全部删除；想保留文章，请先在博客退出写作。你上架到插件市场的插件会下架。此操作不可逆。充值订单和点数流水会匿名保留。确认注销吗？';
 
   @override
   String get settingsDeleteConfirm => '确认注销';
@@ -2056,6 +2059,112 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pluginReminderFull => '这台手机上的提醒满了，这个不会响。少设几个别的就行';
+
+  @override
+  String get pluginMarketTabMine => '我的插件';
+
+  @override
+  String get pluginMarketTabMarket => '市场';
+
+  @override
+  String get pluginMarketSearch => '搜插件名、简介、作者';
+
+  @override
+  String get pluginMarketEmpty => '市场里还没有插件';
+
+  @override
+  String get pluginMarketNoMatches => '没找到';
+
+  @override
+  String pluginMarketAuthor(String name) {
+    return '作者：$name';
+  }
+
+  @override
+  String get pluginMarketReview => '审核';
+
+  @override
+  String pluginMarketReviewSubtitle(int pending, int reports) {
+    return '待审核 $pending · 问题反映 $reports';
+  }
+
+  @override
+  String get pluginMarketSectionTitle => '插件市场';
+
+  @override
+  String get pluginMarketStatusNone => '还没上架';
+
+  @override
+  String get pluginMarketStatusInReview => '审核中';
+
+  @override
+  String get pluginMarketStatusListed => '已上架';
+
+  @override
+  String get pluginMarketStatusListedNewVersion => '已上架，新版审核中';
+
+  @override
+  String get pluginMarketStatusDelisted => '已下架';
+
+  @override
+  String pluginMarketStatusBlocked(String reason) {
+    return '被下架：$reason';
+  }
+
+  @override
+  String pluginMarketRejectReason(String reason) {
+    return '没通过：$reason';
+  }
+
+  @override
+  String get pluginMarketSubmit => '申请上架';
+
+  @override
+  String get pluginMarketSubmitNewVersion => '提交新版本';
+
+  @override
+  String get pluginMarketWithdraw => '撤回申请';
+
+  @override
+  String get pluginMarketUnlist => '下架';
+
+  @override
+  String get pluginMarketAuthorNameLabel => '作者名（别人看得到）';
+
+  @override
+  String get pluginMarketSubmitHint => '通过后，别人能看到插件里的全部文字。不要写个人信息。';
+
+  @override
+  String get pluginMarketSubmitButton => '提交';
+
+  @override
+  String get pluginMarketUnlistConfirm => '下架后市场里看不到了，已经装了的人照常能用。';
+
+  @override
+  String get pluginMarketDelisted => '已下架，不会再更新';
+
+  @override
+  String pluginMarketBlocked(String reason) {
+    return '已下架，暂停使用：$reason';
+  }
+
+  @override
+  String get pluginMarketBlockedNoReason => '已下架，暂停使用';
+
+  @override
+  String get pluginMarketReport => '反映问题';
+
+  @override
+  String get pluginMarketReportHint => '哪里有问题？只有审核的人看得到';
+
+  @override
+  String get pluginMarketReported => '已收到';
+
+  @override
+  String get pluginMarketDeleteNote => '市场上的也会一起下架，装了的人照常能用。';
+
+  @override
+  String get pluginMarketDeleteAccountNote => '你上架到插件市场的插件会下架。';
 
   @override
   String get reviewTitle => '复盘';

@@ -380,12 +380,15 @@ class BuilderInfo {
   final List<PurposeInfo> purposes;
   final List<String> colors;
   final Map<String, int> limits;
+  /// true 时显示插件市场入口和作者区；false（或字段不存在）时隐藏
+  final bool market;
 
   const BuilderInfo({
     required this.canCreate,
     this.purposes = const [],
     required this.colors,
     required this.limits,
+    this.market = false,
   });
 
   /// 没有 purposes 的是旧后端，新流程走不通，按不能新建处理
@@ -397,6 +400,7 @@ class BuilderInfo {
             .toList(),
         colors: (json['colors'] as List<dynamic>).map((e) => e as String).toList(),
         limits: (json['limits'] as Map<String, dynamic>).map((k, v) => MapEntry(k, (v as num).toInt())),
+        market: json['market'] as bool? ?? false,
       );
 }
 
