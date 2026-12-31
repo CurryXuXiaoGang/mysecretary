@@ -120,6 +120,8 @@ export interface PluginProvider {
   /** 能记笔记的插件。装了两个以上时，秘书要先问记到哪个 */
   readonly savesNotes?: boolean;
   isAvailableTo?(audience: PluginAudience): boolean;
+  /** 市场插件还要过这一道才给这个账户（外部服务有自己的开放名单） */
+  allowsMarketUser?(userId: string, isTest: boolean): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
   dailyCard?(ctx: PluginUserContext): Promise<unknown>;

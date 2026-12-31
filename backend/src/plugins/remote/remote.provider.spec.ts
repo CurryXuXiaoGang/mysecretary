@@ -127,6 +127,14 @@ describe('RemoteProvider', () => {
     expect(state.enable).toHaveBeenCalledWith('u1', 'r-abcd1234', 'search_notes');
   });
 
+  it('市场来的：对方改回审过的样子就能用，不被旧的停用记录卡住', async () => {
+    const { mcp, state, disabled, cap, ctx } = make({ editable: false, turns: [[{ name: 'f0_search_notes', args: {} }], '好'] });
+    disabled.add('search_notes');
+    await cap('ask').invoke(ctx, {});
+    expect(mcp.calls.map((c) => c.name)).toEqual(['search_notes']);
+    expect(state.disable).not.toHaveBeenCalled();
+  });
+
   it('装的不是自己的插件（市场来的）：不能自己确认', async () => {
     const { mcp, state, disabled, provider, ctx } = make({ editable: false });
     disabled.add('search_notes');

@@ -86,3 +86,11 @@
 #### Scenario: 下架
 - **WHEN** 插件被下架
 - **THEN** 装过的人 SHALL 只看到已下架的说明，系统 SHALL NOT 再访问对方
+
+#### Scenario: 名单外的账户看市场
+- **WHEN** 能用插件市场、但不在外部服务名单里的账户浏览市场
+- **THEN** 外部服务插件 SHALL NOT 出现，SHALL NOT 能安装
+
+#### Scenario: 作者删掉原件
+- **WHEN** 作者删掉已经上架的外部服务插件
+- **THEN** 市场里那一份 SHALL 下架

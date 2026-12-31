@@ -34,6 +34,8 @@ export class RemoteKind implements PackageKind<RemotePackage> {
 
   /** 新版审过后装了的人自动换过去：地址或密钥方式一变，他们填过的密钥就发到别处去了 */
   checkUpgrade(previous: RemotePackage, next: RemotePackage): void {
+    // 下架时地址已经去掉了，没法核对是不是还发给原来那台
+    if (previous.retired) throw new Error('审核下架过的不能直接交新版；删掉以后重新建一个再交');
     if (!sameEndpoint(previous, next)) throw new Error('新版的服务地址和密钥方式要和旧版一样；要换地址请当新插件重新上架');
   }
 

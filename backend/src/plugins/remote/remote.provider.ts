@@ -33,7 +33,7 @@ export interface RemoteDeps {
   /** 插件是不是当前用户自己建的：只有主人能确认对方的改动 */
   editable?: boolean;
   /** 从市场装的：名单外的账户看不到 */
-  availableTo?(userId: string): boolean;
+  availableTo?(userId: string, isTest: boolean): boolean;
 }
 
 export function remoteServer(url: string, transport: RemoteServer['transport'], auth: RemoteAuth, key?: string): RemoteServer {
@@ -54,11 +54,11 @@ export class RemoteProvider implements PluginProvider {
   readonly capabilities: PluginCapability[];
   readonly account?: PluginProvider['account'];
   private readonly host: string;
-  readonly isAvailableTo?: PluginProvider['isAvailableTo'];
+  readonly allowsMarketUser?: PluginProvider['allowsMarketUser'];
 
   constructor(readonly id: string, private pkg: RemotePackage, private readonly deps: RemoteDeps) {
     this.host = new URL(pkg.url).host;
-    if (deps.availableTo) this.isAvailableTo = (audience) => deps.availableTo!(audience.userId);
+    if (deps.availableTo) this.allowsMarketUser = (userId, isTest) => deps.availableTo!(userId, isTest);
     const name = { zh: pkg.name, en: pkg.name };
     const glyph = { zh: pkg.glyph, en: pkg.glyph };
     this.manifest = {
@@ -99,9 +99,10 @@ export class RemoteProvider implements PluginProvider {
 
   /** 和存下的样子比，变了的记下停用；返回还能用的和停用着的 */
   private async usable(userId: string, live: McpTool[]): Promise<{ tools: RemoteTool[]; off: string[] }> {
-    const off = await this.deps.state.disabled(userId, this.id);
+    // 市场里装的不能自己确认，不记停用：每次和审过的样子比，对方改回来或新版审过就又能用
+    const off = this.deps.editable ? await this.deps.state.disabled(userId, this.id) : new Set<string>();
     const changed = changedTools(this.pkg.tools, live).filter((name) => !off.has(name));
-    if (changed.length > 0) await this.deps.state.disable(userId, this.id, changed);
+    if (changed.length > 0 && this.deps.editable) await this.deps.state.disable(userId, this.id, changed);
     const all = new Set([...off, ...changed]);
     return { tools: this.pkg.tools.filter((t) => !all.has(t.name)), off: this.pkg.tools.filter((t) => all.has(t.name)).map((t) => t.name) };
   }

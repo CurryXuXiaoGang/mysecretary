@@ -35,7 +35,8 @@ export class PluginDirectory {
       ...await this.remote?.providersFor(audience.userId, isTestAccount) ?? [],
     ];
     const used = await this.withUsed(audience);
-    const fromMarket = await this.market?.providersFor(used.usedPluginIds!) ?? [];
+    const fromMarket = (await this.market?.providersFor(used.usedPluginIds!) ?? [])
+      .filter(p => p.allowsMarketUser?.(audience.userId, isTestAccount) ?? true);
     return [...this.registry.availableTo(used, isTestAccount), ...mine, ...fromMarket];
   }
 
@@ -48,7 +49,7 @@ export class PluginDirectory {
     }
     if (id.startsWith('m-')) {
       const provider = await this.market?.providerFor(id, audience.userId);
-      if (!provider) throw new PluginNotFoundError();
+      if (!provider || !(provider.allowsMarketUser?.(audience.userId, isTestAccount) ?? true)) throw new PluginNotFoundError();
       return provider;
     }
     if (id.startsWith('r-')) {
@@ -68,7 +69,8 @@ export class PluginDirectory {
       .map(p => ({ id: p.manifest.id, provider: p as PluginProvider | null, mine: false }));
     const rows = await this.userPlugins.listMine(audience.userId);
     // 市场里的只列装着的；没装的在市场里看
-    const fromMarket = await this.market?.providersFor(await this.installations.installedIds(audience.userId)) ?? [];
+    const fromMarket = (await this.market?.providersFor(await this.installations.installedIds(audience.userId)) ?? [])
+      .filter(p => p.allowsMarketUser?.(audience.userId, isTestAccount) ?? true);
     const remote = await this.remote?.providersFor(audience.userId, isTestAccount) ?? [];
     return [
       ...official,

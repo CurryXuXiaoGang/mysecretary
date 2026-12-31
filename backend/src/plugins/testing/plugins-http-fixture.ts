@@ -42,12 +42,13 @@ import { RecipePackageKind } from '../market/recipe-kind';
 import { ReviewPages } from '../market/review-pages';
 import { MarketController } from '../market/market.controller';
 import { MarketReviewController } from '../market/review.controller';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { RemotePlugin } from '../remote/entities/remote-plugin.entity';
 import { RemotePluginDisabled } from '../remote/entities/remote-plugin-disabled.entity';
 import { RemotePluginsService } from '../remote/remote-plugins.service';
 import { RemotePluginsController } from '../remote/remote-plugins.controller';
 import { MCP_CLIENT } from '../remote/contracts';
+import { RemoteKind } from '../remote/remote-kind';
 import { testGuardProvider, tokenFor } from '../../testing/session';
 
 export const PLUGINS_ENTITIES = [
@@ -101,6 +102,7 @@ export async function createPluginsApp(
       RecipePackageKind,
       ReviewPages,
       RemotePluginsService,
+      RemoteKind,
       { provide: MCP_CLIENT, useValue: {} },
       { provide: PLUGIN_PROVIDERS, useFactory: () => providers },
       {

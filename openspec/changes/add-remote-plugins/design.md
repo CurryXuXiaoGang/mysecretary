@@ -2,7 +2,7 @@
 
 动机见 `proposal.md`，要求见 `specs/`。插件框架的现状见 `archive/2026-12-30-add-plugin-framework/design.md`：插件方实现 `PluginProvider`，能力变成秘书的工具，页面和卡片由服务端检查后两端照画。那份设计写明：开放第三方插件前要单独评估「内容里夹带指令」。本文第 2 节就是这个评估。
 
-接另外两个变更的接口：MCP 客户端 `SdkMcpClient`、「填密钥」连接（笔记）；`PackageKind`（市场）。本分支暂时叠在笔记分支上并带着市场的两个接口提交，它们进主线后搬过去。
+接另外两个变更的接口：MCP 客户端 `SdkMcpClient`、「填密钥」连接（笔记）；`PackageKind`（市场）。
 
 ## Goals / Non-Goals
 
@@ -112,7 +112,7 @@ MCP 客户端的请求函数换成 `safeFetch`（`node:https`，不加依赖）�
 
 ### 4.2 市场
 
-`remote/remote-kind.ts` 实现 `PackageKind`：`source` 取作者自己的包；`checkUpgrade` 要求地址和密钥方式完全一样（装的人自动换新版，不能让旧密钥发到新地址）；`retire` 只留名字和图标，不再访问对方；`toProvider` 造出的插件受同一个名单限制，不能自己确认对方的改动。
+`remote/remote-kind.ts` 实现 `PackageKind`：`source` 取作者自己的包；`checkUpgrade` 要求地址和密钥方式完全一样（装的人自动换新版，不能让旧密钥发到新地址）；`retire` 只留名字和图标，不再访问对方；`toProvider` 造出的插件受同一个名单限制（市场列表、安装、使用都过这一道），不能自己确认对方的改动；也不记停用，每次和审过的样子比，新版审过就能用。审核下架过的不能直接交新版（地址已经去掉，没法核对）。作者删掉原件时市场里下架。装来的和别的市场插件一样：用过之后这一轮不改任务。
 
 ### 4.3 复制
 

@@ -9,6 +9,7 @@ import { dateToCN } from '../../common/date.util';
 import type { Language } from '../../i18n/language';
 import { TestAccountOwners } from '../../test-account/test-account-owners';
 import type { User } from '../../users/entities/user.entity';
+import { delistBySource } from '../market/market-store';
 import { PluginInstallationsService } from '../plugin-installations.service';
 import { validateChatCard, type PluginChatCard } from '../plugin-output';
 import { validateProviders } from '../plugin-registry';
@@ -205,7 +206,7 @@ export class RemotePluginsService {
 
   /** 从市场装的：不能自己确认对方的改动，名单外的账户看不到 */
   installedProvider(id: string, pkg: RemotePackage): RemoteProvider {
-    return new RemoteProvider(id, pkg, { ...this.deps(false), availableTo: (userId) => this.allowed(userId) });
+    return new RemoteProvider(id, pkg, { ...this.deps(false), availableTo: (userId, isTest) => this.allowed(userId, isTest) });
   }
 
   /** 删除不看名单。不是自己的或不存在返回 false */
@@ -216,6 +217,7 @@ export class RemotePluginsService {
       for (const table of ['remote_plugin_disabled', 'plugin_installations', 'plugin_connections']) {
         await manager.query(`DELETE FROM ${table} WHERE user_id = $1 AND plugin_id = $2`, [userId, id]);
       }
+      await delistBySource(manager, userId, id);
       return true;
     });
   }

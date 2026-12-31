@@ -185,6 +185,8 @@ erDiagram
 | `plugin_oauth_states` | OAuth 授权流程的 PKCE state 表，每次发起授权写一行。主键 `state`（32 字节 base64url，网页发起的前面加 `w.`）；存 `code_verifier`、`user_id`、`plugin_id`、`consented_at`、`expires_at`（10 分钟）。回调时 `DELETE ... RETURNING` 抢占，每个 state 只能用一次；过期超过一天的行由 `start` 接口顺手清理。 |
 | `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）、`table_url`（在飞书里打开的地址）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时一并清除。 |
 | `user_plugins` | 用户自建插件包。主键 `id`（`varchar(10)`，`u-` 加 8 个小写字母或数字）；`user_id bigint`；`package jsonb`（插件包，读出来先过 `checkRecipePackage`）；`created_at`、`updated_at`。索引 `user_id`。每人最多 20 个。 |
+| `remote_plugins` | 用户接的外部服务插件。主键 `id`（`r-` 加 8 位）、`user_id`、`package`（地址、密钥方式、所选功能的样子，不含密钥）；注销时删 |
+| `remote_plugin_disabled` | 因对方改动而停用的功能。主键 `(user_id, plugin_id, tool)`；卸载、删除、注销时删 |
 | `market_plugins` | 插件市场：市场上的快照和待审核的那一版。主键 `id`（`m-` 加 8 位）；`author_id` 作者注销后为空；`state` 是 `new`、`listed`、`delisted`、`blocked`。 |
 | `market_reports` | 装的人反映的问题，主键 `(user_id, market_id)`。 |
 | `plugin_records` | 自建插件记录本。主键 `id bigserial`；`user_id`、`plugin_id varchar(40)`；`day date`（按用户时区）；`data jsonb`（按字段 `key` 存值）；`created_at`。索引 `(user_id, plugin_id, day DESC, id DESC)`。每个插件最多 5000 条。 |

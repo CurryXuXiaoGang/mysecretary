@@ -22,6 +22,6 @@
 
 ## 9. 收尾
 - [x] 9.1 真模型评测脚本（假模型跑通）
-- [ ] 9.2 `openspec/prd.md`、`arch.md`、README、docs/、deploy/README.md。验证：人工核对
-- [ ] 9.3 网页（电脑、手机宽度）和手机实走一遍
-- [ ] 9.4 任务 1、2 进主线后搬分支，去掉借来的提交
+- [x] 9.2 `openspec/prd.md`、`arch.md`、README、docs/、deploy/README.md。验证：人工核对
+- [x] 9.3 网页（电脑、手机宽度）和手机实走一遍
+- [x] 9.4 任务 1、2 进主线后搬分支，去掉借来的提交
