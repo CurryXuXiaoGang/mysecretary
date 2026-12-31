@@ -2825,4 +2825,4 @@ git commit -m "文档：网页充值怎么用、怎么开通" -m "Co-Authored-By
 - [x] **Step 2：** 接上 `origin/main`（用变基，不用合并提交），再核对 `web/account`「设置页」、`web/chat`「点数不足」两条是照主规格现在的版本改的。
 - [x] **Step 3：** `bash deploy/ci/changes.sh "$(git merge-base origin/main HEAD)" HEAD` 看会跑哪几组，每组在本机跑一遍（`events.json` 改了，四组都会跑）。
 - [x] **Step 4：** 真的后端加真的浏览器再走一遍，看截图。
-- [ ] **Step 5：** 推送，开 PR，等自动检查变绿。不合并，由主人合并。
+- [x] **Step 5：** 推送，开 PR，等自动检查变绿。不合并，由主人合并。
