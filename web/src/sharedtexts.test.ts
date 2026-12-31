@@ -8,7 +8,8 @@ import { dict } from './i18n';
 const phone = { zh: JSON.parse(zh) as Record<string, string>, en: JSON.parse(en) as Record<string, string> };
 const shared = Object.keys(dict.zh).filter((k) => k in phone.zh) as (keyof typeof dict.zh)[];
 // 有意不一样的
-const different: string[] = [];
+// 这三句网页先改了，手机的复盘页改完 ARB 以后从这里删掉
+const different: string[] = ['reviewTitle', 'settingsReviewHint', 'reviewGoalsUnconfirmed'];
 
 it('复盘、新建插件、充值的文字都在比', () => {
   expect(Object.keys(builderZh).filter((k) => !(k in phone.zh)), '手机上改了名字或删掉的').toEqual([]);

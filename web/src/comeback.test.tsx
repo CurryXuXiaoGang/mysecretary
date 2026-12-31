@@ -75,7 +75,7 @@ beforeEach(() => {
     if (to.pathname === '/api/plugins') return json([plugin]);
     if (to.pathname === '/api/plugins/u-1') return json(plugin);
     if (to.pathname === '/api/plugins/daily-cards') return json([{ pluginId: 'news', pluginName: '每日AI新闻', card: { blocks: [{ type: 'text', text: '今天的新闻' }] } }]);
-    if (to.pathname === '/api/tasks/review') return json({ month: '2026-12', previousMonth: null, nextMonth: null, planned: 42, done, percent: 64, periods: [], postponed: [] });
+    if (to.pathname === '/api/tasks/review') return json({ view: 'month', period: '2026-12', start: '2026-12-01', end: '2026-12-31', previous: null, next: null, planned: 42, done, percent: 64, periods: [], postponed: [] });
     if (to.pathname === '/api/tasks/calendar-marks') return json({ marks: {} });
     if (to.pathname === '/api/tasks/today') return json({ tasks: [] });
     if (to.pathname === '/api/tasks') return json({ tasks: tasks.filter((x) => x.day === to.searchParams.get('date')).map(full) });
