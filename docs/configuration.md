@@ -45,6 +45,7 @@
 | `aws_transcribe.region`、`aws_transcribe.languages`、`aws_transcribe.preferred_language`、`aws_transcribe.partial_results_stability` | 可不写 | 可不写 | 语音输入的流式识别。区域默认 `ap-southeast-1`；`languages` 默认 `zh-CN,en-US`（逗号分隔或 YAML 列表），两种以上时 AWS 逐段判断说的是哪种、中英混说也能转写，只写一种就固定用它；`preferred_language` 默认 `zh-CN`，要在 `languages` 里；稳定化可选 `low`/`medium`/`high`/`off`，默认 `medium`。凭证走 AWS 默认凭证链，需要 `transcribe:StartStreamTranscription` 权限 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | `dev_test` 下不用 | **五项必填** | 获取方法见 [AWS 部署](aws-deployment.md) 第 2 步；缺一项后端拒绝启动并点名缺哪项 |
 | `alipay.gateway` | 不写 | 不写 | 不写 = 正式环境；沙箱联调写 `https://openapi-sandbox.dl.alipaydev.com/gateway.do` |
+| `alipay.web.app_id`、`app_private_key`、`alipay_public_key` | 不写 | 和支付宝签好网页收款以后填 | 网页充值用的另一个支付宝应用，商家号、网关、通知地址和手机共用。整组不写 = 网页充值还没开通；只写一部分后端拒绝启动并点名缺哪项。步骤见 [`deploy/README.md`](../deploy/README.md) 的「开通网页充值」 |
 | `batch_compute.window_start_hour`、`window_end_hour` | 默认 2、5 | 默认 2、5 | 聊天暂停的窗口（小时，含起不含止）；两个值相同等于关掉它 |
 | `feedback.sync_function` | 空（反馈只存库） | 部署自动注入 `mysecretary-error-triage` | 用户反馈同步调用的分诊 Lambda 名；留空则只存库、不同步。云端不要写进 `secrets.local.yaml`：由 `app.yaml` 的 `FEEDBACK_SYNC_FUNCTION` 注入，权限和名字在同一个栈里一起生效 |
 | `ai_news.source` | `local` | `s3` | `s3` 读 ai-daily 桶，`local` 读本机目录（可指向 ai-daily 仓库的 `news-data/` 目录） |
@@ -114,6 +115,7 @@ keyPassword=……
 | `search.points.quick`、`search.points.deep` | 否 | 每次联网搜索额外扣的点数，默认 15 / 30 |
 | `alipay.app_id`、`app_private_key`、`alipay_public_key`、`seller_id`、`notify_url` | 是，五项 | `app_id` 和 `seller_id` 是 16 位数字，要加引号；`notify_url` 固定是 `https://你的域名/api/billing/alipay/notify` |
 | `alipay.gateway` | 否 | 沙箱才写 |
+| `alipay.web.app_id`、`app_private_key`、`alipay_public_key` | 否 | 网页充值用，要写就三项都写；`app_id` 不能和上面的一样 |
 | `feishu.app_id` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App ID（`cli_` 开头） |
 | `feishu.app_secret` | 飞书笔记启用时必填 | 飞书开放平台企业自建应用的 App Secret；**不能出现在日志、接口返回或 Git 历史里** |
 | `feishu.base_url` | 否（默认 `https://open.feishu.cn`） | 飞书 API 基础地址；仅在自建私有化部署或测试环境时覆盖 |

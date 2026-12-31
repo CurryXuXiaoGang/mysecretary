@@ -163,7 +163,7 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 | `npm install` 报 `ERESOLVE` | 加 `--legacy-peer-deps` |
 | 后端启动就退出，提示 `deepseek.api_key 未配置` | `config.yaml` 里的 key 还是占位符 `YOUR_DEEPSEEK_API_KEY` |
 | 聊天返回「系统正在为你计算今日安排，请稍后再试」 | 02:00–05:00 是夜间排期窗口，聊天暂停。本地调试可把 `batch_compute.window_start_hour` 和 `window_end_hour` 设成同一个值关掉它 |
-| 聊天提示余额不足（402） | 新用户赠 50 点；用完了就在 App 里充值（`dev_test` 直接到账） |
+| 聊天提示余额不足（402） | 新用户赠 50 点；用完了就在 App 或网页里充值（`dev_test` 直接到账） |
 | 充值页没有套餐 | 没执行上面「灌入充值套餐」的两个 SQL |
 | App 连不上本机后端 | 真机 USB 要先 `adb reverse`；模拟器用 `10.0.2.2`；局域网 IP 要加进网络安全配置的明文白名单 |
 | 聊天一直报「LLM 服务调用失败」 | 看后端日志里的真实错误；有些网络访问不了 DeepSeek，可换 `llm.provider: claude` 或设置 `deepseek.base_url` 指向可用的代理 |

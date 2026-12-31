@@ -10,11 +10,12 @@ const shared = Object.keys(dict.zh).filter((k) => k in phone.zh) as (keyof typeo
 // 有意不一样的
 const different: string[] = [];
 
-it('复盘、新建插件的文字都在比', () => {
+it('复盘、新建插件、充值的文字都在比', () => {
   expect(Object.keys(builderZh).filter((k) => !(k in phone.zh)), '手机上改了名字或删掉的').toEqual([]);
   const missing = Object.keys(phone.zh).filter((k) => /^pluginBuilder/.test(k) && !(k in dict.zh));
   expect(missing).toEqual(['pluginBuilderScenePageNote']); // 怎么打开插件：网页的入口不一样，用自己的一句
   expect(shared.filter((k) => k.startsWith('review')).length).toBeGreaterThan(15);
+  expect(shared.filter((k) => /^(billing|refundRule)/.test(k)).length).toBeGreaterThan(40);
 });
 it.each(['zh', 'en'] as const)('%s：和手机一字不差', (lang) => {
   const wrong = shared.filter((k) => !different.includes(k) && dict[lang][k] !== phone[lang][k]).map((k) => `${k}\n  网页：${dict[lang][k]}\n  手机：${phone[lang][k]}`);

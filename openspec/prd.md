@@ -32,7 +32,7 @@
 | 领域 | 用户或运维得到什么 | 规格 |
 |---|---|---|
 | `auth` | 账号由登录服务管理；秘书校验它的令牌、按需建资料、接收注销通知；App 有自己的登录页；作者自用的测试账户 | `session-guard`、`local-profile`、`account-events`、`app-sign-in`、`test-account` |
-| `billing` | 点数账户、套餐充值（Android 用支付宝）、整笔订单自助退款 | `topup`、`credit-account`、`alipay-app-pay`、`order-refund` |
+| `billing` | 点数账户、套餐充值（Android 和网页用支付宝）、整笔订单自助退款 | `topup`、`credit-account`、`alipay-app-pay`、`alipay-web-pay`、`order-refund` |
 | `calendar` | 打开 App 或每次对话结束后，把近期有具体时间的日程写进手机系统日历 | `sync` |
 | `chat` | 流式回复；秘书的人格、规则和回复格式；模型可用的工具；点数不足时的拦截和提示；可选的联网搜索；机器人相关工具暂时排除；没得到回答时写明原因、没发出去的字留着（`chat/app-conversation`）；日历页和任务详情页底部的内嵌聊天框（`chat/inline-chat`）及聊天请求携带的页面上下文（`chat/page-context`） | `streaming-reply`、`assistant-behavior`、`llm-tools`、`quota-check`、`web-search`、`robot-tools`、`inline-chat`、`page-context`、`app-conversation` |
 | `deploy` | 后端和 Android 安装包的自动构建发布、`main` 分支保护、流水线凭证存放、部署脚本、AWS 托管要求 | `backend-pipeline`、`android-pipeline`、`branch-protection`、`ci-credentials`、`deploy-scripts`、`aws-hosting` |
@@ -46,7 +46,7 @@
 | `task` | 年、月、周、日四级任务，聊天里编辑，日级任务可勾选完成和直接删除；在复盘页按月看安排和打勾了多少、什么时段最容易做完、延期最多的任务 | `hierarchy`、`monthly-review` |
 | `user` | 跟随系统的深浅色外观、中英文语言、个人资料和作息设置、账号注销；长按气泡、插件卡片、文字块，点备注旁的按钮和关于页的联系邮箱，一键复制；测试账户的清空和客户端测试模式 | `appearance`、`language`、`profile-settings`、`copy-text`、`test-account-mode`、`test-account-reset` |
 | `voice` | 手机上按住说话、网页上点一下说话（中英文混说也能识别），回复可语音朗读 | `input`；网页的是 `web/voice` |
-| `web` | 网页版：用 curryxu.com 的登录、聊天、月历和任务详情、按月复盘、设置和新手引导、反馈、关于、注销账号、复制、测试账户、使用和新建插件、开着网页时到点提醒；和 App 同一套账号 | `access`、`chat`、`calendar`、`account`、`test-account`、`plugins`、`plugin-builder`、`review`、`voice`、`reminders` |
+| `web` | 网页版：用 curryxu.com 的登录、聊天、月历和任务详情、按月复盘、设置和新手引导、反馈、关于、注销账号、复制、测试账户、使用和新建插件、开着网页时到点提醒、充值；和 App 同一套账号 | `access`、`chat`、`calendar`、`account`、`test-account`、`plugins`、`plugin-builder`、`review`、`voice`、`reminders`、`billing` |
 
 规格路径都是 `openspec/specs/<领域>/<名称>/spec.md`。
 
@@ -76,7 +76,7 @@
 | 使用统计和它的开关 | 有，发布版才记 | 代码相同 | 有，生产构建才记 |
 | 任务到点通知 | 有 | 有（`notification/task-reminder`） | 有：电脑上开着网页时弹，默认关，在设置里打开；手机浏览器里没有（`web/reminders`） |
 | 插件到点提醒 | 有 | 有（`notification/plugin-reminder`） | 同上；点通知打开提问页，回一句就记好，打字、说话都行 |
-| 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） | 无 |
+| 支付宝充值 | 有 | 入口提示「暂未开放」（`frontend/lib/providers/billing_provider.dart` 只在 Android 上视为支持支付） | 有：在支付宝自己的网页上付（`web/billing`、`billing/alipay-web-pay`，变更 `add-web-topup`）；和支付宝签好网页收款、填好配置以前，点付款会说还没开通 |
 | 苹果内购 | 无 | 后端 `POST /billing/iap/verify` 和前端调用封装还在，前端没有引入内购组件，实际用不了 | 无 |
 
 网页版只做上表「有」的部分，方向是和 App 功能一致，其余的是还没做；不做的只有两样：写系统日历（浏览器做不到），和网页关掉以后的提醒（不做服务端推送，见第 6 节）。选中的秘书头像和用户头像记在账号上，手机和网页一致（`user/profile-settings`）。

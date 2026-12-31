@@ -14,8 +14,12 @@ const rsa = (privateType: 'pkcs1' | 'pkcs8') =>
 const appKeys = rsa('pkcs1');
 const appKeysPkcs8 = rsa('pkcs8');
 const alipayKeys = rsa('pkcs8');
+// 网页是同一个商家的另一个应用，两把密钥都是自己的
+const webKeys = rsa('pkcs8');
+const webAlipayKeys = rsa('pkcs8');
 
 export const TEST_APP_ID = '2021000000000000';
+export const TEST_WEB_APP_ID = '2021000000000001';
 export const TEST_SELLER_ID = '2088000000000000';
 export const TEST_NOTIFY_URL = 'https://mysecretary.curryxu.com/api/billing/alipay/notify';
 
@@ -25,9 +29,14 @@ export const testKeys = {
   appPrivatePkcs8: normalizeKey(appKeysPkcs8.privateKey),
   appPublicPem: appKeys.publicKey,
   alipayPublic: normalizeKey(alipayKeys.publicKey),
+  webPrivate: normalizeKey(webKeys.privateKey),
+  webPublicPem: webKeys.publicKey,
+  webAlipayPublic: normalizeKey(webAlipayKeys.publicKey),
 };
 
-export type AlipaySettings = Partial<Record<'app_id' | 'app_private_key' | 'alipay_public_key' | 'seller_id' | 'notify_url' | 'gateway', string>>;
+export type AlipaySettings = Partial<
+  Record<'app_id' | 'app_private_key' | 'alipay_public_key' | 'seller_id' | 'notify_url' | 'gateway' | 'web.app_id' | 'web.app_private_key' | 'web.alipay_public_key', string>
+>;
 
 export const validSettings = (): AlipaySettings => ({
   app_id: TEST_APP_ID,
@@ -38,11 +47,20 @@ export const validSettings = (): AlipaySettings => ({
   gateway: ALIPAY_SANDBOX_GATEWAY,
 });
 
-// 假的 ConfigService：app.mode 和 alipay.* 以外的键返回默认值
+// 手机和网页两个应用都配好
+export const webSettings = (): AlipaySettings => ({
+  ...validSettings(),
+  'web.app_id': TEST_WEB_APP_ID,
+  'web.app_private_key': testKeys.webPrivate,
+  'web.alipay_public_key': testKeys.webAlipayPublic,
+});
+
+// 假的 ConfigService：app.mode、app.public_url 和 alipay.* 以外的键返回默认值
 export function fakeConfig(mode: string, alipay: AlipaySettings = validSettings()): ConfigService {
   return {
     get: (key: string, fallback?: unknown) => {
       if (key === 'app.mode') return mode;
+      if (key === 'app.public_url') return 'https://mysecretary.curryxu.com';
       if (key.startsWith('alipay.')) return alipay[key.slice('alipay.'.length) as keyof AlipaySettings] ?? fallback;
       return fallback;
     },
@@ -80,4 +98,9 @@ export function successNotification(overrides: Record<string, string> = {}): Rec
     subject: '我的秘书-点数充值',
     ...overrides,
   });
+}
+
+// 网页应用那边的同一条通知：应用 ID 和签名用的钥匙都换成网页的
+export function webNotification(overrides: Record<string, string> = {}): Record<string, string> {
+  return signWithKey(successNotification({ app_id: TEST_WEB_APP_ID, ...overrides }), webAlipayKeys.privateKey);
 }

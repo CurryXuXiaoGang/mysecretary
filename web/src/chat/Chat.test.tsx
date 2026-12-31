@@ -176,7 +176,7 @@ describe('聊天界面', () => {
     await show();
     await waitFor(() => expect(input().disabled).toBe(true));
     expect(button().disabled).toBe(true);
-    expect(screen.getByText(t('noCreditsBanner'))).toBeTruthy();
+    expect(screen.getByText(t('chatNoCreditsBanner'))).toBeTruthy();
   });
 
   const link = (name: string) => screen.getByRole('link', { name });

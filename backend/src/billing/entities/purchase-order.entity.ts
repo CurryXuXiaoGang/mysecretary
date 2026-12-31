@@ -31,7 +31,7 @@ export class PurchaseOrder {
   @JoinColumn({ name: 'package_id' })
   package: CreditPackage | null;
 
-  // ios | android
+  // 在哪下的单：ios | android | web。查单和退款按它挑支付宝应用
   @Column({ type: 'varchar', length: 16 })
   platform: string;
 

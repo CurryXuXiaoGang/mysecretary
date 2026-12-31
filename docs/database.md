@@ -129,7 +129,7 @@ erDiagram
 | 字段 | 说明 |
 |---|---|
 | `user_id`、`package_id` | 谁买的、买的哪个套餐（可空） |
-| `platform`、`channel` | `ios` / `android`；`apple_iap` / `alipay` |
+| `platform`、`channel` | `ios` / `android` / `web`（查单和退款按它挑支付宝应用）；`apple_iap` / `alipay` |
 | `channel_order_id` | 支付宝的商户订单号 `out_trade_no`（苹果是交易号） |
 | `trade_no` | 支付宝交易号，付款确认后写入，唯一 |
 | `idempotency_key` | 幂等键，唯一，防止重复入账 |
