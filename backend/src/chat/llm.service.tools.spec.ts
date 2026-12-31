@@ -152,6 +152,13 @@ describe('聊天工具层行为', () => {
         '7', 'u1', expect.objectContaining({ goalId: null }), expect.anything(), undefined,
       );
     });
+
+    it('goal_id 空字符串 → fields.goalId=null（解除归属）', async () => {
+      await call('update_task', { task_id: '7', goal_id: '' });
+      expect(tasks.updateTask).toHaveBeenCalledWith(
+        '7', 'u1', expect.objectContaining({ goalId: null }), expect.anything(), undefined,
+      );
+    });
   });
 
   describe('update_task：改成不拆时返回 splitRemoved', () => {

@@ -252,7 +252,7 @@ export class LlmService {
         if (description !== undefined) fields.description = description;
         if (outcome_note !== undefined) fields.outcomeNote = outcome_note;
         if (auto_split !== undefined) fields.autoSplit = auto_split;
-        if (goal_id !== undefined) fields.goalId = goal_id ?? null;
+        if (goal_id !== undefined) fields.goalId = goal_id || null;
         let updated: Awaited<ReturnType<TasksService['updateTask']>>;
         try {
           updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
