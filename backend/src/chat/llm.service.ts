@@ -262,7 +262,12 @@ export class LlmService {
         }
         if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
         const removed = updated.practicesRemoved;
-        return JSON.stringify({ done: true, id: updated.id, ...(removed ? { practices_removed: removed, message: t('task.practicesRemoved', { count: removed }, language) } : {}) });
+        const splitRemoved = updated.splitRemoved;
+        return JSON.stringify({
+          done: true, id: updated.id,
+          ...(removed ? { practices_removed: removed, message: t('task.practicesRemoved', { count: removed }, language) } : {}),
+          ...(splitRemoved ? { split_removed: splitRemoved, message: t('task.splitRemoved', { count: splitRemoved }, language) } : {}),
+        });
       },
       {
         name: 'update_task',
@@ -278,7 +283,7 @@ export class LlmService {
           period_end: z.string().optional().describe('新结束日期 YYYY-MM-DD'),
           estimated_duration_min: z.number().optional().describe('预计耗时（分钟）'),
           description: z.string().optional().describe('任务描述'),
-          auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆，false=只记目标不拆；不改时不传'),
+          auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆，false=只记目标不拆（会把今天起还没打勾的拆出来的任务一并删掉）；不改时不传'),
           goal_id: z.string().nullable().optional().describe('日级别专用: 所归属的目标编号；传 null 清掉归属'),
         }),
       },
