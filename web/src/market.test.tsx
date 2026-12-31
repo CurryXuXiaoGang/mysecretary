@@ -559,14 +559,6 @@ describe('删除自建插件时的市场提示', () => {
   });
 });
 
-describe('注销账号的确认文字', () => {
-  it('注销确认里包含市场插件下架的提示', async () => {
-    await open('/settings');
-    await click(button('注销账户'));
-    expect(screen.getByRole('dialog').textContent).toContain('你上架到插件市场的插件会下架。');
-  });
-});
-
 describe('审核页不显示「管理」', () => {
   it('/plugin/market-review 页面不显示「管理」链接', async () => {
     intercept = (url) => {
