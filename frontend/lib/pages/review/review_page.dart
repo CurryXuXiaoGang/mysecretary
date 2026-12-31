@@ -351,10 +351,14 @@ class _PeriodBar extends StatelessWidget {
             children: [
               arrow(Icons.chevron_left_rounded, previous, review?.previous),
               Expanded(
-                child: Text(
-                  period == null ? '' : _title(context, period!),
-                  textAlign: TextAlign.center,
-                  style: AppText.heading.copyWith(color: context.colors.textPrimary),
+                // 跨年的周带两个年份，一行放不下时缩小，不折行
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    period == null ? '' : _title(context, period!),
+                    maxLines: 1,
+                    style: AppText.heading.copyWith(color: context.colors.textPrimary),
+                  ),
                 ),
               ),
               arrow(Icons.chevron_right_rounded, next, review?.next),

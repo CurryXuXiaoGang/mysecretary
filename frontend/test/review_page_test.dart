@@ -734,6 +734,14 @@ void main() {
       expect(find.text('2026年12月'), findsOneWidget);
     });
 
+    testWidgets('跨年的周标题带两个年份时缩小着写在一行里，不折行', (tester) async {
+      await pumpReview(tester, (o) => o.path == '/review-advice' ? {'advice': null} : periodJson('week', '2025W01'), size: const Size(390, 844));
+      final title = find.text('2024年12月30日 – 2025年1月5日');
+      expect(title, findsOneWidget);
+      expect(tester.widget<Text>(title).maxLines, 1);
+      expect(find.ancestor(of: title, matching: find.byType(FittedBox)), findsOneWidget);
+    });
+
     testWidgets('翻页带周期编号；不是今年的周两头带年份', (tester) async {
       final http = await pumpReview(tester, serve);
       await pick(tester, '年');
