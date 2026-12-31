@@ -118,6 +118,50 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
       expect(await row(goal)).toMatchObject({ status: 1, outcome_note: null });
     });
 
+    it('note 传空字符串清掉原因；不传或传 null 保留', async () => {
+      const goal = await add(DEC);
+      await outcome(goal, { status: 4, note: '加班太多' });
+
+      for (const body of [{ status: 4 }, { status: 4, note: null }]) {
+        expect((await outcome(goal, body)).status).toBe(200);
+        expect((await row(goal)).outcome_note).toBe('加班太多');
+      }
+      expect((await outcome(goal, { status: 4, note: '  ' })).status).toBe(200);
+
+      expect(await row(goal)).toMatchObject({ status: 4, outcome_note: null });
+      await undoLast();
+      expect((await row(goal)).outcome_note).toBe('加班太多');
+    });
+
+    it('已取消的目标：400 带原因，什么都不改', async () => {
+      const goal = await add({ ...DEC, status: 3 });
+
+      for (const status of [1, 2, 4]) {
+        const res = await outcome(goal, { status });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe('已取消的目标不能记结果');
+      }
+      expect((await outcome(goal, { status: 2 }).set('Accept-Language', 'en')).body.message).toBe("Cancelled goals can't have a result recorded.");
+
+      expect((await row(goal)).status).toBe(3);
+      expect(await batches()).toEqual([]);
+    });
+
+    it('状态和原因都没变：成功，不记撤销批次', async () => {
+      const open = await add(DEC);
+      const missed = await add({ ...DEC, status: 4 });
+      await set(missed, 'outcome_note', '加班太多');
+      const before = [await row(open), await row(missed)];
+
+      for (const [id, body] of [[open, { status: 1 }], [missed, { status: 4 }], [missed, { status: 4, note: ' 加班太多 ' }]] as const) {
+        const res = await outcome(id, body);
+        expect(res.body).toEqual({ success: true });
+      }
+
+      expect([await row(open), await row(missed)]).toEqual(before);
+      expect(await batches()).toEqual([]);
+    });
+
     it('失败：说明原因，什么都不改', async () => {
       const goal = await add(DEC);
 
@@ -189,6 +233,18 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
       expect((await row(task)).goal_id).toBe(goal);
       expect(await batches()).toEqual([{ source_message_id: null }, { source_message_id: null }]);
       expect(analytics.list()).toEqual([]);
+    });
+
+    it('goalId 没变：成功，不记撤销批次', async () => {
+      const goal = await add(DEC);
+      const linked = await add();
+      await set(linked, 'goal_id', goal);
+      const free = await add();
+
+      expect((await link(linked, { goalId: goal })).body).toEqual({ success: true });
+      expect((await link(free, { goalId: null })).body).toEqual({ success: true });
+
+      expect(await batches()).toEqual([]);
     });
 
     it('类型不对、目标不对、没给 goalId：400，什么都不改', async () => {

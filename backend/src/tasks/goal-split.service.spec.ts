@@ -312,6 +312,15 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       expect(await row(id)).toMatchObject({ status: 2 });
     });
 
+    it('改标题时刚打的勾：撤销改名后勾还在', async () => {
+      const id = await daily({ title: '旧标题' });
+
+      await whileTicking(id, () => update(id, { title: '新标题' }));
+
+      await tasks.undoLastChange(user);
+      expect(await row(id)).toMatchObject({ title: '旧标题', status: 2 });
+    });
+
     it('撤销新建目标时刚给它下面打的勾：那条留下', async () => {
       const created = await tasks.createTask({ userId: user, level: 2, title: '读书', periodStart: '2026-12-01', periodEnd: '2026-12-31', source: 1 }, change());
       const ticked = await daily({ parent_id: created.id });

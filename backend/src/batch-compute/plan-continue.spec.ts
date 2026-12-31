@@ -473,6 +473,16 @@ describe.skipIf(!ds)('夜里照说好的日子接着排练习', () => {
   });
 
   describe('计划不在了', () => {
+    it('卸载了、按上海日期已经过期的：用户那边还是最后一天也不交给模型', async () => {
+      await ds!.query(`UPDATE users SET timezone = 'America/New_York'`);
+      await seedGoal({ periodEnd: '2026-12-30' });
+      installed.clear();
+
+      await night('2026-12-31');
+
+      expect(invoke).not.toHaveBeenCalled();
+    });
+
     it('卸载以后：按普通目标交给模型，生成的任务不带计划的来源', async () => {
       const goal = await seedGoal();
       installed.clear();

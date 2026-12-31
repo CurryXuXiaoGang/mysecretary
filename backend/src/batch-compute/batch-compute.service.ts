@@ -164,7 +164,7 @@ export class BatchComputeService {
   // 照计划排的目标在这里接着排好，不再交给模型。返回还要交给模型的目标、排了几条练习、没排成的原因
   private async continuePlans(
     goals: Task[],
-    { user, windowEnd }: Pick<BatchState, 'user' | 'windowEnd'>,
+    { user, runDate, windowEnd }: Pick<BatchState, 'user' | 'runDate' | 'windowEnd'>,
   ): Promise<{ highLevelTasks: Task[]; tasksCreated: number; errors: string[] }> {
     // 以前按方案建的目标没记说好哪几天几点，当普通目标
     const byPlan = (goal: Task) => goal.planId && goal.planSchedule;
@@ -186,7 +186,8 @@ export class BatchComputeService {
       // 练完了的，卸载了也不再交给模型
       if (goal.periodEnd < today) continue;
       const state = planStateOf(goal.planId, installed, this.registry.all(), mine, fromMarket);
-      if (state.kind === 'notInstalled') highLevelTasks.push(goal);
+      // 交给模型的和别的目标一样：到期日早于运行当天的不给
+      if (state.kind === 'notInstalled' && goal.periodEnd >= runDate) highLevelTasks.push(goal);
       if (state.kind === 'broken') errors.push(`目标 ${goal.id} 的计划 ${goal.planId} 读不出来`);
       if (state.kind !== 'ready') continue;
       try {

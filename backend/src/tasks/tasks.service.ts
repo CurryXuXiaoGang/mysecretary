@@ -9,7 +9,7 @@ import { Task } from './entities/task.entity';
 import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
 import { TaskUpdateError, taskNotFound } from './task-errors';
 import { bySize, GOAL_LEVELS, goalRank, isGoal, isSplit } from './goal-levels';
-import { withTaskHistory } from './task-history';
+import { cleanNote, withTaskHistory } from './task-history';
 import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
 import { buildMonthlyReview, buildReviewGoals, MAX_GOALS, toReviewGoal } from './monthly-review';
@@ -432,17 +432,21 @@ export class TasksService {
   /** practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带。splitRemoved：改成不拆时删掉几条，只有改成不拆才带 */
   async updateTask(
     taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string,
-    // 页面上的操作不记使用统计
-    { track = true } = {},
+    // 页面上的操作：不记使用统计，取消了的目标不能记结果，什么都没变的不记撤销批次
+    { fromPage = false } = {},
   ): Promise<(Task & { practicesRemoved?: number; splitRemoved?: number }) | null> {
     let previous: Task;
+    let untouched = false;
     const updated = await this.dataSource.transaction(async (manager) => {
       // 正在照计划排的等它写完再读：不然记下的是它写之前的样子，撤销时会把目标上说好的钟点也退回去
       await lockPlans(manager, userId);
+      // 打勾不走那把锁：锁住这一行再读，不然记下的是打勾前的样子，撤销时会把勾退掉
+      await manager.query('SELECT 1 FROM tasks WHERE id = $1 AND user_id = $2 FOR UPDATE', [taskId, userId]);
       const repo = manager.getRepository(Task);
       const existing = await repo.findOne({ where: { id: taskId, userId } });
       if (!existing) return null;
       previous = existing;
+      if (fromPage && fields.status !== undefined && existing.status === 3) throw new TaskUpdateError('task.cancelledGoalNoOutcome');
       // 写不进去的不能当成功返回，否则秘书会对用户说办好了
       if (fields.status === 4 && existing.level === 4) throw new TaskUpdateError('task.onlyGoalMissed');
       if (fields.status === undefined && fields.outcomeNote?.trim() && existing.status !== 4) {
@@ -453,6 +457,10 @@ export class TasksService {
       if (fields.goalId !== undefined) {
         if (existing.level !== 4 || existing.parentId) throw new TaskUpdateError('task.goalNotLinkable');
         if (fields.goalId !== null) await this.requireGoal(manager, userId, fields.goalId, existing.goalId);
+      }
+      if (fromPage && this.sameAs(existing, fields)) {
+        untouched = true;
+        return existing;
       }
       const set = withTaskHistory(fields);
       if (Object.keys(set).length === 0) throw new TaskUpdateError('task.nothingToChange');
@@ -472,8 +480,15 @@ export class TasksService {
       }
       return Object.assign(saved, practicesRemoved > 0 && { practicesRemoved }, splitRemoved !== undefined && { splitRemoved });
     });
-    if (updated && track) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
+    if (updated && !fromPage && !untouched) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
     return updated;
+  }
+
+  // 页面只改这三样。原因没给是不动它，给 null 是清掉
+  private sameAs(task: Task, { status, outcomeNote, goalId }: Partial<Task>): boolean {
+    return (status === undefined || status === task.status)
+      && (outcomeNote === undefined || cleanNote(outcomeNote) === (task.outcomeNote ?? ''))
+      && (goalId === undefined || goalId === task.goalId);
   }
 
   // 页面上记目标的结果。层级建了就不变，在事务外看一眼够了
@@ -481,7 +496,9 @@ export class TasksService {
     const task = await this.taskRepo.findOne({ select: { id: true, level: true }, where: { id: taskId, userId } });
     if (!task) throw taskNotFound();
     if (!isGoal(task.level)) throw new BadRequestException(t('task.onlyGoalOutcome'));
-    await this.pageUpdate(taskId, userId, { status, outcomeNote: note }, timezone);
+    // 原因只跟着没做到；没给（或给 null）是保留，给了空的是清掉
+    const outcomeNote = status !== 4 || note == null ? undefined : cleanNote(note) || null;
+    await this.pageUpdate(taskId, userId, { status, outcomeNote }, timezone);
   }
 
   // 页面上给日级任务选目标，goalId 是 null 表示不归
@@ -493,7 +510,7 @@ export class TasksService {
   private async pageUpdate(taskId: string, userId: string, fields: Partial<Task>, timezone?: string): Promise<void> {
     const change = { userId, batchKey: randomUUID(), sourceMessageId: null };
     try {
-      if (!(await this.updateTask(taskId, userId, fields, change, timezone, { track: false }))) throw taskNotFound();
+      if (!(await this.updateTask(taskId, userId, fields, change, timezone, { fromPage: true }))) throw taskNotFound();
     } catch (err: unknown) {
       if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key));
       throw err;
