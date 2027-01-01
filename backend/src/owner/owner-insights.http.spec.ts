@@ -328,6 +328,8 @@ describe.skipIf(!ds)('POST user', () => {
       ['reply_spoken', {}, '听了一次朗读'],
       ['text_copied', { what: 'email' }, '复制了一段文字'],
       ['task_created', { level: 5 }, '新建了 1 个任务'],
+      ['task_created', { level: 4, via: 'chat' }, '新建了 1 个任务'],
+      ['task_created', { level: 4, via: 'nightly' }, '秘书在夜里排了 1 个任务'],
       ['task_changed', { change: 'rescheduled' }, '改期了 1 个任务'],
       ['task_changed', {}, '修改了 1 个任务'],
       ['task_completion_toggled', { done: true, days_from_plan: -2 }, '勾掉了 1 个任务（比计划早 2 天）'],
@@ -335,8 +337,8 @@ describe.skipIf(!ds)('POST user', () => {
       ['task_completion_toggled', { done: true, days_from_plan: 0 }, '勾掉了 1 个任务'],
       ['task_deleted', {}, '删了 1 个任务'],
       ['change_undone', {}, '撤销了一次改动'],
-      ['overdue_moved', { count: 4 }, '把 4 个过期任务挪后'],
-      ['overdue_moved', { count: '<b>' }, '把过期任务挪后'],
+      ['overdue_moved', { count: 4 }, '秘书把 4 个过期任务挪后了'],
+      ['overdue_moved', { count: '<b>' }, '秘书把过期任务挪后了'],
       ['calendar_viewed', { view: 'month' }, '看了日历（按月）'],
       ['calendar_synced', { ok: true }, '同步日历成功'],
       ['reminder_opened', { kind: 'plugin' }, '点开了插件提醒'],
@@ -364,6 +366,32 @@ describe.skipIf(!ds)('POST user', () => {
     const { body } = await user(a);
 
     expect(body.steps.map((s: { text: string }) => s.text)).toEqual(cases.map(c => c[2]));
+  });
+
+  it('一晚排的任务合成一句，排在那晚最后一条的位置，不占 200 条的名额', async () => {
+    const night = (at: string) => ({ at, name: 'task_created', props: { level: 4, via: 'nightly' }, platform: null, session: null });
+    await usage(a, [
+      night('2027-01-11T02:00:01'),
+      night('2027-01-12T02:00:01'),
+      { at: '2027-01-12T02:00:02', name: 'overdue_moved', props: { count: 2 }, platform: null, session: null },
+      night('2027-01-12T02:00:03'),
+      { at: '2027-01-12T09:00:00', name: 'task_created', props: { level: 4, via: 'chat' } },
+      // 同一晚超过 200 条
+      ...Array.from({ length: 201 }, () => night('2027-01-10T02:00:00')),
+      { at: '2027-01-09T09:00:00', name: 'signed_out' },
+    ]);
+
+    const { body } = await user(a);
+
+    expect(body.steps).toEqual([
+      { at: '2027-01-12T01:00:00.000Z', text: '新建了 1 个任务' },
+      { at: '2027-01-11T18:00:03.000Z', text: '秘书在夜里排了 2 个任务' },
+      { at: '2027-01-11T18:00:02.000Z', text: '秘书把 2 个过期任务挪后了' },
+      { at: '2027-01-10T18:00:01.000Z', text: '秘书在夜里排了 1 个任务' },
+      { at: '2027-01-09T18:00:00.000Z', text: '秘书在夜里排了 201 个任务' },
+      { at: '2027-01-09T01:00:00.000Z', text: '退出登录' },
+    ]);
+    expect(body.stepsTruncated).toBe(false);
   });
 
   it('每一步只要近 7 天，最多 200 条', async () => {

@@ -31,7 +31,6 @@ const SIMPLE: Words = {
   reply_blocked: '点数不够，秘书没有回复',
   reply_spoken: '听了一次朗读',
   text_copied: '复制了一段文字',
-  task_created: '新建了 1 个任务',
   task_deleted: '删了 1 个任务',
   change_undone: '撤销了一次改动',
   review_viewed: '看了复盘',
@@ -86,6 +85,9 @@ export function stepText(
     }
     case 'voice_input':
       return `用语音输入${paren(word(VOICE, props.result))}`;
+    case 'task_created':
+      // 夜里排的几条已经在查询里合成一条，count 是条数
+      return props.via === 'nightly' ? `秘书在夜里排了 ${int(props.count) ?? 1} 个任务` : '新建了 1 个任务';
     case 'task_changed':
       return `${props.change === 'rescheduled' ? '改期' : '修改'}了 1 个任务`;
     case 'task_completion_toggled': {
@@ -97,7 +99,7 @@ export function stepText(
     }
     case 'overdue_moved': {
       const count = int(props.count);
-      return count === undefined ? '把过期任务挪后' : `把 ${count} 个过期任务挪后`;
+      return count === undefined ? '秘书把过期任务挪后了' : `秘书把 ${count} 个过期任务挪后了`;
     }
     case 'calendar_viewed':
       return `看了日历${paren(word(VIEWS, props.view))}`;
