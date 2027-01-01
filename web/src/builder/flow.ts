@@ -1,3 +1,4 @@
+import { GLYPH_RE } from '../glyph';
 import { Lang, tIn } from '../i18n';
 import { Action, blankStage, Daily, Draft, Field, PlanStage, PurposeKind } from './draft';
 
@@ -50,7 +51,7 @@ export function issuesOf(step: Step, d: Draft, limits: Record<string, number>, l
   const basics = () => {
     text('name', d.name, 'name', 'name');
     if (!d.glyph) missing('icon.glyph', 'glyph');
-    else if (!(lang === 'zh' ? /^[\u4e00-\u9fff]$/ : /^[A-Z]{1,2}$/).test(d.glyph)) wrong('icon.glyph', 'glyph');
+    else if (!GLYPH_RE.test(d.glyph)) wrong('icon.glyph', 'glyph');
     text('intro', d.intro, lang === 'zh' ? 'introZh' : 'introEn', 'intro');
   };
   const options = (path: string, all: string[]) => {

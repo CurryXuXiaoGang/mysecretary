@@ -29,6 +29,11 @@ export const REMOTE_TEXTS = {
   noCredits: { zh: '点数不够，没有访问外部服务', en: 'Not enough points; the service was not contacted.' },
   keyBad: { zh: '外部服务的密钥不对或已失效，请用户到插件页重新填', en: 'The service rejected the key. The user needs to enter it again on the plugin page.' },
   unreachable: { zh: '外部服务连不上或回应不对，这次没有办成', en: "The service couldn't be reached or replied wrongly; nothing was done." },
+  // 有的服务密钥错了也回 200 加一段看不懂的内容，分不出来，两样都提
+  unreachableKeyed: {
+    zh: '外部服务连不上或回应不对，这次没有办成。也可能是密钥不对，请用户核对',
+    en: "The service couldn't be reached or replied wrongly; nothing was done. The key may also be wrong; ask the user to check it.",
+  },
   noTool: { zh: '这个插件没有可以查东西的功能', en: 'This plugin has no read-only tool.' },
   allDisabled: { zh: '对方改过功能，已经停用，请用户到插件页确认', en: 'The service changed its tools, so they are turned off. The user needs to confirm on the plugin page.' },
   failed: { zh: '外部服务说没办成，详情在卡片里', en: 'The service reported a failure; details are in the card.' },

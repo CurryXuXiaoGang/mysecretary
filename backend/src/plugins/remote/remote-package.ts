@@ -5,6 +5,7 @@ import { RECIPE_COLORS } from '../recipes/recipe-package';
 import { currentLanguage } from '../../i18n/language-context';
 import type { Localized } from '../plugin.types';
 import type { McpTool } from './contracts';
+import { userGlyph } from '../glyph';
 import { checkRemoteUrl } from './safe-fetch';
 
 export const REMOTE_LIMITS = { tools: 5, listed: 50, name: 12, description: 2000, schemaBytes: 8 * 1024, plugins: 10, message: 500 } as const;
@@ -87,7 +88,9 @@ export function parseRemotePackage(raw: unknown): RemotePackage {
   const parsed = packageSchema.safeParse(raw);
   if (!parsed.success) throw new RemotePackageError(String(parsed.error.issues[0]?.path[0] ?? 'package'));
   const pkg = parsed.data;
-  if (!(pkg.language === 'zh' ? /^[一-鿿]$/ : /^[A-Z]{1,2}$/).test(pkg.glyph)) throw new RemotePackageError('glyph');
+  const glyph = userGlyph(pkg.glyph);
+  if (glyph === null) throw new RemotePackageError('glyph');
+  pkg.glyph = glyph;
   if (pkg.tools.length === 0 && !pkg.retired) throw new RemotePackageError('tools');
   if (pkg.tools.some((t) => t.readOnly === false && t.markedReadOnly)) throw new RemotePackageError('mark');
   checkAddress(pkg.url);

@@ -4,6 +4,7 @@ import type { Language } from '../../i18n/language';
 import { t } from '../../i18n/messages';
 import type { MessageKey } from '../../i18n/messages';
 import type { PluginReminder } from '../plugin.types';
+import { userGlyph } from '../glyph';
 import { planIssues, type RecipePlan } from './recipe-plan';
 
 // ─── 常量 ────────────────────────────────────────────────────────────────────
@@ -83,8 +84,6 @@ export type RecipeCheck =
 
 // ─── 内部辅助 ─────────────────────────────────────────────────────────────────
 
-const HAN_RE = /^[一-鿿]$/;
-const EN_GLYPH_RE = /^[A-Z]{1,2}$/;
 
 const FIELD_KEY_RE = /^f\d{1,2}$/;
 
@@ -240,12 +239,9 @@ export function checkRecipePackage(
   checkText('name', data.name, RECIPE_LIMITS.name, 'recipe.missing.name', 'recipe.invalid.name');
 
   // icon.glyph
-  if (lang === 'zh' && !HAN_RE.test(data.icon.glyph)) {
-    addIssue('icon.glyph', 'recipe.invalid.glyphZh');
-  }
-  if (lang === 'en' && !EN_GLYPH_RE.test(data.icon.glyph)) {
-    addIssue('icon.glyph', 'recipe.invalid.glyphEn');
-  }
+  const glyph = userGlyph(data.icon.glyph);
+  if (glyph === null) addIssue('icon.glyph', 'recipe.invalid.glyph');
+  else data.icon.glyph = glyph;
 
   // icon.color
   if (!(RECIPE_COLORS as readonly string[]).includes(data.icon.color)) {

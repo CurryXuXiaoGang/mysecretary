@@ -280,7 +280,7 @@ void main() {
       expect(enabled(tester, 'Next'), isTrue);
     });
 
-    testWidgets('中文插件：拼音选好字才整理；没选字、直接留下字母的算没填', (tester) async {
+    testWidgets('中文插件：拼音选好字才整理；没有汉字、字母、数字的算没填', (tester) async {
       await pumpBuilder(tester);
       await tapText(tester, '记东西，回头看');
       await tapText(tester, '改');
@@ -289,8 +289,8 @@ void main() {
       expect(textOf(tester, '图标上的字'), 'wo', reason: '拼音还没选字，不能动它');
       await ime(tester, '我', composing: false);
       expect(glyph(tester), '我');
-      await ime(tester, 'ab', composing: true);
-      await ime(tester, 'ab', composing: false);
+      await ime(tester, '！', composing: true);
+      await ime(tester, '！', composing: false);
       expect(textOf(tester, '图标上的字'), '');
       expect(find.text('还差：图标上的字'), findsOneWidget);
     });

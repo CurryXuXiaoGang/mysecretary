@@ -139,30 +139,12 @@ describe('checkRecipePackage: 名字', () => {
 // ─── 图标规则 ─────────────────────────────────────────────────────────────────
 
 describe('checkRecipePackage: 图标', () => {
-  it('zh 包图标非汉字 → recipe.invalid.glyphZh（zh）', () => {
-    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: 'AB', color: RECIPE_COLORS[0] } }, 'zh', 'zh');
+  it.each([['zh', '汉字'], ['en', 'Chinese character']] as const)('图标字不合格 → recipe.invalid.glyph（%s）', (language, reason) => {
+    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: 'ABC', color: RECIPE_COLORS[0] } }, 'zh', language);
     expect(result.ok).toBe(false);
     if (!result.ok) {
       const issue = result.issues.find(i => i.path === 'icon.glyph');
-      expect(issue!.reason).toContain('汉字');
-    }
-  });
-
-  it('zh 包图标非汉字 → recipe.invalid.glyphZh（en）', () => {
-    const result = checkRecipePackage({ ...validZhPkg, icon: { glyph: 'AB', color: RECIPE_COLORS[0] } }, 'zh', 'en');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      const issue = result.issues.find(i => i.path === 'icon.glyph');
-      expect(issue!.reason).toContain('Chinese character');
-    }
-  });
-
-  it('en 包图标非大写字母 → recipe.invalid.glyphEn（zh）', () => {
-    const result = checkRecipePackage({ ...validEnPkg, icon: { glyph: 'abc', color: RECIPE_COLORS[0] } }, 'en', 'zh');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      const issue = result.issues.find(i => i.path === 'icon.glyph');
-      expect(issue!.reason).toContain('大写字母');
+      expect(issue!.reason).toContain(reason);
     }
   });
 

@@ -5,15 +5,9 @@ import '../../../../theme/app_theme.dart';
 import '../plugin_icon_view.dart';
 import 'builder_controller.dart';
 import 'builder_input.dart';
+import '../../../../models/glyph.dart';
 import 'builder_parts.dart';
 import 'color_dots.dart';
-
-/// 图标上的字：中文留最后输入的一个汉字，英文留前两个字母、转大写
-String cleanGlyph(String raw, String language) {
-  if (language == 'zh') return RegExp(r'[\u4e00-\u9fff]').allMatches(raw).lastOrNull?.group(0) ?? '';
-  final letters = raw.replaceAll(RegExp(r'[^A-Za-z]'), '').toUpperCase();
-  return letters.length > 2 ? letters.substring(0, 2) : letters;
-}
 
 /// 名字，和收成一行的图标、颜色、简介：都替用户配好了，点"改"才展开；有没填好的就展开，填好了才能收起
 class BasicsFields extends StatefulWidget {
@@ -81,7 +75,7 @@ class _BasicsFieldsState extends State<BasicsFields> {
             label: l.pluginBuilderGlyph,
             value: draft.glyph,
             issue: c.issueAt('icon.glyph'),
-            clean: (raw) => cleanGlyph(raw, c.language),
+            clean: cleanGlyph,
             cleanAtOnce: c.language != 'zh',
             onChanged: (v) => c.edit((d) => d.glyph = v),
           ),

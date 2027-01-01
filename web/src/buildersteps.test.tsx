@@ -209,17 +209,28 @@ describe('图标上的字，正在打的时候', () => {
     await commit(input);
     expect(input.value).toBe('D');
   });
-  it('中文插件：拼音选好字才整理；没选字、直接留下字母的算没填', async () => {
+  it('中文插件也收字母和数字：小写变大写，最多两个', async () => {
+    await start(LOG);
+    await click(button('改'));
+    const input = field('图标上的字');
+    await type(input, 'e');
+    expect([input.value, glyph(), text().includes('还差')]).toEqual(['E', 'E', false]);
+    await type(input, 'ex1');
+    expect(input.value).toBe('EX');
+    await type(input, 'E1');
+    expect(input.value).toBe('E1');
+  });
+  it('中文插件：拼音选好字才整理；没有汉字、字母、数字的算没填', async () => {
     await start(LOG);
     await click(button('改'));
     const input = field('图标上的字');
     await compose(input, 'wo');
     expect(input.value).toBe('wo'); // 拼音还没选字，不能动它
-    expect([glyph(), text().includes('还差')]).toEqual(['水', false]); // 也不能当成没填
+    expect(text().includes('还差')).toBe(false); // 也不能当成没填
     await type(input, '我');
     await commit(input);
     expect([input.value, glyph()]).toEqual(['我', '我']);
-    await compose(input, 'ab');
+    await compose(input, '！');
     await commit(input);
     expect(input.value).toBe('');
     expect(screen.getByText('还差：图标上的字')).toBeTruthy();
