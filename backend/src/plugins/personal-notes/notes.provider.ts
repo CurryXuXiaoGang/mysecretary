@@ -11,7 +11,9 @@ import type {
   CapabilityResult, KeyConnector, Localized, PluginAccount, PluginActionRequest, PluginAudience,
   PluginCapability, PluginManifest, PluginProvider, PluginUserContext,
 } from '../plugin.types';
-import { NoteAuthError, NoteUncertainError, type Note, type NoteBackend } from './note-backend';
+import { NoteAuthError, NoteUncertainError, type Note, type NoteBackend, type NoteFolder, type Saved, ROOT_FOLDER } from './note-backend';
+import type { FolderStore } from './note-folders';
+import { folderPage, parentOf, readView } from './folder-pages';
 
 export interface NotesPluginSpec {
   manifest: Omit<PluginManifest, 'needsAccount' | 'hasDailyCard'>;
@@ -52,6 +54,7 @@ export class NotesProvider implements PluginProvider {
     private readonly spec: NotesPluginSpec,
     private readonly backend: NoteBackend,
     private readonly allowedUserIds: string[],
+    private readonly folders: FolderStore,
   ) {
     this.manifest = { ...spec.manifest, needsAccount: true, hasDailyCard: false };
     this.account = {
@@ -93,8 +96,9 @@ export class NotesProvider implements PluginProvider {
         changesData: false,
         schema: z.object({}),
         invoke: async (ctx) => {
-          const found = await this.call(ctx, key => this.backend.recent(key));
-          return this.listResult(ctx, found, spec.noRecent[ctx.language]);
+          const folder = await this.folderOf(ctx);
+          const found = await this.call(ctx, key => this.latest(key, folder));
+          return this.listResult(ctx, found, folder ? this.text(ctx, 'folderEmpty') : spec.noRecent[ctx.language], folder);
         },
       },
       {
@@ -107,6 +111,11 @@ export class NotesProvider implements PluginProvider {
     ];
   }
 
+  // 选文件夹的几个动作没有进统计清单
+  countsAction(action: string): boolean {
+    return !action.startsWith('folder_');
+  }
+
   isAvailableTo(audience: PluginAudience): boolean {
     return this.allowedUserIds.includes(audience.userId);
   }
@@ -115,19 +124,53 @@ export class NotesProvider implements PluginProvider {
     const status = ctx.account?.status ?? 'none';
     if (status === 'none') return this.connectPage(ctx, 'info', this.text(ctx, 'notConnected'));
     if (status === 'needs_reauth') return this.reauthPage(ctx);
-    const found = await this.call(ctx, key => this.backend.recent(key));
-    if (!found.error) return this.homePage(ctx, found.value);
-    return found.error === 'auth' ? this.reauthPage(ctx) : this.listFailedPage(ctx, 'listFailed');
+    return this.currentPage(ctx, await this.folderOf(ctx));
+  }
+
+  private async currentPage(ctx: PluginUserContext, folder: NoteFolder | null): Promise<PluginPage> {
+    const found = await this.call(ctx, key => this.latest(key, folder));
+    if (!found.error) return this.homePage(ctx, found.value, folder);
+    return found.error === 'auth' ? this.reauthPage(ctx) : this.listFailedPage(ctx, 'listFailed', folder);
+  }
+
+  /** 选了文件夹列它里面的，没选照旧是对方的"最近" */
+  private latest(key: string, folder: NoteFolder | null): Promise<Note[]> {
+    return folder ? this.backend.inFolder(key, folder.id, MODEL_LIST_MAX) : this.backend.recent(key);
+  }
+
+  private folderOf(ctx: PluginUserContext): Promise<NoteFolder | null> {
+    return this.folders.get(ctx.userId, this.manifest.id);
+  }
+
+  private async folderAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown> {
+    const view = readView(req.payload);
+    if (req.action === 'folder_close') return { page: await this.getPage(ctx) };
+    if (req.action === 'folder_default') {
+      await this.folders.clear(ctx.userId, this.manifest.id);
+      return { page: await this.getPage(ctx), toast: this.text(ctx, 'folderSetDefault') };
+    }
+    if (req.action === 'folder_pick') {
+      const folder = view.path[view.path.length - 1];
+      if (!folder) return {};
+      await this.folders.set(ctx.userId, this.manifest.id, folder);
+      return { page: await this.getPage(ctx), toast: this.text(ctx, 'folderSet', { folder: folder.name }) };
+    }
+    const found = await this.call(ctx, key => this.backend.folders(key, parentOf(view), view.after));
+    if (found.error === 'auth') return { page: this.reauthPage(ctx), failed: true };
+    if (found.error) return { toast: this.text(ctx, 'toastUnavailable'), failed: true };
+    return { page: folderPage(this.manifest.name[ctx.language], view, found.value, (k, params) => this.text(ctx, k, params)) };
   }
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown> {
+    if (req.action.startsWith('folder_')) return this.folderAction(ctx, req);
     if (req.action !== 'add_note') return {};
     const content = req.text ?? '';
     if (!content.trim()) return { toast: this.text(ctx, 'emptyContent'), failed: true };
     // 和两端输入框、页面检查一样，一个 emoji 只算一个字
     if (Array.from(content).length > CONTENT_MAX) return { toast: this.text(ctx, 'tooLong'), failed: true };
 
-    const saved = await this.call(ctx, key => this.backend.add(key, { title: this.titleFor(ctx, content), content }));
+    const folder = await this.folderOf(ctx);
+    const saved = await this.call(ctx, key => this.backend.add(key, { title: this.titleFor(ctx, content), content }, folder ?? undefined));
     if (saved.error === 'unsure') {
       return { page: this.uncertainPage(ctx, content), toast: this.text(ctx, 'uncertain'), failed: true };
     }
@@ -136,20 +179,37 @@ export class NotesProvider implements PluginProvider {
         ? { page: this.notSavedPage(ctx, content), failed: true }
         : { toast: this.text(ctx, 'toastUnavailable'), failed: true };
     }
-    const toast = this.text(ctx, 'saved');
-    const found = await this.recentAfterSave(ctx);
+    const toast = this.where(ctx, saved.value, folder) ?? this.text(ctx, 'saved');
+    const found = await this.recentAfterSave(ctx, folder);
+    // 刚记的那篇一定在文件夹列表最上面：对方排在后面或还没列出来时，用户会以为没记上、再记一遍
+    const { id, folder: went } = saved.value;
+    const justSaved: Note | undefined = folder && id && (went === 'chosen' || went === 'unknown')
+      ? { id, title: this.titleFor(ctx, content), content, at: null }
+      : undefined;
+    const list = (notes: Note[]) => (justSaved ? [justSaved, ...notes.filter(n => n.id !== justSaved.id)] : notes);
     // 两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
-    if (!found.error) return { page: this.homePage(ctx, found.value), toast };
-    return { page: found.error === 'auth' ? this.reauthPage(ctx) : this.listFailedPage(ctx, 'savedListFailed'), toast };
+    if (!found.error) return { page: this.homePage(ctx, list(found.value), folder), toast };
+    return { page: found.error === 'auth' ? this.reauthPage(ctx) : this.listFailedPage(ctx, 'savedListFailed', folder), toast };
   }
 
-  private async recentAfterSave(ctx: PluginUserContext): Promise<Outcome<Note[]>> {
+  /** 给用户看的"记到哪了"；没选文件夹的没有这句 */
+  private where(ctx: PluginUserContext, saved: Saved, folder: NoteFolder | null): string | undefined {
+    if (!folder || saved.folder === 'default' || saved.folder === 'unknown') return undefined;
+    const name = folder.name;
+    if (saved.folder === 'chosen') return this.text(ctx, 'savedInFolder', { folder: name });
+    if (saved.folder === 'missing') return this.text(ctx, 'savedFolderMissing', { folder: name });
+    return saved.folder === 'elsewhere' && saved.where
+      ? this.text(ctx, 'savedElsewhere', { folder: name, where: saved.where })
+      : this.text(ctx, 'savedElsewhereUnknown', { folder: name });
+  }
+
+  private async recentAfterSave(ctx: PluginUserContext, folder: NoteFolder | null): Promise<Outcome<Note[]>> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<Outcome<Note[]>>(resolve => {
       timer = setTimeout(() => resolve({ error: 'down' }), LIST_AFTER_SAVE_MS);
     });
     try {
-      return await Promise.race([this.call(ctx, key => this.backend.recent(key)), late]);
+      return await Promise.race([this.call(ctx, key => this.latest(key, folder)), late]);
     } finally {
       clearTimeout(timer);
     }
@@ -162,15 +222,23 @@ export class NotesProvider implements PluginProvider {
 
   private async addNote(ctx: PluginUserContext, { content, title }: { content: string; title?: string }): Promise<CapabilityResult> {
     const saved = this.titleFor(ctx, content, title);
-    const done = await this.call(ctx, key => this.backend.add(key, { title: saved, content }));
+    const folder = await this.folderOf(ctx);
+    const done = await this.call(ctx, key => this.backend.add(key, { title: saved, content }, folder ?? undefined));
     if (done.error) return this.failure(ctx, done.error);
+    const where = this.where(ctx, done.value, folder);
     return {
-      result: { saved: true, title: saved },
-      card: { blocks: [{ type: 'card_list', items: [this.card(ctx, { id: '', title: saved, content, at: null }, CHAT_BODY_MAX, true)] }] },
+      // 文件夹名字只写在卡片上，给模型的是不带名字的一句
+      result: { saved: true, title: saved, ...(where ? { folder: this.text(ctx, `model_${done.value.folder}`) } : {}) },
+      card: {
+        blocks: [
+          { type: 'card_list', items: [this.card(ctx, { id: '', title: saved, content, at: null }, CHAT_BODY_MAX, true)] },
+          ...(where ? [{ type: 'text', text: where }] : []),
+        ],
+      },
     };
   }
 
-  private listResult(ctx: PluginUserContext, found: Outcome<Note[]>, emptyMessage: string): CapabilityResult {
+  private listResult(ctx: PluginUserContext, found: Outcome<Note[]>, emptyMessage: string, folder: NoteFolder | null = null): CapabilityResult {
     if (found.error) return this.failure(ctx, found.error);
     const notes = found.value;
     if (notes.length === 0) {
@@ -192,6 +260,7 @@ export class NotesProvider implements PluginProvider {
       },
       card: {
         blocks: [
+          ...(folder ? [{ type: 'text', text: this.text(ctx, 'folderHeading', { folder: folder.name }) }] : []),
           { type: 'card_list', items: notes.slice(0, CHAT_LIST_MAX).map(n => this.card(ctx, n, CHAT_BODY_MAX, n.content.length > CHAT_BODY_MAX)) },
           ...(more > 0 ? [{ type: 'text', text: this.text(ctx, 'moreInPlugin', { count: more }) }] : []),
         ],
@@ -273,9 +342,18 @@ export class NotesProvider implements PluginProvider {
     return { title: this.manifest.name[ctx.language], blocks };
   }
 
-  private homePage(ctx: PluginUserContext, notes: Note[]): PluginPage {
+  /** 顶上两块：现在记到哪、换文件夹 */
+  private folderHead(ctx: PluginUserContext, folder: NoteFolder | null): PluginBlock[] {
+    return [
+      { type: 'text', text: this.text(ctx, 'folderCurrent', { folder: folder?.name ?? this.text(ctx, 'folderDefaultName') }) },
+      { type: 'buttons', buttons: [{ label: this.text(ctx, 'folderChange'), style: 'secondary', action: { id: 'folder_open' } }] },
+    ];
+  }
+
+  private homePage(ctx: PluginUserContext, notes: Note[], folder: NoteFolder | null): PluginPage {
+    const top = [...this.folderHead(ctx, folder), this.input(ctx)];
     if (notes.length === 0) {
-      return this.page(ctx, [this.input(ctx), { type: 'empty', title: this.spec.noRecent[ctx.language] }]);
+      return this.page(ctx, [...top, { type: 'empty', title: folder ? this.text(ctx, 'folderEmpty') : this.spec.noRecent[ctx.language] }]);
     }
     let usedBytes = 0;
     const items = notes.slice(0, PAGE_LIST_MAX).map(n => {
@@ -285,14 +363,14 @@ export class NotesProvider implements PluginProvider {
       return this.card(ctx, n, PAGE_BODY_MAX, withCopy);
     });
     return this.page(ctx, [
-      this.input(ctx),
-      { type: 'section', title: this.spec.recentHeading[ctx.language] },
+      ...top,
+      { type: 'section', title: folder ? this.text(ctx, 'folderHeading', { folder: folder.name }) : this.spec.recentHeading[ctx.language] },
       { type: 'card_list', items },
     ]);
   }
 
-  private listFailedPage(ctx: PluginUserContext, key: 'listFailed' | 'savedListFailed'): PluginPage {
-    return this.page(ctx, [this.input(ctx), { type: 'notice', tone: 'warning', text: this.text(ctx, key) }]);
+  private listFailedPage(ctx: PluginUserContext, key: 'listFailed' | 'savedListFailed', folder: NoteFolder | null): PluginPage {
+    return this.page(ctx, [...this.folderHead(ctx, folder), this.input(ctx), { type: 'notice', tone: 'warning', text: this.text(ctx, key) }]);
   }
 
   private connectPage(ctx: PluginUserContext, tone: 'info' | 'warning', message: string): PluginPage {

@@ -28,7 +28,7 @@ const factory = (match: (provide: unknown) => boolean) =>
 /** 按模块的接线造出登记处的插件；values 是配置文件里读到的东西 */
 function moduleProviders(values: Record<string, unknown>): PluginProvider[] {
   const config = { get: (key: string) => values[key] } as unknown as ConfigService;
-  const youdao = factory(p => String(p) === 'Symbol(YOUDAO_NOTES)')(crypto, config);
+  const youdao = factory(p => String(p) === 'Symbol(YOUDAO_NOTES)')(crypto, config, ds);
   return factory(p => p === PLUGIN_PROVIDERS)(new AiNewsProvider({} as never, {} as never), null, youdao) as PluginProvider[];
 }
 

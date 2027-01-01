@@ -50,7 +50,7 @@ describe.skipIf(!ds)('移出名单以后', () => {
     marketUsers.splice(0, marketUsers.length, userA);
     const mcp = new FakeMcp();
     mcp.tools = [tool()];
-    const youdao = youdaoNotesProvider({ verify: async () => {} } as never, listed.youdao);
+    const youdao = youdaoNotesProvider({ verify: async () => {} } as never, listed.youdao, { get: async () => null, set: async () => {}, clear: async () => {} });
     const feishu = new FeishuNotesProvider({} as never, new FeishuNotesTargets(ds!), { allowedUserIds: listed.feishu } as never);
     ctx = await createPluginsApp(ds!, [youdao, feishu], [
       { provide: MCP_CLIENT, useValue: mcp },
