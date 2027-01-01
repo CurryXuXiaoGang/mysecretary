@@ -1,7 +1,7 @@
 # plugin/remote Specification
 
 ## Purpose
-TBD - created by archiving change add-remote-plugins. Update Purpose after archive.
+让名单里的账户把外部服务接成插件：填地址和密钥、选功能、试一次、在聊天里使用，并能在插件页看清会发给对方什么、随时删除；插件也能上架插件市场。
 
 ## Requirements
 

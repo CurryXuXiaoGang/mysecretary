@@ -1,7 +1,7 @@
 # plugin/remote-safety Specification
 
 ## Purpose
-TBD - created by archiving change add-remote-plugins. Update Purpose after archive.
+规定接外部服务时的安全边界：只访问公网 https 地址、对方的内容不进秘书的对话、只发这次调用要的参数、改对方数据要用户明确说、对方改了功能就停用、密钥受保护。
 
 ## Requirements
 
