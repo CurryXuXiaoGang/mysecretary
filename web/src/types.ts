@@ -25,6 +25,7 @@ export type GoalBrief = { id: string; title: string; level: number; outcome?: 'a
 export type TaskDetail = Task & {
   goals?: (GoalBrief & { from: 'split' | 'link'; locked?: boolean })[]; goalOptions?: GoalBrief[];
   split?: boolean; outcome?: string; practices?: number;
+  upperGoal?: GoalBrief | null; upperOptions?: GoalBrief[]; // 目标算在哪个更大的目标里，和可以选的
   linked?: { total: number; done: number; tasks: Pick<Task, 'id' | 'title' | 'periodStart' | 'status'>[] };
 };
 export type Message = {
