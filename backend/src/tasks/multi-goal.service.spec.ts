@@ -345,6 +345,43 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
       expect(await row(own)).toMatchObject({ parent_id: null });
     });
 
+    it('删 Y 时已达成的子目标 M 会留下：只算在 M 里的不算没地方去', async () => {
+      const year = await goal('年', { level: 1 });
+      const month = await goal('月', { parent_id: year, status: 2 });
+      const task = await daily({ parent_id: year });
+      await set(task, 'goal_ids', [month]);
+
+      expect(await del(year)).toBe(1);
+
+      expect(await row(month)).toMatchObject({ parent_id: null });
+      expect(await row(task)).toMatchObject({ parent_id: null, goal_ids: [month], dropped_goal_ids: [year] });
+    });
+
+    // 练习下面挂着两个小任务（不是练习），一个还算在 B 里
+    it.each([
+      ['取消', (id: string) => update(id, { status: 3 })],
+      ['记成没做到', (id: string) => update(id, { status: 4 })],
+      ['删掉', async (id: string) => ({ tasksKept: await del(id) })],
+    ])('%s计划目标：练习下面还算在别处的小任务留下并计数；撤销', async (_name, act) => {
+      const a = await goal('练琴', { period_end: addDays(today(), 60) });
+      const b = await goal('乙');
+      await set(a, 'plan_schedule', SCHEDULE);
+      const practice = await daily({ parent_id: a, ...dayOf(1) });
+      await set(practice, 'plan_practice', 's1p1');
+      const both = await daily({ parent_id: practice, ...dayOf(1) });
+      const only = await daily({ parent_id: practice, ...dayOf(1) });
+      await set(both, 'goal_ids', [b]);
+      const before = await all();
+
+      expect(await act(a)).toMatchObject({ tasksKept: 1 });
+
+      expect(await row(practice)).toBeUndefined();
+      expect(await row(only)).toBeUndefined();
+      expect(await row(both)).toMatchObject({ parent_id: null, goal_ids: [b], dropped_goal_ids: [a] });
+      await tasks.undoLastChange(user);
+      expect(await all()).toEqual(before);
+    });
+
     it('取消 A：没打勾又算在别处的只算在 B；其余不动；撤销', async () => {
       const s = await setup();
       const done = await daily({ parent_id: s.a, status: 2 });

@@ -532,11 +532,12 @@ export class TasksService {
     return count;
   }
 
-  // 删目标时要跟着走的下级里还算在别处的先摘出来。整棵子树里的目标都不算「别处」。
+  // 删目标时要跟着走的下级里还算在别处的先摘出来。一起删掉的目标不算「别处」；已达成的子目标会留下，算。
   // 照计划排的练习不摘：没做的（过没过钟点都算）照原来删掉，不管还算在哪
   private keepFromDelete(manager: EntityManager, userId: string, tree: TaskSubtreeSnapshot): Promise<number> {
     if (!isGoal(Number(tree.task.level))) return Promise.resolve(0);
-    const gone = new Set([tree.task, ...tree.descendants].filter((row) => isGoal(Number(row.level))).map((row) => String(row.id)));
+    const dying = tree.descendants.filter((row) => isGoal(Number(row.level)) && Number(row.status) !== 2);
+    const gone = new Set([tree.task, ...dying].map((row) => String(row.id)));
     return this.keepElsewhere(manager, userId, tree.task, tree.descendants.filter((row) => !row.plan_practice), gone);
   }
 
@@ -623,9 +624,10 @@ export class TasksService {
       const keptFromCancel = cancelling ? await this.keepFromCancel(manager, existing, change) : 0;
       await repo.update({ id: taskId, userId }, set);
       const saved = await repo.findOne({ where: { id: taskId, userId } });
-      const practicesRemoved = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, columns.status, change, timezone) : 0;
+      const ended = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, columns.status, change, timezone) : { removed: 0, kept: 0 };
+      const practicesRemoved = ended.removed;
       const split = columns.autoSplit === false ? await this.removeSplitTasks(manager, saved, change, timezone) : undefined;
-      const tasksKept = keptFromCancel + (split?.kept ?? 0);
+      const tasksKept = keptFromCancel + ended.kept + (split?.kept ?? 0);
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
         await this.taskUndoService.recordOperation(manager, change, {
@@ -726,17 +728,18 @@ export class TasksService {
   }
 
   // 照计划排的目标提前结束了，后面的练习一起删掉：最后一天往前改的，删那天以后的；取消、没做到的，删还没到钟点的。
-  // 标成完成的不删：秘书认错一次，后面的就全没了。排到哪天也退回去，以后又接着练，夜里才接得上。返回删掉几次
+  // 标成完成的不删：秘书认错一次，后面的就全没了。排到哪天也退回去，以后又接着练，夜里才接得上。
+  // 练习下面还算在别处的小任务（不是练习）留下。返回删掉几次、留下几条
   private async endPlanEarly(
     manager: EntityManager, before: Task, saved: Task, status: number | undefined, change?: TaskChangeContext, timezone?: string,
-  ): Promise<number> {
+  ): Promise<{ removed: number; kept: number }> {
     const now = new Date(), zone = timezone || 'Asia/Shanghai', today = dateToCN(now, zone);
     // 练到哪天为止，两样一起改的取早的。看的是存进去以后的日子：模型写的可能少个 0
     const [last] = [
       ...(status === 3 || status === 4 ? [addDays(today, -1)] : []),
       ...(saved.periodEnd < before.periodEnd ? [saved.periodEnd] : []),
     ].sort();
-    if (!last) return 0;
+    if (!last) return { removed: 0, kept: 0 };
 
     const { id, userId } = saved, { through } = before.planSchedule, repo = manager.getRepository(Task);
     saved.planSchedule = { ...before.planSchedule, through: through < last ? through : last };
@@ -744,8 +747,11 @@ export class TasksService {
     await lockPlanRows(manager, userId);
     const practices = await repo.find({ where: { userId, parentId: id }, order: { id: 'ASC' } });
     const late = practices.filter((task) => task.periodStart > last && isUpcomingPractice(task, { today, clock: clockIn(now, zone) }));
+    const under: TaskSnapshot[] = [];
+    for (const task of late) under.push(...(await this.taskUndoService.captureTaskSubtree(manager, task.id, userId))!.descendants);
+    const kept = await this.keepElsewhere(manager, userId, saved, under.filter((row) => !row.plan_practice), new Set([String(id)]), change);
     await this.taskUndoService.removeTasks(manager, late.map((task) => task.id), userId, change);
-    return late.length;
+    return { removed: late.length, kept };
   }
 
   // 日级任务在未完成和已完成之间变，算勾选；其余的变化合成一条修改。值没变的不记
