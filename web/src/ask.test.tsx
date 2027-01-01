@@ -51,11 +51,11 @@ const asking = () => [lines().at(-1) === Q, input().placeholder === '回一句�
 const YES = [true, true], NO = [false, false];
 const entry = { pathname: '/ask/u-1', key: 'k1' } as never; // 刷新以后，浏览器还记得是哪一次点开的
 
-it('Scenario 没回就走：顶上是插件名，上面是原来的对话，最下面是在问的那句；返回回到原来那一页，什么都没留下', async () => {
+it('Scenario 没回就走：顶上是插件名，上面是原来的对话，最下面是在问的那句；面包屑「聊天与日历」去主页，什么都没留下', async () => {
   await open('/settings', '/ask/u-1');
   expect([title(), lines(), input().placeholder]).toEqual(['体重记录', ['改好了', Q], '回一句就行']);
   await click(button('返回'));
-  expect([path(), sent('POST', MESSAGES)]).toEqual(['/settings', []]);
+  expect([path(), sent('POST', MESSAGES)]).toEqual(['/', []]);
 });
 it('直接打开这个地址，返回到主页', async () => {
   await open('/ask/u-1');

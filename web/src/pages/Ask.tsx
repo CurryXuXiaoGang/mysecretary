@@ -30,7 +30,7 @@ function Asking({ id, user }: { id: string; user: User }) {
   const asking = text !== undefined && !answered.includes(visit);
   return (
     <div className="app page">
-      <PageHeader title={plugin?.name ?? t('pluginAskTitle')} parent="navHome" fallback="/" />
+      <PageHeader title={plugin?.name ?? t('pluginAskTitle')} parent="navHome" />
       {!data && <p className="lead">{error && !retrying ? <span className="error">{error} <button onClick={() => void retry()}>{t('retry')}</button></span> : <span className="weak">{t('loading')}</span>}</p>}
       {data && !plugin && <p className="gone">{t('pluginAskGone')}</p>}
       {data && <Chat user={user} entry="plugin_ask" hint={t(asking ? 'pluginAskHint' : 'inputHint')} question={asking ? { visit, pluginId: id, text, at } : undefined} />}

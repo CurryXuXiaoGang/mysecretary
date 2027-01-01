@@ -15,3 +15,4 @@ export function MemoryRouter({ children, initialEntries = ['/'], initialIndex }:
 
 // 浏览器后退。指向最后一次建出来的那个路由
 export const browserBack = () => act(async () => { await latest.navigate(-1); });
+export const browserForward = () => act(async () => { await latest.navigate(1); });

@@ -512,7 +512,7 @@ describe('秘书的建议', () => {
     expect(path()).toBe('/billing');
     balance = 500;
     await comeBack(); // 付完款回到这一页
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/review');
     expect(reason()).toBeUndefined();
     expect(text()).not.toContain('点数不足');

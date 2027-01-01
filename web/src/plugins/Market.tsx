@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useLoad } from '../calendar/useLoad';
 import { t } from '../i18n';
 import { useAction } from './useAction';
 import { MarketList } from './types';
 import { PluginIcon } from './PluginIcon';
 
+// 每条历史里搜过的字：看完详情退回来还在。只在内存里
+const searched = new Map<string, string>(); // 键是 location.key
+
 // 插件市场标签页：搜索框 + 列表 + 审核入口
 export function Market() {
   const { data, error, reload } = useLoad<MarketList>('/plugins/market');
   const { busy, run } = useAction();
-  const [query, setQuery] = useState('');
+  const { key } = useLocation();
+  const [query, setQuery] = useState(() => searched.get(key) ?? '');
   const navigate = useNavigate();
 
   const q = query.toLowerCase();
@@ -23,13 +27,13 @@ export function Market() {
 
   return (
     <div className="plugins">
-      <div style={{ padding: '0 0 8px' }}>
+      <div style={{ padding: '12px 0 8px' }}>
         <input
           type="search"
           className="mkt-search"
           placeholder={t('marketSearchPlaceholder')}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => { searched.set(key, e.target.value); setQuery(e.target.value); }}
         />
       </div>
       {error && <p className="error">{error} <button disabled={busy} onClick={() => void run(() => reload())}>{t('retry')}</button></p>}

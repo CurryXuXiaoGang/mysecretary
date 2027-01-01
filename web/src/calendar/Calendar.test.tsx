@@ -7,7 +7,7 @@ import { AppNav } from '../nav/AppNav';
 import { Home } from '../pages/Home';
 import { TaskPage } from '../pages/TaskPage';
 import { Task, User } from '../types';
-import { MemoryRouter } from '../testRouter';
+import { browserBack, MemoryRouter } from '../testRouter';
 
 const user = { id: 'u1', nickname: 'Curry', assistantName: '小白', morningGreetingTime: '23:59:00', nightSummaryTime: '23:59:00' } as User;
 const task = (extra: Partial<Task> = {}): Task => ({
@@ -553,7 +553,7 @@ describe('任务详情', () => {
     override = (_, init) => (init.method === 'DELETE' ? del.promise : undefined);
     await show(['/elsewhere', '/task/1']);
     await click(remove());
-    await click(screen.getByRole('button', { name: '返回' }));
+    await browserBack();
     expect(screen.getByText('别处')).toBeTruthy();
     await del.resolve(json({ success: true }));
     expect(screen.getByText('别处')).toBeTruthy();

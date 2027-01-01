@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { click, field, json, open, path, sent, server, setUp, start, tearDown, type } from './builder/testPage';
+import { browserBack, click, field, goTo, json, open, path, sent, server, setUp, start, tearDown, type } from './builder/testPage';
 import { usage } from './analytics/usage';
+import { browserForward } from './testRouter';
 import { gone, inTest } from './testSession';
 
 const media = (matches: (query: string) => boolean) =>
@@ -162,5 +163,54 @@ describe('新建插件里从导航栏走开', () => {
     expect(fireEvent.click(blog)).toBe(true); // 没拦：照常走链接
     await click(link('插件'));
     expect([path(), dialog()]).toEqual(['/plugins', null]);
+  });
+});
+
+describe('面包屑写着什么就去什么', () => {
+  const crumb = () => screen.getByRole('button', { name: '返回' });
+  const answers = () => {
+    server.answer = (_, url) => (url === '/api/tasks/7' ? json({ id: '7', level: 4, title: '跑步', periodStart: '2026-12-29', periodEnd: '2026-12-29', status: 1 })
+      : url === '/api/billing/orders' ? json({ orders: [] }) : url === '/api/plugins/u-1/page' ? json({ title: '体重记录', blocks: [] }) : undefined);
+  };
+  beforeEach(answers);
+  it('从列表进来的退回上一页：市场标签还在', async () => {
+    await open('/plugins?tab=market');
+    await goTo('/plugins/u-1');
+    await click(crumb());
+    expect([path(), !!document.querySelector('.mktabs, .pluginbar')]).toEqual(['/plugins', true]);
+    await browserForward();
+    expect(path()).toBe('/plugins/u-1'); // 是后退回去的，不是又开了一页
+  });
+  it('从市场进详情再点「插件」：搜过的字还在', async () => {
+    server.answer = (_, url) => (url === '/api/plugins/builder' ? json({ canCreate: true, market: true })
+      : url === '/api/plugins/market' ? json({ canReview: false, pending: 0, reports: 0, items: [{ id: 'm1', name: '读书页数', intro: '简介', authorName: '甲', installed: false, icon: { glyph: '读', color: '#000' } }] }) : undefined);
+    await open('/plugins?tab=market');
+    await type(screen.getByRole('searchbox'), '读书');
+    await goTo('/plugins/u-1');
+    await click(crumb());
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('读书');
+  });
+  it.each([
+    ['/', '/plugin/u-1', '插件', '/plugins'], ['/', '/billing', '设置', '/settings'], ['/settings', '/task/7', '聊天与日历', '/'],
+  ])('从 %s 进 %s：写「%s」就去那里，浏览器后退回到原页', async (from, at, label, to) => {
+    await open(from);
+    await goTo(at);
+    expect(crumb().textContent).toBe(`${label} ›`);
+    await click(crumb());
+    expect(path()).toBe(to);
+    await browserBack();
+    expect(path()).toBe(at);
+  });
+  it('直接打开的（第三方授权回来也是）：去栏目页，后退不回到这一页', async () => {
+    await open('/about', '/plugins/u-1');
+    await click(crumb());
+    expect(path()).toBe('/plugins');
+  });
+  it('从复盘进任务详情：写「目标与复盘」，退回复盘', async () => {
+    await open('/review');
+    await goTo('/task/7');
+    expect(crumb().textContent).toBe('目标与复盘 ›');
+    await click(crumb());
+    expect(path()).toBe('/review');
   });
 });

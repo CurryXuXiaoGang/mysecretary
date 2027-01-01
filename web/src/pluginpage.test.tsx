@@ -9,7 +9,7 @@ import { setLang } from './i18n';
 import { Blocks } from './plugins/Blocks';
 import { water } from './plugins/chart.fixtures';
 import { PluginBlock, PluginDetail, PluginPageSpec } from './plugins/types';
-import { MemoryRouter } from './testRouter';
+import { browserBack, MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -143,20 +143,22 @@ describe('打开插件自己的页面', () => {
     await click(button('返回'));
     expect(path()).toBe('/plugins');
   });
-  it('从主页进来，返回回主页', async () => {
+  it('从主页进来，点「插件」去列表，浏览器后退回到这一页', async () => {
     await open('/');
     await goTo('/plugin/ai-news');
     await click(button('返回'));
-    expect(path()).toBe('/');
+    expect(path()).toBe('/plugins');
+    await browserBack(); await flush();
+    expect(path()).toBe('/plugin/ai-news');
   });
-  it('没安装：转到详情页，不多一条历史；装好后点「打开」进来，返回回详情', async () => {
+  it('没安装：转到详情页，不多一条历史；装好后点「打开」进来，后退回详情', async () => {
     shelf[0].installed = false;
     await open('/about', '/plugin/feishu-notes');
     expect(path()).toBe('/plugins/feishu-notes');
     await click(button('安装'));
     await click(link('打开'));
     expect(heading('我的笔记')).toBeTruthy();
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/plugins/feishu-notes');
     await goTo(-1);
     expect(path()).toBe('/about');
@@ -184,7 +186,7 @@ describe('打开插件自己的页面', () => {
     await click(button('重试'));
     expect(calls(`${NOTES}/page`)).toHaveLength(1);
   });
-  it('从设置页一路进来，经过插件页和管理，最后仍回到设置页', async () => {
+  it('从设置页一路进来，经过插件页和管理，后退到详情，再点「插件」到列表', async () => {
     await open('/');
     await click(link('设置'));
     await click(link('插件'));
@@ -192,7 +194,7 @@ describe('打开插件自己的页面', () => {
     await click(link('管理'));
     expect(path()).toBe('/plugins/feishu-notes');
     await click(link('打开'));
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/plugins/feishu-notes');
     await click(button('返回'));
     expect(path()).toBe('/plugins');
@@ -220,13 +222,11 @@ describe('打开插件自己的页面', () => {
     await open('/about', '/plugins/feishu-notes?connect=ok'); // 前一条当作第三方的授权页
     await click(link('打开'));
     const seen = [];
-    for (let i = 0; i < 2; i++) {
-      await click(button('返回'));
-      seen.push(path());
-    }
+    await click(button('返回')); // 插件页的「插件 ›」
+    seen.push(path());
     await click(link('聊天'));
     seen.push(path());
-    expect(seen).toEqual(['/plugins/feishu-notes', '/plugins', '/']);
+    expect(seen).toEqual(['/plugins', '/']);
   });
   it('直接换到另一个插件：不带过来上一个的内容', async () => {
     await open('/plugin/feishu-notes');

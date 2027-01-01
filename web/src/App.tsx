@@ -6,6 +6,7 @@ import { api, ApiError, logout, onSignedOut, onTestSessionLost, testMode, toLogi
 import { Comebacks, watchComeback } from './comeback';
 import { getLang, Lang, setLang, t, useLang } from './i18n';
 import { AppNav } from './nav/AppNav';
+import { useTrackFrom } from './nav/cameFrom';
 import { SiteHeader } from './nav/SiteHeader';
 import { pageTemplate } from './pageTemplate';
 import { accountLanguage, afterSignIn } from './session';
@@ -46,6 +47,7 @@ export function App() {
   const [comebacks, setComebacks] = useState(0);
   const navigate = useNavigate();
   const location = useLocation();
+  useTrackFrom();
 
   const resetQueue = useCallback(() => {
     session.current++;

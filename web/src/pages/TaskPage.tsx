@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { hm, normalize, statusKind } from '../calendar/model';
 import { NotesText } from '../calendar/NotesText';
@@ -16,6 +16,7 @@ import { GoalBrief, Task, TaskDetail, User } from '../types';
 import { GoalMarks } from './ReviewGoals';
 import { goalKinds } from './reviewText';
 import { PageHeader, useBack } from './PageHeader';
+import { cameFrom } from '../nav/cameFrom';
 
 // 目标的层级：季是后加的，编号 5
 const levels: Record<number, Key> = { 1: 'levelYear', 5: 'levelQuarter', 2: 'levelMonth', 3: 'levelWeek' };
@@ -220,7 +221,9 @@ function Linked({ linked }: { linked: NonNullable<TaskDetail['linked']> }) {
 }
 
 function Detail({ id, user }: { id: string; user: User }) {
-  const back = useBack('/'); // 直接打开这个地址时没有上一页
+  const back = useBack('/'); // 删掉以后回上一页；直接打开的回主页
+  const came = cameFrom(useLocation().key);
+  const parent = came === '/review' ? 'reviewTitle' : came?.startsWith('/task/') ? 'detailTitle' : 'navHome';
   const valid = /^\d{1,18}$/.test(id);
   const detail = useLoad<TaskDetail & { ancestors?: Record<string, unknown>[]; error?: string }>(valid ? `/tasks/${id}` : null);
   const { replies, loadHistory, refresh, messages } = useChat();
@@ -233,7 +236,7 @@ function Detail({ id, user }: { id: string; user: User }) {
   const ancestors = (task?.ancestors ?? []).map(normalize).filter((a) => a.id !== task?.id);
   return (
     <div className="app page">
-      <PageHeader title={t('detailTitle')} parent="navHome" fallback="/">
+      <PageHeader title={t('detailTitle')} parent={parent}>
         {task?.level === 4 && !deleted && <button disabled={pending} onClick={remove}>{t('remove')}</button>}
       </PageHeader>
       <div className="detail">

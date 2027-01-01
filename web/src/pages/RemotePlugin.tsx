@@ -78,7 +78,7 @@ export function RemotePlugin() {
 
   return (
     <div className="page">
-      <PageHeader title={t('remoteEntry')} parent="pluginsTitle" fallback="/plugins" />
+      <PageHeader title={t('remoteEntry')} parent="pluginsTitle" />
       <div className="builder">
         {builder.error && <p className="error" role="alert">{builder.error}</p>}
         {builder.data && !builder.data.canRemote && <p>{t('remoteNotAllowed')}</p>}

@@ -63,7 +63,7 @@ function Page({ id }: { id: string }) {
   const missing = status === 404;
   return (
     <div className="page" ref={root}>
-      <PageHeader title={page?.title ?? t('pluginsTitle')} parent="pluginsTitle" fallback="/plugins">
+      <PageHeader title={page?.title ?? t('pluginsTitle')} parent="pluginsTitle">
         {!missing && id !== 'market-review' && <Link to={detail} state={state}>{t('pluginManage')}</Link>}
       </PageHeader>
       <div className="blocks">

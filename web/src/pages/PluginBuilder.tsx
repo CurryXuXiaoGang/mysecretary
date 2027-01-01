@@ -16,7 +16,7 @@ import { toTop } from '../nav/toTop';
 import { onTap } from '../onTap';
 import { PluginSummary } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
-import { PageHeader } from './PageHeader';
+import { PageHeader, useUp } from './PageHeader';
 import { RemotePlugin } from './RemotePlugin';
 
 // 新建、编辑自己的插件
@@ -77,7 +77,7 @@ function Footer({ b, onSave }: { b: Builder; onSave: () => void }) {
 function Frame({ id, tail, children }: { id: string | null; tail?: ReactNode; children: ReactNode }) {
   return (
     <div className="page">
-      <PageHeader title={t(id === null ? 'pluginBuilderTitleNew' : 'pluginBuilderTitleEdit')} parent="pluginsTitle" fallback="/plugins">{tail}</PageHeader>
+      <PageHeader title={t(id === null ? 'pluginBuilderTitleNew' : 'pluginBuilderTitleEdit')} parent="pluginsTitle">{tail}</PageHeader>
       <div className="plugins">{children}</div>
     </div>
   );
@@ -146,12 +146,12 @@ function Form({ userId, info, begin, base, needsFix, full }: FormProps) {
   }, [state.visit]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { waiting.current = b.drafting; });
 
+  const up = useUp('pluginsTitle');
   const detail = (id: string) => `/plugins/${encodeURIComponent(id)}`;
   const back = () => {
     if (saving) return;
     if (!entry) return dispatch({ type: 'back' });
-    if (key !== 'default') navigate(-1);
-    else navigate(pluginId && !needsFix ? detail(pluginId) : '/plugins', { replace: true }); // 读不出来的插件没有详情页
+    up();
   };
   const save = () => void b.save((id) => {
     // 编辑是从详情页或列表进来的，回去；没有上一页、或者是新建的，换成它的详情页，后退不会回到填好的表单

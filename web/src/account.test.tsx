@@ -5,7 +5,7 @@ import { App } from './App';
 import { setLang } from './i18n';
 import { resetSession, signIn } from './testSession';
 import { testMode } from './api';
-import { MemoryRouter } from './testRouter';
+import { browserBack, MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -237,13 +237,13 @@ describe('聊天里的插件卡片和每日卡片', () => {
   const shown = (tab: Pick<typeof screen, 'queryAllByText'> = screen) => tab.queryAllByText('每日卡片').map((x) => x.parentElement!.textContent);
   beforeEach(() => { history = [message('s1', 2, '看下面', { pluginCards: [card('ai-news', [{ type: 'text', text: '新模型发布' }])] })]; });
 
-  it('「打开插件」进插件自己的页面，返回还是聊天', async () => {
+  it('「打开插件」进插件自己的页面，浏览器后退还是聊天', async () => {
     intercept = shelf(true);
     await openChat();
     await click(link('打开插件'));
     expect(path()).toBe('/plugin/ai-news');
     expect(screen.getByRole('heading', { name: '今日 AI 新闻' })).toBeTruthy();
-    await click(button('返回'));
+    await browserBack(); await act(async () => {});
     expect(screen.getByText('新模型发布')).toBeTruthy();
   });
   it('插件已经卸载：卡片还在，「打开插件」到它的详情页', async () => {
