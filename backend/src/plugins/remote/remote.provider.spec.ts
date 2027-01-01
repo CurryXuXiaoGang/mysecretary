@@ -38,6 +38,17 @@ function make(options: { turns?: Parameters<typeof fakeModel>; balance?: boolean
 }
 
 describe('RemoteProvider', () => {
+  it('没用密钥的插件连不上：不提密钥', async () => {
+    const mcp = new FakeMcp();
+    mcp.fail = new McpUnavailableError('protocol');
+    const provider = new RemoteProvider('r-abcd1234', parseRemotePackage(pkg({ auth: { type: 'none' } })), {
+      client: mcp, model: fakeModel('好').model, credits: { hasBalance: async () => true, consume: async () => {} },
+      state: { disabled: async () => new Set(), disable: async () => {}, enable: async () => {}, save: async () => {} },
+    });
+    const out = await provider.capabilities[0].invoke({ userId: 'u1', timezone: 'Asia/Shanghai', language: 'zh', now: new Date(), userMessage: '找' }, {});
+    expect(JSON.stringify(out.result)).not.toContain('密钥');
+  });
+
   it('过得了登记检查：查和改两项能力，没有参数', () => {
     const { provider } = make();
     expect(() => validateProviders([provider])).not.toThrow();
@@ -85,6 +96,14 @@ describe('RemoteProvider', () => {
     invalidate.mockRejectedValue(new Error('connection refused at db:5432'));
     const out = await cap('ask').invoke(ctx, {});
     expect(out.result).toEqual({ error: expect.stringContaining('密钥不对') });
+  });
+
+  it('聊天里、插件页上连不上：填了密钥的插件话里带上密钥', async () => {
+    const { mcp, provider, cap, ctx } = make();
+    mcp.fail = new McpUnavailableError('protocol');
+    expect((await cap('ask').invoke(ctx, {})).result).toEqual({ error: expect.stringContaining('密钥') });
+    const checked = await provider.handleAction(ctx, { action: 'check' });
+    expect(checked.toast).toContain('密钥');
   });
 
   it('点数不够：不访问对方', async () => {

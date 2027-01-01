@@ -1,3 +1,4 @@
+import '../../../../models/glyph.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart' show Locale;
 import '../../../../l10n/app_localizations.dart';
@@ -224,10 +225,9 @@ class _Checker {
 
   void basics() {
     _text('name', d.name, 'name', BuilderProblem.name);
-    final glyphOk = language == 'zh' ? RegExp(r'^[\u4e00-\u9fff]$') : RegExp(r'^[A-Z]{1,2}$');
     if (d.glyph.isEmpty) {
       _missing('icon.glyph', BuilderProblem.glyph);
-    } else if (!glyphOk.hasMatch(d.glyph)) {
+    } else if (!glyphPattern.hasMatch(d.glyph)) {
       _wrong('icon.glyph', BuilderProblem.glyph);
     }
     _text('intro', d.intro, language == 'zh' ? 'introZh' : 'introEn', BuilderProblem.intro);

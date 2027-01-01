@@ -1,6 +1,7 @@
 import { Fragment, ReactNode, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getLang, Key, t } from '../i18n';
+import { cleanGlyph } from '../glyph';
 import { PluginIcon } from '../plugins/PluginIcon';
 import { Chips, Input, Label, Note, Pick, Remove } from './controls';
 import { blankField, Field, FieldType } from './draft';
@@ -24,10 +25,6 @@ function Examples({ b }: { b: Builder }) {
 // 上面一排例子，下面是选中那个的内容。换一个，下面重新画，展开过的收起来；那一排留着，只用键盘的人光标不丢
 export const WithExamples = ({ b, children }: { b: Builder; children: ReactNode }) => <><Examples b={b} /><Fragment key={b.state.exampleId}>{children}</Fragment></>;
 
-// 图标上的字：中文留最后输入的一个汉字，英文留前两个字母、转大写
-const cleanGlyph = (lang: 'zh' | 'en') => (raw: string) =>
-  (lang === 'zh' ? raw.match(/[\u4e00-\u9fff]/g)?.at(-1) ?? '' : raw.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase());
-
 // 图标、颜色、简介都替用户配好了，收成一行，点「改」才展开；有没填好的就自己展开，填好了也不收，免得正打着字框没了
 export function Basics({ b }: { b: Builder }) {
   const { draft } = current(b.state), { limits, colors } = b.info, { lang } = b.state;
@@ -45,7 +42,7 @@ export function Basics({ b }: { b: Builder }) {
       {open && (
         <>
           <Input label={t('pluginBuilderIntro')} value={draft.intro} max={limits[lang === 'zh' ? 'introZh' : 'introEn']} issue={issueAt(b, 'intro')} onChange={(intro) => editDraft(b, { intro })} />
-          <Input label={t('pluginBuilderGlyph')} value={draft.glyph} clean={cleanGlyph(lang)} issue={issueAt(b, 'icon.glyph')} onChange={(glyph) => editDraft(b, { glyph })} />
+          <Input label={t('pluginBuilderGlyph')} value={draft.glyph} clean={cleanGlyph} issue={issueAt(b, 'icon.glyph')} onChange={(glyph) => editDraft(b, { glyph })} />
           <Label>{t('pluginBuilderColor')}</Label>
           <div className="chips" role="radiogroup" aria-label={t('pluginBuilderColor')}>
             {colors.map((color, i) => (

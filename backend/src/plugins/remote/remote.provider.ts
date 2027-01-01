@@ -92,6 +92,10 @@ export class RemoteProvider implements PluginProvider {
     }
   }
 
+  private get unreachable(): Localized {
+    return this.pkg.auth.type === 'none' ? T.unreachable : T.unreachableKeyed;
+  }
+
   private async server(ctx: PluginUserContext): Promise<RemoteServer> {
     const key = this.pkg.auth.type === 'none' ? undefined : await ctx.account!.access.token();
     return remoteServer(this.pkg.url, this.pkg.transport, this.pkg.auth, key);
@@ -159,7 +163,7 @@ export class RemoteProvider implements PluginProvider {
         await ctx.account?.access.invalidate().catch((e) => this.logger.error(`外部服务插件 ${this.id} 标记密钥失效出错：${errorKind(e)}`));
         return error(T.keyBad);
       }
-      return error(T.unreachable);
+      return error(this.unreachable);
     }
   }
 
@@ -213,7 +217,7 @@ export class RemoteProvider implements PluginProvider {
     try {
       live = await this.deps.client.listTools(await this.server(ctx));
     } catch {
-      return [{ type: 'notice', tone: 'warning', text: T.unreachable[lang] }];
+      return [{ type: 'notice', tone: 'warning', text: this.unreachable[lang] }];
     }
     const blocks: PluginBlock[] = [{ type: 'section', title: T.sectionChanged[lang] }];
     for (const name of off) {
@@ -245,7 +249,7 @@ export class RemoteProvider implements PluginProvider {
       live = await this.deps.client.listTools(await this.server(ctx));
     } catch (err) {
       if (err instanceof McpAuthError) await ctx.account?.access.invalidate();
-      return { toast: (err instanceof McpAuthError ? T.keyBad : T.unreachable)[lang], failed: true };
+      return { toast: (err instanceof McpAuthError ? T.keyBad : this.unreachable)[lang], failed: true };
     }
     if (req.action === 'check') {
       const before = (await this.deps.state.disabled(ctx.userId, this.id)).size;

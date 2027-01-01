@@ -102,6 +102,17 @@ void main() {
     expect(find.text('detail r-abc'), findsOneWidget);
   });
 
+  testWidgets('中文界面图标字收字母数字，小写变大写', (tester) async {
+    await open(tester);
+    await list(tester);
+    await press(tester, find.text('search_notes'));
+    await fill(tester, zhL10n.remoteName, 'Exa');
+    for (final (typed, glyph) in [('e', 'E'), ('ex1', 'EX'), ('E1', 'E1'), ('搜', '搜'), ('我的', '的')]) {
+      await fill(tester, zhL10n.remoteGlyph, typed);
+      expect(tester.widget<TextField>(find.widgetWithText(TextField, zhL10n.remoteGlyph)).controller!.text, glyph, reason: typed);
+    }
+  });
+
   testWidgets('最多选 5 个；改了地址列出来的作废', (tester) async {
     await open(tester);
     await list(tester);
