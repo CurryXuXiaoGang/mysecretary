@@ -170,6 +170,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     selectedDayPredicate: (day) => isSameDay(day, state.selectedDate),
                     calendarFormat: CalendarFormat.month,
                     availableCalendarFormats: const {CalendarFormat.month: 'Month'},
+                    // 只收左右滑（翻月）。缺省连上下滑也收，手指放在月历上就滚不动整页
+                    availableGestures: AvailableGestures.horizontalSwipe,
                     onDaySelected: (selected, focused) {
                       Usage.record(UsageEvent.calendarViewed, {'view': 'day'});
                       setState(() => _focusedDay = focused);
