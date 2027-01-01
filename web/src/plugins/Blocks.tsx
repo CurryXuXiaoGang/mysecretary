@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { onTap } from '../onTap';
 import { shouldSend } from '../shouldSend';
 import { Chart } from './Chart';
+import { Clamp } from './Clamp';
 import { PluginAction, PluginBlock, PluginCardItem } from './types';
 import { isUrl } from './url';
 
@@ -23,22 +24,23 @@ const onEnter = (submit: () => void) => (e: KeyboardEvent) => {
 };
 
 function Card({ item, onAction, busy, plain }: { item: PluginCardItem; onAction?: OnAction; busy: boolean; plain?: boolean }) {
-  const { title, body, meta, tags = [], link, action } = item;
+  const { title, body, meta, tags = [], link, action, clamp } = item;
   const href = link && isUrl(link.url, 'http:', 'https:') ? link.url : undefined;
-  const text = plain ? '' : cardCopy(item);
+  const text = plain || item.copyable === false ? '' : cardCopy(item);
   const copy = text && <CopyButton what="card" text={text} />;
   const note = (meta || tags.length > 0) && (
     <>{meta && <span className="weak">{meta}</span>}{tags.map((x, i) => <span key={i} className="tag">{x}</span>)}</>
   );
   // 没有标题和正文时，附注和标签就是能点的那部分
   const bare = !title && !body;
-  const main = bare ? note : <>{title && <b>{title}</b>}{body && <span className="body">{body}</span>}</>;
+  const main = bare ? note : <>{title && <b>{title}</b>}{body && !clamp && <span className="body">{body}</span>}</>;
   const rest = !bare && note;
   return (
     <li className="card copyable">
       {action && onAction && main
         ? <button className="hit" disabled={busy} onClick={onTap(() => onAction(action))}>{main}</button>
         : main && <div>{main}</div>}
+      {body && clamp && <Clamp text={body} />}
       {(rest || (!href && copy)) && <div className="row foot">{rest}{!href && copy}</div>}
       {href && (
         <div className="row foot">
@@ -88,7 +90,7 @@ function Block({ block, onAction, busy = false, plain }: Props & { block: Plugin
     case 'text': return (
       <div className="copyable">
         <span className="notes">{block.text}</span>
-        {block.text && (!plain || block.copyable) && <CopyButton what="card" text={block.text} always={block.copyable} />}
+        {block.text && block.copyable !== false && (!plain || block.copyable) && <CopyButton what="card" text={block.text} always={block.copyable} />}
       </div>
     );
     case 'card_list': return (
@@ -107,7 +109,7 @@ function Block({ block, onAction, busy = false, plain }: Props & { block: Plugin
     case 'notice': return (
       <div className={block.tone === 'warning' ? 'notice warning copyable' : 'notice copyable'}>
         <span className="notes">{block.text}</span>
-        {block.text && !plain && <CopyButton what="card" text={block.text} />}
+        {block.text && !plain && block.copyable !== false && <CopyButton what="card" text={block.text} />}
       </div>
     );
     case 'chart': return <Chart chart={block} plain={plain} />;

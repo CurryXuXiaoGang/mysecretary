@@ -36,7 +36,7 @@ export type MineMarketStatus = {
 export type PluginAction = { id: string; payload?: Record<string, unknown> };
 export type PluginCardItem = {
   title?: string; body?: string; meta?: string; tags?: string[]; link?: { url: string; label?: string };
-  action?: PluginAction; copy_text?: string;
+  action?: PluginAction; copy_text?: string; clamp?: boolean; copyable?: boolean;
 };
 // 图：数、文字和刻度都是服务端算好的。points 只有有数的日子，格子（month）里 1 是做了、0 是没做
 export type ChartBlock = {
@@ -51,7 +51,7 @@ export type PluginBlock =
   | { type: 'search'; placeholder: string; value?: string; action: PluginAction }
   | { type: 'input'; placeholder: string; multiline: boolean; submitLabel: string; action: PluginAction }
   | { type: 'empty'; title: string; body?: string }
-  | { type: 'notice'; tone: 'info' | 'warning'; text: string }
+  | { type: 'notice'; tone: 'info' | 'warning'; text: string; copyable?: boolean }
   | ChartBlock;
 export type PluginPageSpec = { title: string; blocks: PluginBlock[] };
 export type PluginCardRecord = { pluginId: string; pluginName: string; card: { title?: string; blocks: PluginBlock[] } };

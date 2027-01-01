@@ -56,6 +56,14 @@ export const REMOTE_TEXTS = {
     zh: '发给 {host}：功能名、这次调用要的参数（由模型从你当前这句话里提取，可能包含这句话里写的内容），填了密钥的话还有密钥。\n不发：任务、聊天记录、账号信息。\n我们的大模型服务商会处理你当前这句话和对方返回的内容。',
     en: "Sent to {host}: the tool name, its arguments (taken by the model from your current message, so they may include what you wrote) and your key if you set one.\nNot sent: tasks, chat history, account details.\nOur model provider processes your current message and what the service returns.",
   },
+  sentNoKey: {
+    zh: '发给 {host}：功能名、这次调用要的参数（由模型从你当前这句话里提取，可能包含这句话里写的内容）。\n不发：任务、聊天记录、账号信息。\n我们的大模型服务商会处理你当前这句话和对方返回的内容。',
+    en: "Sent to {host}: the tool name and its arguments (taken by the model from your current message, so they may include what you wrote).\nNot sent: tasks, chat history, account details.\nOur model provider processes your current message and what the service returns.",
+  },
+  leaveNoKey: {
+    zh: '「卸载」后秘书不再用它；删除插件会把内容一起删掉。',
+    en: 'After uninstalling, your secretary stops using it; deleting the plugin removes everything.',
+  },
   sectionLeave: { zh: '怎么断开', en: 'How to disconnect' },
   leave: {
     zh: '在插件详情页点「断开连接」会删掉密钥；「卸载」后秘书不再用它；删除插件会把内容和密钥一起删掉。',
