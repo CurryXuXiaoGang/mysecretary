@@ -2,6 +2,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 
 export interface McpServer { url: string; transport: 'sse' | 'http'; headers?: Record<string, string> }
 export interface McpTool { name: string; description: string; inputSchema: Record<string, unknown>; readOnly?: boolean }
@@ -29,7 +30,8 @@ export class McpAuthError extends Error {
 
 /** 连不上、超时、太大、格式不对 */
 export class McpUnavailableError extends Error {
-  constructor(reason: 'timeout' | 'too_large' | 'http' | 'protocol', status?: number) {
+  /** rejected：对方用协议里的错误回了话（不认这个工具、参数不对等） */
+  constructor(readonly reason: 'timeout' | 'too_large' | 'http' | 'protocol' | 'rejected', status?: number) {
     super(`MCP 服务用不了：${reason}${status ? ` ${status}` : ''}`);
     this.name = 'McpUnavailableError';
   }
@@ -58,10 +60,14 @@ export class SdkMcpClient implements McpSessionClient {
   }
 
   withSession<T>(server: McpServer, run: (session: McpSession) => Promise<T>): Promise<T> {
-    return this.session(server, (client, options) => run({
-      listTools: () => this.listOn(client, options),
-      callTool: (name, args) => this.callOn(client, options, name, args),
-    }));
+    return this.session(server, (client, options, cause) => {
+      // 单个调用抛出来的也是归好类的：run 里要按种类记日志
+      const named = <R>(work: Promise<R>): Promise<R> => work.catch((err: unknown) => { throw cause(err); });
+      return run({
+        listTools: () => named(this.listOn(client, options)),
+        callTool: (name, args) => named(this.callOn(client, options, name, args)),
+      });
+    });
   }
 
   private async listOn(client: Client, options: { timeout: number }): Promise<McpTool[]> {
@@ -99,7 +105,7 @@ export class SdkMcpClient implements McpSessionClient {
   // 一次调用连一次、用完就断：不留长连接，密钥不在内存里多待
   private async session<T>(
     server: McpServer,
-    run: (client: Client, options: { timeout: number }) => Promise<T>,
+    run: (client: Client, options: { timeout: number }, cause: (err: unknown) => Error) => Promise<T>,
   ): Promise<T> {
     const abort = new AbortController();
     let failure: McpAuthError | McpUnavailableError | undefined;
@@ -136,11 +142,17 @@ export class SdkMcpClient implements McpSessionClient {
     }) as typeof fetch;
 
     const client = new Client({ name: 'mysecretary', version: '1.0.0' });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new McpUnavailableError('timeout')), this.limits.timeoutMs);
-    });
-    timeout.catch(() => {});
+    // 时限到了也走 failed：之后连接被关掉，正在等的调用要能知道原因是超时
+    const timer = setTimeout(() => fail(new McpUnavailableError('timeout')), this.limits.timeoutMs);
+    const cause = (err: unknown): Error => {
+      if (failure) return failure;
+      if (err instanceof McpUnavailableError) return err;
+      if (err instanceof McpError) {
+        if (err.code === ErrorCode.RequestTimeout) return new McpUnavailableError('timeout');
+        if (err.code !== ErrorCode.ConnectionClosed) return new McpUnavailableError('rejected');
+      }
+      return new McpUnavailableError('protocol');
+    };
 
     const work = (async () => {
       const url = new URL(server.url);
@@ -150,16 +162,14 @@ export class SdkMcpClient implements McpSessionClient {
         : new StreamableHTTPClientTransport(url, options);
       const request = { timeout: this.limits.timeoutMs };
       await client.connect(transport, request);
-      return run(client, request);
+      return run(client, request, cause);
     })();
     work.catch(() => {});
 
     try {
-      return await Promise.race([work, failed, timeout]);
+      return await Promise.race([work, failed]);
     } catch (err) {
-      if (failure) throw failure;
-      if (err instanceof McpUnavailableError) throw err;
-      throw new McpUnavailableError('protocol');
+      throw cause(err);
     } finally {
       clearTimeout(timer);
       await client.close().catch(() => {});
