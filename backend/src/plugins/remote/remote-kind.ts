@@ -37,7 +37,7 @@ export class RemoteKind implements PackageKind<RemotePackage> {
     return this.plugins.installedProvider(id, pkg);
   }
 
-  reviewFacts(pkg: RemotePackage): { label: Localized; text: string; inChat?: boolean }[] {
+  reviewFacts(pkg: RemotePackage): { label: Localized; text: string; inChat?: boolean; external?: boolean }[] {
     return remoteReviewFacts(pkg);
   }
 

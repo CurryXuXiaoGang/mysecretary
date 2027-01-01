@@ -125,7 +125,7 @@ export function changedTools(stored: McpTool[], live: McpTool[]): string[] {
 }
 
 /** 给审核的人看 */
-export function remoteReviewFacts(pkg: RemotePackage): { label: Localized; text: string; inChat?: boolean }[] {
+export function remoteReviewFacts(pkg: RemotePackage): { label: Localized; text: string; inChat?: boolean; external?: boolean }[] {
   // 正文是一段字符串，跟审核人的界面语言走
   const say = (zh: string, en: string) => (currentLanguage() === 'zh' ? zh : en);
   return [
@@ -145,6 +145,7 @@ export function remoteReviewFacts(pkg: RemotePackage): { label: Localized; text:
       return {
         label: { zh: `功能 ${t.name}（${zh}）`, en: `Tool ${t.name} (${en})` },
         text: `${t.description}\n${JSON.stringify(t.inputSchema)}`,
+        external: true,
       };
     }),
   ];
