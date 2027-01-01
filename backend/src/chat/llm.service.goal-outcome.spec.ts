@@ -17,13 +17,13 @@ import { analyticsOff } from '../analytics/testing/analytics-stub';
 
 describe('聊天里记目标的结果', () => {
   let service: LlmService;
-  let tasks: Record<'createTask' | 'updateTask' | 'getMonthTasks' | 'getTasksByIds', ReturnType<typeof vi.fn>>;
+  let tasks: Record<'createTask' | 'updateTask' | 'goalsOfTasks' | 'getMonthTasks' | 'getTasksByIds', ReturnType<typeof vi.fn>>;
 
   beforeEach(async () => {
     tasks = {
       createTask: vi.fn(async (task: object) => ({ id: '301', ...task })),
       updateTask: vi.fn(async (id: string) => ({ id })),
-      getMonthTasks: vi.fn(async () => []),
+      goalsOfTasks: vi.fn(async () => new Map()), getMonthTasks: vi.fn(async () => []),
       // 卡片另有测试，这里取不到任务，不追加
       getTasksByIds: vi.fn(async () => []),
     };

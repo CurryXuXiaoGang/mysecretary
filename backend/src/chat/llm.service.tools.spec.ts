@@ -1,6 +1,6 @@
 /**
  * 工具层行为测试（新增，工具函数直接调用，不走 streamChat）
- * 覆盖：decompose_task 拒绝不拆目标、create_task autoSplit 默认值、query_tasks autoSplit/goalId、
+ * 覆盖：decompose_task 拒绝不拆目标、create_task autoSplit 默认值、query_tasks autoSplit/goals、
  * update_task 传值和 splitRemoved 返回
  */
 import { Test } from '@nestjs/testing';
@@ -24,6 +24,8 @@ describe('聊天工具层行为', () => {
       createTask: vi.fn(async (task: object) => ({ id: '301', ...task })),
       updateTask: vi.fn(async (id: string) => ({ id })),
       getMonthTasks: vi.fn(async () => []),
+      goalsOfTasks: vi.fn(async () => new Map()),
+      deleteTask: vi.fn(async () => true),
       getTasksByIds: vi.fn(async () => []),
       getTaskById: vi.fn(async () => null),
     };
@@ -88,11 +90,11 @@ describe('聊天工具层行为', () => {
     });
   });
 
-  describe('create_task：非法 goal_id → {error} 不抛异常', () => {
+  describe('create_task：非法 goal_ids → {error} 不抛异常', () => {
     it('taskUpdateError 被捕获成 error 字段返回', async () => {
       tasks.createTask.mockRejectedValue(new TaskUpdateError('task.badGoal'));
       const result = await call('create_task', {
-        level: 4, title: '健身', period_start: '2026-12-25', period_end: '2026-12-25', goal_id: '999',
+        level: 4, title: '健身', period_start: '2026-12-25', period_end: '2026-12-25', goal_ids: ['999'],
       });
       expect(result).toHaveProperty('error');
       expect(typeof result.error).toBe('string');
@@ -102,8 +104,9 @@ describe('聊天工具层行为', () => {
 
   // ── query_tasks ───────────────────────────────────────────────────────────────
 
-  describe('query_tasks：autoSplit 和 goalId 字段', () => {
+  describe('query_tasks：autoSplit 和 goals 字段', () => {
     beforeEach(() => {
+      tasks.goalsOfTasks.mockResolvedValue(new Map([['2', [{ id: '1', title: '健身目标' }, { id: '5', title: '减重' }]], ['3', []]]));
       tasks.getMonthTasks.mockResolvedValue([
         {
           id: '1', level: 2, title: '健身目标', periodStart: '2026-12-01', startTime: null,
@@ -125,14 +128,14 @@ describe('聊天工具层行为', () => {
       expect(result[0]).toHaveProperty('autoSplit', false);
     });
 
-    it('归了目标的日任务带 goalId', async () => {
+    it('算在目标里的日任务带全部目标', async () => {
       const result = await call('query_tasks', {});
-      expect(result[1]).toHaveProperty('goalId', '1');
+      expect(result[1].goals).toEqual([{ id: '1', title: '健身目标' }, { id: '5', title: '减重' }]);
     });
 
-    it('没归目标的日任务不带 goalId', async () => {
+    it('没算在目标里的不带', async () => {
       const result = await call('query_tasks', {});
-      expect(result[2]).not.toHaveProperty('goalId');
+      expect(result[2]).not.toHaveProperty('goals');
     });
   });
 
@@ -146,18 +149,39 @@ describe('聊天工具层行为', () => {
       );
     });
 
-    it('goal_id:null → fields.goalId=null（解除归属）', async () => {
-      await call('update_task', { task_id: '7', goal_id: null });
-      expect(tasks.updateTask).toHaveBeenCalledWith(
-        '7', 'u1', expect.objectContaining({ goalId: null }), expect.anything(), undefined,
-      );
+    it('加：只传要加的', async () => {
+      await call('update_task', { task_id: '7', add_goal_ids: ['3'] });
+      expect(tasks.updateTask.mock.calls[0][2]).toEqual({ addGoalIds: ['3'] });
     });
 
-    it('goal_id 空字符串 → fields.goalId=null（解除归属）', async () => {
-      await call('update_task', { task_id: '7', goal_id: '' });
-      expect(tasks.updateTask).toHaveBeenCalledWith(
-        '7', 'u1', expect.objectContaining({ goalId: null }), expect.anything(), undefined,
-      );
+    it('换：加的和去掉的一起传；空的不传', async () => {
+      await call('update_task', { task_id: '7', add_goal_ids: ['3'], remove_goal_ids: ['4'] });
+      await call('update_task', { task_id: '7', add_goal_ids: [], remove_goal_ids: ['4'] });
+      expect(tasks.updateTask.mock.calls.map((args: unknown[]) => args[2])).toEqual([{ addGoalIds: ['3'], removeGoalIds: ['4'] }, { removeGoalIds: ['4'] }]);
+    });
+
+    it('结果带现在算在的目标名和留下的条数', async () => {
+      tasks.updateTask.mockResolvedValue({ id: '7', goals: ['减重', '每周运动'], tasksKept: 2 });
+      const result = await call('update_task', { task_id: '7', add_goal_ids: ['3'] });
+      expect(result).toMatchObject({ done: true, goals: ['减重', '每周运动'], tasks_kept: 2 });
+      expect(result.message).toContain('2');
+    });
+  });
+
+  describe('delete_task：删目标时留下几条', () => {
+    it('带 tasks_kept 和要告诉用户的话', async () => {
+      tasks.deleteTask.mockImplementation(async (_id: string, _user: string, _change: unknown, options: { onKept: (n: number) => void }) => {
+        options.onKept(2);
+        return true;
+      });
+      const result = await call('delete_task', { task_id: '7' });
+      expect(result).toMatchObject({ done: true, tasks_kept: 2 });
+      expect(result.message).toContain('2');
+    });
+
+    it('没有留下的就只说办好了', async () => {
+      tasks.deleteTask.mockResolvedValue(true);
+      expect(await call('delete_task', { task_id: '7' })).toEqual({ done: true });
     });
   });
 

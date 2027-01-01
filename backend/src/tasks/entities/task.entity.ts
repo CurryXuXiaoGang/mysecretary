@@ -120,9 +120,17 @@ export class Task {
   @Column({ name: 'auto_split', type: 'boolean', nullable: true })
   autoSplit: boolean | null;
 
-  // 只有 parent_id 为空的日级任务记：归到哪个目标。不建外键，目标删了就连不上，撤销后又连上
+  // 旧列，下一版删：goalIds 的第一个。读的时候并进 goalIds（见 goal-links.ts）
   @Column({ name: 'goal_id', type: 'bigint', nullable: true })
   goalId: string | null;
+
+  // 只有日级任务记：除了从哪拆出来的以外，还算在哪几个目标里。不建外键，目标删了就连不上，撤销后又连上
+  @Column({ name: 'goal_ids', type: 'bigint', array: true, default: () => "'{}'" })
+  goalIds: string[];
+
+  // 从它拆出来、后来被用户去掉了的目标：夜间排期不再给它在这一天补
+  @Column({ name: 'dropped_goal_ids', type: 'bigint', array: true, default: () => "'{}'" })
+  droppedGoalIds: string[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

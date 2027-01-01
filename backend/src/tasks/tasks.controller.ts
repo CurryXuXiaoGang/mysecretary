@@ -6,7 +6,7 @@ import { taskNotFound } from './task-errors';
 import { periodOfDate, REVIEW_VIEWS, requirePeriod, type Period } from './review-period';
 import { User } from '../users/entities/user.entity';
 import { todayCN, dateToCN } from '../common/date.util';
-import { IsBoolean, IsIn, IsOptional, IsString, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
 import { t } from '../i18n/messages';
 
 class SetCompletionDto {
@@ -23,11 +23,16 @@ class SetOutcomeDto {
   note?: string;
 }
 
-class SetGoalDto {
-  // 要么是编号，要么明说 null（不归）；没带这一项的不算
-  @ValidateIf((_, value) => value !== null)
-  @IsString()
-  goalId: string | null;
+class ChangeGoalsDto {
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  add: string[];
+
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsString({ each: true })
+  remove: string[];
 }
 
 // 编号不像编号的不拿去查库
@@ -104,7 +109,7 @@ export class TasksController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: '任务详情（含层级链路；日级任务带归属的目标和可选的目标，目标带归到它的事）' })
+  @ApiOperation({ summary: '任务详情（含层级链路；日级任务带算在的目标和可选的目标，目标带算在它里面的事）' })
   async getById(@CurrentUser() user: User, @Param('id') id: string) {
     const task = await this.tasksService.getTaskDetail(user.id, id, user.timezone);
     if (!task) return { error: t('task.notFound') };
@@ -126,11 +131,11 @@ export class TasksController {
     return { success: true };
   }
 
-  @Patch(':id/goal')
-  @ApiOperation({ summary: '把日级任务归到一个目标，goalId 为 null 表示不归' })
-  async setGoal(@CurrentUser() user: User, @Param('id') id: string, @Body() body: SetGoalDto) {
+  @Patch(':id/goals')
+  @ApiOperation({ summary: '把日级任务加到、移出目标：add、remove 是目标编号，整张单子不用传' })
+  async changeGoals(@CurrentUser() user: User, @Param('id') id: string, @Body() body: ChangeGoalsDto) {
     requireId(id);
-    await this.tasksService.setTaskGoal(id, user.id, body.goalId, user.timezone);
+    await this.tasksService.changeTaskGoals(id, user.id, body.add, body.remove, user.timezone);
     return { success: true };
   }
 

@@ -58,7 +58,7 @@ describe('LlmService.streamChat：任务卡片只来自工具结果', () => {
       }),
       deleteTask: vi.fn(async (id: string) => store.delete(id)),
       getTaskById: vi.fn(async () => ({ id: '50', title: '月目标', planId: null })),
-      getMonthTasks: vi.fn(async () => []),
+      goalsOfTasks: vi.fn(async () => new Map()), getMonthTasks: vi.fn(async () => []),
       getTasksByIds,
     };
     const users = { appendPromptHabit: vi.fn(async () => undefined) };

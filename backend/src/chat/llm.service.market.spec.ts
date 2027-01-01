@@ -32,7 +32,7 @@ const provider = (fromMarket: boolean, over: object = {}) => ({
 // calls 里一项是一轮；数组表示同一轮里一起调的几个
 const ARGS: Record<string, Record<string, unknown>> = {
   delete_task: { task_id: '9' },
-  update_task: { task_id: '9', goal_id: '3', auto_split: false },
+  update_task: { task_id: '9', add_goal_ids: ['3'], auto_split: false },
   create_task: { level: 2, title: '目标', period_start: '2027-01-01', period_end: '2027-01-31', auto_split: true },
 };
 

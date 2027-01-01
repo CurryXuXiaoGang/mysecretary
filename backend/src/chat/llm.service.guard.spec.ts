@@ -151,6 +151,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
     createTask: ReturnType<typeof vi.fn>;
     updateTask: ReturnType<typeof vi.fn>;
     getTaskById: ReturnType<typeof vi.fn>;
+    goalsOfTasks: ReturnType<typeof vi.fn>;
     getMonthTasks: ReturnType<typeof vi.fn>;
     undoLastChange: ReturnType<typeof vi.fn>;
     getTasksByIds: ReturnType<typeof vi.fn>;
@@ -173,7 +174,7 @@ describe('LlmService.streamChat：没有真的动手就不能说办好了', () =
       createTask: vi.fn(async (d: { title: string }) => ({ id: '90', title: d.title })),
       updateTask: vi.fn(async () => ({ id: '101' })),
       getTaskById: vi.fn(async () => null),
-      getMonthTasks: vi.fn(async () => []),
+      goalsOfTasks: vi.fn(async () => new Map()), getMonthTasks: vi.fn(async () => []),
       undoLastChange: vi.fn(async () => ({ error: '没有可以撤销的修改' })),
       // 卡片另在 llm.service.task-cards.spec.ts 里测；这里取不到任务，不追加卡片
       getTasksByIds: vi.fn(async () => []),
@@ -554,7 +555,7 @@ describe('LlmService.streamChat：插件工具失败后声称办好的护栏', (
               ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d,
           },
         },
-        { provide: TasksService, useValue: { createTask: vi.fn(), getMonthTasks: vi.fn(async () => []), undoLastChange: vi.fn() } },
+        { provide: TasksService, useValue: { createTask: vi.fn(), goalsOfTasks: vi.fn(async () => new Map()), getMonthTasks: vi.fn(async () => []), undoLastChange: vi.fn() } },
         { provide: UsersService, useValue: {} },
         { provide: SearchService, useValue: fakeSearch() },
         { provide: CreditService, useValue: fakeCredit() },

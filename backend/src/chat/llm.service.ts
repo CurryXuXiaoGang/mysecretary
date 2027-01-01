@@ -166,6 +166,7 @@ export class LlmService {
         const monthEnd = period_end || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-31`;
         const tasks = await this.tasksService.getMonthTasks(userId, monthStart, monthEnd);
         const filtered = level ? tasks.filter((t) => t.level === level) : tasks;
+        const goals = await this.tasksService.goalsOfTasks(userId, filtered);
         return JSON.stringify(filtered.map((t) => ({
           id: t.id,
           level: t.level,
@@ -177,7 +178,7 @@ export class LlmService {
           ...(t.outcomeNote ? { outcomeNote: t.outcomeNote } : {}),
           parentId: t.parentId ?? null,
           ...(isGoal(t.level) ? { autoSplit: t.autoSplit } : {}),
-          ...(t.goalId ? { goalId: t.goalId } : {}),
+          ...(goals.get(String(t.id))?.length ? { goals: goals.get(String(t.id)) } : {}),
         })));
       },
       {
@@ -192,7 +193,7 @@ export class LlmService {
     );
 
     const createTaskTool = tool(
-      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, status, auto_split, goal_id }) => {
+      async ({ level, title, period_start, period_end, parent_id, start_time, end_time, estimated_duration_min, description, status, auto_split, goal_ids }) => {
         let task: Awaited<ReturnType<TasksService['createTask']>>;
         try {
           task = await this.tasksService.createTask({
@@ -211,13 +212,17 @@ export class LlmService {
             ...(status === 2 ? { status: 2, completedAt: new Date() } : { status: 1 }),
             // 新建目标缺省不拆（autoSplit=false）；照计划排的另走 task-plan，恒为拆
             ...(isGoal(level) ? { autoSplit: auto_split !== undefined ? auto_split : false } : {}),
-            ...(goal_id ? { goalId: goal_id } : {}),
+            ...(goal_ids?.length ? { goalIds: goal_ids } : {}),
           }, change);
         } catch (e) {
           if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, e.params, language) });
           throw e;
         }
-        return JSON.stringify({ done: true, id: task.id, title: task.title });
+        // 说了目标的、挂到不拆的目标下面改记成归属的，带上现在算在哪几个里
+        const goals = goal_ids?.length || task.goalIds?.length
+          ? (await this.tasksService.goalsOfTasks(userId, [task])).get(String(task.id))?.map((goal) => goal.title)
+          : undefined;
+        return JSON.stringify({ done: true, id: task.id, title: task.title, ...(goals ? { goals } : {}) });
       },
       {
         name: 'create_task',
@@ -234,13 +239,13 @@ export class LlmService {
           description: z.string().optional().describe('任务详细描述'),
           status: z.number().optional().describe('状态: 1=未完成（默认） 2=已完成（补记已经做过的事时用）'),
           auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆成日任务（之后再调 decompose_task），false 或不传=只记目标不拆（默认）'),
-          goal_id: z.string().optional().describe('日级别专用: 所归属的目标编号'),
+          goal_ids: z.array(z.string()).optional().describe('日级别专用: 要算进的目标编号，可以几个'),
         }),
       },
     );
 
     const updateTaskTool = tool(
-      async ({ task_id, title, status, start_time, end_time, period_start, period_end, estimated_duration_min, description, outcome_note, auto_split, goal_id }) => {
+      async ({ task_id, title, status, start_time, end_time, period_start, period_end, estimated_duration_min, description, outcome_note, auto_split, add_goal_ids, remove_goal_ids }) => {
         const fields: Record<string, unknown> = {};
         if (title !== undefined) fields.title = title;
         if (status !== undefined) fields.status = status;
@@ -252,7 +257,8 @@ export class LlmService {
         if (description !== undefined) fields.description = description;
         if (outcome_note !== undefined) fields.outcomeNote = outcome_note;
         if (auto_split !== undefined) fields.autoSplit = auto_split;
-        if (goal_id !== undefined) fields.goalId = goal_id || null;
+        if (add_goal_ids?.length) fields.addGoalIds = add_goal_ids;
+        if (remove_goal_ids?.length) fields.removeGoalIds = remove_goal_ids;
         let updated: Awaited<ReturnType<TasksService['updateTask']>>;
         try {
           updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
@@ -263,10 +269,19 @@ export class LlmService {
         if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
         const removed = updated.practicesRemoved;
         const splitRemoved = updated.splitRemoved;
+        const kept = updated.tasksKept;
+        const messages = [
+          ...(removed ? [t('task.practicesRemoved', { count: removed }, language)] : []),
+          ...(splitRemoved ? [t('task.splitRemoved', { count: splitRemoved }, language)] : []),
+          ...(kept ? [t('task.tasksKept', { count: kept }, language)] : []),
+        ];
         return JSON.stringify({
           done: true, id: updated.id,
-          ...(removed ? { practices_removed: removed, message: t('task.practicesRemoved', { count: removed }, language) } : {}),
-          ...(splitRemoved ? { split_removed: splitRemoved, message: t('task.splitRemoved', { count: splitRemoved }, language) } : {}),
+          ...(updated.goals ? { goals: updated.goals } : {}),
+          ...(removed ? { practices_removed: removed } : {}),
+          ...(splitRemoved ? { split_removed: splitRemoved } : {}),
+          ...(kept ? { tasks_kept: kept } : {}),
+          ...(messages.length ? { message: messages.join(' ') } : {}),
         });
       },
       {
@@ -284,7 +299,8 @@ export class LlmService {
           estimated_duration_min: z.number().optional().describe('预计耗时（分钟）'),
           description: z.string().optional().describe('任务描述'),
           auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆，false=只记目标不拆（会把今天起还没打勾的拆出来的任务一并删掉）；不改时不传'),
-          goal_id: z.string().nullable().optional().describe('日级别专用: 所归属的目标编号；传 null 清掉归属。已经达成或没做到的目标也能归，归属不改它的结果'),
+          add_goal_ids: z.array(z.string()).optional().describe('日级别专用: 要加上的目标编号，原来算着的保留。已经达成或没做到的目标也能加，不改它的结果'),
+          remove_goal_ids: z.array(z.string()).optional().describe('日级别专用: 要去掉的目标编号'),
         }),
       },
     );
@@ -294,9 +310,10 @@ export class LlmService {
         if (webSearchSucceeded) {
           return JSON.stringify({ error: '本条消息里已经联网搜索过，为安全起见不能在同一条消息里删除任务。请告诉用户：要删除请单独再发一条消息确认' });
         }
-        const deleted = await this.tasksService.deleteTask(task_id, userId, change);
+        let kept = 0;
+        const deleted = await this.tasksService.deleteTask(task_id, userId, change, { timezone: user.timezone, onKept: (count) => { kept = count; } });
         if (!deleted) return JSON.stringify({ error: t('task.notFound', {}, language) });
-        return JSON.stringify({ done: true });
+        return JSON.stringify({ done: true, ...(kept ? { tasks_kept: kept, message: t('task.tasksKept', { count: kept }, language) } : {}) });
       },
       {
         name: 'delete_task',

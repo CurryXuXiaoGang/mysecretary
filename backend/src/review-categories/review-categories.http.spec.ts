@@ -128,12 +128,12 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
 
       expect(res.status).toBe(200);
       const items = [
-        { title: '跑步', count: 2, minutes: 85, major: null, sub: null, taskIds: [a, b], goal: null, sameName: 2 },
-        { title: '读书', count: 1, minutes: 0, major: null, sub: null, taskIds: [c], goal: null, sameName: 1 },
+        { title: '跑步', count: 2, minutes: 85, major: null, sub: null, taskIds: [a, b], goal: null, goalCount: 0, sameName: 2 },
+        { title: '读书', count: 1, minutes: 0, major: null, sub: null, taskIds: [c], goal: null, goalCount: 0, sameName: 1 },
       ];
       const groups = [{ major: null, count: 3, minutes: 85, items }];
       expect(res.body).toEqual({
-        period: MONTH, total: { count: 3, minutes: 85, untimed: 1 }, pending: 3, estimatedPoints: 1,
+        period: MONTH, total: { count: 3, minutes: 85, untimed: 1 }, pending: 3, estimatedPoints: 1, shared: 0,
         goals: [], others: groups, categories: groups, subs: {}, majors: [],
       });
       expect(model.stream).not.toHaveBeenCalled();
@@ -585,7 +585,7 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
       expect(res.body.categories[0].items).toHaveLength(2);
     });
 
-    it('从已取消目标拆出来、挂不上的事：不猜也不问目标（认可不了）', async () => {
+    it('从已取消目标拆出来、挂不上的事：不猜也不问目标', async () => {
       const cancelled = await goal('放弃的', 2, '2026-12-01', '2026-12-31', { status: 3 });
       await goal('减肥', 1, '2026-01-01', '2026-12-31');
       await done('跑步', '2026-12-10', { parent_id: cancelled });
@@ -663,7 +663,6 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
       const theirTask = await done('别人的事', '2026-12-01', {}, stranger);
       const cancelled = await goal('取消的', 2, '2026-12-01', '2026-12-31', { status: 3 });
       const mine = await done('跑步');
-      const split = await done('拆出来的', '2026-12-10', { parent_id: target });
 
       for (const accept of [true, false]) {
         const status = async (body: object) => (await judge({ accept, ...body })).status;
@@ -672,7 +671,6 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
         expect(await status({ taskIds: [mine], goalId: theirGoal })).toBe(400);
         expect(await status({ taskIds: [mine], goalId: cancelled })).toBe(400);
         expect(await status({ taskIds: [mine], goalId: mine })).toBe(400);
-        expect(await status({ taskIds: [mine, split], goalId: target })).toBe(400);
         expect(await status({ taskIds: [target], goalId: target })).toBe(400);
         expect(await status({ taskIds: [], goalId: target })).toBe(400);
         expect(await status({ taskIds: Array(3001).fill(mine), goalId: target })).toBe(400);
@@ -690,6 +688,83 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
 
       expect((await judge({ taskIds: Array(3000).fill(id), goalId: target, accept: true })).status).toBe(200);
       expect((await judge({ taskIds: Array(3001).fill(id), goalId: target, accept: true })).status).toBe(400);
+    });
+  });
+
+  describe('一件事算在几个目标里', () => {
+    const addGoals = (id: string, goals: string[]) => ds!.query('UPDATE tasks SET goal_ids = $2 WHERE id = $1', [id, goals]);
+
+    it('每个目标下都出现、时间算全部；总数不重复，写 shared，每行带 goalCount 和第一个目标', async () => {
+      const source = await goal('每周运动', 3, '2026-12-07', '2026-12-13');
+      const diet = await goal('减重');
+      const swim = await done('游泳', '2026-12-08', { parent_id: source, min: 60 });
+      await addGoals(swim, [diet]);
+      await done('跑步', '2026-12-08', { goal_id: diet });
+
+      const body = await view('2026W50');
+
+      expect(body.total).toMatchObject({ count: 2, minutes: 90 });
+      expect(body.shared).toBe(1);
+      expect(body.goals.map((g: { goalId: string; count: number; minutes: number }) => [g.goalId, g.count, g.minutes]))
+        .toEqual([[diet, 2, 90], [source, 1, 60]]);
+      expect(body.others).toEqual([]);
+      expect(body.categories[0].items.map((i: { title: string; goal: { goalId: string }; goalCount: number }) => [i.title, i.goal.goalId, i.goalCount]))
+        .toEqual([['游泳', source, 2], ['跑步', diet, 1]]);
+    });
+
+    it('两个归属沿上级链落到同一个目标：只出现一次，不算 shared', async () => {
+      const month = await goal('减肥');
+      const week = await goal('这周跑', 3, '2026-12-07', '2026-12-13', { parent_id: month });
+      const id = await done('跑步', '2026-12-08', { parent_id: week });
+      await addGoals(id, [month]);
+
+      const body = await view();
+
+      expect(body.shared).toBe(0);
+      expect(body.goals).toEqual([expect.objectContaining({ goalId: month, count: 1 })]);
+      expect((await view('2026W50')).shared).toBe(1);
+    });
+
+    it('合在一行的几件目标不一样：这一行不写目标', async () => {
+      const [a, b] = [await goal('甲'), await goal('乙')];
+      await addGoals(await done('跑步', '2026-12-01'), [a]);
+      await addGoals(await done('跑步', '2026-12-02'), [a, b]);
+
+      expect((await view()).categories[0].items[0]).toMatchObject({ count: 2, goal: null, goalCount: 0 });
+    });
+
+    it('隔着别的任务的拆出来的事也算在目标里', async () => {
+      const month = await goal('减肥');
+      const parent = await done('训练', '2026-12-08', { parent_id: month, status: 1 });
+      await done('拉伸', '2026-12-08', { parent_id: parent });
+
+      expect((await view()).goals).toEqual([expect.objectContaining({ goalId: month, count: 1 })]);
+    });
+
+    it('指着别人目标的带不出来', async () => {
+      const theirs = await goal('别人的目标', 2, '2026-12-01', '2026-12-31', {}, await seedUser(ds!));
+      await addGoals(await done('偷看', '2026-12-08'), [theirs]);
+      await done('偷看上级', '2026-12-08', { parent_id: theirs });
+
+      const body = await view();
+
+      expect(body.goals).toEqual([]);
+      expect(body.shared).toBe(0);
+      expect(JSON.stringify(body)).not.toContain('别人的目标');
+    });
+
+    it('认可是加上：拆出来的任务也能认可；从它身上去掉过的目标不再猜', async () => {
+      const diet = await goal('减肥');
+      const other = await goal('别的', 2, '2026-11-01', '2026-11-30');
+      answers = { 跑步: { category: 'health', goals: ['减肥'] } };
+      const dropped = await done('跑步', '2026-12-01');
+      await ds!.query('UPDATE tasks SET dropped_goal_ids = $2 WHERE id = $1', [dropped, [diet]]);
+      expect((await view()).goals).toEqual([]);
+      const split = await done('拆出来的', '2026-12-10', { parent_id: other });
+
+      expect((await judge({ taskIds: [split], goalId: diet, accept: true })).status).toBe(200);
+
+      expect(await taskRow(ds!, split)).toMatchObject({ parent_id: other, goal_ids: [diet] });
     });
   });
 
