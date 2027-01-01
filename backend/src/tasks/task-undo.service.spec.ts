@@ -439,7 +439,7 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     expect(n).toBe(0);
   });
 
-  it('删上级目标：名下只有达成的留下，没做到的跟着删；撤销后都回来，没做到的连原因一起', async () => {
+  it('删上级目标：下级目标不管结果都留下、改记成算在里面；撤销后都回到原样，没做到的连原因一起', async () => {
     const user = await seedUser();
     const goal = { level: 2, period_start: '2026-12-01', period_end: '2026-12-31', start_time: null, end_time: null };
     const year = await seedTask(user, { ...goal, level: 1, title: '读完 12 本书', period_start: '2026-01-01' });
@@ -462,14 +462,15 @@ describe.skipIf(!ds)('任务撤销（一次对话整批回退）', () => {
     expect(await taskRow(year.id)).toBeUndefined();
     expect(await state()).toEqual([
       { parent: null, status: 2, note: null },
-      undefined,
-      undefined,
-      undefined,
+      { parent: null, status: 4, note: '加班太多' },
+      { parent: null, status: 1, note: null },
+      { parent: null, status: 3, note: null },
     ]);
 
     expect((await tasks.undoLastChange(user)).done).toBe(true);
 
-    expect(await state()).toEqual(before);
-    expect(before.map((row) => row.parent)).toEqual(all.map(() => year.id));
+    // 挂法改记到 goal_ids 上了，撤销回来的也是新写法；结果和原因照原样
+    expect(await state()).toEqual(before.map((row) => ({ ...row, parent: null })));
+    for (const { id } of all) expect((await taskRow(id)).goal_ids).toEqual([year.id]);
   });
 });

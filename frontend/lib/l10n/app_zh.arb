@@ -1301,10 +1301,10 @@
   },
   "reviewSkippedShow": "展开",
   "reviewSkippedHide": "收起",
-  "reviewChildQuarter": "{quarter, select, 1{第一季} 2{第二季} 3{第三季} other{第四季}}",
-  "@reviewChildQuarter": {
-    "placeholders": {"quarter": {"type": "String"}}
-  },
+  "reviewQuarter1": "第一季",
+  "reviewQuarter2": "第二季",
+  "reviewQuarter3": "第三季",
+  "reviewQuarter4": "第四季",
   "reviewChildUntil": "到{date}",
   "@reviewChildUntil": {
     "placeholders": {"date": {"type": "String"}}

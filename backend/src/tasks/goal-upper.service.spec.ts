@@ -95,6 +95,33 @@ describe.skipIf(!ds)('目标算在一个更大的目标里（服务层）', () =
     expect((await tasks.getTaskDetail(user, m, ZONE))!.upperGoal).toMatchObject({ id: y });
   });
 
+  it('还用 parent_id 挂着的下级目标（撤销写回的、发版窗口里建的）：删上级时它和它的事都留下', async () => {
+    const y = await year();
+    const m = await month({ parent_id: y });
+    const day = String((await seedTask(ds!, user, { parent_id: m })).id);
+
+    await tasks.deleteTask(y, user, change(), { timezone: ZONE });
+
+    expect(await row(m)).toMatchObject({ goal_ids: [y], parent_id: null });
+    expect(await row(day)).toMatchObject({ parent_id: m });
+
+    await tasks.undoLastChange(user);
+    expect((await tasks.getTaskDetail(user, m, ZONE))!.upperGoal).toMatchObject({ id: y });
+  });
+
+  it('查任务、详情页的聊天都带得出目标算在哪', async () => {
+    const y = await year({ title: '身体变好' });
+    const m = await month();
+    await update(m, { addGoalIds: [y] });
+
+    const found = await tasks.goalsOfTasks(user, await tasks.getTasksByIds(user, [m, y]));
+    expect(found.get(m)).toEqual([{ id: y, title: '身体变好' }]);
+    expect(found.get(y)).toEqual([]);
+
+    const context = await tasks.resolvePageContext(user, { type: 'task', taskId: m } as never);
+    expect(context).toMatchObject({ task: { goalTitles: ['身体变好'] } });
+  });
+
   it('建目标时能一起挂；用 parent_id 指着更大目标的改记成同一种关系', async () => {
     const y = await year();
     const base = { userId: user, level: 2, periodStart: '2027-01-01', periodEnd: '2027-01-31', source: 1 };

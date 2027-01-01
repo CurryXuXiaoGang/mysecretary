@@ -356,7 +356,7 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       expect(await row(child)).toMatchObject({ parent_id: null });
     });
 
-    it('已完成目标名下没打勾的任务也删掉；撤销后三条回到原位', async () => {
+    it('删上级目标：下级目标和它名下的任务都留下', async () => {
       const year = await goal(true, { level: 1, period_start: '2026-01-01' });
       const month = await goal(true, { parent_id: year, status: 2 });
       const open = await daily({ parent_id: month });
@@ -366,11 +366,12 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       await tasks.deleteTask(year, user, change());
 
       expect(await row(year)).toBeUndefined();
-      expect(await row(open)).toBeUndefined();
-      expect(await row(month)).toMatchObject({ parent_id: null });
-      expect(await row(done)).toMatchObject({ parent_id: null });
+      expect(await row(month)).toMatchObject({ parent_id: null, goal_ids: [year] });
+      expect(await row(open)).toMatchObject({ parent_id: month });
+      expect(await row(done)).toMatchObject({ parent_id: month });
       await tasks.undoLastChange(user);
-      expect(await all()).toEqual(before);
+      expect((await all()).map((task: { id: string }) => task.id)).toEqual(before.map((task: { id: string }) => task.id));
+      expect(await row(month)).toMatchObject({ goal_ids: [year], parent_id: null });
     });
   });
 

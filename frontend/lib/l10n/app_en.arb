@@ -1053,10 +1053,10 @@
   },
   "reviewSkippedShow": "Show",
   "reviewSkippedHide": "Hide",
-  "reviewChildQuarter": "{quarter, select, 1{Q1} 2{Q2} 3{Q3} other{Q4}}",
-  "@reviewChildQuarter": {
-    "placeholders": {"quarter": {"type": "String"}}
-  },
+  "reviewQuarter1": "Q1",
+  "reviewQuarter2": "Q2",
+  "reviewQuarter3": "Q3",
+  "reviewQuarter4": "Q4",
   "reviewChildUntil": "By {date}",
   "@reviewChildUntil": {
     "placeholders": {"date": {"type": "String"}}

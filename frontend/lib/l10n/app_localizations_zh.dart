@@ -2546,18 +2546,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reviewSkippedHide => '收起';
 
   @override
-  String reviewChildQuarter(String quarter) {
-    String _temp0 = intl.Intl.selectLogic(
-      quarter,
-      {
-        '1': '第一季',
-        '2': '第二季',
-        '3': '第三季',
-        'other': '第四季',
-      },
-    );
-    return '$_temp0';
-  }
+  String get reviewQuarter1 => '第一季';
+
+  @override
+  String get reviewQuarter2 => '第二季';
+
+  @override
+  String get reviewQuarter3 => '第三季';
+
+  @override
+  String get reviewQuarter4 => '第四季';
 
   @override
   String reviewChildUntil(String date) {

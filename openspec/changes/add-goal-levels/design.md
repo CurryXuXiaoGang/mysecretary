@@ -7,6 +7,8 @@
 ### D1 存在 `goal_ids` 里，最多一个
 目标行的 `goal_ids[0]` 就是上级。不用 `parent_id`（删上级会连带删下级）。删、撤销、注销都不用另写。
 以前用 `parent_id` 指向更大目标的行，迁移改成 `goal_ids`、清掉 `parent_id`（可重复执行）；读的时候 `parent_id` 指着目标的仍当上级，接得住旧撤销快照写回的行。级别必须更大，所以不会成圈。
+撤销写回的旧快照、发版窗口里旧版本建的行还可能用 `parent_id` 挂着，所以删除和取快照之前先改记一次，下级目标不会被当成子树删掉。
+这改了现在的规则（`task/goal-outcome`「删除上级目标时名下没做到的目标一起删」、`task/hierarchy` 级联删除）：下级是目标的不再跟着删，归档时改那两份规格。
 
 ### D2 新字段 `goalTree`，旧字段不动
 `GET /tasks/review` 多返回 `goalTree`、`current`、`future`。`goals`、`goalCounts` 不变：秘书写建议读它，旧版 App 也读它。放弃改旧字段：建议范围会跟着变。

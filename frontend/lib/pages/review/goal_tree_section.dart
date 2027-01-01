@@ -191,7 +191,7 @@ class _ChildRow extends StatelessWidget {
     final own = int.parse(key.substring(0, 4));
     switch (ReviewView.of(key)) {
       case ReviewView.quarter:
-        final name = l.reviewChildQuarter(key.substring(6));
+        final name = [l.reviewQuarter1, l.reviewQuarter2, l.reviewQuarter3, l.reviewQuarter4][int.parse(key.substring(6)) - 1];
         return '$own' == year ? name : '${yearText(DateTime(own), locale)} $name';
       case ReviewView.month:
         final month = DateTime(own, int.parse(key.substring(5)));

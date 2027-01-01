@@ -4712,11 +4712,29 @@ abstract class AppLocalizations {
   /// **'收起'**
   String get reviewSkippedHide;
 
-  /// No description provided for @reviewChildQuarter.
+  /// No description provided for @reviewQuarter1.
   ///
   /// In zh, this message translates to:
-  /// **'{quarter, select, 1{第一季} 2{第二季} 3{第三季} other{第四季}}'**
-  String reviewChildQuarter(String quarter);
+  /// **'第一季'**
+  String get reviewQuarter1;
+
+  /// No description provided for @reviewQuarter2.
+  ///
+  /// In zh, this message translates to:
+  /// **'第二季'**
+  String get reviewQuarter2;
+
+  /// No description provided for @reviewQuarter3.
+  ///
+  /// In zh, this message translates to:
+  /// **'第三季'**
+  String get reviewQuarter3;
+
+  /// No description provided for @reviewQuarter4.
+  ///
+  /// In zh, this message translates to:
+  /// **'第四季'**
+  String get reviewQuarter4;
 
   /// No description provided for @reviewChildUntil.
   ///

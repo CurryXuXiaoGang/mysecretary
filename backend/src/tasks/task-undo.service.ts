@@ -146,6 +146,7 @@ export class TaskUndoService {
 
   // 删除任务前记下整棵子树：未完成的下级会被连带删除，已完成的下级会被解挂
   async captureTaskSubtree(manager: EntityManager, taskId: string, userId: string): Promise<TaskSubtreeSnapshot | null> {
+    await this.detachLowerGoals(manager, userId);
     const task = await this.snapshotTask(manager, taskId, userId);
     if (!task) return null;
     const rows = await manager.query(
@@ -168,8 +169,21 @@ export class TaskUndoService {
     return { task, descendants };
   }
 
+  // 下级目标不跟着上级删。迁移以后还会有用 parent_id 挂着的（撤销写回的旧快照、发版窗口里旧版本建的），删之前改记到 goal_ids
+  private async detachLowerGoals(manager: EntityManager, userId: string): Promise<void> {
+    await manager.query(
+      `UPDATE tasks c SET goal_ids = ARRAY[p.id], parent_id = NULL
+       FROM tasks p
+       WHERE c.parent_id = p.id AND c.user_id = $1 AND p.user_id = $1
+         AND (CASE c.level WHEN 5 THEN 3 WHEN 2 THEN 2 WHEN 3 THEN 1 END)
+           < (CASE p.level WHEN 1 THEN 4 WHEN 5 THEN 3 WHEN 2 THEN 2 END)`,
+      [userId],
+    );
+  }
+
   // 删除任务及子树：任意深度的已完成后代保留并解除挂载，其余全删，挂在已完成后代下面的也删
   async deleteTaskSubtree(manager: EntityManager, taskId: string, userId: string): Promise<void> {
+    await this.detachLowerGoals(manager, userId);
     // 全部后代要先一次取完：解挂以后就顺着 parent_id 找不到已完成后代下面的了
     const rows: Array<{ id: string; status: number }> = await manager.query(
       `WITH RECURSIVE descendants AS (

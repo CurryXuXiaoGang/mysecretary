@@ -259,8 +259,8 @@ export class TasksService {
       .map((row) => ({ level: Number(row.level), title: String(row.title) }));
     const characters = Array.from(task.description ?? '');
     const truncated = characters.length > PAGE_CONTEXT_MAX_DESCRIPTION;
-    // 日级任务：带上算在的目标的标题（隐私政策只带标题）
-    const goalTitles = task.level === 4 ? (await this.goalsOfTasks(userId, [task])).get(String(task.id))!.map((goal) => goal.title) : [];
+    // 带上算在的目标的标题（隐私政策只带标题）
+    const goalTitles = ((await this.goalsOfTasks(userId, [task])).get(String(task.id)) ?? []).map((goal) => goal.title);
     return {
       kind: 'task',
       task: {
@@ -270,7 +270,7 @@ export class TasksService {
         periodEnd: task.periodEnd,
         description: task.description ? characters.slice(0, PAGE_CONTEXT_MAX_DESCRIPTION).join('') : null,
         descriptionTruncated: truncated,
-        ...(task.level === 4 ? { goalTitles } : {}),
+        ...(task.level === 4 || goalTitles.length > 0 ? { goalTitles } : {}),
         ...(isGoal(task.level) ? { autoSplit: task.autoSplit } : {}),
       },
       ancestors,
@@ -327,11 +327,21 @@ export class TasksService {
     };
   }
 
-  /** 这些任务里的日级任务各算在哪几个目标里，拆出来的那个在前 */
+  /** 这些任务各算在哪几个目标里：日级任务可以几个，拆出来的那个在前；目标最多一个更大的 */
   async goalsOfTasks(userId: string, tasks: Task[]): Promise<Map<string, Array<{ id: string; title: string }>>> {
     const counted = await countedGoals(this.dataSource.manager, userId, tasks.filter((task) => task.level === 4));
-    return new Map([...counted].map(([id, { source, linked }]) =>
+    const found = new Map([...counted].map(([id, { source, linked }]) =>
       [id, [...(source ? [source] : []), ...linked].map((goal) => ({ id: String(goal.id), title: goal.title }))]));
+    const goals = tasks.filter((task) => isGoal(task.level));
+    if (goals.length > 0) {
+      const all = await this.reviewGoals(userId).getMany();
+      const byId = new Map(all.map((goal) => [String(goal.id), goal]));
+      for (const goal of goals) {
+        const upper = byId.get(upperIdOf(goal, byId) as string);
+        found.set(String(goal.id), upper ? [{ id: String(upper.id), title: upper.title }] : []);
+      }
+    }
+    return found;
   }
 
   private async goalDetail(userId: string, goal: Task, timezone?: string): Promise<TaskDetailExtras> {
@@ -725,7 +735,7 @@ export class TasksService {
     if (!wanted) return task;
     if (isGoal(task.level)) {
       const rows = await manager.getRepository(Task).find({ where: { userId, id: In(linkedIds(task)), level: In(GOAL_LEVELS) } });
-      return Object.assign(task, { goals: rows.map((row) => row.title) });
+      return Object.assign(task, { goals: rows.filter((row) => row.status !== 3).map((row) => row.title) });
     }
     const { source, linked } = (await countedGoals(manager, userId, [task])).get(String(task.id))!;
     return Object.assign(task, { goals: [...(source ? [source] : []), ...linked].map((goal) => goal.title) });

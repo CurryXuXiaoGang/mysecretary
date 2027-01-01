@@ -2756,18 +2756,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reviewSkippedHide => 'Hide';
 
   @override
-  String reviewChildQuarter(String quarter) {
-    String _temp0 = intl.Intl.selectLogic(
-      quarter,
-      {
-        '1': 'Q1',
-        '2': 'Q2',
-        '3': 'Q3',
-        'other': 'Q4',
-      },
-    );
-    return '$_temp0';
-  }
+  String get reviewQuarter1 => 'Q1';
+
+  @override
+  String get reviewQuarter2 => 'Q2';
+
+  @override
+  String get reviewQuarter3 => 'Q3';
+
+  @override
+  String get reviewQuarter4 => 'Q4';
 
   @override
   String reviewChildUntil(String date) {
