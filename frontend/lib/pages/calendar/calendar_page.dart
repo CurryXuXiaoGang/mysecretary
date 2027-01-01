@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -26,12 +27,19 @@ class CalendarPage extends ConsumerStatefulWidget {
 
 class _CalendarPageState extends ConsumerState<CalendarPage> {
   DateTime _focusedDay = DateTime.now();
+  Timer? _flip; // 翻月停下来才换下面那一天，连着翻时中间的月份不取不闪
 
   @override
   void initState() {
     super.initState();
     Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
     WidgetsBinding.instance.addPostFrameCallback((_) => _init());
+  }
+
+  @override
+  void dispose() {
+    _flip?.cancel();
+    super.dispose();
   }
 
   void _init() {
@@ -90,10 +98,14 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     });
     // 停在这一页时换了账户、清空了测试数据：日历整个重来，什么都还没取
     ref.listen(calendarProvider.notifier, (_, __) {
+      _flip?.cancel();
       if (!ref.read(authProvider).isLoggedIn) return; // 登录失效了，马上去登录页
       setState(() => _focusedDay = DateTime.now());
       WidgetsBinding.instance.addPostFrameCallback((_) => _init());
     });
+
+    final first = DateTime.now().subtract(const Duration(days: 365));
+    final last = DateTime.now().add(const Duration(days: 365));
 
     String headerText;
     if (isSameDay(selected, now)) {
@@ -164,8 +176,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     locale: locale,
                     // 自带的 16 放不下中文，系统字号调大了也要跟着高；格子窄、放不下一行的，整个缩小
                     daysOfWeekHeight: (MediaQuery.textScalerOf(context).scale(weekdayStyle.fontSize!) * weekdayStyle.height!).ceilToDouble() + 4,
-                    firstDay: DateTime.now().subtract(const Duration(days: 365)),
-                    lastDay: DateTime.now().add(const Duration(days: 365)),
+                    firstDay: first,
+                    lastDay: last,
                     focusedDay: _focusedDay,
                     selectedDayPredicate: (day) => isSameDay(day, state.selectedDate),
                     calendarFormat: CalendarFormat.month,
@@ -173,6 +185,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     // 只收左右滑（翻月）。缺省连上下滑也收，手指放在月历上就滚不动整页
                     availableGestures: AvailableGestures.horizontalSwipe,
                     onDaySelected: (selected, focused) {
+                      _flip?.cancel(); // 自己点了，以点的为准
                       Usage.record(UsageEvent.calendarViewed, {'view': 'day'});
                       setState(() => _focusedDay = focused);
                       ref.read(calendarProvider.notifier).selectDate(selected);
@@ -183,6 +196,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                       Usage.record(UsageEvent.calendarViewed, {'view': 'month'});
                       setState(() => _focusedDay = focusedDay);
                       ref.read(calendarProvider.notifier).loadMonthMarks(month: focusedDay);
+                      _flip?.cancel();
+                      _flip = Timer(const Duration(milliseconds: 300), () {
+                        if (mounted) ref.read(calendarProvider.notifier).selectSameDayIn(focusedDay, first: first, last: last);
+                      });
                     },
                     eventLoader: (day) {
                       final dateStr = '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';

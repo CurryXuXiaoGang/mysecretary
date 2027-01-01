@@ -2914,4 +2914,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reviewCategoriesNameIt => 'Name it';
+
+  @override
+  String get glyphRule => 'One Chinese character, or one or two letters';
 }

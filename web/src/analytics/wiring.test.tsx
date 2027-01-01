@@ -150,6 +150,7 @@ const triggers: Record<EventName, () => Promise<void>> = {
     await open();
     await click(button('日历'));
     await click(button('下个月'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 400)); }); // 翻月后自动选中那一天，不记 day
     await click(button('15'));
     await click(button('日历')); // 已经在日历上，再点不算
     expect(props('calendar_viewed')).toEqual([{ view: 'month' }, { view: 'month' }, { view: 'day' }]);
