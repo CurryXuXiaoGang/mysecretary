@@ -11,7 +11,8 @@ export interface FakeTool {
   description?: string;
   args?: z.ZodRawShape;
   readOnly?: boolean;
-  handle(args: Record<string, unknown>): { text?: string; structured?: Record<string, unknown>; isError?: boolean } | Promise<{ text?: string; structured?: Record<string, unknown>; isError?: boolean }>;
+  /** key 是这条连接带的密钥：要按账户分开存数据时用 */
+  handle(args: Record<string, unknown>, key?: string): { text?: string; structured?: Record<string, unknown>; isError?: boolean } | Promise<{ text?: string; structured?: Record<string, unknown>; isError?: boolean }>;
 }
 
 export interface FakeMcp {
@@ -25,7 +26,7 @@ export interface FakeMcp {
   close(): Promise<void>;
 }
 
-function buildServer(fake: FakeMcp): SdkServer {
+function buildServer(fake: FakeMcp, key?: string): SdkServer {
   const server = new SdkServer({ name: 'fake', version: '1.0.0' });
   for (const tool of fake.tools) {
     server.registerTool(
@@ -36,7 +37,7 @@ function buildServer(fake: FakeMcp): SdkServer {
         ...(tool.readOnly === undefined ? {} : { annotations: { readOnlyHint: tool.readOnly } }),
       },
       (async (args: Record<string, unknown>) => {
-        const out = await tool.handle(args);
+        const out = await tool.handle(args, key);
         return {
           content: [{ type: 'text' as const, text: out.text ?? '' }],
           ...(out.structured ? { structuredContent: out.structured } : {}),
@@ -69,7 +70,7 @@ export async function startFakeMcp(options: { key?: string | null; tools?: FakeT
         const transport = new SSEServerTransport('/messages', res);
         sessions.set(transport.sessionId, transport);
         res.on('close', () => sessions.delete(transport.sessionId));
-        await buildServer(fake).connect(transport);
+        await buildServer(fake, req.headers['x-api-key'] as string | undefined).connect(transport);
         return;
       }
       if (url.pathname === '/messages' && req.method === 'POST') {
@@ -79,7 +80,7 @@ export async function startFakeMcp(options: { key?: string | null; tools?: FakeT
       if (url.pathname === '/mcp') {
         if (req.method !== 'POST') { res.writeHead(405).end(); return; }
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-        await buildServer(fake).connect(transport);
+        await buildServer(fake, req.headers['x-api-key'] as string | undefined).connect(transport);
         await transport.handleRequest(req, res);
         return;
       }
