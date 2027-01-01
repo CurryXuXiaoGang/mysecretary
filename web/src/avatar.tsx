@@ -16,7 +16,7 @@ export const AI_AVATARS = defs([
   ['line_1', '线条·圆框', 'Line art, round glasses'], ['line_2', '线条·清爽', 'Line art, clean'],
   ['line_3', '线条·眼镜', 'Line art, glasses'], ['line_4', '线条·柔和', 'Line art, soft'],
   ['neutral_1', '中性·碎发', 'Neutral, layered hair'], ['neutral_2', '中性·圆框', 'Neutral, round glasses'],
-  ['neutral_3', '中性·黑框', 'Neutral, dark frames'], ['brand', '星光气泡', 'Sparkle bubble'],
+  ['neutral_3', '中性·黑框', 'Neutral, dark frames'], ['brand', '蓝色笔尖', 'Blue nib'],
   ['icon_briefcase', '公文包', 'Briefcase'], ['icon_clock', '时钟', 'Clock'], ['icon_pen', '钢笔', 'Pen'],
   ['icon_laptop', '笔记本电脑', 'Laptop'],
 ]);

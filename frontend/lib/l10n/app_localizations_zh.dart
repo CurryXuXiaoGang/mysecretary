@@ -940,7 +940,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get assistantAvatarNeutral3 => '中性·黑框';
 
   @override
-  String get assistantAvatarBrand => '星光气泡';
+  String get assistantAvatarBrand => '蓝色笔尖';
 
   @override
   String get assistantAvatarIconBriefcase => '公文包';
