@@ -333,7 +333,7 @@
   "settingsResetTestFailed": "Couldn't clear. Please try again later.",
   "settingsSwitchFailed": "Couldn't switch. Please try again later.",
   "settingsTestNoDeviceEffects": "The test account doesn't write to your calendar or send notifications",
-  "settingsDeleteWarning": "Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted, along with your likes, saved posts, and comments on the blog. If you are a blog author, all your posts and images will be deleted too; to keep your posts, stop being an author on the blog first. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?",
+  "settingsDeleteWarning": "Your account will be deactivated immediately. Chat history, tasks, and calendar data will be deleted, along with your likes, saved posts, and comments on the blog. If you are a blog author, all your posts and images will be deleted too; to keep your posts, stop being an author on the blog first. Plugins you listed in the plugin market will stop working too, and people who installed them can no longer use them. This cannot be undone. Orders and credit history will be kept anonymously. Delete your account?",
   "settingsDeleteConfirm": "Delete account",
   "settingsHabitEmpty": "The assistant hasn't learned your habits yet. Tell it your preferences in chat and it'll remember them.",
   "settingsHabitClearHint": "After clearing, the assistant won't use these preferences. It'll build a new profile as you chat.",
