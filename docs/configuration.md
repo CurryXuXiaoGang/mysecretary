@@ -132,7 +132,7 @@ keyPassword=……
 | `user_plugins.allowed_user_ids` | 否（空列表或不写 = 谁都不能新建） | 能新建、编辑、预览、试写自建插件的用户编号列表（整数或字符串均可），写 `["*"]` 对所有人开放；已经建好的插件不看名单，照常可用、可以删除；测试账户不用写进来，`test_account.owner_user_ids` 里有人在名单里它就能建；怎样上传见 [`deploy/README.md`](../deploy/README.md)「自建插件」 |
 | `remote_plugins.allowed_user_ids` | 否（空列表或不写 = 对所有人关闭） | 能接外部服务当插件、使用这类插件的用户编号（或 `["*"]`）；测试账户跟着主人；带密钥的服务要配了 `plugins.token_keys` 才能保存；隐私政策上线前留空 |
 | `plugin_market.allowed_user_ids` | 否（空 = 谁都看不到插件市场） | 能浏览、安装、申请上架的用户编号 |
-| `plugin_market.reviewer_user_ids` | 否 | 审核账户编号，只认写明的编号；这些账号的后台取数令牌也能调 `/api/internal/owner/todo`；隐私政策上线前两项都留空 |
+| `plugin_market.reviewer_user_ids` | 否 | 审核账户编号，只认写明的编号；这些账号的后台取数令牌也能调 `/api/internal/owner/` 下的接口（统计的两个按账号查的接口还要配了 `analytics.subject_key`，没配回 503）；隐私政策上线前两项都留空 |
 
 改了这个文件后：
 

@@ -39,7 +39,7 @@
 | `feedback` | 在「我的」页提交意见反馈，定时脱敏后同步成 GitHub Issue | `submit`、`issue-sync` |
 | `legal` | 用户协议和隐私政策的查阅，协议升版后要求重新确认；协议正文、版本和同意记录在登录服务（curryxu 仓库） | 没有单独的规格：App 里的见 `auth/app-sign-in`，网页的见 `web/access` |
 | `notification` | Android 和 iOS 上由 App 本地弹通知：任务开始时；自建插件设的时间到了，点开回一句就行 | `task-reminder`、`plugin-reminder` |
-| `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查；发布版网页和 App 出错时（含 Android、iOS 原生崩溃和无响应，下次打开时补报）把错误类型和代码位置上报给后端，并进同一套分诊；使用统计：记录用了哪些功能（不记内容），运维用脚本看活跃、留存、事件量、漏斗、时段和单个账号的操作顺序，没有查看的页面和接口；用户能在设置里关掉 | `error-triage`、`health-check`；`client-crash-reporting`、`usage-analytics` |
+| `ops` | 生产 ERROR 日志自动分诊成脱敏的 Issue；给负载均衡器用的健康检查；发布版网页和 App 出错时（含 Android、iOS 原生崩溃和无响应，下次打开时补报）把错误类型和代码位置上报给后端，并进同一套分诊；使用统计：记录用了哪些功能（不记内容），运维用脚本看活跃、留存、事件量、漏斗、时段和单个账号的操作顺序，站长还能在 curryxu.com 的管理页面上看（秘书只给取数接口）；用户能在设置里关掉 | `error-triage`、`health-check`；`client-crash-reporting`、`usage-analytics`、`owner-console` |
 | `planning` | 每晚为活跃用户补排近期还没排的日子，不拆的和过期的目标不排；照练习计划排的目标按说好的日子和时间接着排，不调用模型；其余的由模型排，三条硬检查：已有排期的日子不动、避开手动任务和练习的时间段、同一目标同一天不重复；把过期没完成的日级任务挪到后面并标出原日期 | `nightly-batch` |
 | `plugin` | 官方插件目录、安装和卸载、按页面说明书画出的插件页面、秘书调用插件的能力；「每日AI新闻」；「飞书笔记」「有道云笔记」（需要连接账号）；拆解方案类插件（单一语言，没用过的人只看得到同语言的，用过的换语言后照常可用）——哪几天几点由 `plugins/goal-plans/` 的纯函数算，先给用户看、说行以后才排进日程，不引用任务模块；用户自建插件（默认只供本人使用；先选用途、只问相关的几步，AI 写的可以先试写一次；练习计划可以让 AI 按一句话起草，再逐段改；记过的数字和打卡自动画成图，插件页和聊天卡片里都有；能设到点提醒）——插件包存成 JSON，通用执行器 `RecipeProvider` 按积木生成能力和页面，记录本 `plugin_records` 通用存储；插件市场（申请上架、审核页、浏览安装、下架、反映问题） | `catalog`、`page`、`chat`、`ai-news`、`account-link`、`feishu-notes`、`youdao-notes`、`goal-plans`、`recipes`、`builder`、`storage`、`test-account`、`market` |
 | `robot` | 机器人底盘、机械臂、摄像头控制的行为契约；代码保留，暂不接入 | `control` |

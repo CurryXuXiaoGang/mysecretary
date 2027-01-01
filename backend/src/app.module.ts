@@ -13,6 +13,7 @@ import { CalendarSyncModule } from './calendar-sync/calendar-sync.module';
 import { BillingModule } from './billing/billing.module';
 import { BatchComputeModule } from './batch-compute/batch-compute.module';
 import { FeedbackModule } from './feedback/feedback.module';
+import { OwnerModule } from './owner/owner.module';
 import { PluginsModule } from './plugins/plugins.module';
 import { ReviewAdviceModule } from './review-advice/review-advice.module';
 import { ReviewCategoriesModule } from './review-categories/review-categories.module';
@@ -122,6 +123,7 @@ import { HealthController } from './health/health.controller';
     BatchComputeModule,
     FeedbackModule,
     PluginsModule,
+    OwnerModule,
     ReviewAdviceModule,
     ReviewCategoriesModule,
     TestAccountModule,

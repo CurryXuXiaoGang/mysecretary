@@ -105,6 +105,11 @@ export class AnalyticsService {
     return affected;
   }
 
+  /** 这个账号在使用记录里的编号；没配密钥时算不出，给 null */
+  subjectFor(userId: string): string | null {
+    return this.key ? this.subjectOf(userId) : null;
+  }
+
   private recording(): boolean {
     return this.enabled && this.key !== '' && !currentClient()?.usageOff;
   }
