@@ -102,7 +102,27 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
     _today = today;
   }
 
-  Future<void> selectDate(DateTime date) async {
+  // 用户自己点的是几号：翻月时被缩到月底的不改它。只认还选着的那一天，别处换了日子（过了零点）就不作数
+  ({DateTime date, int day})? _picked;
+
+  Future<void> selectDate(DateTime date) {
+    _picked = (date: _dayOf(date), day: date.day);
+    return _select(date);
+  }
+
+  /// 翻到 [month] 这个月：选同一个号数，没有这一号的选最后一天；不出月历能翻的 [first]、[last]
+  Future<void> selectSameDayIn(DateTime month, {required DateTime first, required DateTime last}) {
+    final selected = _dayOf(state.selectedDate);
+    final day = _picked?.date == selected ? _picked!.day : selected.day;
+    final end = DateTime(month.year, month.month + 1, 0).day;
+    var date = DateTime(month.year, month.month, day < end ? day : end);
+    if (date.isBefore(_dayOf(first))) date = _dayOf(first);
+    if (date.isAfter(_dayOf(last))) date = _dayOf(last);
+    _picked = (date: date, day: day);
+    return _select(date);
+  }
+
+  Future<void> _select(DateTime date) async {
     state = state.copyWith(selectedDate: date, clearError: true);
     await loadDateTasks(date);
   }

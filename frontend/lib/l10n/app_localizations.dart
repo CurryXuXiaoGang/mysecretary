@@ -4993,6 +4993,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'起个名字'**
   String get reviewCategoriesNameIt;
+
+  /// No description provided for @glyphRule.
+  ///
+  /// In zh, this message translates to:
+  /// **'一个汉字，或一到两个字母'**
+  String get glyphRule;
 }
 
 class _AppLocalizationsDelegate
