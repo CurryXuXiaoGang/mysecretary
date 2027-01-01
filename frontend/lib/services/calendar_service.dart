@@ -22,7 +22,7 @@ class CalendarService {
       final endAt = task.endAt;
       if (startAt == null || endAt == null) continue;
       final d = DateTime(startAt.year, startAt.month, startAt.day);
-      if (d.isBefore(today) || d.isAfter(rangeEnd)) continue;
+      if (d.isBefore(today) || !d.isBefore(rangeEnd)) continue; // 原生代码只删 rangeEnd 之前的
 
       events.add({
         'title': task.title,

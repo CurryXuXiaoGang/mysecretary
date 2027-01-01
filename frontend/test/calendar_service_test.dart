@@ -46,6 +46,16 @@ void main() {
     expect((calls.single.arguments as Map)['events'], isEmpty);
   });
 
+  // 原生代码删旧事件只看到 rangeEnd 之前；写到它之后的会删不掉、越积越多
+  test('范围末尾那天的任务不写', () async {
+    final now = DateTime.now();
+    final last = DateTime(now.year, now.month, now.day + 31);
+
+    await CalendarService().syncTasks([makeTask(periodStart: '${last.year}-${two(last.month)}-${two(last.day)}')]);
+
+    expect((calls.single.arguments as Map)['events'], isEmpty);
+  });
+
   // 查有没有权限的是原生代码：iPhone 用 Xcode 直接装的，permission_handler 一律说没给
   test('不弹权限请求的同步：告诉原生代码别弹，不问 permission_handler', () async {
     const permissions = MethodChannel('flutter.baseflow.com/permissions/methods');

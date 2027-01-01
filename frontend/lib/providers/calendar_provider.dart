@@ -90,7 +90,8 @@ class CalendarNotifier extends StateNotifier<CalendarState> {
   /// 打开日历页。各取各的，一个没取到不影响另外两个。marksMonth：页面上月历正显示的月份
   Future<void> init({DateTime? marksMonth}) {
     _followToday();
-    return Future.wait([retry(marksMonth: marksMonth), syncTodayIfNeeded()]);
+    // 先让页面有内容、能滑，再去写系统日历、排提醒
+    return retry(marksMonth: marksMonth).then((_) => syncTodayIfNeeded());
   }
 
   // 过了零点：选中的是「今天」的，换成新的今天
