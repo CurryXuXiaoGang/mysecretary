@@ -41,9 +41,8 @@ export function Market({ navState }: { navState?: unknown }) {
           )}
           {filtered.length > 0 && (
             <ul className="card group list">
-              {filtered.map((p, i) => (
+              {filtered.map((p) => (
                 <li key={p.id}>
-                  {i > 0 && <div style={{ height: 1, margin: '0 16px 0 60px', background: 'var(--border)' }} />}
                   <Link className="open" to={`/plugins/${encodeURIComponent(p.id)}`} state={navState}>
                     <PluginIcon icon={p.icon} />
                     <span className="grow">
