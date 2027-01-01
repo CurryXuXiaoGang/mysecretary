@@ -21,7 +21,7 @@ void main() {
     'neutral_1': ('中性·碎发', 'Neutral, layered hair'),
     'neutral_2': ('中性·圆框', 'Neutral, round glasses'),
     'neutral_3': ('中性·黑框', 'Neutral, dark frames'),
-    'brand': ('星光气泡', 'Sparkle bubble'),
+    'brand': ('蓝色笔尖', 'Blue nib'),
     'icon_briefcase': ('公文包', 'Briefcase'),
     'icon_clock': ('时钟', 'Clock'),
     'icon_pen': ('钢笔', 'Pen'),

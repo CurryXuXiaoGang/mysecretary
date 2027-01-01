@@ -1871,7 +1871,7 @@ abstract class AppLocalizations {
   /// No description provided for @assistantAvatarBrand.
   ///
   /// In zh, this message translates to:
-  /// **'星光气泡'**
+  /// **'蓝色笔尖'**
   String get assistantAvatarBrand;
 
   /// No description provided for @assistantAvatarIconBriefcase.

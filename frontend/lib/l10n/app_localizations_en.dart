@@ -999,7 +999,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantAvatarNeutral3 => 'Neutral, dark frames';
 
   @override
-  String get assistantAvatarBrand => 'Sparkle bubble';
+  String get assistantAvatarBrand => 'Blue nib';
 
   @override
   String get assistantAvatarIconBriefcase => 'Briefcase';
