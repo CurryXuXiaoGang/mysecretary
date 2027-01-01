@@ -41,7 +41,7 @@ export class OwnerInsightsService {
     const from = addDays(to, 1 - days);
     return this.read(async (em) => {
       const daily: { date: string; users: number }[] = await em.query(
-        `SELECT d::date::text AS date, COALESCE(u.users, 0) AS users
+        `SELECT d::date::text AS date, COALESCE(u.users, 0)::int AS users
            FROM generate_series($1::date, $2::date, interval '1 day') d
            LEFT JOIN usage_daily u ON u.day = d::date AND u.name = '_active' AND u.platform = 'all'
           ORDER BY d`,
