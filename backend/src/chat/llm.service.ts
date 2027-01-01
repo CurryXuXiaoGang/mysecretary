@@ -311,7 +311,7 @@ export class LlmService {
           return JSON.stringify({ error: '本条消息里已经联网搜索过，为安全起见不能在同一条消息里删除任务。请告诉用户：要删除请单独再发一条消息确认' });
         }
         let kept = 0;
-        const deleted = await this.tasksService.deleteTask(task_id, userId, change, { timezone: user.timezone, onKept: (count) => { kept = count; } });
+        const deleted = await this.tasksService.deleteTask(task_id, userId, change, { onKept: (count) => { kept = count; } });
         if (!deleted) return JSON.stringify({ error: t('task.notFound', {}, language) });
         return JSON.stringify({ done: true, ...(kept ? { tasks_kept: kept, message: t('task.tasksKept', { count: kept }, language) } : {}) });
       },

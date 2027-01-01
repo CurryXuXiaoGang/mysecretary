@@ -768,6 +768,21 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
     });
   });
 
+  describe('发给模型的输入', () => {
+    it('没有去掉过的目标', async () => {
+      await goal('减肥');
+      answers = { 跑步: { category: 'health' } };
+      await done('跑步', '2026-12-01');
+      await ds!.query('UPDATE tasks SET dropped_goal_ids = $1', [['987654321']]);
+
+      await classify();
+
+      const sent = JSON.stringify(model.stream.mock.calls);
+      expect(sent).toContain('跑步');
+      expect(sent).not.toContain('987654321');
+    });
+  });
+
   describe('改分类', () => {
     it('对同名的事都生效，之后因为新目标又归类也不改回去', async () => {
       const id = await done('游泳', '2026-12-01');

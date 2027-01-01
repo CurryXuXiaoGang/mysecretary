@@ -51,7 +51,7 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
     ((await tasks.getTaskDetail(user, id, ZONE))!.goals ?? []).map((g) => [g.title, g.from]);
   const del = (id: string) => {
     let kept = 0;
-    return tasks.deleteTask(id, user, change(), { timezone: ZONE, onKept: (n) => { kept = n; } }).then(() => kept);
+    return tasks.deleteTask(id, user, change(), { onKept: (n) => { kept = n; } }).then(() => kept);
   };
 
   describe('加和去掉', () => {
@@ -326,6 +326,23 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
       expect(await del(s.a)).toBe(0);
 
       expect(await row(s.both)).toBeUndefined();
+    });
+
+    it('删照计划排的目标：过了钟点没做的练习和改动前一样删掉，算没算在别处都一样；不是练习的照留', async () => {
+      const s = await setup();
+      await set(s.a, 'plan_schedule', SCHEDULE);
+      for (const id of [s.both, s.only]) {
+        await set(id, 'plan_practice', 's1p1');
+        await set(id, 'period_start', addDays(today(), -3));
+      }
+      const own = await daily({ parent_id: s.a, ...dayOf(-3) });
+      await set(own, 'goal_ids', [s.b]);
+
+      expect(await del(s.a)).toBe(1);
+
+      expect(await row(s.both)).toBeUndefined();
+      expect(await row(s.only)).toBeUndefined();
+      expect(await row(own)).toMatchObject({ parent_id: null });
     });
 
     it('取消 A：没打勾又算在别处的只算在 B；其余不动；撤销', async () => {

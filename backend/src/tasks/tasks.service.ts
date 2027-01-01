@@ -497,10 +497,8 @@ export class TasksService {
   // candidates 是快照行，上级在前；留下的那条下面的跟着它走，不用再看。返回留下几条
   private async keepElsewhere(
     manager: EntityManager, userId: string, root: Task | TaskSnapshot, candidates: TaskSnapshot[], gone: Set<string>,
-    timezone: string | undefined, change?: TaskChangeContext,
+    change?: TaskChangeContext,
   ): Promise<number> {
-    const now = new Date(), zone = timezone || 'Asia/Shanghai';
-    const when = { today: dateToCN(now, zone), clock: clockIn(now, zone) };
     const linkedOf = (row: TaskSnapshot) => linkedIds({ goalIds: row.goal_ids as string[], goalId: row.goal_id as string | null });
     const live = new Set<string>((await manager.query(
       'SELECT id::text AS id FROM tasks WHERE user_id = $1 AND level = ANY($2::int[]) AND status <> 3 AND id = ANY($3::bigint[])',
@@ -518,12 +516,8 @@ export class TasksService {
         kept.add(id);
         continue;
       }
-      const practice = isUpcomingPractice({
-        planPractice: row.plan_practice as string | null, status: Number(row.status),
-        periodStart: String(row.period_start), startTime: row.start_time as string | null,
-      } as Task, when);
       const goalIds = linkedOf(row);
-      if (Number(row.level) !== 4 || Number(row.status) === 2 || practice || !goalIds.some((goal) => live.has(goal))) continue;
+      if (Number(row.level) !== 4 || Number(row.status) === 2 || !goalIds.some((goal) => live.has(goal))) continue;
 
       const before = change ? await this.taskUndoService.snapshotTask(manager, id, userId) : null;
       const dropped = [...new Set([...((row.dropped_goal_ids as string[] | null) ?? []), sources.get(id)!])];
@@ -538,11 +532,12 @@ export class TasksService {
     return count;
   }
 
-  // 删目标时要跟着走的下级里还算在别处的先摘出来。整棵子树里的目标都不算「别处」
-  private keepFromDelete(manager: EntityManager, userId: string, tree: TaskSubtreeSnapshot, timezone?: string): Promise<number> {
+  // 删目标时要跟着走的下级里还算在别处的先摘出来。整棵子树里的目标都不算「别处」。
+  // 照计划排的练习不摘：没做的（过没过钟点都算）照原来删掉，不管还算在哪
+  private keepFromDelete(manager: EntityManager, userId: string, tree: TaskSubtreeSnapshot): Promise<number> {
     if (!isGoal(Number(tree.task.level))) return Promise.resolve(0);
     const gone = new Set([tree.task, ...tree.descendants].filter((row) => isGoal(Number(row.level))).map((row) => String(row.id)));
-    return this.keepElsewhere(manager, userId, tree.task, tree.descendants, gone, timezone);
+    return this.keepElsewhere(manager, userId, tree.task, tree.descendants.filter((row) => !row.plan_practice), gone);
   }
 
   // 改成不拆：从这个目标拆出来的、今天及以后还没打勾的删掉，还算在别处的留下。归过来的不动
@@ -562,14 +557,14 @@ export class TasksService {
       const tree = await this.taskUndoService.captureTaskSubtree(manager, task.id, goal.userId);
       candidates.push(tree!.task, ...tree!.descendants);
     }
-    const kept = await this.keepElsewhere(manager, goal.userId, goal, candidates, new Set([String(goal.id)]), timezone, change);
+    const kept = await this.keepElsewhere(manager, goal.userId, goal, candidates, new Set([String(goal.id)]), change);
     const left = await repo.find({ where: { userId: goal.userId, parentId: goal.id, id: In(open.map((task) => task.id)) }, order: { id: 'ASC' } });
     await this.taskUndoService.removeTasks(manager, left.map((task) => task.id), goal.userId, change);
     return { removed: left.length, kept };
   }
 
   // 取消目标：直接从它拆出来、没打勾、还算在别处的摘出来。练习照提前结束的删法，不归这里
-  private async keepFromCancel(manager: EntityManager, goal: Task, change?: TaskChangeContext, timezone?: string): Promise<number> {
+  private async keepFromCancel(manager: EntityManager, goal: Task, change?: TaskChangeContext): Promise<number> {
     const open = await manager.getRepository(Task).find({
       where: { userId: goal.userId, parentId: goal.id, level: 4, status: 1 },
       order: { id: 'ASC' },
@@ -579,7 +574,7 @@ export class TasksService {
     for (const task of open) {
       if (!task.planPractice) candidates.push((await this.taskUndoService.snapshotTask(manager, task.id, goal.userId))!);
     }
-    return this.keepElsewhere(manager, goal.userId, goal, candidates, new Set([String(goal.id)]), timezone, change);
+    return this.keepElsewhere(manager, goal.userId, goal, candidates, new Set([String(goal.id)]), change);
   }
 
   /**
@@ -625,7 +620,7 @@ export class TasksService {
       const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
       const cancelling = columns.status === 3 && existing.status !== 3 && isGoal(existing.level);
       // 在删练习之前摘：摘出来的就不在它下面了
-      const keptFromCancel = cancelling ? await this.keepFromCancel(manager, existing, change, timezone) : 0;
+      const keptFromCancel = cancelling ? await this.keepFromCancel(manager, existing, change) : 0;
       await repo.update({ id: taskId, userId }, set);
       const saved = await repo.findOne({ where: { id: taskId, userId } });
       const practicesRemoved = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, columns.status, change, timezone) : 0;
@@ -787,7 +782,7 @@ export class TasksService {
 
   // onKept：删目标时因为还算在别的目标里而留下几条
   async deleteTask(
-    taskId: string, userId: string, change?: TaskChangeContext, { timezone, onKept }: { timezone?: string; onKept?: (count: number) => void } = {},
+    taskId: string, userId: string, change?: TaskChangeContext, { onKept }: { onKept?: (count: number) => void } = {},
   ): Promise<boolean> {
     let kept = 0;
     const deleted = await this.dataSource.transaction(async (manager) => {
@@ -799,7 +794,7 @@ export class TasksService {
       if (!tree) return null;
 
       // 已完成的下级保留（parent_id 置 null），还算在别处的也留下，其余未完成的级联删除
-      kept = await this.keepFromDelete(manager, userId, tree, timezone);
+      kept = await this.keepFromDelete(manager, userId, tree);
       await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
       if (change) {
         await this.taskUndoService.recordOperation(manager, change, {

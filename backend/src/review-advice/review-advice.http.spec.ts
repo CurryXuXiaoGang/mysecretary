@@ -156,6 +156,16 @@ describe.skipIf(!ds)('/review-advice（真库、真登录守卫、真扣点、�
     expect(model.stream).not.toHaveBeenCalled();
   });
 
+  it('发给模型的消息里没有去掉过的目标', async () => {
+    await ds!.query('UPDATE tasks SET dropped_goal_ids = $1', [['987654321']]);
+
+    expect((await write()).status).toBe(200);
+
+    const sent = JSON.stringify(model.stream.mock.calls);
+    expect(sent).toContain('跑步');
+    expect(sent).not.toContain('987654321');
+  });
+
   it('第一次写：返回并存下来，扣点记一条流水，任务一行都没变；第二天再打开还是这一份，不再扣', async () => {
     const tasks = await ds!.query('SELECT * FROM tasks ORDER BY id');
 
