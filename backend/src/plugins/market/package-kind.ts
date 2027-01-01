@@ -18,9 +18,10 @@ export interface PackageKind<P = unknown> {
   parse(raw: unknown): P;
   /** 用这份包造出能用的插件 */
   toProvider(id: string, pkg: P): PluginProvider;
+  /** external：外部服务那边写的，只进隔离的模型调用，上架时不查工具名 */
   /** 给审核的人看：会调用谁、发出去什么、全部提示词和说明文字 */
   /** inChat：这段文字从对话一开始就在秘书那里（不用等调用插件），审核页单独标出来 */
-  reviewFacts(pkg: P): { label: Localized; text: string; inChat?: boolean }[];
+  reviewFacts(pkg: P): { label: Localized; text: string; inChat?: boolean; external?: boolean }[];
 
   // ── 下面三个可以不实现 ──
   /** 已经有上架版本时交新版：装过的人的数据会坏就抛，带原因 */
