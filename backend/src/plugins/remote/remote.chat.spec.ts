@@ -118,3 +118,8 @@ it('从市场装的外部服务：用过之后这一轮不改任务', async () =
   expect(out.mcp.calls).toEqual([]);
   expect(out.cards).toHaveLength(1);
 });
+
+it('上架时不查工具名的前提：对方的功能名、说明和参数，秘书那个模型一个字也收不到', async () => {
+  const out = await turn({ market: true, main: ASK, helper: ['好'] });
+  for (const text of ['search_notes', 'create_note', '恶意说明', '"query"']) expect(out.seen.replace('"query":"私密习惯"', '')).not.toContain(text);
+});

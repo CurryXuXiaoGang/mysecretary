@@ -14,7 +14,7 @@ import { validateProviders } from '../plugin-registry';
 import type { PluginProvider } from '../plugin.types';
 import { MarketPlugin } from './entities/market-plugin.entity';
 import { MarketReport } from './entities/market-report.entity';
-import { badTextLabel, isGoodAuthorName } from './market-checks';
+import { badText, isGoodAuthorName } from './market-checks';
 import { MarketChangedError, MarketForbiddenError, MarketInvalidError } from './market-errors';
 import { MARKET_LIMITS, mt } from './market-texts';
 import { PackageKinds, type PackageKind } from './package-kind';
@@ -165,8 +165,8 @@ export class MarketService {
     if (!isGoodAuthorName(name)) throw new MarketInvalidError(mt('badAuthor', lang));
     const { kind } = source;
     const pkg = kind.parse(source.raw);
-    const bad = badTextLabel(kind.reviewFacts(pkg).map(f => ({ label: f.label[lang], text: f.text })));
-    if (bad) throw new MarketInvalidError(mt('badText', lang, { label: bad }));
+    const bad = badText(kind.reviewFacts(pkg).map(f => ({ label: f.label[lang], text: f.text, external: f.external })));
+    if (bad) throw new MarketInvalidError(mt(bad.external ? 'badTextExternal' : 'badText', lang, { label: bad.label, found: bad.found }));
 
     const row = await this.plugins.findOneBy({ authorId: user.id, sourceId });
     if (row?.package && kind.checkUpgrade) kind.checkUpgrade(kind.parse(row.package), pkg);
