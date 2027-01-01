@@ -2558,4 +2558,133 @@ class AppLocalizationsZh extends AppLocalizations {
   String taskGoalLinked(int total, int done) {
     return '归到这个目标的事 $total 件，打勾 $done 件';
   }
+
+  @override
+  String get reviewCategoriesTitle => '时间花在哪';
+
+  @override
+  String reviewCategoriesTotal(int count, String time) {
+    return '打勾 $count 件 · $time，按计划时长算';
+  }
+
+  @override
+  String reviewCategoriesUntimed(int count) {
+    return '$count 件没写时长，只计件数';
+  }
+
+  @override
+  String get reviewCategoriesByGoal => '按目标';
+
+  @override
+  String get reviewCategoriesByCategory => '按分类';
+
+  @override
+  String reviewCategoriesCount(int count) {
+    return '$count 件';
+  }
+
+  @override
+  String reviewCategoriesTotalCount(int count) {
+    return '打勾 $count 件';
+  }
+
+  @override
+  String reviewCategoriesSum(int count, String time) {
+    return '$count 件 · $time';
+  }
+
+  @override
+  String reviewCategoriesHours(int h) {
+    return '$h 小时';
+  }
+
+  @override
+  String reviewCategoriesMinutes(int m) {
+    return '$m 分钟';
+  }
+
+  @override
+  String reviewCategoriesHoursMinutes(int h, int m) {
+    return '$h 小时 $m 分钟';
+  }
+
+  @override
+  String get reviewCategoriesUnsorted => '还没归类';
+
+  @override
+  String reviewCategoriesSort(int count) {
+    return 'AI 归类（还有 $count 件）';
+  }
+
+  @override
+  String reviewCategoriesSorting(int count) {
+    return '归类中，还剩 $count 件';
+  }
+
+  @override
+  String reviewCategoriesCost(int points) {
+    return '会把这些事和目标的标题发给 AI。这次大约扣 $points 点；归过的不再扣，新定了目标才会重对一遍。';
+  }
+
+  @override
+  String get reviewCategoriesGuess => 'AI 猜的';
+
+  @override
+  String get reviewCategoriesYes => '对';
+
+  @override
+  String get reviewCategoriesNo => '不对';
+
+  @override
+  String get reviewCategoriesChange => '改分类';
+
+  @override
+  String get reviewCategoriesMajor => '大类';
+
+  @override
+  String get reviewCategoriesSub => '小类（可不填）';
+
+  @override
+  String reviewCategoriesSameName(int count) {
+    return '同名的 $count 件会一起改。';
+  }
+
+  @override
+  String get reviewCategoriesSameLater => '以后同名的事也照这个归。';
+
+  @override
+  String get reviewCategoriesWork => '工作';
+
+  @override
+  String get reviewCategoriesGrowth => '学习成长';
+
+  @override
+  String get reviewCategoriesHealth => '健康';
+
+  @override
+  String get reviewCategoriesMind => '心理';
+
+  @override
+  String get reviewCategoriesFamily => '家庭';
+
+  @override
+  String get reviewCategoriesSocial => '社交';
+
+  @override
+  String get reviewCategoriesFinance => '理财';
+
+  @override
+  String get reviewCategoriesChores => '生活事务';
+
+  @override
+  String get reviewCategoriesLeisure => '兴趣休闲';
+
+  @override
+  String get reviewCategoriesOther => '其他';
+
+  @override
+  String get reviewCategoriesNewMajor => '新大类';
+
+  @override
+  String get reviewCategoriesNameIt => '起个名字';
 }

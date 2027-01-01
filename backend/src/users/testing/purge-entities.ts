@@ -23,9 +23,11 @@ import { PluginRecord } from '../../plugins/recipes/entities/plugin-record.entit
 import { PluginDailyContent } from '../../plugins/recipes/entities/plugin-daily-content.entity';
 import { UsageEvent } from '../../analytics/entities/usage-event.entity';
 import { ReviewAdvice } from '../../review-advice/entities/review-advice.entity';
+import { ReviewLabel } from '../../review-categories/entities/review-label.entity';
+import { ReviewLabelClaim } from '../../review-categories/entities/review-label-claim.entity';
 
 import { RemotePlugin } from '../../plugins/remote/entities/remote-plugin.entity';
 import { RemotePluginDisabled } from '../../plugins/remote/entities/remote-plugin-disabled.entity';
 
 // 注销清除涉及的全部表对应的实体，测试库用它们建表
-export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent, ReviewAdvice, MarketPlugin, MarketReport, RemotePlugin, RemotePluginDisabled];
+export const PURGE_ENTITIES = [User, CreditPackage, PurchaseOrder, CreditTransaction, UserCredits, QuotaUsageLog, ChatMessage, Task, TaskUndoBatch, TaskUndoOperation, CalendarSyncAck, BatchComputeLog, UserFeedback, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, UserPlugin, PluginRecord, PluginDailyContent, UsageEvent, ReviewAdvice, ReviewLabel, ReviewLabelClaim, MarketPlugin, MarketReport, RemotePlugin, RemotePluginDisabled];

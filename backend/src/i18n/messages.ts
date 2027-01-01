@@ -59,6 +59,10 @@ export const MESSAGES = {
     zh: '这次没写出来，没有扣点。稍后再试',
     en: "It couldn't be written this time and nothing was charged. Try again later",
   },
+  'categories.noCredits': { zh: '点数不足，充值后再用 AI 归类', en: 'Not enough points. Top up to sort with AI' },
+  'categories.busy': { zh: '另一处正在归类，过一会儿再来看', en: 'Sorting is already running elsewhere. Check back in a moment' },
+  'categories.failed': { zh: '这次没归成，没有扣点。稍后再试', en: "Sorting didn't work this time and nothing was charged. Try again later" },
+  'categories.badRequest': { zh: '请求不对', en: 'Invalid request' },
   'chat.tooLong': {
     zh: '内容太长，请精简或分成几条说',
     en: "That's too long. Shorten it or split it into a few messages.",

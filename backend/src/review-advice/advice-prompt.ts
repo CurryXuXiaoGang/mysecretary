@@ -151,7 +151,8 @@ export async function writeAdvice(
   return { text, outputTokens: usage?.output_tokens || Math.ceil(raw.length / 2) };
 }
 
-async function readAll(model: AdviceModel, messages: BaseMessage[], signal: AbortSignal): Promise<AIMessageChunk> {
+/** 流式读完整段回复；超时、没说正常结束都抛错 */
+export async function readAll(model: AdviceModel, messages: BaseMessage[], signal: AbortSignal): Promise<AIMessageChunk> {
   let whole: AIMessageChunk | undefined;
   let ended: string | undefined;
   for await (const chunk of await model.stream(messages, { signal })) {

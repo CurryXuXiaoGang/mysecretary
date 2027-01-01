@@ -13,7 +13,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const CLEARED = ['chat_messages', 'tasks', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_oauth_states', 'review_advices'] as const;
+const CLEARED = ['chat_messages', 'tasks', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_oauth_states', 'review_advices', 'review_label_claims', 'review_labels'] as const;
 const KEPT = ['plugin_connections', 'plugin_feishu_notes_targets'] as const;
 const INITIAL = NEW_USER_GIFT_POINTS * 1000;
 
@@ -24,7 +24,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, review_advices, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, review_advices, review_label_claims, review_labels, users RESTART IDENTITY CASCADE',
     );
     credits = new CreditService(ds!.getRepository(UserCredits), ds!.getRepository(CreditTransaction), ds!, testAnalytics());
     service = new TestAccountService(ds!.getRepository(User), ds!, credits);
@@ -58,6 +58,8 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
     await ds!.query(`INSERT INTO plugin_connections (user_id, plugin_id, status, consented_at) VALUES ($1, 'feishu-notes', 'connected', now())`, [id]);
     await ds!.query(`INSERT INTO plugin_feishu_notes_targets (user_id, app_token, table_id, table_url) VALUES ($1, 'tok', 'tid', 'https://example.com')`, [id]);
     await ds!.query(`INSERT INTO review_advices (user_id, month, body) VALUES ($1, '2026-12', '少排一点')`, [id]);
+    await ds!.query(`INSERT INTO review_label_claims (user_id, claimed_at) VALUES ($1, now())`, [id]);
+    await ds!.query(`INSERT INTO review_labels (user_id, title_hash, major) VALUES ($1, 'hash', 'health')`, [id]);
     await ds!.query(`INSERT INTO user_credits (user_id, balance) VALUES ($1, $2)`, [id, balance]);
     await ds!.getRepository(CreditTransaction).save({ userId: id, deltaMilliPoints: -1000, reason: 'consume', balanceAfter: balance });
     return id;
@@ -72,7 +74,7 @@ describe.skipIf(!ds)('TestAccountService.reset：整号清空', () => {
     expect(NEW_USER_GIFT_POINTS).toBe(50);
   });
 
-  it('内容被清空：聊天、任务、同步回执、排期日志、用量日志、反馈、插件安装、新闻缓存、授权中间状态、复盘建议', async () => {
+  it('内容被清空：聊天、任务、同步回执、排期日志、用量日志、反馈、插件安装、新闻缓存、授权中间状态、复盘建议、复盘归类', async () => {
     const id = await seedAccount({ isTest: true });
     await service.reset(id);
     for (const table of CLEARED) expect(await count(table, id), table).toBe(0);

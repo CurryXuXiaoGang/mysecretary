@@ -22,9 +22,10 @@ export class CreditService {
     private readonly analytics: AnalyticsService,
   ) {}
 
-  async hasBalance(userId: string): Promise<boolean> {
+  /** 余额有没有到 atLeast 毫点；不给就是还有余额 */
+  async hasBalance(userId: string, atLeast = 1): Promise<boolean> {
     const rec = await this.creditsRepo.findOne({ where: { userId } });
-    return !!rec && Number(rec.balance) > 0;
+    return !!rec && Number(rec.balance) >= atLeast;
   }
 
   // kind 只用于使用统计：聊天回复、插件里用模型，还是写复盘建议

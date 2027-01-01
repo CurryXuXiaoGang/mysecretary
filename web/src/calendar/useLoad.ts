@@ -22,8 +22,14 @@ export function useLoad<T>(path: string | null) {
       }
     }
   }, [path]);
+  // 别的请求带回来的同一份内容（写接口直接返回了最新的）：换上，之前发出、还没回来的读取作废
+  const put = useCallback((data: T) => {
+    if (wanted.current !== path) return;
+    latest.current++;
+    setState({ path, data });
+  }, [path]);
   // setState 都在请求返回之后
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { void reload(); }, [reload]);
-  return state.path === path ? { ...state, reload } : { path, data: undefined, error: undefined, status: undefined, reload };
+  return state.path === path ? { ...state, reload, put } : { path, data: undefined, error: undefined, status: undefined, reload, put };
 }

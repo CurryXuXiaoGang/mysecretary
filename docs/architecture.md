@@ -73,6 +73,7 @@ flowchart LR
 | `chat` | SSE 聊天接口（请求可带页面上下文 `context`）、聊天历史、`LlmService`（聊天 Agent）、发送前余额预检 |
 | `tasks` | 年、季、月、周目标和日级任务的查询；按周、月、季、年复盘的统计（只读，算在任务最初定的那一期）和到期目标及结果；任务内容的写入只走聊天，客户端只有四处例外：勾选日级任务的完成状态（`PATCH /tasks/:id/completion`，只改状态和随之记下的完成时间，不进撤销批次）、删除日级任务（`DELETE /tasks/:id`）、记目标结果（`PATCH /tasks/:id/outcome`）、给日级任务选归属目标（`PATCH /tasks/:id/goal`），后三种每次记成单独一批撤销记录；按当前用户解析聊天请求带来的页面上下文；记录任务改动批次供「撤销上一次修改」整批回退 |
 | `review-advice` | 秘书按一期（周、月、季、年）的复盘数据写建议：有写好了还没看过的直接给，否则查余额、占位、单独调一次模型（25 秒超时，不带工具和聊天记录）、扣点、保存；没写出来不扣点、旧的保留；存着的建议在复盘页聊天时交给聊天 Agent |
+| `review-categories` | 复盘的「时间花在哪」：打勾的事按目标和分类汇总；用户点「AI 归类」时分批调模型（只发任务标题、盖得住的目标标题和级别、已有类名），归成一批扣一批点；分类按标题摘要存，默认关着 |
 | `batch-compute` | 夜间排期 Agent，写批量运行日志；依赖 `plugins`、`tasks`：照练习计划排的目标，按目标上记着的日子和时间接着排到窗口最后一天（`plan-continue.ts`，纯代码、不调用模型），其余要拆、没过期的目标交给模型；硬检查同一目标同一天不重复（归到目标的任务也算）；排期之后把最近 7 天里日期已过、仍未完成的日级任务挪到后面（`overdue-reschedule.ts`，纯代码、不调用模型） |
 | `calendar-sync` | 记录客户端同步系统日历的结果 |
 | `billing` | 点数账户与流水、套餐、订单；`billing/alipay` 下是支付宝下单、验签、对账、退款 |
@@ -93,6 +94,7 @@ REST 接口一览（均在 `/api` 下，除标注外都要登录）：
 | 聊天 | `POST /chat/messages`（SSE；请求体可带可选的 `context`：日历页带选中的日期，详情页带任务编号，复盘页带周期编号，回答插件的到点提问时带插件编号）、`GET /chat/messages?before_id=&limit=` |
 | 任务 | `GET /tasks`、`/tasks/today`、`/tasks/upcoming`、`/tasks/calendar-marks`、`/tasks/review`（可带 `view=week\|month\|quarter\|year` 或 `period=2026W53\|2026-12\|2026-Q4\|2026`，都不带是当月）、`/tasks/hierarchy`、`/tasks/:id`（日级任务多返回归属和可选目标，目标多返回结果和归到它的事）；`PATCH /tasks/:id/completion`、`/tasks/:id/outcome`（只收目标，`{ status: 1\|2\|4, note? }`）、`/tasks/:id/goal`（只收没有上级的日级任务，`{ goalId }`）；`DELETE /tasks/:id`（只收日级任务） |
 | 复盘建议 | `GET /review-advice?period=`（没写过时 `advice` 为空）、`POST /review-advice`（正文 `{ period, seen? }`，`seen` 是页面上那份的 `writtenAt`，存着更晚的就直接返回、不扣点；否则调模型、按输出扣点；没有可写的 400，点数不够 402，上一份还在写 409，没写出来 502 不扣点） |
+| 复盘归类（默认关，关着 404） | `GET /review-categories?period=`、`POST /review-categories/classify`（`{ period }`，一次归一批；402、409、502）、`PUT /review-categories/label`（`{ taskId, major, sub }`）、`POST /review-categories/goal`（`{ taskIds, goalId, accept }`） |
 | 日历同步 | `POST /calendar-sync/ack` |
 | 计费 | `GET /billing/packages`、`/billing/quota`、`/billing/orders`；`POST /billing/alipay/orders`、`/billing/alipay/web-orders`（网页下单）、`/billing/orders/:id/refund`；`GET /billing/alipay/orders/:id`；`POST /billing/alipay/notify`（公开，靠验签保护）；`POST /billing/iap/verify`（苹果内购，保留未开放） |
 | 协议 | `GET /legal/terms`、`/legal/privacy`（公开）、`/legal/version`；`POST /legal/agree` |
