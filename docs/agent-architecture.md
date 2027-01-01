@@ -76,7 +76,7 @@ sequenceDiagram
 | `query_tasks` | 查任务。故意设计成「拉一整月，让模型自己语义匹配」，不做标题关键字过滤 | `level`、`period_start`、`period_end`；返回里目标带 `autoSplit`，日级任务带现在算在的全部目标 `goals` |
 | `create_task` | 新建任意层级任务 | `level`(1年 5季 2月 3周 4日)、`title`、`period_start/end`、`parent_id`、`start_time/end_time`、`estimated_duration_min`；可选 `status`（1 未完成，默认；2 已完成，补记做过的事，同时记完成时间）；`auto_split`（只对目标，不传就是不拆）、`goal_id`（只对日级任务）。日级任务把不拆的目标当上级时，服务端改记成归属；日级任务可带 `goal_ids`（要算进的目标） |
 | `update_task` | 改标题、时间、状态（1进行中 2已完成 3已取消 4没做到，只用于年/季/月/周目标，日级任务传 4 会返回错误）等。照练习计划排的目标，最后一天往前改、取消、没做到时，后面没做的练习在同一个事务里删掉（能一起撤销），删了几次写在结果的 `practices_removed`，另带一句话让秘书告诉用户。`auto_split` 改成 false 时，这个目标拆出来的、今天及以后还没打勾的任务一起删掉（能一起撤销），条数写在 `split_removed`；照练习计划排的目标不能改成不拆 | `task_id` + 要改的字段（含 `auto_split`、`goal_id`，`goal_id` 传 null 或空串是解除归属）；`outcome_note`：没做到的原因，只在状态是 4 时留着。归属用 `add_goal_ids`、`remove_goal_ids`，不给整张单子 |
-| `delete_task` | 删除；未完成的下级级联删除，已完成的下级保留并解除挂载作为历史 | `task_id` |
+| `delete_task` | 删除；未完成的下级级联删除，已完成的下级保留并解除挂载作为历史；下级目标和还算在别的目标里的任务留下 | `task_id` |
 | `decompose_task` | 把年/季/月/周目标批量拆成日级子任务（不拆的目标会失败，要先用 `update_task` 改成拆；硬上限 30 条，超出整次失败，不写任何子任务）；正在照练习计划排、计划仍装着的目标会失败，让秘书改用 `preview_plan` | `parent_task_id`、`sub_tasks[]` |
 | `undo_last_change` | 撤销上一次对话里对任务做的整批改动（新建、修改、删除、拆解） | 无 |
 | `sync_calendar` | 告知用户系统日历由手机 App 写：手机上说的，对话结束后就写；网页上说的，打开手机 App、切到「日历」时写；只写今天起 30 天内的，今天以前的不写（后端不碰手机日历；手机什么时候写见 `calendar/sync`） | 无 |
