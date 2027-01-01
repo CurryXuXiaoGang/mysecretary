@@ -13,8 +13,9 @@ const RECENT_LIMIT = 20;
 const ID_MAX = 100;
 // 一页全是笔记时接着往后翻，最多翻这么几页
 const LIST_PAGES = 5;
-// 文件夹里的列表要一篇一篇读正文，给列和读留的时间
-const READ_BUDGET_MS = 15_000;
+// 文件夹里的列表要一篇一篇读正文：同时读几篇，给列和读留的时间
+const READ_AT_ONCE = 5;
+const READ_BUDGET_MS = 10_000;
 // 只认明确说密钥不对的话：认宽了会把好好的密钥删掉
 const AUTH_FAILED = /\b10002\b|authentication|unauthorized|invalid[\s_-]*api[\s_-]*key/i;
 // 按名字宽松认工具时的排除：改动已有内容的、管文件夹的，以及（读和搜时）一切写类的
@@ -56,6 +57,19 @@ function jsonOf(result: McpResult): unknown {
   } catch {
     return undefined;
   }
+}
+
+const timeOf = (entry: Obj): Date | null => {
+  const time = Number(entry.createTime ?? entry.updateTime ?? entry.modifyTime ?? entry.collectTime);
+  return time > 0 ? new Date(time) : null;
+};
+
+/** 对方不保证新的在前：有时间按时间，没有按 version 从大到小，都没有照原样 */
+function newestFirst(entries: Obj[]): Obj[] {
+  const by = (value: (e: Obj) => number) => [...entries].sort((a, b) => value(b) - value(a));
+  if (entries.some(e => timeOf(e))) return by(e => timeOf(e)?.getTime() ?? 0);
+  if (entries.some(e => Number(e.version) > 0)) return by(e => Number(e.version) || 0);
+  return entries;
 }
 
 /** 返回的位置里最后一段文件夹名；path 可能带着文件名 */
@@ -118,8 +132,8 @@ export class YoudaoBackend implements NoteBackend {
       return await this.save(key, note, folder);
     } catch (err) {
       if (!folder || !(err instanceof NoteUnavailableError) || !err.refused) throw err;
-      await this.save(key, note);
-      return { folder: 'missing' };
+      const { id } = await this.save(key, note);
+      return { folder: 'missing', ...(id ? { id } : {}) };
     }
   }
 
@@ -141,19 +155,34 @@ export class YoudaoBackend implements NoteBackend {
       const result = await session.callTool(tool.name, { title, ...(anyType ? { type: 'md' } : {}), content: note.content, ...into });
       this.checkError(result, true);
       checkSaved(result, !!anyType);
-      if (!folder) return (saved = { folder: 'default' });
-
       const { fileId, body } = savedNote(result);
+      const id = fileId ? { id: fileId } : {};
+      if (!folder) return (saved = { folder: 'default', ...id });
+
       const place = placeOf(body, title);
-      if ('parentId' in into && place === folder.name) return (saved = { folder: 'chosen' });
-      saved = { folder: 'elsewhere', ...(place ? { where: cutText(place, TITLE_MAX) } : {}) };
+      if ('parentId' in into && place === folder.name) return (saved = { folder: 'chosen', ...id });
+      // 返回的位置对不上或没有，不代表放错了（可能没给，也可能给的是编号）：以列目录为准
+      saved = { folder: 'unknown', ...id };
+      if (!fileId) return saved;
+      let there = await this.isIn(session, tools, folder.id, fileId);
+      if (there) return (saved = { folder: 'chosen', ...id });
       // 只认这个名字，编号只用这次返回的：绝不挪别的笔记
       const move = tools.find(x => x.name === 'moveNote');
-      if (!move || !fileId) return saved;
-      const moved = await session.callTool(move.name, { fileId, targetParentId: folder.id });
-      this.checkError(moved, true);
-      checkSaved(moved, false);
-      return (saved = { folder: 'chosen' });
+      if (move) {
+        try {
+          const moved = await session.callTool(move.name, { fileId, targetParentId: folder.id });
+          this.checkError(moved, true);
+          checkSaved(moved, false);
+          return (saved = { folder: 'chosen', ...id });
+        } catch (err) {
+          this.logger.warn(`有道挪动笔记失败：${(err as Error).name}`);
+        }
+        there = await this.isIn(session, tools, folder.id, fileId);
+        if (there) return (saved = { folder: 'chosen', ...id });
+      }
+      // 看不出来就只说记下了，不猜位置
+      if (there === false) saved = { folder: 'elsewhere', ...(place ? { where: cutText(place, TITLE_MAX) } : {}), ...id };
+      return saved;
     };
     try {
       return await this.session(key, run, () => sent);
@@ -182,15 +211,6 @@ export class YoudaoBackend implements NoteBackend {
     });
   }
 
-  async hasContent(key: string, folderId: string): Promise<boolean> {
-    return this.session(key, async session => {
-      const tool = this.reader(await session.listTools(), 'listNotes', /list.*note/i);
-      const result = await session.callTool(tool.name, { parentId: folderId });
-      if (result.isError) return false;
-      return this.listOf(result).length > 0;
-    });
-  }
-
   async inFolder(key: string, folderId: string, withContent: number): Promise<Note[]> {
     const started = Date.now();
     let notes: Note[] = [];
@@ -198,18 +218,19 @@ export class YoudaoBackend implements NoteBackend {
     try {
       return await this.session(key, async session => {
         const tools = await session.listTools();
-        const entries = await this.listIn(session, this.reader(tools, 'listNotes', /list.*note/i), folderId);
-        notes = entries
-          .filter(e => e.dir !== true && asId(e.id) !== '')
+        const entries = await this.allIn(session, this.reader(tools, 'listNotes', /list.*note/i), folderId);
+        notes = newestFirst(entries.filter(e => e.dir !== true && asId(e.id) !== ''))
           .slice(0, RECENT_LIMIT)
-          .map(e => ({ id: asId(e.id), title: shownTitle(e.name), content: '', at: null }));
+          .map(e => ({ id: asId(e.id), title: shownTitle(e.name), content: '', at: timeOf(e) }));
         listed = true;
         const read = this.reader(tools, 'getNoteTextContent', /get.*note.*content/i);
-        for (const n of notes.slice(0, withContent)) {
-          if (Date.now() - started > READ_BUDGET_MS) break;
-          const result = await session.callTool(read.name, { fileId: n.id });
-          // 一篇读不出来（比如格式不支持）只让它没有正文
-          if (!result.isError) n.content = str((jsonOf(result) as Obj | undefined)?.content);
+        const wanted = notes.slice(0, withContent);
+        for (let at = 0; at < wanted.length && Date.now() - started < READ_BUDGET_MS; at += READ_AT_ONCE) {
+          await Promise.all(wanted.slice(at, at + READ_AT_ONCE).map(async n => {
+            const result = await session.callTool(read.name, { fileId: n.id });
+            // 一篇读不出来（比如格式不支持）只让它没有正文
+            if (!result.isError) n.content = str((jsonOf(result) as Obj | undefined)?.content);
+          }));
         }
         return notes;
       });
@@ -217,6 +238,38 @@ export class YoudaoBackend implements NoteBackend {
       // 列表拿到了、读正文时超时或出错：有标题比什么都没有强
       if (listed && !(err instanceof NoteAuthError)) return notes;
       throw err;
+    }
+  }
+
+  /** 一个文件夹里的全部条目：一页页翻，空页或对方又给同一页就到头 */
+  private async allIn(session: McpSession, tool: McpTool, parentId: string): Promise<Obj[]> {
+    const all: Obj[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < LIST_PAGES; page++) {
+      const entries = await this.listIn(session, tool, parentId, cursor);
+      const last = asId(entries[entries.length - 1]?.id);
+      if (!last || last === cursor) break;
+      all.push(...entries);
+      cursor = last;
+    }
+    return all;
+  }
+
+  /** 这一篇在不在文件夹里；看不出来返回 undefined */
+  private async isIn(session: McpSession, tools: McpTool[], folderId: string, fileId: string): Promise<boolean | undefined> {
+    try {
+      const tool = this.reader(tools, 'listNotes', /list.*note/i);
+      let cursor: string | undefined;
+      for (let page = 0; page < LIST_PAGES; page++) {
+        const entries = await this.listIn(session, tool, folderId, cursor);
+        if (entries.some(e => asId(e.id) === fileId)) return true;
+        const last = asId(entries[entries.length - 1]?.id);
+        if (!last || last === cursor) return false;
+        cursor = last;
+      }
+      return undefined;
+    } catch {
+      return undefined;
     }
   }
 

@@ -12,7 +12,7 @@ const KEY = 'secret-key-0123456789';
 
 function fakeBackend(over: Partial<NoteBackend> = {}): NoteBackend & Record<keyof NoteBackend, ReturnType<typeof vi.fn>> {
   const base: NoteBackend = {
-    verify: async () => {}, add: async () => ({ folder: 'default' as const }), folders: async () => ({ folders: [] }), inFolder: async () => [], hasContent: async () => false, search: async () => [], recent: async () => [], read: async () => ({ id: 'n', title: '', content: '', at: null }),
+    verify: async () => {}, add: async () => ({ folder: 'default' as const }), folders: async () => ({ folders: [] }), inFolder: async () => [], search: async () => [], recent: async () => [], read: async () => ({ id: 'n', title: '', content: '', at: null }),
     ...over,
   };
   return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, vi.fn(v as never)])) as never;

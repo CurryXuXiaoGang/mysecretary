@@ -21,7 +21,7 @@ function setup(chosen: NoteFolder | null, over: Partial<NoteBackend> = {}) {
   const backend = {
     verify: vi.fn(async () => {}), add: vi.fn(async (): Promise<Saved> => ({ folder: current ? 'chosen' : 'default' })),
     folders: vi.fn(async () => ({ folders: [WORK, { id: 'd2', name: '读书' }] as NoteFolder[] })),
-    inFolder: vi.fn(async () => [note(1)]), hasContent: vi.fn(async () => false), search: vi.fn(async () => []), recent: vi.fn(async () => [note(2)]),
+    inFolder: vi.fn(async () => [note(1)]), search: vi.fn(async () => []), recent: vi.fn(async () => [note(2)]),
     read: vi.fn(async () => note(1)), ...over,
   } as unknown as NoteBackend & Record<string, ReturnType<typeof vi.fn>>;
   const provider = youdaoNotesProvider(backend, ['1'], store);
@@ -172,6 +172,31 @@ describe('记下以后', () => {
     expect(chat.result.folder).toBeTruthy();
   });
 
+  it('放没放对看不出来：只说记下了', async () => {
+    const { chat } = await add({ folder: 'unknown' });
+    expect(cardText(chat.card)).toBe('');
+    expect(chat.result).toEqual({ saved: true, title: '内容' });
+    const t = setup(WORK, { add: async () => ({ folder: 'unknown' }) });
+    expect((await act(t.provider, 'add_note', undefined, '内容')).toast).toBe('已记到有道云笔记');
+  });
+
+  it.each([
+    ['列表里没有', [note(1)], ['内容', '标题1']],
+    ['列表里有但排在后面', [note(1), { id: 'new', title: '内容', content: '', at: null }], ['内容', '标题1']],
+  ])('刚记的那篇一定在列表最上面（%s）', async (_l, listed, want) => {
+    const t = setup(WORK, { add: async () => ({ folder: 'chosen', id: 'new' }), inFolder: async () => listed });
+    const done = await act(t.provider, 'add_note', undefined, '内容');
+    const items = done.page.blocks.find((b: any) => b.type === 'card_list').items;
+    expect(items.map((c: any) => c.title)).toEqual(want);
+    expect(items[0].body).toBe('内容');
+  });
+
+  it('没放进去的那篇不往这个文件夹的列表里补', async () => {
+    const t = setup(WORK, { add: async () => ({ folder: 'elsewhere', id: 'new' }) });
+    const done = await act(t.provider, 'add_note', undefined, '内容');
+    expect(done.page.blocks.find((b: any) => b.type === 'card_list').items.map((c: any) => c.title)).toEqual(['标题1']);
+  });
+
   it('没选文件夹：和原来一样', async () => {
     const t = setup(null);
     const chat = await t.provider.capabilities[0].invoke(ctxFor(), { content: '内容' }) as { result: any; card: any };
@@ -213,38 +238,10 @@ describe('记下以后', () => {
 });
 
 describe('换密钥', () => {
-  const verify = async (t: ReturnType<typeof setup>) =>
-    (t.provider.account.connector as KeyConnector).verify(ctxFor(), KEY);
-
-  it('新密钥里打得开这个文件夹：保留', async () => {
-    const t = setup(WORK, { hasContent: async () => true, folders: async () => ({ folders: [] }) });
-    await verify(t);
-    expect(t.chosen()).toEqual(WORK);
-  });
-
-  it('空文件夹但最上层后面几页找得到：保留', async () => {
-    const folders = vi.fn(async (_k: string, _p: string, after?: string) =>
-      (after ? { folders: [WORK] } : { folders: [{ id: 'x', name: '别的' }], next: 'x' }));
-    const t = setup(WORK, { folders: folders as never });
-    await verify(t);
-    expect(t.chosen()).toEqual(WORK);
-  });
-
-  it('确实找不到：清掉', async () => {
+  it('不核对、不删存的文件夹：找不到时下一次记会改存并说明', async () => {
     const t = setup(WORK, { folders: async () => ({ folders: [] }) });
-    await verify(t);
-    expect(t.chosen()).toBeNull();
-  });
-
-  it.each(['hasContent', 'folders'] as const)('一时列不出来（%s）：不删', async (method) => {
-    const t = setup(WORK, { [method]: async () => { throw new NoteUnavailableError(); } });
-    await verify(t);
-    expect(t.chosen()).toEqual(WORK);
-  });
-
-  it('密钥没通过：不动存的文件夹', async () => {
-    const t = setup(WORK, { verify: async () => { throw new NoteUnavailableError(); } });
-    await expect(verify(t)).rejects.toThrow();
+    await (t.provider.account.connector as KeyConnector).verify(ctxFor(), KEY);
+    expect(t.store.clear).not.toHaveBeenCalled();
     expect(t.chosen()).toEqual(WORK);
   });
 });

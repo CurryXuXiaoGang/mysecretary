@@ -37,7 +37,6 @@ const PAGE_BODY_MAX = 100;
 const PAGE_COPY_BUDGET_BYTES = 24 * 1024;
 // 记下以后刷新列表最多等这么久：写入本身可能已经用掉 20 秒，整个动作要在插件运行时的 30 秒之内返回
 const LIST_AFTER_SAVE_MS = 5_000;
-const ROOT_PAGES = 5;
 
 /** error 有值就是没办成 */
 type Failure = 'auth' | 'down' | 'unsure';
@@ -63,14 +62,13 @@ export class NotesProvider implements PluginProvider {
       connector: {
         kind: 'key',
         guide: spec.guide,
-        verify: async (ctx, key) => {
+        verify: async (_ctx, key) => {
           try {
             await backend.verify(key);
           } catch (err) {
             if (err instanceof NoteAuthError) throw new ReauthRequiredError();
             throw err;
           }
-          await this.checkFolder(ctx.userId, key);
         },
       },
     };
@@ -144,26 +142,6 @@ export class NotesProvider implements PluginProvider {
     return this.folders.get(ctx.userId, this.manifest.id);
   }
 
-  // 换了密钥可能是另一个账号：新密钥里确实找不到这个文件夹才清掉；一时列不出来不算找不到
-  private async checkFolder(userId: string, key: string): Promise<void> {
-    const folder = await this.folders.get(userId, this.manifest.id);
-    if (!folder) return;
-    try {
-      if (await this.backend.hasContent(key, folder.id)) return;
-      // 空文件夹列不出东西：到最上层找
-      let after: string | undefined;
-      for (let page = 0; page < ROOT_PAGES; page++) {
-        const found = await this.backend.folders(key, ROOT_FOLDER, after);
-        if (found.folders.some(f => f.id === folder.id)) return;
-        if (!(after = found.next)) break;
-      }
-    } catch (err) {
-      this.logger.warn(`插件 ${this.manifest.id} 核对文件夹失败：${errorKind(err)}`);
-      return;
-    }
-    await this.folders.clear(userId, this.manifest.id);
-  }
-
   private async folderAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown> {
     const view = readView(req.payload);
     if (req.action === 'folder_close') return { page: await this.getPage(ctx) };
@@ -203,14 +181,20 @@ export class NotesProvider implements PluginProvider {
     }
     const toast = this.where(ctx, saved.value, folder) ?? this.text(ctx, 'saved');
     const found = await this.recentAfterSave(ctx, folder);
+    // 刚记的那篇一定在文件夹列表最上面：对方排在后面或还没列出来时，用户会以为没记上、再记一遍
+    const { id, folder: went } = saved.value;
+    const justSaved: Note | undefined = folder && id && (went === 'chosen' || went === 'unknown')
+      ? { id, title: this.titleFor(ctx, content), content, at: null }
+      : undefined;
+    const list = (notes: Note[]) => (justSaved ? [justSaved, ...notes.filter(n => n.id !== justSaved.id)] : notes);
     // 两端收到新页面才清空输入框，只给提示的话写的字还在，容易再记一遍
-    if (!found.error) return { page: this.homePage(ctx, found.value, folder), toast };
+    if (!found.error) return { page: this.homePage(ctx, list(found.value), folder), toast };
     return { page: found.error === 'auth' ? this.reauthPage(ctx) : this.listFailedPage(ctx, 'savedListFailed', folder), toast };
   }
 
   /** 给用户看的"记到哪了"；没选文件夹的没有这句 */
   private where(ctx: PluginUserContext, saved: Saved, folder: NoteFolder | null): string | undefined {
-    if (!folder || saved.folder === 'default') return undefined;
+    if (!folder || saved.folder === 'default' || saved.folder === 'unknown') return undefined;
     const name = folder.name;
     if (saved.folder === 'chosen') return this.text(ctx, 'savedInFolder', { folder: name });
     if (saved.folder === 'missing') return this.text(ctx, 'savedFolderMissing', { folder: name });

@@ -3,8 +3,13 @@ export interface Note { id: string; title: string; content: string; at: Date | n
 
 export interface NoteFolder { id: string; name: string }
 
-/** 记到了哪：default 没选文件夹；chosen 在选的里；missing 选的没了、记在默认处；elsewhere 记下了但不在选的里，where 是对方说的位置 */
-export type Saved = { folder: 'default' | 'chosen' | 'missing' } | { folder: 'elsewhere'; where?: string };
+/**
+ * 记到了哪：default 没选文件夹；chosen 在选的里；missing 选的没了、记在默认处；
+ * elsewhere 记下了但确实不在选的里，where 是对方说的位置；unknown 记下了但看不出在哪。id 是刚记那篇的编号
+ */
+export type Saved = { id?: string } & (
+  { folder: 'default' | 'chosen' | 'missing' | 'unknown' } | { folder: 'elsewhere'; where?: string }
+);
 
 /** 一页文件夹；next 有值说明后面可能还有 */
 export interface FolderPage { folders: NoteFolder[]; next?: string }
@@ -15,9 +20,7 @@ export interface NoteBackend {
   add(key: string, note: { title: string; content: string }, folder?: NoteFolder): Promise<Saved>;
   /** parentId 传 ROOT_FOLDER 是最上层 */
   folders(key: string, parentId: string, after?: string): Promise<FolderPage>;
-  /** 这个编号下面列得出东西；对方说没有这个目录算 false，连不上照常抛错 */
-  hasContent(key: string, folderId: string): Promise<boolean>;
-  /** 一个文件夹里的笔记；只有前 withContent 篇带正文 */
+  /** 一个文件夹里的笔记，新的在前；只有前 withContent 篇带正文 */
   inFolder(key: string, folderId: string, withContent: number): Promise<Note[]>;
   /** 搜到的可能只有标题，content 是空串 */
   search(key: string, keyword: string): Promise<Note[]>;
