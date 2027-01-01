@@ -3,13 +3,18 @@ import { Logger } from '@nestjs/common';
 import { cutText } from '../../common/text.util';
 import { McpAuthError, type McpResult, type McpSession, type McpSessionClient, type McpTool } from '../mcp/mcp-client';
 import {
-  NoteAuthError, NoteUnavailableError, NoteUncertainError, type Note, type NoteBackend,
+  NoteAuthError, NoteUnavailableError, NoteUncertainError,
+  type FolderPage, type Note, type NoteBackend, type NoteFolder, type Saved,
 } from '../personal-notes/note-backend';
 
 const URL_DEFAULT = 'https://open.mail.163.com/api/ynote/mcp/sse';
 const TITLE_MAX = 80;
 const RECENT_LIMIT = 20;
 const ID_MAX = 100;
+// 一页全是笔记时接着往后翻，最多翻这么几页
+const LIST_PAGES = 5;
+// 文件夹里的列表要一篇一篇读正文，给列和读留的时间
+const READ_BUDGET_MS = 15_000;
 // 只认明确说密钥不对的话：认宽了会把好好的密钥删掉
 const AUTH_FAILED = /\b10002\b|authentication|unauthorized|invalid[\s_-]*api[\s_-]*key/i;
 // 按名字宽松认工具时的排除：改动已有内容的、管文件夹的，以及（读和搜时）一切写类的
@@ -53,16 +58,33 @@ function jsonOf(result: McpResult): unknown {
   }
 }
 
+/** 返回的位置里最后一段文件夹名；path 可能带着文件名 */
+function placeOf(body: Obj, fileTitle: string): string | undefined {
+  const parts = str(body.parentPath || body.path).split('/').filter(Boolean);
+  const last = parts[parts.length - 1];
+  if (last && shownTitle(last) === shownTitle(fileTitle)) parts.pop();
+  return parts[parts.length - 1];
+}
+
+/** 保存返回的编号和位置。编号只从这次的返回里取：要挪也只挪这一篇 */
+function savedNote(result: McpResult): { fileId: string; body: Obj } {
+  const payload = jsonOf(result);
+  const bodies = [payload, isObj(payload) ? payload.data : undefined].filter(isObj);
+  const body = bodies.find(b => asId(b.fileId) !== '') ?? {};
+  const said = /文件id为[：:]\s*([A-Za-z0-9_-]+)/i.exec(result.text)?.[1];
+  return { fileId: asId(body.fileId) || asId(said), body };
+}
+
 /** 没有标错但返回体里写着失败的，也不能当记下了 */
 function checkSaved(result: McpResult, needsFileId: boolean): void {
   const payload = jsonOf(result);
   const bodies = [payload, isObj(payload) ? payload.data : undefined].filter(isObj);
   for (const body of bodies) {
     const code = body.code ?? (isObj(body.status) ? body.status.code : undefined);
-    const failed = (code !== undefined && code !== null && !['0', '200'].includes(String(code))) || !!body.error;
-    if (failed) throw AUTH_FAILED.test(JSON.stringify({ code, error: body.error })) ? new NoteAuthError() : new NoteUnavailableError();
+    const failed = (code !== undefined && code !== null && !['0', '200'].includes(String(code))) || !!body.error || body.success === false;
+    if (failed) throw AUTH_FAILED.test(JSON.stringify({ code, error: body.error })) ? new NoteAuthError() : new NoteUnavailableError(true);
   }
-  if (needsFileId && !bodies.some(body => asId(body.fileId) !== '')) throw new NoteUncertainError();
+  if (needsFileId && savedNote(result).fileId === '') throw new NoteUncertainError();
 }
 
 export class YoudaoBackend implements NoteBackend {
@@ -87,26 +109,125 @@ export class YoudaoBackend implements NoteBackend {
     this.logger.log(`有道的工具：${shape.join('; ')}`);
   }
 
-  async add(key: string, note: { title: string; content: string }): Promise<void> {
+  /**
+   * 对方明确说没存成（不是结果不明）且选了文件夹时，多半是文件夹没了：不带文件夹再存一次。
+   * 结果不明一律不重试，否则可能记两遍
+   */
+  async add(key: string, note: { title: string; content: string }, folder?: NoteFolder): Promise<Saved> {
+    try {
+      return await this.save(key, note, folder);
+    } catch (err) {
+      if (!folder || !(err instanceof NoteUnavailableError) || !err.refused) throw err;
+      await this.save(key, note);
+      return { folder: 'missing' };
+    }
+  }
+
+  private async save(key: string, note: { title: string; content: string }, folder?: NoteFolder): Promise<Saved> {
     let sent = false;
-    let anyType = false;
-    const result = await this.session(key, async session => {
+    // 保存一旦确认成功就记在这里：之后挪动出什么错，这条都是记下了
+    let saved: Saved | undefined;
+    const run = async (session: McpSession): Promise<Saved> => {
       const tools = await session.listTools();
       // 「保存任意类型笔记」存到收藏笔记里，「最近收藏」才列得到。公开资料里没有它的英文名，按参数认
-      const save = tools.find(tool => {
+      const anyType = tools.find(tool => {
         const p = properties(tool);
         return 'title' in p && 'type' in p && 'content' in p && !('bodyHtml' in p) && canSaveWith(tool, ['title', 'type', 'content']);
       });
-      anyType = !!save;
-      const tool = save ?? this.find(tools, 'createNote', /create.*note/i, x => canSaveWith(x, ['title', 'content']));
-      const args = save
-        ? { title: `${safeTitle(note.title, TITLE_MAX - '.md'.length)}.md`, type: 'md', content: note.content }
-        : { title: safeTitle(note.title, TITLE_MAX), content: note.content };
+      const tool = anyType ?? this.find(tools, 'createNote', /create.*note/i, x => canSaveWith(x, ['title', 'content']));
+      const title = anyType ? `${safeTitle(note.title, TITLE_MAX - '.md'.length)}.md` : safeTitle(note.title, TITLE_MAX);
+      const into = folder && 'parentId' in properties(tool) ? { parentId: folder.id } : {};
       sent = true;
-      return session.callTool(tool.name, args);
-    }, () => sent);
+      const result = await session.callTool(tool.name, { title, ...(anyType ? { type: 'md' } : {}), content: note.content, ...into });
+      this.checkError(result, true);
+      checkSaved(result, !!anyType);
+      if (!folder) return (saved = { folder: 'default' });
+
+      const { fileId, body } = savedNote(result);
+      const place = placeOf(body, title);
+      if ('parentId' in into && place === folder.name) return (saved = { folder: 'chosen' });
+      saved = { folder: 'elsewhere', ...(place ? { where: cutText(place, TITLE_MAX) } : {}) };
+      // 只认这个名字，编号只用这次返回的：绝不挪别的笔记
+      const move = tools.find(x => x.name === 'moveNote');
+      if (!move || !fileId) return saved;
+      const moved = await session.callTool(move.name, { fileId, targetParentId: folder.id });
+      this.checkError(moved, true);
+      checkSaved(moved, false);
+      return (saved = { folder: 'chosen' });
+    };
+    try {
+      return await this.session(key, run, () => sent);
+    } catch (err) {
+      if (saved) return saved;
+      throw err;
+    }
+  }
+
+  async folders(key: string, parentId: string, after?: string): Promise<FolderPage> {
+    return this.session(key, async session => {
+      const tool = this.reader(await session.listTools(), 'listNotes', /list.*note/i);
+      let cursor = after;
+      for (let page = 0; page < LIST_PAGES; page++) {
+        const entries = await this.listIn(session, tool, parentId, cursor);
+        const last = asId(entries[entries.length - 1]?.id);
+        // 空页，或者对方不理翻页又给了同一页
+        if (!last || last === cursor) return { folders: [] };
+        const folders = entries
+          .filter(e => e.dir === true && asId(e.id) !== '')
+          .map(e => ({ id: asId(e.id), name: cutText(str(e.name), TITLE_MAX) }));
+        if (folders.length > 0 || page === LIST_PAGES - 1) return { folders, next: last };
+        cursor = last;
+      }
+      return { folders: [] };
+    });
+  }
+
+  async hasContent(key: string, folderId: string): Promise<boolean> {
+    return this.session(key, async session => {
+      const tool = this.reader(await session.listTools(), 'listNotes', /list.*note/i);
+      const result = await session.callTool(tool.name, { parentId: folderId });
+      if (result.isError) return false;
+      return this.listOf(result).length > 0;
+    });
+  }
+
+  async inFolder(key: string, folderId: string, withContent: number): Promise<Note[]> {
+    const started = Date.now();
+    let notes: Note[] = [];
+    let listed = false;
+    try {
+      return await this.session(key, async session => {
+        const tools = await session.listTools();
+        const entries = await this.listIn(session, this.reader(tools, 'listNotes', /list.*note/i), folderId);
+        notes = entries
+          .filter(e => e.dir !== true && asId(e.id) !== '')
+          .slice(0, RECENT_LIMIT)
+          .map(e => ({ id: asId(e.id), title: shownTitle(e.name), content: '', at: null }));
+        listed = true;
+        const read = this.reader(tools, 'getNoteTextContent', /get.*note.*content/i);
+        for (const n of notes.slice(0, withContent)) {
+          if (Date.now() - started > READ_BUDGET_MS) break;
+          const result = await session.callTool(read.name, { fileId: n.id });
+          // 一篇读不出来（比如格式不支持）只让它没有正文
+          if (!result.isError) n.content = str((jsonOf(result) as Obj | undefined)?.content);
+        }
+        return notes;
+      });
+    } catch (err) {
+      // 列表拿到了、读正文时超时或出错：有标题比什么都没有强
+      if (listed && !(err instanceof NoteAuthError)) return notes;
+      throw err;
+    }
+  }
+
+  private async listIn(session: McpSession, tool: McpTool, parentId: string, after?: string): Promise<Obj[]> {
+    const result = await session.callTool(tool.name, { parentId, ...(after ? { lastId: after } : {}) });
     this.checkError(result);
-    checkSaved(result, anyType);
+    return this.listOf(result);
+  }
+
+  private listOf(result: McpResult): Obj[] {
+    return this.parse(result, (v): v is { entries: unknown[] } => isObj(v) && Array.isArray(v.entries)).entries.filter(isObj);
   }
 
   async search(key: string, keyword: string): Promise<Note[]> {
@@ -159,17 +280,26 @@ export class YoudaoBackend implements NoteBackend {
    * 一次操作一条连接，列工具和调用共用客户端的总时限（默认 20 秒，短于插件运行时的 30 秒）。
    * sent 返回 true 表示写入请求已经发出：这之后出的错说不准对方记下没有
    */
-  private async session(key: string, run: (session: McpSession) => Promise<McpResult>, sent = () => false): Promise<McpResult> {
+  private async session<T>(key: string, run: (session: McpSession) => Promise<T>, sent = () => false): Promise<T> {
+    let own: Error | undefined;
     try {
-      return await this.mcp.withSession({ url: this.url, transport: 'sse', headers: { 'x-api-key': key } }, run);
+      return await this.mcp.withSession({ url: this.url, transport: 'sse', headers: { 'x-api-key': key } }, async (session) => {
+        try {
+          return await run(session);
+        } catch (err) {
+          if (err instanceof NoteAuthError || err instanceof NoteUncertainError || err instanceof NoteUnavailableError) own = err;
+          throw err;
+        }
+      });
     } catch (err) {
       if (err instanceof McpAuthError) throw new NoteAuthError();
+      if (own) throw own;
       throw sent() ? new NoteUncertainError() : new NoteUnavailableError();
     }
   }
 
-  private checkError(result: McpResult): void {
-    if (result.isError) throw AUTH_FAILED.test(result.text) ? new NoteAuthError() : new NoteUnavailableError();
+  private checkError(result: McpResult, writing = false): void {
+    if (result.isError) throw AUTH_FAILED.test(result.text) ? new NoteAuthError() : new NoteUnavailableError(writing);
   }
 
   private reader(tools: McpTool[], name: string, loose: RegExp): McpTool {

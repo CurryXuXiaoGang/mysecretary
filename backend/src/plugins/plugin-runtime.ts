@@ -86,7 +86,7 @@ export class PluginRuntime {
       ok = !failed;
       return result;
     } finally {
-      void this.analytics.record(user.id, 'plugin_action', { plugin: pluginId, action: req.action, ok });
+      if (provider.countsAction?.(req.action) !== false) void this.analytics.record(user.id, 'plugin_action', { plugin: pluginId, action: req.action, ok });
     }
   }
 

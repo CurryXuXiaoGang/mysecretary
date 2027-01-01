@@ -27,6 +27,13 @@ export class PluginConnection {
   @Column({ type: 'text', nullable: true })
   scopes: string | null;
 
+  /** 笔记插件里用户选的「记到哪个文件夹」；没选是 null */
+  @Column({ name: 'folder_id', type: 'varchar', length: 100, nullable: true })
+  folderId: string | null;
+
+  @Column({ name: 'folder_name', type: 'text', nullable: true })
+  folderName: string | null;
+
   @Column({ name: 'consented_at', type: 'timestamptz' })
   consentedAt: Date;
 
