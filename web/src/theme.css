@@ -20,9 +20,9 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}.grow{flex:1;min-width:0}
 .weak{color:var(--weak);font-size:13px}.error{color:var(--danger)}
 .app{height:100dvh;display:flex;flex-direction:column}.bar{padding:12px 16px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
-.cols{flex:1;display:flex;min-height:0}.side{width:380px;border-right:1px solid var(--border);overflow:auto;padding:16px}
+.cols{flex:1;display:flex;min-height:0}.side{width:380px;border-right:1px solid var(--border);overflow:auto;padding:16px var(--gutter)}
 .main{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
-.msgs{position:relative;flex:1;overflow:auto;padding:12px;overflow-anchor:none}
+.msgs{position:relative;flex:1;overflow:auto;padding:12px var(--gutter);overflow-anchor:none}
 .msg{display:flex;margin:6px 0}.msg.me{justify-content:flex-end}
 /* 浮在消息上面，不占位：加载更早的消息时，正在看的不会被挤下去 */
 .loading{position:sticky;z-index:1;top:0;height:0;margin:0;text-align:center}.loading span{padding:2px 10px;border-radius:999px;background:var(--subtle)}
@@ -31,21 +31,21 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .taskline{display:flex;flex-wrap:wrap;gap:0 8px;background:var(--subtle);border-left:3px solid var(--primary);border-radius:8px;padding:6px 10px;margin:2px 0}
 /* 时间带着日期时很长：名字剩不到四个字宽，时间就折到下面。名字本来就短的按它自己的宽度算，不然也会折 */
 .taskline>.grow{flex-basis:4em;max-width:max-content}.taskline>b{margin-left:auto;text-align:right;word-break:keep-all;text-wrap:balance}
-.composer{display:flex;align-items:flex-end;gap:8px;padding:12px;border-top:1px solid var(--border)}.composer button{flex:none}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:12px var(--gutter);border-top:1px solid var(--border)}.composer button{flex:none}
 /* 说话：麦克风、录音中的一行、朗读开关 */
 .mic{display:grid;place-items:center;width:44px;height:44px;margin:2px 0;padding:0;border-radius:50%}.mic.on{background:var(--primary);color:var(--on-primary)}
-.recording{padding:8px 16px 0;color:var(--text2);font-size:13px}.recording i{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--danger)}
+.recording{padding:8px var(--gutter) 0;color:var(--text2);font-size:13px}.recording i{display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--danger)}
 .inlinechat:not(.open)>.recording{padding-bottom:8px}.composer textarea[readonly]{opacity:1} /* 边说边出的字要看得清 */
 .composer textarea{text-overflow:ellipsis}.composer textarea::placeholder{white-space:nowrap;text-overflow:ellipsis;overflow:hidden} /* 提示放不下就用省略号，不折成两行被切掉半截 */
 .unseen{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* 只给读屏软件的字 */
-.chatstate{flex-wrap:wrap;gap:0 8px;padding:4px 12px}.chatstate>[role=status]{order:1;width:100%}.readaloud{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}.readaloud[aria-pressed=true]{color:var(--primary)}
+.chatstate{flex-wrap:wrap;gap:0 8px;padding:4px var(--gutter)}.chatstate>[role=status]{order:1;width:100%}.readaloud{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap}.readaloud[aria-pressed=true]{color:var(--primary)}
 /* 输入框和垫着的那一份放在同一格里，一样的字、一样的内边距和边框、一样的折行：内容多高就多高，最多 4 行，再多在框里滚 */
 .grower{flex:1;min-width:0;display:grid;max-height:116px}.grower>*,.grower::after{grid-area:1/1;min-width:0}
 .grower textarea{resize:none;border-radius:20px;max-height:116px;scrollbar-width:none} /* 滚动条占了宽度，折行就和垫着的那一份对不上 */
 .grower::after{content:attr(data-text) " ";visibility:hidden;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;border:1px solid}
 /* 触屏上字小于 16 像素时，iPhone 一点输入框就把整页放大，「发送」跑到屏幕外，键盘收起来也不恢复 */
 @media (pointer:coarse){input,textarea,select,select.chip,.grower{font-size:16px}.grower,.grower textarea{max-height:122px}}
-.banner{background:var(--warning-soft);padding:8px 16px;font-size:13px}a.banner{display:block;color:inherit}
+.banner{background:var(--warning-soft);padding:8px var(--gutter);font-size:13px}a.banner{display:block;color:inherit}
 /* 测试模式：横条占掉顶部，页面用剩下的高度 */
 .testmode{height:100dvh;display:flex;flex-direction:column}
 .testmode>.banner{border-bottom:1px solid var(--border)}
@@ -72,15 +72,15 @@ a.title{display:block;color:inherit;overflow-wrap:anywhere}
 .inlinechat:not(.open)>.composer{padding-top:0;border-top:0}.handle{width:100%;padding:0;line-height:20px;color:var(--weak)}
 .page{max-width:720px;margin:0 auto}.page .bar h2{margin:0}
 /* 提问页：插件没有了时的一条说明 */
-.gone{margin:0;padding:12px 16px;background:var(--subtle);color:var(--text2);font-size:13px}.lead{margin:12px 16px}
-.detail{flex:none;max-height:45dvh;overflow:auto;padding:4px 16px;overflow-wrap:anywhere}
+.gone{margin:0;padding:12px var(--gutter);background:var(--subtle);color:var(--text2);font-size:13px}.lead{margin:12px var(--gutter)}
+.detail{flex:none;max-height:45dvh;overflow:auto;padding:4px var(--gutter);overflow-wrap:anywhere}
 .notes{white-space:pre-wrap}.notes a{text-decoration:underline;overflow-wrap:anywhere}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px;margin:8px 0}
 .struck{text-decoration:line-through;color:var(--weak)}
 /* 头像、设置页和对话框 */
 .avatar{border-radius:50%;flex:none;vertical-align:middle;object-fit:cover}
 .msg{gap:8px;align-items:flex-start}
-.settings{padding-bottom:24px}.settings>.card,.settings>p,.profile{margin:12px 16px}.settings>p:empty{margin:0}
+.settings{padding-bottom:24px}.settings>.card,.settings>p,.profile{margin:12px var(--gutter)}.settings>p:empty{margin:0}
 .profile button{padding:0}.profile .name{font-size:20px;font-weight:600;color:var(--text);overflow-wrap:anywhere;min-width:0}
 .card.group{padding:0;overflow:hidden}
 .kv{display:flex;width:100%;min-height:52px;justify-content:space-between;align-items:center;gap:12px;padding:10px 16px;color:var(--text);text-align:left}
@@ -124,9 +124,9 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .tip{position:absolute;display:flex;gap:6px;padding:3px 10px;border-radius:8px;font-size:12px;white-space:nowrap;pointer-events:none;background:var(--text);color:var(--background)}
 .plot .stroke,.plot .tick{fill:none;stroke:var(--primary);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.plot .tick{stroke:var(--on-primary)}
 /* 反馈和关于 */
-.form{display:flex;flex-direction:column;gap:8px;padding:12px 16px}.form p{margin:0}.count{text-align:right}
+.form{display:flex;flex-direction:column;gap:8px;padding:12px var(--gutter)}.form p{margin:0}.count{text-align:right}
 .submit{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:8px 0;background:var(--background)}
-.hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px 16px}.product{font-size:20px;font-weight:600}
+.hero{display:flex;flex-direction:column;align-items:center;gap:6px;margin:24px var(--gutter)}.product{font-size:20px;font-weight:600}
 .copyright{text-align:center}
 /* 关于页的邮箱：窄屏放不下一行就另起一行，邮箱和「复制」都不从中间断开 */
 .contact .copybox,.contact>span:first-child{flex:none;white-space:nowrap}.contact .row{flex-wrap:wrap;justify-content:flex-end}@media (max-width:374px){.contact{display:block}.contact .row{justify-content:flex-start}}
@@ -135,7 +135,7 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .picon{flex:none;display:flex;align-items:center;justify-content:center;border-radius:8px}
 .tag{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--subtle);color:var(--weak);font-size:11px;font-weight:500;line-height:1.4}
 .tag.fix{background:var(--warning-soft);color:var(--warning)}
-.plugins{padding:0 16px 24px;overflow-wrap:anywhere}.plugins b{font-weight:600}.plugins b,.tag{margin-right:6px}
+.plugins{padding:0 var(--gutter) 24px;overflow-wrap:anywhere}.plugins b{font-weight:600}.plugins b,.tag{margin-right:6px}
 .plugins h3{margin:16px 0 4px;font-size:13px;color:var(--text2)}.plugins section h3{margin:16px 4px 8px;color:var(--weak)}
 .plugins section>p{margin:0 4px}
 /* 名字和标签一行，简介、连接状态各占一行 */
@@ -197,11 +197,11 @@ dialog .field{margin-top:12px}
 /* 新建、编辑插件 */
 .builderpage{min-height:100dvh;display:flex;flex-direction:column}
 .steps{flex:none;height:4px;background:var(--primary-soft)}.steps i{display:block;height:100%;background:var(--primary)}
-.builder{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}.builder .card,.builder p{margin:0}.builder h3{margin:0;font-size:20px;line-height:1.3}
+.builder{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px var(--gutter);overflow-wrap:anywhere}.builder .card,.builder p{margin:0}.builder h3{margin:0;font-size:20px;line-height:1.3}
 .builder b,.stepfoot b{font-weight:600}.builder .grow>.intro,.builder .grow>.weak{display:block}.col,.field{display:flex;flex-direction:column;gap:8px}.field{gap:6px;min-width:0}.row>.field,.unit>.field{flex:1}.top{align-items:flex-start}.small{font-size:13px}
 .lab{font-size:13px;font-weight:600;color:var(--text2)}.link{align-self:center;margin:-8px -12px;padding:12px;color:var(--primary);font-size:13px;font-weight:600}.link.add{align-self:flex-start;min-height:32px;margin:0;padding:4px 0}.chips>.link.add{align-self:center}
 /* 底下的按钮贴着屏幕底，内容在上面滚 */
-.stepfoot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:var(--background)}
+.stepfoot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:12px var(--gutter);border-top:1px solid var(--border);background:var(--background)}
 .stepfoot .row>button{flex:1;min-height:48px;padding:10px 16px}
 html{scroll-padding-bottom:var(--foot,0px)} /* 被底栏盖着的不算看得见：光标移过去、打字时多滚一截 */
 /* 输入框：字数在框里靠右 */
@@ -273,7 +273,7 @@ button.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:
 .toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
 @media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}
 /* 充值页。支付宝蓝是它的品牌色，深浅色一样 */
-.topup{padding:4px 16px 16px;overflow-wrap:anywhere}.topup b,.packages .points,.big{font-weight:600}.topup h3{margin:16px 0 0;font-size:17px}.topup>p{margin:4px 0}
+.topup{padding:4px var(--gutter) 16px;overflow-wrap:anywhere}.topup b,.packages .points,.big{font-weight:600}.topup h3{margin:16px 0 0;font-size:17px}.topup>p{margin:4px 0}
 .topup .ok{font-size:inherit;font-weight:600}.topup .tag{margin:0;padding:2px 8px;border-radius:8px}
 .wallet{padding:20px;border-color:var(--ink);background:var(--ink);color:var(--on-ink)}.wallet .weak{color:var(--on-ink-weak)}.wallet button{padding:0;color:inherit;text-decoration:underline}
 .big{font-size:32px;line-height:1.2}
@@ -341,14 +341,15 @@ a.newplugin{display:inline-flex;align-items:center;min-height:36px;font-weight:6
 }
 @media (min-width:1024px){.list.cardgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* 插件页：卡片排两三列；有输入框或图的，左边写、右边看。长文字和按钮不拉满 */
-.pluginpage>.blocks{padding-inline:0}
-.pluginpage.wide>.blocks:not(.split)>:not(.cards){width:100%;max-width:720px}
+.pluginpage .empty{text-align:left}
+.pluginpage>.blocks{padding-inline:0}.pluginpage>.blocks:not(.split,.stretch){max-width:720px}
+.pluginpage>.blocks.stretch>:not(.cards){width:100%;max-width:720px}
 .page.wide>.bar{padding-inline:0} /* 页面自己已经留白 */
 .blocks.split>div{display:flex;flex-direction:column;gap:12px;min-width:0}.blocks.split>div>h3:first-child{margin-top:0}
 @media (min-width:640px) and (max-width:899px){.pluginpage .blocks.split .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (min-width:640px){.pluginpage.wide .blocks:not(.split) .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:640px){.pluginpage .blocks.stretch .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:900px){.blocks.split{display:grid;grid-template-columns:380px minmax(0,1fr);gap:24px;align-items:start}}
-@media (min-width:1024px){.pluginpage.wide .blocks .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pluginpage.wide .blocks:not(.split) .cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1024px){.pluginpage :is(.split,.stretch) .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pluginpage .blocks.stretch .cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (min-width:640px){.pluginpage .blocks:not(.split):has(>.cards) .choices{align-self:flex-start;width:auto}.pluginpage .blocks:not(.split):has(>.cards) .choices>button{flex:none}}
 @media (min-width:640px){.pluginpage .blocks.split>div:has(>h3~h3)>.cards{grid-template-columns:minmax(0,1fr)}} /* 分了组的（按日期），每组常常只有一张 */
 /* 插件详情：左边说明，右边操作 */
@@ -363,11 +364,14 @@ a.newplugin{display:inline-flex;align-items:center;min-height:36px;font-weight:6
   .reviewcols:has(>.rvgoals:empty){display:block;max-width:720px;margin-inline:auto}
 }
 @media (min-width:1024px){.rvgoals .tree{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}.rvgoals .tree>li{margin:0}.rvgoals .tree>li.weak{grid-column:1/-1}}
+/* 复盘、任务详情下面带聊天框：页面这层不留白，各块自己留一层，分隔线够到两边 */
+.reviewpage.wide{padding-inline:0}.reviewpage.wide>.bar{padding-inline:var(--gutter)}.reviewpage>.review.plugins{padding-inline:var(--gutter)}
+@media (max-width:899px){.taskpage.wide{padding-inline:0}.taskpage.wide>.bar{padding-inline:var(--gutter)}}
 /* 任务详情：左边任务，右边聊天 */
 /* 窄屏：上下分。导航占了两行，不能再按整屏的百分比给上面那块；聊天至少留住输入框和两行字 */
 @media (max-width:899px){.taskpage>.detail{flex:0 1 auto;min-height:0;max-height:none}.taskpage>.main{min-height:160px}.taskpage>.detail:not(:has(.goalpick)){max-height:45%}.taskpage .goalpick{max-height:calc(100dvh - 340px);min-height:220px}} /* 340：导航两行、面包屑和聊天占掉的。单子自己滚，「取消」「保存」一直在 */
 @media (min-width:900px){
   .taskpage{display:grid;grid-template-columns:380px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .taskpage>.bar{grid-column:1/-1}.taskpage>.detail,.taskpage>.detail:has(.goalpick){max-height:none;min-height:0;padding-inline:0 16px}
-  .taskpage>.main{border-left:1px solid var(--border)}
+  .taskpage>.main{border-left:1px solid var(--border)}.taskpage>.main>*{padding-right:0} /* 页面右边已经留过 */
 }

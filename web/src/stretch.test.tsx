@@ -12,36 +12,36 @@ const pageOf = (...blocks: unknown[]) => {
   server.answer = (_, url) => (url === '/api/plugins/u-1/page' ? json({ title: '笔记', blocks }) : undefined);
   return open('/plugin/u-1');
 };
-const root = () => document.querySelector('.pluginpage')!;
+const stretched = () => document.querySelector('.blocks.stretch') !== null;
 
 describe('插件页撑开', () => {
   it('有输入框和列表的分两栏：说明和输入框在左，列表在右', async () => {
     await pageOf({ type: 'text', text: '记到：工作' }, input, { type: 'section', title: '笔记' }, cards);
     const [left, right] = document.querySelectorAll('.blocks.split>div');
     expect([left.querySelector('textarea') !== null, left.textContent!.includes('记到'), right.querySelector('h3')!.textContent, right.querySelectorAll('.card').length]).toEqual([true, true, '笔记', 2]);
-    expect(root().classList.contains('wide')).toBe(true);
+    expect(document.querySelector('.pluginpage.wide')).not.toBeNull();
   });
   it('只有列表的单栏撑开', async () => {
     await pageOf({ type: 'section', title: '今天' }, cards);
-    expect([document.querySelector('.blocks.split'), root().classList.contains('wide')]).toEqual([null, true]);
+    expect([document.querySelector('.blocks.split'), stretched()]).toEqual([null, true]);
   });
-  it('没有列表的（长文字、空状态）还是中间一栏', async () => {
+  it('没有列表的（长文字、空状态）还是一栏', async () => {
     await pageOf({ type: 'text', text: '很长的一段话' }, { type: 'buttons', buttons: [{ label: '换一个', style: 'primary', action: act_ }] });
-    expect(root().classList.contains('wide')).toBe(false);
+    expect(stretched()).toBe(false);
   });
 });
 
 describe('卡片少或者分了组的', () => {
-  it('每个列表都只有一张卡（练习计划、外部服务的功能）：还是中间一栏', async () => {
+  it('每个列表都只有一张卡（练习计划、外部服务的功能）：还是一栏', async () => {
     const one = { type: 'card_list', items: [{ title: '跪姿俯卧撑' }] };
     await pageOf({ type: 'section', title: '第 1 段' }, one, { type: 'section', title: '第 2 段' }, one);
-    expect(root().classList.contains('wide')).toBe(false);
+    expect(stretched()).toBe(false);
   });
-  it('长文档（列表之后还穿插好几段文字）：中间一栏', async () => {
+  it('长文档（列表之后还穿插好几段文字）：一栏', async () => {
     const two = { type: 'card_list', items: [{ title: '甲' }, { title: '乙' }] };
     const text = { type: 'text', text: '练到什么程度' };
     await pageOf({ type: 'section', title: '第 1 段' }, two, text, { type: 'section', title: '第 2 段' }, two, text);
-    expect(root().classList.contains('wide')).toBe(false);
+    expect(stretched()).toBe(false);
   });
   it('右栏分了好几组（按日期）：卡片一列', () => {
     expect(css).toMatch(/\.pluginpage \.blocks\.split>div:has\(>h3~h3\)>\.cards\{grid-template-columns:minmax\(0,1fr\)\}/);
