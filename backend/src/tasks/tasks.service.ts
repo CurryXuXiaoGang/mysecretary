@@ -34,8 +34,12 @@ const listedLevels = (view: ReviewView): number[] => GOAL_LEVELS.filter((level) 
 // 目标详情最多列几条归到它的事
 const MAX_LINKED = 20;
 
-type GoalBrief = Pick<Task, 'id' | 'title' | 'level'>;
-const goalBrief = ({ id, title, level }: GoalBrief): GoalBrief => ({ id: String(id), title, level: Number(level) });
+type GoalBrief = Pick<Task, 'id' | 'title' | 'level'> & { outcome?: 'achieved' | 'missed' };
+// 标过结果的带上是哪一种：选目标时要写在后面
+const OUTCOMES: Record<number, 'achieved' | 'missed'> = { 2: 'achieved', 4: 'missed' };
+const goalBrief = ({ id, title, level, status }: GoalBrief & { status?: number }): GoalBrief => ({
+  id: String(id), title, level: Number(level), ...(OUTCOMES[Number(status)] ? { outcome: OUTCOMES[Number(status)] } : {}),
+});
 
 /** 任务详情页多返回的：日级任务有 goal、goalOptions，目标有 split、outcome、practices、linked */
 export interface TaskDetailExtras {
@@ -292,12 +296,15 @@ export class TasksService {
     const linked = task.goalId
       ? await this.taskRepo.findOne({ where: { id: task.goalId, userId, level: In(GOAL_LEVELS) } })
       : null;
-    const open = await this.reviewGoals(userId)
-      .andWhere('t.status = 1 AND t.period_start <= :date AND t.period_end >= :date', { date: task.originalDate ?? task.periodStart })
+    // 现在的日期和最初安排的日期，包含任一个的都算；标过结果的也能归
+    const covering = await this.reviewGoals(userId)
+      .andWhere('(t.period_start <= :date AND t.period_end >= :date OR t.period_start <= :first AND t.period_end >= :first)', {
+        date: task.periodStart, first: task.originalDate ?? task.periodStart,
+      })
       .orderBy('t.period_end', 'ASC')
       .addOrderBy('t.id', 'ASC')
       .getMany();
-    const options = linked && !open.some((goal) => goal.id === linked.id) ? [...open, linked] : open;
+    const options = linked && !covering.some((goal) => goal.id === linked.id) ? [...covering, linked] : covering;
     return {
       goal: linked ? { ...goalBrief(linked), from: 'link' } : null,
       goalOptions: options.sort(bySize).map(goalBrief),
@@ -471,6 +478,11 @@ export class TasksService {
         fields = rest;
       }
       if (fields.goalId !== undefined) {
+        if (existing.level === 4 && existing.parentId) {
+          const chain = await this.getAncestorChain(userId, taskId);
+          const source = chain.filter((row) => isGoal(Number(row.level))).pop();
+          if (source) throw new TaskUpdateError('task.goalSplitFrom', { title: source.title });
+        }
         if (existing.level !== 4 || existing.parentId) throw new TaskUpdateError('task.goalNotLinkable');
         if (fields.goalId !== null) await this.requireGoal(manager, userId, fields.goalId, existing.goalId);
       }
@@ -558,7 +570,7 @@ export class TasksService {
         return fn(manager, tasks);
       });
     } catch (err: unknown) {
-      if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key));
+      if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key, err.params));
       throw err;
     }
   }
@@ -569,7 +581,7 @@ export class TasksService {
     try {
       if (!(await this.updateTask(taskId, userId, fields, change, timezone, { fromPage: true }))) throw taskNotFound();
     } catch (err: unknown) {
-      if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key));
+      if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key, err.params));
       throw err;
     }
   }

@@ -2555,6 +2555,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskGoalNone => '不归';
 
   @override
+  String get taskGoalOnlyCovering => '只列包含这一天的目标，别的目标跟秘书说。';
+
+  @override
+  String taskGoalFromSplit(String title) {
+    return '它是从「$title」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。';
+  }
+
+  @override
+  String get taskGoalUnderTask => '它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。';
+
+  @override
+  String get taskGoalNoneCovering => '没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。';
+
+  @override
   String taskGoalLinked(int total, int done) {
     return '归到这个目标的事 $total 件，打勾 $done 件';
   }

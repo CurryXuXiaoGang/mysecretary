@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { getLang, Key, t } from '../i18n';
+import { dateKey } from '../calendar/model';
 import { onTap } from '../onTap';
 import { goalKinds, perView, ReviewView } from './reviewText';
 
@@ -9,24 +10,23 @@ export type ReviewGoal = {
   id: string; title: string; level: number; periodEnd: string; outcome: string; note: string | null; split: boolean; practices: number;
 };
 export type GoalCounts = { total: number; achieved: number; unconfirmed: number };
-// 这些结果在按钮上看不出来，写在说明里
-const states: Record<string, Key | null> = {
-  achieved: null, missed: null, unconfirmed: 'reviewGoalUnconfirmed', ongoing: 'reviewGoalOngoing',
-};
+const states = new Set(['achieved', 'missed', 'unconfirmed', 'ongoing']);
+// 和服务端一样按到期日算：过了还没标的是「还没确认」
+const overdue = (periodEnd: string) => periodEnd < dateKey(new Date());
 
 // 到期日和正在看的那一期不在同一年的，写上年份
 function line({ level, periodEnd, outcome, note, split }: ReviewGoal, year: string) {
   const date = new Date(`${periodEnd}T00:00:00`).toLocaleDateString(getLang() === 'zh' ? 'zh-CN' : 'en-US',
     { year: periodEnd.startsWith(`${year}-`) ? undefined : 'numeric', month: 'short', day: 'numeric' });
-  const state = states[outcome];
-  const extra = [split === false && t('reviewGoalNoSplit'), outcome === 'missed' ? note : state && t(state)].filter(Boolean).join(' · ');
+  // 结果从下面的三个按钮上看得出来，说明里只写没做到的原因
+  const extra = [split === false && t('reviewGoalNoSplit'), outcome === 'missed' && note].filter(Boolean).join(' · ');
   const what = { level: t(goalKinds[level]), date };
   return extra ? t('reviewGoalLineNote', { ...what, note: extra }) : t('reviewGoalLine', what);
 }
 
-type Marked = Pick<ReviewGoal, 'id' | 'title' | 'outcome' | 'note' | 'practices'>;
+type Marked = Pick<ReviewGoal, 'id' | 'title' | 'periodEnd' | 'outcome' | 'note' | 'practices'>;
 
-// 「达成了」「没做到」，再点一次已选的回到未完成。不先改界面：记上了整页重取，没记上写原因、还是原来的样子
+// 进行中（过了到期日写还没确认）、达成了、没做到，三个选一个，点当前的不做事。不先改界面：记上了整页重取，没记上写原因、还是原来的样子
 // onMarked：记上了，重取之前先告诉外面记成了什么
 export function GoalMarks<G extends Marked>({ goal, onSaved, onMarked }: { goal: G; onSaved: () => unknown; onMarked?: (next: G) => void }) {
   const [busy, setBusy] = useState(false);
@@ -39,7 +39,7 @@ export function GoalMarks<G extends Marked>({ goal, onSaved, onMarked }: { goal:
       // 和服务端一样：改回未完成的按到期日算；记成没做到会删掉没练的练习
       onMarked?.({
         ...goal,
-        outcome: status === 2 ? 'achieved' : status === 4 ? 'missed' : 'unconfirmed',
+        outcome: status === 2 ? 'achieved' : status === 4 ? 'missed' : overdue(goal.periodEnd) ? 'unconfirmed' : 'ongoing',
         note: status === 4 ? (note === undefined ? goal.note : note || null) : null,
         practices: status === 4 ? 0 : goal.practices,
       });
@@ -49,17 +49,20 @@ export function GoalMarks<G extends Marked>({ goal, onSaved, onMarked }: { goal:
     await onSaved(); // 没成功也重取：请求可能已经在服务端生效
     setBusy(false);
   };
-  const missed = goal.outcome === 'missed';
+  const achieved = goal.outcome === 'achieved', missed = goal.outcome === 'missed';
+  // 没标结果的照服务端说的写；标过的按到期日算
+  const late = goal.outcome === 'unconfirmed' || ((achieved || missed) && overdue(goal.periodEnd));
   const button = (label: Key, on: boolean, run: () => void) => (
-    <button type="button" aria-pressed={on} disabled={busy} onClick={onTap(run)}>{t(label)}</button>
+    <button type="button" aria-pressed={on} disabled={busy} onClick={onTap(() => { if (!on) run(); })}>{t(label)}</button>
   );
   return (
     <div className="marks" role="group" aria-label={goal.title}>
-      {button('reviewGoalAchieved', goal.outcome === 'achieved', () => void save(goal.outcome === 'achieved' ? 1 : 2))}
+      {button(late ? 'reviewGoalUnconfirmed' : 'reviewGoalOngoing', !achieved && !missed, () => void save(1))}
+      {button('reviewGoalAchieved', achieved, () => void save(2))}
       {button('reviewGoalMissed', missed, () => {
         // 照计划排的目标记成没做到会连带删练习，先说清楚
-        if (!missed && goal.practices > 0 && !window.confirm(t('reviewGoalDropConfirm', { count: goal.practices }))) return;
-        void save(missed ? 1 : 4);
+        if (goal.practices > 0 && !window.confirm(t('reviewGoalDropConfirm', { count: goal.practices }))) return;
+        void save(4);
       })}
       {missed && <NoteForm key={goal.note ?? ''} initial={goal.note ?? ''} busy={busy} onSave={(note) => void save(4, note)} />}
       {error && <p className="error" role="alert">{error}</p>}
@@ -80,7 +83,7 @@ function NoteForm({ initial, busy, onSave }: { initial: string; busy: boolean; o
 // total 是服务端数的：每组最多只列 20 个
 type ListProps = { goals: ReviewGoal[]; total: number; year: string; onSaved: () => unknown; unconfirmed?: number; onMarked?: (goal: ReviewGoal, index: number) => void };
 function List({ goals, total, year, onSaved, unconfirmed = 0, onMarked }: ListProps) {
-  const listed = goals.filter((x) => x.outcome in states); // 不认识的结果跳过，算在没列出来的里面
+  const listed = goals.filter((x) => states.has(x.outcome)); // 不认识的结果跳过，算在没列出来的里面
   const more = total - listed.length;
   return (
     <ul className="card group list goals">

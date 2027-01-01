@@ -20,7 +20,7 @@ export type Task = {
   planStopped?: boolean; // 市场插件里的练习计划停用了
   parentId?: string | null;
 };
-export type GoalBrief = { id: string; title: string; level: number };
+export type GoalBrief = { id: string; title: string; level: number; outcome?: 'achieved' | 'missed'; };
 // GET /tasks/:id 多返回的：日级任务带归属，目标带拆不拆、结果和归到它的事
 export type TaskDetail = Task & {
   goal?: (GoalBrief & { from: 'split' | 'link' }) | null; goalOptions?: GoalBrief[];

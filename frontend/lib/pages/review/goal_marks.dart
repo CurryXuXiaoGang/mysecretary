@@ -19,13 +19,14 @@ String goalKindText(AppLocalizations l, int level) => switch (level) {
       _ => l.reviewGoalWeek,
     };
 
-/// 「达成了」「没做到」，再点一次已选的回到未完成；没做到时能写原因。复盘页和目标详情共用。
+/// 进行中（过了到期日写还没确认）、达成了、没做到，三个选一个；没做到时能写原因。复盘页和目标详情共用。
 /// 不先改界面：记上了重取，没记上写原因、还是原来的样子
 class GoalMarks extends ConsumerStatefulWidget {
   const GoalMarks({
     super.key,
     required this.goalId,
     required this.outcome,
+    required this.due,
     required this.note,
     required this.practices,
     required this.onSaved,
@@ -34,6 +35,9 @@ class GoalMarks extends ConsumerStatefulWidget {
 
   final String goalId;
   final GoalOutcome outcome;
+
+  /// 哪天到期：标过结果的目标，靠它决定第一项写进行中还是还没确认
+  final DateTime due;
   final String? note;
 
   /// 记成没做到会一起删掉几次练习
@@ -78,7 +82,6 @@ class _GoalMarksState extends ConsumerState<GoalMarks> {
   }
 
   Future<void> _miss() async {
-    if (widget.outcome == GoalOutcome.missed) return _save(1);
     // 照计划排的目标记成没做到会连带删练习，先说清楚
     if (widget.practices > 0) {
       final l = context.l10n;
@@ -103,9 +106,14 @@ class _GoalMarksState extends ConsumerState<GoalMarks> {
     final l = context.l10n;
     final achieved = widget.outcome == GoalOutcome.achieved;
     final missed = widget.outcome == GoalOutcome.missed;
+    // 没标结果的照服务端说的写；标过的按到期日和今天比
+    final today = DateUtils.dateOnly(DateTime.now());
+    final overdue = widget.outcome == GoalOutcome.unconfirmed || ((achieved || missed) && widget.due.isBefore(today));
+    // 点已经选中的不做任何事
     Widget button(String label, bool on, VoidCallback run) => MergeSemantics(
           child: Semantics(
-            toggled: on,
+            selected: on,
+            inMutuallyExclusiveGroup: true,
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 minimumSize: const Size(88, 44),
@@ -115,7 +123,7 @@ class _GoalMarksState extends ConsumerState<GoalMarks> {
                 side: BorderSide(color: on ? c.primary : c.border),
                 shape: const RoundedRectangleBorder(borderRadius: AppRadius.md),
               ),
-              onPressed: _busy ? null : run,
+              onPressed: _busy ? null : (on ? () {} : run),
               child: Text(label),
             ),
           ),
@@ -127,7 +135,8 @@ class _GoalMarksState extends ConsumerState<GoalMarks> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            button(l.reviewGoalAchieved, achieved, () => _save(achieved ? 1 : 2)),
+            button(overdue ? l.reviewGoalUnconfirmed : l.reviewGoalOngoing, !achieved && !missed, () => _save(1)),
+            button(l.reviewGoalAchieved, achieved, () => _save(2)),
             button(l.reviewGoalMissed, missed, _miss),
           ],
         ),
