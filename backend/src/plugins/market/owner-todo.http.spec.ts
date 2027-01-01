@@ -9,6 +9,7 @@ import { jwks, KID, loginKeys, LOGIN_URL, newKeyPair, sessionConfig, signToken }
 import { TokenVerifier } from '../../session/token-verifier';
 import { createPluginsApp, PLUGINS_ENTITIES, resetPluginsDb } from '../testing/plugins-http-fixture';
 import { OwnerTodoController } from './owner-todo.controller';
+import { OwnerTokenGuard } from '../../owner/owner-token.guard';
 
 vi.setConfig({ testTimeout: 30_000 });
 

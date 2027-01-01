@@ -125,6 +125,7 @@ sequenceDiagram
 
 - App 用 `Authorization` 头，网页用登录服务发的 Cookie；Cookie 写请求和语音握手要求 `Origin` 是秘书自己。
 - 站长后台（curryxu.com/admin）由登录服务调 `GET /api/internal/owner/todo` 取等审核和被反映问题的插件：只认它签的 60 秒后台取数令牌，主体要在插件审核人名单里。
+- 后台的统计走 `GET /api/internal/owner/overview`、`POST /api/internal/owner/users`、`POST /api/internal/owner/user`，认证相同：只读使用记录和插件安装记录，关掉使用统计的账号只回「关了」，每一步操作只给拼好的中文句子。
 - 改密码和封禁最长 15 分钟后生效；注销由登录服务通知 `/api/internal/account-events`，立即生效。
 - 昵称和 curryxu.com 账号共用，秘书存一份副本（令牌带 `nickname_rev` 时启用，登录服务 2026-12-28 起带）：
   - 在账号页改的：令牌里的 `nickname_rev` 比库里大时，秘书更新昵称。
