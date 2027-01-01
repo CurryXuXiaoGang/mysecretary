@@ -41,6 +41,8 @@ export const MESSAGES = {
   'task.badParent': { zh: '上级任务不存在，先用 query_tasks 查到对的编号', en: "That parent task doesn't exist. Look up the right id with query_tasks." },
   'task.goalNotLinkable': { zh: '只有日级任务能算到目标里，目标本身不能归到别的目标', en: "Only day-level tasks can count toward goals; goals can't be linked to other goals." },
   'task.goalPlanLocked': { zh: '这是照「{title}」的练习计划排的，次数要靠这个目标数，不能从它里面去掉；可以另外算到别的目标里', en: 'This practice session was scheduled by the plan for "{title}", which counts sessions with it, so it can\'t be removed from that goal. It can also count toward other goals.' },
+  'task.badUpperGoal': { zh: '只能算在自己的、更大级别、日期包含这个目标到期那天、没有取消的目标里', en: "A goal can only be part of one of your own larger goals that isn't cancelled and whose dates include this goal's due date." },
+  'task.oneUpperGoal': { zh: '一个目标最多算在一个更大的目标里', en: 'A goal can be part of only one larger goal.' },
   'task.tooManyGoals': { zh: '一条任务最多算在 10 个目标里', en: 'A task can count toward at most 10 goals.' },
   'task.tasksKept': { zh: '有 {count} 条还算在别的目标里，留下了，只去掉和这个目标的关系，告诉用户', en: '{count} tasks also count toward other goals, so they were kept and only unlinked from this one. Tell the user.' },
   'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },

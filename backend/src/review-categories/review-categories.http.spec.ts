@@ -783,6 +783,18 @@ describe.skipIf(!ds)('/review-categories（真库、真登录守卫、真扣点�
     });
   });
 
+  describe('目标挂在更大的目标里', () => {
+    it('归到月目标的事，看年时算在它挂着的年目标上', async () => {
+      const year = await goal('身体变好', 1, '2026-01-01', '2026-12-31');
+      const month = await goal('减重');
+      await ds!.query('UPDATE tasks SET goal_ids = $2 WHERE id = $1', [month, [year]]);
+      await done('跑步', '2026-12-08', { goal_id: month });
+
+      expect((await view('2026')).goals).toEqual([expect.objectContaining({ goalId: year, count: 1 })]);
+      expect((await view()).goals).toEqual([expect.objectContaining({ goalId: month, count: 1 })]);
+    });
+  });
+
   describe('改分类', () => {
     it('对同名的事都生效，之后因为新目标又归类也不改回去', async () => {
       const id = await done('游泳', '2026-12-01');

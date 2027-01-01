@@ -261,6 +261,7 @@ erDiagram
 | `2027-01-03-review-categories.sql` | 新建 `review_labels`、`review_label_claims` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-plugin-market.sql` | 新建 `market_plugins`、`market_reports` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-04-multi-goal-links.sql` | `tasks` 增加 `goal_ids`、`dropped_goal_ids` 两列（`bigint[]`，默认空），从 `goal_id` 回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-05-goal-levels.sql` | 目标挂着更大目标的 `parent_id` 改记到 `goal_ids` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

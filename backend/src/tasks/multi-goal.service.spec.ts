@@ -186,8 +186,8 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
       expect((await tasks.goalsOfTasks(user, await tasks.getTasksByIds(user, [task]))).get(task)).toEqual([]);
     });
 
-    it('目标本身不能加目标', async () => {
-      await expect(add(await goal('甲'), await goal('乙'))).rejects.toMatchObject({ key: 'task.goalNotLinkable' });
+    it('目标只能算进级别更大的目标', async () => {
+      await expect(add(await goal('甲'), await goal('乙'))).rejects.toMatchObject({ key: 'task.badUpperGoal' });
     });
 
     it('两处同时加：两个都在', async () => {

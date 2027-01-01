@@ -10,6 +10,7 @@ import { TaskChangeContext, TaskSnapshot, TaskSubtreeSnapshot, TaskUndoService, 
 import { TaskUpdateError, taskNotFound } from './task-errors';
 import { bySize, GOAL_LEVELS, goalRank, isGoal, isSplit } from './goal-levels';
 import { countedGoals, linkedIds, MAX_GOALS_PER_TASK } from './goal-links';
+import { buildGoalTree, upperIdOf, type GoalTree } from './goal-tree';
 import { cleanNote, withTaskHistory } from './task-history';
 import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
@@ -52,6 +53,9 @@ export type TaskFields = Partial<Task> & { addGoalIds?: string[]; removeGoalIds?
 export interface TaskDetailExtras {
   goals?: CountedGoal[];
   goalOptions?: GoalBrief[];
+  /** 目标算在哪个更大的目标里，和可以选的 */
+  upperGoal?: GoalBrief | null;
+  upperOptions?: GoalBrief[];
   split?: boolean;
   outcome?: GoalOutcome;
   practices?: number;
@@ -60,7 +64,8 @@ export interface TaskDetailExtras {
 
 export type PeriodReview = { view: ReviewView; period: string; start: string; end: string; previous: string | null; next: string | null }
   & MonthlyReview & ReviewGoals
-  & { overdueGoals: ReviewGoal[]; overdueCount: number; laterGoals: ReviewGoal[]; laterCount: number };
+  & { overdueGoals: ReviewGoal[]; overdueCount: number; laterGoals: ReviewGoal[]; laterCount: number }
+  & { current: boolean; future: boolean; goalTree: GoalTree };
 
 export interface TurnChanges {
   created: number;
@@ -161,6 +166,12 @@ export class TasksService {
     return counts;
   }
 
+  // 按层级列的目标：上下级要看全部没取消的目标才算得出来
+  private async goalTree(userId: string, period: Period, today: string, timezone?: string, focus?: string): Promise<GoalTree> {
+    const all = await this.reviewGoals(userId).getMany();
+    return buildGoalTree(all, period, today, await this.practiceCounts(userId, all, today, timezone), focus);
+  }
+
   // 这一期到期的目标和它们的结果
   async getReviewGoals(userId: string, periodKey: string, today: string, timezone?: string): Promise<ReviewGoals> {
     const goals = await this.goalsIn(userId, requirePeriod(periodKey));
@@ -184,11 +195,12 @@ export class TasksService {
   }
 
   // 一期（周、月、季、年）的复盘；periodKey 是周期编号，today 按用户时区算好传进来
-  async getMonthlyReview(userId: string, periodKey: string, today: string, timezone?: string): Promise<PeriodReview> {
+  async getMonthlyReview(userId: string, periodKey: string, today: string, timezone?: string, focus?: string): Promise<PeriodReview> {
     const period = requirePeriod(periodKey);
     const { view, key, start, end } = period;
     const daily = () => this.taskRepo.createQueryBuilder('t').where('t.user_id = :userId AND t.level = 4 AND t.status != 3', { userId });
-    const [tasks, hasEarlierTask, hasEarlierGoal, goals, others] = await Promise.all([
+    const future = start > today;
+    const [tasks, hasEarlierTask, hasEarlierGoal, goals, others, goalTree] = await Promise.all([
       daily()
         .select(['t.id', 't.title', 't.periodStart', 't.startTime', 't.status', 't.originalDate', 't.postponeCount'])
         .andWhere(`${FIRST_DATE} BETWEEN :start AND :end`, { start, end })
@@ -198,17 +210,22 @@ export class TasksService {
       this.reviewGoals(userId).andWhere('t.level IN (:...due) AND t.period_end < :start', { due: listedLevels(view), start }).getExists(),
       this.getReviewGoals(userId, key, today, timezone),
       this.otherGoals(userId, period, today, timezone),
+      this.goalTree(userId, period, today, timezone, focus),
     ]);
     return {
       view,
       period: key,
       start,
       end,
-      previous: hasEarlierTask || hasEarlierGoal ? shiftPeriod(period, -1).key : null,
+      // 从下级点过来的可能是还没到的那一期，得能翻回来
+      previous: hasEarlierTask || hasEarlierGoal || future ? shiftPeriod(period, -1).key : null,
       next: end < today ? shiftPeriod(period, 1).key : null,
       ...buildMonthlyReview(tasks, today),
       ...goals,
       ...others,
+      current: start <= today && today <= end,
+      future,
+      goalTree,
     };
   }
 
@@ -342,7 +359,14 @@ export class TasksService {
       }),
       this.taskRepo.count({ where: where.map((of) => ({ ...of, status: 2 })) }),
     ]);
+    // 没取消的更大目标里，日期包含它到期那天的可以选；现在挂着的总在单子里
+    const others = await this.reviewGoals(userId).getMany();
+    const byId = new Map(others.map((other) => [String(other.id), other]));
+    const upper = byId.get(upperIdOf(goal, byId) as string);
+    const options = others.filter((other) => this.canBeUpper(other, goal) || other === upper);
     return {
+      upperGoal: upper ? goalBrief(upper) : null,
+      upperOptions: options.sort((a, b) => bySize(a, b) || a.periodEnd.localeCompare(b.periodEnd)).map(goalBrief),
       split,
       outcome,
       practices: count,
@@ -425,6 +449,7 @@ export class TasksService {
   private async placeUnderGoal(manager: EntityManager, data: Partial<Task>): Promise<Partial<Task>> {
     const daily = data.level === 4;
     let goalIds = [...new Set(data.goalIds ?? [])];
+    if (!daily && isGoal(data.level)) return this.placeUnderUpper(manager, data, goalIds);
     if (goalIds.length > 0 && !daily) throw new TaskUpdateError('task.badGoal');
     for (const goalId of goalIds) await this.requireGoal(manager, data.userId, goalId);
     // 上级得是自己的任务：编号是模型给的
@@ -451,6 +476,48 @@ export class TasksService {
     return { ...task, goalIds, goalId: goalIds[0] ?? null };
   }
 
+  // 建目标时挂上级：说了的要对得上；用 parent_id 指着更大目标的改记成同一种关系
+  private async placeUnderUpper(manager: EntityManager, data: Partial<Task>, goalIds: string[]): Promise<Partial<Task>> {
+    if (goalIds.length > 1) throw new TaskUpdateError('task.oneUpperGoal');
+    const repo = manager.getRepository(Task);
+    const find = (id: string) => (/^\d{1,18}$/.test(id) ? repo.findOne({ where: { id, userId: data.userId } }) : null);
+    if (goalIds.length === 1) await this.requireUpper(manager, data as Task, goalIds[0]);
+    if (!data.parentId) return goalIds.length ? { ...data, goalIds, goalId: goalIds[0] } : data;
+    const parent = await find(data.parentId);
+    if (!parent) throw new TaskUpdateError('task.badParent');
+    if (!isGoal(parent.level) || goalRank(parent.level) <= goalRank(data.level!)) return data;
+    const upper = goalIds[0] ?? String(parent.id);
+    return { ...data, parentId: null, goalIds: [upper], goalId: upper };
+  }
+
+  private canBeUpper(upper: Task, goal: Pick<Task, 'level' | 'periodEnd'>): boolean {
+    return upper.status !== 3 && goalRank(upper.level) > goalRank(goal.level) && upper.periodStart <= goal.periodEnd && goal.periodEnd <= upper.periodEnd;
+  }
+
+  private async requireUpper(manager: EntityManager, goal: Pick<Task, 'userId' | 'level' | 'periodEnd'>, id: string): Promise<Task> {
+    const upper = /^\d{1,18}$/.test(id) ? await manager.getRepository(Task).findOne({ where: { id, userId: goal.userId } }) : null;
+    if (!upper || !this.canBeUpper(upper, goal)) throw new TaskUpdateError('task.badUpperGoal');
+    return upper;
+  }
+
+  // 目标的上级：goal_ids 最多一个。加一个就换掉原来的；去掉也把旧写法的 parent_id 摘掉
+  private async changeUpper(
+    manager: EntityManager, goal: Task, add: string[], remove: string[],
+  ): Promise<Pick<Task, 'parentId' | 'goalId' | 'goalIds' | 'droppedGoalIds'> | null> {
+    const adding = [...new Set(add)];
+    if (adding.length > 1) throw new TaskUpdateError('task.oneUpperGoal');
+    const rows = await manager.getRepository(Task).find({ where: { userId: goal.userId, id: In([...linkedIds(goal), ...(goal.parentId ? [goal.parentId] : [])]) } });
+    const current = upperIdOf(goal, new Map(rows.map((row) => [String(row.id), row])));
+    let next = current;
+    if (current && remove.includes(current)) next = null;
+    // 已经挂着的再说一遍不查日期：改过期以后对不上了也留着
+    if (adding.length === 1 && adding[0] !== current) next = String((await this.requireUpper(manager, goal, adding[0])).id);
+    else if (adding.length === 1) next = current;
+    if (next === current) return null;
+    const parentId = goal.parentId && String(goal.parentId) === current ? null : goal.parentId;
+    return { parentId, goalId: next, goalIds: next ? [next] : [], droppedGoalIds: goal.droppedGoalIds ?? [] };
+  }
+
   // 自己的、没有取消的目标；kept 是已经算着的那些，取消了也能原样留着。编号是模型或客户端给的，不像编号的不拿去查
   private async requireGoal(manager: EntityManager, userId: string, goalId: string, kept: string[] = []): Promise<void> {
     const goal = /^\d{1,18}$/.test(goalId) ? await manager.getRepository(Task).findOne({ where: { id: goalId, userId } }) : null;
@@ -462,6 +529,7 @@ export class TasksService {
     manager: EntityManager, task: Task, add: string[], remove: string[],
   ): Promise<Pick<Task, 'parentId' | 'goalId' | 'goalIds' | 'droppedGoalIds'> | null> {
     if (add.length === 0 && remove.length === 0) return null;
+    if (isGoal(task.level)) return this.changeUpper(manager, task, add, remove);
     if (task.level !== 4) throw new TaskUpdateError('task.goalNotLinkable');
     const { userId } = task;
     const source = (await countedGoals(manager, userId, [task])).get(String(task.id))!.source;
@@ -655,6 +723,10 @@ export class TasksService {
 
   private async withGoalTitles(manager: EntityManager, userId: string, task: Task, wanted: boolean): Promise<Task & { goals?: string[] }> {
     if (!wanted) return task;
+    if (isGoal(task.level)) {
+      const rows = await manager.getRepository(Task).find({ where: { userId, id: In(linkedIds(task)), level: In(GOAL_LEVELS) } });
+      return Object.assign(task, { goals: rows.map((row) => row.title) });
+    }
     const { source, linked } = (await countedGoals(manager, userId, [task])).get(String(task.id))!;
     return Object.assign(task, { goals: [...(source ? [source] : []), ...linked].map((goal) => goal.title) });
   }
