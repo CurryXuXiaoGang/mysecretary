@@ -257,18 +257,18 @@ button.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:
 /* 插件自己的页面 */
 .page .bar>a:last-child{flex:none;font-size:13px}
 .blocks{display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}
-.blocks>p{margin:0}.blocks>h3{margin:8px 0 0;font-size:13px;color:var(--text2)}
+:is(.blocks,.blocks.split>div)>p{margin:0}:is(.blocks,.blocks.split>div)>h3{margin:8px 0 0;font-size:13px;color:var(--text2)}
 .question{display:flex;flex-direction:column;gap:12px;scroll-margin:16px 0} /* 提示条和它的按钮；滚过来时离屏幕边留一点 */
-:is(.blocks,.question)>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
+:is(.blocks,.blocks.split>div,.question)>.copyable>.copybox:not(.always){display:inline-flex;margin:-4px 0 -4px 8px} /* 负边距：不把这一行撑高 */
 @media (hover:hover){
   /* 平时藏着的不能放在文字后面：正好写满一行时会空出一行。浮在右下角，和卡片一样 */
-  :is(.blocks,.question)>.copyable{position:relative}
-  :is(.blocks,.question)>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
-  :is(.blocks,.question)>.notice>.copybox:not(.always){right:8px;bottom:7px}
+  :is(.blocks,.blocks.split>div,.question)>.copyable{position:relative}
+  :is(.blocks,.blocks.split>div,.question)>.copyable>.copybox:not(.always){position:absolute;right:0;bottom:-2px;margin:0;border-radius:8px;background:var(--card)}
+  :is(.blocks,.blocks.split>div,.question)>.notice>.copybox:not(.always){right:8px;bottom:7px}
 }
 /* 图和手机一样铺满一行（聊天气泡的宽度跟着内容，那里还是 300）；右下角是最后一天的日期，「复制」放右上角 */
-.blocks>.chart{position:relative}.blocks>.chart>.plot{width:auto}
-.blocks>.chart>.copybox:not(.always){position:absolute;inset:0 0 auto auto;margin:0}
+.blocks .chart{position:relative}.blocks .chart>.plot{width:auto}
+.blocks .chart>.copybox:not(.always){position:absolute;inset:0 0 auto auto;margin:0}
 .toasts{position:fixed;z-index:2;inset:auto 16px 24px;display:flex;justify-content:center;pointer-events:none}
 .toast{max-width:480px;padding:8px 16px;border-radius:12px;background:var(--text);color:var(--card);font-size:13px}
 @media (prefers-color-scheme:dark){.toast{border:1px solid var(--border);background:var(--subtle);color:var(--text)}}
@@ -340,3 +340,30 @@ a.newplugin{display:inline-flex;align-items:center;min-height:36px;font-weight:6
   .list.cardgrid li{align-content:stretch;border:1px solid var(--border);border-radius:12px;background:var(--card)}
 }
 @media (min-width:1024px){.list.cardgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* 插件页：卡片排两三列；有输入框或图的，左边写、右边看。长文字和按钮不拉满 */
+.pluginpage>.blocks{padding-inline:0}
+.pluginpage.wide>.blocks:not(.split)>:not(.cards){width:100%;max-width:720px}
+.page.wide>.bar{padding-inline:0} /* 页面自己已经留白 */
+.blocks.split>div{display:flex;flex-direction:column;gap:12px;min-width:0}.blocks.split>div>h3:first-child{margin-top:0}
+@media (min-width:640px) and (max-width:899px){.pluginpage .blocks.split .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:640px){.pluginpage .blocks:not(.split) .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:900px){.blocks.split{display:grid;grid-template-columns:380px minmax(0,1fr);gap:24px;align-items:start}}
+@media (min-width:1024px){.pluginpage .blocks .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pluginpage .blocks:not(.split) .cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* 插件详情：左边说明，右边操作 */
+.detailcols{display:grid;grid-template-columns:minmax(0,1fr)}.detailcols>div{min-width:0}
+@media (min-width:900px){.detailcols{grid-template-columns:minmax(0,1fr) 320px;gap:32px;align-items:start}.detailcols .ops{margin-top:16px}.detailcols>div:first-child>.ops{max-width:320px}.detailcols .notes{max-width:720px}}
+/* 复盘 */
+.review>.tabs,.review>.row{max-width:480px;margin-inline:auto}
+@media (min-width:900px){
+  .reviewcols{display:grid;grid-template-columns:380px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:24px;align-items:start}
+  .rvsum{grid-area:1/1}.rvmore{grid-area:2/1}.rvgoals{grid-area:1/2/3/3}.rvgoals>h3:first-child{margin-top:8px}
+  /* 右边没有可放的（过去的一期没有目标）：左边一栏放中间 */
+  .reviewcols:has(>.rvgoals:empty){display:block;max-width:720px;margin-inline:auto}
+}
+@media (min-width:1024px){.rvgoals .tree{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}.rvgoals .tree>li{margin:0}.rvgoals .tree>li.weak{grid-column:1/-1}}
+/* 任务详情：左边任务，右边聊天 */
+@media (min-width:900px){
+  .taskpage{display:grid;grid-template-columns:380px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .taskpage>.bar{grid-column:1/-1}.taskpage>.detail,.taskpage>.detail:has(.goalpick){max-height:none;min-height:0;padding-inline:0 16px}
+  .taskpage>.main{border-left:1px solid var(--border)}
+}

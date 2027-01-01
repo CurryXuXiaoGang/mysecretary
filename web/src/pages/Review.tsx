@@ -133,7 +133,7 @@ export function Review({ user }: { user: User }) {
   const laterCount = data?.laterCount ?? 0;
   const overdueCount = (data?.overdueCount ?? 0) + overdue.length - (data?.overdueGoals?.length ?? 0); // 放回去的也算上
   return (
-    <div className="app page">
+    <div className="app page wide reviewpage">
       {drilled ? <PageHeader title={t('reviewTitle')} onBack={back} /> : <h2 className="unseen">{t('reviewTitle')}</h2>}
       <div className="plugins review" {...scroll}>
         <div className="tabs row">
@@ -154,6 +154,9 @@ export function Review({ user }: { user: User }) {
         {error && <p className="error">{error} <button onClick={() => void again()}>{t('retry')}</button></p>}
         {!data && !error && <p className="weak">{t('loading')}</p>}
         {data?.planned === 0 && !future && !goalsListed && !overdueCount && !laterCount && <div className="empty"><b>{t(perView('reviewEmpty', view))}</b><span className="weak">{t('reviewEmptyHint')}</span></div>}
+        {/* 宽屏：进度和各时段在左，目标在右；窄屏按这个先后单栏 */}
+        <div className="reviewcols">
+        <div className="rvsum">
         {data !== undefined && data.planned > 0 && (
           <div className="card">
             {now && <div className="weak">{t(perView('reviewSoFar', view))}</div>}
@@ -163,10 +166,14 @@ export function Review({ user }: { user: User }) {
             {!future && <div className="weak">{t(now ? 'reviewHintNow' : 'reviewHintPast')}</div>}
           </div>
         )}
+        </div>
+        <div className="rvgoals">
         {tree && data && (
           <ReviewGoals view={view} year={data.period?.slice(0, 4)} now={now} focus={focus} onSaved={() => latest.current()} tree={tree}
             overdue={overdue} overdueCount={overdueCount} onOverdueMarked={onOverdueMarked} later={data.laterGoals ?? []} laterCount={laterCount} />
         )}
+        </div>
+        <div className="rvmore">
         {data && <ReviewCategories key={`time-${data.period}`} period={data.period} review={data} />}
         {data !== undefined && data.planned > 0 && (
           <>
@@ -206,6 +213,8 @@ export function Review({ user }: { user: User }) {
           </>
         )}
         {data && !future && (data.planned > 0 || goalsListed > 0) && <ReviewAdvice key={data.period} period={data.period} view={view} review={data} />}
+        </div>
+        </div>
       </div>
       <InlineChat user={user} context={viewing ? { type: 'review', period: viewing } : undefined} entry="review_inline" hint={t(perView('inlineChatHintReview', view))} draft={draft} />
     </div>
