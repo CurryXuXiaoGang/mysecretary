@@ -122,7 +122,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
 | 使用统计自建，存在现有 PostgreSQL 的 `usage_events`、`usage_daily` 两张表，报表用脚本出 | `backend/src/analytics/`、`deploy/stats.sh`；`usage_events` 没有 `user_id`，不在 `PERSONAL_TABLES` 里，注销和关开关时按摘要删 | 「零新增服务，SQL 直接出报表」；放弃看板网页：「要做鉴权和界面，第一版不值得」（`changes/archive/2026-12-30-add-usage-analytics/design.md` D1、D7）；之后站长后台在 curryxu.com，秘书只给取数接口（`ops/owner-console`） |
-| 任务归到目标用单独的 `tasks.goal_id`，不复用 `parent_id`，不建外键 | `parent_id` 表示从目标拆出来的，`goal_id` 只记在 `parent_id` 为空的日级任务上；读时按同一用户、是目标来核对；`task/goal-link` | 「用户自己记的「周六爬山」归到减肥目标，不该因为删目标就没了，也不该挤掉当天的练习。」（变更 `add-standalone-goals` 的 design D3） |
+| 任务算在哪些目标里用 `tasks.goal_ids` 数组，不建关系表和外键 | 「算在哪些目标里」是上级链里最近的目标加上 `goal_ids`；`parent_id` 仍表示从哪拆出来的，去掉原目标就清掉它；读时按同一用户、是目标来核对；`task/goal-link` | 关系表要另写一套撤销和删除；归过去的记在 `parent_id` 上的话，删目标会连累自己记的事 |
 | 季目标是层级 5，不重编号 | `tasks/goal-levels.ts`：大小顺序 1 > 5 > 2 > 3，按层级排序和比大小都要经过它 | 「不重编号：现有数据和撤销快照里存着 1–4。代价是编号顺序不再等于大小顺序」（同上 D2） |
 
 下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 四节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
