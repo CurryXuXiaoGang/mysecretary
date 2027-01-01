@@ -28,12 +28,15 @@ const SPEC: NotesPluginSpec = {
     label: { zh: 'API Key', en: 'API Key' },
     steps: [
       {
-        zh: '用手机号登录网易智能开发者平台（要和有道云笔记账号绑定的手机号是同一个）',
-        en: 'Sign in to the NetEase developer platform with your phone number (the same one linked to your Youdao Note account)',
+        zh: '先在有道云笔记里绑定手机号（用微信、邮箱注册的账号尤其要看一下，绑过就跳过）',
+        en: 'First link a phone number to your Youdao Note account (check this if you signed up with WeChat or email; skip if already linked)',
       },
-      { zh: '在平台里创建 API Key', en: 'Create an API Key on the platform' },
-      { zh: '复制整串', en: 'Copy the whole key' },
-      { zh: '回到这里粘贴', en: 'Come back and paste it here' },
+      {
+        zh: '点下面的链接打开网易智能开发者平台，用同一个手机号登录（换别的手机号，读不到你的笔记）',
+        en: 'Open the NetEase developer platform with the link below and sign in with that same phone number (another number cannot reach your notes)',
+      },
+      { zh: '在那个平台上创建一个 API Key，把整串复制下来', en: 'Create an API Key on that platform and copy the whole string' },
+      { zh: '回到这里，粘贴到下面的框里，点「同意并连接有道云笔记」', en: 'Come back, paste it into the box below and tap “Agree and connect Youdao Note”' },
     ],
   },
   descriptions: {

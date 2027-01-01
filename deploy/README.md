@@ -597,7 +597,7 @@ deploy/restart.sh
 
 ## 有道云笔记（可选，名单）
 
-用户在插件详情页填自己的有道 API Key 连接，我们不需要注册应用。只对 `youdao_notes.allowed_user_ids` 里的用户可见；空列表或不写时谁都看不到。要先有 `plugins.token_keys`（见上一节）。写明有道的隐私政策上线之前不填名单。
+用户在插件详情页填自己的有道 API Key 连接，我们不需要注册应用。只对 `youdao_notes.allowed_user_ids` 里的用户可见，名单里写 `"*"` 就对所有人开放（YAML 里要带引号）；空列表或不写时谁都看不到。要先有 `plugins.token_keys`（见上一节）。写明有道的隐私政策上线之前不填名单。
 
 ```yaml
 youdao_notes:

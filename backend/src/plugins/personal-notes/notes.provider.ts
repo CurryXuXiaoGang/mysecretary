@@ -117,7 +117,7 @@ export class NotesProvider implements PluginProvider {
   }
 
   isAvailableTo(audience: PluginAudience): boolean {
-    return this.allowedUserIds.includes(audience.userId);
+    return this.allowedUserIds.includes('*') || this.allowedUserIds.includes(audience.userId);
   }
 
   async getPage(ctx: PluginUserContext): Promise<PluginPage> {
