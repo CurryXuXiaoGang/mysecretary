@@ -39,6 +39,8 @@ import type { NotesProvider } from './personal-notes/notes.provider';
 import { YoudaoBackend } from './youdao-notes/youdao.backend';
 import { ConnectionFolderStore } from './personal-notes/note-folders';
 import { youdaoNotesProvider } from './youdao-notes/youdao.plugin';
+import { YinxiangBackend } from './yinxiang-notes/yinxiang.backend';
+import { yinxiangNotesProvider } from './yinxiang-notes/yinxiang.plugin';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { PluginProvider } from './plugin.types';
 import type { TokenCrypto } from './token-crypto';
@@ -75,6 +77,8 @@ const AI_NEWS_CANDIDATES = Symbol('AI_NEWS_CANDIDATES');
 const FEISHU_CONFIG = Symbol('FEISHU_CONFIG');
 // 有道云笔记的提供者令牌；外部不使用
 const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
+// 印象笔记的提供者令牌；外部不使用
+const YINXIANG_NOTES = Symbol('YINXIANG_NOTES');
 
 @Module({
   imports: [
@@ -208,16 +212,26 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
           : null,
       inject: [PLUGIN_TOKEN_CRYPTO, ConfigService, DataSource],
     },
+    // --- 印象笔记（没配加密主密钥时为 null；名单为空对所有人不可见）---
+    {
+      provide: YINXIANG_NOTES,
+      useFactory: (crypto: TokenCrypto | null, config: ConfigService, ds: DataSource): NotesProvider | null =>
+        crypto
+          ? yinxiangNotesProvider(new YinxiangBackend(), readNoteAllowedIds(config, 'yinxiang_notes'), new ConnectionFolderStore(ds))
+          : null,
+      inject: [PLUGIN_TOKEN_CRYPTO, ConfigService, DataSource],
+    },
     // --- 登记处（拆解方案从仓库的文件里读）---
     {
       provide: PLUGIN_PROVIDERS,
-      useFactory: (aiNews: AiNewsProvider, feishu: FeishuNotesProvider | null, youdao: NotesProvider | null): PluginProvider[] => [
+      useFactory: (aiNews: AiNewsProvider, feishu: FeishuNotesProvider | null, youdao: NotesProvider | null, yinxiang: NotesProvider | null): PluginProvider[] => [
         aiNews,
         ...(feishu ? [feishu] : []),
         ...(youdao ? [youdao] : []),
+        ...(yinxiang ? [yinxiang] : []),
         ...loadGoalPlans(GOAL_PLANS_DIR, new Logger('GoalPlans')).map(p => new GoalPlanProvider(p)),
       ],
-      inject: [AiNewsProvider, FeishuNotesProvider, YOUDAO_NOTES],
+      inject: [AiNewsProvider, FeishuNotesProvider, YOUDAO_NOTES, YINXIANG_NOTES],
     },
   ],
   exports: [PluginRuntime, PluginRegistry, PluginDirectory, PluginInstallationsService, PluginChatBridge, UserPluginsService, PackageKinds, MarketService],
