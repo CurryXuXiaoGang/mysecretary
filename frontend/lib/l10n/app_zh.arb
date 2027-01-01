@@ -1344,6 +1344,12 @@
   "@taskGoalLinked": {
     "placeholders": {"total": {"type": "int"}, "done": {"type": "int"}}
   },
+  "taskUpper": "算在哪个更大的目标里",
+  "taskUpperNone": "没有",
+  "taskUpperNoOptions": "没有可以选的更大目标",
+  "taskUpperPick": "选一个更大的目标",
+  "taskUpperHint": "只列级别更大、日期包含它到期那天的目标",
+  "taskUpperClear": "不算在任何目标里",
   "reviewCategoriesTitle": "时间花在哪",
   "reviewCategoriesTotal": "打勾 {count} 件 · {time}，按计划时长算",
   "@reviewCategoriesTotal": {

@@ -2876,6 +2876,25 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get taskUpper => 'Part of a larger goal';
+
+  @override
+  String get taskUpperNone => 'None';
+
+  @override
+  String get taskUpperNoOptions => 'No larger goal to choose';
+
+  @override
+  String get taskUpperPick => 'Pick a larger goal';
+
+  @override
+  String get taskUpperHint =>
+      'Only larger goals whose dates include this goal\'s due date are listed';
+
+  @override
+  String get taskUpperClear => 'Not part of any goal';
+
+  @override
   String get reviewCategoriesTitle => 'Where the time went';
 
   @override

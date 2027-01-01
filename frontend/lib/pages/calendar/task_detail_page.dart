@@ -129,14 +129,17 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     return _refresh();
   }
 
-  Future<void> _pickGoals(List<Map<String, dynamic>> goals, List<Map<String, dynamic>> options) async {
+  Future<void> _pickGoals(List<Map<String, dynamic>> goals, List<Map<String, dynamic>> options) =>
+      _openSheet(GoalPickSheet(goals: goals, options: options, save: _saveGoals));
+
+  Future<void> _openSheet(Widget sheet) async {
     setState(() => _goalError = null);
     _sheetOpen = true;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => GoalPickSheet(goals: goals, options: options, save: _saveGoals),
+      builder: (_) => sheet,
     );
     _sheetOpen = false;
   }
@@ -333,6 +336,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           _infoRow(Icons.timer_outlined, l.taskDetailEstimate, l.taskDetailEstimateValue(task.estimatedDurationMin!)),
         _infoRow(Icons.info_outline, l.taskDetailStatus, task.statusLabel(l)),
         if (task.level == 4) ..._goalRows(),
+        if (isGoal) ..._upperRows(),
         if (task.description != null && task.description!.isNotEmpty) ...[
           const SizedBox(height: 16),
           Row(
@@ -365,15 +369,88 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final goals = (_detail!['goals'] as List<dynamic>).cast<Map<String, dynamic>>();
     final options = (_detail!['goalOptions'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
     final weak = AppText.body.copyWith(color: c.textWeak);
+    return _pickCard(
+      key: const Key('task-goal'),
+      label: l.taskGoal,
+      onEdit: options.isEmpty ? null : () => _pickGoals(goals, options),
+      children: [
+        if (goals.isEmpty) ...[
+          const SizedBox(height: 4),
+          Text(options.isEmpty ? l.taskGoalNoneCovering : l.taskGoalEmpty, style: weak),
+        ],
+        for (final goal in goals) ...[
+          const SizedBox(height: 4),
+          Text.rich(TextSpan(
+            text: goal['title'] as String,
+            style: AppText.body.copyWith(color: c.textPrimary),
+            children: [
+              TextSpan(text: ' · ${goalMetaText(l, goal, split: goal['from'] == 'split')}', style: weak),
+            ],
+          )),
+        ],
+      ],
+    );
+  }
+
+  /// 目标算在哪个更大的目标里，最多一个
+  List<Widget> _upperRows() {
+    final c = context.colors;
+    final l = context.l10n;
+    // 旧服务端没有这一项
+    if (_detail!['upperOptions'] == null) return const [];
+    final upper = _detail!['upperGoal'] as Map<String, dynamic>?;
+    final options = (_detail!['upperOptions'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final weak = AppText.body.copyWith(color: c.textWeak);
+    return _pickCard(
+      key: const Key('task-upper'),
+      label: l.taskUpper,
+      onEdit: options.isEmpty ? null : () => _openSheet(UpperGoalSheet(upper: upper, options: options, save: _saveGoals)),
+      children: [
+        const SizedBox(height: 4),
+        if (upper == null)
+          Text(options.isEmpty ? l.taskUpperNoOptions : l.taskUpperNone, style: weak)
+        else ...[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Semantics(
+              link: true,
+              child: InkWell(
+                borderRadius: AppRadius.sm,
+                onTap: () async {
+                  await context.push('/task/${upper['id']}');
+                  if (mounted) await _reload();
+                },
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 40),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Text(upper['title'] as String, style: AppText.body.copyWith(color: c.primary)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Text(goalMetaText(l, upper, split: false), style: weak),
+        ],
+      ],
+    );
+  }
+
+  /// 「目标」那样的一块：名字在左，能改时右边写「改」、整块可点；下面是现在选的
+  List<Widget> _pickCard({required Key key, required String label, required VoidCallback? onEdit, required List<Widget> children}) {
+    final c = context.colors;
+    final l = context.l10n;
     return [
       const SizedBox(height: 8),
       Material(
-        key: const Key('task-goal'),
+        key: key,
         color: c.subtle,
         borderRadius: AppRadius.md,
         child: InkWell(
           borderRadius: AppRadius.md,
-          onTap: options.isEmpty || _picking ? null : () => _pickGoals(goals, options),
+          onTap: _picking ? null : onEdit,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
@@ -383,27 +460,14 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(l.taskGoal, style: weak)),
-                      if (options.isNotEmpty) ...[
+                      Expanded(child: Text(label, style: AppText.body.copyWith(color: c.textWeak))),
+                      if (onEdit != null) ...[
                         Text(l.taskGoalEdit, style: AppText.captionStrong.copyWith(color: c.primary)),
                         Icon(Icons.chevron_right, size: 20, color: c.primary),
                       ],
                     ],
                   ),
-                  if (goals.isEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(options.isEmpty ? l.taskGoalNoneCovering : l.taskGoalEmpty, style: weak),
-                  ],
-                  for (final goal in goals) ...[
-                    const SizedBox(height: 4),
-                    Text.rich(TextSpan(
-                      text: goal['title'] as String,
-                      style: AppText.body.copyWith(color: c.textPrimary),
-                      children: [
-                        TextSpan(text: ' · ${goalMetaText(l, goal, split: goal['from'] == 'split')}', style: weak),
-                      ],
-                    )),
-                  ],
+                  ...children,
                 ],
               ),
             ),

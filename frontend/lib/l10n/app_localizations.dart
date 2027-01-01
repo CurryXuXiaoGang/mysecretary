@@ -4898,6 +4898,42 @@ abstract class AppLocalizations {
   /// **'归到这个目标的事 {total} 件，打勾 {done} 件'**
   String taskGoalLinked(int total, int done);
 
+  /// No description provided for @taskUpper.
+  ///
+  /// In zh, this message translates to:
+  /// **'算在哪个更大的目标里'**
+  String get taskUpper;
+
+  /// No description provided for @taskUpperNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有'**
+  String get taskUpperNone;
+
+  /// No description provided for @taskUpperNoOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有可以选的更大目标'**
+  String get taskUpperNoOptions;
+
+  /// No description provided for @taskUpperPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选一个更大的目标'**
+  String get taskUpperPick;
+
+  /// No description provided for @taskUpperHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只列级别更大、日期包含它到期那天的目标'**
+  String get taskUpperHint;
+
+  /// No description provided for @taskUpperClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'不算在任何目标里'**
+  String get taskUpperClear;
+
   /// No description provided for @reviewCategoriesTitle.
   ///
   /// In zh, this message translates to:

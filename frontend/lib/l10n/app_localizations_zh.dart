@@ -2647,6 +2647,24 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get taskUpper => '算在哪个更大的目标里';
+
+  @override
+  String get taskUpperNone => '没有';
+
+  @override
+  String get taskUpperNoOptions => '没有可以选的更大目标';
+
+  @override
+  String get taskUpperPick => '选一个更大的目标';
+
+  @override
+  String get taskUpperHint => '只列级别更大、日期包含它到期那天的目标';
+
+  @override
+  String get taskUpperClear => '不算在任何目标里';
+
+  @override
   String get reviewCategoriesTitle => '时间花在哪';
 
   @override
