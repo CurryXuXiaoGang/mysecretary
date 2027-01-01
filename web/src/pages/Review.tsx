@@ -9,6 +9,7 @@ import { getLang, Key, t } from '../i18n';
 import { User } from '../types';
 import { PageHeader } from './PageHeader';
 import { ReviewAdvice } from './ReviewAdvice';
+import { ReviewCategories } from './ReviewCategories';
 import { GoalCounts, ReviewGoal, ReviewGoals } from './ReviewGoals';
 import { perView, ReviewView } from './reviewText';
 
@@ -122,7 +123,11 @@ export function Review({ user }: { user: User }) {
         <div className="tabs row">
           {views.map(([v, label]) => (
             // 切换以后看那一种的当前这一期
-            <button key={v} type="button" aria-pressed={v === view} onClick={() => { setKept(null); void go(`view=${v}`); }}>{t(label)}</button>
+            <button key={v} type="button" aria-pressed={v === view} onClick={() => {
+              if (v === view && now) return; // 已经是这一种的当前这一期：换地址会把下面几块重画，正在归类的就停了
+              setKept(null);
+              void go(`view=${v}`);
+            }}>{t(label)}</button>
           ))}
         </div>
         <div className="row between">
@@ -146,6 +151,7 @@ export function Review({ user }: { user: User }) {
           <ReviewGoals view={view} year={data.period?.slice(0, 4)} now={now} onSaved={() => latest.current()} goals={data.goals ?? []} counts={counts}
             overdue={overdue} overdueCount={overdueCount} onOverdueMarked={onOverdueMarked} later={data.laterGoals ?? []} laterCount={laterCount} />
         )}
+        {data && <ReviewCategories key={`time-${data.period}`} period={data.period} review={data} />}
         {data !== undefined && data.planned > 0 && (
           <>
             <h3>{t('reviewPeriodsTitle')}</h3>

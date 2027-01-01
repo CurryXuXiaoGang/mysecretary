@@ -16,6 +16,7 @@ import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
 import '../chat/widgets/inline_chat.dart';
 import 'advice_section.dart';
+import 'categories_section.dart';
 import 'goals_section.dart';
 import 'review_section.dart';
 
@@ -255,6 +256,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
             NoGoalsSection(view: view),
           if (review.laterCount > 0) goalsSection('later', l.reviewLaterTitle, review.laterGoals, review.laterCount),
           if (hasTasks) ...[
+            CategoriesSection(key: ValueKey('categories-${review.period}'), review: review),
             ReviewSection(
               title: l.reviewPeriodsTitle,
               child: Padding(
@@ -344,7 +346,11 @@ class _PeriodBar extends StatelessWidget {
                   ButtonSegment(value: value, label: FittedBox(fit: BoxFit.scaleDown, child: Text(label))),
               ],
               selected: {view},
-              onSelectionChanged: (picked) => onView(picked.firstOrNull ?? view),
+              onSelectionChanged: (picked) {
+                // 已经是当前这一期了：重取会把下面几块重画，正在归类的就停了
+                if (picked.isEmpty && (review?.isNow ?? false)) return;
+                onView(picked.firstOrNull ?? view);
+              },
             ),
           ),
           Row(
@@ -421,7 +427,7 @@ class _TotalCard extends StatelessWidget {
             Text(l.reviewPercent(total.percent ?? 0), style: AppText.display.copyWith(color: c.textPrimary)),
             Text(l.reviewTotal(total.planned, total.done), style: AppText.body.copyWith(color: c.textPrimary)),
             const SizedBox(height: 12),
-            _Meter(key: const ValueKey('meter-total'), percent: total.percent ?? 0),
+            ReviewMeter(key: const ValueKey('meter-total'), share: (total.percent ?? 0) / 100),
             const SizedBox(height: 12),
             Text(isNow ? l.reviewHintNow : l.reviewHintPast, style: small),
           ],
@@ -490,33 +496,8 @@ class _PeriodRow extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            _Meter(key: ValueKey('meter-${period.name}'), percent: percent),
+            ReviewMeter(key: ValueKey('meter-${period.name}'), share: percent / 100),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 横条：底是主色的淡底，填充是主色。做得少不是出错，所以不换警告色
-class _Meter extends StatelessWidget {
-  const _Meter({super.key, required this.percent});
-
-  final int percent;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return ClipRRect(
-      borderRadius: AppRadius.full,
-      child: Container(
-        height: 8,
-        color: c.primarySoft,
-        alignment: AlignmentDirectional.centerStart,
-        child: FractionallySizedBox(
-          widthFactor: percent / 100,
-          heightFactor: 1,
-          child: DecoratedBox(decoration: BoxDecoration(color: c.primary, borderRadius: AppRadius.full)),
         ),
       ),
     );

@@ -4759,6 +4759,216 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'归到这个目标的事 {total} 件，打勾 {done} 件'**
   String taskGoalLinked(int total, int done);
+
+  /// No description provided for @reviewCategoriesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间花在哪'**
+  String get reviewCategoriesTitle;
+
+  /// No description provided for @reviewCategoriesTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'打勾 {count} 件 · {time}，按计划时长算'**
+  String reviewCategoriesTotal(int count, String time);
+
+  /// No description provided for @reviewCategoriesUntimed.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 件没写时长，只计件数'**
+  String reviewCategoriesUntimed(int count);
+
+  /// No description provided for @reviewCategoriesByGoal.
+  ///
+  /// In zh, this message translates to:
+  /// **'按目标'**
+  String get reviewCategoriesByGoal;
+
+  /// No description provided for @reviewCategoriesByCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'按分类'**
+  String get reviewCategoriesByCategory;
+
+  /// No description provided for @reviewCategoriesCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 件'**
+  String reviewCategoriesCount(int count);
+
+  /// No description provided for @reviewCategoriesTotalCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'打勾 {count} 件'**
+  String reviewCategoriesTotalCount(int count);
+
+  /// No description provided for @reviewCategoriesSum.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 件 · {time}'**
+  String reviewCategoriesSum(int count, String time);
+
+  /// No description provided for @reviewCategoriesHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{h} 小时'**
+  String reviewCategoriesHours(int h);
+
+  /// No description provided for @reviewCategoriesMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{m} 分钟'**
+  String reviewCategoriesMinutes(int m);
+
+  /// No description provided for @reviewCategoriesHoursMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{h} 小时 {m} 分钟'**
+  String reviewCategoriesHoursMinutes(int h, int m);
+
+  /// No description provided for @reviewCategoriesUnsorted.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没归类'**
+  String get reviewCategoriesUnsorted;
+
+  /// No description provided for @reviewCategoriesSort.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 归类（还有 {count} 件）'**
+  String reviewCategoriesSort(int count);
+
+  /// No description provided for @reviewCategoriesSorting.
+  ///
+  /// In zh, this message translates to:
+  /// **'归类中，还剩 {count} 件'**
+  String reviewCategoriesSorting(int count);
+
+  /// No description provided for @reviewCategoriesCost.
+  ///
+  /// In zh, this message translates to:
+  /// **'会把这些事和目标的标题发给 AI。这次大约扣 {points} 点；归过的不再扣，新定了目标才会重对一遍。'**
+  String reviewCategoriesCost(int points);
+
+  /// No description provided for @reviewCategoriesGuess.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 猜的'**
+  String get reviewCategoriesGuess;
+
+  /// No description provided for @reviewCategoriesYes.
+  ///
+  /// In zh, this message translates to:
+  /// **'对'**
+  String get reviewCategoriesYes;
+
+  /// No description provided for @reviewCategoriesNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'不对'**
+  String get reviewCategoriesNo;
+
+  /// No description provided for @reviewCategoriesChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'改分类'**
+  String get reviewCategoriesChange;
+
+  /// No description provided for @reviewCategoriesMajor.
+  ///
+  /// In zh, this message translates to:
+  /// **'大类'**
+  String get reviewCategoriesMajor;
+
+  /// No description provided for @reviewCategoriesSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'小类（可不填）'**
+  String get reviewCategoriesSub;
+
+  /// No description provided for @reviewCategoriesSameName.
+  ///
+  /// In zh, this message translates to:
+  /// **'同名的 {count} 件会一起改。'**
+  String reviewCategoriesSameName(int count);
+
+  /// No description provided for @reviewCategoriesSameLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'以后同名的事也照这个归。'**
+  String get reviewCategoriesSameLater;
+
+  /// No description provided for @reviewCategoriesWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作'**
+  String get reviewCategoriesWork;
+
+  /// No description provided for @reviewCategoriesGrowth.
+  ///
+  /// In zh, this message translates to:
+  /// **'学习成长'**
+  String get reviewCategoriesGrowth;
+
+  /// No description provided for @reviewCategoriesHealth.
+  ///
+  /// In zh, this message translates to:
+  /// **'健康'**
+  String get reviewCategoriesHealth;
+
+  /// No description provided for @reviewCategoriesMind.
+  ///
+  /// In zh, this message translates to:
+  /// **'心理'**
+  String get reviewCategoriesMind;
+
+  /// No description provided for @reviewCategoriesFamily.
+  ///
+  /// In zh, this message translates to:
+  /// **'家庭'**
+  String get reviewCategoriesFamily;
+
+  /// No description provided for @reviewCategoriesSocial.
+  ///
+  /// In zh, this message translates to:
+  /// **'社交'**
+  String get reviewCategoriesSocial;
+
+  /// No description provided for @reviewCategoriesFinance.
+  ///
+  /// In zh, this message translates to:
+  /// **'理财'**
+  String get reviewCategoriesFinance;
+
+  /// No description provided for @reviewCategoriesChores.
+  ///
+  /// In zh, this message translates to:
+  /// **'生活事务'**
+  String get reviewCategoriesChores;
+
+  /// No description provided for @reviewCategoriesLeisure.
+  ///
+  /// In zh, this message translates to:
+  /// **'兴趣休闲'**
+  String get reviewCategoriesLeisure;
+
+  /// No description provided for @reviewCategoriesOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get reviewCategoriesOther;
+
+  /// No description provided for @reviewCategoriesNewMajor.
+  ///
+  /// In zh, this message translates to:
+  /// **'新大类'**
+  String get reviewCategoriesNewMajor;
+
+  /// No description provided for @reviewCategoriesNameIt.
+  ///
+  /// In zh, this message translates to:
+  /// **'起个名字'**
+  String get reviewCategoriesNameIt;
 }
 
 class _AppLocalizationsDelegate

@@ -15,6 +15,7 @@ import '../models/credit_package.dart';
 import '../models/alipay_order.dart';
 import '../models/monthly_review.dart';
 import '../models/review_advice.dart';
+import '../models/review_categories.dart';
 import '../models/order_record.dart';
 import 'analytics/usage.dart';
 import 'api_error.dart';
@@ -375,6 +376,33 @@ class ApiService implements BillingApi {
       options: Options(receiveTimeout: const Duration(seconds: 45)),
     );
     return ReviewAdvice.fromJson((resp.data as Map<String, dynamic>)['advice'] as Map<String, dynamic>);
+  }
+
+  /// 这一期打勾的事花在哪
+  Future<CategoryView> getReviewCategories(String period) async {
+    final resp = await _dio.get('/review-categories', queryParameters: {'period': period});
+    return CategoryView.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 让 AI 归一批，返回归完这批的样子；归成了才扣点
+  Future<CategoryView> classifyReviewCategories(String period) async {
+    final resp = await _dio.post(
+      '/review-categories/classify',
+      data: {'period': period},
+      // 服务端调模型最多就要 45 秒，照平常的 30 秒等，可能报没网、其实已经归好扣了点
+      options: Options(receiveTimeout: const Duration(seconds: 60)),
+    );
+    return CategoryView.fromJson(resp.data as Map<String, dynamic>);
+  }
+
+  /// 改一件事的大类和小类，同名的事一起改
+  Future<void> setReviewLabel(String taskId, String major, String? sub) async {
+    await _dio.put('/review-categories/label', data: {'taskId': taskId, 'major': major, 'sub': sub});
+  }
+
+  /// AI 猜的目标，认可或否掉
+  Future<void> answerReviewGoal(List<String> taskIds, String goalId, bool accept) async {
+    await _dio.post('/review-categories/goal', data: {'taskIds': taskIds, 'goalId': goalId, 'accept': accept});
   }
 
   /// 记目标的结果：1 未完成、2 达成、4 没做到。[note] 不给是保留原来的原因，给空的是清掉

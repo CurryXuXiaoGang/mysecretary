@@ -112,7 +112,7 @@ class _AdviceSectionState extends ConsumerState<AdviceSection> {
         padding: const EdgeInsets.all(16),
         child: _loaded
             ? _content(context)
-            : _Reason(
+            : ReviewReason(
                 errorMessageOf(error!, fallback: l.taskDetailLoadFailed),
                 action: l.commonRetry,
                 onAction: _retrying ? null : _retry,
@@ -153,7 +153,7 @@ class _AdviceSectionState extends ConsumerState<AdviceSection> {
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: _Reason(
+            child: ReviewReason(
               _noSuchRoute(error) ? l.errorGeneric : failureReasonOf(error),
               action: isOutOfCredits(error) ? l.settingsTopUp : null,
               onAction: () {
@@ -181,23 +181,4 @@ class _AdviceSectionState extends ConsumerState<AdviceSection> {
       ],
     );
   }
-}
-
-/// 没取到、没写成的原因，后面是能做的事；一行放不下时折行
-class _Reason extends StatelessWidget {
-  const _Reason(this.text, {required this.action, required this.onAction});
-
-  final String text;
-  final String? action;
-  final VoidCallback? onAction;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        children: [
-          Text(text, style: AppText.caption.copyWith(color: context.colors.danger)),
-          if (action case final label?) TextButton(onPressed: onAction, child: Text(label)),
-        ],
-      );
 }
