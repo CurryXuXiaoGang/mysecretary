@@ -10,6 +10,7 @@ export const JWKS_FETCH = Symbol('JWKS_FETCH');
 
 export const ACCESS_AUDIENCE = 'curryxu';
 export const EVENTS_AUDIENCE = 'mysecretary-events';
+export const OWNER_AUDIENCE = 'mysecretary-owner';
 
 // 没见过的密钥编号最多每 10 秒去取一次，伪造的令牌不能让我们狂刷登录服务
 const MIN_FETCH_INTERVAL_MS = 10_000;
@@ -29,6 +30,7 @@ export interface TokenClaims {
   language_rev?: number;
   jti?: string;
   type?: string;
+  exp?: number;
 }
 
 // 只用公钥校验登录服务签发的 RS256 令牌；秘书没有私钥，签不出令牌

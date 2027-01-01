@@ -1,4 +1,4 @@
-import { Provider } from '@nestjs/common';
+import { Provider, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -82,13 +82,14 @@ export async function createPluginsApp(
   providers: PluginProvider[] = [],
   extraProviders: Provider[] = [],
   options: PluginsAppOptions = {},
+  extraControllers: Type[] = [],
 ) {
   const model = options.model
     ?? ({ invoke: async () => { throw new Error('测试里不该调用模型'); } } as unknown as RecipeModel);
   const credits = options.credits ?? { hasBalance: async () => true, consume: async () => {} };
   const moduleRef = await Test.createTestingModule({
     imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }])],
-    controllers: [MarketController, MarketReviewController, PluginsController, UserPluginsController, PluginKeyController, RemotePluginsController],
+    controllers: [MarketController, MarketReviewController, PluginsController, UserPluginsController, PluginKeyController, RemotePluginsController, ...extraControllers],
     providers: [
       PluginRegistry,
       PluginDirectory,
