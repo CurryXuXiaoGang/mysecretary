@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { hm, normalize, statusKind } from '../calendar/model';
@@ -12,7 +12,7 @@ import { useChanged, useComeback } from '../comeback';
 import { CopyButton } from '../copy';
 import { getLang, Key, t } from '../i18n';
 import { onTap } from '../onTap';
-import { Task, TaskDetail, User } from '../types';
+import { GoalBrief, Task, TaskDetail, User } from '../types';
 import { GoalMarks } from './ReviewGoals';
 import { goalKinds } from './reviewText';
 
@@ -35,53 +35,103 @@ function when(task: Task) {
 
 // 标过结果的目标后面写达成了、没做到
 const outcomeTexts: Record<string, Key> = { achieved: 'reviewGoalAchieved', missed: 'reviewGoalMissed' };
-const withOutcome = (goal: { title: string; outcome?: string }, ...between: string[]) =>
-  [goal.title, ...between, goal.outcome && t(outcomeTexts[goal.outcome])].filter(Boolean).join(' · ');
 
-// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉。选不了的写明为什么
-function DailyGoal({ task, onSaved }: { task: TaskDetail; onSaved: () => unknown }) {
-  const [picked, setPicked] = useState<string | null>(null); // 选了还没存的
+// 一条任务最多算在几个目标里
+const MAX_GOALS = 10;
+
+// 日级任务算在哪些目标里：逐行列出；点「改」就地展开勾选单。选不了的写明为什么
+function DailyGoals({ task, onSaved }: { task: TaskDetail; onSaved: () => unknown }) {
+  const [editing, setEditing] = useState(false);
+  // 只记用户点过的：单子开着时别处（聊天）加的、去掉的照样跟着变，保存不会盖掉
+  const [changes, setChanges] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const { goal, goalOptions = [] } = task;
-  if (goal === undefined) return null; // 旧服务端没有这一项
-  const fixed = goal?.from === 'split';
-  if (fixed || task.parentId || goalOptions.length === 0) {
+  const card = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const opened = useRef(false);
+  const id = useId();
+  // 展开后整张单子滚进视线、焦点进单子；收起后焦点回到「改」
+  useEffect(() => {
+    if (editing) {
+      opened.current = true;
+      card.current?.scrollIntoView?.({ block: 'nearest' });
+      card.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus();
+    } else if (opened.current) opener.current?.focus();
+  }, [editing]);
+  const { goals, goalOptions = [] } = task;
+  if (!goals) return null; // 旧服务端没有这一项
+  const current = new Map(goals.map((x) => [x.id, x]));
+  const checked = (goalId: string) => changes.get(goalId) ?? current.has(goalId);
+  const add = goalOptions.filter((x) => checked(x.id) && !current.has(x.id)).map((x) => x.id);
+  const remove = goalOptions.filter((x) => !checked(x.id) && current.has(x.id)).map((x) => x.id);
+  const count = goalOptions.filter((x) => checked(x.id)).length;
+  const over = count > MAX_GOALS && add.length > 0; // 只减不加的总能存
+  const meta = (x: GoalBrief) => [t(goalKinds[x.level]), x.outcome && t(outcomeTexts[x.outcome]),
+    current.get(x.id)?.from === 'split' && t('taskGoalFromIt')].filter(Boolean).join(' · ');
+  const close = () => {
+    setEditing(false);
+    setError('');
+  };
+  const save = async () => {
+    if (!add.length && !remove.length) return close();
+    setSaving(true);
+    setError('');
+    let reason = '';
+    try {
+      await api(`/tasks/${task.id}/goals`, 'PATCH', { add, remove });
+    } catch (e) {
+      reason = (e as Error).message;
+    }
+    await onSaved(); // 没成功也重取：请求可能已经在服务端生效
+    setSaving(false);
+    if (reason) setError(reason);
+    else close();
+  };
+  if (!editing) {
     return (
       <div className="card goalrow">
-        <div className="row between"><span className="weak">{t('taskGoal')}</span><span>{goal ? withOutcome(goal) : t('taskGoalNone')}</span></div>
-        <div className="weak">{fixed ? t('taskGoalFromSplit', { title: goal.title }) : t(task.parentId ? 'taskGoalUnderTask' : 'taskGoalNoneCovering')}</div>
+        <div className="row between">
+          <span id={`${id}h`} className="weak">{t('taskGoal')}</span>
+          {goalOptions.length > 0 && (
+            <button ref={opener} type="button" className="goaledit" aria-describedby={`${id}h`}
+              onClick={onTap(() => { setChanges(new Map()); setEditing(true); })}>{t('taskGoalEdit')}</button>
+          )}
+        </div>
+        {goals.length > 0
+          ? <ul className="goallist" aria-labelledby={`${id}h`}>{goals.map((x) => <li key={x.id}>{x.title}<span className="weak"> · {meta(x)}</span></li>)}</ul>
+          : <div className="weak">{t(goalOptions.length ? 'taskGoalEmpty' : 'taskGoalNoneCovering')}</div>}
       </div>
     );
   }
-  // 不在选的时候就存：Windows 浏览器里键盘按一下方向键就触发一次 change，会停不到要选的那个
-  const current = goal?.id ?? '';
-  const save = async (goalId: string) => {
-    setSaving(true);
-    setError('');
-    try {
-      await api(`/tasks/${task.id}/goal`, 'PATCH', { goalId: goalId || null });
-    } catch (e) {
-      setError((e as Error).message);
-    }
-    await onSaved();
-    setPicked(null);
-    setSaving(false);
-  };
   return (
-    <div className="card goalrow">
-      <div className="row">
-        <label className="row between grow">
-          <span className="weak">{t('taskGoal')}</span>
-          <select aria-label={t('taskGoal')} disabled={saving} value={picked ?? current} onChange={(e) => setPicked(e.target.value)}>
-            <option value="">{t('taskGoalNone')}</option>
-            {goalOptions.map((x) => <option key={x.id} value={x.id}>{withOutcome(x, t(goalKinds[x.level]))}</option>)}
-          </select>
-        </label>
-        {picked !== null && picked !== current && <button type="button" disabled={saving} onClick={onTap(() => void save(picked))}>{t('save')}</button>}
-      </div>
+    <div ref={card} className="card goalrow goalpick" role="group" aria-labelledby={`${id}p`}
+      onKeyDown={(e) => { if (e.key === 'Escape' && !saving) close(); }}>
+      <b id={`${id}p`}>{t('taskGoalPick')}</b>
       <div className="weak">{t('taskGoalOnlyCovering')}</div>
+      <ul>
+        {goalOptions.map((x) => {
+          const locked = !!current.get(x.id)?.locked;
+          return (
+            <li key={x.id}>
+              <label>
+                <input type="checkbox" checked={locked || checked(x.id)} disabled={locked || saving} aria-describedby={locked ? `${id}l` : undefined}
+                  onChange={(e) => setChanges((all) => new Map(all).set(x.id, e.target.checked))} />
+                <span>
+                  <span>{x.title}</span>
+                  <span className="weak">{meta(x)}</span>
+                </span>
+              </label>
+              {locked && <div id={`${id}l`} className="weak goallocked">{t('taskGoalLockedWhy')}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      {over && <p className="error" role="alert">{t('taskGoalTooMany', { count })}</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button type="button" disabled={saving} onClick={close}>{t('cancel')}</button>
+        <button type="button" className="primary" disabled={saving || over} onClick={onTap(() => void save())}>{t('save')}</button>
+      </div>
     </div>
   );
 }
@@ -156,7 +206,7 @@ function Detail({ id, user }: { id: string; user: User }) {
                   goal={{ id: task.id, title: task.title, periodEnd: task.periodEnd, outcome: task.outcome, note: task.outcomeNote ?? null, practices: task.practices ?? 0 }} />
               )}
             </div>
-            {task.level === 4 && <DailyGoal task={task} onSaved={detail.reload} />}
+            {task.level === 4 && <DailyGoals task={task} onSaved={detail.reload} />}
             {task.description && (
               <div className="copyable">
                 <div className="row between"><span className="weak">{t('notes')}</span><CopyButton what="note" text={task.description} /></div>

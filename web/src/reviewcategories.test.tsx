@@ -8,9 +8,9 @@ import { MemoryRouter } from './testRouter';
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
 
-type Item = { title: string; count: number; minutes: number; major: string | null; sub: string | null; taskIds: string[]; sameName: number; goal: { goalId: string; title: string; guessed: boolean } | null };
+type Item = { title: string; count: number; minutes: number; major: string | null; sub: string | null; taskIds: string[]; sameName: number; goal: { goalId: string; title: string; guessed: boolean } | null; goalCount: number };
 const item = (title: string, count: number, minutes: number, major: string | null, more: Partial<Item> = {}): Item =>
-  ({ title, count, minutes, major, sub: null, taskIds: [`${title}-1`, `${title}-2`], sameName: 1, goal: null, ...more });
+  ({ title, count, minutes, major, sub: null, taskIds: [`${title}-1`, `${title}-2`], sameName: 1, goal: null, goalCount: more.goal ? 1 : 0, ...more });
 
 const run = item('晨跑', 6, 180, 'health');
 const stretch = item('拉伸', 4, 60, 'health', { goal: { goalId: '31', title: '跑完 10 公里', guessed: true } });
@@ -19,10 +19,11 @@ const unsorted = item('整理阳台', 1, 0, null);
 
 const view = (pending = 1) => ({
   period: '2026-12',
+  shared: 0,
   total: { count: 16, minutes: 960, untimed: 1 },
   pending,
   estimatedPoints: 2,
-  goals: [{ goalId: '31', title: '跑完 10 公里', level: 2, count: 10, minutes: 240, items: [{ ...run, goal: { goalId: '31', title: '跑完 10 公里', guessed: false } }, stretch] }],
+  goals: [{ goalId: '31', title: '跑完 10 公里', level: 2, count: 10, minutes: 240, items: [{ ...run, goal: { goalId: '31', title: '跑完 10 公里', guessed: false }, goalCount: 1 }, stretch] }],
   others: [{ major: 'growth', count: 5, minutes: 720, items: [patterns] }, { major: null, count: 1, minutes: 0, items: [unsorted] }],
   categories: [
     { major: 'health', count: 10, minutes: 240, items: [run, stretch] },
@@ -136,6 +137,39 @@ describe('复盘页：时间花在哪', () => {
     await click(button('按分类'));
     await click(button(/^健康/));
     expect(items()).toEqual(['晨跑|6 件 · 3 小时', '拉伸|4 件 · 1 小时 · 跑完 10 公里|AI 猜的']);
+  });
+
+  it.each([
+    ['zh', '有 2 件事同时算在几个目标里，所以各目标加起来会比总时间多', '按目标', '按分类'],
+    ['en', '2 tasks count toward more than one goal, so the goals add up to more than the total time', 'By goal', 'By category'],
+  ] as const)('%s：有事算在几个目标里时按目标看多一句，按分类看不写', async (lang, note, byGoal, byCategory) => {
+    setLang(lang, true);
+    current = () => json({ ...view(), shared: 2 });
+    await open();
+    expect(block()!.textContent).toContain(note);
+    await click(button(byCategory));
+    expect(block()!.textContent).not.toContain(note);
+    await click(button(byGoal));
+    expect(block()!.textContent).toContain(note);
+  });
+
+  it.each([[0], [undefined]])('shared 是 %s：不写那一句', async (shared) => {
+    current = () => json({ ...view(), shared });
+    await open();
+    expect(block()!.textContent).not.toContain('同时算在几个目标里');
+  });
+
+  it.each([
+    ['zh', '按分类', /^健康/, '跑完 10 公里 等 3 个'],
+    ['en', 'By category', /^Health/, '跑完 10 公里 (3 goals)'],
+  ] as const)('%s：按分类看，目标有几个的行写第一个加个数', async (lang, tab, head, expected) => {
+    setLang(lang, true);
+    const many = { ...run, goal: { goalId: '31', title: '跑完 10 公里', guessed: false }, goalCount: 3 };
+    current = () => json({ ...view(), categories: [{ major: 'health', count: 6, minutes: 180, items: [many] }] });
+    await open();
+    await click(button(tab));
+    await click(button(head));
+    expect(items()[0].endsWith(`· ${expected}`)).toBe(true);
   });
 
   it('时长：小时加分钟；列出的组全是 0 分钟时横条按件数', async () => {

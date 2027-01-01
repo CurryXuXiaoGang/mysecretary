@@ -23,7 +23,7 @@ export type Task = {
 export type GoalBrief = { id: string; title: string; level: number; outcome?: 'achieved' | 'missed'; };
 // GET /tasks/:id 多返回的：日级任务带归属，目标带拆不拆、结果和归到它的事
 export type TaskDetail = Task & {
-  goal?: (GoalBrief & { from: 'split' | 'link' }) | null; goalOptions?: GoalBrief[];
+  goals?: (GoalBrief & { from: 'split' | 'link'; locked?: boolean })[]; goalOptions?: GoalBrief[];
   split?: boolean; outcome?: string; practices?: number;
   linked?: { total: number; done: number; tasks: Pick<Task, 'id' | 'title' | 'periodStart' | 'status'>[] };
 };
