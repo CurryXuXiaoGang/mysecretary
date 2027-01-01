@@ -346,9 +346,11 @@ a.newplugin{display:inline-flex;align-items:center;min-height:36px;font-weight:6
 .page.wide>.bar{padding-inline:0} /* 页面自己已经留白 */
 .blocks.split>div{display:flex;flex-direction:column;gap:12px;min-width:0}.blocks.split>div>h3:first-child{margin-top:0}
 @media (min-width:640px) and (max-width:899px){.pluginpage .blocks.split .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (min-width:640px){.pluginpage .blocks:not(.split) .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:640px){.pluginpage.wide .blocks:not(.split) .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:900px){.blocks.split{display:grid;grid-template-columns:380px minmax(0,1fr);gap:24px;align-items:start}}
-@media (min-width:1024px){.pluginpage .blocks .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pluginpage .blocks:not(.split) .cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1024px){.pluginpage.wide .blocks .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.pluginpage.wide .blocks:not(.split) .cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:640px){.pluginpage .blocks:not(.split):has(>.cards) .choices{align-self:flex-start;width:auto}.pluginpage .blocks:not(.split):has(>.cards) .choices>button{flex:none}}
+@media (min-width:640px){.pluginpage .blocks.split>div:has(>h3~h3)>.cards{grid-template-columns:minmax(0,1fr)}} /* 分了组的（按日期），每组常常只有一张 */
 /* 插件详情：左边说明，右边操作 */
 .detailcols{display:grid;grid-template-columns:minmax(0,1fr)}.detailcols>div{min-width:0}
 @media (min-width:900px){.detailcols{grid-template-columns:minmax(0,1fr) 320px;gap:32px;align-items:start}.detailcols .ops{margin-top:16px}.detailcols>div:first-child>.ops{max-width:320px}.detailcols .notes{max-width:720px}}
@@ -362,6 +364,8 @@ a.newplugin{display:inline-flex;align-items:center;min-height:36px;font-weight:6
 }
 @media (min-width:1024px){.rvgoals .tree{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start}.rvgoals .tree>li{margin:0}.rvgoals .tree>li.weak{grid-column:1/-1}}
 /* 任务详情：左边任务，右边聊天 */
+/* 窄屏：上下分。导航占了两行，不能再按整屏的百分比给上面那块；聊天至少留住输入框和两行字 */
+@media (max-width:899px){.taskpage>.detail{flex:0 1 auto;min-height:0;max-height:none}.taskpage>.main{min-height:160px}.taskpage>.detail:not(:has(.goalpick)){max-height:45%}.taskpage .goalpick{max-height:calc(100dvh - 340px);min-height:220px}} /* 340：导航两行、面包屑和聊天占掉的。单子自己滚，「取消」「保存」一直在 */
 @media (min-width:900px){
   .taskpage{display:grid;grid-template-columns:380px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .taskpage>.bar{grid-column:1/-1}.taskpage>.detail,.taskpage>.detail:has(.goalpick){max-height:none;min-height:0;padding-inline:0 16px}

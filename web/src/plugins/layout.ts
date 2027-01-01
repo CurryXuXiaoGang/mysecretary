@@ -5,6 +5,12 @@ import { PluginBlock } from './types';
 // 返回从第几块起放右边，0 是单栏
 const HEAD = new Set<PluginBlock['type']>(['text', 'notice', 'buttons', 'input', 'search', 'chart']);
 
+// 单栏的页面撑不撑开：要有能排成几列的列表；长文档（列表之后还穿插好几段文字）不撑
+export function stretches(blocks: PluginBlock[]): boolean {
+  const first = blocks.findIndex((x) => x.type === 'card_list');
+  return blocks.some((x) => x.type === 'card_list' && x.items.length > 1) && blocks.slice(first).filter((x) => x.type === 'text').length < 2;
+}
+
 export function splitAt(blocks: PluginBlock[]): number {
   const end = blocks.findIndex((x) => !HEAD.has(x.type));
   if (end <= 0 || !['section', 'card_list', 'empty'].includes(blocks[end].type)) return 0;

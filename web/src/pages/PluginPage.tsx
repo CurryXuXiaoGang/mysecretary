@@ -5,7 +5,7 @@ import { useLoad } from '../calendar/useLoad';
 import { t } from '../i18n';
 import { toTop } from '../nav/toTop';
 import { Blocks } from '../plugins/Blocks';
-import { splitAt } from '../plugins/layout';
+import { splitAt, stretches } from '../plugins/layout';
 import { PluginAction, PluginPageSpec } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { PageHeader } from './PageHeader';
@@ -23,8 +23,7 @@ function Page({ id }: { id: string }) {
   const { state } = useLocation(); // 列表是从哪个入口进来的，带着走
   const page = latest.page ?? data;
   const split = page ? splitAt(page.blocks) : 0; // 宽屏分两栏时右边从第几块起
-  // 没有列表的页面（长文字、说明、空状态）撑开了不好读，还放中间
-  const wide = !page || split > 0 || page.blocks.some((x) => x.type === 'card_list');
+  const wide = !page || split > 0 || stretches(page.blocks);
 
   useLayoutEffect(() => {
     // 平时滚动的是窗口，测试模式下是横条下面那一层。让要看的那个露出来，两种都管用
