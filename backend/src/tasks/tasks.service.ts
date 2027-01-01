@@ -252,15 +252,14 @@ export class TasksService {
 
     const task = await this.taskRepo.findOne({ where: { id: String(request.taskId), userId } });
     if (!task) return { kind: 'task-missing' };
-    // getAncestorChain 返回的是原始数据库行（下划线列名），类型标成 Task[] 并不准确
-    const chain = (await this.getAncestorChain(userId, String(task.id))) as unknown as Array<Record<string, unknown>>;
-    const ancestors = chain
-      .filter((row) => String(row.id) !== String(task.id))
-      .map((row) => ({ level: Number(row.level), title: String(row.title) }));
+    const above = (await this.getAncestorChain(userId, String(task.id))).filter((row) => String(row.id) !== String(task.id));
+    const ancestors = above.map((row) => ({ level: Number(row.level), title: String(row.title) }));
     const characters = Array.from(task.description ?? '');
     const truncated = characters.length > PAGE_CONTEXT_MAX_DESCRIPTION;
     // 带上算在的目标的标题（隐私政策只带标题）
-    const goalTitles = ((await this.goalsOfTasks(userId, [task])).get(String(task.id)) ?? []).map((goal) => goal.title);
+    // 「上级」那一串里写过的不再写一遍
+    const inChain = new Set(above.map((row) => String(row.id)));
+    const goalTitles = ((await this.goalsOfTasks(userId, [task])).get(String(task.id)) ?? []).filter((goal) => !inChain.has(goal.id)).map((goal) => goal.title);
     return {
       kind: 'task',
       task: {
@@ -281,11 +280,12 @@ export class TasksService {
     const task = await this.taskRepo.findOne({ where: { id: taskId, userId } });
     if (!task) return null;
 
-    const ancestors = await this.getAncestorChain(userId, taskId);
-    return { ...task, ancestors, ...(await this.planStopped([task, ...ancestors]) ? { planStopped: true } : {}) };
+    const { own, chain } = await this.chainOf(userId, taskId);
+    // 停没停只看它自己和拆出它的那个目标：再往上的目标照什么计划练与它无关
+    return { ...task, ancestors: chain, ...(await this.planStopped([task, ...own]) ? { planStopped: true } : {}) };
   }
 
-  /** 这个任务（或它上面的目标）照着市场插件里的计划练，而那份计划停用了：审核下架、作者注销、新版去掉了计划 */
+  /** 这个任务（或拆出它的目标）照着市场插件里的计划练，而那份计划停用了：审核下架、作者注销、新版去掉了计划 */
   private async planStopped(chain: Task[]): Promise<boolean> {
     // 上面那串目标是直接查出来的行，列名是 plan_id
     const planId = chain.map((t) => t.planId ?? (t as unknown as { plan_id?: string | null }).plan_id).find((id) => id?.startsWith('m-'));
@@ -409,8 +409,16 @@ export class TasksService {
     return new Map(rows.map(({ id, ...changes }: TurnChanges & { id: string }) => [id, changes]));
   }
 
+  /** 任务自己和它的各级上级，大的在前 */
   async getAncestorChain(userId: string, taskId: string): Promise<Task[]> {
-    const result = await this.dataSource.query(
+    return (await this.chainOf(userId, taskId)).chain;
+  }
+
+  // own：沿 parent_id 走到拆出它的那个目标为止；chain：再沿那个目标的上级（upperIdOf）往上接齐。
+  // 勾选归过去的目标不进这一串。行是原始数据库行（下划线列名），类型标成 Task[] 并不准确
+  private async chainOf(userId: string, taskId: string): Promise<{ own: Task[]; chain: Task[] }> {
+    type Row = { id: string; level: number; parent_id: string | null; goal_ids: string[] };
+    const rows: Row[] = await this.dataSource.query(
       `WITH RECURSIVE ancestor_chain AS (
         SELECT * FROM tasks WHERE id = $1 AND user_id = $2
         UNION ALL
@@ -420,7 +428,19 @@ export class TasksService {
       SELECT * FROM ancestor_chain`,
       [taskId, userId],
     );
-    return result.sort(bySize);
+    const source = rows.findIndex((row) => isGoal(row.level));
+    const own = source < 0 ? rows : rows.slice(0, source + 1);
+    const chain = [...own];
+    if (source >= 0) {
+      const goals: Row[] = await this.dataSource.query('SELECT * FROM tasks WHERE user_id = $1 AND level = ANY($2::int[]) AND status <> 3', [userId, GOAL_LEVELS]);
+      const asGoal = (row: Row) => ({ level: row.level, parentId: row.parent_id, goalIds: row.goal_ids, row });
+      const byId = new Map(goals.map((row) => [String(row.id), asGoal(row)]));
+      // 上级的级别一定更大，走不成圈
+      for (let at = upperIdOf(asGoal(own[source] as unknown as Row), byId); at; at = upperIdOf(byId.get(at)!, byId)) {
+        chain.push(byId.get(at)!.row);
+      }
+    }
+    return { own: own as unknown as Task[], chain: (chain as unknown as Task[]).sort(bySize) };
   }
 
   async getHierarchy(userId: string, year: number) {

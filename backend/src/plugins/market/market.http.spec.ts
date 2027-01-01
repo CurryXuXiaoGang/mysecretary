@@ -328,6 +328,11 @@ describe.skipIf(!ds)('有人正照着市场里的计划练', () => {
     expect(await detail(other, goal)).toMatchObject({ id: goal, planStopped: true });
     const child = await seedTask(ds!, other, { level: 4, title: '慢跑', parent_id: goal, period_start: '2027-01-04', period_end: '2027-01-04' });
     expect(await detail(other, String(child.id))).toMatchObject({ planStopped: true });
+    // 挂在它下面的更小目标不照这份计划练：那个目标和从它拆出来的任务都不写停用
+    const lower = await seedTask(ds!, other, { level: 3, title: '每周跑', period_start: '2027-01-04', period_end: '2027-01-10' });
+    await ds!.query('UPDATE tasks SET goal_ids = ARRAY[$1::bigint] WHERE id = $2', [goal, lower.id]);
+    const run = await seedTask(ds!, other, { level: 4, title: '跑一次', parent_id: lower.id, period_start: '2027-01-05', period_end: '2027-01-05' });
+    for (const id of [lower.id, run.id]) expect(await detail(other, String(id))).not.toHaveProperty('planStopped');
   });
 
   it('作者自己下架：照常排', async () => {
