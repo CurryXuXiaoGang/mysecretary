@@ -7,6 +7,7 @@ import { t } from '../i18n/messages';
 import type { AdviceModel } from '../review-advice/advice-prompt';
 import { Task } from '../tasks/entities/task.entity';
 import { GOAL_LEVELS } from '../tasks/goal-levels';
+import { parentsOf } from '../tasks/goal-links';
 import { requirePeriod, type Period } from '../tasks/review-period';
 import { taskNotFound } from '../tasks/task-errors';
 import { TasksService } from '../tasks/tasks.service';
@@ -116,14 +117,14 @@ export class ReviewCategoriesService {
     );
   }
 
-  /** 认可或否掉猜的目标。认可写到任务上；否掉只记在名字上 */
+  /** 认可或否掉猜的目标。认可是给任务加上这个目标；否掉只记在名字上 */
   async judgeGoal(user: User, taskIds: unknown, goalId: unknown, accept: unknown): Promise<void> {
     const isId = (value: unknown): value is string => typeof value === 'string' && ID.test(value);
     if (!Array.isArray(taskIds) || taskIds.length === 0 || taskIds.length > MAX_TASK_IDS || !taskIds.every(isId) || !isId(goalId) || typeof accept !== 'boolean') {
       throw badRequest();
     }
     const ids = [...new Set(taskIds)];
-    if (accept) return this.tasks.setTasksGoal(ids, user.id, goalId);
+    if (accept) return this.tasks.addGoalToTasks(ids, user.id, goalId);
     const titles = await this.tasks.checkTasksGoal(ids, user.id, goalId);
     await this.dataSource.query(
       `UPDATE review_labels SET rejected_goal_ids = rejected_goal_ids || to_jsonb($3::text), updated_at = now()
@@ -137,7 +138,7 @@ export class ReviewCategoriesService {
     const repo = this.dataSource.getRepository(Task);
     const [done, goals, labels] = await Promise.all([
       repo.find({
-        select: { id: true, title: true, parentId: true, goalId: true, periodStart: true, originalDate: true, startTime: true, endTime: true, estimatedDurationMin: true },
+        select: { id: true, title: true, parentId: true, goalId: true, goalIds: true, droppedGoalIds: true, periodStart: true, originalDate: true, startTime: true, endTime: true, estimatedDurationMin: true },
         where: { userId, level: 4, status: 2 },
         order: { id: 'ASC' },
       }),
@@ -155,7 +156,10 @@ export class ReviewCategoriesService {
       // 排序是稳定的：同一天的还按编号
       .sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
     await this.grow(userId, labels, sameName);
-    return { entries: entriesOf(inPeriod, goals, labels, period.view, sameName), labels, majors: customMajorsOf(labels, sameName), sameName };
+    const parents = await parentsOf(
+      this.dataSource.manager, userId, inPeriod.flatMap((task) => task.parentId ?? []), new Set(goals.map((goal) => goal.id)),
+    );
+    return { entries: entriesOf(inPeriod, goals, labels, period.view, sameName, parents), labels, majors: customMajorsOf(labels, sameName), sameName };
   }
 
   // 「其他」下攒够 5 件的小类换成大类，读的时候写一次就定住。只改还在「其他」这个小类下的行，重复执行没有副作用

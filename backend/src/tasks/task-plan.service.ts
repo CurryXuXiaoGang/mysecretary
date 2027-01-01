@@ -17,7 +17,7 @@ export interface DateRange { from: string; to: string; today: string; clock: num
 /**
  * 加锁以后读到的。busy 里没有正要换掉的那几条（连同会跟着删掉的小任务），也没有取消的；
  * taken 是这个目标还留着的练习的日子（做完的、取消的、已经过了钟点的）。
- * 夜里接着排时一条都不换，这个目标当天有任务就在 taken 里，不管是不是练习
+ * 夜里接着排时一条都不换，这个目标当天有任务（或有从它去掉的任务）就在 taken 里，不管是不是练习
  */
 export interface PlanDay { goal: Task | null; busy: Map<string, Slot[]>; taken: Set<string> }
 export interface PlanWrite { goal: GoalFields; rows: PracticeRow[] }
@@ -132,7 +132,8 @@ export class TaskPlanService {
     });
   }
 
-  // old 是正要换掉的：没做的、还没到钟点的练习，不管在不在这几天里。夜里接着排（replacing 是 false）一条都不换
+  // old 是正要换掉的：没做的、还没到钟点的练习，不管在不在这几天里。夜里接着排（replacing 是 false）一条都不换，
+  // 从这个目标拆出来、后来被去掉了的那天也算已有
   private async read(
     manager: EntityManager,
     userId: string,
@@ -156,7 +157,8 @@ export class TaskPlanService {
     }
 
     const left = tasks.filter((task) => !gone.has(task.id));
-    const taken = new Set(left.filter((task) => ofGoal(task) && (task.planPractice || !replacing)).map((task) => task.periodStart));
+    const dropped = (task: Task) => goal !== null && !replacing && (task.droppedGoalIds ?? []).map(String).includes(String(goal.id));
+    const taken = new Set(left.filter((task) => (ofGoal(task) && (task.planPractice || !replacing)) || dropped(task)).map((task) => task.periodStart));
     return { day: { goal, busy: busySlots(left), taken }, old };
   }
 }

@@ -124,7 +124,7 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
 
       const task = await newDaily({ parentId: id });
 
-      expect(await row(task.id)).toMatchObject({ parent_id: null, goal_id: id });
+      expect(await row(task.id)).toMatchObject({ parent_id: null, goal_id: id, goal_ids: [id] });
     });
 
     it('上级是拆的、或以前就有的目标：还是上级', async () => {
@@ -146,7 +146,7 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
     it('直接给归属；日级带的拆不拆不记', async () => {
       const id = await goal(true);
 
-      const task = await newDaily({ goalId: id, autoSplit: false });
+      const task = await newDaily({ goalIds: [id], autoSplit: false });
 
       expect(await row(task.id)).toMatchObject({ parent_id: null, goal_id: id, auto_split: null });
     });
@@ -166,19 +166,18 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       const before = await all();
 
       for (const goalId of [theirs, notGoal, cancelled, '999999', 'abc']) {
-        await expect(newDaily({ goalId })).rejects.toMatchObject({ key: 'task.badGoal' });
-        await expect(update(mine, { goalId })).rejects.toMatchObject({ key: 'task.badGoal' });
+        await expect(newDaily({ goalIds: [goalId] })).rejects.toMatchObject({ key: 'task.badGoal' });
+        await expect(update(mine, { addGoalIds: [goalId] })).rejects.toMatchObject({ key: 'task.badGoal' });
       }
 
       expect(await all()).toEqual(before);
     });
 
-    it('归属和上级一起给、目标带归属：报错', async () => {
+    it('目标带归属：报错', async () => {
       const id = await goal(true);
 
-      await expect(newDaily({ goalId: id, parentId: id })).rejects.toMatchObject({ key: 'task.badGoal' });
       await expect(
-        tasks.createTask({ userId: user, level: 3, title: '周目标', periodStart: '2026-12-14', periodEnd: '2026-12-20', source: 1, goalId: id }),
+        tasks.createTask({ userId: user, level: 3, title: '周目标', periodStart: '2026-12-14', periodEnd: '2026-12-20', source: 1, goalIds: [id] }),
       ).rejects.toMatchObject({ key: 'task.badGoal' });
     });
 
@@ -187,23 +186,15 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       const task = await daily();
       const before = await row(task);
 
-      await update(task, { goalId: id });
+      await update(task, { addGoalIds: [id] });
       expect(await row(task)).toMatchObject({ goal_id: id, period_start: before.period_start, start_time: before.start_time });
       expect((await row(id)).auto_split).toBe(false);
 
       await update(task, { periodStart: '2027-01-05', periodEnd: '2027-01-05' });
       expect((await row(task)).goal_id).toBe(id);
 
-      await update(task, { goalId: null });
-      expect((await row(task)).goal_id).toBeNull();
-    });
-
-    it('goalId 传空而任务本来没有归属：当没传，别的照改（拆出来的任务、目标也一样）', async () => {
-      const from = await goal(true);
-      for (const id of [await daily({ parent_id: from }), await daily(), from]) {
-        await update(id, { title: '新标题', goalId: null });
-        expect(await row(id)).toMatchObject({ title: '新标题', goal_id: null });
-      }
+      await update(task, { removeGoalIds: [id] });
+      expect(await row(task)).toMatchObject({ goal_id: null, goal_ids: [] });
     });
 
     it('上级是别人的任务或不存在：报错，什么都不建（日级和目标都查）', async () => {
@@ -223,27 +214,15 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
 
     it('归属能撤销', async () => {
       const task = await daily();
-      await update(task, { goalId: await goal(false) });
+      await update(task, { addGoalIds: [await goal(false)] });
 
       await tasks.undoLastChange(user);
 
       expect((await row(task)).goal_id).toBeNull();
     });
 
-    it('拆出来的任务不能改归别处，也不能清；错误带上是从哪个目标拆的', async () => {
-      const from = await goal(true);
-      const task = await daily({ parent_id: from });
-      const before = await all();
-      const other = await goal(false);
-
-      for (const goalId of [other, null]) {
-        await expect(update(task, { goalId })).rejects.toMatchObject({ key: 'task.goalSplitFrom' });
-      }
-      expect((await all()).slice(0, 2)).toEqual(before);
-    });
-
     it('目标不能归到目标', async () => {
-      await expect(update(await goal(true), { goalId: await goal(false) })).rejects.toMatchObject({ key: 'task.goalNotLinkable' });
+      await expect(update(await goal(true), { addGoalIds: [await goal(false)] })).rejects.toMatchObject({ key: 'task.goalNotLinkable' });
     });
 
     it('删目标：任务留着；撤销后归属回来', async () => {
@@ -269,13 +248,13 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
 
       expect((await row(task)).goal_id).toBe(id);
       // 已经归着的取消目标，原样再给一次不算错
-      await update(task, { goalId: id });
+      await update(task, { addGoalIds: [id] });
     });
 
     it('加这两列之前记下的快照照样能撤，两列为空', async () => {
       const task = await daily({ title: '旧标题' });
       await update(task, { title: '新标题' });
-      await ds!.query(`UPDATE task_undo_operations SET before_state = before_state - ARRAY['auto_split', 'goal_id']`);
+      await ds!.query(`UPDATE task_undo_operations SET before_state = before_state - ARRAY['auto_split', 'goal_id', 'goal_ids', 'dropped_goal_ids']`);
 
       expect((await tasks.undoLastChange(user)).done).toBe(true);
       expect(await row(task)).toMatchObject({ title: '旧标题', auto_split: null, goal_id: null });

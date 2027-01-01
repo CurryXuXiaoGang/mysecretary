@@ -172,8 +172,15 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .marks>button{flex:1;min-height:36px;border:1px solid var(--border);border-radius:12px}
 .marks>button[aria-pressed=true]{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:600}
 .marks form{display:flex;gap:8px;width:100%}.marks input{flex:1;min-width:0;padding:8px 12px}.marks form button{flex:none}.marks .error{width:100%;margin:0}
-/* 任务归到哪个目标：名字长了在框里截断，不把页面撑宽 */
-.goalrow .row>span:last-child{min-width:0;overflow-wrap:anywhere}.goalrow label>span,.goalrow .row>span:first-child,.goalrow button{flex:none}.goalrow select{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
+/* 任务算在哪些目标里：逐行列出；改的时候就地展开勾选单，单子自己滚，「取消」「保存」一直在底下 */
+.goalrow ul{margin:4px 0 0;padding:0;list-style:none}.goallist li{padding:2px 0}
+.goaledit{min-height:36px;margin:-6px -8px;color:var(--primary);font-size:13px;font-weight:600}
+.detail:has(.goalpick){max-height:65dvh}
+.goalpick{display:flex;flex-direction:column;max-height:calc(65dvh - 12px)}.goalpick>*{flex:none}
+.goalpick>ul{flex:0 1 auto;min-height:96px;overflow:auto;margin-top:8px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.goalpick li+li{border-top:1px solid var(--border)}.goalpick label{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 4px;cursor:pointer}
+.goalpick label>span{flex:1;min-width:0}.goalpick label>span>span{display:block}.goalpick input{flex:none;width:18px;height:18px}.goallocked{padding:0 4px 6px 30px}
+.goalpick>.error{margin:8px 0 0;font-size:13px}.goalpick .actions{margin-top:8px}.goalpick .actions>button{min-height:40px;padding:6px 20px}
 .detail h3{margin:16px 0 4px;font-size:13px;color:var(--text2)}
 .advice p{margin:0 0 10px}.advice .error a{display:block;padding:11px 0;font-weight:600}.advice>.outlined{width:100%;color:var(--primary)}.advice>.outlined+.weak{margin-top:8px}
 /* 时间花在哪：每组一行和横条，点开列事。按钮放不下就折到名字下面 */

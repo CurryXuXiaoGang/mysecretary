@@ -411,8 +411,8 @@ class ApiService implements BillingApi {
   }
 
   /// 把日级任务归到一个目标，空是不归
-  Future<void> setTaskGoal(String taskId, String? goalId) async {
-    await _dio.patch('/tasks/$taskId/goal', data: {'goalId': goalId});
+  Future<void> setTaskGoals(String taskId, {required List<String> add, required List<String> remove}) async {
+    await _dio.patch('/tasks/$taskId/goals', data: {'add': add, 'remove': remove});
   }
 
   Future<Map<String, dynamic>> getTaskDetail(String taskId) async {

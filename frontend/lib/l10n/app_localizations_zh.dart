@@ -2552,18 +2552,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskGoal => '目标';
 
   @override
-  String get taskGoalNone => '不归';
+  String get taskGoalEdit => '改';
 
   @override
-  String get taskGoalOnlyCovering => '只列包含这一天的目标，别的目标跟秘书说。';
+  String get taskGoalEmpty => '还没算在任何目标里';
 
   @override
-  String taskGoalFromSplit(String title) {
-    return '它是从「$title」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。';
+  String get taskGoalFromIt => '从它拆出来的';
+
+  @override
+  String get taskGoalPick => '选目标（最多 10 个）';
+
+  @override
+  String get taskGoalLockedWhy => '这是照计划排的练习，排它的目标不能去掉。';
+
+  @override
+  String taskGoalTooMany(int count) {
+    return '最多 10 个，现在勾了 $count 个。去掉几个再保存。';
   }
 
   @override
-  String get taskGoalUnderTask => '它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。';
+  String get taskGoalOnlyCovering => '只列包含这一天的目标，别的目标跟秘书说。';
 
   @override
   String get taskGoalNoneCovering => '没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。';
@@ -2591,6 +2600,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reviewCategoriesByCategory => '按分类';
+
+  @override
+  String reviewTimeShared(int count) {
+    return '有 $count 件事同时算在几个目标里，所以各目标加起来会比总时间多';
+  }
+
+  @override
+  String reviewTimeGoalMore(String title, int count) {
+    return '$title 等 $count 个';
+  }
 
   @override
   String reviewCategoriesCount(int count) {

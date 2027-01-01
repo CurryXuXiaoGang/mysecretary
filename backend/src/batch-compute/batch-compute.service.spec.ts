@@ -300,6 +300,36 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
     expect(await titlesOn(OTHER_DAY)).toEqual(['别的日子']);
   });
 
+  it('从目标拆出来、后来去掉了原目标的任务，当天不给那个目标再补；又算进第二个目标的两边都算', async () => {
+    const goal = await goalWith('每周健身');
+    const other = await goalWith('减重');
+    const dropped = await insertTask(userId, { title: '健身', start: '06:00', end: '06:20' });
+    await ds!.query('UPDATE tasks SET dropped_goal_ids = $1, goal_ids = $2 WHERE id = $3', [[goal], [other], dropped]);
+    llmOutput = [
+      { ...gen('又一条', '07:00', '07:20'), parent_id: goal },
+      { ...gen('也不要', '08:00', '08:20'), parent_id: other },
+      { ...gen('别的日子', '07:00', '07:20', OTHER_DAY), parent_id: goal },
+    ];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['健身']);
+    expect(await titlesOn(OTHER_DAY)).toEqual(['别的日子']);
+  });
+
+  it('发给模型的内容里没有去掉过的目标', async () => {
+    await goalWith('每周健身');
+    const task = await insertTask(userId, { title: '爬山', start: '06:00', end: '06:20', source: 1 });
+    await ds!.query('UPDATE tasks SET dropped_goal_ids = $1 WHERE id = $2', [['987654321'], task]);
+    const model = sentToModel();
+
+    await run();
+
+    const sent = JSON.stringify(model.invoke.mock.calls);
+    expect(sent).toContain('爬山');
+    expect(sent).not.toContain('987654321');
+  });
+
   it('窗口里没有任何任务的新日子被补上', async () => {
     await insertGoal();
     llmOutput = [gen('健身', '07:00', '08:00', WINDOW_END), gen('阅读', '20:00', '21:00', WINDOW_END)];

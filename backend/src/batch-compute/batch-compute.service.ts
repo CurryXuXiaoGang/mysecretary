@@ -10,6 +10,7 @@ import { User } from '../users/entities/user.entity';
 import { busySlots } from '../tasks/busy-slots';
 import { Task } from '../tasks/entities/task.entity';
 import { GOAL_LEVELS } from '../tasks/goal-levels';
+import { linkedIds } from '../tasks/goal-links';
 import { withOverduePrefix } from '../tasks/overdue-title';
 import { withTaskHistory } from '../tasks/task-history';
 import { TaskPlanService } from '../tasks/task-plan.service';
@@ -289,11 +290,11 @@ ${JSON.stringify(state.existingDayTasks.filter(isFixed).map((t) => ({ date: t.pe
       // 模型写的上级只认这次交给它的目标
       const givenGoals = new Set(state.highLevelTasks.map((goal) => String(goal.id)));
 
-      // 检查 2 准备：同一目标同一天已有子任务或归到它的任务 → 丢弃（对所有目标）
+      // 检查 2 准备：同一目标同一天已有子任务、归到它的任务、或从它拆出来后来被去掉了的任务 → 丢弃（对所有目标）
       // 以运行开始时的 existingDayTasks 为准；本次循环内不更新
       const existingChildDays = new Set<string>();
       for (const t of state.existingDayTasks) {
-        for (const goalId of [t.parentId, t.goalId]) {
+        for (const goalId of [t.parentId, ...linkedIds(t), ...(t.droppedGoalIds ?? [])]) {
           if (goalId) existingChildDays.add(`${goalId}|${t.periodStart}`);
         }
       }

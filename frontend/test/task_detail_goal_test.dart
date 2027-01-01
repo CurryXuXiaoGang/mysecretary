@@ -58,10 +58,10 @@ void main() {
   List<String> writes(FakeHttp http) => [for (final r in http.requests) if (r.method == 'PATCH') '${r.path} ${r.data}'];
   int reads(FakeHttp http) => http.requests.where((r) => r.method == 'GET' && r.path == '/tasks/t1').length;
 
-  Map<String, dynamic> daily({Map<String, dynamic>? goal, List<Map<String, dynamic>> options = const []}) => {
+  Map<String, dynamic> daily({List<Map<String, dynamic>> goals = const [], List<Map<String, dynamic>> options = const []}) => {
         ...taskToJson(makeTask(id: 't1', title: '周六爬山')),
         'ancestors': [],
-        'goal': goal,
+        'goals': goals,
         'goalOptions': options,
       };
 
@@ -85,93 +85,186 @@ void main() {
 
   const weight = {'id': '9', 'title': '减重 2 公斤', 'level': 2};
   const run = {'id': '10', 'title': '跑完半马', 'level': 5};
+  const weekly = {'id': '11', 'title': '每周运动 3 次', 'level': 3};
   final goalRow = find.byKey(const Key('task-goal'));
+  Finder inRow(String text) => find.descendant(of: goalRow, matching: find.text(text));
+  final sheet = find.byType(BottomSheet);
+  Finder box(String title) => find.widgetWithText(CheckboxListTile, title);
+  bool? ticked(WidgetTester tester, String title) => tester.widget<CheckboxListTile>(box(title)).value;
+  final saveButton = find.widgetWithText(FilledButton, '保存');
 
-  testWidgets('日级任务：没归的写「不归」，点开底部弹层选一个就存，存完重取', (tester) async {
-    Map<String, dynamic>? goal;
-    final http = await pumpDetail(tester, (o) {
-      if (o.method == 'PATCH') {
-        goal = (o.data as Map)['goalId'] == null ? null : {...run, 'from': 'link'};
-        return {'success': true};
-      }
-      return daily(goal: goal, options: [run, weight]);
-    });
-    expect(find.descendant(of: goalRow, matching: find.text('目标')), findsOneWidget);
-    expect(find.descendant(of: goalRow, matching: find.text('不归')), findsOneWidget);
-
+  Future<void> openSheet(WidgetTester tester) async {
     await tester.tap(goalRow);
     await tester.pumpAndSettle();
-    expect(find.text('跑完半马 · 季目标'), findsOneWidget);
-    expect(find.text('减重 2 公斤 · 月目标'), findsOneWidget);
-    await tester.tap(find.text('跑完半马 · 季目标'));
-    await settle(tester);
-    expect(writes(http), ['/tasks/t1/goal {goalId: 10}']);
-    expect(reads(http), 2);
-    expect(find.descendant(of: goalRow, matching: find.text('跑完半马')), findsOneWidget);
+  }
 
-    await tester.tap(goalRow);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('不归'));
+  Future<void> tick(WidgetTester tester, String title) async {
+    await tester.tap(box(title));
+    await tester.pump();
+  }
+
+  Future<void> save(WidgetTester tester) async {
+    await tester.tap(saveButton);
     await settle(tester);
-    expect(writes(http).last, '/tasks/t1/goal {goalId: null}');
+  }
+
+  testWidgets('日级任务：算在的目标逐行列出，拆出来的写明，标过结果的写结果', (tester) async {
+    await pumpDetail(
+      tester,
+      (_) => daily(goals: [
+        {...weekly, 'from': 'split'},
+        {...weight, 'outcome': 'achieved', 'from': 'link'},
+      ], options: [weekly, weight]),
+    );
+    expect(inRow('目标'), findsOneWidget);
+    expect(inRow('改'), findsOneWidget);
+    expect(inRow('每周运动 3 次 · 周目标 · 从它拆出来的'), findsOneWidget);
+    expect(inRow('减重 2 公斤 · 月目标 · 达成了'), findsOneWidget);
   });
 
-  testWidgets('选的就是现在这个、关掉弹层：不发请求', (tester) async {
-    final http = await pumpDetail(tester, (_) => daily(goal: {...weight, 'from': 'link'}, options: [weight]));
-    await tester.tap(goalRow);
+  testWidgets('点开单子勾几个，整行可点，保存只发 add 和 remove，存完重取', (tester) async {
+    var goals = <Map<String, dynamic>>[{...weekly, 'from': 'split'}];
+    final http = await pumpDetail(tester, (o) {
+      if (o.method == 'PATCH') {
+        goals = [{...run, 'from': 'link'}, {...weight, 'from': 'link'}];
+        return {'success': true};
+      }
+      return daily(goals: goals, options: [run, weight, weekly]);
+    });
+    await openSheet(tester);
+    expect(find.text('选目标（最多 10 个）'), findsOneWidget);
+    expect(find.text('只列包含这一天的目标，别的目标跟秘书说。'), findsOneWidget);
+    expect(ticked(tester, '每周运动 3 次'), isTrue);
+    expect(ticked(tester, '跑完半马'), isFalse);
+    expect(find.descendant(of: box('每周运动 3 次'), matching: find.text('周目标 · 从它拆出来的')), findsOneWidget);
+    expect(find.descendant(of: box('跑完半马'), matching: find.text('季目标')), findsOneWidget);
+
+    await tester.tapAt(tester.getRect(box('跑完半马')).centerRight - const Offset(8, 0));
+    await tester.pump();
+    await tick(tester, '减重 2 公斤');
+    await tick(tester, '每周运动 3 次');
+    await save(tester);
+    expect(writes(http), ['/tasks/t1/goals {add: [10, 9], remove: [11]}']);
+    expect(reads(http), 2);
+    expect(sheet, findsNothing);
+    expect(inRow('跑完半马 · 季目标'), findsOneWidget);
+    expect(inRow('减重 2 公斤 · 月目标'), findsOneWidget);
+    expect(inRow('每周运动 3 次 · 周目标 · 从它拆出来的'), findsNothing);
+  });
+
+  testWidgets('没改就保存、取消、点外面关掉：不发请求；再打开是现在的样子', (tester) async {
+    final http = await pumpDetail(tester, (_) => daily(goals: [{...weight, 'from': 'link'}], options: [run, weight]));
+    await openSheet(tester);
+    await tick(tester, '跑完半马');
+    await tick(tester, '跑完半马');
+    await save(tester);
+    expect(sheet, findsNothing);
+    await openSheet(tester);
+    await tick(tester, '跑完半马');
+    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('减重 2 公斤 · 月目标'));
-    await tester.pumpAndSettle();
-    await tester.tap(goalRow);
-    await tester.pumpAndSettle();
+    await openSheet(tester);
+    expect(ticked(tester, '跑完半马'), isFalse);
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
     expect(writes(http), isEmpty);
   });
 
-  testWidgets('选目标没存上：写原因，还是原来的', (tester) async {
-    await pumpDetail(
+  testWidgets('照计划排的练习：排它的目标勾着、去不掉、写原因，别的能勾', (tester) async {
+    final http = await pumpDetail(
       tester,
-      (o) => o.method == 'PATCH' ? {'message': '这个目标归不了'} : daily(options: [weight]),
+      (o) => o.method == 'PATCH'
+          ? {'success': true}
+          : daily(goals: [{...weekly, 'from': 'split', 'locked': true}], options: [weekly, weight]),
+    );
+    await openSheet(tester);
+    expect(ticked(tester, '每周运动 3 次'), isTrue);
+    expect(tester.widget<CheckboxListTile>(box('每周运动 3 次')).onChanged, isNull);
+    expect(find.text('这是照计划排的练习，排它的目标不能去掉。'), findsOneWidget);
+    await tick(tester, '每周运动 3 次');
+    await tick(tester, '减重 2 公斤');
+    await save(tester);
+    expect(writes(http), ['/tasks/t1/goals {add: [9], remove: []}']);
+  });
+
+  testWidgets('超过 10 个且有新加的：写原因、存不了；去掉到 10 个就能存', (tester) async {
+    final all = [for (var i = 1; i <= 12; i++) {'id': '$i', 'title': '目标$i号', 'level': 2}];
+    await pumpDetail(tester, (_) => daily(goals: [for (final g in all.take(10)) {...g, 'from': 'link'}], options: all));
+    await openSheet(tester);
+    await tester.scrollUntilVisible(box('目标11号'), 100, scrollable: find.descendant(of: sheet, matching: find.byType(Scrollable)));
+    await tick(tester, '目标11号');
+    expect(find.text('最多 10 个，现在勾了 11 个。去掉几个再保存。'), findsOneWidget);
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+    await tick(tester, '目标11号');
+    expect(find.textContaining('最多 10 个，现在'), findsNothing);
+    expect(tester.widget<FilledButton>(saveButton).onPressed, isNotNull);
+  });
+
+  testWidgets('目标多时单子自己滚，取消和保存一直在底部', (tester) async {
+    await pumpDetail(tester, (_) => daily(options: [for (var i = 0; i < 30; i++) {'id': '$i', 'title': '目标$i号', 'level': 2}]),
+        size: const Size(360, 640));
+    await openSheet(tester);
+    final before = tester.getRect(saveButton);
+    expect(before.bottom, inInclusiveRange(640 - 40, 640));
+    expect(find.widgetWithText(OutlinedButton, '取消'), findsOneWidget);
+    await tester.scrollUntilVisible(box('目标29号'), 200, scrollable: find.descendant(of: sheet, matching: find.byType(Scrollable)));
+    expect(tester.getRect(saveButton), before);
+  });
+
+  testWidgets('没存上：单子不关、写原因，页面上还是原来的', (tester) async {
+    final http = await pumpDetail(
+      tester,
+      (o) => o.method == 'PATCH' ? {'message': '最多 10 个目标'} : daily(options: [weight]),
       server: FakeHttp()..statusOf = (o) => o.method == 'PATCH' ? 400 : 200,
     );
-    await tester.tap(goalRow);
+    await openSheet(tester);
+    await tick(tester, '减重 2 公斤');
+    await save(tester);
+    expect(find.descendant(of: sheet, matching: find.text('最多 10 个目标')), findsOneWidget);
+    expect(ticked(tester, '减重 2 公斤'), isTrue);
+    expect(reads(http), 2);
+    await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('减重 2 公斤 · 月目标'));
+    expect(inRow('还没算在任何目标里'), findsOneWidget);
+  });
+
+  testWidgets('连点保存只发一次；还没回来时单子被关掉，失败原因写在页面上', (tester) async {
+    final slow = Completer<void>();
+    final server = FakeHttp()
+      ..statusOf = ((o) => o.method == 'PATCH' ? 400 : 200)
+      ..beforeFetch = (o) async {
+        if (o.method == 'PATCH') await slow.future;
+      };
+    final http = await pumpDetail(tester, (o) => o.method == 'PATCH' ? {'message': '没存上'} : daily(options: [weight]), server: server);
+    await openSheet(tester);
+    await tick(tester, '减重 2 公斤');
+    await tester.tap(saveButton);
+    await tester.tap(saveButton);
+    await tester.pump();
+    await tester.tap(saveButton);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    await openSheet(tester);
+    expect(sheet, findsNothing, reason: '上一次还没回来，不能再开');
+    slow.complete();
     await settle(tester);
-    expect(find.text('这个目标归不了'), findsOneWidget);
-    expect(find.descendant(of: goalRow, matching: find.text('不归')), findsOneWidget);
+    expect(writes(http), hasLength(1));
+    expect(find.text('没存上'), findsOneWidget);
   });
 
-  testWidgets('可以选时写只列哪些；标过结果的目标后面写结果，归着的那行也写', (tester) async {
-    await pumpDetail(
-      tester,
-      (_) => daily(goal: {...weight, 'from': 'link', 'outcome': 'achieved'}, options: [
-        {...weight, 'outcome': 'achieved'},
-        {...run, 'outcome': 'missed'},
-      ]),
-    );
-    expect(find.text('只列包含这一天的目标，别的目标跟秘书说。'), findsOneWidget);
-    expect(find.descendant(of: goalRow, matching: find.text('减重 2 公斤 · 达成了')), findsOneWidget);
-    await tester.tap(goalRow);
-    await tester.pumpAndSettle();
-    expect(find.text('减重 2 公斤 · 月目标 · 达成了'), findsOneWidget);
-    expect(find.text('跑完半马 · 季目标 · 没做到'), findsOneWidget);
-  });
+  testWidgets('没有可选项写明，点不开；旧服务端没有这一项就不显示', (tester) async {
+    await pumpDetail(tester, (_) => daily());
+    expect(inRow('没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。'), findsOneWidget);
+    expect(inRow('改'), findsNothing);
+    await openSheet(tester);
+    expect(sheet, findsNothing);
+    await tester.pumpWidget(const SizedBox());
 
-  for (final (name, data, hint) in [
-    ('没有对得上的目标', <String, dynamic>{}, '没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。'),
-    ('挂在别的任务下面', <String, dynamic>{'parentId': '5'}, '它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。'),
-  ]) {
-    testWidgets('$name：写原因，没有箭头、点不开', (tester) async {
-      await pumpDetail(tester, (_) => {...daily(), ...data});
-      expect(find.text(hint), findsOneWidget);
-      expect(find.descendant(of: goalRow, matching: find.byIcon(Icons.chevron_right)), findsNothing);
-      await tester.tap(goalRow);
-      await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsNothing);
-    });
-  }
+    await pumpDetail(tester, (_) => {...taskToJson(makeTask(id: 't1')), 'ancestors': []});
+    expect(goalRow, findsNothing);
+  });
 
   testWidgets('目标页三选一：点当前的不发请求，标过的能改回进行中；过期的写还没确认', (tester) async {
     var status = 2;
@@ -196,20 +289,6 @@ void main() {
     await pumpDetail(tester, (_) => {...goalDetail(outcome: 'achieved', status: 2), 'periodEnd': '2020-01-31'});
     expect(find.widgetWithText(OutlinedButton, '还没确认'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, '进行中'), findsNothing);
-  });
-
-  testWidgets('拆出来的任务写从哪个目标拆的，没有箭头、点不开；旧服务端没有这一项就不显示', (tester) async {
-    await pumpDetail(tester, (_) => daily(goal: {...weight, 'from': 'split'}));
-    expect(find.text('它是从「减重 2 公斤」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。'), findsOneWidget);
-    expect(find.descendant(of: goalRow, matching: find.text('减重 2 公斤')), findsOneWidget);
-    expect(find.descendant(of: goalRow, matching: find.byIcon(Icons.chevron_right)), findsNothing);
-    await tester.tap(goalRow);
-    await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-
-    await pumpDetail(tester, (_) => {...taskToJson(makeTask(id: 't1')), 'ancestors': []});
-    expect(goalRow, findsNothing);
   });
 
   testWidgets('不拆任务的目标：写级别和「不拆任务」，有结果按钮；归到它的事为 0 不显示', (tester) async {
@@ -303,13 +382,15 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
 
-        await pumpDetail(tester, (_) => daily(goal: {'id': '9', 'title': '很长的目标名' * 10, 'level': 2, 'from': 'link'}, options: [
+        await pumpDetail(tester, (_) => daily(goals: [{'id': '0', 'title': '很长的目标名' * 10, 'level': 2, 'from': 'split', 'locked': true}], options: [
               for (var i = 0; i < 30; i++) {'id': '$i', 'title': '很长的目标名' * 5, 'level': 2},
             ]), locale: locale, textScale: 2, size: const Size(320, 640), theme: theme);
         expect(tester.takeException(), isNull);
-        await tester.ensureVisible(goalRow);
+        // 两倍字号下这一块比一屏高，点右上角的「改」
+        final edit = find.descendant(of: goalRow, matching: find.byIcon(Icons.chevron_right));
+        await tester.ensureVisible(edit);
         await tester.pumpAndSettle();
-        await tester.tap(goalRow);
+        await tester.tap(edit);
         await tester.pumpAndSettle();
         expect(find.byType(BottomSheet), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -328,9 +409,9 @@ void main() {
     expectNoCjk(tester, allow: {'减重 2 公斤', '周六爬山'});
     await tester.pumpWidget(const SizedBox());
 
-    await pumpDetail(tester, (_) => daily(options: [weight]), locale: testEn);
-    await tester.tap(goalRow);
-    await tester.pumpAndSettle();
-    expectNoCjk(tester, allow: {'周六爬山', '减重 2 公斤'});
+    await pumpDetail(tester, (_) => daily(goals: [{...weight, 'from': 'split', 'locked': true}], options: [weight, run]), locale: testEn);
+    expect(find.text('减重 2 公斤 · Month goal · Broken out of it'), findsOneWidget);
+    await openSheet(tester);
+    expectNoCjk(tester, allow: {'周六爬山', '减重 2 公斤', '跑完半马'});
   });
 }

@@ -405,3 +405,19 @@ describe('系统提示词里的复盘小节', () => {
     expect(enSection).toContain('No goals are due that year.');
   });
 });
+
+describe('任务详情页：算在的目标', () => {
+  const task = {
+    id: '9', title: '游泳', level: 4, startTime: null, endTime: null, estimatedDurationMin: null, status: 1,
+    periodStart: '2026-12-20', periodEnd: '2026-12-20', description: null, descriptionTruncated: false,
+  };
+  const prompt = (goalTitles: string[], language: 'zh' | 'en') =>
+    buildSystemPromptFor({ ...(language === 'en' ? BASE_EN : BASE), pageContext: { kind: 'task', task: { ...task, goalTitles }, ancestors: [] } }, language);
+
+  it('几个都写上；一个都没有不写', () => {
+    expect(prompt(['减重', '每周运动'], 'zh')).toContain('归属目标：「减重」、「每周运动」');
+    expect(prompt(['Lose weight', 'Exercise'], 'en')).toContain('Goals: "Lose weight", "Exercise"');
+    expect(prompt(['Lose weight'], 'en')).toContain('Goal: "Lose weight"');
+    expect(prompt([], 'zh')).not.toContain('归属目标');
+  });
+});

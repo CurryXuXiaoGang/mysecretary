@@ -14,7 +14,11 @@ class CategoryView {
     required this.categories,
     required this.majors,
     required this.subs,
+    required this.shared,
   });
+
+  /// 同时算在几个目标里的有几件
+  final int shared;
 
   /// 合计几件、多少分钟
   final int count, minutes;
@@ -47,6 +51,7 @@ class CategoryView {
     return CategoryView(
       count: total['count'] as int,
       minutes: total['minutes'] as int,
+      shared: json['shared'] as int? ?? 0, // 旧服务端没有这一项
       untimed: total['untimed'] as int,
       pending: json['pending'] as int,
       estimatedPoints: (json['estimatedPoints'] as num).ceil(),
@@ -104,6 +109,7 @@ class CategoryItem {
     required this.sub,
     required this.taskIds,
     required this.goal,
+    required this.goalCount,
     required this.sameName,
   });
 
@@ -112,6 +118,9 @@ class CategoryItem {
   final String? major, sub;
   final List<String> taskIds;
   final ({String goalId, String title, bool guessed})? goal;
+
+  /// 算在几个目标里，[goal] 是第一个
+  final int goalCount;
 
   /// 改分类时一起改的同名事情有几件
   final int sameName;
@@ -126,6 +135,7 @@ class CategoryItem {
       sub: json['sub'] as String?,
       taskIds: (json['taskIds'] as List).cast<String>(),
       sameName: json['sameName'] as int,
+      goalCount: json['goalCount'] as int? ?? 0, // 旧服务端没有这一项
       goal: goal == null
           ? null
           : (goalId: goal['goalId'] as String, title: goal['title'] as String, guessed: goal['guessed'] as bool),
