@@ -212,4 +212,62 @@ void main() {
     expect(find.text(_offline), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  Finder calendar() => find.byType(TableCalendar<Task>);
+  double offset(WidgetTester tester) => tester.state<ScrollableState>(find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first).position.pixels;
+  DateTime shownMonth(WidgetTester tester) => tester.widget<TableCalendar<Task>>(calendar()).focusedDay;
+
+  testWidgets('手指放在月历上往上滑：整页跟着滚，往下滑回得来；松手有惯性', (tester) async {
+    tasks = [for (var i = 0; i < 12; i++) makeTask(id: '$i', title: '任务 $i', periodStart: key(today))];
+    await open(tester, size: const Size(402, 760));
+
+    await tester.drag(calendar(), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    final dragged = offset(tester);
+    expect(dragged, greaterThan(100));
+    await tester.drag(calendar(), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(offset(tester), 0);
+
+    await tester.fling(calendar(), const Offset(0, -100), 1500);
+    await tester.pumpAndSettle();
+    expect(offset(tester), greaterThan(200));
+  });
+
+  testWidgets('月历上左右滑照旧翻月，斜着滑只做一件事，点某天照旧选中', (tester) async {
+    tasks = [for (var i = 0; i < 12; i++) makeTask(id: '$i', title: '任务 $i', periodStart: key(today))];
+    await open(tester, size: const Size(402, 760));
+    final month = shownMonth(tester).month;
+
+    await tester.fling(calendar(), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(shownMonth(tester).month, month % 12 + 1);
+    expect(offset(tester), 0);
+    await tester.fling(calendar(), const Offset(300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(shownMonth(tester).month, month);
+
+    // 偏竖的斜滑：滚页面，不翻月
+    await tester.timedDrag(calendar(), const Offset(-60, -200), const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(shownMonth(tester).month, month);
+    expect(offset(tester), greaterThan(0));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(offset(tester), 0);
+
+    final other = today.day == 10 ? 11 : 10;
+    await tester.tap(find.descendant(of: calendar(), matching: find.text('$other')));
+    await tester.pumpAndSettle();
+    expect(container.read(calendarProvider).selectedDate.day, other);
+  });
+
+  testWidgets('一屏放得下：上下滑不动，也不停在回弹的位置', (tester) async {
+    await open(tester);
+    for (final dy in [-200.0, 300.0]) {
+      await tester.drag(calendar(), Offset(0, dy));
+      await tester.pumpAndSettle();
+      expect(offset(tester), 0);
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 }
