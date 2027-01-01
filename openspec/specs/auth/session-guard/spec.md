@@ -14,7 +14,7 @@
 - **THEN** 服务端 SHALL 只操作与用户 A 的 `id` 相关联的数据，用户 B 的数据 SHALL NOT 被返回或修改
 
 ### Requirement: 秘书的公开路由
-以下端点 SHALL 无需用户令牌：`POST /billing/alipay/notify`、`GET /plugins/oauth/callback`、`POST /internal/account-events`（另认登录服务签名的事件令牌，见 `auth/account-events`）、`POST /client-errors`（见 `ops/client-crash-reporting`）、`GET /health`。`/api/auth/*` 和 `/api/legal/*` SHALL 不再存在。
+以下端点 SHALL 无需用户令牌：`POST /billing/alipay/notify`、`GET /plugins/oauth/callback`、`POST /internal/account-events`（另认登录服务签名的事件令牌，见 `auth/account-events`）、`POST /client-errors`（见 `ops/client-crash-reporting`）、`GET /internal/owner/todo`（另认登录服务签名的后台取数令牌，见 `ops/owner-console`）、`GET /health`。`/api/auth/*` 和 `/api/legal/*` SHALL 不再存在。
 
 #### Scenario: 支付宝通知
 - **WHEN** 支付宝发来不带用户令牌的通知
