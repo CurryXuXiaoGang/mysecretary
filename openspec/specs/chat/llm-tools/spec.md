@@ -13,7 +13,7 @@
 | `query_tasks` | 按日期范围和层级查询任务 | level（可选，1=年/2=月/3=周/4=日）、period_start、period_end | 只读 |
 | `create_task` | 创建任意层级的新任务 | level、title、period_start、period_end；日级别需 start_time、end_time | 写入新任务，source=1，status=1 |
 | `update_task` | 修改任务字段（标题、时间、状态等） | task_id；status（1=未完成 2=已完成 3=已取消 4=没做到，只用于年/月/周目标）；outcome_note（没做到的原因，见 `task/goal-outcome`） | 更新现有任务；写不进去时返回错误、什么都不改（日级任务传 4，给不是没做到的任务只写原因，没说要改什么）；照计划排的目标改了最后一天、取消或没做到时，一起删掉了几次练习写在结果里，规则见 `plugin/goal-plans` |
-| `delete_task` | 删除任务 | task_id | 级联删除未完成子任务；已完成子任务保留并解除父子关系 |
+| `delete_task` | 删除任务 | task_id | 级联删除未完成子任务；已完成子任务保留并解除父子关系；下级目标和还算在别的目标里的任务留下（见 `task/hierarchy`） |
 | `decompose_task` | 将年/月/周目标批量拆解为日级别子任务 | parent_task_id；sub_tasks 列表（最多 30 条） | 批量写入日级别子任务；父目标正在照计划排、计划仍装着时失败，不写任何任务 |
 | `undo_last_change` | 撤销上一次对话里对任务做的整批改动 | 无 | 回退最近一批尚未撤销的新建、修改、删除（含级联删除） |
 | `sync_calendar` | 普通账户：告知系统日历由手机 App 写，在手机上说的这次对话结束后就写，在网页上说的要打开手机 App、切到「日历」（见「说清楚系统日历由手机 App 写」）；只写今天起 30 天内的任务，今天以前的不会写进手机日历；测试账户：如实告知测试账户不写系统日历、不发通知 | 无 | 无数据变更，仅返回提示文本 |
@@ -392,3 +392,19 @@
 #### Scenario: 拆不拆的目标
 - **WHEN** 模型对不拆的目标调用 `decompose_task`
 - **THEN** SHALL 返回错误、SHALL NOT 建任务
+
+### Requirement: 归属目标的参数和结果
+
+`create_task`（日级）SHALL 可带要算进的目标列表；`update_task` SHALL 分别带要加上的和要去掉的目标列表，SHALL NOT 要求模型给出完整列表。`query_tasks` 的结果 SHALL 带每条日级任务现在算在的全部目标。改了归属的结果 SHALL 带现在算在的目标名字，回复照实说。删除、取消、改成不拆目标时因为还算在别处而留下的任务条数 SHALL 写在结果里。
+
+#### Scenario: 加一个
+- **WHEN** 用户说「游泳也算到减重 2 公斤里」
+- **THEN** 助手 SHALL 只传要加上的目标，原来的保留
+
+#### Scenario: 换
+- **WHEN** 用户说「游泳改归到减重」
+- **THEN** 助手 SHALL 同时加上新的、去掉原来的
+
+#### Scenario: 留下的条数
+- **WHEN** 删除一个目标时有 2 条任务因为还算在别处而留下
+- **THEN** 工具结果 SHALL 带 2，助手 SHALL 告诉用户

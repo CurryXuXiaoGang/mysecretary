@@ -43,7 +43,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `session` | 只用公钥校验登录服务签发的访问令牌（守卫和语音握手共用）、第一次访问时建资料并赠点、测试账户请求头；昵称跟随访问令牌，上线前两边不一样的按秘书的对齐到账号（`session/nickname-sync.ts`）；语言跟随访问令牌，没有对齐（`session/language-sync.ts`）；测试账户抄主人的语言 | 无 | `billing`、`test-account`（只读名单） |
 | `users` | 个人资料与设置、习惯文本、注销时的数据清除；接收登录服务的注销通知 | `/users`、`/internal/account-events` | `session`（改昵称、点选语言先经过登录服务）、`test-account`（只读名单） |
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account`、`review-advice`（只读存着的建议） |
-| `tasks` | 五级任务（年、季、月、周目标和日级）的查询、目标拆不拆和任务归属、按周、月、季、年的复盘统计和目标列表（`tasks/monthly-review.ts`、`review-period.ts`）、日级任务勾选完成和直接删除、页面上记目标结果和选归属（后三样记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
+| `tasks` | 五级任务（年、季、月、周目标和日级）的查询、目标拆不拆和任务归属、按周、月、季、年的复盘统计和目标列表（`tasks/monthly-review.ts`、`review-period.ts`、按层级列的 `goal-tree.ts`）、日级任务勾选完成和直接删除、页面上记目标结果和选归属（后三样记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `review-advice` | 秘书按一期（周、月、季、年）的复盘数据写建议：先占位再单独调一次模型，写成了才扣点并存下来 | `/review-advice` | `tasks`、`billing` |
 | `review-categories` | 复盘里打勾的事按目标和分类看；点了才分批让模型归类，归成一批才扣点；分类按事情名字的摘要存（`review_labels`）。配置 `review_categories.enabled` 默认关，关着时接口 404 | `/review-categories` | `tasks`、`billing` |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；只为要拆、没过期的目标排期；第一个节点先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
@@ -123,6 +123,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
 | 使用统计自建，存在现有 PostgreSQL 的 `usage_events`、`usage_daily` 两张表，报表用脚本出 | `backend/src/analytics/`、`deploy/stats.sh`；`usage_events` 没有 `user_id`，不在 `PERSONAL_TABLES` 里，注销和关开关时按摘要删 | 「零新增服务，SQL 直接出报表」；放弃看板网页：「要做鉴权和界面，第一版不值得」（`changes/archive/2026-12-30-add-usage-analytics/design.md` D1、D7）；之后站长后台在 curryxu.com，秘书只给取数接口（`ops/owner-console`） |
 | 任务算在哪些目标里用 `tasks.goal_ids` 数组，不建关系表和外键 | 「算在哪些目标里」是上级链里最近的目标加上 `goal_ids`；`parent_id` 仍表示从哪拆出来的，去掉原目标就清掉它；读时按同一用户、是目标来核对；`task/goal-link` | 关系表要另写一套撤销和删除；归过去的记在 `parent_id` 上的话，删目标会连累自己记的事 |
+| 目标的上级记在下级目标的 `goal_ids` 里（最多一个），不用 `parent_id` | 删上级时下级目标要留下；`task/goal-levels` | 用 `parent_id` 的话删上级会连带删下级 |
 | 季目标是层级 5，不重编号 | `tasks/goal-levels.ts`：大小顺序 1 > 5 > 2 > 3，按层级排序和比大小都要经过它 | 「不重编号：现有数据和撤销快照里存着 1–4。代价是编号顺序不再等于大小顺序」（同上 D2） |
 
 下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 四节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
