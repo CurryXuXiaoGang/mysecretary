@@ -14,6 +14,9 @@ class PeriodReview {
     required this.overdueCount,
     required this.laterGoals,
     required this.laterCount,
+    required this.current,
+    this.future = false,
+    this.goalTree,
   });
 
   final ReviewView view;
@@ -40,8 +43,14 @@ class PeriodReview {
   final List<ReviewGoal> laterGoals;
   final int laterCount;
 
-  /// 后面没有可翻的，看的就是当前这一期
-  bool get isNow => next == null;
+  /// 今天在这一期里
+  final bool current;
+
+  /// 这一期还没开始
+  final bool future;
+
+  /// 分层的目标；发版间隙的旧服务端不给
+  final GoalTree? goalTree;
 
   factory PeriodReview.fromJson(Map<String, dynamic> json) {
     final period = json['period'] as String;
@@ -66,8 +75,76 @@ class PeriodReview {
       overdueCount: json['overdueCount'] as int? ?? 0,
       laterGoals: _goals(json['laterGoals']),
       laterCount: json['laterCount'] as int? ?? 0,
+      current: json['current'] as bool? ?? json['next'] == null,
+      future: json['future'] as bool? ?? false,
+      goalTree: switch (json['goalTree']) {
+        final Map<String, dynamic> tree => GoalTree.fromJson(tree),
+        _ => null,
+      },
     );
   }
+}
+
+/// 这一期到期的本级目标（下面带着下一级），和没算进任何一张卡片的下一级目标。个数都是服务端数的
+class GoalTree {
+  const GoalTree({
+    required this.goals,
+    required this.total,
+    required this.achieved,
+    required this.unconfirmed,
+    required this.standalone,
+    required this.standaloneTotal,
+  });
+
+  final List<ReviewGoal> goals;
+  final int total;
+  final int achieved;
+  final int unconfirmed;
+  final List<ReviewGoal> standalone;
+  final int standaloneTotal;
+
+  factory GoalTree.fromJson(Map<String, dynamic> json) {
+    final counts = _goalCounts(json);
+    return GoalTree(
+      goals: _goals(json['goals']),
+      total: counts.total,
+      achieved: counts.achieved,
+      unconfirmed: counts.unconfirmed,
+      standalone: _goals(json['standalone']),
+      standaloneTotal: json['standaloneTotal'] as int? ?? 0,
+    );
+  }
+}
+
+/// 算在某个目标里的更小目标
+class ChildGoal {
+  const ChildGoal({required this.id, required this.title, required this.level, required this.outcome, required this.period});
+
+  final String id;
+  final String title;
+  final int level;
+  final GoalOutcome outcome;
+
+  /// 它到期日所在的本级那一期：2027-Q1、2027-01、2027W02
+  final String period;
+}
+
+List<ChildGoal> _children(dynamic list) => [
+      for (final item in (list as List? ?? const []).cast<Map<String, dynamic>>())
+        if (GoalOutcome.values.asNameMap()[item['outcome']] case final outcome?)
+          ChildGoal(
+            id: item['id'] as String,
+            title: item['title'] as String,
+            level: item['level'] as int,
+            outcome: outcome,
+            period: item['period'] as String,
+          ),
+    ];
+
+/// 这一周的周一。1 月 4 日总在第 1 周
+DateTime weekMonday(String period) {
+  final year = int.parse(period.substring(0, 4));
+  return DateTime(year, 1, 4 - (DateTime(year, 1, 4).weekday - 1) + (int.parse(period.substring(5)) - 1) * 7);
 }
 
 enum ReviewView {
@@ -100,6 +177,9 @@ class ReviewGoal {
     required this.note,
     this.split = true,
     this.practices = 0,
+    this.upper,
+    this.children = const [],
+    this.skipped = const [],
   });
 
   final String id;
@@ -120,6 +200,11 @@ class ReviewGoal {
 
   /// 记成没做到会一起删掉几次练习
   final int practices;
+
+  /// 算在哪个更大的目标里、下一级、直接算在它里面的更小级别：只有分层列表里的带着
+  final ({String id, String title})? upper;
+  final List<ChildGoal> children;
+  final List<ChildGoal> skipped;
 
   /// 在这一页记上结果以后的样子：[note] 不给是保留原来的原因，给空的是清掉。和服务端一样
   ReviewGoal marked(int status, String? note) => ReviewGoal(
@@ -146,6 +231,12 @@ class ReviewGoal {
         note: json['note'] as String?,
         split: json['split'] as bool? ?? true,
         practices: json['practices'] as int? ?? 0,
+        upper: switch (json['upper']) {
+          final Map<String, dynamic> upper => (id: upper['id'] as String, title: upper['title'] as String),
+          _ => null,
+        },
+        children: _children(json['children']),
+        skipped: _children(json['skipped']),
       );
 }
 

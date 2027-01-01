@@ -365,7 +365,6 @@ void main() {
       await pumpReview(tester, byMonth);
 
       expect(find.text('这个月的目标 · 达成 1 / 4'), findsOneWidget);
-      expect(find.text('包含这期间到期的更小目标，标一次到处都变'), findsOneWidget);
       var above = tester.getBottomLeft(find.text('安排 42 件，打勾 27 件')).dy;
       for (final (id, title, line, open, achieved, missed) in [
         ('31', '读完 12 本书', '年目标 · 到 12月31日', '进行中', false, false),
@@ -735,7 +734,6 @@ void main() {
         }
         expect(find.byTooltip(prevTip), findsOneWidget);
         expect(tester.widget<TextField>(input).decoration!.hintText, hint);
-        expect(find.text('包含这期间到期的更小目标，标一次到处都变'), view == 'week' ? findsNothing : findsOneWidget);
       }
       await pick(tester, '月');
       expect(find.text('2026年12月'), findsOneWidget);

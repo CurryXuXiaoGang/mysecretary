@@ -2505,7 +2505,73 @@ class AppLocalizationsZh extends AppLocalizations {
       '今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。';
 
   @override
-  String get reviewGoalsNested => '包含这期间到期的更小目标，标一次到处都变';
+  String reviewGoalUpper(String title) {
+    return '算在「$title」里 ›';
+  }
+
+  @override
+  String reviewInsideQuarter(int achieved, int total) {
+    return '里面的季目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewInsideMonth(int achieved, int total) {
+    return '里面的月目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewInsideWeek(int achieved, int total) {
+    return '里面的周目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewSkippedQuarter(int count) {
+    return '还有 $count 个季目标';
+  }
+
+  @override
+  String reviewSkippedMonth(int count) {
+    return '还有 $count 个月目标';
+  }
+
+  @override
+  String reviewSkippedWeek(int count) {
+    return '还有 $count 个周目标';
+  }
+
+  @override
+  String get reviewSkippedShow => '展开';
+
+  @override
+  String get reviewSkippedHide => '收起';
+
+  @override
+  String reviewChildQuarter(String quarter) {
+    String _temp0 = intl.Intl.selectLogic(
+      quarter,
+      {
+        '1': '第一季',
+        '2': '第二季',
+        '3': '第三季',
+        'other': '第四季',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reviewChildUntil(String date) {
+    return '到$date';
+  }
+
+  @override
+  String get reviewStandaloneQuarter => '单独的季目标';
+
+  @override
+  String get reviewStandaloneMonth => '单独的月目标';
+
+  @override
+  String get reviewStandaloneWeek => '单独的周目标';
 
   @override
   String get reviewOverdueTitle => '之前到期还没确认';

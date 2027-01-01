@@ -2697,8 +2697,91 @@ class AppLocalizationsEn extends AppLocalizations {
       'No goals due this year yet. Tell your secretary one below, such as \"read 12 books this year\", and check here whether you made it.';
 
   @override
-  String get reviewGoalsNested =>
-      'Includes smaller goals due in this period. Mark one once and it changes everywhere.';
+  String reviewGoalUpper(String title) {
+    return 'Part of “$title” ›';
+  }
+
+  @override
+  String reviewInsideQuarter(int achieved, int total) {
+    return 'Quarterly goals inside · $achieved / $total achieved';
+  }
+
+  @override
+  String reviewInsideMonth(int achieved, int total) {
+    return 'Monthly goals inside · $achieved / $total achieved';
+  }
+
+  @override
+  String reviewInsideWeek(int achieved, int total) {
+    return 'Weekly goals inside · $achieved / $total achieved';
+  }
+
+  @override
+  String reviewSkippedQuarter(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more quarterly goals',
+      one: '1 more quarterly goal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reviewSkippedMonth(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more monthly goals',
+      one: '1 more monthly goal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reviewSkippedWeek(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more weekly goals',
+      one: '1 more weekly goal',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reviewSkippedShow => 'Show';
+
+  @override
+  String get reviewSkippedHide => 'Hide';
+
+  @override
+  String reviewChildQuarter(String quarter) {
+    String _temp0 = intl.Intl.selectLogic(
+      quarter,
+      {
+        '1': 'Q1',
+        '2': 'Q2',
+        '3': 'Q3',
+        'other': 'Q4',
+      },
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String reviewChildUntil(String date) {
+    return 'By $date';
+  }
+
+  @override
+  String get reviewStandaloneQuarter => 'Standalone quarterly goals';
+
+  @override
+  String get reviewStandaloneMonth => 'Standalone monthly goals';
+
+  @override
+  String get reviewStandaloneWeek => 'Standalone weekly goals';
 
   @override
   String get reviewOverdueTitle => 'Past due, not confirmed';

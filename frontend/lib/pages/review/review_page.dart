@@ -17,6 +17,7 @@ import '../../theme/app_theme.dart';
 import '../chat/widgets/inline_chat.dart';
 import 'advice_section.dart';
 import 'categories_section.dart';
+import 'goal_tree_section.dart';
 import 'goals_section.dart';
 import 'review_section.dart';
 
@@ -26,7 +27,13 @@ typedef _Marked = ({ReviewGoal goal, int index});
 /// 按周、月、季、年复盘：安排和打勾了多少、目标达成没有、什么时段最容易做完、延期最多的任务、秘书的建议。
 /// 数字都是服务端给的；目标的结果能在页面上点，也能在底部的聊天框里跟秘书说
 class ReviewPage extends ConsumerStatefulWidget {
-  const ReviewPage({super.key});
+  const ReviewPage({super.key, this.period, this.focus});
+
+  /// 路由 /review 后面带的：从上一级目标点进来时是哪一期、哪个目标
+  ReviewPage.fromQuery(Map<String, String> query, {Key? key}) : this(key: key, period: query['period'], focus: query['focus']);
+
+  final String? period;
+  final String? focus;
 
   @override
   ConsumerState<ReviewPage> createState() => _ReviewPageState();
@@ -36,10 +43,14 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   PeriodReview? _review;
   String? _error;
 
-  ReviewView _view = ReviewView.month;
+  late ReviewView _view = widget.period == null ? ReviewView.month : ReviewView.of(widget.period!);
 
   /// 正在看的那一期；第一次打开、刚切换时为空，由服务端按用户时区给当前这一期
-  String? _period;
+  late String? _period = widget.period;
+  /// 点进来要标出的那个目标；切换、翻页以后不再带
+  late String? _focus = widget.focus;
+  final _focusKey = GlobalKey();
+  bool _shown = false; // 滚到过一次就不再跟着滚
   /// 当月的编号，算使用统计里隔了几个月用
   String? _thisMonth;
   int _asked = 0; // 第几次去取
@@ -69,7 +80,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     try {
       // 第一次打开什么都不带；有编号时服务端看编号就知道是哪种视图
       final review = await ApiService().getReview(
-          view: period != null || (view == ReviewView.month && _thisMonth == null) ? null : view, period: period);
+          view: period != null || (view == ReviewView.month && _thisMonth == null) ? null : view, period: period, focus: _focus);
       if (!mounted || turn < _got) return;
       _got = turn;
       setState(() {
@@ -78,9 +89,16 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
         _period = review.period;
         _error = null;
       });
+      if (!_shown && _focus != null) {
+        _shown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final card = _focusKey.currentContext;
+          if (card != null) Scrollable.ensureVisible(card, alignment: 0.1);
+        });
+      }
       if (review.view == ReviewView.month) {
-        if (review.isNow) _thisMonth = review.period;
-        if (!quiet) _recordView(review.period);
+        if (review.current) _thisMonth = review.period;
+        if (!quiet && !review.future) _recordView(review.period);
       }
     } catch (e) {
       debugPrint('取复盘失败: $e');
@@ -96,6 +114,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
     _forget();
     _view = view;
     _period = period;
+    _focus = null;
     _load();
   }
 
@@ -114,6 +133,14 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
 
   Future<void> _openTask(String id) async {
     await context.push('/task/$id');
+    if (!mounted) return;
+    setState(_forget);
+    await _refresh();
+  }
+
+  /// 点方框里的一行：另开一页看它那一期，返回键回到这一期
+  Future<void> _openChild(ChildGoal child) async {
+    await context.push(Uri(path: '/review', queryParameters: {'period': child.period, 'focus': child.id}).toString());
     if (!mounted) return;
     setState(_forget);
     await _refresh();
@@ -209,17 +236,23 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
   Widget _content(AppLocalizations l, PeriodReview review) {
     final view = review.view;
     final hasTasks = review.total.planned > 0;
-    final hasGoals = review.goalCounts.total > 0;
+    // 旧服务端不分层：本级照原来的 goals 列
+    final tree = review.goalTree;
+    final levelGoals = tree?.goals ?? review.goals;
+    final levelCounts = tree == null ? review.goalCounts : (total: tree.total, achieved: tree.achieved, unconfirmed: tree.unconfirmed);
+    final standalone = tree?.standalone ?? const <ReviewGoal>[];
+    final standaloneTotal = tree?.standaloneTotal ?? 0;
+    final hasPeriodGoals = levelCounts.total > 0 || standaloneTotal > 0;
+    final hasGoals = review.goalCounts.total > 0 || hasPeriodGoals;
     final overdue = _overdue(review);
     final overdueCount = review.overdueCount + overdue.length - review.overdueGoals.length; // 放回去的也算上
     final year = review.period.substring(0, 4);
     final visit = _visit;
     Widget goalsSection(String key, String title, List<ReviewGoal> goals, int total,
-            {String? hint, int unconfirmed = 0, void Function(ReviewGoal goal, int index)? onMarked}) =>
+            {int unconfirmed = 0, void Function(ReviewGoal goal, int index)? onMarked}) =>
         GoalsSection(
           key: ValueKey('goals-$key'),
           title: title,
-          hint: hint,
           goals: goals,
           total: total,
           unconfirmed: unconfirmed,
@@ -228,32 +261,54 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
           onSaved: _refresh,
           onMarked: onMarked,
         );
+    Widget treeSection(String key, String title, List<ReviewGoal> goals, int total, {int unconfirmed = 0}) => GoalTreeSection(
+          key: ValueKey('goals-$key'),
+          title: title,
+          goals: goals,
+          total: total,
+          unconfirmed: unconfirmed,
+          period: review.period,
+          focus: _focus,
+          focusKey: _focusKey,
+          onOpen: _openTask,
+          onOpenChild: _openChild,
+          onSaved: _refresh,
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!hasTasks && !hasGoals && overdueCount == 0 && review.laterCount == 0) _Empty(view: view),
+          if (!review.future && !hasTasks && !hasGoals && overdueCount == 0 && review.laterCount == 0) _Empty(view: view),
           if (hasTasks) _TotalCard(review: review),
           if (overdueCount > 0)
             goalsSection('overdue', l.reviewOverdueTitle, overdue, overdueCount, onMarked: (goal, index) {
               if (visit != _visit || !mounted) return;
               setState(() => _marked[goal.id] = (goal: goal, index: _marked[goal.id]?.index ?? index));
             }),
-          if (hasGoals)
-            goalsSection(
+          if (levelCounts.total > 0)
+            treeSection(
               'period',
               switch (view) {
                 ReviewView.week => l.reviewGoalsTitleWeek,
                 ReviewView.month => l.reviewGoalsTitle,
                 ReviewView.quarter => l.reviewGoalsTitleQuarter,
                 ReviewView.year => l.reviewGoalsTitleYear,
-              }(review.goalCounts.achieved, review.goalCounts.total),
-              review.goals,
-              review.goalCounts.total,
-              hint: view == ReviewView.week ? null : l.reviewGoalsNested,
-              unconfirmed: review.goalCounts.unconfirmed,
-            )
-          else if (review.isNow)
-            NoGoalsSection(view: view),
+              }(levelCounts.achieved, levelCounts.total),
+              levelGoals,
+              levelCounts.total,
+              unconfirmed: levelCounts.unconfirmed,
+            ),
+          if (standaloneTotal > 0 && view != ReviewView.week)
+            treeSection(
+              'standalone',
+              switch (view) {
+                ReviewView.year => l.reviewStandaloneQuarter,
+                ReviewView.quarter => l.reviewStandaloneMonth,
+                _ => l.reviewStandaloneWeek,
+              },
+              standalone,
+              standaloneTotal,
+            ),
+          if (!hasPeriodGoals && review.current) NoGoalsSection(view: view),
           if (review.laterCount > 0) goalsSection('later', l.reviewLaterTitle, review.laterGoals, review.laterCount),
           if (hasTasks) ...[
             CategoriesSection(key: ValueKey('categories-${review.period}'), review: review),
@@ -284,7 +339,7 @@ class _ReviewPageState extends ConsumerState<ReviewPage> {
                 ),
               ),
           ],
-        if (hasTasks || hasGoals) AdviceSection(key: ValueKey(review.period), review: review),
+        if (!review.future && (hasTasks || hasGoals)) AdviceSection(key: ValueKey(review.period), review: review),
       ],
     );
   }
@@ -348,7 +403,7 @@ class _PeriodBar extends StatelessWidget {
               selected: {view},
               onSelectionChanged: (picked) {
                 // 已经是当前这一期了：重取会把下面几块重画，正在归类的就停了
-                if (picked.isEmpty && (review?.isNow ?? false)) return;
+                if (picked.isEmpty && (review?.current ?? false)) return;
                 onView(picked.firstOrNull ?? view);
               },
             ),
@@ -387,11 +442,10 @@ class _PeriodBar extends StatelessWidget {
       case ReviewView.month:
         return yearMonthText(DateTime(year, int.parse(key.substring(5))), locale);
       case ReviewView.week:
-        // 1 月 4 日总在第 1 周
-        final monday = 4 - (DateTime(year, 1, 4).weekday - 1) + (int.parse(key.substring(5)) - 1) * 7;
+        final monday = weekMonday(key);
         // 不是今年的周带上年份
         final text = year == DateTime.now().year ? monthDayText : yearMonthDayText;
-        return l.reviewWeekTitle(text(DateTime(year, 1, monday), locale), text(DateTime(year, 1, monday + 6), locale));
+        return l.reviewWeekTitle(text(monday, locale), text(DateTime(monday.year, monday.month, monday.day + 6), locale));
     }
   }
 }
@@ -406,7 +460,7 @@ class _TotalCard extends StatelessWidget {
     final c = context.colors;
     final l = context.l10n;
     final total = review.total;
-    final isNow = review.isNow;
+    final isNow = review.current;
     final small = AppText.caption.copyWith(color: c.textSecondary);
     return Card(
       margin: EdgeInsets.zero,
@@ -428,8 +482,10 @@ class _TotalCard extends StatelessWidget {
             Text(l.reviewTotal(total.planned, total.done), style: AppText.body.copyWith(color: c.textPrimary)),
             const SizedBox(height: 12),
             ReviewMeter(key: const ValueKey('meter-total'), share: (total.percent ?? 0) / 100),
-            const SizedBox(height: 12),
-            Text(isNow ? l.reviewHintNow : l.reviewHintPast, style: small),
+            if (!review.future) ...[
+              const SizedBox(height: 12),
+              Text(isNow ? l.reviewHintNow : l.reviewHintPast, style: small),
+            ],
           ],
         ),
       ),

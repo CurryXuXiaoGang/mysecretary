@@ -270,7 +270,7 @@ class _MySecretaryAppState extends ConsumerState<MySecretaryApp> with WidgetsBin
         ),
         GoRoute(
           path: '/review',
-          builder: (ctx, state) => const ReviewPage(),
+          builder: (ctx, state) => ReviewPage.fromQuery(state.uri.queryParameters),
         ),
         GoRoute(
           path: '/about',

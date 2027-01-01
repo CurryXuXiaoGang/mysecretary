@@ -4658,11 +4658,89 @@ abstract class AppLocalizations {
   /// **'今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。'**
   String get reviewGoalsHintYear;
 
-  /// No description provided for @reviewGoalsNested.
+  /// No description provided for @reviewGoalUpper.
   ///
   /// In zh, this message translates to:
-  /// **'包含这期间到期的更小目标，标一次到处都变'**
-  String get reviewGoalsNested;
+  /// **'算在「{title}」里 ›'**
+  String reviewGoalUpper(String title);
+
+  /// No description provided for @reviewInsideQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'里面的季目标 · 达成 {achieved} / {total}'**
+  String reviewInsideQuarter(int achieved, int total);
+
+  /// No description provided for @reviewInsideMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'里面的月目标 · 达成 {achieved} / {total}'**
+  String reviewInsideMonth(int achieved, int total);
+
+  /// No description provided for @reviewInsideWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'里面的周目标 · 达成 {achieved} / {total}'**
+  String reviewInsideWeek(int achieved, int total);
+
+  /// No description provided for @reviewSkippedQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'还有 {count} 个季目标'**
+  String reviewSkippedQuarter(int count);
+
+  /// No description provided for @reviewSkippedMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'还有 {count} 个月目标'**
+  String reviewSkippedMonth(int count);
+
+  /// No description provided for @reviewSkippedWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'还有 {count} 个周目标'**
+  String reviewSkippedWeek(int count);
+
+  /// No description provided for @reviewSkippedShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get reviewSkippedShow;
+
+  /// No description provided for @reviewSkippedHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get reviewSkippedHide;
+
+  /// No description provided for @reviewChildQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'{quarter, select, 1{第一季} 2{第二季} 3{第三季} other{第四季}}'**
+  String reviewChildQuarter(String quarter);
+
+  /// No description provided for @reviewChildUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'到{date}'**
+  String reviewChildUntil(String date);
+
+  /// No description provided for @reviewStandaloneQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'单独的季目标'**
+  String get reviewStandaloneQuarter;
+
+  /// No description provided for @reviewStandaloneMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'单独的月目标'**
+  String get reviewStandaloneMonth;
+
+  /// No description provided for @reviewStandaloneWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'单独的周目标'**
+  String get reviewStandaloneWeek;
 
   /// No description provided for @reviewOverdueTitle.
   ///

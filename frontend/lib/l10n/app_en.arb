@@ -1023,7 +1023,47 @@
   "reviewGoalsHintWeek": "No goals due this week yet. Tell your secretary one below, such as \"run twice this week\", and check here whether you made it.",
   "reviewGoalsHintQuarter": "No goals due this quarter yet. Tell your secretary one below, such as \"get my driving licence this quarter\", and check here whether you made it.",
   "reviewGoalsHintYear": "No goals due this year yet. Tell your secretary one below, such as \"read 12 books this year\", and check here whether you made it.",
-  "reviewGoalsNested": "Includes smaller goals due in this period. Mark one once and it changes everywhere.",
+  "reviewGoalUpper": "Part of “{title}” ›",
+  "@reviewGoalUpper": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "reviewInsideQuarter": "Quarterly goals inside · {achieved} / {total} achieved",
+  "@reviewInsideQuarter": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewInsideMonth": "Monthly goals inside · {achieved} / {total} achieved",
+  "@reviewInsideMonth": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewInsideWeek": "Weekly goals inside · {achieved} / {total} achieved",
+  "@reviewInsideWeek": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewSkippedQuarter": "{count, plural, =1{1 more quarterly goal} other{{count} more quarterly goals}}",
+  "@reviewSkippedQuarter": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewSkippedMonth": "{count, plural, =1{1 more monthly goal} other{{count} more monthly goals}}",
+  "@reviewSkippedMonth": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewSkippedWeek": "{count, plural, =1{1 more weekly goal} other{{count} more weekly goals}}",
+  "@reviewSkippedWeek": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewSkippedShow": "Show",
+  "reviewSkippedHide": "Hide",
+  "reviewChildQuarter": "{quarter, select, 1{Q1} 2{Q2} 3{Q3} other{Q4}}",
+  "@reviewChildQuarter": {
+    "placeholders": {"quarter": {"type": "String"}}
+  },
+  "reviewChildUntil": "By {date}",
+  "@reviewChildUntil": {
+    "placeholders": {"date": {"type": "String"}}
+  },
+  "reviewStandaloneQuarter": "Standalone quarterly goals",
+  "reviewStandaloneMonth": "Standalone monthly goals",
+  "reviewStandaloneWeek": "Standalone weekly goals",
   "reviewOverdueTitle": "Past due, not confirmed",
   "reviewLaterTitle": "Due later",
   "reviewGoalQuarter": "Quarter goal",

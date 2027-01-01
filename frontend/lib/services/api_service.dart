@@ -351,10 +351,12 @@ class ApiService implements BillingApi {
   }
 
   /// 一期的复盘。都不给是当月，只给 [view] 是那种视图的当前这一期，按服务端记的用户时区算
-  Future<PeriodReview> getReview({ReviewView? view, String? period}) async {
+  /// [focus] 是点进来的那个目标：排在 20 个以外也要列出来
+  Future<PeriodReview> getReview({ReviewView? view, String? period, String? focus}) async {
     final resp = await _dio.get('/tasks/review', queryParameters: {
       if (view != null) 'view': view.name,
       if (period != null) 'period': period,
+      if (focus != null) 'focus': focus,
     });
     return PeriodReview.fromJson(resp.data as Map<String, dynamic>);
   }
