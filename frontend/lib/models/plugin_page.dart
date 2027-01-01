@@ -32,6 +32,10 @@ class PluginCard {
   final List<String> tags;
   final PluginLink? link;
   final PluginAction? action;
+  /// 正文先收成两行，点一下展开
+  final bool clamp;
+  /// false：没有要复制的东西
+  final bool copyable;
 
   /// 专供复制的全文，不显示在卡片上
   final String? copyText;
@@ -43,6 +47,8 @@ class PluginCard {
     this.tags = const [],
     this.link,
     this.action,
+    this.clamp = false,
+    this.copyable = true,
     this.copyText,
   });
 
@@ -53,6 +59,8 @@ class PluginCard {
         tags: (json['tags'] as List<dynamic>? ?? []).map((e) => e as String).toList(),
         link: json['link'] != null ? PluginLink.fromJson(json['link'] as Map<String, dynamic>) : null,
         action: json['action'] != null ? PluginAction.fromJson(json['action'] as Map<String, dynamic>) : null,
+        clamp: json['clamp'] == true,
+        copyable: json['copyable'] != false,
         copyText: json['copy_text'] as String?,
       );
 

@@ -1371,5 +1371,6 @@
   "reviewCategoriesLeisure": "兴趣休闲",
   "reviewCategoriesOther": "其他",
   "reviewCategoriesNewMajor": "新大类",
-  "reviewCategoriesNameIt": "起个名字"
+  "reviewCategoriesNameIt": "起个名字",
+  "glyphRule": "一个汉字，或一到两个字母"
 }

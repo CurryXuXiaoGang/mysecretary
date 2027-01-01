@@ -76,6 +76,7 @@ class _BasicsFieldsState extends State<BasicsFields> {
             value: draft.glyph,
             issue: c.issueAt('icon.glyph'),
             clean: cleanGlyph,
+            note: l.glyphRule,
             cleanAtOnce: c.language != 'zh',
             onChanged: (v) => c.edit((d) => d.glyph = v),
           ),

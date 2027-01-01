@@ -25,6 +25,10 @@ export type PluginCard = {
   title?: string; body?: string; meta?: string; tags?: string[];
   link?: PluginLink; action?: PluginAction;
   copy_text?: string;
+  /** 正文先收成两行，点一下展开 */
+  clamp?: boolean;
+  /** false：这张卡片没有要复制的东西 */
+  copyable?: boolean;
 };
 /**
  * 图。数和文字都由插件方算好、排好版，App 和网页版只负责画：
@@ -41,14 +45,14 @@ export interface PluginChart {
 }
 export type PluginBlock =
   | { type: 'section'; title: string }
-  /** copyable：App 在下面显示"复制"；不认识这个标记的旧版 App 照常显示文字 */
+  /** copyable：App 在下面显示"复制"；不认识这个标记的旧版 App 照常显示文字。false 是连网页悬停出来的那个也不要 */
   | { type: 'text'; text: string; copyable?: boolean }
   | { type: 'card_list'; items: PluginCard[] }
   | { type: 'buttons'; buttons: { label: string; style: 'primary' | 'secondary'; action: PluginAction }[] }
   | { type: 'search'; placeholder: string; value?: string; action: PluginAction }
   | { type: 'input'; placeholder: string; multiline: boolean; submitLabel: string; action: PluginAction }
   | { type: 'empty'; title: string; body?: string }
-  | { type: 'notice'; tone: 'info' | 'warning'; text: string }
+  | { type: 'notice'; tone: 'info' | 'warning'; text: string; copyable?: boolean }
   | PluginChart;
 export type PluginPage = { title: string; blocks: PluginBlock[] };
 export type PluginChatCard = {
@@ -110,6 +114,8 @@ const cardSchema = z
     link: linkSchema.optional(),
     action: actionSchema.optional(),
     copy_text: z.string().max(PLUGIN_LIMITS.text).optional(),
+    clamp: z.boolean().optional(),
+    copyable: z.boolean().optional(),
   })
   .strip();
 
@@ -154,7 +160,7 @@ const emptySchema = z
   .object({ type: z.literal('empty'), title: z.string().max(PLUGIN_LIMITS.title), body: z.string().max(PLUGIN_LIMITS.text).optional() })
   .strip();
 const noticeSchema = z
-  .object({ type: z.literal('notice'), tone: z.enum(['info', 'warning']), text: z.string().max(PLUGIN_LIMITS.text) })
+  .object({ type: z.literal('notice'), tone: z.enum(['info', 'warning']), text: z.string().max(PLUGIN_LIMITS.text), copyable: z.boolean().optional() })
   .strip();
 
 /** 日历上真有这一天的 YYYY-MM-DD */

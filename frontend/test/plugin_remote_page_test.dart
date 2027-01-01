@@ -113,6 +113,18 @@ void main() {
     }
   });
 
+  testWidgets('功能说明收成两行，点一下看全，不会顺带勾上；图标框下面写着规则', (tester) async {
+    await open(tester);
+    await list(tester);
+    Text about() => tester.widget<Text>(find.text('按关键词找笔记'));
+    expect(about().maxLines, 2);
+    await press(tester, find.text('按关键词找笔记'));
+    expect(about().maxLines, isNull);
+    final tile = tester.widget<CheckboxListTile>(find.ancestor(of: find.text('search_notes'), matching: find.byType(CheckboxListTile)));
+    expect(tile.value, isFalse);
+    expect(find.text(zhL10n.glyphRule), findsOneWidget);
+  });
+
   testWidgets('最多选 5 个；改了地址列出来的作废', (tester) async {
     await open(tester);
     await list(tester);

@@ -85,6 +85,19 @@ describe('接一个外部服务', () => {
     expect((sent('POST', '/api/plugins/remote')[0] as { draft: { glyph: string } }).draft.glyph).toBe(glyph);
   });
 
+  it('功能说明收成两行，点一下看全、再点收起，不会顺带勾上；图标框下面写着规则', async () => {
+    await open('/plugins/new?remote=1');
+    await fill();
+    const about = screen.getByRole('button', { name: '按关键词找笔记' });
+    expect(about.className).toBe('clamp');
+    await click(about);
+    expect(about.className).toBe('clamp open');
+    expect(box('search_notes').checked).toBe(false);
+    await click(about);
+    expect(about.className).toBe('clamp');
+    expect(text()).toContain('一个汉字，或一到两个字母');
+  });
+
   it('最多选 5 个', async () => {
     await open('/plugins/new?remote=1');
     await fill();

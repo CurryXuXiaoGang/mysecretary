@@ -229,6 +229,7 @@ select.inp{appearance:none;width:100%;height:calc(1.5em + 24px);padding-right:28
 .choices>button{flex:1}.row>.outlined,.choices>button{align-self:stretch}
 .cards{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}.cards>.card{position:relative;margin:0}
 .cards b,.empty b{display:block;font-weight:600}.body{display:block;white-space:pre-wrap;color:var(--text2)}
+button.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:100%;padding:0;text-align:left;white-space:pre-wrap;color:var(--text2)}button.clamp.open{display:block}
 .hit{display:block;width:100%;padding:0;color:inherit;text-align:left}.hit::after{content:"";position:absolute;inset:0;border-radius:12px} /* 整张卡片都能点 */
 .foot{flex-wrap:wrap;margin-top:4px;font-size:13px}.foot .tag{margin:0}.foot>a,.foot>.copybox{position:relative;z-index:1}
 .notice{padding:10px 12px;border-left:3px solid var(--primary);border-radius:8px;background:var(--primary-soft);font-size:13px}

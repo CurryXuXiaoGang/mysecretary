@@ -1081,5 +1081,6 @@
   "reviewCategoriesLeisure": "Leisure",
   "reviewCategoriesOther": "Other",
   "reviewCategoriesNewMajor": "New category",
-  "reviewCategoriesNameIt": "Name it"
+  "reviewCategoriesNameIt": "Name it",
+  "glyphRule": "One Chinese character, or one or two letters"
 }

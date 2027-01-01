@@ -7,16 +7,22 @@ const DESCRIPTION: Localized = {
   en: "You can't use this plugin right now: your secretary won't use it or contact the service. Uninstalling or deleting it also deletes the stored key or authorisation.",
 };
 const DETAIL: Localized = { zh: '去插件详情', en: 'Plugin details' };
+const DESCRIPTION_NO_ACCOUNT: Localized = {
+  zh: '这个插件现在不能用，秘书不会用它，也不会访问对方。可以卸载；自己接入的可以删除。',
+  en: "You can't use this plugin right now: your secretary won't use it or contact the service. You can uninstall it, or delete it if you added it yourself.",
+};
 const NONE: Localized = { zh: '', en: '' };
 
 export function unavailableProvider(
   source: Pick<PluginProvider, 'manifest' | 'account' | 'onUninstall'>,
 ): PluginProvider {
   const { id, name, icon, needsAccount, kind, singleLanguage } = source.manifest;
+  // 不用密钥、不连账号的，话里不提密钥
+  const description = needsAccount ? DESCRIPTION : DESCRIPTION_NO_ACCOUNT;
   return {
     manifest: {
       id, name, icon, needsAccount, kind, singleLanguage, unavailable: true,
-      intro: INTRO, description: DESCRIPTION, dataLocation: NONE, willDo: [], cannotDo: [], hasDailyCard: false,
+      intro: INTRO, description, dataLocation: NONE, willDo: [], cannotDo: [], hasDailyCard: false,
     },
     capabilities: [],
     account: source.account,
@@ -24,7 +30,7 @@ export function unavailableProvider(
     getPage: async (ctx) => ({
       title: name[ctx.language],
       blocks: [
-        { type: 'notice', tone: 'warning', text: DESCRIPTION[ctx.language] },
+        { type: 'notice', tone: 'warning', text: description[ctx.language], copyable: false },
         { type: 'buttons', buttons: [{ label: DETAIL[ctx.language], style: 'primary', action: { id: 'app:open_detail' } }] },
       ],
     }),

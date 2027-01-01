@@ -113,10 +113,10 @@ export class RemoteProvider implements PluginProvider {
 
   private card(language: Language, text: string, off: string[]): PluginChatCard {
     const blocks: PluginChatCard['blocks'] = [
-      { type: 'notice', tone: 'info', text: fill(T.cardFrom, language, { name: this.pkg.name }) },
+      { type: 'notice', tone: 'info', text: fill(T.cardFrom, language, { name: this.pkg.name }), copyable: false },
       { type: 'text', text: text || T.cardEmpty[language], copyable: true },
     ];
-    if (off.length > 0) blocks.push({ type: 'notice', tone: 'warning', text: fill(T.cardDisabled, language, { tools: off.join('、') }) });
+    if (off.length > 0) blocks.push({ type: 'notice', tone: 'warning', text: fill(T.cardDisabled, language, { tools: off.join('、') }), copyable: false });
     return { title: this.pkg.name, blocks };
   }
 
@@ -179,19 +179,21 @@ export class RemoteProvider implements PluginProvider {
   async getPage(ctx: PluginUserContext): Promise<PluginPage> {
     const lang = ctx.language;
     const host = this.host;
-    if (this.pkg.retired) return { title: this.pkg.name, blocks: [{ type: 'notice', tone: 'warning', text: T.retired[lang] }] };
+    if (this.pkg.retired) return { title: this.pkg.name, blocks: [{ type: 'notice', tone: 'warning', text: T.retired[lang], copyable: false }] };
     const off = await this.deps.state.disabled(ctx.userId, this.id);
     const connected = this.pkg.auth.type === 'none' || ctx.account?.status === 'connected';
     const blocks: PluginBlock[] = [
       connected
-        ? { type: 'notice', tone: 'info', text: fill(T.connected, lang, { host }) }
-        : { type: 'notice', tone: 'warning', text: fill(T.needKey, lang, { host }) },
+        ? { type: 'notice', tone: 'info', text: fill(T.connected, lang, { host }), copyable: false }
+        : { type: 'notice', tone: 'warning', text: fill(T.needKey, lang, { host }), copyable: false },
       { type: 'section', title: T.sectionTools[lang] },
       {
         type: 'card_list',
         items: this.pkg.tools.map((t) => ({
           title: t.name,
-          body: cutText(t.description, 500),
+          body: t.description,
+          clamp: true,
+          copyable: false,
           meta: (t.readOnly === true ? T.readOnly : effectiveReadOnly(t) ? T.marked : T.writes)[lang],
           ...(off.has(t.name) ? { tags: [T.off[lang]] } : {}),
         })),
@@ -200,9 +202,9 @@ export class RemoteProvider implements PluginProvider {
     if (off.size > 0 && connected) blocks.push(...(await this.changedBlocks(ctx, off)));
     blocks.push(
       { type: 'section', title: T.sectionSent[lang] },
-      { type: 'text', text: fill(T.sent, lang, { host }) },
+      { type: 'text', text: fill(this.pkg.auth.type === 'none' ? T.sentNoKey : T.sent, lang, { host }), copyable: false },
       { type: 'section', title: T.sectionLeave[lang] },
-      { type: 'text', text: T.leave[lang] },
+      { type: 'text', text: (this.pkg.auth.type === 'none' ? T.leaveNoKey : T.leave)[lang], copyable: false },
     );
     if (connected) {
       blocks.push({ type: 'buttons', buttons: [{ label: T.check[lang], style: 'secondary', action: { id: 'check' } }] });
@@ -217,7 +219,7 @@ export class RemoteProvider implements PluginProvider {
     try {
       live = await this.deps.client.listTools(await this.server(ctx));
     } catch {
-      return [{ type: 'notice', tone: 'warning', text: this.unreachable[lang] }];
+      return [{ type: 'notice', tone: 'warning', text: this.unreachable[lang], copyable: false }];
     }
     const blocks: PluginBlock[] = [{ type: 'section', title: T.sectionChanged[lang] }];
     for (const name of off) {
@@ -228,6 +230,8 @@ export class RemoteProvider implements PluginProvider {
         items: [{
           title: name,
           body: valid ? cutText(`${now.description}\n${JSON.stringify(now.inputSchema)}`, 2000) : T.gone[lang],
+          clamp: true,
+          copyable: false,
           ...(valid ? { meta: (now.readOnly === true ? T.readOnly : T.writes)[lang] } : {}),
         }],
       });
