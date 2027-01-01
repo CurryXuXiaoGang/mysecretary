@@ -19,8 +19,8 @@ import 'support/fake_http.dart';
 import 'support/l10n_host.dart';
 import 'support/review_fixtures.dart';
 
-Map<String, dynamic> child(String id, String title, int level, String outcome, String period) =>
-    {'id': id, 'title': title, 'level': level, 'outcome': outcome, 'period': period};
+Map<String, dynamic> child(String id, String title, int level, String outcome, String period, [String periodEnd = '2027-01-01']) =>
+    {'id': id, 'title': title, 'level': level, 'outcome': outcome, 'period': period, 'periodEnd': periodEnd};
 
 Map<String, dynamic> treeGoal(String id, String title, int level,
         {String outcome = 'ongoing', String due = '2027-12-31', Map<String, String>? upper, List<Object> children = const [], List<Object> skipped = const []}) =>
@@ -54,7 +54,7 @@ Map<String, dynamic> yearJson() => pageJson('2027', goals: [
       ], skipped: [
         child('21', '早睡一个月', 2, 'missed', '2027-03'),
         child('22', '戒糖', 2, 'unconfirmed', '2027-04'),
-        child('31', '游泳 2 次', 3, 'ongoing', '2027W02'),
+        child('31', '游泳 2 次', 3, 'ongoing', '2027W02', '2027-01-14'),
       ]),
     ], standalone: [
       treeGoal('2', '考下驾照', 5, due: '2027-03-31', upper: {'id': '9', 'title': '学会开车'}),
@@ -133,11 +133,11 @@ void main() {
     expect(inCard('1', '4月 戒糖'), findsOneWidget);
     expect(inCard('1', '没做到 ›'), findsOneWidget);
     expect(inCard('1', '还没确认 ›'), findsOneWidget);
-    expect(inCard('1', '到1月17日 游泳 2 次'), findsNothing);
+    expect(inCard('1', '到1月14日 游泳 2 次'), findsNothing);
 
     await tester.tap(inCard('1', '还有 1 个周目标'));
     await tester.pumpAndSettle();
-    expect(inCard('1', '到1月17日 游泳 2 次'), findsOneWidget);
+    expect(inCard('1', '到1月14日 游泳 2 次'), findsOneWidget);
   });
 
   testWidgets('只有跳级的：画方框但不写达成头', (tester) async {

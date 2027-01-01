@@ -118,7 +118,7 @@ class GoalTree {
 
 /// 算在某个目标里的更小目标
 class ChildGoal {
-  const ChildGoal({required this.id, required this.title, required this.level, required this.outcome, required this.period});
+  const ChildGoal({required this.id, required this.title, required this.level, required this.outcome, required this.period, required this.periodEnd});
 
   final String id;
   final String title;
@@ -127,6 +127,9 @@ class ChildGoal {
 
   /// 它到期日所在的本级那一期：2027-Q1、2027-01、2027W02
   final String period;
+
+  /// 它的到期日
+  final DateTime periodEnd;
 }
 
 List<ChildGoal> _children(dynamic list) => [
@@ -138,6 +141,7 @@ List<ChildGoal> _children(dynamic list) => [
             level: item['level'] as int,
             outcome: outcome,
             period: item['period'] as String,
+            periodEnd: DateTime.parse(item['periodEnd'] as String),
           ),
     ];
 

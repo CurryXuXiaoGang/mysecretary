@@ -197,9 +197,8 @@ class _ChildRow extends StatelessWidget {
         final month = DateTime(own, int.parse(key.substring(5)));
         return ('$own' == year ? DateFormat.MMM(locale) : DateFormat.yMMM(locale)).format(month);
       case ReviewView.week:
-        final monday = weekMonday(key);
-        final sunday = DateTime(monday.year, monday.month, monday.day + 6);
-        return l.reviewChildUntil(('${sunday.year}' == year ? monthDayText : yearMonthDayText)(sunday, locale));
+        final due = child.periodEnd;
+        return l.reviewChildUntil(('${due.year}' == year ? monthDayText : yearMonthDayText)(due, locale));
       case ReviewView.year:
         return yearText(DateTime(own), locale);
     }
