@@ -174,7 +174,7 @@ void main() {
     expect(marksAsked, [key(today).substring(0, 7)]); // 月历也回到今天
   });
 
-  testWidgets('选中的日子换到别的月（过了零点）：月历跟着翻过去；人自己翻到别的月的不动', (tester) async {
+  testWidgets('选中的日子换到别的月（过了零点）：月历跟着翻过去', (tester) async {
     await open(tester);
     DateTime shown() => tester.widget<TableCalendar<Task>>(find.byType(TableCalendar<Task>)).focusedDay;
     final next = DateTime(today.year, today.month + 1, 1);
@@ -182,12 +182,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(key(shown()), key(next));
 
-    await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
-    await tester.pumpAndSettle();
-    final browsing = key(shown());
-    unawaited(container.read(calendarProvider.notifier).selectDate(next.add(const Duration(days: 1))));
-    await tester.pumpAndSettle();
-    expect(key(shown()), browsing);
   });
 
   testWidgets('停在日历页时登录失效：不再去取；聊过几句的、选着别的月的也一样', (tester) async {
@@ -215,6 +209,7 @@ void main() {
 
   Finder calendar() => find.byType(TableCalendar<Task>);
   double offset(WidgetTester tester) => tester.state<ScrollableState>(find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first).position.pixels;
+  Finder chevron() => find.descendant(of: calendar(), matching: find.byIcon(Icons.chevron_right_rounded));
   DateTime shownMonth(WidgetTester tester) => tester.widget<TableCalendar<Task>>(calendar()).focusedDay;
 
   testWidgets('手指放在月历上往上滑：整页跟着滚，往下滑回得来；松手有惯性', (tester) async {
@@ -270,4 +265,44 @@ void main() {
       expect(offset(tester), 0);
     }
   }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+
+  testWidgets('翻月：下面换成那个月同一个号数；连着快翻只取停下那个月的那一天', (tester) async {
+    await open(tester);
+    final day = container.read(calendarProvider).selectedDate.day;
+    DateTime selected() => container.read(calendarProvider).selectedDate;
+    String sameDay(int ahead) {
+      final last = DateTime(today.year, today.month + ahead + 1, 0).day;
+      return key(DateTime(today.year, today.month + ahead, day < last ? day : last));
+    }
+
+    await tester.fling(calendar(), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await run(tester);
+    expect(key(selected()), sameDay(1));
+
+    final before = daysAsked;
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(chevron());
+      // 翻页动画过半就再点：上一次的停顿还没到
+      for (var f = 0; f < 10; f++) {
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await run(tester);
+    expect(key(selected()), sameDay(4));
+    expect(daysAsked, before + 1);
+  });
+
+  testWidgets('翻月还没停稳就点了某天：以点的为准', (tester) async {
+    await open(tester);
+    await tester.tap(chevron());
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: calendar(), matching: find.text('7')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await run(tester);
+    expect(container.read(calendarProvider).selectedDate.day, 7);
+  });
 }

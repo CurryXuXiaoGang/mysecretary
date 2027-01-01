@@ -358,6 +358,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byIcon(Icons.chevron_left_rounded));
         await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 400)); // 翻月后自动选中那一天，不记 day
+        await tester.pumpAndSettle();
       },
       props: [{'view': 'month'}, {'view': 'day'}, {'view': 'month'}]
     ),

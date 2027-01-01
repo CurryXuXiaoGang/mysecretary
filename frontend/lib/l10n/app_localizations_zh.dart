@@ -2701,4 +2701,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reviewCategoriesNameIt => '起个名字';
+
+  @override
+  String get glyphRule => '一个汉字，或一到两个字母';
 }

@@ -680,3 +680,59 @@ describe('聊天草稿', () => {
     expect(input().value).toBe('写到一半');
   });
 });
+
+describe('翻月选中同一个号数', () => {
+  const heading = () => [...document.querySelectorAll('.side h2')].map((x) => x.textContent);
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 400)); });
+  const flip = async (name: '上个月' | '下个月', times = 1) => {
+    for (let i = 0; i < times; i++) await click(screen.getByRole('button', { name }));
+    await settle();
+  };
+  const dayRequests = () => calls('GET', '/api/tasks?date=').map((c) => c[0].split('=')[1]);
+
+  it('点了 31 号：2 月 28，3 月回到 31；往回翻、跨年', async () => {
+    await show();
+    await click(cell('31'));
+    await flip('下个月', 2);
+    expect(heading()).toEqual(['2027年2月', '2月28日']);
+    await flip('下个月');
+    expect(heading()).toEqual(['2027年3月', '3月31日']);
+    await flip('上个月', 4);
+    expect(heading()).toEqual(['2026年11月', '11月30日']);
+    await flip('下个月');
+    expect(heading()[1]).toBe('12月31日');
+  });
+
+  it('连着快翻到闰年 2 月：只取停下那一天；30 号', async () => {
+    await show();
+    await click(cell('30'));
+    const before = dayRequests().length;
+    await flip('下个月', 14);
+    expect(heading()).toEqual(['2028年2月', '2月29日']);
+    expect(dayRequests().slice(before)).toEqual(['2028-02-29']);
+  });
+
+  it('离开日历再回来还记得点的是 31 号；在缩到月底的那天上点一下就按新的算', async () => {
+    wide = false;
+    await show();
+    await click(screen.getByRole('button', { name: '日历' }));
+    await click(cell('31'));
+    await flip('下个月', 2);
+    await click(screen.getByRole('button', { name: '聊天' }));
+    await click(screen.getByRole('button', { name: '日历' }));
+    await flip('下个月');
+    expect(heading()[1]).toBe('3月31日');
+    await flip('上个月');
+    await click(cell('28'));
+    await flip('下个月');
+    expect(heading()[1]).toBe('3月28日');
+  });
+
+  it('翻月还没停稳就点了某天：以点的为准', async () => {
+    await show();
+    await click(screen.getByRole('button', { name: '下个月' }));
+    await click(cell('7'));
+    await settle();
+    expect(heading()).toEqual(['2027年1月', '1月7日']);
+  });
+});
