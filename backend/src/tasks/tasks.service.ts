@@ -14,7 +14,7 @@ import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
 import { buildMonthlyReview, buildReviewGoals, MAX_GOALS, toReviewGoal } from './monthly-review';
 import type { GoalOutcome, MonthlyReview, ReviewGoal, ReviewGoals } from './monthly-review';
-import { requirePeriod, shiftPeriod } from './review-period';
+import { requirePeriod, shiftPeriod, VIEW_RANK } from './review-period';
 import type { Period, ReviewView } from './review-period';
 import {
   PAGE_CONTEXT_MAX_DESCRIPTION,
@@ -28,8 +28,7 @@ import { t } from '../i18n/messages';
 // 任务最初定在哪天：延期过的看初定日期
 const FIRST_DATE = 'COALESCE(t.original_date, t.period_start)';
 
-// 每种复盘视图对应的目标大小（goalRank）：列到期目标时列到这一级为止，之前、以后到期只列这一级
-const VIEW_RANK: Record<ReviewView, number> = { week: 1, month: 2, quarter: 3, year: 4 };
+// 列到期目标时列到视图这一级为止，之前、以后到期只列这一级
 const listedLevels = (view: ReviewView): number[] => GOAL_LEVELS.filter((level) => goalRank(level) <= VIEW_RANK[view]);
 
 // 目标详情最多列几条归到它的事
@@ -521,6 +520,47 @@ export class TasksService {
   // 页面上给日级任务选目标，goalId 是 null 表示不归
   async setTaskGoal(taskId: string, userId: string, goalId: string | null, timezone?: string): Promise<void> {
     await this.pageUpdate(taskId, userId, { goalId }, timezone);
+  }
+
+  // 认可猜的目标：一批任务归到同一个目标，记成一批撤销记录。有一件不合适就整批不改
+  async setTasksGoal(taskIds: string[], userId: string, goalId: string): Promise<void> {
+    const change = { userId, batchKey: randomUUID(), sourceMessageId: null };
+    await this.withLinkable(taskIds, userId, goalId, async (manager, tasks) => {
+      for (const task of tasks) {
+        if (task.goalId === goalId) continue;
+        const before = await this.taskUndoService.snapshotTask(manager, task.id, userId);
+        await manager.getRepository(Task).update({ id: task.id, userId }, { goalId });
+        const after = await this.taskUndoService.snapshotTask(manager, task.id, userId);
+        await this.taskUndoService.recordOperation(manager, change, { kind: 'update', taskId: String(task.id), before, after });
+      }
+    });
+  }
+
+  // 只查能不能归到这个目标，返回这些任务的标题
+  async checkTasksGoal(taskIds: string[], userId: string, goalId: string): Promise<string[]> {
+    return this.withLinkable(taskIds, userId, goalId, async (_manager, tasks) => tasks.map((task) => task.title));
+  }
+
+  // 都得是自己的、没有上级的日级任务，目标是自己的没取消的目标；在同一个事务里做 fn
+  private async withLinkable<T>(
+    taskIds: string[], userId: string, goalId: string, fn: (manager: EntityManager, tasks: Task[]) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        // 和 updateTask 一样：先拿每个用户那把锁，再锁住行读
+        await lockPlans(manager, userId);
+        const tasks = await manager.getRepository(Task).find({
+          where: { userId, id: In(taskIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
+        });
+        if (tasks.length !== taskIds.length) throw taskNotFound();
+        if (tasks.some((task) => task.level !== 4 || task.parentId)) throw new TaskUpdateError('task.goalNotLinkable');
+        await this.requireGoal(manager, userId, goalId);
+        return fn(manager, tasks);
+      });
+    } catch (err: unknown) {
+      if (err instanceof TaskUpdateError) throw new BadRequestException(t(err.key));
+      throw err;
+    }
   }
 
   // 页面上的修改：单独记成一批（没有来源消息），之后可以被「撤销上一次修改」还原

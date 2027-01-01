@@ -15,6 +15,7 @@ import { BatchComputeModule } from './batch-compute/batch-compute.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { PluginsModule } from './plugins/plugins.module';
 import { ReviewAdviceModule } from './review-advice/review-advice.module';
+import { ReviewCategoriesModule } from './review-categories/review-categories.module';
 import { VoiceModule } from './voice/voice.module';
 import { TestAccountModule } from './test-account/test-account.module';
 import { ClientErrorsModule } from './client-errors/client-errors.module';
@@ -23,6 +24,8 @@ import { UsageEvent } from './analytics/entities/usage-event.entity';
 import { UsageDaily } from './analytics/entities/usage-daily.entity';
 import { UserFeedback } from './feedback/entities/user-feedback.entity';
 import { ReviewAdvice } from './review-advice/entities/review-advice.entity';
+import { ReviewLabel } from './review-categories/entities/review-label.entity';
+import { ReviewLabelClaim } from './review-categories/entities/review-label-claim.entity';
 import { User } from './users/entities/user.entity';
 import { Task } from './tasks/entities/task.entity';
 import { TaskUndoBatch } from './tasks/entities/task-undo-batch.entity';
@@ -99,6 +102,8 @@ import { HealthController } from './health/health.controller';
           UsageEvent,
           UsageDaily,
           ReviewAdvice,
+          ReviewLabel,
+          ReviewLabelClaim,
         ],
         synchronize: configService.get<string>('app.env') !== 'production',
         // 不开 query 和 error：TypeORM 自带的日志会把参数一起打印出来
@@ -118,6 +123,7 @@ import { HealthController } from './health/health.controller';
     FeedbackModule,
     PluginsModule,
     ReviewAdviceModule,
+    ReviewCategoriesModule,
     TestAccountModule,
     VoiceModule,
     ClientErrorsModule,

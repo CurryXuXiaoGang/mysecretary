@@ -88,6 +88,7 @@ deploy/deploy.sh all
 | `2026-12-31-review-goals-advice.sql` | `tasks` 加 `outcome_note varchar(200) NULL`；新建 `review_advices`（主键 `(user_id, month)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-01-plan-schedule.sql` | `tasks` 加 `plan_schedule jsonb NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-02-standalone-goals.sql` | `tasks` 加 `auto_split boolean NULL`、`goal_id bigint NULL`（不建外键）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-03-review-categories.sql` | 新建 `review_labels`（主键 `(user_id, title_hash)`）和 `review_label_claims`（主键 `user_id`）；`CREATE TABLE IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 退回到没有「目标不拆」的版本之前
 
@@ -648,6 +649,19 @@ remote_plugins:
    ```
 
 4. **关闭新建**：把 `allowed_user_ids` 清空（或删掉 `user_plugins` 段），同样先拉真值再上传并重启。已建的插件照常可用，用户可以自己删除；三张表留着不影响其他功能。
+
+## 复盘归类（默认关）
+
+复盘页的「时间花在哪」由 `review_categories.enabled` 控制，默认关：不写、写 `false` 或写别的值（包括带引号的 `"true"`）时，`/api/review-categories` 的四个接口都回 404，不会向模型发任何内容，网页和 App 不显示这一块。打开后用户点「AI 归类」会把任务和目标的标题发给模型，所以要等隐私政策写到这一项以后再开。
+
+打开：先拉线上现在的配置做底稿（`deploy/deploy.sh secrets` 整份覆盖，做法见「自建插件」第 3 步），在顶层加下面一节，上传后重启。
+
+```yaml
+review_categories:
+  enabled: true
+```
+
+关掉：改回 `false` 再上传、重启。已经归好的分类留在库里，注销账号和清空测试账户照样删。
 
 ## 支付（支付宝）
 

@@ -176,6 +176,12 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .goalrow>span:last-child{min-width:0;overflow-wrap:anywhere}.goalrow label>span,.goalrow>span:first-child,.goalrow button{flex:none}.goalrow select{flex:0 1 auto;min-width:0;text-overflow:ellipsis}
 .detail h3{margin:16px 0 4px;font-size:13px;color:var(--text2)}
 .advice p{margin:0 0 10px}.advice .error a{display:block;padding:11px 0;font-weight:600}.advice>.outlined{width:100%;color:var(--primary)}.advice>.outlined+.weak{margin-top:8px}
+/* 时间花在哪：每组一行和横条，点开列事。按钮放不下就折到名字下面 */
+.cats .list .cathead{flex-direction:column;align-items:stretch;gap:0}.catline{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}.cathead .meter{margin-bottom:0}
+.catitem{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 8px;width:100%;padding:0 16px 10px 28px}.catitem>.grow{flex:1 1 10em}
+.acts{display:flex;align-items:center;gap:8px;margin-left:auto}.acts>button{flex:none;min-height:36px}.cats>.tabs{margin:8px 0}.acts>.guess{border:1px solid var(--border);border-radius:12px;padding:4px 12px}.catitem .tag{background:var(--primary-soft);color:var(--primary)}
+.acts>.relabel{color:var(--primary);font-size:13px;font-weight:600}.cats>.outlined{width:100%;margin-top:8px;color:var(--primary)}.cats .error a{display:block;padding:11px 0;font-weight:600}
+dialog .field{margin-top:12px}
 /* 新建、编辑插件 */
 .builderpage{min-height:100dvh;display:flex;flex-direction:column}.testmode .builderpage{min-height:0}
 .steps{flex:none;height:4px;background:var(--primary-soft)}.steps i{display:block;height:100%;background:var(--primary)}

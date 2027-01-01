@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 
-const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content', 'review_advices', 'market_reports'] as const;
+const PERSONAL_TABLES = ['chat_messages', 'tasks', 'task_undo_batches', 'calendar_sync_acks', 'batch_compute_logs', 'quota_usage_logs', 'user_feedback', 'plugin_installations', 'plugin_ai_news_digests', 'plugin_connections', 'plugin_oauth_states', 'plugin_feishu_notes_targets', 'user_plugins', 'plugin_records', 'plugin_daily_content', 'review_advices', 'review_label_claims', 'review_labels', 'market_reports'] as const;
 const KEPT_TABLES = ['purchase_orders', 'credit_transactions', 'user_credits'] as const;
 
 describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () => {
@@ -18,7 +18,7 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
   beforeEach(async () => {
     vi.restoreAllMocks();
     await ds!.query(
-      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, review_advices, market_reports, market_plugins, usage_events, users RESTART IDENTITY CASCADE',
+      'TRUNCATE user_feedback, quota_usage_logs, calendar_sync_acks, batch_compute_logs, chat_messages, task_undo_operations, task_undo_batches, tasks, credit_transactions, user_credits, purchase_orders, credit_packages, plugin_installations, plugin_ai_news_digests, plugin_connections, plugin_oauth_states, plugin_feishu_notes_targets, user_plugins, plugin_records, plugin_daily_content, review_advices, review_label_claims, review_labels, market_reports, market_plugins, usage_events, users RESTART IDENTITY CASCADE',
     );
     service = new AccountPurgeService(ds!, testAnalytics(ds!, TEST_SUBJECT_KEY));
   });
@@ -99,6 +99,8 @@ describe.skipIf(!ds)('AccountPurgeService（注销时清除个人数据）', () 
       [id, pluginId],
     );
     await ds!.query(`INSERT INTO review_advices (user_id, month, body) VALUES ($1, '2026-12', '少排一点')`, [id]);
+    await ds!.query(`INSERT INTO review_label_claims (user_id, claimed_at) VALUES ($1, now())`, [id]);
+    await ds!.query(`INSERT INTO review_labels (user_id, title_hash, major) VALUES ($1, 'hash', 'health')`, [id]);
     return id;
   }
 

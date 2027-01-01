@@ -2767,4 +2767,134 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0 for this goal, $done checked off';
   }
+
+  @override
+  String get reviewCategoriesTitle => 'Where the time went';
+
+  @override
+  String reviewCategoriesTotal(int count, String time) {
+    return '$count checked off · $time, by planned length';
+  }
+
+  @override
+  String reviewCategoriesUntimed(int count) {
+    return '$count without a length, counted only';
+  }
+
+  @override
+  String get reviewCategoriesByGoal => 'By goal';
+
+  @override
+  String get reviewCategoriesByCategory => 'By category';
+
+  @override
+  String reviewCategoriesCount(int count) {
+    return '$count done';
+  }
+
+  @override
+  String reviewCategoriesTotalCount(int count) {
+    return '$count checked off';
+  }
+
+  @override
+  String reviewCategoriesSum(int count, String time) {
+    return '$count · $time';
+  }
+
+  @override
+  String reviewCategoriesHours(int h) {
+    return '$h h';
+  }
+
+  @override
+  String reviewCategoriesMinutes(int m) {
+    return '$m min';
+  }
+
+  @override
+  String reviewCategoriesHoursMinutes(int h, int m) {
+    return '$h h $m min';
+  }
+
+  @override
+  String get reviewCategoriesUnsorted => 'Not sorted yet';
+
+  @override
+  String reviewCategoriesSort(int count) {
+    return 'Sort with AI ($count left)';
+  }
+
+  @override
+  String reviewCategoriesSorting(int count) {
+    return 'Sorting, $count left';
+  }
+
+  @override
+  String reviewCategoriesCost(int points) {
+    return 'Sends these task and goal titles to the AI. This will cost about $points point(s). Sorted ones aren\'t charged again, unless you\'ve set a new goal.';
+  }
+
+  @override
+  String get reviewCategoriesGuess => 'AI guess';
+
+  @override
+  String get reviewCategoriesYes => 'Yes';
+
+  @override
+  String get reviewCategoriesNo => 'No';
+
+  @override
+  String get reviewCategoriesChange => 'Change category';
+
+  @override
+  String get reviewCategoriesMajor => 'Category';
+
+  @override
+  String get reviewCategoriesSub => 'Subcategory (optional)';
+
+  @override
+  String reviewCategoriesSameName(int count) {
+    return 'All $count with this name will change.';
+  }
+
+  @override
+  String get reviewCategoriesSameLater =>
+      'Future ones with this name will follow this too.';
+
+  @override
+  String get reviewCategoriesWork => 'Work';
+
+  @override
+  String get reviewCategoriesGrowth => 'Learning';
+
+  @override
+  String get reviewCategoriesHealth => 'Health';
+
+  @override
+  String get reviewCategoriesMind => 'Wellbeing';
+
+  @override
+  String get reviewCategoriesFamily => 'Family';
+
+  @override
+  String get reviewCategoriesSocial => 'Social';
+
+  @override
+  String get reviewCategoriesFinance => 'Money';
+
+  @override
+  String get reviewCategoriesChores => 'Chores';
+
+  @override
+  String get reviewCategoriesLeisure => 'Leisure';
+
+  @override
+  String get reviewCategoriesOther => 'Other';
+
+  @override
+  String get reviewCategoriesNewMajor => 'New category';
+
+  @override
+  String get reviewCategoriesNameIt => 'Name it';
 }

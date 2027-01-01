@@ -1293,5 +1293,76 @@
   "taskGoalLinked": "归到这个目标的事 {total} 件，打勾 {done} 件",
   "@taskGoalLinked": {
     "placeholders": {"total": {"type": "int"}, "done": {"type": "int"}}
-  }
+  },
+  "reviewCategoriesTitle": "时间花在哪",
+  "reviewCategoriesTotal": "打勾 {count} 件 · {time}，按计划时长算",
+  "@reviewCategoriesTotal": {
+    "placeholders": {"count": {"type": "int"}, "time": {"type": "String"}}
+  },
+  "reviewCategoriesUntimed": "{count} 件没写时长，只计件数",
+  "@reviewCategoriesUntimed": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewCategoriesByGoal": "按目标",
+  "reviewCategoriesByCategory": "按分类",
+  "reviewCategoriesCount": "{count} 件",
+  "@reviewCategoriesCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewCategoriesTotalCount": "打勾 {count} 件",
+  "@reviewCategoriesTotalCount": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewCategoriesSum": "{count} 件 · {time}",
+  "@reviewCategoriesSum": {
+    "placeholders": {"count": {"type": "int"}, "time": {"type": "String"}}
+  },
+  "reviewCategoriesHours": "{h} 小时",
+  "@reviewCategoriesHours": {
+    "placeholders": {"h": {"type": "int"}}
+  },
+  "reviewCategoriesMinutes": "{m} 分钟",
+  "@reviewCategoriesMinutes": {
+    "placeholders": {"m": {"type": "int"}}
+  },
+  "reviewCategoriesHoursMinutes": "{h} 小时 {m} 分钟",
+  "@reviewCategoriesHoursMinutes": {
+    "placeholders": {"h": {"type": "int"}, "m": {"type": "int"}}
+  },
+  "reviewCategoriesUnsorted": "还没归类",
+  "reviewCategoriesSort": "AI 归类（还有 {count} 件）",
+  "@reviewCategoriesSort": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewCategoriesSorting": "归类中，还剩 {count} 件",
+  "@reviewCategoriesSorting": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewCategoriesCost": "会把这些事和目标的标题发给 AI。这次大约扣 {points} 点；归过的不再扣，新定了目标才会重对一遍。",
+  "@reviewCategoriesCost": {
+    "placeholders": {"points": {"type": "int"}}
+  },
+  "reviewCategoriesGuess": "AI 猜的",
+  "reviewCategoriesYes": "对",
+  "reviewCategoriesNo": "不对",
+  "reviewCategoriesChange": "改分类",
+  "reviewCategoriesMajor": "大类",
+  "reviewCategoriesSub": "小类（可不填）",
+  "reviewCategoriesSameName": "同名的 {count} 件会一起改。",
+  "@reviewCategoriesSameName": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewCategoriesSameLater": "以后同名的事也照这个归。",
+  "reviewCategoriesWork": "工作",
+  "reviewCategoriesGrowth": "学习成长",
+  "reviewCategoriesHealth": "健康",
+  "reviewCategoriesMind": "心理",
+  "reviewCategoriesFamily": "家庭",
+  "reviewCategoriesSocial": "社交",
+  "reviewCategoriesFinance": "理财",
+  "reviewCategoriesChores": "生活事务",
+  "reviewCategoriesLeisure": "兴趣休闲",
+  "reviewCategoriesOther": "其他",
+  "reviewCategoriesNewMajor": "新大类",
+  "reviewCategoriesNameIt": "起个名字"
 }

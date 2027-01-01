@@ -11,6 +11,7 @@ erDiagram
   users ||--o{ task_undo_batches : "任务改动批次"
   task_undo_batches ||--o{ task_undo_operations : "改动记录"
   users ||--o{ review_advices : "复盘建议"
+  users ||--o{ review_labels : "复盘归类"
   users ||--o{ chat_messages : "拥有"
   users ||--o{ purchase_orders : "下单"
   credit_packages ||--o{ purchase_orders : "package_id 可空"
@@ -110,6 +111,10 @@ erDiagram
 ### `review_advices`
 
 秘书按一期复盘数据写的建议，每人每期一行，主键 `(user_id, month)`。列名还叫 `month`，存的是周期编号：周 `2026W53`、月 `2026-12`、季 `2026-Q4`、年 `2026`。`body`（几行纯文字，还没写成过时为空）、`data_hash`（写的时候用的数据的 SHA-256，对不上就是数字变了）、`written_at`、`claimed_at`（正在写时是开始的时刻，超过 2 分钟可以重新占，写完或没写成都清空）。重写时覆盖。写建议的请求带着用户看过的那份的 `written_at`，存着更晚的就直接返回，不再写、不再扣点。
+
+### `review_labels`、`review_label_claims`
+
+`review_labels` 是复盘归类的结果，每人每个事情名字一行，主键 `(user_id, title_hash)`。`title_hash` 是标题（去掉逾期前缀、压空白、转小写）的 SHA-256，没有加盐，不是匿名数据；不另存标题原文。`major`（自带大类的键或自定义类名）、`sub`、`by_user`（用户改过，不再被覆盖）、`grown`（从「其他」长出来的大类）、`asked_goal_ids`、`goal_ids`（AI 猜的）、`rejected_goal_ids`、`updated_at`。删单个任务不删这里的行。`review_label_claims` 每人最多一行，是正在归类的占位，超过 2 分钟可以重新占。
 
 ### `chat_messages`
 
@@ -250,12 +255,13 @@ erDiagram
 | `2026-12-31-review-goals-advice.sql` | `tasks` 增加 `outcome_note` 列（可空），新建 `review_advices` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-01-plan-schedule.sql` | `tasks` 增加 `plan_schedule` 列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-02-standalone-goals.sql` | `tasks` 增加 `auto_split`、`goal_id` 两列（可空，不建外键） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-03-review-categories.sql` | 新建 `review_labels`、`review_label_claims` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-plugin-market.sql` | 新建 `market_plugins`、`market_reports` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 
 ## 9. 账号注销时数据怎么处理
 
-注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`market_reports`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
+注销在一个事务里完成，任何一步失败整体回滚：`users.status` 置 2，并删除该用户的 `chat_messages`、`tasks`、`task_undo_batches`（其下的 `task_undo_operations` 随之级联删除）、`calendar_sync_acks`、`market_reports`、`batch_compute_logs`、`quota_usage_logs`、`user_feedback`、`plugin_installations`、`plugin_ai_news_digests`、`plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets`、`user_plugins`、`plugin_records`、`plugin_daily_content`、`review_advices`、`review_labels`、`review_label_claims`，把 `users` 里的昵称、秘书名字、头像（含选中的预置头像编号）、习惯文本清空，清空订单里的苹果原始凭据，并按摘要删除该用户的 `usage_events`（要配着密钥才算得出摘要；`usage_daily` 不含用户标识，不动）。已经开成 GitHub Issue 的反馈不含任何用户标识，Issue 本身不会被删除或修改。
 
 **保留**：`purchase_orders`、`credit_transactions`、`user_credits`，它们是交易记录，用于退款、对账和开票，注销后已无法关联到个人。每天 04:00 还会对所有已注销账号补扫一遍，清掉上线前就已注销的旧账号和注销之后才写进来的残留。规格见 `openspec/specs/user/profile-settings`。

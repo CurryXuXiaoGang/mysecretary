@@ -14,6 +14,9 @@ export interface Period {
 
 export const REVIEW_VIEWS: readonly ReviewView[] = ['week', 'month', 'quarter', 'year'];
 
+/** 每种复盘视图对应的目标大小（goalRank） */
+export const VIEW_RANK: Record<ReviewView, number> = { week: 1, month: 2, quarter: 3, year: 4 };
+
 export const MONTH_PATTERN = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/;
 
 // 周 2026W53（ISO 周）、月 2026-12、季 2026-Q4、年 2026。年份只认 1900–2999：再往后算周期会超出日期能写的范围
