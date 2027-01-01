@@ -10,6 +10,7 @@ import { User } from '../types';
 import { PageHeader } from './PageHeader';
 import { ReviewAdvice } from './ReviewAdvice';
 import { ReviewCategories } from './ReviewCategories';
+import { useScrollPlace } from './reviewPlace';
 import { GoalCounts, GoalTree, ReviewGoal, ReviewGoals } from './ReviewGoals';
 import { perView, ReviewView } from './reviewText';
 
@@ -96,6 +97,7 @@ export function Review({ user }: { user: User }) {
   useEffect(() => {
     if (!named && data && state?.period !== data.period) void navigate(here, { replace: true, state: { direct, period: data.period } });
   }, [named, data, state, here, direct, navigate]);
+  const scroll = useScrollPlace(key, data !== undefined);
   const { messages, replies, loadHistory, refresh } = useChat();
   const draft = useState(NOTHING); // 这一页自己的，和主页不是同一份
   useEffect(() => { if (!messages.length) void loadHistory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -132,7 +134,7 @@ export function Review({ user }: { user: User }) {
   return (
     <div className="app page">
       <PageHeader title={t('reviewTitle')} onBack={direct ? () => navigate('/settings', { replace: true }) : undefined} />
-      <div className="plugins review">
+      <div className="plugins review" {...scroll}>
         <div className="tabs row">
           {views.map(([v, label]) => (
             // 切换以后看那一种的当前这一期

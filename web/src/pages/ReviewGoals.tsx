@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { api } from '../api';
 import { getLang, Key, t } from '../i18n';
 import { dateKey } from '../calendar/model';
 import { onTap } from '../onTap';
+import { placeOf } from './reviewPlace';
 import { goalKinds, perView, ReviewView } from './reviewText';
 
 export type ReviewGoal = {
@@ -140,7 +141,9 @@ const moreTitles: Record<number, Key> = { 2: 'reviewSkippedMonth', 3: 'reviewSki
 
 // 里面的下一级列出来；直接算在这个目标里的更小级别按级别收起来
 function Inside({ goal, year }: { goal: TreeGoal; year: string }) {
-  const [open, setOpen] = useState<number[]>([]);
+  const { key } = useLocation();
+  const [open, setOpen] = useState<number[]>(() => placeOf(key).open[goal.id] ?? []); // 后退回来还是展开的
+  useEffect(() => { placeOf(key).open[goal.id] = open; }, [key, goal.id, open]);
   const children = known(goal.children), skipped = known(goal.skipped);
   if (!children.length && !skipped.length) return null;
   return (

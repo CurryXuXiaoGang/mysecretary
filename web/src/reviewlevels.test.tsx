@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from './App';
 import { setLang } from './i18n';
+import { places } from './pages/reviewPlace';
 import css from './theme.css?raw';
 import { resetSession, signIn } from './testSession';
 import { MemoryRouter } from './testRouter';
@@ -64,6 +65,7 @@ let scroll: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   localStorage.clear();
+  places.clear(); // 直接打开的那条历史每次都叫 default
   setLang('zh', true);
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2027, 0, 5, 8));
@@ -185,6 +187,88 @@ describe('目标分层：每个视图只往下看一级', () => {
     expect(title()).toBe('2027年');
     await click(button('返回'));
     expect(here).toBe('/settings');
+  });
+
+  // jsdom 没有排版：滚动条能到哪里按里面有多少东西算，和浏览器一样超出的截掉
+  const fakeScroll = () => {
+    const tops = new WeakMap<Element, number>();
+    const clamp = (el: Element, top: number) => Math.min(top, el.querySelectorAll('*').length * 10);
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get(this: Element) { tops.set(this, clamp(this, tops.get(this) ?? 0)); return tops.get(this); },
+      set(this: Element, top: number) { tops.set(this, clamp(this, top)); },
+    });
+    // 浏览器在内容一变短时就截掉，不等有人来读
+    const shrunk = new MutationObserver(() => { void document.querySelector('.app>.review')?.scrollTop; });
+    shrunk.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => { shrunk.disconnect(); delete (Element.prototype as { scrollTop?: number }).scrollTop; });
+  };
+  const box = () => document.querySelector('.app>.review')!;
+  const scrollTo = (top: number) => { box().scrollTop = top; fireEvent.scroll(box()); };
+  const back = async () => { await act(async () => { await history(-1); }); await flush(); };
+
+  it.each(['/review', '/review?period=2027'])('%s 展开、滚下去再跳走：后退回来还展开着、还在原处', async (at) => {
+    fakeScroll();
+    await open('/settings', at);
+    await click(button('还有 2 个月目标 展开'));
+    scrollTo(150);
+    expect(box().scrollTop).toBe(150);
+    await click(link(/第一季 减重 4 公斤/));
+    fireEvent.scroll(box());
+    // 取数是晚到的：回来时先是「加载中」，滚动条被截到顶上也不能记下来
+    let answer!: () => void;
+    const normal = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/api/tasks/review')) await new Promise<void>((r) => { answer = r; });
+      return normal(url, init);
+    });
+    await back();
+    fireEvent.scroll(box());
+    await act(async () => { answer(); });
+    await flush();
+    expect(button('还有 2 个月目标 收起')).toBeTruthy();
+    expect(button('还有 1 个周目标 展开')).toBeTruthy();
+    expect(box().scrollTop).toBe(150);
+  });
+
+  it('下面的建议晚到、页面还不够长：到齐了再滚到原处；人先动手了就不再抢', async () => {
+    fakeScroll();
+    let answer: (() => void) | undefined;
+    let slow = false;
+    const normal = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (slow && url.startsWith('/api/review-advice')) await new Promise<void>((r) => { answer = r; });
+      return normal(url, init);
+    });
+    periods['2027'] = periods[''] = { ...year(), planned: 1, done: 0, percent: 0 };
+    await open('/review?period=2027');
+    const full = box().querySelectorAll('*').length * 10;
+    scrollTo(full);
+    for (const touched of [false, true]) {
+      slow = false;
+      await click(link(/第一季 减重 4 公斤/));
+      slow = true;
+      await back();
+      expect(box().scrollTop).toBeLessThan(full);
+      if (touched) fireEvent.wheel(box());
+      const before = box().scrollTop;
+      await act(async () => { answer!(); });
+      await flush();
+      expect(box().scrollTop).toBe(touched ? before : full);
+    }
+  });
+
+  it('切换视图、翻页从头开始：折着的、在顶上', async () => {
+    fakeScroll();
+    periods.month = year();
+    await open('/review?period=2027');
+    for (const name of ['月', '下一年']) {
+      await click(button('还有 2 个月目标 展开'));
+      scrollTo(150);
+      await click(button(name));
+      expect(button('还有 2 个月目标 展开')).toBeTruthy();
+      expect(box().scrollTop).toBeLessThan(150);
+    }
   });
 
   it('跳过去以后记结果：重取还带着 focus，不再滚一次；切换页签照旧换掉这条历史', async () => {
