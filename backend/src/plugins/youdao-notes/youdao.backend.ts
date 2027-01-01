@@ -1,7 +1,7 @@
 // 有道云笔记：走有道开放平台的 MCP 服务。工具名和参数见 mopen.163.com/doc。
 import { Logger } from '@nestjs/common';
 import { cutText } from '../../common/text.util';
-import { McpAuthError, type McpResult, type McpSession, type McpSessionClient, type McpTool } from '../mcp/mcp-client';
+import { McpAuthError, McpUnavailableError, type McpResult, type McpSession, type McpSessionClient, type McpTool } from '../mcp/mcp-client';
 import {
   NoteAuthError, NoteUnavailableError, NoteUncertainError,
   type FolderPage, type Note, type NoteBackend, type NoteFolder, type Saved,
@@ -26,6 +26,25 @@ const WRITES = /create|save|add|write|upload|clip|update|delete|modify|remove|re
 const FULL_WIDTH: Record<string, string> = {
   '\\': '＼', '/': '／', ':': '：', '*': '＊', '?': '？', '"': '＂', '<': '＜', '>': '＞', '|': '｜',
 };
+
+type Kind = '超时' | '连不上' | '对方说没做成' | '返回看不懂' | '没有这个工具' | '密钥被拒';
+/** 一次操作正在做哪一步、用哪个工具：失败时照它写日志 */
+interface Trace { op: string; tool: string; started: number }
+
+const why = <E extends Error>(err: E, kind: Kind): E => Object.assign(err, { why: kind });
+
+function kindOf(err: unknown): Kind {
+  const known = (err as { why?: Kind }).why;
+  if (known) return known;
+  if (err instanceof McpAuthError) return '密钥被拒';
+  const reason = err instanceof McpUnavailableError ? err.reason : undefined;
+  if (reason === 'timeout') return '超时';
+  if (reason === 'rejected') return '对方说没做成';
+  return reason === 'too_large' ? '返回看不懂' : '连不上';
+}
+
+const refusal = (text: string, writing = true): Error =>
+  why(AUTH_FAILED.test(text) ? new NoteAuthError() : new NoteUnavailableError(writing), AUTH_FAILED.test(text) ? '密钥被拒' : '对方说没做成');
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -96,9 +115,9 @@ function checkSaved(result: McpResult, needsFileId: boolean): void {
   for (const body of bodies) {
     const code = body.code ?? (isObj(body.status) ? body.status.code : undefined);
     const failed = (code !== undefined && code !== null && !['0', '200'].includes(String(code))) || !!body.error || body.success === false;
-    if (failed) throw AUTH_FAILED.test(JSON.stringify({ code, error: body.error })) ? new NoteAuthError() : new NoteUnavailableError(true);
+    if (failed) throw refusal(JSON.stringify({ code, error: body.error }));
   }
-  if (needsFileId && savedNote(result).fileId === '') throw new NoteUncertainError();
+  if (needsFileId && savedNote(result).fileId === '') throw why(new NoteUncertainError(), '返回看不懂');
 }
 
 export class YoudaoBackend implements NoteBackend {
@@ -108,11 +127,10 @@ export class YoudaoBackend implements NoteBackend {
 
   async verify(key: string): Promise<void> {
     let tools: McpTool[] = [];
-    const result = await this.session(key, async session => {
+    await this.session(key, '连接', async session => {
       tools = await session.listTools();
-      return this.callRecent(session, tools, 1);
+      return this.recentFrom(await this.callRecent(session, tools, 1));
     });
-    this.recentFrom(result);
     // 只记工具名和参数的名字、类型、是否必填：对方改了接口时照这个改。名字是对方给的，截长
     const shape = tools.slice(0, 30).map(tool => {
       const required = requiredOf(tool);
@@ -141,7 +159,7 @@ export class YoudaoBackend implements NoteBackend {
     let sent = false;
     // 保存一旦确认成功就记在这里：之后挪动出什么错，这条都是记下了
     let saved: Saved | undefined;
-    const run = async (session: McpSession): Promise<Saved> => {
+    const run = async (session: McpSession, trace: Trace): Promise<Saved> => {
       const tools = await session.listTools();
       // 「保存任意类型笔记」存到收藏笔记里，「最近收藏」才列得到。公开资料里没有它的英文名，按参数认
       const anyType = tools.find(tool => {
@@ -164,7 +182,8 @@ export class YoudaoBackend implements NoteBackend {
       // 返回的位置对不上或没有，不代表放错了（可能没给，也可能给的是编号）：以列目录为准
       saved = { folder: 'unknown', ...id };
       if (!fileId) return saved;
-      let there = await this.isIn(session, tools, folder.id, fileId);
+      trace.op = '挪';
+      let there = await this.isIn(session, trace, tools, folder.id, fileId);
       if (there) return (saved = { folder: 'chosen', ...id });
       // 只认这个名字，编号只用这次返回的：绝不挪别的笔记
       const move = tools.find(x => x.name === 'moveNote');
@@ -175,9 +194,9 @@ export class YoudaoBackend implements NoteBackend {
           checkSaved(moved, false);
           return (saved = { folder: 'chosen', ...id });
         } catch (err) {
-          this.logger.warn(`有道挪动笔记失败：${(err as Error).name}`);
+          this.failed(trace, err);
         }
-        there = await this.isIn(session, tools, folder.id, fileId);
+        there = await this.isIn(session, trace, tools, folder.id, fileId);
         if (there) return (saved = { folder: 'chosen', ...id });
       }
       // 看不出来就只说记下了，不猜位置
@@ -185,7 +204,7 @@ export class YoudaoBackend implements NoteBackend {
       return saved;
     };
     try {
-      return await this.session(key, run, () => sent);
+      return await this.session(key, '记', run, () => sent);
     } catch (err) {
       if (saved) return saved;
       throw err;
@@ -194,7 +213,7 @@ export class YoudaoBackend implements NoteBackend {
 
   /** 一次翻到头（最多 LIST_PAGES 页）才给界面；超过了才带 next，界面上才有「看更多」 */
   async folders(key: string, parentId: string, after?: string): Promise<FolderPage> {
-    return this.session(key, async session => {
+    return this.session(key, '列文件夹', async session => {
       const tool = this.reader(await session.listTools(), 'listNotes', /list.*note/i);
       const folders: NoteFolder[] = [];
       let cursor = after;
@@ -218,7 +237,7 @@ export class YoudaoBackend implements NoteBackend {
     let notes: Note[] = [];
     let listed = false;
     try {
-      return await this.session(key, async session => {
+      return await this.session(key, '列文件夹里的笔记', async (session, trace) => {
         const tools = await session.listTools();
         const entries = await this.allIn(session, this.reader(tools, 'listNotes', /list.*note/i), folderId);
         notes = newestFirst(entries.filter(e => e.dir !== true && asId(e.id) !== ''))
@@ -227,11 +246,13 @@ export class YoudaoBackend implements NoteBackend {
         listed = true;
         const read = this.reader(tools, 'getNoteTextContent', /get.*note.*content/i);
         const wanted = notes.slice(0, withContent);
+        trace.op = '读';
         for (let at = 0; at < wanted.length && Date.now() - started < READ_BUDGET_MS; at += READ_AT_ONCE) {
           await Promise.all(wanted.slice(at, at + READ_AT_ONCE).map(async n => {
             const result = await session.callTool(read.name, { fileId: n.id });
             // 一篇读不出来（比如格式不支持）只让它没有正文
-            if (!result.isError) n.content = str((jsonOf(result) as Obj | undefined)?.content);
+            if (result.isError) this.failed({ ...trace, tool: read.name }, refusal(result.text, false));
+            else n.content = str((jsonOf(result) as Obj | undefined)?.content);
           }));
         }
         return notes;
@@ -258,7 +279,7 @@ export class YoudaoBackend implements NoteBackend {
   }
 
   /** 这一篇在不在文件夹里；看不出来返回 undefined */
-  private async isIn(session: McpSession, tools: McpTool[], folderId: string, fileId: string): Promise<boolean | undefined> {
+  private async isIn(session: McpSession, trace: Trace, tools: McpTool[], folderId: string, fileId: string): Promise<boolean | undefined> {
     try {
       const tool = this.reader(tools, 'listNotes', /list.*note/i);
       let cursor: string | undefined;
@@ -270,7 +291,8 @@ export class YoudaoBackend implements NoteBackend {
         cursor = last;
       }
       return undefined;
-    } catch {
+    } catch (err) {
+      this.failed(trace, err);
       return undefined;
     }
   }
@@ -286,33 +308,32 @@ export class YoudaoBackend implements NoteBackend {
   }
 
   async search(key: string, keyword: string): Promise<Note[]> {
-    const result = await this.session(key, async session => {
+    return this.session(key, '搜', async session => {
       const tool = this.reader(await session.listTools(), 'searchNotes', /search.*note/i);
-      return session.callTool(tool.name, { keyword, startIndex: 0 });
+      const result = await session.callTool(tool.name, { keyword, startIndex: 0 });
+      this.checkError(result);
+      return this.listOf(result)
+        .filter(e => e.dir !== true && asId(e.id) !== '')
+        .map(e => ({ id: asId(e.id), title: shownTitle(e.name), content: '', at: null }));
     });
-    this.checkError(result);
-    const { entries } = this.parse(result, (v): v is { entries: unknown[] } => isObj(v) && Array.isArray(v.entries));
-    return entries
-      .filter((e): e is Obj => isObj(e) && e.dir !== true && asId(e.id) !== '')
-      .map(e => ({ id: asId(e.id), title: shownTitle(e.name), content: '', at: null }));
   }
 
   async recent(key: string): Promise<Note[]> {
-    return this.recentFrom(await this.session(key, async session =>
-      this.callRecent(session, await session.listTools(), RECENT_LIMIT)));
+    return this.session(key, '看最近', async session =>
+      this.recentFrom(await this.callRecent(session, await session.listTools(), RECENT_LIMIT)));
   }
 
   async read(key: string, id: string): Promise<Note> {
-    const result = await this.session(key, async session => {
+    return this.session(key, '读', async session => {
       const tool = this.reader(await session.listTools(), 'getNoteTextContent', /get.*note.*content/i);
       const param = ['fileId', 'noteId', 'id'].find(name => name in properties(tool)) ?? 'fileId';
       const type = str((properties(tool)[param] as Obj | undefined)?.type);
       const numeric = (type === 'number' || type === 'integer') && /^\d{1,15}$/.test(id);
-      return session.callTool(tool.name, { [param]: numeric ? Number(id) : id });
+      const result = await session.callTool(tool.name, { [param]: numeric ? Number(id) : id });
+      this.checkError(result);
+      const { content } = this.parse(result, (v): v is { content: string } => isObj(v) && typeof v.content === 'string');
+      return { id, title: '', content, at: null };
     });
-    this.checkError(result);
-    const { content } = this.parse(result, (v): v is { content: string } => isObj(v) && typeof v.content === 'string');
-    return { id, title: '', content, at: null };
   }
 
   private callRecent(session: McpSession, tools: McpTool[], limit: number): Promise<McpResult> {
@@ -335,26 +356,42 @@ export class YoudaoBackend implements NoteBackend {
    * 一次操作一条连接，列工具和调用共用客户端的总时限（默认 20 秒，短于插件运行时的 30 秒）。
    * sent 返回 true 表示写入请求已经发出：这之后出的错说不准对方记下没有
    */
-  private async session<T>(key: string, run: (session: McpSession) => Promise<T>, sent = () => false): Promise<T> {
+  private async session<T>(
+    key: string, op: string, run: (session: McpSession, trace: Trace) => Promise<T>, sent = () => false,
+  ): Promise<T> {
+    const trace: Trace = { op, tool: '无', started: Date.now() };
     let own: Error | undefined;
     try {
       return await this.mcp.withSession({ url: this.url, transport: 'sse', headers: { 'x-api-key': key } }, async (session) => {
+        const traced: McpSession = {
+          listTools: () => session.listTools(),
+          callTool: (name, args) => {
+            trace.tool = name;
+            return session.callTool(name, args);
+          },
+        };
         try {
-          return await run(session);
+          return await run(traced, trace);
         } catch (err) {
           if (err instanceof NoteAuthError || err instanceof NoteUncertainError || err instanceof NoteUnavailableError) own = err;
           throw err;
         }
       });
     } catch (err) {
+      this.failed(trace, own ?? err);
       if (err instanceof McpAuthError) throw new NoteAuthError();
       if (own) throw own;
       throw sent() ? new NoteUncertainError() : new NoteUnavailableError();
     }
   }
 
+  // 只写我们自己定的词、工具名和耗时：对方的原话、密钥、笔记内容、文件夹名一个字都不写
+  private failed(trace: Trace, err: unknown): void {
+    this.logger.warn(`有道「${trace.op}」失败：工具 ${cutText(trace.tool, 40)}，${kindOf(err)}，${Date.now() - trace.started} 毫秒`);
+  }
+
   private checkError(result: McpResult, writing = false): void {
-    if (result.isError) throw AUTH_FAILED.test(result.text) ? new NoteAuthError() : new NoteUnavailableError(writing);
+    if (result.isError) throw refusal(result.text, writing);
   }
 
   private reader(tools: McpTool[], name: string, loose: RegExp): McpTool {
@@ -367,7 +404,7 @@ export class YoudaoBackend implements NoteBackend {
       ?? tools.find(x => loose.test(x.name) && fits(x));
     if (!tool) {
       this.logger.warn(`有道的工具列表里没有 ${name}`);
-      throw new NoteUnavailableError();
+      throw why(new NoteUnavailableError(), '没有这个工具');
     }
     return tool;
   }
@@ -379,7 +416,7 @@ export class YoudaoBackend implements NoteBackend {
         payload = JSON.parse(result.text);
       } catch {
         this.logger.warn('有道返回的不是 JSON');
-        throw new NoteUnavailableError();
+        throw why(new NoteUnavailableError(), '返回看不懂');
       }
     }
     if (fits(payload)) return payload;
@@ -387,6 +424,6 @@ export class YoudaoBackend implements NoteBackend {
     // 只记字段名，值可能是笔记内容
     const keys = (v: unknown) => (isObj(v) ? Object.keys(v).slice(0, 20).map(k => k.slice(0, 40)).join(',') : typeof v);
     this.logger.warn(`有道返回的内容看不懂：字段 ${keys(payload)}${isObj(payload) && 'data' in payload ? `；data 里 ${keys(payload.data)}` : ''}`);
-    throw new NoteUnavailableError();
+    throw why(new NoteUnavailableError(), '返回看不懂');
   }
 }
