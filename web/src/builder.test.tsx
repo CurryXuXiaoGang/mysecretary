@@ -89,7 +89,7 @@ describe('读不出来的插件', () => {
   });
   it('有练习计划的，删除前说明排好的练习还在；没有的不提', async () => {
     const note = '已经排好的练习还在日程里，以后不再排新的。都不要了，跟秘书说一声';
-    const asks = async () => { await click(within(document.querySelector('header')!).getByRole('button', { name: '删除' })); return screen.getByRole('dialog').textContent!.includes(note); };
+    const asks = async () => { await click(within(document.querySelector('.page header')!).getByRole('button', { name: '删除' })); return screen.getByRole('dialog').textContent!.includes(note); };
     await open('/plugins/u-1/edit');
     expect(await asks()).toBe(false);
     cleanup();
@@ -112,7 +112,7 @@ describe('读不出来的插件', () => {
     server.stored['u-1'].package = { record: { fields: [null, 3, { label: 5, options: [1, '甲'] }] }, abilities: 'x', remind: { times: [9], days: ['一'] } };
     await open('/plugins/u-1/edit');
     expect(title()).toBe('更多设置');
-    expect(document.querySelector('header')!.textContent).toContain('删除');
+    expect(document.querySelector('.page header')!.textContent).toContain('删除');
   });
 });
 
@@ -291,7 +291,7 @@ describe('Scenario 后退是上一步，填过的不会白填', () => {
     }
   });
   it('左上角的返回连点两下，只退一步；退到了插件列表的，第二下也不会再退', async () => {
-    const twice = async () => { for (const detail of [1, 2]) { await act(async () => { fireEvent.click(button('返回'), { detail }); }); await flush(); } };
+    const twice = async () => { for (const detail of [1, 2]) { const back = screen.queryByRole('button', { name: '返回' }); if (back) await act(async () => { fireEvent.click(back, { detail }); }); await flush(); } };
     await start(/^记东西/);
     await next();
     await twice();
@@ -464,7 +464,7 @@ describe('从哪里进', () => {
     await browserBack();
     expect(path()).toBe('/plugins'); // 不会回到填好的表单，再点一次又建一个
   });
-  it('从设置页进的插件列表：新建完、看完详情，一路返回还回设置页', async () => {
+  it('从设置页进的插件列表：新建完、看完详情，返回回到列表', async () => {
     await open('/settings');
     await click(screen.getByRole('link', { name: /插件/ }));
     await click(screen.getByRole('link', { name: '新建插件' }));
@@ -473,7 +473,7 @@ describe('从哪里进', () => {
     await click(button('保存'));
     expect(path()).toBe('/plugins/u-new');
     await click(button('返回'));
-    await click(button('返回'));
+    await click(screen.getByRole('link', { name: '设置' }));
     expect(path()).toBe('/settings');
   });
   it('Scenario 只改名字：详情页的「编辑」，记过的和提醒都不变，存好回到详情页', async () => {

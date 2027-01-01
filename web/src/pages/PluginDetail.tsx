@@ -118,7 +118,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   // 别的时候不能停：聊天里正在输出的回复也会被掐断。浏览器自己的后退不用管，它会取消加载
   const back = () => {
     if (leaving.current) window.stop();
-    navigate('/plugins', { state });
+    navigate('/plugins');
   };
   // 那句话写进聊天的输入框，由用户自己点发送。发之前常要加一句（「我只有周二周四有空」），发一句也要扣点
   const startPractice = (say: string) => {
@@ -130,7 +130,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   const problem = (failure || error) && <p className="error" role="alert">{failure || error}{error && <> {retry}</>}</p>;
   return (
     <div className="page">
-      <PageHeader title={plugin?.name ?? t('pluginsTitle')} onBack={back} />
+      <PageHeader title={plugin?.name ?? t('pluginsTitle')} parent="pluginsTitle" onBack={back} />
       <div className="plugins">
         {missing && <p>{t('pluginNotFound')}</p>}
         {!plugin && !missing && (error ? <p className="error">{error} {retry}</p> : <p className="weak">{t('loading')}</p>)}

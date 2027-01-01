@@ -127,7 +127,7 @@ export function Billing({ userId }: { userId: string }) {
 
   return (
     <div className="page builderpage">
-      <PageHeader title={t('billingPageTitle')} onBack={direct ? () => navigate('/', { replace: true }) : undefined} />
+      <PageHeader title={t('billingPageTitle')} parent="settingsTitle" onBack={direct ? () => navigate('/', { replace: true }) : undefined} />
       <div className="topup grow">
         <div role="status">
           {topup && (

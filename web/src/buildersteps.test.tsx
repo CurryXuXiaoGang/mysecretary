@@ -10,7 +10,7 @@ beforeEach(setUp);
 afterEach(tearDown);
 
 const LOG = /^记东西/, DAILY = /^每天给我一条/, WRITE = /^帮我写东西/, INBOX = /^先存着/, REMIND = /^到点叫我/, PRACTICE = /^按周练习/;
-const head = () => document.querySelector('header')!.textContent!; // 第几步写在这里
+const head = () => document.querySelector('.page header')!.textContent!; // 第几步写在这里
 const query = (name: string | RegExp) => screen.queryByRole('button', { name });
 const radio = (name: string) => screen.queryByRole('radio', { name });
 const box = (name: string, i = 0) => screen.getAllByRole('textbox', { name })[i] as HTMLTextAreaElement;
@@ -1438,8 +1438,8 @@ describe('最后一步：建好以后是这样', () => {
     rejected(SAVE, [['plugins', '最多建 20 个插件']]);
     const scroll = vi.mocked(Element.prototype.scrollIntoView).mockClear();
     await click(button('保存'));
-    // 滚的是页头：测试账户里 .page 自己是滚动的那一层，让它自己滚进来不会动里面的内容
-    expect(scroll.mock.contexts).toEqual([document.querySelector('.page > header')]);
+    // 滚的是最上面的页眉，导航两行一起露出来：测试账户里 .shell 自己是滚动的那一层，让它自己滚进来不会动里面的内容
+    expect(scroll.mock.contexts).toEqual([document.querySelector('.shell > header')]);
   });
   it('回去改了再进来，早先取的样子晚到了也不用', async () => {
     const waits: ReturnType<typeof held>[] = [];

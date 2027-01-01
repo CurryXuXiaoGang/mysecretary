@@ -186,8 +186,8 @@ describe('打开插件自己的页面', () => {
   });
   it('从设置页一路进来，经过插件页和管理，最后仍回到设置页', async () => {
     await open('/');
-    await click(link('阿明'));
-    await click(link(/^插件/));
+    await click(link('设置'));
+    await click(link('插件'));
     await click(link(/^飞书笔记/));
     await click(link('管理'));
     expect(path()).toBe('/plugins/feishu-notes');
@@ -196,7 +196,7 @@ describe('打开插件自己的页面', () => {
     expect(path()).toBe('/plugins/feishu-notes');
     await click(button('返回'));
     expect(path()).toBe('/plugins');
-    await click(button('返回'));
+    await click(link('设置'));
     expect(path()).toBe('/settings');
   });
   it.each([
@@ -207,23 +207,25 @@ describe('打开插件自己的页面', () => {
     const connect: PluginBlock = { type: 'buttons', buttons: [{ label: '连接飞书', style: 'primary', action: { id: 'app:open_detail' } }] };
     pages['feishu-notes'] = page('我的笔记', connect, buttons);
     await open('/');
-    await click(link('阿明'));
-    await click(link(/^插件/));
+    await click(link('设置'));
+    await click(link('插件'));
     await turn();
     expect(path()).toBe('/plugins/feishu-notes');
     await click(button('返回'));
     expect(path()).toBe('/plugins');
-    await click(button('返回'));
+    await click(link('设置'));
     expect(path()).toBe('/settings');
   });
   it('从第三方授权回来再打开：一路返回都不会退到第三方的页面', async () => {
     await open('/about', '/plugins/feishu-notes?connect=ok'); // 前一条当作第三方的授权页
     await click(link('打开'));
     const seen = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       await click(button('返回'));
       seen.push(path());
     }
+    await click(link('聊天'));
+    seen.push(path());
     expect(seen).toEqual(['/plugins/feishu-notes', '/plugins', '/']);
   });
   it('直接换到另一个插件：不带过来上一个的内容', async () => {
@@ -646,8 +648,8 @@ describe('动作', () => {
       respond = () => ({ page: page('喝水', buttons) });
       await click(button('取消'));
       expect(scrollIntoView).toHaveBeenCalledTimes(1);
-      // 测试模式下滚动的是 .page 自己，对它自己调没有用，要用它里面最上面的那个
-      expect(scrollIntoView.mock.contexts[0]).toBe(document.querySelector('.page')!.firstElementChild);
+      // 测试模式下滚动的是 .shell 自己，对它自己调没有用，要用它里面最上面的那个
+      expect(scrollIntoView.mock.contexts[0]).toBe(document.querySelector('.shell')!.firstElementChild);
       respond = () => ({ page: page('喝水', buttons) }); // 内容一模一样的页面也算新页面
       await click(button('取消'));
       expect(scrollIntoView).toHaveBeenCalledTimes(2);
@@ -667,14 +669,14 @@ describe('动作', () => {
       respond = () => ({ page: page('喝水', list(record(1))) });
       await click(button(/^杯数 40/));
       expect(scrollIntoView).toHaveBeenCalledTimes(2);
-      expect(scrollIntoView.mock.contexts[1]).toBe(document.querySelector('.page')!.firstElementChild);
+      expect(scrollIntoView.mock.contexts[1]).toBe(document.querySelector('.shell')!.firstElementChild);
     });
 
     it('新页面只有提示条、没有要选的按钮：照旧回到顶部', async () => {
       respond = () => ({ page: page('我的笔记', { type: 'notice', tone: 'warning', text: '最近的笔记没取到' }, list(note), buttons) });
       await show(list(...records(1, 50)));
       await click(button(/^杯数 40/));
-      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.page')!.firstElementChild]);
+      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.shell')!.firstElementChild]);
     });
 
     it('打开页面时本来就有提示和按钮（比如去连接飞书）：不滚；点了以后照旧回到顶部', async () => {
@@ -682,7 +684,7 @@ describe('动作', () => {
       await show({ type: 'notice', tone: 'info', text: '还没连接飞书' }, buttons);
       expect(scrollIntoView).not.toHaveBeenCalled();
       await click(button('取消'));
-      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.page')!.firstElementChild]);
+      expect(scrollIntoView.mock.contexts).toEqual([document.querySelector('.shell')!.firstElementChild]);
     });
   });
 });

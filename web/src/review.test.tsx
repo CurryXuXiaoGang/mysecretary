@@ -6,7 +6,7 @@ import { App } from './App';
 import { setLang } from './i18n';
 import css from './theme.css?raw';
 import { resetSession, signIn, switchTabs } from './testSession';
-import { MemoryRouter } from './testRouter';
+import { browserBack, MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -158,7 +158,7 @@ describe('复盘页', () => {
     expect(link(/跑步/).textContent).toContain('原定 12月25日 · 延期 2 次');
     expect(link(/整理报销单/).textContent).toContain('原定 12月26日 · 延期 1 次 · 已打勾');
     expect(button('下个月').disabled).toBe(true);
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/settings');
   });
 
@@ -174,7 +174,7 @@ describe('复盘页', () => {
     await open('/settings', '/review?view=month&period=2026-11');
     expect(text()).toContain('2026年11月');
     await click(button('下个月'));
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/settings');
   });
 
@@ -184,11 +184,10 @@ describe('复盘页', () => {
     expect(button('上个月').disabled).toBe(false);
   });
 
-  it('直接打开这个地址，翻过月再返回：去设置页', async () => {
+  it('是导航栏里的一页，没有返回按钮', async () => {
     await open('/review');
     await click(button('上个月'));
-    await click(button('返回'));
-    expect(path()).toBe('/settings');
+    expect(screen.queryByRole('button', { name: '返回' })).toBeNull();
   });
 
   it('翻月还没取回来时，写着要去的月份，两个箭头都点不了', async () => {
@@ -700,7 +699,7 @@ describe('秘书的建议', () => {
     write = () => wait.reply;
     await open('/settings', '/review');
     await click(button(WRITE));
-    await click(button('返回'));
+    await browserBack(); await flush();
     const n = asked();
     balance = 127;
     await wait.done(answer());
@@ -736,7 +735,7 @@ describe('复盘页的聊天框', () => {
     expect(msgs()!.textContent).toContain('早就说过的');
     expect(text()).not.toContain('早上好');
     expect(requests('GET', '/api/plugins/daily-cards')).toHaveLength(0);
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(document.body.textContent).toContain('早上好');
   });
 
@@ -787,18 +786,17 @@ describe('复盘页的聊天框', () => {
     cleanup();
     await open('/settings', here); // 刷新：这条历史还是原来那条
     expect([path(), text().includes('2026年12月')]).toEqual(['/review', true]);
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/settings');
     await click(link(/^目标与复盘/)); // 重新进来，看的是新的一个月
     expect(text()).toContain('2027年1月');
   });
 
-  it('直接打开复盘，看一个目标再回来，返回还是去设置页', async () => {
+  it('直接打开复盘，看一个目标再返回：回到复盘', async () => {
     await open('/review');
     await click(link(/每周跑步 2 次/));
     await click(button('返回'));
-    await click(button('返回'));
-    expect(path()).toBe('/settings');
+    expect(path()).toBe('/review');
   });
 
   it('回复结束以后没取到：数字、目标和建议都还是原来的', async () => {
@@ -834,25 +832,23 @@ describe('复盘页的聊天框', () => {
     type('写到一半');
     await click(button('上个月'));
     expect(box().value).toBe('写到一半');
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(box().value).toBe('');
   });
 });
 
 describe('设置页上的数', () => {
-  it('Scenario 还能聊多少：点数下面写大约几条；插件写装了几个', async () => {
+  it('Scenario 还能聊多少：点数下面写大约几条', async () => {
     await open('/settings');
     expect(screen.getByText('128 点')).toBeTruthy();
     expect(screen.getByText('≈ 64 条 AI 回复')).toBeTruthy();
-    expect(within(link(/^插件/)).getByText(/2 个插件/)).toBeTruthy();
+    expect(document.querySelector('.settings a[href="/plugins"], .settings a[href="/review"]')).toBeNull();
   });
-  it('英文只有一条、一个时用单数', async () => {
+  it('英文只有一条时用单数', async () => {
     setLang('en', true);
     replies = 1;
-    plugins = [{ installed: true }];
     await open('/settings');
     expect(screen.getByText('≈ 1 AI reply')).toBeTruthy();
-    expect(within(link(/^Plugins/)).getByText(/1 plugin\b/)).toBeTruthy();
   });
 });
 
@@ -891,7 +887,7 @@ describe('按周、月、季、年', () => {
     expect(title()).toBe('12月21日 – 12月27日');
     expect(views()).toEqual(['true', 'false', 'false', 'false']);
     await click(button('下一周'));
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/settings');
   });
 
@@ -957,7 +953,7 @@ describe('按周、月、季、年', () => {
     await open('/settings', `/review?${at}`);
     expect(path()).toBe('/review');
     expect([title(), text().includes('64%'), text().includes('时间段写错了')]).toEqual(['2026年12月', true, false]);
-    await click(button('返回'));
+    await browserBack(); await flush();
     expect(path()).toBe('/settings');
   });
 

@@ -7,7 +7,7 @@ import { MarketList } from './types';
 import { PluginIcon } from './PluginIcon';
 
 // 插件市场标签页：搜索框 + 列表 + 审核入口
-export function Market({ navState }: { navState?: unknown }) {
+export function Market() {
   const { data, error, reload } = useLoad<MarketList>('/plugins/market');
   const { busy, run } = useAction();
   const [query, setQuery] = useState('');
@@ -19,7 +19,7 @@ export function Market({ navState }: { navState?: unknown }) {
     ? items.filter((p) => p.name.toLowerCase().includes(q) || p.intro.toLowerCase().includes(q) || p.authorName.toLowerCase().includes(q))
     : items;
 
-  const goReview = () => void navigate('/plugin/market-review', { state: navState });
+  const goReview = () => void navigate('/plugin/market-review');
 
   return (
     <div className="plugins">
@@ -40,10 +40,10 @@ export function Market({ navState }: { navState?: unknown }) {
             <p className="weak">{q ? t('marketNoMatches') : t('marketEmpty')}</p>
           )}
           {filtered.length > 0 && (
-            <ul className="card group list">
+            <ul className="card group list cardgrid">
               {filtered.map((p) => (
                 <li key={p.id}>
-                  <Link className="open" to={`/plugins/${encodeURIComponent(p.id)}`} state={navState}>
+                  <Link className="open" to={`/plugins/${encodeURIComponent(p.id)}`}>
                     <PluginIcon icon={p.icon} />
                     <span className="grow">
                       <b>{p.name}</b>
@@ -58,7 +58,7 @@ export function Market({ navState }: { navState?: unknown }) {
           )}
           {data.canReview && (
             <div style={{ marginTop: 8 }}>
-              <ul className="card group list">
+              <ul className="card group list cardgrid">
                 <li>
                   <button className="open" aria-label={t('marketReview')} onClick={goReview} style={{ width: '100%' }}>
                     <span className="picon" aria-hidden style={{ width: 36, height: 36, fontSize: 18, color: 'var(--primary)', backgroundColor: 'var(--primary-soft)' }}>审</span>

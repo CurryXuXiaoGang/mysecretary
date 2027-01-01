@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { api, ApiError } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { t } from '../i18n';
+import { toTop } from '../nav/toTop';
 import { Blocks } from '../plugins/Blocks';
 import { PluginAction, PluginPageSpec } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
@@ -22,12 +23,12 @@ function Page({ id }: { id: string }) {
   const page = latest.page ?? data;
 
   useLayoutEffect(() => {
-    // 平时滚动的是窗口，测试模式下是 .page 自己。让要看的那个露出来，两种都管用
+    // 平时滚动的是窗口，测试模式下是横条下面那一层。让要看的那个露出来，两种都管用
     if (!latest.n) return;
     const question = root.current?.querySelector('.question');
     // 在问用户一件事（要不要删这条记录）：就在刚点的那条下面，让整组露出来，已经露着就不动
     if (question) question.scrollIntoView?.({ block: 'nearest' });
-    else if (!asked.current) root.current?.firstElementChild?.scrollIntoView?.(); // 刚答完的留在原处，其余回到顶部
+    else if (!asked.current) toTop(root.current); // 刚答完的留在原处，其余回到顶部
     asked.current = !!question;
   }, [latest.n]);
   useEffect(() => {
@@ -62,7 +63,7 @@ function Page({ id }: { id: string }) {
   const missing = status === 404;
   return (
     <div className="page" ref={root}>
-      <PageHeader title={page?.title ?? t('pluginsTitle')} fallback="/plugins">
+      <PageHeader title={page?.title ?? t('pluginsTitle')} parent="pluginsTitle" fallback="/plugins">
         {!missing && id !== 'market-review' && <Link to={detail} state={state}>{t('pluginManage')}</Link>}
       </PageHeader>
       <div className="blocks">

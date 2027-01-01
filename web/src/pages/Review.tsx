@@ -7,7 +7,7 @@ import { useChat } from '../chat/store';
 import { useChanged, useComeback } from '../comeback';
 import { getLang, Key, t } from '../i18n';
 import { User } from '../types';
-import { PageHeader } from './PageHeader';
+import { PageHeader, useBack } from './PageHeader';
 import { ReviewAdvice } from './ReviewAdvice';
 import { ReviewCategories } from './ReviewCategories';
 import { useScrollPlace } from './reviewPlace';
@@ -67,8 +67,9 @@ const Meter = ({ percent }: { percent: number | null }) => <div className="meter
 export function Review({ user }: { user: User }) {
   const navigate = useNavigate();
   const here = useLocation(), { key, state } = here;
-  // 直接打开的没有上一页，返回去设置页。切换、翻页、记下周期都会换掉这条历史，所以要带着走
-  const direct = key === 'default' || state?.direct === true;
+  // 从上级目标点进下级那一期的，给一个返回。切换、翻页、记下周期都会换掉这条历史，所以要带着走
+  const drilled = state?.drilled === true;
+  const back = useBack('/review');
   // 正在看哪一期写在地址里：从任务详情返回、刷新，都还在原处。没写、写错了就由服务端按用户时区给当前这一期
   const [params] = useSearchParams();
   const asked = views.find(([v]) => v === params.get('view'))?.[0];
@@ -91,12 +92,12 @@ export function Review({ user }: { user: User }) {
   useLayoutEffect(() => { latest.current = again; });
   // 格式对、服务端不认的周期（那一年没有第 53 周、年份太远）：当没写，回到当月
   useEffect(() => {
-    if (status === 400 && named) void navigate('/review', { replace: true, state: { direct } });
-  }, [status, named, direct, navigate]);
+    if (status === 400 && named) void navigate('/review', { replace: true, state: { drilled } });
+  }, [status, named, drilled, navigate]);
   // 从任务详情返回、刷新也一样：取到的周期记在这条历史里，地址不变，也不多一条
   useEffect(() => {
-    if (!named && data && state?.period !== data.period) void navigate(here, { replace: true, state: { direct, period: data.period } });
-  }, [named, data, state, here, direct, navigate]);
+    if (!named && data && state?.period !== data.period) void navigate(here, { replace: true, state: { drilled, period: data.period } });
+  }, [named, data, state, here, drilled, navigate]);
   const scroll = useScrollPlace(key, data !== undefined);
   const { messages, replies, loadHistory, refresh } = useChat();
   const draft = useState(NOTHING); // 这一页自己的，和主页不是同一份
@@ -116,7 +117,7 @@ export function Review({ user }: { user: User }) {
   // 切换、翻页都换掉当前地址，按一次返回就离开这一页
   const go = (query: string) => {
     setMarked([]);
-    return navigate(`/review?${query}`, { replace: true, state: { direct } });
+    return navigate(`/review?${query}`, { replace: true, state: { drilled } });
   };
   const arrow = (label: Key, sign: string, to?: string | null) => (
     <button aria-label={t(label)} disabled={!to} onClick={() => go(`view=${view}&period=${to}`)}>{sign}</button>
@@ -133,7 +134,7 @@ export function Review({ user }: { user: User }) {
   const overdueCount = (data?.overdueCount ?? 0) + overdue.length - (data?.overdueGoals?.length ?? 0); // 放回去的也算上
   return (
     <div className="app page">
-      <PageHeader title={t('reviewTitle')} onBack={direct ? () => navigate('/settings', { replace: true }) : undefined} />
+      {drilled ? <PageHeader title={t('reviewTitle')} onBack={back} /> : <h2 className="unseen">{t('reviewTitle')}</h2>}
       <div className="plugins review" {...scroll}>
         <div className="tabs row">
           {views.map(([v, label]) => (

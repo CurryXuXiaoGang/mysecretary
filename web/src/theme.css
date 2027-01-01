@@ -19,8 +19,6 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 .auth{max-width:420px;margin:0 auto;padding:48px 32px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}.grow{flex:1;min-width:0}
 .weak{color:var(--weak);font-size:13px}.error{color:var(--danger)}
-.entries{display:flex;gap:16px}.entries>:not(:last-child){flex:none}
-.homeicon{display:flex;padding:12px;margin:-12px} /* 点击区域 44 像素，负外边距：不把顶栏撑高 */
 .app{height:100dvh;display:flex;flex-direction:column}.bar{padding:12px 16px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .cols{flex:1;display:flex;min-height:0}.side{width:380px;border-right:1px solid var(--border);overflow:auto;padding:16px}
 .main{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -51,7 +49,7 @@ select{font:inherit;color:var(--text2);background:var(--background);border:0;cur
 /* 测试模式：横条占掉顶部，页面用剩下的高度 */
 .testmode{height:100dvh;display:flex;flex-direction:column}
 .testmode>.banner{border-bottom:1px solid var(--border)}
-.testmode>.banner+*{flex:1;min-height:0;width:100%;overflow:auto}
+.testmode>.shell{flex:1;min-height:0;width:100%;overflow:auto;scroll-padding-bottom:var(--foot,0px)} /* 这里滚的不是整页：底栏盖着的不算看得见 */
 .switchback{flex:none;color:var(--primary);font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin:8px 0 16px}
 .grid button{border-radius:999px;color:var(--text)}.grid button.on{background:var(--primary);color:var(--on-primary)}
@@ -197,7 +195,7 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 .acts>.relabel{color:var(--primary);font-size:13px;font-weight:600}.cats>.outlined{width:100%;margin-top:8px;color:var(--primary)}.cats .error a{display:block;padding:11px 0;font-weight:600}
 dialog .field{margin-top:12px}
 /* 新建、编辑插件 */
-.builderpage{min-height:100dvh;display:flex;flex-direction:column}.testmode .builderpage{min-height:0}
+.builderpage{min-height:100dvh;display:flex;flex-direction:column}
 .steps{flex:none;height:4px;background:var(--primary-soft)}.steps i{display:block;height:100%;background:var(--primary)}
 .builder{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px;overflow-wrap:anywhere}.builder .card,.builder p{margin:0}.builder h3{margin:0;font-size:20px;line-height:1.3}
 .builder b,.stepfoot b{font-weight:600}.builder .grow>.intro,.builder .grow>.weak{display:block}.col,.field{display:flex;flex-direction:column;gap:8px}.field{gap:6px;min-width:0}.row>.field,.unit>.field{flex:1}.top{align-items:flex-start}.small{font-size:13px}
@@ -205,7 +203,7 @@ dialog .field{margin-top:12px}
 /* 底下的按钮贴着屏幕底，内容在上面滚 */
 .stepfoot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-top:1px solid var(--border);background:var(--background)}
 .stepfoot .row>button{flex:1;min-height:48px;padding:10px 16px}
-html,.testmode>.builderpage{scroll-padding-bottom:var(--foot,0px)} /* 被底栏盖着的不算看得见：光标移过去、打字时多滚一截。测试账户里滚的是页面自己 */
+html{scroll-padding-bottom:var(--foot,0px)} /* 被底栏盖着的不算看得见：光标移过去、打字时多滚一截 */
 /* 输入框：字数在框里靠右 */
 .inp{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:12px;background:var(--card)}
 .inp:focus-within{outline:2px solid var(--primary);outline-offset:-1px}.inp.bad{border-color:var(--danger)}.inp>.weak{flex:none}
@@ -289,3 +287,56 @@ button.clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:
 .refund{display:block;margin:0 -8px 0 auto;color:var(--primary);font-weight:600}
 .explain{border:0;background:var(--subtle);color:var(--text2);font-size:13px}.explain b{color:var(--text);font-size:15px}.rules{margin:4px 0 12px;padding-left:18px}.rules:last-child{margin-bottom:0}
 .stepfoot button.pay{min-height:48px;background:var(--alipay);color:var(--on-alipay)}.stepfoot p{margin:0;font-size:13px}
+/* 导航两行和下面的页面。平时滚整页；按整屏高度排的页面（主页、复盘这些）只占两行下面剩下的高度 */
+:root{--gutter:12px}@media (min-width:640px){:root{--gutter:16px}}@media (min-width:1024px){:root{--gutter:24px}}
+.wrap{width:100%;max-width:1200px;margin:0 auto;padding-inline:var(--gutter)} /* 和 curryxu.com 的容器对齐 */
+.shell{min-height:100dvh;display:flex;flex-direction:column}
+.view{flex:1;display:flex;flex-direction:column}.view>*{flex:none;width:100%}
+.view>.builderpage{flex:1 0 auto;min-height:0}
+.shell:has(>.view>.app){height:100dvh}
+.view:has(>.app){min-height:240px} /* 再矮（放大字号、键盘顶起）就整页滚；手机横过来（390 高）还能一屏放下 */
+.view>.app{flex:1;height:auto;min-height:0}
+/* 第一行：和 curryxu.com 的页眉一样 */
+.site{position:relative;flex:none;background:var(--card);border-bottom:1px solid var(--border)}
+.siterow{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;column-gap:12px;padding-block:8px}
+.sitename{display:inline-flex;align-items:center;min-height:48px;margin-inline-end:auto;color:var(--text);font-size:20px;font-weight:600}
+.sitelist{display:flex;flex-wrap:wrap;align-items:center;column-gap:32px;margin:0;padding:0;list-style:none}
+.sitelink,.sitemenu,.sitelang{display:inline-flex;align-items:center;justify-content:center}
+.sitelink{gap:8px;min-height:48px;padding:0;color:var(--text2)}.sitelink[aria-current]{color:var(--text);font-weight:600}
+.sitelink:hover,.sitelink:focus-visible{color:var(--text);text-decoration:underline}.sitename:hover,.sitename:focus-visible{text-decoration:underline}
+.chevron{width:8px;height:8px;border-right:2px solid;border-bottom:2px solid;transform:translateY(-25%) rotate(45deg)}
+.sitegroup{position:relative}
+.sitedrop{position:absolute;z-index:10;top:100%;right:0;width:288px;margin:0;padding:8px;list-style:none;background:var(--card);border:1px solid var(--border);border-radius:20px}
+.sitedrop[hidden],.sitesheet[hidden]{display:none}
+.sitedrop a{display:flex;flex-direction:column;padding:12px 16px;border-radius:12px;color:var(--text)}.sitedrop b{font-weight:600}.sitedrop span{color:var(--weak);font-size:13px}
+.sitedrop a:hover,.sitedrop a:focus-visible{background:var(--subtle);text-decoration:underline}
+.sitelang{min-height:44px;margin-inline-start:16px;padding:4px 16px;border:1px solid var(--weak);border-radius:999px;color:var(--text)}.sitelang:hover{background:var(--subtle)}
+.sitemenu{width:48px;min-height:48px;padding:0;border-radius:12px;color:var(--text)}.sitemenu span{width:24px;height:12px;border-block:2px solid}
+.sitesheet{position:absolute;z-index:10;top:100%;inset-inline:0;padding:12px var(--gutter) 24px;background:var(--card);border-bottom:1px solid var(--border)}
+.sitesheet ul{margin:0;padding:0;list-style:none}.sitesheet p{margin:12px 0 0}
+.sitesheetlink{display:flex;align-items:center;min-height:48px;color:var(--text);font-size:20px;font-weight:600}.sitesheetlink:hover,.sitesheetlink:focus-visible{text-decoration:underline}
+/* 第二行：秘书自己的几页。窄屏放不下就横着滑，不换行、不截断 */
+.appnav{flex:none;background:var(--card);border-bottom:1px solid var(--border)}
+.appnavrow{display:flex;align-items:center;gap:12px}
+.who{display:flex;align-items:center;gap:8px;margin-right:auto;min-width:0}.who b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.appnav ul{position:relative;display:flex;flex:0 1 auto;justify-content:space-between;gap:28px;min-width:0;margin:0;padding:0;overflow-x:auto;list-style:none;scrollbar-width:none}
+.appnav li{flex:none}.appnav a{display:flex;align-items:center;min-height:48px;border-bottom:2px solid transparent;color:var(--text2);white-space:nowrap}
+.appnav a[aria-current]{border-color:var(--primary);color:var(--primary);font-weight:600}.appnav a:focus-visible{outline:2px solid var(--primary);outline-offset:-2px}
+@media (max-width:899px){.appnav ul{flex:1;gap:20px}}
+@media (prefers-reduced-motion:reduce){.switch::after{transition:none}}
+/* 子页面的返回：内容区里的「插件 › 有道云笔记」，没有底边线 */
+.page>.bar{border-bottom:0;padding-inline:var(--gutter)}.page>.bar>.crumb{flex:none;min-height:32px;padding:0;color:var(--weak)}
+/* 撑开的页面 */
+.page.wide{max-width:1200px;padding-inline:var(--gutter)}
+.settings.wide>.profile,.settings.wide>p{margin:16px 0}.settings.wide>p:empty{margin:0}
+.columns .card{margin:0 0 16px}.columns .card.group{margin-bottom:16px}
+@media (min-width:900px){.columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}}
+.pluginbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding-top:12px}.pluginbar .mktabs{flex:1 1 100%;margin:0}
+@media (min-width:640px){.pluginbar .mktabs{flex:0 1 240px;margin-right:auto}.pluginbar .mktabs button{white-space:nowrap}}
+a.newplugin{display:inline-flex;align-items:center;min-height:36px;font-weight:600}a.newplugin.primary{padding:0 16px;border-radius:12px;background:var(--primary);color:var(--on-primary)}
+.wide>.plugins{padding-inline:0}
+@media (min-width:640px){
+  .list.cardgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;overflow:visible;border:0;border-radius:0;background:none}
+  .list.cardgrid li{align-content:stretch;border:1px solid var(--border);border-radius:12px;background:var(--card)}
+}
+@media (min-width:1024px){.list.cardgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

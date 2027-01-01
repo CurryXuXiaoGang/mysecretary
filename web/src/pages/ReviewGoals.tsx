@@ -129,7 +129,7 @@ const childViews: Record<number, ReviewView> = { 5: 'quarter', 2: 'month', 3: 'w
 // 点了跳到它那一期；新开一条历史，返回回到原来那一期
 function ChildLink({ child, year }: { child: Child; year: string }) {
   return (
-    <Link className="child" to={`/review?view=${childViews[child.level]}&period=${child.period}&focus=${child.id}`} state={{ direct: false }}>
+    <Link className="child" to={`/review?view=${childViews[child.level]}&period=${child.period}&focus=${child.id}`} state={{ drilled: true }}>
       <span>{when(child, year)} {child.title}</span>
       <span className="weak">{t(outcomes[child.outcome])}<i aria-hidden>›</i></span>
     </Link>

@@ -94,8 +94,8 @@ describe('设置页的开关', () => {
     desk.answer = 'default';
     await turnOn();
     expect([toggle()!.checked, has(BLOCKED), desk.asked]).toEqual([false, true, 1]);
-    await press(screen.getByRole('link', { name: '返回' }));
-    await press(screen.getByRole('link', { name: '阿明' }));
+    await press(screen.getByRole('link', { name: '聊天' }));
+    await press(screen.getByRole('link', { name: '设置' }));
     expect([toggle()!.checked, has(BLOCKED), has(WHY)]).toEqual([false, false, true]);
   });
   it('Scenario 后来在浏览器里关掉了：写明现在不会响；改回来就好了', async () => {
@@ -119,7 +119,7 @@ describe('设置页的开关', () => {
     fakeDesk({ permission: 'default', touch: true });
     await show('/');
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-    await press(screen.getByRole('link', { name: '阿明' }));
+    await press(screen.getByRole('link', { name: '设置' }));
     await press(toggle()!);
     await until('15:01:00');
     expect(titles()).toEqual(['开会']);
