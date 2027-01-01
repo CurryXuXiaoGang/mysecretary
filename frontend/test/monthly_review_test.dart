@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/monthly_review.dart';
@@ -9,11 +8,11 @@ import 'support/review_fixtures.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('有数据：总数、各时段、延期的任务和能翻到的月份都读出来', () {
-    final review = MonthlyReview.fromJson(reviewJson());
+  test('有数据：总数、各时段、延期的任务和能翻到的周期都读出来', () {
+    final review = PeriodReview.fromJson(reviewJson());
 
-    expect(review.month, DateTime(2026, 12));
-    expect((review.previousMonth, review.nextMonth), (DateTime(2026, 11), null));
+    expect((review.view, review.period), (ReviewView.month, '2026-12'));
+    expect((review.previous, review.next), ('2026-11', null));
     expect((review.total.planned, review.total.done, review.total.percent), (42, 27, 64));
     expect(review.periods.map((p) => p.period), ReviewPeriod.values);
     expect((review.periods.first.count.planned, review.periods.first.count.done, review.periods.first.count.percent), (11, 9, 81));
@@ -23,19 +22,19 @@ void main() {
   });
 
   test('没有可以复盘的任务：百分比为空，两个列表为空', () {
-    final review = MonthlyReview.fromJson(emptyReviewJson());
+    final review = PeriodReview.fromJson(emptyReviewJson());
 
     expect((review.total.planned, review.total.percent), (0, null));
     expect(review.periods, isEmpty);
     expect(review.postponed, isEmpty);
-    expect(review.nextMonth, DateTime(2026, 12));
+    expect(review.next, '2026-12');
   });
 
   test('不认识的时段跳过，不影响别的', () {
     final json = reviewJson();
     (json['periods'] as List).insert(1, {'period': 'midnight', 'planned': 1, 'done': 0, 'percent': 0});
 
-    expect(MonthlyReview.fromJson(json).periods.map((p) => p.period), ReviewPeriod.values);
+    expect(PeriodReview.fromJson(json).periods.map((p) => p.period), ReviewPeriod.values);
   });
 
   Map<String, dynamic> goalJson(String id, String outcome, {int level = 2, String? note}) => {
@@ -49,7 +48,7 @@ void main() {
       };
 
   test('目标：达成了、没做到、还没确认、进行中四种结果，连同原因和计数都读出来', () {
-    final review = MonthlyReview.fromJson(reviewJson()
+    final review = PeriodReview.fromJson(reviewJson()
       ..['goals'] = [
         goalJson('1', 'achieved', level: 1),
         goalJson('2', 'missed', note: '加班太多'),
@@ -66,7 +65,7 @@ void main() {
   });
 
   test('不认识的结果跳过那一个目标，别的照常，计数不变', () {
-    final review = MonthlyReview.fromJson(reviewJson()
+    final review = PeriodReview.fromJson(reviewJson()
       ..['goals'] = [goalJson('1', 'achieved'), goalJson('2', 'paused'), goalJson('3', 'ongoing')]
       ..['goalCounts'] = {'total': 3, 'achieved': 1, 'unconfirmed': 0});
 
@@ -74,83 +73,113 @@ void main() {
     expect(review.goalCounts, (total: 3, achieved: 1, unconfirmed: 0));
   });
 
-  test('旧服务端没有 goals 和 goalCounts：当作没有目标', () {
-    final review = MonthlyReview.fromJson(reviewJson()
+  test('没有目标那几项：当作没有目标；之前到期、以后到期是空的', () {
+    final review = PeriodReview.fromJson(reviewJson()
       ..remove('goals')
       ..remove('goalCounts'));
 
     expect(review.goals, isEmpty);
     expect(review.goalCounts, (total: 0, achieved: 0, unconfirmed: 0));
+    expect((review.overdueGoals.length, review.overdueCount, review.laterGoals.length, review.laterCount), (0, 0, 0, 0));
   });
 
-  test('建议：没写过返回空；写过的读出正文、什么时候写的和是否过时，月份补零', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final http = FakeHttp()..body = {'advice': null};
-    ApiService().init(httpClientAdapter: http);
+  test('季目标、不拆任务、会删几次练习、之前到期和以后到期都读出来；没给的取默认值', () {
+    final review = PeriodReview.fromJson(reviewJson()
+      ..['overdueGoals'] = [goalJson('5', 'unconfirmed', level: 5)..addAll({'split': false, 'practices': 3})]
+      ..['overdueCount'] = 2
+      ..['laterGoals'] = [goalJson('6', 'ongoing')]
+      ..['laterCount'] = 1);
 
-    expect(await ApiService().getReviewAdvice(DateTime(2026, 9)), isNull);
+    final overdue = review.overdueGoals.single;
+    expect((overdue.level, overdue.split, overdue.practices, review.overdueCount), (5, false, 3, 2));
+    final later = review.laterGoals.single;
+    expect((later.split, later.practices, review.laterCount), (true, 0, 1));
+  });
+
+  test('视图看编号的格式', () {
+    for (final (period, view) in [('2026W53', ReviewView.week), ('2026-12', ReviewView.month), ('2026-Q4', ReviewView.quarter), ('2026', ReviewView.year)]) {
+      expect(PeriodReview.fromJson(reviewJson()..['period'] = period).view, view, reason: period);
+    }
+  });
+
+  FakeHttp fake(Object body) {
+    FlutterSecureStorage.setMockInitialValues({});
+    final http = FakeHttp()..body = body;
+    ApiService().init(httpClientAdapter: http);
+    return http;
+  }
+
+  test('建议：没写过返回空；写过的读出正文、什么时候写的和是否过时；带周期编号', () async {
+    final http = fake({'advice': null});
+
+    expect(await ApiService().getReviewAdvice('2026W53'), isNull);
 
     http.body = {
       'advice': {'text': '第一条\n第二条', 'writtenAt': '2026-12-31T10:00:00.000Z', 'outdated': true},
     };
-    final advice = await ApiService().getReviewAdvice(DateTime(2026, 12));
+    final advice = await ApiService().getReviewAdvice('2026-Q4');
 
     expect((advice!.text, advice.writtenAt, advice.outdated), ('第一条\n第二条', DateTime.utc(2026, 12, 31, 10), true));
     expect(http.requests.map((o) => (o.method, o.path)), [('GET', '/review-advice'), ('GET', '/review-advice')]);
-    expect(http.requests.map((o) => o.queryParameters), [{'month': '2026-09'}, {'month': '2026-12'}]);
+    expect(http.requests.map((o) => o.queryParameters), [{'period': '2026W53'}, {'period': '2026-Q4'}]);
   });
 
-  test('写建议：POST 正文带月份，页面上没有显示着的就不带 seen，返回写好的那份', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final http = FakeHttp()
-      ..body = {
-        'advice': {'text': '下个月少排一点', 'writtenAt': '2026-12-31T10:00:00.000Z', 'outdated': false},
-      };
-    ApiService().init(httpClientAdapter: http);
+  test('写建议：POST 正文带周期，页面上没有显示着的就不带 seen，返回写好的那份', () async {
+    final http = fake({
+      'advice': {'text': '下个月少排一点', 'writtenAt': '2026-12-31T10:00:00.000Z', 'outdated': false},
+    });
 
-    final advice = await ApiService().writeReviewAdvice(DateTime(2026, 9));
+    final advice = await ApiService().writeReviewAdvice('2026');
 
     expect((advice.text, advice.outdated), ('下个月少排一点', false));
     final request = http.requests.single;
     expect((request.method, request.path), ('POST', '/review-advice'));
-    expect(request.data, {'month': '2026-09'});
+    expect(request.data, {'period': '2026'});
   });
 
   test('重写：seen 是现在显示的那份什么时候写的，和服务端给的一字不差', () async {
-    FlutterSecureStorage.setMockInitialValues({});
     for (final writtenAt in ['2026-12-27T04:00:00.123Z', '2026-12-27T04:00:00.000Z']) {
-      final http = FakeHttp()..body = {'advice': adviceJson(writtenAt: writtenAt)};
-      ApiService().init(httpClientAdapter: http);
+      final http = fake({'advice': adviceJson(writtenAt: writtenAt)});
 
-      final shown = await ApiService().getReviewAdvice(DateTime(2026, 12));
-      await ApiService().writeReviewAdvice(DateTime(2026, 12), seen: shown!.writtenAt);
+      final shown = await ApiService().getReviewAdvice('2026-12');
+      await ApiService().writeReviewAdvice('2026-12', seen: shown!.writtenAt);
 
-      expect(http.requests.last.data, {'month': '2026-12', 'seen': writtenAt});
+      expect(http.requests.last.data, {'period': '2026-12', 'seen': writtenAt});
     }
   });
 
   test('写建议最多等 45 秒：服务端光调模型就可能 25 秒，等短了会报没网，其实已经写好扣了点；取建议照旧 30 秒', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final http = FakeHttp()..body = {'advice': adviceJson()};
-    ApiService().init(httpClientAdapter: http);
+    final http = fake({'advice': adviceJson()});
 
-    await ApiService().getReviewAdvice(DateTime(2026, 12));
-    await ApiService().writeReviewAdvice(DateTime(2026, 12));
+    await ApiService().getReviewAdvice('2026-12');
+    await ApiService().writeReviewAdvice('2026-12');
 
     expect(http.requests.map((o) => (o.method, o.receiveTimeout)),
         [('GET', const Duration(seconds: 30)), ('POST', const Duration(seconds: 45))]);
   });
 
-  test('请求：不带月份取当月，带月份写成 YYYY-MM', () async {
-    FlutterSecureStorage.setMockInitialValues({});
-    final http = FakeHttp()..body = reviewJson();
-    ApiService().init(httpClientAdapter: http);
+  test('复盘请求：都不带是当月，带视图或周期', () async {
+    final http = fake(reviewJson());
 
-    await ApiService().getMonthlyReview();
-    await ApiService().getMonthlyReview(DateTime(2026, 9));
+    await ApiService().getReview();
+    await ApiService().getReview(view: ReviewView.quarter);
+    await ApiService().getReview(period: '2026W53');
 
-    String path(RequestOptions o) => o.path;
-    expect(http.requests.map(path), ['/tasks/review', '/tasks/review']);
-    expect(http.requests.map((o) => o.queryParameters), [<String, dynamic>{}, {'month': '2026-09'}]);
+    expect(http.requests.map((o) => o.path).toSet(), {'/tasks/review'});
+    expect(http.requests.map((o) => o.queryParameters), [<String, dynamic>{}, {'view': 'quarter'}, {'period': '2026W53'}]);
+  });
+
+  test('记结果和选目标的请求：原因不给就不带，给空的照带；不归传 null', () async {
+    final http = fake({'success': true});
+
+    await ApiService().setGoalOutcome('9', 2);
+    await ApiService().setGoalOutcome('9', 4, note: '');
+    await ApiService().setTaskGoal('7', '9');
+    await ApiService().setTaskGoal('7', null);
+
+    expect(http.requests.map((o) => (o.method, o.path)), [
+      ('PATCH', '/tasks/9/outcome'), ('PATCH', '/tasks/9/outcome'), ('PATCH', '/tasks/7/goal'), ('PATCH', '/tasks/7/goal'),
+    ]);
+    expect(http.requests.map((o) => o.data), [{'status': 2}, {'status': 4, 'note': ''}, {'goalId': '9'}, {'goalId': null}]);
   });
 }

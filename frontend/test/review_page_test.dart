@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mysecretary/l10n/app_language.dart';
 import 'package:mysecretary/models/chat_context.dart';
+import 'package:mysecretary/models/monthly_review.dart';
 import 'package:mysecretary/models/credit_balance.dart';
 import 'package:mysecretary/pages/chat/widgets/chat_composer.dart';
 import 'package:mysecretary/pages/chat/widgets/inline_chat.dart';
@@ -124,7 +124,7 @@ void main() {
   }
 
   /// 不带月份或 12 月给有数据的那份，11 月给空的那份；建议都还没写过
-  Object byMonth(RequestOptions o) => switch ((o.path, o.queryParameters['month'])) {
+  Object byMonth(RequestOptions o) => switch ((o.path, o.queryParameters['period'])) {
         ('/review-advice', _) => {'advice': null},
         (_, '2026-11') => emptyReviewJson(),
         _ => reviewJson(),
@@ -136,13 +136,13 @@ void main() {
   /// 复盘照 [review] 给，建议还没写过
   Object Function(RequestOptions) noAdvice(Map<String, dynamic> Function() review) => withAdvice((_) => {'advice': null}, review: (_) => review());
   /// 有任务、有目标的 11 月
-  Map<String, dynamic> november() => reviewJson()..addAll({'month': '2026-11', 'previousMonth': null, 'nextMonth': '2026-12'});
+  Map<String, dynamic> november() => reviewJson()..addAll({'period': '2026-11', 'previous': null, 'next': '2026-12'});
 
   /// 取复盘、建议各发过哪几次
-  List<Object?> reviewCalls(FakeHttp http) => [for (final r in http.requests) if (r.path == '/tasks/review') r.queryParameters['month']];
+  List<Object?> reviewCalls(FakeHttp http) => [for (final r in http.requests) if (r.path == '/tasks/review') r.queryParameters['period']];
   List<String> adviceCalls(FakeHttp http) => [
         for (final r in http.requests)
-          if (r.path == '/review-advice') '${r.method} ${r.method == 'POST' ? (r.data as Map)['month'] : r.queryParameters['month']}',
+          if (r.path == '/review-advice') '${r.method} ${r.method == 'POST' ? (r.data as Map)['period'] : r.queryParameters['period']}',
       ];
 
   /// 重取是悄悄的，不转圈：pumpAndSettle 看到没有新的一帧就停，接着发的请求还没回来，所以多推几下
@@ -191,15 +191,15 @@ void main() {
   });
 
   testWidgets('翻月：没有可翻的那一边不可点；以前的月份不写「到今天为止」', (tester) async {
-    final http = await pumpReview(tester, (o) => o.queryParameters['month'] == '2026-11'
-        ? (reviewJson()..addAll({'month': '2026-11', 'previousMonth': null, 'nextMonth': '2026-12'}))
+    final http = await pumpReview(tester, (o) => o.queryParameters['period'] == '2026-11'
+        ? (reviewJson()..addAll({'period': '2026-11', 'previous': null, 'next': '2026-12'}))
         : reviewJson());
     expect((enabled(tester, previous), enabled(tester, next)), (true, false));
 
     await tester.tap(previous);
     await tester.pumpAndSettle();
 
-    expect(http.requests.last.queryParameters, {'month': '2026-11'});
+    expect(http.requests.last.queryParameters, {'period': '2026-11'});
     expect(find.text('2026年11月'), findsOneWidget);
     expect((enabled(tester, previous), enabled(tester, next)), (false, true));
     expect(find.text('到今天为止'), findsNothing);
@@ -211,7 +211,7 @@ void main() {
     final http = await pumpReview(tester, byMonth);
     await tester.tap(find.text('跑步'));
     await tester.pumpAndSettle();
-    http.beforeFetch = (o) => o.queryParameters['month'] == '2026-12' ? slow.future : Future.value();
+    http.beforeFetch = (o) => o.queryParameters['period'] == '2026-12' ? slow.future : Future.value();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tester.tap(previous);
@@ -219,7 +219,7 @@ void main() {
     slow.complete();
     await tester.pumpAndSettle();
 
-    expect(http.requests.last.queryParameters, {'month': '2026-12'}, reason: '12 月的那次最后才回来');
+    expect(http.requests.last.queryParameters, {'period': '2026-12'}, reason: '12 月的那次最后才回来');
     expect(find.text('2026年11月'), findsOneWidget);
   });
 
@@ -234,7 +234,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    expect(http.requests.last.queryParameters, {'month': '2026-12'});
+    expect(http.requests.last.queryParameters, {'period': '2026-12'});
     expect(find.text('安排 42 件，打勾 28 件'), findsOneWidget);
   });
 
@@ -282,12 +282,12 @@ void main() {
     http.bodyOf = byMonth;
     await tester.tap(find.text('重试'));
     await tester.pumpAndSettle();
-    expect(http.requests.last.queryParameters, {'month': '2026-11'});
+    expect(http.requests.last.queryParameters, {'period': '2026-11'});
     expect(find.text('2026年11月'), findsOneWidget);
   });
 
   testWidgets('服务端给的格式不对：按加载失败处理', (tester) async {
-    await pumpReview(tester, (_) => {'month': '2026-12'});
+    await pumpReview(tester, (_) => {'period': '2026-12'});
 
     expect(find.text('重试'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -322,9 +322,9 @@ void main() {
     expect(find.text('Set for Dec 25 · postponed 1 time · checked off'), findsOneWidget);
     for (final text in [
       'Goals this month · 1 of 4 achieved',
-      'Year goal · due Dec 31',
+      'Year goal · due Dec 31 · In progress',
       'Month goal · due Dec 20 · 加班太多',
-      '1 goal needs your answer: tell your secretary below whether you made it.',
+      '1 goal needs your answer: mark it Achieved or Missed.',
       'Advice from your secretary',
       'Write some advice',
     ]) {
@@ -350,92 +350,104 @@ void main() {
   }
 
   group('目标', () {
-    Finder rowOf(String title) => find.widgetWithText(InkWell, title);
-    Finder inRow(String title, String text) => find.descendant(of: rowOf(title), matching: find.text(text));
+    Finder row(String id) => find.byKey(ValueKey('goal-$id'));
+    Finder inRow(String id, String text) => find.descendant(of: row(id), matching: find.text(text));
+    Finder button(String id, String text) => find.ancestor(of: inRow(id, text), matching: find.bySubtype<ButtonStyleButton>());
+    bool pressed(WidgetTester tester, String id, String text) =>
+        tester.widget<Semantics>(find.ancestor(of: button(id, text), matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.toggled != null)).first).properties.toggled!;
+    Finder noteField(String id) => find.descendant(of: row(id), matching: find.byType(TextField));
 
-    testWidgets('Scenario 四种结果：各写各的标签，没做到的写原因，标题写达成几个、共几个', (tester) async {
+    /// 记结果的请求：正文按先后
+    List<Object?> marks(FakeHttp http) => [for (final r in http.requests) if (r.method == 'PATCH') (r.path, r.data)];
+
+    testWidgets('四种结果：说明行写级别、日期和状态，达成了、没做到是按钮；没做到的有原因框', (tester) async {
       await pumpReview(tester, byMonth);
 
       expect(find.text('这个月的目标 · 达成 1 / 4'), findsOneWidget);
+      expect(find.text('包含这期间到期的更小目标，标一次到处都变'), findsOneWidget);
       var above = tester.getBottomLeft(find.text('安排 42 件，打勾 27 件')).dy;
-      for (final (title, line, outcome, color) in [
-        ('读完 12 本书', '年目标 · 到 12月31日', '进行中', AppColors.light.subtle),
-        ('写完季度总结', '月目标 · 到 12月20日', '达成了', AppColors.light.successSoft),
-        ('每周跑步 2 次', '月目标 · 到 12月20日 · 加班太多', '没做到', AppColors.light.subtle),
-        ('整理家里的照片', '月目标 · 到 12月25日', '还没确认', AppColors.light.warningSoft),
+      for (final (id, title, line, achieved, missed) in [
+        ('31', '读完 12 本书', '年目标 · 到 12月31日 · 进行中', false, false),
+        ('32', '写完季度总结', '月目标 · 到 12月20日', true, false),
+        ('33', '每周跑步 2 次', '月目标 · 到 12月20日 · 加班太多', false, true),
+        ('34', '整理家里的照片', '月目标 · 到 12月25日 · 还没确认', false, false),
       ]) {
-        expect(inRow(title, line), findsOneWidget, reason: title);
-        final tag = tester.widget<Container>(find.ancestor(of: inRow(title, outcome), matching: find.byType(Container)).first);
-        expect((tag.decoration! as BoxDecoration).color, color, reason: title);
-        final top = tester.getTopLeft(rowOf(title)).dy;
+        expect(inRow(id, title), findsOneWidget);
+        expect(inRow(id, line), findsOneWidget, reason: title);
+        expect((pressed(tester, id, '达成了'), pressed(tester, id, '没做到')), (achieved, missed), reason: title);
+        expect(noteField(id), missed ? findsOneWidget : findsNothing, reason: title);
+        final top = tester.getTopLeft(row(id)).dy;
         expect(top, greaterThan(above), reason: '在总数下面，照服务端给的顺序');
         above = top;
       }
-      expect(find.text('有 1 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。'), findsOneWidget);
+      expect(find.text('有 1 个还没确认，点「达成了」或「没做到」标一下。'), findsOneWidget);
       expect(find.textContaining('没有列出来'), findsNothing);
       expect(tester.getTopLeft(find.text('什么时候最容易做完')).dy, greaterThan(above));
     });
 
-    testWidgets('Scenario 目标超过 20 个：达成几个、共几个照服务端数的写，末尾写还有几个没列出', (tester) async {
+    testWidgets('不拆任务、季目标、别的年份到期的写清楚', (tester) async {
+      await pumpReview(tester, noAdvice(() => reviewJson()
+        ..['goals'] = [reviewGoalJson('1', '减重', 'ongoing', level: 5, due: '2027-03-31', split: false)]));
+
+      expect(find.text('季目标 · 到 2027年3月31日 · 不拆任务 · 进行中'), findsOneWidget);
+    });
+
+    testWidgets('超过 20 个：达成几个、共几个照服务端数的写，末尾写还有几个没列出', (tester) async {
       await pumpReview(
         tester,
         noAdvice(() => reviewJson()
           ..['goals'] = [for (var i = 1; i <= 20; i++) reviewGoalJson('$i', '目标 $i', i <= 7 ? 'achieved' : 'unconfirmed')]
           ..['goalCounts'] = {'total': 25, 'achieved': 9, 'unconfirmed': 16}),
-        size: const Size(400, 4000),
+        size: const Size(400, 6000),
       );
 
       expect(find.text('这个月的目标 · 达成 9 / 25'), findsOneWidget);
-      expect(find.text('目标 20'), findsOneWidget);
       final more = tester.getTopLeft(find.text('还有 5 个没有列出来'));
-      expect(more.dy, greaterThan(tester.getBottomLeft(rowOf('目标 20')).dy - 1));
-      expect(tester.getTopLeft(find.textContaining('有 16 个还没确认。')).dy, greaterThan(more.dy));
-      expect(more.dx, tester.getTopLeft(find.text('目标 20')).dx, reason: '靠左，和标题对齐');
+      expect(more.dy, greaterThan(tester.getBottomLeft(row('20')).dy - 1));
+      expect(tester.getTopLeft(find.textContaining('有 16 个还没确认')).dy, greaterThan(more.dy));
     });
 
-    testWidgets('都有结果了：不写「还没确认」那一句；周目标写周目标', (tester) async {
-      await pumpReview(tester, noAdvice(() => reviewJson()
-        ..['goals'] = [reviewGoalJson('1', '背 50 个单词', 'achieved', level: 3, due: '2026-12-20')]
-        ..['goalCounts'] = {'total': 1, 'achieved': 1, 'unconfirmed': 0}));
-
-      expect(find.text('周目标 · 到 12月20日'), findsOneWidget);
-      expect(find.textContaining('还没确认'), findsNothing);
-    });
-
-    testWidgets('Scenario 当月还没有目标：只写一句怎么定，不写「达成 0 个」', (tester) async {
+    testWidgets('当前这一期没有目标：只写一句怎么定；以前的那一期不写', (tester) async {
       await pumpReview(tester, noAdvice(() => reviewJson()..remove('goals')..remove('goalCounts')));
-
       expect(find.text('这个月的目标'), findsOneWidget);
       expect(find.text(goalsHint), findsOneWidget);
       expect(find.textContaining('达成 0'), findsNothing);
-      expect(find.text('64%'), findsOneWidget);
-      expect(find.text('让秘书写几句'), findsOneWidget);
-    });
+      await tester.pumpWidget(const SizedBox());
 
-    testWidgets('以前的月份没有目标：没有这一块，别的照常', (tester) async {
       await pumpReview(tester, noAdvice(() => november()..remove('goals')..remove('goalCounts')));
-
       expect(find.textContaining('这个月的目标'), findsNothing);
       expect(find.text(goalsHint), findsNothing);
-      expect(find.text('64%'), findsOneWidget);
       expect(find.text('让秘书写几句'), findsOneWidget);
     });
 
-    testWidgets('Scenario 只有目标没有任务：有目标和建议，没有总数、各时段和空状态', (tester) async {
+    testWidgets('只有目标没有任务：有目标和建议，没有总数和空状态', (tester) async {
       await pumpReview(tester, noAdvice(() => emptyReviewJson()
         ..['goals'] = [reviewGoalJson('1', '写完季度总结', 'achieved', due: '2026-11-20')]
         ..['goalCounts'] = {'total': 1, 'achieved': 1, 'unconfirmed': 0}));
 
       expect(find.text('这个月的目标 · 达成 1 / 1'), findsOneWidget);
       expect(find.text('让秘书写几句'), findsOneWidget);
-      for (final text in ['这个月没有可以复盘的任务', '什么时候最容易做完', '0%', '安排 0 件，打勾 0 件']) {
+      for (final text in ['这个月没有可以复盘的任务', '什么时候最容易做完', '0%']) {
         expect(find.text(text), findsNothing, reason: text);
+      }
+    });
+
+    testWidgets('只有之前到期或以后到期的：不写空状态，没有建议', (tester) async {
+      for (final key in ['overdue', 'later']) {
+        final http = await pumpReview(tester, (_) => emptyReviewJson()
+          ..['next'] = null
+          ..['${key}Goals'] = [reviewGoalJson('1', '整理照片', 'unconfirmed')]
+          ..['${key}Count'] = 1);
+        expect(find.text(key == 'overdue' ? '之前到期还没确认' : '以后到期'), findsOneWidget);
+        expect(find.text('这个月没有可以复盘的任务'), findsNothing);
+        expect(adviceCalls(http), isEmpty);
+        await tester.pumpWidget(const SizedBox());
       }
     });
 
     testWidgets('任务和目标都没有：空状态，没有建议，也不去取；看当月时多一句怎么定目标', (tester) async {
       for (final isNow in [true, false]) {
-        final http = await pumpReview(tester, (_) => emptyReviewJson()..['nextMonth'] = isNow ? null : '2026-12');
+        final http = await pumpReview(tester, (_) => emptyReviewJson()..['next'] = isNow ? null : '2026-12');
 
         expect(find.text('这个月没有可以复盘的任务'), findsOneWidget);
         expect(find.text(goalsHint), isNow ? findsOneWidget : findsNothing);
@@ -445,7 +457,19 @@ void main() {
       }
     });
 
-    testWidgets('点一个目标进详情，返回后重新取这个月，结果跟着变', (tester) async {
+    testWidgets('三组按顺序：之前到期、这个月的、以后到期；组里超过列出的写还有几个', (tester) async {
+      await pumpReview(tester, noAdvice(() => reviewJson()
+        ..['overdueGoals'] = [reviewGoalJson('1', '整理照片', 'unconfirmed', due: '2026-11-30')]
+        ..['overdueCount'] = 3
+        ..['laterGoals'] = [reviewGoalJson('2', '学游泳', 'ongoing', due: '2027-01-31')]
+        ..['laterCount'] = 1));
+
+      final tops = [for (final text in ['之前到期还没确认', '整理照片', '还有 2 个没有列出来', '这个月的目标 · 达成 1 / 4', '以后到期', '学游泳']) tester.getTopLeft(find.text(text)).dy];
+      expect(tops, orderedEquals([...tops]..sort()));
+      expect(find.text('月目标 · 到 2027年1月31日 · 进行中'), findsOneWidget);
+    });
+
+    testWidgets('点一个目标进详情，返回后重新取这个月', (tester) async {
       var outcome = 'unconfirmed';
       final http = await pumpReview(tester, noAdvice(() => reviewJson()..['goals'] = [reviewGoalJson('34', '整理家里的照片', outcome)]));
       await tester.tap(find.text('整理家里的照片'));
@@ -456,54 +480,348 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(reviewCalls(http), [null, '2026-12']);
-      expect(inRow('整理家里的照片', '达成了'), findsOneWidget);
+      expect(pressed(tester, '34', '达成了'), isTrue);
     });
 
-    RenderParagraph paragraph(WidgetTester tester, String text) =>
-        tester.renderObject(find.descendant(of: find.text(text), matching: find.byType(RichText)));
+    /// 复盘里 34 号目标的结果、原因照服务端存着的给
+    Object Function(RequestOptions) stored(Map<String, dynamic> goal) => noAdvice(() => reviewJson()..['goals'] = [goal]);
 
-    testWidgets('原因写满 200 字、标题很长：各最多两行，末尾省略', (tester) async {
-      final note = '加班太多' * 50, title = '每周跑步两次' * 20;
-      await pumpReview(tester, noAdvice(() => reviewJson()..['goals'] = [reviewGoalJson('1', title, 'missed', note: note)]));
+    testWidgets('记结果：点「达成了」发 status 2，回来重取整页；再点一次回到未完成', (tester) async {
+      var outcome = 'unconfirmed';
+      final http = await pumpReview(tester, (o) {
+        if (o.method == 'PATCH') {
+          outcome = (o.data as Map)['status'] == 2 ? 'achieved' : 'unconfirmed';
+          return {'success': true};
+        }
+        return stored(reviewGoalJson('34', '整理照片', outcome))(o);
+      });
+      await tester.tap(button('34', '达成了'));
+      await settle(tester);
+      expect(pressed(tester, '34', '达成了'), isTrue);
+      expect(reviewCalls(http), [null, '2026-12']);
 
-      for (final (text, lineHeight) in [(title, 15 * 1.5), ('月目标 · 到 12月31日 · $note', 13 * 1.5)]) {
-        expect(paragraph(tester, text).didExceedMaxLines, isTrue, reason: '写不下的省略');
-        expect(paragraph(tester, text).size.height, closeTo(lineHeight * 2, 1));
+      await tester.tap(button('34', '达成了'));
+      await settle(tester);
+      expect(marks(http).toString(), [('/tasks/34/outcome', {'status': 2}), ('/tasks/34/outcome', {'status': 1})].toString());
+      expect(pressed(tester, '34', '达成了'), isFalse);
+    });
+
+    testWidgets('失败：写原因，结果不变，也重取一次', (tester) async {
+      final http = await pumpReview(
+        tester,
+        (o) => o.method == 'PATCH' ? {'message': '这个目标记不了'} : stored(reviewGoalJson('34', '整理照片', 'unconfirmed'))(o),
+        server: FakeHttp()..statusOf = (o) => o.method == 'PATCH' ? 400 : 200,
+      );
+      await tester.tap(button('34', '达成了'));
+      await settle(tester);
+
+      expect(inRow('34', '这个目标记不了'), findsOneWidget);
+      expect(pressed(tester, '34', '达成了'), isFalse);
+      expect(reviewCalls(http), [null, '2026-12']);
+    });
+
+    testWidgets('存的途中两个按钮都不能点，连点只发一次', (tester) async {
+      final slow = Completer<void>();
+      final http = await pumpReview(tester, stored(reviewGoalJson('34', '整理照片', 'unconfirmed')));
+      http.beforeFetch = (o) => o.method == 'PATCH' ? slow.future : Future.value();
+      await tester.tap(button('34', '达成了'));
+      await tester.tap(button('34', '达成了'));
+      await tester.pump();
+      expect(tester.widget<ButtonStyleButton>(button('34', '没做到')).enabled, isFalse);
+      slow.complete();
+      await settle(tester);
+      expect(marks(http), hasLength(1));
+    });
+
+    testWidgets('没做到的原因：保存发 status 4 加原因；清空再保存传空字符串', (tester) async {
+      String? note = '加班';
+      final http = await pumpReview(tester, (o) {
+        if (o.method == 'PATCH') {
+          final sent = (o.data as Map)['note'] as String;
+          note = sent.isEmpty ? null : sent;
+          return {'success': true};
+        }
+        return stored(reviewGoalJson('34', '整理照片', 'missed', note: note))(o);
+      });
+      expect(tester.widget<TextField>(noteField('34')).controller!.text, '加班');
+      expect(tester.widget<TextField>(noteField('34')).maxLength, 200);
+
+      await tester.enterText(noteField('34'), '  一直没空 ');
+      await tester.tap(button('34', '保存'));
+      await settle(tester);
+      expect(inRow('34', '月目标 · 到 12月31日 · 一直没空'), findsOneWidget);
+      expect(tester.widget<TextField>(noteField('34')).controller!.text, '一直没空');
+
+      await tester.enterText(noteField('34'), '');
+      await tester.tap(button('34', '保存'));
+      await settle(tester);
+      expect(marks(http).toString(),
+          [('/tasks/34/outcome', {'status': 4, 'note': '一直没空'}), ('/tasks/34/outcome', {'status': 4, 'note': ''})].toString());
+      expect(inRow('34', '月目标 · 到 12月31日'), findsOneWidget);
+    });
+
+    testWidgets('点「没做到」不带原因；再点撤回发 status 1', (tester) async {
+      var outcome = 'unconfirmed';
+      final http = await pumpReview(tester, (o) {
+        if (o.method == 'PATCH') {
+          outcome = (o.data as Map)['status'] == 4 ? 'missed' : 'unconfirmed';
+          return {'success': true};
+        }
+        return stored(reviewGoalJson('34', '整理照片', outcome))(o);
+      });
+      await tester.tap(button('34', '没做到'));
+      await settle(tester);
+      await tester.tap(button('34', '没做到'));
+      await settle(tester);
+      expect(marks(http).toString(), [('/tasks/34/outcome', {'status': 4}), ('/tasks/34/outcome', {'status': 1})].toString());
+    });
+
+    testWidgets('照计划排的目标记没做到：先确认会删几次练习；取消不发，确定才发', (tester) async {
+      final http = await pumpReview(tester, stored(reviewGoalJson('34', '练表达', 'ongoing', practices: 3)));
+      await tester.tap(button('34', '没做到'));
+      await tester.pumpAndSettle();
+      expect(find.text('记成「没做到」会一起删掉还没练的 3 次练习，确定吗？'), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(marks(http), isEmpty);
+
+      await tester.tap(button('34', '没做到'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认'));
+      await settle(tester);
+      expect(marks(http).toString(), [('/tasks/34/outcome', {'status': 4})].toString());
+    });
+
+    /// 之前到期的两个目标；记上结果的就不在列表里了，撤回的又回来
+    Object Function(RequestOptions) overdueServer(Map<String, int> status) => (o) {
+          if (o.method == 'PATCH') {
+            final body = o.data as Map;
+            status[o.path.split('/')[2]] = body['status'] as int;
+            return {'success': true};
+          }
+          if (o.path == '/review-advice') return {'advice': null};
+          final open = [for (final id in ['1', '2']) if ((status[id] ?? 1) == 1) reviewGoalJson(id, '之前 $id', 'unconfirmed', due: '2026-11-30')];
+          if (o.queryParameters['period'] == '2026-11') return november();
+          return reviewJson()
+            ..['overdueGoals'] = open
+            ..['overdueCount'] = open.length;
+        };
+
+    testWidgets('之前到期的标完：停在这一期时原位留着新结果，能填原因、撤回；翻页后不保留', (tester) async {
+      final status = <String, int>{};
+      final http = await pumpReview(tester, overdueServer(status));
+      await tester.tap(button('1', '没做到'));
+      await settle(tester);
+
+      expect(find.text('之前到期还没确认'), findsOneWidget);
+      expect(pressed(tester, '1', '没做到'), isTrue);
+      expect(tester.getTopLeft(row('1')).dy, lessThan(tester.getTopLeft(row('2')).dy), reason: '原来的位置');
+      await tester.enterText(noteField('1'), '太忙');
+      await tester.tap(button('1', '保存'));
+      await settle(tester);
+      expect(inRow('1', '月目标 · 到 11月30日 · 太忙'), findsOneWidget);
+
+      await tester.tap(button('1', '没做到'));
+      await settle(tester);
+      expect(marks(http).last.toString(), ('/tasks/1/outcome', {'status': 1}).toString());
+      expect(pressed(tester, '1', '没做到'), isFalse);
+      expect(row('1'), findsOneWidget);
+
+      await tester.tap(button('1', '达成了'));
+      await settle(tester);
+      expect(row('1'), findsOneWidget);
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(row('1'), findsNothing);
+      expect(row('2'), findsOneWidget);
+    });
+
+    testWidgets('之前到期的标完：切换视图再回来不保留；进详情再返回也不保留', (tester) async {
+      for (final leave in [
+        () async {
+          await tester.tap(find.text('周'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('月'));
+          await tester.pumpAndSettle();
+        },
+        () async {
+          await tester.tap(find.text('之前 2'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(BackButton));
+          await tester.pumpAndSettle();
+        },
+      ]) {
+        await pumpReview(tester, overdueServer({}));
+        await tester.tap(button('1', '达成了'));
+        await settle(tester);
+        expect(row('1'), findsOneWidget);
+        await leave();
+        expect(row('1'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
       }
     });
 
-    testWidgets('标签平时在右边；窄屏加大字号，右边放不下就折到说明下面，标题和原因才写得下', (tester) async {
-      const title = '每周跑步 2 次', line = '月目标 · 到 12月20日 · 加班太多';
-      Rect tag() => tester.getRect(find.ancestor(of: inRow(title, '没做到'), matching: find.byType(Container)).first);
-      await pumpReview(tester, byMonth);
-      expect(tag().right, closeTo(tester.getRect(rowOf(title)).right - 16, 1));
-      expect(tag().left, greaterThan(tester.getRect(find.text(line)).right));
-      await tester.pumpWidget(const SizedBox());
+    testWidgets('存结果途中翻页：存完重取的是正在看的那一期', (tester) async {
+      final slow = Completer<void>();
+      final http = await pumpReview(tester, overdueServer({}));
+      http.beforeFetch = (o) => o.method == 'PATCH' ? slow.future : Future.value();
+      await tester.tap(button('1', '达成了'));
+      await tester.pump();
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      slow.complete();
+      await settle(tester);
 
-      await pumpReview(tester, byMonth, textScale: 1.6, size: const Size(320, 4000));
       expect(tester.takeException(), isNull);
-      expect(tag().top, greaterThanOrEqualTo(tester.getRect(find.text(line)).bottom));
-      expect(tag().left, tester.getRect(find.text(line)).left);
-      expect(tester.getSize(find.text(title)).width, 320 - 4 * 16, reason: '标题用整行');
-      expect(paragraph(tester, line).didExceedMaxLines, isFalse, reason: '原因没有被省略');
+      expect(reviewCalls(http), [null, '2026-11', '2026-11']);
+      expect(find.text('2026年11月'), findsOneWidget);
     });
 
-    testWidgets('读屏：一行目标念成一项，标题、说明、结果都念到，能点；只有一个目标时也不和下面那句混在一起', (tester) async {
+    testWidgets('读屏：目标标题能点进详情；两个按钮念得出是按钮和选没选上', (tester) async {
       final handle = tester.ensureSemantics();
-      const missed = '每周跑步 2 次\n月目标 · 到 12月20日 · 加班太多\n没做到';
-      const only = '整理家里的照片\n月目标 · 到 12月25日\n还没确认';
       await pumpReview(tester, byMonth);
-      expect(tester.getSemantics(find.bySemanticsLabel(missed)), isSemantics(label: missed, isButton: true, hasTapAction: true));
-
-      await tester.pumpWidget(const SizedBox());
-      await pumpReview(tester, noAdvice(() => reviewJson()
-        ..['goals'] = [reviewGoalJson('34', '整理家里的照片', 'unconfirmed', due: '2026-12-25')]
-        ..['goalCounts'] = {'total': 1, 'achieved': 0, 'unconfirmed': 1}));
-      expect(find.bySemanticsLabel(only), findsOneWidget);
-      tester.semantics.tap(find.semantics.byLabel(only));
+      expect(tester.getSemantics(button('32', '达成了')), isSemantics(label: '达成了', isButton: true, hasToggledState: true, isToggled: true, hasTapAction: true));
+      tester.semantics.tap(find.semantics.byLabel('写完季度总结\n月目标 · 到 12月20日'));
       await tester.pumpAndSettle();
-      expect(find.text('详情 34'), findsOneWidget);
+      expect(find.text('详情 32'), findsOneWidget);
       handle.dispose();
+    });
+  });
+
+  group('周、月、季、年', () {
+    // 不是今年的周，标题两头带年份
+    final thisYear = DateTime.now().year == 2026;
+    Map<String, dynamic> periodJson(String view, String period, {String? previous, String? next}) => reviewJson()
+      ..addAll({'view': view, 'period': period, 'previous': previous, 'next': next});
+    Object serve(RequestOptions o) {
+      if (o.path == '/review-advice') return {'advice': null};
+      return switch ((o.queryParameters['view'], o.queryParameters['period'])) {
+        ('week', _) => periodJson('week', '2026W53', previous: '2026W52'),
+        (_, '2026W52') => periodJson('week', '2026W52', next: '2026W53'),
+        ('quarter', _) => periodJson('quarter', '2026-Q4', previous: '2026-Q3'),
+        ('year', _) => periodJson('year', '2026', previous: '2025'),
+        (_, '2025') => periodJson('year', '2025', next: '2026'),
+        _ => reviewJson(),
+      };
+    }
+
+    Future<void> pick(WidgetTester tester, String label) async {
+      await tester.tap(find.descendant(of: find.byType(SegmentedButton<ReviewView>), matching: find.text(label)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('切换：取那种视图的当前这一期，标题、各处文字和聊天框提示跟着变', (tester) async {
+      final http = await pumpReview(tester, serve);
+      for (final (label, view, period, title, goals, intro, hint, prevTip) in [
+        ('周', 'week', '2026W53', thisYear ? '12月28日 – 1月3日' : '2026年12月28日 – 2027年1月3日', '这周的目标 · 达成 1 / 4', '看着这周的数字和目标，写几条下周怎么安排。', '跟秘书说说这周…', '上一周'),
+        ('季', 'quarter', '2026-Q4', '2026年第4季度', '这一季的目标 · 达成 1 / 4', '看着这一季的数字和目标，写几条下一季怎么安排。', '跟秘书说说这一季…', '上一季'),
+        ('年', 'year', '2026', '2026年', '这一年的目标 · 达成 1 / 4', '看着这一年的数字和目标，写几条下一年怎么安排。', '跟秘书说说今年…', '上一年'),
+      ]) {
+        await pick(tester, label);
+        final asked = http.requests.lastWhere((r) => r.path == '/tasks/review');
+        expect(asked.queryParameters, {'view': view});
+        expect(adviceCalls(http).last, 'GET $period');
+        for (final text in [title, goals, intro]) {
+          expect(find.text(text), findsOneWidget, reason: text);
+        }
+        expect(find.byTooltip(prevTip), findsOneWidget);
+        expect(tester.widget<TextField>(input).decoration!.hintText, hint);
+        expect(find.text('包含这期间到期的更小目标，标一次到处都变'), view == 'week' ? findsNothing : findsOneWidget);
+      }
+      await pick(tester, '月');
+      expect(find.text('2026年12月'), findsOneWidget);
+    });
+
+    testWidgets('跨年的周标题带两个年份时缩小着写在一行里，不折行', (tester) async {
+      await pumpReview(tester, (o) => o.path == '/review-advice' ? {'advice': null} : periodJson('week', '2025W01'), size: const Size(390, 844));
+      final title = find.text('2024年12月30日 – 2025年1月5日');
+      expect(title, findsOneWidget);
+      expect(tester.widget<Text>(title).maxLines, 1);
+      expect(find.ancestor(of: title, matching: find.byType(FittedBox)), findsOneWidget);
+    });
+
+    testWidgets('翻页带周期编号；不是今年的周两头带年份', (tester) async {
+      final http = await pumpReview(tester, serve);
+      await pick(tester, '年');
+      await tester.tap(find.byTooltip('上一年'));
+      await tester.pumpAndSettle();
+      expect(http.requests.lastWhere((r) => r.path == '/tasks/review').queryParameters, {'period': '2025'});
+      expect(find.text('2025年'), findsOneWidget);
+
+      await pick(tester, '周');
+      await tester.tap(find.byTooltip('上一周'));
+      await tester.pumpAndSettle();
+      expect(find.text(thisYear ? '12月21日 – 12月27日' : '2026年12月21日 – 2026年12月27日'), findsOneWidget);
+    });
+
+    testWidgets('往年的周、季：标题带年份', (tester) async {
+      await pumpReview(tester, (o) => o.path == '/review-advice' ? {'advice': null} : periodJson('week', '2025W01', next: '2025W02'));
+      expect(find.text('2024年12月30日 – 2025年1月5日'), findsOneWidget);
+    });
+
+    testWidgets('点已经选中的那一种：回到当前这一期', (tester) async {
+      final http = await pumpReview(tester, byMonth);
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      await pick(tester, '月');
+      expect(http.requests.lastWhere((r) => r.path == '/tasks/review').queryParameters, {'view': 'month'});
+    });
+
+    testWidgets('聊天带正在看的那一期', (tester) async {
+      await pumpReview(tester, serve);
+      await pick(tester, '季');
+      await tester.enterText(input, '驾照考下来了');
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(chat.sent.single.context, const ChatContext.review('2026-Q4'));
+    });
+
+    testWidgets('使用统计：只有按月看时记，周、季、年不记', (tester) async {
+      final usage = await UsageProbe.install();
+      final http = await pumpReview(tester, serve);
+      for (final label in ['周', '季', '年']) {
+        await pick(tester, label);
+      }
+      await tester.tap(find.byTooltip('上一年'));
+      await tester.pumpAndSettle();
+      await pick(tester, '周');
+      await tester.tap(find.byTooltip('上一周'));
+      await tester.pumpAndSettle();
+      await replyEnds(tester);
+      expect(reviewCalls(http).length, greaterThan(6));
+      expect(usage.of(UsageEvent.reviewViewed), [{'month_offset': 0}]);
+
+      await pick(tester, '月');
+      expect(usage.of(UsageEvent.reviewViewed), [{'month_offset': 0}, {'month_offset': 0}]);
+      usage.dispose();
+    });
+
+    for (final locale in [testZh, testEn]) {
+      testWidgets('320 宽两倍字号，四种视图都不溢出（${locale.languageCode}）', (tester) async {
+        await pumpReview(tester, serve, locale: locale, textScale: 2, size: const Size(320, 640));
+        for (final view in ReviewView.values) {
+          await tester.tap(find.descendant(of: find.byType(SegmentedButton<ReviewView>), matching: find.byType(Text)).at(view.index));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: view.name);
+        }
+      });
+    }
+
+    testWidgets('英文：四种视图和三组目标都没有汉字（标题、原因除外）', (tester) async {
+      await pumpReview(tester, (o) => o.path == '/review-advice' ? {'advice': null} : (serve(o) as Map<String, dynamic>
+        ..['overdueGoals'] = [reviewGoalJson('1', '整理照片', 'unconfirmed', level: 5, split: false)]
+        ..['overdueCount'] = 1
+        ..['laterGoals'] = [reviewGoalJson('2', '学游泳', 'ongoing')]
+        ..['laterCount'] = 1), locale: testEn);
+      for (final label in ['Week', 'Quarter', 'Year', 'Month']) {
+        await pick(tester, label);
+        expectNoCjk(tester, allow: {'跑步', '整理报销', '读完 12 本书', '写完季度总结', '整理家里的照片', '加班太多', '整理照片', '学游泳'});
+      }
+      expect(find.text('Past due, not confirmed'), findsOneWidget);
+      expect(find.text('Due later'), findsOneWidget);
+      expect(find.text('Quarter goal · due Dec 31 · Not split into tasks · Not confirmed'), findsOneWidget);
     });
   });
 
@@ -664,7 +982,7 @@ void main() {
         await tester.tap(find.text('重写'));
         await tester.pumpAndSettle();
 
-        expect(server.posts, [{'month': '2026-12', 'seen': writtenAt}]);
+        expect(server.posts, [{'period': '2026-12', 'seen': writtenAt}]);
         expect(find.text('新写的第 1 份'), findsOneWidget);
         expect(server.written, 1);
       });
@@ -672,7 +990,7 @@ void main() {
 
     testWidgets('Scenario 没等写完就离开：翻去上个月再回来，又点了一次，给的是写好的那份，只写了一次', (tester) async {
       final writing = Completer<void>(), server = _AdviceServer();
-      final http = await pumpReview(tester, withAdvice(server.answer, review: (o) => o.queryParameters['month'] == '2026-11' ? november() : reviewJson()));
+      final http = await pumpReview(tester, withAdvice(server.answer, review: (o) => o.queryParameters['period'] == '2026-11' ? november() : reviewJson()));
       http.beforeFetch = holdWriting(writing);
       await tester.tap(find.text('让秘书写几句'));
       await tester.pumpAndSettle();
@@ -687,7 +1005,7 @@ void main() {
 
       await tester.tap(find.text('让秘书写几句'));
       await tester.pumpAndSettle();
-      expect(server.posts, [{'month': '2026-12'}, {'month': '2026-12'}], reason: '页面上没有显示着的，不带 seen');
+      expect(server.posts, [{'period': '2026-12'}, {'period': '2026-12'}], reason: '页面上没有显示着的，不带 seen');
       expect(find.text('新写的第 1 份'), findsOneWidget);
       expect(server.written, 1);
     });
@@ -707,7 +1025,7 @@ void main() {
         http.bodyOf = withAdvice(server.answer);
         await tester.tap(find.text(button));
         await tester.pumpAndSettle();
-        final body = {'month': '2026-12', if (before != null) 'seen': before['writtenAt']};
+        final body = {'period': '2026-12', if (before != null) 'seen': before['writtenAt']};
         expect(server.posts, [body, body], reason: '带的是页面上还显示着的那份');
         expect(find.text('新写的第 1 份'), findsOneWidget);
         expect(find.text(noNetwork), findsNothing);
@@ -825,11 +1143,11 @@ void main() {
 
     testWidgets('翻月：换成那个月的建议；上个月晚到的不显示在这个月', (tester) async {
       final slow = Completer<void>();
-      String text(RequestOptions o) => o.queryParameters['month'] == '2026-11' ? '十一月的建议' : '十二月的建议';
+      String text(RequestOptions o) => o.queryParameters['period'] == '2026-11' ? '十一月的建议' : '十二月的建议';
       final http = await pumpReview(
         tester,
-        withAdvice((o) => {'advice': adviceJson(text: text(o))}, review: (o) => o.queryParameters['month'] == '2026-11' ? november() : reviewJson()),
-        server: FakeHttp()..beforeFetch = (o) => o.path == '/review-advice' && o.queryParameters['month'] == '2026-12' ? slow.future : Future.value(),
+        withAdvice((o) => {'advice': adviceJson(text: text(o))}, review: (o) => o.queryParameters['period'] == '2026-11' ? november() : reviewJson()),
+        server: FakeHttp()..beforeFetch = (o) => o.path == '/review-advice' && o.queryParameters['period'] == '2026-12' ? slow.future : Future.value(),
       );
       await tester.tap(previous);
       await tester.pumpAndSettle();
@@ -843,7 +1161,7 @@ void main() {
     });
 
     testWidgets('翻月：上个月的「正在写」和报错不带过来；它写好了也不显示在这个月，余额照样重取', (tester) async {
-      Object review(RequestOptions o) => o.queryParameters['month'] == '2026-11' ? november() : reviewJson();
+      Object review(RequestOptions o) => o.queryParameters['period'] == '2026-11' ? november() : reviewJson();
       final writing = Completer<void>();
       final http = await pumpReview(tester, withAdvice((o) => {'advice': o.method == 'POST' ? fresh : null}, review: review));
       http.beforeFetch = holdWriting(writing);
@@ -1001,7 +1319,7 @@ void main() {
       await tester.pumpAndSettle();
       await say(tester, '读书那个达成了');
 
-      expect(chat.sent.map((m) => m.context), [ChatContext.review(DateTime(2026, 12)), ChatContext.review(DateTime(2026, 11))]);
+      expect(chat.sent.map((m) => m.context), [const ChatContext.review('2026-12'), const ChatContext.review('2026-11')]);
       expect(chat.sent.map((m) => m.entry), ['review_inline', 'review_inline']);
     });
 
@@ -1025,7 +1343,7 @@ void main() {
       expect(find.text(noNetwork), findsOneWidget);
 
       await say(tester, '读书那个达成了');
-      expect(chat.sent.single.context, ChatContext.review(DateTime(2026, 11)));
+      expect(chat.sent.single.context, const ChatContext.review('2026-11'));
     });
 
     testWidgets('正在取的时候也在', (tester) async {
@@ -1061,7 +1379,7 @@ void main() {
       await say(tester, '照片没整理完，一直没空');
 
       final sent = server.requests.singleWhere((r) => r.method == 'POST' && r.path == '/chat/messages').data as Map;
-      expect(sent['context'], {'type': 'review', 'month': '2026-12'});
+      expect(sent['context'], {'type': 'review', 'period': '2026-12'});
       expect(sent['entry'], 'review_inline');
       expect(reviewCalls(server), [null, '2026-12']);
       expect(find.text('月目标 · 到 12月25日 · 一直没空'), findsOneWidget);
@@ -1133,7 +1451,7 @@ void main() {
       final http = await pumpReview(tester, byMonth);
       http.beforeFetch = (o) => o.path != '/tasks/review'
           ? Future.value()
-          : o.queryParameters['month'] == '2026-12'
+          : o.queryParameters['period'] == '2026-12'
               ? december.future
               : november.future;
       await replyEnds(tester);
@@ -1213,9 +1531,13 @@ void main() {
         withAdvice((_) => {'advice': adviceJson(outdated: true)}, review: (_) => reviewJson()
           ..['goals'] = [
             for (final (i, outcome) in ['ongoing', 'achieved', 'missed', 'unconfirmed'].indexed)
-              reviewGoalJson('$i', '每周跑步两次' * 10, outcome, level: i % 3 + 1, note: outcome == 'missed' ? '加班太多' * 50 : null),
+              reviewGoalJson('$i', '每周跑步两次' * 10, outcome, level: const [1, 5, 2, 3][i], note: outcome == 'missed' ? '加班太多' * 50 : null, split: false),
           ]
-          ..['goalCounts'] = {'total': 25, 'achieved': 1, 'unconfirmed': 21}),
+          ..['goalCounts'] = {'total': 25, 'achieved': 1, 'unconfirmed': 21}
+          ..['overdueGoals'] = [reviewGoalJson('8', '之前的' * 10, 'unconfirmed')]
+          ..['overdueCount'] = 1
+          ..['laterGoals'] = [reviewGoalJson('9', '以后的' * 10, 'ongoing')]
+          ..['laterCount'] = 30),
         locale: locale,
         textScale: 2,
         size: const Size(320, 640),

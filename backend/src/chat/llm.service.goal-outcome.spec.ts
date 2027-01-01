@@ -138,7 +138,7 @@ describe('聊天里记目标的结果', () => {
     const goal = (outcome: GoalOutcome, over: Partial<ReviewGoal> = {}): ReviewGoal => ({
       id: '203', title: '每周跑步 2 次', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-20', outcome, note: outcome === 'missed' ? '加班太多' : null, ...over,
     });
-    const review = (...goals: ReviewGoal[]): ReviewPageContext => ({ kind: 'review', month: '2026-12', goals, omitted: 0, advice: '跑步改到周末早上，每周 1 次' });
+    const review = (...goals: ReviewGoal[]): ReviewPageContext => ({ kind: 'review', period: '2026-12', goals, omitted: 0, advice: '跑步改到周末早上，每周 1 次' });
     const READING = goal('unconfirmed', { id: '204', title: '读完 2 本书' });
     const UNSAID = review(goal('unconfirmed'), READING, goal('ongoing', { id: '205', title: '学游泳' }));
     // 跑步没做到（有原因）、早睡达成了、读书还没说过结果
@@ -337,6 +337,21 @@ describe('聊天里记目标的结果', () => {
         }
         expect((await run('删掉明天的健身', pageContext, [...before(), reply('已经帮你删了'), reply('已经帮你删了')])).text).toBe(honestFailureText('zh'));
       });
+    });
+
+    it.each([
+      ['zh', '我今年的目标记下了吗', '好的，记下了'],
+      ['en', 'what is my reading goal', 'Okay, noted.'],
+    ] as const)('不在复盘页问目标的事（%s，「%s」）：回「%s」照常发出', async (language, message, answer) => {
+      expect((await run(message, undefined, [reply(answer)], language)).text).toBe(answer);
+    });
+
+    it('不在复盘页说了目标、没记就说记下了：要求重做', async () => {
+      const args = { level: 1, title: '读 24 本书', period_start: '2027-01-01', period_end: '2027-12-31' };
+      const { text } = await run('我今年的目标是读 24 本书', undefined, [reply('记下了'), callTools(['create_task', args]), reply('记下了')]);
+
+      expect(text).toBe('记下了');
+      expect(tasks.createTask).toHaveBeenCalledTimes(1);
     });
 
     it('Scenario 用问句让它建任务：没建就说记好了，要求重做，真的建好再回', async () => {

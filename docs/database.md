@@ -60,16 +60,18 @@ erDiagram
 
 ### `tasks`
 
-年/月/周/日四级任务用同一张表，靠 `parent_id` 自引用串成树。
+年、季、月、周目标和日级任务用同一张表，靠 `parent_id` 自引用串成树。
 
 | 字段 | 说明 |
 |---|---|
 | `user_id`、`parent_id` | 所属用户、上级任务（日级可为空） |
-| `level` | 1 年、2 月、3 周、4 日 |
+| `level` | 1 年、5 季、2 月、3 周、4 日（季是后加的，编号顺序不等于大小顺序） |
+| `auto_split` | 目标拆不拆（`boolean`，可空）：`false` 不拆，`true` 和空都算拆（空是上线前就有的目标）；日级任务为空 |
+| `goal_id` | 日级任务归到哪个目标（`bigint`，可空，不建外键）：只记在没有 `parent_id` 的日级任务上；目标删掉后悬着，读时按同一用户、是目标来核对，撤销删除后又连上 |
 | `title`、`description` | 标题、详细描述 |
 | `period_start`、`period_end` | 覆盖的起止日期（`date`）；日级两者相同 |
 | `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
-| `status` | 1 未完成、2 已完成、3 已取消、4 没做到（只用于年、月、周目标） |
+| `status` | 1 未完成、2 已完成、3 已取消、4 没做到（只用于年、季、月、周目标） |
 | `outcome_note` | 没做到的原因（`varchar(200)`，可空）；只有状态 4 才有，改成别的状态时清空 |
 | `source` | 1 用户聊天创建、2 上级任务拆解、3 系统夜间排期。当前聊天里（包括 `decompose_task`）创建的都写 1，夜间排期写 3；夜间排期只会改过期未完成任务的日期、起止时间和标题，并记一次延期（`source` 不变），以及照练习计划排的目标的最后一天和 `plan_schedule`，不改别的 |
 | `source_message_id` | 来自哪条聊天消息 |
@@ -85,7 +87,7 @@ erDiagram
 
 `outcome_note`、`original_date`、`postpone_count`、`completed_at` 的规则写在 `backend/src/tasks/task-history.ts`，聊天修改、勾选和夜间挪动都经过它；撤销时按改动前的快照原样写回。加后三列之前的任务不回填。
 
-索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，未完成的下级一并删除，已完成的下级保留并解除挂载。
+索引：`(user_id, level, period_start, period_end)`、`(parent_id)`。删除一个任务时，任意深度的已完成后代保留并解除挂载，其余后代全部删除（挂在已完成后代下面的也删）。
 
 ### `task_undo_batches` / `task_undo_operations`
 
@@ -107,7 +109,7 @@ erDiagram
 
 ### `review_advices`
 
-秘书按一个月的复盘数据写的建议，每人每月一行，主键 `(user_id, month)`，`month` 是 `YYYY-MM`。`body`（几行纯文字，还没写成过时为空）、`data_hash`（写的时候用的数据的 SHA-256，对不上就是数字变了）、`written_at`、`claimed_at`（正在写时是开始的时刻，超过 2 分钟可以重新占，写完或没写成都清空）。重写时覆盖。写建议的请求带着用户看过的那份的 `written_at`，存着更晚的就直接返回，不再写、不再扣点。
+秘书按一期复盘数据写的建议，每人每期一行，主键 `(user_id, month)`。列名还叫 `month`，存的是周期编号：周 `2026W53`、月 `2026-12`、季 `2026-Q4`、年 `2026`。`body`（几行纯文字，还没写成过时为空）、`data_hash`（写的时候用的数据的 SHA-256，对不上就是数字变了）、`written_at`、`claimed_at`（正在写时是开始的时刻，超过 2 分钟可以重新占，写完或没写成都清空）。重写时覆盖。写建议的请求带着用户看过的那份的 `written_at`，存着更晚的就直接返回，不再写、不再扣点。
 
 ### `chat_messages`
 
@@ -247,6 +249,7 @@ erDiagram
 | `2026-12-31-language-rev.sql` | `users` 增加 `language_rev` 列（默认 0） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-review-goals-advice.sql` | `tasks` 增加 `outcome_note` 列（可空），新建 `review_advices` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-01-plan-schedule.sql` | `tasks` 增加 `plan_schedule` 列（可空） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-02-standalone-goals.sql` | `tasks` 增加 `auto_split`、`goal_id` 两列（可空，不建外键） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-plugin-market.sql` | 新建 `market_plugins`、`market_reports` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。

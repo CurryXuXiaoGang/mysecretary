@@ -24,7 +24,7 @@ let replies: number;
 let broken: boolean;
 
 const december = (): Monthly => ({
-  month: '2026-12', previousMonth: '2026-11', nextMonth: null, planned: 42, done: 27, percent: 64,
+  view: 'month', period: '2026-12', start: '2026-12-01', end: '2026-12-31', previous: '2026-11', next: null, planned: 42, done: 27, percent: 64,
   periods: [
     { period: 'morning', planned: 11, done: 9, percent: 81 }, { period: 'afternoon', planned: 18, done: 11, percent: 61 },
     { period: 'dawn', planned: 1, done: 1, percent: 100 }, { period: 'untimed', planned: 3, done: 3, percent: 100 },
@@ -35,7 +35,7 @@ const december = (): Monthly => ({
   ],
 });
 const november = (): Monthly => ({
-  ...december(), month: '2026-11', previousMonth: null, nextMonth: '2026-12', planned: 10, done: 5, percent: 50, postponed: [],
+  ...december(), period: '2026-11', start: '2026-11-01', end: '2026-11-30', previous: null, next: '2026-12', planned: 10, done: 5, percent: 50, postponed: [],
 });
 
 // 和原型一样的四个目标
@@ -51,8 +51,8 @@ const noGoals = (month: Monthly) => withGoals(month, [], [0, 0, 0]);
 const noTasks = (month: Monthly): Monthly => ({ ...month, planned: 0, done: 0, percent: null, periods: [], postponed: [] });
 // 过了零点：没写月份的，服务端给的是新的一个月
 const newYear = () => {
-  months[''] = noGoals(noTasks({ ...december(), month: '2027-01', previousMonth: '2026-12' }));
-  months['2026-12'] = { ...months['2026-12'], nextMonth: '2027-01' };
+  months[''] = noGoals(noTasks({ ...december(), period: '2027-01', start: '2027-01-01', end: '2027-01-31', previous: '2026-12' }));
+  months['2026-12'] = { ...months['2026-12'], next: '2027-01' };
 };
 
 const OLD: Advice = { text: '早上的安排打勾了八成，重要的事放到早上。\n跑步先定每周 1 次。', writtenAt: '2026-12-27T10:00:00.000Z', outdated: false };
@@ -85,6 +85,9 @@ const comeBack = async () => { await act(async () => switchTabs()); await flush(
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const link = (name: RegExp) => screen.getByRole('link', { name });
 const text = () => document.querySelector('.page')!.textContent!;
+// 一个目标的两个按钮放在以它命名的一组里
+const marks = (title: string) => within(screen.getByRole('group', { name: title }));
+const pressed = (title: string) => ['达成了', '没做到'].map((name) => marks(title).getByRole('button', { name }).getAttribute('aria-pressed'));
 
 beforeEach(() => {
   localStorage.clear();
@@ -112,13 +115,14 @@ beforeEach(() => {
     if (at.pathname === '/api/users/me') return json(me);
     if (at.pathname === '/api/tasks/review') {
       if (broken) return json({ message: '服务器开小差了' }, 500);
-      return json(months[at.searchParams.get('month') ?? '']);
+      const key = at.searchParams.get('period') ?? at.searchParams.get('view') ?? '';
+      return json(months[key === 'month' ? '' : key]);
     }
     if (at.pathname === '/api/review-advice') {
-      if (!post) return json({ advice: advices[at.searchParams.get('month')!] ?? null });
-      const { month, seen } = JSON.parse(init.body as string), stored = advices[month];
+      if (!post) return json({ advice: advices[at.searchParams.get('period')!] ?? null });
+      const { period, seen } = JSON.parse(init.body as string), stored = advices[period];
       // 存着更晚写的，就是用户还没看过：直接给那一份，不写也不扣
-      return stored && (!seen || Date.parse(stored.writtenAt) > Date.parse(seen)) ? json({ advice: stored }) : write(month);
+      return stored && (!seen || Date.parse(stored.writtenAt) > Date.parse(seen)) ? json({ advice: stored }) : write(period);
     }
     if (at.pathname === '/api/chat/messages') return post ? reply() : json([{ id: 's1', role: 2, content: '早就说过的', createdAt: '2026-01-01T00:00:00Z' }]);
     if (at.pathname === '/api/billing/quota') return json({ balance, estimatedReplies: replies });
@@ -128,7 +132,7 @@ beforeEach(() => {
     const picked = goals().find((x) => at.pathname === `/api/tasks/${x.id}`);
     if (picked) return json({ ...picked, status: picked.outcome === 'missed' ? 4 : 1, outcomeNote: picked.note, description: null, startTime: null, endTime: null, estimatedDurationMin: null, ancestors: [] });
     if (at.pathname === '/api/tasks/7/completion' && init.method === 'PATCH') {
-      for (const m of Object.values(months)) if (m.month === '2026-12') m.done = 28;
+      for (const m of Object.values(months)) if (m.period === '2026-12') m.done = 28;
       return json({ success: true });
     }
     if (at.pathname === '/api/tasks/7') {
@@ -144,7 +148,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 describe('复盘页', () => {
   it('Scenario 打开复盘：从设置页进来，当月的总数、各时段、延期最多的都有；不认识的时段跳过', async () => {
     await open('/', '/settings');
-    await click(link(/^复盘/));
+    await click(link(/^目标与复盘/));
     expect(path()).toBe('/review');
     for (const x of ['2026年12月', '到今天为止', '64%', '安排 42 件，打勾 27 件', '什么时候最容易做完', '延期最多的']) expect(text()).toContain(x);
     const rows = [...document.querySelectorAll('.periods li')].map((x) => x.textContent);
@@ -160,21 +164,21 @@ describe('复盘页', () => {
   it('Scenario 翻到上个月再刷新：月份在地址里；返回一次就回设置页', async () => {
     await open('/settings', '/review');
     await click(button('上个月'));
-    expect(path()).toBe('/review?month=2026-11');
+    expect(path()).toBe('/review?view=month&period=2026-11');
     expect(text()).toContain('2026年11月');
     expect(text()).not.toContain('到今天为止');
     expect(text()).toContain('做了但忘了打勾的，去日历补上，这里会跟着变。');
     expect(text()).not.toContain('今天还没打勾的先不算');
     cleanup();
-    await open('/settings', '/review?month=2026-11');
+    await open('/settings', '/review?view=month&period=2026-11');
     expect(text()).toContain('2026年11月');
     await click(button('下个月'));
     await click(button('返回'));
     expect(path()).toBe('/settings');
   });
 
-  it.each(['2026-13', '2026-1', 'abc'])('地址里的月份写错了（%s）：当没写，看当月', async (month) => {
-    await open(`/review?month=${month}`);
+  it.each(['2026-13', '2026-1', 'abc', '2026-Q5'])('地址里的月份写错了（%s）：当没写，看当月', async (month) => {
+    await open(`/review?view=month&period=${month}`);
     expect(text()).toContain('64%');
     expect(button('上个月').disabled).toBe(false);
   });
@@ -199,12 +203,12 @@ describe('复盘页', () => {
   });
 
   it('Scenario 补上打勾再返回：还是那个月，打勾数加 1', async () => {
-    await open('/settings', '/review?month=2026-12');
+    await open('/settings', '/review?view=month&period=2026-12');
     await click(link(/跑步/));
     expect(path()).toBe('/task/7');
     await click(screen.getByRole('checkbox'));
     await click(button('返回'));
-    expect(path()).toBe('/review?month=2026-12');
+    expect(path()).toBe('/review?view=month&period=2026-12');
     expect(text()).toContain('安排 42 件，打勾 28 件');
   });
 
@@ -219,7 +223,7 @@ describe('复盘页', () => {
   });
 
   it('Scenario 没有延期过的任务：没有这一块', async () => {
-    await open('/review?month=2026-11');
+    await open('/review?view=month&period=2026-11');
     expect(text()).not.toContain('延期最多的');
   });
 
@@ -258,19 +262,21 @@ describe('复盘页', () => {
 
 describe('复盘里的目标', () => {
   beforeEach(() => { months[''] = months['2026-12'] = withGoals(december()); });
-  const rows = () => [...document.querySelectorAll('.goals li')].map((x) => x.textContent);
+  const rows = () => [...document.querySelectorAll('.goals li')].map((x) => (x.querySelector('a') ?? x).textContent);
   const HINT = '这个月还没有定目标。在下面跟秘书说一个，比如「月底前读完 2 本书」，到期了在这里看达成没有。';
 
   it('Scenario 四种结果：写明达成了、没做到、还没确认还是进行中，没做到的写原因；标题写达成几个、共几个', async () => {
     await open('/review');
     expect(text()).toContain('这个月的目标 · 达成 1 / 4');
     expect(rows()).toEqual([
-      '读完 12 本书年目标 · 到 12月31日进行中', '写完季度总结月目标 · 到 12月20日达成了',
-      '每周跑步 2 次月目标 · 到 12月20日 · 加班太多没做到', '整理家里的照片月目标 · 到 12月25日还没确认',
-      '有 1 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。',
+      '读完 12 本书年目标 · 到 12月31日 · 进行中', '写完季度总结月目标 · 到 12月20日',
+      '每周跑步 2 次月目标 · 到 12月20日 · 加班太多', '整理家里的照片月目标 · 到 12月25日 · 还没确认',
+      '有 1 个还没确认，点「达成了」或「没做到」标一下。',
     ]);
-    // 读屏时一个目标念成一项：标题、说明和结果都在同一个链接里
-    expect(link(/每周跑步 2 次.*加班太多.*没做到/).getAttribute('href')).toBe('/task/33');
+    expect(link(/每周跑步 2 次.*加班太多/).getAttribute('href')).toBe('/task/33');
+    expect(pressed('每周跑步 2 次')).toEqual(['false', 'true']);
+    expect(pressed('写完季度总结')).toEqual(['true', 'false']);
+    expect(pressed('整理家里的照片')).toEqual(['false', 'false']);
   });
 
   it('从上到下依次是总数、目标、各时段、延期最多的、建议', async () => {
@@ -283,7 +289,7 @@ describe('复盘里的目标', () => {
   it('周目标写「周目标」；都有结果了，就没有请你说一声的那句', async () => {
     months[''] = withGoals(december(), [goal('35', '每天背 20 个单词', 3, '2026-12-13', 'achieved')], [1, 1, 0]);
     await open('/review');
-    expect(rows()).toEqual(['每天背 20 个单词周目标 · 到 12月13日达成了']);
+    expect(rows()).toEqual(['每天背 20 个单词周目标 · 到 12月13日']);
   });
 
   it('Scenario 目标超过 20 个：达成几个、共几个用服务端数的，写还有几个没列出', async () => {
@@ -292,7 +298,7 @@ describe('复盘里的目标', () => {
     await open('/review');
     expect(text()).toContain('达成 9 / 25');
     expect(rows()).toHaveLength(22);
-    expect(rows().slice(20)).toEqual(['还有 5 个没有列出来', '有 16 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。']);
+    expect(rows().slice(20)).toEqual(['还有 5 个没有列出来', '有 16 个还没确认，点「达成了」或「没做到」标一下。']);
   });
 
   it('不认识的结果（服务端比网页新）：跳过那一个，算在没列出来的里面，别的照常', async () => {
@@ -303,7 +309,7 @@ describe('复盘里的目标', () => {
     expect(rows()[4]).toBe('还有 1 个没有列出来');
   });
 
-  it('原因最多显示两行，点进详情看全，读屏念的还是全文；文字放大到放不下时，标签折到下面', async () => {
+  it('原因最多显示两行，点进详情看全，读屏念的还是全文', async () => {
     const why = '加班太多，'.repeat(30);
     months[''] = withGoals(december(), [goal('33', '每周跑步 2 次', 2, '2026-12-20', 'missed', why)], [1, 0, 0]);
     const sheet = document.head.appendChild(document.createElement('style'));
@@ -313,8 +319,6 @@ describe('复盘里的目标', () => {
     const line = screen.getByText(`月目标 · 到 12月20日 · ${why}`);
     expect(getComputedStyle(line).getPropertyValue('-webkit-line-clamp')).toBe('2');
     expect(getComputedStyle(line).display).toBe('-webkit-box'); // 没有它 line-clamp 不起作用
-    // 文字放大以后标签和标题挤不下一行：标签折到下面，标题、日期和原因照样有地方写
-    expect(getComputedStyle(link(/每周跑步 2 次/)).flexWrap).toBe('wrap');
   });
 
   it('Scenario 当月还没有目标：写一句怎么定，不写「达成 0 个」；以前的月份没有目标，就没有这一块。两种都能写建议', async () => {
@@ -360,14 +364,14 @@ describe('复盘里的目标', () => {
 
   it('点一个目标看详情，写着没做到和原因；返回还是那个月，结果是新的', async () => {
     months['2026-11'] = withGoals(november());
-    await open('/settings', '/review?month=2026-11');
+    await open('/settings', '/review?view=month&period=2026-11');
     await click(link(/每周跑步 2 次/));
     expect(path()).toBe('/task/33');
     expect(text()).toContain('没做到 · 加班太多');
     months['2026-11'] = withGoals(november(), [goal('33', '每周跑步 2 次', 2, '2026-11-20', 'achieved')], [1, 1, 0]);
     await click(button('返回'));
-    expect(path()).toBe('/review?month=2026-11');
-    expect(rows()).toEqual(['每周跑步 2 次月目标 · 到 11月20日达成了']);
+    expect(path()).toBe('/review?view=month&period=2026-11');
+    expect(rows()).toEqual(['每周跑步 2 次月目标 · 到 11月20日']);
   });
 
   it('英文：目标、建议、聊天框都翻了，没有漏下的汉字；只有一个时用单数', async () => {
@@ -380,9 +384,9 @@ describe('复盘里的目标', () => {
     await open('/review');
     expect(text()).toContain('Goals this month · 1 of 6 achieved');
     expect(rows()).toEqual([
-      'Read 12 booksYear goal · due Dec 31In progress', 'Write the reportMonth goal · due Dec 20Achieved',
-      'Run twice a weekMonth goal · due Dec 20 · too much overtimeMissed', 'Sort the photosWeek goal · due Dec 25Not confirmed',
-      '2 more not listed', '1 goal needs your answer: tell your secretary below whether you made it.',
+      'Read 12 booksYear goal · due Dec 31 · In progress', 'Write the reportMonth goal · due Dec 20',
+      'Run twice a weekMonth goal · due Dec 20 · too much overtime', 'Sort the photosWeek goal · due Dec 25 · Not confirmed',
+      '2 more not listed', '1 goal needs your answer: mark it Achieved or Missed.',
     ]);
     expect(text()).toContain('The numbers have changed since this was written.');
     expect(button('Rewrite')).toBeTruthy();
@@ -415,7 +419,7 @@ describe('秘书的建议', () => {
     await click(button(WRITE));
     expect(button(WRITING).disabled).toBe(true);
     await wait.done(save(OLD)('2026-12'));
-    expect(written()).toEqual([{ month: '2026-12' }]);
+    expect(written()).toEqual([{ period: '2026-12' }]);
     expect(lines()).toEqual(['早上的安排打勾了八成，重要的事放到早上。', '跑步先定每周 1 次。']);
     expect(button(AGAIN).disabled).toBe(false);
     expect(text()).toContain('写一次通常扣 1 点');
@@ -426,7 +430,7 @@ describe('秘书的建议', () => {
     await open('/review');
     await click(button(WRITE));
     await click(button(AGAIN));
-    expect(written()).toEqual([{ month: '2026-12' }, { month: '2026-12', seen: '2026-12-27T10:05:00.5Z' }]);
+    expect(written()).toEqual([{ period: '2026-12' }, { period: '2026-12', seen: '2026-12-27T10:05:00.5Z' }]);
   });
 
   it('写好以后，点数和这个月的数字都重取', async () => {
@@ -440,7 +444,7 @@ describe('秘书的建议', () => {
 
   it('Scenario 再次打开：直接显示存着的那份，不用再写', async () => {
     advices['2026-12'] = OLD;
-    await open('/review?month=2026-12');
+    await open('/review?view=month&period=2026-12');
     expect(lines()).toHaveLength(2);
     expect(text()).not.toContain(OUTDATED);
     expect(button(AGAIN)).toBeTruthy();
@@ -473,7 +477,7 @@ describe('秘书的建议', () => {
   });
 
   it('发布途中碰到旧服务端，还没有建议的接口（404）：这一块先不画，不给看英文原话；之后取到了就有', async () => {
-    intercept('/api/review-advice', () => json({ message: 'Cannot GET /review-advice?month=2026-12', error: 'Not Found', statusCode: 404 }, 404));
+    intercept('/api/review-advice', () => json({ message: 'Cannot GET /review-advice?view=month&period=2026-12', error: 'Not Found', statusCode: 404 }, 404));
     await open('/review');
     expect(text()).toContain('64%');
     expect(text()).not.toContain('秘书的建议');
@@ -618,7 +622,7 @@ describe('秘书的建议', () => {
   it('正在写就翻到上个月：那边不是「正在写」，晚到的结果也不显示在那边；翻回来就有', async () => {
     const wait = held();
     write = () => wait.reply;
-    await open('/review?month=2026-12');
+    await open('/review?view=month&period=2026-12');
     await click(button(WRITE));
     await click(button('上个月'));
     expect(button(WRITE).disabled).toBe(false);
@@ -632,7 +636,7 @@ describe('秘书的建议', () => {
   it('Scenario 没等写完就离开：翻去上个月再回来又点了一次，显示已经写好的那一份，没有再写', async () => {
     const wait = held();
     write = () => wait.reply;
-    await open('/review?month=2026-12');
+    await open('/review?view=month&period=2026-12');
     await click(button(WRITE));
     await click(button('上个月'));
     await click(button('下个月'));
@@ -640,7 +644,7 @@ describe('秘书的建议', () => {
     const again = vi.fn(save(NEW));
     write = again;
     await click(button(WRITE));
-    expect(written()).toEqual([{ month: '2026-12' }, { month: '2026-12' }]);
+    expect(written()).toEqual([{ period: '2026-12' }, { period: '2026-12' }]);
     expect(lines()).toEqual(OLD.text.split('\n'));
     expect(again).not.toHaveBeenCalled();
   });
@@ -662,13 +666,13 @@ describe('秘书的建议', () => {
     expect(lines()).toEqual([NEW.text]);
     expect(reason()).toBeUndefined();
     expect(text()).toContain('点数不足，点击充值继续使用');
-    expect(written()).toEqual(Array(3).fill({ month: '2026-12', seen: OLD.writtenAt }));
+    expect(written()).toEqual(Array(3).fill({ period: '2026-12', seen: OLD.writtenAt }));
     expect(again).not.toHaveBeenCalled();
   });
 
   it('没写成就翻到上个月：原因不带过去', async () => {
     write = () => json({ message: FAILED }, 502);
-    await open('/review?month=2026-12');
+    await open('/review?view=month&period=2026-12');
     await click(button(WRITE));
     expect(reason()).toBe(FAILED);
     await click(button('上个月'));
@@ -680,7 +684,7 @@ describe('秘书的建议', () => {
     await open('/review');
     newYear();
     await click(button(WRITE));
-    expect(written()).toEqual([{ month: '2026-12' }]);
+    expect(written()).toEqual([{ period: '2026-12' }]);
     expect(text()).toContain('2026年12月');
     expect(lines()).toEqual([NEW.text]);
   });
@@ -709,7 +713,7 @@ describe('复盘页的聊天框', () => {
     months[''] = months['2026-12'] = withGoals(december());
     months['2026-11'] = withGoals(november());
   });
-  const box = () => screen.getByRole('textbox') as HTMLTextAreaElement;
+  const box = () => document.querySelector('.composer textarea') as HTMLTextAreaElement;
   const msgs = () => document.querySelector('.msgs');
   const type = (words: string) => fireEvent.change(box(), { target: { value: words } });
   const say = async (words: string) => { type(words); await click(button('发送')); };
@@ -738,9 +742,9 @@ describe('复盘页的聊天框', () => {
     await click(button('上个月'));
     reply = () => { months['2026-11'] = withGoals(november(), goals(), [4, 2, 1]); return answered(); };
     await say('读书那个达成了');
-    expect(sent()).toEqual({ content: '读书那个达成了', context: { type: 'review', month: '2026-11' }, entry: 'review_inline' });
+    expect(sent()).toEqual({ content: '读书那个达成了', context: { type: 'review', period: '2026-11' }, entry: 'review_inline' });
     expect(msgs()!.textContent).toContain('读书那个达成了');
-    expect(path()).toBe('/review?month=2026-11');
+    expect(path()).toBe('/review?view=month&period=2026-11');
     expect(text()).toContain('达成 2 / 4');
   });
 
@@ -752,8 +756,9 @@ describe('复盘页的聊天框', () => {
       return answered();
     };
     await say('照片没整理完，一直没空');
-    expect(sent().context).toEqual({ type: 'review', month: '2026-12' });
-    expect(link(/整理家里的照片/).textContent).toBe('整理家里的照片月目标 · 到 12月25日 · 一直没空没做到');
+    expect(sent().context).toEqual({ type: 'review', period: '2026-12' });
+    expect(link(/整理家里的照片/).textContent).toBe('整理家里的照片月目标 · 到 12月25日 · 一直没空');
+    expect(pressed('整理家里的照片')).toEqual(['false', 'true']);
     expect(text()).not.toContain('还没确认');
     expect(text()).toContain('2026年12月');
   });
@@ -781,7 +786,7 @@ describe('复盘页的聊天框', () => {
     expect([path(), text().includes('2026年12月')]).toEqual(['/review', true]);
     await click(button('返回'));
     expect(path()).toBe('/settings');
-    await click(link(/^复盘/)); // 重新进来，看的是新的一个月
+    await click(link(/^目标与复盘/)); // 重新进来，看的是新的一个月
     expect(text()).toContain('2027年1月');
   });
 
@@ -803,10 +808,10 @@ describe('复盘页的聊天框', () => {
 
   it('Scenario 加载失败时：聊天框还在，能说；地址里写着月份就带上，没写就不带，都算在复盘页说的', async () => {
     broken = true;
-    await open('/review?month=2026-11');
+    await open('/review?view=month&period=2026-11');
     expect(text()).toContain('服务器开小差了');
     await say('读书达成了');
-    expect(sent()).toEqual({ content: '读书达成了', context: { type: 'review', month: '2026-11' }, entry: 'review_inline' });
+    expect(sent()).toEqual({ content: '读书达成了', context: { type: 'review', period: '2026-11' }, entry: 'review_inline' });
     cleanup();
     await open('/review');
     await say('读书达成了');
@@ -818,7 +823,7 @@ describe('复盘页的聊天框', () => {
     special = (to) => (to === '/api/tasks/review' ? new Promise(() => {}) : undefined);
     await click(button('上个月'));
     await say('读书达成了');
-    expect(sent().context).toEqual({ type: 'review', month: '2026-11' });
+    expect(sent().context).toEqual({ type: 'review', period: '2026-11' });
   });
 
   it('打到一半的字翻月以后还在；它是这一页自己的，主页上没有', async () => {
@@ -845,5 +850,421 @@ describe('设置页上的数', () => {
     await open('/settings');
     expect(screen.getByText('≈ 1 AI reply')).toBeTruthy();
     expect(within(link(/^Plugins/)).getByText(/1 plugin\b/)).toBeTruthy();
+  });
+});
+
+describe('按周、月、季、年', () => {
+  const week = (more: Record<string, unknown> = {}): Monthly => noGoals({
+    ...december(), view: 'week', period: '2026W53', start: '2026-12-28', end: '2027-01-03', previous: '2026W52', next: null, ...more,
+  });
+  const quarter = (): Monthly => withGoals({ ...december(), view: 'quarter', period: '2026-Q4', start: '2026-10-01', end: '2026-12-31', previous: null });
+  const year = (): Monthly => withGoals({ ...december(), view: 'year', period: '2026', start: '2026-01-01', end: '2026-12-31', previous: null });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 31, 8));
+    months = {
+      '': withGoals(december()), '2026-12': withGoals(december()), week: week(), '2026W53': week(),
+      '2026W52': week({ period: '2026W52', start: '2026-12-21', end: '2026-12-27', previous: null, next: '2026W53' }),
+      quarter: quarter(), '2026-Q4': quarter(), year: year(), '2026': year(),
+    };
+  });
+  const views = () => ['周', '月', '季', '年'].map((x) => button(x).getAttribute('aria-pressed'));
+  const title = () => document.querySelector('.review h2')!.textContent;
+  const asked = () => fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/tasks/review'));
+  const NESTED = '包含这期间到期的更小目标，标一次到处都变';
+
+  it('Scenario 按周看再刷新：切换后是那种的当前这一期，翻页后地址里写着，刷新还在', async () => {
+    await open('/settings', '/review');
+    expect(views()).toEqual(['false', 'true', 'false', 'false']);
+    await click(button('周'));
+    expect(path()).toBe('/review?view=week');
+    expect(views()).toEqual(['true', 'false', 'false', 'false']);
+    expect(title()).toBe('12月28日 – 1月3日');
+    expect(screen.getByPlaceholderText('跟秘书说说这周…')).toBeTruthy();
+    await click(button('上一周'));
+    expect(path()).toBe('/review?view=week&period=2026W52');
+    expect(title()).toBe('12月21日 – 12月27日');
+    cleanup();
+    await open('/settings', '/review?view=week&period=2026W52');
+    expect(title()).toBe('12月21日 – 12月27日');
+    expect(views()).toEqual(['true', 'false', 'false', 'false']);
+    await click(button('下一周'));
+    await click(button('返回'));
+    expect(path()).toBe('/settings');
+  });
+
+  it('季、年的标题、聊天框提示和说明跟着走；周视图不写「包含更小目标」', async () => {
+    await open('/review');
+    expect([title(), text().includes(NESTED)]).toEqual(['2026年12月', true]);
+    await click(button('季'));
+    expect([title(), text().includes(NESTED), text().includes('这一季的目标 · 达成 1 / 4')]).toEqual(['2026年第4季度', true, true]);
+    expect(screen.getByPlaceholderText('跟秘书说说这一季…')).toBeTruthy();
+    await click(button('年'));
+    expect([title(), text().includes('这一年的目标 · 达成 1 / 4')]).toEqual(['2026年', true]);
+    expect(screen.getByPlaceholderText('跟秘书说说今年…')).toBeTruthy();
+    await click(button('周'));
+    expect(text()).not.toContain(NESTED);
+    expect(text()).toContain('这周还没有定目标');
+    await click(button('月'));
+    expect(path()).toBe('/review?view=month');
+    expect(title()).toBe('2026年12月');
+  });
+
+  it('切换后没写周期打开的，进详情、过了这一期再返回还在那一周', async () => {
+    months.week = months['2026W53'] = withGoals(week(), goals().slice(0, 1), [1, 0, 0]);
+    await open('/settings', '/review');
+    await click(button('周'));
+    months.week = week({ period: '2027W01', start: '2027-01-04', end: '2027-01-10' });
+    await click(link(/读完 12 本书/));
+    await click(button('返回'));
+    expect([path(), title()]).toEqual(['/review?view=week', '12月28日 – 1月3日']);
+  });
+
+  it('旧的 ?month= 不认：看当月', async () => {
+    await open('/review?month=2026-11');
+    expect(asked()).toEqual(['/api/tasks/review']);
+    expect(title()).toBe('2026年12月');
+  });
+
+  it('取到之前写着要去的那一期', async () => {
+    special = (to) => (to === '/api/tasks/review' ? new Promise(() => {}) : undefined);
+    for (const [at, expected] of [
+      ['view=week&period=2026W53', '12月28日 – 1月3日'], ['view=week&period=2027W01', '2027年1月4日 – 2027年1月10日'],
+      ['view=quarter&period=2026-Q4', '2026年第4季度'], ['view=year&period=2026', '2026年'],
+    ]) {
+      await open(`/review?${at}`);
+      expect(title()).toBe(expected);
+      cleanup();
+    }
+  });
+
+  it('周标题：不是今年的周两头都带年份', async () => {
+    months['2025W02'] = week({ period: '2025W02' });
+    await open('/review?view=week&period=2025W02');
+    expect(title()).toBe('2025年1月6日 – 2025年1月12日');
+    cleanup();
+    vi.setSystemTime(new Date(2027, 0, 5, 8));
+    await open('/review?view=week&period=2026W53');
+    expect(title()).toBe('2026年12月28日 – 2027年1月3日');
+  });
+
+  it.each(['view=week&period=2025W53', 'view=year&period=1800', 'view=year&period=0000'])('地址里的周期服务端不认（%s）：当没写，回到当月', async (at) => {
+    const bad = at.split('period=')[1];
+    const before = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url === `/api/tasks/review?period=${bad}` ? json({ message: '时间段写错了' }, 400) : before(url, init));
+    await open('/settings', `/review?${at}`);
+    expect(path()).toBe('/review');
+    expect([title(), text().includes('64%'), text().includes('时间段写错了')]).toEqual(['2026年12月', true, false]);
+    await click(button('返回'));
+    expect(path()).toBe('/settings');
+  });
+
+  it('英文：切换、标题、各组和按钮', async () => {
+    setLang('en', true);
+    months.quarter = {
+      ...quarter(), postponed: [], goals: [goal('31', 'Read 12 books', 5, '2026-12-31', 'ongoing')], goalCounts: { total: 1, achieved: 0, unconfirmed: 0 },
+      overdueGoals: [goal('37', 'Sort photos', 5, '2026-09-30', 'unconfirmed')], overdueCount: 1,
+      laterGoals: [goal('38', 'Learn to swim', 5, '2027-03-31', 'ongoing')], laterCount: 1,
+    };
+    months[''] = { ...months[''], postponed: [] };
+    await open('/review');
+    await click(button('Quarter'));
+    expect(title()).toBe('Q4 2026');
+    expect(text()).toContain('So far this quarter');
+    for (const x of ['Past due, not confirmed', 'Goals this quarter · 0 of 1 achieved', 'Due later', 'Quarter goal', 'Achieved', 'Missed']) expect(text()).toContain(x);
+    expect(screen.getByPlaceholderText('Tell your secretary about this quarter…')).toBeTruthy();
+    expect(text()).not.toMatch(/[\u4e00-\u9fff]/);
+  });
+
+  it('之前到期、这一期、以后到期依次排；空的组不显示；没列出的写个数；不拆的写明', async () => {
+    months[''] = {
+      ...withGoals(december(), [{ ...goal('31', '减重 2 公斤', 2, '2026-12-31', 'ongoing'), split: false }], [1, 0, 0]),
+      overdueGoals: [goal('37', '整理照片', 2, '2026-11-30', 'unconfirmed')], overdueCount: 3,
+      laterGoals: [goal('38', '开始学游泳', 2, '2027-01-31', 'ongoing')], laterCount: 1,
+    };
+    await open('/review');
+    const at = ['之前到期还没确认', '整理照片', '还有 2 个没有列出来', '这个月的目标 · 达成 0 / 1', '减重 2 公斤月目标 · 到 12月31日 · 不拆任务', '以后到期', '开始学游泳'].map((x) => text().indexOf(x));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    cleanup();
+    months[''] = withGoals(december());
+    await open('/review');
+    expect(text()).not.toContain('之前到期还没确认');
+    expect(text()).not.toContain('以后到期');
+  });
+
+  it('只有之前到期的目标：不说没有可以复盘的', async () => {
+    months[''] = { ...noGoals(noTasks(december())), overdueGoals: [goal('37', '整理照片', 2, '2026-11-30', 'unconfirmed')], overdueCount: 1 };
+    await open('/review');
+    expect(text()).toContain('整理照片');
+    expect(text()).not.toContain('没有可以复盘的任务');
+  });
+});
+
+describe('在页面上记结果', () => {
+  const patches = () => requests('PATCH', '/api/tasks/34/outcome').map(([, init]) => JSON.parse(init.body));
+  let outcome: string, note: string | null, practices: number, fail: boolean;
+  const month = () => withGoals(december(), [{ ...goal('34', '整理家里的照片', 2, '2026-12-25', outcome, note), practices }], [1, outcome === 'achieved' ? 1 : 0, 0]);
+  beforeEach(() => {
+    outcome = 'unconfirmed'; note = null; practices = 0; fail = false;
+    const base = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      if (url === '/api/tasks/34/outcome') {
+        if (fail) return json({ message: '这次没记上' }, 500);
+        const body = JSON.parse(init.body as string);
+        outcome = body.status === 2 ? 'achieved' : body.status === 4 ? 'missed' : 'unconfirmed';
+        note = body.status !== 4 ? null : body.note === undefined ? note : body.note || null;
+        months[''] = months['2026-12'] = month();
+        return json({ success: true });
+      }
+      return base(url, init);
+    });
+    months[''] = months['2026-12'] = month();
+  });
+  const mark = (name: string) => click(marks('整理家里的照片').getByRole('button', { name }));
+  const why = () => screen.queryByRole('textbox', { name: '原因（可不写）' }) as HTMLInputElement | null;
+
+  it('Scenario 在页面上标达成、点错了：个数立即更新，再点一次回到没确认', async () => {
+    await open('/review');
+    await mark('达成了');
+    expect(patches()).toEqual([{ status: 2 }]);
+    expect(text()).toContain('达成 1 / 1');
+    expect(pressed('整理家里的照片')).toEqual(['true', 'false']);
+    await mark('达成了');
+    expect(patches()).toEqual([{ status: 2 }, { status: 1 }]);
+    expect(pressed('整理家里的照片')).toEqual(['false', 'false']);
+    expect(text()).toContain('还没确认');
+  });
+
+  it('没做到：出现原因框，保存带上原因，清空再保存就没了', async () => {
+    await open('/review');
+    expect(why()).toBeNull();
+    await mark('没做到');
+    expect(patches()).toEqual([{ status: 4 }]);
+    fireEvent.change(why()!, { target: { value: ' 一直没空 ' } });
+    await click(button('保存'));
+    expect(patches()[1]).toEqual({ status: 4, note: '一直没空' });
+    expect(why()!.value).toBe('一直没空');
+    fireEvent.change(why()!, { target: { value: '' } });
+    await click(button('保存'));
+    expect(patches()[2]).toEqual({ status: 4, note: '' });
+    expect(why()!.value).toBe('');
+    await mark('没做到');
+    expect(patches()[3]).toEqual({ status: 1 });
+    expect(why()).toBeNull();
+  });
+
+  it('会一起删掉练习的：先写明几次、确认了才记', async () => {
+    practices = 3;
+    months[''] = month();
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    await open('/review');
+    await mark('没做到');
+    expect(confirm).toHaveBeenCalledWith('记成「没做到」会一起删掉还没练的 3 次练习，确定吗？');
+    expect(patches()).toEqual([]);
+    confirm.mockReturnValue(true);
+    await mark('没做到');
+    expect(patches()).toEqual([{ status: 4 }]);
+  });
+
+  it('Scenario 失败：写原因，选中状态不变', async () => {
+    await open('/review');
+    fail = true;
+    await mark('达成了');
+    expect(screen.getByRole('alert').textContent).toBe('这次没记上');
+    expect(pressed('整理家里的照片')).toEqual(['false', 'false']);
+    fail = false;
+    await mark('达成了');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(pressed('整理家里的照片')).toEqual(['true', 'false']);
+  });
+
+  describe('之前到期还没确认的，标完先留在原处', () => {
+    const rows: Record<string, string> = { '37': '整理照片', '34': '整理家里的照片', '39': '清书架' };
+    let marked: Set<string>;
+    const at = (id: string) => goal(id, rows[id], 2, '2026-11-30', 'unconfirmed');
+    const current = () => {
+      const left = Object.keys({ '34': 0, '37': 0, '39': 0 }).filter((id) => !marked.has(id)).map(at);
+      return { ...noGoals(noTasks(december())), overdueGoals: left, overdueCount: left.length };
+    };
+    beforeEach(() => {
+      marked = new Set();
+      months[''] = months['2026-12'] = current();
+      months['2026-11'] = noGoals(november());
+      const before = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+        const id = /^\/api\/tasks\/(\d+)\/outcome$/.exec(url)?.[1];
+        if (!id) return before(url, init);
+        if (fail) return json({ message: '这次没记上' }, 500);
+        if (JSON.parse(init.body as string).status === 1) marked.delete(id);
+        else marked.add(id);
+        months[''] = months['2026-12'] = current();
+        return json({ success: true });
+      });
+    });
+    const titles = () => [...document.querySelectorAll('.goals a .grow')].map((x) => x.firstChild!.textContent);
+
+    it('没做到：还在原来的位置，能填原因、能撤回', async () => {
+      await open('/review');
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+      await click(marks('整理照片').getByRole('button', { name: '没做到' }));
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+      expect(pressed('整理照片')).toEqual(['false', 'true']);
+      fireEvent.change(why()!, { target: { value: '没空' } });
+      await click(button('保存'));
+      expect(requests('PATCH', '/api/tasks/37/outcome').map(([, init]) => JSON.parse(init.body))).toEqual([{ status: 4 }, { status: 4, note: '没空' }]);
+      expect(why()!.value).toBe('没空');
+      expect(link(/整理照片/).textContent).toContain('没空');
+      await click(marks('整理照片').getByRole('button', { name: '没做到' }));
+      expect(pressed('整理照片')).toEqual(['false', 'false']);
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+    });
+
+    it('全标完了也还在，不说没有可以复盘的；翻页再回来就不留了', async () => {
+      await open('/review');
+      for (const title of Object.values(rows)) await click(marks(title).getByRole('button', { name: '达成了' }));
+      expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
+      expect(pressed('清书架')).toEqual(['true', 'false']);
+      expect(text()).not.toContain('没有可以复盘的任务');
+      expect(text()).not.toContain('没有列出来');
+      await click(button('上个月'));
+      await click(button('下个月'));
+      expect(titles()).toEqual([]);
+    });
+
+    it('没记上的不留新结果', async () => {
+      await open('/review');
+      fail = true;
+      await click(marks('整理照片').getByRole('button', { name: '达成了' }));
+      expect(pressed('整理照片')).toEqual(['false', 'false']);
+    });
+  });
+
+  it('存的途中翻了页：存完重取正在看的那一期', async () => {
+    months['2026-11'] = withGoals(november());
+    const wait = held(), before = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => (url === '/api/tasks/34/outcome' ? wait.reply : before(url, init)));
+    await open('/review');
+    await mark('达成了');
+    await click(button('上个月'));
+    months['2026-11'] = withGoals(november(), goals(), [4, 3, 0]);
+    await wait.done(json({ success: true }));
+    expect(text()).toContain('达成 3 / 4');
+  });
+
+  it('双击不会记了又撤', async () => {
+    await open('/review');
+    const achieved = marks('整理家里的照片').getByRole('button', { name: '达成了' });
+    await click(achieved);
+    await act(async () => { fireEvent.click(achieved, { detail: 2 }); });
+    await flush();
+    expect(patches()).toEqual([{ status: 2 }]);
+  });
+});
+
+describe('任务详情里的目标', () => {
+  const base = { description: null, startTime: null, endTime: null, estimatedDurationMin: null, ancestors: [], outcomeNote: null };
+  let daily: Record<string, unknown>, target: Record<string, unknown>, fail: boolean;
+  const sent = (at: string) => requests('PATCH', at).map(([, init]) => JSON.parse(init.body));
+  beforeEach(() => {
+    fail = false;
+    daily = {
+      ...base, id: '50', level: 4, title: '周六爬山', periodStart: '2026-12-31', periodEnd: '2026-12-31', status: 1, parentId: null, goal: null,
+      goalOptions: [{ id: '60', title: '减重 2 公斤', level: 2 }, { id: '61', title: '考下驾照', level: 5 }],
+    };
+    target = {
+      ...base, id: '60', level: 2, title: '减重 2 公斤', periodStart: '2026-12-01', periodEnd: '2026-12-31', status: 1, parentId: null,
+      split: false, outcome: 'ongoing', practices: 0,
+      linked: { total: 2, done: 1, tasks: [{ id: '50', title: '周六爬山', periodStart: '2026-12-31', status: 1 }, { id: '51', title: '晨跑', periodStart: '2026-12-28', status: 2 }] },
+    };
+    const before = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PATCH' && fail) return json({ message: '这次没记上' }, 500);
+      if (url === '/api/tasks/50/goal') {
+        const { goalId } = JSON.parse(init.body as string);
+        daily = { ...daily, goal: goalId ? { id: goalId, title: '考下驾照', level: 5, from: 'link' } : null };
+        return json({ success: true });
+      }
+      if (url === '/api/tasks/60/outcome') {
+        const { status } = JSON.parse(init.body as string);
+        target = { ...target, status, outcome: status === 2 ? 'achieved' : 'ongoing' };
+        return json({ success: true });
+      }
+      if (url === '/api/tasks/50') return json(daily);
+      if (url === '/api/tasks/60') return json(target);
+      return before(url, init);
+    });
+  });
+  const select = () => screen.getByRole('combobox', { name: '目标' }) as HTMLSelectElement;
+  const choose = async (value: string) => { await act(async () => { fireEvent.change(select(), { target: { value } }); }); await flush(); };
+
+  const save = () => screen.queryByRole('button', { name: '保存' });
+  it('Scenario 详情页选：列出可选的和「不归」，点保存才记下，选不归传 null', async () => {
+    await open('/task/50');
+    expect([...select().options].map((x) => x.textContent)).toEqual(['不归', '减重 2 公斤 · 月目标', '考下驾照 · 季目标']);
+    expect(select().value).toBe('');
+    expect(save()).toBeNull();
+    // Windows 浏览器里按方向键每一下都触发 change：换来换去都不存
+    await choose('60');
+    await choose('61');
+    expect(sent('/api/tasks/50/goal')).toEqual([]);
+    await choose('');
+    expect(save()).toBeNull();
+    await choose('61');
+    await click(save()!);
+    expect(select().value).toBe('61');
+    expect(save()).toBeNull();
+    await choose('');
+    await click(save()!);
+    expect(sent('/api/tasks/50/goal')).toEqual([{ goalId: '61' }, { goalId: null }]);
+    expect(select().value).toBe('');
+  });
+
+  it('选目标没成功：写原因，还是原来的', async () => {
+    fail = true;
+    await open('/task/50');
+    await choose('61');
+    await click(save()!);
+    expect(screen.getByRole('alert').textContent).toBe('这次没记上');
+    expect(select().value).toBe('');
+  });
+
+  it('从目标拆出来的只写目标名', async () => {
+    daily = { ...daily, parentId: '60', goal: { id: '60', title: '减重 2 公斤', level: 2, from: 'split' }, goalOptions: [] };
+    await open('/task/50');
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(document.querySelector('.goalrow')!.textContent).toBe('目标减重 2 公斤');
+  });
+
+  it('目标页：层级、不拆任务、结果按钮、归到它的事', async () => {
+    await open('/task/60');
+    for (const x of ['月目标', '不拆任务', '归到这个目标的事 2 件，打勾 1 件']) expect(text()).toContain(x);
+    expect(link(/周六爬山/).getAttribute('href')).toBe('/task/50');
+    expect(link(/晨跑/).textContent).toContain('12月28日');
+    // 划掉的样子读屏念不出来
+    expect([link(/晨跑/).textContent!.includes('已完成'), link(/周六爬山/).textContent!.includes('已完成')]).toEqual([true, false]);
+    await click(marks('减重 2 公斤').getByRole('button', { name: '达成了' }));
+    expect(sent('/api/tasks/60/outcome')).toEqual([{ status: 2 }]);
+    expect(pressed('减重 2 公斤')).toEqual(['true', 'false']);
+  });
+
+  it('拆的、没有归到它的事的季目标：不写不拆任务，不显示那一块；取消了的没有按钮', async () => {
+    target = { ...target, level: 5, split: true, linked: { total: 0, done: 0, tasks: [] } };
+    await open('/task/60');
+    expect(text()).toContain('季目标');
+    expect(text()).not.toContain('不拆任务');
+    expect(text()).not.toContain('归到这个目标的事');
+    cleanup();
+    target = { ...target, status: 3 };
+    await open('/task/60');
+    expect(screen.queryByRole('button', { name: '达成了' })).toBeNull();
+  });
+
+  it('上级链里的季目标写「季」', async () => {
+    daily = { ...daily, ancestors: [{ id: '61', level: 5, title: '考下驾照' }] };
+    await open('/task/50');
+    expect(screen.getByText('季：考下驾照')).toBeTruthy();
   });
 });

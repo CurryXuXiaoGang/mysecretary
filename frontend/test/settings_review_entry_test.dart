@@ -31,7 +31,7 @@ class _LoggedInAuth extends AuthNotifier {
 }
 
 void main() {
-  testWidgets('「我的」页点数卡片下面有「日程」分组和「复盘」，点击进入 /review', (tester) async {
+  testWidgets('「我的」页点数卡片下面有「日程」分组和「目标与复盘」，点击进入 /review', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(800, 3200);
     tester.view.devicePixelRatio = 1.0;
@@ -55,10 +55,10 @@ void main() {
     await tester.pumpAndSettle();
 
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
-    expect(find.text('按月看完成情况和延期'), findsOneWidget);
-    expect([top('充值'), top('日程'), top('复盘'), top('助手设置')], orderedEquals([top('充值'), top('日程'), top('复盘'), top('助手设置')]..sort()));
+    expect(find.text('定目标，看完成情况'), findsOneWidget);
+    expect([top('充值'), top('日程'), top('目标与复盘'), top('助手设置')], orderedEquals([top('充值'), top('日程'), top('目标与复盘'), top('助手设置')]..sort()));
 
-    await tester.tap(find.text('复盘'));
+    await tester.tap(find.text('目标与复盘'));
     await tester.pumpAndSettle();
     expect(find.text('复盘页占位'), findsOneWidget);
   });

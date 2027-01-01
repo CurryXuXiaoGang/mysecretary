@@ -3,7 +3,7 @@ import { EVENTS } from '../analytics/event-manifest';
 import type { PluginQuestion } from '../plugins/plugin-chat.bridge';
 import type { ReviewGoal } from '../tasks/monthly-review';
 import type { PageContextRequest, ResolvedPageContext } from '../tasks/page-context';
-import { MONTH_PATTERN } from '../tasks/review-month';
+import { parsePeriod } from '../tasks/review-period';
 
 /** 聊天请求里 entry 的取值：聊天页、日历内嵌框、任务详情内嵌框、复盘页内嵌框、回答插件的提问 */
 export const CHAT_ENTRIES = EVENTS.message_sent.fields.entry.values;
@@ -30,13 +30,28 @@ function IsRealDate(options?: ValidationOptions) {
   };
 }
 
-/** 聊天请求带来的上下文：用户正在看哪一天、哪条任务、哪个月的复盘，或者在回答哪个插件到点问的那句话 */
-export type ChatContextRequest = PageContextRequest | { type: 'plugin'; pluginId?: string } | { type: 'review'; month?: string };
+function IsPeriodKey(options?: ValidationOptions) {
+  return (target: object, propertyName: string) => {
+    registerDecorator({
+      name: 'isPeriodKey',
+      target: target.constructor,
+      propertyName,
+      options,
+      validator: {
+        validate: (value: unknown) => typeof value === 'string' && parsePeriod(value) !== null,
+        defaultMessage: () => 'period must be a valid period key (YYYY, YYYY-MM, YYYY-Qn, YYYYWnn)',
+      },
+    });
+  };
+}
 
-/** 用户在复盘页看的这个月：到期的目标（最多 20 个，omitted 是没列出的个数）和存着的建议 */
+/** 聊天请求带来的上下文：用户正在看哪一天、哪条任务、哪一期的复盘，或者在回答哪个插件到点问的那句话 */
+export type ChatContextRequest = PageContextRequest | { type: 'plugin'; pluginId?: string } | { type: 'review'; period?: string };
+
+/** 用户在复盘页看的这一期：到期的目标（最多 20 个，omitted 是没列出的个数）和存着的建议 */
 export interface ReviewPageContext {
   kind: 'review';
-  month: string;
+  period: string;
   goals: ReviewGoal[];
   omitted: number;
   advice: string | null;
@@ -64,6 +79,6 @@ export class ChatContextDto {
   pluginId?: string;
 
   @ValidateIf((o: ChatContextDto) => o.type === 'review')
-  @Matches(MONTH_PATTERN)
-  month?: string;
+  @IsPeriodKey()
+  period?: string;
 }

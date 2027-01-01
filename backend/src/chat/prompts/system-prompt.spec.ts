@@ -87,6 +87,20 @@ describe('系统提示词', () => {
     expect(prompt).toContain('call the tool again every time');
   });
 
+  it('规则 3：说了节奏就拆、只说结果不拆、说了节奏但说别排也不拆（中英文）', () => {
+    const zh = service.buildSystemPrompt(USER, 'zh');
+    expect(zh).toContain('要求排进日程、要求提醒，或说了做什么和多久做一次（节奏');
+    expect(zh).toContain('每周健身 3 次');
+    expect(zh).toContain('这个月每周跑 3 次步');
+    expect(zh).toContain('只说结果（如减重 2 公斤、读 24 本书）→ 不拆');
+    expect(zh).toContain('说了节奏但说别排、记着就行 → 不拆');
+    const en = service.buildSystemPrompt(USER, 'en');
+    expect(en).toContain('how often (a rhythm');
+    expect(en).toContain('work out 3 times a week');
+    expect(en).toContain('only an outcome (e.g. "lose 2 kg", "read 24 books") → don\'t split');
+    expect(en).toContain('a rhythm but says not to schedule it');
+  });
+
   it('中文规则 10、11：按意思判断做完、拿不准选最像的并说明、写明不标记的边界', () => {
     const prompt = service.buildSystemPrompt(USER, 'zh');
     expect(prompt).toContain('看话的意思');

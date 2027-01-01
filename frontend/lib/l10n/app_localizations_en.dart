@@ -2328,7 +2328,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'It will also leave the market. People who installed it can keep using it.';
 
   @override
-  String get reviewTitle => 'Review';
+  String get reviewTitle => 'Goals & review';
 
   @override
   String get reviewPreviousMonth => 'Previous month';
@@ -2476,10 +2476,10 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count goals need your answer',
-      one: '$count goal needs your answer',
+      other: '$count goals need your answer: mark them',
+      one: '$count goal needs your answer: mark it',
     );
-    return '$_temp0: tell your secretary below whether you made it.';
+    return '$_temp0 Achieved or Missed.';
   }
 
   @override
@@ -2515,7 +2515,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsSectionPlan => 'Schedule';
 
   @override
-  String get settingsReviewHint => 'What you finished and postponed each month';
+  String get settingsReviewHint => 'Your goals and what you finished';
 
   @override
   String get remoteEntry => 'Connect an external service';
@@ -2601,4 +2601,170 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get remoteMark =>
       'This one only reads (if wrong, your secretary may change their data without being asked)';
+
+  @override
+  String get reviewViewWeek => 'Week';
+
+  @override
+  String get reviewViewMonth => 'Month';
+
+  @override
+  String get reviewViewQuarter => 'Quarter';
+
+  @override
+  String get reviewViewYear => 'Year';
+
+  @override
+  String get reviewPrevWeek => 'Previous week';
+
+  @override
+  String get reviewNextWeek => 'Next week';
+
+  @override
+  String get reviewPrevQuarter => 'Previous quarter';
+
+  @override
+  String get reviewNextQuarter => 'Next quarter';
+
+  @override
+  String get reviewPrevYear => 'Previous year';
+
+  @override
+  String get reviewNextYear => 'Next year';
+
+  @override
+  String get reviewSoFarWeek => 'So far this week';
+
+  @override
+  String get reviewSoFarQuarter => 'So far this quarter';
+
+  @override
+  String get reviewSoFarYear => 'So far this year';
+
+  @override
+  String reviewWeekTitle(String start, String end) {
+    return '$start – $end';
+  }
+
+  @override
+  String reviewQuarterTitle(int year, int quarter) {
+    return 'Q$quarter $year';
+  }
+
+  @override
+  String get reviewEmptyWeek => 'Nothing to review this week';
+
+  @override
+  String get reviewEmptyQuarter => 'Nothing to review this quarter';
+
+  @override
+  String get reviewEmptyYear => 'Nothing to review this year';
+
+  @override
+  String reviewGoalsTitleWeek(int achieved, int total) {
+    return 'Goals this week · $achieved of $total achieved';
+  }
+
+  @override
+  String reviewGoalsTitleQuarter(int achieved, int total) {
+    return 'Goals this quarter · $achieved of $total achieved';
+  }
+
+  @override
+  String reviewGoalsTitleYear(int achieved, int total) {
+    return 'Goals this year · $achieved of $total achieved';
+  }
+
+  @override
+  String get reviewGoalsTitleWeekNone => 'Goals this week';
+
+  @override
+  String get reviewGoalsTitleQuarterNone => 'Goals this quarter';
+
+  @override
+  String get reviewGoalsTitleYearNone => 'Goals this year';
+
+  @override
+  String get reviewGoalsHintWeek =>
+      'No goals due this week yet. Tell your secretary one below, such as \"run twice this week\", and check here whether you made it.';
+
+  @override
+  String get reviewGoalsHintQuarter =>
+      'No goals due this quarter yet. Tell your secretary one below, such as \"get my driving licence this quarter\", and check here whether you made it.';
+
+  @override
+  String get reviewGoalsHintYear =>
+      'No goals due this year yet. Tell your secretary one below, such as \"read 12 books this year\", and check here whether you made it.';
+
+  @override
+  String get reviewGoalsNested =>
+      'Includes smaller goals due in this period. Mark one once and it changes everywhere.';
+
+  @override
+  String get reviewOverdueTitle => 'Past due, not confirmed';
+
+  @override
+  String get reviewLaterTitle => 'Due later';
+
+  @override
+  String get reviewGoalQuarter => 'Quarter goal';
+
+  @override
+  String get reviewGoalNoSplit => 'Not split into tasks';
+
+  @override
+  String get reviewGoalNote => 'Reason (optional)';
+
+  @override
+  String reviewGoalDropConfirm(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count practice sessions',
+      one: '$count practice session',
+    );
+    return 'Marking this as Missed also deletes $_temp0 you haven\'t done yet. Continue?';
+  }
+
+  @override
+  String get reviewAdviceIntroWeek =>
+      'Looks at this week\'s numbers and goals, then suggests how to plan next week.';
+
+  @override
+  String get reviewAdviceIntroQuarter =>
+      'Looks at this quarter\'s numbers and goals, then suggests how to plan next quarter.';
+
+  @override
+  String get reviewAdviceIntroYear =>
+      'Looks at this year\'s numbers and goals, then suggests how to plan next year.';
+
+  @override
+  String get inlineChatHintReviewWeek => 'Tell your secretary about this week…';
+
+  @override
+  String get inlineChatHintReviewQuarter =>
+      'Tell your secretary about this quarter…';
+
+  @override
+  String get inlineChatHintReviewYear => 'Tell your secretary about this year…';
+
+  @override
+  String get levelQuarter => 'Quarter';
+
+  @override
+  String get taskGoal => 'Goal';
+
+  @override
+  String get taskGoalNone => 'None';
+
+  @override
+  String taskGoalLinked(int total, int done) {
+    String _temp0 = intl.Intl.pluralLogic(
+      total,
+      locale: localeName,
+      other: '$total tasks',
+      one: '$total task',
+    );
+    return '$_temp0 for this goal, $done checked off';
+  }
 }

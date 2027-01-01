@@ -22,7 +22,7 @@ vi.setConfig({ testTimeout: 30_000 });
 const ds: DataSource | null = await createTestDataSource(PURGE_ENTITIES);
 afterAll(async () => { await destroyTestDataSource(ds); });
 
-const REVIEW: ChatContextRequest = { type: 'review', month: '2026-12' };
+const REVIEW: ChatContextRequest = { type: 'review', period: '2026-12' };
 const CHAT_PAGE = null;
 const HEADER = '═══ 用户此刻正在看 ═══';
 const ADVICE = '跑步改到周末早上，每周 1 次。\n读书放到睡前半小时。';
@@ -131,6 +131,20 @@ describe.skipIf(!ds)('在复盘页跟秘书说（真库、真模块，只有模�
     ]);
     expect(section()).toContain(ADVICE);
     expect(prompt).not.toMatch(/十一月|别人/);
+  });
+
+  // 隐私政策：复盘页聊天只带这一期到期的目标，「之前到期」「以后到期」两组不发
+  it('之前到期还没确认的、以后到期的目标不告诉模型', async () => {
+    await addGoal('本月目标');
+    await addGoal('过期没标的目标', { period_start: '2026-10-01', period_end: '2026-10-31' });
+    await addGoal('以后到期的目标', { period_start: '2027-02-01', period_end: '2027-02-28' });
+    const { overdueCount, laterCount } = await moduleRef.get(TasksService, { strict: false }).getMonthlyReview(me, '2026-12', '2026-12-27');
+    expect([overdueCount, laterCount]).toEqual([1, 1]);
+
+    await say('这个月怎么样');
+
+    expect(goalLines()).toHaveLength(1);
+    expect(prompt).not.toMatch(/过期没标的目标|以后到期的目标/);
   });
 
   it('到期没有，按用户时区的今天算：同一刻，上海已经过了 20 号，洛杉矶还没过', async () => {

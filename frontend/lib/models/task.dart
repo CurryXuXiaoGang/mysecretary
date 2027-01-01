@@ -20,6 +20,7 @@ extension TaskLabels on Task {
       case 2: return l.taskLevelMonth;
       case 3: return l.taskLevelWeek;
       case 4: return l.taskLevelDay;
+      case 5: return l.levelQuarter;
       default: return l.taskLevelUnknown;
     }
   }
@@ -36,7 +37,7 @@ class Task {
   final String id;
   final String userId;
   final String? parentId;
-  final int level; // 1=年, 2=月, 3=周, 4=日
+  final int level; // 1=年, 5=季, 2=月, 3=周, 4=日
   final String title;
   final String? description;
   final String periodStart;
@@ -44,7 +45,7 @@ class Task {
   final String? startTime;
   final String? endTime;
   final int? estimatedDurationMin;
-  final int status; // 1=未完成/进行中, 2=已完成, 3=已取消, 4=没做到（只有年、月、周目标）
+  final int status; // 1=未完成/进行中, 2=已完成, 3=已取消, 4=没做到（只有目标）
   final String? outcomeNote; // 没做到的原因
   final int source; // 1=聊天创建, 2=拆解生成, 3=批量计算
   final bool syncedToSystemCalendar;

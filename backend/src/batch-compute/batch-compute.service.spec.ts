@@ -7,6 +7,7 @@ import { Task } from '../tasks/entities/task.entity';
 import { BatchComputeLog } from './entities/batch-compute-log.entity';
 import { BatchComputeService } from './batch-compute.service';
 import { addDays } from '../common/clock.util';
+import { todayCN } from '../common/date.util';
 import { testAnalytics } from '../analytics/testing/analytics-stub';
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -235,6 +236,68 @@ describe.skipIf(!ds)('夜间批量排期：写入规则（writeTasks）', () => 
 
     expect(await titlesOn(DAY)).toEqual(['聊天里拆的', 'B 的任务']);
     expect(lines).toEqual([`用户 ${userId}：同一目标同一天已有任务，丢弃 1 个`]);
+  });
+
+  const sentToModel = () => {
+    const invoke = vi.fn(async (_messages: Array<{ content: string }>) => ({ content: JSON.stringify(llmOutput) }));
+    service = serviceWith(invoke);
+    return { invoke, titles: () => [...invoke.mock.calls[0][0][1].content.split('已有日程安排')[0].matchAll(/"title": "(.*)"/g)].map((m) => m[1]) };
+  };
+  const goalWith = async (title: string, over: { level?: number; end?: string; autoSplit?: boolean | null } = {}) => {
+    const id = await insertTask(userId, { level: over.level ?? 2, title, start: null, end: null });
+    await ds!.query('UPDATE tasks SET period_end = COALESCE($1, period_end), auto_split = $2 WHERE id = $3', [over.end ?? null, over.autoSplit ?? null, id]);
+    return id;
+  };
+
+  it('不拆的和过期的目标不交给模型；季目标、到期日是当天的照交', async () => {
+    const today = todayCN('Asia/Shanghai');
+    await goalWith('不拆', { autoSplit: false });
+    await goalWith('过期', { end: addDays(today, -1) });
+    await goalWith('今天到期', { end: today });
+    await goalWith('季目标', { level: 5, autoSplit: true });
+    await goalWith('老目标');
+    const model = sentToModel();
+
+    await run();
+
+    expect(model.titles()).toEqual(['今天到期', '季目标', '老目标']);
+  });
+
+  it('只有不拆和过期的目标：不调模型', async () => {
+    await goalWith('不拆', { autoSplit: false });
+    await goalWith('过期', { end: addDays(todayCN('Asia/Shanghai'), -1) });
+    const model = sentToModel();
+
+    await run();
+
+    expect(model.invoke).not.toHaveBeenCalled();
+  });
+
+  it('模型指向没交给它的目标：去掉这个指向，任务照写；指向交给它的保留', async () => {
+    const goal = await goalWith('交给它的');
+    const unsplit = await goalWith('不拆', { autoSplit: false });
+    llmOutput = [
+      { ...gen('a', '07:00', '08:00'), parent_id: Number(goal) },
+      { ...gen('b', '08:00', '09:00'), parent_id: unsplit },
+      { ...gen('c', '09:00', '10:00'), parent_id: 999999 },
+      { ...gen('d', '10:00', '11:00'), parent_id: '每周健身' },
+    ];
+
+    await run();
+
+    expect((await rows()).map((t: { title: string; parent_id: string | null }) => [t.title, t.parent_id])).toEqual([['a', goal], ['b', null], ['c', null], ['d', null]]);
+  });
+
+  it('归到目标的任务也算这个目标当天已有', async () => {
+    const goal = await goalWith('减重');
+    const linked = await insertTask(userId, { title: '爬山', start: '06:00', end: '06:20' });
+    await ds!.query('UPDATE tasks SET goal_id = $1 WHERE id = $2', [goal, linked]);
+    llmOutput = [{ ...gen('又一条', '07:00', '07:20'), parent_id: goal }, { ...gen('别的日子', '07:00', '07:20', OTHER_DAY), parent_id: goal }];
+
+    await run();
+
+    expect(await titlesOn(DAY)).toEqual(['爬山']);
+    expect(await titlesOn(OTHER_DAY)).toEqual(['别的日子']);
   });
 
   it('窗口里没有任何任务的新日子被补上', async () => {
@@ -673,7 +736,9 @@ describe.skipIf(!ds)('夜间排期：重排逾期未完成的任务', () => {
     [3, 0, '夜间排期任务（source=3）挪入后，落点那天被视为已排好，模型不再补'],
     [1, 1, '手动任务（source=1）挪入后，落点那天仍被补'],
   ])('source=%i 的逾期任务挪入此前空着的日子后，下一晚模型生成的任务被写入 %i 条（%s）', async (source, created) => {
-    await insertTask(userId, { level: 3, title: '周目标', date: TODAY, start: null, end: null, minutes: null });
+    const goal = await insertTask(userId, { level: 3, title: '周目标', date: TODAY, start: null, end: null, minutes: null });
+    // 第二晚跑的时候这个周目标还没过期
+    await ds!.query('UPDATE tasks SET period_end = $1 WHERE id = $2', ['2026-12-27', goal]);
     await insertTask(userId, { title: '会议', date: TODAY, start: '18:00', end: '19:00', status: 2 });
     const id = await insertTask(userId, { source });
 

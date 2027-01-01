@@ -426,17 +426,35 @@ const MAX_LISTED = 5;
 const MAX_NOTE = 30;
 const shortNote = (note: string): string => (note.length > MAX_NOTE ? `${cutText(note, MAX_NOTE)}…` : note);
 /** 复盘页上重做以后还空口说「记下了」：改发这句，列出目标现在记着的结果。用户在问的，这就是回答；在说结果的，看得出这次没记上 */
-export function recordedText(month: string, goals: Array<Pick<ReviewGoal, 'title' | 'outcome' | 'note'>>, language: Language): string {
+export function recordedText(period: string, goals: Array<Pick<ReviewGoal, 'title' | 'outcome' | 'note'>>, language: Language): string {
   const recorded = goals.filter(({ outcome }) => outcome === 'achieved' || outcome === 'missed');
   const listed = recorded.slice(0, MAX_LISTED);
   const more = recorded.length > MAX_LISTED;
   if (language === 'en') {
-    const name = new Date(`${month}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    let name: string;
+    if (/^\d{4}$/.test(period)) {
+      name = period;
+    } else if (/^\d{4}-Q(\d)$/.test(period)) {
+      name = `Q${period.slice(-1)} ${period.slice(0, 4)}`;
+    } else if (/^\d{4}W(\d{2})$/.test(period)) {
+      name = `Week ${Number(period.slice(5))}`;
+    } else {
+      name = new Date(`${period}-01T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    }
     if (recorded.length === 0) return `No tasks were changed this time, and none of ${name}'s goals has a result yet. Tell me again what to record.`;
     const results = listed.map(({ title, outcome, note }) => `"${title}" ${outcome}${note ? ` (${shortNote(note)})` : ''}`).join(', ');
     return `No tasks were changed this time. Results on record for ${name}'s goals: ${results}${more ? '; the rest are on the review page' : ''}. To record anything else, tell me again.`;
   }
-  const name = `${Number(month.slice(5))} 月`;
+  let name: string;
+  if (/^\d{4}$/.test(period)) {
+    name = `${period}年`;
+  } else if (/^\d{4}-Q(\d)$/.test(period)) {
+    name = `第${period.slice(-1)}季度`;
+  } else if (/^\d{4}W(\d{2})$/.test(period)) {
+    name = `第${Number(period.slice(5))}周`;
+  } else {
+    name = `${Number(period.slice(5))} 月`;
+  }
   if (recorded.length === 0) return `这次没有改动任务，${name}的目标也都还没有结果。要记什么，再跟我说一声。`;
   const results = listed.map(({ title, outcome, note }) => `「${title}」${outcome === 'achieved' ? '达成了' : '没做到'}${note ? `（${shortNote(note)}）` : ''}`).join('，');
   return `这次没有改动任务。${name}的目标现在记着的结果：${results}${more ? '，其余的看复盘页' : ''}。要记别的，再跟我说一声。`;
@@ -447,6 +465,12 @@ const RESET_HINTS: Record<Language, string> = {
   en: 'If the user wants the test data cleared or reset, call reset_test_account and reply only after it succeeds.',
 };
 export const resetCorrectionHint = (language: Language): string => RESET_HINTS[language];
+
+/** 用户消息里提到了「目标」或 goal，表示在讨论目标 */
+export function mentionsGoalKeyword(message: string, language: Language = 'zh'): boolean {
+  if (language === 'en') return /\bgoal\b/i.test(message);
+  return /目标/.test(message);
+}
 
 // 只在复盘页加，接在纠正提示后面。里面举的例句要发得出去，不能又被 claimsNoted 认成声称记好了
 const RECORD_HINTS: Record<Language, string> = {

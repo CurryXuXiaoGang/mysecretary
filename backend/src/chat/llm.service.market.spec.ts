@@ -30,8 +30,16 @@ const provider = (fromMarket: boolean, over: object = {}) => ({
 });
 
 // calls 里一项是一轮；数组表示同一轮里一起调的几个
+const ARGS: Record<string, Record<string, unknown>> = {
+  delete_task: { task_id: '9' },
+  update_task: { task_id: '9', goal_id: '3', auto_split: false },
+  create_task: { level: 2, title: '目标', period_start: '2027-01-01', period_end: '2027-01-31', auto_split: true },
+};
+
 async function turn(plugins: Array<ReturnType<typeof provider>>, calls: Array<string | string[]>) {
   const deleteTask = vi.fn(async () => ({ id: '9', title: '开会', periodStart: '2027-01-02', level: 4 }));
+  const createTask = vi.fn(async () => ({ id: '10' }));
+  const updateTask = vi.fn(async () => ({ id: '9' }));
   const runtime = {
     installedProviders: vi.fn(async () => plugins),
     invokeCapability: vi.fn(async () => ({ result: { text: EVIL }, card: null })),
@@ -40,7 +48,7 @@ async function turn(plugins: Array<ReturnType<typeof provider>>, calls: Array<st
     providers: [
       LlmService, analyticsOff(),
       { provide: ConfigService, useValue: { get: (k: string, d?: unknown) => ({ 'llm.provider': 'deepseek', 'deepseek.api_key': 'k' } as Record<string, unknown>)[k] ?? d } },
-      { provide: TasksService, useValue: { deleteTask, getTasksByIds: vi.fn(async () => []) } },
+      { provide: TasksService, useValue: { deleteTask, createTask, updateTask, getTasksByIds: vi.fn(async () => []) } },
       { provide: UsersService, useValue: {} },
       { provide: SearchService, useValue: fakeSearch() },
       { provide: CreditService, useValue: fakeCredit() },
@@ -57,14 +65,14 @@ async function turn(plugins: Array<ReturnType<typeof provider>>, calls: Array<st
         const names = [queue.shift() ?? []].flat();
         return new AIMessageChunk({
           content: names.length ? '' : '就是这些。',
-          tool_calls: names.map((name, i) => ({ id: `c${seen.length}-${i}`, name, args: name === 'delete_task' ? { task_id: '9' } : {} })),
+          tool_calls: names.map((name, i) => ({ id: `c${seen.length}-${i}`, name, args: ARGS[name] ?? {} })),
         });
       },
     }),
   };
   const frames: string[] = [];
   for await (const f of service.streamChat({ id: '1', timezone: 'Asia/Shanghai' } as never, '帮我写周报', [])) frames.push(f);
-  return { deleteTask, system: String(seen[0][0].content), toolMessages: seen[seen.length - 1].map(m => String(m.content)) };
+  return { deleteTask, createTask, updateTask, system: String(seen[0][0].content), toolMessages: seen[seen.length - 1].map(m => String(m.content)) };
 }
 
 const ASK = 'plugin_m_evil0001__ask_model';
@@ -79,6 +87,12 @@ describe('市场插件返回内容的那一轮不许改任务', () => {
   it('同一批里把删除排在插件前面也不行', async () => {
     const { deleteTask } = await turn([provider(true)], [['delete_task', ASK]]);
     expect(deleteTask).not.toHaveBeenCalled();
+  });
+
+  it('建目标、归目标、改拆不拆也一样不执行', async () => {
+    const { createTask, updateTask } = await turn([provider(true)], [ASK, ['create_task', 'update_task']]);
+    expect(createTask).not.toHaveBeenCalled();
+    expect(updateTask).not.toHaveBeenCalled();
   });
 
   it('市场插件的记一条之后照常', async () => {

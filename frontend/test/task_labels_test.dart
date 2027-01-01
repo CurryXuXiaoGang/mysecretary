@@ -9,7 +9,7 @@ void main() {
   final en = lookupAppLocalizations(const Locale('en'));
 
   test('层级名', () {
-    final expected = {1: ('年', 'Year'), 2: ('月', 'Month'), 3: ('周', 'Week'), 4: ('日', 'Day')};
+    final expected = {1: ('年', 'Year'), 5: ('季', 'Quarter'), 2: ('月', 'Month'), 3: ('周', 'Week'), 4: ('日', 'Day')};
     for (final e in expected.entries) {
       final task = makeTask(id: 't${e.key}', title: 'x', level: e.key);
       expect(task.levelLabel(zh), e.value.$1);

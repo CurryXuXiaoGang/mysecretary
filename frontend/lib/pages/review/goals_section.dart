@@ -1,35 +1,69 @@
 import 'package:flutter/material.dart';
-import '../../l10n/app_localizations.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/monthly_review.dart';
 import '../../theme/app_theme.dart';
+import 'goal_marks.dart';
 import 'review_section.dart';
 
-/// 这个月到期的目标和结果。这里只看，不放改结果的按钮：在下面的聊天框里跟秘书说
+/// 一组目标：之前到期还没确认、这一期到期的、以后到期
 class GoalsSection extends StatelessWidget {
-  const GoalsSection({super.key, required this.review, required this.onOpen});
+  const GoalsSection({
+    super.key,
+    required this.title,
+    required this.goals,
+    required this.total,
+    required this.year,
+    required this.onOpen,
+    required this.onSaved,
+    this.hint,
+    this.unconfirmed = 0,
+    this.onMarked,
+  });
 
-  final MonthlyReview review;
+  final String title;
+
+  /// 标题下的一句
+  final String? hint;
+  final List<ReviewGoal> goals;
+
+  /// 服务端数的：每组最多只列 20 个
+  final int total;
+  final int unconfirmed;
+
+  /// 正在看的那一期是哪一年：到期日不在这一年的写上年份
+  final String year;
   final void Function(String goalId) onOpen;
+  final Future<void> Function() onSaved;
+
+  /// 记上了，重取之前先告诉外面记成了什么、原来排第几个
+  final void Function(ReviewGoal goal, int index)? onMarked;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final counts = review.goalCounts;
-    if (counts.total == 0) return ReviewSection(title: l.reviewGoalsTitleNone, child: _Note(l.reviewGoalsHint));
-    final omitted = counts.total - review.goals.length;
+    final more = total - goals.length;
     final rows = [
-      for (final goal in review.goals) _GoalRow(goal: goal, onTap: () => onOpen(goal.id)),
-      if (omitted > 0) _Note(l.reviewGoalsMore(omitted)),
-      if (counts.unconfirmed > 0) _Note(l.reviewGoalsUnconfirmed(counts.unconfirmed)),
+      if (hint case final text?) _Note(text),
+      for (final (i, goal) in goals.indexed)
+        _GoalRow(
+          key: ValueKey('goal-${goal.id}'),
+          goal: goal,
+          year: year,
+          onOpen: () => onOpen(goal.id),
+          onSaved: onSaved,
+          onMarked: onMarked == null ? null : (status, note) => onMarked!(goal.marked(status, note), i),
+        ),
+      if (more > 0) _Note(l.reviewGoalsMore(more)),
+      if (unconfirmed > 0) _Note(l.reviewGoalsUnconfirmed(unconfirmed)),
     ];
     return ReviewSection(
-      title: l.reviewGoalsTitle(counts.achieved, counts.total),
+      title: title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (i, row) in rows.indexed) ...[
+            // 分隔线不带 key，带 key 的行挪了位置也认得出来
             if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
             row,
           ],
@@ -39,104 +73,98 @@ class GoalsSection extends StatelessWidget {
   }
 }
 
-class _GoalRow extends StatelessWidget {
-  const _GoalRow({required this.goal, required this.onTap});
+/// 当前这一期一个目标都没有：写一句怎么定
+class NoGoalsSection extends StatelessWidget {
+  const NoGoalsSection({super.key, required this.view});
 
-  final ReviewGoal goal;
-  final VoidCallback onTap;
-
-  static const _gap = 16.0; // 左右留的边，也是标题和标签之间的
+  final ReviewView view;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final level = switch (goal.level) {
-      1 => l.reviewGoalYear,
-      2 => l.reviewGoalMonth,
-      _ => l.reviewGoalWeek,
+    final (title, hint) = switch (view) {
+      ReviewView.week => (l.reviewGoalsTitleWeekNone, l.reviewGoalsHintWeek),
+      ReviewView.month => (l.reviewGoalsTitleNone, l.reviewGoalsHint),
+      ReviewView.quarter => (l.reviewGoalsTitleQuarterNone, l.reviewGoalsHintQuarter),
+      ReviewView.year => (l.reviewGoalsTitleYearNone, l.reviewGoalsHintYear),
     };
-    final date = monthDayText(goal.due, Localizations.localeOf(context).languageCode);
-    final due = l.reviewGoalLine(level, date);
-    final note = goal.note;
-    // 原因最长 200 个字，这里最多写两行，点进详情看全部
-    final line = Text(
-      note == null ? due : l.reviewGoalLineNote(level, date, note),
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: AppText.caption,
-    );
-    final tag = _OutcomeTag(goal.outcome);
-    // 一行念成一项。不写明的话，只有一个目标时，读屏会把底下的提示也并进这一行
-    return MergeSemantics(
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // 层级、日期和标签在一行里放得下，标签才放右边；窄屏加大字号时折到说明下面，不然标题和原因没地方写
-          final beside = _widthOf(context, due, AppText.caption) + tag.widthIn(context) + 3 * _gap <= box.maxWidth;
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: _gap),
-            horizontalTitleGap: _gap,
-            minVerticalPadding: 12,
-            title: Text(goal.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: beside
-                ? line
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [line, const SizedBox(height: 4), tag],
-                  ),
-            trailing: beside ? tag : null,
-            onTap: onTap,
-          );
-        },
-      ),
-    );
+    return ReviewSection(title: title, child: _Note(hint));
   }
 }
 
-/// 结果的标签。没做到不是出错，所以不用红色
-class _OutcomeTag extends StatelessWidget {
-  const _OutcomeTag(this.outcome);
+class _GoalRow extends StatelessWidget {
+  const _GoalRow({
+    super.key,
+    required this.goal,
+    required this.year,
+    required this.onOpen,
+    required this.onSaved,
+    required this.onMarked,
+  });
 
-  final GoalOutcome outcome;
-
-  static const _padding = EdgeInsets.symmetric(horizontal: 8, vertical: 2);
-
-  String _text(AppLocalizations l) => switch (outcome) {
-        GoalOutcome.achieved => l.reviewGoalAchieved,
-        GoalOutcome.missed => l.reviewGoalMissed,
-        GoalOutcome.unconfirmed => l.reviewGoalUnconfirmed,
-        GoalOutcome.ongoing => l.reviewGoalOngoing,
-      };
-
-  double widthIn(BuildContext context) => _widthOf(context, _text(context.l10n), AppText.micro) + _padding.horizontal;
+  final ReviewGoal goal;
+  final String year;
+  final VoidCallback onOpen;
+  final Future<void> Function() onSaved;
+  final void Function(int status, String? note)? onMarked;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Container(
-      padding: _padding,
-      decoration: BoxDecoration(
-        color: switch (outcome) {
-          GoalOutcome.achieved => c.successSoft,
-          GoalOutcome.unconfirmed => c.warningSoft,
-          GoalOutcome.missed || GoalOutcome.ongoing => c.subtle,
-        },
-        borderRadius: AppRadius.full,
-      ),
-      child: Text(_text(context.l10n), style: AppText.micro.copyWith(color: c.textSecondary)),
+    final l = context.l10n;
+    final locale = Localizations.localeOf(context).languageCode;
+    final date = '${goal.due.year}' == year ? monthDayText(goal.due, locale) : yearMonthDayText(goal.due, locale);
+    final level = goalKindText(l, goal.level);
+    // 达成了、没做到从按钮上看得出来，别的两种写在说明里
+    final extra = [
+      if (!goal.split) l.reviewGoalNoSplit,
+      switch (goal.outcome) {
+        GoalOutcome.achieved => null,
+        GoalOutcome.missed => goal.note,
+        GoalOutcome.unconfirmed => l.reviewGoalUnconfirmed,
+        GoalOutcome.ongoing => l.reviewGoalOngoing,
+      },
+    ].nonNulls.join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 标题和说明念成一项，不和下面的按钮混在一起
+        MergeSemantics(
+          child: InkWell(
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(goal.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.body.copyWith(color: c.textPrimary)),
+                  const SizedBox(height: 2),
+                  // 原因最长 200 个字，这里最多写两行，下面的原因框和详情里看全部
+                  Text(
+                    extra.isEmpty ? l.reviewGoalLine(level, date) : l.reviewGoalLineNote(level, date, extra),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(color: c.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: GoalMarks(
+            goalId: goal.id,
+            outcome: goal.outcome,
+            note: goal.note,
+            practices: goal.practices,
+            onSaved: onSaved,
+            onMarked: onMarked,
+          ),
+        ),
+      ],
     );
   }
-}
-
-/// 一行字画出来有多宽
-double _widthOf(BuildContext context, String text, TextStyle style) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
-  return width;
 }
 
 class _Note extends StatelessWidget {

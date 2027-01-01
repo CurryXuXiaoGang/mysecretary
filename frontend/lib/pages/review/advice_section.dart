@@ -14,13 +14,13 @@ import 'review_section.dart';
 /// 发布途中后端失败或退回旧版时没有这个接口，它答的 404 是英文原话，不能拿给用户看
 bool _noSuchRoute(Object? error) => error is DioException && error.response?.statusCode == 404;
 
-/// 秘书对这个月的建议：存着的直接显示，点了才写、写成了才扣点。没取到、没写成都只影响这一块。
-/// 用月份做 key，一个月一个：上个月的「正在写」、报错和晚到的结果，翻月以后都不会带过来
+/// 秘书对这一期的建议：存着的直接显示，点了才写、写成了才扣点。没取到、没写成都只影响这一块。
+/// 用周期编号做 key，一期一个：上一期的「正在写」、报错和晚到的结果，翻页以后都不会带过来
 class AdviceSection extends ConsumerStatefulWidget {
   const AdviceSection({super.key, required this.review});
 
-  /// 这个月的复盘。换成重取过的一份时，建议也跟着重取：数字变了，它可能过时了
-  final MonthlyReview review;
+  /// 这一期的复盘。换成重取过的一份时，建议也跟着重取：数字变了，它可能过时了
+  final PeriodReview review;
 
   @override
   ConsumerState<AdviceSection> createState() => _AdviceSectionState();
@@ -55,7 +55,7 @@ class _AdviceSectionState extends ConsumerState<AdviceSection> {
   /// [quiet] 复盘重取以后、没写成以后用：没取到就留着现在的样子
   Future<void> _load({bool quiet = false}) async {
     try {
-      final advice = await ApiService().getReviewAdvice(widget.review.month);
+      final advice = await ApiService().getReviewAdvice(widget.review.period);
       if (!mounted) return;
       final shown = _advice;
       // 刚写好之前就去取的，晚到了：比手上的旧，不用
@@ -86,7 +86,7 @@ class _AdviceSectionState extends ConsumerState<AdviceSection> {
       _writeError = null;
     });
     try {
-      _advice = await ApiService().writeReviewAdvice(widget.review.month, seen: _advice?.writtenAt);
+      _advice = await ApiService().writeReviewAdvice(widget.review.period, seen: _advice?.writtenAt);
     } catch (e) {
       debugPrint('写建议失败: $e');
       _writeError = e;
@@ -131,7 +131,14 @@ class _AdviceSectionState extends ConsumerState<AdviceSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (advice == null)
-          Text(l.reviewAdviceIntro, style: body)
+          Text(
+              switch (widget.review.view) {
+                ReviewView.week => l.reviewAdviceIntroWeek,
+                ReviewView.month => l.reviewAdviceIntro,
+                ReviewView.quarter => l.reviewAdviceIntroQuarter,
+                ReviewView.year => l.reviewAdviceIntroYear,
+              },
+              style: body)
         else ...[
           for (final (i, line) in advice.text.split('\n').indexed) ...[
             if (i > 0) const SizedBox(height: 10),
