@@ -115,15 +115,10 @@ class _GoalRow extends StatelessWidget {
     final locale = Localizations.localeOf(context).languageCode;
     final date = '${goal.due.year}' == year ? monthDayText(goal.due, locale) : yearMonthDayText(goal.due, locale);
     final level = goalKindText(l, goal.level);
-    // 达成了、没做到从按钮上看得出来，别的两种写在说明里
+    // 结果从下面的三个按钮上看得出来，说明里只写没做到的原因
     final extra = [
       if (!goal.split) l.reviewGoalNoSplit,
-      switch (goal.outcome) {
-        GoalOutcome.achieved => null,
-        GoalOutcome.missed => goal.note,
-        GoalOutcome.unconfirmed => l.reviewGoalUnconfirmed,
-        GoalOutcome.ongoing => l.reviewGoalOngoing,
-      },
+      if (goal.outcome == GoalOutcome.missed) goal.note,
     ].nonNulls.join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -156,6 +151,7 @@ class _GoalRow extends StatelessWidget {
           child: GoalMarks(
             goalId: goal.id,
             outcome: goal.outcome,
+            due: goal.due,
             note: goal.note,
             practices: goal.practices,
             onSaved: onSaved,

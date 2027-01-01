@@ -85,9 +85,10 @@ const comeBack = async () => { await act(async () => switchTabs()); await flush(
 const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const link = (name: RegExp) => screen.getByRole('link', { name });
 const text = () => document.querySelector('.page')!.textContent!;
-// 一个目标的两个按钮放在以它命名的一组里
+// 一个目标的三个按钮放在以它命名的一组里
 const marks = (title: string) => within(screen.getByRole('group', { name: title }));
 const pressed = (title: string) => ['达成了', '没做到'].map((name) => marks(title).getByRole('button', { name }).getAttribute('aria-pressed'));
+const open1 = (title: string) => marks(title).getByRole('button', { name: /进行中|还没确认/ });
 
 beforeEach(() => {
   localStorage.clear();
@@ -265,18 +266,20 @@ describe('复盘里的目标', () => {
   const rows = () => [...document.querySelectorAll('.goals li')].map((x) => (x.querySelector('a') ?? x).textContent);
   const HINT = '这个月还没有定目标。在下面跟秘书说一个，比如「月底前读完 2 本书」，到期了在这里看达成没有。';
 
-  it('Scenario 四种结果：写明达成了、没做到、还没确认还是进行中，没做到的写原因；标题写达成几个、共几个', async () => {
+  it('Scenario 三选一标出当前的，没做到的写原因；标题写达成几个、共几个', async () => {
     await open('/review');
     expect(text()).toContain('这个月的目标 · 达成 1 / 4');
     expect(rows()).toEqual([
-      '读完 12 本书年目标 · 到 12月31日 · 进行中', '写完季度总结月目标 · 到 12月20日',
-      '每周跑步 2 次月目标 · 到 12月20日 · 加班太多', '整理家里的照片月目标 · 到 12月25日 · 还没确认',
+      '读完 12 本书年目标 · 到 12月31日', '写完季度总结月目标 · 到 12月20日',
+      '每周跑步 2 次月目标 · 到 12月20日 · 加班太多', '整理家里的照片月目标 · 到 12月25日',
       '有 1 个还没确认，点「达成了」或「没做到」标一下。',
     ]);
     expect(link(/每周跑步 2 次.*加班太多/).getAttribute('href')).toBe('/task/33');
     expect(pressed('每周跑步 2 次')).toEqual(['false', 'true']);
     expect(pressed('写完季度总结')).toEqual(['true', 'false']);
     expect(pressed('整理家里的照片')).toEqual(['false', 'false']);
+    expect([open1('整理家里的照片').textContent, open1('整理家里的照片').getAttribute('aria-pressed')]).toEqual(['还没确认', 'true']);
+    expect(open1('写完季度总结').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('从上到下依次是总数、目标、各时段、延期最多的、建议', async () => {
@@ -384,8 +387,8 @@ describe('复盘里的目标', () => {
     await open('/review');
     expect(text()).toContain('Goals this month · 1 of 6 achieved');
     expect(rows()).toEqual([
-      'Read 12 booksYear goal · due Dec 31 · In progress', 'Write the reportMonth goal · due Dec 20',
-      'Run twice a weekMonth goal · due Dec 20 · too much overtime', 'Sort the photosWeek goal · due Dec 25 · Not confirmed',
+      'Read 12 booksYear goal · due Dec 31', 'Write the reportMonth goal · due Dec 20',
+      'Run twice a weekMonth goal · due Dec 20 · too much overtime', 'Sort the photosWeek goal · due Dec 25',
       '2 more not listed', '1 goal needs your answer: mark it Achieved or Missed.',
     ]);
     expect(text()).toContain('The numbers have changed since this was written.');
@@ -750,7 +753,7 @@ describe('复盘页的聊天框', () => {
 
   it('Scenario 说完看到变化：还停在这个月，那个目标变成没做到、写出原因，不用离开页面', async () => {
     await open('/review');
-    expect(link(/整理家里的照片/).textContent).toContain('还没确认');
+    expect(open1('整理家里的照片').getAttribute('aria-pressed')).toBe('true');
     reply = () => {
       months[''] = months['2026-12'] = withGoals(december(), [...goals().slice(0, 3), goal('34', '整理家里的照片', 2, '2026-12-25', 'missed', '一直没空')], [4, 1, 0]);
       return answered();
@@ -759,7 +762,7 @@ describe('复盘页的聊天框', () => {
     expect(sent().context).toEqual({ type: 'review', period: '2026-12' });
     expect(link(/整理家里的照片/).textContent).toBe('整理家里的照片月目标 · 到 12月25日 · 一直没空');
     expect(pressed('整理家里的照片')).toEqual(['false', 'true']);
-    expect(text()).not.toContain('还没确认');
+    expect(text()).not.toContain('个还没确认');
     expect(text()).toContain('2026年12月');
   });
 
@@ -1025,13 +1028,15 @@ describe('在页面上记结果', () => {
   const mark = (name: string) => click(marks('整理家里的照片').getByRole('button', { name }));
   const why = () => screen.queryByRole('textbox', { name: '原因（可不写）' }) as HTMLInputElement | null;
 
-  it('Scenario 在页面上标达成、点错了：个数立即更新，再点一次回到没确认', async () => {
+  it('Scenario 在页面上标达成、点错了：个数立即更新；点当前的不发请求，点「还没确认」改回去', async () => {
     await open('/review');
     await mark('达成了');
     expect(patches()).toEqual([{ status: 2 }]);
     expect(text()).toContain('达成 1 / 1');
     expect(pressed('整理家里的照片')).toEqual(['true', 'false']);
     await mark('达成了');
+    expect(patches()).toEqual([{ status: 2 }]);
+    await mark('还没确认');
     expect(patches()).toEqual([{ status: 2 }, { status: 1 }]);
     expect(pressed('整理家里的照片')).toEqual(['false', 'false']);
     expect(text()).toContain('还没确认');
@@ -1051,6 +1056,8 @@ describe('在页面上记结果', () => {
     expect(patches()[2]).toEqual({ status: 4, note: '' });
     expect(why()!.value).toBe('');
     await mark('没做到');
+    expect(patches()).toHaveLength(3);
+    await mark('还没确认');
     expect(patches()[3]).toEqual({ status: 1 });
     expect(why()).toBeNull();
   });
@@ -1117,7 +1124,7 @@ describe('在页面上记结果', () => {
       expect(requests('PATCH', '/api/tasks/37/outcome').map(([, init]) => JSON.parse(init.body))).toEqual([{ status: 4 }, { status: 4, note: '没空' }]);
       expect(why()!.value).toBe('没空');
       expect(link(/整理照片/).textContent).toContain('没空');
-      await click(marks('整理照片').getByRole('button', { name: '没做到' }));
+      await click(marks('整理照片').getByRole('button', { name: '还没确认' }));
       expect(pressed('整理照片')).toEqual(['false', 'false']);
       expect(titles()).toEqual(['整理家里的照片', '整理照片', '清书架']);
     });
@@ -1231,11 +1238,36 @@ describe('任务详情里的目标', () => {
     expect(select().value).toBe('');
   });
 
-  it('从目标拆出来的只写目标名', async () => {
+  const row = () => document.querySelector('.goalrow')!.textContent;
+  it('可以选时写只列哪些；标过结果的目标后面写结果', async () => {
+    daily = { ...daily, goalOptions: [{ id: '60', title: '减重 2 公斤', level: 2, outcome: 'achieved' }, { id: '61', title: '考下驾照', level: 5, outcome: 'missed' }] };
+    await open('/task/50');
+    expect([...select().options].map((x) => x.textContent)).toEqual(['不归', '减重 2 公斤 · 月目标 · 达成了', '考下驾照 · 季目标 · 没做到']);
+    expect(text()).toContain('只列包含这一天的目标，别的目标跟秘书说。');
+  });
+
+  it.each([
+    ['没有对得上的目标', { goalOptions: [] }, '没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。'],
+    ['挂在别的任务下面', { parentId: '5', goalOptions: [] }, '它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。'],
+  ])('%s：写原因，没有可选的', async (_, over, hint) => {
+    daily = { ...daily, ...over };
+    await open('/task/50');
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(row()).toBe(`目标不归${hint}`);
+  });
+
+  it('旧服务端没有这一项：不显示', async () => {
+    const { goal: _, goalOptions: __, ...old } = daily as Record<string, unknown>;
+    daily = old;
+    await open('/task/50');
+    expect(document.querySelector('.goalrow')).toBeNull();
+  });
+
+  it('从目标拆出来的写从哪个目标拆的', async () => {
     daily = { ...daily, parentId: '60', goal: { id: '60', title: '减重 2 公斤', level: 2, from: 'split' }, goalOptions: [] };
     await open('/task/50');
     expect(screen.queryByRole('combobox')).toBeNull();
-    expect(document.querySelector('.goalrow')!.textContent).toBe('目标减重 2 公斤');
+    expect(row()).toBe('目标减重 2 公斤它是从「减重 2 公斤」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。');
   });
 
   it('目标页：层级、不拆任务、结果按钮、归到它的事', async () => {
@@ -1248,6 +1280,22 @@ describe('任务详情里的目标', () => {
     await click(marks('减重 2 公斤').getByRole('button', { name: '达成了' }));
     expect(sent('/api/tasks/60/outcome')).toEqual([{ status: 2 }]);
     expect(pressed('减重 2 公斤')).toEqual(['true', 'false']);
+  });
+
+  it('目标页三选一：点当前的不发请求，标过的能改回进行中；过期的写还没确认', async () => {
+    target = { ...target, status: 2, outcome: 'achieved', periodEnd: '2999-12-31' };
+    await open('/task/60');
+    const mark = (name: string) => click(marks('减重 2 公斤').getByRole('button', { name }));
+    await mark('达成了');
+    expect(sent('/api/tasks/60/outcome')).toEqual([]);
+    await mark('进行中');
+    expect(sent('/api/tasks/60/outcome')).toEqual([{ status: 1 }]);
+    await mark('进行中');
+    expect(sent('/api/tasks/60/outcome')).toHaveLength(1);
+    cleanup();
+    target = { ...target, status: 2, outcome: 'achieved', periodEnd: '2020-01-31' };
+    await open('/task/60');
+    expect(open1('减重 2 公斤').textContent).toBe('还没确认');
   });
 
   it('拆的、没有归到它的事的季目标：不写不拆任务，不显示那一块；取消了的没有按钮', async () => {

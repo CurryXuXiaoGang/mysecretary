@@ -4754,6 +4754,30 @@ abstract class AppLocalizations {
   /// **'不归'**
   String get taskGoalNone;
 
+  /// No description provided for @taskGoalOnlyCovering.
+  ///
+  /// In zh, this message translates to:
+  /// **'只列包含这一天的目标，别的目标跟秘书说。'**
+  String get taskGoalOnlyCovering;
+
+  /// No description provided for @taskGoalFromSplit.
+  ///
+  /// In zh, this message translates to:
+  /// **'它是从「{title}」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。'**
+  String taskGoalFromSplit(String title);
+
+  /// No description provided for @taskGoalUnderTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。'**
+  String get taskGoalUnderTask;
+
+  /// No description provided for @taskGoalNoneCovering.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。'**
+  String get taskGoalNoneCovering;
+
   /// No description provided for @taskGoalLinked.
   ///
   /// In zh, this message translates to:

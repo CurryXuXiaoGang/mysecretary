@@ -33,16 +33,27 @@ function when(task: Task) {
     t(statusKind(task, new Date())), task.status === 4 && task.outcomeNote].filter(Boolean).join(' · ');
 }
 
-// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉
+// 标过结果的目标后面写达成了、没做到
+const outcomeTexts: Record<string, Key> = { achieved: 'reviewGoalAchieved', missed: 'reviewGoalMissed' };
+const withOutcome = (goal: { title: string; outcome?: string }, ...between: string[]) =>
+  [goal.title, ...between, goal.outcome && t(outcomeTexts[goal.outcome])].filter(Boolean).join(' · ');
+
+// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉。选不了的写明为什么
 function DailyGoal({ task, onSaved }: { task: TaskDetail; onSaved: () => unknown }) {
   const [picked, setPicked] = useState<string | null>(null); // 选了还没存的
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const { goal, goalOptions = [] } = task;
-  if (goal?.from === 'split') {
-    return <div className="card row between goalrow"><span className="weak">{t('taskGoal')}</span><span>{goal.title}</span></div>;
+  if (goal === undefined) return null; // 旧服务端没有这一项
+  const fixed = goal?.from === 'split';
+  if (fixed || task.parentId || goalOptions.length === 0) {
+    return (
+      <div className="card goalrow">
+        <div className="row between"><span className="weak">{t('taskGoal')}</span><span>{goal ? withOutcome(goal) : t('taskGoalNone')}</span></div>
+        <div className="weak">{fixed ? t('taskGoalFromSplit', { title: goal.title }) : t(task.parentId ? 'taskGoalUnderTask' : 'taskGoalNoneCovering')}</div>
+      </div>
+    );
   }
-  if (goal === undefined || task.parentId) return null; // 旧服务端没有这一项；拆出来的连不上目标时也不能选
   // 不在选的时候就存：Windows 浏览器里键盘按一下方向键就触发一次 change，会停不到要选的那个
   const current = goal?.id ?? '';
   const save = async (goalId: string) => {
@@ -64,11 +75,12 @@ function DailyGoal({ task, onSaved }: { task: TaskDetail; onSaved: () => unknown
           <span className="weak">{t('taskGoal')}</span>
           <select aria-label={t('taskGoal')} disabled={saving} value={picked ?? current} onChange={(e) => setPicked(e.target.value)}>
             <option value="">{t('taskGoalNone')}</option>
-            {goalOptions.map((x) => <option key={x.id} value={x.id}>{`${x.title} · ${t(goalKinds[x.level])}`}</option>)}
+            {goalOptions.map((x) => <option key={x.id} value={x.id}>{withOutcome(x, t(goalKinds[x.level]))}</option>)}
           </select>
         </label>
         {picked !== null && picked !== current && <button type="button" disabled={saving} onClick={onTap(() => void save(picked))}>{t('save')}</button>}
       </div>
+      <div className="weak">{t('taskGoalOnlyCovering')}</div>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );
@@ -141,7 +153,7 @@ function Detail({ id, user }: { id: string; user: User }) {
               {error && <div className="error">{error}</div>}
               {goalKinds[task.level] && task.outcome && task.status !== 3 && (
                 <GoalMarks onSaved={detail.reload}
-                  goal={{ id: task.id, title: task.title, outcome: task.outcome, note: task.outcomeNote ?? null, practices: task.practices ?? 0 }} />
+                  goal={{ id: task.id, title: task.title, periodEnd: task.periodEnd, outcome: task.outcome, note: task.outcomeNote ?? null, practices: task.practices ?? 0 }} />
               )}
             </div>
             {task.level === 4 && <DailyGoal task={task} onSaved={detail.reload} />}

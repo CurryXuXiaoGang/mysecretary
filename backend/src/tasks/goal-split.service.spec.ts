@@ -230,14 +230,14 @@ describe.skipIf(!ds)('目标可以不拆任务（服务层）', () => {
       expect((await row(task)).goal_id).toBeNull();
     });
 
-    it('拆出来的任务不能改归别处，也不能清', async () => {
+    it('拆出来的任务不能改归别处，也不能清；错误带上是从哪个目标拆的', async () => {
       const from = await goal(true);
       const task = await daily({ parent_id: from });
       const before = await all();
       const other = await goal(false);
 
       for (const goalId of [other, null]) {
-        await expect(update(task, { goalId })).rejects.toMatchObject({ key: 'task.goalNotLinkable' });
+        await expect(update(task, { goalId })).rejects.toMatchObject({ key: 'task.goalSplitFrom' });
       }
       expect((await all()).slice(0, 2)).toEqual(before);
     });

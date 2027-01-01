@@ -214,7 +214,7 @@ export class LlmService {
             ...(goal_id ? { goalId: goal_id } : {}),
           }, change);
         } catch (e) {
-          if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, {}, language) });
+          if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, e.params, language) });
           throw e;
         }
         return JSON.stringify({ done: true, id: task.id, title: task.title });
@@ -257,7 +257,7 @@ export class LlmService {
         try {
           updated = await this.tasksService.updateTask(task_id, userId, fields as any, change, user.timezone);
         } catch (e) {
-          if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, {}, language) });
+          if (e instanceof TaskUpdateError) return JSON.stringify({ error: t(e.key, e.params, language) });
           throw e;
         }
         if (!updated) return JSON.stringify({ error: t('task.notFound', {}, language) });
@@ -284,7 +284,7 @@ export class LlmService {
           estimated_duration_min: z.number().optional().describe('预计耗时（分钟）'),
           description: z.string().optional().describe('任务描述'),
           auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆，false=只记目标不拆（会把今天起还没打勾的拆出来的任务一并删掉）；不改时不传'),
-          goal_id: z.string().nullable().optional().describe('日级别专用: 所归属的目标编号；传 null 清掉归属'),
+          goal_id: z.string().nullable().optional().describe('日级别专用: 所归属的目标编号；传 null 清掉归属。已经达成或没做到的目标也能归，归属不改它的结果'),
         }),
       },
     );

@@ -147,7 +147,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                 RadioListTile(
                   value: goal['id'] as String,
                   toggleable: true,
-                  title: Text('${goal['title']} · ${goalKindText(l, goal['level'] as int)}'),
+                  title: Text([goal['title'] as String, goalKindText(l, goal['level'] as int), if (_outcomeText(goal) case final outcome?) outcome].join(' · ')),
                 ),
             ],
           ),
@@ -311,6 +311,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
             key: ValueKey('marks-${task.id}'),
             goalId: task.id,
             outcome: outcome,
+            due: DateTime.parse(task.periodEnd),
             note: task.outcomeNote,
             practices: _detail!['practices'] as int? ?? 0,
             onSaved: _reload,
@@ -363,15 +364,31 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     );
   }
 
-  /// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉
+  /// 标过结果的目标后面写达成了、没做到
+  String? _outcomeText(Map<String, dynamic>? goal) => switch (goal?['outcome']) {
+        'achieved' => context.l10n.reviewGoalAchieved,
+        'missed' => context.l10n.reviewGoalMissed,
+        _ => null,
+      };
+
+  /// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉。选不了的写明为什么
   List<Widget> _goalRow(Task task) {
     final c = context.colors;
     final l = context.l10n;
     final goal = _detail!['goal'] as Map<String, dynamic>?;
     final fixed = goal?['from'] == 'split';
-    // 旧服务端没有这一项；拆出来的连不上目标时也不能选
-    if (!_detail!.containsKey('goal') || (!fixed && task.parentId != null)) return const [];
+    // 旧服务端没有这一项
+    if (!_detail!.containsKey('goal')) return const [];
     final options = (_detail!['goalOptions'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+    final under = !fixed && task.parentId != null;
+    final locked = fixed || under || options.isEmpty;
+    final hint = fixed
+        ? l.taskGoalFromSplit(goal!['title'] as String)
+        : under
+            ? l.taskGoalUnderTask
+            : options.isEmpty
+                ? l.taskGoalNoneCovering
+                : l.taskGoalOnlyCovering;
     return [
       const SizedBox(height: 8),
       Material(
@@ -380,7 +397,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         borderRadius: AppRadius.md,
         child: InkWell(
           borderRadius: AppRadius.md,
-          onTap: fixed || _picking ? null : () => _pickGoal(options, goal?['id'] as String?),
+          onTap: locked || _picking ? null : () => _pickGoal(options, goal?['id'] as String?),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
@@ -390,18 +407,20 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                   Text(l.taskGoal, style: AppText.body.copyWith(color: c.textWeak)),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(goal?['title'] as String? ?? l.taskGoalNone,
+                    child: Text(goal == null ? l.taskGoalNone : [goal['title'] as String, if (_outcomeText(goal) case final outcome?) outcome].join(' · '),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end, style: AppText.body.copyWith(color: c.textPrimary)),
                   ),
-                  if (!fixed) Icon(Icons.chevron_right, size: 20, color: c.textWeak),
+                  if (!locked) Icon(Icons.chevron_right, size: 20, color: c.textWeak),
                 ],
               ),
             ),
           ),
         ),
       ),
+      const SizedBox(height: 6),
+      Text(hint, style: AppText.caption.copyWith(color: c.textWeak)),
       if (_goalError case final error?) ...[
         const SizedBox(height: 8),
         Text(error, style: AppText.caption.copyWith(color: c.danger)),
