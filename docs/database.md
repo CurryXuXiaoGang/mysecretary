@@ -68,7 +68,9 @@ erDiagram
 | `user_id`、`parent_id` | 所属用户、上级任务（日级可为空） |
 | `level` | 1 年、5 季、2 月、3 周、4 日（季是后加的，编号顺序不等于大小顺序） |
 | `auto_split` | 目标拆不拆（`boolean`，可空）：`false` 不拆，`true` 和空都算拆（空是上线前就有的目标）；日级任务为空 |
-| `goal_id` | 日级任务归到哪个目标（`bigint`，可空，不建外键）：只记在没有 `parent_id` 的日级任务上；目标删掉后悬着，读时按同一用户、是目标来核对，撤销删除后又连上 |
+| `goal_ids` | 日级任务另外算在哪些目标里（`bigint[]`，默认空）：「算在哪些目标里」是上级链里最近的目标加上这一列；不建外键，目标删掉后编号悬着，读时按同一用户、是目标来核对，撤销删除后又连上 |
+| `dropped_goal_ids` | 从它拆出来、后来被用户去掉了的目标（`bigint[]`，默认空）：只给夜间排期用，不给它在这一天再补 |
+| `goal_id` | 旧列，下一版删：写目标时记 `goal_ids` 的第一个，读时并进 `goal_ids` |
 | `title`、`description` | 标题、详细描述 |
 | `period_start`、`period_end` | 覆盖的起止日期（`date`）；日级两者相同 |
 | `start_time`、`end_time`、`estimated_duration_min` | 仅日级使用：当天几点到几点、预计耗时 |
@@ -258,6 +260,7 @@ erDiagram
 | `2027-01-02-standalone-goals.sql` | `tasks` 增加 `auto_split`、`goal_id` 两列（可空，不建外键） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-review-categories.sql` | 新建 `review_labels`、`review_label_claims` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-plugin-market.sql` | 新建 `market_plugins`、`market_reports` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-04-multi-goal-links.sql` | `tasks` 增加 `goal_ids`、`dropped_goal_ids` 两列（`bigint[]`，默认空），从 `goal_id` 回填 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 本地开发库和云端生产库用同一组脚本，本地用 `psql ... -f`，云端用 `admin-run-sql.sh`，具体命令见 [本地开发](local-development.md) 和 [AWS 部署](aws-deployment.md)。
 

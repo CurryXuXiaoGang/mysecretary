@@ -1,14 +1,15 @@
 import { randomUUID } from 'crypto';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, EntityManager, In, MoreThanOrEqual } from 'typeorm';
+import { Repository, DataSource, EntityManager, In, MoreThanOrEqual, Raw } from 'typeorm';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { addDays, clockIn } from '../common/clock.util';
 import { dateToCN, todayCN } from '../common/date.util';
 import { Task } from './entities/task.entity';
-import { TaskChangeContext, TaskUndoService, UndoResult } from './task-undo.service';
+import { TaskChangeContext, TaskSnapshot, TaskSubtreeSnapshot, TaskUndoService, UndoResult } from './task-undo.service';
 import { TaskUpdateError, taskNotFound } from './task-errors';
 import { bySize, GOAL_LEVELS, goalRank, isGoal, isSplit } from './goal-levels';
+import { countedGoals, linkedIds, MAX_GOALS_PER_TASK } from './goal-links';
 import { cleanNote, withTaskHistory } from './task-history';
 import { lockPlanRows, lockPlans } from './task-lock';
 import { isUpcomingPractice } from './task-plan.service';
@@ -41,9 +42,15 @@ const goalBrief = ({ id, title, level, status }: GoalBrief & { status?: number }
   id: String(id), title, level: Number(level), ...(OUTCOMES[Number(status)] ? { outcome: OUTCOMES[Number(status)] } : {}),
 });
 
-/** 任务详情页多返回的：日级任务有 goal、goalOptions，目标有 split、outcome、practices、linked */
+/** 日级任务算在的一个目标：from 是怎么算进来的；locked 是照计划排的练习不能去掉的那个 */
+export type CountedGoal = GoalBrief & { from: 'split' | 'link'; locked?: true };
+
+/** updateTask 能改的：任务的列，加上要算进、要去掉的目标 */
+export type TaskFields = Partial<Task> & { addGoalIds?: string[]; removeGoalIds?: string[] };
+
+/** 任务详情页多返回的：日级任务有 goals、goalOptions，目标有 split、outcome、practices、linked */
 export interface TaskDetailExtras {
-  goal?: (GoalBrief & { from: 'split' | 'link' }) | null;
+  goals?: CountedGoal[];
   goalOptions?: GoalBrief[];
   split?: boolean;
   outcome?: GoalOutcome;
@@ -235,12 +242,8 @@ export class TasksService {
       .map((row) => ({ level: Number(row.level), title: String(row.title) }));
     const characters = Array.from(task.description ?? '');
     const truncated = characters.length > PAGE_CONTEXT_MAX_DESCRIPTION;
-    // 日级任务：带上归属目标的标题（隐私政策只带标题）
-    let goalTitle: string | null = null;
-    if (task.level === 4 && task.goalId) {
-      const goal = await this.taskRepo.findOne({ where: { id: task.goalId, userId } });
-      goalTitle = goal?.title ?? null;
-    }
+    // 日级任务：带上算在的目标的标题（隐私政策只带标题）
+    const goalTitles = task.level === 4 ? (await this.goalsOfTasks(userId, [task])).get(String(task.id))!.map((goal) => goal.title) : [];
     return {
       kind: 'task',
       task: {
@@ -250,7 +253,7 @@ export class TasksService {
         periodEnd: task.periodEnd,
         description: task.description ? characters.slice(0, PAGE_CONTEXT_MAX_DESCRIPTION).join('') : null,
         descriptionTruncated: truncated,
-        ...(task.level === 4 ? { goalTitle } : {}),
+        ...(task.level === 4 ? { goalTitles } : {}),
         ...(isGoal(task.level) ? { autoSplit: task.autoSplit } : {}),
       },
       ancestors,
@@ -285,18 +288,9 @@ export class TasksService {
     return { ...task, ...(await this.goalDetail(userId, task, timezone)) };
   }
 
-  private async goalOfDaily(userId: string, task: Task & { ancestors?: Task[] }): Promise<TaskDetailExtras> {
-    if (task.parentId) {
-      // ancestors 是原始数据库行（下划线列名），大的在前：最后一个目标就是最近的那个
-      const rows = (task.ancestors ?? []) as unknown as GoalBrief[];
-      const goal = rows.filter((row) => isGoal(Number(row.level))).pop();
-      return { goal: goal ? { ...goalBrief(goal), from: 'split' } : null, goalOptions: [] };
-    }
-    // 目标删了 goalId 还留着，连不上就是没归
-    const linked = task.goalId
-      ? await this.taskRepo.findOne({ where: { id: task.goalId, userId, level: In(GOAL_LEVELS) } })
-      : null;
-    // 现在的日期和最初安排的日期，包含任一个的都算；标过结果的也能归
+  private async goalOfDaily(userId: string, task: Task): Promise<TaskDetailExtras> {
+    const { source, linked } = (await countedGoals(this.dataSource.manager, userId, [task])).get(String(task.id))!;
+    // 现在的日期和最初安排的日期，包含任一个的都算；标过结果的也能选
     const covering = await this.reviewGoals(userId)
       .andWhere('(t.period_start <= :date AND t.period_end >= :date OR t.period_start <= :first AND t.period_end >= :first)', {
         date: task.periodStart, first: task.originalDate ?? task.periodStart,
@@ -304,19 +298,41 @@ export class TasksService {
       .orderBy('t.period_end', 'ASC')
       .addOrderBy('t.id', 'ASC')
       .getMany();
-    const options = linked && !covering.some((goal) => goal.id === linked.id) ? [...covering, linked] : covering;
+    // 已经算着的总在单子里，不管日期、取消没取消
+    const mine = [...(source ? [source] : []), ...linked];
+    const options = [...covering, ...mine.filter((goal) => !covering.some((other) => other.id === goal.id))];
     return {
-      goal: linked ? { ...goalBrief(linked), from: 'link' } : null,
+      goals: [
+        ...(source ? [{ ...goalBrief(source), from: 'split' as const, ...(task.planPractice ? { locked: true as const } : {}) }] : []),
+        ...linked.map((goal) => ({ ...goalBrief(goal), from: 'link' as const })),
+      ],
       goalOptions: options.sort(bySize).map(goalBrief),
     };
+  }
+
+  /** 这些任务里的日级任务各算在哪几个目标里，拆出来的那个在前 */
+  async goalsOfTasks(userId: string, tasks: Task[]): Promise<Map<string, Array<{ id: string; title: string }>>> {
+    const counted = await countedGoals(this.dataSource.manager, userId, tasks.filter((task) => task.level === 4));
+    return new Map([...counted].map(([id, { source, linked }]) =>
+      [id, [...(source ? [source] : []), ...linked].map((goal) => ({ id: String(goal.id), title: goal.title }))]));
   }
 
   private async goalDetail(userId: string, goal: Task, timezone?: string): Promise<TaskDetailExtras> {
     const today = todayCN(timezone);
     const practices = await this.practiceCounts(userId, [goal], today, timezone);
     const { split, outcome, practices: count } = toReviewGoal(goal, today, practices.get(goal.id) ?? 0);
-    // 从它拆出来的和归到它的日级任务，不含取消的
-    const where = [{ parentId: goal.id }, { goalId: goal.id }].map((of) => ({ ...of, userId, level: 4, status: In([1, 2]) }));
+    // 算在这个目标里的日级任务（拆出来的，含隔了几层任务的，和归过来的），不含取消的
+    const under: Array<{ id: string }> = await this.dataSource.query(
+      `WITH RECURSIVE under AS (
+        SELECT id FROM tasks WHERE parent_id = $1 AND user_id = $2 AND level = 4
+        UNION
+        SELECT t.id FROM tasks t JOIN under u ON t.parent_id = u.id WHERE t.user_id = $2 AND t.level = 4
+      )
+      SELECT id FROM under`,
+      [goal.id, userId],
+    );
+    const added = { goalIds: Raw((column) => `${column} @> ARRAY[:linkedGoal]::bigint[]`, { linkedGoal: goal.id }) };
+    const where = [{ id: In(under.map((task) => task.id)) }, { goalId: goal.id }, added].map((of) => ({ ...of, userId, level: 4, status: In([1, 2]) }));
     const [[tasks, total], done] = await Promise.all([
       this.taskRepo.findAndCount({
         select: { id: true, title: true, periodStart: true, status: true },
@@ -405,13 +421,12 @@ export class TasksService {
     return created;
   }
 
-  // 归属只记在不是从目标拆出来的日级任务上。挂到不拆的目标下面等于把它拆了，所以改记成归属
+  // 只有日级任务能算到目标里。挂到不拆的目标下面等于把它拆了，所以改记成归过去的
   private async placeUnderGoal(manager: EntityManager, data: Partial<Task>): Promise<Partial<Task>> {
     const daily = data.level === 4;
-    if (data.goalId) {
-      if (!daily || data.parentId) throw new TaskUpdateError('task.badGoal');
-      await this.requireGoal(manager, data.userId, data.goalId);
-    }
+    let goalIds = [...new Set(data.goalIds ?? [])];
+    if (goalIds.length > 0 && !daily) throw new TaskUpdateError('task.badGoal');
+    for (const goalId of goalIds) await this.requireGoal(manager, data.userId, goalId);
     // 上级得是自己的任务：编号是模型给的
     let parent: Task | null = null;
     if (data.parentId) {
@@ -421,40 +436,162 @@ export class TasksService {
     if (!daily) return data;
 
     const task = { ...data, autoSplit: null };
-    if (!parent || !isGoal(parent.level) || isSplit(parent)) return task;
-    await this.requireGoal(manager, task.userId, parent.id);
-    return { ...task, parentId: null, goalId: parent.id };
+    let source: string | null = null;
+    if (parent && isGoal(parent.level) && !isSplit(parent)) {
+      await this.requireGoal(manager, task.userId, parent.id);
+      goalIds = [...new Set([String(parent.id), ...goalIds])];
+      task.parentId = null;
+    } else if (parent) {
+      source = isGoal(parent.level)
+        ? String(parent.id)
+        : (await countedGoals(manager, task.userId, [{ id: '', parentId: String(parent.id) }])).get('')!.source?.id ?? null;
+      goalIds = goalIds.filter((id) => id !== source);
+    }
+    if (goalIds.length + (source ? 1 : 0) > MAX_GOALS_PER_TASK) throw new TaskUpdateError('task.tooManyGoals');
+    return { ...task, goalIds, goalId: goalIds[0] ?? null };
   }
 
-  // 自己的、没有取消的目标；keep 是已经归着的那个，取消了也能原样留着。编号是模型或客户端给的，不像编号的不拿去查
-  private async requireGoal(manager: EntityManager, userId: string, goalId: string, keep?: string | null): Promise<void> {
+  // 自己的、没有取消的目标；kept 是已经算着的那些，取消了也能原样留着。编号是模型或客户端给的，不像编号的不拿去查
+  private async requireGoal(manager: EntityManager, userId: string, goalId: string, kept: string[] = []): Promise<void> {
     const goal = /^\d{1,18}$/.test(goalId) ? await manager.getRepository(Task).findOne({ where: { id: goalId, userId } }) : null;
-    if (!goal || !isGoal(goal.level) || (goal.status === 3 && goal.id !== keep)) throw new TaskUpdateError('task.badGoal');
+    if (!goal || !isGoal(goal.level) || (goal.status === 3 && !kept.includes(String(goal.id)))) throw new TaskUpdateError('task.badGoal');
   }
 
-  // 改成不拆：从这个目标拆出来的、今天及以后还没打勾的删掉。归过来的（goal_id）不动。返回删掉几条
+  // 加上、去掉几个目标以后，这条任务（调用方已经锁住）要写的几列；什么都没变是 null。只传加和去掉：传整张单子的话后写的会盖掉先写的
+  private async changeGoals(
+    manager: EntityManager, task: Task, add: string[], remove: string[],
+  ): Promise<Pick<Task, 'parentId' | 'goalId' | 'goalIds' | 'droppedGoalIds'> | null> {
+    if (add.length === 0 && remove.length === 0) return null;
+    if (task.level !== 4) throw new TaskUpdateError('task.goalNotLinkable');
+    const { userId } = task;
+    const source = (await countedGoals(manager, userId, [task])).get(String(task.id))!.source;
+    const sourceId = source ? String(source.id) : null;
+    const linked = linkedIds(task);
+    const mine = [...linked, ...(sourceId ? [sourceId] : [])];
+    // 又加又去掉的（换的时候整张带上了）当加
+    const adding = [...new Set(add)], removing = new Set(remove.filter((id) => !adding.includes(id)));
+    for (const id of adding) await this.requireGoal(manager, userId, id, mine);
+    // 去掉：已经算着的（目标删了的也行），或者自己的目标（另一处刚去掉过，不算错）
+    for (const id of removing) if (!mine.includes(id)) await this.requireGoal(manager, userId, id, [id]);
+
+    let parentId = task.parentId;
+    const dropped = (task.droppedGoalIds ?? []).map(String);
+    if (sourceId && removing.has(sourceId)) {
+      if (task.planPractice) throw new TaskUpdateError('task.goalPlanLocked', { title: source!.title });
+      parentId = null;
+      // 记下来夜里不补。重新加上也不拿掉：之后再去掉时它已经不是拆出来的了，认不出来
+      if (!dropped.includes(sourceId)) dropped.push(sourceId);
+    }
+    const goalIds = linked.filter((id) => !removing.has(id));
+    for (const id of adding) if (!goalIds.includes(id) && !(parentId && id === sourceId)) goalIds.push(id);
+
+    if (adding.some((id) => !mine.includes(id))) {
+      const after = (await countedGoals(manager, userId, [{ id: task.id, parentId, goalIds, goalId: null }])).get(String(task.id))!;
+      if (after.linked.length + (after.source ? 1 : 0) > MAX_GOALS_PER_TASK) throw new TaskUpdateError('task.tooManyGoals');
+    }
+    const same = parentId === task.parentId && goalIds.join() === linked.join() && dropped.length === (task.droppedGoalIds ?? []).length;
+    return same ? null : { parentId, goalId: goalIds[0] ?? null, goalIds, droppedGoalIds: dropped };
+  }
+
+  // 目标删掉、取消、改成不拆时，本来要跟着走的日级任务里还算在别处（gone 以外、没取消的目标）的：只摘掉和原目标的关系。
+  // candidates 是快照行，上级在前；留下的那条下面的跟着它走，不用再看。返回留下几条
+  private async keepElsewhere(
+    manager: EntityManager, userId: string, root: Task | TaskSnapshot, candidates: TaskSnapshot[], gone: Set<string>,
+    change?: TaskChangeContext,
+  ): Promise<number> {
+    const linkedOf = (row: TaskSnapshot) => linkedIds({ goalIds: row.goal_ids as string[], goalId: row.goal_id as string | null });
+    const live = new Set<string>((await manager.query(
+      'SELECT id::text AS id FROM tasks WHERE user_id = $1 AND level = ANY($2::int[]) AND status <> 3 AND id = ANY($3::bigint[])',
+      [userId, GOAL_LEVELS, candidates.flatMap(linkedOf)],
+    )).map((row: { id: string }) => row.id).filter((id: string) => !gone.has(id)));
+
+    // 每条任务是从哪个目标拆出来的：上级是目标就是它，不然跟着上级
+    const sources = new Map<string, string>([[String(root.id), String(root.id)]]);
+    const kept = new Set<string>();
+    let count = 0;
+    for (const row of candidates) {
+      const id = String(row.id), parent = String(row.parent_id);
+      sources.set(id, isGoal(Number(row.level)) ? id : sources.get(parent) ?? String(root.id));
+      if (kept.has(parent)) {
+        kept.add(id);
+        continue;
+      }
+      const goalIds = linkedOf(row);
+      if (Number(row.level) !== 4 || Number(row.status) === 2 || !goalIds.some((goal) => live.has(goal))) continue;
+
+      const before = change ? await this.taskUndoService.snapshotTask(manager, id, userId) : null;
+      const dropped = [...new Set([...((row.dropped_goal_ids as string[] | null) ?? []), sources.get(id)!])];
+      await manager.getRepository(Task).update({ id, userId }, { parentId: null, goalIds, goalId: goalIds[0], droppedGoalIds: dropped });
+      if (change) {
+        const after = await this.taskUndoService.snapshotTask(manager, id, userId);
+        await this.taskUndoService.recordOperation(manager, change, { kind: 'update', taskId: id, before, after });
+      }
+      kept.add(id);
+      count++;
+    }
+    return count;
+  }
+
+  // 删目标时要跟着走的下级里还算在别处的先摘出来。一起删掉的目标不算「别处」；已达成的子目标会留下，算。
+  // 照计划排的练习不摘：没做的（过没过钟点都算）照原来删掉，不管还算在哪
+  private keepFromDelete(manager: EntityManager, userId: string, tree: TaskSubtreeSnapshot): Promise<number> {
+    if (!isGoal(Number(tree.task.level))) return Promise.resolve(0);
+    const dying = tree.descendants.filter((row) => isGoal(Number(row.level)) && Number(row.status) !== 2);
+    const gone = new Set([tree.task, ...dying].map((row) => String(row.id)));
+    return this.keepElsewhere(manager, userId, tree.task, tree.descendants.filter((row) => !row.plan_practice), gone);
+  }
+
+  // 改成不拆：从这个目标拆出来的、今天及以后还没打勾的删掉，还算在别处的留下。归过来的不动
   private async removeSplitTasks(
     manager: EntityManager, goal: Task, change?: TaskChangeContext, timezone?: string,
-  ): Promise<number> {
+  ): Promise<{ removed: number; kept: number }> {
     const today = dateToCN(new Date(), timezone || 'Asia/Shanghai');
-    const open = await manager.getRepository(Task).find({
+    const repo = manager.getRepository(Task);
+    const open = await repo.find({
       where: { userId: goal.userId, parentId: goal.id, level: 4, status: 1, periodStart: MoreThanOrEqual(today) },
       order: { id: 'ASC' },
       // 打勾不走每个用户那把锁：正在打的等它写完，打上了的就不在这里面了
       lock: { mode: 'pessimistic_write' },
     });
-    await this.taskUndoService.removeTasks(manager, open.map((task) => task.id), goal.userId, change);
-    return open.length;
+    const candidates: TaskSnapshot[] = [];
+    for (const task of open) {
+      const tree = await this.taskUndoService.captureTaskSubtree(manager, task.id, goal.userId);
+      candidates.push(tree!.task, ...tree!.descendants);
+    }
+    const kept = await this.keepElsewhere(manager, goal.userId, goal, candidates, new Set([String(goal.id)]), change);
+    const left = await repo.find({ where: { userId: goal.userId, parentId: goal.id, id: In(open.map((task) => task.id)) }, order: { id: 'ASC' } });
+    await this.taskUndoService.removeTasks(manager, left.map((task) => task.id), goal.userId, change);
+    return { removed: left.length, kept };
   }
 
-  /** practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带。splitRemoved：改成不拆时删掉几条，只有改成不拆才带 */
+  // 取消目标：直接从它拆出来、没打勾、还算在别处的摘出来。练习照提前结束的删法，不归这里
+  private async keepFromCancel(manager: EntityManager, goal: Task, change?: TaskChangeContext): Promise<number> {
+    const open = await manager.getRepository(Task).find({
+      where: { userId: goal.userId, parentId: goal.id, level: 4, status: 1 },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    const candidates: TaskSnapshot[] = [];
+    for (const task of open) {
+      if (!task.planPractice) candidates.push((await this.taskUndoService.snapshotTask(manager, task.id, goal.userId))!);
+    }
+    return this.keepElsewhere(manager, goal.userId, goal, candidates, new Set([String(goal.id)]), change);
+  }
+
+  /**
+   * practicesRemoved：照计划排的目标提前结束，一起删掉了几次练习；没有就不带。splitRemoved：改成不拆时删掉几条，只有改成不拆才带。
+   * tasksKept：因为还算在别的目标里而留下几条，有才带。goals：传了加、去掉目标时，现在算在的目标名
+   */
   async updateTask(
-    taskId: string, userId: string, fields: Partial<Task>, change?: TaskChangeContext, timezone?: string,
+    taskId: string, userId: string, fields: TaskFields, change?: TaskChangeContext, timezone?: string,
     // 页面上的操作：不记使用统计，取消了的目标不能记结果，什么都没变的不记撤销批次
     { fromPage = false } = {},
-  ): Promise<(Task & { practicesRemoved?: number; splitRemoved?: number }) | null> {
+  ): Promise<(Task & { practicesRemoved?: number; splitRemoved?: number; tasksKept?: number; goals?: string[] }) | null> {
+    const { addGoalIds = [], removeGoalIds = [], ...columns } = fields;
+    const linking = addGoalIds.length + removeGoalIds.length > 0;
     let previous: Task;
     let untouched = false;
+    let goalsChanged = false;
     const updated = await this.dataSource.transaction(async (manager) => {
       // 正在照计划排的等它写完再读：不然记下的是它写之前的样子，撤销时会把目标上说好的钟点也退回去
       await lockPlans(manager, userId);
@@ -472,31 +609,25 @@ export class TasksService {
       }
       if (fields.autoSplit !== undefined && existing.level === 4) throw new TaskUpdateError('task.onlyGoalSplit');
       if (fields.autoSplit === false && existing.planSchedule) throw new TaskUpdateError('task.planAlwaysSplit');
-      // 清归属而本来就没归着、同时还改别的：当没传，不让整次修改失败
-      if (fields.goalId === null && !existing.goalId && Object.keys(fields).length > 1) {
-        const { goalId: _, ...rest } = fields;
-        fields = rest;
-      }
-      if (fields.goalId !== undefined) {
-        if (existing.level === 4 && existing.parentId) {
-          const chain = await this.getAncestorChain(userId, taskId);
-          const source = chain.filter((row) => isGoal(Number(row.level))).pop();
-          if (source) throw new TaskUpdateError('task.goalSplitFrom', { title: source.title });
-        }
-        if (existing.level !== 4 || existing.parentId) throw new TaskUpdateError('task.goalNotLinkable');
-        if (fields.goalId !== null) await this.requireGoal(manager, userId, fields.goalId, existing.goalId);
-      }
-      if (fromPage && this.sameAs(existing, fields)) {
+      const goals = await this.changeGoals(manager, existing, addGoalIds, removeGoalIds);
+      goalsChanged = goals !== null;
+      // 目标没变又没改别的（另一处刚改过、重复说一遍）：算办好了，不记撤销批次
+      if (!goals && ((linking && Object.keys(columns).length === 0) || (fromPage && this.sameAs(existing, columns)))) {
         untouched = true;
-        return existing;
+        return this.withGoalTitles(manager, userId, existing, linking);
       }
-      const set = withTaskHistory(fields);
+      const set = { ...withTaskHistory(columns), ...goals };
       if (Object.keys(set).length === 0) throw new TaskUpdateError('task.nothingToChange');
       const before = change ? await this.taskUndoService.snapshotTask(manager, taskId, userId) : null;
+      const cancelling = columns.status === 3 && existing.status !== 3 && isGoal(existing.level);
+      // 在删练习之前摘：摘出来的就不在它下面了
+      const keptFromCancel = cancelling ? await this.keepFromCancel(manager, existing, change) : 0;
       await repo.update({ id: taskId, userId }, set);
       const saved = await repo.findOne({ where: { id: taskId, userId } });
-      const practicesRemoved = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, fields.status, change, timezone) : 0;
-      const splitRemoved = fields.autoSplit === false ? await this.removeSplitTasks(manager, saved, change, timezone) : undefined;
+      const ended = existing.planSchedule ? await this.endPlanEarly(manager, existing, saved, columns.status, change, timezone) : { removed: 0, kept: 0 };
+      const practicesRemoved = ended.removed;
+      const split = columns.autoSplit === false ? await this.removeSplitTasks(manager, saved, change, timezone) : undefined;
+      const tasksKept = keptFromCancel + ended.kept + (split?.kept ?? 0);
       if (change) {
         const after = await this.taskUndoService.snapshotTask(manager, taskId, userId);
         await this.taskUndoService.recordOperation(manager, change, {
@@ -506,17 +637,26 @@ export class TasksService {
           after,
         });
       }
-      return Object.assign(saved, practicesRemoved > 0 && { practicesRemoved }, splitRemoved !== undefined && { splitRemoved });
+      return Object.assign(
+        await this.withGoalTitles(manager, userId, saved, linking),
+        practicesRemoved > 0 && { practicesRemoved }, split && { splitRemoved: split.removed }, tasksKept > 0 && { tasksKept },
+      );
     });
-    if (updated && !fromPage && !untouched) this.recordUpdate(previous, updated, Object.keys(fields) as Array<keyof Task>, timezone);
+    const recorded = [...Object.keys(columns), ...(goalsChanged ? ['goalIds'] : [])] as Array<keyof Task>;
+    if (updated && !fromPage && !untouched) this.recordUpdate(previous, updated, recorded, timezone);
     return updated;
   }
 
-  // 页面只改这三样。原因没给是不动它，给 null 是清掉
-  private sameAs(task: Task, { status, outcomeNote, goalId }: Partial<Task>): boolean {
+  // 页面上改列的只有这两样（目标另算）。原因没给是不动它，给 null 是清掉
+  private sameAs(task: Task, { status, outcomeNote }: Partial<Task>): boolean {
     return (status === undefined || status === task.status)
-      && (outcomeNote === undefined || cleanNote(outcomeNote) === (task.outcomeNote ?? ''))
-      && (goalId === undefined || goalId === task.goalId);
+      && (outcomeNote === undefined || cleanNote(outcomeNote) === (task.outcomeNote ?? ''));
+  }
+
+  private async withGoalTitles(manager: EntityManager, userId: string, task: Task, wanted: boolean): Promise<Task & { goals?: string[] }> {
+    if (!wanted) return task;
+    const { source, linked } = (await countedGoals(manager, userId, [task])).get(String(task.id))!;
+    return Object.assign(task, { goals: [...(source ? [source] : []), ...linked].map((goal) => goal.title) });
   }
 
   // 页面上记目标的结果。层级建了就不变，在事务外看一眼够了
@@ -529,31 +669,32 @@ export class TasksService {
     await this.pageUpdate(taskId, userId, { status, outcomeNote }, timezone);
   }
 
-  // 页面上给日级任务选目标，goalId 是 null 表示不归
-  async setTaskGoal(taskId: string, userId: string, goalId: string | null, timezone?: string): Promise<void> {
-    await this.pageUpdate(taskId, userId, { goalId }, timezone);
+  // 页面上给日级任务加、去掉目标
+  async changeTaskGoals(taskId: string, userId: string, add: string[], remove: string[], timezone?: string): Promise<void> {
+    await this.pageUpdate(taskId, userId, { addGoalIds: add, removeGoalIds: remove }, timezone);
   }
 
-  // 认可猜的目标：一批任务归到同一个目标，记成一批撤销记录。有一件不合适就整批不改
-  async setTasksGoal(taskIds: string[], userId: string, goalId: string): Promise<void> {
+  // 认可猜的目标：给一批任务加上同一个目标，记成一批撤销记录。有一件不合适就整批不改
+  async addGoalToTasks(taskIds: string[], userId: string, goalId: string): Promise<void> {
     const change = { userId, batchKey: randomUUID(), sourceMessageId: null };
     await this.withLinkable(taskIds, userId, goalId, async (manager, tasks) => {
       for (const task of tasks) {
-        if (task.goalId === goalId) continue;
+        const goals = await this.changeGoals(manager, task, [goalId], []);
+        if (!goals) continue;
         const before = await this.taskUndoService.snapshotTask(manager, task.id, userId);
-        await manager.getRepository(Task).update({ id: task.id, userId }, { goalId });
+        await manager.getRepository(Task).update({ id: task.id, userId }, goals);
         const after = await this.taskUndoService.snapshotTask(manager, task.id, userId);
         await this.taskUndoService.recordOperation(manager, change, { kind: 'update', taskId: String(task.id), before, after });
       }
     });
   }
 
-  // 只查能不能归到这个目标，返回这些任务的标题
+  // 只查能不能加到这个目标，返回这些任务的标题
   async checkTasksGoal(taskIds: string[], userId: string, goalId: string): Promise<string[]> {
     return this.withLinkable(taskIds, userId, goalId, async (_manager, tasks) => tasks.map((task) => task.title));
   }
 
-  // 都得是自己的、没有上级的日级任务，目标是自己的没取消的目标；在同一个事务里做 fn
+  // 都得是自己的日级任务，目标是自己的没取消的目标；在同一个事务里做 fn
   private async withLinkable<T>(
     taskIds: string[], userId: string, goalId: string, fn: (manager: EntityManager, tasks: Task[]) => Promise<T>,
   ): Promise<T> {
@@ -565,7 +706,7 @@ export class TasksService {
           where: { userId, id: In(taskIds) }, order: { id: 'ASC' }, lock: { mode: 'pessimistic_write' },
         });
         if (tasks.length !== taskIds.length) throw taskNotFound();
-        if (tasks.some((task) => task.level !== 4 || task.parentId)) throw new TaskUpdateError('task.goalNotLinkable');
+        if (tasks.some((task) => task.level !== 4)) throw new TaskUpdateError('task.goalNotLinkable');
         await this.requireGoal(manager, userId, goalId);
         return fn(manager, tasks);
       });
@@ -576,7 +717,7 @@ export class TasksService {
   }
 
   // 页面上的修改：单独记成一批（没有来源消息），之后可以被「撤销上一次修改」还原
-  private async pageUpdate(taskId: string, userId: string, fields: Partial<Task>, timezone?: string): Promise<void> {
+  private async pageUpdate(taskId: string, userId: string, fields: TaskFields, timezone?: string): Promise<void> {
     const change = { userId, batchKey: randomUUID(), sourceMessageId: null };
     try {
       if (!(await this.updateTask(taskId, userId, fields, change, timezone, { fromPage: true }))) throw taskNotFound();
@@ -587,17 +728,18 @@ export class TasksService {
   }
 
   // 照计划排的目标提前结束了，后面的练习一起删掉：最后一天往前改的，删那天以后的；取消、没做到的，删还没到钟点的。
-  // 标成完成的不删：秘书认错一次，后面的就全没了。排到哪天也退回去，以后又接着练，夜里才接得上。返回删掉几次
+  // 标成完成的不删：秘书认错一次，后面的就全没了。排到哪天也退回去，以后又接着练，夜里才接得上。
+  // 练习下面还算在别处的小任务（不是练习）留下。返回删掉几次、留下几条
   private async endPlanEarly(
     manager: EntityManager, before: Task, saved: Task, status: number | undefined, change?: TaskChangeContext, timezone?: string,
-  ): Promise<number> {
+  ): Promise<{ removed: number; kept: number }> {
     const now = new Date(), zone = timezone || 'Asia/Shanghai', today = dateToCN(now, zone);
     // 练到哪天为止，两样一起改的取早的。看的是存进去以后的日子：模型写的可能少个 0
     const [last] = [
       ...(status === 3 || status === 4 ? [addDays(today, -1)] : []),
       ...(saved.periodEnd < before.periodEnd ? [saved.periodEnd] : []),
     ].sort();
-    if (!last) return 0;
+    if (!last) return { removed: 0, kept: 0 };
 
     const { id, userId } = saved, { through } = before.planSchedule, repo = manager.getRepository(Task);
     saved.planSchedule = { ...before.planSchedule, through: through < last ? through : last };
@@ -605,8 +747,11 @@ export class TasksService {
     await lockPlanRows(manager, userId);
     const practices = await repo.find({ where: { userId, parentId: id }, order: { id: 'ASC' } });
     const late = practices.filter((task) => task.periodStart > last && isUpcomingPractice(task, { today, clock: clockIn(now, zone) }));
+    const under: TaskSnapshot[] = [];
+    for (const task of late) under.push(...(await this.taskUndoService.captureTaskSubtree(manager, task.id, userId))!.descendants);
+    const kept = await this.keepElsewhere(manager, userId, saved, under.filter((row) => !row.plan_practice), new Set([String(id)]), change);
     await this.taskUndoService.removeTasks(manager, late.map((task) => task.id), userId, change);
-    return late.length;
+    return { removed: late.length, kept };
   }
 
   // 日级任务在未完成和已完成之间变，算勾选；其余的变化合成一条修改。值没变的不记
@@ -641,7 +786,11 @@ export class TasksService {
     throw new BadRequestException(task.level !== 4 ? t('task.onlyDayCheckable') : t('task.cancelledNotCheckable'));
   }
 
-  async deleteTask(taskId: string, userId: string, change?: TaskChangeContext): Promise<boolean> {
+  // onKept：删目标时因为还算在别的目标里而留下几条
+  async deleteTask(
+    taskId: string, userId: string, change?: TaskChangeContext, { onKept }: { onKept?: (count: number) => void } = {},
+  ): Promise<boolean> {
+    let kept = 0;
     const deleted = await this.dataSource.transaction(async (manager) => {
       // 正在照计划排的等它写完：不然刚建的练习还挂在目标下面，目标删不掉
       await lockPlans(manager, userId);
@@ -650,7 +799,8 @@ export class TasksService {
       const tree = await this.taskUndoService.captureTaskSubtree(manager, taskId, userId);
       if (!tree) return null;
 
-      // 已完成的下级保留（parent_id 置 null），未完成的级联删除
+      // 已完成的下级保留（parent_id 置 null），还算在别处的也留下，其余未完成的级联删除
+      kept = await this.keepFromDelete(manager, userId, tree);
       await this.taskUndoService.deleteTaskSubtree(manager, taskId, userId);
       if (change) {
         await this.taskUndoService.recordOperation(manager, change, {
@@ -662,6 +812,7 @@ export class TasksService {
       return tree.task;
     });
     if (!deleted) return false;
+    if (kept > 0) onKept?.(kept);
     void this.analytics.record(userId, 'task_deleted', { level: Number(deleted.level), via: 'chat' });
     return true;
   }

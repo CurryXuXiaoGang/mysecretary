@@ -15,7 +15,7 @@ const lookup = { period_start: '2026-12-21', period_end: '2026-12-21' };
 
 describe('LlmService.streamChat：只查询过、没有成功修改任务，就不能说办好了', () => {
   let service: LlmService;
-  let tasks: Record<'deleteTask' | 'getMonthTasks' | 'undoLastChange', ReturnType<typeof vi.fn>>;
+  let tasks: Record<'deleteTask' | 'goalsOfTasks' | 'getMonthTasks' | 'undoLastChange', ReturnType<typeof vi.fn>>;
   let invokeCalls: unknown[][];
   let script: Array<() => AIMessageChunk>;
 
@@ -30,7 +30,7 @@ describe('LlmService.streamChat：只查询过、没有成功修改任务，就�
   beforeEach(async () => {
     tasks = {
       deleteTask: vi.fn(async () => true),
-      getMonthTasks: vi.fn(async () => []),
+      goalsOfTasks: vi.fn(async () => new Map()), getMonthTasks: vi.fn(async () => []),
       undoLastChange: vi.fn(async () => ({ done: true, reverted: { created: 1, updated: 0, deleted: 0 }, removedTasks: [], restoredTasks: [] })),
     };
     const module = await Test.createTestingModule({

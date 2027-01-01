@@ -133,7 +133,7 @@ export function pageContextSectionZh(ctx: ChatPageContext): string {
   const lines = [`- [编号 ${task.id}] ${detail.join('，')}`];
   if (task.description) lines.push(`描述：${task.description}${task.descriptionTruncated ? '（已截断）' : ''}`);
   if (ancestors.length > 0) lines.push(`上级：${ancestors.map((a) => `${LEVEL_ZH[a.level] ?? ''}「${a.title}」`).join(' > ')}`);
-  if ('goalTitle' in task && task.goalTitle) lines.push(`归属目标：「${task.goalTitle}」`);
+  if ('goalTitles' in task && task.goalTitles?.length) lines.push(`归属目标：${task.goalTitles.map((title) => `「${title}」`).join('、')}`);
   if ('autoSplit' in task && task.autoSplit !== undefined) lines.push(`拆不拆：${task.autoSplit === false ? '不拆' : '要拆'}`);
   return `${header}\n用户在任务详情页看这条任务：\n${lines.join('\n')}\n用户说「这个」「这条」「它」指这条任务，直接用上面的编号操作它（改时间、改标题、标记完成、删除都用对应的工具），不要再问是哪一条。${dataNotice}`;
 }
@@ -159,7 +159,7 @@ export function pageContextSectionEn(ctx: ChatPageContext): string {
   const lines = [`- [id ${task.id}] ${detail.join(', ')}`];
   if (task.description) lines.push(`Description: ${task.description}${task.descriptionTruncated ? ' (truncated)' : ''}`);
   if (ancestors.length > 0) lines.push(`Parents: ${ancestors.map((a) => `${LEVEL_EN[a.level] ?? ''} "${a.title}"`).join(' > ')}`);
-  if ('goalTitle' in task && task.goalTitle) lines.push(`Goal: "${task.goalTitle}"`);
+  if ('goalTitles' in task && task.goalTitles?.length) lines.push(`Goal${task.goalTitles.length > 1 ? 's' : ''}: ${task.goalTitles.map((title) => `"${title}"`).join(', ')}`);
   if ('autoSplit' in task && task.autoSplit !== undefined) lines.push(`Split: ${task.autoSplit === false ? 'no' : 'yes'}`);
   return `${header}\nThe user is looking at this task on the task detail page:\n${lines.join('\n')}\n"This one", "this task" and "it" mean this task: use the id above to act on it (change the time or title, mark it done, delete it, each with the matching tool) and don't ask which task they mean. ${dataNotice}`;
 }

@@ -1178,7 +1178,7 @@ describe('任务详情里的目标', () => {
   beforeEach(() => {
     fail = false;
     daily = {
-      ...base, id: '50', level: 4, title: '周六爬山', periodStart: '2026-12-31', periodEnd: '2026-12-31', status: 1, parentId: null, goal: null,
+      ...base, id: '50', level: 4, title: '周六爬山', periodStart: '2026-12-31', periodEnd: '2026-12-31', status: 1, parentId: null, goals: [],
       goalOptions: [{ id: '60', title: '减重 2 公斤', level: 2 }, { id: '61', title: '考下驾照', level: 5 }],
     };
     target = {
@@ -1189,9 +1189,10 @@ describe('任务详情里的目标', () => {
     const before = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
       if (init.method === 'PATCH' && fail) return json({ message: '这次没记上' }, 500);
-      if (url === '/api/tasks/50/goal') {
-        const { goalId } = JSON.parse(init.body as string);
-        daily = { ...daily, goal: goalId ? { id: goalId, title: '考下驾照', level: 5, from: 'link' } : null };
+      if (url === '/api/tasks/50/goals') {
+        const { add, remove } = JSON.parse(init.body as string), options = daily.goalOptions as { id: string }[];
+        const kept = (daily.goals as { id: string }[]).filter((x) => !remove.includes(x.id));
+        daily = { ...daily, goals: [...kept, ...options.filter((x) => add.includes(x.id)).map((x) => ({ ...x, from: 'link' }))] };
         return json({ success: true });
       }
       if (url === '/api/tasks/60/outcome') {
@@ -1204,70 +1205,143 @@ describe('任务详情里的目标', () => {
       return before(url, init);
     });
   });
-  const select = () => screen.getByRole('combobox', { name: '目标' }) as HTMLSelectElement;
-  const choose = async (value: string) => { await act(async () => { fireEvent.change(select(), { target: { value } }); }); await flush(); };
+  const row = () => document.querySelector('.goalrow')!;
+  const listed = () => [...row().querySelectorAll('li')].map((x) => x.textContent);
+  const edit = () => screen.queryByRole('button', { name: '改' });
+  const box = (name: RegExp) => screen.getByRole('checkbox', { name }) as HTMLInputElement;
+  const save = () => button('保存');
+  const ten = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(70 + i), title: `目标${i}`, level: 2 }));
+  const week = { id: '62', title: '每周运动 3 次', level: 3 };
 
-  const save = () => screen.queryByRole('button', { name: '保存' });
-  it('Scenario 详情页选：列出可选的和「不归」，点保存才记下，选不归传 null', async () => {
+  it('逐行列出算在的全部目标：拆出来的写明，标过结果的写结果', async () => {
+    daily = { ...daily, goals: [{ ...week, from: 'split' }, { id: '60', title: '减重 2 公斤', level: 2, outcome: 'achieved', from: 'link' }] };
     await open('/task/50');
-    expect([...select().options].map((x) => x.textContent)).toEqual(['不归', '减重 2 公斤 · 月目标', '考下驾照 · 季目标']);
-    expect(select().value).toBe('');
-    expect(save()).toBeNull();
-    // Windows 浏览器里按方向键每一下都触发 change：换来换去都不存
-    await choose('60');
-    await choose('61');
-    expect(sent('/api/tasks/50/goal')).toEqual([]);
-    await choose('');
-    expect(save()).toBeNull();
-    await choose('61');
-    await click(save()!);
-    expect(select().value).toBe('61');
-    expect(save()).toBeNull();
-    await choose('');
-    await click(save()!);
-    expect(sent('/api/tasks/50/goal')).toEqual([{ goalId: '61' }, { goalId: null }]);
-    expect(select().value).toBe('');
+    expect(listed()).toEqual(['每周运动 3 次 · 周目标 · 从它拆出来的', '减重 2 公斤 · 月目标 · 达成了']);
+    expect(screen.queryByRole('checkbox', { name: /减重/ })).toBeNull();
   });
 
-  it('选目标没成功：写原因，还是原来的', async () => {
+  it('一个都没有：写明，可以点「改」', async () => {
+    await open('/task/50');
+    expect(row().textContent).toContain('还没算在任何目标里');
+    expect(edit()).toBeTruthy();
+  });
+
+  it('Scenario 详情页选：勾两个保存，只发加上的；再改只发变化的', async () => {
+    await open('/task/50');
+    await click(edit()!);
+    expect(screen.getByRole('group', { name: '选目标（最多 10 个）' }).textContent).toContain('只列包含这一天的目标，别的目标跟秘书说。');
+    await click(box(/减重 2 公斤/));
+    await click(box(/考下驾照/));
+    expect(sent('/api/tasks/50/goals')).toEqual([]);
+    await click(save());
+    expect(listed()).toEqual(['减重 2 公斤 · 月目标', '考下驾照 · 季目标']);
+    expect(screen.queryByRole('checkbox', { name: /减重/ })).toBeNull();
+    expect(document.activeElement).toBe(edit());
+    await click(edit()!);
+    await click(box(/减重 2 公斤/));
+    await click(save());
+    expect(sent('/api/tasks/50/goals')).toEqual([{ add: ['60', '61'], remove: [] }, { add: [], remove: ['60'] }]);
+    expect(listed()).toEqual(['考下驾照 · 季目标']);
+  });
+
+  it('没有变化点保存、勾了又去掉、取消、按 Esc：都不发请求', async () => {
+    await open('/task/50');
+    await click(edit()!);
+    await click(box(/减重/));
+    await click(box(/减重/));
+    await click(save());
+    await click(edit()!);
+    await click(box(/减重/));
+    await click(button('取消'));
+    await click(edit()!);
+    expect(box(/减重/).checked).toBe(false);
+    await act(async () => { fireEvent.keyDown(box(/减重/), { key: 'Escape' }); });
+    expect(screen.queryByRole('checkbox', { name: /减重/ })).toBeNull();
+    expect(sent('/api/tasks/50/goals')).toEqual([]);
+  });
+
+  it('拆出来的目标默认勾着，能去掉', async () => {
+    daily = { ...daily, parentId: '62', goals: [{ ...week, from: 'split' }], goalOptions: [week] };
+    await open('/task/50');
+    await click(edit()!);
+    expect(box(/每周运动/).checked).toBe(true);
+    expect(box(/每周运动/).closest('label')!.textContent).toBe('每周运动 3 次周目标 · 从它拆出来的');
+    await click(box(/每周运动/));
+    await click(save());
+    expect(sent('/api/tasks/50/goals')).toEqual([{ add: [], remove: ['62'] }]);
+  });
+
+  it('照计划排的练习：排它的目标勾着、不能去掉，写原因', async () => {
+    daily = { ...daily, goals: [{ ...week, from: 'split', locked: true }], goalOptions: [week] };
+    await open('/task/50');
+    await click(edit()!);
+    expect([box(/每周运动/).checked, box(/每周运动/).disabled]).toEqual([true, true]);
+    const why = document.getElementById(box(/每周运动/).getAttribute('aria-describedby')!)!;
+    expect(why.textContent).toBe('这是照计划排的练习，排它的目标不能去掉。');
+  });
+
+  it('超过 10 个：写原因，不能保存；去掉一个就能存', async () => {
+    daily = { ...daily, goalOptions: ten(11) };
+    await open('/task/50');
+    await click(edit()!);
+    for (let i = 0; i < 10; i++) await click(box(new RegExp(`目标${i}月`)));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await click(box(/目标10/));
+    expect(screen.getByRole('alert').textContent).toBe('最多 10 个，现在勾了 11 个。去掉几个再保存。');
+    expect(save().disabled).toBe(true);
+    await click(box(/目标10/));
+    expect(save().disabled).toBe(false);
+  });
+
+  it('保存没成功：写原因，单子还开着、勾的还在', async () => {
     fail = true;
     await open('/task/50');
-    await choose('61');
-    await click(save()!);
+    await click(edit()!);
+    await click(box(/考下驾照/));
+    await click(save());
     expect(screen.getByRole('alert').textContent).toBe('这次没记上');
-    expect(select().value).toBe('');
+    expect(box(/考下驾照/).checked).toBe(true);
+    fail = false;
+    await click(save());
+    expect(listed()).toEqual(['考下驾照 · 季目标']);
   });
 
-  const row = () => document.querySelector('.goalrow')!.textContent;
-  it('可以选时写只列哪些；标过结果的目标后面写结果', async () => {
-    daily = { ...daily, goalOptions: [{ id: '60', title: '减重 2 公斤', level: 2, outcome: 'achieved' }, { id: '61', title: '考下驾照', level: 5, outcome: 'missed' }] };
+  it('开着单子时别处加了一个：显示成勾着，保存不会把它去掉', async () => {
     await open('/task/50');
-    expect([...select().options].map((x) => x.textContent)).toEqual(['不归', '减重 2 公斤 · 月目标 · 达成了', '考下驾照 · 季目标 · 没做到']);
-    expect(text()).toContain('只列包含这一天的目标，别的目标跟秘书说。');
+    await click(edit()!);
+    await click(box(/考下驾照/));
+    daily = { ...daily, goals: [{ id: '60', title: '减重 2 公斤', level: 2, from: 'link' }] };
+    await click(screen.getAllByRole('checkbox')[0]); // 打勾会重取详情
+    expect(box(/减重/).checked).toBe(true);
+    await click(save());
+    expect(sent('/api/tasks/50/goals')).toEqual([{ add: ['61'], remove: [] }]);
   });
 
-  it.each([
-    ['没有对得上的目标', { goalOptions: [] }, '没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。'],
-    ['挂在别的任务下面', { parentId: '5', goalOptions: [] }, '它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。'],
-  ])('%s：写原因，没有可选的', async (_, over, hint) => {
-    daily = { ...daily, ...over };
+  it('没有包含这一天的目标、也没算在任何目标里：写原因，没有「改」', async () => {
+    daily = { ...daily, goalOptions: [] };
     await open('/task/50');
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(row()).toBe(`目标不归${hint}`);
+    expect(row().textContent).toBe('目标没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。');
+    expect(edit()).toBeNull();
   });
 
   it('旧服务端没有这一项：不显示', async () => {
-    const { goal: _, goalOptions: __, ...old } = daily as Record<string, unknown>;
+    const { goals: _, goalOptions: __, ...old } = daily as Record<string, unknown>;
     daily = old;
     await open('/task/50');
     expect(document.querySelector('.goalrow')).toBeNull();
   });
 
-  it('从目标拆出来的写从哪个目标拆的', async () => {
-    daily = { ...daily, parentId: '60', goal: { id: '60', title: '减重 2 公斤', level: 2, from: 'split' }, goalOptions: [] };
+  it('英文', async () => {
+    setLang('en', true);
+    me = { ...me, language: 'en' };
+    daily = { ...daily, goals: [{ ...week, from: 'split', locked: true }], goalOptions: [week, ...ten(10)] };
     await open('/task/50');
-    expect(screen.queryByRole('combobox')).toBeNull();
-    expect(row()).toBe('目标减重 2 公斤它是从「减重 2 公斤」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。');
+    expect(listed()).toEqual(['每周运动 3 次 · Week goal · Broken out of it']);
+    await click(button('Change'));
+    for (let i = 0; i < 10; i++) await click(box(new RegExp(`目标${i}Month`)));
+    expect(row().textContent).toContain('Pick goals (up to 10)');
+    expect(row().textContent).toContain("This practice session was scheduled from a plan, so the goal that scheduled it can't be removed.");
+    expect(screen.getByRole('alert').textContent).toBe('Up to 10 goals; 11 are ticked. Untick some before saving.');
   });
 
   it('目标页：层级、不拆任务、结果按钮、归到它的事', async () => {

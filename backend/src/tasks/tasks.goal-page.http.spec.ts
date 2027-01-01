@@ -72,7 +72,9 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
 
   const auth = (id: string) => ({ Authorization: `Bearer ${tokenFor(id)}` });
   const outcome = (id: string, body: object, as = user) => request(baseUrl).patch(`/api/tasks/${id}/outcome`).set(auth(as)).send(body);
-  const link = (id: string, body: object, as = user) => request(baseUrl).patch(`/api/tasks/${id}/goal`).set(auth(as)).send(body);
+  const link = (id: string, body: object, as = user) => request(baseUrl).patch(`/api/tasks/${id}/goals`).set(auth(as)).send(body);
+  const to = (...add: string[]) => ({ add, remove: [] as string[] });
+  const from = (...remove: string[]) => ({ add: [] as string[], remove });
   const detail = async (id: string) => (await request(baseUrl).get(`/api/tasks/${id}`).set(auth(user))).body;
   const add = async (over: Record<string, unknown> = {}, owner = user) => String((await seedTask(ds!, owner, over)).id);
   const set = (id: string, column: string, value: unknown) => ds!.query(`UPDATE tasks SET ${column} = $1 WHERE id = $2`, [value, id]);
@@ -216,78 +218,79 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
     });
   });
 
-  describe('PATCH /tasks/:id/goal', () => {
-    it('归上、清掉都行；各记一批撤销，不记使用统计', async () => {
+  describe('PATCH /tasks/:id/goals', () => {
+    it('加、去掉都行；各记一批撤销，不记使用统计', async () => {
       const goal = await add({ ...DEC, title: '减重 2 公斤' });
       const task = await add(on('2026-12-31'));
 
-      const res = await link(task, { goalId: goal });
+      const res = await link(task, to(goal));
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ success: true });
-      expect((await detail(task)).goal).toEqual({ id: goal, title: '减重 2 公斤', level: 2, from: 'link' });
+      expect((await detail(task)).goals).toEqual([{ id: goal, title: '减重 2 公斤', level: 2, from: 'link' }]);
 
-      expect((await link(task, { goalId: null })).status).toBe(200);
-      expect((await detail(task)).goal).toBeNull();
+      expect((await link(task, from(goal))).status).toBe(200);
+      expect((await detail(task)).goals).toEqual([]);
 
       await undoLast();
-      expect((await row(task)).goal_id).toBe(goal);
+      expect((await row(task)).goal_ids).toEqual([goal]);
       expect(await batches()).toEqual([{ source_message_id: null }, { source_message_id: null }]);
       expect(analytics.list()).toEqual([]);
     });
 
-    it('goalId 没变：成功，不记撤销批次', async () => {
+    it('一次改的几个一起撤回', async () => {
+      const [a, b, c] = [await add(DEC), await add(DEC), await add(DEC)];
+      const task = await add();
+      await link(task, to(a));
+
+      await link(task, { add: [b, c], remove: [a] });
+      await undoLast();
+
+      expect((await row(task)).goal_ids).toEqual([a]);
+    });
+
+    it('没有变化：成功，不记撤销批次', async () => {
       const goal = await add(DEC);
       const linked = await add();
       await set(linked, 'goal_id', goal);
       const free = await add();
 
-      expect((await link(linked, { goalId: goal })).body).toEqual({ success: true });
-      expect((await link(free, { goalId: null })).body).toEqual({ success: true });
+      expect((await link(linked, to(goal))).body).toEqual({ success: true });
+      expect((await link(free, from(goal))).body).toEqual({ success: true });
+      expect((await link(free, { add: [], remove: [] })).body).toEqual({ success: true });
 
       expect(await batches()).toEqual([]);
     });
 
-    it('类型不对、目标不对、没给 goalId：400，什么都不改', async () => {
+    it('类型不对、目标不对、没带全两项：400，什么都不改；原因说得清', async () => {
       const other = await seedUser(ds!);
       const goal = await add(DEC);
-      const another = await add(DEC);
       const theirs = await add(DEC, other);
       const cancelled = await add({ ...DEC, status: 3 });
       const task = await add();
-      const split = await add({ parent_id: another });
+      const source = await add({ ...DEC, title: '练琴' });
+      const practice = await add({ parent_id: source });
+      await set(practice, 'plan_practice', 's1p1');
 
       for (const [id, body] of [
-        [split, { goalId: goal }],
-        [split, { goalId: null }],
-        [another, { goalId: goal }],
-        [task, { goalId: theirs }],
-        [task, { goalId: split }],
-        [task, { goalId: cancelled }],
-        [task, { goalId: 'abc' }],
-        [task, { goalId: 7 }],
+        [goal, to(goal)],
+        [task, to(theirs)],
+        [task, from(theirs)],
+        [task, to(task)],
+        [task, to(cancelled)],
+        [task, to('abc')],
+        [task, { add: [7], remove: [] }],
+        [task, { add: goal, remove: [] }],
+        [task, { add: [goal] }],
         [task, {}],
+        [practice, from(source)],
       ] as const) {
         expect((await link(id, body)).status, JSON.stringify(body)).toBe(400);
       }
+      expect((await link(practice, from(source))).body.message).toContain('照「练琴」的练习计划排的');
 
-      for (const id of [task, split, another]) expect((await row(id)).goal_id).toBeNull();
+      for (const id of [task, practice]) expect((await row(id)).goal_ids).toEqual([]);
+      expect((await row(practice)).parent_id).toBe(source);
       expect(await batches()).toEqual([]);
-    });
-
-    it('拆出来的任务归别处：说出是从哪个目标拆的，隔一层也说得出', async () => {
-      const source = await add({ ...DEC, title: '每周运动 3 次' });
-      const goal = await add(DEC);
-      const split = await add({ parent_id: source });
-      const under = await add({ parent_id: split });
-
-      for (const id of [split, under]) {
-        const res = await link(id, { goalId: goal });
-        expect(res.status).toBe(400);
-        expect(res.body.message).toContain('从「每周运动 3 次」拆出来的');
-        await expect(tasks.updateTask(id, user, { goalId: goal })).rejects.toMatchObject({
-          key: 'task.goalSplitFrom', params: { title: '每周运动 3 次' },
-        });
-      }
     });
 
     it('别人的任务：404 task_not_found', async () => {
@@ -296,11 +299,11 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
       const goal = await add(DEC);
 
       for (const id of [theirs, 'abc']) {
-        const res = await link(id, { goalId: goal });
+        const res = await link(id, to(goal));
         expect(res.status).toBe(404);
         expect(res.body.code).toBe('task_not_found');
       }
-      expect((await row(theirs)).goal_id).toBeNull();
+      expect((await row(theirs)).goal_ids).toEqual([]);
     });
   });
 
@@ -319,7 +322,7 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
 
       const body = await detail(task);
 
-      expect(body.goal).toBeNull();
+      expect(body.goals).toEqual([]);
       expect(body.goalOptions).toEqual([
         { id: year, title: '年', level: 1 },
         { id: quarter, title: '季', level: 5 },
@@ -334,9 +337,9 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
       const goal = await add({ ...DEC, title: '减重 2 公斤', status: 2 });
       const task = await add(on('2026-12-31'));
 
-      expect((await link(task, { goalId: goal })).status).toBe(200);
+      expect((await link(task, to(goal))).status).toBe(200);
 
-      expect((await detail(task)).goal).toEqual({ id: goal, title: '减重 2 公斤', level: 2, from: 'link', outcome: 'achieved' });
+      expect((await detail(task)).goals).toEqual([{ id: goal, title: '减重 2 公斤', level: 2, from: 'link', outcome: 'achieved' }]);
       expect((await row(goal)).status).toBe(2);
     });
 
@@ -344,33 +347,35 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
       const goal = await add({ ...DEC, title: '十二月' });
       const january = await add({ ...goalFields(2, '2027-01-01', '2027-01-31'), title: '一月' });
       const task = await add(on('2026-12-31'));
-      await link(task, { goalId: goal });
+      await link(task, to(goal));
 
       await tasks.updateTask(task, user, { periodStart: '2027-01-05', periodEnd: '2027-01-05' });
 
       let body = await detail(task);
-      expect(body.goal).toMatchObject({ id: goal, from: 'link' });
+      expect(body.goals).toMatchObject([{ id: goal, from: 'link' }]);
       expect(body.goalOptions.map((g: { id: string }) => g.id)).toEqual([goal, january]);
 
-      await link(task, { goalId: january });
+      await link(task, { add: [january], remove: [goal] });
       await set(goal, 'status', 3);
       body = await detail(task);
       expect(body.goalOptions.map((g: { id: string }) => g.id)).toEqual([january]);
     });
 
-    it('拆出来的任务：只给目标名，没有可选项；目标删了归属就空了', async () => {
-      const goal = await add({ ...DEC, title: '每周跑步' });
+    it('拆出来的任务：原目标写着是拆出来的、在单子里（不含这一天也在）；目标删了就不算了', async () => {
+      const goal = await add({ ...goalFields(2, '2026-11-01', '2026-11-30'), title: '每周跑步' });
       const split = await add({ parent_id: goal, ...on('2026-12-31') });
       const under = await add({ parent_id: split, ...on('2026-12-31') });
-      const linkedGoal = await add(DEC);
+      const linkedGoal = await add({ ...DEC, title: '减重' });
       const linked = await add(on('2026-12-31'));
-      await link(linked, { goalId: linkedGoal });
+      await link(linked, to(linkedGoal));
 
-      expect(await detail(split)).toMatchObject({ goal: { id: goal, title: '每周跑步', level: 2, from: 'split' }, goalOptions: [] });
-      expect(await detail(under)).toMatchObject({ goal: { id: goal, from: 'split' }, goalOptions: [] });
+      const body = await detail(split);
+      expect(body.goals).toEqual([{ id: goal, title: '每周跑步', level: 2, from: 'split' }]);
+      expect(body.goalOptions.map((g: { id: string }) => g.id)).toEqual([linkedGoal, goal]);
+      expect((await detail(under)).goals).toMatchObject([{ id: goal, from: 'split' }]);
 
       await tasks.deleteTask(linkedGoal, user);
-      expect((await detail(linked)).goal).toBeNull();
+      expect((await detail(linked)).goals).toEqual([]);
     });
   });
 

@@ -23,11 +23,13 @@ type Item = {
   title: string; count: number; minutes: number; major: string | null; sub: string | null; taskIds: string[];
   sameName: number; // 同名的事一共几件（不只这一期），改分类时一起改
   goal: { goalId: string; title: string; guessed: boolean } | null;
+  goalCount: number; // 算在几个目标里，goal 是第一个
 };
 type Totals = { count: number; minutes: number };
 type MajorGroup = Totals & { major: string | null; items: Item[] };
 type CategoryView = {
   period: string; total: Totals & { untimed: number }; pending: number; estimatedPoints: number;
+  shared?: number; // 同时算在几个目标里的有几件
   goals: (Totals & { goalId: string; title: string; level: number; items: Item[] })[];
   others: MajorGroup[]; categories: MajorGroup[]; subs: Record<string, string[]>;
   majors: string[]; // 用户自己的大类
@@ -120,8 +122,9 @@ export function ReviewCategories({ period, review }: { period: string; review: u
   // 全是 0 分钟（都没写时长）时按件数画
   const size = groups.some((x) => x.minutes > 0) ? 'minutes' : 'count';
   const most = Math.max(...groups.map((x) => x[size]));
-  // 按分类看时没有目标那一层：猜的要写出猜的是哪个，才知道「对」认的是什么
-  const line = (x: Item) => [amount(x), byGoal && x.major !== null && majorName(x.major), x.sub, !byGoal && x.goal?.guessed && x.goal.title]
+  // 按分类看时没有目标那一层：猜的要写出猜的是哪个，才知道「对」认的是什么；算在几个目标里的写第一个加个数
+  const goalName = ({ goal, goalCount }: Item) => goal && (goalCount > 1 ? t('reviewTimeGoalMore', { title: goal.title, count: goalCount }) : goal.guessed && goal.title);
+  const line = (x: Item) => [amount(x), byGoal && x.major !== null && majorName(x.major), x.sub, !byGoal && goalName(x)]
     .filter(Boolean).join(' · ');
 
   return (
@@ -135,6 +138,7 @@ export function ReviewCategories({ period, review }: { period: string; review: u
         <button type="button" aria-pressed={byGoal} onClick={() => setByGoal(true)}>{t('reviewTimeByGoal')}</button>
         <button type="button" aria-pressed={!byGoal} onClick={() => setByGoal(false)}>{t('reviewTimeByCategory')}</button>
       </div>
+      {byGoal && !!data.shared && <div className="weak">{t('reviewTimeShared', { count: data.shared })}</div>}
       <ul className="card group list">
         {groups.map((group) => {
           const shown = open.includes(group.id);

@@ -1,6 +1,7 @@
 import { createHash } from 'crypto';
 import type { Task } from '../tasks/entities/task.entity';
 import { bySize, goalRank, isGoal } from '../tasks/goal-levels';
+import { linkedIds, sourceGoalId } from '../tasks/goal-links';
 import { splitOverduePrefix } from '../tasks/overdue-title';
 import { VIEW_RANK, type Period } from '../tasks/review-period';
 import type { ReviewLabel } from './entities/review-label.entity';
@@ -13,7 +14,10 @@ export interface CategoryItem {
   major: Major | null;
   sub: string | null;
   taskIds: string[];
+  /** 算在几个目标里时是第一个；合在一行的几件目标不一样时不写 */
   goal: { goalId: string; title: string; guessed: boolean } | null;
+  /** 这一行算在几个目标下面；没写目标时是 0 */
+  goalCount: number;
   /** 这个名字历来打过勾的日级任务件数 */
   sameName: number;
 }
@@ -24,6 +28,8 @@ export interface CategoryView {
   period: string;
   total: Totals & { untimed: number };
   pending: number;
+  /** 同时出现在几个目标下面的有几件：各目标加起来会比 total 多 */
+  shared: number;
   /** 把现在待归类的都归完要几批 */
   estimatedPoints: number;
   goals: GoalGroup[];
@@ -34,7 +40,7 @@ export interface CategoryView {
   majors: string[];
 }
 
-export type DoneTask = Pick<Task, 'id' | 'title' | 'parentId' | 'goalId' | 'periodStart' | 'originalDate' | 'startTime' | 'endTime' | 'estimatedDurationMin'>;
+export type DoneTask = Pick<Task, 'id' | 'title' | 'parentId' | 'goalId' | 'goalIds' | 'droppedGoalIds' | 'periodStart' | 'originalDate' | 'startTime' | 'endTime' | 'estimatedDurationMin'>;
 export type GoalRow = Pick<Task, 'id' | 'title' | 'level' | 'parentId' | 'status' | 'periodStart' | 'periodEnd'>;
 
 /** 一件做完的事，算好了名字、时间、归属和还要不要问模型 */
@@ -46,8 +52,9 @@ export interface Entry {
   minutes: number | null;
   sameName: number;
   label: ReviewLabel | undefined;
-  goal: { row: GoalRow; guessed: boolean } | null;
-  /** 盖得住它日期、可以问模型的目标；任务自己有归属、或没法认可时为空 */
+  /** 在哪几个目标下面显示，拆出来的那个在前；猜的只有一个 */
+  goals: Array<{ row: GoalRow; guessed: boolean }>;
+  /** 盖得住它日期、可以问模型的目标；任务已经算在目标里时为空 */
   options: GoalRow[];
   pending: boolean;
 }
@@ -90,9 +97,13 @@ function shownGoal(goals: GoalRow[], rank: number): GoalRow | undefined {
 
 const covers = (goal: GoalRow, date: string) => goal.periodStart <= date && date <= goal.periodEnd;
 
-/** goalRows 是这个用户全部的目标（含取消的，沿链要用）；labels 是他全部的分类；sameName 按名字摘要记着历来的件数 */
+/**
+ * goalRows 是这个用户全部的目标（含取消的，沿链要用）；labels 是他全部的分类；sameName 按名字摘要记着历来的件数；
+ * parents 记着不是目标的那些上级任务各自的上级
+ */
 export function entriesOf(
   tasks: DoneTask[], goalRows: GoalRow[], labels: ReviewLabel[], view: Period['view'], sameName: Map<string, number>,
+  parents: Map<string, string | null> = new Map(),
 ): Entry[] {
   const goals = new Map(goalRows.filter((goal) => isGoal(goal.level)).map((goal) => [goal.id, goal]));
   const active = [...goals.values()].filter((goal) => goal.status !== 3);
@@ -113,9 +124,13 @@ export function entriesOf(
     const hash = hashOf(title);
     const date = task.originalDate ?? task.periodStart;
     const label = byHash.get(hash);
-    const own = shownGoal(chainOf(goals, task.parentId ?? task.goalId), rank);
-    // 拆出来的事认可不了别的目标（归属只记在没有上级的任务上），挂不上时也不猜
-    const options = own || task.parentId ? [] : active.filter((goal) => covers(goal, date));
+    // 每个归属各沿上级链取这一期要看的那一级，落到同一个目标的只留一个
+    const source = sourceGoalId(task, goals, parents);
+    const own = [...new Set([...(source ? [source] : []), ...linkedIds(task)]
+      .flatMap((id) => shownGoal(chainOf(goals, id), rank) ?? []))];
+    // 只给一个目标都没有的事猜（从取消了的目标拆出来的不猜）；用户从它身上去掉过的不再猜
+    const dropped = new Set(task.droppedGoalIds);
+    const options = own.length || source ? [] : active.filter((goal) => covers(goal, date) && !dropped.has(goal.id));
 
     const asked = new Set(label?.askedGoalIds);
     const rejected = new Set(label?.rejectedGoalIds);
@@ -131,7 +146,7 @@ export function entriesOf(
       minutes: minutesOf(task),
       sameName: sameName.get(hash) ?? 0,
       label,
-      goal: own ? { row: own, guessed: false } : guess ? { row: guess, guessed: true } : null,
+      goals: own.length ? own.map((row) => ({ row, guessed: false })) : guess ? [{ row: guess, guessed: true }] : [],
       options,
       pending: !label || (!guess && options.some((goal) => !askedAbout(goal, asked))),
     };
@@ -174,18 +189,25 @@ export function planBatches(entries: Entry[]): Batch[] {
 // 同名合一行。猜的和不是猜的分开：点「对」只能带上猜的那几件
 function itemsOf(entries: Entry[]): CategoryItem[] {
   const rows = new Map<string, CategoryItem>();
-  for (const { id, title, hash, minutes, sameName, label, goal } of entries) {
-    const key = goal?.guessed ? `${hash}:${goal.row.id}` : hash;
-    const goalOf = goal ? { goalId: goal.row.id, title: goal.row.title, guessed: goal.guessed } : null;
+  // 每行的几件算在的目标全一样才写目标
+  const goalsOfRow = new Map<string, string>();
+  for (const { id, title, hash, minutes, sameName, label, goals } of entries) {
+    const first = goals[0];
+    const key = first?.guessed ? `${hash}:${first.row.id}` : hash;
+    const ids = goals.map(({ row }) => row.id).join();
+    const goal = first ? { goalId: first.row.id, title: first.row.title, guessed: first.guessed } : null;
     const row = rows.get(key);
     if (row) {
       row.count++;
       row.minutes += minutes ?? 0;
       row.taskIds.push(id);
-      // 归属不一样的合在一起时（按分类看），这一行不写目标
-      if (row.goal?.goalId !== goalOf?.goalId) row.goal = null;
+      if (goalsOfRow.get(key) !== ids) {
+        row.goal = null;
+        row.goalCount = 0;
+      }
     } else {
-      rows.set(key, { title, count: 1, minutes: minutes ?? 0, major: label?.major ?? null, sub: label?.sub ?? null, taskIds: [id], goal: goalOf, sameName });
+      goalsOfRow.set(key, ids);
+      rows.set(key, { title, count: 1, minutes: minutes ?? 0, major: label?.major ?? null, sub: label?.sub ?? null, taskIds: [id], goal, goalCount: goals.length, sameName });
     }
   }
   return [...rows.values()];
@@ -279,7 +301,7 @@ export function growthsOf(labels: ReviewLabel[], sameName: Map<string, number>):
 export function viewOf(period: string, entries: Entry[], labels: ReviewLabel[], majors: string[]): CategoryView {
   const byGoal = new Map<GoalRow, Entry[]>();
   for (const entry of entries) {
-    if (entry.goal) byGoal.set(entry.goal.row, [...(byGoal.get(entry.goal.row) ?? []), entry]);
+    for (const { row } of entry.goals) byGoal.set(row, [...(byGoal.get(row) ?? []), entry]);
   }
   const goals = [...byGoal]
     .map(([row, own]) => ({ goalId: row.id, title: row.title, level: row.level, ...totalsOf(own), items: itemsOf(own).sort(byTime) }))
@@ -288,9 +310,10 @@ export function viewOf(period: string, entries: Entry[], labels: ReviewLabel[], 
     period,
     total: { ...totalsOf(entries), untimed: entries.filter((entry) => entry.minutes === null).length },
     pending: entries.filter((entry) => entry.pending).length,
+    shared: entries.filter((entry) => entry.goals.length > 1).length,
     estimatedPoints: planBatches(entries).length,
     goals,
-    others: majorGroups(entries.filter((entry) => !entry.goal), majors, (items) => items.sort(byTime)),
+    others: majorGroups(entries.filter((entry) => entry.goals.length === 0), majors, (items) => items.sort(byTime)),
     categories: majorGroups(entries, majors, clusterBySub),
     subs: subsOf(labels),
     majors,

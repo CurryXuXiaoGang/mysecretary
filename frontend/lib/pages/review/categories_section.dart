@@ -231,6 +231,11 @@ class _CategoriesSectionState extends ConsumerState<CategoriesSection> {
             ),
             _tabs(context),
             const SizedBox(height: 8),
+            if (_byGoal && data.shared > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Text(l.reviewTimeShared(data.shared), style: weak),
+              ),
             _card(context, data),
             ..._sortArea(context, data),
           ],
@@ -341,8 +346,9 @@ class _CategoriesSectionState extends ConsumerState<CategoriesSection> {
       _sumText(l, item.count, item.minutes),
       if (_byGoal && item.major != null) _majorText(l, item.major),
       if (item.sub case final sub?) sub,
-      // 按分类看时，猜的目标得写出是哪一个，不然不知道在认可什么
-      if (!_byGoal && guessed) goal.title,
+      // 按分类看时没有目标那一层：算在几个目标里的写第一个加个数；猜的得写出是哪一个，不然不知道在认可什么
+      if (!_byGoal && goal != null)
+        if (item.goalCount > 1) l.reviewTimeGoalMore(goal.title, item.goalCount) else if (guessed) goal.title,
     ].join(' · ');
     Widget button(String text, VoidCallback run) => TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(44, 44), textStyle: AppText.captionStrong),

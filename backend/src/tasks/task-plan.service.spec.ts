@@ -363,6 +363,18 @@ describe.skipIf(!ds)('照计划排练习（建、换、夜里接着排）', () =
     expect((await all()).filter((t) => t.userId === other)).toEqual(before);
   });
 
+  it('夜里接着排：从这个目标去掉的任务那天仍算已有；聊天里重排不算', async () => {
+    const goal = await seedGoal();
+    await seedOn('2027-02-07', null, null, { droppedGoalIds: [goal.id] });
+
+    const night: PlanDay[] = [];
+    await plans.extend(user, goal.id, NIGHT, peek(night));
+
+    expect(night[0].taken).toEqual(new Set(['2027-02-07']));
+    const chat = await plans.look(user, PLAN, { ...NIGHT, today: TODAY });
+    expect(chat.taken).toEqual(new Set());
+  });
+
   it('夜里接着排：来源是 3，撤销不会撤掉它，目标上记到哪天', async () => {
     const goal = await seedGoal();
 

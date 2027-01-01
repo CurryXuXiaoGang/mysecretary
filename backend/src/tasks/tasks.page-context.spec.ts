@@ -120,7 +120,7 @@ describe.skipIf(!ds)('解析聊天请求附带的页面上下文', () => {
           status: 1,
           description: '练腿',
           descriptionTruncated: false,
-          goalTitle: null,
+          goalTitles: ['12 月第四周'],
         },
         ancestors: [
           { level: 2, title: '健身 12 次' },

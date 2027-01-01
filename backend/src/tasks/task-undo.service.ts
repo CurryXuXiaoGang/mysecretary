@@ -72,7 +72,12 @@ const TASK_COLUMNS = [
   'outcome_note',
   'auto_split',
   'goal_id',
+  'goal_ids',
+  'dropped_goal_ids',
 ] as const;
+
+// 加这几列之前记下的快照里没有它们，而它们不能为空
+const MISSING: Partial<Record<(typeof TASK_COLUMNS)[number], unknown>> = { postpone_count: 0, goal_ids: [], dropped_goal_ids: [] };
 
 // 统一按文本取日期和时间，快照写回时不会因为时区换算把日期挪一天
 function taskSelect(alias = ''): string {
@@ -107,6 +112,8 @@ function taskSelect(alias = ''): string {
     `${p}outcome_note`,
     `${p}auto_split`,
     `${p}goal_id::text AS goal_id`,
+    `${p}goal_ids::text[] AS goal_ids`,
+    `${p}dropped_goal_ids::text[] AS dropped_goal_ids`,
   ].join(', ');
 }
 
@@ -296,8 +303,7 @@ export class TaskUndoService {
   }
 
   private async restoreSnapshot(manager: EntityManager, snapshot: TaskSnapshot): Promise<void> {
-    // 加延期次数之前记下的快照里没有这一项，而这一列不能为空
-    const values = TASK_COLUMNS.map((column) => snapshot[column] ?? (column === 'postpone_count' ? 0 : null));
+    const values = TASK_COLUMNS.map((column) => snapshot[column] ?? MISSING[column] ?? null);
     const placeholders = TASK_COLUMNS.map((_, index) => `$${index + 1}`).join(', ');
     const updates = TASK_COLUMNS.filter((column) => column !== 'id')
       .map((column) => `${column} = EXCLUDED.${column}`)

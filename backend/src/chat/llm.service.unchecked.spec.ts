@@ -21,7 +21,7 @@ const history = [
 
 describe('LlmService.streamChat：没去查，就不能说记过了、查过了', () => {
   let service: LlmService;
-  let tasks: Record<'getMonthTasks' | 'createTask' | 'getTasksByIds', ReturnType<typeof vi.fn>>;
+  let tasks: Record<'goalsOfTasks' | 'getMonthTasks' | 'createTask' | 'getTasksByIds', ReturnType<typeof vi.fn>>;
   let invokeCalls: unknown[][];
   let script: Array<() => AIMessageChunk>;
 
@@ -34,7 +34,7 @@ describe('LlmService.streamChat：没去查，就不能说记过了、查过了'
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-31T09:10:00.000Z'));
     tasks = {
-      getMonthTasks: vi.fn(async () => [task('2026-12-30')]),
+      goalsOfTasks: vi.fn(async () => new Map()), getMonthTasks: vi.fn(async () => [task('2026-12-30')]),
       createTask: vi.fn(async () => task('2026-12-31')),
       getTasksByIds: vi.fn(async () => []),
     };

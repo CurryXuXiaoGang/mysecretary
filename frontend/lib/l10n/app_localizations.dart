@@ -4748,29 +4748,47 @@ abstract class AppLocalizations {
   /// **'目标'**
   String get taskGoal;
 
-  /// No description provided for @taskGoalNone.
+  /// No description provided for @taskGoalEdit.
   ///
   /// In zh, this message translates to:
-  /// **'不归'**
-  String get taskGoalNone;
+  /// **'改'**
+  String get taskGoalEdit;
+
+  /// No description provided for @taskGoalEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没算在任何目标里'**
+  String get taskGoalEmpty;
+
+  /// No description provided for @taskGoalFromIt.
+  ///
+  /// In zh, this message translates to:
+  /// **'从它拆出来的'**
+  String get taskGoalFromIt;
+
+  /// No description provided for @taskGoalPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选目标（最多 10 个）'**
+  String get taskGoalPick;
+
+  /// No description provided for @taskGoalLockedWhy.
+  ///
+  /// In zh, this message translates to:
+  /// **'这是照计划排的练习，排它的目标不能去掉。'**
+  String get taskGoalLockedWhy;
+
+  /// No description provided for @taskGoalTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 10 个，现在勾了 {count} 个。去掉几个再保存。'**
+  String taskGoalTooMany(int count);
 
   /// No description provided for @taskGoalOnlyCovering.
   ///
   /// In zh, this message translates to:
   /// **'只列包含这一天的目标，别的目标跟秘书说。'**
   String get taskGoalOnlyCovering;
-
-  /// No description provided for @taskGoalFromSplit.
-  ///
-  /// In zh, this message translates to:
-  /// **'它是从「{title}」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。'**
-  String taskGoalFromSplit(String title);
-
-  /// No description provided for @taskGoalUnderTask.
-  ///
-  /// In zh, this message translates to:
-  /// **'它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。'**
-  String get taskGoalUnderTask;
 
   /// No description provided for @taskGoalNoneCovering.
   ///
@@ -4813,6 +4831,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'按分类'**
   String get reviewCategoriesByCategory;
+
+  /// No description provided for @reviewTimeShared.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 件事同时算在几个目标里，所以各目标加起来会比总时间多'**
+  String reviewTimeShared(int count);
+
+  /// No description provided for @reviewTimeGoalMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title} 等 {count} 个'**
+  String reviewTimeGoalMore(String title, int count);
 
   /// No description provided for @reviewCategoriesCount.
   ///
