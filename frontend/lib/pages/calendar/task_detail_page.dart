@@ -17,6 +17,7 @@ import '../chat/widgets/inline_chat.dart';
 import '../review/goal_marks.dart';
 import '../../widgets/copy_actions.dart';
 import '../../widgets/notes_text.dart';
+import 'goal_pick_sheet.dart';
 
 class TaskDetailPage extends ConsumerStatefulWidget {
   final String taskId;
@@ -37,6 +38,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   bool _missed = false; // 勾选还没办完时取回来过一份，没用上
   bool _deleting = false;
   bool _picking = false; // 正在存归属
+  bool _sheetOpen = false; // 选目标的单子开着
   String? _goalError;
 
   @override
@@ -127,45 +129,35 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     return _refresh();
   }
 
-  Future<void> _pickGoal(List<Map<String, dynamic>> options, String? current) async {
-    final l = context.l10n;
-    final picked = await showModalBottomSheet<({String? id})>(
+  Future<void> _pickGoals(List<Map<String, dynamic>> goals, List<Map<String, dynamic>> options) async {
+    setState(() => _goalError = null);
+    _sheetOpen = true;
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => SingleChildScrollView(
-        padding: EdgeInsets.only(top: 8, bottom: MediaQuery.paddingOf(context).bottom + 8),
-        child: RadioGroup<String>(
-          groupValue: current ?? '',
-          // 点已经选中的那个给的是 null：只关掉，不改
-          onChanged: (id) => Navigator.pop(context, id == null ? null : (id: id == '' ? null : id)),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              RadioListTile(value: '', toggleable: true, title: Text(l.taskGoalNone)),
-              for (final goal in options)
-                RadioListTile(
-                  value: goal['id'] as String,
-                  toggleable: true,
-                  title: Text([goal['title'] as String, goalKindText(l, goal['level'] as int), if (_outcomeText(goal) case final outcome?) outcome].join(' · ')),
-                ),
-            ],
-          ),
-        ),
-      ),
+      builder: (_) => GoalPickSheet(goals: goals, options: options, save: _saveGoals),
     );
-    if (picked == null || picked.id == current || !mounted || _picking) return;
-    setState(() {
-      _picking = true;
-      _goalError = null;
-    });
+    _sheetOpen = false;
+  }
+
+  Future<String?> _saveGoals(List<String> add, List<String> remove) async {
+    setState(() => _picking = true);
+    String? reason;
     try {
-      await ApiService().setTaskGoal(widget.taskId, picked.id);
+      await ApiService().setTaskGoals(widget.taskId, add: add, remove: remove);
     } catch (e) {
-      _goalError = failureReasonOf(e);
+      reason = failureReasonOf(e);
     }
+    if (!mounted) return reason;
     await _reload(); // 没成功也重取：请求可能已经在服务端生效
-    if (mounted) setState(() => _picking = false);
+    if (mounted) {
+      setState(() {
+        _picking = false;
+        if (!_sheetOpen) _goalError = reason; // 单子还开着时原因写在单子里
+      });
+    }
+    return reason;
   }
 
   // 只有日级任务能在这里直接删：目标会连带删下级，只能对助手说
@@ -340,7 +332,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         if (task.estimatedDurationMin != null)
           _infoRow(Icons.timer_outlined, l.taskDetailEstimate, l.taskDetailEstimateValue(task.estimatedDurationMin!)),
         _infoRow(Icons.info_outline, l.taskDetailStatus, task.statusLabel(l)),
-        if (task.level == 4) ..._goalRow(task),
+        if (task.level == 4) ..._goalRows(),
         if (task.description != null && task.description!.isNotEmpty) ...[
           const SizedBox(height: 16),
           Row(
@@ -364,31 +356,15 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     );
   }
 
-  /// 标过结果的目标后面写达成了、没做到
-  String? _outcomeText(Map<String, dynamic>? goal) => switch (goal?['outcome']) {
-        'achieved' => context.l10n.reviewGoalAchieved,
-        'missed' => context.l10n.reviewGoalMissed,
-        _ => null,
-      };
-
-  /// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉。选不了的写明为什么
-  List<Widget> _goalRow(Task task) {
+  /// 日级任务算在哪些目标里：逐行列出，点开勾选。没有可选项写明
+  List<Widget> _goalRows() {
     final c = context.colors;
     final l = context.l10n;
-    final goal = _detail!['goal'] as Map<String, dynamic>?;
-    final fixed = goal?['from'] == 'split';
     // 旧服务端没有这一项
-    if (!_detail!.containsKey('goal')) return const [];
+    if (_detail!['goals'] == null) return const [];
+    final goals = (_detail!['goals'] as List<dynamic>).cast<Map<String, dynamic>>();
     final options = (_detail!['goalOptions'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
-    final under = !fixed && task.parentId != null;
-    final locked = fixed || under || options.isEmpty;
-    final hint = fixed
-        ? l.taskGoalFromSplit(goal!['title'] as String)
-        : under
-            ? l.taskGoalUnderTask
-            : options.isEmpty
-                ? l.taskGoalNoneCovering
-                : l.taskGoalOnlyCovering;
+    final weak = AppText.body.copyWith(color: c.textWeak);
     return [
       const SizedBox(height: 8),
       Material(
@@ -397,30 +373,43 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         borderRadius: AppRadius.md,
         child: InkWell(
           borderRadius: AppRadius.md,
-          onTap: locked || _picking ? null : () => _pickGoal(options, goal?['id'] as String?),
+          onTap: options.isEmpty || _picking ? null : () => _pickGoals(goals, options),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(l.taskGoal, style: AppText.body.copyWith(color: c.textWeak)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(goal == null ? l.taskGoalNone : [goal['title'] as String, if (_outcomeText(goal) case final outcome?) outcome].join(' · '),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.end, style: AppText.body.copyWith(color: c.textPrimary)),
+                  Row(
+                    children: [
+                      Expanded(child: Text(l.taskGoal, style: weak)),
+                      if (options.isNotEmpty) ...[
+                        Text(l.taskGoalEdit, style: AppText.captionStrong.copyWith(color: c.primary)),
+                        Icon(Icons.chevron_right, size: 20, color: c.primary),
+                      ],
+                    ],
                   ),
-                  if (!locked) Icon(Icons.chevron_right, size: 20, color: c.textWeak),
+                  if (goals.isEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(options.isEmpty ? l.taskGoalNoneCovering : l.taskGoalEmpty, style: weak),
+                  ],
+                  for (final goal in goals) ...[
+                    const SizedBox(height: 4),
+                    Text.rich(TextSpan(
+                      text: goal['title'] as String,
+                      style: AppText.body.copyWith(color: c.textPrimary),
+                      children: [
+                        TextSpan(text: ' · ${goalMetaText(l, goal, split: goal['from'] == 'split')}', style: weak),
+                      ],
+                    )),
+                  ],
                 ],
               ),
             ),
           ),
         ),
       ),
-      const SizedBox(height: 6),
-      Text(hint, style: AppText.caption.copyWith(color: c.textWeak)),
       if (_goalError case final error?) ...[
         const SizedBox(height: 8),
         Text(error, style: AppText.caption.copyWith(color: c.danger)),

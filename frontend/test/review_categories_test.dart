@@ -29,6 +29,7 @@ Map<String, dynamic> itemJson(
   List<String>? taskIds,
   Map<String, dynamic>? goal,
   int? sameName,
+  int? goalCount,
 }) =>
     {
       'title': title,
@@ -38,6 +39,7 @@ Map<String, dynamic> itemJson(
       'sub': sub,
       'taskIds': taskIds ?? ['t-$title'],
       'goal': goal,
+      'goalCount': goalCount ?? (goal == null ? 0 : 1),
       'sameName': sameName ?? count,
     };
 
@@ -221,6 +223,45 @@ void main() {
     await tap(tester, find.text('健康'));
     expect(find.text('4 件 · 1 小时 · 跑完 10 公里'), findsOneWidget);
     expect(find.text('AI 猜的'), findsOneWidget);
+  });
+
+  testWidgets('有事算在几个目标里：按目标看多一句，按分类看写第一个加个数', (tester) async {
+    view = categoryJson()
+      ..['shared'] = 1
+      ..['categories'] = [
+        majorJson('health', 1, 60, [
+          itemJson('晨跑', goal: {'goalId': '9', 'title': '跑完 10 公里', 'guessed': false}, goalCount: 2),
+        ]),
+      ];
+    await pump(tester);
+    const note = '有 1 件事同时算在几个目标里，所以各目标加起来会比总时间多';
+    expect(find.text(note), findsOneWidget);
+
+    await tap(tester, find.text('按分类'));
+    expect(find.text(note), findsNothing);
+    await tap(tester, find.text('健康'));
+    expect(find.text('1 件 · 1 小时 · 跑完 10 公里 等 2 个'), findsOneWidget);
+  });
+
+  testWidgets('没有事算在几个目标里（旧服务端没有这两项）：不写那句', (tester) async {
+    view = categoryJson();
+    for (final item in (view['goals'] as List).first['items'] as List) {
+      (item as Map).remove('goalCount');
+    }
+    await pump(tester);
+    expect(find.textContaining('同时算在几个目标里'), findsNothing);
+    expect(find.textContaining('跑完 10 公里  月目标'), findsOneWidget);
+  });
+
+  testWidgets('英文：一件和几件的说明句', (tester) async {
+    view = categoryJson()..['shared'] = 1;
+    await pump(tester, locale: testEn);
+    expect(find.text('1 task counts toward more than one goal, so the goals add up to more than the total time'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    view = categoryJson()..['shared'] = 3;
+    await pump(tester, locale: testEn);
+    expect(find.text('3 tasks count toward more than one goal, so the goals add up to more than the total time'), findsOneWidget);
   });
 
   testWidgets('时长全是 0：横条按件数', (tester) async {

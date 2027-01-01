@@ -2755,20 +2755,29 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taskGoal => 'Goal';
 
   @override
-  String get taskGoalNone => 'None';
+  String get taskGoalEdit => 'Change';
+
+  @override
+  String get taskGoalEmpty => 'Not counted toward any goal yet';
+
+  @override
+  String get taskGoalFromIt => 'Broken out of it';
+
+  @override
+  String get taskGoalPick => 'Pick goals (up to 10)';
+
+  @override
+  String get taskGoalLockedWhy =>
+      'This practice session was scheduled from a plan, so the goal that scheduled it can\'t be removed.';
+
+  @override
+  String taskGoalTooMany(int count) {
+    return 'Up to 10 goals; $count are ticked. Untick some before saving.';
+  }
 
   @override
   String get taskGoalOnlyCovering =>
       'Only goals covering this day are listed. Ask your secretary for others.';
-
-  @override
-  String taskGoalFromSplit(String title) {
-    return 'It was broken out of \"$title\" and already counts toward it. To record it under another goal, ask your secretary to add a separate task.';
-  }
-
-  @override
-  String get taskGoalUnderTask =>
-      'It sits under another task, so it can\'t be linked on its own. To record it under a goal, ask your secretary to add a separate task.';
 
   @override
   String get taskGoalNoneCovering =>
@@ -2803,6 +2812,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reviewCategoriesByCategory => 'By category';
+
+  @override
+  String reviewTimeShared(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks count',
+      one: '$count task counts',
+    );
+    return '$_temp0 toward more than one goal, so the goals add up to more than the total time';
+  }
+
+  @override
+  String reviewTimeGoalMore(String title, int count) {
+    return '$title ($count goals)';
+  }
 
   @override
   String reviewCategoriesCount(int count) {

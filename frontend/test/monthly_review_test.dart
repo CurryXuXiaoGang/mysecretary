@@ -169,17 +169,16 @@ void main() {
     expect(http.requests.map((o) => o.queryParameters), [<String, dynamic>{}, {'view': 'quarter'}, {'period': '2026W53'}]);
   });
 
-  test('记结果和选目标的请求：原因不给就不带，给空的照带；不归传 null', () async {
+  test('记结果和选目标的请求：原因不给就不带，给空的照带；目标只传加和去掉', () async {
     final http = fake({'success': true});
 
     await ApiService().setGoalOutcome('9', 2);
     await ApiService().setGoalOutcome('9', 4, note: '');
-    await ApiService().setTaskGoal('7', '9');
-    await ApiService().setTaskGoal('7', null);
+    await ApiService().setTaskGoals('7', add: ['9'], remove: []);
 
     expect(http.requests.map((o) => (o.method, o.path)), [
-      ('PATCH', '/tasks/9/outcome'), ('PATCH', '/tasks/9/outcome'), ('PATCH', '/tasks/7/goal'), ('PATCH', '/tasks/7/goal'),
+      ('PATCH', '/tasks/9/outcome'), ('PATCH', '/tasks/9/outcome'), ('PATCH', '/tasks/7/goals'),
     ]);
-    expect(http.requests.map((o) => o.data), [{'status': 2}, {'status': 4, 'note': ''}, {'goalId': '9'}, {'goalId': null}]);
+    expect(http.requests.map((o) => o.data), [{'status': 2}, {'status': 4, 'note': ''}, {'add': ['9'], 'remove': <String>[]}]);
   });
 }
