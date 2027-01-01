@@ -75,6 +75,16 @@ describe('接一个外部服务', () => {
     } }]);
   });
 
+  it.each([['e', 'E'], ['E1', 'E1'], ['搜', '搜'], ['ex1', 'EX'], ['我的', '的']])('中文界面图标字打 %s，发出去的是 %s', async (typed, glyph) => {
+    await open('/plugins/new?remote=1');
+    await fill();
+    await click(box('search_notes'));
+    await type(screen.getByLabelText('名字'), 'Exa');
+    await type(screen.getByLabelText('图标上的字'), typed);
+    await click(button('保存'));
+    expect((sent('POST', '/api/plugins/remote')[0] as { draft: { glyph: string } }).draft.glyph).toBe(glyph);
+  });
+
   it('最多选 5 个', async () => {
     await open('/plugins/new?remote=1');
     await fill();

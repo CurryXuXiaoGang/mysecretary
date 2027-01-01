@@ -1,3 +1,4 @@
+import 'package:mysecretary/models/glyph.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mysecretary/models/recipe_draft.dart';
 import 'package:mysecretary/models/recipe_plan_draft.dart';
@@ -19,6 +20,18 @@ void main() {
   List<String> issues(BuilderStep step, RecipeDraft draft, {String language = 'zh'}) => issuesOf(step, draft, info.limits, language)
       .map((i) => '${i.missing ? '还差 ' : ''}${i.path} ${i.problem.name}${i.max == null ? '' : ' ${i.max}'}')
       .toList();
+
+  test('图标上的字：两种语言都收一个汉字，或一到两个字母、数字', () {
+    for (final language in ['zh', 'en']) {
+      for (final (raw, want) in [('e', 'E'), ('E', 'E'), ('ex1', 'EX'), ('e1', 'E1'), ('搜', '搜'), ('我的', '的'), ('😀', ''), ('！', '')]) {
+        expect(cleanGlyph(raw), want, reason: '$language $raw');
+      }
+      for (final glyph in ['E', 'EX', 'E1', '搜']) {
+        final draft = draftOf(PurposeKind.log, 'water')..glyph = glyph;
+        expect(issues(BuilderStep.logSetup, draft, language: language), isEmpty, reason: '$language $glyph');
+      }
+    }
+  });
 
   group('每类用途有哪几步', () {
     test('Scenario 只问这一类需要的：帮我写东西后面只有三步', () {
@@ -228,7 +241,7 @@ void main() {
     test('英文插件的简介最多 80 个字符，图标是一到两个大写字母', () {
       final draft = exampleOf(PurposeKind.log, 'water', language: 'en').draft.copy()..intro = 'a' * 80;
       expect(issues(BuilderStep.logSetup, draft, language: 'en'), isEmpty);
-      expect(issues(BuilderStep.logSetup, draft..intro = 'a' * 81..glyph = 'w', language: 'en'), ['icon.glyph glyph', 'intro tooLong 80']);
+      expect(issues(BuilderStep.logSetup, draft..intro = 'a' * 81..glyph = 'www', language: 'en'), ['icon.glyph glyph', 'intro tooLong 80']);
     });
 
     test('重名、数量超过上限', () {

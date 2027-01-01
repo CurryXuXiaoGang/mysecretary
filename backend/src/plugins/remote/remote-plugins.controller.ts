@@ -12,7 +12,7 @@ import type { PluginChatCard } from '../plugin-output';
 import { McpAuthError, McpUnavailableError } from './contracts';
 import { RemotePackageError } from './remote-package';
 import { remoteReason as reason } from './remote-reasons';
-import { RemoteForbiddenError, RemoteNoCreditsError, RemoteNoKeyStoreError, RemotePluginsService, type ListedTool } from './remote-plugins.service';
+import { RemoteForbiddenError, RemoteKeyedUnavailableError, RemoteNoCreditsError, RemoteNoKeyStoreError, RemotePluginsService, type ListedTool } from './remote-plugins.service';
 import { UnsafeAddressError } from './safe-fetch';
 
 // 密钥不对不能回 401：客户端会当成登录失效
@@ -25,7 +25,10 @@ function toRemoteHttpException(err: unknown): unknown {
     return new BadRequestException({ message: zh ? '对方不认这个密钥' : 'The service rejected this key', code: 'REMOTE_KEY' });
   }
   if (err instanceof McpUnavailableError) {
-    return new BadGatewayException({ message: zh ? '连不上这个服务，检查地址，或稍后再试' : "Couldn't reach the service. Check the address or try later.", code: 'REMOTE_UNREACHABLE' });
+    const message = err instanceof RemoteKeyedUnavailableError
+      ? (zh ? '连不上这个服务，检查地址和密钥，或稍后再试' : "Couldn't reach the service. Check the address and key, or try later.")
+      : (zh ? '连不上这个服务，检查地址，或稍后再试' : "Couldn't reach the service. Check the address or try later.");
+    return new BadGatewayException({ message, code: 'REMOTE_UNREACHABLE' });
   }
   if (err instanceof RemoteNoKeyStoreError) return new BadRequestException({ message: zh ? '暂时不能保存密钥' : "Keys can't be saved right now" });
   if (err instanceof RemoteNoCreditsError) {

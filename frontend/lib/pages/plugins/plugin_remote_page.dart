@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../l10n/l10n_ext.dart';
+import '../../models/glyph.dart';
 import '../../models/plugin_page.dart';
 import '../../providers/plugin_builder_provider.dart';
 import '../../providers/plugins_provider.dart';
@@ -228,7 +229,13 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
         ],
         const SizedBox(height: 12),
         _field(_name, l.remoteName, max: 12),
-        _field(_glyph, l.remoteGlyph, max: 2),
+        _field(_glyph, l.remoteGlyph, onChanged: (v) {
+          // 拼音还没选字时先不动
+          if (_glyph.value.composing.isValid && !_glyph.value.composing.isCollapsed) return setState(() {});
+          final tidy = cleanGlyph(v);
+          if (tidy != v) _glyph.value = TextEditingValue(text: tidy, selection: TextSelection.collapsed(offset: tidy.length));
+          setState(() {});
+        }),
         Wrap(
           spacing: 8,
           children: [

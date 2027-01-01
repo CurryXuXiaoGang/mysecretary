@@ -385,8 +385,7 @@ export const MESSAGES = {
   // ─── 自建插件：recipe.invalid.* ────────────────────────────────────────────
   'recipe.invalid.format': { zh: '内容的格式不对，关掉这一页重新打开再试', en: 'The content is malformed. Close this page, open it again and retry' },
   'recipe.invalid.name': { zh: '名字最多 {max} 个字符', en: 'The name can be at most {max} characters' },
-  'recipe.invalid.glyphZh': { zh: '图标上的字要是一个汉字', en: 'The icon must be one Chinese character' },
-  'recipe.invalid.glyphEn': { zh: '图标上的字要是一到两个大写字母', en: 'The icon must be one or two capital letters' },
+  'recipe.invalid.glyph': { zh: '图标上的字：填一个汉字，或一到两个字母', en: 'Icon: one Chinese character, or one or two letters' },
   'recipe.invalid.color': { zh: '颜色只能从给出的 8 种里选', en: 'Pick one of the 8 colors' },
   'recipe.invalid.intro': { zh: '一句话简介最多 {max} 个字符', en: 'The one-line intro can be at most {max} characters' },
   'recipe.invalid.fieldCount': { zh: '每次最多记 {max} 项', en: 'You can save at most {max} things each time' },

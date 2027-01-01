@@ -24,7 +24,7 @@ describe('parseRemotePackage', () => {
     ['说明太长', { tools: [tool({ description: 'x'.repeat(2001) })] }],
     ['参数结构太大', { tools: [tool({ inputSchema: { type: 'object', description: 'x'.repeat(9000) } })] }],
     ['名字太长', { name: '一二三四五六七八九十一二三' }],
-    ['中文图标不是一个汉字', { glyph: 'AB' }],
+    ['图标字三个字母', { glyph: 'ABC' }],
     ['不认识的颜色', { color: 'red' }],
     ['请求头名不合法', { auth: { type: 'header', header: 'bad header' } }],
     ['请求头占用了 Host', { auth: { type: 'header', header: 'Host' } }],

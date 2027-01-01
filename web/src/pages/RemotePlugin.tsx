@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { Input } from '../builder/controls';
 import { useLoad } from '../calendar/useLoad';
-import { getLang, t } from '../i18n';
+import { cleanGlyph } from '../glyph';
+import { t } from '../i18n';
 import { Blocks } from '../plugins/Blocks';
 import { PluginBlock } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
@@ -123,7 +125,7 @@ export function RemotePlugin() {
                   </div>
                 ))}
                 {input(t('remoteName'), name, (v) => setName(v.slice(0, 12)))}
-                {input(t('remoteGlyph'), glyph, (v) => setGlyph(getLang() === 'zh' ? v.slice(-1) : v.slice(0, 2).toUpperCase()))}
+                <Input label={t('remoteGlyph')} value={glyph} clean={cleanGlyph} onChange={setGlyph} />
                 <div className="chips" role="radiogroup" aria-label={t('remoteColor')}>
                   {colors.map((c, i) => (
                     <input key={c} type="radio" name="remote-color" className="dot" style={{ color: c }} aria-label={t('pluginBuilderColorN', { n: i + 1 })}

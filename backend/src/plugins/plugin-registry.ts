@@ -3,12 +3,15 @@ import type { Language } from '../i18n/language';
 import type { Localized, PluginAudience, PluginProvider } from './plugin.types';
 import { PLUGIN_PROVIDERS } from './plugin.types';
 import { PluginNotFoundError } from './plugin-errors';
+import { userGlyph } from './glyph';
 import { TestAccountOwners } from '../test-account/test-account-owners';
 
 const PLUGIN_ID_RE = /^[a-z0-9-]{1,40}$/;
 const CAPABILITY_NAME_RE = /^[a-z][a-z0-9_]{0,30}$/;
 const HAN_CHAR_RE = /^[一-鿿]$/;
 const EN_GLYPH_RE = /^[A-Z]{1,2}$/;
+// 只有一种语言的插件（自建、外部服务、练习计划）：用户可能填汉字也可能填字母
+
 const LANGS = [['zh', '中文'], ['en', '英文']] as const;
 
 type LangsArray = ReadonlyArray<readonly [string, string]>;
@@ -45,7 +48,7 @@ function validateManifestTexts(p: PluginProvider, langs: LangsArray): void {
     if (m.intro.zh.length > 30) {
       throw new Error(`插件 "${id}" 的中文简介超过 30 字（当前 ${m.intro.zh.length} 字）`);
     }
-    if (!HAN_CHAR_RE.test(m.icon.glyph.zh)) {
+    if (!sl && !HAN_CHAR_RE.test(m.icon.glyph.zh)) {
       throw new Error(`插件 "${id}" 的中文图标上的字必须是一个汉字`);
     }
   }
@@ -53,9 +56,12 @@ function validateManifestTexts(p: PluginProvider, langs: LangsArray): void {
     if (m.intro.en.length > 80) {
       throw new Error(`插件 "${id}" 的英文简介超过 80 个字符（当前 ${m.intro.en.length} 个）`);
     }
-    if (!EN_GLYPH_RE.test(m.icon.glyph.en)) {
+    if (!sl && !EN_GLYPH_RE.test(m.icon.glyph.en)) {
       throw new Error(`插件 "${id}" 的英文图标上的字必须是一到两个大写字母`);
     }
+  }
+  if (sl && userGlyph(m.icon.glyph[sl]) !== m.icon.glyph[sl]) {
+    throw new Error(`插件 "${id}" 的图标上的字必须是一个汉字，或一到两个大写字母、数字`);
   }
 }
 

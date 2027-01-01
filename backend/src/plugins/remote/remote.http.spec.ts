@@ -121,6 +121,36 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
     expect([res.status, res.body.code]).toEqual([status, code]);
   });
 
+  it.each([
+    ['bearer', { type: 'bearer' }, true], ['网址参数', { type: 'query', param: 'key' }, true], ['不用密钥', { type: 'none' }, false],
+  ])('连不上时（%s）：填了密钥的话里带上密钥，错误码不变', async (_why, authType, withKey) => {
+    mcp.fail = new McpUnavailableError('protocol');
+    const draft = { ...DRAFT, auth: authType };
+    const responses = [
+      await http().post('/api/plugins/remote/tools').set(auth(userA)).send({ url: DRAFT.url, auth: authType, key: 'wrong-key' }),
+      await http().post('/api/plugins/remote/try').set(auth(userA)).send({ draft, key: 'wrong-key', message: '找' }),
+      await create({ auth: authType }),
+    ];
+    for (const res of responses) {
+      expect([res.status, res.body.code]).toEqual([502, 'REMOTE_UNREACHABLE']);
+      expect(res.body.message.includes('密钥')).toBe(withKey);
+    }
+    const en = await http().post('/api/plugins/remote/tools').set(auth(userA)).set('Accept-Language', 'en').send({ url: DRAFT.url, auth: authType, key: 'wrong-key' });
+    expect(/\bkey\b/.test(en.body.message)).toBe(withKey);
+  });
+
+  it('试一次时功能列得出、调用才连不上：同样带上密钥', async () => {
+    vi.spyOn(mcp, 'callTool').mockRejectedValue(new McpUnavailableError('protocol'));
+    await ctx.app.close();
+    ctx = await createPluginsApp(ds!, [], [
+      { provide: MCP_CLIENT, useValue: mcp },
+      { provide: PLUGIN_TOKEN_CRYPTO, useValue: crypto },
+    ], { remoteUserIds: [userA], model: fakeModel([{ name: 'f0_search_notes', args: {} }], '好').model as never });
+    const res = await http().post('/api/plugins/remote/try').set(auth(userA)).send({ draft: DRAFT, key: 'wrong-key', message: '找' });
+    expect([res.status, res.body.code]).toEqual([502, 'REMOTE_UNREACHABLE']);
+    expect(res.body.message).toContain('密钥');
+  });
+
   it.each(['http://example.com/mcp', 'https://169.254.169.254/latest', 'https://10.0.0.1/mcp'])('不接受 %s', async (url) => {
     const spy = vi.spyOn(mcp, 'listTools');
     const res = await http().post('/api/plugins/remote/tools').set(auth(userA)).send({ url, auth: { type: 'none' } });

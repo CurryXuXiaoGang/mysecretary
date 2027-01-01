@@ -26,6 +26,8 @@ import { UnsafeAddressError } from './safe-fetch';
 export class RemoteForbiddenError extends Error {}
 export class RemoteNoCreditsError extends Error {}
 export class RemoteNoKeyStoreError extends Error {}
+/** 连不上，而且用户填了密钥：有的服务密钥错了也只回一段看不懂的内容，提示里要把密钥也说进去 */
+export class RemoteKeyedUnavailableError extends McpUnavailableError {}
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const newRemoteId = () => `r-${Array.from({ length: 8 }, () => ID_CHARS[randomInt(ID_CHARS.length)]).join('')}`;
@@ -33,7 +35,7 @@ const newRemoteId = () => `r-${Array.from({ length: 8 }, () => ID_CHARS[randomIn
 const connectSchema = z.object({ url: z.string().max(500), auth: authSchema, key: z.string().max(2000).optional() });
 const draftSchema = z.object({
   name: z.string().trim().min(1).max(REMOTE_LIMITS.name),
-  glyph: z.string().max(2),
+  glyph: z.string().max(8),
   color: z.string(),
   url: z.string().max(500),
   auth: authSchema,
@@ -160,6 +162,7 @@ export class RemotePluginsService {
         this.logger.warn(`外部服务列功能失败（${transport}）：${errorKind(err)}`);
       }
     }
+    if (auth.type !== 'none') throw new RemoteKeyedUnavailableError('protocol');
     throw new McpUnavailableError('protocol');
   }
 
@@ -199,7 +202,7 @@ export class RemotePluginsService {
       userId: user.id, timezone: user.timezone || 'Asia/Shanghai', language, now: new Date(), userMessage: message,
       ...(value ? { account: { status: 'connected', access: { token: async () => value, invalidate: async () => {} } } } : {}),
     }, {});
-    if (!card) throw new McpUnavailableError('protocol');
+    if (!card) throw new (draft.auth.type === 'none' ? McpUnavailableError : RemoteKeyedUnavailableError)('protocol');
     return { card: validateChatCard(card) };
   }
 

@@ -156,6 +156,14 @@ describe('真的 MCP 客户端走地址检查', () => {
     expect(String(err)).not.toContain('sk-bad');
   });
 
+  it('对方回 200 加一段不是 MCP 的内容（密钥错时高德、滴滴这样）：按连不上报', async () => {
+    const client = await clientFor((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"status":"0","info":"INVALID_USER_KEY"}');
+    }, []);
+    await expect(client.listTools({ url: 'https://a.example.com/mcp', transport: 'http', query: { name: 'key', value: 'wrong-key' } }))
+      .rejects.toMatchObject({ name: 'McpUnavailableError' });
+  });
+
   it('解析到内网的地址连不上', async () => {
     const client = new SafeMcpClient({ resolve: async () => [{ address: '10.0.0.1', family: 4 }] });
     await expect(client.listTools({ url: 'https://a.example.com/mcp', transport: 'http' })).rejects.toThrow('MCP');
