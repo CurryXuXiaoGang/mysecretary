@@ -14,7 +14,8 @@ class PluginDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plugins = ref.watch(pluginsProvider);
-    final installed = plugins.installed;
+    // 用不了的没有插件页可开，只在插件列表里处理
+    final installed = plugins.installed.where((p) => !p.unavailable).toList();
     final c = context.colors;
     final l = context.l10n;
 

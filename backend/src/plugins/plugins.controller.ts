@@ -78,7 +78,7 @@ export class PluginsController {
   @ApiOperation({ summary: '获取插件详情（含安装状态）' })
   async getOne(@CurrentUser() user: User, @Param('id') id: string): Promise<PluginDetailDto> {
     try {
-      const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);
+      const provider = await this.directory.getStored(id, audienceOf(user), user.isTest === true);
       const installed = await this.installations.isInstalled(user.id, id);
       const lang = currentLanguage();
       const mine = id.startsWith('u-') || id.startsWith('r-'); // 自建插件、外部服务插件只有主人查得到。不看类别：只有练习计划的，类别和官方方案一样
@@ -96,7 +96,7 @@ export class PluginsController {
         extra = { serviceName: null, connection: null, mine };
       }
       const connector = provider.account?.connector;
-      const keyGuide = connector && isKeyConnector(connector)
+      const keyGuide = !provider.manifest.unavailable && connector && isKeyConnector(connector)
         ? {
           url: connector.guide.url,
           steps: connector.guide.steps.map((s) => pick(s, lang)),
@@ -128,7 +128,7 @@ export class PluginsController {
   @ApiOperation({ summary: '卸载插件（幂等）' })
   async uninstall(@CurrentUser() user: User, @Param('id') id: string): Promise<{ installed: false }> {
     try {
-      const provider = await this.directory.getAvailable(id, audienceOf(user), user.isTest === true);
+      const provider = await this.directory.getStored(id, audienceOf(user), user.isTest === true);
       await this.installations.uninstall(user.id, provider);
       return { installed: false };
     } catch (err) {
@@ -158,7 +158,7 @@ export class PluginsController {
     @Param('id') id: string,
   ): Promise<{ connected: false }> {
     try {
-      await this.directory.getAvailable(id, audienceOf(user), user.isTest === true); // 插件不存在抛 PluginNotFoundError → 404
+      await this.directory.getStored(id, audienceOf(user), user.isTest === true); // 不看名单；插件不存在抛 PluginNotFoundError → 404
       if (this.connections) {
         await this.connections.disconnect(user.id, id);
       }

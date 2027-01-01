@@ -68,20 +68,21 @@ describe.skipIf(!ds)('有道云笔记：名单为空或没配', () => {
     ['没配', {}],
     ['空列表', { 'youdao_notes.allowed_user_ids': [] }],
     ['写了键没写值', { 'youdao_notes.allowed_user_ids': null }],
-  ])('%s：列表里没有，接口全是 404，不调有道，聊天里没有能力，统计里没有它', async (_label, values) => {
+  ])('%s：以前装过连过的只剩一行「暂时不能用」，装、连、用全是 404，不调有道，聊天里没有能力，统计里没有它', async (_label, values) => {
     const { ctx, analytics, users } = await start(values);
     try {
       for (const id of users) {
         const auth = { Authorization: `Bearer ${ctx.tokenFor(id)}` };
         const list = await request(ctx.baseUrl).get('/api/plugins').set(auth).expect(200);
         expect(list.body.length).toBeGreaterThan(0);
-        expect(JSON.stringify(list.body)).not.toContain('youdao');
+        expect(list.body.find((p: { id: string }) => p.id === 'youdao-notes')).toMatchObject({ unavailable: true, intro: '暂时不能用' });
 
         const base = '/api/plugins/youdao-notes';
-        await request(ctx.baseUrl).get(base).set(auth).expect(404);
+        await request(ctx.baseUrl).get(base).set(auth).expect(200);
         await request(ctx.baseUrl).post(`${base}/installation`).set(auth).expect(404);
         await request(ctx.baseUrl).post(`${base}/connection/key`).set(auth).send({ key: 'some-youdao-key-000' }).expect(404);
-        await request(ctx.baseUrl).get(`${base}/page`).set(auth).expect(404);
+        const page = await request(ctx.baseUrl).get(`${base}/page`).set(auth).expect(200);
+        expect(page.body.blocks[0].text).toContain('现在不能用');
         await request(ctx.baseUrl).post(`${base}/actions`).set(auth).send({ action: 'add_note', text: '记一条' }).expect(404);
 
         const user = await ds!.getRepository(User).findOneByOrFail({ id });

@@ -11,6 +11,6 @@ export function officialDirectory(providers: PluginProvider[]): PluginDirectory 
     providersFor: async () => [],
     providerFor: async () => null,
   } as unknown as UserPluginsService;
-  const nothingUsed = { usedIds: async () => new Set<string>() } as unknown as PluginInstallationsService;
+  const nothingUsed = { usedIds: async () => new Set<string>(), storedIds: async () => new Set<string>() } as unknown as PluginInstallationsService;
   return new PluginDirectory(new PluginRegistry(providers), noRecipes, nothingUsed);
 }

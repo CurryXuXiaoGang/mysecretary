@@ -453,6 +453,13 @@ describe('市场插件详情页', () => {
     await open('/plugins/m-abc123');
     expect(screen.getByText('已下架，暂停使用')).toBeTruthy();
   });
+  it('停用以后没有「它会」「它碰不到」的内容：两个标题都不显示', async () => {
+    shelf = [marketPlugin('blocked', { installed: true, willDo: [], cannotDo: [] })];
+    await open('/plugins/m-abc123');
+    expect(screen.queryByText('它会')).toBeNull();
+    expect(screen.queryByText('它碰不到')).toBeNull();
+    expect(screen.getByText('数据存在哪')).toBeTruthy();
+  });
   it('state=listed，未安装：显示「安装」', async () => {
     shelf = [marketPlugin('listed')];
     await open('/plugins/m-abc123');

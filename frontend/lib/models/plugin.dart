@@ -70,6 +70,9 @@ class PluginSummary {
   /// 市场插件的作者名；非市场插件（编号不以 m- 开头）时为 null
   final String? authorName;
 
+  /// 移出名单了，只能断开、卸载、删除
+  final bool unavailable;
+
   const PluginSummary({
     required this.id,
     required this.name,
@@ -86,6 +89,7 @@ class PluginSummary {
     this.hasPlan = false,
     this.reminder,
     this.authorName,
+    this.unavailable = false,
   });
 
   bool get isPlan => kind == 'plan';
@@ -106,6 +110,7 @@ class PluginSummary {
         hasPlan: json['hasPlan'] as bool? ?? false,
         reminder: PluginReminder.fromJson(json['reminder'] as Map<String, dynamic>?),
         authorName: json['authorName'] as String?,
+        unavailable: json['unavailable'] == true,
       );
 
   /// installed や authorName など変えたいフィールドだけ渡す
@@ -125,6 +130,7 @@ class PluginSummary {
         hasPlan: hasPlan,
         reminder: reminder,
         authorName: authorName ?? this.authorName,
+        unavailable: unavailable,
       );
 }
 

@@ -45,7 +45,7 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
 
   const create = (over: object = {}, userId = userA) => http().post('/api/plugins/remote').set(auth(userId)).send({ draft: { ...DRAFT, ...over }, key: 'sk-secret' });
 
-  it('名单为空（默认）：谁都看不到入口，接口调不到，已有的插件也不出现', async () => {
+  it('名单为空（默认）：谁都看不到入口，接口调不到；已有的插件只剩一行「暂时不能用」', async () => {
     const id = (await create()).body.id as string;
     await ctx.app.close();
     ctx = await createPluginsApp(ds!, [], [
@@ -59,8 +59,9 @@ describe.skipIf(!ds)('/api/plugins/remote', () => {
       expect((await http().post('/api/plugins/remote/try').set(auth(user)).send({ draft: DRAFT, key: 'k', message: 'x' })).status).toBe(403);
       expect((await create({}, user)).status).toBe(403);
     }
-    expect((await http().get('/api/plugins').set(auth(userA))).body.map((p: { id: string }) => p.id)).not.toContain(id);
-    expect((await http().get(`/api/plugins/${id}/page`).set(auth(userA))).status).toBe(404);
+    expect((await http().get('/api/plugins').set(auth(userA))).body.find((p: { id: string }) => p.id === id)).toMatchObject({ unavailable: true });
+    expect((await http().get('/api/plugins').set(auth(userB))).body).toEqual([]);
+    expect((await http().get(`/api/plugins/${id}/page`).set(auth(userA))).body.blocks[0].text).toContain('现在不能用');
     expect(spy).not.toHaveBeenCalled();
     // 删除不看名单
     expect((await http().delete(`/api/plugins/remote/${id}`).set(auth(userA))).status).toBe(204);
@@ -247,8 +248,8 @@ describe.skipIf(!ds)('外部服务插件上架到插件市场', () => {
     await ctx.app.close();
     await boot([]);
     expect((await http().get('/api/plugins/market').set(auth(buyer))).body.items).toEqual([]);
-    expect((await http().get('/api/plugins').set(auth(buyer))).body.map((p: { id: string }) => p.id)).not.toContain(marketId);
-    expect((await http().get(`/api/plugins/${marketId}/page`).set(auth(buyer))).status).toBe(404);
+    expect((await http().get('/api/plugins').set(auth(buyer))).body.find((p: { id: string }) => p.id === marketId)).toMatchObject({ unavailable: true });
+    expect((await http().get(`/api/plugins/${marketId}/page`).set(auth(buyer))).body.blocks[0].text).toContain('现在不能用');
     expect((await http().post(`/api/plugins/${marketId}/installation`).set(auth(boss))).status).toBe(404);
   });
 
