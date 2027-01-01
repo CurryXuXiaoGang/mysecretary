@@ -213,15 +213,24 @@ export class MarketService {
 
   // ── 审核 ──
 
-  async reviewQueue(): Promise<{ pending: MarketPlugin[]; listed: MarketPlugin[]; reported: MarketPlugin[]; counts: Map<string, number> }> {
+  /** skipReporter 的反映不计：站长后台不算测试账户的 */
+  async reviewQueue(skipReporter?: string): Promise<{
+    pending: MarketPlugin[]; listed: MarketPlugin[]; reported: MarketPlugin[]; counts: Map<string, number>; latest: Map<string, Date>;
+  }> {
     const rows = await this.plugins.find({ order: { submittedAt: 'ASC', publishedAt: 'DESC' } });
     const counts = new Map<string, number>();
-    for (const r of await this.reports.find()) counts.set(r.marketId, (counts.get(r.marketId) ?? 0) + 1);
+    const latest = new Map<string, Date>();
+    for (const r of await this.reports.find({ order: { createdAt: 'ASC' } })) {
+      if (String(r.userId) === skipReporter) continue;
+      counts.set(r.marketId, (counts.get(r.marketId) ?? 0) + 1);
+      latest.set(r.marketId, r.createdAt);
+    }
     return {
       pending: rows.filter(r => r.pendingPackage),
       listed: rows.filter(r => !r.pendingPackage && r.state === 'listed'),
       reported: rows.filter(r => counts.has(r.id)),
       counts,
+      latest,
     };
   }
 

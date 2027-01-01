@@ -52,6 +52,7 @@ import { RecipePackageKind } from './market/recipe-kind';
 import { ReviewPages } from './market/review-pages';
 import { MarketController } from './market/market.controller';
 import { MarketReviewController } from './market/review.controller';
+import { OwnerTodoController } from './market/owner-todo.controller';
 import { UserPlugin } from './recipes/entities/user-plugin.entity';
 import { PluginRecord } from './recipes/entities/plugin-record.entity';
 import { PluginDailyContent } from './recipes/entities/plugin-daily-content.entity';
@@ -97,7 +98,7 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
   // 市场的两个控制器要在 PluginsController 之前（/plugins/:id 会把它们吃掉）
-  controllers: [MarketController, MarketReviewController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController, RemotePluginsController],
+  controllers: [MarketController, MarketReviewController, OwnerTodoController, PluginsController, PluginOAuthController, UserPluginsController, PluginKeyController, RemotePluginsController],
   providers: [
     PluginRegistry,
     PluginInstallationsService,

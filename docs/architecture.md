@@ -57,7 +57,7 @@ flowchart LR
 几条贯穿全局的约定（都写在 `openspec/config.yaml`）：
 
 - 所有接口都在 `/api` 前缀下，只有给负载均衡器用的 `GET /health` 留在根路径。
-- 默认所有接口要登录（全局 `JwtAuthGuard`），只有健康检查、支付宝回调、插件授权回调、账号注销通知、客户端崩溃上报这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
+- 默认所有接口要登录（全局 `JwtAuthGuard`），只有健康检查、支付宝回调、插件授权回调、账号注销通知、站长后台取数、客户端崩溃上报这几处用 `@Public()` 豁免；Swagger 在 `/api/docs`。
 - 所有按用户的查询都带 `user_id`，不得越权。
 - 点数以「毫点」整数存储（1 点 = 1000 毫点），入账和扣点都靠数据库条件更新保证恰好一次，不依赖 Redis。
 - 配置只读 `backend/config.yaml`（不提交，模板是 `config.example.yaml`）；云端的 `config.yaml` 在容器启动时现场生成。
@@ -124,6 +124,7 @@ sequenceDiagram
 ```
 
 - App 用 `Authorization` 头，网页用登录服务发的 Cookie；Cookie 写请求和语音握手要求 `Origin` 是秘书自己。
+- 站长后台（curryxu.com/admin）由登录服务调 `GET /api/internal/owner/todo` 取等审核和被反映问题的插件：只认它签的 60 秒后台取数令牌，主体要在插件审核人名单里。
 - 改密码和封禁最长 15 分钟后生效；注销由登录服务通知 `/api/internal/account-events`，立即生效。
 - 昵称和 curryxu.com 账号共用，秘书存一份副本（令牌带 `nickname_rev` 时启用，登录服务 2026-12-28 起带）：
   - 在账号页改的：令牌里的 `nickname_rev` 比库里大时，秘书更新昵称。
