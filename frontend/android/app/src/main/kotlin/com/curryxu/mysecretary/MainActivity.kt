@@ -2,7 +2,7 @@ package com.curryxu.mysecretary
 
 import android.Manifest
 import android.content.ContentUris
-import android.content.ContentValues
+import android.content.ContentProviderOperation
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +13,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.TimeZone
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val SPEECH_CHANNEL = "com.example.mysecretary/speech"
@@ -26,6 +27,8 @@ class MainActivity : FlutterActivity() {
     // 等授权期间要记住这次同步的时间窗口，授权后才能只清理窗口内的旧事件
     private var pendingCalendarRangeStart: Long = 0L
     private var pendingCalendarRangeEnd: Long = 0L
+    // 读写系统日历放到后台：在界面线程上做，写完之前页面滑不动。单线程，两次同步一个做完再做下一个
+    private val calendarExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         CrashDiagnostics.install(this) // 放在最前面，引擎和插件初始化时的崩溃也能记下
@@ -69,8 +72,7 @@ class MainActivity : FlutterActivity() {
                             pendingCalendarRangeEnd = rangeEnd
                             ActivityCompat.requestPermissions(this, CALENDAR_PERMISSIONS, CALENDAR_PERMISSION_REQUEST)
                         } else {
-                            val count = doSyncEvents(events, rangeStart, rangeEnd)
-                            result.success(count)
+                            syncInBackground(events, rangeStart, rangeEnd, result)
                         }
                     }
                     else -> result.notImplemented()
@@ -109,40 +111,72 @@ class MainActivity : FlutterActivity() {
         return null
     }
 
+    private fun syncInBackground(events: List<Map<String, Any>>, rangeStart: Long, rangeEnd: Long, result: MethodChannel.Result) {
+        calendarExecutor.execute {
+            try {
+                val count = doSyncEvents(events, rangeStart, rangeEnd)
+                runOnUiThread { result.success(count) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("SYNC_FAILED", e.javaClass.simpleName, null) }
+            }
+        }
+    }
+
+    // 比对和写入用的同一组字段
+    private data class CalendarEvent(val title: String, val start: Long, val end: Long, val description: String, val timezone: String)
+
+    // 返回日历里现在应有的条数；没有可写的日历返回 -1
     private fun doSyncEvents(events: List<Map<String, Any>>, rangeStart: Long, rangeEnd: Long): Int {
         val calendarId = getOrCreateCalendarId() ?: return -1
         val tz = TimeZone.getDefault().id
 
-        // 删除该时间段内本 APP 写入的旧事件
-        val deleteUri = CalendarContract.Events.CONTENT_URI
-        contentResolver.delete(
-            deleteUri,
-            "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.DESCRIPTION} LIKE ?",
-            arrayOf(calendarId.toString(), rangeStart.toString(), rangeEnd.toString(), "%[mysecretary:%")
-        )
-
-        // 写入新事件
-        var count = 0
-        for (event in events) {
-            val title = event["title"] as? String ?: continue
-            val startMs = (event["startMs"] as? Long) ?: (event["startMs"] as? Int)?.toLong() ?: continue
-            val endMs = (event["endMs"] as? Long) ?: (event["endMs"] as? Int)?.toLong() ?: continue
+        val wanted = events.mapNotNull { event ->
+            val title = event["title"] as? String ?: return@mapNotNull null
+            val start = (event["startMs"] as? Number)?.toLong() ?: return@mapNotNull null
+            val end = (event["endMs"] as? Number)?.toLong() ?: return@mapNotNull null
             val description = event["description"] as? String ?: ""
             val taskId = event["taskId"] as? String ?: ""
+            CalendarEvent(title, start, end, "$description\n[mysecretary:$taskId]", tz)
+        }.sortedBy { it.toString() }
 
-            val values = ContentValues().apply {
-                put(CalendarContract.Events.CALENDAR_ID, calendarId)
-                put(CalendarContract.Events.TITLE, title)
-                put(CalendarContract.Events.DESCRIPTION, "$description\n[mysecretary:$taskId]")
-                put(CalendarContract.Events.DTSTART, startMs)
-                put(CalendarContract.Events.DTEND, endMs)
-                put(CalendarContract.Events.EVENT_TIMEZONE, tz)
-                put(CalendarContract.Events.HAS_ALARM, 0)
+        // 本 APP 在这段时间里写过的；删掉了、还等着日历账户同步的不算
+        val selection = "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ? AND ${CalendarContract.Events.DESCRIPTION} LIKE ?"
+        val args = arrayOf(calendarId.toString(), rangeStart.toString(), rangeEnd.toString(), "%[mysecretary:%")
+        val ids = mutableListOf<Long>()
+        val existing = mutableListOf<CalendarEvent>()
+        contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(
+                CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.DTSTART,
+                CalendarContract.Events.DTEND, CalendarContract.Events.DESCRIPTION, CalendarContract.Events.EVENT_TIMEZONE,
+            ),
+            "$selection AND ${CalendarContract.Events.DELETED} = 0", args, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                ids.add(cursor.getLong(0))
+                existing.add(CalendarEvent(cursor.getString(1) ?: "", cursor.getLong(2), cursor.getLong(3), cursor.getString(4) ?: "", cursor.getString(5) ?: ""))
             }
-            contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
-            count++
         }
-        return count
+        existing.sortBy { it.toString() }
+        // 和要写的一样就不动
+        if (existing == wanted) return wanted.size
+
+        val operations = ids.map {
+            ContentProviderOperation.newDelete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, it)).build()
+        } + wanted.map { event ->
+            ContentProviderOperation.newInsert(CalendarContract.Events.CONTENT_URI)
+                .withValue(CalendarContract.Events.CALENDAR_ID, calendarId)
+                .withValue(CalendarContract.Events.TITLE, event.title)
+                .withValue(CalendarContract.Events.DESCRIPTION, event.description)
+                .withValue(CalendarContract.Events.DTSTART, event.start)
+                .withValue(CalendarContract.Events.DTEND, event.end)
+                .withValue(CalendarContract.Events.EVENT_TIMEZONE, event.timezone)
+                .withValue(CalendarContract.Events.HAS_ALARM, 0)
+                .build()
+        }
+        // 一批太大会被日历存储拒绝。中途失败的，下次比对不一致会整个重写
+        operations.chunked(100).forEach { contentResolver.applyBatch(CalendarContract.AUTHORITY, ArrayList(it)) }
+        return wanted.size
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -154,8 +188,7 @@ class MainActivity : FlutterActivity() {
             if (granted) {
                 val events = pendingCalendarEvents ?: emptyList()
                 pendingCalendarEvents = null
-                val count = doSyncEvents(events, pendingCalendarRangeStart, pendingCalendarRangeEnd)
-                result.success(count)
+                syncInBackground(events, pendingCalendarRangeStart, pendingCalendarRangeEnd, result)
             } else {
                 result.error("PERMISSION_DENIED", "日历权限被拒绝", null)
             }

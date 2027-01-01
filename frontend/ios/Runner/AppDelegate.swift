@@ -67,6 +67,8 @@ import UserNotifications
 
     private static let calendarTitle = "我的秘书"
     private static let eventMarker = "[mysecretary:"
+    // 读写系统日历放到后台：在主线程上做，写完之前页面滑不动。串行，两次同步一个做完再做下一个
+    private let calendarQueue = DispatchQueue(label: "com.curryxu.mysecretary.calendar", qos: .utility)
 
     private func syncCalendarEvents(
         _ events: [[String: Any]],
@@ -82,9 +84,9 @@ import UserNotifications
                 result(FlutterError(code: "PERMISSION_DENIED", message: "日历权限被拒绝", details: nil))
                 return
             }
-            DispatchQueue.main.async {
+            self.calendarQueue.async {
                 let count = self.doSyncEvents(store: store, events: events, rangeStart: rangeStart, rangeEnd: rangeEnd)
-                result(count)
+                DispatchQueue.main.async { result(count) }
             }
         }
     }
@@ -143,32 +145,47 @@ import UserNotifications
         return nil
     }
 
-    // 返回成功写入的事件数；专属日历建不出来或提交失败返回 -1（Dart 侧把负数当失败）
+    // 比对和写入用的同一组字段；时间按整秒
+    private func fingerprint(_ title: String, _ start: Date, _ end: Date, _ notes: String, _ timezone: String) -> String {
+        [title, String(Int(start.timeIntervalSince1970)), String(Int(end.timeIntervalSince1970)), notes, timezone].joined(separator: "\u{1F}")
+    }
+
+    // 返回日历里现在应有的事件数（写入失败的不计）；专属日历建不出来或提交失败返回 -1（Dart 侧把负数当失败）
     private func doSyncEvents(store: EKEventStore, events: [[String: Any]], rangeStart: Int64, rangeEnd: Int64) -> Int {
         guard let cal = findOrCreateCalendar(store) else { return -1 }
+        let timezone = TimeZone.current
 
-        // 删除时间段内旧事件：只动专属日历里带标记的事件
+        let wanted: [(title: String, start: Date, end: Date, notes: String)] = events.compactMap { event in
+            guard let title = event["title"] as? String,
+                  let startMs = event["startMs"] as? Int64,
+                  let endMs = event["endMs"] as? Int64 else { return nil }
+            let taskId = event["taskId"] as? String ?? ""
+            let description = event["description"] as? String ?? ""
+            return (title, Date(timeIntervalSince1970: Double(startMs) / 1000), Date(timeIntervalSince1970: Double(endMs) / 1000),
+                    "\(description)\n\(AppDelegate.eventMarker)\(taskId)]")
+        }
+
+        // 时间段内本 App 写过的：只看专属日历里带标记的事件
         let startDate = Date(timeIntervalSince1970: Double(rangeStart) / 1000)
         let endDate = Date(timeIntervalSince1970: Double(rangeEnd) / 1000)
         let predicate = store.predicateForEvents(withStart: startDate, end: endDate, calendars: [cal])
-        for ev in store.events(matching: predicate) where ev.notes?.contains(AppDelegate.eventMarker) == true {
+        let old = store.events(matching: predicate).filter { $0.notes?.contains(AppDelegate.eventMarker) == true }
+        // 和要写的一样就不动
+        let existing = old.map { fingerprint($0.title, $0.startDate, $0.endDate, $0.notes ?? "", $0.timeZone?.identifier ?? "") }.sorted()
+        let next = wanted.map { fingerprint($0.title, $0.start, $0.end, $0.notes, timezone.identifier) }.sorted()
+        if existing == next { return wanted.count }
+
+        for ev in old {
             try? store.remove(ev, span: .thisEvent, commit: false)
         }
-
-        // 写入新事件，写入失败的不计数
         var count = 0
-        for event in events {
-            guard let title = event["title"] as? String,
-                  let startMs = event["startMs"] as? Int64,
-                  let endMs = event["endMs"] as? Int64 else { continue }
-            let taskId = event["taskId"] as? String ?? ""
-            let description = event["description"] as? String ?? ""
-
+        for event in wanted {
             let ev = EKEvent(eventStore: store)
-            ev.title = title
-            ev.startDate = Date(timeIntervalSince1970: Double(startMs) / 1000)
-            ev.endDate = Date(timeIntervalSince1970: Double(endMs) / 1000)
-            ev.notes = "\(description)\n\(AppDelegate.eventMarker)\(taskId)]"
+            ev.title = event.title
+            ev.timeZone = timezone
+            ev.startDate = event.start
+            ev.endDate = event.end
+            ev.notes = event.notes
             ev.calendar = cal
             do {
                 try store.save(ev, span: .thisEvent, commit: false)
