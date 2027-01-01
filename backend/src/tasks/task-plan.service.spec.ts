@@ -323,6 +323,18 @@ describe.skipIf(!ds)('照计划排练习（建、换、夜里接着排）', () =
     expect((await plans.look(user, PLAN, RANGE)).busy).toEqual(busy);
   });
 
+  it('做完的小任务下面没做完的也会跟着删掉，同样不算占用', async () => {
+    const old = await seedPractice(await seedGoal(), '2027-01-11');
+    const done = await seedOn('2027-01-11', '19:40', '19:50', { parentId: old.id, status: 2 });
+    await seedOn('2027-01-11', '19:30', '19:35', { parentId: done.id });
+
+    const { busy } = await plans.look(user, PLAN, RANGE);
+    expect(busy).toEqual(new Map([['2027-01-11', [{ start: 1180, end: 1190 }]]]));
+
+    await schedule(() => write([]));
+    expect((await plans.look(user, PLAN, RANGE)).busy).toEqual(busy);
+  });
+
   it('换掉的练习下面拆过小任务：没做的一起换掉，做完的留着，撤销后都挂回去', async () => {
     const old = await seedPractice(await seedGoal(), '2027-01-11');
     await seed({ parentId: old.id, title: '第一组' });

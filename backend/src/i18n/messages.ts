@@ -36,12 +36,23 @@ export const MESSAGES = {
   'task.noteNeedsMissed': { zh: '只有没做到的目标才写原因，要同时把 status 设成 4', en: 'A reason only goes with a missed goal. Set status to 4 in the same call.' },
   'task.nothingToChange': { zh: '没有说要改什么', en: 'Nothing to change was given.' },
   'task.practicesRemoved': { zh: '一起删掉了 {count} 次还没做的练习，告诉用户', en: '{count} upcoming practice sessions were removed too. Tell the user.' },
-  'task.badMonth': { zh: '月份格式不对，要写成 2026-12 这样', en: 'Invalid month. Use a format like 2026-12.' },
+  'task.splitRemoved': { zh: '改成不拆了，今天起没打勾的 {count} 条拆出来的任务一并删掉了，告诉用户', en: '{count} unfinished tasks from the split were deleted too. Tell the user.' },
+  'task.badGoal': { zh: '归属的目标不对：只能归到自己的、没有取消的目标，并且只有日级任务能归', en: "That goal can't be used. Only a day-level task can be linked, to one of your own goals that isn't cancelled." },
+  'task.badParent': { zh: '上级任务不存在，先用 query_tasks 查到对的编号', en: "That parent task doesn't exist. Look up the right id with query_tasks." },
+  'task.goalNotLinkable': { zh: '从目标拆出来的任务固定属于那个目标，目标本身也不能归到别的目标', en: "Tasks broken out of a goal stay with that goal, and goals can't be linked to other goals." },
+  'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },
+  'task.planAlwaysSplit': { zh: '照练习计划排的目标不能改成不拆；想停可以说不练了', en: "A goal scheduled from a practice plan can't be set to not break down. To stop, say you're done practicing." },
+  'task.onlyGoalOutcome': { zh: '只有年、季、月、周目标可以记结果', en: 'Only year, quarter, month or week goals can have a result recorded.' },
+  'task.cancelledGoalNoOutcome': { zh: '已取消的目标不能记结果', en: "Cancelled goals can't have a result recorded." },
+  'task.badMonth': { zh: '时间段写错了', en: 'Invalid time period.' },
   'task.onlyDayDeletable': {
     zh: '只有日级任务可以在这里删除，年、月、周目标请对助手说',
     en: 'Only day-level tasks can be deleted here. For year, month or week goals, ask the assistant.',
   },
   'review.nothing': { zh: '这个月还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this month yet' },
+  'review.nothingWeek': { zh: '这一周还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this week yet' },
+  'review.nothingQuarter': { zh: '这个季度还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this quarter yet' },
+  'review.nothingYear': { zh: '这一年还没有可以复盘的任务和目标', en: 'There are no tasks or goals to review this year yet' },
   'review.noCredits': { zh: '点数不足，充值后再让秘书写', en: 'Not enough points. Top up to get advice' },
   'review.busy': { zh: '上一份还在写，过一会儿再来看', en: 'The last one is still being written. Check back in a moment' },
   'review.failed': {
@@ -333,6 +344,10 @@ export const MESSAGES = {
   'plan.error.tooManySubTasks': {
     zh: '子任务不能超过 30 条',
     en: 'Sub-tasks cannot exceed 30.',
+  },
+  'plan.error.notSplit': {
+    zh: '这个目标不拆任务，不能用拆解工具。用户要排的话，先用 update_task 把 auto_split 改成 true，再拆',
+    en: 'This goal is set to not split into tasks. If the user wants it scheduled, first set auto_split to true with update_task, then split it.',
   },
   // 和支付宝签好网页收款之前，在网页上点了付款
   'billing.webTopupUnavailable': {

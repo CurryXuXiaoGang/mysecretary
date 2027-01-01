@@ -1,9 +1,12 @@
 /// 目标和 openspec/changes/add-review-goals-and-advice/mockups/review-app.html 里举例的一样；
 /// 各时段和延期的任务，那份原型没画，和 archive/2026-12-30-add-review-page/mockups/review-page.html 的一样
 Map<String, dynamic> reviewJson() => {
-      'month': '2026-12',
-      'previousMonth': '2026-11',
-      'nextMonth': null,
+      'view': 'month',
+      'period': '2026-12',
+      'start': '2026-12-01',
+      'end': '2026-12-31',
+      'previous': '2026-11',
+      'next': null,
       'planned': 42,
       'done': 27,
       'percent': 64,
@@ -33,6 +36,8 @@ Map<String, dynamic> reviewGoalJson(
   int level = 2,
   String due = '2026-12-31',
   String? note,
+  bool split = true,
+  int practices = 0,
 }) =>
     {
       'id': id,
@@ -42,13 +47,18 @@ Map<String, dynamic> reviewGoalJson(
       'periodEnd': due,
       'outcome': outcome,
       'note': note,
+      'split': split,
+      'practices': practices,
     };
 
 /// 11 月：没有可以复盘的任务，也没有目标，能翻回 12 月
 Map<String, dynamic> emptyReviewJson() => {
-      'month': '2026-11',
-      'previousMonth': null,
-      'nextMonth': '2026-12',
+      'view': 'month',
+      'period': '2026-11',
+      'start': '2026-11-01',
+      'end': '2026-11-30',
+      'previous': null,
+      'next': '2026-12',
       'planned': 0,
       'done': 0,
       'percent': null,

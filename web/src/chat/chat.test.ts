@@ -208,7 +208,7 @@ describe('聊天状态', () => {
   });
 
   it.each([
-    [undefined, 'chat'], [{ type: 'calendar', date: '2026-12-24' }, 'calendar_inline'], [{ type: 'task', taskId: '1' }, 'task_inline'], [{ type: 'review', month: '2026-12' }, 'review_inline'],
+    [undefined, 'chat'], [{ type: 'calendar', date: '2026-12-24' }, 'calendar_inline'], [{ type: 'task', taskId: '1' }, 'task_inline'], [{ type: 'review', period: '2026-12' }, 'review_inline'],
   ] as const)('没说是哪个输入框的，使用统计按带的上下文记：%j 是 %s', async (context, entry) => {
     const chat = setup();
     await act(() => chat.current.send('你好', context));

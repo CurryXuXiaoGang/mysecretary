@@ -43,9 +43,9 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `session` | 只用公钥校验登录服务签发的访问令牌（守卫和语音握手共用）、第一次访问时建资料并赠点、测试账户请求头；昵称跟随访问令牌，上线前两边不一样的按秘书的对齐到账号（`session/nickname-sync.ts`）；语言跟随访问令牌，没有对齐（`session/language-sync.ts`）；测试账户抄主人的语言 | 无 | `billing`、`test-account`（只读名单） |
 | `users` | 个人资料与设置、习惯文本、注销时的数据清除；接收登录服务的注销通知 | `/users`、`/internal/account-events` | `session`（改昵称、点选语言先经过登录服务）、`test-account`（只读名单） |
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account`、`review-advice`（只读存着的建议） |
-| `tasks` | 四级任务查询、按月复盘统计和到期目标的结果（`tasks/monthly-review.ts`）、日级任务勾选完成、直接删除日级任务（记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
-| `review-advice` | 秘书按一个月的复盘数据写建议：先占位再单独调一次模型，写成了才扣点并存下来 | `/review-advice` | `tasks`、`billing` |
-| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；第一个先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
+| `tasks` | 五级任务（年、季、月、周目标和日级）的查询、目标拆不拆和任务归属、按周、月、季、年的复盘统计和目标列表（`tasks/monthly-review.ts`、`review-period.ts`）、日级任务勾选完成和直接删除、页面上记目标结果和选归属（后三样记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
+| `review-advice` | 秘书按一期（周、月、季、年）的复盘数据写建议：先占位再单独调一次模型，写成了才扣点并存下来 | `/review-advice` | `tasks`、`billing` |
+| `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；只为要拆、没过期的目标排期；第一个节点先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |
 | `plugins` | 官方插件目录、安装和卸载、运行时（调用插件并检查输出）、聊天接入；账号连接服务（AES-256-GCM 加密存储凭证；PKCE OAuth 授权和「填密钥」两种）；`plugins/mcp/` 是 MCP 客户端（超时、大小上限、不跟跳转）；`plugins/remote/` 是用户接的外部服务（地址检查 `safe-fetch.ts`、隔离的处理模型 `delegate.ts`、插件包和市场接入）；`plugins/personal-notes/` 和 `plugins/youdao-notes/` 是有道云笔记；`plugins/ai-news/` 是每日AI新闻；`plugins/feishu-notes/` 是飞书笔记；`plugins/goal-plans/` 是练习计划（官方方案的文件检查和 `GoalPlanProvider`；官方方案和自建计划都是 `PracticePlan`，哪几天几点、给用户看的一句话和卡片、任务怎么填都是纯函数，供聊天模块和夜间排期使用）；测试账户按主人名单派生可见的插件；`plugins/recipes/` 是用户自建插件（插件包检查、通用执行器 `RecipeProvider`、新建时的用途和例子 `recipe-purposes.ts`、到点提醒的写法和最近一次该响是哪天 `recipe-remind.ts`、预览和试写、记录本服务 `RecipeRecordsService`）；`PluginDirectory` 按请求聚合官方插件和当前用户的自建插件；`plugins/market/` 是插件市场（只认 `PackageKind` 接口；`recipe` 一类是自建插件；审核页是服务端拼的积木页） | `/plugins` | `billing`、`test-account`（只读名单） |
@@ -120,6 +120,8 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 | 聊天请求的页面上下文（`context`）由服务端按 `user_id` 核对后写入这一轮提示词，不入库 | `chat.service.ts` 在保存用户消息前调用 `tasksService.resolvePageContext`；提示词小节在 `chat/prompts/page-context.ts`；没有 `context` 时提示词逐字不变（黄金文件测试保证）；`chat/page-context` | 「客户端只报「在看什么」，服务端查库后写进这一轮的提示词……内容来自数据库，客户端伪造不了标题和时间，也不会读到别人的任务。」（`changes/archive/2026-12-21-add-inline-chat-and-task-delete/design.md` D2） |
 | 使用统计自建，存在现有 PostgreSQL 的 `usage_events`、`usage_daily` 两张表，报表用脚本出 | `backend/src/analytics/`、`deploy/stats.sh`；`usage_events` 没有 `user_id`，不在 `PERSONAL_TABLES` 里，注销和关开关时按摘要删 | 「零新增服务，SQL 直接出报表」；放弃看板网页：「要做鉴权和界面，第一版不值得」（`changes/archive/2026-12-30-add-usage-analytics/design.md` D1、D7） |
+| 任务归到目标用单独的 `tasks.goal_id`，不复用 `parent_id`，不建外键 | `parent_id` 表示从目标拆出来的，`goal_id` 只记在 `parent_id` 为空的日级任务上；读时按同一用户、是目标来核对；`task/goal-link` | 「用户自己记的「周六爬山」归到减肥目标，不该因为删目标就没了，也不该挤掉当天的练习。」（变更 `add-standalone-goals` 的 design D3） |
+| 季目标是层级 5，不重编号 | `tasks/goal-levels.ts`：大小顺序 1 > 5 > 2 > 3，按层级排序和比大小都要经过它 | 「不重编号：现有数据和撤销快照里存着 1–4。代价是编号顺序不再等于大小顺序」（同上 D2） |
 
 下面这些决策有事实但没有找到成文的理由，这里只记事实，不补理由：后端是一个 NestJS 单体；聊天回复用 SSE 流式；聊天 Agent 和夜间排期共用同一个 `LlmService` 的模型；夜间排期用 LangGraph 四节点流程；模型供应商可在 DeepSeek 和 Claude 之间切换（`llm.provider`，默认 DeepSeek，选中的供应商没配密钥就拒绝启动，见 `chat/llm-tools`）。
 

@@ -176,7 +176,7 @@ describe('切换和切回', () => {
   it('在测试账户的复盘页让秘书写建议，还没写完就切回自己的账户：写完以后，不再替原来的聊天去取自己账户的记录', async () => {
     const slow = defer();
     intercept = (url, method) => {
-      if (url === '/api/tasks/review') return Promise.resolve(json({ month: '2026-12', previousMonth: null, nextMonth: null, planned: 1, done: 1, percent: 100, periods: [], postponed: [] }));
+      if (url.startsWith('/api/tasks/review')) return Promise.resolve(json({ view: 'month', period: '2026-12', start: '2026-12-01', end: '2026-12-31', previous: null, next: null, planned: 1, done: 1, percent: 100, periods: [], postponed: [] }));
       if (url.startsWith('/api/review-advice')) return method === 'POST' ? slow.promise : Promise.resolve(json({ advice: null }));
       return undefined;
     };

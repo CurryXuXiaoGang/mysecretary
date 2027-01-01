@@ -9,6 +9,7 @@ import { AnalyticsService } from '../analytics/analytics.service';
 import { User } from '../users/entities/user.entity';
 import { busySlots } from '../tasks/busy-slots';
 import { Task } from '../tasks/entities/task.entity';
+import { GOAL_LEVELS } from '../tasks/goal-levels';
 import { withOverduePrefix } from '../tasks/overdue-title';
 import { withTaskHistory } from '../tasks/task-history';
 import { TaskPlanService } from '../tasks/task-plan.service';
@@ -163,7 +164,7 @@ export class BatchComputeService {
   // 照计划排的目标在这里接着排好，不再交给模型。返回还要交给模型的目标、排了几条练习、没排成的原因
   private async continuePlans(
     goals: Task[],
-    { user, windowEnd }: Pick<BatchState, 'user' | 'windowEnd'>,
+    { user, runDate, windowEnd }: Pick<BatchState, 'user' | 'runDate' | 'windowEnd'>,
   ): Promise<{ highLevelTasks: Task[]; tasksCreated: number; errors: string[] }> {
     // 以前按方案建的目标没记说好哪几天几点，当普通目标
     const byPlan = (goal: Task) => goal.planId && goal.planSchedule;
@@ -185,7 +186,8 @@ export class BatchComputeService {
       // 练完了的，卸载了也不再交给模型
       if (goal.periodEnd < today) continue;
       const state = planStateOf(goal.planId, installed, this.registry.all(), mine, fromMarket);
-      if (state.kind === 'notInstalled') highLevelTasks.push(goal);
+      // 交给模型的和别的目标一样：到期日早于运行当天的不给
+      if (state.kind === 'notInstalled' && goal.periodEnd >= runDate) highLevelTasks.push(goal);
       if (state.kind === 'broken') errors.push(`目标 ${goal.id} 的计划 ${goal.planId} 读不出来`);
       if (state.kind !== 'ready') continue;
       try {
@@ -217,8 +219,12 @@ export class BatchComputeService {
       const goals = await this.taskRepo
         .createQueryBuilder('t')
         .where('t.user_id = :userId', { userId: state.userId })
-        .andWhere('t.level IN (1, 2, 3)')
+        .andWhere('t.level IN (:...levels)', { levels: GOAL_LEVELS })
         .andWhere('t.status = 1')
+        // 不拆的和过期的不排；没记过拆不拆的是上线前的目标，算拆
+        .andWhere('t.auto_split IS DISTINCT FROM false')
+        // 照计划排的过没过期在 continuePlans 里按用户时区看：时区比上海晚的用户，那边可能还是最后一天
+        .andWhere('(t.period_end >= :today OR (t.plan_id IS NOT NULL AND t.plan_schedule IS NOT NULL))', { today: state.runDate })
         // 两份计划说好同一个钟点时，先排的占住它：每晚的先后要一样，不然两份来回换
         .orderBy('t.id', 'ASC')
         .getMany();
@@ -280,11 +286,16 @@ ${JSON.stringify(state.existingDayTasks.filter(isFixed).map((t) => ({ date: t.pe
       let skipped = 0;
       let droppedPlanned = 0;
 
-      // 检查 2 准备：同一目标同一天已有子任务 → 丢弃（对所有目标）
+      // 模型写的上级只认这次交给它的目标
+      const givenGoals = new Set(state.highLevelTasks.map((goal) => String(goal.id)));
+
+      // 检查 2 准备：同一目标同一天已有子任务或归到它的任务 → 丢弃（对所有目标）
       // 以运行开始时的 existingDayTasks 为准；本次循环内不更新
       const existingChildDays = new Set<string>();
       for (const t of state.existingDayTasks) {
-        if (t.parentId) existingChildDays.add(`${t.parentId}|${t.periodStart}`);
+        for (const goalId of [t.parentId, t.goalId]) {
+          if (goalId) existingChildDays.add(`${goalId}|${t.periodStart}`);
+        }
       }
       let droppedSameGoalDay = 0;
       const failures: string[] = [];
@@ -294,6 +305,7 @@ ${JSON.stringify(state.existingDayTasks.filter(isFixed).map((t) => ({ date: t.pe
         try {
           const taskData = toTask(state.userId, written);
           if (!taskData.periodStart || !taskData.title) continue;
+          if (taskData.parentId && !givenGoals.has(String(taskData.parentId))) taskData.parentId = null;
 
           // ── 检查 1a：已排好的日子 ───────────────────────────────────────────
           if (plannedDays.has(taskData.periodStart)) {

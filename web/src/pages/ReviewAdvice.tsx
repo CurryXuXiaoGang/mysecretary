@@ -8,15 +8,16 @@ import { useChanged } from '../comeback';
 import { t } from '../i18n';
 import { onTap } from '../onTap';
 import { useMounted } from '../useMounted';
+import { perView, ReviewView } from './reviewText';
 
 type Advice = { text: string; writtenAt: string; outdated: boolean };
 const time = (x: Advice) => Date.parse(x.writtenAt);
 
-// 秘书按这个月的数字和目标写的几条建议：点了才写、才扣点，存在服务端，再打开直接看。
-// 外面用月份做 key，一个月一个：翻月以后，上个月正在写的、没写成的原因、晚到的结果都不会带过来。
+// 秘书按这一期的数字和目标写的几条建议：点了才写、才扣点，存在服务端，再打开直接看。
+// 外面用周期编号做 key，一期一个：翻页以后，上一期正在写的、没写成的原因、晚到的结果都不会带过来。
 // review 是复盘的数据，换了一份就是刚重取过：建议也安静地重取一次，看数字变了没有
-export function ReviewAdvice({ month, review }: { month: string; review: unknown }) {
-  const { data, error, status, reload } = useLoad<{ advice: Advice | null }>(`/review-advice?month=${month}`);
+export function ReviewAdvice({ period, view, review }: { period: string; view: ReviewView; review: unknown }) {
+  const { data, error, status, reload } = useLoad<{ advice: Advice | null }>(`/review-advice?period=${period}`);
   const { refresh } = useChat();
   const [written, setWritten] = useState<Advice>(); // 点了以后服务端给的：刚写好的，或者早就写好、还没看过的
   const [writing, setWriting] = useState(false);
@@ -37,7 +38,7 @@ export function ReviewAdvice({ month, review }: { month: string; review: unknown
     setWriting(true);
     setFailure(undefined);
     try {
-      setWritten((await api<{ advice: Advice }>('/review-advice', 'POST', { month, seen })).advice);
+      setWritten((await api<{ advice: Advice }>('/review-advice', 'POST', { period, seen })).advice);
       refresh(); // 扣了点。翻了月、去了别的页面也要重取
     } catch (e) {
       const why = e as ApiError, noCredits = why.code === 'INSUFFICIENT_CREDITS';
@@ -62,7 +63,7 @@ export function ReviewAdvice({ month, review }: { month: string; review: unknown
           <>
             {/* 写好要等一会儿，读屏时写好了自己念出来 */}
             <div aria-live="polite">
-              {advice ? advice.text.split('\n').filter((x) => x.trim()).map((x, i) => <p key={i}>{x}</p>) : <p>{t('reviewAdviceIntro')}</p>}
+              {advice ? advice.text.split('\n').filter((x) => x.trim()).map((x, i) => <p key={i}>{x}</p>) : <p>{t(perView('reviewAdviceIntro', view))}</p>}
               {advice?.outdated && <p className="weak">{t('reviewAdviceOutdated')}</p>}
             </div>
             {failure && !superseded && (

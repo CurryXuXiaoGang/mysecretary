@@ -1119,7 +1119,7 @@
   "pluginMarketReportHint": "哪里有问题？只有审核的人看得到",
   "pluginMarketReported": "已收到",
   "pluginMarketDeleteNote": "市场上的也会一起下架，装了的人照常能用。",
-  "reviewTitle": "复盘",
+  "reviewTitle": "目标与复盘",
   "reviewPreviousMonth": "上个月",
   "reviewNextMonth": "下个月",
   "reviewSoFar": "到今天为止",
@@ -1185,7 +1185,7 @@
   "reviewGoalMissed": "没做到",
   "reviewGoalUnconfirmed": "还没确认",
   "reviewGoalOngoing": "进行中",
-  "reviewGoalsUnconfirmed": "有 {count} 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。",
+  "reviewGoalsUnconfirmed": "有 {count} 个还没确认，点「达成了」或「没做到」标一下。",
   "@reviewGoalsUnconfirmed": {
     "placeholders": {"count": {"type": "int"}}
   },
@@ -1201,7 +1201,7 @@
   "reviewAdviceOutdated": "写完以后数字变了，可以重写。",
   "reviewAdviceRewrite": "重写",
   "settingsSectionPlan": "日程",
-  "settingsReviewHint": "按月看完成情况和延期",
+  "settingsReviewHint": "定目标，看完成情况",
   "remoteEntry": "接一个外部服务",
   "remoteEntryHint": "别人做好的服务（MCP），填地址就能用",
   "remoteIntro": "代码在对方的服务器上运行，我们没有审核过它。密钥只用来访问这个地址。",
@@ -1228,5 +1228,70 @@
   "remoteParam": "参数名（如 key、ak）",
   "remoteUrlQuery": "把问号后面的部分删掉，密钥填到密钥框里，密钥方式选「写在网址里」",
   "remoteUnmarked": "对方没标，按会改数据算",
-  "remoteMark": "这个只是查东西（标错了，秘书可能在你没要求时改对方的数据）"
+  "remoteMark": "这个只是查东西（标错了，秘书可能在你没要求时改对方的数据）",
+  "reviewViewWeek": "周",
+  "reviewViewMonth": "月",
+  "reviewViewQuarter": "季",
+  "reviewViewYear": "年",
+  "reviewPrevWeek": "上一周",
+  "reviewNextWeek": "下一周",
+  "reviewPrevQuarter": "上一季",
+  "reviewNextQuarter": "下一季",
+  "reviewPrevYear": "上一年",
+  "reviewNextYear": "下一年",
+  "reviewSoFarWeek": "到今天为止",
+  "reviewSoFarQuarter": "到今天为止",
+  "reviewSoFarYear": "到今天为止",
+  "reviewWeekTitle": "{start} – {end}",
+  "@reviewWeekTitle": {
+    "placeholders": {"start": {"type": "String"}, "end": {"type": "String"}}
+  },
+  "reviewQuarterTitle": "{year}年第{quarter}季度",
+  "@reviewQuarterTitle": {
+    "placeholders": {"year": {"type": "int"}, "quarter": {"type": "int"}}
+  },
+  "reviewEmptyWeek": "这周没有可以复盘的任务",
+  "reviewEmptyQuarter": "这一季没有可以复盘的任务",
+  "reviewEmptyYear": "这一年没有可以复盘的任务",
+  "reviewGoalsTitleWeek": "这周的目标 · 达成 {achieved} / {total}",
+  "@reviewGoalsTitleWeek": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewGoalsTitleQuarter": "这一季的目标 · 达成 {achieved} / {total}",
+  "@reviewGoalsTitleQuarter": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewGoalsTitleYear": "这一年的目标 · 达成 {achieved} / {total}",
+  "@reviewGoalsTitleYear": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewGoalsTitleWeekNone": "这周的目标",
+  "reviewGoalsTitleQuarterNone": "这一季的目标",
+  "reviewGoalsTitleYearNone": "这一年的目标",
+  "reviewGoalsHintWeek": "这周还没有定目标。在下面跟秘书说一个，比如「这周跑步 2 次」，到期了在这里看达成没有。",
+  "reviewGoalsHintQuarter": "这一季还没有定目标。在下面跟秘书说一个，比如「这一季考下驾照」，到期了在这里看达成没有。",
+  "reviewGoalsHintYear": "今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。",
+  "reviewGoalsNested": "包含这期间到期的更小目标，标一次到处都变",
+  "reviewOverdueTitle": "之前到期还没确认",
+  "reviewLaterTitle": "以后到期",
+  "reviewGoalQuarter": "季目标",
+  "reviewGoalNoSplit": "不拆任务",
+  "reviewGoalNote": "原因（可不写）",
+  "reviewGoalDropConfirm": "记成「没做到」会一起删掉还没练的 {count} 次练习，确定吗？",
+  "@reviewGoalDropConfirm": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewAdviceIntroWeek": "看着这周的数字和目标，写几条下周怎么安排。",
+  "reviewAdviceIntroQuarter": "看着这一季的数字和目标，写几条下一季怎么安排。",
+  "reviewAdviceIntroYear": "看着这一年的数字和目标，写几条下一年怎么安排。",
+  "inlineChatHintReviewWeek": "跟秘书说说这周…",
+  "inlineChatHintReviewQuarter": "跟秘书说说这一季…",
+  "inlineChatHintReviewYear": "跟秘书说说今年…",
+  "levelQuarter": "季",
+  "taskGoal": "目标",
+  "taskGoalNone": "不归",
+  "taskGoalLinked": "归到这个目标的事 {total} 件，打勾 {done} 件",
+  "@taskGoalLinked": {
+    "placeholders": {"total": {"type": "int"}, "done": {"type": "int"}}
+  }
 }

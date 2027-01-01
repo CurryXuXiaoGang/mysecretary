@@ -1,56 +1,88 @@
-/// 一个月的复盘。数字都是服务端算好的，手机上不另算
-class MonthlyReview {
-  const MonthlyReview({
-    required this.month,
-    required this.previousMonth,
-    required this.nextMonth,
+/// 一期（周、月、季、年）的复盘。数字都是服务端算好的，手机上不另算
+class PeriodReview {
+  const PeriodReview({
+    required this.view,
+    required this.period,
+    required this.previous,
+    required this.next,
     required this.total,
     required this.periods,
     required this.postponed,
     required this.goals,
     required this.goalCounts,
+    required this.overdueGoals,
+    required this.overdueCount,
+    required this.laterGoals,
+    required this.laterCount,
   });
 
-  final DateTime month;
+  final ReviewView view;
 
-  /// 能翻到的月份；没有可翻的为空
-  final DateTime? previousMonth;
-  final DateTime? nextMonth;
+  /// 周期编号：周 2026W53、月 2026-12、季 2026-Q4、年 2026
+  final String period;
+
+  /// 能翻到的周期；没有可翻的为空
+  final String? previous;
+  final String? next;
   final ReviewCount total;
   final List<({ReviewPeriod period, ReviewCount count})> periods;
   final List<PostponedTask> postponed;
 
-  /// 这个月到期的目标，服务端排好序，最多 20 个
+  /// 这一期到期的目标，服务端排好序，最多 20 个
   final List<ReviewGoal> goals;
 
   /// 个数连没列出来的也算上，所以不能数 [goals]
   final ({int total, int achieved, int unconfirmed}) goalCounts;
 
-  /// 后面没有可翻的月份，看的就是当月
-  bool get isNow => nextMonth == null;
+  /// 之前到期还没结果的、以后到期的：只有当前这一期有，各最多列 20 个
+  final List<ReviewGoal> overdueGoals;
+  final int overdueCount;
+  final List<ReviewGoal> laterGoals;
+  final int laterCount;
 
-  factory MonthlyReview.fromJson(Map<String, dynamic> json) => MonthlyReview(
-        month: _month(json['month'] as String),
-        previousMonth: _monthOrNull(json['previousMonth'] as String?),
-        nextMonth: _monthOrNull(json['nextMonth'] as String?),
-        total: ReviewCount.fromJson(json),
-        periods: [
-          for (final item in (json['periods'] as List).cast<Map<String, dynamic>>())
-            // 不认识的时段跳过：以后服务端加了分组，旧版 App 照样能打开
-            if (ReviewPeriod.values.asNameMap()[item['period']] case final period?)
-              (period: period, count: ReviewCount.fromJson(item)),
-        ],
-        postponed: [
-          for (final item in (json['postponed'] as List).cast<Map<String, dynamic>>()) PostponedTask.fromJson(item),
-        ],
-        // 旧服务端没有 goals 和 goalCounts：当作没有目标
-        goals: [
-          for (final item in (json['goals'] as List? ?? const []).cast<Map<String, dynamic>>())
-            // 和时段一样，不认识的结果跳过那一个
-            if (GoalOutcome.values.asNameMap()[item['outcome']] case final outcome?) ReviewGoal._fromJson(item, outcome),
-        ],
-        goalCounts: _goalCounts(json['goalCounts'] as Map<String, dynamic>?),
-      );
+  /// 后面没有可翻的，看的就是当前这一期
+  bool get isNow => next == null;
+
+  factory PeriodReview.fromJson(Map<String, dynamic> json) {
+    final period = json['period'] as String;
+    return PeriodReview(
+      view: ReviewView.of(period),
+      period: period,
+      previous: json['previous'] as String?,
+      next: json['next'] as String?,
+      total: ReviewCount.fromJson(json),
+      periods: [
+        for (final item in (json['periods'] as List).cast<Map<String, dynamic>>())
+          // 不认识的时段跳过：以后服务端加了分组，旧版 App 照样能打开
+          if (ReviewPeriod.values.asNameMap()[item['period']] case final name?)
+            (period: name, count: ReviewCount.fromJson(item)),
+      ],
+      postponed: [
+        for (final item in (json['postponed'] as List).cast<Map<String, dynamic>>()) PostponedTask.fromJson(item),
+      ],
+      goals: _goals(json['goals']),
+      goalCounts: _goalCounts(json['goalCounts'] as Map<String, dynamic>?),
+      overdueGoals: _goals(json['overdueGoals']),
+      overdueCount: json['overdueCount'] as int? ?? 0,
+      laterGoals: _goals(json['laterGoals']),
+      laterCount: json['laterCount'] as int? ?? 0,
+    );
+  }
+}
+
+enum ReviewView {
+  week,
+  month,
+  quarter,
+  year;
+
+  static ReviewView of(String period) => period.contains('W')
+      ? week
+      : period.contains('Q')
+          ? quarter
+          : period.contains('-')
+              ? month
+              : year;
 }
 
 enum ReviewPeriod { morning, afternoon, evening, untimed }
@@ -66,12 +98,14 @@ class ReviewGoal {
     required this.due,
     required this.outcome,
     required this.note,
+    this.split = true,
+    this.practices = 0,
   });
 
   final String id;
   final String title;
 
-  /// 1 年、2 月、3 周
+  /// 1 年、5 季、2 月、3 周
   final int level;
 
   /// 哪天到期
@@ -81,6 +115,28 @@ class ReviewGoal {
   /// 没做到的原因；别的结果为空
   final String? note;
 
+  /// false 是不拆任务
+  final bool split;
+
+  /// 记成没做到会一起删掉几次练习
+  final int practices;
+
+  /// 在这一页记上结果以后的样子：[note] 不给是保留原来的原因，给空的是清掉。和服务端一样
+  ReviewGoal marked(int status, String? note) => ReviewGoal(
+        id: id,
+        title: title,
+        level: level,
+        due: due,
+        outcome: switch (status) {
+          2 => GoalOutcome.achieved,
+          4 => GoalOutcome.missed,
+          _ => GoalOutcome.unconfirmed,
+        },
+        note: status != 4 ? null : (note == null ? this.note : (note.isEmpty ? null : note)),
+        split: split,
+        practices: status == 4 ? 0 : practices,
+      );
+
   factory ReviewGoal._fromJson(Map<String, dynamic> json, GoalOutcome outcome) => ReviewGoal(
         id: json['id'] as String,
         title: json['title'] as String,
@@ -88,8 +144,16 @@ class ReviewGoal {
         due: DateTime.parse(json['periodEnd'] as String),
         outcome: outcome,
         note: json['note'] as String?,
+        split: json['split'] as bool? ?? true,
+        practices: json['practices'] as int? ?? 0,
       );
 }
+
+List<ReviewGoal> _goals(dynamic list) => [
+      for (final item in (list as List? ?? const []).cast<Map<String, dynamic>>())
+        // 和时段一样，不认识的结果跳过那一个
+        if (GoalOutcome.values.asNameMap()[item['outcome']] case final outcome?) ReviewGoal._fromJson(item, outcome),
+    ];
 
 class ReviewCount {
   const ReviewCount({required this.planned, required this.done, required this.percent});
@@ -135,6 +199,3 @@ class PostponedTask {
       achieved: json?['achieved'] as int? ?? 0,
       unconfirmed: json?['unconfirmed'] as int? ?? 0,
     );
-
-DateTime _month(String month) => DateTime.parse('$month-01');
-DateTime? _monthOrNull(String? month) => month == null ? null : _month(month);

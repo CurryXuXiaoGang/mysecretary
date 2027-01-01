@@ -24,6 +24,8 @@ export interface PageContextTaskDetail extends PageContextTaskBrief {
   periodEnd: string;
   description: string | null;
   descriptionTruncated: boolean;
+  goalTitle?: string | null;
+  autoSplit?: boolean | null;
 }
 
 export type ResolvedPageContext =

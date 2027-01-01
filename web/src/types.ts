@@ -18,12 +18,20 @@ export type Task = {
   startTime: string | null; endTime: string | null; estimatedDurationMin: number | null; status: number; updatedAt?: string;
   outcomeNote?: string | null; // 没做到的原因
   planStopped?: boolean; // 市场插件里的练习计划停用了
+  parentId?: string | null;
+};
+export type GoalBrief = { id: string; title: string; level: number };
+// GET /tasks/:id 多返回的：日级任务带归属，目标带拆不拆、结果和归到它的事
+export type TaskDetail = Task & {
+  goal?: (GoalBrief & { from: 'split' | 'link' }) | null; goalOptions?: GoalBrief[];
+  split?: boolean; outcome?: string; practices?: number;
+  linked?: { total: number; done: number; tasks: Pick<Task, 'id' | 'title' | 'periodStart' | 'status'>[] };
 };
 export type Message = {
   id: string; role: 1 | 2; content: string; createdAt: string; isProactiveGreeting?: boolean; pluginCards?: PluginCardRecord[] | null;
   isDailyCard?: boolean; // 每日卡片：只在本页的列表里，不进聊天记录
   isAsked?: boolean; // 插件问的那句，下面一句是回答；还没换成服务端存的
 };
-export type Context = { type: 'calendar'; date: string } | { type: 'task'; taskId: string } | { type: 'plugin'; pluginId: string } | { type: 'review'; month: string };
+export type Context = { type: 'calendar'; date: string } | { type: 'task'; taskId: string } | { type: 'plugin'; pluginId: string } | { type: 'review'; period: string };
 // 插件到点在问的那句。visit 是哪一次点开的，回过没有按它记；at 是什么时候问的（ISO 时间）
 export type Question = { visit: string; pluginId: string; text: string; at: string };

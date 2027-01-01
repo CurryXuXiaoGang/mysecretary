@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../l10n/app_language.dart';
 import '../../l10n/date_text.dart';
 import '../../l10n/l10n_ext.dart';
 import '../../models/chat_context.dart';
+import '../../models/monthly_review.dart';
 import '../../providers/app_return_provider.dart';
 import '../../providers/calendar_provider.dart';
 import '../../providers/chat_provider.dart';
@@ -12,6 +14,7 @@ import '../../services/api_service.dart';
 import '../../models/task.dart';
 import '../../theme/app_theme.dart';
 import '../chat/widgets/inline_chat.dart';
+import '../review/goal_marks.dart';
 import '../../widgets/copy_actions.dart';
 import '../../widgets/notes_text.dart';
 
@@ -33,6 +36,8 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   int _toggledAt = 0; // 最近一次勾选，在第几次去取以后办完
   bool _missed = false; // 勾选还没办完时取回来过一份，没用上
   bool _deleting = false;
+  bool _picking = false; // 正在存归属
+  String? _goalError;
 
   @override
   void initState() {
@@ -116,7 +121,54 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     }
   }
 
-  // 只有日级任务能在这里直接删：年、月、周目标会连带删下级，只能对助手说
+  // 页面上记完结果、选完目标：以前去取的晚到了也不能用
+  Future<void> _reload() {
+    _toggledAt = ++_asked;
+    return _refresh();
+  }
+
+  Future<void> _pickGoal(List<Map<String, dynamic>> options, String? current) async {
+    final l = context.l10n;
+    final picked = await showModalBottomSheet<({String? id})>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SingleChildScrollView(
+        padding: EdgeInsets.only(top: 8, bottom: MediaQuery.paddingOf(context).bottom + 8),
+        child: RadioGroup<String>(
+          groupValue: current ?? '',
+          // 点已经选中的那个给的是 null：只关掉，不改
+          onChanged: (id) => Navigator.pop(context, id == null ? null : (id: id == '' ? null : id)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              RadioListTile(value: '', toggleable: true, title: Text(l.taskGoalNone)),
+              for (final goal in options)
+                RadioListTile(
+                  value: goal['id'] as String,
+                  toggleable: true,
+                  title: Text('${goal['title']} · ${goalKindText(l, goal['level'] as int)}'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || picked.id == current || !mounted || _picking) return;
+    setState(() {
+      _picking = true;
+      _goalError = null;
+    });
+    try {
+      await ApiService().setTaskGoal(widget.taskId, picked.id);
+    } catch (e) {
+      _goalError = failureReasonOf(e);
+    }
+    await _reload(); // 没成功也重取：请求可能已经在服务端生效
+    if (mounted) setState(() => _picking = false);
+  }
+
+  // 只有日级任务能在这里直接删：目标会连带删下级，只能对助手说
   bool get _canDelete => _detail != null && _detail!['level'] == 4;
 
   // 点一下就删，不弹确认；成功回到上一页（日历页列表里已经没有它），失败留在这里提示原因
@@ -221,6 +273,9 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         .map((a) => Task.fromJson(a as Map<String, dynamic>))
         .where((a) => a.id != task.id)
         .toList();
+    final isGoal = goalLevels.contains(task.level);
+    final outcome = GoalOutcome.values.asNameMap()[_detail!['outcome']];
+    final linked = _detail!['linked'] as Map<String, dynamic>?;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,7 +290,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         // 标题
         Text(task.title, style: AppText.title.copyWith(color: c.textPrimary)),
         const SizedBox(height: 8),
-        // 层级标签
+        // 层级标签；目标写「月目标」，不拆任务的写明
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
@@ -243,11 +298,25 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
             borderRadius: AppRadius.sm,
           ),
           child: Text(
-            l.taskLevelTask(task.levelLabel(l)),
+            isGoal
+                ? [goalKindText(l, task.level), if (_detail!['split'] == false) l.reviewGoalNoSplit].join(' · ')
+                : l.taskLevelTask(task.levelLabel(l)),
             style: AppText.caption.copyWith(color: c.primary),
           ),
         ),
         const SizedBox(height: 16),
+        // 目标的结果；取消了的不记
+        if (isGoal && outcome != null && !task.isCancelled) ...[
+          GoalMarks(
+            key: ValueKey('marks-${task.id}'),
+            goalId: task.id,
+            outcome: outcome,
+            note: task.outcomeNote,
+            practices: _detail!['practices'] as int? ?? 0,
+            onSaved: _reload,
+          ),
+          const SizedBox(height: 16),
+        ],
         // 勾选完成：只给未取消的日级任务
         if (task.level == 4 && !task.isCancelled) ...[
           _completionRow(task),
@@ -270,6 +339,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
         if (task.estimatedDurationMin != null)
           _infoRow(Icons.timer_outlined, l.taskDetailEstimate, l.taskDetailEstimateValue(task.estimatedDurationMin!)),
         _infoRow(Icons.info_outline, l.taskDetailStatus, task.statusLabel(l)),
+        if (task.level == 4) ..._goalRow(task),
         if (task.description != null && task.description!.isNotEmpty) ...[
           const SizedBox(height: 16),
           Row(
@@ -288,8 +358,100 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           const SizedBox(height: 8),
           NotesText(task.description!),
         ],
+        if (linked != null && linked['total'] != 0) ..._linked(linked),
       ],
     );
+  }
+
+  /// 日级任务归在哪个目标下。从目标拆出来的固定属于它，只写名字；别的可以选、可以清掉
+  List<Widget> _goalRow(Task task) {
+    final c = context.colors;
+    final l = context.l10n;
+    final goal = _detail!['goal'] as Map<String, dynamic>?;
+    final fixed = goal?['from'] == 'split';
+    // 旧服务端没有这一项；拆出来的连不上目标时也不能选
+    if (!_detail!.containsKey('goal') || (!fixed && task.parentId != null)) return const [];
+    final options = (_detail!['goalOptions'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+    return [
+      const SizedBox(height: 8),
+      Material(
+        key: const Key('task-goal'),
+        color: c.subtle,
+        borderRadius: AppRadius.md,
+        child: InkWell(
+          borderRadius: AppRadius.md,
+          onTap: fixed || _picking ? null : () => _pickGoal(options, goal?['id'] as String?),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Text(l.taskGoal, style: AppText.body.copyWith(color: c.textWeak)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(goal?['title'] as String? ?? l.taskGoalNone,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end, style: AppText.body.copyWith(color: c.textPrimary)),
+                  ),
+                  if (!fixed) Icon(Icons.chevron_right, size: 20, color: c.textWeak),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      if (_goalError case final error?) ...[
+        const SizedBox(height: 8),
+        Text(error, style: AppText.caption.copyWith(color: c.danger)),
+      ],
+    ];
+  }
+
+  /// 从它拆出来的和归到它的事。服务端最多给 20 条，件数是全部的
+  List<Widget> _linked(Map<String, dynamic> linked) {
+    final c = context.colors;
+    final l = context.l10n;
+    final locale = Localizations.localeOf(context).languageCode;
+    final tasks = (linked['tasks'] as List<dynamic>).cast<Map<String, dynamic>>();
+    return [
+      const SizedBox(height: 20),
+      Text(l.taskGoalLinked(linked['total'] as int, linked['done'] as int), style: AppText.captionStrong.copyWith(color: c.textWeak)),
+      const SizedBox(height: 8),
+      Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (final (i, item) in tasks.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+              ListTile(
+                title: Text(
+                  item['title'] as String,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body.copyWith(
+                    color: item['status'] == 2 ? c.textWeak : c.textPrimary,
+                    decoration: item['status'] == 2 ? TextDecoration.lineThrough : null,
+                  ),
+                ),
+                // 划掉的线读屏读不出来，另写一句
+                subtitle: Semantics(
+                  label: item['status'] == 2 ? l.taskStatusDone : null,
+                  child: Text(monthDayText(DateTime.parse(item['periodStart'] as String), locale), style: AppText.caption),
+                ),
+                trailing: Icon(Icons.chevron_right, color: c.textWeak, size: 20),
+                onTap: () async {
+                  await context.push('/task/${item['id']}');
+                  if (mounted) await _reload();
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
   }
 
   Widget _completionRow(Task task) {
@@ -315,9 +477,11 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
                   color: done ? c.success : c.textWeak,
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  done ? l.taskStatusDone : l.taskDetailMarkAsDone,
-                  style: AppText.bodyStrong.copyWith(color: done ? c.success : c.textPrimary),
+                Expanded(
+                  child: Text(
+                    done ? l.taskStatusDone : l.taskDetailMarkAsDone,
+                    style: AppText.bodyStrong.copyWith(color: done ? c.success : c.textPrimary),
+                  ),
                 ),
               ],
             ),
@@ -330,7 +494,7 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
   Widget _buildBreadcrumb(List<Task> ancestors, Task current) {
     final c = context.colors;
     final l = context.l10n;
-    final all = [...ancestors, current]; // 服务端给的就是年、月、周
+    final all = [...ancestors, current]; // 服务端给的就是大的在前
     return Wrap(
       spacing: 4,
       runSpacing: 4,

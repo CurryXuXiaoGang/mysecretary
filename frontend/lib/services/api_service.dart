@@ -349,34 +349,43 @@ class ApiService implements BillingApi {
     return marks.map((k, v) => MapEntry(k, v as int));
   }
 
-  /// 一个月的复盘；不给月份就是当月，按服务端记的用户时区算
-  Future<MonthlyReview> getMonthlyReview([DateTime? month]) async {
+  /// 一期的复盘。都不给是当月，只给 [view] 是那种视图的当前这一期，按服务端记的用户时区算
+  Future<PeriodReview> getReview({ReviewView? view, String? period}) async {
     final resp = await _dio.get('/tasks/review', queryParameters: {
-      if (month != null) 'month': _apiMonth(month),
+      if (view != null) 'view': view.name,
+      if (period != null) 'period': period,
     });
-    return MonthlyReview.fromJson(resp.data as Map<String, dynamic>);
+    return PeriodReview.fromJson(resp.data as Map<String, dynamic>);
   }
 
-  /// 存着的那份建议；这个月还没写过返回空
-  Future<ReviewAdvice?> getReviewAdvice(DateTime month) async {
-    final resp = await _dio.get('/review-advice', queryParameters: {'month': _apiMonth(month)});
+  /// 存着的那份建议；这一期还没写过返回空
+  Future<ReviewAdvice?> getReviewAdvice(String period) async {
+    final resp = await _dio.get('/review-advice', queryParameters: {'period': period});
     final advice = (resp.data as Map<String, dynamic>)['advice'] as Map<String, dynamic>?;
     return advice == null ? null : ReviewAdvice.fromJson(advice);
   }
 
-  /// 让秘书写（或重写）这个月的建议，写成了才扣点。[seen] 是页面上现在显示的那份什么时候写的，没有就不给：
+  /// 让秘书写（或重写）这一期的建议，写成了才扣点。[seen] 是页面上现在显示的那份什么时候写的，没有就不给：
   /// 服务端存着更晚写的，说明写好了用户还没看到（没等写完就离开、断了网），会直接给那一份，不再写、不再扣点
-  Future<ReviewAdvice> writeReviewAdvice(DateTime month, {DateTime? seen}) async {
+  Future<ReviewAdvice> writeReviewAdvice(String period, {DateTime? seen}) async {
     final resp = await _dio.post(
       '/review-advice',
-      data: {'month': _apiMonth(month), if (seen != null) 'seen': seen.toUtc().toIso8601String()},
+      data: {'period': period, if (seen != null) 'seen': seen.toUtc().toIso8601String()},
       // 服务端调模型最多就要 25 秒，照平常的 30 秒等，可能报没网、其实已经写好扣了点
       options: Options(receiveTimeout: const Duration(seconds: 45)),
     );
     return ReviewAdvice.fromJson((resp.data as Map<String, dynamic>)['advice'] as Map<String, dynamic>);
   }
 
-  static String _apiMonth(DateTime month) => '${month.year}-${month.month.toString().padLeft(2, '0')}';
+  /// 记目标的结果：1 未完成、2 达成、4 没做到。[note] 不给是保留原来的原因，给空的是清掉
+  Future<void> setGoalOutcome(String taskId, int status, {String? note}) async {
+    await _dio.patch('/tasks/$taskId/outcome', data: {'status': status, if (note != null) 'note': note});
+  }
+
+  /// 把日级任务归到一个目标，空是不归
+  Future<void> setTaskGoal(String taskId, String? goalId) async {
+    await _dio.patch('/tasks/$taskId/goal', data: {'goalId': goalId});
+  }
 
   Future<Map<String, dynamic>> getTaskDetail(String taskId) async {
     final resp = await _dio.get('/tasks/$taskId');

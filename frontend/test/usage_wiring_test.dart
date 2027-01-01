@@ -376,7 +376,7 @@ void main() {
     UsageEvent.reviewViewed: (
       run: (tester, _) async {
         ApiService().init(httpClientAdapter: FakeHttp()
-          ..bodyOf = (RequestOptions o) => o.queryParameters['month'] == '2026-11' ? emptyReviewJson() : reviewJson());
+          ..bodyOf = (RequestOptions o) => o.queryParameters['period'] == '2026-11' ? emptyReviewJson() : reviewJson());
         await pumpPage(tester, const ReviewPage());
         await tester.tap(find.byTooltip('上个月'));
         await tester.pumpAndSettle();

@@ -87,7 +87,11 @@ deploy/deploy.sh all
 | `2026-12-31-language-rev.sql` | `users` 加 `language_rev integer NOT NULL DEFAULT 0`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-31-review-goals-advice.sql` | `tasks` 加 `outcome_note varchar(200) NULL`；新建 `review_advices`（主键 `(user_id, month)`）；都用 `IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-01-plan-schedule.sql` | `tasks` 加 `plan_schedule jsonb NULL`；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
-| `2027-01-03-plugin-market.sql` | 新建 `market_plugins`（主键 `id`，`(author_id, source_id)` 唯一）、`market_reports`（主键 `(user_id, market_id)`）；只加表，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-02-standalone-goals.sql` | `tasks` 加 `auto_split boolean NULL`、`goal_id bigint NULL`（不建外键）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+
+#### 退回到没有「目标不拆」的版本之前
+
+旧代码不认识 `auto_split` 和季目标：不拆的目标会被旧的夜间排期拆开，季目标不进排期、层级名显示「未知」。退回前先查有没有 `auto_split = false` 的未完成目标，有就暂时标成取消。两列留着不用删。
 
 #### 昵称和账号共用的上线和退回顺序
 

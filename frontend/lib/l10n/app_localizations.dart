@@ -4055,7 +4055,7 @@ abstract class AppLocalizations {
   /// No description provided for @reviewTitle.
   ///
   /// In zh, this message translates to:
-  /// **'复盘'**
+  /// **'目标与复盘'**
   String get reviewTitle;
 
   /// No description provided for @reviewPreviousMonth.
@@ -4271,7 +4271,7 @@ abstract class AppLocalizations {
   /// No description provided for @reviewGoalsUnconfirmed.
   ///
   /// In zh, this message translates to:
-  /// **'有 {count} 个还没确认。达成了还是没做到，在下面跟秘书说一声就记下。'**
+  /// **'有 {count} 个还没确认，点「达成了」或「没做到」标一下。'**
   String reviewGoalsUnconfirmed(int count);
 
   /// No description provided for @reviewGoalsMore.
@@ -4331,7 +4331,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsReviewHint.
   ///
   /// In zh, this message translates to:
-  /// **'按月看完成情况和延期'**
+  /// **'定目标，看完成情况'**
   String get settingsReviewHint;
 
   /// No description provided for @remoteEntry.
@@ -4495,6 +4495,270 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'这个只是查东西（标错了，秘书可能在你没要求时改对方的数据）'**
   String get remoteMark;
+
+  /// No description provided for @reviewViewWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'周'**
+  String get reviewViewWeek;
+
+  /// No description provided for @reviewViewMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'月'**
+  String get reviewViewMonth;
+
+  /// No description provided for @reviewViewQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'季'**
+  String get reviewViewQuarter;
+
+  /// No description provided for @reviewViewYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'年'**
+  String get reviewViewYear;
+
+  /// No description provided for @reviewPrevWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一周'**
+  String get reviewPrevWeek;
+
+  /// No description provided for @reviewNextWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一周'**
+  String get reviewNextWeek;
+
+  /// No description provided for @reviewPrevQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一季'**
+  String get reviewPrevQuarter;
+
+  /// No description provided for @reviewNextQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一季'**
+  String get reviewNextQuarter;
+
+  /// No description provided for @reviewPrevYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一年'**
+  String get reviewPrevYear;
+
+  /// No description provided for @reviewNextYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一年'**
+  String get reviewNextYear;
+
+  /// No description provided for @reviewSoFarWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'到今天为止'**
+  String get reviewSoFarWeek;
+
+  /// No description provided for @reviewSoFarQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'到今天为止'**
+  String get reviewSoFarQuarter;
+
+  /// No description provided for @reviewSoFarYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'到今天为止'**
+  String get reviewSoFarYear;
+
+  /// No description provided for @reviewWeekTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'{start} – {end}'**
+  String reviewWeekTitle(String start, String end);
+
+  /// No description provided for @reviewQuarterTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'{year}年第{quarter}季度'**
+  String reviewQuarterTitle(int year, int quarter);
+
+  /// No description provided for @reviewEmptyWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'这周没有可以复盘的任务'**
+  String get reviewEmptyWeek;
+
+  /// No description provided for @reviewEmptyQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一季没有可以复盘的任务'**
+  String get reviewEmptyQuarter;
+
+  /// No description provided for @reviewEmptyYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一年没有可以复盘的任务'**
+  String get reviewEmptyYear;
+
+  /// No description provided for @reviewGoalsTitleWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'这周的目标 · 达成 {achieved} / {total}'**
+  String reviewGoalsTitleWeek(int achieved, int total);
+
+  /// No description provided for @reviewGoalsTitleQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一季的目标 · 达成 {achieved} / {total}'**
+  String reviewGoalsTitleQuarter(int achieved, int total);
+
+  /// No description provided for @reviewGoalsTitleYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一年的目标 · 达成 {achieved} / {total}'**
+  String reviewGoalsTitleYear(int achieved, int total);
+
+  /// No description provided for @reviewGoalsTitleWeekNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'这周的目标'**
+  String get reviewGoalsTitleWeekNone;
+
+  /// No description provided for @reviewGoalsTitleQuarterNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一季的目标'**
+  String get reviewGoalsTitleQuarterNone;
+
+  /// No description provided for @reviewGoalsTitleYearNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一年的目标'**
+  String get reviewGoalsTitleYearNone;
+
+  /// No description provided for @reviewGoalsHintWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'这周还没有定目标。在下面跟秘书说一个，比如「这周跑步 2 次」，到期了在这里看达成没有。'**
+  String get reviewGoalsHintWeek;
+
+  /// No description provided for @reviewGoalsHintQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一季还没有定目标。在下面跟秘书说一个，比如「这一季考下驾照」，到期了在这里看达成没有。'**
+  String get reviewGoalsHintQuarter;
+
+  /// No description provided for @reviewGoalsHintYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。'**
+  String get reviewGoalsHintYear;
+
+  /// No description provided for @reviewGoalsNested.
+  ///
+  /// In zh, this message translates to:
+  /// **'包含这期间到期的更小目标，标一次到处都变'**
+  String get reviewGoalsNested;
+
+  /// No description provided for @reviewOverdueTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'之前到期还没确认'**
+  String get reviewOverdueTitle;
+
+  /// No description provided for @reviewLaterTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'以后到期'**
+  String get reviewLaterTitle;
+
+  /// No description provided for @reviewGoalQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'季目标'**
+  String get reviewGoalQuarter;
+
+  /// No description provided for @reviewGoalNoSplit.
+  ///
+  /// In zh, this message translates to:
+  /// **'不拆任务'**
+  String get reviewGoalNoSplit;
+
+  /// No description provided for @reviewGoalNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'原因（可不写）'**
+  String get reviewGoalNote;
+
+  /// No description provided for @reviewGoalDropConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'记成「没做到」会一起删掉还没练的 {count} 次练习，确定吗？'**
+  String reviewGoalDropConfirm(int count);
+
+  /// No description provided for @reviewAdviceIntroWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'看着这周的数字和目标，写几条下周怎么安排。'**
+  String get reviewAdviceIntroWeek;
+
+  /// No description provided for @reviewAdviceIntroQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'看着这一季的数字和目标，写几条下一季怎么安排。'**
+  String get reviewAdviceIntroQuarter;
+
+  /// No description provided for @reviewAdviceIntroYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'看着这一年的数字和目标，写几条下一年怎么安排。'**
+  String get reviewAdviceIntroYear;
+
+  /// No description provided for @inlineChatHintReviewWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这周…'**
+  String get inlineChatHintReviewWeek;
+
+  /// No description provided for @inlineChatHintReviewQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说这一季…'**
+  String get inlineChatHintReviewQuarter;
+
+  /// No description provided for @inlineChatHintReviewYear.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟秘书说说今年…'**
+  String get inlineChatHintReviewYear;
+
+  /// No description provided for @levelQuarter.
+  ///
+  /// In zh, this message translates to:
+  /// **'季'**
+  String get levelQuarter;
+
+  /// No description provided for @taskGoal.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标'**
+  String get taskGoal;
+
+  /// No description provided for @taskGoalNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不归'**
+  String get taskGoalNone;
+
+  /// No description provided for @taskGoalLinked.
+  ///
+  /// In zh, this message translates to:
+  /// **'归到这个目标的事 {total} 件，打勾 {done} 件'**
+  String taskGoalLinked(int total, int done);
 }
 
 class _AppLocalizationsDelegate

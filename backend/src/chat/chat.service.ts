@@ -243,12 +243,12 @@ export class ChatService {
     if (!context) return undefined;
     if (context.type === 'plugin') return (await this.pluginBridge?.questionOf(user, context.pluginId)) ?? undefined;
     if (context.type === 'review') {
-      const month = context.month!;
+      const period = context.period!;
       const [{ goals, goalCounts }, advice] = await Promise.all([
-        this.tasksService.getReviewGoals(user.id, month, todayCN(user.timezone)),
-        this.reviewAdvice?.textOf(user.id, month) ?? null,
+        this.tasksService.getReviewGoals(user.id, period, todayCN(user.timezone)),
+        this.reviewAdvice?.textOf(user.id, period) ?? null,
       ]);
-      return { kind: 'review', month, goals, omitted: goalCounts.total - goals.length, advice };
+      return { kind: 'review', period, goals, omitted: goalCounts.total - goals.length, advice };
     }
     return this.tasksService.resolvePageContext(user.id, context);
   }

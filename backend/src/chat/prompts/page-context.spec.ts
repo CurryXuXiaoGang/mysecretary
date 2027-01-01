@@ -267,7 +267,7 @@ describe('系统提示词里的复盘小节', () => {
     id: '1', title: '每周跑步 2 次', level: 2, periodStart: '2026-12-01', periodEnd: '2026-12-20', outcome: 'ongoing', note: null, ...over,
   });
   const review: ReviewPageContext = {
-    kind: 'review', month: '2026-12', omitted: 0, advice: null,
+    kind: 'review', period: '2026-12', omitted: 0, advice: null,
     goals: [
       goal({ id: '201', level: 1, title: '读完 12 本书', periodStart: '2026-01-01', periodEnd: '2026-12-31' }),
       goal({ id: '202', title: '写完季度总结', outcome: 'achieved' }),
@@ -370,5 +370,38 @@ describe('系统提示词里的复盘小节', () => {
       expect(rules.length).toBeGreaterThan(9);
       expect(rules).toEqual(rules.map((_, i) => i + 1));
     }
+  });
+
+  it('周视图：中文写「YYYY年第N周」，英文写「Week N, YYYY」', () => {
+    const weekReview: ReviewPageContext = { ...review, period: '2026W52', goals: [] };
+    const weekReviewEn: ReviewPageContext = { ...reviewEn, period: '2026W52', goals: [] };
+    const zhSection = sectionOf(buildSystemPromptFor({ ...BASE, pageContext: weekReview }, 'zh'), ZH_HEADER, '═══ 处理任务的规则');
+    const enSection = sectionOf(buildSystemPromptFor({ ...BASE_EN, pageContext: weekReviewEn }, 'en'), EN_HEADER, '═══ Rules for handling tasks');
+    expect(zhSection).toContain('用户在复盘页看 2026年第52周');
+    expect(zhSection).toContain('这周没有到期的目标。');
+    expect(enSection).toContain('The user is looking at Week 52, 2026 on the review page');
+    expect(enSection).toContain('No goals are due that week.');
+  });
+
+  it('季视图：中文写「YYYY年第N季度」，英文写「QN YYYY」', () => {
+    const qReview: ReviewPageContext = { ...review, period: '2026-Q4', goals: [] };
+    const qReviewEn: ReviewPageContext = { ...reviewEn, period: '2026-Q4', goals: [] };
+    const zhSection = sectionOf(buildSystemPromptFor({ ...BASE, pageContext: qReview }, 'zh'), ZH_HEADER, '═══ 处理任务的规则');
+    const enSection = sectionOf(buildSystemPromptFor({ ...BASE_EN, pageContext: qReviewEn }, 'en'), EN_HEADER, '═══ Rules for handling tasks');
+    expect(zhSection).toContain('用户在复盘页看 2026年第4季度');
+    expect(zhSection).toContain('这个季度没有到期的目标。');
+    expect(enSection).toContain('The user is looking at Q4 2026 on the review page');
+    expect(enSection).toContain('No goals are due that quarter.');
+  });
+
+  it('年视图：中文写「YYYY年」，英文写「YYYY」', () => {
+    const yearReview: ReviewPageContext = { ...review, period: '2026', goals: [] };
+    const yearReviewEn: ReviewPageContext = { ...reviewEn, period: '2026', goals: [] };
+    const zhSection = sectionOf(buildSystemPromptFor({ ...BASE, pageContext: yearReview }, 'zh'), ZH_HEADER, '═══ 处理任务的规则');
+    const enSection = sectionOf(buildSystemPromptFor({ ...BASE_EN, pageContext: yearReviewEn }, 'en'), EN_HEADER, '═══ Rules for handling tasks');
+    expect(zhSection).toContain('用户在复盘页看 2026年');
+    expect(zhSection).toContain('这一年没有到期的目标。');
+    expect(enSection).toContain('The user is looking at 2026 on the review page');
+    expect(enSection).toContain('No goals are due that year.');
   });
 });
