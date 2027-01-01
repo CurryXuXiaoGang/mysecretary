@@ -2758,6 +2758,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taskGoalNone => 'None';
 
   @override
+  String get taskGoalOnlyCovering =>
+      'Only goals covering this day are listed. Ask your secretary for others.';
+
+  @override
+  String taskGoalFromSplit(String title) {
+    return 'It was broken out of \"$title\" and already counts toward it. To record it under another goal, ask your secretary to add a separate task.';
+  }
+
+  @override
+  String get taskGoalUnderTask =>
+      'It sits under another task, so it can\'t be linked on its own. To record it under a goal, ask your secretary to add a separate task.';
+
+  @override
+  String get taskGoalNoneCovering =>
+      'No goal covers this day. To link a goal from another period, just tell your secretary.';
+
+  @override
   String taskGoalLinked(int total, int done) {
     String _temp0 = intl.Intl.pluralLogic(
       total,

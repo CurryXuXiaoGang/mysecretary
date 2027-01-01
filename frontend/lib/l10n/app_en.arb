@@ -1039,6 +1039,13 @@
   "levelQuarter": "Quarter",
   "taskGoal": "Goal",
   "taskGoalNone": "None",
+  "taskGoalOnlyCovering": "Only goals covering this day are listed. Ask your secretary for others.",
+  "taskGoalFromSplit": "It was broken out of \"{title}\" and already counts toward it. To record it under another goal, ask your secretary to add a separate task.",
+  "taskGoalUnderTask": "It sits under another task, so it can't be linked on its own. To record it under a goal, ask your secretary to add a separate task.",
+  "taskGoalNoneCovering": "No goal covers this day. To link a goal from another period, just tell your secretary.",
+  "@taskGoalFromSplit": {
+    "placeholders": {"title": {"type": "String"}}
+  },
   "taskGoalLinked": "{total, plural, one{{total} task} other{{total} tasks}} for this goal, {done} checked off",
   "reviewCategoriesTitle": "Where the time went",
   "reviewCategoriesTotal": "{count} checked off · {time}, by planned length",

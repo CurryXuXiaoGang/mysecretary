@@ -7,7 +7,7 @@ export const TASK_NOT_FOUND_CODE = 'task_not_found';
 
 // 模型要改的内容不成立：写之前拦下，原因交给模型让它重来
 export class TaskUpdateError extends Error {
-  constructor(readonly key: MessageKey) {
+  constructor(readonly key: MessageKey, readonly params?: Record<string, string>) {
     super(key);
   }
 }

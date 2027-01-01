@@ -40,6 +40,7 @@ export const MESSAGES = {
   'task.badGoal': { zh: '归属的目标不对：只能归到自己的、没有取消的目标，并且只有日级任务能归', en: "That goal can't be used. Only a day-level task can be linked, to one of your own goals that isn't cancelled." },
   'task.badParent': { zh: '上级任务不存在，先用 query_tasks 查到对的编号', en: "That parent task doesn't exist. Look up the right id with query_tasks." },
   'task.goalNotLinkable': { zh: '从目标拆出来的任务固定属于那个目标，目标本身也不能归到别的目标', en: "Tasks broken out of a goal stay with that goal, and goals can't be linked to other goals." },
+  'task.goalSplitFrom': { zh: '这条任务是从「{title}」拆出来的，已经算在那个目标里，不能改归别处。要记到别的目标，可以另建一条任务再归过去', en: 'This task was broken out of "{title}" and already counts toward it, so it can\'t be moved. To record it under another goal, add a separate task and link that one.' },
   'task.onlyGoalSplit': { zh: '只有目标才分拆不拆，日级任务没有这一项', en: 'Only goals can be set to break down or not. Day-level tasks have no such setting.' },
   'task.planAlwaysSplit': { zh: '照练习计划排的目标不能改成不拆；想停可以说不练了', en: "A goal scheduled from a practice plan can't be set to not break down. To stop, say you're done practicing." },
   'task.onlyGoalOutcome': { zh: '只有年、季、月、周目标可以记结果', en: 'Only year, quarter, month or week goals can have a result recorded.' },

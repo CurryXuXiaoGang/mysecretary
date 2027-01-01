@@ -143,8 +143,64 @@ void main() {
     expect(find.descendant(of: goalRow, matching: find.text('不归')), findsOneWidget);
   });
 
-  testWidgets('拆出来的任务只写名字，没有箭头、点不开；旧服务端没有这一项就不显示', (tester) async {
+  testWidgets('可以选时写只列哪些；标过结果的目标后面写结果，归着的那行也写', (tester) async {
+    await pumpDetail(
+      tester,
+      (_) => daily(goal: {...weight, 'from': 'link', 'outcome': 'achieved'}, options: [
+        {...weight, 'outcome': 'achieved'},
+        {...run, 'outcome': 'missed'},
+      ]),
+    );
+    expect(find.text('只列包含这一天的目标，别的目标跟秘书说。'), findsOneWidget);
+    expect(find.descendant(of: goalRow, matching: find.text('减重 2 公斤 · 达成了')), findsOneWidget);
+    await tester.tap(goalRow);
+    await tester.pumpAndSettle();
+    expect(find.text('减重 2 公斤 · 月目标 · 达成了'), findsOneWidget);
+    expect(find.text('跑完半马 · 季目标 · 没做到'), findsOneWidget);
+  });
+
+  for (final (name, data, hint) in [
+    ('没有对得上的目标', <String, dynamic>{}, '没有包含这一天的目标。要归到别的时间段的目标，直接跟秘书说。'),
+    ('挂在别的任务下面', <String, dynamic>{'parentId': '5'}, '它挂在别的任务下面，不能单独归目标。要记到某个目标，跟秘书说另建一条。'),
+  ]) {
+    testWidgets('$name：写原因，没有箭头、点不开', (tester) async {
+      await pumpDetail(tester, (_) => {...daily(), ...data});
+      expect(find.text(hint), findsOneWidget);
+      expect(find.descendant(of: goalRow, matching: find.byIcon(Icons.chevron_right)), findsNothing);
+      await tester.tap(goalRow);
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+    });
+  }
+
+  testWidgets('目标页三选一：点当前的不发请求，标过的能改回进行中；过期的写还没确认', (tester) async {
+    var status = 2;
+    final http = await pumpDetail(tester, (o) {
+      if (o.method == 'PATCH') {
+        status = (o.data as Map)['status'] as int;
+        return {'success': true};
+      }
+      return {...goalDetail(outcome: status == 2 ? 'achieved' : 'ongoing', status: status), 'periodEnd': '2999-12-31'};
+    });
+    await tester.tap(find.text('达成了'));
+    await settle(tester);
+    expect(writes(http), isEmpty);
+    await tester.tap(find.widgetWithText(OutlinedButton, '进行中'));
+    await settle(tester);
+    expect(writes(http), ['/tasks/t1/outcome {status: 1}']);
+    await tester.tap(find.widgetWithText(OutlinedButton, '进行中'));
+    await settle(tester);
+    expect(writes(http), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+
+    await pumpDetail(tester, (_) => {...goalDetail(outcome: 'achieved', status: 2), 'periodEnd': '2020-01-31'});
+    expect(find.widgetWithText(OutlinedButton, '还没确认'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '进行中'), findsNothing);
+  });
+
+  testWidgets('拆出来的任务写从哪个目标拆的，没有箭头、点不开；旧服务端没有这一项就不显示', (tester) async {
     await pumpDetail(tester, (_) => daily(goal: {...weight, 'from': 'split'}));
+    expect(find.text('它是从「减重 2 公斤」拆出来的，已经算在那个目标里。要记到别的目标，跟秘书说另建一条。'), findsOneWidget);
     expect(find.descendant(of: goalRow, matching: find.text('减重 2 公斤')), findsOneWidget);
     expect(find.descendant(of: goalRow, matching: find.byIcon(Icons.chevron_right)), findsNothing);
     await tester.tap(goalRow);

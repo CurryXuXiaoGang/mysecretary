@@ -274,6 +274,22 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
       expect(await batches()).toEqual([]);
     });
 
+    it('拆出来的任务归别处：说出是从哪个目标拆的，隔一层也说得出', async () => {
+      const source = await add({ ...DEC, title: '每周运动 3 次' });
+      const goal = await add(DEC);
+      const split = await add({ parent_id: source });
+      const under = await add({ parent_id: split });
+
+      for (const id of [split, under]) {
+        const res = await link(id, { goalId: goal });
+        expect(res.status).toBe(400);
+        expect(res.body.message).toContain('从「每周运动 3 次」拆出来的');
+        await expect(tasks.updateTask(id, user, { goalId: goal })).rejects.toMatchObject({
+          key: 'task.goalSplitFrom', params: { title: '每周运动 3 次' },
+        });
+      }
+    });
+
     it('别人的任务：404 task_not_found', async () => {
       const other = await seedUser(ds!);
       const theirs = await add({}, other);
@@ -289,13 +305,14 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
   });
 
   describe('GET /tasks/:id：日级任务', () => {
-    it('可选项是起止包含任务日期的未完成目标，大的在前', async () => {
+    it('可选项是起止包含任务日期、没取消的目标，大的在前；标过结果的带着结果', async () => {
       const week = await add({ ...goalFields(3, '2026-12-28', '2027-01-03'), title: '周' });
       const month = await add({ ...DEC, title: '月' });
       const quarter = await add({ ...goalFields(5, '2026-10-01', '2026-12-31'), title: '季' });
       const year = await add({ ...goalFields(1, '2026-01-01', '2026-12-31'), title: '年' });
       await add({ ...goalFields(2, '2026-11-01', '2026-11-30'), title: '十一月' });
-      await add({ ...DEC, title: '达成了', status: 2 });
+      const achieved = await add({ ...DEC, title: '达成了', status: 2 });
+      const missed = await add({ ...DEC, title: '没做到', status: 4 });
       await add({ ...DEC, title: '取消了', status: 3 });
       await add({ ...DEC, title: '别人的' }, await seedUser(ds!));
       const task = await add(on('2026-12-31'));
@@ -307,11 +324,23 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
         { id: year, title: '年', level: 1 },
         { id: quarter, title: '季', level: 5 },
         { id: month, title: '月', level: 2 },
+        { id: achieved, title: '达成了', level: 2, outcome: 'achieved' },
+        { id: missed, title: '没做到', level: 2, outcome: 'missed' },
         { id: week, title: '周', level: 3 },
       ]);
     });
 
-    it('改期以后归属保持；可选项按最初的日期，已归的那个总在里面', async () => {
+    it('归到标过结果的目标：归得上，目标的结果不变，归着的那行带结果', async () => {
+      const goal = await add({ ...DEC, title: '减重 2 公斤', status: 2 });
+      const task = await add(on('2026-12-31'));
+
+      expect((await link(task, { goalId: goal })).status).toBe(200);
+
+      expect((await detail(task)).goal).toEqual({ id: goal, title: '减重 2 公斤', level: 2, from: 'link', outcome: 'achieved' });
+      expect((await row(goal)).status).toBe(2);
+    });
+
+    it('改期以后归属保持；现在的日期和最初的日期对得上的都列，已归的那个总在里面', async () => {
       const goal = await add({ ...DEC, title: '十二月' });
       const january = await add({ ...goalFields(2, '2027-01-01', '2027-01-31'), title: '一月' });
       const task = await add(on('2026-12-31'));
@@ -321,10 +350,10 @@ describe.skipIf(!ds)('目标的页面写接口和详情（真实登录守卫，�
 
       let body = await detail(task);
       expect(body.goal).toMatchObject({ id: goal, from: 'link' });
-      expect(body.goalOptions.map((g: { id: string }) => g.id)).toEqual([goal]);
+      expect(body.goalOptions.map((g: { id: string }) => g.id)).toEqual([goal, january]);
 
       await link(task, { goalId: january });
-      await set(goal, 'status', 2);
+      await set(goal, 'status', 3);
       body = await detail(task);
       expect(body.goalOptions.map((g: { id: string }) => g.id)).toEqual([january]);
     });
