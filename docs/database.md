@@ -188,7 +188,7 @@ erDiagram
 |---|---|
 | `plugin_installations` | 用户的插件安装记录。主键 `(user_id, plugin_id)`；`plugin_id` 只含小写字母、数字和连字符；`installed_at` 安装时间。安装用 `INSERT ... ON CONFLICT DO NOTHING`；卸载在同一事务里删除安装行并调用插件方的清理钩子。 |
 | `plugin_ai_news_digests` | 每日AI新闻的生成记录，每个用户一行（主键 `user_id`）。`digest_date` 为用户时区的日期；`status`（`generating` / `ready` / `failed`）；`items`（jsonb，生成的新闻列表）；`output_tokens`、`generated_at`、`claimed_at`。换日直接覆盖，不需要清理任务。 |
-| `plugin_connections` | 用户与插件的账号连接记录。主键 `(user_id, plugin_id)`；`status` 只能是 `connected` 或 `needs_reauth`；`access_token_enc`、`refresh_token_enc` 为 AES-256-GCM 密文（带版本前缀）；`access_expires_at`、`refresh_expires_at`、`scopes`、`consented_at`。断开连接或卸载时删除行，注销时一并清除。 |
+| `plugin_connections` | 用户与插件的账号连接记录。主键 `(user_id, plugin_id)`；`status` 只能是 `connected` 或 `needs_reauth`；`access_token_enc`、`refresh_token_enc` 为 AES-256-GCM 密文（带版本前缀）；`access_expires_at`、`refresh_expires_at`、`scopes`、`consented_at`。断开连接或卸载时删除行，注销时一并清除；`folder_id`、`folder_name` 是有道云笔记里用户选的文件夹（只存编号和名字，选回默认、断开、卸载、注销时删） |
 | `plugin_oauth_states` | OAuth 授权流程的 PKCE state 表，每次发起授权写一行。主键 `state`（32 字节 base64url，网页发起的前面加 `w.`）；存 `code_verifier`、`user_id`、`plugin_id`、`consented_at`、`expires_at`（10 分钟）。回调时 `DELETE ... RETURNING` 抢占，每个 state 只能用一次；过期超过一天的行由 `start` 接口顺手清理。 |
 | `plugin_feishu_notes_targets` | 飞书笔记插件的表位置记录，每个用户一行（主键 `user_id`）。`app_token`（多维表格 token）、`table_id`（数据表 ID）、`table_url`（在飞书里打开的地址）；首次连接建表时写入，断开后保留（重连时复用）；卸载时删除（但断开不删）；注销时一并清除。 |
 | `user_plugins` | 用户自建插件包。主键 `id`（`varchar(10)`，`u-` 加 8 个小写字母或数字）；`user_id bigint`；`package jsonb`（插件包，读出来先过 `checkRecipePackage`）；`created_at`、`updated_at`。索引 `user_id`。每人最多 20 个。 |
@@ -241,6 +241,7 @@ erDiagram
 | `2026-12-20-assistant-name.sql` | `users` 增加 `assistant_name` 列（可空，空表示默认名） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-20-clear-auto-nicknames.sql` | 把系统自动取的昵称（等于邮箱 `@` 前面的部分）清空 | 流水线在发布新镜像之前自动执行；**发布完成后还要手工再跑一次**，见 `deploy/README.md` |
 | `2026-12-21-plugins.sql` | 新建 `plugin_installations`、`plugin_ai_news_digests`，给 `chat_messages` 加可空列 `plugin_cards` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-04-note-folder.sql` | `plugin_connections` 加 `folder_id`、`folder_name` 两列（有道云笔记里用户选的文件夹） | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-22-plugin-connections.sql` | 新建 `plugin_connections`、`plugin_oauth_states`、`plugin_feishu_notes_targets` | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-22-test-account.sql` | `users` 增加 `is_test` 列和「至多一行为真」的部分唯一索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2026-12-24-user-plugins.sql` | 新建 `user_plugins`、`plugin_records`、`plugin_daily_content` 三张表和索引 | 流水线在发布新镜像之前自动执行，不需要手工操作 |

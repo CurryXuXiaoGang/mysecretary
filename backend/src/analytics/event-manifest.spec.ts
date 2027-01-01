@@ -41,7 +41,7 @@ describe('取值和现有代码一致', () => {
   const official: PluginProvider[] = [
     new AiNewsProvider({} as never, {} as never),
     new FeishuNotesProvider({} as never, {} as never, {} as never),
-    youdaoNotesProvider({} as never, []),
+    youdaoNotesProvider({} as never, [], {} as never),
     ...loadGoalPlans(GOAL_PLANS_DIR, { warn: () => {}, error: () => {}, log: () => {} } as never).map((p) => new GoalPlanProvider(p)),
   ];
 

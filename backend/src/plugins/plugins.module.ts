@@ -37,6 +37,7 @@ import { SdkMcpClient } from './mcp/mcp-client';
 import { readNoteAllowedIds } from './personal-notes/notes.config';
 import type { NotesProvider } from './personal-notes/notes.provider';
 import { YoudaoBackend } from './youdao-notes/youdao.backend';
+import { ConnectionFolderStore } from './personal-notes/note-folders';
 import { youdaoNotesProvider } from './youdao-notes/youdao.plugin';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { PluginProvider } from './plugin.types';
@@ -200,11 +201,11 @@ const YOUDAO_NOTES = Symbol('YOUDAO_NOTES');
     // --- 有道云笔记（没配加密主密钥时为 null；名单为空对所有人不可见）---
     {
       provide: YOUDAO_NOTES,
-      useFactory: (crypto: TokenCrypto | null, config: ConfigService): NotesProvider | null =>
+      useFactory: (crypto: TokenCrypto | null, config: ConfigService, ds: DataSource): NotesProvider | null =>
         crypto
-          ? youdaoNotesProvider(new YoudaoBackend(new SdkMcpClient()), readNoteAllowedIds(config, 'youdao_notes'))
+          ? youdaoNotesProvider(new YoudaoBackend(new SdkMcpClient()), readNoteAllowedIds(config, 'youdao_notes'), new ConnectionFolderStore(ds))
           : null,
-      inject: [PLUGIN_TOKEN_CRYPTO, ConfigService],
+      inject: [PLUGIN_TOKEN_CRYPTO, ConfigService, DataSource],
     },
     // --- 登记处（拆解方案从仓库的文件里读）---
     {

@@ -214,7 +214,7 @@ describe('YoudaoBackend：写入结果要检查', () => {
   it.each([{ fileId: 'f' }, { fileId: 7 }, { data: { fileId: 'f' } }, { code: 0, fileId: 'f' }, { code: 200, data: { fileId: 'f' }, error: null }])(
     '成功：%j', async (body) => {
       const b = await saving(json(body));
-      await expect(b.add(KEY, note)).resolves.toBeUndefined();
+      await expect(b.add(KEY, note)).resolves.toMatchObject({ folder: 'default' });
     });
 
   it.each(['{}', '{"code":0}', 'ok'])('保存任意类型笔记没给 fileId → 不确定：%s', async (text) => {
@@ -224,7 +224,7 @@ describe('YoudaoBackend：写入结果要检查', () => {
 
   it.each(['笔记创建成功', '{}', '{"code":0}'])('createNote 的成功提示照认：%s', async (text) => {
     const b = await creating(() => ({ text }));
-    await expect(b.add(KEY, note)).resolves.toBeUndefined();
+    await expect(b.add(KEY, note)).resolves.toMatchObject({ folder: 'default' });
   });
 });
 

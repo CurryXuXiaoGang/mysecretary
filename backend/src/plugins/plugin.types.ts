@@ -126,6 +126,8 @@ export interface PluginProvider {
   allowsMarketUser?(userId: string, isTest: boolean): boolean;
   getPage(ctx: PluginUserContext, name: string): Promise<unknown>;
   handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown>;
+  /** 这个页面动作记不记使用统计；没有这个方法就都记 */
+  countsAction?(action: string): boolean;
   dailyCard?(ctx: PluginUserContext): Promise<unknown>;
   onUninstall(userId: string, manager: EntityManager): Promise<void>;
 }
