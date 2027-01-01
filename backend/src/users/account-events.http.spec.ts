@@ -160,6 +160,15 @@ describe.skipIf(!ds)('POST /internal/account-events（线上同款 HTTP 配置�
     expect((await me(eventToken(id))).status).toBe(401);
   });
 
+  it('站长后台的取数令牌：普通接口和注销通知接口都不认', async () => {
+    const id = await seed('a@example.com');
+    const owner = signToken({ sub: id, type: 'owner.query' }, { audience: 'mysecretary-owner', expiresIn: 60 });
+
+    expect((await me(owner)).status).toBe(401);
+    expect((await notify(owner)).status).toBe(401);
+    expect(await messages(id)).toBe(1);
+  });
+
   it('清除失败时返回错误，数据保持原样，登录服务重试可以成功', async () => {
     const id = await seed('a@example.com');
     vi.spyOn(purge, 'purgeUser').mockRejectedValueOnce(new Error('db down'));
