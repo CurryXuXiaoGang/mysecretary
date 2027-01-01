@@ -11,7 +11,7 @@ import { PageHeader } from './PageHeader';
 import { ReviewAdvice } from './ReviewAdvice';
 import { ReviewCategories } from './ReviewCategories';
 import { GoalCounts, GoalTree, ReviewGoal, ReviewGoals } from './ReviewGoals';
-import { perView, ReviewView, weekMonday } from './reviewText';
+import { perView, ReviewView } from './reviewText';
 
 // 数字都是服务端算好的（GET /tasks/review），网页不另算
 type Count = { planned: number; done: number; percent: number | null };
@@ -54,7 +54,8 @@ function titleOf(key: string) {
   if (view === 'year') return text(new Date(year, 0, 1), { year: 'numeric' });
   if (view === 'quarter') return t('reviewQuarterTitle', { year, quarter: n });
   if (view === 'month') return text(new Date(year, n - 1, 1), { year: 'numeric', month: 'long' });
-  const monday = weekMonday(year, n);
+  // 1 月 4 日总在第 1 周
+  const monday = 4 - ((new Date(year, 0, 4).getDay() + 6) % 7) + (n - 1) * 7;
   // 不是今年的周带上年份
   const day = (date: number) => text(new Date(year, 0, date),
     { year: year === new Date().getFullYear() ? undefined : 'numeric', month: getLang() === 'zh' ? 'long' : 'short', day: 'numeric' });

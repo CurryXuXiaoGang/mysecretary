@@ -10,7 +10,9 @@ import { MemoryRouter } from './testRouter';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
-const child = (id: string, title: string, level: number, period: string, outcome = 'ongoing') => ({ id, title, level, period, outcome });
+// periodEnd 只有周目标那一行写出来，别的级别用不到
+const child = (id: string, title: string, level: number, period: string, outcome = 'ongoing', periodEnd = '2027-01-17') =>
+  ({ id, title, level, period, outcome, periodEnd });
 const goal = (id: string, title: string, level: number, periodEnd: string, more: Record<string, unknown> = {}) =>
   ({ id, title, level, periodEnd, outcome: 'ongoing', note: null, split: true, practices: 0, upper: null, children: [], skipped: [], ...more });
 const tree = (level: number, goals: unknown[] = [], standalone: unknown[] = [], more: Record<string, unknown> = {}) =>
@@ -131,6 +133,17 @@ describe('目标分层：每个视图只往下看一级', () => {
     periods[''] = review('year', '2027', tree(1, [goal('1', '身体变好', 1, '2027-12-31', { children: [child('2', '减重', 5, '2028-Q1')] })]));
     await open('/review');
     expect(lines()[1]).toBe('2028年第一季 减重进行中›');
+  });
+
+  it('周目标那一行写它的到期日，不按周的编号推；年份也按到期日', async () => {
+    periods[''] = review('month', '2027-01', tree(2, [goal('1', '减重', 2, '2027-01-31', {
+      children: [child('2', '游泳', 3, '2027W02', 'ongoing', '2027-01-15'), child('3', '跑步', 3, '2026W53', 'ongoing', '2027-01-03'),
+        child('4', '爬山', 3, '2027W52', 'ongoing', '2028-01-01')],
+    })]));
+    await open('/review');
+    expect(lines().slice(1)).toEqual(['到1月15日 游泳进行中›', '到1月3日 跑步进行中›', '到2028年1月1日 爬山进行中›']);
+    // 跳过去的仍是服务端给的那一周
+    expect(link(/爬山/).getAttribute('href')).toBe('/review?view=week&period=2027W52&focus=4');
   });
 
   it('超过 20 个：本级和单独的各写还有几个没列出来', async () => {

@@ -4,14 +4,14 @@ import { api } from '../api';
 import { getLang, Key, t } from '../i18n';
 import { dateKey } from '../calendar/model';
 import { onTap } from '../onTap';
-import { goalKinds, perView, ReviewView, weekMonday } from './reviewText';
+import { goalKinds, perView, ReviewView } from './reviewText';
 
 export type ReviewGoal = {
   id: string; title: string; level: number; periodEnd: string; outcome: string; note: string | null; split: boolean; practices: number;
 };
 export type GoalCounts = { total: number; achieved: number; unconfirmed: number };
 // period：那个目标自己级别、按它到期日所在的那一期（2027-Q1、2027-01、2027W02）
-type Child = { id: string; title: string; level: number; outcome: string; period: string };
+type Child = { id: string; title: string; level: number; outcome: string; period: string; periodEnd: string };
 type TreeGoal = ReviewGoal & { upper: { id: string; title: string } | null; children: Child[]; skipped: Child[] };
 // goals 是和视图同级的，standalone 是不在任何卡片里的下一级；个数是服务端数的，每组最多列 20 个
 export type GoalTree = GoalCounts & { level: number; goals: TreeGoal[]; standalone: TreeGoal[]; standaloneTotal: number };
@@ -110,8 +110,10 @@ function List({ goals, total, year, onSaved, unconfirmed = 0, onMarked }: ListPr
 }
 
 // 下级那一行前面的时间：第一季、1月、到1月17日。和正在看的那一期不在同一年的带上年份
-function when({ level, period }: Child, year: string) {
-  const y = Number(period.slice(0, 4)), other = String(y) !== year;
+function when({ level, period, periodEnd }: Child, year: string) {
+  // 周目标写到哪天为止：按它的到期日，年份也看到期日
+  const due = level === 3 ? new Date(`${periodEnd}T00:00:00`) : undefined;
+  const y = due ? due.getFullYear() : Number(period.slice(0, 4)), other = String(y) !== year;
   const date = (d: Date, options: Intl.DateTimeFormatOptions) =>
     d.toLocaleDateString(getLang() === 'zh' ? 'zh-CN' : 'en-US', { year: other ? 'numeric' : undefined, ...options });
   if (level === 5) {
@@ -119,8 +121,7 @@ function when({ level, period }: Child, year: string) {
     return other ? t('reviewQuarterOfYear', { year: y, quarter }) : quarter;
   }
   if (level === 2) return date(new Date(y, Number(period.slice(5)) - 1, 1), { month: 'short' });
-  // 周目标写到哪天为止：那一周的周日
-  return t('reviewChildUntil', { date: date(new Date(y, 0, weekMonday(y, Number(period.slice(5))) + 6), { month: 'short', day: 'numeric' }) });
+  return t('reviewChildUntil', { date: date(due!, { month: 'short', day: 'numeric' }) });
 }
 const childViews: Record<number, ReviewView> = { 5: 'quarter', 2: 'month', 3: 'week' };
 
