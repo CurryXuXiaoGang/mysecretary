@@ -168,6 +168,13 @@ a[aria-disabled=true]{opacity:.5;cursor:default}
 /* 目标：标题那一行点进详情，下面是两个结果按钮。没做到不用红色：不是出错 */
 .goals li.weak{padding:12px 16px}.goals .open{padding-bottom:8px}.goals .open::after{content:"›";color:var(--weak)}
 .goals .grow>.weak{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden} /* 原因最长 200 个字，点进详情看全 */
+/* 本级和单独的目标：一个一张卡片，从下级跳过来的那张描主色边。里面的下一级是方框里的几行 */
+.tree{padding:0}.tree .card{padding:0}.tree .card.focus{border:2px solid var(--primary)}.tree li.weak{border:0;padding:4px 4px 0}
+.tree .upper{width:100%;padding:0 16px 10px;font-size:13px;color:var(--text2);overflow-wrap:anywhere}
+.inside{width:calc(100% - 24px);margin:0 12px 12px;border:1.5px solid var(--primary);border-radius:8px;font-size:13px}
+.inside>*{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:36px;padding:7px 10px;color:var(--text);text-align:left}
+.inside>*+*{border-top:1px solid var(--border)}.inside>.weak,.inside>.fold{color:var(--weak)}
+.inside .child>:first-child{min-width:0;overflow-wrap:anywhere}.inside .child>.weak{flex:none;white-space:nowrap}.inside i{font-style:normal;margin-left:4px}
 .marks{display:flex;flex-wrap:wrap;gap:8px;width:100%;margin-top:8px}.goals .marks{margin:0;padding:0 16px 12px}
 .marks>button{flex:1;min-height:36px;border:1px solid var(--border);border-radius:12px}
 .marks>button[aria-pressed=true]{border-color:var(--primary);background:var(--primary-soft);color:var(--primary);font-weight:600}

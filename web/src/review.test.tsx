@@ -874,7 +874,6 @@ describe('按周、月、季、年', () => {
   const views = () => ['周', '月', '季', '年'].map((x) => button(x).getAttribute('aria-pressed'));
   const title = () => document.querySelector('.review h2')!.textContent;
   const asked = () => fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/tasks/review'));
-  const NESTED = '包含这期间到期的更小目标，标一次到处都变';
 
   it('Scenario 按周看再刷新：切换后是那种的当前这一期，翻页后地址里写着，刷新还在', async () => {
     await open('/settings', '/review');
@@ -896,17 +895,16 @@ describe('按周、月、季、年', () => {
     expect(path()).toBe('/settings');
   });
 
-  it('季、年的标题、聊天框提示和说明跟着走；周视图不写「包含更小目标」', async () => {
+  it('季、年的标题、目标那一块和聊天框提示跟着走', async () => {
     await open('/review');
-    expect([title(), text().includes(NESTED)]).toEqual(['2026年12月', true]);
+    expect(title()).toBe('2026年12月');
     await click(button('季'));
-    expect([title(), text().includes(NESTED), text().includes('这一季的目标 · 达成 1 / 4')]).toEqual(['2026年第4季度', true, true]);
+    expect([title(), text().includes('这一季的目标 · 达成 1 / 4')]).toEqual(['2026年第4季度', true]);
     expect(screen.getByPlaceholderText('跟秘书说说这一季…')).toBeTruthy();
     await click(button('年'));
     expect([title(), text().includes('这一年的目标 · 达成 1 / 4')]).toEqual(['2026年', true]);
     expect(screen.getByPlaceholderText('跟秘书说说今年…')).toBeTruthy();
     await click(button('周'));
-    expect(text()).not.toContain(NESTED);
     expect(text()).toContain('这周还没有定目标');
     await click(button('月'));
     expect(path()).toBe('/review?view=month');
