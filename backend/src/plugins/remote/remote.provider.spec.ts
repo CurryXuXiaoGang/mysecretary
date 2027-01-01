@@ -8,6 +8,7 @@ import { FakeMcp } from './fake-mcp';
 import { fingerprint, parseRemotePackage } from './remote-package';
 import { pkg, tool } from './remote-package.spec';
 import { RemoteProvider, type RemoteState } from './remote.provider';
+import { unavailableProvider } from '../unavailable';
 
 function make(options: { turns?: Parameters<typeof fakeModel>; balance?: boolean; editable?: boolean } = {}) {
   const mcp = new FakeMcp();
@@ -104,6 +105,41 @@ describe('RemoteProvider', () => {
     expect((await cap('ask').invoke(ctx, {})).result).toEqual({ error: expect.stringContaining('密钥') });
     const checked = await provider.handleAction(ctx, { action: 'check' });
     expect(checked.toast).toContain('密钥');
+  });
+
+  it('插件页：功能说明给全文、收成两行，这些文字都不带复制', async () => {
+    const { mcp, provider, ctx } = make();
+    const long = '长'.repeat(1500);
+    mcp.tools = [tool({ description: long }), mcp.tools[1]];
+    const page = validatePage(await new RemoteProvider('r-abcd1234', parseRemotePackage(pkg({ tools: mcp.tools })), {
+      client: mcp, model: fakeModel('好').model, credits: { hasBalance: async () => true, consume: async () => {} },
+      state: { disabled: async () => new Set(), disable: async () => {}, enable: async () => {}, save: async () => {} },
+    }).getPage(ctx, 'home'));
+    const cards = page.blocks.flatMap((b) => (b.type === 'card_list' ? b.items : []));
+    expect(cards[0]).toMatchObject({ body: long, clamp: true, copyable: false });
+    for (const b of page.blocks) if (b.type === 'notice' || b.type === 'text') expect(b.copyable).toBe(false);
+  });
+
+  it('结果卡片：对方的内容能复制，「来自外部服务」那一句不带', async () => {
+    const { cap, ctx } = make();
+    const card = (await cap('ask').invoke(ctx, {})).card as { blocks: Array<{ type: string; copyable?: boolean }> };
+    expect(card.blocks.map((b) => [b.type, b.copyable])).toEqual([['notice', false], ['text', true]]);
+  });
+
+  it.each(['zh', 'en'] as const)('没用密钥的（%s）：插件页、详情页的话里都不提密钥；用密钥的照旧提', async (language) => {
+    const word = language === 'zh' ? /密钥/ : /\bkey\b/i;
+    const textsOf = async (auth: string) => {
+      const provider = new RemoteProvider('r-abcd1234', parseRemotePackage(pkg({ auth: { type: auth } })), {
+        client: new FakeMcp(), model: fakeModel('好').model, credits: { hasBalance: async () => true, consume: async () => {} },
+        state: { disabled: async () => new Set(), disable: async () => {}, enable: async () => {}, save: async () => {} },
+      });
+      const page = await provider.getPage({ userId: 'u1', timezone: 'Asia/Shanghai', language, now: new Date(), account: { status: 'connected', access: { token: async () => 'k', invalidate: async () => {} } } }, 'home');
+      const gone = unavailableProvider(provider);
+      return JSON.stringify([page, provider.manifest.description, provider.manifest.willDo, provider.manifest.cannotDo, provider.manifest.dataLocation, gone.manifest.description].map((x) => x))
+        .replace(language === 'zh' ? /"en":"[^"]*"/g : /"zh":"[^"]*"/g, '');
+    };
+    expect(await textsOf('none')).not.toMatch(word);
+    expect(await textsOf('bearer')).toMatch(word);
   });
 
   it('点数不够：不访问对方', async () => {

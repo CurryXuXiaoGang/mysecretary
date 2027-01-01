@@ -6,6 +6,7 @@ import { useLoad } from '../calendar/useLoad';
 import { cleanGlyph } from '../glyph';
 import { t } from '../i18n';
 import { Blocks } from '../plugins/Blocks';
+import { Clamp } from '../plugins/Clamp';
 import { PluginBlock } from '../plugins/types';
 import { useAction } from '../plugins/useAction';
 import { PageHeader } from './PageHeader';
@@ -110,8 +111,9 @@ export function RemotePlugin() {
                           setTried(undefined);
                           setChosen(e.target.checked ? [...chosen, tool.name] : chosen.filter((x) => x !== tool.name));
                         }} />
-                      <span className="grow">{tool.name} <span className="tag">{t(tool.readOnly ? 'remoteReadOnly' : tool.canMark ? 'remoteUnmarked' : 'remoteWrites')}</span><span className="intro">{tool.description}</span></span>
+                      <span className="grow">{tool.name} <span className="tag">{t(tool.readOnly ? 'remoteReadOnly' : tool.canMark ? 'remoteUnmarked' : 'remoteWrites')}</span></span>
                     </label>
+                    {tool.description && <Clamp text={tool.description} />}
                     {tool.canMark && chosen.includes(tool.name) && (
                       <label className="small">
                         <input type="checkbox" checked={marked.includes(tool.name)}
@@ -125,7 +127,7 @@ export function RemotePlugin() {
                   </div>
                 ))}
                 {input(t('remoteName'), name, (v) => setName(v.slice(0, 12)))}
-                <Input label={t('remoteGlyph')} value={glyph} clean={cleanGlyph} onChange={setGlyph} />
+                <Input label={t('remoteGlyph')} value={glyph} clean={cleanGlyph} onChange={setGlyph} note={t('glyphRule')} />
                 <div className="chips" role="radiogroup" aria-label={t('remoteColor')}>
                   {colors.map((c, i) => (
                     <input key={c} type="radio" name="remote-color" className="dot" style={{ color: c }} aria-label={t('pluginBuilderColorN', { n: i + 1 })}

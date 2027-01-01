@@ -9,6 +9,7 @@ import '../../providers/plugins_provider.dart';
 import '../../services/api_error.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/clamp_text.dart';
 import 'widgets/plugin_block_view.dart';
 
 /// 接一个外部服务：地址和密钥 → 列功能 → 选、起名 → 试一次 → 保存。密钥只在这一页的内存里
@@ -113,7 +114,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
         if (mounted) context.pushReplacement('/plugins/$id');
       });
 
-  Widget _field(TextEditingController c, String label, {bool secret = false, int? max, ValueChanged<String>? onChanged}) =>
+  Widget _field(TextEditingController c, String label, {bool secret = false, int? max, String? helper, ValueChanged<String>? onChanged}) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: TextField(
@@ -122,7 +123,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
           autocorrect: false,
           enableSuggestions: !secret,
           maxLength: max,
-          decoration: InputDecoration(labelText: label, counterText: ''),
+          decoration: InputDecoration(labelText: label, counterText: '', helperText: helper),
           onChanged: onChanged ?? (_) => setState(() {}),
         ),
       );
@@ -210,7 +211,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(tool.readOnly ? l.remoteReadOnly : tool.canMark ? l.remoteUnmarked : l.remoteWrites, style: weak),
-                if (tool.description.isNotEmpty) Text(tool.description, style: AppText.caption),
+                if (tool.description.isNotEmpty) ClampText(tool.description, style: AppText.caption),
               ],
             ),
           ),
@@ -229,7 +230,7 @@ class _PluginRemotePageState extends ConsumerState<PluginRemotePage> {
         ],
         const SizedBox(height: 12),
         _field(_name, l.remoteName, max: 12),
-        _field(_glyph, l.remoteGlyph, onChanged: (v) {
+        _field(_glyph, l.remoteGlyph, helper: l.glyphRule, onChanged: (v) {
           // 拼音还没选字时先不动
           if (_glyph.value.composing.isValid && !_glyph.value.composing.isCollapsed) return setState(() {});
           final tidy = cleanGlyph(v);

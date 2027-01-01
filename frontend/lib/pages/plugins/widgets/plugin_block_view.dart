@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../models/plugin_page.dart';
 import '../../../services/link_opener.dart';
 import '../../../theme/app_theme.dart';
+import '../../../widgets/clamp_text.dart';
 import '../../../widgets/copy_actions.dart';
 import 'plugin_chart_view.dart';
 
@@ -179,6 +180,7 @@ class _CardItemView extends ConsumerWidget {
     final c = context.colors;
     return CopyOnLongPress(
       text: card.copyContent,
+      enabled: card.copyable,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
@@ -198,7 +200,10 @@ class _CardItemView extends ConsumerWidget {
                   Text(card.title!, style: AppText.bodyStrong.copyWith(color: c.textPrimary)),
                 if (card.body != null) ...[
                   const SizedBox(height: 4),
-                  Text(card.body!, style: AppText.body.copyWith(color: c.textSecondary)),
+                  if (card.clamp)
+                    ClampText(card.body!, style: AppText.body.copyWith(color: c.textSecondary))
+                  else
+                    Text(card.body!, style: AppText.body.copyWith(color: c.textSecondary)),
                 ],
                 if (card.meta != null) ...[
                   const SizedBox(height: 4),

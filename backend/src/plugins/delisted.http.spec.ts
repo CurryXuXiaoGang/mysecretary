@@ -112,7 +112,7 @@ describe.skipIf(!ds)('移出名单以后', () => {
       const page = await http().get(`/api/plugins/${id}/page`).set(auth());
       expect(page.status).toBe(200);
       expect(page.body.blocks).toEqual([
-        { type: 'notice', tone: 'warning', text: expect.stringContaining('现在不能用') },
+        { type: 'notice', tone: 'warning', text: expect.stringContaining('现在不能用'), copyable: false },
         { type: 'buttons', buttons: [{ label: '去插件详情', style: 'primary', action: { id: 'app:open_detail' } }] },
       ]);
       const chat = await ctx.moduleRef.get(PluginDirectory).available({ userId: userA, language: 'zh' });

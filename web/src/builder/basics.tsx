@@ -42,7 +42,7 @@ export function Basics({ b }: { b: Builder }) {
       {open && (
         <>
           <Input label={t('pluginBuilderIntro')} value={draft.intro} max={limits[lang === 'zh' ? 'introZh' : 'introEn']} issue={issueAt(b, 'intro')} onChange={(intro) => editDraft(b, { intro })} />
-          <Input label={t('pluginBuilderGlyph')} value={draft.glyph} clean={cleanGlyph} issue={issueAt(b, 'icon.glyph')} onChange={(glyph) => editDraft(b, { glyph })} />
+          <Input label={t('pluginBuilderGlyph')} value={draft.glyph} clean={cleanGlyph} note={t('glyphRule')} issue={issueAt(b, 'icon.glyph')} onChange={(glyph) => editDraft(b, { glyph })} />
           <Label>{t('pluginBuilderColor')}</Label>
           <div className="chips" role="radiogroup" aria-label={t('pluginBuilderColor')}>
             {colors.map((color, i) => (
