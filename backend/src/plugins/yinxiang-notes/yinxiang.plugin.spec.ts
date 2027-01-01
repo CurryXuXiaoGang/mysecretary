@@ -48,6 +48,12 @@ describe('印象笔记插件', () => {
     expect(guide.steps[0].en).toMatch(/China.*member/i);
   });
 
+  it('取令牌的步骤里说清怎么撤销、撤销会连累别的工具', () => {
+    const { steps } = (setup(null).provider.account.connector as KeyConnector).guide;
+    expect(steps.at(-1)!.zh).toMatch(/撤销.*生成它的那个网页.*全部令牌.*别的工具/);
+    expect(steps.at(-1)!.en).toMatch(/revoke.*page where you created.*every token.*other tools/i);
+  });
+
   it('插件页用笔记本的叫法', async () => {
     const out = await page(setup(null).provider);
     expect(out.blocks[0].text).toBe('记到：默认笔记本');

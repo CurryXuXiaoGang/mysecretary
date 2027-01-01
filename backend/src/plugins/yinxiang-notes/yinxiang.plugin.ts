@@ -40,6 +40,10 @@ const SPEC: NotesPluginSpec = {
         en: 'Copy the whole string right away: it cannot be shown again after you leave that page',
       },
       { zh: '回到这里，粘贴到下面的框里，点「同意并连接印象笔记」', en: 'Come back, paste it into the box below and tap “Agree and connect Yinxiang Biji”' },
+      {
+        zh: '以后要撤销令牌，得在生成它的那个网页上操作；撤销会让以前生成的全部令牌失效，别的工具在用的也会断开',
+        en: 'To revoke a token later, use the page where you created it; revoking disables every token you have generated before, so other tools using one will be disconnected too',
+      },
     ],
   },
   descriptions: {
