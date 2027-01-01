@@ -31,7 +31,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   const canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
   const hasMarket = builder.data?.market;
   // 作者的市场状态：只在自己的插件且市场功能开启时取
-  const mineMarketPath = data?.mine && hasMarket ? `/plugins/market/mine/${encodeURIComponent(id)}` : null;
+  const mineMarketPath = data?.mine && !data.unavailable && hasMarket ? `/plugins/market/mine/${encodeURIComponent(id)}` : null;
   const { data: mineMarket, reload: reloadMineMarket } = useLoad<MineMarketStatus>(mineMarketPath);
   const [reportDone, setReportDone] = useState(false); // 「反映问题」成功后显示「已收到」
   useEffect(() => {
@@ -56,7 +56,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   const note = plugin?.reminder ? t('pluginStopsLater') : undefined; // 手机要等下次打开 App 才知道插件没了
   const service = plugin?.serviceName ?? '';
   const refusal = plugin?.needsAccount ? refusals.get(connect) : undefined;
-  const toConnect = plugin?.needsAccount && plugin.connection !== 'connected';
+  const off = plugin?.unavailable; // 移出名单了：只剩断开、卸载、删除
+  const toConnect = !off && plugin?.needsAccount && plugin.connection !== 'connected';
   const keyGuide = toConnect ? plugin?.keyGuide : null; // 有它的在本页填密钥，不跳去授权
   const planStart = plugin?.installed ? plugin.planStart : null;
   const { draft: [draft, setDraft] } = useChat();
@@ -84,6 +85,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
     await api(`${path}/${what}`, method);
     if (!live()) return;
     if (method === 'DELETE') setOutdated(plugin); // 断开和卸载都会删掉连接
+    // 用不了又不是自己建的：卸掉以后什么都不剩，这一页再取就是「插件不存在」
+    if (what === 'installation' && off && !plugin.mine) return navigate('/plugins', { replace: true, state });
     await reload();
   }, reload);
   const authorize = () => act(async (live) => {
@@ -148,32 +151,34 @@ function Detail({ id, userId }: { id: string; userId: string }) {
             {plugin.market?.state === 'blocked' && <p className="error">{plugin.market.reason ? t('marketBlockedNotice', { reason: plugin.market.reason }) : t('marketBlockedNoReason')}</p>}
             {planStart && <div className="ops"><button className="primary" disabled={busy} onClick={() => startPractice(planStart)}>{t('pluginStartPractice')}</button></div>}
             <p className="notes">{plugin.description}</p>
+            {!off && <>
             <h3>{t('pluginDataLocation')}</h3>
             <p>{plugin.dataLocation}</p>
-            <h3>{t('pluginWillDo')}</h3>
-            <ul>{plugin.willDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            {plugin.willDo.length > 0 && <><h3>{t('pluginWillDo')}</h3>
+              <ul>{plugin.willDo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
             {plugin.installed && plugin.reminder && <p className="weak"><RingsHere /></p>}
-            <h3>{t('pluginCannotDo')}</h3>
-            <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul>
+            {plugin.cannotDo.length > 0 && <><h3>{t('pluginCannotDo')}</h3>
+              <ul>{plugin.cannotDo.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
+            </>}
             <div className="ops">
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
               {keyGuide
                 ? <KeyConnect service={service} guide={keyGuide} busy={busy} problem={problem} onSubmit={(key, saved) => void connectWithKey(key, saved)} />
                 : problem}
               {toConnect && !keyGuide && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
-              {!toConnect && !plugin.installed && (!plugin.market || plugin.market.state === 'listed') &&
+              {!toConnect && !off && !plugin.installed && (!plugin.market || plugin.market.state === 'listed') &&
                 <button className="primary" disabled={busy} onClick={() => void change('POST', 'installation')}>{t('pluginInstall')}</button>}
-              {!toConnect && plugin.installed &&
+              {!toConnect && !off && plugin.installed &&
                 <Link className={planStart ? undefined : 'primary'} to={`/plugin/${encodeURIComponent(id)}`} state={state} aria-disabled={busy}
                   onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginOpen')}</Link>}
-              {!toConnect && plugin.installed && plugin.needsAccount &&
+              {!toConnect && plugin.installed && plugin.needsAccount && (!off || plugin.connection === 'connected') &&
                 <button disabled={busy} onClick={() => setAsking('disconnect')}>{t('pluginDisconnect')}</button>}
-              {plugin.mine && canCreate && !plugin.id.startsWith('r-') && <Link to={`${path}/edit`} state={state} aria-disabled={busy} onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginEdit')}</Link>}
+              {plugin.mine && canCreate && !off && !plugin.id.startsWith('r-') && <Link to={`${path}/edit`} state={state} aria-disabled={busy} onClick={(e) => { if (busy) e.preventDefault(); }}>{t('pluginEdit')}</Link>}
               {plugin.installed && <button disabled={busy} onClick={() => setAsking('uninstall')}>{t('pluginUninstall')}</button>}
-              {plugin.market && plugin.installed && (reportDone ? <span>{t('marketReportSuccess')}</span> : <ReportButton pluginId={id} onSuccess={() => setReportDone(true)} />)}
+              {plugin.market && !off && plugin.installed && (reportDone ? <span>{t('marketReportSuccess')}</span> : <ReportButton pluginId={id} onSuccess={() => setReportDone(true)} />)}
               {plugin.mine && <button className="error" disabled={busy} onClick={() => setAsking('remove')}>{t('remove')}</button>}
             </div>
-            {plugin.mine && hasMarket && <AuthorSection pluginId={id} status={mineMarket} reload={reloadMineMarket} />}
+            {plugin.mine && !off && hasMarket && <AuthorSection pluginId={id} status={mineMarket} reload={reloadMineMarket} />}
           </>
         )}
       </div>

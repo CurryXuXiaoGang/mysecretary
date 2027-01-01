@@ -23,6 +23,8 @@ export type PluginSummaryDto = {
   hasPlan: boolean;
   /** 市场插件的作者名；别的插件没有这个键 */
   authorName?: string;
+  /** 移出名单了，只能断开、卸载、删除；别的插件没有这个键 */
+  unavailable?: true;
 };
 
 export type PluginDetailDto = PluginSummaryDto & {
@@ -61,6 +63,7 @@ export function toSummary(
     reminder: m.reminder ? { ...m.reminder, schedule: scheduleText(m.reminder, language) } : null,
     hasPlan: m.hasPlan ?? false,
     ...(m.market ? { authorName: m.market.authorName } : {}),
+    ...(m.unavailable ? { unavailable: true as const } : {}),
   };
 }
 

@@ -13,6 +13,8 @@ import { delistBySource } from '../market/market-store';
 import { PluginInstallationsService } from '../plugin-installations.service';
 import { validateChatCard, type PluginChatCard } from '../plugin-output';
 import { validateProviders } from '../plugin-registry';
+import type { PluginProvider } from '../plugin.types';
+import { unavailableProvider } from '../unavailable';
 import { RECIPE_CHAT_MODEL, type RecipeModel } from '../recipes/recipe-model';
 import { PLUGIN_TOKEN_CRYPTO, type TokenCrypto } from '../token-crypto';
 import { MCP_CLIENT, McpAuthError, McpUnavailableError, type McpClient, type McpTool } from './contracts';
@@ -119,6 +121,33 @@ export class RemotePluginsService {
     const rows: { id: string; package: unknown }[] = await this.dataSource.query(
       'SELECT id, package FROM remote_plugins WHERE user_id = $1 ORDER BY created_at', [userId]);
     return rows.flatMap((row) => this.build(row));
+  }
+
+  /** 自己接入的里面用不了、但还存着东西的：移出名单后是全部，在名单里是插件包读不出来的那些。好让人删掉 */
+  async stranded(userId: string, isTest = false): Promise<PluginProvider[]> {
+    const rows: { id: string; package: unknown }[] = await this.dataSource.query(
+      'SELECT id, package FROM remote_plugins WHERE user_id = $1 ORDER BY created_at', [userId]);
+    const listed = this.allowed(userId, isTest);
+    return rows.filter((row) => !listed || this.build(row).length === 0).map((row) => {
+      const pkg = (row.package ?? {}) as { name?: string; glyph?: string; color?: string; auth?: { type?: string } };
+      const both = (s: string) => ({ zh: s, en: s });
+      const name = both(pkg.name ?? row.id);
+      const needsAccount = !!pkg.auth?.type && pkg.auth.type !== 'none';
+      return unavailableProvider({
+        manifest: {
+          id: row.id, name, icon: { glyph: both(pkg.glyph ?? '?'), color: pkg.color ?? '#4B5563' }, needsAccount,
+        } as PluginProvider['manifest'],
+        ...(needsAccount ? {
+          account: {
+            serviceName: name,
+            connector: { kind: 'key', guide: { url: '', steps: [], label: name }, verify: async () => { throw new RemoteForbiddenError(); } },
+          },
+        } : {}),
+        onUninstall: async (user, manager) => {
+          await manager.query('DELETE FROM remote_plugin_disabled WHERE user_id = $1 AND plugin_id = $2', [user, row.id]);
+        },
+      });
+    });
   }
 
   private async live(url: string, auth: RemoteAuth, key: string | undefined): Promise<{ transport: 'http' | 'sse'; tools: McpTool[] }> {

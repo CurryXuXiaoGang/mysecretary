@@ -52,7 +52,8 @@ export class PluginRuntime {
   }
 
   async getPage(user: User, pluginId: string, name: string): Promise<PluginPage> {
-    const provider = await this.directory.getAvailable(pluginId, audienceOf(user), user.isTest === true); // 不存在抛 PluginNotFoundError
+    // 用不了但还存着东西的给一页说明；不存在抛 PluginNotFoundError
+    const provider = await this.directory.getStored(pluginId, audienceOf(user), user.isTest === true);
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
     }
