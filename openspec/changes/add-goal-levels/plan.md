@@ -18,7 +18,7 @@ goalTree?: {
   standaloneTotal: number;
 };
 type TreeGoal = ReviewGoal /* 原有字段 */ & { upper: {id: string; title: string} | null; children: Child[]; skipped: Child[] };
-type Child = { id: string; title: string; level: number; outcome: string; period: string /* 2027-Q1、2027-01、2027W02 */ };
+type Child = { id: string; title: string; level: number; outcome: string; period: string /* 2027-Q1、2027-01、2027W02 */; periodEnd: string /* 到期日，周目标的「到X月X日」用它 */ };
 ```
 `goalTree` 没有（发版间隙的旧服务端）时：本级卡片用原来的 `goals`，其余为空。
 

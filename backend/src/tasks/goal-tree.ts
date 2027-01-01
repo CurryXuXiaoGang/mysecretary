@@ -13,6 +13,7 @@ export interface GoalChild {
   outcome: GoalOutcome;
   /** 点它跳到哪一期 */
   period: string;
+  periodEnd: string;
 }
 
 export type TreeGoal = ReviewGoal & { upper: { id: string; title: string } | null; children: GoalChild[]; skipped: GoalChild[] };
@@ -57,8 +58,8 @@ export function buildGoalTree(all: TreeSource[], period: Period, today: string, 
   const review = (goal: TreeSource) => toReviewGoal(goal, today, practices.get(goal.id) ?? 0);
 
   const child = (goal: TreeSource): GoalChild => {
-    const { id, title, level, outcome } = review(goal);
-    return { id, title, level, outcome, period: periodOfDate(VIEW_OF_RANK[goalRank(level)], goal.periodEnd).key };
+    const { id, title, level, outcome, periodEnd } = review(goal);
+    return { id, title, level, outcome, period: periodOfDate(VIEW_OF_RANK[goalRank(level)], goal.periodEnd).key, periodEnd };
   };
   const card = (goal: TreeSource, withBox: boolean): TreeGoal => {
     const upper = goals.get(uppers.get(goal) as string);

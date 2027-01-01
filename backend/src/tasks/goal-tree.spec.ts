@@ -30,7 +30,7 @@ describe('buildGoalTree', () => {
     expect(ids(result.goals[0].skipped)).toEqual([skip.id, skipWeek.id]);
     expect(ids(result.standalone)).toEqual([loneQ.id]);
     expect(result).toMatchObject({ level: 1, total: 1, achieved: 0, unconfirmed: 0, standaloneTotal: 1 });
-    expect(result.goals[0].children[1]).toEqual({ id: q2.id, title: '跑完半马', level: 5, outcome: 'achieved', period: '2027-Q2' });
+    expect(result.goals[0].children[1]).toEqual({ id: q2.id, title: '跑完半马', level: 5, outcome: 'achieved', period: '2027-Q2', periodEnd: '2027-06-30' });
   });
 
   it('季视图：本级卡片写算在哪，里面是月目标；没挂的月目标单列', () => {
