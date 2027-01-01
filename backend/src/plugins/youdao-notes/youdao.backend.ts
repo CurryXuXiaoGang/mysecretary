@@ -11,7 +11,7 @@ const URL_DEFAULT = 'https://open.mail.163.com/api/ynote/mcp/sse';
 const TITLE_MAX = 80;
 const RECENT_LIMIT = 20;
 const ID_MAX = 100;
-// 一页全是笔记时接着往后翻，最多翻这么几页
+// 列一层时接着往后翻到空页，最多翻这么几页
 const LIST_PAGES = 5;
 // 文件夹里的列表要一篇一篇读正文：同时读几篇，给列和读留的时间
 const READ_AT_ONCE = 5;
@@ -192,22 +192,24 @@ export class YoudaoBackend implements NoteBackend {
     }
   }
 
+  /** 一次翻到头（最多 LIST_PAGES 页）才给界面；超过了才带 next，界面上才有「看更多」 */
   async folders(key: string, parentId: string, after?: string): Promise<FolderPage> {
     return this.session(key, async session => {
       const tool = this.reader(await session.listTools(), 'listNotes', /list.*note/i);
+      const folders: NoteFolder[] = [];
       let cursor = after;
       for (let page = 0; page < LIST_PAGES; page++) {
         const entries = await this.listIn(session, tool, parentId, cursor);
         const last = asId(entries[entries.length - 1]?.id);
         // 空页，或者对方不理翻页又给了同一页
-        if (!last || last === cursor) return { folders: [] };
-        const folders = entries
-          .filter(e => e.dir === true && asId(e.id) !== '')
-          .map(e => ({ id: asId(e.id), name: cutText(str(e.name), TITLE_MAX) }));
-        if (folders.length > 0 || page === LIST_PAGES - 1) return { folders, next: last };
+        if (!last || last === cursor) return { folders };
+        for (const e of entries) {
+          const id = asId(e.id);
+          if (e.dir === true && id !== '' && !folders.some(f => f.id === id)) folders.push({ id, name: cutText(str(e.name), TITLE_MAX) });
+        }
         cursor = last;
       }
-      return { folders: [] };
+      return { folders, next: cursor };
     });
   }
 

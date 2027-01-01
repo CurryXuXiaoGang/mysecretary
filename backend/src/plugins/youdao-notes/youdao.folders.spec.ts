@@ -43,24 +43,24 @@ const FOLDER = { id: 'd1', name: '工作' };
 const note = { title: '周会', content: '内容' };
 
 describe('列文件夹', () => {
-  it('只留文件夹；翻页带 lastId，空页就到头', async () => {
-    const b = await backend([list({ '0': [[dir('d1', '工作'), file('f1', '散页.md')], [dir('d2', '读书')]] })]);
+  it('打开一层就翻到空页：文件夹取全，不留「看更多」', async () => {
+    const b = await backend([list({ '0': [[dir('d1', '工作'), file('f1', '散页.md')], [file('f2', 'b')], [dir('d2', '读书')]] })]);
+    expect(await b.folders(KEY, '0')).toEqual({ folders: [{ id: 'd1', name: '工作' }, { id: 'd2', name: '读书' }] });
+    expect(calls.map(c => c[1].lastId)).toEqual([undefined, 'f1', 'f2', 'd2']);
+  });
+
+  it('超过上限页数才给 next，接着从那里翻', async () => {
+    const pages = Array.from({ length: 7 }, (_, i) => [dir(`d${i}`, `夹${i}`)]);
+    const b = await backend([list({ '0': pages })]);
     const first = await b.folders(KEY, '0');
-    expect(first).toEqual({ folders: [{ id: 'd1', name: '工作' }], next: 'f1' });
-    expect(await b.folders(KEY, '0', first.next)).toEqual({ folders: [{ id: 'd2', name: '读书' }], next: 'd2' });
-    expect(await b.folders(KEY, '0', 'd2')).toEqual({ folders: [] });
-    expect(calls[0]).toEqual(['listNotes', { parentId: '0' }]);
-    expect(calls[1]).toEqual(['listNotes', { parentId: '0', lastId: 'f1' }]);
+    expect(first.folders.map(f => f.id)).toEqual(['d0', 'd1', 'd2', 'd3', 'd4']);
+    expect(first.next).toBe('d4');
+    expect(await b.folders(KEY, '0', first.next)).toEqual({ folders: [{ id: 'd5', name: '夹5' }, { id: 'd6', name: '夹6' }] });
   });
 
-  it('一页全是笔记时接着翻，翻到有文件夹或到头', async () => {
-    const b = await backend([list({ '0': [[file('f1', 'a')], [file('f2', 'b')], [dir('d1', '工作')]] })]);
-    expect(await b.folders(KEY, '0')).toEqual({ folders: [{ id: 'd1', name: '工作' }], next: 'd1' });
-  });
-
-  it('对方不理 lastId、每次给同一页时不打转', async () => {
-    const b = await backend([tool('listNotes', { parentId: z.string() }, () => json({ entries: [file('f1', 'a')] }))]);
-    expect(await b.folders(KEY, '0')).toEqual({ folders: [] });
+  it('对方不理 lastId、每次给同一页时不打转，也不重复', async () => {
+    const b = await backend([tool('listNotes', { parentId: z.string() }, () => json({ entries: [dir('d1', '工作')] }))]);
+    expect(await b.folders(KEY, '0')).toEqual({ folders: [{ id: 'd1', name: '工作' }] });
     expect(calls.length).toBeLessThanOrEqual(2);
   });
 
