@@ -116,6 +116,18 @@ describe('模块里登记插件的那个工厂函数', () => {
   });
 });
 
+describe('印象笔记的接线', () => {
+  it('没有主密钥不登记；有密钥且没配名单时对谁都不可见', () => {
+    type Factory = { provide?: unknown; useFactory?: (...deps: unknown[]) => unknown };
+    const providers: Factory[] = Reflect.getMetadata('providers', PluginsModule);
+    const { useFactory } = providers.find((p) => String(p.provide) === 'Symbol(YINXIANG_NOTES)')!;
+    expect(useFactory!(null, makeConfigService({}))).toBeNull();
+    const provider = useFactory!({}, makeConfigService({})) as PluginProvider;
+    expect(provider.manifest.id).toBe('yinxiang-notes');
+    expect(provider.isAvailableTo!({ userId: '3', language: 'zh' })).toBe(false);
+  });
+});
+
 describe('createChatModel 工厂', () => {
   it('createChatModel 是函数', () => {
     expect(typeof createChatModel).toBe('function');

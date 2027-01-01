@@ -609,6 +609,20 @@ youdao_notes:
 
 要关掉飞书笔记或有道笔记，把 `allowed_user_ids` 清空就行，不要把整段配置（`feishu`、`youdao_notes`、`plugins.token_keys`）拿掉：拿掉以后后端认不出这个插件，存着授权或密钥的人自己删不掉。
 
+## 印象笔记（可选，名单）
+
+只支持国内版印象笔记的会员账号。用户在插件详情页填自己在 `https://app.yinxiang.com/third/skills-oauth/` 生成的 Token 连接，我们不需要注册应用。只对 `yinxiang_notes.allowed_user_ids` 里的用户可见，名单里写 `"*"` 就对所有人开放（YAML 里要带引号）；空列表或不写时谁都看不到。要先有 `plugins.token_keys`。写明印象笔记的隐私政策上线之前不填名单。
+
+```yaml
+yinxiang_notes:
+  allowed_user_ids:
+    - <your_user_id>
+```
+
+先拉线上配置的真值再追加（做法见下一节第 3 步），然后 `deploy/deploy.sh secrets` 和 `deploy/restart.sh`。这套接口没有公开的正式文档，上线时也没有用真令牌试过：开名单后先用自己的账号把连接、记一条、换笔记本、看最近、搜、读各试一遍。出错时后端日志里有接口名和对方的数字代码；认不出返回时会记一行字段名。
+
+要关掉时把 `allowed_user_ids` 清空，不要拿掉整段配置。
+
 ## 接外部服务（可选，名单）
 
 用户填一个 MCP 服务地址，选几个功能当插件用，代码在对方服务器上跑。只对 `remote_plugins.allowed_user_ids` 里的账户开放；空或不写时谁都看不到入口、接口返回 403，已经装着的也不调用。带密钥的服务要先有 `plugins.token_keys`。写明这项功能的隐私政策上线之前不填名单。

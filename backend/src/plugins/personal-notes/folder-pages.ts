@@ -26,6 +26,7 @@ export const parentOf = (view: FolderView): string => view.path[view.path.length
 
 export function folderPage(
   title: string, view: FolderView, found: FolderPage, text: (key: string, params?: Record<string, string>) => string,
+  flat = false,
 ): PluginPage {
   const here = view.path[view.path.length - 1];
   const act = (id: string, payload?: Record<string, unknown>): PluginAction => ({ id, ...(payload ? { payload } : {}) });
@@ -53,7 +54,7 @@ export function folderPage(
           items: shown.map(folder => {
             const payload = { path: [...view.path, folder] };
             const fits = Buffer.byteLength(JSON.stringify(payload), 'utf8') <= PAYLOAD_MAX_BYTES;
-            return { title: folder.name || text('untitled'), ...(fits ? { action: act('folder_open', payload) } : {}) };
+            return { title: folder.name || text('untitled'), ...(fits ? { action: act(flat ? 'folder_pick' : 'folder_open', payload) } : {}) };
           }),
         }]
       : [{ type: 'text' as const, text: text(empty) }]),

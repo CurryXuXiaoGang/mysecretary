@@ -1,5 +1,5 @@
 {
-  "plugins": ["ai-news", "feishu-notes", "youdao-notes", "plan-expression-12w"],
+  "plugins": ["ai-news", "feishu-notes", "youdao-notes", "yinxiang-notes", "plan-expression-12w"],
   "pages": [
     "/", "/login", "/register", "/forgot-password", "/offline", "/onboarding", "/chat", "/calendar", "/settings",
     "/billing", "/task/:id", "/review", "/about", "/feedback", "/legal/terms", "/legal/privacy", "/legal/reconfirm",
@@ -88,6 +88,7 @@
             "plugin_ai_news__today",
             "plugin_feishu_notes__add_note", "plugin_feishu_notes__search_notes", "plugin_feishu_notes__recent_notes",
             "plugin_youdao_notes__add_note", "plugin_youdao_notes__search_notes", "plugin_youdao_notes__recent_notes", "plugin_youdao_notes__read_note",
+            "plugin_yinxiang_notes__add_note", "plugin_yinxiang_notes__search_notes", "plugin_yinxiang_notes__recent_notes", "plugin_yinxiang_notes__read_note",
             "plugin_plan_expression_12w__view_plan",
             "plugin_custom__add_record", "plugin_custom__show_recent", "plugin_custom__ask_model",
             "plugin_custom__suggest_tasks", "plugin_custom__list_records", "plugin_custom__remove_records", "plugin_custom__view_plan", "plugin_custom__ask", "plugin_custom__do"

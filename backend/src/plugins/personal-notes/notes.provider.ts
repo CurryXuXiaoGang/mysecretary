@@ -2,7 +2,7 @@ import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import { cutText } from '../../common/text.util';
 import { errorKind } from '../../common/error.util';
-import { t, type MessageKey } from '../../i18n/messages';
+import { hasMessage, t, type MessageKey } from '../../i18n/messages';
 import { formatNoteTime } from '../feishu-notes/feishu-notes.page';
 import { TEST_ACCOUNT_NOTE_PREFIX } from '../feishu-notes/feishu-notes.provider';
 import { ReauthRequiredError } from '../plugin-errors';
@@ -23,6 +23,10 @@ export interface NotesPluginSpec {
   /** 插件页列表的小标题、没有笔记时的话：各家"最近"的意思不一样 */
   recentHeading: Localized;
   noRecent: Localized;
+  /** 这一家对"文件夹"另有叫法时：先找 plugin.notes.<wording>.<key>，没有的用共用那句 */
+  wording?: 'yinxiang';
+  /** 文件夹只有一层：选择页点一下就选中 */
+  flatFolders?: boolean;
 }
 
 const CONTENT_MAX = 2000;
@@ -158,7 +162,7 @@ export class NotesProvider implements PluginProvider {
     const found = await this.call(ctx, key => this.backend.folders(key, parentOf(view), view.after));
     if (found.error === 'auth') return { page: this.reauthPage(ctx), failed: true };
     if (found.error) return { toast: this.text(ctx, 'toastUnavailable'), failed: true };
-    return { page: folderPage(this.manifest.name[ctx.language], view, found.value, (k, params) => this.text(ctx, k, params)) };
+    return { page: folderPage(this.manifest.name[ctx.language], view, found.value, (k, params) => this.text(ctx, k, params), this.spec.flatFolders) };
   }
 
   async handleAction(ctx: PluginUserContext, req: PluginActionRequest): Promise<unknown> {
@@ -311,7 +315,9 @@ export class NotesProvider implements PluginProvider {
   // ── 文字和页面 ──────────────────────────────────────────────────────────
 
   private text(ctx: PluginUserContext, key: string, params: Record<string, string | number> = {}): string {
-    return t(`plugin.notes.${key}` as MessageKey, { name: this.spec.serviceName[ctx.language], ...params }, ctx.language);
+    const own = `plugin.notes.${this.spec.wording}.${key}`;
+    const full = (hasMessage(own) ? own : `plugin.notes.${key}`) as MessageKey;
+    return t(full, { name: this.spec.serviceName[ctx.language], ...params }, ctx.language);
   }
 
   private titleFor(ctx: PluginUserContext, content: string, title?: string): string {

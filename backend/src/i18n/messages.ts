@@ -266,6 +266,19 @@ export const MESSAGES = {
   'plugin.notes.model_missing': { zh: '选好的文件夹找不到了，记到了收藏笔记。请让用户去插件页重新选', en: 'The chosen folder is gone, so it went to Favorites. Ask the user to choose again on the plugin page.' },
   'plugin.notes.model_elsewhere': { zh: '记下了，但没放进用户选好的文件夹，卡片上写了现在在哪', en: 'Saved, but not into the chosen folder; the card says where it is.' },
   'plugin.notes.onlyTitle': { zh: "只有标题，没看过正文，要内容先用 read_note 读", en: "Title only; the body hasn't been read. Use read_note first if you need the content." },
+  // 印象笔记对"文件夹"的叫法；没列的沿用上面共用的句子
+  'plugin.notes.yinxiang.folderDefaultName': { zh: '默认笔记本', en: 'Default notebook' },
+  'plugin.notes.yinxiang.folderChange': { zh: '换笔记本', en: 'Change notebook' },
+  'plugin.notes.yinxiang.folderEmpty': { zh: '这个笔记本里还没有笔记', en: 'No notes in this notebook yet' },
+  'plugin.notes.yinxiang.folderPickHint': { zh: '点一个笔记本就记到那里', en: 'Tap a notebook to save new notes there' },
+  'plugin.notes.yinxiang.folderUseDefault': { zh: '用默认笔记本', en: 'Use default notebook' },
+  'plugin.notes.yinxiang.folderMore': { zh: '看更多', en: 'Show more' },
+  'plugin.notes.yinxiang.noSubfolders': { zh: '还没有笔记本', en: 'There are no notebooks yet' },
+  'plugin.notes.yinxiang.noMoreFolders': { zh: '没有更多笔记本了', en: 'No more notebooks' },
+  'plugin.notes.yinxiang.folderSetDefault': { zh: '以后记到默认笔记本', en: 'New notes will go to your default notebook' },
+  'plugin.notes.yinxiang.savedFolderMissing': { zh: '「{folder}」找不到了，先记到默认笔记本，去插件页重新选', en: '“{folder}” can’t be found, so it was saved to your default notebook. Choose a notebook again on the plugin page.' },
+  'plugin.notes.yinxiang.model_chosen': { zh: '记到了用户选好的笔记本', en: 'Saved to the notebook the user chose' },
+  'plugin.notes.yinxiang.model_missing': { zh: '选好的笔记本找不到了，记到了默认笔记本。请让用户去插件页重新选', en: 'The chosen notebook is gone, so it went to the default one. Ask the user to choose again on the plugin page.' },
   // 给用户看怎么排：秘书照着说的一句话（say.*）和下面的卡片（card.*）
   'plan.say.start': {
     zh: '从"{stage}"开始：{what}，{when}，每次 {minutes} 分钟。先排 30 天，共 {count} 次。这样排可以吗？',
@@ -621,6 +634,8 @@ export const MESSAGES = {
 } as const satisfies Record<string, Entry>;
 
 export type MessageKey = keyof typeof MESSAGES;
+
+export const hasMessage = (key: string): boolean => Object.prototype.hasOwnProperty.call(MESSAGES, key);
 
 export function t(
   key: MessageKey,
