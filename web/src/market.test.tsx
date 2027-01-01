@@ -161,6 +161,15 @@ describe('市场列表', () => {
     };
   });
 
+  // 行是横排的，链接前面多任何东西都会把这一行的图标和名字挤到右边；分隔线用样式里的上边线
+  it('每一行只放链接本身，各行才对得齐', async () => {
+    await open('/plugins?tab=market');
+    for (const name of ['跑步打卡', '单词卡']) {
+      const link = screen.getByRole('link', { name: new RegExp(name) });
+      expect([...link.closest('li')!.children]).toEqual([link]);
+    }
+  });
+
   it('显示名字、简介和作者', async () => {
     await open('/plugins?tab=market');
     expect(screen.getByText('跑步打卡')).toBeTruthy();
