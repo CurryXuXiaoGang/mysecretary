@@ -56,6 +56,7 @@
 | `ai_news.min_score` | `70` | `70` | 候选新闻的最低评分（0–100） |
 | `ai_news.count` | `5` | `5` | 每人每天生成并返回的新闻条数 |
 | `analytics.subject_key` | 可选，不配 = 不记使用统计 | 来自 `secrets.local.yaml`，不写就是不记 | 把用户编号换成摘要用的密钥，至少 32 个字符，用 `openssl rand -hex 32` 生成；配上并重启后就开始记录。不要清空或更换：旧事件要靠它才删得掉，见 `config.example.yaml` |
+| `review_categories.enabled` | 不写 = 关 | 同左 | 复盘的「时间花在哪」和 AI 归类；只有布尔 `true` 才开。打开后任务和目标的标题会发给模型，隐私政策写到这一项之前别开 |
 | `analytics.enabled` | `true` | `true` | 写成 `false` 就停止记录，密钥留着 |
 | `apple_iap.*` | 用不到 | 用不到 | 苹果内购保留了代码，目前未开放 |
 | `redis.url` | 用不到 | 用不到 | 历史遗留，代码不读它，可以不装 Redis |
@@ -126,6 +127,7 @@ keyPassword=……
 | `feishu_notes.allowed_user_ids` | 否（空列表 = 对所有人不可用） | 允许使用飞书笔记的用户编号列表（整数或字符串均可）；Phase 1 只填开发者自己的 user_id |
 | `youdao_notes.allowed_user_ids` | 否（空列表或不写 = 对所有人不可用） | 允许使用有道云笔记的用户编号列表；要配了 `plugins.token_keys` 才生效。用户的有道 API Key 在插件页自己填，不进配置 |
 | `test_account.owner_user_ids` | 否（空列表或不写 = 功能关闭） | 能切换到测试账户的用户编号列表（整数或字符串均可）；怎样查自己的编号、怎样上传，见 [`deploy/README.md`](../deploy/README.md)「测试账户」 |
+| `review_categories.enabled` | 否（不写 = 关） | 说明见第 2 节和 [`deploy/README.md`](../deploy/README.md) |
 | `analytics.subject_key`、`analytics.enabled` | 否（不写密钥 = 不记使用统计） | 说明见第 2 节；第一次配之前先看 [`deploy/README.md`](../deploy/README.md)「使用统计报表」里的先后顺序 |
 | `user_plugins.allowed_user_ids` | 否（空列表或不写 = 谁都不能新建） | 能新建、编辑、预览、试写自建插件的用户编号列表（整数或字符串均可），写 `["*"]` 对所有人开放；已经建好的插件不看名单，照常可用、可以删除；测试账户不用写进来，`test_account.owner_user_ids` 里有人在名单里它就能建；怎样上传见 [`deploy/README.md`](../deploy/README.md)「自建插件」 |
 | `remote_plugins.allowed_user_ids` | 否（空列表或不写 = 对所有人关闭） | 能接外部服务当插件、使用这类插件的用户编号（或 `["*"]`）；测试账户跟着主人；带密钥的服务要配了 `plugins.token_keys` 才能保存；隐私政策上线前留空 |

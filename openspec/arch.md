@@ -45,6 +45,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 | `chat` | SSE 聊天、历史、聊天 Agent（`LlmService`）、余额预检；测试账户多一个 `reset_test_account` 工具 | `/chat` | `tasks`、`users`、`billing`、`search`、`plugins`、`test-account`、`review-advice`（只读存着的建议） |
 | `tasks` | 五级任务（年、季、月、周目标和日级）的查询、目标拆不拆和任务归属、按周、月、季、年的复盘统计和目标列表（`tasks/monthly-review.ts`、`review-period.ts`）、日级任务勾选完成和直接删除、页面上记目标结果和选归属（后三样记入撤销批次）、页面上下文解析（`tasks/page-context.ts`，供聊天模块用）、改动批次（供撤销） | `/tasks` | - |
 | `review-advice` | 秘书按一期（周、月、季、年）的复盘数据写建议：先占位再单独调一次模型，写成了才扣点并存下来 | `/review-advice` | `tasks`、`billing` |
+| `review-categories` | 复盘里打勾的事按目标和分类看；点了才分批让模型归类，归成一批才扣点；分类按事情名字的摘要存（`review_labels`）。配置 `review_categories.enabled` 默认关，关着时接口 404 | `/review-categories` | `tasks`、`billing` |
 | `batch-compute` | 夜间排期 Agent（定时触发、LangGraph 四节点；只为要拆、没过期的目标排期；第一个节点先照说好的日子把练习接着排好，不调用模型，最后一个挪动过期未完成的任务）、运行日志；跳过测试账户 | 无 | `chat`、`plugins`、`tasks` |
 | `calendar-sync` | 记录客户端写系统日历的结果 | `/calendar-sync` | - |
 | `billing` | 点数账户和流水、套餐、订单；`alipay/` 下是支付宝下单、验签、对账、退款，手机和网页各用一个支付宝应用，按订单的平台挑；Apple IAP 验证 | `/billing` | - |
@@ -131,7 +132,7 @@ README 里的架构图没有画语音转写、错误分诊、GitHub 和新闻桶
 
 | 依赖 | 用在哪里 | 没配置时 |
 |---|---|---|
-| DeepSeek 或 Claude | 聊天 Agent 和夜间排期（`chat/llm.service.ts`） | 选中的供应商没配密钥，启动失败 |
+| DeepSeek 或 Claude | 聊天 Agent 和夜间排期（`chat/llm.service.ts`）；复盘建议和复盘归类各自单独调用 | 选中的供应商没配密钥，启动失败 |
 | 有道云笔记 MCP（`open.mail.163.com`） | 名单里的用户记、搜、读自己的笔记（`plugins/youdao-notes/`），密钥由用户自己填 | 那一次操作告诉用户暂时用不了，其他功能不受影响 |
 | 用户自己填的 MCP 服务 | 名单里的账户接的外部服务（`plugins/remote/`），地址和密钥由用户填 | 那一次操作告诉用户没办成，其他功能不受影响 |
 | Tavily | 联网搜索（`search/`） | 可选，关闭，不向模型提供搜索工具 |

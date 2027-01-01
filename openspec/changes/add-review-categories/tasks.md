@@ -20,5 +20,5 @@
 
 ## 5. 收尾
 
-- [ ] 5.1 rebase 到主线后改 prd.md、arch.md、design.md 复盘说明、docs/database.md。
+- [x] 5.1 rebase 到主线后改 prd.md、arch.md、design.md 复盘说明、docs/database.md。
 - [ ] 5.2 PR 检查全绿。
