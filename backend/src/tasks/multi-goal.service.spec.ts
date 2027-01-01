@@ -186,8 +186,8 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
       expect((await tasks.goalsOfTasks(user, await tasks.getTasksByIds(user, [task]))).get(task)).toEqual([]);
     });
 
-    it('目标本身不能加目标', async () => {
-      await expect(add(await goal('甲'), await goal('乙'))).rejects.toMatchObject({ key: 'task.goalNotLinkable' });
+    it('目标只能算进级别更大的目标', async () => {
+      await expect(add(await goal('甲'), await goal('乙'))).rejects.toMatchObject({ key: 'task.badUpperGoal' });
     });
 
     it('两处同时加：两个都在', async () => {
@@ -303,7 +303,7 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
       expect(await row(s.both)).toBeUndefined();
     });
 
-    it('删带子目标的：子目标下面的也一样；只算在一起删掉的子目标里不算别处', async () => {
+    it('删带下级目标的：下级目标和它名下的任务留下', async () => {
       const a = await goal('月');
       const week = await goal('周', { level: 3, parent_id: a });
       const b = await goal('乙');
@@ -314,8 +314,10 @@ describe.skipIf(!ds)('一条任务算在几个目标里（服务层）', () => {
 
       expect(await del(a)).toBe(1);
 
-      expect(await row(kept)).toMatchObject({ parent_id: null, dropped_goal_ids: [week] });
-      expect(await row(gone)).toBeUndefined();
+      // 周目标留下了：它名下的不动，从月目标拆出来又算在它里面的也留下
+      expect(await row(week)).toMatchObject({ parent_id: null });
+      expect(await row(kept)).toMatchObject({ parent_id: week });
+      expect(await row(gone)).toMatchObject({ parent_id: null, dropped_goal_ids: [a] });
     });
 
     it('删照计划排的目标：还没到钟点的练习照删，不管还算在哪', async () => {

@@ -91,6 +91,7 @@ deploy/deploy.sh all
 | `2027-01-02-standalone-goals.sql` | `tasks` 加 `auto_split boolean NULL`、`goal_id bigint NULL`（不建外键）；`ADD COLUMN IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-03-review-categories.sql` | 新建 `review_labels`（主键 `(user_id, title_hash)`）和 `review_label_claims`（主键 `user_id`）；`CREATE TABLE IF NOT EXISTS`，可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 | `2027-01-04-multi-goal-links.sql` | `tasks` 加 `goal_ids bigint[]`、`dropped_goal_ids bigint[]`（都 `NOT NULL DEFAULT '{}'`），从 `goal_id` 回填；可重复执行。`goal_id` 这版保留，下一版再删。退回旧版只看得到第一个归属，也不认「去掉过」的目标 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
+| `2027-01-05-goal-levels.sql` | 只改数据：用 `parent_id` 指着更大目标的目标行改记到 `goal_ids`、清掉 `parent_id`；可重复执行 | 流水线在发布新镜像之前自动执行，不需要手工操作 |
 
 #### 退回到没有「目标不拆」的版本之前
 

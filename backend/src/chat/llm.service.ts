@@ -239,7 +239,7 @@ export class LlmService {
           description: z.string().optional().describe('任务详细描述'),
           status: z.number().optional().describe('状态: 1=未完成（默认） 2=已完成（补记已经做过的事时用）'),
           auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆成日任务（之后再调 decompose_task），false 或不传=只记目标不拆（默认）'),
-          goal_ids: z.array(z.string()).optional().describe('日级别专用: 要算进的目标编号，可以几个'),
+          goal_ids: z.array(z.string()).optional().describe('要算进的目标编号：日级任务可以几个；目标只能一个，而且要级别更大'),
         }),
       },
     );
@@ -299,8 +299,8 @@ export class LlmService {
           estimated_duration_min: z.number().optional().describe('预计耗时（分钟）'),
           description: z.string().optional().describe('任务描述'),
           auto_split: z.boolean().optional().describe('目标拆不拆：true=要拆，false=只记目标不拆（会把今天起还没打勾的拆出来的任务一并删掉）；不改时不传'),
-          add_goal_ids: z.array(z.string()).optional().describe('日级别专用: 要加上的目标编号，原来算着的保留。已经达成或没做到的目标也能加，不改它的结果'),
-          remove_goal_ids: z.array(z.string()).optional().describe('日级别专用: 要去掉的目标编号'),
+          add_goal_ids: z.array(z.string()).optional().describe('要加上的目标编号。日级任务原来算着的保留；目标（年季月周）只能算在一个更大的目标里，加新的就换掉原来的。已经达成或没做到的目标也能加，不改它的结果'),
+          remove_goal_ids: z.array(z.string()).optional().describe('要去掉的目标编号'),
         }),
       },
     );

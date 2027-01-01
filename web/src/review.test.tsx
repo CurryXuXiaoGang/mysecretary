@@ -874,7 +874,6 @@ describe('按周、月、季、年', () => {
   const views = () => ['周', '月', '季', '年'].map((x) => button(x).getAttribute('aria-pressed'));
   const title = () => document.querySelector('.review h2')!.textContent;
   const asked = () => fetchMock.mock.calls.map(([url]) => url).filter((url) => url.startsWith('/api/tasks/review'));
-  const NESTED = '包含这期间到期的更小目标，标一次到处都变';
 
   it('Scenario 按周看再刷新：切换后是那种的当前这一期，翻页后地址里写着，刷新还在', async () => {
     await open('/settings', '/review');
@@ -896,17 +895,16 @@ describe('按周、月、季、年', () => {
     expect(path()).toBe('/settings');
   });
 
-  it('季、年的标题、聊天框提示和说明跟着走；周视图不写「包含更小目标」', async () => {
+  it('季、年的标题、目标那一块和聊天框提示跟着走', async () => {
     await open('/review');
-    expect([title(), text().includes(NESTED)]).toEqual(['2026年12月', true]);
+    expect(title()).toBe('2026年12月');
     await click(button('季'));
-    expect([title(), text().includes(NESTED), text().includes('这一季的目标 · 达成 1 / 4')]).toEqual(['2026年第4季度', true, true]);
+    expect([title(), text().includes('这一季的目标 · 达成 1 / 4')]).toEqual(['2026年第4季度', true]);
     expect(screen.getByPlaceholderText('跟秘书说说这一季…')).toBeTruthy();
     await click(button('年'));
     expect([title(), text().includes('这一年的目标 · 达成 1 / 4')]).toEqual(['2026年', true]);
     expect(screen.getByPlaceholderText('跟秘书说说今年…')).toBeTruthy();
     await click(button('周'));
-    expect(text()).not.toContain(NESTED);
     expect(text()).toContain('这周还没有定目标');
     await click(button('月'));
     expect(path()).toBe('/review?view=month');
@@ -1212,6 +1210,113 @@ describe('任务详情里的目标', () => {
   const save = () => button('保存');
   const ten = (n: number) => Array.from({ length: n }, (_, i) => ({ id: String(70 + i), title: `目标${i}`, level: 2 }));
   const week = { id: '62', title: '每周运动 3 次', level: 3 };
+
+  describe('目标算在哪个更大的目标里', () => {
+    const year = { id: '70', title: '身体好一点', level: 1 };
+    const quarter = { id: '61', title: '减重', level: 5, outcome: 'achieved' };
+    const radio = (name: RegExp) => screen.getByRole('radio', { name }) as HTMLInputElement;
+    const radios = () => screen.getAllByRole('radio').map((x) => [x.closest('label')!.textContent, (x as HTMLInputElement).checked]);
+    beforeEach(() => {
+      target = { ...target, upperGoal: null, upperOptions: [year, quarter] };
+      const before = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+        if (url === '/api/tasks/60/goals' && !fail) {
+          const { add, remove } = JSON.parse(init.body as string), options = target.upperOptions as { id: string }[];
+          const was = target.upperGoal as { id: string } | null;
+          target = { ...target, upperGoal: options.find((x) => x.id === add[0]) ?? (was && remove.includes(was.id) ? null : was) };
+          return json({ success: true });
+        }
+        return before(url, init);
+      });
+    });
+
+    it('写现在算在哪个：名字点得进去，后面带层级', async () => {
+      target = { ...target, upperGoal: quarter };
+      await open('/task/60');
+      expect(row().textContent).toBe('算在哪个更大的目标里改减重 · 季目标 · 达成了');
+      expect(link(/^减重$/).getAttribute('href')).toBe('/task/61');
+    });
+
+    it('没挂：写「没有」；点开单选一个，保存只发加上的', async () => {
+      await open('/task/60');
+      expect(row().textContent).toBe('算在哪个更大的目标里改没有');
+      await click(edit()!);
+      const group = screen.getByRole('group', { name: '选一个更大的目标' });
+      expect(group.textContent).toContain('只列级别更大、日期包含它到期那天的目标');
+      expect(radios()).toEqual([['不算在任何目标里', true], ['身体好一点年目标', false], ['减重季目标 · 达成了', false]]);
+      expect(document.activeElement).toBe(radio(/不算在任何目标里/));
+      await click(radio(/身体好一点/));
+      expect(sent('/api/tasks/60/goals')).toEqual([]);
+      await click(save());
+      expect(sent('/api/tasks/60/goals')).toEqual([{ add: ['70'], remove: [] }]);
+      expect(link(/身体好一点/)).toBeTruthy();
+      expect(screen.queryByRole('radio', { name: /减重/ })).toBeNull();
+      expect(document.activeElement).toBe(edit());
+    });
+
+    it('换一个只发加上的；清掉只发去掉的', async () => {
+      target = { ...target, upperGoal: quarter };
+      await open('/task/60');
+      await click(edit()!);
+      expect(radio(/减重/).checked).toBe(true);
+      await click(radio(/身体好一点/));
+      await click(save());
+      await click(edit()!);
+      await click(radio(/不算在任何目标里/));
+      await click(save());
+      expect(sent('/api/tasks/60/goals')).toEqual([{ add: ['70'], remove: [] }, { add: [], remove: ['70'] }]);
+      expect(row().textContent).toContain('没有');
+    });
+
+    it('没改就保存、取消、按 Esc：都不发请求', async () => {
+      await open('/task/60');
+      await click(edit()!);
+      await click(save());
+      await click(edit()!);
+      await click(radio(/减重/));
+      await click(button('取消'));
+      await click(edit()!);
+      expect(radio(/不算在任何目标里/).checked).toBe(true);
+      await act(async () => { fireEvent.keyDown(radio(/减重/), { key: 'Escape' }); });
+      expect(screen.queryByRole('radio', { name: /减重/ })).toBeNull();
+      expect(sent('/api/tasks/60/goals')).toEqual([]);
+    });
+
+    it('保存没成功：写服务端的原因，单子还开着、选的还在', async () => {
+      fail = true;
+      await open('/task/60');
+      await click(edit()!);
+      await click(radio(/减重/));
+      await click(save());
+      expect(screen.getByRole('alert').textContent).toBe('这次没记上');
+      expect(radio(/减重/).checked).toBe(true);
+    });
+
+    it('没有可选的、也没挂：写原因，没有「改」', async () => {
+      target = { ...target, upperOptions: [] };
+      await open('/task/60');
+      expect(row().textContent).toBe('算在哪个更大的目标里没有可以选的更大目标');
+      expect(edit()).toBeNull();
+    });
+
+    it('旧服务端没有这一项：不显示', async () => {
+      const { upperGoal: _, upperOptions: __, ...old } = target;
+      target = old;
+      await open('/task/60');
+      expect(document.querySelector('.goalrow')).toBeNull();
+    });
+
+    it('英文', async () => {
+      setLang('en', true);
+      me = { ...me, language: 'en' };
+      await open('/task/60');
+      expect(row().textContent).toBe('Part of a larger goalChangeNone');
+      await click(button('Change'));
+      expect(screen.getByRole('group', { name: 'Pick a larger goal' }).textContent)
+        .toContain('Only larger goals whose dates include this goal\'s due date are listed');
+      expect(radio(/Not part of any goal/).checked).toBe(true);
+    });
+  });
 
   it('逐行列出算在的全部目标：拆出来的写明，标过结果的写结果', async () => {
     daily = { ...daily, goals: [{ ...week, from: 'split' }, { id: '60', title: '减重 2 公斤', level: 2, outcome: 'achieved', from: 'link' }] };

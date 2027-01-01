@@ -10,7 +10,8 @@ import { User } from '../types';
 import { PageHeader } from './PageHeader';
 import { ReviewAdvice } from './ReviewAdvice';
 import { ReviewCategories } from './ReviewCategories';
-import { GoalCounts, ReviewGoal, ReviewGoals } from './ReviewGoals';
+import { useScrollPlace } from './reviewPlace';
+import { GoalCounts, GoalTree, ReviewGoal, ReviewGoals } from './ReviewGoals';
 import { perView, ReviewView } from './reviewText';
 
 // 数字都是服务端算好的（GET /tasks/review），网页不另算
@@ -22,6 +23,7 @@ type PeriodReview = Count & {
   // 发布途中碰到旧服务端时没有下面这些，当作没有目标
   goals?: ReviewGoal[]; goalCounts?: GoalCounts;
   overdueGoals?: ReviewGoal[]; overdueCount?: number; laterGoals?: ReviewGoal[]; laterCount?: number;
+  current?: boolean; future?: boolean; goalTree?: GoalTree;
 };
 const noGoals: GoalCounts = { total: 0, achieved: 0, unconfirmed: 0 };
 const periods: Record<Period, [Key, Key?]> = {
@@ -72,12 +74,18 @@ export function Review({ user }: { user: User }) {
   const asked = views.find(([v]) => v === params.get('view'))?.[0];
   const written = params.get('period');
   const named = written && PERIOD.test(written) ? written : null;
-  const [kept, setKept] = useState<string | null>(state?.period ?? null); // 地址里没写的，上次取到的是哪一期
+  // 地址里没写的，上次取到的是哪一期。跳到下级、返回时页面不重建：换了地址就重新从那条历史里读
+  const [remembered, setRemembered] = useState({ at: here.search, period: (state?.period ?? null) as string | null });
+  if (remembered.at !== here.search) setRemembered({ at: here.search, period: state?.period ?? null });
+  const kept = remembered.period;
   const known = named ?? (kept && viewOf(kept) === (asked ?? 'month') ? kept : null);
-  const query = known ? `?period=${known}` : asked ? `?view=${asked}` : '';
+  // 从下级目标跳过来的：要标出的那一个。服务端保证它在列出来的里面
+  const focus = params.get('focus');
+  const focused = focus ? `&focus=${encodeURIComponent(focus)}` : '';
+  const query = known ? `?period=${known}${focused}` : asked ? `?view=${asked}` : '';
   const { data, error, status, reload } = useLoad<PeriodReview>(`/tasks/review${query}`);
   // 重取时写明正在看的那一期：没写周期打开的，跨过零点也还停在原来那一期
-  const again = () => reload(data && `/tasks/review?period=${data.period}`);
+  const again = () => reload(data && `/tasks/review?period=${data.period}${focused}`);
   // 记结果要等服务端回话，途中可能切换、翻页了：回来时重取的是那时正在看的那一期
   const latest = useRef(again);
   useLayoutEffect(() => { latest.current = again; });
@@ -89,6 +97,7 @@ export function Review({ user }: { user: User }) {
   useEffect(() => {
     if (!named && data && state?.period !== data.period) void navigate(here, { replace: true, state: { direct, period: data.period } });
   }, [named, data, state, here, direct, navigate]);
+  const scroll = useScrollPlace(key, data !== undefined);
   const { messages, replies, loadHistory, refresh } = useChat();
   const draft = useState(NOTHING); // 这一页自己的，和主页不是同一份
   useEffect(() => { if (!messages.length) void loadHistory(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,20 +121,26 @@ export function Review({ user }: { user: User }) {
   const arrow = (label: Key, sign: string, to?: string | null) => (
     <button aria-label={t(label)} disabled={!to} onClick={() => go(`view=${view}&period=${to}`)}>{sign}</button>
   );
-  const now = data?.next === null; // 后面没有可翻的，看的就是当前这一期
-  const counts = data?.goalCounts ?? noGoals;
+  // 发布途中碰到的旧服务端没有 current：后面没有可翻的就是当前这一期
+  const now = data !== undefined && (data.current ?? data.next === null);
+  const future = data?.future === true;
+  const tree: GoalTree | undefined = data && (data.goalTree ?? {
+    ...(data.goalCounts ?? noGoals), level: 0, standalone: [], standaloneTotal: 0,
+    goals: (data.goals ?? []).map((x) => ({ ...x, upper: null, children: [], skipped: [] })),
+  });
+  const goalsListed = (tree?.total ?? 0) + (tree?.standaloneTotal ?? 0);
   const laterCount = data?.laterCount ?? 0;
   const overdueCount = (data?.overdueCount ?? 0) + overdue.length - (data?.overdueGoals?.length ?? 0); // 放回去的也算上
   return (
     <div className="app page">
       <PageHeader title={t('reviewTitle')} onBack={direct ? () => navigate('/settings', { replace: true }) : undefined} />
-      <div className="plugins review">
+      <div className="plugins review" {...scroll}>
         <div className="tabs row">
           {views.map(([v, label]) => (
             // 切换以后看那一种的当前这一期
             <button key={v} type="button" aria-pressed={v === view} onClick={() => {
               if (v === view && now) return; // 已经是这一种的当前这一期：换地址会把下面几块重画，正在归类的就停了
-              setKept(null);
+              setRemembered((x) => ({ ...x, period: null }));
               void go(`view=${v}`);
             }}>{t(label)}</button>
           ))}
@@ -137,18 +152,18 @@ export function Review({ user }: { user: User }) {
         </div>
         {error && <p className="error">{error} <button onClick={() => void again()}>{t('retry')}</button></p>}
         {!data && !error && <p className="weak">{t('loading')}</p>}
-        {data?.planned === 0 && !counts.total && !overdueCount && !laterCount && <div className="empty"><b>{t(perView('reviewEmpty', view))}</b><span className="weak">{t('reviewEmptyHint')}</span></div>}
+        {data?.planned === 0 && !future && !goalsListed && !overdueCount && !laterCount && <div className="empty"><b>{t(perView('reviewEmpty', view))}</b><span className="weak">{t('reviewEmptyHint')}</span></div>}
         {data !== undefined && data.planned > 0 && (
           <div className="card">
             {now && <div className="weak">{t(perView('reviewSoFar', view))}</div>}
             <div className="percent">{data.percent}%</div>
             <div>{t('reviewTotal', { planned: data.planned, done: data.done })}</div>
             <Meter percent={data.percent} />
-            <div className="weak">{t(now ? 'reviewHintNow' : 'reviewHintPast')}</div>
+            {!future && <div className="weak">{t(now ? 'reviewHintNow' : 'reviewHintPast')}</div>}
           </div>
         )}
-        {data && (
-          <ReviewGoals view={view} year={data.period?.slice(0, 4)} now={now} onSaved={() => latest.current()} goals={data.goals ?? []} counts={counts}
+        {tree && data && (
+          <ReviewGoals view={view} year={data.period?.slice(0, 4)} now={now} focus={focus} onSaved={() => latest.current()} tree={tree}
             overdue={overdue} overdueCount={overdueCount} onOverdueMarked={onOverdueMarked} later={data.laterGoals ?? []} laterCount={laterCount} />
         )}
         {data && <ReviewCategories key={`time-${data.period}`} period={data.period} review={data} />}
@@ -189,7 +204,7 @@ export function Review({ user }: { user: User }) {
             )}
           </>
         )}
-        {data && (data.planned > 0 || counts.total > 0) && <ReviewAdvice key={data.period} period={data.period} view={view} review={data} />}
+        {data && !future && (data.planned > 0 || goalsListed > 0) && <ReviewAdvice key={data.period} period={data.period} view={view} review={data} />}
       </div>
       <InlineChat user={user} context={viewing ? { type: 'review', period: viewing } : undefined} entry="review_inline" hint={t(perView('inlineChatHintReview', view))} draft={draft} />
     </div>

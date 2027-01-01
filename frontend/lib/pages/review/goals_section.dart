@@ -16,15 +16,12 @@ class GoalsSection extends StatelessWidget {
     required this.year,
     required this.onOpen,
     required this.onSaved,
-    this.hint,
     this.unconfirmed = 0,
     this.onMarked,
   });
 
   final String title;
 
-  /// 标题下的一句
-  final String? hint;
   final List<ReviewGoal> goals;
 
   /// 服务端数的：每组最多只列 20 个
@@ -44,9 +41,8 @@ class GoalsSection extends StatelessWidget {
     final l = context.l10n;
     final more = total - goals.length;
     final rows = [
-      if (hint case final text?) _Note(text),
       for (final (i, goal) in goals.indexed)
-        _GoalRow(
+        GoalRow(
           key: ValueKey('goal-${goal.id}'),
           goal: goal,
           year: year,
@@ -54,8 +50,8 @@ class GoalsSection extends StatelessWidget {
           onSaved: onSaved,
           onMarked: onMarked == null ? null : (status, note) => onMarked!(goal.marked(status, note), i),
         ),
-      if (more > 0) _Note(l.reviewGoalsMore(more)),
-      if (unconfirmed > 0) _Note(l.reviewGoalsUnconfirmed(unconfirmed)),
+      if (more > 0) GoalsNote(l.reviewGoalsMore(more)),
+      if (unconfirmed > 0) GoalsNote(l.reviewGoalsUnconfirmed(unconfirmed)),
     ];
     return ReviewSection(
       title: title,
@@ -88,18 +84,20 @@ class NoGoalsSection extends StatelessWidget {
       ReviewView.quarter => (l.reviewGoalsTitleQuarterNone, l.reviewGoalsHintQuarter),
       ReviewView.year => (l.reviewGoalsTitleYearNone, l.reviewGoalsHintYear),
     };
-    return ReviewSection(title: title, child: _Note(hint));
+    return ReviewSection(title: title, child: GoalsNote(hint));
   }
 }
 
-class _GoalRow extends StatelessWidget {
-  const _GoalRow({
+/// 一个目标：标题（点进详情）、一行说明、算在哪个目标里、三个结果按钮
+class GoalRow extends StatelessWidget {
+  const GoalRow({
     super.key,
     required this.goal,
     required this.year,
     required this.onOpen,
     required this.onSaved,
-    required this.onMarked,
+    this.onMarked,
+    this.onOpenUpper,
   });
 
   final ReviewGoal goal;
@@ -107,6 +105,7 @@ class _GoalRow extends StatelessWidget {
   final VoidCallback onOpen;
   final Future<void> Function() onSaved;
   final void Function(int status, String? note)? onMarked;
+  final void Function(String goalId)? onOpenUpper;
 
   @override
   Widget build(BuildContext context) {
@@ -146,6 +145,14 @@ class _GoalRow extends StatelessWidget {
             ),
           ),
         ),
+        if (goal.upper case final upper?)
+          InkWell(
+            onTap: () => onOpenUpper?.call(upper.id),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(l.reviewGoalUpper(upper.title), style: AppText.caption.copyWith(color: c.textSecondary)),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
           child: GoalMarks(
@@ -163,8 +170,9 @@ class _GoalRow extends StatelessWidget {
   }
 }
 
-class _Note extends StatelessWidget {
-  const _Note(this.text);
+/// 卡片里的一句说明
+class GoalsNote extends StatelessWidget {
+  const GoalsNote(this.text, {super.key});
 
   final String text;
 

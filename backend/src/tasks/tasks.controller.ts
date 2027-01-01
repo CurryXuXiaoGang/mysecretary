@@ -87,9 +87,9 @@ export class TasksController {
   @ApiOperation({ summary: '按周、月、季、年复盘：安排和打勾的数量、各时段的打勾情况、延期最多的任务、这一期到期的目标，看当前这一期时还有之前、以后到期的目标' })
   @ApiQuery({ name: 'view', enum: REVIEW_VIEWS, required: false })
   @ApiQuery({ name: 'period', example: '2026-12', required: false, description: '周 2026W53、月 2026-12、季 2026-Q4、年 2026' })
-  async getReview(@CurrentUser() user: User, @Query('view') view?: unknown, @Query('period') period?: unknown) {
+  async getReview(@CurrentUser() user: User, @Query('view') view?: unknown, @Query('period') period?: unknown, @Query('focus') focus?: unknown) {
     const today = todayCN(user.timezone);
-    return this.tasksService.getMonthlyReview(user.id, reviewPeriod(view, period, today).key, today, user.timezone);
+    return this.tasksService.getMonthlyReview(user.id, reviewPeriod(view, period, today).key, today, user.timezone, typeof focus === 'string' ? focus : undefined);
   }
 
   @Get('hierarchy')

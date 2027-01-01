@@ -2,6 +2,7 @@ import { createHash } from 'crypto';
 import type { Task } from '../tasks/entities/task.entity';
 import { bySize, goalRank, isGoal } from '../tasks/goal-levels';
 import { linkedIds, sourceGoalId } from '../tasks/goal-links';
+import { upperIdOf } from '../tasks/goal-tree';
 import { splitOverduePrefix } from '../tasks/overdue-title';
 import { VIEW_RANK, type Period } from '../tasks/review-period';
 import type { ReviewLabel } from './entities/review-label.entity';
@@ -41,7 +42,7 @@ export interface CategoryView {
 }
 
 export type DoneTask = Pick<Task, 'id' | 'title' | 'parentId' | 'goalId' | 'goalIds' | 'droppedGoalIds' | 'periodStart' | 'originalDate' | 'startTime' | 'endTime' | 'estimatedDurationMin'>;
-export type GoalRow = Pick<Task, 'id' | 'title' | 'level' | 'parentId' | 'status' | 'periodStart' | 'periodEnd'>;
+export type GoalRow = Pick<Task, 'id' | 'title' | 'level' | 'parentId' | 'goalIds' | 'status' | 'periodStart' | 'periodEnd'>;
 
 /** 一件做完的事，算好了名字、时间、归属和还要不要问模型 */
 export interface Entry {
@@ -77,11 +78,14 @@ function minutesOf({ estimatedDurationMin, startTime, endTime }: DoneTask): numb
   return diff < 0 ? diff + 24 * 60 : diff;
 }
 
+// 挂着的上级；取消了的也接着往上找，以前没按级别挂的 parent_id 照认
+const upperOf = (goal: GoalRow, goals: Map<string, GoalRow>): string | null => upperIdOf(goal, goals) ?? goal.parentId;
+
 // 这个目标和它的上级链里没取消的，近的在前。seen 防环
 function chainOf(goals: Map<string, GoalRow>, id: string | null): GoalRow[] {
   const seen = new Set<string>();
   const chain: GoalRow[] = [];
-  for (let row = goals.get(id as string); row && !seen.has(row.id); row = goals.get(row.parentId as string)) {
+  for (let row = goals.get(id as string); row && !seen.has(row.id); row = goals.get(upperOf(row, goals) as string)) {
     seen.add(row.id);
     if (row.status !== 3) chain.push(row);
   }
@@ -112,7 +116,7 @@ export function entriesOf(
   // 问过它，或问过它上级的：从问过的目标拆出来的不用再问
   const askedAbout = (goal: GoalRow, asked: Set<string>) => {
     const seen = new Set<string>();
-    for (let row: GoalRow | undefined = goal; row && !seen.has(row.id); row = goals.get(row.parentId as string)) {
+    for (let row: GoalRow | undefined = goal; row && !seen.has(row.id); row = goals.get(upperOf(row, goals) as string)) {
       if (asked.has(row.id)) return true;
       seen.add(row.id);
     }

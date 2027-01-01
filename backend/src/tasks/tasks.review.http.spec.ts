@@ -96,6 +96,9 @@ describe.skipIf(!ds)('GET /tasks/review（真实登录守卫，线上同款 HTTP
       overdueCount: 0,
       laterGoals: [],
       laterCount: 0,
+      current: true,
+      future: false,
+      goalTree: { level: 2, goals: [], total: 0, achieved: 0, unconfirmed: 0, standalone: [], standaloneTotal: 0 },
     });
     expect(await taskRow(ds!, late.id)).toEqual(before);
   });
@@ -399,5 +402,30 @@ describe.skipIf(!ds)('GET /tasks/review（真实登录守卫，线上同款 HTTP
 
   it('未登录：401', async () => {
     expect((await request(baseUrl).get('/api/tasks/review')).status).toBe(401);
+  });
+
+  it('goalTree 按层级给：年里只有年和季目标；goals 还是原来那一份；还没到的那一期能看、能翻回来', async () => {
+    at('2027-01-10T04:00:00Z');
+    const year = await seedTask(ds!, user, goal(1, '2027-01-01', '2027-12-31', { title: '身体变好' }));
+    const under = async (upper: { id: string }, seed: Record<string, unknown>) => {
+      const row = await seedTask(ds!, user, seed);
+      await ds!.query('UPDATE tasks SET goal_ids = $2 WHERE id = $1', [row.id, [upper.id]]);
+      return row;
+    };
+    const quarter = await under(year, goal(5, '2027-04-01', '2027-06-30', { title: '跑完半马' }));
+    await under(quarter, goal(2, '2027-04-01', '2027-04-30', { title: '每周三跑' }));
+
+    const body = (await review('2027')).body;
+
+    expect(body).toMatchObject({ current: true, future: false });
+    expect(body.goalTree.goals.map((g: { title: string }) => g.title)).toEqual(['身体变好']);
+    expect(body.goalTree.goals[0].children).toEqual([expect.objectContaining({ title: '跑完半马', period: '2027-Q2' })]);
+    expect(body.goalTree.standalone).toEqual([]);
+    expect(titles(body).sort()).toEqual(['身体变好', '每周三跑', '跑完半马'].sort());
+
+    const next = (await get({ period: '2027-Q2', focus: String(quarter.id) })).body;
+    expect(next).toMatchObject({ current: false, future: true, next: null, previous: '2027-Q1', overdueGoals: [], laterGoals: [] });
+    expect(next.goalTree.goals.map((g: { title: string }) => g.title)).toEqual(['跑完半马']);
+    expect((await get({ period: '2027-Q1' })).body).toMatchObject({ current: true, future: false });
   });
 });

@@ -1271,7 +1271,47 @@
   "reviewGoalsHintWeek": "这周还没有定目标。在下面跟秘书说一个，比如「这周跑步 2 次」，到期了在这里看达成没有。",
   "reviewGoalsHintQuarter": "这一季还没有定目标。在下面跟秘书说一个，比如「这一季考下驾照」，到期了在这里看达成没有。",
   "reviewGoalsHintYear": "今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。",
-  "reviewGoalsNested": "包含这期间到期的更小目标，标一次到处都变",
+  "reviewGoalUpper": "算在「{title}」里 ›",
+  "@reviewGoalUpper": {
+    "placeholders": {"title": {"type": "String"}}
+  },
+  "reviewInsideQuarter": "里面的季目标 · 达成 {achieved} / {total}",
+  "@reviewInsideQuarter": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewInsideMonth": "里面的月目标 · 达成 {achieved} / {total}",
+  "@reviewInsideMonth": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewInsideWeek": "里面的周目标 · 达成 {achieved} / {total}",
+  "@reviewInsideWeek": {
+    "placeholders": {"achieved": {"type": "int"}, "total": {"type": "int"}}
+  },
+  "reviewSkippedQuarter": "还有 {count} 个季目标",
+  "@reviewSkippedQuarter": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewSkippedMonth": "还有 {count} 个月目标",
+  "@reviewSkippedMonth": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewSkippedWeek": "还有 {count} 个周目标",
+  "@reviewSkippedWeek": {
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "reviewSkippedShow": "展开",
+  "reviewSkippedHide": "收起",
+  "reviewQuarter1": "第一季",
+  "reviewQuarter2": "第二季",
+  "reviewQuarter3": "第三季",
+  "reviewQuarter4": "第四季",
+  "reviewChildUntil": "到{date}",
+  "@reviewChildUntil": {
+    "placeholders": {"date": {"type": "String"}}
+  },
+  "reviewStandaloneQuarter": "单独的季目标",
+  "reviewStandaloneMonth": "单独的月目标",
+  "reviewStandaloneWeek": "单独的周目标",
   "reviewOverdueTitle": "之前到期还没确认",
   "reviewLaterTitle": "以后到期",
   "reviewGoalQuarter": "季目标",
@@ -1304,6 +1344,12 @@
   "@taskGoalLinked": {
     "placeholders": {"total": {"type": "int"}, "done": {"type": "int"}}
   },
+  "taskUpper": "算在哪个更大的目标里",
+  "taskUpperNone": "没有",
+  "taskUpperNoOptions": "没有可以选的更大目标",
+  "taskUpperPick": "选一个更大的目标",
+  "taskUpperHint": "只列级别更大、日期包含它到期那天的目标",
+  "taskUpperClear": "不算在任何目标里",
   "reviewCategoriesTitle": "时间花在哪",
   "reviewCategoriesTotal": "打勾 {count} 件 · {time}，按计划时长算",
   "@reviewCategoriesTotal": {

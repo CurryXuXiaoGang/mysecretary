@@ -266,6 +266,147 @@ void main() {
     expect(goalRow, findsNothing);
   });
 
+  group('目标算在哪个更大的目标里', () {
+    const half = {'id': '20', 'title': '今年瘦下来', 'level': 1, 'outcome': 'achieved'};
+    const quarter = {'id': '21', 'title': '这一季减 5 公斤', 'level': 5};
+    final upperRow = find.byKey(const Key('task-upper'));
+    Finder inUpper(String text) => find.descendant(of: upperRow, matching: find.text(text));
+    Finder radio(String title) => find.widgetWithText(RadioListTile<String>, title);
+
+    Map<String, dynamic> withUpper(Map<String, dynamic>? upper, [List<Map<String, dynamic>> options = const []]) =>
+        {...goalDetail(), 'upperGoal': upper, 'upperOptions': options};
+
+    Future<void> openUpper(WidgetTester tester) async {
+      await tester.tap(inUpper('改'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('写现在的上级、级别和结果，点标题进它的详情，回来重取', (tester) async {
+      final http = await pumpDetail(tester, (_) => withUpper(half, [half]));
+      expect(inUpper('算在哪个更大的目标里'), findsOneWidget);
+      expect(inUpper('年目标 · 达成了'), findsOneWidget);
+      await tester.tap(inUpper('今年瘦下来'));
+      await tester.pumpAndSettle();
+      expect(find.text('详情 20'), findsOneWidget);
+      expect(sheet, findsNothing);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(reads(http), 2);
+    });
+
+    testWidgets('单选换一个：只加新的，存完重取', (tester) async {
+      Map<String, dynamic> upper = half;
+      final http = await pumpDetail(tester, (o) {
+        if (o.method == 'PATCH') {
+          upper = quarter;
+          return {'success': true};
+        }
+        return withUpper(upper, [half, quarter]);
+      });
+      await openUpper(tester);
+      expect(find.text('选一个更大的目标'), findsOneWidget);
+      expect(find.text('只列级别更大、日期包含它到期那天的目标'), findsOneWidget);
+      expect(tester.getTopLeft(radio('不算在任何目标里')).dy, lessThan(tester.getTopLeft(radio('今年瘦下来')).dy));
+      expect(find.descendant(of: radio('今年瘦下来'), matching: find.text('年目标 · 达成了')), findsOneWidget);
+      expect(find.descendant(of: radio('这一季减 5 公斤'), matching: find.text('季目标')), findsOneWidget);
+      await tester.tap(radio('这一季减 5 公斤'));
+      await tester.pump();
+      await save(tester);
+      expect(writes(http), ['/tasks/t1/goals {add: [21], remove: []}']);
+      expect(reads(http), 2);
+      expect(sheet, findsNothing);
+      expect(inUpper('这一季减 5 公斤'), findsOneWidget);
+    });
+
+    testWidgets('选「不算在任何目标里」：去掉原来的', (tester) async {
+      Map<String, dynamic>? upper = half;
+      final http = await pumpDetail(tester, (o) {
+        if (o.method == 'PATCH') {
+          upper = null;
+          return {'success': true};
+        }
+        return withUpper(upper, [half]);
+      });
+      await openUpper(tester);
+      await tester.tap(radio('不算在任何目标里'));
+      await tester.pump();
+      await save(tester);
+      expect(writes(http), ['/tasks/t1/goals {add: [], remove: [20]}']);
+      expect(inUpper('没有'), findsOneWidget);
+    });
+
+    testWidgets('没改就保存、取消：不发请求', (tester) async {
+      final http = await pumpDetail(tester, (_) => withUpper(null, [quarter]));
+      expect(inUpper('没有'), findsOneWidget);
+      await openUpper(tester);
+      await save(tester);
+      expect(sheet, findsNothing);
+      await openUpper(tester);
+      await tester.tap(radio('这一季减 5 公斤'));
+      await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(writes(http), isEmpty);
+    });
+
+    testWidgets('没存上：单子不关、写原因，页面上还是原来的', (tester) async {
+      await pumpDetail(
+        tester,
+        (o) => o.method == 'PATCH' ? {'message': '这个目标挂不上去'} : withUpper(null, [quarter]),
+        server: FakeHttp()..statusOf = (o) => o.method == 'PATCH' ? 400 : 200,
+      );
+      await openUpper(tester);
+      await tester.tap(radio('这一季减 5 公斤'));
+      await tester.pump();
+      await save(tester);
+      expect(find.descendant(of: sheet, matching: find.text('这个目标挂不上去')), findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(inUpper('没有'), findsOneWidget);
+    });
+
+    testWidgets('没有可选项也没有上级写明、点不开；旧服务端没有这一项就不显示；日级任务没有这一行', (tester) async {
+      await pumpDetail(tester, (_) => withUpper(null));
+      expect(inUpper('没有可以选的更大目标'), findsOneWidget);
+      expect(inUpper('改'), findsNothing);
+      await tester.tap(upperRow);
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      await pumpDetail(tester, (_) => goalDetail());
+      expect(upperRow, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      await pumpDetail(tester, (_) => daily());
+      expect(upperRow, findsNothing);
+    });
+
+    for (final locale in [testZh, testEn]) {
+      testWidgets('320 宽两倍字号、可选项很多很长：不溢出，按钮一直在底部（${locale.languageCode}）', (tester) async {
+        final options = [for (var i = 0; i < 30; i++) {'id': '$i', 'title': '$i 号${'很长的目标名' * 5}', 'level': 1, 'outcome': 'missed'}];
+        await pumpDetail(tester, (_) => withUpper(options.first, options),
+            locale: locale, textScale: 2, size: const Size(320, 640));
+        expect(tester.takeException(), isNull);
+        final edit = find.descendant(of: upperRow, matching: find.byIcon(Icons.chevron_right));
+        await tester.ensureVisible(edit);
+        await tester.pumpAndSettle();
+        await tester.tap(edit);
+        await tester.pumpAndSettle();
+        expect(sheet, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final button = find.descendant(of: sheet, matching: find.byType(FilledButton));
+        final before = tester.getRect(button);
+        expect(before.bottom, lessThanOrEqualTo(640));
+        await tester.drag(find.descendant(of: sheet, matching: find.byType(ListView)), const Offset(0, -600));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(button), before);
+        expect(tester.takeException(), isNull);
+        if (locale == testEn) expectNoCjk(tester, allow: {'减重 2 公斤', for (final g in options) g['title'] as String});
+      });
+    }
+  });
+
   testWidgets('目标页三选一：点当前的不发请求，标过的能改回进行中；过期的写还没确认', (tester) async {
     var status = 2;
     final http = await pumpDetail(tester, (o) {

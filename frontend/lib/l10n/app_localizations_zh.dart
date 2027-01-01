@@ -2505,7 +2505,71 @@ class AppLocalizationsZh extends AppLocalizations {
       '今年还没有定目标。在下面跟秘书说一个，比如「今年读完 12 本书」，到期了在这里看达成没有。';
 
   @override
-  String get reviewGoalsNested => '包含这期间到期的更小目标，标一次到处都变';
+  String reviewGoalUpper(String title) {
+    return '算在「$title」里 ›';
+  }
+
+  @override
+  String reviewInsideQuarter(int achieved, int total) {
+    return '里面的季目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewInsideMonth(int achieved, int total) {
+    return '里面的月目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewInsideWeek(int achieved, int total) {
+    return '里面的周目标 · 达成 $achieved / $total';
+  }
+
+  @override
+  String reviewSkippedQuarter(int count) {
+    return '还有 $count 个季目标';
+  }
+
+  @override
+  String reviewSkippedMonth(int count) {
+    return '还有 $count 个月目标';
+  }
+
+  @override
+  String reviewSkippedWeek(int count) {
+    return '还有 $count 个周目标';
+  }
+
+  @override
+  String get reviewSkippedShow => '展开';
+
+  @override
+  String get reviewSkippedHide => '收起';
+
+  @override
+  String get reviewQuarter1 => '第一季';
+
+  @override
+  String get reviewQuarter2 => '第二季';
+
+  @override
+  String get reviewQuarter3 => '第三季';
+
+  @override
+  String get reviewQuarter4 => '第四季';
+
+  @override
+  String reviewChildUntil(String date) {
+    return '到$date';
+  }
+
+  @override
+  String get reviewStandaloneQuarter => '单独的季目标';
+
+  @override
+  String get reviewStandaloneMonth => '单独的月目标';
+
+  @override
+  String get reviewStandaloneWeek => '单独的周目标';
 
   @override
   String get reviewOverdueTitle => '之前到期还没确认';
@@ -2581,6 +2645,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String taskGoalLinked(int total, int done) {
     return '归到这个目标的事 $total 件，打勾 $done 件';
   }
+
+  @override
+  String get taskUpper => '算在哪个更大的目标里';
+
+  @override
+  String get taskUpperNone => '没有';
+
+  @override
+  String get taskUpperNoOptions => '没有可以选的更大目标';
+
+  @override
+  String get taskUpperPick => '选一个更大的目标';
+
+  @override
+  String get taskUpperHint => '只列级别更大、日期包含它到期那天的目标';
+
+  @override
+  String get taskUpperClear => '不算在任何目标里';
 
   @override
   String get reviewCategoriesTitle => '时间花在哪';
