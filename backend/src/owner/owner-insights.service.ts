@@ -155,12 +155,20 @@ export class OwnerInsightsService {
         [id],
       );
       const builtin = installed.flatMap((r) => names.get(r.plugin_id) ?? []);
-      // 近 7 天，含今天；进后台、扣点不是用户做的事
+      // 近 7 天，含今天；进后台、扣点不是用户做的事。夜里排的任务按北京日期合成一条，在截 200 条之前合，免得挤掉别的
       const events: { name: string; props: Record<string, unknown>; platform: string | null; at: Date }[] = await em.query(
-        `SELECT name, props, platform, occurred_at AS at FROM usage_events
-          WHERE subject = $1 AND name NOT IN ('app_background', 'credits_charged')
-            AND occurred_at >= ${dayStart('$2::date - 6')} AND occurred_at < ${dayStart('$2::date + 1')}
-          ORDER BY occurred_at DESC, seq DESC NULLS LAST LIMIT ${MAX_STEPS + 1}`,
+        `WITH e AS (
+           SELECT name, props, platform, occurred_at, seq,
+                  name = 'task_created' AND COALESCE(props->>'via', '') = 'nightly' AS nightly
+             FROM usage_events
+            WHERE subject = $1 AND name NOT IN ('app_background', 'credits_charged')
+              AND occurred_at >= ${dayStart('$2::date - 6')} AND occurred_at < ${dayStart('$2::date + 1')}
+         )
+         SELECT name, props, platform, occurred_at AS at, seq FROM e WHERE NOT nightly
+         UNION ALL
+         SELECT 'task_created', jsonb_build_object('via', 'nightly', 'count', count(*)), NULL, max(occurred_at), NULL
+           FROM e WHERE nightly GROUP BY (${LOCAL})::date
+         ORDER BY at DESC, seq DESC NULLS LAST LIMIT ${MAX_STEPS + 1}`,
         params,
       );
 
