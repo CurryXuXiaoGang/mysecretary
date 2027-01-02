@@ -495,6 +495,19 @@ class ApiService implements BillingApi {
         data: {'key': key}, options: Options(extra: {'accountEpoch': accountEpoch}));
   }
 
+  /// 在自己的飞书里建应用来连接：开始，或接着上次的
+  Future<PluginAppFlow> startAppConnection(String id, {required int accountEpoch}) async {
+    final resp = await _dio.post('/plugins/$id/connection/app', options: Options(extra: {'accountEpoch': accountEpoch}));
+    return PluginAppFlow.fromJson((resp.data as Map<String, dynamic>)['flow'] as Map<String, dynamic>)!;
+  }
+
+  /// 查这次连接走到哪了；没有进行中的返回 null
+  Future<PluginAppFlow?> checkAppConnection(String id, {required int accountEpoch}) async {
+    final resp = await _dio.post('/plugins/$id/connection/app/check',
+        options: Options(extra: {'accountEpoch': accountEpoch}));
+    return PluginAppFlow.fromJson((resp.data as Map<String, dynamic>)['flow'] as Map<String, dynamic>?);
+  }
+
   /// 断开插件账号连接（幂等）
   Future<void> disconnectPlugin(String id) async {
     await _dio.delete('/plugins/$id/connection');

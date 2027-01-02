@@ -148,6 +148,75 @@ class PluginKeyGuide {
       );
 }
 
+/// 在自己的飞书里建应用来连接的一次进行中或刚失败的过程；给人看的字都是服务端按语言给的
+class PluginAppFlow {
+  /// 'waiting' | 'failed' | 'connected'
+  final String state;
+  final int step, totalSteps;
+  final String title, text, openLabel, checkLabel;
+  final String? notice, link, expiresText, retryLabel;
+  /// 非 null：页面开着就过这么久查一次
+  final int? pollAfterMs;
+
+  const PluginAppFlow({
+    required this.state,
+    required this.step,
+    required this.totalSteps,
+    required this.title,
+    required this.text,
+    required this.openLabel,
+    required this.checkLabel,
+    this.notice,
+    this.link,
+    this.expiresText,
+    this.retryLabel,
+    this.pollAfterMs,
+  });
+
+  static PluginAppFlow? fromJson(Map<String, dynamic>? json) => json == null
+      ? null
+      : PluginAppFlow(
+          state: json['state'] as String,
+          step: json['step'] as int,
+          totalSteps: json['totalSteps'] as int,
+          title: json['title'] as String,
+          text: json['text'] as String,
+          openLabel: json['openLabel'] as String,
+          checkLabel: json['checkLabel'] as String,
+          notice: json['notice'] as String?,
+          link: json['link'] as String?,
+          expiresText: json['expiresText'] as String?,
+          retryLabel: json['retryLabel'] as String?,
+          pollAfterMs: json['pollAfterMs'] as int?,
+        );
+}
+
+/// 走「自己建应用」办法的插件才有
+class PluginAppConnect {
+  final List<String> notes;
+  final String buttonLabel, disconnectNote;
+  final String? uninstallNote;
+  final PluginAppFlow? flow;
+
+  const PluginAppConnect({
+    required this.notes,
+    required this.buttonLabel,
+    required this.disconnectNote,
+    this.uninstallNote,
+    this.flow,
+  });
+
+  static PluginAppConnect? fromJson(Map<String, dynamic>? json) => json == null
+      ? null
+      : PluginAppConnect(
+          notes: (json['notes'] as List<dynamic>).cast<String>(),
+          buttonLabel: json['buttonLabel'] as String,
+          disconnectNote: json['disconnectNote'] as String,
+          uninstallNote: json['uninstallNote'] as String?,
+          flow: PluginAppFlow.fromJson(json['flow'] as Map<String, dynamic>?),
+        );
+}
+
 /// 插件详情页完整信息（扁平 JSON，summary 字段从同一层读取）
 class PluginDetail {
   final PluginSummary summary;
@@ -160,6 +229,7 @@ class PluginDetail {
   final PluginKeyGuide? keyGuide;
   /// 市场插件的附加信息（m- 开头的插件才有）
   final PluginMarketDetail? market;
+  final PluginAppConnect? appConnect;
 
   const PluginDetail({
     required this.summary,
@@ -170,6 +240,7 @@ class PluginDetail {
     this.planStart,
     this.keyGuide,
     this.market,
+    this.appConnect,
   });
 
   factory PluginDetail.fromJson(Map<String, dynamic> json) => PluginDetail(
@@ -185,5 +256,6 @@ class PluginDetail {
         market: json['market'] is Map
             ? PluginMarketDetail.fromJson(json['market'] as Map<String, dynamic>)
             : null,
+        appConnect: PluginAppConnect.fromJson(json['appConnect'] as Map<String, dynamic>?),
       );
 }
