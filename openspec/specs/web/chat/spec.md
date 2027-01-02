@@ -22,8 +22,8 @@
 - **THEN** 时间 SHALL 写「昨天 14:05」
 
 #### Scenario: 从卡片点进插件再返回
-- **WHEN** 用户翻到昨天的 AI 新闻卡片，点「打开插件」，再返回
-- **THEN** SHALL 仍停在昨天那张卡片
+- **WHEN** 用户翻到昨天的 AI 新闻卡片，点「打开插件」，再按浏览器后退
+- **THEN** 聊天 SHALL 仍停在原来那条
 
 ### Requirement: 发送与流式回复
 输入框 SHALL 随内容变高，最多 4 行，再多在框里滚动。用键盘的设备上按 Enter SHALL 发送，Shift+Enter SHALL 换行；只有触屏的设备上按 Enter SHALL 换行，点「发送」才发出。输入法正在组字时按 Enter SHALL NOT 发送。回复 SHALL 逐段显示并带光标，联网搜索时状态行显示服务端给出的进度。内容超过 500 字 SHALL 提示并不发送；回复进行中 SHALL NOT 能再发。出错时 SHALL 显示原因，已输入的问题仍留在对话里可见。
