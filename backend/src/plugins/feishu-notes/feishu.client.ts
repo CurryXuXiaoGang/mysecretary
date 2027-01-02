@@ -61,49 +61,48 @@ export class FeishuClient {
   }
 
   async createNotesBase(accessToken: string): Promise<{ appToken: string; tableId: string; url: string }> {
-    // 1. 建多维表格
-    const appData = await this.callBusiness('POST', '/open-apis/bitable/v1/apps', accessToken, {
-      name: '我的秘书笔记',
-    });
+    const base = await this.createBase(accessToken);
+    return { appToken: base.appToken, url: base.url, tableId: await this.addNotesTable(accessToken, base) };
+  }
+
+  /** 第一段：建多维表格 */
+  async createBase(accessToken: string): Promise<{ appToken: string; url: string; defaultTableId: string | null }> {
+    const appData = await this.callBusiness('POST', '/open-apis/bitable/v1/apps', accessToken, { name: '我的秘书笔记' });
     const app = appData.app as Record<string, unknown>;
-    const appToken = app.app_token as string;
-    const defaultTableId = app.default_table_id as string;
-    const url = app.url as string;
+    return { appToken: app.app_token as string, url: app.url as string, defaultTableId: app.default_table_id as string };
+  }
 
-    // 2. 建数据表（五列，顺序和类型来自 contract.md）
-    const tableData = await this.callBusiness(
-      'POST',
-      `/open-apis/bitable/v1/apps/${appToken}/tables`,
-      accessToken,
-      {
-        table: {
-          name: '笔记',
-          default_view_name: '全部笔记',
-          fields: [
-            { field_name: '标题', type: 1 },
-            { field_name: '内容', type: 1 },
-            { field_name: '标签', type: 4 },
-            { field_name: '记录时间', type: 5 },
-            { field_name: '来源', type: 3 },
-          ],
-        },
+  /** 多维表格里叫「笔记」的数据表；没有返回 null，整张表格不在了抛错 */
+  async findNotesTable(accessToken: string, appToken: string): Promise<string | null> {
+    const data = await this.callBusiness('GET', `/open-apis/bitable/v1/apps/${appToken}/tables?page_size=100`, accessToken, null);
+    const items = (data.items ?? []) as Array<{ table_id: string; name: string }>;
+    return items.find((t) => t.name === '笔记')?.table_id ?? null;
+  }
+
+  /** 第二段：建数据表（五列，顺序和类型来自 contract.md），再删默认表 */
+  async addNotesTable(accessToken: string, base: { appToken: string; defaultTableId: string | null }): Promise<string> {
+    const tableData = await this.callBusiness('POST', `/open-apis/bitable/v1/apps/${base.appToken}/tables`, accessToken, {
+      table: {
+        name: '笔记',
+        default_view_name: '全部笔记',
+        fields: [
+          { field_name: '标题', type: 1 },
+          { field_name: '内容', type: 1 },
+          { field_name: '标签', type: 4 },
+          { field_name: '记录时间', type: 5 },
+          { field_name: '来源', type: 3 },
+        ],
       },
-    );
-    const tableId = tableData.table_id as string;
-
-    // 3. 删除默认表（失败忽略；不能删最后一张表，所以先建新表再删）
-    try {
-      await this.callBusiness(
-        'DELETE',
-        `/open-apis/bitable/v1/apps/${appToken}/tables/${defaultTableId}`,
-        accessToken,
-        null,
-      );
-    } catch (err) {
-      this.logger.warn(`删除默认表失败（已忽略）：${(err as Error).message}`);
+    });
+    // 删默认表失败忽略；不能删最后一张表，所以先建新表再删
+    if (base.defaultTableId) {
+      try {
+        await this.callBusiness('DELETE', `/open-apis/bitable/v1/apps/${base.appToken}/tables/${base.defaultTableId}`, accessToken, null);
+      } catch (err) {
+        this.logger.warn(`删除默认表失败（已忽略）：code=${(err as { code?: number }).code ?? '-'}`);
+      }
     }
-
-    return { appToken, tableId, url };
+    return tableData.table_id as string;
   }
 
   async addNote(
@@ -182,15 +181,19 @@ export class FeishuClient {
       if ((err as Error).name === 'AbortError') throw new FeishuUnavailableError();
       throw new FeishuUnavailableError();
     }
-    const json = await res.json() as Record<string, unknown>;
+    // 网关的错误页不是 JSON
+    const json = await res.json().catch(() => null) as Record<string, unknown> | null;
+    if (!json) throw new FeishuUnavailableError(undefined, res.status);
     const hasError = json.error || (typeof json.code === 'number' && json.code !== 0);
     if (hasError) {
       const feishuErr = classifyFeishuError({ status: res.status, body: json });
       this.logger.warn(
-        `飞书 token 请求失败: status=${res.status} code=${json.code ?? '-'} msg=${json.msg ?? json.error_description ?? '-'}`,
+        `飞书 token 请求失败: status=${res.status} code=${json.code ?? '-'}`,
       );
       throw feishuErr;
     }
+    // 5xx 和没给令牌的都不算成功
+    if (!res.ok || typeof json.access_token !== 'string') throw new FeishuUnavailableError(undefined, res.status);
     return this.parseTokenSet(json);
   }
 
@@ -223,12 +226,12 @@ export class FeishuClient {
     const json = await res.json() as Record<string, unknown>;
     if (typeof json.code === 'number' && json.code !== 0) {
       const feishuErr = classifyFeishuError({ status: res.status, body: json });
-      this.logger.warn(`飞书业务请求失败: status=${res.status} code=${json.code} msg=${json.msg ?? '-'}`);
+      this.logger.warn(`飞书业务请求失败: status=${res.status} code=${json.code}`);
       throw feishuErr;
     }
     if (!res.ok) {
       const feishuErr = classifyFeishuError({ status: res.status, body: json });
-      this.logger.warn(`飞书业务请求失败: status=${res.status} code=${json.code ?? '-'} msg=${json.msg ?? '-'}`);
+      this.logger.warn(`飞书业务请求失败: status=${res.status} code=${json.code ?? '-'}`);
       throw feishuErr;
     }
 

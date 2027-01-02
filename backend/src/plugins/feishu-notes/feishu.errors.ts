@@ -33,7 +33,7 @@ export class FeishuUnavailableError extends FeishuError {
   }
 }
 
-const AUTH_CODES = new Set([99991663, 99991668, 99991671, 99991677, 20064, 20037, 20026]);
+const AUTH_CODES = new Set([99991663, 99991668, 99991671, 99991677, 20064, 20037, 20026, 20024, 20073, 20074]);
 const TABLE_MISSING_CODES = new Set([1254003, 1254004, 1254040, 1254041, 1254044]);
 
 export function classifyFeishuError(p: { status: number; body: unknown }): FeishuError {

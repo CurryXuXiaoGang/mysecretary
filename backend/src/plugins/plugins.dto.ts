@@ -6,6 +6,7 @@ import type { RECIPE_LIMITS } from './recipes/recipe-package';
 import type { RecipeScene } from './recipes/recipe-preview';
 import { scheduleText } from './recipes/recipe-remind';
 import type { RecipePurpose } from './recipes/recipe-purposes';
+import type { AppConnectView } from './plugin-app.service';
 
 export type PluginSummaryDto = {
   id: string; name: string; icon: { glyph: string; color: string }; intro: string;
@@ -34,11 +35,14 @@ export type PluginDetailDto = PluginSummaryDto & {
   planStart: string | null;
   /** 填密钥连接的插件：去哪里拿、分几步、输入框叫什么。别的插件是 null */
   keyGuide: { url: string; steps: string[]; label: string } | null;
+  /** 让用户建自己应用的两步连接；别的插件、老连接是 null */
+  appConnect: AppConnectView | null;
 };
 
 type SummaryExtra = {
   serviceName: string | null; connection: ConnectionStatus | null; mine?: boolean;
   keyGuide?: PluginDetailDto['keyGuide'];
+  appConnect?: AppConnectView | null;
 };
 
 export function toSummary(
@@ -81,6 +85,7 @@ export function toDetail(
     cannotDo: m.cannotDo.map((x) => pick(x, language)),
     planStart: m.planStart ?? null,
     keyGuide: extra?.keyGuide ?? null,
+    appConnect: extra?.appConnect ?? null,
     ...(m.market ? { market: m.market } : {}),
   };
 }

@@ -71,13 +71,14 @@ type Flow = {
 
 `notes`（首次连接）：
 
-1. 接下来会在你自己的飞书里建一个只给你用的应用，在飞书里点两次确认。 / This creates an app in your own Feishu, just for you. You confirm twice in Feishu.
-2. 飞书的授权页会写可以读写全部多维表格，我们只用自己建的那张笔记表。 / Feishu will say the app can read and write all your Bases. We only use the notes Base we create.
-3. 豆包账号、开了应用审批的公司账号，可能连不上。 / Doubao accounts, and companies that review apps, may not be able to connect.
+1. 接下来会在你自己的飞书里建一个只给你用的应用，在飞书里点两次确认。我们加密保存这个应用的密钥。 / This creates an app in your own Feishu, just for you; you confirm twice in Feishu. We store the app's secret encrypted.
+2. 以后断开连接，我们会删掉密钥；飞书里的那个应用要你自己删。 / If you disconnect later, we delete the secret. You delete the app in Feishu yourself.
+3. 飞书的授权页会写可以读写全部多维表格，我们只用自己建的那张笔记表。 / Feishu will say the app can read and write all your Bases. We only use the notes Base we create.
+4. 豆包账号、开了应用审批的公司账号，可能连不上。 / Doubao accounts, and companies that review apps, may not be able to connect.
 
-`notes`（重新授权）只有第 2 条。
+`notes`（重新授权）只有第 3 条。
 
-`disconnectNote`：断开后秘书不能再读写你的飞书笔记，记下的笔记不会删。飞书里为你建的应用「我的秘书」，要你自己去删。 / After disconnecting, your assistant can no longer read or write your Feishu notes. Your notes stay. Delete the "我的秘书" app in Feishu yourself.
+`disconnectNote`：断开后秘书不能再读写你的飞书笔记，记下的笔记不会删。我们会删掉保存的密钥，并通知飞书取消授权，偶尔可能通知不到。飞书里为你建的应用「我的秘书」，要你自己去删。 / After disconnecting, your assistant can no longer read or write your Feishu notes. Your notes stay. We delete the saved secret and tell Feishu to revoke access, which occasionally may not get through. Delete the "我的秘书" app in Feishu yourself.
 
 `uninstallNote`：飞书里为你建的应用「我的秘书」不会跟着删，要你自己去删。 / The "我的秘书" app in Feishu isn't removed. Delete it there yourself.
 

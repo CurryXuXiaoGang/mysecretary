@@ -21,6 +21,19 @@ export class ReauthRequiredError extends Error {
   }
 }
 
+export type OwnAppErrorKind =
+  'pending' | 'slow_down' | 'expired' | 'denied' | 'blocked' | 'approval' | 'gone' | 'lark' | 'scope' | 'setup' | 'invalid' | 'unreachable';
+
+export class OwnAppError extends Error {
+  constructor(readonly kind: OwnAppErrorKind, readonly code?: number) {
+    super(`第三方答复：${kind}${code ? ` ${code}` : ''}`);
+    this.name = 'OwnAppError';
+  }
+}
+
+/** 用户自己的应用在对方那里已经没有了：要重新建 */
+export class AppGoneError extends ReauthRequiredError {}
+
 export class PluginNotConnectedError extends Error {
   readonly serviceName: string;
   constructor(serviceName: string) {

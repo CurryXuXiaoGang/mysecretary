@@ -71,6 +71,10 @@ export class PluginInstallationsService {
         [userId, provider.manifest.id],
       );
       await manager.query(
+        'DELETE FROM plugin_app_flows WHERE user_id = $1 AND plugin_id = $2',
+        [userId, provider.manifest.id],
+      );
+      await manager.query(
         'DELETE FROM plugin_oauth_states WHERE user_id = $1 AND plugin_id = $2',
         [userId, provider.manifest.id],
       );

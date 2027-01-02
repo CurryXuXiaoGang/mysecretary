@@ -7,8 +7,8 @@ import type { User } from '../users/entities/user.entity';
 import { PluginDirectory } from './plugin-directory';
 import { PluginInstallationsService } from './plugin-installations.service';
 import { TokenCrypto, PLUGIN_TOKEN_CRYPTO } from './token-crypto';
-import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError } from './plugin-errors';
-import { audienceOf, isKeyConnector, pick, type ConnectionStatus, type AccessHandle, type TokenSet, type PluginProvider, type PluginUserContext } from './plugin.types';
+import { PluginNotFoundError, PluginNotInstalledError, ReauthRequiredError, AppGoneError } from './plugin-errors';
+import { audienceOf, isKeyConnector, pick, type ConnectionStatus, type AccessHandle, type TokenSet, type PluginProvider, type PluginUserContext, type AccountConnector, type OwnApp } from './plugin.types';
 import type { Language } from '../i18n/language';
 import { currentLanguage } from '../i18n/language-context';
 import { t } from '../i18n/messages';
@@ -76,6 +76,11 @@ export class PluginConnectionService {
     if (!connector || isKeyConnector(connector)) throw new PluginNotFoundError();
     if (!await this.installations.isInstalled(user.id, pluginId)) {
       throw new PluginNotInstalledError();
+    }
+    // 走两步连接的账户调到这里，是还没更新的 App
+    if (connector.ownApp && !await this.isLegacy(user.id, pluginId)) {
+      const language = currentLanguage();
+      throw new BadRequestException(t('plugin.app.updateApp', { service: pick(provider.account!.serviceName, language) }, language));
     }
 
     const state = `${client === 'web' ? WEB_STATE_PREFIX : ''}${randomBytes(32).toString('base64url')}`;
@@ -287,11 +292,36 @@ export class PluginConnectionService {
     return { connected: true };
   }
 
-  async disconnect(userId: string, pluginId: string): Promise<void> {
-    await this.dataSource.query(
-      'DELETE FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2',
-      [userId, pluginId],
+  /** 用全局应用的老连接 */
+  async isLegacy(userId: string, pluginId: string): Promise<boolean> {
+    const rows: unknown[] = await this.dataSource.query(
+      'SELECT 1 FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2 AND app_id IS NULL', [userId, pluginId],
     );
+    return rows.length > 0;
+  }
+
+  /** 删掉令牌、应用密钥和没连完的；用户自己的应用尽力通知对方撤销，通知不到也照样断开 */
+  async disconnect(userId: string, pluginId: string): Promise<void> {
+    type Row = { app_id: string | null; app_secret_enc: string | null; refresh_token_enc: string | null };
+    const rows: Row[] = [];
+    for (const table of ['plugin_connections', 'plugin_app_flows']) {
+      const [deleted]: [Row[], number] = await this.dataSource.query(
+        `DELETE FROM ${table} WHERE user_id = $1 AND plugin_id = $2 RETURNING *`,
+        [userId, pluginId],
+      );
+      rows.push(...deleted);
+    }
+    const connector = this.directory.official(pluginId)?.account?.connector;
+    const steps = connector && !isKeyConnector(connector) ? connector.ownApp : undefined;
+    if (!steps || !this.crypto) return;
+    for (const r of rows) {
+      if (!r.app_id || !r.app_secret_enc || !r.refresh_token_enc) continue;
+      try {
+        await steps.revoke({ appId: r.app_id, appSecret: this.crypto.decrypt(r.app_secret_enc) }, this.crypto.decrypt(r.refresh_token_enc));
+      } catch (err) {
+        this.logger.warn(`插件 ${pluginId} 通知撤销没成：${errorKind(err)}`);
+      }
+    }
   }
 
   /**
@@ -374,79 +404,100 @@ export class PluginConnectionService {
         }
 
         // ── 慢路径：行锁事务，只续一次 ─────────────────────────────────
-        // reauthNeeded 在事务内设为 true，使事务外的 catch 能在回滚后写 needs_reauth
-        let reauthNeeded = false;
-        try {
-          return await ds.transaction(async (manager) => {
-            const locked: typeof rows = await manager.query(
-              `SELECT access_token_enc, refresh_token_enc, access_expires_at::text
-                 FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2 FOR UPDATE`,
-              [userId, pluginId],
-            );
-
-            if (!locked.length) {
-              throw new ReauthRequiredError();
-            }
-
-            const lk = locked[0];
-            const fiveMinLaterInTx = new Date(Date.now() + 5 * 60 * 1000);
-
-            // 重新检查：另一个并发调用可能已经续期
-            if (
-              lk.access_token_enc !== null &&
-              lk.access_expires_at !== null &&
-              new Date(lk.access_expires_at) > fiveMinLaterInTx
-            ) {
-              return crypto.decrypt(lk.access_token_enc);
-            }
-
-            // 二次检查 refresh_token（持锁后再确认）
-            if (lk.refresh_token_enc === null) {
-              reauthNeeded = true;
-              throw new ReauthRequiredError();
-            }
-
-            const oldRefreshToken = crypto.decrypt(lk.refresh_token_enc);
-            let tokenSet: TokenSet;
-            try {
-              tokenSet = await connector.refresh(oldRefreshToken);
-            } catch (err) {
-              if (err instanceof ReauthRequiredError) {
-                reauthNeeded = true;
-              }
-              throw err;
-            }
-
-            // 写入两份新密文（rotate refresh token；新 refreshToken 为空则存 NULL）
-            const newAccessEnc = crypto.encrypt(tokenSet.accessToken);
-            const newRefreshEnc = tokenSet.refreshToken ? crypto.encrypt(tokenSet.refreshToken) : null;
-
-            await manager.query(
-              `UPDATE plugin_connections
-                 SET access_token_enc = $1, refresh_token_enc = $2,
-                     access_expires_at = $3, refresh_expires_at = $4,
-                     status = 'connected', updated_at = now()
-               WHERE user_id = $5 AND plugin_id = $6`,
-              [
-                newAccessEnc,
-                newRefreshEnc,
-                tokenSet.accessExpiresAt,
-                tokenSet.refreshExpiresAt ?? null,
-                userId,
-                pluginId,
-              ],
-            );
-
-            return tokenSet.accessToken;
-          });
-        } catch (err) {
-          // 事务已回滚；在事务外将状态更新为 needs_reauth（单独的写操作）
-          if (reauthNeeded) {
-            await markNeedsReauth();
-          }
-          throw err;
-        }
+        return this.renewLocked(userId, pluginId, connector, { accessWithin: 5 * 60 * 1000 });
       },
     };
+  }
+
+  /** 夜里续期：续期凭证剩得不多了就换一份。另一个实例刚续过就什么都不做 */
+  async renew(userId: string, provider: PluginProvider, refreshWithin: number): Promise<void> {
+    const connector = provider.account?.connector;
+    if (!this.crypto || !connector || isKeyConnector(connector)) return;
+    await this.renewLocked(userId, provider.manifest.id, connector, { refreshWithin });
+  }
+
+  /**
+   * 行锁事务里续期，返回可用的访问凭证。对方明确说凭证失效才在事务外标 needs_reauth；
+   * 网络和对方故障原样抛出，两份密文不动
+   */
+  private async renewLocked(
+    userId: string,
+    pluginId: string,
+    connector: AccountConnector,
+    due: { accessWithin?: number; refreshWithin?: number },
+  ): Promise<string> {
+    const crypto = this.crypto!;
+    // reauthNeeded 在事务内设为 true，使事务外的 catch 能在回滚后写 needs_reauth
+    let reauthNeeded = false;
+    let appGone = false;
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const locked: {
+          access_token_enc: string | null; refresh_token_enc: string | null;
+          access_expires_at: string | null; refresh_expires_at: string | null;
+          app_id: string | null; app_secret_enc: string | null;
+        }[] = await manager.query(
+          `SELECT access_token_enc, refresh_token_enc, access_expires_at::text, refresh_expires_at::text, app_id, app_secret_enc
+             FROM plugin_connections WHERE user_id = $1 AND plugin_id = $2 FOR UPDATE`,
+          [userId, pluginId],
+        );
+        if (!locked.length) throw new ReauthRequiredError();
+        const lk = locked[0];
+        const later = (value: string | null, within: number) => value !== null && new Date(value).getTime() > Date.now() + within;
+
+        // 重新检查：另一个并发调用可能已经续期
+        if (lk.access_token_enc !== null) {
+          if (due.accessWithin !== undefined && later(lk.access_expires_at, due.accessWithin)) return crypto.decrypt(lk.access_token_enc);
+          if (due.refreshWithin !== undefined && later(lk.refresh_expires_at, due.refreshWithin)) return crypto.decrypt(lk.access_token_enc);
+        }
+
+        if (lk.refresh_token_enc === null || (lk.app_id !== null && lk.app_secret_enc === null)) {
+          reauthNeeded = true;
+          throw new ReauthRequiredError();
+        }
+
+        const app: OwnApp | undefined = lk.app_id !== null
+          ? { appId: lk.app_id, appSecret: crypto.decrypt(lk.app_secret_enc!) }
+          : undefined;
+        let tokenSet: TokenSet;
+        try {
+          tokenSet = await connector.refresh(crypto.decrypt(lk.refresh_token_enc), app);
+        } catch (err) {
+          reauthNeeded = err instanceof ReauthRequiredError;
+          appGone = err instanceof AppGoneError;
+          throw err;
+        }
+
+        // 写入两份新密文（rotate refresh token；新 refreshToken 为空则存 NULL）
+        await manager.query(
+          `UPDATE plugin_connections
+             SET access_token_enc = $1, refresh_token_enc = $2,
+                 access_expires_at = $3, refresh_expires_at = $4,
+                 status = 'connected', updated_at = now()
+           WHERE user_id = $5 AND plugin_id = $6`,
+          [
+            crypto.encrypt(tokenSet.accessToken),
+            tokenSet.refreshToken ? crypto.encrypt(tokenSet.refreshToken) : null,
+            tokenSet.accessExpiresAt,
+            tokenSet.refreshExpiresAt ?? null,
+            userId,
+            pluginId,
+          ],
+        );
+        return tokenSet.accessToken;
+      });
+    } catch (err) {
+      // 事务已回滚；在事务外将状态更新为 needs_reauth（单独的写操作）
+      if (reauthNeeded) {
+        await this.dataSource.query(
+          `UPDATE plugin_connections
+              SET status = 'needs_reauth', access_token_enc = NULL, refresh_token_enc = NULL,
+                  app_secret_enc = CASE WHEN $3::boolean THEN NULL ELSE app_secret_enc END, updated_at = now()
+            WHERE user_id = $1 AND plugin_id = $2`,
+          [userId, pluginId, appGone],
+        );
+      }
+      throw err;
+    }
   }
 }

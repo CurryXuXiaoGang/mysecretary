@@ -1,14 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 import { isUniqueViolation } from '../common/db.util';
 import { CreditService, NEW_USER_GIFT_POINTS } from '../billing/credit.service';
 import { PERSONAL_TABLES } from '../users/account-purge.service';
 import { User } from '../users/entities/user.entity';
 import { TEST_ACCOUNT_ID, TEST_ACCOUNT_NICKNAME } from './test-account.constants';
 
-// 清空时保留：已连接的第三方账号和飞书笔记表位置（每天重新授权、重新建表代价太大）
+// 清空时保留：已连接的第三方账号和飞书笔记表位置（每天重新授权、重新建表代价太大）。
+// 用自己的飞书应用连的除外，见 clearPluginConnections
 const KEPT_TABLES: readonly string[] = ['plugin_connections', 'plugin_feishu_notes_targets'];
 
 @Injectable()
@@ -51,6 +52,7 @@ export class TestAccountService {
       const rows = await em.query('SELECT id FROM users WHERE id = $1 AND is_test = true FOR UPDATE', [userId]);
       if (rows.length === 0) return;
       // 表名来自常量清单，不含外来值
+      await this.clearPluginConnections(em, userId);
       for (const table of PERSONAL_TABLES) {
         if (KEPT_TABLES.includes(table)) continue;
         await em.query(`DELETE FROM ${table} WHERE user_id = $1`, [userId]);
@@ -66,6 +68,18 @@ export class TestAccountService {
       );
       await this.credits.setBalance(userId, NEW_USER_GIFT_POINTS * 1000, 'test_account_reset', em);
     });
+  }
+
+  /** 用自己的飞书应用连的（含没连完的）：应用编号、密钥和笔记表位置一起删 */
+  async clearPluginConnections(em: EntityManager, userId: string): Promise<void> {
+    await em.query(
+      `DELETE FROM plugin_feishu_notes_targets WHERE user_id = $1 AND (
+         EXISTS (SELECT 1 FROM plugin_connections WHERE user_id = $1 AND plugin_id = 'feishu-notes' AND app_id IS NOT NULL)
+         OR EXISTS (SELECT 1 FROM plugin_app_flows WHERE user_id = $1 AND plugin_id = 'feishu-notes'))`,
+      [userId],
+    );
+    await em.query('DELETE FROM plugin_connections WHERE user_id = $1 AND app_id IS NOT NULL', [userId]);
+    await em.query('DELETE FROM plugin_app_flows WHERE user_id = $1', [userId]);
   }
 
   async resetExisting(): Promise<void> {

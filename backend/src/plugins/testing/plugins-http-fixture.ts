@@ -16,6 +16,7 @@ import { AiNewsDigest } from '../ai-news/entities/ai-news-digest.entity';
 import { PluginInstallation } from '../entities/plugin-installation.entity';
 import { PluginConnection } from '../entities/plugin-connection.entity';
 import { PluginOAuthState } from '../entities/plugin-oauth-state.entity';
+import { PluginAppFlow } from '../entities/plugin-app-flow.entity';
 import { FeishuNotesTarget } from '../feishu-notes/entities/feishu-notes-target.entity';
 import { UserPlugin } from '../recipes/entities/user-plugin.entity';
 import { PluginRecord } from '../recipes/entities/plugin-record.entity';
@@ -52,7 +53,7 @@ import { RemoteKind } from '../remote/remote-kind';
 import { testGuardProvider, tokenFor } from '../../testing/session';
 
 export const PLUGINS_ENTITIES = [
-  User, Task, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget,
+  User, Task, PluginInstallation, AiNewsDigest, PluginConnection, PluginOAuthState, FeishuNotesTarget, PluginAppFlow,
   UserPlugin, PluginRecord, PluginDailyContent,
   MarketPlugin, MarketReport, RemotePlugin, RemotePluginDisabled,
 ];
@@ -143,7 +144,7 @@ export async function createPluginsApp(
 
 // 清空插件相关的表并建两个用户，返回 [userAId, userBId]（RESTART IDENTITY，编号总是 '1' 和 '2'）
 export async function resetPluginsDb(ds: DataSource): Promise<[string, string]> {
-  await ds.query('TRUNCATE remote_plugin_disabled, remote_plugins, market_reports, market_plugins, plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
+  await ds.query('TRUNCATE plugin_app_flows, remote_plugin_disabled, remote_plugins, market_reports, market_plugins, plugin_daily_content, plugin_records, user_plugins, plugin_feishu_notes_targets, plugin_oauth_states, plugin_connections, plugin_installations, users RESTART IDENTITY CASCADE');
   const ids: string[] = [];
   for (const email of ['a@example.com', 'b@example.com']) {
     const rows = await ds.query(`INSERT INTO users (nickname) VALUES (NULL) RETURNING id`);
