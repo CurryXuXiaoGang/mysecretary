@@ -12,7 +12,8 @@ function Qr({ text }: { text: string }) {
     return { size: code.size, path: d };
   }, [text]);
   return (
-    <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" aria-hidden="true">
+    // 每格 4 个屏幕像素：第 1 步的链接长、格子密，小了扫不动。卡片放不下时跟着缩
+    <svg style={{ width: (size + 8) * 4 }} viewBox={`-4 -4 ${size + 8} ${size + 8}`} shapeRendering="crispEdges" aria-hidden="true">
       <rect x={-4} y={-4} width={size + 8} height={size + 8} fill="#FFF" />
       <path d={path} fill="#000" />
     </svg>

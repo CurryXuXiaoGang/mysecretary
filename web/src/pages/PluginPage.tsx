@@ -12,7 +12,7 @@ import { PageHeader } from './PageHeader';
 
 function Page({ id }: { id: string }) {
   const detail = `/plugins/${encodeURIComponent(id)}`; // 详情页的地址，接口也以它开头
-  const { data, error, status, reload } = useLoad<PluginPageSpec>(`${detail}/page`);
+  const { data, error, status, reload } = useLoad<PluginPageSpec>(`${detail}/page`, true);
   const { busy, run } = useAction();
   // 动作给的新页面。每收到一份 n 加一，内容一样也算：从头画，输入框清空
   const [latest, setLatest] = useState<{ n: number; page?: PluginPageSpec }>({ n: 0 });

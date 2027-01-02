@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 const RETRY = 5_000;
 
 // 页面开着就每隔 after 毫秒查一次；看不见就停，回到前台马上查；查询没成功的过 5 秒再试。after 为 null 不查
-export function usePoll(after: number | null, check: () => Promise<boolean>) {
+export function usePoll(after: number | null, check: () => Promise<boolean>, restart?: string) {
   const latest = useRef(check);
   useEffect(() => { latest.current = check; });
   useEffect(() => {
@@ -32,5 +32,5 @@ export function usePoll(after: number | null, check: () => Promise<boolean>) {
       document.removeEventListener('visibilitychange', back);
       window.removeEventListener('focus', back);
     };
-  }, [after]);
+  }, [after, restart]); // restart 变了：重新从头数
 }

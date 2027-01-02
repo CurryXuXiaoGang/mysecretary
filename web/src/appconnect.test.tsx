@@ -203,6 +203,61 @@ describe('进行中的卡片', () => {
   });
 });
 
+describe('二维码大小', () => {
+  it.each([300, 120])('链接长 %i：每格 4 个像素，四周留 4 格白边', async (n) => {
+    const long = 'https://open.feishu.cn/a?x='.padEnd(n, 'aB3-');
+    detail = feishu(waiting({ link: long }));
+    await open();
+    const svg = card()!.querySelector('.qrbox svg') as SVGElement;
+    const [min, , size] = svg.getAttribute('viewBox')!.split(' ').map(Number);
+    expect(min).toBe(-4);
+    expect(svg.style.width).toBe(`${size * 4}px`);
+  });
+});
+
+describe('换语言', () => {
+  // 服务端按请求语言给字
+  const english = (init: RequestInit) => (init.headers as Record<string, string>)['Accept-Language'] === 'en';
+  beforeEach(() => {
+    const zh = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      if (url === PATH && english(init)) return json({ ...detail, intro: 'Say it', appConnect: appConnect(waiting({ title: 'Step 1: Create the app' })) });
+      if (url === '/api/plugins') return json([{ ...detail, intro: english(init) ? 'Say it' : '说一句就记下' }]);
+      return zh(url, init);
+    });
+  });
+  const toEnglish = () => click(screen.getAllByRole('button', { name: 'English' })[0]);
+
+  it('详情页重取一次：卡片留着，换成英文', async () => {
+    detail = feishu(waiting());
+    await open();
+    const box = card();
+    await toEnglish();
+    expect(card()).toBe(box);
+    expect(status()).toContain('Step 1: Create the app');
+    expect(screen.getByText('Say it')).toBeTruthy();
+    expect(calls(PATH)).toHaveLength(2);
+  });
+  it('换语言前发出、之后才回来的查询不画上去', async () => {
+    detail = feishu(waiting());
+    const slow = defer();
+    intercept = (url) => (url.endsWith('/check') ? slow.promise : undefined);
+    await open();
+    await wait(3000);
+    await toEnglish();
+    await act(async () => slow.resolve(json({ flow: waiting() })));
+    await flush();
+    expect(status()).toContain('Step 1: Create the app');
+  });
+  it('插件列表也重取', async () => {
+    await open();
+    await act(async () => { await go('/plugins'); });
+    await flush();
+    await toEnglish();
+    expect(screen.getByText('Say it')).toBeTruthy();
+  });
+});
+
 describe('轮询', () => {
   beforeEach(() => { detail = feishu(waiting()); });
 

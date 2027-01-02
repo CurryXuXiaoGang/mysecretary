@@ -12,7 +12,7 @@ import { useAction } from '../plugins/useAction';
 import { useConnectResult } from '../plugins/useConnectResult';
 
 export function Plugins() {
-  const { data, error, reload } = useLoad<PluginSummary[]>('/plugins');
+  const { data, error, reload } = useLoad<PluginSummary[]>('/plugins', true);
   const builder = useLoad<{ canCreate: boolean; canRemote?: boolean; market?: boolean }>('/plugins/builder');
   const canCreate = builder.data?.canCreate; // 没取到就没有「新建插件」，不提示
   const hasMarket = builder.data?.market;

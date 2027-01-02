@@ -1,8 +1,11 @@
 // 换地址清空；同一地址重取失败时保留旧内容并记下原因和状态码（断网为 0）。path 为 null 时不取
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
+import { getLang } from '../i18n';
 
-export function useLoad<T>(path: string | null) {
+// followLang：内容里给人看的字是服务端按请求语言给的，换了语言就重取（取回来之前留着旧的）
+export function useLoad<T>(path: string | null, followLang = false) {
+  const lang = followLang ? getLang() : null; // 语言一变 App 整棵树重画
   const [state, setState] = useState<{ path: string | null; data?: T; error?: string; status?: number }>({ path });
   const wanted = useRef(path);
   useLayoutEffect(() => { wanted.current = path; });
@@ -30,6 +33,6 @@ export function useLoad<T>(path: string | null) {
   }, [path]);
   // setState 都在请求返回之后
   // oxlint-disable-next-line react/set-state-in-effect
-  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => { void reload(); }, [reload, lang]);
   return state.path === path ? { ...state, reload, put } : { path, data: undefined, error: undefined, status: undefined, reload, put };
 }

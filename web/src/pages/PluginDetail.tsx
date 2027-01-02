@@ -4,9 +4,9 @@ import { api, ApiError, sameUser } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { withLine } from '../chat/draft';
 import { useChat } from '../chat/store';
-import { useComeback } from '../comeback';
+import { useChanged, useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
-import { Key, t } from '../i18n';
+import { getLang, Key, t } from '../i18n';
 import { ConnectCard } from '../plugins/ConnectCard';
 import { KeyConnect } from '../plugins/KeyConnect';
 import { leave } from '../plugins/leave';
@@ -29,7 +29,7 @@ const refusals = new Map<string | null, Key>([
 
 function Detail({ id, userId }: { id: string; userId: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
-  const { data, error, status, reload, put } = useLoad<Info>(path);
+  const { data, error, status, reload, put } = useLoad<Info>(path, true);
   const builder = useLoad<{ canCreate: boolean; market?: boolean }>('/plugins/builder');
   const canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
   const hasMarket = builder.data?.market;
@@ -103,7 +103,12 @@ function Detail({ id, userId }: { id: string; userId: string }) {
     });
     return (inflight.current = job);
   };
-  usePoll(busy || !flow ? null : flow.pollAfterMs, check);
+  // 换了语言：之前发出的查询带回来的是旧语言的字，作废；轮询从头数，不赶在重取详情之前
+  useChanged(getLang(), () => {
+    acted.current++;
+    inflight.current = null;
+  });
+  usePoll(busy || !flow ? null : flow.pollAfterMs, check, getLang());
   const checkNow = () => {
     if (busy || checking) return;
     setChecking(true);
