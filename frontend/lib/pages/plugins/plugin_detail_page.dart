@@ -12,6 +12,7 @@ import '../../services/api_service.dart';
 import '../../services/api_error.dart';
 import '../../services/link_opener.dart';
 import '../../theme/app_theme.dart';
+import 'widgets/app_connect.dart';
 import 'widgets/confirm_notes.dart';
 import 'widgets/key_connect.dart';
 import 'widgets/market_author_section.dart';
@@ -135,6 +136,8 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       await ApiService().disconnectPlugin(widget.pluginId);
       if (page != null && page.mounted) page.load();
       await plugins.load();
+      // 断开以后怎么连可能变了（老连接断开后改成自己建应用），照服务端现在给的显示
+      await _refetchDetail();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errorMessageOf(e))));
@@ -196,8 +199,40 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(errorMessageOf(e))),
       );
+      await _refetchDetail(); // 这个账户可能已经改成自己建应用
     }
     if (mounted) setState(() => _actionLoading = false);
+  }
+
+  /// 悄悄重取详情，取不到就照旧显示。返回取到没有
+  Future<bool> _refetchDetail() async {
+    if (!mounted) return false;
+    try {
+      final detail = await ref.read(pluginsProvider.notifier).fetchDetail(widget.pluginId);
+      if (mounted) setState(() => _detail = detail);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 开始在自己的飞书里建应用，未安装先安装
+  Future<PluginAppFlow> _startAppConnection(int accountEpoch) async {
+    final plugins = ref.read(pluginsProvider.notifier);
+    if (!ref.read(pluginsProvider).plugins.any((p) => p.id == widget.pluginId && p.installed)) {
+      await plugins.install(widget.pluginId);
+    }
+    return ApiService().startAppConnection(widget.pluginId, accountEpoch: accountEpoch);
+  }
+
+  /// 连接有结果了：详情、列表、后面那一页都更新
+  Future<bool> _appConnectSettled() async {
+    // 先取好：还没取完就返回插件页的，那一页和列表也要更新
+    final page = _pageBehind;
+    final plugins = ref.read(pluginsProvider.notifier);
+    if (page != null && page.mounted) page.refreshConnectPrompt();
+    await plugins.load();
+    return _refetchDetail();
   }
 
   /// 提交密钥，未安装先安装。返回要显示在区块里的出错说明，连上了返回 null
@@ -311,6 +346,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
     // 填密钥连接的插件，还没连上时用下面的区块，不跳授权页
     final keyGuide = needsAccount && connection != PluginConnection.connected ? detail.keyGuide : null;
     final marketDetail = detail.market;
+    final appConnect = detail.appConnect;
 
     // 自建插件 + 市场功能开启时，取这个插件在市场上的状态（用于删除确认的附加提示）
     final myMarketStatusAsync = (hasMarket && detail.summary.mine && !off)
@@ -377,12 +413,13 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
             if (_showingUninstallConfirm)
               _UninstallConfirmBlock(
                 plugin: detail.summary,
+                note: appConnect?.uninstallNote,
                 onCancel: _cancelUninstall,
                 onConfirm: _actionLoading ? null : _confirmUninstall,
               )
             else if (_showingDisconnectConfirm)
               _DisconnectConfirmBlock(
-                serviceName: serviceName,
+                message: appConnect?.disconnectNote ?? l.pluginDisconnectConfirm(serviceName),
                 onCancel: _cancelDisconnect,
                 onConfirm: _actionLoading ? null : _confirmDisconnect,
               )
@@ -414,7 +451,16 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                         style: AppText.caption.copyWith(color: c.warning),
                       ),
                     ),
-                  if (keyGuide == null)
+                  if (appConnect != null)
+                    AppConnect(
+                      key: const ValueKey('app-connect'),
+                      pluginId: widget.pluginId,
+                      connect: appConnect,
+                      busy: _actionLoading,
+                      onStart: _startAppConnection,
+                      onSettled: _appConnectSettled,
+                    )
+                  else if (keyGuide == null)
                     FilledButton(
                       onPressed: _actionLoading ? null : _connect,
                       child: Text(l.pluginConnect(serviceName)),
@@ -543,9 +589,11 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
 
 /// 内联卸载确认块：避免 showDialog 时产生两个 "卸载" 文本导致 find.text 歧义
 class _UninstallConfirmBlock extends StatelessWidget {
-  const _UninstallConfirmBlock({required this.plugin, required this.onCancel, required this.onConfirm});
+  const _UninstallConfirmBlock({required this.plugin, required this.onCancel, required this.onConfirm, this.note});
 
   final PluginSummary plugin;
+  /// 连接方式带来的另一句
+  final String? note;
   final VoidCallback onCancel;
   final VoidCallback? onConfirm;
 
@@ -556,6 +604,10 @@ class _UninstallConfirmBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ConfirmNotes.uninstall(plugin),
+        if (note != null) ...[
+          const SizedBox(height: 8),
+          Text(note!, style: AppText.body.copyWith(color: context.colors.textSecondary)),
+        ],
         const SizedBox(height: 12),
         Row(
           children: [
@@ -582,12 +634,12 @@ class _UninstallConfirmBlock extends StatelessWidget {
 /// 内联断开确认块——避免 showDialog 时 find.text 歧义
 class _DisconnectConfirmBlock extends StatelessWidget {
   const _DisconnectConfirmBlock({
-    required this.serviceName,
+    required this.message,
     required this.onCancel,
     required this.onConfirm,
   });
 
-  final String serviceName;
+  final String message;
   final VoidCallback onCancel;
   final VoidCallback? onConfirm;
 
@@ -599,7 +651,7 @@ class _DisconnectConfirmBlock extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          l.pluginDisconnectConfirm(serviceName),
+          message,
           style: AppText.body.copyWith(color: c.textSecondary),
         ),
         const SizedBox(height: 12),

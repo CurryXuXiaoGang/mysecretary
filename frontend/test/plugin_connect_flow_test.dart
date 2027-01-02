@@ -316,11 +316,13 @@ void main() {
     final fakeNotifier = _FakePluginsNotifierDisconnectable([_installedConnected()]);
     // PluginsNotifier 基类构造时会调一次 load()；重置计数器，只统计断开流程中的调用
     fakeNotifier.loadCallCount = 0;
+    var connection = 'connected';
     http.bodyOf = (req) {
       if (req.method == 'GET' && req.path == '/plugins/feishu-notes') {
-        return _detailJson(installed: true, connection: 'connected');
+        return _detailJson(installed: true, connection: connection);
       }
       if (req.method == 'DELETE' && req.path == '/plugins/feishu-notes/connection') {
+        connection = 'none';
         return {'connected': false};
       }
       return <String, dynamic>{};
