@@ -374,6 +374,54 @@ void main() {
     expect(find.text('第 2 步：允许读写笔记表'), findsOneWidget);
   });
 
+  testWidgets('查询没回来时按钮转圈，点不动，不再发第二次', (tester) async {
+    installed = true;
+    flow = _flow(pollAfterMs: 3000);
+    final held = Completer<void>();
+    http.beforeFetch = (req) async {
+      if (req.path == _check) await held.future;
+    };
+    await pump(tester);
+    final button = find.widgetWithText(OutlinedButton, '我做完了，查一下');
+    await tester.tap(button);
+    await tester.pump();
+    final spinner = find.descendant(of: find.byType(OutlinedButton), matching: find.byType(CircularProgressIndicator));
+    expect(spinner, findsOneWidget);
+    expect(tester.widget<OutlinedButton>(find.ancestor(of: spinner, matching: find.byType(OutlinedButton))).onPressed, isNull);
+    // 轮询到点、切走又回来，也不再发
+    await tester.pump(const Duration(seconds: 10));
+    await tester.binding.runAsync(() async {});
+    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused,
+      AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(s);
+    }
+    await tester.pump();
+    flow = _step2;
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(checks(), 1);
+    expect(find.text('第 2 步：允许读写笔记表'), findsOneWidget);
+    expect(spinner, findsNothing);
+  });
+
+  testWidgets('自动查询没回来时点按钮：按钮转圈，还是只有一次请求', (tester) async {
+    installed = true;
+    flow = _flow();
+    final held = Completer<void>();
+    http.beforeFetch = (req) async {
+      if (req.path == _check) await held.future;
+    };
+    await pump(tester);
+    await tester.pump(const Duration(milliseconds: 3100));
+    await tester.tap(find.widgetWithText(OutlinedButton, '我做完了，查一下'));
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    held.complete();
+    await tester.pumpAndSettle();
+    expect(checks(), 1);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
   testWidgets('失败：标题、原因和重新开始；重新开始调第一个接口', (tester) async {
     installed = true;
     flow = _failed;

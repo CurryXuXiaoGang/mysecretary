@@ -51,6 +51,8 @@ class _AppConnectState extends ConsumerState<AppConnect> {
   Timer? _timer;
   bool _away = false;
   bool _starting = false;
+  bool _checking = false; // 有一次查询还没回来：建表那次要好几秒，别再发第二次
+  bool _tapped = false; // 用户点了「查一下」在等结果
   int _turn = 0; // 只认最后一次请求的结果
 
   bool get _sameAccount => _epoch == ApiService().accountEpoch;
@@ -102,9 +104,16 @@ class _AppConnectState extends ConsumerState<AppConnect> {
     if (ms != null) _after(Duration(milliseconds: ms), _check);
   }
 
-  Future<void> _check({bool tapped = false}) async {
+  /// 点「查一下」：按钮转圈。自动查询正在路上的话，等它的结果
+  void _checkNow() {
+    setState(() => _tapped = true);
+    _check(); // ignore: discarded_futures
+  }
+
+  Future<void> _check() async {
     // 正在开始的时候不查：这次查询的结果会盖掉开始的结果
-    if (_starting || !_sameAccount) return;
+    if (_checking || _starting || !_sameAccount) return;
+    _checking = true;
     _timer?.cancel();
     final turn = ++_turn;
     bool stale() => !mounted || turn != _turn || !_sameAccount;
@@ -120,10 +129,13 @@ class _AppConnectState extends ConsumerState<AppConnect> {
       _next();
     } catch (e) {
       if (stale()) return;
-      if (tapped) _say(errorMessageOf(e));
+      if (_tapped) _say(errorMessageOf(e));
       // 没网、服务端出错、查得太勤：卡片留着，过一会儿再查。别的拒绝查多少次都一样
       final status = e is DioException ? e.response?.statusCode : null;
       if (status == null || status >= 500 || status == 429) _after(_retryAfter, _check);
+    } finally {
+      _checking = false;
+      if (mounted && _tapped) setState(() => _tapped = false);
     }
   }
 
@@ -240,7 +252,15 @@ class _AppConnectState extends ConsumerState<AppConnect> {
               ],
             ],
             const SizedBox(height: 8),
-            OutlinedButton(onPressed: enabled ? () => _check(tapped: true) : null, child: Text(flow.checkLabel)),
+            OutlinedButton(
+              onPressed: enabled && !_tapped ? _checkNow : null,
+              child: _tapped
+                  ? SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, semanticsLabel: flow.checkLabel),
+                    )
+                  : Text(flow.checkLabel),
+            ),
           ] else if (flow.state == 'failed' && flow.retryLabel != null) ...[
             const SizedBox(height: 12),
             FilledButton(onPressed: enabled ? _start : null, child: Text(flow.retryLabel!)),
