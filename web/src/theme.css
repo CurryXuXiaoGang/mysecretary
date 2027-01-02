@@ -148,8 +148,13 @@ dialog .notes{max-height:40dvh;overflow:auto;overflow-wrap:anywhere}
 .mktabs{display:flex;gap:8px;margin:12px 0}.mktabs button{flex:1;min-height:36px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text2);font-weight:600;font-size:14px}.mktabs button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .plugins ul:not(.list),.plugins h3+p{margin:4px 0}.plugins ul:not(.list){padding-left:10px;list-style:"· "}
 .ops{display:flex;flex-direction:column;gap:8px;margin-top:24px}.ops p{margin:0}
-.ops>button,.ops>a,.keyconnect>button{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}
-.ops>.primary,.keyconnect>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
+.ops>button,.ops>a,.keyconnect>button,.connectcard>button,.connectcard>a{display:flex;align-items:center;justify-content:center;min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text2);font-weight:600}
+.ops>.primary,.keyconnect>.primary,.connectcard>.primary{min-height:48px;border:0;background:var(--primary);color:var(--on-primary)}.ops>.error{color:var(--danger)}
+/* 连接飞书的卡片。二维码只给电脑：手机上扫不了自己的屏幕 */
+.connectcard>button[aria-disabled=true]{opacity:.5;cursor:default}
+.connectcard{display:flex;flex-direction:column;gap:8px;margin:0}.connectcard b{display:block}.connectcard p{margin:4px 0 0}.connectcard>p{margin:0;text-align:center}
+.connectbar{display:flex;gap:5px}.connectbar i{flex:1;height:3px;border-radius:2px;background:var(--border)}.connectbar i.on{background:var(--primary)}
+.qrbox{display:none}@media (hover:hover) and (pointer:fine) and (min-width:640px){.qrbox{display:flex;flex-direction:column;align-items:center;gap:4px}}.qrbox svg{width:180px;height:180px;border-radius:8px}
 .masked{-webkit-text-security:disc}
 .keyconnect{display:flex;flex-direction:column;gap:8px}.plugins .keyconnect h3{margin:0;color:var(--text)}.keyconnect ol{margin:0;padding-left:20px}.keyconnect>a{padding:8px 0;font-weight:600;color:var(--primary)}
 a[aria-disabled=true]{opacity:.5;cursor:default}

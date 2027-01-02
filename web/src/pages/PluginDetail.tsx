@@ -1,21 +1,24 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { api, sameUser } from '../api';
+import { api, ApiError, sameUser } from '../api';
 import { useLoad } from '../calendar/useLoad';
 import { withLine } from '../chat/draft';
 import { useChat } from '../chat/store';
 import { useComeback } from '../comeback';
 import { Confirm } from '../Confirm';
 import { Key, t } from '../i18n';
+import { ConnectCard } from '../plugins/ConnectCard';
 import { KeyConnect } from '../plugins/KeyConnect';
 import { leave } from '../plugins/leave';
 import { AuthorSection } from '../plugins/AuthorSection';
 import { PluginIcon, PluginStatus, PluginTags } from '../plugins/PluginIcon';
 import { ReportButton } from '../plugins/ReportButton';
-import { MineMarketStatus, PluginDetail as Info } from '../plugins/types';
+import { Flow, MineMarketStatus, PluginDetail as Info } from '../plugins/types';
 import { isUrl } from '../plugins/url';
 import { RingsHere } from '../reminders/RemindHere';
 import { useAction } from '../plugins/useAction';
+import { useMounted } from '../useMounted';
+import { usePoll } from '../plugins/usePoll';
 import { useConnectResult } from '../plugins/useConnectResult';
 import { PageHeader, useUp } from './PageHeader';
 
@@ -26,7 +29,7 @@ const refusals = new Map<string | null, Key>([
 
 function Detail({ id, userId }: { id: string; userId: string }) {
   const path = `/plugins/${encodeURIComponent(id)}`;
-  const { data, error, status, reload } = useLoad<Info>(path);
+  const { data, error, status, reload, put } = useLoad<Info>(path);
   const builder = useLoad<{ canCreate: boolean; market?: boolean }>('/plugins/builder');
   const canCreate = builder.data?.canCreate; // 没取到就没有「编辑」，不提示
   const hasMarket = builder.data?.market;
@@ -40,6 +43,7 @@ function Detail({ id, userId }: { id: string; userId: string }) {
     return () => clearTimeout(timer);
   }, [reportDone]);
   const { busy, error: failure, run, reset, mine } = useAction();
+  const mounted = useMounted();
   useComeback(() => {
     if (canCreate === undefined) void builder.reload();
     if (!busy) void reload(); // 正在装卸的，做完自己会重取
@@ -63,6 +67,61 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   const { draft: [draft, setDraft] } = useChat();
   const statusKnown = !(error && plugin === outdated); // 重取也失败时，上面的连接状态是旧的，不能再写
 
+  // 在自己的飞书里建应用来连接（appConnect）：没连上时按它画按钮或卡片
+  const app = toConnect ? plugin.appConnect ?? null : null;
+  const flow = app?.flow && app.flow.state !== 'connected' ? app.flow : null;
+  const latest = useRef(plugin);
+  useLayoutEffect(() => { latest.current = plugin; });
+  const acted = useRef(0); // 每做一件事加一：之前发出去的查询作废
+  const inflight = useRef<Promise<boolean> | null>(null);
+  const [checking, setChecking] = useState(false);
+  const showFlow = async (next: Flow | null, extra?: Partial<Info>) => {
+    // 连上了、或者没有进行中的了：连没连上以详情为准
+    if (!next || next.state === 'connected') return reload();
+    const now = latest.current!;
+    put({ ...now, ...extra, appConnect: { ...now.appConnect!, flow: next } });
+  };
+  // 返回 false 是没查成，过几秒再试；卡片保持原样
+  const check = (): Promise<boolean> => {
+    if (!mine()) return Promise.resolve(true); // 账户在别的标签页换了：请求会落到另一个账户上
+    if (inflight.current) return inflight.current;
+    const asked = acted.current;
+    const live = () => mounted.current && mine() && acted.current === asked;
+    const job = (async () => {
+      try {
+        const { flow: next } = await api<{ flow: Flow | null }>(`${path}/connection/app/check`, 'POST');
+        if (live()) await showFlow(next);
+        return true;
+      } catch (e) {
+        const { status: code } = e as ApiError;
+        if (code !== 403 && code !== 404) return false;
+        if (live()) await reload(); // 在别处卸载了、下架了
+        return true;
+      }
+    })().finally(() => {
+      if (inflight.current === job) inflight.current = null;
+    });
+    return (inflight.current = job);
+  };
+  usePoll(busy || !flow ? null : flow.pollAfterMs, check);
+  const checkNow = () => {
+    if (busy || checking) return;
+    setChecking(true);
+    void check().finally(() => setChecking(false));
+  };
+  // 点过的按钮没了（换成卡片、查到失败、连上了）：焦点挪到卡片或新的主按钮上，不能掉到页面开头
+  const ops = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const held = useRef(false);
+  const view = `${flow?.state ?? ''}:${toConnect}`;
+  useLayoutEffect(() => {
+    if (!plugin?.appConnect || busy || !held.current || document.activeElement !== document.body) return;
+    const target = flow ? card.current : ops.current?.querySelector<HTMLElement>('.primary');
+    target?.focus({ preventScroll: true });
+    // 只在换了样子、或做完一件事时挪
+    // oxlint-disable-next-line react/exhaustive-deps
+  }, [view, busy]);
+
   // 在第三方的页面按后退回来时，浏览器可能原样恢复这一页：按钮还停在不可用，连接状态也可能变了
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
@@ -78,6 +137,8 @@ function Detail({ id, userId }: { id: string; userId: string }) {
   // 做下一件事时，之前说的原因（包括授权没成功的）就过时了
   const act: typeof run = (job, onFailure) => {
     setConnect(null);
+    acted.current++;
+    inflight.current = null;
     return run(job, onFailure);
   };
   // 失败也重取：可能已经在手机上装过、卸载过，或者整个删掉了
@@ -98,6 +159,14 @@ function Detail({ id, userId }: { id: string; userId: string }) {
     leaving.current = true;
     const result = await leave(authorizeUrl); // 走成了就等不到
     if (result === 'stopped' && live()) leaving.current = false; // 只是等久了的话，对方可能还在加载
+  }, reload);
+  const connectApp = () => act(async (live) => {
+    if (!(await sameUser(userId)) || !live()) return true;
+    if (!plugin?.installed) await api(`${path}/installation`, 'POST');
+    if (!live()) return;
+    const { flow: next } = await api<{ flow: Flow }>(`${path}/connection/app`, 'POST');
+    if (!live()) return;
+    await showFlow(next, { installed: true });
   }, reload);
   const connectWithKey = (key: string, saved: () => void) => act(async (live) => {
     if (!(await sameUser(userId)) || !live()) return true; // 别的窗口换了账号：密钥不能存进那个账户，整页正在换掉
@@ -164,12 +233,18 @@ function Detail({ id, userId }: { id: string; userId: string }) {
             </>}
             </div>
             <div>
-            <div className="ops">
+            <div className="ops" ref={ops} onFocus={() => { held.current = true; }}
+              onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) held.current = false; }}>
               {plugin.connection === 'needs_reauth' && statusKnown && <p className="warn">{t('pluginNeedsReauthWarning', { service })}</p>}
               {keyGuide
                 ? <KeyConnect service={service} guide={keyGuide} busy={busy} problem={problem} onSubmit={(key, saved) => void connectWithKey(key, saved)} />
                 : problem}
-              {toConnect && !keyGuide && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
+              {toConnect && !keyGuide && !app && <button className="primary" disabled={busy} onClick={() => void authorize()}>{t('pluginConnect', { service })}</button>}
+              {app && !flow && <>
+                {app.notes.map((line, i) => <p className="weak" key={i}>{line}</p>)}
+                <button className="primary" disabled={busy} onClick={() => void connectApp()}>{app.buttonLabel}</button>
+              </>}
+              {app && <ConnectCard ref={card} flow={flow} busy={busy} checking={checking} onStart={() => void connectApp()} onCheck={checkNow} />}
               {!toConnect && !off && !plugin.installed && (!plugin.market || plugin.market.state === 'listed') &&
                 <button className="primary" disabled={busy} onClick={() => void change('POST', 'installation')}>{t('pluginInstall')}</button>}
               {!toConnect && !off && plugin.installed &&
@@ -189,11 +264,11 @@ function Detail({ id, userId }: { id: string; userId: string }) {
       </div>
       {plugin && asking === 'uninstall' && (
         <Confirm title={t('pluginUninstallTitle', { name: plugin.name })} danger action={t('pluginUninstall')}
-          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')} also={plugin.kind !== 'plan' && plugin.hasPlan ? t('pluginUninstallConfirmPlan') : undefined} note={note}
+          body={t(plugin.kind === 'plan' ? 'pluginUninstallConfirmPlan' : 'pluginUninstallConfirm')} also={plugin.kind !== 'plan' && plugin.hasPlan ? t('pluginUninstallConfirmPlan') : undefined} note={note} extra={plugin.appConnect?.uninstallNote ?? undefined}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'installation'); }} />
       )}
       {plugin && asking === 'disconnect' && (
-        <Confirm title={t('pluginDisconnect')} action={t('pluginDisconnect')} body={t('pluginDisconnectConfirm', { service })}
+        <Confirm title={t('pluginDisconnect')} action={t('pluginDisconnect')} body={plugin.appConnect?.disconnectNote || t('pluginDisconnectConfirm', { service })}
           onClose={() => setAsking(null)} onConfirm={() => { setAsking(null); void change('DELETE', 'connection'); }} />
       )}
       {plugin && asking === 'remove' && (
